@@ -78,5 +78,8 @@ Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 - For creatures OWIDTH/OHEIGHT hold cached cells, OXF the status, OTIMERL the counter, OFL bit 0 active, bit 3 known, OFACE 1 right, 0 left.
 - Types: $E0 jumping spider; $E1-$E6 giant spider, skeleton, ghost, sight, web ball, bullet.
 - MDIRTY is set to 1 after every change of a cell or push block.
-- Light, while a level of the mines runs: its bitmap of static lamps in the unused end of the LOOK plane, $6EA4-$7215 (882 bytes), its queues and scratch in $6594-$67FF.
+- Light, while a level of the mines runs: its bitmap of static lamps in the unused end of the LOOK plane, $6EA4-$718F (748 bytes), its queues and scratch in $6594-$67FF.
 - Off-grid push blocks: one list for items and creatures at $6906-$690E (count, 64-bit map of the H_BLOCKS slots), written by the engine's words, rebuilt when a block has moved. Creatures use $6800-$6905.
+- Items: $7190-$71EF, order of creation (64 bytes) and 32 bytes of state; $71F0-$7215 is free. Same random numbers of play as the creatures.
+- Types made in play: $E7 gold chunk, $E8 bomb, $E9 explosion, $EA rope thrown, $EB rope end, $EC rope top, $ED rope segment, $EE arrow. Everything else uses the number of the thing in compiler/things.js.
+- Order of one step, as in reference/world.js; what an item does to a creature (hit, blast, whip) goes through words of worker mobs, what a creature drops through words of worker hero. Both name them in their reports.
