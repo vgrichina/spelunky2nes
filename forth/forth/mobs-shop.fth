@@ -644,35 +644,11 @@ yes: sec
 END-CODE
 
 \ --- bullet ---
-CODE MSHOT \ the hero is in the way of a bullet
-  lda H_DEAD
-  bne out
-  jsr MHURT
-  bcc out
-  lda #20
-  sta H_STIMER
-  lda #1
-  sta H_STUN
-  lda #$FC
-  sta H_VY+1
-  ldy #6
-  lda OVXH,x
-  bpl v                \ no bullet stands still
-  ldy #$FA
-v: sty H_VX+1
-  sec
-  lda H_HP
-  sbc #3
-  sta H_HP
-  bcs h
-  dec H_HP+1
-h: lda H_HP+1
-  bmi dead
-  ora H_HP
-  bne out
-dead: lda #1
-  sta H_DEAD
-out: rts
+CODE MAWAY \ the rest of this creature's step is in bank 24, mobs-far.fth. Only in place of an rts to MOBS_ONE
+  pla
+  pla
+  lda #$98
+  rts
 END-CODE
 CODE MINHERO \ carry set: the box MP0 .. MP5 touches the hero, dead or not
   ldy H_HALF           \ MC0, MC1 = how far he reaches left and up, MR0, MR1 = right and down
@@ -776,7 +752,7 @@ p: dec MP0,x
   ldx MOWN
   jsr MINHERO
   bcc him
-  jmp MSHOT
+  jmp MAWAY
 him: jsr MBOXES
   stx MOWN
   ldy #0
@@ -1002,82 +978,7 @@ f: dec H_FALL
   sta MP1
   jmp MBLOW
 out: rts
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne out
-  jsr head
-  bcc throws
-  jsr MHURT
-  lda MDYH
-  bpl out
-  lda #$FA
-  sta H_VY+1
-  rts
-throws: lda MSTAT,x
-  cmp #3
-  beq out
-  lda #3
-  sta MSTAT,x
-  lda #12
-  sta MTIME,x
-  jsr MHALT
-  sta H_VX
-  sta H_VY
-  sta H_STUN+1
-  sta H_STIMER+1
-  sta H_BOUNCED
-  sta H_BOUNCED+1
-  lda #1
-  sta H_STUN
-  lda #20
-  sta H_STIMER
-  lda MYL
-  sta H_Y
-  lda MYH
-  sta H_Y+1
-  lda MXL
-  sta H_X
-  lda MXH
-  sta H_X+1
-  ldy #6
-  lda MDXL
-  cmp #9
-  bcs v
-  lda MXL
-  adc #16
-  sta H_X
-  bcc c
-  inc H_X+1
-c: ldy #$FA
-v: sty H_VX+1
-  sty MQX
-  lda #$FA
-  sta H_VY+1
-  sta MQX+1
-  jmp MLOSE
-head: lda MFX          \ carry set: solid at (x+8, y-4)
-  and #8
-  beq l
-  lda #$22
-  bne m
-l: lda #$44
-m: ldy MFY
-  cpy #4
-  bcs same
-  and #$F0
-  bne t
-same: and #$0F
-t: and MW0
-  bne solid
-  lda MNB
-  beq free
-  lda #8
-  ldy #$FC
-  jmp MPOINT
-solid: sec
-  rts
-free: clc
-  rts
+side: jmp MAWAY        \ grabs or hurts him
 END-CODE
 CODE MGETGUN \ a shotgun that he touches is his again
   stx MOWN

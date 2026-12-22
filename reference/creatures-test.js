@@ -206,4 +206,10 @@ test('web ball in flight: neither whip nor blast',()=>{
     w.damage(o,1);w.damage(o,2,'machete');w.damage(o,30,'bomb');assert.ok(!o.dead);
     w.detonate(w.spawn('bomb',120,120));w.step();assert.ok(!o.dead);
 });
+test('thrown by the shopkeeper against a wall: one life, once',()=>{
+    const w=fresh(),o=w.spawn('shopkeeper',112,144,{status:2,hasGun:false,vx:0,vy:0});at(w,122,152);w.hero.hp=4;
+    for(let r=5;r<10;r++)w.setKind(10,r,KIND.brick);
+    C.touch(o,w);assert.equal(o.status,3);assert.equal(w.hero.wallHurt,1);assert.equal(w.hero.hp,4);
+    w.remove(o);tick(w,60);assert.equal(w.hero.wallHurt,0);assert.equal(w.hero.hp,3);
+});
 console.log(tests,'creature checks passed');

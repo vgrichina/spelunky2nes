@@ -38,7 +38,7 @@ END-CODE
 CODE BOULDER_STEP
   txa
   pha
-  ldy #$FD
+  ldy #$F7
   jsr BOULDER_CALL
   pla
   tax

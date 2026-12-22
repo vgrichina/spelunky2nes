@@ -181,7 +181,7 @@ function touch(o,w){
     }else if(!h.invincible){
         if(o.type==='shopkeeper'&&!w.map.point(o.x+8,o.y-4)&&o.status!==3){
             o.status=3;o.counter=12;o.vx=0;h.x=h.x>center?o.x:o.x+16;h.y=o.y;
-            h.vx=F(h.x===o.x?6:-6);h.vy=-1536;h.stunned=true;h.stunTimer=20;h.bounced=false;
+            h.vx=F(h.x===o.x?6:-6);h.vy=-1536;h.stunned=true;h.stunTimer=20;h.bounced=false;h.wallHurt=1;
             w.drop(h.vx,h.vy);
         }else if(o.type!=='shopkeeper'||w.map.point(o.x+8,o.y-4)){
             H.hurt(h,wide&&o.type==='giantSpider'?2:1,h.x<o.x?-6:6,h.y<o.y&&human?-6:0);

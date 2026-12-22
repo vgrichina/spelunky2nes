@@ -13,7 +13,7 @@ const JUMPS = {
   16: [['TRAPS_INIT', 0x1FF7], ['TRAPS_STEP', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   17: [['MOBS_MAKE', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   23: [['MANGER', 0x1FF1], ['MBODIES', 0x1FF4], ['MOBS_HIT', 0x1FF7], ['MOBS_FIND', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
-  24: [['BOULDER_BIRTH', 0x1FFA], ['BOULDER_MOVE', 0x1FFD]] }[number];
+  24: [['BOULDER_MOVE', 0x1FF7], ['BOULDER_BIRTH', 0x1FFA], ['MOBS_ONE', 0x1FFD]] }[number];
 if (code.length > JUMPS[0][1]) throw Error(`${name}: ${code.length} bytes, over 8 KB`);
 const bank = Buffer.alloc(K8);
 code.copy(bank);

@@ -21,7 +21,7 @@ const FAR = process.argv.includes('far'), LATE = 0x97, STEPCOUNT = 0x645;
 const dir = process.env.MOBS_DIR || path.join(__dirname, '../../build/mobs');
 const rom = fs.readFileSync(path.join(dir, 'mobs.nes'));
 const symbols = f => Object.fromEntries(fs.readFileSync(path.join(dir, f), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
-const sym = symbols('mobs-test.sym'), bank = symbols('mobs.sym'), big = symbols('mobs-big.sym'), giant = symbols('mobs-giant.sym'), shop = symbols('mobs-shop.sym');
+const sym = symbols('mobs-test.sym'), bank = symbols('mobs.sym'), big = symbols('mobs-big.sym'), giant = symbols('mobs-giant.sym'), shop = symbols('mobs-shop.sym'), boulder = symbols('mobs-boulder.sym');
 const hero = Object.fromEntries(fs.readFileSync(path.join(dir, 'hero-names.fth'), 'latin1').split('\n').filter(l => l.includes('CONSTANT')).map(l => [l.split(' ')[2], parseInt(l, 16)]));
 
 // thing numbers and creature names
@@ -57,7 +57,7 @@ for (const [word, name] of [['MSNAKE', 'snake'], ['MBAT', 'bat'], ['MHANG', 'spi
 const costs = {};
 const cost = (name, c) => { const p = costs[name] ??= { count: 0, sum: 0, max: 0 }; p.count++; p.sum += c; if (c > p.max) p.max = c; };
 let who = '', began = 0, looked = false, slowly = false, stepBegan = 0, stepCost = 0, now = 0;
-const banks = [0, bank, big, giant, shop], bankOf = { 0x8F: 1, 0x90: 2, 0x91: 3, 0x97: 4 };
+const banks = [0, bank, big, giant, shop, boulder], bankOf = { 0x8F: 1, 0x90: 2, 0x91: 3, 0x97: 4, 0x98: 5 };
 const slowPlaces = banks.map(b => b && new Set([b.MLEAN, b.MPOINT]));
 const turns = new Map();   // slot -> the random numbers it found, and whether the engine was asked about it
 let latest = -1;
@@ -75,11 +75,12 @@ const n = createNes(rom, { fast: true, watch: [...calls.keys(), ...returns, ...b
   if (pc === sym.CREATURE_RATE) turn().asked = true;
   else if (pc === bank.MRATE && now === 1) { if (FAR) turn(); }
   else if (pc === sym.MOBS_BANK) {   // from the call to the way back, some 30 cycles more than the work
-    if (now > 1) ends();
+    if (now > 1 && !(now === 4 && n.state.a === 0x98)) ends();   // bank 24 ends what 23 began: one creature
     now = bankOf[n.state.a] || 0;
     if (!now && stepBegan) { stepCost = n.cycles - stepBegan; stepBegan = 0; }
   } else if (now > 1) {
-    if (pc === 0xDFFD) begin(NAMES[read(0x74A0 + n.state.x)]);
+    if (pc === 0xDFFD && now === 5) seen['step ends in bank 24'] = (seen['step ends in bank 24'] || 0) + 1;
+    else if (pc === 0xDFFD) begin(NAMES[read(0x74A0 + n.state.x)]);
     else if (pc === 0xDFFA) { if (now === 2) begin('traps'); }
     else if (pc === banks[now].MSEEN) looked = true;
     else if (slowPlaces[now].has(pc)) slowly = true;
@@ -133,7 +134,7 @@ const moreOf = o => o.type === 'giantSpider' ? { squirt: o.squirt, hit: o.hit } 
 const plain = o => ({ type: o.type, x: o.x, y: o.y, vx: o.vx, vy: o.vy, status: o.status, counter: o.counter, facing: o.facing, hp: Math.max(-128, o.hp), active: o.active || !o.age && (o.type === 'bullet' || o.type === 'webBall'), source: o.source, ...moreOf(o) });
 
 const HERO = { facing: 'H_FACE', x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', state: 'H_STATE', half: 'H_HALF', top: 'H_TOP', time: 'H_TIME', hp: 'H_HP', stunTimer: 'H_STIMER',
-  stunned: 'H_STUN', dead: 'H_DEAD', fallTimer: 'H_FALL', invincible: 'H_INVINCIBLE' };
+  stunned: 'H_STUN', dead: 'H_DEAD', fallTimer: 'H_FALL', invincible: 'H_INVINCIBLE', wallHurt: 'H_WALLHURT' };
 const ODDS = [3, 5, 7, 9, 11, 13, 17, 23, 37, 43];
 const seen = {}, note = k => { seen[k] = (seen[k] || 0) + 1; };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
