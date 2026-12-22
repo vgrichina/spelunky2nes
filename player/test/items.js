@@ -1,0 +1,182 @@
+#!/usr/bin/env node
+const assert = require('node:assert/strict');
+const fs = require('fs'), path = require('path');
+const createNes = require('../nes');
+const { initializeRam } = require('./ram-init');
+const { KIND, kindFlags } = require('../../compiler/kinds');
+const dir = path.resolve(__dirname, '../../build/engine/forth');
+const rom = fs.readFileSync(path.join(dir, 'items.nes'));
+const sym = Object.fromEntries(fs.readFileSync(path.join(dir, 'items.sym'), 'utf8').trim().split('\n').map(s => [s.slice(5), parseInt(s, 16)]));
+let motionStart, motionMax=0, motionTotal=0, motionCount=0;
+const motionEntry=sym.ITEM_MOTION;
+let motionReturn;
+for(let pc=sym['ITEM-STEP'];pc<sym['ITEM-STEP']+20;pc++){
+  const at=16+pc-0x8000;
+  if(rom[at]===0x20&&(rom[at+1]|rom[at+2]<<8)===motionEntry){motionReturn=pc+3;break;}
+}
+assert.ok(motionReturn);
+const n = initializeRam(createNes(rom, {fast:true,watch:[motionEntry,motionReturn],onExec(pc){
+  if(pc===motionEntry)motionStart=n.cycles;
+  else {const span=n.cycles-motionStart;motionMax=Math.max(motionMax,span);motionTotal+=span;motionCount++;}
+}}));
+const read = a => n.ram[a] | n.ram[a+1] << 8;
+const get = name => read(sym[name]);
+const set = (name, v) => {const a=sym[name]; n.ram[a]=v; n.ram[a+1]=v>>8;};
+const signed = v => v << 16 >> 16;
+const slot = 1;
+const addr = field => sym[field] - 0x6000 + slot;
+const field = name => n.prgRam[addr(name)];
+const store = (name, v) => { n.prgRam[addr(name)] = v; };
+const word = (lo, hi) => signed(field(lo) | field(hi)<<8);
+const storeWord = (lo, hi, v) => {store(lo, v); store(hi, v>>8);};
+const profile = {gravity:154,maxFall:2048,stop:26,minBounce:256,side:[1,2],top:[4,5],bounce:[1,2],friction:[3,10]};
+let maxCycles=0, totalCycles=0, motionCalls=0;
+function run(op,a=0,b=0,c=0,d=0,e=0) {
+  set('ITEM_TEST_ARG1',a); set('ITEM_TEST_ARG2',b); set('ITEM_TEST_ARG3',c);set('ITEM_TEST_ARG4',d);set('ITEM_TEST_ARG5',e);
+  set('ITEM_TEST_OP',op);
+  const start=n.cycles;
+  for(let i=0;i<20000;i++) {
+    n.instruction();
+    if(get('ITEM_TEST_OP')===0) {
+      if(op===1){maxCycles=Math.max(maxCycles,n.cycles-start);totalCycles+=n.cycles-start;motionCalls++;}
+      return signed(get('ITEM_TEST_RESULT'));
+    }
+  }
+  assert.fail('mailbox timeout: '+JSON.stringify(n.state));
+}
+for(let i=0;i<4;i++)n.frame();
+assert.equal(get('ITEM_TEST_RESULT'),65535);
+let seed=47;
+const random=max=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)%max;
+const pixels=(v,t)=>Math.sign(v)*((Math.abs(v)>>8)+((Math.abs(v)&255)&&t%Math.round(256/(Math.abs(v)&255))===0?1:0));
+for(let i=0;i<1500;i++) {
+  const den=1+random(255), num=random(den+1), v=random(65536)-32768;
+  assert.equal(run(7,v,num,den),Math.round(v*num/den)||0,JSON.stringify({v,num,den}));
+  const speed=random(8192)-4096, t=random(65536);
+  set('ITEM_TIME',t); assert.equal(run(8,speed),pixels(speed,t)||0,JSON.stringify({speed,t}));
+}
+console.log('1500 signed rational and 1500 clock cases');
+const cols=42,rows=34;
+for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+  const solid=x===0||x===cols-1||y===0||y===rows-1||y===15||((x===8||x===22)&&y>=6&&y<15)||(y===6&&x>13&&x<27);
+  n.prgRam[y*cols+x]=solid?KIND.border:KIND.empty;
+}
+n.ram[sym.KINDROW]=255;
+const hit=(x,y,w,h)=>{
+  for(let r=y>>4;r<=(y+h-1)>>4;r++)for(let c=x>>4;c<=(x+w-1)>>4;c++)
+    if(c<0||r<0||c>=cols||r>=rows||kindFlags[n.prgRam[r*cols+c]]&1)return true;
+  return false;
+};
+function simulate(o,t,p){
+  const dx=pixels(o.vx,t),dy=pixels(o.vy,t);
+  const box=()=>[o.x+o.ox,o.y+o.oy,o.w,o.h];
+  for(const [axis,delta] of [['x',dx],['y',dy]])for(let i=0;i<Math.abs(delta);i++){
+    o[axis]+=Math.sign(delta);
+    if(hit(...box())){o[axis]-=Math.sign(delta);break;}
+  }
+  const [x,y,w,h]=box();
+  const ground=hit(x,y+h,w,1),top=hit(x,y-1,w,1);
+  const side=hit(x-1,y,1,h)||hit(x+w,y,1,h);
+  const scale=(v,r)=>Math.round(v*r[0]/r[1])||0;
+  if(!ground)o.vy=Math.min(o.vy+p.gravity,p.maxFall);
+  if(side)o.vx=scale(-o.vx,p.side);
+  if(top&&o.vy<0)o.vy=scale(-o.vy,p.top);
+  if(ground){
+    o.vy=o.vy>p.minBounce?scale(-o.vy,p.bounce):0;
+    o.vx=Math.abs(o.vx)<p.stop?0:scale(o.vx,p.friction);
+  }
+  return +ground+2*top+4*side;
+}
+function config(p,o){
+  for(const [name,key] of [['ITEM_GRAVITY','gravity'],['ITEM_MAX_FALL','maxFall'],['ITEM_STOP_SPEED','stop'],['ITEM_BOUNCE_MIN','minBounce']])set(name,p[key]);
+  for(const [name,key] of [['ITEM_SIDE_RATIO','side'],['ITEM_TOP_RATIO','top'],['ITEM_BOUNCE_RATIO','bounce'],['ITEM_FRICTION_RATIO','friction']])set(name,p[key][0]|p[key][1]<<8);
+  set('ITEM_OFFSET',(o.ox&255)|(o.oy&255)<<8);
+}
+function put(o){
+  store('OTYPE',1);store('OFL',1);store('OSTATUS',0);store('OHOLDER',0);
+  store('OWIDTH',o.w);store('OHEIGHT',o.h);
+  for(const [key,lo,hi] of [['x','OXL','OXH'],['y','OYL','OYH'],['vx','OVXL','OVXH'],['vy','OVYL','OVYH']])storeWord(lo,hi,o[key]);
+}
+function equal(o,info){
+  for(const [key,lo,hi] of [['x','OXL','OXH'],['y','OYL','OYH'],['vx','OVXL','OVXH'],['vy','OVYL','OVYH']])assert.equal(word(lo,hi),o[key]||0,JSON.stringify({key,o,...info}));
+}
+let steps=0,contacts=[0,0,0];
+for(let trial=0;trial<80;trial++){
+  let o;
+  do {
+    const w=2+random(24),h=2+random(24);
+    o={x:24+random(610),y:24+random(196),w,h,ox:-random(w),oy:-random(h),vx:random(4097)-2048,vy:random(4097)-2048};
+  }while(hit(o.x+o.ox,o.y+o.oy,o.w,o.h));
+  const p=trial%2?profile:{...profile,gravity:39,maxFall:1024,side:[2,3],top:[1,3],bounce:[3,4],friction:[9,10]};
+  config(p,o);put(o);
+  for(let step=0;step<60;step++){
+    const t=trial*71+step;
+    set('ITEM_TIME',t);
+    const want=simulate(o,t,p),got=run(1);
+    assert.equal(got,want,JSON.stringify({trial,step,o,actual:[word("OXL","OXH"),word("OYL","OYH"),word("OVXL","OVXH"),word("OVYL","OVYH")],box:Array.from(n.ram.slice(sym.BOX,sym.BOX+8)),kind:n.prgRam[12*42+8],kindrow:n.ram[sym.KINDROW]}));
+    equal(o,{trial,step});
+    for(let b=0;b<3;b++) if(want&(1<<b))contacts[b]++;
+    steps++;
+  }
+}
+assert.equal(motionCount,steps);
+console.log('ITEM_MOTION mean '+Math.round(motionTotal/motionCount)+' cycles, peak '+motionMax);
+console.log(steps+' motion steps, contacts '+contacts.join('/')+', max mailbox '+maxCycles+' cycles, mean '+Math.round(totalCycles/motionCalls)+' cycles');
+put({x:40,y:40,w:8,h:8,vx:123,vy:-44});
+assert.equal(run(2,3),-1);assert.equal(field('OHOLDER'),3);assert.equal(word('OVXL','OVXH'),0);assert.equal(word('OVYL','OVYH'),0);
+assert.equal(run(3,-700,1400),-1);assert.equal(field('OHOLDER'),0);assert.equal(word('OVXL','OVXH'),-700);assert.equal(word('OVYL','OVYH'),1400);
+storeWord('OTIMERL','OTIMERH',257);
+for(let i=0;i<258;i++)assert.equal(run(4),i===256?-1:0);
+assert.equal(run(6),-1);assert.equal(field('OTYPE'),0);assert.equal(run(6),0);
+console.log('pickup, launch, timer and collection checks passed');
+
+const qcount=sym.QCOUNT;
+n.ram[qcount]=0;
+const empty=KIND.empty,brick=KIND.brick,ladder=KIND.ladder;
+const cell=(x,y)=>y*cols+x;
+n.prgRam[cell(4,4)]=brick;
+const mask=kindFlags[brick]&~kindFlags[empty];
+assert.ok(mask);
+assert.equal(run(9,empty,0,4,4,mask),-1);
+assert.equal(n.prgRam[cell(4,4)],empty);
+assert.equal(run(9,empty,0,4,4,mask),1);
+assert.equal(run(9,empty,0,-1,4,mask),1);
+assert.equal(run(10,ladder,0,4,4,1),-1);
+n.prgRam[cell(4,5)]=brick;
+assert.equal(run(10,ladder,0,4,5,1),1);
+n.ram[qcount]=32;
+n.prgRam[cell(5,4)]=brick;
+assert.equal(run(9,empty,0,5,4,mask),0);
+assert.equal(n.prgRam[cell(5,4)],brick);
+assert.equal(run(10,ladder,0,6,4,1),0);
+n.ram[qcount]=0;
+assert.equal(run(9,empty,0,5,4,mask),-1);
+assert.equal(run(10,ladder,0,6,4,1),-1);
+put({x:40,y:40,w:8,h:8,vx:0,vy:0});
+set('ITEM_OFFSET',0xfcfc);
+function box2(x,y,w,h){
+  for(const [name,values] of [['BOX2',[x,y]],['SIZE2',[w,h]]])
+    for(let i=0;i<2;i++){let a=sym[name]+2*i;n.ram[a]=values[i];n.ram[a+1]=values[i]>>8;}
+}
+box2(43,39,4,4);assert.equal(run(11),-1);
+box2(44,39,4,4);assert.equal(run(11),0);
+console.log('filtered terrain edits, blocked line extension, queue retry and half-open overlap passed');
+
+put({x:56,y:56,w:8,h:8,vx:0,vy:0});
+store('OTYPE',2);
+n.prgRam[cell(3,3)]=empty;
+const lookAt=0x910+cell(3,3),previousLook=n.prgRam[lookAt];
+n.ram[qcount]=0;
+assert.equal(run(5),-1);
+assert.equal(n.prgRam[lookAt],13);assert.equal(field('OFL')&4,4);
+n.ram[qcount]=32;
+assert.equal(run(2,4),0);assert.equal(field('OHOLDER'),0);assert.equal(n.prgRam[lookAt],13);
+assert.equal(run(3,100,-300),0);assert.equal(word('OVXL','OVXH'),0);
+n.ram[qcount]=0;
+assert.equal(run(2,4),-1);assert.equal(n.prgRam[lookAt],previousLook);assert.equal(field('OFL')&4,0);
+assert.equal(run(5),0,'held item cannot become a tile');
+assert.equal(run(3,100,-300),-1);
+assert.equal(run(5),0,'moving item cannot become a tile');
+assert.equal(run(2,256),0,'holder must fit into one byte');
+assert.equal(n.warnings.size,0);
+console.log('rest overlay, full-queue pickup/launch, held and moving checks passed');

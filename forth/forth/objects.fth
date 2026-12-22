@@ -16,7 +16,7 @@ EE CONSTANT SPRY
 632 CONSTANT LIMITY
 634 CONSTANT THIDX
 635 CONSTANT TH_TYPE
-636 CONSTANT TH_EXTRA
+636 CONSTANT CREATURE_EPOCH \ incremented only for newly created creatures
 E1 CONSTANT LOOPID
 E2 CONSTANT LOOPCOUNT
 639 CONSTANT DUMMY
@@ -28,9 +28,9 @@ DE CONSTANT FACING
 63F CONSTANT ATTR
 E4 CONSTANT OFFSET
 E5 CONSTANT TILEBYTE
-642 CONSTANT AXISDELTA
+AC CONSTANT AXISDELTA \ EXBYTE, while moving an object
 644 CONSTANT BENCHMODE
-64D CONSTANT WALKPROBE
+AB CONSTANT WALKPROBE \ TILE, while moving a walker
 645 CONSTANT STEPS
 647 CONSTANT AWAKECOUNT
 648 CONSTANT WALKCOUNT
@@ -46,20 +46,31 @@ E5 CONSTANT TILEBYTE
 664 CONSTANT REST_PENDING
 660 CONSTANT WAKEOLDX
 662 CONSTANT WAKEOLDY
-FD CONSTANT WAKEVALID
-FE CONSTANT WAKEEND
-FF CONSTANT WAKEFULL
+665 CONSTANT WAKEVALID
+A9 CONSTANT WAKEEND  \ ILEFT, while scanning creation records
+AA CONSTANT WAKEFULL \ SLOT, while scanning creation records
 63D CONSTANT WAKEOLDCOL
 63E CONSTANT WAKEOLDROW
 63F CONSTANT WAKESTART
 641 CONSTANT THCOUNT
-E6 CONSTANT RESTX
-E8 CONSTANT THPTR
+AB CONSTANT RESTX \ TILE, while scanning support cells
+A7 CONSTANT THPTR \ PTR, while scanning creation records
 650 CONSTANT MINVX
 654 CONSTANT MAXVX
 658 CONSTANT MINVY
 65C CONSTANT MAXVY
 A0 BUFFER CREATED
+VARIABLE THROTTLE_ENABLED
+VARIABLE THROTTLE
+VARIABLE THROTTLE_LAST
+VARIABLE FOCUSX
+VARIABLE FOCUSY
+VARIABLE FOCUSMINX
+VARIABLE FOCUSMINY
+VARIABLE FOCUSMAXX
+VARIABLE FOCUSMAXY
+VARIABLE SKIPPED
+VARIABLE DOUBLED
 
 74A0 CONSTANT OTYPE
 74E0 CONSTANT OFL
@@ -94,7 +105,11 @@ CODE POOL-INIT
   sta WAKECURSOR
   sta WAKEVALID
   sta THCOUNT
+  sta CREATURE_EPOCH
   sta REST_PENDING
+  sta THROTTLE_ENABLED
+  sta THROTTLE
+  sta THROTTLE_LAST
   sta STEPS
   sta STEPS+1
   sta OAMREADY
@@ -488,7 +503,10 @@ candidate:
   lda OBJECT_FLAGS
   ora #1
   sta OFL,x
-  lda POINTX
+  and #2
+  beq place
+  inc CREATURE_EPOCH
+place: lda POINTX
   sta OXL,x
   lda POINTX+1
   sta OXH,x
@@ -544,10 +562,7 @@ CODE STEP_WALKER \ 1px synthetic walker on an aligned 8x16 box
   lda OSTATUS,x
   and #2
   beq move
-checkright: lda OXL,x
-  clc
-  adc #8
-  lda OXH,x
+checkright: lda OXH,x
   adc #0
   jmp foot
 left: lda OXL,x
@@ -1089,6 +1104,104 @@ waits: .byte 137 113 93
 END-CODE
 
 
+\ Overload hysteresis: a late picture activates thirty-two steps of far-creature
+\ alternating service. Near means within 128 pixels on both axes.
+CODE THROTTLE_BOUNDS
+  stx XS
+  ldx #0
+axis: lda FOCUSX,x
+  sec
+  sbc #128
+  sta FOCUSMINX,x
+  lda FOCUSX+1,x
+  sbc #0
+  bcs low
+  lda #0
+  sta FOCUSMINX,x
+low: sta FOCUSMINX+1,x
+  lda FOCUSX,x
+  clc
+  adc #129
+  sta FOCUSMAXX,x
+  lda FOCUSX+1,x
+  adc #0
+  sta FOCUSMAXX+1,x
+  inx
+  inx
+  cpx #4
+  bcc axis
+  ldx XS
+  rts
+END-CODE
+CODE THROTTLE-STEP
+  lda THROTTLE_ENABLED
+  bne enabled
+  sta THROTTLE
+  rts
+enabled: lda LATE
+  cmp THROTTLE_LAST
+  beq quiet
+  sta THROTTLE_LAST
+  lda #32
+  sta THROTTLE
+  bne bounds
+quiet: lda THROTTLE
+  beq done
+  dec THROTTLE
+  beq done
+bounds: jsr THROTTLE_BOUNDS
+done: rts
+END-CODE
+CODE CREATURE_RATE \ X slot, A=0 skip, 1 full, 2 double movement
+  lda THROTTLE
+  beq near
+  lda OXL,x
+  cmp FOCUSMINX
+  lda OXH,x
+  sbc FOCUSMINX+1
+  bcc far
+  lda OXL,x
+  cmp FOCUSMAXX
+  lda OXH,x
+  sbc FOCUSMAXX+1
+  bcs far
+  lda OYL,x
+  cmp FOCUSMINY
+  lda OYH,x
+  sbc FOCUSMINY+1
+  bcc far
+  lda OYL,x
+  cmp FOCUSMAXY
+  lda OYH,x
+  sbc FOCUSMAXY+1
+  bcs far
+near: lda #1
+  rts
+far: txa
+  eor STEPS
+  and #1
+  eor #1
+  asl a
+  rts
+END-CODE
+CODE CREATURE-RATE ( slot -- rate )
+  lda 1,x
+  bne bad
+  lda 0,x
+  cmp #64
+  bcs bad
+  stx XS
+  tax
+  jsr CREATURE_RATE
+  ldx XS
+  jmp result
+bad: lda #0
+result: sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+
 CODE STEP_OBJECTS
   jsr VIEW_BOUNDS
   ldx #0
@@ -1096,6 +1209,8 @@ CODE STEP_OBJECTS
   stx WALKCOUNT
   stx ITEMCOUNT
   stx RESTCOUNT
+  stx SKIPPED
+  stx DOUBLED
 loop: lda OTYPE,x
   beq next
   lda OSTATUS,x
@@ -1111,9 +1226,22 @@ live: jsr OBJECT_VISIBLE
   sta OFL,x
   and #2
   beq item
+  lda THROTTLE
+  beq walk
+  jsr CREATURE_RATE
+  beq skipcreature
+  cmp #2
+  bne walk
   jsr STEP_WALKER
+  inc DOUBLED
+walk: jsr STEP_WALKER
   jsr BENCH_CREATURE
   inc WALKCOUNT
+next: inx
+  cpx #64
+  bcc loop
+  rts
+skipcreature: inc SKIPPED
   jmp next
 item: jsr STEP_ITEM
   inc ITEMCOUNT
@@ -1121,10 +1249,7 @@ item: jsr STEP_ITEM
 sleep: lda OBJECT_FLAGS
   and #$FE
   sta OFL,x
-next: inx
-  cpx #64
-  bcc loop
-  rts
+  jmp next
 END-CODE
 CODE WAKE-OBJECTS
   stx XS

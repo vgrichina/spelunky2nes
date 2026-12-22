@@ -18,13 +18,15 @@ The outputs are under `build/engine/forth/`. The release ROM is hello.nes and th
 | --- | --- |
 | 0000-007F | 64-cell data stack, X=$80 when empty, top cell little endian |
 | 0080-008F | reserved for sound |
-| 0090-00EF | engine zero page |
+| 0090-00E5 | engine zero page (phase-local scratch aliases documented below) |
+| 00E6-00E9 | application scratch, released to worker levels; lighting shares this only between calls |
+| 00EA-00EF | engine drawing scratch |
 | 00F0-00F1 | VM instruction pointer |
 | 00F2-00F3 | VM current word |
 | 00F4-00F5 | VM scratch, also used by division |
 | 00F6-00F8 | KIND row pointer cache |
 | 00F9-00FC | reserved for hero |
-| 00FD-00FF | sleeping-thing scan flags |
+| 00FD-00FF | reserved for worker levels |
 | 0100-01FF | CPU return stack, shared with Forth return stack |
 | 0200-02FF | sprite DMA page |
 | 0300-031F | writable copy of image header, including dictionary and variable pointers |
@@ -85,7 +87,7 @@ Collision API: BOX and BOX2 contain x/y words, BOXSIZE and SIZE2 contain width/h
 
 Sprite frame banks 5–8 each contain SFRM at $C000, accelerated one/two-piece frames, bounds, and optional mirrored records at the end of the raw section before $CF00. Tables occupy $CF00-$DFFF. `node forth/tools/pack-frames.js frames.bin bank.bin` generates such a bank. Set FRAMEBANK to the corresponding MMC5 ROM bank value ($85–$88). The drawer restores DATA_BANK before returning; its temporary sprite-bank mapping updates the shared sound shadow as well. Thing origin dx/dy/category tables in level banks 2 and 11 are at $D400/$D500/$D600. Category byte bit 1 marks creatures. The current fixtures use zero offsets and original test types.
 
-Engine scratch includes $0600-$066A, the collision cache at $F6-$F8 and wake scan flags at $FD-$FF and previous view at $0660-$0663. The engine NMI uses $CD-$D2 and its own buffers. Reset clears all eight CPU RAM pages before PPU warmup. The audio reservation remains $80-$8F, $0680-$06FF and bank 4. Hero owns $F9-$FC; the engine does not touch those addresses after reset.
+Engine scratch includes $0600-$066A, the collision cache at $F6-$F8 and previous view at $0660-$0663. The persistent wake-valid byte is $0665. WAKE_THINGS temporarily aliases THPTR to PTR ($A7-$A8), WAKEEND to ILEFT ($A9), and WAKEFULL to SLOT ($AA). WAKE_REST uses TILE ($AB) for RESTX. The engine NMI uses $CD-$D2 and its own buffers. Reset clears all eight CPU RAM pages before PPU warmup. The audio reservation remains $80-$8F, $0680-$06FF and bank 4. Hero owns $F9-$FC. Worker levels may use $E6-$E9 and $FD-$FF; the engine does not touch these or the hero bytes after reset. Lighting currently uses $E6-$E9 as phase-local scratch, so do not retain values there across a lighting call.
 
 ## Rest, wake scanning and controller
 
@@ -102,3 +104,21 @@ PADS reads two matching serial samples, trying at most five reads. A mismatch wi
 - LEVEL-BANK ( bank -- ) remembers/selects light or dark data. The high bit may be omitted. SELECT_DATA is a CODE subroutine that restores DATA_BANK; MAPPER_BANK ($06CE) is the sound driver's bank shadow. Update the shadow before $5116 whenever main code maps another bank. The engine drawer restores DATA_BANK after sprite drawing.
 - REST-LOOK ( type -- look ) reads $D700 of the selected level bank. REST-PLACE-AT ( slot col row -- ok ) uses that table, REST-PLACE ( slot -- ok ) uses the cell containing the origin, and REST-PLACE-LOOK ( slot col row look -- ok ) accepts an explicit variant. A valid empty unoccupied cell receives the look only; old/new look and cell coordinates are kept in $0700-$07FF. The slot is marked resting and tiled. The operation fails atomically on a full queue, occupied cell, invalid position or unavailable look. REST-REMOVE ( slot -- ok ) restores the saved look only if the overlay still owns the cell. WAKE-OBJECT? and OBJECT-TRY-FREE return false on a full queue; retry instead of moving/freeing a still-tiled slot. WAKE-REST automatically retries deferred support-change wakes. LOOK-only changes do not invalidate hero collision, while any successful CHANGE-CELL does require HERO-DIRTY.
 - The old synthetic benchmark status text now lives in test-hud.fth. A game build supplies its own HUD. Generic hook, dark-bank, arbitrary camera and resting-tile tests: forth/integration.sh and node player/test/integration.js.
+
+## Configurable item routines (E5c primitives)
+
+Include `forth/items.fth` after `objects.fth` and `collide.fth`. The module uses the existing object arrays and grid, with 37 bytes of compiler-allocated CPU RAM for its profile and scratch. No additional fixed RAM, zero-page addresses or PRG banks are reserved.
+
+- Set ITEM_TIME to the current 16-bit simulation clock, ITEM_OFFSET to signed byte x/y offsets from the object's origin, and OWIDTH/OHEIGHT for its box. The caller sets ITEM_GRAVITY, ITEM_MAX_FALL, ITEM_BOUNCE_MIN, ITEM_STOP_SPEED (8.8 words) and the four two-byte ratios ITEM_SIDE_RATIO, ITEM_TOP_RATIO, ITEM_BOUNCE_RATIO, ITEM_FRICTION_RATIO (numerator, nonzero denominator, numerator <= denominator <= 255). Use speeds whose rounded pixel delta fits -127..127 and ordinary nonnegative gravity/terminal values that fit signed 8.8 arithmetic. The clock wraps after 65,536 steps.
+- ITEM-STEP ( slot -- contacts ) sweeps x then y, resolves ground/top/side (bits 0/1/2), applies gravity/cap and configurable restitution/friction. Use it on an active, untiled, unheld item with a clear collision box and selected data bank. ITEM-AWAKE? checks active/untiled/unheld; ITEM-INTERSECTS? ( slot -- flag ) uses the configured box and caller's BOX2/SIZE2.
+- ITEM-PICKUP ( slot holder -- ok ), ITEM-LAUNCH ( slot vx vy -- ok ), ITEM-REST ( slot -- ok ), ITEM-COLLECT ( slot -- ok ) use the transactional overlay API. Holder 0 is released, 1..255 is carried. Invoke ITEM-REST only after confirming support. A false result can be retried, including on a full dirty queue. ITEM-TIMER-STEP ( slot -- expired ) pulses true on transition 1 to 0; let the caller retain any pending timed effect until its edits complete.
+- ITEM-EDIT-CELL ( kind look col row required-mask -- result ) changes matching cells; ITEM-EXTEND-CELL ( kind look col row blocked-mask -- result ) changes clear cells until caller-defined obstruction. Both return -1 changed, 0 retry, 1 skipped/outside. The caller chooses targets, replacement types, line length and timing. Call HERO-DIRTY after each successful KIND change, and WAKE-REST before queue drain.
+- Test with `forth/items.sh` and `node player/test/items.js`, including RAM_INIT=ff/random. The fixture uses independent configurable motion and generated geometric test data. Game-specific item dispatch, loot, damage, inventory and a complete mixed-load timing run are pending integration.
+
+## Adaptive creature scheduling (E5b)
+
+After POOL-INIT, opt in with 1 THROTTLE_ENABLED C!. Before each logic step write the hero's pixel position to FOCUSX and FOCUSY (words), call THROTTLE-STEP, and increment STEPS exactly once after the step. THROTTLE-STEP observes changes to the LATE byte; a change enables alternating service for 32 steps, refreshed on further lateness. Use CREATURE-RATE ( slot -- rate ) on the active creature: 1 is regular movement and thinking, 0 skips both, 2 thinks once and moves twice its usual speed. Within 128 px on both axes the rate stays 1. Outside this rectangle the low bit of slot XOR STEPS alternates which creatures receive service. Movement must still sweep the complete distance. Sleeping, dying, held, and other caller-specific state policy remains with the creature dispatcher. The synthetic MOVE-OBJECTS path already applies the rate; the banked creature dispatcher can adopt the same API. The caller controls clock advancement and can disable the policy with 0 THROTTLE_ENABLED C! before THROTTLE-STEP.
+
+CREATURE_EPOCH ($0636, one byte) is cleared by POOL-INIT and incremented modulo 256 on each successful creature creation by WAKE-OBJECTS. Items, failed allocations, sleeping and reawakening existing slots leave it alone. The banked creature code can remember this byte and rebuild its slot order only when the epoch changes; it must manage its own explicit spawns/freeing or request a rebuild for those. At most 64 creations can occur in a single wake call, so wrap cannot hide an event between consecutive calls. This address is fixed across bank builds.
+
+Scratch aliases in the moving phase are AXISDELTA = EXBYTE ($AC), WALKPROBE = TILE ($AB). The NMI/IRQ use their own renderer buffers and do not use these aliases. In particular worker levels owns $E6-$E9 and $FD-$FF as described in the memory map, and hero retains $F9-$FC.

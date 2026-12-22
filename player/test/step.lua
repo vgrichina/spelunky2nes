@@ -5,11 +5,12 @@ local function run()
     local f=assert(io.open(root.."/"..p,"rb"));local s=f:read("a");f:close();return s
   end
   local dir="build/engine/forth/"
-  local data=read(dir.."stress-data.bin")
-  local chr=read(dir.."stress.chr")
+  local suffix=os.getenv("STEP_SUFFIX") or ""
+  local data=read(dir.."stress"..suffix.."-data.bin")
+  local chr=read(dir.."stress"..suffix..".chr")
   local rgb=read(dir.."nes-colours.bin")
   local sym={}
-  for a,n in read(dir.."step.sym"):gmatch("(%x+) ([^\r\n]+)") do sym[n]=tonumber(a,16) end
+  for a,n in read(dir.."step"..suffix..".sym"):gmatch("(%x+) ([^\r\n]+)") do sym[n]=tonumber(a,16) end
   local function byte(s,n) return s:byte(n+1) end
   local function ram(a) return emu.read(a,emu.memType.nesInternalRam) end
   local function word(a) return ram(a)|(ram(a+1)<<8) end

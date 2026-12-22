@@ -1,8 +1,8 @@
 // Original geometric test looks and a synthetic map. No game assets are used.
 const fs = require('fs');
 const path = require('path');
-const out = process.argv[2], integration=process.argv.includes('--integration'), stress = process.argv.includes('--stress')||integration, large=process.argv.includes('--large'),real=process.argv.includes('--real'),limit=process.argv.includes('--limit');
-const stem=integration?'integration':stress?(real?'stress-real':limit?'stress-limit':large?'stress-large':'stress'):'test';
+const out = process.argv[2], integration=process.argv.includes('--integration'), stress = process.argv.includes('--stress')||integration, large=process.argv.includes('--large'),real=process.argv.includes('--real'),limit=process.argv.includes('--limit'),graceful=process.argv.includes('--graceful');
+const stem=integration?'integration':stress?(real?'stress-real':graceful?'stress-graceful':limit?'stress-limit':large?'stress-large':'stress'):'test';
 const chr = Buffer.alloc(4 * 4096);
 fs.readFileSync(path.join(__dirname, '../chr/font.chr')).copy(chr);
 const data = Buffer.alloc(8192);
@@ -26,8 +26,8 @@ for (let look = 1; look <= 13; look++) {
 const palette = [15, 17, 33, 48, 15, 6, 22, 38, 15, 9, 25, 41, 15, 12, 28, 44];
 const spritePalette=[15,6,22,55,15,1,17,33,15,3,19,61,15,8,24,40];
 Buffer.from([...palette, ...spritePalette]).copy(data, 0x500);
-data[0x523]=real?14:large||limit?20:16;data[0x524]=real?42:limit?40:large?52:44;
-data[0x525]=real||limit?1:0;data[0x526]=real?10:limit?20:large?32:28;
+data[0x523]=real?14:large||limit||graceful?20:16;data[0x524]=real?42:limit||graceful?40:large?52:44;
+data[0x525]=real||limit||graceful?1:0;data[0x526]=real?10:limit||graceful?20:large?32:28;data[0x527]=graceful?1:0;
 for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
   const i = y * cols + x;
   const solid = stress ? (x === 0 || y === 0 || x === cols - 1 || y === rows - 1 || y === 12 && x % 9 !== 7) : x === 0 || y === 0 || x === cols - 1 || y === rows - 1 || (y % 6 === 5 && x % 7 !== 3);

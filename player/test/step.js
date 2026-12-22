@@ -5,9 +5,9 @@ const createNes = require('../nes');
 const {initializeRam}=require('./ram-init');
 const { encodePng } = require('../../tools/png');
 const dir = path.resolve(__dirname,'../../build/engine/forth');
-const large=process.argv.includes('--large'),real=process.argv.includes('--real'),limit=process.argv.includes('--limit'),budget=real||limit;
-const suffix=real?'-real':limit?'-limit':large?'-large':'';const stem='step'+suffix,art='stress'+suffix;
-const walkers=real?14:large||limit?20:16,items=real?28:limit?20:large?32:28;
+const large=process.argv.includes('--large'),real=process.argv.includes('--real'),limit=process.argv.includes('--limit'),graceful=process.argv.includes('--graceful'),budget=real||limit||graceful;
+const suffix=real?'-real':graceful?'-graceful':limit?'-limit':large?'-large':'';const stem='step'+suffix,art='stress'+suffix;
+const walkers=real?14:large||limit||graceful?20:16,items=real?28:limit||graceful?20:large?32:28;
 const rom = fs.readFileSync(path.join(dir,stem+'.nes'));
 const data = fs.readFileSync(path.join(dir,art+'-data.bin'));
 const framesData=data.subarray(0x4000,0x6000);
@@ -44,7 +44,10 @@ function reference(n,box,axis,delta){
   for(let i=0;i<Math.abs(delta);i++){b[key]+=sign;if(boxSolid(n,b)){b[key]-=sign;break;}moved+=sign;}
   return {b,moved};
 }
-const n=fresh();boot(n);set(n,'STRESS',0);until(n,()=>get(n,'TESTOP')===0); 
+const reservedZp=[0xe6,0xe7,0xe8,0xe9,0xf9,0xfa,0xfb,0xfc,0xfd,0xfe,0xff];
+const reserve=n=>{for(const a of reservedZp)n.ram[a]=a^0x5a;};
+const checkReserved=n=>{for(const a of reservedZp)assert.equal(n.ram[a],a^0x5a,'reserved zero page '+a.toString(16));};
+const n=fresh();boot(n);reserve(n);set(n,'STRESS',0);until(n,()=>get(n,'TESTOP')===0);
 function boxAt(name,size,b){set(n,name,b.x);writeWord(n.ram,sym[name]+2,b.y);set(n,size,b.w);writeWord(n.ram,sym[size]+2,b.h);}
 let tested=0;const axes=[0,0];
 for(let k=0;k<350;k++){
@@ -78,11 +81,13 @@ n.prgRam.set([1,2,2,7,2,35,20,9,0],things);
 n.ram[sym.WAKEVALID]=0;n.ram[sym.WAKECURSOR]=0;
 set(n,'LOGICX',0);set(n,'LOGICY',0);command(n,3);
 assert.equal(obj(n,0)[0],1);assert.equal(obj(n,0)[22],7);assert.equal(obj(n,1)[0],0);
+assert.equal(n.ram[sym.CREATURE_EPOCH],1);
 const saved=obj(n,0).slice();
 set(n,'LOGICX',352);set(n,'LOGICY',304);command(n,3);
 assert.equal(obj(n,0)[1]&1,0);assert.equal(obj(n,1)[0],2);assert.equal(obj(n,1)[22],9);
 set(n,'LOGICX',0);set(n,'LOGICY',0);command(n,3);
 assert.deepEqual(obj(n,0),saved);assert.equal(obj(n,1)[1]&1,0);
+assert.equal(n.ram[sym.CREATURE_EPOCH],1,'item creation and reawakening leave the epoch unchanged');
 for(let i=2;i<64;i++){command(n,4);assert.equal(n.ram[sym.ACTUAL_COUNT],i);}
 const full=n.prgRam.slice(objectStart,objectStart+64*24);
 command(n,4);assert.equal(n.ram[sym.ACTUAL_COUNT],255);assert.deepEqual(n.prgRam.slice(objectStart,objectStart+64*24),full);
@@ -91,11 +96,11 @@ console.log('pool: 64 slots, full rejection, wake order and preserved sleep stat
 n.ram.fill(0,sym.CREATED,sym.CREATED+160);n.ram[sym.WAKEVALID]=0;n.ram[sym.WAKECURSOR]=0;
 for(let i=0;i<80;i++)n.prgRam.set(i===79?[2,35,20,9]:[1,2,2,i],things+4*i);
 n.prgRam[things+320]=0;set(n,'LOGICX',0);set(n,'LOGICY',0);command(n,3);
-assert.equal(n.ram[sym.THCOUNT],80);
-field(n,0,0,0);command(n,3);assert.equal(obj(n,0)[23],40);
-field(n,1,0,0);command(n,3);assert.equal(obj(n,1)[23],0);
-field(n,2,0,0);set(n,'LOGICX',352);set(n,'LOGICY',304);command(n,3);assert.equal(obj(n,2)[23],79);
-console.log('quarter-scan: deferred records retried, new-view record woken immediately');
+assert.equal(n.ram[sym.THCOUNT],80);assert.equal(n.ram[sym.CREATURE_EPOCH],1,'rejected allocation leaves the epoch unchanged');
+field(n,0,0,0);command(n,3);assert.equal(obj(n,0)[23],40);assert.equal(n.ram[sym.CREATURE_EPOCH],2);
+field(n,1,0,0);n.ram[sym.CREATURE_EPOCH]=255;command(n,3);assert.equal(obj(n,1)[23],0);assert.equal(n.ram[sym.CREATURE_EPOCH],0,'byte epoch wraps');
+field(n,2,0,0);set(n,'LOGICX',352);set(n,'LOGICY',304);command(n,3);assert.equal(obj(n,2)[23],79);assert.equal(n.ram[sym.CREATURE_EPOCH],0);
+console.log('quarter-scan: deferred records retried, new-view record woken immediately; creature creation epoch passed');
 // A resting supported item wakes when its support cell changes.
 n.prgRam.fill(0,objectStart,objectStart+64*24);
 field(n,0,0,2);field(n,0,1,1);field(n,0,2,32);field(n,0,4,184);field(n,0,10,1);field(n,0,20,8);field(n,0,21,8);
@@ -150,10 +155,28 @@ function comparePicture(n,cx,cy){
 }
 n.fast=false;n.frame();n.frame();comparePicture(n,get(n,'DISPX'),get(n,'DISPY'));
 console.log('atomic burst final picture matched');
+checkReserved(n);
 let profile={}, starts={}, activePart, pairStart, pairActive=0, pairMax=0, irqCycles=0;
+let throttledPairs=0,throttledMax=0,unthrottledMax=0;
 let walkTotal=0,itemTotal=0,walkMax=0,itemMax=0,allActive=0,exactLoadSteps=0,pairIrqBase=0,pairActualMax=0;
 const names=['FRAME','LOGIC','WAKE-OBJECTS','MOVE-OBJECTS','BENCH_LOGIC','BENCH_SOUND','PREPARE-STEP','PREPARE_DIRTY','DRAW-OBJECTS','SEND_STAGE','SEND_COMMIT','WAIT-READY','NMI','IRQ','STEP_WALKER','STEP_ITEM','BENCH_CREATURE'];
 const watches=new Map(names.map(name=>[sym[name],name]));
+if(graceful)watches.set(sym.CREATURE_RATE,'CREATURE_RATE');
+let schedule=new Map(),rateChecks=0,skipped=0,doubled=0,near=0,activeThrottleSteps=0;
+function checkSchedule(){
+  if(!graceful)return;
+  let skippedStep=0,doubledStep=0;
+  for(const [slot,r] of schedule){
+    assert.equal(r.moves,r.rate,'motion count for slot '+slot);
+    assert.equal(r.thinks,r.rate?1:0,'think count for slot '+slot);
+    if(!r.rate){assert.deepEqual(Array.from(obj(stress,slot).slice(2,10)),Array.from(r.before.slice(2,10)));skippedStep++;}
+    else if(r.rate===2)doubledStep++;else near++;
+    rateChecks++;
+  }
+  assert.equal(stress.ram[sym.SKIPPED],skippedStep);assert.equal(stress.ram[sym.DOUBLED],doubledStep);
+  if(schedule.size)activeThrottleSteps++;
+  skipped+=skippedStep;doubled+=doubledStep;schedule.clear();
+}
 // Calls in STEP_OBJECTS have distinct return PCs so individual walkers/items can be timed.
 for(const name of ['STEP_WALKER','STEP_ITEM','BENCH_CREATURE']){
   const from=sym.STEP_OBJECTS,to=sym['WAKE-OBJECTS'];
@@ -166,6 +189,14 @@ for(const name of ['NMI','IRQ']){const next=Math.min(...Object.values(sym).filte
 const peak=(k,v)=>{profile[k]=Math.max(profile[k]||0,Math.round(v));};
 stress=createNes(rom,{watch:[...watches.keys()],onExec(pc){
   const name=watches.get(pc),raw=stress.cycles,cycle=raw-irqCycles;
+  if(name==='CREATURE_RATE'){
+    const slot=stress.state.x,before=obj(stress,slot);
+    const far=Math.abs(readWord(before,2)-get(stress,'FOCUSX'))>128||Math.abs(readWord(before,4)-get(stress,'FOCUSY'))>128;
+    const rate=far?((slot^get(stress,'STEPS'))&1?0:2):1;
+    schedule.set(slot,{before,rate,moves:0,thinks:0});return;
+  }
+  if(graceful&&name==='BENCH_LOGIC')checkSchedule();
+  if(graceful&&(name==='STEP_WALKER'||name==='BENCH_CREATURE')){const r=schedule.get(stress.state.x);if(r)r[name==='STEP_WALKER'?'moves':'thinks']++;}
   if(name==='NMI'||name==='IRQ'){starts[name]=raw;return;}
   if(name==='STEP_WALKER'||name==='STEP_ITEM'||name==='BENCH_CREATURE'){starts[name]=cycle;return;}
   if(name.endsWith('_END')){const k=name.slice(0,-4);if(starts[k]!=null){const intr=k==='NMI'||k==='IRQ';const span=(intr?raw:cycle)-starts[k]+(intr?13:0);peak(k,span);if(intr)irqCycles+=span;else if(k==='STEP_WALKER'||k==='BENCH_CREATURE')walkTotal+=span;else itemTotal+=span;delete starts[k];}return;}
@@ -177,7 +208,7 @@ stress=createNes(rom,{watch:[...watches.keys()],onExec(pc){
     if(activePart!=='WAIT-READY'){peak(activePart,elapsed);pairActive+=elapsed;}
   }
   if(name==='FRAME'){
-    if(pairStart!=null){pairMax=Math.max(pairMax,Math.round(pairActive));pairActualMax=Math.max(pairActualMax,Math.round(pairActive+irqCycles-pairIrqBase));walkMax=Math.max(walkMax,Math.round(walkTotal));itemMax=Math.max(itemMax,Math.round(itemTotal));if(stress.ram[sym.WALKCOUNT]===walkers&&stress.ram[sym.ITEMCOUNT]+stress.ram[sym.RESTCOUNT]===items)allActive++;if(stress.ram[sym.WALKCOUNT]===walkers&&stress.ram[sym.ITEMCOUNT]===(real?10:items)&&stress.ram[sym.RESTCOUNT]===(real?18:0))exactLoadSteps++;}
+    if(pairStart!=null){pairMax=Math.max(pairMax,Math.round(pairActive));const measured=Math.round(pairActive+irqCycles-pairIrqBase);pairActualMax=Math.max(pairActualMax,measured);if(graceful){if(stress.ram[sym.THROTTLE]){throttledPairs++;throttledMax=Math.max(throttledMax,measured);}else unthrottledMax=Math.max(unthrottledMax,measured);}walkMax=Math.max(walkMax,Math.round(walkTotal));itemMax=Math.max(itemMax,Math.round(itemTotal));if(stress.ram[sym.WALKCOUNT]+(graceful?stress.ram[sym.SKIPPED]:0)===walkers&&stress.ram[sym.ITEMCOUNT]+stress.ram[sym.RESTCOUNT]===items)allActive++;if(stress.ram[sym.WALKCOUNT]+(graceful?stress.ram[sym.SKIPPED]:0)===walkers&&stress.ram[sym.ITEMCOUNT]===(real?10:items)&&stress.ram[sym.RESTCOUNT]===(real?18:0))exactLoadSteps++;}
     pairStart=cycle;pairIrqBase=irqCycles;pairActive=0;walkTotal=0;itemTotal=0;
   }
   starts[name]=cycle;activePart=name;
@@ -194,13 +225,15 @@ stress=createNes(rom,{watch:[...watches.keys()],onExec(pc){
   const frame=get(m,'STEPS');if(prevFrame!=null)assert(frame===prevFrame||frame===prevFrame+1);prevFrame=frame;
 }});
 initializeRam(stress);
-boot(stress);
+boot(stress);reserve(stress);
 const begin=get(stress,'STEPS');
 for(let i=0;i<180;i++){
   stress.pad=i%72<36?5:10;
   stress.frame();
 }
+checkReserved(stress);
 const normalSteps=get(stress,'STEPS')-begin,normalLate=stress.ram[sym.LATE];
+if(graceful){assert(rateChecks>0&&skipped>0&&doubled>0&&near>0);console.log({activeThrottleSteps,rateChecks,skipped,doubled,near,throttledPairs,throttledMax,unthrottledMax});}
 const normalProfile={...profile},normalPair=pairMax,normalActual=pairActualMax,normalWalk=walkMax,normalItem=itemMax,normalActive=allActive,normalExact=exactLoadSteps;
 assert(normalSteps>40);assert(normalActive>0);assert(normalExact>0);assert(spriteBuilds>=normalSteps-1);assert(dmaChecks>=normalSteps-1);
 assert.equal(stress.warnings.size,0);
@@ -222,6 +255,7 @@ for(let i=0;i<3;i++){
   field(stress,i,4,120+16*i);field(stress,i,5,0);field(stress,i,15,2+i);field(stress,i,14,1);
 }
 for(let i=0;i<6;i++)stress.frame();
+checkReserved(stress);
 console.log({normalSteps,normalLate,spriteBuilds,dmaChecks,repeatedChecks,pixels,delayed,late});
 console.log('normal profile maxima (excluding interrupt time except NMI/IRQ):',normalProfile,'active pair max',normalPair,'walkers total',normalWalk,'items total',normalItem,'steps with all objects active',normalActive,'steps at exact moving/resting load',normalExact);
 console.log('measured pair including actual interrupts:',normalActual,budget?'(sound, hero, touch and approximately 900 cycles/creature including movement)':'with sound reserve:',normalActual+(budget?0:3000));
