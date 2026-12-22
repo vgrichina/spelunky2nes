@@ -60,6 +60,14 @@ function verify(root,out){
       checked++;
     }
   }
+  const hero=sp.animations.filter(a=>a.group==='hero'),stand=hero.find(a=>a.name==='sStandLeft').frames[0].p,run=hero.find(a=>a.name==='sRunLeft');
+  assert.equal(hero.reduce((n,a)=>n+a.frames.length,0),147);
+  const {digits}=require('./art-overrides');
+  assert.deepEqual(stand,digits('hero-stand-b',16,16));
+  for(const a of hero)for(const [i,f] of a.frames.entries())assert(digits(a.name+'-'+i,f.original.w,f.original.h));
+  const offsets=[[0,0],[-1,1],[0,2],[0,0],[-1,1],[0,1]];
+  run.frames.forEach((f,i)=>{const [dx,dy]=offsets[i];for(let y=0;y<9;y++)for(let x=0;x<16;x++){const X=x+dx;if(X>=0&&X<16)assert.equal(f.p[(y+dy)*16+X],stand[y*16+x],`Run head frame ${i}`);}});
+  console.log('147 hero overrides present; all six running heads match the standing head at their bob offsets.');
   const h=hud(src),screenData=screens(src,bg,sp,h),hudChr=file('hud.bin');assert.equal(hudChr.length,4096);
   for(let i=0;i<64;i++)for(let y=0;y<8;y++)for(let x=0;x<8;x++)assert.equal(pixel(hudChr,(i+32)*16,x,y),h.glyphs[i][y*8+x]);
   for(const [name,sc] of Object.entries(screenData)){

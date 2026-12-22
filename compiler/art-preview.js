@@ -3,7 +3,7 @@ const path = require('path');
 const {image,blit,scale,pngData} = require('./art-images');
 const {encodePng} = require('./art-png');
 const {rgbOf} = require('./art-colour');
-function page(body){return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mines art conversion</title><style>body{color:#e9e2d4;background:#191714;font:14px system-ui;margin:28px}h1,h2{color:#fff}section{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}article{padding:9px;background:#25221f;border:1px solid #433e34}figure{margin:4px 0;display:flex;gap:6px;align-items:center}img,canvas{image-rendering:pixelated;background:#000}figcaption,small{color:#c0b9a8}h3{font-size:13px;margin:0 0 5px;overflow-wrap:anywhere}nav a{color:#f4d79a;margin-right:20px}.screens{display:flex;gap:12px;flex-wrap:wrap}.swatch{display:inline-block;width:30px;height:20px;border:1px solid #444}</style><h1>Mines art conversion</h1><nav><a href="#rooms">Room samples</a><a href="#looks">Background looks</a><a href="#sprites">Animations</a><a href="#screens">Screens</a></nav>${body}</html>`;}
+function page(body){return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mines art conversion</title><style>body{color:#e9e2d4;background:#191714;font:14px system-ui;margin:28px}h1,h2{color:#fff}section{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}article{padding:9px;background:#25221f;border:1px solid #433e34}figure{margin:4px 0;display:flex;gap:6px;align-items:center}img,canvas{image-rendering:pixelated;background:#000}figcaption,small{color:#c0b9a8}h3{font-size:13px;margin:0 0 5px;overflow-wrap:anywhere}nav a{color:#f4d79a;margin-right:20px}.screens{display:flex;gap:12px;flex-wrap:wrap}.swatch{display:inline-block;width:30px;height:20px;border:1px solid #444}</style><h1>Mines art conversion</h1><nav><a href="#rooms">Room samples</a><a href="#looks">Background looks</a><a href="#hero-review">Hero review</a><a href="#sprites">Animations</a><a href="#screens">Screens</a></nav>${body}</html>`;}
 function tag(im,n=4){return `<img src="${pngData(im)}" width="${im.w*n}" height="${im.h*n}">`;}
 function palettes(p){return p.map((pal,i)=>`<div>${i} ${pal.map(c=>`<span class="swatch" title="$${c.toString(16)}" style="background:rgb(${rgbOf(c)})"></span>`).join('')}</div>`).join('');}
 function samples(src,bg){
@@ -113,7 +113,7 @@ function generatorReviews(src,bg,sp,out){
       const x=o.x-left*16-a.ox,y=o.y-top*16-a.oy;if(x+64<0||y+64<0||x>=256||y>=208)continue;
       const f=a.frames[0];blit(orig,f.original,x,y);blit(nes,f.rendered,x,y);
     }
-    const hero=anims.get('sStandLeft').frames[0],heroX=(p.col-left)*16+(point==='end'?16:0);blit(orig,hero.original,heroX,(p.row-top)*16);blit(nes,hero.rendered,heroX,(p.row-top)*16);
+    const hero=anims.get('sStandLeft').frames[0],side=point==='end'?(p.col-left>=8?-1:1):0,heroX=(p.col-left+side)*16;blit(orig,hero.original,heroX,(p.row-top)*16);blit(nes,hero.rendered,heroX,(p.row-top)*16);
     const pair=image(512,208);blit(pair,orig,0,0);blit(pair,nes,256,0);
     fs.writeFileSync(path.join(out,`generated-${seed}-${point}.png`),encodePng(pair));
     html+=`<h3>Seed ${seed} · level ${level} · ${point}</h3><div class="screens">${tag(orig,1)}${tag(nes,1)}</div>`;
@@ -123,19 +123,51 @@ function generatorReviews(src,bg,sp,out){
 }
 module.exports.generatorReviews=generatorReviews;
 
+function heroPartReviews(bg,sp,out){
+  const {render}=require('./art-colour'),{digits}=require('./art-overrides');
+  const stand=sp.animations.find(a=>a.name==='sStandLeft').frames[0];
+  const variants=[
+    {label:'A. Red-brown shadow',pal:[15,6,39,55],name:'hero-stand-a'},
+    {label:'B. Olive shadow (selected)',pal:[15,8,39,55],name:'hero-stand-b'},
+    {label:'C. Brown shadow, white face',pal:[15,7,39,32],name:'hero-stand-c'},
+  ];
+  const choices=[stand.original,...variants.map(v=>render(digits(v.name,16,16),16,16,v.pal,true))];
+  const close=image(64,16),native=image(128,64);
+  const labels=['Supplied source',...variants.map(v=>v.label)];
+  let html='<h2 id="hero-review">Hero part-by-part colour edits</h2><p>Three standing revisions of the supplied sprite. A dark band separates straw brim from pale face; the middle-tone feet stay readable against brick. B is selected.</p><div class="screens">';
+  for(const [i,im] of choices.entries()){
+    blit(close,im,i*16,0);
+    html+=`<figure style="display:block">${tag(im,12)}<figcaption>${labels[i]}</figcaption></figure>`;
+    for(let y=0;y<64;y+=16)for(let x=0;x<32;x+=16){const look=bg.looks[bg.names[y<32?`bgCave_${x/16}_${y/16}`:'sBrick']];blit(native,i===0?look.original:look.rendered,i*32+x,y);}
+    blit(native,im,i*32+8,8);blit(native,im,i*32+8,40);
+  }
+  html+='</div><p>Original, A, B, C over backdrop and brick at 1×, 2× and 3×.</p>';
+  for(const zoom of [1,2,3])html+=`<figure>${tag(native,zoom)}<figcaption>${zoom}×</figcaption></figure>`;
+  fs.writeFileSync(path.join(out,'hero-stand-close.png'),encodePng(scale(close,12)));
+  fs.writeFileSync(path.join(out,'hero-stand-native.png'),encodePng(native));
+  fs.writeFileSync(path.join(out,'hero-contrast.png'),encodePng(scale(native,3)));
+  html+='<h3>Every hero frame</h3><p>Source top, NES bottom. Each pose uses the digit override rather than automatic nearest-colour reduction.</p>';
+  for(const a of sp.animations.filter(a=>a.group==='hero')){
+    const w=Math.max(16,a.frames[0].original.w),h=Math.max(16,a.frames[0].original.h),strip=image(w*a.frames.length,h*2);
+    for(const [i,f] of a.frames.entries()){blit(strip,f.original,i*w,0);blit(strip,f.rendered,i*w,h);}
+    html+=`<details><summary>${a.name} · ${a.frames.length} frames</summary><div style="overflow-x:auto">${tag(strip,3)}</div></details>`;
+  }
+  const creatureNames=['sGoldIdol','sScarab','sDamselLeft','sBatLeft'];
+  const creatureClose=image(128,16),creatureScene=image(192,96);
+  html+='<h3>Idol, scarab, damsel and bat</h3><div class="screens">';
+  for(const [i,name] of creatureNames.entries()){
+    const a=sp.animations.find(a=>a.name===name),f=a.frames[0];blit(creatureClose,f.original,i*32,0);blit(creatureClose,f.rendered,i*32+16,0);
+    const pair=image(32,16);blit(pair,f.original,0,0);blit(pair,f.rendered,16,0);
+    html+=`<figure style="display:block">${tag(pair,8)}<figcaption>${name}</figcaption></figure>`;
+    blit(creatureScene,spriteScene(bg,a,f,'original'),i*48,0);blit(creatureScene,spriteScene(bg,a,f,'rendered'),i*48,48);
+  }
+  html+='</div><p>Original above, NES below.</p>'+tag(creatureScene,1)+tag(creatureScene,3);
+  fs.writeFileSync(path.join(out,'creature-contrast.png'),encodePng(scale(creatureClose,8)));
+  return html;
+}
 function contrastReviews(bg,sp,out){
   const {render}=require('./art-colour'),{digits}=require('./art-overrides');
-  const variants=[[15,7,55,32],[15,8,55,32],[15,15,55,32],[15,7,39,32]];
-  const names=['sStandLeft','sRunLeft','sJumpLeft'];
-  const contact=image(4*96,64);
-  let html='<h2>Hero contrast alternatives</h2><p>Standing, running and jumping at native size and 3×, over cave backdrop and brick. Version 1 is selected.</p>';
-  for(const [i,pal] of variants.entries()){
-    const pair=image(96,64);
-    for(let y=0;y<64;y+=16)for(let x=0;x<96;x+=16){const name=y<32?`bgCave_${x/16%4}_${y/16%4}`:'sBrick';blit(pair,bg.looks[bg.names[name]].rendered,x,y);}
-    names.forEach((n,j)=>{const a=sp.animations.find(a=>a.name===n),f=a.frames[Math.min(j,a.frames.length-1)],im=render(f.p,f.original.w,f.original.h,pal,true);blit(pair,im,j*32+8,8);blit(pair,im,j*32+8,40);});
-    blit(contact,pair,i*96,0);html+=`<figure><figcaption>Palette ${i+1} ${pal.map(c=>'$'+c.toString(16)).join(' ')}</figcaption>${tag(pair,1)}${tag(pair,3)}</figure>`;
-  }
-  fs.writeFileSync(path.join(out,'hero-contrast.png'),encodePng(scale(contact,3)));
+  let html=heroPartReviews(bg,sp,out);
   const backdrop=digits('bgCave-4',64,64),sheets=image(256*3,208),colors=[12,8,45];
   html+='<h2>Lower-right stone edge hue alternatives</h2><p>Same sparse stone pattern in $0C, $08 and $2D. $0C is selected.</p>';
   for(const [i,c] of colors.entries()){

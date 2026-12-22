@@ -58,7 +58,7 @@ function background(src){
     const im=src.sprite(name);
     const fixed=im.w===16&&im.h===16?im:blit(image(16,16),im,Math.floor((16-im.w)/2),Math.max(0,16-im.h));
     const forced=/^s(?:Entrance|Exit)$/.test(name)?2:name==='sLadderTop'?1:/^s(Brick(?!Gold)|Cave|Block)/.test(name)?0:/^s(BrickGold|Gold(?!Egg))/.test(name)?1:undefined;
-    const brickRamp=/^s(?:Entrance|Exit)$/.test(name)?{'070c10':0,'151e28':1,'34465b':2,'47617e':3}:name==='sLadderTop'?{'261410':0,'632f1d':1,'8e5925':2,'404040':1,'808080':3,'c0c0c0':3,'ffffff':3}:forced===0?{'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3}:undefined;
+    const brickRamp=/^sGoldIdol(?:Tile)?$/.test(name)?{'261410':1,'632f1d':1,'c87a2c':3,'ff9519':2,'fff568':3,'fcff21':3,'ffffff':3}:/^s(?:Entrance|Exit)$/.test(name)?{'070c10':0,'151e28':1,'34465b':2,'47617e':3}:name==='sLadderTop'?{'261410':0,'632f1d':1,'8e5925':2,'404040':1,'808080':3,'c0c0c0':3,'ffffff':3}:forced===0?{'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3}:undefined;
     add(name,fixed,forced,brickRamp);
     if(/^(sLamp|sLampRed|sArrowTrap.*Lit)$/.test(name)) for(let i=1;i<meta.n;i++) add(`${name}_${i}`,crop(src.sprite(name,i),0,0,16,16),forced);
   }

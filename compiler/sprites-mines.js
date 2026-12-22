@@ -1,11 +1,11 @@
 const {histogram,choose,quantize,render}=require('./art-colour');
 const {planar}=require('./tiles-mines');
 const {digits}=require('./art-overrides');
-const SPR=[ [15,7,55,32], [15,15,9,42], [15,15,45,32], [15,6,22,56] ];
+const SPR=[ [15,8,39,55], [15,3,9,42], [15,15,45,32], [15,6,40,56] ];
 const HERO=`sStandLeft sRunLeft sLookLeft sLookRunL sDuckLeft sCrawlLeft sJumpLeft sFallLeft sHangLeft sClimbUp sClimbUp2 sClimbUp3 sAttackLeft sThrowLeft sStunL sDieLR sDieLL sDieLBounce sDieLFall sDieL sDuckToHangL sPExit sPushLeft sWhoaLeft sPKissL sPKissR`.split(' ');
 const GROUPS=[
  ['hero',HERO,0],
- ['snake',/^sSnake/,1],['bat',/^sBat/,2],['spiderHang',/^sSpider(?!Drown)/,2],
+ ['snake',/^sSnake/,1],['bat',/^sBat/,1],['spiderHang',/^sSpider(?!Drown)/,2],
  ['caveman',/^s(?:Caveman|CaveMan)(?!.*Ico)/,0],['scarab',/^sScarab$/,3],
  ['skeleton',/^s(?:Skeleton|FakeBones|BonesLeft|Bone$|Skull$)/,2],
  ['bomb',/^sBomb(?:$|Armed$)/,2],['rope',/^sRope(?:$|Top$|End$)/,3],
@@ -21,15 +21,17 @@ const GROUPS=[
 ];
 // Hand-selected reduction of the supplied character colours: hat/clothes, outline and skin.
 const CREATURE_MAPS={
-  bat:{'1b0a24':1,'22123d':2,'2b1c45':2,'482b69':2,'f2f0e7':3},
+  bat:{'1b0a24':2,'22123d':1,'2b1c45':1,'482b69':1,'f2f0e7':3},
+  idol:{'261410':1,'632f1d':2,'c87a2c':2,'ff9519':2,'fff568':3,'fcff21':2,'ffffff':3},
+  scarab:{'261410':1,'632f1d':2,'8e5925':2,'c87a2c':2,'ff9519':2,'fff568':3,'fcff21':2,'ffffff':3,'aa2400':1},
   spiderHang:{'000000':1,'131515':1,'202020':1,'404040':2,'5c5c5c':2,'808080':2,'c0c0c0':3,'c00000':3,'ff4040':3},
   giantSpiderHang:{'000000':1,'131515':1,'202020':1,'404040':2,'616161':2,'808080':2,'c0c0c0':3,'c00000':3,'ff4040':3},
-  damsel:{'120a08':1,'261410':1,'131313':1,'400000':2,'800000':2,'c00000':2,'ff4040':2,'ffffff':3,'fff568':3,'fcff21':3,'ffd8b5':3,'e3a688':3,'f69679':3,'c87a2c':2,'ff9519':2},
+  damsel:{'120a08':1,'261410':1,'131313':1,'400000':1,'800000':1,'800080':1,'c00000':1,'ff4040':1,'ffffff':3,'fff568':2,'fcff21':2,'ffd8b5':3,'e3a688':3,'f69679':3,'c87a2c':2,'ff9519':2},
   shopkeeper:{'120a08':1,'202020':1,'404040':2,'737373':2,'808080':2,'c0c0c0':3,'ffd8b5':3,'e3a688':3,'ffffff':3},
   bomb:{'131515':2,'201f1e':1,'404040':2,'808080':3},
   ghost:{'404040':2,'c0c0c0':3,'ffffff':3},
 };
-const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':3,'ffd8b5':2,'e3a688':2,'ffffff':3,'4b4b4b':1,'737373':1,'000000':1,'404040':1,'131313':1,'ed1c24':1};
+const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':2,'ffd8b5':3,'e3a688':3,'ffffff':3,'4b4b4b':1,'737373':2,'000000':1,'404040':1,'131313':1,'ed1c24':1};
 function narrow(p,w,h){
   let changes=0;
   while(true){
@@ -86,9 +88,9 @@ function gather(src){
       if(seen.has(name))continue;seen.add(name);
       const m=src.sprites.get(name);if(!m)throw Error(`Missing sprite ${name}`);
       const originals=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
-      const pal=forced??choose(histogram(originals,true),SPR,true),frames=[];
+      const pal=name==='sGoldIdol'?3:forced??choose(histogram(originals,true),SPR,true),frames=[];
       for(let i=0;i<m.n;i++){
-        const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,group==='hero'?HERO_MAP:CREATURE_MAPS[group]);
+        const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:CREATURE_MAPS[group]);
         if(group==='hero')clipped+=narrow(p,m.w,m.h);
         const parts=split(p,m.w,m.h,m.ox,m.oy).map(part=>{
           const t=canonical(part.p);global.set(t.key,t.data);
