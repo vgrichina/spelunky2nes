@@ -61,7 +61,7 @@ for(const name of ['collide','items'])fs.writeFileSync(p+'/src/'+name+'.fth',fs.
 fs.writeFileSync(p+'/bank-main.fth',`HEX
 CODE MIX_EIGHT
   stx XS
-  ldx #56
+  tax
 loop: lda OVXL,x
   ora OVXH,x
   ora OVYL,x
@@ -83,11 +83,11 @@ DECIMAL
 : MAIN HOME MIX_EIGHT ;
 `);
 NODE
-# Bank 23 isolates item motion with its own KIND flag table. The profile RAM
+# Bank 24 isolates item motion with its own KIND flag table. The profile RAM
 # comes from the same engine/objects/items allocation order as the fixed ROM.
 node forth/tools/cross.js --release --bank "$OUT/bank-helpers.fth" --bank "$SRC/collide.fth" --bank "$SRC/items.fth" --bank "$OUT/bank-main.fth" \
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/motion.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$OUT/bank-helpers.fth" "$SRC/collide.fth" "$F/objects.fth" "$SRC/items.fth" "$OUT/bank-main.fth"
-node forth/tools/cross.js --release --high "$F/sound.fth" --high "$F/music.fth" --top "$F/objects.fth" --top "$F/mixed-demo.fth" \
+node forth/tools/cross.js --release --high "$F/sound.fth" --high "$F/music.fth" --top "$F/objects.fth" --high "$F/mixed-demo.fth" \
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mixed.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/items.fth" "$F/draw.fth" \
   "$OUT/hero-tables.fth" "$F/hero.fth" "$F/sound.fth" "$F/music.fth" "$SRC/mobs-call.fth" "$F/test-hud.fth" "$F/mixed-demo.fth"
 node - "$OUT" <<'NODE'
@@ -98,7 +98,7 @@ for(const name of ['ITEM_TIME','ITEM_GRAVITY','ITEM_MAX_FALL','ITEM_BOUNCE_MIN',
 const code=fs.readFileSync(p+'/motion.bank'),bank=Buffer.alloc(K);
 if(code.length>0x1ffd)throw Error('motion bank overflow');
 code.copy(bank);bank.set([0x4c,a.MIX_EIGHT&255,a.MIX_EIGHT>>8],0x1ffd);
-const data=Buffer.alloc(21*K);fs.readFileSync(p+'/base-data.bin').copy(data);bank.copy(data,20*K);
+const data=Buffer.alloc(22*K);fs.readFileSync(p+'/base-data.bin').copy(data);bank.copy(data,21*K);
 fs.writeFileSync(p+'/mixed-data.bin',data);
 NODE
 node forth/tools/nes.js "$OUT/mixed.nes" "$OUT/vm.bin" "$OUT/mixed.img" "$OUT/stress.chr" "$OUT/mixed-data.bin"
