@@ -72,10 +72,12 @@ local function guard(f) return function()
   local ok,err=pcall(f)
   if not ok then done=true;print(err);emu.stop(3) end
 end end
--- words in the bank at C000 count only while the game's bank, 21, is there
+-- words in the banks at C000 count only while their bank is there
+local bankOf={}
+for p,n in read("build/levels/game/game.parts"):gmatch("(%d+) %x+ ([^\r\n]+)") do bankOf[n]=({[3]=21,[4]=18,[5]=19,[6]=20,[7]=25,[8]=26,[9]=27,[10]=5})[tonumber(p)] end
 local function on(name,f)
   local a,g=sym[name],f
-  if a>=0xC000 and a<0xE000 then g=function() if get(sym.MAPPER_BANK)==0x95 then f() end end end
+  if a>=0xC000 and a<0xE000 then g=function() if get(sym.MAPPER_BANK)==0x80|bankOf[name] then f() end end end
   emu.addMemoryCallback(guard(g),emu.callbackType.exec,sym[name]) end
 local function playing() return stage=="play" and step<#level.steps end
 local function nextLevel()

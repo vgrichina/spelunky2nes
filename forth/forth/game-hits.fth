@@ -57,8 +57,6 @@ CODE HIT_AFTER \ A = what IG_FAST_ITEM says, passed on with its zero flag; 0 if 
   lda OSTATUS,x        \ gone, or outside
   and #$84
   bne over
-  jsr OBJECT_VISIBLE
-  beq over
   lda OTYPE,x
   cmp #IT_BOMB
   bne free
@@ -68,18 +66,72 @@ CODE HIT_AFTER \ A = what IG_FAST_ITEM says, passed on with its zero flag; 0 if 
   lda OTIMERL,x
   ora OTIMERH,x
   bne over
-free:
+free: ldy $68D8        \ MCOUNT
+  beq over
+  sty FLIES
   jsr IG_PROFILE_OFFSET
   jsr ITEM_BOX
+  clc                  \ what MBOXES of mobs-shop.fth makes of the box, the low bytes
+  lda BOX
+  adc BOXSIZE
+  sec
+  sbc #5
+  sta $7210
+  clc
+  lda BOX+2
+  adc BOXSIZE+2
+  sec
+  sbc #17
+  sta $7212
+  lda BOXSIZE
+  sta $7214
+  lda BOXSIZE+2
+  sta $7215
+l: ldy FLIES           \ does one of the creatures touch it? The low bytes tell in nearly all cases; CREATURE_FIND knows
+  ldx $682F,y          \ MORDER - 1
+  lda OTYPE,x
+  beq far
+  bpl t
+  cmp #$E4             \ MT_SIGHT and what follows are no creatures
+  bcs far
+  and #$3F
+t: tay
+  sec
+  lda $7210
+  sbc OXL,x
+  clc
+  adc HIT_FX,y
+  sta $7213
+  lda HIT_FW,y
+  clc
+  adc $7214
+  cmp $7213
+  bcc far
+  beq far
+  sec
+  lda $7212
+  sbc OYL,x
+  clc
+  adc HIT_FY,y
+  sta $7213
+  lda HIT_FH,y
+  clc
+  adc $7215
+  cmp $7213
+  bcc far
+  bne near
+far: dec FLIES
+  bne l
+  ldx IG_SLOT
+  jmp over
+near: ldx IG_SLOT
+  jsr OBJECT_VISIBLE
+  beq over
   ldy #3
 b: lda BOX,y
   sta $7210,y
   dey
   bpl b
-  lda BOXSIZE
-  sta $7214
-  lda BOXSIZE+2
-  sta $7215
   jsr MI_AWAY
   lda OTYPE,x
   ldy #0

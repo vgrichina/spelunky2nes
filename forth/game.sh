@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 AT=${AT:-HEAD}  # the commit from which the files of the others come
 OUT=build/levels/game
 SRC=$OUT/src
-mkdir -p "$SRC" "$OUT/art"
+mkdir -p "$SRC" "$OUT/art/window"
 sh forth/gen.sh
 FILES="forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/collide.fth forth/forth/items.fth forth/forth/hero-actions.fth forth/tools/cross.js forth/tools/asm.js forth/forth/hero.fth forth/mobs.sh forth/chr/font.chr forth/forth/sound.fth forth/forth/music.fth forth/vm/6502.hex
   compiler/sound-bank.js compiler/sound-render.js compiler/sound-catalog.js compiler/gml-tables.js compiler/kinds.js compiler/mobs-tables.js compiler/mobs-bank.js reference/hero-tables.js reference/world.js reference/hero.js reference/gml-hero.js reference/hero-map.js reference/creatures.js forth/tools/pack-frames.js player/apu.js"
@@ -31,10 +31,11 @@ mkdir -p "$SRC/reference"
 echo "module.exports = require('../../../../../reference/gen');" > "$SRC/reference/gen.js"
 echo "module.exports = require('../../../../../compiler/things');" > "$SRC/compiler/things.js"
 # one state of the art for the ROM and its test, as the art may be built again meanwhile
-for f in looks.json looks.bin pal.bin chr.bin hud.bin schr.bin schr-1.bin schr-2.bin schr-3.bin frames.bin frames-1.bin frames-2.bin frames-3.bin hud.json sprites.json \
+for f in looks.json looks.bin pal.bin chr.bin hud.bin hud.json sprites.json \
   notice.chr notice.nam notice.exram title.chr title.nam title.exram transition.chr transition.nam transition.exram gameover.chr gameover.nam gameover.exram creature-states.json; do
   cp "build/art/mines/$f" "$OUT/art/"
 done
+for f in build/art/mines/window/schr*.bin build/art/mines/window/frame*.bin; do cp "$f" "$OUT/art/window/"; done
 node forth/tools/hex.js "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" F000
 node "$SRC/compiler/sound-bank.js" build/sound/effects.bin "$OUT" build/sound
 node compiler/game-bank.js "$OUT/art" build/levels/forth/gen-banks.bin "$OUT" "$OUT" "$SRC"
@@ -50,16 +51,16 @@ sh "$M/make.sh"
 node compiler/game-link.js "$SRC" "$OUT"
 I=$OUT/items
 # the engine and the hero fill the 16 KB at 8000; the sound player and what the game needs on the fixed side go around the VM; the steps are bank 21, what runs between levels and is seldom needed bank 27
-node "$OUT/link.js" --release --high "$F/sound.fth" --high "$F/music.fth" --high "$OUT/game-data.fth" --high $G/game-base.fth --top "$I/objects.fth" --high "$F/item-profile.fth" --top $G/game-draw.fth --top $G/game.fth --top "$F/mobs-call.fth" \
+node "$OUT/link.js" --release --high "$F/sound.fth" --high "$F/music.fth" --high "$OUT/game-data.fth" --high $G/game-base.fth --top "$I/objects.fth" --high "$I/item-profile.fth" --top $G/game.fth --top "$F/mobs-call.fth" \
   --bank "$OUT/cold-data.fth" --bank $G/game-hero.fth --bank $G/game-rules.fth --bank $G/game-anim.fth --bank $G/game-mobs.fth --bank $G/game-status.fth --bank $G/game-step.fth --bank $G/game-block.fth \
-  --bank2 "$I/item-clock.fth" --bank2 "$I/item-motion-bank.fth" --bank2 "$I/item-types.fth" --bank2 "$I/item-projectile.fth" --bank2 "$I/item-rules.fth" --bank2 "$I/item-rules-2.fth" --bank2 "$F/item-impulse.fth" --bank2 "$F/item-dispatch.fth" \
-  --bank3 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank4 "$F/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank6 "$F/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-levels.fth \
-  "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
+  --bank2 "$I/item-clock.fth" --bank2 "$I/item-motion-bank.fth" --bank2 "$I/item-types.fth" --bank2 "$I/item-projectile.fth" --bank2 "$I/item-rules.fth" --bank2 "$I/item-rules-2.fth" --bank2 "$F/item-impulse.fth" --bank2 "$I/item-dispatch.fth" \
+  --bank3 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank4 "$F/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank8 "$F/draw.fth" --bank8 $G/game-draw.fth --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank6 "$F/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-levels.fth \
+  "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$I/lang.fth" "$F/engine.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
   "$I/item-clock.fth" "$I/item-motion.fth" "$I/item-motion-bank.fth" "$I/item-lifecycle-basic.fth" "$I/item-lifecycle.fth" \
   "$I/hero-tables.fth" "$I/hero-near.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth $G/game-draw.fth \
-  "$I/item-call.fth" "$I/item-types.fth" "$F/item-profile.fth" $G/game-gone.fth "$I/mobs-items.fth" "$I/item-projectile.fth" "$I/item-rules.fth" "$I/item-adopt.fth" "$I/item-rules-2.fth" "$I/item-start.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" $G/game-block.fth \
-  "$F/item-debris.fth" "$I/item-gear.fth" "$I/item-actions.fth" "$F/hero-actions.fth" "$I/item-loot.fth" "$F/item-shop.fth" "$I/item-step.fth" "$F/item-dispatch.fth" \
-  "$OUT/cold-data.fth" $G/game-hero.fth $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth $G/game-step.fth $G/game-status.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-levels.fth $G/game.fth
+  "$I/item-call.fth" "$I/item-types.fth" "$I/item-profile.fth" $G/game-gone.fth "$I/mobs-items.fth" "$I/item-projectile.fth" "$I/item-rules.fth" "$I/item-adopt.fth" "$I/item-rules-2.fth" "$I/item-start.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$OUT/cold-data.fth" $G/game-hero.fth $G/game-block.fth \
+  "$F/item-debris.fth" "$I/item-gear.fth" "$I/item-actions.fth" "$F/hero-actions.fth" "$I/item-loot.fth" "$F/item-shop.fth" "$I/item-step.fth" "$I/item-dispatch.fth" \
+  $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth $G/game-step.fth $G/game-status.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-levels.fth $G/game.fth
 node compiler/game-link.js --banks "$OUT"
 # bank 22: work for the still pictures, with the addresses of the fixed words that it calls
 node compiler/game-bank.js --fixed "$OUT" WAIT-TICK PADS DIGITS PRESSED TALLY-SPRITES '0='

@@ -12,6 +12,10 @@ HEAD 20 + CONSTANT HFLAGS
 VARIABLE WISH          \ see FULFIL
 VARIABLE OLDPAD
 VARIABLE GSAVE
+VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then throw bombs and ropes
+VARIABLE SHOWNMODE     \ what the status bar says about B: 0 whip, 1 bombs, 2 ropes
+VARIABLE BOOMS         \ explosions in the list of what is to be drawn
+VARIABLE ROPESEEN      \ ropes in it
 7DF7 CONSTANT HUDGO     \ the next NMI has time for the letters
 
 7AAC CONSTANT HEND     \ column, row of the exit
@@ -128,7 +132,10 @@ CODE EVERY-PICTURE \ the engine's NMI calls this at its end, still before the pi
   bne send
 ready: lda OAMREADY
   beq playing
-send: sty $2003
+send: lda SPRITE_WINDOW
+  beq picture
+  jsr SPRITE_CHR_SEND
+picture: sty $2003
   lda #2
   sta $4014
   ldy #0

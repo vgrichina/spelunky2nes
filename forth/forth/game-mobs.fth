@@ -95,6 +95,65 @@ whole:
 say: sty OLDNOISE
 no: rts
 END-CODE
+CODE ONE_BIG \ an explosion, or a rope with all its pieces: X = slot, keeps it
+  ldy #24
+  cmp #$E9
+  beq wide
+  ldy #8
+wide: sty TEMP         \ so far to the side it can still be seen
+  lda OXL,x
+  sec
+  sbc CAMX
+  tay
+  lda OXH,x
+  sbc CAMX+1
+  jsr near
+  bcs out
+  lda OTYPE,x
+  cmp #$E9
+  bne rope
+  lda OYL,x
+  sec
+  sbc CAMY
+  tay
+  lda OYH,x
+  sbc CAMY+1
+  jsr near
+  bcs out
+  jsr put
+  bcs out
+  inc BOOMS
+out: rts
+rope: jsr put
+  bcs out
+  inc ROPESEEN
+  rts
+put: ldy SHOWN
+  cpy #$30
+  bcs out
+  stx 0,y
+  inc SHOWN
+  rts
+near: sta GTMP         \ carry clear: -TEMP <= A * 256 + Y < 256 + TEMP
+  tya
+  clc
+  adc TEMP
+  tay
+  lda GTMP
+  adc #0
+  beq yes
+  cmp #1
+  bne no
+  lda TEMP
+  asl a
+  sta GTMP
+  cpy GTMP
+  rts
+yes: clc
+  rts
+no: sec
+  rts
+END-CODE
 CODE ONE_ITEM \ X = slot, keeps it: into the list, if it is to be seen
   lda OFL,x
   lsr a
@@ -111,7 +170,15 @@ CODE ONE_ITEM \ X = slot, keeps it: into the list, if it is to be seen
   inc ITEM_EPOCH       \ the skull of a skeleton: the items' code looks for new ones only then
 known: lda OTYPE,x
   cmp #T_ARROW
+  beq arrow
+  cmp #$E9
+  beq big
+  cmp #$EB
+  beq big
+  cmp #$ED
   bne see
+big: jmp ONE_BIG
+arrow:
   lda OVXH,x
   bmi left
   ora OVXL,x
@@ -379,7 +446,14 @@ CODE AFTER-ACTIONS \ sounds: the whip comes down, he picks up, he throws
   bne hand
   ldy #3
   bne say
-hand: lda HELD
+hand: ldy #4           \ a bomb or a rope less
+  lda IG_BOMBS
+  cmp BOMBS
+  bcc say
+  lda IG_ROPES
+  cmp ROPES
+  bcc say
+  lda HELD
   cmp HELDWAS
   beq no
   sta HELDWAS
@@ -477,6 +551,8 @@ CODE SHOW-CREATURES \ from the first slot or from the last, in turn: where there
   stx XSAVE
   lda #0
   sta SHOWN
+  sta BOOMS
+  sta ROPESEEN
   lda H_TIME
   lsr a
   bcs up
@@ -502,6 +578,10 @@ down: txa
   bcc end
 one: lda OTYPE,x
   beq g
+  lda OFL,x            \ most things lie still and are part of the background
+  and #6
+  cmp #4
+  beq d
   jsr ONE_CREATURE
 d: dex
   bpl down
@@ -532,6 +612,10 @@ u: txa
   bcs end
 two: lda OTYPE,x
   beq h
+  lda OFL,x
+  and #6
+  cmp #4
+  beq n
   jsr ONE_CREATURE
 n: inx
   cpx #64

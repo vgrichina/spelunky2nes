@@ -105,7 +105,7 @@ function stepMetric(text) {
 }
 function gameMetric(text) {
   const differences=number(text,/(\d+) pixels differ/);
-  return differences===undefined?metric(number(text,/late frames (\d+)/),'late frames'):metric(differences,'pixels differ');
+  return differences===undefined?metric(number(text,/late pictures in play \d+, 1 in (\d+)/),'steps per late picture'):metric(differences,'pixels differ');
 }
 function musicMetric(text) {
   const scores = [...text.matchAll(/^chroma\s+(\d+\.\d+)/gm)].map(a => Number(a[1]));

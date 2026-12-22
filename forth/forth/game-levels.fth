@@ -59,13 +59,23 @@ CODE PLAIN-MODE \ one name table with ExRAM, no split
   sta $5130
   lda #1
   sta $5104
+  rts
+END-CODE
+CODE WHOLE-SPRITES \ the windows as they are at first, in one piece. Before COPY-SCREEN: the tiles of the background must be set last
+  lda #0
+  sta SPRITE_WINDOW
+  lda #1
   sta $5101
+  lda #SPRITE_TILES
+  sta $5123
+  lda #SPRITE_TILES+1
+  sta $5127
   rts
 END-CODE
 : CURTAIN ( -- ) \ black, and the engine asleep
   0 LOADMASK !  1 LOADING !  WAIT-TICK WAIT-TICK ;
 : PICTURE ( n -- )
-  DUP COPY-SCREEN  DUP 2 = IF 0 MORE THEN  DUP 3 = IF 3 MORE THEN  PALETTE PLAIN-MODE
+  WHOLE-SPRITES DUP COPY-SCREEN  DUP 2 = IF 0 MORE THEN  DUP 3 = IF 3 MORE THEN  PALETTE PLAIN-MODE
   0 TALLY-SPRITES  DUP 2 = IF 1 MORE THEN  3 = IF 4 MORE THEN
   1E LOADMASK ! WAIT-TICK ;
 CODE RESTING \ things that lie still become part of the background, if the cell is empty; the first one shows
@@ -194,6 +204,8 @@ seed: lda HEAD,x
   stx SHOWNROPES
   stx SHOWNMONEY+2
   stx SHOWNPAUSE
+  inx
+  stx SHOWNMODE
   ldx GSAVE
 more: jsr SAY_CHANGES
   lda HUDLEN
@@ -226,10 +238,6 @@ l: lda most,x
   sta MAXX,x
   dex
   bpl l
-  lda #SPRITE_TILES
-  sta $5123
-  lda #SPRITE_TILES+1
-  sta $5127
   lda #0
   ldx #$2F
 clear: sta $7DD0,x     \ what game-hero.fth remembers of the last level, but not LIFE
@@ -297,7 +305,7 @@ END-CODE
 : VIEW \ a finished level comes on the screen, with the hero in front of the entrance
   START_BANK MOBS_HOME C! \ words that map other banks come back to this one
   CURTAIN
-  SIZES RESTING  ['] SETUP WITH-LEVEL NMI-ON  SIZES
+  SIZES RESTING  ['] SETUP WITH-LEVEL SPRITE-WINDOW-ON NMI-ON  SIZES
   H_GEAR_LO @ START-CELL HERO-INIT  H_GEAR_LO !  LIFE C@ H_HP !  BLOCKS-START ALTAR-START
   POOL-INIT MOBS-INIT HERO-GEAR-SYNC  POOL-INIT 0 68D8 C! \ away with the giant spider, it has no pictures yet; 68D8 = MCOUNT of mobs.fth
   BLOCKS-REBUILD KNOWN-ONLY TRAPS-INIT \ THROTTLE_ENABLED stays 0: with 1, those far away would skip steps after a late one
@@ -350,7 +358,7 @@ SHOW
 \ stirred in: RAM is the same every time in many emulators, the moment of the button is not.
 : START-GAME
   POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  LEVEL-DATA DATA_BANK C!  0 HFLAGS C!
-  0 HUDGO C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!
+  0 HUDGO C!  0 TSHOWN C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!
   1 LOADING !   ['] SETUP WITH-LEVEL NMI-ON
   0 PICTURE  TITLE-SONG MUSIC_START
   NEW-GAME  WAIT-START

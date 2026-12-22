@@ -8,7 +8,7 @@ CODE SAY_CHANGES \ one a step, for the NMI
   rts
 free: lda PAUSED
   cmp SHOWNPAUSE
-  beq life
+  beq mode
   sta SHOWNPAUSE
   tay
   beq p0
@@ -33,6 +33,26 @@ p1: ora #$20
   sta HUDAT
   ldy #7
   jmp go
+mode: ldy SHOWNMODE    \ > above the bombs or the ropes, if B throws them
+  cpy IG_MODE
+  beq life
+  lda #$20             \ first the old one goes
+  cpy #0
+  beq newone
+  pha
+  lda #0
+  sta SHOWNMODE
+  pla
+  bne letter
+newone: ldy IG_MODE
+  sty SHOWNMODE
+  lda #$3E
+letter: sta HUDBUF
+  lda marks-1,y
+  sta HUDAT
+  ldy #1
+  jmp go
+marks: .byte $28 $2C
 life: lda H_HP+1
   asl a
   lda #0

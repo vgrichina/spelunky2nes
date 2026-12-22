@@ -1,39 +1,107 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ game-draw.fth: sprites and sounds of a step.
+\ game-draw.fth: the sprites of a step. In bank 5, beside their frames.
 HEX
+\ WINDOW_DRAW_FRAME of draw.fth: A = number of a frame of the bank at C000; SPRX, SPRY, FACING are set. Carry set when OAM is full.
+\ It leaves out a picture whose tiles have no place any more beside those already there.
 \ --- sprites: the whip and what he holds, the hero, then the blocks that move, then creatures and things ---
-CODE PUT_FRAME \ A = number of a frame of the bank at C000; SPRX, SPRY, FACING are set. Carry set when OAM is full
-  asl a
+CODE DRAW_FRAME \ WINDOW_DRAW_FRAME, quicker where the whole picture is to be seen and OAM has room for it
+  cmp FRAME_DATA
+  bcs empty
   tay
-  bcs upper
-  lda $C001,y
-  sta FRAMEPTR
-  lda $C002,y
-  bcc have
-upper: lda $C101,y
-  sta FRAMEPTR
-  lda $C102,y
-have: clc
-  adc #$C0
-  sta FRAMEPTR+1
-  ldy #0
+  lda #0
+  sta SAFEPIECE
+  lda $DD00,y
+  and #$40
+  beq record
+  jsr WINDOW_PREP
+record: jsr GET_FRAME
+  lda PIECES
+  beq empty
+  lda SPRX+1
+  ora SPRY+1
+  bne slow
+  lda SPRX
+  sec
+  sbc #SAFE_LEFT
+  cmp #SAFE_WIDE
+  bcs slow
+  lda SPRY
+  sec
+  sbc #SAFE_TOP
+  cmp #SAFE_HIGH
+  bcs slow
+  lda PIECES
+  asl a
+  asl a
+  adc OAMNEXT
+  bcs slow
+  ldx OAMNEXT
+  sta OAMNEXT
+  ldy #1
+  lda FACING
+  bne turned
+plain: lda (FRAMEPTR),y
+  clc
+  adc SPRY
+  sta OAM,x
+  iny
   lda (FRAMEPTR),y
-  sta PIECES
-  lda #1
-  sta OFFSET
-piece: lda PIECES
-  beq done
-  jsr PUT_PIECE
-  bcs done
+  sta OAM+1,x
+  iny
+  lda (FRAMEPTR),y
+  sta OAM+2,x
+  iny
+  lda (FRAMEPTR),y
+  clc
+  adc SPRX
+  sta OAM+3,x
+  iny
+  inx
+  inx
+  inx
+  inx
   dec PIECES
-  bpl piece
+  bne plain
+empty: clc
+finish: lda WINDOW_PENDING
+  beq done
+  jmp WINDOW_FINISH
 done: rts
+slow: jsr PUT_PIECE
+  bcs finish
+  dec PIECES
+  bne slow
+  beq empty
+turned: lda (FRAMEPTR),y
+  clc
+  adc SPRY
+  sta OAM,x
+  iny
+  lda (FRAMEPTR),y
+  sta OAM+1,x
+  iny
+  lda (FRAMEPTR),y
+  eor #$40
+  sta OAM+2,x
+  iny
+  lda (FRAMEPTR),y
+  eor #$FF
+  sec
+  sbc #7
+  clc
+  adc SPRX
+  sta OAM+3,x
+  iny
+  inx
+  inx
+  inx
+  inx
+  dec PIECES
+  bne turned
+  beq empty
 END-CODE
-CODE PUT_SLOT \ X = slot, FACING set, GPX = pixels to the right, A = frame or FF. Carry set when OAM is full
-  sta GTMP
-  cmp #$FF
-  beq none
+CODE AT_SLOT \ X = slot, GPX = pixels to the right -> SPRX, SPRY
   lda OXL,x
   sec
   sbc CAMX
@@ -54,10 +122,54 @@ below: lda OYL,x
   lda OYH,x
   sbc BASEY+1
   sta SPRY+1
-  lda GTMP
-  jmp PUT_FRAME
+  rts
+END-CODE
+CODE PUT_SLOT \ and FACING is set, A = frame or FF. Carry set when OAM is full
+  cmp #$FF
+  beq none
+  pha
+  jsr AT_SLOT
+  pla
+  jmp DRAW_FRAME
 none: clc
   rts
+END-CODE
+CODE PUT_ROPE \ X = slot of a rope: its end, the hook at the top, and what is between, two pieces in a sprite
+  lda #0
+  sta GPX
+  jsr AT_SLOT
+  lda OFRAME,x
+  sta GPX              \ pieces between
+  lda OTYPE,x
+  cmp #$EB
+  bne body
+  lda #F_ROPEEND       \ it still comes down
+  jsr DRAW_FRAME
+  bcs out
+body: lsr GPX
+  bcc pairs
+  lda #F_ROPE
+  jsr DRAW_FRAME
+  bcs out
+  jsr up
+pairs: lda GPX
+  beq hook
+  jsr up
+  lda #F_ROPE2
+  jsr DRAW_FRAME
+  bcs out
+  jsr up
+  dec GPX
+  bpl pairs
+hook: lda #F_ROPETOP
+  jmp DRAW_FRAME
+up: lda SPRY
+  sec
+  sbc #8
+  sta SPRY
+  bcs out
+  dec SPRY+1
+out: rts
 END-CODE
 CODE PUT_ITEM \ X = slot of a thing
   lda OTYPE,x
@@ -65,7 +177,32 @@ CODE PUT_ITEM \ X = slot of a thing
   tay
   lda #0
   sta GPX              \ mirrored about its middle, where its place is
+  cpy #$68
+  beq bomb
   lda ITEM_FRAMES,y
+  jmp PUT_SLOT
+bomb: lda OTIMERH,x
+  bne slow
+  lda OTIMERL,x
+  beq dark             \ not lit yet
+  cmp #41
+  bcs slow
+  and #1
+  bpl which
+slow: lda OTIMERL,x    \ 120 at most
+ten: sec
+  sbc #10
+  bcs ten
+  adc #10
+  beq dark
+  cmp #6
+  lda #0
+  bcs which
+  lda #1
+which: beq dark
+  lda #F_ARMED
+  jmp PUT_SLOT
+dark: lda ITEM_FRAMES+$68
   jmp PUT_SLOT
 END-CODE
 CODE HERO_AT \ his place and side
@@ -125,16 +262,11 @@ left: lda SPRX
   bcs put
   dec SPRX+1
 put: lda GTMP
-  jmp PUT_FRAME
+  jmp DRAW_FRAME
 no: rts
 END-CODE
 CODE DRAW-SPRITES
   stx XSAVE
-  lda SOUND_BANK_SHADOW \ the NMI goes back to this bank
-  pha
-  lda #HERO_FRAMES
-  sta SOUND_BANK_SHADOW
-  sta $5116
   lda #0
   sta OAMNEXT
   sta SAFEPIECE
@@ -145,6 +277,7 @@ CODE DRAW-SPRITES
   lda CAMY+1
   sbc #0
   sta BASEY+1
+  jsr WINDOW_BEGIN
   jsr PUT_WHIP
   lda HELD+1
   bmi hero
@@ -156,7 +289,7 @@ hero: lda BLINK        \ every other step, objects/oPlayer1.gml 2202
   bne blocks
 seen: jsr HERO_AT
   lda FRAMENO
-  jsr PUT_FRAME
+  jsr DRAW_FRAME
   bcs full
 blocks: lda #0
   sta FACING
@@ -186,15 +319,37 @@ loop: ldy GI
   sbc BASEY+1
   sta SPRY+1
   lda #F_BLOCK
-  jsr PUT_FRAME
+  jsr DRAW_FRAME
   bcs full
 next: inc GI
   bne loop
-creatures: lda #0
+creatures: lda BOOMS   \ explosions first, ropes last
+  beq others
+  lda #0
+  sta GI
+boom: ldx GI
+  cpx SHOWN
+  bcs others
+  lda 0,x
+  tax
+  lda OTYPE,x
+  cmp #$E9
+  bne noboom
+  lda #0
+  sta GPX
+  lda OFRAME,x
+  clc
+  adc #F_EXPLOSION
+  jsr PUT_SLOT
+  bcs far
+noboom: inc GI
+  bne boom
+far: jmp full
+others: lda #0
   sta GI
 mob: ldy GI
   cpy SHOWN
-  bcs end
+  bcs ropes
   lda 0,y
   asl a
   lda #0
@@ -214,23 +369,57 @@ left: sta FACING
   jsr PUT_SLOT
   bcs full
   bcc drawn
+ropes: lda ROPESEEN
+  beq end
+  lda #0
+  sta GI
+  sta FACING
+rope: ldx GI
+  cpx SHOWN
+  bcs end
+  lda 0,x
+  and #63
+  tax
+  lda OTYPE,x
+  cmp #$EB
+  beq pull
+  cmp #$ED
+  bne norope
+pull: jsr PUT_ROPE
+  bcs full
+norope: inc GI
+  bne rope
 thing: jsr PUT_ITEM
   bcs full
 drawn: inc GI
   bne mob
 end: ldx OAMNEXT
+hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
+  and #$1F
+  beq many
   lda #$F8
-hide: sta OAM,x
+  sta OAM,x
   inx
   inx
   inx
   inx
   bne hide
+  beq full
+many: lda OAMNEXT
+  beq all
+  txa
+  beq full
+all: lda #$F8
+  .rep 8
+  sta OAM+I*4,x
+  .end
+  txa
+  clc
+  adc #$20
+  tax
+  bne all
 full: lda #1
   sta OAMREADY
-  pla
-  sta SOUND_BANK_SHADOW
-  sta $5116
   ldx XSAVE
   rts
 END-CODE
@@ -238,16 +427,12 @@ CODE TALLY-SPRITES ( n -- ) \ the pictures TFRAMES of the creatures killed, over
   lda 0,x
   stx XSAVE
   sta TSHOWN
-  lda SOUND_BANK_SHADOW
-  pha
-  lda #HERO_FRAMES
-  sta SOUND_BANK_SHADOW
-  sta $5116
   lda #0
   sta OAMNEXT
   sta SAFEPIECE
   sta FACING
   sta GI
+  jsr WINDOW_BEGIN
 loop: ldy GI
   cpy TSHOWN
   bcs end
@@ -267,7 +452,7 @@ loop: ldy GI
   lda TFRAMES,y
   cmp #$FF
   beq next
-  jsr PUT_FRAME
+  jsr DRAW_FRAME
 next: inc GI
   bne loop
 end: ldx OAMNEXT
@@ -283,9 +468,6 @@ hide: sta OAM,x
   ldx XSAVE
   inx
   inx
-  pla                  \ this is called from two banks
-  sta SOUND_BANK_SHADOW
-  sta $5116
   rts
 END-CODE
 DECIMAL

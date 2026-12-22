@@ -3,7 +3,8 @@
 // node compiler/game-link.js src out: what forth/game.sh needs to link the items' code into the game. src = folder with one state of the sources.
 //   out/items/*.fth  the parts of items.fth and the tables of names and kinds, as forth/item-game.sh makes them for its own test
 //   out/items/hero-near.fth, hero-far.fth  hero.fth in two parts, for the fixed side and for bank 25, where his tables are too
-//   out/link.js      forth/tools/cross.js with seven banks at C000 instead of one: --bank 21, --bank2 18, --bank3 19, --bank4 20, --bank5 25, --bank6 26, --bank7 27
+//   out/link.js      forth/tools/cross.js with eight banks at C000 instead of one: --bank 21, --bank2 18, --bank3 19, --bank4 20, --bank5 25, --bank6 26, --bank7 27,
+//                   --bank8 5, there between the tables of the frames of sprites
 // node compiler/game-link.js --banks out: out/items-18.bin, -19, -20, -25, -26, -27 from what link.js wrote, with the jumps at their ends
 // The items' words get a way in that puts the caller's bank back; those of bank 21 the short one (HOME), unless items call them.
 const fs = require('fs'), path = require('path');
@@ -15,6 +16,7 @@ if (first === '--banks') {
   const banks = [['2', 18, [[0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
     ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['6', 26, [[0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE2, 'SHOP_SKIP_DEBRIS'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []]];
   const said = [];
+  fs.renameSync(path.join(out, 'game.bank8'), path.join(out, 'draw-5.bin')); said.push(`bank 5: ${fs.statSync(path.join(out, 'draw-5.bin')).size} of 3328`);
   for (const [n, bank, doors] of banks) {
     const file = path.join(out, 'game.bank' + n), code = fs.readFileSync(file), all = Buffer.alloc(K8);
     const room = doors[0]?.[0] ?? K8, start = bank === 25 ? HERO_TABLES : 0;
@@ -34,7 +36,7 @@ if (first === '--banks') {
   return;
 }
 
-const src = first, out = second, dir = path.join(out, 'items'), read = f => fs.readFileSync(path.join(src, f), 'latin1');
+const src = first, out = second, DRAW = 0xF00, DRAW_END = 0x1C00, dir = path.join(out, 'items'), read = f => fs.readFileSync(path.join(src, f), 'latin1');
 const write = (f, s) => fs.writeFileSync(path.join(dir, f), s, 'latin1');
 fs.mkdirSync(dir, { recursive: true });
 
@@ -62,7 +64,8 @@ const move = 'CODE IG_MOVE_NATIVE \\ X = slot, A = contact bits; all of it is in
 // what the game must hear from the items: a thrown one that hits a creature, treasure for the count after the level, sounds; and only what lies
 // where the picture of its cell shows it becomes part of the background
 const hook = (f, ...changes) => write(f, changes.reduce((s, [a, b]) => swap(s, a, b), read('forth/forth/' + f)));
-const hits = fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
+const finds = fs.readFileSync(path.join(out, 'mobs/mobs-tables-23.fth'), 'latin1');   // the boxes of the creatures, as MFINDS of mobs-shop.fth has them
+const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 hook('item-rules.fth', ['CODE IG_RECONCILE_DIAMONDS', '\\ --- bank 27 ---\nCODE IG_RECONCILE_DIAMONDS'], [': IG-TRY-NEW ', '\\ --- bank 18 ---\n: IG-TRY-NEW '], ['CODE IG_MOVE \\', move + 'CODE IG_MOVE \\'], ['CODE IG_LOOP ', hits + 'CODE IG_LOOP '], ['  jsr IG_FAST_ITEM\n  cmp #0\n', '  jsr HIT_BEFORE\n  jsr IG_FAST_ITEM\n  jsr HIT_AFTER\n']);
 { // what is seldom needed goes into bank 27; the search for what a thing hits comes to those that call it
   const [a, b, c] = fs.readFileSync(path.join(dir, 'item-rules.fth'), 'latin1').split(/^\\ --- bank \d+ ---\n/m);
@@ -72,9 +75,104 @@ hook('item-rules.fth', ['CODE IG_RECONCILE_DIAMONDS', '\\ --- bank 27 ---\nCODE 
   if (!start.includes('CODE IG-Q') || !start.includes(': IG-INIT')) throw Error('game-link: IG-INIT has changed');
   write('item-start.fth', 'DECIMAL\n' + start);
 }
-hook('mobs-items.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
+hook('mobs-items.fth', ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
+hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH']);   // machine code calls it
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
-hook('item-step.fth', ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF']);
+hook('item-step.fth', ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF'],
+  [': IG-CHANGE ( c r -- ok ) >R >R 0 0 R> R> IG-EDIT\n  DUP IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;\n', ''],   // game-block.fth has the game's
+  [': IG-BLAST-BLOCKS\n', `CODE BLASTED ( -- f ) \\ the first push block from IG_J on that touches BOX2, SIZE2: IG_J, BOX
+  lda IG_J
+  asl a
+  asl a
+  tay
+loop: lda IG_J
+  cmp H_BLOCKCOUNT
+  lda #0
+  bcs out
+  sec
+  lda H_BLOCKS,y
+  sta BOX
+  sbc BOX2
+  sta BOXSIZE
+  lda H_BLOCKS+1,y
+  sta BOX+1
+  sbc BOX2+1
+  sta BOXSIZE+1
+  lda BOXSIZE
+  clc
+  adc #15
+  sta BOXSIZE
+  lda BOXSIZE+1
+  adc #0
+  bne no
+  lda SIZE2
+  clc
+  adc #14
+  cmp BOXSIZE
+  bcc no
+  sec
+  lda H_BLOCKS+2,y
+  sta BOX+2
+  sbc BOX2+2
+  sta BOXSIZE
+  lda H_BLOCKS+3,y
+  sta BOX+3
+  sbc BOX2+3
+  sta BOXSIZE+1
+  lda BOXSIZE
+  clc
+  adc #15
+  sta BOXSIZE
+  lda BOXSIZE+1
+  adc #0
+  bne no
+  lda SIZE2+2
+  clc
+  adc #14
+  cmp BOXSIZE
+  bcc no
+  lda #1
+out: dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+no: iny
+  iny
+  iny
+  iny
+  inc IG_J
+  bne loop
+END-CODE
+: IG-BLAST-BLOCKS
+`],
+  [`0 IG_J ! BEGIN IG_J C@ H_BLOCKCOUNT C@ U< WHILE
+    IG_J C@ 4 * H_BLOCKS + DUP @ BOX ! 2 + @ BOX 2 + !
+    16 BOXSIZE ! 16 BOXSIZE 2 + !
+    TOUCH? IF BOX`, '0 IG_J ! BEGIN BLASTED WHILE BOX'], ['LEVEL-BLOCK-REMOVE ELSE IG_J C@ 1+ IG_J C! THEN', 'LEVEL-BLOCK-REMOVE'],
+  ['  stx IG_TMP\n  lda 0,x\n  tax\n  lda OTYPE,x\n  cmp #IT_BOMB\n  bne release\n', '  lda #13\n  sta OLDNOISE\n  stx IG_TMP\n  lda 0,x\n  tax\n  lda OTYPE,x\n  cmp #IT_BOMB\n  bne release\n']);
+// Cheaper: only treasure and supplies that he could take send the step on to IG-COLLECT, and one look finds the push block that a blast touches
+hook('item-dispatch.fth', ['  cmp #41\n  bcs near\n  ldx IG_TMP\n  jmp post\n', `  cmp #41
+  bcs near
+  lda OFL,x
+  and #32
+  beq seen
+  lda OSTATUS,x
+  lsr a
+  bcs near
+seen: lda OTYPE,x
+  jsr IG_TREASURE_REG
+  bcs take
+  cmp #IT_BOMBBAG
+  beq take
+  cmp #IT_BOMBBOX
+  beq take
+  cmp #IT_ROPEPILE
+  bne near
+take: ldx IG_TMP
+  jmp post
+`]);
 hook('item-actions.fth', ['  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD\n', '  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD 12 OLDNOISE C!\n']);
 {
   const s = fs.readFileSync(path.join(dir, 'item-actions.fth'), 'latin1'), found = /^CODE IG_CREATURE_FIND_PROJECTILE[^]*?^END-CODE\n/m.exec(s)[0];
@@ -82,49 +180,58 @@ hook('item-actions.fth', ['  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-D
   write('item-gear.fth', pick); write('item-actions.fth', 'DECIMAL\n' + throws); write('item-projectile.fth', 'DECIMAL\n' + found);
 }
 
-// The search for what wakes runs in each step in which the picture moves: far things leave it at once, by their cell. Wanted in objects.fth itself.
-// What wakes lies less than 36 pixels (20 and its offset in the cell, 16 at most) left of or above the window and less than 336, 256 from its edge
+// What wakes: forth/forth/game-wake.fth has it. What it looks at lies less than 36 pixels (20 and its offset in the cell, 16 at most) left of or
+// above the window and less than 336, 256 from its edge
 if (things.some(t => t.dx < 0 || t.dx > 16 || t.dy < 0 || t.dy > 16)) throw Error('game-link: a thing lies outside of its cell');
-hook('objects.fth', ['start: sta THIDX\n', `start: sta THIDX
-  lda LOGICX
-  ldy LOGICX+1
-  jsr PIXEL_CELL
-  sec
-  sbc #3
-  sta WALKPROBE
-  lda LOGICY
-  ldy LOGICY+1
-  jsr PIXEL_CELL
-  sec
-  sbc #3
-  sta AXISDELTA
-`], ['  lda CREATED,y\n  bne next\n  lda WAKEFULL\n', `  lda CREATED,y
-  bne away
-  ldy #1
-  lda (THPTR),y
-  sec
-  sbc WALKPROBE
-  cmp #25
-  bcs away
-  iny
-  lda (THPTR),y
-  sec
-  sbc AXISDELTA
-  cmp #20
-  bcc close
-away: jmp next
-close: lda WAKEFULL
+{
+  const s = read('forth/forth/objects.fth'), old = /^CODE WAKE_THINGS [^]*?^END-CODE\n/m;
+  if (!old.test(s)) throw Error('game-link: WAKE_THINGS has changed');
+  write('objects.fth', s.replace(old, () => fs.readFileSync('forth/forth/game-wake.fth', 'latin1') + 'HEX\n'));
+}
+// The multiplier of the MMC5 (nothing in an interrupt uses it: player/test/game.js) instead of a loop over 16 bits
+hook('lang.fth', [': *       UM* DROP ;\n', `CODE *
+  lda 0,x
+  sta $5205
+  lda 3,x
+  sta $5206
+  lda $5205
+  pha
+  lda 1,x
+  sta $5205
+  lda 2,x
+  sta $5206
+  pla
+  clc
+  adc $5205
+  tay
+  lda 0,x
+  sta $5205
+  lda $5205
+  sta 2,x
+  tya
+  clc
+  adc $5206
+  sta 3,x
+  inx
+  inx
+  rts
+END-CODE
 `]);
 
 // --- the reference for player/test/game.js: the order of a step in the ROM. The original has no fixed order of its instances.
 // Things move and are collected first, then the creatures step; the bodies of creatures cannot be picked up (the items' code has no such rule yet).
 let world = read('reference/world.js');
 for (const [a, b] of [
+  // push blocks move with the hero and the picture, before what is thrown
+  ["o.type==='ball'));camera();\n","o.type==='ball'));camera();\n        for(const o of objects.slice())if(o.type==='pushBlock')stepObject(o);\n"],
+  ["p.type!=='sight'&&(p.vx","p.type!=='sight'&&p.type!=='pushBlock'&&(p.vx"],   // objects/oArrowTrapTest.gml: a block that falls does not set it off
   ['return n=>{x=(x^(x<<7))', 'const draw=n=>{x=(x^(x<<7))'],
   ['*n/65536);};\n}', '*n/65536);};\n    draw.state=()=>[x,w];return draw;\n}'],
-  ['for(const o of objects.slice())stepObject(o);\n        collectItems();', 'for(const o of objects.slice())if(!C.has(o.type))stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(C.has(o.type))stepObject(o);'],
+  ['for(const o of objects.slice())stepObject(o);\n        collectItems();', 'for(const o of objects.slice())if(!C.has(o.type)&&o.type!=="pushBlock")stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(C.has(o.type))stepObject(o);'],
   ["category:values[type]?'treasure':'item'", "category:C.has(type)?'creature':values[type]?'treasure':'item'"],   // a snake out of a jar can be hit like the others
   ["(!C.has(o.type)||o.type==='damsel'&&o.status!==4)", "(!C.has(o.type)||o.type==='damsel'&&o.status!==4)"],
+  // a snake or spider out of a jar that a blast breaks is hit by the same picture of the blast, as in the ROM; the original's order is not known
+  ["for(const p of objects.slice()){\n            if(p===o||p.dead||o.hit.has(p.id)", "const then=objects.slice();\n        for(const p of (function*(){yield* then;for(const q of objects.slice())if(C.has(q.type)&&!then.includes(q))yield q;})()){\n            if(p===o||p.dead||o.hit.has(p.id)"],
   // The reference counts 64 things in the whole level, the console those that are loaded: game.js says whether it has a slot.
   ['const freeSlot=()=>', 'const freeSlot=()=>world.hasSlot?world.hasSlot():'],
   // A creature outside the window where things wake is not there yet, as in the original. A thing in flight can reach one only while the picture is
@@ -157,13 +264,13 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 const ROOTS = ['IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'HOME_21'];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
-s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [];');
-s = swap(s, "else if (a === '--bank') bank.push(args.shift());", "else if (a === '--bank') bank.push(args.shift());\n  else if (a === '--bank2') bank2.push(args.shift());\n  else if (a === '--bank3') bank3.push(args.shift());\n  else if (a === '--bank4') bank4.push(args.shift());\n  else if (a === '--bank5') bank5.push(args.shift());\n  else if (a === '--bank6') bank6.push(args.shift());\n  else if (a === '--bank7') bank7.push(args.shift());");
-s = swap(s, 'const img = Buffer.alloc(0x8000);', 'const img = Buffer.alloc(0x20000);');
-s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...[21, 18, 19, 20, 25, 26, 27].map((n, i) => ({ at: 0x4000 * (i + 1) + (n === 25 ? ${HERO_TABLES} : 0), end: 0x4000 * (i + 1) + 0x2000, name: \`bank \${n} at C000\` }))]`);
+s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [];');
+s = swap(s, "else if (a === '--bank') bank.push(args.shift());", "else if (a === '--bank') bank.push(args.shift());\n  else if (a === '--bank2') bank2.push(args.shift());\n  else if (a === '--bank3') bank3.push(args.shift());\n  else if (a === '--bank4') bank4.push(args.shift());\n  else if (a === '--bank5') bank5.push(args.shift());\n  else if (a === '--bank6') bank6.push(args.shift());\n  else if (a === '--bank7') bank7.push(args.shift());\n  else if (a === '--bank8') bank8.push(args.shift());");
+s = swap(s, 'const img = Buffer.alloc(0x8000);', 'const img = Buffer.alloc(0x28000);');
+s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...[21, 18, 19, 20, 25, 26, 27, 5].map((n, i) => ({ at: 0x4000 * (i + 1) + (n === 25 ? ${HERO_TABLES} : n === 5 ? ${DRAW} : 0), end: 0x4000 * (i + 1) + (n === 5 ? ${DRAW_END} : 0x2000), name: \`bank \${n} at C000\` }))]`);
 s = swap(s, 'const org = () => ORG + here;', 'const moved = () => Math.max(0, now - 3) * 0x4000;\nconst org = () => ORG + here - moved();');
 s = swap(s, 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + moved());');
-s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const partOf = w => bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
+s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const partOf = w => bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'CELLFLAGS', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
 const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);
 // fixed words that a bank other than 21 calls: if they call one of 21, the caller's bank has to come back
@@ -181,16 +288,16 @@ s = swap(s, `  const far = bank.includes(w.source);
   }
   goTo(high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);`, `  const place = partOf(w), back = farBack.has(w);
   if (back || farShort.has(w)) {
-    const bankNumber = [21, 18, 19, 20, 25, 26, 27][place - 3] | 128;
+    const bankNumber = [21, 18, 19, 20, 25, 26, 27, 5][place - 3] | 128;
     goTo(0); w.far = org(); cell(5);
     if (back) { if (KEEP.has(w.name)) b(0x8D, 0xDB, 0x7F); b(0xAD, 0xCE, 6, 0x48, 0xA9, bankNumber, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51); if (KEEP.has(w.name)) b(0xAD, 0xDB, 0x7F); b(0x20); cell(0); if (KEEP.has(w.name)) { b(0x8D, 0xDB, 0x7F, 0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0xAD, 0xDB, 0x7F, 0x60); } else b(0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0x60); }
     else { b(0x20); cell(xtOf(dict.get('HOME_21')) + 2); b(0x4C); cell(0); }
   }
   goTo(high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : place);`);
 s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far) img.writeUInt16LE(w.xt + 2, w.far - ORG + (back ? KEEP.has(w.name) ? 21 : 15 : 6));');
-s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < 7; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : 0), part[3 + i].at));`);
-s = swap(s, 'w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', 'w.xt < 0xE000 ? 0xC000 - ([21, 18, 19, 20, 25, 26, 27][partOf(w) - 3]) * 0x2000');
-s = swap(s, "const seen = new Set();", "fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\\n'));\nconst seen = new Set();");   // for a profile: which bank
+s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < 8; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : 0), part[3 + i].at));`);
+s = swap(s, 'w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', 'w.xt < 0xE000 ? 0xC000 - ([21, 18, 19, 20, 25, 26, 27, 5][partOf(w) - 3]) * 0x2000');
+s = swap(s, "const seen = new Set();", "fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\\n'));\nfs.writeFileSync(stem + '.ways', code.filter(w => w.far).map(w => `${hex(w.far + 2)} ${w.name}`).join('\\n'));\nconst seen = new Set();");   // for a profile: which bank
 s = swap(s, '[main, ...vectors].forEach(mark);', `[main, ...vectors, ...${JSON.stringify(ROOTS)}.map(n => dict.get(n) ?? (() => { throw Error('no ' + n); })())].forEach(mark);`);
 if (process.env.SIZES) {                                // for a look at what fills the banks: bytes of each file, limits lifted
   s = swap(s, 'if (here >= part[now].end)', 'if (false)');

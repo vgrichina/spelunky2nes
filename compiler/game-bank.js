@@ -10,9 +10,10 @@
 // The bank maps are PRG and CHR below; the 4 KB CHR banks are those of the ExRAM byte.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { things, THING } = require('./things'), K8 = 0x2000, K4 = 0x1000;
-const PRG = { level: 2, effects: 4, sprites: [5, 6, 7, 8], generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14, creatures: 15, code: 21, more: 22, hero: 25, start: 27 };
-const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 2 for each page
-const PAGES = ['', '-1', '-2', '-3'];                                             // of the sprites
+const PRG = { level: 2, effects: 4, sprites: 5, generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14, creatures: 15, code: 21, more: 22, hero: 25, start: 27 };
+const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 24
+const PAGES = ['', '-1', '-2', '-3'];                                             // of the frames of the sprites; their tiles are in windows of 1 KB, see build/art/A9-ABI.md
+const SPRITE_TILES = Array.from({ length: 12 }, (_, i) => i ? '-' + i : '');
 const SCREENS = ['notice', 'title', 'transition', 'gameover'];
 
 // A resting thing becomes part of the background: type to look. Missing on purpose, as one 16x16 cell cannot show them:
@@ -42,45 +43,43 @@ const ANIMS = {
   JUMP: 'sJumpLeft', FALL: 'sFallLeft', HANG: 'sHangLeft', PUSH: 'sPushLeft', CLIMB: 'sClimbUp', FLIP: 'sDuckToHangL', STUN: 'sStunL',
   DEAD: 'sDieL', DIELEFT: 'sDieLL', DIERIGHT: 'sDieLR', BOUNCE: 'sDieLBounce', DROP: 'sDieLFall', EXIT: 'sPExit', ATTACK: 'sAttackLeft',
 };
-// Sprites have one page of tiles at a time, the hero's. What has to be on the screen with him and lies in another page goes to free
-// places of his: a push block on the move, false bones, skeletons. Places are free because some of his pictures are never shown: the kiss,
-// and until ropes are in, climbing on them. The frames come behind his own. Returns { frames, tiles, at: 'page:frame' to number }.
-const GUESTS = ['sBlock', 'sFakeBonesLeft', 'sSkeletonCreateL', 'sSkeletonCreateR', 'sSkeletonLeft', 'sSkeletonWalkLeft', 'sWhipLeft', 'sWhipPreL', 'sSkull', 'sRock', 'sJar', 'sArrowLeft', 'sGoldChunk', 'sGoldNugget', 'sGoldBar', 'sRuby', 'sSapphire', 'sEmerald'], ABSENT = ['sClimbUp2', 'sClimbUp3', 'sPKissL', 'sPKissR'];
+// All sprites that the game draws are frames of one bank, the hero's: those from other pages come behind his own. Their tiles need no copy, as
+// each frame says which window it needs. Returns { frames, windows: for pack-frames.js, at: 'page:frame' to number }.
+const GUESTS = ['sBlock', 'sFakeBonesLeft', 'sSkeletonCreateL', 'sSkeletonCreateR', 'sSkeletonLeft', 'sSkeletonWalkLeft', 'sWhipLeft', 'sWhipPreL', 'sSkull', 'sRock', 'sJar', 'sArrowLeft', 'sGoldChunk', 'sGoldNugget', 'sGoldBar', 'sRuby', 'sSapphire', 'sEmerald',
+  'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond', 'sBomb', 'sBombArmed', 'sRopeTop', 'sRope', 'sRopeEnd', 'sExplosion'];
+const DOUBLE_ROPE = { bytes: [1, 0xFC, 0x13, 0, 0xFC], banks: 255, slots: 255, masks: 0x10 };        // two pieces of a rope in one sprite, build/art/mines/window/rope-double.json
+const windowTables = (file, p) => ({ banks: file(`frame-banks${p}.bin`), slots: file(`frame-slots${p}.bin`), masks: file(`frame-masks${p}.bin`) });
 function withGuests(file, sprites) {
-  const frames = file('frames.bin'), tiles = Buffer.from(file('schr.bin')), n = frames[0], used = new Set(), at = {}, extra = [];
-  const place = t => (t & 1) * K4 + (t & 254) * 16, start = (f, i) => f.readUInt16LE(1 + 2 * i);
-  const absent = new Set(ABSENT.flatMap(s => sprites[s].page ? [] : sprites[s].frames));
-  for (const s in sprites) if (!sprites[s].page && !ABSENT.includes(s)) for (const f of sprites[s].frames) absent.delete(f);
-  for (let i = 0; i < n; i++) if (!absent.has(i)) for (let k = 0, a = start(frames, i); k < frames[a]; k++) used.add(frames[a + 2 + 4 * k]);
-  const have = new Map([...used].map(t => [tiles.toString('hex', place(t), place(t) + 32), t]));
-  let free = 255;
+  const frames = file('frames.bin'), n = frames[0], at = {}, extra = [], start = (f, i) => f.readUInt16LE(1 + 2 * i);
+  const own = windowTables(file, ''), windows = Object.fromEntries(Object.entries(own).map(([k, t]) => [k, [...t.subarray(0, n)]]));
   for (const s of GUESTS) for (const f of sprites[s].frames) {
-    const { page } = sprites[s], key = page + ':' + f, from = file(page ? `frames-${page}.bin` : 'frames.bin'), art = file(page ? `schr-${page}.bin` : 'schr.bin');
+    const { page } = sprites[s], key = page + ':' + f;
     if (at[key] !== undefined) continue;
     if (!page) { at[key] = f; continue; }
-    const a = start(from, f), copy = Buffer.from(from.subarray(a, a + 1 + 4 * from[a]));
-    for (let k = 0; k < copy[0]; k++) {
-      const t = copy[2 + 4 * k], dots = art.toString('hex', place(t), place(t) + 32);
-      if (!have.has(dots)) {
-        while (used.has(free)) free--;
-        if (free < 0) throw Error("no free tile in the hero's page for " + s);
-        used.add(free); have.set(dots, free);
-        art.copy(tiles, place(free), place(t), place(t) + 32);
-      }
-      copy[2 + 4 * k] = have.get(dots);
-    }
-    at[key] = n + extra.length; extra.push(copy);
+    const from = file(`frames-${page}.bin`), table = windowTables(file, '-' + page), a = start(from, f);
+    at[key] = n + extra.length; extra.push(from.subarray(a, a + 1 + 4 * from[a]));
+    for (const k in windows) windows[k].push(table[k][f]);
   }
+  at.rope2 = n + extra.length; extra.push(Buffer.from(DOUBLE_ROPE.bytes));
+  for (const k in windows) windows[k].push(DOUBLE_ROPE[k]);
+  if (n + extra.length > 255) throw Error('too many sprites for one bank');
   const more = 2 * extra.length, head = Buffer.alloc(1 + 2 * n + more), old = frames.subarray(1 + 2 * n);
   head[0] = n + extra.length;
   for (let i = 0; i < n; i++) head.writeUInt16LE(start(frames, i) + more, 1 + 2 * i);
   for (let i = 0, a = head.length + old.length; i < extra.length; a += extra[i++].length) head.writeUInt16LE(a, 1 + 2 * (n + i));
-  return { frames: Buffer.concat([head, old, ...extra]), tiles, at, left: 256 - used.size };
+  // how far the pictures reach from their places, turned round as well: DRAW_FRAME of game-draw.fth looks only once whether all of one is to be seen
+  const all = Buffer.concat([head, old, ...extra]), reach = { l: 0, r: 0, u: 0, d: 0 };
+  for (let f = 0; f < all[0]; f++) for (let a = start(all, f), k = 0; k < all[a]; k++) {
+    const y = all.readInt8(a + 1 + 4 * k), x = all.readInt8(a + 4 + 4 * k);
+    for (const v of [x, -x - 8]) { reach.l = Math.max(reach.l, -v); reach.r = Math.max(reach.r, v); }
+    reach.u = Math.max(reach.u, -y); reach.d = Math.max(reach.d, y);
+  }
+  return { frames: all, windows, at, reach };
 }
 
-// Things that the items' code moves: the first frame of each in the hero's page. While a big treasure flies it looks like a small one, for want of tiles.
-const ITEMS = { rock: 'sRock', jar: 'sJar', skull: 'sSkull', goldBar: 'sGoldBar', goldBars: 'sGoldBar', goldNugget: 'sGoldNugget', emeraldBig: 'sEmerald', sapphireBig: 'sSapphire', rubyBig: 'sRuby' };
-const FLYING = { 0xE7: 'sGoldChunk', 0xEE: 'sArrowLeft', 0xEF: 'sEmerald', 0xF0: 'sSapphire', 0xF1: 'sRuby' };        // types made in play
+// Things that the items' code moves: the first frame of each in the hero's page.
+const ITEMS = { rock: 'sRock', jar: 'sJar', skull: 'sSkull', goldBar: 'sGoldBar', goldBars: 'sGoldBars', goldNugget: 'sGoldNugget', emeraldBig: 'sEmeraldBig', sapphireBig: 'sSapphireBig', rubyBig: 'sRubyBig' };
+const FLYING = { 0xE7: 'sGoldChunk', 0xE8: 'sBomb', 0xEA: 'sRopeEnd', 0xEE: 'sArrowLeft', 0xEF: 'sEmerald', 0xF0: 'sSapphire', 0xF1: 'sRuby', 0xF2: 'sDiamond' };        // types made in play
 const CREATURES = ['snake', 'bat', 'spiderHang', 'caveman', 'fakeBones'];
 const itemPicture = type => FLYING[type] ?? ITEMS[Object.keys(ITEMS).find(n => things[THING[n]].object === things[type]?.object)];
 // The picture lists of the creatures, in the order that forth/forth/game-mobs.fth names: { page, frames: [frame, pictures of 1/60 s], mirror: turned
@@ -98,7 +97,8 @@ function creaturePictures({ objects: o }) {
 }
 const address = (file, name) => parseInt(fs.readFileSync(file, 'latin1').split('\n').find(l => l.slice(5) === name) ?? (() => { throw Error('no word ' + name); })(), 16);
 function fixedWords(out, ...names) {
-  fs.writeFileSync(path.join(out, 'fixed.fth'), names.map(n => `CODE ${n}\n  jmp $${address(path.join(out, 'game.sym'), n).toString(16)}\nEND-CODE\n`).join(''));
+  const ways = new Map(fs.readFileSync(path.join(out, 'game.ways'), 'latin1').split('\n').map(l => [l.split(' ')[1], parseInt(l, 16)]));   // of words in other banks
+  fs.writeFileSync(path.join(out, 'fixed.fth'), names.map(n => `CODE ${n}\n  jmp $${(ways.get(n) ?? address(path.join(out, 'game.sym'), n)).toString(16)}\nEND-CODE\n`).join(''));
   // the variables of these files have the places of game.img
   for (const [f, to] of [[path.join(out, 'src/forth/forth/mobs-call.fth'), 'more-call.fth'], ['forth/forth/game-base.fth', 'more-base.fth']])
     fs.writeFileSync(path.join(out, to), fs.readFileSync(f, 'latin1').replace(/^VARIABLE (\S+)/gm, (_, n) => `HEX ${address(path.join(out, 'game.sym'), n).toString(16).toUpperCase()} CONSTANT ${n}`), 'latin1');
@@ -108,6 +108,7 @@ function addCode(out, ...mobs) {
   data.copy(all, 0, 0, 12 * K8);
   for (const f of mobs) fs.readFileSync(f).copy(all, (+/(\d+)\.bin$/.exec(f)[1] - 3) * K8);                  // the number is in the name
   code.copy(all, (PRG.code - 3) * K8);
+  fs.readFileSync(at('draw-5.bin')).copy(all, (PRG.sprites - 3) * K8 + 0xF00);                              // over the tables of the frames for the drawer of the engine
   if (more.length > K8 - 3) throw Error('bank 22 is too full');
   const known = new Set(fs.readFileSync(at('fixed.fth'), 'latin1').match(/jmp \$\w+/g).map(j => parseInt(j.slice(5), 16)));
   const wrong = new Set(fs.readFileSync(at('more.sym'), 'latin1').split('\n').map(l => parseInt(l, 16)));
@@ -126,7 +127,7 @@ function addCode(out, ...mobs) {
 const LOOTS = ['sGoldChunk', 'sEmerald', 'sSapphire', 'sRuby', 'sGoldNugget', 'sGoldBar', 'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond'];
 const KILLERS = ['sBatLeft', 'sSnakeLeft', 'sSpider', 'sSkeletonLeft', 'sCavemanLeft', 'sGiantSpiderDisp', '', ''];                  // no name, or not in the hero's page: a number only
 function build(art, generator, sound, out, tools) {
-  const file = f => fs.readFileSync(path.join(art, f)), data = Buffer.alloc(12 * K8);      // bank 2, then 4 to 14
+  const file = f => fs.readFileSync(path.join(art, /^(schr|frame)/.test(f) ? 'window' : '', f)), data = Buffer.alloc(12 * K8);      // bank 2, then 4 to 14
   const put = (bank, at, bytes) => {
     if (at + bytes.length > K8) throw Error(`bank ${bank} is too full`);
     bytes.copy(data, (bank === 2 ? 0 : bank - 3) * K8 + at);
@@ -149,7 +150,7 @@ function build(art, generator, sound, out, tools) {
   const gen = fs.readFileSync(generator);
   PRG.generator.forEach((bank, i) => put(bank, 0, gen.subarray(i * K8, (i + 1) * K8)));
 
-  const chr = Buffer.alloc((CHR.sprites + 8) * K4), tiles = (bank, bytes, most) => {
+  const chr = Buffer.alloc((CHR.sprites + 24) * K4), tiles = (bank, bytes, most) => {
     if (bytes.length > most * K4) throw Error('too many tiles for CHR bank ' + bank);
     bytes.copy(chr, bank * K4);
   };
@@ -161,10 +162,8 @@ function build(art, generator, sound, out, tools) {
     put(PRG.screens, i * 0x800, nam); put(PRG.screens, i * 0x800 + 0x400, Buffer.from(extra));
   });
   const sprites = JSON.parse(file('sprites.json')), hero0 = withGuests(file, sprites), number = (page, frame) => page ? hero0.at[page + ':' + frame] ?? (() => { throw Error(`page ${page} frame ${frame} is not in the hero's page`); })() : frame;
-  PAGES.forEach((p, i) => {
-    tiles(CHR.sprites + 2 * i, i ? file(`schr${p}.bin`) : hero0.tiles, 2);
-    put(PRG.sprites[i], 0, packFrames(i ? file(`frames${p}.bin`) : hero0.frames));
-  });
+  SPRITE_TILES.forEach((p, i) => tiles(CHR.sprites + 2 * i, file(`schr${p}.bin`), 2));
+  put(PRG.sprites, 0, packFrames(hero0.frames, hero0.windows));
 
   const lists = Object.values(ANIMS).map(n => { if (sprites[n].page) throw Error(n + ' is not in page 0'); return sprites[n].frames; }), bytes = a => '  .byte ' + a.join(' ');
   const table8 = (name, values) => ['CODE ' + name, ...Array.from({ length: Math.ceil(values.length / 16) }, (_, i) => bytes(values.slice(16 * i, 16 * i + 16))), 'END-CODE'];
@@ -175,8 +174,8 @@ function build(art, generator, sound, out, tools) {
     `${PRG.level | 128} CONSTANT LEVEL-DATA`, `${PRG.screens | 128} CONSTANT SCREEN_BANK`,
     `${PRG.generator[0] | 128} CONSTANT GEN_BANK1`, `${PRG.generator[1] | 128} CONSTANT GEN_BANK2`,
     `${PRG.cave} CONSTANT CAVE-SONG`, `${PRG.title} CONSTANT TITLE-SONG`, `${CHR.sprites} CONSTANT SPRITE_TILES`, `${CHR.screens} CONSTANT SCREEN_TILES`,
-    `${PRG.code | 128} CONSTANT COLD_BANK`, `${PRG.more | 128} CONSTANT MORE_BANK`, `${PRG.start | 128} CONSTANT START_BANK`, `${THING.dice} CONSTANT T_DICE`, `${THING.snake} CONSTANT T_SNAKE`, `${THING.bat} CONSTANT T_BAT`, `${THING.spiderHang} CONSTANT T_HANG`, `${THING.caveman} CONSTANT T_CAVEMAN`, `${THING.fakeBones} CONSTANT T_BONES`, `${THING.skull} CONSTANT T_SKULL`, ...Object.entries({ NUGGET: 'goldNugget', BAR: 'goldBar', BARS: 'goldBars', EMERALD: 'emeraldBig', SAPPHIRE: 'sapphireBig', RUBY: 'rubyBig' }).map(([n, t]) => `${THING[t]} CONSTANT T_${n}`), `${KIND.sacAltarLeft} CONSTANT K_ALTAR`, `${names.sBrick} CONSTANT L_BLOCKS`, `${names.sBlock} CONSTANT L_PUSHBLOCK`, `${names.sWeb} CONSTANT L_WEB`, `${names.bgCave_0_0} CONSTANT L_CAVE`,
-    `${PRG.sprites[0] | 128} CONSTANT HERO_FRAMES`, `${number(sprites.sBlock.page, sprites.sBlock.frames[0])} CONSTANT F_BLOCK`, ...[['WHIP', 'sWhipLeft'], ['WHIPPRE', 'sWhipPreL']].map(([n, s]) => `${number(sprites[s].page, sprites[s].frames[0])} CONSTANT F_${n}`), ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`), ...table8('ITEM_FRAMES', Array.from({ length: 128 }, (_, i) => { const s = sprites[itemPicture(i > 95 ? i + 128 : i)]; return s ? number(s.page, s.frames[0]) : 255; })), ''].join('\n'));
+    `${PRG.code | 128} CONSTANT COLD_BANK`, `${PRG.more | 128} CONSTANT MORE_BANK`, `${PRG.start | 128} CONSTANT START_BANK`, `${THING.dice} CONSTANT T_DICE`, `${THING.snake} CONSTANT T_SNAKE`, `${THING.bat} CONSTANT T_BAT`, `${THING.spiderHang} CONSTANT T_HANG`, `${THING.caveman} CONSTANT T_CAVEMAN`, `${THING.fakeBones} CONSTANT T_BONES`, `${THING.skull} CONSTANT T_SKULL`, ...Object.entries({ NUGGET: 'goldNugget', BAR: 'goldBar', BARS: 'goldBars', EMERALD: 'emeraldBig', SAPPHIRE: 'sapphireBig', RUBY: 'rubyBig' }).map(([n, t]) => `${THING[t]} CONSTANT T_${n}`), `${KIND.sacAltarLeft} CONSTANT K_ALTAR`, `${KIND.sacAltarRight} CONSTANT K_ALTAR2`, `${names.sBrick} CONSTANT L_BLOCKS`, `${names.bgCaveTop_0_0} CONSTANT L_LEDGE`, `${names.sBlock} CONSTANT L_PUSHBLOCK`, `${names.sWeb} CONSTANT L_WEB`, `${names.bgCave_0_0} CONSTANT L_CAVE`,
+    `${hero0.reach.l} CONSTANT SAFE_LEFT`, `${256 - hero0.reach.r - hero0.reach.l} CONSTANT SAFE_WIDE`, `${23 + hero0.reach.u} CONSTANT SAFE_TOP`, `${215 - hero0.reach.d - 23 - hero0.reach.u} CONSTANT SAFE_HIGH`, `${number(sprites.sBlock.page, sprites.sBlock.frames[0])} CONSTANT F_BLOCK`, ...[['WHIP', 'sWhipLeft'], ['WHIPPRE', 'sWhipPreL'], ['ROPETOP', 'sRopeTop'], ['ROPE', 'sRope'], ['ROPEEND', 'sRopeEnd'], ['EXPLOSION', 'sExplosion'], ['ARMED', 'sBombArmed', 1]].map(([n, s, i = 0]) => `${number(sprites[s].page, sprites[s].frames[i])} CONSTANT F_${n}`), `${hero0.at.rope2} CONSTANT F_ROPE2`, ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`), ...table8('ITEM_FRAMES', Array.from({ length: 128 }, (_, i) => { const s = sprites[itemPicture(i > 95 ? i + 128 : i)]; return s ? number(s.page, s.frames[0]) : 255; })), ''].join('\n'));
   const lists8 = creaturePictures(JSON.parse(file('creature-states.json'))), mobs = lists8.map(l => l.frames.map(([f, n]) => [number(l.page, f), n]));
   fs.writeFileSync(path.join(out, 'start-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
     ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => CREATURES.some(n => things[THING[n]].object === t.object) ? 1 : itemPicture(t.id) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal.bin').subarray(0, 32)]), ''].join('\n'));
@@ -185,7 +184,7 @@ function build(art, generator, sound, out, tools) {
     ...table8('ANIM_LENGTH', lists.map(l => l.length)), ...table8('ANIM_START', starts(lists)), ...table8('ANIM_FRAMES', lists.flat()),
     ...table8('C_NEXT', lists8.map(l => l.next)), ...table8('C_MIRROR', lists8.map(l => +l.mirror)), ...table8('C_LENGTH', mobs.map(l => l.length)), ...table8('C_START', starts(mobs)), ...table8('C_FRAMES', mobs.flat().map(p => p[0])), ...table8('C_STEPS', mobs.flat().map(p => p[1] / 2)), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'more-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', ...table8('LOOT_ICONS', LOOTS.flatMap(n => [0, 256, 512, 768, 1024].map(q => table[names[n] + q]))), ...table8('KILL_FRAMES', KILLERS.map(n => n && (!sprites[n].page || GUESTS.includes(n)) ? number(sprites[n].page, sprites[n].frames[0]) : 255)), ''].join('\n'));
-  console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.left} tiles left in the hero's page`);
+  console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.frames[0]} frames of sprites in ${hero0.frames.length} bytes`);
 }
 if (require.main === module) { if (process.argv[2] === '--code') addCode(...process.argv.slice(3)); else if (process.argv[2] === '--fixed') fixedWords(...process.argv.slice(3)); else build(...process.argv.slice(2)); }
-module.exports = { build, LOOTS, KILLERS, creaturePictures, withGuests, GUESTS, ANIMS, PAGES, itemPicture, restLooks, REST, PRG, CHR, SCREENS };
+module.exports = { build, LOOTS, KILLERS, creaturePictures, withGuests, windowTables, SPRITE_TILES, GUESTS, ANIMS, PAGES, itemPicture, restLooks, REST, PRG, CHR, SCREENS };

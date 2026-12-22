@@ -4,6 +4,17 @@
 \ those of CREATURE_HIT and CREATURE_MAKE.
 HEX
 CODE GONE \ X = slot without a creature that had a picture: it was killed
+  pha
+  lda H_ATTACHED_COUNT \ no bomb with paste may stick to what gets this slot next
+  beq loose
+  txa
+  pha
+  ldx #GPX             \ as a data stack
+  sta 0,x
+  jsr ITEM_GAME_DETACH
+  pla
+  tax
+loose: pla
   and #$7F
   tay
   lda #0
@@ -11,10 +22,13 @@ CODE GONE \ X = slot without a creature that had a picture: it was killed
   lda OFL,x            \ the items' code has its own use for this field
   and #16
   bne full
-  clc
   lda kind-1,y
   bmi full
   tay
+  cpy #3               \ its skull: if the whip did it, the items' code moves it in this very step
+  bne add
+  inc ITEM_EPOCH
+add: clc
   lda KILLS,y
   adc #1
   bcs full
