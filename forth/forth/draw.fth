@@ -9,11 +9,17 @@ C000 CONSTANT FRAME_DATA
 63F CONSTANT PIECEATTR
 642 CONSTANT PIECETILE
 63A CONSTANT PIECEDX
-CODE GET_FRAME
-  lda OFRAME,x
+D5 CONSTANT WINDOW_PENDING
+D6 CONSTANT WINDOW_USED
+D3 CONSTANT WINDOW_LENT
+E3 CONSTANT WINDOW_FROM
+DC CONSTANT WINDOW_FRAME
+DF CONSTANT WINDOW_BANK
+E0 CONSTANT WINDOW_SCAN_START
+CODE GET_FRAME \ Y frame
+  tya
   cmp FRAME_DATA
   bcs invalid
-  tay
   lda FACING
   beq raw
   lda $DD00,y
@@ -57,6 +63,137 @@ invalid: lda #0
   sta PIECES
   rts
 END-CODE
+
+\ Slot 0 streams the hero, slots 1-4 are pinned, slots 5/6 may be
+\ lent, and slot 7 streams the first rare picture. All decisions are
+\ made on the OAM candidate, never during interrupts.
+CODE WINDOW_BEGIN
+  lda #0
+  sta WINDOW_USED
+  sta WINDOW_LENT
+  sta WINDOW_PENDING
+  lda #$25
+  sta SPRITE_CHR_NEXT+5
+  lda #$26
+  sta SPRITE_CHR_NEXT+6
+  rts
+END-CODE
+CODE WINDOW_RESERVE \ A = fixed mask of priority pictures that will be drawn
+  ora WINDOW_USED
+  sta WINDOW_USED
+  rts
+END-CODE
+CODE WINDOW_PREP \ Y frame; remember the start of a potentially windowed picture
+  sty WINDOW_FRAME
+  lda OAMNEXT
+  sta WINDOW_FROM
+  lda #1
+  sta WINDOW_PENDING
+  rts
+END-CODE
+CODE WINDOW_FINISH \ C = OAM full; A=0 rejected, 1 accepted, C = still full
+  php
+  lda OAMNEXT
+  cmp WINDOW_FROM
+  bne visible
+  plp
+  bcc empty
+  php
+visible: ldy WINDOW_FRAME
+  lda $CC00,y
+  cmp #$FF
+  bne stream
+  lda $CE00,y
+  and #$60
+  bit WINDOW_LENT
+  bne reject
+  ora WINDOW_USED
+  sta WINDOW_USED
+  jmp accept
+stream: sta WINDOW_BANK
+  lda $CD00,y
+  bne rare
+  lda WINDOW_LENT
+  lsr a
+  bcs hero_used
+  lda WINDOW_BANK
+  sta SPRITE_CHR_NEXT
+  inc WINDOW_LENT
+  jmp accept
+hero_used: lda WINDOW_BANK
+  cmp SPRITE_CHR_NEXT
+  beq accept
+  bne reject
+rare: lda WINDOW_LENT
+  bmi existing
+  lda WINDOW_BANK
+  sta SPRITE_CHR_NEXT+7
+  lda WINDOW_LENT
+  ora #$80
+  sta WINDOW_LENT
+  jmp accept
+existing: lda WINDOW_BANK
+  cmp SPRITE_CHR_NEXT+7
+  beq accept
+  lda WINDOW_LENT
+  and #$40
+  beq try6
+  lda WINDOW_BANK
+  cmp SPRITE_CHR_NEXT+6
+  beq remap6
+  bne check5
+try6: lda WINDOW_USED
+  and #$40
+  bne check5
+  lda WINDOW_BANK
+  sta SPRITE_CHR_NEXT+6
+  lda WINDOW_LENT
+  ora #$40
+  sta WINDOW_LENT
+remap6: lda #$40
+  bne remap
+check5: lda WINDOW_LENT
+  and #$20
+  beq try5
+  lda WINDOW_BANK
+  cmp SPRITE_CHR_NEXT+5
+  beq remap5
+  bne reject
+try5: lda WINDOW_USED
+  and #$20
+  bne reject
+  lda WINDOW_BANK
+  sta SPRITE_CHR_NEXT+5
+  lda WINDOW_LENT
+  ora #$20
+  sta WINDOW_LENT
+remap5: lda #$80
+remap: sta WINDOW_BANK
+  ldx WINDOW_FROM
+tile: lda OAM+1,x
+  eor WINDOW_BANK
+  sta OAM+1,x
+  inx
+  inx
+  inx
+  inx
+  cpx OAMNEXT
+  bne tile
+accept: plp
+empty: lda #0
+  sta WINDOW_PENDING
+  lda #1
+  rts
+reject: lda WINDOW_FROM
+  sta OAMNEXT
+  lda #0
+  sta WINDOW_PENDING
+  plp
+  clc
+  lda #0
+  rts
+END-CODE
+
 CODE RELATIVE_ORIGIN
   lda OXL,x
   sec
@@ -149,6 +286,31 @@ skip: lda OFFSET
   clc
   rts
 full: sec
+  rts
+END-CODE
+
+CODE WINDOW_DRAW_FRAME \ A=frame, SPRX/Y and FACING set, ordered by caller
+  cmp FRAME_DATA
+  bcs empty
+  tay
+  lda #0
+  sta SAFEPIECE
+  lda $DD00,y
+  and #$40
+  beq record
+  jsr WINDOW_PREP
+record: jsr GET_FRAME
+  lda PIECES
+  beq empty
+piece: jsr PUT_PIECE
+  bcs finish
+  dec PIECES
+  bne piece
+empty: clc
+finish: lda WINDOW_PENDING
+  beq plain
+  jmp WINDOW_FINISH
+plain: lda #1
   rts
 END-CODE
 
@@ -488,6 +650,36 @@ CODE HIDE_REMAINDER \ X first unused OAM byte (multiple of four)
   jmp (PTR)
 END-CODE
 
+CODE DRAW_COMPLEX \ X is the object slot
+  jsr RELATIVE_ORIGIN
+  ldy OFRAME,x
+  jsr FRAME_SAFE
+  bcs empty
+  jsr GET_FRAME
+  lda PIECES
+  beq empty
+piece: jsr PUT_PIECE
+  bcs full
+  dec PIECES
+  bne piece
+empty: clc
+full: rts
+END-CODE
+CODE DRAW_WINDOW_OBJECT \ X object slot, Y frame
+  jsr WINDOW_PREP
+  lda $DD00,y
+  bmi simple
+  lda $D300,y
+  beq complex
+  sta PIECES
+  jsr DRAW_PRECOMP
+  jmp finish
+simple: jsr DRAW_SIMPLE
+  jmp finish
+complex: jsr DRAW_COMPLEX
+finish: jmp WINDOW_FINISH
+END-CODE
+
 CODE DRAW_OBJECTS
   lda FRAMEBANK
   sta MAPPER_BANK
@@ -508,9 +700,21 @@ CODE DRAW_OBJECTS
   sta FLIPX+1
   lda #0
   sta OAMNEXT
+  lda SPRITE_WINDOW
+  beq rotate
+  jsr WINDOW_BEGIN
+  lda WINDOW_DEFERRED
+  beq rotate
+  sec
+  sbc #1
+  bpl start
+rotate: lda ROTATE
+start: sta WINDOW_SCAN_START
+  tax
+  lda #0
+  sta WINDOW_DEFERRED
   lda #64
   sta LOOPCOUNT
-  ldx ROTATE
 loop: lda OTYPE,x
   bne object
   txa
@@ -542,7 +746,9 @@ object:
   tay
   stx LOOPID
   lda $DD00,y
-  bpl precompiled
+  asl a
+  bmi window
+  bcc precompiled
   jsr DRAW_SIMPLE
   bcs done
   bcc drawn
@@ -552,25 +758,27 @@ precompiled: lda $D300,y
   jsr DRAW_PRECOMP
   bcs done
   bcc drawn
-complex: jsr RELATIVE_ORIGIN
-  ldy OFRAME,x
-  jsr FRAME_SAFE
-  bcs drawn
-  jsr GET_FRAME
-  lda PIECES
-  beq drawn
-piece: jsr PUT_PIECE
+complex: jsr DRAW_COMPLEX
   bcs done
-  dec PIECES
-  bne piece
-drawn: ldx LOOPID
+  bcc drawn
+window: jsr DRAW_WINDOW_OBJECT
+  bcs done
+  bne drawn
+  lda WINDOW_DEFERRED
+  bne drawn
+  lda LOOPID
+  clc
+  adc #1
+  sta WINDOW_DEFERRED
+drawn:
+  ldx LOOPID
 next: inx
 check_end: cpx LOOPCOUNT
   bne loop
   lda LOOPCOUNT
   cmp #64
   bne hide
-  lda ROTATE
+  lda WINDOW_SCAN_START
   beq hide
   sta LOOPCOUNT
   ldx #0

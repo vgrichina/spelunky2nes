@@ -11,6 +11,7 @@ case "${1:-}" in
   --real) STEM=step-real; ART=stress-real ;;
   --limit) STEM=step-limit; ART=stress-limit ;;
   --graceful) STEM=step-graceful; ART=stress-graceful ;;
+  --windows) STEM=step-windows; ART=stress-windows ;;
 esac
 node tools/test-art.js "$OUT" --stress "$@"
 node tools/cross.js --release vm/6502.hex "$OUT/vm.bin" "$OUT/$STEM.img" forth/core.fth forth/lang.fth forth/engine.fth forth/test-hud.fth forth/collide.fth forth/objects.fth forth/draw.fth forth/step-demo.fth

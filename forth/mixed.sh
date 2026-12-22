@@ -2,17 +2,32 @@
 set -eu
 cd "$(dirname "$0")/.."
 OUT=build/engine/mixed
-if [ "$#" -gt 0 ] && [ "$1" = --work ]; then OUT=build/engine/mixed-work; fi
+WORK=0
+WINDOWS=0
+for arg in "$@"; do
+  case "$arg" in
+    --work) WORK=1 ;;
+    --windows) WINDOWS=1 ;;
+  esac
+done
+if [ "$WORK" = 1 ]; then OUT=$OUT-work; fi
+if [ "$WINDOWS" = 1 ]; then OUT=$OUT-windows; fi
 mkdir -p "$OUT" "$OUT/src"
 F=forth/forth
 SRC=$OUT/src
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
-node forth/tools/test-art.js "$OUT" --stress
+if [ "$WINDOWS" = 1 ]; then
+  node forth/tools/test-art.js "$OUT" --stress --windows
+  cp "$OUT/stress-windows.chr" "$OUT/stress.chr"
+  cp "$OUT/stress-windows-data.bin" "$OUT/stress-data.bin"
+else
+  node forth/tools/test-art.js "$OUT" --stress
+fi
 node compiler/sound-bank.js build/sound/effects.bin "$OUT" build/sound
 cp "$OUT/stress-data.bin" "$OUT/test-data.bin"
 node reference/hero-tables.js "$OUT/hero-tables.fth" "$OUT/test-data.bin"
 # Keep the normal benchmark on the committed hero and creature dispatchers.
-if [ "$#" -gt 0 ] && [ "$1" = --work ]; then
+if [ "$WORK" = 1 ]; then
   cp "$F/hero.fth" "$SRC/hero.fth"
   cp "$F/mobs.fth" "$SRC/mobs.fth"
   cp "$F/mobs-call.fth" "$SRC/mobs-call.fth"
@@ -89,9 +104,21 @@ NODE
 # comes from the same engine/objects/items allocation order as the fixed ROM.
 node forth/tools/cross.js --release --bank "$OUT/bank-helpers.fth" --bank "$SRC/collide.fth" --bank "$SRC/items.fth" --bank "$OUT/bank-main.fth" \
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/motion.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$OUT/bank-helpers.fth" "$SRC/collide.fth" "$F/objects.fth" "$SRC/items.fth" "$OUT/bank-main.fth"
-node forth/tools/cross.js --release --high "$F/sound.fth" --high "$F/music.fth" --top "$F/objects.fth" --high "$F/mixed-demo.fth" \
-  forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mixed.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/items.fth" "$F/draw.fth" \
-  "$OUT/hero-tables.fth" "$SRC/hero.fth" "$F/sound.fth" "$F/music.fth" "$SRC/mobs-call.fth" "$F/test-hud.fth" "$F/mixed-demo.fth"
+sed '/^CODE DRAW_SIMPLE/,$d' "$F/draw.fth" > "$OUT/draw-top.fth"
+sed -n '/^CODE DRAW_SIMPLE/,$p' "$F/draw.fth" > "$OUT/draw-main.fth"
+# Move equipment and damage/stun helpers to the fixed space after the VM.
+# Retain the hero's definition order and keep all calls on the fixed side.
+node - "$OUT" <<'NODE'
+const fs=require('fs'),out=process.argv[2],hero=fs.readFileSync(out+'/src/hero.fth','latin1');
+const anchors=['CODE H_GEAR_DISARM','CODE H_LADDER_INPUT','CODE H_FALL_DAMAGE_NATIVE','CODE H_FLIP_MOVE'];
+const at=[0,...anchors.map(name=>hero.indexOf('\n'+name)+1),hero.length];
+if(at.some((n,i)=>i&&n<=at[i-1]))throw Error('mixed hero split changed');
+const names=['hero-main-0','hero-gear-top','hero-main-1','hero-damage-top','hero-main-2'];
+names.forEach((name,i)=>fs.writeFileSync(out+'/'+name+'.fth',hero.slice(at[i],at[i+1]),'latin1'));
+NODE
+node forth/tools/cross.js --release --high "$F/sound.fth" --high "$F/music.fth" --top "$F/objects.fth" --top "$OUT/draw-top.fth" --top "$OUT/hero-gear-top.fth" --top "$OUT/hero-damage-top.fth" --high "$F/mixed-demo.fth" \
+  forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mixed.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/items.fth" "$OUT/draw-top.fth" "$OUT/draw-main.fth" \
+  "$OUT/hero-tables.fth" "$OUT/hero-main-0.fth" "$OUT/hero-gear-top.fth" "$OUT/hero-main-1.fth" "$OUT/hero-damage-top.fth" "$OUT/hero-main-2.fth" "$F/sound.fth" "$F/music.fth" "$SRC/mobs-call.fth" "$F/test-hud.fth" "$F/mixed-demo.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),p=process.argv[2],K=8192;
 function sym(name){return Object.fromEntries(fs.readFileSync(p+'/'+name+'.sym','utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));}

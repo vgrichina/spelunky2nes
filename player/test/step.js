@@ -6,9 +6,11 @@ const {initializeRam}=require('./ram-init');
 const { encodePng } = require('../../tools/png');
 const dir = path.resolve(__dirname,'../../build/engine/forth');
 const large=process.argv.includes('--large'),real=process.argv.includes('--real'),limit=process.argv.includes('--limit'),graceful=process.argv.includes('--graceful'),budget=real||limit||graceful;
-const suffix=real?'-real':graceful?'-graceful':limit?'-limit':large?'-large':'';const stem='step'+suffix,art='stress'+suffix;
+const windows=process.argv.includes('--windows');
+const suffix=windows?'-windows':real?'-real':graceful?'-graceful':limit?'-limit':large?'-large':'';const stem='step'+suffix,art='stress'+suffix;
 const walkers=real?14:large||limit||graceful?20:16,items=real?28:limit||graceful?20:large?32:28;
 const rom = fs.readFileSync(path.join(dir,stem+'.nes'));
+if(windows)assert.equal(rom[5],16,'128 KB window CHR');
 const data = fs.readFileSync(path.join(dir,art+'-data.bin'));
 const framesData=data.subarray(0x4000,0x6000);
 const sym = Object.fromEntries(fs.readFileSync(path.join(dir,stem+'.sym'),'utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
@@ -144,6 +146,11 @@ let stress, expected, spriteBuilds=0, pendingDma, committedOam, dmaChecks=0, rep
 const chr=fs.readFileSync(path.join(dir,art+'.chr'));
 const palette=data.subarray(0x500,0x520);
 function tilePixel(bank,tile,x,y){const a=bank*4096+tile*16+y;return (chr[a]>>(7-x)&1)|((chr[a+8]>>(7-x)&1)<<1);}
+function spritePixel(tile,x,y){
+  if(!windows)return tilePixel(3,(tile&254)+(y>>3),x,y&7);
+  const slot=(tile&1)*4+(tile>>6),a=(32+slot)*1024+((tile&0x3e)+(y>>3))*16+(y&7);
+  return (chr[a]>>(7-x)&1)|((chr[a+8]>>(7-x)&1)<<1);
+}
 function comparePicture(n,cx,cy){
   for(let y=0;y<240;y++){
     const line=[];if(y>=24&&y<231)for(let i=0;i<64&&line.length<8;i++){const o=n.oam.subarray(i*4,i*4+4);if(y>=o[0]+1&&y<o[0]+17)line.push(o);}
@@ -151,7 +158,7 @@ function comparePicture(n,cx,cy){
       if(y>=8&&y<16&&x>=32&&x<112)p=tilePixel(0,'NES ENGINE'.charCodeAt((x-32)>>3),x&7,y&7);
       if(y>=24&&y<231&&x>=8){const wx=x+cx,wy=y+cy-24,l=n.prgRam[0x910+(wy>>4)*42+(wx>>4)],e=data[0x400+l];p=tilePixel(e&63,data[((wy>>3&1)*2+(wx>>3&1))*256+l],wx&7,wy&7);pal=e>>6;}
       let want=palette[p?pal*4+p:0];
-      if(x>=8)for(const o of line){let sx=x-o[3],sy=y-o[0]-1;if(sx<0||sx>=8)continue;if(o[2]&64)sx=7-sx;if(o[2]&128)sy=15-sy;const sp=tilePixel(3,(o[1]&254)+(sy>>3),sx,sy&7);if(!sp)continue;if(!p||!(o[2]&32))want=palette[16+(o[2]&3)*4+sp];break;}
+      if(x>=8)for(const o of line){let sx=x-o[3],sy=y-o[0]-1;if(sx<0||sx>=8)continue;if(o[2]&64)sx=7-sx;if(o[2]&128)sy=15-sy;const sp=spritePixel(o[1],sx,sy);if(!sp)continue;if(!p||!(o[2]&32))want=palette[16+(o[2]&3)*4+sp];break;}
       assert.equal(n.screen[y*256+x],want,'pixel '+x+','+y+' camera '+cx+','+cy);
     }
   }pixels+=61440;

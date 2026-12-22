@@ -114,8 +114,11 @@ VARIABLE NMIHOOK
 VARIABLE LOADING
 VARIABLE LOADMASK
 VARIABLE TICKS
+VARIABLE SPRITE_WINDOW  \ 0: legacy 4 KB sprite banks; 3: 1 KB windows
+VARIABLE WINDOW_DEFERRED \ generic drawer's first rejected slot + 1, zero if none
 64A CONSTANT GRID_EPOCH \ word, cache generation for direct terrain edits
 6CE CONSTANT MAPPER_BANK  \ shared with the sound bank shadow
+7E70 CONSTANT SPRITE_CHR_NEXT \ eight absolute 1 KB bank bytes, staged with OAM
 7E7F CONSTANT REGION      \ reset: 0 NTSC, $80 PAL, 2 Dendy
 
 CODE MOD30 \ A -> A modulo 30
@@ -1117,6 +1120,39 @@ loop: cmp TICKS
   beq loop
   rts
 END-CODE
+CODE SPRITE_CHR_SEND \ NMI only; caller has tested SPRITE_WINDOW and OAMREADY
+  .rep 8
+  lda SPRITE_CHR_NEXT+I
+  sta $5120+I
+  .end
+  rts
+END-CODE
+CODE SPRITE-WINDOW-ON \ rendering off, including after SETUP
+  lda #3
+  sta $5101
+  sta SPRITE_WINDOW
+  lda #0
+  sta $5130
+  sta WINDOW_DEFERRED
+  .rep 8
+  lda #$20+I
+  sta SPRITE_CHR_NEXT+I
+  sta $5120+I
+  .end
+  .rep 4
+  lda #I
+  sta $5128+I
+  .end
+  rts
+END-CODE
+CODE SPRITE-WINDOW-OFF \ rendering off, caller selects its still-picture banks
+  lda #0
+  sta SPRITE_WINDOW
+  sta $512B
+  lda #1
+  sta $5101
+  rts
+END-CODE
 
 CODE NMI
   pha
@@ -1142,6 +1178,13 @@ CODE NMI
   bpl late
 commit: lda OAMREADY
   beq nodma
+  lda SPRITE_WINDOW
+  beq legacy_dma
+  .rep 8
+  lda SPRITE_CHR_NEXT+I
+  sta $5120+I
+  .end
+legacy_dma:
   lda #0
   sta $2003
   lda #2
@@ -1204,8 +1247,9 @@ hud: lda #0
   sta $5104
   lda #$55
   sta $5105
-  lda #0
+  lda SPRITE_WINDOW
   sta $512B
+  lda #0
   sta $2006
   sta $2006
   sta $2005
@@ -1446,6 +1490,8 @@ preserve: lda STARTED
   sta $5105
   sta $5130
   sta $512B
+  sta SPRITE_WINDOW
+  sta WINDOW_DEFERRED
   sta $2003
   bit STARTED
   bmi latched       \ loading NMI keeps running; all PPU address writes are paired
@@ -1568,6 +1614,10 @@ loop: lda COLLEFT
   lda #1
   sta READY
   sta OAMREADY  \ refresh OAM in the first vblank after the long forced blank
+  bit STARTED
+  bmi enabled
+  bit $2002    \ wait for a fresh vblank, never start the first DMA late in this one
+enabled:
   lda #$A0
   sta STARTED
   sta $2000

@@ -5,7 +5,9 @@ const assert=require('node:assert/strict'),fs=require('fs'),path=require('path')
 const createNes=require('../nes'),{initializeRam}=require('./ram-init');
 const {encodePng}=require('../../tools/png'),{THING}=require('../../compiler/things'),{KIND,kindFlags}=require('../../compiler/kinds');
 const usual=process.argv.includes('--usual'),itemCount=usual?2:8,firstItem=64-itemCount;
-const dir=path.resolve(__dirname,process.argv.includes('--work')?'../../build/engine/mixed-work':'../../build/engine/mixed'),rom=fs.readFileSync(path.join(dir,'mixed.nes'));
+const windows=process.argv.includes('--windows');
+const dir=path.resolve(__dirname,'../../build/engine/mixed'+(process.argv.includes('--work')?'-work':'')+(windows?'-windows':'')),rom=fs.readFileSync(path.join(dir,'mixed.nes'));
+if(windows)assert.equal(rom[5],16,'128 KB window CHR');
 const data=fs.readFileSync(path.join(dir,'stress-data.bin')),chr=fs.readFileSync(path.join(dir,'stress.chr'));
 const sym=Object.fromEntries(fs.readFileSync(path.join(dir,'mixed.sym'),'utf8').trim().split('\n').map(s=>[s.slice(5),parseInt(s,16)]));
 const rasterBurst=process.argv.includes('--raster-burst');
@@ -37,6 +39,7 @@ let drawEntry,poseEntry,expectedSprites;
 for(const name of ['DRAW_SIMPLE','DRAW_PRECOMP']){
   watches.set(sym[name],{drawObject:name});
   calls('DRAW_OBJECTS',name,pc=>watches.set(pc,{drawObjectEnd:name}));
+  calls('DRAW_WINDOW_OBJECT',name,pc=>watches.set(pc,{drawObjectEnd:name}));
 }
 watches.set(sym.MIX_POSE,{pose:true});calls('MIX-DRAW','MIX_POSE',pc=>watches.set(pc,{poseEnd:true}));
 watches.set(sym['DRAW-OBJECTS'],{spriteList:true});
@@ -123,6 +126,11 @@ function tilePixel(bank,tile,x,y){
   const a=bank*4096+tile*16+y;
   return (chr[a]>>(7-x)&1)|((chr[a+8]>>(7-x)&1)<<1);
 }
+function spritePixel(tile,x,y){
+  if(!windows)return tilePixel(3,(tile&254)+(y>>3),x,y&7);
+  const slot=(tile&1)*4+(tile>>6),a=(32+slot)*1024+((tile&0x3e)+(y>>3))*16+(y&7);
+  return (chr[a]>>(7-x)&1)|((chr[a+8]>>(7-x)&1)<<1);
+}
 function comparePicture(m){
   const cx=get(m,'DISPX'),cy=get(m,'DISPY');
   if(previousCam){
@@ -145,7 +153,7 @@ function comparePicture(m){
       if(x>=8)for(const o of line){
         let sx=x-o[3],sy=y-o[0]-1;if(sx<0||sx>=8)continue;
         if(o[2]&64)sx=7-sx;if(o[2]&128)sy=15-sy;
-        const sp=tilePixel(3,(o[1]&254)+(sy>>3),sx,sy&7);if(!sp)continue;
+        const sp=spritePixel(o[1],sx,sy);if(!sp)continue;
         if(!p||!(o[2]&32))want=palette[16+(o[2]&3)*4+sp];break;
       }
       assert.equal(m.screen[y*256+x],want,'mixed picture '+x+','+y+' camera '+cx+','+cy);

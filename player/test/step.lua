@@ -8,6 +8,7 @@ local function run()
   local expectedRegion=tonumber(os.getenv("EXPECT_REGION") or "")
   local palBorders=os.getenv("EXPECT_BORDER")=="1"
   local suffix=os.getenv("STEP_SUFFIX") or ""
+  local windows=suffix=="-windows"
   local data=read(dir.."stress"..suffix.."-data.bin")
   local chr=read(dir.."stress"..suffix..".chr")
   local rgb=read(dir.."nes-colours.bin")
@@ -18,6 +19,12 @@ local function run()
   local function word(a) return ram(a)|(ram(a+1)<<8) end
   local function tile(bank,t,x,y)
     local a=bank*4096+t*16+y
+    return ((byte(chr,a)>>(7-x))&1)|(((byte(chr,a+8)>>(7-x))&1)<<1)
+  end
+  local function sprite(t,x,y)
+    if not windows then return tile(3,(t&254)+(y>>3),x,y&7) end
+    local slot=(t&1)*4+(t>>6)
+    local a=(32+slot)*1024+((t&0x3e)+(y>>3))*16+(y&7)
     return ((byte(chr,a)>>(7-x))&1)|(((byte(chr,a+8)>>(7-x))&1)<<1)
   end
   local function colour(p)
@@ -81,7 +88,7 @@ local function run()
           if sx>=0 and sx<8 then
             if a&64~=0 then sx=7-sx end
             if a&128~=0 then sy=15-sy end
-            local sp=tile(3,(oam[at+1]&254)+(sy>>3),sx,sy&7)
+            local sp=sprite(oam[at+1],sx,sy)
             if sp~=0 then
               if p==0 or a&32==0 then want=colour(16+(a&3)*4+sp) end
               break
