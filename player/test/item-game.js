@@ -41,6 +41,9 @@ const typeName=id=>Object.keys(runtime).find(k=>runtime[k]===id)||things[id]?.ob
 const itemObjects=w=>w.objects.filter(o=>o.type!=='pushBlock'&&o.type!=='arrowTrap');
 const fields={x:'H_X',y:'H_Y',vx:'H_VX',vy:'H_VY',ax:'H_AX',ay:'H_AY',state:'H_STATE',previousState:'H_PREVSTATE',facing:'H_FACE',half:'H_HALF',top:'H_TOP',limit:'H_LIMIT',gravity:'H_GRAV',jumpTime:'H_JTIME',released:'H_RELEASED',ladderTimer:'H_LADDER',hangCount:'H_HANG',runHeld:'H_RUNHELD',leftHeld:'H_LEFTHELD',rightHeld:'H_RIGHTHELD',pad:'H_PAD',time:'H_TIME',hp:'H_HP',stunTimer:'H_STIMER',stunned:'H_STUN',dead:'H_DEAD',bounced:'H_BOUNCED',fallTimer:'H_FALL',wallHurt:'H_WALLHURT',pushTimer:'H_PUSH',duckFrames:'H_DUCKFRAMES',whipping:'H_WHIPPING',cantJump:'H_CANTJUMP',invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER'};
 const flags=new Set(['released','stunned','dead','bounced','whipping']);
+const gearKeys=['springShoes','gloves','spikeShoes','capePickup','jetpack','paraPickup','mitt','paste','compass','spectacles'];
+const gearBits=e=>gearKeys.reduce((bits,key,i)=>bits|(e[key]?1<<i:0),0);
+const flightBits=h=>(h.capeOpen?1:0)|(h.parachuteOpen?2:0)|(h.gearJumped?4:0);
 const signed=v=>v&0x8000?v-65536:v;
 function read(n,a){return a>=0x6000?n.prgRam[a-0x6000]:n.ram[a];}
 function write(n,a,v){if(a>=0x6000)n.prgRam[a-0x6000]=v;else n.ram[a]=v;}
@@ -80,7 +83,7 @@ function init(n,w,data){
     for(const [key,name] of Object.entries(fields))put(n,name,Number(w.hero[key]));
     let [x,r]=rngState(w.seed,w.level,data.rolls||0);put(n,'IG_RANDOM',x);write(n,sym.IG_RANDOM+2,r);write(n,sym.IG_RANDOM+3,r>>8);
     const items=itemObjects(w);
-    items.forEach((o,s)=>{assert.ok(s<64);const type=typeId(o.type);assert.ok(type,o.type);putField(n,'OTYPE',s,type);putField(n,'OFL',s,1|(o.buried?32:0));putField(n,'OSOURCE',s,255);
+    items.forEach((o,s)=>{assert.ok(s<64);const type=typeId(o.type);assert.ok(type,o.type);putField(n,'OTYPE',s,type);putField(n,'OFL',s,1|(o.buried?32:0)|(o.sticky?64:0)|(o.gravity===F(0.1)?128:0));putField(n,'OSOURCE',s,255);
         for(const [name,key] of [['OXL','x'],['OYL','y'],['OVXL','vx'],['OVYL','vy']])setFieldWord(n,name,s,o[key]);
         if(o.fuse!==undefined)setFieldWord(n,'OTIMERL',s,o.fuse);
         if(o.safe)putField(n,'OEXTRA',s,o.safe);
@@ -100,11 +103,12 @@ function init(n,w,data){
     // Keep this cost visible separately from steady logic steps.
     initialization.push(command(n,5));
     write(n,sym.IG_AREA,Math.min(4,(w.level-1)>>2));
+    command(n,10,gearBits(w.equipment));write(n,sym.H_FLIGHT,flightBits(w.hero));write(n,sym.H_FUEL,w.hero.jetpackFuel||0);
 }
-function expected(o){return {type:o.type,x:o.x,y:o.y,vx:o.vx||0,vy:o.vy||0,held:!!o.held,age:o.age&65535,safe:o.safe||0,
-    ...(o.type==='bomb'?{fuse:o.fuse??0}:{}),...(o.type==='arrow'?{fuse:o.fuse??0,stuck:!!o.stuck}:{}),...(o.type==='explosion'?{frame:o.frame,cursor:o.terrainCursor||0}:{}),...(o.type==='ropeEnd'?{count:o.count}:{} ),...(o.type==='chest'?{open:!!o.open}:{}),...(o.type==='crate'?{extra:o.extra||0}:{}),...(o.buried?{buried:true}:{})};}
+function expected(o,attached=-1){return {type:o.type,x:o.x,y:o.y,vx:o.vx||0,vy:o.vy||0,held:!!o.held,age:o.age&65535,safe:o.safe||0,
+    ...(o.type==='bomb'?{fuse:o.fuse??0,sticky:!!o.sticky,attached}:{}),...(o.type==='arrow'?{fuse:o.fuse??0,stuck:!!o.stuck}:{}),...(o.type==='explosion'?{frame:o.frame,cursor:o.terrainCursor||0}:{}),...(o.type==='ropeEnd'?{count:o.count}:{} ),...(o.type==='chest'?{open:!!o.open}:{}),...(o.type==='crate'?{extra:o.extra||0}:{}),...(o.buried?{buried:true}:{}),...(o.gravity===F(0.1)?{lowGravity:true}:{})};}
 function actual(n,s){const type=typeName(getField(n,'OTYPE',s));return {type,x:fieldWord(n,'OXL',s),y:fieldWord(n,'OYL',s),vx:fieldWord(n,'OVXL',s),vy:fieldWord(n,'OVYL',s),held:!!getField(n,'OHOLDER',s),age:(word(n,'H_TIME')-fieldWord(n,'OXF',s))&65535,safe:type==='explosion'?0:getField(n,'OEXTRA',s),
-    ...(type==='bomb'?{fuse:fieldWord(n,'OTIMERL',s)}:{}),...(type==='arrow'?{fuse:fieldWord(n,'OTIMERL',s),stuck:!!getField(n,'OFRAME',s)}:{}),...(type==='explosion'?{frame:getField(n,'OFRAME',s),cursor:getField(n,'OTIMERL',s)}:{}),...(type==='ropeEnd'?{count:getField(n,'OFRAME',s)}:{}),...(type==='chest'?{open:!!getField(n,'OFRAME',s)}:{}),...(type==='crate'?{extra:getField(n,'OANIM',s)}:{}),...(getField(n,'OFL',s)&32?{buried:true}:{})};}
+    ...(type==='bomb'?{fuse:fieldWord(n,'OTIMERL',s),sticky:!!(getField(n,'OFL',s)&64),attached:getField(n,'OANIM',s)-1}:{}),...(type==='arrow'?{fuse:fieldWord(n,'OTIMERL',s),stuck:!!getField(n,'OFRAME',s)}:{}),...(type==='explosion'?{frame:getField(n,'OFRAME',s),cursor:getField(n,'OTIMERL',s)}:{}),...(type==='ropeEnd'?{count:getField(n,'OFRAME',s)}:{}),...(type==='chest'?{open:!!getField(n,'OFRAME',s)}:{}),...(type==='crate'?{extra:getField(n,'OANIM',s)}:{}),...(getField(n,'OFL',s)&32?{buried:true}:{}),...(getField(n,'OFL',s)&128?{lowGravity:true}:{})};}
 function waitingLoot(n){
     const entries=[],end=read(n,sym.IG_DEBRIS_TAIL),limit=read(n,sym.IG_QUEUE_LIMIT);
     for(let i=read(n,sym.IG_DEBRIS_HEAD);i!==end;i=(i+1)%limit){
@@ -126,6 +130,10 @@ function compare(n,w,where){
         const raw=word(n,name),got=flags.has(key)?!!raw:signed(raw);
         assert.equal(got,flags.has(key)?w.hero[key]:(w.hero[key]||0),`${where} hero.${key}`);
     }
+    assert.equal(word(n,'H_GEAR_LO'),gearBits(w.equipment),`${where} equipment`);
+    assert.equal(read(n,sym.H_FLIGHT),flightBits(w.hero),`${where} flight`);
+    assert.equal(read(n,sym.H_FUEL),w.hero.jetpackFuel||0,`${where} jetpack fuel`);
+    assert.equal(!!read(n,0x68df),!!w.equipment.spikeShoes,`${where} MSPIKES`);
     const items=itemObjects(w),ropePart=o=>['ropeTop','ropeEnd','rope'].includes(o.type);
     const ordinary=items.filter(o=>!ropePart(o)),ropeParts=[],ordinarySlots=[];
     for(let i=0;i<word(n,'IG_COUNT');i++){
@@ -140,8 +148,10 @@ function compare(n,w,where){
     }
     assert.equal(ordinarySlots.length,ordinary.length,`${where} object count`);
     for(let i=0;i<ordinary.length;i++){
-        const slot=ordinarySlots[i];assert.deepEqual(actual(n,slot),expected(ordinary[i]),`${where} slot ${slot} ordered ${i}, flags ${getField(n,'OFL',slot)}, status ${getField(n,'OSTATUS',slot)}, rest ${getField(n,'REST_COL',slot)},${getField(n,'REST_ROW',slot)}, changed ${w.changes.join(',')}`);
+        const slot=ordinarySlots[i],o=ordinary[i],attached=o.attachedId?(ordinarySlots[ordinary.findIndex(p=>p.id===o.attachedId)]??254):-1;
+        assert.deepEqual(actual(n,slot),expected(o,attached),`${where} slot ${slot} ordered ${i}, flags ${getField(n,'OFL',slot)}, status ${getField(n,'OSTATUS',slot)}, rest ${getField(n,'REST_COL',slot)},${getField(n,'REST_ROW',slot)}, changed ${w.changes.join(',')}`);
     }
+    assert.equal(read(n,sym.H_ATTACHED_COUNT),ordinary.filter(o=>o.type==='bomb'&&o.attachedId).length,`${where} sticky count`);
     const sorted=parts=>parts.sort((a,b)=>a.type.localeCompare(b.type)||a.x-b.x||a.y-b.y||a.age-b.age||a.vx-b.vx||a.vy-b.vy);
     assert.deepEqual(sorted(ropeParts),sorted(items.filter(ropePart).map(expected)),`${where} expanded rope objects`);
     assert.deepEqual(waitingLoot(n),w.waitingLoot,`${where} pending loot order and parameters`);
@@ -180,12 +190,12 @@ function fixture(){const cols=42,rows=34,kind=new Uint8Array(cols*rows);
     kind[9*cols+2]=KIND.entrance;kind[9*cols+35]=KIND.exit;
     return {cols,rows,kind,look:new Uint8Array(kind.length),things:Uint8Array.of(0)};
 }
-function projection(data){const kind=data.kind.slice(),good=new Set(['oRock','oJar','oSkull','oGoldBar','oGoldBars','oGoldNugget','oEmeraldBig','oSapphireBig','oRubyBig','oCrate','oChest','oBombBag','oBombBox','oRopePile']);
+function projection(data){const kind=data.kind.slice(),good=new Set(['oRock','oJar','oSkull','oGoldBar','oGoldBars','oGoldNugget','oEmeraldBig','oSapphireBig','oRubyBig','oCrate','oChest','oBombBag','oBombBox','oRopePile',...gearKeys.map(k=>'o'+k[0].toUpperCase()+k.slice(1))]);
     for(let i=0;i<kind.length;i++){
         if([KIND.pushBlock,KIND.sacAltarLeft,KIND.sacAltarRight].includes(kind[i]))kind[i]=KIND.brick;
         else if(kind[i]===KIND.spikes)kind[i]=KIND.empty;
     }
-    const list=[];for(let i=0;data.things[i];i+=4){const t=things[data.things[i]];if(good.has(t?.object)&&!(['oBombBag','oBombBox','oRopePile'].includes(t.object)&&[1,2].includes(data.things[i+3])))list.push(...data.things.slice(i,i+4));}
+    const list=[];for(let i=0;data.things[i];i+=4){const t=things[data.things[i]],stock=['oBombBag','oBombBox','oRopePile',...gearKeys.map(k=>'o'+k[0].toUpperCase()+k.slice(1))];if(good.has(t?.object)&&!(stock.includes(t.object)&&[1,2].includes(data.things[i+3])))list.push(...data.things.slice(i,i+4));}
     return {...data,kind,things:Uint8Array.from([...list,0])};
 }
 C.step=()=>{};C.hit=()=>{};
@@ -265,6 +275,20 @@ if(process.argv.includes('--directed')){
     run('chest contents',fixture(),123,1,w=>w.spawn('chest',50,152),[UP|B,...hold(150)]);
     for(const seed of [1,4,7,9,81])run('chest outcome '+seed,fixture(),seed,1,w=>w.spawn('chest',50,152),[UP|B,...hold(60)]);
     run('heavy chest throw',fixture(),123,1,w=>w.spawn('chest',48,152),[DOWN|B,0,B,...hold(60)]);
+    for(const type of gearKeys)run('free gear '+type,fixture(),123,1,w=>w.spawn(type,40,152),[DOWN|B,0,...hold(8,A),...hold(16)]);
+    run('spring shoes from crate',fixture(),123,1,w=>w.spawn('crate',48,152,{extra:THING.springShoes}),[UP|B,0,DOWN|B,0,...hold(25,A),...hold(20)]);
+    run('jetpack replaces cape',fixture(),123,1,w=>{w.equipment.capePickup=true;w.spawn('jetpack',40,152);},[DOWN|B,0,A,0,...hold(25,A),...hold(30)]);
+    run('cape replaces jetpack',fixture(),123,1,w=>{w.equipment.jetpack=true;w.spawn('capePickup',40,152);},[DOWN|B,0,A,0,A,...hold(40)]);
+    run('duplicate free gloves',fixture(),123,1,w=>{w.spawn('gloves',40,152);w.spawn('gloves',40,152);},[DOWN|B,0,DOWN|B,...hold(10)]);
+    run('full pool back gear waits',fixture(),123,1,w=>{
+        w.equipment.capePickup=true;for(let i=0;i<63;i++)w.spawn('rock',500,400);w.spawn('jetpack',40,152);
+    },[DOWN|B,...hold(20)]);
+    run('mitt catches rock',fixture(),123,1,w=>{w.equipment.mitt=true;w.spawn('rock',48,152,{vx:F(-8)});},[0,B,...hold(65)]);
+    for(const pad of [B,UP|B,DOWN|B])run('mitt aimed throw '+pad,fixture(),123,1,w=>{w.equipment.mitt=true;w.spawn('rock',44,152);},[DOWN|B,0,pad,...hold(60)]);
+    run('mitt heavy chest throw',fixture(),123,1,w=>{w.equipment.mitt=true;w.spawn('chest',44,152);},[DOWN|B,0,UP|B,...hold(60)]);
+    const stickyWall=fixture();stickyWall.kind[9*stickyWall.cols+4]=KIND.brick;
+    run('paste sticky wall and fuse',stickyWall,123,1,w=>{w.equipment.paste=true;},[SELECT|B,...hold(130)]);
+    run('paste held bomb ignition and throw',fixture(),123,1,w=>{w.equipment.paste=true;w.spawn('bomb',44,152);},[DOWN|B,0,B,0,B,...hold(130)]);
     run('crate explicit supply',fixture(),123,1,w=>w.spawn('crate',48,152,{extra:THING.bombBox}),[UP|B,...hold(50)]);
     run('crate random contents',fixture(),123,1,w=>w.spawn('crate',48,152),[UP|B,...hold(50)]);
     const full=run('full pool crate waits',fixture(),123,1,w=>{
@@ -307,6 +331,36 @@ if(process.argv.includes('--directed')){
     command(n,4,typeId('skull'));const slot=word(n,'IG_TEST_RESULT');assert.ok(slot<64);
     assert.equal(getField(n,'OFL',slot),1);assert.equal(getField(n,'OWIDTH',slot),8);assert.equal(getField(n,'OHEIGHT',slot),8);
     w.step();cycles.push(command(n,2));itemCycles.push(measure-trapCycles);compare(n,w,'external item creation');console.log('PASS external item creation');
+    const stickyData=fixture(),stickyWorld=W.createWorld(1,123,{map:stickyData}),stickyNes=fresh();
+    const bomb=stickyWorld.spawn('bomb',92,152,{vx:F(4),sticky:true,fuse:30});init(stickyNes,stickyWorld,stickyData);
+    const target=stickyWorld.spawn('snake',96,152,{vx:0,vy:0});put(stickyNes,'IG_TEST_X',96);put(stickyNes,'IG_TEST_Y',152);
+    command(stickyNes,7,typeId('snake'));const targetSlot=word(stickyNes,'IG_TEST_RESULT');assert.ok(targetSlot<64);
+    const stickyStep=label=>{stickyWorld.step();cycles.push(command(stickyNes,2));itemCycles.push(measure-trapCycles);compare(stickyNes,stickyWorld,label);};
+    stickyStep('sticky attachment');assert.equal(bomb.attachedId,target.id);
+    target.x+=12;setFieldWord(stickyNes,'OXL',targetSlot,target.x);stickyStep('sticky follows creature');assert.equal(bomb.x,target.x+bomb.attachX);
+    target.y-=4;setFieldWord(stickyNes,'OYL',targetSlot,target.y);command(stickyNes,9);
+    bomb.y=target.y+bomb.attachY;compare(stickyNes,stickyWorld,'sticky follows after creature motion');
+    command(stickyNes,8,targetSlot);stickyWorld.remove(target);putField(stickyNes,'OTYPE',targetSlot,0);write(stickyNes,sym.IG_REMOVED,1);write(stickyNes,sym.IG_TEST_MCOUNT,0);stickyStep('sticky detaches removed target');assert.equal(bomb.attachedId,0);
+    console.log('PASS sticky attachment, follow, detach');
+    const shotData=fixture(),shotWorld=W.createWorld(1,123,{map:shotData}),shotNes=fresh();init(shotNes,shotWorld,shotData);
+    put(shotNes,'IG_TEST_X',84);put(shotNes,'IG_TEST_Y',144);command(shotNes,7,typeId('damsel'));
+    const corpse=word(shotNes,'IG_TEST_RESULT');putField(shotNes,'OXF',corpse,99);
+    put(shotNes,'IG_TEST_X',82);put(shotNes,'IG_TEST_Y',144);command(shotNes,7,typeId('snake'));
+    const living=word(shotNes,'IG_TEST_RESULT');
+    for(const type of ['rock','arrow','jar','skull']){
+        put(shotNes,'IG_TEST_X',84);put(shotNes,'IG_TEST_Y',148);command(shotNes,4,typeId(type));
+        const source=word(shotNes,'IG_TEST_RESULT');command(shotNes,12,source);
+        assert.equal(word(shotNes,'IG_TEST_RESULT'),type==='jar'||type==='skull'?corpse:living,`projectile corpse filter ${type}`);
+    }
+    console.log('PASS real projectile finder skips dead damsel except jar/skull');
+    const gemData=fixture(),gemWorld=W.createWorld(1,123,{map:gemData}),gemNes=fresh();
+    const gem=gemWorld.spawn('rubyBig',88,156);gemWorld.spawn('rock',104,156);init(gemNes,gemWorld,gemData);
+    for(let i=0;i<25;i++){gemWorld.step();cycles.push(command(gemNes,2));itemCycles.push(measure-trapCycles);compare(gemNes,gemWorld,'ghost gem setup '+i);}
+    assert.ok(getField(gemNes,'OFL',0)&4,'large gem must have a background overlay');
+    command(gemNes,11,0);assert.equal(signed(word(gemNes,'IG_TEST_RESULT')),-1);assert.equal(getField(gemNes,'OTYPE',0),runtime.diamond);
+    gemWorld.spawn('diamond',gem.x,gem.y);gemWorld.remove(gem);
+    for(let i=0;i<25;i++){gemWorld.step();cycles.push(command(gemNes,2));itemCycles.push(measure-trapCycles);compare(gemNes,gemWorld,'ghost diamond '+i);}
+    console.log('PASS ghost diamond slot reuse, age, creation order and overlay');
 }
 if(process.argv.includes('--tight-gap')){
     const narrow=fixture();
@@ -315,6 +369,8 @@ if(process.argv.includes('--tight-gap')){
 }
 const count=Number(process.argv.find(s=>/^\d+$/.test(s))||0);
 let failures=0;
+const equippedRuns=[{springShoes:true,gloves:true},{capePickup:true},{jetpack:true},{paraPickup:true},
+    {mitt:true,paste:true},{springShoes:true,jetpack:true},{gloves:true,capePickup:true,mitt:true},{paste:true,paraPickup:true,spikeShoes:true}];
 for(let i=0;i<count;i++){
     const seed=i+1+Number(process.env.H8_OFFSET||0),level=1+((seed-1)%4),data=projection(generate(seed,level));
     let r=seed,pad=0;
@@ -325,7 +381,8 @@ for(let i=0;i<count;i++){
         if(t%7===0){r=(Math.imul(r,1664525)+1013904223)>>>0;pad=actions[(r>>>16)%actions.length];}
         return pad;
     });
-    try{run('generated '+seed,data,seed,level,null,pads);}catch(e){
+    const setup=process.argv.includes('--equipped-random')?w=>Object.assign(w.equipment,equippedRuns[i%equippedRuns.length]):null;
+    try{run('generated '+seed,data,seed,level,setup,pads);}catch(e){
         if(!process.argv.includes('--all-seeds'))throw e;
         failures++;console.error('FAIL generated',seed,e.message);
     }

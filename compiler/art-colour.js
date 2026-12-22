@@ -79,4 +79,7 @@ function render(p, w, h, palette, transparent = false) {
   });
   return {w, h, data};
 }
-module.exports = {...module.exports, histogram, error, choose, quantize, render};
+// Source rope shades in the same order for the brown/gold background and
+// the hero's brown/orange sprite palette. Index zero remains transparent.
+const ROPE_RAMP={'120a08':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':3,'404040':1,'c0c0c0':3,'ffffff':3};
+module.exports = {...module.exports, histogram, error, choose, quantize, render, ROPE_RAMP};

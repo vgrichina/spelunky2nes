@@ -1,4 +1,4 @@
-const {histogram,choose,quantize,render}=require('./art-colour');
+const {histogram,choose,quantize,render,ROPE_RAMP}=require('./art-colour');
 const {planar}=require('./tiles-mines');
 const {digits}=require('./art-overrides');
 const {UNUSED_SPRITES}=require('./art-scope');
@@ -13,7 +13,7 @@ const GROUPS=[
  ['snake',/^sSnake/,1],['bat',/^sBat/,1],['spiderHang',/^sSpider(?!Drown)/,2],
  ['caveman',/^s(?:Caveman|CaveMan)(?!.*Ico)/,0],['scarab',/^sScarab$/,3],
  ['skeleton',/^s(?:Skeleton|FakeBones|BonesLeft|Bone$|Skull$)/,2],
- ['bomb',/^sBomb(?:$|Armed$)/,2],['rope',/^sRope(?:$|Top$|End$)/,3],
+ ['bomb',/^sBomb(?:$|Armed$)/,2],['rope',/^sRope(?:$|Top$|End$)/,0],
  ['whip',/^sWhip/,3],['arrow',/^s(?:Arrow(?:Left|Right)$|BombArrow)/,3],
  ['blood',/^sBlood(?:$|Trail|Spark)/,3],['rubble',/^sRubble(?:$|Small$|Tan|Dark)/,0],
  ['smoke',/^s(?:SmokePuff|Poof)/,2],
@@ -28,6 +28,7 @@ const GROUPS=[
 ];
 // Hand-selected reduction of the supplied character colours: hat/clothes, outline and skin.
 const CREATURE_MAPS={
+  rope:ROPE_RAMP,
   bat:{'1b0a24':2,'22123d':1,'2b1c45':1,'482b69':1,'f2f0e7':3},
   idol:{'261410':1,'632f1d':2,'c87a2c':2,'ff9519':2,'fff568':3,'fcff21':2,'ffffff':3},
   scarab:{'261410':1,'632f1d':2,'8e5925':2,'c87a2c':2,'ff9519':2,'fff568':3,'fcff21':2,'ffffff':3,'aa2400':1},

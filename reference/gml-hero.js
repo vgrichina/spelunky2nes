@@ -254,6 +254,7 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
     if(h.capeOpen||h.parachuteOpen)h.fallTimer=0;
     if(h.vy>0&&h.state!==CLIMBING){
         h.fallTimer++;
+        if(h.fallTimer>16)h.wallHurt=0;
         if(equipment.paraPickup&&!h.stunned&&h.fallTimer>14&&!m.point(h.x,h.y+32)){
             equipment.paraPickup=false;h.parachuteOpen=true;h.fallTimer=0;
         }
@@ -276,6 +277,12 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
         h.limit=F(10);
         h.vx=clamp(h.vx,F(10));h.vy=clamp(h.vy,F(10));
         move(h,m,math.clockPixels(h.vx,h.time),math.clockPixels(h.vy,h.time),false);
+        // oShopkeeper:726, oPlayer1:2086–2097. The throw costs one life on contact,
+        // unless the long-fall rule has already cleared the pending impact.
+        if(h.wallHurt>0){
+            const hit=collisions(h,m);
+            if(hit.left||hit.right||hit.bottom){h.wallHurt--;h.hp--;if(h.hp<1)h.dead=true;}
+        }
     }else if(h.state===DUCKTOHANG){
         // oPlayer1.gml:2411-2447. Nine frames at image_speed .8.
         if(--h.duckFrames<=0){

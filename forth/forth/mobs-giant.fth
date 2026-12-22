@@ -742,11 +742,16 @@ thrown: jsr MBOUNCE
   bne counts
   jsr MINWEB
   bcc out2
-counts: dec MTIME,x
+counts: lda OHP,x      \ a dead one stays where she comes down
+  beq lies
+  bmi lies
+  dec MTIME,x
   bne out2
   lda #1
   sta MSTAT,x
   bne rests
+lies: lda #99
+  sta MSTAT,x
 out2: rts
 leaves: lda MEXITX
   sta OXL,x

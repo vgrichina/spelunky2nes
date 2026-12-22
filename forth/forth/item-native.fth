@@ -298,6 +298,43 @@ ybound: cmp IG_R+1
 no: lda #0
   rts
 END-CODE
+CODE IG-PICK-BOUNDS \ exclusive upper edges of the pickup rectangle
+  lda H_X
+  sec
+  sbc #12
+  sta IG_X0
+  lda H_X+1
+  sbc #0
+  bcs xmin
+  lda #0
+  sta IG_X0
+xmin: sta IG_X0+1
+  lda H_Y
+  sec
+  sbc #10
+  sta IG_X1
+  lda H_Y+1
+  sbc #0
+  bcs ymin
+  lda #0
+  sta IG_X1
+ymin: sta IG_X1+1
+  lda H_X
+  clc
+  adc #13
+  sta IG_Y0
+  lda H_X+1
+  adc #0
+  sta IG_Y0+1
+  lda H_Y
+  clc
+  adc #11
+  sta IG_Y1
+  lda H_Y+1
+  adc #0
+  sta IG_Y1+1
+  rts
+END-CODE
 CODE IG-NEXT-PICK ( -- slot|-1 )
   stx IG_TMP
 loop: ldy IG_J
@@ -310,6 +347,35 @@ loop: ldy IG_J
   bne loop
   lda OHOLDER,x
   bne loop
+  lda OXH,x
+  cmp IG_X0+1
+  bcc loop
+  bne xupper
+  lda OXL,x
+  cmp IG_X0
+  bcc loop
+xupper: lda OXH,x
+  cmp IG_Y0+1
+  bcc ylower
+  bne loop
+  lda OXL,x
+  cmp IG_Y0
+  bcs loop
+ylower: lda OYH,x
+  cmp IG_X1+1
+  bcc loop
+  bne yupper
+  lda OYL,x
+  cmp IG_X1
+  bcc loop
+yupper: lda OYH,x
+  cmp IG_Y1+1
+  bcc classify
+  bne loop
+  lda OYL,x
+  cmp IG_Y1
+  bcs loop
+classify:
   lda OTYPE,x
   cmp #IT_ROCK
   beq near
@@ -328,10 +394,10 @@ other:
   cmp #IT_CRATE
   beq near
   cmp #IT_CHEST
-  bne loop
-near: ldy #11
-  jsr IG_NEAR_CANDIDATE
+  beq near
+  jsr IG_GEAR_MASK
   beq loop
+near:
   txa
   ldy #0
   beq result

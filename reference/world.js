@@ -567,7 +567,7 @@ function createWorld(level=1,seed=1,options={}){
         else if(gearTypes.has(o.type)){
             const replaced=o.type==='jetpack'?'capePickup':o.type==='capePickup'?'jetpack':null;
             if(replaced&&world.equipment[replaced]){
-                world.equipment[replaced]=false;spawnLoot(replaced,h.x,h.y,0,-1);
+                world.equipment[replaced]=false;queueLoot(replaced,h.x,h.y,0,-1);
                 h.capeOpen=false;h.jetpackFuel=0;
             }
             world.equipment[o.type]=true;
@@ -746,7 +746,8 @@ function createWorld(level=1,seed=1,options={}){
             if(o.rolling&&!o.vy&&contact.ground){if(o.rolled)anger(o);o.rolled=true;o.rolling=false;}
         }
         if(speed>F(2)&&!o.dead&&!o.held){
-            for(const p of objects)if(p!==o&&!p.dead&&C.has(p.type)&&p.category==='creature'&&overlaps(bounds(o),bounds(p))){
+            for(const p of objects)if(p!==o&&!p.dead&&C.has(p.type)&&p.category==='creature'&&
+                !(p.type==='damsel'&&p.status===99&&o.type!=='jar'&&o.type!=='skull')&&overlaps(bounds(o),bounds(p))){
                 C.hit(p,world,1,'projectile',o.x);o.vx=Math.round(o.vx*0.3);
                 if(o.type==='arrow'){if(o.fuse!==undefined)detonate(o);else remove(o);return;}
                 break;

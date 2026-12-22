@@ -49,6 +49,7 @@ CODE IG-BLAST-BOMB ( slot -- )
   stx IG_TMP
   lda 0,x
   tax
+  jsr IG_DETACH_ONE
   lda #5
   jsr IG_ROLL_REG
   clc

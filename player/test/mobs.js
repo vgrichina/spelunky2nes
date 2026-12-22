@@ -31,7 +31,7 @@ const NAMES = { [THING.snake]: 'snake', [THING.bat]: 'bat', [THING.spiderHang]: 
   0xE6: 'bullet', [THING.shopkeeper]: 'shopkeeper' };
 const PLACED = new Set([THING.snake, THING.bat, THING.spiderHang, THING.caveman, THING.fakeBones, THING.giantSpiderHang, THING.damsel, THING.shopkeeper]);
 const ITEMS = { arrow: bank.MT_ARROW ?? 0xEE, skull: THING.skull, rock: THING.rock, jar: THING.jar,
-  emeraldBig: THING.emeraldBig, sapphireBig: THING.sapphireBig, rubyBig: THING.rubyBig, paste: THING.paste, diamond: 0xF0, goldNugget: THING.goldNugget, shotgun: THING.shotgun };
+  emeraldBig: THING.emeraldBig, sapphireBig: THING.sapphireBig, rubyBig: THING.rubyBig, paste: THING.paste, diamond: 0xF2, goldNugget: THING.goldNugget, shotgun: THING.shotgun };
 const HOLDS = 0x71D8, SQUIRT = 0x71F0, RESTX = 0x71F2, HITG = 0x71F4, FORSALE = 0x71F7, RESCUED = 0x71F8, EXITX = 0x71F9, WEBS = 0x71FD,
   HITD = 0x71F5, HITS = 0x71F6, TURN = 0x7202, FIRE = 0x7203, GUN = 0x7204, ANGRY = 0x7205, THIEF = 0x7207, MURDER = 0x7208, COSTS = 0x7209, PRICES = 0x720A, GIVEN = 0x7210;
 
@@ -411,6 +411,14 @@ function run(seed) {
       note(`word: hit ${was} by ${source}${o.dead ? ', gone' : ''}`);
       clean(); adopt();
     }
+    const ware = awake.find(o => o.type === 'damsel' && made(o) && o.status !== 4), hers = objects.find(o => o.type === 'shopkeeper' && !o.dead && !o.deadBody && !o.angered);
+    if (ware && hers && rand(60) === 0) {   // for sale, and cut with a machete: he minds only when she is dead
+      if (ware.hp > 0) { ware.hp = 1 + rand(4); write(O.OHP + ware.slot, ware.hp); }
+      ware.cost = 1; ware.forSale = true; write(FORSALE, 1); ware.hit = 0; write(HITD, 0);
+      const level = world.thiefLevel, fromX = ware.x + rand(20) - 10;
+      give(fromX, fromX >> 8, 2, 1); setWord(sym['MT_SLOT'], ware.slot); command(3); C.hit(ware, world, 2, 'machete', fromX);
+      note('machete on her, for sale: ' + (ware.hp > 0 ? 'lives' : ware.hp ? 'below 0' : 'at 0') + (world.thiefLevel > level ? ', he is angry' : ', he is calm')); clean(); adopt();
+    }
     if (parked && t >= parked.at) {
       const { o, slot } = parked; parked = null;
       if (objects.includes(o) && !o.active && !o.vx && !o.vy && read(O.OSOURCE + slot) === o.source && read(O.OTYPE + slot)) {
@@ -472,7 +480,8 @@ function run(seed) {
     if (seller && !seller.hasGun && seller.status === 2 && !seller.held && guns.length === 1 && rand(4) === 0) { const o = guns[0]; o.x = seller.x + 8 + rand(30) - 15; o.y = seller.y + 8 + rand(30) - 15; o.vx = o.vy = 0; note('shotgun put near him'); }
     for (const o of items) if (o.type === 'rock' && o.cost === undefined && !world.objects.some(p => p.angered)) o.cost = rand(2);
     if (seller && !seller.angered && !seller.held && world.held && !world.thiefLevel && !world.murderer && [0, 1, 4].includes(seller.status) && rand(12) === 0) {   // unpaid in his shop: he follows
-      world.held.cost = 1; world.inShop = true; seller.status = 0; write(O.MSTAT + seller.slot, 0); letGo = 60 + rand(200);
+      world.held.cost = 1; if (world.held.type === 'damsel') { world.held.forSale = true; write(FORSALE, 1); }   // hers go together in reference/world.js
+      world.inShop = true; seller.status = 0; write(O.MSTAT + seller.slot, 0); letGo = 60 + rand(200);
       const hx = seller.x + 8 + rand(160) - 80, hy = seller.y + 8 + rand(6) - 3;
       if (!map.hit(hx - 5, hy - 8, 10, 16)) { h.x = hx; h.y = hy; camera(); }
       note('unpaid thing in the shop');

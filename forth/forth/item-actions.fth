@@ -1,7 +1,38 @@
 \ H8a2 item actions and loot rules, bank 20.
 DECIMAL
+CODE IG-SET-GEAR ( type -- )
+  lda 0,x
+  jsr IG_GEAR_MASK
+  ora H_GEAR_LO,y
+  sta H_GEAR_LO,y
+  lda 0,x
+  cmp #IT_SPIKESHOES
+  bne jet
+  lda #HG_SPIKES
+  sta $68DF
+jet: lda 0,x
+  cmp #IT_JETPACK
+  bne done
+  jsr H_IS_GROUND
+  bcs done
+  lda #50
+  sta H_FUEL
+done: inx
+  inx
+  rts
+END-CODE
+: IG-REPLACE-GEAR ( type flag -- )
+  DUP H_GEAR_LO C@ AND IF
+    255 SWAP - H_GEAR_LO C@ AND H_GEAR_LO C!
+    H_X @ H_Y @ 0 -256 IG-LOOT-NEW
+    H_FLIGHT C@ 254 AND H_FLIGHT C! 0 H_FUEL C!
+  ELSE 2DROP THEN ;
+: IG-ACQUIRE-GEAR ( slot -- )
+  DUP IG-TYPE@ DUP IT_JETPACK = IF IT_CAPEPICKUP HG_CAPE IG-REPLACE-GEAR ELSE
+    DUP IT_CAPEPICKUP = IF IT_JETPACK HG_JET IG-REPLACE-GEAR THEN THEN
+  IG-SET-GEAR IG-MARK-DEAD ;
 : HERO-PICKUP
-  -1 IG_BEST ! 32767 IG_DISTANCE ! 0 IG_J !
+  -1 IG_BEST ! 32767 IG_DISTANCE ! 0 IG_J ! IG-PICK-BOUNDS
   BEGIN IG-NEXT-PICK DUP -1 = 0= WHILE
         DUP IG-POINT-AT? 0= IF
           DUP IG-X@ H_X @ - IG-ABS OVER IG-Y@ H_Y @ - IG-ABS +
@@ -11,13 +42,96 @@ DECIMAL
   REPEAT DROP
   IG_BEST @ -1 = 0= IF
     IG_BEST @ IG-BIRTH@ IG_AGE !
-    IG_BEST @ 1 IG-PICK IF IG_BEST @ IG-WAKE-ITEM IG_HELD ! IG_AGE @ IG_BEST @ IG-BIRTH! THEN
+    IG_BEST @ 1 IG-PICK IF
+      IG_BEST @ IG-WAKE-ITEM IG_HELD ! IG_AGE @ IG_BEST @ IG-BIRTH!
+      IG_HELD @ IG-TYPE@ IG-GEAR? IF
+        IG_HELD @ OANIM + C@ 0= IF IG_HELD @ IG-ACQUIRE-GEAR THEN
+      THEN
+    THEN
   THEN ;
 : IG-DUCK? H_STATE @ H_DUCK = ;
+: IG-ARM-STICKY ( slot -- slot )
+  DUP OFL + DUP C@ 191 AND H_GEAR_LO C@ HG_PASTE AND IF 64 OR THEN SWAP C! ;
+CODE IG_CREATURE_FIND_PROJECTILE \ A=source type, Y=0 or iterator; MP0..MP5 box
+  sta H_GEAR_TMP
+loop: jsr CREATURE_FIND
+  bcc done
+  lda OTYPE,x
+  cmp #IT_DAMSEL
+  bne hit
+  lda OXF,x              \ MSTAT for creatures
+  cmp #99
+  bne hit
+  lda H_GEAR_TMP
+  cmp #IT_JAR
+  beq hit
+  cmp #IT_SKULL
+  bne loop
+hit: sec
+done: rts
+END-CODE
+CODE IG-FIND-CREATURE ( slot projectile? -- target|-1 )
+  stx IG_TMP
+  lda 2,x
+  tax
+  jsr IG_PROFILE_OFFSET
+  jsr ITEM_BOX
+  ldx IG_TMP
+  lda 0,x
+  pha
+  ldy 2,x
+  lda OTYPE,y
+  pha
+  jsr MI_AWAY
+  ldx #3
+copy: lda BOX,x
+  sta $7210,x
+  dex
+  bpl copy
+  lda BOXSIZE
+  sta $7214
+  lda BOXSIZE+2
+  sta $7215
+  pla
+  sta H_GEAR_TMP
+  pla
+  beq sticky
+  lda H_GEAR_TMP
+  ldy #0
+  jsr IG_CREATURE_FIND_PROJECTILE
+  jmp found
+sticky: ldy #0
+  jsr CREATURE_FIND
+found:
+  bcc none
+  txa
+  tay
+  jmp result
+none: ldy #255
+result: jsr MI_BACK
+  inx
+  inx
+  sty 0,x
+  lda #0
+  cpy #255
+  bne high
+  tya
+high: sta 1,x
+  rts
+END-CODE
+: IG-STICKY-FIND 0 IG-FIND-CREATURE ;
+: IG-PROJECTILE-FIND -1 IG-FIND-CREATURE ;
+: IG-ATTACH-STICKY
+  IG_SLOT @ IG-STICKY-FIND DUP -1 = IF DROP EXIT THEN
+  DUP 1+ IG_SLOT @ OANIM + C!
+  DUP IG-X@ IG_SLOT @ IG-X@ SWAP - IG_SLOT @ OFACE + C!
+  IG-Y@ IG_SLOT @ IG-Y@ SWAP - IG_SLOT @ OFRAME + C!
+  0 IG_SLOT @ IG-VX! 0 IG_SLOT @ IG-VY!
+  H_ATTACHED_COUNT C@ 1+ H_ATTACHED_COUNT C! ;
 : HERO-THROW ( pad -- )
   DROP HERO-HELD? 0= IF EXIT THEN
   IG_HELD @ IG-TYPE@ IT_BOMB = IG_HELD @ IG-TIMER@ 0= AND IF
-    120 IG_HELD @ IG-TIMER! EXIT THEN
+    120 IG_HELD @ IG-ARM-STICKY IG-TIMER! EXIT THEN
   IG_HELD @ IG-TYPE@ IG-HEAVY? IG_SIDE !
   H_VX @ IG_SIDE @ IF H_FACE @ 0< IF -1024 ELSE 1024 THEN ELSE H_FACE @ 0< IF -2048 ELSE 2048 THEN THEN + IG_VX !
   IG_SIDE @ IF -512 ELSE -768 THEN IG_VY !
@@ -27,8 +141,14 @@ DECIMAL
       IG_HELD @ IG-Y@ 2 - IG_HELD @ IG-Y!
       IG_VX @ 3 5 ITEM-SCALE IG_VX ! 128 IG_VY !
     ELSE 768 IG_VY ! THEN
-  ELSE H_X @ H_FACE @ 0< IF -8 ELSE 8 THEN + H_Y @ 10 - IG-POINT IF
-    0 IG_VY ! IG_VX @ H_FACE @ 0< IF -256 ELSE 256 THEN + IG_VX ! THEN
+  ELSE H_GEAR_LO C@ HG_MITT AND 0= IF
+    H_X @ H_FACE @ 0< IF -8 ELSE 8 THEN + H_Y @ 10 - IG-POINT IF
+      0 IG_VY ! IG_VX @ H_FACE @ 0< IF -256 ELSE 256 THEN + IG_VX ! THEN THEN
+  THEN
+  H_GEAR_LO C@ HG_MITT AND IG-DUCK? 0= AND IF
+    IG_VX @ DUP 0< IF -1536 ELSE 1536 THEN + IG_VX !
+    IG_PAD @ 12 AND 0= IF -102 IG_VY ! ELSE IG_PAD @ 4 AND IF 1536 IG_VY ! THEN THEN
+    IG_HELD @ OFL + DUP C@ 128 OR SWAP C!
   THEN
   H_X @ H_FACE @ 0< IF -8 ELSE 8 THEN + H_Y @ IG-POINT IF
     IG_HELD @ IG-X@ H_FACE @ 0< IF 8 ELSE -8 THEN + IG_HELD @ IG-X!
@@ -40,7 +160,7 @@ DECIMAL
   H_VX @ H_FACE @ 0< IF -2048 ELSE 2048 THEN + IG_VX ! -768 IG_VY !
   IG_PAD @ 8 AND IF -2304 IG_VY ! THEN
   IG_PAD @ 4 AND IF 768 IG_VY ! H_GROUND? IF IG_VX @ 1 10 ITEM-SCALE IG_VX ! THEN THEN
-  IT_BOMB H_X @ H_Y @ IG_VX @ IG_VY @ IG-TRY-NEW DUP -1 = IF DROP EXIT THEN
+  IT_BOMB H_X @ H_Y @ IG_VX @ IG_VY @ IG-TRY-NEW DUP -1 = IF DROP EXIT THEN IG-ARM-STICKY
   DUP 120 SWAP IG-TIMER! 10 SWAP OEXTRA + C!
   -1 IG_BOMBS +! ;
 : IG-DEPLOY ( slot -- success? )

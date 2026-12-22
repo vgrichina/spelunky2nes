@@ -33,12 +33,28 @@ CODE MHERE \ MXL .. MYH from the slot
   rts
 END-CODE
 
+CODE MROLL3
+  lda #3
+  jmp MROLLN
+END-CODE
+CODE MEIGHT \ loot comes from the middle: 8, 8
+  lda #8
+  sta MAX
+  sta MAY
+  rts
+END-CODE
+CODE MHALT \ leaves A = 0
+  lda #0
+  sta OVXL,x
+  sta OVXH,x
+  rts
+END-CODE
+
 \ --- the shopkeeper's end ---
 CODE MDISARM \ the shotgun falls out of his hands
   lda MKGUN
   beq none
-  lda #3
-  jsr MROLLN
+  jsr MROLL3
   clc
   adc #4
   ldy OVXH,x
@@ -47,16 +63,13 @@ CODE MDISARM \ the shotgun falls out of his hands
   clc
   adc #1
 right: sta MSGX
-  lda #3
-  jsr MROLLN
+  jsr MROLL3
   clc
   adc #4
   sta MSGY
   lda #0
   sta MKGUN
-  lda #8
-  sta MAX
-  sta MAY
+  jsr MEIGHT
   lda #MT_SHOTGUN
   jsr MLOOT
   bcc full
@@ -72,18 +85,14 @@ CODE MKDIES \ he lives no more: gold and the gun
   sta MSTAT,x
   lda #1
   sta MMURDER
-  lda #8
-  sta MAX
-  sta MAY
+  jsr MEIGHT
   jsr MROLL4
   clc
   adc #1
   sta MOLD
-gold: lda #3
-  jsr MROLLN
+gold: jsr MROLL3
   sta MSGX
-  lda #3
-  jsr MROLLN
+  jsr MROLL3
   sta MSGY
   lda #MT_NUGGET
   jsr MLOOT
@@ -203,8 +212,7 @@ t: sty MT2
   lda FW,y             \ width - 1
   clc
   adc MP4
-  cmp MT
-  beq no
+  sbc MT               \ carry is clear: one less
   bcc no
   sec
   lda MR0
@@ -223,8 +231,7 @@ t: sty MT2
   lda FH,y
   clc
   adc MP5
-  cmp MT
-  beq no
+  sbc MT               \ carry is clear: one less
   bcc no
   ldy MT2
   sec
@@ -247,13 +254,10 @@ CODE MSKULL \ a skeleton is gone: its skull flies off
   sta MSGX
   jsr MROLL4
   sta MSGY
-  lda #3
-  jsr MROLLN
+  jsr MROLL3
   eor #$FF             \ -(1 + n)
   sta MOLD
-  lda #8
-  sta MAX
-  sta MAY
+  jsr MEIGHT
   lda #MT_SKULL
   jsr MLOOT
   bcc full
@@ -306,12 +310,8 @@ d: cmp #MT_CAVEMAN
   jmp caveman
 c: cmp #MT_GIANT
   beq giant
-  cmp #MT_GHOST        \ these feel nothing
-  beq none
-  cmp #MT_SIGHT
-  beq none
-  cmp #MT_BULLET
-  beq none
+  cmp #MT_GHOST        \ $E3 ghost, $E4 look, $E5 web ball, $E6 bullet feel nothing
+  bcs none
   cmp #MT_BONES
   bne hurts
 none: lda #2           \ but bones that a bullet pushes must look again
@@ -370,9 +370,7 @@ caveman: lda MSTAT,x   \ a stunned one feels blasts and bullets only
   beq cv
   cmp #6
   bne out
-cv: lda #98
-  sta MSTAT,x
-  sta MFLY
+cv: jsr stuns
   ldy #200
   lda MP3
   cmp #5
@@ -385,31 +383,41 @@ ct: tya
   bcs cx
   lda #$FE
 cx: sta OVXH,x
-  lda #0
+  jsr rises
   sta OVXL,x
-  sta OVYL,x
-  ldy MP3
-  lda up,y
-  sta OVYH,x
-  bne hurts
-damsel: lda MSTAT,x
-  cmp #4
+  beq h2
+damsel: ldy MSTAT,x
+  cpy #4
   beq out
   lda MP3
   cmp #3
   bcs dthrown
-  lda MHITD
-  bne out
+  cmp #1
+  beq cuts
+  cpy #2               \ thrown or dead: only a machete hurts her
+  beq kout
+  cpy #99
+  beq kout
+cuts: lda MHITD
+  bne kout
   lda #10
   sta MHITD
-  jsr sold
   lda MP3
   cmp #1
-  beq h2
-dup: lda #0
-  sta OVYL,x
-  lda #$FE
+  bne dwhip
+  jsr hurts
+  lda OHP,x            \ he minds when she is dead
+  beq sold
+  bpl kout
+  bmi sold
+dwhip: jsr dup
+sold: lda MFORSALE
+  beq kout
+  jmp MANGER
+dup: lda #$FE
   sta OVYH,x
+  lda #0
+  sta OVYL,x
   rts
 dthrown: lda #2
   sta MSTAT,x
@@ -422,7 +430,7 @@ keeper: lda MP3
   cmp #3
   bcs kblow
   lda MHITS
-  bne out
+  bne kout
   lda #10
   sta MHITS
   ldy #1               \ away from x < his x
@@ -434,14 +442,15 @@ keeper: lda MP3
 kl: ldy #$FF
 kr: tya
   sta OVXH,x
-  lda #0
+  jsr dup
   sta OVXL,x
-  sta OVYL,x
-  lda #$FE
-  sta OVYH,x
+  jsr stuns
+  lda OHP,x            \ a dead one only hops
+  beq kd
+  bmi kd
   lda #2
   sta MSTAT,x
-  lda MP3
+kd: lda MP3
   cmp #1
   beq h2
 kout: rts
@@ -452,19 +461,10 @@ kblow: cmp #4
   bcs kout
   lda #2
   sta MSTAT,x
-  lda #0
-  sta OVYL,x
-  lda #$FA
-  sta OVYH,x
-  bne h2
-kstun: tay
-  lda up,y
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-  lda #98
-  sta MSTAT,x
-  sta MFLY
+  jsr rises
+  beq h2
+kstun: jsr rises
+  jsr stuns
   lda #5
   cpy #5
   bne kt
@@ -485,9 +485,16 @@ middle: lda MT         \ carry set: the blow comes from the left of his middle: 
   eor #$80
   asl a
   rts
-sold: lda MFORSALE
-  beq kout
-  jmp MANGER
+stuns: lda #98
+  sta MSTAT,x
+  sta MFLY
+  rts
+rises: ldy MP3         \ A = 0 after it
+  lda up,y
+  sta OVYH,x
+  lda #0
+  sta OVYL,x
+  rts
 up: .byte $FD $FD $FD $FA $FA $FC $FA $FA
 END-CODE
 CODE MSWEEP \ the order without those that are gone
@@ -706,8 +713,7 @@ n1: sec
   lda MC0,y
   adc MR0,y
   adc MP4,y
-  cmp MT
-  beq no
+  sbc MT               \ carry is clear: one less
   bcc no
   dex
   dex
@@ -838,8 +844,7 @@ CODE MSHOOTS \ six bullets
   stx MOWN
   lda #6
   sta MOLD
-shot: lda #3
-  jsr MROLLN
+shot: jsr MROLL3
   clc
   adc #6
   ldy OFACE,x
@@ -1015,9 +1020,7 @@ throws: lda MSTAT,x
   sta MSTAT,x
   lda #12
   sta MTIME,x
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
+  jsr MHALT
   sta H_VX
   sta H_VY
   sta H_STUN+1
@@ -1355,9 +1358,7 @@ full: lda #0
   ldy #3
 go: jsr MSPEED
   jmp cost
-stop: lda #0
-  sta OVXL,x
-  sta OVXH,x
+stop: jsr MHALT
 cost: lda MCOST
   bne a2
   sta MSTAT,x
@@ -1388,9 +1389,7 @@ floor: lda #$80
   jsr MROLLN
   bne after
   jsr MKPACES
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
+  jsr MHALT
 after: lda MSTAT,x
   cmp #4
   beq calm

@@ -169,4 +169,41 @@ test('generated runs replay with same active order and RNG',()=>{
         assert.equal(a.money,b.money);
     }
 });
+test('whip on a dead shopkeeper: he hops and stays dead',()=>{
+    const w=fresh(),o=w.spawn('shopkeeper',112,144,{status:99,hp:0,deadBody:true});at(w,150,152);
+    w.damage(o,1,'whip',100);assert.equal(o.vy,-512);
+    for(let i=0;i<120;i++){assert.ok(o.status>=98);w.step();}
+    assert.equal(o.status,99);
+    const p=fresh(),live=p.spawn('shopkeeper',112,144,{status:98,counter:9});p.damage(live,1,'whip');assert.equal(live.status,2);
+});
+test('dead damsel hit again never runs',()=>{
+    for(const source of ['projectile','bullet','bomb']){
+        const w=fresh(),o=w.spawn('damsel',112,152,{status:99,hp:0,deadBody:true,vx:0,vy:0});at(w,40,152);
+        w.damage(o,1,source,100);assert.equal(o.status,2);o.vy=-512;
+        for(let i=0;i<300;i++){w.step();assert.notEqual(o.status,1);}
+        assert.equal(o.status,99);assert.equal(o.x,112);
+    }
+    const w=fresh(),o=w.spawn('damsel',112,152,{vx:0,vy:0});at(w,40,152);w.damage(o,1,'projectile');
+    tick(w,125);assert.equal(o.status,1);
+});
+test('whip and mattock leave a thrown or dead damsel alone',()=>{
+    for(const source of ['whip','mattock'])for(const status of [2,99]){
+        const w=fresh(1,true);w.spawn('shopkeeper',160,144);
+        const o=w.spawn('damsel',112,152,{status,hp:status===99?0:4,vx:0,vy:0,forSale:true,cost:15000});
+        w.damage(o,2,source);assert.equal(o.vy,0);assert.equal(o.hit,0);assert.equal(o.forSale,true);
+    }
+    const w=fresh(),o=w.spawn('damsel',112,152,{vx:0,vy:0});w.damage(o,1);assert.equal(o.vy,-512);assert.equal(o.hit,10);
+});
+test('machete: the shopkeeper is angry when she is dead',()=>{
+    const w=fresh(1,true),k=w.spawn('shopkeeper',160,144);
+    const o=w.spawn('damsel',112,152,{status:5,vx:0,vy:0,forSale:true,cost:15000});
+    w.damage(o,2,'machete');assert.equal(o.hp,2);assert.equal(o.vy,0);assert.equal(o.status,5);assert.ok(!k.angered);
+    w.damage(o,2,'machete');assert.equal(o.hp,2);
+    o.hit=0;w.damage(o,2,'machete');assert.equal(o.status,99);assert.ok(k.angered);assert.equal(k.status,2);assert.equal(o.cost,0);
+});
+test('web ball in flight: neither whip nor blast',()=>{
+    const w=fresh(),o=w.spawn('webBall',120,120,{vx:0,vy:0,counter:50});
+    w.damage(o,1);w.damage(o,2,'machete');w.damage(o,30,'bomb');assert.ok(!o.dead);
+    w.detonate(w.spawn('bomb',120,120));w.step();assert.ok(!o.dead);
+});
 console.log(tests,'creature checks passed');

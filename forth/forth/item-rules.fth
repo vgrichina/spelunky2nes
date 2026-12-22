@@ -151,6 +151,11 @@ CODE IG-MARK-DEAD ( slot -- )
   lda #1
   sta IG_REMOVED
   lda OTYPE,x
+  cmp #IT_BOMB
+  bne classification
+  jsr IG_DETACH_ONE
+classification:
+  lda OTYPE,x
   jsr IG_COLLECTABLE_REG
   bcc held
   dec IG_TREASURES
@@ -588,12 +593,47 @@ CODE IG-REGISTER ( slot -- )
   inx
   rts
 END-CODE
+CODE IG_RECONCILE_DIAMONDS \ ghost replacements append in original creation order
+  lda IG_COUNT
+  sta IG_END
+  lda #0
+  sta IG_J
+loop: ldy IG_J
+  cpy IG_END
+  bcs done
+  ldx IG_ORDER,y
+  lda OTYPE,x
+  cmp #IT_DIAMOND
+  bne next
+  lda OFL,x
+  and #16
+  bne next
+  stx IG_R+1
+shift: iny
+  cpy IG_COUNT
+  bcs append
+  lda IG_ORDER,y
+  sta IG_ORDER-1,y
+  jmp shift
+append: dec IG_COUNT
+  dec IG_TREASURES
+  dec IG_END
+  ldx IG_R+1
+  lda #255
+  sta OSOURCE,x
+  jsr IG_REGISTER_SLOT
+  jmp loop
+next: inc IG_J
+  bne loop
+done: rts
+END-CODE
 CODE IG_ADOPT
   lda ITEM_EPOCH
   cmp IG_ITEM_EPOCH
   beq done
   sta IG_ITEM_EPOCH
   stx IG_TMP
+  jsr IG_RECONCILE_DIAMONDS
   lda #0
   sta IG_SCAN_KIND
   ldx #0
@@ -603,7 +643,7 @@ loop: lda OTYPE,x
   and #1
   beq next
   lda OFL,x
-  and #82
+  and #18
   bne next
   lda OTYPE,x
   jsr IG_CANONICAL
@@ -638,6 +678,17 @@ adopt:
   lda OSOURCE,x
   cmp #255
   beq next
+  lda OTYPE,x
+  jsr IG_GEAR_MASK
+  beq no_price
+  lda OEXTRA,x
+  cmp #1
+  beq price
+  cmp #2
+  bne no_price
+price:
+  sta OANIM,x
+no_price:
   lda #0
   sta OEXTRA,x
   lda OFL,x
@@ -1098,7 +1149,14 @@ events:
   dec OEXTRA,x
 timer: lda IG_TYPE
   cmp #IT_BOMB
+  bne arrowtimer
+  lda OANIM,x
   beq timercheck
+  jsr IG_FOLLOW_ONE
+  bne timercheck
+  jsr IG_DETACH_ONE
+  jmp timercheck
+arrowtimer:
   cmp #IT_ARROW
   bne held
 timercheck:
@@ -1172,6 +1230,8 @@ visible: lda IG_TYPE
 bombcheck:
   cmp #IT_BOMB
   bne viewtest
+  lda OANIM,x
+  bne handled
   lda OSTATUS,x
   and #16
   bne handled
@@ -1202,6 +1262,13 @@ motion:
   beq savemove
   cmp #IT_ARROW
   beq savemove
+  cmp #IT_BOMB
+  bne rockmove
+  lda OFL,x
+  and #64
+  bne savemove
+  beq profile
+rockmove:
   cmp #IT_ROCK
   bne profile
   lda OEXTRA,x
@@ -1217,9 +1284,46 @@ savemove: lda OVXL,x
 profile: jsr IG_PROFILE_OFFSET
   lda #1
   sta ITEM_BOUNCE_RATIO
+  lda OFL,x
+  bpl ordinarymotion
+  lda #26
+  sta ITEM_GRAVITY
   jsr IG_MOVE_NATIVE
   sta IG_CONTACT
+  lda #154
+  sta ITEM_GRAVITY
+  lda IG_CONTACT
+  beq moved
+  lda OFL,x
+  and #127
+  sta OFL,x
+  jmp moved
+ordinarymotion:
+  jsr IG_MOVE_NATIVE
+  sta IG_CONTACT
+moved:
   lda IG_TYPE
+  cmp #IT_BOMB
+  bne ropecheck
+  lda OFL,x
+  and #64
+  beq ground
+  lda OTIMERL,x
+  ora OTIMERH,x
+  beq ground
+  lda IG_CONTACT
+  beq stickyhit
+  lda #0
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYL,x
+  sta OVYH,x
+stickyhit: lda #2
+  jsr IG_FAST_SPEED
+  beq handled
+  lda #7
+  jmp result
+ropecheck:
   cmp #IT_ROPETHROW
   bne ground
   lda OVYH,x

@@ -23,6 +23,9 @@ const fields={x:'H_X',y:'H_Y',vx:'H_VX',vy:'H_VY',ax:'H_AX',ay:'H_AY',state:'H_S
     duckFrames:'H_DUCKFRAMES',whipping:'H_WHIPPING',cantJump:'H_CANTJUMP',
     invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER'};
 const flag=new Set(['released','stunned','dead','bounced','whipping']);
+const gearKeys=['springShoes','gloves','spikeShoes','capePickup','jetpack','paraPickup','mitt','paste','compass','spectacles'];
+const gearBits=e=>gearKeys.reduce((bits,key,i)=>bits|(e[key]?1<<i:0),0);
+const flightBits=h=>(h.capeOpen?1:0)|(h.parachuteOpen?2:0)|(h.gearJumped?4:0);
 const readState=n=>Object.fromEntries(Object.entries(fields).map(([key,name])=>[key,flag.has(key)?!!get(n,name):signed(get(n,name))]));
 const from=sym['H_TEST-DO'],to=sym.MAIN;
 let stepEnd;
@@ -104,6 +107,50 @@ if(process.argv.includes('--directed')){
     scenario('long fall',{x:550,y:40},Array(160).fill(0),(h,m,s,stunned)=>{assert.ok(stunned);assert.ok(h.hp<4);});
     scenario('duck-to-hang',{x:207,y:152},Array(30).fill(H.PAD.DOWN|H.PAD.RIGHT),(h,m,s)=>assert.ok(s.has(H.STATE.DUCKTOHANG)));
     scenario('ladder top',{x:88,y:88},[...Array(25).fill(H.PAD.DOWN),...Array(25).fill(H.PAD.UP)],(h,m,s)=>assert.ok(s.has(H.STATE.CLIMBING)));
+}
+if(process.argv.includes('--gear')){
+    const {A,B,LEFT,RIGHT,UP,DOWN}=H.PAD;
+    const hold=(length,pad=0)=>Array(length).fill(pad);
+    function gearRun(name,level,equipment,setup,pads,verify=()=>{}){
+        const h=init(n,level),e={...equipment};setup(h);
+        for(const [key,name] of Object.entries(fields))set(n,name,Number(h[key]));
+        command(n,6,gearBits(e));write(n,sym.H_FLIGHT,flightBits(h));write(n,sym.H_FUEL,h.jetpackFuel||0);
+        let peak=0;
+        for(let i=0;i<pads.length;i++){
+            H.step(h,level.map,pads[i],e);peak=Math.max(peak,command(n,2,pads[i]));
+            const where=`${name}:${i} pad ${pads[i]}`;compare(n,h,level.map,where);
+            assert.equal(get(n,'H_GEAR_LO'),gearBits(e),`${where} equipment`);
+            assert.equal(read(n,sym.H_FLIGHT),flightBits(h),`${where} flight`);
+            assert.equal(read(n,sym.H_FUEL),h.jetpackFuel||0,`${where} jetpack fuel`);
+            assert.equal(!!read(n,0x68df),!!e.spikeShoes,`${where} spike shoes`);
+            verify(h,e,i);
+        }
+        console.log('Gear',name,pads.length,'peak',peak);
+    }
+    function flat(x=40,y=152,wall=false){
+        const cols=42,rows=34,kind=new Uint8Array(cols*rows);
+        for(let r=0;r<rows;r++){kind[r*cols]=KIND.border;kind[r*cols+cols-1]=KIND.border;}
+        kind.fill(KIND.border,0,cols);kind.fill(KIND.border,10*cols,11*cols);kind.fill(KIND.border,33*cols);
+        if(wall)for(let r=4;r<10;r++)kind[r*cols+7]=KIND.brick;
+        return {kind,map:createMap(cols,rows,Uint8Array.from(kind,k=>kindFlags[k])),start:{x,y}};
+    }
+    const ground=h=>{h.state=H.STATE.STANDING;};
+    gearRun('spring shoes',flat(),{springShoes:true},ground,[...hold(30,A),...hold(25),...hold(30,A|RIGHT),...hold(25)]);
+    gearRun('gloves wall catch',flat(107,104,true),{gloves:true},h=>{h.vy=512;},[RIGHT,DOWN|A,...hold(25,RIGHT),...hold(20)],(h,e,i)=>{if(i===0)assert.equal(h.state,H.STATE.HANGING);if(i===1)assert.equal(h.hangCount,10);});
+    gearRun('cape toggle',flat(),{capePickup:true},ground,[A,0,A,0,A,0,A,...hold(100)],(h,e,i)=>{if(i===2)assert.equal(h.capeOpen,true);if(i===4)assert.equal(h.capeOpen,false);});
+    gearRun('jetpack fuel',flat(),{jetpack:true},ground,[A,0,...hold(60,A),...hold(100)],(h,e,i)=>{if(i===0)assert.equal(h.jetpackFuel,50);if(i===2)assert.equal(h.jetpackFuel,49);});
+    gearRun('parachute fall',flat(40,40),{paraPickup:true},h=>{h.vy=1024;h.fallTimer=14;},hold(80),(h,e,i)=>{if(i===0){assert.equal(e.paraPickup,false);assert.ok(h.parachuteOpen);}});
+    for(const wall of [true,false])gearRun('shopkeeper impact '+(wall?'wall':'floor'),flat(wall?106:40,wall?104:148,wall),{},h=>{
+        Object.assign(h,{stunned:true,stunTimer:100,wallHurt:1,vx:wall?1536:0,vy:wall?0:1536});
+    },hold(7),h=>{assert.equal(h.hp,3);assert.equal(h.wallHurt,0);});
+    gearRun('long fall cancels shopkeeper impact',flat(40,40),{},h=>{
+        Object.assign(h,{stunned:true,stunTimer:100,wallHurt:1,fallTimer:16,vy:512});
+    },hold(1),h=>{assert.equal(h.hp,4);assert.equal(h.wallHurt,0);});
+    let random=0x826fa45c;
+    for(const [i,e] of [{springShoes:true,gloves:true},{capePickup:true},{jetpack:true},{paraPickup:true,gloves:true},{springShoes:true,jetpack:true},{capePickup:true,gloves:true,paraPickup:true}].entries()){
+        const pads=Array.from({length:700},(_,t)=>{if(t%7===0){random=(Math.imul(random,1664525)+1013904223)>>>0;}return [0,LEFT,RIGHT,A,UP,DOWN,A|RIGHT,A|LEFT,B|RIGHT,DOWN|A][random%10];});
+        gearRun(`generated gear ${i+1}`,generated(i+1,1+i%4),e,()=>{},pads);
+    }
 }
 if(process.argv.includes('--profile-words')){
     const level=fixture(),h=init(n,level);

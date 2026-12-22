@@ -136,7 +136,7 @@ if (BANK === 24) {   // the boulder asks for single cells
 const consts = { MNXLO: WIDE ? 36 : BANK > 15 ? 28 : 25, MNXW: WIDE ? 82 : BANK > 15 ? 56 : 45,   // 16: a caveman that a bullet hit flies 10 a step
   MROUGH: WIDE ? 96 : 64, MT_GIANTHANG: THING.giantSpiderHang, MT_SHOPKEEPER: THING.shopkeeper, MT_DAMSEL: THING.damsel,
   MT_EMERALD: THING.emeraldBig, MT_SAPPHIRE: THING.sapphireBig, MT_RUBY: THING.rubyBig, MT_EMERALD2: THING.emeraldBigCenter, MT_SAPPHIRE2: THING.sapphireBigCenter, MT_RUBY2: THING.rubyBigCenter,
-  MT_DIAMOND: 0xF0, MT_BOULDER: 0xEF, MT_PASTE: THING.paste, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, K_WEB: KIND.web,
+  MT_DIAMOND: 0xF2, MT_PASTE: THING.paste, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, K_WEB: KIND.web,
   MT_SNAKE: THING.snake, MT_BAT: THING.bat, MT_HANG: THING.spiderHang, MT_CAVEMAN: THING.caveman, MT_BONES: THING.fakeBones, MT_SKULL: THING.skull,
   K_ARROWLEFT: KIND.arrowLeft, K_ARROWRIGHT: KIND.arrowRight };
 fs.writeFileSync(process.argv[2], ['\\ made by compiler/mobs-tables.js', 'DECIMAL', ...Object.entries(consts).map(([n, v]) => `${v} CONSTANT ${n}`), ...out].join('\n') + '\n');

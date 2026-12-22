@@ -130,22 +130,24 @@ function disarm(o,w){
     o.hasGun=false;
 }
 function hit(o,w,amount,source='whip',fromX=w.hero.x){
-    if(o.dead||o.type==='ghost'||o.type==='sight'||o.type==='fakeBones'||o.type==='bullet'||o.type==='damsel'&&o.status===4)return;
+    if(o.dead||o.type==='ghost'||o.type==='sight'||o.type==='fakeBones'||o.type==='bullet'||o.type==='webBall'||o.type==='damsel'&&o.status===4)return;
     const melee=source==='whip'||source==='machete'||source==='mattock';
     if(melee&&o.hit>0)return;
     if(o.type==='shopkeeper'){
         if(melee){
             // oShopkeeper whip events enter ATTACK directly; theft/vandalism uses anger().
-            o.hit=10;o.vx=F(fromX<o.x?1:-1);o.vy=-512;o.status=2;
+            o.hit=10;o.vx=F(fromX<o.x?1:-1);o.vy=-512;o.status=o.hp>0?2:98; // oShopkeeper:120, 563: a dead one only hops
             if(source==='machete'){o.hp-=amount;w.blood(o,1);if(o.hp<=0)die(o,w);}return;
         }
         if(source==='projectile'){if(o.status>=98)return;o.status=2;o.vy=-1536;}
         else{o.status=98;o.counter=source==='bullet'?20:5;o.vy=F(source==='bullet'?-4:-6);o.vx+=F(fromX<o.x+8?1:-1);disarm(o,w);}
     }else if(o.type==='damsel'){
         if(melee){
-            o.hit=10;if(o.forSale)w.anger(o);
-            if(source==='machete'){o.hp-=amount;w.blood(o,1);if(o.hp<=0)die(o,w);}
-            else o.vy=-512;
+            // oDamsel:402-450. The shopkeeper minds a machete only when she is dead, oDamsel:102.
+            if(source!=='machete'&&(o.status===2||o.status===99))return;
+            o.hit=10;
+            if(source==='machete'){o.hp-=amount;w.blood(o,1);if(o.hp<=0){die(o,w);if(o.cost>0)w.anger(o);}}
+            else{o.vy=-512;if(o.forSale)w.anger(o);}
             return;
         }
         o.status=2;o.counter=120;if(o.forSale)w.anger(o);
@@ -359,12 +361,12 @@ function step(o,w){
         else if(o.status===1){turn(o,c);o.vx=o.facing*384;}
         else if(o.status===2){
             bounce(o,c);
-            if((c.bottom||m.hit(o.x-4,o.y-6,8,14,WEB))&&--o.counter<=0)o.status=1;
+            if(c.bottom||m.hit(o.x-4,o.y-6,8,14,WEB)){if(o.hp<=0)o.status=99;else if(--o.counter<=0)o.status=1;}
         }else if(o.status===5||o.status===6){
             o.vx=0;aim(o,h,0);
             if(o.status===6&&--o.counter<=0)o.status=5;
         }
-        if(c.bottom&&o.status!==2)o.vy=0;
+        if(c.bottom&&o.status!==2&&o.status!==99)o.vy=0;
     }
     touch(o,w);
 }

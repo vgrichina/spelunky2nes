@@ -120,6 +120,25 @@ EB CONSTANT H_ROPEEXTEND  \ rope still extending
 7B9D CONSTANT H_COL_TOP
 7B9E CONSTANT H_COL_UP
 7B9F CONSTANT H_COL_DIRTY
+7BA0 CONSTANT H_GEAR_LO
+7BA1 CONSTANT H_GEAR_HI
+7BA2 CONSTANT H_FLIGHT
+7BA3 CONSTANT H_FUEL
+7BA4 CONSTANT H_ATTACHED_COUNT \ live sticky bombs attached to creatures
+7BA5 CONSTANT H_GEAR_TMP \ scratch for the creature detach hook
+01 CONSTANT HG_SPRING
+02 CONSTANT HG_GLOVES
+04 CONSTANT HG_SPIKES
+08 CONSTANT HG_CAPE
+10 CONSTANT HG_JET
+20 CONSTANT HG_PARA
+40 CONSTANT HG_MITT
+80 CONSTANT HG_PASTE
+01 CONSTANT HG_COMPASS
+02 CONSTANT HG_SPECTACLES
+01 CONSTANT HF_CAPE_OPEN
+02 CONSTANT HF_PARA_OPEN
+04 CONSTANT HF_ARMED
 F9 CONSTANT H_PTR
 FB CONSTANT H_PTR2
 DECIMAL
@@ -2972,6 +2991,174 @@ CODE H_STOP_NATIVE
   .end
   rts
 END-CODE
+\ H8c equipment helpers. Called only on the relevant motion paths.
+CODE H_GEAR_DISARM
+  lda H_GEAR_LO
+  and #24
+  beq done
+  lda H_FLIGHT
+  and #HF_PARA_OPEN
+  sta H_FLIGHT
+done: rts
+END-CODE
+CODE H_GEAR_WALK_OFF
+  lda H_GEAR_LO
+  and #24
+  beq gloves
+  lda H_FLIGHT
+  ora #HF_ARMED
+  sta H_FLIGHT
+gloves: lda H_GEAR_LO
+  and #HG_GLOVES
+  beq done
+  lda #5
+  sta H_HANG
+done: rts
+END-CODE
+CODE H_GEAR_ARM
+  jsr H_IS_GROUND
+  bcc ground
+  jsr H_IS_AIR
+  bcs done
+  lda H_RELEASE
+  bpl done
+  lda H_FLIGHT
+  ora #HF_ARMED
+  sta H_FLIGHT
+done: rts
+ground: jmp H_GEAR_DISARM
+END-CODE
+CODE H_GEAR_JUMP \ A = 0 ordinary, 1 cape toggle, 2 jet thrust
+  lda H_FLIGHT
+  and #HF_ARMED
+  beq no
+  jsr H_IS_AIR
+  bcs no
+  lda H_GEAR_LO
+  and #HG_CAPE
+  beq jet
+  lda H_JP
+  beq jet
+  lda H_FLIGHT
+  eor #HF_CAPE_OPEN
+  sta H_FLIGHT
+  lda #1
+  rts
+jet: lda H_GEAR_LO
+  and #HG_JET
+  beq no
+  lda H_JUMP
+  beq no
+  lda H_FUEL
+  beq no
+  dec H_FUEL
+  lda H_AY+1
+  sec
+  sbc #2
+  sta H_AY+1
+  lda #255
+  sta H_VY+1
+  lda #0
+  sta H_VY
+  sta H_GRAV
+  sta H_GRAV+1
+  sta H_RELEASED
+  sta H_RELEASED+1
+  sta H_JTIME+1
+  lda #1
+  sta H_JTIME
+  lda #15
+  sta H_STATE
+  lda #2
+  rts
+no: lda #0
+  rts
+END-CODE
+CODE H_GEAR_SPRING
+  lda #2
+  sta H_MULCOEF
+  lda H_AY
+  ldy H_AY+1
+  jsr H_MUL_CORE
+  clc
+  adc H_AY
+  sta H_AY
+  tya
+  adc H_AY+1
+  sta H_AY+1
+  rts
+END-CODE
+CODE H_GEAR_FALL \ Carry set if the parachute opened and reset the fall.
+  lda H_GEAR_LO
+  and #HG_JET
+  beq canopy
+  jsr H_IS_GROUND
+  bcs canopy
+  lda #50
+  sta H_FUEL
+canopy: lda H_FLIGHT
+  and #3
+  beq falling
+  lda #0
+  sta H_FALL
+  sta H_FALL+1
+falling: lda H_VY+1
+  bmi close
+  ora H_VY
+  beq close
+  lda H_STATE
+  cmp #14
+  beq close
+  lda H_GEAR_LO
+  and #HG_PARA
+  beq no
+  lda H_STUN
+  bne no
+  lda H_FALL+1
+  bne clearance
+  lda H_FALL
+  cmp #14
+  bcc no
+clearance:
+  lda #1
+  sta H_TEST_MASK
+  lda #0
+  ldy #32
+  jsr H_POINT_REG
+  bne no
+  lda H_FALL+1
+  bne clearimpact
+  lda H_FALL
+  cmp #16
+  bcc open
+clearimpact: lda #0
+  sta H_WALLHURT
+  sta H_WALLHURT+1
+open:
+  lda H_GEAR_LO
+  and #223
+  sta H_GEAR_LO
+  lda H_FLIGHT
+  ora #HF_PARA_OPEN
+  sta H_FLIGHT
+  lda #0
+  sta H_FALL
+  sta H_FALL+1
+  sec
+  rts
+close: lda H_FLIGHT
+  and #253
+  sta H_FLIGHT
+no: clc
+  rts
+END-CODE
+CODE HERO-GEAR-SYNC \ MSPIKES is nonzero for spike-shoe stomps.
+  lda H_GEAR_LO
+  and #HG_SPIKES
+  sta $68DF
+  rts
+END-CODE
+\ End H8c equipment helpers.
 CODE H_LADDER_INPUT
   lda H_STATE
   cmp #14
@@ -2981,6 +3168,7 @@ CODE H_LADDER_INPUT
   dec H_LADDER
   rts
 climbing:
+  jsr H_GEAR_DISARM
   lda #10
   sta H_LADDER
   lda #4
@@ -3092,7 +3280,10 @@ contact: lda #1
   bne store
 no_contact: lda #0
 store: sta H_CONTACT
-  jsr H_IS_AIR
+  lda H_STATE
+  sec
+  sbc #15
+  cmp #2
   bcs clear_vertical
   lda H_AY
   clc
@@ -3130,6 +3321,10 @@ walk_off:
   lda #16
   sta H_STATE
   inc H_AY+1
+  lda H_GEAR_LO
+  and #26
+  beq ceiling
+  jsr H_GEAR_WALK_OFF
 ceiling:
   lda H_COL
   and #4
@@ -3208,11 +3403,16 @@ CODE H_AX_WITH_VX \ coefficient in A
   rts
 END-CODE
 CODE H_JUMP_INPUT_NATIVE
+  lda H_GEAR_LO
+  and #24
+  bne flight
+plain:
   lda H_JP
   beq clock
+checkweb:
   jsr H_CENTER_FLAGS
   and #32
-  beq ground
+  beq notweb
   jsr H_BREAK_WEB
   lda H_AY+1
   sec
@@ -3227,6 +3427,22 @@ CODE H_JUMP_INPUT_NATIVE
   lda #15
   sta H_STATE
   jmp reset
+flight: jsr H_GEAR_ARM
+  lda H_JP
+  bne checkweb
+  jsr H_GEAR_JUMP
+  cmp #2
+  beq looking
+  jmp clock
+notweb:
+  lda H_GEAR_LO
+  and #24
+  beq ground
+  jsr H_GEAR_JUMP
+  cmp #2
+  beq looking
+  cmp #1
+  beq clock
 ground:
   jsr H_IS_GROUND
   bcs clock
@@ -3247,6 +3463,11 @@ twice: lda #7
   bne jumpmul
 half: lda #2
 jumpmul: jsr H_AX_WITH_VX
+  lda H_GEAR_LO
+  and #HG_SPRING
+  beq sprung
+  jsr H_GEAR_SPRING
+sprung:
   lda #0
   sta H_PUSH
   sta H_PUSH+1
@@ -3278,6 +3499,7 @@ gravity:
   sta H_GRAV
   lda H_GRAV_HI,y
   sta H_GRAV+1
+looking:
   lda H_INPUT
   and #8
   beq notup
@@ -3405,13 +3627,24 @@ CODE H_HANG_INPUT
   lda H_Y
   cmp #17
   bcc count
-ground: jsr H_IS_GROUND
+ground: lda H_STATE
+  sec
+  sbc #10
+  cmp #4
   bcc count
   jsr H_HANG_DIR
   lda H_DIR
   beq count
   lda #1
   sta H_TEST_MASK
+  lda H_GEAR_LO
+  and #HG_GLOVES
+  beq ordinaryledge
+  lda H_VY+1
+  bmi ordinaryledge
+  ora H_VY
+  bne ledge
+ordinaryledge:
   lda #0
   ldy #9
   jsr H_POINT_REG
@@ -3420,6 +3653,7 @@ ground: jsr H_IS_GROUND
   ldy #247
   jsr H_POINT_REG
   bne count
+ledge:
   jsr H_LEDGE_TWO
   beq count
   lda #23
@@ -3440,6 +3674,7 @@ check:
   lda H_STATE
   cmp #23
   bne done
+  jsr H_GEAR_DISARM
   lda H_JP
   beq side
   lda H_INPUT
@@ -3483,7 +3718,12 @@ timer: lda #3
   jmp gravity
 depart: lda #3
   bne fall
-drop: lda #5
+drop: lda H_GEAR_LO
+  and #HG_GLOVES
+  beq barehands
+  lda #10
+  bne fall
+barehands: lda #5
 fall:
   sta H_HANG
   lda #16
@@ -3867,7 +4107,10 @@ ducklimit:
   sta H_LIMIT+1
   jmp web
 air:
-  jsr H_IS_AIR
+  lda H_STATE
+  sec
+  sbc #15
+  cmp #2
   bcs web
   lda #4
   sta H_XF
@@ -3881,13 +4124,14 @@ web:
   sta H_FALL
   sta H_FALL+1
 ground:
-  jsr H_IS_GROUND
+  lda H_STATE
+  sec
+  sbc #10
+  cmp #4
   bcs flip
   lda H_STATE
   cmp #11
   bne pushzero
-  lda H_INPUT
-  and H_COL
   \ Left bit is pad 2 but contact 1; tests are distinct below.
   lda H_INPUT
   and #2
@@ -3964,6 +4208,12 @@ flip:
   sta H_GRAV
   sta H_GRAV+1
 clamp:
+  lda H_FLIGHT
+  and #3
+  beq pushclamp
+  lda #2
+  sta H_YF
+pushclamp:
   lda H_PUSH
   cmp #101
   bcc done
@@ -4093,7 +4343,10 @@ CODE H_AFTER_MOVE
   sta H_PREVSTATE
   lda #8
   sta H_TOP
-  jsr H_IS_GROUND
+  lda H_STATE
+  sec
+  sbc #10
+  cmp #4
   bcs narrow
   jsr H_ABSVX
   cpy #4
@@ -4141,6 +4394,13 @@ CODE H_NORMAL
   jmp H_INTEGRATE
 END-CODE
 CODE H_FALL_DAMAGE_NATIVE
+  lda H_GEAR_LO
+  and #48
+  ora H_FLIGHT
+  beq ordinary
+  jsr H_GEAR_FALL
+  bcs done
+ordinary:
   lda H_VY+1
   bmi land
   ora H_VY
@@ -4149,8 +4409,19 @@ CODE H_FALL_DAMAGE_NATIVE
   cmp #14
   beq land
   inc H_FALL
-  bne done
+  bne impact
   inc H_FALL+1
+impact: lda H_WALLHURT
+  ora H_WALLHURT+1
+  beq done
+  lda H_FALL+1
+  bne clearimpact
+  lda H_FALL
+  cmp #17
+  bcc done
+clearimpact: lda #0
+  sta H_WALLHURT
+  sta H_WALLHURT+1
   rts
 land:
   jsr H_IS_GROUND
@@ -4316,7 +4587,30 @@ END-CODE
 CODE H_STUN_MOVE
   jsr H_STUN_STATE
   lda #0
-  jmp H_MOVE
+  jsr H_MOVE
+  lda H_WALLHURT
+  ora H_WALLHURT+1
+  beq done
+  \ oShopkeeper:726, oPlayer1:2086-2097, damage on first solid contact.
+  jsr H_COLS
+  lda H_COL
+  and #11
+  beq done
+  lda H_WALLHURT
+  bne impactlow
+  dec H_WALLHURT+1
+impactlow: dec H_WALLHURT
+  lda H_HP
+  bne hplow
+  dec H_HP+1
+hplow: dec H_HP
+  lda H_HP+1
+  bmi death
+  ora H_HP
+  bne done
+death: lda #1
+  sta H_DEAD
+done: rts
 END-CODE
 CODE H_FLIP_MOVE
   dec H_DUCKFRAMES
@@ -4435,6 +4729,6 @@ clear: sta H_X,y
   rts
 END-CODE
 : HERO-INIT ( x y -- )
-  H_CLEAR 0 H_ROPECOUNT C! H_Y ! H_X ! H_FALLING H_STATE ! H_FALLING H_PREVSTATE !
+  H_CLEAR HERO-GEAR-SYNC 0 H_ROPECOUNT C! H_Y ! H_X ! H_FALLING H_STATE ! H_FALLING H_PREVSTATE !
   1 H_FACE ! 5 H_HALF ! 8 H_TOP ! 4096 H_LIMIT ! 256 H_GRAV ! 10 H_JTIME ! 4 H_HP !
   H_SCAN_BLOCKS HERO-DIRTY ;

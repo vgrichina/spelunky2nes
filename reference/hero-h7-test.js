@@ -51,10 +51,46 @@ test('parachute activates after fourteen falling steps',()=>{
     const w=fresh(false,[0],{paraPickup:true});at(w,40,40,H.STATE.FALLING);w.hero.vy=F(4);w.hero.fallTimer=14;
     w.step();assert.equal(w.hero.parachuteOpen,true);assert.equal(w.equipment.paraPickup,false);assert.ok(w.hero.vy<F(4));
 });
+test('shopkeeper throw hurts once at the first wall or floor',()=>{
+    for(const wall of [true,false]){
+        const w=fresh();if(wall)for(let r=8;r<10;r++)w.setKind(4,r,KIND.brick);
+        at(w,wall?58:40,wall?144:148,H.STATE.FALLING);
+        Object.assign(w.hero,{stunned:true,stunTimer:100,wallHurt:1,vx:wall?F(6):0,vy:wall?0:F(6)});
+        w.step();assert.equal(w.hero.hp,3);assert.equal(w.hero.wallHurt,0);
+        for(let i=0;i<5;i++)w.step();assert.equal(w.hero.hp,3);
+    }
+    const w=fresh();at(w,40,40,H.STATE.FALLING);
+    Object.assign(w.hero,{stunned:true,stunTimer:100,wallHurt:1,fallTimer:16,vy:F(2)});
+    w.step();assert.equal(w.hero.wallHurt,0);assert.equal(w.hero.hp,4);
+});
 test('mitt throws fast and flat; spike shoes triple damage',()=>{
     const w=fresh(false,[0],{mitt:true,spikeShoes:true});at(w);w.spawn('rock',40,152);w.step(DOWN|B);w.step(0);w.step(B);
     const rock=w.objects.find(o=>o.type==='rock');assert.ok(rock.vx>=F(12));assert.ok(Math.abs(rock.vy)<F(1));
     const enemy=w.spawn('caveman',112,144,{hp:3,status:1});at(w,120,146,H.STATE.FALLING);w.hero.vy=F(3);C.touch(enemy,w);assert.equal(enemy.hp,0);
+});
+test('mitt catches a fast rock and preserves the flat throw until contact',()=>{
+    const w=fresh(false,[0],{mitt:true});at(w);
+    const rock=w.spawn('rock',48,152,{vx:F(-8)});
+    w.step();assert.equal(w.held,rock);assert.equal(rock.vx,0);assert.equal(rock.vy,0);
+    w.step(B);assert.equal(rock.gravity,F(0.1));assert.equal(w.held,null);
+    let touched=false;for(let i=0;i<70;i++){w.step();if(rock.gravity===F(0.6)){touched=true;break;}}
+    assert.ok(touched);
+});
+test('free gear is acquired on pickup and duplicate gear leaves no held item',()=>{
+    const w=fresh();
+    for(const type of ['springShoes','gloves','spikeShoes','capePickup','paraPickup','mitt','compass','spectacles','paste','gloves']){
+        at(w);const o=w.spawn(type,40,152);w.step(DOWN|B);
+        assert.equal(w.equipment[type],true,type);assert.equal(w.held,null,type);assert.equal(o.dead,true,type);
+        w.step(0);
+    }
+});
+test('back gear replacement waits for room in a full object pool',()=>{
+    const w=fresh(false,[0],{capePickup:true});at(w);
+    for(let i=0;i<63;i++)w.spawn('rock',500,400);
+    w.spawn('jetpack',40,152);w.step(DOWN|B);
+    assert.equal(w.equipment.jetpack,true);assert.equal(w.equipment.capePickup,false);
+    assert.deepEqual(w.waitingLoot,[['capePickup',40,152,0,-1]]);
+    w.step();assert.equal(w.waitingLoot.length,0);assert.ok(w.objects.some(o=>o.type==='capePickup'));
 });
 test('paste: throwable bomb obeys sticky contact and fuse',()=>{
     const w=fresh(false,[0],{paste:true});at(w);w.setKind(4,9,KIND.brick);w.step(SELECT|B);
@@ -66,6 +102,20 @@ test('paste follows creature until it is removed',()=>{
     const bomb=w.spawn('bomb',92,152,{vx:F(4),sticky:true,fuse:30});w.step();
     assert.equal(bomb.attachedId,d.id);d.x+=12;w.step();assert.equal(bomb.x,d.x+bomb.attachX);
     w.remove(d);w.step();assert.equal(bomb.attachedId,0);assert.equal(bomb.fuse,27);
+});
+test('ordinary projectiles pass a dead damsel while jar and skull strike her',()=>{
+    for(const type of ['rock','arrow','jar','skull']){
+        const w=fresh();at(w);const item=w.spawn(type,76,144,{vx:F(4)});
+        w.spawn('damsel',84,144,{hp:0,status:99,deadBody:true});
+        w.step();assert.equal(item.dead,false,type);
+        assert.equal(item.vx,type==='jar'||type==='skull'?Math.round(F(4)*0.3):F(4),type);
+    }
+});
+test('ghost turns a touched large gem into a fresh diamond',()=>{
+    const w=fresh();at(w);const gem=w.spawn('rubyBig',90,148);
+    w.spawn('ghost',80,144);w.step();
+    const diamond=w.objects.find(o=>o.type==='diamond');assert.ok(diamond);assert.ok(gem.dead);
+    assert.equal(diamond.value,5000);assert.equal(diamond.age,0);assert.equal(diamond.collectDelay,20);
 });
 test('spectacles reveal buried items; compass points offscreen',()=>{
     const w=fresh();at(w);w.setKind(4,9,KIND.brick);w.spawn('rock',72,152,{buried:true});
