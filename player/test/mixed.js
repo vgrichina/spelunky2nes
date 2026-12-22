@@ -29,6 +29,14 @@ for(let i=0;i<stageNames.length;i++){
   if(name!=='MIX-COMMIT'){watches.set(sym[name],{begin:label});calls('MIX-FRAME',name,pc=>watches.set(pc,{end:label}));}
 }
 watches.set(sym['MIX-FRAME'],{frame:true});
+const drawStats={},drawPaths={},itemStats={},lastContacts=new Map(),poseStats={count:0,total:0,max:0};
+let drawEntry,poseEntry,expectedSprites;
+for(const name of ['DRAW_SIMPLE','DRAW_PRECOMP']){
+  watches.set(sym[name],{drawObject:name});
+  calls('DRAW_OBJECTS',name,pc=>watches.set(pc,{drawObjectEnd:name}));
+}
+watches.set(sym.MIX_POSE,{pose:true});calls('MIX-DRAW','MIX_POSE',pc=>watches.set(pc,{poseEnd:true}));
+watches.set(sym['DRAW-OBJECTS'],{spriteList:true});
 const commit=sym['MIX-COMMIT'];
 const commitEnd=Math.min(...Object.values(sym).filter(v=>v>commit&&v>=0x8000));
 let waits=0;
@@ -58,6 +66,7 @@ function add(label,v){parts[label]=(parts[label]||0)+Math.round(v);}
 const signed=v=>v<<16>>16;
 function referenceItem(m,slot){
   const o={x:objectWord(m,slot,2),y:objectWord(m,slot,4),vx:signed(objectWord(m,slot,6)),vy:signed(objectWord(m,slot,8))};
+  const prior={...o};
   const time=get(m,'ITEM_TIME'),fraction=v=>Math.abs(v)&255;
   const pixels=v=>Math.sign(v)*((Math.abs(v)>>8)+(fraction(v)&&time%Math.round(256/fraction(v))===0?1:0));
   const blocks=[];
@@ -81,7 +90,30 @@ function referenceItem(m,slot){
   if(side)o.vx=Math.round(-o.vx/2);
   if(top&&o.vy<0)o.vy=Math.round(-o.vy*4/5);
   if(ground){o.vy=o.vy>256?Math.round(-o.vy/2):0;o.vx=Math.abs(o.vx)<26?0:Math.round(o.vx*3/10);}
-  return {slot,o,contact:+ground+2*top+4*side};
+  return {slot,o,prior,contact:+ground+2*top+4*side};
+}
+const frameData=data.subarray(0x4000,0x6000);
+function expectedOam(m){
+  const list=[];
+  for(let i=0;i<64&&list.length<64;i++){
+    const slot=(m.ram[sym.ROTATE]+i)&63,frame=field(m,slot,15);
+    if(!field(m,slot,0)||(field(m,slot,1)&5)!==1||frame>=frameData[0])continue;
+    const base=readWord(frameData,1+2*frame),flip=field(m,slot,14)&1;
+    for(let j=0;j<frameData[base]&&list.length<64;j++){
+      const a=base+1+4*j,dx=frameData[a+3]<<24>>24,dy=frameData[a]<<24>>24;
+      const x=objectWord(m,slot,2)-get(m,'CAMX')+(flip?-8-dx:dx);
+      const y=objectWord(m,slot,4)-get(m,'CAMY')+23+dy;
+      if(x>=0&&x<=255&&y>=23&&y<=214)list.push([y,frameData[a+1],frameData[a+2]^(flip?64:0),x]);
+    }
+  }
+  return list;
+}
+function compareOam(m,list){
+  for(let i=0;i<64;i++){
+    const a=0x200+4*i;
+    if(i<list.length)assert.deepEqual([...m.ram.subarray(a,a+4)],list[i],'mixed sprite '+i);
+    else assert.equal(m.ram[a],248);
+  }
 }
 const palette=data.subarray(0x500,0x520);
 function tilePixel(bank,tile,x,y){
@@ -120,13 +152,18 @@ function comparePicture(m){
 }
 n=initializeRam(createNes(rom,{watch:[...watches.keys()],onExec(pc){
   const w=watches.get(pc),raw=n.cycles;
-  if(w.motion){if(n.ram[sym.MAPPER_BANK]===0x97){motionCalls++;itemWant=referenceItem(n,n.state.x);}return;}
-  if(w.motionEnd){if(n.ram[sym.MAPPER_BANK]===0x97&&itemWant){const {slot,o,contact}=itemWant;for(const [key,lo] of [['x',2],['y',4],['vx',6],['vy',8]])assert.equal(signed(objectWord(n,slot,lo)),o[key]||0,'bank item '+slot+' '+key);assert.equal(n.state.a,contact,'bank item contact');itemChecks++;itemWant=null;}return;}
+  if(w.motion){if(n.ram[sym.MAPPER_BANK]===0x97){motionCalls++;itemWant=referenceItem(n,n.state.x);itemWant.start=raw-irqCycles;}return;}
+  if(w.motionEnd){if(n.ram[sym.MAPPER_BANK]===0x97&&itemWant){const {slot,o,contact}=itemWant;for(const [key,lo] of [['x',2],['y',4],['vx',6],['vy',8]])assert.equal(signed(objectWord(n,slot,lo)),o[key]||0,'bank item '+slot+' '+key);assert.equal(n.state.a,contact,'bank item contact');const before=itemWant.prior,old=lastContacts.get(slot)||0;lastContacts.set(slot,contact);const bounce=(before.vx&&o.vx&&Math.sign(before.vx)!==Math.sign(o.vx))||(before.vy&&o.vy&&Math.sign(before.vy)!==Math.sign(o.vy));const category=!contact?'free':bounce?'bounce':old&contact?'sliding':'first contact';const near=n.ram[bSym.DYN_NEAR_COUNT]?'near block':'grid';const key=near+' '+category,r=itemStats[key]??={calls:0,total:0,peak:0};const span=raw-irqCycles-itemWant.start;r.calls++;r.total+=span;r.peak=Math.max(r.peak,span);itemChecks++;itemWant=null;}return;}
   if(w.sound){soundTicks++;soundStart=raw;return;}
   if(w.soundEnd){if(soundStart!=null){soundInNmi=raw-soundStart;if(active)add('sound',soundInNmi);soundStart=null;}return;}
   if(w.interruptStart){irqStarts[w.interruptStart]=raw;if(w.interruptStart==='NMI')soundInNmi=0;return;}
   if(w.interruptEnd){const label=w.interruptEnd,t=irqStarts[label];if(t!=null){const cost=raw-t+13;irqCycles+=cost;if(active)add(label,cost-(label==='NMI'?soundInNmi:0));delete irqStarts[label];}return;}
   const c=raw-irqCycles;
+  if(w.spriteList){expectedSprites=expectedOam(n);return;}
+  if(w.pose){poseEntry=c;return;}
+  if(w.poseEnd){const span=c-poseEntry;poseStats.count++;poseStats.total+=span;poseStats.max=Math.max(poseStats.max,span);return;}
+  if(w.drawObject){const slot=n.state.x;const kind=slot>=56?"item":slot===n.ram[sym.MIX_HERO_SLOT]?"hero":"creature";drawEntry={c,kind,oam:n.ram[sym.OAMNEXT],method:w.drawObject};return;}
+  if(w.drawObjectEnd&&drawEntry){const r=drawStats[drawEntry.kind]??={count:0,sprites:0,total:0,max:0};const span=c-drawEntry.c;r.count++;const count=((n.ram[sym.OAMNEXT]-drawEntry.oam)&255)/4;r.sprites+=count;r.total+=span;r.max=Math.max(r.max,span);const key=drawEntry.method==='DRAW_SIMPLE'?'simple':n.ram[sym.SAFEPIECE]?'interior':'clipped';const v=drawPaths[key]??={calls:0,sprites:0,total:0,max:0};v.calls++;v.sprites+=count;v.total+=span;v.max=Math.max(v.max,span);drawEntry=null;return;}
   if(w.waitStart){if(active&&waitStart==null)waitStart=c;return;}
   if(w.waitEnd&&waitStart!=null){waitCpu+=c-waitStart;waitStart=null;}
   if(w.creature){creatureStart=c;return;}
@@ -144,6 +181,7 @@ n=initializeRam(createNes(rom,{watch:[...watches.keys()],onExec(pc){
     return;
   }
   if(w.begin)starts[w.begin]=c;
+  if(w.end==='draw'&&expectedSprites){compareOam(n,expectedSprites);expectedSprites=null;}
   if(w.end&&starts[w.end]!=null){
     if(w.end==='wake/block/creatures'&&creatureStart!=null){add('wake/block',creatureStart-starts[w.end]);add('creatures',c-creatureStart);creatureStart=null;}
     else add(w.end,c-starts[w.end]);
@@ -181,6 +219,9 @@ assert.equal(n.warnings.size,0);
 assert(itemChecks>=8*(steps-1));
 assert(Math.abs(get(n,'MIX_ITEM_STEPS')-get(n,'MIX_STEPS'))<=1);
 console.log({offgrid:!process.argv.includes('--aligned'),steps,late,completed,creatures:maxCreatures,itemMotionCalls:motionCalls-beginMotion,itemChecks,soundTicks:soundTicks-beginSound,screenPixels,mean:Math.round(totalWork/completed),worst,worstSteady});
+console.log('draw object profile:',Object.fromEntries(Object.entries(drawStats).map(([k,v])=>[k,{calls:v.count,sprites:v.sprites,mean:Math.round(v.total/v.count),peak:v.max}])),'pose:',{mean:Math.round(poseStats.total/poseStats.count),peak:poseStats.max});
+console.log('draw paths:',Object.fromEntries(Object.entries(drawPaths).map(([k,v])=>[k,{calls:v.calls,sprites:v.sprites,mean:Math.round(v.total/v.calls),peak:v.max}])));
+console.log('item motion profile:',Object.fromEntries(Object.entries(itemStats).map(([k,v])=>[k,{calls:v.calls,mean:Math.round(v.total/v.calls),peak:Math.round(v.peak)}])));
 console.log('measured pair including actual interrupts: '+worst.cycles+' cycles; steady peak '+worstSteady.cycles+' cycles; '+late+' late pictures');
 const rgba=Buffer.alloc(256*240*4);
 n.screen.forEach((v,i)=>rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));

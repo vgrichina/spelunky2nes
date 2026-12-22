@@ -55,11 +55,15 @@ END-CODE
 CODE PIXEL_CELL \ A low, Y high -> unsigned tile index (negative becomes 255)
   cpy #$80
   bcs negative
-  sty TEMP
   .rep 4
-  lsr TEMP
-  ror a
+  lsr a
   .end
+  sta TEMP
+  tya
+  .rep 4
+  asl a
+  .end
+  ora TEMP
   rts
 negative: lda #255
   rts
@@ -445,6 +449,54 @@ next: inx
   bcc axis
   rts
 END-CODE
+CODE DYN_SINGLE_AXIS \ X=0/2 axis, Y=0/1; C set for overlap with swept face range.
+  lda SOLID_SOURCE,x
+  sec
+  sbc BOX,x
+  sta TEMP
+  lda SOLID_SOURCE+1,x
+  sbc BOX+1,x
+  beq positive
+  cmp #$FF
+  bne miss
+  lda DYN_DX,y
+  bmi extend_min
+  lda #$F0
+  bne min_ready
+extend_min: clc
+  adc #$F0
+min_ready: sta DYN_MIN
+  lda TEMP
+  cmp DYN_MIN
+  rts
+positive: lda DYN_DX,y
+  bpl extend_max
+  lda #0
+extend_max: clc
+  adc BOXSIZE,x
+  cmp TEMP
+  rts
+miss: clc
+  rts
+END-CODE
+CODE DYN_SINGLE_BOX \ For a small rectangle and one block, no absolute bounds setup.
+  ldx #0
+  ldy #0
+  jsr DYN_SINGLE_AXIS
+  bcc miss
+  ldx #2
+  ldy #1
+  jsr DYN_SINGLE_AXIS
+  bcc miss
+  lda #0
+  sta DYN_NEAR_LIST
+  lda #1
+  sta DYN_NEAR_BITS
+  sta DYN_NEAR_COUNT
+  rts
+miss: lda #0
+  rts
+END-CODE
 CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
   lda #0
   sta DYN_NEAR_COUNT
@@ -453,7 +505,16 @@ CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
   .end
   lda SOLIDS_COUNT
   beq done
-  jsr DYN_BOUNDS
+  cmp #1
+  bne general
+  lda BOXSIZE
+  cmp #129
+  bcs general
+  lda BOXSIZE+2
+  cmp #129
+  bcs general
+  jmp DYN_SINGLE_BOX
+general: jsr DYN_BOUNDS
   lda SOLIDS_COUNT
   sta DYN_LEFT
   ldx #0

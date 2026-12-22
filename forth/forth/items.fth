@@ -105,6 +105,12 @@ general_period: tay
   lda ITEM_PERIOD_LIMIT_HI,y
   cmp #$FF
   beq extra
+  cmp #85
+  beq mod_byte
+  cmp #51
+  beq mod_byte
+  cmp #15
+  beq mod_byte
   lda ITEM_TIME
   sta $5205
   lda ITEM_PERIOD_INV_LO,y
@@ -131,6 +137,17 @@ general_period: tay
   cmp ITEM_PRODUCT
   lda ITEM_PERIOD_LIMIT_HI,y
   sbc ITEM_PRODUCT+1
+  bcc whole
+  bcs extra
+mod_byte: lda ITEM_TIME
+  clc
+  adc ITEM_TIME+1
+  adc #0
+  sta $5205
+  lda ITEM_PERIOD_INV_LO,y
+  sta $5206
+  lda ITEM_PERIOD_LIMIT_LO,y
+  cmp $5205
   bcc whole
 extra: lda ITEM_VALUE
   ldy ITEM_SIGN
@@ -193,8 +210,123 @@ small: sta ITEM_PRODUCT
   sta ITEM_PRODUCT+1
   rts
 END-CODE
+CODE ITEM_FQ0
+  .byte 0 0 0 0 1 1 1 2 2 2 3 3 3 3 4 4
+END-CODE
+CODE ITEM_FR0
+  .byte 0 3 6 9 2 5 8 1 4 7 0 3 6 9 2 5
+END-CODE
+CODE ITEM_FQ1
+  .byte 0 4 9 14 19 24 28 33 38 43 48 52 57 62 67 72
+END-CODE
+CODE ITEM_FR1
+  .byte 0 8 6 4 2 0 8 6 4 2 0 8 6 4 2 0
+END-CODE
+CODE ITEM_FQ2L
+  .byte 0 76 153 230 51 128 204 25 102 179 0 76 153 230 51 128
+  .byte 204 25 102 179 0 76 153 230 51 128 204 25 102 179 0 76
+  .byte 153
+END-CODE
+CODE ITEM_FQ2H
+  .byte 0 0 0 0 1 1 1 2 2 2 3 3 3 3 4 4
+  .byte 4 5 5 5 6 6 6 6 7 7 7 8 8 8 9 9
+  .byte 9
+END-CODE
+CODE ITEM_FR2
+  .byte 0 8 6 4 2 0 8 6 4 2 0 8 6 4 2 0
+  .byte 8 6 4 2 0 8 6 4 2 0 8 6 4 2 0 8
+  .byte 6
+END-CODE
+CODE ITEM_FADJUST
+  .byte 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1
+  .byte 1 1 1 1 2 2 2 2 2 2 2 2 2 2 3 3
+  .byte 3 3
+END-CODE
+CODE ITEM_FRICTION_MAG \ ITEM_VALUE magnitude, ITEM_SIGN original sign.
+lda ITEM_VALUE
+  and #15
+  tay
+  lda ITEM_FQ0,y
+  sta ITEM_PRODUCT
+  lda ITEM_FR0,y
+  sta ITEM_PRODUCT+2
+  lda ITEM_VALUE
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda ITEM_FQ1,y
+  clc
+  adc ITEM_PRODUCT
+  sta ITEM_PRODUCT
+  lda ITEM_FR1,y
+  clc
+  adc ITEM_PRODUCT+2
+  sta ITEM_PRODUCT+2
+  ldy ITEM_VALUE+1
+  lda ITEM_FQ2L,y
+  clc
+  adc ITEM_PRODUCT
+  sta ITEM_PRODUCT
+  lda ITEM_FQ2H,y
+  adc #0
+  sta ITEM_PRODUCT+1
+  lda ITEM_FR2,y
+  clc
+  adc ITEM_PRODUCT+2
+  ldy ITEM_SIGN
+  bpl positive
+  adc #4
+  bcc adjustment
+positive: adc #5
+adjustment: tay
+  lda ITEM_FADJUST,y
+  clc
+  adc ITEM_PRODUCT
+  sta ITEM_PRODUCT
+  bcc sign
+  inc ITEM_PRODUCT+1
+sign: lda ITEM_SIGN
+  bpl result
+  sec
+  lda #0
+  sbc ITEM_PRODUCT
+  sta ITEM_PRODUCT
+  lda #0
+  sbc ITEM_PRODUCT+1
+  sta ITEM_PRODUCT+1
+result: lda ITEM_PRODUCT
+  ldy ITEM_PRODUCT+1
+  rts
+END-CODE
+CODE ITEM_FRICTION_3_10 \ Signed 3/10, |v| <= 8447. Split into two nibbles and a byte.
+  lda ITEM_VALUE+1
+  sta ITEM_SIGN
+  bpl positive
+  sec
+  lda #0
+  sbc ITEM_VALUE
+  sta ITEM_VALUE
+  lda #0
+  sbc ITEM_VALUE+1
+  sta ITEM_VALUE+1
+positive: jmp ITEM_FRICTION_MAG
+END-CODE
 CODE ITEM_SCALE \ ITEM_VALUE signed, A = numerator, Y = denominator
-  cpy #2
+  cpy #10
+  bne half
+  cmp #3
+  bne multiply
+  lda ITEM_VALUE+1
+  cmp #33
+  bcc friction
+  cmp #$E0
+  bcs friction
+  lda #3
+  bne multiply
+friction: jmp ITEM_FRICTION_3_10
+half: cpy #2
   bne multiply
   cmp #1
   bne multiply
@@ -362,6 +494,20 @@ ypositive: clc
   rts
 END-CODE
 CODE ITEM_READ_LINE \ Read one fixed column or row across a half-open tile span.
+  lda FIRSTPERP
+  cmp LASTPERP
+  bne multiple
+  ldx AX
+  bne single_row
+  tay
+  lda CELL
+  jmp single
+single_row: ldy CELL
+single: jsr SOLID_AT
+  ldx AX
+  cmp #0
+  rts
+multiple: lda LASTPERP
   ldx AX
   cpx #0
   bne vertical
@@ -1060,6 +1206,66 @@ side: lda ITEM_CONTACT
   sta ITEM_CONTACT
 done: rts
 END-CODE
+CODE ITEM_NEAR_ONE \ X slot; C set when this one-block shortcut applies.
+  lda OWIDTH,x
+  cmp #129
+  bcs general
+  sta BOXSIZE
+  ldy #0
+  lda ITEM_OFFSET
+  bpl xpositive
+  dey
+xpositive: clc
+  adc OXL,x
+  sta BOX
+  tya
+  adc OXH,x
+  sta BOX+1
+  ldx #0
+  ldy #0
+  jsr DYN_SINGLE_AXIS
+  bcc far
+  ldx ITEM_SLOT
+  lda OHEIGHT,x
+  cmp #129
+  bcs general
+  sta BOXSIZE+2
+  ldy #0
+  lda ITEM_OFFSET+1
+  bpl ypositive
+  dey
+ypositive: clc
+  adc OYL,x
+  sta BOX+2
+  tya
+  adc OYH,x
+  sta BOX+3
+  ldx #2
+  ldy #1
+  jsr DYN_SINGLE_AXIS
+  bcc far
+  lda #0
+  sta BOXSIZE+1
+  sta BOXSIZE+3
+  sta DYN_NEAR_LIST
+  .rep 8
+  sta DYN_NEAR_BITS+I
+  .end
+  lda #1
+  sta DYN_NEAR_BITS
+  sta DYN_NEAR_COUNT
+  ldx ITEM_SLOT
+  sec
+  rts
+far: lda #0
+  sta DYN_NEAR_COUNT
+  ldx ITEM_SLOT
+  sec
+  rts
+general: ldx ITEM_SLOT
+  clc
+  rts
+END-CODE
 CODE ITEM_MOTION \ X slot, return contact bits 1 ground, 2 top, 4 side
   stx ITEM_SLOT
   lda OVXL,x
@@ -1072,7 +1278,14 @@ CODE ITEM_MOTION \ X slot, return contact bits 1 ground, 2 top, 4 side
   sta ITEM_DY
   lda SOLIDS_COUNT
   beq clear_check
-  jsr ITEM_BOX
+  cmp #1
+  bne broad
+  jsr ITEM_NEAR_ONE
+  bcc broad
+  cmp #0
+  beq clear_check
+  jmp dynamic
+broad: jsr ITEM_BOX
   jsr DYN_NEAR_BOX
   ldx ITEM_SLOT
   cmp #0
@@ -1261,7 +1474,9 @@ dynamic:
 gravity: lda ITEM_CONTACT
   bne contact_physics
   jmp ITEM_FREE_GRAVITY
-contact_physics: and #1
+contact_physics: cmp #1
+  beq floor
+  and #1
   bne horizontal
   lda ITEM_VY
   clc
@@ -1307,7 +1522,18 @@ floor: lda ITEM_CONTACT
   lda ITEM_BOUNCE_MIN+1
   sbc ITEM_VY+1
   bcs stop_y
+  lda ITEM_BOUNCE_RATIO
+  cmp #1
+  bne generic_bounce
+  lda ITEM_BOUNCE_RATIO+1
+  cmp #2
+  bne generic_bounce
+  \ For positive v, round(-v/2) = -floor(v/2).
+  lsr ITEM_VY+1
+  ror ITEM_VY
   jsr ITEM_NEGATE_Y
+  jmp friction
+generic_bounce: jsr ITEM_NEGATE_Y
   ldx #4
   jsr ITEM_SCALE_Y
   jmp friction
@@ -1320,6 +1546,7 @@ friction: lda ITEM_VX
   lda ITEM_VX
   sta ITEM_VALUE
   lda ITEM_VX+1
+  sta ITEM_SIGN
   bpl speed
   sec
   lda #0
@@ -1328,6 +1555,7 @@ friction: lda ITEM_VX
   lda #0
   sbc ITEM_VX+1
 speed: tay
+  sty ITEM_VALUE+1
   lda ITEM_VALUE
   cmp ITEM_STOP_SPEED
   tya
@@ -1337,7 +1565,20 @@ speed: tay
   sta ITEM_VX
   sta ITEM_VX+1
   beq save
-scale_x: ldx #6
+scale_x: lda ITEM_FRICTION_RATIO
+  cmp #3
+  bne generic_friction
+  lda ITEM_FRICTION_RATIO+1
+  cmp #10
+  bne generic_friction
+  lda ITEM_VALUE+1
+  cmp #33
+  bcs generic_friction
+  jsr ITEM_FRICTION_MAG
+  sta ITEM_VX
+  sty ITEM_VX+1
+  jmp save
+generic_friction: ldx #6
   jsr ITEM_SCALE_X
 save: ldx ITEM_SLOT
   lda ITEM_VX

@@ -74,10 +74,9 @@ CODE RELATIVE_ORIGIN
   sta SPRY+1
   lda OFACE,x
   and #1
-  .rep 6
-  asl a
-  .end
-  sta FACING
+  beq face
+  lda #$40
+face: sta FACING
   rts
 END-CODE
 CODE PUT_PIECE \ carry set when OAM is full
@@ -210,118 +209,283 @@ full: sec
   rts
 END-CODE
 
-CODE FRAME_SAFE \ X slot, Y frame; full piece bounds (both facings).
+CODE FRAME_SAFE \ Y frame. A=1 interior, 0 clipped; carry means wholly outside.
   lda #0
   sta SAFEPIECE
   lda SPRX+1
   ora SPRY+1
-  bne done
+  bne high
   lda SPRX
   cmp $CF00,y
-  bcc done
+  bcc clipped
   cmp $D000,y
   bcc vertical
-  bne done
+  bne clipped
 vertical: lda SPRY
   cmp $D100,y
-  bcc done
+  bcc clipped
   cmp $D200,y
   bcc safe
-  bne done
-safe: inc SAFEPIECE
-done: rts
+  bne clipped
+safe: lda #1
+  sta SAFEPIECE
+  clc
+  rts
+high: lda SPRX+1
+  beq yhigh
+  cmp #$FF
+  beq negative_x
+  cmp #1
+  bne reject
+  lda SPRX
+  cmp $CF00,y
+  bcs reject
+  bcc yhigh
+negative_x: lda SPRX
+  cmp $D000,y
+  bcc reject
+  beq reject
+yhigh: lda SPRY+1
+  beq clipped
+  cmp #$FF
+  beq negative_y
+  cmp #1
+  bne reject
+  lda $D100,y
+  sec
+  sbc #65
+  bcc reject
+  cmp SPRY
+  bcc reject
+  bcs clipped
+negative_y: lda $D200,y
+  clc
+  adc #65
+  bcs reject
+  sta TEMP
+  lda SPRY
+  cmp TEMP
+  bcc reject
+clipped: lda #0
+  clc
+  rts
+reject: lda #0
+  sec
+  rts
 END-CODE
-CODE PUT_PRECOMP \ dy in A, dx/tile/attribute prepared, carry if full.
-  ldx OAMNEXT
-  ldy SAFEPIECE
-  bne inner
-  ldy #0
+CODE CLIP_PRECOMP \ A = dy, PIECEDX = dx; preserves Y frame.
   cmp #0
-  bpl ysign
-  dey
-ysign: clc
+  bmi ynegative
+  clc
   adc SPRY
   sta TEMP
-  tya
-  adc SPRY+1
-  bne skip
+  lda SPRY+1
+  adc #0
+  jmp ycheck
+ynegative: clc
+  adc SPRY
+  sta TEMP
+  lda SPRY+1
+  adc #$FF
+ycheck: bne skip
   lda TEMP
   cmp #23
   bcc skip
   cmp #215
   bcs skip
-  sta OAM,x
   lda PIECEDX
-  ldy #0
-  cmp #0
-  bpl xsign
-  dey
-xsign: clc
-  adc SPRX
-  sta OAM+3,x
-  tya
-  adc SPRX+1
-  bne skip
-  jmp tile
-inner: clc
-  adc SPRY
-  sta OAM,x
-  lda PIECEDX
+  bmi xnegative
   clc
   adc SPRX
-  sta OAM+3,x
-tile: lda PIECETILE
+  sta PIECEDX
+  lda SPRX+1
+  adc #0
+  jmp xcheck
+xnegative: clc
+  adc SPRX
+  sta PIECEDX
+  lda SPRX+1
+  adc #$FF
+xcheck: bne skip
+  clc
+  rts
+skip: sec
+  rts
+END-CODE
+CODE DRAW_PRECOMP
+  \ The common frame can go directly to the interior writer. Keep high
+  \ coordinates for the clipped case; they need not be read again there.
+  lda OXL,x
+  sec
+  sbc CAMX
+  sta SPRX
+  lda OXH,x
+  sbc CAMX+1
+  sta SPRX+1
+  lda OYL,x
+  sec
+  sbc BASEY
+  sta SPRY
+  lda OYH,x
+  sbc BASEY+1
+  sta SPRY+1
+  lda OFACE,x
+  and #1
+  beq face
+  lda #$40
+face: sta FACING
+  lda SPRX+1
+  ora SPRY+1
+  bne high_bounds
+  lda SPRX
+  cmp $CF00,y
+  bcc clipped_set
+  cmp $D000,y
+  bcc ybounds
+  bne clipped_set
+ybounds: lda SPRY
+  cmp $D100,y
+  bcc clipped_set
+  cmp $D200,y
+  bcc fast
+  bne clipped_set
+fast: lda #1
+  sta SAFEPIECE
+  ldx OAMNEXT
+  lda $D400,y
+  clc
+  adc SPRY
+  sta OAM,x
+  lda $DE00,y
   sta OAM+1,x
-  lda PIECEATTR
+  lda $DF00,y
   eor FACING
   sta OAM+2,x
+  lda $D500,y
+  bit FACING
+  bvc fast_first
+  lda $D600,y
+fast_first: clc
+  adc SPRX
+  sta OAM+3,x
+  cpx #252
+  beq single
+  lda PIECES
+  cmp #2
+  bne single
+  \ A second piece fits. Both are inside the bounds, so emit the pair
+  \ with one OAM-index update and no intermediate pointer writes.
+  lda $D700,y
+  clc
+  adc SPRY
+  sta OAM+4,x
+  lda $DA00,y
+  sta OAM+5,x
+  lda $DB00,y
+  eor FACING
+  sta OAM+6,x
+  lda $D800,y
+  bit FACING
+  bvc fast_second
+  lda $D900,y
+fast_second: clc
+  adc SPRX
+  sta OAM+7,x
+  txa
+  clc
+  adc #8
+  jmp store
+single: txa
+  clc
+  adc #4
+store: sta OAMNEXT
+  beq full
+  bne done
+high_bounds: jsr FRAME_SAFE
+  bcs done
+  beq clipped
+  bne fast
+clipped_set: lda #0
+  sta SAFEPIECE
+clipped: lda $D500,y
+  bit FACING
+  bvc clip_first
+  lda $D600,y
+clip_first: sta PIECEDX
+  lda $D400,y
+  jsr CLIP_PRECOMP
+  bcs clip_next
+  ldx OAMNEXT
+  lda TEMP
+  sta OAM,x
+  lda $DE00,y
+  sta OAM+1,x
+  lda $DF00,y
+  eor FACING
+  sta OAM+2,x
+  lda PIECEDX
+  sta OAM+3,x
   inx
   inx
   inx
   inx
   stx OAMNEXT
   beq full
-skip: clc
-  rts
-full: sec
-  rts
-END-CODE
-CODE DRAW_PRECOMP
-  jsr RELATIVE_ORIGIN
-  ldy OFRAME,x
-  jsr FRAME_SAFE
-  lda $D500,y
-  bit FACING
-  bvc first
-  lda $D600,y
-first: sta PIECEDX
-  lda $DE00,y
-  sta PIECETILE
-  lda $DF00,y
-  sta PIECEATTR
-  lda $D400,y
-  jsr PUT_PRECOMP
-  bcs full
-  lda PIECES
+clip_next: lda PIECES
   cmp #2
   bne done
-  ldx LOOPID
-  ldy OFRAME,x
   lda $D800,y
   bit FACING
-  bvc second
+  bvc clip_second
   lda $D900,y
-second: sta PIECEDX
-  lda $DA00,y
-  sta PIECETILE
-  lda $DB00,y
-  sta PIECEATTR
+clip_second: sta PIECEDX
   lda $D700,y
-  jmp PUT_PRECOMP
+  jsr CLIP_PRECOMP
+  bcs done
+  ldx OAMNEXT
+  lda TEMP
+  sta OAM,x
+  lda $DA00,y
+  sta OAM+1,x
+  lda $DB00,y
+  eor FACING
+  sta OAM+2,x
+  lda PIECEDX
+  sta OAM+3,x
+  inx
+  inx
+  inx
+  inx
+  stx OAMNEXT
+  beq full
 done: clc
   rts
 full: sec
   rts
+END-CODE
+
+CODE HIDE_SLOTS
+  .rep 64
+  sta OAM+I*4
+  .end
+  rts
+END-CODE
+CODE HIDE_REMAINDER \ X first unused OAM byte (multiple of four)
+  txa
+  lsr a
+  lsr a
+  sta TEMP
+  asl a
+  clc
+  adc TEMP
+  clc
+  adc #<HIDE_SLOTS
+  sta PTR
+  lda #>HIDE_SLOTS
+  adc #0
+  sta PTR+1
+  lda #$F8
+  jmp (PTR)
 END-CODE
 
 CODE DRAW_OBJECTS
@@ -344,13 +508,30 @@ CODE DRAW_OBJECTS
   sta FLIPX+1
   lda #0
   sta OAMNEXT
-  lda ROTATE
-  sta LOOPID
   lda #64
   sta LOOPCOUNT
-loop: ldx LOOPID
-  lda OTYPE,x
-  beq next
+  ldx ROTATE
+loop: lda OTYPE,x
+  bne object
+  txa
+  and #3
+  bne next
+  txa
+  clc
+  adc #4
+  cmp LOOPCOUNT
+  bcc group
+  bne next
+group: lda OTYPE+1,x
+  ora OTYPE+2,x
+  ora OTYPE+3,x
+  bne next
+  txa
+  clc
+  adc #4
+  tax
+  jmp check_end
+object:
   lda OFL,x
   and #5
   cmp #1
@@ -359,41 +540,43 @@ loop: ldx LOOPID
   cmp FRAME_DATA
   bcs next
   tay
+  stx LOOPID
   lda $DD00,y
   bpl precompiled
   jsr DRAW_SIMPLE
   bcs done
-  bcc next
+  bcc drawn
 precompiled: lda $D300,y
   beq complex
   sta PIECES
   jsr DRAW_PRECOMP
   bcs done
-  bcc next
+  bcc drawn
 complex: jsr RELATIVE_ORIGIN
   ldy OFRAME,x
   jsr FRAME_SAFE
+  bcs drawn
   jsr GET_FRAME
   lda PIECES
-  beq next
+  beq drawn
 piece: jsr PUT_PIECE
   bcs done
   dec PIECES
   bne piece
-next: inc LOOPID
-  lda LOOPID
-  and #63
-  sta LOOPID
-  dec LOOPCOUNT
+drawn: ldx LOOPID
+next: inx
+check_end: cpx LOOPCOUNT
   bne loop
-  ldx OAMNEXT
-  lda #$F8
-hide: sta OAM,x
-  inx
-  inx
-  inx
-  inx
+  lda LOOPCOUNT
+  cmp #64
   bne hide
+  lda ROTATE
+  beq hide
+  sta LOOPCOUNT
+  ldx #0
+  jmp loop
+hide: ldx OAMNEXT
+  jsr HIDE_REMAINDER
 done: jsr SELECT_DATA
   lda #1
   sta OAMREADY
