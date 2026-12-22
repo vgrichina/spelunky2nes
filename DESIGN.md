@@ -218,6 +218,7 @@ The estimate leaves 20%. If a step is late the game slows down, as real NES game
 |---|---|
 | Left, Right | walk |
 | B held + direction | run. In the original, holding attack also counts as running [R] |
+| walk, then Down | run at once: the original's "down to run" (readme; characterStepEvent.gml:700-725). Down while standing still ducks, and he can crawl from there |
 | Down + direction | crawl, and run with "down to run", as in the original |
 | A | jump |
 | B | whip, use or throw the held item |
@@ -296,7 +297,7 @@ Each ends with something to look at and a test that can fail.
 
 ## 13. Owner's decisions
 
-Decided 2026-12-22: mines first; publish in full.
+Decided 2026-12-22: mines first; publish in full. Running: B held, and walk then Down, as in the original; its separate run key (Shift) has no button here.
 
 **Feel:** keep the original's wherever possible. Something may be given up when the NES forces it, and only then. Each such case goes into the list below with its reason and the numbers.
 
