@@ -14,7 +14,7 @@ const GROUPS=[
  ['caveman',/^s(?:Caveman|CaveMan)(?!.*Ico)/,0],['scarab',/^sScarab$/,3],
  ['skeleton',/^s(?:Skeleton|FakeBones|BonesLeft|Bone$|Skull$)/,2],
  ['bomb',/^sBomb(?:$|Armed$)/,2],['rope',/^sRope(?:$|Top$|End$)/,0],
- ['whip',/^sWhip/,3],['arrow',/^s(?:Arrow(?:Left|Right)$|BombArrow)/,3],
+ ['whip',/^sWhip/,0],['arrow',/^sArrow(?:Left|Right)$/,0],['arrow',/^sBombArrow/,3],
  ['blood',/^sBlood(?:$|Trail|Spark)/,3],['rubble',/^sRubble(?:$|Small$|Tan|Dark)/,0],
  ['smoke',/^s(?:SmokePuff|Poof)/,2],
  ['shopkeeper',/^sShop(?:Left$|Run|Die|Bounce|Fall|Stun|Throw|Held|DHeld)/,2],
@@ -29,6 +29,8 @@ const GROUPS=[
 // Hand-selected reduction of the supplied character colours: hat/clothes, outline and skin.
 const CREATURE_MAPS={
   rope:ROPE_RAMP,
+  whip:{'120a08':1,'632f1d':2,'8e5925':2},
+  arrow:{'261410':1,'632f1d':2,'c87a2c':2,'aa2400':1,'ff4200':2,'808080':3,'c0c0c0':3},
   bat:{'1b0a24':2,'22123d':1,'2b1c45':1,'482b69':1,'f2f0e7':3},
   idol:{'261410':1,'632f1d':2,'c87a2c':2,'ff9519':2,'fff568':3,'fcff21':2,'ffffff':3},
   scarab:{'261410':1,'632f1d':2,'8e5925':2,'c87a2c':2,'ff9519':2,'fff568':3,'fcff21':2,'ffffff':3,'aa2400':1},
@@ -39,6 +41,8 @@ const CREATURE_MAPS={
   bomb:{'131515':2,'201f1e':1,'404040':2,'808080':3},
   ghost:{'404040':2,'c0c0c0':3,'ffffff':3},
 };
+const BOMB_ARROW_MAP={...CREATURE_MAPS.arrow,'131515':1,'201f1e':1,'404040':2,'800000':1,'c00000':1,'ff4040':2,'ff8080':3,'ffc0c0':3};
+const BULLET_MAP={'000000':1,'202020':2,'404040':2,'808080':3,'c0c0c0':3};
 const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':2,'ffd8b5':3,'e3a688':3,'ffffff':3,'4b4b4b':1,'737373':2,'000000':1,'404040':1,'131313':1,'ed1c24':1};
 function narrow(p,w,h){
   let changes=0;
@@ -96,7 +100,7 @@ function gather(src){
       const colors=gem(name,true);
       const pal=colors?.pal??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
       for(let i=0;i<count;i++){
-        const map=colors?.map??(group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
+        const map=colors?.map??(group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,map);
         if(group==='hero')clipped+=narrow(p,m.w,m.h);
         const parts=split(p,m.w,m.h,m.ox,m.oy).map(part=>{

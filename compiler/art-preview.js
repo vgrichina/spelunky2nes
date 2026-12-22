@@ -308,3 +308,39 @@ function a8Reviews(src,bg,sp,rest,sc,creatureMap,out){
   return html+'</section>';
 }
 module.exports.a8Reviews=a8Reviews;
+
+function thinReviews(bg,sp,out){
+  const {quantize,render}=require('./art-colour'),anims=new Map(sp.animations.map(a=>[a.name,a]));
+  const whip=['sWhipRight','sWhipLeft','sWhipPreR','sWhipPreL'].map(n=>[n,0]);
+  const shots=[['sArrowLeft',0],['sArrowRight',0],['sBombArrowRight',0],['sBombArrowRight',1],['sBombArrowLeft',0],['sBombArrowLeft',1],['sBullet',0],['sRopeEnd',0],['sWebBall',0],['sMattockHead',0]];
+  function flip(im){const dst=image(im.w,im.h);for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++){const at=(y*im.w+x)*4;im.data.copy(dst.data,(y*im.w+im.w-1-x)*4,at,at+4);}return dst;}
+  function row(name,index,hero){
+    const a=anims.get(name),f=a.frames[index],width=hero?64:32,height=32,im=image(width*4,height);
+    const oldPal=hero||/^s(?:Bomb)?Arrow/.test(name)?3:a.pal;
+    const old=hero||/^s(?:Bomb)?Arrow/.test(name)||name==='sBullet'?render(quantize(f.original,sp.palettes[oldPal],true),f.original.w,f.original.h,sp.palettes[oldPal],true):f.rendered;
+    const figures=[f.original,old,f.rendered,f.rendered];
+    for(let c=0;c<4;c++){
+      for(let y=0;y<height;y+=16)for(let x=0;x<width;x+=16){const l=bg.looks[bg.names[c===3?'sBrick':`bgCave_${x/16%4}_${y/16%4}`]];blit(im,c===0?l.original:l.rendered,c*width+x,y);}
+      let x=width/2,y=16;
+      if(hero){
+        const pre=name.includes('Pre'),right=name.endsWith('Right')||name.endsWith('R'),h=anims.get('sAttackLeft'),f=h.frames[pre?1:3],person=c===0?f.original:f.rendered;
+        blit(im,right?flip(person):person,c*width+x-h.ox,y-h.oy);
+        // oPlayer1.gml:713–747,795–803 — the pre-whip is behind the player.
+        x+=(right!==pre?16:-16);
+      }
+      blit(im,figures[c],c*width+x-a.ox,y-a.oy);
+    }
+    return im;
+  }
+  let html='<h2>A9d: whip and small projectiles</h2><p>Source, previous NES colour, selected NES colour on the cave backdrop, and selected colour against brick. Native size followed by 4×. The whip has a continuous orange-brown interior. The arrow has a pale point, the bullet a gray body and pale centre, and the thrown rope retains the A9b brown ramp.</p>';
+  for(const [filename,entries,hero] of [['whip-review.png',whip,true],['projectile-review.png',shots,false]]){
+    const contact=image((hero?64:32)*4,entries.length*32);
+    for(const [i,[name,index]] of entries.entries()){
+      const im=row(name,index,hero);blit(contact,im,0,i*32);
+      html+=`<h3>${name}${anims.get(name).frames.length>1?' · frame '+index:''}</h3>${tag(im,1)}<div>${tag(im,4)}</div>`;
+    }
+    fs.writeFileSync(path.join(out,filename),encodePng(scale(contact,4)));
+  }
+  return html;
+}
+module.exports.thinReviews=thinReviews;

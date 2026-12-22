@@ -49,6 +49,19 @@ function verify(root,out){
   for(const [name,pal,body,color] of [['sRuby',3,1,6],['sRubyBig',3,1,6],['sSapphire',1,1,2],['sSapphireBig',1,1,2],['sEmerald',1,2,9],['sEmeraldBig',1,2,9]]){
     const a=sp.animations.find(a=>a.name===name);assert.equal(a.pal,pal);assert(a.frames[0].p.includes(body),name);assert.equal(sp.palettes[pal][body],color);
   }
+  // Small gameplay-critical sprites need their highlights even on black.
+  const thin=sp.animations.filter(a=>/^(sWhip|s(?:Bomb)?Arrow(?:Left|Right)$|sBullet$|sRopeEnd$)/.test(a.name));
+  for(const a of thin){
+    const pal=/^sBombArrow/.test(a.name)?3:a.name==='sBullet'?2:0;
+    assert.equal(a.pal,pal,a.name);
+    for(const f of a.frames){
+      assert(f.p.includes(2),a.name);if(/Arrow|Bullet/.test(a.name))assert(f.p.includes(3),a.name);
+      for(let i=0;i<f.p.length;i++)assert.equal(Boolean(f.p[i]),f.original.data[i*4+3]>=128,`${a.name} pixel ${i}`);
+    }
+    if(a.name.startsWith('sWhip'))assert.equal(a.frames[0].p.filter(p=>p===2).length,a.name.includes('Pre')?21:13);
+    if(a.name.startsWith('sBombArrow'))assert(!a.frames[0].p.equals(a.frames[1].p),`${a.name} flashing fuse`);
+  }
+  console.log('Verified whip highlights, arrow and bullet contrast, and unchanged opaque projectile shapes.');
   const physical=file('sprite-banks.bin'),bankFrames=JSON.parse(file('sprite-bank-frames.json')),alternates=JSON.parse(file('sprite-bank-alternates.json'));
   const diskMeta=JSON.parse(file('sprites.json'));assert.deepEqual(diskMeta,sp.meta);
   const creatureDisk=JSON.parse(file('creature-states.json'));assert.deepEqual(creatureDisk,creatureStates(sp));

@@ -2,7 +2,7 @@ const fs=require('fs');
 const path=require('path');
 const {source}=require('./art-images');
 const {background}=require('./tiles-mines');
-const {page,backgroundHtml,spriteHtml,backdropReviews,generatorReviews,contrastReviews,a7Reviews,a8Reviews}=require('./art-preview');
+const {page,backgroundHtml,spriteHtml,backdropReviews,generatorReviews,contrastReviews,a7Reviews,a8Reviews,thinReviews}=require('./art-preview');
 const {sprites,GHOST_PALETTE}=require('./sprites-mines');
 const {streamBanks}=require('./art-banks');
 const {hud,screens}=require('./art-screens');
@@ -49,7 +49,7 @@ function build(root,out){
   }
   const windowOut=path.join(out,'window'),windowData=windows(sp,bank),rope=overlayRope(src,bg);writeWindows(windowOut,windowData,sp);
   const ropeHtml=ropeReview(src,bg,sp,rope,windowOut);
-  const html=page(ropeHtml+a8Reviews(src,bg,sp,rest,sc,creatureMap,out)+a7Reviews(src,bg,sp,rest,lighting,out)+generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml+inventoryHtml(scope));
+  const html=page(thinReviews(bg,sp,out)+ropeHtml+a8Reviews(src,bg,sp,rest,sc,creatureMap,out)+a7Reviews(src,bg,sp,rest,lighting,out)+generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml+inventoryHtml(scope));
   write('art.html',html);
   if(path.resolve(out)===path.resolve('build/art/mines'))fs.writeFileSync('build/art.html',html);
   console.log(`HUD ${h.chr.length} bytes; ${bank.bytes.length/1024} physical 1 KB sprite banks; sample scenes need ${bank.examples.map(x=>x.count).join(', ')} slots`);
