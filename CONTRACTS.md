@@ -59,3 +59,11 @@ The 64 live objects lie as 24 arrays of 64 bytes, one per field, so that code re
 ## Who owns which files
 gen: compiler/gm8.js gml*.js things.js sound*.js. levels: reference/gen*.js, forth/forth/gen*.fth, forth/gen.sh, compiler/gen-*.js, player/test/gen.js, and kinds.js and things.js. sound: sounds/ except FORMAT.md and INVENTORY.md (gen), compiler/music*.js. engine: forth/, player/, tools/. art: compiler/art*.js tiles*.js sprites*.js, overrides/. hero: reference/world.js hero*.js and all other reference/ files; forth/forth/hero*.fth, forth/hero.sh, player/test/hero.js.
 Others ask for additions to kinds.js and things.js in their report.
+
+## Banks of the game ROM (decided 2026-12-22)
+
+PRG, 8 KB each: 0, 1 code; 2 level data, light; 3 fixed code; 4 effects and pitch table; 5-8 sprite frames; 9, 10 generator; 11 level data, dark (laid out as bank 2); 12 cave song; 13 title song; 14 still screens; 15-29 free; 30 prompt; 31 mirror of 3. CHR, 4 KB each: 0 status bar; 1-3 mines tiles; 4-7 notice, title, transition, game over; from 8 sprites.
+
+$D700 of banks 2 and 11: look of a resting thing, one byte per thing type, 0 = none. Code that switches the data bank restores it from a variable, never a fixed $82: dark levels use bank 11.
+
+Game ROM files (worker levels): forth/forth/game*.fth, forth/game.sh, compiler/game-bank.js, player/test/game.js, game.lua.

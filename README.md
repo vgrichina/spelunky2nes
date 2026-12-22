@@ -8,11 +8,11 @@ Original music by George Buzinkai and Jonathan Perry. Basic platform engine of t
 
 ## State
 
-Early. Nothing to play on an NES yet.
+Early. On the NES you can look round generated mines, but not play them yet.
 
 - Works in JavaScript: the mines' level generator, checked against the original scripts, and a playable reference of hero, items, creatures and shops.
-- Works on the NES (in emulators): scrolling map with a fixed status bar, objects, collision, sprites, sound effects.
-- In progress: speed, generator and hero on the NES, art, music.
+- Works on the NES (in emulators, no real console tried): the level generator, scrolling map with a fixed status bar, objects, collision, sprites, sound effects, two songs, and the hero's movement in a test ROM.
+- In progress: the hero in the game ROM, items, creatures, shops.
 
 ## Try it
 
@@ -23,6 +23,11 @@ You need Node.js, and `Spelunky.exe` version 1.1 from the free download. The rea
     node reference/gen-page.js                               # build/gen.html: endless mines
     node reference/hero-play.js                              # build/play.html: play one
     sh forth/level.sh && node player/test/level.js           # the engine's scrolling test
+
+The caves on the NES, `build/mines.nes` and `build/mines.html`:
+
+    node compiler/sound.js sounds build/sound && node compiler/music.js build sounds build/sound
+    sh forth/game.sh
 
 ## Read on
 
