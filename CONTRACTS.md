@@ -84,7 +84,7 @@ Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 - Types made in play: $E7 gold chunk, $E8 bomb, $E9 explosion, $EA rope thrown, $EB rope end, $EC rope top, $ED rope segment, $EE arrow. Everything else uses the number of the thing in compiler/things.js.
 - Order of one step, as in reference/world.js; what an item does to a creature (hit, blast, whip) goes through words of worker mobs, what a creature drops through words of worker hero. Both name them in their reports.
 
-Creatures since K1b2: also banks 23 (shopkeeper, damsel, giant spider) and 24 (boulder). RAM $71F0-$720E, $7210-$7215. Types $EF boulder, $F0 gem touched by the ghost; $E0-$E6 as above.
+Creatures since K1b2: also banks 23 (shopkeeper, damsel, giant spider) and 24 (boulder). RAM $71F0-$720E, $7210-$7215. Types: $EF emerald, $F0 sapphire, $F1 ruby (small gems), $F2 diamond (compiler/game-link.js); a gem touched by the ghost becomes $F2. The boulder is no object and has no type; its state is in mobs-rock.fth.
 
 Bank 22 is in use since N6-3b: the pictures between levels (game-tally.fth).
 
