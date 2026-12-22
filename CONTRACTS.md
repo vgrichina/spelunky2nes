@@ -50,7 +50,8 @@ Logic view: 320x240 by the original's camera rule; the display is cut out of it 
 ## PRG-RAM, 8 KB at $6000, bank 0
     6000  KIND plane, 2310 bytes      6910  LOOK plane, 2310 bytes
     7220  things, 160 of 4 bytes      74A0  live objects, 64 of 24 bytes
-    7AA0  free, for the game          7E00  battery: scores, shortcuts, options
+    7AA0  level head, 34 bytes (generator)   7AD0  hero, 574 bytes, to 7D0D
+    7D0E  free, for the game          7E00  battery: scores, shortcuts, options
 The 64 live objects lie as 24 arrays of 64 bytes, one per field, so that code reads `FIELD,x` with x = slot (decided 2026-12-22 for speed). Fields: type, flags, x (2), y (2), vx (2), vy (2), status, timer (2), hp, facing, frame, anim time, holder, 6 free.
 
 ## Who owns which files
