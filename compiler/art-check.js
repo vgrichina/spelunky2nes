@@ -9,6 +9,7 @@ const {rgbOf}=require('./art-colour');
 const {selectBanks}=require('./art-banks');
 const {restSprites}=require('./art-rest');
 const {tables,litAt}=require('./art-lighting');
+const {creatureStates,expected:creatureStatus}=require('./art-creatures');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 function verify(root,out){
   const src=source(root),bg=background(src),sp=sprites(src),file=n=>fs.readFileSync(path.join(out,n));
@@ -22,6 +23,11 @@ function verify(root,out){
   assert.deepEqual(unlit,lighting.unlit);assert.deepEqual(lit,lighting.lit);assert.deepEqual(darkLooks,lighting.darkLooks);assert.deepEqual(darkPal,lighting.darkPal);
   assert.equal(unlit.length,256);assert.equal(lit.length,256);assert.equal(darkPal[9],file('pal.bin')[13]);
   for(let i=0;i<256;i++){assert.equal(unlit[i],(looks[1024+i]&63)|192);assert.equal(lit[i],darkLooks[1024+i]);}
+  const blackTile=file('dark-tile.bin');assert.deepEqual(blackTile,lighting.blackTile);assert.deepEqual([...blackTile],[255]);
+  for(let bank=0;bank<chr.length/4096;bank++)assert(chr.subarray(bank*4096+blackTile[0]*16,(bank+1)*4096).every(b=>b===0));
+  for(let i=0;i<16;i+=4)assert.equal(file('pal.bin')[i],15);
+  for(const l of bg.looks.filter(Boolean))assert(l.ids.every(t=>t!==blackTile[0]));
+  assert.deepEqual(JSON.parse(file('lighting.json')),lighting.metadata);
   assert(litAt(4,4,[{x:4,y:4,radius:8}]));assert(litAt(12,4,[{x:4,y:4,radius:8}]));assert(!litAt(12,12,[{x:4,y:4,radius:8}]));
   const darkPreview=JSON.parse(file('dark-preview.json'));assert.equal(darkPreview.places.length,3);
   for(const p of darkPreview.places){assert(p.radius>=32&&p.radius<=96);assert.equal(p.lights.at(-1).radius,p.radius);}
@@ -33,12 +39,32 @@ function verify(root,out){
   }
   const rest=restSprites(src,sp),restDisk=JSON.parse(file('rest-sprites.json'));
   assert.deepEqual(file('rest-sprites.bin'),rest.table);assert.deepEqual(restDisk,{entries:rest.entries,fitting:rest.fitting,rule:rest.rule});
-  assert.deepEqual(rest.entries.map(e=>e.name),['skull','goldIdol','giantTikiHead','kaliHead','bow','capePickup','chestCorner','bombBoxLow','teleporterCenter','crystalSkull']);
+  assert.deepEqual(rest.entries.map(e=>e.name),['emeraldBig','skull','goldIdol','giantTikiHead','kaliHead','bow','capePickup','chestCorner','bombBoxLow','teleporterCenter','emeraldBigCenter','crystalSkull']);
   for(const e of rest.entries){assert.equal(e.page,sp.meta[e.sprite].page);assert.equal(e.frame,sp.meta[e.sprite].frames[0]);if(e.type!==null){assert.equal(rest.table[e.type],e.page);assert.equal(rest.table[256+e.type],e.frame);}}
   for(const e of rest.fitting){assert(e.bounds[0]>=0&&e.bounds[1]>=0&&e.bounds[2]<16&&e.bounds[3]<16);assert.equal(rest.table[e.type],255);}
   console.log('Verified 256 lit/unlit ExRAM forms, three light positions, matching ladder rungs and all mandatory resting sprites.');
+  for(const [name,pal,body] of [['sRuby',3,2],['sRubyBig',3,2],['sSapphire',3,1],['sSapphireBig',3,1]]){
+    const l=bg.looks[bg.names[name]];assert.equal(l.pal,pal);assert(l.p.includes(body),name);
+  }
+  for(const [name,pal,body,color] of [['sRuby',3,1,6],['sRubyBig',3,1,6],['sSapphire',1,1,2],['sSapphireBig',1,1,2],['sEmerald',1,2,9],['sEmeraldBig',1,2,9]]){
+    const a=sp.animations.find(a=>a.name===name);assert.equal(a.pal,pal);assert(a.frames[0].p.includes(body),name);assert.equal(sp.palettes[pal][body],color);
+  }
   const physical=file('sprite-banks.bin'),bankFrames=JSON.parse(file('sprite-bank-frames.json')),alternates=JSON.parse(file('sprite-bank-alternates.json'));
   const diskMeta=JSON.parse(file('sprites.json'));assert.deepEqual(diskMeta,sp.meta);
+  const creatureDisk=JSON.parse(file('creature-states.json'));assert.deepEqual(creatureDisk,creatureStates(sp));
+  let creatureStatesChecked=0,variantsChecked=0;
+  for(const [name,entry] of Object.entries(creatureDisk.objects)){
+    assert.deepEqual(Object.keys(entry.states).map(Number),creatureStatus[name]);
+    for(const r of Object.values(entry.states)){
+      assert(r.variants.length);creatureStatesChecked++;
+      for(const variant of r.variants)for(const a of [variant.left,variant.right].filter(v=>typeof v==='object')){
+        const suffix=a.page?'-'+a.page:'',an=file('anims'+suffix+'.bin'),offset=1+6*a.animation;
+        assert(a.animation<an[0]);assert.equal(an[offset],a.type);assert.equal(an[offset+1],a.action);assert.equal(an[offset+2],a.frames.length);assert.equal(an[offset+3]&1,Number(a.loop));
+        const start=an.readUInt16LE(offset+4);assert.deepEqual([...an.subarray(start,start+2*a.frames.length)],a.frames.flat());variantsChecked++;
+      }
+    }
+  }
+  console.log(`Verified black tile $FF in every CHR bank, gem palettes and ${creatureStatesChecked} creature statuses (${variantsChecked} directional animation references).`);
   const bankUsage=JSON.parse(file('sprite-bank-usage.json')),bankCoverage=bankUsage.banks.map(()=>new Set());
   let alternateCount=0,timingCount=0,timingSteps=0;
   assert.equal(physical.length%1024,0);

@@ -31,7 +31,7 @@ function samples(src,bg){
   return result;
 }
 function backgroundHtml(src,bg,out){
-  let html=`<h2>Background palettes</h2>${palettes(bg.palettes)}<p>In dark levels palette 3 is black for unlit cells; lit users of palette 3 use palette 2. Its shadow becomes blue to keep the cave backdrop blue.</p><h2 id="rooms">Room samples</h2><p>Selected room templates, deterministic obstacle and item choices for art review. Original left, NES right.</p>`;
+  let html=`<h2>Background palettes</h2>${palettes(bg.palettes)}<p>The preferred dark-level renderer uses the blank CHR tile for unlit cells, keeping every normal palette in lit cells.</p><h2 id="rooms">Room samples</h2><p>Selected room templates, deterministic obstacle and item choices for art review. Original left, NES right.</p>`;
   const rooms=samples(src,bg);
   for(const [i,r] of rooms.entries()){
     html+=`<div class="screens">${tag(r.orig,2)}${tag(r.nes,2)}</div>`;
@@ -252,18 +252,21 @@ function a7Reviews(src,bg,sp,rest,lighting,out){
   html+='<h2>Ladder and push block</h2><p>Original, previous brown ramp, cool gray trial, selected gray-brown. The ladder top and body share their gray rungs.</p>'+tag(props,1)+tag(props,4);
   const level=gen(3,2,{});if(!level.flags.dark)throw Error('Dark preview seed no longer dark');
   const places=[{name:'entrance beside flare crate',x:level.start.col*16+8,y:level.start.row*16+8},{name:'near lamp',x:120,y:216},{name:'exit away from lamps',x:level.end.col*16+8,y:level.end.row*16+8}];
-  html+='<h2>Dark level: original lighting and NES cells</h2><p>Seed 3, level 2. Original surface multiplied by its light mask, left. NES lit tiles at normal brightness, unlit tiles using black palette 3, right. Light edges are sampled at 8×8 cell centres.</p>';
-  const review=image(512,208*places.length),details=[];
+  html+='<h2>Dark level: original lighting and NES cells</h2><p>Seed 3, level 2. Original light mask, A7 palette-switching renderer, and A8 black-tile renderer. All four normal palettes are available in lit cells. Light edges are sampled at 8×8 cell centres.</p>';
+  const review=image(512,208*places.length),comparison=image(768,208*places.length),details=[];
   for(const [i,hero] of places.entries()){
     const scene=generatedScene(src,bg,sp,rest,level,hero,{dark:true,tables:lighting});
+    const old=generatedScene(src,bg,sp,rest,level,hero,{dark:true,tables:lighting,legacyDark:true});
     blit(review,scene.original,0,i*208);blit(review,scene.nes,256,i*208);
+    blit(comparison,scene.original,0,i*208);blit(comparison,old.nes,256,i*208);blit(comparison,scene.nes,512,i*208);
     const pair=image(512,208);blit(pair,scene.original,0,0);blit(pair,scene.nes,256,0);fs.writeFileSync(path.join(out,`dark-place-${i+1}.png`),encodePng(pair));
-    html+=`<h3>${hero.name} · hero radius ${scene.light.radius.toFixed(1)} px</h3><div class="screens">${tag(scene.original,1)}${tag(scene.nes,1)}</div>`;
+    html+=`<h3>${hero.name} · hero radius ${scene.light.radius.toFixed(1)} px</h3><div class="screens">${tag(scene.original,1)}${tag(old.nes,1)}${tag(scene.nes,1)}</div>`;
     details.push({place:hero.name,position:[hero.x,hero.y],radius:scene.light.radius,darkness:scene.light.darkness,camera:[scene.cx,scene.cy],lights:scene.light.circles});
   }
   fs.writeFileSync(path.join(out,'dark-level-review.png'),encodePng(review));
+  fs.writeFileSync(path.join(out,'dark-tile-review.png'),encodePng(comparison));
   fs.writeFileSync(path.join(out,'dark-preview.json'),JSON.stringify({level:2,seed:3,places:details},null,2)+'\n');
-  html+='<h2>Resting sprite overlays</h2><p>These source origins cross a cell or share a cell with another object. The game ROM uses OAM even while the object rests.</p><section>';
+  html+='<h2>Resting sprite overlays</h2><p>These objects cross a cell, share a cell with another object, or need a sprite-only colour. Use OAM even while they rest.</p><section>';
   for(const entry of rest.entries){
     const a=sp.animations.find(a=>a.name===entry.sprite),f=a.frames[0],w=48,h=48;
     const orig=image(w,h),nes=image(w,h);
@@ -275,3 +278,33 @@ function a7Reviews(src,bg,sp,rest,lighting,out){
   return html+'</section>';
 }
 module.exports.a7Reviews=a7Reviews;
+
+function a8Reviews(src,bg,sp,rest,sc,creatureMap,out){
+  const anims=new Map(sp.animations.map(a=>[a.name,a]));
+  const names=['sRuby','sRubyBig','sSapphire','sSapphireBig','sEmerald','sEmeraldBig','sDiamond','sBatLeft'];
+  const sheet=image(names.length*32,3*32),mandatory=new Set(rest.entries.map(e=>e.sprite));
+  for(const [i,n] of names.entries()){
+    const a=anims.get(n),f=a.frames[0],look=bg.looks[bg.names[n]];
+    const bgArt=look&&!mandatory.has(n)&&!/^sEmerald/.test(n)?look.rendered:f.rendered;
+    for(let row=0;row<3;row++)for(let y=0;y<32;y+=16)for(let x=0;x<32;x+=16){const l=bg.looks[bg.names[`bgCave_${x/16}_${y/16}`]];blit(sheet,row===0?l.original:l.rendered,i*32+x,row*32+y);}
+    blit(sheet,f.original,i*32+(32-f.original.w)/2,16-f.original.h/2);
+    blit(sheet,bgArt,i*32+(32-bgArt.w)/2,48-bgArt.h/2);
+    blit(sheet,f.rendered,i*32+(32-f.rendered.w)/2,80-f.rendered.h/2);
+  }
+  fs.writeFileSync(path.join(out,'gem-review.png'),encodePng(scale(sheet,4)));
+  let html='<h2>A8: gem colours</h2><p>Ruby, large ruby, sapphire, large sapphire, emerald, large emerald, diamond, bat. Source at top, resting treatment in the middle, moving sprites at bottom. Emerald uses palette 1 OAM even when resting. Sapphire uses the blue-violet colour shared with the bat in OAM.</p>'+tag(sheet,1)+tag(sheet,3);
+  const {createGenerator,loadData}=require('../reference/gen'),{generatedScene}=require('./art-lighting'),{gameOverReference}=require('./art-screens');
+  const level=createGenerator(loadData(src.root,bg.names))(1,1),hero={x:level.start.col*16+8,y:level.start.row*16+8};
+  const scene=generatedScene(src,bg,sp,rest,level,hero);
+  const comparisons=[['Title',sc.title.sourcePanel,sc.title.preview,'Source room preview at full light, cropped to 256×240; decoded room art with opening animation and random props omitted. The NES uses the supplied title panel and its mod notices.'],['Game over',gameOverReference(src,scene.original),sc.gameover.preview,'Source draw-event text and supplied fonts over a sample cave (oGame.gml:178–239). The NES uses a static score screen with the larger headline and pale yellow labels.']];
+  html+='<h2>Screen comparison</h2>';
+  for(const [name,original,nes,caption] of comparisons){
+    const pair=image(512,240);blit(pair,original,0,0);blit(pair,nes,256,0);
+    fs.writeFileSync(path.join(out,`${name.toLowerCase().replace(' ','')}-comparison.png`),encodePng(pair));
+    html+=`<h3>${name}</h3><p>${caption} Source left, NES right.</p><div class="screens">${tag(original,1)}${tag(nes,1)}</div>`;
+  }
+  html+='<h2>Creature state selectors</h2><p>Page, SANI index, and animation timing for every reachable reference status. The JSON also specifies direction and ordered conditional poses.</p><section>';
+  for(const [name,entry] of Object.entries(creatureMap.objects))html+=`<article><h3>${name}</h3>${Object.entries(entry.states).map(([status,r])=>`<p>${status} ${r.label}<br>${r.variants.map(v=>`${v.left.sprite} (${v.left.page}:${v.left.animation})`).join('<br>')}</p>`).join('')}</article>`;
+  return html+'</section>';
+}
+module.exports.a8Reviews=a8Reviews;

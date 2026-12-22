@@ -2,7 +2,7 @@ const fs=require('fs');
 const path=require('path');
 const {source}=require('./art-images');
 const {background}=require('./tiles-mines');
-const {page,backgroundHtml,spriteHtml,backdropReviews,generatorReviews,contrastReviews,a7Reviews}=require('./art-preview');
+const {page,backgroundHtml,spriteHtml,backdropReviews,generatorReviews,contrastReviews,a7Reviews,a8Reviews}=require('./art-preview');
 const {sprites,GHOST_PALETTE}=require('./sprites-mines');
 const {streamBanks}=require('./art-banks');
 const {hud,screens}=require('./art-screens');
@@ -12,6 +12,7 @@ const {inventory,inventoryHtml}=require('./art-inventory');
 const {stepsFor}=require('./art-timing');
 const {tables}=require('./art-lighting');
 const {restSprites}=require('./art-rest');
+const {creatureStates}=require('./art-creatures');
 function build(root,out){
   fs.mkdirSync(out,{recursive:true});
   const src=source(root), bg=background(src), sp=sprites(src), bank=streamBanks(sp), h=hud(src), sc=screens(src,bg,sp,h), scope=inventory(src,bg,sp,h,bank),rest=restSprites(src,sp);
@@ -22,7 +23,7 @@ function build(root,out){
   json('look-timing.json',Object.fromEntries(Object.entries(lookRates).map(([name,t])=>{const count=src.sprites.get(name).n,ids=Array.from({length:count},(_,i)=>bg.names[i?name+'_'+i:name]);if(ids.some(id=>id===undefined))throw Error('Missing look phase '+name);return [name,{...t,steps:stepsFor(count,{rate:t.rate,loop:true}).map(([i,d])=>[ids[i],d])}];})));
   const pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]);write('pal.bin',pal);
   const lighting=tables(bg,pal),darkPal=lighting.darkPal;write('dark-pal.bin',darkPal);
-  write('dark-form.bin',lighting.unlit);write('dark-lit-form.bin',lighting.lit);json('lighting.json',lighting.metadata);
+  write('dark-form.bin',lighting.unlit);write('dark-lit-form.bin',lighting.lit);write('dark-tile.bin',lighting.blackTile);json('lighting.json',lighting.metadata);
   write('rest-sprites.bin',rest.table);json('rest-sprites.json',{entries:rest.entries,fitting:rest.fitting,rule:rest.rule});
   const ghostPal=Buffer.from(pal),darkGhostPal=Buffer.from(darkPal);
   ghostPal.set(GHOST_PALETTE,24);darkGhostPal.set(GHOST_PALETTE,24);
@@ -33,6 +34,7 @@ function build(root,out){
   json('sprites.json',sp.meta);json('mine-inventory.json',scope);
   json('animation-timing.json',Object.fromEntries(sp.animations.map(a=>[a.name,sp.meta[a.name].states])));
   json('sprite-pages.json',sp.pages.map((p,i)=>({page:i,pairs:p.pairs,frames:p.frameCount,animations:Object.keys(p.meta)})));
+  const creatureMap=creatureStates(sp);json('creature-states.json',creatureMap);
   console.log(`${sp.animations.length} animations, ${sp.global.size} unique sprite pairs, ${sp.pages.length} pages, ${sp.clipped} hero pixels narrowed`);
   write('sprite-banks.bin',bank.bytes);json('sprite-bank-frames.json',bank.frames);json('sprite-bank-alternates.json',bank.alternates);json('sprite-bank-usage.json',{roles:bank.roles,banks:bank.banks,storedPairs:bank.storedPairs,mergedBanks:bank.mergedBanks,usage:bank.usage,examples:bank.examples});
   write('hud.bin',h.chr);json('hud.json',{font:{first:32,last:95,palette:2},icons:h.icons});
@@ -43,7 +45,7 @@ function build(root,out){
     write(name+'.png',encodePng(s.walkPreview||s.preview));
     screenHtml+=`<h3>${name}</h3>${tag(s.walkPreview||s.preview,2)}`;
   }
-  const html=page(a7Reviews(src,bg,sp,rest,lighting,out)+generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml+inventoryHtml(scope));
+  const html=page(a8Reviews(src,bg,sp,rest,sc,creatureMap,out)+a7Reviews(src,bg,sp,rest,lighting,out)+generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml+inventoryHtml(scope));
   write('art.html',html);
   if(path.resolve(out)===path.resolve('build/art/mines'))fs.writeFileSync('build/art.html',html);
   console.log(`HUD ${h.chr.length} bytes; ${bank.bytes.length/1024} physical 1 KB sprite banks; sample scenes need ${bank.examples.map(x=>x.count).join(', ')} slots`);

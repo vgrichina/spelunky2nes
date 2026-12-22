@@ -30,7 +30,8 @@ function restSprites(src,sp){
     const name=/^\/\/ sprite (\S+)/.exec(code)?.[1];
     if(!src.sprites.has(name))throw Error(`Unknown resting sprite for ${t.object}`);
     const b=visibleBounds(src,name,t.dx,t.dy),crosses=b[0]<0||b[1]<0||b[2]>=16||b[3]>=16;
-    if(crosses||t.name==='skull')info(t,name,crosses?'Visible sprite crosses a cell boundary':'Shares a cell with bones (scrTreasureGen.gml:85–86)');
+    if(/^sEmerald/.test(name))info(t,name,'Green sprite palette is required to preserve the emerald hue');
+    else if(crosses||t.name==='skull')info(t,name,crosses?'Visible sprite crosses a cell boundary':'Shares a cell with bones (scrTreasureGen.gml:85–86)');
     else fitting.push({type:t.id,name:t.name,sprite:name,bounds:b});
   }
   // Not generated in levels 1–4, but its art is requested for the same sprite path.

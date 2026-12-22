@@ -1,6 +1,7 @@
 const {image,blit,crop} = require('./art-images');
 const {digits} = require('./art-overrides');
 const {unusedLook} = require('./art-scope');
+const {gem} = require('./art-gems');
 const {histogram,choose,quantize,render} = require('./art-colour');
 // Palette 2 pairs a brown shadow with gray rungs and stone; palette 3 supplies the blue backdrop and red accents.
 const BG = [ [15,7,23,39], [15,7,23,56], [15,7,45,61], [15,1,22,55] ];
@@ -15,7 +16,7 @@ function planar(p) {
   return b;
 }
 class BackgroundBanks {
-  constructor(){this.banks=[];}
+  constructor(limit=256){this.banks=[];this.limit=limit;}
   add(p){
     const tiles = [[0,0],[8,0],[0,8],[8,8]].map(([x,y])=>{
       const t=Buffer.alloc(64); for(let j=0;j<8;j++) p.copy(t,j*8,(y+j)*16+x,(y+j)*16+x+8);
@@ -25,7 +26,7 @@ class BackgroundBanks {
     let best=null, score=Infinity;
     for (const bank of this.banks) {
       const missing=new Set(keys.filter(k=>!bank.map.has(k))).size;
-      if(bank.tiles.length+missing<=256 && missing<score){best=bank;score=missing;}
+      if(bank.tiles.length+missing<=this.limit && missing<score){best=bank;score=missing;}
     }
     if(!best){best={id:this.banks.length,map:new Map(),tiles:[]};this.banks.push(best);}
     const ids=tiles.map((t,i)=>{
@@ -36,7 +37,8 @@ class BackgroundBanks {
   bytes(){return Buffer.concat(this.banks.map(b=>{const data=Buffer.alloc(4096);b.tiles.forEach((t,i)=>t.copy(data,i*16));return data;}));}
 }
 function background(src){
-  const looks=[], names={}, bins=Buffer.alloc(1280), banks=new BackgroundBanks(), excluded=[];
+  // Every mine CHR bank reserves the last tile as an all-zero light mask.
+  const looks=[], names={}, bins=Buffer.alloc(1280), banks=new BackgroundBanks(255), excluded=[];
   function add(name, original, forced, map, override){
     if(looks.length>=256) throw Error('LOOK table full');
     const reason=unusedLook(name);
@@ -68,7 +70,8 @@ function background(src){
     const fixed=im.w===16&&im.h===16?im:blit(image(16,16),im,Math.floor((16-im.w)/2),Math.max(0,16-im.h));
     const forced=/^s(?:Entrance|Exit|Block|Ladder|LadderTop)$/.test(name)?2:/^sCrate(?:Tile|Open)?$/.test(name)?1:/^s(Brick(?!Gold)|Cave|Block)/.test(name)?0:/^s(BrickGold|Gold(?!Egg))/.test(name)?1:undefined;
     const brickRamp=name==='sBlock'?{'272018':0,'493c2f':1,'70674e':2,'ad9b68':3}:/^sCrate(?:Tile|Open)?$/.test(name)?{'2c1613':0,'7b5443':1,'b7875c':2,'e4c072':3}:/^sGoldIdol(?:Tile)?$/.test(name)?{'261410':1,'632f1d':1,'c87a2c':3,'ff9519':2,'fff568':3,'fcff21':3,'ffffff':3}:/^s(?:Entrance|Exit)$/.test(name)?{'070c10':0,'151e28':1,'34465b':2,'47617e':3}:name==='sLadderTop'?{'261410':0,'632f1d':1,'8e5925':2,'404040':2,'808080':2,'c0c0c0':3,'ffffff':3}:name==='sLadder'?{'404040':2,'808080':2,'c0c0c0':3,'ffffff':3}:forced===0?{'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3}:undefined;
-    add(name,fixed,forced,brickRamp);
+    const colors=gem(name,false);
+    add(name,fixed,colors?.pal??forced,colors?.map??brickRamp);
     if(/^(sLamp|sLampRed|sArrowTrap.*Lit)$/.test(name)) for(let i=1;i<meta.n;i++) add(`${name}_${i}`,crop(src.sprite(name,i),0,0,16,16),forced);
   }
   // The flare crate blinks at rest; add its remaining phases after the older stable IDs.

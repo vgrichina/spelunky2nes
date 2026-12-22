@@ -3,7 +3,8 @@ const {planar}=require('./tiles-mines');
 const {digits}=require('./art-overrides');
 const {UNUSED_SPRITES}=require('./art-scope');
 const {timingFor}=require('./art-timing');
-const SPR=[ [15,7,39,55], [15,3,9,42], [15,15,45,55], [15,6,40,56] ];
+const {gem}=require('./art-gems');
+const SPR=[ [15,7,39,55], [15,2,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const GHOST_PALETTE=[15,15,45,48];
 const HERO=`sStandLeft sRunLeft sLookLeft sLookRunL sDuckLeft sCrawlLeft sJumpLeft sFallLeft sHangLeft sClimbUp sClimbUp2 sClimbUp3 sAttackLeft sThrowLeft sStunL sDieLR sDieLL sDieLBounce sDieLFall sDieL sDuckToHangL sPExit sPushLeft sWhoaLeft sPKissL sPKissR`.split(' ');
@@ -91,9 +92,10 @@ function gather(src){
       if(count<m.n)excluded.push({name,first:count,frames:m.n-count,reason:name==='sScarabDisp'?'Transition displays oSprite with image_speed=0 (oSprite.gml:5, oTransition.gml:97,178)':'Shop marker cimg is 0–9 (oItem.gml:460–462, oDamsel.gml:477–479); oSmallCollect is never created in active code'});
       const originals=Array.from({length:count},(_,i)=>src.sprite(name,i));
       const block=name==='sBlock',crate=/^sCrate(?:Open)?$/.test(name);
-      const pal=/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate?0:forced??choose(histogram(originals,true),SPR,true),frames=[];
+      const colors=gem(name,true);
+      const pal=colors?.pal??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
       for(let i=0;i<count;i++){
-        const map=group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group];
+        const map=colors?.map??(group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,map);
         if(group==='hero')clipped+=narrow(p,m.w,m.h);
         const parts=split(p,m.w,m.h,m.ox,m.oy).map(part=>{

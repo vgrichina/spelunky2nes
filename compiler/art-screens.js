@@ -2,6 +2,8 @@ const {image,blit,crop,scale}=require('./art-images');
 const {quantize,render,histogram,choose}=require('./art-colour');
 const {planar,BG,BackgroundBanks}=require('./tiles-mines');
 const {UNUSED_SPRITES}=require('./art-scope');
+const fs=require('fs');
+const path=require('path');
 const EXTRA_FONT = {
   '[':['01110','01000','01000','01000','01000','01000','01110'],
   '\\':['10000','01000','01000','00100','00010','00010','00001'],
@@ -54,10 +56,18 @@ function hud(src){
 }
 function center(dst,hud,str,y){hud.text(dst,str,Math.floor((dst.w-str.length*8)/2),y);}
 function fill(im,color=[0,0,0]){for(let i=0;i<im.data.length;i+=4)im.data.set([...color,255],i);return im;}
-function encodeScreen(im){
+function sourceText(src,im,text,x,y,size,color){
+  for(const c of text){
+    const glyph=src.sprite(size===16?'sFont':'sFontSmall',c.charCodeAt(0)-32);
+    for(let i=0;i<glyph.data.length;i+=4)if(glyph.data[i+3]>=128&&glyph.data[i]>127)glyph.data.set([...color,255],i);
+    else glyph.data[i+3]=0;
+    blit(im,glyph,x,y);x+=size;
+  }
+}
+function encodeScreen(im,style){
   const banks=new BackgroundBanks(),name=Buffer.alloc(960),exram=Buffer.alloc(960),preview=fill(image(256,240));
   for(let y=0;y<15;y++)for(let x=0;x<16;x++){
-    const cell=crop(im,x*16,y*16,16,16),pal=choose(histogram([cell],false),BG,false),p=quantize(cell,BG[pal],false),{bank,ids}=banks.add(p);
+    const cell=crop(im,x*16,y*16,16,16),choice=style?.(cell,x,y),pal=choice?.pal??choose(histogram([cell],false),BG,false),p=quantize(cell,BG[pal],false,choice?.map),{bank,ids}=banks.add(p);
     for(let j=0;j<2;j++)for(let i=0;i<2;i++){const off=(y*2+j)*32+x*2+i;name[off]=ids[j*2+i];exram[off]=pal<<6|bank;}
     blit(preview,render(p,16,16,BG[pal]),x*16,y*16);
   }
@@ -72,7 +82,10 @@ function screens(src,bg,sp,h){
   const over=fill(image(256,240));
   for(let y=0;y<240;y+=16)for(let x=0;x<256;x+=16){const look=bg.looks[bg.names[`bgCave_${x/16%4}_${y/16%4}`]];blit(over,look.rendered,x,y);}
   blit(over,fill(image(208,96)),24,64);
-  center(over,h,'GAME OVER',80);center(over,h,'FINAL SCORE',104);center(over,h,'$000000',120);center(over,h,'PRESS START',144);
+  sourceText(src,over,'GAME OVER',56,72,16,[255,255,0]);
+  sourceText(src,over,'FINAL SCORE',84,104,8,[255,255,0]);
+  sourceText(src,over,'$000000',72,120,16,[255,255,255]);
+  sourceText(src,over,'PRESS START',84,144,8,[255,255,0]);
   const transition=fill(image(256,240));
   const room=src.index.rooms.find(r=>r.name==='rTransition1');
   const brick=new Set(room.inst.filter(i=>i[2]==='oBrick').map(([x,y])=>`${x},${y}`));
@@ -87,10 +100,42 @@ function screens(src,bg,sp,h){
   center(transition,h,'LEVEL COMPLETED!',48);
   ['TIME  =','LOOT  =','KILLS =','MONEY ='].forEach((label,i)=>h.text(transition,label,24,64+i*16));
   // Keep the actor out of the static nametable; preview shows one walk frame as OAM.
-  const encoded={notice:encodeScreen(notice),title:encodeScreen(title),gameover:encodeScreen(over),transition:encodeScreen(transition)};
+  // Keep the supplied title panel's cool rock separate from its gold letters.
+  // A cell containing letters uses the gold ramp, with dark rock reduced to black.
+  const titleGold={'272018':0,'493c2f':1,'70674e':2,'ad9b68':3},titleRock={'0e141b':0,'131b24':1,'070c10':0,'1b2634':1,'10171f':0};
+  function titleStyle(cell,x,y){
+    if(x<2||x>=14||y<3||y>=8)return;
+    let gold=false;for(let i=0;i<cell.data.length;i+=4)if(titleGold[cell.data.subarray(i,i+3).toString('hex')]!==undefined){gold=true;break;}
+    return {pal:gold?1:3,map:{...titleRock,...titleGold,...(gold?{'131b24':0,'1b2634':0}:{})}};
+  }
+  const encoded={notice:encodeScreen(notice),title:encodeScreen(title,titleStyle),gameover:encodeScreen(over),transition:encodeScreen(transition)};
+  encoded.title.sourcePanel=titleReference(src);
   const run=sp.animations.find(a=>a.name==='sRunLeft').frames[0];
   const transitionPreview=fill(image(256,240));blit(transitionPreview,encoded.transition.preview,0,0);blit(transitionPreview,run.rendered,80,176);
   encoded.transition.walkPreview=transitionPreview;
   return encoded;
 }
-module.exports={hud,screens};
+// Static review from decoded source images and room metadata. No gameplay or
+// opening fade is simulated; crop the 320px source view to the NES width.
+function titleReference(src){
+  const im=fill(image(256,240)),room=src.index.rooms.find(r=>r.name==='rTitle'),back=src.background('bgCave');
+  for(let y=0;y<240;y+=64)for(let x=-32;x<256;x+=64)blit(im,back,x,y);
+  const headers=new Map();
+  for(const [,,name] of room.inst)if(!headers.has(name)){
+    const code=fs.readFileSync(path.join(src.root,'objects',name+'.gml'),'utf8'),m=/^\/\/ sprite (\S+).*? depth (-?\d+)/.exec(code);
+    if(m&&src.sprites.has(m[1]))headers.set(name,{sprite:m[1],depth:Number(m[2])});
+    else headers.set(name,null);
+  }
+  const instances=room.inst.filter(([x,,n])=>x>=320&&headers.get(n)).sort((a,b)=>headers.get(b[2]).depth-headers.get(a[2]).depth);
+  for(const [x,y,n] of instances){const {sprite}=headers.get(n),p=src.sprites.get(sprite);blit(im,src.sprite(sprite),x-352-p.ox,y-p.oy);}
+  return im;
+}
+function gameOverReference(src,scene){
+  const im=fill(image(256,240));blit(im,scene,0,24);
+  sourceText(src,im,'GAME OVER',56,48,16,[255,255,0]);
+  sourceText(src,im,'FINAL SCORE:',56,80,8,[255,255,0]);
+  sourceText(src,im,'$0',56,88,16,[255,255,255]);
+  sourceText(src,im,'PRESS X FOR HIGH SCORES.',32,120,8,[255,255,0]);
+  return im;
+}
+module.exports={hud,screens,gameOverReference};

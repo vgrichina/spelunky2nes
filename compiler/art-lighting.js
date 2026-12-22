@@ -18,6 +18,9 @@ const LIGHTS={
   oGhost:{radius:64,dx:16,dy:16,distancePenalty:null},
 };
 function tables(bg,pal){
+  const blackTile=Buffer.from([255]);
+  for(let bank=0;bank<bg.chr.length/4096;bank++)if(bg.chr.subarray(bank*4096+255*16,(bank+1)*4096).some(Boolean))throw Error('Dark tile is not black');
+  for(let i=0;i<16;i+=4)if(pal[i]!==15)throw Error('Universal background must be black');
   const darkPal=Buffer.from(pal);darkPal.fill(15,12,16);
   // Palette 3 is reserved for unlit cells. Preserve its blue backdrop colour
   // in the lit fallback palette, while brown shadow pixels become cool.
@@ -27,7 +30,7 @@ function tables(bg,pal){
     const e=bg.bins[1024+i];lit[i]=e>>6===3?(e&63)|128:e;unlit[i]=(e&63)|192;
     darkLooks[1024+i]=lit[i];
   }
-  return {darkPal,darkLooks,lit,unlit,metadata:{coordinate:'8x8 world tile centre',hero:{radius:'96 - 64 * darkness',darkness:'min(0.9,nearest light distance / 160) after the entrance fade',initialRadius:32},sources:LIGHTS,source:'oScreen.gml:225–299; oLevel.gml:162–185; oPlayer1.gml:344–419',rule:'For each 8x8 world tile, compute squared distance from its centre to each light. Use dark-lit-form.bin if within any circle, otherwise dark-form.bin. Index by the map LOOK byte. Add the physical background CHR base bank to the low six bits as for looks.bin. The dark palette makes unlit palette 3 black; skip OAM sprites whose origin is outside every circle. Palette 3 lit users fall back to palette 2; its dark color is blue in dark levels to preserve cave hue.'}};
+  return {darkPal,darkLooks,lit,unlit,blackTile,metadata:{coordinate:'8x8 world tile centre',hero:{radius:'96 - 64 * darkness',darkness:'min(0.9,nearest light distance / 160) after the entrance fade',initialRadius:32},sources:LIGHTS,source:'oScreen.gml:225–299; oLevel.gml:162–185; oPlayer1.gml:344–419',preferred:{palette:'pal.bin (or pal-ghost.bin)',looks:'looks.bin',blackTile:255,file:'dark-tile.bin',rule:'When lit, write the normal quadrant tile from looks.bin. When unlit, write tile $FF. Every mines CHR bank reserves $FF as a zero-pattern tile. Use the normal ExRAM byte in both cases, adding the physical background CHR base as usual. On lighting changes, dirty only the nametable tile; restore it from the current map LOOK and quadrant. Skip OAM sprites whose origin is outside every circle.',cost:'Zero new CHR bytes at current bank occupancy; reserve 16 bytes of capacity per 4 KB bank. One constant byte or immediate operand. Each changed cell needs one PPU nametable data byte plus address/setup. A full 32x30 nametable update is 960 bytes; a 960-bit visibility history costs 120 RAM bytes if used. Track changed cells and split updates over vblanks if necessary.'},legacy:{rule:'Use dark-lit-form.bin if within any circle, otherwise dark-form.bin. Index by the map LOOK byte. Add the physical background CHR base bank to the low six bits. dark-pal.bin makes palette 3 black, and palette 3 lit users fall back to palette 2 whose shadow is blue. Retained for the current ROM renderer.'}}};
 }
 function distanceBox(x,y,box){
   // Hero collision bounds are +/-5 horizontally, +/-8 vertically (DESIGN.md section 3).
@@ -86,7 +89,7 @@ function generatedScene(src,bg,sp,rest,level,hero,options={}){
     const l=bg.looks[level.look[r*level.cols+c]],b=bg.looks[bg.names[`bgCave_${c%4}_${r%4}`]],n=bg.looks[look[r*level.cols+c]],x=c*16-cx,y=r*16-cy;
     blit(original,b.original,x,y);blit(original,l.original,x,y);
     if(pattern&&n.name.startsWith('bgCave_'))blit(nes,crop(pattern,(c%4)*16,(r%4)*16,16,16),x,y);
-    else if(dark){
+    else if(dark&&options.legacyDark){
       if(!renderCache.has(n.id)){const pal=darkTable.lit[n.id]>>6;renderCache.set(n.id,render(n.p,16,16,[...darkTable.darkPal.subarray(pal*4,pal*4+4)]));}
       blit(nes,renderCache.get(n.id),x,y);
     }else blit(nes,n.rendered,x,y);
