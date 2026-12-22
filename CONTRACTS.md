@@ -78,4 +78,5 @@ Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 - For creatures OWIDTH/OHEIGHT hold cached cells, OXF the status, OTIMERL the counter, OFL bit 0 active, bit 3 known, OFACE 1 right, 0 left.
 - Types: $E0 jumping spider; $E1-$E6 giant spider, skeleton, ghost, sight, web ball, bullet.
 - MDIRTY is set to 1 after every change of a cell or push block.
-- Light has the unused end of the LOOK plane, $6EA4-$7215, and $6594-$67FF, while a level of the mines runs.
+- Light, while a level of the mines runs: its bitmap of static lamps in the unused end of the LOOK plane, $6EA4-$7215 (882 bytes), its queues and scratch in $6594-$67FF.
+- Off-grid push blocks: one list for items and creatures at $6906-$690E (count, 64-bit map of the H_BLOCKS slots), written by the engine's words, rebuilt when a block has moved. Creatures use $6800-$6905.
