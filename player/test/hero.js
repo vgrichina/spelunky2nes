@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+// Compare the actual 6502 hero ROM against the fixed-point JS reference.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const createNes=require('../nes');
+const H=require('../../reference/hero');
+const {createMap,fixtureMap}=require('../../reference/hero-map');
+const {generate}=require('../../reference/gen');
+const {KIND,kindFlags}=require('../../compiler/kinds');
+const dir=path.resolve(__dirname,'../../build/hero');
+const rom=fs.readFileSync(path.join(dir,'hero.nes'));
+const sym=Object.fromEntries(fs.readFileSync(path.join(dir,'hero.sym'),'utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
+function read(n,a){return a>=0x6000?n.prgRam[a-0x6000]:n.ram[a];}
+function write(n,a,v){if(a>=0x6000)n.prgRam[a-0x6000]=v;else n.ram[a]=v;}
+function get(n,name){const a=sym[name];return read(n,a)|(read(n,a+1)<<8);}
+function set(n,name,v){const a=sym[name];write(n,a,v);write(n,a+1,v>>8);}
+const signed=v=>v&0x8000?v-65536:v;
+const fields={x:'H_X',y:'H_Y',vx:'H_VX',vy:'H_VY',ax:'H_AX',ay:'H_AY',state:'H_STATE',
+    previousState:'H_PREVSTATE',facing:'H_FACE',half:'H_HALF',top:'H_TOP',limit:'H_LIMIT',
+    gravity:'H_GRAV',jumpTime:'H_JTIME',released:'H_RELEASED',ladderTimer:'H_LADDER',
+    hangCount:'H_HANG',runHeld:'H_RUNHELD',leftHeld:'H_LEFTHELD',rightHeld:'H_RIGHTHELD',
+    pad:'H_PAD',time:'H_TIME',hp:'H_HP',stunTimer:'H_STIMER',stunned:'H_STUN',dead:'H_DEAD',
+    bounced:'H_BOUNCED',fallTimer:'H_FALL',wallHurt:'H_WALLHURT',pushTimer:'H_PUSH',
+    duckFrames:'H_DUCKFRAMES',whipping:'H_WHIPPING',cantJump:'H_CANTJUMP',
+    invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER'};
+const flag=new Set(['released','stunned','dead','bounced','whipping']);
+const readState=n=>Object.fromEntries(Object.entries(fields).map(([key,name])=>[key,flag.has(key)?!!get(n,name):signed(get(n,name))]));
+const from=sym['H_TEST-DO'],to=sym.MAIN;
+let stepEnd;
+for(let pc=from;pc<to-2;pc++){
+    const a=16+3*8192+pc-0xe000;
+    if(rom[a]===0x20&&(rom[a+1]|rom[a+2]<<8)===sym['HERO-STEP'])stepEnd=pc+3;
+}
+assert.ok(stepEnd,'step return point not found');
+let current=0,measure=0;
+function fresh(){
+    const n=createNes(rom,{fast:true,watch:[sym['HERO-STEP'],stepEnd],onExec(pc){
+        if(pc===sym['HERO-STEP'])current=n.cycles;
+        else measure=Math.round(n.cycles-current);
+    }});
+    for(let i=0;i<8&&n.ram[sym.COLS]!==42;i++)n.frame();n.frame();return n;
+}
+function command(n,op,arg=0,coefficient=0){
+    set(n,'H_TEST_ARG',arg);set(n,'H_TEST_COEF',coefficient);
+    const done=get(n,'H_TEST_DONE');write(n,sym.H_TEST_COMMAND,op);
+    let guard=0;
+    while(get(n,'H_TEST_DONE')!==((done+1)&65535)||read(n,sym.H_TEST_COMMAND)!==0){
+        n.instruction();
+        if(++guard>150000)throw Error('Command timeout '+JSON.stringify(n.state));
+    }
+    assert.equal(read(n,sym.H_TEST_COMMAND),0);
+    return measure;
+}
+function fixture(){
+    const m=fixtureMap(),kind=Uint8Array.from(m.cellFlags,f=>f&1?(f&2?KIND.brick:KIND.border):
+        f&8?KIND.ladderTop:f&4?KIND.ladder:f&32?KIND.web:KIND.empty);
+    for(const b of m.blocks)kind[(b.y>>4)*m.cols+(b.x>>4)]=KIND.pushBlock;
+    return {kind,map:m,start:m.start};
+}
+function generated(seed,level){
+    const g=generate(seed,level),map=createMap(g.cols,g.rows,Uint8Array.from(g.kind,k=>kindFlags[k]));
+    for(let i=0;i<g.kind.length;i++)if(g.kind[i]===KIND.pushBlock){
+        map.cellFlags[i]=0;map.blocks.push({x:i%g.cols*16,y:Math.floor(i/g.cols)*16,w:16,h:16,movable:true});
+    }
+    return {kind:g.kind,map,start:{x:g.start.col*16+8,y:g.start.row*16+8}};
+}
+function init(n,level){
+    n.prgRam.set(level.kind,0);
+    set(n,'H_TEST_X',level.start.x);set(n,'H_TEST_Y',level.start.y);command(n,1);
+    return H.createHero(level.start.x,level.start.y);
+}
+function compare(n,h,map,where){
+    const got=readState(n);
+    for(const [key,v] of Object.entries(got))if(v!==h[key])throw Error(JSON.stringify({where,key,got:v,want:h[key],state:got,reference:h}));
+    const count=read(n,sym.H_BLOCKCOUNT);
+    assert.equal(count,map.blocks.length,'push block count');
+    for(let i=0;i<count;i++){
+        const a=sym.H_BLOCKS+i*4,b=map.blocks[i];
+        assert.equal(read(n,a)|(read(n,a+1)<<8),b.x,'block x '+where);
+        assert.equal(read(n,a+2)|(read(n,a+3)<<8),b.y,'block y '+where);
+    }
+    for(const i of Object.keys(map.webLife))assert.equal(kindFlags[read(n,0x6000+Number(i))],map.cellFlags[i],'web state '+where);
+}
+const n=fresh(),coeff=[0.2,0.3,0.5,0.6,0.8,0.98,1,2];
+if(process.argv.includes('--math')){
+    let count=0;
+    for(let i=0;i<coeff.length;i++)for(let v=-4096;v<=4096;v+=13){
+        command(n,3,v,i);assert.equal(signed(get(n,'H_TEST_RESULT')),H.math.mul(v,coeff[i])|0,'mul '+v+' '+coeff[i]);count++;
+    }
+    console.log('Arithmetic cases',count);
+}
+if(process.argv.includes('--directed')){
+    function scenario(name,position,pads,check){
+        const level=fixture();level.start=position;const h=init(n,level),states=new Set();let stunned=false;
+        for(let t=0;t<pads.length;t++){const pad=pads[t];H.step(h,level.map,pad);command(n,2,pad);compare(n,h,level.map,name+':'+t);states.add(h.state);stunned||=h.stunned;}
+        check(h,level.map,states,stunned);
+        console.log('Directed',name,'steps',pads.length,'states',[...states],'hp',h.hp);
+    }
+    scenario('push',{x:139,y:152},Array(32).fill(H.PAD.RIGHT),(h,m)=>assert.ok(m.blocks[0].x>144));
+    scenario('web',{x:296,y:216},Array.from({length:50},(_,i)=>i%2?0:H.PAD.A),(h,m)=>assert.ok(Object.keys(m.webLife).length));
+    scenario('long fall',{x:550,y:40},Array(160).fill(0),(h,m,s,stunned)=>{assert.ok(stunned);assert.ok(h.hp<4);});
+    scenario('duck-to-hang',{x:207,y:152},Array(30).fill(H.PAD.DOWN|H.PAD.RIGHT),(h,m,s)=>assert.ok(s.has(H.STATE.DUCKTOHANG)));
+    scenario('ladder top',{x:88,y:88},[...Array(25).fill(H.PAD.DOWN),...Array(25).fill(H.PAD.UP)],(h,m,s)=>assert.ok(s.has(H.STATE.CLIMBING)));
+}
+const runs=Number(process.argv.find(x=>/^\d+$/.test(x))||1),offset=Number(process.env.HERO_OFFSET||0);
+const useFixture=process.argv.includes('--fixture');
+const steps=Number(process.env.HERO_STEPS||1800);
+let rng=(0x8d124bbc^offset)>>>0,total=0;
+const rand=m=>{rng^=rng<<13;rng^=rng>>>17;rng^=rng<<5;return (rng>>>0)%m;};
+const profile={};
+for(let r=0;r<runs;r++){
+    const run=r+offset,level=useFixture?fixture():generated(run+1,1+(run%4)),h=init(n,level);
+    compare(n,h,level.map,'init '+run);
+    let pad=0,remain=0;
+    for(let t=0;t<steps;t++){
+        if(!remain--){
+            remain=rand(22)+1;pad=[0,H.PAD.LEFT,H.PAD.RIGHT,H.PAD.UP,H.PAD.DOWN][rand(5)];
+            if(rand(4)===0)pad|=H.PAD.A;if(rand(3)===0)pad|=H.PAD.B;if(rand(5)===0)pad|=H.PAD.DOWN;
+        }
+        const before=h.state,old={...h};
+        H.step(h,level.map,pad);const cycles=command(n,2,pad);
+        try{compare(n,h,level.map,run+':'+t+' pad '+pad);}catch(e){console.error('Before',old);throw e;}
+        const p=profile[before]??={count:0,sum:0,max:0};p.count++;p.sum+=cycles;p.max=Math.max(p.max,cycles);total++;
+    }
+    if((r+1)%10===0)console.log('Runs completed',r+1);
+}
+for(const p of Object.values(profile))p.mean=Math.round(p.sum/p.count);
+console.log(JSON.stringify({runs,offset,total,profile},null,2));
