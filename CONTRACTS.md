@@ -71,3 +71,10 @@ Game ROM files (worker levels): forth/forth/game*.fth, forth/game.sh, compiler/g
 Creatures on the NES (worker mobs): forth/forth/mobs*.fth, forth/mobs.sh, player/test/mobs.js, compiler/mobs-*.js. Light in dark levels (worker gen): forth/forth/light*.fth, forth/light.sh, player/test/light.js. Checks (worker gen): tools/check.js, tools/budget.json.
 
 Items on the NES (worker hero): forth/forth/item-*.fth, forth/item-game.sh, player/test/item-game.js. They use the words of items.fth (worker engine) and add the rules of reference/world.js.
+
+Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
+- $6830-$68DF, the unused end of the KIND plane, belongs to play while a level of the mines runs: creatures, and at $68DA-$68DD the random numbers of play (x, w), set by the game after the generator's draws. Levels of more than 49 rows (Olmec) will need another place.
+- Zero page $00-$3B is scratch during MOBS-STEP: it is the deep end of the data stack, so the caller is at most 34 cells deep.
+- For creatures OWIDTH/OHEIGHT hold cached cells, OXF the status, OTIMERL the counter, OFL bit 0 active, bit 3 known, OFACE 1 right, 0 left.
+- Types: $E0 jumping spider; $E1-$E6 giant spider, skeleton, ghost, sight, web ball, bullet.
+- MDIRTY is set to 1 after every change of a cell or push block.
