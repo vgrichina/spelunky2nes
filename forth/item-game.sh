@@ -4,7 +4,12 @@ set -eu
 cd "$(dirname "$0")/.."
 OUT=build/hero/item-game
 mkdir -p "$OUT"
-node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
+if test "${1:-}" = --committed; then
+  git show HEAD:forth/vm/6502.hex > "$OUT/vm.hex"
+else
+  cp "${H8_VM:-forth/vm/6502.hex}" "$OUT/vm.hex"
+fi
+node forth/tools/hex.js "$OUT/vm.hex" "$OUT/vm.bin" F000
 node forth/tools/test-art.js "$OUT"
 node reference/hero-tables.js "$OUT/hero-tables.fth" "$OUT/test-data.bin"
 node - "$OUT/test-data.bin" <<'NODE'
@@ -14,9 +19,14 @@ for(const [i,name] of ['rock','jar','goldNugget','emeraldBig','sapphireBig','rub
 fs.writeFileSync(p,data);
 NODE
 node - "$OUT" <<'NODE'
-const fs=require('fs'),p=process.argv[2],{THING}=require('./compiler/things'),{KIND}=require('./compiler/kinds');
+const fs=require('fs'),p=process.argv[2],{THING,things}=require('./compiler/things'),{KIND}=require('./compiler/kinds');
 let types='DECIMAL\n';for(const [name,n] of Object.entries(THING))types+=`${n} CONSTANT IT_${name.toUpperCase()}\n`;for(const [name,n] of Object.entries(KIND))types+=`${n} CONSTANT IK_${name.toUpperCase()}\n`;
-types+='HEX\nE0 CONSTANT IT_SPIDER\nE7 CONSTANT IT_GOLDCHUNK\nE8 CONSTANT IT_BOMB\nE9 CONSTANT IT_EXPLOSION\nEA CONSTANT IT_ROPETHROW\nEB CONSTANT IT_ROPEEND\nEC CONSTANT IT_ROPETOP\nED CONSTANT IT_ROPE\nEE CONSTANT IT_ARROW\nDECIMAL\n';fs.writeFileSync(p+'/item-types.fth',types);
+types+=`${things.length} CONSTANT IT_THING_COUNT\n`;
+const looks=JSON.parse(fs.readFileSync('build/art/mines/looks.json','utf8'));
+types+=`${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK\n${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK\n`;
+types+='HEX\nE0 CONSTANT IT_SPIDER\nE7 CONSTANT IT_GOLDCHUNK\nE8 CONSTANT IT_BOMB\nE9 CONSTANT IT_EXPLOSION\nEA CONSTANT IT_ROPETHROW\nEB CONSTANT IT_ROPEEND\nEC CONSTANT IT_ROPETOP\nED CONSTANT IT_ROPE\nEE CONSTANT IT_ARROW\nEF CONSTANT IT_EMERALD\nF0 CONSTANT IT_SAPPHIRE\nF1 CONSTANT IT_RUBY\nF2 CONSTANT IT_DIAMOND\nDECIMAL\n';
+types+=`CODE IG_CANONICAL\n  cmp #${things.length}\n  bcs done\n  tay\n  lda aliases,y\ndone: rts\naliases: .byte ${things.map(t=>things.find(u=>u.object===t.object).id).join(' ')}\nEND-CODE\n`;
+fs.writeFileSync(p+'/item-types.fth',types);
 // The shared linker currently emits one switchable bank. Create a release-only
 // variant with three bank segments and restoring far calls; leave the shared tool intact.
 let s=fs.readFileSync('forth/tools/cross.js','utf8');
@@ -62,29 +72,49 @@ if ! grep -Eq '(VARIABLE|CONSTANT) ITEM_EPOCH([[:space:]]|$)' "$SRC/objects.fth"
   printf '\nVARIABLE ITEM_EPOCH\n' >> "$OUT/item-types.fth"
 fi
 node - "$SRC" <<'SPLIT'
-const fs=require('fs'),p=process.argv[2],s=fs.readFileSync(p+'/items.fth','utf8'),i=s.indexOf('\\ Lifecycle primitives');
-if(i<0)throw Error('items module split marker missing');
-fs.writeFileSync(p+'/item-motion.fth',s.slice(0,i));fs.writeFileSync(p+'/item-lifecycle.fth','HEX\n'+s.slice(i));
+const fs=require('fs'),p=process.argv[2],{kindFlags}=require('./compiler/kinds');
+// The engine's arithmetic has grown. The standalone places it in the
+// calling item bank, with the same flags table in fixed ROM. The game can
+// use the engine worker's separately linked motion bank.
+fs.writeFileSync(p+'/item-kind-flags.fth','DECIMAL\nCODE IG_KIND_FLAGS\n  .byte '+Array.from(kindFlags).join(' ')+'\nEND-CODE\n');
+for(const f of ['collide','items'])fs.writeFileSync(p+'/'+f+'.fth',fs.readFileSync(p+'/'+f+'.fth','utf8').replace(/\$C540/g,'IG_KIND_FLAGS'));
+const s=fs.readFileSync(p+'/items.fth','utf8'),i=s.indexOf('\\ Lifecycle primitives'),j=s.indexOf('CODE ITEM_BOX'),m=s.indexOf('CODE ITEM_MOTION');
+if(i<0||j<0||j>=i)throw Error('items module split marker missing');
+const geometry=s.indexOf(': ITEM-STOP',i);
+if(geometry<0)throw Error('item lifecycle split marker missing');
+fs.writeFileSync(p+'/item-clock.fth',s.slice(0,j));fs.writeFileSync(p+'/item-motion.fth','HEX\n'+s.slice(j,m));fs.writeFileSync(p+'/item-motion-bank.fth','HEX\n'+s.slice(m,i));
+fs.writeFileSync(p+'/item-lifecycle-basic.fth','HEX\n'+s.slice(i,geometry));fs.writeFileSync(p+'/item-lifecycle.fth','HEX\n'+s.slice(geometry));
+const call=fs.readFileSync('forth/forth/item-call.fth','utf8');
+fs.writeFileSync(p+'/item-call.fth',call.replace(/(CODE IG_MOVE_NATIVE[^]*?)jsr SELECT_DATA/, '$1lda #$92\n  jsr IG_BANK'));
+const test=fs.readFileSync('forth/forth/item-test.fth','utf8'),k=test.indexOf(': IG-TEST-INIT');
+fs.writeFileSync(p+'/item-test-io.fth',test.slice(0,k));fs.writeFileSync(p+'/item-test-main.fth','DECIMAL\n'+test.slice(k));
 SPLIT
-node "$OUT/cross-items.js" --release --top "$SRC/item-motion.fth" --high "$SRC/engine.fth" --high "$F/item-test.fth" --high "$F/item-call.fth" \
-  --bank "$F/item-rules.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-mobs-test.fth" --bank3 "$F/item-actions.fth" --bank3 "$F/hero-actions.fth" \
-  forth/vm/6502.hex "$OUT/vm.bin" "$OUT/item-game.img" \
-  "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$SRC/item-motion.fth" "$SRC/item-lifecycle.fth" \
-  "$OUT/hero-tables.fth" "$F/hero.fth" "$F/item-call.fth" "$OUT/item-types.fth" \
-  "$F/item-rules.fth" "$F/item-native.fth" "$F/item-scan.fth" "$F/item-mobs-test.fth" "$F/item-actions.fth" "$F/hero-actions.fth" "$F/item-step.fth" "$F/item-dispatch.fth" "$F/item-test.fth"
+node "$OUT/cross-items.js" --release --top "$SRC/item-kind-flags.fth" --top "$SRC/item-motion.fth" --top "$F/item-profile.fth" --top "$SRC/item-test-main.fth" --high "$F/item-scan.fth" --high "$SRC/engine.fth" --high "$SRC/item-call.fth" --high "$SRC/item-test-io.fth" --high "$SRC/item-lifecycle-basic.fth" \
+  --bank "$SRC/item-clock.fth" --bank "$SRC/item-motion-bank.fth" --bank "$OUT/item-types.fth" --bank "$F/item-rules.fth" --bank "$F/item-impulse.fth" --bank2 "$F/item-loot.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-block-test.fth" --bank3 "$F/item-mobs-test.fth" --bank3 "$F/item-actions.fth" --bank3 "$F/item-debris.fth" --bank2 "$F/hero-actions.fth" \
+  "$OUT/vm.hex" "$OUT/vm.bin" "$OUT/item-game.img" \
+  "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/item-kind-flags.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$SRC/item-clock.fth" "$SRC/item-motion.fth" "$SRC/item-motion-bank.fth" "$SRC/item-lifecycle-basic.fth" "$SRC/item-lifecycle.fth" \
+  "$OUT/hero-tables.fth" "$F/hero.fth" "$SRC/item-call.fth" "$OUT/item-types.fth" "$F/item-profile.fth" \
+  "$F/item-rules.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$F/item-mobs-test.fth" "$F/item-block-test.fth" "$F/item-debris.fth" "$F/item-actions.fth" "$F/hero-actions.fth" "$F/item-loot.fth" "$F/item-step.fth" "$F/item-dispatch.fth" "$SRC/item-test-io.fth" "$SRC/item-test-main.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),p=process.argv[2],K8=8192;
 const sym=Object.fromEntries(fs.readFileSync(p+'/item-game.sym','utf8').trim().split('\n').map(s=>[s.slice(5),parseInt(s,16)]));
 const banks=[];
-for(const [suffix,number,vectors] of [['.bank',18,[[0x1ffa,'IG-INIT'],[0x1ffd,'IG-STEP']]],['.bank2',19,[[0x1ff7,'IG-SPECIAL-TICK'],[0x1ffa,'IG-ACTIONS'],[0x1ffd,'IG-POST-STEP']]]]){
+for(const [suffix,number,vectors] of [['.bank',18,[[0x1ff4,'IG_ACTION_PHASE'],[0x1ff7,'IG_MOTION_PHASE'],[0x1ffa,'IG-INIT'],[0x1ffd,'IG-STEP']]],['.bank2',19,[[0x1ff7,'IG-SPECIAL-TICK'],[0x1ffa,'IG-ACTIONS'],[0x1ffd,'IG-POST-STEP']]]]){
   const src=fs.readFileSync(p+'/item-game'+suffix),bank=Buffer.alloc(K8);if(src.length>vectors[0][0])throw Error('Item bank overflow: '+src.length);src.copy(bank);
   for(const [vector,entry] of vectors){const a=sym[entry];if(a<0xc000||a>=0xe000)throw Error(entry);bank.set([0x4c,a&255,a>>8],vector);}
   fs.writeFileSync(p+'/item-game-'+number+'.bin',bank);fs.unlinkSync(p+'/item-game'+suffix);banks.push(bank);
   console.log('Item bank '+number+':',src.length,'of',0x1ffa);
 }
-const third=fs.readFileSync(p+'/item-game.bank3');if(third.length>K8)throw Error('Item bank 20 overflow');
-const bank20=Buffer.alloc(K8);third.copy(bank20);fs.writeFileSync(p+'/item-game-20.bin',bank20);fs.unlinkSync(p+'/item-game.bank3');
+const third=fs.readFileSync(p+'/item-game.bank3');if(third.length>0x1ffa)throw Error('Item bank 20 overflow: '+third.length);
+const bank20=Buffer.alloc(K8);third.copy(bank20);
+for(const [vector,name] of [[0x1ffa,'IG_ROPE_CELL'],[0x1ffd,'IG-FLUSH-DEBRIS']]){
+  const a=sym[name];if(a<0xc000||a>=0xe000)throw Error(name);bank20.set([0x4c,a&255,a>>8],vector);
+}
+fs.writeFileSync(p+'/item-game-20.bin',bank20);fs.unlinkSync(p+'/item-game.bank3');
 console.log('Item bank 20:',third.length,'of',K8);
-const data=Buffer.alloc(18*K8);fs.readFileSync(p+'/test-data.bin').copy(data);banks[0].copy(data,15*K8);banks[1].copy(data,16*K8);bank20.copy(data,17*K8);fs.writeFileSync(p+'/item-game-data.bin',data);
+const data=Buffer.alloc(18*K8);fs.readFileSync(p+'/test-data.bin').copy(data);
+const traps=fs.readFileSync('build/mobs/mobs-16.bin');if(traps.length!==K8)throw Error('Trap bank 16 size');
+traps.copy(data,13*K8);fs.writeFileSync(p+'/mobs-16.bin',traps);
+banks[0].copy(data,15*K8);banks[1].copy(data,16*K8);bank20.copy(data,17*K8);fs.writeFileSync(p+'/item-game-data.bin',data);
 NODE
 node forth/tools/nes.js "$OUT/item-game.nes" "$OUT/vm.bin" "$OUT/item-game.img" "$OUT/test.chr" "$OUT/item-game-data.bin"

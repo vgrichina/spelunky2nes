@@ -1,5 +1,9 @@
 {
   "sound": 3000,
   "step-real": 54100,
-  "hero": 8800
+  "hero": 8675,
+  "light": 7500,
+  "mixed-late": 3,
+  "items-worst": 80000,
+  "creature": 950
 }

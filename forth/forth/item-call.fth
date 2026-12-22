@@ -76,6 +76,33 @@ CODE ITEM-GAME-STEP ( pad -- ) \ after HERO-STEP and FOLLOW
   pla
   jmp IG_BANK
 END-CODE
+CODE ITEM-GAME-ACTIONS ( pad -- ) \ before TRAPS-STEP
+  lda MAPPER_BANK
+  pha
+  lda #$92
+  jsr IG_BANK
+  jsr $DFF4
+  pla
+  jmp IG_BANK
+END-CODE
+CODE ITEM-GAME-MOTION \ after TRAPS-STEP
+  lda MAPPER_BANK
+  pha
+  lda #$92
+  jsr IG_BANK
+  jsr $DFF7
+  pla
+  jmp IG_BANK
+END-CODE
+CODE ITEM-ROPE-CELL ( col row -- mask )
+  lda MAPPER_BANK
+  pha
+  lda #$94
+  jsr IG_BANK
+  jsr $DFFA
+  pla
+  jmp IG_BANK
+END-CODE
 \ Engine primitives that inspect the KIND/LOOK data bank must switch from
 \ fixed code, so their return address never points into the wrong bank.
 VARIABLE IG_SAVED_BANK
@@ -150,7 +177,14 @@ CODE IG_POST_NATIVE
   lda #$92
   jmp IG_BANK
 END-CODE
-CODE IG-POINT ( x y -- solid )
+CODE IG_FLUSH_NATIVE
+  lda #$94
+  jsr IG_BANK
+  jsr $DFFD
+  lda #$92
+  jmp IG_BANK
+END-CODE
+CODE IG_POINT_STACK ( x y -- solid )
   stx XS
   lda MAPPER_BANK
   pha
@@ -212,6 +246,7 @@ result: sta IG_R
   sta 1,x
   rts
 END-CODE
+: IG-POINT IG_POINT_STACK ;
 CODE IG-ROUND-PIXELS ( velocity -- pixels )
   lda 0,x
   clc

@@ -66,8 +66,11 @@ function createWorld(level=1,seed=1,options={}){
     const objects=[],roll=rng(seed,level);
     // Advance through generation rolls so gameplay continues the same random stream.
     for(let i=0;i<(data.rolls||0);i++)roll(1);
-    let nextId=1,previousPad=0,blastBudget=2,debrisBudget=4;
+    let nextId=1,previousPad=0,blastBudget=2,debrisBudget=2;
     const debris=[];
+    // Deployed rope parts share one live slot. Dead records normally retain
+    // their slots until the end of the step; detonation reuses the bomb slot.
+    const freeSlot=()=>objects.filter(o=>!o.replaced&&!['rope','ropeEnd','pushBlock','arrowTrap'].includes(o.type)&&o.category!=='decoration').length<64;
     const progress=options.progress||options.state||{};
     const area=Math.min(4,(level-1)>>2),goldCells=new Uint8Array(kind.length);
     for(const o of data.objects||[])if(o.o==='oBrick'&&(o.sprite==='sBrickGold'||o.sprite==='sBrickGoldBig')){
@@ -79,6 +82,7 @@ function createWorld(level=1,seed=1,options={}){
         pendingMoney:0,collectCounter:0,xmoney:0,favor:progress.favor??0,kaliGift:progress.kaliGift??0,kaliPunish:progress.kaliPunish??0,bloodLevel:progress.bloodLevel??0,
         arrows:progress.arrows??0,weaponCooldown:0,bowArmed:false,bowStrength:0,bombArrowFuse:0,
         stats:{itemsBought:0,itemsStolen:0,diceGamesPlayed:0,diceGamesWon:0,diceGamesLost:0,kissesBought:0,kills:0,damselsSaved:0,damselsKilled:0,idolsGrabbed:0,idolsConverted:0,moneyCollected:0,sacrifices:0,...progress.stats},message:'',messageTimer:0};
+    Object.defineProperty(world,'waitingLoot',{get:()=>debris.map(entry=>entry.slice())});
     function spawn(type,x,y,props={}){
         const heavy=['goldIdol','chest','lockedChest','crate','flareCrate','damsel','ball','lampItem','lampRedItem'].includes(type);
         const item={id:nextId++,type,x,y,vx:0,vy:0,half:heavy?7:4,top:heavy?8:4,bottom:heavy?8:4,
@@ -200,19 +204,23 @@ function createWorld(level=1,seed=1,options={}){
     function spawnLoot(type,x,y,vx=0,vy=0){
         return spawn(type,x,y,{vx:F(vx),vy:F(vy),category:values[type]?'treasure':'item'});
     }
-    function scatterDebris(type,x,y,vx,vy){
+    function queueLoot(type,x,y,vx=0,vy=0){
         debris.push([type,x,y,vx,vy]);
         flushDebris();
     }
     function flushDebris(){
-        while(debrisBudget&&debris.length){debrisBudget--;spawnLoot(...debris.shift());}
+        while(debrisBudget&&debris.length&&freeSlot()){debrisBudget--;spawnLoot(...debris.shift());}
     }
-    function scatter(type,o){return spawnLoot(type,o.x,o.y,roll(4)-roll(4),-2);}
+    function scatter(type,o){
+        const vx=roll(4)-roll(4);
+        if(type==='bomb'||C.has(type))return freeSlot()?spawnLoot(type,o.x,o.y,vx,-2):null;
+        queueLoot(type,o.x,o.y,vx,-2);
+    }
     function openChest(o){
         if(o.open)return;
         o.open=true;
         // oPlayer1.gml:832-878.
-        if(roll(12)===0&&level>0){scatter('bomb',o).fuse=40;return;}
+        if(roll(12)===0&&level>0){const bomb=scatter('bomb',o);if(bomb)bomb.fuse=40;return;}
         const n=3+roll(2);
         for(let i=0;i<n;i++)scatter(gem[roll(3)],o);
         if(roll(4)===0)scatter(gem[roll(3)]+'Big',o);
@@ -221,7 +229,7 @@ function createWorld(level=1,seed=1,options={}){
         // oPlayer1.gml:883-917: ordered conditional draws.
         const type=o.extra&&things[o.extra]?things[o.extra].object.slice(1).replace(/^./,x=>x.toLowerCase()):
             crateOdds.find(([n])=>roll(n)===0)?.[1]||'bombBag';
-        spawnLoot(type,o.x,o.y);remove(o);
+        queueLoot(type,o.x,o.y);remove(o);
     }
     function breakJar(o){
         if(o.dead)return;
@@ -233,7 +241,7 @@ function createWorld(level=1,seed=1,options={}){
         remove(o);
     }
     function detonate(o){
-        remove(o);spawn('explosion',o.x,o.y,{static:true,frame:0,hit:new Set(),half:12,top:12,bottom:12});
+        remove(o);o.replaced=true;spawn('explosion',o.x,o.y,{static:true,frame:0,hit:new Set(),half:12,top:12,bottom:12});
     }
     function damage(o,amount,source='whip',x=h.x){
         if(o.type==='jar')breakJar(o);
@@ -249,7 +257,7 @@ function createWorld(level=1,seed=1,options={}){
         }
         for(const o of objects){
             if(o.type==='arrowTrap'&&o.c===c&&o.r===r&&!o.dead){
-                if(!o.fired)spawnLoot('arrow',o.x+8,o.y+8);
+                if(!o.fired)queueLoot('arrow',o.x+8,o.y+8);
                 remove(o);
             }
             if(!o.dead&&(o.type==='lamp'||o.type==='lampRed')&&o.x===c*16&&o.y===(r+1)*16){
@@ -260,7 +268,7 @@ function createWorld(level=1,seed=1,options={}){
         const gold=goldCells[i];goldCells[i]=0;
         if(gold){
             // oBrick destroy: three chunks; large gold also yields a nugget.
-            for(let j=0;j<(gold===2?4:3);j++)scatterDebris(j===3?'goldNugget':'goldChunk',
+            for(let j=0;j<(gold===2?4:3);j++)queueLoot(j===3?'goldNugget':'goldChunk',
                 c*16+8+roll(5)-roll(5),r*16+8+roll(5)-roll(5),roll(4)-roll(4),2+roll(3));
         }
         if(kind[i-cols]===KIND.spikes)setKind(c,r-1,KIND.empty);
@@ -342,6 +350,7 @@ function createWorld(level=1,seed=1,options={}){
     function useBomb(pad){
         if(world.bombs<1||h.whipping)return;
         if(world.bowArmed){if(!world.bombArrowFuse){world.bombs--;world.bombArrowFuse=80;}return;}
+        if(!freeSlot())return;
         let vx=h.vx+F(h.facing*8),vy=F(pad&UP?-9:-3);
         if(pad&DOWN){vy=F(3);if(H.ground(h))vx=Math.round(vx*0.1);}
         spawn('bomb',h.x,h.y,{vx,vy,fuse:120,safe:10,sticky:!!world.equipment.paste});world.bombs--;
@@ -355,7 +364,7 @@ function createWorld(level=1,seed=1,options={}){
         spawn('ropeTop',x,o.y,{static:true});
     }
     function useRope(pad){
-        if(world.ropes<1||h.whipping)return;
+        if(world.ropes<1||h.whipping||!freeSlot())return;
         if(!(pad&DOWN)&&map.point(h.x,h.y-9))return;
         const o=spawn('ropeThrow',h.x+(pad&DOWN?h.facing*16:0),h.y,{vy:F(-12)});
         if(pad&DOWN){deployRope(o);if(o.dead)return;}
@@ -477,7 +486,7 @@ function createWorld(level=1,seed=1,options={}){
         const beam={x:o.facing>0?x:x-gap+1,y:o.y,w:gap,h:16};
         const trigger=[h,...objects].some(p=>p!==o&&!p.dead&&p.type!=='sight'&&(p.vx||p.vy)&&overlaps(bounds(p),beam));
         if(trigger){
-            o.fired=true;spawn('arrow',o.x+(o.facing>0?18:-2),o.y+4,{vx:F(o.facing*8)});
+            o.fired=true;if(freeSlot())spawn('arrow',o.x+(o.facing>0?18:-2),o.y+4,{vx:F(o.facing*8)});
         }
     }
     function kissPrice(){return 10000+5000*(level-2);}
@@ -770,7 +779,7 @@ function createWorld(level=1,seed=1,options={}){
         if(pressed&START)world.paused=!world.paused;
         if(world.paused||world.exited)return world;
         world.time++;world.changes.length=0;if(world.messageTimer>0)world.messageTimer--;
-        blastBudget=2;debrisBudget=4;flushDebris();
+        blastBudget=2;debrisBudget=2;flushDebris();
         if(world.weaponCooldown>0)world.weaponCooldown--;
         if(level>1&&!h.dead&&!world.equipment.crown){
             if(world.time>3600)world.ghostWarning=true;

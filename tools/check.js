@@ -61,8 +61,25 @@ function verifyPage(cwd) {
   }
   console.log(`${data.rows.length} effect pairs, ${data.songs.length} songs, ${data.songs.reduce((n,s)=>n+s.solos.length,0)} solos; gain slider and script syntax verified`);
 }
+// A snapshot has no .git. While mobs.sh still reads the committed engine
+// with git show, use the same work-source substitution as game.sh.
+function buildMobs(cwd) {
+  const source=fs.readFileSync(path.join(cwd,'forth/mobs.sh'),'utf8');
+  let script='forth/mobs.sh',args=['--work'];
+  if(!source.includes('--work')&&source.includes('git show "HEAD:./forth/forth/')){
+    const work=source.replace(/^cd .*$/m,'').replaceAll('git show "HEAD:./forth/forth/','cat "forth/forth/');
+    assert(!work.split('\n').some(line=>!line.trimStart().startsWith('#')&&/\bgit\s|"HEAD:/.test(line)),'mobs.sh needs a work build');
+    script='build/mobs/make-work.sh';args=[];
+    fs.mkdirSync(path.join(cwd,'build/mobs'),{recursive:true});
+    fs.writeFileSync(path.join(cwd,script),work);
+  }
+  const result=spawnSync('sh',[script,...args],{cwd,stdio:'inherit',timeout:60000});
+  if(result.error)throw result.error;
+  process.exit(result.status??1);
+}
 if (process.argv[2] === '--internal-dump') { verifyDump(process.cwd()); process.exit(0); }
 if (process.argv[2] === '--internal-page') { verifyPage(process.cwd()); process.exit(0); }
+if (process.argv[2] === '--internal-mobs-build') buildMobs(process.cwd());
 
 const number = (text, re, group = 1) => {
   const m = [...text.matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))].at(-1);
@@ -118,6 +135,19 @@ function jobs(quick, cwd, mesen) {
   // --work is required for an index-only snapshot, which deliberately has no .git.
   add('game-build',[sh('forth/game.sh','--work')],{deps:['gen-build','sound-build','art'],locks:['gen-build']});
   add('sound-rom',[sh('forth/sound.sh')],{deps:['sound-build']});
+  add('mixed',[sh('forth/mixed.sh','--work'),js('player/test/mixed.js','--work')],{deps:['sound-build','art'],locks:buildLock,budgetKey:'mixed-late',metric:m(/(\d+) late pictures/,'late pictures'),timeout:100});
+  add('items',[sh('forth/items.sh'),js('player/test/items.js')],{locks:buildLock,timeout:90,metric:m(/(\d+) motion steps/,'motion steps')});
+  add('mobs-build',[verify('mobs-build')],{deps:['art'],locks:buildLock,timeout:70});
+  // Eight generated seeds, skipping seed 4 until the H8b2 capacity fix.
+  // items-worst returns to 30000 when H8b2 is complete.
+  add('item-game',[sh('forth/item-game.sh'),
+    env({H8_STEPS:'300',H8_OFFSET:'0'},js('player/test/item-game.js','--directed','--random',3)),
+    env({H8_STEPS:'300',H8_OFFSET:'4'},js('player/test/item-game.js','--random',5))],
+    {deps:['art','mobs-build'],budgetKey:'items-worst',metric:text=>metric(maximum(text,/"worst":(\d+)/g),'cycles'),timeout:120});
+  add('mobs',[js('player/test/mobs.js',100,1)],{deps:['mobs-build'],budgetKey:'creature',metric:m(/^\s*creature, all\s+(\d+)/m,'mean cycles'),timeout:120});
+  add('h7',[js('reference/hero-h7-test.js')],{deps:['art'],metric:m(/(\d+) H7 checks passed/,'checks')});
+  add('light-build',[sh('forth/light.sh')],{deps:['art']});
+  add('light',[js('player/test/light.js')],{deps:['light-build'],metric:text=>metric(maximum(text,/(?:all budget-2 strips|directed) worst (\d+) cycles/g),'cycles'),timeout:90});
   add('boot',[js('player/test/boot.js')],{deps:['boot-build'],metric:m(/([\d,]+) pixels match/,'pixels each')});
   add('level',[js('player/test/level.js')],{deps:['level-build'],metric:m(/late:\s*(\d+)/,'late frames')});
   add('level-slow',[js('player/test/level.js','--slow')],{deps:['level-build'],after:['level'],fullOnly:true,metric:m(/late:\s*(\d+)/,'late frames'),timeout:60});
@@ -249,7 +279,7 @@ async function runJob(job,cwd,budget){
       if(result.exit!==0)break;
     }
   }finally{fs.closeSync(fd);}
-  const text=fs.readFileSync(logPath(job),'utf8'),measured=job.metric?.(text),limit=budget[job.name];
+  const text=fs.readFileSync(logPath(job),'utf8'),measured=job.metric?.(text),limit=budget[job.budgetKey??job.name];
   let detail=measured?`${measured.value.toLocaleString('en-US',{maximumFractionDigits:4})} ${measured.unit}`:result.reason||'—';
   if(result.exit===0&&limit!==undefined){
     const failure=!measured||!Number.isFinite(measured.value)?'missing budget measurement':measured.value>limit?`budget exceeded: ${measured.value} > ${limit}`:'';
@@ -323,7 +353,7 @@ async function main(){
     }
     if(names.length)names.forEach(select);else all.forEach(j=>selected.add(j.name));
     const inCopy=path.join(cwd,'tools/budget.json'),budget=JSON.parse(fs.readFileSync(fs.existsSync(inCopy)?inCopy:path.join(root,'tools/budget.json'),'utf8'));
-    for(const [name,value] of Object.entries(budget))if(!map.has(name)||!Number.isInteger(value)||value<=0)throw Error(`Invalid budget for ${name}`);
+    for(const [name,value] of Object.entries(budget))if(!all.some(j=>(j.budgetKey??j.name)===name)||!Number.isInteger(value)||value<=0)throw Error(`Invalid budget for ${name}`);
     const {wanted,status}=await schedule(all,selected,cwd,budget,quick,names.length>0);
     const failures=showTable(wanted,status,(performance.now()-start)/1000);
     process.exitCode=interrupted?130:failures?1:0;

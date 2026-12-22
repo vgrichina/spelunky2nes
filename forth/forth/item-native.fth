@@ -224,91 +224,6 @@ low: sta IG_X0+1,x
   ldx IG_TMP
   rts
 END-CODE
-CODE IG_BOX_CANDIDATE \ X=slot, A=exact overlap or 0; preserves slot
-  lda OXL,x
-  cmp IG_X0
-  lda OXH,x
-  sbc IG_X0+1
-  bcc no
-  lda OXL,x
-  cmp IG_Y0
-  lda OXH,x
-  sbc IG_Y0+1
-  bcs no
-  lda OYL,x
-  cmp IG_X1
-  lda OYH,x
-  sbc IG_X1+1
-  bcc no
-  lda OYL,x
-  cmp IG_Y1
-  lda OYH,x
-  sbc IG_Y1+1
-  bcs no
-  stx IG_R
-  lda #$FC
-  sta ITEM_OFFSET
-  sta ITEM_OFFSET+1
-  lda OTYPE,x
-  cmp #IT_JAR
-  bne chunk
-  lda #$FA
-  sta ITEM_OFFSET+1
-  bne box
-chunk: cmp #IT_GOLDCHUNK
-  bne explosion
-  lda #$FE
-  bne both
-explosion: cmp #IT_EXPLOSION
-  bne box
-  lda #$F4
-both: sta ITEM_OFFSET
-  sta ITEM_OFFSET+1
-box: jsr ITEM_BOX
-  jsr BOX_TOUCH
-  ldx IG_R
-  rts
-no: lda #0
-  rts
-END-CODE
-\ Find the next hit in creation order. BOX2/SIZE2 are the blast frame.
-CODE IG-NEXT-BLAST ( -- slot|-1 )
-  stx IG_TMP
-loop: ldy IG_J
-  cpy IG_LOOT
-  bcs none
-  inc IG_J
-  ldx IG_ORDER,y
-  cpx IG_SLOT
-  beq loop
-  lda OTYPE,x
-  beq loop
-  cmp #IT_EXPLOSION
-  beq loop
-  lda OSTATUS,x
-  and #$88
-  bne loop
-  lda OHP,x
-  and IG_BLAST_BIT
-  bne loop
-  jsr IG_BOX_CANDIDATE
-  cmp #0
-  beq loop
-  lda OHP,x
-  ora IG_BLAST_BIT
-  sta OHP,x
-  txa
-  ldy #0
-  beq result
-none: lda #$FF
-  tay
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
-END-CODE
 CODE IG-NEXT-WHIP ( -- slot|-1 )
   stx IG_TMP
 loop: ldy IG_J
@@ -341,7 +256,49 @@ result: ldx IG_TMP
   sty 1,x
   rts
 END-CODE
-CODE IG-NEXT-TREASURE ( -- slot|-1 )
+\ X=slot, Y=exclusive vertical distance, A=1 if near the hero.
+CODE IG_NEAR_CANDIDATE
+  sty IG_R+1
+  lda OXL,x
+  sec
+  sbc H_X
+  sta IG_R
+  lda OXH,x
+  sbc H_X+1
+  beq xpos
+  cmp #$FF
+  bne no
+  lda #0
+  sec
+  sbc IG_R
+  bcc xbound
+  bcs no
+xpos: lda IG_R
+xbound: cmp #13
+  bcs no
+  lda OYL,x
+  sec
+  sbc H_Y
+  sta IG_R
+  lda OYH,x
+  sbc H_Y+1
+  beq ypos
+  cmp #$FF
+  bne no
+  lda #0
+  sec
+  sbc IG_R
+  bcc ybound
+  bcs no
+ypos: lda IG_R
+ybound: cmp IG_R+1
+  bcs no
+  lda #1
+  rts
+no: lda #0
+  rts
+END-CODE
+CODE IG-NEXT-PICK ( -- slot|-1 )
   stx IG_TMP
 loop: ldy IG_J
   cpy IG_COUNT
@@ -349,20 +306,31 @@ loop: ldy IG_J
   inc IG_J
   ldx IG_ORDER,y
   lda OSTATUS,x
-  bmi loop
+  and #$88
+  bne loop
   lda OHOLDER,x
   bne loop
   lda OTYPE,x
-  cmp #IT_GOLDCHUNK
-  beq box
-  cmp #IT_GOLDNUGGET
-  beq box
-  cmp #IT_GOLDBAR
-  bcc loop
-  cmp #IT_RUBYBIG+1
-  bcs loop
-box: jsr IG_BOX_CANDIDATE
-  cmp #0
+  cmp #IT_ROCK
+  beq near
+  cmp #IT_JAR
+  beq near
+  cmp #IT_SKULL
+  beq near
+  cmp #IT_BOMB
+  beq near
+  cmp #IT_ARROW
+  bne other
+  lda OFRAME,x
+  bne loop
+  beq near
+other:
+  cmp #IT_CRATE
+  beq near
+  cmp #IT_CHEST
+  bne loop
+near: ldy #11
+  jsr IG_NEAR_CANDIDATE
   beq loop
   txa
   ldy #0
@@ -376,9 +344,10 @@ result: ldx IG_TMP
   sty 1,x
   rts
 END-CODE
-\ Exact near bounds for the pickup candidate, before testing its map cell.
-CODE IG-NEXT-PICK ( -- slot|-1 )
+CODE IG-FIND-OPEN ( -- slot|-1 )
   stx IG_TMP
+  lda #0
+  sta IG_J
 loop: ldy IG_J
   cpy IG_COUNT
   bcs none
@@ -386,51 +355,16 @@ loop: ldy IG_J
   ldx IG_ORDER,y
   lda OSTATUS,x
   bmi loop
-  lda OHOLDER,x
-  bne loop
   lda OTYPE,x
-  cmp #IT_ROCK
-  beq xdist
-  cmp #IT_JAR
-  beq xdist
-  cmp #IT_SKULL
-  beq xdist
-  cmp #IT_BOMB
+  cmp #IT_CRATE
+  beq near
+  cmp #IT_CHEST
   bne loop
-xdist: lda OXL,x
-  sec
-  sbc H_X
-  sta IG_R
-  lda OXH,x
-  sbc H_X+1
-  beq xpos
-  cmp #$FF
+  lda OFRAME,x
   bne loop
-  lda #0
-  sec
-  sbc IG_R
-  bcc xbound
-  bcs loop
-xpos: lda IG_R
-xbound: cmp #13
-  bcs loop
-  lda OYL,x
-  sec
-  sbc H_Y
-  sta IG_R
-  lda OYH,x
-  sbc H_Y+1
-  beq ypos
-  cmp #$FF
-  bne loop
-  lda #0
-  sec
-  sbc IG_R
-  bcc ybound
-  bcs loop
-ypos: lda IG_R
-ybound: cmp #11
-  bcs loop
+near: ldy #13
+  jsr IG_NEAR_CANDIDATE
+  beq loop
   txa
   ldy #0
   beq result
@@ -472,6 +406,111 @@ result: ldx IG_TMP
   dex
   sta 0,x
   sty 1,x
+  rts
+END-CODE
+\ Geometry for background rope overlays. Bit 0/1 is body in the upper/lower
+\ 8-pixel half-cell, bit 2/3 is the cap. Off-grid ropes yield no mask.
+CODE IG_ROPE_HALF
+  lda IG_SPEED+1
+  bne absent
+  lda IG_SPEED
+  cmp IG_VY
+  bcc covered
+  bne absent
+covered: cmp #0
+  beq cap
+  lda #1
+  rts
+cap: lda #4
+  rts
+absent: lda #0
+  rts
+END-CODE
+CODE IG_ROPE_CELL ( col row -- mask )
+  stx IG_TMP
+  lda #0
+  sta IG_R
+  sta IG_X+1
+  sta IG_Y+1
+  sta IG_J
+  lda H_ROPECOUNT
+  beq done
+  lda 2,x
+  .rep 4
+  asl a
+  rol IG_X+1
+  .end
+  ora #8
+  sta IG_X
+  lda 0,x
+  .rep 4
+  asl a
+  rol IG_Y+1
+  .end
+  ora #4
+  sta IG_Y
+loop: ldy IG_J
+  cpy IG_COUNT
+  bcs done
+  inc IG_J
+  ldx IG_ORDER,y
+  lda OTYPE,x
+  cmp #IT_ROPEEND
+  beq rope
+  cmp #IT_ROPE
+  bne loop
+rope: lda OSTATUS,x
+  bmi loop
+  lda OXL,x
+  cmp IG_X
+  bne loop
+  lda OXH,x
+  cmp IG_X+1
+  bne loop
+  lda OYL,x
+  and #7
+  cmp #4
+  bne loop
+  lda OFRAME,x
+  asl a
+  asl a
+  asl a
+  sta IG_VY
+  lda OYL,x
+  sec
+  sbc IG_VY
+  sta IG_VX
+  lda OYH,x
+  sbc #0
+  sta IG_VX+1
+  lda IG_Y
+  sec
+  sbc IG_VX
+  sta IG_SPEED
+  lda IG_Y+1
+  sbc IG_VX+1
+  sta IG_SPEED+1
+  jsr IG_ROPE_HALF
+  ora IG_R
+  sta IG_R
+  lda IG_SPEED
+  clc
+  adc #8
+  sta IG_SPEED
+  bcc lower
+  inc IG_SPEED+1
+lower: jsr IG_ROPE_HALF
+  asl a
+  ora IG_R
+  sta IG_R
+  jmp loop
+done: ldx IG_TMP
+  inx
+  inx
+  lda IG_R
+  sta 0,x
+  lda #0
+  sta 1,x
   rts
 END-CODE
 DECIMAL

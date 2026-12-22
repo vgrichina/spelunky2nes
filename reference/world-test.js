@@ -48,7 +48,8 @@ test('gold brick debris is queued without losing loot',()=>{
     const w=fresh();for(const o of w.objects.slice())w.remove(o);
     for(const c of [20,21]){w.setKind(c,8,KIND.brick);w.goldCells[8*w.cols+c]=2;w.breakCell(c,8);}
     const loot=()=>w.objects.filter(o=>!o.dead&&(o.type==='goldChunk'||o.type==='goldNugget'));
-    assert.equal(loot().length,4);w.step();assert.equal(loot().length,8);
+    assert.equal(loot().length,2);w.step();assert.equal(loot().length,4);
+    w.step();assert.equal(loot().length,6);w.step();assert.equal(loot().length,8);
 });
 test('rope rises and grows',()=>{
     const w=fresh();at(w,72,152);w.step(SELECT|A);assert.equal(w.ropes,3);

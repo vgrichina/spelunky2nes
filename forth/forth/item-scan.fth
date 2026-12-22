@@ -30,11 +30,17 @@ cell: clc
   bcc next
   ldy #0
   lda (PTR),y
+  sta IG_SCAN_KIND
   tay
   lda $C540,y
   and #$22
   beq next
   sta IG_R
+  jsr LOOK_PTR
+  ldy #0
+  lda (PTR),y
+  sta IG_SIDE
+  lda IG_R
   and #2
   beq flags
   ldy IG_ROW

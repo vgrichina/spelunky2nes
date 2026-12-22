@@ -1,21 +1,20 @@
 #!/usr/bin/env node
-// H8a cartridge vs the frozen reference. Compare at the step boundary.
-// The initial milestone projects generated mines to its item types, excluding
-// H8b-H8d behavior and disabling creature AI, without modifying world.js.
+// Cartridge vs the frozen reference. Compare at the step boundary.
+// Project generated mines to H8a/b item types and disable creature AI.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const createNes=require('../nes'),W=require('../../reference/world'),H=require('../../reference/hero'),C=require('../../reference/creatures');
 const {generate}=require('../../reference/gen'),{THING,things}=require('../../compiler/things'),{KIND}=require('../../compiler/kinds');
 const dir=path.resolve(__dirname,'../../build/hero/item-game');
 const rom=fs.readFileSync(path.join(dir,'item-game.nes'));
 const sym=Object.fromEntries(fs.readFileSync(path.join(dir,'item-game.sym'),'utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
-const profiling=process.argv.includes('--profile')||process.argv.includes('--profile-load'),dearest=[];
+const profiling=process.argv.includes('--profile')||process.argv.includes('--profile-load')||process.argv.includes('--profile-gold')||process.argv.includes('--profile-money'),dearest=[];
 // Exclusive CPU cycles, including native instructions and cross-bank stubs.
 // Use physical ROM addresses so words in banks 18 and 19 are distinct.
 function wordProfile(){
     const entries=fs.readFileSync(path.join(dir,'item-game.mlb'),'utf8').split('\n').filter(s=>s.startsWith('NesPrgRom:')).map(s=>{
         const [,address,,name]=s.split(':');return [parseInt(address,16),name];
     });
-    const vm=fs.readFileSync(path.resolve(__dirname,'../../forth/vm/6502.hex'),'utf8');
+    const vm=fs.readFileSync(path.join(dir,'vm.hex'),'utf8');
     for(const m of vm.matchAll(/# (F[0-9A-F]{3}) [0-9A-F]{2} (\S+)/g))entries.push([parseInt(m[1],16)-0x8000,'VM '+m[2]]);
     entries.push([0x7000,'VM dispatch'],[0x7000+fs.statSync(path.join(dir,'vm.bin')).size,'VM tail']);
     const labels=new Map(entries);
@@ -30,15 +29,16 @@ function wordProfile(){
     const stats={};return {stats,step(n){
         const pc=n.state.pc,bank=read(n,sym.MAPPER_BANK)&127;
         const a=pc>=0xc000&&pc<0xe000?bank*8192+pc-0xc000:pc-0x8000;
-        const key=lookup[a]||'other',entry=stats[key]??={count:0,cycles:0};
+        const key=bank===16&&pc>=0xc000&&pc<0xe000?'TRAPS bank 16':lookup[a]||'other',entry=stats[key]??={count:0,cycles:0};
         if(starts.has(a))entry.count++;
         const before=n.cycles;n.instruction();entry.cycles+=Math.round(n.cycles-before);
     }};
 }
 const {A,B,DOWN,UP,LEFT,RIGHT,SELECT}=H.PAD,F=H.math.scalar;
-const runtime={spider:0xe0,goldChunk:0xe7,bomb:0xe8,explosion:0xe9,ropeThrow:0xea,ropeEnd:0xeb,ropeTop:0xec,rope:0xed};
+const runtime={spider:0xe0,goldChunk:0xe7,bomb:0xe8,explosion:0xe9,ropeThrow:0xea,ropeEnd:0xeb,ropeTop:0xec,rope:0xed,arrow:0xee,emerald:0xef,sapphire:0xf0,ruby:0xf1,diamond:0xf2};
 const typeId=type=>runtime[type]??THING[type];
 const typeName=id=>Object.keys(runtime).find(k=>runtime[k]===id)||things[id]?.object?.slice(1).replace(/^./,c=>c.toLowerCase());
+const itemObjects=w=>w.objects.filter(o=>o.type!=='pushBlock'&&o.type!=='arrowTrap');
 const fields={x:'H_X',y:'H_Y',vx:'H_VX',vy:'H_VY',ax:'H_AX',ay:'H_AY',state:'H_STATE',previousState:'H_PREVSTATE',facing:'H_FACE',half:'H_HALF',top:'H_TOP',limit:'H_LIMIT',gravity:'H_GRAV',jumpTime:'H_JTIME',released:'H_RELEASED',ladderTimer:'H_LADDER',hangCount:'H_HANG',runHeld:'H_RUNHELD',leftHeld:'H_LEFTHELD',rightHeld:'H_RIGHTHELD',pad:'H_PAD',time:'H_TIME',hp:'H_HP',stunTimer:'H_STIMER',stunned:'H_STUN',dead:'H_DEAD',bounced:'H_BOUNCED',fallTimer:'H_FALL',wallHurt:'H_WALLHURT',pushTimer:'H_PUSH',duckFrames:'H_DUCKFRAMES',whipping:'H_WHIPPING',cantJump:'H_CANTJUMP',invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER'};
 const flags=new Set(['released','stunned','dead','bounced','whipping']);
 const signed=v=>v&0x8000?v-65536:v;
@@ -50,18 +50,20 @@ function getField(n,name,s){return read(n,sym[name]+s);}
 function putField(n,name,s,v){write(n,sym[name]+s,v);}
 function fieldWord(n,name,s){return signed(getField(n,name,s)|read(n,sym[name]+s+64)<<8);}
 function setFieldWord(n,name,s,v){putField(n,name,s,v);write(n,sym[name]+s+64,v>>8);}
-let measure=0,startCycles=null,cycles=[];
+let measure=0,trapCycles=0,trapStart=null,startCycles=null,cycles=[],itemCycles=[],initialization=[];
 function fresh(){
-    const n=createNes(rom,{fast:true,watch:[sym['ITEM-GAME-STEP'],sym['WAKE-REST']],onExec(pc){
-        if(pc===sym['ITEM-GAME-STEP'])startCycles=n.cycles;
-        else if(startCycles!==null){measure=Math.round(n.cycles-startCycles);startCycles=null;}
+    const n=createNes(rom,{fast:true,watch:[sym['ITEM-GAME-ACTIONS'],sym.IG_TEST_TRAPS_STEP,sym['ITEM-GAME-MOTION'],sym['WAKE-REST']],onExec(pc){
+        if(pc===sym['ITEM-GAME-ACTIONS']){startCycles=n.cycles;trapCycles=0;}
+        else if(pc===sym.IG_TEST_TRAPS_STEP&&startCycles!==null)trapStart=n.cycles;
+        else if(pc===sym['ITEM-GAME-MOTION']&&trapStart!==null){trapCycles=Math.round(n.cycles-trapStart);trapStart=null;}
+        else if(pc===sym['WAKE-REST']&&startCycles!==null){measure=Math.round(n.cycles-startCycles);startCycles=null;}
     }});
     for(let i=0;i<6&&word(n,'DATA_BANK')!==0x82;i++)n.frame();n.frame();return n;
 }
 function command(n,op,pad=0,profile=null){
     put(n,'IG_TEST_PAD',pad);const done=word(n,'IG_TEST_DONE'),begin=n.cycles;put(n,'IG_TEST_OP',op);
     let count=0;while(word(n,'IG_TEST_DONE')===done){
-        if(profile&&(n.state.pc===sym['ITEM-GAME-STEP']||startCycles!==null&&n.state.pc!==sym['WAKE-REST']))profile.step(n);
+        if(profile&&(n.state.pc===sym['ITEM-GAME-ACTIONS']||startCycles!==null&&n.state.pc!==sym['WAKE-REST']))profile.step(n);
         else n.instruction();
         if(++count>500000)throw Error('item mailbox timeout '+JSON.stringify(n.state));
     }
@@ -77,41 +79,91 @@ function init(n,w,data){
     put(n,'IG_TEST_X',w.hero.x);put(n,'IG_TEST_Y',w.hero.y);command(n,1);
     for(const [key,name] of Object.entries(fields))put(n,name,Number(w.hero[key]));
     let [x,r]=rngState(w.seed,w.level,data.rolls||0);put(n,'IG_RANDOM',x);write(n,sym.IG_RANDOM+2,r);write(n,sym.IG_RANDOM+3,r>>8);
-    w.objects.forEach((o,s)=>{assert.ok(s<64);const type=typeId(o.type);assert.ok(type,o.type);putField(n,'OTYPE',s,type);putField(n,'OFL',s,1);putField(n,'OSOURCE',s,255);
+    const items=itemObjects(w);
+    items.forEach((o,s)=>{assert.ok(s<64);const type=typeId(o.type);assert.ok(type,o.type);putField(n,'OTYPE',s,type);putField(n,'OFL',s,1|(o.buried?32:0));putField(n,'OSOURCE',s,255);
         for(const [name,key] of [['OXL','x'],['OYL','y'],['OVXL','vx'],['OVYL','vy']])setFieldWord(n,name,s,o[key]);
         if(o.fuse!==undefined)setFieldWord(n,'OTIMERL',s,o.fuse);
         if(o.safe)putField(n,'OEXTRA',s,o.safe);
+        if(o.type==='crate')putField(n,'OEXTRA',s,o.extra||0);
+        if(o.type==='chest'&&o.open)putField(n,'OFRAME',s,1);
     });
     // The cartridge's level wake code increments this for new item records.
-    if(w.objects.length)write(n,sym.ITEM_EPOCH,(read(n,sym.ITEM_EPOCH)+w.objects.length)&255);
+    if(items.length)write(n,sym.ITEM_EPOCH,(read(n,sym.ITEM_EPOCH)+items.length)&255);
     if(w.map.blocks.length){
         write(n,sym.H_BLOCKCOUNT,w.map.blocks.length);
         w.map.blocks.forEach((b,i)=>{const a=sym.H_BLOCKS+i*4;write(n,a,b.x);write(n,a+1,b.x>>8);write(n,a+2,b.y);write(n,a+3,b.y>>8);});
         command(n,3);
     }
+    n.prgRam.set(data.things,sym.THINGS-0x6000);
+    n.initialThings=data.things;
+    // The actual game initializes the gameplay order after waking the level.
+    // Keep this cost visible separately from steady logic steps.
+    initialization.push(command(n,5));
+    write(n,sym.IG_AREA,Math.min(4,(w.level-1)>>2));
 }
 function expected(o){return {type:o.type,x:o.x,y:o.y,vx:o.vx||0,vy:o.vy||0,held:!!o.held,age:o.age&65535,safe:o.safe||0,
-    ...(o.type==='bomb'?{fuse:o.fuse??0}:{}),...(o.type==='explosion'?{frame:o.frame,cursor:o.terrainCursor||0}:{}),...(o.type==='ropeEnd'?{count:o.count}:{} )};}
+    ...(o.type==='bomb'?{fuse:o.fuse??0}:{}),...(o.type==='arrow'?{fuse:o.fuse??0,stuck:!!o.stuck}:{}),...(o.type==='explosion'?{frame:o.frame,cursor:o.terrainCursor||0}:{}),...(o.type==='ropeEnd'?{count:o.count}:{} ),...(o.type==='chest'?{open:!!o.open}:{}),...(o.type==='crate'?{extra:o.extra||0}:{}),...(o.buried?{buried:true}:{})};}
 function actual(n,s){const type=typeName(getField(n,'OTYPE',s));return {type,x:fieldWord(n,'OXL',s),y:fieldWord(n,'OYL',s),vx:fieldWord(n,'OVXL',s),vy:fieldWord(n,'OVYL',s),held:!!getField(n,'OHOLDER',s),age:(word(n,'H_TIME')-fieldWord(n,'OXF',s))&65535,safe:type==='explosion'?0:getField(n,'OEXTRA',s),
-    ...(type==='bomb'?{fuse:fieldWord(n,'OTIMERL',s)}:{}),...(type==='explosion'?{frame:getField(n,'OFRAME',s),cursor:getField(n,'OTIMERL',s)}:{}),...(type==='ropeEnd'?{count:getField(n,'OFRAME',s)}:{})};}
+    ...(type==='bomb'?{fuse:fieldWord(n,'OTIMERL',s)}:{}),...(type==='arrow'?{fuse:fieldWord(n,'OTIMERL',s),stuck:!!getField(n,'OFRAME',s)}:{}),...(type==='explosion'?{frame:getField(n,'OFRAME',s),cursor:getField(n,'OTIMERL',s)}:{}),...(type==='ropeEnd'?{count:getField(n,'OFRAME',s)}:{}),...(type==='chest'?{open:!!getField(n,'OFRAME',s)}:{}),...(type==='crate'?{extra:getField(n,'OANIM',s)}:{}),...(getField(n,'OFL',s)&32?{buried:true}:{})};}
+function waitingLoot(n){
+    const entries=[],end=read(n,sym.IG_DEBRIS_TAIL),limit=read(n,sym.IG_QUEUE_LIMIT);
+    for(let i=read(n,sym.IG_DEBRIS_HEAD);i!==end;i=(i+1)%limit){
+        assert.ok(i<limit&&entries.length<limit*4,'loot ring bounds');
+        const a=sym.IG_QUEUE_TOP-i*8,b=Array.from({length:8},(_,j)=>read(n,a+j));
+        if(b[0])entries.push([typeName(b[0]),signed(b[1]|b[2]<<8),signed(b[3]|b[4]<<8),signed(b[5]<<8)/256,signed(b[6]<<8)/256]);
+        else{
+            let x=b[4]|b[5]<<8,r=b[6]|b[7]<<8;
+            const roll=k=>{x=(x^(x<<7))&65535;x^=x>>>9;x=(x^(x<<8))&65535;r=(r+0x6487)&65535;return Math.floor(((x+r)&65535)*k/65536);};
+            const count=b[1]&15;
+            assert.ok(count>=1&&count<=4,'brick count');
+            for(let j=0;j<count;j++)entries.push([j===count-1&&b[1]&16?'goldNugget':'goldChunk',b[2]*16+8+roll(5)-roll(5),b[3]*16+8+roll(5)-roll(5),roll(4)-roll(4),2+roll(3)]);
+        }
+    }
+    return entries;
+}
 function compare(n,w,where){
     for(const [key,name] of Object.entries(fields)){
         const raw=word(n,name),got=flags.has(key)?!!raw:signed(raw);
         assert.equal(got,flags.has(key)?w.hero[key]:(w.hero[key]||0),`${where} hero.${key}`);
     }
-    assert.equal(word(n,'IG_COUNT'),w.objects.length,`${where} object count`);
-    for(let i=0;i<w.objects.length;i++){
-        const slot=read(n,sym.IG_ORDER+i);assert.deepEqual(actual(n,slot),expected(w.objects[i]),`${where} slot ${slot} ordered ${i}, flags ${getField(n,'OFL',slot)}, status ${getField(n,'OSTATUS',slot)}, rest ${getField(n,'REST_COL',slot)},${getField(n,'REST_ROW',slot)}, changed ${w.changes.join(',')}`);
+    const items=itemObjects(w),ropePart=o=>['ropeTop','ropeEnd','rope'].includes(o.type);
+    const ordinary=items.filter(o=>!ropePart(o)),ropeParts=[],ordinarySlots=[];
+    for(let i=0;i<word(n,'IG_COUNT');i++){
+        const slot=read(n,sym.IG_ORDER+i),o=actual(n,slot);
+        if(o.type==='ropeEnd'||o.type==='rope'){
+            const count=getField(n,'OFRAME',slot),age=(word(n,'H_TIME')-fieldWord(n,'OTIMERL',slot))&65535,top=o.y-count*8;
+            const part=(type,x,y,age)=>({type,x,y,age,vx:0,vy:0,held:false,safe:0});
+            if(o.type==='ropeEnd')ropeParts.push(o);
+            ropeParts.push(part('ropeTop',o.x,top,age));
+            for(let j=1;j<=count;j++)ropeParts.push(part('rope',o.x-8,top+j*8,age-j));
+        }else ordinarySlots.push(slot);
     }
-    for(const [key,name] of [['bombs','IG_BOMBS'],['ropes','IG_ROPES'],['mode','IG_MODE'],['money','IG_MONEY'],['pendingMoney','IG_PENDING'],['collectCounter','IG_COLLECT_COUNTER']])assert.equal(word(n,name),w[key],`${where} ${key}`);
-    assert.equal(read(n,sym.H_ROPECOUNT),w.map.ropes.length,`${where} ladder segments`);
+    assert.equal(ordinarySlots.length,ordinary.length,`${where} object count`);
+    for(let i=0;i<ordinary.length;i++){
+        const slot=ordinarySlots[i];assert.deepEqual(actual(n,slot),expected(ordinary[i]),`${where} slot ${slot} ordered ${i}, flags ${getField(n,'OFL',slot)}, status ${getField(n,'OSTATUS',slot)}, rest ${getField(n,'REST_COL',slot)},${getField(n,'REST_ROW',slot)}, changed ${w.changes.join(',')}`);
+    }
+    const sorted=parts=>parts.sort((a,b)=>a.type.localeCompare(b.type)||a.x-b.x||a.y-b.y||a.age-b.age||a.vx-b.vx||a.vy-b.vy);
+    assert.deepEqual(sorted(ropeParts),sorted(items.filter(ropePart).map(expected)),`${where} expanded rope objects`);
+    assert.deepEqual(waitingLoot(n),w.waitingLoot,`${where} pending loot order and parameters`);
+    assert.deepEqual(n.prgRam.slice(sym.THINGS-0x6000,sym.THINGS-0x6000+n.initialThings.length),n.initialThings,`${where} original thing records`);
+    for(const [key,name] of [['bombs','IG_BOMBS'],['ropes','IG_ROPES']])assert.equal(word(n,name),w[key],`${where} ${key}`);
+    for(const [key,name] of [['mode','IG_MODE'],['collectCounter','IG_COLLECT_COUNTER']])assert.equal(read(n,sym[name]),w[key],`${where} ${key}`);
+    assert.equal(word(n,'IG_MONEY')+65536*word(n,'IG_MONEY_HI'),w.money,`${where} money`);
+    assert.equal(word(n,'IG_PENDING')+65536*word(n,'IG_PENDING_HI'),w.pendingMoney,`${where} pendingMoney`);
+    assert.equal(read(n,sym.H_ROPECOUNT),items.filter(o=>o.type==='ropeTop').length,`${where} deployed ropes`);
     assert.equal(read(n,sym.H_BLOCKCOUNT),w.map.blocks.length,`${where} block count`);
     for(let i=0;i<w.map.blocks.length;i++){
         const a=sym.H_BLOCKS+i*4,b=w.map.blocks[i];
         assert.equal(read(n,a)|read(n,a+1)<<8,b.x,`${where} block x`);
         assert.equal(read(n,a+2)|read(n,a+3)<<8,b.y,`${where} block y`);
     }
-    assert.equal(signed(word(n,'IG_HELD')),w.held?read(n,sym.IG_ORDER+w.objects.indexOf(w.held)):-1,`${where} held slot`);
+    for(let i=0;i<read(n,sym.IG_TRAP_COUNT);i++){
+        const col=read(n,sym.IG_TRAP_COL+i)&127,row=read(n,sym.IG_TRAP_ROW+i),state=read(n,sym.IG_TRAP_STATE+i);
+        const trap=w.objects.find(o=>o.type==='arrowTrap'&&o.c===col&&o.r===row);
+        assert.equal(state===0,!trap,`${where} trap ${i} existence`);
+        if(trap)assert.equal(state===128,trap.fired,`${where} trap ${i} fired`);
+    }
+    assert.equal(signed(word(n,'IG_HELD')),w.held?ordinarySlots[ordinary.indexOf(w.held)]:-1,`${where} held slot`);
     const overlays=new Map();
     for(let s=0;s<64;s++)if(getField(n,'OFL',s)&4){
         const cell=(getField(n,'REST_ROW',s)&63)*w.cols+(getField(n,'REST_COL',s)&63);
@@ -120,7 +172,7 @@ function compare(n,w,where){
         overlays.set(cell,getField(n,'REST_OLDLOOK',s));
     }
     for(let i=0;i<w.kind.length;i++){assert.equal(read(n,0x6000+i),w.kind[i],`${where} KIND ${i}`);assert.equal(overlays.get(i)??read(n,0x6910+i),w.look[i],`${where} underlying LOOK ${i}`);}
-    assert.equal(word(n,'IG_FAILED'),0,`${where} allocation/edit failed`);
+    assert.equal(read(n,sym.IG_FAILED),0,`${where} allocation/edit failed`);
 }
 function fixture(){const cols=42,rows=34,kind=new Uint8Array(cols*rows);
     for(let r=0;r<rows;r++){kind[r*cols]=KIND.border;kind[r*cols+cols-1]=KIND.border;}
@@ -128,33 +180,32 @@ function fixture(){const cols=42,rows=34,kind=new Uint8Array(cols*rows);
     kind[9*cols+2]=KIND.entrance;kind[9*cols+35]=KIND.exit;
     return {cols,rows,kind,look:new Uint8Array(kind.length),things:Uint8Array.of(0)};
 }
-function projection(data){const kind=data.kind.slice(),good=new Set(['oRock','oJar','oSkull']);
+function projection(data){const kind=data.kind.slice(),good=new Set(['oRock','oJar','oSkull','oGoldBar','oGoldBars','oGoldNugget','oEmeraldBig','oSapphireBig','oRubyBig','oCrate','oChest','oBombBag','oBombBox','oRopePile']);
     for(let i=0;i<kind.length;i++){
-        if([KIND.pushBlock,KIND.arrowLeft,KIND.arrowRight,KIND.sacAltarLeft,KIND.sacAltarRight].includes(kind[i]))kind[i]=KIND.brick;
-        else if([KIND.spikes,KIND.web].includes(kind[i]))kind[i]=KIND.empty;
+        if([KIND.pushBlock,KIND.sacAltarLeft,KIND.sacAltarRight].includes(kind[i]))kind[i]=KIND.brick;
+        else if(kind[i]===KIND.spikes)kind[i]=KIND.empty;
     }
-    const list=[];for(let i=0;data.things[i];i+=4)if(good.has(things[data.things[i]]?.object))list.push(...data.things.slice(i,i+4));
-    // Hidden gold-bearing brick loot belongs to H8b. Keep the generated geometry.
-    return {...data,kind,things:Uint8Array.from([...list,0]),objects:undefined};
+    const list=[];for(let i=0;data.things[i];i+=4){const t=things[data.things[i]];if(good.has(t?.object)&&!(['oBombBag','oBombBox','oRopePile'].includes(t.object)&&[1,2].includes(data.things[i+3])))list.push(...data.things.slice(i,i+4));}
+    return {...data,kind,things:Uint8Array.from([...list,0])};
 }
 C.step=()=>{};C.hit=()=>{};
 let blastWorst=0,blastWhere='';
 function run(label,data,seed,level,setup,pads){const w=W.createWorld(level,seed,{map:data});setup?.(w);const n=fresh();init(n,w,data);const start=cycles.length;
     for(let i=0;i<pads.length;i++){const p=pads[i],blasting=w.objects.some(o=>o.type==='explosion');w.step(p);try{
-        const measured=command(n,2,p);cycles.push(measured);
+        const measured=command(n,2,p);cycles.push(measured);itemCycles.push(measured-trapCycles);
         if((blasting||w.objects.some(o=>o.type==='explosion'))&&measured>blastWorst){blastWorst=measured;blastWhere=`${label}:${i}`;}
         compare(n,w,`${label}:${i} pad ${p}`);
-    }catch(e){console.error('world hero',w.hero,'items',w.objects.map(expected),'bank',read(n,sym.MAPPER_BANK));throw e;}}
+    }catch(e){if(!process.argv.includes('--all-seeds'))console.error('world hero',w.hero,'items',w.objects.map(expected),'bank',read(n,sym.MAPPER_BANK));throw e;}}
     // Check the next draw from the cartridge state without advancing the ROM.
     let x=word(n,'IG_RANDOM'),r=read(n,sym.IG_RANDOM+2)|read(n,sym.IG_RANDOM+3)<<8;
     x=(x^(x<<7))&65535;x^=x>>>9;x=(x^(x<<8))&65535;r=(r+0x6487)&65535;
     assert.equal(Math.floor(((x+r)&65535)*65535/65536),w.roll(65535),`${label} next RNG draw`);
     const sample=cycles.slice(start),tail=sample.slice(-10);
-    if(profiling&&(process.argv.includes('--profile-load')?label==='eight moving rocks':label.startsWith('generated ')))for(let i=0;i<sample.length;i++){
+    if(profiling&&(process.argv.includes('--profile-load')?label==='eight moving rocks':process.argv.includes('--profile-gold')?label==='gold brick debris FIFO':process.argv.includes('--profile-money')?label==='money beyond 65535':label.startsWith('generated ')))for(let i=0;i<sample.length;i++){
         dearest.push({label,data,seed,level,setup,pads,step:i,cycles:sample[i]});
         dearest.sort((a,b)=>b.cycles-a.cycles);dearest.length=Math.min(5,dearest.length);
     }
-    console.log('PASS',label,pads.length,'mean',Math.round(sample.reduce((a,b)=>a+b,0)/sample.length),'worst',Math.max(...sample),'last ten max',Math.max(...tail));return n;
+    console.log('PASS',label,pads.length,'mean',Math.round(sample.reduce((a,b)=>a+b,0)/sample.length),'worst',Math.max(...sample),'last ten max',Math.max(...tail),'item-only worst',Math.max(...itemCycles.slice(start)));return n;
 }
 const hold=(n,p=0)=>Array(n).fill(p);
 if(process.argv.includes('--directed')){
@@ -182,6 +233,16 @@ if(process.argv.includes('--directed')){
     run('rope',fixture(),123,1,null,[SELECT|A,...hold(70)]);
     const climbed=run('rope climb',fixture(),123,1,null,[SELECT|A,...hold(35),...hold(8,UP|RIGHT),...hold(35,UP)]);
     assert.ok(word(climbed,'H_Y')<135,'rope must support upward motion');
+    const aligned=run('aligned compressed rope',fixture(),123,1,w=>{w.hero.y=99;},[SELECT|A|DOWN,...hold(25)]);
+    for(const [row,mask] of [[5,0],[6,6],[7,3],[8,3],[9,1],[10,0]]){
+        put(aligned,'IG_TEST_X',4);put(aligned,'IG_TEST_Y',row);command(aligned,6);
+        assert.equal(word(aligned,'IG_TEST_RESULT'),mask,`rope overlay row ${row}`);
+    }
+    const unaligned=run('unaligned compressed rope',fixture(),123,1,w=>{w.hero.y=98;},[SELECT|A|DOWN,...hold(25)]);
+    for(const row of [6,7,8,9]){
+        put(unaligned,'IG_TEST_X',4);put(unaligned,'IG_TEST_Y',row);command(unaligned,6);
+        assert.equal(word(unaligned,'IG_TEST_RESULT'),0,`unaligned rope row ${row} uses sprites`);
+    }
     const blocked=fixture();blocked.kind[5*blocked.cols+2]=KIND.brick;
     run('rope ceiling',blocked,123,1,null,[SELECT|A,...hold(65)]);
     const ceiling=fixture();ceiling.kind[8*ceiling.cols+2]=KIND.brick;
@@ -198,25 +259,79 @@ if(process.argv.includes('--directed')){
     run('off-grid block item contacts',fixture(),123,1,w=>{
         w.map.blocks.push({x:103,y:128,w:16,h:16,movable:true});w.spawn('rock',80,136,{vx:F(4)});w.spawn('rock',111,112);
     },hold(50));
+    run('gem delay and money',fixture(),123,1,w=>{
+        for(const type of ['emerald','ruby','sapphire','goldBar','goldBars','goldNugget','diamond'])w.spawn(type,40,152);
+    },hold(260));
+    run('chest contents',fixture(),123,1,w=>w.spawn('chest',50,152),[UP|B,...hold(150)]);
+    for(const seed of [1,4,7,9,81])run('chest outcome '+seed,fixture(),seed,1,w=>w.spawn('chest',50,152),[UP|B,...hold(60)]);
+    run('heavy chest throw',fixture(),123,1,w=>w.spawn('chest',48,152),[DOWN|B,0,B,...hold(60)]);
+    run('crate explicit supply',fixture(),123,1,w=>w.spawn('crate',48,152,{extra:THING.bombBox}),[UP|B,...hold(50)]);
+    run('crate random contents',fixture(),123,1,w=>w.spawn('crate',48,152),[UP|B,...hold(50)]);
+    const full=run('full pool crate waits',fixture(),123,1,w=>{
+        for(let i=0;i<60;i++)w.spawn('rock',500,400);
+        for(let i=0;i<3;i++)w.spawn('goldBar',40,156);
+        w.spawn('crate',48,152,{extra:THING.bombBox});
+    },[UP|B,...hold(30)]);
+    assert.equal(waitingLoot(full).length,0,'deferred crate loot eventually appeared');
+    for(const seed of [312,81,101,88,55,15,178,31,66,20,40,33,48,63,161,50,22,6,1,3])run('crate outcome '+seed,fixture(),seed,1,w=>w.spawn('crate',48,152),[UP|B,...hold(15)]);
+    run('money beyond 65535',fixture(),123,1,w=>{for(let i=0;i<20;i++)w.spawn('diamond',40,152);},hold(1150));
+    run('area-scaled treasure',fixture(),123,5,w=>w.spawn('goldNugget',40,152),hold(50));
+    const gold=fixture(),looks=require('../../build/art/mines/looks.json');gold.objects=[];
+    for(let r=7;r<=9;r++)for(let c=7;c<=8;c++){
+        const sprite=(r+c)%2?'sBrickGold':'sBrickGoldBig';gold.kind[r*gold.cols+c]=KIND.brick;gold.look[r*gold.cols+c]=looks[sprite];gold.objects.push({o:'oBrick',sprite,x:c*16,y:r*16});
+    }
+    run('gold brick debris FIFO',gold,123,1,w=>w.spawn('bomb',126,130,{fuse:1}),hold(80));
+    run('full pool gold brick waits',gold,123,1,w=>{
+        for(let i=0;i<62;i++)w.spawn('rock',500,400);
+        w.spawn('goldBar',40,156);w.spawn('bomb',126,130,{fuse:1});
+    },hold(40));
+    const push=fixture();push.kind[9*push.cols+7]=KIND.pushBlock;push.kind[9*push.cols+9]=KIND.pushBlock;
+    const blown=run('blast removes push block',push,123,1,w=>w.spawn('bomb',120,136,{fuse:1}),hold(25));
+    assert.equal(read(blown,sym.H_BLOCKCOUNT),1);
+    run('arrow hero hit',fixture(),123,1,w=>w.spawn('arrow',90,152,{vx:F(-8)}),hold(45));
+    const wall=fixture();wall.kind[8*wall.cols+8]=KIND.brick;wall.kind[9*wall.cols+8]=KIND.brick;
+    run('arrow sticks in wall',wall,123,1,w=>w.spawn('arrow',108,140,{vx:F(8)}),hold(45));
+    run('unfired arrow pickup',fixture(),123,1,w=>w.spawn('arrow',44,156),[DOWN|B,0,B,...hold(45)]);
+    const trap=fixture();trap.kind[9*trap.cols+8]=KIND.arrowLeft;
+    run('real left trap and arrow',trap,123,1,null,hold(70,RIGHT));
+    const loaded=fixture();loaded.kind[8*loaded.cols+10]=KIND.arrowLeft;
+    run('blast loaded trap drops arrow',loaded,123,1,w=>w.spawn('bomb',168,136,{fuse:1}),hold(45));
+    const web=fixture();web.kind[9*web.cols+3]=KIND.web;web.look[9*web.cols+3]=71;web.kind[8*web.cols+3]=KIND.brick;
+    const cleared=run('hero breaks web LOOK',web,123,1,w=>{w.hero.x=56;w.camera();},Array.from({length:30},(_,i)=>i%2?0:A));
+    assert.equal(read(cleared,0x6000+9*web.cols+3),KIND.empty,'web must actually break');
+    assert.equal(read(cleared,0x6910+9*web.cols+3),0);
+    const webBlast=fixture();webBlast.kind[8*webBlast.cols+8]=KIND.web;webBlast.look[8*webBlast.cols+8]=71;
+    run('blast removes web',webBlast,123,1,w=>w.spawn('bomb',128,136,{fuse:1}),hold(35));
     const data=fixture(),w=W.createWorld(1,123,{map:data}),n=fresh();init(n,w,data);
     w.spawn('skull',56,156);put(n,'IG_TEST_X',56);put(n,'IG_TEST_Y',156);
     command(n,4,typeId('skull'));const slot=word(n,'IG_TEST_RESULT');assert.ok(slot<64);
     assert.equal(getField(n,'OFL',slot),1);assert.equal(getField(n,'OWIDTH',slot),8);assert.equal(getField(n,'OHEIGHT',slot),8);
-    w.step();cycles.push(command(n,2));compare(n,w,'external item creation');console.log('PASS external item creation');
+    w.step();cycles.push(command(n,2));itemCycles.push(measure-trapCycles);compare(n,w,'external item creation');console.log('PASS external item creation');
+}
+if(process.argv.includes('--tight-gap')){
+    const narrow=fixture();
+    for(let c=6;c<=8;c++)narrow.kind[8*narrow.cols+c]=KIND.brick;
+    run('gold bars touch floor and ceiling',narrow,123,1,w=>w.spawn('goldBars',120,152,{vx:F(-4),vy:F(-6)}),hold(2));
 }
 const count=Number(process.argv.find(s=>/^\d+$/.test(s))||0);
+let failures=0;
 for(let i=0;i<count;i++){
     const seed=i+1+Number(process.env.H8_OFFSET||0),level=1+((seed-1)%4),data=projection(generate(seed,level));
     let r=seed,pad=0;
     const actions=[0,RIGHT,LEFT,RIGHT|A,LEFT|A,A,B,DOWN|B,SELECT|B,SELECT|A,SELECT|A|DOWN,DOWN];
+    if(process.argv.includes('--loot-random'))actions.push(UP|B,SELECT);
     const pads=Array.from({length:Number(process.env.H8_STEPS||180)},(_,t)=>{
         if(!process.argv.includes('--random'))return t%60<30?RIGHT:t%60<40?RIGHT|A:0;
         if(t%7===0){r=(Math.imul(r,1664525)+1013904223)>>>0;pad=actions[(r>>>16)%actions.length];}
         return pad;
     });
-    run('generated '+seed,data,seed,level,null,pads);
+    try{run('generated '+seed,data,seed,level,null,pads);}catch(e){
+        if(!process.argv.includes('--all-seeds'))throw e;
+        failures++;console.error('FAIL generated',seed,e.message);
+    }
 }
-console.log(JSON.stringify({steps:cycles.length,mean:cycles.length?Math.round(cycles.reduce((a,b)=>a+b,0)/cycles.length):0,worst:Math.max(0,...cycles),blastWorst,blastWhere}));
+console.log(JSON.stringify({steps:cycles.length,mean:cycles.length?Math.round(cycles.reduce((a,b)=>a+b,0)/cycles.length):0,worst:Math.max(0,...cycles),itemOnlyWorst:Math.max(0,...itemCycles),initWorst:Math.max(0,...initialization),blastWorst,blastWhere,failures}));
+if(failures)process.exitCode=1;
 if(profiling)for(const p of dearest){
     const w=W.createWorld(p.level,p.seed,{map:p.data}),n=fresh();p.setup?.(w);init(n,w,p.data);
     for(let i=0;i<p.step;i++)command(n,2,p.pads[i]);

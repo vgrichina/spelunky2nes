@@ -107,8 +107,9 @@ HEX
 7D0A CONSTANT H_HEROFREE
 7D0B CONSTANT H_WIN_OR
 7D0C CONSTANT H_WIN_SAFE
-7D0D CONSTANT H_ROPECOUNT \ live rope segments, updated by item gameplay
-ED CONSTANT H_ROPETYPE    \ runtime rope type assigned for H8a
+7D0D CONSTANT H_ROPECOUNT \ deployed ropes, updated by item gameplay
+ED CONSTANT H_ROPETYPE    \ fully deployed rope
+EB CONSTANT H_ROPEEXTEND  \ rope still extending
 7B92 CONSTANT H_NEAR_X
 7B94 CONSTANT H_NEAR_Y
 7B96 CONSTANT H_NEAR_DIRTY
@@ -1078,41 +1079,74 @@ save: sta 0,x
   sta 1,x
   rts
 END-CODE
-CODE H_ROPE_HIT \ BOX/SIZE against the four-by-eight ladder parts of deployed ropes.
+CODE H_ROPE_HIT \ BOX/SIZE against one continuous ladder per deployed rope.
   lda #0
   sta H_I
   lda #4
   sta SIZE2
-  lda #8
-  sta SIZE2+2
 loop: ldx H_I
   lda OTYPE,x
   cmp #H_ROPETYPE
+  beq rope
+  cmp #H_ROPEEXTEND
   bne next
+rope:
   lda OSTATUS,x
   bmi next
+  lda OFRAME,x
+  beq next
+  asl a
+  asl a
+  asl a
+  sta SIZE2+2
   lda OXL,x
-  clc
-  adc #6
+  sec
+  sbc #2
   sta BOX2
   lda OXH,x
-  adc #0
+  sbc #0
   sta BOX2+1
   lda OYL,x
-  sec
-  sbc #4
+  clc
+  adc #4
   sta BOX2+2
   lda OYH,x
-  sbc #0
+  adc #0
   sta BOX2+3
+  lda BOX2+2
+  sec
+  sbc SIZE2+2
+  sta BOX2+2
+  bcs touch
+  dec BOX2+3
+touch:
   jsr BOX_TOUCH
   beq next
   ldx H_I
   \ Align helpers expect hit-x + 8. The rope origin is centre minus 8.
   lda OXL,x
+  sec
+  sbc #8
   sta H_HITX
   lda OXH,x
+  sbc #0
   sta H_HITX+1
+  \ Match the first intersecting eight-pixel segment's top.
+  lda BOX+2
+  sec
+  sbc BOX2+2
+  tay
+  lda BOX+3
+  sbc BOX2+3
+  bmi first
+  tya
+  and #248
+  clc
+  adc BOX2+2
+  sta BOX2+2
+  bcc first
+  inc BOX2+3
+first:
   lda BOX2+2
   sta H_HITY
   lda BOX2+3
@@ -2620,6 +2654,10 @@ loop:
   ldy H_WCOL
   lda #0
   sta (KINDPTR),y
+  jsr GRID_DIRTY
+  lda #1
+  sta $68D9
+window:
   lda H_WROW
   sec
   sbc H_WIN_ROW

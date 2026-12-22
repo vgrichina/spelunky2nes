@@ -39,27 +39,40 @@ DECIMAL
 HEX
 7190 CONSTANT IG_ORDER     \ 64 slots in creation order
 71D0 CONSTANT IG_PREV
+71D1 CONSTANT IG_DEBRIS_BUDGET
 71D2 CONSTANT IG_MODE
+71D3 CONSTANT IG_COLLECT_COUNTER
 71D4 CONSTANT IG_BOMBS
 71D6 CONSTANT IG_ROPES
 71D8 CONSTANT IG_HELD      \ slot, -1 when empty
 71DA CONSTANT IG_COUNT
-71DC CONSTANT IG_BLAST_USED
+71DC CONSTANT IG_MONEY_HI
 71DE CONSTANT IG_FAILED
+71DF CONSTANT IG_BLAST_USED
 71E0 CONSTANT IG_MONEY
 71E2 CONSTANT IG_PENDING
-71E4 CONSTANT IG_COLLECT_COUNTER
+71E4 CONSTANT IG_PENDING_HI
 71E6 CONSTANT IG_REMOVED
+71E7 CONSTANT IG_DEBRIS_HEAD
 71E8 CONSTANT IG_TREASURES
+71E9 CONSTANT IG_DEBRIS_TAIL
 71EA CONSTANT IG_DIRTY
+71EB CONSTANT IG_AREA
 71EC CONSTANT IG_GRID_EPOCH
 71EE CONSTANT IG_ITEM_EPOCH
 71EF CONSTANT IG_REST_TODO
+7216 CONSTANT IG_QUEUE_LIMIT \ eight-byte records after the things sentinel
+7217 CONSTANT IG_VIEW_X
+7219 CONSTANT IG_VIEW_Y
 68DA CONSTANT IG_RANDOM
 68D9 CONSTANT IG_MDIRTY
+6822 CONSTANT IG_TRAP_COUNT
+68E0 CONSTANT IG_TRAP_COL
+68EC CONSTANT IG_TRAP_ROW
+68F8 CONSTANT IG_TRAP_STATE
 DECIMAL
 \ OSTATUS bits: 7 removed, 6 hit by this whip, 5 explosion hit hero.
-\ Bit 4 pending overlay, bit 3 static, bit 0 resting (shared with engine).
+\ Bit 4 pending overlay, bit 3 static, bit 2 outside logic view, bit 0 resting.
 \ OHP is the mask of active explosions that hit an item. OEXTRA: safe countdown
 \ (explosion: its bit). OFRAME: explosion frame or rope extension count.
 \ OXF/OYF hold the birth clock. Sleeping objects need no age increments.
@@ -117,18 +130,12 @@ END-CODE
 : IG-TYPE@ OTYPE + C@ ;
 : IG-STATUS@ OSTATUS + C@ ;
 : IG-ALIVE? DUP IG-TYPE@ 0= 0= SWAP IG-STATUS@ 128 AND 0= AND ;
-CODE IG_TREASURE_REG \ A=type, carry set if H8a treasure
-  cmp #IT_GOLDCHUNK
-  beq yes
-  cmp #IT_GOLDNUGGET
-  beq yes
-  cmp #IT_GOLDBAR
-  bcc no
-  cmp #IT_RUBYBIG+1
-  bcc yes
-no: clc
-  rts
-yes: sec
+CODE IG-CANONICAL-TYPE ( type -- type )
+  lda 0,x
+  jsr IG_CANONICAL
+  sta 0,x
+  lda #0
+  sta 1,x
   rts
 END-CODE
 CODE IG-MARK-DEAD ( slot -- )
@@ -144,7 +151,7 @@ CODE IG-MARK-DEAD ( slot -- )
   lda #1
   sta IG_REMOVED
   lda OTYPE,x
-  jsr IG_TREASURE_REG
+  jsr IG_COLLECTABLE_REG
   bcc held
   dec IG_TREASURES
 held: cpx IG_HELD
@@ -160,9 +167,7 @@ END-CODE
 : IG-ABS H_ABS ;
 : IG-BOX2! ( x y w h -- ) SIZE2 2 + ! SIZE2 ! BOX2 2 + ! BOX2 ! ;
 : IG-POINT-AT? ( slot -- f ) DUP IG-X@ SWAP IG-Y@ IG-POINT ;
-CODE IG-ROLL ( n -- r ) \ n <= 255, shared xorshift16 + Weyl and multiply-high
-  lda 0,x
-  sta $5205
+CODE IG_RANDOM_NEXT \ shared xorshift16 + Weyl; preserves X and Y
   lda IG_RANDOM+1
   lsr a
   lda IG_RANDOM
@@ -181,6 +186,11 @@ CODE IG-ROLL ( n -- r ) \ n <= 255, shared xorshift16 + Weyl and multiply-high
   lda IG_RANDOM+3
   adc #$64
   sta IG_RANDOM+3
+  rts
+END-CODE
+CODE IG_ROLL_REG \ A=n (1..255), A=result, preserves X and Y
+  sta $5205
+  jsr IG_RANDOM_NEXT
   clc
   lda IG_RANDOM
   adc IG_RANDOM+2
@@ -199,16 +209,278 @@ CODE IG-ROLL ( n -- r ) \ n <= 255, shared xorshift16 + Weyl and multiply-high
   adc IG_R
   lda $5206
   adc #0
+  rts
+END-CODE
+CODE IG-ROLL ( n -- r ) \ shared unsigned multiply-high
+  lda 0,x
+  sta $5205
+  jsr IG_RANDOM_NEXT
+  clc
+  lda IG_RANDOM
+  adc IG_RANDOM+2
+  sta IG_R
+  lda IG_RANDOM+1
+  adc IG_RANDOM+3
+  sta IG_R+1
+  sta IG_TMP+1
+  lda IG_R
+  sta IG_TMP
+  sta $5206
+  lda $5206
+  sta IG_R
+  lda IG_R+1
+  sta $5206
+  clc
+  lda $5205
+  adc IG_R
+  sta IG_CONTACT
+  lda $5206
+  adc #0
+  ldy 1,x
+  bne wide
   sta 0,x
   lda #0
   sta 1,x
   rts
+wide: sta IG_CONTACT+1
+  sty $5205
+  lda IG_TMP
+  sta $5206
+  clc
+  lda $5205
+  adc IG_CONTACT
+  lda $5206
+  adc IG_CONTACT+1
+  sta IG_CONTACT+1
+  lda #0
+  adc #0
+  sta IG_CONTACT
+  lda IG_TMP+1
+  sta $5206
+  clc
+  lda $5205
+  adc IG_CONTACT+1
+  sta 0,x
+  lda $5206
+  adc IG_CONTACT
+  sta 1,x
+  rts
 END-CODE
-: IG-OFFSET ( slot -- )
-  IG-TYPE@ DUP IT_JAR = IF DROP 252 ITEM_OFFSET C! 250 ITEM_OFFSET 1+ C! EXIT THEN
-  DUP IT_GOLDCHUNK = IF DROP 254 ITEM_OFFSET C! 254 ITEM_OFFSET 1+ C! EXIT THEN
-  DUP IT_EXPLOSION = IF DROP 244 ITEM_OFFSET C! 244 ITEM_OFFSET 1+ C! EXIT THEN
-  DROP 252 ITEM_OFFSET C! 252 ITEM_OFFSET 1+ C! ;
+\ Seven rolls, with the same signed integer scatter values as the reference.
+CODE IG_SCATTER_AXIS
+  lda #5
+  jsr IG_ROLL_REG
+  clc
+  adc 0,x
+  sta 0,x
+  bcc plus
+  inc 1,x
+plus:
+  lda #5
+  jsr IG_ROLL_REG
+  sta IG_TMP
+  lda 0,x
+  sec
+  sbc IG_TMP
+  sta 0,x
+  bcs minus
+  dec 1,x
+minus: rts
+END-CODE
+CODE IG_PIECE_VALUES ( type cx cy -- type x y vx vy )
+  inx
+  inx
+  jsr IG_SCATTER_AXIS
+  dex
+  dex
+  jsr IG_SCATTER_AXIS
+  lda #4
+  jsr IG_ROLL_REG
+  sta IG_TMP
+  lda #4
+  jsr IG_ROLL_REG
+  sta IG_R
+  lda IG_TMP
+  sec
+  sbc IG_R
+  .rep 4
+  dex
+  .end
+  sta 3,x
+  lda #3
+  jsr IG_ROLL_REG
+  clc
+  adc #2
+  sta 1,x
+  lda #0
+  sta 0,x
+  sta 2,x
+  rts
+END-CODE
+CODE IG-BRICK-VALUES ( -- type x y vx vy finished? )
+  lda IG_BEST
+  sta H_PTR
+  lda IG_BEST+1
+  sta H_PTR+1
+  ldy #4
+  .rep 4
+  lda IG_RANDOM+I
+  pha
+  lda (H_PTR),y
+  sta IG_RANDOM+I
+  iny
+  .end
+  .rep 6
+  dex
+  .end
+  ldy #1
+  lda (H_PTR),y
+  cmp #17
+  beq nugget
+  lda #IT_GOLDCHUNK
+  bne puttype
+nugget: lda #IT_GOLDNUGGET
+puttype: sta 4,x
+  lda #0
+  sta 5,x
+  iny
+  lda (H_PTR),y
+  sta 2,x
+  lda #0
+  sta 3,x
+  iny
+  lda (H_PTR),y
+  sta 0,x
+  lda #0
+  sta 1,x
+  .rep 4
+  asl 2,x
+  rol 3,x
+  asl 0,x
+  rol 1,x
+  .end
+  lda #8
+  ora 2,x
+  sta 2,x
+  lda #8
+  ora 0,x
+  sta 0,x
+  jsr IG_PIECE_VALUES
+  ldy #7
+  .rep 4
+  lda IG_RANDOM+3-I
+  sta (H_PTR),y
+  pla
+  sta IG_RANDOM+3-I
+  dey
+  .end
+  ldy #1
+  lda (H_PTR),y
+  sec
+  sbc #1
+  sta (H_PTR),y
+  and #15
+  beq finished
+  lda #0
+  beq result
+finished: lda #255
+result: dex
+  dex
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE IG-SKIP-DEBRIS ( count -- ) \ jump 21 or 28 rolls for a three/four-piece brick
+  lda 0,x
+  cmp #4
+  beq four
+  lda #0
+  beq offset
+four: lda #32
+offset: sta IG_TMP
+  lda #0
+  sta IG_R
+  sta IG_R+1
+  lda IG_RANDOM
+  and #15
+  ora IG_TMP
+  tay
+  lda jump0,y
+  eor IG_R
+  sta IG_R
+  lda jump0+16,y
+  eor IG_R+1
+  sta IG_R+1
+  lda IG_RANDOM
+  .rep 4
+  lsr a
+  .end
+  ora IG_TMP
+  tay
+  lda jump1,y
+  eor IG_R
+  sta IG_R
+  lda jump1+16,y
+  eor IG_R+1
+  sta IG_R+1
+  lda IG_RANDOM+1
+  and #15
+  ora IG_TMP
+  tay
+  lda jump2,y
+  eor IG_R
+  sta IG_R
+  lda jump2+16,y
+  eor IG_R+1
+  sta IG_R+1
+  lda IG_RANDOM+1
+  .rep 4
+  lsr a
+  .end
+  ora IG_TMP
+  tay
+  lda jump3,y
+  eor IG_R
+  sta IG_R
+  lda jump3+16,y
+  eor IG_R+1
+  sta IG_R+1
+  lda IG_R
+  sta IG_RANDOM
+  lda IG_R+1
+  sta IG_RANDOM+1
+  lda IG_TMP
+  beq three
+  ldy #1
+  bne weyl
+three: ldy #0
+weyl: lda IG_RANDOM+2
+  clc
+  adc weylLow,y
+  sta IG_RANDOM+2
+  lda IG_RANDOM+3
+  adc weylHigh,y
+  sta IG_RANDOM+3
+  inx
+  inx
+  rts
+weylLow: .byte 19 196
+weylHigh: .byte 63 254
+jump0: .byte 0 192 166 102 9 201 175 111 148 84 50 242 157 93 59 251 0 76 68 8 88 20 28 80 47 99 107 39 119 59 51 127 0 201 168 97 64 137 232 33 158 87 54 255 222 23 118 191 0 114 92 46 163 209 255 141 84 38 8 122 247 133 171 217
+jump1: .byte 0 210 246 36 113 163 135 85 10 216 252 46 123 169 141 95 0 181 38 147 196 113 226 87 120 205 94 235 188 9 154 47 0 215 29 202 25 206 4 211 240 39 237 58 233 62 244 35 0 180 129 53 179 7 50 134 185 13 56 140 10 190 139 63
+jump2: .byte 0 124 119 11 101 25 18 110 198 186 177 205 163 223 212 168 0 188 66 254 17 173 83 239 59 135 121 197 42 150 104 212 0 234 238 4 204 38 34 200 135 109 105 131 75 161 165 79 0 200 48 248 107 163 91 147 219 19 235 35 176 120 128 72
+jump3: .byte 0 132 248 124 80 212 168 44 96 228 152 28 48 180 200 76 0 103 208 183 181 210 101 2 114 21 162 197 199 160 23 112 0 228 122 158 214 50 172 72 145 117 235 15 71 163 61 217 0 64 219 155 37 101 254 190 87 23 140 204 114 50 169 233
+END-CODE
+CODE IG-OFFSET ( slot -- )
+  stx IG_TMP
+  lda 0,x
+  tax
+  jsr IG_PROFILE_OFFSET
+  ldx IG_TMP
+  inx
+  inx
+  rts
+END-CODE
 CODE IG_REGISTER_SLOT \ X=slot, preserve X; all item fields are private until adopted.
   ldy IG_COUNT
   cpy #64
@@ -234,7 +506,9 @@ room:
   sbc #0
   sta OYF,x
   lda OTYPE,x
-  jsr IG_TREASURE_REG
+  jsr IG_CANONICAL
+  sta OTYPE,x
+  jsr IG_COLLECTABLE_REG
   bcc profile
   inc IG_TREASURES
 profile: lda OTYPE,x
@@ -251,6 +525,28 @@ shapes:
   beq jar
   cmp #IT_GOLDCHUNK
   beq small
+  cmp #IT_EMERALD
+  beq small
+  cmp #IT_SAPPHIRE
+  beq small
+  cmp #IT_RUBY
+  beq small
+  cmp #IT_CHEST
+  beq chest
+  cmp #IT_CRATE
+  beq crate
+  cmp #IT_FLARECRATE
+  beq chest
+  cmp #IT_GOLDBARS
+  beq bars
+  cmp #IT_BOMBBAG
+  beq chest
+  cmp #IT_BOMBBOX
+  beq chest
+  cmp #IT_ROPEPILE
+  beq ropepile
+  cmp #IT_LOCKEDCHEST
+  beq ropepile
   cmp #IT_EXPLOSION
   beq explosion
   lda #8
@@ -258,6 +554,22 @@ shapes:
 jar: lda #12
   sta OHEIGHT,x
   lda #8
+  bne width
+crate: lda OEXTRA,x
+  sta OANIM,x
+  lda #0
+  sta OEXTRA,x
+chest: lda #8
+  sta OHEIGHT,x
+  lda #12
+  bne width
+bars: lda #16
+  sta OHEIGHT,x
+  lda #14
+  bne width
+ropepile: lda #10
+  sta OHEIGHT,x
+  lda #12
   bne width
 small: lda #4
   bne size
@@ -282,39 +594,145 @@ CODE IG_ADOPT
   beq done
   sta IG_ITEM_EPOCH
   stx IG_TMP
+  lda #0
+  sta IG_SCAN_KIND
   ldx #0
 loop: lda OTYPE,x
   beq next
   lda OFL,x
-  and #18
+  and #1
+  beq next
+  lda OFL,x
+  and #82
   bne next
   lda OTYPE,x
+  jsr IG_CANONICAL
+  cmp #IT_ARROW
+  bne normal
+  lda OANIM,x
+  cmp #1
+  bne adopt
+  sta IG_SCAN_KIND
+  bne next
+normal:
   cmp #IT_ROCK
-  beq adopt
-  cmp #IT_JAR
-  beq adopt
+  bcc next
+  cmp #IT_RUBYBIG+1
+  bcc adopt
   cmp #IT_SKULL
   beq adopt
-  cmp #IT_ROPE+1
-  bcs next
-  cmp #IT_BOMB
-  bcs adopt
-  jsr IG_TREASURE_REG
+  cmp #IT_PASTE
+  bcc nugget
+  cmp #IT_PARAPICKUP+1
+  bcc adopt
+nugget: cmp #IT_GOLDNUGGET
+  beq adopt
+  cmp #IT_FLARECRATE
+  beq adopt
+  cmp #IT_GOLDCHUNK
   bcc next
+  cmp #IT_DIAMOND+1
+  bcs next
 adopt:
   jsr IG_REGISTER_SLOT
+  lda OSOURCE,x
+  cmp #255
+  beq next
+  lda #0
+  sta OEXTRA,x
+  lda OFL,x
+  ora #32
+  sta OFL,x
 next: inx
   cpx #64
   bcc loop
+  lda IG_SCAN_KIND
+  beq restored
+  \ Trap allocations are from the highest free slot down; preserve firing order.
+  ldx #63
+arrows: lda OTYPE,x
+  cmp #IT_ARROW
+  bne previous
+  lda OFL,x
+  and #18
+  bne previous
+  lda OANIM,x
+  cmp #1
+  bne previous
+  jsr IG_REGISTER_SLOT
+  lda H_TIME
+  sta OXF,x
+  lda H_TIME+1
+  sta OYF,x
+previous: dex
+  bpl arrows
+restored:
   ldx IG_TMP
 done: rts
 END-CODE
+: IG-TRY-NEW ( type x y vx vy -- slot|-1 )
+  IG_ALLOC_NATIVE DUP -1 = 0= IF DUP IG-REGISTER THEN ;
 : IG-NEW ( type x y vx vy -- slot|-1 )
-  IG_ALLOC_NATIVE DUP -1 = IF 1 IG_FAILED ! EXIT THEN DUP IG-REGISTER ;
+  IG-TRY-NEW DUP -1 = IF 1 IG_FAILED C! THEN ;
+CODE IG-CENTRE ( cell -- pixel )
+  lda 0,x
+  ldy #0
+  sty 1,x
+  .rep 4
+  asl a
+  rol 1,x
+  .end
+  ora #8
+  sta 0,x
+  rts
+END-CODE
+CODE IG-FIXED ( pixels -- 8.8 )
+  lda 0,x
+  sta 1,x
+  lda #0
+  sta 0,x
+  rts
+END-CODE
+CODE IG-QUEUE-INIT
+  stx IG_TMP
+  lda #0
+  sta IG_DEBRIS_HEAD
+  sta IG_DEBRIS_TAIL
+  sta IG_QUEUE_LIMIT
+  lda #<THINGS
+  sta H_PTR
+  lda #>THINGS
+  sta H_PTR+1
+  ldx #0
+  ldy #0
+loop: lda (H_PTR),y
+  beq found
+  lda H_PTR
+  clc
+  adc #4
+  sta H_PTR
+  bcc next
+  inc H_PTR+1
+next: inx
+  cpx #160
+  bcc loop
+  bcs done
+found: txa
+  eor #255
+  clc
+  adc #160
+  lsr a
+  sta IG_QUEUE_LIMIT
+ done: ldx IG_TMP
+  rts
+END-CODE
 : IG-INIT
-  0 IG_COUNT ! 0 IG_MODE ! 0 IG_PREV ! 0 IG_BLAST_USED ! 0 IG_FAILED !
-  0 IG_MONEY ! 0 IG_PENDING ! 0 IG_COLLECT_COUNTER ! 0 IG_REMOVED ! 0 IG_TREASURES ! 0 IG_DIRTY !
+  0 IG_COUNT ! 0 IG_MODE C! 0 IG_PREV ! 0 IG_BLAST_USED C! 0 IG_FAILED C!
+  0 IG_MONEY ! 0 IG_MONEY_HI ! 0 IG_PENDING ! 0 IG_PENDING_HI ! 0 IG_COLLECT_COUNTER C!
+  0 IG_REMOVED ! 0 IG_TREASURES ! 0 IG_DIRTY !
   0 IG_REST_TODO C! 0 IG_AGE_PHASE C!
+  IG-QUEUE-INIT 0 IG_AREA C!
+  LOGICX @ IG_VIEW_X ! LOGICY @ IG_VIEW_Y !
   GRID_EPOCH @ IG_GRID_EPOCH !
   4 IG_BOMBS ! 4 IG_ROPES ! -1 IG_HELD !
   154 ITEM_GRAVITY ! 2048 ITEM_MAX_FALL ! 26 ITEM_STOP_SPEED ! 256 ITEM_BOUNCE_MIN !
@@ -326,8 +744,8 @@ END-CODE
   IG_ADOPT ;
 : IG-STATIC? ( type -- f ) DUP IT_ROPE = OVER IT_ROPETOP = OR SWAP IT_EXPLOSION = OR ;
 : IG-WAKE-ITEM ( slot -- slot )
-  DUP OFL + C@ 4 AND IF DUP IG-WAKE-OVERLAY 0= IF 1 IG_FAILED ! THEN THEN
-  DUP OSTATUS + DUP C@ 238 AND SWAP C! ;
+  DUP OFL + C@ 4 AND IF DUP IG-WAKE-OVERLAY 0= IF 1 IG_FAILED C! THEN THEN
+  DUP OSTATUS + DUP C@ 234 AND SWAP C! ;
 : HERO-HELD? IG_HELD @ -1 = 0= ;
 : IG-DROP ( vx vy -- )
   IG_VY ! IG_VX !
@@ -367,9 +785,26 @@ sapphire: cmp #IT_SAPPHIREBIG
   ldy #>1200
   bne save
 ruby: cmp #IT_RUBYBIG
-  bne zero
+  bne smallgem
   lda #<1600
   ldy #>1600
+  bne save
+smallgem: cmp #IT_EMERALD
+  bne bluegem
+  lda #200
+  ldy #0
+  beq save
+bluegem: cmp #IT_SAPPHIRE
+  beq fourhundred
+  cmp #IT_RUBY
+  bne diamond
+fourhundred: lda #<400
+  ldy #>400
+  bne save
+diamond: cmp #IT_DIAMOND
+  bne zero
+  lda #<5000
+  ldy #>5000
   bne save
 zero: lda #0
   tay
@@ -383,6 +818,8 @@ CODE IG_CREDIT
   dec IG_COLLECT_COUNTER
   rts
 balance: lda IG_PENDING+1
+  ora IG_PENDING_HI
+  ora IG_PENDING_HI+1
   bne hundred
   lda IG_PENDING
   cmp #100
@@ -396,13 +833,39 @@ credit: sta IG_TMP
   lda IG_PENDING+1
   sbc #0
   sta IG_PENDING+1
+  lda IG_PENDING_HI
+  sbc #0
+  sta IG_PENDING_HI
+  lda IG_PENDING_HI+1
+  sbc #0
+  sta IG_PENDING_HI+1
   lda IG_MONEY
   clc
   adc IG_TMP
   sta IG_MONEY
   bcc done
   inc IG_MONEY+1
+  bne done
+  inc IG_MONEY_HI
+  bne done
+  inc IG_MONEY_HI+1
 done: rts
+END-CODE
+CODE IG-ADD-PENDING ( value -- )
+  clc
+  lda IG_PENDING
+  adc 0,x
+  sta IG_PENDING
+  lda IG_PENDING+1
+  adc 1,x
+  sta IG_PENDING+1
+  bcc done
+  inc IG_PENDING_HI
+  bne done
+  inc IG_PENDING_HI+1
+done: inx
+  inx
+  rts
 END-CODE
 CODE IG_ABSREG \ A,Y signed velocity -> magnitude A,Y
   cpy #0
@@ -482,6 +945,123 @@ slow: lda #0
 fast: lda #1
   rts
 END-CODE
+CODE IG_BURIED_CHECK \ X slot, A=nonzero while still enclosed
+  txa
+  pha
+  ldy IG_NEW_SLOT
+  .rep 4
+  dey
+  .end
+  lda OXL,x
+  sta 2,y
+  lda OXH,x
+  sta 3,y
+  lda OYL,x
+  sta 0,y
+  lda OYH,x
+  sta 1,y
+  tya
+  tax
+  jsr IG_POINT_STACK
+  ldy 0,x
+  pla
+  tax
+  tya
+  beq free
+  lda OEXTRA,x
+  bne still
+  lda OSTATUS,x
+  ora #1
+  sta OSTATUS,x
+still: lda #1
+  rts
+free:
+  lda OFL,x
+  and #223
+  sta OFL,x
+  lda #0
+done: rts
+END-CODE
+\ Identical treasure motions in one unchanged map share an exact result.
+\ This matters when a chest or gold brick releases overlapping pieces.
+CODE IG_TREASURE_MOTION
+  ldy IG_SIDE+1
+  cpy #64
+  bcs compute
+  lda OTYPE,x
+  cmp OTYPE,y
+  bne compute
+  .rep 8
+  lda OXL+I*64,x
+  cmp IG_X+I
+  bne compute
+  .end
+  .rep 8
+  lda OXL+I*64,y
+  sta OXL+I*64,x
+  .end
+  lda IG_CONTACT
+  rts
+compute:
+  stx IG_SIDE+1
+  .rep 8
+  lda OXL+I*64,x
+  sta IG_X+I
+  .end
+  lda OWIDTH,x
+  lsr a
+  eor #255
+  clc
+  adc #1
+  sta ITEM_OFFSET
+  lda OHEIGHT,x
+  lsr a
+  eor #255
+  clc
+  adc #1
+  sta ITEM_OFFSET+1
+  lda #0
+  sta ITEM_BOUNCE_RATIO
+  jsr IG_MOVE_NATIVE
+  sta IG_CONTACT
+  rts
+END-CODE
+CODE IG_FAST_TREASURE \ No held, rope, weapon or bomb event dispatch.
+  lda OEXTRA,x
+  beq buried
+  dec OEXTRA,x
+buried: lda OFL,x
+  and #32
+  beq visible
+  jsr IG_BURIED_CHECK
+  bne done
+visible: jsr OBJECT_VISIBLE
+  bne move
+  lda OEXTRA,x
+  bne done
+  lda OSTATUS,x
+  ora #4
+  sta OSTATUS,x
+  bne done
+move:
+  jsr IG_TREASURE_MOTION
+  and #1
+  beq done
+  lda OVXL,x
+  ora OVXH,x
+  ora OVYL,x
+  ora OVYH,x
+  ora OEXTRA,x
+  bne done
+  lda OSTATUS,x
+  ora #17
+  sta OSTATUS,x
+  lda #1
+  sta IG_REST_TODO
+done: ldx IG_NEW_SLOT
+  lda #0
+  rts
+END-CODE
 CODE IG_FAST_ITEM \ A: 0 handled, 1 static event, 2 jar break, 3 rock hit, 4 detonate, 5 deploy
   stx IG_NEW_SLOT
   ldx IG_SLOT
@@ -491,6 +1071,20 @@ CODE IG_FAST_ITEM \ A: 0 handled, 1 static event, 2 jar break, 3 rock hit, 4 det
   bmi handled
   lda OTYPE,x
   sta IG_TYPE
+  jsr IG_TREASURE_REG
+  bcc nonloot
+  jmp IG_FAST_TREASURE
+nonloot: lda IG_TYPE
+  cmp #IT_ARROW
+  bne events
+  lda OANIM,x
+  cmp #1
+  bne ordinaryarrow
+  lda #0
+  sta OANIM,x
+  jmp handled
+ordinaryarrow: lda IG_TYPE
+events:
   cmp #IT_EXPLOSION
   beq special
   cmp #IT_ROPEEND
@@ -504,7 +1098,10 @@ CODE IG_FAST_ITEM \ A: 0 handled, 1 static event, 2 jar break, 3 rock hit, 4 det
   dec OEXTRA,x
 timer: lda IG_TYPE
   cmp #IT_BOMB
+  beq timercheck
+  cmp #IT_ARROW
   bne held
+timercheck:
   lda OTIMERL,x
   ora OTIMERH,x
   beq held
@@ -517,7 +1114,12 @@ ticklow: dec OTIMERL,x
   bne held
   lda #4
   jmp result
-held: cpx IG_HELD
+held: lda OFL,x
+  and #32
+  beq carry
+  jsr IG_BURIED_CHECK
+  bne handled
+carry: cpx IG_HELD
   bne visible
   lda H_FACE+1
   bmi heldleft
@@ -536,11 +1138,17 @@ heldleft:
   lda H_X+1
   sbc #0
 heldx: sta OXH,x
+  lda IG_TYPE
+  jsr IG_HEAVY_REG
   lda #2
+  bcc duck
+  lda #0
+duck:
   ldy H_STATE
   cpy #12
   bne heldy
-  lda #4
+  clc
+  adc #2
 heldy: clc
   adc H_Y
   sta OYL,x
@@ -556,19 +1164,43 @@ heldy: clc
 visible: lda IG_TYPE
   cmp #IT_ROPETHROW
   beq motion
+  cmp #IT_ARROW
+  bne bombcheck
+  lda OFRAME,x
+  bne handled
+  beq viewtest
+bombcheck:
   cmp #IT_BOMB
   bne viewtest
   lda OSTATUS,x
   and #16
   bne handled
 viewtest: jsr OBJECT_VISIBLE
-  beq handled
+  bne motion
+  lda OEXTRA,x
+  bne handled
+  lda IG_TYPE
+  cmp #IT_BOMB
+  beq timerwait
+  cmp #IT_ARROW
+  bne sleep
+timerwait: lda OTIMERL,x
+  ora OTIMERH,x
+  bne handled
+sleep: lda OSTATUS,x
+  ora #4
+  sta OSTATUS,x
+  jmp handled
 motion:
   lda OSTATUS,x
   and #$FE
   sta OSTATUS,x
+  lda #255
+  sta IG_SIDE+1
   lda IG_TYPE
   cmp #IT_JAR
+  beq savemove
+  cmp #IT_ARROW
   beq savemove
   cmp #IT_ROCK
   bne profile
@@ -582,27 +1214,9 @@ savemove: lda OVXL,x
   sta IG_VY
   lda OVYH,x
   sta IG_VY+1
-profile:
-  lda #252
-  sta ITEM_OFFSET
-  sta ITEM_OFFSET+1
-  lda IG_TYPE
-  cmp #IT_JAR
-  bne chunk
-  lda #250
-  sta ITEM_OFFSET+1
-  jmp bounce
-chunk: cmp #IT_GOLDCHUNK
-  bne bounce
-  lda #254
-  sta ITEM_OFFSET
-  sta ITEM_OFFSET+1
-bounce: lda IG_TYPE
-  jsr IG_TREASURE_REG
+profile: jsr IG_PROFILE_OFFSET
   lda #1
-  bcc ratio
-  lda #0
-ratio: sta ITEM_BOUNCE_RATIO
+  sta ITEM_BOUNCE_RATIO
   jsr IG_MOVE_NATIVE
   sta IG_CONTACT
   lda IG_TYPE
@@ -628,6 +1242,12 @@ ground: lda IG_CONTACT
   sta OSTATUS,x
   bne handled
 safeidle:
+  cmp #IT_ARROW
+  bne safetest
+  lda OTIMERL,x
+  ora OTIMERH,x
+  bne collision
+safetest:
   lda OEXTRA,x
   bne collision
   lda OSTATUS,x
@@ -637,6 +1257,8 @@ safeidle:
   sta IG_REST_TODO
 collision:
   lda IG_TYPE
+  cmp #IT_ARROW
+  beq arrow
   cmp #IT_JAR
   bne rock
   lda IG_CONTACT
@@ -657,6 +1279,34 @@ rock: cmp #IT_ROCK
   beq handled
 rockhit: lda #3
   bne result
+arrow: lda IG_CONTACT
+  and #4
+  beq arrowhurt
+  lda #6
+  jsr IG_FAST_SPEED
+  beq arrowhurt
+  lda #0
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYL,x
+  sta OVYH,x
+  lda #1
+  sta OFRAME,x
+  lda OTIMERL,x
+  ora OTIMERH,x
+  bne arrowhurt
+  lda OSTATUS,x
+  ora #8
+  sta OSTATUS,x
+arrowhurt: lda OEXTRA,x
+  bne handled
+  jsr IG_ROCK_NEAR
+  beq handled
+  lda #3
+  jsr IG_FAST_SPEED
+  beq handled
+  lda #6
+  bne result
 special: lda #1
   bne result
 handled: lda #0
@@ -665,6 +1315,8 @@ result: ldx IG_NEW_SLOT
 END-CODE
 CODE IG_LOOP \ all slots in creation order; new objects wait until next step.
   stx IG_NEW_SLOT
+  lda #255
+  sta IG_SIDE+1
   lda #0
   sta IG_AGE_PHASE
   sta IG_END+1
@@ -675,7 +1327,7 @@ loop: cpy IG_END
   bcs done
   ldx IG_ORDER,y
   lda OSTATUS,x
-  and #9
+  and #13
   beq active
   iny
   bne loop
@@ -696,12 +1348,49 @@ tick: inc IG_END+1
   sta 0,x
   lda #0
   sta 1,x
+  lda #255
+  sta IG_SIDE+1
   jsr IG_SPECIAL_NATIVE
+  lda #255
+  sta IG_SIDE+1
 next: ldy IG_I
   iny
-  bne loop
+  jmp loop
 done: ldx IG_NEW_SLOT
   rts
+END-CODE
+CODE IG_VIEW_WAKE
+  lda LOGICX
+  cmp IG_VIEW_X
+  bne changed
+  lda LOGICX+1
+  cmp IG_VIEW_X+1
+  bne changed
+  lda LOGICY
+  cmp IG_VIEW_Y
+  bne changed
+  lda LOGICY+1
+  cmp IG_VIEW_Y+1
+  beq done
+changed:
+  .rep 2
+  lda LOGICX+I
+  sta IG_VIEW_X+I
+  lda LOGICY+I
+  sta IG_VIEW_Y+I
+  .end
+  stx IG_TMP
+  ldy #0
+loop: cpy IG_COUNT
+  bcs restore
+  ldx IG_ORDER,y
+  lda OSTATUS,x
+  and #251
+  sta OSTATUS,x
+  iny
+  bne loop
+restore: ldx IG_TMP
+done: rts
 END-CODE
 
 HEX
@@ -717,7 +1406,8 @@ CODE IG_PREPARE ( pad -- )
   lda #0
   sta IG_PAD+1
   sta IG_PRESSED+1
-  sta IG_PREV+1
+  lda #2
+  sta IG_DEBRIS_BUDGET
   lda #1
   sta IG_AGE_PHASE
   lda #2
@@ -750,6 +1440,20 @@ yes: lda #$FF
   rts
 END-CODE
 CODE IG_SUPPORT_EDIT \ X slot, A=1 if a queued KIND edit touched its support
+  lda OFL,x
+  and #32
+  beq supportrow
+  lda OYL,x
+  ldy OYH,x
+  jsr PIXEL_CELL
+  sta IG_ROW
+  lda OXL,x
+  ldy OXH,x
+  jsr PIXEL_CELL
+  sta IG_X0
+  sta IG_X1
+  jmp queue
+supportrow:
   lda OHEIGHT,x
   lsr a
   clc
@@ -786,6 +1490,7 @@ CODE IG_SUPPORT_EDIT \ X slot, A=1 if a queued KIND edit touched its support
   pla
   jsr PIXEL_CELL
   sta IG_X1
+queue:
   lda QCOUNT
   sta IG_COL
   ldy QHEAD

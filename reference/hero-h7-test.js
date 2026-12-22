@@ -149,7 +149,10 @@ test('money waits, counts by hundreds, and gold veins drop treasure',()=>{
     tick(w,20);assert.equal(w.money,0);w.step();assert.equal(w.money,100);tick(w,4);assert.equal(w.money,500);
     assert.equal(w.xmoney,500);assert.equal(w.stats.moneyCollected,500);assert.equal(w.score.money,500);
     w.setKind(8,8,KIND.brick);w.goldCells[8*w.cols+8]=2;w.breakCell(8,8);
+    assert.equal(w.objects.filter(o=>o.type==='goldChunk').length,2);
+    assert.equal(w.waitingLoot.length,2);w.step();
     assert.equal(w.objects.filter(o=>o.type==='goldChunk').length,3);assert.equal(w.objects.filter(o=>o.type==='goldNugget').length,1);
+    assert.equal(w.waitingLoot.length,0);
 });
 function take(w,type){at(w);w.spawn(type,w.hero.x,w.hero.y);w.step(DOWN|B);w.step(0);assert.equal(w.held?.type,type);}
 test('pistol and shotgun retain weapon, fire one or six bullets and cool down',()=>{
