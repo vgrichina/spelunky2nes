@@ -263,4 +263,54 @@ test('a thing partly in the floor or a wall comes out a pixel a step, one with i
     const seen=[];for(let i=0;i<4;i++){w.step();seen.push(low.y);}
     assert.deepEqual(seen,[157-1,156,156,156]);assert.equal(deep.y,162);assert.equal(low.x,120);
 });
+// --- H8d1: shops as in the original ---
+const oneShop=(level,things=[THING.shopkeeper,7,9,1,0])=>{   // one room is a shop: x to 175, y 144-271
+    const base=fresh(),path=Array.from({length:4},()=>Array(4).fill(0));path[1][0]=4;
+    return W.createWorld(level,123,{map:{cols:base.cols,rows:base.rows,kind:base.kind.slice(),look:base.look.slice(),things:Uint8Array.from(things),path}});
+};
+test('ten per cent more for each level after the second, not for prizes and the damsel',()=>{
+    const list=[THING.shopkeeper,7,9,1,THING.bombBag,2,9,1,THING.jetpack,3,9,1,THING.mitt,4,9,2,THING.damsel,5,9,1,0];
+    for(const [level,bag,jet,lady] of [[1,2500,20000,15000],[2,2500,20000,30000],[3,2750,22000,45000],[4,3000,24000,60000]]){
+        const w=oneShop(level,list),cost=t=>w.objects.find(o=>o.type===t).cost;
+        assert.deepEqual([cost('bombBag'),cost('jetpack'),cost('mitt'),cost('damsel')],[bag,jet,4000,lady]);
+    }
+});
+test('out of the shop face first: the thing is 4 pixels ahead, free but not put on; backwards it is',()=>{
+    for(const facing of [1,-1]){
+        const w=oneShop(1);at(w,170,152);w.objects.find(o=>o.type==='shopkeeper').x=60;
+        const gear=w.spawn('gloves',170,152,{cost:8000,forSale:true,held:true});w.held=gear;w.hero.facing=facing;w.step();
+        w.hero.x=facing>0?173:176;w.step();w.step();
+        assert.equal(w.thiefLevel,2);assert.equal(!!w.equipment.gloves,facing<0);assert.equal(w.held===gear,facing>0);assert.equal(gear.cost,0);
+        assert.equal(w.say,W.SAY.thief);
+    }
+});
+test('a prize leaves the shop only with him',()=>{
+    const w=oneShop(1);at(w,170,152);const prize=w.spawn('pistol',190,152,{cost:5000,forSale:false,prize:true});w.step();
+    assert.equal(prize.cost,5000);assert.equal(w.thiefLevel,0);at(w,186,152);w.step(DOWN|B);assert.equal(w.held,prize);w.step();
+    assert.equal(prize.cost,0);assert.equal(w.thiefLevel,2);assert.equal(w.held,prize);
+});
+test('one press pays and bets; too poor for the damsel is too poor for a kiss',()=>{
+    let w=fresh(true);at(w);w.spawn('shopkeeper',112,144,{style:6});w.money=6000;const p=w.spawn('mitt',40,152,{cost:4000,prize:true,held:true});w.held=p;
+    assert.ok(w.pay());assert.equal(w.equipment.mitt,true);assert.equal(w.bet,1500);assert.equal(w.money,500);
+    w=fresh(true);at(w);w.spawn('shopkeeper',112,144,{style:7});w.money=6000;const d=w.spawn('damsel',44,152,{extra:1,cost:15000,forSale:true,held:true});w.held=d;
+    assert.ok(w.pay());assert.equal(w.held,null);assert.equal(w.money,6000);assert.equal(w.hero.hp,4);assert.equal(w.say,W.SAY.needKiss);
+    w.pay();assert.equal(w.money,1000);assert.equal(w.hero.hp,5);assert.equal(d.status,6);
+});
+test('a die that still bounces fast is no second roll',()=>{
+    const w=fresh(true);at(w);const keeper=w.spawn('shopkeeper',112,144,{style:6});w.money=2000;w.pay();
+    const die=w.spawn('dice',80,152,{die:5,rolled:true,rolling:true,vx:F(8)});w.step();
+    assert.ok(Math.abs(die.vx)>F(2));assert.equal(keeper.status===2,false);assert.equal(die.rolling,true);
+    for(let i=0;i<40;i++)w.step();assert.equal(w.thiefLevel,2);
+});
+test('height of what he carries',()=>{
+    for(const [type,y,duck] of [['rock',154,156],['dice',150,152],['chest',148,150],['bombBox',148,150]]){
+        const w=fresh();at(w);const o=w.spawn(type,40,152,{held:true});w.held=o;w.step();assert.equal(o.y,y,type);
+        at(w,40,152,H.STATE.DUCKING);w.step(DOWN);w.step(DOWN);if(w.hero.state===H.STATE.DUCKING)assert.equal(o.y,duck,type);
+    }
+});
+test('bodies: only without a thing in reach, and not past one that lives',()=>{
+    let w=fresh();at(w);const body=w.spawn('caveman',36,144,{status:98,counter:200}),rock=w.spawn('rock',50,152);w.step(DOWN|B);assert.equal(w.held,rock);
+    w=fresh();at(w);const b=w.spawn('caveman',36,144,{status:98,counter:200});w.step(DOWN|B);assert.equal(w.held,b);
+    w=fresh();at(w);w.spawn('caveman',30,144,{status:98,counter:200});w.spawn('snake',38,144);w.step(DOWN|B);assert.equal(w.held,null);
+});
 console.log(tests,'H7 checks passed');

@@ -807,6 +807,9 @@ within: jsr IG_MIDDLE
   lda OSTATUS,x
   and #237
   sta OSTATUS,x
+  lda OHP,x              \ its middle is in the wall: an explosion that throws it must know
+  ora #128
+  sta OHP,x
 done: lda #0
   sta IG_CONTACT+1
   pla

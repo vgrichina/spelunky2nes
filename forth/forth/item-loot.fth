@@ -83,7 +83,14 @@ type: lda OTYPE,x
   cmp #IT_ROPEPILE
   beq supply
   jmp loop
-supply: lda IG_X+1,y
+supply: lda OANIM,x        \ with a price they are not his, until the shopkeeper is angry
+  beq free
+  cmp #3
+  beq free
+  lda IG_VOID
+  bne free
+  jmp loop
+free: lda IG_X+1,y
   bmi first
   jmp loop
 first: sty IG_SIDE

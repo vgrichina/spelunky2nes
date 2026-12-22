@@ -147,9 +147,13 @@ hitmask:
   lda OFL,x
   and #4
   bne resultslot
+  lda OHP,x
+  asl a
   lda OSTATUS,x
   and #238
-  sta OSTATUS,x
+  bcc open
+  ora #2
+open: sta OSTATUS,x
   jsr IG_BLAST_IMPULSE_REG
   jmp loop
 resultslot: txa

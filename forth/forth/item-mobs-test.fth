@@ -43,6 +43,15 @@ load: lda MI_KEEP,x
   ldx MI_X
   rts
 END-CODE
+CODE KEEPER_ANGER
+  lda MAPPER_BANK
+  pha
+  lda #$97
+  jsr IG_BANK
+  jsr $DFF1
+  pla
+  jmp IG_BANK
+END-CODE
 CODE CREATURE_FIND
   lda MAPPER_BANK
   pha
@@ -51,4 +60,27 @@ CODE CREATURE_FIND
   jsr $DFFA
   pla
   jmp IG_BANK
+END-CODE
+VARIABLE IG_TEST_X
+VARIABLE IG_TEST_Y
+VARIABLE IG_TEST_RESULT
+DECIMAL
+CODE IG-TEST-GHOST \ the ghost of bank 17 stands at IG_TEST_X, IG_TEST_Y: MGREEDY of mobs-giant.fth, its address in IG_TEST_RESULT
+  txa
+  pha
+  .rep 2
+  lda IG_TEST_X+I
+  sta I
+  lda IG_TEST_Y+I
+  sta 2+I
+  .end
+  lda #$91
+  jsr IG_BANK
+  ldx #0
+  jsr go
+  jsr SELECT_DATA
+  pla
+  tax
+  rts
+go: jmp (IG_TEST_RESULT)
 END-CODE

@@ -121,6 +121,7 @@ EE CONSTANT MT_ARROW
 7208 CONSTANT MMURDER
 7209 CONSTANT MCOST    \ set by the items' code: 0, or 1 what the hero holds is not paid, or $81 and he is in the shopkeeper's shop: sameShop()
 720A CONSTANT MVOID    \ set here: nothing is for sale any more. The items' code takes its prices away
+721E CONSTANT MGEMWAY  \ address of the items' ITEM_DIAMOND_SLOT, set after MOBS-INIT, or 0: then the ghost changes a gem itself
 7210 CONSTANT MP0      \ what the words for others are given, 6 bytes, see mobs-call.fth
 7211 CONSTANT MP1
 7212 CONSTANT MP2
@@ -2434,6 +2435,7 @@ z: sta MSQUIRT,y
   bpl z
   sta MCOST
   sta MVOID
+  sta MGEMWAY+1
   lda #1
   sta MDIRTY
   sta MKGUN

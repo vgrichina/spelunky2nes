@@ -92,3 +92,4 @@ Bank 22 is in use since N6-3b: the pictures between levels (game-tally.fth).
 
 Counters of the game in RAM: $7F80-$7FDF (BOMBS $7F80, ROPES $7F81, MONEY $7F82 3 bytes, GAINED $7F89 3 bytes, KILLS $7F8E 8 counters, LOOT $7F96 11 counters). REGION $7E7F: 0 NTSC, $80 PAL, 2 Dendy; set at power-on, nobody else writes it.
 Banks since W1b: 26 = waking of things (forth/forth/item-wake.fth, worker mobs), RAM $7CC0-$7D07; 27 = the game's own overflow (worker levels), who also uses $7FD7-$7FDB. WAKE-REST is called once a step, at its end; the item test's clock stops there.
+Shops (H8d1): forth/forth/item-shop.fth in bank 26, which is full with it; RAM $720F, $721B-$721F. Bank 28 = weapons, altar, idol (H8d2, worker mobs), since bank 25 holds the hero's code of the game. Bank 29 stays free.

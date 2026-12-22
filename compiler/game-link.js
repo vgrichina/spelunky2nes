@@ -13,7 +13,7 @@ const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: t
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const banks = [['2', 18, [[0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
-    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['6', 26, [[0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []]];
+    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['6', 26, [[0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE2, 'SHOP_SKIP_DEBRIS'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []]];
   const said = [];
   for (const [n, bank, doors] of banks) {
     const file = path.join(out, 'game.bank' + n), code = fs.readFileSync(file), all = Buffer.alloc(K8);
@@ -124,7 +124,7 @@ for (const [a, b] of [
   ['*n/65536);};\n}', '*n/65536);};\n    draw.state=()=>[x,w];return draw;\n}'],
   ['for(const o of objects.slice())stepObject(o);\n        collectItems();', 'for(const o of objects.slice())if(!C.has(o.type))stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(C.has(o.type))stepObject(o);'],
   ["category:values[type]?'treasure':'item'", "category:C.has(type)?'creature':values[type]?'treasure':'item'"],   // a snake out of a jar can be hit like the others
-  ["(!C.has(o.type)||o.type==='damsel'&&o.status!==4||o.status>=98)", '!C.has(o.type)'],
+  ["(!C.has(o.type)||o.type==='damsel'&&o.status!==4)", "(!C.has(o.type)||o.type==='damsel'&&o.status!==4)"],
   // The reference counts 64 things in the whole level, the console those that are loaded: game.js says whether it has a slot.
   ['const freeSlot=()=>', 'const freeSlot=()=>world.hasSlot?world.hasSlot():'],
   // A creature outside the window where things wake is not there yet, as in the original. A thing in flight can reach one only while the picture is
@@ -154,7 +154,7 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 
 // --- the linker ---
 // only their banks' doors lead to these, or bank 22
-const ROOTS = ['IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_SUNK', 'HOME_21'];
+const ROOTS = ['IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'HOME_21'];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
 s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [];');

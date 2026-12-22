@@ -10,6 +10,8 @@ CODE IG_PROFILE_OFFSET
   lda OTYPE,x
   cmp #IT_CHEST
   beq zero
+  cmp #IT_DICE
+  beq zero
   cmp #IT_CRATE
   beq zero
   cmp #IT_FLARECRATE
@@ -79,6 +81,10 @@ CODE IG_HEAVY_REG \ A=type, carry set for carried heavy items
   cmp #IT_LOCKEDCHEST
   beq yes
   cmp #IT_BOMBBOX
+  beq yes
+  cmp #IT_DICE
+  beq yes
+  cmp #IT_DAMSEL
   beq yes
   clc
   rts
@@ -220,7 +226,7 @@ ysave: sta OYH,x
 absent: lda #0
   rts
 END-CODE
-CODE ITEM-GAME-FOLLOW \ after creature motion; bombs retain the final position
+CODE ITEM-GAME-FOLLOW \ after creature motion; bombs retain the final position. Then the shop
   lda H_ATTACHED_COUNT
   beq done
   stx IG_TMP
@@ -239,7 +245,11 @@ loop: ldy IG_J
   jsr IG_FOLLOW_ONE
   jmp loop
 restore: ldx IG_TMP
-done: rts
+done: lda IG_SHOP
+  bmi none
+  ldy #$F0
+  jmp IG_SHOP_CALL
+none: rts
 END-CODE
 CODE ITEM-GAME-DETACH ( target-slot -- ) \ call before releasing a creature slot
   lda H_ATTACHED_COUNT

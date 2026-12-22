@@ -396,87 +396,6 @@ result: dex
   sta 1,x
   rts
 END-CODE
-CODE IG-SKIP-DEBRIS ( count -- ) \ jump 21 or 28 rolls for a three/four-piece brick
-  lda 0,x
-  cmp #4
-  beq four
-  lda #0
-  beq offset
-four: lda #32
-offset: sta IG_TMP
-  lda #0
-  sta IG_R
-  sta IG_R+1
-  lda IG_RANDOM
-  and #15
-  ora IG_TMP
-  tay
-  lda jump0,y
-  eor IG_R
-  sta IG_R
-  lda jump0+16,y
-  eor IG_R+1
-  sta IG_R+1
-  lda IG_RANDOM
-  .rep 4
-  lsr a
-  .end
-  ora IG_TMP
-  tay
-  lda jump1,y
-  eor IG_R
-  sta IG_R
-  lda jump1+16,y
-  eor IG_R+1
-  sta IG_R+1
-  lda IG_RANDOM+1
-  and #15
-  ora IG_TMP
-  tay
-  lda jump2,y
-  eor IG_R
-  sta IG_R
-  lda jump2+16,y
-  eor IG_R+1
-  sta IG_R+1
-  lda IG_RANDOM+1
-  .rep 4
-  lsr a
-  .end
-  ora IG_TMP
-  tay
-  lda jump3,y
-  eor IG_R
-  sta IG_R
-  lda jump3+16,y
-  eor IG_R+1
-  sta IG_R+1
-  lda IG_R
-  sta IG_RANDOM
-  lda IG_R+1
-  sta IG_RANDOM+1
-  lda IG_TMP
-  beq three
-  ldy #1
-  bne weyl
-three: ldy #0
-weyl: lda IG_RANDOM+2
-  clc
-  adc weylLow,y
-  sta IG_RANDOM+2
-  lda IG_RANDOM+3
-  adc weylHigh,y
-  sta IG_RANDOM+3
-  inx
-  inx
-  rts
-weylLow: .byte 19 196
-weylHigh: .byte 63 254
-jump0: .byte 0 192 166 102 9 201 175 111 148 84 50 242 157 93 59 251 0 76 68 8 88 20 28 80 47 99 107 39 119 59 51 127 0 201 168 97 64 137 232 33 158 87 54 255 222 23 118 191 0 114 92 46 163 209 255 141 84 38 8 122 247 133 171 217
-jump1: .byte 0 210 246 36 113 163 135 85 10 216 252 46 123 169 141 95 0 181 38 147 196 113 226 87 120 205 94 235 188 9 154 47 0 215 29 202 25 206 4 211 240 39 237 58 233 62 244 35 0 180 129 53 179 7 50 134 185 13 56 140 10 190 139 63
-jump2: .byte 0 124 119 11 101 25 18 110 198 186 177 205 163 223 212 168 0 188 66 254 17 173 83 239 59 135 121 197 42 150 104 212 0 234 238 4 204 38 34 200 135 109 105 131 75 161 165 79 0 200 48 248 107 163 91 147 219 19 235 35 176 120 128 72
-jump3: .byte 0 132 248 124 80 212 168 44 96 228 152 28 48 180 200 76 0 103 208 183 181 210 101 2 114 21 162 197 199 160 23 112 0 228 122 158 214 50 172 72 145 117 235 15 71 163 61 217 0 64 219 155 37 101 254 190 87 23 140 204 114 50 169 233
-END-CODE
 CODE IG-OFFSET ( slot -- )
   stx IG_TMP
   lda 0,x
@@ -543,6 +462,8 @@ shapes:
   cmp #IT_RUBY
   beq small
   cmp #IT_CHEST
+  beq chest
+  cmp #IT_DICE
   beq chest
   cmp #IT_CRATE
   beq crate
@@ -667,7 +588,7 @@ normal:
   bcc adopt
   cmp #IT_SKULL
   beq adopt
-  cmp #IT_PASTE
+  cmp #IT_DICE
   bcc nugget
   cmp #IT_PARAPICKUP+1
   bcc adopt
@@ -684,16 +605,16 @@ adopt:
   lda OSOURCE,x
   cmp #255
   beq next
-  lda OTYPE,x
-  jsr IG_GEAR_MASK
-  beq no_price
+  lda OTYPE,x            \ its price, or the face of a die: see item-shop.fth
+  cmp #IT_DICE
+  bcc no_price
+  cmp #IT_PARAPICKUP+1
+  bcs no_price
   lda OEXTRA,x
-  cmp #1
-  beq price
-  cmp #2
-  bne no_price
-price:
+  beq no_price
   sta OANIM,x
+  lda #1
+  sta SHOP_GOODS
 no_price:
   lda #0
   sta OEXTRA,x
@@ -806,7 +727,7 @@ done: pla
   tax
   rts
 END-CODE
-: IG-INIT
+: IG-INIT SHOP-INIT
   0 IG_COUNT ! 0 IG_MODE C! 0 IG_PREV ! 0 IG_BLAST_USED C! 0 IG_FAILED C!
   0 IG_MONEY ! 0 IG_MONEY_HI ! 0 IG_PENDING ! 0 IG_PENDING_HI ! 0 IG_COLLECT_COUNTER C!
   0 IG_REMOVED ! 0 IG_TREASURES ! 0 IG_DIRTY !
@@ -830,6 +751,8 @@ END-CODE
 : IG-DROP ( vx vy -- )
   IG_VY ! IG_VX !
   HERO-HELD? IF
+    IG_HELD @ OFL + C@ 2 AND IF \ a creature: its own code moves it
+      IG_VX @ IG_HELD @ IG-VX! IG_VY @ IG_HELD @ IG-VY! -1 IG_HELD ! EXIT THEN
     IG_HELD @ IG-BIRTH@ IG_AGE !
     IG_HELD @ IG_VX @ IG_VY @ IG-LAUNCH IF
       IG_HELD @ IG-WAKE-ITEM DROP IG_AGE @ IG_HELD @ IG-BIRTH! -1 IG_HELD !
@@ -1261,21 +1184,29 @@ heldleft:
   lda H_X+1
   sbc #0
 heldx: sta OXH,x
-  lda IG_TYPE
+  lda IG_TYPE            \ light things 2 below his middle, dice 2 above it, others 4
+  cmp #IT_DICE
+  beq die
   jsr IG_HEAVY_REG
   lda #2
   bcc duck
-  lda #0
+  lda #252
+  bne duck
+die: lda #254
 duck:
   ldy H_STATE
   cpy #12
   bne heldy
   clc
   adc #2
-heldy: clc
+heldy: ldy H_Y+1
+  cmp #128
+  bcc lower
+  dey
+lower: clc
   adc H_Y
   sta OYL,x
-  lda H_Y+1
+  tya
   adc #0
   sta OYH,x
   lda #0
@@ -1446,7 +1377,19 @@ collision:
   beq handled
 breakjar: lda #2
   bne result
-rock: cmp #IT_ROCK
+rock: cmp #IT_DICE
+  bne stone
+  lda OVXL,x
+  ora OVXH,x
+  ora OVYL,x
+  ora OVYH,x
+  bne die8
+  lda OFRAME,x
+  and #2
+  beq handled
+die8: lda #8
+  bne result
+stone: cmp #IT_ROCK
   bne handled
   lda OEXTRA,x
   bne handled

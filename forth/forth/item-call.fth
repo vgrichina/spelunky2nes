@@ -26,6 +26,23 @@ door: lda #$DF
   pha
   rts
 END-CODE
+\ --- the shop, see item-shop.fth and mobs.fth ---
+HEX
+720F CONSTANT IG_SHOP      \ room of the shop, row * 4 + column, FF: the level has none
+721B CONSTANT IG_SAY       \ what the shop said last, see SAY in reference/world.js. The game shows it and puts 0 there
+721C CONSTANT IG_BET       \ 1: he has bet
+721D CONSTANT IG_LEVEL     \ 1 .. , set by the game after ITEM-GAME-INIT
+721E CONSTANT IG_GEMWAY    \ address of ITEM_DIAMOND_SLOT for the ghost in bank 17
+7205 CONSTANT IG_ANGRY     \ of mobs.fth: MKANGRY, MKSTYLE, MTHIEF, MMURDER, MCOST, MVOID, MFORSALE, MCOUNT, MORDER
+7206 CONSTANT IG_KSTYLE
+7207 CONSTANT IG_THIEF
+7208 CONSTANT IG_MURDER
+7209 CONSTANT IG_COST
+720A CONSTANT IG_VOID
+71F7 CONSTANT IG_LADY
+68D8 CONSTANT IG_CREATURES
+6830 CONSTANT IG_CORDER
+VARIABLE SHOP_GOODS        \ 1: things with prices may be there; + 1: what SHOP_ANGER says
 CODE IG_UNREST \ X = slot: out of the background, if it is there. Carry clear: not possible now
   lda MAPPER_BANK
   pha
@@ -84,6 +101,42 @@ CODE ITEM-GAME-SPAWN ( type x y vx vy -- slot|-1 )
   bmi done
   inc ITEM_EPOCH
 done: rts
+END-CODE
+\ Bank 26, item-shop.fth: Y = low byte of the door less 1. X stays, the carry comes back, and so does the caller's bank.
+CODE IG_SHOP_CALL
+  lda #$9A
+  jmp IG_FAR
+END-CODE
+CODE SHOP-PAY ( -- f )
+  ldy #$ED
+  jmp IG_SHOP_CALL
+END-CODE
+CODE SHOP-DIE
+  ldy #$EA
+  jmp IG_SHOP_CALL
+END-CODE
+CODE SHOP-WALL
+  lda IG_SHOP
+  bmi none
+  ldy #$E7
+  jmp IG_SHOP_CALL
+none: rts
+END-CODE
+CODE IG-PICK-CREATURE ( -- f )
+  ldy #$E4
+  jmp IG_SHOP_CALL
+END-CODE
+CODE IG-SKIP-DEBRIS ( count -- )
+  ldy #$E1
+  jmp IG_SHOP_CALL
+END-CODE
+CODE ITEM-PRICE ( slot -- price ) \ of a thing or the damsel, 0 = none
+  ldy #$DB
+  jmp IG_SHOP_CALL
+END-CODE
+CODE SHOP-INIT
+  ldy #$DE
+  jmp IG_SHOP_CALL
 END-CODE
 CODE ITEM-GAME-INIT
   lda MAPPER_BANK

@@ -10,7 +10,11 @@ CODE IG_ACTION_PHASE ( pad -- )
 wake:
   jsr IG_WAKE_ALL
   jsr IG_VIEW_WAKE
-  jsr IG_ACTION_TEST
+  lda IG_SHOP
+  bmi action
+  ldy #$F3
+  jsr IG_SHOP_CALL
+action: jsr IG_ACTION_TEST
   cmp #0
   beq credit
   jsr IG_ACTION_NATIVE
@@ -21,7 +25,11 @@ credit: lda IG_PENDING
   ora IG_COLLECT_COUNTER
   beq done
   jsr IG_CREDIT
-done: rts
+done: lda IG_SHOP
+  bmi none
+  ldy #$F6
+  jmp IG_SHOP_CALL
+none: rts
 END-CODE
 CODE IG_MOTION_PHASE
   jsr IG_ADOPT \ traps can create arrows between these two phases
@@ -70,7 +78,11 @@ rest: lda IG_REST_TODO
   bne done
 post:
   jsr IG_POST_NATIVE
-done: rts
+done: lda IG_HELD+1      \ nothing in his hands, nothing to pay
+  bpl held
+  lda #0
+  sta IG_COST
+held: rts
 END-CODE
 CODE IG-STEP ( pad -- )
   jsr IG_ACTION_PHASE

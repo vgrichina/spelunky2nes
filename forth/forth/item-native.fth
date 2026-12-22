@@ -395,7 +395,15 @@ other:
   beq near
   cmp #IT_CHEST
   beq near
-  jsr IG_GEAR_MASK
+  cmp #IT_DICE
+  bcc loop
+  cmp #IT_PARAPICKUP+1
+  bcs loop
+  jsr IG_SUPPLY_REG
+  bcc near
+  lda OANIM,x            \ supplies only while they have a price
+  beq loop
+  cmp #3
   beq loop
 near:
   txa
@@ -580,3 +588,7 @@ done: ldx IG_TMP
   rts
 END-CODE
 DECIMAL
+DECIMAL
+: IG-WEAPON? ( type -- f ) \ web cannon, shotgun, pistol, machete, bow, mattock, teleporter
+  DUP IT_WEBCANNON < 0= OVER IT_ROPEPILE < AND OVER IT_MATTOCK = OR SWAP IT_TELEPORTER = OR ;
+: IG-CREATURE? ( slot -- f ) OFL + C@ 2 AND ;

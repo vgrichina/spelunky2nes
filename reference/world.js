@@ -29,6 +29,10 @@ const gearTypes=new Set(['gloves','mitt','springShoes','spectacles','compass','s
     'jetpack','capePickup','paraPickup','paste','udjatEye','kapala']);
 const weaponTypes=new Set(['machete','mattock','pistol','shotgun','webCannon','bow','teleporter']);
 const collectible=o=>!o.cost&&(o.value>0||supplies[o.type]);
+// Lift of what he carries over the middle of the hero: oItem.gml:82-95, oDice.gml:39-48; light things hang 2 lower.
+const lift=o=>!o.heavy?-2:o.type==='dice'?2:['goldIdol','lampItem','lampRedItem','damsel'].includes(o.type)?0:4;
+// What the shop has said last, for the text on the screen: scrShopkeeperAnger, oPlayer1.gml:1645-1735, oShopkeeper.gml:228-277.
+const SAY={noMoney:1,bet:2,oneBet:3,needBet:4,kiss:5,needKiss:6,seven:7,won:8,lost:9,thief:10,vandal:11,terrorist:12};
 const prices={bombBag:2500,bombBox:10000,ropePile:2500,webCannon:2000,pistol:5000,
     shotgun:15000,machete:7000,mattock:8000,teleporter:10000,gloves:8000,
     springShoes:5000,compass:3000,jetpack:20000,bow:1000,spectacles:8000,
@@ -81,7 +85,7 @@ function createWorld(level=1,seed=1,options={}){
         rescued:0,bet:0,ghostExists:false,ghostWarning:false,KIND,path:data.path||[],roll,exited:false,viewX:0,viewY:0,changes:[],equipment:{...progress.equipment,...options.equipment},fixture:!!options.fixture,flags:{...data.flags},state:data.state,tiles:data.tiles||[],goldCells,
         pendingMoney:0,collectCounter:0,xmoney:0,favor:progress.favor??0,kaliGift:progress.kaliGift??0,kaliPunish:progress.kaliPunish??0,bloodLevel:progress.bloodLevel??0,
         arrows:progress.arrows??0,weaponCooldown:0,bowArmed:false,bowStrength:0,bombArrowFuse:0,
-        stats:{itemsBought:0,itemsStolen:0,diceGamesPlayed:0,diceGamesWon:0,diceGamesLost:0,kissesBought:0,kills:0,damselsSaved:0,damselsKilled:0,idolsGrabbed:0,idolsConverted:0,moneyCollected:0,sacrifices:0,...progress.stats},message:'',messageTimer:0};
+        stats:{itemsBought:0,itemsStolen:0,diceGamesPlayed:0,diceGamesWon:0,diceGamesLost:0,kissesBought:0,kills:0,damselsSaved:0,damselsKilled:0,idolsGrabbed:0,idolsConverted:0,moneyCollected:0,sacrifices:0,...progress.stats},message:'',messageTimer:0,say:0};
     Object.defineProperty(world,'waitingLoot',{get:()=>debris.map(entry=>entry.slice())});
     function spawn(type,x,y,props={}){
         const heavy=['goldIdol','chest','lockedChest','crate','flareCrate','damsel','ball','lampItem','lampRedItem'].includes(type);
@@ -139,7 +143,7 @@ function createWorld(level=1,seed=1,options={}){
             {extra:data.things[i+3],category:t.category,static:t.category==='decoration'});
         const o=objects[objects.length-1];
         if((t.category==='treasure'||t.category==='item')&&map.point(o.x,o.y))o.buried=true;
-        if(o.extra===1&&(prices[o.type]||o.type==='damsel')){o.cost=o.type==='damsel'?3*kissPrice():prices[o.type];o.forSale=true;}
+        if(o.extra===1&&(prices[o.type]||o.type==='damsel')){o.cost=o.type==='damsel'?3*kissPrice():stockPrice(o.type);o.forSale=true;}
         if(o.extra===2&&t.category==='item'&&prices[o.type]){o.prize=true;o.cost=prices[o.type];o.forSale=false;}
     }
     world.changes.length=0;
@@ -262,7 +266,7 @@ function createWorld(level=1,seed=1,options={}){
         if(kind[i]===KIND.sacAltarLeft||kind[i]===KIND.sacAltarRight){defileAltar();return;}
         if(kindFlags[kind[i]]&128&&kind[i]!==KIND.shopBlock){
             // oSolid destroy event; oBlock overrides without calling parent.
-            for(const keeper of objects.filter(p=>p.type==='shopkeeper'&&!p.dead))anger(keeper);
+            for(const keeper of objects.filter(p=>p.type==='shopkeeper'&&!p.dead))anger(keeper,SAY.vandal);
         }
         for(const o of objects){
             if(o.type==='arrowTrap'&&o.c===c&&o.r===r&&!o.dead){
@@ -452,10 +456,12 @@ function createWorld(level=1,seed=1,options={}){
             if(world.held){useHeld(pad);return;}
             const candidates=objects.filter(o=>!o.dead&&!o.held&&o.category!=='decoration'&&
                 !collectible(o)&&o.type!=='explosion'&&o.type!=='arrowTrap'&&o.type!=='pushBlock'&&
-                o.type!=='ropeTop'&&o.type!=='boulder'&&o.type!=='ball'&&(!C.has(o.type)||o.type==='damsel'&&o.status!==4||o.status>=98)&&!o.static&&near(o,h,12,10)&&
+                o.type!=='ropeTop'&&o.type!=='ropeEnd'&&o.type!=='boulder'&&o.type!=='ball'&&(!C.has(o.type)||o.type==='damsel'&&o.status!==4)&&!o.static&&near(o,h,12,10)&&
                 !map.point(o.x,o.y));
-            candidates.sort((a,b)=>Math.abs(a.x-h.x)+Math.abs(a.y-h.y)-Math.abs(b.x-h.x)-Math.abs(b.y-h.y));
-            const o=candidates[0];
+            // oPlayer1.gml:1475-1560: things and the damsel first; bodies only if there is none. Things before her at the same distance.
+            const far=o=>Math.abs(o.x-h.x)+Math.abs(o.y-h.y);
+            candidates.sort((a,b)=>far(a)-far(b)||C.has(a.type)-C.has(b.type));
+            const o=candidates[0]||nearBody(far);
             if(o){world.held=o;o.held=true;o.static=false;if(o.type==='goldIdol')triggerIdol(o);
                 if(o.type==='bow'&&o.new){o.new=false;world.arrows+=6;}
                 if(!o.cost&&(supplies[o.type]||gearTypes.has(o.type)))acquire(o);}
@@ -465,6 +471,12 @@ function createWorld(level=1,seed=1,options={}){
         if(!h.whipping&&h.state!==H.STATE.DUCKTOHANG){
             h.whipping=true;h.whipTimer=11;world.whipHit=new Set();world.attackType='whip';
         }
+    }
+    // oPlayer1.gml:1571-1580: the nearest enemy that touches the box at his feet, if it is stunned or dead.
+    function nearBody(far){
+        const b={x:h.x-8,y:h.y,w:17,h:9};let best;
+        for(const o of objects)if(!o.dead&&o.category==='creature'&&o.type!=='damsel'&&overlaps(bounds(o),b)&&(!best||far(o)<far(best)))best=o;
+        return best?.status>=98?best:undefined;
     }
     function whip(){
         if(!h.whipping)return;
@@ -499,6 +511,8 @@ function createWorld(level=1,seed=1,options={}){
         }
     }
     function kissPrice(){return 10000+5000*(level-2);}
+    // scrShopItemsGen, end: ten per cent more for each level after the second. Not for prizes and the damsel.
+    function stockPrice(type){return prices[type]/10*(10+Math.max(0,level-2));}
     function message(text,time=100){world.message=text;world.messageTimer=time;}
     function spawnGhost(){
         if(world.ghostExists)return;
@@ -560,9 +574,10 @@ function createWorld(level=1,seed=1,options={}){
         return objects.filter(p=>p.type==='shopkeeper'&&!p.dead&&!p.deadBody)
             .sort((a,b)=>Math.abs(a.x-o.x)+Math.abs(a.y-o.y)-Math.abs(b.x-o.x)-Math.abs(b.y-o.y))[0];
     }
-    function anger(o){
+    function anger(o,why=0){
         const keeper=o.type==='shopkeeper'?o:nearestKeeper(o);
         if(keeper&&!keeper.angered&&!keeper.deadBody){
+            if(why)world.say=why;
             keeper.status=2;keeper.angered=true;world.thiefLevel+=world.thiefLevel?3:2;
             message('Shopkeeper angry!',80);
             // oShopkeeper ATTACK clears stock across the level (including other shops).
@@ -584,57 +599,71 @@ function createWorld(level=1,seed=1,options={}){
             message('Got '+o.type.replace(/([A-Z])/g,' $1').toLowerCase());remove(o);
         }
     }
+    // oPlayer1.gml:1630-1740. One press of the key pays for the thing in his hands and then goes on to the bet or the kiss.
     function pay(){
         if(!shopAt(h.x,h.y)||world.thiefLevel||world.murderer)return false;
         const keeper=nearestKeeper(h);if(!keeper)return false;
+        let used=false,poor=false;
         if(world.held?.cost){
-            const o=world.held;
-            if(o.cost>world.money){message('Not enough money',80);drop(0,0);}
+            const o=world.held;used=true;
+            if(o.cost>world.money){message('Not enough money',80);world.say=SAY.noMoney;drop(0,0);poor=true;}
             else{world.money-=o.cost;world.stats.itemsBought++;acquire(o);}
-            return true;
         }
         if(keeper.style===6){
             const bet=1000+level*500;
-            if(!world.bet&&world.money>=bet){world.money-=bet;world.bet=bet;world.stats.diceGamesPlayed++;message('Bet $'+bet+' — roll both dice',200);}
-            else message(world.bet?'Roll both dice first':'Need $'+bet+' to bet',200);
+            if(!world.bet&&world.money>=bet){world.money-=bet;world.bet=bet;world.stats.diceGamesPlayed++;world.say=SAY.bet;message('Bet $'+bet+' — roll both dice',200);}
+            else{world.say=world.bet?SAY.oneBet:SAY.needBet;message(world.bet?'Roll both dice first':'Need $'+bet+' to bet',200);}
             return true;
         }
         if(keeper.style===7){
-            const damsel=objects.find(o=>o.type==='damsel'&&o.forSale&&!o.held&&C.closeBox(o,h,16));
-            if(damsel&&world.money>=kissPrice()){
+            const damsel=objects.find(o=>o.type==='damsel'&&!o.dead&&o.forSale&&!o.held&&C.closeBox(o,h,16));
+            if(damsel&&!poor&&world.money>=kissPrice()){
                 world.money-=kissPrice();h.hp=Math.min(99,h.hp+1);damsel.status=6;damsel.counter=20;world.stats.kissesBought++;
-                message('Kiss bought',200);
-            }
+                message('Kiss bought',200);world.say=SAY.kiss;
+            }else if(damsel){world.say=SAY.needKiss;message('You need $'+(poor?damsel.cost:kissPrice()),200);}
             return true;
         }
-        return false;
+        return used;
+    }
+    // oPlayer1.gml:812-830: he stands outside with something unpaid: it is his, and he is a thief.
+    function takenOut(){
+        const o=world.held;
+        if(!o||!o.cost||shopAt(h.x,h.y))return;
+        world.stats.itemsStolen++;acquire(o);anger(h,SAY.thief);
+    }
+    // oItem.gml:58-80, oDice.gml:25-32: a thing for sale that is outside, also in his hands, 4 pixels before him: no longer for sale,
+    // but it does not become part of his equipment. A die outside always makes the shopkeeper angry. With the places of the step before.
+    function goneOut(){
+        for(const o of objects){
+            if(o.dead||o.type==='damsel'||!(o.cost&&o.forSale||o.type==='dice')||shopAt(o.x,o.y)||!awake(o))continue;
+            if(o.cost){world.stats.itemsStolen++;o.cost=0;o.forSale=false;}
+            anger(o,SAY.thief);
+        }
     }
     function shopRules(){
         for(const o of objects){
             if(o.dead)continue;
             if(o.cost&&(world.thiefLevel||world.murderer||!nearestKeeper(o))){o.cost=0;o.forSale=false;}
-            if((o.cost&&(o.forSale||o.held)||o.type==='dice')&&!shopAt(o.held?h.x:o.x,o.held?h.y:o.y)){
-                if(o.cost){world.stats.itemsStolen++;if(o.held)acquire(o);else{o.cost=0;o.forSale=false;}}
-                anger(o);
-            }
-            if(o.type==='bomb'&&o.fuse!==undefined&&shopAt(o.x,o.y)){
-                const keeper=nearestKeeper(o);if(keeper&&C.closeBox(o,keeper,96))anger(o);
+            if(o.type==='bomb'&&o.fuse!==undefined&&shopAt(o.x,o.y)){   // oBomb.gml:50-62
+                const keeper=nearestKeeper(o);if(keeper&&C.closeBox(o,keeper,96))anger(o,SAY.terrorist);
             }
         }
-        if(world.bet&&objects.some(o=>o.type==='shopkeeper'&&o.style===6&&o.status===0&&!o.dead&&!o.deadBody)){
+        if(world.bet&&objects.some(o=>o.type==='shopkeeper'&&o.style===6&&o.status===0&&!o.dead&&!o.deadBody)){   // oShopkeeper.gml:213-277
             const dice=objects.filter(o=>o.type==='dice'&&!o.dead);
             if(dice.length===2&&dice.every(o=>o.rolled)){
                 const total=dice[0].die+dice[1].die;
-                if(total>7){collectMoney(world.bet*2);world.stats.diceGamesWon++;message('Rolled '+total+' — won!',200);}
+                if(total>7){collectMoney(world.bet*2);world.stats.diceGamesWon++;world.say=SAY.won;message('Rolled '+total+' — won!',200);}
                 else if(total===7){
-                    world.stats.diceGamesWon++;message('Rolled seven — prize won!',200);
+                    world.stats.diceGamesWon++;world.say=SAY.seven;message('Rolled seven — prize won!',200);
                     const prize=objects.find(o=>o.prize&&!o.dead);
                     if(prize){
                         const type=highEndOdds.find(([n])=>roll(n)===0)?.[1]||'bombBox';
-                        spawn(type,prize.x,prize.y,{prize:true,cost:prices[type],forSale:false});
-                        prize.x+=h.x<prize.x?-32:32;prize.prize=false;prize.cost=0;prize.forSale=false;
+                        if(freeSlot()){              // the NES has 64 slots: without one the old prize stays where it is
+                            spawn(type,prize.x,prize.y,{prize:true,cost:prices[type],forSale:false});
+                            prize.x+=h.x<prize.x?-32:32;prize.prize=false;prize.cost=0;prize.forSale=false;
+                        }
                     }
-                }else{world.stats.diceGamesLost++;message('Rolled '+total+' — lost',200);}
+                }else{world.stats.diceGamesLost++;world.say=SAY.lost;message('Rolled '+total+' — lost',200);}
                 world.bet=0;dice.forEach(o=>{o.rolled=false;});
             }
         }
@@ -685,7 +714,7 @@ function createWorld(level=1,seed=1,options={}){
         if((o.type==='bomb'||o.type==='arrow')&&o.fuse!==undefined&&--o.fuse<=0){detonate(o);return;}
         if(C.has(o.type)){C.step(o,world);return;}
         if(o.held){
-            o.x=h.x+h.facing*4;o.y=h.y+(o.heavy?0:2)+(h.state===H.STATE.DUCKING?2:0);o.vx=o.vy=0;return;
+            o.x=h.x+h.facing*4;o.y=h.y-lift(o)+(h.state===H.STATE.DUCKING?2:0);o.vx=o.vy=0;return;
         }
         if(o.type==='giantTikiHead'&&o.timer>0&&--o.timer===0){spawn('boulder',o.x,o.y);return;}
         if(o.type==='kaliHead'&&o.timer>0&&--o.timer===0){
@@ -752,7 +781,7 @@ function createWorld(level=1,seed=1,options={}){
         }
         if(o.type==='dice'){
             if(Math.abs(o.vx)>F(2)||Math.abs(o.vy)>F(2)){o.die=1+roll(6);if(world.bet)o.rolling=true;}
-            if(o.rolling&&!o.vy&&contact.ground){if(o.rolled)anger(o);o.rolled=true;o.rolling=false;}
+            else if(o.rolling&&!o.vy&&contact.ground){if(o.rolled)anger(o,SAY.thief);o.rolled=true;o.rolling=false;}   // oDice.gml:225-239
         }
         if(speed>F(2)&&!o.dead&&!o.held){
             for(const p of objects)if(p!==o&&!p.dead&&C.has(p.type)&&p.category==='creature'&&
@@ -799,7 +828,9 @@ function createWorld(level=1,seed=1,options={}){
         if(pad&SELECT)motion&=~(A|B);
         H.step(h,map,motion,world.equipment,objects.find(o=>!o.dead&&o.type==='ball'));camera();
         if((h.stunned||h.dead||h.state===H.STATE.DUCKTOHANG)&&world.held)drop(h.facing*256,F(-4));
+        takenOut();
         attack(pad,pressed);advanceBow(pad);whip();creditMoney();
+        goneOut();
         for(const o of objects.slice())stepObject(o);
         collectItems();
         for(const o of objects)if(!o.dead&&!o.held&&(o.status===98||o.type==='damsel'&&o.status===2)&&Math.max(Math.abs(o.vx),Math.abs(o.vy))>F(2)){
@@ -849,4 +880,4 @@ function createWorld(level=1,seed=1,options={}){
     camera();
     return world;
 }
-module.exports={createWorld,fixtureLevel,rng,bounds,PAD:H.PAD,STATE:H.STATE};
+module.exports={SAY,highEndOdds,createWorld,fixtureLevel,rng,bounds,PAD:H.PAD,STATE:H.STATE};

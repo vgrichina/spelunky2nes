@@ -859,7 +859,12 @@ gem: sec               \ its middle: 1 to 15 right of the ghost's origin, 3 abov
   bne next
   cpy #23
   bcs next
-  lda #0
+  lda MGEMWAY+1        \ the items' code does it: out of the background, and a new thing in its order
+  beq alone
+  jsr way
+  jmp next
+way: jmp (MGEMWAY)     \ X stays, the bank comes back
+alone: lda #0
   sta OVXL,x
   sta OVXH,x
   sta OVYL,x
