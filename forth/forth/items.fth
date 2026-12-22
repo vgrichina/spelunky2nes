@@ -1135,7 +1135,7 @@ CODE ITEM_TILE_CONTACTS
   lda ITEM_HIT_Y
   beq ground
   lda ITEM_VY+1
-  bmi top_hit
+  bmi ceiling_blocked
   inc ITEM_CONTACT
   jmp top
 ground: lda #1
@@ -1169,6 +1169,14 @@ side_hit: lda ITEM_CONTACT
   ora #4
   sta ITEM_CONTACT
 done: rts
+ceiling_blocked: lda #2  \ an upward hit can also leave the floor touching
+  sta ITEM_CONTACT
+  lda #1
+  ldx #1
+  jsr ITEM_TILE_PROBE
+  beq sides
+  inc ITEM_CONTACT
+  jmp sides
 END-CODE
 CODE ITEM_DYNAMIC_CONTACTS
   jsr DYN_CONTACTS
@@ -1409,7 +1417,7 @@ moved: ldx ITEM_SLOT
   lda ITEM_HIT_Y
   beq ground_probe
   lda ITEM_VY+1
-  bmi top_probe
+  bmi ceiling_blocked
   inc ITEM_CONTACT
   jmp top
 ground_probe: lda #1
@@ -1447,6 +1455,14 @@ side: lda ITEM_CONTACT
   ora #4
   sta ITEM_CONTACT
   jmp gravity
+ceiling_blocked: lda #2  \ full rectangle may touch both vertical faces
+  sta ITEM_CONTACT
+  lda #1
+  ldx #2
+  jsr ITEM_PROBE
+  beq left
+  inc ITEM_CONTACT
+  jmp left
 dynamic:
   lda OVXL,x
   sta ITEM_VX

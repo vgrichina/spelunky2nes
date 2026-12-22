@@ -146,6 +146,24 @@ for(let trial=0;trial<40;trial++){
 }
 console.log('8x8 fixture '+smallCount+' steps, mean '+Math.round(smallTotal/smallCount)+' cycles, peak '+smallMax);
 
+// A rectangle that fills a one-cell-high corridor contacts both faces even
+// when the upward sweep was clipped by the ceiling. Exercise both motion paths.
+const ceilingCells=[];
+for(let c=9;c<=15;c++){
+  const at=13*cols+c;ceilingCells.push([at,n.prgRam[at]]);n.prgRam[at]=KIND.border;
+}
+for(const w of [14,34])for(const vy of [-1536,1536,0,-5120]){
+  const o={x:192,y:232,w,h:16,ox:-w/2,oy:-8,vx:-1024,vy};
+  config(profile,o);put(o);set('ITEM_TIME',1);
+  const want=simulate(o,1,profile);
+  assert.equal(want,3,'corridor fixture contact');
+  assert.equal(run(1),want,JSON.stringify({w,vy,case:'floor and ceiling'}));
+  equal(o,{w,vy,case:'floor and ceiling'});
+}
+for(const [at,kind] of ceilingCells)n.prgRam[at]=kind;
+n.ram[sym.KINDROW]=255;
+console.log('eight floor-and-ceiling cases pass short and general sweeps');
+
 put({x:40,y:40,w:8,h:8,vx:123,vy:-44});
 assert.equal(run(2,3),-1);assert.equal(field('OHOLDER'),3);assert.equal(word('OVXL','OVXH'),0);assert.equal(word('OVYL','OVYH'),0);
 assert.equal(run(3,-700,1400),-1);assert.equal(field('OHOLDER'),0);assert.equal(word('OVXL','OVXH'),-700);assert.equal(word('OVYL','OVYH'),1400);

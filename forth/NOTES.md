@@ -168,3 +168,7 @@ PUT_ROW and PUT_ROW2 unroll four ExRAM writes per loop. Worst measured last PPU 
 player/test/power.js tests random cold starts and soft reset against a game ROM and matching .sym; player/nes.js has opt.powerOnSeed and opt.ppuPhase for deterministic test initialization, and reset({cpuOnly}) for warm resets. The optional --raster audit measures last PPU write and full NMI, mode 1 ExRAM in-frame writes, and split timing. FIRST_ONLY=1 POWER_SEED=n POISON_OAM=1 node player/test/level.js tests the first actual picture. For full sources, header, remaining hardware doubts and external test results see build/engine/E8-HARDWARE.md.
 
 The final first-picture MesenCE regression passed all 50 random starts, 237 pictures each, and local poisoned-OAM tests passed all 200 seeds. The HUD PPUMASK is $08 in NMI and $18 early at IRQ23. The compensated split mode switch was observed at dots 294–313 and sprite enable at dots 96–115. The PAL/Dendy timing proposal is in build/engine/E8-REGIONS.md.
+
+## E8b simultaneous vertical contacts
+
+ITEM_TILE_CONTACTS and the general ITEM_MOTION grid path now retain a known ceiling hit and test the bottom face as well. A rectangle filling a one-tile-high corridor can touch both surfaces after an upward sweep, and the existing contact physics requires both bits. Direct tests cover short/long and wide rectangles. The change adds no persistent RAM or scratch aliases.
