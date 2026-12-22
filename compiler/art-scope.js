@@ -3,7 +3,6 @@
 const UNUSED_SPRITES = Object.freeze({
   sRubbleDark:'Ice/alien rubble: oDark.gml:24–26, oAlienShip.gml:9–11',
   sRubbleDarkSmall:'Ice/alien rubble: oDark.gml:24–26, oAlienShip.gml:9–11',
-  sCrystalSkull:'Jungle idol: scrRoomGen2.gml:401; editor only elsewhere',
   sCrystalSkullTile:'Jungle idol/editor: scrCreateTile.gml:277',
   sCrystalSkullIco:'Jungle idol transition statistic: oTransition.gml:190',
   sCavemanWorshipR:'Olmec worshippers: oCavemanWorship.gml:1, oOlmec.gml:45,115',
@@ -26,6 +25,7 @@ const UNUSED_SPRITES = Object.freeze({
   sHoopsIcon:'Basketball minigame: oMoonRoom.gml:115',
 });
 function unusedLook(name){
+  if(/^(sGoldIdol(?:Tile)?|sCrystalSkull|sSkull)$/.test(name))return 'A7: resting object is drawn as a sprite using its original origin';
   if(UNUSED_SPRITES[name])return UNUSED_SPRITES[name];
   if(/^bgTitle_/.test(name))return 'Unused background; title screen uses supplied sTitleBG and sTitle';
   if(/^bgCaveTop_\d_[1-3]$/.test(name))return 'scrSetupWalls.gml:41–42 only reads the first 16-pixel row';

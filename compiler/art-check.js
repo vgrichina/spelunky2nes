@@ -7,6 +7,8 @@ const {sprites}=require('./sprites-mines');
 const {hud,screens}=require('./art-screens');
 const {rgbOf}=require('./art-colour');
 const {selectBanks}=require('./art-banks');
+const {restSprites}=require('./art-rest');
+const {tables,litAt}=require('./art-lighting');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 function verify(root,out){
   const src=source(root),bg=background(src),sp=sprites(src),file=n=>fs.readFileSync(path.join(out,n));
@@ -16,6 +18,25 @@ function verify(root,out){
   assert.equal(darkPal.length,32);assert(darkPal.subarray(12,16).every(c=>c===15));
   for(const [normal,name] of [[file('pal.bin'),'pal-ghost.bin'],[darkPal,'dark-pal-ghost.bin']]){const expected=Buffer.from(normal);assert.equal(expected[27],0x37);expected[27]=0x30;assert.deepEqual(file(name),expected);}
   for(const l of bg.looks.filter(Boolean)){const old=looks[1024+l.id];assert.equal(darkLooks[1024+l.id],old>>6===3?(old&63)|128:old);}
+  const lighting=tables(bg,file('pal.bin')),unlit=file('dark-form.bin'),lit=file('dark-lit-form.bin');
+  assert.deepEqual(unlit,lighting.unlit);assert.deepEqual(lit,lighting.lit);assert.deepEqual(darkLooks,lighting.darkLooks);assert.deepEqual(darkPal,lighting.darkPal);
+  assert.equal(unlit.length,256);assert.equal(lit.length,256);assert.equal(darkPal[9],file('pal.bin')[13]);
+  for(let i=0;i<256;i++){assert.equal(unlit[i],(looks[1024+i]&63)|192);assert.equal(lit[i],darkLooks[1024+i]);}
+  assert(litAt(4,4,[{x:4,y:4,radius:8}]));assert(litAt(12,4,[{x:4,y:4,radius:8}]));assert(!litAt(12,12,[{x:4,y:4,radius:8}]));
+  const darkPreview=JSON.parse(file('dark-preview.json'));assert.equal(darkPreview.places.length,3);
+  for(const p of darkPreview.places){assert(p.radius>=32&&p.radius<=96);assert.equal(p.lights.at(-1).radius,p.radius);}
+  const ladder=['sLadder','sLadderTop'].map(n=>bg.looks[bg.names[n]]);
+  assert.equal(ladder[0].pal,ladder[1].pal);
+  for(const l of ladder)for(let i=0;i<256;i++){
+    const [r,g,b,a]=l.original.data.subarray(i*4,i*4+4);
+    if(a>=128&&r===g&&r===b&&[64,128,192,255].includes(r))assert.equal(l.p[i],r<192?2:3);
+  }
+  const rest=restSprites(src,sp),restDisk=JSON.parse(file('rest-sprites.json'));
+  assert.deepEqual(file('rest-sprites.bin'),rest.table);assert.deepEqual(restDisk,{entries:rest.entries,fitting:rest.fitting,rule:rest.rule});
+  assert.deepEqual(rest.entries.map(e=>e.name),['skull','goldIdol','giantTikiHead','kaliHead','bow','capePickup','chestCorner','bombBoxLow','teleporterCenter','crystalSkull']);
+  for(const e of rest.entries){assert.equal(e.page,sp.meta[e.sprite].page);assert.equal(e.frame,sp.meta[e.sprite].frames[0]);if(e.type!==null){assert.equal(rest.table[e.type],e.page);assert.equal(rest.table[256+e.type],e.frame);}}
+  for(const e of rest.fitting){assert(e.bounds[0]>=0&&e.bounds[1]>=0&&e.bounds[2]<16&&e.bounds[3]<16);assert.equal(rest.table[e.type],255);}
+  console.log('Verified 256 lit/unlit ExRAM forms, three light positions, matching ladder rungs and all mandatory resting sprites.');
   const physical=file('sprite-banks.bin'),bankFrames=JSON.parse(file('sprite-bank-frames.json')),alternates=JSON.parse(file('sprite-bank-alternates.json'));
   const diskMeta=JSON.parse(file('sprites.json'));assert.deepEqual(diskMeta,sp.meta);
   const bankUsage=JSON.parse(file('sprite-bank-usage.json')),bankCoverage=bankUsage.banks.map(()=>new Set());

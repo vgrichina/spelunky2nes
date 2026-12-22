@@ -3,7 +3,7 @@ const path = require('path');
 const {image,blit,scale,pngData} = require('./art-images');
 const {encodePng} = require('./art-png');
 const {rgbOf} = require('./art-colour');
-function page(body){return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mines art conversion</title><style>body{color:#e9e2d4;background:#191714;font:14px system-ui;margin:28px}h1,h2{color:#fff}section{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}article{padding:9px;background:#25221f;border:1px solid #433e34}figure{margin:4px 0;display:flex;gap:6px;align-items:center}img,canvas{image-rendering:pixelated;background:#000}figcaption,small{color:#c0b9a8}h3{font-size:13px;margin:0 0 5px;overflow-wrap:anywhere}nav a{color:#f4d79a;margin-right:20px}.screens{display:flex;gap:12px;flex-wrap:wrap}.swatch{display:inline-block;width:30px;height:20px;border:1px solid #444}</style><h1>Mines art conversion</h1><nav><a href="#rooms">Room samples</a><a href="#looks">Background looks</a><a href="#hero-review">Hero review</a><a href="#sprites">Animations</a><a href="#screens">Screens</a></nav>${body}</html>`;}
+function page(body){return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mines art conversion</title><style>body{color:#e9e2d4;background:#191714;font:14px system-ui;margin:28px}h1,h2{color:#fff}section{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}article{padding:9px;background:#25221f;border:1px solid #433e34}figure{margin:4px 0;display:flex;gap:6px;align-items:center}img,canvas{image-rendering:pixelated;background:#000}figcaption,small{color:#c0b9a8}h3{font-size:13px;margin:0 0 5px;overflow-wrap:anywhere}nav a{color:#f4d79a;margin-right:20px}.screens{display:flex;gap:12px;flex-wrap:wrap}.swatch{display:inline-block;width:30px;height:20px;border:1px solid #444}</style><h1>Mines art conversion</h1><nav><a href="#lighting">A7 lighting</a><a href="#rooms">Room samples</a><a href="#looks">Background looks</a><a href="#hero-review">Hero review</a><a href="#sprites">Animations</a><a href="#screens">Screens</a></nav>${body}</html>`;}
 function tag(im,n=4){return `<img src="${pngData(im)}" width="${im.w*n}" height="${im.h*n}">`;}
 function palettes(p){return p.map((pal,i)=>`<div>${i} ${pal.map(c=>`<span class="swatch" title="$${c.toString(16)}" style="background:rgb(${rgbOf(c)})"></span>`).join('')}</div>`).join('');}
 function samples(src,bg){
@@ -31,7 +31,7 @@ function samples(src,bg){
   return result;
 }
 function backgroundHtml(src,bg,out){
-  let html=`<h2>Background palettes</h2>${palettes(bg.palettes)}<p>Palette 3 is replaced by black outside light. Lit palette 3 users can be shown with palette 2, with changed hue.</p><h2 id="rooms">Room samples</h2><p>Selected room templates, deterministic obstacle and item choices for art review. Original left, NES right.</p>`;
+  let html=`<h2>Background palettes</h2>${palettes(bg.palettes)}<p>In dark levels palette 3 is black for unlit cells; lit users of palette 3 use palette 2. Its shadow becomes blue to keep the cave backdrop blue.</p><h2 id="rooms">Room samples</h2><p>Selected room templates, deterministic obstacle and item choices for art review. Original left, NES right.</p>`;
   const rooms=samples(src,bg);
   for(const [i,r] of rooms.entries()){
     html+=`<div class="screens">${tag(r.orig,2)}${tag(r.nes,2)}</div>`;
@@ -74,10 +74,10 @@ function spriteHtml(bg,s,out){
 function backdropReviews(bg,s,out){
   const {digits}=require('./art-overrides'),{render}=require('./art-colour');
   const a=s.animations.find(a=>a.name==='sStandLeft');
-  let html='<h2>Backdrop alternatives</h2><p>Three independently drawn stone patterns. Version 1 was the A2 selection; the sparse hue review below supersedes it. Same 256×208 test layout and sprite for each.</p>';
+  let html='<h2>Backdrop alternatives</h2><p>Three independently drawn stone patterns. These are historical A2 patterns; the A7 real cave review supersedes them. Same 256×208 test layout and sprite for each.</p>';
   const sheet=image(256*3,208);
   for(let i=1;i<=3;i++){
-    const pattern=render(digits(`bgCave-${i}`,64,64),64,64,bg.palettes[2]);
+    const pattern=render(digits(`bgCave-${i}`,64,64),64,64,[15,12,45,61]);
     const scene=image(256,208);
     for(let y=0;y<208;y+=64)for(let x=0;x<256;x+=64)blit(scene,pattern,x,y);
     const blocks=Array.from({length:13},(_,y)=>Array.from({length:16},(_,x)=>y===12||(y===7&&x<5)||(y===9&&x>10)||(x===0&&y>7)||(x===15&&y>9)));
@@ -171,8 +171,8 @@ function heroPartReviews(bg,sp,out){
 function contrastReviews(bg,sp,out){
   const {render}=require('./art-colour'),{digits}=require('./art-overrides');
   let html=heroPartReviews(bg,sp,out)+brownReviews(bg,sp,out);
-  const backdrop=digits('bgCave-4',64,64),sheets=image(256*3,208),colors=[12,8,45];
-  html+='<h2>Lower-right stone edge hue alternatives</h2><p>Same sparse stone pattern in $0C, $08 and $2D. $0C is selected.</p>';
+  const backdrop=digits('bgCave-5',64,64),sheets=image(256*3,208),colors=[1,12,45];
+  html+='<h2>Lower-right stone edge hue alternatives</h2><p>Sparse A7 stone pattern in $01, $0C and $2D. $01 is selected.</p>';
   for(const [i,c] of colors.entries()){
     const p=render(backdrop,64,64,[15,c,45,61]),scene=image(256,208);
     for(let y=0;y<208;y+=64)for(let x=0;x<256;x+=64)blit(scene,p,x,y);
@@ -209,14 +209,15 @@ function brownReviews(bg,sp,out){
     const l=bg.looks[bg.names[name]],im=l.original,block=name==='sBlock';
     const brownMap=block?{'272018':0,'493c2f':1,'70674e':2,'ad9b68':2}:{'2c1613':0,'7b5443':1,'b7875c':2,e4c072:3};
     const greyMap=block?{'272018':0,'493c2f':1,'70674e':2,'ad9b68':3}:brownMap;
-    const choices=[im,l.rendered,render(quantize(im,BG[2],false,greyMap),16,16,BG[2]),render(quantize(im,BG[1],false,brownMap),16,16,BG[1])];
+    const grey=[15,12,45,61],old=[15,7,23,56];
+    const choices=[im,l.rendered,render(quantize(im,grey,false,greyMap),16,16,grey),render(quantize(im,old,false,brownMap),16,16,old)];
     for(const [x,p] of choices.entries()){
       for(let Y=0;Y<32;Y+=16)for(let X=0;X<32;X+=16)blit(objectSheet,bg.looks[bg.names[`bgCave_${X/16}_${Y/16}`]].rendered,x*32+X,y*32+Y);
       blit(objectSheet,p,x*32+8,y*32+8);
     }
   }
   fs.writeFileSync(path.join(out,'block-crate-trials.png'),encodePng(scale(objectSheet,3)));
-  html+='<h3>Push block and crates</h3><p>Original, selected darker brown, cool gray alternative, and ladder-palette trial. Only the thin crate edge retains pale yellow.</p>'+tag(objectSheet,1)+tag(objectSheet,3);
+  html+='<h3>Push block and crates</h3><p>Original, selected gray-brown block and brown crates, cool gray alternative, and previous brown ramp. Only the thin crate edge retains pale yellow.</p>'+tag(objectSheet,1)+tag(objectSheet,3);
   const figures=image(96,48);
   for(const [r,name] of ['sShopLeft','sGhostLeft'].entries()){
     const f=anims.get(name).frames[0],w=f.original.w,h=f.original.h;
@@ -225,3 +226,52 @@ function brownReviews(bg,sp,out){
   fs.writeFileSync(path.join(out,'shopkeeper-skin.png'),encodePng(scale(figures,4)));
   return html+'<h3>Shopkeeper and ghost</h3><p>Original, normal palette with pale $37, and ghost-present palette with white $30. The engine swaps $3F1B during vblank and restores $37 when no ghost exists.</p>'+tag(figures,1)+tag(figures,4);
 }
+
+function a7Reviews(src,bg,sp,rest,lighting,out){
+  const genPath=path.join(__dirname,'../reference/gen.js');if(!fs.existsSync(genPath))return '';
+  const {createGenerator,loadData}=require(genPath),gen=createGenerator(loadData(src.root,bg.names));
+  const {generatedScene}=require('./art-lighting');
+  const samples=[[1,1,'start'],[3,3,'end'],[4,4,'start']],variants=[{name:'bgCave-4',color:12},{name:'bgCave-5',color:12},{name:'bgCave-5',color:1}];
+  let html='<h2 id="lighting">A7: quieter backdrop in generated caves</h2><p>Original at left, the A6 pattern in $0C, the sparse pattern in $0C, and the selected sparse pattern in $01. Each view is 256×208 at native size.</p>';
+  const contact=image(4*256,3*208);
+  for(const [row,[seed,level,point]] of samples.entries()){
+    const g=gen(seed,level),p=g[point],hero={x:p.col*16+8,y:p.row*16+8};
+    const scenes=variants.map(backdrop=>generatedScene(src,bg,sp,rest,g,hero,{backdrop}));
+    blit(contact,scenes[0].original,0,row*208);scenes.forEach((s,i)=>blit(contact,s.nes,(i+1)*256,row*208));
+    html+=`<h3>Seed ${seed}, level ${level}, ${point}</h3><div class="screens">${tag(scenes[0].original,1)}${scenes.map(s=>tag(s.nes,1)).join('')}</div>`;
+  }
+  fs.writeFileSync(path.join(out,'backdrop-real-trials.png'),encodePng(contact));
+  const {render,quantize}=require('./art-colour'),props=image(128,64);
+  const old=[15,7,23,56],gray=[15,12,45,61];
+  for(const [row,name] of ['sLadderTop','sLadder','sBlock'].entries()){
+    const l=bg.looks[bg.names[name]],map=name==='sBlock'?{'272018':0,'493c2f':1,'70674e':2,'ad9b68':2}:undefined;
+    const choices=[l.original,render(quantize(l.original,old,false,map),16,16,old),render(l.p,16,16,gray),l.rendered];
+    choices.forEach((im,i)=>blit(props,im,16+i*32,row*16+8));
+  }
+  fs.writeFileSync(path.join(out,'ladder-block-review.png'),encodePng(scale(props,4)));
+  html+='<h2>Ladder and push block</h2><p>Original, previous brown ramp, cool gray trial, selected gray-brown. The ladder top and body share their gray rungs.</p>'+tag(props,1)+tag(props,4);
+  const level=gen(3,2,{});if(!level.flags.dark)throw Error('Dark preview seed no longer dark');
+  const places=[{name:'entrance beside flare crate',x:level.start.col*16+8,y:level.start.row*16+8},{name:'near lamp',x:120,y:216},{name:'exit away from lamps',x:level.end.col*16+8,y:level.end.row*16+8}];
+  html+='<h2>Dark level: original lighting and NES cells</h2><p>Seed 3, level 2. Original surface multiplied by its light mask, left. NES lit tiles at normal brightness, unlit tiles using black palette 3, right. Light edges are sampled at 8×8 cell centres.</p>';
+  const review=image(512,208*places.length),details=[];
+  for(const [i,hero] of places.entries()){
+    const scene=generatedScene(src,bg,sp,rest,level,hero,{dark:true,tables:lighting});
+    blit(review,scene.original,0,i*208);blit(review,scene.nes,256,i*208);
+    const pair=image(512,208);blit(pair,scene.original,0,0);blit(pair,scene.nes,256,0);fs.writeFileSync(path.join(out,`dark-place-${i+1}.png`),encodePng(pair));
+    html+=`<h3>${hero.name} · hero radius ${scene.light.radius.toFixed(1)} px</h3><div class="screens">${tag(scene.original,1)}${tag(scene.nes,1)}</div>`;
+    details.push({place:hero.name,position:[hero.x,hero.y],radius:scene.light.radius,darkness:scene.light.darkness,camera:[scene.cx,scene.cy],lights:scene.light.circles});
+  }
+  fs.writeFileSync(path.join(out,'dark-level-review.png'),encodePng(review));
+  fs.writeFileSync(path.join(out,'dark-preview.json'),JSON.stringify({level:2,seed:3,places:details},null,2)+'\n');
+  html+='<h2>Resting sprite overlays</h2><p>These source origins cross a cell or share a cell with another object. The game ROM uses OAM even while the object rests.</p><section>';
+  for(const entry of rest.entries){
+    const a=sp.animations.find(a=>a.name===entry.sprite),f=a.frames[0],w=48,h=48;
+    const orig=image(w,h),nes=image(w,h);
+    for(let y=0;y<h;y+=16)for(let x=0;x<w;x+=16){const look=bg.looks[bg.names[`bgCave_${x/16}_${y/16}`]];blit(orig,look.original,x,y);blit(nes,look.rendered,x,y);}
+    const x=16+entry.offset[0]-entry.origin[0],y=16+entry.offset[1]-entry.origin[1];
+    blit(orig,f.original,x,y);blit(nes,f.rendered,x,y);
+    html+=`<article><h3>${entry.name}</h3><figure>${tag(orig,2)}${tag(nes,2)}</figure><small>${entry.bounds.join(', ')} · page ${entry.page}, frame ${entry.frame}</small></article>`;
+  }
+  return html+'</section>';
+}
+module.exports.a7Reviews=a7Reviews;
