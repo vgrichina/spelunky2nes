@@ -212,4 +212,16 @@ test('thrown by the shopkeeper against a wall: one life, once',()=>{
     C.touch(o,w);assert.equal(o.status,3);assert.equal(w.hero.wallHurt,1);assert.equal(w.hero.hp,4);
     w.remove(o);tick(w,60);assert.equal(w.hero.wallHurt,0);assert.equal(w.hero.hp,3);
 });
+test('thrown over open floor: one life, then up as soon as he lies',()=>{
+    const w=fresh(),o=w.spawn('shopkeeper',112,144,{status:2,hasGun:false,vx:0,vy:0});at(w,122,152);w.hero.hp=4;
+    C.touch(o,w);w.remove(o);assert.equal(w.hero.stunTimer,0);
+    let lay=0;
+    for(let t=1;t<80&&w.hero.stunned;t++){w.step();if(!lay&&w.hero.lying)lay=t;else if(lay){assert.equal(t,lay+1);assert.equal(w.hero.stunned,false);}}
+    assert.ok(lay>21);assert.equal(w.hero.stunned,false);assert.equal(w.hero.hp,3);
+});
+test('a snake does not wake a stunned hero; a bullet begins his stun again',()=>{
+    const w=fresh(),o=w.spawn('snake',112,144);at(w,118,152);Object.assign(w.hero,{stunned:true,stunTimer:50,lying:true});
+    C.touch(o,w);assert.equal(w.hero.hp,3);assert.equal(w.hero.stunned,true);assert.equal(w.hero.stunTimer,50);
+    w.remove(o);w.step();assert.equal(w.hero.stunTimer,49);w.step();assert.equal(w.hero.stunTimer,49);
+});
 console.log(tests,'creature checks passed');

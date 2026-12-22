@@ -7,6 +7,8 @@ CODE MSHOT \ the hero is in the way of a bullet
   bne out
   jsr MHURT
   bcc out
+  lda #0
+  sta H_STIMER+1
   lda #20
   sta H_STIMER
   lda #1
@@ -58,14 +60,11 @@ throws: lda MSTAT,x
   sta H_WALLHURT+1
   sta H_VY
   sta H_STUN+1
-  sta H_STIMER+1
   sta H_BOUNCED
   sta H_BOUNCED+1
   lda #1
   sta H_WALLHURT       \ one life at the first wall or floor
   sta H_STUN
-  lda #20
-  sta H_STIMER
   lda MYL
   sta H_Y
   lda MYH

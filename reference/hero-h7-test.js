@@ -244,4 +244,18 @@ test('blast arms an unarmed bomb in the explosion bounds',()=>{
     const w=fresh();at(w);const bomb=w.spawn('bomb',104,132);w.detonate(w.spawn('bomb',100,132));w.step();
     assert.ok(bomb.fuse>=4&&bomb.fuse<=8);assert.equal(bomb.dead,false);
 });
+test('stun counts only after a step that ended without sideways speed',()=>{
+    const w=fresh();at(w,200,100,H.STATE.FALLING);const h=w.hero;Object.assign(h,{stunned:true,stunTimer:3,vx:F(2)});
+    for(let i=0;i<4;i++){w.step();assert.equal(h.stunTimer,3);assert.ok(h.vx);}
+    // In the air, falling, but not to the side: it counts, from the step after.
+    at(w,200,60,H.STATE.FALLING);Object.assign(h,{stunned:true,stunTimer:3,lying:false});
+    w.step();assert.equal(h.stunTimer,3);w.step();assert.equal(h.stunTimer,2);w.step();w.step();assert.equal(h.stunned,false);assert.equal(h.stunTimer,0);assert.ok(h.vy>0);
+});
+test('a blast on one who lies: his picture flies at once, no count',()=>{
+    const w=fresh();at(w,200,152);const h=w.hero;Object.assign(h,{hp:50,stunned:true,stunTimer:9,lying:true});
+    w.detonate(w.spawn('bomb',204,148));w.step();assert.equal(h.stunTimer,100);w.step();assert.equal(h.stunTimer,100);
+});
+test('bounced ends when he can move again: the next stun falls slowly at first',()=>{
+    const w=fresh();at(w);w.hero.bounced=true;w.step();assert.equal(w.hero.bounced,false);
+});
 console.log(tests,'H7 checks passed');

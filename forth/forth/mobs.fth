@@ -1363,10 +1363,6 @@ hp: lda #0
   sta H_VX
   sta H_VY
   sta H_VY+1
-  sta H_STIMER
-  sta H_STIMER+1
-  sta H_STUN
-  sta H_STUN+1
   sta H_INVINCIBLE+1
   lda #30
   sta H_INVINCIBLE

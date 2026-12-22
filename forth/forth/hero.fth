@@ -39,7 +39,8 @@ HEX
 7B12 CONSTANT H_INVINCIBLE
 7B14 CONSTANT H_WHIPTIMER
 7B16 CONSTANT H_INPUT
-7B18 CONSTANT H_PRESSED
+7B18 CONSTANT H_PRESSED    \ one byte
+7B19 CONSTANT H_LYING      \ stunned without speed to the side at the end of the last step
 7B1A CONSTANT H_RELEASE
 7B1C CONSTANT H_JUMP
 7B1E CONSTANT H_JP
@@ -97,7 +98,7 @@ HEX
 7B75 CONSTANT H_WIN_ROW
 7B76 CONSTANT H_DIRTY
 7B77 CONSTANT H_WINDOW
-7B87 CONSTANT H_PHASES
+7B87 CONSTANT H_PHASES     \ 10, and at 7B91 a 0 for the periods without an odd divisor
 7BA6 CONSTANT H_BLOCKCOUNT
 7BA7 CONSTANT H_WEBCOUNT
 7BA8 CONSTANT H_WEBREC
@@ -4683,10 +4684,12 @@ CODE H_PRESTEP ( pad -- )
   bne invlow
   dec H_INVINCIBLE+1
 invlow: dec H_INVINCIBLE
-stun:
+stun:                  \ oPlayer1.gml 514-521
+  lda H_LYING
+  beq fall
   lda H_STIMER
   ora H_STIMER+1
-  beq fall
+  beq over
   lda H_STIMER
   bne stunlow
   dec H_STIMER+1
@@ -4694,7 +4697,7 @@ stunlow: dec H_STIMER
   lda H_STIMER
   ora H_STIMER+1
   bne fall
-  sta H_STUN
+over: sta H_STUN
   sta H_STUN+1
 fall: jmp H_FALL_DAMAGE_NATIVE
 END-CODE
@@ -4704,14 +4707,24 @@ CODE HERO-STEP ( pad -- )
   ora H_STUN
   beq live
   jsr H_STUN_MOVE
+  ldy #0
+  lda H_VX
+  ora H_VX+1
+  ora H_DEAD
+  bne picture
+  iny
+picture: sty H_LYING
   jmp store
 live:
+  sta H_LYING          \ A = 0
   lda H_STATE
   cmp #24
   bne normal
   jsr H_FLIP_MOVE
   jmp store
-normal: jsr H_NORMAL
+normal: lda #0
+  sta H_BOUNCED
+  jsr H_NORMAL
 store:
   lda H_INPUT
   sta H_PAD

@@ -23,7 +23,7 @@ function createHero(x,y,math=doubles) {
     return {x,y,vx:0,vy:0,ax:0,ay:0,state:FALLING,previousState:FALLING,
         facing:1,half:5,top:8,limit:math.scalar(16),gravity:math.unit,jumpTime:10,
         released:false,ladderTimer:0,hangCount:0,runHeld:0,leftHeld:0,rightHeld:0,
-        pad:0,time:0,hp:4,stunTimer:0,stunned:false,dead:false,bounced:false,
+        pad:0,time:0,hp:4,stunTimer:0,stunned:false,lying:false,dead:false,bounced:false,
         fallTimer:0,wallHurt:0,pushTimer:0,duckFrames:0,whipping:false,
         cantJump:0,invincible:0,whipTimer:0};
 }
@@ -59,7 +59,8 @@ function movePixel(h,m,dx,dy,down) {
 function hurt(h,amount,dx,dy,math=doubles,stun=0) {
     if(h.dead || h.invincible>0) return false;
     h.hp-=amount; h.vx=math.scalar(dx); h.vy=math.scalar(dy);
-    h.dead=h.hp<=0; h.stunTimer=stun; h.stunned=stun>0; h.invincible=30;
+    h.dead=h.hp<=0; h.invincible=30;
+    if(stun){h.stunTimer=stun; h.stunned=true;}   // a creature's touch leaves the stun as it is: oEnemy.gml 4_271
     return true;
 }
 
@@ -249,7 +250,12 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
     h.time++;
     if(h.invincible>0)h.invincible--;
     // oPlayer1.gml:514-654: fall timer, stun and bounce motion.
-    if(h.stunTimer>0 && --h.stunTimer===0)h.stunned=false;
+    // 514-521 count only while the picture is the lying one. 2063-2067 set it at the end of
+    // the step before, when he had no speed to the side, whatever his height or fall.
+    if(h.lying){
+        if(h.stunTimer>0)h.stunTimer--;
+        if(h.stunTimer<1)h.stunned=false;
+    }
     if(equipment.jetpack&&ground(h))h.jetpackFuel=50;
     if(h.capeOpen||h.parachuteOpen)h.fallTimer=0;
     if(h.vy>0&&h.state!==CLIMBING){
@@ -264,6 +270,7 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
         h.dead=h.hp<=0;h.stunned=true;h.stunTimer+=60;
         h.bounced=true;h.vy=F(-3);h.fallTimer=0;
     }else {h.fallTimer=0;if(h.parachuteOpen)h.parachuteOpen=false;}
+    if(!h.dead&&!h.stunned&&h.state!==DUCKTOHANG)h.bounced=false;   // 598-600
     if(h.dead||h.stunned){
         h.state=STANDING;
         h.vy+=F(h.bounced?1:0.6);
@@ -293,6 +300,7 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
             else{h.state=HANGING;h.x+=h.facing===1?6:-5;h.facing=-h.facing;}
         }
     }else characterStepEvent(h,m,pad,math,move,equipment,ball);
+    h.lying=h.stunned&&!h.dead&&h.vx===0;
     h.pad=pad;
     return h;
 }

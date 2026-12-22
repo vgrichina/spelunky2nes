@@ -9,8 +9,8 @@ mkdir -p "$SRC"
 for f in core lang engine collide objects hero; do git show "HEAD:./forth/forth/$f.fth" > "$SRC/$f.fth.new"; mv "$SRC/$f.fth.new" "$SRC/$f.fth"; done
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 node compiler/mobs-tables.js "$OUT/mobs-tables.fth"
-# only the addresses of the hero's variables
-{ echo HEX; grep -E '^[0-9A-F]+ CONSTANT H_' "$SRC/hero.fth"; } > "$OUT/hero-names.fth"
+# only the addresses of the hero's variables, from the file as it lies here: the test steps the hero of the reference as it lies here
+{ echo HEX; grep -E '^[0-9A-F]+ CONSTANT H_' forth/forth/hero.fth; } > "$OUT/hero-names.fth"
 echo ": MAIN HOME MOBS_INIT MOBS_STEP ;" > "$OUT/mobs-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/mobs-tables.fth" --bank forth/forth/mobs.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" "$OUT/mobs-tables.fth" forth/forth/mobs.fth "$OUT/mobs-main.fth"

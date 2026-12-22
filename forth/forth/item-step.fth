@@ -16,7 +16,7 @@ DECIMAL
   IG_DO_ACTION @ HERO-ACTIONS ;
 : IG-HURT ( damage vx vy stun -- )
   H_DEAD @ H_INVINCIBLE @ OR IF 2DROP 2DROP EXIT THEN
-  DUP H_STIMER ! 0= 0= IF 1 ELSE 0 THEN H_STUN !
+  H_STIMER ! 1 H_STUN ! 0 H_LYING C! \ stun is never 0
   256 * H_VY ! 256 * H_VX ! H_HP @ SWAP - H_HP !
   H_HP @ 0 > 0= IF 1 H_DEAD ! THEN 30 H_INVINCIBLE ! ;
 : IG-DET-BIT ( -- bit )

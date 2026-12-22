@@ -134,7 +134,7 @@ const moreOf = o => o.type === 'giantSpider' ? { squirt: o.squirt, hit: o.hit } 
 const plain = o => ({ type: o.type, x: o.x, y: o.y, vx: o.vx, vy: o.vy, status: o.status, counter: o.counter, facing: o.facing, hp: Math.max(-128, o.hp), active: o.active || !o.age && (o.type === 'bullet' || o.type === 'webBall'), source: o.source, ...moreOf(o) });
 
 const HERO = { facing: 'H_FACE', x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', state: 'H_STATE', half: 'H_HALF', top: 'H_TOP', time: 'H_TIME', hp: 'H_HP', stunTimer: 'H_STIMER',
-  stunned: 'H_STUN', dead: 'H_DEAD', fallTimer: 'H_FALL', invincible: 'H_INVINCIBLE', wallHurt: 'H_WALLHURT' };
+  stunned: 'H_STUN', dead: 'H_DEAD', fallTimer: 'H_FALL', invincible: 'H_INVINCIBLE', wallHurt: 'H_WALLHURT', bounced: 'H_BOUNCED' };
 const ODDS = [3, 5, 7, 9, 11, 13, 17, 23, 37, 43];
 const seen = {}, note = k => { seen[k] = (seen[k] || 0) + 1; };
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -527,6 +527,7 @@ function run(seed) {
       }
     }
     for (const [key, name] of Object.entries(HERO)) setWord(hero[name], Number(h[key]));
+    write(hero.H_LYING, Number(h.lying));
     ODDS.forEach((p, i) => write(hero.H_PHASES + i, h.time % p));
     setWord(LOGICX, world.viewX); setWord(LOGICY, world.viewY);
 
@@ -664,6 +665,7 @@ function run(seed) {
       o.slot = at;
     }
     if (word(MRANDOM) !== x || word(MRANDOM + 2) !== w) fail('random numbers', [word(MRANDOM), x, word(MRANDOM + 2), w]);
+    compared++; if (read(hero.H_LYING) !== Number(h.lying)) fail('hero lying', [read(hero.H_LYING), Number(h.lying)]);
     for (const [key, name] of Object.entries(HERO)) { compared++; if (signed(word(hero[name])) !== Number(h[key])) fail('hero ' + key, [signed(word(hero[name])), Number(h[key])]); }
   }
 }

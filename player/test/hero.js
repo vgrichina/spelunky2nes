@@ -11,8 +11,8 @@ const rom=fs.readFileSync(path.join(dir,'hero.nes'));
 const sym=Object.fromEntries(fs.readFileSync(path.join(dir,'hero.sym'),'utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
 function read(n,a){return a>=0x6000?n.prgRam[a-0x6000]:n.ram[a];}
 function write(n,a,v){if(a>=0x6000)n.prgRam[a-0x6000]=v;else n.ram[a]=v;}
-function get(n,name){const a=sym[name];return read(n,a)|(read(n,a+1)<<8);}
-function set(n,name,v){const a=sym[name];write(n,a,v);write(n,a+1,v>>8);}
+function get(n,name){const a=sym[name];if(bytes.has(name))return read(n,a);return read(n,a)|(read(n,a+1)<<8);}
+function set(n,name,v){const a=sym[name];write(n,a,v);if(!bytes.has(name))write(n,a+1,v>>8);}
 const signed=v=>v&0x8000?v-65536:v;
 const fields={x:'H_X',y:'H_Y',vx:'H_VX',vy:'H_VY',ax:'H_AX',ay:'H_AY',state:'H_STATE',
     previousState:'H_PREVSTATE',facing:'H_FACE',half:'H_HALF',top:'H_TOP',limit:'H_LIMIT',
@@ -21,8 +21,9 @@ const fields={x:'H_X',y:'H_Y',vx:'H_VX',vy:'H_VY',ax:'H_AX',ay:'H_AY',state:'H_S
     pad:'H_PAD',time:'H_TIME',hp:'H_HP',stunTimer:'H_STIMER',stunned:'H_STUN',dead:'H_DEAD',
     bounced:'H_BOUNCED',fallTimer:'H_FALL',wallHurt:'H_WALLHURT',pushTimer:'H_PUSH',
     duckFrames:'H_DUCKFRAMES',whipping:'H_WHIPPING',cantJump:'H_CANTJUMP',
-    invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER'};
-const flag=new Set(['released','stunned','dead','bounced','whipping']);
+    invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER',lying:'H_LYING'};
+const bytes=new Set(['H_LYING']);
+const flag=new Set(['released','stunned','dead','bounced','whipping','lying']);
 const gearKeys=['springShoes','gloves','spikeShoes','capePickup','jetpack','paraPickup','mitt','paste','compass','spectacles'];
 const gearBits=e=>gearKeys.reduce((bits,key,i)=>bits|(e[key]?1<<i:0),0);
 const flightBits=h=>(h.capeOpen?1:0)|(h.parachuteOpen?2:0)|(h.gearJumped?4:0);
@@ -146,6 +147,14 @@ if(process.argv.includes('--gear')){
     gearRun('long fall cancels shopkeeper impact',flat(40,40),{},h=>{
         Object.assign(h,{stunned:true,stunTimer:100,wallHurt:1,fallTimer:16,vy:512});
     },hold(1),h=>{assert.equal(h.hp,4);assert.equal(h.wallHurt,0);});
+    gearRun('stun: no count while he moves to the side',flat(120,40),{},h=>{Object.assign(h,{stunned:true,stunTimer:3,vx:512});},hold(160),
+        (h,e,i)=>{if(h.vx&&!h.lying&&i<16)assert.equal(h.stunTimer,3);if(i===30){assert.equal(h.hp,3);assert.ok(h.stunTimer>50);}if(i===159)assert.equal(h.stunned,false);});   // the long fall adds 60
+    gearRun('stun: counts while he falls straight',flat(120,40),{},h=>{Object.assign(h,{stunned:true,stunTimer:3});},hold(8),
+        (h,e,i)=>{assert.equal(h.stunTimer,Math.max(0,3-i));if(i===3){assert.equal(h.stunned,false);assert.ok(h.vy>0);}});
+    gearRun('stun: past 255 steps',flat(),{},h=>{Object.assign(h,{state:10,stunned:true,stunTimer:258,lying:true});},hold(270),(h,e,i)=>{if(i===257)assert.equal(h.stunned,false);});
+    gearRun('thrown: no stun time, up when he lies',flat(120,144),{},h=>{Object.assign(h,{stunned:true,vx:1536,vy:-1536,wallHurt:1});},hold(80),
+        (h,e,i)=>{if(i<21)assert.ok(h.stunned);if(i===79){assert.equal(h.stunned,false);assert.equal(h.hp,3);}});
+    gearRun('dead ones do not count',flat(),{},h=>{Object.assign(h,{state:10,stunned:true,dead:true,hp:0,stunTimer:9});},hold(12),h=>assert.equal(h.stunTimer,9));
     let random=0x826fa45c;
     for(const [i,e] of [{springShoes:true,gloves:true},{capePickup:true},{jetpack:true},{paraPickup:true,gloves:true},{springShoes:true,jetpack:true},{capePickup:true,gloves:true,paraPickup:true}].entries()){
         const pads=Array.from({length:700},(_,t)=>{if(t%7===0){random=(Math.imul(random,1664525)+1013904223)>>>0;}return [0,LEFT,RIGHT,A,UP,DOWN,A|RIGHT,A|LEFT,B|RIGHT,DOWN|A][random%10];});

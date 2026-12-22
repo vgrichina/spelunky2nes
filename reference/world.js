@@ -308,7 +308,7 @@ function createWorld(level=1,seed=1,options={}){
             if(p.held&&world.held===p)drop(p.vx,p.vy);
         }
         if(!o.hit.has(0)&&overlaps(bounds(h),b)){
-            o.hit.add(0);h.invincible=0;H.hurt(h,10,(h.x<o.x?-1:1)*(4+roll(3)),-6,100);
+            o.hit.add(0);h.invincible=0;H.hurt(h,10,(h.x<o.x?-1:1)*(4+roll(3)),-6,100);h.lying=false;   // the hero's own step sees it, before he takes his picture
         }
         if(++o.frame>=10)remove(o);
     }
@@ -760,7 +760,7 @@ function createWorld(level=1,seed=1,options={}){
         }
         if(!o.safe&&near(o,h,9,8)&&((o.type==='arrow'&&speed>F(3))||(o.type==='rock'&&speed>F(4)))){
             if(o.type==='rock'&&world.equipment.mitt&&!world.held&&!h.dead&&!h.stunned){world.held=o;o.held=true;o.vx=o.vy=0;return;}
-            H.hurt(h,2,pixels(o.vx),-4,20);if(o.type==='arrow')remove(o);
+            if(H.hurt(h,2,pixels(o.vx),-4,20))h.lying=false;if(o.type==='arrow')remove(o);
         }
     }
     function collectItems(){

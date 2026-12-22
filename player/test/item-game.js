@@ -81,6 +81,7 @@ function init(n,w,data){
     n.prgRam.set(w.kind,0);n.prgRam.set(w.look,0x910);
     put(n,'IG_TEST_X',w.hero.x);put(n,'IG_TEST_Y',w.hero.y);command(n,1);
     for(const [key,name] of Object.entries(fields))put(n,name,Number(w.hero[key]));
+    write(n,sym.H_LYING,Number(w.hero.lying));
     let [x,r]=rngState(w.seed,w.level,data.rolls||0);put(n,'IG_RANDOM',x);write(n,sym.IG_RANDOM+2,r);write(n,sym.IG_RANDOM+3,r>>8);
     const items=itemObjects(w);
     items.forEach((o,s)=>{assert.ok(s<64);const type=typeId(o.type);assert.ok(type,o.type);putField(n,'OTYPE',s,type);putField(n,'OFL',s,1|(o.buried?32:0)|(o.sticky?64:0)|(o.gravity===F(0.1)?128:0));putField(n,'OSOURCE',s,255);
@@ -130,6 +131,7 @@ function compare(n,w,where){
         const raw=word(n,name),got=flags.has(key)?!!raw:signed(raw);
         assert.equal(got,flags.has(key)?w.hero[key]:(w.hero[key]||0),`${where} hero.${key}`);
     }
+    assert.equal(read(n,sym.H_LYING),Number(w.hero.lying),`${where} hero.lying`);
     assert.equal(word(n,'H_GEAR_LO'),gearBits(w.equipment),`${where} equipment`);
     assert.equal(read(n,sym.H_FLIGHT),flightBits(w.hero),`${where} flight`);
     assert.equal(read(n,sym.H_FUEL),w.hero.jetpackFuel||0,`${where} jetpack fuel`);
@@ -225,6 +227,9 @@ if(process.argv.includes('--directed')){
     run('blast forced drop',fixture(),123,1,w=>{
         w.spawn('rock',44,152);w.spawn('bomb',40,152,{fuse:2});
     },[DOWN|B,...hold(40)]);
+    const lies=w=>Object.assign(w.hero,{hp:50,state:H.STATE.STANDING,stunned:true,stunTimer:30,lying:true});
+    run('blast on one who lies',fixture(),123,1,w=>{lies(w);w.spawn('bomb',44,150,{fuse:3});},hold(150));
+    for(const type of ['arrow','rock'])run(type+' on one who lies',fixture(),123,1,w=>{lies(w);w.spawn(type,70,150,{vx:F(-7)});},hold(90));
     run('whip',fixture(),123,1,null,[B,...hold(20)]);
     run('jar',fixture(),123,1,w=>w.spawn('jar',56,152),[B,...hold(20)]);
     // These seeds cover every branch of the jar's successive drop rolls.
