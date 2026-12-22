@@ -60,6 +60,13 @@ function verify(root,out){
   for(const t of rope.preview)for(let y=0;y<8;y++)for(let x=0;x<8;x++)assert.equal(pixel(rope.chr,t.id*16,x,y),t.cell[y*8+x]);
   assert(rope.chr.subarray(255*16).every(c=>c===0));
   for(const l of bg.looks.filter(Boolean))if(l.name==='blank'||/^bgCave_/.test(l.name))for(let q=0;q<12;q++)assert.notEqual(rope.table[q*256+l.id],255);
+  // The three OAM poses and the backdrop overlay must use the same source
+  // shade indices, with the brown/orange hero palette on the sprite side.
+  for(const [i,name] of rope.metadata.parts.entries()){
+    const a=sp.animations.find(a=>a.name===name),f=a.frames[0],left=8-a.ox-(name==='sRope'?8:0);
+    assert.equal(a.pal,0);
+    for(let y=0;y<f.original.h;y++)for(let x=0;x<f.original.w;x++)if(f.original.data[(y*f.original.w+x)*4+3]>=128)assert.equal(f.p[y*f.original.w+x],rope.parts[i].p[y*16+left+x]);
+  }
   const d=json('rope-double.json'),a=sp.animations.find(a=>a.name==='sRope'),f=a.frames[0],base=slotFor(d.tile)*1024+pairFor(d.tile)*32;
   for(let y=0;y<16;y++)for(let x=0;x<8;x++)assert.equal(pixel(physical,base+(y>>3)*16,x,y%8),f.p[(y%8)*f.original.w+x+8]);
   assert.equal(d.attr&3,a.pal);assert.equal(d.dx,-4);assert.equal(d.dy,-4);

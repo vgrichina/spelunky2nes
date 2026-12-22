@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// node compiler/mobs-tables.js out.fth [15, 16, 17 or 23, the bank]: the tables of forth/forth/mobs.fth, as CODE words of .byte lines.
+// node compiler/mobs-tables.js out.fth [15, 16, 17, 23 or 24, the bank]: the tables of forth/forth/mobs.fth, as CODE words of .byte lines.
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 //
 // A creature looks at 4x4 cells of the map: columns c-1 .. c+2 and rows r-1 .. r+2, where (c, r) holds its origin.
@@ -8,7 +8,7 @@
 // All questions about walls are then an AND with a mask from these tables. They are indexed by place in the cell
 // (0-15) + 16 * box, for x or for y.
 const fs = require('fs');
-const { kinds, KIND } = require('./kinds'), { THING } = require('./things');
+const { kinds, KIND, kindFlags } = require('./kinds'), { THING } = require('./things');
 const COLS = 42, ROWS = 55;
 // [x offset, y offset, width, height] from reference/creatures.js; the number is the box's place here
 const BANK = Number(process.argv[3] || 15), BIG = BANK === 16;
@@ -17,8 +17,8 @@ const BOXES = {
   15: [human, [2, 2, 12, 12], [1, 5, 14, 11]],      // snake, bat, spider
   16: [human, [0, 0, 16, 16], [0, 6, 4, 4]],        // caveman and skeleton, false bones, sight
   17: [[2, 0, 28, 16], damsel, webBall],            // giant spider, seen from 16 below its origin
-  23: [human, bullet] }[BANK];                      // shopkeeper
-const TOUCH = [...BOXES, ...{ 15: [[4, 0, 8, 12]], 16: [], 17: [[0, 0, 32, 16], [4, 0, 8, 16]], 23: [] }[BANK]];   // those that do not move by MMOVE: hanging spiders, ghost
+  23: [human, bullet], 24: [human] }[BANK];                      // shopkeeper
+const TOUCH = [...BOXES, ...{ 15: [[4, 0, 8, 12]], 16: [], 17: [[0, 0, 32, 16], [4, 0, 8, 16]], 23: [], 24: [] }[BANK]];   // those that do not move by MMOVE: hanging spiders, ghost
 const WIDE = BANK > 16;                             // wide or fast ones: they look further for blocks off the grid, and for the hero
 const out = [], sizes = [];
 const table = (name, values) => {
@@ -129,6 +129,10 @@ const unit = f => Array.from({ length: 17 }, (_, i) => Math.round(256 * f(i * Ma
 for (const [name, f] of [['MUX', Math.cos], ['MUY', Math.sin]]) { table(name + 'L', unit(f).map(v => v & 255)); table(name + 'H', unit(f).map(v => v >> 8)); }
 }
 
+if (BANK === 24) {   // the boulder asks for single cells
+  table('RKKIND', Array.from({ length: 256 }, (_, k) => kindFlags[k] || 0));
+  table('RKROWL', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS & 255)); table('RKROWH', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS >> 8));
+}
 const consts = { MNXLO: WIDE ? 36 : BANK > 15 ? 28 : 25, MNXW: WIDE ? 82 : BANK > 15 ? 56 : 45,   // 16: a caveman that a bullet hit flies 10 a step
   MROUGH: WIDE ? 96 : 64, MT_GIANTHANG: THING.giantSpiderHang, MT_SHOPKEEPER: THING.shopkeeper, MT_DAMSEL: THING.damsel,
   MT_EMERALD: THING.emeraldBig, MT_SAPPHIRE: THING.sapphireBig, MT_RUBY: THING.rubyBig, MT_EMERALD2: THING.emeraldBigCenter, MT_SAPPHIRE2: THING.sapphireBigCenter, MT_RUBY2: THING.rubyBigCenter,

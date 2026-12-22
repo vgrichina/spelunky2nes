@@ -6,13 +6,14 @@
 // file of the test ROM: what WAKE-OBJECTS reads of bank 2, and the banks 15 and, if it is there, 16.
 const fs = require('fs'), path = require('path'), dir = process.argv[2], K8 = 0x2000;
 const { kindFlags } = require('./kinds'), { things } = require('./things');
-const number = Number(process.argv[3] || 15), name = { 15: 'mobs', 16: 'mobs-big', 17: 'mobs-giant', 23: 'mobs-shop' }[number];
+const number = Number(process.argv[3] || 15), name = { 15: 'mobs', 16: 'mobs-big', 17: 'mobs-giant', 23: 'mobs-shop', 24: 'mobs-boulder' }[number];
 const code = fs.readFileSync(path.join(dir, name + '.bank')), sym = fs.readFileSync(path.join(dir, name + '.sym'), 'latin1');
 const JUMPS = {
   15: [['MOBS_STEP', 0x1FF7, 3], ['MOBS_INIT', 0x1FFA], ['MOBS_STEP', 0x1FFD]],
   16: [['TRAPS_INIT', 0x1FF7], ['TRAPS_STEP', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   17: [['MOBS_MAKE', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
-  23: [['MANGER', 0x1FF1], ['MBODIES', 0x1FF4], ['MOBS_HIT', 0x1FF7], ['MOBS_FIND', 0x1FFA], ['MOBS_ONE', 0x1FFD]] }[number];
+  23: [['MANGER', 0x1FF1], ['MBODIES', 0x1FF4], ['MOBS_HIT', 0x1FF7], ['MOBS_FIND', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
+  24: [['BOULDER_BIRTH', 0x1FFA], ['BOULDER_MOVE', 0x1FFD]] }[number];
 if (code.length > JUMPS[0][1]) throw Error(`${name}: ${code.length} bytes, over 8 KB`);
 const bank = Buffer.alloc(K8);
 code.copy(bank);
@@ -27,5 +28,5 @@ const level = Buffer.alloc(K8);   // what WAKE-OBJECTS reads of bank 2, CONTRACT
 level.set(kindFlags, 0x540);
 const category = { creature: 2 };
 things.forEach((t, i) => { if (t.object) { level[0x1400 + i] = t.dx; level[0x1500 + i] = t.dy; level[0x1600 + i] = category[t.category] || 0; } });
-fs.writeFileSync(path.join(dir, 'mobs-data.bin'), Buffer.concat([level, Buffer.alloc(11 * K8), ...[15, 16, 17, 18, 19, 20, 21, 22, 23].map(n => path.join(dir, `mobs-${n}.bin`)).map(f => fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(K8))]));   // banks 2, 4 .. 14, 15 .. 23
+fs.writeFileSync(path.join(dir, 'mobs-data.bin'), Buffer.concat([level, Buffer.alloc(11 * K8), ...[15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map(n => path.join(dir, `mobs-${n}.bin`)).map(f => fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(K8))]));   // banks 2, 4 .. 14, 15 .. 24
 console.log(`${name}: ${code.length} of ${JUMPS[0][1]} bytes in bank ${number}`);

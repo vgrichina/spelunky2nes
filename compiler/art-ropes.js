@@ -3,17 +3,16 @@ const path=require('path');
 const {image,blit,scale}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {planar,BG}=require('./tiles-mines');
-const {quantize,render}=require('./art-colour');
+const {quantize,render,ROPE_RAMP}=require('./art-colour');
 const {tag}=require('./art-preview');
 const PARTS=['sRopeTop','sRope','sRopeEnd'];
 const PALETTE=1,PHYSICAL_BANK=3;
-const RAMP={'120a08':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':3,'404040':1,'c0c0c0':3,'ffffff':3};
 // The anchor is at column*16+8, row*8+4. Each source part straddles
 // the vertical 8px tile boundary. sRope is shifted eight pixels left
 // from the cap origin (reference/world.js:358–365,687–694).
 function partMask(src,name){
   const original=src.sprite(name),m=src.sprites.get(name),mask=image(16,8),x=8-m.ox-(name==='sRope'?8:0);
-  blit(mask,original,x,0);return {mask,p:quantize(mask,BG[PALETTE],false,RAMP)};
+  blit(mask,original,x,0);return {mask,p:quantize(mask,BG[PALETTE],false,ROPE_RAMP)};
 }
 function overlayRope(src,bg){
   const parts=PARTS.map(n=>partMask(src,n)),supported=[],tiles=[],ids=new Map(),table=Buffer.alloc(3*4*256,255),preview=[];
@@ -58,6 +57,6 @@ function ropeReview(src,bg,sp,rope,out){
     }
   }
   fs.writeFileSync(path.join(out,'rope-review.png'),encodePng(scale(sheet,4)));
-  return '<h2>A9: grid rope and sprite rope</h2><p>Supplied source at left, 8×8 background overlay in the middle, OAM version at right. The doubled middle sprite covers two segments per OAM entry. Top, middle and extending end retain their original shapes.</p>'+tag(sheet,1)+tag(sheet,4);
+  return '<h2>A9b: grid rope and sprite rope</h2><p>Supplied source at left, brown/gold 8×8 background overlay in the middle, brown/orange OAM version at right. Both use the same source shade assignments. The doubled middle sprite covers two segments per OAM entry.</p>'+tag(sheet,1)+tag(sheet,4);
 }
 module.exports={overlayRope,ropeReview};

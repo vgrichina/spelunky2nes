@@ -40,6 +40,10 @@ const worldText = fs.readFileSync(path.join(__dirname, '../../reference/world.js
 const cut = (from, to) => { const a = worldText.indexOf(from), b = worldText.indexOf(to, a); if (a < 0 || b < 0) throw Error('world.js: ' + from); return worldText.slice(a, b + to.length); };
 const makeTraps = new Function('H', 'overlaps', 'F', 'h', 'map', 'objects', 'spawn',
   'const freeSlot = () => objects.length < 64;' + cut('function bounds(o){', '\n}\n') + cut('    function arrowTrap(o){', '\n    }\n') + 'return arrowTrap;');
+// and moveBoulder(), with the walls and push blocks taken away by the test
+const { SOLID, BREAKABLE } = require('../../reference/hero-map');
+const makeBoulder = new Function('H', 'overlaps', 'F', 'h', 'map', 'world', 'SOLID', 'BREAKABLE', 'remove', 'breakCell',
+  cut('function bounds(o){', '\n}\n') + cut('    function moveBoulder(o){', '\n    }\n') + 'return moveBoulder;');
 
 // --- cycles, taken at the calls inside MOBS_STEP ---
 const code = fs.readFileSync(path.join(dir, 'mobs-15.bin'));
@@ -159,7 +163,7 @@ function run(seed) {
   const cells = [];
   let born = 0;
   const world = { map, hero: h, get objects() { return [...objects, ...items]; }, held: null, exit: { x: data.end.col * 16 + 8, y: data.end.row * 16 + 8 }, rescued: 0, setKind: setCell, roll, level, time: 0, viewX: 0, viewY: 0, equipment: { spikeShoes: seed % 5 === 0 }, stats: { kills: 0 }, KIND, blood() {},
-    drop(vx, vy) { const o = this.held; if (!o) return; o.held = false; o.vx = vx; o.vy = vy; this.held = null; note('let go by ' + o.type);
+    drop(vx, vy) { const o = this.held; if (!o) return; if (o.x < 0 && C.has(o.type)) outside = true; o.held = false; o.vx = vx; o.vy = vy; this.held = null; note('let go by ' + o.type);
       if (o.slot !== undefined && C.has(o.type) && !(read(O.OFL + o.slot) & 1)) { write(MDIRTY, 1); note('let go just after the hero was moved far'); } },
     rescueDamsel(o) { o.held = false; o.x = this.exit.x; o.y = this.exit.y; o.vx = o.vy = 0; o.status = 4; o.counter = 16; this.rescued++; note('damsel at the exit'); },
     remove(o) { o.dead = true; if (this.held === o) { this.held = null; note('gone from his hands: ' + o.type); } },
@@ -174,6 +178,7 @@ function run(seed) {
       objects.push(o);
       return o;
     } };
+  let outside = false;   // a body let go beyond the edge of the map: the console has no cells there
   const forTraps = [], arrowTrap = makeTraps(H, overlaps, H.math.scalar, h, map, forTraps, world.spawn), traps = [];
   kind.forEach((k, i) => { if (k === KIND.arrowLeft || k === KIND.arrowRight) traps.push({ x: i % cols * 16, y: (i / cols | 0) * 16, facing: k === KIND.arrowLeft ? -1 : 1, fired: false, dead: false }); });
   const camera = () => {
@@ -209,8 +214,9 @@ function run(seed) {
   n.prgRam.set(list, THINGS - 0x6000);
   write(0xA3, cols); write(0xA4, rows);
   setWord(MRANDOM, x); setWord(MRANDOM + 2, w);
-  const putBlocks = () => { write(hero.H_BLOCKCOUNT, map.blocks.length); map.blocks.forEach((b, i) => { setWord(hero.H_BLOCKS + 4 * i, b.x); setWord(hero.H_BLOCKS + 4 * i + 2, b.y); });
-    const off = map.blocks.map(b => (b.x | b.y) & 15 ? 1 : 0);   // the engine's list of those off the grid
+  const pieces = () => map.blocks.flatMap(b => b.movable ? [b] : [[12, 16], [0, 16], [12, 0], [0, 0]].map(([dx, dy]) => ({ x: b.x + dx, y: b.y + dy })));   // as others see the boulder
+  const putBlocks = () => { const list = pieces(); write(hero.H_BLOCKCOUNT, list.length); list.forEach((b, i) => { setWord(hero.H_BLOCKS + 4 * i, b.x); setWord(hero.H_BLOCKS + 4 * i + 2, b.y); });
+    const off = list.map(b => (b.x | b.y) & 15 ? 1 : 0);   // the engine's list of those off the grid
     write(CROOKED, off.reduce((a, b) => a + b, 0));
     for (let i = 0; i < 8; i++) write(CROOKED + 1 + i, off.slice(8 * i, 8 * i + 8).reduce((a, b, k) => a | b << k, 0)); };
   putBlocks();
@@ -230,6 +236,13 @@ function run(seed) {
     o.slot = slot; write(O.OVXL + slot, o.vx & 255); write(O.OVXH + slot, o.vx >> 8 & 255); write(O.OVYL + slot, o.vy & 255); write(O.OVYH + slot, o.vy >> 8 & 255);
     note('word: make ' + type); return o;
   };
+  const loose = () => map.blocks.filter(b => b.movable);
+  let rock = null;
+  const rolls = makeBoulder(H, overlaps, H.math.scalar, h, map, world, SOLID, BREAKABLE,
+    b => { b.dead = true; map.blocks.splice(map.blocks.indexOf(b), 1); note('boulder: a push block crushed'); },
+    (c, r) => { for (const p of traps) if (p.x === c * 16 && p.y === r * 16) { p.dead = true; p.justNow = true; note('boulder: a trap broken'); }
+      for (const [i, is] of [[r * cols + c, 1], [(r - 1) * cols + c, kind[(r - 1) * cols + c] === KIND.spikes]]) if (is) { kind[i] = KIND.empty; map.cellFlags[i] = 0; }
+      note('boulder: a wall broken'); });
   const clean = () => { for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1); for (let i = items.length - 1; i >= 0; i--) if (items[i].dead) items.splice(i, 1); };
   const adopt = () => { const fresh = []; for (let i = 0; i < 64; i++) if (read(O.OTYPE + i) && !(read(O.OFL + i) & 2)) fresh.push(i);   // things that a blow made: which slots
     for (const o of items) if (o.slot === undefined) o.slot = fresh.findLast(i => read(O.OTYPE + i) === ITEMS[o.type] && !items.some(p => p.slot === i) && wide('OVXL', 'OVXH', i) === o.vx && wide('OVYL', 'OVYH', i) === o.vy); };
@@ -269,7 +282,7 @@ function run(seed) {
       const o = { type, x: clamp(p.x + 8 + p.facing * (rand(130) + 8), 8, cols * 16 - 8), y: clamp(p.y + rand(50) - 20, 8, rows * 16 - 8), vx: rand(3) ? rand(2000) - 1000 : 0, vy: 0, half: 4, top: tall, bottom: tall };
       let slot = 0; while (slot < 64 && read(O.OTYPE + slot)) slot++;
       if (slot < 64) { for (let i = 0; i < 24; i++) write(O.OTYPE + i * 64 + slot, 0); o.slot = slot; items.push(o); write(O.OTYPE + slot, ITEMS[type]); write(O.OFL + slot, 1); write(WIDTH + slot, 8); write(HEIGHT + slot, 2 * tall); note('things thrown'); }
-      const b = map.blocks[rand(map.blocks.length)], by = p.y + [-8, -7, 8, 9][rand(4)], bx = p.x + p.facing * (16 + rand(80));
+      const b = loose()[rand(loose().length)], by = p.y + [-8, -7, 8, 9][rand(4)], bx = p.x + p.facing * (16 + rand(80));
       if (rand(3) === 0 && b && !map.hit(bx, by, 16, 16, 1, b)) { b.x = bx; b.y = by; b.vy = 0; still = b; note('blocks put before a trap'); }
     }
     if (rand(90) === 0) {
@@ -296,18 +309,30 @@ function run(seed) {
       }
     }
     camera();
-    if (!shove && map.blocks.length && rand(40) === 0) { shoved = map.blocks[rand(map.blocks.length)]; shove = rand(40) + 1; shoveBy = rand(2) ? 1 : -1; }
+    if (!shove && loose().length && rand(40) === 0) { shoved = loose()[rand(loose().length)]; shove = rand(40) + 1; shoveBy = rand(2) ? 1 : -1; }
     if (shove) { shove--; map.push(shoved, shoveBy); }
-    if (rand(150) === 0 && map.blocks.length && objects.length) {   // a block over a creature, on the grid or not
-      const b = map.blocks[rand(map.blocks.length)], at = objects[rand(objects.length)], grid = rand(2) ? -16 : -1;
+    if (rand(150) === 0 && loose().length && objects.length) {   // a block over a creature, on the grid or not
+      const b = loose()[rand(loose().length)], at = objects[rand(objects.length)], grid = rand(2) ? -16 : -1;
       const bx = at.x + rand(24) - 12 & grid, by = at.y + rand(24) - 12 & grid;
       if (!map.hit(bx, by, 16, 16, 1, b)) { b.x = bx; b.y = by; b.vy = 0; if (grid === -16) still = b; note('block put over a creature'); }
     }
-    for (const b of map.blocks) if (b !== still) {   // one on the grid stays there for this step
+    for (const b of loose()) if (b !== still) {   // one on the grid stays there for this step
       const fall = H.gap(map, b.x, b.y, 16, 16, 'y', Math.max(1, Math.round(b.vy / 256)), 1, b).distance;
       b.y += fall; b.vy = fall ? Math.min(2048, b.vy + 154) : 0;
     }
     if (JSON.stringify(map.blocks) !== before) { putBlocks(); write(MDIRTY, 1); note('steps with a block moving'); }
+    if (seed % 3 === 0 && !rock && t > 30 && rand(60) === 0) for (let k = 0; k < 20; k++) {   // the boulder, near him or a creature
+      const at = rand(3) && objects.length ? objects[rand(objects.length)] : h, bx = clamp(at.x + rand(160) - 80, 34, cols * 16 - 34), by = clamp(at.y - rand(80), 34, rows * 16 - 34);
+      if (k < 19 && map.hit(bx - 14, by - 16, 28, 32)) continue;
+      const body = { x: bx - 14, y: by - 16, w: 28, h: 32, movable: false };
+      [bx, by].forEach((v, i) => setWord(sym['MT_ARGS'] + 2 * i, v)); command(13);
+      map.blocks.push(body); rock = { type: 'boulder', x: bx, y: by, vx: 0, vy: 0, half: 14, top: 16, bottom: 16, solidRect: body }; note('boulder made'); if (!h.dead && !rand(2)) h.hp = 98 + rand(4); break;
+    }
+    if (rock && rand(200) === 0) {   // other speeds than those of its own
+      rock.vx = rand(2400) - 1200; rock.vy = rand(3000) - 1500; if (!rand(3)) rock.vx = [256, -256, 255, -255, 128, -128, 150, -50][rand(8)];
+      setWord(sym['BOULDER'] + 4, rock.vx); setWord(sym['BOULDER'] + 6, rock.vy); note('boulder pushed');
+    }
+    if (rock && rand(400) === 0) { command(14); map.blocks.splice(map.blocks.indexOf(rock.solidRect), 1); rock = null; note('boulder blown away'); }
     if (rand(120) === 0 && objects.length) {
       let at = objects[rand(objects.length)];
       if (traps.length && rand(2)) {   // the walls between a trap and a sleeper, if there are any
@@ -506,6 +531,7 @@ function run(seed) {
       }
     }
     const unmade = p => p.slot === undefined && p.source < 255 && !Array.from({ length: 64 }, (_, i) => i).some(i => read(O.OTYPE + i) && read(O.OFL + i) & 2 && read(O.OSOURCE + i) === p.source);
+    if (outside) { note('run ended: a body let go outside the map'); return; }
     // --- one step on both sides ---
     const old = objects.map(plain), oldHero = { ...h };
     clock = h.time;
@@ -526,7 +552,7 @@ function run(seed) {
       else if (q.x !== x || q.w !== w) fail('random numbers before ' + o.type, [q, x, w]);
       if (!q.asked) return false;
       if (!slowed) fail('asked without need', o);
-      if (map.blocks.some(b => (b.x | b.y) & 15)) fail('asked while a block is off the grid', o);
+      if (pieces().some(b => (b.x | b.y) & 15)) fail('asked while a block is off the grid', o);
       if (Math.abs(o.x - oldHero.x) <= 128 && Math.abs(o.y - oldHero.y) <= 128) { note('far: near after all'); return false; }
       if (!q.after) { note('far: gone'); return false; }
       const is = q.after, was = { ...plain(o), active: true }, same = (a, b, keys) => keys.every(k => a[k] === b[k]);
@@ -572,6 +598,18 @@ function run(seed) {
     for (let i = items.length - 1; i >= 0; i--) if (items[i].dead) { note(items[i].type === 'shotgun' ? 'shotgun picked up' : 'gems turned into diamonds'); items.splice(i, 1); }
     if (h.hp < oldHero.hp) note('hero hurt');
     if (!FAR) command(2);
+    if (rock) {
+      const was = { ...rock }, from = n.cycles; command(15); const spent = n.cycles - from;
+      const alive = !h.dead; rolls(rock); cost('boulder, a step', spent); cost(rock.x === was.x && rock.y === was.y ? 'boulder, a step at rest' : 'boulder, a step moving', spent); compared += 5;
+      const b = sym['BOULDER'], is = [word(b), word(b + 2), signed(word(b + 4)), signed(word(b + 6)), !!read(b + 8)], should = [rock.x, rock.y, rock.vx + 0, rock.vy + 0, !!rock.bounced];
+      if (is.join() !== should.join()) fail('boulder', [was, is, should]);
+      if (alive && h.dead) note('boulder: over the hero');
+      if (was.vx && rock.vx && was.vx > 0 !== rock.vx > 0) note('boulder: bounced off a wall'); if (was.vy > 768 && rock.vy < 0) note('boulder: hopped'); if (was.vy < 0 && rock.vy > 0) note('boulder: at the ceiling');
+      const list = pieces(), off = list.map(p => (p.x | p.y) & 15 ? 1 : 0);
+      if (read(hero.H_BLOCKCOUNT) !== list.length || list.some((p, i) => word(hero.H_BLOCKS + 4 * i) !== p.x || word(hero.H_BLOCKS + 4 * i + 2) !== p.y)) fail('the list of blocks', list);
+      if (off.some((v, i) => (read(CROOKED + 1 + (i >> 3)) >> (i & 7) & 1) !== v)) fail('the blocks off the grid', list);
+      const plane = n.prgRam.subarray(0, kind.length); for (let i = 0; i < kind.length; i++) if (plane[i] !== kind[i]) fail('cell', [i % cols, i / cols | 0, plane[i], kind[i]]);
+    }
     else if (astray) { x = word(MRANDOM); w = word(MRANDOM + 2); }
     steps++;
     const active = objects.filter(o => o.active).length;
@@ -603,7 +641,8 @@ function run(seed) {
     if (read(RESCUED) !== world.rescued) fail('rescued', [read(RESCUED), world.rescued]);
     if (read(WEBS) !== cells.length) fail('webs', [read(WEBS), cells]);
     cells.forEach(([c, r], i) => { note('webs made'); if (read(0x6000 + r * cols + c) !== KIND.web || read(WEBS + 1 + i) !== c || read(WEBS + 3 + i) !== r) fail('web', [c, r]); });
-    traps.forEach((p, i) => { compared++; const state = read(TSTATE + i); if ((state > 0 && state < 128) !== (!p.dead && !p.fired)) fail('trap ' + i, [state, p]); });
+    traps.forEach((p, i) => { if (p.justNow) { p.justNow = false; return; }   // broken after the traps' turn: they see it at the start of the next step
+      compared++; const state = read(TSTATE + i); if ((state > 0 && state < 128) !== (!p.dead && !p.fired)) fail('trap ' + i, [state, p]); });
     const slots = [];
     for (let i = 0; i < 64; i++) if (read(O.OTYPE + i) && !(read(O.OFL + i) & 2)) slots.push(i);
     if (slots.length !== items.length) fail('number of items', [slots.map(i => read(O.OTYPE + i)), items]);

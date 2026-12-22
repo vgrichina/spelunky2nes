@@ -1,5 +1,5 @@
 #!/bin/sh
-# The creatures' PRG banks 15, 16, 17 and 23, build/mobs/mobs-15.bin and so on, and a ROM that only steps them, mobs.nes, for player/test/mobs.js.
+# The creatures' PRG banks 15, 16, 17, 23 and 24, build/mobs/mobs-15.bin and so on, and a ROM that only steps them, mobs.nes, for player/test/mobs.js.
 # Engine, things and hero are taken as last committed.
 set -eu
 cd "$(dirname "$0")/.."
@@ -14,7 +14,7 @@ node compiler/mobs-tables.js "$OUT/mobs-tables.fth"
 echo ": MAIN HOME MOBS_INIT MOBS_STEP ;" > "$OUT/mobs-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/mobs-tables.fth" --bank forth/forth/mobs.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" "$OUT/mobs-tables.fth" forth/forth/mobs.fth "$OUT/mobs-main.fth"
-rm -f "$OUT"/mobs-1[67].bin "$OUT/mobs-23.bin"
+rm -f "$OUT"/mobs-1[67].bin "$OUT/mobs-23.bin" "$OUT/mobs-24.bin"
 node compiler/mobs-bank.js "$OUT"
 # bank 16: the first part of mobs.fth, up to the line with ===, then its own
 sed '/^\\ === bank 15 only ===/,$d' forth/forth/mobs.fth > "$OUT/mobs-base.fth"
@@ -45,7 +45,13 @@ node forth/tools/cross.js --release --bank "$OUT/mobs-tables-23.fth" --bank "$OU
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-shop.img" "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" \
   "$OUT/mobs-tables-23.fth" "$OUT/mobs-base-23.fth" "$OUT/mobs-help-23.fth" "$OUT/mobs-drop-23.fth" forth/forth/mobs-shop.fth "$OUT/mobs-main.fth"
 node compiler/mobs-bank.js "$OUT" 23
+# bank 24: the boulder
+node compiler/mobs-tables.js "$OUT/mobs-tables-24.fth" 24
+echo ": MAIN HOME BOULDER_BIRTH BOULDER_MOVE ;" > "$OUT/mobs-main.fth"
+node forth/tools/cross.js --release --bank "$OUT/mobs-tables-24.fth" --bank "$OUT/mobs-base.fth" --bank forth/forth/mobs-boulder.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-boulder.img" \
+  "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" "$OUT/mobs-tables-24.fth" "$OUT/mobs-base.fth" forth/forth/mobs-boulder.fth "$OUT/mobs-main.fth"
+node compiler/mobs-bank.js "$OUT" 24
 node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-test.img" \
-  "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" forth/forth/mobs-call.fth forth/forth/mobs-items.fth forth/forth/mobs-test.fth
+  "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" forth/forth/mobs-call.fth forth/forth/mobs-items.fth forth/forth/mobs-rock.fth forth/forth/mobs-test.fth
 rm -f "$OUT/mobs-test.bank"
 node forth/tools/nes.js "$OUT/mobs.nes" "$OUT/vm.bin" "$OUT/mobs-test.img" forth/chr/font.chr "$OUT/mobs-data.bin"
