@@ -14,6 +14,7 @@ function verify(root,out){
   for(const l of bg.looks){const bank=looks[1024+l.id]&63,pal=looks[1024+l.id]>>6;assert.equal(pal,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){const q=(y>>3)*2+(x>>3),tile=looks[q*256+l.id];assert.equal(pixel(chr,bank*4096+tile*16,x%8,y%8),l.p[y*16+x]);}}
   const darkPal=file('dark-pal.bin'),darkLooks=file('dark-looks.bin');
   assert.equal(darkPal.length,32);assert(darkPal.subarray(12,16).every(c=>c===15));
+  for(const [normal,name] of [[file('pal.bin'),'pal-ghost.bin'],[darkPal,'dark-pal-ghost.bin']]){const expected=Buffer.from(normal);assert.equal(expected[27],0x37);expected[27]=0x30;assert.deepEqual(file(name),expected);}
   for(const l of bg.looks){const old=looks[1024+l.id];assert.equal(darkLooks[1024+l.id],old>>6===3?(old&63)|128:old);}
   const physical=file('sprite-banks.bin'),bankFrames=JSON.parse(file('sprite-bank-frames.json')),alternates=JSON.parse(file('sprite-bank-alternates.json'));
   let alternateCount=0;

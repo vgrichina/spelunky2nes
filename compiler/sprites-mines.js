@@ -2,6 +2,8 @@ const {histogram,choose,quantize,render}=require('./art-colour');
 const {planar}=require('./tiles-mines');
 const {digits}=require('./art-overrides');
 const SPR=[ [15,7,39,55], [15,3,9,42], [15,15,45,55], [15,6,40,56] ];
+// The ghost activates the white form of sprite palette 2 globally.
+const GHOST_PALETTE=[15,15,45,48];
 const HERO=`sStandLeft sRunLeft sLookLeft sLookRunL sDuckLeft sCrawlLeft sJumpLeft sFallLeft sHangLeft sClimbUp sClimbUp2 sClimbUp3 sAttackLeft sThrowLeft sStunL sDieLR sDieLL sDieLBounce sDieLFall sDieL sDuckToHangL sPExit sPushLeft sWhoaLeft sPKissL sPKissR`.split(' ');
 const GROUPS=[
  ['hero',HERO,0],
@@ -101,7 +103,7 @@ function gather(src){
         const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16));
         const lines=Array.from({length:bottom-top},(_,j)=>parts.filter(t=>top+j>=t.dy&&top+j<t.dy+16).length),max=Math.max(0,...lines);
         if(group==='hero'&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
-        frames.push({original,p,rendered:render(p,m.w,m.h,SPR[pal],true),parts,lines,top,max});
+        frames.push({original,p,rendered:render(p,m.w,m.h,group==='ghost'?GHOST_PALETTE:SPR[pal],true),parts,lines,top,max});
       }
       animations.push({name,group,pal,frames,ox:m.ox,oy:m.oy,duration:duration(name,group),loop:loop(name)});
     }
@@ -170,4 +172,4 @@ function sprites(src){
   const encoded=pages.map((p,i)=>encodePage(p,gathered.global,types,actionMap,i));
   return {...gathered,pages:encoded,meta:Object.assign({},...encoded.map(p=>p.meta)),palettes:SPR};
 }
-module.exports={sprites,gather,SPR,HERO,HERO_MAP};
+module.exports={sprites,gather,SPR,HERO,HERO_MAP,GHOST_PALETTE};

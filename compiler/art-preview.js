@@ -216,11 +216,11 @@ function brownReviews(bg,sp,out){
   }
   fs.writeFileSync(path.join(out,'block-crate-trials.png'),encodePng(scale(objectSheet,3)));
   html+='<h3>Push block and crates</h3><p>Original, selected darker brown, cool gray alternative, and ladder-palette trial. Only the thin crate edge retains pale yellow.</p>'+tag(objectSheet,1)+tag(objectSheet,3);
-  const figures=image(128,48);
+  const figures=image(96,48);
   for(const [r,name] of ['sShopLeft','sGhostLeft'].entries()){
     const f=anims.get(name).frames[0],w=f.original.w,h=f.original.h;
-    [f.original,render(f.p,w,h,[15,15,45,32],true),f.rendered].forEach((im,x)=>blit(figures,im,x*32,r*24));
+    [f.original,render(f.p,w,h,[15,15,45,55],true),render(f.p,w,h,[15,15,45,48],true)].forEach((im,x)=>blit(figures,im,x*32,r*24));
   }
   fs.writeFileSync(path.join(out,'shopkeeper-skin.png'),encodePng(scale(figures,4)));
-  return html+'<h3>Shopkeeper and ghost</h3><p>Original, white sprite palette trial, and selected pale $37. The ghost also becomes cream.</p>'+tag(figures,1)+tag(figures,4);
+  return html+'<h3>Shopkeeper and ghost</h3><p>Original, normal palette with pale $37, and ghost-present palette with white $30. The engine swaps $3F1B during vblank and restores $37 when no ghost exists.</p>'+tag(figures,1)+tag(figures,4);
 }
