@@ -42,6 +42,7 @@ head[6] = 0x50;                   // mapper 5, low nibble
 head[7] = 0x08;                   // NES 2.0; mapper high nibble 0
 head[10] = 0x07;                  // PRG-RAM 64 << 7 = 8 KB, volatile
 head[12] = 0;                     // NTSC
+head[15] = 0x01;                  // standard NES controllers
 fs.writeFileSync(outFile, Buffer.concat([head, prg, chrRom]));
 fs.copyFileSync(imgFile.replace(/\.img$/, '.mlb'), outFile.replace(/\.nes$/, '.mlb'));
 console.log(`${outFile}: PRG ${prg.length >> 10} KB, CHR ${chrRom.length >> 10} KB, image ${img.length} bytes, data ${data.length}`);

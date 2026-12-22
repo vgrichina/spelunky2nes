@@ -3,10 +3,25 @@ const fs=require('fs'), path=require('path'), assert=require('node:assert/strict
 const createNes=require('../nes'), {initializeRam}=require('./ram-init');
 const dir=path.resolve(__dirname,'../../build/engine/forth');
 const rom=fs.readFileSync(path.join(dir,'integration.nes'));
+assert.equal(rom[15],1,'NES 2.0 standard controller');
 const data=fs.readFileSync(path.join(dir,'integration-data.bin')),chr=fs.readFileSync(path.join(dir,'integration.chr'));
 const sym=Object.fromEntries(fs.readFileSync(path.join(dir,'integration.sym'),'utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
+const statusReads=new Set(), activeCalls={SETUP:0,INIT_SCREEN:0};
+for(const [start,end] of [[sym.SETUP,sym.INIT_SCREEN],[sym.INIT_SCREEN,sym.CAMERA_AXIS]]){
+  for(let pc=start;pc<end-2;pc++){
+    const at=16+pc-0x8000;
+    if(rom[at]===0x2c&&rom[at+1]===2&&rom[at+2]===0x20)statusReads.add(pc);
+  }
+}
 let n, irqs=0;
-n=createNes(rom,{watch:[sym.IRQ],onExec(){irqs++;}});
+n=createNes(rom,{watch:[sym.IRQ,sym.SETUP,sym.INIT_SCREEN,...statusReads],onExec(pc){
+  if(pc===sym.IRQ)irqs++;
+  if(n.state.ctrl&0x80){
+    assert(!statusReads.has(pc),'loader PPUSTATUS read could swallow vblank NMI');
+    if(pc===sym.SETUP)activeCalls.SETUP++;
+    if(pc===sym.INIT_SCREEN)activeCalls.INIT_SCREEN++;
+  }
+}});
 initializeRam(n);
 const get=k=>n.ram[sym[k]]|n.ram[sym[k]+1]<<8;
 const set=(k,v)=>{n.ram[sym[k]]=v;n.ram[sym[k]+1]=v>>8;};
@@ -14,11 +29,19 @@ const field=(name,i,v)=>{const a=sym[name]-0x6000+i;if(v!==undefined)n.prgRam[a]
 const cell=(c,r)=>r*42+c;
 const kind=(c,r)=>n.prgRam[cell(c,r)];
 const look=(c,r)=>n.prgRam[0x910+cell(c,r)];
-function until(fn,max=40){for(let i=0;i<max;i++){n.frame();if(fn())return i+1;}assert.fail('timeout');}
+function until(fn,max=40,checkTicks=false){
+  for(let i=0;i<max;i++){
+    const before=get('TICKS');
+    n.frame();
+    if(checkTicks)assert.equal((get('TICKS')-before)&65535,1,'lost loading tick');
+    if(fn())return i+1;
+  }
+  assert.fail('timeout');
+}
 function cmd(op,...args){
   for(let i=0;i<4;i++)set('ARG'+i,args[i]||0);
   set('COMMAND',op);
-  until(()=>get('COMMAND')===0);
+  until(()=>get('COMMAND')===0,40,op===1);
   return get('ANSWER');
 }
 function picture(){
@@ -59,6 +82,8 @@ for(const [bank,x,y] of [[0x8b,403,329],[0x82,7,13],[0x8b,256,240]]){
   assert.equal(get('HOOKCOUNT'),get('TICKS'));
 }
 console.log('loading: 15 stable pictures, no scanline IRQ, hook every frame; three arbitrary light/dark cameras matched 184320 pixels');
+assert.deepEqual(activeCalls,{SETUP:3,INIT_SCREEN:3});
+console.log('live NMI: three SETUP/INIT_SCREEN pairs, no PPUSTATUS read or lost loading tick');
 // All rest operations change LOOK only, even when a dark data bank is selected.
 const a=cmd(3,2),b=cmd(3,2);assert.equal(a,0);assert.equal(b,1);
 const old=look(3,3);

@@ -27,7 +27,10 @@ const touchCall=sym.TEST_COMMAND;let touchEnd;
 for(let pc=touchCall;pc<sym.DELAY_STEP-2;pc++){const at=16+pc-0x8000;if(rom[at]===0x20&&readWord(rom,at+1)===sym.BOX_TOUCH)touchEnd=pc+3;}
 const fresh=()=>{let n;n=createNes(rom,{fast:true,watch:[sym.BOX_TOUCH,touchEnd],onExec(pc){if(pc===sym.BOX_TOUCH)touchStart=n.cycles;else touchPeak=Math.max(touchPeak,Math.round(n.cycles-touchStart));}});return initializeRam(n);};
 function until(n,fn,max=20) {for(let i=0;i<max;i++){n.frame();if(fn())return i+1;}assert.fail('test command did not finish');}
-function boot(n) {until(n,()=>n.ram[sym.FRAMES]>0,30);}
+function boot(n) {
+  until(n,()=>n.ram[sym.FRAMES]>0,30);
+  if(process.env.EXPECT_REGION!=null){assert.ok(sym.REGION,'region symbol');assert.equal(n.prgRam[sym.REGION-0x6000],+process.env.EXPECT_REGION,'detected region');}
+}
 function command(n,op) {
   const old=n.ram[sym.TESTDONE];set(n,'TESTOP',op);
   until(n,()=>n.ram[sym.TESTDONE]!==old);

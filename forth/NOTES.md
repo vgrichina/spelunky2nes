@@ -40,7 +40,11 @@ The outputs are under `build/engine/forth/`. The release ROM is hello.nes and th
 | 7220-749F | things, 160 records |
 | 74A0-7A9F | live objects, 24 field arrays of 64 bytes |
 | 7AA0-7DFF | application workspace, also the standalone development dictionary |
-| 7E00-7FFF | reserved settings and scores |
+| 7E00-7E6F | reserved settings and scores |
+| 7E70-7E77 | eight staged sprite CHR bank bytes, reserved for A9 |
+| 7E78-7E7E | reserved settings and scores |
+| 7E7F | REGION, written by VM reset (0 NTSC, $80 PAL, 2 Dendy) |
+| 7E80-7FFF | reserved settings and scores |
 | 8000-BFFF | fixed 16 KB of compiled Forth |
 | C000-DFFF | switchable 8 KB of data |
 | E000-EFFF | high fixed code |
@@ -100,7 +104,7 @@ PADS reads two matching serial samples, trying at most five reads. A mismatch wi
 ## Game ROM interface (E5a)
 
 - Install a CODE/RTS hook with `['] SOUND_TICK NMI-HOOK!` before starting NMI. Pass zero to remove the hook. The engine saves A/X/Y, runs the PPU transaction, increments TICKS and invokes the hook on every NMI. The hook must preserve the VM scratch and the multiplier. The hook and TICKS survive SETUP. No RTI trampoline or renamed NMI is needed. NMI-ON is provided. WAIT-TICK waits for every frame; WAIT-NMI waits for active playfield frames.
-- Set LOADING nonzero and LOADMASK (0 for curtain, $0A for a still background), then WAIT-TICK before touching PPU addresses. In loading mode the interrupt controls only the mask, disables scanline IRQ and invokes the hook. SETUP keeps an already enabled NMI running in loading mode, sets LOADMASK to zero while clearing and uploading palette/OAM, clears the HUD but writes no text. INIT_SCREEN uses current valid CAMX/CAMY, prepares the full ring, publishes the first camera, and enables NMI/IRQ. Clear LOADING after the game has prepared the first sprite list and HUD. The next NMI presents the level.
+- Set LOADING nonzero and LOADMASK (0 for curtain, $0A for a still background), then WAIT-TICK before touching PPU addresses. In loading mode the interrupt controls only the mask, disables scanline IRQ and invokes the hook. SETUP keeps an already enabled NMI running in loading mode, sets LOADMASK to zero while clearing and uploading palette/OAM, clears the HUD but writes no text. INIT_SCREEN uses current valid CAMX/CAMY, prepares the full ring, publishes the first camera, and enables NMI/IRQ. Both words reset the PPU write latch only when STARTED indicates NMI is disabled; otherwise they rely on paired PPU address/scroll writes. Use NMI-ON to enable NMI, and keep PPU address/scroll/data writes out of the loading hook during rebuilds. No additional WAIT-TICK is needed specifically before INIT_SCREEN. Clear LOADING after the game has prepared the first sprite list and HUD. The next NMI presents the level.
 - LEVEL-BANK ( bank -- ) remembers/selects light or dark data. The high bit may be omitted. SELECT_DATA is a CODE subroutine that restores DATA_BANK; MAPPER_BANK ($06CE) is the sound driver's bank shadow. Update the shadow before $5116 whenever main code maps another bank. The engine drawer restores DATA_BANK after sprite drawing.
 - REST-LOOK ( type -- look ) reads $D700 of the selected level bank. REST-PLACE-AT ( slot col row -- ok ) uses that table, REST-PLACE ( slot -- ok ) uses the cell containing the origin, and REST-PLACE-LOOK ( slot col row look -- ok ) accepts an explicit variant. A valid empty unoccupied cell receives the look only; old/new look and cell coordinates are kept in $0700-$07FF. The slot is marked resting and tiled. The operation fails atomically on a full queue, occupied cell, invalid position or unavailable look. REST-REMOVE ( slot -- ok ) restores the saved look only if the overlay still owns the cell. WAKE-OBJECT? and OBJECT-TRY-FREE return false on a full queue; retry instead of moving/freeing a still-tiled slot. WAKE-REST automatically retries deferred support-change wakes. LOOK-only changes do not invalidate hero collision, while any successful CHANGE-CELL does require HERO-DIRTY.
 - The old synthetic benchmark status text now lives in test-hud.fth. A game build supplies its own HUD. Generic hook, dark-bank, arbitrary camera and resting-tile tests: forth/integration.sh and node player/test/integration.js.
@@ -172,3 +176,21 @@ The final first-picture MesenCE regression passed all 50 random starts, 237 pict
 ## E8b simultaneous vertical contacts
 
 ITEM_TILE_CONTACTS and the general ITEM_MOTION grid path now retain a known ceiling hit and test the bottom face as well. A rectangle filling a one-tile-high corridor can touch both surfaces after an upward sweep, and the existing contact physics requires both bits. Direct tests cover short/long and wide rectangles. The change adds no persistent RAM or scratch aliases.
+
+## E9 regional timing
+
+The VM measures the interval between the first two fresh vblank flags with rendering and NMI disabled. The 12-cycle polling loop (13 cycles at low-byte overflow) counts approximately 2,481, 2,770 or 2,954 iterations for NTSC, PAL or Dendy. The high byte distinguishes the three cases. An out-of-range count retries once, then defaults to NTSC. Reset writes REGION at $7E7F; preserve this byte when clearing game RAM or initializing settings. The detector adds 49 ROM bytes and uses existing VM scratch during reset.
+
+IRQ23 and IRQ230 retain their original wait cycle counts on NTSC and Dendy (24 and 66). PAL uses 18 and 53 CPU cycles because its PPU advances 3.2 dots per CPU cycle. SETUP skips its initial forced-blank OAM DMA on PAL, where OAM access is restricted during the latter part of vblank; the first NMI uploads the initialized page. The two-picture publication cadence gives roughly 30 steps/s NTSC and 25 PAL/Dendy. The header remains NTSC. Music and effects remain frame-timed, with packed timer values unchanged. There is no runtime pitch table to replace independently of the song stream.
+
+Regional assumptions can be checked using EXPECT_REGION=0/128/2 with the level, step and power tests (JS and MesenCE Lua). The MesenCE commands and immutable test fixtures are in build/engine/NEEDS-RUN and build/engine/E9-fixture. Regional timing sources: https://www.nesdev.org/wiki/Cycle_reference_chart and https://www.nesdev.org/wiki/PPU_rendering. The private JS PAL/Dendy timing adaptation approximates the raster clock; full master-clock alignment and hardware behavior require MesenCE or a console.
+
+## E9b sprite CHR window for A9
+
+Publish the pending window bank with the completed OAM list. Insert its register write in NMI at commit, immediately after the OAMREADY test and before the OAM DMA. The staging and late-frame paths then retain both the current sprites and their current CHR bank. Loading has a separate OAM DMA in the game's EVERY-PICTURE hook; that path must send the matching bank too if it publishes a windowed list. No register write is needed for a list using only static banks.
+
+The existing $5101=1 is 4 KiB mode. For a 2 KiB window use mode 2 and one of $5121/$5123/$5125/$5127; for 1 KiB use mode 3 and $5120–$5127. Adapt all sprite page initializers and the HUD's 4 KiB mapping: $5129=0, $512B=1 in mode 2, or $5128–$512B=0/1/2/3 in mode 3. The final HUD's $512B write stays in NMI with the new bank value, followed by loading zero for scroll writes. Extended-attribute playfield tiles keep their existing 4 KiB banks.
+
+One absolute RAM load and mapper store costs eight cycles per window register. The A9 draft requests all eight in mode 3, so reserve SPRITE_CHR_NEXT at $7E70–$7E77 (one byte per $5120–$5127). Eight unrolled pairs add 64 cycles, and the new HUD bank value adds two. No existing source uses these RAM bytes.
+
+A private mode-3 probe relinked NMI and SETUP into the existing mixed fixture with the eight writes and equivalent static CHR mappings. All three NTSC phases matched 11,120,640 pixels each under the forced full dirty queue. Last PPU access peaked at 2,116 cycles (stage), OAM commit at 1,912, whole NMI at 3,320. The vblank PPU margin is 157 cycles because the expensive stage has no OAM DMA. The comparable relocated mode-1 control peaked at 2,113, 1,845 and 3,252 cycles. The intentionally overloaded fixture gained one late picture (33 to 34); repeated pictures remain intact. Logs E9b-chr-* in build/engine. Actual changing window contents and the full game need testing after A9 integration. Production banking stays in mode 1 until the ABI is implemented.

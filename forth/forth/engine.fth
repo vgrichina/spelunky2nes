@@ -1447,8 +1447,10 @@ preserve: lda STARTED
   sta $5130
   sta $512B
   sta $2003
-  bit $2002  \ reset the write latch before palette and nametable writes
-  sta READY
+  bit STARTED
+  bmi latched       \ loading NMI keeps running; all PPU address writes are paired
+  bit $2002         \ reset the write latch only while NMI is disabled
+latched: sta READY
   sta PEND
   sta FRAMES
   sta LATE
@@ -1528,8 +1530,10 @@ CODE INIT_SCREEN
   sta $5105
   lda #2
   sta $5104
+  bit STARTED
+  bmi latched       \ a status read at the vblank edge can suppress a sound tick
   bit $2002
-  lda CAMX+1
+latched: lda CAMX+1
   sta TEMP
   lda CAMX
   .rep 3
