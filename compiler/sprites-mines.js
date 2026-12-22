@@ -1,7 +1,7 @@
 const {histogram,choose,quantize,render}=require('./art-colour');
 const {planar}=require('./tiles-mines');
 const {digits}=require('./art-overrides');
-const SPR=[ [15,8,39,55], [15,3,9,42], [15,15,45,32], [15,6,40,56] ];
+const SPR=[ [15,7,39,55], [15,3,9,42], [15,15,45,55], [15,6,40,56] ];
 const HERO=`sStandLeft sRunLeft sLookLeft sLookRunL sDuckLeft sCrawlLeft sJumpLeft sFallLeft sHangLeft sClimbUp sClimbUp2 sClimbUp3 sAttackLeft sThrowLeft sStunL sDieLR sDieLL sDieLBounce sDieLFall sDieL sDuckToHangL sPExit sPushLeft sWhoaLeft sPKissL sPKissR`.split(' ');
 const GROUPS=[
  ['hero',HERO,0],
@@ -88,9 +88,11 @@ function gather(src){
       if(seen.has(name))continue;seen.add(name);
       const m=src.sprites.get(name);if(!m)throw Error(`Missing sprite ${name}`);
       const originals=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
-      const pal=name==='sGoldIdol'?3:forced??choose(histogram(originals,true),SPR,true),frames=[];
+      const block=name==='sBlock',crate=/^sCrate(?:Open)?$/.test(name);
+      const pal=name==='sGoldIdol'?3:block?0:crate?0:forced??choose(histogram(originals,true),SPR,true),frames=[];
       for(let i=0;i<m.n;i++){
-        const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:CREATURE_MAPS[group]);
+        const map=group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:block?{'272018':1,'493c2f':1,'70674e':1,'ad9b68':2}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group];
+        const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,map);
         if(group==='hero')clipped+=narrow(p,m.w,m.h);
         const parts=split(p,m.w,m.h,m.ox,m.oy).map(part=>{
           const t=canonical(part.p);global.set(t.key,t.data);

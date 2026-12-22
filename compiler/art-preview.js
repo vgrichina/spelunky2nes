@@ -128,20 +128,22 @@ function heroPartReviews(bg,sp,out){
   const stand=sp.animations.find(a=>a.name==='sStandLeft').frames[0];
   const variants=[
     {label:'A. Red-brown shadow',pal:[15,6,39,55],name:'hero-stand-a'},
-    {label:'B. Olive shadow (selected)',pal:[15,8,39,55],name:'hero-stand-b'},
+    {label:'B. A4 olive trial',pal:[15,8,39,55],name:'hero-stand-b'},
     {label:'C. Brown shadow, white face',pal:[15,7,39,32],name:'hero-stand-c'},
+    {label:'B. Brown, straw hat (selected)',pal:[15,7,39,55],name:'hero-stand-b'},
+    {label:'B. Darker brown hat',pal:[15,7,23,55],name:'hero-stand-b'},
   ];
   const choices=[stand.original,...variants.map(v=>render(digits(v.name,16,16),16,16,v.pal,true))];
-  const close=image(64,16),native=image(128,64);
+  const close=image(choices.length*16,16),native=image(choices.length*32,64);
   const labels=['Supplied source',...variants.map(v=>v.label)];
-  let html='<h2 id="hero-review">Hero part-by-part colour edits</h2><p>Three standing revisions of the supplied sprite. A dark band separates straw brim from pale face; the middle-tone feet stay readable against brick. B is selected.</p><div class="screens">';
+  let html='<h2 id="hero-review">Hero part-by-part colour edits</h2><p>Three part revisions of the supplied sprite, followed by the two brown colour trials on B. The straw hat and pale skin of the selected brown palette stay distinct.</p><div class="screens">';
   for(const [i,im] of choices.entries()){
     blit(close,im,i*16,0);
     html+=`<figure style="display:block">${tag(im,12)}<figcaption>${labels[i]}</figcaption></figure>`;
     for(let y=0;y<64;y+=16)for(let x=0;x<32;x+=16){const look=bg.looks[bg.names[y<32?`bgCave_${x/16}_${y/16}`:'sBrick']];blit(native,i===0?look.original:look.rendered,i*32+x,y);}
     blit(native,im,i*32+8,8);blit(native,im,i*32+8,40);
   }
-  html+='</div><p>Original, A, B, C over backdrop and brick at 1×, 2× and 3×.</p>';
+  html+='</div><p>Original, A, B, C and the two brown B trials over backdrop and brick at 1×, 2× and 3×.</p>';
   for(const zoom of [1,2,3])html+=`<figure>${tag(native,zoom)}<figcaption>${zoom}×</figcaption></figure>`;
   fs.writeFileSync(path.join(out,'hero-stand-close.png'),encodePng(scale(close,12)));
   fs.writeFileSync(path.join(out,'hero-stand-native.png'),encodePng(native));
@@ -167,7 +169,7 @@ function heroPartReviews(bg,sp,out){
 }
 function contrastReviews(bg,sp,out){
   const {render}=require('./art-colour'),{digits}=require('./art-overrides');
-  let html=heroPartReviews(bg,sp,out);
+  let html=heroPartReviews(bg,sp,out)+brownReviews(bg,sp,out);
   const backdrop=digits('bgCave-4',64,64),sheets=image(256*3,208),colors=[12,8,45];
   html+='<h2>Lower-right stone edge hue alternatives</h2><p>Same sparse stone pattern in $0C, $08 and $2D. $0C is selected.</p>';
   for(const [i,c] of colors.entries()){
@@ -187,3 +189,38 @@ function contrastReviews(bg,sp,out){
   return html;
 }
 module.exports.contrastReviews=contrastReviews;
+
+function brownReviews(bg,sp,out){
+  const {render,quantize}=require('./art-colour'),{BG}=require('./tiles-mines');
+  const anims=new Map(sp.animations.map(a=>[a.name,a]));
+  const palettes=[[15,7,39,55],[15,7,23,55]],names=['sStandLeft','sRunLeft','sJumpLeft','sCavemanLeft'];
+  const sheet=image(names.length*32,64*palettes.length);
+  for(const [r,pal] of palettes.entries())for(const [i,name] of names.entries()){
+    const f=anims.get(name).frames[0],x=i*32,y=r*64;
+    for(let Y=0;Y<64;Y+=16)for(let X=0;X<32;X+=16){const l=bg.looks[bg.names[Y<32?`bgCave_${X/16}_${Y/16}`:'sBrick']];blit(sheet,l.rendered,x+X,y+Y);}
+    const p=name==='sCavemanLeft'?quantize(f.original,pal,true):f.p,im=render(p,16,16,pal,true);
+    blit(sheet,im,x+8,y+8);blit(sheet,im,x+8,y+40);
+  }
+  fs.writeFileSync(path.join(out,'hero-brown-trials.png'),encodePng(scale(sheet,3)));
+  let html='<h3>Brown hero and caveman alternatives</h3><p>Top: $07/$27/$37 (selected). Bottom: $07/$17/$37. The darker hat blends into bricks. A pale foot pixel remains visible in the selected standing and run frames.</p>'+tag(sheet,1)+tag(sheet,3);
+  const objects=['sBlock','sCrateTile','sCrateOpen'],objectSheet=image(4*32,objects.length*32);
+  for(const [y,name] of objects.entries()){
+    const l=bg.looks[bg.names[name]],im=l.original,block=name==='sBlock';
+    const brownMap=block?{'272018':0,'493c2f':1,'70674e':2,'ad9b68':2}:{'2c1613':0,'7b5443':1,'b7875c':2,e4c072:3};
+    const greyMap=block?{'272018':0,'493c2f':1,'70674e':2,'ad9b68':3}:brownMap;
+    const choices=[im,l.rendered,render(quantize(im,BG[2],false,greyMap),16,16,BG[2]),render(quantize(im,BG[1],false,brownMap),16,16,BG[1])];
+    for(const [x,p] of choices.entries()){
+      for(let Y=0;Y<32;Y+=16)for(let X=0;X<32;X+=16)blit(objectSheet,bg.looks[bg.names[`bgCave_${X/16}_${Y/16}`]].rendered,x*32+X,y*32+Y);
+      blit(objectSheet,p,x*32+8,y*32+8);
+    }
+  }
+  fs.writeFileSync(path.join(out,'block-crate-trials.png'),encodePng(scale(objectSheet,3)));
+  html+='<h3>Push block and crates</h3><p>Original, selected darker brown, cool gray alternative, and ladder-palette trial. Only the thin crate edge retains pale yellow.</p>'+tag(objectSheet,1)+tag(objectSheet,3);
+  const figures=image(128,48);
+  for(const [r,name] of ['sShopLeft','sGhostLeft'].entries()){
+    const f=anims.get(name).frames[0],w=f.original.w,h=f.original.h;
+    [f.original,render(f.p,w,h,[15,15,45,32],true),f.rendered].forEach((im,x)=>blit(figures,im,x*32,r*24));
+  }
+  fs.writeFileSync(path.join(out,'shopkeeper-skin.png'),encodePng(scale(figures,4)));
+  return html+'<h3>Shopkeeper and ghost</h3><p>Original, white sprite palette trial, and selected pale $37. The ghost also becomes cream.</p>'+tag(figures,1)+tag(figures,4);
+}
