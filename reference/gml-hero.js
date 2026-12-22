@@ -203,7 +203,8 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
     // 677-865: friction, limits, ledge flip.
     let xf=0.6,yf=1;
     if(h.state===CLIMBING)yf=0.6;
-    else if(run&&ground(h)&&h.runHeld>=10&&(left||right)){
+    else if((left||right)&&(run&&ground(h)&&h.runHeld>=10||h.state===DUCKING&&Math.abs(h.vx)>=F(2))){
+        // the attack key held for 10 steps, or down at 2 pixels a step or more (:700-719, global.downToRun as scrInit.gml:32 has it)
         h.vx+=F(left?-0.1:0.1);h.limit=F(6);xf=0.98;
     }else if(h.state===DUCKING){
         if(Math.abs(h.vx)>=F(2)){h.vx=mult(h.vx,0.8);if(h.vx<F(0.5))h.vx=0;}

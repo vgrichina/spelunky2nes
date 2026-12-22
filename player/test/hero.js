@@ -108,6 +108,15 @@ if(process.argv.includes('--directed')){
     scenario('long fall',{x:550,y:40},Array(160).fill(0),(h,m,s,stunned)=>{assert.ok(stunned);assert.ok(h.hp<4);});
     scenario('duck-to-hang',{x:207,y:152},Array(30).fill(H.PAD.DOWN|H.PAD.RIGHT),(h,m,s)=>assert.ok(s.has(H.STATE.DUCKTOHANG)));
     scenario('ladder top',{x:88,y:88},[...Array(25).fill(H.PAD.DOWN),...Array(25).fill(H.PAD.UP)],(h,m,s)=>assert.ok(s.has(H.STATE.CLIMBING)));
+    for(const [name,D,x] of [['left',H.PAD.LEFT,280],['right',H.PAD.RIGHT,250]]){   // walk, then down: he runs (characterStepEvent.gml:708-719); down first: he crawls
+        const pads=(n,p)=>Array(n).fill(p),down=D|H.PAD.DOWN;let fast=0;
+        scenario('down to run '+name,{x,y:136},[...pads(3,0),...pads(6,D),...pads(8,down),...pads(3,down|H.PAD.A),...pads(20,down),...pads(5,H.PAD.DOWN),...pads(10,down),0],(h,m,s)=>assert.ok(s.has(H.STATE.DUCKING)));
+        const level=fixture(),h=init(n,Object.assign(level,{start:{x,y:136}}));
+        for(const p of [...pads(3,0),...pads(6,D),...pads(8,down)]){H.step(h,level.map,p);command(n,2,p);fast=Math.max(fast,Math.abs(signed(get(n,'H_VX'))));}
+        assert.ok(fast>5.9*256,'down to run '+name+' '+fast/256);
+        init(n,level);for(const p of [...pads(3,0),...pads(5,H.PAD.DOWN),...pads(8,down)])command(n,2,p);
+        assert.equal(get(n,'H_STATE'),H.STATE.DUCKING);assert.ok(Math.abs(signed(get(n,'H_VX')))<2*256);
+    }
     // From a hang he jumps toward the ledge and stands on it: both sides, short and long presses, all phases of the clock up to 60.
     // The first step after a hang has no gravity (characterStepEvent.gml:380, 501-536); with it he reaches 15 pixels, not 20.
     for(const facing of [1,-1]){

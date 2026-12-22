@@ -4081,6 +4081,9 @@ duck:
   jsr H_ABSVX
   cpy #2
   bcc ducklimit
+  lda H_INPUT          \ down to run: characterStepEvent.gml 708-719
+  and #3
+  bne direction
   lda #4
   jsr H_MULVX
   cpy #128

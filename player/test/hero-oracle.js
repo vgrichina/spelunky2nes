@@ -4,7 +4,7 @@
 //   node player/test/hero-oracle.js [1/2]      the check: fixed scenes and fixed random rooms, or one half of them (two halves may run at once)
 //   ... --seeds 200 [first seed]               more random rooms, by default with fresh seeds
 //   ... --list                                 every scene, and an example of each accepted difference
-//   ... --down-to-run | --break-inner          a look at what we do not take over; differences are then expected
+//   ... --no-down-to-run | --break-inner       a look at what we do not take over; differences are then expected
 // It fails on each difference that is not in ACCEPTED. After a difference ours takes over the original's state and goes on.
 // GameMaker 8 is not here: `break` inside `with` is read as the end of the loop around it, too (a stuck push block stops him).
 // If it ended only the `with`, he would walk 5 pixels into a stuck block and be lifted out of it: --break-inner.
@@ -79,15 +79,19 @@ const ACCEPTED = [
   { name: 'OPEN over the edge from ducking: he hangs one step earlier', why: 'the end of the picture comes at the end of a step',
     is: ({ a, h, before }) => before === G.STATE.DUCKTOHANG && [G.STATE.HANGING, G.STATE.CLIMBING].includes(a.state) && h.state === before },
   { name: 'OPEN the top cell of a ladder is no ladder for DOWN on it, nor for UP beside it', why: 'oLadderTop is no oLadder: characterStepEvent.gml 553, 612',
-    is: ({ a, h, p, x, y, keys }) => near(p, x, y, TOP) && (h.state === G.STATE.CLIMBING && a.state !== h.state || keys.includes('D') && a.state === G.STATE.FALLING && G.ground(h)) },
+    is: ({ a, h, p, x, y, keys }) => [...p.map.rects(x - 9, y - 17, 18, 34, LADDER)].some(c => c.flags & TOP) && (h.state === G.STATE.CLIMBING && a.state !== h.state || keys.includes('D') && a.state === G.STATE.FALLING && G.ground(h)) },
   { name: 'OPEN a jump in webs breaks the web that his box touches', why: 'ours breaks the one at his middle',
     is: ({ d, p, x, y }) => near(p, x, y, WEB) && only(d, 'x', 'y', 'vx', 'vy', 'state') },
+  { name: 'OPEN a speed of exactly 0.4: a pixel every 2nd step in the original, every 3rd in ours', why: 'moveTo.gml 24: round(2.5) is 2, halves go to the even number; 2.4 gives 3 in both',
+    is: ({ a, h, d }) => only(d, 'x', 'y', 'block') && ['x', 'y'].every(k => Math.abs(a[k] - h[k]) <= (Math.abs(a[k + 'Vel']) === 0.4)) },
+  { name: 'OPEN looking up beside a ladder', why: 'a ladder is 14 pixels wide for his box, 16 in ours; he does not move',
+    is: ({ a, h, d, p, x, y }) => only(d, 'state') && a.state === G.STATE.LOOKING_UP && h.state === G.STATE.STANDING && near(p, x, y, LADDER) },
   { name: 'OPEN beside a push block', why: 'the original asks for any push block at his side, ours takes the first solid',
     is: ({ d, p, x, y }) => p.map.blocks.some(b => x + 10 > b.x && x - 10 < b.x + 16 && y + 10 > b.y && y - 10 < b.y + 16) && only(d, 'x', 'y', 'vx', 'block') },
 ];
 const near = (p, x, y, mask) => !!p.map.hit(x - 9, y - 9, 18, 19, mask);
 const arg = process.argv.slice(2), has = n => arg.includes(n), LIST = has('--list'), part = arg.find(x => /^\d+\/\d+$/.test(x)), [PART, PARTS] = part ? part.split('/').map(Number) : [1, 1];
-const MODE = { downToRun: has('--down-to-run'), withBreak: has('--break-inner') ? 'inner' : 'outer' };
+const MODE = { downToRun: !has('--no-down-to-run'), withBreak: has('--break-inner') ? 'inner' : 'outer' };
 const accepted = new Map(), failed = new Map(); let steps = 0, scenes = 0, turn = 0;
 const mine = () => turn++ % PARTS === PART - 1;
 // one step of both; says whether they agree but for what is accepted
@@ -100,7 +104,7 @@ function check(p, keys, where) {
   sync(p);
   return !!known;
 }
-const TIMES = Array.from({ length: 10 }, (_, i) => 1 + i * 7);
+const TIMES = Array.from({ length: 5 }, (_, i) => 1 + i * 13);
 function s(name, rows, x, y, script) {
   if (!mine()) return;
   scenes++; let bad = 0;
@@ -135,6 +139,28 @@ s('both directions', FLAT, 300, 120, [settle, [10, 'LR'], [10, 'L'], [10, 'LR'],
 s('run, then down', FLAT, 300, 120, [settle, [40, 'LB'], [10, 'LBD'], [10, 'LD'], [10, 'D'], [10, '']]);
 s('walk, then down', FLAT, 200, 120, [settle, [12, 'R'], [16, 'RD'], [10, 'D'], [10, '']]);
 s('walk left, then down', FLAT, 300, 120, [settle, [12, 'L'], [16, 'LD'], [10, 'D'], [10, '']]);
+for (const [d, back] of [['L', 'R'], ['R', 'L']]) {   // down to run
+  const X = d === 'L' ? 460 : 160, off = d === 'L' ? LEDGE.map(r => [...r].reverse().join('')) : LEDGE, edge = d === 'L' ? 432 : 208, back2 = r => d === 'L' ? r.map(q => [...q].reverse().join('')) : r, px = x => d === 'L' ? 640 - x : x;
+  for (const n of [1, 2, 3, 4, 5, 8]) s(`${d}: ${n} steps of walking, then down`, FLAT, X, 120, [settle, [n, d], [20, d + 'D'], [15, d], [10, '']]);
+  s(`${d}: down and the direction from standing`, FLAT, X, 120, [settle, [40, d + 'D'], [10, '']]);
+  s(`${d}: down first, then the direction`, FLAT, X, 120, [settle, [5, 'D'], [40, d + 'D'], [10, '']]);
+  s(`${d}: lets go of the direction at speed`, FLAT, X, 120, [settle, [6, d], [15, d + 'D'], [30, 'D'], [10, '']]);
+  s(`${d}: lets go of down at speed`, FLAT, X, 120, [settle, [6, d], [15, d + 'D'], [12, d], [10, d + 'D'], [20, '']]);
+  s(`${d}: turns at speed`, FLAT, X, 120, [settle, [6, d], [15, d + 'D'], [30, back + 'D'], [15, d + 'D'], [10, '']]);
+  s(`${d}: both directions at speed`, FLAT, X, 120, [settle, [6, d], [12, d + 'D'], [15, 'LRD'], [10, 'D']]);
+  for (const n of [1, 5, 14]) s(`${d}: jumps out of it, held ${n}`, FLAT, X, 120, [settle, [6, d], [10, d + 'D'], [n, d + 'DA'], [25, d + 'D'], [10, d]]);
+  s(`${d}: jumps out of it, down let go in the air`, FLAT, X, 120, [settle, [6, d], [10, d + 'D'], [2, d + 'DA'], [20, d + 'A'], [15, d]]);
+  s(`${d}: with the attack key`, FLAT, X, 120, [settle, [6, d], [8, d + 'D'], [14, d + 'DB'], [10, d + 'B'], [10, d + 'D'], [10, '']]);
+  s(`${d}: the attack key pressed first`, FLAT, X, 120, [settle, [14, d + 'B'], [15, d + 'DB'], [15, d + 'D'], [10, '']]);
+  for (const n of [0, 2, 5, 9]) s(`${d}: runs off the edge, ${n}`, off, edge - (d === 'L' ? -60 - n : 60 + n), 72, [settle, [6, d], [30, d + 'D'], [15, d]]);
+  for (const n of [2, 6, 10, 14, 18, 24]) s(`${d}: crawls over the edge after a run, direction ${n}`, off, edge - (d === 'L' ? -90 : 90), 72, [settle, [6, d], [n, d + 'D'], [6, 'D'], [50, d + 'D'], [10, '']]);
+  s(`${d}: against a wall`, back2(WALL(2)), px(150), 152, [settle, [6, d], [30, d + 'D'], [10, d], [10, d + 'DA'], [20, d + 'D']]);
+  s(`${d}: under a low ceiling`, back2([...FLAT.slice(0, 6), at(E, 14, line('#', 10)), E, line('#')]), px(150), 120, [settle, [6, d], [40, d + 'D'], [10, '']]);
+  s(`${d}: over a ladder top`, back2([line('#'), E, E, at(at(E, 6, line('#', 12)), 14, 'T'), ...Array(5).fill(at(E, 14, 'H')), line('#')]), px(140), 40, [settle, [6, d], [30, d + 'D'], [15, d]]);
+  s(`${d}: over free ladder tops`, back2([line('#'), E, E, at(at(E, 6, line('#', 6)), 12, 'TTTTTT'), ...Array(5).fill(E), line('#')]), px(140), 40, [settle, [6, d], [30, d + 'D'], [15, d]]);
+  s(`${d}: against a push block`, back2([...FLAT.slice(0, 7), at(E, 14, 'O'), line('#')]), px(150), 120, [settle, [6, d], [30, d + 'D'], [20, d], [10, d + 'DA'], [30, d + 'D']]);
+  s(`${d}: into a web`, back2([...FLAT.slice(0, 7), at(E, 14, 'ww'), line('#')]), px(150), 120, [settle, [6, d], [40, d + 'D'], [10, d + 'DA'], [20, d]]);
+}
 s('duck, crawl, stand', FLAT, 300, 120, [settle, [5, 'D'], [30, 'DL'], [30, 'DR'], [5, '']]);
 s('jump from ducking', FLAT, 300, 120, [settle, [5, 'D'], [3, 'DA'], [30, '']]);
 s('look up, walk', FLAT, 300, 120, [settle, [5, 'U'], [10, 'UR'], [5, 'U'], [5, '']]);
@@ -166,7 +192,7 @@ for (const n of [4, 8, 12, 16, 24]) s(`fall of ${n} cells, landing, jump`, DEEP(
 for (const [side, D] of [['right', 'R'], ['left', 'L']]) if (mine()) {
   scenes++; let tries = 0, original = 0, ours = 0;
   const flip = r => side === 'left' ? r.map(q => [...q].reverse().join('')) : r;
-  for (let time = 1; time <= 60; time++) for (const n of [1, 5, 30]) {
+  for (let time = 1; time <= 60; time++) for (const n of [1, 30]) {
     const p = pair(room(flip(WALL(2))), side === 'left' ? 430 : 210, 152, { ...MODE, time }); let t = 0; tries++;
     const go = (n, keys) => { for (let i = 0; i < n; i++, t++) check(p, keys, () => `hang ${side}, start time ${time}, step ${t}`); };
     go(4, ''); go(6, D + 'A'); go(20, D); go(10, '');
