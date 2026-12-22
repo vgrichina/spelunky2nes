@@ -4,7 +4,7 @@ VARIABLE TESTOP
 VARIABLE TESTDONE
 VARIABLE STRESS
 VARIABLE STEP_DELAY
-VARIABLE PROFILED
+VARIABLE BURSTRESULT
 CODE TEST_MAP
   ldy #0
 loop:
@@ -26,17 +26,15 @@ CODE DUMMIES
   sta DUMMY
 loop: lda #1
   jsr ALLOC_OBJ
-  ldy #1
   lda #3
-  sta (OBJ),y
-  iny
+  sta OFL,x
   lda DUMMY
   asl a
   asl a
   sta TEMP
   asl a
-  ldx $C523
-  cpx #20
+  ldy $C523
+  cpy #20
   beq narrow
   asl a
   jmp place
@@ -44,55 +42,82 @@ narrow: clc
   adc TEMP
 place: clc
   adc #24
-  sta (OBJ),y
-  iny
+  sta OXL,x
   lda #0
   adc #0
-  sta (OBJ),y
-  iny
+  sta OXH,x
   lda #176
-  sta (OBJ),y
-  ldy #7
+  sta OYL,x
   lda #1
-  sta (OBJ),y
+  sta OVXH,x
   inc DUMMY
   lda DUMMY
   cmp $C523
   bcc loop
 item: lda #2
   jsr ALLOC_OBJ
-  ldy #2
   lda DUMMY
   sec
   sbc $C523
-  tax
-  lda itemx,x
-  sta (OBJ),y
-  iny
+  tay
+  lda itemx,y
+  sta OXL,x
   lda #0
-  cpx #26
+  cpy #26
   bcc itemhi
   lda #1
-itemhi: sta (OBJ),y
-  iny
+itemhi: sta OXH,x
   lda #40
-  sta (OBJ),y
-  ldy #9
+  sta OYL,x
   lda #2
-  sta (OBJ),y
-  ldy #15
+  sta OVYH,x
   lda #1
-  sta (OBJ),y
-  ldy #21
+  sta OFRAME,x
   lda #8
-  sta (OBJ),y
-  inc DUMMY
+  sta OHEIGHT,x
+  cpy $C526
+  bcc moving
+  lda #184
+  sta OYL,x
+  lda #1
+  sta OSTATUS,x
+  lda #0
+  sta OVYH,x
+  lda $C525
+  beq moving
+  \ Real-load fixture: the 18 resting objects occupy distinct background cells.
+  tya
+  sec
+  sbc $C526
+  tay
+  lda restcols,y
+  tay
+  lda #13
+  sta LOOK+11*42,y
+  tya
+  asl a
+  asl a
+  asl a
+  asl a
+  clc
+  adc #4
+  sta OXL,x
+  tya
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  sta OXH,x
+  lda #5
+  sta OFL,x
+moving: inc DUMMY
   lda DUMMY
   cmp $C524
   bcc item
   ldx XS
   rts
 itemx: .byte 32 40 48 56 64 72 80 88 96 104 128 136 144 152 160 168 176 184 192 200 208 216 224 232 240 248 16 24 32 40 48 56
+restcols: .byte 1 2 3 4 5 6 8 9 10 11 12 13 14 15 17 18 19 20
 END-CODE
 CODE TEST_COMMAND
   stx XS
@@ -138,8 +163,40 @@ inner: dex
 done: ldx XS
   rts
 END-CODE
+
+\ Delays are only enabled by the real/limit stress fixture.
+CODE BENCH_SOUND
+  lda BENCHMODE
+  beq done
+  stx XS
+  ldx #0
+whole: dex
+  bne whole
+  ldx #42
+tail: dex
+  bne tail
+  ldx XS
+done: rts
+END-CODE
+CODE BENCH_LOGIC
+  lda BENCHMODE
+  beq done
+  stx XS
+  ldy #7
+outer: ldx #0
+inner: dex
+  bne inner
+  dey
+  bne outer
+  ldx #100
+tail: dex
+  bne tail
+  ldx XS
+done: rts
+END-CODE
+
 : LOGIC
-  WAKE-OBJECTS MOVE-OBJECTS
+  WAKE-OBJECTS MOVE-OBJECTS BENCH_LOGIC
   1 STEPS +!
   ROTATE C@ 1+ 3F AND ROTATE C!
   DELAY_STEP ;
@@ -149,10 +206,10 @@ CODE PAD_MOVE_AXIS \ A is an axis's 2 pad bits, X is 0 or 2
   beq plus
   cmp #2
   bne done
-  lda #$F8
+  lda #$F0
   ldy #$FF
   bne move
-plus: lda #8
+plus: lda #16
   ldy #0
 move: clc
   adc TARGETX,x
@@ -178,12 +235,25 @@ CODE PAD_MOVE
   rts
 END-CODE
 : PAD-TARGET PADS PAD_MOVE ;
+: TEST-EDIT
+  NEWKIND C@ NEWLOOK C@ CELLX C@ CELLY C@ CHANGE-CELL DROP
+  WAKE-REST 0 TESTOP ! 1 TESTDONE +! ;
+: TEST-BURST
+  0 BURSTRESULT !
+  21 FOR
+    NEWKIND C@ NEWLOOK C@ CELLX C@ CELLY C@ CHANGE-CELL IF 1 BURSTRESULT +! THEN
+    CELLX C@ 1+ CELLX C!
+  NEXT
+  WAKE-REST 0 TESTOP ! 1 TESTDONE +! ;
 : FRAME
-  TESTOP @ IF TEST_COMMAND THEN
-  PAD-TARGET PREPARE SHIFT-OBJECTS SEND
+  TESTOP @ 6 = IF TEST-BURST ELSE TESTOP @ 5 = IF TEST-EDIT ELSE TESTOP @ IF TEST_COMMAND THEN THEN THEN
+  PAD-TARGET BENCH_SOUND
+  WAKE-REST PREPARE_STAGE_DIRTY
+  PREPARE-STEP SEND_STAGE
   STRESS @ IF LOGIC THEN
-  WAIT-READY
-  PAD-TARGET PREPARE DRAW-OBJECTS SEND
+  DRAW-OBJECTS
+  WAIT-READY PREPARE_DIRTY
+  PADS BENCH_SOUND SEND_COMMIT
   WAIT-READY ;
 : MAIN
   COLD TEST_MAP
@@ -191,7 +261,7 @@ END-CODE
   1A0 MAXX ! 150 MAXY !
   160 MAXLX ! 130 MAXLY !
   0 TARGETX ! 0 TARGETY !
-  0 TESTOP ! 0 TESTDONE ! 1 STRESS ! 0 STEP_DELAY !
-  SETUP POOL-INIT 85 FRAMEBANK C! DUMMIES INIT_SCREEN
-  WAIT-READY BEGIN FRAME AGAIN ;
+  0 TESTOP ! 0 TESTDONE ! 0 BURSTRESULT ! 1 STRESS ! 0 STEP_DELAY !
+  SETUP POOL-INIT C525 C@ BENCHMODE C! 85 FRAMEBANK C! DUMMIES INIT_SCREEN
+  WAIT-READY 1 ATOMIC ! 10 CAMSTEP ! BEGIN FRAME AGAIN ;
 DECIMAL

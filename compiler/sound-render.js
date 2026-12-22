@@ -66,7 +66,7 @@ function musicReference(bin) {
   };
   function next(attenuation = 0) {
     const writes = [];
-    if (first) { writes.push([0x4011, bin[1]]); first = false; }
+    if (first) { writes.push([0x4011, bin[1] & 127]); first = false; }
     const changed = rows.map((r, i) => {
       if (r.left > 0) { r.left--; return false; }
       if (r.at === r.end) r.at = r.loop;
@@ -99,6 +99,85 @@ function musicReference(bin) {
   }
   return { next, mute };
 }
+
+// The actual hardware tick spreads odd voices by one frame and suppresses
+// equal register writes. Keep the raw reference above for the song compiler.
+const DRUMS = [[], [[2,12,12],[2,8,14],[2,4,15]],
+  [[1,15,4],[2,10,6],[2,5,8],[2,2,10]], [[1,8,2],[2,4,3],[1,2,4]]];
+function musicTickReference(bin, shadow = { control: [0x30,0x30,0x80,0x30], low: [0,0,0,0], high: [-1,-1,-1,-1] }) {
+  const hasDrums = !!(bin[1] & 128), bases = [0x5000,0x5004,0x4008,0x4004];
+  const rows = Array.from({length:hasDrums?13:12},(_,i)=>{
+    const h=6+i*6;
+    return {at:bin.readUInt16LE(h),loop:bin.readUInt16LE(h+2),end:bin.readUInt16LE(h+4),left:0,value:0};
+  });
+  shadow.high.fill(-1);
+  let tick=0, noiseBusy=false, drum=null, drumLeft=0, drumIndex=0, previousAttenuation=0;
+  function advance(i) {
+    const r=rows[i];
+    if(r.left>0){r.left--;return false;}
+    if(r.at===r.end)r.at=r.loop;
+    if(i%3===0){r.left=bin[r.at++];r.value=bin[r.at++];}
+    else{const v=bin[r.at++];r.value=v&(i%3===1?15:31);r.left=i%3===1?VRUN[v>>4]:BRUN[v>>5];}
+    r.left--;return true;
+  }
+  function control(writes,i,value) {
+    if(shadow.control[i]!==value){shadow.control[i]=value;writes.push([bases[i],value]);}
+  }
+  function trackEffect(writes) {
+    let touched=false;
+    for(const [a,v] of writes)if(a===0x400c){touched=true;noiseBusy=(v&31)!==16;}
+    return touched;
+  }
+  function drumTick(out,trigger,touched,attenuation) {
+    if(noiseBusy){drum=null;return;}
+    if(trigger){drum=DRUMS[trigger];drumIndex=0;drumLeft=0;}
+    if(!drum)return;
+    if(drumLeft===0){
+      if(drumIndex===drum.length){drum=null;out.push([0x400c,0x30]);return;}
+      drumLeft=drum[drumIndex][0];touched=true;drumIndex++;
+    }
+    const [,volume,period]=drum[drumIndex-1],control=0x30|Math.max(0,volume-attenuation);
+    if(touched)out.push([0x400c,control],[0x400e,period],[0x400f,period]);
+    else if(attenuation!==previousAttenuation)out.push([0x400c,control]);
+    drumLeft--;
+  }
+  function next(attenuation=0,effectWrites=[]) {
+    const out=[],touched=trackEffect(effectWrites);
+    if(tick===0)out.push([0x4011,bin[1]&127]);
+    for(let i=0;i<4;i++) {
+      if(tick===0&&(i&1))continue;
+      const start=advance(i*3);advance(i*3+1);advance(i*3+2);
+      const p=rows[i*3].value,volume=rows[i*3+1].value-attenuation;
+      if((p&63)===63||volume<=0){control(out,i,i===2?0x80:0x30);continue;}
+      const wasOff=i===2&&shadow.control[i]===0x80;
+      control(out,i,i===2?0xff:(p&0xc0)|0x30|volume);
+      const midi=bin[0]+(p&63)+(rows[i*3+2].value-16)/16;
+      const period=Math.max(0,Math.min(2047,Math.round(HZ/(i===2?32:16)/(440*2**((midi-69)/12)))-1));
+      if(shadow.low[i]!== (period&255)){shadow.low[i]=period&255;out.push([bases[i]+2,period&255]);}
+      if(shadow.high[i]!==period>>8||(i===2&&(start||wasOff))){shadow.high[i]=period>>8;out.push([bases[i]+3,period>>8|8]);}
+    }
+    const trigger=hasDrums&&advance(12)?rows[12].value:0;
+    drumTick(out,trigger,touched,attenuation);previousAttenuation=attenuation;tick++;return out;
+  }
+  function mute(effectWrites=[]) {
+    const out=[];trackEffect(effectWrites);
+    for(const i of [0,1,3,2])control(out,i,i===2?0x80:0x30);
+    if(drum&&!noiseBusy)out.push([0x400c,0x30]);drum=null;
+    return out;
+  }
+  return {next,mute,shadow};
+}
+function renderMusicTick(bin, rate=22050, mask=31, count=bin.readUInt16LE(2)) {
+  const apu=machine(rate),reference=musicTickReference(bin),parts=[];
+  for(let i=0;i<count;i++){
+    for(const [a,v] of reference.next()){
+      const voice=a>=0x5000?(a<0x5004?0:1):a>=0x400c&&a<=0x400f?4:a>=0x4008?2:3;
+      if(a===0x4011||(mask&(1<<voice)))apu.write(a,v);
+    }
+    parts.push(frame(apu,i));
+  }
+  return concat(parts);
+}
 function metrics(samples, rate) {
   let power = 0, peak = 0;
   for (const s of samples) { power += s * s; peak = Math.max(peak, Math.abs(s)); }
@@ -123,4 +202,4 @@ function wav(samples, rate) {
   for (let i = 0; i < samples.length; i++) result.writeInt16LE(Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), 44 + 2 * i);
   return result;
 }
-module.exports = { HZ, FPS, VRUN, BRUN, machine, frame, concat, effectFrames, renderEffect, musicReference, metrics, waveform, wav };
+module.exports = { HZ, FPS, VRUN, BRUN, DRUMS, machine, frame, concat, effectFrames, renderEffect, musicReference, musicTickReference, renderMusicTick, metrics, waveform, wav };

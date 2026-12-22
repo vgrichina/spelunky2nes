@@ -5,7 +5,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const createNes = require('../nes');
 const { decodeEffect } = require('../../compiler/sound');
-const { effectFrames, musicReference, FPS } = require('../../compiler/sound-render');
+const { effectFrames, musicReference, musicTickReference, FPS } = require('../../compiler/sound-render');
 const dir = path.resolve(__dirname, '../../build/gen/forth');
 const rom = fs.readFileSync(path.join(dir, 'sound.nes'));
 const sym = Object.fromEntries(fs.readFileSync(path.join(dir, 'sound.sym'), 'utf8').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
@@ -54,82 +54,69 @@ assert.deepEqual(effectFrame(),[...effectFrames(decodeEffect(effects,high))][0])
 assert.equal(nes.warnings.size,0);
 console.log(`${effects[0]} effects; ${checked} frame-by-frame register comparisons; priority replacement and bank restore passed`);
 
-// Play a complete minute of the synthetic scale, with concurrent effects.
-// If the song compiler is available, compare both independent JS references.
+// Keep the source-note oracle independent of the packed cartridge runs.
 for(let i=0;i<decodeEffect(effects,high).frames+2;i++) effectFrame();
-const scale = fs.readFileSync(path.join(dir,'scale.bin'));
-const ref = musicReference(scale);
 const musicFile = path.resolve(__dirname, '../../compiler/music.js');
 const music = fs.existsSync(musicFile) ? require(musicFile) : null;
-const oracleSong = music?.decodeSong(scale), oracleState = music?.begin(oracleSong);
-set('DEMO_SONG_REQUEST', 5); set('DEMO_REQUEST',high);
-assert.deepEqual(frame(), []);
 const count = Math.ceil(60 * FPS);
-let concurrent = [...effectFrames(decodeEffect(effects,high))], offset = 0;
-tickCycles = [];
-for(let i=0;i<count;i++) {
-  const expectedMusic = ref.next();
-  if (music) {
-    const f = i < oracleSong.frames ? i : oracleSong.loop + (i-oracleSong.frames)%(oracleSong.frames-oracleSong.loop);
-    const expectedOracle = music.writes(oracleSong,f,oracleState);
-    if(i===0) expectedOracle.unshift([0x4011,oracleSong.level]);
-    assert.deepEqual(expectedMusic,expectedOracle,`JS music oracle, frame ${i}`);
-  }
-  const expectedEffect = concurrent[offset++] ?? [];
-  assert.deepEqual(frame(), [...expectedEffect,...expectedMusic], `music + effects, frame ${i}`);
-  assert.equal(read('DEMO_BANK_READ'),0x5a);
-  if(i%120===100 && offset>=concurrent.length) {
-    set('DEMO_REQUEST',high);
-    // The new request is queued by main after the next NMI.
-    concurrent=[[],...effectFrames(decodeEffect(effects,high))];offset=0;
-  }
+const pulse = ids.find(id=>decodeEffect(effects,id).frames>=6 && decodeEffect(effects,id).steps.every(s=>(s[4]&31)===16)) ?? low;
+const scale = fs.readFileSync(path.join(dir,'scale-source.bin'));
+let shadow;
+function sourceBytes(bank){return fs.readFileSync(path.join(dir,bank.name+'-source.bin'));}
+function profile(name,measured) {
+  const max=Math.max(...measured), pair=Math.max(...measured.slice(1).map((v,i)=>v+measured[i]));
+  const mean=measured.reduce((a,b)=>a+b,0)/measured.length;
+  console.log(`${name}: max tick ${max}, worst adjacent pair ${pair}, mean ${mean.toFixed(1)} cycles, ${measured.filter(c=>c>1500).length}/${measured.length} over 1500`);
+  assert(pair<3000, name+' two-tick budget exceeded');
 }
-const measured = tickCycles.slice();
-set('DEMO_PAUSE_REQUEST',2); assert.deepEqual(frame(),ref.next());
-assert.deepEqual(frame(),ref.mute());
-for(let i=0;i<9;i++) assert.deepEqual(frame(),[]);
-set('DEMO_PAUSE_REQUEST',1); assert.deepEqual(frame(),[]);
-assert.deepEqual(frame(),ref.next());
-set('DEMO_FADE_REQUEST',2); assert.deepEqual(frame(),ref.next());
-for(let i=0;i<33;i++) assert.deepEqual(frame(),ref.next(Math.min(15,Math.floor(i/2))),`fade frame ${i}`);
-set('DEMO_FADE_REQUEST',255); assert.deepEqual(frame(),ref.next(15));
-assert.deepEqual(frame(),ref.next());
-set('DEMO_STOP_REQUEST',1); assert.deepEqual(frame(),ref.next());
-assert.deepEqual(frame(),ref.mute()); assert.deepEqual(frame(),[]);
-set('DEMO_SONG_REQUEST',5); assert.deepEqual(frame(),[]);
-assert.deepEqual(frame(),musicReference(scale).next());
-assert.equal(nes.warnings.size,0);
-const max=Math.max(...measured), mean=measured.reduce((a,b)=>a+b,0)/measured.length;
-console.log(`${count} music frames including nonzero loop and concurrent effects; pause, stop, restart, fade and bank restore passed`);
-console.log(`Sound tick cycles (including JSR): max ${max}, mean ${mean.toFixed(1)}, ${measured.filter(c=>c>1500).length}/${measured.length} over 1500`);
-
-function songBytes(bank) {
-  const offset=(bank.bank-3)*8192;
-  return bankData.subarray(offset,offset+bank.length);
-}
-set('DEMO_STOP_REQUEST',1); frame(); frame();
-for(const bank of songBanks.filter(b=>b.name!=='scale')) {
-  const bin=songBytes(bank), reference=musicReference(bin);
-  const decoded=music?.decodeSong(bin), state=music?.begin(decoded);
+function runSong(bank) {
+  const bin=sourceBytes(bank),reference=musicTickReference(bin,shadow),raw=musicReference(bin);
+  shadow=reference.shadow;
+  const decoded=music?.decodeSong(bin),state=music?.begin(decoded);
   const frames=Math.max(count,bin.readUInt16LE(2)+1);
-  set('DEMO_SONG_REQUEST',bank.bank);set('DEMO_REQUEST',high);
+  // Begin with a pulse-only effect to test drum sharing; then alternate with
+  // a high-priority effect, which suppresses a coincident drum trigger.
+  set('DEMO_SONG_REQUEST',bank.bank);set('DEMO_REQUEST',pulse);
   assert.deepEqual(frame(),[]);
-  let fx=[...effectFrames(decodeEffect(effects,high))], pos=0;
+  let fx=[...effectFrames(decodeEffect(effects,pulse))],pos=0,request=high;
   tickCycles=[];
-  for(let i=0;i<frames;i++) {
-    const expected=reference.next();
-    if(music) {
+  for(let i=0;i<frames;i++){
+    const sound=fx[pos++]??[], expected=reference.next(0,sound),rawExpected=raw.next();
+    if(music){
       const f=i<decoded.frames?i:decoded.loop+(i-decoded.frames)%(decoded.frames-decoded.loop);
-      const oracle=music.writes(decoded,f,state);
-      if(i===0)oracle.unshift([0x4011,decoded.level]);
-      assert.deepEqual(expected,oracle,`${bank.name} JS oracle ${i}`);
+      const oracle=music.writes(decoded,f,state).filter(([a])=>!effectRegs.has(a));
+      if(i===0)oracle.unshift([0x4011,decoded.level&127]);
+      assert.deepEqual(rawExpected,oracle,bank.name+' source oracle '+i);
     }
-    assert.deepEqual(frame(),[...(fx[pos++]??[]),...expected],`${bank.name} frame ${i}`);
-    if(i%120===100&&pos>=fx.length&&i+fx.length+2<frames){set('DEMO_REQUEST',high);fx=[[],...effectFrames(decodeEffect(effects,high))];pos=0;}
+    assert.deepEqual(frame(),[...sound,...expected],bank.name+' tick '+i);
+    if((i===15||i%120===100)&&pos>=fx.length&&i+decodeEffect(effects,request).frames+3<frames){
+      set('DEMO_REQUEST',request);fx=[[],...effectFrames(decodeEffect(effects,request))];pos=0;request=request===high?pulse:high;
+    }
     assert.equal(read('DEMO_BANK_READ'),0x5a);
   }
-  const peak=Math.max(...tickCycles), avg=tickCycles.reduce((a,b)=>a+b,0)/tickCycles.length;
-  console.log(`${bank.name}: ${frames} music frames including loop, concurrent effects, both references; max ${peak}, mean ${avg.toFixed(1)} cycles, ${tickCycles.filter(c=>c>1500).length}/${tickCycles.length} over 1500`);
+  console.log(`${bank.name}: ${frames} music frames, loop, drum arbitration and concurrent effects passed`);
+  profile(bank.name,tickCycles.slice());
+  return reference;
+}
+const ref=runSong(songBanks[0]);
+set('DEMO_PAUSE_REQUEST',2);assert.deepEqual(frame(),ref.next());
+assert.deepEqual(frame(),ref.mute());
+for(let i=0;i<9;i++)assert.deepEqual(frame(),[]);
+set('DEMO_PAUSE_REQUEST',1);assert.deepEqual(frame(),[]);
+assert.deepEqual(frame(),ref.next());
+set('DEMO_FADE_REQUEST',2);assert.deepEqual(frame(),ref.next());
+for(let i=0;i<33;i++)assert.deepEqual(frame(),ref.next(Math.min(15,Math.floor(i/2))),`fade frame ${i}`);
+set('DEMO_FADE_REQUEST',255);assert.deepEqual(frame(),ref.next(15));
+assert.deepEqual(frame(),ref.next());
+set('DEMO_STOP_REQUEST',1);assert.deepEqual(frame(),ref.next());
+assert.deepEqual(frame(),ref.mute());assert.deepEqual(frame(),[]);
+set('DEMO_SONG_REQUEST',5);assert.deepEqual(frame(),[]);
+const restarted=musicTickReference(scale,shadow);
+assert.deepEqual(frame(),restarted.next());
+set('DEMO_STOP_REQUEST',1);assert.deepEqual(frame(),restarted.next());assert.deepEqual(frame(),restarted.mute());
+console.log('Pause, stop, restart, fade and bank restore passed.');
+for(const bank of songBanks.filter(b=>b.name!=='scale')){
+  const reference=runSong(bank);
   set('DEMO_STOP_REQUEST',1);assert.deepEqual(frame(),reference.next());assert.deepEqual(frame(),reference.mute());assert.deepEqual(frame(),[]);
 }
 
@@ -154,10 +141,11 @@ function addPlan(id,bank,stop,writes){plan.push([id,bank,stop,...writes.flat()].
 for(let id=1;id<=effects[0];id++){
   for(const [i,writes] of [...effectFrames(decodeEffect(effects,id))].entries())addPlan(i===0?id:0,0,0,writes);
 }
+let planShadow;
 for(const bank of songBanks){
-  const bin=songBytes(bank),r=musicReference(bin),n=Math.max(count,bin.readUInt16LE(2)+1);
-  const fx=[...effectFrames(decodeEffect(effects,high))];
-  for(let i=0;i<n;i++)addPlan(i===0?high:0,i===0?bank.bank:0,0,[...(fx[i]??[]),...r.next()]);
+  const bin=sourceBytes(bank),r=musicTickReference(bin,planShadow),n=Math.max(count,bin.readUInt16LE(2)+1);planShadow=r.shadow;
+  const fx=[...effectFrames(decodeEffect(effects,pulse))];
+  for(let i=0;i<n;i++){const e=fx[i]??[];addPlan(i===0?pulse:0,i===0?bank.bank:0,0,[...e,...r.next(0,e)]);}
   addPlan(0,0,1,r.mute());
 }
 fs.writeFileSync(path.join(dir,'sound-plan.txt'),plan.join('\n')+'\n');

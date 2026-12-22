@@ -2,18 +2,34 @@
 \ Offsets are relative to the frame section; positions are relative to the object's origin.
 HEX
 C000 CONSTANT FRAME_DATA
-660 CONSTANT DRAWX
-662 CONSTANT DRAWY
-664 CONSTANT SHIFTX
-665 CONSTANT SHIFTY
 666 CONSTANT BASEY
 668 CONSTANT FLIPX
 66A CONSTANT FRAMEBANK
+63C CONSTANT SAFEPIECE
+63F CONSTANT PIECEATTR
+642 CONSTANT PIECETILE
+63A CONSTANT PIECEDX
 CODE GET_FRAME
-  ldy #15
-  lda (OBJ),y
+  lda OFRAME,x
   cmp FRAME_DATA
   bcs invalid
+  tay
+  lda FACING
+  beq raw
+  lda $DD00,y
+  and #15
+  ora $DC00,y
+  beq raw
+  lda $DC00,y
+  sta FRAMEPTR
+  lda $DD00,y
+  and #15
+  ora #$C0
+  sta FRAMEPTR+1
+  lda #0
+  sta FACING
+  jmp count
+raw: tya
   asl a
   tay
   bcs upper
@@ -31,7 +47,7 @@ upper: lda FRAME_DATA+$101,y
 high:
   adc #>FRAME_DATA
   sta FRAMEPTR+1
-  ldy #0
+count: ldy #0
   lda (FRAMEPTR),y
   sta PIECES
   lda #1
@@ -42,32 +58,21 @@ invalid: lda #0
   rts
 END-CODE
 CODE RELATIVE_ORIGIN
-  ldy #2
-  lda (OBJ),y
+  lda OXL,x
   sec
   sbc CAMX
   sta SPRX
-  iny
-  lda (OBJ),y
+  lda OXH,x
   sbc CAMX+1
   sta SPRX+1
-  iny
-  lda (OBJ),y
+  lda OYL,x
   sec
-  sbc CAMY
+  sbc BASEY
   sta SPRY
-  iny
-  lda (OBJ),y
-  sbc CAMY+1
+  lda OYH,x
+  sbc BASEY+1
   sta SPRY+1
-  lda SPRY
-  clc
-  adc #23
-  sta SPRY
-  bcc facing
-  inc SPRY+1
-facing: ldy #14
-  lda (OBJ),y
+  lda OFACE,x
   and #1
   .rep 6
   asl a
@@ -87,12 +92,16 @@ ysign: clc
   sta TEMP
   txa
   adc SPRY+1
+  ldx SAFEPIECE
+  bne ysafe
+  cmp #0
   bne skip
   lda TEMP
   cmp #23
   bcc skip
   cmp #215
   bcs skip
+ysafe: lda TEMP
   ldx OAMNEXT
   sta OAM,x
   iny
@@ -104,13 +113,19 @@ ysign: clc
   sta OAM+2,x
   iny
   lda (FRAMEPTR),y
+  ldy #0
   bit FACING
   bvc xsign
-  eor #$FF
+  cmp #$80
+  bcc mirrorneg
+  cmp #$F9
+  bcc mirror
+mirrorneg: dey
+mirror: eor #$FF
   sec
   sbc #7
-xsign: ldy #0
-  cmp #0
+  jmp addx
+xsign: cmp #0
   bpl addx
   dey
 addx: clc
@@ -118,8 +133,11 @@ addx: clc
   sta OAM+3,x
   tya
   adc SPRX+1
+  ldy SAFEPIECE
+  bne xsafe
+  cmp #0
   bne skip
-  inx
+xsafe: inx
   inx
   inx
   inx
@@ -137,15 +155,13 @@ END-CODE
 
 \ Origin-aligned single pieces are common. The host's optional three-page
 \ table marks them; all other frames still follow the original SFRM records.
-CODE DRAW_SIMPLE \ Y is frame number, returns carry if OAM full
+CODE DRAW_SIMPLE \ X is object slot, Y is frame
   sty TILEBYTE
-  ldy #4
-  lda (OBJ),y
+  lda OYL,x
   sec
   sbc BASEY
   sta TEMP
-  iny
-  lda (OBJ),y
+  lda OYH,x
   sbc BASEY+1
   bne skip
   lda TEMP
@@ -153,38 +169,110 @@ CODE DRAW_SIMPLE \ Y is frame number, returns carry if OAM full
   bcc skip
   cmp #215
   bcs skip
-  ldx OAMNEXT
-  sta OAM,x
-  ldy #14
-  lda (OBJ),y
+  ldy OAMNEXT
+  sta OAM,y
+  lda OFACE,x
   and #1
   bne flipped
   sta FACING
-  ldy #2
-  lda (OBJ),y
+  lda OXL,x
   sec
   sbc CAMX
-  sta OAM+3,x
-  iny
-  lda (OBJ),y
+  sta OAM+3,y
+  lda OXH,x
   sbc CAMX+1
   bne skip
   beq tile
 flipped: lda #$40
   sta FACING
-  ldy #2
-  lda (OBJ),y
+  lda OXL,x
   sec
   sbc FLIPX
-  sta OAM+3,x
-  iny
-  lda (OBJ),y
+  sta OAM+3,y
+  lda OXH,x
   sbc FLIPX+1
   bne skip
-tile: ldy TILEBYTE
-  lda $DE00,y
+tile: ldx TILEBYTE
+  lda $DE00,x
+  sta OAM+1,y
+  lda $DF00,x
+  eor FACING
+  sta OAM+2,y
+  iny
+  iny
+  iny
+  iny
+  sty OAMNEXT
+  beq full
+skip: clc
+  rts
+full: sec
+  rts
+END-CODE
+
+CODE FRAME_SAFE \ X slot, Y frame; full piece bounds (both facings).
+  lda #0
+  sta SAFEPIECE
+  lda SPRX+1
+  ora SPRY+1
+  bne done
+  lda SPRX
+  cmp $CF00,y
+  bcc done
+  cmp $D000,y
+  bcc vertical
+  bne done
+vertical: lda SPRY
+  cmp $D100,y
+  bcc done
+  cmp $D200,y
+  bcc safe
+  bne done
+safe: inc SAFEPIECE
+done: rts
+END-CODE
+CODE PUT_PRECOMP \ dy in A, dx/tile/attribute prepared, carry if full.
+  ldx OAMNEXT
+  ldy SAFEPIECE
+  bne inner
+  ldy #0
+  cmp #0
+  bpl ysign
+  dey
+ysign: clc
+  adc SPRY
+  sta TEMP
+  tya
+  adc SPRY+1
+  bne skip
+  lda TEMP
+  cmp #23
+  bcc skip
+  cmp #215
+  bcs skip
+  sta OAM,x
+  lda PIECEDX
+  ldy #0
+  cmp #0
+  bpl xsign
+  dey
+xsign: clc
+  adc SPRX
+  sta OAM+3,x
+  tya
+  adc SPRX+1
+  bne skip
+  jmp tile
+inner: clc
+  adc SPRY
+  sta OAM,x
+  lda PIECEDX
+  clc
+  adc SPRX
+  sta OAM+3,x
+tile: lda PIECETILE
   sta OAM+1,x
-  lda $DF00,y
+  lda PIECEATTR
   eor FACING
   sta OAM+2,x
   inx
@@ -194,6 +282,43 @@ tile: ldy TILEBYTE
   stx OAMNEXT
   beq full
 skip: clc
+  rts
+full: sec
+  rts
+END-CODE
+CODE DRAW_PRECOMP
+  jsr RELATIVE_ORIGIN
+  ldy OFRAME,x
+  jsr FRAME_SAFE
+  lda $D500,y
+  bit FACING
+  bvc first
+  lda $D600,y
+first: sta PIECEDX
+  lda $DE00,y
+  sta PIECETILE
+  lda $DF00,y
+  sta PIECEATTR
+  lda $D400,y
+  jsr PUT_PRECOMP
+  bcs full
+  lda PIECES
+  cmp #2
+  bne done
+  ldx LOOPID
+  ldy OFRAME,x
+  lda $D800,y
+  bit FACING
+  bvc second
+  lda $D900,y
+second: sta PIECEDX
+  lda $DA00,y
+  sta PIECETILE
+  lda $DB00,y
+  sta PIECEATTR
+  lda $D700,y
+  jmp PUT_PRECOMP
+done: clc
   rts
 full: sec
   rts
@@ -222,26 +347,31 @@ CODE DRAW_OBJECTS
   sta LOOPID
   lda #64
   sta LOOPCOUNT
-loop: lda LOOPID
-  jsr SELECT_OBJ
-  ldy #0
-  lda (OBJ),y
+loop: ldx LOOPID
+  lda OTYPE,x
   beq next
-  iny
-  lda (OBJ),y
-  and #1
-  beq next
-  ldy #15
-  lda (OBJ),y
+  lda OFL,x
+  and #5
+  cmp #1
+  bne next
+  lda OFRAME,x
   cmp FRAME_DATA
   bcs next
   tay
   lda $DD00,y
-  beq complex
+  bpl precompiled
   jsr DRAW_SIMPLE
   bcs done
   bcc next
+precompiled: lda $D300,y
+  beq complex
+  sta PIECES
+  jsr DRAW_PRECOMP
+  bcs done
+  bcc next
 complex: jsr RELATIVE_ORIGIN
+  ldy OFRAME,x
+  jsr FRAME_SAFE
   jsr GET_FRAME
   lda PIECES
   beq next
@@ -265,14 +395,6 @@ hide: sta OAM,x
   bne hide
 done: lda #$82
   sta $5116
-  lda CAMX
-  sta DRAWX
-  lda CAMX+1
-  sta DRAWX+1
-  lda CAMY
-  sta DRAWY
-  lda CAMY+1
-  sta DRAWY+1
   lda #1
   sta OAMREADY
   rts
@@ -281,54 +403,6 @@ CODE DRAW-OBJECTS
   stx XS
   jsr DRAW_OBJECTS
   ldx XS
-  rts
-END-CODE
-
-CODE SHIFT-OBJECTS \ intermediate picture: keep previous priority, translate its OAM
-  stx XS
-  lda DRAWX
-  sec
-  sbc CAMX
-  sta SHIFTX
-  lda DRAWY
-  sec
-  sbc CAMY
-  sta SHIFTY
-  lda SHIFTX
-  ora SHIFTY
-  beq unchanged
-  ldx #0
-loop: lda OAM,x
-  cmp #$F8
-  beq next
-  clc
-  adc SHIFTY
-  cmp #23
-  bcc hide
-  cmp #215
-  bcs hide
-  sta OAM,x
-  lda SHIFTX
-  bmi left
-  clc
-  adc OAM+3,x
-  bcs hide
-  bcc save
-left: clc
-  adc OAM+3,x
-  bcc hide
-save: sta OAM+3,x
-  jmp next
-hide: lda #$F8
-  sta OAM,x
-next: inx
-  inx
-  inx
-  inx
-  bne loop
-done: lda #1
-  sta OAMREADY
-unchanged: ldx XS
   rts
 END-CODE
 

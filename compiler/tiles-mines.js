@@ -1,5 +1,6 @@
 const {image,blit,crop} = require('./art-images');
 const {digits} = require('./art-overrides');
+const {unusedLook} = require('./art-scope');
 const {histogram,choose,quantize,render} = require('./art-colour');
 const BG = [ [15,7,23,39], [15,7,23,56], [15,12,45,61], [15,6,22,55] ];
 // Source names also serve as stable look identifiers in the generator.
@@ -34,9 +35,11 @@ class BackgroundBanks {
   bytes(){return Buffer.concat(this.banks.map(b=>{const data=Buffer.alloc(4096);b.tiles.forEach((t,i)=>t.copy(data,i*16));return data;}));}
 }
 function background(src){
-  const looks=[], names={}, bins=Buffer.alloc(1280), banks=new BackgroundBanks();
+  const looks=[], names={}, bins=Buffer.alloc(1280), banks=new BackgroundBanks(), excluded=[];
   function add(name, original, forced, map, override){
     if(looks.length>=256) throw Error('LOOK table full');
+    const reason=unusedLook(name);
+    if(reason){excluded.push({name,id:looks.length,reason});looks.length++;return;}
     const pal=forced ?? choose(histogram([original],false),BG,false);
     const p=override || quantize(original,BG[pal],false,map), {bank,ids}=banks.add(p), id=looks.length;
     names[name]=id; ids.forEach((t,i)=>bins[i*256+id]=t); bins[1024+id]=pal<<6|bank;
@@ -62,7 +65,9 @@ function background(src){
     add(name,fixed,forced,brickRamp);
     if(/^(sLamp|sLampRed|sArrowTrap.*Lit)$/.test(name)) for(let i=1;i<meta.n;i++) add(`${name}_${i}`,crop(src.sprite(name,i),0,0,16,16),forced);
   }
+  // The flare crate blinks at rest; add its remaining phases after the older stable IDs.
+  for(let i=1;i<src.sprites.get('sFlareCrate').n;i++)add('sFlareCrate_'+i,crop(src.sprite('sFlareCrate',i),0,0,16,16));
   for(const [name,id] of Object.entries(names)) if(name.startsWith('s')) names[name.slice(1)]=id;
-  return {looks,names,bins,banks,chr:banks.bytes(),palettes:BG};
+  return {looks,names,bins,banks,chr:banks.bytes(),palettes:BG,excluded};
 }
 module.exports={background,BG,planar,BackgroundBanks};

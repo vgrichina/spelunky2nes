@@ -3,7 +3,7 @@ const {planar}=require('./tiles-mines');
 // Map up to eight physical banks to slots in $5120-$5127 before drawing OAM.
 // OAM tile = (slot&3)*64 + pair*2 + (slot>>2).
 function streamBanks(sp){
-  const banks=[],refs=new Map(),byName=new Map(sp.animations.map(a=>[a.name,a]));
+  const banks=[],refs=new Map();
   const roles=[
     {slot:1,name:'gear',groups:['bomb','rope','whip','arrow','rubble'],names:['sRock','sGoldBar','sGoldBars','sGoldNugget','sRubyBig','sEmeraldBig','sSapphireBig','sShotgunLeft','sShotgunRight','sKeyLeft','sKeyRight','sPistolLeft','sPistolRight']},
     {slot:2,name:'small effects',groups:['blood','smoke'],names:[]},
@@ -60,6 +60,22 @@ function streamBanks(sp){
     if(banks.some(bank=>[...keys].every(k=>bank.map.has(k))))continue;
     const bank=makeBank(left+' + '+right);insert(bank,keys);
   }
+  // Any two non-reserved banks with a union of at most 32 pairs can share
+  // one physical bank. A frame's prior choices remain available as subsets.
+  let mergedBanks=0;
+  for(;;){
+    let best=null,bestSize=0;
+    for(let i=reserved;i<banks.length;i++)for(let j=i+1;j<banks.length;j++){
+      const a=banks[i],b=banks[j],size=new Set([...a.keys,...b.keys]).size;
+      if(size<=32&&size>bestSize){best=[i,j];bestSize=size;}
+    }
+    if(!best)break;
+    const [i,j]=best,a=banks[i],b=banks[j];insert(a,b.keys);
+    if(a.role!==b.role)a.role='mixed';
+    for(const [frame,bank] of refs)if(bank===b)refs.set(frame,a);
+    banks.splice(j,1);mergedBanks++;
+  }
+  banks.forEach((b,i)=>b.id=i);
   const bytes=Buffer.alloc(banks.length*1024);
   for(const bank of banks)bank.keys.forEach((key,i)=>{const p=sp.global.get(key),at=bank.id*1024+i*32;planar(p.subarray(0,64)).copy(bytes,at);planar(p.subarray(64)).copy(bytes,at+16);});
   const frames={},alternates={},usage={};
@@ -75,7 +91,7 @@ function streamBanks(sp){
     const ids=new Set(names.flatMap(n=>frames[n][0].map(f=>f[1])));
     return {names,banks:[...ids].sort((a,b)=>a-b),count:ids.size};
   });
-  return {bytes,frames,alternates,usage,examples,roles,banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length})),storedPairs:banks.reduce((n,b)=>n+b.keys.length,0)};
+  return {bytes,frames,alternates,usage,examples,roles,mergedBanks,banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length})),storedPairs:banks.reduce((n,b)=>n+b.keys.length,0)};
 }
 // Cover as many remaining frame requests as possible per bank. Every candidate
 // contains the complete frame, so selecting a bank never requires splitting it.

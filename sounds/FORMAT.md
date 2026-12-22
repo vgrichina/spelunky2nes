@@ -1,6 +1,6 @@
 # Sound data
 
-The cues are original NES sound designs. Source-recording references and their usage locations are in `INVENTORY.md`. The recordings are supplied by the user at build time and stay in ignored build output.
+The NES cue scripts have been fitted to the supplied original recordings by worker sound. Source-recording references and their usage locations are in `INVENTORY.md`. The recordings are supplied by the user at build time and stay in ignored build output.
 
 All timing uses NTSC frames (1789772.7272 CPU cycles per second / 29780.5 cycles per frame = about 60.0988 Hz). Logic at 30 steps per second can request sounds; sound playback runs every NES frame.
 
@@ -29,16 +29,37 @@ Agreed with worker sound in `build/sound-work/SONG-FORMAT.md`. One file per song
 | Offset | Content |
 | --- | --- |
 | 0 | Lowest MIDI note (`lo`, pitch 0) |
-| 1 | DAC level written to `$4011` at start |
+| 1 | DAC level in bits 0–6, written to `$4011` at start; bit 7 enables the optional drum row |
 | 2–3 | Total frames |
 | 4–5 | Loop frame |
 | 6–77 | Twelve 6-byte records, each `start, loop, end` (file offsets; end is one past) |
-| 78… | Encoded rows |
+| 78–83 | Optional thirteenth descriptor (`start, loop, end`), only when bit 7 of byte 1 is set |
+| 78… / 84… | Encoded rows |
 
 The four voices are MMC5 pulse 1, MMC5 pulse 2, triangle and pulse 2. Each has a pitch row, a loudness row and a bend row, in that order. A pitch step is two bytes: duration 1–255 then pitch 0–62 (63 rest) OR duty shifted left six. The loudness byte has volume 0–15 in its low nibble and an index into `1 2 3 4 5 6 8 10 12 16 20 24 32 48 64 128` in its high nibble. The bend byte has 16 plus a bend in sixteenths of a semitone in its low five bits and an index into `1 2 3 4 8 16 48 128` in its high three bits. Each row has the same total frame count and a step boundary at the loop frame; the end pointer wraps to its loop pointer.
 
-At each frame the pitch in 32nds of a semitone is `u = (lo + pitch) * 32 + (bend - 16) * 2`. For pulses use period `round(1789772.7272 / (16 * frequency)) - 1`, triangle uses 32 in the denominator, equivalent to the pulse table one octave higher. The engine uses a table of even `u` values, since bend is in sixteenths.
+At each frame the pitch in 32nds of a semitone is `u = (lo + pitch) * 32 + (bend - 16) * 2`. For pulses use period `round(1789772.7272 / (16 * frequency)) - 1`, triangle uses 32 in the denominator. Clamp the resulting timer to 0–2047. The cartridge packer calculates these timers before playback.
 
 For a sounding pulse write control (duty OR `$30` OR loudness), low timer, and high timer OR 8 only when the high byte has changed. For a rest or zero volume write `$30` only. For the sounding triangle write `$4008=$FF`, `$400A=low` and `$400B=high|8` at a new pitch step, when it was off, or when high changed. For a rest write `$4008=$80`. At song start the high-byte caches are invalid.
 
-The sound worker's `compiler/music.js` exports `decodeSong`, `renderSong` and `writes(song, frame)` for the reference comparison. The engine applies any requested pause/fade after decoding, without altering the song stream.
+The sound worker's `compiler/music.js` exports `decodeSong`, `renderSong` and `writes(song, frame)` for the source-note reference comparison. The engine applies any requested pause/fade after decoding, without altering the note stream. It omits unchanged control and timer writes, except that new triangle pitch steps still retrigger. MMC5 pulse 2 and APU pulse 2 start one frame after MMC5 pulse 1 and triangle, and retain that one-frame delay throughout each loop. `compiler/sound-render.js` implements this timing in `musicTickReference` and renders it through `renderMusicTick`.
+
+### Drum row (optional)
+
+With byte 1 bit 7 set, append a thirteenth row descriptor immediately after the other twelve. The header is then 84 bytes. Its run encoding is two bytes per step: `frames` (1–255), `drum` (0–3). Every nonzero value triggers once when its step begins, even when the previous step had the same value. Zero means no trigger. Duration is the time to the next row step and does not stretch the drum sound. Like other rows, the drum row totals the song's frame count and has a step boundary at the loop frame. Existing 78-byte headers remain valid.
+
+Fixed noise drum patterns are in `forth/forth/music.fth`, each entry a short sequence of `(frames, volume, period)` terminated by zero frames. IDs: 0 none, 1 kick, 2 snare, 3 hi-hat. The patterns are kick `[(2,12,12),(2,8,14),(2,4,15)]`, snare `[(1,15,4),(2,10,6),(2,5,8),(2,2,10)]`, hi-hat `[(1,8,2),(2,4,3),(1,2,4)]`. A later trigger interrupts the preceding drum. If a sound effect currently uses noise, drop the new drum and cancel any playing drum; never save it for later. The other music channels are independent. A pulse-only effect can share the noise drum channel. Music fade subtracts from drum volume too.
+
+### Cartridge song representation (player input)
+
+`compiler/sound-bank.js` exports `packSong(sourceBuffer) -> Buffer`. The source note-file format above is unchanged. Packing combines the three rows of each pitched voice into one run of precomputed NES register data, so interrupt playback reads one voice ahead per tick and avoids pitch conversion. Each packed song must fit one PRG bank. The build reports an error if it exceeds 8,192 bytes.
+
+| Offset | Content |
+| --- | --- |
+| 0 | `$53` packed song marker |
+| 1 | Source DAC level and drum flag, unchanged |
+| 2–5 | Total frames and loop frame, unchanged |
+| 6–35 | Five 6-byte start/loop/end offset records: four pitched voices in the same order, then drums (zero if absent) |
+| 36… | Packed voice runs and optional unchanged drum row |
+
+Each pitched voice run is four bytes: frames 1–255, control (duty OR `$30` OR source volume, `$30` for silence), low timer, high timer (0–7). For the triangle the source volume gates `$4008` and bit 7 of the high timer byte marks a pitch retrigger at the start of that run. A loop boundary always has its own run. The packer coalesces otherwise identical adjacent frames. No period table is needed in the effect bank. `MUSIC_START` takes the bank number containing a packed song at `$C000`.

@@ -32,6 +32,20 @@ AC CONSTANT EXBYTE
 AD CONSTANT DEST
 AF CONSTANT XS
 B0 CONSTANT PAD
+66B CONSTANT PADPRESS
+66C CONSTANT PADRELEASE
+66D CONSTANT PADREPEAT
+66E CONSTANT PADPRESSED
+66F CONSTANT PADRELEASED
+670 CONSTANT PADREPEATED
+671 CONSTANT PADFIRST
+672 CONSTANT PADATTEMPT
+673 CONSTANT PADSAMPLE
+674 CONSTANT PADBIT
+675 CONSTANT PADOLD
+676 CONSTANT PADINITIAL
+677 CONSTANT PADINTERVAL
+678 CONSTANT PADTIMERS
 B1 CONSTANT TARGETX
 B3 CONSTANT TARGETY
 B5 CONSTANT IRQPHASE
@@ -80,9 +94,18 @@ E5 CONSTANT QTILE
 20 BUFFER ROWNT
 20 BUFFER ROWEX
 40 BUFFER QUEUE     \ up to 32 dirty cells, x and y
-14 BUFFER DIRTY     \ prepared PPU address, tile, ExRAM byte (up to 4 tiles)
+40 BUFFER DIRTY     \ four cells, each up to four (address, tile, ExRAM) records
 VARIABLE PADMODE
 VARIABLE STARTED
+VARIABLE ATOMIC
+VARIABLE CAMSTEP
+VARIABLE STAGE_DIRTY
+VARIABLE COLN2
+VARIABLE ROWN2
+1E BUFFER COLNT2
+1E BUFFER COLEX2
+20 BUFFER ROWNT2
+20 BUFFER ROWEX2
 
 CODE MOD30 \ A -> A modulo 30
 loop: cmp #30
@@ -347,7 +370,203 @@ done: lda PEND
   rts
 END-CODE
 
-CODE PUT_COL
+CODE LOAD_COL2 \ A = world tile column
+  sta WCOL
+  and #31
+  sta COLN2
+  lda #0
+  sta TABLEA
+  sta TABLEB
+  lda WCOL
+  and #1
+  ora #$C0
+  sta TABLEA+1
+  ora #2
+  sta TABLEB+1
+  lda RTILE
+  sta WROW
+  lsr a
+  sta $5205
+  lda COLS
+  sta $5206
+  lda WCOL
+  lsr a
+  cmp COLS
+  bcs allblank
+  clc
+  adc $5205
+  sta PTR
+  lda $5206
+  adc #$69
+  sta PTR+1
+  lda PTR
+  clc
+  adc #$10
+  sta PTR
+  bcc bound
+  inc PTR+1
+bound: lda ROWS
+  asl a
+  sta LIMITTILE
+  ldx R30
+  lda #30
+  sta ILEFT
+loop: lda WROW
+  cmp LIMITTILE
+  bcs blank
+  ldy #0
+  lda (PTR),y
+  tay
+  lda $C400,y
+  sta EXBYTE
+  lda WROW
+  and #1
+  bne bottom
+  lda (TABLEA),y
+  sta COLNT2,x
+  lda EXBYTE
+  sta COLEX2,x
+  inx
+  cpx #30
+  bcc topnext
+  ldx #0
+topnext: inc WROW
+  dec ILEFT
+  beq done
+bottom: lda (TABLEB),y
+  sta COLNT2,x
+  lda EXBYTE
+  sta COLEX2,x
+  inx
+  cpx #30
+  bcc botnext
+  ldx #0
+botnext: inc WROW
+  lda PTR
+  clc
+  adc COLS
+  sta PTR
+  bcc advance
+  inc PTR+1
+advance: dec ILEFT
+  bne loop
+  beq done
+allblank: lda #30
+  sta ILEFT
+  ldx R30
+blank: lda #0
+  sta COLNT2,x
+  sta COLEX2,x
+  inx
+  cpx #30
+  bcc blanknext
+  ldx #0
+blanknext: dec ILEFT
+  bne blank
+done: lda PEND
+  ora #8
+  sta PEND
+  rts
+END-CODE
+CODE LOAD_ROW2 \ A = world tile row
+  sta WROW
+  jsr MOD30
+  sta ROWN2
+  lda CTILE
+  clc
+  adc #1
+  sta WCOL
+  and #31
+  tax
+  lda #32
+  sta ILEFT
+  lda #0
+  sta TABLEA
+  sta TABLEB
+  lda WROW
+  and #1
+  asl a
+  ora #$C0
+  sta TABLEA+1
+  ora #1
+  sta TABLEB+1
+  lda WROW
+  lsr a
+  cmp ROWS
+  bcs blank
+  sta $5205
+  lda COLS
+  sta $5206
+  lda WCOL
+  lsr a
+  clc
+  adc $5205
+  sta PTR
+  lda $5206
+  adc #$69
+  sta PTR+1
+  lda PTR
+  clc
+  adc #$10
+  sta PTR
+  bcc bound
+  inc PTR+1
+bound: lda COLS
+  asl a
+  sta LIMITTILE
+loop: lda WCOL
+  cmp LIMITTILE
+  bcs blank
+  ldy #0
+  lda (PTR),y
+  tay
+  lda $C400,y
+  sta EXBYTE
+  lda WCOL
+  and #1
+  bne right
+  lda (TABLEA),y
+  sta ROWNT2,x
+  lda EXBYTE
+  sta ROWEX2,x
+  inx
+  cpx #32
+  bcc leftnext
+  ldx #0
+leftnext: inc WCOL
+  dec ILEFT
+  beq done
+right: lda (TABLEB),y
+  sta ROWNT2,x
+  lda EXBYTE
+  sta ROWEX2,x
+  inx
+  cpx #32
+  bcc rightnext
+  ldx #0
+rightnext: inc WCOL
+  inc PTR
+  bne advance
+  inc PTR+1
+advance: dec ILEFT
+  bne loop
+  beq done
+blank: lda #0
+  sta ROWNT2,x
+  sta ROWEX2,x
+  inx
+  cpx #32
+  bcc blanknext
+  ldx #0
+blanknext: dec ILEFT
+  bne blank
+done: lda PEND
+  ora #16
+  sta PEND
+  rts
+END-CODE
+
+CODE PUT_COL_NT
   lda STARTED
   ora #4
   sta $2000
@@ -359,14 +578,45 @@ CODE PUT_COL
   lda COLNT+I
   sta $2007
   .end
+  lda STARTED
+  sta $2000
+  rts
+END-CODE
+CODE PUT_COL_EX
   ldx COLN
   .rep 30
   lda COLEX+I
   sta $5C00+I*32,x
   .end
+  rts
+END-CODE
+CODE PUT_COL2_NT
+  lda STARTED
+  ora #4
+  sta $2000
+  lda #$20
+  sta $2006
+  lda COLN2
+  sta $2006
+  .rep 30
+  lda COLNT2+I
+  sta $2007
+  .end
   lda STARTED
   sta $2000
   rts
+END-CODE
+CODE PUT_COL2_EX
+  ldx COLN2
+  .rep 30
+  lda COLEX2+I
+  sta $5C00+I*32,x
+  .end
+  rts
+END-CODE
+CODE PUT_COL
+  jsr PUT_COL_NT
+  jmp PUT_COL_EX
 END-CODE
 CODE PUT_ROW
   lda ROWN
@@ -393,6 +643,36 @@ CODE PUT_ROW
   .end
   ldy #31
 loop: lda ROWEX,y
+  sta (ROWADDR),y
+  dey
+  bpl loop
+  rts
+END-CODE
+CODE PUT_ROW2
+  lda ROWN2
+  lsr a
+  lsr a
+  lsr a
+  pha
+  ora #$20
+  sta $2006
+  pla
+  ora #$5C
+  sta ROWADDR+1
+  lda ROWN2
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a
+  sta $2006
+  sta ROWADDR
+  .rep 32
+  lda ROWNT2+I
+  sta $2007
+  .end
+  ldy #31
+loop: lda ROWEX2,y
   sta (ROWADDR),y
   dey
   bpl loop
@@ -436,6 +716,7 @@ CODE SCROLL_REGS
   sta VLO
   rts
 END-CODE
+
 CODE STREAM \ at most one tile in each direction per frame
   stx XS
   lda CTILE
@@ -467,20 +748,68 @@ CODE STREAM \ at most one tile in each direction per frame
   pla
   cmp RTILE
   beq norow
+  bcc down
+  sec
+  sbc RTILE
+  cmp #2
+  bne top
   lda RTILE
-  bcs top
   clc
-  adc #29
-top: jsr LOAD_ROW
+  adc #1
+  jsr LOAD_ROW2
+top: lda RTILE
+  jsr LOAD_ROW
+  jmp norow
+down: sta ROWLEFT
+  lda RTILE
+  sec
+  sbc ROWLEFT
+  cmp #2
+  bne bottomrow
+  lda RTILE
+  clc
+  adc #25
+  ldy ATOMIC
+  bne stagefirst
+  adc #3
+stagefirst: jsr LOAD_ROW2
+bottomrow: lda RTILE
+  clc
+  adc #26
+  ldy ATOMIC
+  bne stagelast
+  adc #3
+stagelast: jsr LOAD_ROW
 norow: pla
   cmp CTILE
   beq nocol
+  bcc right
+  sec
+  sbc CTILE
+  cmp #2
+  bne left
   lda CTILE
-  bcs left
+  clc
+  adc #2
+  jsr LOAD_COL2
+left: lda CTILE
+  clc
+  adc #1
+  jsr LOAD_COL
+  jmp nocol
+right: sta COLLEFT
+  lda CTILE
+  sec
+  sbc COLLEFT
+  cmp #2
+  bne rightmost
+  lda CTILE
   clc
   adc #31
-left: clc
-  adc #1
+  jsr LOAD_COL2
+rightmost: lda CTILE
+  clc
+  adc #32
   jsr LOAD_COL
 nocol: jsr SCROLL_REGS
   ldx XS
@@ -555,7 +884,16 @@ CODE PREPARE_DIRTY
   sta QREADY
   lda QCOUNT
   beq done
-  ldy QHEAD
+  lda #4
+  sta ROWLEFT
+  lda STAGE_DIRTY
+  bne twocells
+  lda PEND
+  and #$0A
+  beq cell
+twocells: lda #2
+  sta ROWLEFT
+cell: ldy QHEAD
   lda QUEUE,y
   asl a
   sta QX
@@ -622,10 +960,27 @@ skip: inc QINDEX
   lda QINDEX
   cmp #4
   bne loop
+  dec ROWLEFT
+  beq done
+  lda QCOUNT
+  bne cell
 done: ldx XS
   rts
 END-CODE
 
+CODE PREPARE_STAGE_DIRTY
+  lda QCOUNT
+  bne changes
+  lda #0
+  sta QREADY
+  rts
+changes: lda #1
+  sta STAGE_DIRTY
+  jsr PREPARE_DIRTY
+  lda #0
+  sta STAGE_DIRTY
+  rts
+END-CODE
 CODE PUT_DIRTY
   ldx #0
 loop: cpx QREADY
@@ -665,7 +1020,13 @@ CODE NMI
   sta $5104
   lda READY
   beq late
-  lda OAMREADY
+  and #$40
+  bne stage
+  lda ATOMIC
+  beq commit
+  lda READY
+  bpl late
+commit: lda OAMREADY
   beq nodma
   lda #0
   sta $2003
@@ -676,8 +1037,19 @@ CODE NMI
 nodma: lda READY
   and #2
   beq nocol
-  jsr PUT_COL
-nocol: lda READY
+  lda ATOMIC
+  beq regularcol
+  jsr PUT_COL_NT
+  jmp nocol
+regularcol: jsr PUT_COL
+nocol: lda ATOMIC
+  beq regularrow
+  lda READY
+  and #8
+  beq norow
+  jsr PUT_COL2_NT
+  jmp norow
+regularrow: lda READY
   and #4
   beq norow
   jsr PUT_ROW
@@ -699,6 +1071,18 @@ norow: jsr PUT_DIRTY
   lda SCRX
   sta IRQX
   lda #0
+  sta READY
+  jmp hud
+stage: jsr PUT_DIRTY
+  lda READY
+  and #4
+  beq staged2
+  jsr PUT_ROW
+staged2: lda READY
+  and #16
+  beq staged
+  jsr PUT_ROW2
+staged: lda #0
   sta READY
   jmp hud
 late: inc LATE
@@ -764,6 +1148,24 @@ waitb: dex
   sta $2001
   lda #0
   sta $5204
+  lda ATOMIC
+  beq done
+  lda READY
+  beq done
+  bmi done
+  and #$40
+  bne done
+  lda READY
+  and #2
+  beq bottom2
+  jsr PUT_COL_EX
+bottom2: lda READY
+  and #8
+  beq bottomdone
+  jsr PUT_COL2_EX
+bottomdone: lda READY
+  ora #$80
+  sta READY
 done: pla
   tax
   pla
@@ -783,18 +1185,111 @@ loop: cmp FRAMES
   beq loop
   rts
 END-CODE
-CODE PADS
+
+CODE READ_PAD \ strobe and eight fixed serial reads
   lda #1
   sta $4016
-  sta PAD
   lsr a
   sta $4016
-loop: lda $4016
+  sta TEMP
+  .rep 8
+  lda $4016
   lsr a
-  rol PAD
-  bcc loop
+  rol TEMP
+  .end
+  lda TEMP
   rts
 END-CODE
+CODE PADS_INIT
+  lda #0
+  sta PAD
+  ldy #20
+clear: sta PADPRESS,y
+  dey
+  bpl clear
+  lda #15
+  sta PADINITIAL
+  lda #4
+  sta PADINTERVAL
+  rts
+END-CODE
+CODE PADS-CONSUME \ after game logic has used the accumulated edges
+  lda #0
+  sta PADPRESSED
+  sta PADRELEASED
+  sta PADREPEATED
+  rts
+END-CODE
+CODE PADS
+  stx XS
+  lda #0
+  sta PADPRESS
+  sta PADRELEASE
+  sta PADREPEAT
+  lda #4
+  sta PADATTEMPT
+  jsr READ_PAD
+  sta PADFIRST
+again: jsr READ_PAD
+  cmp PADFIRST
+  beq stable
+  sta PADFIRST
+  dec PADATTEMPT
+  bne again
+  \ No two consecutive samples agreed; retain previous state and timers.
+  ldx XS
+  rts
+stable: lda PAD
+  sta PADOLD
+  eor PADFIRST
+  and PADFIRST
+  sta PADPRESS
+  sta PADREPEAT
+  lda PADOLD
+  eor PADFIRST
+  and PADOLD
+  sta PADRELEASE
+  lda PADFIRST
+  sta PAD
+  lda PAD
+  ora PADRELEASE
+  sta HOLD
+  ldx #7
+button: lsr HOLD
+  bcc next
+  lda PADPRESS
+  and masks,x
+  bne new
+  lda PADRELEASE
+  and masks,x
+  bne released
+  dec PADTIMERS,x
+  bne next
+  lda PADREPEAT
+  ora masks,x
+  sta PADREPEAT
+  lda PADINTERVAL
+  bne timer
+new: lda PADINITIAL
+  bne timer
+released: lda #0
+timer: sta PADTIMERS,x
+next: dex
+  bpl button
+  lda PADPRESS
+  ora PADPRESSED
+  sta PADPRESSED
+  lda PADRELEASE
+  ora PADRELEASED
+  sta PADRELEASED
+  lda PADREPEAT
+  ora PADREPEATED
+  sta PADREPEATED
+  ldx XS
+  rts
+masks: .byte $80 $40 $20 $10 8 4 2 1
+END-CODE
+
 CODE SETUP
   sei
   lda #0
@@ -815,6 +1310,11 @@ CODE SETUP
   sta QREADY
   sta OAMREADY
   sta STARTED
+  sta ATOMIC
+  sta STAGE_DIRTY
+  lda #8
+  sta CAMSTEP
+  lda #0
   sta CAMX
   sta CAMX+1
   sta CAMY
@@ -877,6 +1377,7 @@ text: lda message,y
   bne text
 end: lda #0
   sta $5105
+  jsr PADS_INIT
   ldx #$80
   rts
 message: .byte 'N' 'E' 'S' $20 'E' 'N' 'G' 'I' 'N' 'E' 0
@@ -929,9 +1430,10 @@ within: lda TARGETX,x
   bmi back
   bne far
   lda TEMP
-  cmp #9
+  cmp CAMSTEP
   bcc add
-far: lda #8
+  beq add
+far: lda CAMSTEP
 add: clc
   adc CAMX,x
   sta CAMX,x
@@ -942,9 +1444,20 @@ add: clc
 back: cmp #$FF
   bne farback
   lda TEMP
-  cmp #$F8
+  lda CAMSTEP
+  eor #$FF
+  clc
+  adc #1
+  cmp TEMP
+  bcc nearback
+  beq nearback
   bcs sub
-farback: lda #$F8
+nearback: lda TEMP
+  bne sub
+farback: lda CAMSTEP
+  eor #$FF
+  clc
+  adc #1
 sub: clc
   adc CAMX,x
   sta CAMX,x
@@ -963,6 +1476,22 @@ CODE ADVANCE-CAMERA
   rts
 END-CODE
 : PREPARE ADVANCE-CAMERA STREAM PREPARE_DIRTY ;
+: PREPARE-STEP ADVANCE-CAMERA STREAM ;
+CODE SEND_STAGE
+  lda PEND
+  ora #$40
+  sta READY
+  rts
+END-CODE
+CODE SEND_COMMIT
+  lda PEND
+  and #$0A
+  ora #1
+  sta READY
+  lda #0
+  sta PEND
+  rts
+END-CODE
 \ Configurable dead zone for a 320x240 simulation window. Camera follows an origin.
 : DEADZONE ( point old low high -- new )
   >R >R 2DUP - R@ < IF DROP R> - R> DROP EXIT THEN

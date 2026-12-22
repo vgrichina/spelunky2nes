@@ -1,6 +1,7 @@
 const {image,blit,crop,scale}=require('./art-images');
 const {quantize,render,histogram,choose}=require('./art-colour');
 const {planar,BG,BackgroundBanks}=require('./tiles-mines');
+const {UNUSED_SPRITES}=require('./art-scope');
 const EXTRA_FONT = {
   '[':['01110','01000','01000','01000','01000','01000','01110'],
   '\\':['10000','01000','01000','00100','00010','00010','00001'],
@@ -17,17 +18,31 @@ function font(src){
   return glyphs;
 }
 function hud(src){
-  const glyphs=font(src),chr=Buffer.alloc(4096),icons={},palette=BG[1],white=BG[2];
+  const glyphs=font(src),chr=Buffer.alloc(4096),icons={},excluded=[],white=BG[2];
   glyphs.forEach((p,i)=>planar(p).copy(chr,(i+32)*16));
   const names=['sHeart','sBombIcon','sRopeIcon','sDollarSign','sHoldItemIcon','sCompassIcon','sStickyBombIcon','sTimerIcon',...Array.from(src.sprites.keys()).filter(n=>/Icon$|Ico$/.test(n))];
   let tile=0;
+  function icon(name,frame,tiles,key=name){
+    const im=src.sprite(name,frame),pal=choose(histogram([im],false),BG,false),p=quantize(im,BG[pal],false);
+    if(im.w!==16||im.h!==16)throw Error(`Unexpected HUD icon size: ${name}`);
+    for(let y=0;y<16;y+=8)for(let x=0;x<16;x+=8){const t=Buffer.alloc(64);for(let j=0;j<8;j++)p.copy(t,j*8,(y+j)*16+x,(y+j)*16+x+8);planar(t).copy(chr,tiles[(y>>3)*2+(x>>3)]*16);}
+    icons[key]={tiles,palette:pal,source:name,frame};
+  }
   for(const name of new Set(names)){
     if(tile===32)tile=96;
     if(tile+4>256)throw Error('HUD CHR full');
-    const im=src.sprite(name),pal=choose(histogram([im],false),BG,false),p=quantize(im,BG[pal],false);
-    if(im.w!==16||im.h!==16)throw Error(`Unexpected HUD icon size: ${name}`);
-    const ts=[];for(let y=0;y<16;y+=8)for(let x=0;x<16;x+=8){const t=Buffer.alloc(64);for(let j=0;j<8;j++)p.copy(t,j*8,(y+j)*16+x,(y+j)*16+x+8);planar(t).copy(chr,tile*16);ts.push(tile++);}
-    icons[name]={tiles:ts,palette:pal};
+    const tiles=[tile,tile+1,tile+2,tile+3];tile+=4;
+    if(UNUSED_SPRITES[name]){excluded.push({name,tiles,reason:UNUSED_SPRITES[name]});continue;}
+    icon(name,0,tiles);
+  }
+  // Reuse the later-area icon slots for actual mine HUD states.
+  const extras=[['sBowDisp',0],['sUdjatEyeIcon2',0],...Array.from({length:4},(_,i)=>['sKapalaIcon',i+1])];
+  for(const [i,[name,frame]] of extras.entries()){
+    const tiles=excluded[i]?.tiles;if(!tiles)throw Error('No reclaimed HUD icon slot');
+    icon(name,frame,tiles,frame?name+'-'+frame:name);
+  }
+  for(const name of ['sCompassDown','sCompassLL','sCompassLR','sCompassLeft','sCompassRight','sCompassSmallDown','sCompassSmallLL','sCompassSmallLR','sCompassSmallLeft','sCompassSmallRight']){
+    if(tile+4>256)throw Error('HUD CHR full');icon(name,0,[tile,tile+1,tile+2,tile+3]);tile+=4;
   }
   const preview=image(256,48);
   const first=['sHeart','sBombIcon','sRopeIcon','sDollarSign'];
@@ -35,7 +50,7 @@ function hud(src){
   first.forEach((name,i)=>{const im=src.sprite(name),p=quantize(im,BG[icons[name].palette],false);blit(preview,render(p,16,16,BG[icons[name].palette]),i*64,8);});
   ['04','04','04','1234'].forEach((s,i)=>text(preview,s,i*64+16,16));
   text(preview,'ITEM  ROPE  BOMB  PASTE',8,32);
-  return {chr,icons,glyphs,preview,text};
+  return {chr,icons,glyphs,preview,text,excluded};
 }
 function center(dst,hud,str,y){hud.text(dst,str,Math.floor((dst.w-str.length*8)/2),y);}
 function fill(im,color=[0,0,0]){for(let i=0;i<im.data.length;i+=4)im.data.set([...color,255],i);return im;}

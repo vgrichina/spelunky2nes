@@ -17,20 +17,26 @@ The outputs are under `build/engine/forth/`. The release ROM is hello.nes and th
 | Range | Use |
 | --- | --- |
 | 0000-007F | 64-cell data stack, X=$80 when empty, top cell little endian |
-| 0080-00EF | engine and application zero page |
+| 0080-008F | reserved for sound |
+| 0090-00EF | engine zero page |
 | 00F0-00F1 | VM instruction pointer |
 | 00F2-00F3 | VM current word |
 | 00F4-00F5 | VM scratch, also used by division |
-| 00F6-00FF | available engine scratch |
+| 00F6-00F8 | KIND row pointer cache |
+| 00F9-00FC | reserved for hero |
+| 00FD-00FF | sleeping-thing scan flags |
 | 0100-01FF | CPU return stack, shared with Forth return stack |
 | 0200-02FF | sprite DMA page |
 | 0300-031F | writable copy of image header, including dictionary and variable pointers |
 | 0320-05FF | compiler-assigned variables |
-| 0600-07FF | reserved engine buffers |
+| 0600-066A | engine collision, object and sprite scratch |
+| 066B-067F | controller state and repeat timers |
+| 0680-06FF | reserved for sound |
+| 0700-07FF | application workspace |
 | 6000-6905 | KIND plane, 2,310 bytes |
 | 6910-7215 | LOOK plane, 2,310 bytes |
 | 7220-749F | things, 160 records |
-| 74A0-7A9F | live objects, 64 records |
+| 74A0-7A9F | live objects, 24 field arrays of 64 bytes |
 | 7AA0-7DFF | application workspace, also the standalone development dictionary |
 | 7E00-7FFF | reserved settings and scores |
 | 8000-BFFF | fixed 16 KB of compiled Forth |
@@ -52,7 +58,7 @@ Forth cells are 16 bits. Host compilation stitches primitives into native code a
 `forth/level.sh` builds an original synthetic-map demo. The data bank at $C000 has the five LOOK tables, palette at $C500, and test KIND and LOOK data at $C600 / $CC00. The engine reads world cells from the two PRG-RAM planes. Populate `COLS`, `ROWS`, display limits `MAXX/MAXY` and logic limits `MAXLX/MAXLY` before SETUP and INIT_SCREEN.
 
 - `FOLLOW ( x y -- )` updates the logic camera with the configurable dead zone and sets the display target. `PREPARE` moves each axis up to 8 pixels, prepares up to one new row and one new column and the next dirty cell.
-- `CHANGE-CELL ( kind look col row -- ok )` changes both planes and queues the coordinate. Returns false on an invalid coordinate or a full 32-cell queue, leaving the planes unchanged. One cell's visible tiles are flushed per published frame; offscreen tiles are loaded from RAM later.
+- `CHANGE-CELL ( kind look col row -- ok )` changes both planes and queues the coordinate. Returns false on an invalid coordinate or a full 32-cell queue, leaving the planes unchanged. Two cells are drained in the first (staging) vblank, two more when columns are pending in the commit vblank, or four when no columns are pending. Offscreen tiles are loaded from RAM later. Call HERO-DIRTY after any successful CHANGE-CELL so the hero’s collision cache is invalidated.
 - `SEND` publishes all prepared buffers. The main loop must wait for READY to clear before reusing them. NMI skips updates when READY is zero.
 - The display playfield wraps into physical CIRAM page 0 and 1 KB ExRAM, with the left 8 pixels masked. The full 256-pixel width would require 33 distinct columns while fine-scrolling. The HUD uses physical CIRAM page 1 and regular palettes. NMI selects it with $5105=$55 and $5104=0. IRQ 23 sets the playfield scroll/address and switches back to page 0 and extended attributes during horizontal blank. IRQ 230 turns off the background and keeps sprite rendering enabled.
 - NMI uses only dedicated ROWADDR and display snapshot addresses. It preserves A, X, Y and does not touch the mapper multiplier or main code's scratch.
@@ -71,12 +77,20 @@ The combined ROM reserves bank 2 for engine lookup tables and level metadata, ba
 
 `forth/step.sh` builds a synthetic stress ROM with 16 walkers and 28 falling items. `forth/step.sh --large` builds 20 walkers and 32 items. Both are tested by `node player/test/step.js [--large]`. The test fixtures are independent of game assets and use one-piece and multi-piece frames.
 
-The main loop publishes an intermediate picture by moving the last sprite list with the camera, runs logic, then prepares and publishes the new sprite list. The ready handshake freezes the display snapshot until the next coherent upload. A late logic step repeats the last complete picture and delays subsequent steps, never dropping a step. Intermediate OAM drops pieces clipped by the new camera; newly revealed pieces appear in the next full list. A sprite overlapping the HUD or bottom boundary is clipped as a whole 8x16 piece.
+The 30 Hz main loop advances the camera at most 16 pixels per axis, prefetches incoming rows in the first vblank, and publishes the new scroll and OAM together in the second. The 207-pixel playfield uses at most 27 tile rows. Incoming rows are staged in the three unused ring rows. Incoming columns alias still-visible old tiles, so their ExRAM bytes are written by IRQ after scanline 230 and name bytes in the following vblank. READY is marked commit-ready only after the ExRAM writes. A late logic step repeats the previous complete picture; no intermediate camera or OAM changes are visible. A sprite overlapping the HUD or bottom boundary is clipped as a whole 8x16 piece.
 
-Object fields match CONTRACTS.md. Extra bytes 18/19 store fractional position, 20/21 box width/height, 22 creation extra, 23 the source thing index ($FF for a direct allocation). Object flag bit 0 is awake, bit 1 creature. Type zero means free. `OBJECT-AT ( slot -- addr )`, `OBJECT-NEW ( type -- slot|-1 )`, `OBJECT-FREE ( slot -- )`, WAKE-OBJECTS and MOVE-OBJECTS implement pool and fixture motion. Live sleeping objects retain their complete state in their slot; a full pool defers new things until a slot is freed. Creation order is preserved and removed things are not respawned. A later game policy must recycle dormant static records when more than 64 distinct things have been encountered.
+Object fields match CONTRACTS.md as 24 separate arrays of 64 bytes. X selects a slot; field constants OTYPE, OFL, OXL, OXH, OYL, OYH, OVXL, OVXH, OVYL, OVYH, OSTATUS, OTIMERL/H, OHP, OFACE, OFRAME, OANIM, OHOLDER and OXF/OYF, OWIDTH/OHEIGHT, OEXTRA, OSOURCE are defined in objects.fth. Extra bytes 18/19 store fractional position, 20/21 box width/height, 22 creation extra, 23 source index ($FF for direct allocation). OFL bit 0 is awake, bit 1 creature, bit 2 represented by a background tile. OSTATUS bit 0 is resting, bit 1 requests a fresh walker edge check. Type zero means free. OBJECT-AT returns the type-array address for a slot, OBJECT-FIELD ( slot field -- addr ) returns another field location. OBJECT-NEW and OBJECT-FREE allocate/free slots. WAKE-OBJECTS and MOVE-OBJECTS implement pool and synthetic fixture motion. Live sleeping objects retain their complete state in their slot; a full pool defers new things until a slot is freed. Creation order is preserved and removed things are not respawned. A later game policy must recycle dormant static records when more than 64 distinct things have been encountered.
 
 Collision API: BOX and BOX2 contain x/y words, BOXSIZE and SIZE2 contain width/height words. SWEEP ( delta axis -- actual ) takes a signed byte delta and axis 0 or 2, modifies BOX and sets HIT on a collision. It tests only the crossed grid lines, checking all perpendicular cells. TOUCH? compares half-open boxes. KIND flags at $C540 come from compiler/kinds.js. The synthetic walkers and falling objects have specialized 8px-wide movement routines; the general sweep handles arbitrary box sizes and signed deltas.
 
-Sprite frame banks 5–8 each contain an SFRM section at $C000 and optional acceleration tables at $DD00-$DFFF. `node forth/tools/pack-frames.js frames.bin bank.bin` generates such a bank. Set FRAMEBANK to the corresponding MMC5 ROM bank value ($85–$88). The drawer restores bank 2 before returning. Thing origin dx/dy/category tables in bank 2 are at $D400/$D500/$D600. Category byte bit 1 marks creatures. The current fixtures use zero offsets and original test types.
+Sprite frame banks 5–8 each contain SFRM at $C000, accelerated one/two-piece frames, bounds, and optional mirrored records at the end of the raw section before $CF00. Tables occupy $CF00-$DFFF. `node forth/tools/pack-frames.js frames.bin bank.bin` generates such a bank. Set FRAMEBANK to the corresponding MMC5 ROM bank value ($85–$88). The drawer restores bank 2 before returning. Thing origin dx/dy/category tables in bank 2 are at $D400/$D500/$D600. Category byte bit 1 marks creatures. The current fixtures use zero offsets and original test types.
 
-Engine scratch includes $0600-$066A and the cache at $F6-$F8. The engine's NMI uses $CD-$D2 and its own buffers. Forth variables are currently allocated through $049D. The audio reservation remains $80-$8F, $0680-$06FF and bank 4.
+Engine scratch includes $0600-$066A, the collision cache at $F6-$F8 and wake scan flags at $FD-$FF and previous view at $0660-$0663. The engine NMI uses $CD-$D2 and its own buffers. Reset clears all eight CPU RAM pages before PPU warmup. The audio reservation remains $80-$8F, $0680-$06FF and bank 4. Hero owns $F9-$FC; the engine does not touch those addresses after reset.
+
+## Rest, wake scanning and controller
+
+Resting items skip physics and view checks. WAKE-REST checks the queued map changes against support cells; call it after changes and before flushing dirty cells. WAKE-OBJECT clears rest and the tile flag for pushing, pickup or damage. Static tile representation requires the game to select a look, write it into the map, set OFL bit 2 and save/restore the underlying look when removing the item. The real-load synthetic fixture represents its 18 initial resting objects as distinct background cells. Moving items use grid-edge tests; walkers derive the distance from their low coordinate nibble and only probe on crossing, turning or invalidation.
+
+The stationary thing scan rotates through groups of 40 records. Movement scans creation order and skips the old view interior outside its current quarter; entering rows and columns are checked immediately. Sleeping live records retain state.
+
+PADS reads two matching serial samples, trying at most five reads. A mismatch without agreement retains the previous state. PAD is the held mask, PADPRESS/PADRELEASE/PADREPEAT are per-sample masks, PADPRESSED/PADRELEASED/PADREPEATED accumulate until PADS-CONSUME. Independent button timers use PADINITIAL (15 samples) and PADINTERVAL (4); both must be positive. PADS is called twice per published logic step in the stress ROM. Test with node player/test/pads.js.

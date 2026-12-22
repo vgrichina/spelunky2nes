@@ -1,9 +1,6 @@
-\ Object records occupy 24 bytes each at $74A0. Type zero marks a free slot.
-\ Flag bit 0 = awake; bit 1 = creature (asymmetric wake margin).
-\ Bytes 18-23 are engine-owned: subpixels x/y, box width/height, extra, source index.
+\ Live objects are 24 arrays of 64 bytes, one per field. X selects a slot.
+\ Flag bit 0 = awake; bit 1 = creature. Status bit 0 = rest.
 HEX
-E6 CONSTANT OBJ
-E8 CONSTANT THPTR
 EA CONSTANT FRAMEPTR
 EC CONSTANT SPRX
 EE CONSTANT SPRY
@@ -32,51 +29,66 @@ DE CONSTANT FACING
 E4 CONSTANT OFFSET
 E5 CONSTANT TILEBYTE
 642 CONSTANT AXISDELTA
-644 CONSTANT STEP_PHASE
+644 CONSTANT BENCHMODE
+64D CONSTANT WALKPROBE
 645 CONSTANT STEPS
 647 CONSTANT AWAKECOUNT
 648 CONSTANT WALKCOUNT
 649 CONSTANT ITEMCOUNT
 64A CONSTANT CONTACTS
 64C CONSTANT ACTUAL_COUNT
-64D CONSTANT OBJECT_LIMIT
+64E CONSTANT RESTCOUNT
+64F CONSTANT WAKECURSOR
+660 CONSTANT WAKEOLDX
+662 CONSTANT WAKEOLDY
+FD CONSTANT WAKEVALID
+FE CONSTANT WAKEEND
+FF CONSTANT WAKEFULL
+63D CONSTANT WAKEOLDCOL
+63E CONSTANT WAKEOLDROW
+63F CONSTANT WAKESTART
+641 CONSTANT THCOUNT
+E6 CONSTANT RESTX
+E8 CONSTANT THPTR
 650 CONSTANT MINVX
 654 CONSTANT MAXVX
 658 CONSTANT MINVY
 65C CONSTANT MAXVY
 A0 BUFFER CREATED
-CODE OBJ_LOW
-  .rep 64
-  .byte <OBJECTS+I*24
-  .end
-END-CODE
-CODE OBJ_HIGH
-  .rep 64
-  .byte >OBJECTS+I*24
-  .end
-END-CODE
-CODE SELECT_OBJ \ A = slot
-  tay
-  lda OBJ_LOW,y
-  sta OBJ
-  lda OBJ_HIGH,y
-  sta OBJ+1
-  rts
-END-CODE
-CODE OBJECT-AT ( slot -- address )
-  ldy 0,x
-  lda OBJ_LOW,y
-  sta 0,x
-  lda OBJ_HIGH,y
-  sta 1,x
-  rts
-END-CODE
+
+74A0 CONSTANT OTYPE
+74E0 CONSTANT OFL
+7520 CONSTANT OXL
+7560 CONSTANT OXH
+75A0 CONSTANT OYL
+75E0 CONSTANT OYH
+7620 CONSTANT OVXL
+7660 CONSTANT OVXH
+76A0 CONSTANT OVYL
+76E0 CONSTANT OVYH
+7720 CONSTANT OSTATUS
+7760 CONSTANT OTIMERL
+77A0 CONSTANT OTIMERH
+77E0 CONSTANT OHP
+7820 CONSTANT OFACE
+7860 CONSTANT OFRAME
+78A0 CONSTANT OANIM
+78E0 CONSTANT OHOLDER
+7920 CONSTANT OXF
+7960 CONSTANT OYF
+79A0 CONSTANT OWIDTH
+79E0 CONSTANT OHEIGHT
+7A20 CONSTANT OEXTRA
+7A60 CONSTANT OSOURCE
 CODE POOL-INIT
   lda #$FF
   sta KINDROW
   lda #0
   sta ROTATE
-  sta STEP_PHASE
+  sta BENCHMODE
+  sta WAKECURSOR
+  sta WAKEVALID
+  sta THCOUNT
   sta STEPS
   sta STEPS+1
   sta OAMREADY
@@ -94,48 +106,47 @@ again: sta CREATED,y
   bne again
   rts
 END-CODE
-CODE ALLOC_OBJ \ A = new nonzero type, return A=slot or $FF if full
+
+CODE SELECT_OBJ \ A -> X slot
+  tax
+  rts
+END-CODE
+CODE ALLOC_OBJ \ A = new nonzero type; A and X = slot, or $FF
   sta OBJECT_TYPE
-  lda #0
-  sta OBJID
-loop: lda OBJID
-  jsr SELECT_OBJ
-  ldy #0
-  lda (OBJ),y
+  ldx #0
+loop: lda OTYPE,x
   beq found
-  inc OBJID
-  lda OBJID
-  cmp #64
+  inx
+  cpx #64
   bcc loop
   lda #$FF
+  tax
   rts
 found: lda #0
-  ldy #23
-clear: sta (OBJ),y
-  dey
-  bpl clear
-  iny
+  .rep 24
+  sta OBJECTS+I*64,x
+  .end
   lda OBJECT_TYPE
-  sta (OBJ),y
-  ldy #1
+  sta OTYPE,x
   lda #1
-  sta (OBJ),y
-  ldy #20
+  sta OFL,x
+  lda #2
+  sta OSTATUS,x
   lda #8
-  sta (OBJ),y
-  iny
+  sta OWIDTH,x
   lda #16
-  sta (OBJ),y
-  ldy #23
+  sta OHEIGHT,x
   lda #$FF
-  sta (OBJ),y
-  lda OBJID
+  sta OSOURCE,x
+  txa
   rts
 END-CODE
 CODE OBJECT-NEW ( type -- slot|-1 )
   lda 0,x
   beq fail
+  stx XS
   jsr ALLOC_OBJ
+  ldx XS
   sta 0,x
   lda #0
   ldy 0,x
@@ -146,6 +157,8 @@ fail: lda #$FF
 result: sta 1,x
   rts
 END-CODE
+: OBJECT-AT ( slot -- type-address ) OBJECTS + ;
+: OBJECT-FIELD ( slot field -- address ) 40 * + OBJECTS + ;
 : OBJECT-FREE ( slot -- ) OBJECT-AT 0 SWAP C! ;
 CODE VIEW_TEST \ OBJECT_FLAGS, POINTX/Y -> A nonzero if inside logic view
   lda OBJECT_FLAGS
@@ -214,25 +227,6 @@ near: lda #1
 far: lda #0
   rts
 END-CODE
-CODE OBJECT_POINT
-  ldy #1
-  lda (OBJ),y
-  sta OBJECT_FLAGS
-  iny
-  lda (OBJ),y
-  sta POINTX
-  iny
-  lda (OBJ),y
-  sta POINTX+1
-  iny
-  lda (OBJ),y
-  sta POINTY
-  iny
-  lda (OBJ),y
-  sta POINTY+1
-  rts
-END-CODE
-
 CODE VIEW_BOUNDS \ computed once per logic step; bounds are half-open and clamped to 0
   ldx #0
 loop: lda LOGICX
@@ -279,55 +273,42 @@ maxxs: .byte 80 0 68 0
 maxys: .byte 0 0 244 0
 maxyhi: .byte 1 0 0 0
 END-CODE
-CODE OBJECT_VISIBLE \ fast bounds test, flag bit 1 selects the margin.
-  ldy #1
-  lda (OBJ),y
+
+CODE OBJECT_VISIBLE \ X = slot, A=nonzero inside the logic rectangle
+  lda OFL,x
   sta OBJECT_FLAGS
   and #2
-  tax
-  iny
-  lda (OBJ),y
-  cmp MINVX,x
-  iny
-  lda (OBJ),y
-  sbc MINVX+1,x
+  tay
+  lda OXL,x
+  cmp MINVX,y
+  lda OXH,x
+  sbc MINVX+1,y
   bcc far
-  dey
-  lda (OBJ),y
-  cmp MAXVX,x
-  iny
-  lda (OBJ),y
-  sbc MAXVX+1,x
+  lda OXL,x
+  cmp MAXVX,y
+  lda OXH,x
+  sbc MAXVX+1,y
   bcs far
-  iny
-  lda (OBJ),y
-  cmp MINVY,x
-  iny
-  lda (OBJ),y
-  sbc MINVY+1,x
+  lda OYL,x
+  cmp MINVY,y
+  lda OYH,x
+  sbc MINVY+1,y
   bcc far
-  dey
-  lda (OBJ),y
-  cmp MAXVY,x
-  iny
-  lda (OBJ),y
-  sbc MAXVY+1,x
+  lda OYL,x
+  cmp MAXVY,y
+  lda OYH,x
+  sbc MAXVY+1,y
   bcs far
   lda #1
   rts
 far: lda #0
   rts
 END-CODE
-
-CODE UPDATE_AWAKE \ sleep in place; live state survives when the view moves away
+CODE UPDATE_AWAKE
   jsr VIEW_BOUNDS
-  lda #0
-  sta LOOPID
-  sta AWAKECOUNT
-loop: lda LOOPID
-  jsr SELECT_OBJ
-  ldy #0
-  lda (OBJ),y
+  ldx #0
+  stx AWAKECOUNT
+loop: lda OTYPE,x
   beq next
   jsr OBJECT_VISIBLE
   beq asleep
@@ -337,28 +318,118 @@ loop: lda LOOPID
   bne store
 asleep: lda OBJECT_FLAGS
   and #$FE
-store: ldy #1
-  sta (OBJ),y
-next: inc LOOPID
-  lda LOOPID
-  cmp #64
+store: sta OFL,x
+next: inx
+  cpx #64
   bcc loop
   rts
 END-CODE
-CODE WAKE_THINGS \ ordered creation records, offsets and category supplied by data bank
-  lda #<THINGS
-  sta THPTR
-  lda #>THINGS
-  sta THPTR+1
+CODE WAKE_THINGS \ stationary: 40 creation records; movement checks entering strips.
+  lda WAKECURSOR
+  sta WAKESTART
+  clc
+  adc #40
+  sta WAKEEND
+  cmp #160
+  bcc cursor
   lda #0
-  sta THIDX
+cursor: sta WAKECURSOR
+  lda #0
+  sta WAKEFULL
+  lda WAKEVALID
+  beq first
+  lda LOGICX
+  cmp WAKEOLDX
+  bne changed
+  lda LOGICX+1
+  cmp WAKEOLDX+1
+  bne changed
+  lda LOGICY
+  cmp WAKEOLDY
+  bne changed
+  lda LOGICY+1
+  cmp WAKEOLDY+1
+  beq stationary
+changed: lda WAKEOLDX
+  ldy WAKEOLDX+1
+  jsr PIXEL_CELL
+  sta WAKEOLDCOL
+  lda WAKEOLDY
+  ldy WAKEOLDY+1
+  jsr PIXEL_CELL
+  sta WAKEOLDROW
+  lda #1
+  sta WAKEFULL
+  bne full
+first: lda #2
+  sta WAKEFULL
+full: lda #1
+  sta WAKEVALID
+  lda LOGICX
+  sta WAKEOLDX
+  lda LOGICX+1
+  sta WAKEOLDX+1
+  lda LOGICY
+  sta WAKEOLDY
+  lda LOGICY+1
+  sta WAKEOLDY+1
+  lda #0
+  beq start
+stationary: lda THCOUNT
+  beq done
+  lda WAKESTART
+  cmp THCOUNT
+  bcc start
+  lda #0
+  sta WAKECURSOR
+  sta WAKESTART
+  lda #40
+  sta WAKEEND
+  lda #0
+start: sta THIDX
+  lda #0
+  sta THPTR+1
+  lda THIDX
+  asl a
+  rol THPTR+1
+  asl a
+  rol THPTR+1
+  clc
+  adc #<THINGS
+  sta THPTR
+  lda THPTR+1
+  adc #>THINGS
+  sta THPTR+1
 loop: ldy #0
   lda (THPTR),y
-  beq done
+  beq endlist
   sta TH_TYPE
   ldy THIDX
   lda CREATED,y
   bne next
+  lda WAKEFULL
+  cmp #1
+  bne candidate
+  lda THIDX
+  cmp WAKESTART
+  bcc strip
+  cmp WAKEEND
+  bcc candidate
+strip: ldy #1
+  lda (THPTR),y
+  sec
+  sbc WAKEOLDCOL
+  beq candidate
+  cmp #19
+  bcs candidate
+  iny
+  lda (THPTR),y
+  sec
+  sbc WAKEOLDROW
+  beq candidate
+  cmp #14
+  bcc next
+candidate:
   ldy TH_TYPE
   lda $D600,y
   sta OBJECT_FLAGS
@@ -401,33 +472,26 @@ loop: ldy #0
   lda TH_TYPE
   jsr ALLOC_OBJ
   cmp #$FF
-  beq done
+  beq next
   ldy THIDX
   lda #1
   sta CREATED,y
-  ldy #1
   lda OBJECT_FLAGS
   ora #1
-  sta (OBJ),y
-  iny
+  sta OFL,x
   lda POINTX
-  sta (OBJ),y
-  iny
+  sta OXL,x
   lda POINTX+1
-  sta (OBJ),y
-  iny
+  sta OXH,x
   lda POINTY
-  sta (OBJ),y
-  iny
+  sta OYL,x
   lda POINTY+1
-  sta (OBJ),y
+  sta OYH,x
   ldy #3
   lda (THPTR),y
-  ldy #22
-  sta (OBJ),y
-  iny
+  sta OEXTRA,x
   lda THIDX
-  sta (OBJ),y
+  sta OSOURCE,x
 next: lda THPTR
   clc
   adc #4
@@ -435,68 +499,74 @@ next: lda THPTR
   bcc nohigh
   inc THPTR+1
 nohigh: inc THIDX
+  lda WAKEFULL
+  bne fullscan
   lda THIDX
+  cmp WAKEEND
+  bcc loop
+  rts
+fullscan: lda THIDX
   cmp #160
   bcc loop
+  sta THCOUNT
+  rts
+endlist: lda THIDX
+  sta THCOUNT
+  lda WAKECURSOR
+  cmp THCOUNT
+  bcc done
+  lda #0
+  sta WAKECURSOR
 done: rts
 END-CODE
-CODE OBJECT_BOX
-  ldy #2
-  .rep 4
-  lda (OBJ),y
-  sta BOX+I
-  iny
-  .end
-  ldy #20
-  lda (OBJ),y
-  sta BOXSIZE
-  iny
-  lda (OBJ),y
-  sta BOXSIZE+2
-  rts
-END-CODE
-CODE STORE_BOX
-  ldy #2
-  .rep 4
-  lda BOX+I
-  sta (OBJ),y
-  iny
-  .end
-  rts
-END-CODE
-CODE STEP_WALKER \ synthetic 1px walker with an aligned 8x16 collision box.
-  ldy #7
-  lda (OBJ),y
+
+CODE STEP_WALKER \ 1px synthetic walker on an aligned 8x16 box
+  lda #0
+  sta WALKPROBE
+  lda OVXH,x
   sta AXISDELTA
   bmi left
-  ldy #2
-  lda (OBJ),y
+  lda OXL,x
   clc
   adc #8
   sta EDGE
-  iny
-  lda (OBJ),y
+  and #15
+  beq checkright
+  lda OSTATUS,x
+  and #2
+  beq move
+checkright: lda OXL,x
+  clc
+  adc #8
+  lda OXH,x
   adc #0
   jmp foot
-left: ldy #2
-  lda (OBJ),y
+left: lda OXL,x
   sec
   sbc #1
   sta EDGE
-  iny
-  lda (OBJ),y
+  and #15
+  cmp #15
+  beq checkleft
+  lda OSTATUS,x
+  and #2
+  beq move
+checkleft: lda OXL,x
+  sec
+  sbc #1
+  lda OXH,x
   sbc #0
 foot: tay
+  lda #1
+  sta WALKPROBE
   lda EDGE
   jsr PIXEL_CELL
   sta WCOL
-  ldy #4
-  lda (OBJ),y
+  lda OYL,x
   clc
   adc #16
   sta TEMP
-  iny
-  lda (OBJ),y
+  lda OYH,x
   adc #0
   tay
   lda TEMP
@@ -506,7 +576,9 @@ foot: tay
   lda WCOL
   jsr SOLID_AT
   beq turn
-  \ At a crossed grid edge, also check the new body tile.
+  lda OSTATUS,x
+  and #$FD
+  sta OSTATUS,x
   lda EDGE
   and #15
   ldy AXISDELTA
@@ -516,203 +588,271 @@ foot: tay
   beq wall
 leftedge: cmp #15
   bne move
-wall: ldy WROW
+wall: lda #2
+  sta WALKPROBE
+  ldy WROW
   dey
   lda WCOL
   jsr SOLID_AT
   bne turn
-move: ldy #2
-  lda AXISDELTA
+move: lda AXISDELTA
   bmi backward
-  lda (OBJ),y
-  clc
-  adc #1
-  sta (OBJ),y
-  bcc done
-  iny
-  lda (OBJ),y
-  adc #0
-  sta (OBJ),y
+  inc OXL,x
+  bne done
+  inc OXH,x
   rts
-backward: lda (OBJ),y
-  sec
-  sbc #1
-  sta (OBJ),y
-  bcs done
-  iny
-  lda (OBJ),y
-  sbc #0
-  sta (OBJ),y
+backward: lda OXL,x
+  bne low
+  dec OXH,x
+low: dec OXL,x
   rts
-turn: ldy #6
-  lda (OBJ),y
+turn: lda OVXL,x
   eor #$FF
   clc
   adc #1
-  sta (OBJ),y
-  iny
-  lda (OBJ),y
+  sta OVXL,x
+  lda OVXH,x
   eor #$FF
   adc #0
-  sta (OBJ),y
-  ldy #14
-  lda (OBJ),y
+  sta OVXH,x
+  lda OFACE,x
   eor #1
-  sta (OBJ),y
+  sta OFACE,x
+  lda OSTATUS,x
+  ora #2
+  sta OSTATUS,x
 done: rts
 END-CODE
-CODE STEP_ITEM \ synthetic falling body, 8.8 acceleration and subpixel position.
-  ldy #8
-  lda (OBJ),y
+
+CODE STEP_ITEM \ 8px synthetic item, downward 8.8 velocity
+  lda OVYL,x
   clc
   adc #64
-  sta (OBJ),y
+  sta OVYL,x
   sta TEMP
-  iny
-  lda (OBJ),y
+  lda OVYH,x
   adc #0
   cmp #4
   bcc speed
-  lda #4
-  ldy #8
-  pha
   lda #0
-  sta (OBJ),y
+  sta OVYL,x
   sta TEMP
-  iny
-  pla
-speed: sta (OBJ),y
+  lda #4
+speed: sta OVYH,x
   sta AXISDELTA
-  ldy #19
-  lda (OBJ),y
+  lda OYF,x
   clc
   adc TEMP
-  sta (OBJ),y
+  sta OYF,x
   lda AXISDELTA
   adc #0
   beq done
   sta AXISDELTA
-  ldy #21
-  lda (OBJ),y
+  lda OHEIGHT,x
   sec
   sbc #1
-  ldy #4
   clc
-  adc (OBJ),y
+  adc OYL,x
   and #15
   clc
   adc AXISDELTA
   cmp #16
   bcs crossing
-move: lda (OBJ),y
+move: lda OYL,x
   clc
   adc AXISDELTA
-  sta (OBJ),y
+  sta OYL,x
   bcc done
-  iny
-  lda (OBJ),y
-  adc #0
-  sta (OBJ),y
+  inc OYH,x
   rts
-crossing: ldy #21
-  lda (OBJ),y
+crossing: lda OHEIGHT,x
   sec
   sbc #1
   clc
   adc AXISDELTA
-  ldy #4
   clc
-  adc (OBJ),y
+  adc OYL,x
   sta TEMP
-  iny
-  lda (OBJ),y
+  lda OYH,x
   adc #0
   tay
   lda TEMP
   jsr PIXEL_CELL
   sta WROW
-  ldy #2
-  lda (OBJ),y
+  lda OXL,x
   sta EDGE
-  iny
-  lda (OBJ),y
-  sta EDGE+1
-  tay
-  lda EDGE
+  ldy OXH,x
   jsr PIXEL_CELL
   sta WCOL
   ldy WROW
   jsr SOLID_AT
   bne landed
-  \ The 8px fixture may straddle a cell; test its other column too.
   lda EDGE
   and #15
   cmp #9
-  bcc clear
+  bcc move
   lda WCOL
   clc
   adc #1
   ldy WROW
   jsr SOLID_AT
-  bne landed
-clear: ldy #4
-  jmp move
+  beq move
 landed: lda WROW
   asl a
   asl a
   asl a
   asl a
-  sta TEMP
+  sec
+  sbc OHEIGHT,x
+  sta OYL,x
+  php
   lda WROW
   lsr a
   lsr a
   lsr a
   lsr a
-  sta EDGE+1
-  ldy #21
-  lda TEMP
-  sec
-  sbc (OBJ),y
-  ldy #4
-  sta (OBJ),y
-  iny
-  lda EDGE+1
+  plp
   sbc #0
-  sta (OBJ),y
-  ldy #8
+  sta OYH,x
   lda #0
-  sta (OBJ),y
-  iny
-  sta (OBJ),y
-  ldy #19
-  sta (OBJ),y
+  sta OVYL,x
+  sta OVYH,x
+  sta OYF,x
+  lda OSTATUS,x
+  ora #1
+  sta OSTATUS,x
 done: rts
 END-CODE
+
+CODE WAKE_REST \ current dirty coordinates are still queued; invalidate affected support.
+  lda QCOUNT
+  beq done
+  ldx #0
+loop: lda OTYPE,x
+  beq next
+  lda OFL,x
+  and #2
+  beq item
+  lda OSTATUS,x
+  ora #2
+  sta OSTATUS,x
+  bne next
+item: lda OSTATUS,x
+  and #1
+  beq next
+  lda OYL,x
+  clc
+  adc OHEIGHT,x
+  sta TEMP
+  lda OYH,x
+  adc #0
+  tay
+  lda TEMP
+  jsr PIXEL_CELL
+  sta WROW
+  lda OXL,x
+  ldy OXH,x
+  jsr PIXEL_CELL
+  sta WCOL
+  lda OWIDTH,x
+  sec
+  sbc #1
+  clc
+  adc OXL,x
+  sta TEMP
+  lda OXH,x
+  adc #0
+  tay
+  lda TEMP
+  jsr PIXEL_CELL
+  sta RESTX
+  lda QCOUNT
+  sta ILEFT
+  ldy QHEAD
+cell: lda QUEUE,y
+  cmp WCOL
+  bcc skip
+  cmp RESTX
+  bcc row
+  bne skip
+row: lda QUEUE+1,y
+  cmp WROW
+  beq wake
+skip: iny
+  iny
+  tya
+  and #63
+  tay
+  dec ILEFT
+  bne cell
+  beq next
+wake: lda OSTATUS,x
+  and #$FE
+  sta OSTATUS,x
+  lda OFL,x
+  and #$FB
+  sta OFL,x
+next: inx
+  cpx #64
+  bcc loop
+done: rts
+END-CODE
+CODE WAKE-REST
+  stx XS
+  jsr WAKE_REST
+  ldx XS
+  rts
+END-CODE
+CODE WAKE-OBJECT ( slot -- )
+  ldy 0,x
+  lda OSTATUS,y
+  and #$FE
+  sta OSTATUS,y
+  lda OFL,y
+  and #$FB
+  sta OFL,y
+  inx
+  inx
+  rts
+END-CODE
+
+
+CODE BENCH_CREATURE \ target workload: about 900 cycles INCLUDING dummy motion.
+  lda BENCHMODE
+  beq done
+  ldy WALKPROBE
+  lda waits,y
+  tay
+loop: dey
+  bne loop
+done: rts
+waits: .byte 137 113 93
+END-CODE
+
 CODE STEP_OBJECTS
   jsr VIEW_BOUNDS
-  lda #0
-  sta AWAKECOUNT
-  sta LOOPID
-  sta WALKCOUNT
-  sta ITEMCOUNT
-  lda #<OBJECTS
-  sta OBJ
-  lda #>OBJECTS
-  sta OBJ+1
-loop:
-  ldy #0
-  lda (OBJ),y
+  ldx #0
+  stx AWAKECOUNT
+  stx WALKCOUNT
+  stx ITEMCOUNT
+  stx RESTCOUNT
+loop: lda OTYPE,x
   beq next
-  jsr OBJECT_VISIBLE
+  lda OSTATUS,x
+  and #1
+  beq live
+  inc RESTCOUNT
+  jmp next
+live: jsr OBJECT_VISIBLE
   beq sleep
   inc AWAKECOUNT
   lda OBJECT_FLAGS
   ora #1
-  ldy #1
-  sta (OBJ),y
+  sta OFL,x
   and #2
   beq item
   jsr STEP_WALKER
+  jsr BENCH_CREATURE
   inc WALKCOUNT
   jmp next
 item: jsr STEP_ITEM
@@ -720,23 +860,15 @@ item: jsr STEP_ITEM
   jmp next
 sleep: lda OBJECT_FLAGS
   and #$FE
-  ldy #1
-  sta (OBJ),y
-next: lda OBJ
-  clc
-  adc #24
-  sta OBJ
-  bcc advance
-  inc OBJ+1
-advance: inc LOOPID
-  lda LOOPID
-  cmp #64
+  sta OFL,x
+next: inx
+  cpx #64
   bcc loop
   rts
 END-CODE
-\ Public machine-code wrappers preserve Forth's X register.
 CODE WAKE-OBJECTS
   stx XS
+  jsr WAKE_REST
   jsr WAKE_THINGS
   ldx XS
   rts

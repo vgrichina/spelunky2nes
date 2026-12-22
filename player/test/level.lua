@@ -7,6 +7,8 @@ local function read(path)
   f:close()
   return data
 end
+local sym={}
+for a,n in read("build/engine/forth/level.sym"):gmatch("(%x+) ([^\r\n]+)") do sym[n]=tonumber(a,16) end
 local chr = read("build/engine/forth/test.chr")
 local data = read("build/engine/forth/test-data.bin")
 local rgb = read("build/engine/forth/nes-colours.bin")
@@ -48,10 +50,10 @@ local pending, ready
 local places={{0,0},{416,336},{0,336},{416,0},{13,7},{205,151}}
 local function rnd(k) seed=(seed*1664525+1013904223)&0xffffffff;return seed%k end
 emu.addEventCallback(guarded(function()
-  if not ready and ram(0x96)==0 then return end
+  if not ready and ram(sym.FRAMES)==0 then return end
   ready=true
   n=n+1
-  local cx,cy=word(0x9f),word(0xa1)
+  local cx,cy=word(sym.DISPX),word(sym.DISPY)
   local pixels=emu.getScreenBuffer()
   for y=0,239 do for x=0,255 do
     local got=pixels[y*256+x+1] & 0xffffff
@@ -60,13 +62,13 @@ emu.addEventCallback(guarded(function()
       error(string.format("Mismatch frame %d camera %d,%d pixel %d,%d: %06x != %06x",n,cx,cy,x,y,got,want))
     end
   end end
-  if pending and word(0x3f4)==0 then
-    assert(word(0x3f6)==65535,"change rejected")
+  if pending and word(sym.REQUEST)==0 then
+    assert(word(sym.ACCEPTED)==65535,"change rejected")
     look[pending.y*42+pending.x]=pending.l
     edits=edits+1
     pending=nil
   end
-  if n==1 then setw(0x3f0,1) end
+  if n==1 then setw(sym.PADMODE,1) end
   local target=places[place]
   if cx==target[1] and cy==target[2] and not pending then
     place=place+1
@@ -76,11 +78,11 @@ emu.addEventCallback(guarded(function()
     end
     target=places[place]
   end
-  setw(0xb1,target[1]);setw(0xb3,target[2])
+  setw(sym.TARGETX,target[1]);setw(sym.TARGETY,target[2])
   if n%6==0 and not pending then
     pending={x=math.min(41,(cx>>4)+rnd(16)),y=math.min(33,(cy>>4)+rnd(13)),l=rnd(13)}
-    set(0xd7,pending.x);set(0xd8,pending.y);set(0xd9,pending.l);set(0xda,rnd(2))
-    setw(0x3f4,1)
+    set(sym.CELLX,pending.x);set(sym.CELLY,pending.y);set(sym.NEWLOOK,pending.l);set(sym.NEWKIND,rnd(2))
+    setw(sym.REQUEST,1)
   end
   assert(n<400,"camera test did not complete")
 end),emu.eventType.endFrame)

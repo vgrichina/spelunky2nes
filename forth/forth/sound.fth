@@ -1,18 +1,21 @@
 \ Effect register streams, on pulse 1 and noise. Called once per NMI.
 \ The sound bank is mapped temporarily; the main code's bank is restored.
 HEX
-80 CONSTANT SOUND_BANK_SHADOW
-81 CONSTANT SREQ
-82 CONSTANT SMAIN
-84 CONSTANT SPTR
-86 CONSTANT SDIR
-88 CONSTANT SLEFT
-89 CONSTANT SPRIO
-8A CONSTANT SACTIVE
-8B CONSTANT SHIGH
-8C CONSTANT SNEW
+8C CONSTANT SMAIN
+8E CONSTANT MP
+8E CONSTANT SDIR
+6CE CONSTANT SOUND_BANK_SHADOW
+6CF CONSTANT SREQ
+6D0 CONSTANT SPTR
+6D2 CONSTANT SLEFT
+6D3 CONSTANT SPRIO
+6D4 CONSTANT SACTIVE
+6D5 CONSTANT SHIGH
+6D6 CONSTANT SNEW
+6D7 CONSTANT SMAIN_PRIORITY
+6D8 CONSTANT SNOISE_BUSY
+6D9 CONSTANT SNOISE_TOUCHED
 84 CONSTANT EFFECT_BANK
-6F8 CONSTANT SMAIN_PRIORITY
 
 CODE SOUND_BANK ( bank -- )
   lda 0,x
@@ -50,6 +53,8 @@ CODE SOUND_INIT ( -- )
   sta SPRIO
   sta SACTIVE
   sta SNEW
+  sta SNOISE_BUSY
+  sta SNOISE_TOUCHED
   rts
 END-CODE
 
@@ -148,18 +153,22 @@ valid: tax
 done: rts
 END-CODE
 CODE SFX_STEP \ NMI: advance one six-byte run, or silence at its end.
+  lda SPTR
+  sta MP
+  lda SPTR+1
+  sta MP+1
   ldy #0
-  lda (SPTR),y
+  lda (MP),y
   beq finish
   sta SLEFT
   iny
-  lda (SPTR),y
+  lda (MP),y
   sta $4000
   iny
-  lda (SPTR),y
+  lda (MP),y
   sta $4002
   iny
-  lda (SPTR),y
+  lda (MP),y
   cmp SHIGH
   bne high
   ldx SNEW
@@ -169,10 +178,15 @@ high: sta SHIGH
 noise: lda #0
   sta SNEW
   iny
-  lda (SPTR),y
+  lda (MP),y
   sta $400C
+  eor #$10
+  and #$1F
+  sta SNOISE_BUSY
+  lda #1
+  sta SNOISE_TOUCHED
   iny
-  lda (SPTR),y
+  lda (MP),y
   sta $400E
   sta $400F
   lda SPTR
@@ -188,9 +202,14 @@ finish: lda #$30
   lda #0
   sta SACTIVE
   sta SPRIO
+  sta SNOISE_BUSY
+  lda #1
+  sta SNOISE_TOUCHED
   rts
 END-CODE
 CODE SFX_TICK \ NMI only. Caller saves A/X/Y. Always restores interrupted bank.
+  lda #0
+  sta SNOISE_TOUCHED
   lda SREQ
   ora SACTIVE
   beq done

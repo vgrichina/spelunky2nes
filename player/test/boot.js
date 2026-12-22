@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const createNes = require('../nes');
+const {initializeRam}=require('./ram-init');
 const { encodePng } = require('../../tools/png');
 const root = path.resolve(__dirname, '../..');
 const dir = path.join(root, 'build/engine/forth');
@@ -15,6 +16,7 @@ function boot(name, fast) {
     fast, onKeys: () => keys.shift() || 0,
     writes: [0x401e], onWrite: (a, b) => { output += String.fromCharCode(b); }
   });
+  initializeRam(nes);
   for (let i = 0; i < 100; i++) nes.frame();
   assert.equal(nes.warnings.size, 0);
   assert.equal(Buffer.from(nes.vram.subarray(14 * 32 + 10, 14 * 32 + 21)).toString(), 'HELLO WORLD');

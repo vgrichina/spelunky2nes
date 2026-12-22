@@ -38,7 +38,7 @@ A9 00 8D 5113                 # F029  PRG-RAM bank 0 at 6000
 8D 5105                       # F037  all four name tables are CIRAM page 0
 8D 2000                       # F03A  PPU: no NMI
 8D 2001                       # F03D  PPU: rendering off
-2C 2002                       # F040  bit 2002: clear the vblank flag
+4C F2C2                       # F040  clear internal RAM before waiting for the PPU
 2C 2002                       # F043  wait1: bit 2002
 10 FB                         # F046  bpl wait1
 2C 2002                       # F048  wait2: bit 2002
@@ -145,4 +145,10 @@ A9 B7 85 F0 A9 F2 85 F1 4C F092                         # F2AC  IP = F2B7; jmp d
 
 # native: machine code after a NATIVE cell runs as a subroutine; its rts goes to EXIT
 A9 F0 48 A9 FF 48 6C 00F0                               # F2B9  push F0FF, EXIT - 1; jmp (IP)
-                                                        # F2C2  end
+# Clear the internal 2 KB before any Forth variable or mailbox is used.
+# No subroutine has been called yet, so clearing the stack page is safe.
+A9 00 A2 00                   # F2C2  lda #0; ldx #0
+95 00 9D 0100 9D 0200 9D 0300 9D 0400 9D 0500 9D 0600 9D 0700 # F2C6  clear all eight pages
+E8 D0 E6                      # F2DD  inx; bne F2C6
+2C 2002 4C F043               # F2E0  clear vblank flag; wait for PPU warmup
+                              # F2E6  end

@@ -6,7 +6,11 @@ mkdir -p "$OUT"
 node tools/hex.js vm/6502.hex "$OUT/vm.bin" F000
 STEM=step
 ART=stress
-if [ "${1:-}" = "--large" ]; then STEM=step-large; ART=stress-large; fi
+case "${1:-}" in
+  --large) STEM=step-large; ART=stress-large ;;
+  --real) STEM=step-real; ART=stress-real ;;
+  --limit) STEM=step-limit; ART=stress-limit ;;
+esac
 node tools/test-art.js "$OUT" --stress "$@"
 node tools/cross.js --release vm/6502.hex "$OUT/vm.bin" "$OUT/$STEM.img" forth/core.fth forth/lang.fth forth/engine.fth forth/collide.fth forth/objects.fth forth/draw.fth forth/step-demo.fth
 node tools/nes.js "$OUT/$STEM.nes" "$OUT/vm.bin" "$OUT/$STEM.img" "$OUT/$ART.chr" "$OUT/$ART-data.bin"

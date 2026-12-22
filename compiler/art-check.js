@@ -11,19 +11,31 @@ function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&
 function verify(root,out){
   const src=source(root),bg=background(src),sp=sprites(src),file=n=>fs.readFileSync(path.join(out,n));
   const looks=file('looks.bin'),chr=file('chr.bin');assert.equal(looks.length,1280);assert.equal(chr.length%4096,0);assert.equal(file('pal.bin').length,32);
-  for(const l of bg.looks){const bank=looks[1024+l.id]&63,pal=looks[1024+l.id]>>6;assert.equal(pal,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){const q=(y>>3)*2+(x>>3),tile=looks[q*256+l.id];assert.equal(pixel(chr,bank*4096+tile*16,x%8,y%8),l.p[y*16+x]);}}
+  for(const l of bg.looks.filter(Boolean)){const bank=looks[1024+l.id]&63,pal=looks[1024+l.id]>>6;assert.equal(pal,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){const q=(y>>3)*2+(x>>3),tile=looks[q*256+l.id];assert.equal(pixel(chr,bank*4096+tile*16,x%8,y%8),l.p[y*16+x]);}}
   const darkPal=file('dark-pal.bin'),darkLooks=file('dark-looks.bin');
   assert.equal(darkPal.length,32);assert(darkPal.subarray(12,16).every(c=>c===15));
   for(const [normal,name] of [[file('pal.bin'),'pal-ghost.bin'],[darkPal,'dark-pal-ghost.bin']]){const expected=Buffer.from(normal);assert.equal(expected[27],0x37);expected[27]=0x30;assert.deepEqual(file(name),expected);}
-  for(const l of bg.looks){const old=looks[1024+l.id];assert.equal(darkLooks[1024+l.id],old>>6===3?(old&63)|128:old);}
+  for(const l of bg.looks.filter(Boolean)){const old=looks[1024+l.id];assert.equal(darkLooks[1024+l.id],old>>6===3?(old&63)|128:old);}
   const physical=file('sprite-banks.bin'),bankFrames=JSON.parse(file('sprite-bank-frames.json')),alternates=JSON.parse(file('sprite-bank-alternates.json'));
-  let alternateCount=0;
+  const diskMeta=JSON.parse(file('sprites.json'));assert.deepEqual(diskMeta,sp.meta);
+  const bankUsage=JSON.parse(file('sprite-bank-usage.json')),bankCoverage=bankUsage.banks.map(()=>new Set());
+  let alternateCount=0,timingCount=0,timingSteps=0;
   assert.equal(physical.length%1024,0);
   let checked=0,maxHero=0,maxAll=0;
-  for(const a of sp.animations){const meta=sp.meta[a.name],suffix=meta.page?'-'+meta.page:'',sc=file('schr'+suffix+'.bin'),fr=file('frames'+suffix+'.bin'),an=file('anims'+suffix+'.bin');assert.equal(sc.length,8192);const aa=1+meta.animation*6;assert.equal(an[aa],meta.type);assert.equal(an[aa+1],meta.action);assert.equal(an[aa+2],a.frames.length);
-    const steps=an.readUInt16LE(aa+4);
+  for(const a of sp.animations){
+    const meta=sp.meta[a.name],suffix=meta.page?'-'+meta.page:'',sc=file('schr'+suffix+'.bin'),fr=file('frames'+suffix+'.bin'),an=file('anims'+suffix+'.bin');
+    assert.equal(sc.length,8192);
+    for(const t of a.timing){
+      const state=meta.states[t.name],aa=1+state.animation*6;assert(state.animation<an[0]);
+      assert.equal(an[aa],meta.type);assert.equal(an[aa+1],state.action);assert.equal(an[aa+2],t.steps.length);assert.equal(an[aa+3]&1,Number(t.loop));
+      const steps=an.readUInt16LE(aa+4);assert(steps+t.steps.length*2<=an.length);
+      for(const [i,[sourceFrame,duration]] of t.steps.entries()){
+        assert.equal(an[steps+2*i],meta.frames[sourceFrame]);assert.equal(an[steps+2*i+1],duration);assert(duration>0&&duration%2===0);timingSteps++;
+      }
+      timingCount++;
+    }
     for(let i=0;i<a.frames.length;i++){
-      const f=a.frames[i],id=an[steps+2*i];assert.equal(id,meta.frames[i]);assert(id<fr[0]);const off=fr.readUInt16LE(1+2*id),n=fr[off];assert.equal(n,f.parts.length);
+      const f=a.frames[i],id=meta.frames[i];assert(id<fr[0]);const off=fr.readUInt16LE(1+2*id),n=fr[off];assert.equal(n,f.parts.length);
       const result=Buffer.alloc(f.p.length),lines=new Map();
       for(let j=0;j<n;j++){
         const k=off+1+j*4,dy=fr.readInt8(k),dx=fr.readInt8(k+3),tile=fr[k+1],attr=fr[k+2],base=(tile&1)*4096+(tile&254)*16;
@@ -41,7 +53,7 @@ function verify(root,out){
       const bankFrame=bankFrames[a.name][i];assert.equal(bankFrame.length,n);assert(new Set(bankFrame.map(t=>t[1])).size<=1);
       const streamed=Buffer.alloc(f.p.length);
       for(const [dy,bank,pair,attr,dx] of bankFrame){
-        assert(bank>=0&&bank*1024<physical.length&&pair>=0&&pair<32);
+        assert(bank>=0&&bank*1024<physical.length&&pair>=0&&pair<32);bankCoverage[bank].add(pair);
         for(let y=0;y<16;y++)for(let x=0;x<8;x++){
           const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(physical,bank*1024+pair*32+(py>>3)*16,px,py%8);
           const X=dx+a.ox+x,Y=dy+a.oy+y;
@@ -52,7 +64,7 @@ function verify(root,out){
       for(const alt of alternates[a.name][i]){
         assert.equal(alt.pairs.length,bankFrame.length);assert(alt.bank>=0&&alt.bank*1024<physical.length);
         for(let j=0;j<alt.pairs.length;j++){
-          assert(alt.pairs[j]>=0&&alt.pairs[j]<32);
+          assert(alt.pairs[j]>=0&&alt.pairs[j]<32);bankCoverage[alt.bank].add(alt.pairs[j]);
           const from=bankFrame[j][1]*1024+bankFrame[j][2]*32,to=alt.bank*1024+alt.pairs[j]*32;
           assert(physical.subarray(from,from+32).equals(physical.subarray(to,to+32)));
         }
@@ -61,6 +73,14 @@ function verify(root,out){
       checked++;
     }
   }
+  for(const b of bankUsage.banks)assert.equal(bankCoverage[b.id].size,b.pairs,`unused pair in physical bank ${b.id}`);
+  const time=(name,state='default')=>sp.meta[name].states[state].steps.map(s=>s[1]);
+  assert.deepEqual(time('sSnakeWalkL'),[6,4,6,4]);assert.deepEqual(time('sSnakeWalkL','stationary'),[10,10,10,10]);
+  assert.deepEqual(time('sBombArmed'),[10,10]);assert.deepEqual(time('sBombArmed','fuseUrgent'),[2,2]);
+  assert.equal(time('sExplosion').reduce((n,d)=>n+d,0),26);assert.equal(time('sGhostDisappear').reduce((n,d)=>n+d,0),140);
+  assert.deepEqual(time('sAttackLeft'),[4,...Array(10).fill(2)]);assert.equal(time('sRunLeft','fast').reduce((n,d)=>n+d,0),12);
+  assert.deepEqual(sp.meta.sBowRight.states.draw3.steps,[[3,2]]);
+  console.log(`Verified ${timingCount} SANI state records, ${timingSteps} timed steps and source-rate examples.`);
   const hero=sp.animations.filter(a=>a.group==='hero'),stand=hero.find(a=>a.name==='sStandLeft').frames[0].p,run=hero.find(a=>a.name==='sRunLeft');
   assert.equal(hero.reduce((n,a)=>n+a.frames.length,0),147);
   const {digits}=require('./art-overrides');
@@ -69,7 +89,15 @@ function verify(root,out){
   const offsets=[[0,0],[-1,1],[0,2],[0,0],[-1,1],[0,1]];
   run.frames.forEach((f,i)=>{const [dx,dy]=offsets[i];for(let y=0;y<9;y++)for(let x=0;x<16;x++){const X=x+dx;if(X>=0&&X<16)assert.equal(f.p[(y+dy)*16+X],stand[y*16+x],`Run head frame ${i}`);}});
   console.log('147 hero overrides present; all six running heads match the standing head at their bob offsets.');
-  const h=hud(src),screenData=screens(src,bg,sp,h),hudChr=file('hud.bin');assert.equal(hudChr.length,4096);
+  const h=hud(src),screenData=screens(src,bg,sp,h),hudChr=file('hud.bin');assert.equal(hudChr.length,4096);assert.deepEqual(hudChr,h.chr);
+  for(const l of bg.excluded)for(let p=0;p<5;p++)assert.equal(looks[p*256+l.id],0);
+  for(const a of sp.excluded.filter(a=>a.first===undefined))assert(!diskMeta[a.name]);
+  const scope=JSON.parse(file('mine-inventory.json'));
+  assert.equal(scope.sprites.length,src.index.sprites.length);
+  for(const entry of scope.sprites){const all=[...entry.retained.map(f=>f.frame),...entry.omitted].sort((a,b)=>a-b);assert.deepEqual(all,Array.from({length:entry.sourceFrames},(_,i)=>i));}
+  const lookTiming=JSON.parse(file('look-timing.json'));assert.deepEqual(lookTiming.sLamp.steps.map(s=>s[1]),[4,4,4]);assert.deepEqual(lookTiming.sFlareCrate.steps.map(s=>s[1]),[10,10,10]);
+  for(const t of Object.values(lookTiming))for(const [id,duration] of t.steps){assert(bg.looks[id]);assert(duration>0&&duration%2===0);}
+  console.log(`All ${bankCoverage.length} physical sprite banks contain referenced pairs; source frame inventory covers all ${scope.summary.sourceFrames} frames.`);
   for(let i=0;i<64;i++)for(let y=0;y<8;y++)for(let x=0;x<8;x++)assert.equal(pixel(hudChr,(i+32)*16,x,y),h.glyphs[i][y*8+x]);
   for(const [name,sc] of Object.entries(screenData)){
     const chr=file(name+'.chr'),nam=file(name+'.nam'),ex=file(name+'.exram');assert.equal(nam.length,960);assert.equal(ex.length,960);
@@ -89,7 +117,7 @@ function verify(root,out){
   assert.equal(overflow,0,'Crowded mixed scene bank residency');
   console.log(`1,000 mixed-state scenes: ${overflow} above eight slots, max ${maxSlots}. Verified ${alternateCount} alternate bank references.`);
   console.log('Decoded 64 HUD glyphs, 4 full-screen nametables and all physical bank frames exactly.');
-  console.log(`Decoded ${bg.looks.length} background looks and ${checked} sprite frames exactly; max hero ${maxHero}, overall ${maxAll} sprites/line.`);
+  console.log(`Decoded ${bg.looks.filter(Boolean).length} background looks and ${checked} sprite frames exactly; max hero ${maxHero}, overall ${maxAll} sprites/line.`);
 }
 if(require.main===module)verify(...process.argv.slice(2));
 module.exports={verify};

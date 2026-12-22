@@ -38,7 +38,7 @@ function backgroundHtml(src,bg,out){
     const pair=image(r.orig.w*2,r.orig.h);blit(pair,r.orig,0,0);blit(pair,r.nes,r.orig.w,0);
     fs.writeFileSync(path.join(out,`room-${i}.png`),encodePng(scale(pair,2)));
   }
-  html+=`<h2 id="looks">${bg.looks.length} background looks</h2><section>`+bg.looks.map(l=>`<article><h3>${l.name}</h3><figure>${tag(l.original)}${tag(l.rendered)}</figure><small>LOOK ${l.id} · palette ${l.pal} · bank ${l.bank}</small></article>`).join('')+'</section>';
+  html+=`<h2 id="looks">${bg.looks.filter(Boolean).length} background looks</h2><section>`+bg.looks.map(l=>`<article><h3>${l.name}</h3><figure>${tag(l.original)}${tag(l.rendered)}</figure><small>LOOK ${l.id} · palette ${l.pal} · bank ${l.bank}</small></article>`).join('')+'</section>';
   return html;
 }
 module.exports={page,tag,palettes,samples,backgroundHtml};
@@ -60,10 +60,11 @@ function spriteHtml(bg,s,out){
   for(const [i,a] of s.animations.entries()){
     const frames=a.frames.map(f=>[pngData(spriteScene(bg,a,f,'original')),pngData(spriteScene(bg,a,f,'rendered')),f.max]);
     const [w,h]=[Math.max(48,a.frames[0].original.w+24),Math.max(48,a.frames[0].original.h+24)];
-    previews.push({frames,duration:a.duration});
-    html+=`<article><h3>${a.name}</h3><figure><img id="o${i}" src="${frames[0][0]}" width="${w*2}" height="${h*2}"><img id="n${i}" src="${frames[0][1]}" width="${w*2}" height="${h*2}"></figure><small id="c${i}">${a.frames.length} frames · max ${Math.max(...a.frames.map(f=>f.max))} per line</small></article>`;
+    const states=a.timing.map(t=>({name:t.name,rate:t.rate,steps:t.steps,total:t.steps.reduce((n,s)=>n+s[1],0)}));
+    previews.push({frames,states});
+    html+=`<article><h3>${a.name}</h3><figure><img id="o${i}" src="${frames[0][0]}" width="${w*2}" height="${h*2}"><img id="n${i}" src="${frames[0][1]}" width="${w*2}" height="${h*2}"></figure><small id="c${i}">${a.frames.length} frames · max ${Math.max(...a.frames.map(f=>f.max))} per line</small>${states.length>1?`<select id="s${i}" aria-label="${a.name} animation state">${states.map((t,j)=>`<option value="${j}">${t.name} (${t.rate})</option>`).join('')}</select>`:''}<small title="${a.timing[0].source}"> image_speed ${a.timing[0].rate}${a.timing[0].estimated?' (estimate)':''}</small></article>`;
   }
-  html+='</section><script>const animations='+JSON.stringify(previews)+`;let tick=0,paused=false;document.getElementById('pause').onclick=()=>{paused=!paused;document.getElementById('pause').textContent=paused?'Resume animations':'Pause animations'};setInterval(()=>{if(paused)return;tick++;animations.forEach((a,i)=>{const f=a.frames[Math.floor(tick/a.duration)%a.frames.length],o=document.getElementById('o'+i),n=document.getElementById('n'+i);if(o.getAttribute('src')!==f[0]){o.src=f[0];n.src=f[1];}document.getElementById('c'+i).textContent=a.frames.length+' frames · '+f[2]+' on busiest line';})},1000/60);</script>`;
+  html+='</section><script>const animations='+JSON.stringify(previews)+`;let tick=0,paused=false;document.getElementById('pause').onclick=()=>{paused=!paused;document.getElementById('pause').textContent=paused?'Resume animations':'Pause animations'};setInterval(()=>{if(paused)return;tick++;animations.forEach((a,i)=>{const state=a.states[Number(document.getElementById('s'+i)?.value||0)],phase=tick%state.total;let t=phase,j=0;while(j<state.steps.length-1&&t>=state.steps[j][1]){t-=state.steps[j][1];j++;}const f=a.frames[state.steps[j][0]],o=document.getElementById('o'+i),n=document.getElementById('n'+i);if(o.getAttribute('src')!==f[0]){o.src=f[0];n.src=f[1];}document.getElementById('c'+i).textContent=a.frames.length+' frames · '+f[2]+' on busiest line';})},1000/60);</script>`;
   const selected=['sStandLeft','sRunLeft','sCrawlLeft','sAttackLeft','sStunL','sSnakeLeft','sBatLeft','sSpider','sGiantSpider','sCavemanLeft','sDamselLeft','sShopLeft','sGhostLeft','sScarab','sBomb','sExplosion'];
   const sheet=image(4*128,4*80);
   selected.forEach((name,i)=>{const a=s.animations.find(a=>a.name===name);if(!a)return;const f=a.frames[0],x=i%4*128,y=Math.floor(i/4)*80;blit(sheet,spriteScene(bg,a,f,'original'),x,y);blit(sheet,spriteScene(bg,a,f,'rendered'),x+64,y);});

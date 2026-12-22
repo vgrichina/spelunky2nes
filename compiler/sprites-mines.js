@@ -1,6 +1,8 @@
 const {histogram,choose,quantize,render}=require('./art-colour');
 const {planar}=require('./tiles-mines');
 const {digits}=require('./art-overrides');
+const {UNUSED_SPRITES}=require('./art-scope');
+const {timingFor}=require('./art-timing');
 const SPR=[ [15,7,39,55], [15,3,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const GHOST_PALETTE=[15,15,45,48];
@@ -19,7 +21,9 @@ const GROUPS=[
  ['giantSpiderHang',/^sGiantSpider(?!Disp)/,2],['ghost',/^sGhost/,2],
  ['explosion',/^sExplosion/,3],['boulder',/^sBoulder/,2],
  ['items',/^s(?:Gold(?:Idol|Bar|Bars|Chunk|Nugget|Egg)$|Ruby(?:Big)?$|Sapphire(?:Big)?$|Emerald(?:Big)?$|Diamond$|Rock$|Jar$|Crate(?:Open)?$|Chest(?:Open)?$|LockedChest(?:Open)?$|Key(?:Left|Right)$|UdjatEye$|Kapala$|BombBag$|BombBox$|Paste$|RopePile$|Spectacles$|Glove$|Cape(?:$|Left|Right|DL|UL|UR|DR|Back)|SpringShoes$|Mitt$|Para(?:Pickup|Open|Used)$|Parachute$|Machete(?:Right|Left|Pre)|Mattock(?:Right|Left|Hit|Pre|Head)|Pistol(?:Right|Left)$|WebCannon[RL]$|Teleporter$|Compass$|Jetpack(?:Right|Left|Back)$|Bow(?:Right|Left)$|Shotgun(?:Right|Left|Blast)|SpikeShoes$|Flare(?:$|Crate|Spark)|Dice(?:[1-6]|Roll)$|Bullet$|Egg$|Slash|WebBall|WebCreate|GoldIdol$|CrystalSkull$|Lamp(?:Red)?Item|Gold$|GoldBig$|Flame(?:$|Trail)|Burn$)/,null],
- ['decor',/^s(?:GiantTikiHead|KaliHead[123]|YellHelp|SmoochHeart|Block$|Web$|RopeGet|BombsGet|ItemGet|SmallCollect|BigCollect)/,null]
+ ['decor',/^s(?:GiantTikiHead|KaliHead[123]|YellHelp|SmoochHeart|Block$|Web$|RopeGet|BombsGet|ItemGet|SmallCollect|BigCollect)/,null],
+ ['decor',['sGTHHole','sScarabDisp','sGiantSpiderDisp','sGoldBarDraw','sGoldBarsDraw','sBall','sChain','sRedArrowDown'],null],
+ ['rubble',['sRubbleLush','sRubbleLushSmall'],0]
 ];
 // Hand-selected reduction of the supplied character colours: hat/clothes, outline and skin.
 const CREATURE_MAPS={
@@ -74,25 +78,21 @@ function canonical(p){
   }
   variants.sort((a,b)=>Buffer.compare(a.data,b.data));return variants[0];
 }
-function duration(name,group){
-  if(/PExit|BombArmed/.test(name))return /BombArmed/.test(name)?2:4;
-  if(/Attack|Whoa/.test(name))return 3;
-  if(/Snake|Spider|Stun/.test(name))return 5;
-  if(group==='explosion')return 3;
-  return 4;
-}
-function loop(name){return !/Exit|Die|Death|Attack|Throw|Stun|Flip|Create|Disappear|Turn|DuckToHang|Explosion|Poof|Squirt|Kiss|Hit|Pre/.test(name);}
 function gather(src){
-  const animations=[],global=new Map(),seen=new Set();let clipped=0;
+  const animations=[],global=new Map(),seen=new Set(),order=[],excluded=[];let clipped=0;
   for(const [group,selection,forced] of GROUPS){
     const names=Array.isArray(selection)?selection:[...src.sprites.keys()].filter(n=>selection.test(n));
     for(const name of names){
       if(seen.has(name))continue;seen.add(name);
       const m=src.sprites.get(name);if(!m)throw Error(`Missing sprite ${name}`);
-      const originals=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
+      order.push({name,group});
+      if(UNUSED_SPRITES[name]){excluded.push({name,frames:m.n,reason:UNUSED_SPRITES[name]});continue;}
+      const count=name==='sSmallCollect'?10:name==='sScarabDisp'?1:m.n;
+      if(count<m.n)excluded.push({name,first:count,frames:m.n-count,reason:name==='sScarabDisp'?'Transition displays oSprite with image_speed=0 (oSprite.gml:5, oTransition.gml:97,178)':'Shop marker cimg is 0–9 (oItem.gml:460–462, oDamsel.gml:477–479); oSmallCollect is never created in active code'});
+      const originals=Array.from({length:count},(_,i)=>src.sprite(name,i));
       const block=name==='sBlock',crate=/^sCrate(?:Open)?$/.test(name);
       const pal=name==='sGoldIdol'?3:block?0:crate?0:forced??choose(histogram(originals,true),SPR,true),frames=[];
-      for(let i=0;i<m.n;i++){
+      for(let i=0;i<count;i++){
         const map=group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:block?{'272018':1,'493c2f':1,'70674e':1,'ad9b68':2}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group];
         const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,map);
         if(group==='hero')clipped+=narrow(p,m.w,m.h);
@@ -105,10 +105,11 @@ function gather(src){
         if(group==='hero'&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
         frames.push({original,p,rendered:render(p,m.w,m.h,group==='ghost'?GHOST_PALETTE:SPR[pal],true),parts,lines,top,max});
       }
-      animations.push({name,group,pal,frames,ox:m.ox,oy:m.oy,duration:duration(name,group),loop:loop(name)});
+      const timing=timingFor(name,count);
+      animations.push({name,group,pal,frames,ox:m.ox,oy:m.oy,duration:timing[0].steps[0][1],loop:timing[0].loop,timing});
     }
   }
-  return {animations,global,clipped};
+  return {animations,global,clipped,order,excluded};
 }
 function encodePairs(keys,global){
   const chr=Buffer.alloc(8192);
@@ -124,9 +125,9 @@ function pack(gathered){
     const keys=new Set(a.frames.flatMap(f=>f.parts.map(t=>t.key)));
     if(keys.size>256||a.frames.length>255)throw Error(`Animation too large: ${a.name}`);
     let page=pages.at(-1);
-    if(!page||new Set([...page.keys,...keys]).size>256||page.count+a.frames.length>255||page.animations.length>=255){page={keys:new Set(),count:0,animations:[]};pages.push(page);}
+    if(!page||new Set([...page.keys,...keys]).size>256||page.count+a.frames.length>255||page.animationCount+a.timing.length>255){page={keys:new Set(),count:0,animationCount:0,animations:[]};pages.push(page);}
     for(const k of keys)page.keys.add(k);
-    page.count+=a.frames.length;page.animations.push(a);
+    page.count+=a.frames.length;page.animationCount+=a.timing.length;page.animations.push(a);
   }
   return pages;
 }
@@ -142,15 +143,20 @@ function encodePage(page,global,types,actionMap,index){
       });
       const id=frames.findIndex(b=>b.equals(bytes));ids.push(id<0?frames.length:id);if(id<0)frames.push(bytes);
     }
-    const type=types.get(a.name),action=actionMap.get(a.name),steps=Buffer.from(ids.flatMap(id=>[id,a.duration]));
-    anims.push({type,action,steps,loop:a.loop,name:a.name});
-    meta[a.name]={page:index,type,action,frames:ids,origin:[a.ox,a.oy],palette:a.pal,duration:a.duration,loop:a.loop,scanlines:a.frames.map(f=>({top:f.top,counts:f.lines,max:f.max}))};
+    const type=types.get(a.name),action=actionMap.get(a.name);
+    const states={};
+    for(const t of a.timing){
+      const act=t.name==='default'?action:actionMap.get(a.name+'@'+t.name),steps=Buffer.from(t.steps.flatMap(([i,d])=>[ids[i],d]));
+      anims.push({type,action:act,steps,loop:t.loop,name:a.name,state:t.name});
+      states[t.name]={...t,action:act};
+    }
+    meta[a.name]={page:index,type,action,frames:ids,origin:[a.ox,a.oy],palette:a.pal,duration:a.duration,loop:a.loop,states,scanlines:a.frames.map(f=>({top:f.top,counts:f.lines,max:f.max}))};
   }
   const fhead=Buffer.alloc(1+2*frames.length);fhead[0]=frames.length;let at=fhead.length;
   for(let i=0;i<frames.length;i++){fhead.writeUInt16LE(at,1+2*i);at+=frames[i].length;}
   anims.sort((a,b)=>a.type-b.type||a.action-b.action);
   const ahead=Buffer.alloc(1+6*anims.length);ahead[0]=anims.length;at=ahead.length;
-  anims.forEach((a,i)=>{const off=1+6*i;ahead.set([a.type,a.action,a.steps.length/2,Number(a.loop)],off);ahead.writeUInt16LE(at,off+4);at+=a.steps.length;meta[a.name].animation=i;});
+  anims.forEach((a,i)=>{const off=1+6*i;ahead.set([a.type,a.action,a.steps.length/2,Number(a.loop)],off);ahead.writeUInt16LE(at,off+4);at+=a.steps.length;meta[a.name].states[a.state].animation=i;if(a.state==='default')meta[a.name].animation=i;});
   return {chr:encodePairs(keys,global),frames:Buffer.concat([fhead,...frames]),anims:Buffer.concat([ahead,...anims.map(a=>a.steps)]),meta,pairs:keys.length,frameCount:frames.length};
 }
 function sprites(src){
@@ -159,7 +165,7 @@ function sprites(src){
   const heroActions={sStandLeft:0,sRunLeft:1,sJumpLeft:2,sFallLeft:3,sClimbUp:4,sDieL:5};
   const aliases={sGlove:'gloves',sCape:'capePickup',sMacheteRight:'machete',sMacheteLeft:'machete',sMattockRight:'mattock',sMattockLeft:'mattock',sPistolRight:'pistol',sPistolLeft:'pistol',sWebCannonR:'webCannon',sWebCannonL:'webCannon',sJetpackRight:'jetpack',sJetpackLeft:'jetpack',sBowRight:'bow',sBowLeft:'bow',sShotgunRight:'shotgun',sShotgunLeft:'shotgun',sKeyRight:'key',sKeyLeft:'key'};
   const groupTypes=new Map(),actions=new Map();
-  for(const a of gathered.animations){
+  for(const a of gathered.order){
     if(!groupTypes.has(a.group))groupTypes.set(a.group,thing[a.group]??(a.group==='skeleton'?thing.fakeBones:undefined)??next++);
     const item=a.name[1].toLowerCase()+a.name.slice(2),type=a.group==='items'?(thing[aliases[a.name]||item]??groupTypes.get(a.group)):groupTypes.get(a.group);
     types.set(a.name,type);
@@ -168,6 +174,12 @@ function sprites(src){
     if(!(a.group==='hero'&&heroActions[a.name]!==undefined))actions.set(type,action+1);
     if(action>255||type>255)throw Error('Sprite type/action overflow');
     actionMap.set(a.name,action);
+  }
+  // Allocate extra state actions after reserving all former default actions.
+  for(const a of gathered.animations)for(const t of a.timing.slice(1)){
+    const type=types.get(a.name),action=actions.get(type);actions.set(type,action+1);
+    if(action>255)throw Error('Sprite state action overflow');
+    actionMap.set(a.name+'@'+t.name,action);
   }
   const encoded=pages.map((p,i)=>encodePage(p,gathered.global,types,actionMap,i));
   return {...gathered,pages:encoded,meta:Object.assign({},...encoded.map(p=>p.meta)),palettes:SPR};

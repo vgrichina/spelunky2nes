@@ -2,9 +2,12 @@
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
 const createNes = require('../nes');
+const {initializeRam}=require('./ram-init');
 const { encodePng } = require('../../tools/png');
 const dir = path.resolve(__dirname,'../../build/engine/forth');
-const large=process.argv.includes('--large'),stem=large?'step-large':'step',art=large?'stress-large':'stress';
+const large=process.argv.includes('--large'),real=process.argv.includes('--real'),limit=process.argv.includes('--limit'),budget=real||limit;
+const suffix=real?'-real':limit?'-limit':large?'-large':'';const stem='step'+suffix,art='stress'+suffix;
+const walkers=real?14:large||limit?20:16,items=real?28:limit?20:large?32:28;
 const rom = fs.readFileSync(path.join(dir,stem+'.nes'));
 const data = fs.readFileSync(path.join(dir,art+'-data.bin'));
 const framesData=data.subarray(0x4000,0x6000);
@@ -12,7 +15,8 @@ const sym = Object.fromEntries(fs.readFileSync(path.join(dir,stem+'.sym'),'utf8'
 const readWord = (m,a) => m[a] | m[a+1]<<8;
 const writeWord = (m,a,v) => {m[a]=v;m[a+1]=v>>8;};
 const objectStart=0x14a0;
-const obj = (n,i) => n.prgRam.subarray(objectStart+i*24,objectStart+(i+1)*24);
+const obj=(n,i)=>Uint8Array.from({length:24},(_,field)=>n.prgRam[objectStart+field*64+i]);
+const field=(n,i,f,v)=>{n.prgRam[objectStart+f*64+i]=v;};
 const get=(n,name)=>readWord(n.ram,sym[name]);
 const set=(n,name,v)=>writeWord(n.ram,sym[name],v);
 const signed = b=>b<128?b:b-256;
@@ -21,7 +25,7 @@ const rnd=n=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)%n;
 let touchStart=0,touchPeak=0;
 const touchCall=sym.TEST_COMMAND;let touchEnd;
 for(let pc=touchCall;pc<sym.DELAY_STEP-2;pc++){const at=16+pc-0x8000;if(rom[at]===0x20&&readWord(rom,at+1)===sym.BOX_TOUCH)touchEnd=pc+3;}
-const fresh=()=>{let n;n=createNes(rom,{fast:true,watch:[sym.BOX_TOUCH,touchEnd],onExec(pc){if(pc===sym.BOX_TOUCH)touchStart=n.cycles;else touchPeak=Math.max(touchPeak,Math.round(n.cycles-touchStart));}});return n;};
+const fresh=()=>{let n;n=createNes(rom,{fast:true,watch:[sym.BOX_TOUCH,touchEnd],onExec(pc){if(pc===sym.BOX_TOUCH)touchStart=n.cycles;else touchPeak=Math.max(touchPeak,Math.round(n.cycles-touchStart));}});return initializeRam(n);};
 function until(n,fn,max=20) {for(let i=0;i<max;i++){n.frame();if(fn())return i+1;}assert.fail('test command did not finish');}
 function boot(n) {until(n,()=>n.ram[sym.FRAMES]>0,30);}
 function command(n,op) {
@@ -71,6 +75,7 @@ console.log('sweeps:',tested,'axes:',axes,'touches: 150, worst touch cycles:',to
 n.prgRam.fill(0,objectStart,objectStart+64*24);
 const things=0x1220;
 n.prgRam.set([1,2,2,7,2,35,20,9,0],things);
+n.ram[sym.WAKEVALID]=0;n.ram[sym.WAKECURSOR]=0;
 set(n,'LOGICX',0);set(n,'LOGICY',0);command(n,3);
 assert.equal(obj(n,0)[0],1);assert.equal(obj(n,0)[22],7);assert.equal(obj(n,1)[0],0);
 const saved=obj(n,0).slice();
@@ -82,13 +87,35 @@ for(let i=2;i<64;i++){command(n,4);assert.equal(n.ram[sym.ACTUAL_COUNT],i);}
 const full=n.prgRam.slice(objectStart,objectStart+64*24);
 command(n,4);assert.equal(n.ram[sym.ACTUAL_COUNT],255);assert.deepEqual(n.prgRam.slice(objectStart,objectStart+64*24),full);
 console.log('pool: 64 slots, full rejection, wake order and preserved sleep state');
+// A full pool must not lose deferred records. Stationary scans rotate by 40.
+n.ram.fill(0,sym.CREATED,sym.CREATED+160);n.ram[sym.WAKEVALID]=0;n.ram[sym.WAKECURSOR]=0;
+for(let i=0;i<80;i++)n.prgRam.set(i===79?[2,35,20,9]:[1,2,2,i],things+4*i);
+n.prgRam[things+320]=0;set(n,'LOGICX',0);set(n,'LOGICY',0);command(n,3);
+assert.equal(n.ram[sym.THCOUNT],80);
+field(n,0,0,0);command(n,3);assert.equal(obj(n,0)[23],40);
+field(n,1,0,0);command(n,3);assert.equal(obj(n,1)[23],0);
+field(n,2,0,0);set(n,'LOGICX',352);set(n,'LOGICY',304);command(n,3);assert.equal(obj(n,2)[23],79);
+console.log('quarter-scan: deferred records retried, new-view record woken immediately');
+// A resting supported item wakes when its support cell changes.
+n.prgRam.fill(0,objectStart,objectStart+64*24);
+field(n,0,0,2);field(n,0,1,1);field(n,0,2,32);field(n,0,4,184);field(n,0,10,1);field(n,0,20,8);field(n,0,21,8);
+n.ram[sym.CELLX]=2;n.ram[sym.CELLY]=12;n.ram[sym.NEWLOOK]=0;n.ram[sym.NEWKIND]=0;
+command(n,5);assert.equal(obj(n,0)[10]&1,0);assert.equal(n.prgRam[12*42+2],0);
+console.log('rest: changed supporting cell wakes the item');
+// Queue a bomb-sized burst while the atomic camera is moving.
+n.ram[sym.CELLX]=0;n.ram[sym.CELLY]=10;n.ram[sym.NEWLOOK]=0;n.ram[sym.NEWKIND]=0;
+const beforeCell=n.prgRam[0x910+10*42+32];set(n,'TARGETX',64);set(n,'TARGETY',64);
+command(n,6);assert.equal(get(n,'BURSTRESULT'),32);assert.equal(n.prgRam[0x910+10*42+32],beforeCell);
+let burstFrames=0;while(n.ram[sym.QCOUNT]){n.frame();burstFrames++;assert(burstFrames<=20);}
+for(let i=0;i<32;i++)assert.equal(n.prgRam[0x910+10*42+i],0);
+console.log('atomic dirty burst: 32 accepted, overflow rejected, queue drained in '+burstFrames+' further pictures');
 
 // Sprite list and DMA checks during the real stress loop.
 function expectedOam(n){
   const list=[];
   for(let i=0;i<64&&list.length<64;i++){
     const o=obj(n,(n.ram[sym.ROTATE]+i)&63);
-    if(!o[0]||!(o[1]&1)||o[15]>=framesData[0])continue;
+    if(!o[0]||(o[1]&5)!==1||o[15]>=framesData[0])continue;
     const base=readWord(framesData,1+2*o[15]);
     for(let j=0;j<framesData[base]&&list.length<64;j++){
       const at=base+1+4*j,flip=o[14]&1,dx=signed(framesData[at+3]);
@@ -105,7 +132,7 @@ function compareOam(ram,list) {
     else assert.equal(ram[i*4],248,'unused sprite '+i);
   }
 }
-let stress, expected, spriteBuilds=0, pendingDma, committedOam, dmaChecks=0, repeatedChecks=0, pixels=0, prevFrame, prevCam;
+let stress, expected, spriteBuilds=0, pendingDma, committedOam, dmaChecks=0, repeatedChecks=0, pixels=0, prevFrame, prevCam, prevMoved=false;
 const chr=fs.readFileSync(path.join(dir,art+'.chr'));
 const palette=data.subarray(0x500,0x520);
 function tilePixel(bank,tile,x,y){const a=bank*4096+tile*16+y;return (chr[a]>>(7-x)&1)|((chr[a+8]>>(7-x)&1)<<1);}
@@ -121,48 +148,51 @@ function comparePicture(n,cx,cy){
     }
   }pixels+=61440;
 }
+n.fast=false;n.frame();n.frame();comparePicture(n,get(n,'DISPX'),get(n,'DISPY'));
+console.log('atomic burst final picture matched');
 let profile={}, starts={}, activePart, pairStart, pairActive=0, pairMax=0, irqCycles=0;
-let walkTotal=0,itemTotal=0,walkMax=0,itemMax=0,allActive=0,pairIrqBase=0,pairActualMax=0;
-const names=['FRAME','LOGIC','WAKE-OBJECTS','MOVE-OBJECTS','PREPARE','SHIFT-OBJECTS','DRAW-OBJECTS','SEND','WAIT-READY','NMI','IRQ','STEP_WALKER','STEP_ITEM'];
+let walkTotal=0,itemTotal=0,walkMax=0,itemMax=0,allActive=0,exactLoadSteps=0,pairIrqBase=0,pairActualMax=0;
+const names=['FRAME','LOGIC','WAKE-OBJECTS','MOVE-OBJECTS','BENCH_LOGIC','BENCH_SOUND','PREPARE-STEP','PREPARE_DIRTY','DRAW-OBJECTS','SEND_STAGE','SEND_COMMIT','WAIT-READY','NMI','IRQ','STEP_WALKER','STEP_ITEM','BENCH_CREATURE'];
 const watches=new Map(names.map(name=>[sym[name],name]));
 // Calls in STEP_OBJECTS have distinct return PCs so individual walkers/items can be timed.
-for(const name of ['STEP_WALKER','STEP_ITEM']){
+for(const name of ['STEP_WALKER','STEP_ITEM','BENCH_CREATURE']){
   const from=sym.STEP_OBJECTS,to=sym['WAKE-OBJECTS'];
   for(let pc=from;pc<to-2;pc++){
     const at=16+pc-0x8000;
     if(rom[at]===0x20&&readWord(rom,at+1)===sym[name])watches.set(pc+3,name+'_END');
   }
 }
-for(const [name,next] of [['NMI','IRQ'],['IRQ','SEND']])watches.set(sym[next]-3,name+'_END');
+for(const name of ['NMI','IRQ']){const next=Math.min(...Object.values(sym).filter(v=>v>sym[name]&&v>=0x8000));watches.set(next-3,name+'_END');}
 const peak=(k,v)=>{profile[k]=Math.max(profile[k]||0,Math.round(v));};
 stress=createNes(rom,{watch:[...watches.keys()],onExec(pc){
   const name=watches.get(pc),raw=stress.cycles,cycle=raw-irqCycles;
   if(name==='NMI'||name==='IRQ'){starts[name]=raw;return;}
-  if(name==='STEP_WALKER'||name==='STEP_ITEM'){starts[name]=cycle;return;}
-  if(name.endsWith('_END')){const k=name.slice(0,-4);if(starts[k]!=null){const intr=k==='NMI'||k==='IRQ';const span=(intr?raw:cycle)-starts[k]+(intr?13:0);peak(k,span);if(intr)irqCycles+=span;else if(k==='STEP_WALKER')walkTotal+=span;else itemTotal+=span;delete starts[k];}return;}
+  if(name==='STEP_WALKER'||name==='STEP_ITEM'||name==='BENCH_CREATURE'){starts[name]=cycle;return;}
+  if(name.endsWith('_END')){const k=name.slice(0,-4);if(starts[k]!=null){const intr=k==='NMI'||k==='IRQ';const span=(intr?raw:cycle)-starts[k]+(intr?13:0);peak(k,span);if(intr)irqCycles+=span;else if(k==='STEP_WALKER'||k==='BENCH_CREATURE')walkTotal+=span;else itemTotal+=span;delete starts[k];}return;}
   if(name==='DRAW-OBJECTS')expected=expectedOam(stress);
-  if(name==='SEND'&&expected){compareOam(stress.ram.subarray(0x200,0x300),expected);expected=null;spriteBuilds++;}
+  if(name==='SEND_COMMIT'&&expected){compareOam(stress.ram.subarray(0x200,0x300),expected);expected=null;spriteBuilds++;}
   if(name==='WAIT-READY'&&activePart==='WAIT-READY')return;
   if(activePart){
     const elapsed=cycle-starts[activePart];
     if(activePart!=='WAIT-READY'){peak(activePart,elapsed);pairActive+=elapsed;}
   }
   if(name==='FRAME'){
-    if(pairStart!=null){pairMax=Math.max(pairMax,Math.round(pairActive));pairActualMax=Math.max(pairActualMax,Math.round(pairActive+irqCycles-pairIrqBase));walkMax=Math.max(walkMax,Math.round(walkTotal));itemMax=Math.max(itemMax,Math.round(itemTotal));if(stress.ram[sym.WALKCOUNT]===(large?20:16)&&stress.ram[sym.ITEMCOUNT]===(large?32:28))allActive++;}
+    if(pairStart!=null){pairMax=Math.max(pairMax,Math.round(pairActive));pairActualMax=Math.max(pairActualMax,Math.round(pairActive+irqCycles-pairIrqBase));walkMax=Math.max(walkMax,Math.round(walkTotal));itemMax=Math.max(itemMax,Math.round(itemTotal));if(stress.ram[sym.WALKCOUNT]===walkers&&stress.ram[sym.ITEMCOUNT]+stress.ram[sym.RESTCOUNT]===items)allActive++;if(stress.ram[sym.WALKCOUNT]===walkers&&stress.ram[sym.ITEMCOUNT]===(real?10:items)&&stress.ram[sym.RESTCOUNT]===(real?18:0))exactLoadSteps++;}
     pairStart=cycle;pairIrqBase=irqCycles;pairActive=0;walkTotal=0;itemTotal=0;
   }
   starts[name]=cycle;activePart=name;
 },onVblank(m){
   if(!m.ram[sym.FRAMES])return;
-  if(m.ram[sym.READY]&&m.ram[sym.OAMREADY])pendingDma=m.ram.slice(0x200,0x300);
+  if((m.ram[sym.READY]&0x80)&&m.ram[sym.OAMREADY])pendingDma=m.ram.slice(0x200,0x300);
 },onFrame(m){
   if(!m.ram[sym.FRAMES])return;
   if(pendingDma){committedOam=pendingDma;pendingDma=null;dmaChecks++;}else if(committedOam)repeatedChecks++;
   if(committedOam)for(let i=0;i<256;i++)assert.equal((m.oam[i]^committedOam[i])&(i%4===2?0xe3:255),0,'DMA byte '+i);
-  const cam=[get(m,'DISPX'),get(m,'DISPY')];if(prevCam)assert(cam.every((v,i)=>Math.abs(v-prevCam[i])<=8));prevCam=cam;
+  const cam=[get(m,'DISPX'),get(m,'DISPY')];if(prevCam){assert(cam.every((v,i)=>Math.abs(v-prevCam[i])<=16));const moved=cam.some((v,i)=>v!==prevCam[i]);assert(!(moved&&prevMoved),"camera advanced in consecutive pictures");prevMoved=moved;}prevCam=cam;
   comparePicture(m,...cam);
   const frame=get(m,'STEPS');if(prevFrame!=null)assert(frame===prevFrame||frame===prevFrame+1);prevFrame=frame;
 }});
+initializeRam(stress);
 boot(stress);
 const begin=get(stress,'STEPS');
 for(let i=0;i<180;i++){
@@ -170,8 +200,8 @@ for(let i=0;i<180;i++){
   stress.frame();
 }
 const normalSteps=get(stress,'STEPS')-begin,normalLate=stress.ram[sym.LATE];
-const normalProfile={...profile},normalPair=pairMax,normalActual=pairActualMax,normalWalk=walkMax,normalItem=itemMax,normalActive=allActive;
-assert(normalSteps>40);assert(normalActive>0);assert(spriteBuilds>40);assert(dmaChecks>80);
+const normalProfile={...profile},normalPair=pairMax,normalActual=pairActualMax,normalWalk=walkMax,normalItem=itemMax,normalActive=allActive,normalExact=exactLoadSteps;
+assert(normalSteps>40);assert(normalActive>0);assert(normalExact>0);assert(spriteBuilds>=normalSteps-1);assert(dmaChecks>=normalSteps-1);
 assert.equal(stress.warnings.size,0);
 set(stress,'STEP_DELAY',55);
 const before=get(stress,'STEPS'),lateBefore=stress.ram[sym.LATE];
@@ -179,13 +209,17 @@ for(let i=0;i<20;i++)stress.frame();
 const delayed=get(stress,'STEPS')-before,late=(stress.ram[sym.LATE]-lateBefore)&255;
 assert(delayed>0&&delayed<10&&late>0);
 set(stress,'STRESS',0);set(stress,'STEP_DELAY',0);
-for(let i=0;i<4;i++)stress.frame();
-obj(stress,0)[15]=2;obj(stress,0)[14]=1;
+stress.pad=0;set(stress,'TARGETX',0);set(stress,'TARGETY',0);
+until(stress,()=>get(stress,'DISPX')===0&&get(stress,'DISPY')===0,70);
+for(let i=0;i<3;i++){
+  field(stress,i,0,1);field(stress,i,1,3);field(stress,i,2,100+50*i);field(stress,i,3,0);
+  field(stress,i,4,120+16*i);field(stress,i,5,0);field(stress,i,15,2+i);field(stress,i,14,1);
+}
 for(let i=0;i<6;i++)stress.frame();
 console.log({normalSteps,normalLate,spriteBuilds,dmaChecks,repeatedChecks,pixels,delayed,late});
-console.log('normal profile maxima (excluding interrupt time except NMI/IRQ):',normalProfile,'active pair max',normalPair,'walkers total',normalWalk,'items total',normalItem,'steps with all objects active',normalActive);
-console.log('measured pair including actual interrupts:',normalActual,'with sound reserve:',normalActual+3000);
-console.log('conservative pair including two NMIs, four IRQs and 3000 sound cycles:',normalPair+2*normalProfile.NMI+4*normalProfile.IRQ+3000);
+console.log('normal profile maxima (excluding interrupt time except NMI/IRQ):',normalProfile,'active pair max',normalPair,'walkers total',normalWalk,'items total',normalItem,'steps with all objects active',normalActive,'steps at exact moving/resting load',normalExact);
+console.log('measured pair including actual interrupts:',normalActual,budget?'(sound, hero, touch and approximately 900 cycles/creature including movement)':'with sound reserve:',normalActual+(budget?0:3000));
+console.log('conservative pair including two NMIs, four IRQs and 3000 sound cycles:',normalPair+2*normalProfile.NMI+4*normalProfile.IRQ+(budget?0:3000));
 const rgba=Buffer.alloc(256*240*4);
 stress.screen.forEach((v,i)=>rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));
 fs.writeFileSync(path.join(dir,stem+'.png'),encodePng({w:256,h:240,data:rgba}));

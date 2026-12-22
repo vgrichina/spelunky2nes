@@ -8,12 +8,16 @@ const {streamBanks}=require('./art-banks');
 const {hud,screens}=require('./art-screens');
 const {tag}=require('./art-preview');
 const {encodePng}=require('./art-png');
+const {inventory,inventoryHtml}=require('./art-inventory');
+const {stepsFor}=require('./art-timing');
 function build(root,out){
   fs.mkdirSync(out,{recursive:true});
-  const src=source(root), bg=background(src), sp=sprites(src), bank=streamBanks(sp), h=hud(src), sc=screens(src,bg,sp,h);
+  const src=source(root), bg=background(src), sp=sprites(src), bank=streamBanks(sp), h=hud(src), sc=screens(src,bg,sp,h), scope=inventory(src,bg,sp,h,bank);
   const write=(name,data)=>fs.writeFileSync(path.join(out,name),data);
   const json=(name,data)=>write(name,JSON.stringify(data,null,2)+'\n');
   write('chr.bin',bg.chr);write('looks.bin',bg.bins);json('looks.json',bg.names);
+  const lookRates={sLamp:{rate:0.5,source:'objects/oLamp.gml:4'},sLampRed:{rate:0.5,source:'objects/oLampRed.gml:4'},sFlareCrate:{rate:0.2,source:'objects/oFlareCrate.gml:9'},sArrowTrapLeftLit:{rate:1,source:'objects/oArrowTrapLeftLit.gml:1; parent has no image_speed assignment',estimated:true},sArrowTrapRightLit:{rate:1,source:'objects/oArrowTrapRightLit.gml:1; parent has no image_speed assignment',estimated:true}};
+  json('look-timing.json',Object.fromEntries(Object.entries(lookRates).map(([name,t])=>{const count=src.sprites.get(name).n,ids=Array.from({length:count},(_,i)=>bg.names[i?name+'_'+i:name]);if(ids.some(id=>id===undefined))throw Error('Missing look phase '+name);return [name,{...t,steps:stepsFor(count,{rate:t.rate,loop:true}).map(([i,d])=>[ids[i],d])}];})));
   const pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]);write('pal.bin',pal);
   const darkPal=Buffer.from(pal);darkPal.fill(15,12,16);write('dark-pal.bin',darkPal);
   const ghostPal=Buffer.from(pal),darkGhostPal=Buffer.from(darkPal);
@@ -22,10 +26,11 @@ function build(root,out){
   json('palette-variants.json',{register:0x3f1b,normal:0x37,ghost:0x30,normalFiles:['pal.bin','dark-pal.bin'],ghostFiles:['pal-ghost.bin','dark-pal-ghost.bin'],rule:'While a ghost exists, write $30 to $3F1B during vblank; restore $37 when the last ghost leaves. Sprite palette 2 is shared.'});
   const darkLooks=Buffer.from(bg.bins);for(let i=1024;i<1280;i++)if(darkLooks[i]>>6===3)darkLooks[i]=(darkLooks[i]&63)|128;write('dark-looks.bin',darkLooks);
   sp.pages.forEach((p,i)=>{const suffix=i?'-'+i:'';write('schr'+suffix+'.bin',p.chr);write('frames'+suffix+'.bin',p.frames);write('anims'+suffix+'.bin',p.anims);});
-  json('sprites.json',sp.meta);
+  json('sprites.json',sp.meta);json('mine-inventory.json',scope);
+  json('animation-timing.json',Object.fromEntries(sp.animations.map(a=>[a.name,sp.meta[a.name].states])));
   json('sprite-pages.json',sp.pages.map((p,i)=>({page:i,pairs:p.pairs,frames:p.frameCount,animations:Object.keys(p.meta)})));
   console.log(`${sp.animations.length} animations, ${sp.global.size} unique sprite pairs, ${sp.pages.length} pages, ${sp.clipped} hero pixels narrowed`);
-  write('sprite-banks.bin',bank.bytes);json('sprite-bank-frames.json',bank.frames);json('sprite-bank-alternates.json',bank.alternates);json('sprite-bank-usage.json',{roles:bank.roles,banks:bank.banks,storedPairs:bank.storedPairs,usage:bank.usage,examples:bank.examples});
+  write('sprite-banks.bin',bank.bytes);json('sprite-bank-frames.json',bank.frames);json('sprite-bank-alternates.json',bank.alternates);json('sprite-bank-usage.json',{roles:bank.roles,banks:bank.banks,storedPairs:bank.storedPairs,mergedBanks:bank.mergedBanks,usage:bank.usage,examples:bank.examples});
   write('hud.bin',h.chr);json('hud.json',{font:{first:32,last:95,palette:2},icons:h.icons});
   write('hud-review.png',encodePng(h.preview));
   let screenHtml='<h2 id="screens">HUD and screens</h2>'+tag(h.preview,3);
@@ -34,11 +39,11 @@ function build(root,out){
     write(name+'.png',encodePng(s.walkPreview||s.preview));
     screenHtml+=`<h3>${name}</h3>${tag(s.walkPreview||s.preview,2)}`;
   }
-  const html=page(generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml);
+  const html=page(generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml+inventoryHtml(scope));
   write('art.html',html);
   if(path.resolve(out)===path.resolve('build/art/mines'))fs.writeFileSync('build/art.html',html);
   console.log(`HUD ${h.chr.length} bytes; ${bank.bytes.length/1024} physical 1 KB sprite banks; sample scenes need ${bank.examples.map(x=>x.count).join(', ')} slots`);
-  console.log(`${bg.looks.length} looks, ${bg.banks.banks.map(b=>b.tiles.length).join('+')} tiles, ${bg.chr.length} CHR bytes`);
+  console.log(`${bg.looks.filter(Boolean).length} looks, ${bg.banks.banks.map(b=>b.tiles.length).join('+')} tiles, ${bg.chr.length} CHR bytes`);
 }
 if(require.main===module){if(process.argv.length!==4)throw Error('Usage: node compiler/art.js <orig dir> <output dir>');build(...process.argv.slice(2));}
 module.exports={build};

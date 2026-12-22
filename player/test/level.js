@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
 const createNes = require('../nes');
+const {initializeRam}=require('./ram-init');
 const { encodePng } = require('../../tools/png');
 const dir = path.resolve(__dirname, '../../build/engine/forth');
 const rom = fs.readFileSync(path.join(dir, 'level.nes'));
@@ -53,6 +54,7 @@ function compare() {
   }
   checked += 61440; frames++;
 }
+initializeRam(nes);
 for (let i=0;i<20;i++) nes.frame();
 assert.equal(nes.warnings.size,0);
 assert.deepEqual(look, new Uint8Array(data.subarray(0xc00,0xc00+cols*rows)));
@@ -101,6 +103,25 @@ for (const [x,y] of [[160,120],[500,400],[671,543],[0,0],[140,150],[210,170]]) {
   assert.equal(word('LOGICX'),lx);assert.equal(word('LOGICY'),ly);
   assert.equal(word('DISPX'),tx);assert.equal(word('DISPY'),ty);
 }
+// 33 requests fill the 32-cell queue. Drain all accepted cells and verify the
+// final displayed map, including the rejected cell that must remain unchanged.
+set('PADMODE',1);set('TARGETX',0);set('TARGETY',0);
+for(let i=0;i<60;i++){nes.frame();compare();}
+const bx=0,by=5,unchanged=look[by*cols+32];
+nes.ram[sym.CELLX]=bx;nes.ram[sym.CELLY]=by;nes.ram[sym.NEWLOOK]=0;nes.ram[sym.NEWKIND]=0;
+set('BURST',33);
+nes.frame();
+assert.equal(word('BURSTCOUNT'),32);
+assert.equal(look[by*cols+32],unchanged);
+let drained=0;
+for(let i=0;i<20;i++){
+  nes.frame();drained++;
+  if(!nes.ram[sym.QCOUNT]){nes.frame();compare();break;}
+}
+assert.equal(nes.ram[sym.QCOUNT],0);
+assert(drained<=9);
+for(let i=0;i<32;i++)assert.equal(look[by*cols+i],0);
+console.log('32-cell burst drained in '+drained+' frames, overflow rejected');
 assert.equal(nes.warnings.size,0);
 const rgba = Buffer.alloc(256*240*4);
 nes.screen.forEach((v,i) => rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));

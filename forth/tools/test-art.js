@@ -1,15 +1,15 @@
 // Original geometric test looks and a synthetic map. No game assets are used.
 const fs = require('fs');
 const path = require('path');
-const out = process.argv[2], stress = process.argv.includes('--stress'), large=process.argv.includes('--large');
-const stem=stress?(large?'stress-large':'stress'):'test';
+const out = process.argv[2], stress = process.argv.includes('--stress'), large=process.argv.includes('--large'),real=process.argv.includes('--real'),limit=process.argv.includes('--limit');
+const stem=stress?(real?'stress-real':limit?'stress-limit':large?'stress-large':'stress'):'test';
 const chr = Buffer.alloc(4 * 4096);
 fs.readFileSync(path.join(__dirname, '../chr/font.chr')).copy(chr);
 const data = Buffer.alloc(8192);
 const {kindFlags} = require('../../compiler/kinds');
 Buffer.from(kindFlags).copy(data,0x540);
 const cols = 42, rows = 34;
-for (let look = 1; look <= 12; look++) {
+for (let look = 1; look <= 13; look++) {
   const bank = 1 + (look & 1), pal = look % 4;
   data[1024 + look] = pal * 64 + bank;
   for (let quadrant = 0; quadrant < 4; quadrant++) {
@@ -25,7 +25,8 @@ for (let look = 1; look <= 12; look++) {
 }
 const palette = [15, 17, 33, 48, 15, 6, 22, 38, 15, 9, 25, 41, 15, 12, 28, 44];
 Buffer.from([...palette, ...palette]).copy(data, 0x500);
-data[0x523]=large?20:16;data[0x524]=large?52:44;
+data[0x523]=real?14:large||limit?20:16;data[0x524]=real?42:limit?40:large?52:44;
+data[0x525]=real||limit?1:0;data[0x526]=real?10:limit?20:large?32:28;
 for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
   const i = y * cols + x;
   const solid = stress ? (x === 0 || y === 0 || x === cols - 1 || y === rows - 1 || y === 12 && x % 9 !== 7) : x === 0 || y === 0 || x === cols - 1 || y === rows - 1 || (y % 6 === 5 && x % 7 !== 3);
@@ -37,7 +38,7 @@ for (let tile=0;tile<4;tile++) for(let y=0;y<8;y++){
   chr[3*4096+tile*16+y]=tile<2 ? 0x7e : (y%2 ? 0x3c : 0x7e);
   chr[3*4096+tile*16+y+8]=tile<2 ? 0x18 : 0x24;
 }
-const frames=Buffer.from([3,7,0,12,0,17,0,1,0,0,0,0,1,0,2,1,0,2,0,0,0,0,248,2,129,8]);
+const frames=Buffer.from([5,11,0,16,0,21,0,30,0,43,0,1,0,0,0,0,1,0,2,1,0,2,0,0,0,0,248,2,129,8,3,0,0,0,0,248,2,128,8,8,0,1,127,3,0,0,0,0,248,2,128,8,8,0,1,16]);
 const {packFrames}=require('./pack-frames');
 data[0x1600+1]=2;
 fs.writeFileSync(path.join(out, stem+'.chr'), chr);
