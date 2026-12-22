@@ -21,9 +21,8 @@
 
 # reset
 78                            # F001  sei
-D8                            # F002  cld
-A2 FF                         # F003  ldx #FF
-9A                            # F005  txs
+4C F0A5                       # F002  stop PPU, DMC, and mapper interrupts before banking
+EA                            # F005  padding
 A9 80 8D 5114                 # F006  PRG ROM bank 0 at 8000 (bit 7: ROM)
 A9 81 8D 5115                 # F00B  bank 1 at A000
 A9 82 8D 5116                 # F010  bank 2 at C000
@@ -33,11 +32,11 @@ A9 02 8D 5102                 # F01F  PRG-RAM write enable, part 1
 A9 01 8D 5103                 # F024  part 2
 A9 00 8D 5113                 # F029  PRG-RAM bank 0 at 6000
 8D 5101                       # F02E  CHR mode 0: one 8 KB bank
-8D 5127                       # F031  CHR bank 0
-8D 512B                       # F034  CHR bank 0 for the background in 8x16 mode
-8D 5105                       # F037  all four name tables are CIRAM page 0
-8D 2000                       # F03A  PPU: no NMI
-8D 2001                       # F03D  PPU: rendering off
+8D 5130                       # F031  clear high CHR bits before the bank writes
+8D 5127                       # F034  CHR bank 0
+8D 512B                       # F037  CHR bank 0 for the background in 8x16 mode
+8D 5105                       # F03A  all four name tables are CIRAM page 0
+8D 5010                       # F03D  MMC5 PCM write mode, no IRQ
 4C F2C2                       # F040  clear internal RAM before waiting for the PPU
 2C 2002                       # F043  wait1: bit 2002
 10 FB                         # F046  bpl wait1
@@ -93,7 +92,16 @@ B9 F0C0                       # F098  lda low,y
 B9 F0E0                       # F09D  lda high,y
 85 F3                         # F0A0  sta W+1
 6C 00F2                       # F0A2  jmp (W)
-00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00    # F0A5  padding
+# Reset prologue, in the unused space before the opcode table.
+A9 00                         # F0A5  lda #0
+8D 2000                       # F0A7  PPU: no NMI
+8D 2001                       # F0AA  PPU: rendering off
+A2 FF 9A D8                   # F0AD  ldx #FF; txs; cld
+8D 4010                       # F0B1  DMC IRQ and loop off
+8D 4015                       # F0B4  silence the APU and stop DMC reads
+8D 5204                       # F0B7  disable scanline IRQ
+8D 5200                       # F0BA  disable MMC5 vertical split
+4C F006                       # F0BD  set PRG and CHR banking
 
 # where the opcodes are: low bytes, then high bytes. Opcodes past the last are undefined
 00 09 19 29 37 44 47 54 59 6C 79 84 8F A3 B5 C7 FF 10 21 39 4F 65 7F 8A # F0C0  low
@@ -147,7 +155,7 @@ A9 B7 85 F0 A9 F2 85 F1 4C F092                         # F2AC  IP = F2B7; jmp d
 A9 F0 48 A9 FF 48 6C 00F0                               # F2B9  push F0FF, EXIT - 1; jmp (IP)
 # Clear the internal 2 KB before any Forth variable or mailbox is used.
 # No subroutine has been called yet, so clearing the stack page is safe.
-A9 00 A2 00                   # F2C2  lda #0; ldx #0
+8D 5015 AA                    # F2C2  A is zero from reset: silence MMC5 pulses; tax
 95 00 9D 0100 9D 0200 9D 0300 9D 0400 9D 0500 9D 0600 9D 0700 # F2C6  clear all eight pages
 E8 D0 E6                      # F2DD  inx; bne F2C6
 2C 2002 4C F043               # F2E0  clear vblank flag; wait for PPU warmup

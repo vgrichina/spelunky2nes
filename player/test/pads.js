@@ -18,9 +18,9 @@ const set=(name,v)=>{n.ram[sym[name]]=v;n.ram[sym[name]+1]=v>>8;};
 const get=name=>n.ram[sym[name]];
 set('PADMODE',1);
 let old=0,pressed=0,released=0,repeated=0,timers=new Uint8Array(8),samples=0;
-function check(pad,ack=false,unstable=false){
+function check(pad,ack=false,unstable=false,connected=true){
   if(ack){set('PAD_ACK',1);pressed=released=repeated=0;}
-  n.pad=pad;const before=strobes;n.frame();
+  n.pad=pad;n.padConnected=connected;pad=connected?pad:0;const before=strobes;n.frame();
   const press=unstable?0:pad&~old,release=unstable?0:old&~pad;
   let repeat=press;
   if(!unstable)for(let i=0;i<8;i++){
@@ -49,6 +49,20 @@ override=[0,0x40,0,0x40,0];
 assert.equal(check(0x40,false,true),5);
 check(0x40);
 check(0,true);
+// Opposite buttons retain their independent edges; the demo camera cancels
+// opposite movement. Unplugging a held controller produces one release.
+check(0x0f,true);
+check(0xff,false,false,false);
+for(let i=0;i<20;i++)check(0xff,false,false,false);
+check(0,true,false,true);
+set('TARGETX',128);set('TARGETY',128);
+for(let i=0;i<40;i++)n.frame();
+const x=n.ram[sym.TARGETX]|n.ram[sym.TARGETX+1]<<8,y=n.ram[sym.TARGETY]|n.ram[sym.TARGETY+1]<<8;
+assert.equal(x,128);assert.equal(y,128);set('PADMODE',0);n.pad=0x0f;
+for(let i=0;i<8;i++)n.frame();
+assert.equal(n.ram[sym.TARGETX]|n.ram[sym.TARGETX+1]<<8,x);
+assert.equal(n.ram[sym.TARGETY]|n.ram[sym.TARGETY+1]<<8,y);
+console.log('opposite directions preserve edges and cancel demo camera motion; disconnected pad reads zero');
 assert.equal(n.warnings.size,0);
 console.log(samples+' samples, all 256 button combinations, independent repeat, accumulated edges, 3-read recovery and 5-read bounded fallback passed');
 console.log('worst stable poll '+stableMax+' cycles, retry/fallback '+retryMax+' cycles');

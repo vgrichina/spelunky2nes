@@ -71,6 +71,7 @@
     let apuAt = 0;                   // CPU cycle the sound has reached
     const cycle = () => (dots - 4) / 3 | 0;                    // of the last access to the bus
     let base = 0;                    // cycles taken off by rebase()
+    let ppuWarmUntil = 0;            // absolute CPU cycle; optional cold/reset test
 
     // ---- 6502
     let a = 0, x = 0, y = 0, sp = 0xFD, pc = 0;
@@ -580,6 +581,7 @@
           return s;
         }
         if (addr === 0x4016) {
+          if (!nes.padConnected) return bus & 0xE0;
           if (strobe) pads = nes.pad;
           const bit = pads >> 7; pads = (pads << 1 | 1) & 255;
           return bus & 0xE0 | bit;
@@ -612,7 +614,9 @@
       if (addr < 0x4000) {
         runPpu(); due = 0;
         ppuBus = value;
-        switch (addr & 7) {
+        const reg = addr & 7;
+        if (ppuWarmUntil && cycle() + base < ppuWarmUntil && (reg === 0 || reg === 1 || reg === 5 || reg === 6)) return;
+        switch (reg) {
           case 0:
             lapse(dots);
             t = t & ~0xC00 | (value & 3) << 10; ctrl = value;
@@ -909,9 +913,24 @@
     }
 
     const nes = {
-      pad: 0, screen, ram, exram, oam, vram: ciram, prgRam: prg.subarray(romSize), palette: pal, warnings: said, setRate: hz => apu.setRate(hz), speed: k => apu.speed(k),
+      pad: 0, padConnected: true, screen, ram, exram, oam, vram: ciram, prgRam: prg.subarray(romSize), palette: pal, warnings: said, setRate: hz => apu.setRate(hz), speed: k => apu.speed(k),
       frame() { frameDone = false; while (!frameDone) instruction(); rebase(); },
       instruction,
+      // Soft reset leaves RAM, palette, OAM and the cartridge's current mappings in place.
+      // A front-loading NES also resets the PPU control and inhibits control writes briefly.
+      reset({cpuOnly = false} = {}) {
+        fi = 4; fd = 0; nmiWant = nmiPoll = irqNow = irqPoll = false; stuck = false; dma = -1;
+        if (!cpuOnly) {
+          ctrl = mask = 0; on = onNext = false; latch = false;
+          nmiLine = nmiBefore = false; pending = false; vDelay = wDelay = rDelay = 0; incNext = false;
+          ppuWarmUntil = cycle() + base + 29658;
+          pickSet(); due = 0;
+        }
+        rd(pc); rd(pc);
+        for (let i = 0; i < 3; i++) { rd(0x100 | sp); sp = sp - 1 & 255; }
+        const lo = rd(0xFFFC); pc = lo | rd(0xFFFD) << 8;
+        nmiWant = nmiPoll = irqNow = irqPoll = false;
+      },
       soundState() { runApu(); return apu.state(); },
       sound() { runApu(); return apu.take(); },
       get frames() { return frames; },
@@ -921,6 +940,28 @@
       get state() { return { pc, a, x, y, sp, p: flags(), line, dot, v, t, fineX, ctrl, mask, exMode, inFrame, lineCount, oamAddr, sec }; },
     };
 
+    // Deterministically exercise unspecified power-on contents. The hardware
+    // guarantees a ROM mapping for the reset vector; CPU/PPU phase is independent.
+    if (opt.powerOnSeed != null) {
+      let seed = opt.powerOnSeed >>> 0;
+      const byte = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed >>> 24; };
+      for (const memory of [ram, nes.prgRam, ciram, exram, oam, pal]) for (let i = 0; i < memory.length; i++) memory[i] = byte();
+      for (let i = 0; i < pal.length; i++) pal[i] &= 63;
+      for (let i = 2; i < oam.length; i += 4) oam[i] &= 0xE3;
+      a = byte(); x = byte(); y = byte(); sp = byte(); setFlags(byte() | 4);
+      v = byte() | (byte() & 0x7F) << 8; t = byte() | (byte() & 0x7F) << 8;
+      fineX = byte() & 7; oamAddr = byte(); latch = !!(byte() & 1); status = byte() & 0xE0;
+      prgMode = byte() & 3; chrMode = byte() & 3;
+      protect1 = byte() & 3; protect2 = byte() & 3; exMode = byte() & 3;
+      ntMap = byte(); fillTile = byte(); fillPal = byte() & 3; chrHigh = byte() & 3;
+      for (let i = 0; i < 4; i++) prgReg[i] = byte();
+      for (let i = 0; i < chrReg.length; i++) chrReg[i] = byte() | (byte() & 3) << 8;
+      mulA = byte(); mulB = byte(); irqLine = byte(); irqPending = !!(byte() & 1); irqOn = !!(byte() & 1);
+      if (irqPending && irqOn) irq |= 1;
+      mapPrg(); mapChr(); pickSet();
+      ppuWarmUntil = 29658;
+    }
+    if (opt.ppuPhase != null) dot = 340 - (opt.ppuPhase % 3);
     pc = prg[map[7] + 0x1FFC] | prg[map[7] + 0x1FFD] << 8;
     for (let i = 0; i < 8; i++) { if ((dots += 2) >= due) sync(); tock(); }
     setFrameIrq();

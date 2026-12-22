@@ -652,9 +652,12 @@ CODE PUT_ROW
   sta $2007
   .end
   ldy #31
-loop: lda ROWEX,y
+loop:
+  .rep 4
+  lda ROWEX,y
   sta (ROWADDR),y
   dey
+  .end
   bpl loop
   rts
 END-CODE
@@ -682,9 +685,12 @@ CODE PUT_ROW2
   sta $2007
   .end
   ldy #31
-loop: lda ROWEX2,y
+loop:
+  .rep 4
+  lda ROWEX2,y
   sta (ROWADDR),y
   dey
+  .end
   bpl loop
   rts
 END-CODE
@@ -1205,7 +1211,7 @@ hud: lda #0
   sta $2005
   lda #$A0
   sta $2000
-  lda #$18
+  lda #$08       \ HUD uses background only, including the very first visible line
   sta $2001
   lda #23
   sta $5203
@@ -1239,14 +1245,17 @@ CODE IRQ
   lda $5204
   lda IRQPHASE
   bne bottom
+  lda #$18       \ enable sprite output on line 23, before the timed scroll writes
+  sta $2001
   lda IRQHI
   and #$0F
   sta $2006
   lda IRQY
   sta $2005
-  ldx #6
+  ldx #4
 wait: dex
   bne wait
+  bit TEMP       \ compensate for the PPUMASK write in the split timing
   lda IRQX
   sta $2005
   lda IRQLO
@@ -1426,6 +1435,8 @@ preserve: lda STARTED
   sta $5105
   sta $5130
   sta $512B
+  sta $2003
+  bit $2002  \ reset the write latch before palette and nametable writes
   sta READY
   sta PEND
   sta FRAMES
@@ -1539,6 +1550,7 @@ loop: lda COLLEFT
   jsr SCROLL_REGS
   lda #1
   sta READY
+  sta OAMREADY  \ refresh OAM in the first vblank after the long forced blank
   lda #$A0
   sta STARTED
   sta $2000

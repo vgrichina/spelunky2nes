@@ -8,6 +8,8 @@ const usual=process.argv.includes('--usual'),itemCount=usual?2:8,firstItem=64-it
 const dir=path.resolve(__dirname,process.argv.includes('--work')?'../../build/engine/mixed-work':'../../build/engine/mixed'),rom=fs.readFileSync(path.join(dir,'mixed.nes'));
 const data=fs.readFileSync(path.join(dir,'stress-data.bin')),chr=fs.readFileSync(path.join(dir,'stress.chr'));
 const sym=Object.fromEntries(fs.readFileSync(path.join(dir,'mixed.sym'),'utf8').trim().split('\n').map(s=>[s.slice(5),parseInt(s,16)]));
+const rasterBurst=process.argv.includes('--raster-burst');
+const audit=rasterBurst||process.argv.includes('--raster')?require('./raster-audit').rasterAudit(sym):null;
 const bSym=Object.fromEntries(fs.readFileSync(path.join(dir,'motion.sym'),'utf8').trim().split('\n').map(s=>[s.slice(5),parseInt(s,16)]));
 const readWord=(m,a)=>m[a]|m[a+1]<<8;
 const get=(n,name)=>readWord(n.ram,sym[name]);
@@ -151,7 +153,8 @@ function comparePicture(m){
   }
   screenPixels+=61440;
 }
-n=initializeRam(createNes(rom,{watch:[...watches.keys()],onExec(pc){
+n=initializeRam(createNes(rom,{watch:[...watches.keys(),...(audit?.watch||[])],writes:audit?.writes,ppuPhase:process.env.RASTER_PHASE==null?undefined:+process.env.RASTER_PHASE,onWrite(addr,value){audit?.write(n,addr,value);},onExec(pc){
+  audit?.exec(n,pc);
   const w=watches.get(pc),raw=n.cycles;
   if(w.motion){if(n.ram[sym.MAPPER_BANK]===0x98){motionCalls++;itemWant=referenceItem(n,n.state.x);itemWant.start=raw-irqCycles;}return;}
   if(w.motionEnd){if(n.ram[sym.MAPPER_BANK]===0x98&&itemWant){const {slot,o,contact}=itemWant;for(const [key,lo] of [['x',2],['y',4],['vx',6],['vy',8]])assert.equal(signed(objectWord(n,slot,lo)),o[key]||0,'bank item '+slot+' '+key);assert.equal(n.state.a,contact,'bank item contact');const before=itemWant.prior,old=lastContacts.get(slot)||0;lastContacts.set(slot,contact);const bounce=(before.vx&&o.vx&&Math.sign(before.vx)!==Math.sign(o.vx))||(before.vy&&o.vy&&Math.sign(before.vy)!==Math.sign(o.vy));const category=!contact?'free':bounce?'bounce':old&contact?'sliding':'first contact';const near=n.ram[bSym.DYN_NEAR_COUNT]?'near block':'grid';const key=near+' '+category,r=itemStats[key]??={calls:0,total:0,peak:0};const span=raw-irqCycles-itemWant.start;r.calls++;r.total+=span;r.peak=Math.max(r.peak,span);itemChecks++;itemWant=null;}return;}
@@ -189,6 +192,18 @@ n=initializeRam(createNes(rom,{watch:[...watches.keys()],onExec(pc){
     active=true;parts={};starts={};pairRaw=raw;waitCpu=0;
     return;
   }
+  if(w.begin==='camera/dirty'&&rasterBurst&&!n.ram[sym.QCOUNT]){
+    if(get(n,'MIX_STEPS')===0){
+      // Exercise staging two rows and committing two columns with a full queue.
+      set(n,'TARGETX',Math.min(get(n,'MAXX'),get(n,'CAMX')+16));
+      set(n,'TARGETY',Math.min(get(n,'MAXY'),get(n,'CAMY')+16));
+    }
+    // Queue existing LOOK cells unchanged, exercising both dirty budgets with
+    // actual scrolling and audio while preserving the independent picture oracle.
+    const col=Math.min(33,(get(n,'CAMX')>>4)+2),row=Math.min(29,(get(n,'CAMY')>>4)+2);
+    for(let i=0;i<32;i++){n.ram[sym.QUEUE+2*i]=col+(i&7);n.ram[sym.QUEUE+2*i+1]=row+(i>>3);}
+    n.ram[sym.QHEAD]=n.ram[sym.QTAIL]=0;n.ram[sym.QCOUNT]=32;
+  }
   if(w.begin)starts[w.begin]=c;
   if(w.end==='draw'&&expectedSprites){compareOam(n,expectedSprites);expectedSprites=null;}
   if(w.end&&starts[w.end]!=null){
@@ -197,7 +212,8 @@ n=initializeRam(createNes(rom,{watch:[...watches.keys()],onExec(pc){
     delete starts[w.end];
   }
 },onFrame(m){if(m.ram[sym.FRAMES]||screenPixels)comparePicture(m);}}), 'random');
-for(let i=0;i<3;i++)n.frame();
+for(let i=0;i<20&&get(n,'MIX_START')!==65535;i++)n.frame();
+assert.equal(get(n,'MIX_START'),65535,'mixed fixture ready for terrain');
 // The terrain/LOOK art comes from the same geometric fixture as step.js.
 // Creature/item physics and sound are actual production routines.
 n.prgRam.set(data.subarray(0x600,0x600+42*34),0);
@@ -243,6 +259,7 @@ console.log('draw object profile:',Object.fromEntries(Object.entries(drawStats).
 console.log('draw paths:',Object.fromEntries(Object.entries(drawPaths).map(([k,v])=>[k,{calls:v.calls,sprites:v.sprites,mean:Math.round(v.total/v.calls),peak:v.max}])));
 console.log('item motion profile:',Object.fromEntries(Object.entries(itemStats).map(([k,v])=>[k,{calls:v.calls,mean:Math.round(v.total/v.calls),peak:Math.round(v.peak)}])));
 console.log('measured pair including actual interrupts: '+worst.cycles+' cycles; steady peak '+worstSteady.cycles+' cycles; '+late+' late pictures');
+if(audit)console.log('raster audit:',JSON.stringify(audit.summary()));
 const rgba=Buffer.alloc(256*240*4);
 n.screen.forEach((v,i)=>rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));
 fs.writeFileSync(path.join(dir,'mixed.png'),encodePng({w:256,h:240,data:rgba}));

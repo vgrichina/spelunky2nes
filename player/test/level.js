@@ -4,13 +4,23 @@ const fs = require('fs'), path = require('path');
 const createNes = require('../nes');
 const {initializeRam}=require('./ram-init');
 const { encodePng } = require('../../tools/png');
-const dir = path.resolve(__dirname, '../../build/engine/forth');
+const dir = path.resolve(process.env.LEVEL_DIR||path.resolve(__dirname, '../../build/engine/forth'));
 const rom = fs.readFileSync(path.join(dir, 'level.nes'));
 const chr = fs.readFileSync(path.join(dir, 'test.chr'));
 const data = fs.readFileSync(path.join(dir, 'test-data.bin'));
 const sym = Object.fromEntries(fs.readFileSync(path.join(dir, 'level.sym'), 'utf8').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
+const audit=process.argv.includes('--raster')?require('./raster-audit').rasterAudit(sym):null;
 let drawnLook;
-const nes = createNes(rom, { slow: process.argv.includes('--slow'), onVblank() { drawnLook = look.slice(); } });
+const powerSeed=process.env.POWER_SEED==null?undefined:+process.env.POWER_SEED;
+const poisonOam=process.env.POISON_OAM==='1';
+let poisoned=false;
+const nes = createNes(rom, { powerOnSeed:powerSeed,watch:[...(audit?.watch||[]),...(poisonOam?[sym.NMI]:[])],writes:audit?.writes,ppuPhase:process.env.RASTER_PHASE==null?undefined:+process.env.RASTER_PHASE,onExec(pc){
+  audit?.exec(nes,pc);
+  if(poisonOam&&!poisoned&&pc===sym.NMI&&nes.ram[sym.READY]&&!nes.ram[sym.FRAMES]){
+    // OAM DRAM can decay during the long, blanked initial map upload.
+    nes.oam.fill(248);nes.oam.set([47,0,3,176],0);poisoned=true;
+  }
+},onWrite(addr,value){audit?.write(nes,addr,value);},slow: process.argv.includes('--slow'), onVblank() { drawnLook = look.slice(); } });
 const word = name => nes.ram[sym[name]] | nes.ram[sym[name] + 1] << 8;
 const set = (name, value) => { nes.ram[sym[name]] = value; nes.ram[sym[name] + 1] = value >> 8; };
 const cols = 42, rows = 34;
@@ -54,8 +64,19 @@ function compare() {
   }
   checked += 61440; frames++;
 }
-initializeRam(nes);
-for (let i=0;i<20;i++) nes.frame();
+if(powerSeed==null)initializeRam(nes);
+let firstPicture=false;
+for (let i=0;i<20;i++) {
+  nes.frame();
+  if(!firstPicture&&nes.ram[sym.FRAMES]){
+    compare();firstPicture=true;
+    if(process.env.FIRST_ONLY==='1'){
+      console.log('first published picture matched',powerSeed,'phase',process.env.RASTER_PHASE,'after',i+1,'physical pictures');
+      process.exit(0);
+    }
+  }
+}
+assert(firstPicture,'first published picture never appeared');
 assert.equal(nes.warnings.size,0);
 assert.deepEqual(look, new Uint8Array(data.subarray(0xc00,0xc00+cols*rows)));
 set('PADMODE',1);
@@ -133,3 +154,5 @@ const rgba = Buffer.alloc(256*240*4);
 nes.screen.forEach((v,i) => rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));
 fs.writeFileSync(path.join(dir,'level.png'),encodePng({w:256,h:240,data:rgba}));
 console.log({places:places.length,checked,frames,moved,edits,late:nes.ram[sym.LATE]});
+
+if(audit)console.log('raster audit:',JSON.stringify(audit.summary()));
