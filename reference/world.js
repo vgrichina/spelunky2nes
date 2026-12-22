@@ -14,9 +14,9 @@ const near=(a,b,x,y=x)=>Math.abs(a.x-b.x)<=x&&Math.abs(a.y-b.y)<=y;
 const values={goldBar:500,goldBars:1000,goldNugget:500,goldChunk:100,
     emerald:200,sapphire:400,ruby:400,emeraldBig:800,sapphireBig:1200,rubyBig:1600,diamond:5000};
 const supplies={bombBag:['bombs',3],bombBox:['bombs',12],ropePile:['ropes',3]};
-// Pixel bounds measured from the supplied ten explosion PNG frames.
-const explosionBounds=[[-13,-12,25,24],[-19,-19,38,38],[-19,-21,39,41],[-24,-21,48,43],
-    [-17,-15,34,28],[-19,-19,38,40],[-22,-21,42,40],[-22,-16,43,33],[-16,-19,32,35],[-12,-22,26,40]];
+// H8a2: three increasing hit bounds drawn from the measured frame bounds.
+// The last is the envelope of all ten frames. Animation remains ten frames.
+const explosionBounds=[[-13,-12,25,24],[-19,-19,38,38],[-24,-22,48,44]];
 const gem=['emerald','sapphire','ruby'];
 const crateOdds=[[500,'jetpack'],[200,'capePickup'],[100,'shotgun'],[100,'mattock'],
     [100,'teleporter'],[90,'gloves'],[90,'spectacles'],[80,'webCannon'],[80,'pistol'],
@@ -66,7 +66,8 @@ function createWorld(level=1,seed=1,options={}){
     const objects=[],roll=rng(seed,level);
     // Advance through generation rolls so gameplay continues the same random stream.
     for(let i=0;i<(data.rolls||0);i++)roll(1);
-    let nextId=1,previousPad=0;
+    let nextId=1,previousPad=0,blastBudget=2,debrisBudget=4;
+    const debris=[];
     const progress=options.progress||options.state||{};
     const area=Math.min(4,(level-1)>>2),goldCells=new Uint8Array(kind.length);
     for(const o of data.objects||[])if(o.o==='oBrick'&&(o.sprite==='sBrickGold'||o.sprite==='sBrickGoldBig')){
@@ -199,6 +200,13 @@ function createWorld(level=1,seed=1,options={}){
     function spawnLoot(type,x,y,vx=0,vy=0){
         return spawn(type,x,y,{vx:F(vx),vy:F(vy),category:values[type]?'treasure':'item'});
     }
+    function scatterDebris(type,x,y,vx,vy){
+        debris.push([type,x,y,vx,vy]);
+        flushDebris();
+    }
+    function flushDebris(){
+        while(debrisBudget&&debris.length){debrisBudget--;spawnLoot(...debris.shift());}
+    }
     function scatter(type,o){return spawnLoot(type,o.x,o.y,roll(4)-roll(4),-2);}
     function openChest(o){
         if(o.open)return;
@@ -252,22 +260,32 @@ function createWorld(level=1,seed=1,options={}){
         const gold=goldCells[i];goldCells[i]=0;
         if(gold){
             // oBrick destroy: three chunks; large gold also yields a nugget.
-            for(let j=0;j<(gold===2?4:3);j++)spawnLoot(j===3?'goldNugget':'goldChunk',
+            for(let j=0;j<(gold===2?4:3);j++)scatterDebris(j===3?'goldNugget':'goldChunk',
                 c*16+8+roll(5)-roll(5),r*16+8+roll(5)-roll(5),roll(4)-roll(4),2+roll(3));
         }
         if(kind[i-cols]===KIND.spikes)setKind(c,r-1,KIND.empty);
     }
     function blast(o){
-        // oExplosion.gml:110-143, expanding frame bounds (25x24 to 48x43).
-        const [dx,dy,w,ht]=explosionBounds[o.frame];
-        const b={x:o.x+dx,y:o.y+dy,w,h:ht};
+        // Terrain: one pass through the final envelope, closest row first,
+        // upper row on ties and columns left to right. Four candidates per tick.
+        if(!o.terrain){
+            const [dx,dy,w,ht]=explosionBounds[2],rowsInBlast=[];
+            for(let r=Math.max(0,(o.y+dy)>>4);r<=Math.min(rows-1,(o.y+dy+ht-1)>>4);r++)rowsInBlast.push(r);
+            const centre=o.y>>4;
+            rowsInBlast.sort((a,b)=>Math.abs(a-centre)-Math.abs(b-centre)||a-b);
+            o.terrain=[];o.terrainCursor=0;
+            for(const r of rowsInBlast)for(let c=Math.max(0,(o.x+dx)>>4);c<=Math.min(cols-1,(o.x+dx+w-1)>>4);c++)o.terrain.push([c,r]);
+        }
         if(awake(o)){
-            for(let r=b.y>>4;r<=(b.y+b.h-1)>>4;r++)for(let c=b.x>>4;c<=(b.x+b.w-1)>>4;c++){
-                if(c<0||c>=cols||r<0||r>=rows)continue;
+            for(let i=0;i<4&&o.terrainCursor<o.terrain.length;i++){
+                const [c,r]=o.terrain[o.terrainCursor++];
                 if(map.flags(c,r)&WEB)setKind(c,r,KIND.empty);
                 breakCell(c,r);
             }
         }
+        if(o.frame%3!==0||o.frame>6){if(++o.frame>=10)remove(o);return;}
+        const [dx,dy,w,ht]=explosionBounds[o.frame/3];
+        const b={x:o.x+dx,y:o.y+dy,w,h:ht};
         for(const p of objects.slice()){
             if(p===o||p.dead||o.hit.has(p.id)||!overlaps(bounds(p),b))continue;
             o.hit.add(p.id);
@@ -457,7 +475,7 @@ function createWorld(level=1,seed=1,options={}){
         const x=o.x+(o.facing>0?16:-1),y=o.y+8;
         const gap=H.gap(map,x,y,1,1,'x',o.facing*95).distance+1;
         const beam={x:o.facing>0?x:x-gap+1,y:o.y,w:gap,h:16};
-        const trigger=[h,...objects].some(p=>p!==o&&!p.dead&&(p.vx||p.vy)&&overlaps(bounds(p),beam));
+        const trigger=[h,...objects].some(p=>p!==o&&!p.dead&&p.type!=='sight'&&(p.vx||p.vy)&&overlaps(bounds(p),beam));
         if(trigger){
             o.fired=true;spawn('arrow',o.x+(o.facing>0?18:-2),o.y+4,{vx:F(o.facing*8)});
         }
@@ -645,7 +663,7 @@ function createWorld(level=1,seed=1,options={}){
             if(target){o.x=target.x+o.attachX;o.y=target.y+o.attachY;}
             else o.attachedId=0;
         }
-        if(o.type==='explosion'){blast(o);return;}
+        if(o.type==='explosion'){if(blastBudget>0){blastBudget--;blast(o);}return;}
         if((o.type==='bomb'||o.type==='arrow')&&o.fuse!==undefined&&--o.fuse<=0){detonate(o);return;}
         if(C.has(o.type)){C.step(o,world);return;}
         if(o.held){
@@ -752,6 +770,7 @@ function createWorld(level=1,seed=1,options={}){
         if(pressed&START)world.paused=!world.paused;
         if(world.paused||world.exited)return world;
         world.time++;world.changes.length=0;if(world.messageTimer>0)world.messageTimer--;
+        blastBudget=2;debrisBudget=4;flushDebris();
         if(world.weaponCooldown>0)world.weaponCooldown--;
         if(level>1&&!h.dead&&!world.equipment.crown){
             if(world.time>3600)world.ghostWarning=true;

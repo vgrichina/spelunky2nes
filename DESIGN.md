@@ -306,3 +306,7 @@ Decided 2026-12-22: mines first; publish in full.
 | smooth edge of light in dark levels | colours are per 8x8 cell |
 | the 8 px at the left edge of the playfield are black, 248 px remain | the per-cell colour table holds 32 columns, a scrolled picture needs 33 |
 | 1 changed cell a frame gets drawn (a big blast appears over several frames) | time in vblank; to be measured in E3 and improved if it shows |
+| a blast breaks at most 4 cells a step, two blasts work at once, further ones wait their turn | a chain of blasts took up to 109,907 cycles, a step has 59,560; now 25,263 at most |
+| a blast's reach grows in three stages instead of ten; at most 4 pieces of rubble appear a step | the same |
+| light moves in steps of 8 pixels and may trail a falling hero a little (in work) | exact circles cost up to 60,308 cycles a step |
+| after a late step, creatures more than 8 blocks away think every second step (in work) | keeps the game from slowing down |

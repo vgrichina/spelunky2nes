@@ -30,6 +30,26 @@ test('bomb fuse and breakable terrain',()=>{
     tick(w,10);assert.ok(w.kind.filter(k=>k===KIND.brick).length<before);
     assert.equal(w.kind[0],KIND.border);
 });
+test('blast scheduler bounds terrain and advances only two explosions',()=>{
+    const w=fresh();for(const o of w.objects.slice())w.remove(o);
+    for(let c=5;c<=16;c++)for(let r=5;r<=8;r++)w.setKind(c,r,KIND.brick);
+    for(const x of [104,168,232])w.detonate(w.spawn('bomb',x,112));
+    const blasts=w.objects.filter(o=>o.type==='explosion');
+    for(let i=0;i<10;i++){
+        const cursors=blasts.map(o=>o.terrainCursor||0);w.step();
+        assert.ok(blasts.every((o,k)=>(o.terrainCursor||0)-cursors[k]<=4));
+        assert.equal(blasts[2].frame,0);
+    }
+    assert.equal(blasts[0].dead,true);assert.equal(blasts[1].dead,true);
+    w.step();assert.equal(blasts[2].frame,1);
+    assert.equal(blasts[0].terrain[0][1],112>>4);
+});
+test('gold brick debris is queued without losing loot',()=>{
+    const w=fresh();for(const o of w.objects.slice())w.remove(o);
+    for(const c of [20,21]){w.setKind(c,8,KIND.brick);w.goldCells[8*w.cols+c]=2;w.breakCell(c,8);}
+    const loot=()=>w.objects.filter(o=>!o.dead&&(o.type==='goldChunk'||o.type==='goldNugget'));
+    assert.equal(loot().length,4);w.step();assert.equal(loot().length,8);
+});
 test('rope rises and grows',()=>{
     const w=fresh();at(w,72,152);w.step(SELECT|A);assert.equal(w.ropes,3);
     tick(w,60);assert.ok(w.map.ropes.length>0);assert.ok(w.map.ropes.length<=16);
@@ -48,6 +68,12 @@ test('arrow trigger and single fire',()=>{
     at(w,trap.x-30,trap.y+8);w.hero.vx=H.math.scalar(3);
     w.step(RIGHT);assert.ok(trap.fired);tick(w,5,RIGHT);
     assert.ok(w.objects.filter(o=>o.type==='arrow').length<=1);
+});
+test('arrow trap ignores an enemy sight particle',()=>{
+    const w=fresh(),trap=w.objects.find(o=>o.type==='arrowTrap');
+    for(const o of w.objects.slice())if(o!==trap)w.remove(o);
+    w.spawn('sight',trap.x-20,trap.y,{vx:H.math.scalar(10)});
+    w.step();assert.equal(trap.fired,false);
 });
 test('spikes require descent',()=>{
     const w=fresh();at(w,19*16+8,13*16-7);w.hero.state=H.STATE.FALLING;

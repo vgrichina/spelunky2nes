@@ -212,9 +212,9 @@ function step(o,w){
     }
     const margin=giant(o)?32:20,far=giant(o)?0:4;
     o.active=o.x>w.viewX-margin&&o.x<w.viewX+320+far&&o.y>w.viewY-margin&&o.y<w.viewY+240+far;
+    if(o.type==='sight'){sight(o,w);return;}
     if(!o.active&&!o.held)return;
     if(o.type==='damsel'&&o.status===4){if(--o.counter<=0)w.remove(o);return;}
-    if(o.type==='sight'){sight(o,w);return;}
     if(o.type==='bullet'||o.type==='webBall'){
         const before=box(o);
         const c=motion(o,w,o.type==='bullet'?0:F(0.2),o.type==='bullet'?F(10):F(6));

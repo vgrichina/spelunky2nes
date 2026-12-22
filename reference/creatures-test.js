@@ -69,6 +69,11 @@ test('caveman sight group attack and wall reversal',()=>{
     o.x=130;o.y=144;o.vx=0;o.facing=1;w.setKind(9,9,KIND.brick);w.step();
     assert.equal(o.facing,-1);
 });
+test('enemy sight moves outside the view and expires',()=>{
+    const w=fresh(),s=w.spawn('sight',400,80,{vx:F(10)});
+    w.step();assert.equal(s.active,false);assert.equal(s.x,410);
+    tick(w,13);assert.equal(s.dead,true);
+});
 test('fake bones awaken skeleton, walk and turn at wall',()=>{
     const w=fresh();at(w,140,152);w.spawn('fakeBones',112,144);tick(w,22);
     const o=w.objects.find(o=>o.type==='skeleton');assert.ok(o);

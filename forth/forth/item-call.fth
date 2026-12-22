@@ -1,0 +1,276 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+\ Fixed-side entry points for the item gameplay bank at C000 (bank 18).
+HEX
+CODE IG_BANK
+  sta MAPPER_BANK
+  sta $5116
+  rts
+END-CODE
+\ Allocate and initialize an ordinary item slot without using item scratch.
+\ The public entry increments the wake epoch; the dispatcher registers its
+\ own synchronous creations immediately.
+CODE IG_ALLOC_NATIVE ( type x y vx vy -- slot|-1 )
+  stx XS
+  lda 8,x
+  beq fail
+  jsr ALLOC_OBJ
+  cmp #$FF
+  beq fail
+  tax
+  ldy XS
+  lda 6,y
+  sta OXL,x
+  lda 7,y
+  sta OXH,x
+  lda 4,y
+  sta OYL,x
+  lda 5,y
+  sta OYH,x
+  lda 2,y
+  sta OVXL,x
+  lda 3,y
+  sta OVXH,x
+  lda 0,y
+  sta OVYL,x
+  lda 1,y
+  sta OVYH,x
+  lda #8
+  sta OWIDTH,x
+  sta OHEIGHT,x
+  txa
+  ldy #0
+  beq result
+fail: lda #$FF
+  tay
+result: ldx XS
+  .rep 8
+  inx
+  .end
+  sta 0,x
+  sty 1,x
+  rts
+END-CODE
+CODE ITEM-GAME-SPAWN ( type x y vx vy -- slot|-1 )
+  jsr IG_ALLOC_NATIVE
+  lda 1,x
+  bmi done
+  inc ITEM_EPOCH
+done: rts
+END-CODE
+CODE ITEM-GAME-INIT
+  lda MAPPER_BANK
+  pha
+  lda #$92
+  jsr IG_BANK
+  jsr $DFFA
+  pla
+  jmp IG_BANK
+END-CODE
+CODE ITEM-GAME-STEP ( pad -- ) \ after HERO-STEP and FOLLOW
+  lda MAPPER_BANK
+  pha
+  lda #$92
+  jsr IG_BANK
+  jsr $DFFD
+  pla
+  jmp IG_BANK
+END-CODE
+\ Engine primitives that inspect the KIND/LOOK data bank must switch from
+\ fixed code, so their return address never points into the wrong bank.
+VARIABLE IG_SAVED_BANK
+CODE IG_RESTORE
+  lda IG_SAVED_BANK
+  jmp IG_BANK
+END-CODE
+: IG-DATA MAPPER_BANK C@ IG_SAVED_BANK C! SELECT_DATA ;
+: IG-EDIT IG-DATA CHANGE-CELL IG_RESTORE ;
+: IG-PICK IG-DATA ITEM-PICKUP IG_RESTORE ;
+: IG-LAUNCH IG-DATA ITEM-LAUNCH IG_RESTORE ;
+CODE IG-FREE ( slot -- ok ) \ native form of OBJECT-TRY-FREE, using REST_REMOVE_SLOT
+  stx XS
+  lda 0,x
+  cmp #64
+  bcs fail
+  tax
+  lda OTYPE,x
+  beq fail
+  lda OFL,x
+  and #4
+  beq free
+  lda MAPPER_BANK
+  pha
+  jsr SELECT_DATA
+  jsr REST_REMOVE_SLOT
+  pla
+  jsr IG_BANK
+  bcc fail
+free: lda #0
+  sta OTYPE,x
+  lda #$FF
+  bne result
+fail: lda #0
+result: ldx XS
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+: IG-REST IG-DATA ITEM-REST IG_RESTORE ;
+: IG-REST-LOOK IG-DATA REST-LOOK IG_RESTORE ;
+: IG-WAKE-OVERLAY IG-DATA WAKE-OBJECT? IG_RESTORE ;
+: IG-WAKE-SUPPORT IG-DATA WAKE-REST IG_RESTORE ;
+CODE IG_MOVE_NATIVE \ X=slot, return contact bits, preserve the calling bank
+  lda MAPPER_BANK
+  pha
+  jsr SELECT_DATA
+  jsr ITEM_MOTION
+  pla
+  jsr IG_BANK
+  lda ITEM_CONTACT
+  rts
+END-CODE
+CODE IG_SPECIAL_NATIVE ( reason -- ) \ bank 18 common loop -> bank 19 events
+  lda #$93
+  jsr IG_BANK
+  jsr $DFF7
+  lda #$92
+  jmp IG_BANK
+END-CODE
+CODE IG_ACTION_NATIVE
+  lda #$93
+  jsr IG_BANK
+  jsr $DFFA
+  lda #$92
+  jmp IG_BANK
+END-CODE
+CODE IG_POST_NATIVE
+  lda #$93
+  jsr IG_BANK
+  jsr $DFFD
+  lda #$92
+  jmp IG_BANK
+END-CODE
+CODE IG-POINT ( x y -- solid )
+  stx XS
+  lda MAPPER_BANK
+  pha
+  jsr SELECT_DATA
+  lda 2,x
+  ldy 3,x
+  jsr PIXEL_CELL
+  sta IG_R
+  lda 0,x
+  ldy 1,x
+  jsr PIXEL_CELL
+  tay
+  lda IG_R
+  jsr SOLID_AT
+  bne hit
+  lda H_BLOCKCOUNT
+  beq clear
+  sta IG_R+1
+  ldx #0
+block: ldy XS
+  lda 2,y
+  sec
+  sbc H_BLOCKS,x
+  sta IG_R
+  lda 3,y
+  sbc H_BLOCKS+1,x
+  bne next
+  lda IG_R
+  cmp #16
+  bcs next
+  lda 0,y
+  sec
+  sbc H_BLOCKS+2,x
+  sta IG_R
+  lda 1,y
+  sbc H_BLOCKS+3,x
+  bne next
+  lda IG_R
+  cmp #16
+  bcc hit
+next: inx
+  inx
+  inx
+  inx
+  dec IG_R+1
+  bne block
+clear: lda #0
+  beq result
+hit: lda #1
+result: sta IG_R
+  pla
+  jsr IG_BANK
+  ldx XS
+  inx
+  inx
+  lda IG_R
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+CODE IG-ROUND-PIXELS ( velocity -- pixels )
+  lda 0,x
+  clc
+  adc #128
+  lda 1,x
+  adc #0
+  sta 0,x
+  ldy #0
+  cmp #0
+  bpl done
+  dey
+done: sty 1,x
+  rts
+END-CODE
+CODE IG_BOX_HERO \ BOX/SIZE, no bank switch
+  lda H_X
+  sec
+  sbc H_HALF
+  sta BOX
+  lda H_X+1
+  sbc #0
+  sta BOX+1
+  lda H_Y
+  sec
+  sbc H_TOP
+  sta BOX+2
+  lda H_Y+1
+  sbc #0
+  sta BOX+3
+  lda H_HALF
+  asl a
+  sta BOXSIZE
+  lda H_TOP
+  clc
+  adc #8
+  sta BOXSIZE+2
+  lda #0
+  sta BOXSIZE+1
+  sta BOXSIZE+3
+  rts
+END-CODE
+CODE IG-HERO-OVERLAP? ( -- f ) \ caller BOX2/SIZE2
+  stx XS
+  jsr IG_BOX_HERO
+  jsr BOX_TOUCH
+  ldx XS
+  dex
+  dex
+  cmp #0
+  beq done
+  lda #$FF
+done: sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE IG_UPDATE_VIEW
+  stx XS
+  jsr VIEW_BOUNDS
+  ldx XS
+  rts
+END-CODE
+DECIMAL
