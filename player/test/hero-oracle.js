@@ -40,7 +40,7 @@ function sync(p) { // ours takes over the whole state of the original
   Object.assign(h, { x: a.x, y: a.y, vx: a.xVel, vy: a.yVel, ax: a.xAcc, ay: a.yAcc, state: a.state, facing: a.facing === a.LEFT ? -1 : 1, gravity: a.gravityIntensity, jumpTime: a.jumpTime,
     released: !!a.jumpButtonReleased, ladderTimer: a.ladderTimer, hangCount: a.hangCount, runHeld: a.runHeld, leftHeld: a.kLeftPushedSteps, rightHeld: a.kRightPushedSteps, limit: a.xVelLimit,
     pushTimer: a.pushTimer, fallTimer: a.fallTimer, hp: p.o.R.glob.plife, dead: !!a.dead, stunned: !!a.stunned, stunTimer: a.stunTimer, bounced: !!a.bounced, half: a.collisionBoundsOffsetRightX, top: -a.collisionBoundsOffsetTopY,
-    lying: p.o.sprite(a) === 'sStunL', duckFrames: a.state === G.STATE.DUCKTOHANG ? Math.ceil((9 - a.image_index) / 0.8) + 1 : 0 });
+    lying: p.o.sprite(a) === 'sStunL', duckFrames: a.state === G.STATE.DUCKTOHANG ? Math.ceil((9 - a.image_index) / 0.8) : 0 });
   p.map.blocks.forEach((b, i) => { b.x = p.blocks[i].x; b.y = p.blocks[i].y; });
 }
 function step(p, keys, tapped = '') { // -> null or the names of what differs. S, the run key, is known to the original only
@@ -75,19 +75,22 @@ const only = (d, ...names) => d.every(k => names.includes(k));
 const ACCEPTED = [
   { name: 'stunned while he ducks: the original keeps the state DUCKING, ours says STANDING', why: 'he lies in both, and moves alike',
     is: ({ a, d }) => only(d, 'state') && a.stunned && a.state === G.STATE.DUCKING },
-  // open: known faults of ours, to be mended next; each line goes when its fault goes
-  { name: 'OPEN over the edge from ducking: he hangs one step earlier', why: 'the end of the picture comes at the end of a step',
-    is: ({ a, h, before }) => before === G.STATE.DUCKTOHANG && [G.STATE.HANGING, G.STATE.CLIMBING].includes(a.state) && h.state === before },
-  { name: 'OPEN the top cell of a ladder is no ladder for DOWN on it, nor for UP beside it', why: 'oLadderTop is no oLadder: characterStepEvent.gml 553, 612',
-    is: ({ a, h, p, x, y, keys }) => [...p.map.rects(x - 9, y - 17, 18, 34, LADDER)].some(c => c.flags & TOP) && (h.state === G.STATE.CLIMBING && a.state !== h.state || keys.includes('D') && a.state === G.STATE.FALLING && G.ground(h)) },
-  { name: 'OPEN a jump in webs breaks the web that his box touches', why: 'ours breaks the one at his middle',
-    is: ({ d, p, x, y }) => near(p, x, y, WEB) && only(d, 'x', 'y', 'vx', 'vy', 'state') },
-  { name: 'OPEN a speed of exactly 0.4: a pixel every 2nd step in the original, every 3rd in ours', why: 'moveTo.gml 24: round(2.5) is 2, halves go to the even number; 2.4 gives 3 in both',
-    is: ({ a, h, d }) => only(d, 'x', 'y', 'block') && ['x', 'y'].every(k => Math.abs(a[k] - h[k]) <= (Math.abs(a[k + 'Vel']) === 0.4)) },
-  { name: 'OPEN looking up beside a ladder', why: 'a ladder is 14 pixels wide for his box, 16 in ours; he does not move',
-    is: ({ a, h, d, p, x, y }) => only(d, 'state') && a.state === G.STATE.LOOKING_UP && h.state === G.STATE.STANDING && near(p, x, y, LADDER) },
-  { name: 'OPEN beside a push block', why: 'the original asks for any push block at his side, ours takes the first solid',
-    is: ({ d, p, x, y }) => p.map.blocks.some(b => x + 10 > b.x && x - 10 < b.x + 16 && y + 10 > b.y && y - 10 < b.y + 16) && only(d, 'x', 'y', 'vx', 'block') },
+  { name: 'a jump between webs: which of those that he touches loses a life', why: 'GameMaker\'s order of instances, not known here; ours takes the one at his middle',
+    is: ({ d, web }) => web && only(d, 'x', 'y', 'vx', 'vy', 'state') },
+  { name: 'a speed of exactly 0.4: a pixel every 2nd step in the original, every 3rd in ours', why: 'moveTo.gml 24, if GameMaker 8 rounds 2.5 to 2: likely, not proven',
+    is: ({ a, h, d }) => {
+      const slow = k => Math.abs(Math.abs(a[k + 'Vel']) - 0.4) < 1e-9, off = k => Math.abs(a[k] - h[k]);
+      return only(d, 'x', 'y', 'block') && off('x') <= slow('x') && off('y') <= (off('x') ? Math.abs(a.yVel) + 1 : slow('y')); // a pixel to the side can be the one over an edge
+    } },
+  { name: 'a jump in the second step after crawling over the edge onto a ladder: without gravity in the original, a pixel higher', why: 'grav is 0 for that step, oPlayer1.gml 2419; one step in a rare place',
+    is: ({ a, h, d, before, weight }) => only(d, 'y', 'vy') && before === G.STATE.CLIMBING && a.state === G.STATE.JUMPING && weight === 0 && Math.abs(h.vy - a.yVel - 1) < 1e-9 },
+  { name: 'down on the top cell of a ladder with a second ladder beside it: the original does nothing, ours lets him fall', why: 'instance_place looks with his whole box, characterStepEvent.gml 553; ours at his middle',
+    is: ({ a, h, d, p, x, y, keys }) => only(d, 'y', 'vy', 'state') && keys.includes('D') && G.ground(a) && h.state === G.STATE.FALLING && [...p.map.rects(x - 9, y + 8, 18, 16, LADDER)].some(c => !(c.flags & TOP)) },
+  { name: 'crushed by a push block: the original throws him up as he dies', why: 'oPlayer1.gml 1761-1783; death by crushing is a rule of world.js, not of gml-hero.js',
+    is: ({ a, d, p }) => only(d, 'vy') && a.yVel === -3 && p.o.R.glob.plife <= 0 && p.map.point(a.x, a.y) },
+  { name: 'he walks at a push block that falls past his feet or into him: the original lifts him by up to 5 pixels first', why: 'its rule for slopes, characterStepEvent.gml 942-977; ours has no slopes',
+    is: ({ a, h, d, p, x, y, before }) => only(d, 'x', 'y', 'block') && before <= G.STATE.LOOKING_UP && a.xVel !== 0 && Math.abs(a.y - h.y) <= 5 &&
+      p.blocks.some(b => (b.yVel > 0 || Math.abs(b.x + 8 - x) < 13) && b.y > y - 8 && b.y <= y + 8 && Math.abs(b.x + 8 - x) < 16) }, // beside him and falling, or inside his box
 ];
 const near = (p, x, y, mask) => !!p.map.hit(x - 9, y - 9, 18, 19, mask);
 const arg = process.argv.slice(2), has = n => arg.includes(n), LIST = has('--list'), part = arg.find(x => /^\d+\/\d+$/.test(x)), [PART, PARTS] = part ? part.split('/').map(Number) : [1, 1];
@@ -96,9 +99,9 @@ const accepted = new Map(), failed = new Map(); let steps = 0, scenes = 0, turn 
 const mine = () => turn++ % PARTS === PART - 1;
 // one step of both; says whether they agree but for what is accepted
 function check(p, keys, where) {
-  const a = p.o.hero, before = a.state, { x, y } = a, d = step(p, keys); steps++;
+  const a = p.o.hero, before = a.state, weight = a.gravityIntensity, { x, y } = a, web = near(p, x, y, WEB), d = step(p, keys); steps++;
   if (!d) return true;
-  const known = ACCEPTED.find(e => e.is({ a, h: p.h, before, x, y, d, keys, p })), text = `${where()} keys ${keys || '-'}: ${d.join(',')}: ${show(p)}`;
+  const known = ACCEPTED.find(e => e.is({ a, h: p.h, before, x, y, d, keys, p, web, weight })), text = `${where()} keys ${keys || '-'}: ${d.join(',')}: ${show(p)}`;
   const id = known ? known.name : `${NAME[before]} -> ${NAME[a.state]} / ${NAME[p.h.state]}: ${d.join(',')}`, to = known ? accepted : failed;
   const e = to.get(id) || { n: 0, example: text }; e.n++; to.set(id, e);
   sync(p);

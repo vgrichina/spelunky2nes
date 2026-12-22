@@ -40,9 +40,16 @@ HEX
 7209 CONSTANT IG_COST
 720A CONSTANT IG_VOID
 71F7 CONSTANT IG_LADY
+7FE0 CONSTANT IG_ATTACK     \ what he swings: 0 the whip, 1 a machete, 2 a mattock; + 1: steps since the press
+7FE2 CONSTANT IG_BOW        \ 1: he draws the bow; + 1: steps until the bomb at the arrow goes off, 0 = there is none
+7FE4 CONSTANT IG_STRENGTH   \ of the bow, 8.8
+7FE6 CONSTANT IG_ARROWS     \ the game keeps them from level to level, like bombs
+7FE8 CONSTANT IG_COOL       \ steps until he can shoot again
+7FE9 CONSTANT ARMS_AT       \ scratch, 4 bytes
 68D8 CONSTANT IG_CREATURES
 6830 CONSTANT IG_CORDER
 VARIABLE SHOP_GOODS        \ 1: things with prices may be there; + 1: what SHOP_ANGER says
+\ --- weapons, see item-arms.fth, bank 28 ---
 CODE IG_UNREST \ X = slot: out of the background, if it is there. Carry clear: not possible now
   lda MAPPER_BANK
   pha
@@ -137,6 +144,16 @@ END-CODE
 CODE SHOP-INIT
   ldy #$DE
   jmp IG_SHOP_CALL
+END-CODE
+CODE ARMS-USE ( -- ) \ B is pressed, a weapon is in his hands
+  ldy #$F9
+  lda #$9C
+  jmp IG_FAR
+END-CODE
+CODE BOW-FIRE ( -- ) \ if he draws it
+  ldy #$F6
+  lda #$9C
+  jmp IG_FAR
 END-CODE
 CODE ITEM-GAME-INIT
   lda MAPPER_BANK

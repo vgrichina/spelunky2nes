@@ -20,7 +20,9 @@ save: sta 0,x
 END-CODE
 CODE H_WHIP_ACTIVE_BOX ( -- [x y w h] flag )
   lda H_WHIPPING
-  beq no
+  beq off
+  lda IG_ATTACK          \ machete and mattock: item-arms.fth
+  bne off
   lda H_WHIPTIMER
   beq finish
   sec
@@ -47,6 +49,8 @@ side: bmi left
   beq box
 left: lda #232
   ldy #255
+  bne box
+off: jmp no
 box:
   clc
   adc H_X

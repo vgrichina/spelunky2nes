@@ -212,15 +212,71 @@ test('pistol and shotgun retain weapon, fire one or six bullets and cool down',(
         w.step(0);w.step(B);assert.equal(w.weaponCooldown,cooldown-2);assert.equal(w.objects.filter(o=>o.type==='bullet').length,count);
     }
 });
-test('mattock breaks wall at the hit phase and machete damages',()=>{
-    let w=fresh();at(w,48,152);w.spawn('mattock',48,152);w.step(DOWN|B);w.step(0);w.setKind(4,9,KIND.brick);
-    w.step(B);tick(w,30);assert.equal(w.kind[9*w.cols+4],KIND.brick);w.step();assert.equal(w.kind[9*w.cols+4],KIND.empty);
-    w=fresh();take(w,'machete');const d=w.spawn('damsel',56,152,{status:5});w.step(B);tick(w,6);assert.ok(d.hp<4);
+test('machete: back in steps 1-3, over his head and before him in 5-10, each step a blow',()=>{
+    // One creature at a time stands still in the way: which steps of the swing take life from it.
+    const steps=(x,y,facing=1,type='machete')=>{
+        const w=fresh();take(w,type);at(w,200,152);w.hero.facing=facing;const out=[];
+        const d=w.spawn('snake',192+x,144+y,{hp:100});
+        for(let i=0;i<14;i++){Object.assign(d,{x:192+x,y:144+y,hp:100});w.hero.invincible=9;w.step(i?0:B);if(d.hp<100)out.push(i);assert.equal(w.hero.whipping,i<(type==='mattock'?11:10));assert.equal(w.hero.whipTimer,Math.max(0,Math.min(10,(type==='mattock'?11:10)-i)));}
+        return out.join();
+    };
+    assert.equal(steps(-20,0),'1,2,3');assert.equal(steps(20,0,-1),'1,2,3');
+    assert.equal(steps(22,0),'7,10');assert.equal(steps(-22,0,-1),'7,10');
+    assert.equal(steps(0,-26),'5,6,8,9');
+    assert.equal(steps(-20,0,1,'mattock'),'1,2,3');assert.equal(steps(20,0,1,'mattock'),'5,6,7,8,9,10,11');
 });
-test('bow grants six arrows, charges on hold and launches a bomb arrow',()=>{
-    const w=fresh();take(w,'bow');assert.equal(w.arrows,6);w.step(B);tick(w,10,B);assert.equal(w.bowArmed,true);
-    w.step(SELECT|B);assert.equal(w.bombs,3);assert.ok(w.bombArrowFuse>0);w.step();
-    assert.equal(w.bowArmed,false);assert.equal(w.arrows,5);assert.ok(w.objects.some(o=>o.type==='arrow'&&o.fuse>0));
+test('mattock digs once, after ten steps, and what it cannot break saves the cell below',()=>{
+    let w=fresh();at(w,48,152);w.spawn('mattock',48,152);w.step(DOWN|B);w.step(0);w.setKind(4,9,KIND.brick);
+    w.step(B);assert.equal(w.hero.cantJump,20);tick(w,9);assert.equal(w.kind[9*w.cols+4],KIND.brick);w.step();assert.equal(w.kind[9*w.cols+4],KIND.empty);
+    w=fresh();at(w,48,152);w.setKind(4,10,KIND.brick);w.spawn('mattock',48,152);w.step(DOWN|B);w.step();w.step(B);tick(w,10);assert.equal(w.kind[10*w.cols+4],KIND.empty);
+    w=fresh();at(w,48,152);w.setKind(4,10,KIND.brick);w.setKind(4,9,KIND.border);w.spawn('mattock',48,152);w.step(DOWN|B);w.step();w.step(B);tick(w,10);assert.equal(w.kind[10*w.cols+4],KIND.brick);
+    w=fresh();at(w,48,152);const block=w.spawn('pushBlock',64,144,{ox:0,oy:0,w:16,h:16,movable:true});w.map.blocks.push(block);
+    w.spawn('mattock',48,152);w.step(DOWN|B);w.step();w.step(B);tick(w,9);assert.equal(w.map.blocks.length,1);w.step();assert.equal(w.map.blocks.length,0);
+});
+test('mattock in the air does nothing; one swing in twenty that digs breaks it',()=>{
+    let w=fresh();take(w,'mattock');at(w,200,100,H.STATE.FALLING);w.step(B);assert.equal(w.hero.whipping,false);
+    let broke=0;for(let seed=1;seed<=200;seed++){
+        w=W.createWorld(1,seed*77,{fixture:true});at(w,48,152);w.spawn('mattock',48,152);w.step(DOWN|B);w.step();w.setKind(4,9,KIND.brick);w.step(B);tick(w,10);
+        if(!w.held){broke++;assert.ok(w.objects.some(o=>o.type==='mattockHead'));}
+    }
+    assert.ok(broke>2&&broke<25,String(broke));
+});
+test('machete kills a caveman in two steps, stunned or not; the whip leaves a stunned one alone',()=>{
+    let w=fresh();take(w,'machete');at(w,200,152);w.hero.facing=-1;const c=w.spawn('caveman',208,144,{status:98,counter:99});
+    w.step(B);assert.equal(c.hp,3);w.step();assert.equal(c.hp,1);w.step();assert.equal(c.status,99);
+    w=fresh();at(w,200,152);const d=w.spawn('caveman',208,144,{status:98,counter:99});w.step(B);tick(w,11);assert.equal(d.hp,3);
+});
+test('machete cuts webs and breaks a jar only on the way down',()=>{
+    let w=fresh();take(w,'machete');at(w,200,152);w.setKind(13,8,KIND.web);w.step(B);tick(w,5);assert.equal(w.kind[8*w.cols+13],KIND.web);w.step();assert.equal(w.kind[8*w.cols+13],KIND.empty);
+    w=fresh();take(w,'machete');at(w,200,152);w.hero.facing=-1;const jar=w.spawn('jar',212,150,{static:true});w.step(B);tick(w,11);assert.equal(jar.dead,false);
+});
+test('damsel: ten steps between two blows of a machete',()=>{
+    const w=fresh();take(w,'machete');const d=w.spawn('damsel',56,152,{status:5});w.step(B);tick(w,10);assert.equal(d.hp,2);
+});
+test('bow: six arrows, drawn in 61 steps, without DOWN; let go or stunned it shoots',()=>{
+    let w=fresh();take(w,'bow');assert.equal(w.arrows,6);w.step(DOWN|B);assert.equal(w.bowArmed,false);
+    w=fresh();take(w,'bow');w.step(B);tick(w,10,B);assert.equal(w.bowArmed,true);assert.equal(w.bowStrength,11*51);
+    tick(w,49,B);assert.equal(w.bowStrength,60*51);tick(w,9,B);assert.equal(w.bowStrength,61*51);
+    w.step();const a=w.objects.find(o=>o.type==='arrow');assert.ok(a.vx>12*256);assert.equal(w.arrows,5);assert.equal(w.bowArmed,false);assert.equal(w.weaponCooldown,10);
+    w=fresh();take(w,'bow');w.step(B);tick(w,5,B);Object.assign(w.hero,{stunned:true,stunTimer:9});w.step(B);
+    assert.equal(w.held,null);assert.equal(w.arrows,5);assert.ok(w.objects.some(o=>o.type==='arrow'));
+});
+test('bomb arrow: only with the bow drawn fully, costs no bomb, rings after 80 steps',()=>{
+    let w=fresh();take(w,'bow');w.step(B);tick(w,10,B);w.step(SELECT|B);assert.equal(w.bombArrowFuse,0);
+    tick(w,60,B);w.step(SELECT|B);assert.equal(w.bombArrowFuse,81);assert.equal(w.bombs,4);tick(w,4,B);w.step();
+    const a=w.objects.find(o=>o.type==='arrow');assert.equal(a.fuse,75);tick(w,75);assert.ok(w.objects.some(o=>o.type==='explosion'));
+    w=fresh();take(w,'bow');tick(w,62,B);w.step(SELECT|B);tick(w,80,B);assert.equal(w.hero.dead,false);tick(w,4,B);assert.equal(w.hero.dead,true);
+});
+test('arrows that lie still come back into the bow, one a step, the nearest first',()=>{
+    const w=fresh();take(w,'bow');const a=w.spawn('arrow',w.hero.x+7,155),b=w.spawn('arrow',w.hero.x+3,155);tick(w,2);
+    assert.ok(a.dead&&b.dead);assert.equal(w.arrows,8);
+    const far=w.spawn('arrow',w.hero.x+5,155,{stuck:true,static:true}),c=w.spawn('arrow',w.hero.x+9,155);tick(w,3);assert.equal(far.dead,false);assert.equal(c.dead,false);assert.equal(w.arrows,8);
+});
+test('bullets break jars and skulls and fly on; a web ball stops at a thing and is a web five steps later',()=>{
+    let w=fresh();take(w,'pistol');const jar=w.spawn('jar',w.hero.x+30,150,{static:true}),skull=w.spawn('skull',w.hero.x+50,150,{static:true});w.step(B);tick(w,8);
+    assert.ok(jar.dead);assert.ok(skull.dead);assert.ok(w.objects.some(o=>o.type==='bullet'));
+    w=fresh();take(w,'webCannon');w.spawn('rock',w.hero.x+40,150,{static:true});w.step(B);let n=0;while(w.objects.some(o=>o.type==='webBall')&&++n<40)w.step();
+    assert.ok(n>6&&n<12,String(n));assert.ok(w.kind.includes(KIND.web));
 });
 test('teleporter moves a whole number of blocks and web cannon fires',()=>{
     let w=fresh();take(w,'teleporter');const x=w.hero.x;w.step(B);assert.ok(w.hero.x-x>=64&&w.hero.x-x<=128);assert.equal((w.hero.x-x)%16,0);assert.equal(w.held.type,'teleporter');

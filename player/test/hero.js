@@ -108,6 +108,20 @@ if(process.argv.includes('--directed')){
     scenario('long fall',{x:550,y:40},Array(160).fill(0),(h,m,s,stunned)=>{assert.ok(stunned);assert.ok(h.hp<4);});
     scenario('duck-to-hang',{x:207,y:152},Array(30).fill(H.PAD.DOWN|H.PAD.RIGHT),(h,m,s)=>assert.ok(s.has(H.STATE.DUCKTOHANG)));
     scenario('ladder top',{x:88,y:88},[...Array(25).fill(H.PAD.DOWN),...Array(25).fill(H.PAD.UP)],(h,m,s)=>assert.ok(s.has(H.STATE.CLIMBING)));
+    scenario('down on a bare ladder top: he falls through',{x:88,y:88},Array(12).fill(H.PAD.DOWN),(h,m,s)=>assert.ok(s.has(H.STATE.FALLING)));
+    // A push block and a wall at the same side: it counts as a block (characterStepEvent.gml:106-107). Also with more than 12 blocks near him.
+    for(const count of [1,14])for(const D of [H.PAD.LEFT,H.PAD.RIGHT]){
+        const cols=42,rows=34,kind=new Uint8Array(cols*rows),side=D===H.PAD.LEFT?-1:1;
+        for(let i=0;i<kind.length;i++)if(i<cols||i>=12*cols||i%cols===0||i%cols===cols-1)kind[i]=KIND.border;
+        kind[10*cols+20+side]=KIND.brick;kind[11*cols+20+side]=KIND.pushBlock;
+        for(let i=1;i<count;i++)kind[(9+i%3)*cols+20-side*(2+(i/3|0))]=KIND.pushBlock;
+        const m=createMap(cols,rows,Uint8Array.from(kind,k=>k===KIND.pushBlock?0:kindFlags[k]));
+        for(let i=0;i<kind.length;i++)if(kind[i]===KIND.pushBlock)m.blocks.push({x:i%cols*16,y:(i/cols|0)*16,w:16,h:16,movable:true});
+        const level={kind,map:m,start:{x:328,y:172}},h=init(n,level);let t=0;   // in the air: his box touches the wall and the block below it
+        assert.equal(m.blocks.length,count);
+        for(const p of [D,D,D,D|H.PAD.A,D,D,D,0,D,D,D,D]){H.step(h,m,p);command(n,2,p);compare(n,h,m,`wall and block, ${count} blocks, ${side}:${t++}`);}
+        console.log('Directed wall and block at one side, of',count,'blocks');
+    }
     for(const [name,D,x] of [['left',H.PAD.LEFT,280],['right',H.PAD.RIGHT,250]]){   // walk, then down: he runs (characterStepEvent.gml:708-719); down first: he crawls
         const pads=(n,p)=>Array(n).fill(p),down=D|H.PAD.DOWN;let fast=0;
         scenario('down to run '+name,{x,y:136},[...pads(3,0),...pads(6,D),...pads(8,down),...pads(3,down|H.PAD.A),...pads(20,down),...pads(5,H.PAD.DOWN),...pads(10,down),0],(h,m,s)=>assert.ok(s.has(H.STATE.DUCKING)));

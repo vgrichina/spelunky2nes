@@ -14,11 +14,17 @@ wake:
   bmi action
   ldy #$F3
   jsr IG_SHOP_CALL
-action: jsr IG_ACTION_TEST
+action: lda IG_COOL
+  beq cool
+  dec IG_COOL
+cool: jsr IG_ACTION_TEST
   cmp #0
-  beq credit
+  beq arms
   jsr IG_ACTION_NATIVE
-credit: lda IG_PENDING
+arms: lda #$9C          \ ARMS_STEP
+  ldy #$FC
+  jsr IG_FAR
+  lda IG_PENDING
   ora IG_PENDING+1
   ora IG_PENDING_HI
   ora IG_PENDING_HI+1

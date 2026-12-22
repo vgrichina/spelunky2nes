@@ -230,6 +230,30 @@ in: sta 0,y
   inc SHOWN
 no: rts
 END-CODE
+CODE NEW_ONE \ X = slot of a creature that sleeps or begins in the next step. One that hung became a spider, bones a skeleton: a bomb with paste falls off
+  lda H_ATTACHED_COUNT
+  beq no
+  ldy OTYPE,x          \ by the picture it still has
+  lda CPIC,x
+  cpy #T_SPIDER
+  bne bones
+  cmp #6
+  beq off
+bones: cpy #T_SKELETON
+  bne no
+  cmp #18
+  bcc no
+  cmp #21
+  bcs no
+off: txa
+  pha
+  ldx #GPX             \ as a data stack
+  sta 0,x
+  jsr ITEM_GAME_DETACH
+  pla
+  tax
+no: rts
+END-CODE
 CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list for DRAW-SPRITES
   lda OFL,x
   and #2
@@ -237,8 +261,9 @@ CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list f
   jmp ONE_ITEM
 creature: lda OFL,x
   lsr a
-  bcc nothing
-  lda OTYPE,x
+  bcs awake
+  jmp NEW_ONE
+awake: lda OTYPE,x
   cmp #T_SNAKE
   bne n1
   ldy #1

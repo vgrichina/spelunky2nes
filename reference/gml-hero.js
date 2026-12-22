@@ -28,13 +28,18 @@ function createHero(x,y,math=doubles) {
         cantJump:0,invincible:0,whipTimer:0};
 }
 
+// A ladder or a rope at a point, but not the top cell of a ladder: oLadderTop is an oPlatform, no oLadder.
+const realLadder=(m,x,y)=>{for(const r of m.rects(x,y,1,1,LADDER))if(!(r.flags&TOP))return r;};
+
 function collisions(h,m) {
     const x=h.x,y=h.y,l=x-h.half,t=y-h.top,w=h.half*2,b=y+8,ht=b-t;
+    // Any push block at the side counts as one (isCollisionMoveableSolidLeft/Right), also beside a wall.
+    const side=x=>m.blocks.find(o=>!o.dead&&o.x<=x&&x<o.x+o.w&&o.y<b&&t<o.y+o.h)||m.hit(x,t,1,ht);
     return {
-        left:m.hit(l-1,t,1,ht),right:m.hit(l+w,t,1,ht),
+        left:side(l-1),right:side(l+w),
         top:!!m.hit(l,t-1,w,1),bottom:!!m.hit(l,b,w,1),
         platform:!!m.hit(l,t,w,ht,TOP),platformBottom:!!m.hit(l,b,w,1,TOP),
-        ladder:!!m.hit(x-3,y-1,6,2,LADDER)
+        ladder:!!m.hit(x-2,y-1,5,2,LADDER)||m.ropes.some(o=>!o.dead&&o.x<x+3&&x-3<o.x+o.w&&o.y<=y&&y-1<o.y+o.h)   // a ladder is 14 wide
     };
 }
 
@@ -180,7 +185,7 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
         if(c.bottom)h.state=DUCKING;
         else if(c.platformBottom){
             h.fallTimer=0;
-            const ladder=m.hit(h.x,h.y+16,1,1,LADDER);
+            const ladder=realLadder(m,h.x,h.y+16);   // a rope through the top; down on a bare top lets him fall
             if(ladder){if(Math.abs(h.x-ladder.x-(ladder.w>>1))<4) enterLadder(ladder);}
             else{h.y++;h.state=FALLING;ay+=F(1);}
         }
@@ -192,9 +197,9 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
     if(h.vy>0&&air(h)){h.state=FALLING;h.top=6;}else h.top=8;
     h.half=5;
     const pointLadder=m.point(h.x,h.y,LADDER|TOP);
-    if(h.ladderTimer===0 && ((up&&air(h)&&m.point(h.x,h.y-8,LADDER)) ||
+    if(h.ladderTimer===0 && ((up&&air(h)&&realLadder(m,h.x,h.y-8)) ||
         (up&&pointLadder)||(down&&pointLadder&&ground(h)&&m.point(h.x,h.y+9,TOP)&&h.vx===0))){
-        const ladder=m.hit(h.x,h.y-8,1,1,LADDER);
+        const ladder=realLadder(m,h.x,h.y-8)||realLadder(m,h.x,h.y-1);   // instance_place: his box, 8 higher
         if(ladder&&Math.abs(h.x-ladder.x-(ladder.w>>1))<4){
             if(!pointLadder)h.y=ladder.y+14;
             enterLadder(ladder);
@@ -217,7 +222,7 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
         if(!jump&&!down&&!run)h.limit=F(3);
         if(h.state===DUCKING&&Math.abs(h.vx)<F(3)&&
             (h.facing<0?left:right)&&m.point(h.x,h.y+9)&&!m.point(h.x+h.facing,h.y+9)){
-            h.state=DUCKTOHANG;h.duckFrames=12;
+            h.state=DUCKTOHANG;h.duckFrames=11;   // 12 pictures' steps (9 frames at 0.8), and this step's end is the first
         }
     }
     if(h.state===DUCKTOHANG){h.x=xPrev;h.y=yPrev;h.vx=h.vy=ax=ay=h.gravity=0;}
@@ -293,7 +298,7 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
             if(hit.left||hit.right||hit.bottom){h.wallHurt--;h.hp--;if(h.hp<1)h.dead=true;}
         }
     }else if(h.state===DUCKTOHANG){
-        // oPlayer1.gml:2411-2447. Nine frames at image_speed .8.
+        // oPlayer1.gml:2411-2447, the end of the picture: it comes at the end of a step, so the next one is a hanging one.
         if(--h.duckFrames<=0){
             h.y=Math.round((h.y+16)/8)*8;
             h.vx=h.vy=h.ax=h.ay=h.gravity=0;

@@ -850,8 +850,10 @@ rowdone:
   jmp row
 blocks:
   lda H_TEST_MASK
+  beq pushable
   and #1
   beq done
+pushable:
   lda H_NEARCOUNT
   beq done
   lda #0
@@ -1437,7 +1439,7 @@ CODE H_COARSE_BODY
   sta H_R1
   rts
 END-CODE
-CODE H_BLOCK_CONTACTS \ nearby blocks; a static hit has priority over a pushable hit.
+CODE H_BLOCK_CONTACTS \ nearby blocks; a push block counts also beside a wall.
   lda H_NEARCOUNT
   beq done
   lda H_BODYW
@@ -1492,9 +1494,6 @@ loop:
   cmp #16
   bcs right
   lda H_COL
-  and #1
-  bne right
-  lda H_COL
   ora #129
   sta H_COL
 right:
@@ -1503,9 +1502,6 @@ right:
   adc H_BODYW
   cmp #16
   bcs horizontal
-  lda H_COL
-  and #2
-  bne horizontal
   lda H_COL
   ora #2
   sta H_COL
@@ -1656,10 +1652,10 @@ ladder:
   and #4
   beq dynamic
 laddertest:
-  \ Only the upward-looking test reads H_LADDERCOL. Compute its 6x2 rectangle.
+  \ Only the upward-looking test reads H_LADDERCOL. Compute its 5x2 rectangle; a ladder is 14 wide.
   lda H_X
   sec
-  sbc #3
+  sbc #2
   pha
   lda H_X+1
   sbc #0
@@ -1738,6 +1734,17 @@ contacts:
   ldx XS
   rts
 END-CODE
+CODE H_SIDE_QUERY \ a push block at his side first, then any solid
+  lda #0 \ push blocks only
+  sta H_TEST_MASK
+  jsr H_QUERY
+  lda #1
+  sta H_TEST_MASK
+  lda H_HIT
+  bne done
+  jsr H_QUERY
+done: rts
+END-CODE
 CODE H_COLS_NEW
   lda H_NEARCOUNT
   cmp #255
@@ -1760,7 +1767,7 @@ fallback: stx XS
 leftlo: dec BOX
   lda #1
   sta BOXSIZE
-  jsr H_QUERY
+  jsr H_SIDE_QUERY
   lda H_HIT
   beq right
   lda #1
@@ -1782,7 +1789,7 @@ right:
 rightwidth:
   lda #1
   sta BOXSIZE
-  jsr H_QUERY
+  jsr H_SIDE_QUERY
   lda H_HIT
   beq top
   lda H_COL
@@ -1843,7 +1850,7 @@ platform:
 ladder:
   lda H_X
   sec
-  sbc #3
+  sbc #2
   sta BOX
   lda H_X+1
   sbc #0
@@ -1855,7 +1862,7 @@ ladder:
   lda H_Y+1
   sbc #0
   sta BOX+3
-  lda #6
+  lda #5
   sta BOXSIZE
   lda #2
   sta BOXSIZE+2
@@ -3827,6 +3834,27 @@ yes: clc
 no: sec
   rts
 END-CODE
+CODE H_REAL_LADDER \ dy=Y: a ladder or a rope over his middle, not the top cell of a ladder -> A
+  lda #4
+  sta H_TEST_MASK
+  lda #0
+  jsr H_POINT_REG
+  beq done
+  lda H_C
+  ldy H_R
+  jsr H_FLAG_AT
+  and #8
+  beq hit
+  lda #0
+  sta H_HIT
+  lda H_ROPECOUNT
+  beq done
+  stx XS
+  jsr H_ROPE_HIT
+  ldx XS
+hit: lda H_HIT
+done: rts
+END-CODE
 CODE H_ENTER_HIT
   jsr H_ALIGN_X
   jsr H_STOP_NATIVE
@@ -3861,11 +3889,8 @@ CODE H_DUCK_PLATFORM
   lda #0
   sta H_FALL
   sta H_FALL+1
-  lda #4
-  sta H_TEST_MASK
-  lda #0
   ldy #16
-  jsr H_POINT_REG
+  jsr H_REAL_LADDER
   beq fall
   jsr H_ALIGNED_HIT
   bcs done
@@ -3953,12 +3978,14 @@ timer: lda H_LADDER
   ora H_VX+1
   bne done
 probe:
-  lda #4
-  sta H_TEST_MASK
-  lda #0
   ldy #248
-  jsr H_POINT_REG
+  jsr H_REAL_LADDER
+  sta H_POINTLADDER+1  \ a ladder 8 above his middle
+  bne above
+  ldy #255
+  jsr H_REAL_LADDER
   beq done
+above:
   jsr H_ALIGNED_HIT
   bcs done
   lda H_HITY
@@ -3976,6 +4003,8 @@ probe:
   beq down
   lda H_POINTLADDER
   bne enter
+  lda H_POINTLADDER+1
+  beq done
   jsr H_IS_AIR
   bcc enter
   rts
@@ -4184,7 +4213,7 @@ directionok:
   bne flip
   lda #24
   sta H_STATE
-  lda #12
+  lda #11
   sta H_DUCKFRAMES
 flip:
   lda H_STATE

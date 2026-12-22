@@ -10,7 +10,7 @@
 // The bank maps are PRG and CHR below; the 4 KB CHR banks are those of the ExRAM byte.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { things, THING } = require('./things'), K8 = 0x2000, K4 = 0x1000;
-const PRG = { level: 2, effects: 4, sprites: 5, generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14, creatures: 15, code: 21, more: 22, hero: 25, start: 27 };
+const PRG = { level: 2, effects: 4, sprites: 5, generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14, creatures: 15, code: 21, more: 22, hero: 25, start: 27, arms: 28 };
 const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 24
 const PAGES = ['', '-1', '-2', '-3'];                                             // of the frames of the sprites; their tiles are in windows of 1 KB, see build/art/A9-ABI.md
 const SPRITE_TILES = Array.from({ length: 12 }, (_, i) => i ? '-' + i : '');
@@ -104,7 +104,7 @@ function fixedWords(out, ...names) {
     fs.writeFileSync(path.join(out, to), fs.readFileSync(f, 'latin1').replace(/^VARIABLE (\S+)/gm, (_, n) => `HEX ${address(path.join(out, 'game.sym'), n).toString(16).toUpperCase()} CONSTANT ${n}`), 'latin1');
 }
 function addCode(out, ...mobs) {
-  const at = f => path.join(out, f), data = fs.readFileSync(at('data.bin')), all = Buffer.alloc((PRG.start - 2) * K8), more = fs.readFileSync(at('more.bank')), code = fs.readFileSync(at('game.bank'));
+  const at = f => path.join(out, f), data = fs.readFileSync(at('data.bin')), all = Buffer.alloc((PRG.arms - 2) * K8), more = fs.readFileSync(at('more.bank')), code = fs.readFileSync(at('game.bank'));
   data.copy(all, 0, 0, 12 * K8);
   for (const f of mobs) fs.readFileSync(f).copy(all, (+/(\d+)\.bin$/.exec(f)[1] - 3) * K8);                  // the number is in the name
   code.copy(all, (PRG.code - 3) * K8);

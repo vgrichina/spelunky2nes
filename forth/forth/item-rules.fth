@@ -735,7 +735,7 @@ END-CODE
   IG-QUEUE-INIT 0 IG_AREA C!
   LOGICX @ IG_VIEW_X ! LOGICY @ IG_VIEW_Y !
   GRID_EPOCH @ IG_GRID_EPOCH ! QTAIL C@ IG_SEEN C! H_BLOCKCOUNT C@ IG_SEEN 1+ C! IG_KNOW_BLOCKS
-  4 IG_BOMBS ! 4 IG_ROPES ! -1 IG_HELD !
+  4 IG_BOMBS ! 4 IG_ROPES ! -1 IG_HELD ! 0 IG_ATTACK ! 0 IG_COOL C! 0 IG_BOW ! 0 IG_ARROWS !
   154 ITEM_GRAVITY ! 2048 ITEM_MAX_FALL ! 26 ITEM_STOP_SPEED ! 256 ITEM_BOUNCE_MIN !
   1 ITEM_SIDE_RATIO C! 2 ITEM_SIDE_RATIO 1+ C!
   4 ITEM_TOP_RATIO C! 5 ITEM_TOP_RATIO 1+ C!
@@ -1184,21 +1184,39 @@ heldleft:
   lda H_X+1
   sbc #0
 heldx: sta OXH,x
-  lda IG_TYPE            \ light things 2 below his middle, dice 2 above it, others 4
+  lda IG_TYPE            \ light things 2 below his middle, jars and skulls at it, dice 2 above it, others 4
   cmp #IT_DICE
   beq die
+  cmp #IT_JAR
+  beq middle
+  cmp #IT_SKULL
+  beq middle
   jsr IG_HEAVY_REG
   lda #2
   bcc duck
   lda #252
   bne duck
+middle: lda #0
+  beq duck
 die: lda #254
-duck:
+duck:                    \ 2 lower while he ducks and is slower than 2, jars and skulls 4
   ldy H_STATE
   cpy #12
   bne heldy
-  clc
+  ldy H_VX+1
+  cpy #2
+  bcc low
+  cpy #255
+  beq low
+  cpy #254
+  bne heldy
+  ldy H_VX
+  beq heldy
+low: clc
   adc #2
+  cmp #2
+  bne heldy
+  asl a
 heldy: ldy H_Y+1
   cmp #128
   bcc lower

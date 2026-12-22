@@ -250,6 +250,7 @@ function run(seed) {
   const ghostAt = seed % 3 ? -1 : 100 + rand(500);
   let letGo = 0, whipped = new Set(), lash = 0, whipType = 0;
   const blows = [null, null];
+  let swept = false;
   const empty = (c, r) => { const i = r * cols + c; if (kind[i] === KIND.empty) return;
     for (const p of traps) if (p.x === c * 16 && p.y === r * 16) p.dead = true;
     kind[i] = KIND.empty; map.cellFlags[i] = 0; write(0x6000 + i, 0); write(MDIRTY, 1); };
@@ -438,6 +439,23 @@ function run(seed) {
       const got = Array.from({ length: read(sym['MT_SLOT']) }, (_, i) => read(sym['MT_LIST'] + i)).join(), want = objects.filter(p => made(p) && p.category === 'creature' && overlaps({ x: p.x + p.ox, y: p.y + p.oy, w: p.w, h: p.h }, b)).map(p => p.slot).join();
       if (got !== want) throw Error(`seed ${seed} step ${t}: found ${got}, not ${want}`);
       compared++; note('word: find ' + (want ? 'some' : 'none'));
+    }
+    // Blasts at the left and upper edge of the level: is a creature on each side in the box that IG-BLAST-BOX gives, cut at 0?
+    // The box as it was before, beginning below 0, has to find the same ones. (item-game.js compares that box itself.)
+    if (!swept && awake.filter(made).length) {
+      swept = true;
+      const o = awake.filter(made)[0], at = { x: o.x, y: o.y }, put = (x, y) => { [[O.OXL, x], [O.OXH, x >> 8], [O.OYL, y], [O.OYH, y >> 8]].forEach(([a, v]) => write(a + o.slot, v & 255)); o.x = x; o.y = y; };
+      const list = b => { give(b.x, b.x >> 8, b.y, b.y >> 8, b.w, b.h); command(4); return Array.from({ length: read(sym['MT_SLOT']) }, (_, i) => read(sym['MT_LIST'] + i)).join(); };
+      for (const axis of ['x', 'y']) for (let p = 8; p <= 28; p++) for (const [dx, dy, w, h] of [[-13, -12, 25, 24], [-19, -19, 38, 38], [-24, -22, 48, 44]]) for (const d of [-20, -9, 9, 20]) {
+        const px = axis === 'x' ? p : 300, py = axis === 'y' ? p : 300, b = { x: px + dx, y: py + dy, w, h };
+        const x = px + (axis === 'x' ? d : 0) - o.ox - (o.w >> 1), y = py + (axis === 'y' ? d : 0) - o.oy - (o.h >> 1); if (x < 0 || y < 0) continue;
+        put(x, y);
+        const cx = Math.max(0, b.x), cy = Math.max(0, b.y), cut = { x: cx, y: cy, w: b.x + w - cx, h: b.y + h - cy };
+        const want = objects.filter(q => made(q) && q.category === 'creature' && overlaps({ x: q.x + q.ox, y: q.y + q.oy, w: q.w, h: q.h }, b)).map(q => q.slot).join();
+        for (const [name, box] of [['cut', cut], ['whole', b]]) { const got = list(box); if (got !== want) throw Error(`seed ${seed} step ${t}: ${name} blast box at ${px},${py}, ${w} wide, ${o.type} at ${x},${y}: found ${got}, not ${want}`); }
+        compared++; note('blast at the edge: ' + o.type + (d < 0 ? ' before it, ' : ' behind it, ') + (want.split(',').includes(String(o.slot)) ? 'hit' : 'missed'));
+      }
+      put(at.x, at.y);
     }
     if (rand(700) === 0) { command(6); world.anger(); }
     // --- the same as the items' code asks for it: whip and blast boxes, each creature once; a creature out of a jar ---

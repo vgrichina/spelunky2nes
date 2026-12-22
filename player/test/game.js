@@ -146,7 +146,7 @@ function drawScreen(name, out) {
 // --- the game as it should be: a level, step by step ---
 // Which picture of the hero: scripts/characterSprite.gml, and image_speed from the end of characterStepEvent.gml in 1/256
 function animator() {
-  let name = 'STAND', at = 0, speed = 0, last = [];
+  let name = 'STAND', at = 0, speed = 0, last = [], fast = false;
   return (w, pad, leaving) => {
     const h = w.hero, vx = Math.abs(h.vx), vy = Math.abs(h.vy), solid = w.map.point(h.x - 2, h.y + 9);
     if (leaving) { name = 'EXIT'; speed = 128; if (leaving === 1) at = 0; }
@@ -158,7 +158,7 @@ function animator() {
       switch (h.state) {
         case 10: name = solid ? 'STAND' : 'WHOA'; if (!solid) speed = 154; break;
         case 11: name = pad & 8 ? 'LOOKRUN' : 'RUN'; if (vx < 1024) speed = run; break;
-        case 12: name = !vx ? 'DUCK' : vx < 768 ? 'CRAWL' : 'RUN'; speed = 205; break;
+        case 12: name = !vx ? 'DUCK' : vx < 768 ? 'CRAWL' : 'RUN'; if (!fast || !(pad & 3)) speed = 205; else { speed ||= 256; result.runs += vx < 1024; } break; // in a run with Down it keeps the speed it had; after the whip that is 1
         case 13: name = vx ? 'LOOKRUN' : 'LOOK'; if (vx < 1024) speed = run; break;
         case 14: name = 'CLIMB'; speed = c < 512 ? (c >> 2) + (c >> 3) + (c >> 5) : 255; break;
         case 15: name = 'JUMP'; break;
@@ -176,7 +176,7 @@ function animator() {
     at %= list.length * 256;
     const frame = list[at >> 8];
     if (name === 'FLIP') at &= 0xFF00;
-    at += speed;
+    at += speed; fast = vx >= 512;
     return frame;
   };
 }
@@ -246,7 +246,7 @@ function game(g, seed, level, progress = {}) {
     if (w.exited) s.leaving++; else {
       s.wake();
       const place = o => isMob(o) ? 1e9 : o.type === "arrowTrap" ? -1 : o.turn ?? 1e8;                      // things in the order in which the console got to know them, then the creatures
-      w.objects.sort((a, b) => place(a) - place(b)); const had = w.held, jars = items().filter(o => o.type === 'jar').length; const bombs = w.bombs, ropes = w.ropes; w.step(pad); s.bombs += w.bombs < bombs; s.ropes += w.ropes < ropes; joinRopes(); result.picked += !had && !!w.held; result.jars += Math.max(0, jars - items().filter(o => o.type === 'jar').length);
+      w.objects.sort((a, b) => place(a) - place(b)); const had = w.held, jars = items().filter(o => o.type === 'jar').length; const bombs = w.bombs, ropes = w.ropes; w.step(pad); s.bombs += w.bombs < bombs; result.runBombs += w.bombs < bombs && pad & 4 && Math.abs(w.hero.vx) >= 1024; s.ropes += w.ropes < ropes; joinRopes(); result.picked += !had && !!w.held; result.jars += Math.max(0, jars - items().filter(o => o.type === 'jar').length);
       for (const o of items()) if (o.source === undefined && (o.type !== 'skull' || o.held)) o.turn ??= turns++;
       for (const o of items()) if (o.source === undefined) o.turn ??= turns++;        // the console lists the skull of a skeleton in the next step
       w.objects.sort((a, b) => place(a) - place(b));
@@ -315,7 +315,7 @@ const FIELDS = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_
 
 // --- the ROM ---
 const SPY = (process.env.SPY ?? '').split(',').filter(Boolean).map(a => parseInt(a, 16));   // addresses: who wrote there last
-const result = { litSteps: 0, lateLit: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
+const result = { runs: 0, runBombs: 0, unmade: 0, litSteps: 0, lateLit: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
 const MOST = ['lateMost', 'queue', 'together', 'mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint8Array(61440);
 function same(nes, what) {
   for (let i = 0; i < 61440; i++) if (want[i] !== nes.screen[i]) {
@@ -442,7 +442,7 @@ function follow(s, seed, level, g, progress) {
       if (!(field('OFL', slot) & 4)) return;
       const o = all[i], col = field('REST_COL', slot) & 63, row = field('REST_ROW', slot) & 63, cell = row * COLS + col, t = things[THING[o?.type]];
       if (!o || o.type !== typeName(field("OTYPE", slot)) || o.x !== wide("OX", slot)) return;   // the list of things differs: said later
-      assert(!o.vx && !o.vy && !o.held && !o.buried && o.x === col * 16 + t?.dx && o.y === row * 16 + t?.dy, `${o.vx},${o.vy} ${o.held} ${o.buried} slot ${slot} source ${o.source} ${field("OSOURCE", slot)} ${wide("OX", slot)},${wide("OY", slot)} ${here()}: ${o.type} at ${o.x},${o.y} is shown in cell ${col},${row}`);
+      assert(!o.vx && !o.vy && !o.held && !o.buried && o.x === col * 16 + t?.dx && o.y === row * 16 + t?.dy, `${o.vx},${o.vy} ${o.held} ${o.buried} slot ${slot} source ${o.source} ${field("OSOURCE", slot)} ${wide("OX", slot)},${wide("OY", slot)} ${here()}: ${o.type} at ${o.x},${o.y} is shown in cell ${col},${row}; its speed there ${field("OVXL", slot)},${field("OVXH", slot)},${field("OVYL", slot)},${field("OVYH", slot)}; hero ${h.x},${h.y}, put ${s.sincePut} steps ago; explosions ${play.items().filter(o => o.type === "explosion").map(o => [o.x, o.y, o.frame])}`);
       assert.equal(field('REST_NEWLOOK', slot), rest[THING[o.type]], `${here()}: look of ${o.type} in slot ${slot} at ${col},${row}; written: ${s.spied.slice(-12).join(', ')}`);
       const over = play.blocks.find(t => !t.sprite && t.cell === cell);     // a push block stands before it
       assert.equal(field('REST_OLDLOOK', slot), over ? over.under : play.look[cell], `${here()}: look under ${o.type} at ${col},${row}`);
@@ -470,6 +470,10 @@ function follow(s, seed, level, g, progress) {
   play.w.missed = p => {                                                       // see compiler/game-link.js
     if (s.sincePut > 12 || p.active || p.source === 255 || listed.has(p.source)) return false;
     result.missed++; return true;
+  };
+  play.w.unmade = p => {
+    if (s.sincePut > 140 || p.source === undefined || p.source === 255 || (p.category === 'creature' || p.type === 'sight' ? p.active || listed.has(p.source) : p.turn !== undefined || !play.items().includes(p))) return false;
+    result.unmade++; return true;
   };
   play.w.hasSlot = () => Array.from({ length: 64 }, (_, i) => field('OTYPE', i)).includes(0);
   play.wake = () => itemOrder().forEach(i => {
@@ -672,9 +676,10 @@ function beside(play, rnd) { // where a bomb he throws meets a creature
 }
 function playLevel(s, play, rnd, leave) {
   const { nes, sym } = s, pick = placesOf(play.g, rnd, play.mobs, play.items), h = play.w.hero;
-  let calm = 0, hold = 0, put = null, web = null, mash = 0;
+  let arm = false, dash = [], calm = 0, hold = 0, put = null, web = null, mash = 0;
   const paste = result.levels % 4 === 1; play.w.equipment.paste = paste; s.set('H_GEAR_LO', paste ? 128 : 0);   // bombs that stick
   play.place = () => { // before a step of the ROM
+    if (arm && !play.w.paused) { arm = false; play.w.mode = 1; s.poke('IG_MODE', 1); play.w.bombs = 9; s.poke('BOMBS', 9); s.poke('IG_BOMBS', 9); }
     if (!put && !s.film && !h.dead && !play.w.exited && !play.w.paused && ++calm > 25) meet(s, play, rnd) && (calm = 0);
     if (!put || h.dead || h.stunned || play.w.exited) return;
     if (h.whipping || s.byte('IN') & 0x40) { nes.pad &= ~0x40; return; }    // creatures that wake in this very step do not feel the whip yet: never so in play, as they wake outside the picture
@@ -683,23 +688,26 @@ function playLevel(s, play, rnd, leave) {
     s.film?.put(x, y); h.x = x; h.y = y; s.set('H_X', x); s.set('H_Y', y);
   };
   for (let i = 0; i < (s.film ? 300 : 2 * STEPS); i++) {
-    if (web && i % 4 === 0) { put = web; nes.pad = 0x80; hold = 2; if (++mash === 14) web = null; } else if (web) nes.pad = i % 4 < 2 ? 0x80 : 0; // it takes 11 jumps to break a web
+    if (i % 160 === 25 && !web && !s.film) { const d = 1 + rnd(2), b = rnd(3) ? 0x40 : 0; dash = [[d, 12 + rnd(20)], [d | 4, 8 + rnd(30)], [d | 4 | b, 2], [d | 4, 6], [4, 6]];   // walk, then Down: he runs; B in the run
+      if (b && rnd(2) && !play.w.held) arm = true; }
+    if (dash.length && !put) { nes.pad = dash[0][0]; hold = 0; if (!--dash[0][1]) dash.shift(); }
+    else if (web && i % 4 === 0) { put = web; nes.pad = 0x80; hold = 2; if (++mash === 14) web = null; } else if (web) nes.pad = i % 4 < 2 ? 0x80 : 0; // it takes 11 jumps to break a web
     else     if (--hold < 0) { nes.pad = PADS[rnd(PADS.length)]; hold = rnd(40); if (!s.film && !rnd(12)) { nes.pad |= 0x10; hold = 3; } if (nes.pad & 0x10 || play.w.paused) nes.pad &= ~0x20; }   // SELECT in a pause is a new cave
     if (i % 80 === 60 && !web || i % 160 === 100) { put = pick(i % 160 !== 100) ?? null; if (put?.kind === 'web' && put.pad & 0x80) { web = put; mash = 0; } if (put && put.pad) { nes.pad = put.pad & ~0x40; hold = put.kind === 'item' ? 6 + rnd(12) : 60; } }
-    if (paste && i % 80 === 20 && !web && !put && !play.w.paused && (put = beside(play, rnd))) { play.w.mode = 1; s.poke('IG_MODE', 1); play.w.bombs = 9; s.poke('BOMBS', 9); s.poke('IG_BOMBS', 9); nes.pad = put.pad & ~0x40; hold = 8; }
+    if (paste && i % 80 === 20 && !web && !put && !play.w.paused && (put = beside(play, rnd))) { arm = true; nes.pad = put.pad & ~0x40; hold = 8; }
     s.frame();
     if (play.w.exited || play.died) break;
   }
   nes.pad = 0; put = null;
   if (h.dead && !play.w.exited || !leave || [-8, 0, 8].some(d => !play.w.map.point(play.w.exit.x + d, play.w.exit.y + 8))) return;   // a bomb took the ground at the exit
-  s.frame(); s.frame(); s.frame();                                        // START may still be down
-  if (play.w.paused) { nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; }
+  for (let i = 0; i < (LOAD === 'late' ? 9 : 3); i++) s.frame();          // START may still be down; late steps take longer to see it
+  if (play.w.paused) { nes.pad = 0x10; for (let i = 0; i < (LOAD === 'late' ? 6 : 2); i++) s.frame(); nes.pad = 0; for (let i = 0; i < (LOAD === 'late' ? 6 : 0); i++) s.frame(); }
   const rests = () => { for (let i = 0; i < 400 && !h.dead && !play.w.exited && (h.stunned || h.vy || h.vx || h.state === 24 || h.whipping); i++) s.frame(); };
   const goTo = (x, y) => { rests(); put = { x: play.w.exit.x + x, y: play.w.exit.y + y }; for (let i = 0; i < 4 && put; i++) s.frame(); rests(); };
   const up = n => { nes.pad = 8; for (let i = 0; i < n && !play.w.exited; i++) s.frame(); nes.pad = 0; for (let i = 0; i < 2; i++) s.frame(); };
-  if (rnd(2)) { goTo(rnd(2) ? 9 : -9, 0); let far = true; nes.pad = 8;
-    for (let i = 0; i < 6 && !play.w.exited; i++) { const now = Math.abs(h.x - play.w.exit.x) >= 8 + Math.abs(h.vx) / 256; s.frame(); far &&= now; }   // something may push him in
-    nes.pad = 0; s.frame(); s.frame(); assert(!play.w.exited || h.dead || !far, 'he leaves from too far away'); }
+  if (rnd(2) && !play.w.exited) { goTo(rnd(2) ? 9 : -9, 0); let far = true, way = ''; nes.pad = 8;
+    for (let i = 0; i < 6 && !play.w.exited; i++) { const now = Math.abs(h.x - play.w.exit.x) > 8 + Math.abs(h.vx) / 256 || h.x === play.w.exit.x + 8 && !h.vx; way += ` ${h.x - play.w.exit.x},${h.vx}`; s.frame(); far &&= now; }   // something may push him in
+    nes.pad = 0; s.frame(); s.frame(); assert(!play.w.exited || h.dead || !far, `seed ${play.seed} level ${play.level}: he leaves from too far away: ${h.x - play.w.exit.x},${h.y - play.w.exit.y} after ${way}`); }
   let tries = 0;
   do { assert(tries++ < 50, `seed ${play.seed} level ${play.level}: he cannot be put at the exit: ${h.x - play.w.exit.x},${h.y - play.w.exit.y} state ${h.state} paused ${play.w.paused} exited ${play.w.exited}`); goTo(rnd(17) - 8, -rnd(3)); } while (!h.dead && !play.w.exited && Math.abs(h.x - play.w.exit.x) > 8); // what is left of a run may move him on by a pixel
   // put here from a ladder he climbs on in the air, as in the original, until DOWN; and he may hang on an edge beside the exit
@@ -889,7 +897,7 @@ else if (process.send) {
       }
       if (--open) return;
       // A step with too many creatures may come late: the game then waits for one picture, and all is compared as always. More than one in 300 is a fault. The 12 steps after he was put to a new place, where many things wake at once, have a number and a limit of their own: one in 40 of all steps.
-      const good = !all.checks.length && (LOAD === 'late' ? all.late > 0 : all.lateInPlay <= all.steps / 300 && all.late - all.lateInPlay <= all.steps / 40) && !all.lost && !all.stolen && all.levels >= LEVELS && (LEVELS < 30 || all.exits && all.deaths > all.spiked + all.crushed && all.spiked && all.crushed && all.altars && all.pushed && all.fell && all.webs && all.meetings > 1000 && all.arrows && all.skulls && all.awake && all.hurt && all.killed && all.picked && all.carried && all.jars && all.rests && all.bombs && all.booms && all.blown && all.gold && all.broken && all.ropes && all.stuck && [3, 4, 5, 6, 7, 8, 12, 13, 16].every(n => all.effects[n])); // short runs do not meet everything
+      const good = !all.checks.length && (LOAD === 'late' ? all.late > 0 : all.lateInPlay <= all.steps / 300 && all.late - all.lateInPlay <= all.steps / 40) && !all.lost && !all.stolen && all.levels >= LEVELS && (LEVELS < 30 || all.exits && all.deaths > all.spiked + all.crushed && all.spiked && all.crushed && all.altars && all.pushed && all.fell && all.webs && all.meetings > 1000 && all.arrows && all.skulls && all.awake && all.hurt && all.killed && all.picked && all.carried && all.jars && all.rests && all.bombs && all.booms && all.blown && all.gold && all.broken && all.ropes && all.stuck && all.runs && all.runBombs && [3, 4, 5, 6, 7, 8, 12, 13, 16].every(n => all.effects[n])); // short runs do not meet everything
       console.log(`${good ? 'ok  ' : 'FAIL'} ${all.levels} levels (${all.dark} dark), ${all.steps} steps equal to the reference, ${all.pictures} pictures equal, ${all.moving} of them scrolling, ${all.blocks} with moving blocks (${((Date.now() - t) / 1000).toFixed(0)} s)`);
       console.log(`     steps in each state ${JSON.stringify(all.states)}; put to ${all.places} places; ${all.exits} exits, ${all.deaths} deaths (${all.spiked} on spikes, ${all.crushed} inside a wall), blocks pushed in ${all.pushed} and falling in ${all.fell} steps, ${all.webs} webs broken, ${all.altars} halves of altars fallen; ${all.screens} still screens; ${all.starts} starts with the same RAM give different caves`);
       console.log(`     creatures: ${all.values} values equal, ${all.awake} steps of awake ones, ${all.crowd} at once at most; hero hurt ${all.hurt} times, ${all.killed} creatures killed; ${all.crowded} pictures with more than 8 sprites on a line, ${all.leftOut} sprites left out for want of a window`);
@@ -898,9 +906,9 @@ else if (process.send) {
       console.log(`     late pictures in play ${all.lateInPlay}, 1 in ${(all.steps / all.lateInPlay).toFixed(0)} steps (limit 300), ${all.lateLit} of them while a bomb burned or blew up (${all.litSteps} steps), at most ${all.lateMost} in a step; in the 12 steps after he was put somewhere ${all.late - all.lateInPlay}, 1 in ${(all.steps / (all.late - all.lateInPlay)).toFixed(0)} of all steps (limit 40); frames without a sound tick ${all.lost}${all.lost ? ' ' + Object.keys(all.silent).join('; ') : ''}; multiplier used inside the NMI ${all.stolen}; longest generation ${(all.spent / 1789.773).toFixed(0)} ms`);
       console.log(`     dearest step: first half ready after ${Math.round(all.first)} of 29,780 cycles, all of it after ${Math.round(all.whole)} of 56,200 (two pictures, less the lines under the picture); the creatures' part of a step ${Math.round(all.mobs)} at most`);
       console.log(`     the dearest: ${Object.entries(all.dearest).pop()?.join(' cycles: ')}`);
-      console.log(`     the picture was still on its way to where things wake in ${all.away} steps, all after he was put somewhere\n     push blocks put beside creatures ${all.moved} times, ${all.meetings} steps of creatures near a block off the grid; ${all.arrows} arrow traps fired, ${all.missed} things went through a creature that was not loaded yet (only just after he was put somewhere), ${all.skulls} skeletons killed; pictures of each kind ${JSON.stringify(all.pictured)}`);
+      console.log(`     the picture was still on its way to where things wake in ${all.away} steps, all after he was put somewhere\n     push blocks put beside creatures ${all.moved} times, ${all.meetings} steps of creatures near a block off the grid; ${all.arrows} arrow traps fired, ${all.unmade} times a blast found nothing where a thing was never near him, ${all.missed} things went through a creature that was not loaded yet (only just after he was put somewhere), ${all.skulls} skeletons killed; pictures of each kind ${JSON.stringify(all.pictured)}`);
       console.log(`     light would get ${Object.entries(all.pieces).map(([n, k]) => `${n} pieces in ${k} steps`).join(', ')}${LOAD ? `; with the load "${LOAD}"` : ''}`);
-      console.log(`     bombs thrown ${all.bombs}, explosions ${all.booms}, ${all.together} at once at most, ${all.blown} blocks of the walls blown away, ${all.gold} of them with gold, ${all.broken} push blocks; bombs that stick in ${all.stuck} steps; ropes ${all.ropes}; ${all.queue} cells in the queue at most`);
+      console.log(`     bombs thrown ${all.bombs}, explosions ${all.booms}, ${all.together} at once at most, ${all.blown} blocks of the walls blown away, ${all.gold} of them with gold, ${all.broken} push blocks; bombs that stick in ${all.stuck} steps, ${all.runBombs} thrown with Down in a run; runs with Down ${all.runs} steps; ropes ${all.ropes}; ${all.queue} cells in the queue at most`);
       for (const c of all.checks) console.log('     ' + c);
       process.exitCode = good ? 0 : 1;
     });

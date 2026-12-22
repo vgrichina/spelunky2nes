@@ -331,6 +331,7 @@ boom: ldx GI
   cpx SHOWN
   bcs others
   lda 0,x
+  and #63              \ bit 7: a creature that looks to the right
   tax
   lda OTYPE,x
   cmp #$E9

@@ -211,9 +211,19 @@ n10: cmp #11
   bne chosen1
 n11: cmp #12
   bne n12
-  lda #205             \ 0.8
+  lda WASFAST          \ in a run with Down, scripts/characterStepEvent.gml 699-727: the speed it had
+  beq crawls
+  lda IN
+  and #3
+  beq crawls
+  lda ANIMSPEED
+  ora ANIMSPEED+1
+  bne ducks
+  inc ANIMSPEED+1      \ after the whip: 1
+  bne ducks
+crawls: lda #205       \ 0.8
   jsr SPEED8
-  ldy #A_DUCK
+ducks: ldy #A_DUCK
   lda GY
   ora GY+1
   beq chosen1
@@ -311,6 +321,17 @@ fits: sta ANIMAT+1
   lda ANIMAT+1
   adc ANIMSPEED+1
   sta ANIMAT+1
+  ldy #0
+  ldx H_VX+1
+  cpx #2
+  bcc slow
+  cpx #$FE
+  bcc fast
+  bne slow
+  lda H_VX
+  bne slow
+fast: iny
+slow: sty WASFAST
   ldx XSAVE
   rts
 flip: lda #12          \ from duck to hang: 0.8 pictures a step from its start

@@ -208,7 +208,7 @@ CODE SQUASHED \ hurt(99), thrown up with speed 3
   sta H_VY+1
   rts
 END-CODE
-CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero is not further than GPX
+CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero is on it: the right and the bottom edge are outside
   sta GX,x
   lda #0
   sta GX+1,x
@@ -219,7 +219,7 @@ CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero 
   lda GX,x
   ora #8
   sta GX,x
-  clc                  \ 0 <= hero + GPX - middle <= 2 * GPX
+  clc                  \ 0 <= hero + 8 - middle < 16
   lda H_X,x
   adc GPX
   sta TEMP
@@ -233,8 +233,7 @@ CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero 
   lda GTMP
   sbc GX+1,x
   bne no
-  asl GPX
-  lda GPX
+  lda #15
   cmp TEMP
   rts
 no: clc

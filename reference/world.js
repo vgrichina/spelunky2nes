@@ -28,11 +28,17 @@ const highEndOdds=[[40,'jetpack'],[25,'capePickup'],[20,'shotgun'],[10,'gloves']
 const gearTypes=new Set(['gloves','mitt','springShoes','spectacles','compass','spikeShoes',
     'jetpack','capePickup','paraPickup','paste','udjatEye','kapala']);
 const weaponTypes=new Set(['machete','mattock','pistol','shotgun','webCannon','bow','teleporter']);
+// Boxes of the blades from the middle of a hero who looks right, one for each picture: sMachetePreR, sSlashRight, sMattockPreR, sMattockHitR.
+// oSlash shows its three pictures twice; oMattockHit holds each for two steps (image_speed 0.5).
+const blades={machete:{last:10,back:[-15,-8,7,9],front:[[-10,-20,17,8],[-7,-19,22,8],[10,-16,9,20]],at:n=>n%3},
+    mattock:{last:11,back:[-19,-8,11,12],front:[[8,-6,11,12],[8,-5,11,12],[8,-4,11,12]],at:n=>(n>>1)%3}};
+// Not an oItem, or gone before a web ball could touch it.
+const noWebStop=new Set(['explosion','rope','ropeEnd','ropeTop','ropeThrow','pushBlock','arrowTrap','blood','ball','boulder']);
 const collectible=o=>!o.cost&&(o.value>0||supplies[o.type]);
 // Lift of what he carries over the middle of the hero: oItem.gml:82-95, oDice.gml:39-48; light things hang 2 lower.
-const lift=o=>!o.heavy?-2:o.type==='dice'?2:['goldIdol','lampItem','lampRedItem','damsel'].includes(o.type)?0:4;
+const lift=o=>o.type==='jar'||o.type==='skull'?0:!o.heavy?-2:o.type==='dice'?2:['goldIdol','lampItem','lampRedItem','damsel'].includes(o.type)?0:4;
 // What the shop has said last, for the text on the screen: scrShopkeeperAnger, oPlayer1.gml:1645-1735, oShopkeeper.gml:228-277.
-const SAY={noMoney:1,bet:2,oneBet:3,needBet:4,kiss:5,needKiss:6,seven:7,won:8,lost:9,thief:10,vandal:11,terrorist:12};
+const SAY={noMoney:1,bet:2,oneBet:3,needBet:4,kiss:5,needKiss:6,seven:7,won:8,lost:9,thief:10,vandal:11,terrorist:12,noArrows:13};
 const prices={bombBag:2500,bombBox:10000,ropePile:2500,webCannon:2000,pistol:5000,
     shotgun:15000,machete:7000,mattock:8000,teleporter:10000,gloves:8000,
     springShoes:5000,compass:3000,jetpack:20000,bow:1000,spectacles:8000,
@@ -343,6 +349,8 @@ function createWorld(level=1,seed=1,options={}){
         o.held=false;o.static=false;o.vx=vx;o.vy=vy;world.held=null;
         world.bowArmed=false;world.bowStrength=0;world.bombArrowFuse=0;
     }
+    // scrPlayerIsDucking.gml asks for his picture; characterSprite.gml:164-169: from 3 pixels a step on it is the one of running, and a swing has its own.
+    const ducks=()=>h.state===H.STATE.DUCKING&&Math.abs(h.vx)<F(3)&&!h.whipping;
     function throwHeld(pad){
         const o=world.held;
         let vx=h.vx+F(h.facing*(o.heavy?4:8)),vy=F(o.heavy?-2:-3);
@@ -351,7 +359,7 @@ function createWorld(level=1,seed=1,options={}){
             if(H.ground(h)){o.y-=2;vx=Math.round(vx*0.6);vy=F(0.5);}else vy=F(3);
         }
         // scrUseItem:647–683. Mitt increases signed speed and flattens the arc.
-        if(world.equipment.mitt&&h.state!==H.STATE.DUCKING){
+        if(world.equipment.mitt&&!ducks()){
             vx+=F(vx<0?-6:6);if(!(pad&(UP|DOWN)))vy=F(-0.4);else if(pad&DOWN)vy=F(6);
             o.gravity=F(0.1);
         }else if(!(pad&DOWN)&&!world.equipment.mitt&&map.point(h.x+h.facing*8,h.y-10)){
@@ -362,7 +370,8 @@ function createWorld(level=1,seed=1,options={}){
     }
     function useBomb(pad){
         if(world.bombs<1||h.whipping)return;
-        if(world.bowArmed){if(!world.bombArrowFuse){world.bombs--;world.bombArrowFuse=80;}return;}
+        // oPlayer1.gml:1403-1407, 300-318: it costs no bomb, and advanceBow takes it back while the bow is not yet drawn fully.
+        if(world.bowArmed){world.bombArrowFuse||=82;return;}
         if(!freeSlot())return;
         let vx=h.vx+F(h.facing*8),vy=F(pad&UP?-9:-3);
         if(pad&DOWN){vy=F(3);if(H.ground(h))vx=Math.round(vx*0.1);}
@@ -389,17 +398,17 @@ function createWorld(level=1,seed=1,options={}){
             if(o.type==='bomb'&&o.fuse===undefined){o.fuse=120;o.sticky=!!world.equipment.paste;return;}
             throwHeld(pad);return;
         }
-        if((pad&DOWN)&&h.state===H.STATE.DUCKING){o.safe=10;drop(Math.round((h.vx+F(h.facing*8))*0.4),F(0.5));return;}
-        if(h.state===H.STATE.DUCKING)return;
+        if((pad&DOWN)&&ducks()){o.safe=10;drop(Math.round((h.vx+F(h.facing*8))*0.4),F(0.5));return;}
+        if(ducks())return;
         if(o.type==='machete'||o.type==='mattock'){
             if(!h.whipping&&(o.type==='machete'||H.ground(h))){
-                h.whipping=true;h.whipTimer=o.type==='mattock'?55:11;world.attackType=o.type;
-                world.whipHit=new Set();world.digDone=false;if(o.type==='mattock')h.cantJump=20;
+                h.whipping=true;h.whipTimer=11;world.attackType=o.type;world.swing=0;if(o.type==='mattock')h.cantJump=20;
             }
             return;
         }
         if(o.type==='bow'){
-            if(!world.arrows){message('Out of arrows',80);return;}
+            if(pad&DOWN)return;
+            if(!world.arrows){message('Out of arrows',80);world.say=SAY.noArrows;return;}
             if(!world.weaponCooldown&&!world.bowArmed){world.bowArmed=true;world.bowStrength=0;}
             return;
         }
@@ -419,20 +428,31 @@ function createWorld(level=1,seed=1,options={}){
         const shotgun=o.type==='shotgun',web=o.type==='webCannon';
         for(let i=0;i<(shotgun?6:1);i++){
             const vx=h.facing*Math.max(F(6),h.facing*h.vx+F(6+roll(3)));
-            spawn(web?'webBall':'bullet',h.x+h.facing*(web?12:h.facing<0?9:8),h.y-2,
-                {vx,vy:shotgun?roll(256)-roll(256):0,owner:0});
+            const vy=shotgun?roll(256)-roll(256):0;
+            if(freeSlot())spawn(web?'webBall':'bullet',h.x+h.facing*(web?12:h.facing<0?9:8),h.y-2,{vx,vy,owner:0});
         }
         if(h.state!==H.STATE.HANGING&&h.state!==H.STATE.CLIMBING){h.vy-=256;h.vx-=F(h.facing*(shotgun?3:1));}
         world.weaponCooldown=shotgun?40:20;
     }
+    // oPlayer1.gml:300-318, 1723-1751. The bow is drawn by 0.2 a step until 12 is reached, from the step of the press on.
     function advanceBow(pad){
         if(!world.bowArmed)return;
-        if(world.held?.type!=='bow'){world.bowArmed=false;world.bowStrength=0;return;}
-        if(world.bombArrowFuse>0&&--world.bombArrowFuse===0){spawn('explosion',h.x,h.y,{static:true,frame:0,hit:new Set()});world.bowArmed=false;world.bowStrength=0;return;}
-        if(pad&B){world.bowStrength=Math.min(F(12),world.bowStrength+F(0.2));return;}
+        if(world.held?.type!=='bow'){world.bowArmed=false;world.bowStrength=0;world.bombArrowFuse=0;return;}
+        if(world.bombArrowFuse>0){
+            if(--world.bombArrowFuse===0&&freeSlot())spawn('bomb',h.x,h.y,{fuse:1});
+            if(world.bombArrowFuse<81&&shopAt(h.x,h.y))anger(h,SAY.terrorist);
+        }
+        if(pad&B){
+            if(world.bowStrength<F(12)){world.bowStrength+=F(0.2);world.bombArrowFuse=0;}
+            return;
+        }
+        fireBow();
+    }
+    // scrFireBow.gml. alarm[1] of the arrow is what is left of the 80 steps; 0 never rings.
+    function fireBow(){
         const x=h.x+h.facing*14;
-        spawn('arrow',map.point(x,h.y)?h.x:x,h.y+(h.state===H.STATE.DUCKING?4:0),
-            {vx:h.facing*Math.max(256,h.facing*h.vx+256+world.bowStrength),safe:10,fuse:world.bombArrowFuse||undefined});
+        if(freeSlot())spawn('arrow',map.point(x,h.y)?h.x:x,h.y+(ducks()&&!h.vx?4:0),
+            {vx:h.facing*Math.max(256,h.facing*h.vx+256+world.bowStrength),safe:10,fuse:world.bombArrowFuse>1?world.bombArrowFuse:undefined});
         world.arrows--;world.weaponCooldown=10;world.bowArmed=false;world.bowStrength=0;world.bombArrowFuse=0;
     }
     function attack(pad,pressed){
@@ -480,25 +500,80 @@ function createWorld(level=1,seed=1,options={}){
     }
     function whip(){
         if(!h.whipping)return;
-        const type=world.attackType||'whip',frame=type==='mattock'?Math.floor((55-h.whipTimer)/5):11-h.whipTimer;
-        const side=frame<2?-h.facing:frame>4?h.facing:0;
+        if(world.attackType!=='whip'){swing();return;}
+        const frame=11-h.whipTimer,side=frame<2?-h.facing:frame>4?h.facing:0;
         if(side){
             const b={x:h.x+side*16-8,y:h.y-3,w:16,h:6};
             for(const p of objects){
                 if(p.dead||world.whipHit.has(p.id)||!overlaps(bounds(p),b))continue;
-                world.whipHit.add(p.id);damage(p,type==='whip'?1:2,type);
+                world.whipHit.add(p.id);damage(p,1);
                 if(p.type==='bomb')p.vx=F(side*3);
             }
         }
-        if(type==='mattock'&&!world.digDone&&h.whipTimer<=24){
-            world.digDone=true;
-            const x=h.x+h.facing*16,y=map.point(x,h.y)?h.y:h.y+9;
-            if(map.flags(x>>4,y>>4)&BREAKABLE){
-                breakCell(x>>4,y>>4);
-                if(roll(20)===0&&world.held?.type==='mattock'){remove(world.held);spawnLoot('mattockHead',x,y,0,-2);}
+        if(--h.whipTimer===0)h.whipping=false;
+    }
+    // Machete and mattock: oPlayer1.gml:685-790, oMachetePre, oSlash, oMattockPre, oMattockHit. characterStepEvent.gml:1024 sets the speed
+    // of the picture to 1 in every step of the swing, so the mattock's 0.2 holds for the first one only: 11 and 12 steps.
+    // whipTimer goes 10 .. 0 as with the whip, so that 10 - whipTimer is the picture of him.
+    function swing(){
+        const n=world.swing++,type=world.attackType,blade=blades[type],front=n>4;
+        if(world.held?.type===type&&n&&(front||n<4)){
+            let [x,y,w,ht]=front?blade.front[blade.at(n-5)]:blade.back;
+            if(h.facing<0)x=-x-w;
+            const b={x:h.x+x,y:h.y+y,w,h:ht},from=h.x+(front?16:-16)*h.facing;
+            if(front&&type==='machete')for(let r=b.y>>4;r<=(b.y+ht-1)>>4;r++)for(let c=b.x>>4;c<=(b.x+w-1)>>4;c++)
+                if(map.flags(c,r)&WEB)setKind(c,r,KIND.empty);              // oWeb 4_706: oSlash only
+            for(const p of objects.slice()){
+                if(p.dead||!C.has(p.type)||!overlaps(bounds(p),b))continue;
+                // No pause between two blows, oEnemy.gml:333-352; the giant spider has its own rule for the blow before him, oGiantSpider.gml:192-199.
+                if(p.type==='giantSpider'){if(front)C.hit(p,world,1,type,from);else C.hit(p,world,2,'projectile',from);continue;}
+                if(p.type==='caveman'&&type==='machete'&&p.status>=98)p.status=0;   // oCaveman.gml:250, 269
+                C.hit(p,world,2,type,from);
+            }
+            if(front)for(const p of objects.slice())if(!p.dead&&p.type==='jar'&&overlaps(bounds(p),b))breakJar(p);   // oJar 4_576: oWhip, not oWhipPre
+            if(type==='mattock'&&n===10)dig();
+        }
+        h.whipTimer=type==='mattock'?Math.min(10,11-n):10-n;
+        if(n===blade.last)h.whipping=false;
+    }
+    // oMattockHit 7_7: at the end of its picture. If the first point is in something that cannot break, the second is not tried.
+    function dig(){
+        const x=h.x+h.facing*16;let y=h.y,hit=map.hit(x,y,1,1,SOLID);
+        if(!hit)hit=map.hit(x,y+=9,1,1,SOLID);
+        if(!hit)return;
+        if(hit.movable)remove(hit);
+        else if(map.flags(x>>4,y>>4)&BREAKABLE)breakCell(x>>4,y>>4);
+        else return;
+        if(roll(20)===0){remove(world.held);if(freeSlot())spawnLoot('mattockHead',x,h.y,0,-2);}
+    }
+    // What the weapons' things touch, before they move in this step.
+    function flights(){
+        if(world.held?.type==='bow'&&!h.dead&&!h.stunned){
+            // oPlayer1.gml:2242-2257: one arrow a step, and only if the nearest one lies still.
+            const near_=objects.filter(o=>o.type==='arrow'&&!o.dead),b={x:h.x-8,y:h.y-8,w:17,h:17};
+            if(near_.some(o=>overlaps(bounds(o),b))){
+                const far=o=>(o.x-h.x)**2+(o.y-h.y)**2,o=near_.reduce((a,p)=>far(p)<far(a)?p:a);
+                if(!o.stuck&&Math.abs(o.vx)<256&&Math.abs(o.vy)<256){world.arrows++;remove(o);}
             }
         }
-        if(--h.whipTimer===0)h.whipping=false;
+        for(const o of objects.slice()){
+            if(o.dead)continue;
+            if(o.type==='bullet'){
+                // oJar 4_669, oSkull 4_669: they break and the bullet flies on.
+                const b=bounds(o),dx=H.math.clockPixels(o.vx,world.time),dy=H.math.clockPixels(o.vy,world.time);
+                const way={x:b.x+Math.min(0,dx),y:b.y+Math.min(0,dy),w:b.w+Math.abs(dx),h:b.h+Math.abs(dy)};
+                for(const p of objects.slice())if(!p.dead&&(p.type==='jar'||p.type==='skull')&&overlaps(bounds(p),way)){
+                    if(p.type==='jar')breakJar(p);else remove(p);
+                }
+            }else if(o.type==='webBall'){
+                // oWebBall.gml:40-61: a web, a thing or a creature stops it; five steps later (sWebCreate) it is a web.
+                const b=bounds(o);
+                if(map.hit(b.x,b.y,b.w,b.h,WEB)||objects.some(p=>!p.dead&&!p.held&&p!==o&&overlaps(bounds(p),b)&&(C.has(p.type)?
+                    !['giantSpider','giantSpiderHang','sight','bullet','webBall'].includes(p.type):!p.value&&p.category!=='decoration'&&!noWebStop.has(p.type)))){
+                    o.vx=o.vy=0;o.counter=Math.min(o.counter,5);
+                }
+            }
+        }
     }
     function arrowTrap(o){
         if(o.fired)return;
@@ -714,7 +789,7 @@ function createWorld(level=1,seed=1,options={}){
         if((o.type==='bomb'||o.type==='arrow')&&o.fuse!==undefined&&--o.fuse<=0){detonate(o);return;}
         if(C.has(o.type)){C.step(o,world);return;}
         if(o.held){
-            o.x=h.x+h.facing*4;o.y=h.y-lift(o)+(h.state===H.STATE.DUCKING?2:0);o.vx=o.vy=0;return;
+            o.x=h.x+h.facing*4;o.y=h.y-lift(o)+(h.state===H.STATE.DUCKING&&Math.abs(h.vx)<512?o.type==='jar'||o.type==='skull'?4:2:0);o.vx=o.vy=0;return;
         }
         if(o.type==='giantTikiHead'&&o.timer>0&&--o.timer===0){spawn('boulder',o.x,o.y);return;}
         if(o.type==='kaliHead'&&o.timer>0&&--o.timer===0){
@@ -793,9 +868,6 @@ function createWorld(level=1,seed=1,options={}){
         }
         if(o.type==='jar'&&speed>F(3)&&(contact.side||contact.top||contact.ground))breakJar(o);
         if(o.type==='arrow'&&contact.side&&speed>F(6)){o.vx=o.vy=0;o.stuck=true;o.static=true;}
-        if(o.type==='arrow'&&world.held?.type==='bow'&&!o.stuck&&Math.abs(o.vx)<256&&Math.abs(o.vy)<256&&near(o,h,8,8)&&!h.dead&&!h.stunned){
-            world.arrows++;remove(o);return;
-        }
         if(!o.safe&&near(o,h,9,8)&&((o.type==='arrow'&&speed>F(3))||(o.type==='rock'&&speed>F(4)))){
             if(o.type==='rock'&&world.equipment.mitt&&!world.held&&!h.dead&&!h.stunned){world.held=o;o.held=true;o.vx=o.vy=0;return;}
             if(H.hurt(h,2,pixels(o.vx),-4,20))h.lying=false;if(o.type==='arrow')remove(o);
@@ -827,9 +899,12 @@ function createWorld(level=1,seed=1,options={}){
         let motion=pad;
         if(pad&SELECT)motion&=~(A|B);
         H.step(h,map,motion,world.equipment,objects.find(o=>!o.dead&&o.type==='ball'));camera();
-        if((h.stunned||h.dead||h.state===H.STATE.DUCKTOHANG)&&world.held)drop(h.facing*256,F(-4));
+        if((h.stunned||h.dead||h.state===H.STATE.DUCKTOHANG)&&world.held){
+            if(world.bowArmed)fireBow();                                    // oPlayer1.gml:604, scrDropItem.gml:31
+            drop(h.facing*256,F(-4));
+        }
         takenOut();
-        attack(pad,pressed);advanceBow(pad);whip();creditMoney();
+        attack(pad,pressed);advanceBow(pad);whip();flights();creditMoney();
         goneOut();
         for(const o of objects.slice())stepObject(o);
         collectItems();
@@ -854,7 +929,7 @@ function createWorld(level=1,seed=1,options={}){
             h.invincible=0;H.hurt(h,99,0,0,100);
         }
         if(!h.dead&&map.point(h.x,h.y)){h.invincible=0;H.hurt(h,99,0,-3,100);}
-        if(!h.dead&&world.exit&&near(h,world.exit,8,8)){
+        if(!h.dead&&world.exit&&h.x>=world.exit.x-8&&h.x<world.exit.x+8&&h.y>=world.exit.y-8&&h.y<world.exit.y+8){ // collision_point: the right and the bottom edge are outside
             const held=world.held;
             if(held?.type==='goldIdol'){collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(held);}
             else if(held?.type==='damsel'&&held.hp>0)rescueDamsel(held);

@@ -1109,9 +1109,18 @@ END-CODE
 \ --- carried ---
 CODE MCARRIED \ caveman, shopkeeper or damsel in the hero's hands. They come to: then he lets go
   lda H_STATE
-  cmp #12              \ he ducks: 2 lower
+  cmp #12              \ he ducks, slower than 2: 2 lower
+  bne up
+  lda H_VX+1
+  cmp #2
+  bcc low
+  cmp #$FF
   beq low
-  lda #0
+  cmp #$FE
+  bne up
+  lda H_VX
+  bne low
+up: lda #0
   beq high
 low: lda #2
 high: ldy OTYPE,x

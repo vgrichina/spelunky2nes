@@ -233,8 +233,9 @@ function step(o,w){
         return;
     }
     if(o.held){
-        if(o.type==='damsel'){o.x=h.x+4*h.facing;o.y=h.y+(h.state===H.STATE.DUCKING?2:0);}
-        else{o.x=h.x+(h.facing<0?-12:-4);o.y=h.y-(h.state===H.STATE.DUCKING?10:12);}
+        const low=h.state===H.STATE.DUCKING&&Math.abs(h.vx)<512;    // oItem.gml 101, oEnemy.gml 83
+        if(o.type==='damsel'){o.x=h.x+4*h.facing;o.y=h.y+(low?2:0);}
+        else{o.x=h.x+(h.facing<0?-12:-4);o.y=h.y-(low?10:12);}
         o.vx=o.vy=0;
         if(o.status===98&&o.hp>0&&--o.counter<=0){o.status=o.type==='shopkeeper'?2:0;w.drop(0,0);}
         return;
