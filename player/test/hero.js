@@ -31,11 +31,15 @@ for(let pc=from;pc<to-2;pc++){
     if(rom[a]===0x20&&(rom[a+1]|rom[a+2]<<8)===sym['HERO-STEP'])stepEnd=pc+3;
 }
 assert.ok(stepEnd,'step return point not found');
-let current=0,measure=0;
+let current=0,measure=0,parts={},activePart=null,partStart=0;
+const partNames=['HERO-STEP','H_KEYS','H_COLS','H_AXES','H_LADDER-INPUT','H_LAND','H_JUMP-INPUT','H_HANG-INPUT','H_DUCK-INPUT','H_FRICTION','H_INTEGRATE','H_MOVE','H_STUN-MOVE','H_FLIP-MOVE'];
+const partAt=new Map(partNames.filter(key=>sym[key]).map(key=>[sym[key],key]));
 function fresh(){
-    const n=createNes(rom,{fast:true,watch:[sym['HERO-STEP'],stepEnd],onExec(pc){
-        if(pc===sym['HERO-STEP'])current=n.cycles;
-        else measure=Math.round(n.cycles-current);
+    const n=createNes(rom,{fast:true,watch:[...partAt.keys(),stepEnd],onExec(pc){
+        if(pc===sym['HERO-STEP']){current=n.cycles;parts={};activePart=null;}
+        if(activePart)parts[activePart]=(parts[activePart]||0)+Math.round(n.cycles-partStart);
+        if(pc===stepEnd){measure=Math.round(n.cycles-current);activePart=null;}
+        else{activePart=partAt.get(pc);partStart=n.cycles;}
     }});
     for(let i=0;i<8&&n.ram[sym.COLS]!==42;i++)n.frame();n.frame();return n;
 }
@@ -100,6 +104,13 @@ if(process.argv.includes('--directed')){
     scenario('long fall',{x:550,y:40},Array(160).fill(0),(h,m,s,stunned)=>{assert.ok(stunned);assert.ok(h.hp<4);});
     scenario('duck-to-hang',{x:207,y:152},Array(30).fill(H.PAD.DOWN|H.PAD.RIGHT),(h,m,s)=>assert.ok(s.has(H.STATE.DUCKTOHANG)));
     scenario('ladder top',{x:88,y:88},[...Array(25).fill(H.PAD.DOWN),...Array(25).fill(H.PAD.UP)],(h,m,s)=>assert.ok(s.has(H.STATE.CLIMBING)));
+}
+if(process.argv.includes('--profile-words')){
+    const level=fixture(),h=init(n,level);
+    H.step(h,level.map,0);command(n,2,0);
+    H.step(h,level.map,0);command(n,2,0);console.log('Standing',measure,parts);
+    for(let t=0;t<3;t++){H.step(h,level.map,H.PAD.A);command(n,2,H.PAD.A);}
+    console.log('Jumping',measure,parts);
 }
 const runs=Number(process.argv.find(x=>/^\d+$/.test(x))||1),offset=Number(process.env.HERO_OFFSET||0);
 const useFixture=process.argv.includes('--fixture');
