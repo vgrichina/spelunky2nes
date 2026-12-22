@@ -1,0 +1,5 @@
+# Original NES cue: climb1. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 10
+  2  30  00  08  35  05
+  2  33  AB  09  32  07

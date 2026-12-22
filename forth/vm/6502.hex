@@ -1,0 +1,148 @@
+# bootvm for the 6502 in an NES with an MMC5 cartridge: reset + Forth VM. No drivers.
+# This hex is the source. tools/hex.js strips # comments to make the binary, and checks
+# that the first column of each comment is the address the bytes before it start at.
+# A group of 2 digits is a byte, a group of 4 a 16-bit word stored low byte first.
+# Loaded at F000. The Forth image is at 8000, made by tools/cross.js.
+#
+#   zero page 00..7F  data stack, X points at the top cell (low byte at 0,X, high at 1,X)
+#   F0 F1  IP         F2 F3  W         F4 F5  N, scratch
+#   page 1            return stack: the CPU's own, return addresses and >R
+#
+# Cells are 16 bits. A cell whose high byte is 0 is an opcode (cells below 100 are zero
+# page, never a word); anything else is the address of a word to call. The address of
+# opcode n is in the tables at F0C0 (low bytes) and F0E0 (high bytes). Opcodes 0..17 hex are
+# forth-os's 24; 18 is RETURN, which only run uses.
+# Machine code after a NATIVE cell is a subroutine that ends with rts, so stitched words
+# call each other with jsr, and threaded code calls them through NATIVE.
+# Branches are relative: target - address of the next instruction.
+# tools/nes.js writes the vectors: NMI and IRQ to F000, reset to F001.
+
+40                            # F000  rti: NMI and IRQ do nothing yet
+
+# reset
+78                            # F001  sei
+D8                            # F002  cld
+A2 FF                         # F003  ldx #FF
+9A                            # F005  txs
+A9 80 8D 5114                 # F006  PRG ROM bank 0 at 8000 (bit 7: ROM)
+A9 81 8D 5115                 # F00B  bank 1 at A000
+A9 82 8D 5116                 # F010  bank 2 at C000
+A9 83 8D 5117                 # F015  bank 3 at E000
+A9 03 8D 5100                 # F01A  PRG mode 3: four 8 KB banks
+A9 02 8D 5102                 # F01F  PRG-RAM write enable, part 1
+A9 01 8D 5103                 # F024  part 2
+A9 00 8D 5113                 # F029  PRG-RAM bank 0 at 6000
+8D 5101                       # F02E  CHR mode 0: one 8 KB bank
+8D 5127                       # F031  CHR bank 0
+8D 512B                       # F034  CHR bank 0 for the background in 8x16 mode
+8D 5105                       # F037  all four name tables are CIRAM page 0
+8D 2000                       # F03A  PPU: no NMI
+8D 2001                       # F03D  PPU: rendering off
+2C 2002                       # F040  bit 2002: clear the vblank flag
+2C 2002                       # F043  wait1: bit 2002
+10 FB                         # F046  bpl wait1
+2C 2002                       # F048  wait2: bit 2002
+10 FB                         # F04B  bpl wait2: the PPU is warm now
+A2 80                         # F04D  ldx #80: empty data stack
+AD 8002                       # F04F  lda 8002: the image's start word
+85 F0                         # F052  sta IP
+AD 8003                       # F054  lda 8003
+85 F1                         # F057  sta IP+1
+4C F07C                       # F059  jmp next
+00 00 00 00                   # F05C  padding
+
+# call: not an opcode, so it is a word. Push IP and go there
+A5 F1                         # F060  lda IP+1
+48                            # F062  pha
+A5 F0                         # F063  lda IP
+48                            # F065  pha
+A5 F2                         # F066  lda W
+85 F0                         # F068  sta IP
+A5 F3                         # F06A  lda W+1
+85 F1                         # F06C  sta IP+1
+4C F07C                       # F06E  jmp next
+
+# skip: IP += 2, then next. LIT and 0BRANCH end here
+A5 F0                         # F071  lda IP
+18                            # F073  clc
+69 02                         # F074  adc #2
+85 F0                         # F076  sta IP
+90 02                         # F078  bcc next
+E6 F1                         # F07A  inc IP+1
+
+# next: fetch a cell to W and run it
+A0 00                         # F07C  ldy #0
+B1 F0                         # F07E  lda (IP),y
+85 F2                         # F080  sta W
+C8                            # F082  iny
+B1 F0                         # F083  lda (IP),y
+85 F3                         # F085  sta W+1
+A5 F0                         # F087  lda IP
+18                            # F089  clc
+69 02                         # F08A  adc #2
+85 F0                         # F08C  sta IP
+90 02                         # F08E  bcc dispatch
+E6 F1                         # F090  inc IP+1
+
+# dispatch: EXECUTE enters here with the cell in W
+A5 F3                         # F092  lda W+1
+D0 CA                         # F094  bne call
+A4 F2                         # F096  ldy W
+B9 F0C0                       # F098  lda low,y
+85 F2                         # F09B  sta W
+B9 F0E0                       # F09D  lda high,y
+85 F3                         # F0A0  sta W+1
+6C 00F2                       # F0A2  jmp (W)
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00    # F0A5  padding
+
+# where the opcodes are: low bytes, then high bytes. Opcodes past the last are undefined
+00 09 19 29 37 44 47 54 59 6C 79 84 8F A3 B5 C7 FF 10 21 39 4F 65 7F 8A # F0C0  low
+95 00 00 00 00 00 00 00                                                 # F0D8  low of 18, padding
+F1 F1 F1 F1 F1 F1 F1 F1 F1 F1 F1 F1 F1 F1 F1 F1 F1 F2 F2 F2 F2 F2 F2 F2 # F0E0  high
+F2 00 00 00 00 00 00 00                                                 # F0F8  high of 18, padding
+
+# Opcodes. Most end in 4C F07C = jmp next, so a native compiler can paste them up to there.
+68 85 F0 68 85 F1 4C F07C                               # F100 00 EXIT     pla; sta IP; pla; sta IP+1
+CA CA A0 00 B1 F0 95 00 C8 B1 F0 95 01 4C F071          # F109 01 LIT      dex dex; ldy #0; lda (IP),y; sta 0,x; iny; lda (IP),y; sta 1,x; jmp skip
+A0 00 B1 F0 48 C8 B1 F0 85 F1 68 85 F0 4C F07C          # F119 02 BRANCH   ldy #0; lda (IP),y; pha; iny; lda (IP),y; sta IP+1; pla; sta IP
+E8 E8 B5 FE 15 FF D0 03 4C F119 4C F071                 # F129 03 0BRANCH  inx inx; lda FE,x; ora FF,x; bne +3; jmp BRANCH; jmp skip
+B5 00 85 F2 B5 01 85 F3 E8 E8 4C F092                   # F137 04 EXECUTE  lda 0,x; sta W; lda 1,x; sta W+1; inx inx; jmp dispatch
+4C F2B9                                                 # F144 05 NATIVE   jmp native: machine code follows, a subroutine
+CA CA B5 02 95 00 B5 03 95 01 4C F07C                   # F147 06 DUP      dex dex; lda 2,x; sta 0,x; lda 3,x; sta 1,x
+E8 E8 4C F07C                                           # F154 07 DROP     inx inx
+B5 00 B4 02 95 02 94 00 B5 01 B4 03 95 03 94 01 4C F07C # F159 08 SWAP     lda 0,x; ldy 2,x; sta 2,x; sty 0,x; the same for 1,x 3,x
+CA CA B5 04 95 00 B5 05 95 01 4C F07C                   # F16C 09 OVER     dex dex; lda 4,x; sta 0,x; lda 5,x; sta 1,x
+B5 01 48 B5 00 48 E8 E8 4C F07C                         # F179 0A >R       lda 1,x; pha; lda 0,x; pha; inx inx
+CA CA 68 95 00 68 95 01 4C F07C                         # F184 0B R>       dex dex; pla; sta 0,x; pla; sta 1,x
+CA CA 86 F4 BA BD 0101 BC 0102 A6 F4 95 00 94 01 4C F07C # F18F 0C R@      dex dex; stx N; tsx; lda 101,x; ldy 102,x; ldx N; sta 0,x; sty 1,x
+18 B5 02 75 00 95 02 B5 03 75 01 95 03 E8 E8 4C F07C    # F1A3 0D +        clc; lda 2,x; adc 0,x; sta 2,x; lda 3,x; adc 1,x; sta 3,x; inx inx
+38 B5 02 F5 00 95 02 B5 03 F5 01 95 03 E8 E8 4C F07C    # F1B5 0E -        sec; the same with sbc
+# 0F UM* ( u1 u2 -- ud ): shift and add, 16 times. The 32-bit sum is N+1 N 1,x 0,x;
+# u2 is shifted out at the bottom while the product comes in at the top
+A9 00 85 F4 85 F5 A0 10                                 # F1C7 0F UM*      lda #0; sta N; sta N+1; ldy #16
+B5 00 4A 90 0D                                          # F1CF  loop: lda 0,x; lsr a; bcc +13: C = 0
+18 A5 F4 75 02 85 F4 A5 F5 75 03 85 F5                  # F1D4  clc; N += u1; C = carry out
+66 F5 66 F4 76 01 76 00 88 D0 E3                        # F1E1  ror N+1; ror N; ror 1,x; ror 0,x; dey; bne loop
+B5 00 95 02 B5 01 95 03 A5 F4 95 00 A5 F5 95 01 4C F07C # F1EC  low cell below, N on top
+B5 02 35 00 95 02 B5 03 35 01 95 03 E8 E8 4C F07C       # F1FF 10 AND      lda 2,x; and 0,x; sta 2,x; the same for 3,x 1,x; inx inx
+B5 02 15 00 95 02 B5 03 15 01 95 03 E8 E8 4C F07C       # F210 11 OR       the same with ora
+A0 00 B5 00 D5 02 D0 07 B5 01 D5 03 D0 01 88 E8 E8 94 00 94 01 4C F07C # F221 12 =   ldy #0; cmp both bytes; bne out; dey; out: inx inx; sty 0,x; sty 1,x
+A0 00 B5 02 D5 00 B5 03 F5 01 B0 01 88 E8 E8 94 00 94 01 4C F07C # F239 13 U<   ldy #0; lda 2,x; cmp 0,x; lda 3,x; sbc 1,x; bcs +1; dey; inx inx; sty 0,x; sty 1,x
+B5 00 85 F4 B5 01 85 F5 A0 00 B1 F4 95 00 C8 B1 F4 95 01 4C F07C # F24F 14 @   address to N; lda (N),y; sta 0,x; iny; lda (N),y; sta 1,x
+B5 00 85 F4 B5 01 85 F5 A0 00 B5 02 91 F4 C8 B5 03 91 F4 E8 E8 E8 E8 4C F07C # F265 15 !  address to N; lda 2,x; sta (N),y; iny; lda 3,x; sta (N),y; inx x4
+A1 00 95 00 A9 00 95 01 4C F07C                         # F27F 16 C@       lda (0,x); sta 0,x; lda #0; sta 1,x: one read, so safe for I/O
+B5 02 81 00 E8 E8 E8 E8 4C F07C                         # F28A 17 C!       lda 2,x; sta (0,x); inx x4: one write, so safe for I/O
+
+# 18 RETURN: not for Forth. Ends a run, see below
+68 85 F0 68 85 F1 60                                    # F295 18 RETURN   pla; sta IP; pla; sta IP+1; rts
+
+# run: machine code calls this with jsr to run any xt on the data stack, as EXECUTE.
+# The threaded code returns to the cell at F2B7, which holds RETURN
+A5 F1 48 A5 F0 48                                       # F29C  run: push IP
+B5 00 85 F2 B5 01 85 F3 E8 E8                           # F2A2  pop the xt to W
+A9 B7 85 F0 A9 F2 85 F1 4C F092                         # F2AC  IP = F2B7; jmp dispatch
+0018                                                    # F2B7  the cell RETURN
+
+# native: machine code after a NATIVE cell runs as a subroutine; its rts goes to EXIT
+A9 F0 48 A9 FF 48 6C 00F0                               # F2B9  push F0FF, EXIT - 1; jmp (IP)
+                                                        # F2C2  end

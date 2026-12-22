@@ -1,0 +1,68 @@
+const {image,blit,crop} = require('./art-images');
+const {digits} = require('./art-overrides');
+const {histogram,choose,quantize,render} = require('./art-colour');
+const BG = [ [15,7,23,39], [15,7,23,56], [15,12,45,61], [15,6,22,55] ];
+// Source names also serve as stable look identifiers in the generator.
+const STATIC = `sBrick sBrick2 sBrickDown sCaveUp sCaveUp2 sCaveTop sCaveTop2 sCaveBottom sCaveBottomL sCaveBottomR sCaveLeft sCaveRight sBrickGold sBrickGoldBig sBlock sCaveSmooth sEntrance sExit sLadder sLadderTop sRopeTop sRope sRopeEnd sSpikes sSpikesBlood sWeb sWebTile sAltarLeft sAltarRight sSacAltarLeft sSacAltarRight sArrowTrapLeft sArrowTrapRight sArrowTrapLeftLit sArrowTrapRightLit sSign sSignGeneral sSignRare sSignBomb sSignWeapon sSignClothing sSignCraps sSignKissing sMsgSign sLamp sLampRed sChest sChestOpen sLockedChest sLockedChestOpen sCrate sCrateOpen sJar sRock sBonesLeft sFakeBonesLeft sSkull sBone sGold sGoldBig sGoldBar sGoldBars sGoldChunk sGoldNugget sRubyBig sRuby sSapphireBig sSapphire sEmeraldBig sEmerald sDiamond sGoldIdol sKeyRight sUdjatEye sKapala sBombBag sBombBox sPaste sRopePile sSpectacles sGlove sCape sSpringShoes sMitt sParaPickup sMacheteRight sMattockRight sPistolRight sWebCannonR sTeleporter sCompass sJetpackRight sBowRight sShotgunRight sSpikeShoes sFlareCrate sDice1 sDice2 sDice3 sDice4 sDice5 sDice6 sGoldEgg sEgg sCrystalSkull sIceBlock` .split(/\s+/);
+function planar(p) {
+  const b=Buffer.alloc(16);
+  for (let y=0;y<8;y++) for(let x=0;x<8;x++) {
+    b[y] |= (p[y*8+x]&1) << (7-x);
+    b[y+8] |= (p[y*8+x]>>1&1) << (7-x);
+  }
+  return b;
+}
+class BackgroundBanks {
+  constructor(){this.banks=[];}
+  add(p){
+    const tiles = [[0,0],[8,0],[0,8],[8,8]].map(([x,y])=>{
+      const t=Buffer.alloc(64); for(let j=0;j<8;j++) p.copy(t,j*8,(y+j)*16+x,(y+j)*16+x+8);
+      return planar(t);
+    });
+    const keys=tiles.map(t=>t.toString('hex'));
+    let best=null, score=Infinity;
+    for (const bank of this.banks) {
+      const missing=new Set(keys.filter(k=>!bank.map.has(k))).size;
+      if(bank.tiles.length+missing<=256 && missing<score){best=bank;score=missing;}
+    }
+    if(!best){best={id:this.banks.length,map:new Map(),tiles:[]};this.banks.push(best);}
+    const ids=tiles.map((t,i)=>{
+      const k=keys[i]; if(!best.map.has(k)){best.map.set(k,best.tiles.length);best.tiles.push(t);} return best.map.get(k);
+    });
+    return {bank:best.id,ids};
+  }
+  bytes(){return Buffer.concat(this.banks.map(b=>{const data=Buffer.alloc(4096);b.tiles.forEach((t,i)=>t.copy(data,i*16));return data;}));}
+}
+function background(src){
+  const looks=[], names={}, bins=Buffer.alloc(1280), banks=new BackgroundBanks();
+  function add(name, original, forced, map, override){
+    if(looks.length>=256) throw Error('LOOK table full');
+    const pal=forced ?? choose(histogram([original],false),BG,false);
+    const p=override || quantize(original,BG[pal],false,map), {bank,ids}=banks.add(p), id=looks.length;
+    names[name]=id; ids.forEach((t,i)=>bins[i*256+id]=t); bins[1024+id]=pal<<6|bank;
+    looks.push({name,id,original,p,pal,rendered:render(p,16,16,BG[pal]),bank,ids});
+  }
+  add('blank',image(16,16),0);
+  const backdrop=src.background('bgCave');
+  const pattern=digits('bgCave-4',64,64);
+  for(let y=0;y<4;y++) for(let x=0;x<4;x++) {
+    const indices=Buffer.alloc(256);for(let j=0;j<16;j++) pattern.copy(indices,j*16,(y*16+j)*64+x*16,(y*16+j)*64+x*16+16);
+    add(`bgCave_${x}_${y}`,crop(backdrop,x*16,y*16,16,16),2,undefined,indices);
+  }
+  names.bgCave=names.bgCave_0_0;
+  const backgrounds=['bgExtras','bgCaveTop','bgWanted','bgDiceSign','bgKaliBody','bgTiki','bgTikiArms','bgTitle'];
+  for(const n of backgrounds){const im=src.background(n);for(let y=0;y<Math.floor(im.h/16);y++) for(let x=0;x<Math.floor(im.w/16);x++) add(`${n}_${x}_${y}`,crop(im,x*16,y*16,16,16),n==='bgExtras'?2:undefined,n==='bgExtras'?{'10171f':0,'070c10':0,'151e28':1,'1b2634':1}:undefined);}
+  const namesToRead=[...STATIC,...[...src.sprites.keys()].filter(n=>n.endsWith('Tile') && !/Piranha|MegaMouth|AlienBoss/.test(n))];
+  for(const name of new Set(namesToRead)){
+    const meta=src.sprites.get(name);if(!meta) throw Error(`Missing ${name}`);
+    const im=src.sprite(name);
+    const fixed=im.w===16&&im.h===16?im:blit(image(16,16),im,Math.floor((16-im.w)/2),Math.max(0,16-im.h));
+    const forced=/^s(?:Entrance|Exit)$/.test(name)?2:name==='sLadderTop'?1:/^s(Brick(?!Gold)|Cave|Block)/.test(name)?0:/^s(BrickGold|Gold(?!Egg))/.test(name)?1:undefined;
+    const brickRamp=/^s(?:Entrance|Exit)$/.test(name)?{'070c10':0,'151e28':1,'34465b':2,'47617e':3}:name==='sLadderTop'?{'261410':0,'632f1d':1,'8e5925':2,'404040':1,'808080':3,'c0c0c0':3,'ffffff':3}:forced===0?{'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3}:undefined;
+    add(name,fixed,forced,brickRamp);
+    if(/^(sLamp|sLampRed|sArrowTrap.*Lit)$/.test(name)) for(let i=1;i<meta.n;i++) add(`${name}_${i}`,crop(src.sprite(name,i),0,0,16,16),forced);
+  }
+  for(const [name,id] of Object.entries(names)) if(name.startsWith('s')) names[name.slice(1)]=id;
+  return {looks,names,bins,banks,chr:banks.bytes(),palettes:BG};
+}
+module.exports={background,BG,planar,BackgroundBanks};

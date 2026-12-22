@@ -1,0 +1,9 @@
+# Original NES cue: explosion. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 90
+  2  BC  74  0C  3F  08
+  3  BA  AD  0E  3D  0A
+  7  30  00  08  3B  0C
+  9  30  00  08  37  0D
+ 11  30  00  08  34  0E
+  8  30  00  08  32  0F

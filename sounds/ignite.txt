@@ -1,0 +1,6 @@
+# Original NES cue: ignite. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 40
+  2  30  00  08  3A  02
+  3  34  77  08  36  04
+  4  30  00  08  33  06

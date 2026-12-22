@@ -1,0 +1,86 @@
+const assert=require('assert/strict');
+const fs=require('fs');
+const path=require('path');
+const {source}=require('./art-images');
+const {background}=require('./tiles-mines');
+const {sprites}=require('./sprites-mines');
+const {hud,screens}=require('./art-screens');
+const {rgbOf}=require('./art-colour');
+const {selectBanks}=require('./art-banks');
+function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
+function verify(root,out){
+  const src=source(root),bg=background(src),sp=sprites(src),file=n=>fs.readFileSync(path.join(out,n));
+  const looks=file('looks.bin'),chr=file('chr.bin');assert.equal(looks.length,1280);assert.equal(chr.length%4096,0);assert.equal(file('pal.bin').length,32);
+  for(const l of bg.looks){const bank=looks[1024+l.id]&63,pal=looks[1024+l.id]>>6;assert.equal(pal,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){const q=(y>>3)*2+(x>>3),tile=looks[q*256+l.id];assert.equal(pixel(chr,bank*4096+tile*16,x%8,y%8),l.p[y*16+x]);}}
+  const darkPal=file('dark-pal.bin'),darkLooks=file('dark-looks.bin');
+  assert.equal(darkPal.length,32);assert(darkPal.subarray(12,16).every(c=>c===15));
+  for(const l of bg.looks){const old=looks[1024+l.id];assert.equal(darkLooks[1024+l.id],old>>6===3?(old&63)|128:old);}
+  const physical=file('sprite-banks.bin'),bankFrames=JSON.parse(file('sprite-bank-frames.json')),alternates=JSON.parse(file('sprite-bank-alternates.json'));
+  let alternateCount=0;
+  assert.equal(physical.length%1024,0);
+  let checked=0,maxHero=0,maxAll=0;
+  for(const a of sp.animations){const meta=sp.meta[a.name],suffix=meta.page?'-'+meta.page:'',sc=file('schr'+suffix+'.bin'),fr=file('frames'+suffix+'.bin'),an=file('anims'+suffix+'.bin');assert.equal(sc.length,8192);const aa=1+meta.animation*6;assert.equal(an[aa],meta.type);assert.equal(an[aa+1],meta.action);assert.equal(an[aa+2],a.frames.length);
+    const steps=an.readUInt16LE(aa+4);
+    for(let i=0;i<a.frames.length;i++){
+      const f=a.frames[i],id=an[steps+2*i];assert.equal(id,meta.frames[i]);assert(id<fr[0]);const off=fr.readUInt16LE(1+2*id),n=fr[off];assert.equal(n,f.parts.length);
+      const result=Buffer.alloc(f.p.length),lines=new Map();
+      for(let j=0;j<n;j++){
+        const k=off+1+j*4,dy=fr.readInt8(k),dx=fr.readInt8(k+3),tile=fr[k+1],attr=fr[k+2],base=(tile&1)*4096+(tile&254)*16;
+        assert.equal(attr&3,a.pal);
+        for(let y=0;y<16;y++){
+          lines.set(y+dy,(lines.get(y+dy)||0)+1);
+          for(let x=0;x<8;x++){
+            const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(sc,base+(py>>3)*16,px,py%8);
+            const X=dx+a.ox+x,Y=dy+a.oy+y;
+            if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);result[Y*f.original.w+X]=v;}
+          }
+        }
+      }
+      assert.deepEqual(result,f.p,`${a.name}-${i}`);const max=Math.max(0,...lines.values());assert.equal(max,f.max);maxAll=Math.max(maxAll,max);if(a.group==='hero'){assert(max<=2);maxHero=Math.max(maxHero,max);}
+      const bankFrame=bankFrames[a.name][i];assert.equal(bankFrame.length,n);assert(new Set(bankFrame.map(t=>t[1])).size<=1);
+      const streamed=Buffer.alloc(f.p.length);
+      for(const [dy,bank,pair,attr,dx] of bankFrame){
+        assert(bank>=0&&bank*1024<physical.length&&pair>=0&&pair<32);
+        for(let y=0;y<16;y++)for(let x=0;x<8;x++){
+          const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(physical,bank*1024+pair*32+(py>>3)*16,px,py%8);
+          const X=dx+a.ox+x,Y=dy+a.oy+y;
+          if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);streamed[Y*f.original.w+X]=v;}
+        }
+      }
+      assert.deepEqual(streamed,f.p,`bank frame ${a.name}-${i}`);
+      for(const alt of alternates[a.name][i]){
+        assert.equal(alt.pairs.length,bankFrame.length);assert(alt.bank>=0&&alt.bank*1024<physical.length);
+        for(let j=0;j<alt.pairs.length;j++){
+          assert(alt.pairs[j]>=0&&alt.pairs[j]<32);
+          const from=bankFrame[j][1]*1024+bankFrame[j][2]*32,to=alt.bank*1024+alt.pairs[j]*32;
+          assert(physical.subarray(from,from+32).equals(physical.subarray(to,to+32)));
+        }
+        alternateCount++;
+      }
+      checked++;
+    }
+  }
+  const h=hud(src),screenData=screens(src,bg,sp,h),hudChr=file('hud.bin');assert.equal(hudChr.length,4096);
+  for(let i=0;i<64;i++)for(let y=0;y<8;y++)for(let x=0;x<8;x++)assert.equal(pixel(hudChr,(i+32)*16,x,y),h.glyphs[i][y*8+x]);
+  for(const [name,sc] of Object.entries(screenData)){
+    const chr=file(name+'.chr'),nam=file(name+'.nam'),ex=file(name+'.exram');assert.equal(nam.length,960);assert.equal(ex.length,960);
+    for(let y=0;y<240;y++)for(let x=0;x<256;x++){
+      const i=(y>>3)*32+(x>>3),bank=ex[i]&63,pal=ex[i]>>6;assert(bank*4096<chr.length);
+      const v=pixel(chr,bank*4096+nam[i]*16,x%8,y%8),rgb=rgbOf(bg.palettes[pal][v]);
+      assert.deepEqual(rgb,Array.from(sc.preview.data.subarray((y*256+x)*4,(y*256+x)*4+3)));
+    }
+  }
+  const groups=[['sRunLeft','sAttackLeft','sClimbUp3','sStunL'],['sSnakeWalkL','sBatLeft','sSpiderFlip'],['sSkeletonWalkLeft','sSkeletonCreateL','sSkeletonCreateR'],['sCavemanRunLeft','sCavemanStunL','sCavemanHeldL'],['sShopRunLeft','sShopThrowL','sShopStunL'],['sDamselRunL','sDamselYellL','sDamselStunL'],['sGiantSpider','sGiantSpiderSquirt','sGiantSpiderFlip'],['sGhostLeft','sGhostTurnRight','sGhostDisappear'],['sBomb','sExplosion','sBloodTrail'],['sShotgunLeft','sMacheteRight','sMattockRight']];
+  let rng=123456789,maxSlots=0,overflow=0;
+  const random=n=>{rng=(Math.imul(rng,1664525)+1013904223)>>>0;return rng%n;};
+  for(let i=0;i<1000;i++){
+    const requests=groups.map(g=>{const n=g[random(g.length)];return [n,random(bankFrames[n].length)];});
+    const selected=selectBanks(requests,bankFrames,alternates);maxSlots=Math.max(maxSlots,selected.length);if(selected.length>8)overflow++;
+  }
+  assert.equal(overflow,0,'Crowded mixed scene bank residency');
+  console.log(`1,000 mixed-state scenes: ${overflow} above eight slots, max ${maxSlots}. Verified ${alternateCount} alternate bank references.`);
+  console.log('Decoded 64 HUD glyphs, 4 full-screen nametables and all physical bank frames exactly.');
+  console.log(`Decoded ${bg.looks.length} background looks and ${checked} sprite frames exactly; max hero ${maxHero}, overall ${maxAll} sprites/line.`);
+}
+if(require.main===module)verify(...process.argv.slice(2));
+module.exports={verify};

@@ -1,0 +1,7 @@
+# Original NES cue: break. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 45
+  2  30  00  08  3D  06
+  2  35  3A  0A  39  08
+  4  30  00  08  35  0B
+  4  30  00  08  32  0D

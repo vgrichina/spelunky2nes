@@ -1,0 +1,230 @@
+'use strict';
+// node reference/gen-test.js [levels per number] [levels compared with the GML] [--g1]
+// --g1: roll as GameMaker 8 does, where `and` and `or` always evaluate both sides.
+// 1. Rules every level keeps. 2. The port against the original's own scripts: a small GML to
+// JavaScript translator runs scrInitLevel and everything it calls, with the same random numbers;
+// rolls, objects, sprites, tiles and room path must all be equal. Both share the guesses G1-G10
+// about GameMaker listed in gen.js, so this proves the port, not those guesses.
+const fs = require('fs'), path = require('path');
+const G1 = process.argv.includes('--g1'), numbers = process.argv.slice(2).filter(a => a !== '--g1').map(Number);
+const gen = require('./gen'), { Rolls } = gen, generate = (seed, level, state) => gen.generate(seed, level, state, G1);
+const { KIND, kinds } = require('../compiler/kinds'), { things, byName } = require('../compiler/things');
+const ORIG = path.join(__dirname, '../build/orig');
+const N = numbers[0] ?? 500, M = numbers[1] ?? 100;
+let failed = 0;
+function check(name, count, f) {
+  const t = Date.now(), bad = [];
+  let done = 0;
+  for (let level = 1; level <= 4; level++) for (let i = 0; i < count; i++) {
+    const seed = Math.imul(i * 4 + level, 0x9E3779B1) >>> 0;
+    let error = null;
+    try { error = f(seed, level, i); } catch (e) { error = e.message; }
+    done++;
+    if (error) bad.push(`seed ${seed} level ${level}: ${error}`);
+  }
+  if (bad.length) failed++;
+  console.log(`${bad.length ? 'FAIL' : 'ok  '} ${name}: ${done - bad.length}/${done} (${Date.now() - t} ms)`);
+  for (const b of bad.slice(0, 5)) console.log('     ' + b);
+}
+const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+// A run's state differs from level to level: every third seed comes with thieves, darkness had, or both.
+const stateFor = i => i % 3 ? {} : { thiefLevel: i % 2 * 2, hadDarkLevel: i % 4 === 0, madeUdjatEye: i % 5 === 0 };
+
+check('same seed, same bytes, and the state given is not changed', Math.min(N, 200), (seed, level, i) => {
+  const s = stateFor(i), before = JSON.stringify(s), a = generate(seed, level, s);
+  generate(seed + 1, level);
+  const b = generate(seed, level, s);
+  if (JSON.stringify(s) !== before) return 'state changed';
+  if (!same(a.kind, b.kind) || !same(a.look, b.look) || !same(a.things, b.things)) return 'different';
+});
+const looks = JSON.parse(fs.readFileSync(path.join(__dirname, '../build/art/mines/looks.json')));
+const maxLook = Math.max(...Object.values(looks));
+const gaps = new Set();
+check('rules', N, (seed, level, i) => {
+  const g = generate(seed, level, stateFor(i)), { cols, rows, kind, look } = g, count = k => kind.reduce((n, v) => n + (v === k), 0);
+  g.missingLooks.forEach(x => gaps.add('look ' + x)); g.missingThings.forEach(x => gaps.add('thing ' + x));
+  if (kind.length !== 1428 || look.length !== 1428) return 'size';
+  if (count(KIND.entrance) !== 1 || count(KIND.exit) !== 1) return 'doors';
+  if (kind[g.start.row * cols + g.start.col] !== KIND.entrance || kind[g.end.row * cols + g.end.col] !== KIND.exit) return 'start or end';
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+    if ((c === 0 || c === 41 || r === 0 || r === 33) && kind[r * cols + c] !== KIND.border) return `border ${c},${r}`;
+  }
+  if (kind.some(k => k >= kinds.length)) return 'kind';
+  if (look.some(l => l > maxLook)) return 'look';
+  const t = g.things;
+  if (t.length % 4 || t.length > 640) return `things ${t.length} bytes`;
+  if (t.slice(-4).some(v => v)) return 'no end of list';
+  for (let j = 0; j < t.length - 4; j += 4) {
+    if (!t[j] || t[j] >= things.length || t[j + 1] >= cols || t[j + 2] >= rows) return `thing ${t.slice(j, j + 4)}`;
+  }
+  if (g.flags.dark && level === 1) return 'dark level 1';
+  if (g.flags.key && !g.flags.lockedChest) return 'key without chest';
+  if (g.state.madeUdjatEye === false && g.flags.key) return 'eye not kept';
+  if (t.filter((v, j) => j % 4 === 0 && v === byName.damsel.id).length > 2) return 'damsels';
+});
+if (gaps.size) console.log('     still missing in shared files, replaced for now: ' + [...gaps].join('; '));
+
+// ---------------------------------------------------------------- the GML itself
+const heads = {}, events = {}, code = {};
+for (const f of fs.readdirSync(ORIG + '/objects')) {
+  const name = f.slice(0, -4), text = fs.readFileSync(`${ORIG}/objects/${f}`, 'utf8');
+  const m = /^\/\/ sprite (\S+) parent (\S+) solid \d+ depth (-?\d+)/.exec(text);
+  heads[name] = { sprite: m[1], parent: m[2], depth: +m[3] };
+  events[name] = {};
+  for (const part of text.split(/^\/\/\/\/ EVENT /m).slice(1)) events[name][part.split(/\s/)[0]] = part.slice(part.indexOf('\n'));
+}
+const index = JSON.parse(fs.readFileSync(ORIG + '/index.json'));
+const spriteOf = Object.fromEntries(index.sprites.map(s => [s.name, s]));
+const pictures = new Set([...index.sprites, ...index.backgrounds].map(s => s.name));
+const ids = Object.keys(heads), idOf = Object.fromEntries(ids.map((o, i) => [o, 126 + i]));   // the EXE's first object is 126
+const scripts = new Set(fs.readdirSync(ORIG + '/scripts').map(f => f.slice(0, -4)));
+
+function translate(text) {
+  const tokens = text.replace(/^\/\/ ACTION 604 .*$/gm, 'event_inherited();').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')
+    .match(/"[^"]*"|\d+(?:\.\d+)?|\.\d+|\w+|[=!<>+\-*\/]=|&&|\|\||\S/g) ?? [];
+  let p = 0, depth = 0;
+  const peek = () => tokens[p], take = () => tokens[p++], self = () => 's' + depth;
+  const eat = t => peek() === t && ++p > 0;
+  const need = t => { if (!eat(t)) throw Error(`expected ${t}, got ${tokens.slice(p - 5, p + 5).join(' ')}`); };
+  const args = close => { const a = []; while (!eat(close)) { a.push(expr()); eat(','); } return a; };
+  function primary() {
+    const t = take();
+    let e;
+    if (t === '(') { e = `(${expr()})`; need(')'); }
+    else if (t === 'not' || t === '!') return `!(${primary()})`;
+    else if (t === '-') return `-(${primary()})`;
+    else if (/^["\d.]/.test(t)) return t;
+    else if (peek() === '(') { take(); return `call(${[JSON.stringify(t), self(), ...args(')')].join()})`; }
+    else if (/^(true|false)$/.test(t)) return t;
+    else if (t === 'global') e = 'global';
+    else if (idOf[t]) e = `${idOf[t]}`;
+    else if (pictures.has(t)) return JSON.stringify(t);
+    else if (/^argument\d$/.test(t)) return `(args[${t.at(-1)}] ?? 0)`;
+    else e = field(self(), t);
+    while (eat('.')) e = field(e === 'global' ? e : `the(${e})`, take());
+    return e;
+  }
+  const field = (on, name) => eat('[') ? `${on}[${JSON.stringify(name + '[')} + [${args(']').join()}]]` : `${on}.${name}`;
+  const LEVELS = [['and', 'or', '&&', '||'], ['==', '=', '!=', '<', '>', '<=', '>='], ['+', '-'], ['*', '/', 'div', 'mod']];
+  function expr(l = 0) {
+    if (l === 4) return primary();
+    let e = expr(l + 1);
+    while (LEVELS[l].includes(peek())) {
+      const op = take(), b = expr(l + 1);
+      if (l === 0) { const and = op === 'and' || op === '&&'; e = G1 ? `${and ? 'and' : 'or'}(${e},${b})` : `(${e} ${and ? '&&' : '||'} ${b})`; }
+      else if (op === 'div') e = `Math.trunc(${e}/${b})`;
+      else e = `(${e} ${op === '=' ? '==' : op === 'mod' ? '%' : op} ${b})`;
+    }
+    return e;
+  }
+  function simple() {                                            // an assignment or a call
+    const left = primary();
+    if (/^([+\-*\/]?=)$/.test(peek() ?? '')) return `${left} ${take()} ${expr()}`;
+    return left;
+  }
+  function statement() {
+    if (eat(';')) return ';';
+    if (eat('{')) { let s = '{'; while (!eat('}')) s += statement(); return s + '}'; }
+    if (eat('globalvar') || eat('var')) { while (take() !== ';'); return ';'; }
+    if (eat('if')) { const c = expr(); let s = `if (${c}) ${statement()}`; if (eat('else')) s += ` else ${statement()}`; return s; }
+    if (eat('while')) return `while (${expr()}) ${statement()}`;
+    if (eat('repeat')) return `for (const _ of Array(${expr()})) ${statement()}`;
+    if (eat('for')) {
+      need('('); const a = simple(); need(';'); const b = expr(); need(';'); const c = simple(); need(')');
+      return `for (${a}; ${b}; ${c}) ${statement()}`;
+    }
+    if (eat('with')) { const w = expr(); depth++; const s = `for (const ${self()} of each(${w})) ${statement()}`; depth--; return s; }
+    if (eat('switch')) {
+      let s = `switch (${expr()}) {`; need('{');
+      while (!eat('}')) { if (eat('case')) { s += `case ${expr()}:`; need(':'); } else if (eat('default')) { need(':'); s += 'default:'; } else s += statement(); }
+      return s + '}';
+    }
+    if (eat('break')) { eat(';'); return 'break;'; }
+    if (eat('exit')) { eat(';'); return 'return 0;'; }
+    if (eat('return')) { const e = expr(); eat(';'); return `return ${e};`; }
+    const s = simple(); eat(';'); return s + ';\n';
+  }
+  let out = '';
+  while (p < tokens.length) out += statement();
+  return out;
+}
+const compile = (key, text) => code[key] ??= new Function('s0', 'args', 'global', 'call', 'the', 'each', 'and', 'or',
+  'const room = "rLevel", room_width = 672, room_height = 544;' + translate(text).replace(/s\d+\.(room|room_width|room_height)\b/g, '$1'));
+
+function original(seed, level, state) {
+  const rolls = new Rolls(seed, level, G1), all = [], tiles = [], global = {};
+  const members = new Map();                                   // object -> its instances and its children's, in order of creation
+  const live = id => (members.get(id) ?? []).filter(s => !s.dead);
+  const each = w => typeof w === 'object' ? [w] : function* (list) { for (const s of list) if (!s.dead) yield s; }(live(w));
+  const the = e => typeof e === 'object' ? e : live(e)[0];
+  const and = (a, b) => !!a && !!b, or = (a, b) => !!a || !!b;
+  const box = (s, x = s.x, y = s.y) => {
+    const p = spriteOf[s.sprite_index]; if (!p) return [x, y, x, y];
+    const [l, r, b, t] = p.mask[0]; return [x - p.ox + l, y - p.oy + t, x - p.ox + r, y - p.oy + b];
+  };
+  const hits = (a, id) => { for (const s of members.get(id) ?? []) if (!s.dead) { const b = box(s); if (a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]) return s; } return 0; };
+  const run = (key, text, s, args = []) => compile(key, text)(s, args, global, call, the, each, and, or);
+  function event(s, object, number) {
+    for (let o = object; heads[o]; o = heads[o].parent) if (events[o][number] !== undefined) {
+      const outer = s.inherit;
+      s.inherit = () => event(s, heads[o].parent, number);
+      run(o + number, events[o][number], s);
+      s.inherit = outer;
+      return;
+    }
+  }
+  function make(x, y, object) {
+    const h = heads[object], p = spriteOf[h.sprite], s = { object, x, y, sprite_index: h.sprite, depth: h.depth, sprite_width: p?.w ?? 0, sprite_height: p?.h ?? 0 };
+    all.push(s);
+    for (let o = object; heads[o]; o = heads[o].parent) members.has(idOf[o]) ? members.get(idOf[o]).push(s) : members.set(idOf[o], [s]);
+    return s;
+  }
+  const native = {
+    rand: (s, a, b) => rolls.rand(a, b),
+    instance_create: (s, x, y, id) => { const o = ids[id - 126], n = make(x, y, o); event(n, o, '0_0'); return n; },
+    instance_destroy: s => { event(s, s.object, '1_0'); s.dead = true; },
+    event_inherited: s => s.inherit(),
+    instance_exists: (s, id) => live(id).length > 0,
+    collision_point: (s, x, y, id) => hits([x, y, x, y], id),
+    collision_rectangle: (s, x1, y1, x2, y2, id) => hits([x1, y1, x2, y2], id),
+    instance_place: (s, x, y, id) => hits(box(s, x, y), id),
+    distance_to_object: (s, id) => live(+id).reduce((d, o) => {
+      const a = box(s), b = box(o); return Math.min(d, Math.hypot(Math.max(0, b[0] - a[2], a[0] - b[2]), Math.max(0, b[1] - a[3], a[1] - b[3])));
+    }, 1e6),
+    point_distance: (s, a, b, c, d) => Math.hypot(a - c, b - d),
+    tile_add: (s, bg, sx, sy, w, h, x, y, depth) => tiles.push([bg, sx, sy, w, h, x, y, depth].join()),
+    room_get_name: (s, r) => r,
+    string: (s, v) => String(v), string_upper: (s, v) => v.toUpperCase(),
+    string_char_at: (s, t, i) => t[i - 1] ?? '',
+    string_delete: (s, t, i, n) => t.slice(0, i - 1) + t.slice(i - 1 + n),
+    string_insert: (s, a, t, i) => t.slice(0, i - 1) + a + t.slice(i - 1),
+  };
+  const call = (name, s, ...args) => {
+    if (native[name]) return native[name](s, ...args);
+    if (!scripts.has(name)) throw Error('no function ' + name);
+    return run(name, code[name] ? '' : fs.readFileSync(`${ORIG}/scripts/${name}.gml`, 'utf8'), s, args);
+  };
+  const room = index.rooms.find(r => r.name === 'rLevel');
+  for (const [x, y, o] of room.inst) if (o !== 'oLevel') make(x, y, o);
+  const game = all.find(s => s.object === 'oGame');
+  Object.assign(global, { isTunnelMan: false, isDamsel: false, gameStart: true, lake: false, customLevel: false, cleanSolids: false, graphicsHigh: true, hadDarkLevel: false });
+  call('scrClearGlobals', game);
+  Object.assign(global, { noDarkLevel: false }, state, { currLevel: level });
+  Object.assign(game, { damsel: false, idol: false, altar: false });
+  call('scrInitLevel', game);
+  return { rolls, tiles, all, global };
+}
+const drawn = s => !/^o(Rubble|RubbleSmall|Room|Game|Player1)$/.test(s.object);
+check('port equals the original scripts, run as GML', M, (seed, level, i) => {
+  const s = stateFor(i), a = generate(seed, level, s), b = original(seed, level, s);
+  if (a.rolls !== b.rolls.count) return `${a.rolls} rolls, GML ${b.rolls.count}`;
+  for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) if (a.path[y][x] !== b.global[`roomPath[${x},${y}`]) return 'path';
+  const mine = a.objects.map(o => `${o.o} ${o.x},${o.y} ${o.sprite}`), theirs = b.all.filter(s => !s.dead && drawn(s)).map(o => `${o.object} ${o.x},${o.y} ${o.sprite_index}`);
+  const d = mine.findIndex((v, j) => v !== theirs[j]);
+  if (d >= 0 || mine.length !== theirs.length) return `object ${d}: ${mine[d]}, GML ${theirs[d]}`;
+  const tiles = a.tiles.map(t => [t.bg, t.sx, t.sy, t.w, t.h, t.x, t.y, t.depth].join());
+  if (tiles.join('|') !== b.tiles.join('|')) return 'tiles';
+  for (const k of ['madeUdjatEye', 'hadDarkLevel']) if (!!a.state[k] !== !!b.global[k]) return k;
+  if (a.flags.dark !== b.global.darkLevel || a.flags.snakePit !== b.global.snakePit) return 'flags';
+});
+process.exitCode = failed ? 1 : 0;

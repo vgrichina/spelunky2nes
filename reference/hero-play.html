@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spelunky NES mod · Hero reference</title>
+<style>
+:root{color-scheme:dark;font:15px/1.5 system-ui,sans-serif;color:#e6d9c0;background:#161315}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+main{max-width:1050px;width:100%;display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px}
+h1{font-size:22px;margin:0 0 2px;letter-spacing:.01em;color:#ffdf9a}p{margin:.4rem 0 1rem}
+.credit{font-size:12px;color:#ada398;margin-bottom:14px}
+.screen{background:#080609;border:1px solid #423733;padding:12px;box-shadow:0 12px 32px #08060788}
+canvas{display:block;width:100%;height:auto;aspect-ratio:256/240;image-rendering:pixelated;image-rendering:crisp-edges;background:#000}
+aside{border-left:1px solid #443632;padding-left:20px;display:flex;flex-direction:column;gap:14px}
+h2{font-size:14px;letter-spacing:.05em;text-transform:uppercase;color:#c7aa78;margin:0 0 6px}
+label{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+input,select,button{font:inherit;color:inherit;border:1px solid #5f4d40;border-radius:5px;background:#2b2423;padding:6px 9px}
+button:hover,button:focus-visible{background:#48372a;border-color:#e5b56a}
+button:disabled{opacity:.5}input[type=number]{width:120px}button.primary{background:#b57c37;color:#17100a;border-color:#d4a159;font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:7px}kbd{display:inline-block;font:12px ui-monospace,monospace;background:#302722;border:1px solid #5f4d40;border-radius:3px;padding:1px 6px;color:#ffe0a2}
+.controls{display:grid;grid-template-columns:1fr auto;gap:6px 12px;font-size:13px}
+#status{font:12px/1.6 ui-monospace,monospace;color:#c3ac83;white-space:pre-wrap;overflow-wrap:anywhere;min-height:3em}
+#padstate{font-size:12px;color:#a99c87}
+small{color:#9e9081}
+@media(max-width:780px){body{padding:12px;align-items:flex-start}main{grid-template-columns:1fr;max-width:560px;gap:16px}aside{border-left:0;border-top:1px solid #443632;padding:14px 0 0}}
+</style>
+</head>
+<body>
+<main>
+<section>
+<h1>Spelunky NES mod</h1>
+<p class="credit">Based on Spelunky, © 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod. Not for sale.</p>
+<div class="screen"><canvas id="game" tabindex="0" width="256" height="240" aria-label="Playable 256 by 240 pixel mines reference"></canvas></div>
+</section>
+<aside>
+<section>
+<h2>Cave</h2>
+<label>Seed <input id="seed" type="number" value="1" min="0" max="4294967295"></label>
+<label>Level <select id="level"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+<label>Practice map <input id="fixture" type="checkbox"></label>
+<div class="row"><button class="primary" id="new">Start cave</button><button id="debug">Debug</button></div>
+</section>
+<section>
+<h2>Controls</h2>
+<div class="controls">
+<span>Move / climb</span><span><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span>
+<span>Jump</span><kbd>Z</kbd>
+<span>Whip / run / throw</span><kbd>X</kbd>
+<span>Pick up</span><span><kbd>↓</kbd> + <kbd>X</kbd></span>
+<span>Open container</span><span><kbd>↑</kbd> + <kbd>X</kbd></span>
+<span>Item / pay</span><kbd>C</kbd>
+<span>Bomb / rope</span><span><kbd>C</kbd>+<kbd>X</kbd> / <kbd>Z</kbd></span>
+<span>Pause</span><kbd>Enter</kbd>
+<span>Collision boxes</span><kbd>D</kbd>
+</div><p id="padstate">Keyboard or standard gamepad</p>
+</section>
+<section>
+<h2>Input recording</h2>
+<div class="row"><button id="replay">Replay</button><button id="save">Save JSON</button><button id="load">Load JSON</button></div>
+<input id="file" type="file" accept="application/json,.json" hidden>
+<p><small>Input is recorded from the start of each cave at 30 steps per second.</small></p>
+<div id="status" role="status">Loading…</div>
+</section>
+</aside>
+</main>
+<script>
+/*BUNDLE*/
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+# Original NES cue: coin. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 35
+  2  37  54  08  30  00
+  5  3A  6A  08  30  00
+  4  33  6A  08  30  00

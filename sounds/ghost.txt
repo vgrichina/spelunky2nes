@@ -1,0 +1,8 @@
+# Original NES cue: ghost. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 85
+  8  75  7C  09  32  0D
+  8  78  67  09  32  0D
+ 10  79  AB  09  33  0E
+ 10  76  FB  09  32  0E
+ 10  73  3A  0A  30  00

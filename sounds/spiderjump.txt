@@ -1,0 +1,6 @@
+# Original NES cue: spiderjump. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 25
+  2  77  80  0A  30  00
+  3  75  3F  09  30  00
+  3  72  FD  08  30  00

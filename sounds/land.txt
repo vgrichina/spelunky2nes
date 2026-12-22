@@ -1,0 +1,6 @@
+# Original NES cue: land. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 15
+  2  B4  56  0B  39  09
+  3  30  00  08  35  0B
+  2  30  00  08  32  0C

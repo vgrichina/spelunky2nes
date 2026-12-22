@@ -1,0 +1,7 @@
+# Original NES cue: bat. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 25
+  2  F5  5E  08  30  00
+  2  F5  96  08  30  00
+  2  F4  5E  08  30  00
+  4  F2  C9  08  30  00

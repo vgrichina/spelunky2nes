@@ -1,0 +1,7 @@
+# Original NES cue: smallexplode. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 65
+  2  B7  89  0B  3E  07
+  4  30  00  08  39  0B
+  6  30  00  08  35  0D
+  4  30  00  08  32  0E

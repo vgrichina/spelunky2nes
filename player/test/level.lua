@@ -1,0 +1,89 @@
+-- MesenCE check: compare each published picture to the synthetic map.
+local function run()
+local root = assert(os.getenv("ROOT"), "ROOT must point to the project")
+local function read(path)
+  local f = assert(io.open(root.."/"..path, "rb"))
+  local data = f:read("a")
+  f:close()
+  return data
+end
+local chr = read("build/engine/forth/test.chr")
+local data = read("build/engine/forth/test-data.bin")
+local rgb = read("build/engine/forth/nes-colours.bin")
+local function byte(s, n) return s:byte(n + 1) end
+local function colour(bank, tile, x, y, pal)
+  local a = bank * 4096 + tile * 16 + y
+  local pixel = ((byte(chr,a) >> (7-x)) & 1) | (((byte(chr,a+8) >> (7-x)) & 1) << 1)
+  local code = byte(data,0x500 + (pixel == 0 and 0 or pal*4+pixel))
+  return (byte(rgb,code*3) << 16) | (byte(rgb,code*3+1) << 8) | byte(rgb,code*3+2)
+end
+local look = {}
+for i=0,42*34-1 do look[i]=byte(data,0xc00+i) end
+local function expected(x,y,cx,cy)
+  if y < 24 then
+    local tile = 0
+    if y >= 8 and y < 16 and x >= 32 and x < 112 then tile = ("NES ENGINE"):byte(((x-32) >> 3)+1) end
+    return colour(0,tile,x & 7,y & 7,0)
+  end
+  if x < 8 or y >= 231 then return colour(0,0,0,0,0) end
+  x=x+cx; y=y+cy-24
+  local l=look[(y>>4)*42+(x>>4)]
+  local e=byte(data,0x400+l)
+  local tile=byte(data,(((y>>3)&1)*2+((x>>3)&1))*256+l)
+  return colour(e & 63,tile,x & 7,y & 7,e>>6)
+end
+local function ram(a) return emu.read(a,emu.memType.nesInternalRam) end
+local function word(a) return ram(a) | (ram(a+1)<<8) end
+
+local function guarded(fn)
+  return function(...)
+    local ok,err=pcall(fn,...)
+    if not ok then print(err);emu.stop(3) end
+  end
+end
+local function set(a,b) emu.write(a,b,emu.memType.nesInternalRam) end
+local function setw(a,b) set(a,b&255);set(a+1,b>>8) end
+local n, place, edits, seed = 0, 1, 0, 123
+local pending, ready
+local places={{0,0},{416,336},{0,336},{416,0},{13,7},{205,151}}
+local function rnd(k) seed=(seed*1664525+1013904223)&0xffffffff;return seed%k end
+emu.addEventCallback(guarded(function()
+  if not ready and ram(0x96)==0 then return end
+  ready=true
+  n=n+1
+  local cx,cy=word(0x9f),word(0xa1)
+  local pixels=emu.getScreenBuffer()
+  for y=0,239 do for x=0,255 do
+    local got=pixels[y*256+x+1] & 0xffffff
+    local want=expected(x,y,cx,cy)
+    if got~=want then
+      error(string.format("Mismatch frame %d camera %d,%d pixel %d,%d: %06x != %06x",n,cx,cy,x,y,got,want))
+    end
+  end end
+  if pending and word(0x3f4)==0 then
+    assert(word(0x3f6)==65535,"change rejected")
+    look[pending.y*42+pending.x]=pending.l
+    edits=edits+1
+    pending=nil
+  end
+  if n==1 then setw(0x3f0,1) end
+  local target=places[place]
+  if cx==target[1] and cy==target[2] and not pending then
+    place=place+1
+    if place>#places then
+      print(string.format("%d pictures, %d pixels matched, %d edits, %d border/interior positions",n,n*61440,edits,#places))
+      emu.stop(0);return
+    end
+    target=places[place]
+  end
+  setw(0xb1,target[1]);setw(0xb3,target[2])
+  if n%6==0 and not pending then
+    pending={x=math.min(41,(cx>>4)+rnd(16)),y=math.min(33,(cy>>4)+rnd(13)),l=rnd(13)}
+    set(0xd7,pending.x);set(0xd8,pending.y);set(0xd9,pending.l);set(0xda,rnd(2))
+    setw(0x3f4,1)
+  end
+  assert(n<400,"camera test did not complete")
+end),emu.eventType.endFrame)
+end
+local ok,err=pcall(run)
+if not ok then print(err);emu.stop(3) end

@@ -1,0 +1,7 @@
+# Original NES cue: trap. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 65
+  2  38  A9  08  3C  05
+  2  35  FD  08  37  08
+  4  B4  CE  0A  35  0B
+  4  30  00  08  32  0D

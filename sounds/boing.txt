@@ -1,0 +1,7 @@
+# Original NES cue: boing. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 28
+  2  77  BF  0B  30  00
+  2  77  DF  09  30  00
+  3  76  EF  08  30  00
+  3  73  3F  09  30  00

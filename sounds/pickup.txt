@@ -1,0 +1,6 @@
+# Original NES cue: pickup. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 30
+  3  77  D5  08  30  00
+  4  76  9F  08  30  00
+  3  72  9F  08  30  00

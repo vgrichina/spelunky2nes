@@ -1,0 +1,6 @@
+# Original NES cue: hit. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 60
+  2  BA  56  0B  3A  07
+  2  B6  80  0A  37  0A
+  4  30  00  08  32  0C

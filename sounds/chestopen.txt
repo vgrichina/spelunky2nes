@@ -1,0 +1,7 @@
+# Original NES cue: chestopen. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 35
+  2  B5  89  0B  3A  09
+  4  77  AB  09  33  0A
+  4  76  1C  09  30  00
+  5  73  D5  08  30  00

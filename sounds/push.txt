@@ -1,0 +1,6 @@
+# Original NES cue: push. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 20
+  4  30  00  08  36  0C
+  4  B3  F3  0D  35  0E
+  4  30  00  08  33  0D

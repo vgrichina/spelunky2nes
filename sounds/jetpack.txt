@@ -1,0 +1,6 @@
+# Original NES cue: jetpack. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 20
+  3  B3  34  0C  38  08
+  4  B3  BF  0B  36  0A
+  3  B2  89  0B  34  0B

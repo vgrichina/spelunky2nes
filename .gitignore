@@ -1,0 +1,19 @@
+# Extracted data, builds and tools' caches stay out of git
+build/
+gfx/
+report/
+emu/
+tools/cache/
+forth/build/
+*.exe
+*.dll
+*.nes
+*.png
+!docs/*.png
+*.ogg
+*.wav
+*.mp4
+*.zip
+__pycache__/
+.DS_Store
+node_modules/

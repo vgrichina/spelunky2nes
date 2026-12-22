@@ -1,0 +1,7 @@
+# Original NES cue: damsel. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 38
+  3  36  7E  08  30  00
+  3  37  A9  08  30  00
+  3  36  70  08  30  00
+  5  33  8E  08  30  00

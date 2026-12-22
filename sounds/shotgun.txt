@@ -1,0 +1,8 @@
+# Original NES cue: shotgun. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 80
+  1  BD  34  0C  3F  05
+  2  BA  AD  0E  3F  08
+  3  30  00  08  3A  0A
+  6  30  00  08  36  0C
+  5  30  00  08  32  0E

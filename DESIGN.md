@@ -1,0 +1,308 @@
+# Spelunky Classic on NES: design draft
+
+2026-12-22. The mines are being built first (M0-M5). It builds on our own Forth engine for the NES, begun for an earlier project.
+
+**Labels.** [R] read from the original's own code or data. [M] measured or computed from that data. [B] already working or measured in that earlier engine. [E] estimate, to be proven by a milestone.
+
+## In short
+
+- **The game fits the NES well.** It is a 320x240 tile game with 16x16 blocks, running at 30 steps a second [R]. We keep its pixels 1:1; nothing has to be scaled down.
+- **All of its logic is readable.** The EXE holds the full GML text: 139 scripts, 453 objects, 804 sprites, 30 rooms, 37,700 lines [M]. Little needs guessing.
+- **We port the level generator, not levels.** The cartridge builds a new cave each run from the original's own room templates and odds.
+- **30 steps a second gives us two NES frames per step**, 59,560 CPU cycles. That is what makes 16 live creatures plausible.
+- **The hard parts** are colour (13 colours in the hero, 3 on NES), 8 sprites a line, and creature logic in time.
+- **The licence allows sharing the result**, free and marked as a mod.
+
+## 1. Source files
+
+From the original's free download, version 1.1:
+
+| File | What | Use |
+|---|---|---|
+| `extracted/Spelunky.exe` | v1.1, 3,076,719 bytes, SHA-256 `56b91374...07aa5` | code, sprites, rooms |
+| `extracted/sound/` | 8 songs (.ogg), 59 effects (.wav) | reference for our sound |
+| `COPYING.txt` | Spelunky User License v1.1b | must ship with every build |
+
+- Another `Spelunky.exe` on the development Mac is a **different build** (SHA-256 `f2c2d430...`). Do not use it. The converter checks the hash and refuses unknown files.
+- `../spelunky-classic-hd` is a community remake. Useful to compare, never as a source of facts.
+
+### Reading the EXE [M: this exact layout decoded all assets]
+
+GameMaker 8.0, data at offset 2,000,000, little-endian:
+
+1. u32 1234321, u32 800, u32 debug flag. u32 800, then settings: length + zlib.
+2. DLL name: length + text. DLL: length + bytes.
+3. u32 `a`, u32 `b`; skip `4a` bytes; a 256-byte swap table `S`; skip `4b` bytes; u32 length `n`; then `n` encrypted bytes.
+4. Decrypt in two passes, with `R` the inverse of `S`:
+   - from the last byte down to the second: `d[i] = R[d[i]] - d[i-1] - i` (mod 256);
+   - from the last byte down to the first: swap `d[i]` with `d[max(0, i - S[i & 255])]`.
+5. In the result: u32 count, that many u32 of junk, then 24 bytes of header (Pro flag, game id and GUID).
+6. Then lists in this order: extensions, triggers, constants, sounds, sprites, backgrounds, paths, scripts, fonts, timelines, objects, rooms. Each item is length + zlib; the first u32 inside says whether it exists.
+
+Two traps:
+- A code action (kind 7) keeps its GML in **argument 0**, not in the "code" field, which is empty.
+- Pixels are BGRA. Alpha is only on or off: two values in the whole game.
+
+## 2. Licence and what may be shared
+
+The licence allows changing and redistributing the game and its source [R] if:
+1. the licence and copyright notices stay;
+2. it is **not sold**, so no paid cartridges;
+3. a copyright notice shows **near the start** of the game and in its documents;
+4. it is **clearly a mod**, not an official version.
+
+So the first screen says: "Based on Spelunky, (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial NES mod. Not for sale." The working name is `spelunky2nes`; a public name should make "mod" obvious.
+
+- The music is by George Buzinkai and Jonathan Perry [R, readme]. Credit them too.
+- Hand-made art that starts from the original's pixels may be committed.
+- **Decided 2026-12-22: everything gets published**, repo and ROM, on the four terms above. From the earlier project only our own engine code comes in.
+
+## 3. What the original does
+
+### Space and time [R]
+
+| | Original | NES version |
+|---|---|---|
+| Step | 30 per second | 30 per second: one step per 2 frames |
+| View | 320x240, 20x15 blocks | 256x208 plus a 24-line status bar: 16x13 blocks |
+| Camera | moves when the hero is under 128 px from a side or 96 px from top or bottom | the same rule, see section 5 |
+| Block | 16x16 | 16x16 |
+| Level | 4x4 rooms of 10x8 blocks plus a border | the same |
+
+Level sizes in blocks: normal 42x34, ice 42x38, lake 42x42, Olmec 42x55.
+
+### The hero [R unless marked]
+
+| | Value per step |
+|---|---|
+| Walk, run limit | 3 px, 6 px |
+| Acceleration; friction on the ground, in the air | 3; x0.6, x0.8 |
+| Running friction | x0.98, starts after the run key is held 10 steps |
+| Jump | -4 at once; gravity then ramps from 0.1 to 1 over 10 steps while A is held |
+| Jump height | 14 px for a tap, 23-26 px held; 11 to 17 steps in the air [M] |
+| Fall limit | 10 px |
+| Fall damage | over 16 steps: 1; over 32: 2; over 48: 10; always stuns |
+| Body | 10 px wide, 16 px high; 14 px high while falling; 16 px wide on the ground at speed 4 or more |
+| Start | 4 lives, 4 bombs, 4 ropes |
+| Bomb | 80 steps to flashing, 40 more to the blast |
+
+**The jump height depends on the clock.** The original moves by the whole part of the speed, plus 1 px when `time mod round(1/fraction)` is 0. The same jump therefore gives 23, 24, 25 or 26 px [M]. We copy this rule for the hero, since ledges are felt to the pixel. Everything else uses plain 8.8 fixed point.
+
+**No slopes exist**, though the engine has code for them: every solid object is made of whole blocks, except thin ice and falling platforms, which are 9 px thick with a flat top [R]. Slope collision is not needed.
+
+### What runs when [R]
+
+- Creatures think only when within the 320x240 view, plus 20 px left and above and 4 px right and below. Items and treasure: view plus 16 px.
+- A blast breaks blocks only near the view.
+- Treasure turns static when it comes to rest and wakes when a blast goes off.
+- Ghost: warning after 120 s, appears after 150 s. Not on level 1, not at Olmec, not with the crown.
+
+This suits the NES well: at any time most of the level is asleep.
+
+## 4. The level generator
+
+This is the heart of the port. It runs on the NES, behind the walk between levels.
+
+**Passes, in the original's order** (`scrInitLevel`):
+1. **Border** blocks, unbreakable.
+2. **Path** (`scrLevelGen`): walk through a 4x4 grid from the top row to the bottom. Each room gets a type: 0 side, 1 corridor, 2 drop, 3 landing, 4 and 5 shops, 6 special, 7-9 pit or lake or ship.
+3. **Rooms** (`scrRoomGen*`): choose a template for the type, 80 characters each. Digits 5, 6 and 8 stand for a 5x3 patch chosen at random.
+4. **Blocks**: turn characters into blocks, some by chance (for example 1 in 10 bricks becomes a push block).
+5. **Inhabitants** (`scrEntityGen`, `scrTreasureGen`): every solid block rolls for traps, creatures and treasure around it.
+6. **Edges** (`scrSetupWalls`): choose the look of each block by its neighbours. Then background decoration.
+
+| Area | Levels | Templates [M] | Specials |
+|---|---|---|---|
+| Mines | 1-4 | 69 | snake pit (1 in 8), Udjat eye |
+| Jungle | 5-8 | 68; black market 33 | graveyard (1 in 10), lake (1 in 10) |
+| Ice caves | 9-12 | 35; yeti lair 53 | moai, alien ship (1 in 10) |
+| Temple | 13-15 | 55 | sacrifice pit (1 in 8), City of Gold |
+| Olmec | 16 | 13 | the boss |
+
+- 326 templates of 80 bytes are 26 KB raw. That fits as it is; no packing needed.
+- Dark levels: 1 in 12, at most one per area, never on level 1, in the ice or at Olmec.
+
+**Rules for the port**
+- **The converter extracts templates and odds** from the GML into tables. We do not type them in by hand.
+- **Order matters.** Things that exist once per level (damsel, giant spider, chest) go to the first block that wins its roll. Visit blocks in the original's order: border first, then rooms left to right, top to bottom.
+- **Copy the quirks.** The "move left" code has a dangling `else`, so some turns do nothing. That shapes the paths, so keep it.
+- **Random numbers:** our own small generator with a 32-bit seed. About 5,200 rolls a level on average, 6,474 at most in 40,000 levels [M: reference/gen-stats.js]. At 250 cycles [E] that is 0.7 s, hidden by the transition.
+- **A level is its seed and level number.** That makes every bug repeatable and lets players share caves.
+
+**Proof.** A reference generator in JavaScript follows the GML line by line.
+- NES against reference: the same seed gives the same bytes, for 1,000 levels of each area.
+- Reference against original: compare averages (blocks, creatures, gold, shops, path shapes) with levels read out of the original running in Berrry Wine.
+- Every level must have a walkable path without bombs or ropes. The original only promises this "in theory", so count its failures too, and do not exceed them.
+
+## 5. Picture
+
+### Screen
+
+- **HUD:** lines 0-23, the first 8 blank for overscan. Two rows: lives, bombs, ropes, money; then the held item and owned gear.
+- **Playfield:** lines 24-231. Line 231 onward stays blank [B].
+- **How:** the engine has one name table of 32x30 cells with a palette per cell (MMC5 extended attributes) [B]. The HUD goes into the second name table with ordinary attributes. A scanline interrupt at line 24 switches `$5104` from mode 2 to 1 and sets the scroll. [E: test this first; if it fails, the HUD becomes sprites on two lines.]
+
+### Two cameras
+
+- **Logic view:** the original's 320x240 rectangle, moved by the original's rule. It decides who is awake.
+- **Display:** the same rectangle cut by 32 px on each side, 24 at the top and 8 at the bottom. At level edges it slides to show the edge.
+- So the game behaves as in the original; the player just sees 2 blocks less to each side. Creatures can wake unseen, up to 2 blocks out.
+- **Speed is no problem.** The engine scrolls 8 px per frame on both axes [B], so 16 px a step. The hero moves at most 10.
+
+### Background: anything at rest is a tile
+
+- Terrain, ladders, spikes, webs, altars, signs, doors and **all resting treasure, crates, chests, jars and shop goods** are background tiles. They cost no sprites.
+- When one is touched, blasted or loses its floor, its cell is cleared and it becomes a sprite object. When it rests again on a clean cell, it goes back.
+- This is the main answer to the limit of 8 sprites a line. It also matches the original's own static treasure.
+- **Changes** go through a queue of cells, at most 32 per frame [E]. A blast grows from 25x24 to 48x43 px over its 10 pictures [R], so it breaks at most 16 blocks (64 cells). With the edges of their neighbours that takes about 3-6 frames, under the explosion sprites.
+
+### Colour
+
+- Only 117 of 804 sprites use 3 colours or fewer; the hero uses 13 [M]. Plain bricks, jungle and ice blocks already have exactly 3.
+- **Background palettes, per area:** terrain; terrain with gold; wood, metal and stone things; backdrop and shops. The converter chooses the colours.
+- **Sprite palettes:** hero; two for the area's creatures; gold, items and fire.
+- **The hero, the damsel, the shopkeeper and the HUD are drawn by hand** from the start. Automatic reduction gives a first version of everything else, and hand-made files replace it where it looks poor (`overrides/`).
+- **Volume:** 7,550 different 8x8 tiles in all sprites, counting mirrored ones once [M]. That is 118 KB of 1 MB, before dropping endings and title art.
+
+### Dark levels
+
+- The original darkens everything outside circles of light: 96 px around the hero shrinking to 32, 96 around flares, 32 around torches [R].
+- NES: one background palette is all black. Each cell outside the light gets that palette, a write of one byte per cell. Sprites outside the light are not drawn.
+- The edge is in 8 px steps, not smooth. That should look right for this machine.
+
+### Olmec
+
+A 64x64 px body needs all 8 sprites of a line. So he is background tiles: 8 vertical phases and 4 horizontal ones, about 2,300 tiles or 36 KB [E]. Eyes and debris are sprites. Decide after the other areas work.
+
+## 6. Objects and CPU
+
+**Memory** (MMC5; PRG-RAM window of 8 KB):
+
+| | Bytes |
+|---|---|
+| Map: block kind and look, 2 bytes a cell, at most 42x55 | 4,620 |
+| Live objects: 64 of 24 bytes | 1,536 |
+| Sleeping things: 160 of 4 bytes (kind, place, contents) | 640 |
+| Scores, shortcuts, options (battery) | 512 |
+| **Total** | **7,308** |
+
+**Limits:** 20 creatures awake, 20 loose items, 12 bits of rubble or blood, 8 moving solids. Resting treasure and resting push blocks are tiles and do not count. (Measured over 40,000 mines at the start of a level, in any 320x240 view: creatures at most 17, 14 in 99.9% of levels; loose items at most 18 and 14.) When full, the oldest rubble goes first and creatures never do. The original has no such limits. The reference generator tells us how often a view exceeds them, before we fix the numbers.
+
+**Collision.** The original tests a box again for every pixel it moves. We compute the distance to the next block edge once, and get the same result, since blocks lie on a 16 px grid. Moving solids (push blocks, traps, ice) are a short extra list.
+
+**Budget for one step, 59,560 cycles** [E]:
+
+| | Cycles |
+|---|---|
+| Two vblank handlers, 2 x 2,000 (1,991 at most [B]) | 4,000 |
+| Music and effects, 2 x 1,500 | 3,000 |
+| Hero | 4,500 |
+| 16 creatures at 900 | 14,400 |
+| 28 items and bits at 300 | 8,400 |
+| Touch tests | 5,000 |
+| Sprite list, one build per step | 5,000 |
+| Camera and scrolling, cell queue | 3,000 |
+| **Total** | **47,300** |
+
+Measured in the first load test (E3): 16 walkers and 28 falling items, without hero and touch tests, need 57,012 at worst, so the first engine is too slow; sprites (12,500) and camera (9,000) cost more than estimated here. The camera now moves once a step, as in the original, and things at rest cost next to nothing.
+
+The estimate leaves 20%. If a step is late the game slows down, as real NES games did; it never skips logic.
+
+**Later option:** draw at 60 pictures a second by placing sprites and camera halfway between steps. It costs about 6,000 cycles more and half a step of delay. Try it once the mines are finished.
+
+**Creatures as a small language.** The GML of most creatures has the same form: status, timers, a few tests, a speed. We write each by hand as a Forth word on a shared set (`WALK`, `TURN-AT-EDGE`, `SEES-HERO?`, `HOP`, `HURT`). An automatic GML translator is not worth it: about 27 creatures matter, and translated code would be too slow.
+
+## 7. Controls
+
+| NES | Does |
+|---|---|
+| Left, Right | walk |
+| B held + direction | run. In the original, holding attack also counts as running [R] |
+| Down + direction | crawl, and run with "down to run", as in the original |
+| A | jump |
+| B | whip, use or throw the held item |
+| Down + B | pick up, put down |
+| Up + B | open a chest or crate |
+| Select | next: whip, bomb, rope. In a shop with goods in hand: pay |
+| Select + B, Select + A | bomb, rope at once |
+| Start | pause |
+
+The original's flare key is switched off in its own code [R], so no button is missing.
+
+## 8. Sound
+
+- **Effects:** the 59 sounds become short register scripts by hand, on pulse 1 and noise. About 20 are enough for the mines.
+- **Music:** 8 songs, as note data for the MMC5's two extra pulses, pulse 2 and the triangle. A converter (`compiler/music-*.js`) makes a first version from the recordings. Start with the cave song.
+
+## 9. Cartridge
+
+- **MMC5**: palettes per 8x8 cell, scanline interrupt, up to 1 MB + 1 MB. The engine, the terminal prompt, the browser player and the tests all work with it today [B].
+- No MMC5 boards are made any more, so it runs on emulators, in the browser player and on flash cartridges.
+- **Keep the door open to simpler hardware:** RAM within 8 KB, colours on the 16x16 grid where possible, multiplication behind one word. Dark levels and the HUD split are what would need a second way.
+- PRG [E]: engine 32 KB, game 96, generator and tables 48, music 160, screens and text 32. In all about 370 KB.
+
+## 10. What comes from the earlier engine
+
+| Part | Decision |
+|---|---|
+| `forth/vm`, `tools/cross.js`, `asm.js`, `nes.js`; `core`, `lang`, `prompt` | take |
+| `draw.fth`, `engine.fth` | take; add the HUD split, a RAM map as source, the cell queue |
+| `sound.fth`, `music.fth` | take; simplify |
+| `player/` (browser), `tools/emu/` (MesenCE), test harness | take |
+| `compiler/`: palette fitting, tile sharing, overrides, `png.js` | take the parts; the input side is new |
+| `collide.fth`, `motion.fth`, `things.fth` | write new |
+| `history.fth`, `xtime.fth`, parallax | leave out |
+
+The files are copied, not shared; after this second game we will know what is really common.
+
+**Folders**
+
+```
+compiler/   gm8.js (EXE reader), gml tables, tiles, sprites, spelunky2nes.js
+reference/  the generator and the hero's motion in JavaScript, with viewer page
+forth/      engine and game
+overrides/  hand-made art, palettes, sound
+player/     browser player
+build/      everything generated (ignored by git)
+```
+
+## 11. Milestones
+
+Each ends with something to look at and a test that can fail.
+
+| | Result | Passes when |
+|---|---|---|
+| **M0** | EXE reader; page with all sprites, rooms and scripts | counts match section 1; every sprite drawn |
+| **M1** | JS generator; page showing any seed and level | averages match the original's; path check done; object limits fixed from its counts |
+| **M2** | NES: a generated mine to scroll through, with HUD | 1,000 seeds byte-equal to the reference; pictures equal to the converter's |
+| **M3** | The hero: walk, run, jump, hang, climb, crouch, whip | 60 s of recorded input: never more than 1 px from the reference; jumps 14 and 23-26 px |
+| **M4** | Bombs, ropes, items, gold, falling, death | a bomb anywhere leaves map and picture in agreement |
+| **M5** | **Mines complete**, levels 1-4: 7 creatures, traps, shops, damsel, idol, ghost, sound, cave song | a full run by hand; worst step under 59,560 cycles; no lost sprites with 3 creatures on a line |
+| **M6** | Jungle, then ice, then temple | as M5, for each |
+| **M7** | Olmec, ending, scores, shortcuts | a complete game from title to ending |
+
+**M5 is the first version worth showing.** M1 is already fun by itself: a web page that shows endless mines.
+
+**Left out:** level editor and custom levels, the three bonus games (sun, moon, stars), key set-up. The tutorial comes back if space allows.
+
+## 12. Risks, in order
+
+1. **CPU with many creatures.** The figures of section 6 are estimates. In M3, before writing creatures, put 16 dummies on screen and measure.
+2. **Sprites per line.** Shopkeeper, damsel, hero with item and a creature on one floor make 8 or more. Answers: resting things as tiles, then rotating priority, then narrower art.
+3. **Readable art in 3 colours.** Try hero, snake, bat and spider by hand early, on real mine tiles.
+4. **The smaller view.** Two blocks less warning for arrow traps. If it feels unfair, let the camera look ahead in the walking direction; the logic view stays as it is.
+5. **The HUD split** with per-cell palettes. A one-day test in M2 settles it.
+6. **Olmec** as background.
+
+## 13. Owner's decisions
+
+Decided 2026-12-22: mines first; publish in full.
+
+**Feel:** keep the original's wherever possible. Something may be given up when the NES forces it, and only then. Each such case goes into the list below with its reason and the numbers.
+
+| Given up | Why |
+|---|---|
+| 2 blocks of view on each side | the NES screen is 256 px wide |
+| smooth edge of light in dark levels | colours are per 8x8 cell |
+| the 8 px at the left edge of the playfield are black, 248 px remain | the per-cell colour table holds 32 columns, a scrolled picture needs 33 |
+| 1 changed cell a frame gets drawn (a big blast appears over several frames) | time in vblank; to be measured in E3 and improved if it shows |

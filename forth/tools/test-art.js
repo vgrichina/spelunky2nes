@@ -1,0 +1,48 @@
+// Original geometric test looks and a synthetic map. No game assets are used.
+const fs = require('fs');
+const path = require('path');
+const out = process.argv[2], stress = process.argv.includes('--stress'), large=process.argv.includes('--large');
+const stem=stress?(large?'stress-large':'stress'):'test';
+const chr = Buffer.alloc(4 * 4096);
+fs.readFileSync(path.join(__dirname, '../chr/font.chr')).copy(chr);
+const data = Buffer.alloc(8192);
+const {kindFlags} = require('../../compiler/kinds');
+Buffer.from(kindFlags).copy(data,0x540);
+const cols = 42, rows = 34;
+for (let look = 1; look <= 12; look++) {
+  const bank = 1 + (look & 1), pal = look % 4;
+  data[1024 + look] = pal * 64 + bank;
+  for (let quadrant = 0; quadrant < 4; quadrant++) {
+    const tile = look * 4 + quadrant;
+    data[quadrant * 256 + look] = tile;
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+      const color = 1 + ((x + y * 2 + look + quadrant * 2) % 3);
+      const addr = bank * 4096 + tile * 16 + y;
+      chr[addr] |= (color & 1) << (7 - x);
+      chr[addr + 8] |= (color >> 1) << (7 - x);
+    }
+  }
+}
+const palette = [15, 17, 33, 48, 15, 6, 22, 38, 15, 9, 25, 41, 15, 12, 28, 44];
+Buffer.from([...palette, ...palette]).copy(data, 0x500);
+data[0x523]=large?20:16;data[0x524]=large?52:44;
+for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+  const i = y * cols + x;
+  const solid = stress ? (x === 0 || y === 0 || x === cols - 1 || y === rows - 1 || y === 12 && x % 9 !== 7) : x === 0 || y === 0 || x === cols - 1 || y === rows - 1 || (y % 6 === 5 && x % 7 !== 3);
+  data[0x600 + i] = solid ? 1 : 0;
+  data[0xc00 + i] = solid ? 1 + (x * 3 + y * 5) % 12 : 1 + (x + y * 3) % 12;
+}
+// Two original sprite patterns, and two one-piece SFRM frames.
+for (let tile=0;tile<4;tile++) for(let y=0;y<8;y++){
+  chr[3*4096+tile*16+y]=tile<2 ? 0x7e : (y%2 ? 0x3c : 0x7e);
+  chr[3*4096+tile*16+y+8]=tile<2 ? 0x18 : 0x24;
+}
+const frames=Buffer.from([3,7,0,12,0,17,0,1,0,0,0,0,1,0,2,1,0,2,0,0,0,0,248,2,129,8]);
+const {packFrames}=require('./pack-frames');
+data[0x1600+1]=2;
+fs.writeFileSync(path.join(out, stem+'.chr'), chr);
+fs.writeFileSync(path.join(out, stem+'-data.bin'), stress ? Buffer.concat([data,Buffer.alloc(8192),packFrames(frames)]) : data);
+const colors=require('../../player/nes').PALETTE;
+const rgb=Buffer.alloc(64*3);
+for(let i=0;i<64;i++)rgb.writeUIntBE(colors[i],i*3,3);
+fs.writeFileSync(path.join(out,'nes-colours.bin'),rgb);

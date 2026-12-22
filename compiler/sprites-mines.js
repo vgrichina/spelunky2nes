@@ -1,0 +1,169 @@
+const {histogram,choose,quantize,render}=require('./art-colour');
+const {planar}=require('./tiles-mines');
+const {digits}=require('./art-overrides');
+const SPR=[ [15,7,55,32], [15,15,9,42], [15,15,45,32], [15,6,22,56] ];
+const HERO=`sStandLeft sRunLeft sLookLeft sLookRunL sDuckLeft sCrawlLeft sJumpLeft sFallLeft sHangLeft sClimbUp sClimbUp2 sClimbUp3 sAttackLeft sThrowLeft sStunL sDieLR sDieLL sDieLBounce sDieLFall sDieL sDuckToHangL sPExit sPushLeft sWhoaLeft sPKissL sPKissR`.split(' ');
+const GROUPS=[
+ ['hero',HERO,0],
+ ['snake',/^sSnake/,1],['bat',/^sBat/,2],['spiderHang',/^sSpider(?!Drown)/,2],
+ ['caveman',/^s(?:Caveman|CaveMan)(?!.*Ico)/,0],['scarab',/^sScarab$/,3],
+ ['skeleton',/^s(?:Skeleton|FakeBones|BonesLeft|Bone$|Skull$)/,2],
+ ['bomb',/^sBomb(?:$|Armed$)/,2],['rope',/^sRope(?:$|Top$|End$)/,3],
+ ['whip',/^sWhip/,3],['arrow',/^s(?:Arrow(?:Left|Right)$|BombArrow)/,3],
+ ['blood',/^sBlood(?:$|Trail|Spark)/,3],['rubble',/^sRubble(?:$|Small$|Tan|Dark)/,0],
+ ['smoke',/^s(?:SmokePuff|Poof)/,2],
+ ['shopkeeper',/^sShop(?:Left$|Run|Die|Bounce|Fall|Stun|Throw|Held|DHeld)/,2],
+ ['damsel',/^sDamsel(?:Left$|Hold|Die|Bounce|Fall|Run|Stun|Yell|Exit|Kiss)/,3],
+ ['giantSpiderHang',/^sGiantSpider(?!Disp)/,2],['ghost',/^sGhost/,2],
+ ['explosion',/^sExplosion/,3],['boulder',/^sBoulder/,2],
+ ['items',/^s(?:Gold(?:Idol|Bar|Bars|Chunk|Nugget|Egg)$|Ruby(?:Big)?$|Sapphire(?:Big)?$|Emerald(?:Big)?$|Diamond$|Rock$|Jar$|Crate(?:Open)?$|Chest(?:Open)?$|LockedChest(?:Open)?$|Key(?:Left|Right)$|UdjatEye$|Kapala$|BombBag$|BombBox$|Paste$|RopePile$|Spectacles$|Glove$|Cape(?:$|Left|Right|DL|UL|UR|DR|Back)|SpringShoes$|Mitt$|Para(?:Pickup|Open|Used)$|Parachute$|Machete(?:Right|Left|Pre)|Mattock(?:Right|Left|Hit|Pre|Head)|Pistol(?:Right|Left)$|WebCannon[RL]$|Teleporter$|Compass$|Jetpack(?:Right|Left|Back)$|Bow(?:Right|Left)$|Shotgun(?:Right|Left|Blast)|SpikeShoes$|Flare(?:$|Crate|Spark)|Dice(?:[1-6]|Roll)$|Bullet$|Egg$|Slash|WebBall|WebCreate|GoldIdol$|CrystalSkull$|Lamp(?:Red)?Item|Gold$|GoldBig$|Flame(?:$|Trail)|Burn$)/,null],
+ ['decor',/^s(?:GiantTikiHead|KaliHead[123]|YellHelp|SmoochHeart|Block$|Web$|RopeGet|BombsGet|ItemGet|SmallCollect|BigCollect)/,null]
+];
+// Hand-selected reduction of the supplied character colours: hat/clothes, outline and skin.
+const CREATURE_MAPS={
+  bat:{'1b0a24':1,'22123d':2,'2b1c45':2,'482b69':2,'f2f0e7':3},
+  spiderHang:{'000000':1,'131515':1,'202020':1,'404040':2,'5c5c5c':2,'808080':2,'c0c0c0':3,'c00000':3,'ff4040':3},
+  giantSpiderHang:{'000000':1,'131515':1,'202020':1,'404040':2,'616161':2,'808080':2,'c0c0c0':3,'c00000':3,'ff4040':3},
+  damsel:{'120a08':1,'261410':1,'131313':1,'400000':2,'800000':2,'c00000':2,'ff4040':2,'ffffff':3,'fff568':3,'fcff21':3,'ffd8b5':3,'e3a688':3,'f69679':3,'c87a2c':2,'ff9519':2},
+  shopkeeper:{'120a08':1,'202020':1,'404040':2,'737373':2,'808080':2,'c0c0c0':3,'ffd8b5':3,'e3a688':3,'ffffff':3},
+  bomb:{'131515':2,'201f1e':1,'404040':2,'808080':3},
+  ghost:{'404040':2,'c0c0c0':3,'ffffff':3},
+};
+const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':3,'ffd8b5':2,'e3a688':2,'ffffff':3,'4b4b4b':1,'737373':1,'000000':1,'404040':1,'131313':1,'ed1c24':1};
+function narrow(p,w,h){
+  let changes=0;
+  while(true){
+    const counts=Array(w).fill(0);for(let i=0;i<p.length;i++)if(p[i])counts[i%w]++;
+    const l=counts.findIndex(v=>v),r=counts.findLastIndex(v=>v);
+    if(l<0||r-l<16)return changes;
+    const x=counts[l]<=counts[r]?l:r;
+    for(let y=0;y<h;y++){if(p[y*w+x])changes++;p[y*w+x]=0;}
+  }
+}
+function split(p,w,h,ox,oy){
+  const on=(x,y)=>x>=0&&x<w&&y>=0&&y<h?p[y*w+x]:0;
+  let L=w,R=-1;
+  for(let i=0;i<p.length;i++)if(p[i]){L=Math.min(L,i%w);R=Math.max(R,i%w);}
+  if(R<0)return [];
+  const columns=Math.ceil((R-L+1)/8);let best;
+  for(let start=R+1-columns*8;start<=L;start++){
+    const parts=[];
+    for(let c=0;c<columns;c++){
+      const x=start+c*8;let y=0;
+      while(y<h){
+        if(!Array.from({length:8},(_,i)=>on(x+i,y)).some(Boolean)){y++;continue;}
+        const p=Buffer.alloc(128);for(let j=0;j<16;j++)for(let i=0;i<8;i++)p[j*8+i]=on(x+i,y+j);
+        parts.push({dx:x-ox,dy:y-oy,p});y+=16;
+      }
+    }
+    const score=parts.length*100+Math.abs(start-ox)%8;
+    if(!best||score<best.score)best={parts,score};
+  }
+  return best.parts;
+}
+function canonical(p){
+  const variants=[];
+  for(let flip=0;flip<4;flip++){
+    const data=Buffer.alloc(128);
+    for(let y=0;y<16;y++)for(let x=0;x<8;x++)data[y*8+x]=p[(flip&2?15-y:y)*8+(flip&1?7-x:x)];
+    variants.push({key:data.toString('latin1'),data,flip:flip<<6});
+  }
+  variants.sort((a,b)=>Buffer.compare(a.data,b.data));return variants[0];
+}
+function duration(name,group){
+  if(/PExit|BombArmed/.test(name))return /BombArmed/.test(name)?2:4;
+  if(/Attack|Whoa/.test(name))return 3;
+  if(/Snake|Spider|Stun/.test(name))return 5;
+  if(group==='explosion')return 3;
+  return 4;
+}
+function loop(name){return !/Exit|Die|Death|Attack|Throw|Stun|Flip|Create|Disappear|Turn|DuckToHang|Explosion|Poof|Squirt|Kiss|Hit|Pre/.test(name);}
+function gather(src){
+  const animations=[],global=new Map(),seen=new Set();let clipped=0;
+  for(const [group,selection,forced] of GROUPS){
+    const names=Array.isArray(selection)?selection:[...src.sprites.keys()].filter(n=>selection.test(n));
+    for(const name of names){
+      if(seen.has(name))continue;seen.add(name);
+      const m=src.sprites.get(name);if(!m)throw Error(`Missing sprite ${name}`);
+      const originals=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
+      const pal=forced??choose(histogram(originals,true),SPR,true),frames=[];
+      for(let i=0;i<m.n;i++){
+        const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,group==='hero'?HERO_MAP:CREATURE_MAPS[group]);
+        if(group==='hero')clipped+=narrow(p,m.w,m.h);
+        const parts=split(p,m.w,m.h,m.ox,m.oy).map(part=>{
+          const t=canonical(part.p);global.set(t.key,t.data);
+          return {dx:part.dx,dy:part.dy,key:t.key,attr:pal|t.flip};
+        });
+        const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16));
+        const lines=Array.from({length:bottom-top},(_,j)=>parts.filter(t=>top+j>=t.dy&&top+j<t.dy+16).length),max=Math.max(0,...lines);
+        if(group==='hero'&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
+        frames.push({original,p,rendered:render(p,m.w,m.h,SPR[pal],true),parts,lines,top,max});
+      }
+      animations.push({name,group,pal,frames,ox:m.ox,oy:m.oy,duration:duration(name,group),loop:loop(name)});
+    }
+  }
+  return {animations,global,clipped};
+}
+function encodePairs(keys,global){
+  const chr=Buffer.alloc(8192);
+  keys.forEach((k,n)=>{
+    const p=global.get(k),addr=(n>>7)*4096+(n&127)*32;
+    planar(p.subarray(0,64)).copy(chr,addr);planar(p.subarray(64)).copy(chr,addr+16);
+  });return chr;
+}
+function pack(gathered){
+  const pages=[];
+  // Each complete animation stays in one page. A page obeys both one-byte table limits.
+  for(const a of gathered.animations){
+    const keys=new Set(a.frames.flatMap(f=>f.parts.map(t=>t.key)));
+    if(keys.size>256||a.frames.length>255)throw Error(`Animation too large: ${a.name}`);
+    let page=pages.at(-1);
+    if(!page||new Set([...page.keys,...keys]).size>256||page.count+a.frames.length>255||page.animations.length>=255){page={keys:new Set(),count:0,animations:[]};pages.push(page);}
+    for(const k of keys)page.keys.add(k);
+    page.count+=a.frames.length;page.animations.push(a);
+  }
+  return pages;
+}
+function encodePage(page,global,types,actionMap,index){
+  const keys=[...page.keys],lookup=new Map(keys.map((k,i)=>[k,i])),frames=[],anims=[],meta={};
+  for(const a of page.animations){
+    const ids=[];
+    for(const f of a.frames){
+      const bytes=Buffer.alloc(1+f.parts.length*4);bytes[0]=f.parts.length;
+      f.parts.forEach((t,i)=>{
+        if(t.dx < -128||t.dx>127||t.dy < -128||t.dy>127)throw Error('Sprite origin offset out of range');
+        const n=lookup.get(t.key);bytes.set([t.dy&255,(n&127)<<1|n>>7,t.attr,t.dx&255],1+4*i);
+      });
+      const id=frames.findIndex(b=>b.equals(bytes));ids.push(id<0?frames.length:id);if(id<0)frames.push(bytes);
+    }
+    const type=types.get(a.name),action=actionMap.get(a.name),steps=Buffer.from(ids.flatMap(id=>[id,a.duration]));
+    anims.push({type,action,steps,loop:a.loop,name:a.name});
+    meta[a.name]={page:index,type,action,frames:ids,origin:[a.ox,a.oy],palette:a.pal,duration:a.duration,loop:a.loop,scanlines:a.frames.map(f=>({top:f.top,counts:f.lines,max:f.max}))};
+  }
+  const fhead=Buffer.alloc(1+2*frames.length);fhead[0]=frames.length;let at=fhead.length;
+  for(let i=0;i<frames.length;i++){fhead.writeUInt16LE(at,1+2*i);at+=frames[i].length;}
+  anims.sort((a,b)=>a.type-b.type||a.action-b.action);
+  const ahead=Buffer.alloc(1+6*anims.length);ahead[0]=anims.length;at=ahead.length;
+  anims.forEach((a,i)=>{const off=1+6*i;ahead.set([a.type,a.action,a.steps.length/2,Number(a.loop)],off);ahead.writeUInt16LE(at,off+4);at+=a.steps.length;meta[a.name].animation=i;});
+  return {chr:encodePairs(keys,global),frames:Buffer.concat([fhead,...frames]),anims:Buffer.concat([ahead,...anims.map(a=>a.steps)]),meta,pairs:keys.length,frameCount:frames.length};
+}
+function sprites(src){
+  const gathered=gather(src),pages=pack(gathered),types=new Map(),actionMap=new Map();
+  let next=128;let thing={};try{thing=require('./things').THING;}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}
+  const heroActions={sStandLeft:0,sRunLeft:1,sJumpLeft:2,sFallLeft:3,sClimbUp:4,sDieL:5};
+  const aliases={sGlove:'gloves',sCape:'capePickup',sMacheteRight:'machete',sMacheteLeft:'machete',sMattockRight:'mattock',sMattockLeft:'mattock',sPistolRight:'pistol',sPistolLeft:'pistol',sWebCannonR:'webCannon',sWebCannonL:'webCannon',sJetpackRight:'jetpack',sJetpackLeft:'jetpack',sBowRight:'bow',sBowLeft:'bow',sShotgunRight:'shotgun',sShotgunLeft:'shotgun',sKeyRight:'key',sKeyLeft:'key'};
+  const groupTypes=new Map(),actions=new Map();
+  for(const a of gathered.animations){
+    if(!groupTypes.has(a.group))groupTypes.set(a.group,thing[a.group]??(a.group==='skeleton'?thing.fakeBones:undefined)??next++);
+    const item=a.name[1].toLowerCase()+a.name.slice(2),type=a.group==='items'?(thing[aliases[a.name]||item]??groupTypes.get(a.group)):groupTypes.get(a.group);
+    types.set(a.name,type);
+    if(!actions.has(type))actions.set(type,a.group==='hero'?6:0);
+    const action=a.group==='hero'&&heroActions[a.name]!==undefined?heroActions[a.name]:actions.get(type);
+    if(!(a.group==='hero'&&heroActions[a.name]!==undefined))actions.set(type,action+1);
+    if(action>255||type>255)throw Error('Sprite type/action overflow');
+    actionMap.set(a.name,action);
+  }
+  const encoded=pages.map((p,i)=>encodePage(p,gathered.global,types,actionMap,i));
+  return {...gathered,pages:encoded,meta:Object.assign({},...encoded.map(p=>p.meta)),palettes:SPR};
+}
+module.exports={sprites,gather,SPR,HERO,HERO_MAP};

@@ -1,0 +1,6 @@
+# Original NES cue: arrowtrap. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 65
+  1  39  0C  09  3D  03
+  3  35  7C  09  38  05
+  4  30  00  08  33  07

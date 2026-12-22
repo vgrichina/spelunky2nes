@@ -1,0 +1,6 @@
+# Original NES cue: cavemandie. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 55
+  3  F9  DF  09  35  09
+  4  F7  CE  0A  33  0B
+  6  F4  BF  0B  30  00

@@ -1,0 +1,157 @@
+const fs = require('fs');
+const path = require('path');
+const {image,blit,scale,pngData} = require('./art-images');
+const {encodePng} = require('./art-png');
+const {rgbOf} = require('./art-colour');
+function page(body){return `<!doctype html><html lang="en"><meta charset="utf-8"><title>Mines art conversion</title><style>body{color:#e9e2d4;background:#191714;font:14px system-ui;margin:28px}h1,h2{color:#fff}section{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}article{padding:9px;background:#25221f;border:1px solid #433e34}figure{margin:4px 0;display:flex;gap:6px;align-items:center}img,canvas{image-rendering:pixelated;background:#000}figcaption,small{color:#c0b9a8}h3{font-size:13px;margin:0 0 5px;overflow-wrap:anywhere}nav a{color:#f4d79a;margin-right:20px}.screens{display:flex;gap:12px;flex-wrap:wrap}.swatch{display:inline-block;width:30px;height:20px;border:1px solid #444}</style><h1>Mines art conversion</h1><nav><a href="#rooms">Room samples</a><a href="#looks">Background looks</a><a href="#sprites">Animations</a><a href="#screens">Screens</a></nav>${body}</html>`;}
+function tag(im,n=4){return `<img src="${pngData(im)}" width="${im.w*n}" height="${im.h*n}">`;}
+function palettes(p){return p.map((pal,i)=>`<div>${i} ${pal.map(c=>`<span class="swatch" title="$${c.toString(16)}" style="background:rgb(${rgbOf(c)})"></span>`).join('')}</div>`).join('');}
+function samples(src,bg){
+  const gml=fs.readFileSync(path.join(src.root,'scripts/scrRoomGen.gml'),'utf8');
+  const templates=[...gml.matchAll(/strTemp\s*=\s*"([0-9A-Za-z.+]{80})"/g)].map(m=>m[1]);
+  const chosen=[templates[3],templates[17],templates.find(t=>t.includes('K')&&t.includes('i')),templates.find(t=>t.includes('x'))].filter(Boolean);
+  const result=[];
+  for(let n=0;n<chosen.length;n+=2){
+    const text=Array.from({length:8},(_,y)=>chosen[n].slice(y*10,y*10+10)+(chosen[n+1]||chosen[0]).slice(y*10,y*10+10));
+    const orig=image(320,128),nes=image(320,128);
+    const solid=(x,y)=>x>=0&&x<20&&y>=0&&y<8&&'12.b'.includes(text[y][x]);
+    for(let y=0;y<8;y++) for(let x=0;x<20;x++){
+      const c=text[y][x], terrain=solid(x,y);
+      const floor=solid(x,y+1), ceil=solid(x,y-1);
+      let name=terrain?(c==='b'?'sCaveSmooth':!ceil&&!floor?'sCaveUp2':!ceil?'sCaveUp':!floor?'sBrickDown':'sBrick'):
+        ({L:'sLadder',P:'sLadderTop',7:'sSpikes',4:'sBlock',9:'sEntrance',8:'sEntrance',A:'sAltarLeft',x:'sSacAltarLeft',a:'sChestTile',I:'sGoldIdolTile',l:'sLamp',k:'sSignGeneral',i:'sBombBagTile',W:'bgWanted_0_0'})[c];
+      if(!name && floor && (x+7*y)%11===0) name='sGoldBarTile';
+      const backdrop=bg.looks[bg.names[`bgCave_${x%4}_${y%4}`]];
+      const fg=bg.looks[bg.names[name]];
+      blit(orig,backdrop.original,x*16,y*16); blit(nes,backdrop.rendered,x*16,y*16);
+      if(fg){blit(orig,fg.original,x*16,y*16);blit(nes,fg.rendered,x*16,y*16);}
+    }
+    result.push({orig,nes});
+  }
+  return result;
+}
+function backgroundHtml(src,bg,out){
+  let html=`<h2>Background palettes</h2>${palettes(bg.palettes)}<p>Palette 3 is replaced by black outside light. Lit palette 3 users can be shown with palette 2, with changed hue.</p><h2 id="rooms">Room samples</h2><p>Selected room templates, deterministic obstacle and item choices for art review. Original left, NES right.</p>`;
+  const rooms=samples(src,bg);
+  for(const [i,r] of rooms.entries()){
+    html+=`<div class="screens">${tag(r.orig,2)}${tag(r.nes,2)}</div>`;
+    const pair=image(r.orig.w*2,r.orig.h);blit(pair,r.orig,0,0);blit(pair,r.nes,r.orig.w,0);
+    fs.writeFileSync(path.join(out,`room-${i}.png`),encodePng(scale(pair,2)));
+  }
+  html+=`<h2 id="looks">${bg.looks.length} background looks</h2><section>`+bg.looks.map(l=>`<article><h3>${l.name}</h3><figure>${tag(l.original)}${tag(l.rendered)}</figure><small>LOOK ${l.id} · palette ${l.pal} · bank ${l.bank}</small></article>`).join('')+'</section>';
+  return html;
+}
+module.exports={page,tag,palettes,samples,backgroundHtml};
+
+function spriteScene(bg,a,f,which){
+  const W=Math.max(48,a.frames[0].original.w+24),H=Math.max(48,a.frames[0].original.h+24);
+  const scene=image(W,H);
+  for(let y=0;y<H;y+=16)for(let x=0;x<W;x+=16){
+    const look=bg.looks[bg.names[`bgCave_${x/16%4}_${y/16%4}`]];
+    blit(scene,look[which],x,y);
+  }
+  const floor=bg.looks[bg.names.sCaveUp][which];for(let x=0;x<W;x+=16) blit(scene,floor,x,H-8);
+  blit(scene,f[which],Math.floor((W-f.original.w)/2),H-8-f.original.h);
+  return scene;
+}
+function spriteHtml(bg,s,out){
+  let html=`<h2 id="sprites">${s.animations.length} sprite animations</h2>${palettes(s.palettes)}<p>${s.global.size} distinct mirrored 8×16 tile pairs. ${s.pages.length} 8 KB pages. Original left, NES right; counts include transparent lines occupied by OAM entries.</p><button id="pause">Pause animations</button><section>`;
+  const previews=[];
+  for(const [i,a] of s.animations.entries()){
+    const frames=a.frames.map(f=>[pngData(spriteScene(bg,a,f,'original')),pngData(spriteScene(bg,a,f,'rendered')),f.max]);
+    const [w,h]=[Math.max(48,a.frames[0].original.w+24),Math.max(48,a.frames[0].original.h+24)];
+    previews.push({frames,duration:a.duration});
+    html+=`<article><h3>${a.name}</h3><figure><img id="o${i}" src="${frames[0][0]}" width="${w*2}" height="${h*2}"><img id="n${i}" src="${frames[0][1]}" width="${w*2}" height="${h*2}"></figure><small id="c${i}">${a.frames.length} frames · max ${Math.max(...a.frames.map(f=>f.max))} per line</small></article>`;
+  }
+  html+='</section><script>const animations='+JSON.stringify(previews)+`;let tick=0,paused=false;document.getElementById('pause').onclick=()=>{paused=!paused;document.getElementById('pause').textContent=paused?'Resume animations':'Pause animations'};setInterval(()=>{if(paused)return;tick++;animations.forEach((a,i)=>{const f=a.frames[Math.floor(tick/a.duration)%a.frames.length],o=document.getElementById('o'+i),n=document.getElementById('n'+i);if(o.getAttribute('src')!==f[0]){o.src=f[0];n.src=f[1];}document.getElementById('c'+i).textContent=a.frames.length+' frames · '+f[2]+' on busiest line';})},1000/60);</script>`;
+  const selected=['sStandLeft','sRunLeft','sCrawlLeft','sAttackLeft','sStunL','sSnakeLeft','sBatLeft','sSpider','sGiantSpider','sCavemanLeft','sDamselLeft','sShopLeft','sGhostLeft','sScarab','sBomb','sExplosion'];
+  const sheet=image(4*128,4*80);
+  selected.forEach((name,i)=>{const a=s.animations.find(a=>a.name===name);if(!a)return;const f=a.frames[0],x=i%4*128,y=Math.floor(i/4)*80;blit(sheet,spriteScene(bg,a,f,'original'),x,y);blit(sheet,spriteScene(bg,a,f,'rendered'),x+64,y);});
+  fs.writeFileSync(path.join(out,'sprite-review.png'),encodePng(scale(sheet,2)));
+  return html;
+}
+function backdropReviews(bg,s,out){
+  const {digits}=require('./art-overrides'),{render}=require('./art-colour');
+  const a=s.animations.find(a=>a.name==='sStandLeft');
+  let html='<h2>Backdrop alternatives</h2><p>Three independently drawn stone patterns. Version 1 was the A2 selection; the sparse hue review below supersedes it. Same 256×208 test layout and sprite for each.</p>';
+  const sheet=image(256*3,208);
+  for(let i=1;i<=3;i++){
+    const pattern=render(digits(`bgCave-${i}`,64,64),64,64,bg.palettes[2]);
+    const scene=image(256,208);
+    for(let y=0;y<208;y+=64)for(let x=0;x<256;x+=64)blit(scene,pattern,x,y);
+    const blocks=Array.from({length:13},(_,y)=>Array.from({length:16},(_,x)=>y===12||(y===7&&x<5)||(y===9&&x>10)||(x===0&&y>7)||(x===15&&y>9)));
+    for(let y=0;y<13;y++)for(let x=0;x<16;x++)if(blocks[y][x])blit(scene,bg.looks[bg.names[y&&!blocks[y-1][x]?'sCaveUp':'sBrick']].rendered,x*16,y*16);
+    blit(scene,bg.looks[bg.names.sExit].rendered,208,8*16);
+    blit(scene,bg.looks[bg.names.sEntrance].rendered,32,6*16);
+    blit(scene,bg.looks[bg.names.sLadderTop].rendered,64,7*16);
+    for(let y=8;y<12;y++)blit(scene,bg.looks[bg.names.sLadder].rendered,64,y*16);
+    blit(scene,a.frames[0].rendered,112,176);
+    html+=`<figure>${tag(scene,2)}<figcaption>Version ${i}</figcaption></figure>`;
+    blit(sheet,scene,(i-1)*256,0);
+  }
+  fs.writeFileSync(path.join(out,'backdrop-review.png'),encodePng(scale(sheet,2)));
+  return html;
+}
+module.exports.spriteHtml=spriteHtml;module.exports.backdropReviews=backdropReviews;
+
+function generatorReviews(src,bg,sp,out){
+  const genPath=path.join(__dirname,'../reference/gen.js');
+  if(!fs.existsSync(genPath))return '';
+  const {createGenerator,loadData}=require(genPath),gen=createGenerator(loadData(src.root,bg.names));
+  const anims=new Map(sp.animations.map(a=>[a.name,a]));
+  const samples=[{seed:1,level:1,point:'start'},{seed:3,level:3,point:'end'},{seed:4,level:4,point:'start'}];
+  let html='<h2>Reference generator screens</h2><p>256 × 208 view from the current reference generator, original left and NES right. Resting objects and active creatures overlaid for visual review.</p>';
+  for(const {seed,level,point} of samples){
+    const g=gen(seed,level),p=g[point],left=Math.max(0,Math.min(g.cols-16,p.col-8)),top=Math.max(0,Math.min(g.rows-13,p.row-6));
+    const orig=image(256,208),nes=image(256,208);
+    for(let y=0;y<13;y++)for(let x=0;x<16;x++){
+      const c=left+x,r=top+y,look=bg.looks[g.look[r*g.cols+c]],back=bg.looks[bg.names[`bgCave_${c%4}_${r%4}`]];
+      blit(orig,back.original,x*16,y*16);blit(orig,look.original,x*16,y*16);blit(nes,look.rendered,x*16,y*16);
+    }
+    for(const o of g.objects){
+      const a=anims.get(o.sprite);if(!a||o.solid||o.dead)continue;
+      const x=o.x-left*16-a.ox,y=o.y-top*16-a.oy;if(x+64<0||y+64<0||x>=256||y>=208)continue;
+      const f=a.frames[0];blit(orig,f.original,x,y);blit(nes,f.rendered,x,y);
+    }
+    const hero=anims.get('sStandLeft').frames[0],heroX=(p.col-left)*16+(point==='end'?16:0);blit(orig,hero.original,heroX,(p.row-top)*16);blit(nes,hero.rendered,heroX,(p.row-top)*16);
+    const pair=image(512,208);blit(pair,orig,0,0);blit(pair,nes,256,0);
+    fs.writeFileSync(path.join(out,`generated-${seed}-${point}.png`),encodePng(pair));
+    html+=`<h3>Seed ${seed} · level ${level} · ${point}</h3><div class="screens">${tag(orig,1)}${tag(nes,1)}</div>`;
+    if(g.missingLooks.length)html+=`<p>Unresolved looks: ${g.missingLooks.join(', ')}</p>`;
+  }
+  return html;
+}
+module.exports.generatorReviews=generatorReviews;
+
+function contrastReviews(bg,sp,out){
+  const {render}=require('./art-colour'),{digits}=require('./art-overrides');
+  const variants=[[15,7,55,32],[15,8,55,32],[15,15,55,32],[15,7,39,32]];
+  const names=['sStandLeft','sRunLeft','sJumpLeft'];
+  const contact=image(4*96,64);
+  let html='<h2>Hero contrast alternatives</h2><p>Standing, running and jumping at native size and 3×, over cave backdrop and brick. Version 1 is selected.</p>';
+  for(const [i,pal] of variants.entries()){
+    const pair=image(96,64);
+    for(let y=0;y<64;y+=16)for(let x=0;x<96;x+=16){const name=y<32?`bgCave_${x/16%4}_${y/16%4}`:'sBrick';blit(pair,bg.looks[bg.names[name]].rendered,x,y);}
+    names.forEach((n,j)=>{const a=sp.animations.find(a=>a.name===n),f=a.frames[Math.min(j,a.frames.length-1)],im=render(f.p,f.original.w,f.original.h,pal,true);blit(pair,im,j*32+8,8);blit(pair,im,j*32+8,40);});
+    blit(contact,pair,i*96,0);html+=`<figure><figcaption>Palette ${i+1} ${pal.map(c=>'$'+c.toString(16)).join(' ')}</figcaption>${tag(pair,1)}${tag(pair,3)}</figure>`;
+  }
+  fs.writeFileSync(path.join(out,'hero-contrast.png'),encodePng(scale(contact,3)));
+  const backdrop=digits('bgCave-4',64,64),sheets=image(256*3,208),colors=[12,8,45];
+  html+='<h2>Lower-right stone edge hue alternatives</h2><p>Same sparse stone pattern in $0C, $08 and $2D. $0C is selected.</p>';
+  for(const [i,c] of colors.entries()){
+    const p=render(backdrop,64,64,[15,c,45,61]),scene=image(256,208);
+    for(let y=0;y<208;y+=64)for(let x=0;x<256;x+=64)blit(scene,p,x,y);
+    for(let x=0;x<256;x+=16)for(let y=192;y<208;y+=16)blit(scene,bg.looks[bg.names.sCaveUp].rendered,x,y);
+    for(let x=0;x<80;x+=16)blit(scene,bg.looks[bg.names.sBrick].rendered,x,112);
+    blit(scene,bg.looks[bg.names.sExit].rendered,32,96);blit(scene,bg.looks[bg.names.sLadderTop].rendered,64,112);
+    const f=sp.animations.find(a=>a.name==='sStandLeft').frames[0];blit(scene,f.rendered,112,176);
+    blit(sheets,scene,i*256,0);html+=`<figure>${tag(scene,1)}${tag(scene,2)}<figcaption>$${c.toString(16)}</figcaption></figure>`;
+  }
+  fs.writeFileSync(path.join(out,'backdrop-hues.png'),encodePng(sheets));
+  const wanted=bg.looks.filter(l=>/^(bgWanted|bgKaliBody|bgTiki)_/.test(l.name));
+  const review=image(16*8,Math.ceil(wanted.length/4)*16);
+  wanted.forEach((l,i)=>{const x=i%4*32,y=Math.floor(i/4)*16;blit(review,l.original,x,y);blit(review,l.rendered,x+16,y);});
+  fs.writeFileSync(path.join(out,'decor-review.png'),encodePng(scale(review,3)));
+  return html;
+}
+module.exports.contrastReviews=contrastReviews;

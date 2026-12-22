@@ -1,0 +1,8 @@
+# Original NES cue: teleport. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 65
+  2  37  A6  0A  32  06
+  2  37  52  09  32  05
+  2  38  A9  08  33  04
+  3  37  54  08  32  03
+  5  33  46  08  30  00

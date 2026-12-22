@@ -1,0 +1,7 @@
+# Original NES cue: jump. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 30
+  2  76  1C  09  30  00
+  3  79  D5  08  30  00
+  5  75  8E  08  30  00
+  2  72  8E  08  30  00

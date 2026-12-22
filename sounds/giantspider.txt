@@ -1,0 +1,7 @@
+# Original NES cue: giantspider. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 50
+  4  F9  B8  0C  37  0B
+  4  F8  F8  0B  35  0C
+  6  F6  9D  0D  33  0D
+  4  F3  9D  0D  31  0E

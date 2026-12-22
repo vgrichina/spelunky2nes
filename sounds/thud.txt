@@ -1,0 +1,6 @@
+# Original NES cue: thud. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 42
+  2  B9  B8  0C  3B  0C
+  3  B5  4D  0E  35  0E
+  3  30  00  08  32  0F

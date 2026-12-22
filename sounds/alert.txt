@@ -1,0 +1,8 @@
+# Original NES cue: alert. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 65
+  3  38  96  08  30  00
+  3  30  00  08  30  00
+  3  38  96  08  30  00
+  3  39  64  08  30  00
+  4  34  64  08  30  00

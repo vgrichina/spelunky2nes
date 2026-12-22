@@ -1,0 +1,58 @@
+# Contracts between the parts
+
+Everyone builds to this file. If something here is wrong, say so in your report; do not change it alone.
+
+## Kinds: `compiler/kinds.js` is the only list
+A map cell is 16x16 px and has two bytes, in two planes, row by row, `cols` bytes a row:
+- **KIND**: what it does. `compiler/kinds.js` gives numbers, names and flags (solid, breakable, ladder, top, lethal, web, exit, shop).
+- **LOOK**: how it is drawn. Look tables come from the art; the generator writes the look's number by name.
+
+The mine is 42 columns by 34 rows. Room (rx,ry) starts at column 1+10rx, row 1+8ry.
+
+## Things
+What the generator puts into a level besides blocks: a list in creation order, 4 bytes each: `type, column, row, extra`.
+Each type has a fixed pixel offset from its cell's top left corner (table in `compiler/things.js`, taken from the GML). Extra: goods 1 for sale, 2 dice house prize; damsel 1 for sale; dice 1-6; shopkeeper 1-7 the shop's type in the order of `SHOPS` in reference/gen.js, 8 guarding the exit; Kali head 1-3; scarab its counter 10-30; crates and chests 0, their contents are rolled when opened. The list ends with type 0.
+
+## Random numbers (exactly this, in JavaScript and on the NES)
+State: `x` (16 bits, never 0) and `w` (16 bits).
+    x ^= x << 7;  x ^= x >> 9;  x ^= x << 8;     (16 bits)
+    w += 0x6487;                                 (16 bits)
+    r = (x + w) & 0xFFFF
+    roll(n) = (r * n) >> 16                      0 .. n-1, n up to 65535
+    rand(a, b) = a + roll(b - a + 1)
+Start of a level from a 32-bit seed and level number L (1..16): `x = low16(seed) ^ (L * 0x9E37 & 0xFFFF)`, 1 if that is 0; `w = high16(seed)`.
+Every `rand` of the GML whose result can matter is one roll, in the GML's order. Decided 2026-12-22: `and` and `or` stop early, so a `rand` that GameMaker would roll without using is not rolled. The odds stay the same, a third of the rolls goes away.
+
+## Reference generator: `reference/gen.js`
+`generate(seed, level, state) -> { cols, rows, kind: Uint8Array, look: Uint8Array, things: Uint8Array, start, end, path, flags, state }`
+`start` and `end` are `{col,row,room}`, `path[row][col]`, `flags {dark, snakePit, shop, idol, altar, damsel, giantSpider, lockedChest, key}`, `rolls` the number of rolls used.
+`state` carries what the original keeps between levels (made shops, Udjat eye, dark level had, ...).
+
+## Hero and world in JavaScript: `reference/world.js`
+`createWorld(level, seed)`, then `world.step(pad)` for one step of 1/30 s. Pad bits as in player/nes.js: A 80, B 40, select 20, start 10, up 8, down 4, left 2, right 1.
+Objects have `x, y` in whole pixels, speeds in 8.8 fixed point. x, y mean the same point as in the original (its sprite origin).
+
+## Art: `build/art/mines/`
+- `chr.bin`: background tiles, 4 KB banks. `looks.bin`: 5 planes of 256 bytes: top left, top right, bottom left, bottom right tile number, then the ExRAM byte (palette << 6 | bank). So the 4 tiles of a look share bank and palette. `looks.json`: name to number.
+- `pal.bin`: 32 bytes for $3F00: 4 background, 4 sprite palettes.
+- `schr.bin`: sprite tiles, 8x16. `frames.bin`, `anims.bin`, `sprites.json`: SFRM and SANI sections: a count, then 2-byte offsets; a frame is n and n pieces (dy, tile, attribute, dx) counted from the object's origin; an animation is n and n pairs (frame, duration).
+- `hud.bin`: tiles for HUD and text; ASCII 20-5F at tiles 20-5F.
+
+## Sound: `build/sound/`
+Channels: pulse 1 and noise for effects; pulse 2, triangle and the two MMC5 pulses for music. Formats are written down in `sounds/FORMAT.md` by worker gen, played on the NES by worker engine.
+- `effects.bin`, `effects.json` (name to number, priority, length in frames). One tick is one NES frame, 60.0988 a second.
+- `cave.bin`, `title.bin`: songs.
+
+## Screen
+Lines 0-23 HUD (0-7 blank), 24-230 playfield, the rest blank. HUD in name table 1 with ordinary attributes, playfield in name table 0 with ExRAM.
+Logic view: 320x240 by the original's camera rule; the display is cut out of it (DESIGN.md, section 5).
+
+## PRG-RAM, 8 KB at $6000, bank 0
+    6000  KIND plane, 2310 bytes      6910  LOOK plane, 2310 bytes
+    7220  things, 160 of 4 bytes      74A0  live objects, 64 of 24 bytes
+    7AA0  free, for the game          7E00  battery: scores, shortcuts, options
+The 64 live objects lie as 24 arrays of 64 bytes, one per field, so that code reads `FIELD,x` with x = slot (decided 2026-12-22 for speed). Fields: type, flags, x (2), y (2), vx (2), vy (2), status, timer (2), hp, facing, frame, anim time, holder, 6 free.
+
+## Who owns which files
+gen: compiler/gm8.js gml*.js things.js sound*.js. levels: reference/gen*.js, forth/forth/gen*.fth, forth/gen.sh, compiler/gen-*.js, player/test/gen.js, and kinds.js and things.js. sound: sounds/ except FORMAT.md and INVENTORY.md (gen), compiler/music*.js. engine: forth/, player/, tools/. art: compiler/art*.js tiles*.js sprites*.js, overrides/. hero: reference/world.js hero*.js and all other reference/ files; forth/forth/hero*.fth, forth/hero.sh, player/test/hero.js.
+Others ask for additions to kinds.js and things.js in their report.

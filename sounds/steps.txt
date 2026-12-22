@@ -1,0 +1,8 @@
+# Original NES cue: steps. Hand-authored register steps.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 25
+  2  B4  F8  0B  36  09
+  5  30  00  08  31  0C
+  2  B4  74  0C  35  0B
+  5  30  00  08  31  0D
+  2  B3  F8  0B  34  0A

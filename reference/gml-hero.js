@@ -1,0 +1,254 @@
+// Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+// Unofficial mod, not for sale. Terms: COPYING.txt.
+// Double precision motion reference for the supplied mines mod.
+// Source line references refer to build/orig/scripts or build/orig/objects.
+const {SOLID,LADDER,TOP,WEB}=require('./hero-map');
+const PAD={A:0x80,B:0x40,SELECT:0x20,START:0x10,UP:8,DOWN:4,LEFT:2,RIGHT:1};
+const STATE={STANDING:10,RUNNING:11,DUCKING:12,LOOKING_UP:13,CLIMBING:14,
+    JUMPING:15,FALLING:16,DYING:17,HANGING:23,DUCKTOHANG:24};
+const {STANDING,RUNNING,DUCKING,LOOKING_UP,CLIMBING,JUMPING,FALLING,HANGING,DUCKTOHANG}=STATE;
+const ground=h=>h.state>=STANDING && h.state<=LOOKING_UP;
+const air=h=>h.state===JUMPING || h.state===FALLING;
+const clamp=(x,m)=>Math.max(-m,Math.min(m,x));
+
+function clockPixels(speed,time) {
+    // moveTo.gml:18-35. The phase is clock-based, with no subpixel position.
+    const v=Math.abs(speed), whole=Math.floor(v), fraction=v-whole;
+    return Math.sign(speed)*(whole+(fraction!==0 && time%Math.round(1/fraction)===0?1:0));
+}
+const doubles={unit:1,scalar:x=>x,mul:(x,c)=>x*c,clockPixels};
+
+function createHero(x,y,math=doubles) {
+    // characterCreateEvent.gml:65-113 and oPlayer1.gml:21-102.
+    return {x,y,vx:0,vy:0,ax:0,ay:0,state:FALLING,previousState:FALLING,
+        facing:1,half:5,top:8,limit:math.scalar(16),gravity:math.unit,jumpTime:10,
+        released:false,ladderTimer:0,hangCount:0,runHeld:0,leftHeld:0,rightHeld:0,
+        pad:0,time:0,hp:4,stunTimer:0,stunned:false,dead:false,bounced:false,
+        fallTimer:0,wallHurt:0,pushTimer:0,duckFrames:0,whipping:false,
+        cantJump:0,invincible:0,whipTimer:0};
+}
+
+function collisions(h,m) {
+    const x=h.x,y=h.y,l=x-h.half,t=y-h.top,w=h.half*2,b=y+8,ht=b-t;
+    return {
+        left:m.hit(l-1,t,1,ht),right:m.hit(l+w,t,1,ht),
+        top:!!m.hit(l,t-1,w,1),bottom:!!m.hit(l,b,w,1),
+        platform:!!m.hit(l,t,w,ht,TOP),platformBottom:!!m.hit(l,b,w,1,TOP),
+        ladder:!!m.hit(x-3,y-1,6,2,LADDER)
+    };
+}
+
+function movePixel(h,m,dx,dy,down) {
+    // moveTo.gml:39-109; getIdCollisionLeft/Right.gml check from tb+5.
+    const sx=Math.sign(dx),sy=Math.sign(dy);
+    for(let n=0;n<Math.abs(dx);n++) {
+        const edge=h.x+(sx>0?h.half:-h.half-1);
+        const hit=m.hit(edge,h.y-h.top+5,1,h.top+3);
+        if(hit && (!hit.movable || !m.push(hit,sx))) break;
+        h.x+=sx;
+    }
+    for(let n=0;n<Math.abs(dy);n++) {
+        const edge=h.y+(sy>0?8:-h.top-1);
+        if(m.hit(h.x-h.half,edge,h.half*2,1)) break;
+        if(sy>0 && !down && m.hit(h.x-h.half,edge,h.half*2,1,TOP) &&
+            !m.hit(h.x-h.half,h.y-h.top,h.half*2,h.top+8,TOP)) break;
+        h.y+=sy;
+    }
+}
+
+function hurt(h,amount,dx,dy,math=doubles,stun=0) {
+    if(h.dead || h.invincible>0) return false;
+    h.hp-=amount; h.vx=math.scalar(dx); h.vy=math.scalar(dy);
+    h.dead=h.hp<=0; h.stunTimer=stun; h.stunned=stun>0; h.invincible=30;
+    return true;
+}
+
+function characterStepEvent(h,m,pad,math=doubles,move=movePixel) {
+    const F=math.scalar, mult=math.mul, step=(dx,dy,down)=>move(h,m,
+        math.clockPixels(dx,h.time),math.clockPixels(dy,h.time),down);
+    const zero=v=>Math.abs(v)<F(0.1);
+    const pressed=pad&~h.pad, released=h.pad&~pad;
+    let left=!!(pad&PAD.LEFT),right=!!(pad&PAD.RIGHT),up=!!(pad&PAD.UP),down=!!(pad&PAD.DOWN);
+    let jump=!!(pad&PAD.A),jumpPressed=!!(pressed&PAD.A);
+    if(h.cantJump>0){jump=jumpPressed=false;h.cantJump--;}
+    h.leftHeld=left?h.leftHeld+1:0; h.rightHeld=right?h.rightHeld+1:0;
+    const c=collisions(h,m), contact=c.bottom || (c.platformBottom&&!c.platform);
+    const run=!!(pad&PAD.B)&&!h.whipping;
+    h.runHeld=run&&(left||right)?h.runHeld+1:0;
+    const xPrev=h.x,yPrev=h.y;
+    let ax=h.ax,ay=h.ay;
+    // characterStepEvent.gml:133-177.
+    if(h.state!==CLIMBING && h.state!==HANGING){
+        if((released&PAD.LEFT)&&zero(h.vx)) ax-=F(0.5);
+        if((released&PAD.RIGHT)&&zero(h.vx)) ax+=F(0.5);
+        if(left&&!right){
+            if(c.left?.movable){if(ground(h)&&h.state!==DUCKING){ax-=F(1);h.pushTimer+=10;}}
+            else if(h.leftHeld>2 && (h.facing===-1||zero(h.vx)))ax-=F(3);
+            h.facing=-1;
+        }
+        if(right&&!left){
+            if(c.right?.movable){if(ground(h)&&h.state!==DUCKING){ax+=F(1);h.pushTimer+=10;}}
+            else if((h.rightHeld>2||c.left?.movable)&&(h.facing===1||zero(h.vx)))ax+=F(3);
+            h.facing=1;
+        }
+    }
+    // 185-276: ladder, contact, gravity and landing.
+    if(h.state===CLIMBING){
+        h.ladderTimer=10;
+        const ladder=m.hit(h.x,h.y,1,1,LADDER);
+        if(ladder) h.x=ladder.x+(ladder.w>>1);
+        if(left)h.facing=-1;else if(right)h.facing=1;
+        if(up && m.point(h.x,h.y-8,LADDER|TOP))ay-=F(0.6);
+        else if(down){
+            if(m.point(h.x,h.y+8,LADDER|TOP))ay+=F(0.6);else h.state=FALLING;
+            if(c.bottom) h.state=STANDING;
+        }
+        if(jumpPressed&&!h.whipping){
+            h.vx=F(left?-4:right?4:0);ay-=F(4);h.state=JUMPING;
+            h.released=false;h.jumpTime=0;h.ladderTimer=5;
+        }
+    }else if(h.ladderTimer>0)h.ladderTimer--;
+    if(air(h)) ay+=h.gravity;
+    if(contact && air(h)&&h.vy>=0){h.vy=ay=0;h.state=RUNNING;}
+    if((c.bottom||c.platformBottom)&&!c.platform)h.vy=0;
+    if(!contact&&ground(h)){h.state=FALLING;ay+=F(1);}
+    if(c.top&&h.state===JUMPING)h.vy=Math.abs(mult(h.vy,0.3));
+    if((c.left&&h.facing===-1)||(c.right&&h.facing===1))h.vx=0;
+
+    // 294-380: jump from webs or floor, variable gravity for next step.
+    if(jumpPressed&&m.point(h.x,h.y,WEB)){
+        m.breakWeb(h.x,h.y);ay-=F(4);h.vy-=F(3);ax+=mult(h.vx,0.5);
+        h.state=JUMPING;h.released=false;h.jumpTime=0;
+    }else if(ground(h)&&jumpPressed&&h.fallTimer===0){
+        ay-=F(4);ax+=mult(h.vx,Math.abs(h.vx)>F(3)?2:0.5);
+        h.pushTimer=0;h.state=FALLING;h.released=false;h.jumpTime=0;
+    }
+    if(h.jumpTime<10)h.jumpTime++;
+    if(!jump)h.released=true;
+    if(h.released)h.jumpTime=10;
+    h.gravity=math.gravity?math.gravity[h.jumpTime]:F(h.jumpTime/10);
+    if(up&&ground(h)&&!c.ladder&&h.vx===0&&ax===0)h.state=LOOKING_UP;
+    if(!up&&h.state===LOOKING_UP)h.state=STANDING;
+
+    // 441-460, 492-537: hold ledge and jump or release.
+    if(!c.top && h.hangCount===0 && h.y>16 && !ground(h)){
+        const d=right&&c.right?1:left&&c.left?-1:0;
+        if(d && (m.point(h.x+d*9,h.y-5)||m.point(h.x+d*9,h.y-6)) &&
+            !m.point(h.x+d*9,h.y-9)&&!m.point(h.x,h.y+9)){
+            h.state=HANGING;h.y=Math.round(h.y/8)*8;h.vy=ay=h.gravity=0;
+        }
+    }
+    if(h.hangCount>0)h.hangCount--;
+    if(h.state===HANGING){
+        if(jumpPressed){
+            if(down||(h.facing===1&&left)||(h.facing===-1&&right)){
+                h.state=FALLING;ay-=F(1);h.hangCount=down?5:3;
+            }else{
+                h.state=JUMPING;ay-=F(4);h.x-=h.facing*2;h.hangCount=3;
+            }
+            h.gravity=F(1);
+        }
+        if(!m.hit(h.x+(h.facing===1?h.half+1:-h.half-2),h.y-h.top,1,h.top+8)){
+            h.state=FALLING;ay-=F(1);h.gravity=F(1);h.hangCount=4;
+        }
+    }
+    // 540-634: duck, ladder top, change bounds before motion.
+    const enterLadder=ladder=>{
+        h.x=ladder.x+(ladder.w>>1);h.vx=h.vy=ax=ay=0;h.state=CLIMBING;
+    };
+    if(down&&ground(h)&&!h.whipping){
+        if(c.bottom)h.state=DUCKING;
+        else if(c.platformBottom){
+            h.fallTimer=0;
+            const ladder=m.hit(h.x,h.y+16,1,1,LADDER);
+            if(ladder){if(Math.abs(h.x-ladder.x-(ladder.w>>1))<4) enterLadder(ladder);}
+            else{h.y++;h.state=FALLING;ay+=F(1);}
+        }
+    }
+    if(!down&&h.state===DUCKING){h.state=STANDING;h.vx=ax=0;}
+    if(h.vx===0&&ax===0&&h.state===RUNNING)h.state=STANDING;
+    if(ax!==0&&h.state===STANDING)h.state=RUNNING;
+    if(h.vy<0&&air(h))h.state=JUMPING;
+    if(h.vy>0&&air(h)){h.state=FALLING;h.top=6;}else h.top=8;
+    h.half=5;
+    const pointLadder=m.point(h.x,h.y,LADDER|TOP);
+    if(h.ladderTimer===0 && ((up&&air(h)&&m.point(h.x,h.y-8,LADDER)) ||
+        (up&&pointLadder)||(down&&pointLadder&&ground(h)&&m.point(h.x,h.y+9,TOP)&&h.vx===0))){
+        const ladder=m.hit(h.x,h.y-8,1,1,LADDER);
+        if(ladder&&Math.abs(h.x-ladder.x-(ladder.w>>1))<4){
+            if(!pointLadder)h.y=ladder.y+14;
+            enterLadder(ladder);
+        }
+    }
+    // 677-865: friction, limits, ledge flip.
+    let xf=0.6,yf=1;
+    if(h.state===CLIMBING)yf=0.6;
+    else if(run&&ground(h)&&h.runHeld>=10&&(left||right)){
+        h.vx+=F(left?-0.1:0.1);h.limit=F(6);xf=0.98;
+    }else if(h.state===DUCKING){
+        if(Math.abs(h.vx)>=F(2)){h.vx=mult(h.vx,0.8);if(h.vx<F(0.5))h.vx=0;}
+        xf=0.2;h.limit=F(3);
+    }else if(air(h))xf=0.8;
+    if(h.state!==CLIMBING&&m.point(h.x,h.y,WEB)){xf=yf=0.2;h.fallTimer=0;}
+    if(ground(h)){
+        if(h.state===RUNNING&&((left&&c.left)||(right&&c.right)))h.pushTimer++;
+        else h.pushTimer=0;
+        if(!jump&&!down&&!run)h.limit=F(3);
+        if(h.state===DUCKING&&Math.abs(h.vx)<F(3)&&
+            (h.facing<0?left:right)&&m.point(h.x,h.y+9)&&!m.point(h.x+h.facing,h.y+9)){
+            h.state=DUCKTOHANG;h.duckFrames=12;
+        }
+    }
+    if(h.state===DUCKTOHANG){h.x=xPrev;h.y=yPrev;h.vx=h.vy=ax=ay=h.gravity=0;}
+    h.pushTimer=Math.min(100,h.pushTimer);
+    // 879-987: acceleration, friction, bound velocities, moveTo.
+    h.vx=clamp(mult(h.vx+clamp(ax,F(9)),xf),h.limit);
+    h.vy=clamp(mult(h.vy+clamp(ay,F(6)),yf),F(10));
+    h.ax=h.ay=0;
+    if(zero(h.vx))h.vx=0;if(zero(h.vy))h.vy=0;
+    step(h.vx,h.vy,down);
+    h.previousState=h.state;
+    h.half=ground(h)&&Math.abs(h.vx)>=F(4)?8:5;h.top=8;
+}
+
+function playerStep(h,m,pad,math=doubles,move=movePixel) {
+    const F=math.scalar,mult=math.mul;
+    h.time++;
+    if(h.invincible>0)h.invincible--;
+    // oPlayer1.gml:514-654: fall timer, stun and bounce motion.
+    if(h.stunTimer>0 && --h.stunTimer===0)h.stunned=false;
+    if(h.vy>0&&h.state!==CLIMBING)h.fallTimer++;
+    else if(ground(h)&&h.fallTimer>16){
+        h.hp-=h.fallTimer>48?10:h.fallTimer>32?2:1;
+        h.dead=h.hp<=0;h.stunned=true;h.stunTimer+=60;
+        h.bounced=true;h.vy=F(-3);h.fallTimer=0;
+    }else h.fallTimer=0;
+    if(h.dead||h.stunned){
+        h.state=STANDING;
+        h.vy+=F(h.bounced?1:0.6);
+        const c=collisions(h,m);
+        if(c.top&&h.vy<0)h.vy=-mult(h.vy,0.8);
+        if(c.left||c.right)h.vx=-mult(h.vx,0.5);
+        if(c.bottom||c.platformBottom){
+            h.vy=h.vy>F(1)?-mult(h.vy,0.5):0;
+            h.vx=Math.abs(h.vx)<F(0.1)?0:mult(h.vx,0.3);h.bounced=true;
+        }
+        h.limit=F(10);
+        h.vx=clamp(h.vx,F(10));h.vy=clamp(h.vy,F(10));
+        move(h,m,math.clockPixels(h.vx,h.time),math.clockPixels(h.vy,h.time),false);
+    }else if(h.state===DUCKTOHANG){
+        // oPlayer1.gml:2411-2447. Nine frames at image_speed .8.
+        if(--h.duckFrames<=0){
+            h.y=Math.round((h.y+16)/8)*8;
+            h.vx=h.vy=h.ax=h.ay=h.gravity=0;
+            const ladder=m.hit(h.x+h.facing*8,h.y,1,1,LADDER|TOP);
+            if(ladder){h.state=CLIMBING;h.x=ladder.x+(ladder.w>>1);}
+            else{h.state=HANGING;h.x+=h.facing===1?6:-5;h.facing=-h.facing;}
+        }
+    }else characterStepEvent(h,m,pad,math,move);
+    h.pad=pad;
+    return h;
+}
+
+module.exports={PAD,STATE,ground,air,doubles,clockPixels,createHero,collisions,movePixel,
+    hurt,characterStepEvent,playerStep,step:playerStep};

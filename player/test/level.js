@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+const assert = require('node:assert/strict');
+const fs = require('fs'), path = require('path');
+const createNes = require('../nes');
+const { encodePng } = require('../../tools/png');
+const dir = path.resolve(__dirname, '../../build/engine/forth');
+const rom = fs.readFileSync(path.join(dir, 'level.nes'));
+const chr = fs.readFileSync(path.join(dir, 'test.chr'));
+const data = fs.readFileSync(path.join(dir, 'test-data.bin'));
+const sym = Object.fromEntries(fs.readFileSync(path.join(dir, 'level.sym'), 'utf8').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
+let drawnLook;
+const nes = createNes(rom, { slow: process.argv.includes('--slow'), onVblank() { drawnLook = look.slice(); } });
+const word = name => nes.ram[sym[name]] | nes.ram[sym[name] + 1] << 8;
+const set = (name, value) => { nes.ram[sym[name]] = value; nes.ram[sym[name] + 1] = value >> 8; };
+const cols = 42, rows = 34;
+const look = nes.prgRam.subarray(0x910, 0x910 + cols * rows);
+function color(bank, tile, x, y, pal) {
+  const a = bank * 4096 + tile * 16 + y;
+  const pixel = (chr[a] >> (7 - x) & 1) | (chr[a+8] >> (7-x) & 1) * 2;
+  return data[0x500 + (pixel ? pal * 4 + pixel : 0)];
+}
+function reference(x, y, cx, cy) {
+  if (y < 24) {
+    const text = 'NES ENGINE';
+    const tile = y >= 8 && y < 16 && x >= 32 && x < 112 ? text.charCodeAt((x - 32) >> 3) : 0;
+    return color(0, tile, x & 7, y & 7, 0);
+  }
+  if (x < 8 || y >= 231) return data[0x500];
+  x += cx; y += cy - 24;
+  const l = drawnLook[(y >> 4) * cols + (x >> 4)];
+  const e = data[0x400 + l], tile = data[((y >> 3 & 1) * 2 + (x >> 3 & 1)) * 256 + l];
+  return color(e & 63, tile, x & 7, y & 7, e >> 6);
+}
+let checked = 0, frames = 0, moved = 0, lastX = 0, lastY = 0;
+function compare() {
+  const cx = word('DISPX'), cy = word('DISPY');
+  assert(Math.abs(cx-lastX) <= 8 && Math.abs(cy-lastY) <= 8);
+  moved += +(cx !== lastX || cy !== lastY); lastX=cx;lastY=cy;
+  let bad = 0, first, byLine = {};
+  for (let y = 0; y < 240; y++) for (let x = 0; x < 256; x++) {
+    const want = reference(x,y,cx,cy), got = nes.screen[y*256+x];
+    if (want !== got) {
+      first ||= {x,y,want,got}; bad++;
+      byLine[y] = (byLine[y] || 0) + 1;
+    }
+  }
+  if (bad) {
+    console.log({cx,cy,bad,first,byLine});
+    const rgba = Buffer.alloc(256*240*4);
+    nes.screen.forEach((v,i) => rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));
+    fs.writeFileSync(path.join(dir,'level-fail.png'),encodePng({w:256,h:240,data:rgba}));
+    assert.fail('picture mismatch');
+  }
+  checked += 61440; frames++;
+}
+for (let i=0;i<20;i++) nes.frame();
+assert.equal(nes.warnings.size,0);
+assert.deepEqual(look, new Uint8Array(data.subarray(0xc00,0xc00+cols*rows)));
+set('PADMODE',1);
+compare();
+
+let seed = 18321;
+const rnd = n => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n);
+const places = [[0,0],[416,336],[0,336],[416,0]];
+for (let i=4;i<40;i++) places.push([rnd(417),rnd(337)]);
+let edits=0;
+for (const [tx,ty] of places) {
+  set('TARGETX',tx); set('TARGETY',ty);
+  for (let i=0;i<100;i++) {
+    if (i % 3 === 0) {
+      const x = Math.min(cols-1, (word('DISPX')>>4)+rnd(16));
+      const y = Math.min(rows-1, (word('DISPY')>>4)+rnd(13));
+      const newLook = rnd(13), newKind = rnd(2);
+      nes.ram[sym.CELLX]=x; nes.ram[sym.CELLY]=y;
+      nes.ram[sym.NEWLOOK]=newLook; nes.ram[sym.NEWKIND]=newKind;
+      set('REQUEST',1);
+      nes.frame(); compare();
+      assert.equal(word('REQUEST'),0);
+      assert.equal(word('ACCEPTED'),65535);
+      assert.equal(look[y*cols+x],newLook);
+      assert.equal(nes.prgRam[y*cols+x],newKind);
+      edits++;
+    } else { nes.frame(); compare(); }
+    if (word('DISPX') === tx && word('DISPY') === ty && i>2) {
+      nes.frame(); compare(); break;
+    }
+    assert(i < 99, 'camera did not reach target');
+  }
+}
+// Exercise the logic view, including both level bounds and the cut-out.
+set('PADMODE',2);
+let lx = 0, ly = 0;
+const clamp = (v, hi) => Math.min(Math.max(v,0),hi);
+for (const [x,y] of [[160,120],[500,400],[671,543],[0,0],[140,150],[210,170]]) {
+  set('NX',x); set('NY',y);
+  lx = clamp(x-lx < 128 ? x-128 : x-lx > 192 ? x-192 : lx,352);
+  ly = clamp(y-ly < 96 ? y-96 : y-ly > 144 ? y-144 : ly,304);
+  const tx = lx===0 ? 0 : lx===352 ? 416 : lx+32;
+  const ty = ly===0 ? 0 : ly===304 ? 336 : ly+24;
+  for(let i=0;i<70;i++){nes.frame();compare();}
+  assert.equal(word('LOGICX'),lx);assert.equal(word('LOGICY'),ly);
+  assert.equal(word('DISPX'),tx);assert.equal(word('DISPY'),ty);
+}
+assert.equal(nes.warnings.size,0);
+const rgba = Buffer.alloc(256*240*4);
+nes.screen.forEach((v,i) => rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));
+fs.writeFileSync(path.join(dir,'level.png'),encodePng({w:256,h:240,data:rgba}));
+console.log({places:places.length,checked,frames,moved,edits,late:nes.ram[sym.LATE]});
