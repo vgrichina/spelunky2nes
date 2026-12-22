@@ -103,7 +103,7 @@ function musicReference(bin) {
 // The actual hardware tick spreads odd voices by one frame and suppresses
 // equal register writes. Keep the raw reference above for the song compiler.
 const DRUMS = [[], [[2,12,12],[2,8,14],[2,4,15]],
-  [[1,15,4],[2,10,6],[2,5,8],[2,2,10]], [[1,8,2],[2,4,3],[1,2,4]]];
+  [[1,15,4],[2,10,6],[2,5,8],[2,2,10]], [[1,8,2],[2,4,3],[1,2,4]], [[1,9,4],[2,6,6],[2,3,8],[2,1,10]]];
 function musicTickReference(bin, shadow = { control: [0x30,0x30,0x80,0x30], low: [0,0,0,0], high: [-1,-1,-1,-1] }) {
   const hasDrums = !!(bin[1] & 128), bases = [0x5000,0x5004,0x4008,0x4004];
   const rows = Array.from({length:hasDrums?13:12},(_,i)=>{

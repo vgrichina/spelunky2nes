@@ -29,7 +29,7 @@ function testSong() {
       const h=6+(voice*3+row)*6;header.writeUInt16LE(startAt,h);header.writeUInt16LE(loopAt,h+2);header.writeUInt16LE(at,h+4);rows.push(Buffer.from(parts));
     }
   }
-  const drums=[1,2,3,0,1,2,0,3,1,0,2], start=at, parts=[];
+  const drums=[1,2,3,0,1,4,0,3,1,0,2], start=at, parts=[];
   let time=0, loop;
   for(const [i,n] of durations.entries()){
     if(time===16)loop=at;
@@ -52,7 +52,7 @@ function validateSong(bin, name) {
       const kind=row%3;
       const value=bin[p++];
       if(kind===0&&p>=end)throw Error(`${name}: incomplete two-byte step`);
-      if(row===12&&bin[p]>3)throw Error(`${name}: invalid drum id`);
+      if(row===12&&bin[p]>4)throw Error(`${name}: invalid drum id`);
       const length=kind===0?(p++,value):kind===1?VRUN[value>>4]:BRUN[value>>5];
       if(!length)throw Error(`${name}: zero duration`);
       time+=length;

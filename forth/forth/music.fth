@@ -668,6 +668,7 @@ patterns:
   .byte 2 12 12  2 8 14  2 4 15  0
   .byte 1 15 4  2 10 6  2 5 8  2 2 10  0
   .byte 1 8 2  2 4 3  1 2 4  0
+  .byte 1 9 4  2 6 6  2 3 8  2 1 10  0
 END-CODE
 CODE D_TICK
   lda SNOISE_BUSY
@@ -677,7 +678,7 @@ CODE D_TICK
   tax
   lda #0
   sta M_DRUM_TRIG
-  cpx #4
+  cpx #5
   bcs done
   lda starts,x
   sta DPTR
@@ -698,7 +699,7 @@ drop: lda #0
   sta DACTIVE
   sta M_DRUM_TRIG
   rts
-starts: .byte 0 0 10 23
+starts: .byte 0 0 10 23 33
 END-CODE
 CODE M_MUTE
   lda #$30
