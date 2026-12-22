@@ -62,7 +62,7 @@ Others ask for additions to kinds.js and things.js in their report.
 
 ## Banks of the game ROM (decided 2026-12-22)
 
-PRG, 8 KB each: 0, 1 code; 2 level data, light; 3 fixed code; 4 effects and pitch table; 5-8 sprite frames; 9, 10 generator; 11 light tables (dark levels use bank 2 like the others; unlit cells show tile $FF); 12 cave song; 13 title song; 14 still screens; 15-17 creatures; 18-20 items and hero actions; 21-29 free; 30 prompt; 31 mirror of 3. CHR, 4 KB each: 0 status bar; 1-3 mines tiles; 4-7 notice, title, transition, game over; from 8 sprites.
+PRG, 8 KB each: 0, 1 code; 2 level data, light; 3 fixed code; 4 effects and pitch table; 5-8 sprite frames; 9, 10 generator; 11 light tables (dark levels use bank 2 like the others; unlit cells show tile $FF); 12 cave song; 13 title song; 14 still screens; 15-17 creatures; 18-20 items and hero actions; 21 the game's own rarely used code, 22 its reserve; 23-29 free; 30 prompt; 31 mirror of 3. CHR, 4 KB each: 0 status bar; 1-3 mines tiles; 4-7 notice, title, transition, game over; from 8 sprites.
 
 $D700 of bank 2: look of a resting thing, one byte per thing type, 0 = none. Code that switches the data bank restores it from a variable, never a fixed $82.
 
@@ -73,8 +73,9 @@ Creatures on the NES (worker mobs): forth/forth/mobs*.fth, forth/mobs.sh, player
 Items on the NES (worker hero): forth/forth/item-*.fth, forth/item-game.sh, player/test/item-game.js. They use the words of items.fth (worker engine) and add the rules of reference/world.js.
 
 Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
-- $6830-$68DF, the unused end of the KIND plane, belongs to play while a level of the mines runs: creatures, and at $68DA-$68DD the random numbers of play (x, w), set by the game after the generator's draws. Levels of more than 49 rows (Olmec) will need another place.
+- $6800-$690F, the unused end of the KIND plane, belongs to play while a level of the mines runs: creatures, and at $68DA-$68DD the random numbers of play (x, w), set by the game after the generator's draws. Levels of more than 49 rows (Olmec) will need another place.
 - Zero page $00-$3B is scratch during MOBS-STEP: it is the deep end of the data stack, so the caller is at most 34 cells deep.
 - For creatures OWIDTH/OHEIGHT hold cached cells, OXF the status, OTIMERL the counter, OFL bit 0 active, bit 3 known, OFACE 1 right, 0 left.
 - Types: $E0 jumping spider; $E1-$E6 giant spider, skeleton, ghost, sight, web ball, bullet.
 - MDIRTY is set to 1 after every change of a cell or push block.
+- Light has the unused end of the LOOK plane, $6EA4-$7215, and $6594-$67FF, while a level of the mines runs.

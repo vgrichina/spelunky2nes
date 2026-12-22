@@ -1,0 +1,187 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+\ game-base.fth: numbers and places of the game, and what must stay on the fixed side: the interrupt's part, and words
+\ that need a bank at C000 other than 21, where most of the game is. HOME maps bank 21; a call from the fixed side does so too.
+HEX
+7AA0 CONSTANT HEAD     \ the generator's level head, CONTRACTS.md
+HEAD 4 + CONSTANT HLEVEL
+HEAD 5 + CONSTANT HSTATE
+HEAD 6 + CONSTANT HHERO
+HEAD 8 + CONSTANT HSTART
+HEAD 20 + CONSTANT HFLAGS
+VARIABLE WISH          \ see FULFIL
+VARIABLE OLDPAD
+VARIABLE GSAVE
+7DF7 CONSTANT HUDGO     \ the next NMI has time for the letters
+
+7AAC CONSTANT HEND     \ column, row of the exit
+7D0E CONSTANT WANTED   \ levels in which shopkeepers wait for a thief; kept from level to level
+7D0F CONSTANT DEFILED  \ altars destroyed so far in this game
+\ --- 7D10-7DFF ---
+7D10 CONSTANT BSTAT    \ push blocks, 32 at most: 1 shown as a sprite, 2 lies on something, 4 its cell must be changed
+7D30 CONSTANT BFALL    \ steps it has been falling, up to 14
+7D50 CONSTANT BOLDX    \ low byte of x a step ago
+7D70 CONSTANT BUNDER   \ look of the cell under it
+7D90 CONSTANT BCOL     \ the cell it is part of while it lies still
+7DB0 CONSTANT BROW
+7DD0 CONSTANT ANIM     \ A_ number
+7DD1 CONSTANT ANIMAT   \ place in it, 8.8
+7DD3 CONSTANT ANIMSPEED \ a step, 8.8
+7DD5 CONSTANT PREV1    \ states of the last two steps
+7DD6 CONSTANT PREV2
+7DD7 CONSTANT CLIMBWAIT
+7DD8 CONSTANT CLIMBSIDE
+7DD9 CONSTANT PUSHWAIT
+7DDA CONSTANT IN       \ pad of this step, and what went down
+7DDB CONSTANT NEWDOWN
+7DDC CONSTANT OLDSTATE \ of the hero before the step
+7DDD CONSTANT OLDVY    \ high byte
+7DDE CONSTANT OLDHP
+7DDF CONSTANT OLDHX    \ low bytes
+7DE0 CONSTANT OLDHY
+7DE1 CONSTANT FRAMENO
+7DE2 CONSTANT MODE     \ 0 plays, 1 goes through the exit, 2 is dead
+7DE3 CONSTANT MODETIME
+7DE4 CONSTANT PAUSED
+7DE5 CONSTANT LIFE     \ taken along to the next level
+7DE6 CONSTANT SHOWNHP
+7DE7 CONSTANT SHOWNPAUSE
+7DE8 CONSTANT HUDLEN   \ letters for the NMI to write, 0 none
+7DE9 CONSTANT HUDAT    \ PPU address
+7DEB CONSTANT HUDBUF   \ 8
+7DF3 CONSTANT PUSHED   \ a block was pushed in this step
+7DF4 CONSTANT GRIDMOVED \ a block or web moved: the hero must look at the map again
+7DF5 CONSTANT XSAVE
+7DF6 CONSTANT GMOVE
+7DFB CONSTANT SHOWN    \ creatures to draw, listed at 0-2F: slot, + 80 if mirrored
+7DFC CONSTANT OLDNOISE \ sound of a creature in this step
+7DFD CONSTANT MOBHP    \ of the hero, before the creatures step
+7DFE CONSTANT MOBVY    \ high byte
+7DF8 CONSTANT ALTARCOL \ left half of the sacrificial altar, 0 = none (any more)
+7DF9 CONSTANT ALTARROW
+7DFA CONSTANT ALTARFALL \ halves still to be taken away
+E6 CONSTANT GX         \ zero page of the objects; engine leaves these free, light uses them too
+E8 CONSTANT GY
+FD CONSTANT GI
+FE CONSTANT GPX
+FF CONSTANT GTMP
+
+
+CODE HOME \ bank 21; the copy first, as interrupts restore it
+  lda #COLD_BANK
+  sta MAPPER_BANK
+  sta $5116
+  rts
+END-CODE
+: WITH-LEVEL ( xt -- ) LEVEL-DATA SOUND_BANK EXECUTE HOME ; \ a word that reads the level bank
+: SOUND-ON  SOUND_INIT MUSIC_INIT HOME ; \ SOUND_INIT maps the level bank
+
+\ --- interrupts ---
+CODE EVERY-PICTURE \ the engine's NMI calls this at its end, still before the picture begins
+  lda HUDGO
+  beq sound
+  ldx #0
+  stx HUDGO
+  lda HUDLEN
+  beq sound
+  bit $2002            \ the engine has selected page 1
+  lda HUDAT+1
+  sta $2006
+  lda HUDAT
+  sta $2006
+l: lda HUDBUF,x
+  sta $2007
+  inx
+  cpx HUDLEN
+  bcc l
+  lda #0
+  sta HUDLEN
+  sta $2006
+  sta $2006
+  sta $2005
+  sta $2005
+sound: jmp SOUND_TICK
+END-CODE
+CODE MAY-WRITE \ letters for the status bar go with the first half of a step, if no rows do
+  lda PEND
+  and #$14
+  bne no
+  inc HUDGO
+no: rts
+END-CODE
+
+CODE COPY-SCREEN ( n -- ) \ a name table and its ExRAM page; the screen is off
+  lda 0,x
+  clc
+  adc #SCREEN_TILES
+  pha
+  lda 0,x
+  asl a
+  asl a
+  asl a
+  ora #$C0
+  sta PTR+1
+  lda #0
+  sta PTR
+  sta $5105
+  lda #2
+  sta $5104
+  inx
+  inx
+  stx GSAVE
+  lda #SCREEN_BANK
+  sta MAPPER_BANK
+  sta $5116
+  lda $2002
+  lda #$20
+  sta $2006
+  ldy #0
+  sty $2006
+  ldx #4
+name: lda (PTR),y
+  sta $2007
+  iny
+  bne name
+  inc PTR+1
+  dex
+  bne name
+  lda #0
+  sta DEST
+  lda #$5C
+  sta DEST+1
+  ldx #4
+extra: lda (PTR),y
+  sta (DEST),y
+  iny
+  bne extra
+  inc PTR+1
+  inc DEST+1
+  dex
+  bne extra
+  pla                  \ the first tiles of line 0 come before the MMC5 looks into ExRAM
+  sta $512B
+  ldx GSAVE
+  jmp HOME
+END-CODE
+CODE MAKE-LEVEL \ from the first 7 bytes of HEAD. Destroys 90-CC, so the engine must be asleep
+  lda #GEN_BANK1
+  sta SOUND_BANK_SHADOW
+  sta $5116
+  jsr $DFFA            \ way through the rooms
+  lda #GEN_BANK2
+  sta SOUND_BANK_SHADOW
+  sta $5116
+  jsr $DFFD            \ rooms
+  lda #GEN_BANK1
+  sta SOUND_BANK_SHADOW
+  sta $5116
+  jsr $DFFD            \ inhabitants, edges
+  ldy #3
+rolls: lda $90,y      \ the game goes on with the same random numbers
+  sta MRANDOM,y
+  dey
+  bpl rolls
+  jmp HOME
+END-CODE
+: WAIT-READY  BEGIN READY C@ 0= UNTIL ;
+DECIMAL

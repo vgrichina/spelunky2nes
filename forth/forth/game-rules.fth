@@ -1,7 +1,7 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-rules.fth: altar, spikes, being crushed, the exit; reference/world.js. Its numbers are in game-hero.fth.
-HEX
+HEX HIDE
 \ --- the altar: without support both halves vanish. Whoever destroys it in another way sets ALTARCOL to 0 ---
 CODE ALTAR-START \ a level has one altar at most
   lda #0

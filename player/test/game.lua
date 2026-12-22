@@ -68,7 +68,11 @@ local function guard(f) return function()
   local ok,err=pcall(f)
   if not ok then done=true;print(err);emu.stop(3) end
 end end
-local function on(name,f) emu.addMemoryCallback(guard(f),emu.callbackType.exec,sym[name]) end
+-- words in the bank at C000 count only while the game's bank, 21, is there
+local function on(name,f)
+  local a,g=sym[name],f
+  if a>=0xC000 and a<0xE000 then g=function() if get(sym.MAPPER_BANK)==0x95 then f() end end end
+  emu.addMemoryCallback(guard(g),emu.callbackType.exec,sym[name]) end
 local function playing() return stage=="play" and step<#level.steps end
 local function nextLevel()
   now=now+1;level=levels[now];step=0;shown=0;pending=0;wait=0

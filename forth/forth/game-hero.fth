@@ -2,55 +2,8 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-hero.fth: what happens around the hero in a step: camera, push blocks, webs; the rest is in game-rules.fth.
 \ The rules are those of reference/world.js. Used by game.fth, with game-anim.fth and game-draw.fth.
-HEX
-7AAC CONSTANT HEND     \ column, row of the exit
-7D0E CONSTANT WANTED   \ levels in which shopkeepers wait for a thief; kept from level to level
-7D0F CONSTANT DEFILED  \ altars destroyed so far in this game
-\ --- 7D10-7DFF ---
-7D10 CONSTANT BSTAT    \ push blocks, 32 at most: 1 shown as a sprite, 2 lies on something, 4 its cell must be changed
-7D30 CONSTANT BFALL    \ steps it has been falling, up to 14
-7D50 CONSTANT BOLDX    \ low byte of x a step ago
-7D70 CONSTANT BUNDER   \ look of the cell under it
-7D90 CONSTANT BCOL     \ the cell it is part of while it lies still
-7DB0 CONSTANT BROW
-7DD0 CONSTANT ANIM     \ A_ number
-7DD1 CONSTANT ANIMAT   \ place in it, 8.8
-7DD3 CONSTANT ANIMSPEED \ a step, 8.8
-7DD5 CONSTANT PREV1    \ states of the last two steps
-7DD6 CONSTANT PREV2
-7DD7 CONSTANT CLIMBWAIT
-7DD8 CONSTANT CLIMBSIDE
-7DD9 CONSTANT PUSHWAIT
-7DDA CONSTANT IN       \ pad of this step, and what went down
-7DDB CONSTANT NEWDOWN
-7DDC CONSTANT OLDSTATE \ of the hero before the step
-7DDD CONSTANT OLDVY    \ high byte
-7DDE CONSTANT OLDHP
-7DDF CONSTANT OLDHX    \ low bytes
-7DE0 CONSTANT OLDHY
-7DE1 CONSTANT FRAMENO
-7DE2 CONSTANT MODE     \ 0 plays, 1 goes through the exit, 2 is dead
-7DE3 CONSTANT MODETIME
-7DE4 CONSTANT PAUSED
-7DE5 CONSTANT LIFE     \ taken along to the next level
-7DE6 CONSTANT SHOWNHP
-7DE7 CONSTANT SHOWNPAUSE
-7DE8 CONSTANT HUDLEN   \ letters for the NMI to write, 0 none
-7DE9 CONSTANT HUDAT    \ PPU address
-7DEB CONSTANT HUDBUF   \ 8
-7DF3 CONSTANT PUSHED   \ a block was pushed in this step
-7DF4 CONSTANT GRIDMOVED \ a block or web moved: the hero must look at the map again
-7DF5 CONSTANT XSAVE
-7DF6 CONSTANT GMOVE
-7DF8 CONSTANT ALTARCOL \ left half of the sacrificial altar, 0 = none (any more)
-7DF9 CONSTANT ALTARROW
-7DFA CONSTANT ALTARFALL \ halves still to be taken away
-E6 CONSTANT GX         \ zero page of the objects, which this ROM does not have yet
-E8 CONSTANT GY
-FD CONSTANT GI
-FE CONSTANT GPX
-FF CONSTANT GTMP
-
+\ All of it is in bank 21.
+HEX HIDE
 CODE CELLPTR \ A = column, Y = row, inside the level -> PTR into KIND. Keeps X
   sty $5205
   ldy #42
@@ -72,7 +25,7 @@ CODE CELLFLAGS \ A = column, Y = row -> A = flags of the kind; outside is solid.
   jsr CELLPTR
   lda (PTR),y
   tay
-  lda $C540,y
+  lda KIND_FLAGS,y
   rts
 out: lda #1
   rts
@@ -200,6 +153,7 @@ plus: cmp GTMP
   sta GTMP
 no: rts
 END-CODE
+SHOW
 CODE CAMERA \ the picture may move 4 pixels a step faster than the hero: at the edges the place jumps by 32
   stx XSAVE
   ldx #0
@@ -227,6 +181,7 @@ ok: sta CAMSTEP
   rts
 END-CODE
 
+HIDE
 \ --- push blocks: hero.fth pushes them, they fall here ---
 CODE CAVE_LOOK \ A = column, Y = row -> A = look of the empty cave there. Keeps X
   and #3
@@ -635,35 +590,6 @@ none: ldx XSAVE
   lda #0
   sta 0,x
   sta 1,x
-  rts
-END-CODE
-
-\ --- between steps ---
-CODE REMEMBER \ before the hero's step
-  lda H_STATE
-  sta OLDSTATE
-  lda H_VY+1
-  sta OLDVY
-  lda H_HP
-  sta OLDHP
-  lda H_X
-  sta OLDHX
-  lda H_Y
-  sta OLDHY
-  lda #0
-  sta GRIDMOVED
-  rts
-END-CODE
-CODE TAKE_PAD \ a short tap between two looks counts too
-  lda IN
-  eor #$FF
-  pha
-  lda PADPRESSED
-  ora PAD
-  sta IN
-  pla
-  and IN
-  sta NEWDOWN
   rts
 END-CODE
 DECIMAL

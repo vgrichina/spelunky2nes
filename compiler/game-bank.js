@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 // node compiler/game-bank.js artDir generatorBanks soundDir out toolsDir: what build/mines.nes holds besides code.
+// node compiler/game-bank.js --code out mobs-15.bin: adds the banks with code: 15, and 21 = out/game.bank of cross.js
 // toolsDir has reference/hero-tables.js and forth/tools/pack-frames.js.
 //   out/data.bin   PRG banks 2 and 4-14, for forth/tools/nes.js      out/chr.bin  all tiles
-//   out/game-data.fth  numbers for forth/forth/game.fth      out/hero-tables.fth  places of the hero's tables
+//   out/game-data.fth  numbers for forth/forth/game*.fth    out/cold-data.fth  tables for bank 21
+//      out/hero-tables.fth  places of the hero's tables
 // The bank maps are PRG and CHR below; the 4 KB CHR banks are those of the ExRAM byte.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { things, THING } = require('./things'), K8 = 0x2000, K4 = 0x1000;
-const PRG = { level: 2, effects: 4, sprites: [5, 6, 7, 8], generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14 };
+const PRG = { level: 2, effects: 4, sprites: [5, 6, 7, 8], generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14, creatures: 15, code: 21 };
 const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 2 for each page
 const PAGES = ['', '-1', '-2', '-3'];                                             // of the sprites
 const SCREENS = ['notice', 'title', 'transition', 'gameover'];
@@ -65,6 +67,25 @@ function withBlock(file, sprites) {
   return { frames: Buffer.concat([head, frames.subarray(1 + 2 * n), block]), tiles, block: n };
 }
 
+// The picture lists of the creatures, in the order that forth/forth/game-mobs.fth names: [frame, pictures of 1/60 s]
+function creaturePictures({ objects: o }) {
+  const of = (type, status, n, side = 'left') => {
+    const v = o[type].states[status].variants[n], s = v[side] === 'mirror' || v[side] === 'same' ? v.left : v[side];
+    if (s.page || s.origin[0] || s.origin[1] || s.width !== 16 || s.frames.some(p => p[1] & 1)) throw Error('picture of ' + type);
+    return s.frames;
+  };
+  return [of('snake', 1, 0), of('snake', 1, 1), of('bat', 0, 0), of('bat', 1, 0), of('bat', 1, 0, 'right'), of('spiderHang', 0, 0), of('spider', 0, 0), of('spider', 0, 1)];
+}
+function addCode(out, mobs) {
+  const at = f => path.join(out, f), data = fs.readFileSync(at('data.bin')), all = Buffer.alloc((PRG.code - 2) * K8), code = fs.readFileSync(at('game.bank'));
+  data.copy(all, 0, 0, 12 * K8);
+  fs.readFileSync(mobs).copy(all, (PRG.creatures - 3) * K8);
+  code.copy(all, (PRG.code - 3) * K8);
+  fs.writeFileSync(at('data.bin'), all);
+  fs.rmSync(at('game.bank'));                                                              // nes.js would put it at bank 30
+  fs.writeFileSync(at('game.mlb'), fs.readFileSync(at('game.mlb'), 'latin1').replace(/^NesPrgRom:(3[CD][0-9A-F]{3}):/gm, (_, a) => 'NesPrgRom:' + (parseInt(a, 16) - (30 - PRG.code) * K8).toString(16).toUpperCase() + ':'), 'latin1');
+  console.log(`bank ${PRG.code}: ${code.length} of ${K8} bytes`);
+}
 function build(art, generator, sound, out, tools) {
   const file = f => fs.readFileSync(path.join(art, f)), data = Buffer.alloc(12 * K8);      // bank 2, then 4 to 14
   const put = (bank, at, bytes) => {
@@ -80,6 +101,8 @@ function build(art, generator, sound, out, tools) {
   const table = Buffer.from(file('looks.bin')), level = (at, bytes) => put(PRG.level, at, bytes);
   for (let i = 1024; i < 1280; i++) table[i] += CHR.mines;                                 // the ExRAM byte: palette and bank
   level(0, table); level(0x500, file('pal.bin')); level(0x540, Buffer.from(kindFlags)); level(0x600, hero); level(0x1700, rest);
+  const { kinds } = require('./kinds'), origins = [t => t.dx, t => t.dy, t => t.category === 'creature' ? 2 : 0];         // for WAKE-OBJECTS
+  origins.forEach((f, i) => level(0x1400 + i * 256, Buffer.from(things.map(t => t.object ? f(t) : 0))));
   const songs = fs.readFileSync(path.join(sound, 'sound-data.bin')), list = JSON.parse(fs.readFileSync(path.join(sound, 'sound-banks.json')));
   const songBank = n => songs.subarray((n - 3) * K8, (n - 2) * K8);
   put(PRG.effects, 0, songBank(4));
@@ -108,14 +131,18 @@ function build(art, generator, sound, out, tools) {
   fs.writeFileSync(path.join(out, 'data.bin'), data);
   fs.writeFileSync(path.join(out, 'chr.bin'), chr);
   fs.writeFileSync(path.join(out, 'game-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
-    `${PRG.level | 128} CONSTANT LEVEL-DATA`, `${PRG.screens | 128} CONSTANT SCREEN-BANK`,
+    `${PRG.level | 128} CONSTANT LEVEL-DATA`, `${PRG.screens | 128} CONSTANT SCREEN_BANK`,
     `${PRG.generator[0] | 128} CONSTANT GEN_BANK1`, `${PRG.generator[1] | 128} CONSTANT GEN_BANK2`,
     `${PRG.cave} CONSTANT CAVE-SONG`, `${PRG.title} CONSTANT TITLE-SONG`, `${CHR.sprites} CONSTANT SPRITE_TILES`, `${CHR.screens} CONSTANT SCREEN_TILES`,
-    `${THING.dice} CONSTANT T_DICE`, `${KIND.sacAltarLeft} CONSTANT K_ALTAR`, `${names.sBrick} CONSTANT L_BLOCKS`, `${names.sBlock} CONSTANT L_PUSHBLOCK`, `${names.sWeb} CONSTANT L_WEB`, `${names.bgCave_0_0} CONSTANT L_CAVE`,
-    `${PRG.sprites[0] | 128} CONSTANT HERO_FRAMES`, `${hero0.block} CONSTANT F_BLOCK`, ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`),
-    'CODE ANIM_LENGTH', bytes(lists.map(l => l.length)), 'END-CODE', 'CODE ANIM_START', bytes(lists.map((l, i) => lists.slice(0, i).flat().length)), 'END-CODE',
-    'CODE ANIM_FRAMES', bytes(lists.flat()), 'END-CODE', ''].join('\n'));
+    `${PRG.code | 128} CONSTANT COLD_BANK`, `${THING.dice} CONSTANT T_DICE`, `${THING.snake} CONSTANT T_SNAKE`, `${THING.bat} CONSTANT T_BAT`, `${THING.spiderHang} CONSTANT T_HANG`, `${KIND.sacAltarLeft} CONSTANT K_ALTAR`, `${names.sBrick} CONSTANT L_BLOCKS`, `${names.sBlock} CONSTANT L_PUSHBLOCK`, `${names.sWeb} CONSTANT L_WEB`, `${names.bgCave_0_0} CONSTANT L_CAVE`,
+    `${PRG.sprites[0] | 128} CONSTANT HERO_FRAMES`, `${hero0.block} CONSTANT F_BLOCK`, ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`), ''].join('\n'));
+  const table8 = (name, values) => ['CODE ' + name, ...Array.from({ length: Math.ceil(values.length / 16) }, (_, i) => bytes(values.slice(16 * i, 16 * i + 16))), 'END-CODE'], starts = l => l.map((_, i) => l.slice(0, i).flat().length);
+  const mobs = creaturePictures(JSON.parse(file('creature-states.json')));
+  fs.writeFileSync(path.join(out, 'cold-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL HIDE',
+    ...table8('KIND_FLAGS', kinds.map(k => k.flags)), ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('LEVEL_COLOURS', [...file('pal.bin').subarray(0, 32)]),
+    ...table8('ANIM_LENGTH', lists.map(l => l.length)), ...table8('ANIM_START', starts(lists)), ...table8('ANIM_FRAMES', lists.flat()),
+    ...table8('C_LENGTH', mobs.map(l => l.length)), ...table8('C_START', starts(mobs)), ...table8('C_FRAMES', mobs.flat().map(p => p[0])), ...table8('C_STEPS', mobs.flat().map(p => p[1] / 2)), ''].join('\n'));
   console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background`);
 }
-if (require.main === module) build(...process.argv.slice(2));
-module.exports = { build, withBlock, ANIMS, PAGES, restLooks, REST, PRG, CHR, SCREENS };
+if (require.main === module) { if (process.argv[2] === '--code') addCode(...process.argv.slice(3)); else build(...process.argv.slice(2)); }
+module.exports = { build, creaturePictures, withBlock, ANIMS, PAGES, restLooks, REST, PRG, CHR, SCREENS };
