@@ -360,6 +360,14 @@ if(process.argv.includes('--directed')){
     run('bomb fuse',fixture(),123,1,null,[SELECT|B,...hold(150)]);
     run('low bomb',fixture(),123,1,null,[SELECT|B|DOWN,...hold(150)]);
     run('high bomb',fixture(),123,1,null,[SELECT|B|UP,...hold(150)]);
+    { // Select switches when it is let go, if neither A nor B was down with it
+        const S=SELECT;
+        for(const [name,pads,mode] of [['alone',[S,S,S,0,0],1],['in one step',[S,0],1],['still down',[S,S,S],0],['and A',[S,S|A,S,0],0],['and A, let go first',[S,S|A,A,0],0],
+            ['and B',[S,S|B,S,0,0],0],['and B at once',[S|B,S,0,0],0],['A held before',[A,A|S,A|S,A,0],0],['A held before, let go first',[A,A|S,S,S,0],0],['B held before',[B,B|S,S,0],0],
+            ['A as it is let go',[S,S,A,0],1],['B as it is let go',[S,S,B,0],1],['twice',[S,0,S,0],2],['three times',[S,0,S,0,S,0],0]])
+            assert.equal(read(run('Select '+name,fixture(),123,1,null,pads),sym.IG_MODE),mode,'Select '+name);
+        assert.equal(read(run('whip after Select and B',fixture(),123,1,null,[S,S|B,S,0,0,B]),sym.IG_BOMBS),3);
+    }
     run('mode cycle',fixture(),123,1,null,[SELECT,0,B,0,SELECT,0,B,...hold(150)]);
     const blast=fixture();for(let r=8;r<=10;r++)for(let c=7;c<=8;c++)blast.kind[r*blast.cols+c]=KIND.brick;
     run('blast terrain and chain',blast,123,1,w=>{

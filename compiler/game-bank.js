@@ -154,7 +154,10 @@ function build(art, generator, sound, out, tools) {
     if (bytes.length > most * K4) throw Error('too many tiles for CHR bank ' + bank);
     bytes.copy(chr, bank * K4);
   };
-  tiles(CHR.hud, file('hud.bin'), 1); tiles(CHR.mines, file('chr.bin'), CHR.screens - CHR.mines);
+  // The dollar of sFontSmall has two bars and looks like # in one tile: here one bar. Written back, as the test of the picture reads the same file.
+  const hud = file('hud.bin'); for (const at of [0, 8]) hud.set([0x10, 0x3E, 0x60, 0x7E, 0x06, 0x7C, 0x10, 0], 0x24 * 16 + at);
+  fs.writeFileSync(path.join(art, 'hud.bin'), hud);
+  tiles(CHR.hud, hud, 1); tiles(CHR.mines, file('chr.bin'), CHR.screens - CHR.mines);
   SCREENS.forEach((s, i) => {
     const bank = CHR.screens + i, exram = file(s + '.exram'), extra = Buffer.from(exram).map(v => v + bank), nam = Buffer.concat([file(s + '.nam'), Buffer.alloc(64)], K4 / 4);
     nam[0x3C0] = exram[1] >> 6 | exram[2] >> 6 << 2;                                                         // line 0 starts before the MMC5 looks into ExRAM

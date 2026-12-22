@@ -334,7 +334,7 @@ fast: iny
 slow: sty WASFAST
   ldx XSAVE
   rts
-flip: lda #12          \ from duck to hang: 0.8 pictures a step from its start
+flip: lda #11          \ from duck to hang: 0.8 pictures a step from its start
   sec
   sbc H_DUCKFRAMES
   bcs f1

@@ -70,7 +70,8 @@ noselect: lda PAUSED
   tay
 all: sty HEROPAD
   jmp REMEMBER
-no: lda IN             \ a button that goes down now is no news later
+no: lda IN             \ a button that goes down now is no news later. Bit 4 is not START: Select does not switch after a pause
+  and #$EF
   sta IG_PREV
   rts
 END-CODE

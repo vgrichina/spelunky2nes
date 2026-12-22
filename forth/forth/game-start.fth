@@ -67,6 +67,8 @@ CODE BAG-IN \ after IG-INIT
   lda #$FF
   sta HELDWAS
   sta LOADED
+  lda #$20             \ Select from the level before does not switch
+  sta IG_PREV
   rts
 END-CODE
 CODE GRASP ( slot -- ) \ into his hands

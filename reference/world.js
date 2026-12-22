@@ -76,7 +76,7 @@ function createWorld(level=1,seed=1,options={}){
     const objects=[],roll=rng(seed,level);
     // Advance through generation rolls so gameplay continues the same random stream.
     for(let i=0;i<(data.rolls||0);i++)roll(1);
-    let nextId=1,previousPad=0,blastBudget=2,debrisBudget=2;
+    let nextId=1,previousPad=options.pad??0,selecting=false,blastBudget=2,debrisBudget=2;
     const debris=[];
     // Deployed rope parts share one live slot. Dead records normally retain
     // their slots until the end of the step; detonation reuses the bomb slot.
@@ -455,9 +455,15 @@ function createWorld(level=1,seed=1,options={}){
             {vx:h.facing*Math.max(256,h.facing*h.vx+256+world.bowStrength),safe:10,fuse:world.bombArrowFuse>1?world.bombArrowFuse:undefined});
         world.arrows--;world.weaponCooldown=10;world.bowArmed=false;world.bowStrength=0;world.bombArrowFuse=0;
     }
-    function attack(pad,pressed){
+    // Our own control: Select switches, or pays, when it is let go, and only if neither A nor B was down with it.
+    function selected(pad,pressed){
+        const done=selecting&&!(pad&SELECT);
+        selecting=!!(pad&SELECT)&&!(pad&(A|B))&&(selecting||!!(pressed&SELECT));
+        return done;
+    }
+    function attack(pad,pressed,switches){
         if(h.dead||h.stunned)return;
-        if((pressed&SELECT)&&!(pad&(A|B))){if(!pay())world.mode=(world.mode+1)%3;}
+        if(switches&&!pay())world.mode=(world.mode+1)%3;
         if((pad&SELECT)&&(pressed&A)){useRope(pad);return;}
         if((pad&SELECT)&&((pressed&B)||world.bowArmed&&(pressed&SELECT)&&(pad&B))){useBomb(pad);return;}
         if(!(pressed&B))return;
@@ -888,7 +894,7 @@ function createWorld(level=1,seed=1,options={}){
     world.step=function(pad=0){
         const pressed=pad&~previousPad;previousPad=pad;
         if(pressed&START)world.paused=!world.paused;
-        if(world.paused||world.exited)return world;
+        if(world.paused||world.exited){selecting=false;return world;}
         world.time++;world.changes.length=0;if(world.messageTimer>0)world.messageTimer--;
         blastBudget=2;debrisBudget=2;flushDebris();
         if(world.weaponCooldown>0)world.weaponCooldown--;
@@ -904,7 +910,7 @@ function createWorld(level=1,seed=1,options={}){
             drop(h.facing*256,F(-4));
         }
         takenOut();
-        attack(pad,pressed);advanceBow(pad);whip();flights();creditMoney();
+        attack(pad,pressed,selected(pad,pressed));advanceBow(pad);whip();flights();creditMoney();
         goneOut();
         for(const o of objects.slice())stepObject(o);
         collectItems();

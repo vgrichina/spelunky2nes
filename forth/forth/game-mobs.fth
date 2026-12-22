@@ -231,7 +231,23 @@ in: sta 0,y
 no: rts
 END-CODE
 CODE NEW_ONE \ X = slot of a creature that sleeps or begins in the next step. One that hung became a spider, bones a skeleton: a bomb with paste falls off
-  lda H_ATTACHED_COUNT
+  lda OTYPE,x          \ a caveman killed in his sleep, by a blast out of sight: he keeps his slot, so GONE does not see it
+  cmp #T_CAVEMAN
+  bne stuck
+  lda OXF,x
+  cmp #99
+  bne no
+  lda CPIC,x
+  and #$7F
+  cmp #25
+  bcs no
+  lda #$99             \ 25, not seen yet
+  sta CPIC,x
+  inc KILLS+4
+  bne no
+  dec KILLS+4
+no: rts
+stuck: lda H_ATTACHED_COUNT
   beq no
   ldy OTYPE,x          \ by the picture it still has
   lda CPIC,x
@@ -252,7 +268,7 @@ off: txa
   jsr ITEM_GAME_DETACH
   pla
   tax
-no: rts
+  rts
 END-CODE
 CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list for DRAW-SPRITES
   lda OFL,x

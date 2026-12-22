@@ -130,7 +130,7 @@ test('generated prices, prize versus die face 2, and purchase',()=>{
     const w=fresh(true,list);for(const [type,cost] of [['mitt',4000],['spectacles',8000],['spikeShoes',4000],['paraPickup',2000]])
         assert.equal(w.objects.find(o=>o.type===type).cost,cost);
     assert.equal(w.objects.find(o=>o.type==='dice').prize,undefined);at(w);w.money=5000;w.step(DOWN|B);assert.equal(w.held?.type,'mitt');
-    w.step(0);w.step(SELECT);assert.equal(w.held,null);assert.equal(w.equipment.mitt,true);assert.equal(w.money,1000);assert.equal(w.stats.itemsBought,1);
+    w.step(0);w.step(SELECT);assert.equal(w.money,5000);w.step(0);assert.equal(w.held,null);assert.equal(w.equipment.mitt,true);assert.equal(w.money,1000);assert.equal(w.stats.itemsBought,1);
 });
 test('held theft acquires gear, unpaid dropped stock stays an item',()=>{
     let w=fresh(true);at(w);const keeper=w.spawn('shopkeeper',112,144);w.spawn('gloves',40,152,{cost:8000,forSale:true});

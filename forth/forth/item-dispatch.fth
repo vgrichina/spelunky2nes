@@ -80,7 +80,7 @@ rest: lda IG_REST_TODO
   cmp #2
   bne done
   lda IG_PRESSED
-  and #$E0
+  and #$F0
   bne done
 post:
   jsr IG_POST_NATIVE

@@ -1533,8 +1533,31 @@ CODE IG_PREPARE ( pad -- )
   lda IG_PREV
   eor #$FF
   and IG_PAD
-  sta IG_PRESSED
+  and #$EF
+  sta IG_PRESSED         \ bit 4: Select was let go, with neither A nor B down meanwhile. In IG_PREV: it is down so
   lda IG_PAD
+  and #$20
+  bne down
+  lda IG_PREV
+  and #$10
+  ora IG_PRESSED
+  sta IG_PRESSED
+  lda #0
+  beq other
+down: lda IG_PAD
+  and #$C0
+  beq alone
+  lda #0
+  beq other
+alone: lda IG_PRESSED
+  and #$20
+  lsr a
+  ora IG_PREV
+  and #$10
+other: sta IG_PREV
+  lda IG_PAD
+  and #$EF
+  ora IG_PREV
   sta IG_PREV
   lda #0
   sta IG_PAD+1
@@ -1560,7 +1583,7 @@ CODE IG_ACTION_TEST \ A=0 or 255
   ora H_DEAD
   bne held
   lda IG_PRESSED
-  and #$E0
+  and #$F0
   bne yes
   lda H_STATE
   cmp #H_FLIP

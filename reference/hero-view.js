@@ -128,7 +128,7 @@ function makeView(meta,objectSprites,lookNames,backgrounds,lighting={}){
             }
         }
         const h=w.hero,name=heroImage(h);
-        const frame=h.whipping?(w.attackType==='whip'?11:10)-h.whipTimer:h.state===STATE.DUCKTOHANG?Math.floor((12-h.duckFrames)*0.8):
+        const frame=h.whipping?(w.attackType==='whip'?11:10)-h.whipTimer:h.state===STATE.DUCKTOHANG?Math.floor((11-h.duckFrames)*0.8):
             Math.floor(w.time*(h.state===STATE.RUNNING?Math.max(0.2,Math.abs(h.vx)/256*0.1):0.4));
         if(w.equipment.capePickup){
             const cape=h.state===STATE.CLIMBING?'sCapeBack':h.facing>0?
