@@ -29,6 +29,17 @@ The caves on the NES, `build/mines.nes` and `build/mines.html`:
     node compiler/sound.js sounds build/sound && node compiler/music.js build sounds build/sound
     sh forth/game.sh
 
+## Check the build
+
+With the supplied executable and decoded data available at `build/game/` and `build/orig/`, run:
+
+    node tools/check.js --quick             # shorter regression suite
+    node tools/check.js                     # complete routine suite
+    node tools/check.js --copy              # test a clean copy of the Git index
+    node tools/check.js --quick sound hero   # selected tests and prerequisites
+
+Checks build in a temporary copy, preserving the working tree. The quick suite uses fewer generated seeds and skips the longer stress, RAM initialization and sound-page checks. The full routine suite compares 1,000 NES seeds per level number, measures 10,000 four-level runs, and exercises 20 generated hero runs. Logs and a final pass/fail table are written to `build/check-all/` and the terminal respectively. `tools/budget.json` defines cycle limits for sound, the real engine step, and hero motion. A test or budget failure returns exit status 1. Set `MESEN` to the MesenCE executable to run its Lua checks. When unset, those checks are listed as skipped. The sound recording comparisons require ffmpeg.
+
 ## Read on
 
 Start with [DESIGN.md](DESIGN.md); the interfaces are in [CONTRACTS.md](CONTRACTS.md). The original is free at <https://spelunkyworld.com/original.html>.
