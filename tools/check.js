@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+// Measure item-game and mobs on the committed state with --copy.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -138,12 +139,8 @@ function jobs(quick, cwd, mesen) {
   add('mixed',[sh('forth/mixed.sh','--work'),js('player/test/mixed.js','--work')],{deps:['sound-build','art'],locks:buildLock,budgetKey:'mixed-late',metric:m(/(\d+) late pictures/,'late pictures'),timeout:100});
   add('items',[sh('forth/items.sh'),js('player/test/items.js')],{locks:buildLock,timeout:90,metric:m(/(\d+) motion steps/,'motion steps')});
   add('mobs-build',[verify('mobs-build')],{deps:['art'],locks:buildLock,timeout:70});
-  // Eight generated seeds, skipping seed 4 until the H8b2 capacity fix.
-  // items-worst returns to 30000 when H8b2 is complete.
-  add('item-game',[sh('forth/item-game.sh'),
-    env({H8_STEPS:'300',H8_OFFSET:'0'},js('player/test/item-game.js','--directed','--random',3)),
-    env({H8_STEPS:'300',H8_OFFSET:'4'},js('player/test/item-game.js','--random',5))],
-    {deps:['art','mobs-build'],budgetKey:'items-worst',metric:text=>metric(maximum(text,/"worst":(\d+)/g),'cycles'),timeout:120});
+  add('item-game',[sh('forth/item-game.sh'),env({H8_STEPS:'300',H8_OFFSET:'0'},js('player/test/item-game.js','--directed','--random',8))],
+    {deps:['art','mobs-build'],budgetKey:'items-worst',metric:m(/"itemOnlyWorst":(\d+)/,'item cycles'),timeout:120});
   add('mobs',[js('player/test/mobs.js',100,1)],{deps:['mobs-build'],budgetKey:'creature',metric:m(/^\s*creature, all\s+(\d+)/m,'mean cycles'),timeout:120});
   add('h7',[js('reference/hero-h7-test.js')],{deps:['art'],metric:m(/(\d+) H7 checks passed/,'checks')});
   add('light-build',[sh('forth/light.sh')],{deps:['art']});
