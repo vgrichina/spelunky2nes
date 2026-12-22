@@ -1,6 +1,8 @@
-\ game.fth: the first whole ROM. Caves made on the console, to look at; no hero to play yet.
-\ START makes the next level, SELECT a new cave, the pad moves the camera, A or B faster.
-\ Built by forth/game.sh, which gives the engine's NMI the name ENGINE_NMI. Banks: compiler/game-bank.js.
+\ game.fth: the mines to play. Caves are made on the console, the hero walks through them to the exit.
+\ Title, levels, pictures between them, status bar, interrupt. START pauses, SELECT makes a new cave.
+\ Built by forth/game.sh. Banks: compiler/game-bank.js.
+\ A step of the game takes two pictures, 30 steps a second as in the original. First half: pad, hero, camera, new rows.
+\ Second half: blocks, spikes, exit, sprites; then the engine shows all of it at once.
 HEX
 7AA0 CONSTANT HEAD     \ the generator's level head, CONTRACTS.md
 HEAD 4 + CONSTANT HLEVEL
@@ -8,14 +10,44 @@ HEAD 5 + CONSTANT HSTATE
 HEAD 6 + CONSTANT HHERO
 HEAD 8 + CONSTANT HSTART
 HEAD 20 + CONSTANT HFLAGS
-LOADMASK CONSTANT MASK
-VARIABLE WISH          \ 0 nothing, 1 next level, 2 new cave, 3 the level that HEAD asks for
+VARIABLE WISH          \ see FULFIL
 VARIABLE OLDPAD
-VARIABLE HX            \ of the hero on the screen
-VARIABLE HY
 VARIABLE GSAVE
+7DF7 CONSTANT HUDGO     \ the next NMI has time for the letters
 
 \ --- interrupts ---
+CODE EVERY-PICTURE \ the engine's NMI calls this at its end, still before the picture begins
+  lda HUDGO
+  beq sound
+  ldx #0
+  stx HUDGO
+  lda HUDLEN
+  beq sound
+  bit $2002            \ the engine has selected page 1
+  lda HUDAT+1
+  sta $2006
+  lda HUDAT
+  sta $2006
+l: lda HUDBUF,x
+  sta $2007
+  inx
+  cpx HUDLEN
+  bcc l
+  lda #0
+  sta HUDLEN
+  sta $2006
+  sta $2006
+  sta $2005
+  sta $2005
+sound: jmp SOUND_TICK
+END-CODE
+CODE MAY-WRITE \ letters for the status bar go with the first half of a step, if no rows do
+  lda PEND
+  and #$14
+  bne no
+  inc HUDGO
+no: rts
+END-CODE
 CODE CLEAR-RAM \ all but the stacks and what COLD has set; no interrupt runs yet
   ldx #0
   txa
@@ -128,17 +160,13 @@ CODE PLAIN-MODE \ one name table with ExRAM, no split
   rts
 END-CODE
 : CURTAIN ( -- ) \ black, and the engine asleep
-  0 MASK !  1 LOADING !  WAIT-TICK WAIT-TICK ;
+  0 LOADMASK !  1 LOADING !  WAIT-TICK WAIT-TICK ;
 : PICTURE ( n -- )
   SCREEN-BANK SOUND_BANK COPY-SCREEN
   LIGHT-BANK SOUND_BANK PALETTE PLAIN-MODE
-  A MASK ! WAIT-TICK ;
+  A LOADMASK ! WAIT-TICK ;
 
 \ --- a level ---
-CODE IRQ-ON
-  cli
-  rts
-END-CODE
 CODE MAKE-LEVEL \ from the first 7 bytes of HEAD. Destroys 90-CC, so the engine must be asleep
   lda #GEN_BANK1
   sta SOUND_BANK_SHADOW
@@ -212,150 +240,203 @@ skip: clc
 end: ldx GSAVE
   rts
 END-CODE
-CODE SHOW-LEVEL \ like the engine's INIT_SCREEN, but with the camera anywhere
-  stx GSAVE
-  ldx #2
-axis: lda CAMX+1,x
-  sta TEMP
-  lda CAMX,x
-  lsr TEMP
-  ror a
-  lsr TEMP
-  ror a
-  lsr TEMP
-  ror a
-  pha
-  dex
-  dex
-  bpl axis
-  pla
-  sta CTILE
-  pla
-  sta RTILE
-  jsr MOD30
-  sta R30
-  lda #32
-  sta COLLEFT
-l: lda CTILE
-  clc
-  adc COLLEFT
-  jsr LOAD_COL
-  jsr PUT_COL
-  dec COLLEFT
-  bne l
-  lda #0
-  sta PEND
-  jsr SCROLL_REGS
-  ldx GSAVE
+\ --- status bar: lines 8-23 of page 1. Hearts, bombs, ropes, money; seed and level. Only the hearts count so far ---
+CODE STATUS_TEXT \ PPU address, length, letters; tiles below 20 are the icons
+  .byte $23 $C0 8 $EE $AA $66 $66 $AA $AA $AA $AA
+  .byte $20 $22 14 0 1 32 32 4 5 32 32 8 9 32 32 12 13
+  .byte $20 $42 27 2 3 32 32 6 7 '4' 32 10 11 '4' 32 14 15 '0' 32 32 32 32 32 32 'L' 'E' 'V' 'E' 'L' 32
+  .byte 0
+END-CODE
+CODE DIGIT \ low half of A
+  and #15
+  cmp #10
+  bcc d
+  adc #6
+d: adc #$30
+  sta $2007
   rts
 END-CODE
-
-\ --- status bar: lines 8-23 of page 1 ---
-CODE HUD-ON ( addr -- ) \ PPU address
+CODE STATUS
+  stx GSAVE
   lda #$55
   sta $5105
   lda $2002
-  lda 1,x
+  lda #$20
   sta $2006
-  lda 0,x
+  ldy #0
+  sty $2006
+  ldx #128
+clear: sta $2007       \ 20 is a space too
+  dex
+  bne clear
+next: lda STATUS_TEXT,y
+  beq end
   sta $2006
-  inx
-  inx
-  rts
-END-CODE
-CODE HUD-OFF
+  iny
+  lda STATUS_TEXT,y
+  sta $2006
+  iny
+  ldx STATUS_TEXT,y
+  iny
+l: lda STATUS_TEXT,y
+  sta $2007
+  iny
+  dex
+  bne l
+  beq next
+end: lda HLEVEL
+  jsr DIGIT
+  lda HFLAGS
+  lsr a
+  bcc light
+  lda #$23             \ palette 3, the heart's, is black in dark levels: there it takes palette 0
+  sta $2006
+  lda #$C0
+  sta $2006
+  lda #$22
+  sta $2007
+light:
+  lda #$20
+  sta $2006
+  lda #$44
+  sta $2006
+  lda LIFE
+  sta SHOWNHP
+  jsr DIGIT
+  lda #$20
+  sta $2006
+  lda #$37
+  sta $2006
+  ldx #3
+seed: lda HEAD,x
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  jsr DIGIT
+  lda HEAD,x
+  jsr DIGIT
+  dex
+  bpl seed
+  ldx GSAVE
   lda #0
+  sta SHOWNPAUSE
   sta $5105
   rts
 END-CODE
-: PUT     ( c -- ) 2007 C! ;
-: SAY     ( a u -- ) FOR COUNT PUT NEXT DROP ;
-: DIGIT.  ( n -- ) F AND DUP A U< IF 30 ELSE 37 THEN + PUT ;
-CODE HIGH4 ( c -- n )
-  lda 0,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
+CODE SAY_CHANGES \ one a step, for the NMI
+  lda HUDLEN
+  bne done
+  lda H_HP+1
+  asl a
+  lda #0
+  bcs none
+  lda H_HP
+none: cmp SHOWNHP
+  beq pause
+  sta SHOWNHP
+  ora #$30
+  sta HUDBUF
+  lda #$44
+  ldy #1
+send: sta HUDAT
+  lda #$20
+  sta HUDAT+1
+  sty HUDLEN
+done: rts
+pause: lda PAUSED
+  cmp SHOWNPAUSE
+  beq done
+  sta SHOWNPAUSE
+  tay
+  beq p0
+  ldy #6
+p0: stx GSAVE
+  ldx #0
+l: lda words,y
+  sta HUDBUF,x
+  iny
+  inx
+  cpx #6
+  bcc l
+  ldx GSAVE
+  lda PAUSED
+  eor #1
+  beq p1
+  lda HLEVEL
+  ora #$10
+p1: ora #$20
+  sta HUDBUF+6
+  lda #$57
+  ldy #7
+  bne send
+words: .byte 'L' 'E' 'V' 'E' 'L' 32 'P' 'A' 'U' 'S' 'E' 'D'
+END-CODE
+
+: BANK     ( -- bank ) HFLAGS C@ 1 AND IF DARK-BANK ELSE LIGHT-BANK THEN ;
+CODE SIZES \ of the mines, for the engine
+  stx GSAVE
+  lda #42
+  sta COLS
+  lda #34
+  sta ROWS
+  ldx #7
+l: lda most,x
+  sta MAXX,x
+  dex
+  bpl l
+  lda #SPRITE_TILES
+  sta $5123
+  lda #SPRITE_TILES+1
+  sta $5127
+  lda #0
+  ldx #$2F
+clear: sta $7DD0,x     \ what game-hero.fth remembers of the last level, but not LIFE
+  cpx #$16
+  bne n
+  dex
+n: dex
+  bpl clear
+  ldx GSAVE
+  rts
+most: .byte $A0 1 $51 1 $60 1 $30 1   \ 416 337 352 304
+END-CODE
+CODE START-CELL ( -- x y ) \ middle of the entrance
+  dex
+  dex
+  dex
+  dex
+  ldy #1
+  jsr one
+  inx
+  inx
+  ldy #0
+  jsr one
+  dex
+  dex
+  rts
+one: lda HSTART,y
+  sty TEMP
+  ldy #0
+  sty 1,x
+  .rep 4
+  asl a
+  rol 1,x
+  .end
+  ora #8
+  ldy TEMP
   sta 0,x
   rts
 END-CODE
-: BYTE.   ( c -- ) DUP HIGH4 DIGIT. DIGIT. ;
-: STATUS
-  23C0 HUD-ON  8 FOR AA PUT NEXT               \ the palette with white
-  2000 HUD-ON  80 FOR 20 PUT NEXT               \ tile 0 is an icon
-  2022 HUD-ON  S" LEVEL " SAY  HLEVEL C@ DIGIT.
-  S"   SEED " SAY  HEAD 3 + C@ BYTE.  HEAD 2 + C@ BYTE.  HEAD 1 + C@ BYTE.  HEAD C@ BYTE.
-  HFLAGS C@ 1 AND IF S"   DARK" SAY THEN
-  2042 HUD-ON  S" START NEXT  SELECT NEW CAVE" SAY
-  HUD-OFF ;
-
-\ --- the hero, who only stands there ---
-CODE HERO \ whole pieces that would leave the playfield are left out, as the engine does it
-  stx GSAVE
-  ldx #0
-l: lda HERO_PIECES,x
-  ldy #0
-  cmp #0
-  bpl a1
-  dey
-a1: clc
-  adc HY
-  sta TEMP
-  tya
-  adc HY+1
-  bne hide
-  lda TEMP
-  cmp #23
-  bcc hide
-  cmp #215
-  bcs hide
-  sta OAM,x
-  lda HERO_PIECES+1,x
-  sta OAM+1,x
-  lda HERO_PIECES+2,x
-  sta OAM+2,x
-  lda HERO_PIECES+3,x
-  ldy #0
-  cmp #0
-  bpl a2
-  dey
-a2: clc
-  adc HX
-  sta OAM+3,x
-  tya
-  adc HX+1
-  beq next
-hide: lda #$F8
-  sta OAM,x
-next: inx
-  inx
-  inx
-  inx
-  cpx #HERO_SIZE
-  bcc l
-  lda #1
-  sta OAMREADY
-  ldx GSAVE
-  rts
-END-CODE
-: CELLS16 ( n -- n ) 10 * 8 + ;
-: PLACE-HERO
-  HSTART C@ CELLS16 CAMX @ - HX !
-  HSTART 1 + C@ CELLS16 17 + CAMY @ - HY !  HERO ;
-
-: SPRITE-TILES  SPRITE_TILES 5123 C!  SPRITE_TILES 1 + 5127 C! ;
-: BANK     ( -- bank ) HFLAGS C@ 1 AND IF DARK-BANK ELSE LIGHT-BANK THEN ;
-: VIEW \ a finished level comes on the screen
+: WAIT-READY  BEGIN READY C@ 0= UNTIL ;
+: VIEW \ a finished level comes on the screen, with the hero in front of the entrance
   CURTAIN  BANK LEVEL-BANK
-  2A COLS C!  22 ROWS C!  RESTING
-  SETUP SPRITE-TILES NMI-ON
-  2A COLS C!  22 ROWS C!
-  1A0 MAXX !  150 MAXY !  160 MAXLX !  130 MAXLY !
-  HSTART C@ CELLS16  HSTART 1 + C@ CELLS16  FOLLOW
-  TARGETX @ CAMX !  TARGETY @ CAMY !
-  STATUS INIT_SCREEN PLACE-HERO
-  WAIT-TICK  SEND  IRQ-ON  0 LOADING ! ;
+  SIZES RESTING  SETUP NMI-ON  SIZES
+  START-CELL HERO-INIT  LIFE C@ H_HP !  BLOCKS-START
+  CAMERA  TARGETX @ CAMX !  TARGETY @ CAMY !
+  STATUS INIT_SCREEN REMEMBER ANIMATE DRAW-SPRITES
+  PADS PADS-CONSUME PAD C@ IN C!
+  WAIT-TICK  SEND  0 LOADING !  WAIT-READY  1 ATOMIC ! ;
 
 \ --- wishes ---
 CODE NEW-SEED \ steps by a constant and stirs in the time
@@ -376,41 +457,118 @@ CODE NEW-SEED \ steps by a constant and stirs in the time
   sta HEAD+3
   rts
 END-CODE
-: NEW-CAVE  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 HHERO C! ;
+: NEW-CAVE  4 LIFE C!  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 HHERO C! ;
 : GRANT ( wish -- )
   CURTAIN
   DUP 1 = IF
-    HLEVEL C@ 4 U< IF 2 PICTURE  HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN
+    HLEVEL C@ 4 U< IF 2 PICTURE  HLEVEL C@ 1 + HLEVEL C! ELSE
+      LIFE C@ NEW-CAVE LIFE C! THEN
   THEN
   2 = IF NEW-CAVE THEN
   MAKE-LEVEL VIEW ;
+CODE PRESSED ( -- bits ) \ buttons that went down since the last look
+  jsr PADS
+  dex
+  dex
+  lda OLDPAD
+  eor #$FF
+  and PAD
+  sta 0,x
+  lda #0
+  sta 1,x
+  lda PAD
+  sta OLDPAD
+  rts
+END-CODE
+: WAIT-START ( -- ) \ or a wish of a test
+  FF OLDPAD C!  BEGIN WAIT-TICK PRESSED 90 AND WISH @ OR UNTIL ;
+: GAME-OVER
+  CURTAIN MUSIC_STOP 3 PICTURE WAIT-START
+  WISH @ 0= IF 2 WISH ! THEN ;
 
-: PRESSED ( -- bits ) \ buttons that went down since the last look
-  PADS PAD C@ OLDPAD C@ OVER OLDPAD C!  FF SWAP - AND ;
-: SPEED   ( -- n ) PAD C@ C0 AND IF 8 ELSE 4 THEN ;
-: LOOK-AROUND
-  PAD C@ 1 AND IF SPEED TARGETX +! THEN
-  PAD C@ 2 AND IF 0 SPEED - TARGETX +! THEN
-  PAD C@ 4 AND IF SPEED TARGETY +! THEN
-  PAD C@ 8 AND IF 0 SPEED - TARGETY +! THEN
-  TARGETX @ 0 MAX MAXX @ MIN TARGETX !
-  TARGETY @ 0 MAX MAXY @ MIN TARGETY ! ;
-: BUTTONS
-  PRESSED DUP 10 AND IF 1 WISH ! THEN  20 AND IF 2 WISH ! THEN ;
+\ --- a step ---
+CODE BUTTONS
+  jsr TAKE_PAD
+  lda #0
+  sta PADPRESSED
+  sta PADRELEASED
+  sta PADREPEATED
+  lda NEWDOWN
+  and #$10
+  beq nostart
+  lda PAUSED
+  eor #1
+  sta PAUSED
+  sta M_PAUSE
+nostart: lda NEWDOWN
+  and #$20
+  beq noselect
+  lda #2
+  sta WISH
+noselect: rts
+END-CODE
+: FIRST-HALF
+  MODE C@ 1 = IF EXIT THEN
+  IN C@ HERO-STEP CAMERA ;
+: WAY-OUT  LEAVES? IF MUSIC_STOP 1C EFFECT THEN ;
+CODE LAST_STEPS \ dead or on the way out
+  lda MODE
+  beq done
+  dec MODETIME
+  bne done
+  cmp #1
+  beq out
+  lda #4
+  sta WISH
+  rts
+out: sta WISH
+  lda H_HP
+  sta LIFE
+done: rts
+END-CODE
+CODE DIES \ his body still falls for two seconds
+  lda MODE
+  bne no
+  lda H_DEAD
+  beq no
+  lda #2
+  sta MODE
+  lda #60
+  sta MODETIME
+no: rts
+END-CODE
+: SECOND-HALF
+  MODE C@ 1 = 0= IF
+    MOVE-BLOCKS
+    BEGIN BLOCK-CHANGE WHILE CHANGE-CELL DROP REPEAT
+    BEGIN WEB-CHANGE WHILE CHANGE-CELL DROP 1 GRIDMOVED C! REPEAT
+    SPIKES? IF IMPALED THEN
+    WAY-OUT
+    NOISE DUP IF EFFECT ELSE DROP THEN
+    GRIDMOVED C@ IF HERO-DIRTY THEN
+    DIES
+  THEN
+  ANIMATE LAST_STEPS ;
+: PLAY-STEP
+  PADS BUTTONS
+  PAUSED C@ 0= IF REMEMBER FIRST-HALF THEN
+  PREPARE_STAGE_DIRTY PREPARE-STEP MAY-WRITE SEND_STAGE
+  PAUSED C@ 0= IF SECOND-HALF THEN
+  SAY_CHANGES DRAW-SPRITES
+  WAIT-READY PREPARE_DIRTY PADS SEND_COMMIT
+  WAIT-READY ;
+\ WISH: 1 next level, 2 new cave, 3 the level that HEAD asks for, 4 the game is over
+: FULFIL
+  WISH @ 4 = IF 0 WISH ! GAME-OVER THEN
+  CAVE-SONG MUSIC_START  WISH @ 0 WISH ! GRANT ;
+\ The first seed is what RAM holds at power-on, not set by anyone on purpose, with the number of frames until START
+\ stirred in: RAM is the same every time in many emulators, the moment of the button is not.
 : MAIN
-  POWER-UP COLD CLEAR-RAM
-  SOUND_INIT MUSIC_INIT ['] SOUND_TICK NMI-HOOK!
+  POWER-UP COLD CLEAR-RAM  0 HFLAGS C!
+  0 HUDGO C!  SOUND_INIT MUSIC_INIT  ['] EVERY-PICTURE NMI-HOOK!
   1 LOADING !  SETUP NMI-ON
   0 PICTURE  TITLE-SONG MUSIC_START
-  FF OLDPAD C!
-  BEGIN WAIT-TICK PRESSED 10 AND WISH @ OR UNTIL
-  WISH @ 0= IF NEW-CAVE THEN  0 WISH !
-  CAVE-SONG MUSIC_START
-  3 GRANT
-  BEGIN
-    WAIT-NMI
-    WISH @ IF WISH @ 0 WISH ! GRANT ELSE
-      BUTTONS LOOK-AROUND PREPARE PLACE-HERO SEND
-    THEN
-  AGAIN ;
+  4 LIFE C!  WAIT-START
+  WISH @ 0= IF 2 WISH ! THEN
+  BEGIN WISH @ IF FULFIL THEN PLAY-STEP AGAIN ;
 DECIMAL

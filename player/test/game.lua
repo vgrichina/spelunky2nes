@@ -1,5 +1,6 @@
--- MesenCE check of build/mines.nes: six caves, each frame a pixel for pixel comparison, standing and scrolling.
--- The pictures come from reference/gen.js and the art files: node player/test/game.js expect
+-- MesenCE check of build/mines.nes: the levels that game.js played are played again with the same pad. After every step the
+-- hero, his picture and the camera are compared with the reference's, and every sixth step all pixels of the screen.
+-- What is expected comes from the references and the art files: node player/test/game.js expect
 local function run()
 local root = assert(os.getenv("ROOT"), "ROOT must point to the project")
 local function read(path)
@@ -14,110 +15,124 @@ local want = read("build/levels/game/expect.bin")
 local rgb = {}
 local colours = read("build/engine/forth/nes-colours.bin")
 for i=0,63 do rgb[i]=colours:byte(i*3+1)<<16 | colours:byte(i*3+2)<<8 | colours:byte(i*3+3) end
-local LEVELS, DOTS = want:byte(1), want:byte(2) | want:byte(3)<<8
-local STILL = 3+5*DOTS
-local FIRST = STILL+2*61440
-local SIZE = 9+6144+672*544
-local internal, cpu = emu.memType.nesInternalRam, emu.memType.nesDebug
-local function word(n) return emu.read(sym[n],internal) | emu.read(sym[n]+1,internal)<<8 end
-local function set(n,v) emu.write(sym[n],v&255,internal);emu.write(sym[n]+1,v>>8,internal) end
+local ram, cpu = emu.memType.nesInternalRam, emu.memType.nesDebug
+local function get(a) return emu.read(a, a<0x2000 and ram or cpu) end
+local function put(a,v) emu.write(a, v&255, a<0x2000 and ram or cpu) end
+local function word(n) return get(sym[n]) | get(sym[n]+1)<<8 end
+local function setWord(n,v) put(sym[n],v);put(sym[n]+1,v>>8) end
 
-local black = 15
-local pictures, moving = 0, 0
-local function bad(what,x,y,got,code)
-  error(string.format("%s: pixel %d,%d is %06x, wanted %06x (colour %02x)",what,x,y,got,rgb[code],code))
+-- the file
+local at = 1
+local function byte() at=at+1;return want:byte(at-1) end
+local function num() local v=byte();return v | byte()<<8 end
+local count, fields = byte(), byte()
+local width = {}
+for i=1,fields do width[i]=byte() end
+local stop = want:find("\n",at,true)
+local names = {}
+for n in want:sub(at,stop-1):gmatch("%S+") do names[#names+1]=n end
+at = stop+1
+local still = {}
+for _,n in ipairs{"notice","transition","gameover"} do still[n]=at;at=at+61440 end
+local levels = {}
+for i=1,count do
+  local l = {asked=byte()==1, head={}, steps={}, pictures={}}
+  for k=1,7 do l.head[k]=byte() end
+  l.over=byte()
+  local steps, pictures = num(), byte()
+  for k=1,steps do
+    local s={pad=byte(),x=num(),y=num()}
+    for f=1,fields do s[f]=width[f]==2 and num() or byte() end
+    l.steps[k]=s
+  end
+  for k=1,pictures do local step=num();l.pictures[step]=at;at=at+61440 end
+  levels[i]=l
 end
-local function still(k,what)
+assert(at==#want+1,"expect.bin has another length")
+
+local pictures, steps, screens = 0, 0, 0
+local function compare(from,what)
   local pixels=emu.getScreenBuffer()
   for i=0,61439 do
-    local c=want:byte(STILL+k*61440+i+1)
-    if pixels[i+1]&0xffffff ~= rgb[c] then bad(what,i%256,i//256,pixels[i+1]&0xffffff,c) end
-  end
-  pictures=pictures+1
-end
-local function cave(level,cx,cy)
-  local base=FIRST+level*SIZE
-  local pixels, hero = emu.getScreenBuffer(), {}
-  local hx=want:byte(base+8)*16+8-cx
-  local hy=want:byte(base+9)*16+8-cy+23
-  for d=0,DOTS-1 do
-    local x,y,top,left,c=want:byte(3+5*d+1,3+5*d+5)
-    top=hy+top-128;left=hx+left-128
-    if top>=23 and top<215 and left>=0 and left<=255 then
-      x=hx+x-128;y=hy+y-128
-      if x>=8 and x<256 then hero[y*256+x]=c end
+    local c=want:byte(from+i)
+    if pixels[i+1]&0xffffff ~= rgb[c] then
+      error(string.format("%s: pixel %d,%d is %06x, wanted %06x (colour %02x)",what,i%256,i//256,pixels[i+1]&0xffffff,rgb[c],c))
     end
   end
-  local lines, world = base+9, base+9+6144
-  for y=0,239 do for x=0,255 do
-    local c=black
-    if y<24 then c=want:byte(lines+y*256+x+1)
-    elseif x>=8 and y<231 then c=hero[y*256+x] or want:byte(world+(y-24+cy)*672+x+cx+1) end
-    local got=pixels[y*256+x+1]&0xffffff
-    if got~=rgb[c] then bad(string.format("level %d camera %d,%d",level+1,cx,cy),x,y,got,c) end
-  end end
-  pictures=pictures+1
 end
-
-local n, level, stage, count, place = 0, -1, "notice", 0, 0
-local places = {{0,0},{416,336},{205,151}}
-local oldx, oldy, longest, transition = 0, 0, 0, 0
+local n, now, step, shown, pending, stage, wait = 0, 0, 0, 0, 0, "notice", 0
+local level
 local done=false
-local function ask()
-  level=level+1
-  if level==LEVELS then
-    print(string.format("PASS: %d levels, %d pictures equal, %d of them while scrolling, %d of the picture between levels; longest wait %d frames",LEVELS,pictures,moving,transition,longest))
+local function guard(f) return function()
+  if done then return end
+  local ok,err=pcall(f)
+  if not ok then done=true;print(err);emu.stop(3) end
+end end
+local function on(name,f) emu.addMemoryCallback(guard(f),emu.callbackType.exec,sym[name]) end
+local function playing() return stage=="play" and step<#level.steps end
+local function nextLevel()
+  now=now+1;level=levels[now];step=0;shown=0;pending=0;wait=0
+  if not level then
+    print(string.format("PASS: %d levels, %d steps equal, %d pictures equal, %d still screens",count,steps,pictures,screens))
     done=true;emu.stop(0);return
   end
-  for i=0,6 do emu.write(0x7AA0+i,want:byte(FIRST+level*SIZE+i+1),cpu) end
-  set("WISH",3);stage="wait";count=0
-end
-local function frame()
-  if done then return end
-  n=n+1
-  if stage=="notice" then
-    if n==30 then still(0,"notice");ask() end
-  elseif stage=="wait" then
-    count=count+1
-    assert(count<400,"no level appears")
-    if word("LOADING")==0 and word("WISH")==0 then longest=math.max(longest,count);stage="first" end
-  elseif stage=="first" then
-    oldx,oldy=word("DISPX"),word("DISPY")
-    cave(level,oldx,oldy)
-    place=1;count=0;stage="tour"
-    set("TARGETX",places[1][1]);set("TARGETY",places[1][2])
-  elseif stage=="tour" then
-    count=count+1
-    assert(count<80,"the camera does not arrive")
-    local x,y=word("DISPX"),word("DISPY")
-    cave(level,x,y)
-    if x~=oldx or y~=oldy then moving=moving+1 end
-    assert(math.abs(x-oldx)<=8 and math.abs(y-oldy)<=8,"the camera jumps")
-    oldx,oldy=x,y
-    if x==places[place][1] and y==places[place][2] then
-      assert(emu.read(sym.LATE,internal)==0,"late frames")
-      place=place+1;count=0
-      if place<=#places then set("TARGETX",places[place][1]);set("TARGETY",places[place][2])
-      elseif level==0 then set("WISH",1);stage="between"
-      else ask() end
-    end
-  elseif stage=="between" then -- the next level by the way of START, over the picture between levels
-    count=count+1
-    assert(count<400,"no next level")
-    if word("LOADING")~=0 and word("MASK")==10 then
-      transition=transition+1
-      if transition==3 then still(1,"between levels") end
-    elseif word("LOADING")==0 and word("WISH")==0 then
-      assert(transition>3,"no picture between levels")
-      assert(emu.read(0x7AA4,cpu)==2,"not level 2")
-      ask()
-    end
+  if level.asked then
+    for i=1,7 do put(0x7AA0+i-1,level.head[i]) end
+    put(sym.LIFE,4);setWord("WISH",3)
   end
+  stage="load"
 end
-emu.addEventCallback(function()
-  local ok,err=pcall(frame)
-  if not ok then done=true;print(err);emu.stop(3) end
-end,emu.eventType.endFrame)
+on("TAKE_PAD",function() if playing() then put(sym.PAD,level.steps[step+1].pad);put(sym.PADPRESSED,0) end end)
+on("REMEMBER",function()
+  if not playing() then return end
+  local s=level.steps[step+1]
+  if s.x+s.y>0 then setWord("H_X",s.x);setWord("H_Y",s.y) end
+end)
+on("SAY_CHANGES",function()
+  if not playing() then return end
+  step=step+1;steps=steps+1
+  local s=level.steps[step]
+  for f=1,fields do
+    local v=width[f]==2 and word(names[f]) or get(sym[names[f]])
+    if v~=s[f] then error(string.format("level %d of the list, step %d: %s is %d, reference %d",now,step,names[f],v,s[f])) end
+  end
+  pending=step
+end)
+on("VIEW",function() if stage=="load" then stage="view" end end)
+on("NMI",function() if stage=="play" and get(sym.READY)&0x80~=0 and pending>0 then shown=pending;pending=0 end end)
+emu.addEventCallback(guard(function()
+  n=n+1;wait=wait+1
+  assert(wait<700,"nothing happens in stage "..stage)
+  if stage=="notice" then
+    if n==40 then compare(still.notice,"notice");screens=screens+1;nextLevel() end
+  elseif stage=="view" then
+    if word("LOADING")==0 then
+      for i=1,5 do assert(get(0x7AA0+i-1)==level.head[i],"another level than expected") end
+      stage="play";wait=0
+    end
+  elseif stage=="play" then
+    wait=0
+    local p=level.pictures[shown]
+    if p and word("LOADING")==0 then compare(p,string.format("level %d of the list, step %d",now,shown));pictures=pictures+1 end
+    if step==#level.steps then
+      assert(get(sym.LATE)==0,"late frames")
+      if level.over==1 and levels[now+1] and not levels[now+1].asked then nextLevel()
+      else stage=level.over==2 and "over" or level.over==1 and "leave" or "ready" end
+    end
+  elseif stage=="over" then
+    if word("LOADING")~=0 and word("LOADMASK")==10 then
+      stage="picture";wait=0
+    end
+  elseif stage=="picture" then
+    if wait==3 then compare(still.gameover,"game over");screens=screens+1;nextLevel() end
+  elseif stage=="leave" then if word("LOADING")~=0 then stage="settle" end
+  elseif stage=="settle" then if word("LOADING")==0 and word("WISH")==0 then nextLevel() end
+  elseif stage=="ready" then nextLevel()
+  elseif stage=="load" and not level.asked and word("LOADING")~=0 and word("LOADMASK")==10 then
+    level.seen=(level.seen or 0)+1
+    if level.seen==3 then compare(still.transition,"between levels");screens=screens+1 end
+  end
+end),emu.eventType.endFrame)
 end
 local ok,err=pcall(run)
 if not ok then print(err);emu.stop(3) end
