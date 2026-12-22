@@ -1,0 +1,81 @@
+\ Test additional RAM bank accesses while the real raster interrupts run.
+HEX
+VARIABLE RB_RESULT
+VARIABLE RB_BAD
+VARIABLE RB_COUNT
+VARIABLE RB_BANK
+VARIABLE RB_ADDR
+VARIABLE RB_HOOKS
+VARIABLE RB_OVERLAP
+CODE RB_MAP
+  ldy #0
+loop:
+  .rep 6
+  lda $C600+I*256,y
+  sta KIND+I*256,y
+  lda $CC00+I*256,y
+  sta LOOK+I*256,y
+  .end
+  iny
+  bne loop
+  rts
+END-CODE
+CODE RB_HOOK
+  inc RB_HOOKS
+  bne marker
+  inc RB_HOOKS+1
+marker: lda $7E80
+  cmp #$6D
+  bne bad
+  lda MAPPER_BANK
+  cmp #4
+  bcs rom
+  inc RB_OVERLAP
+  bne rom
+  inc RB_OVERLAP+1
+rom: lda #$84
+  sta $5116
+  lda $C000
+  cmp #$A6
+  bne bad
+  beq restore
+bad: lda #1
+  sta RB_BAD
+restore: lda MAPPER_BANK
+  sta $5116
+  rts
+END-CODE
+: RB-CHECK 0= IF 1 RB_BAD C! THEN ;
+: RB-EDGES
+  5A 7FFF 1 PRG-RAM-C!
+  1FFF 1 PRG-RAM-C@ 5A = RB-CHECK
+  1234 1FFF 1 PRG-RAM!
+  7FFF 1 PRG-RAM-C@ 5A = RB-CHECK
+  1FFF 1 PRG-RAM@ 0= RB-CHECK
+  1234 6000 2 PRG-RAM!
+  0 2 PRG-RAM@ 1234 = RB-CHECK
+  0 4 PRG-RAM@ 0= RB-CHECK
+  2000 1 PRG-RAM-C@ 0= RB-CHECK
+  1 0 100 PRG-RAM-C!
+  0 2 PRG-RAM@ 1234 = RB-CHECK ;
+: MAIN
+  COLD 2A COLS C! 22 ROWS C! 1A0 MAXX ! 150 MAXY !
+  82 LEVEL-BANK RB_MAP SETUP TEST_HUD
+  6D 7E80 C! ['] RB_HOOK NMI-HOOK! INIT_SCREEN
+  RB-EDGES
+  1 RB_BANK !
+  3000 FOR
+    RB_COUNT @ DUP + 1FFE AND RB_ADDR !
+    RB_COUNT @ RB_ADDR @ RB_BANK @ PRG-RAM!
+    RB_ADDR @ RB_BANK @ PRG-RAM@ RB_COUNT @ = RB-CHECK
+    RB_COUNT @ FF AND RB_ADDR @ 1 + RB_BANK @ PRG-RAM-C!
+    RB_ADDR @ 1 + RB_BANK @ PRG-RAM-C@ RB_COUNT @ FF AND = RB-CHECK
+    1 RB_COUNT +!
+    RB_BANK @ 1 + DUP 4 = IF DROP 1 THEN RB_BANK !
+  NEXT
+  MAPPER_BANK C@ 82 = RB-CHECK
+  C000 C@ 0= RB-CHECK
+  RB_OVERLAP @ 0= 0= RB-CHECK
+  RB_BAD C@ IF 1 ELSE A5 THEN RB_RESULT C!
+  BEGIN AGAIN ;
+DECIMAL

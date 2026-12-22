@@ -48,6 +48,7 @@
     const mapper = file[6] >> 4 | file[7] & 0xF0 | (nes2 ? (file[8] & 15) << 8 : 0);
     if (mapper !== 5) throw Error('This .nes file needs mapper ' + mapper + '. The player knows only mapper 5 (MMC5).');
     const romSize = (file[4] | (nes2 ? (file[9] & 15) << 8 : 0)) * 0x4000, chrSize = (file[5] | (nes2 ? file[9] >> 4 << 8 : 0)) * 0x2000;
+    if (!romSize || romSize > 0x100000 || chrSize > 0x100000) throw Error('MMC5 supports at most 1 MB each of PRG and CHR ROM.');
     const at = 16 + (file[6] & 4 ? 512 : 0);
     if (file.length < at + romSize + chrSize) throw Error('The .nes file is shorter than its header says.');
     const shift = n => n ? 64 << n : 0;
@@ -100,6 +101,8 @@
     const tiles = new Uint8Array(8 + 256 + 16);                // line(): the background, from pixel -8
 
     // ---- MMC5
+    // All seven PRG-ROM bank bits and all ten latched CHR bank bits matter
+    // on large cartridges. $5113 always selects PRG-RAM.
     const prgReg = [0, 0, 0, 0, 0xFF], chrReg = new Uint16Array(12);
     const map = new Int32Array(8), canWrite = new Uint8Array(8);          // offsets in prg for each 8 KB of the CPU's memory
     let prgMode = 3, chrMode = 0, protect1 = 0, protect2 = 0, exMode = 0, ntMap = 0, fillTile = 0, fillPal = 0, chrHigh = 0, lastChr = 0;

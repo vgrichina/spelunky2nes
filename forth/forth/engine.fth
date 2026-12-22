@@ -1088,6 +1088,146 @@ CODE LEVEL-BANK ( bank -- )
   inx
   rts
 END-CODE
+
+\ Access another RAM bank through C000, leaving the normal 6000 bank
+\ (including the interrupt-visible OAM staging and application state) alone.
+\ The bank shadow is changed before the mapper, just as for ROM data.
+CODE RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
+  rts
+END-CODE
+CODE RAM_ADDRESS \ stack: address, bank. A=bank, PTR=C000+offset, C valid.
+  lda 1,x
+  bne invalid
+  lda 0,x
+  cmp #4
+  bcs invalid
+  lda 3,x
+  and #$E0
+  beq range
+  cmp #$60
+  bne invalid
+range: lda 2,x
+  sta PTR
+  lda 3,x
+  and #$1F
+  ora #$C0
+  sta PTR+1
+  lda 0,x
+  sec
+  rts
+invalid: clc
+  rts
+END-CODE
+CODE PRG-RAM-C@ ( addr bank -- byte )
+  jsr RAM_ADDRESS
+  bcc invalid
+  tay
+  lda MAPPER_BANK
+  pha
+  tya
+  jsr RAM_ALIAS
+  ldy #0
+  lda (PTR),y
+  sta 2,x
+  pla
+  jsr RAM_ALIAS
+  lda #0
+  beq high
+invalid: lda #0
+  sta 2,x
+high: sta 3,x
+  inx
+  inx
+  rts
+END-CODE
+CODE PRG-RAM-C! ( byte addr bank -- )
+  jsr RAM_ADDRESS
+  bcc done
+  tay
+  lda MAPPER_BANK
+  pha
+  tya
+  jsr RAM_ALIAS
+  ldy #0
+  lda 4,x
+  sta (PTR),y
+  pla
+  jsr RAM_ALIAS
+done: inx
+  inx
+  inx
+  inx
+  inx
+  inx
+  rts
+END-CODE
+CODE RAM_CELL_ADDRESS \ same as RAM_ADDRESS, but reject a cell crossing 1FFF
+  jsr RAM_ADDRESS
+  bcc done
+  tay
+  lda PTR+1
+  cmp #$DF
+  bne valid
+  lda PTR
+  cmp #$FF
+  beq invalid
+valid: tya
+  sec
+done: rts
+invalid: clc
+  rts
+END-CODE
+CODE PRG-RAM@ ( addr bank -- cell )
+  jsr RAM_CELL_ADDRESS
+  bcc invalid
+  tay
+  lda MAPPER_BANK
+  pha
+  tya
+  jsr RAM_ALIAS
+  ldy #0
+  lda (PTR),y
+  sta 2,x
+  iny
+  lda (PTR),y
+  sta 3,x
+  pla
+  jsr RAM_ALIAS
+  jmp done
+invalid: lda #0
+  sta 2,x
+  sta 3,x
+done: inx
+  inx
+  rts
+END-CODE
+CODE PRG-RAM! ( cell addr bank -- )
+  jsr RAM_CELL_ADDRESS
+  bcc done
+  tay
+  lda MAPPER_BANK
+  pha
+  tya
+  jsr RAM_ALIAS
+  ldy #0
+  lda 4,x
+  sta (PTR),y
+  iny
+  lda 5,x
+  sta (PTR),y
+  pla
+  jsr RAM_ALIAS
+done: inx
+  inx
+  inx
+  inx
+  inx
+  inx
+  rts
+END-CODE
+
 CODE NMI-HOOK! ( xt -- ) \ CODE xt, or zero to disable. Install atomically.
   lda #0
   sta NMIHOOK+1
