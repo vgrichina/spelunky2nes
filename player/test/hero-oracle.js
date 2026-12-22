@@ -172,6 +172,7 @@ for (const [n, end] of [['jump up', [3, 'RA']], ['jump away', [3, 'LA']], ['let 
 for (let x = 200; x < 212; x++) s(`crawl to a hang from ${x}`, LEDGE, x - 6, 72, [settle, [5, 'D'], [30, 'DR'], [25, ''], [10, 'U'], [3, 'A'], [20, '']]);
 s('crawl to a hang, left', LEDGE.map(r => [...r].reverse().join('')), 440, 72, [settle, [5, 'D'], [40, 'DL'], [25, ''], [3, 'A'], [20, '']]);
 const LAD = [line('#'), E, E, at(at(E, 6, line('#', 12)), 10, 'T'), ...Array(5).fill(at(E, 10, 'H')), line('#')]; // ladder at x 160..175
+for (const x of [155, 156, 157, 158, 159, 177, 178, 179, 180, 181]) s(`looks up beside a ladder at ${x}`, LAD, x, 136, [settle, [5, 'U'], [5, '']]); // it is 14 pixels wide
 for (let x = 160; x <= 176; x++) { s(`ladder from ${x}: up, jump off, grab`, LAD, x, 136, [settle, [30, 'U'], [2, 'RA'], [10, 'R'], [10, 'UL'], [20, 'U']]); s(`ladder from the top at ${x}: down`, LAD, x, 40, [settle, [5, 'D'], [60, 'D'], [5, ''], [3, 'A'], [20, 'U']]); s(`jump up at the ladder ${x}`, LAD, x, 136, [settle, [3, 'A'], [30, 'UA']]); }
 s('climb to the top and stand', LAD, 168, 136, [settle, [90, 'U'], [10, ''], [10, 'R']]);
 s('climb, let go at the bottom', LAD, 168, 136, [settle, [20, 'U'], [60, 'D'], [5, '']]);

@@ -114,12 +114,13 @@ if(process.argv.includes('--directed')){
         const cols=42,rows=34,kind=new Uint8Array(cols*rows),side=D===H.PAD.LEFT?-1:1;
         for(let i=0;i<kind.length;i++)if(i<cols||i>=12*cols||i%cols===0||i%cols===cols-1)kind[i]=KIND.border;
         kind[10*cols+20+side]=KIND.brick;kind[11*cols+20+side]=KIND.pushBlock;
-        for(let i=1;i<count;i++)kind[(9+i%3)*cols+20-side*(2+(i/3|0))]=KIND.pushBlock;
+        for(let i=1;i<count;i++)kind[(7+i%5)*cols+20-side*(2+(i/5|0))]=KIND.pushBlock;
         const m=createMap(cols,rows,Uint8Array.from(kind,k=>k===KIND.pushBlock?0:kindFlags[k]));
         for(let i=0;i<kind.length;i++)if(kind[i]===KIND.pushBlock)m.blocks.push({x:i%cols*16,y:(i/cols|0)*16,w:16,h:16,movable:true});
-        const level={kind,map:m,start:{x:328,y:172}},h=init(n,level);let t=0;   // in the air: his box touches the wall and the block below it
+        const level={kind,map:m,start:{x:328+3*side,y:172}},h=init(n,level);let t=0;   // in the air: his box touches the wall and the block below it
         assert.equal(m.blocks.length,count);
         for(const p of [D,D,D,D|H.PAD.A,D,D,D,0,D,D,D,D]){H.step(h,m,p);command(n,2,p);compare(n,h,m,`wall and block, ${count} blocks, ${side}:${t++}`);}
+        assert.equal(read(n,sym.H_NEARCOUNT),count>12?255:count);   // 255: too many for the short list
         console.log('Directed wall and block at one side, of',count,'blocks');
     }
     for(const [name,D,x] of [['left',H.PAD.LEFT,280],['right',H.PAD.RIGHT,250]]){   // walk, then down: he runs (characterStepEvent.gml:708-719); down first: he crawls
