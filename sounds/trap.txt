@@ -1,7 +1,21 @@
-# Original NES cue: trap. Hand-authored register steps.
+# trap: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 65
-  2  38  A9  08  3C  05
-  2  35  FD  08  37  08
-  4  B4  CE  0A  35  0B
-  4  30  00  08  32  0D
+  2  3F  5A  0C  30  00   # 100 Hz, 12%, 15
+  1  3F  34  0C  30  00   # 104 Hz, 12%, 15
+  2  3F  07  0C  30  00   # 108 Hz, 12%, 15
+  1  3F  CD  0B  30  00   # 115 Hz, 12%, 15
+  1  3E  A2  0B  30  00   # 120 Hz, 12%, 14
+  1  3D  6F  0B  30  00   # 127 Hz, 12%, 13
+  1  3C  3B  0B  30  00   # 135 Hz, 12%, 12
+  1  3A  00  0B  30  00   # 145 Hz, 12%, 10
+  1  38  CA  0A  30  00   # 156 Hz, 12%, 8
+  1  34  92  0A  30  00   # 170 Hz, 12%, 4
+  1  31  62  0A  30  00   # 183 Hz, 12%, 1
+  4  30  00  0A  30  00   # silence
+  3  39  48  0C  30  00   # 102 Hz, 12%, 9
+  2  37  F7  0B  30  00   # 110 Hz, 12%, 7
+  1  35  CE  0B  30  00   # 115 Hz, 12%, 5
+  1  34  A1  0B  30  00   # 120 Hz, 12%, 4
+  1  33  72  0B  30  00   # 127 Hz, 12%, 3
+  1  32  3D  0B  30  00   # 135 Hz, 12%, 2

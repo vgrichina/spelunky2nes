@@ -1,6 +1,15 @@
-# Original NES cue: jetpack. Hand-authored register steps.
+# jetpack: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 20
-  3  B3  34  0C  38  08
-  4  B3  BF  0B  36  0A
-  3  B2  89  0B  34  0B
+  1  30  00  08  3F  0C   # noise 12, 15
+  2  30  00  08  3F  0E   # noise 14, 15
+  1  30  00  08  3C  0D   # noise 13, 12
+  1  30  00  08  3E  0D   # noise 13, 14
+  2  30  00  08  3E  0E   # noise 14, 14
+  1  30  00  08  3D  0C   # noise 12, 13
+  1  30  00  08  3C  0E   # noise 14, 12
+  1  30  00  08  3F  0F   # noise 15, 15
+  2  30  00  08  3B  0F   # noise 15, 11
+  2  30  00  08  38  0F   # noise 15, 8
+  1  30  00  08  33  0E   # noise 14, 3
+  1  30  00  08  31  0F   # noise 15, 1

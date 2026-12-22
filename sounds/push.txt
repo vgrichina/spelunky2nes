@@ -1,6 +1,34 @@
-# Original NES cue: push. Hand-authored register steps.
+# push: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 20
-  4  30  00  08  36  0C
-  4  B3  F3  0D  35  0E
-  4  30  00  08  33  0D
+  1  30  00  08  3C  0E   # noise 14, 12
+  2  30  00  08  3F  0D   # noise 13, 15
+  3  30  00  08  3E  0E   # noise 14, 14
+  1  30  00  08  3F  0F   # noise 15, 15
+  1  30  00  08  3A  0F   # noise 15, 10
+  1  30  00  08  3C  0F   # noise 15, 12
+  1  30  00  08  3B  0D   # noise 13, 11
+  2  30  00  08  3D  0F   # noise 15, 13
+  1  30  00  08  39  0C   # noise 12, 9
+  1  30  00  08  3A  0F   # noise 15, 10
+  2  30  00  08  36  0F   # noise 15, 6
+  1  30  00  08  3F  0F   # noise 15, 15
+  1  30  00  08  3F  0E   # noise 14, 15
+  1  30  00  08  36  0E   # noise 14, 6
+  1  30  00  08  35  0E   # noise 14, 5
+  1  30  00  08  31  0B   # noise 11, 1
+  1  30  00  08  31  0D   # noise 13, 1
+  1  30  00  08  3F  0F   # noise 15, 15
+  1  30  00  08  3A  0F   # noise 15, 10
+  1  30  00  08  36  0F   # noise 15, 6
+  1  30  00  08  30  00   # silence
+  1  30  00  08  30  00   # silence
+  1  30  00  08  36  0F   # noise 15, 6
+  1  30  00  08  31  0E   # noise 14, 1
+  1  30  00  08  33  0F   # noise 15, 3
+  1  30  00  08  35  0F   # noise 15, 5
+  1  30  00  08  3A  0F   # noise 15, 10
+  1  30  00  08  36  0F   # noise 15, 6
+  1  30  00  08  3D  0F   # noise 15, 13
+  1  30  00  08  3A  0F   # noise 15, 10
+  3  30  00  08  37  0F   # noise 15, 7

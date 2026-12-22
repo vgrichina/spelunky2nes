@@ -1,7 +1,21 @@
-# Original NES cue: chestopen. Hand-authored register steps.
+# chestopen: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 35
-  2  B5  89  0B  3A  09
-  4  77  AB  09  33  0A
-  4  76  1C  09  30  00
-  5  73  D5  08  30  00
+  2  30  00  08  3F  0A   # noise 10, 15
+  1  30  00  08  3E  0B   # noise 11, 14
+  1  30  00  08  3D  0D   # noise 13, 13
+  1  30  00  08  3D  0E   # noise 14, 13
+  1  30  00  08  3B  0F   # noise 15, 11
+  1  30  00  08  3F  0E   # noise 14, 15
+  1  30  00  08  3F  0F   # noise 15, 15
+  2  30  00  08  30  00   # silence
+  1  30  00  08  3F  0C   # noise 12, 15
+  1  30  00  08  3D  0C   # noise 12, 13
+  2  30  00  08  3F  0E   # noise 14, 15
+  1  30  00  08  3D  0F   # noise 15, 13
+  1  30  00  08  3B  0F   # noise 15, 11
+  1  30  00  08  3A  0F   # noise 15, 10
+  1  30  00  08  31  0A   # noise 10, 1
+  2  30  00  08  30  00   # silence
+  1  30  00  08  31  0F   # noise 15, 1
+  1  30  00  08  31  0E   # noise 14, 1

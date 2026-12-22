@@ -1,8 +1,15 @@
-# Original NES cue: teleport. Hand-authored register steps.
+# teleport: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 65
-  2  37  A6  0A  32  06
-  2  37  52  09  32  05
-  2  38  A9  08  33  04
-  3  37  54  08  32  03
-  5  33  46  08  30  00
+  3  7F  D6  09  3C  05   # 237 Hz, 25%, 15; noise 5, 12
+  1  7F  82  0A  3C  0B   # 174 Hz, 25%, 15; noise 11, 12
+  1  3F  10  0B  3F  0D   # 142 Hz, 12%, 15; noise 13, 15
+  2  7F  52  0B  3E  0C   # 131 Hz, 25%, 15; noise 12, 14
+  1  7F  FB  0A  3F  0C   # 146 Hz, 25%, 15; noise 12, 15
+  1  7F  71  0A  3F  0C   # 179 Hz, 25%, 15; noise 12, 15
+  1  7F  D2  09  3D  0A   # 240 Hz, 25%, 15; noise 10, 13
+  1  7F  3E  09  3F  0B   # 351 Hz, 25%, 15; noise 11, 15
+  1  BE  C9  08  3F  08   # 554 Hz, 50%, 14; noise 8, 15
+  1  30  00  08  3F  04   # noise 4, 15
+  3  30  00  08  3F  05   # noise 5, 15
+  1  30  00  08  33  02   # noise 2, 3

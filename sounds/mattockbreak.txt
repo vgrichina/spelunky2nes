@@ -1,7 +1,11 @@
-# Original NES cue: mattockbreak. Hand-authored register steps.
+# mattockbreak: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 45
-  1  37  9F  08  3E  04
-  2  35  E1  08  3A  06
-  4  30  00  08  35  09
-  4  30  00  08  32  0B
+  5  BB  4B  08  30  00   # 1472 Hz, 50%, 11
+  4  B9  4E  08  30  00   # 1416 Hz, 50%, 9
+  4  B7  4F  08  30  00   # 1398 Hz, 50%, 7
+  3  B5  50  08  30  00   # 1381 Hz, 50%, 5
+  2  B4  52  08  30  00   # 1348 Hz, 50%, 4
+  2  B3  52  08  30  00   # 1348 Hz, 50%, 3
+  2  B2  53  08  30  00   # 1332 Hz, 50%, 2
+  3  B1  54  08  30  00   # 1316 Hz, 50%, 1

@@ -1,7 +1,16 @@
-# Original NES cue: bat. Hand-authored register steps.
+# bat: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 25
-  2  F5  5E  08  30  00
-  2  F5  96  08  30  00
-  2  F4  5E  08  30  00
-  4  F2  C9  08  30  00
+  1  30  00  08  35  01   # noise 1, 5
+  1  30  00  08  39  08   # noise 8, 9
+  2  30  00  08  3F  08   # noise 8, 15
+  1  30  00  08  33  07   # noise 7, 3
+  1  30  00  08  31  07   # noise 7, 1
+  1  30  00  08  30  00   # silence
+  1  30  00  08  3B  02   # noise 2, 11
+  2  30  00  08  39  05   # noise 5, 9
+  1  30  00  08  33  04   # noise 4, 3
+  1  30  00  08  31  06   # noise 6, 1
+  1  30  00  08  30  00   # silence
+  1  30  00  08  3C  00   # noise 0, 12
+  2  30  00  08  35  04   # noise 4, 5

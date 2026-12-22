@@ -1,7 +1,25 @@
-# Original NES cue: giantspider. Hand-authored register steps.
+# giantspider: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 50
-  4  F9  B8  0C  37  0B
-  4  F8  F8  0B  35  0C
-  6  F6  9D  0D  33  0D
-  4  F3  9D  0D  31  0E
+  1  30  00  08  33  0F   # noise 15, 3
+  1  30  00  08  3D  0D   # noise 13, 13
+  1  30  00  08  38  0F   # noise 15, 8
+  1  30  00  08  35  0F   # noise 15, 5
+  1  30  00  08  3D  0F   # noise 15, 13
+  1  7E  72  0D  3F  0F   # 80 Hz, 25%, 14; noise 15, 15
+  1  7E  F4  0B  39  0C   # 110 Hz, 25%, 14; noise 12, 9
+  1  3B  E6  0A  3D  0D   # 151 Hz, 12%, 11; noise 13, 13
+  1  BE  F4  09  3E  0D   # 223 Hz, 50%, 14; noise 13, 14
+  2  7E  3C  09  3F  0C   # 353 Hz, 25%, 14; noise 12, 15
+  1  7C  74  08  3F  0A   # 956 Hz, 25%, 12; noise 10, 15
+  1  30  00  08  3A  0F   # noise 15, 10
+  1  30  00  08  3C  0D   # noise 13, 12
+  1  30  00  08  35  0F   # noise 15, 5
+  1  30  00  08  38  0F   # noise 15, 8
+  2  7A  7A  0D  3D  0F   # 80 Hz, 25%, 10; noise 15, 13
+  1  7F  F9  0B  38  0C   # 110 Hz, 25%, 15; noise 12, 8
+  1  3E  EF  0A  3B  0D   # 149 Hz, 12%, 14; noise 13, 11
+  1  7E  06  0A  3D  0D   # 216 Hz, 25%, 14; noise 13, 13
+  1  7A  59  09  3A  0C   # 323 Hz, 25%, 10; noise 12, 10
+  1  30  00  09  3F  0E   # noise 14, 15
+  1  30  00  09  35  0E   # noise 14, 5

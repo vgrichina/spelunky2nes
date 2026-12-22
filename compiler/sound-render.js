@@ -86,7 +86,7 @@ function musicReference(bin) {
         continue;
       }
       const midi = bin[0] + (pitch & 63) + ((rows[i * 3 + 2].value & 31) - 16) / 16;
-      const period = Math.round(HZ / (i === 2 ? 32 : 16) / (440 * 2 ** ((midi - 69) / 12))) - 1;
+      const period = Math.max(0, Math.min(2047, Math.round(HZ / (i === 2 ? 32 : 16) / (440 * 2 ** ((midi - 69) / 12))) - 1));
       const upper = period >> 8;
       writes.push([base, i === 2 ? 0xff : (pitch & 0xc0) | 0x30 | volume], [base + 2, period & 255]);
       if (upper !== high[i] || (i === 2 && (changed[i * 3] || !triangleOn))) {

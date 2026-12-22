@@ -1,5 +1,5 @@
-# Original NES cue: climb1. Hand-authored register steps.
+# climb1: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 10
-  2  30  00  08  35  05
-  2  33  AB  09  32  07
+  1  7C  4A  08  30  00   # 1491 Hz, 25%, 12
+  1  74  5F  08  30  00   # 1165 Hz, 25%, 4

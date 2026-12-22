@@ -1,8 +1,22 @@
-# Original NES cue: bombready. Hand-authored register steps.
+# bombready: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 55
-  3  39  6A  08  30  00
-  3  30  00  08  30  00
-  3  39  6A  08  30  00
-  3  30  00  08  30  00
-  4  38  46  08  30  00
+  3  7F  D0  0A  30  00   # 155 Hz, 25%, 15
+  2  7F  9B  0A  30  00   # 167 Hz, 25%, 15
+  1  7F  DA  0A  30  00   # 153 Hz, 25%, 15
+  2  7F  CD  0A  30  00   # 156 Hz, 25%, 15
+  2  7F  A4  0A  30  00   # 165 Hz, 25%, 15
+  1  7F  89  0A  30  00   # 172 Hz, 25%, 15
+  2  7F  D6  0A  30  00   # 154 Hz, 25%, 15
+  2  7F  AB  0A  30  00   # 164 Hz, 25%, 15
+  1  7F  8D  0A  30  00   # 171 Hz, 25%, 15
+  2  7F  D3  0A  30  00   # 155 Hz, 25%, 15
+  4  7F  9B  0A  30  00   # 167 Hz, 25%, 15
+  2  7F  DB  0A  30  00   # 153 Hz, 25%, 15
+  3  7F  9B  0A  30  00   # 167 Hz, 25%, 15
+  2  7F  CE  0A  30  00   # 156 Hz, 25%, 15
+  3  7F  A3  0A  30  00   # 165 Hz, 25%, 15
+  1  7C  D4  0A  30  00   # 154 Hz, 25%, 12
+  1  79  D6  0A  30  00   # 154 Hz, 25%, 9
+  1  76  C1  0A  30  00   # 158 Hz, 25%, 6
+  1  72  AE  0A  30  00   # 163 Hz, 25%, 2

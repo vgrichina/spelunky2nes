@@ -1,5 +1,11 @@
-# Original NES cue: click. Hand-authored register steps.
+# click: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 12
-  1  36  4B  08  33  03
-  2  30  00  08  31  05
+  1  30  00  08  3F  0B   # noise 11, 15
+  2  30  00  08  3E  0D   # noise 13, 14
+  1  30  00  08  3E  0C   # noise 12, 14
+  1  30  00  08  3F  0E   # noise 14, 15
+  1  30  00  08  3E  0F   # noise 15, 14
+  1  30  00  08  31  0E   # noise 14, 1
+  1  30  00  08  37  0F   # noise 15, 7
+  1  30  00  08  33  0F   # noise 15, 3

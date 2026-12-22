@@ -1,7 +1,8 @@
-# Original NES cue: whip. Hand-authored register steps.
+# whip: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 40
-  1  30  00  08  3C  03
-  2  33  70  08  3B  05
-  3  30  00  08  36  08
-  2  30  00  08  32  0A
+  2  30  00  08  3F  05   # noise 5, 15
+  1  30  00  08  3F  06   # noise 6, 15
+  1  30  00  08  3F  07   # noise 7, 15
+  2  30  00  08  3F  08   # noise 8, 15
+  1  30  00  08  39  0A   # noise 10, 9

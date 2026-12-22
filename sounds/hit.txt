@@ -1,6 +1,9 @@
-# Original NES cue: hit. Hand-authored register steps.
+# hit: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 60
-  2  BA  56  0B  3A  07
-  2  B6  80  0A  37  0A
-  4  30  00  08  32  0C
+  1  30  00  08  3F  05   # noise 5, 15
+  1  30  00  08  3F  09   # noise 9, 15
+  1  30  00  08  3D  0E   # noise 14, 13
+  1  30  00  08  3F  0F   # noise 15, 15
+  1  30  00  08  36  0F   # noise 15, 6
+  4  30  00  08  33  0F   # noise 15, 3

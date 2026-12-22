@@ -1,8 +1,25 @@
-# Original NES cue: shotgun. Hand-authored register steps.
+# shotgun: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 80
-  1  BD  34  0C  3F  05
-  2  BA  AD  0E  3F  08
-  3  30  00  08  3A  0A
-  6  30  00  08  36  0C
-  5  30  00  08  32  0E
+  2  30  00  08  3F  09   # noise 9, 15
+  2  30  00  08  3F  0B   # noise 11, 15
+  1  30  00  08  3F  0C   # noise 12, 15
+  1  30  00  08  3E  0D   # noise 13, 14
+  1  30  00  08  3D  0E   # noise 14, 13
+  1  30  00  08  37  0E   # noise 14, 7
+  3  30  00  08  39  0F   # noise 15, 9
+  1  30  00  08  3C  0F   # noise 15, 12
+  1  30  00  08  3F  0F   # noise 15, 15
+  2  30  00  08  3E  0E   # noise 14, 14
+  1  30  00  08  3F  0F   # noise 15, 15
+  1  30  00  08  3B  0F   # noise 15, 11
+  2  30  00  08  39  0F   # noise 15, 9
+  2  30  00  08  3B  0F   # noise 15, 11
+  2  30  00  08  35  0E   # noise 14, 5
+  2  30  00  08  3A  0F   # noise 15, 10
+  1  30  00  08  38  0F   # noise 15, 8
+  1  30  00  08  37  0F   # noise 15, 7
+  1  30  00  08  35  0F   # noise 15, 5
+  1  30  00  08  33  0F   # noise 15, 3
+  1  30  00  08  31  0E   # noise 14, 1
+  1  30  00  08  31  0F   # noise 15, 1

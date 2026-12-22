@@ -1,6 +1,16 @@
-# Original NES cue: throw. Hand-authored register steps.
+# throw: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 25
-  2  35  A9  08  34  05
-  3  34  EF  08  32  07
-  3  32  3F  09  30  00
+  1  3F  E6  08  30  00   # 484 Hz, 12%, 15
+  1  3D  F0  08  30  00   # 464 Hz, 12%, 13
+  1  3A  FB  08  30  00   # 444 Hz, 12%, 10
+  1  39  06  09  30  00   # 425 Hz, 12%, 9
+  1  78  12  09  30  00   # 407 Hz, 25%, 8
+  1  77  1F  09  30  00   # 388 Hz, 25%, 7
+  1  76  2C  09  30  00   # 372 Hz, 25%, 6
+  1  76  3A  09  30  00   # 355 Hz, 25%, 6
+  1  75  49  09  30  00   # 339 Hz, 25%, 5
+  1  74  58  09  30  00   # 324 Hz, 25%, 4
+  1  73  67  09  30  00   # 311 Hz, 25%, 3
+  1  72  78  09  30  00   # 297 Hz, 25%, 2
+  1  71  89  09  30  00   # 284 Hz, 25%, 1

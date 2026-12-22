@@ -1,6 +1,11 @@
-# Original NES cue: thud. Hand-authored register steps.
+# thud: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 42
-  2  B9  B8  0C  3B  0C
-  3  B5  4D  0E  35  0E
-  3  30  00  08  32  0F
+  1  30  00  08  3F  09   # noise 9, 15
+  1  30  00  08  3F  0C   # noise 12, 15
+  2  30  00  08  3A  0F   # noise 15, 10
+  1  30  00  08  33  0E   # noise 14, 3
+  1  30  00  08  33  0F   # noise 15, 3
+  1  30  00  08  31  0E   # noise 14, 1
+  1  30  00  08  30  00   # silence
+  1  30  00  08  31  0D   # noise 13, 1

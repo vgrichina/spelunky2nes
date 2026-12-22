@@ -1,7 +1,9 @@
-# Original NES cue: damsel. Hand-authored register steps.
+# damsel: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 38
-  3  36  7E  08  30  00
-  3  37  A9  08  30  00
-  3  36  70  08  30  00
-  5  33  8E  08  30  00
+  1  BE  8F  08  3A  07   # 777 Hz, 50%, 14; noise 7, 10
+  1  7F  D4  08  39  08   # 525 Hz, 25%, 15; noise 8, 9
+  1  7D  17  09  37  09   # 400 Hz, 25%, 13; noise 9, 7
+  1  7A  60  09  35  0C   # 317 Hz, 25%, 10; noise 12, 5
+  1  30  00  09  3F  0F   # noise 15, 15
+  1  30  00  09  33  0F   # noise 15, 3

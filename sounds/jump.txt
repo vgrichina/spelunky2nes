@@ -1,7 +1,15 @@
-# Original NES cue: jump. Hand-authored register steps.
+# jump: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 30
-  2  76  1C  09  30  00
-  3  79  D5  08  30  00
-  5  75  8E  08  30  00
-  2  72  8E  08  30  00
+  1  7F  0B  09  30  00   # 417 Hz, 25%, 15
+  1  7F  00  09  30  00   # 435 Hz, 25%, 15
+  1  7F  F4  08  30  00   # 457 Hz, 25%, 15
+  1  7E  E9  08  30  00   # 478 Hz, 25%, 14
+  1  7C  DE  08  30  00   # 502 Hz, 25%, 12
+  1  7B  D3  08  30  00   # 528 Hz, 25%, 11
+  1  79  C9  08  30  00   # 554 Hz, 25%, 9
+  1  77  C0  08  30  00   # 580 Hz, 25%, 7
+  1  76  B7  08  30  00   # 608 Hz, 25%, 6
+  1  74  AE  08  30  00   # 639 Hz, 25%, 4
+  1  73  A6  08  30  00   # 670 Hz, 25%, 3
+  1  72  9F  08  30  00   # 699 Hz, 25%, 2

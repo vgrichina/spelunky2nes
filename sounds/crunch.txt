@@ -1,7 +1,15 @@
-# Original NES cue: crunch. Hand-authored register steps.
+# crunch: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 50
-  2  30  00  08  3C  08
-  2  F7  F8  0B  3A  09
-  2  30  00  08  35  0B
-  4  F3  9D  0D  32  0C
+  1  30  00  08  3F  09   # noise 9, 15
+  1  7F  6D  0D  3F  0A   # 80 Hz, 25%, 15; noise 10, 15
+  1  30  00  0D  3F  09   # noise 9, 15
+  1  3F  08  0B  3F  0E   # 144 Hz, 12%, 15; noise 14, 15
+  3  7E  73  0C  3F  0E   # 98 Hz, 25%, 14; noise 14, 15
+  1  30  00  0C  3F  0C   # noise 12, 15
+  3  79  C6  09  3B  0F   # 246 Hz, 25%, 9; noise 15, 11
+  1  30  00  09  3F  0F   # noise 15, 15
+  1  30  00  09  39  0F   # noise 15, 9
+  1  30  00  09  38  0F   # noise 15, 8
+  1  30  00  09  35  0F   # noise 15, 5
+  1  30  00  09  31  0E   # noise 14, 1

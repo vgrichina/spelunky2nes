@@ -1,6 +1,14 @@
-# Original NES cue: cavemandie. Hand-authored register steps.
+# cavemandie: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 55
-  3  F9  DF  09  35  09
-  4  F7  CE  0A  33  0B
-  6  F4  BF  0B  30  00
+  1  7F  22  0A  3F  0B   # 204 Hz, 25%, 15; noise 11, 15
+  1  7F  7D  0A  3F  0B   # 175 Hz, 25%, 15; noise 11, 15
+  1  7F  13  0B  3F  0B   # 142 Hz, 25%, 15; noise 11, 15
+  1  3F  F8  0B  3F  0C   # 110 Hz, 12%, 15; noise 12, 15
+  1  3F  F9  0D  3E  0C   # 73 Hz, 12%, 15; noise 12, 14
+  1  30  00  0D  3D  0D   # noise 13, 13
+  1  30  00  0D  3F  0D   # noise 13, 15
+ 16  30  00  0D  30  00   # silence
+  1  30  00  0D  3E  0F   # noise 15, 14
+  3  30  00  0D  30  00   # silence
+  1  30  00  0D  37  0F   # noise 15, 7

@@ -1,6 +1,7 @@
-# Original NES cue: hurt. Hand-authored register steps.
+# hurt: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 75
-  3  BA  0C  09  34  06
-  4  B8  93  09  32  08
-  6  B4  5C  0A  30  00
+  1  7F  D4  09  3D  0D   # 239 Hz, 25%, 15; noise 13, 13
+  1  7E  F9  0A  3D  0E   # 147 Hz, 25%, 14; noise 14, 13
+  1  BF  07  0E  30  00   # 72 Hz, 50%, 15
+  1  30  00  0E  3A  0F   # noise 15, 10
