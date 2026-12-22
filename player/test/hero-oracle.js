@@ -1,0 +1,204 @@
+// Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+// Unofficial mod, not for sale. Terms: COPYING.txt.
+// The original's own text (reference/gml-oracle.js) beside our rules (reference/gml-hero.js), 30 steps a second.
+//   node player/test/hero-oracle.js [1/2]      the check: fixed scenes and fixed random rooms, or one half of them (two halves may run at once)
+//   ... --seeds 200 [first seed]               more random rooms, by default with fresh seeds
+//   ... --list                                 every scene, and an example of each accepted difference
+//   ... --down-to-run | --break-inner          a look at what we do not take over; differences are then expected
+// It fails on each difference that is not in ACCEPTED. After a difference ours takes over the original's state and goes on.
+// GameMaker 8 is not here: `break` inside `with` is read as the end of the loop around it, too (a stuck push block stops him).
+// If it ended only the `with`, he would walk 5 pixels into a stuck block and be lifted out of it: --break-inner.
+'use strict';
+const O = require('../../reference/gml-oracle'), G = require('../../reference/gml-hero'), { createMap, SOLID, LADDER, TOP, WEB } = require('../../reference/hero-map');
+const NAME = Object.fromEntries(Object.entries(G.STATE).map(([k, v]) => [v, k]));
+const BITS = { A: G.PAD.A, B: G.PAD.B, U: G.PAD.UP, D: G.PAD.DOWN, L: G.PAD.LEFT, R: G.PAD.RIGHT };
+const KEYS = { A: 'jump', B: 'attack', U: 'up', D: 'down', L: 'left', R: 'right', S: 'run' };
+const FIELDS = { x: 'x', y: 'y', vx: 'xVel', vy: 'yVel', state: 'state' };
+
+// rows of characters: # solid, H ladder, T ladder top, w web, O push block, - nothing solid under a top (T without a ladder)
+function room(rows) {
+  const m = createMap(Math.max(...rows.map(r => r.length)), rows.length);
+  rows.forEach((r, j) => [...r].forEach((c, i) => {
+    m.cellFlags[j * m.cols + i] = { '#': SOLID, H: LADDER, T: LADDER | TOP, w: WEB }[c] || 0;
+    if (c === 'O') m.blocks.push({ x: i * 16, y: j * 16, w: 16, h: 16, movable: true });
+  }));
+  return m;
+}
+function pair(map, x, y, options = {}) {
+  const o = O.createGame({ width: map.cols * 16, height: map.rows * 16, ...options }), blocks = [];
+  for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
+    const f = map.flags(c, r), n = f & SOLID ? 'oBrick' : f & TOP ? 'oLadderTop' : f & LADDER ? 'oLadderOrange' : f & WEB ? 'oWeb' : 0;
+    if (n) o.place(n, c * 16, r * 16);
+  }
+  for (const b of map.blocks) blocks.push(o.place('oPushBlock', b.x, b.y));
+  o.start(x, y);
+  const h = G.createHero(x, y); h.time = o.game.time;
+  return { o, h, map, blocks };
+}
+function sync(p) { // ours takes over the whole state of the original
+  const a = p.o.hero, h = p.h;
+  Object.assign(h, { x: a.x, y: a.y, vx: a.xVel, vy: a.yVel, ax: a.xAcc, ay: a.yAcc, state: a.state, facing: a.facing === a.LEFT ? -1 : 1, gravity: a.gravityIntensity, jumpTime: a.jumpTime,
+    released: !!a.jumpButtonReleased, ladderTimer: a.ladderTimer, hangCount: a.hangCount, runHeld: a.runHeld, leftHeld: a.kLeftPushedSteps, rightHeld: a.kRightPushedSteps, limit: a.xVelLimit,
+    pushTimer: a.pushTimer, fallTimer: a.fallTimer, hp: p.o.R.glob.plife, dead: !!a.dead, stunned: !!a.stunned, stunTimer: a.stunTimer, bounced: !!a.bounced, half: a.collisionBoundsOffsetRightX, top: -a.collisionBoundsOffsetTopY,
+    lying: p.o.sprite(a) === 'sStunL', duckFrames: a.state === G.STATE.DUCKTOHANG ? Math.ceil((9 - a.image_index) / 0.8) + 1 : 0 });
+  p.map.blocks.forEach((b, i) => { b.x = p.blocks[i].x; b.y = p.blocks[i].y; });
+}
+function step(p, keys, tapped = '') { // -> null or the names of what differs. S, the run key, is known to the original only
+  const a = p.o.hero, h = p.h;
+  h.whipping = !!a.whipping; // the whip is a rule of world.js, not of gml-hero.js
+  p.o.step([...keys].map(k => KEYS[k]), [...tapped].map(k => KEYS[k]));
+  p.map.blocks.forEach((b, i) => { b.y = p.blocks[i].y; }); // they fall in world.js
+  let pad = 0; for (const k of keys) pad |= BITS[k] || 0;
+  G.step(h, p.map, pad);
+  const d = Object.keys(FIELDS).filter(f => Math.abs(h[f] - a[FIELDS[f]]) > 1e-9);
+  if ((h.facing < 0) !== (a.facing === a.LEFT)) d.push('facing');
+  if (p.map.blocks.some((b, i) => b.x !== p.blocks[i].x)) d.push('block');
+  return d.length ? d : null;
+}
+const show = p => { const a = p.o.hero, h = p.h, n = v => +v.toFixed(3); return `original x ${n(a.x)} y ${n(a.y)} v ${n(a.xVel)},${n(a.yVel)} ${NAME[a.state]} | ours x ${n(h.x)} y ${n(h.y)} v ${n(h.vx)},${n(h.vy)} ${NAME[h.state]}`; };
+// script: [[steps, keys], ...]
+function run(map, x, y, script, options) {
+  const p = pair(map, x, y, options), out = { diffs: 0, first: null, path: [] }; let t = 0;
+  for (const [n, keys] of script) for (let i = 0; i < n; i++, t++) {
+    const d = step(p, keys), a = p.o.hero;
+    out.path.push({ t, keys, x: a.x, y: a.y, vx: a.xVel, vy: a.yVel, state: a.state, ox: p.h.x, oy: p.h.y, ovx: p.h.vx, ostate: p.h.state });
+    if (d) { out.diffs++; if (!out.first) out.first = `step ${t} keys ${keys || '-'}: ${d.join(',')}: ${show(p)}`; }
+  }
+  out.end = show(p);
+  return out;
+}
+module.exports = { room, pair, sync, step, run, show, NAME };
+if (require.main !== module) return;
+
+// --- differences that we know and keep. a: the original's hero, h: ours, before: the state before the step, d: what differs
+const only = (d, ...names) => d.every(k => names.includes(k));
+const ACCEPTED = [
+  { name: 'stunned while he ducks: the original keeps the state DUCKING, ours says STANDING', why: 'he lies in both, and moves alike',
+    is: ({ a, d }) => only(d, 'state') && a.stunned && a.state === G.STATE.DUCKING },
+  // open: known faults of ours, to be mended next; each line goes when its fault goes
+  { name: 'OPEN over the edge from ducking: he hangs one step earlier', why: 'the end of the picture comes at the end of a step',
+    is: ({ a, h, before }) => before === G.STATE.DUCKTOHANG && [G.STATE.HANGING, G.STATE.CLIMBING].includes(a.state) && h.state === before },
+  { name: 'OPEN the top cell of a ladder is no ladder for DOWN on it, nor for UP beside it', why: 'oLadderTop is no oLadder: characterStepEvent.gml 553, 612',
+    is: ({ a, h, p, x, y, keys }) => near(p, x, y, TOP) && (h.state === G.STATE.CLIMBING && a.state !== h.state || keys.includes('D') && a.state === G.STATE.FALLING && G.ground(h)) },
+  { name: 'OPEN a jump in webs breaks the web that his box touches', why: 'ours breaks the one at his middle',
+    is: ({ d, p, x, y }) => near(p, x, y, WEB) && only(d, 'x', 'y', 'vx', 'vy', 'state') },
+  { name: 'OPEN beside a push block', why: 'the original asks for any push block at his side, ours takes the first solid',
+    is: ({ d, p, x, y }) => p.map.blocks.some(b => x + 10 > b.x && x - 10 < b.x + 16 && y + 10 > b.y && y - 10 < b.y + 16) && only(d, 'x', 'y', 'vx', 'block') },
+];
+const near = (p, x, y, mask) => !!p.map.hit(x - 9, y - 9, 18, 19, mask);
+const arg = process.argv.slice(2), has = n => arg.includes(n), LIST = has('--list'), part = arg.find(x => /^\d+\/\d+$/.test(x)), [PART, PARTS] = part ? part.split('/').map(Number) : [1, 1];
+const MODE = { downToRun: has('--down-to-run'), withBreak: has('--break-inner') ? 'inner' : 'outer' };
+const accepted = new Map(), failed = new Map(); let steps = 0, scenes = 0, turn = 0;
+const mine = () => turn++ % PARTS === PART - 1;
+// one step of both; says whether they agree but for what is accepted
+function check(p, keys, where) {
+  const a = p.o.hero, before = a.state, { x, y } = a, d = step(p, keys); steps++;
+  if (!d) return true;
+  const known = ACCEPTED.find(e => e.is({ a, h: p.h, before, x, y, d, keys, p })), text = `${where()} keys ${keys || '-'}: ${d.join(',')}: ${show(p)}`;
+  const id = known ? known.name : `${NAME[before]} -> ${NAME[a.state]} / ${NAME[p.h.state]}: ${d.join(',')}`, to = known ? accepted : failed;
+  const e = to.get(id) || { n: 0, example: text }; e.n++; to.set(id, e);
+  sync(p);
+  return !!known;
+}
+const TIMES = Array.from({ length: 10 }, (_, i) => 1 + i * 7);
+function s(name, rows, x, y, script) {
+  if (!mine()) return;
+  scenes++; let bad = 0;
+  for (const time of TIMES) {
+    const p = pair(room(rows), x, y, { ...MODE, time }); let t = 0, good = true;
+    for (const [n, keys] of script) for (let i = 0; i < n; i++, t++) good = check(p, keys, () => `${name}, start time ${time}, step ${t}`) && good;
+    if (!good) bad++;
+  }
+  if (bad || LIST) console.log(`${bad ? 'DIFF' : 'same'} ${name}${bad ? `: ${bad} of ${TIMES.length} start times` : ''}`);
+}
+const line = (c, n = 40) => c.repeat(n), E = '#' + line(' ', 38) + '#';
+const FLAT = [line('#'), E, E, E, E, E, E, E, line('#')];      // floor at y 128: he stands at 120
+const at = (row, col, s) => row.slice(0, col) + s + row.slice(col + s.length);
+const LEDGE = [line('#'), E, E, E, E, at(E, 1, line('#', 12)), E, E, E, E, line('#')]; // top at y 80, edge x 208, floor at 160
+const WALL = h => { const r = [line('#')]; for (let i = 0; i < 9; i++) r.push(i >= 9 - h ? at(E, 14, line('#', 25)) : E); r.push(line('#')); return r; }; // wall from x 224, h cells high, floor at 160
+const settle = [4, ''];
+for (let n = 1; n <= 12; n++) s(`standing jump, button held ${n}`, FLAT, 100, 120, [settle, [n, 'A'], [30, '']]);
+s('standing jump, held all the time', FLAT, 100, 120, [settle, [60, 'A']]);
+for (const [d, l] of [['R', 'right'], ['L', 'left']]) for (const n of [1, 4, 12]) {
+  s(`walking jump ${l}, held ${n}`, FLAT, 300, 120, [settle, [20, d], [n, d + 'A'], [30, d]]);
+  s(`running jump ${l}, held ${n}`, FLAT, 300, 120, [settle, [40, d + 'B'], [n, d + 'BA'], [16, d + 'B']]);
+}
+for (let n = 0; n < 12; n++) s(`off the edge, jump ${n} steps after start of walk 184`, LEDGE, 184, 72, [settle, [n + 3, 'R'], [3, 'RA'], [30, 'R']]);
+for (let n = 0; n < 12; n++) s(`off the edge running, jump after ${20 + n}`, LEDGE, 100, 72, [settle, [20 + n, 'RB'], [3, 'RBA'], [30, 'RB']]);
+const low = k => [...FLAT.slice(0, 7 - k), at(E, 10, line('#', 20)), ...FLAT.slice(8 - k)];
+for (const k of [1, 2]) for (const keys of ['R', 'RB']) for (const n of [1, 6, 20]) { s(`through a ${k} cell gap, ${keys}, jump ${n} in it`, low(k), 120, 120, [settle, [30, keys], [n, keys + 'A'], [40, keys]]); s(`up to a ${k} cell gap, ${keys}, jump ${n} before it`, low(k), 120, 120, [settle, [10, keys], [n, keys + 'A'], [40, keys]]); }
+for (let n = 1; n <= 6; n++) s(`jump again: pressed ${n} before landing and held`, FLAT, 100, 120, [settle, [1, 'A'], [11 - n, ''], [20, 'A']]);
+for (const n of [1, 4, 8]) s(`turn in the air after ${n}`, FLAT, 300, 120, [settle, [20, 'R'], [n, 'RA'], [14, 'LA'], [6, 'L'], [20, '']]);
+s('walk, stop, turn, walk', FLAT, 300, 120, [settle, [1, 'R'], [5, ''], [2, 'R'], [5, ''], [3, 'R'], [6, ''], [20, 'R'], [8, 'L'], [3, ''], [20, 'L'], [20, '']]);
+s('run with the attack key, stop, turn', FLAT, 300, 120, [settle, [50, 'LB'], [10, 'RB'], [5, ''], [40, 'RB'], [10, 'R'], [20, '']]);
+s('both directions', FLAT, 300, 120, [settle, [10, 'LR'], [10, 'L'], [10, 'LR'], [10, 'R'], [10, '']]);
+s('run, then down', FLAT, 300, 120, [settle, [40, 'LB'], [10, 'LBD'], [10, 'LD'], [10, 'D'], [10, '']]);
+s('walk, then down', FLAT, 200, 120, [settle, [12, 'R'], [16, 'RD'], [10, 'D'], [10, '']]);
+s('walk left, then down', FLAT, 300, 120, [settle, [12, 'L'], [16, 'LD'], [10, 'D'], [10, '']]);
+s('duck, crawl, stand', FLAT, 300, 120, [settle, [5, 'D'], [30, 'DL'], [30, 'DR'], [5, '']]);
+s('jump from ducking', FLAT, 300, 120, [settle, [5, 'D'], [3, 'DA'], [30, '']]);
+s('look up, walk', FLAT, 300, 120, [settle, [5, 'U'], [10, 'UR'], [5, 'U'], [5, '']]);
+for (const h of [1, 2, 3, 4]) for (const x of [200, 216, 218, 219]) for (const n of [2, 5, 10]) for (const k of ['R', 'RB']) s(`wall ${h} high from x ${x}, ${k}, jump held ${n}`, WALL(h), x, 152, [settle, [3, k], [n, k + 'A'], [25, k], [2, k + 'A'], [25, k]]);
+for (const [n, end] of [['jump up', [3, 'RA']], ['jump away', [3, 'LA']], ['let go down', [3, 'DA']], ['jump without direction', [6, 'A']]]) s(`hang, then ${n}`, WALL(2), 210, 152, [settle, [6, 'RA'], [20, 'R'], [10, ''], end, [30, end[1].replace('A', '')]]);
+for (let x = 200; x < 212; x++) s(`crawl to a hang from ${x}`, LEDGE, x - 6, 72, [settle, [5, 'D'], [30, 'DR'], [25, ''], [10, 'U'], [3, 'A'], [20, '']]);
+s('crawl to a hang, left', LEDGE.map(r => [...r].reverse().join('')), 440, 72, [settle, [5, 'D'], [40, 'DL'], [25, ''], [3, 'A'], [20, '']]);
+const LAD = [line('#'), E, E, at(at(E, 6, line('#', 12)), 10, 'T'), ...Array(5).fill(at(E, 10, 'H')), line('#')]; // ladder at x 160..175
+for (let x = 160; x <= 176; x++) { s(`ladder from ${x}: up, jump off, grab`, LAD, x, 136, [settle, [30, 'U'], [2, 'RA'], [10, 'R'], [10, 'UL'], [20, 'U']]); s(`ladder from the top at ${x}: down`, LAD, x, 40, [settle, [5, 'D'], [60, 'D'], [5, ''], [3, 'A'], [20, 'U']]); s(`jump up at the ladder ${x}`, LAD, x, 136, [settle, [3, 'A'], [30, 'UA']]); }
+s('climb to the top and stand', LAD, 168, 136, [settle, [90, 'U'], [10, ''], [10, 'R']]);
+s('climb, let go at the bottom', LAD, 168, 136, [settle, [20, 'U'], [60, 'D'], [5, '']]);
+const FREE = [line('#'), E, E, at(E, 10, 'T'), at(E, 10, 'H'), at(E, 10, 'H'), E, E, line('#')]; // a ladder with free ends
+for (const x of [154, 156, 158, 160, 164, 168, 172, 175, 177, 180]) { s(`free ladder top at ${x}: stand, down`, FREE, x, 40, [settle, [30, 'D'], [20, '']]); s(`free ladder top at ${x}: walk off, jump`, FREE, x, 40, [settle, [4, 'R'], [3, 'RA'], [30, 'R']]); }
+s('from below through a ladder top', FREE, 168, 120, [settle, [12, 'A'], [40, '']]);
+const WEBS = [...FLAT.slice(0, 5), at(E, 10, 'www'), at(E, 10, 'www'), at(E, 10, 'www'), line('#')];
+s('webs: walk in, jump out', WEBS, 130, 120, [settle, [40, 'R'], [3, 'RA'], [6, 'R'], [3, 'RA'], [30, 'R']]);
+s('webs: many jumps', WEBS, 170, 100, [[4, ''], ...Array(16).fill([[2, 'A'], [2, '']]).flat(), [20, '']]);
+const PUSH = [...FLAT.slice(0, 7), at(at(E, 10, 'O'), 14, '#'), line('#')];
+s('push a block', PUSH, 130, 120, [settle, [40, 'R'], [5, ''], [20, 'R']]);
+s('push a block to a wall and go on', PUSH, 130, 120, [settle, [150, 'R'], [20, '']]);
+s('push a block, jump at it', PUSH, 130, 120, [settle, [20, 'R'], [5, 'RA'], [30, 'R']]);
+s('run into a block', PUSH, 30, 120, [settle, [60, 'RB'], [20, 'R']]);
+s('stairs of blocks', [...FLAT.slice(0, 6), at(E, 12, 'O'), at(E, 12, 'OO'), line('#')], 130, 120, [settle, [40, 'R'], [10, 'RA'], [40, 'R'], [10, 'RA'], [40, 'R'], [20, 'L']]);
+for (const n of [0, 4, 8]) s(`jump ${n} steps into the whip`, FLAT, 200, 120, [settle, [n, 'B'], [6, 'BA'], [30, 'B']]);
+const DEEP = n => [line('#'), at(E, 1, line('#', 12)), ...Array(n).fill(E), line('#')];
+for (const n of [4, 8, 12, 16, 24]) s(`fall of ${n} cells, landing, jump`, DEEP(n), 220, 40, [[16, ''], ...Array(12).fill([[4, 'A'], [4, '']]).flat(), [90, '']]);
+
+// a jump from a hang toward the ledge ends on top of it, whatever the start time and however long the button is held
+for (const [side, D] of [['right', 'R'], ['left', 'L']]) if (mine()) {
+  scenes++; let tries = 0, original = 0, ours = 0;
+  const flip = r => side === 'left' ? r.map(q => [...q].reverse().join('')) : r;
+  for (let time = 1; time <= 60; time++) for (const n of [1, 5, 30]) {
+    const p = pair(room(flip(WALL(2))), side === 'left' ? 430 : 210, 152, { ...MODE, time }); let t = 0; tries++;
+    const go = (n, keys) => { for (let i = 0; i < n; i++, t++) check(p, keys, () => `hang ${side}, start time ${time}, step ${t}`); };
+    go(4, ''); go(6, D + 'A'); go(20, D); go(10, '');
+    if (p.o.hero.state !== G.STATE.HANGING || p.h.state !== G.STATE.HANGING) throw Error('he does not hang: ' + show(p));
+    go(n, D + 'A'); let top = [0, 0];
+    for (let i = n; i < 45; i++) { go(1, D); if (p.o.hero.y === 120 && p.o.hero.state < G.STATE.CLIMBING) top[0] = 1; if (p.h.y === 120 && G.ground(p.h)) top[1] = 1; }
+    original += top[0]; ours += top[1];
+  }
+  console.log(`hang ${side}, jump toward the ledge: on top of it in the original ${original}, in ours ${ours} of ${tries}`);
+  if (original !== tries || ours !== tries) failed.set('hang ' + side + ', jump toward the ledge', { n: tries - Math.min(ours, original), example: 'not always on top' });
+}
+
+// random pads over random rooms
+const at0 = arg.indexOf('--seeds'), more = at0 >= 0, runs = more ? Number(arg[at0 + 1] || 200) : 100, seed0 = more ? Number(arg[at0 + 2] || Date.now() % 1e9) : 4242;
+for (let k = 0; k < runs; k++) {
+  if (!mine()) continue;
+  let q = (seed0 + k * 7919) >>> 0 || 1; const rnd = n => { q ^= q << 13; q >>>= 0; q ^= q >>> 17; q ^= q << 5; q >>>= 0; return q % n; };
+  const cols = 30, rows = [line('#', cols)]; for (let i = 1; i < 21; i++) rows.push('#' + line(' ', cols - 2) + '#'); rows.push(line('#', cols));
+  const put = (r, c, ch) => { if (r > 0 && r < 21 && c > 0 && c < cols - 1) rows[r] = at(rows[r], c, ch); };
+  for (let i = 0; i < 16; i++) { const r = 3 + rnd(18), c = rnd(cols), n = 1 + rnd(9); for (let j = 0; j < n; j++) put(r, c + j, '#'); }
+  for (let i = 0; i < 5; i++) { const r = 3 + rnd(12), c = 1 + rnd(cols - 2), n = 2 + rnd(6); put(r, c, 'T'); for (let j = 1; j < n; j++) put(r + j, c, 'H'); }
+  for (let i = 0; i < 5; i++) put(2 + rnd(19), 1 + rnd(cols - 2), 'w');
+  for (let i = 0; i < 6; i++) { const c = 1 + rnd(cols - 2); for (let r = 2 + rnd(16); r < 21; r++) if (rows[r][c] === ' ' && rows[r + 1][c] === '#') { put(r, c, 'O'); break; } }
+  let x, y; do { x = 24 + rnd(cols * 16 - 48); y = 24 + rnd(300); } while ([[-8, -8], [7, -8], [-8, 7], [7, 7]].some(([a, b]) => '#O'.includes(rows[y + b >> 4][x + a >> 4])));
+  const p = pair(room(rows), x, y, { ...MODE, time: 1 + rnd(1000) }); sync(p);
+  let keys = '', left = 0;
+  for (let t = 0; t < 900 && !p.o.hero.dead; t++) {
+    if (!left--) { left = rnd(rnd(3) ? 14 : 40); keys = ['', 'L', 'R', 'L', 'R', 'U', 'D', 'LD', 'RD', 'UL', 'UR'][rnd(11)] + (rnd(3) ? '' : 'A') + (rnd(3) ? '' : 'B'); }
+    check(p, keys, () => `room of seed ${seed0 + k * 7919}, step ${t}`);
+  }
+}
+for (const [id, e] of accepted) console.log(`accepted ${e.n} x ${id}${LIST ? '; ' + e.example : ''}`);
+for (const [id, e] of [...failed].sort((a, b) => b[1].n - a[1].n)) console.log(`${e.n} x ${id}; ${e.example}`);
+console.log(`${failed.size ? 'FAIL' : 'PASS'} ${part ? 'part ' + part + ', ' : ''}${scenes} scenes, ${Math.ceil(runs / PARTS)} rooms from seed ${seed0}, ${steps} steps`);
+process.exitCode = failed.size ? 1 : 0;

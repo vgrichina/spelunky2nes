@@ -3496,7 +3496,11 @@ check_release:
   sta H_JTIME
 gravity:
   ldy H_JTIME
-  lda H_GRAV_LO,y
+  lda H_STATE
+  cmp #23              \ no gravity in the first step after a hang: characterStepEvent.gml 380, 411-536
+  bne weight
+  ldy #0
+weight: lda H_GRAV_LO,y
   sta H_GRAV
   lda H_GRAV_HI,y
   sta H_GRAV+1
@@ -3665,8 +3669,6 @@ ledge:
   sta H_VY+1
   sta H_AY
   sta H_AY+1
-  sta H_GRAV
-  sta H_GRAV+1
 count:
   lda H_HANG
   beq check
@@ -3716,7 +3718,7 @@ jumpr:
   inc H_X+1
 timer: lda #3
   sta H_HANG
-  jmp gravity
+  jmp side
 depart: lda #3
   bne fall
 drop: lda H_GEAR_LO
@@ -3730,11 +3732,6 @@ fall:
   lda #16
   sta H_STATE
   dec H_AY+1
-gravity:
-  lda #0
-  sta H_GRAV
-  lda #1
-  sta H_GRAV+1
 side:
   \ The hang reaches one pixel past the usual collision face.
   stx XS
@@ -3806,10 +3803,6 @@ lost:
   lda #16
   sta H_STATE
   dec H_AY+1
-  lda #0
-  sta H_GRAV
-  lda #1
-  sta H_GRAV+1
   lda #4
   sta H_HANG
 done: rts

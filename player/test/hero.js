@@ -108,6 +108,23 @@ if(process.argv.includes('--directed')){
     scenario('long fall',{x:550,y:40},Array(160).fill(0),(h,m,s,stunned)=>{assert.ok(stunned);assert.ok(h.hp<4);});
     scenario('duck-to-hang',{x:207,y:152},Array(30).fill(H.PAD.DOWN|H.PAD.RIGHT),(h,m,s)=>assert.ok(s.has(H.STATE.DUCKTOHANG)));
     scenario('ladder top',{x:88,y:88},[...Array(25).fill(H.PAD.DOWN),...Array(25).fill(H.PAD.UP)],(h,m,s)=>assert.ok(s.has(H.STATE.CLIMBING)));
+    // From a hang he jumps toward the ledge and stands on it: both sides, short and long presses, all phases of the clock up to 60.
+    // The first step after a hang has no gravity (characterStepEvent.gml:380, 501-536); with it he reaches 15 pixels, not 20.
+    for(const facing of [1,-1]){
+        const cols=42,rows=34,kind=new Uint8Array(cols*rows),D=facing>0?H.PAD.RIGHT:H.PAD.LEFT;let top=0,tries=0;
+        for(let i=0;i<kind.length;i++)if(i<cols||i>=10*cols||i%cols===0||i%cols===cols-1)kind[i]=KIND.border;
+        for(let r=8;r<10;r++)for(let c=0;c<14;c++)kind[r*cols+(facing>0?20+c:19-c)]=KIND.brick;
+        for(let time=0;time<60;time++)for(const length of [1,5,30]){
+            const level={kind,map:createMap(cols,rows,Uint8Array.from(kind,k=>kindFlags[k])),start:{x:facing>0?306:334,y:152}},h=init(n,level);let t=0;
+            const go=(count,pad)=>{for(let i=0;i<count;i++){H.step(h,level.map,pad);command(n,2,pad);compare(n,h,level.map,'hang '+facing+' time '+time+' step '+t++);}};
+            go(4+time,0);go(6,D|H.PAD.A);go(20,D);go(10,0);
+            assert.equal(h.state,H.STATE.HANGING);assert.equal(h.y,136);
+            go(length,D|H.PAD.A);go(45-length,D);
+            tries++;top+=get(n,'H_Y')===120&&get(n,'H_STATE')<H.STATE.CLIMBING;
+        }
+        console.log('Directed hang',facing>0?'right':'left','jump toward the ledge: on top',top,'of',tries);
+        assert.equal(top,tries);
+    }
 }
 if(process.argv.includes('--gear')){
     const {A,B,LEFT,RIGHT,UP,DOWN}=H.PAD;

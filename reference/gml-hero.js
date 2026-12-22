@@ -144,7 +144,9 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
     if(h.jumpTime<10)h.jumpTime++;
     if(!jump)h.released=true;
     if(h.released)h.jumpTime=10;
-    h.gravity=jetThrust?0:math.gravity?math.gravity[h.jumpTime]:F(h.jumpTime/10);
+    // grav is 0 while he hangs (:411-459, oPlayer1 7_7) and 1 again only after this line (:501-536):
+    // the first step after a hang has no gravity, so a jump up from a ledge reaches its top.
+    h.gravity=jetThrust||h.state===HANGING?0:math.gravity?math.gravity[h.jumpTime]:F(h.jumpTime/10);
     if(up&&ground(h)&&!c.ladder&&h.vx===0&&ax===0)h.state=LOOKING_UP;
     if(!up&&h.state===LOOKING_UP)h.state=STANDING;
 
@@ -153,7 +155,7 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
         const d=right&&c.right?1:left&&c.left?-1:0;
         if(d && (m.point(h.x+d*9,h.y-5)||m.point(h.x+d*9,h.y-6)) &&
             (equipment.gloves&&h.vy>0||!m.point(h.x+d*9,h.y-9)&&!m.point(h.x,h.y+9))){
-            h.state=HANGING;h.y=Math.round(h.y/8)*8;h.vy=ay=h.gravity=0;
+            h.state=HANGING;h.y=Math.round(h.y/8)*8;h.vy=ay=0;
         }
     }
     if(h.hangCount>0)h.hangCount--;
@@ -165,10 +167,9 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
             }else{
                 h.state=JUMPING;ay-=F(4);h.x-=h.facing*2;h.hangCount=3;
             }
-            h.gravity=F(1);
         }
         if(!m.hit(h.x+(h.facing===1?h.half+1:-h.half-2),h.y-h.top,1,h.top+8)){
-            h.state=FALLING;ay-=F(1);h.gravity=F(1);h.hangCount=4;
+            h.state=FALLING;ay-=F(1);h.hangCount=4;
         }
     }
     // 540-634: duck, ladder top, change bounds before motion.
