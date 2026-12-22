@@ -32,7 +32,7 @@ for(let pc=from;pc<to-2;pc++){
 }
 assert.ok(stepEnd,'step return point not found');
 let current=0,measure=0,parts={},activePart=null,partStart=0;
-const partNames=['HERO-STEP','H_KEYS','H_COLS','H_AXES','H_LADDER-INPUT','H_LAND','H_JUMP-INPUT','H_HANG-INPUT','H_DUCK-INPUT','H_FRICTION','H_INTEGRATE','H_MOVE','H_STUN-MOVE','H_FLIP-MOVE'];
+const partNames=['HERO-STEP','H_KEYS','H_COLS','H_AXES','H_LADDER_INPUT','H_LAND','H_JUMP_INPUT_NATIVE','H_HANG_INPUT','H_DUCK_INPUT','H_FRICTION','H_INTEGRATE','H_MOVE','H_STUN_MOVE','H_FLIP_MOVE'];
 const partAt=new Map(partNames.filter(key=>sym[key]).map(key=>[sym[key],key]));
 function fresh(){
     const n=createNes(rom,{fast:true,watch:[...partAt.keys(),stepEnd],onExec(pc){
@@ -45,14 +45,14 @@ function fresh(){
 }
 function command(n,op,arg=0,coefficient=0){
     set(n,'H_TEST_ARG',arg);set(n,'H_TEST_COEF',coefficient);
-    const done=get(n,'H_TEST_DONE');write(n,sym.H_TEST_COMMAND,op);
+    const done=get(n,'H_TEST_DONE'),start=n.cycles;write(n,sym.H_TEST_COMMAND,op);
     let guard=0;
     while(get(n,'H_TEST_DONE')!==((done+1)&65535)||read(n,sym.H_TEST_COMMAND)!==0){
         n.instruction();
         if(++guard>150000)throw Error('Command timeout '+JSON.stringify(n.state));
     }
     assert.equal(read(n,sym.H_TEST_COMMAND),0);
-    return measure;
+    return op===2?measure:Math.round(n.cycles-start);
 }
 function fixture(){
     const m=fixtureMap(),kind=Uint8Array.from(m.cellFlags,f=>f&1?(f&2?KIND.brick:KIND.border):
@@ -112,12 +112,26 @@ if(process.argv.includes('--profile-words')){
     for(let t=0;t<3;t++){H.step(h,level.map,H.PAD.A);command(n,2,H.PAD.A);}
     console.log('Jumping',measure,parts);
 }
+if(process.argv.includes('--actions')){
+    const level=fixture();level.start={x:100,y:152};init(n,level);set(n,'H_INPUT',64);
+    let peak=command(n,5,64);assert.equal(get(n,'HA_STARTS'),1);assert.equal(get(n,'HA_HITS'),1);
+    assert.equal(get(n,'HA_X'),76);assert.equal(get(n,'HA_Y'),149);
+    assert.equal(get(n,'HA_W'),16);assert.equal(get(n,'HA_H'),6);
+    for(let i=0;i<5;i++)peak=Math.max(peak,command(n,5,0));
+    assert.equal(get(n,'HA_X'),108);assert.ok(get(n,'H_WHIPPING'));
+    for(let i=0;i<5;i++)command(n,5,0);
+    assert.equal(get(n,'HA_HITS'),8);assert.equal(get(n,'H_WHIPPING'),0);
+    set(n,'H_INPUT',68);command(n,5,64);assert.equal(get(n,'HA_PICKUPS'),1);
+    set(n,'HA_HELD',1);command(n,5,64);assert.equal(get(n,'HA_THROWS'),1);
+    console.log('Whip frame boxes, pickup and throw calls passed. Action peak including test command overhead:',peak);
+}
 const runs=Number(process.argv.find(x=>/^\d+$/.test(x))||1),offset=Number(process.env.HERO_OFFSET||0);
 const useFixture=process.argv.includes('--fixture');
 const steps=Number(process.env.HERO_STEPS||1800);
 let rng=(0x8d124bbc^offset)>>>0,total=0;
 const rand=m=>{rng^=rng<<13;rng^=rng>>>17;rng^=rng<<5;return (rng>>>0)%m;};
-const profile={};
+const profile={},categories={},worst=[];
+function measured(name,cycles,record){const p=categories[name]??={count:0,sum:0,max:0};p.count++;p.sum+=cycles;if(cycles>p.max){p.max=cycles;p.example=record;}}
 for(let r=0;r<runs;r++){
     const run=r+offset,level=useFixture?fixture():generated(run+1,1+(run%4)),h=init(n,level);
     compare(n,h,level.map,'init '+run);
@@ -128,11 +142,22 @@ for(let r=0;r<runs;r++){
             if(rand(4)===0)pad|=H.PAD.A;if(rand(3)===0)pad|=H.PAD.B;if(rand(5)===0)pad|=H.PAD.DOWN;
         }
         const before=h.state,old={...h};
+        const oldBlocks=level.map.blocks.map(b=>b.x);
+        const refill=read(n,sym.H_DIRTY)||read(n,sym.H_WIN_COL)!==(((h.x>>4)-1)&255)||read(n,sym.H_WIN_ROW)!==(((h.y>>4)-1)&255);
+        const web=level.map.point(h.x,h.y,32);
         H.step(h,level.map,pad);const cycles=command(n,2,pad);
         try{compare(n,h,level.map,run+':'+t+' pad '+pad);}catch(e){console.error('Before',old);throw e;}
         const p=profile[before]??={count:0,sum:0,max:0};p.count++;p.sum+=cycles;p.max=Math.max(p.max,cycles);total++;
+        const record={run,t,pad,oldState:before,state:h.state,x:old.x,y:old.y,vx:old.vx,vy:old.vy,near:read(n,sym.H_NEARCOUNT),blocks:level.map.blocks.length,refill:!!refill,afterX:h.x,afterY:h.y,afterVx:h.vx,afterVy:h.vy,cycles,parts:{...parts}};
+        if(worst.length<5||cycles>worst[worst.length-1].cycles){worst.push(record);worst.sort((a,b)=>b.cycles-a.cycles);worst.length=Math.min(5,worst.length);}
+        if(refill)measured('window refill',cycles,record);
+        if(level.map.blocks.some((b,i)=>b.x!==oldBlocks[i]))measured('push',cycles,record);
+        if(H.air(old)&&H.ground(h)||(!old.stunned&&h.stunned))measured('landing',cycles,record);
+        if(before===H.STATE.HANGING||h.state===H.STATE.HANGING)measured('hang',cycles,record);
+        if(web||level.map.point(h.x,h.y,32))measured('web',cycles,record);
     }
     if((r+1)%10===0)console.log('Runs completed',r+1);
 }
 for(const p of Object.values(profile))p.mean=Math.round(p.sum/p.count);
-console.log(JSON.stringify({runs,offset,total,profile},null,2));
+for(const p of Object.values(categories))p.mean=Math.round(p.sum/p.count);
+console.log(JSON.stringify({runs,offset,total,profile,categories,worst},null,2));

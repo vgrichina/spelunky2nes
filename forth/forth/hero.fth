@@ -103,6 +103,20 @@ HEX
 7BA8 CONSTANT H_WEBREC
 7C08 CONSTANT H_BLOCKS
 7D08 CONSTANT H_CONTACT
+7D09 CONSTANT H_SECOND
+7D0A CONSTANT H_HEROFREE
+7D0B CONSTANT H_WIN_OR
+7D0C CONSTANT H_WIN_SAFE
+7B92 CONSTANT H_NEAR_X
+7B94 CONSTANT H_NEAR_Y
+7B96 CONSTANT H_NEAR_DIRTY
+7B97 CONSTANT H_DEFER
+7B98 CONSTANT H_COL_X
+7B9A CONSTANT H_COL_Y
+7B9C CONSTANT H_COL_HALF
+7B9D CONSTANT H_COL_TOP
+7B9E CONSTANT H_COL_UP
+7B9F CONSTANT H_COL_DIRTY
 F9 CONSTANT H_PTR
 FB CONSTANT H_PTR2
 DECIMAL
@@ -163,116 +177,109 @@ END-CODE
 
 \ Byte split table: quotient and remainder for low and high contributions.
 \ Exact rounding of a*n/d, then restore the original sign.
-CODE H_MUL ( n coefficient -- n )
-  lda 0,x
+CODE H_MUL_CORE \ A,Y signed value; coefficient H_MULCOEF; result A,Y.
+  sta H_MULL
+  sty H_MULH
+  ora H_MULH
+  bne nonzero
+  ldy #0
+  rts
+nonzero:
+  lda H_MULCOEF
   cmp #6
   bcc fractional
-  bne twice
-  inx
-  inx
-  rts
-twice: inx
-  inx
-  asl 0,x
-  rol 1,x
+  beq identity
+  asl H_MULL
+  rol H_MULH
+identity: lda H_MULL
+  ldy H_MULH
   rts
 fractional:
-  sta H_MULCOEF
-  inx
-  inx
-  lda 1,x
+  lda H_MULH
   sta H_MULSIGN
   bpl positive
+  lda #0
   sec
+  sbc H_MULL
+  sta H_MULL
   lda #0
-  sbc 0,x
-  sta 0,x
-  lda #0
-  sbc 1,x
-  sta 1,x
+  sbc H_MULH
+  sta H_MULH
 positive:
   lda H_MULCOEF
   cmp #2
   bne table
-  lsr 1,x
-  ror 0,x
+  lda H_MULL
+  sta H_MULQ
+  lda H_MULH
+  lsr a
+  sta H_MULQ+1
+  ror H_MULQ
   bcc sign
-  inc 0,x
+  inc H_MULQ
   bne sign
-  inc 1,x
+  inc H_MULQ+1
   jmp sign
 table:
-  lda 0,x
-  sta H_MULL
-  lda 1,x
-  sta H_MULH
-  ldy H_MULCOEF
-  lda H_LQ_LO,y
+  tay
+  lda H_COEF_LO,y
   sta H_PTR
-  lda H_LQ_HI,y
+  lda H_COEF_HI,y
   sta H_PTR+1
-  lda H_LR_LO,y
-  sta H_PTR2
-  lda H_LR_HI,y
-  sta H_PTR2+1
   lda H_MULL
   and #15
   tay
   lda (H_PTR),y
   sta H_MULQ
-  lda (H_PTR2),y
+  tya
+  ora #16
+  tay
+  lda (H_PTR),y
   sta H_MULR
-  ldy H_MULCOEF
-  lda H_MQ_LO,y
-  sta H_PTR
-  lda H_MQ_HI,y
-  sta H_PTR+1
-  lda H_MR_LO,y
-  sta H_PTR2
-  lda H_MR_HI,y
-  sta H_PTR2+1
   lda H_MULL
   lsr a
   lsr a
   lsr a
   lsr a
+  ora #32
   tay
   lda (H_PTR),y
   clc
   adc H_MULQ
   sta H_MULQ
-  lda (H_PTR2),y
+  tya
+  ora #16
+  tay
+  lda (H_PTR),y
   clc
   adc H_MULR
   ldy H_MULCOEF
   cmp H_DENOM,y
-  bcc remainder
+  bcc low_remainder
   sbc H_DENOM,y
   inc H_MULQ
-remainder: sta H_MULR
-  ldy H_MULCOEF
-  lda H_HQL_LO,y
-  sta H_PTR
-  lda H_HQL_HI,y
-  sta H_PTR+1
-  lda H_HQH_LO,y
-  sta H_PTR2
-  lda H_HQH_HI,y
-  sta H_PTR2+1
-  ldy H_MULH
+low_remainder: sta H_MULR
+  lda H_MULH
+  clc
+  adc #97
+  tay
+  lda (H_PTR),y
+  sta H_MULQ+1
+  tya
+  sec
+  sbc #33
+  tay
   lda (H_PTR),y
   clc
   adc H_MULQ
-  sta 0,x
-  lda (H_PTR2),y
-  adc #0
-  sta 1,x
-  ldy H_MULCOEF
-  lda H_HR_LO,y
-  sta H_PTR
-  lda H_HR_HI,y
-  sta H_PTR+1
-  ldy H_MULH
+  sta H_MULQ
+  bcc high_remainder
+  inc H_MULQ+1
+high_remainder:
+  tya
+  clc
+  adc #66
+  tay
   lda (H_PTR),y
   clc
   adc H_MULR
@@ -280,26 +287,42 @@ remainder: sta H_MULR
   cmp H_DENOM,y
   bcc round
   sbc H_DENOM,y
-  inc 0,x
+  inc H_MULQ
   bne round
-  inc 1,x
+  inc H_MULQ+1
 round:
   cmp H_ROUND,y
   bcc sign
-  inc 0,x
+  inc H_MULQ
   bne sign
-  inc 1,x
+  inc H_MULQ+1
 sign:
   lda H_MULSIGN
-  bpl done
+  bpl pos
+  lda #0
   sec
+  sbc H_MULQ
+  pha
   lda #0
-  sbc 0,x
+  sbc H_MULQ+1
+  tay
+  pla
+  rts
+pos: lda H_MULQ
+  ldy H_MULQ+1
+  rts
+END-CODE
+CODE H_MUL ( n coefficient -- n )
+  lda 0,x
+  sta H_MULCOEF
+  lda 2,x
+  ldy 3,x
+  jsr H_MUL_CORE
+  inx
+  inx
   sta 0,x
-  lda #0
-  sbc 1,x
-  sta 1,x
-done: rts
+  sty 1,x
+  rts
 END-CODE
 CODE H_CLOCK
   inc H_TIME
@@ -395,6 +418,46 @@ END-CODE
 CODE HERO-DIRTY \ Call after CHANGE-CELL or a moving solid changes the grid.
   lda #1
   sta H_DIRTY
+  sta H_NEAR_DIRTY
+  sta H_COL_DIRTY
+  lda #0
+  sta H_WIN_SAFE
+  rts
+END-CODE
+CODE H_WINDOW_COL \ Fill one window column. A relative column 0..3.
+  tax
+  clc
+  adc H_WIN_COL
+  sta H_C
+  lda H_WIN_ROW
+  sta H_R
+loop:
+  lda H_C
+  ldy H_R
+  jsr H_TILEXY
+  sta H_WINDOW,x
+  inc H_R
+  inx
+  inx
+  inx
+  inx
+  cpx #16
+  bcc loop
+  rts
+END-CODE
+CODE H_WINDOW_ROW \ X=relative row*4, H_R=absolute row.
+  lda H_WIN_COL
+  sta H_C
+loop:
+  lda H_C
+  ldy H_R
+  jsr H_TILEXY
+  sta H_WINDOW,x
+  inc H_C
+  inx
+  txa
+  and #3
+  bne loop
   rts
 END-CODE
 CODE H_WINDOW_REFILL
@@ -414,11 +477,100 @@ CODE H_WINDOW_REFILL
   lda H_DIRTY
   bne refill
   lda H_C0
-  cmp H_WIN_COL
+  sec
+  sbc H_WIN_COL
+  sta H_C1
+  beq rowdelta
+  cmp #1
+  beq rowdelta
+  cmp #255
   bne refill
+rowdelta:
   lda H_R0
-  cmp H_WIN_ROW
+  sec
+  sbc H_WIN_ROW
+  sta H_R1
+  beq changes
+  cmp #1
+  beq changes
+  cmp #255
+  bne refill
+changes:
+  lda H_C1
+  ora H_R1
   beq unchanged
+  lda H_C1
+  beq vertical
+  bmi left
+  \ shift rows left; fill new right column.
+  ldx #0
+rightloop:
+  lda H_WINDOW+1,x
+  sta H_WINDOW,x
+  lda H_WINDOW+2,x
+  sta H_WINDOW+1,x
+  lda H_WINDOW+3,x
+  sta H_WINDOW+2,x
+  inx
+  inx
+  inx
+  inx
+  cpx #16
+  bcc rightloop
+  inc H_WIN_COL
+  lda #3
+  jsr H_WINDOW_COL
+  jmp vertical
+left:
+  ldx #0
+leftloop:
+  lda H_WINDOW+2,x
+  sta H_WINDOW+3,x
+  lda H_WINDOW+1,x
+  sta H_WINDOW+2,x
+  lda H_WINDOW,x
+  sta H_WINDOW+1,x
+  inx
+  inx
+  inx
+  inx
+  cpx #16
+  bcc leftloop
+  dec H_WIN_COL
+  lda #0
+  jsr H_WINDOW_COL
+vertical:
+  lda H_R1
+  beq updated
+  bmi up
+  ldx #0
+downloop:
+  lda H_WINDOW+4,x
+  sta H_WINDOW,x
+  inx
+  cpx #12
+  bcc downloop
+  inc H_WIN_ROW
+  lda H_WIN_ROW
+  clc
+  adc #3
+  sta H_R
+  ldx #12
+  jsr H_WINDOW_ROW
+  jmp updated
+up:
+  ldx #11
+uploop:
+  lda H_WINDOW,x
+  sta H_WINDOW+4,x
+  dex
+  bpl uploop
+  dec H_WIN_ROW
+  lda H_WIN_ROW
+  sta H_R
+  ldx #0
+  jsr H_WINDOW_ROW
+  jmp updated
 refill:
   lda H_C0
   sta H_WIN_COL
@@ -426,36 +578,39 @@ refill:
   sta H_WIN_ROW
   sta H_R
   ldx #0
-row:
-  lda H_WIN_COL
-  sta H_C
-col:
-  lda H_C
-  ldy H_R
-  jsr H_TILEXY
-  sta H_WINDOW,x
-  inx
-  inc H_C
-  txa
-  and #3
-  bne col
+fullrow:
+  jsr H_WINDOW_ROW
   inc H_R
   cpx #16
-  bcc row
+  bcc fullrow
+updated:
   lda #0
   sta H_DIRTY
+  .rep 16
+  ora H_WINDOW+I
+  .end
+  sta H_WIN_OR
   lda #1
+  sta H_WIN_SAFE
   ldx XS
-  cmp #0
   rts
-unchanged: ldx XS
+unchanged:
+  lda #1
+  sta H_WIN_SAFE
+  ldx XS
   lda #0
   rts
 END-CODE
-CODE H_FLAG_AT \ A=column,Y=row. Read the cached 4x4 window, or raw KIND outside it.
-  pha
+CODE H_FLAG_AT \ A=column,Y=row. Carry set and Y=index for cached hits.
+  sta H_PTR2
   lda H_DIRTY
   bne raw
+  lda H_PTR2
+  sec
+  sbc H_WIN_COL
+  cmp #4
+  bcs raw
+  sta H_PTR2+1
   tya
   sec
   sbc H_WIN_ROW
@@ -463,22 +618,16 @@ CODE H_FLAG_AT \ A=column,Y=row. Read the cached 4x4 window, or raw KIND outside
   bcs raw
   asl a
   asl a
-  sta TEMP
-  pla
-  pha
-  sec
-  sbc H_WIN_COL
-  cmp #4
-  bcs raw
-  clc
-  adc TEMP
+  ora H_PTR2+1
   tay
-  pla
   lda H_WINDOW,y
+  sec
   rts
 raw:
-  pla
-  jmp H_TILEXY
+  lda H_PTR2
+  jsr H_TILEXY
+  clc
+  rts
 END-CODE
 CODE H_CELLXY \ H_C,H_R -> candidate top left
   lda H_C
@@ -570,7 +719,16 @@ distance:
 zero: lda #0
 consider:
   cmp H_GAP
+  bcc nearest
+  cmp H_SECOND
   bcs done
+  sta H_SECOND
+  rts
+nearest:
+  pha
+  lda H_GAP
+  sta H_SECOND
+  pla
   sta H_GAP
 mark:
   lda #1
@@ -588,6 +746,8 @@ mark:
 done: rts
 END-CODE
 CODE H_QUERY \ BOX, BOXSIZE, mask; H_MODE=0 first contact or 1..4 sweep
+  lda H_GAP
+  sta H_SECOND
   lda #0
   sta H_HIT
   lda #$FF
@@ -737,7 +897,16 @@ END-CODE
 \ A first-hit query exposes the hit origin and block-list byte offset.
 CODE H_NEARBY
   stx XS
+  lda H_X
+  sta H_NEAR_X
+  lda H_X+1
+  sta H_NEAR_X+1
+  lda H_Y
+  sta H_NEAR_Y
+  lda H_Y+1
+  sta H_NEAR_Y+1
   lda #0
+  sta H_NEAR_DIRTY
   sta H_NEARCOUNT
   ldy #0
 loop: cpy H_BLOCKCOUNT
@@ -797,11 +966,83 @@ done:
   ldx XS
   rts
 END-CODE
+CODE H_NEAR_UPDATE
+  lda H_NEAR_DIRTY
+  bne scan
+  lda H_X
+  sec
+  sbc H_NEAR_X
+  sta H_BEST
+  lda H_X+1
+  sbc H_NEAR_X+1
+  beq xpos
+  cmp #255
+  bne scan
+  lda H_BEST
+  cmp #240
+  bcc scan
+  bcs y
+xpos: lda H_BEST
+  cmp #17
+  bcs scan
+y: lda H_Y
+  sec
+  sbc H_NEAR_Y
+  sta H_BEST
+  lda H_Y+1
+  sbc H_NEAR_Y+1
+  beq ypos
+  cmp #255
+  bne scan
+  lda H_BEST
+  cmp #232
+  bcc scan
+  bcs same
+ypos: lda H_BEST
+  cmp #25
+  bcs scan
+same: lda #0
+  rts
+scan: jsr H_NEARBY
+  lda #1
+  rts
+END-CODE
 CODE H_PREP_MAP
-  jsr H_WINDOW_REFILL
-  beq done
-  jmp H_NEARBY
-done: rts
+  jsr H_NEAR_UPDATE
+  beq refill
+  lda H_DIRTY
+  bne refill
+  lda H_DEFER
+  bne refill
+  lda H_X
+  ldy H_X+1
+  jsr PIXEL_CELL
+  sec
+  sbc #1
+  cmp H_WIN_COL
+  bne delay
+  lda H_Y
+  ldy H_Y+1
+  jsr PIXEL_CELL
+  sec
+  sbc #1
+  cmp H_WIN_ROW
+  bne delay
+  lda #1
+  sta H_WIN_SAFE
+  rts
+delay:
+  \ Nearby list rebuilt now; keep the old cache for this step. Out-of-
+  \ window queries still read KIND directly. Refill next step.
+  lda #1
+  sta H_DEFER
+  lda #0
+  sta H_WIN_SAFE
+  rts
+refill:
+  lda #0
+  sta H_DEFER
+  jmp H_WINDOW_REFILL
 END-CODE
 CODE H_RECT ( x y w h mask -- f )
   lda 0,x
@@ -835,23 +1076,8 @@ save: sta 0,x
   sta 1,x
   rts
 END-CODE
-CODE H_POINT ( dx dy mask -- f )
-  lda 0,x
-  sta H_TEST_MASK
-  lda H_Y
-  clc
-  adc 2,x
-  sta BOX+2
-  lda H_Y+1
-  adc 3,x
-  sta BOX+3
-  lda H_X
-  clc
-  adc 4,x
-  sta BOX
-  lda H_X+1
-  adc 5,x
-  sta BOX+1
+CODE H_POINT_AT \ BOX point, H_TEST_MASK -> A=hit; preserves X.
+  stx XS
   lda #1
   sta BOXSIZE
   sta BOXSIZE+2
@@ -859,15 +1085,6 @@ CODE H_POINT ( dx dy mask -- f )
   sta H_MODE
   lda #255
   sta H_IGNORE
-  txa
-  clc
-  adc #4
-  sta XS
-  lda H_TEST_MASK
-  and #1
-  beq point
-  lda H_NEARCOUNT
-  bne general
 point:
   lda #0
   sta H_HIT
@@ -890,7 +1107,7 @@ query:
   lda H_C
   jsr H_FLAG_AT
   and H_TEST_MASK
-  beq result
+  beq dynamic
   jsr H_CELLXY
   lda H_BX
   sta H_HITX
@@ -903,10 +1120,66 @@ query:
   lda #1
   sta H_HIT
   bne result
+dynamic:
+  lda H_TEST_MASK
+  and #1
+  beq result
+  lda H_NEARCOUNT
+  beq result
+  cmp #255
+  beq general
+  ldy #0
+block:
+  lda H_NEAR,y
+  tax
+  lda BOX
+  sec
+  sbc H_BLOCKS,x
+  cmp #16
+  bcs nextblock
+  lda BOX+2
+  sec
+  sbc H_BLOCKS+2,x
+  cmp #16
+  bcs nextblock
+  lda #1
+  sta H_HIT
+  bne result
+nextblock:
+  iny
+  cpy H_NEARCOUNT
+  bcc block
+  bcs result
 general:
   jsr H_QUERY
 result:
   ldx XS
+  lda H_HIT
+  cmp #0
+  rts
+END-CODE
+CODE H_POINT ( dx dy mask -- f )
+  lda 0,x
+  sta H_TEST_MASK
+  lda H_Y
+  clc
+  adc 2,x
+  sta BOX+2
+  lda H_Y+1
+  adc 3,x
+  sta BOX+3
+  lda H_X
+  clc
+  adc 4,x
+  sta BOX
+  lda H_X+1
+  adc 5,x
+  sta BOX+1
+  jsr H_POINT_AT
+  inx
+  inx
+  inx
+  inx
   lda H_HIT
   beq save
   lda #255
@@ -964,14 +1237,26 @@ CODE H_BODYBOX
   sta BOXSIZE+2
   rts
 END-CODE
-CODE H_ROW_FLAGS \ H_R, horizontal endpoints H_C0/H_C1
+CODE H_ROW_FLAGS \ H_R, horizontal endpoints H_C0/H_C1 (at most two cells).
   lda H_C0
   ldy H_R
   jsr H_FLAG_AT
   sta H_BEST
+  bcc raw
   lda H_C1
   cmp H_C0
   beq same
+  tya
+  and #3
+  cmp #3
+  beq second
+  lda H_WINDOW+1,y
+  ora H_BEST
+  rts
+raw: lda H_C1
+  cmp H_C0
+  beq same
+second: lda H_C1
   ldy H_R
   jsr H_FLAG_AT
   ora H_BEST
@@ -979,15 +1264,24 @@ CODE H_ROW_FLAGS \ H_R, horizontal endpoints H_C0/H_C1
 same: lda H_BEST
   rts
 END-CODE
-CODE H_COLUMN_FLAGS \ H_C, vertical endpoints H_R0/H_R1
+CODE H_COLUMN_FLAGS \ H_C, vertical endpoints H_R0/H_R1 (at most two cells).
   lda H_C
   ldy H_R0
   jsr H_FLAG_AT
   sta H_BEST
+  bcc raw
   lda H_R1
   cmp H_R0
   beq same
-  tay
+  cpy #12
+  bcs second
+  lda H_WINDOW+4,y
+  ora H_BEST
+  rts
+raw: lda H_R1
+  cmp H_R0
+  beq same
+second: ldy H_R1
   lda H_C
   jsr H_FLAG_AT
   ora H_BEST
@@ -1033,6 +1327,14 @@ END-CODE
 CODE H_BLOCK_CONTACTS \ nearby blocks; a static hit has priority over a pushable hit.
   lda H_NEARCOUNT
   beq done
+  lda H_BODYW
+  clc
+  adc #17
+  sta H_WCOL
+  lda H_BODYH
+  clc
+  adc #17
+  sta H_WROW
   lda #0
   sta H_I
 loop:
@@ -1043,10 +1345,18 @@ loop:
   sec
   sbc H_BLOCKS,x
   sta H_BX
+  clc
+  adc H_BODYW
+  cmp H_WCOL
+  bcs next
   lda H_BODYY
   sec
   sbc H_BLOCKS+2,x
   sta H_BY
+  clc
+  adc H_BODYH
+  cmp H_WROW
+  bcs next
   lda H_BODYH
   sec
   sbc #1
@@ -1195,6 +1505,12 @@ bottom:
   ora #32
   sta H_COL
 platform:
+  lda H_WIN_SAFE
+  beq platform_test
+  lda H_WIN_OR
+  and #8
+  beq ladder
+platform_test:
   lda H_BODYY
   and #15
   bne lastrow
@@ -1221,6 +1537,12 @@ ladder:
   lda H_INPUT
   and #8
   beq dynamic
+  lda H_WIN_SAFE
+  beq laddertest
+  lda H_WIN_OR
+  and #4
+  beq dynamic
+laddertest:
   \ Only the upward-looking test reads H_LADDERCOL. Compute its 6x2 rectangle.
   lda H_X
   sec
@@ -1271,7 +1593,7 @@ dynamic:
   ldx XS
   rts
 END-CODE
-CODE H_COLS
+CODE H_COLS_NEW
   lda H_NEARCOUNT
   cmp #255
   beq fallback
@@ -1403,6 +1725,53 @@ ladder:
 done: ldx XS
   rts
 END-CODE
+CODE H_COLS
+  lda H_COL_DIRTY
+  bne refresh
+  lda H_X
+  cmp H_COL_X
+  bne refresh
+  lda H_X+1
+  cmp H_COL_X+1
+  bne refresh
+  lda H_Y
+  cmp H_COL_Y
+  bne refresh
+  lda H_Y+1
+  cmp H_COL_Y+1
+  bne refresh
+  lda H_HALF
+  cmp H_COL_HALF
+  bne refresh
+  lda H_TOP
+  cmp H_COL_TOP
+  bne refresh
+  lda H_INPUT
+  and #8
+  beq done
+  lda H_COL_UP
+  bne done
+refresh:
+  jsr H_COLS_NEW
+  lda H_X
+  sta H_COL_X
+  lda H_X+1
+  sta H_COL_X+1
+  lda H_Y
+  sta H_COL_Y
+  lda H_Y+1
+  sta H_COL_Y+1
+  lda H_HALF
+  sta H_COL_HALF
+  lda H_TOP
+  sta H_COL_TOP
+  lda H_INPUT
+  and #8
+  sta H_COL_UP
+  lda #0
+  sta H_COL_DIRTY
+done: rts
+END-CODE
 : H_CONTACT? H_BOTTOMCOL H_C? H_PLATFORMBOTTOM H_C? H_PLATFORM H_C? 0= AND OR ;
 
 \ Sweep a whole rectangular leading face. Mode picks nearest candidate.
@@ -1467,41 +1836,42 @@ CODE H_SWEEP_MOVABLE \ Does the leading-face rectangle intersect a nearby movabl
   cmp #255
   beq yes
   stx XS
-  lda #0
-  sta H_I
-loop:
-  ldy H_I
-  lda H_NEAR,y
-  tax
   lda BOXSIZE
   clc
   adc #15
-  sta H_BEST
-  lda BOX
-  sec
-  sbc H_BLOCKS,x
-  clc
-  adc BOXSIZE
-  sec
-  sbc #1
-  cmp H_BEST
-  bcs next
+  sta H_WCOL
   lda BOXSIZE+2
   clc
   adc #15
-  sta H_BEST
-  lda BOX+2
-  sec
-  sbc H_BLOCKS+2,x
-  clc
-  adc BOXSIZE+2
+  sta H_WROW
+  lda BOXSIZE
   sec
   sbc #1
-  cmp H_BEST
+  clc
+  adc BOX
+  sta H_BX
+  lda BOXSIZE+2
+  sec
+  sbc #1
+  clc
+  adc BOX+2
+  sta H_BY
+  ldy #0
+loop:
+  lda H_NEAR,y
+  tax
+  lda H_BX
+  sec
+  sbc H_BLOCKS,x
+  cmp H_WCOL
+  bcs next
+  lda H_BY
+  sec
+  sbc H_BLOCKS+2,x
+  cmp H_WROW
   bcc hit
-next: inc H_I
-  lda H_I
-  cmp H_NEARCOUNT
+next: iny
+  cpy H_NEARCOUNT
   bcc loop
   ldx XS
 no: lda #0
@@ -1647,9 +2017,160 @@ height: lda BOXSIZE+2
   sta BOXSIZE+2
   rts
 END-CODE
-CODE H_DYNAMIC_GAP \ query full swept face, preserving H_N/H_MODE.
+CODE H_QUERY_NEAR \ Sweep rectangle is BOX/SIZE, H_GAP=start static distance.
+  lda #255
+  sta H_HITBLOCK
+  lda H_NEARCOUNT
+  beq done
+  lda BOXSIZE
+  clc
+  adc #15
+  sta H_WCOL
+  lda BOXSIZE+2
+  clc
+  adc #15
+  sta H_WROW
+  lda BOXSIZE
+  sec
+  sbc #1
+  clc
+  adc BOX
+  sta H_BX
+  lda BOXSIZE+2
+  sec
+  sbc #1
+  clc
+  adc BOX+2
+  sta H_BY
+  ldy #0
+loop:
+  lda H_NEAR,y
+  cmp H_IGNORE
+  beq next
+  tax
+  lda H_BX
+  sec
+  sbc H_BLOCKS,x
+  cmp H_WCOL
+  bcs next
+  lda H_BY
+  sec
+  sbc H_BLOCKS+2,x
+  cmp H_WROW
+  bcs next
+  \ Nearby rectangle overlaps the swept face, so the signed distance
+  \ to the block's near edge fits in one byte even across a page.
+  lda H_MODE
+  cmp #2
+  beq left
+  cmp #3
+  beq down
+  cmp #4
+  beq up
+  lda H_BLOCKS,x
+  sec
+  sbc H_EDGE
+  jmp distance
+left: lda H_EDGE
+  sec
+  sbc H_BLOCKS,x
+  sec
+  sbc #15
+  jmp distance
+down: lda H_BLOCKS+2,x
+  sec
+  sbc H_EDGE
+  jmp distance
+up: lda H_EDGE
+  sec
+  sbc H_BLOCKS+2,x
+  sec
+  sbc #15
+distance:
+  bpl consider
+  lda #0
+consider:
+  cmp H_GAP
+  bcc nearest
+  cmp H_SECOND
+  bcs next
+  sta H_SECOND
+  jmp next
+nearest:
+  pha
+  lda H_GAP
+  sta H_SECOND
+  pla
+  sta H_GAP
+  stx H_HITBLOCK
+next: iny
+  cpy H_NEARCOUNT
+  bcc loop
+done: lda H_GAP
+  rts
+END-CODE
+CODE H_DYNAMIC_GAP \ Static edge distance once, then only nearby moving blocks.
   lda #1
   sta H_TEST_MASK
+  lda H_NEARCOUNT
+  cmp #255
+  beq fallback
+  lda H_MODE
+  cmp #3
+  bcs vertical
+  lda BOX+2
+  ldy BOX+3
+  jsr PIXEL_CELL
+  sta H_R0
+  lda BOXSIZE+2
+  sec
+  sbc #1
+  clc
+  adc BOX+2
+  pha
+  lda BOX+3
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta H_R1
+  lda H_EDGE
+  ldy H_EDGE+1
+  jsr PIXEL_CELL
+  sta H_C
+  jmp gap
+vertical:
+  lda BOX
+  ldy BOX+1
+  jsr PIXEL_CELL
+  sta H_C0
+  lda BOXSIZE
+  sec
+  sbc #1
+  clc
+  adc BOX
+  pha
+  lda BOX+1
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta H_C1
+  lda H_EDGE
+  ldy H_EDGE+1
+  jsr PIXEL_CELL
+  sta H_R
+gap:
+  jsr H_STATIC_GAP
+  sta H_GAP
+  sta H_SECOND
+  bne dynamic
+  lda #255
+  sta H_HITBLOCK
+  lda #0
+  rts
+dynamic: jmp H_QUERY_NEAR
+fallback:
   lda H_N
   sta H_GAP
   jsr H_QUERY
@@ -1658,12 +2179,14 @@ CODE H_DYNAMIC_GAP \ query full swept face, preserving H_N/H_MODE.
 END-CODE
 CODE H_DYNAMIC_X \ Some moving block is in the swept face. Query nearest,
 \ then push it only as far as both its box and the hero's face allow.
-  stx XS
-  lda #255
-  sta H_IGNORE
-  jsr H_DYNAMIC_GAP
+  \ XS saved by caller; A contains first free distance.
 next:
   sta H_FREE
+  lda H_SECOND
+  sec
+  sbc H_FREE
+  sta H_HEROFREE
+  lda H_FREE
   jsr H_UPDATE_X
   lda H_N
   sec
@@ -1675,7 +2198,9 @@ next:
   beq done
   sta H_BLK
   sta H_IGNORE
-  tax
+  lda H_HEROFREE
+  beq done
+  ldx H_BLK
   lda H_BLOCKS,x
   sta BOX
   lda H_BLOCKS+1,x
@@ -1689,16 +2214,15 @@ next:
   sta BOXSIZE+2
   jsr H_MAKE_X_SWEEP
   jsr H_DYNAMIC_GAP
-  sta H_FREE
-  jsr H_HERO_X_BOX
-  jsr H_MAKE_X_SWEEP
-  jsr H_DYNAMIC_GAP
-  cmp H_FREE
+  cmp H_HEROFREE
   bcc smaller
-  lda H_FREE
+  lda H_HEROFREE
 smaller:
   beq done
   sta H_FREE
+  lda #1
+  sta H_COL_DIRTY
+  lda H_FREE
   jsr H_UPDATE_X
   ldx H_BLK
   lda H_MODE
@@ -1720,17 +2244,8 @@ right:
   bcc remain
   inc H_BLOCKS+1,x
 remain:
-  lda H_N
-  sec
-  sbc H_FREE
-  sta H_N
-  beq done
-  jsr H_HERO_X_BOX
-  jsr H_MAKE_X_SWEEP
-  lda #255
-  sta H_IGNORE
-  jsr H_DYNAMIC_GAP
-  jmp next
+  \ A partial push has reached a blocking edge. Moving the same two
+  \ boxes again cannot increase the distance; the reference loop stops.
 done: ldx XS
   rts
 END-CODE
@@ -1791,64 +2306,15 @@ span:
   sec
   sbc #5
   sta BOXSIZE+2
-  jsr H_SWEEP_MOVABLE
-  beq static
+  stx XS
+  lda #255
+  sta H_IGNORE
+  jsr H_DYNAMIC_GAP
   jsr H_DYNAMIC_X
-  jmp yes
-static:
-  lda BOX+2
-  ldy BOX+3
-  jsr PIXEL_CELL
-  sta H_R0
-  lda BOXSIZE+2
-  sec
-  sbc #1
-  clc
-  adc BOX+2
-  pha
-  lda BOX+3
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta H_R1
-  lda H_EDGE
-  ldy H_EDGE+1
-  jsr PIXEL_CELL
-  sta H_C
-  lda #1
-  sta H_TEST_MASK
-  jsr H_STATIC_GAP
-  ldy H_MODE
-  cpy #2
-  bne pos
-  sta H_GAP
-  lda H_X
-  sec
-  sbc H_GAP
-  sta H_X
-  lda H_X+1
-  sbc #0
-  sta H_X+1
-  jmp yes
-pos: clc
-  adc H_X
-  sta H_X
-  bcc yes
-  inc H_X+1
-yes: lda #255
-  bne push
-no: lda #0
-push: dex
-  dex
-  sta 0,x
-  sta 1,x
-  rts
+yes: rts
+no: rts
 END-CODE
 CODE H_FAST_Y ( down -- handled )
-  lda 0,x
-  ora 1,x
-  sta H_POINTLADDER
   lda H_VY
   ldy H_VY+1
   jsr H_PIXEL_REG
@@ -1928,21 +2394,28 @@ span:
   sta BOXSIZE
   lda H_N
   sta BOXSIZE+2
-  jsr H_SWEEP_MOVABLE
-  sta H_CONTACT
   lda H_EDGE
   ldy H_EDGE+1
   jsr PIXEL_CELL
   sta H_R
   jsr H_STATIC_GAP
   sta H_FREE
-  lda H_CONTACT
+  beq static
+  lda H_NEARCOUNT
   beq static
   stx XS
   lda #255
   sta H_IGNORE
-  jsr H_DYNAMIC_GAP
-  ldx XS
+  lda H_FREE
+  sta H_GAP
+  sta H_SECOND
+  lda H_NEARCOUNT
+  cmp #255
+  beq fallback
+  jsr H_QUERY_NEAR
+  jmp dynamic_done
+fallback: jsr H_DYNAMIC_GAP
+dynamic_done: ldx XS
   cmp H_FREE
   bcc distance
 static: lda H_FREE
@@ -1963,14 +2436,14 @@ pos: clc
   sta H_Y
   bcc yes
   inc H_Y+1
-yes: lda #255
-  bne save
-no: lda #0
-save: sta 0,x
-  sta 1,x
-  rts
+yes: rts
+no: rts
 END-CODE
-: H_MOVE ( down -- ) >R H_FAST_X DROP R> H_FAST_Y DROP ;
+CODE H_MOVE \ A = down flag
+  sta H_POINTLADDER
+  jsr H_FAST_X
+  jmp H_FAST_Y
+END-CODE
 
 CODE H_SCAN_BLOCKS \ Convert KIND push blocks to the separate moving list.
   stx XS
@@ -2051,8 +2524,24 @@ loop:
   ldy H_WCOL
   lda #0
   sta (KINDPTR),y
-  lda #1
-  sta H_DIRTY
+  lda H_WROW
+  sec
+  sbc H_WIN_ROW
+  cmp #4
+  bcs done
+  asl a
+  asl a
+  sta TEMP
+  lda H_WCOL
+  sec
+  sbc H_WIN_COL
+  cmp #4
+  bcs done
+  clc
+  adc TEMP
+  tay
+  lda #0
+  sta H_WINDOW,y
   jmp done
 next: inx
   inx
@@ -2106,43 +2595,17 @@ positive: lda H_VX
 no: sec
   rts
 END-CODE
-CODE H_MULVX \ coefficient in A, product returned in A,Y (lo,hi).
-  pha
-  dex
-  dex
+CODE H_MULVX
+  sta H_MULCOEF
   lda H_VX
-  sta 0,x
-  lda H_VX+1
-  sta 1,x
-  dex
-  dex
-  pla
-  sta 0,x
-  jsr H_MUL
-  lda 0,x
-  ldy 1,x
-  inx
-  inx
-  rts
+  ldy H_VX+1
+  jmp H_MUL_CORE
 END-CODE
 CODE H_MULVY
-  pha
-  dex
-  dex
+  sta H_MULCOEF
   lda H_VY
-  sta 0,x
-  lda H_VY+1
-  sta 1,x
-  dex
-  dex
-  pla
-  sta 0,x
-  jsr H_MUL
-  lda 0,x
-  ldy 1,x
-  inx
-  inx
-  rts
+  ldy H_VY+1
+  jmp H_MUL_CORE
 END-CODE
 CODE H_KEYS
   lda H_PAD
@@ -2330,22 +2793,159 @@ faceright:
   sta H_FACE+1
 done: rts
 END-CODE
-: H_RESET-JUMP 0 H_RELEASED ! 0 H_JTIME ! ;
-: H_LADDER-INPUT
-  H_STATE @ H_CLIMB = IF
-    10 H_LADDER !
-    0 0 4 H_POINT IF H_HITX @ 8 + H_X ! THEN
-    H_LEFT? IF -1 H_FACE ! ELSE H_RIGHT? IF 1 H_FACE ! THEN THEN
-    H_UP? 0 -8 12 H_POINT AND IF -154 H_AY +!
-    ELSE H_DOWN? IF
-      0 8 12 H_POINT IF 154 H_AY +! ELSE H_FALLING H_STATE ! THEN
-      H_BOTTOMCOL H_C? IF H_STAND H_STATE ! THEN
-    THEN THEN
-    H_JP @ H_WHIPPING @ 0= AND IF
-      H_LEFT? IF -1024 ELSE H_RIGHT? IF 1024 ELSE 0 THEN THEN H_VX !
-      -1024 H_AY +! H_JUMPING H_STATE ! H_RESET-JUMP 5 H_LADDER !
-    THEN
-  ELSE H_LADDER H_DEC THEN ;
+CODE H_POINT_REG \ Signed dx=A, dy=Y, mask=H_TEST_MASK.
+  sta H_N
+  sty H_N+1
+  ldy #0
+  cmp #0
+  bpl dx
+  dey
+dx: lda H_X
+  clc
+  adc H_N
+  sta BOX
+  tya
+  adc H_X+1
+  sta BOX+1
+  lda H_N+1
+  ldy #0
+  cmp #0
+  bpl dy
+  dey
+dy: lda H_Y
+  clc
+  adc H_N+1
+  sta BOX+2
+  tya
+  adc H_Y+1
+  sta BOX+3
+  jmp H_POINT_AT
+END-CODE
+CODE H_ALIGN_X
+  lda H_HITX
+  clc
+  adc #8
+  sta H_X
+  lda H_HITX+1
+  adc #0
+  sta H_X+1
+  rts
+END-CODE
+CODE H_STOP_NATIVE
+  lda #0
+  .rep 8
+  sta H_VX+I
+  .end
+  rts
+END-CODE
+CODE H_LADDER_INPUT
+  lda H_STATE
+  cmp #14
+  beq climbing
+  lda H_LADDER
+  beq done
+  dec H_LADDER
+  rts
+climbing:
+  lda #10
+  sta H_LADDER
+  lda #4
+  sta H_TEST_MASK
+  lda #0
+  tay
+  jsr H_POINT_REG
+  beq facing
+  jsr H_ALIGN_X
+facing:
+  lda H_INPUT
+  and #2
+  beq right
+  lda #255
+  sta H_FACE
+  sta H_FACE+1
+  bne direction
+right:
+  lda H_INPUT
+  and #1
+  beq direction
+  sta H_FACE
+  lda #0
+  sta H_FACE+1
+direction:
+  lda H_INPUT
+  and #8
+  beq down
+  lda #12
+  sta H_TEST_MASK
+  lda #0
+  ldy #248
+  jsr H_POINT_REG
+  beq down
+  lda H_AY
+  sec
+  sbc #154
+  sta H_AY
+  bcs jump
+  dec H_AY+1
+  jmp jump
+down:
+  lda H_INPUT
+  and #4
+  beq jump
+  lda #12
+  sta H_TEST_MASK
+  lda #0
+  ldy #8
+  jsr H_POINT_REG
+  beq fall
+  lda H_AY
+  clc
+  adc #154
+  sta H_AY
+  bcc bottom
+  inc H_AY+1
+  jmp bottom
+fall: lda #16
+  sta H_STATE
+bottom:
+  lda H_COL
+  and #8
+  beq jump
+  lda #10
+  sta H_STATE
+jump:
+  lda H_JP
+  beq done
+  lda H_WHIPPING
+  bne done
+  lda #0
+  sta H_VX
+  lda H_INPUT
+  and #2
+  beq rightjump
+  lda #252
+  bne setvx
+rightjump:
+  lda H_INPUT
+  and #1
+  beq setvx
+  lda #4
+setvx: sta H_VX+1
+  lda H_AY+1
+  sec
+  sbc #4
+  sta H_AY+1
+  lda #15
+  sta H_STATE
+  lda #0
+  sta H_RELEASED
+  sta H_RELEASED+1
+  sta H_JTIME
+  sta H_JTIME+1
+  lda #5
+  sta H_LADDER
+done: rts
+END-CODE
 CODE H_LAND
   lda H_COL
   and #8
@@ -2431,8 +3031,14 @@ stop: lda #0
   sta H_VX+1
 done: rts
 END-CODE
-CODE H_CENTER_FLAGS \ tile flags at the current hero origin
-  lda H_X
+CODE H_CENTER_FLAGS \ web flag at hero origin, skip a window with no webs.
+  lda H_WIN_SAFE
+  beq lookup
+  lda H_WIN_OR
+  and #32
+  bne lookup
+  rts
+lookup: lda H_X
   ldy H_X+1
   jsr PIXEL_CELL
   pha
@@ -2563,76 +3169,303 @@ notup:
 done: rts
 END-CODE
 : H_JUMP-INPUT H_JUMP_INPUT_NATIVE ;
-: H_SNAP-Y H_Y @ 4 + 65528 AND H_Y ! ;
-: H_HANG-RARE
-  H_TOPCOL H_C? 0= H_HANG @ 0= AND H_Y @ 16 > AND H_GROUND? 0= AND IF
-    H_RIGHT? H_RIGHTCOL H_C? AND IF 9 ELSE H_LEFT? H_LEFTCOL H_C? AND IF -9 ELSE 0 THEN THEN H_DIR !
-    H_DIR @ IF
-      H_DIR @ -5 H_SOLID H_DIR @ -6 H_SOLID OR
-      H_DIR @ -9 H_SOLID 0= AND 0 9 H_SOLID 0= AND IF
-        H_HANGING H_STATE ! H_SNAP-Y 0 H_VY ! 0 H_AY ! 0 H_GRAV !
-      THEN
-    THEN
-  THEN
-  H_HANG H_DEC
-  H_STATE @ H_HANGING = IF
-    H_JP @ IF
-      H_DOWN? H_FACELEFT? 0= H_LEFT? AND OR H_FACELEFT? H_RIGHT? AND OR IF
-        H_FALLING H_STATE ! -256 H_AY +! H_DOWN? IF 5 ELSE 3 THEN H_HANG !
-      ELSE
-        H_JUMPING H_STATE ! -1024 H_AY +! H_FACE @ DUP + NEGATE H_X +! 3 H_HANG !
-      THEN 256 H_GRAV !
-    THEN
-    H_X @ H_FACELEFT? IF H_HALF @ - 2 - ELSE H_HALF @ + 1+ THEN
-    H_TY 1 H_HT 1 H_RECT 0= IF
-      H_FALLING H_STATE ! -256 H_AY +! 256 H_GRAV ! 4 H_HANG !
-    THEN
-  THEN ;
-: H_ENTER-LADDER H_HITX @ 8 + H_X ! H_STOP H_CLIMB H_STATE ! ;
-: H_ALIGNED? H_X @ H_HITX @ 8 + - H_ABS 4 < ;
-CODE H_HANG_NEEDED ( -- f )
-  lda H_STATE
-  cmp #23
-  beq yes
-  \ Top contact prevents a new hang.
-  lda H_COL
-  and #4
-  bne no
-  lda H_HANG
-  bne no
-  lda H_Y+1
-  bne y_ok
+CODE H_SNAP_Y
   lda H_Y
-  cmp #17
-  bcc no
-y_ok:
-  jsr H_IS_GROUND
-  bcc no
+  clc
+  adc #4
+  bcc snap
+  inc H_Y+1
+snap: and #248
+  sta H_Y
+  rts
+END-CODE
+CODE H_HANG_DIR \ select ledge probe dx in H_DIR
+  lda #0
+  sta H_DIR
   lda H_INPUT
   and #1
   beq left
   lda H_COL
   and #2
-  bne yes
-left: lda H_INPUT
+  beq left
+  lda #9
+  sta H_DIR
+  rts
+left:
+  lda H_INPUT
   and #2
-  beq no
+  beq done
   lda H_COL
   and #1
-  bne yes
-no: lda H_HANG
-  beq false
+  beq done
+  lda #247
+  sta H_DIR
+done: rts
+END-CODE
+CODE H_LEDGE_TWO \ the two adjacent ledge pixels, dx=H_DIR, dy=-6..-5
+  lda H_DIR
+  ldy #0
+  cmp #0
+  bpl dx
+  dey
+dx: clc
+  adc H_X
+  sta BOX
+  tya
+  adc H_X+1
+  sta BOX+1
+  lda H_Y
+  sec
+  sbc #6
+  sta BOX+2
+  lda H_Y+1
+  sbc #0
+  sta BOX+3
+  lda #1
+  sta BOXSIZE
+  lda #2
+  sta BOXSIZE+2
+  lda BOX
+  ldy BOX+1
+  jsr PIXEL_CELL
+  sta H_C
+  lda BOX+2
+  ldy BOX+3
+  jsr PIXEL_CELL
+  sta H_R0
+  sta H_R1
+  lda BOX+2
+  and #15
+  cmp #15
+  bne read
+  inc H_R1
+read:
+  jsr H_COLUMN_FLAGS
+  and #1
+  bne hit
+  lda H_NEARCOUNT
+  cmp #255
+  beq fallback
+  jmp H_SWEEP_MOVABLE
+fallback:
+  stx XS
+  lda #1
+  sta H_TEST_MASK
+  lda #0
+  sta H_MODE
+  lda #255
+  sta H_IGNORE
+  jsr H_QUERY
+  ldx XS
+  lda H_HIT
+hit: rts
+END-CODE
+CODE H_HANG_INPUT
+  lda H_COL
+  and #4
+  bne count
+  lda H_HANG
+  bne count
+  lda H_Y+1
+  bne ground
+  lda H_Y
+  cmp #17
+  bcc count
+ground: jsr H_IS_GROUND
+  bcc count
+  jsr H_HANG_DIR
+  lda H_DIR
+  beq count
+  lda #1
+  sta H_TEST_MASK
+  lda #0
+  ldy #9
+  jsr H_POINT_REG
+  bne count
+  lda H_DIR
+  ldy #247
+  jsr H_POINT_REG
+  bne count
+  jsr H_LEDGE_TWO
+  beq count
+  lda #23
+  sta H_STATE
+  jsr H_SNAP_Y
+  lda #0
+  sta H_VY
+  sta H_VY+1
+  sta H_AY
+  sta H_AY+1
+  sta H_GRAV
+  sta H_GRAV+1
+count:
+  lda H_HANG
+  beq check
   dec H_HANG
-false: lda #0
-  beq push
-yes: lda #255
-push: dex
-  dex
-  sta 0,x
-  sta 1,x
+check:
+  lda H_STATE
+  cmp #23
+  bne done
+  lda H_JP
+  beq side
+  lda H_INPUT
+  and #4
+  bne drop
+  lda H_FACE+1
+  bmi leftface
+  lda H_INPUT
+  and #2
+  bne depart
+  jmp jump
+leftface:
+  lda H_INPUT
+  and #1
+  bne depart
+jump:
+  lda #15
+  sta H_STATE
+  lda H_AY+1
+  sec
+  sbc #4
+  sta H_AY+1
+  lda H_FACE+1
+  bmi jumpr
+  lda H_X
+  sec
+  sbc #2
+  sta H_X
+  bcs timer
+  dec H_X+1
+  jmp timer
+jumpr:
+  lda H_X
+  clc
+  adc #2
+  sta H_X
+  bcc timer
+  inc H_X+1
+timer: lda #3
+  sta H_HANG
+  jmp gravity
+depart: lda #3
+  bne fall
+drop: lda #5
+fall:
+  sta H_HANG
+  lda #16
+  sta H_STATE
+  dec H_AY+1
+gravity:
+  lda #0
+  sta H_GRAV
+  lda #1
+  sta H_GRAV+1
+side:
+  \ The hang reaches one pixel past the usual collision face.
+  stx XS
+  jsr H_BODY
+  jsr H_BODYBOX
+  lda H_FACE+1
+  bmi checkleft
+  lda H_HALF
+  clc
+  adc #1
+  sta TEMP
+  lda H_X
+  clc
+  adc TEMP
+  sta BOX
+  lda H_X+1
+  adc #0
+  sta BOX+1
+  jmp line
+checkleft:
+  lda BOX
+  sec
+  sbc #2
+  sta BOX
+  lda BOX+1
+  sbc #0
+  sta BOX+1
+line: lda #1
+  sta BOXSIZE
+  sta H_TEST_MASK
+  lda #0
+  sta H_MODE
+  lda #255
+  sta H_IGNORE
+  lda BOX
+  ldy BOX+1
+  jsr PIXEL_CELL
+  sta H_C
+  lda BOX+2
+  ldy BOX+3
+  jsr PIXEL_CELL
+  sta H_R0
+  lda BOXSIZE+2
+  sec
+  sbc #1
+  clc
+  adc BOX+2
+  pha
+  lda BOX+3
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta H_R1
+  jsr H_COLUMN_FLAGS
+  and #1
+  bne done
+  lda H_NEARCOUNT
+  cmp #255
+  beq general
+  jsr H_SWEEP_MOVABLE
+  bne done
+  beq lost
+general: jsr H_QUERY
+  ldx XS
+  lda H_HIT
+  bne done
+lost:
+  lda #16
+  sta H_STATE
+  dec H_AY+1
+  lda #0
+  sta H_GRAV
+  lda #1
+  sta H_GRAV+1
+  lda #4
+  sta H_HANG
+done: rts
+END-CODE
+CODE H_ALIGNED_HIT \ carry clear if the hero is within 3 pixels of ladder centre.
+  lda H_HITX
+  clc
+  adc #8
+  sta H_FREE
+  lda H_HITX+1
+  adc #0
+  sta H_FREE+1
+  lda H_X
+  sec
+  sbc H_FREE
+  cmp #4
+  bcc yes
+  cmp #253
+  bcc no
+yes: clc
+  rts
+no: sec
   rts
 END-CODE
-: H_HANG-INPUT H_HANG_NEEDED IF H_HANG-RARE THEN ;
+CODE H_ENTER_HIT
+  jsr H_ALIGN_X
+  jsr H_STOP_NATIVE
+  lda #14
+  sta H_STATE
+  rts
+END-CODE
 CODE H_DUCK_BEGIN ( -- rare platform descent flag )
   lda H_INPUT
   and #4
@@ -2652,18 +3485,31 @@ platform:
   and #32
   bne yes
 no: lda #0
-  beq push
+  rts
 yes: lda #255
-push: dex
-  dex
-  sta 0,x
-  sta 1,x
   rts
 END-CODE
-: H_DUCK-PLATFORM
-  0 H_FALL !
-  0 16 4 H_POINT IF H_ALIGNED? IF H_ENTER-LADDER THEN
-  ELSE 1 H_Y +! H_FALLING H_STATE ! 256 H_AY +! THEN ;
+CODE H_DUCK_PLATFORM
+  lda #0
+  sta H_FALL
+  sta H_FALL+1
+  lda #4
+  sta H_TEST_MASK
+  lda #0
+  ldy #16
+  jsr H_POINT_REG
+  beq fall
+  jsr H_ALIGNED_HIT
+  bcs done
+  jmp H_ENTER_HIT
+fall: inc H_Y
+  bne state
+  inc H_Y+1
+state: lda #16
+  sta H_STATE
+  inc H_AY+1
+done: rts
+END-CODE
 CODE H_BOUNDS_STATE
   lda H_INPUT
   and #4
@@ -2718,64 +3564,97 @@ rising: lda #15
   sta H_STATE
 done: rts
 END-CODE
-CODE H_LADDER_NEEDED ( -- flag )
-  lda H_LADDER
-  bne no
+CODE H_LADDER_ENTRY
+  lda H_WIN_SAFE
+  beq timer
+  lda H_WIN_OR
+  and #4
+  beq done
+timer: lda H_LADDER
+  bne done
   lda H_INPUT
   and #12
-  beq no
-  lda #255
-  bne push
-no: lda #0
-push:
-  dex
-  dex
-  sta 0,x
-  sta 1,x
+  beq done
+  and #8
+  bne probe
+  jsr H_IS_GROUND
+  bcs done
+  lda H_VX
+  ora H_VX+1
+  bne done
+probe:
+  lda #4
+  sta H_TEST_MASK
+  lda #0
+  ldy #248
+  jsr H_POINT_REG
+  beq done
+  jsr H_ALIGNED_HIT
+  bcs done
+  lda H_HITY
+  sta H_BLK
+  lda H_HITY+1
+  sta H_BLK+1
+  lda #12
+  sta H_TEST_MASK
+  lda #0
+  tay
+  jsr H_POINT_REG
+  sta H_POINTLADDER
+  lda H_INPUT
+  and #8
+  beq down
+  lda H_POINTLADDER
+  bne enter
+  jsr H_IS_AIR
+  bcc enter
   rts
+down:
+  lda H_POINTLADDER
+  beq done
+  jsr H_IS_GROUND
+  bcs done
+  lda H_VX
+  ora H_VX+1
+  bne done
+  lda #8
+  sta H_TEST_MASK
+  lda #0
+  ldy #9
+  jsr H_POINT_REG
+  beq done
+enter:
+  lda H_POINTLADDER
+  bne align
+  lda H_BLK
+  clc
+  adc #14
+  sta H_Y
+  lda H_BLK+1
+  adc #0
+  sta H_Y+1
+align:
+  lda H_FREE
+  sta H_X
+  lda H_FREE+1
+  sta H_X+1
+  jsr H_STOP_NATIVE
+  lda #14
+  sta H_STATE
+done: rts
 END-CODE
-: H_LADDER-ENTRY
-  0 -8 4 H_POINT 0= IF EXIT THEN
-  H_ALIGNED? 0= IF EXIT THEN
-  H_HITX @ H_FREE ! H_HITY @ H_BLK !
-  0 0 12 H_POINT H_POINTLADDER !
-  H_UP? IF H_AIR? H_POINTLADDER @ OR
-  ELSE H_DOWN? H_POINTLADDER @ AND H_GROUND? AND H_VX @ 0= AND IF
-    0 9 8 H_POINT ELSE 0 THEN
-  THEN IF
-    H_FREE @ H_HITX !
-    H_POINTLADDER @ 0= IF H_BLK @ 14 + H_Y ! THEN H_ENTER-LADDER
-  THEN ;
-: H_DUCK-INPUT
-  H_DUCK_BEGIN IF H_DUCK-PLATFORM THEN H_BOUNDS_STATE
-  H_LADDER_NEEDED IF H_LADDER-ENTRY THEN ;
-CODE H_P9 \ point dx=A (signed), dy=9, solid mask, return A=0 or nonzero
-  dex
-  dex
-  sta 0,x
-  ldy #0
-  cmp #0
-  bpl sign
-  dey
-sign: sty 1,x
-  dex
-  dex
-  lda #9
-  sta 0,x
-  lda #0
-  sta 1,x
-  dex
-  dex
-  lda #1
-  sta 0,x
-  lda #0
-  sta 1,x
-  jsr H_POINT
-  lda 0,x
-  inx
-  inx
-  cmp #0
-  rts
+CODE H_DUCK_INPUT
+  jsr H_DUCK_BEGIN
+  beq bounds
+  jsr H_DUCK_PLATFORM
+bounds: jsr H_BOUNDS_STATE
+  jmp H_LADDER_ENTRY
+END-CODE
+CODE H_P9 \ solid point at dx=A, dy=9.
+  ldy #1
+  sty H_TEST_MASK
+  ldy #9
+  jmp H_POINT_REG
 END-CODE
 CODE H_FRICTION
   lda #3
@@ -2992,29 +3871,8 @@ restore:
   pla
 done: rts
 END-CODE
-CODE H_MUL_REG \ A,Y signed input, coefficient in H_MULCOEF; skip zero.
-  sta H_MULL
-  sty H_MULH
-  ora H_MULH
-  bne multiply
-  ldy #0
-  rts
-multiply:
-  dex
-  dex
-  lda H_MULL
-  sta 0,x
-  sty 1,x
-  dex
-  dex
-  lda H_MULCOEF
-  sta 0,x
-  jsr H_MUL
-  lda 0,x
-  ldy 1,x
-  inx
-  inx
-  rts
+CODE H_MUL_REG
+  jmp H_MUL_CORE
 END-CODE
 CODE H_SNAP_TINY \ A,Y output, zero if abs<26
   cpy #0
@@ -3110,7 +3968,18 @@ narrow: lda #5
 save: sta H_HALF
   rts
 END-CODE
-: H_INTEGRATE H_APPLY H_VX @ H_VY @ OR IF H_DOWN? H_MOVE THEN H_AFTER_MOVE ;
+CODE H_INTEGRATE
+  jsr H_APPLY
+  lda H_VX
+  ora H_VX+1
+  ora H_VY
+  ora H_VY+1
+  beq finish
+  lda H_INPUT
+  and #4
+  jsr H_MOVE
+finish: jmp H_AFTER_MOVE
+END-CODE
 CODE H_SAVE_PREV
   lda H_X
   sta H_PREVX
@@ -3122,8 +3991,19 @@ CODE H_SAVE_PREV
   sta H_PREVY+1
   rts
 END-CODE
-: H_NORMAL H_KEYS H_COLS H_SAVE_PREV
-  H_AXES H_LADDER-INPUT H_LAND H_JUMP-INPUT H_HANG-INPUT H_DUCK-INPUT H_FRICTION H_INTEGRATE ;
+CODE H_NORMAL
+  jsr H_KEYS
+  jsr H_COLS
+  jsr H_SAVE_PREV
+  jsr H_AXES
+  jsr H_LADDER_INPUT
+  jsr H_LAND
+  jsr H_JUMP_INPUT_NATIVE
+  jsr H_HANG_INPUT
+  jsr H_DUCK_INPUT
+  jsr H_FRICTION
+  jmp H_INTEGRATE
+END-CODE
 CODE H_FALL_DAMAGE_NATIVE
   lda H_VY+1
   bmi land
@@ -3189,26 +4069,174 @@ clear:
 done: rts
 END-CODE
 : H_FALL-DAMAGE H_FALL_DAMAGE_NATIVE ;
-: H_STUN-MOVE
-  H_STAND H_STATE !
-  H_BOUNCED @ IF 256 ELSE 154 THEN H_VY +!
-  H_COLS
-  H_TOPCOL H_C? H_VY @ 0< AND IF H_VY @ HF08 H_MUL NEGATE H_VY ! THEN
-  H_LEFTCOL H_RIGHTCOL OR H_C? IF H_VX @ HF05 H_MUL NEGATE H_VX ! THEN
-  H_BOTTOMCOL H_PLATFORMBOTTOM OR H_C? IF
-    H_VY @ 256 > IF H_VY @ HF05 H_MUL NEGATE ELSE 0 THEN H_VY !
-    H_VX @ DUP H_ZERO? IF DROP 0 ELSE HF03 H_MUL THEN H_VX ! 1 H_BOUNCED !
-  THEN
-  2560 H_LIMIT ! H_VX @ 2560 H_CLAMP H_VX ! H_VY @ 2560 H_CLAMP H_VY !
-  0 H_MOVE ;
-: H_FLIP-MOVE
-  -1 H_DUCKFRAMES +!
-  H_DUCKFRAMES @ 1 < IF
-    16 H_Y +! H_SNAP-Y H_STOP 0 H_GRAV !
-    H_FACELEFT? IF -8 ELSE 8 THEN 0 12 H_POINT IF
-      H_CLIMB H_STATE ! H_HITX @ 8 + H_X !
-    ELSE H_HANGING H_STATE ! H_FACELEFT? IF -5 ELSE 6 THEN H_X +! H_FACE @ NEGATE H_FACE ! THEN
-  THEN ;
+CODE H_STUN_STATE
+  lda #10
+  sta H_STATE
+  lda H_BOUNCED
+  beq gravity
+  inc H_VY+1
+  jmp contacts
+gravity:
+  lda H_VY
+  clc
+  adc #154
+  sta H_VY
+  bcc contacts
+  inc H_VY+1
+contacts:
+  jsr H_COLS
+  lda H_COL
+  and #4
+  beq side
+  lda H_VY+1
+  bpl side
+  lda #4
+  jsr H_MULVY
+  sta H_VY
+  sty H_VY+1
+  lda #0
+  sec
+  sbc H_VY
+  sta H_VY
+  lda #0
+  sbc H_VY+1
+  sta H_VY+1
+side:
+  lda H_COL
+  and #3
+  beq bottom
+  lda #2
+  jsr H_MULVX
+  sta H_VX
+  sty H_VX+1
+  lda #0
+  sec
+  sbc H_VX
+  sta H_VX
+  lda #0
+  sbc H_VX+1
+  sta H_VX+1
+bottom:
+  lda H_COL
+  and #40
+  beq clamp
+  lda H_VY+1
+  bmi stop_y
+  cmp #1
+  bcc stop_y
+  bne bounce_y
+  lda H_VY
+  beq stop_y
+bounce_y:
+  lda #2
+  jsr H_MULVY
+  sta H_VY
+  sty H_VY+1
+  lda #0
+  sec
+  sbc H_VY
+  sta H_VY
+  lda #0
+  sbc H_VY+1
+  sta H_VY+1
+  jmp friction
+stop_y:
+  lda #0
+  sta H_VY
+  sta H_VY+1
+friction:
+  jsr H_VX_TINY
+  bcs slow
+  lda #0
+  sta H_VX
+  sta H_VX+1
+  jmp bounced
+slow:
+  lda #1
+  jsr H_MULVX
+  sta H_VX
+  sty H_VX+1
+bounced: lda #1
+  sta H_BOUNCED
+clamp:
+  lda #0
+  sta H_LIMIT
+  sta H_N
+  lda #10
+  sta H_LIMIT+1
+  sta H_N+1
+  lda H_VX
+  ldy H_VX+1
+  jsr H_CLAMP_REG
+  sta H_VX
+  sty H_VX+1
+  lda H_VY
+  ldy H_VY+1
+  jsr H_CLAMP_REG
+  sta H_VY
+  sty H_VY+1
+  rts
+END-CODE
+CODE H_STUN_MOVE
+  jsr H_STUN_STATE
+  lda #0
+  jmp H_MOVE
+END-CODE
+CODE H_FLIP_MOVE
+  dec H_DUCKFRAMES
+  bne done
+  lda H_Y
+  clc
+  adc #16
+  sta H_Y
+  bcc snap
+  inc H_Y+1
+snap:
+  jsr H_SNAP_Y
+  jsr H_STOP_NATIVE
+  sta H_GRAV
+  sta H_GRAV+1
+  lda #12
+  sta H_TEST_MASK
+  lda H_FACE+1
+  bmi left
+  lda #8
+  bne test
+left: lda #248
+test: ldy #0
+  jsr H_POINT_REG
+  beq hanging
+  lda #14
+  sta H_STATE
+  jmp H_ALIGN_X
+hanging:
+  lda #23
+  sta H_STATE
+  lda H_FACE+1
+  bmi leftward
+  lda H_X
+  clc
+  adc #6
+  sta H_X
+  bcc faceleft
+  inc H_X+1
+faceleft: lda #255
+  sta H_FACE
+  sta H_FACE+1
+  rts
+leftward:
+  lda H_X
+  sec
+  sbc #5
+  sta H_X
+  bcs faceright
+  dec H_X+1
+faceright: lda #1
+  sta H_FACE
+  lda #0
+  sta H_FACE+1
+done: rts
+END-CODE
 CODE H_PRESTEP ( pad -- )
   lda 0,x
   sta H_INPUT
@@ -3240,11 +4268,27 @@ stunlow: dec H_STIMER
   sta H_STUN+1
 fall: jmp H_FALL_DAMAGE_NATIVE
 END-CODE
-: HERO-STEP ( pad -- )
-  H_PRESTEP
-  H_DEAD @ H_STUN @ OR IF H_STUN-MOVE
-  ELSE H_STATE @ H_FLIP = IF H_FLIP-MOVE ELSE H_NORMAL THEN THEN
-  H_INPUT @ H_PAD ! ;
+CODE HERO-STEP ( pad -- )
+  jsr H_PRESTEP
+  lda H_DEAD
+  ora H_STUN
+  beq live
+  jsr H_STUN_MOVE
+  jmp store
+live:
+  lda H_STATE
+  cmp #24
+  bne normal
+  jsr H_FLIP_MOVE
+  jmp store
+normal: jsr H_NORMAL
+store:
+  lda H_INPUT
+  sta H_PAD
+  lda #0
+  sta H_PAD+1
+  rts
+END-CODE
 CODE H_CLEAR
   lda #0
   ldy #0

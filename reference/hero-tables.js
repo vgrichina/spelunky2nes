@@ -20,19 +20,15 @@ table('H_GRAV_HI',Array.from({length:11},(_,i)=>Math.round(i*256/10)>>8));
 for(let i=0;i<coefficients.length;i++){
     if(!coefficients[i])continue;
     const [n,d]=coefficients[i],low=Array.from({length:16},(_,j)=>j*n),middle=Array.from({length:16},(_,j)=>j*16*n),high=Array.from({length:33},(_,j)=>j*256*n);
-    table('H_LQ'+i,low.map(v=>Math.floor(v/d)));
-    table('H_LR'+i,low.map(v=>v%d));
-    table('H_MQ'+i,middle.map(v=>Math.floor(v/d)));
-    table('H_MR'+i,middle.map(v=>v%d));
-    table('H_HQL'+i,high.map(v=>Math.floor(v/d)&255));
-    table('H_HQH'+i,high.map(v=>Math.floor(v/d)>>8));
-    table('H_HR'+i,high.map(v=>v%d));
+    table('H_COEF'+i,[
+        ...low.map(v=>Math.floor(v/d)),...low.map(v=>v%d),
+        ...middle.map(v=>Math.floor(v/d)),...middle.map(v=>v%d),
+        ...high.map(v=>Math.floor(v/d)&255),...high.map(v=>Math.floor(v/d)>>8),...high.map(v=>v%d)
+    ]);
 }
-for(const prefix of ['LQ','LR','MQ','MR','HQL','HQH','HR']){
-    const address=i=>symbols['H_'+prefix+(i===2?0:i)];
-    table('H_'+prefix+'_LO',coefficients.map((_,i)=>address(i)&255));
-    table('H_'+prefix+'_HI',coefficients.map((_,i)=>address(i)>>8));
-}
+const address=i=>symbols['H_COEF'+(i===2?0:i)];
+table('H_COEF_LO',coefficients.map((_,i)=>address(i)&255));
+table('H_COEF_HI',coefficients.map((_,i)=>address(i)>>8));
 table('H_DENOM',coefficients.map(c=>c?.[1]||2));
 table('H_ROUND',coefficients.map(c=>Math.ceil((c?.[1]||2)/2)));
 if(bytes.length>0xe00)throw Error('Hero table region exceeded');
