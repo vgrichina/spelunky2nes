@@ -1,0 +1,138 @@
+const fs=require('fs');
+const path=require('path');
+const {planar}=require('./tiles-mines');
+// MMC5 mode 3, 8x16 OAM: bit 0 selects a pattern table, bits 6-7 a
+// 1 KB bank within it, and bits 1-5 select one of 32 sprite pairs.
+const tileFor=(slot,pair)=>(slot&3)*64+pair*2+(slot>>2);
+const slotFor=tile=>(tile&1)*4+(tile>>6);
+const pairFor=tile=>(tile&62)>>1;
+const FIXED_GROUPS=new Set(['snake','bat','spiderHang','caveman','skeleton','scarab','bomb','rope','whip','arrow','rubble']);
+const FIXED_NAMES=new Set('sBlock sRock sJar sCrate sCrateOpen sChest sChestOpen sLockedChest sLockedChestOpen sKeyLeft sKeyRight sShotgunLeft sShotgunRight sPistolLeft sPistolRight sGoldIdol sGoldChunk sGoldNugget sGoldBar sGoldBars sRuby sRubyBig sSapphire sSapphireBig sEmerald sEmeraldBig sDiamond sBombsGet sRopeGet sBigCollect sBullet sItemGet sYellHelp'.split(' '));
+const REST_NAMES=new Set('sBowRight sCape sBombBox sTeleporter sGiantTikiHead sKaliHead1 sKaliHead2 sKaliHead3'.split(' '));
+const FIXED=6,WINDOW=7,BASE=32;
+// The last five physical banks fit in the existing 128 KB ROM allocation.
+// Combine a keeper's attack/throw with a pursuing ghost and common held
+// weapons; combine a fleeing or stunned damsel with held gear and words.
+const SHARED=[
+  ['sShopThrowL','sGhostLeft','sMacheteRight','sMattockRight'],
+  ['sShopThrowL','sGhostRight','sMacheteRight','sMattockRight'],
+  ['sShopRunLeft','sGhostLeft','sMacheteRight','sMattockRight'],
+  ['sShopRunLeft','sGhostRight','sMacheteRight','sMattockRight'],
+  ['sDamselRunL','sDamselStunL','sDamselLeft','sDamselHoldL','sShopLeft','sMacheteRight','sMattockRight','sShotgunLeft','sRock','sBomb','sItemGet']
+];
+function writeJson(out,name,value){fs.writeFileSync(path.join(out,name),JSON.stringify(value,null,2)+'\n');}
+function encodeFrameTable(records){
+  const head=Buffer.alloc(1+2*records.length);head[0]=records.length;
+  let at=head.length;for(let i=0;i<records.length;i++){head.writeUInt16LE(at,1+2*i);at+=records[i].length;}
+  return Buffer.concat([head,...records]);
+}
+function pairBytes(p){return Buffer.concat([planar(p.subarray(0,64)),planar(p.subarray(64,128))]);}
+// A completed rope can draw two 8px body segments in one OAM entry. The
+// original middle art has four opaque pixels straddling the cell centre.
+function doubleRope(sp){
+  const a=sp.animations.find(a=>a.name==='sRope'),f=a.frames[0],p=Buffer.alloc(128);
+  for(let y=0;y<16;y++)for(let x=0;x<8;x++)p[y*8+x]=f.p[(y%8)*f.original.w+x+8];
+  return {key:p.toString('latin1'),p,dx:-4,dy:-4,attr:a.pal};
+}
+function windows(sp,stream){
+  const fixedKeys=new Map(),double=doubleRope(sp);
+  function add(key,p){if(!fixedKeys.has(key))fixedKeys.set(key,{index:fixedKeys.size,p});}
+  for(const a of sp.animations)if(FIXED_GROUPS.has(a.group)||FIXED_NAMES.has(a.name)){
+    for(const f of a.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
+    if(a.name==='sRopeEnd')add(double.key,double.p);
+  }
+  // The resting sprites of large props and off-centre shop goods must also
+  // remain visible with the hero and the keeper. Pin their resting poses.
+  for(const a of sp.animations)if(REST_NAMES.has(a.name))for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
+  for(const a of sp.animations)if(['sShopLeft','sDamselLeft','sDamselHoldL'].includes(a.name))for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
+  if(fixedKeys.size>FIXED*32)throw Error(`Fixed sprite windows need ${fixedKeys.size} pairs`);
+  const fixed=Buffer.alloc(FIXED*1024);for(const {index,p} of fixedKeys.values())pairBytes(p).copy(fixed,index*32);
+  const start=stream.frames.sStandLeft[0][0][1],order=[start,...stream.banks.filter(b=>b.id!==start).map(b=>b.id)],physical=new Map();
+  const anims=new Map(sp.animations.map(a=>[a.name,a])),shared=SHARED.map((names,i)=>{
+    const keys=new Map();for(const n of names)for(const f of anims.get(n).frames)for(const p of f.parts)if(!keys.has(p.key))keys.set(p.key,keys.size);
+    if(keys.size>32)throw Error('Shared sprite bank exceeds 32 pairs: '+names.join(', '));
+    return {bank:FIXED+order.length+i,names,keys};
+  });
+  // First chunk is a usable initial layout. Physical slot 7 contains the
+  // first remaining stream bank; the rest follow in increasing order.
+  const bytes=Buffer.alloc((FIXED+order.length+shared.length)*1024);
+  fixed.copy(bytes,1024);
+  order.forEach((id,i)=>{const bank=i===0?0:i+FIXED;physical.set(id,bank);stream.bytes.copy(bytes,bank*1024,id*1024,(id+1)*1024);});
+  for(const b of shared)for(const [key,pair] of b.keys)pairBytes(sp.global.get(key)).copy(bytes,b.bank*1024+pair*32);
+  if(BASE+bytes.length/1024>256)throw Error('Sprite bank number needs $5130 high bits');
+  const pages=sp.pages.map(p=>Array(p.frames[0]).fill(null));
+  const names=sp.animations.map(a=>({name:a.name,group:a.group,frames:a.frames.length,page:sp.meta[a.name].page,pairs:new Set(a.frames.flatMap(f=>f.parts.map(p=>p.key))).size,maxPieces:Math.max(...a.frames.map(f=>f.parts.length)),maxScanline:Math.max(...a.frames.map(f=>f.max)),fixedFrames:0}));
+  for(const [ai,a] of sp.animations.entries())for(const [i,f] of a.frames.entries()){
+    const m=sp.meta[a.name],id=m.frames[i],records=pages[m.page],hero=a.group==='hero',isFixed=!hero&&f.parts.every(p=>fixedKeys.has(p.key));
+    if(isFixed)names[ai].fixedFrames++;
+    const streamed=stream.frames[a.name][i],primary=streamed.length?physical.get(streamed[0][1]):255;
+    const choices=streamed.length?[{bank:primary,pairs:streamed.map(t=>t[2])},...stream.alternates[a.name][i].map(t=>({bank:physical.get(t.bank),pairs:t.pairs}))]:[];
+    if(streamed.length)for(const b of shared)if(f.parts.every(p=>b.keys.has(p.key)))choices.push({bank:b.bank,pairs:f.parts.map(p=>b.keys.get(p.key))});
+    if(records[id]){
+      if(records[id].hero!==hero||records[id].fixed!==isFixed)throw Error(`Conflicting shared frame ${m.page}:${id}`);
+      continue;
+    }
+    let mask=0;const slot=hero?0:WINDOW,record=Buffer.alloc(1+f.parts.length*4);record[0]=f.parts.length;
+    f.parts.forEach((part,j)=>{
+      let tile;
+      if(isFixed){const index=fixedKeys.get(part.key).index,s=1+(index>>5);mask|=1<<s;tile=tileFor(s,index&31);}
+      else tile=tileFor(slot,streamed[j][2]);
+      record.set([part.dy&255,tile,part.attr,part.dx&255],1+4*j);
+    });
+    records[id]={record,hero,fixed:isFixed,bank:isFixed?255:primary,slot:isFixed?255:slot,mask,choices};
+  }
+  for(const page of pages)if(page.some(p=>!p))throw Error('Unmapped source frame');
+  const doubleIndex=fixedKeys.get(double.key).index,rope={tile:tileFor(1+(doubleIndex>>5),doubleIndex&31),mask:1<<(1+(doubleIndex>>5)),dx:double.dx,dy:double.dy,attr:double.attr,description:'Two 8px body segments, positioned relative to the grid-centred rope anchor; x at col*16+8, y at centre of first segment.'};
+  const groups={};for(const [i,a] of sp.animations.entries()){
+    const g=groups[a.group]??={keys:new Set(),frames:0,maxPieces:0,maxScanline:0,fixedFrames:0,animations:[]};
+    a.frames.forEach(f=>f.parts.forEach(p=>g.keys.add(p.key)));g.frames+=a.frames.length;g.fixedFrames+=names[i].fixedFrames;g.maxPieces=Math.max(g.maxPieces,names[i].maxPieces);g.maxScanline=Math.max(g.maxScanline,names[i].maxScanline);g.animations.push(a.name);
+  }
+  const inventory={uniquePairs:sp.global.size,groups:Object.fromEntries(Object.entries(groups).map(([n,{keys,...g}])=>[n,{pairs:keys.size,...g}])),animations:names};
+  return {pages,bytes,rope,inventory,layout:{mode:3,spriteBase1K:BASE,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
+}
+function writeWindows(out,w,sp){
+  fs.mkdirSync(out,{recursive:true});
+  const file=(n,b)=>fs.writeFileSync(path.join(out,n),b),suffix=i=>i?'-'+i:'';
+  const padded=Buffer.alloc(w.layout.chunkCount*8192);w.bytes.copy(padded);
+  for(let i=0;i<w.layout.chunkCount;i++)file('schr'+suffix(i)+'.bin',padded.subarray(i*8192,(i+1)*8192));
+  w.pages.forEach((page,i)=>{
+    const s=suffix(i);file('frames'+s+'.bin',encodeFrameTable(page.map(p=>p.record)));file('anims'+s+'.bin',sp.pages[i].anims);
+    file('frame-banks'+s+'.bin',Buffer.from(page.map(p=>p.bank)));file('frame-slots'+s+'.bin',Buffer.from(page.map(p=>p.slot)));file('frame-masks'+s+'.bin',Buffer.from(page.map(p=>p.mask)));
+    file('frame-alternates'+s+'.bin',encodeFrameTable(page.map(p=>Buffer.from([p.choices.length,...p.choices.flatMap(c=>[c.bank,...c.pairs])]))));
+  });
+  writeJson(out,'sprites.json',sp.meta);writeJson(out,'sprite-window-layout.json',w.layout);writeJson(out,'sprite-window-inventory.json',w.inventory);
+  writeJson(out,'frame-alternates.json',w.pages.map(p=>p.map(r=>r.choices)));writeJson(out,'rope-double.json',w.rope);
+}
+
+// Select bank contents before building OAM. Use the fixed pictures whenever
+// possible, borrowing an unreferenced fixed slot when needed. If that plan
+// cannot fit, try the complete stream alternatives, still reserving slot 0
+// for the single hero. This is also an executable specification for tests.
+function planWindows(w,requests,requiredMask=0){
+  const records=requests.map(([page,frame])=>w.pages[page][frame]);
+  function attempt(fixedMask){
+    let held=1|requiredMask;const mapping=Array.from({length:8},(_,i)=>i),selected=Array(records.length),pending=new Set();
+    for(const [i,r] of records.entries()){
+      if(r.hero){if(r.choices.length){mapping[0]=r.bank;selected[i]={slot:0,bank:r.bank,pairs:r.choices[0].pairs};}else selected[i]={fixed:true};}
+      else if(r.fixed&&(r.mask&~fixedMask)===0){held|=r.mask;selected[i]={fixed:true};}
+      else if(r.choices.length)pending.add(i);else selected[i]={fixed:true};
+    }
+    // Reuse the hero's bank for a nonhero only if its whole frame is present;
+    // that does not introduce a second hero bank or overwrite the window.
+    for(const i of pending){const c=records[i].choices.find(c=>c.bank===mapping[0]);if(c){selected[i]={slot:0,...c};pending.delete(i);}}
+    const free=[7,6,1,2,3,4,5].filter(s=>!(held&(1<<s)));
+    while(pending.size){
+      if(!free.length)return null;
+      const counts=new Map();for(const i of pending)for(const c of records[i].choices)counts.set(c.bank,(counts.get(c.bank)||0)+1);
+      const bank=[...counts].sort((a,b)=>b[1]-a[1]||a[0]-b[0])[0][0],slot=free.shift();mapping[slot]=bank;held|=1<<slot;
+      for(const i of pending){const c=records[i].choices.find(c=>c.bank===bank);if(c){selected[i]={slot,...c};pending.delete(i);}}
+    }
+    return {mapping,selected,slots:held.toString(2).replace(/0/g,'').length,streamOnly:fixedMask===0,borrowed:fixedMask!==0x7E&&fixedMask!==0};
+  }
+  // Fixed-first and all-stream cover almost all ordinary pictures. If a
+  // crowded scene needs more space, try retaining subsets of fixed slots.
+  const normal=attempt(0x7E)||attempt(0);if(normal)return normal;
+  for(let mask=0x7C;mask>0;mask-=2){const plan=attempt(mask);if(plan)return plan;}
+  return null;
+}
+module.exports={windows,writeWindows,planWindows,tileFor,slotFor,pairFor,encodeFrameTable};

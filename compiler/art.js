@@ -13,6 +13,8 @@ const {stepsFor}=require('./art-timing');
 const {tables}=require('./art-lighting');
 const {restSprites}=require('./art-rest');
 const {creatureStates}=require('./art-creatures');
+const {windows,writeWindows}=require('./art-windows');
+const {overlayRope,ropeReview}=require('./art-ropes');
 function build(root,out){
   fs.mkdirSync(out,{recursive:true});
   const src=source(root), bg=background(src), sp=sprites(src), bank=streamBanks(sp), h=hud(src), sc=screens(src,bg,sp,h), scope=inventory(src,bg,sp,h,bank),rest=restSprites(src,sp);
@@ -45,11 +47,14 @@ function build(root,out){
     write(name+'.png',encodePng(s.walkPreview||s.preview));
     screenHtml+=`<h3>${name}</h3>${tag(s.walkPreview||s.preview,2)}`;
   }
-  const html=page(a8Reviews(src,bg,sp,rest,sc,creatureMap,out)+a7Reviews(src,bg,sp,rest,lighting,out)+generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml+inventoryHtml(scope));
+  const windowOut=path.join(out,'window'),windowData=windows(sp,bank),rope=overlayRope(src,bg);writeWindows(windowOut,windowData,sp);
+  const ropeHtml=ropeReview(src,bg,sp,rope,windowOut);
+  const html=page(ropeHtml+a8Reviews(src,bg,sp,rest,sc,creatureMap,out)+a7Reviews(src,bg,sp,rest,lighting,out)+generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml+inventoryHtml(scope));
   write('art.html',html);
   if(path.resolve(out)===path.resolve('build/art/mines'))fs.writeFileSync('build/art.html',html);
   console.log(`HUD ${h.chr.length} bytes; ${bank.bytes.length/1024} physical 1 KB sprite banks; sample scenes need ${bank.examples.map(x=>x.count).join(', ')} slots`);
   console.log(`${bg.looks.filter(Boolean).length} looks, ${bg.banks.banks.map(b=>b.tiles.length).join('+')} tiles, ${bg.chr.length} CHR bytes`);
+  console.log(`A9: ${windowData.layout.fixedPairs} fixed pairs, ${windowData.layout.bankCount} physical 1 KB banks, ${rope.metadata.supportedLooks.length} rope-overlay looks / ${rope.metadata.tileCount} tiles`);
 }
 if(require.main===module){if(process.argv.length!==4)throw Error('Usage: node compiler/art.js <orig dir> <output dir>');build(...process.argv.slice(2));}
 module.exports={build};
