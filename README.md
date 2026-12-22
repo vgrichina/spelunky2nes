@@ -1,6 +1,13 @@
 # spelunky2nes
 
-An unofficial NES mod of Spelunky Classic: a converter that reads the original game and builds an NES ROM, with caves generated on the NES itself. Work in progress; the mines come first.
+An unofficial NES mod of Spelunky Classic: a converter that reads the original game and builds an NES ROM, with caves generated on the NES itself. The goal is the whole game. It is work in progress; the mines come first.
+
+| | |
+|---|---|
+| ![The whip](docs/whip.png) | ![A rope](docs/rope.png) |
+| ![A bomb](docs/bomb.png) | ![Ladders and a snake](docs/snake.png) |
+
+Pictures from the NES ROM, running in this project's browser player.
 
 Based on Spelunky, Copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. This is a modified version. It is not official, and it is not for sale. The Spelunky User License is in [COPYING.txt](COPYING.txt).
 
@@ -8,11 +15,27 @@ Original music by George Buzinkai and Jonathan Perry. Basic platform engine of t
 
 ## State
 
-Early. On the NES you can look round generated mines, but not play them yet.
+The mines, levels 1 to 4, can be played on the NES, but are not complete.
 
-- Works in JavaScript: the mines' level generator, checked against the original scripts, and a playable reference of hero, items, creatures and shops.
-- Works on the NES (in emulators, no real console tried): the level generator, scrolling map with a fixed status bar, objects, collision, sprites, sound effects, two songs, and the hero's movement in a test ROM.
-- In progress: the hero in the game ROM, items, creatures, shops.
+- **Works:** a new cave each time, the hero's movement (compared with the original's own code), whip, picking up and throwing, bombs, ropes, gold, small creatures, arrow traps, push blocks, sounds and two songs.
+- **Built, not in play yet:** shops, weapons, light in dark levels, the giant spider, shopkeeper, damsel, ghost and boulder.
+- **Known problem:** the game slows down while a bomb burns or blows up.
+- **To come:** jungle, ice caves, temple, Olmec, title and ending. See [PLAN.md](PLAN.md).
+- Tried in emulators only, not on a real console. There is no ROM to download yet; build it as described below.
+
+## Controls
+
+| NES | Browser player | Does |
+|---|---|---|
+| Left, Right | arrow keys | walk |
+| walk, then Down | arrow keys | run |
+| A | X or Space | jump |
+| B | Z | whip, throw; held while walking: run |
+| Down + B | Down + Z | pick up, put down |
+| Select + B | Tab + Z | bomb |
+| Select + A | Tab + X | rope |
+| Select | Tab | switch B between whip, bomb and rope |
+| Start | Enter | pause |
 
 ## Try it
 
@@ -42,4 +65,4 @@ Checks build in a temporary copy, preserving the working tree. The quick suite u
 
 ## Read on
 
-Start with [DESIGN.md](DESIGN.md); the interfaces are in [CONTRACTS.md](CONTRACTS.md). The original is free at <https://spelunkyworld.com/original.html>.
+Start with [DESIGN.md](DESIGN.md) and [PLAN.md](PLAN.md); the interfaces are in [CONTRACTS.md](CONTRACTS.md). The original is free at <https://spelunkyworld.com/original.html>.
