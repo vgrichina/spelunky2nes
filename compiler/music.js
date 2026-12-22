@@ -8,33 +8,34 @@
 //   echo pulse2 mmc2 3 0.37 2                   repeats a voice in another one where that rests: steps later, strength, times
 //   bar 4                                       then a line for each voice that plays, 16 steps:
 //   pulse2  F#5  --  .  ..                      a note begins, goes on, silence; F#5:8 is as loud as 8
-//   drums   K . . . S ...                       K: the thump, played by the triangle. S: the snare, for a player that has a free
-//                                               noise channel; not in the bytes
+//   drums   K . . . S KS H ...                  K: kick, S: snare, KS: both at once, H: hi-hat. S and H are noise, for which effects go first
+//   kick tri                                    before the bars: the kick is tri (a falling thump), noise, or both. With a snare it leaves the noise to it
 // The bytes: build/sound-work/SONG-FORMAT.md, sounds/FORMAT.md.
 const fs = require('node:fs'), path = require('node:path');
-const NesApu = require('../player/apu');
+const { wav, renderMusicTick } = require('./sound-render');
 const { midiOf } = require('./music-lib');
 const HZ = 1789772.7272, FRAME = 29780.5, FPS = HZ / FRAME;
 const VOICES = ['mmc1', 'mmc2', 'tri', 'pulse2'], BASE = [0x5000, 0x5004, 0x4008, 0x4004], REST = 63, HEAD = 78;
 const VRUN = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64, 128], BRUN = [1, 2, 3, 4, 8, 16, 48, 128];
-const THUMP = [57, 50, 46, 44, 42, 40, 39, 38, 37, 36];       // the triangle's pitch in the frames of a thump
+const DRUM = { kick: 1, snare: 2, hat: 3 }, THUMP = [57, 50, 46, 44, 42, 40, 39, 38, 37, 36];       // the triangle's pitch in the frames of a thump
 const DUTY = { 12: 0, 25: 1, 50: 2, 75: 3 };
 
 // ---- text -> what each voice does in each frame
 function parse(text, name = 'song') {
-  const song = { title: name, tempo: 120, loop: 0, level: 0, voices: {}, echoes: [], bars: [] }; let bar = null;
+  const song = { title: name, tempo: 120, loop: 0, level: 0, kick: 'tri', voices: {}, echoes: [], bars: [] }; let bar = null;
   for (const [i, raw] of text.split(/\r?\n/).entries()) {
     const f = raw.replace(/(^|\s)#(\s.*|$)/, '').trim().split(/\s+/).filter(Boolean), bad = why => { throw Error(`${name}:${i + 1}: ${why}`); };
     if (!f.length) continue;
     if (f[0] === 'title' || f[0] === 'credit') song[f[0]] = f.slice(1).join(' ');
     else if (['tempo', 'loop', 'level'].includes(f[0])) { song[f[0]] = Number(f[1]); if (!(song[f[0]] >= 0)) bad('expected a number'); }
+    else if (f[0] === 'kick') { song.kick = f[1]; if (!['tri', 'noise', 'both'].includes(f[1])) bad('the kick is tri, noise or both'); }
     else if (f[0] === 'voice') { const o = {}; for (let k = 2; k < f.length; k += 2) o[f[k]] = Number(f[k + 1]); if (!VOICES.includes(f[1]) || !(o.duty in DUTY) || !(o.loud > 0 && o.loud < 16)) bad('bad voice'); song.voices[f[1]] = o; }
     else if (f[0] === 'echo') { if (!VOICES.includes(f[1]) || !VOICES.includes(f[2])) bad('bad echo'); song.echoes.push({ from: f[1], to: f[2], steps: +f[3], gain: +f[4], times: +(f[5] || 1) }); }
     else if (f[0] === 'bar') { if (+f[1] !== song.bars.length) bad('bars are counted from 0'); song.bars.push(bar = {}); }
     else if (VOICES.includes(f[0]) || f[0] === 'drums') {
       if (!bar || f.length !== 17 || bar[f[0]]) bad('expected 16 steps, once a bar');
       bar[f[0]] = f.slice(1).map(t => {
-        if (t === '.' || t === '--') return t; if (f[0] === 'drums') return /^[KS]$/.test(t) ? t : bad('drums are K and S');
+        if (t === '.' || t === '--') return t; if (f[0] === 'drums') return /^(K|S|H|KS)$/.test(t) ? t : bad('drums are K, S, KS and H');
         const [n, v] = t.split(':'); if (v !== undefined && !(+v > 0 && +v < 16)) bad('loudness is 1 to 15'); return { p: midiOf(n), v: v && +v };
       });
     } else bad('what is ' + f[0] + '?');
@@ -67,11 +68,13 @@ function arrange(song) {                            // -> { frames, loop, tracks
     });
     return t;
   });
+  const drums = song.bars.some(b => b.drums) ? new Uint8Array(frames) : null;      // what begins in each frame
   song.bars.forEach((b, i) => (b.drums || []).forEach((t, k) => {
-    if (t !== 'K') return; const a = at(i * 16 + k), tri = tracks[2], free = !tri[a];
+    if (t === '.' || t === '--') return; const a = at(i * 16 + k), kick = t[0] === 'K'; drums[a] = t.endsWith('S') ? DRUM.snare : t === 'H' ? DRUM.hat : song.kick === 'tri' ? 0 : DRUM.kick;
+    if (!kick || song.kick === 'noise') return; const tri = tracks[2], free = !tri[a];
     for (let f = 0; f < (free ? THUMP.length : 2) && a + f < frames; f++) { if (free && tri[a + f]) break; tri[a + f] = { p: THUMP[f], d: 0, v: 15, start: !f }; }
   }));
-  return { frames, loop: at(song.loop * 16), level: song.level, tracks };
+  return { frames, loop: at(song.loop * 16), level: song.level, tracks, drums };
 }
 
 // ---- frames -> bytes
@@ -82,14 +85,14 @@ function split(n, lengths) {                        // fewest table lengths that
   const best = [[]]; for (let i = 1; i <= Math.min(n, 256); i++) { let b = null; lengths.forEach((l, k) => { if (l <= i && best[i - l] && (!b || best[i - l].length + 1 < b.length)) b = [k, ...best[i - l]]; }); best.push(b); }
   const out = []; const top = lengths.length - 1; while (n > 256) { out.push(top); n -= lengths[top]; } return out.concat(best[n]);
 }
-function encode({ frames, loop, level, tracks }) {
+function encode({ frames, loop, level, tracks, drums }) {
   const all = tracks.flat().filter(Boolean).map(c => c.p), lo = Math.min(...all); if (Math.max(...all) - lo > 62) throw Error('the pitches span more than 62 semitones');
   if (frames > 65535) throw Error('too long');
-  const rows = [], head = Buffer.alloc(HEAD); head[0] = lo; head[1] = level; head.writeUInt16LE(frames, 2); head.writeUInt16LE(loop, 4); let offset = HEAD, row = 0;
+  const rows = [], size = HEAD + (drums ? 6 : 0), head = Buffer.alloc(size); head[0] = lo; head[1] = level | (drums ? 128 : 0); head.writeUInt16LE(frames, 2); head.writeUInt16LE(loop, 4); let offset = size, row = 0;
   const add = (values, size, put) => {
     const bytes = []; let t = 0, start = offset, again = offset;
     for (const [v, n] of runs(values, loop)) { if (t === loop) again = offset + bytes.length; put(bytes, v, n); t += n; }
-    [start, again, offset += bytes.length].forEach((o, i) => head.writeUInt16LE(o, 6 + row * 6 + i * 2)); rows.push(Buffer.from(bytes)); row++;
+    if (loop > 0 && again === start) throw Error('no step at the loop'); [start, again, offset += bytes.length].forEach((o, i) => head.writeUInt16LE(o, 6 + row * 6 + i * 2)); rows.push(Buffer.from(bytes)); row++;
   };
   for (const track of tracks) {
     let id = 0, last = REST; const keep = track.map(c => { if (c) { if (c.start) id++; last = c.p - lo | c.d << 6; } return c ? `${last},${id}` : null; });      // equal pitches of two notes stay two steps
@@ -98,9 +101,13 @@ function encode({ frames, loop, level, tracks }) {
     add(track.map(c => c ? c.v : 0), 1, (b, v, n) => { for (const k of split(n, VRUN)) b.push(v | k << 4); });
     add(track.map(() => 16), 1, (b, v, n) => { for (const k of split(n, BRUN)) b.push(v | k << 5); });
   }
+  if (drums) {                                      // every drum begins a step; the time after it, if long, goes on in steps without one
+    let n = 0; const beats = Array.from(drums, d => { if (d) n++; return d + ',' + n; });
+    add(beats, 2, (b, v, len) => { let d = +v.split(',')[0]; for (; len > 0; len -= 255) { b.push(Math.min(255, len), d); d = 0; } });
+  }
   return Buffer.concat([head, ...rows]);
 }
-function decodeSong(bin) {                          // bytes -> { frames, loop, level, lo, channels: [{ name, pitch, loud, bend, starts }] }
+function decodeSong(bin) {                          // bytes -> { frames, loop, level, lo, drums, bin, channels: [{ name, pitch, loud, bend, starts }] }
   const frames = bin.readUInt16LE(2), loop = bin.readUInt16LE(4), channels = VOICES.map((name, v) => {
     const c = { name, pitch: new Uint8Array(frames), loud: new Uint8Array(frames), bend: new Uint8Array(frames), starts: new Uint8Array(frames) };
     [c.pitch, c.loud, c.bend].forEach((out, k) => {
@@ -114,10 +121,16 @@ function decodeSong(bin) {                          // bytes -> { frames, loop, 
     });
     return c;
   });
-  return { frames, loop, level: bin[1], lo: bin[0], channels };
+  let drums = null;
+  if (bin[1] & 128) {
+    drums = new Uint8Array(frames); const [a, again, b] = [78, 80, 82].map(o => bin.readUInt16LE(o)); let t = 0, met = false;
+    for (let i = a; i < b; i += 2) { if (i === again) met = t === loop; drums[t] = bin[i + 1]; t += bin[i]; }
+    if (t !== frames || !met) throw Error(`the drum row has ${t} frames of ${frames}, or no loop step`);
+  }
+  return { frames, loop, level: bin[1] & 127, lo: bin[0], channels, drums, bin };
 }
 
-// ---- the player, register write for register write
+// ---- what the notes write, before the cartridge's player spreads the voices and leaves out what does not change
 const hz = u => 440 * 2 ** ((u / 32 - 69) / 12), pulsePeriod = u => Math.max(0, Math.min(2047, Math.round(HZ / 16 / hz(u)) - 1)), triPeriod = u => Math.max(0, Math.min(2047, Math.round(HZ / 32 / hz(u)) - 1));
 const periodTable = (from, to) => Uint16Array.from({ length: to - from }, (_, i) => pulsePeriod(from + i));      // of pitches in 1/32 semitones
 function begin(song) { return { high: [-1, -1, -1, -1], on: false, writes: [[0x5015, 3], [0x4005, 8], [0x4011, song.level]] }; }
@@ -136,25 +149,17 @@ function writes(song, frame, state) {               // of one frame; `state` fro
   });
   return out;
 }
-function renderSong(song, rate = 22050, mask = 15, count = song.frames) {
-  const apu = new NesApu(); apu.setRate(rate); apu.write(0x4015, 15); const state = begin(song); for (const [a, v] of state.writes) apu.write(a, v);
-  for (let i = 0; i < 8; i++) { apu.run(FRAME | 0); apu.take(); }
-  const channelOf = a => a >= 0x5000 ? (a < 0x5004 ? 0 : 1) : a >= 0x4008 ? 2 : 3, parts = []; let n = 0;
-  for (let i = 0; i < count; i++) {
-    const f = i < song.frames ? i : song.loop + (i - song.frames) % (song.frames - song.loop);
-    for (const [a, v] of writes(song, f, state)) if (mask >> channelOf(a) & 1) apu.write(a, v);
-    apu.run(Math.round((i + 1) * FRAME) - Math.round(i * FRAME)); const x = apu.take(); parts.push(x); n += x.length;
-  }
-  const y = new Float32Array(n); n = 0; for (const x of parts) { y.set(x, n); n += x.length; } return y;
-}
+// As the cartridge plays it, drums too. One bit of the mask for each voice, the fifth is the drums.
+const renderSong = (song, rate = 22050, mask = 31, count = song.frames) => renderMusicTick(song.bin, rate, mask, count);
 function build(dir, out, wavs) {
-  const { wav } = require('./sound-render'), about = {}; fs.mkdirSync(out, { recursive: true });
+  const about = {}; fs.mkdirSync(out, { recursive: true });
   for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.song')).sort()) {
     const name = path.basename(file, '.song'), text = parse(fs.readFileSync(path.join(dir, file), 'utf8'), name), song = arrange(text), bin = encode(song), back = decodeSong(bin);
     back.channels.forEach((c, v) => song.tracks[v].forEach((t, f) => { const p = c.pitch[f] & 63; if ((t && c.loud[f] ? p + back.lo : null) !== (t ? t.p : null) || (t ? t.v : 0) !== c.loud[f]) throw Error(`${name}: ${c.name} differs after decoding at frame ${f}`); }));
+    if (song.drums && Buffer.compare(Buffer.from(song.drums), Buffer.from(back.drums))) throw Error(name + ': the drums differ after decoding');
     fs.writeFileSync(path.join(out, name + '.bin'), bin); about[name] = { title: text.title, credit: text.credit, bytes: bin.length, frames: song.frames, loop: song.loop };
     if (wavs) { fs.mkdirSync(wavs, { recursive: true }); fs.writeFileSync(path.join(wavs, name + '.wav'), wav(renderSong(back, 44100), 44100)); }
-    console.log(`${name}: ${bin.length} bytes, ${song.frames} frames (${(song.frames / FPS).toFixed(2)} s), loop at ${song.loop}`);
+    console.log(`${name}: ${bin.length} bytes, ${song.frames} frames (${(song.frames / FPS).toFixed(2)} s), loop at ${song.loop}, ${song.drums ? song.drums.filter(Boolean).length : 0} drums on noise`);
   }
   fs.writeFileSync(path.join(out, 'music.json'), JSON.stringify(about, null, 2) + '\n');
 }
