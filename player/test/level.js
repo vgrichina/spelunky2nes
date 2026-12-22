@@ -89,6 +89,12 @@ for (const [tx,ty] of places) {
     assert(i < 99, 'camera did not reach target');
   }
 }
+// Keep the original 40 targets, then explicitly exercise the reported fine-scroll boundary.
+for(const [x,y] of [[116,28],[124,36]]){
+  set("TARGETX",x);set("TARGETY",y);
+  for(let i=0;;i++){nes.frame();compare();if(word("DISPX")===x&&word("DISPY")===y)break;assert(i<100);}
+}
+console.log("fine-scroll lower-right boundary matched at 124,36");
 // Exercise the logic view, including both level bounds and the cut-out.
 set('PADMODE',2);
 let lx = 0, ly = 0;

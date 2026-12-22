@@ -14,8 +14,7 @@ for f in $FILES; do
   if [ "${1:-}" = --work ]; then cp "$f" "$SRC/$f"; else git show "HEAD:./$f" > "$SRC/$f"; fi
 done
 # game.fth has the interrupt and calls the engine's from there
-sed 's/^CODE NMI$/CODE ENGINE_NMI/' "$SRC/forth/forth/engine.fth" > "$SRC/engine-game.fth"
-grep -q '^CODE ENGINE_NMI$' "$SRC/engine-game.fth"
+cp "$SRC/forth/forth/engine.fth" "$SRC/engine-game.fth"
 # one state of the art for the ROM and its test, as the art may be built again meanwhile
 for f in looks.json looks.bin dark-looks.bin pal.bin dark-pal.bin chr.bin hud.bin schr.bin schr-1.bin schr-2.bin schr-3.bin frames.bin sprites.json \
   notice.chr notice.nam notice.exram title.chr title.nam title.exram transition.chr transition.nam transition.exram gameover.chr gameover.nam gameover.exram; do

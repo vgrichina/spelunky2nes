@@ -326,6 +326,7 @@ END-CODE
 
 CODE DRAW_OBJECTS
   lda FRAMEBANK
+  sta MAPPER_BANK
   sta $5116
   lda CAMY
   sec
@@ -393,8 +394,7 @@ hide: sta OAM,x
   inx
   inx
   bne hide
-done: lda #$82
-  sta $5116
+done: jsr SELECT_DATA
   lda #1
   sta OAMREADY
   rts

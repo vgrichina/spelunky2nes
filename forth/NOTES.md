@@ -32,7 +32,7 @@ The outputs are under `build/engine/forth/`. The release ROM is hello.nes and th
 | 0600-066A | engine collision, object and sprite scratch |
 | 066B-067F | controller state and repeat timers |
 | 0680-06FF | reserved for sound |
-| 0700-07FF | application workspace |
+| 0700-07FF | resting-thing tile overlays: saved look, column, row, placed look |
 | 6000-6905 | KIND plane, 2,310 bytes |
 | 6910-7215 | LOOK plane, 2,310 bytes |
 | 7220-749F | things, 160 records |
@@ -67,11 +67,11 @@ Forth cells are 16 bits. Host compilation stitches primitives into native code a
 
 ## Sound allocation (worker gen)
 
-The sound player has $80-$8F zero page, $0680-$06FF CPU RAM, and PRG bank 4 (select $84 in $5116 at $C000). Code can go in the fixed $E000-$EFFF segment using the compiler's --high option. Restore $5116 to $82 after any banked sound data access, since the level renderer and object code use data bank 2. Reserve 1,500 CPU cycles per frame for sound, included in the step budget. The low VM data stack ends below $80, and the engine scratch begins at $90.
+The sound player has $80-$8F zero page, $0680-$06FF CPU RAM, and PRG bank 4 (select $84 in $5116 at $C000). Code can go in the fixed $E000-$EFFF segment using the compiler's --high option. The mapper shadow at $06CE is shared with sound. Restore the selected bank from the shadow after temporary accesses; engine LEVEL-BANK maintains the persistent level bank and the shadow. Reserve 1,500 CPU cycles per frame for sound, included in the step budget. The low VM data stack ends below $80, and the engine scratch begins at $90.
 
 ## PRG bank allocation for the converter and generator
 
-The combined ROM reserves bank 2 for engine lookup tables and level metadata, bank 4 for sound, banks 5–8 for sprite frame sections (one 8 KB window per art group), banks 9–29 for the generator's tables and data (168 KB), and bank 30 for the optional Forth prompt. Banks 0, 1 and 3 are fixed engine/application code. Bank 31 is the reset mirror of bank 3. The generator may map banks 9–29 with values $89 through $9D in $5116 and should restore $82 before calling the renderer.
+The game bank map in CONTRACTS.md now assigns bank 2 light level data, 4 effects, 5–8 sprite frame sections, 9–10 generator, 11 dark level data, 12–13 songs, 14 still screens, 15–29 free, 30 prompt and 31 reset mirror. Banks 0, 1 and 3 hold fixed code. Use LEVEL-BANK to select the persistent level bank ($82 or $8B), and keep the shared mapper shadow current when mapping other data.
 
 ## Object and step engine
 
@@ -83,7 +83,7 @@ Object fields match CONTRACTS.md as 24 separate arrays of 64 bytes. X selects a 
 
 Collision API: BOX and BOX2 contain x/y words, BOXSIZE and SIZE2 contain width/height words. SWEEP ( delta axis -- actual ) takes a signed byte delta and axis 0 or 2, modifies BOX and sets HIT on a collision. It tests only the crossed grid lines, checking all perpendicular cells. TOUCH? compares half-open boxes. KIND flags at $C540 come from compiler/kinds.js. The synthetic walkers and falling objects have specialized 8px-wide movement routines; the general sweep handles arbitrary box sizes and signed deltas.
 
-Sprite frame banks 5–8 each contain SFRM at $C000, accelerated one/two-piece frames, bounds, and optional mirrored records at the end of the raw section before $CF00. Tables occupy $CF00-$DFFF. `node forth/tools/pack-frames.js frames.bin bank.bin` generates such a bank. Set FRAMEBANK to the corresponding MMC5 ROM bank value ($85–$88). The drawer restores bank 2 before returning. Thing origin dx/dy/category tables in bank 2 are at $D400/$D500/$D600. Category byte bit 1 marks creatures. The current fixtures use zero offsets and original test types.
+Sprite frame banks 5–8 each contain SFRM at $C000, accelerated one/two-piece frames, bounds, and optional mirrored records at the end of the raw section before $CF00. Tables occupy $CF00-$DFFF. `node forth/tools/pack-frames.js frames.bin bank.bin` generates such a bank. Set FRAMEBANK to the corresponding MMC5 ROM bank value ($85–$88). The drawer restores DATA_BANK before returning; its temporary sprite-bank mapping updates the shared sound shadow as well. Thing origin dx/dy/category tables in level banks 2 and 11 are at $D400/$D500/$D600. Category byte bit 1 marks creatures. The current fixtures use zero offsets and original test types.
 
 Engine scratch includes $0600-$066A, the collision cache at $F6-$F8 and wake scan flags at $FD-$FF and previous view at $0660-$0663. The engine NMI uses $CD-$D2 and its own buffers. Reset clears all eight CPU RAM pages before PPU warmup. The audio reservation remains $80-$8F, $0680-$06FF and bank 4. Hero owns $F9-$FC; the engine does not touch those addresses after reset.
 
@@ -94,3 +94,11 @@ Resting items skip physics and view checks. WAKE-REST checks the queued map chan
 The stationary thing scan rotates through groups of 40 records. Movement scans creation order and skips the old view interior outside its current quarter; entering rows and columns are checked immediately. Sleeping live records retain state.
 
 PADS reads two matching serial samples, trying at most five reads. A mismatch without agreement retains the previous state. PAD is the held mask, PADPRESS/PADRELEASE/PADREPEAT are per-sample masks, PADPRESSED/PADRELEASED/PADREPEATED accumulate until PADS-CONSUME. Independent button timers use PADINITIAL (15 samples) and PADINTERVAL (4); both must be positive. PADS is called twice per published logic step in the stress ROM. Test with node player/test/pads.js.
+
+## Game ROM interface (E5a)
+
+- Install a CODE/RTS hook with `['] SOUND_TICK NMI-HOOK!` before starting NMI. Pass zero to remove the hook. The engine saves A/X/Y, runs the PPU transaction, increments TICKS and invokes the hook on every NMI. The hook must preserve the VM scratch and the multiplier. The hook and TICKS survive SETUP. No RTI trampoline or renamed NMI is needed. NMI-ON is provided. WAIT-TICK waits for every frame; WAIT-NMI waits for active playfield frames.
+- Set LOADING nonzero and LOADMASK (0 for curtain, $0A for a still background), then WAIT-TICK before touching PPU addresses. In loading mode the interrupt controls only the mask, disables scanline IRQ and invokes the hook. SETUP keeps an already enabled NMI running in loading mode, sets LOADMASK to zero while clearing and uploading palette/OAM, clears the HUD but writes no text. INIT_SCREEN uses current valid CAMX/CAMY, prepares the full ring, publishes the first camera, and enables NMI/IRQ. Clear LOADING after the game has prepared the first sprite list and HUD. The next NMI presents the level.
+- LEVEL-BANK ( bank -- ) remembers/selects light or dark data. The high bit may be omitted. SELECT_DATA is a CODE subroutine that restores DATA_BANK; MAPPER_BANK ($06CE) is the sound driver's bank shadow. Update the shadow before $5116 whenever main code maps another bank. The engine drawer restores DATA_BANK after sprite drawing.
+- REST-LOOK ( type -- look ) reads $D700 of the selected level bank. REST-PLACE-AT ( slot col row -- ok ) uses that table, REST-PLACE ( slot -- ok ) uses the cell containing the origin, and REST-PLACE-LOOK ( slot col row look -- ok ) accepts an explicit variant. A valid empty unoccupied cell receives the look only; old/new look and cell coordinates are kept in $0700-$07FF. The slot is marked resting and tiled. The operation fails atomically on a full queue, occupied cell, invalid position or unavailable look. REST-REMOVE ( slot -- ok ) restores the saved look only if the overlay still owns the cell. WAKE-OBJECT? and OBJECT-TRY-FREE return false on a full queue; retry instead of moving/freeing a still-tiled slot. WAKE-REST automatically retries deferred support-change wakes. LOOK-only changes do not invalidate hero collision, while any successful CHANGE-CELL does require HERO-DIRTY.
+- The old synthetic benchmark status text now lives in test-hud.fth. A game build supplies its own HUD. Generic hook, dark-bank, arbitrary camera and resting-tile tests: forth/integration.sh and node player/test/integration.js.

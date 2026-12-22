@@ -132,7 +132,7 @@ function compareOam(ram,list) {
     else assert.equal(ram[i*4],248,'unused sprite '+i);
   }
 }
-let stress, expected, spriteBuilds=0, pendingDma, committedOam, dmaChecks=0, repeatedChecks=0, pixels=0, prevFrame, prevCam, prevMoved=false;
+let stress, expected, spriteBuilds=0, pendingDma, committedOam, dmaChecks=0, repeatedChecks=0, pixels=0, prevFrame, prevCam, prevMoved=false, observedFrame=false;
 const chr=fs.readFileSync(path.join(dir,art+'.chr'));
 const palette=data.subarray(0x500,0x520);
 function tilePixel(bank,tile,x,y){const a=bank*4096+tile*16+y;return (chr[a]>>(7-x)&1)|((chr[a+8]>>(7-x)&1)<<1);}
@@ -182,12 +182,13 @@ stress=createNes(rom,{watch:[...watches.keys()],onExec(pc){
   }
   starts[name]=cycle;activePart=name;
 },onVblank(m){
-  if(!m.ram[sym.FRAMES])return;
+  if(!observedFrame&&!m.ram[sym.FRAMES])return;
   if((m.ram[sym.READY]&0x80)&&m.ram[sym.OAMREADY])pendingDma=m.ram.slice(0x200,0x300);
 },onFrame(m){
-  if(!m.ram[sym.FRAMES])return;
+  if(!observedFrame&&!m.ram[sym.FRAMES])return;
   if(pendingDma){committedOam=pendingDma;pendingDma=null;dmaChecks++;}else if(committedOam)repeatedChecks++;
   if(committedOam)for(let i=0;i<256;i++)assert.equal((m.oam[i]^committedOam[i])&(i%4===2?0xe3:255),0,'DMA byte '+i);
+  observedFrame=true;
   const cam=[get(m,'DISPX'),get(m,'DISPY')];if(prevCam){assert(cam.every((v,i)=>Math.abs(v-prevCam[i])<=16));const moved=cam.some((v,i)=>v!==prevCam[i]);assert(!(moved&&prevMoved),"camera advanced in consecutive pictures");prevMoved=moved;}prevCam=cam;
   comparePicture(m,...cam);
   const frame=get(m,'STEPS');if(prevFrame!=null)assert(frame===prevFrame||frame===prevFrame+1);prevFrame=frame;
@@ -209,7 +210,12 @@ for(let i=0;i<20;i++)stress.frame();
 const delayed=get(stress,'STEPS')-before,late=(stress.ram[sym.LATE]-lateBefore)&255;
 assert(delayed>0&&delayed<10&&late>0);
 set(stress,'STRESS',0);set(stress,'STEP_DELAY',0);
-stress.pad=0;set(stress,'TARGETX',0);set(stress,'TARGETY',0);
+stress.pad=0;set(stress,'TARGETX',116);set(stress,'TARGETY',28);
+until(stress,()=>get(stress,'DISPX')===116&&get(stress,'DISPY')===28,70);
+set(stress,'TARGETX',124);set(stress,'TARGETY',36);
+until(stress,()=>get(stress,'DISPX')===124&&get(stress,'DISPY')===36,10);
+console.log('fine-scroll lower-right boundary matched at 124,36');
+set(stress,'TARGETX',0);set(stress,'TARGETY',0);
 until(stress,()=>get(stress,'DISPX')===0&&get(stress,'DISPY')===0,70);
 for(let i=0;i<3;i++){
   field(stress,i,0,1);field(stress,i,1,3);field(stress,i,2,100+50*i);field(stress,i,3,0);

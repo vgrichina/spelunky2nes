@@ -106,6 +106,12 @@ VARIABLE ROWN2
 1E BUFFER COLEX2
 20 BUFFER ROWNT2
 20 BUFFER ROWEX2
+VARIABLE DATA_BANK
+VARIABLE NMIHOOK
+VARIABLE LOADING
+VARIABLE LOADMASK
+VARIABLE TICKS
+6CE CONSTANT MAPPER_BANK  \ shared with the sound bank shadow
 
 CODE MOD30 \ A -> A modulo 30
 loop: cmp #30
@@ -816,35 +822,29 @@ nocol: jsr SCROLL_REGS
   rts
 END-CODE
 
-CODE CHANGE-CELL ( kind look col row -- ok )
-  lda 1,x
-  ora 3,x
-  ora 5,x
-  ora 7,x
-  bne full
-  lda 0,x
-  cmp ROWS
-  bcs full
-  lda 2,x
+
+CODE CELL_PTR \ A = column, Y = row. Carry set, PTR to KIND on success.
   cmp COLS
-  bcs full
-  lda QCOUNT
-  cmp #32
-  bcs full
-  lda 0,x
-  sta $5205
+  bcs bad
+  cpy ROWS
+  bcs bad
+  sta PTR
+  sty $5205
   lda COLS
   sta $5206
   lda $5205
   clc
-  adc 2,x
+  adc PTR
   sta PTR
   lda $5206
-  adc #$60
+  adc #>KIND
   sta PTR+1
-  ldy #0
-  lda 6,x
-  sta (PTR),y
+  sec
+  rts
+bad: clc
+  rts
+END-CODE
+CODE LOOK_PTR \ advance a KIND-plane address to its corresponding LOOK byte
   lda PTR
   clc
   adc #$10
@@ -852,19 +852,47 @@ CODE CHANGE-CELL ( kind look col row -- ok )
   lda PTR+1
   adc #9
   sta PTR+1
-  lda 4,x
-  sta (PTR),y
+  rts
+END-CODE
+CODE QUEUE_CELL \ CELLX/CELLY, with space already checked
   ldy QTAIL
-  lda 2,x
+  lda CELLX
   sta QUEUE,y
   iny
-  lda 0,x
+  lda CELLY
   sta QUEUE,y
   iny
   tya
   and #63
   sta QTAIL
   inc QCOUNT
+  rts
+END-CODE
+
+CODE CHANGE-CELL ( kind look col row -- ok )
+  lda 1,x
+  ora 3,x
+  ora 5,x
+  ora 7,x
+  bne full
+  lda QCOUNT
+  cmp #32
+  bcs full
+  lda 2,x
+  ldy 0,x
+  jsr CELL_PTR
+  bcc full
+  lda 2,x
+  sta CELLX
+  lda 0,x
+  sta CELLY
+  ldy #0
+  lda 6,x
+  sta (PTR),y
+  jsr LOOK_PTR
+  lda 4,x
+  sta (PTR),y
+  jsr QUEUE_CELL
   lda #$FF
   bne result
 full: lda #0
@@ -1006,12 +1034,66 @@ loop: cpx QREADY
   bne loop
 done: rts
 END-CODE
+
+CODE SELECT_DATA \ preserve the bank shadow before the actual mapper write
+  lda DATA_BANK
+  bne chosen
+  lda #$82
+  sta DATA_BANK
+chosen: sta MAPPER_BANK
+  sta $5116
+  rts
+END-CODE
+CODE LEVEL-BANK ( bank -- )
+  lda 0,x
+  ora #$80
+  sta DATA_BANK
+  jsr SELECT_DATA
+  inx
+  inx
+  rts
+END-CODE
+CODE NMI-HOOK! ( xt -- ) \ CODE xt, or zero to disable. Install atomically.
+  lda #0
+  sta NMIHOOK+1
+  lda 0,x
+  ora 1,x
+  beq done
+  lda 0,x
+  clc
+  adc #2
+  sta NMIHOOK
+  lda 1,x
+  adc #0
+  sta NMIHOOK+1
+done: inx
+  inx
+  rts
+END-CODE
+CODE NMI_CALL
+  jmp (NMIHOOK)
+END-CODE
+CODE NMI-ON
+  lda #$A0
+  sta STARTED
+  sta $2000
+  rts
+END-CODE
+CODE WAIT-TICK
+  lda TICKS
+loop: cmp TICKS
+  beq loop
+  rts
+END-CODE
+
 CODE NMI
   pha
   txa
   pha
   tya
   pha
+  lda LOADING
+  bne loading
   bit $2002
   lda #0
   sta $5204
@@ -1107,7 +1189,18 @@ hud: lda #0
   lda #0
   sta IRQPHASE
   inc FRAMES
-  pla
+  jmp tick
+loading: lda #0
+  sta $5204
+  lda LOADMASK
+  sta $2001
+tick: inc TICKS
+  bne callhook
+  inc TICKS+1
+callhook: lda NMIHOOK+1
+  beq out
+  jsr NMI_CALL
+out: pla
   tay
   pla
   tax
@@ -1292,8 +1385,15 @@ END-CODE
 
 CODE SETUP
   sei
+  stx XS
+  lda LOADING
+  bne preserve
   lda #0
+  sta STARTED
+preserve: lda STARTED
   sta $2000
+  lda #0
+  sta LOADMASK
   sta $2001
   sta $4010
   sta $5204
@@ -1309,7 +1409,6 @@ CODE SETUP
   sta QCOUNT
   sta QREADY
   sta OAMREADY
-  sta STARTED
   sta ATOMIC
   sta STAGE_DIRTY
   lda #8
@@ -1342,6 +1441,7 @@ hide: sta OAM,y
   bne hide
   lda #2
   sta $4014
+  jsr SELECT_DATA
   lda #$3F
   sta $2006
   lda #0
@@ -1365,28 +1465,43 @@ clearpage: sta $2007
   bne clearpage
   dey
   bne clear
-  lda #$20
-  sta $2006
-  lda #$24
-  sta $2006
-  ldy #0
-text: lda message,y
-  beq end
-  sta $2007
-  iny
-  bne text
-end: lda #0
+  lda #0
   sta $5105
   jsr PADS_INIT
-  ldx #$80
+  ldx XS
   rts
-message: .byte 'N' 'E' 'S' $20 'E' 'N' 'G' 'I' 'N' 'E' 0
 END-CODE
 CODE INIT_SCREEN
   stx XS
+  jsr SELECT_DATA
+  lda #0
+  sta $5105
+  lda #2
+  sta $5104
+  bit $2002
+  lda CAMX+1
+  sta TEMP
+  lda CAMX
+  .rep 3
+  lsr TEMP
+  ror a
+  .end
+  sta CTILE
+  lda CAMY+1
+  sta TEMP
+  lda CAMY
+  .rep 3
+  lsr TEMP
+  ror a
+  .end
+  sta RTILE
+  jsr MOD30
+  sta R30
   lda #1
   sta COLLEFT
 loop: lda COLLEFT
+  clc
+  adc CTILE
   jsr LOAD_COL
   jsr PUT_COL
   inc COLLEFT

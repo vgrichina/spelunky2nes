@@ -8,9 +8,7 @@ HEAD 5 + CONSTANT HSTATE
 HEAD 6 + CONSTANT HHERO
 HEAD 8 + CONSTANT HSTART
 HEAD 20 + CONSTANT HFLAGS
-VARIABLE LOADING       \ not 0: the NMI leaves the engine alone and only plays sound
-VARIABLE MASK          \ while LOADING: what the NMI writes to 2001
-VARIABLE TICKS         \ frames since power-on
+LOADMASK CONSTANT MASK
 VARIABLE WISH          \ 0 nothing, 1 next level, 2 new cave, 3 the level that HEAD asks for
 VARIABLE OLDPAD
 VARIABLE HX            \ of the hero on the screen
@@ -18,42 +16,6 @@ VARIABLE HY
 VARIABLE GSAVE
 
 \ --- interrupts ---
-CODE NMI
-  pha
-  lda LOADING
-  bne load
-  lda #>back           \ the engine's own NMI first; its rti comes back here and lets the IRQ in
-  pha
-  lda #<back
-  pha
-  lda #0
-  pha
-  jmp ENGINE_NMI
-load: lda MASK
-  sta $2001
-  lda #0
-  sta $5204
-back: txa
-  pha
-  tya
-  pha
-  jsr SOUND_TICK
-  inc TICKS
-  bne out
-  inc TICKS+1
-out: pla
-  tay
-  pla
-  tax
-  pla
-  rti
-END-CODE
-CODE WAIT-TICK
-  lda TICKS
-loop: cmp TICKS
-  beq loop
-  rts
-END-CODE
 CODE CLEAR-RAM \ all but the stacks and what COLD has set; no interrupt runs yet
   ldx #0
   txa
@@ -74,12 +36,6 @@ zero: sta 0,x
   cpx #$F0
   bne zero
   ldx #$80             \ the data stack is empty here
-  rts
-END-CODE
-CODE NMI-ON
-  lda #$A0
-  sta STARTED
-  sta $2000
   rts
 END-CODE
 CODE POWER-UP \ the reset leaves the PPU off
@@ -391,14 +347,14 @@ END-CODE
 : SPRITE-TILES  SPRITE_TILES 5123 C!  SPRITE_TILES 1 + 5127 C! ;
 : BANK     ( -- bank ) HFLAGS C@ 1 AND IF DARK-BANK ELSE LIGHT-BANK THEN ;
 : VIEW \ a finished level comes on the screen
-  CURTAIN  BANK SOUND_BANK
+  CURTAIN  BANK LEVEL-BANK
   2A COLS C!  22 ROWS C!  RESTING
   SETUP SPRITE-TILES NMI-ON
   2A COLS C!  22 ROWS C!
   1A0 MAXX !  150 MAXY !  160 MAXLX !  130 MAXLY !
   HSTART C@ CELLS16  HSTART 1 + C@ CELLS16  FOLLOW
   TARGETX @ CAMX !  TARGETY @ CAMY !
-  STATUS SHOW-LEVEL PLACE-HERO
+  STATUS INIT_SCREEN PLACE-HERO
   WAIT-TICK  SEND  IRQ-ON  0 LOADING ! ;
 
 \ --- wishes ---
@@ -443,7 +399,7 @@ END-CODE
   PRESSED DUP 10 AND IF 1 WISH ! THEN  20 AND IF 2 WISH ! THEN ;
 : MAIN
   POWER-UP COLD CLEAR-RAM
-  SOUND_INIT MUSIC_INIT
+  SOUND_INIT MUSIC_INIT ['] SOUND_TICK NMI-HOOK!
   1 LOADING !  SETUP NMI-ON
   0 PICTURE  TITLE-SONG MUSIC_START
   FF OLDPAD C!

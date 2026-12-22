@@ -90,9 +90,8 @@ function machine() {
   const rom = fs.readFileSync(path.join(root, 'build/mines.nes'));
   // the NMI's rti: the first one behind its call of SOUND_TICK
   const at = a => 16 + a - 0x8000;
-  let end = sym.NMI;
-  while (!(rom[at(end)] === 0x20 && rom.readUInt16LE(at(end + 1)) === sym.SOUND_TICK)) end++;
-  while (rom[at(end)] !== 0x40) end++;
+  const end=sym.IRQ-3;
+  assert.equal(rom[at(end)],0x40);
   const s = { sym, ticks: 0, inNmi: false, stolen: 0, begin: 0, spent: 0, vblank: 0, busy: 0, music: 0 };
   const nes = s.nes = createNes(rom, { watch: [sym.SOUND_TICK, sym.NMI, end, sym['MAKE-LEVEL'], sym.VIEW, sym.SEND], writes: [0x5205, 0x5206], onApu(a, v) { if ((a & 0xFF00) === 0x5000 && v & 15) s.music++; },
     onWrite() { if (s.inNmi) s.stolen++; },

@@ -39,6 +39,11 @@ E5 CONSTANT TILEBYTE
 64C CONSTANT ACTUAL_COUNT
 64E CONSTANT RESTCOUNT
 64F CONSTANT WAKECURSOR
+700 CONSTANT REST_OLDLOOK
+740 CONSTANT REST_COL
+780 CONSTANT REST_ROW
+7C0 CONSTANT REST_NEWLOOK
+664 CONSTANT REST_PENDING
 660 CONSTANT WAKEOLDX
 662 CONSTANT WAKEOLDY
 FD CONSTANT WAKEVALID
@@ -89,14 +94,17 @@ CODE POOL-INIT
   sta WAKECURSOR
   sta WAKEVALID
   sta THCOUNT
+  sta REST_PENDING
   sta STEPS
   sta STEPS+1
   sta OAMREADY
+  sta REST_PENDING
   ldy #0
 clear:
   .rep 6
   sta OBJECTS+I*256,y
   .end
+  sta REST_OLDLOOK,y
   iny
   bne clear
   ldy #0
@@ -159,7 +167,7 @@ result: sta 1,x
 END-CODE
 : OBJECT-AT ( slot -- type-address ) OBJECTS + ;
 : OBJECT-FIELD ( slot field -- address ) 40 * + OBJECTS + ;
-: OBJECT-FREE ( slot -- ) OBJECT-AT 0 SWAP C! ;
+
 CODE VIEW_TEST \ OBJECT_FLAGS, POINTX/Y -> A nonzero if inside logic view
   lda OBJECT_FLAGS
   and #2
@@ -325,6 +333,7 @@ next: inx
   rts
 END-CODE
 CODE WAKE_THINGS \ stationary: 40 creation records; movement checks entering strips.
+  jsr SELECT_DATA
   lda WAKECURSOR
   sta WAKESTART
   clc
@@ -724,9 +733,256 @@ landed: lda WROW
 done: rts
 END-CODE
 
+
+\ The tile overlay owns exactly one cell while OFL bit 2 is set.
+\ All four metadata arrays are per slot; LOOK edits keep KIND unchanged.
+CODE REST_PLACE_LOOK \ X slot, CELLX/CELLY, NEWLOOK; carry set on success.
+  lda OTYPE,x
+  beq fail
+  lda NEWLOOK
+  beq fail
+  lda OFL,x
+  and #4
+  bne existing
+  lda QCOUNT
+  cmp #32
+  bcs fail
+  lda CELLX
+  ldy CELLY
+  jsr CELL_PTR
+  bcc fail
+  ldy #0
+  lda (PTR),y
+  bne fail
+  ldy #0
+occupied: lda OFL,y
+  and #4
+  beq next
+  lda REST_COL,y
+  cmp CELLX
+  bne next
+  lda REST_ROW,y
+  cmp CELLY
+  beq fail
+next: iny
+  cpy #64
+  bcc occupied
+  jsr LOOK_PTR
+  ldy #0
+  lda (PTR),y
+  sta REST_OLDLOOK,x
+  lda CELLX
+  sta REST_COL,x
+  lda CELLY
+  sta REST_ROW,x
+  lda NEWLOOK
+  sta REST_NEWLOOK,x
+  sta (PTR),y
+  jsr QUEUE_CELL
+  lda OFL,x
+  ora #4
+  sta OFL,x
+  lda OSTATUS,x
+  ora #1
+  sta OSTATUS,x
+  sec
+  rts
+existing: lda REST_COL,x
+  cmp CELLX
+  bne fail
+  lda REST_ROW,x
+  cmp CELLY
+  bne fail
+  lda REST_NEWLOOK,x
+  cmp NEWLOOK
+  bne fail
+  lda CELLX
+  ldy CELLY
+  jsr CELL_PTR
+  bcc fail
+  ldy #0
+  lda (PTR),y
+  bne fail
+  jsr LOOK_PTR
+  lda (PTR),y
+  cmp NEWLOOK
+  bne fail
+  sec
+  rts
+fail: clc
+  rts
+END-CODE
+CODE REST_REMOVE_SLOT \ X slot; carry set if restored or no overlay remains.
+  lda OFL,x
+  and #4
+  beq done
+  lda REST_COL,x
+  sta CELLX
+  lda REST_ROW,x
+  sta CELLY
+  tay
+  lda CELLX
+  jsr CELL_PTR
+  bcc forget
+  ldy #0
+  lda (PTR),y
+  bne forget
+  jsr LOOK_PTR
+  lda (PTR),y
+  cmp REST_NEWLOOK,x
+  bne forget
+  lda QCOUNT
+  cmp #32
+  bcs fail
+  lda REST_OLDLOOK,x
+  sta (PTR),y
+  jsr QUEUE_CELL
+forget: lda OFL,x
+  and #$FB
+  sta OFL,x
+done: sec
+  rts
+fail: clc
+  rts
+END-CODE
+CODE REST-LOOK ( type -- look )
+  jsr SELECT_DATA
+  ldy 0,x
+  lda $D700,y
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+CODE REST-PLACE-LOOK ( slot col row look -- ok )
+  lda 1,x
+  ora 3,x
+  ora 5,x
+  ora 7,x
+  bne bad
+  lda 6,x
+  cmp #64
+  bcs bad
+  stx XS
+  lda 0,x
+  sta NEWLOOK
+  lda 2,x
+  sta CELLY
+  lda 4,x
+  sta CELLX
+  lda 6,x
+  tax
+  jsr REST_PLACE_LOOK
+  lda #0
+  sbc #0
+  eor #$FF
+  ldx XS
+  jmp result
+bad: lda #0
+result: inx
+  inx
+  inx
+  inx
+  inx
+  inx
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE REST-PLACE-AT ( slot col row -- ok )
+  lda 1,x
+  ora 3,x
+  ora 5,x
+  bne bad
+  lda 4,x
+  cmp #64
+  bcs bad
+  stx XS
+  lda 0,x
+  sta CELLY
+  lda 2,x
+  sta CELLX
+  lda 4,x
+  tax
+  jsr SELECT_DATA
+  ldy OTYPE,x
+  lda $D700,y
+  sta NEWLOOK
+  jsr REST_PLACE_LOOK
+  lda #0
+  sbc #0
+  eor #$FF
+  ldx XS
+  jmp result
+bad: lda #0
+result: inx
+  inx
+  inx
+  inx
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE REST-PLACE ( slot -- ok ) \ use the cell containing the object's origin.
+  lda 1,x
+  bne bad
+  lda 0,x
+  cmp #64
+  bcs bad
+  stx XS
+  tax
+  jsr SELECT_DATA
+  ldy OTYPE,x
+  lda $D700,y
+  sta NEWLOOK
+  lda OXL,x
+  ldy OXH,x
+  jsr PIXEL_CELL
+  sta CELLX
+  lda OYL,x
+  ldy OYH,x
+  jsr PIXEL_CELL
+  sta CELLY
+  jsr REST_PLACE_LOOK
+  lda #0
+  sbc #0
+  eor #$FF
+  ldx XS
+  jmp result
+bad: lda #0
+result: sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE REST-REMOVE ( slot -- ok )
+  lda 1,x
+  bne bad
+  lda 0,x
+  cmp #64
+  bcs bad
+  stx XS
+  tax
+  jsr REST_REMOVE_SLOT
+  lda #0
+  sbc #0
+  eor #$FF
+  ldx XS
+  jmp result
+bad: lda #0
+result: sta 0,x
+  sta 1,x
+  rts
+END-CODE
+: OBJECT-TRY-FREE ( slot -- ok )
+  DUP REST-REMOVE IF OBJECT-AT 0 SWAP C! -1 ELSE DROP 0 THEN ;
+: OBJECT-FREE ( slot -- ) OBJECT-TRY-FREE DROP ;
+
 CODE WAKE_REST \ current dirty coordinates are still queued; invalidate affected support.
   lda QCOUNT
+  ora REST_PENDING
   beq done
+  lda #0
+  sta REST_PENDING
   ldx #0
 loop: lda OTYPE,x
   beq next
@@ -739,6 +995,11 @@ loop: lda OTYPE,x
   bne next
 item: lda OSTATUS,x
   and #1
+  beq next
+  lda OSTATUS,x
+  and #4
+  bne wake
+  lda QCOUNT
   beq next
   lda OYL,x
   clc
@@ -786,12 +1047,17 @@ skip: iny
   dec ILEFT
   bne cell
   beq next
-wake: lda OSTATUS,x
-  and #$FE
+wake: jsr REST_REMOVE_SLOT
+  bcc pending
+  lda OSTATUS,x
+  and #$FA
   sta OSTATUS,x
-  lda OFL,x
-  and #$FB
-  sta OFL,x
+  jmp next
+pending: lda OSTATUS,x
+  ora #4
+  sta OSTATUS,x
+  lda #1
+  sta REST_PENDING
 next: inx
   cpx #64
   bcc loop
@@ -803,18 +1069,11 @@ CODE WAKE-REST
   ldx XS
   rts
 END-CODE
-CODE WAKE-OBJECT ( slot -- )
-  ldy 0,x
-  lda OSTATUS,y
-  and #$FE
-  sta OSTATUS,y
-  lda OFL,y
-  and #$FB
-  sta OFL,y
-  inx
-  inx
-  rts
-END-CODE
+: WAKE-OBJECT? ( slot -- ok )
+  DUP REST-REMOVE IF
+    OSTATUS + DUP C@ FA AND SWAP C! -1
+  ELSE DROP 0 THEN ;
+: WAKE-OBJECT ( slot -- ) WAKE-OBJECT? DROP ;
 
 
 CODE BENCH_CREATURE \ target workload: about 900 cycles INCLUDING dummy motion.
@@ -828,6 +1087,7 @@ loop: dey
 done: rts
 waits: .byte 137 113 93
 END-CODE
+
 
 CODE STEP_OBJECTS
   jsr VIEW_BOUNDS
@@ -875,6 +1135,7 @@ CODE WAKE-OBJECTS
 END-CODE
 CODE MOVE-OBJECTS
   stx XS
+  jsr SELECT_DATA
   jsr STEP_OBJECTS
   ldx XS
   rts
