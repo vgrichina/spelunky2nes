@@ -8,7 +8,7 @@
 //   echo pulse2 mmc2 3 0.37 2                   repeats a voice in another one where that rests: steps later, strength, times
 //   bar 4                                       then a line for each voice that plays, 16 steps:
 //   pulse2  F#5  --  .  ..                      a note begins, goes on, silence; F#5:8 is as loud as 8
-//   drums   K . . . S KS H ...                  K: kick, S: snare, KS: both at once, H: hi-hat. S and H are noise, for which effects go first
+//   drums   K . . . S KS H ...                  K: kick, S: snare, s: soft snare, KS, Ks: both at once, H: hi-hat. S, s and H are noise, for which effects go first
 //   kick tri                                    before the bars: the kick is tri (a falling thump), noise, or both. With a snare it leaves the noise to it
 // The bytes: build/sound-work/SONG-FORMAT.md, sounds/FORMAT.md.
 const fs = require('node:fs'), path = require('node:path');
@@ -17,7 +17,7 @@ const { midiOf } = require('./music-lib');
 const HZ = 1789772.7272, FRAME = 29780.5, FPS = HZ / FRAME;
 const VOICES = ['mmc1', 'mmc2', 'tri', 'pulse2'], BASE = [0x5000, 0x5004, 0x4008, 0x4004], REST = 63, HEAD = 78;
 const VRUN = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32, 48, 64, 128], BRUN = [1, 2, 3, 4, 8, 16, 48, 128];
-const DRUM = { kick: 1, snare: 2, hat: 3 }, THUMP = [57, 50, 46, 44, 42, 40, 39, 38, 37, 36];       // the triangle's pitch in the frames of a thump
+const DRUM = { kick: 1, snare: 2, hat: 3, soft: 4 }, THUMP = [57, 50, 46, 44, 42, 40, 39, 38, 37, 36];       // the triangle's pitch in the frames of a thump
 const DUTY = { 12: 0, 25: 1, 50: 2, 75: 3 };
 
 // ---- text -> what each voice does in each frame
@@ -35,7 +35,7 @@ function parse(text, name = 'song') {
     else if (VOICES.includes(f[0]) || f[0] === 'drums') {
       if (!bar || f.length !== 17 || bar[f[0]]) bad('expected 16 steps, once a bar');
       bar[f[0]] = f.slice(1).map(t => {
-        if (t === '.' || t === '--') return t; if (f[0] === 'drums') return /^(K|S|H|KS)$/.test(t) ? t : bad('drums are K, S, KS and H');
+        if (t === '.' || t === '--') return t; if (f[0] === 'drums') return /^(K|S|s|H|KS|Ks)$/.test(t) ? t : bad('drums are K, S, s, KS, Ks and H');
         const [n, v] = t.split(':'); if (v !== undefined && !(+v > 0 && +v < 16)) bad('loudness is 1 to 15'); return { p: midiOf(n), v: v && +v };
       });
     } else bad('what is ' + f[0] + '?');
@@ -70,7 +70,7 @@ function arrange(song) {                            // -> { frames, loop, tracks
   });
   const drums = song.bars.some(b => b.drums) ? new Uint8Array(frames) : null;      // what begins in each frame
   song.bars.forEach((b, i) => (b.drums || []).forEach((t, k) => {
-    if (t === '.' || t === '--') return; const a = at(i * 16 + k), kick = t[0] === 'K'; drums[a] = t.endsWith('S') ? DRUM.snare : t === 'H' ? DRUM.hat : song.kick === 'tri' ? 0 : DRUM.kick;
+    if (t === '.' || t === '--') return; const a = at(i * 16 + k), kick = t[0] === 'K'; drums[a] = t.endsWith('S') ? DRUM.snare : t.endsWith('s') ? DRUM.soft : t === 'H' ? DRUM.hat : song.kick === 'tri' ? 0 : DRUM.kick;
     if (!kick || song.kick === 'noise') return; const tri = tracks[2], free = !tri[a];
     for (let f = 0; f < (free ? THUMP.length : 2) && a + f < frames; f++) { if (free && tri[a + f]) break; tri[a + f] = { p: THUMP[f], d: 0, v: 15, start: !f }; }
   }));
