@@ -11,12 +11,14 @@ node forth/tools/test-art.js "$OUT" --stress
 node compiler/sound-bank.js build/sound/effects.bin "$OUT" build/sound
 cp "$OUT/stress-data.bin" "$OUT/test-data.bin"
 node reference/hero-tables.js "$OUT/hero-tables.fth" "$OUT/test-data.bin"
-# Build the committed creature dispatcher in its ordinary switchable bank.
+# Keep the normal benchmark on the committed hero and creature dispatchers.
 if [ "$#" -gt 0 ] && [ "$1" = --work ]; then
+  cp "$F/hero.fth" "$SRC/hero.fth"
   cp "$F/mobs.fth" "$SRC/mobs.fth"
   cp "$F/mobs-call.fth" "$SRC/mobs-call.fth"
   cp compiler/mobs-tables.js "$SRC/mobs-tables.js"
 else
+  git show HEAD:forth/forth/hero.fth > "$SRC/hero.fth"
   git show HEAD:forth/forth/mobs.fth > "$SRC/mobs.fth"
   git show HEAD:forth/forth/mobs-call.fth > "$SRC/mobs-call.fth"
   git show HEAD:compiler/mobs-tables.js > "$SRC/mobs-tables.js"
@@ -28,7 +30,7 @@ const source=fs.readFileSync(process.argv[2],'utf8'),out=process.argv[3],m=new M
 m.filename=file;m.paths=Module._nodeModulePaths(path.dirname(file));
 process.argv=[process.execPath,file,out];m._compile(source,file);
 NODE
-{ echo HEX; grep -E '^[0-9A-F]+ CONSTANT H_' "$F/hero.fth"; } > "$OUT/hero-names.fth"
+{ echo HEX; grep -E '^[0-9A-F]+ CONSTANT H_' "$SRC/hero.fth"; } > "$OUT/hero-names.fth"
 echo ": MAIN HOME MOBS_INIT MOBS_STEP ;" > "$OUT/mobs-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/mobs-tables.fth" --bank "$SRC/mobs.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs.img" \
   "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$OUT/hero-names.fth" "$OUT/mobs-tables.fth" "$SRC/mobs.fth" "$OUT/mobs-main.fth"
@@ -89,7 +91,7 @@ node forth/tools/cross.js --release --bank "$OUT/bank-helpers.fth" --bank "$SRC/
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/motion.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$OUT/bank-helpers.fth" "$SRC/collide.fth" "$F/objects.fth" "$SRC/items.fth" "$OUT/bank-main.fth"
 node forth/tools/cross.js --release --high "$F/sound.fth" --high "$F/music.fth" --top "$F/objects.fth" --high "$F/mixed-demo.fth" \
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mixed.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/items.fth" "$F/draw.fth" \
-  "$OUT/hero-tables.fth" "$F/hero.fth" "$F/sound.fth" "$F/music.fth" "$SRC/mobs-call.fth" "$F/test-hud.fth" "$F/mixed-demo.fth"
+  "$OUT/hero-tables.fth" "$SRC/hero.fth" "$F/sound.fth" "$F/music.fth" "$SRC/mobs-call.fth" "$F/test-hud.fth" "$F/mixed-demo.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),p=process.argv[2],K=8192;
 function sym(name){return Object.fromEntries(fs.readFileSync(p+'/'+name+'.sym','utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));}

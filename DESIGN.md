@@ -309,5 +309,4 @@ Decided 2026-12-22: mines first; publish in full.
 | a blast breaks at most 4 cells a step, two blasts work at once, further ones wait their turn | a chain of blasts took up to 109,907 cycles, a step has 59,560; now 25,263 at most |
 | a blast's reach grows in three stages instead of ten; at most 4 pieces of rubble appear a step | the same |
 | light moves in steps of 8 pixels and may trail a falling hero a little (in work) | exact circles cost up to 60,308 cycles a step |
-| after a late step, creatures more than 8 blocks away think every second step (in work) | keeps the game from slowing down |
 | on European (PAL) consoles the game runs a sixth slower; emulators run it at full speed | those consoles draw 50 pictures a second, not 60; to be improved if somebody needs it |
