@@ -137,6 +137,8 @@ function jobs(quick, cwd, mesen) {
   add('game-build',[sh('forth/game.sh','--work')],{deps:['gen-build','sound-build','art'],locks:['gen-build']});
   add('sound-rom',[sh('forth/sound.sh')],{deps:['sound-build']});
   add('mixed',[sh('forth/mixed.sh','--work'),js('player/test/mixed.js','--work')],{deps:['sound-build','art'],locks:buildLock,budgetKey:'mixed-late',metric:m(/(\d+) late pictures/,'late pictures'),timeout:100});
+  add('mixed-windows',[sh('forth/mixed.sh','--work','--windows'),js('player/test/mixed.js','--work','--windows')],{deps:['sound-build','art'],locks:buildLock,budgetKey:'mixed-late',metric:m(/(\d+) late pictures/,'late pictures'),timeout:100});
+  add('windows',[sh('forth/window-test.sh'),js('player/test/windows.js')],{deps:['art'],locks:buildLock,metric:m(/pixels:\s*(\d+)/,'pixels'),timeout:90});
   add('items',[sh('forth/items.sh'),js('player/test/items.js')],{locks:buildLock,timeout:90,metric:m(/(\d+) motion steps/,'motion steps')});
   add('mobs-build',[verify('mobs-build')],{deps:['art'],locks:buildLock,timeout:70});
   add('item-game',[sh('forth/item-game.sh'),env({H8_STEPS:'300',H8_OFFSET:'0'},js('player/test/item-game.js','--directed','--random',8))],
@@ -167,6 +169,7 @@ function jobs(quick, cwd, mesen) {
   heroCommands.push(js('player/test/hero.js',quick?1:20));
   add('hero',heroCommands,
     {deps:['hero-build','art'],metric:heroMetric,timeout:100});
+  add('hero-gear',[js('player/test/hero.js','--gear',20)],{deps:['hero-build','art'],metric:text=>metric(maximum(text,/^Gear .* peak (\d+)$/gm),'gear cycles'),timeout:100});
   add('hero-page',[js('reference/hero-play.js'),js('reference/hero-play-test.js')],{deps:['art'],metric:m(/length:\s*(\d+)/,'replay steps')});
   add('gen-page',[js('reference/gen-page.js')],{deps:['art']});
   // Even the quick tour must sample enough music events to satisfy the game's
