@@ -326,6 +326,12 @@ angry: lda IG_ANGRY
   bne cost
   ldy #0
   sty SHOP_BEST          \ is there a bomb? SHOP_END asks
+  lda IG_LADY            \ the damsel for sale is an oItem too
+  beq loop
+  lda #IT_DAMSEL
+  jsr SHOP_FIND
+  ldy #0
+  bcs look
 loop: cpy IG_COUNT
   bcs cost
   ldx IG_ORDER,y
@@ -352,8 +358,8 @@ look: sty SHOP_SP+1
   cmp #0
   beq next
   lda OTYPE,x
-  cmp #IT_DICE
-  beq mind
+  cmp #IT_PASTE          \ dice and the damsel are below
+  bcc mind
   lda #0
   sta OANIM,x
 mind: lda #10
@@ -361,7 +367,7 @@ mind: lda #10
   lda IG_ANGRY
   bne cost
 next: ldy SHOP_SP+1
-  bne loop
+  jmp loop
 bomb: cmp #IT_BOMB
   bne loop
   sta SHOP_BEST

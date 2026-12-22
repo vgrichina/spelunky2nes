@@ -632,10 +632,10 @@ function createWorld(level=1,seed=1,options={}){
         world.stats.itemsStolen++;acquire(o);anger(h,SAY.thief);
     }
     // oItem.gml:58-80, oDice.gml:25-32: a thing for sale that is outside, also in his hands, 4 pixels before him: no longer for sale,
-    // but it does not become part of his equipment. A die outside always makes the shopkeeper angry. With the places of the step before.
+    // but it does not become part of his equipment. The damsel too: her parent is oItem and she inherits its step (oDamsel.gml:1, 52-53). A die outside always makes the shopkeeper angry. With the places of the step before.
     function goneOut(){
         for(const o of objects){
-            if(o.dead||o.type==='damsel'||!(o.cost&&o.forSale||o.type==='dice')||shopAt(o.x,o.y)||!awake(o))continue;
+            if(o.dead||!(o.cost&&o.forSale||o.type==='dice')||shopAt(o.x,o.y)||!awake(o))continue;
             if(o.cost){world.stats.itemsStolen++;o.cost=0;o.forSale=false;}
             anger(o,SAY.thief);
         }

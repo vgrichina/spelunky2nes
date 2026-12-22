@@ -20,7 +20,7 @@ CODE GONE \ X = slot without a creature that had a picture: it was killed
   bcs full
   sta KILLS,y
 full: rts
-kind: .byte 1 1 0 0 0 2 2 2 $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF 3 3 3 3 $FF $FF $FF $FF $FF
+kind: .byte 1 1 0 0 0 2 2 2 $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF 3 3 3 3 3 3 $FF $FF $FF $FF $FF
 END-CODE
 CODE HIT_GONE \ after CREATURE_HIT: X = the slot
   lda OTYPE,x

@@ -272,7 +272,7 @@ function shopRun(label,data,seed,level,setup,pads,steps=typeof pads==='function'
     setup?.(w);for(const o of w.objects)if(C.has(o.type)){o.mock=true;if(o.type==='shopkeeper')o.style||=1;}
     w.shopTest=true;const n=fresh();init(n,w,data);const from=itemCycles.length;
     for(let i=0;i<steps;i++){
-        const p=typeof pads==='function'?pads(i,w,n):pads[i];if(p===null)break;w.step(p);
+        const p=typeof pads==='function'?pads(i,w,n):pads[i];if(p===null)break;w.step(p);if(w.exited)break;   // through the exit: that is the game's code, not the items'
         const c=command(n,2,p);cycles.push(c);itemCycles.push(c-trapCycles);
         if(process.env.TRACE)console.log(i,p,c,w.hero.x,w.hero.y,w.hero.state,w.hero.stunned,w.held?.type,w.money,w.say,process.env.TRACE!=='1'?JSON.stringify(w.objects.filter(o=>o.type===process.env.TRACE).map(o=>[o.x,o.y,o.vx,o.vy,o.fuse,o.held,o.status,o.attachedId])):'');
         for(const o of w.objects)if(o.blownOff){o.blownOff=false;if(word(n,'IG_HELD')===o.slot){put(n,'IG_HELD',65535);write(n,M.cost,0);}}
@@ -413,6 +413,10 @@ if(process.argv.includes('--directed')){
     const wall=fixture();wall.kind[8*wall.cols+8]=KIND.brick;wall.kind[9*wall.cols+8]=KIND.brick;
     run('arrow sticks in wall',wall,123,1,w=>w.spawn('arrow',108,140,{vx:F(8)}),hold(45));
     run('unfired arrow pickup',fixture(),123,1,w=>w.spawn('arrow',44,156),[DOWN|B,0,B,...hold(45)]);
+    for(const type of ['rock','jar','skull','chest','lockedChest','crate','flareCrate','dice','bombBag','bombBox','ropePile','goldBars','rubyBig'])for(const side of [-1,1]){ // the box of a thing is not always around its middle
+        const d=fixture();d.kind[8*d.cols+(side<0?10:3)]=side<0?KIND.arrowLeft:KIND.arrowRight;
+        for(let y=112;y<=152;y+=2)run('trap sees '+type+' '+side+' at '+y,d,9,1,w=>{w.hero.x=200;w.hero.y=152;w.spawn(type,side<0?128:88,y,{vx:side*200,vy:-40,...(type==='dice'?{die:3}:{})});},hold(3));
+    }
     const trap=fixture();trap.kind[9*trap.cols+8]=KIND.arrowLeft;
     run('real left trap and arrow',trap,123,1,null,hold(70,RIGHT));
     const loaded=fixture();loaded.kind[8*loaded.cols+10]=KIND.arrowLeft;
@@ -625,6 +629,12 @@ if(process.argv.includes('--shop')){
     for(let x=20;x<100;x+=3)test('kiss from '+x,store([keeper(7,8),T('damsel',3)]),24,1,w=>{stand(w,x);w.money=9000;},[SELECT,0]);
     took(test('damsel carried out',store([keeper(7,3),T('damsel',9)]),25,1,w=>{stand(w,150);w.money=100;},[DOWN|B,0,...hold(50,RIGHT),B,...hold(5)]),w=>assert.equal(w.thiefLevel,2));
     took(test('damsel bought and carried out',store([keeper(7,3),T('damsel',9)]),25,1,w=>{stand(w,150);w.money=20000;},[DOWN|B,0,SELECT,0,...hold(50,RIGHT),B,...hold(5),DOWN|B,0]),w=>assert.equal(w.thiefLevel,0));
+    for(const facing of [1,-1])for(const x of [168,170,172,174]){ // she is 4 pixels ahead of him: outside while he is still in the shop
+        const out=x+4*facing>175;took(test('damsel held at the door '+x+' '+facing,store([keeper(7,3),T('damsel',9)]),25,1,w=>{stand(w,x);w.money=100;const d=w.objects.find(o=>o.type==='damsel');d.held=true;w.held=d;d.x=x+4*facing;d.y=152;w.hero.facing=facing;},hold(4)),w=>assert.equal(w.thiefLevel,out?2:0));
+    }
+    took(test('damsel outside, by herself',store([keeper(7,3),T('damsel',9)]),25,1,w=>{stand(w,60);const d=w.objects.find(o=>o.type==='damsel');d.x=200;},hold(3)),w=>assert.equal(w.thiefLevel,2));
+    took(test('damsel outside, nobody sees it',store([keeper(7,3),T('damsel',9)]),25,1,w=>{stand(w,60);const d=w.objects.find(o=>o.type==='damsel');d.x=600;},hold(3)),w=>assert.equal(w.thiefLevel,0));
+    took(test('thrown out beside the damsel',store([keeper(7,3),T('mitt',9),T('damsel',5)]),25,1,w=>stand(w,w.objects.find(o=>o.type==='mitt').x),[DOWN|B,0,RIGHT,RIGHT|B,...hold(60)]),w=>assert.equal(w.thiefLevel,2));
     test('damsel thrown out',store([keeper(7,3),T('damsel',9)]),25,1,w=>stand(w,150),[DOWN|B,0,RIGHT,RIGHT|B,...hold(20)]);
     // bodies and the damsel among things
     const lying=(w,type,x,status,hp=1,y=144)=>w.spawn(type,x,y,{status,hp,counter:200});

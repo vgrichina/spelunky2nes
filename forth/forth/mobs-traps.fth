@@ -311,7 +311,7 @@ t:
   sta TR1
   rts
 END-CODE
-CODE TITEM \ slot X, a thing of the items' code: OWIDTH x OHEIGHT around its middle
+CODE TITEM \ slot X, a thing of the items' code: OWIDTH x OHEIGHT, most of them around their middle
   lda OWIDTH,x
   lsr a
   sta TU
@@ -327,9 +327,20 @@ CODE TITEM \ slot X, a thing of the items' code: OWIDTH x OHEIGHT around its mid
   lda OXH,x
   adc #0
   sta TB+1
+  ldy #6               \ how much of it is above its middle: IG_PROFILE_OFFSET of the items
+off: lda low,y
+  cmp OTYPE,x
+  beq odd
+  dey
+  bpl off
   lda OHEIGHT,x
   lsr a
-  sta TU
+  bpl up
+odd: lda #0
+  cpy #4
+  bcc up
+  lda #2
+up: sta TU
   sec
   lda OYL,x
   sbc TU
@@ -360,6 +371,7 @@ b: lsr a
   ora MSIXTEEN,y
   sta TR1
   rts
+low: .byte $0C $1D $0B $37 $20 $1F $0D \ chest, dice, crate, flare crate: 0; bomb bag, bomb box, locked chest: 2
 END-CODE
 CODE TTHING \ slot X: does it set off a trap? X stays
   lda OVXL,x
