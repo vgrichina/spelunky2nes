@@ -4,7 +4,9 @@ local function run()
   local function read(p)
     local f=assert(io.open(root.."/"..p,"rb"));local s=f:read("a");f:close();return s
   end
-  local dir="build/engine/forth/"
+  local dir=(os.getenv("STEP_DIR") or "build/engine/forth").."/"
+  local expectedRegion=tonumber(os.getenv("EXPECT_REGION") or "")
+  local palBorders=os.getenv("EXPECT_BORDER")=="1"
   local suffix=os.getenv("STEP_SUFFIX") or ""
   local data=read(dir.."stress"..suffix.."-data.bin")
   local chr=read(dir.."stress"..suffix..".chr")
@@ -23,11 +25,13 @@ local function run()
     return (byte(rgb,c*3)<<16)|(byte(rgb,c*3+1)<<8)|byte(rgb,c*3+2)
   end
   local n,ready=0,false
+  local firstSteps,done
   local prevx,prevy,previousMoved
   local function guarded(fn)
     return function(...)
+      if done then return end
       local ok,err=pcall(fn,...)
-      if not ok then print(err);emu.stop(3) end
+      if not ok then done=true;print(err);emu.stop(3) end
     end
   end
   emu.addEventCallback(guarded(function()
@@ -37,6 +41,8 @@ local function run()
   emu.addEventCallback(guarded(function()
     if not ready and ram(sym.FRAMES)==0 then return end
     ready=true;n=n+1
+    if expectedRegion then assert(emu.read(assert(sym.REGION),emu.memType.nesDebug)==expectedRegion,"wrong detected region") end
+    firstSteps=firstSteps or word(sym.STEPS)
     local cx,cy=word(sym.DISPX),word(sym.DISPY)
     if prevx then
       local moved=cx~=prevx or cy~=prevy
@@ -82,11 +88,16 @@ local function run()
             end
           end
         end end
+        if palBorders and (y==0 or x<2 or x>=254) then want=0 end
         local got=pixels[y*256+x+1]&0xffffff
         if got~=want then error(string.format("frame %d camera %d,%d pixel %d,%d: %06x != %06x",n,cx,cy,x,y,got,want)) end
       end
     end
-    if n==180 then print("180 atomic pictures, 11059200 pixels matched");emu.stop(0) end
+    if n==180 then
+      local steps=(word(sym.STEPS)-firstSteps)&0xffff
+      if expectedRegion and suffix=="" then assert(steps>=88 and steps<=90,"two-picture cadence changed") end
+      done=true;print(string.format("180 atomic pictures, 11059200 pixels matched, %d logic steps",steps));emu.stop(0)
+    end
   end),emu.eventType.endFrame)
 end
 local ok,err=pcall(run)

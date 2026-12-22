@@ -5,6 +5,9 @@ const assert=require('node:assert/strict'), fs=require('node:fs');
 const createNes=require('../nes');
 const file=process.argv[2]||'build/levels/game/game.nes', count=+(process.argv[3]||200), first=+(process.argv[4]||1);
 const rom=fs.readFileSync(file), sym=Object.fromEntries(fs.readFileSync(file.replace(/\.nes$/,'.sym'),'utf8').trim().split('\n').map(line=>[line.slice(5),parseInt(line,16)]));
+const expectedRegion=process.env.EXPECT_REGION==null?undefined:+process.env.EXPECT_REGION;
+const playPictures=expectedRegion?250:300;
+function checkRegion(n){if(expectedRegion!=null){assert.ok(sym.REGION,'missing region symbol');assert.equal(n.prgRam[sym.REGION-0x6000],expectedRegion,'detected region');}}
 const word=(m,a)=>m[a]|m[a+1]<<8;
 function value(n,name){const addr=sym[name];assert(Number.isInteger(addr),name);return addr<0x2000?word(n.ram,addr):word(n.prgRam,addr-0x6000);}
 const stats={power:0,reset:0,cpuOnly:0,frames:0,logic:0,loaded:0,phase:[0,0,0],minLogic:Infinity,maxLogic:0};
@@ -15,6 +18,7 @@ function title(seed){
   n.pad=0;waiting=false;
   for(let frame=0;!waiting&&frame<500;frame++)expectFrame('title '+seed);
   assert(waiting,'no start screen, seed '+seed+' PC '+n.state.pc.toString(16));
+  checkRegion(n);
   // Allow the release edge to reach the menu, then intentionally press START.
   for(let i=0;i<3;i++)expectFrame('title dwell');
   const before=plays;
@@ -37,7 +41,7 @@ function play(seed,frames){
     if(process.argv.includes('--pads'))n.pad=[3,12,15,0,0x8f][Math.floor(i/30)%5];
     expectFrame('play '+seed+' frame '+i);
   }
-  n.pad=0;const logic=plays-before;
+  n.pad=0;checkRegion(n);const logic=plays-before;
   assert(logic>Math.floor(frames/10),'game stopped, seed '+seed+' logic '+logic);
   stats.frames+=frames;stats.logic+=logic;stats.minLogic=Math.min(stats.minLogic,logic);stats.maxLogic=Math.max(stats.maxLogic,logic);
 }
@@ -50,11 +54,11 @@ for(let seed=first;seed<first+count;seed++){
     if(pc===sym['PLAY-STEP'])plays++;
   }});
   title(seed);stats.power++;
-  play(seed,300);
+  play(seed,playPictures);
   if(seed%10===0){
     // Reset with live RAM and cartridge registers, rather than constructing a new console.
     const cpuOnly=seed%20===0;n.reset({cpuOnly});stats.reset++;if(cpuOnly)stats.cpuOnly++;
-    title(seed+' reset');play(seed+' reset',300);
+    title(seed+' reset');play(seed+' reset',playPictures);
   }
   if(audit)audits.push({seed,...audit.summary()});
   if(seed%20===0)console.log('progress',seed,JSON.stringify(stats));

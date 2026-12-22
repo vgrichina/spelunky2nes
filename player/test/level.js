@@ -12,6 +12,7 @@ const sym = Object.fromEntries(fs.readFileSync(path.join(dir, 'level.sym'), 'utf
 const audit=process.argv.includes('--raster')?require('./raster-audit').rasterAudit(sym):null;
 let drawnLook;
 const powerSeed=process.env.POWER_SEED==null?undefined:+process.env.POWER_SEED;
+const expectedRegion=process.env.EXPECT_REGION==null?undefined:+process.env.EXPECT_REGION;
 const poisonOam=process.env.POISON_OAM==='1';
 let poisoned=false;
 const nes = createNes(rom, { powerOnSeed:powerSeed,watch:[...(audit?.watch||[]),...(poisonOam?[sym.NMI]:[])],writes:audit?.writes,ppuPhase:process.env.RASTER_PHASE==null?undefined:+process.env.RASTER_PHASE,onExec(pc){
@@ -44,6 +45,7 @@ function reference(x, y, cx, cy) {
 }
 let checked = 0, frames = 0, moved = 0, lastX = 0, lastY = 0;
 function compare() {
+  if(expectedRegion!=null){assert.ok(sym.REGION,'region symbol');assert.equal(nes.prgRam[sym.REGION-0x6000],expectedRegion,'detected region');}
   const cx = word('DISPX'), cy = word('DISPY');
   assert(Math.abs(cx-lastX) <= 8 && Math.abs(cy-lastY) <= 8);
   moved += +(cx !== lastX || cy !== lastY); lastX=cx;lastY=cy;

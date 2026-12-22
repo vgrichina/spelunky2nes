@@ -40,8 +40,8 @@ A9 00 8D 5113                 # F029  PRG-RAM bank 0 at 6000
 4C F2C2                       # F040  clear internal RAM before waiting for the PPU
 2C 2002                       # F043  wait1: bit 2002
 10 FB                         # F046  bpl wait1
-2C 2002                       # F048  wait2: bit 2002
-10 FB                         # F04B  bpl wait2: the PPU is warm now
+4C F2E6                       # F048  count the second fresh vblank interval
+EA EA                         # F04B  padding
 A2 80                         # F04D  ldx #80: empty data stack
 AD 8002                       # F04F  lda 8002: the image's start word
 85 F0                         # F052  sta IP
@@ -159,4 +159,33 @@ A9 F0 48 A9 FF 48 6C 00F0                               # F2B9  push F0FF, EXIT 
 95 00 9D 0100 9D 0200 9D 0300 9D 0400 9D 0500 9D 0600 9D 0700 # F2C6  clear all eight pages
 E8 D0 E6                      # F2DD  inx; bne F2C6
 2C 2002 4C F043               # F2E0  clear vblank flag; wait for PPU warmup
-                              # F2E6  end
+# Count the next vblank interval while the PPU remains off. Most iterations
+# are 12 clocks (13 at low-byte wrap). The count's high byte is 9 for NTSC,
+# 10 for PAL and 11 for Dendy. A suppressed PPUSTATUS edge gives a count
+# outside those buckets, so repeat once. Store one byte in PRG-RAM: it
+# survives COLD, the application's CLEAR-RAM and the level generator.
+A9 02                          # F2E6  lda #2
+85 F4                          # F2E8  sta $F4
+A2 00                          # F2EA  again: ldx #0
+A0 00                          # F2EC  ldy #0
+E8                             # F2EE  measure: inx
+D0 01                          # F2EF  bne sample
+C8                             # F2F1  iny
+2C 02 20                       # F2F2  sample: bit $2002
+10 F7                          # F2F5  bpl measure
+C0 09                          # F2F7  cpy #9
+F0 0C                          # F2F9  beq ntsc
+C0 0A                          # F2FB  cpy #10
+F0 0C                          # F2FD  beq pal
+C0 0B                          # F2FF  cpy #11
+F0 0C                          # F301  beq dendy
+C6 F4                          # F303  dec $F4
+D0 E3                          # F305  bne again
+A9 00                          # F307  ntsc: lda #0
+F0 06                          # F309  beq save
+A9 80                          # F30B  pal: lda #$80
+D0 02                          # F30D  bne save
+A9 02                          # F30F  dendy: lda #2
+8D 7F 7E                       # F311  save: sta $7E7F
+4C 4D F0                       # F314  jmp $F04D
+                               # F317  end

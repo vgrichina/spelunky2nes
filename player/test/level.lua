@@ -10,6 +10,8 @@ end
 local dir=os.getenv("LEVEL_DIR") or "build/engine/forth"
 local sym={}
 for a,n in read(dir.."/level.sym"):gmatch("(%x+) ([^\r\n]+)") do sym[n]=tonumber(a,16) end
+local expectedRegion=tonumber(os.getenv("EXPECT_REGION") or "")
+local palBorders=os.getenv("EXPECT_BORDER")=="1"
 local chr = read(dir.."/test.chr")
 local data = read(dir.."/test-data.bin")
 local rgb = read(dir.."/nes-colours.bin")
@@ -23,6 +25,7 @@ end
 local look = {}
 for i=0,42*34-1 do look[i]=byte(data,0xc00+i) end
 local function expected(x,y,cx,cy)
+  if palBorders and (y==0 or x<2 or x>=254) then return 0 end
   if y < 24 then
     local tile = 0
     if y >= 8 and y < 16 and x >= 32 and x < 112 then tile = ("NES ENGINE"):byte(((x-32) >> 3)+1) end
@@ -62,6 +65,7 @@ local function rnd(k) seed=(seed*1664525+1013904223)&0xffffffff;return seed%k en
 emu.addEventCallback(guarded(function()
   if not ready and ram(sym.FRAMES)==0 then return end
   ready=true
+  if expectedRegion then assert(emu.read(assert(sym.REGION),emu.memType.nesDebug)==expectedRegion,"wrong detected region") end
   n=n+1
   local cx,cy=word(sym.DISPX),word(sym.DISPY)
   local pixels=emu.getScreenBuffer()

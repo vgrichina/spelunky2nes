@@ -116,6 +116,7 @@ VARIABLE LOADMASK
 VARIABLE TICKS
 64A CONSTANT GRID_EPOCH \ word, cache generation for direct terrain edits
 6CE CONSTANT MAPPER_BANK  \ shared with the sound bank shadow
+7E7F CONSTANT REGION      \ reset: 0 NTSC, $80 PAL, 2 Dendy
 
 CODE MOD30 \ A -> A modulo 30
 loop: cmp #30
@@ -1252,10 +1253,12 @@ CODE IRQ
   sta $2006
   lda IRQY
   sta $2005
-  ldx #4
+  ldx #3
+  bit REGION
+  bmi pal_top
+  nop             \ the NTSC/Dendy wait remains 24 cycles
 wait: dex
   bne wait
-  bit TEMP       \ compensate for the PPUMASK write in the split timing
   lda IRQX
   sta $2005
   lda IRQLO
@@ -1268,7 +1271,15 @@ wait: dex
   lda #230
   sta $5203
   jmp done
-bottom: ldx #13
+pal_top: ldx #1   \ PAL split is six CPU cycles earlier
+  jmp wait
+pal_bottom: ldx #8 \ PAL bottom mask is thirteen CPU cycles earlier
+  jmp waitb
+bottom: ldx #11
+  bit REGION
+  bmi pal_bottom
+  nop
+  nop             \ the NTSC/Dendy wait remains 66 cycles
 waitb: dex
   bne waitb
   lda #$14
@@ -1476,9 +1487,11 @@ preserve: lda STARTED
 hide: sta OAM,y
   iny
   bne hide
+  bit REGION
+  bmi pal_blank   \ PAL OAM refresh forbids DMA during the long forced blank
   lda #2
   sta $4014
-  jsr SELECT_DATA
+pal_blank: jsr SELECT_DATA
   lda #$3F
   sta $2006
   lda #0

@@ -4,6 +4,11 @@ local file=assert(io.open(root.."/"..(os.getenv("POWER_SYM") or "build/levels/ga
 local sym={}
 for a,n in file:read("a"):gmatch("(%x+) ([^\r\n]+)") do sym[n]=tonumber(a,16) end
 file:close()
+local expectedRegion=tonumber(os.getenv("EXPECT_REGION") or "")
+local targetPictures=expectedRegion and expectedRegion~=0 and 250 or 300
+local function checkRegion()
+  if expectedRegion then assert(emu.read(assert(sym.REGION),emu.memType.nesDebug)==expectedRegion,"wrong detected region") end
+end
 local function ram(a) return emu.read(a,emu.memType.nesInternalRam) end
 local frame,plays,waited,playAt,base=0,0,nil,nil,nil
 local done=false
@@ -15,7 +20,7 @@ local function guarded(fn)
   end
 end
 emu.addMemoryCallback(guarded(function()
-  if ram(sym.MAPPER_BANK)==0x95 and not waited then waited=frame end
+  if ram(sym.MAPPER_BANK)==0x95 and not waited then checkRegion();waited=frame end
 end),emu.callbackType.exec,sym["WAIT-START"])
 emu.addMemoryCallback(guarded(function() plays=plays+1 end),emu.callbackType.exec,sym["PLAY-STEP"])
 emu.addEventCallback(guarded(function()
@@ -30,13 +35,14 @@ end),emu.eventType.inputPolled)
 emu.addEventCallback(guarded(function()
   frame=frame+1
   if not playAt and plays>0 and ram(sym.LOADING)==0 then playAt=frame;base=plays end
-  if playAt and frame-playAt>=300 then
+  if playAt and frame-playAt>=targetPictures then
+    checkRegion()
     assert(plays-base>30,"logic did not continue")
     local pixels=emu.getScreenBuffer()
     local varied=false
     for i=2,#pixels do if pixels[i]~=pixels[1] then varied=true;break end end
     assert(varied,"uniform screen after play")
-    done=true;print(string.format("PASS: boot and START, 300 pictures, %d logic steps",plays-base));emu.stop(0)
+    done=true;print(string.format("PASS: boot and START, %d pictures, %d logic steps",targetPictures,plays-base));emu.stop(0)
   end
   assert(frame<1300,"boot/play timed out")
 end),emu.eventType.endFrame)
