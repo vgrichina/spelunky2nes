@@ -5,6 +5,9 @@ HEX
 6910 CONSTANT LOOK
 7220 CONSTANT THINGS
 74A0 CONSTANT OBJECTS
+6906 CONSTANT OFFGRID_COUNT
+6907 CONSTANT OFFGRID_BITS
+638 CONSTANT SOLIDS_COUNT \ snapshot count set by BLOCKS-REBUILD
 90 CONSTANT CAMX
 92 CONSTANT CAMY
 94 CONSTANT READY
@@ -93,7 +96,7 @@ E5 CONSTANT QTILE
 1E BUFFER COLEX
 20 BUFFER ROWNT
 20 BUFFER ROWEX
-40 BUFFER QUEUE     \ up to 32 dirty cells, x and y
+40 BUFFER QUEUE     \ up to 32 dirty cells, col (bit 7 KIND changed), row
 40 BUFFER DIRTY     \ four cells, each up to four (address, tile, ExRAM) records
 VARIABLE PADMODE
 VARIABLE STARTED
@@ -111,6 +114,7 @@ VARIABLE NMIHOOK
 VARIABLE LOADING
 VARIABLE LOADMASK
 VARIABLE TICKS
+64A CONSTANT GRID_EPOCH \ word, cache generation for direct terrain edits
 6CE CONSTANT MAPPER_BANK  \ shared with the sound bank shadow
 
 CODE MOD30 \ A -> A modulo 30
@@ -854,9 +858,8 @@ CODE LOOK_PTR \ advance a KIND-plane address to its corresponding LOOK byte
   sta PTR+1
   rts
 END-CODE
-CODE QUEUE_CELL \ CELLX/CELLY, with space already checked
+CODE QUEUE_RECORD \ A column with optional KIND flag, CELLY
   ldy QTAIL
-  lda CELLX
   sta QUEUE,y
   iny
   lda CELLY
@@ -868,7 +871,18 @@ CODE QUEUE_CELL \ CELLX/CELLY, with space already checked
   inc QCOUNT
   rts
 END-CODE
+CODE QUEUE_CELL \ LOOK-only overlay edit
+  lda CELLX
+  jmp QUEUE_RECORD
+END-CODE
 
+CODE GRID_DIRTY \ Call after a direct KIND edit or replacement.
+  inc GRID_EPOCH
+  bne done
+  inc GRID_EPOCH+1
+done: rts
+END-CODE
+: GRID-DIRTY GRID_DIRTY ;
 CODE CHANGE-CELL ( kind look col row -- ok )
   lda 1,x
   ora 3,x
@@ -879,21 +893,26 @@ CODE CHANGE-CELL ( kind look col row -- ok )
   cmp #32
   bcs full
   lda 2,x
+  sta CELLX
   ldy 0,x
+  sty CELLY
   jsr CELL_PTR
   bcc full
-  lda 2,x
-  sta CELLX
-  lda 0,x
-  sta CELLY
   ldy #0
   lda 6,x
+  cmp (PTR),y
+  beq same_kind
   sta (PTR),y
-  jsr LOOK_PTR
+  inc GRID_EPOCH
+  bne changed
+  inc GRID_EPOCH+1
+changed: jsr LOOK_PTR
   lda 4,x
   sta (PTR),y
-  jsr QUEUE_CELL
-  lda #$FF
+  lda CELLX
+  ora #$80
+  jsr QUEUE_RECORD
+accepted: lda #$FF
   bne result
 full: lda #0
 result: inx
@@ -905,6 +924,12 @@ result: inx
   sta 0,x
   sta 1,x
   rts
+same_kind: jsr LOOK_PTR
+  lda 4,x
+  sta (PTR),y
+  lda CELLX
+  jsr QUEUE_RECORD
+  jmp accepted
 END-CODE
 CODE PREPARE_DIRTY
   stx XS
@@ -1386,6 +1411,7 @@ END-CODE
 CODE SETUP
   sei
   stx XS
+  jsr GRID_DIRTY
   lda LOADING
   bne preserve
   lda #0

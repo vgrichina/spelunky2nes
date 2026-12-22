@@ -11,102 +11,204 @@ VARIABLE ITEM_BOUNCE_MIN
 2 BUFFER ITEM_TOP_RATIO
 2 BUFFER ITEM_BOUNCE_RATIO
 2 BUFFER ITEM_FRICTION_RATIO
-VARIABLE ITEM_SLOT
-VARIABLE ITEM_CONTACT
-VARIABLE ITEM_VALUE
-VARIABLE ITEM_SIGN
-VARIABLE ITEM_DIVISOR
-3 BUFFER ITEM_PRODUCT
-VARIABLE ITEM_VX
-VARIABLE ITEM_VY
+\ Phase-local aliases of the drawing/dirty preparation scratch.
+EA CONSTANT ITEM_SLOT
+EB CONSTANT ITEM_CONTACT
+E1 CONSTANT ITEM_VALUE
+E3 CONSTANT ITEM_SIGN
+E4 CONSTANT ITEM_DIVISOR
+DB CONSTANT ITEM_PRODUCT
+EC CONSTANT ITEM_VX
+EE CONSTANT ITEM_VY
+D5 CONSTANT ITEM_DX
+D6 CONSTANT ITEM_DY
+D7 CONSTANT ITEM_HIT_X
+D8 CONSTANT ITEM_HIT_Y
+D9 CONSTANT ITEM_CLEAR_BITS
+\ Short sweeps keep the moving rectangle in tile-relative coordinates.
+DA CONSTANT ITEM_POS
+DC CONSTANT ITEM_CELL
+DE CONSTANT ITEM_SIZE
+E0 CONSTANT ITEM_END
+VARIABLE ITEM_CACHE_EPOCH
 
-\ Fractional speed period = round(256/f). A period of 256 is encoded as zero.
+
+\ Exact fractional clock: period = round(256/f). Split the period into
+\ a power of two (mask) and an odd divisor d. For unsigned t, t is divisible
+\ by d iff (t * inverse(d) mod 65536) <= floor(65535/d).
+\ These small tables are indexed by the distinct periods, not velocities.
 CODE ITEM_PERIOD
-  .byte 0 0 128 85 64 51 43 37 32 28 26 23 21 20 18 17
-  .byte 16 15 14 13 13 12 12 11 11 10 10 9 9 9 9 8
-  .byte 8 8 8 7 7 7 7 7 6 6 6 6 6 6 6 5
-  .byte 5 5 5 5 5 5 5 5 5 4 4 4 4 4 4 4
-  .byte 4 4 4 4 4 4 4 4 4 4 3 3 3 3 3 3
-  .byte 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3 3
-  .byte 3 3 3 3 3 3 3 2 2 2 2 2 2 2 2 2
+  .byte 0 30 29 28 27 26 25 24 23 22 21 20 19 18 17 16
+  .byte 15 14 13 12 12 11 11 10 10 9 9 8 8 8 8 7
+  .byte 7 7 7 6 6 6 6 6 5 5 5 5 5 5 5 4
+  .byte 4 4 4 4 4 4 4 4 4 3 3 3 3 3 3 3
+  .byte 3 3 3 3 3 3 3 3 3 3 2 2 2 2 2 2
   .byte 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
-  .byte 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
-  .byte 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2 2
-  .byte 2 2 2 2 2 2 2 2 2 2 2 1 1 1 1 1
+  .byte 2 2 2 2 2 2 2 1 1 1 1 1 1 1 1 1
   .byte 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
   .byte 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
   .byte 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-  .byte 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
-  .byte 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+  .byte 1 1 1 1 1 1 1 1 1 1 1 0 0 0 0 0
+  .byte 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  .byte 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  .byte 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  .byte 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
+  .byte 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0
 END-CODE
-CODE ITEM_PIXELS \ A,Y signed 8.8 -> A signed pixels; magnitude <= 127
-  sta ITEM_VALUE
-  sty ITEM_VALUE+1
-  sty ITEM_SIGN
-  cpy #0
-  bpl positive
-  sec
-  lda #0
-  sbc ITEM_VALUE
-  sta ITEM_VALUE
-  lda #0
-  sbc ITEM_VALUE+1
-  sta ITEM_VALUE+1
-positive: ldy ITEM_VALUE
-  beq whole
-  lda ITEM_PERIOD,y
-  bne modulo
-  lda ITEM_TIME
-  beq extra
-  bne whole
-modulo: cmp #1
-  beq extra
-  sta ITEM_DIVISOR
-  sec
-  sbc #1
-  and ITEM_DIVISOR
-  bne general_mod
-  lda ITEM_DIVISOR
-  sec
-  sbc #1
-  and ITEM_TIME
-  beq extra
-  bne whole
-general_mod: lda ITEM_TIME
-  sta ITEM_PRODUCT
-  lda ITEM_TIME+1
-  sta ITEM_PRODUCT+1
-  bne full_clock
-  lda ITEM_PRODUCT
-  sta ITEM_PRODUCT+1
-  ldy #8
-  bne clock_start
-full_clock: ldy #16
-clock_start: lda #0
-bit: asl ITEM_PRODUCT
-  rol ITEM_PRODUCT+1
-  rol a
-  cmp ITEM_DIVISOR
-  bcc next
-  sbc ITEM_DIVISOR
-next: dey
-  bne bit
+CODE ITEM_PERIOD_MASK
+  .byte 0 1 0 3 0 1 0 7 0 1 0 3 0 1 0 15
+  .byte 0 1 3 0 0 1 3 31 0 0 0 63 0 127 255
+END-CODE
+CODE ITEM_PERIOD_INV_LO
+  .byte 1 1 171 1 205 171 183 1 57 205 163 171 197 183 239 1
+  .byte 241 57 205 61 167 197 183 1 173 131 251 1 253 1 1
+END-CODE
+CODE ITEM_PERIOD_INV_HI
+  .byte 0 0 170 0 204 170 109 0 142 204 139 170 78 109 238 0
+  .byte 240 142 204 207 55 78 109 0 27 190 250 0 252 0 0
+END-CODE
+CODE ITEM_PERIOD_LIMIT_LO
+  .byte 255 255 85 255 51 85 146 255 113 51 69 85 177 146 17 255
+  .byte 15 113 51 48 33 177 146 255 235 244 5 255 3 255 255
+END-CODE
+CODE ITEM_PERIOD_LIMIT_HI
+  .byte 255 255 85 255 51 85 36 255 28 51 23 85 19 36 17 255
+  .byte 15 28 51 12 11 19 36 255 6 5 5 255 3 255 255
+END-CODE
+CODE ITEM_PIXELS \ A,Y signed 8.8 -> A signed pixels
   cmp #0
-  bne whole
-extra: inc ITEM_VALUE+1
-whole: lda ITEM_VALUE+1
-  ldy ITEM_SIGN
-  bpl done
+  bne fractional
+  tya
+  rts
+fractional: sty ITEM_SIGN
+  cpy #0
+  bpl quantize
+  iny
   eor #$FF
   clc
   adc #1
-done: rts
+quantize: sty ITEM_VALUE
+  cmp #171
+  bcs extra
+  cmp #103
+  bcc general_period
+  lda ITEM_TIME
+  and #1
+  beq extra
+  bne whole
+general_period: tay
+  lda ITEM_PERIOD,y
+  tay
+  lda ITEM_PERIOD_MASK,y
+  and ITEM_TIME
+  bne whole
+  lda ITEM_PERIOD_LIMIT_HI,y
+  cmp #$FF
+  beq extra
+  lda ITEM_TIME
+  sta $5205
+  lda ITEM_PERIOD_INV_LO,y
+  sta $5206
+  lda $5205
+  sta ITEM_PRODUCT
+  lda $5206
+  sta ITEM_PRODUCT+1
+  lda ITEM_TIME+1
+  sta $5205
+  lda $5205
+  clc
+  adc ITEM_PRODUCT+1
+  sta ITEM_PRODUCT+1
+  lda ITEM_TIME
+  sta $5205
+  lda ITEM_PERIOD_INV_HI,y
+  sta $5206
+  lda $5205
+  clc
+  adc ITEM_PRODUCT+1
+  sta ITEM_PRODUCT+1
+  lda ITEM_PERIOD_LIMIT_LO,y
+  cmp ITEM_PRODUCT
+  lda ITEM_PERIOD_LIMIT_HI,y
+  sbc ITEM_PRODUCT+1
+  bcc whole
+extra: lda ITEM_VALUE
+  ldy ITEM_SIGN
+  bmi negative
+  clc
+  adc #1
+  rts
+negative: sec
+  sbc #1
+  rts
+whole: lda ITEM_VALUE
+  rts
 END-CODE
 
 \ Signed rational scaling. Round nearest, ties toward positive infinity.
 \ Numerator <= denominator <= 255, denominator nonzero.
+CODE ITEM_DIV_SMALL \ 16-bit product /3 or /5, result in ITEM_PRODUCT
+  \ 256 = divisor*k + 1. Divide byte sum with an exact 8-bit
+  \ reciprocal (171 >>9 for /3, 205 >>10 for /5).
+  cmp #3
+  bne five
+  lda #85
+  sta ITEM_VALUE
+  lda #171
+  bne setup
+five: lda #51
+  sta ITEM_VALUE
+  lda #205
+setup: sta $5206
+  lda ITEM_PRODUCT
+  clc
+  adc ITEM_PRODUCT+1
+  ldy #0
+  bcc sum
+  adc #0
+  ldy ITEM_VALUE
+sum: sta $5205
+  sty ITEM_VALUE+1
+  lda $5206
+  lsr a
+  ldy ITEM_DIVISOR
+  cpy #3
+  beq small
+  lsr a
+small: sta ITEM_PRODUCT
+  lda ITEM_VALUE+1
+  clc
+  adc ITEM_PRODUCT
+  sta ITEM_PRODUCT
+  lda ITEM_PRODUCT+1
+  sta $5205
+  lda ITEM_VALUE
+  sta $5206
+  lda $5205
+  clc
+  adc ITEM_PRODUCT
+  sta ITEM_PRODUCT
+  lda $5206
+  adc #0
+  sta ITEM_PRODUCT+1
+  rts
+END-CODE
 CODE ITEM_SCALE \ ITEM_VALUE signed, A = numerator, Y = denominator
-  sty ITEM_DIVISOR
+  cpy #2
+  bne multiply
+  cmp #1
+  bne multiply
+  lda ITEM_VALUE+1
+  cmp #$80
+  ror a
+  tay
+  lda ITEM_VALUE
+  ror a
+  adc #0
+  bcc half_done
+  iny
+half_done: rts
+multiply: sty ITEM_DIVISOR
   sta $5206
   lda ITEM_VALUE+1
   sta ITEM_SIGN
@@ -159,7 +261,23 @@ shift: cmp #1
   ror ITEM_PRODUCT+1
   ror ITEM_PRODUCT
   jmp shift
-general_div: lda #0
+general_div: lda ITEM_DIVISOR
+  cmp #10
+  bne odd_div
+  lsr ITEM_PRODUCT+2
+  ror ITEM_PRODUCT+1
+  ror ITEM_PRODUCT
+  lda #5
+  sta ITEM_DIVISOR
+odd_div: cmp #3
+  beq small_odd
+  cmp #5
+  bne long_div
+small_odd: ldy ITEM_PRODUCT+2
+  bne long_div
+  jsr ITEM_DIV_SMALL
+  jmp signed_result
+long_div: lda #0
   ldy #24
 bit: asl ITEM_PRODUCT
   rol ITEM_PRODUCT+1
@@ -243,64 +361,208 @@ ypositive: clc
   sta BOX+3
   rts
 END-CODE
-CODE ITEM_SAVE_BOX
-  ldx ITEM_SLOT
-  ldy #0
-  lda ITEM_OFFSET
-  bpl xpositive
-  dey
-xpositive: sta ITEM_VALUE
-  lda BOX
-  sec
-  sbc ITEM_VALUE
-  sta OXL,x
-  sty ITEM_VALUE
-  lda BOX+1
-  sbc ITEM_VALUE
-  sta OXH,x
-  ldy #0
-  lda ITEM_OFFSET+1
-  bpl ypositive
-  dey
-ypositive: sta ITEM_VALUE
-  lda BOX+2
-  sec
-  sbc ITEM_VALUE
-  sta OYL,x
-  sty ITEM_VALUE
-  lda BOX+3
-  sbc ITEM_VALUE
-  sta OYH,x
+CODE ITEM_READ_LINE \ Read one fixed column or row across a half-open tile span.
+  ldx AX
+  cpx #0
+  bne vertical
+  cmp ROWS
+  bcs solid
+  lda FIRSTPERP
+  cmp ROWS
+  bcs solid
+  lda CELL
+  cmp COLS
+  bcs solid
+  ldy FIRSTPERP
+  jsr CELL_PTR
+  lda FIRSTPERP
+  sta PERP
+row: ldy #0
+  lda (PTR),y
+  tay
+  lda $C540,y
+  and #1
+  bne solid
+  lda PERP
+  cmp LASTPERP
+  beq clear
+  inc PERP
+  lda PTR
+  clc
+  adc COLS
+  sta PTR
+  bcc row
+  inc PTR+1
+  bne row
+vertical: cmp COLS
+  bcs solid
+  lda FIRSTPERP
+  cmp COLS
+  bcs solid
+  ldy CELL
+  cpy ROWS
+  bcs solid
+  lda #0
+  jsr CELL_PTR
+  ldy FIRSTPERP
+col: lda (PTR),y
+  tax
+  lda $C540,x
+  and #1
+  bne solid
+  cpy LASTPERP
+  beq clear
+  iny
+  bne col
+clear: ldx AX
+  lda #0
+  rts
+solid: ldx AX
+  lda #1
   rts
 END-CODE
+CODE ITEM_LINE \ A,Y pixel position of outside face, X axis
+  stx AX
+  jsr PIXEL_CELL
+  sta CELL
+  txa
+  eor #2
+  tax
+  lda BOX,x
+  ldy BOX+1,x
+  jsr PIXEL_CELL
+  sta FIRSTPERP
+  lda BOXSIZE,x
+  sec
+  sbc #1
+  clc
+  adc BOX,x
+  tay
+  lda BOX+1,x
+  adc #0
+  sta TEMP
+  tya
+  ldy TEMP
+  jsr PIXEL_CELL
+  sta LASTPERP
+  jmp ITEM_READ_LINE
+END-CODE
+CODE ITEM_AXIS \ A = signed delta, X = axis; short motion crosses at most one line
+  sta DELTA
+  stx AX
+  lda #0
+  sta HIT
+  lda DELTA
+  beq done
+  bmi negative
+  cmp #16
+  bcs sweep
+  lda BOXSIZE,x
+  sec
+  sbc #1
+  clc
+  adc BOX,x
+  sta EDGE
+  lda BOX+1,x
+  adc #0
+  sta EDGE+1
+  lda EDGE
+  and #15
+  clc
+  adc DELTA
+  cmp #16
+  bcc move
+  lda EDGE
+  clc
+  adc DELTA
+  tay
+  lda EDGE+1
+  adc #0
+  sta TEMP
+  tya
+  ldy TEMP
+  jsr ITEM_LINE
+  beq move
+  lda #1
+  sta HIT
+  lda EDGE
+  and #15
+  eor #15
+  sta DELTA
+  jmp move
+negative: cmp #$F1
+  bcc sweep
+  lda BOX,x
+  and #15
+  clc
+  adc DELTA
+  bpl move
+  lda BOX,x
+  clc
+  adc DELTA
+  tay
+  lda BOX+1,x
+  adc #$FF
+  sta TEMP
+  tya
+  ldy TEMP
+  jsr ITEM_LINE
+  beq move
+  lda #1
+  sta HIT
+  ldx AX
+  lda BOX,x
+  and #15
+  eor #$FF
+  clc
+  adc #1
+  sta DELTA
+move: ldx AX
+  ldy #0
+  lda DELTA
+  bpl add
+  dey
+add: clc
+  adc BOX,x
+  sta BOX,x
+  tya
+  adc BOX+1,x
+  sta BOX+1,x
+done: lda DELTA
+  rts
+sweep: lda DELTA
+  jmp SWEEP_AXIS
+END-CODE
 CODE ITEM_PROBE \ A = +/-1, X = axis, result A = contact
-  sta ITEM_VALUE
   cmp #0
   bmi left
   lda BOX,x
   clc
   adc BOXSIZE,x
-  jmp boundary
+  tay
+  and #15
+  bne none
+  lda BOX+1,x
+  adc #0
+  sta TEMP
+  tya
+  ldy TEMP
+  jmp ITEM_LINE
 left: lda BOX,x
-boundary: and #15
+  and #15
   bne none
-  lda ITEM_VALUE
-  jsr SWEEP_AXIS
-  lda HIT
-  bne done
-  ldx AX
-  lda DELTA
-  bmi restore_left
   lda BOX,x
-  bne low
-  dec BOX+1,x
-low: dec BOX,x
-  jmp none
-restore_left: inc BOX,x
-  bne none
-  inc BOX+1,x
+  sec
+  sbc #1
+  tay
+  lda BOX+1,x
+  sbc #0
+  sta TEMP
+  tya
+  ldy TEMP
+  jmp ITEM_LINE
 none: lda #0
-done: rts
+  rts
 END-CODE
 CODE ITEM_SCALE_X \ X = offset of ratio from ITEM_SIDE_RATIO
   lda ITEM_VX
@@ -346,40 +608,621 @@ CODE ITEM_NEGATE_Y
   sta ITEM_VY+1
   rts
 END-CODE
-CODE ITEM_MOTION \ X slot, return contact bits 1 ground, 2 top, 4 side
-  stx ITEM_SLOT
-  jsr ITEM_BOX
-  lda OVXL,x
-  sta ITEM_VX
-  ldy OVXH,x
-  sty ITEM_VX+1
-  jsr ITEM_PIXELS
-  ldx #0
-  jsr SWEEP_AXIS
+CODE ITEM_CLEAR_AXIS \ A = starting low pixel, Y = size, DELTA = motion
+  and #15
+  sta ITEM_VALUE
+  sty ITEM_VALUE+1
+  lda DELTA
+  bmi negative
+  tya
+  sec
+  sbc #1
+  clc
+  adc ITEM_VALUE
+  and #15
+  clc
+  adc DELTA
+  cmp #15
+  bcs check
+  lda ITEM_VALUE
+  clc
+  adc DELTA
+  and #15
+  beq check
+  sec
+  rts
+negative: lda ITEM_VALUE
+  clc
+  adc DELTA
+  bmi check
+  beq check
+  clc
+  adc ITEM_VALUE+1
+  and #15
+  beq check
+  sec
+  rts
+check: clc
+  rts
+END-CODE
+CODE ITEM_ADVANCE_POSITION \ X = slot, signed realized deltas
+  ldy #0
+  lda ITEM_DX
+  bpl xpositive
+  dey
+xpositive: clc
+  adc OXL,x
+  sta OXL,x
+  tya
+  adc OXH,x
+  sta OXH,x
+  ldy #0
+  lda ITEM_DY
+  bpl ypositive
+  dey
+ypositive: clc
+  adc OYL,x
+  sta OYL,x
+  tya
+  adc OYH,x
+  sta OYH,x
+  rts
+END-CODE
+CODE ITEM_FREE_GRAVITY
   ldx ITEM_SLOT
   lda OVYL,x
+  clc
+  adc ITEM_GRAVITY
   sta ITEM_VY
-  ldy OVYH,x
-  sty ITEM_VY+1
-  jsr ITEM_PIXELS
-  ldx #2
-  jsr SWEEP_AXIS
-  jsr ITEM_SAVE_BOX
+  lda OVYH,x
+  adc ITEM_GRAVITY+1
+  bmi save
+  tay
+  lda ITEM_VY
+  cmp ITEM_MAX_FALL
+  tya
+  sbc ITEM_MAX_FALL+1
+  bcc within
+  lda ITEM_MAX_FALL
+  sta ITEM_VY
+  lda ITEM_MAX_FALL+1
+  bpl save
+within: tya
+save: sta OVYH,x
+  lda ITEM_VY
+  sta OVYL,x
   lda #0
   sta ITEM_CONTACT
+  rts
+END-CODE
+CODE ITEM_ADVANCE_FREE
+  jsr ITEM_ADVANCE_POSITION
+  jmp ITEM_FREE_GRAVITY
+END-CODE
+CODE ITEM_BOX_ADVANCE \ A delta, X axis; no collision possible
+  ldy #0
+  cmp #0
+  bpl positive
+  dey
+positive: clc
+  adc BOX,x
+  sta BOX,x
+  tya
+  adc BOX+1,x
+  sta BOX+1,x
+  rts
+END-CODE
+CODE ITEM_TILE_SPAN \ X axis 0/1
+  lda ITEM_SIZE,x
+  sec
+  sbc #1
+  clc
+  adc ITEM_POS,x
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  clc
+  adc ITEM_CELL,x
+  sta ITEM_END,x
+  rts
+END-CODE
+CODE ITEM_TILE_COORDS \ Short-motion rectangle in cell coordinates and nibbles.
+  ldx ITEM_SLOT
+  ldy #0
+  lda ITEM_OFFSET
+  bpl xpos
+  dey
+xpos: clc
+  adc OXL,x
+  sta TEMP
+  and #15
+  sta ITEM_POS
+  tya
+  adc OXH,x
+  tay
+  lda TEMP
+  jsr PIXEL_CELL
+  sta ITEM_CELL
+  ldy #0
+  lda ITEM_OFFSET+1
+  bpl ypos
+  dey
+ypos: clc
+  adc OYL,x
+  sta TEMP
+  and #15
+  sta ITEM_POS+1
+  tya
+  adc OYH,x
+  tay
+  lda TEMP
+  jsr PIXEL_CELL
+  sta ITEM_CELL+1
+  lda OWIDTH,x
+  sta ITEM_SIZE
+  lda OHEIGHT,x
+  sta ITEM_SIZE+1
+  ldx #0
+  jsr ITEM_TILE_SPAN
+  inx
+  jmp ITEM_TILE_SPAN
+END-CODE
+CODE ITEM_TILE_LINE \ X axis 0/1, A = fixed grid cell; preserve axis in AX
+  stx AX
+  sta CELL
+  txa
+  eor #1
+  tay
+  lda ITEM_CELL,y
+  sta FIRSTPERP
+  lda ITEM_END,y
+  sta LASTPERP
+  jmp ITEM_READ_LINE
+END-CODE
+CODE ITEM_TILE_AXIS \ X axis 0/1, delta in ITEM_DX,x, magnitude <=15
+  lda #0
+  sta ITEM_HIT_X,x
+  lda ITEM_DX,x
+  beq done
+  bmi negative
+  lda ITEM_SIZE,x
+  sec
+  sbc #1
+  clc
+  adc ITEM_POS,x
+  and #15
+  sta ITEM_VALUE+1
+  clc
+  adc ITEM_DX,x
+  cmp #16
+  bcc move
+  lda ITEM_END,x
+  clc
+  adc #1
+  jsr ITEM_TILE_LINE
+  beq move
+  lda #1
+  sta ITEM_HIT_X,x
+  lda ITEM_VALUE+1
+  eor #15
+  sta ITEM_DX,x
+  jmp move
+negative: lda ITEM_POS,x
+  clc
+  adc ITEM_DX,x
+  bpl move
+  lda ITEM_CELL,x
+  sec
+  sbc #1
+  jsr ITEM_TILE_LINE
+  beq move
+  lda #1
+  sta ITEM_HIT_X,x
+  lda ITEM_POS,x
+  eor #$FF
+  clc
+  adc #1
+  sta ITEM_DX,x
+move: lda ITEM_POS,x
+  clc
+  adc ITEM_DX,x
+  bmi previous
+  cmp #16
+  bcc position
+  inc ITEM_CELL,x
+  bne wrap
+previous: dec ITEM_CELL,x
+wrap: and #15
+position: sta ITEM_POS,x
+  jsr ITEM_TILE_SPAN
+done: rts
+END-CODE
+CODE ITEM_TILE_PROBE \ X axis, A = side direction
+  cmp #0
+  bmi left
+  lda ITEM_POS,x
+  clc
+  adc ITEM_SIZE,x
+  and #15
+  bne none
+  lda ITEM_END,x
+  clc
+  adc #1
+  jmp ITEM_TILE_LINE
+left: lda ITEM_POS,x
+  bne none
+  lda ITEM_CELL,x
+  sec
+  sbc #1
+  jmp ITEM_TILE_LINE
+none: lda #0
+  rts
+END-CODE
+CODE ITEM_STILL_KEY \ Stationary, clear rectangle; key is tile spans and alignment.
+  lda ITEM_CELL
+  cmp #64
+  bcs invalid
+  lda ITEM_CELL+1
+  cmp #64
+  bcs invalid
+  .rep 2
+  lda ITEM_END+I
+  sec
+  sbc ITEM_CELL+I
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a
+  ora ITEM_CELL+I
+  sta ITEM_SIGN+I
+  .end
+  lda #0
+  sta ITEM_VALUE+1
+  lda ITEM_POS
+  bne right
+  inc ITEM_VALUE+1
+right: lda ITEM_POS
+  clc
+  adc ITEM_SIZE
+  and #15
+  bne top
+  lda ITEM_VALUE+1
+  ora #2
+  sta ITEM_VALUE+1
+top: lda ITEM_POS+1
+  bne bottom
+  lda ITEM_VALUE+1
+  ora #4
+  sta ITEM_VALUE+1
+bottom: lda ITEM_POS+1
+  clc
+  adc ITEM_SIZE+1
+  and #15
+  bne ready
+  lda ITEM_VALUE+1
+  ora #8
+  sta ITEM_VALUE+1
+ready: sec
+  rts
+invalid: clc
+  rts
+END-CODE
+CODE ITEM_STILL_VALID \ Y = validity byte index; mask in E5
+  lda ITEM_CACHE_EPOCH
+  cmp GRID_EPOCH
+  bne invalidate
+  lda ITEM_CACHE_EPOCH+1
+  cmp GRID_EPOCH+1
+  beq current
+invalidate: lda GRID_EPOCH
+  sta ITEM_CACHE_EPOCH
+  lda GRID_EPOCH+1
+  sta ITEM_CACHE_EPOCH+1
+  lda #0
+  .rep 8
+  sta ITEM_CACHE_VALID+I
+  .end
+current: lda ITEM_SLOT
+  and #7
+  tay
+  lda bits,y
+  sta $E5
+  lda ITEM_SLOT
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda ITEM_CACHE_VALID,y
+  and $E5
+  rts
+bits: .byte 1 2 4 8 16 32 64 128
+END-CODE
+CODE ITEM_STILL_CONTACT \ C set and A = contacts on a cached supported stationary item
+  jsr ITEM_STILL_KEY
+  bcc miss
+  jsr ITEM_STILL_VALID
+  beq miss
+  ldx ITEM_SLOT
+  lda REST_COL,x
+  cmp ITEM_SIGN
+  bne miss
+  lda REST_ROW,x
+  cmp ITEM_DIVISOR
+  bne miss
+  lda REST_OLDLOOK,x
+  cmp ITEM_VALUE+1
+  bne miss
+  lda REST_NEWLOOK,x
+  sec
+  rts
+miss: clc
+  rts
+END-CODE
+CODE ITEM_STILL_SAVE \ Cache only supported stationary rectangles.
+  jsr ITEM_STILL_KEY
+  bcc done
+  jsr ITEM_STILL_VALID
+  lda ITEM_CACHE_VALID,y
+  ora $E5
+  sta ITEM_CACHE_VALID,y
+  ldx ITEM_SLOT
+  lda ITEM_SIGN
+  sta REST_COL,x
+  lda ITEM_DIVISOR
+  sta REST_ROW,x
+  lda ITEM_VALUE+1
+  sta REST_OLDLOOK,x
+  lda ITEM_CONTACT
+  sta REST_NEWLOOK,x
+done: lda ITEM_CONTACT
+  rts
+END-CODE
+CODE ITEM_TILE_CONTACTS
+  lda #0
+  sta ITEM_CONTACT
+  lda ITEM_CLEAR_BITS
+  and #2
+  bne sides
+  lda ITEM_HIT_Y
+  beq ground
+  lda ITEM_VY+1
+  bmi top_hit
+  inc ITEM_CONTACT
+  jmp top
+ground: lda #1
+  ldx #1
+  jsr ITEM_TILE_PROBE
+  beq top
+  inc ITEM_CONTACT
+top: lda #$FF
+  ldx #1
+  jsr ITEM_TILE_PROBE
+  beq sides
+top_hit: lda ITEM_CONTACT
+  ora #2
+  sta ITEM_CONTACT
+sides: lda ITEM_CLEAR_BITS
+  and #1
+  bne done
+  lda ITEM_DY
+  bne side_probe
+  lda ITEM_HIT_X
+  bne side_hit
+side_probe: lda #$FF
+  ldx #0
+  jsr ITEM_TILE_PROBE
+  bne side_hit
+  lda #1
+  ldx #0
+  jsr ITEM_TILE_PROBE
+  beq done
+side_hit: lda ITEM_CONTACT
+  ora #4
+  sta ITEM_CONTACT
+done: rts
+END-CODE
+CODE ITEM_DYNAMIC_CONTACTS
+  jsr DYN_CONTACTS
+  sta ITEM_CONTACT
+  and #1
+  bne top
   lda #1
   ldx #2
   jsr ITEM_PROBE
   beq top
   inc ITEM_CONTACT
-top: lda #$FF
+top: lda ITEM_CONTACT
+  and #2
+  bne sides
+  lda #$FF
   ldx #2
   jsr ITEM_PROBE
-  beq left
+  beq sides
   lda ITEM_CONTACT
   ora #2
   sta ITEM_CONTACT
-left: lda #$FF
+sides: lda ITEM_CONTACT
+  and #4
+  bne done
+  lda #$FF
+  ldx #0
+  jsr ITEM_PROBE
+  bne side
+  lda #1
+  ldx #0
+  jsr ITEM_PROBE
+  beq done
+side: lda ITEM_CONTACT
+  ora #4
+  sta ITEM_CONTACT
+done: rts
+END-CODE
+CODE ITEM_MOTION \ X slot, return contact bits 1 ground, 2 top, 4 side
+  stx ITEM_SLOT
+  lda OVXL,x
+  ldy OVXH,x
+  jsr ITEM_PIXELS
+  sta ITEM_DX
+  lda OVYL,x
+  ldy OVYH,x
+  jsr ITEM_PIXELS
+  sta ITEM_DY
+  lda SOLIDS_COUNT
+  beq clear_check
+  jsr ITEM_BOX
+  jsr DYN_NEAR_BOX
+  ldx ITEM_SLOT
+  cmp #0
+  beq clear_check
+  jmp dynamic
+clear_check: lda #0
+  sta ITEM_CLEAR_BITS
+  lda ITEM_DX
+  sta DELTA
+  lda OXL,x
+  clc
+  adc ITEM_OFFSET
+  ldy OWIDTH,x
+  jsr ITEM_CLEAR_AXIS
+  bcc test_y
+  inc ITEM_CLEAR_BITS
+test_y: lda ITEM_DY
+  sta DELTA
+  lda OYL,x
+  clc
+  adc ITEM_OFFSET+1
+  ldy OHEIGHT,x
+  jsr ITEM_CLEAR_AXIS
+  bcc slow
+  lda ITEM_CLEAR_BITS
+  ora #2
+  sta ITEM_CLEAR_BITS
+  cmp #3
+  bne slow
+  jmp ITEM_ADVANCE_FREE
+slow: lda OVXL,x
+  sta ITEM_VX
+  lda OVXH,x
+  sta ITEM_VX+1
+  lda OVYL,x
+  sta ITEM_VY
+  lda OVYH,x
+  sta ITEM_VY+1
+  lda OWIDTH,x
+  cmp #33
+  bcs grid
+  lda OHEIGHT,x
+  cmp #33
+  bcs grid
+  lda ITEM_DX
+  cmp #16
+  bcc short_x
+  cmp #$F1
+  bcc grid
+short_x: lda ITEM_DY
+  cmp #16
+  bcc short_y
+  cmp #$F1
+  bcc grid
+short_y: jsr ITEM_TILE_COORDS
+  lda ITEM_VX
+  ora ITEM_VX+1
+  ora ITEM_VY
+  ora ITEM_VY+1
+  bne tile_move
+  jsr ITEM_STILL_CONTACT
+  bcc tile_move
+  rts
+tile_move: ldx #0
+  jsr ITEM_TILE_AXIS
+  ldx #1
+  jsr ITEM_TILE_AXIS
+  ldx ITEM_SLOT
+  jsr ITEM_ADVANCE_POSITION
+  jsr ITEM_TILE_CONTACTS
+  lda ITEM_CONTACT
+  bne tile_contact
+  jmp ITEM_FREE_GRAVITY
+tile_contact: and #1
+  beq tile_physics
+  lda ITEM_VX
+  ora ITEM_VX+1
+  ora ITEM_VY
+  ora ITEM_VY+1
+  bne tile_physics
+  jmp ITEM_STILL_SAVE
+tile_physics: jmp gravity
+grid: ldx ITEM_SLOT
+  jsr ITEM_BOX
+  lda #0
+  sta ITEM_HIT_X
+  sta ITEM_HIT_Y
+  lda ITEM_CLEAR_BITS
+  and #1
+  bne free_x
+  lda ITEM_DX
+  ldx #0
+  jsr ITEM_AXIS
+  sta ITEM_DX
+  lda HIT
+  sta ITEM_HIT_X
+  jmp vertical
+free_x: lda ITEM_DX
+  ldx #0
+  jsr ITEM_BOX_ADVANCE
+vertical: lda ITEM_CLEAR_BITS
+  and #2
+  bne free_y
+  lda ITEM_DY
+  ldx #2
+  jsr ITEM_AXIS
+  sta ITEM_DY
+  lda HIT
+  sta ITEM_HIT_Y
+  jmp moved
+free_y: lda ITEM_DY
+  ldx #2
+  jsr ITEM_BOX_ADVANCE
+moved: ldx ITEM_SLOT
+  jsr ITEM_ADVANCE_POSITION
+  lda #0
+  sta ITEM_CONTACT
+  lda ITEM_CLEAR_BITS
+  and #2
+  bne left
+  lda ITEM_HIT_Y
+  beq ground_probe
+  lda ITEM_VY+1
+  bmi top_probe
+  inc ITEM_CONTACT
+  jmp top
+ground_probe: lda #1
+  ldx #2
+  jsr ITEM_PROBE
+  beq top
+  inc ITEM_CONTACT
+top: lda ITEM_HIT_Y
+  beq top_probe
+  lda ITEM_VY+1
+  bmi top_hit
+top_probe: lda #$FF
+  ldx #2
+  jsr ITEM_PROBE
+  beq left
+top_hit: lda ITEM_CONTACT
+  ora #2
+  sta ITEM_CONTACT
+left: lda ITEM_CLEAR_BITS
+  and #1
+  bne gravity
+  lda ITEM_DY
+  bne left_probe
+  lda ITEM_HIT_X
+  bne side
+left_probe: lda #$FF
   ldx #0
   jsr ITEM_PROBE
   bne side
@@ -390,8 +1233,35 @@ left: lda #$FF
 side: lda ITEM_CONTACT
   ora #4
   sta ITEM_CONTACT
+  jmp gravity
+dynamic:
+  lda OVXL,x
+  sta ITEM_VX
+  lda OVXH,x
+  sta ITEM_VX+1
+  lda OVYL,x
+  sta ITEM_VY
+  lda OVYH,x
+  sta ITEM_VY+1
+  lda ITEM_DX
+  ldx #0
+  jsr DYN_CLIP_AXIS
+  ldx #0
+  jsr SWEEP_AXIS
+  sta ITEM_DX
+  lda ITEM_DY
+  ldx #2
+  jsr DYN_CLIP_AXIS
+  ldx #2
+  jsr SWEEP_AXIS
+  sta ITEM_DY
+  ldx ITEM_SLOT
+  jsr ITEM_ADVANCE_POSITION
+  jsr ITEM_DYNAMIC_CONTACTS
 gravity: lda ITEM_CONTACT
-  and #1
+  bne contact_physics
+  jmp ITEM_FREE_GRAVITY
+contact_physics: and #1
   bne horizontal
   lda ITEM_VY
   clc
@@ -524,9 +1394,123 @@ END-CODE
 : ITEM-SETTLED? ( slot -- flag )
   DUP OVXL + C@ OVER OVXH + C@ OR
   OVER OVYL + C@ OR SWAP OVYH + C@ OR 0= ;
+\ The overlay stores its origin cell in six bits per coordinate. The
+\ remaining bits encode exact support for a small, tile-representable item:
+\ col bit6 = left neighbour, bit7 = two columns; row bit6 = next row,
+\ bit7 = packed support. Other profiles stay as sprites.
+CODE ITEM-REST-GEOMETRY ( slot -- ok )
+  stx XS
+  lda 0,x
+  sta ITEM_SLOT
+  tax
+  jsr ITEM_BOX
+  lda SOLIDS_COUNT
+  beq geometry
+  lda #0
+  sta DYN_DX
+  sta DYN_DY
+  jsr DYN_NEAR_BOX
+  beq geometry
+  jsr DYN_CONTACTS
+  and #1
+  beq geometry
+  lda #1
+  ldx #2
+  jsr ITEM_PROBE
+  beq invalid   \ only the dynamic block supports this item
+geometry: ldx ITEM_SLOT
+  lda OXL,x
+  ldy OXH,x
+  jsr PIXEL_CELL
+  cmp #64
+  bcs invalid
+  sta ITEM_VALUE
+  lda BOX
+  ldy BOX+1
+  jsr PIXEL_CELL
+  sta ITEM_SIGN
+  lda ITEM_VALUE
+  sec
+  sbc ITEM_SIGN
+  beq span
+  cmp #1
+  bne invalid
+  lda ITEM_VALUE
+  ora #$40
+  sta ITEM_VALUE
+span: lda BOXSIZE
+  sec
+  sbc #1
+  clc
+  adc BOX
+  tay
+  lda BOX+1
+  adc #0
+  sta TEMP
+  tya
+  ldy TEMP
+  jsr PIXEL_CELL
+  sec
+  sbc ITEM_SIGN
+  beq row
+  cmp #1
+  bne invalid
+  lda ITEM_VALUE
+  ora #$80
+  sta ITEM_VALUE
+row: ldx ITEM_SLOT
+  lda OYL,x
+  ldy OYH,x
+  jsr PIXEL_CELL
+  cmp #64
+  bcs invalid
+  sta ITEM_VALUE+1
+  lda BOX+2
+  clc
+  adc BOXSIZE+2
+  tay
+  lda BOX+3
+  adc #0
+  sta TEMP
+  tya
+  ldy TEMP
+  jsr PIXEL_CELL
+  sec
+  sbc ITEM_VALUE+1
+  beq mark
+  cmp #1
+  bne invalid
+  lda ITEM_VALUE+1
+  ora #$40
+  sta ITEM_VALUE+1
+mark: lda ITEM_VALUE+1
+  ora #$80
+  sta ITEM_VALUE+1
+  lda #$FF
+  bne result
+invalid: lda #0
+result: ldx XS
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE ITEM-REST-RECORD ( slot -- )
+  ldy 0,x
+  lda ITEM_VALUE
+  sta REST_COL,y
+  lda ITEM_VALUE+1
+  sta REST_ROW,y
+  inx
+  inx
+  rts
+END-CODE
 : ITEM-REST ( slot -- ok )
   DUP ITEM-VALID? IF
-    DUP ITEM-HELD? 0= OVER ITEM-SETTLED? AND IF REST-PLACE EXIT THEN
+    DUP ITEM-HELD? 0= OVER ITEM-SETTLED? AND IF
+      DUP ITEM-REST-GEOMETRY IF
+        DUP REST-PLACE IF ITEM-REST-RECORD -1 EXIT THEN
+      THEN
+    THEN
   THEN DROP 0 ;
 : ITEM-COLLECT ( slot -- ok )
   DUP ITEM-VALID? IF OBJECT-TRY-FREE ELSE DROP 0 THEN ;

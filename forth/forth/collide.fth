@@ -330,3 +330,436 @@ done: sta 0,x
   rts
 END-CODE
 DECIMAL
+
+\ Shared moving-solid registry. The hero owns the array of 16x16
+\ rectangles (x/y words); this module owns the off-grid bitmap.
+HEX
+7BA6 CONSTANT SOLID_SOURCE_COUNT
+7C08 CONSTANT SOLID_SOURCE
+624 CONSTANT DYN_NEAR_COUNT
+BOX2 CONSTANT DYN_NEAR_BITS
+650 CONSTANT DYN_NEAR_LIST \ eight offsets; aliases inactive view bounds
+D5 CONSTANT DYN_DX
+D6 CONSTANT DYN_DY
+620 CONSTANT DYN_INDEX
+621 CONSTANT DYN_BIT
+622 CONSTANT DYN_RECORD
+623 CONSTANT DYN_LEFT
+612 CONSTANT DYN_MIN
+616 CONSTANT DYN_MAX
+CODE DYN_BITS
+  .byte 1 2 4 8 16 32 64 128
+END-CODE
+CODE BLOCKS_REBUILD
+  stx XS
+  lda #0
+  sta OFFGRID_COUNT
+  .rep 8
+  sta OFFGRID_BITS+I
+  .end
+  lda SOLID_SOURCE_COUNT
+  cmp #64
+  bcc count
+  lda #64
+count: sta SOLIDS_COUNT
+  sta DYN_LEFT
+  cmp #0
+  beq done
+  ldx #0
+loop: lda SOLID_SOURCE,x
+  ora SOLID_SOURCE+2,x
+  and #15
+  beq next
+  inc OFFGRID_COUNT
+  txa
+  lsr a
+  lsr a
+  and #7
+  tay
+  lda DYN_BITS,y
+  sta DYN_BIT
+  txa
+  .rep 5
+  lsr a
+  .end
+  tay
+  lda OFFGRID_BITS,y
+  ora DYN_BIT
+  sta OFFGRID_BITS,y
+next: txa
+  clc
+  adc #4
+  tax
+  dec DYN_LEFT
+  bne loop
+done: jsr GRID_DIRTY
+  ldx XS
+  rts
+END-CODE
+: BLOCKS-REBUILD BLOCKS_REBUILD ;
+
+CODE DYN_BOUNDS \ Expand BOX to inclusive bounds on candidate block origins.
+  ldx #0
+  ldy #0
+axis: lda BOX,x
+  sta DYN_MIN,x
+  lda BOX+1,x
+  sta DYN_MIN+1,x
+  lda DYN_DX,y
+  bpl minbase
+  clc
+  adc DYN_MIN,x
+  sta DYN_MIN,x
+  lda DYN_MIN+1,x
+  adc #$FF
+  sta DYN_MIN+1,x
+minbase: lda DYN_MIN,x
+  sec
+  sbc #16
+  sta DYN_MIN,x
+  lda DYN_MIN+1,x
+  sbc #0
+  sta DYN_MIN+1,x
+  bpl maximum
+  lda #0
+  sta DYN_MIN,x
+  sta DYN_MIN+1,x
+maximum: lda BOX,x
+  clc
+  adc BOXSIZE,x
+  sta DYN_MAX,x
+  lda BOX+1,x
+  adc #0
+  sta DYN_MAX+1,x
+  lda DYN_DX,y
+  bmi next
+  clc
+  adc DYN_MAX,x
+  sta DYN_MAX,x
+  bcc next
+  inc DYN_MAX+1,x
+next: inx
+  inx
+  iny
+  cpx #4
+  bcc axis
+  rts
+END-CODE
+CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
+  lda #0
+  sta DYN_NEAR_COUNT
+  .rep 8
+  sta DYN_NEAR_BITS+I
+  .end
+  lda SOLIDS_COUNT
+  beq done
+  jsr DYN_BOUNDS
+  lda SOLIDS_COUNT
+  sta DYN_LEFT
+  ldx #0
+loop: lda SOLID_SOURCE,x
+  cmp DYN_MIN
+  lda SOLID_SOURCE+1,x
+  sbc DYN_MIN+1
+  bcc next
+  lda DYN_MAX
+  cmp SOLID_SOURCE,x
+  lda DYN_MAX+1
+  sbc SOLID_SOURCE+1,x
+  bcc next
+  lda SOLID_SOURCE+2,x
+  cmp DYN_MIN+2
+  lda SOLID_SOURCE+3,x
+  sbc DYN_MIN+3
+  bcc next
+  lda DYN_MAX+2
+  cmp SOLID_SOURCE+2,x
+  lda DYN_MAX+3
+  sbc SOLID_SOURCE+3,x
+  bcc next
+  ldy DYN_NEAR_COUNT
+  cpy #8
+  bcs bitmap
+  txa
+  sta DYN_NEAR_LIST,y
+bitmap: inc DYN_NEAR_COUNT
+  txa
+  lsr a
+  lsr a
+  and #7
+  tay
+  lda DYN_BITS,y
+  sta DYN_BIT
+  txa
+  .rep 5
+  lsr a
+  .end
+  tay
+  lda DYN_NEAR_BITS,y
+  ora DYN_BIT
+  sta DYN_NEAR_BITS,y
+next: txa
+  clc
+  adc #4
+  tax
+  dec DYN_LEFT
+  bne loop
+done: lda DYN_NEAR_COUNT
+  rts
+END-CODE
+CODE DYN_NEXT \ iterate candidates; C = found, Y = block byte offset
+  lda DYN_NEAR_COUNT
+  cmp #9
+  bcs again
+  ldy DYN_INDEX
+  cpy DYN_NEAR_COUNT
+  bcs none
+  lda DYN_NEAR_LIST,y
+  tay
+  inc DYN_INDEX
+  sec
+  rts
+again: lda DYN_INDEX
+  cmp SOLIDS_COUNT
+  bcs none
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda DYN_NEAR_BITS,y
+  bne nonempty
+  lda DYN_INDEX
+  and #$F8
+  clc
+  adc #8
+  sta DYN_INDEX
+  jmp again
+nonempty: lda DYN_INDEX
+  and #7
+  tay
+  lda DYN_BITS,y
+  sta DYN_BIT
+  lda DYN_INDEX
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda DYN_NEAR_BITS,y
+  and DYN_BIT
+  bne found
+  inc DYN_INDEX
+  jmp again
+found: lda DYN_INDEX
+  inc DYN_INDEX
+  asl a
+  asl a
+  tay
+  sec
+  rts
+none: clc
+  rts
+END-CODE
+CODE DYN_CLIP_AXIS \ A signed delta, X=0 or 2. Clip only against near rectangles.
+  cmp #0
+  beq done
+  stx AX
+  sta DIRECTION
+  bpl positive
+  eor #$FF
+  clc
+  adc #1
+positive: sta ACTUAL
+  lda BOX,x
+  sta ORIG
+  lda BOX+1,x
+  sta ORIG+1
+  lda DIRECTION
+  bmi perpendicular
+  lda ORIG
+  clc
+  adc BOXSIZE,x
+  sta ORIG
+  bcc perpendicular
+  inc ORIG+1
+perpendicular: txa
+  eor #2
+  tax
+  lda BOX,x
+  sta EDGE
+  lda BOX+1,x
+  sta EDGE+1
+  lda BOXSIZE,x
+  sta END_EDGE
+  lda #0
+  sta DYN_INDEX
+loop: jsr DYN_NEXT
+  bcc result
+  sty DYN_RECORD
+  tya
+  ora AX
+  eor #2
+  tay
+  lda SOLID_SOURCE,y
+  sec
+  sbc EDGE
+  sta TEMP
+  lda SOLID_SOURCE+1,y
+  sbc EDGE+1
+  beq perp_positive
+  cmp #$FF
+  bne loop
+  lda TEMP
+  cmp #241
+  bcc loop
+  bcs along
+perp_positive: lda TEMP
+  cmp END_EDGE
+  bcs loop
+along: lda DYN_RECORD
+  ora AX
+  tay
+  lda DIRECTION
+  bmi moving_left
+  lda SOLID_SOURCE,y
+  sec
+  sbc ORIG
+  sta TEMP
+  lda SOLID_SOURCE+1,y
+  sbc ORIG+1
+  jmp distance
+moving_left: lda SOLID_SOURCE,y
+  clc
+  adc #16
+  sta TEMP
+  lda SOLID_SOURCE+1,y
+  adc #0
+  sta DELTA
+  lda ORIG
+  sec
+  sbc TEMP
+  sta TEMP
+  lda ORIG+1
+  sbc DELTA
+distance: beq nonnegative
+  cmp #$FF
+  bne loop
+  lda TEMP
+  cmp #241
+  bcc loop
+  lda #0
+  rts
+nonnegative: lda TEMP
+  cmp ACTUAL
+  bcs loop
+  sta ACTUAL
+  cmp #0
+  bne loop
+  rts
+result: lda ACTUAL
+  ldy DIRECTION
+  bpl done
+  eor #$FF
+  clc
+  adc #1
+done: cmp #0
+  rts
+END-CODE
+CODE DYN_CONTACTS \ BOX/BOXSIZE final rectangle, A = ground/top/side bits
+  lda #0
+  sta DYN_INDEX
+  sta END_EDGE
+loop: jsr DYN_NEXT
+  bcc done
+  lda SOLID_SOURCE,y
+  sec
+  sbc BOX
+  sta ORIG
+  lda SOLID_SOURCE+1,y
+  sbc BOX+1
+  sta ORIG+1
+  lda SOLID_SOURCE+2,y
+  sec
+  sbc BOX+2
+  sta EDGE
+  lda SOLID_SOURCE+3,y
+  sbc BOX+3
+  sta EDGE+1
+  lda ORIG+1
+  beq xpositive
+  cmp #$FF
+  bne vertical
+  lda ORIG
+  cmp #241
+  bcc vertical
+  bcs ground
+xpositive: lda ORIG
+  cmp BOXSIZE
+  bcs vertical
+ground: lda EDGE
+  sec
+  sbc BOXSIZE+2
+  sta TEMP
+  lda EDGE+1
+  sbc #0
+  beq ground_zero
+  cmp #$FF
+  bne top
+  lda TEMP
+  cmp #241
+  bcc top
+  bcs ground_hit
+ground_zero: lda TEMP
+  bne top
+ground_hit: lda END_EDGE
+  ora #1
+  sta END_EDGE
+top: lda EDGE+1
+  cmp #$FF
+  bne vertical
+  lda EDGE
+  cmp #240
+  bcc vertical
+  lda END_EDGE
+  ora #2
+  sta END_EDGE
+vertical: lda EDGE+1
+  beq ypositive
+  cmp #$FF
+  bne loop
+  lda EDGE
+  cmp #241
+  bcc loop
+  bcs right
+ypositive: lda EDGE
+  cmp BOXSIZE+2
+  bcs loop
+right: lda ORIG
+  sec
+  sbc BOXSIZE
+  sta TEMP
+  lda ORIG+1
+  sbc #0
+  beq right_zero
+  cmp #$FF
+  bne left
+  lda TEMP
+  cmp #241
+  bcc left
+  bcs side
+right_zero: lda TEMP
+  beq side
+left: lda ORIG+1
+  cmp #$FF
+  bne loop
+  lda ORIG
+  cmp #240
+  bcc loop
+side: lda END_EDGE
+  ora #4
+  sta END_EDGE
+  cmp #7
+  bne loop
+done: lda END_EDGE
+  rts
+END-CODE
+DECIMAL

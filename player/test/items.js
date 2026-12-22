@@ -7,7 +7,7 @@ const { KIND, kindFlags } = require('../../compiler/kinds');
 const dir = path.resolve(__dirname, '../../build/engine/forth');
 const rom = fs.readFileSync(path.join(dir, 'items.nes'));
 const sym = Object.fromEntries(fs.readFileSync(path.join(dir, 'items.sym'), 'utf8').trim().split('\n').map(s => [s.slice(5), parseInt(s, 16)]));
-let motionStart, motionMax=0, motionTotal=0, motionCount=0;
+let motionStart, motionMax=0, motionTotal=0, motionCount=0, motionSpan=0, worstMotion;
 const motionEntry=sym.ITEM_MOTION;
 let motionReturn;
 for(let pc=sym['ITEM-STEP'];pc<sym['ITEM-STEP']+20;pc++){
@@ -17,7 +17,7 @@ for(let pc=sym['ITEM-STEP'];pc<sym['ITEM-STEP']+20;pc++){
 assert.ok(motionReturn);
 const n = initializeRam(createNes(rom, {fast:true,watch:[motionEntry,motionReturn],onExec(pc){
   if(pc===motionEntry)motionStart=n.cycles;
-  else {const span=n.cycles-motionStart;motionMax=Math.max(motionMax,span);motionTotal+=span;motionCount++;}
+  else {const span=n.cycles-motionStart;motionSpan=span;motionMax=Math.max(motionMax,span);motionTotal+=span;motionCount++;}
 }}));
 const read = a => n.ram[a] | n.ram[a+1] << 8;
 const get = name => read(sym[name]);
@@ -56,16 +56,22 @@ for(let i=0;i<1500;i++) {
   set('ITEM_TIME',t); assert.equal(run(8,speed),pixels(speed,t)||0,JSON.stringify({speed,t}));
 }
 console.log('1500 signed rational and 1500 clock cases');
+for(const [num,den] of [[1,2],[2,3],[1,3],[4,5],[3,10],[9,10],[3,4]])for(const v of [-32768,-32767,-8192,-2049,-2048,-257,-256,-255,-3,-2,-1,0,1,2,3,255,256,257,2048,2049,8192,32766,32767])assert.equal(run(7,v,num,den),Math.round(v*num/den)||0,JSON.stringify({v,num,den}));
+for(let f=0;f<256;f++)for(const t of [0,1,2,3,255,256,257,65534,65535]){
+  set('ITEM_TIME',t);let speed=256+f;assert.equal(run(8,speed),pixels(speed,t)||0);assert.equal(run(8,-speed),pixels(-speed,t)||0);
+}
+console.log('161 ratio boundary and 4608 clock boundary cases');
 const cols=42,rows=34;
 for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
   const solid=x===0||x===cols-1||y===0||y===rows-1||y===15||((x===8||x===22)&&y>=6&&y<15)||(y===6&&x>13&&x<27);
   n.prgRam[y*cols+x]=solid?KIND.border:KIND.empty;
 }
 n.ram[sym.KINDROW]=255;
+let dynamicBlocks=[];
 const hit=(x,y,w,h)=>{
   for(let r=y>>4;r<=(y+h-1)>>4;r++)for(let c=x>>4;c<=(x+w-1)>>4;c++)
     if(c<0||r<0||c>=cols||r>=rows||kindFlags[n.prgRam[r*cols+c]]&1)return true;
-  return false;
+  return dynamicBlocks.some(b=>x<b.x+16&&b.x<x+w&&y<b.y+16&&b.y<y+h);
 };
 function simulate(o,t,p){
   const dx=pixels(o.vx,t),dy=pixels(o.vy,t);
@@ -112,7 +118,9 @@ for(let trial=0;trial<80;trial++){
   for(let step=0;step<60;step++){
     const t=trial*71+step;
     set('ITEM_TIME',t);
+    const prior={...o};
     const want=simulate(o,t,p),got=run(1);
+    if(!worstMotion||motionSpan>worstMotion.cycles)worstMotion={cycles:motionSpan,trial,step,t,prior,after:{...o},contacts:want};
     assert.equal(got,want,JSON.stringify({trial,step,o,actual:[word("OXL","OXH"),word("OYL","OYH"),word("OVXL","OVXH"),word("OVYL","OVYH")],box:Array.from(n.ram.slice(sym.BOX,sym.BOX+8)),kind:n.prgRam[12*42+8],kindrow:n.ram[sym.KINDROW]}));
     equal(o,{trial,step});
     for(let b=0;b<3;b++) if(want&(1<<b))contacts[b]++;
@@ -120,8 +128,24 @@ for(let trial=0;trial<80;trial++){
   }
 }
 assert.equal(motionCount,steps);
-console.log('ITEM_MOTION mean '+Math.round(motionTotal/motionCount)+' cycles, peak '+motionMax);
+console.log('ITEM_MOTION mean '+Math.round(motionTotal/motionCount)+' cycles, peak '+motionMax,worstMotion);
 console.log(steps+' motion steps, contacts '+contacts.join('/')+', max mailbox '+maxCycles+' cycles, mean '+Math.round(totalCycles/motionCalls)+' cycles');
+let smallTotal=0,smallMax=0,smallCount=0;
+for(let trial=0;trial<40;trial++){
+  let o;
+  do{o={x:24+random(610),y:24+random(196),w:8,h:8,ox:-4,oy:-4,vx:random(3073)-1536,vy:random(3073)-1536};}
+  while(hit(o.x-4,o.y-4,8,8));
+  config(profile,o);put(o);
+  for(let step=0;step<60;step++){
+    const t=10000+trial*60+step;
+    set('ITEM_TIME',t);
+    const want=simulate(o,t,profile);assert.equal(run(1),want);
+    equal(o,{trial,step});
+    smallTotal+=motionSpan;smallMax=Math.max(smallMax,motionSpan);smallCount++;
+  }
+}
+console.log('8x8 fixture '+smallCount+' steps, mean '+Math.round(smallTotal/smallCount)+' cycles, peak '+smallMax);
+
 put({x:40,y:40,w:8,h:8,vx:123,vy:-44});
 assert.equal(run(2,3),-1);assert.equal(field('OHOLDER'),3);assert.equal(word('OVXL','OVXH'),0);assert.equal(word('OVYL','OVYH'),0);
 assert.equal(run(3,-700,1400),-1);assert.equal(field('OHOLDER'),0);assert.equal(word('OVXL','OVXH'),-700);assert.equal(word('OVYL','OVYH'),1400);
@@ -180,3 +204,72 @@ assert.equal(run(5),0,'moving item cannot become a tile');
 assert.equal(run(2,256),0,'holder must fit into one byte');
 assert.equal(n.warnings.size,0);
 console.log('rest overlay, full-queue pickup/launch, held and moving checks passed');
+
+const rested={x:40,y:236,w:8,h:8,ox:-4,oy:-4,vx:0,vy:0};
+config(profile,rested);put(rested);n.ram[qcount]=0;
+assert.equal(run(1),1);assert.equal(run(1),1);
+assert.equal(run(9,empty,0,2,15,1),-1);
+assert.equal(run(1),0);assert.equal(word('OVYL','OVYH'),profile.gravity);
+console.log('supported stationary cache invalidates on terrain edit');
+
+function blocks(list) {
+  dynamicBlocks=list;
+  n.prgRam[sym.SOLID_SOURCE_COUNT-0x6000]=list.length;
+  for(let i=0;i<list.length;i++){
+    for(const [d,v] of [[0,list[i].x],[2,list[i].y]]){
+      const a=sym.SOLID_SOURCE-0x6000+4*i+d;n.prgRam[a]=v;n.prgRam[a+1]=v>>8;
+    }
+  }
+  const off=list.filter(b=>(b.x|b.y)&15);
+  assert.equal(run(12),off.length);
+  for(let i=0;i<64;i++){
+    const bit=n.prgRam[sym.OFFGRID_BITS-0x6000+(i>>3)]>>(i&7)&1;
+    assert.equal(bit,i<list.length?+!!((list[i].x|list[i].y)&15):0,'off-grid bit '+i);
+  }
+}
+blocks(Array.from({length:64},(_,i)=>({x:16+(i%8)*64+(i%2),y:272+Math.floor(i/8)*16})));
+put({x:40,y:40,w:8,h:8,ox:-4,oy:-4,vx:256,vy:0});
+config(profile,{ox:-4,oy:-4});set('ITEM_TIME',1);assert.equal(run(1),0);
+assert.equal(n.ram[sym.DYN_NEAR_COUNT],0);
+let dynamicSteps=0,dynamicWorst=0;
+for(let trial=0;trial<100;trial++){
+  const list=Array.from({length:trial%12+1},()=>({x:24+random(610),y:24+random(190)}));
+  if(trial%2===0){list[0].x&=~15;list[0].y&=~15;}
+  blocks(list);
+  let o;
+  do{
+    const w=2+random(24),h=2+random(24),b=list[random(list.length)];
+    o={x:b.x-24+random(65),y:b.y-24+random(65),w,h,ox:-random(w),oy:-random(h),vx:random(8193)-4096,vy:random(8193)-4096};
+  }while(hit(o.x+o.ox,o.y+o.oy,o.w,o.h));
+  config(profile,o);put(o);
+  for(let step=0;step<40;step++){
+    const t=20000+trial*40+step;
+    set('ITEM_TIME',t);
+    const prior={...o},want=simulate(o,t,profile),got=run(1);
+    assert.equal(got,want,JSON.stringify({trial,step,prior,o,list,actual:[word("OXL","OXH"),word("OYL","OYH"),word("OVXL","OVXH"),word("OVYL","OVYH")],near:n.ram[sym.DYN_NEAR_COUNT],bits:Array.from(n.ram.slice(sym.DYN_NEAR_BITS,sym.DYN_NEAR_BITS+8)),box:Array.from(n.ram.slice(sym.BOX,sym.BOX+8))}));
+    equal(o,{trial,step,prior,list});
+    dynamicSteps++;dynamicWorst=Math.max(dynamicWorst,motionSpan);
+  }
+}
+blocks([]);
+console.log(dynamicSteps+' dynamic-solid motion steps passed, peak '+dynamicWorst+' cycles (up to 12 blocks; 64-bit registry also tested)');
+
+const originRest={x:65,y:96,w:8,h:16,ox:-4,oy:-16,vx:0,vy:0};
+config(profile,originRest);put(originRest);store('OTYPE',2);
+n.ram[sym.QHEAD]=0;n.ram[sym.QTAIL]=0;n.ram[qcount]=0;
+n.prgRam[cell(4,6)]=empty;n.prgRam[cell(3,6)]=brick;n.prgRam[cell(4,7)]=brick;
+const originLook=0x910+cell(4,6),underOrigin=n.prgRam[originLook];
+assert.equal(run(5),-1);
+assert.equal(n.ram[sym.REST_COL+slot],0xC4);assert.equal(n.ram[sym.REST_ROW+slot],0x86);
+assert.equal(run(13),0);assert.equal(field('OFL')&4,4,'LOOK placement does not wake itself');
+assert.equal(run(9,empty,0,4,7,1),-1);
+run(13);assert.equal(field('OFL')&4,4,'unrelated row does not wake');
+assert.equal(run(9,empty,0,3,6,1),-1);
+run(13);assert.equal(field('OFL')&4,0,'actual signed-offset support wakes item');
+assert.equal(n.prgRam[originLook],underOrigin);
+blocks([{x:61,y:96}]);
+put(originRest);store('OTYPE',2);
+assert.equal(run(5),0,'dynamic-only support stays a sprite');
+assert.equal(field('OFL')&4,0);
+blocks([]);
+console.log('signed-origin support, LOOK-only queue edits, exact wake and dynamic-only rest exclusion passed');

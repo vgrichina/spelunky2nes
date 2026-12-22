@@ -107,6 +107,8 @@ HEX
 7D0A CONSTANT H_HEROFREE
 7D0B CONSTANT H_WIN_OR
 7D0C CONSTANT H_WIN_SAFE
+7D0D CONSTANT H_ROPECOUNT \ live rope segments, updated by item gameplay
+ED CONSTANT H_ROPETYPE    \ runtime rope type assigned for H8a
 7B92 CONSTANT H_NEAR_X
 7B94 CONSTANT H_NEAR_Y
 7B96 CONSTANT H_NEAR_DIRTY
@@ -1076,6 +1078,55 @@ save: sta 0,x
   sta 1,x
   rts
 END-CODE
+CODE H_ROPE_HIT \ BOX/SIZE against the four-by-eight ladder parts of deployed ropes.
+  lda #0
+  sta H_I
+  lda #4
+  sta SIZE2
+  lda #8
+  sta SIZE2+2
+loop: ldx H_I
+  lda OTYPE,x
+  cmp #H_ROPETYPE
+  bne next
+  lda OSTATUS,x
+  bmi next
+  lda OXL,x
+  clc
+  adc #6
+  sta BOX2
+  lda OXH,x
+  adc #0
+  sta BOX2+1
+  lda OYL,x
+  sec
+  sbc #4
+  sta BOX2+2
+  lda OYH,x
+  sbc #0
+  sta BOX2+3
+  jsr BOX_TOUCH
+  beq next
+  ldx H_I
+  \ Align helpers expect hit-x + 8. The rope origin is centre minus 8.
+  lda OXL,x
+  sta H_HITX
+  lda OXH,x
+  sta H_HITX+1
+  lda BOX2+2
+  sta H_HITY
+  lda BOX2+3
+  sta H_HITY+1
+  lda #1
+  sta H_HIT
+  rts
+next: inc H_I
+  lda H_I
+  cmp #64
+  bcc loop
+  lda #0
+  rts
+END-CODE
 CODE H_POINT_AT \ BOX point, H_TEST_MASK -> A=hit; preserves X.
   stx XS
   lda #1
@@ -1121,6 +1172,14 @@ query:
   sta H_HIT
   bne result
 dynamic:
+  lda H_ROPECOUNT
+  beq solid
+  lda H_TEST_MASK
+  and #4
+  beq solid
+  jsr H_ROPE_HIT
+  bne result
+solid:
   lda H_TEST_MASK
   and #1
   beq result
@@ -1589,6 +1648,38 @@ ladderflag:
   ora #64
   sta H_COL
 dynamic:
+  lda H_ROPECOUNT
+  beq contacts
+  lda H_INPUT
+  and #8
+  beq contacts
+  lda H_COL
+  and #64
+  bne contacts
+  lda H_X
+  sec
+  sbc #3
+  sta BOX
+  lda H_X+1
+  sbc #0
+  sta BOX+1
+  lda H_Y
+  sec
+  sbc #1
+  sta BOX+2
+  lda H_Y+1
+  sbc #0
+  sta BOX+3
+  lda #6
+  sta BOXSIZE
+  lda #2
+  sta BOXSIZE+2
+  jsr H_ROPE_HIT
+  beq contacts
+  lda H_COL
+  ora #64
+  sta H_COL
+contacts:
   jsr H_BLOCK_CONTACTS
   ldx XS
   rts
@@ -1718,7 +1809,12 @@ ladder:
   sta H_TEST_MASK
   jsr H_QUERY
   lda H_HIT
+  bne ladderhit
+  lda H_ROPECOUNT
   beq done
+  jsr H_ROPE_HIT
+  beq done
+ladderhit:
   lda H_COL
   ora #64
   sta H_COL
@@ -3569,6 +3665,8 @@ CODE H_LADDER_ENTRY
   beq timer
   lda H_WIN_OR
   and #4
+  bne timer
+  lda H_ROPECOUNT
   beq done
 timer: lda H_LADDER
   bne done
@@ -4299,6 +4397,6 @@ clear: sta H_X,y
   rts
 END-CODE
 : HERO-INIT ( x y -- )
-  H_CLEAR H_Y ! H_X ! H_FALLING H_STATE ! H_FALLING H_PREVSTATE !
+  H_CLEAR 0 H_ROPECOUNT C! H_Y ! H_X ! H_FALLING H_STATE ! H_FALLING H_PREVSTATE !
   1 H_FACE ! 5 H_HALF ! 8 H_TOP ! 4096 H_LIMIT ! 256 H_GRAV ! 10 H_JTIME ! 4 H_HP !
   H_SCAN_BLOCKS HERO-DIRTY ;

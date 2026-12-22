@@ -81,13 +81,13 @@ n.prgRam.set([1,2,2,7,2,35,20,9,0],things);
 n.ram[sym.WAKEVALID]=0;n.ram[sym.WAKECURSOR]=0;
 set(n,'LOGICX',0);set(n,'LOGICY',0);command(n,3);
 assert.equal(obj(n,0)[0],1);assert.equal(obj(n,0)[22],7);assert.equal(obj(n,1)[0],0);
-assert.equal(n.ram[sym.CREATURE_EPOCH],1);
+assert.equal(n.ram[sym.CREATURE_EPOCH],1);assert.equal(n.ram[sym.ITEM_EPOCH],0);
 const saved=obj(n,0).slice();
 set(n,'LOGICX',352);set(n,'LOGICY',304);command(n,3);
 assert.equal(obj(n,0)[1]&1,0);assert.equal(obj(n,1)[0],2);assert.equal(obj(n,1)[22],9);
 set(n,'LOGICX',0);set(n,'LOGICY',0);command(n,3);
 assert.deepEqual(obj(n,0),saved);assert.equal(obj(n,1)[1]&1,0);
-assert.equal(n.ram[sym.CREATURE_EPOCH],1,'item creation and reawakening leave the epoch unchanged');
+assert.equal(n.ram[sym.CREATURE_EPOCH],1,'item creation and reawakening leave the epoch unchanged');assert.equal(n.ram[sym.ITEM_EPOCH],1);
 for(let i=2;i<64;i++){command(n,4);assert.equal(n.ram[sym.ACTUAL_COUNT],i);}
 const full=n.prgRam.slice(objectStart,objectStart+64*24);
 command(n,4);assert.equal(n.ram[sym.ACTUAL_COUNT],255);assert.deepEqual(n.prgRam.slice(objectStart,objectStart+64*24),full);
@@ -99,7 +99,7 @@ n.prgRam[things+320]=0;set(n,'LOGICX',0);set(n,'LOGICY',0);command(n,3);
 assert.equal(n.ram[sym.THCOUNT],80);assert.equal(n.ram[sym.CREATURE_EPOCH],1,'rejected allocation leaves the epoch unchanged');
 field(n,0,0,0);command(n,3);assert.equal(obj(n,0)[23],40);assert.equal(n.ram[sym.CREATURE_EPOCH],2);
 field(n,1,0,0);n.ram[sym.CREATURE_EPOCH]=255;command(n,3);assert.equal(obj(n,1)[23],0);assert.equal(n.ram[sym.CREATURE_EPOCH],0,'byte epoch wraps');
-field(n,2,0,0);set(n,'LOGICX',352);set(n,'LOGICY',304);command(n,3);assert.equal(obj(n,2)[23],79);assert.equal(n.ram[sym.CREATURE_EPOCH],0);
+field(n,2,0,0);set(n,'LOGICX',352);set(n,'LOGICY',304);command(n,3);assert.equal(obj(n,2)[23],79);assert.equal(n.ram[sym.CREATURE_EPOCH],0);assert.equal(n.ram[sym.ITEM_EPOCH],2);
 console.log('quarter-scan: deferred records retried, new-view record woken immediately; creature creation epoch passed');
 // A resting supported item wakes when its support cell changes.
 n.prgRam.fill(0,objectStart,objectStart+64*24);

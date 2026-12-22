@@ -7,6 +7,7 @@ EE CONSTANT SPRY
 624 CONSTANT OBJID
 625 CONSTANT OBJECT_TYPE
 626 CONSTANT OBJECT_FLAGS
+AC CONSTANT VISIBLE_FLAGS \ EXBYTE before moving the visible object
 627 CONSTANT POINTX
 629 CONSTANT POINTY
 62B CONSTANT VIEWX
@@ -17,6 +18,7 @@ EE CONSTANT SPRY
 634 CONSTANT THIDX
 635 CONSTANT TH_TYPE
 636 CONSTANT CREATURE_EPOCH \ incremented only for newly created creatures
+637 CONSTANT ITEM_EPOCH \ new non-creature creation records
 E1 CONSTANT LOOPID
 E2 CONSTANT LOOPCOUNT
 639 CONSTANT DUMMY
@@ -35,7 +37,6 @@ AB CONSTANT WALKPROBE \ TILE, while moving a walker
 647 CONSTANT AWAKECOUNT
 648 CONSTANT WALKCOUNT
 649 CONSTANT ITEMCOUNT
-64A CONSTANT CONTACTS
 64C CONSTANT ACTUAL_COUNT
 64E CONSTANT RESTCOUNT
 64F CONSTANT WAKECURSOR
@@ -60,6 +61,7 @@ A7 CONSTANT THPTR \ PTR, while scanning creation records
 658 CONSTANT MINVY
 65C CONSTANT MAXVY
 A0 BUFFER CREATED
+8 BUFFER ITEM_CACHE_VALID \ stationary item cache validity, one bit per slot
 VARIABLE THROTTLE_ENABLED
 VARIABLE THROTTLE
 VARIABLE THROTTLE_LAST
@@ -97,6 +99,7 @@ VARIABLE DOUBLED
 7A20 CONSTANT OEXTRA
 7A60 CONSTANT OSOURCE
 CODE POOL-INIT
+  jsr GRID_DIRTY
   lda #$FF
   sta KINDROW
   lda #0
@@ -106,6 +109,12 @@ CODE POOL-INIT
   sta WAKEVALID
   sta THCOUNT
   sta CREATURE_EPOCH
+  sta ITEM_EPOCH
+  sta SOLIDS_COUNT
+  sta OFFGRID_COUNT
+  .rep 8
+  sta OFFGRID_BITS+I
+  .end
   sta REST_PENDING
   sta THROTTLE_ENABLED
   sta THROTTLE
@@ -299,7 +308,7 @@ END-CODE
 
 CODE OBJECT_VISIBLE \ X = slot, A=nonzero inside the logic rectangle
   lda OFL,x
-  sta OBJECT_FLAGS
+  sta VISIBLE_FLAGS
   and #2
   tay
   lda OXL,x
@@ -336,10 +345,10 @@ loop: lda OTYPE,x
   jsr OBJECT_VISIBLE
   beq asleep
   inc AWAKECOUNT
-  lda OBJECT_FLAGS
+  lda VISIBLE_FLAGS
   ora #1
   bne store
-asleep: lda OBJECT_FLAGS
+asleep: lda VISIBLE_FLAGS
   and #$FE
 store: sta OFL,x
 next: inx
@@ -504,8 +513,10 @@ candidate:
   ora #1
   sta OFL,x
   and #2
-  beq place
+  beq item_epoch
   inc CREATURE_EPOCH
+  jmp place
+item_epoch: inc ITEM_EPOCH
 place: lda POINTX
   sta OXL,x
   lda POINTX+1
@@ -751,6 +762,23 @@ END-CODE
 
 \ The tile overlay owns exactly one cell while OFL bit 2 is set.
 \ All four metadata arrays are per slot; LOOK edits keep KIND unchanged.
+CODE REST_INVALIDATE_CACHE \ X slot, no changes to the map epoch.
+  txa
+  and #7
+  tay
+  lda masks,y
+  sta TEMP
+  txa
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda ITEM_CACHE_VALID,y
+  and TEMP
+  sta ITEM_CACHE_VALID,y
+  rts
+masks: .byte 254 253 251 247 239 223 191 127
+END-CODE
 CODE REST_PLACE_LOOK \ X slot, CELLX/CELLY, NEWLOOK; carry set on success.
   lda OTYPE,x
   beq fail
@@ -774,9 +802,11 @@ occupied: lda OFL,y
   and #4
   beq next
   lda REST_COL,y
+  and #$3F
   cmp CELLX
   bne next
   lda REST_ROW,y
+  and #$3F
   cmp CELLY
   beq fail
 next: iny
@@ -793,6 +823,7 @@ next: iny
   lda NEWLOOK
   sta REST_NEWLOOK,x
   sta (PTR),y
+  jsr REST_INVALIDATE_CACHE
   jsr QUEUE_CELL
   lda OFL,x
   ora #4
@@ -803,9 +834,11 @@ next: iny
   sec
   rts
 existing: lda REST_COL,x
+  and #$3F
   cmp CELLX
   bne fail
   lda REST_ROW,x
+  and #$3F
   cmp CELLY
   bne fail
   lda REST_NEWLOOK,x
@@ -832,8 +865,10 @@ CODE REST_REMOVE_SLOT \ X slot; carry set if restored or no overlay remains.
   and #4
   beq done
   lda REST_COL,x
+  and #$3F
   sta CELLX
   lda REST_ROW,x
+  and #$3F
   sta CELLY
   tay
   lda CELLX
@@ -1016,7 +1051,31 @@ item: lda OSTATUS,x
   bne wake
   lda QCOUNT
   beq next
-  lda OYL,x
+  lda OFL,x
+  and #4
+  beq ordinary
+  lda REST_ROW,x
+  bpl ordinary
+  and #$3F
+  sta WROW
+  lda REST_ROW,x
+  and #$40
+  beq packed_col
+  inc WROW
+packed_col: lda REST_COL,x
+  and #$3F
+  sta WCOL
+  lda REST_COL,x
+  and #$40
+  beq packed_span
+  dec WCOL
+packed_span: lda WCOL
+  sta RESTX
+  lda REST_COL,x
+  bpl support
+  inc RESTX
+  jmp support
+ordinary: lda OYL,x
   clc
   adc OHEIGHT,x
   sta TEMP
@@ -1042,10 +1101,12 @@ item: lda OSTATUS,x
   lda TEMP
   jsr PIXEL_CELL
   sta RESTX
-  lda QCOUNT
+support: lda QCOUNT
   sta ILEFT
   ldy QHEAD
 cell: lda QUEUE,y
+  bpl skip
+  and #$7F
   cmp WCOL
   bcc skip
   cmp RESTX
@@ -1221,7 +1282,7 @@ loop: lda OTYPE,x
 live: jsr OBJECT_VISIBLE
   beq sleep
   inc AWAKECOUNT
-  lda OBJECT_FLAGS
+  lda VISIBLE_FLAGS
   ora #1
   sta OFL,x
   and #2
@@ -1246,7 +1307,7 @@ skipcreature: inc SKIPPED
 item: jsr STEP_ITEM
   inc ITEMCOUNT
   jmp next
-sleep: lda OBJECT_FLAGS
+sleep: lda VISIBLE_FLAGS
   and #$FE
   sta OFL,x
   jmp next
