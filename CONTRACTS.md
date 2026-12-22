@@ -67,3 +67,5 @@ PRG, 8 KB each: 0, 1 code; 2 level data, light; 3 fixed code; 4 effects and pitc
 $D700 of banks 2 and 11: look of a resting thing, one byte per thing type, 0 = none. Code that switches the data bank restores it from a variable, never a fixed $82: dark levels use bank 11.
 
 Game ROM files (worker levels): forth/forth/game*.fth, forth/game.sh, compiler/game-bank.js, player/test/game.js, game.lua.
+
+Creatures on the NES (worker mobs): forth/forth/mobs*.fth, forth/mobs.sh, player/test/mobs.js, compiler/mobs-*.js. Light in dark levels (worker gen): forth/forth/light*.fth, forth/light.sh, player/test/light.js. Checks (worker gen): tools/check.js, tools/budget.json.
