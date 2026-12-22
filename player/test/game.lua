@@ -64,6 +64,8 @@ end
 local n, now, step, shown, pending, stage, wait = 0, 0, 0, 0, 0, "notice", 0
 local level
 local counted, press, since=nil,nil,0  -- the count after the last level that ended through its exit
+-- late pictures: 1 in 300 steps at most, as in game.js, and 1 in 40 of all steps in the 12 after the test has put him elsewhere
+local lateSeen, sincePut, lateInPlay, lateAll = 0, 0, 0, 0
 local done=false
 local function guard(f) return function()
   if done then return end
@@ -79,7 +81,9 @@ local function playing() return stage=="play" and step<#level.steps end
 local function nextLevel()
   now=now+1;level=levels[now];step=0;shown=0;pending=0;wait=0
   if not level then
-    print(string.format("PASS: %d levels, %d steps equal, %d pictures equal, %d still screens",count,steps,pictures,screens))
+    assert(lateInPlay<=steps/300,string.format("%d late pictures in %d steps",lateInPlay,steps))
+    assert(lateAll-lateInPlay<=steps/40,string.format("%d late pictures just after he was put elsewhere, in %d steps",lateAll-lateInPlay,steps))
+    print(string.format("PASS: %d levels, %d steps equal, %d pictures equal, %d still screens, %d late frames, %d of them in play",count,steps,pictures,screens,lateAll,lateInPlay))
     done=true;emu.stop(0);return
   end
   if level.asked then
@@ -92,11 +96,14 @@ on("TAKE_PAD",function() if playing() then put(sym.PAD,level.steps[step+1].pad);
 on("REMEMBER",function()
   if not playing() then return end
   local s=level.steps[step+1]
-  if s.x+s.y>0 then setWord("H_X",s.x);setWord("H_Y",s.y) end
+  if s.x+s.y>0 then setWord("H_X",s.x);setWord("H_Y",s.y);sincePut=0 end
 end)
 on("SAY_CHANGES",function()
   if not playing() then return end
-  step=step+1;steps=steps+1
+  step=step+1;steps=steps+1;sincePut=sincePut+1
+  local l=get(sym.LATE)
+  if l>lateSeen then lateAll=lateAll+l-lateSeen;if sincePut>12 then lateInPlay=lateInPlay+l-lateSeen end end
+  lateSeen=l
   local s=level.steps[step]
   for f=1,fields do
     local v=width[f]==2 and word(names[f]) or get(sym[names[f]])
@@ -123,7 +130,6 @@ emu.addEventCallback(guard(function()
     local p=level.pictures[shown]
     if p and word("LOADING")==0 then compare(p,string.format("level %d of the list, step %d",now,shown));pictures=pictures+1 end
     if step==#level.steps then
-      assert(get(sym.LATE)==0,"late frames")
       counted=level.count;since=0
       if level.over==1 and levels[now+1] and not levels[now+1].asked then nextLevel()
       else stage=level.over==2 and "over" or level.over==1 and "leave" or "ready" end

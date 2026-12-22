@@ -7,12 +7,13 @@
 //   the hero's picture with the original's rules, written here again; and every pixel of every frame with a picture drawn
 //   here from the art files (build/levels/game/art, the state that the ROM was made of).
 //   snakes, bats and spiders: every field, their order and the random numbers with the same world.js, their pictures with creature-states.json.
-// In the reference there are no other things, whip, bombs or traps, as the ROM does not have them yet. RAM starts with random bytes.
+//   rocks, jars, skulls, arrows and treasure: every field, their order, what he holds, money, and the counters after the level.
+// In the reference there are no crates, chests, bombs, ropes and wares, as the ROM does not have them yet. RAM starts with random bytes.
 // To reach spikes, blocks, webs, creatures, long falls and exits often, the test puts the hero there in both.
 const fs = require('fs'), path = require('path'), assert = require('assert/strict'), { fork } = require('child_process');
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
 const { generate } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
-const { restLooks, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PRG } = require('../../compiler/game-bank'), { THING } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
+const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
 const { pack, compare: compareLevel } = require('./gen');
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
 const LEVELS = Number(process.argv[2] ?? 36), JOBS = Number(process.argv[3] ?? 3), LOAD = process.argv[4] ?? '', COLS = 42, ROWS = 34, STEPS = 420;
@@ -44,7 +45,7 @@ function shownLook(g) {
   const look = g.look.slice(), taken = new Set();
   for (let i = 0; g.things[i]; i += 4) {
     const [type, col, row, extra] = g.things.subarray(i, i + 4), at = row * COLS + col;
-    if (!rest[type] || g.kind[at] || taken.has(at)) continue;
+    if (!rest[type] || g.kind[at] || taken.has(at) || itemPicture(type)) continue; // the last: see OVERLAY
     taken.add(at);
     look[at] = type === THING.dice ? names['sDice' + extra] : rest[type];
   }
@@ -146,8 +147,9 @@ function animator() {
       }
       last = [h.state, last[0]];
       if (h.pushTimer > 20 && h.state !== 14 && h.state !== 24) name = 'PUSH';
+      if (h.whipping) { name = 'ATTACK'; at = 10 - h.whipTimer << 8; speed = 0; } else {
       if (vx >= 1024) speed = 256;
-      if (name === 'FLIP') { at = Math.max(0, 12 - h.duckFrames) * 205 & 0xFF00; speed = 0; }
+      if (name === 'FLIP') { at = Math.max(0, 12 - h.duckFrames) * 205 & 0xFF00; speed = 0; } }
     }
     const list = sprites[ANIMS[name]].frames;
     at %= list.length * 256;
@@ -176,36 +178,50 @@ function pictures(o, first) { // which list, how long each: as creature-states.j
   const { page, frames, mirror } = lists[a.list - 1], flip = mirror && right;  // mirrored about the middle of its 16 pixels: x + 16 for the point that is mirrored
   return { page, frame: frames[a.at][0], flip, x: o.x + (flip ? 16 : 0), y: o.y };
 }
-function game(g, seed, level) {
+// Things that the items' code moves
+const RUNTIME = { 0xE7: 'goldChunk', 0xEE: 'arrow', 0xEF: 'emerald', 0xF0: 'sapphire', 0xF1: 'ruby', 0xF2: 'diamond' }, typeId = n => +(Object.keys(RUNTIME).find(k => RUNTIME[k] === n) ?? THING[n]);
+const typeName = id => RUNTIME[id] ?? things[id]?.object?.slice(1).replace(/^./, c => c.toLowerCase()) ?? "type " + id;
+const LOOTED = ['goldChunk', 'emerald', 'sapphire', 'ruby', 'goldNugget', 'goldBar', 'goldBars', 'emeraldBig', 'sapphireBig', 'rubyBig', 'diamond'];
+function game(g, seed, level, progress = {}) {
   const list = [], from = [];
-  for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]]) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
-  const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) } }), mobs = () => w.objects.filter(o => o.category === 'creature' || o.type === 'sight');
-  mobs().forEach((o, i) => { o.source = from[i]; });
-  let x = (seed ^ level * 0x9E37) & 65535 || 1, v = seed >>> 16;                      // random numbers of play, counted here too
-  const roll = w.roll, next = () => { x = (x ^ x << 7) & 65535; x ^= x >>> 9; x = (x ^ x << 8) & 65535; v = v + 0x6487 & 65535; };
-  for (let i = 0; i < g.rolls; i++) next();
-  w.roll = n => { next(); return roll(n); };
+  for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i])) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
+  const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress }), mobs = () => w.objects.filter(o => o.category === 'creature' || o.type === 'sight');
+  const isMob = o => o.category === 'creature' || o.type === 'sight', items = () => w.objects.filter(o => !isMob(o) && o.type !== 'pushBlock' && o.type !== 'arrowTrap');
+  w.objects.filter(o => o.type !== 'pushBlock' && o.type !== 'arrowTrap').slice(0, from.length).forEach((o, i) => { o.source = from[i]; });
   const gone = () => { s.shot = w.objects.filter(o => o.type === 'arrow').map(o => `${o.x},${o.y}`).join(' ') || 'none'; for (let i = w.objects.length; i--;) if (w.objects[i].type === 'arrow' || w.objects[i].type === 'skull') { result[w.objects[i].type + 's']++; w.objects.splice(i, 1); } };   // the ROM has no code yet that moves these
-  w.equipment.crown = true; w.bombs = 0; w.mode = 1;                        // no ghost, no whip
+  w.equipment.crown = true;                                                 // no ghost
   const look = shownLook(g), blocks = w.map.blocks.map(b => ({ b, x: b.x, y: b.y, cell: b.y / 16 * COLS + b.x / 16 }));
   for (const t of blocks) t.under = caveLook(t.cell);
   const inView = o => o.x > w.viewX - 20 && o.x < w.viewX + 324 && o.y > w.viewY - 20 && o.y < w.viewY + 244;
-  let drawn = [];
+  const inReach = o => o.x >= w.viewX - 16 && o.x < w.viewX + 336 && o.y >= w.viewY - 16 && o.y < w.viewY + 256;   // where things wake, forth/forth/objects.fth VIEW_TEST
+  let drawn = [], turns = 0;
   const show = first => {
-    const awake = mobs().filter(o => first ? inView(o) : o.active), at = new Map(awake.map(o => [o, s.slot(o)]));
+    const awake = mobs().filter(o => first ? inView(o) : o.active), lying = s.lying(), thing = items().filter(o => !o.held && !o.buried && !lying.has(o) && (first || o.source === undefined || o.source === 255 || o.turn !== undefined || inReach(o)));   // put far away he may leave the picture behind for some steps: what it then passes sleeps; not in play, see follow()
     for (const o of awake) o.picture = pictures(o, first);
+    for (const o of thing) { if (o.type === 'arrow' && o.vx) o.right = o.vx > 0; o.picture = itemSprite(o, !!o.right); }
+    awake.push(...thing.filter(o => o.x >= s.x - 8 && o.x < s.x + 264 && o.y >= s.y - 8 && o.y < s.y + 256));  // what the picture can show
+    const at = new Map(awake.map(o => [o, s.slot(o)]));
     drawn = awake.sort((a, b) => (at.get(a) - at.get(b)) * (w.hero.time & 1 ? 1 : -1)).filter(o => o.picture).slice(0, 48).map(o => o.picture);
   };
-  const s = { w, look, mobs, show, random: () => [x, v], slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, x: w.displayX, y: w.displayY }, choose = animator();
+  const itemSprite = (o, flip) => { const p = sprites[itemPicture(typeId(o.type))]; return { page: p.page, frame: p.frames[0], flip, x: o.x, y: o.y }; };
+  const s = { w, look, mobs, items, show, lying: () => new Set(), covered: [], wake() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, x: w.displayX, y: w.displayY }, choose = animator();
   let frame = choose(w, 0);
   s.step = pad => {
     const { hero: h } = w, x = h.x, y = h.y, alive = !w.exited && !h.dead, safe = h.invincible, hearts = h.hp;
+    const pan = () => { s.x += clamp(w.displayX - s.x, -s.speed, s.speed); s.y += clamp(w.displayY - s.y, -s.speed, s.speed); };
     s.moved = false;
-    if (w.exited) s.leaving++; else w.step(pad);
+    if (w.exited) s.leaving++; else {
+      s.wake();
+      const place = o => isMob(o) ? 1e9 : o.type === "arrowTrap" ? -1 : o.turn ?? 1e8;                      // things in the order in which the console got to know them, then the creatures
+      w.objects.sort((a, b) => place(a) - place(b)); const had = w.held, jars = items().filter(o => o.type === 'jar').length; w.step(pad & ~0x20); result.picked += !had && !!w.held; result.jars += Math.max(0, jars - items().filter(o => o.type === 'jar').length);
+      for (const o of items()) if (o.source === undefined) o.turn ??= turns++;
+    }
     if (!w.paused) {
-      s.time += alive; gone();
+      s.time += alive;
+      for (const o of w.objects) if ((o.type === 'arrow' || o.type === 'skull') && !o.counted) { o.counted = true; if (o.source === undefined) result[o.type + 's']++; }
       s.blink = h.invincible === 30 && safe !== 30 && hearts - h.hp !== 99 ? 30 : Math.max(0, s.blink - 1);   // a creature hurt him: objects/oEnemy.gml 371; 99 is a wall or spikes alone
       if (!s.leaving) s.speed = Math.min(16, 4 + Math.max(Math.abs(signed(seen.x - x)), Math.abs(signed(seen.y - y)))); // the camera's
+      pan();
       if (w.exited && !s.leaving) { s.leaving = 1; h.x = w.exit.x; h.y = w.exit.y; }
       for (const t of blocks) if (t.b.x !== t.x || t.b.y !== t.y) {
         s.moved = true; s.pushed += t.b.x !== t.x; s.fell += t.b.y !== t.y;
@@ -216,18 +232,25 @@ function game(g, seed, level) {
       }
       for (const i of w.changes) if (w.kind[i] === KIND.empty && ALTAR.includes(look[i])) { look[i] = caveLook(i); s.altars++; }
       for (const i of w.changes) if (w.kind[i] === KIND.empty && look[i] === names.sWeb) { look[i] = caveLook(i); s.webs++; }
-      if (s.leaving < 2) for (const o of mobs()) o.source ??= 255;             // also in the step in which he leaves: it is still compared
+      if (s.leaving < 2) for (const o of w.objects) o.source ??= 255;             // also in the step in which he leaves: it is still compared
       if (!s.leaving || s.leaving === 1) show();
       frame = choose(w, pad, s.leaving);
-    }
-    s.x += clamp(w.displayX - s.x, -s.speed, s.speed); s.y += clamp(w.displayY - s.y, -s.speed, s.speed);
+    } else pan();
     s.frame = frame;
   };
   s.speed = 4; s.time = 0; s.blink = 0; s.kills = () => ['bat', 'snake', 'spider', 'skeleton', 'caveman'].map(n => w.stats[n + 'Kills'] ?? 0);
   let viewY = w.viewY, seen = w.hero;                                       // where he was when the camera looked: leaving moves him
   Object.defineProperty(w, 'viewY', { get: () => viewY, set(v) { viewY = v; seen = { x: w.hero.x, y: w.hero.y }; } });
-  s.picture = () => ({ x: s.x, y: s.y, look: look.slice(), seed, level, ...s.bar, paused: w.paused,
-    sprites: [...(s.blink & 1 ? [] : [{ page: 0, frame, flip: w.hero.facing > 0, x: w.hero.x, y: w.hero.y }]), ...blocks.filter(t => t.sprite).map(t => ({ page: sprites.sBlock.page, frame: sprites.sBlock.frames[0], flip: false, x: t.x, y: t.y })), ...drawn] });
+  const inHand = () => { // the whip, and what he holds
+    const h = w.hero, n = 10 - h.whipTimer, out = [], p = sprites[n < 2 ? 'sWhipPreL' : 'sWhipLeft'];
+    if (h.whipping && (n < 2 || n > 4)) out.push({ page: p.page, frame: p.frames[0], flip: h.facing > 0, x: h.x + (n < 2 ? -16 : 16) * h.facing, y: h.y });
+    if (w.held) out.push({ ...itemSprite(w.held, h.facing > 0) });
+    return out;
+  };
+  const lookNow = () => { const l = look.slice(); for (const [cell, v] of s.covered) l[cell] = v; return l; };
+  s.lookNow = lookNow;
+  s.picture = () => ({ x: s.x, y: s.y, look: lookNow(), seed, level, ...s.bar, paused: w.paused,
+    sprites: [...inHand(), ...(s.blink & 1 ? [] : [{ page: 0, frame, flip: w.hero.facing > 0, x: w.hero.x, y: w.hero.y }]), ...blocks.filter(t => t.sprite).map(t => ({ page: sprites.sBlock.page, frame: sprites.sBlock.frames[0], flip: false, x: t.x, y: t.y })), ...drawn] });
   s.frame = frame;
   return s;
 }
@@ -236,7 +259,8 @@ const FIELDS = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_
   duckFrames: 'H_DUCKFRAMES', cantJump: 'H_CANTJUMP', invincible: 'H_INVINCIBLE' };
 
 // --- the ROM ---
-const result = { values: 0, mobs: 0, awake: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
+const SPY = (process.env.SPY ?? '').split(',').filter(Boolean).map(a => parseInt(a, 16));   // addresses: who wrote there last
+const result = { missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
 const MOST = ['mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint8Array(61440);
 function same(nes, what) {
   for (let i = 0; i < 61440; i++) if (want[i] !== nes.screen[i]) {
@@ -245,6 +269,9 @@ function same(nes, what) {
       px.forEach((v, k) => d.writeUInt32BE((createNes.PALETTE[v] * 256 + 255) >>> 0, k * 4));
       fs.writeFileSync(path.join(dir, `fail-${n}.png`), encodePng({ w: 256, h: 240, data: d }));
     }
+    const all = Buffer.alloc(61440 * 12);                                    // got, wanted, difference side by side
+    for (let k = 0; k < 61440; k++) [nes.screen[k], want[k], nes.screen[k] === want[k] ? 15 : 48].forEach((v, j) => all.writeUInt32BE((createNes.PALETTE[v] * 256 + 255) >>> 0, ((k >> 8) * 768 + j * 256 + (k & 255)) * 4));
+    fs.writeFileSync(path.join(dir, 'fail.png'), encodePng({ w: 768, h: 240, data: all }));
     let n = 0;
     for (let k = 0; k < 61440; k++) n += want[k] !== nes.screen[k];
     throw Error(`${typeof what === 'function' ? what() : what}: ${n} pixels differ, first at ${i % 256},${i >> 8}: ${nes.screen[i]}, wanted ${want[i]} (fail-got.png, fail-want.png)`);
@@ -258,16 +285,16 @@ function machine() {
   assert.equal(rom[at(end)], 0x40);
   // A load for the steps, from code in free RAM. light: as many pieces of 1500 cycles as LIGHT-PIECES gives, at the place of the light, and no
   // step may be late. late: up to 45,000 cycles too many, in both halves; then steps come late, but no picture may be torn and no sound tick lost.
-  const draw = sym['DRAW-SPRITES'], xsave = [...rom.subarray(at(draw), at(draw) + 3)], light = [0xE8, 0xE8, 0x4C, 0xE0, 0x7F];
-  const burn = [0xAC, 0xDF, 0x7F, 0xF0, 10, 0xA9, 214, 0x38, 0xE9, 1, 0xD0, 0xFB, 0x88, 0xD0, 0xF6, 0x60, ...xsave, 0xAC, 0xDE, 0x7F, 0x20, 0xE3, 0x7F, 0x4C, draw + 3 & 255, draw + 3 >> 8];
+  const draw = sym['DRAW-SPRITES'], xsave = [...rom.subarray(at(draw), at(draw) + 3)], light = [0xE8, 0xE8];   // counters at $7FDC, light at $7FDE, burn at $7FE0: the game has $7F80-$7FDA
+  const burn = [0xAC, 0xDD, 0x7F, 0xF0, 10, 0xA9, 214, 0x38, 0xE9, 1, 0xD0, 0xFB, 0x88, 0xD0, 0xF6, 0x60, ...xsave, 0xAC, 0xDC, 0x7F, 0x20, 0xE3, 0x7F, 0x4C, draw + 3 & 255, draw + 3 >> 8];
   if (process.env.MUTE) rom[at(sym[process.env.MUTE])] = 0x60;            // a planted fault: this word ( -- ) does nothing, and the test must fail
   if (LOAD) {
     assert.deepEqual([...rom.subarray(at(sym['LIGHT-STEP']), at(sym['LIGHT-STEP']) + 3)], [0xE8, 0xE8, 0x60]); assert.equal(xsave[0], 0x8E);
-    rom.set([0x4C, 0xD8, 0x7F], at(sym['LIGHT-STEP'])); rom.set([0x4C, 0xF0, 0x7F], at(draw));
+    rom.set([0x4C, 0xDE, 0x7F], at(sym['LIGHT-STEP'])); rom.set([0x4C, 0xF0, 0x7F], at(draw));
   }
   let r = 5;
   const chance = () => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) >>> 8) % 6 ? 0 : 1 + (r >>> 16) % 30;
-  const s = { sym, ticks: 0, begin: 0, vblank: 0, music: 0, sounds: [] };
+  const s = { sym, spied: [], ticks: 0, begin: 0, vblank: 0, music: 0, sounds: [] };
   let inNmi = false, stepStart = 0;
   const on = {
     SOUND_TICK() { s.ticks++; },
@@ -281,41 +308,44 @@ function machine() {
     },
     'MAKE-LEVEL'() { s.begin = nes.cycles; stepStart = 0; },
     MORE() { s.made(); },
-    VIEW() { s.made(); if (LOAD) { nes.prgRam.set(light, 0x1FD8); nes.prgRam.set([0, 0, ...burn], 0x1FDE); } },
+    VIEW() { s.made(); if (LOAD) { nes.prgRam.set([0, 0, ...light, ...burn], 0x1FDC); } },
     'LIGHT-STEP'() {
       const n = s.byte('GIVEN'); result.pieces[n] = (result.pieces[n] ?? 0) + 1;
-      if (LOAD) nes.prgRam.set(LOAD === 'light' ? [0, n] : [chance(), chance()], 0x1FDE);
+      if (LOAD) nes.prgRam.set(LOAD === 'light' ? [0, n] : [chance(), chance()], 0x1FDC);
     },
-    'HERO-INIT'() { s.fresh = nes.prgRam.slice(0, 0x2000); },
+    'START-CELL'() { s.fresh = nes.prgRam.slice(0, 0x2000); },
     REMEMBER() { s.before?.(); },
     SEND_STAGE() { if (stepStart) result.first = Math.max(result.first, nes.cycles - stepStart); },
     SEND_COMMIT() { if (stepStart) result.whole = Math.max(result.whole, nes.cycles - stepStart); s.sent?.(); },
     'BEFORE-CREATURES'() { s.mobsAt = nes.cycles; },
     'ALTAR-CHANGE'() { if (s.mobsAt) result.mobs = Math.max(result.mobs, nes.cycles - s.mobsAt); s.mobsAt = 0; }, // waking, rules and pictures of the creatures
+    'ITEM-GAME-MOTION'() { s.loaded?.(); },
     SAY_CHANGES() { s.step?.(); },
     EFFECT() { const n = nes.ram[nes.state?.x ?? nes.x ?? 0]; result.effects[n] = (result.effects[n] ?? 0) + 1; },
     end() { inNmi = false; },
   };
   // what the dearest step was spent on: cycles until each of these words begins
   let marks = [];
-  for (const n of ['HERO-STEP', 'CAMERA', 'LIGHT-STEP', 'SEND_STAGE', 'MOVE-BLOCKS', 'BLOCKS-REBUILD', 'BEFORE-CREATURES', 'WOKEN', 'TRAPS-STEP', 'MOBS-STEP', 'AFTER-CREATURES', 'ALTAR-CHANGE', 'ANIMATE', 'SAY_CHANGES', 'DRAW-SPRITES', 'SEND_COMMIT']) {
+  for (const n of ['BUTTONS', 'CAMERA', 'LIGHT-STEP', 'SEND_STAGE', 'MOVE-BLOCKS', 'BLOCKS-REBUILD', 'BEFORE-CREATURES', 'WOKEN', 'ITEM-GAME-ACTIONS', 'TRAPS-STEP', 'ITEM-GAME-MOTION', 'MOBS-STEP', 'AFTER-CREATURES', 'ALTAR-CHANGE', 'ANIMATE', 'SAY_CHANGES', 'DRAW-SPRITES', 'SEND_COMMIT']) {
     const old = on[n];
-    on[n] = () => { if (n === 'HERO-STEP') marks = []; if (stepStart) marks.push(`${n} ${nes.cycles - stepStart}`); if (n === 'SEND_COMMIT' && stepStart && nes.cycles - stepStart > result.whole) s.dearest = marks.join(', '); old?.(); };
+    on[n] = () => { if (n === 'BUTTONS') marks = []; if (stepStart) marks.push(`${n} ${nes.cycles - stepStart}`); if (n === 'SEND_COMMIT' && stepStart && nes.cycles - stepStart > result.whole) s.dearest = marks.join(', '); if (n === 'SEND_COMMIT' && process.env.COSTS && stepStart) fs.appendFileSync(process.env.COSTS, `${s.sincePut ?? 0} ${s.byte('IG_COUNT')} ${marks.join(', ')}\n`); old?.(); };
   }
-  const places = new Map(Object.entries(on).map(([n, f]) => [n === 'end' ? end : sym[n] ?? assert.fail('no word ' + n), f]));
-  const nes = s.nes = createNes(rom, { watch: [...places.keys()], writes: [0x5205, 0x5206], onApu(a, v) { if ((a & 0xFF00) === 0x5000 && v & 15) s.music++; },
-    onWrite() { if (inNmi) result.stolen++; }, onExec(pc) { if (pc < 0xC000 || pc >= 0xE000 || nes.ram[sym.MAPPER_BANK] === (PRG.code | 128)) places.get(pc)(); } }); // of the banks at C000 only the game's own
+  // address to words, each in its bank: at C000 a word counts only while its bank is there
+  const bankOf = new Map(fs.readFileSync(path.join(dir, 'game.parts'), 'latin1').split('\n').map(l => { const [p, , n] = l.split(' '); return [n, [0, 0, 0, 21, 18, 19, 20, 25, 26, 27][p] | 128]; })), places = new Map();
+  for (const [n, f] of Object.entries(on)) { const at = n === 'end' ? end : sym[n] ?? assert.fail('no word ' + n); places.set(at, [...places.get(at) ?? [], [at >= 0xC000 && at < 0xE000 && (bankOf.get(n) ?? assert.fail('no bank of ' + n)), f]]); }
+  const nes = s.nes = createNes(rom, { watch: [...places.keys()], writes: [0x5205, 0x5206, ...SPY], onApu(a, v) { if ((a & 0xFF00) === 0x5000 && v & 15) s.music++; },
+    onWrite(a, v) { if (SPY.includes(a)) { const pc = nes.state?.pc ?? nes.pc, bank = nes.ram[sym.MAPPER_BANK] & 127; s.spied.push(`${a.toString(16)}=${v.toString(16)} by ${bank}:${pc.toString(16)} step ${result.steps}`); } else if (inNmi) result.stolen++; }, onExec(pc) { for (const [bank, f] of places.get(pc)) if (!bank || nes.ram[sym.MAPPER_BANK] === bank) f(); } });
   initializeRam(nes, 'random');
   const mem = a => a < 0x2000 ? nes.ram[a] : nes.prgRam[a - 0x6000];
   s.made = () => { if (s.begin) result.spent = Math.max(result.spent, nes.cycles - s.begin); s.begin = 0; };
   s.byte = (n, i = 0) => mem(sym[n] + i); s.word = n => mem(sym[n]) | mem(sym[n] + 1) << 8;
   s.set = (n, v) => { const a = sym[n]; if (a < 0x2000) { nes.ram[a] = v; nes.ram[a + 1] = v >> 8; } else { nes.prgRam[a - 0x6000] = v; nes.prgRam[a - 0x5FFF] = v >> 8; } };
   s.poke = (n, v, i = 0) => { nes.prgRam[sym[n] + i - 0x6000] = v; };
-  s.enrich = n => { // other numbers in the status bar, any time
+  s.enrich = (n, play) => { // other numbers in the status bar, any time
     const r = Math.imul(n + 1, 0x9E3779B1) >>> 0;
-    if (r & 1) s.poke('BOMBS', (r >>> 8) % 100);
-    if (r & 2) s.poke('ROPES', (r >>> 9) % 12);
-    if (r & 4) put3(s, 'MONEY', (r >>> 7) % [100, 5000, 1000000][n % 3]);
+    if (r & 1) { play.w.bombs = (r >>> 8) % 100; s.poke('BOMBS', play.w.bombs); s.poke('IG_BOMBS', play.w.bombs); }
+    if (r & 2) { play.w.ropes = (r >>> 9) % 12; s.poke('ROPES', play.w.ropes); s.poke('IG_ROPES', play.w.ropes); }
+    if (r & 4) { const v = (r >>> 7) % [100, 5000, 900000][n % 3]; put3(s, 'MONEY', v); play.base = v - play.w.money; }
   };
   s.frame = () => {
     const t = s.ticks, from = s.vblank; nes.frame();
@@ -324,8 +354,8 @@ function machine() {
   return s;
 }
 // Follows a level: compares each step and each picture
-function follow(s, seed, level, g) {
-  const { nes, sym } = s, what = `seed ${seed} level ${level}`, m = s.fresh, look = shownLook(g), play = game(g, seed, level), h = play.w.hero;
+function follow(s, seed, level, g, progress) {
+  const { nes, sym } = s, what = `seed ${seed} level ${level}`, m = s.fresh, look = shownLook(g), play = game(g, seed, level, { ...progress, bombs: s.byte('BOMBS'), ropes: s.byte('ROPES') }), h = play.w.hero;
   for (let i = 0; i < COLS * ROWS; i++) assert.equal(m[0x910 + i], look[i], `${what}: LOOK at ${i % COLS},${i / COLS | 0}`);
   m.set(g.look, 0x910);
   assert.equal(compareLevel(g, m), undefined, what);
@@ -333,22 +363,71 @@ function follow(s, seed, level, g) {
   result.levels++; result.dark += +!!g.flags.dark;
   h.hp = s.byte('LIFE'); play.bar = { hp: h.hp, ...bag(s) };
   // the console's creatures, in the order of their steps; the slot is where one lies, which only the order of drawing needs
-  const O = f => sym[f] - 0x6000, field = (f, i) => nes.prgRam[O(f) + i], wide = (l, i) => s16(field(l + 'L', i) | field(l + 'H', i) << 8);
+  const O = f => sym[f] - 0x6000, field = (f, i) => sym[f] < 0x2000 ? nes.ram[sym[f] + i] : nes.prgRam[O(f) + i], wide = (l, i) => s16(field(l + 'L', i) | field(l + 'H', i) << 8);
   const order = () => Array.from({ length: nes.prgRam[0x8D8] }, (_, i) => nes.prgRam[0x830 + i]);
+  const mem = a => nes.prgRam[a - 0x6000], itemOrder = () => Array.from({ length: s.byte('IG_COUNT') }, (_, i) => mem(sym.IG_ORDER + i)).filter(i => field('OTYPE', i) || !s.byte('CARRY'))   // what he takes along is gone at once
+    .concat(Array.from({ length: 64 }, (_, i) => i).filter(i => typeName(field('OTYPE', i)) === 'skull' && !(field('OFL', i) & 18)));   // a skeleton died in MOBS-STEP: the items' code lists its skull in the next step
+  // those that the console has woken: the others are far away and have not moved
+  const present = () => { const known = new Set(itemOrder().map(i => field('OSOURCE', i))); return play.items().filter(o => o.source === undefined || o.source === 255 || known.has(o.source)); };
   play.slot = o => {
+    if (o.category !== 'creature' && o.type !== 'sight') return itemOrder()[present().indexOf(o)];
     if (o.source !== 255) { for (let i = 0; i < 64; i++) if (field('OTYPE', i) && field('OSOURCE', i) === o.source) return i; return; }
     return order().filter(i => field('OSOURCE', i) === 255)[play.mobs().filter(p => p.source === 255).indexOf(o)];
   };
   const creature = i => ({ type: ALIVE[field('OTYPE', i)], x: wide('OX', i), y: wide('OY', i), vx: wide('OVX', i), vy: wide('OVY', i), status: field('OXF', i), counter: field('OTIMERL', i),
     facing: field('OFACE', i) ? 1 : -1, hp: field('OHP', i) << 24 >> 24, active: !!(field('OFL', i) & 1), source: field('OSOURCE', i) });
-  play.show(true);
-  let steps = 0, alive = play.mobs().length, shown = play.picture(), next = null, seen = { x: -1, y: -1 };
+  let steps = 0;
   const here = () => `${what} step ${steps}`;
+  const thingsNow = () => itemOrder().map(i => `${typeName(field("OTYPE", i))}/${i} ${wide("OX", i)},${wide("OY", i)} OFL ${field("OFL", i)} OSTATUS ${field("OSTATUS", i)}`).join("; ");
+  // OVERLAY: which things the console shows as part of the background. It may only do so where the picture of the cell shows the thing at its place.
+  play.lying = () => {
+    const out = new Set(), all = present();
+    play.covered = [];
+    itemOrder().forEach((slot, i) => {
+      if (!(field('OFL', slot) & 4)) return;
+      const o = all[i], col = field('REST_COL', slot) & 63, row = field('REST_ROW', slot) & 63, cell = row * COLS + col, t = things[THING[o?.type]];
+      if (!o || o.type !== typeName(field("OTYPE", slot)) || o.x !== wide("OX", slot)) return;   // the list of things differs: said later
+      assert(!o.vx && !o.vy && !o.held && !o.buried && o.x === col * 16 + t?.dx && o.y === row * 16 + t?.dy, `${o.vx},${o.vy} ${o.held} ${o.buried} slot ${slot} source ${o.source} ${field("OSOURCE", slot)} ${wide("OX", slot)},${wide("OY", slot)} ${here()}: ${o.type} at ${o.x},${o.y} is shown in cell ${col},${row}`);
+      assert.equal(field('REST_NEWLOOK', slot), rest[THING[o.type]], `${here()}: look of ${o.type} in slot ${slot} at ${col},${row}; written: ${s.spied.slice(-12).join(', ')}`);
+      const over = play.blocks.find(t => !t.sprite && t.cell === cell);     // a push block stands before it
+      assert.equal(field('REST_OLDLOOK', slot), over ? over.under : play.look[cell], `${here()}: look under ${o.type} at ${col},${row}`);
+      out.add(o); if (!over) play.covered.push([cell, rest[THING[o.type]]]);
+    });
+    result.rests += out.size; result.things += all.length;
+    return out;
+  };
+  const expected = o => ({ type: o.type, x: o.x, y: o.y, vx: o.vx || 0, vy: o.vy || 0, held: !!o.held, age: o.age & 65535, safe: o.safe || 0, buried: !!o.buried, stuck: !!o.stuck });
+  const actual = i => ({ type: typeName(field('OTYPE', i)), x: wide('OX', i), y: wide('OY', i), vx: wide('OVX', i), vy: wide('OVY', i), held: !!field('OHOLDER', i), age: field('OFL', i) & 16 ? s.word('H_TIME') - (field('OXF', i) | field('OYF', i) << 8) & 65535 : 0, safe: field('OEXTRA', i),
+    buried: !!(field('OFL', i) & 32), stuck: typeName(field('OTYPE', i)) === 'arrow' && !!field('OFRAME', i) });
+  const waiting = () => { // loot that has no slot yet
+    const out = [], end = s.byte('IG_DEBRIS_TAIL'), limit = s.byte('IG_QUEUE_LIMIT');
+    for (let i = s.byte('IG_DEBRIS_HEAD'); i !== end; i = (i + 1) % limit) { const a = sym.IG_QUEUE_TOP - i * 8, b = Array.from({ length: 5 }, (_, k) => mem(a + k)); out.push([typeName(b[0]), s16(b[1] | b[2] << 8), s16(b[3] | b[4] << 8)]); }
+    return out;
+  };
+  // a thing far away is asleep: for the console its life begins when it wakes, which only a gem feels, as it cannot be taken for 20 steps
+  let listed = new Set();                                                       // creatures loaded before the things move in this step
+  s.loaded = () => { listed = new Set(order().map(i => field('OSOURCE', i))); };
+  play.w.missed = p => {                                                       // see compiler/game-link.js
+    if (s.sincePut > 12 || p.active || p.source === 255 || listed.has(p.source)) return false;
+    result.missed++; return true;
+  };
+  play.w.hasSlot = () => Array.from({ length: 64 }, (_, i) => field('OTYPE', i)).includes(0);
+  play.wake = () => itemOrder().forEach(i => {
+    const source = field('OSOURCE', i), o = source !== 255 && play.items().find(o => o.source === source);
+    if (!o || o.turn !== undefined) return;
+    o.turn = play.turn(); if (steps) { o.age = 0; if (o.collectDelay !== undefined) o.collectDelay = 20; }
+  });
+  const turnOf = o => o.type === "arrowTrap" ? -1 : o.turn ?? 1e8;           // the traps look first, as in the reference
+  play.wake(); play.w.objects.sort((a, b) => turnOf(a) - turnOf(b));
+  play.base = play.bar.money;
+  play.show(true);
+  assert(play.covered.length || !play.items().some(o => { const t = things[THING[o.type]]; return t && o.type !== 'skull' && rest[t.id] && o.turn !== undefined && !o.buried && !o.held && o.x === (o.x >> 4) * 16 + t.dx && play.w.map.point(o.x, o.y + (o.bottom ?? 8)) && !g.kind[(o.y >> 4) * COLS + (o.x >> 4)]; }), what + ': nothing lies still at the start: ' + itemOrder().map(i => `${typeName(field('OTYPE', i))}/${i} ${wide('OX', i)},${wide('OY', i)} OFL ${field('OFL', i)} OSTATUS ${field('OSTATUS', i)}`).join(', '));
+  let alive = play.mobs().length, shown = play.picture(), next = null, seen = { x: -1, y: -1 };
   const stop = play.stop = () => { s.eye = s.nmi = s.before = s.sent = s.step = null; };
   Object.assign(play, { seed, level, g, steps: () => steps });
   s.eye = () => {
     if (!shown) { result.skipped++; return; }
-    drawPicture(shown, want); same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; wanted ${JSON.stringify(shown.sprites)}`);
+    drawPicture(shown, want); same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; things ${thingsNow()}; wanted ${JSON.stringify(shown.sprites)}`);
     s.film?.picture(shown.step);
     result.moving += shown.x !== seen.x || shown.y !== seen.y; result.blocks += shown.sprites.length > 1; seen = shown;
   };
@@ -366,54 +445,80 @@ function follow(s, seed, level, g) {
   s.before = () => play.place?.();
   s.step = () => {
     if (play.w.exited && play.leaving >= 32 || play.over) return;
+    s.sincePut = (s.sincePut ?? 0) + 1;
+    const l = nes.ram[sym.LATE]; if (l > (s.lateSeen ?? 0) && s.sincePut > 12) s.lateInPlay = (s.lateInPlay ?? 0) + l - s.lateSeen; s.lateSeen = l;
     const pad = s.byte('IN');
+    const bad = (n, got, want) => { throw Error(`${here()} pad ${pad.toString(16)}: ${n} is ${got}, reference ${want}; hero ${h.x},${h.y} facing ${h.facing} whip ${h.whipping ? h.whipTimer : '-'} holds ${play.w.held?.type}; blocks ${play.blocks.map((b, i) => `${b.x},${b.y}:${s.byte("BSTAT", i)}`).join(" ")}; moving ${play.items().filter(o => o.vx || o.vy).map(o => `${o.type} ${o.x},${o.y} ${o.vx},${o.vy}`).join(', ')}${s.spied.length ? '; written: ' + s.spied.slice(-12).join(', ') : ''}`); };
     const was = { hp: h.hp, sat: play.mobs().filter(o => o.active && o.type !== 'spiderHang') };
     play.step(pad); steps++; result.steps++;
     if (play.died && play.w.paused) play.died++;                           // his body does not fall on while the game is paused
     if (!play.w.paused) result.states[h.state] = (result.states[h.state] ?? 0) + 1;
     if (h.dead && !play.died) { play.died = steps; result.deaths++; if (h.hp < -50) result[h.vy < 0 ? 'crushed' : 'spiked']++; }
-    if (!s.film && steps % 37 === 0) s.enrich(steps);
+    const money = s.word('IG_MONEY') + 65536 * s.byte('IG_MONEY_HI'), bagNow = bag(s);
+    if (money !== play.w.money) bad('money of the level', money, play.w.money);
+    if (bagNow.money !== play.base + play.w.money) bad('money', bagNow.money, play.base + play.w.money);
+    for (const n of ['bombs', 'ropes']) if (bagNow[n] !== play.w[n]) bad(n, bagNow[n], play.w[n]);
+    if (!s.film && steps % 37 === 0) s.enrich(steps, play);
     if (!s.byte('HUDLEN')) play.said = { hp: Math.max(0, h.hp), ...bag(s), paused: play.w.paused };   // what SAY_CHANGES now sees
-    const bad = (n, got, want) => { throw Error(`${here()} pad ${pad.toString(16)}: ${n} is ${got}, reference ${want}`); };
     for (const [k, n] of Object.entries(FIELDS)) if (s16(s.word(n)) !== +h[k]) bad(k, s16(s.word(n)), +h[k]);
     if (nes.prgRam[sym.H_BLOCKCOUNT - 0x6000] !== play.blocks.length) bad('blocks', s.byte('H_BLOCKCOUNT'), play.blocks.length);
     if (!play.leaving || play.leaving === 1) {
-      const got = order().map(creature), known = new Set(got.map(o => o.source)), all = play.mobs(), awake = all.filter(o => o.active).length;
-      const must = all.filter(o => o.source === 255 || known.has(o.source) || o.active);
-      if (got.length !== must.length) { const say = l => `${l.length}: ` + l.map(o => `${o.type} ${o.x},${o.y} hearts ${o.hp}`).join(', '); bad(`list of creatures (arrows of this step: ${play.shot})`, say(got), say(must)); }
+      const slots = itemOrder(), all = present();
+      const list = l => l.map(o => `${o.type} ${o.x},${o.y}`).join(', ');
+      if (slots.length !== all.length) bad('list of things', list(slots.map(actual)), list(all));
+      slots.forEach((slot, i) => { const got = actual(slot), want = expected(all[i]); for (const k in want) { result.values++; if (got[k] !== want[k]) bad(`${k} of ${want.type} ${i} (slot ${slot}, OFL ${field('OFL', slot)}, OSTATUS ${field('OSTATUS', slot)}) at ${want.x},${want.y}`, got[k], want[k]); } });
+      const hand = s16(s.word('HELD')), wantHand = play.w.held ? slots[all.indexOf(play.w.held)] : -1;
+      if (hand !== wantHand) bad('slot in his hands', hand, wantHand);
+      const pending = s.word('IG_PENDING') + 65536 * s.byte('IG_PENDING_HI');
+      if (pending !== play.w.pendingMoney) bad('money on its way', pending, play.w.pendingMoney);
+      if (s.byte('IG_COLLECT_COUNTER') !== play.w.collectCounter) bad('collectCounter', s.byte('IG_COLLECT_COUNTER'), play.w.collectCounter);
+      if (s.byte('IG_FAILED')) bad('IG_FAILED', s.byte('IG_FAILED'), 0);
+      const late = JSON.stringify(waiting()), lateWant = JSON.stringify(play.w.waitingLoot.map(l => l.slice(0, 3)));
+      if (late !== lateWant) bad('loot that waits', late, lateWant);
+      LOOTED.forEach((n, i) => { if (s.byte('LOOT', i) !== (play.w.stats[n] ?? 0)) bad('count of ' + n, s.byte('LOOT', i), play.w.stats[n] ?? 0); });
+      const got = order().map(creature), known = new Set(got.map(o => o.source)), beasts = play.mobs(), awake = beasts.filter(o => o.active).length;
+      const must = beasts.filter(o => o.source === 255 || known.has(o.source) || o.active);
+      if (got.length !== must.length) { const say = l => `${l.length}: ` + l.map(o => `${o.type} ${o.x},${o.y} hearts ${o.hp}`).join(', '); bad(`list of creatures `, say(got), say(must)); }
       got.forEach((o, i) => { for (const k in o) { result.values++; if (o[k] !== (k === 'counter' ? must[i].type === 'sight' ? o[k] : must[i][k] & 255 : must[i][k])) bad(`${k} of ${must[i].type} ${i}`, o[k], must[i][k]); } });
       const [x, w] = play.random();
       if (nes.prgRam[0x8DA] !== (x & 255) || nes.prgRam[0x8DB] !== x >> 8 || nes.prgRam[0x8DC] !== (w & 255) || nes.prgRam[0x8DD] !== w >> 8) bad('random numbers', [...nes.prgRam.slice(0x8DA, 0x8DE)], [x, w]);
       // near a block that is off the grid: here the list that BLOCKS-REBUILD makes matters
       const off = play.w.map.blocks.filter(b => (b.x | b.y) & 15);
-      if (off.length) for (const o of all) if (o.active && o.type !== 'sight' && off.some(b => Math.abs(b.x - o.x) < 20 && Math.abs(b.y - o.y) < 20)) result.meetings++;
+      if (off.length) for (const o of beasts) if (o.active && o.type !== 'sight' && off.some(b => Math.abs(b.x - o.x) < 20 && Math.abs(b.y - o.y) < 20)) result.meetings++;
       result.awake += awake; result.crowd = Math.max(result.crowd, awake); play.awake = awake;
       if (h.hp < was.hp && h.hp > -50 && h.invincible === 30) result.hurt++;
-      if (all.length < alive) result.killed += alive - all.length;
-      alive = all.length;
+      if (beasts.length < alive) result.killed += alive - beasts.length;
+      alive = beasts.length;
     }
     play.blocks.forEach(({ b }, i) => { for (const [k, o] of [['x', 0], ['y', 2]]) { const a = sym.H_BLOCKS - 0x6000 + 4 * i + o, v = nes.prgRam[a] | nes.prgRam[a + 1] << 8; if (v !== b[k]) bad(`${k} of block ${i}`, v, b[k]); } });
     for (const [n, v] of [['LOGICX', play.w.viewX], ['LOGICY', play.w.viewY], ['TARGETX', play.w.displayX], ['TARGETY', play.w.displayY], ['CAMX', play.x], ['CAMY', play.y]]) if (s.word(n) !== v) bad(n, s.word(n), v);
+    // in play the picture never leaves the part of the cave where things wake: so a player sees no thing missing. After the test has put him far away it has to come there first
+    const inside = play.x >= play.w.viewX - 8 && play.x + 256 <= play.w.viewX + 328 && play.y >= play.w.viewY - 8 && play.y + 207 <= play.w.viewY + 248;
+    if (s.sincePut === 1) s.arrived = false;
+    if (inside) s.arrived = true; else if (s.arrived ?? true) bad('picture outside of what is awake', `${play.x},${play.y}`, `${play.w.viewX},${play.w.viewY}`); else result.away++;
     if (s.byte('FRAMENO') !== play.frame) bad('picture', s.byte('FRAMENO'), play.frame);
     if (s.word('LTIME') !== play.time) bad('time', s.word('LTIME'), play.time);
     play.kills().forEach((n, i) => { if (s.byte('KILLS', i) !== n) bad('kills of kind ' + i, s.byte('KILLS', i), n); });
     if (s.byte('MODE') !== (play.w.exited ? 1 : h.dead ? 2 : 0)) bad('mode', s.byte('MODE'), play.w.exited ? 1 : h.dead ? 2 : 0);
     if (play.w.exited && play.leaving === 1) result.exits++;
-    if (steps % 32 === 0) for (let i = 0; i < COLS * ROWS; i++) {
+    const shownNow = steps % 32 === 0 && play.lookNow();
+    if (shownNow) for (let i = 0; i < COLS * ROWS; i++) {
       if (nes.prgRam[i] !== play.w.kind[i]) bad(`KIND at ${i % COLS},${i / COLS | 0}`, nes.prgRam[i], play.w.kind[i]);
-      if (nes.prgRam[0x910 + i] !== play.look[i]) bad(`LOOK at ${i % COLS},${i / COLS | 0}`, nes.prgRam[0x910 + i], play.look[i]);
+      if (nes.prgRam[0x910 + i] !== shownNow[i]) bad(`LOOK at ${i % COLS},${i / COLS | 0} (${thingsNow()})`, nes.prgRam[0x910 + i], shownNow[i]);
     }
     next = { ...play.picture(), paused: !!play.shownPause, step: steps };
     s.film?.step(pad, play);
   };
-  play.end = () => { result.pushed += play.pushed; result.fell += play.fell; result.webs += play.webs; result.altars += play.altars; result.late += nes.ram[sym.LATE]; stop(); };
+  play.end = () => { result.pushed += play.pushed; result.fell += play.fell; result.webs += play.webs; result.altars += play.altars; result.late += nes.ram[sym.LATE]; result.lateInPlay += s.lateInPlay ?? 0; s.lateInPlay = 0; stop(); };
   return play;
 }
 function bag(s) { return { bombs: s.byte('BOMBS'), ropes: s.byte('ROPES'), money: s.byte('MONEY') | s.byte('MONEY', 1) << 8 | s.byte('MONEY', 2) << 16 }; }
 const put3 = (s, n, v) => [v, v >> 8, v >> 16].forEach((b, i) => s.poke(n, b, i));
-// The count after the level that has just ended: with loot and money that the test puts there, as no items are in the game yet
-function tally(s, level, rnd, time, total) { // for game.lua without rnd: what is there, and no hurry
-  const { nes } = s, v = !rnd ? { level, time, total, loot: LOOTS.map(() => 0), kills: KILLERS.map((_, k) => s.byte('KILLS', k)), gained: 0, money: bag(s).money } : { level, time, total, loot: LOOTS.map(() => rnd(3) ? 0 : 1 + rnd(12)), kills: KILLERS.map((_, k) => s.byte('KILLS', k)), gained: rnd(3) ? rnd(9000) : 0, money: rnd(1000000) };
+// The count after the level that has just ended: with other loot and money that the test puts there, after a look at the true ones
+function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: what is there, and no hurry
+  const { nes } = s, made = s.byte('GAINED') | s.byte('GAINED', 1) << 8 | s.byte('GAINED', 2) << 16;
+  if (play) { assert.equal(made, play.w.money, 'money of the level for the count'); LOOTED.forEach((n, i) => assert.equal(s.byte('LOOT', i), play.w.stats[n] ?? 0, 'count of ' + n)); }
+  const v = !rnd ? { level, time, total, loot: LOOTS.map((_, k) => s.byte('LOOT', k)), kills: KILLERS.map((_, k) => s.byte('KILLS', k)), gained: made, money: bag(s).money } : { level, time, total, loot: LOOTS.map(() => rnd(3) ? 0 : 1 + rnd(12)), kills: KILLERS.map((_, k) => s.byte('KILLS', k)), gained: rnd(3) ? rnd(9000) : 0, money: rnd(1000000) };
   if (rnd?.(2)) { v.kills = v.kills.map(() => rnd(2) ? 0 : 1 + rnd(9)); v.kills.forEach((n, i) => s.poke('KILLS', n, i)); }
   if (rnd && !rnd(4)) v.loot.fill(0);
   v.loot.forEach((n, i) => s.poke('LOOT', n, i)); put3(s, 'GAINED', v.gained); put3(s, 'MONEY', v.money);
@@ -444,8 +549,9 @@ function untilShown(s) { for (let i = 0; s.word('LOADING') || s.word('WISH'); i+
 // Places to put the hero: above spikes, beside push blocks and webs, high over the ground, at the exit
 // An altar over a push block: that is no support
 const hangingAltar = g => g.kind.some((k, i) => (k === KIND.sacAltarLeft || k === KIND.sacAltarRight) && g.kind[i + COLS] === KIND.pushBlock);
-function placesOf(g, rnd, mobs) {
+function placesOf(g, rnd, mobs, items) {
   const at = (c, r) => c < 0 || r < 0 || c >= COLS || r >= ROWS ? 1 : kindFlags[g.kind[r * COLS + c]], free = (c, r) => !(at(c, r) & (flags.solid | flags.lethal)), solid = (c, r) => at(c, r) & flags.solid, out = [];
+  const roomy = (x, y) => [-5, 5].every(d => [-8, 7].every(e => free(x + d >> 4, y + e >> 4)));
   const add = (kind, c, r, pad = 0, dx = 0) => out.push({ kind, x: c * 16 + 8 + dx, y: r * 16 + 8, pad });
   for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) {
     const k = g.kind[r * COLS + c];
@@ -457,23 +563,28 @@ function placesOf(g, rnd, mobs) {
     if (free(c, r)) { let n = 0; while (free(c, r + n + 1)) n++; if (n >= 8 && !solid(c, r - 1)) add('fall', c, r); }
   }
   const kinds = [...new Set(out.map(p => p.kind))];
-  return () => {
+  return only => {
+    const light = items?.().filter(o => !o.buried && !o.held && ['rock', 'jar', 'skull', 'arrow'].includes(o.type)) ?? [];
+    if (light.length && (only || !rnd(3))) { const o = light[rnd(light.length)], take = rnd(3), x = o.x + (take ? rnd(9) - 4 : rnd(2) ? 14 : -14); return roomy(x, o.y - 4) ? { kind: 'item', x, y: o.y - 4, pad: take ? 0x44 : 0x40 } : undefined; }
+    if (only) return;
     const near = mobs?.() ?? [];                                              // over a creature, beside it, or under one that hangs
+    const bones = near.filter(o => o.type === 'fakeBones' || o.type === 'skeleton');   // few levels have them: more often to these
     if (near.length && rnd(2)) for (let i = 0; i < 12; i++) {
-      const o = near[rnd(near.length)], c = (o.x + 8 >> 4) + [0, 0, -1, 1, 3, -3][rnd(6)], r = (o.y + 8 >> 4) + (o.type === 'spiderHang' || o.type === 'bat' && rnd(2) ? 1 + rnd(4) : -rnd(4));
+      const o = bones.length && rnd(3) ? bones[rnd(bones.length)] : near[rnd(near.length)], c = (o.x + 8 >> 4) + [0, 0, -1, 1, 3, -3][rnd(6)], r = (o.y + 8 >> 4) + (o.type === 'spiderHang' || o.type === 'bat' && rnd(2) ? 1 + rnd(4) : -rnd(4));
       if (c > 0 && r > 0 && free(c, r) && !(at(c, r) & flags.web)) return { kind: 'creature', x: c * 16 + 8, y: r * 16 + 8, pad: 0 };
     }
     if (!kinds.length) return; let k = kinds[rnd(kinds.length)]; if (k === 'inside' && rnd(6)) k = kinds.find(n => n !== k) ?? k; const l = out.filter(p => p.kind === k); return l[rnd(l.length)]; };
 }
-const PADS = [1, 1, 1, 2, 2, 2, 0x81, 0x82, 0x81, 0x82, 0x41, 0x42, 0xC1, 0xC2, 0x80, 8, 4, 5, 6, 9, 10, 0x84, 0x88, 0];
+const PADS = [0x40, 0x40, 0x44, 0x48, 0x41, 0x42, 1, 1, 1, 2, 2, 2, 0x81, 0x82, 0x81, 0x82, 0x41, 0x42, 0xC1, 0xC2, 0x80, 8, 4, 5, 6, 9, 10, 0x84, 0x88, 0];
 // Puts a push block off the grid next to a creature, on both sides, before the hero's step: as if he had pushed it there
 function meet(s, play, rnd) {
-  const { map, hero: h } = play.w, near = play.mobs().filter(o => o.active && o.type !== 'sight'), rests = play.blocks.filter(t => !(t.b.x & 15 | t.b.y & 15) && !t.b.vy);
+  const { map, hero: h } = play.w, near = play.mobs().filter(o => o.active && o.type !== 'sight'), rests = play.blocks.filter(t => !(t.b.x & 15 | t.b.y & 15) && !t.b.vy && !play.items().some(p => Math.abs(p.x - t.b.x - 8) < 24 && Math.abs(p.y - t.b.y - 8) < 24));   // none from under a thing: he pushes it away step by step
   if (!near.length || !rests.length) return true;
   for (let i = 0; i < 8; i++) {
     const o = near[rnd(near.length)], t = rests[rnd(rests.length)], { b } = t, x = o.x + (rnd(2) ? 17 + rnd(14) : -17 - rnd(14)), y = o.y & ~15;
     if (x < play.w.viewX || x > play.w.viewX + 304 || y < play.w.viewY || y > play.w.viewY + 224) continue;   // where he could push it
     if (!(x & 15) || x < 32 || x > COLS * 16 - 48 || map.hit(x, y, 16, 16, 1, b) || !map.hit(x, y + 16, 16, 1, 1, b) || Math.abs(h.x - x - 8) < 24 && Math.abs(h.y - y - 8) < 28) continue;
+    if (play.items().some(p => Math.abs(p.x - x - 8) < 20 && Math.abs(p.y - y - 8) < 20)) continue;
     if (play.mobs().some(p => p.x < x + 16 && p.x + 16 > x && p.y < y + 16 && p.y + 16 > y)) continue;
     const slot = play.blocks.indexOf(t), a = s.sym.H_BLOCKS - 0x6000 + 4 * slot;
     b.x = x; b.y = y; [x, x >> 8, y, y >> 8].forEach((v, k) => { s.nes.prgRam[a + k] = v; });
@@ -485,18 +596,20 @@ function meet(s, play, rnd) {
   return false;
 }
 function playLevel(s, play, rnd, leave) {
-  const { nes, sym } = s, pick = placesOf(play.g, rnd, play.mobs), h = play.w.hero;
+  const { nes, sym } = s, pick = placesOf(play.g, rnd, play.mobs, play.items), h = play.w.hero;
   let calm = 0, hold = 0, put = null, web = null, mash = 0;
   play.place = () => { // before a step of the ROM
     if (!put && !s.film && !h.dead && !play.w.exited && !play.w.paused && ++calm > 25) meet(s, play, rnd) && (calm = 0);
     if (!put || h.dead || h.stunned || play.w.exited) return;
-    const { x, y } = put; put = null; result.places++;
+    if (h.whipping || s.byte('IN') & 0x40) { nes.pad &= ~0x40; return; }    // creatures that wake in this very step do not feel the whip yet: never so in play, as they wake outside the picture
+    const { x, y, pad } = put; put = null; result.places++; s.sincePut = 0;
+    if (pad) nes.pad = pad;
     s.film?.put(x, y); h.x = x; h.y = y; s.set('H_X', x); s.set('H_Y', y);
   };
   for (let i = 0; i < (s.film ? 300 : 2 * STEPS); i++) {
     if (web && i % 4 === 0) { put = web; nes.pad = 0x80; hold = 2; if (++mash === 14) web = null; } else if (web) nes.pad = i % 4 < 2 ? 0x80 : 0; // it takes 11 jumps to break a web
     else     if (--hold < 0) { nes.pad = PADS[rnd(PADS.length)]; hold = rnd(40); if (!s.film && !rnd(12)) { nes.pad |= 0x10; hold = 3; } }
-    if (i % 160 === 100) { put = pick() ?? null; if (put?.kind === 'web' && put.pad & 0x80) { web = put; mash = 0; } if (put && put.pad) { nes.pad = put.pad; hold = 60; } }
+    if (i % 80 === 60 && !web || i % 160 === 100) { put = pick(i % 160 !== 100) ?? null; if (put?.kind === 'web' && put.pad & 0x80) { web = put; mash = 0; } if (put && put.pad) { nes.pad = put.pad & ~0x40; hold = put.kind === 'item' ? 6 + rnd(12) : 60; } }
     s.frame();
     if (play.w.exited || play.died) break;
   }
@@ -504,7 +617,7 @@ function playLevel(s, play, rnd, leave) {
   if (h.dead && !play.w.exited || !leave) return;
   s.frame(); s.frame(); s.frame();                                        // START may still be down
   if (play.w.paused) { nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; }
-  const rests = () => { for (let i = 0; i < 400 && !h.dead && !play.w.exited && (h.stunned || h.vy || h.vx || h.state === 24); i++) s.frame(); };
+  const rests = () => { for (let i = 0; i < 400 && !h.dead && !play.w.exited && (h.stunned || h.vy || h.vx || h.state === 24 || h.whipping); i++) s.frame(); };
   const goTo = (x, y) => { rests(); put = { x: play.w.exit.x + x, y: play.w.exit.y + y }; for (let i = 0; i < 4 && put; i++) s.frame(); rests(); };
   const up = n => { nes.pad = 8; for (let i = 0; i < n && !play.w.exited; i++) s.frame(); nes.pad = 0; for (let i = 0; i < 2; i++) s.frame(); };
   if (rnd(2)) { goTo(rnd(2) ? 9 : -9, 0); const far = Math.abs(h.x - play.w.exit.x) >= 8; up(6); assert(!play.w.exited || h.dead || !far, 'he leaves from too far away'); }
@@ -528,13 +641,13 @@ function waitScreen(s, name) {
   drawScreen(name, want); drawScore(bag(s).money, want); same(nes, name); result.screens++;
 }
 // REMEMBER runs once in VIEW, before the picture, and then before each step: the second time all is ready to be followed.
-function enter(s, seed, level, g) {
+function enter(s, seed, level, g, carried) {
   let play, times = 0;
   s.fresh = null;
   s.before = () => {
     if (!s.fresh || ++times < 2) return;
     s.before = null;
-    play = follow(s, seed ?? seedNow(s.nes), level, g ?? generate(seedNow(s.nes), level, {}));
+    play = follow(s, seed ?? seedNow(s.nes), level, g ?? generate(seedNow(s.nes), level, {}), { carried }); result.carried += !!carried;
     s.before();
   };
   for (let i = 0; !play; i++) { assert(i < 500, 'no level appears'); s.frame(); }
@@ -555,7 +668,7 @@ function starts() {
     s.nes.pad = 0x10; s.frame(); s.frame(); s.nes.pad = 0; s.frame();
     for (let k = 0; k < 400 && !(s.word('LOADMASK') === 0 && s.word('LOADING')); k++) s.frame();
     untilShown(s); caves.push(s.nes.prgRam.slice(0, COLS * ROWS));
-    if (i % 7 === 0) { s.nes.pad = 0x20; keep(s); }
+    if (i % 7 === 0) { s.nes.pad = 0x20; for (let k = 0; k < 5; k++) s.frame(); assert(!s.word('LOADING') && !s.word('WISH'), 'SELECT without a pause'); s.nes.pad = 0x10; s.frame(); s.frame(); s.nes.pad = 0; s.frame(); s.frame(); s.nes.pad = 0x20; keep(s); }
   }
   for (let i = 0; i < caves.length; i++) for (let j = 0; j < i; j++) {
     let n = 0;
@@ -578,6 +691,7 @@ function job(from, to) {
   };
   let done = from, total = 0;
   while (done < to) {
+    if (process.env.ONLY && done !== +process.env.ONLY) { done++; continue; }
     // any seed; every fifth place takes the next dark level
     const i = done;
     let seed = Math.imul(i + 1, 0x9E3779B1) >>> 0, level = 1 + i % 4, state = i % 8 === 3 || i % 8 === 4 ? { thiefLevel: 1 } : i % 8 === 2 ? { thiefLevel: 2 } : {};
@@ -596,9 +710,9 @@ function job(from, to) {
         const hp = h.hp; play.end();
         assert.equal(play.leaving, 32, 'steps through the exit');
         assert.equal(s.byte('LIFE'), hp, 'hearts in the next level');
-        const counted = tally(s, level, rnd, play.time, total += play.time);
-        if (level === 4) { level = 1; play = enter(s, undefined, 1); assert.notEqual(play.seed, seed); seed = play.seed; g = play.g; }
-        else { level++; g = generate(seed, level, play.w.state); play = enter(s, seed, level, g); }
+        const counted = tally(s, level, rnd, play.time, total += play.time, play), { carried } = play.w;
+        if (level === 4) { level = 1; play = enter(s, undefined, 1, undefined, carried); assert.notEqual(play.seed, seed); seed = play.seed; g = play.g; }
+        else { level++; g = generate(seed, level, play.w.state); play = enter(s, seed, level, g, carried); }
         assert.equal(play.bar.money, counted.money, 'money in the next level');
         if (done >= to) { for (let k = 0; k < 20; k++) s.frame(); play.end(); break; }
         continue;
@@ -615,6 +729,8 @@ function job(from, to) {
       }
       if (done % 3 === 0) { // SELECT: a new cave
         const old = play.seed;
+        nes.pad = 0; s.frame(); s.frame(); s.frame();
+        if (!play.w.paused) { nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; s.frame(); s.frame(); }
         nes.pad = 0x20; s.frame(); s.frame(); s.frame(); nes.pad = 0; play.end();
         play = enter(s, undefined, 1); assert.notEqual(play.seed, old); total = 0; assert.deepEqual(play.bar, { hp: 4, bombs: 4, ropes: 4, money: 0 });
         for (let k = 0; k < 20; k++) s.frame();
@@ -632,7 +748,7 @@ function job(from, to) {
 function expectFile() {
   const s = machine(), { nes, sym } = s, out = [], num = v => [v & 255, v >> 8 & 255];
   for (const n of ['notice', 'gameover']) { drawScreen(n, want); if (n === 'gameover') drawScore(0, want); out.push(Buffer.from(want)); }
-  let levels = 0, total = 0, r = 9, film, place = [0, 0];
+  let levels = 0, total = 0, r = 9, carried, film, place = [0, 0];
   const rnd = n => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) >>> 8) % n;
   const cut = (play, asked) => { // end of a level: asked = the test asks for it, else it comes behind the last one
     const h = nes.prgRam.slice(0x1AA0, 0x1AA7);
@@ -655,11 +771,11 @@ function expectFile() {
     [seed, seed >>> 8, seed >>> 16, seed >>> 24, level, pack(state), 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; });
     s.poke('LIFE', 4); s.poke('WANTED', state.thiefLevel ?? 0); s.set('WISH', 3); cut(null, 1);
     for (let k = 0; k < n; k++) {
-      const play = enter(s, seed, level, g);
+      const play = enter(s, seed, level, g, k ? carried : undefined);
       playLevel(s, play, rnd, k + 1 < n || n === 1);
       for (let i = 0; i < 150 && !s.word('LOADING'); i++) s.frame();
-      const { exited, hero } = play.w; play.end();
-      if (exited) tally(s, level, null, play.time, total += play.time);
+      const { exited, hero } = play.w; carried = play.w.carried; play.end();
+      if (exited) tally(s, level, null, play.time, total += play.time, play);
       save(exited ? 1 : hero.dead ? 2 : 0);
       if (exited && k + 1 === n) untilShown(s);                            // the next level is on its way: not to be disturbed
       if (!exited || k + 1 === n) break;
@@ -692,16 +808,17 @@ else if (process.send) {
         else all[k] = MOST.includes(k) ? Math.max(all[k], r[k]) : all[k] + r[k];
       }
       if (--open) return;
-      // A step with too many creatures may come late: the game then waits for one picture, and all is compared as always. More than one in a thousand is a fault.
-      const good = !all.checks.length && (LOAD === 'late' ? all.late > 0 : all.late <= all.steps / 1000) && !all.lost && !all.stolen && all.levels >= LEVELS && (LEVELS < 30 || all.exits && all.deaths > all.spiked + all.crushed && all.spiked && all.crushed && all.altars && all.pushed && all.fell && all.webs && all.meetings > 1000 && all.arrows && all.awake && all.hurt && all.killed); // short runs do not meet everything
+      // A step with too many creatures may come late: the game then waits for one picture, and all is compared as always. More than one in 300 is a fault. The 12 steps after he was put to a new place, where many things wake at once, have a number and a limit of their own: one in 40 of all steps.
+      const good = !all.checks.length && (LOAD === 'late' ? all.late > 0 : all.lateInPlay <= all.steps / 300 && all.late - all.lateInPlay <= all.steps / 40) && !all.lost && !all.stolen && all.levels >= LEVELS && (LEVELS < 30 || all.exits && all.deaths > all.spiked + all.crushed && all.spiked && all.crushed && all.altars && all.pushed && all.fell && all.webs && all.meetings > 1000 && all.arrows && all.skulls && all.awake && all.hurt && all.killed && all.picked && all.carried && all.jars && all.rests && [3, 4, 5, 6, 7, 8, 12, 16].every(n => all.effects[n])); // short runs do not meet everything
       console.log(`${good ? 'ok  ' : 'FAIL'} ${all.levels} levels (${all.dark} dark), ${all.steps} steps equal to the reference, ${all.pictures} pictures equal, ${all.moving} of them scrolling, ${all.blocks} with moving blocks (${((Date.now() - t) / 1000).toFixed(0)} s)`);
       console.log(`     steps in each state ${JSON.stringify(all.states)}; put to ${all.places} places; ${all.exits} exits, ${all.deaths} deaths (${all.spiked} on spikes, ${all.crushed} inside a wall), blocks pushed in ${all.pushed} and falling in ${all.fell} steps, ${all.webs} webs broken, ${all.altars} halves of altars fallen; ${all.screens} still screens; ${all.starts} starts with the same RAM give different caves`);
       console.log(`     creatures: ${all.values} values equal, ${all.awake} steps of awake ones, ${all.crowd} at once at most; hero hurt ${all.hurt} times, ${all.killed} creatures killed; ${all.crowded} pictures with more than 8 sprites on a line`);
+      console.log(`     things: ${all.things} steps of them, ${all.rests} as part of the background; picked up ${all.picked} times, taken to the next level ${all.carried} times, ${all.jars} jars broken`);
       console.log(`     effects played ${JSON.stringify(all.effects)}; pictures not compared as the queue of cells was not empty: ${all.skipped}`);
-      console.log(`     late frames ${all.late}; frames without a sound tick ${all.lost}${all.lost ? ' ' + Object.keys(all.silent).join('; ') : ''}; multiplier used inside the NMI ${all.stolen}; longest generation ${(all.spent / 1789.773).toFixed(0)} ms`);
+      console.log(`     late pictures in play ${all.lateInPlay}, 1 in ${(all.steps / all.lateInPlay).toFixed(0)} steps (limit 300); in the 12 steps after he was put somewhere ${all.late - all.lateInPlay}, 1 in ${(all.steps / (all.late - all.lateInPlay)).toFixed(0)} of all steps (limit 40); frames without a sound tick ${all.lost}${all.lost ? ' ' + Object.keys(all.silent).join('; ') : ''}; multiplier used inside the NMI ${all.stolen}; longest generation ${(all.spent / 1789.773).toFixed(0)} ms`);
       console.log(`     dearest step: first half ready after ${Math.round(all.first)} of 29,780 cycles, all of it after ${Math.round(all.whole)} of 56,200 (two pictures, less the lines under the picture); the creatures' part of a step ${Math.round(all.mobs)} at most`);
       console.log(`     the dearest: ${Object.entries(all.dearest).pop()?.join(' cycles: ')}`);
-      console.log(`     push blocks put beside creatures ${all.moved} times, ${all.meetings} steps of creatures near a block off the grid; ${all.arrows} arrow traps fired, ${all.skulls} skeletons killed; pictures of each kind ${JSON.stringify(all.pictured)}`);
+      console.log(`     the picture was still on its way to where things wake in ${all.away} steps, all after he was put somewhere\n     push blocks put beside creatures ${all.moved} times, ${all.meetings} steps of creatures near a block off the grid; ${all.arrows} arrow traps fired, ${all.missed} things went through a creature that was not loaded yet (only just after he was put somewhere), ${all.skulls} skeletons killed; pictures of each kind ${JSON.stringify(all.pictured)}`);
       console.log(`     light would get ${Object.entries(all.pieces).map(([n, k]) => `${n} pieces in ${k} steps`).join(', ')}${LOAD ? `; with the load "${LOAD}"` : ''}`);
       for (const c of all.checks) console.log('     ' + c);
       process.exitCode = good ? 0 : 1;

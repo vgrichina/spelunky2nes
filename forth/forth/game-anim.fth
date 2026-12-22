@@ -272,7 +272,20 @@ chosen: sty ANIM
   bcc nopush
 push: lda #A_PUSH
   sta ANIM
-nopush: lda GY+1       \ 4 pixels a step or more: a picture a step
+nopush: lda H_WHIPPING
+  beq hands
+  lda #A_ATTACK        \ a picture a step
+  sta ANIM
+  lda #10
+  sec
+  sbc H_WHIPTIMER
+  sta ANIMAT+1
+  lda #0
+  sta ANIMAT
+  sta ANIMSPEED
+  sta ANIMSPEED+1
+  beq frame
+hands: lda GY+1       \ 4 pixels a step or more: a picture a step
   cmp #4
   bcc frame
   lda #0

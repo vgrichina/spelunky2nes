@@ -20,7 +20,7 @@ local function guarded(fn)
   end
 end
 emu.addMemoryCallback(guarded(function()
-  if ram(sym.MAPPER_BANK)==0x95 and not waited then checkRegion();waited=frame end
+  if ram(sym.MAPPER_BANK)==0x9B and not waited then checkRegion();waited=frame end
 end),emu.callbackType.exec,sym["WAIT-START"])
 emu.addMemoryCallback(guarded(function() plays=plays+1 end),emu.callbackType.exec,sym["PLAY-STEP"])
 emu.addEventCallback(guarded(function()

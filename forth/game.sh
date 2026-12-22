@@ -1,24 +1,29 @@
 #!/bin/sh
 # build/mines.nes and build/mines.html: the mines to play, made on the NES, with the real art.
-# The engine, the hero, the creatures and the sound player are taken as last committed; with --work, as they lie in the folder;
+# The engine, the hero, the creatures and the sound player are taken from the commit AT; with --work, as they lie in the folder;
 # with --mobs only the creatures' files as they lie in the folder.
 set -eu
 cd "$(dirname "$0")/.."
+AT=${AT:-HEAD}  # the commit from which the files of the others come
 OUT=build/levels/game
 SRC=$OUT/src
 mkdir -p "$SRC" "$OUT/art"
 sh forth/gen.sh
-FILES="forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/collide.fth forth/forth/hero.fth forth/mobs.sh forth/chr/font.chr forth/forth/sound.fth forth/forth/music.fth forth/vm/6502.hex
+FILES="forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/collide.fth forth/forth/items.fth forth/forth/hero-actions.fth forth/tools/cross.js forth/tools/asm.js forth/forth/hero.fth forth/mobs.sh forth/chr/font.chr forth/forth/sound.fth forth/forth/music.fth forth/vm/6502.hex
   compiler/sound-bank.js compiler/sound-render.js compiler/sound-catalog.js compiler/gml-tables.js compiler/kinds.js compiler/mobs-tables.js compiler/mobs-bank.js reference/hero-tables.js reference/world.js reference/hero.js reference/gml-hero.js reference/hero-map.js reference/creatures.js forth/tools/pack-frames.js player/apu.js"
 case "${1:-}" in
   --work | --mobs) MOBS=$(ls forth/forth/mobs*.fth) ;;
-  *) MOBS=$(git ls-tree --name-only HEAD forth/forth/ | grep '/mobs[^/]*\.fth$') ;;
+  *) MOBS=$(git ls-tree --name-only $AT forth/forth/ | grep '/mobs[^/]*\.fth$') ;;
 esac
-for f in $FILES $MOBS; do
+case "${1:-}" in
+  --work) ITEMS=$(ls forth/forth/item-*.fth) ;;
+  *) ITEMS=$(git ls-tree --name-only $AT forth/forth/ | grep '/item-[^/]*\.fth$') ;;
+esac
+for f in $FILES $MOBS $ITEMS; do
   mkdir -p "$SRC/$(dirname "$f")"
   case "${1:-}:$f" in
     --work:* | --mobs:*/mobs*) cp "$f" "$SRC/$f" ;;
-    *) git show "HEAD:./$f" > "$SRC/$f" ;;
+    *) git show "$AT:./$f" > "$SRC/$f" ;;
   esac
 done
 # the rules that the test compares with: the same state as all the rest
@@ -42,19 +47,27 @@ sed -e '/^cd /d' -e "s#^OUT=.*#OUT=$M#" -e "s#git show \"HEAD:./forth/forth/#cat
   -e "s#\([ \"]\)compiler/#\1$SRC/compiler/#g" "$SRC/forth/mobs.sh" > "$M/make.sh"
 grep -v '^#' "$M/make.sh" | grep -q 'git \|"HEAD' && { echo "forth/mobs.sh has changed: see its use in forth/game.sh"; exit 1; }
 sh "$M/make.sh"
-# the engine and the hero fill the 16 KB at 8000; the sound player and what the game needs on the fixed side go around the VM; the rest is bank 21
-node forth/tools/cross.js --release --high "$F/sound.fth" --high "$F/music.fth" --high $G/game-base.fth --top "$F/objects.fth" --top $G/game-draw.fth --top $G/game.fth --top "$F/mobs-call.fth" \
-  --bank "$OUT/cold-data.fth" --bank $G/game-hero.fth --bank $G/game-rules.fth --bank $G/game-anim.fth --bank $G/game-mobs.fth --bank $G/game-levels.fth --bank $G/game-step.fth \
-  "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/draw.fth" \
-  "$OUT/hero-tables.fth" "$F/hero.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth $G/game-draw.fth \
-  "$OUT/cold-data.fth" $G/game-hero.fth $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth $G/game-step.fth $G/game-levels.fth $G/game.fth
+node compiler/game-link.js "$SRC" "$OUT"
+I=$OUT/items
+# the engine and the hero fill the 16 KB at 8000; the sound player and what the game needs on the fixed side go around the VM; the steps are bank 21, what runs between levels and is seldom needed bank 27
+node "$OUT/link.js" --release --high "$F/sound.fth" --high "$F/music.fth" --high "$OUT/game-data.fth" --high $G/game-base.fth --top "$I/objects.fth" --high "$F/item-profile.fth" --top $G/game-draw.fth --top $G/game.fth --top "$F/mobs-call.fth" \
+  --bank "$OUT/cold-data.fth" --bank $G/game-hero.fth --bank $G/game-rules.fth --bank $G/game-anim.fth --bank $G/game-mobs.fth --bank $G/game-status.fth --bank $G/game-step.fth --bank $G/game-block.fth \
+  --bank2 "$I/item-clock.fth" --bank2 "$I/item-motion-bank.fth" --bank2 "$I/item-types.fth" --bank2 "$I/item-projectile.fth" --bank2 "$I/item-rules.fth" --bank2 "$I/item-rules-2.fth" --bank2 "$F/item-impulse.fth" --bank2 "$F/item-dispatch.fth" \
+  --bank3 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank4 "$F/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-levels.fth \
+  "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
+  "$I/item-clock.fth" "$I/item-motion.fth" "$I/item-motion-bank.fth" "$I/item-lifecycle-basic.fth" "$I/item-lifecycle.fth" \
+  "$I/hero-tables.fth" "$I/hero-near.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth $G/game-draw.fth \
+  "$I/item-call.fth" "$I/item-types.fth" "$F/item-profile.fth" $G/game-gone.fth "$I/mobs-items.fth" "$I/item-projectile.fth" "$I/item-rules.fth" "$I/item-adopt.fth" "$I/item-rules-2.fth" "$I/item-start.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" $G/game-block.fth \
+  "$F/item-debris.fth" "$I/item-gear.fth" "$I/item-actions.fth" "$F/hero-actions.fth" "$I/item-loot.fth" "$I/item-step.fth" "$F/item-dispatch.fth" \
+  "$OUT/cold-data.fth" $G/game-hero.fth $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth $G/game-step.fth $G/game-status.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-levels.fth $G/game.fth
+node compiler/game-link.js --banks "$OUT"
 # bank 22: work for the still pictures, with the addresses of the fixed words that it calls
 node compiler/game-bank.js --fixed "$OUT" WAIT-TICK PADS DIGITS PRESSED TALLY-SPRITES '0='
 echo ": MAIN HOME MORE-WORK ;" > "$OUT/more-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/fixed.fth" --bank "$OUT/more-data.fth" --bank $G/game-tally.fth "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/more.img" \
-  "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/draw.fth" "$OUT/hero-tables.fth" "$F/hero.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" \
-  "$OUT/game-data.fth" $G/game-base.fth "$OUT/fixed.fth" "$OUT/more-data.fth" $G/game-tally.fth "$OUT/more-main.fth"
-node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-23.bin 2> /dev/null)
+  "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/draw.fth" "$OUT/hero-tables.fth" "$F/hero.fth" "$F/sound.fth" "$F/music.fth" "$OUT/more-call.fth" \
+  "$OUT/game-data.fth" "$OUT/more-base.fth" "$OUT/fixed.fth" "$OUT/more-data.fth" $G/game-tally.fth "$OUT/more-main.fth"
+node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-2[34].bin 2> /dev/null) "$OUT"/items-18.bin "$OUT"/items-19.bin "$OUT"/items-20.bin "$OUT"/items-25.bin "$OUT"/items-26.bin "$OUT"/items-27.bin
 node forth/tools/nes.js "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
 cp "$OUT/game.nes" build/mines.nes
 node player/build.js build/mines.nes build/mines.html

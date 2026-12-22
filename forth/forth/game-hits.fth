@@ -1,0 +1,136 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+\ game-hits.fth: a thing that flies faster than two pixels a step hits the first creature it touches, by the rule in stepObject of
+\ reference/world.js. In bank 18, called by IG_LOOP of item-rules.fth; compiler/game-link.js puts this before IG_LOOP, and the calls into it.
+HEX
+CODE HIT_BEFORE \ IG_SLOT is about to move: FLIES = 1 if fast. Keeps X
+  ldy #0
+  sty FLIES
+  ldy IG_SLOT
+  cpy IG_HELD
+  beq no
+  lda OTYPE,y
+  cmp #IT_ROPETHROW
+  beq no
+  cmp #IT_ARROW
+  bne speed
+  lda OANIM,y          \ just shot: it moves from the next step on
+  cmp #1
+  beq no
+speed: lda OVXH,y
+  bmi left
+  cmp #2
+  bcc vertical
+  bne fast
+  lda OVXL,y
+  bne fast
+  beq vertical
+left: cmp #$FE
+  bcc fast
+vertical: lda OVYH,y
+  bmi up
+  cmp #2
+  bcc no
+  bne fast
+  lda OVYL,y
+  bne fast
+no: rts
+up: cmp #$FE
+  bcs no
+fast: lda #1
+  sta FLIES
+  rts
+END-CODE
+CODE HIT_AFTER \ A = what IG_FAST_ITEM says, passed on with its zero flag; 0 if an arrow ends here. Keeps X
+  ldy FLIES
+  beq out
+  cmp #1               \ an explosion or a rope; 4 a bomb goes off
+  beq out
+  cmp #4
+  beq out
+  cmp #7               \ a bomb with paste looks for what it sticks to
+  beq out
+  pha
+  txa
+  pha
+  ldx IG_SLOT
+  lda OSTATUS,x        \ gone, or outside
+  and #$84
+  bne over
+  jsr OBJECT_VISIBLE
+  beq over
+  lda OTYPE,x
+  cmp #IT_BOMB
+  bne free
+  lda OFL,x            \ so does one with paste that is lit
+  and #64
+  beq free
+  lda OTIMERL,x
+  ora OTIMERH,x
+  bne over
+free:
+  jsr IG_PROFILE_OFFSET
+  jsr ITEM_BOX
+  ldy #3
+b: lda BOX,y
+  sta $7210,y
+  dey
+  bpl b
+  lda BOXSIZE
+  sta $7214
+  lda BOXSIZE+2
+  sta $7215
+  jsr MI_AWAY
+  lda OTYPE,x
+  ldy #0
+  jsr IG_CREATURE_FIND_PROJECTILE
+  bcs hit
+  jsr MI_BACK
+over: pla
+  tax
+  pla
+out: cmp #0
+  rts
+hit: ldy MI_X
+  lda OXL,y
+  sta $7210
+  lda OXH,y
+  sta $7211
+  lda #1
+  sta $7212
+  lda #4
+  sta $7213
+  jsr CREATURE_HIT
+  jsr HIT_GONE
+  jsr MI_BACK
+  lda #8
+  sta OLDNOISE
+  lda #$FF             \ IG_TREASURE_MOTION may no longer copy this one
+  sta IG_SIDE+1
+  lda OTYPE,x
+  cmp #IT_ARROW
+  beq arrow
+  lda OVXL,x
+  sta ITEM_VALUE
+  lda OVXH,x
+  sta ITEM_VALUE+1
+  lda #3
+  ldy #$0A
+  jsr ITEM_SCALE
+  ldx IG_SLOT
+  sta OVXL,x
+  tya
+  sta OVXH,x
+  jmp over
+arrow: lda OSTATUS,x
+  ora #$80
+  sta OSTATUS,x
+  lda #1
+  sta IG_REMOVED
+  pla
+  tax
+  pla
+  lda #0
+  rts
+END-CODE
+DECIMAL

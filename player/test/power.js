@@ -50,7 +50,7 @@ for(let seed=first;seed<first+count;seed++){
   const audit=process.argv.includes('--raster')?require('./raster-audit').rasterAudit(sym):null;
   n=createNes(rom,{fast:seed>3,powerOnSeed:Math.imul(seed,0x9e3779b9)>>>0,ppuPhase:phase,watch:[sym['WAIT-START'],sym['PLAY-STEP'],...(audit?.watch||[])],writes:audit?.writes,onWrite(addr,value){audit?.write(n,addr,value);},onExec(pc){
     audit?.exec(n,pc);
-    if(pc===sym['WAIT-START']&&n.ram[sym.MAPPER_BANK]===0x95)waiting=true;
+    if(pc===sym['WAIT-START']&&n.ram[sym.MAPPER_BANK]===0x9B)waiting=true;
     if(pc===sym['PLAY-STEP'])plays++;
   }});
   title(seed);stats.power++;

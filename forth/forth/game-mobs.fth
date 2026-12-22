@@ -13,40 +13,6 @@ EE CONSTANT T_ARROW
 OANIM CONSTANT CPIC    \ picture list 1-29, with bit 7 awake but not seen yet, 0 none; mobs.fth does not use these four fields
 OYF CONSTANT CAT       \ place in it
 OTIMERH CONSTANT CWAIT \ steps until the next
-CODE ONLY-CREATURES \ after POOL-INIT: all other things of the list count as made already. Items: take their marks away
-  lda #<THINGS
-  sta PTR
-  lda #>THINGS
-  sta PTR+1
-  stx XSAVE
-  ldx #0
-l: ldy #0
-  lda (PTR),y
-  beq end
-  cmp #T_SNAKE
-  beq next
-  cmp #T_BAT
-  beq next
-  cmp #T_HANG
-  beq next
-  cmp #T_CAVEMAN
-  beq next
-  cmp #T_BONES
-  beq next
-  lda #1
-  sta CREATED,x
-next: lda PTR
-  clc
-  adc #4
-  sta PTR
-  bcc n
-  inc PTR+1
-n: inx
-  cpx #160
-  bcc l
-end: ldx XSAVE
-  rts
-END-CODE
 CODE BEFORE-CREATURES \ and what THROTTLE-STEP must know: where he is, how many steps
   ldy #1
 f: lda H_X,y
@@ -81,6 +47,10 @@ l: lda CPIC,x
   bne n
   lda OTYPE,x
   beq n
+  lda OFL,x
+  and #2
+  beq n
+  lda OTYPE,x
   ldy #$81
   cmp #T_SNAKE
   beq put
@@ -125,19 +95,79 @@ whole:
 say: sty OLDNOISE
 no: rts
 END-CODE
-CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list for DRAW-SPRITES
+CODE ONE_ITEM \ X = slot, keeps it: into the list, if it is to be seen
+  lda OFL,x
+  lsr a
+  bcc no
+  and #$12             \ a picture of the background, or inside a wall
+  bne no
+  lda OSTATUS,x
+  bmi no
+  lda OHOLDER,x        \ DRAW-SPRITES knows what he holds
+  bne no
+  lda OFL,x
+  and #16
+  bne known
+  inc ITEM_EPOCH       \ the skull of a skeleton: the items' code looks for new ones only then
+known: lda OTYPE,x
+  cmp #T_ARROW
+  bne see
+  lda OVXH,x
+  bmi left
+  ora OVXL,x
+  beq see
+  lda #1
+  bne side
+left: lda #0
+side: sta OFACE,x
+see: lda OXL,x
+  sec
+  sbc CAMX
+  tay
+  lda OXH,x
+  sbc CAMX+1
+  beq column
+  cmp #1
+  bne less
+  cpy #8
+  bcs no
+  bcc column
+less: cmp #$FF
+  bne no
+  cpy #$F8
+  bcc no
+column: lda OYL,x
+  sec
+  sbc CAMY
+  tay
+  lda OYH,x
+  sbc CAMY+1
+  beq put
+  cmp #$FF
+  bne no
+  cpy #$F8
+  bcc no
+put: ldy SHOWN
+  cpy #$30
+  bcs no
   lda OTYPE,x
-  cmp #T_ARROW         \ until the items' code is in, nothing would move these two: away with them
-  beq arrow
-  cmp #T_SKULL
+  cmp #T_ARROW
+  bne plain
+  lda OFACE,x
+  beq plain
+  txa
+  ora #$80
+  bne in
+plain: txa
+in: sta 0,y
+  inc SHOWN
+no: rts
+END-CODE
+CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list for DRAW-SPRITES
+  lda OFL,x
+  and #2
   bne creature
-  beq away
-arrow: lda #16
-  sta OLDNOISE
-away: lda #0
-  sta OTYPE,x
-  sta OFL,x
-  rts
+  jmp ONE_ITEM
 creature: lda OFL,x
   lsr a
   bcc nothing
@@ -316,20 +346,132 @@ put: sta TEMP
   inc SHOWN
 out: rts
 END-CODE
-CODE GONE \ X = slot without a creature that had a picture: it was killed
-  and #$7F
+CODE NEW-ARROWS \ after TRAPS-STEP: a mark for the items' code, they fly from the next step on
+  lda $6822            \ traps of the level
+  beq no
+  lda $38              \ TLOADED of mobs-traps.fth: one less, if one has fired
+  cmp LOADED
+  beq no
+  sta LOADED
+  stx XSAVE
+  ldx #63
+l: lda OTYPE,x
+  cmp #T_ARROW
+  bne n
+  lda OFL,x
+  and #16
+  bne n
+  lda #1
+  sta OANIM,x
+  inc ITEM_EPOCH
+  lda #16
+  sta OLDNOISE
+n: dex
+  bpl l
+  ldx XSAVE
+no: rts
+END-CODE
+CODE AFTER-ACTIONS \ sounds: the whip comes down, he picks up, he throws
+  lda H_WHIPPING
+  beq hand
+  lda H_WHIPTIMER
+  cmp #5
+  bne hand
+  ldy #3
+  bne say
+hand: lda HELD
+  cmp HELDWAS
+  beq no
+  sta HELDWAS
+  ldy #5
+  cmp #$FF
+  bne say
+  lda H_STUN
+  ora H_DEAD
+  bne no
+  dey
+say: lda OLDNOISE
+  bne no
+  sty OLDNOISE
+no: rts
+END-CODE
+CODE BAG_OUT \ for the status bar and the count. IG_MONEY is that of this level
+  lda IG_BOMBS
+  sta BOMBS
+  lda IG_ROPES
+  sta ROPES
+  lda IG_MONEY
+  cmp GAINED
+  bne new
+  lda IG_MONEY+1
+  cmp GAINED+1
+  beq no               \ never 65536 at once
+new: sec
+  lda IG_MONEY
+  sbc GAINED
+  pha
+  lda IG_MONEY+1
+  sbc GAINED+1
   tay
+  lda IG_MONEY_HI
+  sbc GAINED+2
+  sta GTMP
+  clc
+  pla
+  adc MONEY
+  sta MONEY
+  tya
+  adc MONEY+1
+  sta MONEY+1
+  lda GTMP
+  adc MONEY+2
+  sta MONEY+2
+  lda IG_MONEY
+  sta GAINED
+  lda IG_MONEY+1
+  sta GAINED+1
+  lda IG_MONEY_HI
+  sta GAINED+2
+no: rts
+END-CODE
+CODE LEAVE-WITH \ through the exit: all money counts at once, and light things come along
+  clc
+  .rep 2
+  lda IG_MONEY+I
+  adc IG_PENDING+I
+  sta IG_MONEY+I
+  .end
+  lda IG_MONEY_HI
+  adc IG_PENDING_HI
+  sta IG_MONEY_HI
   lda #0
-  sta CPIC,x
-  lda kind-1,y
-  bmi full
-  tay
-  lda KILLS,y
-  adc #1               \ carry is clear
-  bcs full
-  sta KILLS,y
-full: rts
-kind: .byte 1 1 0 0 0 2 2 2 $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF 3 3 3 3 $FF $FF $FF $FF $FF
+  sta IG_PENDING
+  sta IG_PENDING+1
+  sta IG_PENDING_HI
+  sta IG_COLLECT_COUNTER
+  sta CARRY
+  jsr BAG_OUT
+  ldy HELD
+  lda HELD+1
+  bmi no
+  lda #$FF
+  sta HELD
+  sta HELD+1
+  lda #0
+  sta OHOLDER,y
+  lda OTYPE,y
+  cmp #IT_ROCK
+  beq light
+  cmp #IT_JAR
+  beq light
+  cmp #T_SKULL
+  beq light
+  cmp #T_ARROW
+  bne no
+light: sta CARRY
+  lda #0
+  sta OTYPE,y
+no: rts
 END-CODE
 CODE SHOW-CREATURES \ from the first slot or from the last, in turn: where there are too many on a line, they flicker
   stx XSAVE
@@ -339,7 +481,26 @@ CODE SHOW-CREATURES \ from the first slot or from the last, in turn: where there
   lsr a
   bcs up
   ldx #63
-down: lda OTYPE,x
+down: txa
+  and #3
+  cmp #3
+  bne one
+  lda OTYPE,x          \ four empty slots at once
+  ora OTYPE-1,x
+  ora OTYPE-2,x
+  ora OTYPE-3,x
+  ora CPIC,x
+  ora CPIC-1,x
+  ora CPIC-2,x
+  ora CPIC-3,x
+  bne one
+  txa
+  sec
+  sbc #4
+  tax
+  bcs down
+  bcc end
+one: lda OTYPE,x
   beq g
   jsr ONE_CREATURE
 d: dex
@@ -347,11 +508,29 @@ d: dex
   bmi end
 g: lda CPIC,x
   beq d
-  clc
   jsr GONE
   jmp d
 up: ldx #0
-u: lda OTYPE,x
+u: txa
+  and #3
+  bne two
+  lda OTYPE,x
+  ora OTYPE+1,x
+  ora OTYPE+2,x
+  ora OTYPE+3,x
+  ora CPIC,x
+  ora CPIC+1,x
+  ora CPIC+2,x
+  ora CPIC+3,x
+  bne two
+  txa
+  clc
+  adc #4
+  tax
+  cpx #64
+  bcc u
+  bcs end
+two: lda OTYPE,x
   beq h
   jsr ONE_CREATURE
 n: inx
@@ -361,7 +540,6 @@ end: ldx XSAVE
   rts
 h: lda CPIC,x
   beq n
-  clc
   jsr GONE
   jmp n
 END-CODE

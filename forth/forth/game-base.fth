@@ -74,6 +74,11 @@ VARIABLE GSAVE
 7FD3 CONSTANT LASTLATE
 7FD5 CONSTANT TSHOWN
 7FD6 CONSTANT OLDEPOCH
+7FD7 CONSTANT CARRY    \ type of the light thing that he takes to the next level, 0 none
+7FD8 CONSTANT FLIES    \ the thing that moves is fast enough to hurt a creature
+7FD9 CONSTANT LOADED    \ traps that can still fire, see NEW-ARROWS
+7FDA CONSTANT HELDWAS  \ slot of what he held a step ago
+71D8 CONSTANT HELD     \ IG_HELD of item-rules.fth: slot, FFFF none
 7FD4 CONSTANT BLINK    \ steps for which he blinks after a creature hurt him
 7DF3 CONSTANT PUSHED   \ a block was pushed in this step
 7DF4 CONSTANT GRIDMOVED \ a block or web moved: the hero must look at the map again
@@ -93,8 +98,14 @@ FE CONSTANT GPX
 FF CONSTANT GTMP
 
 
-CODE HOME \ bank 21; the copy first, as interrupts restore it
+CODE HOME_21 \ bank 21; the copy first, as interrupts restore it
   lda #COLD_BANK
+  sta MAPPER_BANK
+  sta $5116
+  rts
+END-CODE
+CODE HOME \ bank 21, or 27 while a level begins
+  lda MOBS_HOME
   sta MAPPER_BANK
   sta $5116
   rts
@@ -309,6 +320,59 @@ CODE MORE ( n -- ) \ work that lies in bank 22, see game-tally.fth
   sta $5116
   jsr $DFFD
   jmp HOME
+END-CODE
+
+\ --- called by the items' code, see compiler/game-link.js ---
+CODE LOOT_TYPES \ in the order of LOOT
+  .byte $E7 $EF $F0 $F1 T_NUGGET T_BAR T_BARS T_EMERALD T_SAPPHIRE T_RUBY $F2
+END-CODE
+CODE COUNT-LOOT ( slot -- ) \ he takes a treasure
+  ldy 0,x
+  inx
+  inx
+  lda OTYPE,y
+  ldy #$0A
+l: cmp LOOT_TYPES,y
+  beq found
+  dey
+  bpl l
+  rts
+found: lda LOOT,y
+  adc #0               \ carry is set
+  bcs full
+  sta LOOT,y
+full: lda gem,y
+  sta OLDNOISE
+  rts
+gem: .byte 6 7 7 7 6 6 6 7 7 7 7
+END-CODE
+CODE LIES-RIGHT ( slot -- flag ) \ is it where the background picture of its cell would show it?
+  lda MAPPER_BANK
+  pha
+  jsr SELECT_DATA
+  ldy 0,x
+  stx GSAVE
+  ldx OTYPE,y
+  lda $D700,x          \ a picture
+  beq no
+  lda OXL,y
+  and #$0F
+  cmp $D400,x
+  bne no
+  lda OYL,y
+  and #$0F
+  cmp $D500,x
+  bne no
+  lda #$FF
+  bne put
+no: lda #0
+put: ldx GSAVE
+  sta 0,x
+  sta 1,x
+  pla
+  sta MAPPER_BANK
+  sta $5116
+  rts
 END-CODE
 
 \ --- how much of a step is left ---

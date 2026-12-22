@@ -3,36 +3,6 @@
 \ game-rules.fth: altar, spikes, being crushed, the exit; reference/world.js. Its numbers are in game-hero.fth.
 HEX HIDE
 \ --- the altar: without support both halves vanish. Whoever destroys it in another way sets ALTARCOL to 0 ---
-CODE ALTAR-START \ a level has one altar at most
-  lda #0
-  sta PTR
-  sta GX
-  sta GY
-  lda #>KIND
-  sta PTR+1
-  ldy #0
-l: lda (PTR),y
-  cmp #K_ALTAR
-  beq found
-  inc PTR
-  bne same
-  inc PTR+1
-same: inc GX
-  lda GX
-  cmp #42
-  bne l
-  sty GX
-  inc GY
-  lda GY
-  cmp #34
-  bne l
-  rts
-found: lda GX
-  sta ALTARCOL
-  lda GY
-  sta ALTARROW
-  rts
-END-CODE
 CODE ALTAR-CHANGE ( -- kind look col row 1 | 0 )
   lda ALTARCOL
   beq none

@@ -174,7 +174,7 @@ function jobs(quick, cwd, mesen) {
   add('gen-page',[js('reference/gen-page.js')],{deps:['art']});
   // Even the quick tour must sample enough music events to satisfy the game's
   // existing >100-write assertion (the sound player suppresses redundant writes).
-  add('game',[js('player/test/game.js',quick?6:20,quick?1:2)],{deps:['game-build'],slots:quick?1:2,metric:gameMetric,timeout:100});
+  add('game',[js('player/test/game.js',20,quick?1:2)],{deps:['game-build'],slots:quick?1:2,metric:gameMetric,timeout:100});
   add('music-check',['cave','title'].map(name=>{
     const score=fs.readFileSync(path.join(cwd,'sounds',name+'.song'),'utf8');
     const tempo=/^tempo\s+([\d.]+)/m.exec(score)?.[1];
