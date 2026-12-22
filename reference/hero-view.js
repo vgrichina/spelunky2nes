@@ -138,7 +138,7 @@ function makeView(meta,objectSprites,lookNames,backgrounds,lighting={}){
         }
         if(w.equipment.jetpack)sprite(h.state===STATE.CLIMBING?'sJetpackBack':h.facing>0?'sJetpackRight':'sJetpackLeft',h.x-dx,h.y-dy);
         if(h.parachuteOpen)sprite('sParachute',h.x-8-dx,h.y-16-dy,0,false,true);
-        if(!h.invincible||w.time%4<2||debug)sprite(name,h.x-dx,h.y-dy,frame,h.facing>0);
+        if(!(h.invincible&1)||debug)sprite(name,h.x-dx,h.y-dy,frame,h.facing>0);
         if(h.whipping){
             const side=frame<2?-h.facing:frame>4?h.facing:0;
             if(side){

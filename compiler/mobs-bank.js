@@ -1,25 +1,31 @@
 #!/usr/bin/env node
 'use strict';
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
-// node compiler/mobs-bank.js dir: dir/mobs.bank from cross.js becomes the 8 KB of PRG bank 15, dir/mobs-15.bin, with jumps
-// to MOBS_INIT at DFFA and MOBS_STEP at DFFD. dir/mobs-data.bin is the data file of the test ROM.
+// node compiler/mobs-bank.js dir [16]: dir/mobs.bank from cross.js becomes the 8 KB of PRG bank 15, dir/mobs-15.bin, or
+// mobs-big.bank that of bank 16, with jumps at the end, see forth/forth/mobs-call.fth. Then dir/mobs-data.bin is the data
+// file of the test ROM: what WAKE-OBJECTS reads of bank 2, and the banks 15 and, if it is there, 16.
 const fs = require('fs'), path = require('path'), dir = process.argv[2], K8 = 0x2000;
 const { kindFlags } = require('./kinds'), { things } = require('./things');
-const code = fs.readFileSync(path.join(dir, 'mobs.bank')), sym = fs.readFileSync(path.join(dir, 'mobs.sym'), 'latin1');
-const JUMPS = [['MOBS_INIT', 0x1FFA], ['MOBS_STEP', 0x1FFD]];
-if (code.length > JUMPS[0][1]) throw Error(`mobs: ${code.length} bytes, over 8 KB`);
+const number = Number(process.argv[3] || 15), name = { 15: 'mobs', 16: 'mobs-big', 17: 'mobs-giant', 23: 'mobs-shop' }[number];
+const code = fs.readFileSync(path.join(dir, name + '.bank')), sym = fs.readFileSync(path.join(dir, name + '.sym'), 'latin1');
+const JUMPS = {
+  15: [['MOBS_STEP', 0x1FF7, 3], ['MOBS_INIT', 0x1FFA], ['MOBS_STEP', 0x1FFD]],
+  16: [['TRAPS_INIT', 0x1FF7], ['TRAPS_STEP', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
+  17: [['MOBS_MAKE', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
+  23: [['MANGER', 0x1FF1], ['MBODIES', 0x1FF4], ['MOBS_HIT', 0x1FF7], ['MOBS_FIND', 0x1FFA], ['MOBS_ONE', 0x1FFD]] }[number];
+if (code.length > JUMPS[0][1]) throw Error(`${name}: ${code.length} bytes, over 8 KB`);
 const bank = Buffer.alloc(K8);
 code.copy(bank);
-for (const [word, where] of JUMPS) {
-  const at = parseInt(new RegExp(`^([0-9A-F]{4}) ${word}$`, 'm').exec(sym)[1], 16);
+for (const [word, where, more = 0] of JUMPS) {
+  const at = more + parseInt(new RegExp(`^([0-9A-F]{4}) ${word}$`, 'm').exec(sym)[1], 16);
   if (at < 0xC000 || at >= 0xE000) throw Error(word + ' is not in the bank');
   bank.set([0x4C, at & 255, at >> 8], where);
 }
-fs.writeFileSync(path.join(dir, 'mobs-15.bin'), bank);
+fs.writeFileSync(path.join(dir, `mobs-${number}.bin`), bank);
 
 const level = Buffer.alloc(K8);   // what WAKE-OBJECTS reads of bank 2, CONTRACTS.md
 level.set(kindFlags, 0x540);
 const category = { creature: 2 };
 things.forEach((t, i) => { if (t.object) { level[0x1400 + i] = t.dx; level[0x1500 + i] = t.dy; level[0x1600 + i] = category[t.category] || 0; } });
-fs.writeFileSync(path.join(dir, 'mobs-data.bin'), Buffer.concat([level, Buffer.alloc(11 * K8), bank]));   // banks 2, 4 .. 14, 15
-console.log(`mobs: ${code.length} of ${JUMPS[0][1]} bytes in bank 15`);
+fs.writeFileSync(path.join(dir, 'mobs-data.bin'), Buffer.concat([level, Buffer.alloc(11 * K8), ...[15, 16, 17, 18, 19, 20, 21, 22, 23].map(n => path.join(dir, `mobs-${n}.bin`)).map(f => fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(K8))]));   // banks 2, 4 .. 14, 15 .. 23
+console.log(`${name}: ${code.length} of ${JUMPS[0][1]} bytes in bank ${number}`);

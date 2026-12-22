@@ -367,6 +367,21 @@ CODE MOVE-BLOCKS
   lda #0
   sta GI
   sta PUSHED
+  ldy H_BLOCKCOUNT     \ first all that he pushed, as one of them may have carried an earlier one
+  beq loop
+  dey
+p: tya
+  asl a
+  asl a
+  tax
+  lda H_BLOCKS,x
+  cmp BOLDX,y
+  beq same
+  jsr UNREST
+  lda #1
+  sta PUSHED
+same: dey
+  bpl p
 loop: ldy GI
   cpy H_BLOCKCOUNT
   bcc go
@@ -382,9 +397,8 @@ go: tya
   cmp BOLDX,y
   beq still
   sta BOLDX,y
-  jsr UNREST
   lda #1
-  sta PUSHED
+  sta GMOVE
 still: lda BSTAT,y
   and #2
   bne next

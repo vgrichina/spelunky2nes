@@ -47,12 +47,8 @@ CODE DRAW-SPRITES
   lda CAMY+1
   sbc #0
   sta BASEY+1
-  lda MODE
-  bne seen
-  lda H_INVINCIBLE
-  beq seen
-  lda H_TIME
-  and #2
+  lda BLINK            \ every other step, objects/oPlayer1.gml 2202
+  and #1
   bne blocks
 seen: lda H_X
   sec
@@ -166,5 +162,58 @@ full: lda #1
   ldx XSAVE
   rts
 END-CODE
-
+CODE TALLY-SPRITES ( n -- ) \ the pictures TFRAMES of the creatures killed, over the still picture; FF = none
+  lda 0,x
+  stx XSAVE
+  sta TSHOWN
+  lda SOUND_BANK_SHADOW
+  pha
+  lda #HERO_FRAMES
+  sta SOUND_BANK_SHADOW
+  sta $5116
+  lda #0
+  sta OAMNEXT
+  sta SAFEPIECE
+  sta FACING
+  sta GI
+loop: ldy GI
+  cpy TSHOWN
+  bcs end
+  tya
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a
+  adc #88
+  sta SPRX
+  lda #0
+  sta SPRX+1
+  sta SPRY+1
+  lda #95
+  sta SPRY
+  lda TFRAMES,y
+  cmp #$FF
+  beq next
+  jsr PUT_FRAME
+next: inc GI
+  bne loop
+end: ldx OAMNEXT
+  lda #$F8
+hide: sta OAM,x
+  inx
+  inx
+  inx
+  inx
+  bne hide
+  lda #1
+  sta OAMREADY
+  ldx XSAVE
+  inx
+  inx
+  pla                  \ this is called from two banks
+  sta SOUND_BANK_SHADOW
+  sta $5116
+  rts
+END-CODE
 DECIMAL

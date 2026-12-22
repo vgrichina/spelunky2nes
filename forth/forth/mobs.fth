@@ -2,12 +2,14 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ mobs.fth: the creatures of the mines, step by step the same as reference/creatures.js.
 \ It fills a PRG bank of its own at C000 and calls nothing outside; entries at the bank's end, see mobs-call.fth.
+\ Snake, bat and spiders are here, in bank 15, with the loop over all creatures. The others are in bank 16: mobs-big.fth
+\ and mobs-traps.fth, behind a copy of this file's first part, which forth/mobs.sh cuts at the line with ===.
 \ Tables: compiler/mobs-tables.js, which also explains the masks. Run after the hero's step and WAKE-OBJECTS.
 \
 \ How a step goes: every creature keeps what is solid in the 4x4 cells around it as 16 bits. It looks at the map
 \ again only when its origin enters another cell or the map has changed; all other questions are an AND.
-\ Push blocks that lie on the grid are painted into those bits. Near one that does not, a creature takes the slow way,
-\ MSLOW, which asks pixel by pixel.
+\ Push blocks that lie on the grid are painted into those bits. The others are rectangles in a short list; what is near
+\ enough of them stops the move once per axis and adds its contacts.
 HEX
 \ --- zero page: the deep end of the data stack, which no game word reaches. Free again after the step ---
 0 CONSTANT MXL         \ place of this creature
@@ -46,16 +48,14 @@ F CONSTANT MBOX
 27 CONSTANT MWI
 28 CONSTANT MN0
 29 CONSTANT MFATE      \ 0 stays, 1 gone, 2 goes to the end of the order
-2A CONSTANT MSLOWLY
+2A CONSTANT MNB         \ blocks off the grid that are near, and the number of the box
 2B CONSTANT MSAVE
 2C CONSTANT MAX        \ bat: distances and their signs
 2D CONSTANT MAY
 2E CONSTANT MSGX
 2F CONSTANT MSGY
-30 CONSTANT MQX        \ slow way: a box in question
-32 CONSTANT MQY
-34 CONSTANT MQW
-35 CONSTANT MQH
+30 CONSTANT MBI
+32 CONSTANT MQX
 36 CONSTANT MC0
 37 CONSTANT MC1
 38 CONSTANT MR0
@@ -63,15 +63,23 @@ F CONSTANT MBOX
 3A CONSTANT MI
 3B CONSTANT MJ
 
-\ --- between steps: 6830-68FF, the end of the KIND plane, which is free in levels of up to 49 rows ---
+\ --- between steps: 6800-6905, the end of the KIND plane, CONTRACTS.md ---
+6800 CONSTANT MNBX     \ low bytes of x and y of those near, up to 12: more do not fit around a creature
+680C CONSTANT MNBY
+6818 CONSTANT MEPOCH   \ CREATURE_EPOCH when we last looked for new ones
+6819 CONSTANT MCAVES   \ how many cavemen the level's list has, up to 8, and their numbers in THINGS
+681A CONSTANT MCAVE
+6824 CONSTANT TDIRTY   \ for the traps: the map has changed. More of theirs: mobs-traps.fth
 6830 CONSTANT MORDER   \ slots of the creatures in the order in which they were made
-6870 CONSTANT MBLKCOL  \ per column and per row: which push blocks may be near, block n as bit n & 7
-68A0 CONSTANT MBLKROW
+6870 CONSTANT MBLKCOL  \ per column, 0-42, and row, 0-34: which push blocks may be near, block n as bit n & 7
+689B CONSTANT MBLKROW
+68C6 CONSTANT MOFF     \ places in H_BLOCKS of those off the grid, up to 18: no level of 5,600 had more push blocks
 68D8 CONSTANT MCOUNT
 68D9 CONSTANT MDIRTY   \ set it when a cell or a push block has changed
 68DA CONSTANT MRANDOM  \ x and w, 4 bytes: the random numbers of play
-68DE CONSTANT MUNAL    \ number of push blocks off the grid
+68DE CONSTANT MUNAL    \ how many are in MOFF
 68DF CONSTANT MSPIKES  \ not 0: the hero wears spike shoes
+6907 CONSTANT MCROOKED \ from the engine: bit n & 7 of byte n / 8: push block n is off the grid
 
 \ --- fields. OFL bit 3: known here. OSTATUS bit 1, set by the engine too: look at the map again ---
 OXF CONSTANT MSTAT     \ status as in the reference
@@ -79,7 +87,51 @@ OTIMERL CONSTANT MTIME \ counter
 OWIDTH CONSTANT MWIN0
 OHEIGHT CONSTANT MWIN1 \ OFACE: 1 right, 0 left
 
+\ OEXTRA of a caveman: bits 0-2 steps until he looks out again, bit 6 lies still, bit 7 has bounced.
+\ Fourth byte of a thing: bit 7 it has been made, bit 6 a caveman that attacks from the start
 E0 CONSTANT MT_SPIDER  \ not among the things of a level
+E1 CONSTANT MT_GIANT
+E2 CONSTANT MT_SKELETON
+E3 CONSTANT MT_GHOST
+E4 CONSTANT MT_SIGHT
+E5 CONSTANT MT_WEBBALL
+E6 CONSTANT MT_BULLET
+EE CONSTANT MT_ARROW
+\ --- a level has at most one shopkeeper, damsel and giant spider, so what only they have is here, after the items' $71EF ---
+71D8 CONSTANT MHOLDS   \ of the items' code: slot of what the hero holds, FFFF nothing
+71F0 CONSTANT MSQUIRT  \ giant spider: steps until it may spit again, 2 bytes
+71F2 CONSTANT MRESTX   \ ghost: parts of a pixel
+71F3 CONSTANT MRESTY
+71F4 CONSTANT MHITG    \ steps until a whip hurts again: giant spider, damsel, shopkeeper
+71F5 CONSTANT MHITD
+71F6 CONSTANT MHITS
+71F7 CONSTANT MFORSALE \ not 0: the damsel is for sale. The items' code takes it away
+71F8 CONSTANT MRESCUED \ counts damsels at the exit
+71F9 CONSTANT MEXITX   \ middle of the exit, 2 bytes each, set after MOBS-INIT. FFFF: no exit
+71FB CONSTANT MEXITY
+71FD CONSTANT MWEBS    \ how many cells have become webs in this step, and their columns and rows: to be drawn by the game
+71FE CONSTANT MWEBCOL  \ 2
+7200 CONSTANT MWEBROW  \ 2
+7202 CONSTANT MKTURN   \ shopkeeper: steps until he may turn, and shoot, again
+7203 CONSTANT MKFIRE
+7204 CONSTANT MKGUN    \ 1: he has his shotgun
+7205 CONSTANT MKANGRY  \ 1: he has been angry once
+7206 CONSTANT MKSTYLE  \ kind of shop, 1-8, 0: the level has no shopkeeper
+7207 CONSTANT MTHIEF   \ kept from level to level by the game: how much he is wanted, and that he has killed a shopkeeper
+7208 CONSTANT MMURDER
+7209 CONSTANT MCOST    \ set by the items' code: 0, or 1 what the hero holds is not paid, or $81 and he is in the shopkeeper's shop: sameShop()
+720A CONSTANT MVOID    \ set here: nothing is for sale any more. The items' code takes its prices away
+7210 CONSTANT MP0      \ what the words for others are given, 6 bytes, see mobs-call.fth
+7211 CONSTANT MP1
+7212 CONSTANT MP2
+7213 CONSTANT MP3
+7214 CONSTANT MP4
+7215 CONSTANT MP5
+6825 CONSTANT MGONE    \ some have type $FF: killed by another in the middle of a step
+682E CONSTANT MFLY     \ someone stunned may be flying
+720B CONSTANT MRATEAT  \ address of the engine's CREATURE_RATE, 2 bytes
+720D CONSTANT MSLOWED  \ the engine's THROTTLE: not 0, those far away take turns
+720E CONSTANT MTWICE   \ this one moves for two steps
 
 \ --- random numbers ---
 CODE MROLL \ A, MR = the 16-bit number; X and Y stay
@@ -155,9 +207,28 @@ CODE MPIXELS \ A, Y = speed high, low (not 0) -> A = pixels, signed, flags set
   sta MT
   cmp #0
   bmi minus
-  jsr MFRAC
-  lda MT
-  adc #0
+  lda MCLASS,y         \ MFRAC again, but this is the usual one
+  tay
+  lda H_TIME
+  and MCMASK,y
+  bne whole
+  lda MCODD,y
+  bmi more
+  sty MT2
+  tay
+  lda H_PHASES,y
+  bne whole
+  ldy MT2
+  lda MCODD2,y
+  bmi more
+  tay
+  lda H_PHASES,y
+  beq more
+whole: lda MT
+  rts
+more: lda MT
+  clc
+  adc #1
   rts
 minus: tya
   eor #$FF
@@ -173,45 +244,45 @@ END-CODE
 
 \ --- the map ---
 CODE MCELL \ MCOL, MROW of the origin
-  lda MXH
-  asl a
-  asl a
-  asl a
-  asl a
-  sta MCOL
+  ldy MXH
   lda MXL
   lsr a
   lsr a
   lsr a
   lsr a
-  ora MCOL
+  ora MSIXTEEN,y
   sta MCOL
-  lda MYH
-  asl a
-  asl a
-  asl a
-  asl a
-  sta MROW
+  ldy MYH
   lda MYL
   lsr a
   lsr a
   lsr a
   lsr a
-  ora MROW
+  ora MSIXTEEN,y
   sta MROW
   rts
 END-CODE
 CODE MPAINT \ A = bits of blocks that may be near: those on the grid into MW0, MW1. X is lost
   sta MJ
+  sta MI
   ldy #0
+  beq loop
+eight: tya             \ none left of these eight
+  and #$F8
+  clc
+  adc #8
+  tay
+  lda MI
+  sta MJ
 loop: cpy H_BLOCKCOUNT
   bcs end
-  tya
-  and #7
-  tax
-  lda MBIT,x
-  and MJ
-  beq next
+step: lsr MJ
+  bcs hit
+  beq eight
+  iny
+  bne step
+hit: cpy H_BLOCKCOUNT
+  bcs end
   tya
   asl a
   asl a
@@ -269,11 +340,33 @@ high: sec
   ldx MT2
   ora MW0,x
   sta MW0,x
-next: iny
+next: iny              \ after the last of eight MJ is 0
+  tya
+  and #7
+  bne step
+  lda MI
+  sta MJ
   bne loop
 end: rts
 END-CODE
-CODE MLOOK \ read the 16 cells
+CODE MSEEN \ blocks into MW0, MW1; keep them; X = slot again
+  ldy MCOL
+  lda MBLKCOL,y
+  ldy MROW
+  and MBLKROW,y
+  beq noblock
+  jsr MPAINT
+noblock: ldx MSX
+  lda MW0
+  sta MWIN0,x
+  lda MW1
+  sta MWIN1,x
+  lda OSTATUS,x
+  and #$FD
+  sta OSTATUS,x
+  rts
+END-CODE
+CODE MCORNER \ MP = cell (c-1, r-1)
   stx MSX
   jsr MCELL
   ldy MROW
@@ -284,6 +377,10 @@ CODE MLOOK \ read the 16 cells
   lda MROWHI,y
   adc #0
   sta MP+1
+  rts
+END-CODE
+CODE MLOOK \ read the 16 cells
+  jsr MCORNER
   ldy #0
   lda (MP),y
   tax
@@ -378,20 +475,203 @@ CODE MLOOK \ read the 16 cells
   lda MS0,x
   ora MW1
   sta MW1
-  ldy MCOL
-  lda MBLKCOL,y
-  ldy MROW
-  and MBLKROW,y
-  beq noblock
-  jsr MPAINT
-noblock: ldx MSX
+  jmp MSEEN
+END-CODE
+\ The origin has gone into the next cell: 12 of the 16 are known, read 4
+CODE MLOOKR
+  jsr MCORNER
   lda MW0
-  sta MWIN0,x
+  asl a
+  and #$EE
+  sta MW0
   lda MW1
-  sta MWIN1,x
-  lda OSTATUS,x
-  and #$FD
-  sta OSTATUS,x
+  asl a
+  and #$EE
+  sta MW1
+  ldy #3
+  lda (MP),y
+  tax
+  lda MS4,x
+  ora MW0
+  sta MW0
+  ldy #45
+  lda (MP),y
+  tax
+  lda MS0,x
+  ora MW0
+  sta MW0
+  ldy #87
+  lda (MP),y
+  tax
+  lda MS4,x
+  ora MW1
+  sta MW1
+  ldy #129
+  lda (MP),y
+  tax
+  lda MS0,x
+  ora MW1
+  sta MW1
+  jmp MSEEN
+END-CODE
+CODE MLOOKL
+  jsr MCORNER
+  lda MW0
+  lsr a
+  and #$77
+  sta MW0
+  lda MW1
+  lsr a
+  and #$77
+  sta MW1
+  ldy #0
+  lda (MP),y
+  tax
+  lda MS7,x
+  ora MW0
+  sta MW0
+  ldy #42
+  lda (MP),y
+  tax
+  lda MS3,x
+  ora MW0
+  sta MW0
+  ldy #84
+  lda (MP),y
+  tax
+  lda MS7,x
+  ora MW1
+  sta MW1
+  ldy #126
+  lda (MP),y
+  tax
+  lda MS3,x
+  ora MW1
+  sta MW1
+  jmp MSEEN
+END-CODE
+CODE MLOOKD
+  jsr MCORNER
+  .rep 4
+  asl MW1
+  rol MW0
+  .end
+  ldy #126
+  lda (MP),y
+  tax
+  lda MS3,x
+  ora MW1
+  sta MW1
+  iny
+  lda (MP),y
+  tax
+  lda MS2,x
+  ora MW1
+  sta MW1
+  iny
+  lda (MP),y
+  tax
+  lda MS1,x
+  ora MW1
+  sta MW1
+  iny
+  lda (MP),y
+  tax
+  lda MS0,x
+  ora MW1
+  sta MW1
+  jmp MSEEN
+END-CODE
+CODE MLOOKU
+  jsr MCORNER
+  .rep 4
+  lsr MW0
+  ror MW1
+  .end
+  ldy #0
+  lda (MP),y
+  tax
+  lda MS7,x
+  ora MW0
+  sta MW0
+  iny
+  lda (MP),y
+  tax
+  lda MS6,x
+  ora MW0
+  sta MW0
+  iny
+  lda (MP),y
+  tax
+  lda MS5,x
+  ora MW0
+  sta MW0
+  iny
+  lda (MP),y
+  tax
+  lda MS4,x
+  ora MW0
+  sta MW0
+  jmp MSEEN
+END-CODE
+CODE MNEAR \ list the blocks off the grid that a move or a question of this step could meet
+  stx MSX
+  lda MBOX
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  sta MBI
+  lda #0
+  sta MNB
+  sec                  \ block's x - ours: -25 .. 19, in bank 16 -28 .. 27, in the banks 17 and 23 -36 .. 45
+  lda MXL
+  sbc #MNXLO
+  sta MC0
+  lda MXH
+  sbc #0
+  sta MC1
+  sec                  \ y: -31 .. 26
+  lda MYL
+  sbc #31
+  sta MR0
+  lda MYH
+  sbc #0
+  sta MR1
+  ldy MUNAL
+loop: ldx MOFF-1,y
+  sec
+  lda H_BLOCKS,x
+  sbc MC0
+  sta MT
+  lda H_BLOCKS+1,x
+  sbc MC1
+  bne next
+  lda MT
+  cmp #MNXW
+  bcs next
+  lda H_BLOCKS+2,x
+  sbc MR0              \ carry is clear: one less
+  sta MT
+  lda H_BLOCKS+3,x
+  sbc MR1
+  bne next
+  lda MT
+  cmp #57
+  bcs next
+  sty MT2
+  ldy MNB
+  cpy #12
+  bcs full
+  lda H_BLOCKS,x
+  sta MNBX,y
+  lda H_BLOCKS+2,x
+  sta MNBY,y
+  inc MNB
+full: ldy MT2
+next: dey
+  bne loop
+  ldx MSX
   rts
 END-CODE
 CODE MLOAD \ A = 16 * box: MFX, MFY, the solid cells, and whether the slow way is needed
@@ -414,344 +694,246 @@ known: lda OSTATUS,x
   lda MWIN1,x
   sta MW1
   rts
-crooked: jsr MCELL
-  ldy MCOL
-  lda MBLKCOL,y
-  ldy MROW
-  and MBLKROW,y
-  sta MSLOWLY
-  beq known
+crooked: jsr MNEAR
+  jmp known
 look: jmp MLOOK
 END-CODE
 
-\ --- the slow way: any box, against cells and blocks in any place ---
-CODE MASK? \ MQX, MQY, MQW, MQH (1-16): carry set if something solid is in it. X stays
+\ --- blocks off the grid, as rectangles. Low bytes are enough: they are near ---
+CODE MCLIPX \ A = pixels to go in x, signed -> what is left of them, flags set
   stx MSX
-  lda MQX+1
-  asl a
-  asl a
-  asl a
-  asl a
-  sta MC0
-  lda MQX
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MC0
-  sta MC0
-  lda MQX
-  and #15
+  sta MD
+  ldx MBI
+  lda MYL              \ our lowest row - the block's highest < height + 15: side by side
   clc
-  adc MQW
-  sec
-  sbc #1
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  clc
-  adc MC0
-  sta MC1
-  lda MQY+1
-  asl a
-  asl a
-  asl a
-  asl a
-  sta MR0
-  lda MQY
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MR0
-  sta MR0
-  lda MQY
-  and #15
-  clc
-  adc MQH
-  sec
-  sbc #1
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  clc
-  adc MR0
-  sta MR1
-row: ldy MR0
-  lda MROWLO,y         \ row - 1, column - 1: 43 before the cell
-  sta MP
-  lda MROWHI,y
-  sta MP+1
-  lda MC0
-  clc
-  adc #43
-  sta MI
-cell: ldy MI
-  lda (MP),y
-  tax
-  lda MS0,x
-  bne yes
-  inc MI
-  lda MI
-  sec
-  sbc #44
-  cmp MC1
-  bcc cell
-  inc MR0
-  lda MR1
-  cmp MR0
-  bcs row
-  ldy #0
-block: cpy H_BLOCKCOUNT
-  bcs no
-  tya
-  asl a
-  asl a
-  tax
-  sec                  \ x + width - 1 - block's x, 0 .. width + 14
-  lda MQX
-  sbc H_BLOCKS,x
-  sta MT
-  lda MQX+1
-  sbc H_BLOCKS+1,x
+  adc MKB,x
   sta MT2
+  lda MKH,x
+  sta MC0
+  ldy MNB
+  lda MD
+  bmi left
+  lda MXL
   clc
-  lda MT
-  adc MQW
+  adc MKR,x
+  eor #$FF
   sta MT
-  lda MT2
-  adc #0
-  bne next
-  lda MT
-  beq next
+loopr: lda MT2
   sec
-  sbc #16
-  bcc across
-  cmp MQW
-  bcs next
-across: sec
-  lda MQY
-  sbc H_BLOCKS+2,x
-  sta MT
-  lda MQY+1
-  sbc H_BLOCKS+3,x
-  sta MT2
-  clc
-  lda MT
-  adc MQH
-  sta MT
-  lda MT2
-  adc #0
-  bne next
-  lda MT
-  beq next
+  sbc MNBY-1,y
+  cmp MC0
+  bcs nextr
+  lda MNBX-1,y         \ block - our edge = free pixels
   sec
-  sbc #16
-  bcc yes
-  cmp MQH
-  bcc yes
-next: iny
-  bne block
-no: ldx MSX
-  clc
+  adc MT
+  bmi touchr
+  cmp MD
+  bcs nextr
+  sta MD
+  bcc nextr
+touchr: cmp #$F1
+  bcs none
+nextr: dey
+  bne loopr
+  ldx MSX
+  lda MD
   rts
-yes: ldx MSX
+none: ldx MSX
+  lda #0
+  rts
+left: eor #$FF
+  clc
+  adc #1
+  sta MD
+  lda MXL
+  clc
+  adc MKL,x
+  sta MT
+loopl: lda MT2
   sec
+  sbc MNBY-1,y
+  cmp MC0
+  bcs nextl
+  lda MT
+  sec
+  sbc MNBX-1,y
+  bmi touchl
+  cmp MD
+  bcs nextl
+  sta MD
+  bcc nextl
+touchl: cmp #$F1
+  bcs none
+nextl: dey
+  bne loopl
+  ldx MSX
+  sec
+  lda #0
+  sbc MD
   rts
 END-CODE
-CODE MQPLACE \ MQX, MQY = place + A, + Y, signed
-  pha
+CODE MCLIPY \ the same in y
+  stx MSX
+  sta MD
+  ldx MBI
+  lda MXL
+  clc
+  adc MKC,x
+  sta MT2
+  lda MKW,x
+  sta MC0
+  ldy MNB
+  lda MD
+  bmi up
+  lda MYL
+  clc
+  adc MKD,x
+  eor #$FF
+  sta MT
+loopd: lda MT2
+  sec
+  sbc MNBX-1,y
+  cmp MC0
+  bcs nextd
+  lda MNBY-1,y
+  sec
+  adc MT
+  bmi touchd
+  cmp MD
+  bcs nextd
+  sta MD
+  bcc nextd
+touchd: cmp #$F1
+  bcs none
+nextd: dey
+  bne loopd
+  ldx MSX
+  lda MD
+  rts
+none: ldx MSX
+  lda #0
+  rts
+up: eor #$FF
+  clc
+  adc #1
+  sta MD
+  lda MYL
+  clc
+  adc MKU,x
+  sta MT
+loopu: lda MT2
+  sec
+  sbc MNBX-1,y
+  cmp MC0
+  bcs nextu
+  lda MT
+  sec
+  sbc MNBY-1,y
+  bmi touchu
+  cmp MD
+  bcs nextu
+  sta MD
+  bcc nextu
+touchu: cmp #$F1
+  bcs none
+nextu: dey
+  bne loopu
+  ldx MSX
+  sec
+  lda #0
+  sbc MD
+  rts
+END-CODE
+CODE MLEAN \ add the contacts with them
+  stx MSX
+  ldx MBI
+  clc
+  lda MYL
+  adc MKB,x
+  sta MT2
+  clc
+  lda MXL
+  adc MKC,x
+  sta MT
+  lda MKH,x
+  sta MC0
+  lda MKW,x
+  sta MC1
+  ldy MNB
+loop: lda MT2
+  sec
+  sbc MNBY-1,y
+  cmp MC0
+  bcs over
+  lda MT               \ right edge - block: -1 .. 14
+  sec
+  sbc MNBX-1,y
+  tax
+  inx
+  cpx #16
+  bcs notright
+  ldx #1
+  stx MCR
+notright: sec          \ left edge - 1 - block: 0 .. 15, that is right edge - block: width .. width + 15
+  sbc MC1
+  clc
+  adc #15
+  cmp #16
+  bcs over
+  lda #1
+  sta MCL
+over: lda MT
+  sec
+  sbc MNBX-1,y
+  cmp MC1
+  bcs next
+  lda MT2
+  sec
+  sbc MNBY-1,y
+  tax
+  inx
+  cpx #16
+  bcs notbottom
+  ldx #1               \ a block inside the body touches both
+  stx MCB
+notbottom: sec
+  sbc MC0
+  clc
+  adc #15
+  cmp #16
+  bcs next
+  lda #1
+  sta MCT
+next: dey
+  bne loop
+  ldx MSX
+  rts
+END-CODE
+CODE MPOINT \ A, Y = offsets of a pixel from the origin: carry set if in one of them. X stays
+  clc
+  adc MXL
+  sta MT
   tya
   clc
   adc MYL
-  sta MQY
-  tya
-  bmi up
-  lda #0
-  beq high
-up: lda #$FF
-high: adc MYH
-  sta MQY+1
-  pla
-  tay
-  clc
-  adc MXL
-  sta MQX
-  tya
-  bmi left
-  lda #0
-  beq wide
-left: lda #$FF
-wide: adc MXH
-  sta MQX+1
+  sta MT2
+  ldy MNB
+  beq no
+loop: lda MT
+  sec
+  sbc MNBX-1,y
+  cmp #16
+  bcs next
+  lda MT2
+  sec
+  sbc MNBY-1,y
+  cmp #16
+  bcc yes
+next: dey
+  bne loop
+no: clc
   rts
-END-CODE
-CODE MPOINT \ A, Y = offsets of a pixel from the origin: carry set if solid
-  jsr MQPLACE
-  lda #1
-  sta MQW
-  sta MQH
-  jmp MASK?
-END-CODE
-CODE MSIDE \ A = pixels right of the body's left edge, -1 or its width: carry set if the line there is solid
-  pha
-  lda MBOX
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  lda MBH,y
-  sta MQH
-  lda #1
-  sta MQW
-  pla
-  clc
-  adc MBX,y
-  pha
-  lda MBY,y
-  tay
-  pla
-  jsr MQPLACE
-  jmp MASK?
-END-CODE
-CODE MLEVEL \ the same for a line above or below: A = -1 or the height
-  pha
-  lda MBOX
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  lda MBW,y
-  sta MQW
-  lda #1
-  sta MQH
-  pla
-  clc
-  adc MBY,y
-  pha
-  lda MBX,y
-  sta MT
-  pla
-  tay
-  lda MT
-  jsr MQPLACE
-  jmp MASK?
-END-CODE
-CODE MWIDE \ A = width of the body
-  lda MBOX
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  lda MBW,y
-  rts
-END-CODE
-CODE MHIGH
-  lda MBOX
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  lda MBH,y
-  rts
-END-CODE
-CODE MSLOW \ move and contacts, as MMOVE
-  ldy OVXL,x
-  lda OVXH,x
-  cpy #0
-  beq wholex
-  jsr MPIXELS
-wholex: sta MD
-xloop: lda MD
-  beq ystart
-  bmi left
-  jsr MWIDE
-  jsr MSIDE
-  bcs ystart
-  dec MD
-  inc MXL
-  bne xloop
-  inc MXH
-  jmp xloop
-left: lda #$FF
-  jsr MSIDE
-  bcs ystart
-  inc MD
-  lda MXL
-  bne lowx
-  dec MXH
-lowx: dec MXL
-  jmp xloop
-ystart: ldy OVYL,x
-  lda OVYH,x
-  cpy #0
-  beq wholey
-  jsr MPIXELS
-wholey: sta MD
-yloop: lda MD
-  beq contacts
-  bmi up
-  jsr MHIGH
-  jsr MLEVEL
-  bcs contacts
-  dec MD
-  inc MYL
-  bne yloop
-  inc MYH
-  jmp yloop
-up: lda #$FF
-  jsr MLEVEL
-  bcs contacts
-  inc MD
-  lda MYL
-  bne lowy
-  dec MYH
-lowy: dec MYL
-  jmp yloop
-contacts: lda MXL
-  sta OXL,x
-  and #15
-  ora MBOX
-  sta MFX
-  lda MXH
-  sta OXH,x
-  lda MYL
-  sta OYL,x
-  and #15
-  ora MBOX
-  sta MFY
-  lda MYH
-  sta OYH,x
-  jsr MLOOK
-  lda OSTATUS,x        \ what is painted into MW0, MW1 later holds for this step only
-  ora #2
-  sta OSTATUS,x
-  lda #$FF
-  jsr MSIDE
-  lda #0
-  rol a
-  sta MCL
-  jsr MWIDE
-  jsr MSIDE
-  lda #0
-  rol a
-  sta MCR
-  lda #$FF
-  jsr MLEVEL
-  lda #0
-  rol a
-  sta MCT
-  jsr MHIGH
-  jsr MLEVEL
-  lda #0
-  rol a
-  sta MCB
+yes: sec
   rts
 END-CODE
 
@@ -768,10 +950,7 @@ CODE MBESIDE \ MB from the rows of the body
   rts
 END-CODE
 CODE MMOVE
-  lda MSLOWLY
-  beq quick
-  jmp MSLOW
-quick: ldy MFY
+  ldy MFY
   lda MW0
   and MRB0,y
   sta MB
@@ -784,10 +963,15 @@ quick: ldy MFY
   lda OVXH,x
   beq xdone
   bne gox
+clipx: jsr MCLIPX
+  bne gox2
+  beq xdone
 partx: lda OVXH,x
   jsr MPIXELS
   beq xdone
-gox: ldy MFX
+gox: ldy MNB
+  bne clipx
+gox2: ldy MFX
   cmp #0
   bmi left
   sta MD
@@ -814,8 +998,9 @@ r1: and #15
   ora MBOX
   sta MFX
   cpy MFX
-  bcs crossx
   bcc xdone
+  jsr MLOOKR
+  jmp crossed
 left: eor #$FF
   clc
   adc #1
@@ -844,8 +1029,8 @@ l1: and #15
   sta MFX
   cpy MFX
   bcs xdone
-crossx: jsr MLOOK
-  jsr MBESIDE
+  jsr MLOOKL
+crossed: jsr MBESIDE
 xdone: ldy MFX
   lda MW0
   and MCM,y
@@ -853,25 +1038,32 @@ xdone: ldy MFX
   lda MW1
   and MCM,y
   sta MV1
-  ldy OVYL,x
-  bne party
   lda OVYH,x
-  beq near
-  bne goy
+  bpl under
+  jmp up
 near: jmp ydone
-party: lda OVYH,x
-  jsr MPIXELS
+under: ora OVYL,x
   beq near
-goy: ldy MFY
-  cmp #0
-  bmi up
-  sta MD
+  ldy MFY              \ on the floor already: nothing to work out
   lda MV0
   and MRD0,y
   bne near
   lda MV1
   and MRD1,y
   bne near
+  ldy OVYL,x
+  beq wholed
+  lda OVYH,x
+  jsr MPIXELS
+  beq near
+  bne god
+wholed: lda OVYH,x
+god: ldy MNB
+  beq god2
+  jsr MCLIPY
+  beq near
+god2: sta MD
+  ldy MFY
   lda MDD,y
   cmp MD
   bcs down
@@ -892,18 +1084,32 @@ d1: and #15
   ora MBOX
   sta MFY
   cpy MFY
-  bcs crossy
   bcc moved
-up: eor #$FF
-  clc
-  adc #1
-  sta MD
+  jsr MLOOKD
+  jmp crossy
+up: ldy MFY
   lda MV0
   and MRU0,y
   bne ydone
   lda MV1
   and MRU1,y
   bne ydone
+  ldy OVYL,x
+  beq wholeu
+  lda OVYH,x
+  jsr MPIXELS
+  beq ydone
+  bne gou
+wholeu: lda OVYH,x
+gou: ldy MNB
+  beq gou2
+  jsr MCLIPY
+  beq ydone
+gou2: eor #$FF
+  clc
+  adc #1
+  sta MD
+  ldy MFY
   lda MDU,y
   cmp MD
   bcs up2
@@ -925,8 +1131,8 @@ u1: and #15
   sta MFY
   cpy MFY
   bcs moved
-crossy: jsr MLOOK
-  ldy MFX
+  jsr MLOOKU
+crossy:  ldy MFX
   lda MW0
   and MCM,y
   sta MV0
@@ -956,7 +1162,16 @@ ydone: ldy MFX
   and MRD1,y
   ora MCB
   sta MCB
+  lda MNB
+  bne lean
   rts
+lean: jmp MLEAN
+END-CODE
+CODE MSTEPS \ MMOVE, twice for one that was left out in the step before
+  lda MTWICE
+  beq once
+  jsr MMOVE
+once: jmp MMOVE
 END-CODE
 CODE MFALL \ A = gravity, 8.8; at most 10 pixels a step
   clc
@@ -973,9 +1188,7 @@ CODE MFALL \ A = gravity, 8.8; at most 10 pixels a step
 ok: sta OVYH,x
   rts
 END-CODE
-CODE MCENTRE \ carry set: crushed at (x+8, y+8), or on something deadly at (x+8, y+16) faster than 2 pixels
-  lda MSLOWLY
-  bne slow
+CODE MCRUSHED \ carry set: something solid at (x+8, y+8)
   lda MFX
   and #8
   beq c0
@@ -990,11 +1203,25 @@ c1: sta MT
   and #$0F
   and MT
   bne dead
-  beq speed
+  beq off
 low: lda MW1
   and #$F0
   and MT
   bne dead
+off: lda MNB
+  bne blocks
+  clc
+  rts
+dead: sec
+  rts
+blocks: lda #8
+  ldy #8
+  jmp MPOINT
+END-CODE
+CODE MCENTRE \ the same, or something deadly at (x+8, y+16) and faster than 2 pixels
+  jsr MCRUSHED
+  bcc speed
+  rts
 speed: lda OVYH,x
   bmi alive
   cmp #2
@@ -1024,13 +1251,6 @@ d0: ldy MROW
   cmp #1               \ carry set unless 0
   rts
 alive: clc
-  rts
-dead: sec
-  rts
-slow: lda #8
-  ldy #8
-  jsr MPOINT
-  bcc speed
   rts
 END-CODE
 
@@ -1128,7 +1348,8 @@ plain: lda #0
   sta H_FALL+1
   rts
 END-CODE
-CODE MHURT \ the hero loses one life and is thrown 6 to the side; MDXH bit 7: he is left of the origin
+CODE MHURT \ the hero loses one life and is thrown 6 to the side; MDXH bit 7: he is left of the origin. Carry set: hurt
+  clc
   lda H_INVINCIBLE
   ora H_INVINCIBLE+1
   bne out
@@ -1157,20 +1378,21 @@ vx: sta H_VX+1
   lda H_HP+1
   bmi dead
   ora H_HP
-  bne out
+  bne hurts
 dead: lda #1
   sta H_DEAD
+hurts: sec
 out: rts
 END-CODE
-CODE MTOUCH \ touch() for snake, bat and spiders; needs MDIST
-  lda MDXL             \ first roughly: both within 32
+CODE MOVERLAP \ carry set: the box touches that of the living hero; needs MDIST
+  lda MDXL             \ first roughly: both from -32 to 31, or 63 for a wide one
   clc
   adc #32
   tay
   lda MDXH
   adc #0
   bne far
-  cpy #64
+  cpy #MROUGH
   bcs far
   lda MDYL
   adc #32
@@ -1178,7 +1400,7 @@ CODE MTOUCH \ touch() for snake, bat and spiders; needs MDIST
   lda MDYH
   adc #0
   bne far
-  cpy #64
+  cpy #MROUGH
   bcs far
   lda H_DEAD
   bne far
@@ -1208,6 +1430,14 @@ CODE MTOUCH \ touch() for snake, bat and spiders; needs MDIST
   sbc MTX,y
   cmp MT
   bcs far
+  sec
+  rts
+far: clc
+  rts
+END-CODE
+CODE MTOUCH \ touch() for snake, bat, spiders and skeleton; needs MDIST
+  jsr MOVERLAP
+  bcc far
   lda MDXL             \ at most 12 from the middle
   clc
   adc #4
@@ -1234,60 +1464,122 @@ kill: lda #1
 far: rts
 side: jmp MHURT
 END-CODE
+CODE MMEET \ MDIST and MTOUCH, but most are too far away in x already
+  sec
+  lda H_X
+  sbc MXL
+  sta MDXL
+  tay
+  lda H_X+1
+  sbc MXH
+  sta MDXH
+  beq right
+  cmp #$FF
+  bne far
+  cpy #$E0
+  bcs near
+far: rts
+right: cpy #32
+  bcs far
+near: sec
+  lda H_Y
+  sbc MYL
+  sta MDYL
+  lda H_Y+1
+  sbc MYH
+  sta MDYH
+  jmp MTOUCH
+END-CODE
 
-\ --- snake ---
-CODE MFEET \ slow way: the pixels at (-1, 0), (16, 0), (-1, 16), (16, 16) into their cells
+\ --- for several of them ---
+CODE MFEET \ blocks off the grid at the pixels (-1, 0), (16, 0), (-1, 16), (16, 16) into their cells
+  stx MSX
   ldy #$44
   lda MFX
   and #15
   bne l
   ldy #$88
-l: sty MJ
-  lda #$FF
-  ldy #0
-  jsr MPOINT
-  bcc a1
-  lda MJ
-  and #$0F
+l: sty MJ              \ column of x - 1
+  ldy MNB
+loop: lda MYL
+  sec
+  sbc MNBY-1,y
+  ldx #$0F             \ 0 .. 15: beside, row of y
+  cmp #16
+  bcc row
+  cmp #$F0             \ -16 .. -1: row of y + 16
+  bcc next
+  ldx #$F0
+row: stx MT
+  lda MXL
+  sec
+  sbc MNBX-1,y
+  beq next
+  ldx MJ
+  cmp #17              \ 1 .. 16
+  bcc hit
+  ldx #$22
+  cmp #$F0             \ -16 .. -1
+  bcc next
+hit: txa
+  and MT
+  bit MT
+  bmi below
   ora MW0
   sta MW0
-a1: lda #16
-  ldy #0
-  jsr MPOINT
-  bcc a2
-  lda MW0
-  ora #$02
-  sta MW0
-a2: lda #$FF
-  ldy #16
-  jsr MPOINT
-  bcc a3
-  lda MJ
-  and #$F0
-  ora MW1
+  bne next
+below: ora MW1
   sta MW1
-a3: lda #16
-  ldy #16
-  jsr MPOINT
-  bcc a4
-  lda MW1
-  ora #$20
-  sta MW1
-a4: rts
+next: dey
+  bne loop
+  ldx MSX
+  rts
 END-CODE
+CODE MSQUARE \ A = high byte, MT = low byte of MAX * MAX + MAY * MAY; needs both below 160
+  lda MAX
+  sta $5205
+  sta $5206
+  lda $5205
+  sta MT
+  lda $5206
+  sta MT2
+  lda MAY
+  sta $5205
+  sta $5206
+  clc
+  lda $5205
+  adc MT
+  sta MT
+  lda $5206
+  adc MT2
+  rts
+END-CODE
+
+\ === bank 15 only ===
+\ --- snake ---
 CODE MSNAKE
   lda #0
   jsr MLOAD
-  jsr MMOVE
-  lda #154             \ 0.6
+  jsr MSTEPS
+  lda MCB              \ the usual: stands, and goes on standing
+  beq falls
+  lda OVYL,x
+  ora OVYH,x
+  bne falls
+  jsr MCRUSHED
+  bcs dies
+  lda MNB
+  bne feet
+  jmp fly
+falls: lda #154        \ 0.6
   jsr MFALL
   jsr MCENTRE
   bcc alive
-  inc MFATE
+dies: inc MFATE
   rts
-alive: lda MSLOWLY
+alive: lda MNB
   beq quick
-  jsr MFEET
+feet: jsr MFEET
 quick: lda MCB
   beq fly
   lda #0
@@ -1371,14 +1663,11 @@ rest: lda #31
   sta MSTAT,x
   sta OVXL,x
   sta OVXH,x
-touch: jsr MDIST
-  jmp MTOUCH
+touch: jmp MMEET
 END-CODE
 
 \ --- bat ---
 CODE MCEILING \ not 0: solid at (x+8, y-1)
-  lda MSLOWLY
-  bne slow
   ldy #$44
   lda MFX
   and #8
@@ -1393,8 +1682,11 @@ c: sty MT
 above: lda #$F0
 row: and MT
   and MW0
-  rts
-slow: lda #8
+  bne out
+  lda MNB
+  bne blocks
+out: rts
+blocks: lda #8
   ldy #$FF
   jsr MPOINT
   lda #0
@@ -1439,25 +1731,6 @@ yplus: sty MAY
   cpy #160
   rts
 far: sec
-  rts
-END-CODE
-CODE MSQUARE \ A = high byte, MT = low byte of MAX * MAX + MAY * MAY; needs both below 160
-  lda MAX
-  sta $5205
-  sta $5206
-  lda $5205
-  sta MT
-  lda $5206
-  sta MT2
-  lda MAY
-  sta $5205
-  sta $5206
-  clc
-  lda $5205
-  adc MT
-  sta MT
-  lda $5206
-  adc MT2
   rts
 END-CODE
 CODE MDIRECTION \ speed 1 towards MAX, MAY; not both 0
@@ -1568,7 +1841,7 @@ wakes: inc MSTAT,x
 hangs: jmp MTOUCH
 dies: inc MFATE
   rts
-flying: jsr MMOVE
+flying: jsr MSTEPS
   jsr MCENTRE
   bcs dies
   jsr MDIST
@@ -1657,18 +1930,7 @@ END-CODE
 CODE MHANG \ hangs until the hero is under it. Then the same slot becomes a spider, made last
   lda #$20
   jsr MLOAD
-  lda MSLOWLY
-  beq quick
-  lda #8
-  ldy #4
-  jsr MPOINT
-  bcs dies
-  lda #0
-  ldy #$F0
-  jsr MPOINT
-  bcc drops
-  bcs hero
-quick: ldy #$44        \ inside something at (x+8, y+4)
+  ldy #$44             \ inside something at (x+8, y+4)
   lda MFX
   and #8
   beq c
@@ -1685,9 +1947,21 @@ low: lda MW1
   and #$F0
 in: and MT
   bne dies
-  lda MW0              \ the cell above
+  lda MNB
+  beq free
+  lda #8
+  ldy #4
+  jsr MPOINT
+  bcs dies
+free: lda MW0              \ the cell above
   and #$40
+  bne hero
+  lda MNB
   beq drops
+  lda #0
+  ldy #$F0
+  jsr MPOINT
+  bcc drops
 hero: jsr MDIST
   lda MDXH             \ x + 1 .. x + 15
   bne stays
@@ -1908,17 +2182,87 @@ CODE MADOPT \ X = slot of a new thing of the kind creature: first values, and it
   beq known
   cmp #MT_HANG
   beq known
-  rts                  \ not made yet
+  cmp #MT_BONES
+  beq known
+  cmp #MT_CAVEMAN
+  beq caveman
+  cmp #MT_GIANTHANG
+  beq known
+  cmp #MT_DAMSEL
+  beq known
+  cmp #MT_SHOPKEEPER
+  beq known
+  rts
+caveman: lda OEXTRA,x
+  and #$40
+  beq snake
+  lda #2
+  sta MSTAT,x
 snake: lda #$80
   sta OVXL,x
   lda #2
   sta OVXH,x
-known: lda #1
-  sta OHP,x
+known: ldy OEXTRA,x
+  lda #0
+  sta OEXTRA,x
+  sta MP+1
+  lda OTYPE,x
+  cmp #MT_DAMSEL
+  bne nodamsel
+  cpy #1               \ in a shop she is for sale
+  bne free
+  lda MKANGRY
+  bne s5
+  sty MFORSALE
+s5: lda #5
+  sta MSTAT,x
+free: lda #200
+  sta MTIME,x
+  ldy #0
+  lda #4
+  bne lives
+nodamsel: cmp #MT_SHOPKEEPER
+  bne n0
+  cpy #8               \ this one walks about
+  bne n8
+  lda #4
+  sta MSTAT,x
+n8: lda MKANGRY
+  beq n9
+  lda #2
+  sta MSTAT,x
+n9: ldy #0
+  lda #20
+  bne lives
+n0: ldy #1
+  cmp #MT_GIANTHANG
+  bne n1
+  lda #10
+  bne lives
+n1: cmp #MT_CAVEMAN
+  bne weak
+  lda #3
+  bne lives
+weak: tya
+lives: sta OHP,x
+  tya
   sta OFACE,x
   stx MSX
-  lda OSOURCE,x
+  lda OSOURCE,x        \ made: note it in THINGS + 4 * number + 3
   sta MT
+  asl a
+  rol MP+1
+  asl a
+  rol MP+1
+  adc #<THINGS
+  sta MP
+  lda MP+1
+  adc #>THINGS
+  sta MP+1
+  ldy #3
+  lda (MP),y
+  ora #$80
+  sta (MP),y
   ldy MCOUNT
 loop: tya
   beq put
@@ -1985,7 +2329,7 @@ not: inx
   ldx MI
   jmp next
 END-CODE
-CODE MAROUND \ A = high, Y = low byte of a block's x or y: MC0 .. MC1 = cells -2 .. +1 around it, MT2 not 0: off the grid
+CODE MAROUND \ A = high, Y = low byte of a block's x or y: MC0 .. MC1 = cells -2 .. +1 around it
   asl a
   asl a
   asl a
@@ -2001,12 +2345,7 @@ CODE MAROUND \ A = high, Y = low byte of a block's x or y: MC0 .. MC1 = cells -2
   clc
   adc #1
   sta MC1
-  tya
-  and #15
-  beq on
-  inc MC1
-  inc MT2
-on: lda MC0
+  lda MC0
   sec
   sbc #2
   bcs ok
@@ -2016,10 +2355,15 @@ ok: sta MC0
 END-CODE
 CODE MCHANGED \ the map is not what it was: note where blocks are, and everyone looks again
   lda #0
-  sta MDIRTY
   sta MUNAL
-  ldy #103             \ both, and what lies between
-clear: sta MBLKCOL,y
+  ldy MDIRTY
+  sty TDIRTY
+  sta MDIRTY
+  ldy #25
+clear:
+  .rep 3
+  sta MBLKCOL+I*26,y
+  .end
   dey
   bpl clear
   sta MI
@@ -2031,12 +2375,25 @@ block: lda MI
   lda MBIT,y
   sta MJ
   lda MI
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda MI
   asl a
   asl a
   tax
-  lda #0
-  sta MT2
-  ldy H_BLOCKS,x
+  lda MCROOKED,y
+  and MJ
+  beq on
+  ldy MUNAL            \ off the grid: into the list
+  cpy #18
+  bcs even
+  txa
+  sta MOFF,y
+  inc MUNAL
+  bne even
+on: ldy H_BLOCKS,x
   lda H_BLOCKS+1,x
   jsr MAROUND
   ldy MC0
@@ -2058,9 +2415,6 @@ rows: lda MBLKROW,y
   cpy MC1
   bcc rows
   beq rows
-  lda MT2
-  beq even
-  inc MUNAL
 even: inc MI
   bne block
 looks: ldy MCOUNT
@@ -2077,12 +2431,202 @@ CODE MOBS_INIT \ a new level: after POOL-INIT and HERO-INIT
   lda #0
   sta MCOUNT
   sta MSPIKES
+  sta MGONE
+  ldy #22              \ MSQUIRT .. MKSTYLE
+z: sta MSQUIRT,y
+  dey
+  bpl z
+  sta MCOST
+  sta MVOID
   lda #1
   sta MDIRTY
+  sta MKGUN
+  ldy CREATURE_EPOCH
+  dey
+  sty MEPOCH
+  lda #$FF             \ until the game says where the exit is and what he brought along
+  sta MEXITX
+  sta MEXITX+1
+  sta MHOLDS
+  sta MHOLDS+1
+  lda #<THINGS         \ the giant spider wakes 32 from the view, farther than the engine makes things: it is made now and sleeps
+  sta MP
+  lda #>THINGS
+  sta MP+1
+  ldy #0
+  sty MC0
+find: ldy #0
+  lda (MP),y
+  beq none
+  cmp #MT_GIANTHANG
+  beq giant
+  cmp #MT_SHOPKEEPER
+  bne f0
+  ldy #3
+  lda (MP),y
+  bne style
+  lda #1
+style: sta MKSTYLE
+f0: clc
+  lda MP
+  adc #4
+  sta MP
+  bcc f
+  inc MP+1
+f: inc MC0
+  lda MC0
+  cmp #160
+  bcc find
+none: rts
+giant: jsr sleeper
+  jmp f0
+sleeper: stx MSAVE
+  ldx #63
+slot: ldy OTYPE,x
+  beq free
+  dex
+  bpl slot
+  bmi full
+free: lda #0
+  .rep 24
+  sta OTYPE+I*64,x
+  .end
+  lda #MT_GIANTHANG
+  sta OTYPE,x
+  lda #2
+  sta OFL,x
+  sta OSTATUS,x
+  ldy #1
+  lda (MP),y           \ column and row, times 16
+  jsr times
+  sta OXL,x
+  lda MC1
+  sta OXH,x
+  ldy #2
+  lda (MP),y
+  jsr times
+  sta OYL,x
+  lda MC1
+  sta OYH,x
+  ldy MC0
+  tya
+  sta OSOURCE,x
+  lda #1
+  sta CREATED,y
+  jsr MADOPT           \ the first in the order; those with lower numbers come before it
+full: ldx MSAVE
+  rts
+times: ldy #0
+  sty MC1
+  .rep 4
+  asl a
+  rol MC1
+  .end
   rts
 END-CODE
-CODE MOBS_STEP
-  stx MSAVE
+CODE MBIG \ carry set: the giant spider is awake: view - 32 < x < view + 320, view - 32 < y < view + 240
+  sec
+  lda OXL,x
+  sbc LOGICX
+  tay
+  lda OXH,x
+  sbc LOGICX+1
+  sta MT
+  tya
+  clc
+  adc #31
+  tay
+  lda MT
+  adc #0
+  beq y1
+  cmp #1
+  bne no
+  cpy #95              \ 351 - 256
+  bcs no
+y1: sec
+  lda OYL,x
+  sbc LOGICY
+  tay
+  lda OYH,x
+  sbc LOGICY+1
+  sta MT
+  tya
+  clc
+  adc #31
+  tay
+  lda MT
+  adc #0
+  beq yes
+  cmp #1
+  bne no
+  cpy #15              \ 271 - 256
+  bcs no
+yes: sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE MRATE \ after a late step, those far from the hero take turns: carry set = not in this step
+  lda #0
+  sta MTWICE
+  cpx MHOLDS
+  beq usual
+  lda MUNAL            \ only what moves in whole pixels, does not fall and meets no moving block
+  bne usual
+  lda OVXL,x
+  ora OVYL,x
+  bne usual
+  lda OTYPE,x
+  cmp #MT_SNAKE
+  beq floor
+  cmp #MT_SKELETON
+  beq floor
+  cmp #MT_BAT
+  beq ask
+  cmp #MT_HANG
+  beq ask
+  cmp #MT_SPIDER       \ these only while they wait
+  beq still
+  cmp #MT_BONES
+  beq lies
+  cmp #MT_CAVEMAN
+  bne usual
+lies: lda MSTAT,x
+  bne usual
+still: lda OVXH,x
+  bne usual
+floor: lda OVYH,x
+  bne usual
+ask: jsr engine        \ 0 not now, 1 as usual, 2 for two steps
+  cmp #1
+  bcc skip
+  beq usual
+  sta MTWICE
+  lda MTIME,x          \ its waiting too
+  bmi usual
+  cmp #2
+  bcc usual
+  dec MTIME,x
+usual: clc
+  rts
+skip: sec
+  rts
+engine: jmp (MRATEAT)
+END-CODE
+CODE MOBS_STEP \ A = 0 at the end. Else a bank: its code has to step the creature in slot X, then call MOBS_STEP+3
+  jmp begin
+  jmp done
+begin: stx MSAVE
+  lda #0
+  sta MFLY
+  sta MWEBS
+  sta MTWICE
+  ldx #2
+hits: lda MHITG,x
+  beq h
+  dec MHITG,x
+h: dex
+  bpl hits
   ldx #3
 r: lda MRANDOM,x
   sta MRX,x
@@ -2102,8 +2646,12 @@ r: lda MRANDOM,x
   lda LOGICY+1
   sbc #0
   sta MVY0+1
+  lda CREATURE_EPOCH
+  cmp MEPOCH
+  beq old
+  sta MEPOCH
   jsr MNEW
-  lda MDIRTY
+old: lda MDIRTY
   beq same
   jsr MCHANGED
 same: lda MCOUNT
@@ -2111,13 +2659,16 @@ same: lda MCOUNT
   lda #0
   sta MRI
   sta MWI
-  sta MSLOWLY
+  sta MNB
   sta MFATE
 next: ldy MRI
   cpy MN0
   bcs over
   inc MRI
   ldx MORDER,y
+  lda OTYPE,x
+  cmp #$FF             \ shot by one before it
+  beq keep
   sec
   lda OXL,x
   sta MXL
@@ -2146,15 +2697,58 @@ inx1: sec
   bcc awake
 asleep: lda OFL,x
   lsr a
-  bcc keep
+  bcc a2
   dec OFL,x
-  bcs keep
+a2: cpx MHOLDS         \ what he carries comes along
+  beq far
+  lda OTYPE,x          \ a caveman's look flies on, out of the view too, and so does the ghost
+  bmi special
+  cmp #MT_GIANTHANG
+  beq large
+keep: lda MSTAT,x
+  cmp #98
+  beq flies
+  cmp #2
+  bne k
+  lda OTYPE,x
+  cmp #MT_DAMSEL
+  bne k
+flies: sta MFLY
+k: txa
+  ldy MWI
+  sta MORDER,y
+  inc MWI
+  jmp next
+special: cmp #MT_SIGHT
+  beq far
+  cmp #MT_GHOST
+  beq far
+  cmp #MT_BULLET       \ it stops, but grows older, up to 128
+  bne s1
+  lda MTIME,x
+  bmi keep
+  inc MTIME,x
+  bne keep
+s1: cmp #MT_GIANT
+  bne keep
+large: jsr MBIG        \ the giant spider wakes from farther away
+  bcc keep
+  inc OFL,x
+far: lda OYL,x         \ the way here may have left it out
+  sta MYL
+  lda OYH,x
+  sta MYH
+  jmp t4
 over: jmp end
 awake: lda OFL,x
   lsr a
   bcs on
   inc OFL,x
-on: lda OTYPE,x
+on: lda MSLOWED
+  beq on2
+  jsr MRATE
+  bcs keep2
+on2: lda OTYPE,x
   cmp #MT_SNAKE
   bne t1
   jsr MSNAKE
@@ -2167,16 +2761,44 @@ t2: cmp #MT_HANG
   bne t3
   jsr MHANG
   jmp done
-t3: jsr MSPIDER
-done: lda #0
-  sta MSLOWLY
-  lda MFATE
+t3: cmp #MT_SPIDER
+  bne t4
+  jsr MSPIDER
+done: lda MFATE
   bne fate
-keep: txa
-  ldy MWI
-  sta MORDER,y
-  inc MWI
-  jmp next
+keep2:
+  jmp keep
+t4: lda OTYPE,x
+  cmp #MT_CAVEMAN
+  beq human
+  cmp #MT_SKELETON
+  beq b16
+  cmp #MT_SIGHT
+  beq b16
+  cmp #MT_BONES
+  beq b16
+  cmp #MT_GIANT
+  beq giant
+  cmp #MT_GIANTHANG
+  bne b17
+giant: jsr MBIG
+  bcs b
+  dec OFL,x            \ and sleeps sooner at the other sides
+  jmp keep
+human: cpx MHOLDS
+  beq b
+b16: lda #$90
+  rts
+b17: cpx MHOLDS
+  beq b
+  cmp #MT_SHOPKEEPER
+  beq b23
+  cmp #MT_BULLET
+  beq b23
+b: lda #$91
+  rts
+b23: lda #$97
+  rts
 fate: ldy #0
   sty MFATE
   cmp #2
@@ -2207,6 +2829,7 @@ w: lda MRX,x
   dex
   bpl w
   ldx MSAVE
+  lda #0
   rts
 END-CODE
 DECIMAL

@@ -33,7 +33,7 @@ local names = {}
 for n in want:sub(at,stop-1):gmatch("%S+") do names[#names+1]=n end
 at = stop+1
 local still = {}
-for _,n in ipairs{"notice","transition","gameover"} do still[n]=at;at=at+61440 end
+for _,n in ipairs{"notice","gameover"} do still[n]=at;at=at+61440 end
 local levels = {}
 for i=1,count do
   local l = {asked=byte()==1, head={}, steps={}, pictures={}}
@@ -46,6 +46,7 @@ for i=1,count do
     l.steps[k]=s
   end
   for k=1,pictures do local step=num();l.pictures[step]=at;at=at+61440 end
+  if l.over==1 then l.count=at;at=at+61440 end
   levels[i]=l
 end
 assert(at==#want+1,"expect.bin has another length")
@@ -62,6 +63,7 @@ local function compare(from,what)
 end
 local n, now, step, shown, pending, stage, wait = 0, 0, 0, 0, 0, "notice", 0
 local level
+local counted, press, since=nil,nil,0  -- the count after the last level that ended through its exit
 local done=false
 local function guard(f) return function()
   if done then return end
@@ -102,6 +104,8 @@ on("SAY_CHANGES",function()
   end
   pending=step
 end)
+-- after a level the count waits for a button
+on("NEWPAD",function() if press then put(sym.PAD,press);press=nil else put(sym.PAD,0) end end)
 on("VIEW",function() if stage=="load" then stage="view" end end)
 on("NMI",function() if stage=="play" and get(sym.READY)&0x80~=0 and pending>0 then shown=pending;pending=0 end end)
 emu.addEventCallback(guard(function()
@@ -120,21 +124,23 @@ emu.addEventCallback(guard(function()
     if p and word("LOADING")==0 then compare(p,string.format("level %d of the list, step %d",now,shown));pictures=pictures+1 end
     if step==#level.steps then
       assert(get(sym.LATE)==0,"late frames")
+      counted=level.count;since=0
       if level.over==1 and levels[now+1] and not levels[now+1].asked then nextLevel()
       else stage=level.over==2 and "over" or level.over==1 and "leave" or "ready" end
     end
   elseif stage=="over" then
-    if word("LOADING")~=0 and word("LOADMASK")==10 then
+    if word("LOADING")~=0 and word("LOADMASK")==30 then
       stage="picture";wait=0
     end
   elseif stage=="picture" then
-    if wait==3 then compare(still.gameover,"game over");screens=screens+1;nextLevel() end
+    if wait==8 then compare(still.gameover,"game over");screens=screens+1;nextLevel() end
   elseif stage=="leave" then if word("LOADING")~=0 then stage="settle" end
   elseif stage=="settle" then if word("LOADING")==0 and word("WISH")==0 then nextLevel() end
   elseif stage=="ready" then nextLevel()
-  elseif stage=="load" and not level.asked and word("LOADING")~=0 and word("LOADMASK")==10 then
-    level.seen=(level.seen or 0)+1
-    if level.seen==3 then compare(still.transition,"between levels");screens=screens+1 end
+  end
+  if counted and (stage=="leave" or stage=="settle" or stage=="load") and word("LOADING")~=0 and word("LOADMASK")==30 then
+    since=since+1
+    if since==240 then compare(counted,"count after a level");screens=screens+1;press=0x80;counted=nil end
   end
 end),emu.eventType.endFrame)
 end

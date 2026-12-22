@@ -83,3 +83,7 @@ Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 - Items: $7190-$71EF, order of creation (64 bytes) and 32 bytes of state; $71F0-$7215 is free. Same random numbers of play as the creatures.
 - Types made in play: $E7 gold chunk, $E8 bomb, $E9 explosion, $EA rope thrown, $EB rope end, $EC rope top, $ED rope segment, $EE arrow. Everything else uses the number of the thing in compiler/things.js.
 - Order of one step, as in reference/world.js; what an item does to a creature (hit, blast, whip) goes through words of worker mobs, what a creature drops through words of worker hero. Both name them in their reports.
+
+Bank 22 is in use since N6-3b: the pictures between levels (game-tally.fth).
+
+Counters of the game in RAM: $7F80-$7FDF (BOMBS $7F80, ROPES $7F81, MONEY $7F82 3 bytes, GAINED $7F89 3 bytes, KILLS $7F8E 8 counters, LOOT $7F96 11 counters). REGION $7E7F: 0 NTSC, $80 PAL, 2 Dendy; set at power-on, nobody else writes it.

@@ -48,7 +48,33 @@ VARIABLE GSAVE
 7DE7 CONSTANT SHOWNPAUSE
 7DE8 CONSTANT HUDLEN   \ letters for the NMI to write, 0 none
 7DE9 CONSTANT HUDAT    \ PPU address
-7DEB CONSTANT HUDBUF   \ 8
+\ --- 7F80-7FDF: what a game has gathered; the rest is of the status bar and the count after a level ---
+7F80 CONSTANT BOMBS
+7F81 CONSTANT ROPES
+7F82 CONSTANT MONEY    \ 3 bytes, below a million
+7F85 CONSTANT GMIN     \ time of the levels behind him: minutes, then steps below 2000, 2 bytes each
+7F89 CONSTANT GAINED   \ money of this level, 3 bytes
+7F8C CONSTANT LTIME    \ steps of this level, 2 bytes
+7F8E CONSTANT KILLS    \ of this level: bats, snakes, spiders, skeletons, cavemen, giant spiders, damsels, shopkeepers
+7F96 CONSTANT LOOT     \ of this level: chunks, emeralds, sapphires, rubies, nuggets, bars, piles of bars, big emeralds, sapphires, rubies, diamonds
+7FA1 CONSTANT HUDBUF   \ 24
+7FBA CONSTANT HUDN     \ letters in it so far
+7FBB CONSTANT HUDEX    \ not 0: ExRAM byte for the cells of these letters, lines 8-15 only
+7FBC CONSTANT SHOWNBOMBS
+7FBD CONSTANT SHOWNROPES
+7FBE CONSTANT SHOWNMONEY
+7FC1 CONSTANT HURRY
+7FC2 CONSTANT TSLOT    \ kinds on the line so far, 5 at most
+7FC3 CONSTANT TAT
+7FC5 CONSTANT TMONEY
+7FC8 CONSTANT LMIN     \ LTIME as minutes and steps
+7FCC CONSTANT TFRAMES  \ 5
+7FD1 CONSTANT SPARE    \ pieces of 1500 cycles that the last step had left
+7FD2 CONSTANT GIVEN    \ pieces that the light got in this step
+7FD3 CONSTANT LASTLATE
+7FD5 CONSTANT TSHOWN
+7FD6 CONSTANT OLDEPOCH
+7FD4 CONSTANT BLINK    \ steps for which he blinks after a creature hurt him
 7DF3 CONSTANT PUSHED   \ a block was pushed in this step
 7DF4 CONSTANT GRIDMOVED \ a block or web moved: the hero must look at the map again
 7DF5 CONSTANT XSAVE
@@ -78,7 +104,26 @@ END-CODE
 
 \ --- interrupts ---
 CODE EVERY-PICTURE \ the engine's NMI calls this at its end, still before the picture begins
-  lda HUDGO
+  lda LOADING
+  beq playing
+  ldy #0               \ in play the engine sends the sprites, here this
+  lda TSHOWN
+  cmp #5
+  bne ready
+  lda TICKS            \ five creatures are ten pieces on a line, two too many: the last two take turns
+  lsr a
+  bcc send
+  ldy #224
+  bne send
+ready: lda OAMREADY
+  beq playing
+send: sty $2003
+  lda #2
+  sta $4014
+  ldy #0
+  sty OAMREADY
+  sty $2003
+playing: lda HUDGO
   beq sound
   ldx #0
   stx HUDGO
@@ -94,6 +139,19 @@ l: lda HUDBUF,x
   inx
   cpx HUDLEN
   bcc l
+  lda HUDEX
+  beq plain
+  ldy #2
+  sty $5104
+  ldy HUDAT
+e: sta $5D00,y
+  iny
+  dex
+  bne e
+  stx HUDEX
+  lda #1
+  sta $5104
+plain:
   lda #0
   sta HUDLEN
   sta $2006
@@ -132,7 +190,6 @@ CODE COPY-SCREEN ( n -- ) \ a name table and its ExRAM page; the screen is off
   lda #SCREEN_BANK
   sta MAPPER_BANK
   sta $5116
-  lda $2002
   lda #$20
   sta $2006
   ldy #0
@@ -184,4 +241,117 @@ rolls: lda $90,y      \ the game goes on with the same random numbers
   jmp HOME
 END-CODE
 : WAIT-READY  BEGIN READY C@ 0= UNTIL ;
+
+\ --- numbers and buttons, for banks 21 and 22 ---
+HEX
+30 CONSTANT N0         \ zero page: a number of 3 bytes, then scratch; the deep end of the data stack
+33 CONSTANT NANY
+34 CONSTANT NDIGIT
+37 CONSTANT NWIDTH
+CODE DIGITS \ N0, below a million, as digits into HUDBUF from Y on; Y = behind the last. X is lost
+  ldx #0
+  stx NANY
+p: lda #$30
+  sta NDIGIT
+sub: sec
+  lda N0
+  sbc low,x
+  sta NDIGIT+1
+  lda N0+1
+  sbc middle,x
+  sta NDIGIT+2
+  lda N0+2
+  sbc high,x
+  bcc less
+  sta N0+2
+  lda NDIGIT+2
+  sta N0+1
+  lda NDIGIT+1
+  sta N0
+  inc NDIGIT
+  bne sub
+less: lda NDIGIT
+  cmp #$30
+  bne put
+  bit NANY
+  bmi put
+  cpx #5
+  bne skip
+put: sta HUDBUF,y
+  iny
+  lda #$80
+  sta NANY
+skip: inx
+  cpx #6
+  bcc p
+  rts
+low: .byte $A0 $10 $E8 100 10 1
+middle: .byte $86 $27 3 0 0 0
+high: .byte 1 0 0 0 0 0
+END-CODE
+CODE NEWPAD ( -- bits )
+  dex
+  dex
+  lda OLDPAD
+  eor #$FF
+  and PAD
+  sta 0,x
+  lda #0
+  sta 1,x
+  lda PAD
+  sta OLDPAD
+  rts
+END-CODE
+: PRESSED ( -- bits )  PADS NEWPAD ; \ buttons that went down since the last look
+CODE MORE ( n -- ) \ work that lies in bank 22, see game-tally.fth
+  lda #MORE_BANK
+  sta SOUND_BANK_SHADOW
+  sta $5116
+  jsr $DFFD
+  jmp HOME
+END-CODE
+
+\ --- how much of a step is left ---
+CODE WAIT-SPARE \ WAIT-READY, and count the pieces of 1500 cycles until then
+  lda #0
+  sta SPARE
+n: ldy #150
+l: lda READY
+  beq end
+  dey
+  bne l
+  inc SPARE
+  bne n
+end: rts
+END-CODE
+CODE LIGHT-PIECES ( -- n ) \ for this step: 0-3. What the last step had left and what it gave to the light, less two for change
+  dex
+  dex
+  lda LATE
+  cmp LASTLATE
+  sta LASTLATE
+  beq intime
+  lda #0
+  beq give
+intime: lda SPARE
+  clc
+  adc GIVEN
+  sec
+  sbc #2
+  bcs some
+  lda #0
+some: cmp #4
+  bcc give
+  lda #3
+give: sta GIVEN
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+CODE LIGHT-STEP ( pieces -- ) \ place for LIGHT_UPDATE of light.fth. The test puts a load here
+  inx
+  inx
+  rts
+END-CODE
 DECIMAL

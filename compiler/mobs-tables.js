@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// node compiler/mobs-tables.js out.fth: the tables of forth/forth/mobs.fth, as CODE words of .byte lines.
+// node compiler/mobs-tables.js out.fth [15, 16, 17 or 23, the bank]: the tables of forth/forth/mobs.fth, as CODE words of .byte lines.
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 //
 // A creature looks at 4x4 cells of the map: columns c-1 .. c+2 and rows r-1 .. r+2, where (c, r) holds its origin.
@@ -8,11 +8,18 @@
 // All questions about walls are then an AND with a mask from these tables. They are indexed by place in the cell
 // (0-15) + 16 * box, for x or for y.
 const fs = require('fs');
-const { kinds } = require('./kinds'), { THING } = require('./things');
+const { kinds, KIND } = require('./kinds'), { THING } = require('./things');
 const COLS = 42, ROWS = 55;
 // [x offset, y offset, width, height] from reference/creatures.js; the number is the box's place here
-const BOXES = [[2, 0, 12, 16], [2, 2, 12, 12], [1, 5, 14, 11]];
-const TOUCH = [...BOXES, [4, 0, 8, 12]];   // the hanging spider does not move
+const BANK = Number(process.argv[3] || 15), BIG = BANK === 16;
+const human = [2, 0, 12, 16], damsel = [-4, -4, 8, 12], webBall = [-4, -4, 8, 8], bullet = [-1, -1, 2, 2];
+const BOXES = {
+  15: [human, [2, 2, 12, 12], [1, 5, 14, 11]],      // snake, bat, spider
+  16: [human, [0, 0, 16, 16], [0, 6, 4, 4]],        // caveman and skeleton, false bones, sight
+  17: [[2, 0, 28, 16], damsel, webBall],            // giant spider, seen from 16 below its origin
+  23: [human, bullet] }[BANK];                      // shopkeeper
+const TOUCH = [...BOXES, ...{ 15: [[4, 0, 8, 12]], 16: [], 17: [[0, 0, 32, 16], [4, 0, 8, 16]], 23: [] }[BANK]];   // those that do not move by MMOVE: hanging spiders, ghost
+const WIDE = BANK > 16;                             // wide or fast ones: they look further for blocks off the grid, and for the hero
 const out = [], sizes = [];
 const table = (name, values) => {
   const v = Array.from(values, n => { if (!Number.isInteger(n) || n < -128 || n > 255) throw Error(name + ': ' + n); return n & 255; });
@@ -43,14 +50,20 @@ table('MRE', each((i, x, y, w, h) => row((i + y + h >> 4) + 1) & 255));
 table('MDD', each((i, x, y, w, h) => 16 - (i + y + h & 15)));
 each((i, x, y, w, h) => { if (row((i + y - 1 >> 4) - 1) & 255 || row((i + y + h >> 4) + 1) & 0xFF00) throw Error('a row in the wrong byte'); });
 
-// the boxes themselves, for the slow way
-['MBX', 'MBY', 'MBW', 'MBH'].forEach((n, k) => table(n, BOXES.map(b => b[k])));
+// the edges of the boxes against blocks off the grid, see MCLIPX
+for (const [name, f] of Object.entries({
+  MKB: (x, y, w, h) => y + h - 1, MKH: (x, y, w, h) => h + 15, MKR: (x, y, w) => x + w, MKL: x => x - 16,
+  MKC: (x, y, w) => x + w - 1, MKW: (x, y, w) => w + 15, MKD: (x, y, w, h) => y + h, MKU: (x, y) => y - 16 })) table(name, BOXES.map(b => f(...b)));
 
 // contact with the hero, see MTOUCH
 table('MTX', TOUCH.map(b => b[0] + 1));
 table('MTW', TOUCH.map(b => b[2] - 1));
 table('MTY', TOUCH.map(b => 7 - b[1]));
 table('MTH', TOUCH.map(b => b[3] + 7));
+if (WIDE) {   // the gaps between the box and that of the hero, see MGAPS
+  table('MGR', TOUCH.map(b => b[0] + b[2] - 1)); table('MGL', TOUCH.map(b => b[0] + 1));
+  table('MGB', TOUCH.map(b => b[1] + b[3] - 1)); table('MGT', TOUCH.map(b => b[1] - 7));
+}
 
 // Whole pixels of a speed (reference/hero.js clockPixels): the period of a fraction as a power of two times one or two of
 // the odd numbers that hero.fth counts in H_PHASES. 255 = none.
@@ -74,8 +87,28 @@ table('MROWLO', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS - COLS 
 table('MROWHI', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS - COLS - 1 >> 8));
 for (let b = 0; b < 8; b++) table('MS' + b, kinds.map(k => k.flags & 1 ? 1 << b : 0));   // solid kinds, as bit b
 table('MLETHAL', kinds.map(k => k.flags & 16));
+table('MSIXTEEN', [0, 16, 32, 48]);
 table('MBIT', [1, 2, 4, 8, 16, 32, 64, 128]);
 
+if (BIG || BANK === 23) {   // boxes by type: 0-31, then E0-E7. For the traps, width - 1 = 0: does not count
+  const specs = [
+    [THING.snake, 2, 0, 12, 16], [THING.bat, 2, 2, 12, 12], [THING.spiderHang, 4, 0, 8, 12], [THING.giantSpiderHang, 0, 0, 32, 16],
+    [THING.caveman, 2, 0, 12, 16], [THING.scarab, 4, 4, 8, 8], [THING.shopkeeper, 2, 0, 12, 16], [THING.fakeBones, 0, 0, 16, 16],
+    [32, 1, 5, 14, 11], [33, 2, 16, 28, 16], [34, 2, 0, 12, 16], [35, 4, 0, 8, 16],
+    [THING.damsel, -4, -4, 8, 12], [37, -4, -4, 8, 8], [38, -1, -1, 2, 2]];
+  const by = Array.from({ length: 40 }, (_, i) => specs.find(s => s[0] === i) || [i, 0, 0, 1, 1]);
+  if (BANK === 23) {
+    table('FX', by.map(([, x]) => 4 - x)); table('FY', by.map(([, x, y]) => 16 - y));
+    table('FW', by.map(([, x, y, w]) => w - 1)); table('FH', by.map(([, x, y, w, h]) => h - 1));
+  } else {
+  table('MBR', by.map(([, x, y, w]) => x + w - 1));
+  table('MBW', by.map(([, x, y, w]) => w - 1));
+  table('MBT', by.map(([, x, y]) => y + 4));   // from 4 above the origin
+  table('MBH', by.map(([, x, y, w, h]) => h - 1));
+  }
+}
+
+if (BANK === 15 || BANK === 17) {
 // direction() of reference/creatures.js: 17 steps to 45 degrees. MAL, MAH = 65536 / larger distance, rounded up. The step
 // MOCT[(smaller * that) >> 8] is right or one too high; it is right if smaller * 256 >= MAT[step] * larger. Every pair is tried here.
 const octant = Uint8Array.from({ length: 257 }, (_, i) => Math.round(Math.atan(i / 256) * 64 / Math.PI));
@@ -86,13 +119,21 @@ for (let max = 1; max < 160; max++) for (let n = 0; n < max; n++) {
   if (n * 256 < least[i] * max) i--;
   if (i !== octant[Math.floor(n * 256 / max)]) throw Error('direction ' + n + '/' + max);
 }
-table('MAL', recip.map(r => r & 255));
-table('MAH', recip.map(r => r >> 8));
-table('MAT', least);
+if (BANK === 15) {
+  table('MAL', recip.map(r => r & 255));
+  table('MAH', recip.map(r => r >> 8));
+  table('MAT', least);
+}
 table('MOCT', octant.subarray(0, 256));
 const unit = f => Array.from({ length: 17 }, (_, i) => Math.round(256 * f(i * Math.PI / 64)));
 for (const [name, f] of [['MUX', Math.cos], ['MUY', Math.sin]]) { table(name + 'L', unit(f).map(v => v & 255)); table(name + 'H', unit(f).map(v => v >> 8)); }
+}
 
-const consts = { MT_SNAKE: THING.snake, MT_BAT: THING.bat, MT_HANG: THING.spiderHang };
+const consts = { MNXLO: WIDE ? 36 : BANK > 15 ? 28 : 25, MNXW: WIDE ? 82 : BANK > 15 ? 56 : 45,   // 16: a caveman that a bullet hit flies 10 a step
+  MROUGH: WIDE ? 96 : 64, MT_GIANTHANG: THING.giantSpiderHang, MT_SHOPKEEPER: THING.shopkeeper, MT_DAMSEL: THING.damsel,
+  MT_EMERALD: THING.emeraldBig, MT_SAPPHIRE: THING.sapphireBig, MT_RUBY: THING.rubyBig, MT_EMERALD2: THING.emeraldBigCenter, MT_SAPPHIRE2: THING.sapphireBigCenter, MT_RUBY2: THING.rubyBigCenter,
+  MT_DIAMOND: 0xF0, MT_BOULDER: 0xEF, MT_PASTE: THING.paste, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, K_WEB: KIND.web,
+  MT_SNAKE: THING.snake, MT_BAT: THING.bat, MT_HANG: THING.spiderHang, MT_CAVEMAN: THING.caveman, MT_BONES: THING.fakeBones, MT_SKULL: THING.skull,
+  K_ARROWLEFT: KIND.arrowLeft, K_ARROWRIGHT: KIND.arrowRight };
 fs.writeFileSync(process.argv[2], ['\\ made by compiler/mobs-tables.js', 'DECIMAL', ...Object.entries(consts).map(([n, v]) => `${v} CONSTANT ${n}`), ...out].join('\n') + '\n');
 console.log(`mobs tables: ${sizes.length} tables, ${sizes.reduce((a, b) => a + b)} bytes`);
