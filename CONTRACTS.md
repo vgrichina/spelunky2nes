@@ -86,6 +86,8 @@ Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 
 Creatures since K1b2: also banks 23 (shopkeeper, damsel, giant spider) and 24 (boulder). RAM $71F0-$720E, $7210-$7215. Types: $EF emerald, $F0 sapphire, $F1 ruby (small gems), $F2 diamond (compiler/game-link.js); a gem touched by the ghost becomes $F2. The boulder is no object and has no type; its state is in mobs-rock.fth.
 
+From 2026-12-22 10:40 worker mobs owns the items too: forth/forth/item-*.fth, forth/item-game.sh, player/test/item-game.js, reference/world.js; bank 25 for shops, weapons, altar, idol. Equipment flags $7BA0-$7BA5. $7E70-$7E77 SPRITE_CHR_NEXT (sprite windows, engine).
+
 Bank 22 is in use since N6-3b: the pictures between levels (game-tally.fth).
 
 Counters of the game in RAM: $7F80-$7FDF (BOMBS $7F80, ROPES $7F81, MONEY $7F82 3 bytes, GAINED $7F89 3 bytes, KILLS $7F8E 8 counters, LOOT $7F96 11 counters). REGION $7E7F: 0 NTSC, $80 PAL, 2 Dendy; set at power-on, nobody else writes it.
