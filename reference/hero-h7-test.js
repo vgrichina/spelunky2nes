@@ -258,4 +258,9 @@ test('a blast on one who lies: his picture flies at once, no count',()=>{
 test('bounced ends when he can move again: the next stun falls slowly at first',()=>{
     const w=fresh();at(w);w.hero.bounced=true;w.step();assert.equal(w.hero.bounced,false);
 });
+test('a thing partly in the floor or a wall comes out a pixel a step, one with its middle in it stays',()=>{
+    const w=fresh();at(w);const low=w.spawn('rock',120,157),deep=w.spawn('rock',150,162);
+    const seen=[];for(let i=0;i<4;i++){w.step();seen.push(low.y);}
+    assert.deepEqual(seen,[157-1,156,156,156]);assert.equal(deep.y,162);assert.equal(low.x,120);
+});
 console.log(tests,'H7 checks passed');

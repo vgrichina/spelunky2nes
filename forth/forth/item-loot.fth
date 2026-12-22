@@ -25,6 +25,11 @@ loop: ldy IG_J
 candidate:
   inc IG_J
   ldx IG_ORDER,y
+  lda OXL,x              \ most are out by the low byte alone: the box is 41 wide
+  sec
+  sbc IG_X0
+  cmp #41
+  bcs loop
   lda OSTATUS,x
   bmi loop
   lda OHOLDER,x

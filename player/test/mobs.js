@@ -17,7 +17,7 @@ const { createMap, overlaps } = require('../../reference/hero-map'), { generate 
 const { KIND, kindFlags } = require('../../compiler/kinds'), { things, THING } = require('../../compiler/things');
 const args = process.argv.slice(2).filter(a => /^\d+$/.test(a)).map(Number);
 const RUNS = args[0] || 20, FIRST = args[1] || 1, STEPS = Number(process.env.MOBS_STEPS || 900);
-const FAR = process.argv.includes('far'), LATE = 0x97, STEPCOUNT = 0x645;
+const FAR = process.argv.includes('far'), EARLY = process.argv.includes('early'), LATE = 0x97, STEPCOUNT = 0x645;
 const dir = process.env.MOBS_DIR || path.join(__dirname, '../../build/mobs');
 const rom = fs.readFileSync(path.join(dir, 'mobs.nes'));
 const symbols = f => Object.fromEntries(fs.readFileSync(path.join(dir, f), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
@@ -608,7 +608,13 @@ function run(seed) {
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
     for (let i = items.length - 1; i >= 0; i--) if (items[i].dead) { note(items[i].type === 'shotgun' ? 'shotgun picked up' : 'gems turned into diamonds'); items.splice(i, 1); }
     if (h.hp < oldHero.hp) note('hero hurt');
-    if (!FAR) command(2);
+    if (!FAR && !EARLY) command(2);
+    if (EARLY) {   // the new ones are in the order before the things and the traps move
+      const before = read(MCOUNT), from = n.cycles; command(16); cost('things wake, and new creatures are listed', n.cycles - from);
+      for (let i = 0; i < 64; i++) if (read(O.OFL + i) === 3 && read(O.OTYPE + i)) fail('not listed', i);
+      if (read(MCOUNT) > before) note('listed early');
+      command(17);
+    }
     if (rock) {
       const was = { ...rock }, from = n.cycles; command(15); const spent = n.cycles - from;
       const alive = !h.dead; rolls(rock); cost('boulder, a step', spent); cost(rock.x === was.x && rock.y === was.y ? 'boulder, a step at rest' : 'boulder, a step moving', spent); compared += 5;

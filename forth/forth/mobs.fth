@@ -2609,6 +2609,16 @@ skip: sec
   rts
 engine: jmp (MRATEAT)
 END-CODE
+CODE MOBS_NEW \ the new ones of WAKE-OBJECTS into the order now, before things fly. MOBS_STEP does it else
+  lda CREATURE_EPOCH
+  cmp MEPOCH
+  beq none
+  sta MEPOCH
+  stx MSAVE
+  jsr MNEW
+  ldx MSAVE
+none: rts
+END-CODE
 CODE MOBS_STEP \ A = 0 at the end. Else a bank: its code has to step the creature in slot X, then call MOBS_STEP+3
   jmp begin
   jmp done

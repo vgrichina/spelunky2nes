@@ -23,6 +23,13 @@ CODE MOBS-INIT
   lda MOBS_HOME
   jmp MOBS_BANK
 END-CODE
+CODE MOBS-NEW \ may stand after WAKE-OBJECTS: what it has made is then hit by things in the same step already
+  lda #$8F
+  jsr MOBS_BANK
+  jsr $DFF4
+  lda MOBS_HOME
+  jmp MOBS_BANK
+END-CODE
 CODE TRAPS-INIT
   lda #$90
   jsr MOBS_BANK

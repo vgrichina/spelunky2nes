@@ -72,6 +72,7 @@ HEX
 68F8 CONSTANT IG_TRAP_STATE
 DECIMAL
 \ OSTATUS bits: 7 removed, 6 hit by this whip, 5 explosion hit hero.
+\ Bit 1: it may lie partly in something solid, looked at in the next step.
 \ Bit 4 pending overlay, bit 3 static, bit 2 outside logic view, bit 0 resting.
 \ OHP is the mask of active explosions that hit an item. OEXTRA: safe countdown
 \ (explosion: its bit). OFRAME: explosion frame or rope extension count.
@@ -500,8 +501,13 @@ room:
   lda OFL,x
   ora #16
   sta OFL,x
+  lda #2                 \ it may be made partly in a wall, but the things of a level are not
+  ldy OSOURCE,x
+  iny
+  beq inwall
   lda #0
-  sta OSTATUS,x
+inwall: sta OSTATUS,x
+  lda #0
   sta OHP,x
   lda H_TIME
   sec
@@ -777,6 +783,29 @@ found: txa
  done: ldx IG_TMP
   rts
 END-CODE
+CODE IG_KNOW_BLOCKS \ remember where the push blocks are
+  txa
+  pha
+  ldy #0
+  ldx #0
+loop: cpy H_BLOCKCOUNT
+  bcs done
+  cpy #36
+  bcs done
+  lda H_BLOCKS,x
+  sta IG_OLDX,y
+  lda H_BLOCKS+2,x
+  sta IG_OLDY,y
+  inx
+  inx
+  inx
+  inx
+  iny
+  bne loop
+done: pla
+  tax
+  rts
+END-CODE
 : IG-INIT
   0 IG_COUNT ! 0 IG_MODE C! 0 IG_PREV ! 0 IG_BLAST_USED C! 0 IG_FAILED C!
   0 IG_MONEY ! 0 IG_MONEY_HI ! 0 IG_PENDING ! 0 IG_PENDING_HI ! 0 IG_COLLECT_COUNTER C!
@@ -784,7 +813,7 @@ END-CODE
   0 IG_REST_TODO C! 0 IG_AGE_PHASE C!
   IG-QUEUE-INIT 0 IG_AREA C!
   LOGICX @ IG_VIEW_X ! LOGICY @ IG_VIEW_Y !
-  GRID_EPOCH @ IG_GRID_EPOCH !
+  GRID_EPOCH @ IG_GRID_EPOCH ! QTAIL C@ IG_SEEN C! H_BLOCKCOUNT C@ IG_SEEN 1+ C! IG_KNOW_BLOCKS
   4 IG_BOMBS ! 4 IG_ROPES ! -1 IG_HELD !
   154 ITEM_GRAVITY ! 2048 ITEM_MAX_FALL ! 26 ITEM_STOP_SPEED ! 256 ITEM_BOUNCE_MIN !
   1 ITEM_SIDE_RATIO C! 2 ITEM_SIDE_RATIO 1+ C!
@@ -796,7 +825,7 @@ END-CODE
 : IG-STATIC? ( type -- f ) DUP IT_ROPE = OVER IT_ROPETOP = OR SWAP IT_EXPLOSION = OR ;
 : IG-WAKE-ITEM ( slot -- slot )
   DUP OFL + C@ 4 AND IF DUP IG-WAKE-OVERLAY 0= IF 1 IG_FAILED C! THEN THEN
-  DUP OSTATUS + DUP C@ 234 AND SWAP C! ;
+  DUP OSTATUS + DUP C@ 234 AND 2 OR SWAP C! ;
 : HERO-HELD? IG_HELD @ -1 = 0= ;
 : IG-DROP ( vx vy -- )
   IG_VY ! IG_VX !
@@ -1035,6 +1064,40 @@ done: rts
 END-CODE
 \ Identical treasure motions in one unchanged map share an exact result.
 \ This matters when a chest or gold brick releases overlapping pieces.
+CODE IG-PIXELS ( velocity -- pixels of this step )
+  lda 0,x
+  ldy 1,x
+  jsr ITEM_PIXELS
+  ldy #0
+  sta 0,x
+  cmp #0
+  bpl plus
+  dey
+plus: sty 1,x
+  rts
+END-CODE
+CODE IG_MOVE \ X = slot, A = contact bits. Bit 1 of OSTATUS: it may lie partly in a wall or floor, see IG_SUNK. Bit 4: the engine woke it
+  lda OSTATUS,x
+  and #18
+  beq free
+  ldx IG_NEW_SLOT
+  lda #$9A
+  ldy #$F9
+  jsr IG_FAR
+  ldx IG_SLOT
+  lda IG_CONTACT
+  bmi free
+  rts
+free: jsr IG_MOVE_NATIVE
+  pha
+  lda DYN_NEAR_COUNT     \ the list of near push blocks lies on the bounds of OBJECT_VISIBLE: count them again
+  beq kept
+  lda #0
+  sta DYN_NEAR_COUNT
+  jsr IG_UPDATE_VIEW
+kept: pla
+  rts
+END-CODE
 CODE IG_TREASURE_MOTION
   ldy IG_SIDE+1
   cpy #64
@@ -1073,7 +1136,7 @@ compute:
   sta ITEM_OFFSET+1
   lda #0
   sta ITEM_BOUNCE_RATIO
-  jsr IG_MOVE_NATIVE
+  jsr IG_MOVE
   sta IG_CONTACT
   rts
 END-CODE
@@ -1098,7 +1161,9 @@ move:
   jsr IG_TREASURE_MOTION
   and #1
   beq done
-  lda OVXL,x
+  lda OSTATUS,x
+  and #2
+  ora OVXL,x
   ora OVXH,x
   ora OVYL,x
   ora OVYH,x
@@ -1225,8 +1290,15 @@ visible: lda IG_TYPE
   cmp #IT_ARROW
   bne bombcheck
   lda OFRAME,x
-  bne handled
   beq viewtest
+  lda OEXTRA,x           \ in a wall: nothing more to do once both counters are at 0
+  ora OTIMERL,x
+  ora OTIMERH,x
+  bne handled
+  lda OSTATUS,x
+  ora #8
+  sta OSTATUS,x
+  jmp handled
 bombcheck:
   cmp #IT_BOMB
   bne viewtest
@@ -1288,7 +1360,7 @@ profile: jsr IG_PROFILE_OFFSET
   bpl ordinarymotion
   lda #26
   sta ITEM_GRAVITY
-  jsr IG_MOVE_NATIVE
+  jsr IG_MOVE
   sta IG_CONTACT
   lda #154
   sta ITEM_GRAVITY
@@ -1299,7 +1371,7 @@ profile: jsr IG_PROFILE_OFFSET
   sta OFL,x
   jmp moved
 ordinarymotion:
-  jsr IG_MOVE_NATIVE
+  jsr IG_MOVE
   sta IG_CONTACT
 moved:
   lda IG_TYPE
@@ -1333,7 +1405,9 @@ ropecheck:
 ground: lda IG_CONTACT
   and #1
   beq collision
-  lda OVXL,x
+  lda OSTATUS,x
+  and #2
+  ora OVXL,x
   ora OVXH,x
   ora OVYL,x
   ora OVYH,x
@@ -1396,12 +1470,6 @@ arrow: lda IG_CONTACT
   sta OVYH,x
   lda #1
   sta OFRAME,x
-  lda OTIMERL,x
-  ora OTIMERH,x
-  bne arrowhurt
-  lda OSTATUS,x
-  ora #8
-  sta OSTATUS,x
 arrowhurt: lda OEXTRA,x
   bne handled
   jsr IG_ROCK_NEAR
@@ -1543,129 +1611,18 @@ no: lda #0
 yes: lda #$FF
   rts
 END-CODE
-CODE IG_SUPPORT_EDIT \ X slot, A=1 if a queued KIND edit touched its support
-  lda OFL,x
-  and #32
-  beq supportrow
-  lda OYL,x
-  ldy OYH,x
-  jsr PIXEL_CELL
-  sta IG_ROW
-  lda OXL,x
-  ldy OXH,x
-  jsr PIXEL_CELL
-  sta IG_X0
-  sta IG_X1
-  jmp queue
-supportrow:
-  lda OHEIGHT,x
-  lsr a
-  clc
-  adc OYL,x
-  pha
-  lda OYH,x
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta IG_ROW
-  lda OWIDTH,x
-  lsr a
-  sta IG_R
-  lda OXL,x
-  sec
-  sbc IG_R
-  pha
-  lda OXH,x
-  sbc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta IG_X0
-  lda IG_R
-  sec
-  sbc #1
-  clc
-  adc OXL,x
-  pha
-  lda OXH,x
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta IG_X1
-queue:
-  lda QCOUNT
-  sta IG_COL
-  ldy QHEAD
-loop: lda QUEUE,y
-  bpl next
-  and #$7F
-  cmp IG_X0
-  bcc next
-  cmp IG_X1
-  bcc row
-  bne next
-row: lda QUEUE+1,y
-  cmp IG_ROW
-  beq hit
-next: iny
-  iny
-  tya
-  and #63
-  tay
-  dec IG_COL
-  bne loop
-  lda #0
-  rts
-hit: lda #1
-  rts
-END-CODE
-CODE IG_WAKE_ALL
+CODE IG_WAKE_ALL \ a cell or a push block has changed since the last look: the things next to it wake. IG_LOOK in item-wake.fth
   lda IG_DIRTY
-  bne wake
+  bne look
   lda GRID_EPOCH
   cmp IG_GRID_EPOCH
-  bne wake
+  bne look
   lda GRID_EPOCH+1
   cmp IG_GRID_EPOCH+1
   beq done
-wake: lda GRID_EPOCH
-  sta IG_GRID_EPOCH
-  lda GRID_EPOCH+1
-  sta IG_GRID_EPOCH+1
-  stx IG_TMP
-  lda IG_DIRTY
-  sta IG_SCAN_KIND
-  ldy #0
-loop: cpy IG_COUNT
-  bcs finished
-  ldx IG_ORDER,y
-  lda OSTATUS,x
-  and #$11
-  beq next
-  lda OFL,x
-  and #4
-  bne next
-  lda IG_SCAN_KIND
-  beq clear
-  lda QCOUNT
-  beq clear
-  sty IG_J
-  jsr IG_SUPPORT_EDIT
-  ldy IG_J
-  cmp #0
-  beq next
-clear:
-  lda OSTATUS,x
-  and #$EE
-  sta OSTATUS,x
-next: iny
-  bne loop
-finished:
-  ldx IG_TMP
-  lda #0
-  sta IG_DIRTY
+look: lda #$9A
+  ldy #$FC
+  jmp IG_FAR
 done: rts
 END-CODE
 DECIMAL

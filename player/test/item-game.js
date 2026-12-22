@@ -3,7 +3,7 @@
 // Project generated mines to H8a/b item types and disable creature AI.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const createNes=require('../nes'),W=require('../../reference/world'),H=require('../../reference/hero'),C=require('../../reference/creatures');
-const {generate}=require('../../reference/gen'),{THING,things}=require('../../compiler/things'),{KIND}=require('../../compiler/kinds');
+const {generate}=require('../../reference/gen'),{THING,things}=require('../../compiler/things'),{KIND,kindFlags}=require('../../compiler/kinds');
 const dir=path.resolve(__dirname,'../../build/hero/item-game');
 const rom=fs.readFileSync(path.join(dir,'item-game.nes'));
 const sym=Object.fromEntries(fs.readFileSync(path.join(dir,'item-game.sym'),'utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
@@ -103,6 +103,7 @@ function init(n,w,data){
     // The actual game initializes the gameplay order after waking the level.
     // Keep this cost visible separately from steady logic steps.
     initialization.push(command(n,5));
+    items.forEach((o,s)=>{if(o.ofLevel)putField(n,'OSTATUS',s,getField(n,'OSTATUS',s)&~2);}); // a level puts nothing into its walls: IG_REGISTER_SLOT, by the source
     write(n,sym.IG_AREA,Math.min(4,(w.level-1)>>2));
     command(n,10,gearBits(w.equipment));write(n,sym.H_FLIGHT,flightBits(w.hero));write(n,sym.H_FUEL,w.hero.jetpackFuel||0);
 }
@@ -201,8 +202,20 @@ function projection(data){const kind=data.kind.slice(),good=new Set(['oRock','oJ
     return {...data,kind,things:Uint8Array.from([...list,0])};
 }
 C.step=()=>{};C.hit=()=>{};
-let blastWorst=0,blastWhere='';
-function run(label,data,seed,level,setup,pads){const w=W.createWorld(level,seed,{map:data});setup?.(w);const n=fresh();init(n,w,data);const start=cycles.length;
+// A cell changes between two steps, as when the hero or a creature does it.
+function cell(n,w,col,row,k,drawn){
+    const i=row*w.cols+col;w.kind[i]=k;w.map.cellFlags[i]=kindFlags[k];w.look[i]=0;
+    put(n,'IG_TEST_X',col);put(n,'IG_TEST_Y',row);command(n,13,k|(drawn?128:0));
+}
+function shelf(count){ // things at rest, two in a cell so that few become part of the background
+    const data=fixture();for(let c=5;c<=16;c++)data.kind[7*data.cols+c]=KIND.brick;
+    const w=W.createWorld(1,123,{map:data}),n=fresh();
+    for(let i=0;i<count;i++){const type=['rock','skull','jar','goldBar'][i>>1&3];w.spawn(type,16*(5+(i>>1))+(i&1?6:9),type==='jar'?106:108);}
+    init(n,w,data);return {data,w,n};
+}
+function stepBoth(s,label,p=0,profile=null){s.w.step(p);const c=command(s.n,2,p,profile);cycles.push(c);itemCycles.push(c-trapCycles);compare(s.n,s.w,label);return c-trapCycles;}
+let blastWorst=0,blastWhere='',failures=0;
+function run(label,data,seed,level,setup,pads){const w=W.createWorld(level,seed,{map:data});for(const o of w.objects)o.ofLevel=true;setup?.(w);const n=fresh();init(n,w,data);const start=cycles.length;
     for(let i=0;i<pads.length;i++){const p=pads[i],blasting=w.objects.some(o=>o.type==='explosion');w.step(p);try{
         const measured=command(n,2,p);cycles.push(measured);itemCycles.push(measured-trapCycles);
         if((blasting||w.objects.some(o=>o.type==='explosion'))&&measured>blastWorst){blastWorst=measured;blastWhere=`${label}:${i}`;}
@@ -367,13 +380,96 @@ if(process.argv.includes('--directed')){
     for(let i=0;i<25;i++){gemWorld.step();cycles.push(command(gemNes,2));itemCycles.push(measure-trapCycles);compare(gemNes,gemWorld,'ghost diamond '+i);}
     console.log('PASS ghost diamond slot reuse, age, creation order and overlay');
 }
+if(process.argv.includes('--wake')){
+    for(const drawn of [false,true]){
+        const s=shelf(12),costs=[];for(let i=0;i<40;i++)stepBoth(s,'shelf '+i);
+        const still=stepBoth(s,'shelf still');
+        cell(s.n,s.w,10,7,KIND.empty,drawn);
+        for(let i=0;i<30;i++){const profile=process.argv.includes('--words')&&!i?wordProfile():null;costs.push(stepBoth(s,`one block of the shelf breaks ${i}`,0,profile));if(profile)console.log(Object.entries(profile.stats).sort((a,b)=>b[1].cycles-a[1].cycles).slice(0,25).map(([k,v])=>k+' '+v.cycles+'/'+v.calls).join(', '));}
+        console.log('PASS one block breaks, 12 things at rest'+(drawn?', queue drawn':''),'before',still,'step',costs[0],'then',costs.slice(1,6).join(' '),'worst',Math.max(...costs),'statuses',Array.from({length:12},(_,i)=>getField(s.n,'OSTATUS',i)+'/'+getField(s.n,'OFL',i)).join(' '));
+    }
+    // he pushes one block a pixel a step under and beside them
+    const data=fixture(),w=W.createWorld(1,123,{map:data}),n=fresh(),costs=[];
+    w.map.blocks.push({x:112,y:144,w:16,h:16,movable:true});
+    for(let i=0;i<12;i++)w.spawn(['rock','skull','jar','goldBar'][i>>1&3],i<2?117+i*6:i<8?146+i*8:20+i*7,i<2?138:150);
+    init(n,w,data);const s={data,w,n};for(let i=0;i<40;i++)stepBoth(s,'push block still '+i);
+    for(let i=0;i<30;i++){const b=w.map.blocks[0];b.x++;write(n,sym.H_BLOCKS,b.x);command(n,3);const profile=process.argv.includes('--words')&&i===9?wordProfile():null;costs.push(stepBoth(s,'push block '+i,0,profile));if(profile)console.log(Object.entries(profile.stats).sort((a,b)=>b[1].cycles-a[1].cycles).slice(0,30).map(([k,v])=>k+' '+v.cycles+'/'+v.count).join(', '),Array.from({length:12},(_,i)=>getField(n,'OSTATUS',i)+'/'+getField(n,'OFL',i)+'/'+fieldWord(n,'OXL',i)+','+fieldWord(n,'OYL',i)).join(' '));}
+    console.log('PASS a push block moves among 12 things, steps',costs.join(' '));
+}
+if(process.argv.includes('--sunk')){
+    // let go while he ducks, without DOWN: the lower edge of a jar is 2 pixels in the floor
+    let sunk=0;
+    const inside=(w,o)=>!!w.map.hit(o.x-o.half,o.y-o.top,o.half*2,o.top+o.bottom,3);
+    for(const type of ['jar','skull','rock','chest','crate','arrow'])for(const side of [LEFT,RIGHT])for(const last of [B,B|UP,B|side,B|DOWN]){
+        let thing;run('duck and let go '+type+' '+side+' '+last,fixture(),123,1,w=>{thing=w.spawn(type,44,type==='jar'?154:152);const step=w.step;w.step=p=>{const was=inside(w,thing);step(p);if(was&&!thing.dead&&!thing.held)sunk++;};},[side,DOWN|B,0,DOWN,DOWN,DOWN,DOWN,last,...hold(40)]);
+    }
+    assert.ok(sunk>5,'things in the floor '+sunk);console.log('things in the floor',sunk);
+    // partly in a wall, on either side, or in the ceiling, with every small speed
+    const wall=fixture();for(let r=5;r<=9;r++){wall.kind[r*wall.cols+6]=KIND.brick;wall.kind[r*wall.cols+3]=KIND.brick;}wall.kind[6*wall.cols+5]=KIND.brick;
+    let deep=0;
+    for(const type of ['jar','rock','chest','goldBar','emeraldBig','crate'])for(const [x,y] of [[93,150],[66,140],[93,130],[88,116],[84,157],[67,156]])for(const [vx,vy] of [[0,0],[300,-300],[-700,200],[60,900]])
+        run('in the wall '+[type,x,y,vx,vy],wall,123,1,w=>{const o=w.spawn(type,x,y,{vx,vy}),step=w.step;w.step=p=>{if(!o.dead&&inside(w,o))deep++;step(p);};},hold(40));
+    assert.ok(deep>300);console.log('steps of things in a wall',deep);
+    // anywhere, partly in walls and push blocks, with any speed: fast into the next cell, just below and at the speed that stops, the fastest fall
+    let fast=0;
+    for(let i=0,first=Number(process.env.H8_OFFSET||0);i<Number(process.env.H8_RUNS||150);i++){
+        let r=(first+i+1)*2654435761>>>0;const roll=n=>{r=(Math.imul(r,1664525)+1013904223)>>>0;return (r>>>16)%n;};
+        const data=fixture();for(let k=0;k<30;k++)data.kind[(4+roll(6))*data.cols+5+roll(14)]=KIND.brick;
+        const w=W.createWorld(1,321+i,{map:data}),n=fresh(),things=[];
+        for(let k=i%2*14;k>0;k--){const x=80+roll(220),y=64+roll(80);if(!w.map.hit(x,y,16,16))w.map.blocks.push({x,y,w:16,h:16,movable:true});}
+        for(let k=0;k<200&&things.length<12;k++){
+            const type=['rock','skull','jar','goldBar','chest','emeraldBig','goldBars','crate'][roll(8)],x=80+roll(220),y=70+roll(84);if(w.map.point(x,y)&&roll(8))continue;
+            const o=w.spawn(type,x,y,{vx:[0,25,-25,26,-26,roll(5000)-2500][roll(6)],vy:[0,2048-roll(200),roll(4000)-2000][roll(3)]});
+            if(inside(w,o)||!roll(6))things.push(o);else o.dead=true;
+        }
+        for(let k=w.objects.length;k--;)if(w.objects[k].dead)w.objects.splice(k,1);
+        init(n,w,data);const s={w,n};
+        for(let t=0;t<12;t++){for(const o of things)if(!o.dead&&inside(w,o))fast++;stepBoth(s,'in walls and blocks '+(first+i)+':'+t);}
+    }
+    assert.ok(fast>200);console.log('steps of fast things in walls and blocks',fast);
+}
+if(process.argv.includes('--blocks')){
+    // an explosion takes one or two push blocks away from under things that it does not reach itself
+    let fell=0;
+    for(const [x,y] of [[180,156],[216,156],[186,150],[170,140],[222,150],[198,157]])for(const two of [false,true]){
+        const land=fixture();for(const c of two?[12,13,20]:[12,20])land.kind[9*land.cols+c]=KIND.pushBlock;
+        let things;run('block blown away '+[x,y,two],land,123,1,w=>{
+            things=[['rock',196],['goldBar',204],['skull',two?218:200],['rock',328]].map(([t,tx])=>w.spawn(t,tx,140));w.spawn('bomb',x,y,{fuse:40});
+            const step=w.step;let was=things.map(o=>o.y);w.step=p=>{step(p);things.forEach((o,i)=>{if(!o.dead&&o.y>was[i]&&Math.hypot(o.x-x,o.y-y)>30)fell++;was[i]=o.y;});};
+        },hold(80));
+    }
+    console.log('PASS blocks blown away, steps of things falling away from the explosion',fell);
+    // push blocks move and fall among things, moved here for both sides. Nothing in the item code hears of it but the new list of the blocks.
+    const runs=Number(process.env.H8_RUNS||40),from=Number(process.env.H8_OFFSET||0);let inside=0,drops=0;
+    for(let i=0;i<runs;i++){
+        let r=(from+i+1)*2654435761>>>0;const roll=n=>{r=(Math.imul(r,1664525)+1013904223)>>>0;return (r>>>16)%n;};
+        const data=fixture();for(let k=0;k<14;k++)data.kind[(5+roll(5))*data.cols+5+roll(14)]=KIND.brick;
+        const w=W.createWorld(1,123+i,{map:data}),n=fresh(),types=['rock','skull','jar','goldBar','chest','emeraldBig','goldBars','arrow','crate','bomb'];
+        for(let k=0;k<3+roll(3);k++){const c=5+roll(14),q=4+roll(6);if(!w.map.point(c*16+8,q*16+8)&&!w.map.blocks.some(b=>b.x===c*16&&b.y===q*16))w.map.blocks.push({x:c*16,y:q*16,w:16,h:16,movable:true});}
+        for(let k=0;k<12;k++){const x=80+roll(220),y=70+roll(80);if(!w.map.hit(x-8,y-8,16,16))w.spawn(types[roll(types.length)],x,y,roll(2)?{vx:roll(1500)-750,vy:roll(1000)-700}:{});}
+        init(n,w,data);const s={w,n},moves=w.map.blocks.map(()=>[0,0]);
+        try{for(let t=0;t<150;t++){
+            let moved=false;
+            w.map.blocks.forEach((b,k)=>{
+                if(t%25===0)moves[k]=roll(3)?[0,0]:[roll(3)-1,roll(4)?0:roll(3)-1];
+                const x=b.x+moves[k][0],y=b.y+moves[k][1]*(1+roll(4));
+                if(x===b.x&&y===b.y||w.map.hit(x,y,16,16,3,b)||x<54&&y>120)return; // not into him: crushing is not in this ROM
+                b.x=x;b.y=y;moved=true;const a=sym.H_BLOCKS+k*4;write(n,a,x);write(n,a+1,x>>8);write(n,a+2,y);write(n,a+3,y>>8);
+            });
+            if(moved)command(n,3);
+            if(t%40===20){const c=5+roll(14),q=5+roll(5);if(!w.map.blocks.some(b=>Math.abs(b.x-c*16)<16&&Math.abs(b.y-q*16)<16)&&!w.map.point(c*16+8,q*16+8)===!!roll(2)){cell(n,w,c,q,w.kind[q*w.cols+c]===KIND.brick?KIND.empty:KIND.brick,roll(2));drops++;}}
+            stepBoth(s,`blocks ${from+i}:${t}`);
+            for(const o of w.objects)if(!o.dead&&!o.static&&o.half&&w.map.hit(o.x-o.half,o.y-o.top,o.half*2,o.top+o.bottom))inside++;
+        }}catch(e){failures++;console.error('FAIL',from+i,e.message.slice(0,900));if(!process.argv.includes('--all-seeds'))throw e;}
+    }
+    console.log('PASS push blocks among things:',runs,'runs,',inside,'steps of things partly in something solid,',drops,'cells changed');
+}
 if(process.argv.includes('--tight-gap')){
     const narrow=fixture();
     for(let c=6;c<=8;c++)narrow.kind[8*narrow.cols+c]=KIND.brick;
     run('gold bars touch floor and ceiling',narrow,123,1,w=>w.spawn('goldBars',120,152,{vx:F(-4),vy:F(-6)}),hold(2));
 }
 const count=Number(process.argv.find(s=>/^\d+$/.test(s))||0);
-let failures=0;
 const equippedRuns=[{springShoes:true,gloves:true},{capePickup:true},{jetpack:true},{paraPickup:true},
     {mitt:true,paste:true},{springShoes:true,jetpack:true},{gloves:true,capePickup:true,mitt:true},{paste:true,paraPickup:true,spikeShoes:true}];
 for(let i=0;i<count;i++){
@@ -395,7 +491,7 @@ for(let i=0;i<count;i++){
 console.log(JSON.stringify({steps:cycles.length,mean:cycles.length?Math.round(cycles.reduce((a,b)=>a+b,0)/cycles.length):0,worst:Math.max(0,...cycles),itemOnlyWorst:Math.max(0,...itemCycles),initWorst:Math.max(0,...initialization),blastWorst,blastWhere,failures}));
 if(failures)process.exitCode=1;
 if(profiling)for(const p of dearest){
-    const w=W.createWorld(p.level,p.seed,{map:p.data}),n=fresh();p.setup?.(w);init(n,w,p.data);
+    const w=W.createWorld(p.level,p.seed,{map:p.data}),n=fresh();for(const o of w.objects)o.ofLevel=true;p.setup?.(w);init(n,w,p.data);
     for(let i=0;i<p.step;i++)command(n,2,p.pads[i]);
     const profile=wordProfile(),measured=command(n,2,p.pads[p.step],profile);
     assert.equal(measured,p.cycles);

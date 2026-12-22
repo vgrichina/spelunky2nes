@@ -32,13 +32,13 @@ fs.writeFileSync(p+'/item-types.fth',types);
 let s=fs.readFileSync('forth/tools/cross.js','utf8');
 function change(from,to){if(!s.includes(from))throw Error('item linker: compiler changed: '+from.slice(0,70));s=s.replace(from,to);}
 change("require('./asm')","require(process.cwd()+'/forth/tools/asm')");
-change('const high = [], top = [], bank = [];','const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [];');
-change("else if (a === '--bank') bank.push(args.shift());","else if (a === '--bank') bank.push(args.shift()); else if(a==='--bank2') bank2.push(args.shift()); else if(a==='--bank3') bank3.push(args.shift()); else if(a==='--bank4') bank4.push(args.shift());");
-change('const img = Buffer.alloc(0x8000);','const img = Buffer.alloc(0x12000);');
-change("{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]","{ at: 0x4000, end: 0x6000, name: 'bank 18 at C000' }, {at:0x8000,end:0xA000,name:'bank 19 at C000'}, {at:0xC000,end:0xE000,name:'bank 20 at C000'}, {at:0x11000,end:0x12000,name:'bank 25 at D000'}]");
+change('const high = [], top = [], bank = [];','const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [];');
+change("else if (a === '--bank') bank.push(args.shift());","else if (a === '--bank') bank.push(args.shift()); else if(a==='--bank2') bank2.push(args.shift()); else if(a==='--bank3') bank3.push(args.shift()); else if(a==='--bank4') bank4.push(args.shift()); else if(a==='--bank5') bank5.push(args.shift());");
+change('const img = Buffer.alloc(0x8000);','const img = Buffer.alloc(0x16000);');
+change("{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]","{ at: 0x4000, end: 0x6000, name: 'bank 18 at C000' }, {at:0x8000,end:0xA000,name:'bank 19 at C000'}, {at:0xC000,end:0xE000,name:'bank 20 at C000'}, {at:0x11000,end:0x12000,name:'bank 25 at D000'}, {at:0x14000,end:0x16000,name:'bank 26 at C000'}]");
 change('const org = () => ORG + here;', 'const displacement = () => Math.max(0,now-3)*0x4000;\nconst org = () => ORG + here - displacement();');
 change('const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + displacement());');
-change("const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", "const partOf=w=>bank4.includes(w.source)?6:bank3.includes(w.source)?5:bank2.includes(w.source)?4:bank.includes(w.source)?3:0;\nconst farTargets=new Set();for(const w of used)if(w.kind==='colon')for(const s of w.steps){const t=s.w??(s.v?.kind&&s.v);if(t&&partOf(t)>=3&&partOf(t)!==partOf(w))farTargets.add(t);}\nconst xtOf = w => w.kind === 'op' ? w.value : ((now !== partOf(w) && w.far) || w.xt)");
+change("const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", "const partOf=w=>bank5.includes(w.source)?7:bank4.includes(w.source)?6:bank3.includes(w.source)?5:bank2.includes(w.source)?4:bank.includes(w.source)?3:0;\nconst farTargets=new Set();for(const w of used)if(w.kind==='colon')for(const s of w.steps){const t=s.w??(s.v?.kind&&s.v);if(t&&partOf(t)>=3&&partOf(t)!==partOf(w))farTargets.add(t);}\nconst xtOf = w => w.kind === 'op' ? w.value : ((now !== partOf(w) && w.far) || w.xt)");
 const old=`  const far = bank.includes(w.source);
   if (far && w.kind !== 'const' && !w.hidden) {
     const home = xtOf(dict.get('HOME')) + 2;
@@ -48,14 +48,14 @@ const old=`  const far = bank.includes(w.source);
 const neu=`  const placement=partOf(w);
   if(placement>=3&&farTargets.has(w)&&w.kind!=='const'&&!w.hidden){
     goTo(0);w.far=org();cell(5);
-    b(0xAD,0xCE,0x06,0x48,0xA9,placement===6?0x99:0x92+placement-3,0x8D,0xCE,0x06,0x8D,0x16,0x51,0x20);cell(0);
+    b(0xAD,0xCE,0x06,0x48,0xA9,placement===7?0x9A:placement===6?0x99:0x92+placement-3,0x8D,0xCE,0x06,0x8D,0x16,0x51,0x20);cell(0);
     b(0x68,0x8D,0xCE,0x06,0x8D,0x16,0x51,0x60);
   }
   goTo(high.includes(w.source)?1:top.includes(w.source)?2:placement);`;
 change(old,neu);
 change('if (w.far) cellAt(w.far + 6, w.xt + 2);','if(w.far) img.writeUInt16LE(w.xt+2,w.far-ORG+15);');
-change("else fs.rmSync(bankFile, { force: true });","else fs.rmSync(bankFile, { force: true });\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank2'),img.subarray(0x8000,part[4].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank3'),img.subarray(0xC000,part[5].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank4'),img.subarray(0x11000,part[6].at));");
-change("w.xt < 0xE000 ? 0xC000 - 30 * 0x2000", "w.xt < 0xE000 ? 0xC000 - (partOf(w)===6?25:18+partOf(w)-3) * 0x2000");
+change("else fs.rmSync(bankFile, { force: true });","else fs.rmSync(bankFile, { force: true });\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank2'),img.subarray(0x8000,part[4].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank3'),img.subarray(0xC000,part[5].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank4'),img.subarray(0x11000,part[6].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank5'),img.subarray(0x14000,part[7].at));");
+change("w.xt < 0xE000 ? 0xC000 - 30 * 0x2000", "w.xt < 0xE000 ? 0xC000 - (partOf(w)===7?26:partOf(w)===6?25:18+partOf(w)-3) * 0x2000");
 fs.writeFileSync(p+'/cross-items.js',s);
 NODE
 F=forth/forth
@@ -96,11 +96,11 @@ const test=fs.readFileSync('forth/forth/item-test.fth','utf8'),k=test.indexOf(':
 fs.writeFileSync(p+'/item-test-io.fth',test.slice(0,k));fs.writeFileSync(p+'/item-test-commands.fth','DECIMAL\n'+test.slice(k,main));fs.writeFileSync(p+'/item-test-main.fth','DECIMAL\n'+test.slice(main));
 SPLIT
 node "$OUT/cross-items.js" --release --top "$SRC/item-kind-flags.fth" --top "$SRC/item-motion.fth" --top "$SRC/item-test-main.fth" --high "$F/item-scan.fth" --high "$SRC/engine.fth" --high "$SRC/item-call.fth" --high "$SRC/item-test-io.fth" --high "$SRC/item-lifecycle-basic.fth" \
-  --bank "$SRC/item-clock.fth" --bank "$SRC/item-motion-bank.fth" --bank "$OUT/item-types.fth" --bank "$F/item-rules.fth" --bank "$F/item-impulse.fth" --bank2 "$F/item-loot.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-block-test.fth" --bank3 "$SRC/item-actions.fth" --bank3 "$F/item-debris.fth" --bank2 "$F/hero-actions.fth" --bank4 "$SRC/hero-motion.fth" \
+  --bank "$SRC/item-clock.fth" --bank "$SRC/item-motion-bank.fth" --bank "$OUT/item-types.fth" --bank "$F/item-rules.fth" --bank "$F/item-impulse.fth" --bank2 "$F/item-loot.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-block-test.fth" --bank3 "$SRC/item-actions.fth" --bank3 "$F/item-debris.fth" --bank2 "$F/hero-actions.fth" --bank4 "$SRC/hero-motion.fth" --bank5 "$F/item-wake.fth" \
   "$OUT/vm.hex" "$OUT/vm.bin" "$OUT/item-game.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/item-kind-flags.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$SRC/item-clock.fth" "$SRC/item-motion.fth" "$SRC/item-motion-bank.fth" "$SRC/item-lifecycle-basic.fth" "$SRC/item-lifecycle.fth" \
   "$OUT/hero-tables.fth" "$SRC/hero-near.fth" "$SRC/hero-motion.fth" "$SRC/hero-init.fth" "$SRC/item-call.fth" "$OUT/item-types.fth" "$F/item-profile.fth" \
-  "$F/item-rules.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$F/item-mobs-test.fth" "$F/item-block-test.fth" "$F/item-debris.fth" "$SRC/item-gear.fth" "$SRC/item-actions.fth" "$F/hero-actions.fth" "$F/item-loot.fth" "$F/item-step.fth" "$F/item-dispatch.fth" "$SRC/item-test-io.fth" "$SRC/item-test-commands.fth" "$SRC/item-test-main.fth"
+  "$F/item-rules.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$F/item-mobs-test.fth" "$F/item-block-test.fth" "$F/item-debris.fth" "$SRC/item-gear.fth" "$SRC/item-actions.fth" "$F/hero-actions.fth" "$F/item-loot.fth" "$F/item-step.fth" "$F/item-dispatch.fth" "$SRC/item-test-io.fth" "$SRC/item-test-commands.fth" "$SRC/item-test-main.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),p=process.argv[2],K8=8192;
 const sym=Object.fromEntries(fs.readFileSync(p+'/item-game.sym','utf8').trim().split('\n').map(s=>[s.slice(5),parseInt(s,16)]));
@@ -118,13 +118,20 @@ for(const [vector,name] of [[0x1ffa,'IG_ROPE_CELL'],[0x1ffd,'IG-FLUSH-DEBRIS']])
 }
 fs.writeFileSync(p+'/item-game-20.bin',bank20);fs.unlinkSync(p+'/item-game.bank3');
 console.log('Item bank 20:',third.length,'of',K8);
-const data=Buffer.alloc(23*K8),levelData=fs.readFileSync(p+'/test-data.bin');levelData.copy(data);
+// bank 26: a door for every word that others jump to
+const far=fs.readFileSync(p+'/item-game.bank5'),bank26=Buffer.alloc(K8),doors=['IG_LOOK','IG_SUNK'];
+if(far.length>0x1ffd-3*(doors.length-1))throw Error('Item bank 26 overflow: '+far.length);
+far.copy(bank26);
+doors.forEach((name,i)=>{const a=sym[name];if(!(a>=0xc000&&a<0xe000))throw Error(name);bank26.set([0x4c,a&255,a>>8],0x1ffd-3*i);});
+fs.writeFileSync(p+'/item-game-26.bin',bank26);fs.unlinkSync(p+'/item-game.bank5');
+console.log('Item bank 26:',far.length,'of',0x1ffd-3*(doors.length-1));
+const data=Buffer.alloc(24*K8),levelData=fs.readFileSync(p+'/test-data.bin');levelData.copy(data);
 const hero=fs.readFileSync(p+'/item-game.bank4');if(hero.length>4096)throw Error('Hero bank 25 overflow: '+hero.length);
 levelData.copy(data,22*K8);hero.copy(data,22*K8+4096);fs.unlinkSync(p+'/item-game.bank4');
 const traps=fs.readFileSync('build/mobs/mobs-16.bin');if(traps.length!==K8)throw Error('Trap bank 16 size');
 traps.copy(data,13*K8);fs.writeFileSync(p+'/mobs-16.bin',traps);
 const creatureFind=fs.readFileSync('build/mobs/mobs-23.bin');if(creatureFind.length!==K8)throw Error('Creature bank 23 size');
 creatureFind.copy(data,20*K8);fs.writeFileSync(p+'/mobs-23.bin',creatureFind);
-banks[0].copy(data,15*K8);banks[1].copy(data,16*K8);bank20.copy(data,17*K8);fs.writeFileSync(p+'/item-game-data.bin',data);
+banks[0].copy(data,15*K8);banks[1].copy(data,16*K8);bank20.copy(data,17*K8);bank26.copy(data,23*K8);fs.writeFileSync(p+'/item-game-data.bin',data);
 NODE
 node forth/tools/nes.js "$OUT/item-game.nes" "$OUT/vm.bin" "$OUT/item-game.img" "$OUT/test.chr" "$OUT/item-game-data.bin"

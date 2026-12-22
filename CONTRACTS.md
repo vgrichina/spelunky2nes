@@ -91,3 +91,4 @@ From 2026-12-22 10:40 worker mobs owns the items too: forth/forth/item-*.fth, fo
 Bank 22 is in use since N6-3b: the pictures between levels (game-tally.fth).
 
 Counters of the game in RAM: $7F80-$7FDF (BOMBS $7F80, ROPES $7F81, MONEY $7F82 3 bytes, GAINED $7F89 3 bytes, KILLS $7F8E 8 counters, LOOT $7F96 11 counters). REGION $7E7F: 0 NTSC, $80 PAL, 2 Dendy; set at power-on, nobody else writes it.
+Banks since W1b: 26 = waking of things (forth/forth/item-wake.fth, worker mobs), RAM $7CC0-$7D07; 27 = the game's own overflow (worker levels), who also uses $7FD7-$7FDA. WAKE-REST is called once a step, at its end; the item test's clock stops there.

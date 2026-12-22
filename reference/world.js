@@ -199,6 +199,15 @@ function createWorld(level=1,seed=1,options={}){
             o.vx=Math.abs(o.vx)<F(0.1)?0:Math.round(o.vx*friction);
         }
         if(o.gravity!==undefined&&(ground||top||side))o.gravity=F(0.6);
+        // oItem.gml:155-210, oTreasure.gml:38-82. Partly in a wall or in the floor (let go while he ducks, or a push block came):
+        // it does not move there, but comes out of it by a pixel a step. The original does this to things that only touch, too.
+        if(map.hit(b.x,b.y,b.w,b.h,SOLID,o)&&!map.point(o.x,o.y)){
+            const left=map.hit(b.x-1,b.y,1,b.h,SOLID,o),right=map.hit(b.x+b.w,b.y,1,b.h,SOLID,o);
+            if(ground&&Math.abs(o.vy)<256&&map.hit(b.x,b.y+b.h-1,b.w,1,SOLID,o))o.y--;
+            if(!!left!==!!right)o.x+=left?1:-1;
+            const c=bounds(o);
+            if(o.vy>=0&&map.hit(c.x,c.y-1,c.w,1,SOLID,o))o.y++;
+        }
         return {ground,top,side};
     }
     function spawnLoot(type,x,y,vx=0,vy=0){

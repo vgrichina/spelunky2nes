@@ -7,6 +7,33 @@ CODE IG_BANK
   sta $5116
   rts
 END-CODE
+VARIABLE IG_BLOCK_AT       \ scratch of IG_FAR
+VARIABLE IG_SEEN           \ QTAIL at the last look at the map; + 1: the number of push blocks then
+7CC0 CONSTANT IG_OLDX     \ low bytes of their places then, 36: the end of H_BLOCKS is never used
+7CE4 CONSTANT IG_OLDY
+CODE IG_FAR \ A = bank, Y = low byte of the door in it, less 1. X stays, the carry comes back, and so does the caller's bank
+  sta IG_BLOCK_AT
+  lda MAPPER_BANK
+  pha
+  lda IG_BLOCK_AT
+  jsr IG_BANK
+  jsr door
+  pla
+  jmp IG_BANK
+door: lda #$DF
+  pha
+  tya
+  pha
+  rts
+END-CODE
+CODE IG_UNREST \ X = slot: out of the background, if it is there. Carry clear: not possible now
+  lda MAPPER_BANK
+  pha
+  jsr SELECT_DATA
+  jsr REST_REMOVE_SLOT
+  pla
+  jmp IG_BANK
+END-CODE
 \ Allocate and initialize an ordinary item slot without using item scratch.
 \ The public entry increments the wake epoch; the dispatcher registers its
 \ own synchronous creations immediately.
@@ -122,15 +149,7 @@ CODE IG-FREE ( slot -- ok ) \ native form of OBJECT-TRY-FREE, using REST_REMOVE_
   tax
   lda OTYPE,x
   beq fail
-  lda OFL,x
-  and #4
-  beq free
-  lda MAPPER_BANK
-  pha
-  jsr SELECT_DATA
-  jsr REST_REMOVE_SLOT
-  pla
-  jsr IG_BANK
+  jsr IG_UNREST
   bcc fail
 free: lda #0
   sta OTYPE,x
