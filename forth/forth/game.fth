@@ -163,7 +163,7 @@ END-CODE
   0 LOADMASK !  1 LOADING !  WAIT-TICK WAIT-TICK ;
 : PICTURE ( n -- )
   SCREEN-BANK SOUND_BANK COPY-SCREEN
-  LIGHT-BANK SOUND_BANK PALETTE PLAIN-MODE
+  LEVEL-DATA SOUND_BANK PALETTE PLAIN-MODE
   A LOADMASK ! WAIT-TICK ;
 
 \ --- a level ---
@@ -286,16 +286,6 @@ l: lda STATUS_TEXT,y
   beq next
 end: lda HLEVEL
   jsr DIGIT
-  lda HFLAGS
-  lsr a
-  bcc light
-  lda #$23             \ palette 3, the heart's, is black in dark levels: there it takes palette 0
-  sta $2006
-  lda #$C0
-  sta $2006
-  lda #$22
-  sta $2007
-light:
   lda #$20
   sta $2006
   lda #$44
@@ -373,7 +363,6 @@ p1: ora #$20
 words: .byte 'L' 'E' 'V' 'E' 'L' 32 'P' 'A' 'U' 'S' 'E' 'D'
 END-CODE
 
-: BANK     ( -- bank ) HFLAGS C@ 1 AND IF DARK-BANK ELSE LIGHT-BANK THEN ;
 CODE SIZES \ of the mines, for the engine
   stx GSAVE
   lda #42
@@ -430,9 +419,9 @@ one: lda HSTART,y
 END-CODE
 : WAIT-READY  BEGIN READY C@ 0= UNTIL ;
 : VIEW \ a finished level comes on the screen, with the hero in front of the entrance
-  CURTAIN  BANK LEVEL-BANK
+  CURTAIN  LEVEL-DATA LEVEL-BANK
   SIZES RESTING  SETUP NMI-ON  SIZES
-  START-CELL HERO-INIT  LIFE C@ H_HP !  BLOCKS-START
+  START-CELL HERO-INIT  LIFE C@ H_HP !  BLOCKS-START ALTAR-START
   CAMERA  TARGETX @ CAMX !  TARGETY @ CAMY !
   STATUS INIT_SCREEN REMEMBER ANIMATE DRAW-SPRITES
   PADS PADS-CONSUME PAD C@ IN C!
@@ -443,9 +432,11 @@ CODE NEW-SEED \ steps by a constant and stirs in the time
   clc
   lda HEAD
   adc #$B1
+  eor TICKS            \ the low half counts most: the high one only moves each roll
   sta HEAD
   lda HEAD+1
   adc #$79
+  eor TICKS+1
   sta HEAD+1
   lda HEAD+2
   adc #$37
@@ -457,7 +448,7 @@ CODE NEW-SEED \ steps by a constant and stirs in the time
   sta HEAD+3
   rts
 END-CODE
-: NEW-CAVE  4 LIFE C!  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 HHERO C! ;
+: NEW-CAVE  4 LIFE C!  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 HHERO C!  0 WANTED C!  0 DEFILED C! ;
 : GRANT ( wish -- )
   CURTAIN
   DUP 1 = IF
@@ -524,6 +515,13 @@ CODE LAST_STEPS \ dead or on the way out
 out: sta WISH
   lda H_HP
   sta LIFE
+  lda WANTED           \ after some levels the shopkeepers forget
+  beq done
+  dec WANTED
+  bne done
+  lda HSTATE
+  and #$DF
+  sta HSTATE
 done: rts
 END-CODE
 CODE DIES \ his body still falls for two seconds
@@ -541,8 +539,10 @@ END-CODE
   MODE C@ 1 = 0= IF
     MOVE-BLOCKS
     BEGIN BLOCK-CHANGE WHILE CHANGE-CELL DROP REPEAT
+    BEGIN ALTAR-CHANGE WHILE CHANGE-CELL DROP REPEAT
     BEGIN WEB-CHANGE WHILE CHANGE-CELL DROP 1 GRIDMOVED C! REPEAT
     SPIKES? IF IMPALED THEN
+    CRUSHED? IF SQUASHED THEN
     WAY-OUT
     NOISE DUP IF EFFECT ELSE DROP THEN
     GRIDMOVED C@ IF HERO-DIRTY THEN

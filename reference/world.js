@@ -12,7 +12,7 @@ const F=H.math.scalar, pixels=v=>Math.round(v/256);
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 const near=(a,b,x,y=x)=>Math.abs(a.x-b.x)<=x&&Math.abs(a.y-b.y)<=y;
 const values={goldBar:500,goldBars:1000,goldNugget:500,goldChunk:100,
-    emerald:200,sapphire:400,ruby:400,emeraldBig:800,sapphireBig:1200,rubyBig:1600};
+    emerald:200,sapphire:400,ruby:400,emeraldBig:800,sapphireBig:1200,rubyBig:1600,diamond:5000};
 const supplies={bombBag:['bombs',3],bombBox:['bombs',12],ropePile:['ropes',3]};
 // Pixel bounds measured from the supplied ten explosion PNG frames.
 const explosionBounds=[[-13,-12,25,24],[-19,-19,38,38],[-19,-21,39,41],[-24,-21,48,43],
@@ -22,11 +22,17 @@ const crateOdds=[[500,'jetpack'],[200,'capePickup'],[100,'shotgun'],[100,'mattoc
     [100,'teleporter'],[90,'gloves'],[90,'spectacles'],[80,'webCannon'],[80,'pistol'],
     [80,'mitt'],[60,'paste'],[60,'springShoes'],[60,'spikeShoes'],[60,'machete'],
     [40,'bombBox'],[40,'bow'],[20,'compass'],[10,'paraPickup'],[2,'ropePile']];
+const highEndOdds=[[40,'jetpack'],[25,'capePickup'],[20,'shotgun'],[10,'gloves'],
+    [10,'teleporter'],[8,'mattock'],[8,'paste'],[8,'springShoes'],[8,'spikeShoes'],
+    [8,'compass'],[8,'pistol'],[8,'machete']];
+const gearTypes=new Set(['gloves','mitt','springShoes','spectacles','compass','spikeShoes',
+    'jetpack','capePickup','paraPickup','paste','udjatEye','kapala']);
+const weaponTypes=new Set(['machete','mattock','pistol','shotgun','webCannon','bow','teleporter']);
 const collectible=o=>!o.cost&&(o.value>0||supplies[o.type]);
 const prices={bombBag:2500,bombBox:10000,ropePile:2500,webCannon:2000,pistol:5000,
     shotgun:15000,machete:7000,mattock:8000,teleporter:10000,gloves:8000,
-    springShoes:5000,compass:3000,jetpack:20000,bow:1000,spectacles:3000,
-    mitt:5000,capePickup:12000,spikeShoes:5000,paraPickup:3000,paste:3000};
+    springShoes:5000,compass:3000,jetpack:20000,bow:1000,spectacles:8000,
+    mitt:4000,capePickup:12000,spikeShoes:4000,paraPickup:2000,paste:3000};
 function rng(seed,level){
     let x=(seed^(level*0x9e37))&65535,w=(seed>>>16)&65535;
     if(!x)x=1;
@@ -55,24 +61,46 @@ function bounds(o){
     return {x:o.x+(o.ox??-o.half),y:o.y+(o.oy??-o.top),w:o.w??o.half*2,h:o.h??o.top+(o.bottom??8)};
 }
 function createWorld(level=1,seed=1,options={}){
-    const data=options.map||(options.fixture?fixtureLevel():generate(seed,level,options.state)),kind=data.kind.slice(),look=data.look.slice();
+    const data=options.map||(options.fixture?fixtureLevel():generate(seed,level,options.state||options.progress)),kind=data.kind.slice(),look=data.look.slice();
     const {cols,rows}=data,map=createMap(cols,rows,Uint8Array.from(kind,k=>kindFlags[k]));
     const objects=[],roll=rng(seed,level);
     // Advance through generation rolls so gameplay continues the same random stream.
     for(let i=0;i<(data.rolls||0);i++)roll(1);
     let nextId=1,previousPad=0;
-    const world={level,seed,cols,rows,kind,look,map,objects,time:0,bombs:4,ropes:4,money:0,
-        held:null,mode:0,paused:false,thiefLevel:data.state?.thiefLevel||0,murderer:!!data.state?.murderer,
-        rescued:0,bet:0,ghostExists:false,ghostWarning:false,KIND,path:data.path||[],roll,exited:false,viewX:0,viewY:0,changes:[],equipment:{},fixture:!!options.fixture,flags:data.flags||{},state:data.state,tiles:data.tiles||[]};
+    const progress=options.progress||options.state||{};
+    const area=Math.min(4,(level-1)>>2),goldCells=new Uint8Array(kind.length);
+    for(const o of data.objects||[])if(o.o==='oBrick'&&(o.sprite==='sBrickGold'||o.sprite==='sBrickGoldBig')){
+        const i=(o.y>>4)*cols+(o.x>>4);if(i>=0&&i<goldCells.length)goldCells[i]=o.sprite==='sBrickGoldBig'?2:1;
+    }
+    const world={level,seed,cols,rows,kind,look,map,objects,time:0,bombs:progress.bombs??4,ropes:progress.ropes??4,money:progress.money??0,
+        held:null,mode:0,paused:false,thiefLevel:data.state?.thiefLevel??progress.thiefLevel??0,murderer:!!(data.state?.murderer??progress.murderer),
+        rescued:0,bet:0,ghostExists:false,ghostWarning:false,KIND,path:data.path||[],roll,exited:false,viewX:0,viewY:0,changes:[],equipment:{...progress.equipment,...options.equipment},fixture:!!options.fixture,flags:{...data.flags},state:data.state,tiles:data.tiles||[],goldCells,
+        pendingMoney:0,collectCounter:0,xmoney:0,favor:progress.favor??0,kaliGift:progress.kaliGift??0,kaliPunish:progress.kaliPunish??0,bloodLevel:progress.bloodLevel??0,
+        arrows:progress.arrows??0,weaponCooldown:0,bowArmed:false,bowStrength:0,bombArrowFuse:0,
+        stats:{itemsBought:0,itemsStolen:0,diceGamesPlayed:0,diceGamesWon:0,diceGamesLost:0,kissesBought:0,kills:0,damselsSaved:0,damselsKilled:0,idolsGrabbed:0,idolsConverted:0,moneyCollected:0,sacrifices:0,...progress.stats},message:'',messageTimer:0};
     function spawn(type,x,y,props={}){
-        const heavy=['goldIdol','chest','crate','damsel'].includes(type);
+        const heavy=['goldIdol','chest','lockedChest','crate','flareCrate','damsel','ball','lampItem','lampRedItem'].includes(type);
         const item={id:nextId++,type,x,y,vx:0,vy:0,half:heavy?7:4,top:heavy?8:4,bottom:heavy?8:4,
             heavy,held:false,dead:false,value:values[type]||0,age:0,safe:0,hp:1,...C.init(type,roll,props),...props};
         if(C.has(type))item.static=false;
-        if(type==='dice'){item.die=props.die??(props.extra||1+roll(6));item.heavy=true;}
+        if(type==='dice'){item.die=props.die??(props.extra||1+roll(6));item.heavy=true;item.ox=-6;item.oy=0;item.w=12;item.h=8;}
         if(type==='goldIdol'){item.half=item.top=item.bottom=4;item.trigger=true;}
-        if(type==='jar'){item.half=6;item.top=item.bottom=6;}
-        if(type==='boulder'){item.half=14;item.top=item.bottom=16;}
+        if(type==='jar'){item.half=4;item.top=item.bottom=6;}
+        if(type==='chest'||type==='crate'||type==='flareCrate'){item.half=6;item.top=0;item.bottom=8;}
+        if(type==='goldBars'){item.half=7;item.top=item.bottom=8;}
+        if(type==='goldChunk'){item.half=item.top=item.bottom=2;}
+        if(type==='bombBag'||type==='bombBox'){item.half=6;item.top=2;item.bottom=6;item.heavy=type==='bombBox';}
+        if(type==='ropePile'){item.half=6;item.top=item.bottom=5;}
+        if(type==='lockedChest'){item.half=6;item.top=2;item.bottom=8;}
+        if(type==='bow')item.new=props.new??true;
+        if(type==='ball'){item.half=item.top=item.bottom=5;item.gravity=F(1);}
+        if(type==='boulder'){
+            item.half=14;item.top=item.bottom=16;
+            item.solidRect={x:x-14,y:y-16,w:28,h:32,movable:false,ownerId:item.id};
+            map.blocks.push(item.solidRect);
+        }
+        if(['emerald','sapphire','ruby'].includes(type)){item.half=item.top=item.bottom=2;}
+        if(['emerald','sapphire','ruby','emeraldBig','sapphireBig','rubyBig','diamond'].includes(type))item.collectDelay=20;
         objects.push(item);return item;
     }
     function setKind(c,r,k){
@@ -81,13 +109,14 @@ function createWorld(level=1,seed=1,options={}){
         kind[i]=k;map.cellFlags[i]=kindFlags[k];look[i]=0;
         world.changes.push(i);
     }
-    function remove(o){o.dead=true;if(world.held===o)world.held=null;}
+    function remove(o){o.dead=true;if(o.solidRect)o.solidRect.dead=true;if(world.held===o){world.held=null;world.bowArmed=false;world.bowStrength=0;world.bombArrowFuse=0;}}
     const position=k=>{
         const i=kind.indexOf(k);return i<0?null:{x:(i%cols)*16+8,y:((i/cols)|0)*16+8};
     };
     world.entrance=data.start?{x:data.start.col*16+8,y:data.start.row*16+8}:position(KIND.entrance)||{x:40,y:152};
     world.exit=data.end?{x:data.end.col*16+8,y:data.end.row*16+8}:position(KIND.exit);
     const h=world.hero=H.createHero(world.entrance.x,world.entrance.y);
+    h.hp=progress.hp??4;
     for(let i=0;i<kind.length;i++){
         const k=kind[i],c=i%cols,r=(i/cols)|0;
         if(k===KIND.pushBlock){
@@ -104,10 +133,34 @@ function createWorld(level=1,seed=1,options={}){
         spawn(type,data.things[i+1]*16+t.dx,data.things[i+2]*16+t.dy,
             {extra:data.things[i+3],category:t.category,static:t.category==='decoration'});
         const o=objects[objects.length-1];
+        if((t.category==='treasure'||t.category==='item')&&map.point(o.x,o.y))o.buried=true;
         if(o.extra===1&&(prices[o.type]||o.type==='damsel')){o.cost=o.type==='damsel'?3*kissPrice():prices[o.type];o.forSale=true;}
-        if(o.extra===2&&t.category==='item'){o.prize=true;o.cost=prices[o.type]||5000;o.forSale=true;}
+        if(o.extra===2&&t.category==='item'&&prices[o.type]){o.prize=true;o.cost=prices[o.type];o.forSale=false;}
     }
     world.changes.length=0;
+    if(progress.carried){const o=spawn(progress.carried,h.x,h.y,{held:true,new:false});world.held=o;}
+    if(world.kaliPunish>=2)spawn('ball',h.x,h.y);
+    function collectMoney(amount,type){
+        world.pendingMoney+=amount;world.collectCounter=Math.min(100,world.collectCounter+20);
+        if(type)world.stats[type]=(world.stats[type]||0)+1;
+    }
+    function blood(o,count){
+        if(!world.equipment.kapala)return;
+        const b=bounds(o);
+        for(let i=0;i<count&&objects.filter(p=>!p.dead&&p.type==='blood').length<16;i++)
+            spawn('blood',b.x+(b.w>>1),b.y+(b.h>>1),{half:1,top:1,bottom:1,vx:roll(1024)-roll(1024),vy:-256-roll(512),gravity:F((1+roll(6))/10)});
+    }
+    function creditMoney(all=false){
+        if(!all&&world.collectCounter>0){world.collectCounter--;return;}
+        const amount=all?world.pendingMoney:Math.min(100,world.pendingMoney);
+        world.pendingMoney-=amount;world.money+=amount;world.xmoney+=amount;world.stats.moneyCollected+=amount;
+        if(all)world.collectCounter=0;
+    }
+    function progressState(){return {...world.state,money:world.money,bombs:world.bombs,ropes:world.ropes,hp:h.hp,
+        equipment:{...world.equipment},stats:{...world.stats},favor:world.favor,kaliGift:world.kaliGift,kaliPunish:world.kaliPunish,
+        bloodLevel:world.bloodLevel,thiefLevel:world.thiefLevel,murderer:world.murderer,carried:world.carried||null,
+        elapsed:(progress.elapsed||0)+world.time,arrows:world.arrows};}
+    Object.defineProperty(world,'score',{get:()=>({money:world.money,kills:world.stats.kills,damsels:world.stats.damselsSaved,time:(progress.elapsed||0)+world.time})});
     function awake(o,margin=16){
         return o.x>=world.viewX-margin&&o.x<world.viewX+320+margin&&
             o.y>=world.viewY-margin&&o.y<world.viewY+240+margin;
@@ -133,13 +186,14 @@ function createWorld(level=1,seed=1,options={}){
         const ground=map.hit(b.x,b.y+b.h,b.w,1,SOLID,o);
         const top=map.hit(b.x,b.y-1,b.w,1,SOLID,o);
         const side=map.hit(b.x-1,b.y,1,b.h,SOLID,o)||map.hit(b.x+b.w,b.y,1,b.h,SOLID,o);
-        if(!ground)o.vy=Math.min(o.vy+F(0.6),F(8));
+        if(!ground)o.vy=Math.min(o.vy+(o.gravity??F(0.6)),F(8));
         if(side&&o.vx)o.vx=Math.round(-o.vx*0.5);
         if(top&&o.vy<0)o.vy=Math.round(-o.vy*0.8);
         if(ground){
             o.vy=o.vy>256?Math.round(-o.vy*bounce):0;
             o.vx=Math.abs(o.vx)<F(0.1)?0:Math.round(o.vx*friction);
         }
+        if(o.gravity!==undefined&&(ground||top||side))o.gravity=F(0.6);
         return {ground,top,side};
     }
     function spawnLoot(type,x,y,vx=0,vy=0){
@@ -175,20 +229,32 @@ function createWorld(level=1,seed=1,options={}){
     }
     function damage(o,amount,source='whip',x=h.x){
         if(o.type==='jar')breakJar(o);
-        else if(o.type==='crate')openCrate(o);
-        else if(o.type==='chest')openChest(o);
         else if(C.has(o.type))C.hit(o,world,amount,source,x);
     }
     function breakCell(c,r){
         const i=r*cols+c;
         if(!(map.flags(c,r)&BREAKABLE))return;
+        if(kind[i]===KIND.sacAltarLeft||kind[i]===KIND.sacAltarRight){defileAltar();return;}
+        if(kindFlags[kind[i]]&128&&kind[i]!==KIND.shopBlock){
+            // oSolid destroy event; oBlock overrides without calling parent.
+            for(const keeper of objects.filter(p=>p.type==='shopkeeper'&&!p.dead))anger(keeper);
+        }
         for(const o of objects){
             if(o.type==='arrowTrap'&&o.c===c&&o.r===r&&!o.dead){
                 if(!o.fired)spawnLoot('arrow',o.x+8,o.y+8);
                 remove(o);
             }
+            if(!o.dead&&(o.type==='lamp'||o.type==='lampRed')&&o.x===c*16&&o.y===(r+1)*16){
+                spawnLoot(o.type+'Item',o.x+8,o.y+12);remove(o);
+            }
         }
         setKind(c,r,KIND.empty);
+        const gold=goldCells[i];goldCells[i]=0;
+        if(gold){
+            // oBrick destroy: three chunks; large gold also yields a nugget.
+            for(let j=0;j<(gold===2?4:3);j++)spawnLoot(j===3?'goldNugget':'goldChunk',
+                c*16+8+roll(5)-roll(5),r*16+8+roll(5)-roll(5),roll(4)-roll(4),2+roll(3));
+        }
         if(kind[i-cols]===KIND.spikes)setKind(c,r-1,KIND.empty);
     }
     function blast(o){
@@ -205,10 +271,15 @@ function createWorld(level=1,seed=1,options={}){
         for(const p of objects.slice()){
             if(p===o||p.dead||o.hit.has(p.id)||!overlaps(bounds(p),b))continue;
             o.hit.add(p.id);
-            if(p.type==='bomb'&&p.fuse!==undefined)p.fuse=Math.min(p.fuse,4+roll(5));
+            if(p.type==='bomb'){
+                p.fuse=4+roll(5);p.attachedId=0;
+                if(p.y<o.y)p.vy=F(-2-roll(3));p.vx=F((p.x<o.x?-1:1)*(2+roll(3)));
+            }
             else if(p.type==='pushBlock'||p.type==='boulder')remove(p);
-            else if(p.type==='jar'||p.type==='crate'||p.type==='chest'||C.has(p.type))damage(p,p.type==='damsel'?100:30,'bomb',o.x);
-            else if(!p.static){p.vx=F((p.x<o.x?-1:1)*(4+roll(3)));p.vy=F(-6);}
+            else if(p.type==='jar'||C.has(p.type))damage(p,p.type==='damsel'?100:30,'bomb',o.x);
+            else if(p.type==='arrow'||p.type==='skull')remove(p);
+            else if(!p.static){p.vx+=F((p.x<o.x?-1:1)*(4+roll(3)));p.vy+=F(p.y<o.y?-6:6);}
+            if(p.held&&world.held===p)drop(p.vx,p.vy);
         }
         if(!o.hit.has(0)&&overlaps(bounds(h),b)){
             o.hit.add(0);h.invincible=0;H.hurt(h,10,(h.x<o.x?-1:1)*(4+roll(3)),-6,100);
@@ -218,14 +289,20 @@ function createWorld(level=1,seed=1,options={}){
     function triggerIdol(o){
         if(!o.trigger)return;
         o.trigger=false;
+        world.stats.idolsGrabbed++;
         const heads=objects.filter(p=>p.type==='giantTikiHead'&&!p.dead);
-        heads.sort((a,b)=>Math.abs(a.x-o.x)+Math.abs(a.y-o.y+64)-Math.abs(b.x-o.x)-Math.abs(b.y-o.y+64));
+        const distance=p=>(p.x-h.x)**2+(p.y-h.y+64)**2;
+        heads.sort((a,b)=>distance(a)-distance(b));
         if(heads[0])heads[0].timer=100;
-        else spawn('boulder',o.x,o.y-64,{vx:F(h.x<o.x?-4.5:4.5)});
+    }
+    function unlockChest(o){
+        if(o.type!=='lockedChest'||world.held?.type!=='key')return;
+        remove(world.held);remove(o);scatter('udjatEye',o);message('Locked chest opened',100);
     }
     function drop(vx,vy){
         const o=world.held;if(!o)return;
         o.held=false;o.static=false;o.vx=vx;o.vy=vy;world.held=null;
+        world.bowArmed=false;world.bowStrength=0;world.bombArrowFuse=0;
     }
     function throwHeld(pad){
         const o=world.held;
@@ -234,14 +311,22 @@ function createWorld(level=1,seed=1,options={}){
         if(pad&DOWN){
             if(H.ground(h)){o.y-=2;vx=Math.round(vx*0.6);vy=F(0.5);}else vy=F(3);
         }
+        // scrUseItem:647–683. Mitt increases signed speed and flattens the arc.
+        if(world.equipment.mitt&&h.state!==H.STATE.DUCKING){
+            vx+=F(vx<0?-6:6);if(!(pad&(UP|DOWN)))vy=F(-0.4);else if(pad&DOWN)vy=F(6);
+            o.gravity=F(0.1);
+        }else if(!(pad&DOWN)&&!world.equipment.mitt&&map.point(h.x+h.facing*8,h.y-10)){
+            vy=0;vx+=F(h.facing);
+        }
         if(map.point(h.x+h.facing*8,h.y))o.x-=h.facing*8;
         o.safe=10;if(o.type==='damsel'){o.status=2;o.counter=120;o.y-=4;}drop(vx,vy);
     }
     function useBomb(pad){
         if(world.bombs<1||h.whipping)return;
+        if(world.bowArmed){if(!world.bombArrowFuse){world.bombs--;world.bombArrowFuse=80;}return;}
         let vx=h.vx+F(h.facing*8),vy=F(pad&UP?-9:-3);
         if(pad&DOWN){vy=F(3);if(H.ground(h))vx=Math.round(vx*0.1);}
-        spawn('bomb',h.x,h.y,{vx,vy,fuse:120,safe:10});world.bombs--;
+        spawn('bomb',h.x,h.y,{vx,vy,fuse:120,safe:10,sticky:!!world.equipment.paste});world.bombs--;
     }
     function deployRope(o){
         const grid=Math.round(o.x/16)*16;
@@ -258,45 +343,111 @@ function createWorld(level=1,seed=1,options={}){
         if(pad&DOWN){deployRope(o);if(o.dead)return;}
         world.ropes--;
     }
+    function useHeld(pad){
+        const o=world.held;if(!o)return;
+        if(!weaponTypes.has(o.type)){
+            if(o.type==='bomb'&&o.fuse===undefined){o.fuse=120;o.sticky=!!world.equipment.paste;return;}
+            throwHeld(pad);return;
+        }
+        if((pad&DOWN)&&h.state===H.STATE.DUCKING){o.safe=10;drop(Math.round((h.vx+F(h.facing*8))*0.4),F(0.5));return;}
+        if(h.state===H.STATE.DUCKING)return;
+        if(o.type==='machete'||o.type==='mattock'){
+            if(!h.whipping&&(o.type==='machete'||H.ground(h))){
+                h.whipping=true;h.whipTimer=o.type==='mattock'?55:11;world.attackType=o.type;
+                world.whipHit=new Set();world.digDone=false;if(o.type==='mattock')h.cantJump=20;
+            }
+            return;
+        }
+        if(o.type==='bow'){
+            if(!world.arrows){message('Out of arrows',80);return;}
+            if(!world.weaponCooldown&&!world.bowArmed){world.bowArmed=true;world.bowStrength=0;}
+            return;
+        }
+        if(o.type==='teleporter'){
+            if(pad&DOWN)return;
+            const distance=(4+roll(5))*16;
+            let x=h.x,y=h.y;
+            if(pad&UP){y-=distance;while(y<16)y+=16;}
+            else x=clamp(x+h.facing*distance,8,cols*16-8);
+            for(let i=0;i<3&&y>16&&map.hit(x-4,y-4,8,8);i++)y-=16;
+            h.x=x;h.y=y;h.state=H.STATE.FALLING;
+            for(const p of objects)if(p.type==='ball'){p.x=x;p.y=y;}
+            const target=objects.find(p=>!p.dead&&p.category==='creature'&&p.type!=='ghost'&&overlaps(bounds(p),bounds(h)));
+            if(target){C.hit(target,world,99,'teleport',h.x);remove(target);}return;
+        }
+        if(world.weaponCooldown)return;
+        const shotgun=o.type==='shotgun',web=o.type==='webCannon';
+        for(let i=0;i<(shotgun?6:1);i++){
+            const vx=h.facing*Math.max(F(6),h.facing*h.vx+F(6+roll(3)));
+            spawn(web?'webBall':'bullet',h.x+h.facing*(web?12:h.facing<0?9:8),h.y-2,
+                {vx,vy:shotgun?roll(256)-roll(256):0,owner:0});
+        }
+        if(h.state!==H.STATE.HANGING&&h.state!==H.STATE.CLIMBING){h.vy-=256;h.vx-=F(h.facing*(shotgun?3:1));}
+        world.weaponCooldown=shotgun?40:20;
+    }
+    function advanceBow(pad){
+        if(!world.bowArmed)return;
+        if(world.held?.type!=='bow'){world.bowArmed=false;world.bowStrength=0;return;}
+        if(world.bombArrowFuse>0&&--world.bombArrowFuse===0){spawn('explosion',h.x,h.y,{static:true,frame:0,hit:new Set()});world.bowArmed=false;world.bowStrength=0;return;}
+        if(pad&B){world.bowStrength=Math.min(F(12),world.bowStrength+F(0.2));return;}
+        const x=h.x+h.facing*14;
+        spawn('arrow',map.point(x,h.y)?h.x:x,h.y+(h.state===H.STATE.DUCKING?4:0),
+            {vx:h.facing*Math.max(256,h.facing*h.vx+256+world.bowStrength),safe:10,fuse:world.bombArrowFuse||undefined});
+        world.arrows--;world.weaponCooldown=10;world.bowArmed=false;world.bowStrength=0;world.bombArrowFuse=0;
+    }
     function attack(pad,pressed){
         if(h.dead||h.stunned)return;
         if((pressed&SELECT)&&!(pad&(A|B))){if(!pay())world.mode=(world.mode+1)%3;}
         if((pad&SELECT)&&(pressed&A)){useRope(pad);return;}
-        if((pad&SELECT)&&(pressed&B)){useBomb(pad);return;}
+        if((pad&SELECT)&&((pressed&B)||world.bowArmed&&(pressed&SELECT)&&(pad&B))){useBomb(pad);return;}
         if(!(pressed&B))return;
         if(world.mode===1){useBomb(pad);return;}
         if(world.mode===2){useRope(pad);return;}
         if(pad&UP){
-            const o=objects.find(o=>!o.dead&&near(o,h,12)&&((o.type==='chest'&&!o.open)||o.type==='crate'));
-            if(o){if(o.type==='chest')openChest(o);else openCrate(o);return;}
+            const o=objects.find(o=>!o.dead&&near(o,h,12)&&((o.type==='chest'&&!o.open)||o.type==='crate'||o.type==='flareCrate'));
+            if(o){
+                if(o.type==='chest')openChest(o);
+                else if(o.type==='flareCrate'){for(let i=0;i<3;i++)spawnLoot('flare',o.x,o.y,roll(4)-roll(4),-1-roll(3));remove(o);}
+                else openCrate(o);
+                return;
+            }
         }
         if(pad&DOWN){
-            if(world.held){throwHeld(pad);return;}
+            if(world.held){useHeld(pad);return;}
             const candidates=objects.filter(o=>!o.dead&&!o.held&&o.category!=='decoration'&&
                 !collectible(o)&&o.type!=='explosion'&&o.type!=='arrowTrap'&&o.type!=='pushBlock'&&
-                o.type!=='ropeTop'&&o.type!=='boulder'&&(!C.has(o.type)||o.type==='damsel'&&o.status!==4||o.status>=98)&&!o.static&&near(o,h,12,10)&&
+                o.type!=='ropeTop'&&o.type!=='boulder'&&o.type!=='ball'&&(!C.has(o.type)||o.type==='damsel'&&o.status!==4||o.status>=98)&&!o.static&&near(o,h,12,10)&&
                 !map.point(o.x,o.y));
             candidates.sort((a,b)=>Math.abs(a.x-h.x)+Math.abs(a.y-h.y)-Math.abs(b.x-h.x)-Math.abs(b.y-h.y));
             const o=candidates[0];
             if(o){world.held=o;o.held=true;o.static=false;if(o.type==='goldIdol')triggerIdol(o);
-                if(!o.cost&&supplies[o.type])acquire(o);}
+                if(o.type==='bow'&&o.new){o.new=false;world.arrows+=6;}
+                if(!o.cost&&(supplies[o.type]||gearTypes.has(o.type)))acquire(o);}
             return;
         }
-        if(world.held){throwHeld(pad);return;}
+        if(world.held){useHeld(pad);return;}
         if(!h.whipping&&h.state!==H.STATE.DUCKTOHANG){
-            h.whipping=true;h.whipTimer=11;world.whipHit=new Set();
+            h.whipping=true;h.whipTimer=11;world.whipHit=new Set();world.attackType='whip';
         }
     }
     function whip(){
         if(!h.whipping)return;
-        const frame=11-h.whipTimer;
+        const type=world.attackType||'whip',frame=type==='mattock'?Math.floor((55-h.whipTimer)/5):11-h.whipTimer;
         const side=frame<2?-h.facing:frame>4?h.facing:0;
         if(side){
             const b={x:h.x+side*16-8,y:h.y-3,w:16,h:6};
             for(const p of objects){
                 if(p.dead||world.whipHit.has(p.id)||!overlaps(bounds(p),b))continue;
-                world.whipHit.add(p.id);damage(p,1);
+                world.whipHit.add(p.id);damage(p,type==='whip'?1:2,type);
                 if(p.type==='bomb')p.vx=F(side*3);
+            }
+        }
+        if(type==='mattock'&&!world.digDone&&h.whipTimer<=24){
+            world.digDone=true;
+            const x=h.x+h.facing*16,y=map.point(x,h.y)?h.y:h.y+9;
+            if(map.flags(x>>4,y>>4)&BREAKABLE){
+                breakCell(x>>4,y>>4);
+                if(roll(20)===0&&world.held?.type==='mattock'){remove(world.held);spawnLoot('mattockHead',x,y,0,-2);}
             }
         }
         if(--h.whipTimer===0)h.whipping=false;
@@ -312,10 +463,63 @@ function createWorld(level=1,seed=1,options={}){
         }
     }
     function kissPrice(){return 10000+5000*(level-2);}
-    function shopAt(x,y){
-        const c=clamp(((x-16)/160)|0,0,3),r=clamp(((y-16)/128)|0,0,3);
-        const p=world.path[r]?.[c];return p===4||p===5;
+    function message(text,time=100){world.message=text;world.messageTimer=time;}
+    function spawnGhost(){
+        if(world.ghostExists)return;
+        spawn('ghost',h.x>cols*8?world.viewX+328:world.viewX-32,world.viewY+120);world.ghostExists=true;
     }
+    function defileAltar(){
+        world.favor-=16;message('Kali punishes you!',200);
+        if(world.kaliPunish===0||world.kaliPunish>=2&&world.flags.dark&&world.ghostExists){
+            for(const o of objects)if(o.type==='kaliHead'&&!o.dead)o.timer=1;
+        }else if(world.kaliPunish===1)spawn('ball',h.x,h.y);
+        else{world.flags.dark=true;spawnGhost();}
+        world.kaliPunish++;
+        for(let i=0;i<kind.length;i++)if(kind[i]===KIND.sacAltarLeft||kind[i]===KIND.sacAltarRight)setKind(i%cols,(i/cols)|0,KIND.empty);
+    }
+    function favorGift(o,right){
+        const favor=world.favor;
+        if(favor>=32){
+            if(world.kaliGift>=3){
+                if(favor>=32+(world.kaliGift-2)*16){world.kaliGift++;h.hp=Math.min(99,h.hp+4+roll(5));}
+            }else if(world.bombs<80){world.kaliGift=3;world.bombs=99;}
+            else{world.kaliGift++;h.hp=Math.min(99,h.hp+4+roll(5));}
+        }else if(favor>=16&&world.kaliGift<2){
+            world.kaliGift=2;spawnLoot('kapala',right,o.y-8);
+        }else if(favor>=8&&world.kaliGift<1){
+            world.kaliGift=1;
+            const gifts=['capePickup','gloves','spectacles','mitt','springShoes','spikeShoes','paste','compass'];
+            const start=roll(8);
+            const type=Array.from({length:8},(_,i)=>gifts[(start+i)&7]).find(k=>!world.equipment[k]&&(k!=='capePickup'||!world.equipment.jetpack));
+            spawnLoot(type||(world.equipment.jetpack?'bombBox':'jetpack'),right,o.y-8);
+        }
+    }
+    function sacrifice(o){
+        if(o.dead||o.category!=='creature')return;
+        const damsel=o.type==='damsel';
+        if(damsel?o.status!==2&&o.status!==99:o.status<98)return;
+        if(o.held||o.vx||o.vy){o.sacCount=20;return;}
+        const x=o.x+(damsel?0:8),y=o.y+(damsel?8:16),c=x>>4,r=y>>4,k=kind[r*cols+c];
+        if(k!==KIND.sacAltarLeft&&k!==KIND.sacAltarRight)return;
+        o.sacCount??=20;if(o.sacCount>0){o.sacCount--;return;}
+        // The source's damsel branch compares status 98 inside its 2/99 gate,
+        // so both eligible damsel statuses award 8, while enemies use half for dead.
+        if(world.favor>-8)world.favor+=damsel?8:(o.type==='shopkeeper'?12:o.type==='caveman'?2:1)*(o.status===98?1:0.5);
+        world.stats.sacrifices++;message('Kali accepts the sacrifice',200);
+        favorGift(o,(k===KIND.sacAltarLeft?c+1:c)*16);remove(o);
+    }
+    function rescueDamsel(o){
+        if(o.dead||o.hp<=0||o.status===4||!world.exit)return false;
+        if(world.held===o)world.held=null;
+        o.held=false;o.x=world.exit.x;o.y=world.exit.y;o.vx=o.vy=0;o.status=4;o.counter=16;
+        world.rescued++;world.stats.damselsSaved++;return true;
+    }
+    function roomAt(x,y){
+        const c=clamp(((x-16)/160)|0,0,3),r=clamp(((y-16)/128)|0,0,3);
+        return r*4+c;
+    }
+    function shopAt(x,y){const i=roomAt(x,y),p=world.path[i>>2]?.[i&3];return p===4||p===5;}
+    function sameShop(a,b){return shopAt(a.x,a.y)&&roomAt(a.x,a.y)===roomAt(b.x,b.y);}
     function nearestKeeper(o){
         return objects.filter(p=>p.type==='shopkeeper'&&!p.dead&&!p.deadBody)
             .sort((a,b)=>Math.abs(a.x-o.x)+Math.abs(a.y-o.y)-Math.abs(b.x-o.x)-Math.abs(b.y-o.y))[0];
@@ -324,14 +528,24 @@ function createWorld(level=1,seed=1,options={}){
         const keeper=o.type==='shopkeeper'?o:nearestKeeper(o);
         if(keeper&&!keeper.angered&&!keeper.deadBody){
             keeper.status=2;keeper.angered=true;world.thiefLevel+=world.thiefLevel?3:2;
+            message('Shopkeeper angry!',80);
+            // oShopkeeper ATTACK clears stock across the level (including other shops).
             for(const p of objects){p.cost=0;p.forSale=false;}
         }
     }
     function acquire(o){
+        if(o.type==='damsel'&&o.cost>0)world.stats.damselsBought=(world.stats.damselsBought||0)+1;
         o.cost=0;o.forSale=false;
         if(supplies[o.type]){const [name,n]=supplies[o.type];world[name]=Math.min(99,world[name]+n);remove(o);}
-        else if(['gloves','mitt','springShoes','spectacles','compass','spikeShoes','jetpack','capePickup','paraPickup','paste'].includes(o.type)){
-            world.equipment[o.type]=true;remove(o);
+        else if(gearTypes.has(o.type)){
+            const replaced=o.type==='jetpack'?'capePickup':o.type==='capePickup'?'jetpack':null;
+            if(replaced&&world.equipment[replaced]){
+                world.equipment[replaced]=false;spawnLoot(replaced,h.x,h.y,0,-1);
+                h.capeOpen=false;h.jetpackFuel=0;
+            }
+            world.equipment[o.type]=true;
+            if(o.type==='jetpack'&&H.ground(h))h.jetpackFuel=50;
+            message('Got '+o.type.replace(/([A-Z])/g,' $1').toLowerCase());remove(o);
         }
     }
     function pay(){
@@ -339,19 +553,21 @@ function createWorld(level=1,seed=1,options={}){
         const keeper=nearestKeeper(h);if(!keeper)return false;
         if(world.held?.cost){
             const o=world.held;
-            if(o.cost>world.money)drop(0,0);
-            else{world.money-=o.cost;acquire(o);}
+            if(o.cost>world.money){message('Not enough money',80);drop(0,0);}
+            else{world.money-=o.cost;world.stats.itemsBought++;acquire(o);}
             return true;
         }
         if(keeper.style===6){
             const bet=1000+level*500;
-            if(!world.bet&&world.money>=bet){world.money-=bet;world.bet=bet;}
+            if(!world.bet&&world.money>=bet){world.money-=bet;world.bet=bet;world.stats.diceGamesPlayed++;message('Bet $'+bet+' — roll both dice',200);}
+            else message(world.bet?'Roll both dice first':'Need $'+bet+' to bet',200);
             return true;
         }
         if(keeper.style===7){
-            const damsel=objects.find(o=>o.type==='damsel'&&o.forSale&&!o.held&&near(o,h,16));
+            const damsel=objects.find(o=>o.type==='damsel'&&o.forSale&&!o.held&&C.closeBox(o,h,16));
             if(damsel&&world.money>=kissPrice()){
-                world.money-=kissPrice();h.hp=Math.min(99,h.hp+1);damsel.status=6;damsel.counter=20;
+                world.money-=kissPrice();h.hp=Math.min(99,h.hp+1);damsel.status=6;damsel.counter=20;world.stats.kissesBought++;
+                message('Kiss bought',200);
             }
             return true;
         }
@@ -360,37 +576,86 @@ function createWorld(level=1,seed=1,options={}){
     function shopRules(){
         for(const o of objects){
             if(o.dead)continue;
-            if((o.cost||o.type==='dice')&&!shopAt(o.x,o.y)){
-                const unpaid=o.cost;anger(o);if(unpaid)acquire(o);
+            if(o.cost&&(world.thiefLevel||world.murderer||!nearestKeeper(o))){o.cost=0;o.forSale=false;}
+            if((o.cost&&(o.forSale||o.held)||o.type==='dice')&&!shopAt(o.held?h.x:o.x,o.held?h.y:o.y)){
+                if(o.cost){world.stats.itemsStolen++;if(o.held)acquire(o);else{o.cost=0;o.forSale=false;}}
+                anger(o);
             }
             if(o.type==='bomb'&&o.fuse!==undefined&&shopAt(o.x,o.y)){
                 const keeper=nearestKeeper(o);if(keeper&&C.closeBox(o,keeper,96))anger(o);
             }
         }
-        if(world.bet){
+        if(world.bet&&objects.some(o=>o.type==='shopkeeper'&&o.style===6&&o.status===0&&!o.dead&&!o.deadBody)){
             const dice=objects.filter(o=>o.type==='dice'&&!o.dead);
             if(dice.length===2&&dice.every(o=>o.rolled)){
                 const total=dice[0].die+dice[1].die;
-                if(total>7)world.money+=world.bet*2;
+                if(total>7){collectMoney(world.bet*2);world.stats.diceGamesWon++;message('Rolled '+total+' — won!',200);}
                 else if(total===7){
+                    world.stats.diceGamesWon++;message('Rolled seven — prize won!',200);
                     const prize=objects.find(o=>o.prize&&!o.dead);
-                    if(prize){prize.prize=false;prize.cost=0;prize.forSale=false;
-                        spawn(['jetpack','mattock','shotgun','bombBox'][roll(4)],prize.x,prize.y,{prize:true,cost:5000,forSale:true});}
-                }
+                    if(prize){
+                        const type=highEndOdds.find(([n])=>roll(n)===0)?.[1]||'bombBox';
+                        spawn(type,prize.x,prize.y,{prize:true,cost:prices[type],forSale:false});
+                        prize.x+=h.x<prize.x?-32:32;prize.prize=false;prize.cost=0;prize.forSale=false;
+                    }
+                }else{world.stats.diceGamesLost++;message('Rolled '+total+' — lost',200);}
                 world.bet=0;dice.forEach(o=>{o.rolled=false;});
             }
         }
     }
+    function moveBoulder(o){
+        // oBoulder: step and oSolid collision. Breakable walls are crushed only
+        // by horizontal rolling speed >= 1; the boulder is never a push block.
+        const dx=H.math.clockPixels(o.vx,world.time),dy=H.math.clockPixels(o.vy,world.time),d=Math.sign(dx);
+        let b=bounds(o);
+        if(d&&Math.abs(o.vx)>=F(1)){
+            const sweep={x:d>0?b.x+b.w:b.x+dx,y:b.y,w:Math.abs(dx),h:b.h};
+            for(const hit of [...map.rects(sweep.x,sweep.y,sweep.w,sweep.h,SOLID,o.solidRect)]){
+                if(hit.y>o.y+13)continue;
+                if(hit.movable)remove(hit);
+                else if(hit.c!==undefined&&(hit.flags&BREAKABLE))breakCell(hit.c,hit.r);
+                else continue;
+                o.vx-=F(0.1)*d;if(Math.abs(o.vx)<F(1))o.vx=0;
+            }
+        }
+        const free=H.gap(map,b.x,b.y,b.w,b.h,'x',dx,SOLID,o.solidRect).distance;
+        o.x+=d*free;if(free<Math.abs(dx))o.vx=-H.math.mul(o.vx,0.5);
+        b=bounds(o);
+        const vertical=H.gap(map,b.x,b.y,b.w,b.h,'y',dy,SOLID,o.solidRect).distance;
+        o.y+=Math.sign(dy)*vertical;
+        b=bounds(o);
+        o.vy=Math.min(F(8),o.vy+F(0.6));
+        if(map.hit(b.x,b.y-1,b.w,1,SOLID,o.solidRect)&&o.vy<0)o.vy=-H.math.mul(o.vy,0.8);
+        if(map.hit(b.x,b.y+b.h,b.w,1,SOLID,o.solidRect)){
+            o.vy=o.vy>F(3)?-H.math.mul(o.vy,0.3):0;
+            o.vx=Math.round(o.vx*0.99);
+            if(!o.bounced&&!o.vx){o.vx=F(h.x<o.x?-4.5:4.5);o.bounced=true;}
+            if(Math.abs(o.vx)<F(0.5))o.vx=0;
+        }
+        o.solidRect.x=b.x;o.solidRect.y=b.y;
+        if(!h.dead&&overlaps({x:h.x,y:h.y,w:1,h:1},b)){h.invincible=0;H.hurt(h,99,0,-3,100);}
+    }
     function stepObject(o){
         if(o.dead)return;
         o.age++;if(o.safe>0)o.safe--;
+        if(o.collectDelay>0)o.collectDelay--;
+        if(o.buried){if(map.point(o.x,o.y))return;o.buried=false;}
+        if(o.type==='bomb'&&o.attachedId){
+            const target=objects.find(p=>p.id===o.attachedId&&!p.dead);
+            if(target){o.x=target.x+o.attachX;o.y=target.y+o.attachY;}
+            else o.attachedId=0;
+        }
         if(o.type==='explosion'){blast(o);return;}
-        if(o.type==='bomb'&&o.fuse!==undefined&&--o.fuse<=0){detonate(o);return;}
+        if((o.type==='bomb'||o.type==='arrow')&&o.fuse!==undefined&&--o.fuse<=0){detonate(o);return;}
         if(C.has(o.type)){C.step(o,world);return;}
         if(o.held){
             o.x=h.x+h.facing*4;o.y=h.y+(o.heavy?0:2)+(h.state===H.STATE.DUCKING?2:0);o.vx=o.vy=0;return;
         }
-        if(o.type==='giantTikiHead'&&o.timer!==undefined&&--o.timer===0){spawn('boulder',o.x,o.y);return;}
+        if(o.type==='giantTikiHead'&&o.timer>0&&--o.timer===0){spawn('boulder',o.x,o.y);return;}
+        if(o.type==='kaliHead'&&o.timer>0&&--o.timer===0){
+            for(let i=0;i<6;i++)spawn('spider',o.x,o.y,{vx:F(roll(4)-roll(4)),vy:F(-1-roll(3))});
+            return;
+        }
         if(o.type==='arrowTrap'){arrowTrap(o);return;}
         if(o.type==='ropeEnd'){
             o.y+=8;
@@ -399,7 +664,9 @@ function createWorld(level=1,seed=1,options={}){
             map.ropes.push({x:o.x-2,y:o.y-4,w:4,h:8,object:rope});
             return;
         }
+        if(o.type==='boulder'){moveBoulder(o);return;}
         if(o.static||(!awake(o)&&o.type!=='ropeThrow'))return;
+        if(o.type==='bomb'&&o.attachedId)return;
         if(o.type==='ropeThrow'){
             moveItem(o);
             if(o.vy>=0)deployRope(o);
@@ -410,73 +677,137 @@ function createWorld(level=1,seed=1,options={}){
             o.y+=fall;o.vy=fall?Math.min(F(8),o.vy+F(0.6)):0;
             return;
         }
-        if(o.type==='boulder'){
-            const b=bounds(o),d=Math.sign(o.vx);
-            if(d)for(let r=b.y>>4;r<=(b.y+b.h-1)>>4;r++){
-                const c=(o.x+d*16+pixels(o.vx))>>4;
-                breakCell(c,r);
-            }
-            const c=moveItem(o,0.3,0.99);
-            if(c.ground&&!o.bounced){o.vx=F(h.x<o.x?-4.5:4.5);o.bounced=true;}
-            if(near(o,h,20,20)&&Math.abs(o.vx)>F(1)){h.invincible=0;H.hurt(h,99,0,-3,100);}
+        const speed=Math.max(Math.abs(o.vx),Math.abs(o.vy));
+        const contact=moveItem(o,o.value?0:0.5);
+        if(o.type==='ball'){
+            if(!contact.ground||Math.abs(h.x-o.x)>=24){
+                if(Math.abs(o.x-h.x)>=24){
+                    const d=Math.sign(h.x-o.x);
+                    if(Math.sign(h.vx)===d&&o.y>=h.y)o.vx=h.vx;
+                    else if(Math.sign(o.vx)===-d)o.vx=-H.math.mul(o.vx,0.5);
+                    else if(!o.vx)o.vx=F(d*2);
+                }
+                if(o.y-h.y>=24)o.vy=0;
+            }else o.vx=0;
+            o.gravity=F(1);return;
+        }
+        if(o.type==='blood'){
+            if(world.equipment.kapala&&o.age>=5&&near(o,h,8,8)){
+                if(++world.bloodLevel>8){world.bloodLevel=0;h.hp=Math.min(99,h.hp+1);}
+                remove(o);
+            }else if(o.age>=40||o.vy>F(6))remove(o);
             return;
         }
-        const speed=Math.max(Math.abs(o.vx),Math.abs(o.vy));
-        const contact=moveItem(o);
+        if(o.type==='goldIdol'){
+            if(!contact.ground&&o.trigger){o.trigger=false;world.stats.idolsGrabbed++;}
+            const keeper=nearestKeeper(o);
+            if(kind[((o.y+4)>>4)*cols+(o.x>>4)]===KIND.shopSmooth&&keeper?.status===0&&Math.abs(o.x-keeper.x)<80&&!world.thiefLevel&&!world.murderer){
+                collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);message('Idol sold',100);return;
+            }
+        }
+        if(o.type==='bomb'&&o.sticky&&o.fuse!==undefined){
+            // oItem:166–203,270–306; oBomb end step follows the attached enemy.
+            if(contact.side||contact.top||contact.ground)o.vx=o.vy=0;
+            if(speed>F(2)){
+                const target=objects.find(p=>!p.dead&&p.category==='creature'&&overlaps(bounds(o),bounds(p)));
+                if(target){o.attachedId=target.id;o.attachX=o.x-target.x;o.attachY=o.y-target.y;o.vx=o.vy=0;}
+            }
+            return;
+        }
         if(o.type==='dice'){
-            if(Math.abs(o.vx)>F(1)||Math.abs(o.vy)>F(1)){o.die=1+roll(6);if(world.bet)o.rolling=true;}
+            if(Math.abs(o.vx)>F(2)||Math.abs(o.vy)>F(2)){o.die=1+roll(6);if(world.bet)o.rolling=true;}
             if(o.rolling&&!o.vy&&contact.ground){if(o.rolled)anger(o);o.rolled=true;o.rolling=false;}
         }
         if(speed>F(2)&&!o.dead&&!o.held){
             for(const p of objects)if(p!==o&&!p.dead&&C.has(p.type)&&p.category==='creature'&&overlaps(bounds(o),bounds(p))){
-                C.hit(p,world,1,'projectile',o.x);o.vx=Math.round(o.vx*0.3);break;
+                C.hit(p,world,1,'projectile',o.x);o.vx=Math.round(o.vx*0.3);
+                if(o.type==='arrow'){if(o.fuse!==undefined)detonate(o);else remove(o);return;}
+                break;
             }
         }
         if(o.type==='jar'&&speed>F(3)&&(contact.side||contact.top||contact.ground))breakJar(o);
         if(o.type==='arrow'&&contact.side&&speed>F(6)){o.vx=o.vy=0;o.stuck=true;o.static=true;}
-        if(collectible(o)&&near(o,h,9,10)&&!h.dead){
-            if(o.value)world.money+=o.value*(((level-1)>>2)+1);
-            else{const [name,n]=supplies[o.type];world[name]=Math.min(99,world[name]+n);}
-            remove(o);
+        if(o.type==='arrow'&&world.held?.type==='bow'&&!o.stuck&&Math.abs(o.vx)<256&&Math.abs(o.vy)<256&&near(o,h,8,8)&&!h.dead&&!h.stunned){
+            world.arrows++;remove(o);return;
         }
         if(!o.safe&&near(o,h,9,8)&&((o.type==='arrow'&&speed>F(3))||(o.type==='rock'&&speed>F(4)))){
+            if(o.type==='rock'&&world.equipment.mitt&&!world.held&&!h.dead&&!h.stunned){world.held=o;o.held=true;o.vx=o.vy=0;return;}
             H.hurt(h,2,pixels(o.vx),-4,20);if(o.type==='arrow')remove(o);
+        }
+    }
+    function collectItems(){
+        if(h.dead||h.stunned)return;
+        const areaBox={x:h.x-8,y:h.y-8,w:17,h:17};
+        const candidates=objects.filter(o=>!o.dead&&!o.held&&collectible(o)&&!map.point(o.x,o.y)&&overlaps(bounds(o),areaBox));
+        const gems=candidates.filter(o=>o.value).sort((a,b)=>(a.x-h.x)**2+(a.y-h.y)**2-(b.x-h.x)**2-(b.y-h.y)**2);
+        const gem=gems[0];
+        if(gem&&!gem.collectDelay){collectMoney(gem.value+Math.ceil(gem.value/4)*area,gem.type);remove(gem);}
+        for(const type of Object.keys(supplies)){
+            const o=candidates.find(p=>p.type===type);
+            if(o){const [name,n]=supplies[type];world[name]=Math.min(99,world[name]+n);remove(o);}
         }
     }
     world.step=function(pad=0){
         const pressed=pad&~previousPad;previousPad=pad;
         if(pressed&START)world.paused=!world.paused;
         if(world.paused||world.exited)return world;
-        world.time++;world.changes.length=0;
+        world.time++;world.changes.length=0;if(world.messageTimer>0)world.messageTimer--;
+        if(world.weaponCooldown>0)world.weaponCooldown--;
         if(level>1&&!h.dead&&!world.equipment.crown){
             if(world.time>3600)world.ghostWarning=true;
-            if(world.time>4500&&!world.ghostExists){
-                spawn('ghost',h.x>cols*8?world.viewX+328:world.viewX-32,world.viewY+120);world.ghostExists=true;
-            }
+            if(world.time>4500)spawnGhost();
         }
         let motion=pad;
         if(pad&SELECT)motion&=~(A|B);
-        H.step(h,map,motion);camera();
+        H.step(h,map,motion,world.equipment,objects.find(o=>!o.dead&&o.type==='ball'));camera();
         if((h.stunned||h.dead||h.state===H.STATE.DUCKTOHANG)&&world.held)drop(h.facing*256,F(-4));
-        attack(pad,pressed);whip();
+        attack(pad,pressed);advanceBow(pad);whip();creditMoney();
         for(const o of objects.slice())stepObject(o);
+        collectItems();
+        for(const o of objects)if(!o.dead&&!o.held&&(o.status===98||o.type==='damsel'&&o.status===2)&&Math.max(Math.abs(o.vx),Math.abs(o.vy))>F(2)){
+            const target=objects.find(p=>p!==o&&!p.dead&&p.category==='creature'&&p.status<98&&overlaps(bounds(o),bounds(p)));
+            if(target){C.hit(target,world,1,'projectile',o.x);o.vx=H.math.mul(o.vx,0.3);}
+        }
+        for(const o of objects.slice())sacrifice(o);
+        if(world.held?.type==='key'){
+            const chest=objects.find(o=>!o.dead&&o.type==='lockedChest'&&overlaps(bounds(world.held),bounds(o)));
+            if(chest)unlockChest(chest);
+        }
+        for(const o of objects)if(o.attachedId){
+            const target=objects.find(p=>p.id===o.attachedId&&!p.dead);
+            if(target){o.x=target.x+o.attachX;o.y=target.y+o.attachY;}
+        }
         shopRules();
+        // Unsupported altars invoke their destruction event.
+        for(let i=0;i<kind.length;i++)if((kind[i]===KIND.sacAltarLeft||kind[i]===KIND.sacAltarRight)&&!(kindFlags[kind[i+cols]]&SOLID)){defileAltar();break;}
         for(let i=0;i<kind.length;i++)if(kind[i]===KIND.web&&!(map.cellFlags[i]&WEB))setKind(i%cols,(i/cols)|0,KIND.empty);
         if(!h.dead&&h.vy>0&&(h.fallTimer>4||h.stunned)&&map.hit(h.x-4,h.y-4,8,12,LETHAL)){
             h.invincible=0;H.hurt(h,99,0,0,100);
         }
-        if(!h.dead&&(pressed&UP)&&world.exit&&near(h,world.exit,8,10)){
-            if(world.held?.type==='goldIdol'){world.money+=5000;remove(world.held);}
-            if(world.held?.type==='damsel'&&world.held.hp>0){world.rescued++;remove(world.held);}
-            h.hp=Math.min(99,h.hp+world.rescued);
-            world.exited=true;
+        if(!h.dead&&map.point(h.x,h.y)){h.invincible=0;H.hurt(h,99,0,-3,100);}
+        if(!h.dead&&world.exit&&near(h,world.exit,8,8)){
+            const held=world.held;
+            if(held?.type==='goldIdol'){collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(held);}
+            else if(held?.type==='damsel'&&held.hp>0)rescueDamsel(held);
+            if((pad&UP)&&H.ground(h)&&!h.stunned&&!h.whipping){
+                if(world.held){
+                    const item=world.held;
+                    if(item.type==='bomb'&&item.fuse===undefined){world.bombs=Math.min(99,world.bombs+1);remove(item);}
+                    else if(!item.heavy&&['rock','jar','skull','arrow','machete','mattock','pistol','webCannon','teleporter','shotgun','bow','key','mattockHead','flare'].includes(item.type)){
+                        world.carried=item.type;remove(item);
+                    }else drop(0,0);
+                }
+                creditMoney(true);h.hp=Math.min(99,h.hp+world.rescued);
+                if(world.thiefLevel>0)world.thiefLevel--;
+                h.x=world.exit.x;h.y=world.exit.y;world.exited=true;world.state=progressState();
+            }
         }
         for(let i=objects.length-1;i>=0;i--)if(objects[i].dead)objects.splice(i,1);
         map.blocks=map.blocks.filter(o=>!o.dead);map.ropes=map.ropes.filter(o=>!o.object?.dead);
         return world;
     };
     Object.assign(world,{spawn,setKind,breakCell,detonate,openChest,openCrate,breakJar,drop,camera,
-        remove,damage,anger,shopAt,pay});
+        remove,damage,anger,shopAt,sameShop,pay,acquire,collectMoney,blood,rescueDamsel,progressState});
     camera();
     return world;
 }

@@ -14,8 +14,12 @@ function checksum(w){
         }
     };
     record(w.hero);for(const k of w.kind)add(k);
+    for(const k of w.goldCells)add(k);
+    record(w.equipment);record(w.stats);
     for(const o of w.objects)record(o);
-    for(const n of [w.time,w.bombs,w.ropes,w.money,w.thiefLevel,w.bet,w.rescued,w.exited,w.paused])add(n);
+    for(const n of [w.time,w.bombs,w.ropes,w.money,w.thiefLevel,w.bet,w.rescued,w.exited,w.paused,
+        w.pendingMoney,w.collectCounter,w.xmoney,w.favor*2,w.kaliGift,w.kaliPunish,w.bloodLevel,
+        w.arrows,w.weaponCooldown,w.bowArmed,w.bowStrength,w.bombArrowFuse])add(n);
     return hash.toString(16).padStart(8,'0');
 }
 function controller(generate){

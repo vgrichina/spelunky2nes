@@ -24,13 +24,18 @@ const extraSprites=[
     'sShopRunLeft','sShopThrowL','sShopStunL','sShopDieL','sShotgunRight','sShotgunLeft',
     'sDamselRunL','sDamselStunL','sDamselDieL','sDamselYellL','sDamselKissL','sDamselExit2',
     'sDamselHoldL','sGhostRight','sGhostLeft','sGhostDisappear','sWebBall','sBullet',
-    'sDice1','sDice2','sDice3','sDice4','sDice5','sDice6','sCaveBG'
+    'sDice1','sDice2','sDice3','sDice4','sDice5','sDice6','sCaveBG',
+    'sStickyBombIcon','sCompassDown','sCompassLeft','sCompassRight','sCompassLL','sCompassLR',
+    'sCapeRight','sCapeLeft','sCapeUR','sCapeUL','sCapeDR','sCapeDL','sCapeBack',
+    'sJetpackRight','sJetpackLeft','sJetpackBack','sParaOpen','sParachute','sRedArrowDown',
+    'sKaliHead1','sKaliHead2','sKaliHead3','sChain','sMachetePreL','sMachetePreR',
+    'sMattockPreL','sMattockPreR','sMattockHitL','sMattockHitR','sSlashLeft','sSlashRight'
 ];
 const manualSprites={
     pushBlock:'sBlock',ropeThrow:'sRopeEnd',ropeEnd:'sRopeEnd',arrow:'sArrowRight',
     explosion:'sExplosion',bullet:'sBullet',webBall:'sWebBall',ghost:'sGhostRight'
 };
-function makeView(meta,objectSprites,lookNames,backgrounds){
+function makeView(meta,objectSprites,lookNames,backgrounds,lighting={}){
     const has=name=>!!meta[name];
     function heroImage(h){
         if(h.dead)return 'sDieL';
@@ -61,6 +66,7 @@ function makeView(meta,objectSprites,lookNames,backgrounds){
         case 'boulder':return o.vx<0?'sBoulderRotateL':o.vx>0?'sBoulderRotateR':'sBoulder';
         case 'chest':return o.open?'sChestOpen':'sChest';
         case 'giantTikiHead':return o.timer===0?'sGTHHole':'sGiantTikiHead';
+        case 'kaliHead':return o.timer===0?'sGTHHole':'sKaliHead'+(o.extra||1);
         case 'dice':return 'sDice'+(o.die||1);
         default:return manualSprites[o.type]||objectSprites[o.type];
         }
@@ -100,6 +106,8 @@ function makeView(meta,objectSprites,lookNames,backgrounds){
         }
         for(const o of w.objects){
             if(o.dead||o.type==='arrowTrap'||o.type==='sight')continue;
+            if(o.held&&w.hero.whipping&&(o.type==='mattock'||o.type==='machete'))continue;
+            if(o.buried&&!w.equipment.spectacles&&!(o.value&&w.equipment.udjatEye))continue;
             const name=objectImage(o);
             const n=meta[name]?.n||1;
             let frame=o.type==='explosion'?o.frame:
@@ -108,8 +116,11 @@ function makeView(meta,objectSprites,lookNames,backgrounds){
                 Math.floor(o.age/3);
             const flip=['snake','caveman','skeleton','shopkeeper','damsel'].includes(o.type)&&o.facing>0;
             sprite(name,o.x-dx,o.y-dy,frame,flip,meta[name]?.ox===0&&meta[name]?.oy===0);
+            if(o.type==='ball')for(let i=1;i<=4;i++)sprite('sChain',Math.round(o.x+(w.hero.x-o.x)*i/4)-dx,Math.round(o.y+(w.hero.y-o.y)*i/4)-dy);
             if(o.type==='shopkeeper'&&o.hasGun&&o.status>0&&o.status!==5&&o.status<98)
                 sprite(o.facing<0?'sShotgunLeft':'sShotgunRight',o.x+8-dx,o.y+10-dy);
+            if(o.cost&&!o.prize&&!o.held)text(o.x-dx-12,o.y-dy-10,'$'+o.cost,'#ffe090');
+            if(o.type==='dice'&&w.bet&&!o.rolled)sprite('sRedArrowDown',o.x-dx,o.y-dy-12);
             if(debug){
                 const b=bounds(o);
                 rect(b.x-dx,b.y-dy,b.w,b.h,o.category==='creature'?'#ff9955':'#79ccff',true);
@@ -117,13 +128,26 @@ function makeView(meta,objectSprites,lookNames,backgrounds){
             }
         }
         const h=w.hero,name=heroImage(h);
-        const frame=h.whipping?11-h.whipTimer:h.state===STATE.DUCKTOHANG?Math.floor((12-h.duckFrames)*0.8):
+        const frame=h.whipping?(w.attackType==='mattock'?Math.floor((55-h.whipTimer)/5):11-h.whipTimer):h.state===STATE.DUCKTOHANG?Math.floor((12-h.duckFrames)*0.8):
             Math.floor(w.time*(h.state===STATE.RUNNING?Math.max(0.2,Math.abs(h.vx)/256*0.1):0.4));
+        if(w.equipment.capePickup){
+            const cape=h.state===STATE.CLIMBING?'sCapeBack':h.facing>0?
+                h.capeOpen?'sCapeUR':h.vx?'sCapeRight':'sCapeDR':
+                h.capeOpen?'sCapeUL':h.vx?'sCapeLeft':'sCapeDL';
+            sprite(cape,h.x-h.facing*4-dx,h.y-2-dy);
+        }
+        if(w.equipment.jetpack)sprite(h.state===STATE.CLIMBING?'sJetpackBack':h.facing>0?'sJetpackRight':'sJetpackLeft',h.x-dx,h.y-dy);
+        if(h.parachuteOpen)sprite('sParachute',h.x-8-dx,h.y-16-dy,0,false,true);
         if(!h.invincible||w.time%4<2||debug)sprite(name,h.x-dx,h.y-dy,frame,h.facing>0);
         if(h.whipping){
             const side=frame<2?-h.facing:frame>4?h.facing:0;
-            if(side)sprite(frame<2?(h.facing>0?'sWhipPreR':'sWhipPreL'):
-                (side>0?'sWhipRight':'sWhipLeft'),h.x+side*16-dx,h.y-dy);
+            if(side){
+                const rear=h.facing>0?'R':'L',front=side>0?'R':'L';
+                const weapon=w.attackType==='mattock'?(frame<2?'sMattockPre'+rear:'sMattockHit'+front):
+                    w.attackType==='machete'?(frame<2?'sMachetePre'+rear:side>0?'sSlashRight':'sSlashLeft'):
+                    frame<2?'sWhipPre'+rear:side>0?'sWhipRight':'sWhipLeft';
+                sprite(weapon,h.x+side*16-dx,h.y-dy);
+            }
         }
         if(debug){
             const b=bounds(h);
@@ -131,21 +155,40 @@ function makeView(meta,objectSprites,lookNames,backgrounds){
             text(b.x-dx,b.y-dy-2,'H '+h.state,'#66ff99');
         }
         if(w.flags.dark&&!debug){
-            // NES-cell light boundary, centred on the player.
-            for(let y=24;y<231;y+=8)for(let x=0;x<256;x+=8){
-                const xx=x+4+dx-h.x,yy=y+4+dy-h.y;
-                if(xx*xx+yy*yy>48*48)rect(x,y,8,8,'#000000');
+            // Same world-cell centres and three additional light sources as the NES light test.
+            const hb=bounds(h),sources=[];
+            for(const o of w.objects){
+                const rule=lighting['o'+o.type[0].toUpperCase()+o.type.slice(1)];
+                if(!o.dead&&!o.buried&&rule){
+                    const b=bounds(o),distance=Math.hypot(Math.max(0,b.x-hb.x-hb.w+1,hb.x-b.x-b.w+1),Math.max(0,b.y-hb.y-hb.h+1,hb.y-b.y-b.h+1));
+                    sources.push({x:o.x+rule.dx,y:o.y+rule.dy,radius:rule.radius,distance:rule.distancePenalty===null?Infinity:distance+rule.distancePenalty});
+                }
+            }
+            sources.sort((a,b)=>(a.x-h.x)**2+(a.y-h.y)**2-(b.x-h.x)**2-(b.y-h.y)**2);
+            const distance=Math.min(160,...sources.map(s=>s.distance));
+            const radius=w.equipment.crown?96:w.time===0?32:96-64*Math.min(0.9,distance/160);
+            const circles=[{x:h.x,y:h.y,radius},...sources.slice(0,3)];
+            for(let y=(w.displayY>>3)<<3;y<w.displayY+207;y+=8)for(let x=(dx>>3)<<3;x<dx+256;x+=8){
+                if(!circles.some(s=>(x+4-s.x)**2+(y+4-s.y)**2<=s.radius**2))rect(x-dx,y-dy,8,8,'#000000');
             }
         }
+        if(w.equipment.compass&&w.exit){
+            const x=w.exit.x-dx,y=w.exit.y-dy;
+            if(y>=231)sprite(x<0?'sCompassLL':x>=240?'sCompassLR':'sCompassDown',Math.max(0,Math.min(240,x)),214,0,false,true);
+            else if(x<0||x>=240)sprite(x<0?'sCompassLeft':'sCompassRight',x<0?0:240,Math.max(24,y),0,false,true);
+        }
+        if(w.messageTimer>0){rect(4,215,248,15,'#161118');text(8,226,w.message,'#ffe090');}
         ops.push({type:'unclip'});
         sprite('sHeart',6,8,0,false,true);text(24,20,Math.max(0,h.hp));
-        sprite('sBombIcon',44,8,0,false,true);text(63,20,w.bombs,w.mode===1?'#ffd45f':'#ffffff');
+        sprite(w.equipment.paste?'sStickyBombIcon':'sBombIcon',44,8,0,false,true);text(63,20,w.bombs,w.mode===1?'#ffd45f':'#ffffff');
         sprite('sRopeIcon',83,8,0,false,true);text(102,20,w.ropes,w.mode===2?'#ffd45f':'#ffffff');
         text(122,20,'$'+w.money,'#ffe090');text(225,20,'L'+w.level);
+        if(w.pendingMoney)text(122,9,'+'+w.pendingMoney,'#ffe090');
         if(w.ghostWarning)text(176,20,'GHOST','#ff9980');
         if(w.paused||w.exited||h.dead){
             rect(35,105,186,28,'#161118');
             text(58,122,w.exited?'EXIT REACHED':h.dead?'GAME OVER':'PAUSED','#ffe090');
+            if(w.exited||h.dead)text(44,131,'$'+w.score.money+'  K '+w.score.kills+'  Saved '+w.score.damsels);
         }
         return ops;
     };

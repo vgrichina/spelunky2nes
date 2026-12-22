@@ -166,3 +166,11 @@ Ordinary whip only pops vy=-2 (no HP), hit10. Machete uses weapon damage with sa
 
 Whip event empty; no normal way to kill. Cycles: direction table as for bat, no terrain probes, no sleeping. Keep fractional position residual to preserve slow diagonal pursuit.
 
+
+## H7 runtime changes
+
+The world uses `collectMoney(amount, statName)` for scarabs and dice payout, a 20-step collection delay (capped at 100) followed by 100 dollars per step. `rescueDamsel(o)` snaps an eligible damsel to the door, clears the held item and counts the save once. The hero receives transition lives and pending money on exit. `blood(o, count)` emits collectible blood with Kapala equipped. These callbacks and `world.stats` are part of the reference world used by creature tests.
+
+For shop behavior, `sameShop(hero, keeper)` checks the shop room and `anger(o)` advances wanted level and clears stock. Source whip and thrown-item collisions set keeper ATTACK directly without calling `scrShopkeeperAnger`; the source ATTACK event clears prices globally. A shop-wall destruction or actual theft does call anger. Bullets fired by a keeper have `enemyRound` set and bypass ordinary enemies while remaining capable of hurting the hero and damsel. Player bullets sweep the traveled box and use four damage, with 20-step stun for caveman/keeper. A seven pays a prize, moves it 32 pixels toward the hero and generates the replacement from the original ordered high-end set. Larger rolls enter the money collection queue.
+
+H7 sacrifice uses a 20-step stationary timer on either half of the sacrificial altar. Damsel's eligible source states 2 and 99 both earn 8 because the nested source condition checks 98; enemy status 98 earns the full favor and 99 earns half. Shopkeeper contributes 12, caveman 2, default enemy 1. Rewards at 8, 16, 32 and later thresholds and altar destruction curses are performed in world.js. Favour can be a half point. Moving stunned bodies now hit other creatures, and ghosts convert touched big gems to diamonds. See build/hero/CHANGES.md for the port groups and GAPS.md for residual approximations.

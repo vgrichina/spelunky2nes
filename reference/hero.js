@@ -67,7 +67,7 @@ function moveEdges(h,map,dx,dy,down){
     }
 }
 const createHero=(x,y)=>G.createHero(x,y,math);
-const step=(h,m,pad)=>G.playerStep(h,m,pad,math,moveEdges);
+const step=(h,m,pad,equipment,ball)=>G.playerStep(h,m,pad,math,moveEdges,equipment,ball);
 const hurt=(h,amount,dx,dy,stun)=>G.hurt(h,amount,dx,dy,math,stun);
 function fromDouble(h){
     const out={...h};

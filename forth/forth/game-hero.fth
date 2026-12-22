@@ -1,9 +1,11 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ game-hero.fth: what happens around the hero in a step: camera, push blocks, webs, spikes, exit.
+\ game-hero.fth: what happens around the hero in a step: camera, push blocks, webs; the rest is in game-rules.fth.
 \ The rules are those of reference/world.js. Used by game.fth, with game-anim.fth and game-draw.fth.
 HEX
 7AAC CONSTANT HEND     \ column, row of the exit
+7D0E CONSTANT WANTED   \ levels in which shopkeepers wait for a thief; kept from level to level
+7D0F CONSTANT DEFILED  \ altars destroyed so far in this game
 \ --- 7D10-7DFF ---
 7D10 CONSTANT BSTAT    \ push blocks, 32 at most: 1 shown as a sprite, 2 lies on something, 4 its cell must be changed
 7D30 CONSTANT BFALL    \ steps it has been falling, up to 14
@@ -40,6 +42,9 @@ HEX
 7DF4 CONSTANT GRIDMOVED \ a block or web moved: the hero must look at the map again
 7DF5 CONSTANT XSAVE
 7DF6 CONSTANT GMOVE
+7DF8 CONSTANT ALTARCOL \ left half of the sacrificial altar, 0 = none (any more)
+7DF9 CONSTANT ALTARROW
+7DFA CONSTANT ALTARFALL \ halves still to be taken away
 E6 CONSTANT GX         \ zero page of the objects, which this ROM does not have yet
 E8 CONSTANT GY
 FD CONSTANT GI
@@ -631,179 +636,6 @@ none: ldx XSAVE
   sta 0,x
   sta 1,x
   rts
-END-CODE
-
-\ --- spikes and the way out ---
-CODE SPIKES? ( -- f ) \ falls into spikes
-  dex
-  dex
-  lda #0
-  sta 0,x
-  sta 1,x
-  lda H_DEAD
-  bne no
-  lda H_VY+1
-  bmi no
-  ora H_VY
-  beq no
-  lda H_STUN
-  bne look
-  lda H_FALL+1
-  bne look
-  lda H_FALL
-  cmp #5
-  bcc no
-look: lda H_X          \ x-4 .. x+3, y-4 .. y+7
-  sec
-  sbc #4
-  ldy H_X+1
-  bcs a1
-  dey
-a1: jsr PIXEL_CELL
-  sta GX
-  lda H_X
-  clc
-  adc #3
-  ldy H_X+1
-  bcc a2
-  iny
-a2: jsr PIXEL_CELL
-  sta GX+1
-  lda H_Y
-  sec
-  sbc #4
-  ldy H_Y+1
-  bcs a3
-  dey
-a3: jsr PIXEL_CELL
-  sta GY
-  jsr row
-  lda H_Y
-  clc
-  adc #7
-  ldy H_Y+1
-  bcc a4
-  iny
-a4: jsr PIXEL_CELL
-  cmp GY
-  beq no
-  sta GY
-row: lda GX
-  ldy GY
-  jsr CELLFLAGS
-  and #16
-  bne yes
-  lda GX+1
-  cmp GX
-  beq no
-  ldy GY
-  jsr CELLFLAGS
-  and #16
-  beq no
-yes: lda #1
-  sta 0,x
-no: rts
-END-CODE
-CODE IMPALED \ hurt(99) and he lies still
-  lda H_HP
-  sec
-  sbc #99
-  sta H_HP
-  lda H_HP+1
-  sbc #0
-  sta H_HP+1
-  lda #0
-  sta H_VX
-  sta H_VX+1
-  sta H_VY
-  sta H_VY+1
-  sta H_DEAD+1
-  sta H_STUN+1
-  sta H_STIMER+1
-  sta H_INVINCIBLE+1
-  lda #1
-  sta H_DEAD
-  sta H_STUN
-  lda #100
-  sta H_STIMER
-  lda #30
-  sta H_INVINCIBLE
-  rts
-END-CODE
-CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero is not further than GPX
-  sta GX,x
-  lda #0
-  sta GX+1,x
-  .rep 4
-  asl GX,x
-  rol GX+1,x
-  .end
-  lda GX,x
-  ora #8
-  sta GX,x
-  clc                  \ 0 <= hero + GPX - middle <= 2 * GPX
-  lda H_X,x
-  adc GPX
-  sta TEMP
-  lda H_X+1,x
-  adc #0
-  sta GTMP
-  lda TEMP
-  sec
-  sbc GX,x
-  sta TEMP
-  lda GTMP
-  sbc GX+1,x
-  bne no
-  asl GPX
-  lda GPX
-  cmp TEMP
-  rts
-no: clc
-  rts
-END-CODE
-CODE LEAVES? ( -- f ) \ UP in front of the exit; he then stands in its middle
-  dex
-  dex
-  lda #0
-  sta 0,x
-  sta 1,x
-  lda H_DEAD
-  bne no
-  lda IN
-  and NEWDOWN
-  and #8
-  beq no
-  stx XSAVE
-  ldx #0
-  lda #8
-  sta GPX
-  lda HEND
-  jsr EXIT_AXIS
-  bcc no2
-  ldx #2
-  lda #10
-  sta GPX
-  lda HEND+1
-  jsr EXIT_AXIS
-  bcc no2
-  ldx #3
-l: lda GX,x
-  sta H_X,x
-  dex
-  bpl l
-  ldx XSAVE
-  inc 0,x
-  lda #0
-  sta ANIMAT
-  sta ANIMAT+1
-  lda #1
-  sta MODE
-  lda #32              \ 16 pictures, half a picture a step
-  sta MODETIME
-  rts
-no2: ldx XSAVE
-no: rts
 END-CODE
 
 \ --- between steps ---

@@ -10,7 +10,10 @@ const {decodePng,encodePng}=require('../compiler/art-png');
 const root=path.join(__dirname,'..');
 const output=process.argv[2]||path.join(root,'build/play.html');
 const orig=process.argv[3]||path.join(root,'build/orig');
-const looks=JSON.parse(fs.readFileSync(process.argv[4]||path.join(root,'build/art/mines/looks.json')));
+const looksFile=process.argv[4]||path.join(root,'build/art/mines/looks.json');
+const looks=JSON.parse(fs.readFileSync(looksFile));
+const lightFile=path.join(path.dirname(looksFile),'lighting.json');
+const lighting=fs.existsSync(lightFile)?JSON.parse(fs.readFileSync(lightFile)).sources:{};
 const index=JSON.parse(fs.readFileSync(path.join(orig,'index.json')));
 const data=loadData(orig,looks),names=new Set([...View.extraSprites,...Object.values(View.tileSprites),
     ...Object.values(View.heroSprites),...Object.values(View.manualSprites),...Object.keys(looks)]);
@@ -21,7 +24,8 @@ for(const t of things){
     names.add(name);objectSprites[t.object.slice(1).replace(/^./,x=>x.toLowerCase())]=name;
 }
 for(const [type,o] of Object.entries(data.objects)){
-    if(['oBomb','oGoldChunk','oEmerald','oRuby','oSapphire','oSkull','oPaste','oBoulder','oDice'].includes(type)){
+    if(['oBomb','oGoldChunk','oEmerald','oRuby','oSapphire','oSkull','oPaste','oBoulder','oDice',
+        'oUdjatEye','oKapala','oBall','oBlood','oDiamond','oMattockHead','oFlare','oLampItem','oLampRedItem'].includes(type)){
         names.add(o[0]);objectSprites[type.slice(1).replace(/^./,x=>x.toLowerCase())]=o[0];
     }
 }
@@ -57,7 +61,7 @@ function load(name,from=''){
 }
 const gen=load('reference/gen').createGenerator(${JSON.stringify(data)});
 const {controller,checksum}=load('reference/hero-replay');
-const view=load('reference/hero-view').makeView(${JSON.stringify(meta)},${JSON.stringify(objectSprites)},${JSON.stringify(lookNames)},${JSON.stringify(backgrounds)});
+const view=load('reference/hero-view').makeView(${JSON.stringify(meta)},${JSON.stringify(objectSprites)},${JSON.stringify(lookNames)},${JSON.stringify(backgrounds)},${JSON.stringify(lighting)});
 const sources=${JSON.stringify(assets)},images={};
 const $=id=>document.getElementById(id),canvas=$('game'),ctx=canvas.getContext('2d');
 ctx.imageSmoothingEnabled=false;
@@ -113,7 +117,9 @@ function draw(){
  const w=game.world;
  const verify=game.done&&saved?.checksum?' · '+(checksum(w)===saved.checksum?'MATCH':'CHECKSUM MISMATCH'):'';
  $('status').textContent='Step '+game.index+' · '+['whip','bomb','rope'][w.mode]+' · '+checksum(w)+verify+
-   '\\n'+(notice||'Recording')+(debug?'\\nHero '+w.hero.x+','+w.hero.y+'  state '+w.hero.state+'  v '+w.hero.vx+','+w.hero.vy:'');
+   '\\n'+(notice||'Recording')+(w.held?' · Holding '+w.held.type:'')+
+   (Object.values(w.equipment).some(Boolean)?'\\nGear: '+Object.keys(w.equipment).filter(k=>w.equipment[k]).join(', '):'')+
+   (debug?'\\nHero '+w.hero.x+','+w.hero.y+'  state '+w.hero.state+'  v '+w.hero.vx+','+w.hero.vy:'');
 }
 function frame(t){
  if(!last)last=t;
@@ -132,7 +138,7 @@ fs.writeFileSync(output,html);
 
 // Draw the exact image and rectangle operations to a local PNG for inspection,
 // using the same assets and clip as the browser. Browser HUD text is separate.
-const gen=createGenerator(data),control=controller(gen),render=View.makeView(meta,objectSprites,lookNames,backgrounds);
+const gen=createGenerator(data),control=controller(gen),render=View.makeView(meta,objectSprites,lookNames,backgrounds,lighting);
 control.start(1,1);
 const plan=render(control.world,true);
 const img={w:256,h:240,data:Buffer.alloc(256*240*4,255)};

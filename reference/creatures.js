@@ -97,6 +97,12 @@ const hop=(o,w,lo,hi,center=8)=>{
     aim(o,w.hero,center);o.vx=F(2.5)*o.facing;o.vy=-F(lo+w.roll(hi-lo+1));
 };
 function die(o,w){
+    if(o.dead||o.deadBody)return;
+    if(o.type==='damsel'){w.stats.damselsKilled++;w.stats.kills++;}
+    else if(o.type!=='scarab'&&o.type!=='fakeBones'&&o.category==='creature'){
+        w.stats.kills++;const name=o.type==='giantSpiderHang'?'giantSpider':o.type==='spiderHang'?'spider':o.type;
+        w.stats[name+'Kills']=(w.stats[name+'Kills']||0)+1;
+    }
     if(o.type==='caveman'||o.type==='shopkeeper'||o.type==='damsel'){
         o.status=99;
         if(o.deadBody)return;
@@ -124,32 +130,39 @@ function disarm(o,w){
     o.hasGun=false;
 }
 function hit(o,w,amount,source='whip',fromX=w.hero.x){
-    if(o.dead||o.type==='ghost'||o.type==='sight'||o.type==='fakeBones'||o.type==='bullet')return;
-    if(source==='whip'&&o.hit>0)return;
+    if(o.dead||o.type==='ghost'||o.type==='sight'||o.type==='fakeBones'||o.type==='bullet'||o.type==='damsel'&&o.status===4)return;
+    const melee=source==='whip'||source==='machete'||source==='mattock';
+    if(melee&&o.hit>0)return;
     if(o.type==='shopkeeper'){
-        if(source==='whip'){
-            o.hit=10;o.vx=F(fromX<o.x?1:-1);o.vy=-512;o.status=2;w.anger(o);return;
+        if(melee){
+            // oShopkeeper whip events enter ATTACK directly; theft/vandalism uses anger().
+            o.hit=10;o.vx=F(fromX<o.x?1:-1);o.vy=-512;o.status=2;
+            if(source==='machete'){o.hp-=amount;w.blood(o,1);if(o.hp<=0)die(o,w);}return;
         }
-        if(source==='projectile'){o.status=2;w.anger(o);}
-        else{o.status=98;o.counter=5;disarm(o,w);}
+        if(source==='projectile'){if(o.status>=98)return;o.status=2;o.vy=-1536;}
+        else{o.status=98;o.counter=source==='bullet'?20:5;o.vy=F(source==='bullet'?-4:-6);o.vx+=F(fromX<o.x+8?1:-1);disarm(o,w);}
     }else if(o.type==='damsel'){
-        if(source==='whip'){
-            o.hit=10;o.vy=-512;if(o.forSale)w.anger(o);return;
+        if(melee){
+            o.hit=10;if(o.forSale)w.anger(o);
+            if(source==='machete'){o.hp-=amount;w.blood(o,1);if(o.hp<=0)die(o,w);}
+            else o.vy=-512;
+            return;
         }
         o.status=2;o.counter=120;if(o.forSale)w.anger(o);
     }else if(o.type==='caveman'){
-        if(o.status>=98&&source!=='bomb')return;
-        o.status=98;o.counter=200;o.vx=F(fromX<o.x+8?2:-2);o.vy=F(source==='whip'?-3:-6);
-    }else if(giant(o)&&source==='whip'){
+        if(o.status>=98&&source!=='bomb'&&source!=='bullet')return;
+        o.status=98;o.counter=source==='bullet'?20:200;o.vx=F(fromX<o.x+8?2:-2);o.vy=F(melee?-3:source==='bullet'?-4:-6);
+    }else if(giant(o)&&melee){
         if(o.type==='giantSpider')o.hit=10;
     }
     o.hp-=amount;
+    if(amount>0&&!['scarab','skeleton','webBall','bullet'].includes(o.type))w.blood(o,1);
     if(o.hp<=0)die(o,w);
 }
 function touch(o,w){
     const h=w.hero;
     if(o.dead||h.dead||!overlaps(box(o),box(h)))return;
-    if(o.type==='scarab'){w.money+=4000*((w.level-1>>2)+1);w.remove(o);return;}
+    if(o.type==='scarab'){w.collectMoney(4000*((w.level-1>>2)+1),'scarabs');w.remove(o);return;}
     if(o.type==='ghost'){
         if(!h.invincible){H.hurt(h,99,0,0,100);o.status=0;o.counter=30;w.drop(0,-1024);}
         return;
@@ -191,18 +204,25 @@ function step(o,w){
         const [vx,vy]=direction(h.x-o.x-8,h.y-o.y-8);
         o.vx=vx;o.vy=vy;o.rx+=vx;o.ry+=vy;
         const dx=o.rx>>8,dy=o.ry>>8;o.x+=dx;o.y+=dy;o.rx-=dx<<8;o.ry-=dy<<8;
-        aim(o,h);touch(o,w);return;
+        aim(o,h);
+        for(const p of w.objects.slice())if(!p.dead&&['emeraldBig','sapphireBig','rubyBig'].includes(p.type)&&overlaps(box(o),box(p))){
+            w.spawn('diamond',p.x,p.y);w.remove(p);
+        }
+        touch(o,w);return;
     }
     const margin=giant(o)?32:20,far=giant(o)?0:4;
     o.active=o.x>w.viewX-margin&&o.x<w.viewX+320+far&&o.y>w.viewY-margin&&o.y<w.viewY+240+far;
     if(!o.active&&!o.held)return;
+    if(o.type==='damsel'&&o.status===4){if(--o.counter<=0)w.remove(o);return;}
     if(o.type==='sight'){sight(o,w);return;}
     if(o.type==='bullet'||o.type==='webBall'){
+        const before=box(o);
         const c=motion(o,w,o.type==='bullet'?0:F(0.2),o.type==='bullet'?F(10):F(6));
-        if(o.type==='bullet'&&overlaps(box(o),box(h))){H.hurt(h,4,Math.sign(o.vx)*6,-4,20);w.remove(o);}
+        const after=box(o),sweep={x:Math.min(before.x,after.x),y:Math.min(before.y,after.y),w:before.w+Math.abs(after.x-before.x),h:before.h+Math.abs(after.y-before.y)};
+        if(o.type==='bullet'&&overlaps(sweep,box(h))){H.hurt(h,4,Math.sign(o.vx)*6,-4,20);w.remove(o);}
         else if(o.type==='bullet'){
-            const target=w.objects.find(p=>p.id!==o.owner&&p!==o&&!p.dead&&p.category==='creature'&&overlaps(box(p),box(o)));
-            if(target){hit(target,w,4,'projectile',o.x);w.remove(o);}
+            const target=w.objects.find(p=>p.id!==o.owner&&p!==o&&!p.dead&&p.category==='creature'&&(!o.enemyRound||p.type==='damsel')&&overlaps(box(p),sweep));
+            if(target){hit(target,w,4,'bullet',o.x);target.vx=target.type==='damsel'?H.math.mul(o.vx,0.3):o.vx;target.vy=F(target.type==='damsel'?-6:-4);w.remove(o);}
             else if(c.left||c.right||c.bottom||c.top||o.age>100)w.remove(o);
         }else if(c.left||c.right||c.bottom||c.top||--o.counter<=0){
             if(o.type==='webBall'&&!m.point(o.x,o.y))w.setKind(o.x>>4,o.y>>4,w.KIND.web);
@@ -330,9 +350,8 @@ function step(o,w){
         o.vx=slow(o.vx,F(0.1),128);
     }else if(o.type==='shopkeeper')shop(o,w,c);
     else if(o.type==='damsel'){
-        if(o.status===4){if(--o.counter<=0)w.remove(o);return;}
         if(w.exit&&o.hp>0&&o.status!==2&&Math.abs(o.x-w.exit.x)<8&&Math.abs(o.y-w.exit.y)<8){
-            o.status=4;o.counter=16;o.vx=o.vy=0;w.rescued++;return;
+            w.rescueDamsel(o);return;
         }
         if(o.vy>F(2)&&o.status!==2){o.status=2;o.counter=120;}
         if(o.status===0){if(--o.counter<=0){o.status=3;o.counter=12;}}
@@ -355,7 +374,7 @@ function shop(o,w,c){
     if(o.status===0){
         aim(o,h);
         if(w.murderer||w.thiefLevel)o.status=4;
-        else if(w.held?.cost&&w.shopAt(h.x,h.y)&&o.style!==6)o.status=5;
+        else if(w.held?.cost&&w.sameShop(h,o)&&o.style!==6)o.status=5;
     }else if(o.status===5){
         turn(o,c);
         if(o.turn>0)o.turn--;
@@ -382,7 +401,7 @@ function shop(o,w,c){
             if(o.firing>0)o.firing--;
             else if(Math.abs(h.y-o.y-8)<32&&dist<96&&Math.sign(h.x-o.x-8)===o.facing){
                 for(let i=0;i<6;i++)w.spawn('bullet',o.x+(o.facing<0?4:12),o.y+8,
-                    {vx:o.vx+o.facing*F(6+roll(3)),vy:roll(256)-roll(256),owner:o.id});
+                    {vx:o.vx+o.facing*F(6+roll(3)),vy:roll(256)-roll(256),owner:o.id,enemyRound:true});
                 o.firing=30;o.vy-=256;o.vx-=o.facing*768;
             }
         }else{

@@ -79,7 +79,8 @@ test('scarab escapes hero and collects',()=>{
     const w=fresh(),o=w.spawn('scarab',112,120,{counter:0});at(w,150,152);
     w.step();assert.ok(o.vx<0&&o.vy<0);
     at(w,o.x+8,o.y+8);o.vx=o.vy=0;o.counter=10;const life=w.hero.hp;
-    w.step();assert.ok(o.dead);assert.equal(w.money,4000);assert.equal(w.hero.hp,life);
+    w.step();assert.ok(o.dead);assert.equal(w.pendingMoney,4000);assert.equal(w.money,0);assert.equal(w.hero.hp,life);
+    tick(w,20);assert.equal(w.money,0);tick(w,40);assert.equal(w.money,4000);assert.equal(w.pendingMoney,0);
 });
 for(const type of ['snake','bat','spider','giantSpider','caveman','skeleton','shopkeeper']){
     test(type+' body contact, whip, stomp, bomb',()=>{
@@ -106,7 +107,8 @@ test('shop follows, buys, steals, fires, dice and kiss',()=>{
     at(w,170,152);s.facing=1;s.turn=0;s.x=112;s.y=144;s.vx=0;s.firing=0;w.step();assert.ok(w.objects.some(o=>o.type==='bullet'));
     w=fresh(1,true);s=w.spawn('shopkeeper',112,144,{style:6});w.money=2000;assert.ok(w.pay());
     w.spawn('dice',80,152,{die:4,rolled:true});w.spawn('dice',90,152,{die:5,rolled:true});
-    w.step();assert.equal(w.bet,0);assert.equal(w.money,3500);
+    w.step();assert.equal(w.bet,0);assert.equal(w.money,500);assert.equal(w.pendingMoney,3000);
+    tick(w,50);assert.equal(w.money,3500);assert.equal(w.pendingMoney,0);
     w=fresh(1,true);w.spawn('shopkeeper',112,144,{style:7});w.money=6000;
     const d=w.spawn('damsel',44,152,{forSale:true,cost:15000,status:5});
     assert.ok(w.pay());assert.equal(d.status,6);assert.equal(w.hero.hp,5);assert.equal(w.money,1000);

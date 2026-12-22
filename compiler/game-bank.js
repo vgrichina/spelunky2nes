@@ -7,7 +7,7 @@
 // The bank maps are PRG and CHR below; the 4 KB CHR banks are those of the ExRAM byte.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { things, THING } = require('./things'), K8 = 0x2000, K4 = 0x1000;
-const PRG = { light: 2, effects: 4, sprites: [5, 6, 7, 8], generator: [9, 10], dark: 11, cave: 12, title: 13, screens: 14 };
+const PRG = { level: 2, effects: 4, sprites: [5, 6, 7, 8], generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14 };
 const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 2 for each page
 const PAGES = ['', '-1', '-2', '-3'];                                             // of the sprites
 const SCREENS = ['notice', 'title', 'transition', 'gameover'];
@@ -72,16 +72,14 @@ function build(art, generator, sound, out, tools) {
     bytes.copy(data, (bank === 2 ? 0 : bank - 3) * K8 + at);
   };
   const names = JSON.parse(file('looks.json')), rest = Buffer.from(restLooks(names));
-  const { kindFlags } = require('./kinds'), { packFrames } = require(path.resolve(tools, 'forth/tools/pack-frames.js'));
+  const { KIND, kindFlags } = require('./kinds'), { packFrames } = require(path.resolve(tools, 'forth/tools/pack-frames.js'));
   const heroFile = path.join(out, 'hero-tables.bin');
   fs.writeFileSync(heroFile, Buffer.alloc(K8));
   execFileSync(process.execPath, [path.join(tools, 'reference/hero-tables.js'), path.join(out, 'hero-tables.fth'), heroFile]);
   const hero = fs.readFileSync(heroFile).subarray(0x600, 0x1400);
-  for (const [bank, looks, pal] of [[PRG.light, 'looks.bin', 'pal.bin'], [PRG.dark, 'dark-looks.bin', 'dark-pal.bin']]) {
-    const table = Buffer.from(file(looks));
-    for (let i = 1024; i < 1280; i++) table[i] += CHR.mines;                               // the ExRAM byte: palette and bank
-    put(bank, 0, table); put(bank, 0x500, file(pal)); put(bank, 0x540, Buffer.from(kindFlags)); put(bank, 0x600, hero); put(bank, 0x1700, rest);
-  }
+  const table = Buffer.from(file('looks.bin')), level = (at, bytes) => put(PRG.level, at, bytes);
+  for (let i = 1024; i < 1280; i++) table[i] += CHR.mines;                                 // the ExRAM byte: palette and bank
+  level(0, table); level(0x500, file('pal.bin')); level(0x540, Buffer.from(kindFlags)); level(0x600, hero); level(0x1700, rest);
   const songs = fs.readFileSync(path.join(sound, 'sound-data.bin')), list = JSON.parse(fs.readFileSync(path.join(sound, 'sound-banks.json')));
   const songBank = n => songs.subarray((n - 3) * K8, (n - 2) * K8);
   put(PRG.effects, 0, songBank(4));
@@ -110,10 +108,10 @@ function build(art, generator, sound, out, tools) {
   fs.writeFileSync(path.join(out, 'data.bin'), data);
   fs.writeFileSync(path.join(out, 'chr.bin'), chr);
   fs.writeFileSync(path.join(out, 'game-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
-    `${PRG.light | 128} CONSTANT LIGHT-BANK`, `${PRG.dark | 128} CONSTANT DARK-BANK`, `${PRG.screens | 128} CONSTANT SCREEN-BANK`,
+    `${PRG.level | 128} CONSTANT LEVEL-DATA`, `${PRG.screens | 128} CONSTANT SCREEN-BANK`,
     `${PRG.generator[0] | 128} CONSTANT GEN_BANK1`, `${PRG.generator[1] | 128} CONSTANT GEN_BANK2`,
     `${PRG.cave} CONSTANT CAVE-SONG`, `${PRG.title} CONSTANT TITLE-SONG`, `${CHR.sprites} CONSTANT SPRITE_TILES`, `${CHR.screens} CONSTANT SCREEN_TILES`,
-    `${THING.dice} CONSTANT T_DICE`, `${names.sBrick} CONSTANT L_BLOCKS`, `${names.sBlock} CONSTANT L_PUSHBLOCK`, `${names.sWeb} CONSTANT L_WEB`, `${names.bgCave_0_0} CONSTANT L_CAVE`,
+    `${THING.dice} CONSTANT T_DICE`, `${KIND.sacAltarLeft} CONSTANT K_ALTAR`, `${names.sBrick} CONSTANT L_BLOCKS`, `${names.sBlock} CONSTANT L_PUSHBLOCK`, `${names.sWeb} CONSTANT L_WEB`, `${names.bgCave_0_0} CONSTANT L_CAVE`,
     `${PRG.sprites[0] | 128} CONSTANT HERO_FRAMES`, `${hero0.block} CONSTANT F_BLOCK`, ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`),
     'CODE ANIM_LENGTH', bytes(lists.map(l => l.length)), 'END-CODE', 'CODE ANIM_START', bytes(lists.map((l, i) => lists.slice(0, i).flat().length)), 'END-CODE',
     'CODE ANIM_FRAMES', bytes(lists.flat()), 'END-CODE', ''].join('\n'));

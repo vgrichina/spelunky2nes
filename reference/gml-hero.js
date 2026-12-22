@@ -63,7 +63,7 @@ function hurt(h,amount,dx,dy,math=doubles,stun=0) {
     return true;
 }
 
-function characterStepEvent(h,m,pad,math=doubles,move=movePixel) {
+function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) {
     const F=math.scalar, mult=math.mul, step=(dx,dy,down)=>move(h,m,
         math.clockPixels(dx,h.time),math.clockPixels(dy,h.time),down);
     const zero=v=>Math.abs(v)<F(0.1);
@@ -94,6 +94,7 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel) {
     }
     // 185-276: ladder, contact, gravity and landing.
     if(h.state===CLIMBING){
+        if(equipment.capePickup||equipment.jetpack){h.capeOpen=false;h.gearJumped=false;}
         h.ladderTimer=10;
         const ladder=m.hit(h.x,h.y,1,1,LADDER);
         if(ladder) h.x=ladder.x+(ladder.w>>1);
@@ -111,22 +112,38 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel) {
     if(air(h)) ay+=h.gravity;
     if(contact && air(h)&&h.vy>=0){h.vy=ay=0;h.state=RUNNING;}
     if((c.bottom||c.platformBottom)&&!c.platform)h.vy=0;
-    if(!contact&&ground(h)){h.state=FALLING;ay+=F(1);}
+    if(!contact&&ground(h)){
+        h.state=FALLING;ay+=F(1);
+        if(equipment.capePickup||equipment.jetpack)h.gearJumped=true;
+        if(equipment.gloves)h.hangCount=5;
+    }
     if(c.top&&h.state===JUMPING)h.vy=Math.abs(mult(h.vy,0.3));
     if((c.left&&h.facing===-1)||(c.right&&h.facing===1))h.vx=0;
 
     // 294-380: jump from webs or floor, variable gravity for next step.
+    if(equipment.capePickup||equipment.jetpack){
+        if(ground(h)){h.capeOpen=false;h.gearJumped=false;}
+        else if(air(h)&&(released&PAD.A))h.gearJumped=true;
+    }
+    let jetThrust=false;
     if(jumpPressed&&m.point(h.x,h.y,WEB)){
         m.breakWeb(h.x,h.y);ay-=F(4);h.vy-=F(3);ax+=mult(h.vx,0.5);
         h.state=JUMPING;h.released=false;h.jumpTime=0;
+    }else if(equipment.capePickup&&jumpPressed&&h.gearJumped&&air(h)){
+        h.capeOpen=!h.capeOpen;
+    }else if(equipment.jetpack&&jump&&h.gearJumped&&air(h)&&h.jetpackFuel>0){
+        // characterStepEvent:325–338. Thrust is -2 acceleration and -1 speed.
+        ay-=F(2);h.vy=F(-1);h.jetpackFuel--;
+        h.state=JUMPING;h.released=false;h.jumpTime=0;jetThrust=true;
     }else if(ground(h)&&jumpPressed&&h.fallTimer===0){
         ay-=F(4);ax+=mult(h.vx,Math.abs(h.vx)>F(3)?2:0.5);
+        if(equipment.springShoes)ay+=mult(ay,0.5);
         h.pushTimer=0;h.state=FALLING;h.released=false;h.jumpTime=0;
     }
     if(h.jumpTime<10)h.jumpTime++;
     if(!jump)h.released=true;
     if(h.released)h.jumpTime=10;
-    h.gravity=math.gravity?math.gravity[h.jumpTime]:F(h.jumpTime/10);
+    h.gravity=jetThrust?0:math.gravity?math.gravity[h.jumpTime]:F(h.jumpTime/10);
     if(up&&ground(h)&&!c.ladder&&h.vx===0&&ax===0)h.state=LOOKING_UP;
     if(!up&&h.state===LOOKING_UP)h.state=STANDING;
 
@@ -134,15 +151,16 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel) {
     if(!c.top && h.hangCount===0 && h.y>16 && !ground(h)){
         const d=right&&c.right?1:left&&c.left?-1:0;
         if(d && (m.point(h.x+d*9,h.y-5)||m.point(h.x+d*9,h.y-6)) &&
-            !m.point(h.x+d*9,h.y-9)&&!m.point(h.x,h.y+9)){
+            (equipment.gloves&&h.vy>0||!m.point(h.x+d*9,h.y-9)&&!m.point(h.x,h.y+9))){
             h.state=HANGING;h.y=Math.round(h.y/8)*8;h.vy=ay=h.gravity=0;
         }
     }
     if(h.hangCount>0)h.hangCount--;
     if(h.state===HANGING){
+        if(equipment.capePickup||equipment.jetpack){h.capeOpen=false;h.gearJumped=false;}
         if(jumpPressed){
             if(down||(h.facing===1&&left)||(h.facing===-1&&right)){
-                h.state=FALLING;ay-=F(1);h.hangCount=down?5:3;
+                h.state=FALLING;ay-=F(1);h.hangCount=down?(equipment.gloves?10:5):3;
             }else{
                 h.state=JUMPING;ay-=F(4);h.x-=h.facing*2;h.hangCount=3;
             }
@@ -200,10 +218,25 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel) {
         }
     }
     if(h.state===DUCKTOHANG){h.x=xPrev;h.y=yPrev;h.vx=h.vy=ax=ay=h.gravity=0;}
+    if(h.capeOpen||h.parachuteOpen)yf=0.5;
     h.pushTimer=Math.min(100,h.pushTimer);
     // 879-987: acceleration, friction, bound velocities, moveTo.
     h.vx=clamp(mult(h.vx+clamp(ax,F(9)),xf),h.limit);
     h.vy=clamp(mult(h.vy+clamp(ay,F(6)),yf),F(10));
+    // characterStepEvent:899–925. The chain limits separation from the ball.
+    if(ball){
+        const dx=h.x-ball.x,dy=h.y-ball.y;
+        const gapX=Math.max(0,Math.abs(dx)-h.half-5),gapY=Math.max(0,Math.abs(dy)-8-5);
+        if(gapX*gapX+gapY*gapY>=24*24){
+            if(Math.abs(dx)>24&&Math.sign(h.vx)===Math.sign(dx))h.vx=0;
+            if(dy>24&&h.vy>0){
+                if(!dx)h.x=ball.x;
+                else if(dx>0&&!right||dx<0&&!left)h.vx=h.vx? -mult(mult(h.vx,0.5),0.5):F(-Math.sign(dx));
+                h.vy=0;h.fallTimer=0;
+            }
+            if(dy<-24&&h.vy<0)h.vy=0;
+        }
+    }
     h.ax=h.ay=0;
     if(zero(h.vx))h.vx=0;if(zero(h.vy))h.vy=0;
     step(h.vx,h.vy,down);
@@ -211,18 +244,25 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel) {
     h.half=ground(h)&&Math.abs(h.vx)>=F(4)?8:5;h.top=8;
 }
 
-function playerStep(h,m,pad,math=doubles,move=movePixel) {
+function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) {
     const F=math.scalar,mult=math.mul;
     h.time++;
     if(h.invincible>0)h.invincible--;
     // oPlayer1.gml:514-654: fall timer, stun and bounce motion.
     if(h.stunTimer>0 && --h.stunTimer===0)h.stunned=false;
-    if(h.vy>0&&h.state!==CLIMBING)h.fallTimer++;
+    if(equipment.jetpack&&ground(h))h.jetpackFuel=50;
+    if(h.capeOpen||h.parachuteOpen)h.fallTimer=0;
+    if(h.vy>0&&h.state!==CLIMBING){
+        h.fallTimer++;
+        if(equipment.paraPickup&&!h.stunned&&h.fallTimer>14&&!m.point(h.x,h.y+32)){
+            equipment.paraPickup=false;h.parachuteOpen=true;h.fallTimer=0;
+        }
+    }
     else if(ground(h)&&h.fallTimer>16){
         h.hp-=h.fallTimer>48?10:h.fallTimer>32?2:1;
         h.dead=h.hp<=0;h.stunned=true;h.stunTimer+=60;
         h.bounced=true;h.vy=F(-3);h.fallTimer=0;
-    }else h.fallTimer=0;
+    }else {h.fallTimer=0;if(h.parachuteOpen)h.parachuteOpen=false;}
     if(h.dead||h.stunned){
         h.state=STANDING;
         h.vy+=F(h.bounced?1:0.6);
@@ -245,7 +285,7 @@ function playerStep(h,m,pad,math=doubles,move=movePixel) {
             if(ladder){h.state=CLIMBING;h.x=ladder.x+(ladder.w>>1);}
             else{h.state=HANGING;h.x+=h.facing===1?6:-5;h.facing=-h.facing;}
         }
-    }else characterStepEvent(h,m,pad,math,move);
+    }else characterStepEvent(h,m,pad,math,move,equipment,ball);
     h.pad=pad;
     return h;
 }
