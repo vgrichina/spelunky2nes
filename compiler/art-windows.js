@@ -45,6 +45,11 @@ function windows(sp,stream,base=BASE,sparse=false){
   // remain visible with the hero and the keeper. Pin their resting poses.
   for(const a of sp.animations)if(REST_NAMES.has(a.name))for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
   for(const a of sp.animations)if(['sShopLeft','sDamselLeft','sDamselHoldL'].includes(a.name))for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
+  // Olmec's background body needs its jewel while other sprites stream.
+  // Append the accent after all ordinary fixed pairs to preserve their tiles.
+  // The drawer reserves its fixed-slot mask before lending windows 5/6.
+  const jewel=sp.animations.find(a=>a.name==='sOlmecJewel');
+  if(jewel)for(const f of jewel.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
   if(fixedKeys.size>FIXED*32)throw Error(`Fixed sprite windows need ${fixedKeys.size} pairs`);
   const fixed=Buffer.alloc(FIXED*1024);for(const {index,p} of fixedKeys.values())pairBytes(p).copy(fixed,index*32);
   const start=stream.frames.sStandLeft[0][0][1],order=[start,...stream.banks.filter(b=>b.id!==start).map(b=>b.id)],physical=new Map();

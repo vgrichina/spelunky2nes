@@ -126,10 +126,11 @@ function build(){
   chr.fill(0,191*4096,191*4096+16);                   // the engine's test text clears the bar with tile 0, which is a picture in the game's own bank
   fs.writeFileSync(DIR+'overlay.chr',chr);
   const f=layout.frames[3],area=json(art+'area-layout.json'),win=art+'window/',jewelArt=json(win+'sprites.json').sOlmecJewel,at=n=>read(`${win}${n}-${jewelArt.page}.bin`),frames=at('frames'),id=jewelArt.frames[0],o=frames.readUInt16LE(1+2*id);
-  assert.deepEqual([frames[o],frames[o+1],frames[o+4],at('frame-slots')[id]],[1,0,0,7],'the jewel is no longer one sprite of the free window');
+  const slot=(frames[o+2]&1)*4+(frames[o+2]>>6);
+  assert.deepEqual([frames[o],frames[o+1],frames[o+4],at('frame-slots')[id],at('frame-banks')[id],at('frame-masks')[id],slot],[1,0,0,255,255,0x20,5],'the jewel must be a single fixed sprite in slot 5');
   const hex=(n,v)=>`${v.toString(16)} CONSTANT ${n}`,base=area.windowBankBase1K;
   fs.writeFileSync(DIR+'overlay-addresses.fth',['HEX',hex('TEST_TILE_BASE',0xc000+f.tileOffset),hex('TEST_INDEX_BASE',0xc000+f.indexOffset),hex('TEST_DICT_BASE',0xc000+f.dictionaryOffset),hex('TEST_CHR_BASE',f.chrBase),hex('PACK_BANK',0x80|f.prgBank),
-    hex('JEWEL_BASE',base),hex('JEWEL_BANK',base+at('frame-banks')[id]),hex('JEWEL_TILE',frames[o+2]),hex('JEWEL_ATTR',frames[o+3]),'DECIMAL',''].join('\n'));
+    hex('JEWEL_BASE',base),hex('JEWEL_TILE',frames[o+2]),hex('JEWEL_ATTR',frames[o+3]),'DECIMAL',''].join('\n'));
   // The module's own build, with these files in place of its geometric panel.
   let sh=read('forth/olmec-draw-test.sh').toString();
   const swap=(a,b)=>{assert(sh.includes(a),'forth/olmec-draw-test.sh has changed: '+a);sh=sh.replace(a,b);};
