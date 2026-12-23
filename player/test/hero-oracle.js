@@ -36,6 +36,7 @@ function pair(map, x, y, options = {}) {
     const f = map.flags(c, r), n = f & SOLID ? 'oBrick' : f & TOP ? 'oLadderTop' : f & LADDER ? 'oLadderOrange' : f & WEB ? 'oWeb' : 0;
     if (n) o.place(n, c * 16, r * 16);
   }
+  for (const r of map.ropes) o.place('oRope', r.x - 6, r.y + 4); // from the top down, as oRopeThrow.gml makes them
   for (const b of map.blocks) blocks.push(o.place('oPushBlock', b.x, b.y));
   o.start(x, y);
   const h = G.createHero(x, y); h.time = o.game.time;
@@ -116,11 +117,13 @@ function check(p, keys, where) {
   return !!known;
 }
 const TIMES = Array.from({ length: 5 }, (_, i) => 1 + i * 13);
-function s(name, rows, x, y, script) {
+// `more`: puts ropes into the room
+function s(name, rows, x, y, script, more) {
   if (!mine()) return;
   scenes++; let bad = 0;
   for (const time of TIMES) {
-    const p = pair(room(rows), x, y, { ...MODE, time }); let t = 0, good = true;
+    const map = room(rows); if (more) more(map);
+    const p = pair(map, x, y, { ...MODE, time }); let t = 0, good = true;
     for (const [n, keys] of script) for (let i = 0; i < n; i++, t++) good = check(p, keys, () => `${name}, start time ${time}, step ${t}`) && good;
     if (!good) bad++;
   }
@@ -132,6 +135,7 @@ const at = (row, col, s) => row.slice(0, col) + s + row.slice(col + s.length);
 const LEDGE = [line('#'), E, E, E, E, at(E, 1, line('#', 12)), E, E, E, E, line('#')]; // top at y 80, edge x 208, floor at 160
 const WALL = h => { const r = [line('#')]; for (let i = 0; i < 9; i++) r.push(i >= 9 - h ? at(E, 14, line('#', 25)) : E); r.push(line('#')); return r; }; // wall from x 224, h cells high, floor at 160
 const settle = [4, ''];
+const rope = (m, x, y, n) => { for (let i = 0; i < n; i++) m.ropes.push({ x: x - 2, y: y + 8 * i, w: 4, h: 8 }); }; // x: its middle
 for (let n = 1; n <= 12; n++) s(`standing jump, button held ${n}`, FLAT, 100, 120, [settle, [n, 'A'], [30, '']]);
 s('standing jump, held all the time', FLAT, 100, 120, [settle, [60, 'A']]);
 for (const [d, l] of [['R', 'right'], ['L', 'left']]) for (const n of [1, 4, 12]) {
@@ -182,6 +186,7 @@ s('crawl to a hang, left', LEDGE.map(r => [...r].reverse().join('')), 440, 72, [
 const LAD = [line('#'), E, E, at(at(E, 6, line('#', 12)), 10, 'T'), ...Array(5).fill(at(E, 10, 'H')), line('#')]; // ladder at x 160..175
 for (const x of [155, 156, 157, 158, 159, 177, 178, 179, 180, 181]) s(`looks up beside a ladder at ${x}`, LAD, x, 136, [settle, [5, 'U'], [5, '']]); // it is 14 pixels wide
 for (let x = 160; x <= 176; x++) { s(`ladder from ${x}: up, jump off, grab`, LAD, x, 136, [settle, [30, 'U'], [2, 'RA'], [10, 'R'], [10, 'UL'], [20, 'U']]); s(`ladder from the top at ${x}: down`, LAD, x, 40, [settle, [5, 'D'], [60, 'D'], [5, ''], [3, 'A'], [20, 'U']]); s(`jump up at the ladder ${x}`, LAD, x, 136, [settle, [3, 'A'], [30, 'UA']]); }
+for (let dx = -6; dx <= 6; dx++) s(`looks up beside a rope, ${dx}`, FLAT, 168 + dx, 120, [settle, [5, 'U'], [5, '']], m => rope(m, 168, 60, 8)); // LOOKING_UP only where he does not touch it, isCollisionLadder.gml
 s('climb to the top and stand', LAD, 168, 136, [settle, [90, 'U'], [10, ''], [10, 'R']]);
 s('climb, let go at the bottom', LAD, 168, 136, [settle, [20, 'U'], [60, 'D'], [5, '']]);
 const FREE = [line('#'), E, E, at(E, 10, 'T'), at(E, 10, 'H'), at(E, 10, 'H'), E, E, line('#')]; // a ladder with free ends

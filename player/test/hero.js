@@ -123,6 +123,16 @@ if(process.argv.includes('--directed')){
         assert.equal(read(n,sym.H_NEARCOUNT),count>12?255:count);   // 255: too many for the short list
         console.log('Directed wall and block at one side, of',count,'blocks');
     }
+    for(const blocks of [0,14])for(let dx=-6;dx<=6;dx++){   // looks up beside a rope: 3 pixels to both sides (isCollisionLadder.gml)
+        const cols=42,rows=34,kind=new Uint8Array(cols*rows);for(let i=0;i<kind.length;i++)if(i<cols||i>=12*cols||i%cols===0||i%cols===cols-1)kind[i]=KIND.border;
+        for(let i=0;i<blocks;i++)kind[(7+i%5)*cols+12+(i/5|0)]=KIND.pushBlock;
+        const m=createMap(cols,rows,Uint8Array.from(kind,k=>k===KIND.pushBlock?0:kindFlags[k]));for(let i=0;i<kind.length;i++)if(kind[i]===KIND.pushBlock)m.blocks.push({x:i%cols*16,y:(i/cols|0)*16,w:16,h:16,movable:true});
+        const h=init(n,{kind,map:m,start:{x:168+dx,y:184}});
+        for(const [name,v] of [['OTYPE',0xED],['OXL',168],['OXH',0],['OYL',188],['OYH',0],['OFRAME',9],['OSTATUS',0]])write(n,sym[name],v);write(n,sym.H_ROPECOUNT,1);
+        for(let i=0;i<9;i++)m.ropes.push({x:166,y:184-8*i,w:4,h:8});
+        for(const p of [0,0,0,H.PAD.UP,H.PAD.UP,0]){H.step(h,m,p);command(n,2,p);compare(n,h,m,`beside a rope ${dx}, ${blocks} blocks`);}
+        assert.equal(read(n,sym.H_NEARCOUNT)===255,blocks>12);write(n,sym.OTYPE,0);
+    }
     for(const [name,D,x] of [['left',H.PAD.LEFT,280],['right',H.PAD.RIGHT,250]]){   // walk, then down: he runs (characterStepEvent.gml:708-719); down first: he crawls
         const pads=(n,p)=>Array(n).fill(p),down=D|H.PAD.DOWN;let fast=0;
         scenario('down to run '+name,{x,y:136},[...pads(3,0),...pads(6,D),...pads(8,down),...pads(3,down|H.PAD.A),...pads(20,down),...pads(5,H.PAD.DOWN),...pads(10,down),0],(h,m,s)=>assert.ok(s.has(H.STATE.DUCKING)));
@@ -179,6 +189,7 @@ if(process.argv.includes('--gear')){
     const ground=h=>{h.state=H.STATE.STANDING;};
     gearRun('spring shoes',flat(),{springShoes:true},ground,[...hold(30,A),...hold(25),...hold(30,A|RIGHT),...hold(25)]);
     gearRun('gloves wall catch',flat(107,104,true),{gloves:true},h=>{h.vy=512;},[RIGHT,DOWN|A,...hold(25,RIGHT),...hold(20)],(h,e,i)=>{if(i===0)assert.equal(h.state,H.STATE.HANGING);if(i===1)assert.equal(h.hangCount,10);});
+    for(const y of [100,108])gearRun('gloves between two lines, '+y,flat(107,y,true),{gloves:true},h=>{h.vy=256;},hold(3,RIGHT),(h,e,i)=>{if(i===0)assert.equal(h.y,y===100?96:112);});   // move_snap: a half to the even number
     gearRun('cape toggle',flat(),{capePickup:true},ground,[A,0,A,0,A,0,A,...hold(100)],(h,e,i)=>{if(i===2)assert.equal(h.capeOpen,true);if(i===4)assert.equal(h.capeOpen,false);});
     gearRun('jetpack fuel',flat(),{jetpack:true},ground,[A,0,...hold(60,A),...hold(100)],(h,e,i)=>{if(i===0)assert.equal(h.jetpackFuel,50);if(i===2)assert.equal(h.jetpackFuel,49);});
     gearRun('parachute fall',flat(40,40),{paraPickup:true},h=>{h.vy=1024;h.fallTimer=14;},hold(80),(h,e,i)=>{if(i===0){assert.equal(e.paraPickup,false);assert.ok(h.parachuteOpen);}});

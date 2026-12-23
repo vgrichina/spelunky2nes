@@ -1735,7 +1735,7 @@ dynamic:
   lda H_Y+1
   sbc #0
   sta BOX+3
-  lda #6
+  lda #7               \ isCollisionLadder.gml: 3 pixels to both sides
   sta BOXSIZE
   lda #2
   sta BOXSIZE+2
@@ -1892,6 +1892,12 @@ ladder:
   bne ladderhit
   lda H_ROPECOUNT
   beq done
+  lda BOX              \ a rope counts from 3 pixels to both sides
+  bne ropeleft
+  dec BOX+1
+ropeleft: dec BOX
+  lda #7
+  sta BOXSIZE
   jsr H_ROPE_HIT
   beq done
 ladderhit:
@@ -3559,10 +3565,12 @@ notup:
 done: rts
 END-CODE
 : H_JUMP-INPUT H_JUMP_INPUT_NATIVE ;
-CODE H_SNAP_Y
+CODE H_SNAP_Y \ to 8; from the middle between two lines to a multiple of 16, as move_snap
   lda H_Y
-  clc
-  adc #4
+  and #8
+  cmp #8
+  lda H_Y
+  adc #3
   bcc snap
   inc H_Y+1
 snap: and #248
