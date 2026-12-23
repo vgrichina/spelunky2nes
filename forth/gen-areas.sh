@@ -16,18 +16,22 @@ node ../compiler/gen-pick.js forth/gen.fth "$OUT/words.fth" 'ODDS?' AT-CELL THIN
   BOMBS WEAPONS CLOTHES RARITIES SUPPLIES OFFER SHOP-ITEM
 part() { # name area words
   echo ": MAIN HOME $3 ;" > "$OUT/$1-main.fth"
-  FILES="$OUT/$2.fth $OUT/lists.fth $OUT/head.fth $OUT/rolls.fth forth/gen-areas.fth $OUT/words.fth forth/gen-$2.fth"
+  FILES="$OUT/$2.fth $OUT/lists.fth $OUT/head.fth $OUT/rolls.fth forth/gen-areas.fth $OUT/words.fth"
+  [ "$2" = way ] || [ "$2" = plan ] || FILES="$FILES forth/gen-shared.fth"
+  FILES="$FILES forth/gen-$2.fth"
   BANKS=""
   for f in $FILES; do BANKS="$BANKS --bank $f"; done
   node tools/cross.js --release $BANKS vm/6502.hex "$OUT/vm.bin" "$OUT/$1.img" forth/core.fth $FILES "$OUT/$1-main.fth"
 }
-node ../compiler/gen-areas-tables.js ../build/orig ../build/art jungle "$OUT/jungle.fth"
-part way jungle "DOOR PHASE-WAY"
-part jungle-plan jungle PHASE-PLAN
+for a in way plan jungle ice; do node ../compiler/gen-areas-tables.js ../build/orig ../build/art $a "$OUT/$a.fth"; done
+part way way "DOOR PHASE-WAY"
+part plan plan PHASE-PLAN
 part jungle-fill jungle PHASE-FILL
 part jungle-life jungle PHASE-LIFE
-part jungle-end jungle PHASE-END
-node ../compiler/gen-areas-bank.js "$OUT" 32:way:PHASE-WAY 33:jungle-fill:PHASE-FILL 34:jungle-plan:PHASE-PLAN 37:jungle-life:PHASE-LIFE 39:jungle-end:PHASE-END
+part ice-fill ice PHASE-FILL
+part ice-life ice PHASE-LIFE
+node ../compiler/gen-areas-bank.js "$OUT" 32:way:PHASE-WAY 33:jungle-fill:PHASE-FILL 34:plan:PHASE-PLAN 37:jungle-life:PHASE-LIFE \
+  35:ice-fill:PHASE-FILL 38:ice-life:PHASE-LIFE
 node tools/cross.js --release vm/6502.hex "$OUT/vm.bin" "$OUT/gen-areas.img" forth/core.fth forth/gen-areas-demo.fth
 node tools/nes.js --prg 1024 --ram 32 "$OUT/gen-areas.nes" "$OUT/vm.bin" "$OUT/gen-areas.img" chr/font.chr "$OUT/gen-areas-data.bin"
 # the same with the engine's interrupt and the music on, for player/test/gen-areas-sound.js

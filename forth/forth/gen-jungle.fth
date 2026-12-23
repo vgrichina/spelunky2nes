@@ -1,125 +1,8 @@
 \ gen-jungle.fth: levels 5-8 with lake, graveyard and black market. After gen-areas.fth, which has the map
-\ of the RAM. Same order of rolls as reference/gen-jungle.js; J1-J7 are the quirks listed at its head.
+\ of the RAM, and gen-shared.fth. The way is in gen-way.fth, the templates are in gen-plan.fth. Same order of rolls as reference/gen-jungle.js; J1-J7 are the quirks listed at its head.
 \ Q_lush, Q_lushB (nothing breaks it), Q_lushS (of a shop), Q_temple, Q_templeB, Q_tree: 80-85.
 HEX
-\ --- bank 32: border and way ---
-CODE BORDER \ in the order of the original, column by column; the 43rd has two blocks
-  stx SAVEX
-  lda #0
-  sta COL
-c: lda #0
-  sta ROW
-r: jsr AIM
-  lda #0
-  jsr ENTRY
-  ldy #SELF
-  lda #Q_lushB
-  sta (KB),y
-  lda #L_sLush
-  sta (LB),y
-  jsr ROLL           \ gold in it? The look stays all the same
-  lda COL
-  beq all
-  cmp #41
-  beq all
-  lda ROW
-  bne next
-  lda BOTTOM
-  bne to
-all: lda ROW
-  cmp BOTTOM
-  beq next
-  adc #1             \ carry is clear
-to: sta ROW
-  bne r
-next: inc COL
-  lda COL
-  cmp #43
-  bne c
-  ldx SAVEX
-  rts
-END-CODE
-CODE SIZED \ a lake? The first roll of a level. Then its height
-  ldy #34
-  lda HSTATE2
-  and #2
-  bne dry
-  ldy #LAKES
-  jsr CHANCE
-  ldy #34
-  bcs dry
-  inc LAKE
-  lda #1
-  sta HFLAGS2
-  ldy #42
-dry: sty HROWS
-  dey
-  sty BOTTOM
-  rts
-END-CODE
-CODE MARKET? ( -- f )
-  dex
-  dex
-  sec
-  lda HSTATE
-  and #8
-  bne no
-  lda HSTATE2
-  and #2
-  beq no
-  clc
-no: jmp FLAG
-END-CODE
-CODE MARKET-WAY
-  ldy #15
-l: lda MARKETWAY,y
-  sta PATH,y
-  dey
-  bpl l
-  lda #0
-  sta STARTX
-  lda #3
-  sta ENDX
-  inc MKT
-  lda HSTATE
-  ora #8
-  sta HSTATE
-  lda HFLAGS2
-  ora #4
-  sta HFLAGS2
-  rts
-END-CODE
-CODE SHORES \ under the last row of rooms: the lake's upper and lower half
-  ldy #3
-l: lda #8
-  sta PATH+12,y
-  lda #7
-  sta PATH5,y
-  dey
-  bpl l
-  rts
-END-CODE
-: LAKE-ROOMS
-  SHORES
-  0 3 RAND BEGIN DUP ENDX C@ = WHILE DROP 0 3 RAND REPEAT  9 SWAP PATH5 + C! ;
-CODE GRAVEYARD?
-  ldy #CEMETERIES
-  jsr CHANCE
-  bcs no
-  inc CEM
-  lda HFLAGS2
-  ora #2
-  sta HFLAGS2
-no: rts
-END-CODE
-: PHASE-WAY
-  HLEVEL C@ 5 = IF HSTATE C@ FD AND HSTATE C! THEN
-  SEEDED SIZED PLANES BORDER
-  MARKET? IF 0 3 RAND DROP 0 3 RAND DROP MARKET-WAY
-  ELSE MAKE-PATH  LAKE C@ IF LAKE-ROOMS THEN  MAKE-SHOP THEN
-  GRAVEYARD?  0 RMX C! 0 RMY C! ;
-
-\ --- banks 34 and 33: rooms, scrRoomGen2 and scrRoomGenMarket ---
+\ --- bank 33: rooms, scrRoomGen2 and scrRoomGenMarket. The plan of each is made in bank 34, gen-plan.fth ---
 CODE LEAVES \ here. Held from the left if a tree or other leaves are there
   ldy #LEFT
   lda (KB),y
@@ -366,114 +249,6 @@ in: lda COL
   lda DOORK
   jmp soft
 END-CODE
-CODE PATCH \ 5, 6, 8 and V become smaller templates, maybe over cells yet to be looked at
-  stx SAVEX
-  ldx #0
-l: lda BUF,x
-  cmp #C_5
-  bcc next
-  sbc #C_5
-  tay
-  lda PATCH_SIZE,y
-  sta TL
-  sty TK
-  cpy #1
-  beq six
-  bcs others
-  ldy #O_rare5
-  jsr CHANCE
-  bcs common
-  lda #RARE5Z-RARE5A+1
-  jsr ROLLN
-  clc
-  adc #MARK5Z
-  bne put            \ behind the common ones
-common: lda #MARK5Z
-  bne roll
-six: lda #MARK6Z
-  bne roll
-others: lda #MARK8Z
-  cpy #2
-  beq roll
-  lda #MARKVZ
-roll: jsr ROLLN
-put: ldy TK
-  jsr PATCHAT
-next: inx
-  cpx #80
-  bcc l
-  ldx SAVEX
-  rts
-END-CODE
-CODE SOLID! ( look number -- )
-  stx SAVEX
-  lda 0,x
-  pha
-  lda 2,x
-  tax
-  pla
-  jsr SOLIDPUT
-  ldx SAVEX
-  inx
-  inx
-  inx
-  inx
-  rts
-END-CODE
-CODE PICTURE ( picture -- )
-  stx SAVEX
-  ldy 0,x
-  jsr PIC
-  ldx SAVEX
-  inx
-  inx
-  rts
-END-CODE
-CODE IDOLMARKS \ blocks near the idol here carry nothing
-  stx SAVEX
-  inc IDOLS
-  lda COL
-  sta PX
-  sec
-  lda ROW
-  sta PY
-  sbc #IDOL_UP
-  sta ROW
-  ldx #0
-l: sec
-  lda PX
-  sbc IDOL_LEFT,x
-  sta COL
-  lda IDOL_WIDE,x
-  sta TK
-  lda ROW
-  bmi c1
-  cmp HROWS
-  bcs next
-c1: lda COL
-  bmi c2
-  cmp #43
-  bcs c2
-  jsr AIM
-  ldy #SELF
-  lda (MB),y
-  ora #1
-  sta (MB),y
-c2: inc COL
-  dec TK
-  bne c1
-next: inc ROW
-  inx
-  cpx #IDOL_ROWS
-  bcc l
-  lda PX
-  sta COL
-  lda PY
-  sta ROW
-  jsr AIM
-  ldx SAVEX
-  rts
-END-CODE
 CODE JAWS
   stx SAVEX
   lda #Q_water
@@ -489,110 +264,18 @@ CODE JAWS
   ldx SAVEX
   rts
 END-CODE
-CODE KEEPER ( extra -- )
-  lda 0,x
-  sta EXTRA
-  inx
-  inx
-  ldy #SELF
-  lda #T_shopkeeper
-  jmp BEAST
-END-CODE
-CODE TAKESHOP ( k -- ) \ the first kind from k on that the market has not yet; the last one free is a general store, J4
-  lda 0,x
-  inx
-  inx
-  stx SAVEX
-  tax
-  stx T
-l: ldy #0
-  lda SHOPSET
-  and bits,x
-  bne taken
-  lda SHOPSET
-  ora bits,x
-  sta SHOPSET
-  stx SHOPT
-  iny
-taken: inx
-  cpx #6
-  bcc a1
-  ldx #1
-a1: cpx T
-  beq last
-  dey
-  bne l
-  beq out
-last: lda #1
-  sta SHOPT
-out: ldx SAVEX
-  rts
-bits: .byte 0 1 2 4 8 16
-END-CODE
-: BLOCK    ( look number dx dy -- ) AT-CELL SOLID! ;
 : RARE     ( code -- )
-  COL C@ CC C!  ROW C@ CR C!
+  COL C@ CC C!  ROW C@ CR C!  FURNITURE
   DUP C_b_ = IF L_sLushSmooth Q_shopSmooth SOLID! THEN
-  DUP C_K = IF SHOPT C@ KEEPER THEN
-  DUP C_k_ = IF SHOPT C@ SHOPLOOK Q_sign SOLID! THEN
-  DUP C_i_ = IF SHOP-ITEM 1 THING! THEN
   DUP C_l_ = IF DAMSEL C@ IF MKT C@ IF T_lamp ELSE T_lampRed THEN ELSE T_lamp THEN 0 THING! THEN
-  DUP C_W = IF HSTATE C@ 30 AND IF HHERO C@ DUP 0 = IF P_WANTED0 ELSE DUP 1 = IF P_WANTED1 ELSE P_WANTED2 THEN THEN PICTURE DROP THEN THEN
-  DUP C_Q = IF SHOPT C@ 6 = IF P_DICE PICTURE THEN THEN
-  DUP C_q_ = IF J417A J417Z RAND DROP PRIZE? 2 THING! THEN
-  DUP C_ice = IF L_sIceBlock Q_shopSolid SOLID! THEN
   DUP C_u_ = OVER C_z_ = + IF T_dice 1 6 RAND THING! THEN
-  DUP C_D = IF T_damsel 1 THING! THEN
   DUP C_A = IF T_ankh 1 THING! THEN
   DUP C_J = IF JAWS THEN
   DUP C_p_ = IF J492A J492Z RAND DROP T_fakeBones 0 THING! THEN
   DUP C_I = IF 1 0 AT-CELL T_goldIdol 0 THING! IDOLMARKS THEN
   DUP C_C = IF 1 0 AT-CELL T_crystalSkull 0 THING! IDOLMARKS THEN
-  C_x_ = IF
-    L_sSacAltarLeft Q_sacAltarLeft 0 0 BLOCK  L_sSacAltarRight Q_sacAltarRight 1 0 BLOCK
-    -1 -3 AT-CELL COL C@ KALIC C! ROW C@ KALIR C! P_KALI PICTURE
-    1 -4 AT-CELL T_kaliHead 1 3 RAND THING! THEN
+  C_x_ = IF SACRIFICE THEN
   0 0 AT-CELL ;
-: JUNGLE-ROOM ( -- set n )
-  PTYPE C@ 0 = IF O_J79 ODDS? IF
-    S_side
-    ALTAR C@ 0 = IF O_J81 ODDS? IF 1 ALTAR C! A EXIT THEN THEN
-    IDOL C@ IF J88A J88Z RAND EXIT THEN
-    J92A J92Z RAND DUP 9 = IF 1 IDOL C! THEN EXIT
-  THEN THEN
-  PTYPE C@ 2 U< IF S_main J121A J121Z RAND EXIT THEN
-  PTYPE C@ 3 = IF S_landing J145A J145Z RAND EXIT THEN
-  PTYPE C@ 4 = IF S_shopL J164A J164Z RAND EXIT THEN
-  PTYPE C@ 5 = IF S_shopR J179A J179Z RAND EXIT THEN
-  PTYPE C@ 7 = IF S_lakeBottom J192A J192Z RAND EXIT THEN
-  PTYPE C@ 8 = IF S_lakeTop ABOVE C@ 2 = IF J207A J207Z ELSE J209A J209Z THEN RAND EXIT THEN
-  PTYPE C@ 9 = IF S_mouth J224A J224Z RAND EXIT THEN
-  S_drop ABOVE C@ 2 = IF J232A J232Z ELSE J231A J231Z THEN RAND ;
-: MARKET-ROOM ( -- set n )
-  PTYPE C@ 1 = IF S_market_main M79A M79Z RAND EXIT THEN
-  PTYPE C@ 3 = IF S_market_landing M97A M97Z RAND EXIT THEN
-  PTYPE C@ 4 = IF RMX C@ 3 = IF S_market_ankh 0 9 SHOPT C! EXIT THEN
-    M123A M123Z RAND TAKESHOP S_market_shopL 0 EXIT THEN
-  PTYPE C@ 5 = IF S_market_shopR 0 6 SHOPT C! EXIT THEN
-  S_market_drop ABOVE C@ 2 = IF M150A M150Z ELSE M149A M149Z THEN RAND ;
-: CHOOSE   ( -- set n )
-  OPENROOM  FF ABOVE C!  RMY C@ IF RMY C@ 1 - DUP + DUP + RMX C@ + PATH + C@ ABOVE C! THEN
-  Q_exit DOORK C!
-  RMY C@ 0 = IF RMX C@ STARTX C@ = IF
-    Q_entrance DOORK C!
-    MKT C@ IF S_market_start ELSE S_start THEN PTYPE C@ 2 = IF J54A J54Z ELSE J55A J55Z THEN RAND EXIT THEN THEN
-  RMY C@ 3 = IF RMX C@ ENDX C@ = IF
-    MKT C@ IF S_market_end ABOVE C@ 2 = IF M67A M67Z ELSE M68A M68Z THEN RAND EXIT THEN
-    S_end LAKE C@ IF J67A J67Z ELSE ABOVE C@ 2 = IF J68A J68Z ELSE J69A J69Z THEN THEN RAND EXIT THEN THEN
-  MKT C@ IF MARKET-ROOM ELSE JUNGLE-ROOM THEN ;
-: SHOPROOM? ( set -- f ) DUP S_shopL = SWAP S_shopR = + ;
-: SHOPKIND ( n -- n' ) \ the numbers 1-5 share the plain shop, 6 and 7 have rooms of their own
-  DUP SHOPT C! DUP HSHOP C!  DUP 7 = IF 1 DAMSEL C! THEN  DUP 6 U< IF DROP 0 ELSE 5 - THEN ;
-: PHASE-PLAN \ which template, and its cells in BUF. PHASE-FILL makes it, and comes back here for the next room
-  CHOOSE  OVER SHOPROOM? IF SHOPKIND THEN
-  OVER >R UNPACK R> S_side = \ of two versions the graveyard has the first
-  SWAP IF IF CEM C@ 0 = ELSE O_J130 ODDS? 0 = THEN IF SECOND THEN ELSE DROP THEN
-  PATCH ;
 CODE PRUNE \ a branch right below leaves falls off before one sees it: scrSetupWalls, but nothing asks for branches till then
   ldy #ABV
   lda (KB),y
@@ -653,31 +336,9 @@ CODE PRUNE-ALL
   ldx SAVEX
   rts
 END-CODE
-CODE LASTROOM? ( -- f ) \ on to the next room: then the two phases once more
-  dex
-  dex
-  inc RMX
-  lda RMX
-  cmp #4
-  bcc more
-  lda #0
-  sta RMX
-  inc RMY
-  clc
-  lda #4
-  adc LAKE
-  cmp RMY
-  beq last
-more: dec PHASEN
-  dec PHASEN
-  sec
-  jmp FLAG
-last: clc
-  jmp FLAG
-END-CODE
 : PHASE-FILL
   OPENROOM BEGIN FILL DUP FF = 0 = WHILE RARE REPEAT DROP
-  LASTROOM? IF PRUNE-ALL THEN ;
+  LASTROOM? IF PRUNE-ALL ELSE ANOTHER THEN ;
 
 \ --- bank 37: inhabitants, scrInitLevel 186-226 and scrEntityGen 173-337 ---
 CODE FATE
@@ -718,67 +379,6 @@ made: sec            \ which odds of bones
   ora #4
 a1: sta BOFF
   rts
-END-CODE
-CODE NEARDOOR \ 5x5 blocks around COL, ROW carry nothing. COL and ROW stay
-  lda ROW
-  pha
-  sec
-  sbc #2
-  sta ROW
-  jsr AIM
-  lda #5
-  sta TK
-r: ldy #SELF-2
-c: lda (MB),y
-  ora #1
-  sta (MB),y
-  iny
-  cpy #SELF+3
-  bne c
-  jsr DOWN
-  dec TK
-  bne r
-  pla
-  sta ROW
-  jmp AIM
-END-CODE
-CODE SQUARES
-  .byte 0 1 4 9 16
-END-CODE
-CODE AWAY \ carry set if more than 64 pixels from the entrance
-  sec
-  lda COL
-  sbc HSTART
-  jsr abs
-  bcs far
-  lda SQUARES,y
-  sta T
-  sec
-  lda ROW
-  sbc HSTART+1
-  jsr abs
-  bcs far
-  lda SQUARES,y
-  adc T              \ carry is clear
-  cmp #17
-far: rts
-abs: bpl a1
-  eor #$FF
-  clc
-  adc #1
-a1: tay
-  cpy #5
-  rts
-END-CODE
-CODE DOORMARKS
-  ldy #0
-  jsr one
-  ldy #4
-one: lda HSTART,y
-  sta COL
-  lda HSTART+1,y
-  sta ROW
-  jmp NEARDOOR
 END-CODE
 CODE SEAM? \ carry set in the columns where two rooms meet
   lda COL
@@ -854,58 +454,6 @@ poor: lda SK
 put: inc ROW
   jmp PUT
 out: rts
-END-CODE
-CODE BONES
-  ldy #IN8
-  jsr CHANCE
-  lda #T_fakeBones
-  bcc one
-  lda #T_bones
-  jsr PUTABOVE
-  lda #T_skull
-one: jmp PUTABOVE
-END-CODE
-CODE CHAIN \ X = start in the chain tables: the first that wins goes above the block
-l: lda CHAIN_THING,x
-  cmp #T_damsel
-  bne roll
-  ldy DAMSEL
-  bne next
-roll: ldy CHAIN_ODDS,x
-  bpl fixed
-  cpy #$FF
-  beq out
-  tya
-  and #$7F
-  clc
-  adc BOFF
-  tay
-fixed: jsr CHANCE
-  bcs next
-  lda CHAIN_THING,x
-  cmp #T_bones
-  beq bones
-  cmp #T_damsel
-  bne put
-  ldy #ABV           \ she is not left in water
-  lda (MB),y
-  bmi next
-  lda #T_damsel
-  sta DAMSEL
-put: jmp PUTABOVE
-bones: jmp BONES
-next: inx
-  bne l
-out: rts
-END-CODE
-CODE UP2 \ A = number two cells up; above the sky is nothing
-  lda ROW
-  bmi sky
-  ldy #ABV2
-  lda (KB),y
-  rts
-sky: lda #0
-  rts
 END-CODE
 CODE TREASURES \ scrTreasureGen for the solid here
   ldy #SELF
@@ -1311,9 +859,8 @@ a1: lda #<DENIZENS
 a2: ldx SAVEX
   rts
 END-CODE
-: PHASE-LIFE FATE INHABIT ;
 
-\ --- bank 39: scrSetupWalls and the end ---
+\ --- the same bank: scrSetupWalls and the end ---
 CODE LUSHWALL \ and the tops of trees
   ldy #SELF
   lda (KB),y
@@ -1621,22 +1168,5 @@ a3: jsr TOPROWS
   ldx SAVEX
   rts
 END-CODE
-CODE REPORT
-  lda #0
-  ldy DARK
-  beq a1
-  ora #1
-a1: ldy IDOLS
-  beq a2
-  ora #4
-a2: ldy ALTAR
-  beq a3
-  ora #8
-a3: ldy DAMSEL
-  beq a4
-  ora #$10
-a4: sta HFLAGS
-  rts
-END-CODE
-: PHASE-END FLARES WALLS SPECKS GUARD SIFT KINDS SHARED REPORT PLACED ;
+: PHASE-LIFE FATE INHABIT FLARES WALLS SPECKS GUARD SIFT KINDS SHARED REPORT PLACED ;
 DECIMAL

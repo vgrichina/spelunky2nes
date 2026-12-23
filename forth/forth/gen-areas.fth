@@ -59,6 +59,10 @@ HEX
 6FE0 CONSTANT WMASK
 6FE1 CONSTANT SMASK
 6FE2 CONSTANT FETCHED
+6FE4 CONSTANT AREANR   \ 0 jungle, 1 ice, 2 temple, 3 Olmec
+6FE5 CONSTANT MOAIC    \ the exit behind the moai
+6FE6 CONSTANT MOAIR
+6FE7 CONSTANT AOFF
 7790 CONSTANT MASKS    \ of the blocks of the list: bit 1 << (class & 7) if it had such an entry, not told for class 0
 6FEF CONSTANT WASC
 6FF0 CONSTANT WASR
@@ -194,11 +198,11 @@ there: sta FP+1       \ A = block of 64 bytes, from C900
   rts
 e: .byte e-s
 END-CODE
-CODE WAYS \ which banks an area needs after this one: plan of a room, its cells, inhabitants, edges
-  .byte $A2 $A1 $A5 $A7
-  .byte $A3 $A1 $A5 $A7
-  .byte $A4 $A1 $A6 $A7
-  .byte $A4 $A1 $A6 $A7
+CODE WAYS \ which banks an area needs after this one: plan of a room, its cells, all the rest
+  .byte $A2 $A1 $A5
+  .byte $A2 $A3 $A6
+  .byte $A2 $A4 $A7
+  .byte $A2 $A4 $A7
 END-CODE
 CODE DOOR \ the game comes in here: LEVEL HEAD is filled in, bank 32 is at C000 and in 06CE. X stays
   ldy #WAYS-STUBCODE-1
@@ -210,7 +214,7 @@ l: lda STUBCODE,y
   lda #$A0
   sta PHASES
   iny
-  sty PHASES+5
+  sty PHASES+4
   lda HLEVEL         \ 5-8, 9-12, 13-15, 16
   sec
   sbc #5
@@ -220,8 +224,9 @@ l: lda STUBCODE,y
   cpy #16
   bne a1
   lda #3
-a1: asl a
+a1: sta T
   asl a
+  adc T
   tay
   lda WAYS,y
   sta PHASES+1
@@ -229,8 +234,6 @@ a1: asl a
   sta PHASES+2
   lda WAYS+2,y
   sta PHASES+3
-  lda WAYS+3,y
-  sta PHASES+4
   jmp STUB
 END-CODE
 
@@ -581,7 +584,7 @@ END-CODE
 
 \ --- things ---
 CODE PUTAT \ A = type, Y = row. EXTRA is 0 again; X stays. Nothing outside the map
-  cpy #$80
+  cpy HROWS
   bcs no
   sty T
   ldy COL
@@ -790,6 +793,7 @@ m: sta MASKS,y
   sta KALIR
   sta DOORC
   sta DOORR
+  sta MOAIR
   lda HLEVEL
   sta LEVEL
   sta $5205
@@ -846,6 +850,7 @@ r: lda ROW
   and #3
   asl a
   asl a
+  ora AOFF
   tax
   lda CAVE+0,x
   ldy #SELF+0
@@ -972,108 +977,8 @@ row: sbc #9
   clc
   rts
 END-CODE
-CODE SPREAD \ one template from SRCP to BUF; SRCP moves on
-  ldx #0
-l: jsr byte
-  tay
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  sta T
-  tya
-  and #$1F
-  cmp #$1F
-  bne r
-  jsr byte
-r: sta BUF,x
-  inx
-  dec T
-  bpl r
-  cpx #80
-  bcc l
-  rts
-byte: ldy #0
-  lda (SRCP),y
-  inc SRCP
-  bne a1
-  inc SRCP+1
-a1: rts
-END-CODE
-CODE UNPACK ( set n -- version? ) \ if a template has two versions, both are read by SECOND
-  stx SAVEX
-  ldy 2,x
-  clc
-  lda SETBASE,y
-  adc 0,x
-  tay
-  lda ROOMS,y
-  sta SRCP
-  lda ROOMS+ROOMSHIGH,y
-  ldy #0
-  cmp #$C0
-  bcs one
-  adc #$20
-  iny
-one: sta SRCP+1
-  sty TK
-  jsr SPREAD
-  ldx SAVEX
-  inx
-  inx
-  lda TK
-  sta 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
-CODE SECOND \ take the second version
-  stx SAVEX
-  jsr SPREAD
-  ldx SAVEX
-  rts
-END-CODE
-CODE PATCHAT \ A = number of the patch, from 0; Y = its mark; X = its corner in BUF
-  sta $5205
-  lda PATCH_SIZE,y
-  sta $5206
-  tya                \ the market has its own
-  ldy MKT
-  beq a1
-  clc
-  adc #PATCHKINDS
-a1: tay
-  clc
-  lda $5205
-  adc PATCH_LOW,y
-  sta SRCP
-  lda $5206
-  adc PATCH_HIGH,y
-  sta SRCP+1
-  stx CELLNR
-  ldy #0
-c: lda (SRCP),y
-  sta BUF,x
-  inx
-  iny
-  cpy TL             \ TL = cells
-  beq out
-  tya
-r: cmp #5
-  beq row
-  bcc c
-  sbc #5
-  bcs r
-row: txa
-  adc #4             \ carry is set
-  tax
-  bne c
-out: ldx CELLNR
-  rts
-END-CODE
 
-\ --- the last part, in bank 39 ---
+\ --- the last part of a level ---
 CODE COVERUP \ A = look of a plant for offset Y: only where nothing is
   sta T
   lda (KB),y

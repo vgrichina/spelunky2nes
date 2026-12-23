@@ -7,18 +7,18 @@ const fs = require('fs'), path = require('path'), { fork } = require('child_proc
 const createNes = require('../nes'), { generate, SHOPS } = require('../../reference/gen');
 const stem = path.join(__dirname, '../../build/gen-areas/gen-areas');
 const [AREA = 'jungle', RUNS = 1000, JOBS = 3, FIRST = 0] = process.argv.slice(2).map((v, i) => i ? Number(v) : v);
-const LEVELS = { jungle: [5, 6, 7, 8] }[AREA];
+const LEVELS = { jungle: [5, 6, 7, 8], ice: [9, 10, 11, 12] }[AREA];
 const HEAD = 0x1AA0, HEAD2 = 0x1EE0, bits = (o, names) => names.reduce((n, f, i) => n | (f && o[f] ? 1 << i : 0), 0);
 const FLAGS = ['dark', 'snakePit', 'idol', 'altar', 'damsel', 'giantSpider', 'lockedChest', 'key'];
 const FLAGS2 = ['lake', 'cemetery', 'blackMarket', 'marketEntrance', 'moai', 'alienCraft', 'yetiLair', 'sacrificePit'], FLAGS3 = ['goldDoor', 'cityOfGold'];
 const pack = s => bits({ ...s, thief: s.thiefLevel > 0 }, ['madeUdjatEye', 'hadDarkLevel', 'noDarkLevel', 'madeBlackMarket', 'murderer', 'thief']);
 const pack2 = s => bits(s, ['madeMarketEntrance', 'genBlackMarket', 'madeMoai', 'cityOfGold']);
 // Thieves, murderers, other heroes, darkness had or forbidden; every sixth level a black market, in every
-// fifth its door was made before. The numbers have no common factor with the levels.
+// fifth its door was made before, in three of five the moai. The numbers have no common factor with the levels.
 const stateFor = i => ({ ...i % 3 ? {} : { thiefLevel: i % 2 * 2, hadDarkLevel: i % 4 === 0, murderer: i % 5 === 1, isDamsel: i % 7 === 0 },
   ...i % 11 === 1 ? { isTunnelMan: true, thiefLevel: 1, noDarkLevel: true } : {}, ...i % 13 === 4 ? { madeBlackMarket: true } : {},
   ...i % 6 === 5 ? { genBlackMarket: true, madeMarketEntrance: true } : i % 5 === 4 ? { madeMarketEntrance: true } : {},
-  ...i % 30 === 7 ? { genBlackMarket: true, madeMarketEntrance: true, madeBlackMarket: true } : {} });
+  ...i % 30 === 7 ? { genBlackMarket: true, madeMarketEntrance: true, madeBlackMarket: true } : {}, ...i % 5 < 3 ? { madeMoai: true } : {} });
 
 function machine(rom = stem) {
   const sym = Object.fromEntries(fs.readFileSync(rom + '.sym', 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));

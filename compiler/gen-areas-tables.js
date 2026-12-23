@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 'use strict';
-// node compiler/gen-areas-tables.js build/orig build/art AREA out.fth
+// node compiler/gen-areas-tables.js build/orig build/art AREA|way|plan out.fth
 // The tables of the NES generator for levels 5-16 (forth/forth/gen-areas.fth and gen-AREA.fth), out of the
 // original's decoded files and the art's numbers. Like gen-tables.js: constants, and CODE words of bytes only.
 const fs = require('fs'), path = require('path');
 const { loadData } = require('../reference/gen');
 const { KIND } = require('./kinds'), { things } = require('./things');
-const [orig, art, AREA, out] = process.argv.slice(2);
-const looks = JSON.parse(fs.readFileSync(path.join(art, AREA, 'looks.json'))), data = loadData(orig, looks), lines = [];
+const [orig, art, PART, out] = process.argv.slice(2), WAY = PART === 'way', PLAN = PART === 'plan', AREA = WAY || PLAN ? 'jungle' : PART;   // way, plan: banks 32 and 34, for all areas
+const looksOf = area => JSON.parse(fs.readFileSync(path.join(art, area, 'looks.json'))), looks = looksOf(AREA), data = loadData(orig, looks), lines = [];
 const constant = (name, value) => { if (!(value >= 0 && value < 65536)) throw Error(`${name} = ${value}`); lines.push(`${value.toString(16).toUpperCase()} CONSTANT ${name}`); };
 const bytes = list => { const l = []; for (let i = 0; i < list.length; i += 24) l.push('  .byte ' + list.slice(i, i + 24).join(' ')); return l; };
 const table = (name, list) => { if (!list.length) throw Error(name + ' is empty'); lines.push(`CODE ${name}`, ...bytes(list), 'END-CODE'); };
@@ -15,7 +15,9 @@ const look = name => looks[name] ?? (() => { throw Error('no look ' + name); })(
 
 // ---- what an area needs. softs: in the order of CELL_ORDER in gen.js, the first is the one that is seen.
 // solids: name, kind, kind with water behind it. The walls come first, plain, unbreakable, of a shop.
-const AREAS = {
+// walls: object, its look, first line of its odds. codes: letters of the templates, those that FILL jumps on first.
+// sets: templates; map: other letters that a set has for the same thing. names: letters whose C_ is called otherwise.
+const ALL = {
   jungle: {
     softs: ['entrance', 'exit', 'ladderTop', 'ladder', 'vine', 'spikes', 'web', 'leaves', 'leavesRight', 'treeBranch', 'water'],
     solids: [['lush', 'brick', 'brickWet'], ['lushB', 'border'], ['lushS', 'shopBrick'], ['temple', 'brick', 'brickWet'], ['templeB', 'border'],
@@ -25,13 +27,34 @@ const AREAS = {
     looks: `sLush sLushUp sLushUp2 sLushDown sLushSmooth sTemple sTempleDown sEntrance sExit sLadder sLadderTop sVine sVineSource sVineBottom sSpikes sWeb sIceBlock
       sWater sTreeTrunk sTreeTop sTreeTopDead sTreeBranchLeft sTreeBranchRight sTreeBranchDeadL sTreeBranchDeadR sLeaves sLeavesRight sLeavesDead sLeavesDeadR
       sSkullBlock sSpearTrap1 sSpearTrap2 sSpearTrapLit sGraveAsh sSacAltarLeft sSacAltarRight`,
-    codes: '0127w,3.vGtrLHs49BT', rare: 'bKkilWQqxICuDpAJ+z568V',
+    codes: '0127w,3.vGtrLHs49BT', rare: 'bKkilWQqxICuDpAJ+z', names: { '.': 'wall', '+': 'ice', ',': 'pool' },
     sets: [['jungle', ['start', 'end', 'landing', 'drop', 'side', 'main', 'shopL', 'shopR', 'lakeBottom', 'lakeTop', 'mouth']],
       ['market', ['start', 'end', 'landing', 'drop', 'main', 'ankh', 'shopL', 'shopR']]],
-    marks: '568V',
+    marks: '568V', walls: [['oLush', 'sLush', 13], ['oTemple', 'sTemple', 14]],
     levels: [5, 6, 7, 8], moreBones: [1, 11], extras: ['bgExtras', 'bgExtrasLush'],
+    covers: ['bgCaveTop2', 'bgCaveTop4'], pictures: [['P_TREES', 'bgTrees', 0, 1, 3, 2]],
   },
-}[AREA];
+  ice: {
+    softs: ['entrance', 'exit', 'spikes', 'springTrap', 'barrierEmitter', 'barrier', 'iceBottom'],
+    solids: [['dark', 'brick'], ['darkB', 'border'], ['darkS', 'shopBrick'], ['ice', 'ice'], ['thinIce', 'thinIce'], ['darkFall', 'darkFall'],
+      ['ship', 'brick'], ['moai', 'border'], ['moaiInside', 'moaiInside'], ['moaiIce', 'moaiIce'], ['moaiExit', 'moaiExit'],
+      ['pushBlock', 'pushBlock'], ['sacAltarLeft', 'sacAltarLeft'], ['sacAltarRight', 'sacAltarRight'],
+      ['shopSolid', 'shopSolid'], ['shopSmooth', 'shopSmooth'], ['sign', 'sign']],
+    looks: `sDark sDarkUp sDarkUp2 sDarkDown sDarkSmooth sDarkFall sIce sIceBlock sIceBottom2 sThinIce1 sEntrance sExit sSpikes sWeb sSpringTrap
+      sAlienTop sAlienFloor sAlienFront sAlienFront2 sAlienFront3 sMoai2 sBarrierEmitter sBarrier_0_0 sBarrier_0_1 sBarrier_0_2 sSacAltarLeft sSacAltarRight`,
+    codes: '012jif.:cm7r49ABb', rare: 'WkK$Q+qu!lIxDEGCtXTMYy', names: { '.': 'wall', '+': 'ice', ':': 'floor', '$': 'i_', '!': 'D', i: 'icy', D: 'front3' },
+    sets: [['ice', ['start', 'end', 'side', 'main', 'shopL', 'shopR', 'moai', 'bow', 'hull', 'stern', 'rest']],
+      ['yeti', ['start', 'end', 'side', 'main', 'landing', 'shopL', 'shopR', 'rest'], { b: ':', d: 'u', D: '!', t: 'c', s: '7', 7: 'r' }]],
+    marks: '568F', walls: [['oDark', 'sDark', 13]],
+    levels: [9, 10, 11, 12], moreBones: [1], extras: ['bgExtras', 'bgExtrasIce'],
+    covers: ['bgCaveTop3'], pictures: [['P_SHIPA', 'bgAlienShip', 0, 2, 4, 2], ['P_SHIPB', 'bgAlienShip', 2, 2, 4, 2], ['P_SHIP2', 'bgAlienShip2', 0, 2, 3, 2]],
+  },
+  temple: {
+    codes: '0123RLP749.bwd', rare: 'KkiWQq+upAlctxXI;BCD?T', marks: '568r',
+    sets: [['temple', ['start', 'end', 'side', 'main', 'landing', 'drop', 'shopL', 'shopR', 'xoc', 'pitTop', 'pit', 'pitEnd']]],
+  },
+};
+const AREAS = ALL[AREA];
 
 lines.push('\\ Made by compiler/gen-areas-tables.js. Do not edit.', 'HEX');
 for (const t of things) constant('T_' + t.name, t.id);
@@ -43,7 +66,8 @@ if (softs.length > 14) throw Error('a class has 4 bits');
 const dry = Array(128 + solids.length).fill(0), wet = dry.slice(), rank = [0];
 const kind = n => KIND[n] ?? (() => { throw Error('no kind ' + n); })();
 softs.forEach((n, i) => { dry[i + 1] = wet[i + 1] = kind(n); rank.push(n === 'leavesRight' ? rank[i] : i + 1); });
-wet[softs.indexOf('web') + 1] = kind('water');               // gone after its first step
+if (softs.includes('web')) wet[softs.indexOf('web') + 1] = kind('water');   // gone after its first step
+for (const n of ['web', 'water']) if (!softs.includes(n)) constant('Q_' + n, 0x7F);
 solids.forEach(([, d, w], i) => { dry[128 + i] = kind(d); wet[128 + i] = kind(w ?? d); });
 table('DRY', dry); table('WET', wet); table('RANK', rank);
 constant('K_water', KIND.water); constant('K_border', KIND.border); constant('K_waterTop', KIND.waterTop); constant('WETKINDS', KIND.spearTopWet - KIND.water + 1);
@@ -52,13 +76,28 @@ constant('K_water', KIND.water); constant('K_border', KIND.border); constant('K_
 for (const s of AREAS.looks.trim().split(/\s+/)) constant('L_' + s, look(s));
 constant('L_sPushBlock', look(data.objects.oPushBlock[0]));
 table('SHOPSIGN', ['General', 'General', 'Bomb', 'Weapon', 'Rare', 'Clothing', 'Craps', 'Kissing'].map(s => look('sSign' + s)));
-table('WALL_LOOK', ['sLush', 'sLushGold', 'sLushGoldBig', 'sTemple', 'sTempleGold', 'sTempleGoldBig'].map(look));
-table('TEMPLE_UP', [['', 2], [4, 8], [3, 7], [5, 6]].flat().map(n => look('sTempleUp' + n)));      // 1 none below, 2 none right, 4 none left
-table('GRAVE_LOOK', [2, 3, 4, 5, 6].map(n => look('sGrave' + n)));
-table('WATER_LOOK', ['', 'Top', 'Bottom', 'Bottom2', 'Bottom3', 'Bottom4', 'BottomTall1', 'BottomTall2'].map(n => look('sWater' + n)));
-table('COVER_LUSH', [0, 1, 2, 3, 4].map(n => look(`bgCaveTop2_${n}_0`)));
-table('COVER_TEMPLE', [0, 1].map(n => look(`bgCaveTop4_${n}_0`)));
-table('CAVE', [...Array(16).keys()].map(i => look(`bgCave_${i & 3}_${i >> 2}`)));
+table('WALL_LOOK', AREAS.walls.flatMap(([, s]) => [s, s + 'Gold', s + 'GoldBig'].map(look)));
+if (AREA === 'jungle') {
+  table('TEMPLE_UP', [['', 2], [4, 8], [3, 7], [5, 6]].flat().map(n => look('sTempleUp' + n)));      // 1 none below, 2 none right, 4 none left
+  table('GRAVE_LOOK', [2, 3, 4, 5, 6].map(n => look('sGrave' + n)));
+  table('WATER_LOOK', ['', 'Top', 'Bottom', 'Bottom2', 'Bottom3', 'Bottom4', 'BottomTall1', 'BottomTall2'].map(n => look('sWater' + n)));
+  table('COVER_LUSH', [0, 1, 2, 3, 4].map(n => look(`bgCaveTop2_${n}_0`)));
+  table('COVER_TEMPLE', [0, 1].map(n => look(`bgCaveTop4_${n}_0`)));
+} else table('WATER_LOOK', Array(8).fill(0));
+if (AREA === 'ice') {
+  table('ICE_LOOK', ['', 'Up', 'Down', 'Up2', 'Left', 'UL', 'DL', 'UDL', 'Right', 'UR', 'DR', 'UDR', 'LR', 'ULR', 'DLR', 'Block'].map(n => look('sIce' + n)));   // 1 none above, 2 below, 4 left, 8 right
+  table('COVER_DARK', [0, 1].map(n => look(`bgCaveTop3_${n}_0`)));
+  table('MOAI_NUMBER', ['moai', 'moaiInside', 'moai', 'moai', 'moaiIce', 'moai', 'moai', 'moaiExit', 'moai'].map(n => 'Q_' + n));
+  table('MOAI_LOOK', [1, 2, 3].flatMap(v => [`sMoai_0_${v}`, `sMoaiInside_0_${v - 1}`, `sMoai3_0_${v}`]).map(look));
+  constant('L_moaiLeft', look('sMoai_0_0')); constant('L_moaiRight', look('sMoai3_0_0'));
+}
+// the wall behind everything; bank 32 has that of all areas, 16 each
+const caveOf = (area, bg, n) => [...Array(16).keys()].map(i => looksOf(area)[`${bg}_${i & n}_${i >> 2 & n}`] ?? (() => { throw Error('no ' + bg); })());
+if (WAY) {
+  const walls = [['jungle', 'sLush', 'bgCave', 3], ['ice', 'sDark', 'bgCave', 3], ['temple', 'sTemple', 'bgTemple', 1], ['olmec', 'sTemple', 'bgTemple', 1]];
+  table('CAVE', walls.flatMap(([a, , bg, n]) => caveOf(a, bg, n))); table('BORDERLOOK', walls.map(([a, s]) => looksOf(a)[s]));
+  table('VOIDLOOK', ['sBlackFadeUp', 'sBlack'].map(n => looksOf('ice')[n]));
+} else table('CAVE', [...Array(16).keys()].map(i => look(`bgCave_${i & 3}_${i >> 2}`)));
 
 // ---- pictures behind everything: width, height, how near (0 far), looks. A nearer one covers another.
 const pics = [], near = Array(256).fill(0), backs = new Set();
@@ -72,9 +111,9 @@ if (pics.length !== 28) throw Error('specks are 7 bytes each');
 const layer = (depth, names) => names.forEach(n => { const l = look(n); if (backs.has(l)) throw Error(`${n} looks like the wall behind it`); near[l] = depth; });
 picture('P_KALI', 'bgKaliBody', 0, 4, 4, 1);                   // two of its cells look like the wall: it is drawn again after the specks
 Object.keys(looks).filter(n => /^bgKaliBody_\d/.test(n) && !backs.has(looks[n])).forEach(n => { near[looks[n]] = 1; });
-picture('P_TREES', 'bgTrees', 0, 1, 3, 2); layer(2, ['bgTrees_0_0', 'bgTrees_0_1', 'bgTrees_0_2']);
+for (const [name, bg, sx, w, h, depth] of AREAS.pictures) { picture(name, bg, sx, w, h, depth); layer(depth, Array.from({ length: w * h }, (_, i) => `${bg}_${sx + i % w}_${i / w | 0}`)); }
 picture('P_DICE', 'bgDiceSign', 0, 3, 2, 3); for (const h of [0, 1, 2]) picture('P_WANTED' + h, 'bgWanted', 2 * h, 2, 2, 3);
-if (AREAS) { layer(3, Object.keys(looks).filter(n => /^bg(DiceSign|Wanted)_[0-5]_[01]$/.test(n))); layer(4, [0, 1, 2, 3, 4].map(n => `bgCaveTop2_${n}_0`).concat('bgCaveTop4_0_0', 'bgCaveTop4_1_0')); }
+layer(3, Object.keys(looks).filter(n => /^bg(DiceSign|Wanted)_[0-5]_[01]$/.test(n))); layer(4, Object.keys(looks).filter(n => AREAS.covers.includes(n.split('_')[0])));
 if (pics.length > 255) throw Error(pics.length + ' bytes of pictures');
 table('PICS', pics); table('NEARER', near);
 
@@ -91,26 +130,50 @@ const line = (name, script, l, vars = {}, i = 0) => {
 const range = (name, script, l, i = 0) => { const [a, b, op] = data.odds[script][l][i]; if (op || !(b >= a)) throw Error(`${script}:${l} is a test`); constant(name + 'A', a); constant(name + 'Z', b); };
 const equal = (a, b, what) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw Error(what + ' differ'); };
 for (const n of [2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 20, 25, 40, 50, 60, 80, 100]) chance('IN' + n, n);
-const walls = [['oLush', 13, 7], ['oTemple', 14, 7]], wallOdds = [];
-equal(data.odds.oLush[7], data.odds.oTemple[7], 'gold in walls'); equal(data.odds.oLush[7], [[1, 100]], 'gold in walls');
+const wallOdds = [];
+for (const [o] of AREAS.walls) equal(data.odds[o][o === 'oDark' ? 5 : 7], [[1, 100]], 'gold in walls');
 chance('GOLD', 100, 19); chance('GOLDBIG', 100, 29);
-for (const [o, first] of walls) { wallOdds.push(odds.length, 0, 0); for (let i = 0; i < 4; i++) line(`O_${o}${i}`, o, first + i); }
+for (const [o, , first] of AREAS.walls) { wallOdds.push(odds.length, 0, 0); for (let i = 0; i < 4; i++) line(`O_${o}${i}`, o, first + i); }
 table('WALL_ODDS', wallOdds);
 for (const [name, f] of [['BONES_ALCOVE', l => 40 - 2 * l], ['BONES_TUNNEL', l => 80 - l], ['BONES_OPEN', l => 140 - 2 * l]]) {
   constant(name, odds.length | 128);                             // bit 7: add BOFF
   for (const more of AREAS.moreBones) for (const l of AREAS.levels) chance(`${name}_${l}_${more}`, f(l), more);
 }
 chance('DARKNESS', data.probs.probDarkLevel);
-if (AREA === 'jungle') {
-  const J = 'scrRoomGen2', M = 'scrRoomGenMarket', E = 'scrEntityGen', W = 'scrSetupWalls', I = 'scrInitLevel';
+if (WAY) {
+  const L = 'scrLevelGen';
   chance('LAKES', data.probs.probLake); chance('CEMETERIES', data.probs.probCemetary);
-  for (const l of [54, 55, 67, 68, 69, 145, 231, 232, 88, 92, 121, 164, 179, 192, 207, 209, 224, 417, 492]) range('J' + l, J, l);
-  for (const l of [79, 81, 130, 341, 388]) line('O_J' + l, J, l);
-  for (const l of [54, 55, 67, 68, 79, 97, 123, 149, 150]) range('M' + l, M, l);
+  for (const l of [215, 216, 217]) line('O_L' + l, L, l);
+  range('L220', L, 220); range('L220B', L, 220, 1); range('L224', L, 224); range('L225', L, 225);
+  line('O_L222', L, 222, { 'global.probAlien': data.probs.probAlien }); line('O_L234', L, 234, { 'global.probYetiLair': data.probs.probYetiLair });
+  table('MARKETWAY', [0, 1, 2, 3].flatMap(y => data.market.map(column => column[y])));
+  constant('SPECKODDS', 0);
+}
+if (PLAN) {
+  const J = 'scrRoomGen2', G = 'scrRoomGen3', Y = 'scrRoomGenYeti', T = 'scrRoomGen4', M = 'scrRoomGenMarket';
+  constant('SPECKODDS', 0);
+  for (const l of [79, 81]) line('O_J' + l, J, l);
+  for (const l of [68, 70, 104]) line('O_G' + l, G, l);
+  for (const l of [80, 107, 108]) line('O_Y' + l, Y, l);
+  line('O_T75', T, 75); equal(data.odds[T][68], [[1, 4, '>', 1]], 'sides of the temple'); chance('O_NOSIDE', 4);
+  equal(data.odds[J][130], data.odds[T][105], 'versions'); line('O_version', J, 130);
+  // the numbers of the marks: 5 has one roll for a rare set in the jungle, and then one in either set
+  line('O_rare5', J, 267);
+  const [a, b] = data.odds[J][267][1], [c, d] = data.odds[J][268][0];
+  if (c !== 1 || Object.keys(data.areas.jungle.patches[5]).join() !== [...Array(d).keys()].map(i => i + 1).concat([...Array(b - a + 1).keys()].map(i => i + a)).join()) throw Error('the rare patches for 5'); constant('RARE5N', b - a + 1); constant('MARK5N', d);
+  const { LINES } = require('../reference/gen-ice');
+  for (const [s, area, l] of [[J, 'jungle', { 6: 280, 8: 259, V: 291 }], [M, 'market', { 6: 198, 8: 177, V: 209 }], [G, 'ice', { 5: LINES.ice.ground, 6: LINES.ice.air, 8: LINES.ice.plinth, F: LINES.ice.plates }],
+    [Y, 'yeti', { 5: LINES.yeti.ground, 6: LINES.yeti.air, 8: LINES.yeti.plinth }], [T, 'temple', { 5: 240, 6: 254, 8: 233, r: 270 }], ['scrRoomGen5', 'olmec', { 6: 108 }]]) for (const m in l) {
+    const [[from, to]] = data.odds[s][l[m]], n = Object.keys(data.areas[area].patches[m]).length;
+    if (from !== 1 || to !== n && area !== 'olmec') throw Error(`${area} has ${n} patches for ${m}, ${from}..${to}`);
+  }
+}
+if (AREA === 'jungle' && !WAY && !PLAN) {
+  const J = 'scrRoomGen2', M = 'scrRoomGenMarket', E = 'scrEntityGen', W = 'scrSetupWalls', I = 'scrInitLevel';
+  range('J492', J, 492); for (const l of [341, 388]) line('O_J' + l, J, l);
   for (const [j, m, name] of [[331, 249, 'O_two'], [346, 259, 'O_three'], [351, 266, 'O_seven'], [518, 401, 'O_right'], [524, 407, 'O_left']]) { equal(data.odds[J][j], data.odds[M][m], name); line(name, J, j); }
   // the marks of patches: 5 has one roll for a rare set, and then one in either set
   for (const [j, m] of [[259, 177], [267, 185], [268, 186], [280, 198], [291, 209], [417, 312], [505, 388]]) equal(data.odds[J][j], data.odds[M][m], `lines ${j} and ${m}`);
-  line('O_rare5', J, 267); range('RARE5', J, 267, 1); range('MARK5', J, 268); range('MARK8', J, 259); range('MARK6', J, 280); range('MARKV', J, 291);
   equal(data.odds[J][505], [[0, 'm', '>', 2]], 'the trunk'); constant('TRUNK', data.odds[J][505][0][3] + 1);
   for (const l of [184, 188, 198, 199, 200, 201, 210, 235, 239, 271, 282, 283, 290, 291, 292, 294, 295, 323, 330]) line('O_E' + l, E, l);
   line('O_E272', E, 272, { n: 80 }); line('O_E272C', E, 272, { n: 60 }); line('O_E289', E, 289, { n: 1 });
@@ -122,7 +185,23 @@ if (AREA === 'jungle') {
   for (const [o, l] of [['oZombie', 20], ['oFrog', 22], ['oFireFrog', 22], ['oMonkey', 20]]) equal(data.odds[o][l], [[0, 1]], o);
   line('O_piranha', 'oPiranha', 15); equal(data.odds.oGrave[5], [[1, 5]], 'graves');
   constant('MARKETCHANCE', data.marketChance);
-  table('MARKETWAY', [0, 1, 2, 3].flatMap(y => data.market.map(column => column[y])));
+  range('PRIZE', J, 417);
+}
+if (AREA === 'ice') {
+  const G = 'scrRoomGen3', Y = 'scrRoomGenYeti', E = 'scrEntityGen', W = 'scrSetupWalls', I = 'scrInitLevel', { LINES } = require('../reference/gen-ice');
+  for (const l of [421, 453]) line('O_G' + l, G, l);
+  line('O_Y317', Y, 317);
+  const a = LINES.ice, b = LINES.yeti;
+  for (const n of ['two', 'push', 'half', 'prize']) equal(data.odds[G][a[n]], data.odds[Y][b[n]], n);
+  for (const n of ['one', 'twoOther']) { equal(data.odds[G][a[n]], data.odds[G][423], n); equal(data.odds[Y][b[n]], data.odds[Y][b.one], n); }
+  line('O_other', G, a.one); line('O_yother', Y, b.one); line('O_two', G, a.two); line('O_push', G, a.push); line('O_half', G, a.half);
+  range('PRIZE', G, a.prize);
+  line('O_frozen', 'oIce', 5); line('O_E358', E, 358, { n: 30 }); line('O_E358Y', E, 358, { n: 90 });
+  for (const l of [369, 370]) line('O_E' + l, E, l);
+  equal(data.odds.oUFO[29], [[0, 1]], 'ufo');
+  for (const l of [125, 170]) line('O_W' + l, W, l);
+  line('SPECKODDS', I, 234); equal(data.odds[I][235], [[0, 1], [1, 42], [1, 33]], 'the specks');
+  constant('T_shipJetpack', things.find(t => t.object === 'oJetpack' && t.dx === 8 && t.dy === 8).id);
 }
 if (odds.length > 127) throw Error(odds.length + ' odds');
 table('ODDS_LOW', odds.map(o => o & 255)); table('ODDS_HIGH', odds.map(o => o >> 8));
@@ -132,36 +211,81 @@ table('SAME_AS', things.map(t => objects.indexOf(t.object)));
 table('TREASURE', things.map(t => t.category === 'treasure' ? 1 : 0));
 
 // ---- templates: a byte is a code (5 bits) and how often it follows, less 1. Code 31: the next byte is the code.
-const CODES = AREAS.codes + AREAS.rare, code = c => { const i = CODES.indexOf(c); if (i < 0) throw Error('no code for ' + c); return i; };
-[...CODES].forEach((c, i) => constant('C_' + ({ '.': 'wall', '+': 'ice', ',': 'pool' }[c] ?? (/[a-z]/.test(c) ? c + '_' : c)), i));
+// Each area has its own codes; the marks of patches have the same four in all.
+const MARKCODE = 56, coder = ({ codes, rare, marks }, map = {}) => c => {
+  c = map[c] ?? c;
+  const m = marks.indexOf(c), i = (codes + rare).indexOf(c);
+  if (m < 0 && !(i >= 0 && i < MARKCODE)) throw Error('no code for ' + c);
+  return m < 0 ? i : MARKCODE + m;
+};
+[...AREAS.codes + AREAS.rare].forEach((c, i) => constant('C_' + (AREAS.names[c] ?? (/[a-z]/.test(c) ? c + '_' : c)), i));
 constant('FAST', AREAS.codes.length);
-const pack = t => { const l = []; for (let i = 0; i < 80;) { let n = 1; while (n < 8 && i + n < 80 && t[i + n] === t[i]) n++; const c = code(t[i]); l.push(Math.min(c, 31) | n - 1 << 5, ...c > 30 ? [c] : []); i += n; } return l; };
-const low = [], hi = [], body = [], bases = [];
-let packed = 0;
-for (const [area, sets] of AREAS.sets) for (const set of sets) {
-  constant(`S_${area === AREA ? '' : area + '_'}${set}`, bases.length);
-  const list = data.areas[area].rooms[set], first = list.findIndex(Boolean);
-  bases.push(low.length - first & 255);
-  list.forEach((versions, n) => {
-    const label = 't' + low.length;
-    low.push('<' + label);
-    hi.push(versions.length > 1 ? `>${label}-$2000` : '>' + label);
-    versions.forEach((v, i) => { const p = pack(v); packed += p.length; body.push(...bytes(p).map((l, j) => i + j ? l : `${label}: ${l.trim()}`)); });
-  });
+if (PLAN) {
+  const pack = t => { const l = []; for (let i = 0; i < t.length;) { let n = 1; while (n < 8 && t[i + n] === t[i]) n++; l.push(Math.min(t[i], 31) | n - 1 << 5, ...t[i] > 30 ? [t[i]] : []); i += n; } return l; };
+  const once = new Map(), body = [];                           // the same cells are there only once
+  let packed = 0;
+  const label = texts => {
+    const key = texts.join('/');
+    if (!once.has(key)) {
+      const name = 't' + once.size;
+      once.set(key, name);
+      texts.forEach((v, i) => { const p = pack(v); packed += p.length; body.push(...bytes(p).map((l, j) => i + j ? l : `${name}: ${l.trim()}`)); });
+    }
+    return once.get(key);
+  };
+  const low = [], hi = [], bases = [], sets = {}, count = [], first = [], wide = [], cells = [], patches = [];
+  for (const area of Object.values(ALL)) for (const [name, list, map] of area.sets) {
+    const code = coder(area, map);
+    for (const set of list) {
+      const versions = data.areas[name].rooms[set];
+      sets[`${name}_${set}`] = bases.length;
+      bases.push(low.length - versions.findIndex(Boolean) & 255);
+      versions.forEach(v => { const l = label(v.map(t => [...t].map(code))); low.push('<' + l); hi.push(v.length > 1 ? `>${l}-$2000` : '>' + l); });
+    }
+    for (const m of area.marks) {
+      const list = data.areas[name].patches[m] ?? { 1: '0' }, keys = Object.keys(list).map(Number), n = Math.max(...keys.filter(k => k < 100)), length = Object.values(list)[0].length;
+      first.push(patches.length); count.push(n); cells.push(length); wide.push(m === 'F' ? 3 : m === 'r' ? 4 : 5);
+      for (const i of [...Array(n).keys()].map(i => i + 1).concat(keys.filter(k => k >= 100))) patches.push(label([[...list[i] ?? '0'.repeat(length)].map(code)]));   // O1: Olmec's lacks two
+    }
+  }
+  if (low.length > 255 || patches.length > 255) throw Error(`${low.length} templates, ${patches.length} patches`);
+  lines.push('CODE ROOMS', ...bytes(low), ...bytes(hi), ...bytes(patches.map(p => '<' + p)), ...bytes(patches.map(p => '>' + p)), ...body, 'END-CODE');
+  constant('ROOMSHIGH', low.length); constant('PATCH_LOW', 2 * low.length); constant('PATCH_HIGH', 2 * low.length + patches.length);
+  table('SETBASE', bases); constant('S_side', sets.jungle_side); constant('MARKCODE', MARKCODE);
+  table('PATCH_FIRST', first); table('PATCH_COUNT', count); table('PATCH_WIDE', wide); table('PATCH_CELLS', cells);
+  // ---- rules: which numbers of a set a line of the GML gives; no line: always `n`
+  const J = 'scrRoomGen2', M = 'scrRoomGenMarket', G = 'scrRoomGen3', Y = 'scrRoomGenYeti', T = 'scrRoomGen4', rules = [], names = {};
+  const rule = (name, set, script, l) => {
+    const [from, to] = script ? data.odds[script][l][0] : [l, l];
+    names[name] = rules.length / 3;
+    constant('R_' + name, rules.length / 3);
+    rules.push(sets[set] ?? (() => { throw Error('no set ' + set); })(), from, script ? to - from + 1 : 0);
+  };
+  const both = (name, set, script, a, b) => { rule(name, set, script, a); rule(name + '2', set, script, b); };
+  both('start', 'jungle_start', J, 54, 55); both('mstart', 'market_start', M, 54, 55); both('istart', 'ice_start', G, 51, 52); both('ystart', 'yeti_start', Y, 54, 55); both('tstart', 'temple_start', T, 51, 52);
+  both('end', 'jungle_end', J, 68, 69); both('mend', 'market_end', M, 67, 68); both('iend', 'ice_end', G, 62, 62); both('yend', 'yeti_end', Y, 67, 68); both('tend', 'temple_end', T, 62, 62);
+  rule('lakeend', 'jungle_end', J, 67);
+  rule('jaltar', 'jungle_side', null, 10); rule('jsideless', 'jungle_side', J, 88); rule('jside', 'jungle_side', J, 92);
+  rule('jmain', 'jungle_main', J, 121); rule('jlanding', 'jungle_landing', J, 145); rule('jshopL', 'jungle_shopL', J, 164); rule('jshopR', 'jungle_shopR', J, 179);
+  rule('lakeBottom', 'jungle_lakeBottom', J, 192); both('lakeTop', 'jungle_lakeTop', J, 207, 209); rule('mouth', 'jungle_mouth', J, 224); both('jdrop', 'jungle_drop', J, 232, 231);
+  rule('mankh', 'market_ankh', null, 0); rule('mshop', 'market_shopL', M, 123); rule('mshopR', 'market_shopR', null, 0);
+  rule('mmain', 'market_main', M, 79); rule('mlanding', 'market_landing', M, 97); both('mdrop', 'market_drop', M, 150, 149);
+  rule('ialtar', 'ice_side', null, 10); rule('isideless', 'ice_side', G, 77); rule('iside', 'ice_side', G, 81); rule('imain', 'ice_main', G, 106);
+  rule('ishopL', 'ice_shopL', G, 126); rule('ishopR', 'ice_shopR', G, 142); rule('moai', 'ice_moai', G, 155); rule('bow', 'ice_bow', G, 163); rule('hull', 'ice_hull', G, 170); rule('stern', 'ice_stern', G, 177); rule('irest', 'ice_rest', G, 184);
+  rule('yside', 'yeti_side', Y, 86); rule('ysideless', 'yeti_side', Y, 83); rule('ymain', 'yeti_main', Y, 105); rule('ycalm', 'yeti_main', Y, 110); rule('ylanding', 'yeti_landing', Y, 132);
+  rule('yshopL', 'yeti_shopL', Y, 154); rule('yshopR', 'yeti_shopR', Y, 171); both('yrest', 'yeti_rest', Y, 200, 199);
+  rule('taltar', 'temple_side', null, 16); rule('tsideless', 'temple_side', T, 82); rule('tside', 'temple_side', T, 86); rule('tcityside', 'temple_side', T, 72);
+  rule('tmain', 'temple_main', T, 123); rule('tcitymain', 'temple_main', T, 122); rule('tlanding', 'temple_landing', T, 145); rule('tdrop', 'temple_drop', T, 207);
+  both('tshopL', 'temple_shopL', T, 159, 160); both('tshopR', 'temple_shopR', T, 176, 177);
+  ['xoc', 'pitTop', 'pit', 'pitEnd'].forEach(n => rule(n, 'temple_' + n, null, 0));
+  table('RULES', rules);
+  table('TYPERULES', [['jmain', 'jmain', 'jdrop+', 'jlanding', 'jshopL', 'jshopR', 'jdrop+', 'lakeBottom', 'lakeTop+', 'mouth'],
+    ['mdrop+', 'mmain', 'mdrop+', 'mlanding', 'mankh', 'mshopR', 'mdrop+', 'mdrop+', 'mdrop+', 'mdrop+'],
+    ['irest', 'irest', 'irest', 'irest', 'ishopL', 'ishopR', 'moai', 'bow', 'hull', 'stern'],
+    ['ymain', 'ymain', 'yrest+', 'ylanding', 'yshopL', 'yshopR', 'yrest+', 'yrest+', 'yrest+', 'yrest+'],
+    ['tmain', 'tmain', 'tdrop', 'tlanding', 'tshopL', 'tshopR', 'xoc', 'pitTop', 'pit', 'pitEnd']].flat().map(n => names[n.replace('+', '')] | (n.endsWith('+') ? 128 : 0)));
+  console.log(`${out}: ${low.length} templates, ${patches.length} patches, ${packed} bytes packed`);
 }
-lines.push('CODE ROOMS', ...bytes(low), ...bytes(hi), ...body, 'END-CODE');
-constant('ROOMSHIGH', low.length); table('SETBASE', bases);
-// Patches: raw. FROM: where the first of a mark is, in cells; the numbers of the rare ones for 5 follow the common ones.
-const cells = [], fromLow = [], fromHigh = [], seen = new Map(), rows = [];
-for (const [area] of AREAS.sets) for (const m of AREAS.marks) {
-  const list = Object.values(data.areas[area].patches[m]), flat = list.flatMap(p => [...p].map(code)), key = flat.join();
-  if (!seen.has(key)) { seen.set(key, cells.length); cells.push(...flat); }
-  fromLow.push(`<PATCHES+${seen.get(key)}`); fromHigh.push(`>PATCHES+${seen.get(key)}`);
-  if (area === AREA) rows.push(list[0].length);
-}
-if (rows.slice(0, 3).some(n => n !== 15)) throw Error('patches of 5x3 expected');
-constant('PATCHKINDS', AREAS.marks.length);
-table('PATCHES', cells); table('PATCH_SIZE', rows); table('PATCH_LOW', fromLow); table('PATCH_HIGH', fromHigh);
 lines.push('DECIMAL');
 fs.writeFileSync(out, lines.join('\n') + '\n');
-console.log(`${out}: ${low.length} templates, ${packed} bytes packed; ${cells.length} bytes of patches; ${odds.length} odds`);
+console.log(`${out}: ${odds.length} odds`);

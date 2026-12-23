@@ -250,4 +250,4 @@ function ice(g) {
   }
   return { created, destroyed: {}, levelGen, roomGen, entityGen, setupWalls };
 }
-module.exports = { create: ice, branches, LOOK_PICTURES, LOOK_SPRITES };
+module.exports = { create: ice, branches, LINES, LOOK_PICTURES, LOOK_SPRITES };
