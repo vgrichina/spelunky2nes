@@ -32,7 +32,13 @@ HEX
 7F01 CONSTANT BG_COLS_LEFT
 7F02 CONSTANT BG_ROW_COUNT
 7F03 CONSTANT BG_INDEX
-7F04 CONSTANT BG_RECORDS        \ nine 4-byte records: NT hi/lo,tile,ExRAM
+7F04 CONSTANT BG_RECORDS        \ nine nametable low bytes
+7F0D CONSTANT BG_RECORD_TILES   \ nine tile values
+7F16 CONSTANT BG_RECORD_ATTRS   \ nine ExRAM values
+7F1F CONSTANT BG_RECORD_HIGH    \ cached high byte for the attribute row
+7F20 CONSTANT BG_RUN_LENGTH
+7F21 CONSTANT BG_RUN_START
+7F22 CONSTANT BG_RECORD_MODE    \ complete contiguous world row
 7F28 CONSTANT BG_TEMP           \ word
 7F2A CONSTANT BG_TEMP2          \ word
 7F2C CONSTANT BG_PREPARED
@@ -55,6 +61,51 @@ CF07 CONSTANT BG_Y              \ word
 CF09 CONSTANT BG_OLD_X          \ word
 CF0B CONSTANT BG_OLD_Y          \ word
 CF0D CONSTANT BG_LIMIT          \ program initialization counter
+
+\ Dirty tiles are drawn in the stage picture while the published body
+\ is still visible. The hidden tiles remain authoritative in LOOK and
+\ are restored by BG_BUILD_PART when they leave the body's rectangle.
+\ WCOL/WROW are world tile coordinates; carry set means covered.
+CODE BG_OCCLUDED
+  lda WROW
+  sec
+  sbc BG_OLD_ROW
+  cmp BG_OLD_H
+  bcs clear
+  lda WCOL
+  sec
+  sbc BG_OLD_COL
+  cmp BG_OLD_W
+  bcs clear
+  sec
+  rts
+clear: clc
+  rts
+END-CODE
+
+\ Fast rejection for the four quadrants of a wholly covered dirty cell.
+\ QX/QY are its tile-aligned origin. The queue record has already served
+\ gameplay observers; only its PPU work is skipped.
+CODE BG_CELL_OCCLUDED
+  lda QX
+  sec
+  sbc BG_OLD_COL
+  bcc clear
+  adc #0
+  cmp BG_OLD_W
+  bcs clear
+  lda QY
+  sec
+  sbc BG_OLD_ROW
+  bcc clear
+  adc #0
+  cmp BG_OLD_H
+  bcs clear
+  sec
+  rts
+clear: clc
+  rts
+END-CODE
 
 \ The fixed instruction bytes are initialized on load. Each preparation
 \ patches only the immediate data and destination bytes of the programs.
@@ -85,7 +136,8 @@ CODE BG_RESET_IMPL
   lda MAPPER_BANK
   pha
   lda #3
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
   lda #0
   sta PTR
   sta BG_ATTR_END
@@ -109,7 +161,8 @@ CODE BG_RESET_IMPL
   sta $C000
   sta $C800
   pla
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
   lda #0
   sta BG_STATE
   sta BG_OLD_W
@@ -168,13 +221,13 @@ no: clc
   rts
 END-CODE
 
-\ Unchanged pictures only need reapplication on streamed strips. This
-\ avoids redoing every body attribute when the camera alone moves.
-CODE BG_STREAMED
+\ For an unchanged body, test the row once, then visit at most two
+\ streamed columns. Never scan the whole unchanged rectangle per tile.
+CODE BG_ROW_STREAMED
   lda PEND
   and #$14
-  beq columns
-  lda WROW
+  beq no
+  lda BG_ROW
   jsr MOD30
   tay
   lda PEND
@@ -184,24 +237,8 @@ CODE BG_STREAMED
   beq yes
 row2: lda PEND
   and #16
-  beq columns
+  beq no
   cpy ROWN2
-  beq yes
-columns: lda PEND
-  and #$0A
-  beq no
-  lda WCOL
-  and #31
-  tay
-  lda PEND
-  and #2
-  beq col2
-  cpy COLN
-  beq yes
-col2: lda PEND
-  and #8
-  beq no
-  cpy COLN2
   beq yes
 no: clc
   rts
@@ -209,22 +246,29 @@ yes: sec
   rts
 END-CODE
 
-\ Set three read pointers once for a packed phase row.
+\ Set the tile and packed-index pointers for a clipped phase row.
 CODE BG_ROW_POINTERS
   lda BG_ENTRY
   clc
+  adc BG_INDEX
+  sta BG_TEMP
+  lda BG_ENTRY+1
+  adc #0
+  sta BG_TEMP+1
+  lda BG_TEMP
+  clc
   adc BG_TILE_BASE
   sta PTR
-  lda BG_ENTRY+1
+  lda BG_TEMP+1
   adc BG_TILE_BASE+1
   sta PTR+1
-  lda BG_ENTRY
+  lda BG_TEMP
   and #1
   sta BG_PARITY
-  lda BG_ENTRY+1
+  lda BG_TEMP+1
   lsr a
   sta BG_TEMP+1
-  lda BG_ENTRY
+  lda BG_TEMP
   ror a
   clc
   adc BG_INDEX_BASE
@@ -232,16 +276,18 @@ CODE BG_ROW_POINTERS
   lda BG_TEMP+1
   adc BG_INDEX_BASE+1
   sta DEST+1
-  lda BG_DICT_BASE
-  sta QADDR
-  lda BG_DICT_BASE+1
-  sta QADDR+1
   rts
 END-CODE
-CODE BG_READ_TILE
+\ Decode directly into the three row arrays.
+CODE BG_READ_TILE_RECORD
+  ldx BG_ROW_COUNT
+  lda BG_COL
+  and #31
+  ora BG_ROW_LO
+  sta BG_RECORDS,x
   ldy BG_INDEX
   lda (PTR),y
-  sta TILE
+  sta BG_RECORD_TILES,x
   tya
   clc
   adc BG_PARITY
@@ -257,7 +303,81 @@ low: and #15
   lda (QADDR),y
   clc
   adc BG_CHR_BASE
-  sta EXBYTE
+  sta BG_RECORD_ATTRS,x
+  inx
+  stx BG_ROW_COUNT
+  rts
+END-CODE
+
+\ A physical streamed column can intersect at most one tile of this
+\ short row. Repaint it only when that world tile is in the visible ring.
+CODE BG_STATIONARY_COL
+  sec
+  sbc BG_NEW_COL
+  and #31
+  cmp BG_NEW_W
+  bcs done
+  sta BG_INDEX
+  clc
+  adc BG_NEW_COL
+  sta BG_COL
+  sta WCOL
+  jsr BG_VISIBLE
+  bcc done
+  jmp BG_READ_TILE_RECORD
+done: rts
+END-CODE
+
+\ Cache the underlying LOOK row and its two tile-number planes. The
+\ combined tall build selects the bank-2 aliases; the conventional
+\ build selects its ordinary LOOK and data ROM.
+CODE BG_RESTORE_ROW_PTR
+  lda BG_ROW
+  lsr a
+  sta $5205
+  lda COLS
+  sta $5206
+  lda $5205
+  clc
+  adc #$10
+  sta PTR
+  lda $5206
+  adc #$69
+  sta PTR+1
+  lda #0
+  sta TABLEA
+  sta TABLEB
+  lda BG_ROW
+  and #1
+  asl a
+  ora #$C0
+  sta TABLEA+1
+  ora #1
+  sta TABLEB+1
+  rts
+END-CODE
+CODE BG_RESTORE_TILE_RECORD
+  ldx BG_ROW_COUNT
+  lda BG_COL
+  and #31
+  ora BG_ROW_LO
+  sta BG_RECORDS,x
+  lda BG_COL
+  lsr a
+  tay
+  lda (PTR),y
+  tay
+  lda $C400,y
+  sta BG_RECORD_ATTRS,x
+  lda BG_COL
+  and #1
+  bne right
+  lda (TABLEA),y
+  jmp tile
+right: lda (TABLEB),y
+tile: sta BG_RECORD_TILES,x
+  inx
+  stx BG_ROW_COUNT
   rts
 END-CODE
 
@@ -267,17 +387,127 @@ CODE BG_RECORD
   lda WCOL
   and #31
   ora BG_ROW_LO
-  sta BG_RECORDS+1,x
+  sta BG_RECORDS,x
   lda TILE
-  sta BG_RECORDS+2,x
+  sta BG_RECORD_TILES,x
   lda EXBYTE
-  sta BG_RECORDS+3,x
-  inx
-  inx
-  inx
+  sta BG_RECORD_ATTRS,x
   inx
   stx BG_ROW_COUNT
   rts
+END-CODE
+
+\ Attribute instructions have a fixed five-byte layout. Enter the
+\ reversed unrolled sequence at the actual record count.
+CODE BG_ATTR_ROW
+  ldy BG_ROW_COUNT
+  lda lows-1,y
+  sta BG_TEMP
+  lda highs-1,y
+  sta BG_TEMP+1
+  ldx BG_RECORD_HIGH
+  jmp (BG_TEMP)
+attrs:
+  .rep 9
+  ldy #41-I*5
+  lda BG_RECORD_ATTRS+8-I
+  sta (PTR),y
+  ldy #43-I*5
+  lda BG_RECORDS+8-I
+  sta (PTR),y
+  iny
+  txa
+  sta (PTR),y
+  .end
+  ldx BG_ROW_COUNT
+  lda lengths-1,x
+  clc
+  adc PTR
+  sta BG_ATTR_END
+  lda PTR+1
+  adc #0
+  sta BG_ATTR_END+1
+  rts
+lows:
+  .rep 9
+  .byte <attrs+144-I*18
+  .end
+highs:
+  .rep 9
+  .byte >attrs+144-I*18
+  .end
+lengths:
+  .rep 9
+  .byte 5+I*5
+  .end
+END-CODE
+
+\ Emit a contiguous run of 1..9 tiles at DEST. X is the first record,
+\ A is the length. The header and the data instruction offsets are known,
+\ so the loop need not rediscover the address of every adjacent tile.
+CODE BG_TILE_RUN
+  sta BG_RUN_LENGTH
+  stx BG_RUN_START
+  ldy #1
+  lda BG_ROW_HI
+  ora #$20
+  sta (DEST),y
+  ldy #3
+  lda #6
+  sta (DEST),y
+  ldy #6
+  lda BG_RECORDS,x
+  sta (DEST),y
+  ldy #8
+  lda #6
+  sta (DEST),y
+  inc BG_WRITES
+  inc BG_WRITES
+  txa
+  clc
+  adc BG_RUN_LENGTH
+  tax
+  dex
+  ldy BG_RUN_LENGTH
+  lda lows-1,y
+  sta BG_TEMP
+  lda highs-1,y
+  sta BG_TEMP+1
+  jmp (BG_TEMP)
+tiles:
+  .rep 9
+  ldy #51-I*5
+  lda BG_RECORD_TILES,x
+  sta (DEST),y
+  ldy #53-I*5
+  lda #7
+  sta (DEST),y
+  dex
+  .end
+  ldy BG_RUN_LENGTH
+  lda lengths-1,y
+  clc
+  adc DEST
+  sta DEST
+  bcc next
+  inc DEST+1
+next: lda BG_RUN_START
+  clc
+  adc BG_RUN_LENGTH
+  tax
+  rts
+lows:
+  .rep 9
+  .byte <tiles+112-I*14
+  .end
+highs:
+  .rep 9
+  .byte >tiles+112-I*14
+  .end
+lengths:
+  .rep 9
+  .byte 15+I*5
+  .end
 END-CODE
 
 \ Append one row. Y advances through the program bytes for the whole row,
@@ -285,8 +515,6 @@ END-CODE
 CODE BG_APPEND_ROW
   lda BG_ROW_COUNT
   beq done
-  lsr a
-  lsr a
   pha
   clc
   adc BG_COUNT
@@ -300,48 +528,58 @@ CODE BG_APPEND_ROW
   lda MAPPER_BANK
   pha
   lda #3
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
   lda BG_ATTR_END
   sta PTR
   lda BG_ATTR_END+1
   sta PTR+1
-  ldx #0
-  ldy #1
-attrs: lda BG_RECORDS+3,x
-  sta (PTR),y
-  iny
-  iny
-  lda BG_RECORDS+1,x
-  sta (PTR),y
-  iny
   lda BG_ROW_HI
   ora #$5C
-  sta (PTR),y
-  iny
-  iny
-  inx
-  inx
-  inx
-  inx
-  cpx BG_ROW_COUNT
-  bcc attrs
-  dey
-  tya
-  clc
-  adc PTR
-  sta BG_ATTR_END
-  lda PTR+1
-  adc #0
-  sta BG_ATTR_END+1
+  sta BG_RECORD_HIGH
+  lda BG_ROW_COUNT
+  cmp #1
+  beq single
+  jsr BG_ATTR_ROW
   lda BG_TILE_END
   sta DEST
   lda BG_TILE_END+1
   sta DEST+1
+  lda BG_RECORD_MODE
+  bne contiguous
+  ldx BG_ROW_COUNT
+  lda BG_RECORDS-1,x
+  sec
+  sbc BG_RECORDS
+  and #31
+  clc
+  adc #1
+  cmp BG_ROW_COUNT
+  bne generic
+contiguous: lda BG_RECORDS
+  and #31
+  eor #31
+  clc
+  adc #1
+  cmp BG_ROW_COUNT
+  bcc first_run
+  lda BG_ROW_COUNT
+first_run: ldx #0
+  jsr BG_TILE_RUN
+  cpx BG_ROW_COUNT
+  beq save_end
+  stx BG_RUN_START
+  lda BG_ROW_COUNT
+  sec
+  sbc BG_RUN_START
+  jsr BG_TILE_RUN
+  jmp save_end
+generic: lda BG_RECORDS
+  eor #$FF
+  sta BG_LAST
   ldx #0
   ldy #1
-loop: cpx #0
-  beq address
-  lda BG_RECORDS+1,x
+loop: lda BG_RECORDS,x
   cmp BG_LAST
   beq tile
 address: lda BG_ROW_HI
@@ -354,7 +592,7 @@ address: lda BG_ROW_HI
   iny
   iny
   iny
-  lda BG_RECORDS+1,x
+  lda BG_RECORDS,x
   sta (DEST),y
   iny
   iny
@@ -365,7 +603,7 @@ address: lda BG_ROW_HI
   iny
   inc BG_WRITES
   inc BG_WRITES
-tile: lda BG_RECORDS+2,x
+tile: lda BG_RECORD_TILES,x
   sta (DEST),y
   iny
   iny
@@ -374,13 +612,10 @@ tile: lda BG_RECORDS+2,x
   iny
   iny
   iny
-  lda BG_RECORDS+1,x
+  lda BG_RECORDS,x
   clc
   adc #1
   sta BG_LAST
-  inx
-  inx
-  inx
   inx
   cpx BG_ROW_COUNT
   bcc loop
@@ -388,12 +623,68 @@ tile: lda BG_RECORDS+2,x
   tya
   clc
   adc DEST
-  sta BG_TILE_END
+  sta DEST
   lda DEST+1
   adc #0
+  sta DEST+1
+  jmp save_end
+\ A single trailing tile is frequent during diagonal motion. Patch one
+\ attribute and one address/data group directly, without run dispatch.
+single:
+  ldy #1
+  lda BG_RECORD_ATTRS
+  sta (PTR),y
+  ldy #3
+  lda BG_RECORDS
+  sta (PTR),y
+  iny
+  lda BG_RECORD_HIGH
+  sta (PTR),y
+  lda PTR
+  clc
+  adc #5
+  sta BG_ATTR_END
+  lda PTR+1
+  adc #0
+  sta BG_ATTR_END+1
+  lda BG_TILE_END
+  sta DEST
+  lda BG_TILE_END+1
+  sta DEST+1
+  ldy #1
+  lda BG_ROW_HI
+  ora #$20
+  sta (DEST),y
+  ldy #3
+  lda #6
+  sta (DEST),y
+  ldy #6
+  lda BG_RECORDS
+  sta (DEST),y
+  ldy #8
+  lda #6
+  sta (DEST),y
+  ldy #11
+  lda BG_RECORD_TILES
+  sta (DEST),y
+  ldy #13
+  lda #7
+  sta (DEST),y
+  inc BG_WRITES
+  inc BG_WRITES
+  lda DEST
+  clc
+  adc #15
+  sta DEST
+  bcc save_end
+  inc DEST+1
+save_end: lda DEST
+  sta BG_TILE_END
+  lda DEST+1
   sta BG_TILE_END+1
   pla
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
 done: rts
 full: pla
   lda #1
@@ -460,54 +751,111 @@ CODE BG_BUILD_PART
   cmp #1
   bne oldpart
   lda BG_MAP_BANK
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
+  lda BG_DICT_BASE
+  sta QADDR
+  lda BG_DICT_BASE+1
+  sta QADDR+1
   jmp newrow
 newrow: lda #0
+  sta BG_RECORD_MODE
   sta BG_ROW_COUNT
   sta BG_INDEX
   jsr BG_ROW_VISIBLE
   bcc skip_new_row
+  lda BG_SAME
+  beq changed_row
+  jsr BG_ROW_STREAMED
+  bcs changed_row
+  lda PEND
+  and #$0A
+  beq skip_new_row
   jsr BG_ROW_POINTERS
-  lda BG_NEW_COL
-  sta BG_COL
-  lda BG_NEW_W
-  sta BG_COLS_LEFT
-  lda #0
-  sta BG_FULL_ROW
-  lda BG_NEW_COL
-  sec
-  sbc CTILE
-  beq newtile
-  cmp #33
-  bcs newtile
+  lda PEND
+  and #2
+  beq col2
+  lda COLN
+  jsr BG_STATIONARY_COL
+col2: lda PEND
+  and #8
+  beq append_new
+  lda COLN2
+  jsr BG_STATIONARY_COL
+  jmp append_new
+changed_row:
+  \ Clip the entire row once. Pointers start at its first visible tile,
+  \ so even a partial row uses the same contiguous decoder and copier.
+  lda CTILE
   clc
-  adc BG_NEW_W
-  cmp #34
-  bcs newtile
-  lda COLS
-  asl a
+  adc #1
+  cmp BG_NEW_COL
+  bcs left
+  lda BG_NEW_COL
+left: sta BG_COL
   sec
   sbc BG_NEW_COL
   cmp BG_NEW_W
-  bcc newtile
-  inc BG_FULL_ROW
-newtile: lda BG_COL
-  sta WCOL
-  lda BG_FULL_ROW
-  bne read_tile
-  jsr BG_VISIBLE
-  bcc newnext
-read_tile: lda BG_SAME
-  beq changed_tile
-  jsr BG_STREAMED
-  bcc newnext
-changed_tile: jsr BG_READ_TILE
-  jsr BG_RECORD
-newnext: inc BG_COL
-  inc BG_INDEX
-  dec BG_COLS_LEFT
-  bne newtile
-  jsr BG_APPEND_ROW
+  bcs skip_new_row
+  sta BG_INDEX
+  lda BG_NEW_COL
+  clc
+  adc BG_NEW_W
+  sta BG_COLS_LEFT
+  lda CTILE
+  clc
+  adc #33
+  cmp BG_COLS_LEFT
+  bcs maplimit
+  sta BG_COLS_LEFT
+maplimit: lda COLS
+  asl a
+  cmp BG_COLS_LEFT
+  bcs endclip
+  sta BG_COLS_LEFT
+endclip: lda BG_COLS_LEFT
+  sec
+  sbc BG_COL
+  bcc skip_new_row
+  beq skip_new_row
+  sta BG_COLS_LEFT
+  jsr BG_ROW_POINTERS
+  inc BG_RECORD_MODE
+  \ Complete changed rows walk packed phases using the record index
+  \ directly. No per-tile subroutine, visibility or scratch updates.
+  ldx #0
+fastrow: txa
+  clc
+  adc BG_COL
+  and #31
+  ora BG_ROW_LO
+  sta BG_RECORDS,x
+  txa
+  tay
+  lda (PTR),y
+  sta BG_RECORD_TILES,x
+  txa
+  clc
+  adc BG_PARITY
+  lsr a
+  tay
+  lda (DEST),y
+  bcc fastlow
+  .rep 4
+  lsr a
+  .end
+fastlow: and #15
+  tay
+  lda (QADDR),y
+  clc
+  adc BG_CHR_BASE
+  sta BG_RECORD_ATTRS,x
+  inx
+  cpx BG_COLS_LEFT
+  bcc fastrow
+  stx BG_ROW_COUNT
+
+append_new: jsr BG_APPEND_ROW
   lda BG_ERR
   bne failed
 skip_new_row: lda BG_ENTRY
@@ -523,7 +871,9 @@ next_new_row: inc BG_ROW
   cmp BG_TARGET_COUNT
   bcc newrow
   rts
-begin_restore: lda #2
+begin_restore: lda BG_SAME
+  bne finish
+  lda #2
   sta BG_BUILD_MODE
   lda BG_OLD_W
   beq finish
@@ -538,6 +888,7 @@ begin_restore: lda #2
   rts
 oldpart: jsr SELECT_DATA
 oldrow: lda #0
+  sta BG_RECORD_MODE
   sta BG_ROW_COUNT
   jsr BG_ROW_VISIBLE
   bcc next_old_row
@@ -560,10 +911,39 @@ oldrow: lda #0
   cmp BG_NEW_W
   bcc next_old_row
   beq next_old_row
-scan_old_row: lda BG_OLD_COL
-  sta BG_COL
-  lda BG_OLD_W
+scan_old_row:
+  lda CTILE
+  clc
+  adc #1
+  cmp BG_OLD_COL
+  bcs oldleft
+  lda BG_OLD_COL
+oldleft: sta BG_COL
+  lda BG_OLD_COL
+  clc
+  adc BG_OLD_W
   sta BG_COLS_LEFT
+  lda CTILE
+  clc
+  adc #33
+  cmp BG_COLS_LEFT
+  bcs oldmaplimit
+  sta BG_COLS_LEFT
+oldmaplimit: lda COLS
+  asl a
+  cmp BG_COLS_LEFT
+  bcs oldendclip
+  sta BG_COLS_LEFT
+oldendclip: lda BG_COLS_LEFT
+  sec
+  sbc BG_COL
+  bcc next_old_row
+  beq next_old_row
+  sta BG_COLS_LEFT
+  lda BG_OLD_W
+  cmp #1
+  beq oldtile
+  jsr BG_RESTORE_ROW_PTR
 oldtile: lda BG_FULL_ROW
   beq old_visible
   lda BG_COL
@@ -585,10 +965,13 @@ oldtile: lda BG_FULL_ROW
   sec
   sbc BG_TEMP2
   sta BG_COLS_LEFT
-old_visible: lda BG_COL
+old_visible: lda BG_OLD_W
+  cmp #1
+  beq narrowtile
+  jsr BG_RESTORE_TILE_RECORD
+  jmp oldnext
+narrowtile: lda BG_COL
   sta WCOL
-  jsr BG_VISIBLE
-  bcc oldnext
   jsr FETCH_TILE
   jsr BG_RECORD
 oldnext: inc BG_COL
@@ -607,7 +990,8 @@ next_old_row: inc BG_ROW
 failed: lda #1
   sta BG_ERR
 finish: lda #3
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
   lda BG_ATTR_END
   sta PTR
   lda BG_ATTR_END+1
@@ -657,7 +1041,8 @@ CODE BG_BEGIN_IMPL ( x y -- ok )
   lda MAPPER_BANK
   sta BG_SAVE_BANK
   lda #3
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
   lda BG_TEMP
   sta BG_X
   lda BG_TEMP+1
@@ -672,9 +1057,15 @@ CODE BG_BEGIN_IMPL ( x y -- ok )
   bne changed
   lda BG_OLD_W
   beq changed
+  lda BG_PHASE_SHIFT
+  beq exact_x
   lda BG_X
-  cmp BG_OLD_X
-  bne changed
+  eor BG_OLD_X
+  and #$FE
+  jmp compare_x
+exact_x: lda BG_X
+  eor BG_OLD_X
+compare_x: bne changed
   lda BG_X+1
   cmp BG_OLD_X+1
   bne changed
@@ -710,7 +1101,8 @@ changed:
   lda #$C8
   sta BG_TILE_END+1
   lda BG_MAP_BANK
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
   jsr BG_PHASE
   lda BG_NEW_W
   cmp #10
@@ -733,12 +1125,14 @@ invalid: lda #1
   lda #0
   sta BG_BUILD_MODE
   lda #3
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
   lda #$60
   sta $C000
   sta $C800
 restore_bank: lda BG_SAVE_BANK
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
   ldx BG_SAVE_X
   lda BG_ERR
   bne busy
@@ -766,7 +1160,8 @@ limit: sta BG_TARGET_COUNT
   sta BG_SAVE_BANK
   jsr BG_BUILD_PART
   lda BG_SAVE_BANK
-  jsr RAM_ALIAS
+  sta MAPPER_BANK
+  sta $5116
 result: ldx BG_SAVE_X
   lda BG_PREPARED
   beq zero
@@ -795,7 +1190,7 @@ CODE BG_ARM_IMPL ( -- ok )
   beq two
   cmp #0
   beq none
-  lda #150
+  lda #156
   sta BG_TEMP2
   lda #112
   bne count
