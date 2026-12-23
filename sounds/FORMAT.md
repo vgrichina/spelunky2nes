@@ -18,6 +18,8 @@ Comments start with `#`. Each row describes register writes at its beginning and
 
 `effects.bin` has a count byte, followed by `count` entries of three bytes (`offsetLo, offsetHi, priority`), then the concatenated effect scripts. Each offset is relative to the beginning of the file. ID zero means no request. ID 1 uses directory entry 0, and so on. This replaces the earlier single-byte offset table because 39 effects exceed 256 bytes.
 
+`effects-later.bin` and `effects-later.json` hold the same 39 effects under the same IDs, then the 17 of the later areas, Olmec, the title and the ending (IDs 40-56). It is a whole effect bank for PRG bank 96, in the same format: the player only needs another bank number.
+
 `effects.json` maps names to `{id, priority, frames, offset}`. IDs follow the explicit order in `compiler/sound-catalog.js` and are stable. Bigger priority wins when a cue interrupts another; equal priority may restart with the newest request. Low-priority footsteps must not cut off damage or an explosion. On completion clear the active priority. Use 16-bit pointers for offsets. All values are unsigned.
 
 `compiler/sound-render.js` plays these register streams through `player/apu.js`, for comparison outside the NES.
@@ -43,6 +45,10 @@ At each frame the pitch in 32nds of a semitone is `u = (lo + pitch) * 32 + (bend
 For a sounding pulse write control (duty OR `$30` OR loudness), low timer, and high timer OR 8 only when the high byte has changed. For a rest or zero volume write `$30` only. For the sounding triangle write `$4008=$FF`, `$400A=low` and `$400B=high|8` at a new pitch step, when it was off, or when high changed. For a rest write `$4008=$80`. At song start the high-byte caches are invalid.
 
 The sound worker's `compiler/music.js` exports `decodeSong`, `renderSong` and `writes(song, frame)` for the source-note reference comparison. The engine applies any requested pause/fade after decoding, without altering the note stream. It omits unchanged control and timer writes, except that new triangle pitch steps still retrigger. MMC5 pulse 2 and APU pulse 2 start one frame after MMC5 pulse 1 and triangle, and retain that one-frame delay throughout each loop. `compiler/sound-render.js` implements this timing in `musicTickReference` and renders it through `renderMusicTick`.
+
+### Song text
+
+`compiler/music.js` describes the text at its head. A step is a quarter of a beat; `beat N` makes it a part N of a beat (ice: `beat 3`, triplets). A bar has as many steps as its lines, at most 32, the same for all its voices. `F#5~` is a plucked note: its loudness falls to 0.7 of what it was every `pluck N` frames (8 by default), but not below 2; the triangle ignores it. A song that is played once has a silent last bar and `loop` at that bar.
 
 ### Drum row (optional)
 

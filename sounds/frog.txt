@@ -1,0 +1,11 @@
+# frog: after the original's recording. First made by sounds/fit.js; edit freely.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 22
+  1  7C  F5  0D  30  00   # 73 Hz, 25%, 12
+  4  7F  B1  0D  30  00   # 77 Hz, 25%, 15
+  6  7F  20  0D  30  00   # 85 Hz, 25%, 15
+  2  7F  F1  0C  30  00   # 88 Hz, 25%, 15
+  2  7E  CC  0C  30  00   # 91 Hz, 25%, 14
+  1  7A  B0  0C  30  00   # 93 Hz, 25%, 10
+  1  78  9F  0C  30  00   # 94 Hz, 25%, 8
+  1  74  90  0C  30  00   # 96 Hz, 25%, 4

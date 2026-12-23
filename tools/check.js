@@ -44,6 +44,7 @@ function verifyDump(cwd) {
   assert(!fs.existsSync(path.join(tables, 'rejected')));
   console.log(`${total + 1} reference files equal; extracted tables equal; wrong hash refused`);
 }
+const SONGS = ['cave','title','lush','ice','temple','boss','credits','victory'];
 function verifyPage(cwd) {
   const vm = require('node:vm');
   const html = fs.readFileSync(path.join(cwd, 'build/sound.html'), 'utf8');
@@ -51,9 +52,9 @@ function verifyPage(cwd) {
   assert(script, 'sound page script absent');
   new vm.Script(script);
   const data = JSON.parse(script.match(/const DATA=(.*);\n/)[1]);
-  const effects = JSON.parse(fs.readFileSync(path.join(cwd, 'build/sound/effects.json'), 'utf8'));
+  const effects = JSON.parse(fs.readFileSync(path.join(cwd, 'build/sound/effects-later.json'), 'utf8'));
   assert.equal(data.rows.length, Object.keys(effects).length);
-  assert.equal(data.songs.length, 2);
+  assert.equal(data.songs.length, SONGS.length);
   assert(html.includes('id="gain"') && html.includes('value="3"'));
   for (const r of [...data.rows, ...data.songs]) {
     for (const track of [r.original, r.nes, ...(r.solos ?? [])]) {
@@ -174,14 +175,16 @@ function jobs(quick, cwd, mesen) {
   add('gen-page',[js('reference/gen-page.js')],{deps:['art']});
   // Even the quick tour must sample enough music events to satisfy the game's
   // existing >100-write assertion (the sound player suppresses redundant writes).
-  add('game',[js('player/test/game.js',20,quick?1:2)],{deps:['game-build'],slots:quick?1:2,metric:gameMetric,timeout:100});
-  add('music-check',['cave','title'].map(name=>{
+  for(const [name,from] of [['game',0],['game-2',20]])
+    add(name,[js('player/test/game.js',10,quick?1:2,'-',from)],{deps:['game-build'],slots:quick?1:2,metric:gameMetric,timeout:100});
+  add('music-check',SONGS.map(name=>{
     const score=fs.readFileSync(path.join(cwd,'sounds',name+'.song'),'utf8');
-    const tempo=/^tempo\s+([\d.]+)/m.exec(score)?.[1];
+    // music-check counts steps of a quarter of a beat; a song with another `beat` has another tempo there (ice: 97.5).
+    const tempo=/^tempo\s+([\d.]+)/m.exec(score)?.[1]*(/^beat\s+(\d+)/m.exec(score)?.[1]??4)/4;
     if(!tempo)throw Error(`missing tempo in sounds/${name}.song`);
-    return js('compiler/music-check.js',`build/sound/${name}.bin`,`build/game/sound/${name}.ogg`,tempo);
+    return js('compiler/music-check.js',`build/sound/${name}.bin`,`build/game/sound/${name}.ogg`,String(tempo));
   }),{deps:['sound-build'],metric:musicMetric,timeout:60,fullOnly:true});
-  add('sound-page',[js('compiler/sound-page.js','build/orig','build/game/sound','build/sound','build/sound.html'),verify('page')],
+  add('sound-page',[js('compiler/sound-page.js','build/orig','build/game/sound','build/sound','build/sound.html','COPYING.txt','sounds',SONGS.join(',')),verify('page')],
     {deps:['sound-build'],fullOnly:true,metric:m(/(\d+) effect pairs/,'effect pairs'),timeout:100});
 
   const mesenCmd = (lua, rom, seconds = 120) => env({ROOT:cwd},command(mesen || 'Mesen','--testRunner',`player/test/${lua}.lua`,rom,

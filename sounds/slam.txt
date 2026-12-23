@@ -1,0 +1,25 @@
+# slam: the noise after the original's recording (sounds/fit.js); the pulse that falls under it was added by hand,
+# as noise alone is 5 dB too soft. Do not fit again.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 88
+  1  7F  B9  08  3F  08   # 600 Hz, 25%, 15; noise 8, 15
+  1  7F  E1  08  3F  08   # 495 Hz, 25%, 15; noise 8, 15
+  1  7F  11  09  3F  08   # 409 Hz, 25%, 15; noise 8, 15
+  1  7F  4B  09  3F  08   # 337 Hz, 25%, 15; noise 8, 15
+  1  7F  91  09  3F  08   # 278 Hz, 25%, 15; noise 8, 15
+  1  7F  E6  09  3F  08   # 230 Hz, 25%, 15; noise 8, 15
+  1  7F  4D  0A  3F  08   # 190 Hz, 25%, 15; noise 8, 15
+  1  7F  C9  0A  3F  0A   # 157 Hz, 25%, 15; noise 10, 15
+  1  7F  60  0B  3F  0A   # 129 Hz, 25%, 15; noise 10, 15
+  1  7F  17  0C  3F  0A   # 107 Hz, 25%, 15; noise 10, 15
+  1  7F  F5  0C  3F  0A   # 88 Hz, 25%, 15; noise 10, 15
+  1  7F  02  0E  3F  0C   # 73 Hz, 25%, 15; noise 12, 15
+  1  7F  47  0F  3F  0B   # 60 Hz, 25%, 15; noise 11, 15
+  3  30  00  0F  3F  0E   # noise 14, 15
+  1  30  00  0F  3E  0D   # noise 13, 14
+  1  30  00  0F  3D  0E   # noise 14, 13
+  1  30  00  0F  3D  0D   # noise 13, 13
+  1  30  00  0F  3B  0F   # noise 15, 11
+  1  30  00  0F  3F  0F   # noise 15, 15
+  1  30  00  0F  3A  0F   # noise 15, 10
+  1  30  00  0F  31  0E   # noise 14, 1

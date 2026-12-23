@@ -1,0 +1,24 @@
+# flame: after the original's recording. First made by sounds/fit.js; edit freely.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 45
+  1  30  00  08  3F  0E   # noise 14, 15
+  1  30  00  08  3C  0E   # noise 14, 12
+  1  30  00  08  3F  0E   # noise 14, 15
+  1  30  00  08  3F  0F   # noise 15, 15
+  1  30  00  08  38  0F   # noise 15, 8
+  2  30  00  08  3F  0F   # noise 15, 15
+  1  30  00  08  3E  0E   # noise 14, 14
+  1  30  00  08  35  0E   # noise 14, 5
+  1  30  00  08  3D  0E   # noise 14, 13
+  1  30  00  08  3E  0F   # noise 15, 14
+  1  30  00  08  3F  0E   # noise 14, 15
+  1  30  00  08  3F  0F   # noise 15, 15
+  2  30  00  08  3B  0F   # noise 15, 11
+  1  30  00  08  3F  0F   # noise 15, 15
+  1  30  00  08  3C  0E   # noise 14, 12
+  1  30  00  08  37  0F   # noise 15, 7
+  1  30  00  08  3B  0F   # noise 15, 11
+  1  30  00  08  39  0F   # noise 15, 9
+  3  30  00  08  34  0F   # noise 15, 4
+  1  30  00  08  31  0E   # noise 14, 1
+  1  30  00  08  34  0F   # noise 15, 4

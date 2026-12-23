@@ -1,4 +1,6 @@
-# Mine audio cue inventory
+# Audio cue inventory
+
+IDs 1-39 are in the mines' effects; the later ones only in the bank of the later areas.
 
 Source locations refer to the decoded GML dump. Calls in comments are listed separately. Shared objects may also run in later areas.
 
@@ -389,5 +391,175 @@ Recording: `jetpack.wav` (present).
 Load: objects/oMusic.gml:18.
 
 Calls: objects/oPlayer1.gml:117.
+
+Commented calls: None found.
+
+## 40. splash
+
+Recording: `splash.wav` (present).
+
+Load: objects/oMusic.gml:44.
+
+Calls: objects/oDamsel.gml:91, objects/oEnemy.gml:101, objects/oFireFrogBomb.gml:48, objects/oFlare.gml:30, objects/oFlareCrate.gml:25, objects/oMonkey.gml:72, objects/oPlayer1.gml:455, objects/oSpider.gml:141.
+
+Commented calls: None found.
+
+## 41. flame
+
+Recording: `flame.wav` (present).
+
+Load: objects/oMusic.gml:45.
+
+Calls: objects/oLavaSpray.gml:31, objects/oMagma.gml:39, objects/oMagma.gml:70, objects/oMagmaMan.gml:173, objects/oMagmaMan.gml:207, objects/oOlmec.gml:305, objects/oPlayer1.gml:472.
+
+Commented calls: None found.
+
+## 42. frog
+
+Recording: `frog.wav` (present).
+
+Load: objects/oMusic.gml:55.
+
+Calls: objects/oFireFrog.gml:85, objects/oFrog.gml:85.
+
+Commented calls: objects/oMonkey.gml:117.
+
+## 43. zombie
+
+Recording: `zombie.wav` (present).
+
+Load: objects/oMusic.gml:56.
+
+Calls: objects/oZombie.gml:91.
+
+Commented calls: None found.
+
+## 44. monkey
+
+Recording: `monkey.wav` (present).
+
+Load: objects/oMusic.gml:57.
+
+Calls: objects/oMonkey.gml:182.
+
+Commented calls: None found.
+
+## 45. alien
+
+Recording: `alien.wav` (present).
+
+Load: objects/oMusic.gml:60.
+
+Calls: objects/oUFO.gml:57.
+
+Commented calls: None found.
+
+## 46. lasercharge
+
+Recording: `lasercharge.wav` (present).
+
+Load: objects/oMusic.gml:62.
+
+Calls: objects/oUFO.gml:99.
+
+Commented calls: None found.
+
+## 47. laser
+
+Recording: `laser.wav` (present).
+
+Load: objects/oMusic.gml:61.
+
+Calls: objects/oUFO.gml:112.
+
+Commented calls: None found.
+
+## 48. psychic
+
+Recording: `psychic.wav` (present).
+
+Load: objects/oMusic.gml:64.
+
+Calls: scripts/scrUseItem.gml:315, scripts/scrUseItem.gml:328, objects/oAlienBoss.gml:107, objects/oOlmec.gml:210.
+
+Commented calls: None found.
+
+## 49. yetiyell
+
+Recording: `yetiyell.wav` (present).
+
+Load: objects/oMusic.gml:65.
+
+Calls: objects/oYetiKing.gml:152.
+
+Commented calls: None found.
+
+## 50. bigjump
+
+Recording: `bigjump.wav` (present).
+
+Load: objects/oMusic.gml:66.
+
+Calls: objects/oOlmec.gml:67, objects/oOlmec.gml:263.
+
+Commented calls: None found.
+
+## 51. slam
+
+Recording: `slam.wav` (present).
+
+Load: objects/oMusic.gml:67.
+
+Calls: objects/oOlmecSlam.gml:5.
+
+Commented calls: None found.
+
+## 52. bowpull
+
+Recording: `bowpull.wav` (present).
+
+Load: objects/oMusic.gml:25.
+
+Calls: scripts/scrUseItem.gml:520.
+
+Commented calls: None found.
+
+## 53. blink1
+
+Recording: `blink1.wav` (present).
+
+Load: objects/oMusic.gml:27.
+
+Calls: objects/oGame.gml:37.
+
+Commented calls: None found.
+
+## 54. blink2
+
+Recording: `blink2.wav` (present).
+
+Load: objects/oMusic.gml:28.
+
+Calls: objects/oGame.gml:39.
+
+Commented calls: None found.
+
+## 55. pfall
+
+Recording: `pfall.wav` (present).
+
+Load: objects/oMusic.gml:68.
+
+Calls: objects/oEnd3.gml:45.
+
+Commented calls: None found.
+
+## 56. tfall
+
+Recording: `tfall.wav` (present).
+
+Load: objects/oMusic.gml:69.
+
+Calls: objects/oPDummy2.gml:41.
 
 Commented calls: None found.

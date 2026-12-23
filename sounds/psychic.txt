@@ -1,0 +1,36 @@
+# psychic: after the original's recording. First made by sounds/fit.js; edit freely.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 70
+  2  7B  60  0A  3F  0E   # 184 Hz, 25%, 11; noise 14, 15
+  1  7E  40  0B  3F  0E   # 134 Hz, 25%, 14; noise 14, 15
+  1  BD  29  0C  3D  0E   # 105 Hz, 50%, 13; noise 14, 13
+  3  7D  42  0B  3E  0E   # 134 Hz, 25%, 13; noise 14, 14
+  1  7F  14  0C  39  0E   # 107 Hz, 25%, 15; noise 14, 9
+  1  7D  F0  09  38  0C   # 225 Hz, 25%, 13; noise 12, 8
+  1  7A  7D  0A  3E  0E   # 175 Hz, 25%, 10; noise 14, 14
+  1  7E  52  0B  39  0E   # 131 Hz, 25%, 14; noise 14, 9
+  1  7D  4B  0C  3E  0F   # 102 Hz, 25%, 13; noise 15, 14
+  1  7B  E5  09  38  0C   # 230 Hz, 25%, 11; noise 12, 8
+  1  75  43  09  3E  0E   # 345 Hz, 25%, 5; noise 14, 14
+  2  BA  39  0B  3F  0F   # 135 Hz, 50%, 10; noise 15, 15
+  1  39  F1  09  3F  0E   # 225 Hz, 12%, 9; noise 14, 15
+  2  7C  53  0B  37  0E   # 131 Hz, 25%, 12; noise 14, 7
+  1  7B  50  0C  3C  0F   # 101 Hz, 25%, 11; noise 15, 12
+  1  7A  F4  09  36  0C   # 223 Hz, 25%, 10; noise 12, 6
+  1  35  43  09  3F  0F   # 345 Hz, 12%, 5; noise 15, 15
+  2  B7  3D  0B  3D  0F   # 135 Hz, 50%, 7; noise 15, 13
+  1  36  F5  09  3D  0E   # 223 Hz, 12%, 6; noise 14, 13
+  2  7A  5C  0B  35  0E   # 130 Hz, 25%, 10; noise 14, 5
+  1  30  00  0B  3F  0F   # noise 15, 15
+  1  30  00  0B  3D  0E   # noise 14, 13
+  2  30  00  0B  3F  0F   # noise 15, 15
+  1  30  00  0B  3D  0F   # noise 15, 13
+  1  74  F5  09  3F  0F   # 223 Hz, 25%, 4; noise 15, 15
+  4  30  00  09  3D  0F   # noise 15, 13
+  2  77  72  0B  30  00   # 127 Hz, 25%, 7
+  1  30  00  0B  39  0F   # noise 15, 9
+  1  30  00  0B  3B  0F   # noise 15, 11
+  4  75  57  0B  30  00   # 131 Hz, 25%, 5
+  4  30  00  0B  36  0F   # noise 15, 6
+  4  30  00  0B  33  0F   # noise 15, 3
+  3  30  00  0B  31  0F   # noise 15, 1

@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { catalog } = require('./sound-catalog');
+const { catalog, allNames } = require('./sound-catalog');
 const { compileEffects, decodeEffect } = require('./sound');
 const { renderEffect, renderMusicTick, waveform, wav } = require('./sound-render');
 const { RATE, decodeAudio, describe } = require('./sound-analysis');
@@ -16,7 +16,7 @@ function synth(samples) {
   return { url: dataUrl(wav(samples, RATE), 'audio/wav'), wave: waveform(samples), metrics: describe(samples) };
 }
 function buildPage(gml, records, outputDir, filename, licenseFile = 'COPYING.txt', effectsDir = 'sounds', wanted = 'cave,title') {
-  const { bin, effects } = compileEffects(effectsDir);
+  const { bin, effects } = compileEffects(effectsDir, allNames);
   const rows = catalog(gml, records).map(r => ({ name: r.name, id: r.id, priority: effects[r.name].priority,
     frames: effects[r.name].frames, original: recording(path.join(records, r.file)),
     nes: synth(renderEffect(decodeEffect(bin, r.id))), refs: r.calls }));

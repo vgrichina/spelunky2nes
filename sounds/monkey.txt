@@ -1,0 +1,11 @@
+# monkey: after the original's recording. First made by sounds/fit.js; edit freely.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 28
+  1  7E  8A  08  30  00   # 805 Hz, 25%, 14
+  2  7E  88  08  30  00   # 817 Hz, 25%, 14
+  1  7C  84  08  30  00   # 841 Hz, 25%, 12
+  1  79  82  08  30  00   # 854 Hz, 25%, 9
+  1  77  80  08  30  00   # 867 Hz, 25%, 7
+  1  75  7E  08  30  00   # 881 Hz, 25%, 5
+  1  73  7C  08  30  00   # 895 Hz, 25%, 3
+  1  71  7A  08  30  00   # 909 Hz, 25%, 1

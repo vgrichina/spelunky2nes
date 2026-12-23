@@ -6,9 +6,9 @@
 // have such bands too, taken after the console's filters. The frame takes the setting that is nearest, then neighbours
 // that can share one setting without a clear loss are joined. All effects share one gain, so loud stays loud.
 const fs = require('node:fs'), path = require('node:path');
-const { parseEffect } = require('../compiler/sound'), { cueNames } = require('../compiler/sound-catalog');
+const { parseEffect } = require('../compiler/sound'), { allNames } = require('../compiler/sound-catalog');
 const { machine, frame, concat } = require('../compiler/sound-render'), { decodeAudio } = require('../compiler/sound-analysis');
-const HZ = 1789772.7272, FPS = HZ / 29780.5, RATE = 44100, N = 1024, BANDS = 40, GAIN = 0.32, JOIN = 0.2, RUMBLE = ['explosion', 'smallexplode', 'shotgun'];      // blasts whose loudness flickers by chance;
+const HZ = 1789772.7272, FPS = HZ / 29780.5, RATE = 44100, N = 1024, BANDS = 40, GAIN = 0.32, JOIN = 0.2, RUMBLE = ['explosion', 'smallexplode', 'shotgun'], BUZZ = ['bigjump', 'bowpull', 'tfall'];      // blasts whose loudness flickers by chance;
 const NOISE = [4, 8, 16, 32, 64, 96, 128, 160, 202, 254, 380, 508, 762, 1016, 2034, 4068];
 
 // ---- spectra
@@ -95,12 +95,12 @@ const middle = t => (t + 0.5) / FPS * RATE;
 // ---- fit.  A setting: { p: period, d: duty, v, n: kind of noise, w: its volume }
 const NONE = new Float64Array(BANDS);
 function bandsOf(s) { const a = s.v ? pulse(s.p, s.d) : NONE, b = s.w ? noiseBands()[s.n] : NONE, i = (s.v / 15) ** 2, j = (s.w / 15) ** 2; return a.map((v, k) => v * i + b[k] * j); }
-let steady = false, voiced = false, rumble = false, shape = null;   // of the sound being fitted: a tone; at least half of one; the duty of each period, if a tone
+let steady = false, voiced = false, rumble = false, buzz = false, shape = null;   // of the sound being fitted: a tone; at least half of one; the duty of each period, if a tone
 // one channel rather than two; metal noise only if it must be; no hiss under a clear tone, though it would fill the
 // gaps between the partials and so look nearer
 const taste = s => (s.v && s.w ? 0.5 : 0) + (s.w && s.n > 15 ? 0.8 : 0) + (steady && s.w ? 99 : 0);
 function best(targets, periods) {                   // the setting nearest to all of these frames together
-  const cost = s => { const b = bandsOf(s); let e = 0; for (const t of targets) e += distance(t, b); return e + taste(s) * targets.length; };
+  const pure = buzz && periods.length > 0, cost = s => { if (pure && s.w) return 1e9; const b = bandsOf(s); let e = 0; for (const t of targets) e += distance(t, b); return e + taste(s) * targets.length; };
   let win = { p: 0, d: 2, v: 0, n: 0, w: 0 }, least = cost(win);
   const see = s => { const e = cost(s); if (e < least) { least = e; win = s; return true; } return false; };
   const pulses = periods.flatMap(p => (steady ? [shape.get(p) ?? shape.get(periods[0])] : [0, 1, 2]).map(d => ({ p, d }))), kinds = noiseBands().map((_, n) => n);
@@ -125,6 +125,12 @@ function track(x, T) {                              // one steady pitch line: cl
   let old = c[0].map(p => ({ e: price(p, 0), l: [p] }));
   for (let t = 1; t < T; t++) old = c[t].map(p => { let b = null; for (const o of old) { const q = o.l[o.l.length - 1], j = p.f && q.f ? Math.min(1, Math.abs(Math.log2(p.f / q.f)) * 1.2) : 0.4, e = o.e + j + price(p, t); if (!b || e < b.e) b = { e, l: [o, p] }; } return { e: b.e, l: [...b.l[0].l, p] }; });
   return old.sort((a, b) => a.e - b.e)[0].l.map((p, t) => exact(x, middle(t), p));
+}
+// A buzz is a pulse train that slides through the lowest pitches. Where it is too slow to be found as a pitch, the slide goes on.
+function slide(line) {
+  for (const l of [line, [...line].reverse()]) for (let t = l.length - 9; t >= 0; t--) if (l[t].clear <= 0.5 && l[t + 1].clear > 0.8 && l[t + 8].clear > 0.8) {
+    const f = l[t + 1].f * (l[t + 1].f / l[t + 8].f) ** (1 / 7); if (f >= 55 && f < 150) l[t] = Object.assign(l[t], { f, clear: 0.81 });
+  }
 }
 function fitOnce(x, line, trim = 1) {
   const T = Math.max(1, Math.round(x.length / RATE * FPS)); let target = Array.from({ length: T }, (_, t) => bandsAt(x, middle(t)).map(v => v * GAIN * GAIN * trim * trim));
@@ -176,6 +182,7 @@ function fit(x) {
   line.forEach((p, t) => { const w = Math.sqrt(sum(bandsAt(x, middle(t)))); a += w * p.clear; b += w; });
   steady = a / b > 0.75; voiced = a / b > 0.42; if (process.env.SHOW) console.log((a / b).toFixed(2));
   shape = new Map(); if (steady) dutyLine(x, line).forEach((d, t) => { if (line[t].f) shape.set(toPeriod(line[t].f), d); });
+  if (buzz) { voiced = true; slide(line); }
   const { runs, short } = fitOnce(x, line);
   // a tone louder than the console can: quieter as a whole (4 dB at most) rather than flat at the top
   return steady && short > 2 ? fitOnce(x, line, 10 ** (-Math.min(6, short) * 0.7 / 20)).runs : runs;
@@ -220,12 +227,12 @@ function compare(name, x, steps) {
   return { name, frames: `${long}/${T}`, steps: steps.length, far: +m.far.toFixed(2), shape: +m.shape.toFixed(2), attack: m.attack.reverse().join('/'), level: +m.level.toFixed(1), bands: +m.centre.toFixed(1), tones: m.tones, cents: mid(m.cents), wrong: m.cents.filter(c => c > 100).length, farHeld: +n.far.toFixed(2) };
 }
 if (require.main === module) {
-  const [what, records, dir, ...some] = process.argv.slice(2), names = some.length ? some : cueNames;
+  const [what, records, dir, ...some] = process.argv.slice(2), names = some.length ? some : allNames;
   if (!dir || !['fit', 'compare'].includes(what)) throw Error('Usage: node sounds/fit.js fit|compare <recordings> <sounds dir> [names..]');
   const rows = [];
   for (const name of names) {
     const x = decodeAudio(path.join(records, name + '.wav'), RATE), file = path.join(dir, name + '.txt');
-    if (what === 'fit') { const { priority } = parseEffect(fs.readFileSync(file, 'utf8'), name); rumble = RUMBLE.includes(name); fs.writeFileSync(file, text(name, fit(x), priority)); }
+    if (what === 'fit') { const { priority } = parseEffect(fs.readFileSync(file, 'utf8'), name); rumble = RUMBLE.includes(name); buzz = BUZZ.includes(name); fs.writeFileSync(file, text(name, fit(x), priority)); }
     rows.push(compare(name, x, parseEffect(fs.readFileSync(file, 'utf8'), name).steps));
   }
   console.table(rows); const mean = k => (rows.reduce((s, r) => s + r[k], 0) / rows.length).toFixed(2);

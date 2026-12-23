@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { cueNames } = require('./sound-catalog');
+const { cueNames, allNames } = require('./sound-catalog');
 
 // A text row is a frame run followed by the five register values from the sound contract.
 function parseEffect(text, name) {
@@ -59,10 +59,14 @@ function decodeEffect(bin, id) {
 if (require.main === module) {
   const [dir, out] = process.argv.slice(2);
   if (!dir || !out) throw Error('Usage: node compiler/sound.js <sounds dir> <out dir>');
-  const { bin, effects } = compileEffects(dir);
+  const { bin, effects } = compileEffects(dir), later = compileEffects(dir, allNames);
+  if (later.bin.length > 8192) throw Error(`Effects of the later areas exceed 8 KB: ${later.bin.length}`);
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'effects.bin'), bin);
   fs.writeFileSync(path.join(out, 'effects.json'), JSON.stringify(effects, null, 2) + '\n');
-  console.log(`${Object.keys(effects).length} effects; ${bin.length} bytes, including ${1 + bin[0] * 3} directory bytes`);
+  // The same effects under the same IDs, then those of the later areas: a full bank to put in place of the mines' one.
+  fs.writeFileSync(path.join(out, 'effects-later.bin'), later.bin);
+  fs.writeFileSync(path.join(out, 'effects-later.json'), JSON.stringify(later.effects, null, 2) + '\n');
+  console.log(`${Object.keys(effects).length} effects; ${bin.length} bytes, including ${1 + bin[0] * 3} directory bytes; with the later areas ${later.bin[0]} effects, ${later.bin.length} bytes`);
 }
 module.exports = { parseEffect, compileEffects, decodeEffect };

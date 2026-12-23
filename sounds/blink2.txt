@@ -1,0 +1,6 @@
+# blink2: after the original's recording. First made by sounds/fit.js; edit freely.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 14
+  1  7F  33  08  30  00   # 2151 Hz, 25%, 15
+  1  7D  35  08  30  00   # 2071 Hz, 25%, 13
+  1  7A  37  08  30  00   # 1998 Hz, 25%, 10

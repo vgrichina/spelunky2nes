@@ -1,0 +1,15 @@
+# splash: after the original's recording. First made by sounds/fit.js; edit freely.
+# frames  $4000  $4002  $4003  $400C  $400E
+priority 40
+  7  30  00  08  3F  09   # noise 9, 15
+  5  30  00  08  3F  08   # noise 8, 15
+  2  30  00  08  3F  06   # noise 6, 15
+  2  30  00  08  3E  05   # noise 5, 14
+  1  30  00  08  3B  05   # noise 5, 11
+  1  30  00  08  3B  04   # noise 4, 11
+  1  30  00  08  3B  03   # noise 3, 11
+  1  30  00  08  3B  02   # noise 2, 11
+  1  30  00  08  35  04   # noise 4, 5
+  1  30  00  08  33  04   # noise 4, 3
+  1  30  00  08  37  00   # noise 0, 7
+  1  30  00  08  31  04   # noise 4, 1
