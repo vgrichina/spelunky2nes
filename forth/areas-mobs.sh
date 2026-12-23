@@ -16,12 +16,22 @@ M=$T/build/mobs
 F=$T/forth/forth
 ENGINE="$M/src/core.fth $M/src/lang.fth $M/src/engine.fth $M/src/collide.fth $M/src/objects.fth $M/hero-names.fth"
 node compiler/area-mobs-cut.js words "$T" forth/forth "$SRC"
-node compiler/area-mobs.js tables "$SRC/tables-40.fth" 40
-echo ": MAIN HOME AREA_INIT AREA_NEW AREA_MAKE AREA_HIT AREA_FIND AREA_ONE ;" > "$SRC/main-40.fth"
-B1=$SRC/tables-40.fth B2=$SRC/base.fth B3=forth/forth/area-base.fth B4=forth/forth/area-jump.fth B5=$SRC/common.fth
-node forth/tools/cross.js --release --bank "$B1" --bank "$B2" --bank "$B3" --bank "$B4" --bank "$B5" \
-  forth/vm/6502.hex "$M/vm.bin" "$OUT/area-40.img" $ENGINE "$B1" "$B2" "$B3" "$B4" "$B5" "$SRC/main-40.fth"
-node compiler/area-mobs.js pack "$OUT" 40
+bank() { # number, the words that others call, files
+  N=$1; W=$2; shift 2
+  node compiler/area-mobs.js tables "$SRC/tables-$N.fth" "$N"
+  echo ": MAIN HOME $W ;" > "$SRC/main-$N.fth"
+  set -- "$SRC/tables-$N.fth" "$SRC/base.fth" forth/forth/area-base.fth "$@"
+  for F1 in "$@"; do set -- "$@" --bank "$F1"; done
+  FILES=; while [ "$1" != --bank ]; do FILES="$FILES $1"; shift; done
+  node forth/tools/cross.js --release "$@" forth/vm/6502.hex "$M/vm.bin" "$OUT/area-$N.img" $ENGINE $FILES "$SRC/main-$N.fth"
+  node compiler/area-mobs.js pack "$OUT" "$N"
+}
+bank 40 "AREA_BODIES AREA_INIT AREA_NEW AREA_MAKE AREA_HIT AREA_FIND AREA_ONE" forth/forth/area-jump.fth "$SRC/common.fth"
+bank 41 AMONKEY "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-monkey.fth
+bank 42 AMANTRAP "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-mantrap.fth
+bank 43 AVAMPIRE "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-vampire.fth
+bank 44 ASWIMMERS "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-fish.fth
+bank 45 "AREA_CELLS AREA_LEFT AREA_STRUCK AREA_AFTER AREA_BEFORE" forth/forth/area-cells.fth
 node compiler/area-mobs.js data "$OUT" "$M/mobs-data.bin" "$SRC/data.bin"
 # the test ROM: the words of area-call.fth in the place of those of the same name in mobs-call.fth
 node forth/tools/cross.js --release forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$SRC/call.fth" "$F/mobs-items.fth" "$F/mobs-rock.fth" "$F/mobs-test.fth"

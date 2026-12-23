@@ -65,6 +65,8 @@ const F=v=>Math.round(v*256);
 const capital=t=>'o'+t[0].toUpperCase()+t.slice(1);
 const RENAME={looseRope:'oRopeThrow',spears:'oSpearsLeft',sight:'oEnemySight',ufo:'oUFO',ufoCrash:'oUFOCrash'};
 const objectOf=t=>RENAME[t]||capital(t);
+// Ducking at a speed of 3 or more he is drawn running (characterSprite.gml). Below that he crawls: the box of that picture is up to 3 pixels
+// other than that of sDuckLeft, from picture to picture; here it is always that of sDuckLeft.
 const HEROES={10:'sStandLeft',11:'sRunLeft',12:'sDuckLeft',13:'sLookLeft',14:'sClimbUp',15:'sJumpLeft',16:'sFallLeft'};
 // rows: a picture of the level in letters; key: letter to kind.
 function createPair({area,seed=1,level=5,rows,key,globals={},live=[],oracle={},path:rooms,hide={},whole={},brief=[]}){
@@ -100,7 +102,7 @@ function createPair({area,seed=1,level=5,rows,key,globals={},live=[],oracle={},p
             Object.assign(h,{x:q.x,y:q.y,xVel:q.vx/256,yVel:q.vy/256,state:q.state,facing:q.facing<0?18:19,dead:q.dead?1:0,stunned:q.stunned?1:0,stunTimer:q.stunTimer,invincible:q.invincible,
                 swimming:q.swimming?1:0,visible:q.hidden?0:1,fallTimer:q.fallTimer});
             Object.assign(h,{collisionBoundsOffsetLeftX:-q.half,collisionBoundsOffsetRightX:q.half,collisionBoundsOffsetTopY:-q.top,collisionBoundsOffsetBottomY:8,jumpTime:9,jumpTimeTotal:9});
-            o.wear(h,q.stunned?'sStunL':HEROES[q.state]);o.R.glob.plife=q.hp;
+            q.slides=Math.abs(q.vx)>=768;o.wear(h,q.stunned?'sStunL':q.state===12&&Math.abs(q.vx)>=768?'sRunLeft':HEROES[q.state]);o.R.glob.plife=q.hp;
         },
         view(x,y){w.viewX=x;w.viewY=y;o.view.view_xview=x;o.view.view_yview=y;},
         // One step of both; gives the first difference, or null. compare(e, twin) may add fields.

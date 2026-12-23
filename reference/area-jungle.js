@@ -51,8 +51,10 @@ const ladderIn=(w,x,y,n,h)=>!!w.map.hit(x,y,n,h,LADDER);
 const box=o=>({x:o.x+o.ox,y:o.y+o.oy,w:o.w,h:o.h});
 const picture=o=>{const [x,y,w,h]=specs[o.type][6][o.pic];return {x:o.x+x,y:o.y+y,w,h};};
 const HERO=[[-6,-8,12,16],[-7,-8,14,16],[-7,-1,15,9]];
+// He ducks at a speed of 3 or more: the picture is the running one, characterSprite.gml.
+// h.slides: whether that was so when he was last drawn. Without it his speed now counts, which differs only for a second blow in the same step.
 function heroBox(h){
-    const [x,y,w,t]=HERO[h.state===H.STATE.DUCKING||h.stunned?2:h.state===H.STATE.STANDING||h.state===H.STATE.LOOKING_UP?0:1];
+    const [x,y,w,t]=HERO[h.stunned||h.state===H.STATE.DUCKING&&!(h.slides??Math.abs(h.vx)>=768)?2:h.state===H.STATE.STANDING||h.state===H.STATE.LOOKING_UP?0:1];
     return {x:h.x+x,y:h.y+y,w,h:t};
 }
 // As distance_to_object: 1 when they are side by side. Both sides below 256: squares from a table.
@@ -91,7 +93,7 @@ function kill(o,w,name=o.type){
 function common(o,w,gravity,big){
     let burnt=false;
     if(w.hasLava&&lava(w,o.x+middle(o),o.y+tall(o)-2)){o.hp=0;o.noKill=true;o.vx=0;o.vy=26;burnt=true;}
-    if(w.spears)spearsHit(o,w,big);
+    if(w.spears&&!w.nes)spearsHit(o,w,big);
     const under=o.y+16;
     if((under&15)>2&&o.vy>512&&w.map.point(o.x+8,under,LETHAL)){
         if(o.hp>0){o.hp=0;o.noKill=true;if(big)o.status=S.DEAD;}
@@ -237,6 +239,7 @@ function steal(o,w){
         w.spawn('bomb',o.x,o.y,{...thrown(),...(lit?{fuse:40}:{})});
     }
 }
+const looks=(o,w)=>!w.nes||((w.time^o.slot)&3)===0;
 function monkeyTouch(o,w){
     const h=w.hero;
     if(o.status!==S.GRAB&&meets(o,h)&&Math.abs(h.x-o.x-8)<=4){
@@ -246,7 +249,7 @@ function monkeyTouch(o,w){
             o.y=middle-8;o.status=S.GRAB;o.vx=o.vy=0;o.grabX=o.x-h.x;o.grabY=o.y-h.y;o.counter=40+w.roll(41);
         }
     }
-    if(o.throwWait===0&&o.status!==S.GRAB)for(const p of w.objects)if(isItem(p)&&!p.held&&overlaps(picture(o),itemBox(p))){
+    if(o.throwWait===0&&o.status!==S.GRAB&&looks(o,w))for(const p of w.objects)if(isItem(p)&&!p.held&&overlaps(picture(o),itemBox(p))){
         if(p.type==='looseRope'){if(!w.map.point(p.x,p.y))p.y=o.y-2;}
         else if(!w.map.point(p.x,p.y-2))p.y-=2;
         p.vx=o.facing*1280;p.vy=-1024;p.static=false;o.throwWait=60;o.status=S.IDLE;o.counter=20+w.roll(41);
@@ -318,9 +321,9 @@ function manTrapTouch(o,w){
             h.hidden=true;h.invincible=9999;h.bounced=true;h.hp=0;h.dead=true;w.drop(o.facing*512,-1024);
         }
     }
-    for(const type of ['caveman','damsel','shopkeeper'])for(const p of w.objects){
+    if(looks(o,w))for(const type of ['caveman','damsel','shopkeeper'])for(const p of w.objects){
         if(o.status===S.STUNNED||o.status===S.EATING)return;
-        if(p.dead||p.type!==type||!overlaps(picture(o),bodyBox(p)))continue;
+        if(p.dead||p.type!==type||!loaded(p,w)||!overlaps(picture(o),bodyBox(p)))continue;
         eat(o,p.x>o.x);
         if(p.type==='shopkeeper'){
             if(p.hp>0)o.ate=true;
@@ -335,6 +338,20 @@ const bodies={caveman:[1,0,14,16],damsel:[-6,-8,12,16],shopkeeper:[2,1,12,15]};
 const bodyBox=p=>{const [x,y,w,h]=bodies[p.type];return {x:p.x+x,y:p.y+y,w,h};};
 
 // ---- fishes: oPiranha, oDeadFish
+// w.nes: the first of a step looks for all whether a caveman or shopkeeper swims at all, and directions are those of 175 pixels at most
+// Far things have no slot there.
+const loaded=(p,w)=>!w.nes||p.slot!==undefined||p.source===255;         // 255: made in play, so it has one
+function food(w){
+    const t=w.time&255;
+    if(t!==(w.foodTime||0)){w.foodTime=t;w.food=w.objects.some(p=>(p.type==='caveman'||p.type==='shopkeeper')&&!p.dead&&loaded(p,w)&&swims(p,w));}
+    return w.food;
+}
+const near175=(dx,dy)=>{while(Math.abs(dx)>175||Math.abs(dy)>175){dx=Math.trunc(dx/2);dy=Math.trunc(dy/2);}return [dx,dy];};
+const swimOn=(o,w)=>{
+    const x=o.x+(o.facing>0?10:-2);
+    if(water(w,x,o.y)&&!w.map.point(x,o.y)){o.vx=o.facing*256;move(o,w);o.vx=0;}
+    else o.facing=-o.facing;
+};
 function fish(o,w){
     const h=w.hero,m=w.map,roll=w.roll,dead=o.type==='deadFish',mid=dead?0:4;
     if(o.bite>0)o.bite--;
@@ -346,11 +363,9 @@ function fish(o,w){
         o.vx=x;o.vy=y;move(o,w);o.vx=o.vy=0;return true;
     };
     if(o.status===P.IDLE){
-        const x=o.x+(o.facing>0?10:-2);
-        if(water(w,x,o.y)&&!m.point(x,o.y)){o.vx=o.facing*256;move(o,w);o.vx=0;}
-        else o.facing=-o.facing;
+        swimOn(o,w);
         if(prey&&(dead||!h.dead))o.status=P.ATTACK;
-        if(!dead){const p=quarry(o,w);if(p&&swims(p,w))o.status=P.ENEMY;}
+        if(!dead){const p=w.nes&&!food(w)?null:quarry(o,w);if(p&&swims(p,w))o.status=P.ENEMY;}
     }else if(o.status===P.PAUSE){
         o.bite=0;
         if(o.counter>0)o.counter--;else{o.status=P.IDLE;o.facing=roll(2)?-1:1;}
@@ -358,24 +373,28 @@ function fish(o,w){
         if(prey&&!h.dead)swim(...along(dx,dy));
         else{o.status=P.PAUSE;o.counter=20+roll(21);}
     }else{
-        const p=quarry(o,w);
+        const p=w.nes&&!food(w)?null:quarry(o,w);
         if(!p||!swims(p,w)){o.status=P.PAUSE;o.counter=20+roll(21);}
         else{
-            if(!swim(...along(p.x+4-o.x,p.y+4-o.y))){o.status=P.PAUSE;o.counter=20+roll(21);}
+            if(!swim(...toward(w,p.x+4-o.x,p.y+4-o.y))){o.status=P.PAUSE;o.counter=20+roll(21);}
             if(within(p.x+4-o.x,p.y+4-o.y,4)){
                 p.status=2;
-                if(!o.bite){p.hp--;o.bite=10;w.blood(o,1);}
+                if(!o.bite){
+                    p.hp--;o.bite=10;w.blood(o,1);
+                    if(w.nes&&p.type==='caveman'&&p.hp<=0){p.status=99;p.deadBody=true;w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;}
+                }
             }
         }
     }
     if(!water(w,o.x+4,o.y+4)){w.spawn('fishBone',o.x,o.y);w.remove(o);}
 }
+const toward=(w,dx,dy)=>along(...w.nes?near175(dx,dy):[dx,dy]);
 const along=(dx,dy)=>dx||dy?direction(dx,dy):[256,0];
 // The nearest of each kind in this order; a dead one hides the others of its kind (oPiranha 106-116).
 function quarry(o,w){
     for(const type of ['caveman','shopkeeper','hawkman','yeti']){
         let best=null,least=Infinity;
-        for(const p of w.objects)if(p.type===type&&!p.dead){const d=(p.x-o.x)**2+(p.y-o.y)**2;if(d<least){least=d;best=p;}}
+        for(const p of w.objects)if(p.type===type&&!p.dead&&loaded(p,w)){const d=(p.x-o.x)**2+(p.y-o.y)**2;if(d<least){least=d;best=p;}}
         if(best&&best.hp>0)return best;
     }
     return null;
@@ -404,7 +423,7 @@ function jaws(o,w){
     }else if(o.status===J.ATTACK){
         if(!prey){o.status=J.IDLE;o.dirX=o.dirX<0?-256:256;o.dirY=0;}
         else{
-            if(o.pic<2)[o.dirX,o.dirY]=along(h.x-o.x-8,h.y-8-o.y-16);
+            if(o.pic<2)[o.dirX,o.dirY]=toward(w,h.x-o.x-8,h.y-8-o.y-16);
             if(h.x<o.x+8&&o.pic===1&&left())turnLeft();
             else if(h.x>=o.x+8&&o.pic===0&&!m.point(o.x-2,o.y+16))turnRight();
             else if(free(o.x+Math.round(o.dirX/256),o.y+Math.round(o.dirY/256))){
@@ -508,16 +527,22 @@ function traps(w){
     if(!w.spearTraps){
         w.spearTraps=[];
         for(const part of ['spearTop','spearBottom'])for(let i=0;i<w.kind.length;i++)if(solidKind(w.kind[i],part))w.spearTraps.push({i,x:(i%w.cols)*16,y:((i/w.cols)|0)*16,rest:0});
+        if(w.nes)w.spearTraps.sort((a,b)=>a.i-b.i);
     }
     w.spears=null;
     for(const o of w.objects)if(!o.dead&&o.type==='spears'){spears(o,w);if(!o.dead)(w.spears||=[]).push(o);}
     for(const t of w.spearTraps){
-        if(t.gone||!(t.x>w.viewX-40&&t.x<w.viewX+344&&t.y>w.viewY-24&&t.y<w.viewY+248))continue;
-        if(!isTrap(w.kind[t.i])){t.gone=true;continue;}
+        const near=t.x>w.viewX-40&&t.x<w.viewX+344&&t.y>w.viewY-24&&t.y<w.viewY+248,out=w.nes&&t.rest>=20;
+        // w.nes: a trap looks around itself and at its cells in every fourth step only, and a spear goes on out of the view too
+        const turn=!w.nes||!((w.time+(t.x>>4)+(t.y>>4))&3);
+        if(t.gone||!near&&!out)continue;
+        if((turn||out)&&!isTrap(w.kind[t.i])){t.gone=true;continue;}
         if(t.rest>0)t.rest--;
+        if(!turn||!near)continue;
         if(t.rest===0){const side=aims(t,w);if(side){(w.spears||=[]).push(w.spawn('spears',t.x+16*side,t.y,{facing:side,born:w.time,static:true,category:'effect'}));t.rest=50;}}
-        if(!w.map.point(t.x,t.y+16)&&t.x>w.viewX-8&&t.x<w.viewX+328&&t.y>w.viewY-8&&t.y<w.viewY+248){clear(t.i,w);t.gone=true;}
+        if(!w.map.point(t.x,t.y+16)&&t.x>w.viewX-8&&t.x<w.viewX+328&&t.y>w.viewY-8&&t.y<w.viewY+248&&!(w.nes&&w.ring>=32)){clear(t.i,w);t.gone=true;}
     }
+    if(w.nes&&w.spears)w.spears.sort((p,q)=>p.y-q.y||p.x-16*p.facing-q.x+16*q.facing);        // in the order of the traps
 }
 const isTrap=k=>solidKind(k,'spearTop')||solidKind(k,'spearBottom');
 const line=(dy,dx,r=64)=>Math.abs(dy)<4&&Math.abs(dx)<r;                // with |dy|<4 the round range of 64 is |dx|<64
@@ -531,7 +556,8 @@ function aims(t,w){
 }
 function closest(w,t,ok){
     let best=null,least=Infinity;
-    for(const p of w.objects)if(!p.dead&&ok(p)){const d=(p.x-t.x)**2+(p.y-t.y)**2;if(d<least){least=d;best=p;}}
+    const all=w.nes?w.objects.filter(p=>p.slot!==undefined||p.type==='pushBlock').sort((p,q)=>(q.slot??0)-(p.slot??0)):w.objects;
+    for(const p of all)if(!p.dead&&ok(p)){const d=(p.x-t.x)**2+(p.y-t.y)**2;if(d<least){least=d;best=p;}}
     return best;
 }
 // They go with their trap, or after 31 pictures.
@@ -548,8 +574,10 @@ function spearAt(w,b,x,y){                          // touched by one, and the n
     const s=closest({objects:w.spears},{x,y},()=>true);
     return s&&deadly(s,w)?s:null;
 }
+// w.nes: the one that it touches must be out itself, before the creature's step, and only one that is awake.
+const struck=(o,w)=>w.spears?.find(s=>!s.dead&&deadly(s,w)&&spearMeets(s,w,{x:o.x+2,y:o.y+2,w:13,h:13}));
 function spearsHit(o,w,big){
-    const s=spearAt(w,{x:o.x+2,y:o.y+2,w:13,h:13},o.x,o.y);
+    const s=w.nes?struck(o,w):spearAt(w,{x:o.x+2,y:o.y+2,w:13,h:13},o.x,o.y);
     if(!s)return;
     if(big){
         if(o.hp<=0)return;
@@ -574,6 +602,7 @@ const PER_STEP=8;
 const isPlant=k=>k===K.tree||k===K.branch||k===K.leaves||k===K.leavesRight||k===K.leavesTop||solidKind(k,'grave');
 const clear=(i,w,k=behind(w.kind[i],w,i))=>{w.setKind(i%w.cols,(i/w.cols)|0,k);w.settled=(w.settled||0)+1;};
 function after(w){
+    if(w.nes)return settle(w);
     const cols=w.cols,first=!w.settling,q=w.settling||=[];
     const ask=i=>{if(i>=0&&i<w.kind.length&&(isWater(w.kind[i])||isPlant(w.kind[i]))&&!q.includes(i))q.push(i);};
     const around=i=>{ask(i-cols);ask(i-1);ask(i+1);};
@@ -591,6 +620,25 @@ function after(w){
         if(!holds(i,w)){clear(i,w);opened(i);}
     }
 }
+// The same for the 6502: a list of cells that have changed, and one rule for a cell next to one. Generated levels are at rest already. Three
+// changes are looked at in a step; if the list is full, or the engine's ring of changed cells (w.ring: how many wait there), the whole map is
+// looked through, 21 cells a step. The picture with waves goes on along the row cell by cell.
+const NEXT=w=>[-w.cols,-1,1,0,w.cols];
+function rule(i,w){                                 // what becomes of this cell; -1: it stays
+    const k=w.kind[i],n=d=>w.kind[i+d];
+    if(isWater(k)){
+        if(i<32*w.cols&&leaks(i,w))return DRY[k];
+        if(k===K.water&&(!solidAt(i-w.cols,w)&&!isWater(n(-w.cols))||n(-1)===K.waterTop||n(1)===K.waterTop))return K.waterTop;
+    }
+    return isPlant(k)&&!holds(i,w)?behind(k,w,i):-1;
+}
+function settle(w){
+    const q=w.opened||=[],push=i=>{if(q.length<48)q.push(i);else w.scan=w.cols;},look=i=>{const k=rule(i,w);if(k>=0){clear(i,w,k);push(i);}};
+    if(w.ring>=26)w.scan=w.cols;
+    else for(const i of w.changes.slice())if(w.kind[i]===KIND.empty||w.kind[i]===K.water)push(i);
+    for(let n=0;n<3&&q.length&&w.ring<24;n++){const i=q.shift();for(const d of NEXT(w))look(i+d);}
+    for(let n=0;n<21&&w.scan>0&&w.ring<24&&q.length<40;n++){look(w.scan++);if(w.scan>=(w.rows-1)*w.cols)w.scan=0;}
+}
 const solidAt=(i,w)=>!!(w.map.cellFlags[i]&1)||w.map.point((i%w.cols)*16,((i/w.cols)|0)*16);
 const leaks=(i,w)=>[i-1,i+1,i+w.cols].some(n=>!isWater(w.kind[n])&&!solidAt(n,w));
 function surface(i,w){                              // the picture with waves, and along the row
@@ -607,7 +655,7 @@ function holds(i,w){
 
 // ---- the idol: oPlayer1 1500-1525 and oTrapBlock. The blocks below fall from the middle to the sides; in the cemetery the ghost comes.
 function idol(w){
-    const h=w.hero,x0=w.idolX??w.held?.x??h.x,list=w.falling||=[];
+    const h=w.hero,x0=w.idolX??(w.nes?h.x:w.held?.x??h.x),list=w.falling||=[];
     if(w.cemetery&&!w.ghostExists){w.spawn('ghost',h.x>w.cols*8?w.viewX+328:w.viewX-32,w.viewY+120);w.ghostExists=true;}
     for(let i=0;i<w.kind.length;i++)if(w.kind[i]===K.trapBlock&&!list.some(b=>b.i===i)){
         const x=(i%w.cols)*16,y=((i/w.cols)|0)*16;
@@ -616,7 +664,7 @@ function idol(w){
 }
 function blocksFall(w){
     if(w.idolX===undefined)w.idolX=w.objects.find(o=>o.type==='goldIdol')?.x??null;
-    if(w.falling)w.falling=w.falling.filter(b=>{if(b.left-->0)return true;if(w.kind[b.i]===K.trapBlock)clear(b.i,w);return false;});
+    if(w.falling)w.falling=w.falling.filter(b=>{if(b.left-->0)return true;if(w.nes&&w.ring>=32){b.left=0;return true;}if(w.kind[b.i]===K.trapBlock)clear(b.i,w);return false;});
 }
 function before(w){spearsAndHero(w);blocksFall(w);traps(w);}
 
@@ -631,11 +679,16 @@ function revive(w,place=w.entrance){
 
 // ---- the interface
 const steps={frog:hopper,fireFrog:hopper,zombie:hopper,monkey,manTrap,piranha:fish,deadFish:fish,jaws,vampire};
+const LAND=new Set(['frog','fireFrog','zombie','monkey','manTrap','vampire']);          // those that spears hurt
 const touches={monkey:monkeyTouch,manTrap:manTrapTouch,vampire:vampireTouch};
 function touch(o,w){if(!o.dead)(touches[o.type]||plainTouch)(o,w);}
 function step(o,w){
-    o.active=o.type==='jaws'?active(o,w,48,48):o.type==='deadFish'?active(o,w,16,0):active(o,w);
-    if(o.active){
+    // w.nes: how the 6502 version differs, to compare the two: one window for all, pictures stand still outside it, who is carried is always awake, and
+    // things and prey are looked for in every fourth step only; a caveman bitten to death lies dead at once, not after his next step.
+    o.active=w.nes?active(o,w):o.type==='jaws'?active(o,w,48,48):o.type==='deadFish'?active(o,w,16,0):active(o,w);
+    if(w.nes&&w.spears&&o.active&&!o.held&&LAND.has(o.type))spearsHit(o,w,o.type==='manTrap'||o.type==='vampire');
+    if(o.active||w.nes&&o.held){
+        if(o.active&&o.twice)o.twice(o,w);          // after a late step: two steps of waiting or walking in one
         if(o.held){
             carried(o,w);
             const c={bottom:false};
@@ -646,7 +699,7 @@ function step(o,w){
         steps[o.type](o,w);
         if(!o.dead)touch(o,w);
     }
-    if(!o.dead)if(o.type==='manTrap')manTrapAnim(o);else if(o.type==='jaws')jawsAnim(o);
+    if(!o.dead&&(o.active||!w.nes))if(o.type==='manTrap')manTrapAnim(o);else if(o.type==='jaws')jawsAnim(o);
 }
 // amount: 1 whip, 2 machete or mattock, 30 bomb. by: the thing that hit, for its speed.
 function hit(o,w,amount,source='whip',fromX=w.hero.x,by=null){
@@ -682,5 +735,5 @@ function install(c=C){
     return c;
 }
 // What the other areas use too.
-const parts={box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater,lava,middle,tall};
-module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,install,revive,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,K,S,V,P,J};
+const parts={swimOn,swimOn,box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater,lava,middle,tall};
+module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,install,revive,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,struck,K,S,V,P,J};

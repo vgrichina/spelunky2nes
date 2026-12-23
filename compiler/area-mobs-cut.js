@@ -24,10 +24,13 @@ if (what === 'mines') {
   const clip = word(base, 'MCLIPX');
   base = base.replace(clip, () => swap(clip, /MKH/g, 'AKH'));      // sideways only below the 5th line of the box
   write(path.join(out, 'base.fth'), base);
+  // banks 41 and 42: those of the mines that monkey, man trap and vampire use
+  write(path.join(out, 'more.fth'), word(f('mobs-big.fth'), 'MTHIRD') + word(f('mobs-drop.fth'), 'MLOSE') + word(mobs, 'MFEET') + ['MHERE', 'MREMOVE'].map(n => word(shop, n)).join(''));
+  write(path.join(out, 'aims.fth'), word(mobs, 'MDIRECTION'));    // vampire and fishes
   const finds = swap(swap(word(shop, 'MFINDS'), 'MFINDS', 'AFINDS'), /  lda OTYPE,x\n[^]*?t: sty MT2\n  tay\n/,
-    '  sty MT2\n  lda OTYPE,x\n  tay\n  lda ABOX,y           \\ 0: gone in this step, or no creature\n  beq no\n  tay\n');
+    '  sty MT2\n  lda OTYPE,x\n  tay\n  lda ABOX,y           \\ 0: gone in this step, or no creature\n  beq no\n  bpl t\n  jsr ALOWER\nt: tay\n');
   const common = read(path.join(ours, 'area-common.fth')), at = common.indexOf('CODE AREA_NEW ');
-  write(path.join(out, 'common.fth'), common.slice(0, at) + word(f('mobs-big.fth'), 'MTHIRD') + ['MCOMES', 'MGOES', 'MBOXES'].map(n => word(shop, n)).join('') +
+  write(path.join(out, 'common.fth'), common.slice(0, at) + word(f('mobs-big.fth'), 'MTHIRD') + ['MCOMES', 'MGOES', 'MBOXES', 'MSWEEP'].map(n => word(shop, n)).join('') +
     swap(swap(word(mobs, 'MNEW'), /MNEW/g, 'ANEW'), /MADOPT/g, 'AADOPT') + finds + common.slice(at));
   const call = read(path.join(ours, 'area-call.fth')), names = [...call.matchAll(/^CODE (\S+)/gm)].map(m => m[1]), mines = f('mobs-call.fth');
   write(path.join(out, 'call.fth'), without(mines, names.filter(n => find(n).test(mines))) + call);

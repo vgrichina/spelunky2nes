@@ -57,20 +57,21 @@ CODE AKIND \ A, Y = offsets of a pixel from the origin, up to 32: A = kind of it
   lda (MP),y
   rts
 END-CODE
-CODE ASWIMS \ carry set: the middle of the picture is in water. A = its offset, 8 or 16
-  ldy #8
+CODE ASWIMS \ carry set: the middle of the picture is in water. A = its offset, 8 or 16, for x and y
+  tay
   jsr AKIND
   tay
   lda ALIQ,y
   lsr a
   rts
 END-CODE
-CODE ACOMMON \ A = gravity: lava, spikes, water. AGRAV = that of this step; before the move
+CODE AWIDER \ A = gravity, Y = where the middle of the picture is: lava, spikes, water. AGRAV = that of this step; before the move
+  sty AHERO
   sta AGRAV
   lda AWET
   and #2
   beq spikes
-  lda #8               \ the cell at (x+8, y+14)
+  lda AHERO            \ the cell at (x+8, y+14)
   ldy #14
   jsr AKIND
   tay
@@ -126,12 +127,16 @@ water: lda AWET
   lda AGRAV
   cmp #51
   beq dry
-  lda #8
+  lda AHERO
   jsr ASWIMS
   bcc dry
   lda #51
   sta AGRAV
 dry: rts
+END-CODE
+CODE ACOMMON \ A = gravity, for a picture 16 wide
+  ldy #8
+  jmp AWIDER
 END-CODE
 
 \ --- move: x, then y, then what the whole box touches. MMOVE of mobs.fth, but its rows for x are fewer ---
@@ -397,8 +402,18 @@ CODE AHEROBOX \ Y, AHERO = his box, see compiler/area-mobs.js
   bne is
   lda H_STATE
   cmp #12              \ ducks
-  beq is
-  dey
+  bne other
+  lda H_VX+1           \ at a speed of 3 or more he is drawn running
+  cmp #3
+  bcc is
+  cmp #$FD
+  bcc runs
+  bne is
+  lda H_VX
+  bne is
+runs: dey
+  bne is
+other: dey
   cmp #10              \ stands
   beq up
   cmp #13              \ looks up

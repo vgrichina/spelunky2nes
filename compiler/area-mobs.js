@@ -14,12 +14,22 @@ const { specs } = require('../reference/area-jungle');
 const FIRST = THING.crystalSkull + 1, LAST = 0xDF;             // every creature of ours has a type in between; $C0-$DF are those that no level's list has
 const BANKS = {
   40: { boxes: ['frog'], pictures: ['frog', 'fireFrog', 'zombie'], common: true,
-    jumps: [['AREA_INIT', 0x1FEE], ['AREA_MAKE', 0x1FF1], ['AREA_NEW', 0x1FF4], ['AREA_HIT', 0x1FF7], ['AREA_FIND', 0x1FFA], ['AREA_ONE', 0x1FFD]] },
+    jumps: [['AREA_BODIES', 0x1FEB], ['AREA_INIT', 0x1FEE], ['AREA_MAKE', 0x1FF1], ['AREA_NEW', 0x1FF4], ['AREA_HIT', 0x1FF7], ['AREA_FIND', 0x1FFA], ['AREA_ONE', 0x1FFD]] },
+  41: { boxes: ['monkey'], pictures: ['monkey'], extra: ['ALADDER', 'AITEMS'], jumps: [['AMONKEY', 0x1FFD]] },
+  42: { boxes: ['manTrap', 'thrown'], pictures: ['manTrap'], jumps: [['AMANTRAP', 0x1FFD]] },
+  43: { boxes: ['vampire', 'thrown'], pictures: ['vampire'], extra: ['MOCT'], jumps: [['AVAMPIRE', 0x1FFD]] },
+  45: { boxes: ['frog'], pictures: [], cells: true, jumps: [['AREA_CELLS', 0x1FEE], ['AREA_LEFT', 0x1FF1], ['AREA_STRUCK', 0x1FF7], ['AREA_AFTER', 0x1FFA], ['AREA_BEFORE', 0x1FFD]] },
+  44: { boxes: ['piranha'], pictures: ['piranha', 'deadFish', 'jaws'], extra: ['MOCT'], jumps: [['ASWIMMERS', 0x1FFD]] },
 };
+const JAWS = [0, 0, 64, 32], BEHIND = [-48, 0, 64, 32];            // the mega mouth's body: to the right of its place, to the left
+const THROWN = [2, 6, 12, 10];                                  // the box of a man trap or vampire from the first time that it is thrown
+const firstPic = {};                                           // of a creature's pictures in its own bank: bits 0-3 of OEXTRA
+for (const b of Object.values(BANKS)) b.pictures.reduce((n, t) => { firstPic[t] = n; if (n + specs[t][6].length > 16) throw Error('pictures'); return n + specs[t][6].length; }, 0);
+const NAME = n => Object.keys(THING).find(k => THING[k] === n);
 const byte = (name, n) => { if (!Number.isInteger(n) || n < -128 || n > 255) throw Error(name + ': ' + n); return n & 255; };
 
 function tables(file, number) {
-  const { boxes, pictures, common } = BANKS[number], BOXES = boxes.map(t => specs[t].slice(1, 5)), out = [];
+  const { boxes, pictures, common, cells, extra = [] } = BANKS[number], BOXES = boxes.map(t => t === 'thrown' ? THROWN : specs[t].slice(1, 5)), out = [];
   let size = 0;
   const table = (name, values) => {
     const v = Array.from(values, n => byte(name, n));
@@ -68,25 +78,55 @@ function tables(file, number) {
   for (const h of HERO) if (h[1] + h[3] !== 8) throw Error('the hero\'s lowest line');
   table('AHR', HERO.map(h => h[0] + h[2] - 1)); table('AHW', HERO.map(h => h[2])); table('AHH', HERO.map(h => h[3]));
   // a picture's box, by the number in OEXTRA: see AGAPS
-  const pics = pictures.flatMap(t => specs[t][6]), firstPic = {};
-  pictures.reduce((n, t) => { firstPic[t] = n; return n + specs[t][6].length; }, 0);
+  const pics = pictures.flatMap(t => specs[t][6]);
   table('APX', pics.map(b => b[0])); table('APY', pics.map(b => b[1] - 7)); table('APW', pics.map(b => b[2] - 2)); table('APH', pics.map(b => b[3] - 2));
 
   if (common) {   // where a creature can be hit or found, by type
     const mines = [[THING.snake, 2, 0, 12, 16], [THING.bat, 2, 2, 12, 12], [THING.spiderHang, 4, 0, 8, 12], [THING.giantSpiderHang, 0, 0, 32, 16], [THING.caveman, 2, 0, 12, 16],
       [THING.scarab, 4, 4, 8, 8], [THING.shopkeeper, 2, 0, 12, 16], [THING.fakeBones, 0, 0, 16, 16], [THING.damsel, -4, -4, 8, 12], [0xE0, 1, 5, 14, 11], [0xE1, 2, 16, 28, 16], [0xE2, 2, 0, 12, 16], [0xE3, 4, 0, 8, 16]];
-    const all = [...mines, ...pictures.map(t => [THING[t], ...specs[t].slice(1, 5)])], list = [...new Set(all.map(b => b.slice(1).join()))].map(b => b.split(',').map(Number)), place = Array(256).fill(0);
-    for (const b of all) place[b[0]] = 1 + list.findIndex(l => l.join() === b.slice(1).join());
+    const ours = Object.entries(BANKS).flatMap(([n, b]) => b.pictures.map(t => [t, Number(n)])), all = [...mines, ...ours.map(([t]) => [THING[t], ...t === 'jaws' ? JAWS : specs[t].slice(1, 5)]), [0, ...THROWN], [0, ...BEHIND]];
+    const list = [...new Set(all.map(b => b.slice(1).join()))].map(b => b.split(',').map(Number)), place = Array(256).fill(0), at = b => 1 + list.findIndex(l => l.join() === b.join());
+    for (const b of all) if (b[0]) place[b[0]] = at(b.slice(1)) | (['manTrap', 'vampire', 'jaws'].includes(NAME(b[0])) ? 128 : 0);   // bit 7: see ALOWER
+    out.push(`${at(THROWN)} CONSTANT AB_THROWN`, `${at(BEHIND)} CONSTANT AB_BEHIND`);
     table('ABOX', place);
     table('FX', [0, ...list.map(b => 4 - b[0])]); table('FY', [0, ...list.map(b => 16 - b[1])]); table('FW', [0, ...list.map(b => b[2] - 1)]); table('FH', [0, ...list.map(b => b[3] - 1)]);
-    const life = Array(LAST - FIRST + 1).fill(0), pic = Array(LAST - FIRST + 1).fill(0);
-    for (const t of pictures) { life[THING[t] - FIRST] = specs[t][0]; pic[THING[t] - FIRST] = firstPic[t]; }
+    const life = Array(LAST - FIRST + 1).fill(0), pic = life.slice(), where = life.slice();
+    for (const [t, bank] of ours) { life[THING[t] - FIRST] = specs[t][0]; pic[THING[t] - FIRST] = firstPic[t]; where[THING[t] - FIRST] = bank === 40 ? 0 : 0x80 + bank; }
     const n = life.findLastIndex(v => v) + 1;
-    table('ALIFE', life.slice(0, n)); table('APICS', pic.slice(0, n));
+    table('ALIFE', life.slice(0, n)); table('APICS', pic.slice(0, n)); table('AWHERE', where.slice(0, n));   // the PRG bank of its step, 0: here
     out.push(`${FIRST + n} CONSTANT AT_END`);
   }
-  const consts = { MNXLO: 28, MNXW: 56, AT_FIRST: FIRST, AT_LAST: LAST, AT_FROG: THING.frog, AT_FIREFROG: THING.fireFrog, AT_ZOMBIE: THING.zombie, MT_SKULL: THING.skull,
-    ...Object.fromEntries(Object.entries(firstPic).map(([t, n]) => ['AP_' + t.toUpperCase(), n])) };
+  if (extra.includes('MOCT')) {   // MDIRECTION, see the end of compiler/mobs-tables.js: but further
+    const octant = Uint8Array.from({ length: 257 }, (_, i) => Math.round(Math.atan(i / 256) * 64 / Math.PI)), recip = Array.from({ length: 176 }, (_, max) => max < 2 ? 0 : Math.ceil(65536 / max));
+    const least = Array.from({ length: 17 }, (_, i) => octant.indexOf(i));      // up to 175: the vampire measures 160 from its picture
+    for (let max = 1; max < 176; max++) for (let n = 0; n < max; n++) { let i = octant[n * recip[max] >> 8]; if (n * 256 < least[i] * max) i--; if (i !== octant[Math.floor(n * 256 / max)]) throw Error('direction ' + n + '/' + max); }
+    table('MAL', recip.map(r => r & 255)); table('MAH', recip.map(r => r >> 8)); table('MAT', least); table('MOCT', octant.subarray(0, 256));
+    for (const [name, f] of [['MUX', Math.cos], ['MUY', Math.sin]]) { const v = Array.from({ length: 17 }, (_, i) => Math.round(256 * f(i * Math.PI / 64))); table(name + 'L', v.map(n => n & 255)); table(name + 'H', v.map(n => n >> 8)); }
+  }
+  // what one can climb: 1 all of the cell, 128 a vine
+  if (extra.includes('ALADDER')) table('ALADDER', kinds.map(k => k.object === 'oVine' ? 128 : k.flags & 4 && !['oTreeBranch', 'oLeaves'].includes(k.object) ? 1 : 0));
+  // a bit for each type that is a thing of the items' code to pick up: isItem() in reference/area-jungle.js
+  if (extra.includes('AITEMS')) { const is = Array(32).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9]; things.forEach((t, i) => { if (t.category === 'item') RUN.push(i); }); for (const n of RUN) is[n >> 3] |= 1 << (n & 7); table('AITEMS', is); }
+  if (cells) {   // see area-cells.fth
+    const LOOKS = require('../build/art/jungle/looks.json'), names = kinds.map(k => k.name), dry = names.map(n => n.endsWith('Wet') ? KIND[n.slice(0, -3)] : 0), is = (n, ...l) => l.includes(names[dry[n] || n]);
+    const HOLD = { tree: 1, grave: 1, treeBranch: 2, leaves: 3, leavesRight: 4, leavesTop: 5 };
+    // bits 0-3 what holds it, 16 water, 32 tree or leaves, 64 spear trap, 128 solid
+    table('ACLASS', names.map((n, i) => (HOLD[names[dry[i] || i]] || 0) | (liquid[i] === 1 ? 16 : 0) | (is(i, 'tree', 'leaves', 'leavesRight', 'leavesTop') ? 32 : 0) | (is(i, 'spearTop', 'spearBottom') ? 64 : 0) | (kinds[i].flags & 1 ? 128 : 0)));
+    table('ADRY', dry);
+    table('ALOOKS', names.map(n => LOOKS[{ water: 'sWater', waterTop: 'sWaterTop', vine: 'sVine', spikes: 'sSpikes', treeBranch: 'sTreeBranchLeft', web: 'sWeb' }[n]] ?? 0));
+    // 1 what a spear trap aims at as an enemy, 2 as a thing; 8 what spears hurt, 4 and throw
+    const target = Array(256).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9];
+    things.forEach((t, i) => { if (t.category === 'item') RUN.push(i); else if (t.category === 'creature' && NAME(i) !== 'damsel') target[i] = 1; });
+    for (const i of RUN) target[i] = 2; for (let i = 0xE0; i < 0xE4; i++) target[i] = 1;
+    for (const t of ['frog', 'fireFrog', 'zombie', 'monkey', 'manTrap', 'vampire']) target[THING[t]] |= ['manTrap', 'vampire'].includes(t) ? 12 : 8;
+    table('ATARGET', target);
+    out.push(...Object.entries({ HIDDEN: THING.hiddenCell, MT_IDOL: THING.goldIdol, K_WATER: KIND.water, K_WATERTOP: KIND.waterTop, K_TREE: KIND.tree, K_BRANCH: KIND.treeBranch, K_TRAPBLOCK: KIND.trapBlock,
+      L_BRANCHLEFT: LOOKS.sTreeBranchLeft, L_BRANCHRIGHT: LOOKS.sTreeBranchRight, L_DEAD: LOOKS.sLeavesDead }).map(([n, v]) => `${v} CONSTANT ${n}`));
+    if (LOOKS.sTreeBranchDeadL !== LOOKS.sTreeBranchLeft + 2 || LOOKS.sTreeBranchDeadR !== LOOKS.sTreeBranchRight + 2 || LOOKS.sLeavesDeadR !== LOOKS.sLeavesDead + 1) throw Error('looks');
+  }
+  const consts = { MNXLO: 28, MNXW: 56, AT_FIRST: FIRST, AT_LAST: LAST, AT_FROG: THING.frog, AT_FIREFROG: THING.fireFrog, AT_ZOMBIE: THING.zombie, AT_MONKEY: THING.monkey, AT_MANTRAP: THING.manTrap,
+    AT_VAMPIRE: THING.vampire, AT_PIRANHA: THING.piranha, AT_DEADFISH: THING.deadFish, AT_JAWS: THING.jaws, MT_SKULL: THING.skull, MT_CAVEMAN: THING.caveman, MT_DAMSEL: THING.damsel, MT_SHOPKEEPER: THING.shopkeeper, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, MT_CRATE: THING.crate, MT_CAPE: THING.capePickup,
+    ...Object.fromEntries(Object.entries(firstPic).filter(([t]) => pictures.includes(t)).map(([t, n]) => ['AP_' + t.toUpperCase(), n])) };
   fs.writeFileSync(file, ['\\ made by compiler/area-mobs.js', 'DECIMAL', ...Object.entries(consts).map(([n, v]) => `${v} CONSTANT ${n}`), ...out].join('\n') + '\n');
   console.log(`bank ${number}: ${size} bytes of tables`);
 }

@@ -1,0 +1,1406 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+\ area-cells.fth: bank 45. What stands in cells of levels 5-16 and is not at rest: spear traps, water and plants that nothing holds,
+\ the blocks under the idol. traps, settle, blocksFall in reference/area-jungle.js. Doors: see compiler/area-mobs.js.
+\ AREA_BEFORE before the creatures' turn, AREA_AFTER behind it, AREA_STRUCK for one creature, AREA_CELLS for a new level.
+HEX
+7210 CONSTANT AP0
+7F73 CONSTANT ASEEN    \ our place in the engine's ring of changed cells
+7F74 CONSTANT AQHEAD
+7F75 CONSTANT ACHANGED \ cells that this file has changed in this step: hero's and items' code must hear of it
+7F76 CONSTANT AQCOUNT
+7F77 CONSTANT ADEADLY  \ not 0: a spear is out far enough to hurt
+\ behind the map's last cell, 42 x 42; rooms of 55 rows have none of this
+66E8 CONSTANT TCOL     \ 24 spear traps: column, row, state: bits 0-5 steps until it may again, bit 7 its spear is on the left.
+6700 CONSTANT TROW     \ From 50 to 20 the spear is there, 50 steps - that old. Column 0: no trap any more
+6718 CONSTANT TSTATE
+6730 CONSTANT QCOL     \ a ring of 48 cells that have changed; those around them are looked at
+6760 CONSTANT QROW
+6790 CONSTANT FCOL     \ 8 blocks under the idol that will fall, and in how many steps
+6798 CONSTANT FROW
+67A0 CONSTANT FTIME    \ 255: he has not taken the idol, or was too far away
+67A8 CONSTANT TCOUNT
+67A9 CONSTANT FCOUNT
+67AA CONSTANT SCANC    \ where the look through the whole map is; row 0: none goes on
+67AB CONSTANT SCANR
+67AC CONSTANT AIDOLX   \ word: x of the idol in the level's list, FFFF none
+67AE CONSTANT AIDOL    \ whoever takes the idol sets this to 1
+67B7 CONSTANT WINSEEN  \ the view for which they were made: 4 bytes
+67BB CONSTANT ASPEARS  \ not 0: a spear is there
+67AF CONSTANT WIN      \ columns and rows with traps that work: first, behind the last; then those with traps that can fall
+\ zero page of this file
+1A CONSTANT CC         \ the cell
+1B CONSTANT CR
+00 CONSTANT CKIND
+01 CONSTANT NC         \ a cell next to it
+02 CONSTANT NR
+17 CONSTANT TI         \ number of the trap, or the slot. AREA_STRUCK must leave 00-07 and 22-2B as they are
+20 CONSTANT LEASTL     \ 3 each: enemy, thing, block
+23 CONSTANT LEASTH
+26 CONSTANT LINE       \ 0 not in line, 1 to the left, 2 to the right
+30 CONSTANT PX
+32 CONSTANT PY
+34 CONSTANT HIGH
+35 CONSTANT BLOCKSLEFT      \ steps left, count
+36 CONSTANT TX
+38 CONSTANT TY
+10 CONSTANT LISTP
+3A CONSTANT SIDES
+3B CONSTANT COUNT
+CODE OFFSET
+  .byte 1 42 44 43 85
+END-CODE
+CODE BESIDEC
+  .byte 0 255 1 0 0
+END-CODE
+CODE BESIDER
+  .byte 255 0 0 0 1
+END-CODE
+CODE REACH             \ of a spear, by its age
+  .byte 0 0 2 3 2 2 2 2 2 2 2 2 2 2 2 2 2 2 4 8 9 9 9 9 9 9 9 9 4 3 2 0
+END-CODE
+
+\ --- cells ---
+CODE APLACED \ MP = the cell above and to the left of CC, CR; A, CKIND = its kind
+  ldy CR
+  clc
+  lda MROWLO,y
+  adc CC
+  sta MP
+  lda MROWHI,y
+  adc #0
+  sta MP+1
+  ldy #43
+  lda (MP),y
+  sta CKIND
+  rts
+END-CODE
+CODE TIMES16 \ A -> A, Y = low, high byte of 16 * A
+  sta MT
+  lda #0
+  sta MT2
+  lda MT
+  asl a
+  rol MT2
+  asl a
+  rol MT2
+  asl a
+  rol MT2
+  asl a
+  rol MT2
+  ldy MT2
+  rts
+END-CODE
+CODE ASTANDS \ X = number of a cell next to it, see OFFSET: carry set if it is solid, or a push block covers its first pixel. X stays
+  ldy OFFSET,x
+  lda (MP),y
+  tay
+  lda ACLASS,y
+  asl a
+  bcs yes
+  lda H_BLOCKCOUNT
+  bne some
+  clc
+yes: rts
+some: sta BLOCKSLEFT
+  clc
+  lda CC
+  adc BESIDEC,x
+  jsr TIMES16
+  sta PX
+  sta TX
+  sty PX+1
+  sty TX+1
+  clc
+  lda CR
+  adc BESIDER,x
+  jsr TIMES16
+  sta PY
+  sty PY+1
+  lda #<H_BLOCKS
+  sta LISTP
+  lda #>H_BLOCKS
+  sta LISTP+1
+block: ldy #0
+  jsr axis
+  bcs on
+  lda PY
+  sta PX
+  lda PY+1
+  sta PX+1
+  jsr axis
+  bcs restore
+  sec
+  rts
+axis: lda PX           \ PX - (LISTP) from 0 to 15: carry clear
+  sec
+  sbc (LISTP),y
+  sta MT
+  iny
+  lda PX+1
+  sbc (LISTP),y
+  iny
+  cmp #1
+  bcs far
+  lda MT
+  cmp #16
+far: rts
+restore: lda TX
+  sta PX
+  lda TX+1
+  sta PX+1
+on: clc
+  lda LISTP
+  adc #4
+  sta LISTP
+  bcc same
+  inc LISTP+1
+same: dec BLOCKSLEFT
+  bne block
+  clc
+  rts
+END-CODE
+CODE AREA_KIND \ A = kind of what is left when the cell CC, CR goes: a second kind from the level's list, taken from it, or water, or 0
+  lda #<THINGS
+  sta LISTP
+  lda #>THINGS
+  sta LISTP+1
+loop: ldy #0
+  lda (LISTP),y
+  beq none
+  cmp #HIDDEN
+  bne next
+  iny
+  lda (LISTP),y
+  cmp CC
+  bne next
+  iny
+  lda (LISTP),y
+  cmp CR
+  bne next
+  iny
+  lda (LISTP),y
+  beq next
+  tax
+  lda #0
+  sta (LISTP),y
+  txa
+  rts
+next: clc
+  lda LISTP
+  adc #4
+  sta LISTP
+  bcc loop
+  inc LISTP+1
+  bne loop
+none: ldy CKIND
+  lda ADRY,y
+  beq dry
+  lda #K_WATER
+dry: rts
+END-CODE
+CODE ARULE \ after APLACED: carry set, the cell does not stay: A = its new kind
+  ldy CKIND
+  lda ACLASS,y
+  and #$10
+  beq plant
+  lda CR
+  cmp #32
+  bcs full
+  ldx #1
+leak: ldy OFFSET,x     \ to the left, to the right, below: water or something solid, or it runs out
+  lda (MP),y
+  tay
+  lda ACLASS,y
+  and #$10
+  bne holds
+  jsr ASTANDS
+  bcc runs
+holds: inx
+  cpx #3
+  bne n3
+  inx
+n3: cpx #5
+  bne leak
+full: lda CKIND
+  cmp #K_WATER
+  bne plant
+  ldy #42              \ waves
+  lda (MP),y
+  cmp #K_WATERTOP
+  beq waves
+  ldy #44
+  lda (MP),y
+  cmp #K_WATERTOP
+  beq waves
+  ldy #1
+  lda (MP),y
+  tay
+  lda ACLASS,y
+  and #$10
+  bne stays
+  ldx #0
+  jsr ASTANDS
+  bcs stays
+waves: lda #K_WATERTOP
+  sec
+  rts
+runs: ldy CKIND
+  lda ADRY,y
+  sec
+  rts
+plant: ldy CKIND
+  lda ACLASS,y
+  and #15
+  beq stays
+  cmp #2
+  beq branch
+  bcs leaves
+  ldx #4               \ tree or grave: something below
+  jsr ASTANDS
+  bcs stays
+goes: jsr AREA_KIND
+  sec
+  rts
+branch: ldy #42
+  lda (MP),y
+  cmp #K_TREE
+  beq stays
+  ldy #44
+  lda (MP),y
+  cmp #K_TREE
+  bne goes
+stays: clc
+  rts
+leaves: sta MD         \ 3 held on the right, 4 on the left, 5 on both sides
+  cmp #4
+  beq left
+  ldy #44
+  jsr leafy
+  beq goes
+left: lda MD
+  cmp #3
+  beq stays
+  ldy #42
+  jsr leafy
+  beq goes
+  clc
+  rts
+leafy: lda (MP),y
+  tay
+  lda ACLASS,y
+  and #$20
+  rts
+END-CODE
+CODE AREA_LEFT \ 7210, 7211 = column, row of a cell that is about to go: A = the kind that is left, Y = its picture. X stays
+  txa
+  pha
+  lda AP0
+  sta CC
+  lda AP0+1
+  sta CR
+  jsr APLACED
+  jsr AREA_KIND
+  sta MT2
+  pla
+  tax
+  lda MT2
+  tay
+  lda ALOOKS,y
+  tay
+  lda MT2
+  rts
+END-CODE
+CODE WAXIS
+  .byte 0 0 2 2 0 0 2 2
+END-CODE
+CODE WLOW \ x -40, +344, y -24, +248, x -8, +328, y -8, +248: first cell inside, first one behind
+  .byte 232 103 248 7 8 87 8 7
+END-CODE
+CODE WHIGH
+  .byte 255 1 255 1 0 1 0 1
+END-CODE
+CODE AEDIT \ A = new kind of the cell, after APLACED: map, picture, the engine's ring
+  sta MT2
+  tax
+  clc
+  lda MP               \ its picture: LOOK - KIND further
+  adc #$10
+  sta LISTP
+  lda MP+1
+  adc #9
+  sta LISTP+1
+  ldy #43
+  lda ACLASS,x         \ a wall that loses the water behind it looks as before
+  bmi drawn
+  lda (LISTP),y
+  sta MT               \ dead leaves have dead branches
+  lda ALOOKS,x
+  cpx #K_BRANCH
+  bne picture
+  ldy #42
+  lda (MP),y
+  cmp #K_TREE
+  beq right
+  lda #L_BRANCHLEFT
+  .byte $2C
+right: lda #L_BRANCHRIGHT
+  ldy MT
+  cpy #L_DEAD
+  bcc b1
+  adc #1               \ 2 on: the dead ones
+b1: ldy #43
+picture: sta (LISTP),y
+drawn: txa
+  sta (MP),y
+  ldy QTAIL
+  lda CC
+  ora #$80
+  sta QUEUE,y
+  iny
+  lda CR
+  sta QUEUE,y
+  iny
+  tya
+  and #63
+  sta QTAIL
+  inc QCOUNT
+  inc ACHANGED
+  lda #1
+  sta MDIRTY
+  inc GRID_EPOCH
+  bne done
+  inc GRID_EPOCH+1
+done: rts
+END-CODE
+CODE ASCAN \ the list is full: the whole map from its first row on
+  lda #0
+  sta SCANC
+  lda #1
+  sta SCANR
+  rts
+END-CODE
+CODE APUSH \ CC, CR into our list
+  lda AQCOUNT
+  cmp #48
+  bcs ASCAN
+  adc AQHEAD
+  cmp #48
+  bcc in
+  sbc #48
+in: tay
+  lda CC
+  sta QCOL,y
+  lda CR
+  sta QROW,y
+  inc AQCOUNT
+  rts
+END-CODE
+CODE ACHECK \ CC, CR: does it stay? If not, it and later those around it
+  jsr APLACED
+  jsr ARULE
+  bcc stays
+  jsr AEDIT
+  jmp APUSH
+stays: rts
+END-CODE
+CODE AREA_AFTER \ after all creatures: what has lost its hold
+  lda ROWS
+  cmp #43              \ level 16: see AREA_CELLS
+  bcc low
+  rts
+low: txa
+  pha
+  lda QCOUNT           \ as IG_LOOK: so many that the ring may have gone round
+  cmp #26
+  bcc ring
+  jsr ASCAN
+  jmp ours
+ring: ldy ASEEN
+  cpy QTAIL
+  beq ours
+  lda QUEUE,y
+  bpl skip             \ only its picture
+  and #127
+  sta CC
+  lda QUEUE+1,y
+  sta CR
+  jsr APLACED
+  beq opened
+  cmp #K_WATER
+  bne skip
+opened: jsr APUSH
+skip: lda ASEEN
+  clc
+  adc #2
+  and #63
+  sta ASEEN
+  jmp ring
+ours: lda #3
+  sta COUNT
+one: lda AQCOUNT
+  beq whole
+  lda QCOUNT
+  cmp #24
+  bcs whole
+  ldy AQHEAD
+  lda QCOL,y
+  sta NC
+  lda QROW,y
+  sta NR
+  iny
+  cpy #48
+  bcc head
+  ldy #0
+head: sty AQHEAD
+  dec AQCOUNT
+  ldx #0
+near: stx TI
+  lda NC
+  clc
+  adc BESIDEC,x
+  sta CC
+  lda NR
+  clc
+  adc BESIDER,x
+  sta CR
+  jsr ACHECK
+  ldx TI
+  inx
+  cpx #5
+  bne near
+  dec COUNT
+  bne one
+whole: lda SCANR
+  beq done
+  lda #21
+  sta TI
+cell: lda QCOUNT
+  cmp #24
+  bcs done
+  lda AQCOUNT
+  cmp #40
+  bcs done
+  lda SCANC
+  sta CC
+  lda SCANR
+  sta CR
+  jsr further          \ first, a full list starts it again
+  jsr ACHECK
+  lda SCANR
+  beq done
+  dec TI
+  bne cell
+done: lda QTAIL
+  sta ASEEN
+  pla
+  tax
+  rts
+further: ldx SCANC
+  inx
+  cpx #42
+  bcc same
+  inc SCANR
+  lda SCANR
+  clc
+  adc #1
+  cmp ROWS
+  bcc begins
+  lda #0
+  sta SCANR
+begins: ldx #0
+same: stx SCANC
+  rts
+END-CODE
+
+\ --- spears ---
+CODE AMEETSIT \ X = trap, A = age of its spear; PX, PY = a box, MT = its width, 13; HIGH = its height: carry set if they meet. X stays
+  tay
+  lda REACH,y
+  beq no
+  sta MD
+  lda TCOL,x
+  ldy TSTATE,x
+  bmi left
+  clc
+  adc #1
+left: jsr TIMES16
+  sta TX
+  sty TX+1
+  lda TSTATE,x         \ x of the point: that of the trap less the reach, or that behind the trap
+  bpl right
+  sec
+  lda TX
+  sbc MD
+  sta TX
+  bcs right
+  dec TX+1
+right: clc             \ its x - ours, + reach - 1: from 0 to reach + 11
+  lda TX
+  adc MD
+  tay
+  lda TX+1
+  adc #0
+  sta TX+1
+  clc
+  tya
+  sbc PX
+  sta TX
+  lda TX+1
+  sbc PX+1
+  bne no
+  lda MD
+  clc
+  adc #11
+  cmp TX
+  bcc no
+  lda TROW,x
+  jsr TIMES16
+  clc
+  adc #14
+  bcc h1
+  iny
+h1: sty TX+1
+  sec
+  sbc PY
+  sta TX
+  lda TX+1
+  sbc PY+1
+  bne no
+  lda TX               \ from 0 to height + 13
+  sec
+  sbc HIGH
+  bcc is
+  cmp #14
+  bcs no
+is: sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE AONHIM \ the first spear that touches the hero, if it is out: 4 lives
+  lda H_DEAD
+  bne out
+  sec
+  lda H_X
+  sbc #6
+  sta PX
+  lda H_X+1
+  sbc #0
+  sta PX+1
+  sec
+  lda H_Y
+  sbc #6
+  sta PY
+  lda H_Y+1
+  sbc #0
+  sta PY+1
+  lda #14
+  sta HIGH
+  ldx #0
+loop: cpx TCOUNT
+  bcs out
+  lda TSTATE,x
+  and #63
+  cmp #20
+  bcc next
+  sta MT
+  lda #51
+  sbc MT
+  sta CKIND
+  jsr AMEETSIT
+  bcs touched
+next: inx
+  bne loop
+out: rts
+touched: lda CKIND
+  sbc #20
+  cmp #4
+  bcs out
+  sec
+  lda H_HP
+  sbc #4
+  sta H_HP
+  lda H_HP+1
+  sbc #0
+  sta H_HP+1
+  bmi dead
+  ora H_HP
+  bne lives
+dead: lda #1
+  sta H_DEAD
+lives: ldy #3
+r1: lda MRANDOM,y
+  sta MRX,y
+  dey
+  bpl r1
+  lda #3
+  jsr MROLLN
+  pha
+  ldy #3
+r2: lda MRX,y
+  sta MRANDOM,y
+  dey
+  bpl r2
+  pla
+  clc
+  adc #4
+  ldy TSTATE,x
+  bpl v
+  eor #$FF
+  clc
+  adc #1
+v: sta H_VX+1
+  lda #0
+  sta H_VX
+  sta H_VY
+  lda #$FA
+  sta H_VY+1
+  lda H_Y
+  bne y1
+  dec H_Y+1
+y1: dec H_Y
+  rts
+END-CODE
+CODE AREA_STRUCK \ X = slot of one of ours before its step, if ADEADLY is set: 2 lives if it touches a spear that is out. X stays
+  cpx MHOLDS
+  beq out
+  lda OTYPE,x
+  tay
+  lda ATARGET,y
+  and #8
+  beq out
+  clc
+  lda OXL,x
+  adc #2
+  sta PX
+  lda OXH,x
+  adc #0
+  sta PX+1
+  clc
+  lda OYL,x
+  adc #2
+  sta PY
+  lda OYH,x
+  adc #0
+  sta PY+1
+  lda #13
+  sta HIGH
+  stx TI
+  ldx #0
+loop: cpx TCOUNT
+  bcs none
+  lda TSTATE,x
+  and #63
+  cmp #27
+  bcc next
+  cmp #31
+  bcs next
+  sta MT
+  lda #50
+  sec
+  sbc MT
+  jsr AMEETSIT
+  bcs hit
+next: inx
+  bne loop
+none: ldx TI
+out: rts
+hit: lda TCOL,x        \ the spear's x: beside the trap
+  ldy TSTATE,x
+  clc
+  bmi left
+  adc #2
+left: sbc #0
+  jsr TIMES16
+  sta TX
+  sty TX+1
+  ldx TI
+  ldy OTYPE,x
+  lda ATARGET,y
+  and #4
+  beq small
+  lda OHP,x
+  beq out
+  bmi out
+  lda #98
+  sta MSTAT,x
+  sta MFLY
+  lda #200
+  sta MTIME,x
+  lda APIC,x
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda $7F5B,y          \ AR2: no 256 more
+  and #$FB
+  sta $7F5B,y
+  lda #0
+  sta OVXL,x
+  sta OVYL,x
+  lda #$FA
+  sta OVYH,x
+  lda TX
+  cmp OXL,x
+  lda TX+1
+  sbc OXH,x
+  lda #4
+  bcc away
+  lda #$FC
+away: sta OVXH,x
+small: lda OSTATUS,x   \ its step is not left out now
+  ora #2
+  sta OSTATUS,x
+  lda #2
+  jmp ALESS
+END-CODE
+CODE AINLINE \ X = 0 enemy, 1 thing, 2 block at PX, PY: is it the nearest of its kind so far, and in line with the trap at TX, TY?
+  sec
+  lda PX
+  sbc TX
+  sta PX
+  lda PX+1
+  sbc TX+1
+  sta PX+1
+  clc
+  lda PX
+  adc #72
+  tay
+  lda PX+1
+  adc #0
+  bne no
+  cpy #145
+  bcs no
+  sec
+  lda PY
+  sbc TY
+  sta PY
+  lda PY+1
+  sbc TY+1
+  sta PY+1
+  clc
+  lda PY
+  adc #72
+  tay
+  lda PY+1
+  adc #0
+  bne no
+  cpy #145
+  bcs no
+  lda PX
+  bpl p1
+  eor #$FF
+  clc
+  adc #1
+p1: sta MAX
+  lda PY
+  bpl p2
+  eor #$FF
+  clc
+  adc #1
+p2: sta MAY
+  jsr MSQUARE
+  sta MT2
+  cmp LEASTH,x
+  bcc nearer
+  bne no
+  lda MT
+  cmp LEASTL,x
+  bcs no
+nearer: lda MT2
+  sta LEASTH,x
+  lda MT
+  sta LEASTL,x
+  lda #0
+  sta LINE,x
+  cpx #1               \ the place of a thing is its middle
+  bne middle
+  lda PX
+  sec
+  sbc #8
+  sta PX
+  lda PY
+  sec
+  sbc #8
+  sta PY
+middle: lda PY
+  clc
+  adc #3
+  cmp #7
+  bcs no
+  lda PX
+  clc
+  adc #63
+  bmi no
+  cmp #127
+  beq no
+  cmp #63
+  beq no
+  lda #1
+  bcc side
+  lda #2
+side: sta LINE,x
+no: rts
+END-CODE
+CODE AAIMS \ TI = trap: A = 0 nobody before it, 1 on the left, 2 on the right
+  ldx TI
+  lda TCOL,x
+  jsr TIMES16
+  sta TX
+  sty TX+1
+  lda TROW,x
+  jsr TIMES16
+  sta TY
+  sty TY+1
+  ldx #2
+clear: lda #255
+  sta LEASTH,x
+  lda #0
+  sta LINE,x
+  dex
+  bpl clear
+  sta SIDES
+  sec                  \ the hero
+  lda H_Y
+  sbc TY
+  tay
+  lda H_Y+1
+  sbc TY+1
+  bne others
+  tya
+  sec
+  sbc #5
+  cmp #7
+  bcs others
+  clc
+  lda H_X
+  adc #55
+  tay
+  lda H_X+1
+  adc #0
+  sta MT
+  tya
+  sec
+  sbc TX
+  tay
+  lda MT
+  sbc TX+1
+  bne others
+  tya
+  bmi others           \ from -55 to 71
+  cpy #127
+  beq others
+  cpy #55
+  lda #1
+  bcc him
+  cpy #64
+  bcc others
+  asl a
+him: sta SIDES
+others: ldy #63
+slot: ldx OTYPE,y
+  beq next
+  clc                  \ most are out by the low byte alone
+  lda OYL,y
+  sbc TY
+  adc #72
+  cmp #146
+  bcs next
+  lda ATARGET,x
+  and #3
+  beq next
+  sta MD
+  sty HIGH
+  lda OXL,y
+  sta PX
+  lda OXH,y
+  sta PX+1
+  lda OYL,y
+  sta PY
+  lda OYH,y
+  sta PY+1
+  ldx MD
+  dex
+  jsr AINLINE
+  ldy HIGH
+next: dey
+  bpl slot
+  lda H_BLOCKCOUNT
+  beq all
+  sta BLOCKSLEFT
+  lda #<H_BLOCKS
+  sta LISTP
+  lda #>H_BLOCKS
+  sta LISTP+1
+block: ldy #3
+b4: lda (LISTP),y
+  sta PX,y
+  dey
+  bpl b4
+  ldx #2
+  jsr AINLINE
+  clc
+  lda LISTP
+  adc #4
+  sta LISTP
+  bcc b5
+  inc LISTP+1
+b5: dec BLOCKSLEFT
+  bne block
+all: lda LINE
+  ora LINE+1
+  ora LINE+2
+  ora SIDES
+  lsr a
+  bcs left
+  asl a
+  rts
+left: lda #1
+  rts
+END-CODE
+CODE AWINDOW \ A = pixels to add, X = 0 or 2 for the view's x or y: A = that cell, 0 if it is before the map
+  clc
+  adc LOGICX,x
+  sta MT
+  lda LOGICX+1,x
+  adc MT2
+  bmi before
+  lsr a
+  ror MT
+  lsr a
+  ror MT
+  lsr a
+  ror MT
+  lsr a
+  lda MT
+  ror a
+  rts
+before: lda #0
+  rts
+END-CODE
+CODE AWINDOWS
+  ldx #3
+same: lda LOGICX,x
+  cmp WINSEEN,x
+  bne makes
+  dex
+  bpl same
+  rts
+makes: lda LOGICX,x
+  sta WINSEEN,x
+  dex
+  bpl makes
+  ldy #7
+loop: ldx WAXIS,y
+  lda WHIGH,y
+  sta MT2
+  lda WLOW,y
+  jsr AWINDOW
+  sta WIN,y
+  dey
+  bpl loop
+  rts
+END-CODE
+CODE ATRAPS
+  lda #0
+  sta ADEADLY
+  lda TCOUNT
+  beq none
+  jsr AWINDOWS
+  lda #0
+  sta ASPEARS
+  tax
+loop: lda TSTATE,x
+  and #63
+  beq idle
+  cmp #20
+  bcs out
+  jsr near             \ its spear is gone, it rests
+  bcs next
+  dec TSTATE,x
+  jsr turn
+  bne next
+  jsr there
+  bcs next
+  lda TSTATE,x
+  and #63
+  beq aims
+  jmp watched
+none: rts
+out: sec
+  sbc #28              \ 27 to 30 in this step: 20 to 23 steps old
+  cmp #4
+  bcs young
+  inc ADEADLY
+young: inc ASPEARS
+  dec TSTATE,x
+  jsr there
+  bcs next
+  jsr turn
+  bne next
+  jsr near
+  bcs next
+  jmp watched
+idle: jsr turn
+  bne next
+  jsr near
+  bcs next
+  jsr there
+  bcs next
+aims: stx TI
+  jsr AAIMS
+  ldx TI
+  tay
+  beq watched
+  inc ASPEARS
+  lda #50
+  dey
+  bne right
+  lda #$80+50
+right: sta TSTATE,x
+watched: lda TCOL,x
+  cmp WIN+4
+  bcc next
+  cmp WIN+5
+  bcs next
+  lda TROW,x
+  cmp WIN+6
+  bcc next
+  stx TI
+  ldx #4               \ nothing below it
+  jsr ASTANDS
+  ldx TI
+  bcs next
+  lda QCOUNT
+  cmp #32
+  bcs next
+  jsr AREA_KIND
+  jsr AEDIT
+  ldx TI
+next: inx
+  cpx TCOUNT
+  bcc loop
+  rts
+turn: clc              \ each looks in every fourth step: Z set
+  lda TCOL,x
+  adc TROW,x
+  adc H_TIME
+  and #3
+  rts
+near: lda TCOL,x       \ carry clear: near the view
+  beq far              \ no trap any more
+  cmp WIN
+  bcc far
+  cmp WIN+1
+  bcs far
+  lda TROW,x
+  cmp WIN+2
+  bcc far
+  cmp WIN+3
+  rts
+far: sec
+  rts
+there: lda TCOL,x      \ carry clear: the trap is there; CC, CR and MP are its cell
+  beq far
+  sta CC
+  lda TROW,x
+  sta CR
+  jsr APLACED
+  tay
+  lda ACLASS,y
+  and #$40
+  beq gone
+  clc
+  rts
+gone: lda #0
+  sta TCOL,x
+  sta TSTATE,x
+  sec
+  rts
+END-CODE
+
+\ --- the idol ---
+CODE AFALL \ the blocks whose time has come
+  ldx #0
+loop: cpx FCOUNT
+  bcs none
+  lda FCOL,x
+  beq next             \ it has fallen
+  sta CC
+  lda FTIME,x
+  bmi next             \ the idol is where it was
+  beq now
+  dec FTIME,x
+  jmp next
+now: lda QCOUNT
+  cmp #32
+  bcs next
+  lda FROW,x
+  sta CR
+  lda #0
+  sta FCOL,x
+  stx TI
+  jsr APLACED
+  cmp #K_TRAPBLOCK
+  bne kept
+  jsr AREA_KIND
+  jsr AEDIT
+kept: ldx TI
+next: inx
+  bne loop
+none: rts
+END-CODE
+CODE AGAP \ PX = place of a cell 16 wide, TX = his last pixel, MD = how wide he is: A = pixels between them, carry set: 90 or more
+  sec
+  lda PX
+  sbc TX
+  tay
+  lda PX+1
+  sbc TX+1
+  beq behind
+  cmp #$FF
+  bne far
+  tya                  \ he reaches beyond its first pixel
+  beq far
+  eor #$FF
+  clc
+  adc #1
+  sec
+  sbc MD
+  bcc zero
+  sbc #14
+  bcc zero
+  cmp #90
+  rts
+zero: lda #0
+  clc
+  rts
+behind: tya
+  cmp #90
+  rts
+far: sec
+  rts
+END-CODE
+CODE ADISTANCE \ carry clear: he is less than 90 from the cell CC, CR. After AHEROBOX
+  ldy AHERO
+  lda AHW,y
+  sta MD
+  clc
+  lda H_X
+  adc AHR,y
+  sta TX
+  lda H_X+1
+  adc #0
+  sta TX+1
+  lda CC
+  jsr TIMES16
+  sta PX
+  sty PX+1
+  jsr AGAP
+  bcs far
+  sta MAX
+  ldy AHERO
+  lda AHH,y
+  sta MD
+  clc
+  lda H_Y
+  adc #7
+  sta TX
+  lda H_Y+1
+  adc #0
+  sta TX+1
+  lda CR
+  jsr TIMES16
+  sta PX
+  sty PX+1
+  jsr AGAP
+  bcs far
+  sta MAY
+  jsr MSQUARE
+  cmp #$1F             \ 90 * 90 = $1FA4
+  bne far
+  lda MT
+  cmp #$A4
+far: rts
+END-CODE
+CODE AFALLS \ the idol is taken: those at most 90 from him will fall, from the middle to the sides
+  lda #0
+  sta AIDOL
+  jsr AHEROBOX
+  ldx #0
+row: cpx FCOUNT
+  bcs all
+  lda FTIME,x
+  bpl next             \ already
+  lda FCOL,x
+  beq next
+  sta CC
+  lda FROW,x
+  sta CR
+  stx TI
+  jsr ADISTANCE
+  bcs keeps
+  lda CC               \ 40 - | its x - that of the idol + 8 |
+  jsr TIMES16
+  sta PX
+  sty PX+1
+  lda AIDOLX+1
+  bmi his
+  tay
+  ldx AIDOLX
+  jmp from
+his: ldy H_X+1
+  ldx H_X
+from: stx MT
+  sty MT2
+  clc
+  lda PX
+  adc #48
+  sta PX
+  bcc p1
+  inc PX+1
+p1: sec                \ from 0 to 80: else it falls at once
+  lda PX
+  sbc MT
+  tay
+  lda PX+1
+  sbc MT2
+  bne once
+  cpy #81
+  bcs once
+  tya
+  cmp #41
+  bcc put
+  eor #$FF
+  adc #80
+put: .byte $2C
+once: lda #0
+  ldx TI
+  sta FTIME,x
+keeps: ldx TI
+next: inx
+  bne row
+all: rts
+END-CODE
+CODE AREA_BEFORE \ before all creatures
+  txa
+  pha
+  lda #0
+  sta ACHANGED
+  lda ROWS
+  cmp #43              \ level 16: see AREA_CELLS
+  bcs tall
+  lda ASPEARS
+  beq idol
+  jsr AONHIM
+idol: lda AIDOL
+  beq falls
+  jsr AFALLS
+falls: jsr AFALL
+  jsr ATRAPS
+tall: pla
+  tax
+  rts
+END-CODE
+CODE AREA_CELLS \ a new level, after AREA_INIT
+  ldy #4
+  lda #0
+own: sta ASEEN,y
+  dey
+  bpl own
+  lda ROWS             \ level 16: its map of 55 rows lies where our lists would be, and it has nothing for them
+  cmp #43
+  bcc low
+  rts
+low: txa
+  pha
+  ldy #$7F
+  lda #0
+clear: sta $66E8,y
+  sta $6730,y
+  dey
+  bpl clear
+  lda QTAIL
+  sta ASEEN
+  lda #$FF
+  sta AIDOLX+1
+  sta WINSEEN+1        \ no view is there
+  lda #0
+  sta ASPEARS
+  jsr parts
+  lda #<THINGS         \ where the idol lies
+  sta LISTP
+  lda #>THINGS
+  sta LISTP+1
+thing: ldy #0
+  lda (LISTP),y
+  beq done
+  cmp #MT_IDOL
+  beq idol
+  clc
+  lda LISTP
+  adc #4
+  sta LISTP
+  bcc thing
+  inc LISTP+1
+  bne thing
+idol: iny
+  lda (LISTP),y
+  jsr TIMES16
+  sta AIDOLX
+  sty AIDOLX+1
+done: pla
+  tax
+  rts
+parts: ldx #1          \ all that this file must know of, from the map's first row to its last
+  stx CR
+row: ldy #0
+  sty CC
+  jsr APLACED
+  lda MP               \ the row itself from here on
+  clc
+  adc #43
+  sta MP
+  bcc cell
+  inc MP+1
+cell: ldy CC
+  lda (MP),y
+  beq next
+  cmp #K_TRAPBLOCK
+  beq block
+  tay
+  lda ACLASS,y
+  and #$40
+  beq next
+  ldx TCOUNT
+  cpx #24
+  bcs next
+  lda CC
+  sta TCOL,x
+  lda CR
+  sta TROW,x
+  inc TCOUNT
+next: inc CC
+  lda CC
+  cmp #42
+  bcc cell
+  inc CR
+  lda CR
+  cmp ROWS
+  bcc row
+  rts
+block: ldx FCOUNT
+  cpx #8
+  bcs next
+  lda CC
+  sta FCOL,x
+  lda CR
+  sta FROW,x
+  lda #$FF
+  sta FTIME,x
+  inc FCOUNT
+  bne next
+END-CODE
+DECIMAL

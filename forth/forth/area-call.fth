@@ -11,6 +11,9 @@ CODE MOBS-INIT
   lda #$A8
   jsr MOBS_BANK
   jsr $DFEE
+  lda #$AD
+  jsr MOBS_BANK
+  jsr $DFEE
   lda MOBS_HOME
   jmp MOBS_BANK
 END-CODE
@@ -30,44 +33,6 @@ CODE MOBS-NEW
   lda MOBS_HOME
   jmp MOBS_BANK
 END-CODE
-CODE MOBS-STEP
-  lda THROTTLE
-  sta $720D
-  lda #<CREATURE_RATE
-  sta $720B
-  lda #>CREATURE_RATE
-  sta $720C
-  jsr MOBS_AREANEW
-  jsr $DFFD
-back: beq done
-  tay
-  lda OTYPE,x
-  cmp #85
-  bcc mines
-  cmp #$E0
-  bcs mines
-  ldy #$A8
-mines: tya
-other: jsr MOBS_BANK
-  jsr $DFFD
-  bne other
-  lda #$8F
-  jsr MOBS_BANK
-  jsr $DFF7
-  jmp back
-done: lda $702E
-  ora $7025
-  beq home
-  txa
-  pha
-  lda #$97
-  jsr MOBS_BANK
-  jsr $DFF4
-  pla
-  tax
-home: lda MOBS_HOME
-  jmp MOBS_BANK
-END-CODE
 CODE CREATURE_HIT \ as in mobs-call.fth; of a thing (4) or bullet (5) also 7214, 7215 = its speed sideways
   lda $06CE
   pha
@@ -82,6 +47,66 @@ mines: tya
   jsr MOBS_BANK
   jsr $DFF7
   pla
+  jmp MOBS_BANK
+END-CODE
+CODE MOBS-STEP
+  lda THROTTLE
+  sta $720D
+  lda #<CREATURE_RATE
+  sta $720B
+  lda #>CREATURE_RATE
+  sta $720C
+  jsr MOBS_AREANEW
+  lda AREA_NUMBER
+  beq first
+  lda #$AD             \ spear traps, falling blocks
+  jsr MOBS_BANK
+  jsr $DFFD
+  lda #$8F
+  jsr MOBS_BANK
+first: jsr $DFFD
+back: beq done
+  tay
+  lda OTYPE,x
+  cmp #85
+  bcc mines
+  cmp #$E0
+  bcs mines
+  lda $7F77            \ a spear is out
+  beq ours
+  lda #$AD
+  jsr MOBS_BANK
+  jsr $DFF7
+ours: ldy #$A8
+mines: tya
+other: jsr MOBS_BANK
+  jsr $DFFD
+  bne other
+  lda #$8F
+  jsr MOBS_BANK
+  jsr $DFF7
+  jmp back
+done: lda $702E
+  ora $7025
+  beq last
+  txa                  \ stunned ones that fly hit others: bank 40 finds them
+  pha
+  lda #$FF
+  sta $7F6C
+hits: lda #$A8
+  jsr MOBS_BANK
+  jsr $DFEB
+  bcc none
+  jsr CREATURE_HIT
+  jmp hits
+none: pla
+  tax
+last: lda AREA_NUMBER
+  beq home
+  lda #$AD             \ what nothing holds any more
+  jsr MOBS_BANK
+  jsr $DFFA
+home: lda MOBS_HOME
   jmp MOBS_BANK
 END-CODE
 CODE CREATURE_FIND
