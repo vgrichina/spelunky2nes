@@ -15,6 +15,11 @@ const {restSprites}=require('./art-rest');
 const {creatureStates}=require('./art-creatures');
 const {windows,writeWindows}=require('./art-windows');
 const {overlayRope,ropeReview}=require('./art-ropes');
+function writeSharedReview(){
+  const shared=fs.readFileSync('build/art/mines/art.html','utf8');
+  const fragments=['jungle','ice','temple','olmec','screens'].map(n=>path.join('build/art',n,'area-fragment.html')).filter(f=>fs.existsSync(f)).map(f=>fs.readFileSync(f,'utf8'));
+  fs.writeFileSync('build/art.html',shared.replace(/<\/html>\s*$/,()=>fragments.join('\n')+'</html>'));
+}
 function build(root,out){
   fs.mkdirSync(out,{recursive:true});
   const src=source(root), bg=background(src), sp=sprites(src), bank=streamBanks(sp), h=hud(src), sc=screens(src,bg,sp,h), scope=inventory(src,bg,sp,h,bank),rest=restSprites(src,sp);
@@ -51,7 +56,7 @@ function build(root,out){
   const ropeHtml=ropeReview(src,bg,sp,rope,windowOut);
   const html=page(thinReviews(bg,sp,out)+ropeHtml+a8Reviews(src,bg,sp,rest,sc,creatureMap,out)+a7Reviews(src,bg,sp,rest,lighting,out)+generatorReviews(src,bg,sp,out)+backgroundHtml(src,bg,out)+backdropReviews(bg,sp,out)+contrastReviews(bg,sp,out)+spriteHtml(bg,sp,out)+screenHtml+inventoryHtml(scope));
   write('art.html',html);
-  if(path.resolve(out)===path.resolve('build/art/mines'))fs.writeFileSync('build/art.html',html);
+  if(path.resolve(out)===path.resolve('build/art/mines'))writeSharedReview();
   console.log(`HUD ${h.chr.length} bytes; ${bank.bytes.length/1024} physical 1 KB sprite banks; sample scenes need ${bank.examples.map(x=>x.count).join(', ')} slots`);
   console.log(`${bg.looks.filter(Boolean).length} looks, ${bg.banks.banks.map(b=>b.tiles.length).join('+')} tiles, ${bg.chr.length} CHR bytes`);
   console.log(`A9: ${windowData.layout.fixedPairs} fixed pairs, ${windowData.layout.bankCount} physical 1 KB banks, ${rope.metadata.supportedLooks.length} rope-overlay looks / ${rope.metadata.tileCount} tiles`);
@@ -59,12 +64,8 @@ function build(root,out){
 if(require.main===module){
   if(process.argv.length===4)build(...process.argv.slice(2));
   else if(process.argv.length===5){
-    const [root,out,area]=process.argv.slice(2);require('./art-area').buildArea(root,out,area);
-    if(path.resolve(out)===path.resolve('build/art',area)){
-      const shared=fs.readFileSync('build/art/mines/art.html','utf8');
-      const fragments=['jungle','ice','temple','olmec','screens'].map(n=>path.join('build/art',n,'area-fragment.html')).filter(f=>fs.existsSync(f)).map(f=>fs.readFileSync(f,'utf8'));
-      fs.writeFileSync('build/art.html',shared+fragments.join('\n'));
-    }
+    const [root,out,area]=process.argv.slice(2);if(area==='screens')require('./art-screen-pack').buildScreens(root,out);else require('./art-area').buildArea(root,out,area);
+    if(path.resolve(out)===path.resolve('build/art',area))writeSharedReview();
   }else throw Error('Usage: node compiler/art.js <orig dir> <output dir> [area]');
 }
-module.exports={build};
+module.exports={build,writeSharedReview};

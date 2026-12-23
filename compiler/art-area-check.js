@@ -4,11 +4,12 @@ const assert=require('assert/strict');
 const {buildArea}=require('./art-area');
 const {sprites}=require('./sprites-mines');
 const {source}=require('./art-images');
+const {rgbOf}=require('./art-colour');
 const {slotFor,pairFor,tileFor}=require('./art-windows');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name)).map(f=>path.join(e.name,f)):[e.name]);}
 function check(root,out,name){
-  const repeat=path.join(path.dirname(out),'repeat-P2-'+name),{bg,sp,window,used}=buildArea(root,repeat,name);
+  const repeat=path.join(path.dirname(out),'repeat-P2-'+name),{bg,sp,window,used,boss}=buildArea(root,repeat,name);
   for(const n of files(repeat))assert(fs.readFileSync(path.join(repeat,n)).equals(fs.readFileSync(path.join(out,n))),n+' deterministic output');
   const file=n=>fs.readFileSync(path.join(out,n)),looks=file('looks.bin'),chr=file('chr.bin'),pal=file('pal.bin');
   assert.equal(looks.length,1280);assert.equal(pal.length,32);assert(used<=24*4096,`${name} exceeds CHR allocation`);
@@ -46,11 +47,56 @@ function check(root,out,name){
       if(a.frames[i].original.w<=16)assert(f.max<=2);
     }
   }
+  if(name==='temple'||name==='olmec'){
+    for(const [n,id] of Object.entries(bg.names))if(/^sTemple(?!Gold)/.test(n))assert(bg.looks[id].p.filter(v=>v===3).length<=25,n+' highlight budget');
+    for(const a of sp.animations.filter(a=>/^sMagma/.test(a.name))){
+      assert.equal(a.pal,0,a.name+' orange fire palette');
+      for(const f of a.frames)for(const part of f.parts)assert.equal(part.attr&3,0,a.name+' orange fire piece palette');
+    }
+  }
   const forms=file('look-forms.bin');assert.equal(forms.length,bg.forms.length*5);assert.deepEqual(forms,Buffer.from(bg.forms.flat()));for(const form of bg.forms)assert(form[4]%64*4096<chr.length);
-  const base=sprites(source(root));for(const [name,m] of Object.entries(base.meta))assert.deepEqual(sp.meta[name],m,`${name}: common sprite ID and appearance changed`);
-  assert.deepEqual(pal.subarray(16),Buffer.from(base.palettes.flat()));
+  const base=sprites(source(root)),layoutData=JSON.parse(file('area-layout.json'));
+  for(const [n,m] of Object.entries(base.meta)){
+    if(!sp.meta[n]&&name==='olmec'){assert(layoutData.omittedCommon.includes(n));continue;}
+    assert.deepEqual(sp.meta[n],m,`${n}: common sprite ID and appearance changed`);
+  }
+  assert.equal(layoutData.prgFrameBankCount,8);assert(sp.pages.length<=8);
+  for(const a of Object.values(bg.accents))for(let q=0;q<4;q++){
+    const x=q%2*8,y=(q>>1)*8,bank=a.exram[q]&63,palette=bg.palettes[a.exram[q]>>6];
+    assert(a.tiles[q]<255);
+    for(let Y=0;Y<8;Y++)for(let X=0;X<8;X++){
+      const v=pixel(chr,bank*4096+a.tiles[q]*16,X,Y),at=((y+Y)*16+x+X)*4;
+      assert.deepEqual([...a.preview.data.subarray(at,at+3)],rgbOf(palette[v]));
+    }
+  }
+  if(boss){
+    assert.deepEqual([...pal.subarray(4,8)],[0x0f,0x18,0x28,0x38]);
+    assert.equal(sp.meta.sOlmecJewel.palette,3);
+    const bchr=file('boss/olmec.chr'),maps=file('boss/olmec-maps.bin'),packed=file('boss/olmec-maps-packed.bin'),pm=boss.metadata.packedMap;
+    assert.equal(boss.metadata.bodyPhases,32);assert(boss.metadata.movingMapBytes<=5120);assert(bchr.length<=41472);
+    assert.deepEqual(bchr,boss.chr);assert.deepEqual(maps,boss.map);assert(packed.length<=5120);assert.equal(packed.length,pm.bytes);
+    for(let i=0;i<pm.entries;i++){
+      assert.equal(packed[pm.tileOffset+i],maps[2*i]);
+      const index=(packed[pm.exramIndexOffset+(i>>1)]>>((i&1)*4))&15;
+      assert.equal(packed[index],maps[2*i+1]);
+    }
+    for(const phase of boss.metadata.phases){
+      assert.equal(phase.length,phase.cols*phase.rows*2);
+      for(let i=phase.offset;i<phase.offset+phase.length;i+=2){
+        const tile=maps[i],bank=maps[i+1]&63;assert(tile<255);assert(bank*4096<bchr.length);
+        if(phase.name!=='body')continue;
+        const cell=(i-phase.offset)/2,x0=cell%phase.cols*8-phase.xPhase,y0=Math.floor(cell/phase.cols)*8-phase.yPhase;
+        for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+          const X=x0+x,Y=y0+y,expected=X>=0&&Y>=0&&X<boss.bodyWidth&&Y<boss.bodyHeight?boss.bodyIndices[Y*boss.bodyWidth+X]:0;
+          assert.equal(pixel(bchr,bank*4096+tile*16,x,y),expected);
+        }
+      }
+    }
+  }
+  const expected=base.palettes.map(p=>p.slice());if(name==='ice')expected[2]=[15,15,0x21,0x30];
+  assert.deepEqual(pal.subarray(16),Buffer.from(expected.flat()));
   const water=bg.timings.sWaterTop,lava=bg.timings.sLavaTop;if(water)assert(new Set(water.steps.map(x=>x[0])).size>1);if(lava)assert(lava.steps.length>=7);
-  console.log(`Verified ${bg.looks.length} LOOKs, ${frames} source frames through both formats, ${alternates} alternatives, ${states} timing records; ${files(repeat).length} files byte-identical. Common sprite IDs and palettes exactly preserved.`);
+  console.log(`Verified ${bg.looks.length} LOOKs, ${frames} source frames through both formats, ${alternates} alternatives, ${states} timing records; ${files(repeat).length} files byte-identical. Common sprite IDs preserved; area palette matches specification.`);
 }
 if(require.main===module)check(...process.argv.slice(2));
 module.exports={check};

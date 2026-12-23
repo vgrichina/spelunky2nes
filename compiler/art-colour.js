@@ -79,7 +79,28 @@ function render(p, w, h, palette, transparent = false) {
   });
   return {w, h, data};
 }
+// Keep connected highlight strokes together. Demote the smaller strokes
+// until the cell fits its bright-pixel budget; avoid pixel dithering.
+function capHighlights(p,w,h,limit){
+  const seen=new Set(),strokes=[];
+  for(let i=0;i<p.length;i++)if(p[i]===3&&!seen.has(i)){
+    const stroke=[i];seen.add(i);
+    for(let j=0;j<stroke.length;j++){
+      const at=stroke[j],x=at%w,y=Math.floor(at/w);
+      const neighbors=[x>0?at-1:-1,x<w-1?at+1:-1,y>0?at-w:-1,y<h-1?at+w:-1];
+      for(const n of neighbors)if(p[n]===3&&!seen.has(n)){seen.add(n);stroke.push(n);}
+    }
+    strokes.push(stroke);
+  }
+  strokes.sort((a,b)=>b.length-a.length);
+  let remaining=limit;
+  for(const stroke of strokes){
+    if(stroke.length<=remaining){remaining-=stroke.length;continue;}
+    for(const i of stroke)p[i]=2;
+  }
+  return p;
+}
 // Source rope shades in the same order for the brown/gold background and
 // the hero's brown/orange sprite palette. Index zero remains transparent.
 const ROPE_RAMP={'120a08':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':3,'404040':1,'c0c0c0':3,'ffffff':3};
-module.exports = {...module.exports, histogram, error, choose, quantize, render, ROPE_RAMP};
+module.exports = {...module.exports, histogram, error, choose, quantize, render, capHighlights, ROPE_RAMP};

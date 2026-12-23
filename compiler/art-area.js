@@ -4,7 +4,7 @@ const {source,image,blit,crop,scale,pngData}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {BG,BackgroundBanks,planar,background}=require('./tiles-mines');
 const {sprites,SPR,split,canonical,pack,encodePage}=require('./sprites-mines');
-const {histogram,choose,quantize,render}=require('./art-colour');
+const {histogram,choose,quantize,render,capHighlights}=require('./art-colour');
 const {stepsFor}=require('./art-timing');
 const {hud}=require('./art-screens');
 const {tables}=require('./art-lighting');
@@ -14,13 +14,15 @@ const {overlayRope,ropeReview}=require('./art-ropes');
 const {creatureStates}=require('./art-creatures');
 const {page,tag,palettes}=require('./art-preview');
 const {areas}=require('./art-area-config');
+const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes}=require('./art-boss');
 const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
 const write=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),value);
+const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
 const terrainName=/^s(?:Lush|Dark|Ice|Temple|GTemple|GoldBlock)/;
 
 function areaBackground(src,base,area){
-  const palettes=[area.ramp,...BG.slice(1)],looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={};
+  const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],accents={},looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={};
   function add(name,original,pal,p){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
     const key=pal+':'+p.toString('hex');let id=byPixels.get(key);
@@ -56,6 +58,7 @@ function areaBackground(src,base,area){
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const n=name+(i?'_'+i:'')+(w*h>1?'_'+x+'_'+y:'');
         const cell=crop(im,x*16,y*16,16,16),p=map?quantize(cell,palettes[preferred],false,map):undefined;
+        if(p&&area.number>=3&&/^sTemple(?!Gold)/.test(name))capHighlights(p,16,16,25);
         ids.push(i>0?phase(n,cell,preferred,p):add(n,cell,preferred,p));
       }
       if(i===0){names[name]=ids[0];grids.push({cols:w,rows:h,looks:ids});}else grids.push({cols:w,rows:h,forms:ids});
@@ -66,7 +69,23 @@ function areaBackground(src,base,area){
     const im=src.background(name),w=Math.floor(im.w/16),h=Math.floor(im.h/16),ids=[];
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const n=`${name}_${x}_${y}`,cell=crop(im,x*16,y*16,16,16),pal=name==='bgTemple'?3:/^bg(?:Extras|Trees|CaveTop)/.test(name)?0:undefined;
-      ids.push(names[n]??add(n,cell,pal,name==='bgTemple'?quantize(cell,palettes[3],false,{'000000':0,'070c10':0,'151e28':1}):undefined));
+      const id=names[n]??add(n,cell,name==='bgLadyXoc'?1:pal,name==='bgTemple'?quantize(cell,palettes[3],false,{'000000':0,'070c10':0,'151e28':1}):undefined);
+      ids.push(id);
+      if(name==='bgLadyXoc'){
+        const l=looks[id],p=Buffer.from(l.p),quadrants=[1,1,1,1],accentMap={'003471':1,'0072bc':1,'6dcff6':3,'b7e8fb':3,'400000':0,'800000':2,'c00000':2,'ff4040':2,'ff8080':3,'ffc0c0':3,'272018':0,'632f1d':0};
+        for(let q=0;q<4;q++){
+          const X=q%2*8,Y=(q>>1)*8,t=crop(cell,X,Y,8,8);let accent=0,gold=0;
+          for(let k=0;k<t.data.length;k+=4){const hex=t.data.subarray(k,k+3).toString('hex');if(/^(003471|0072bc|6dcff6|b7e8fb|800000|c00000|ff4040|ff8080|ffc0c0)$/.test(hex))accent++;if(/^(c87a2c|fff568|ffff40|ffffff)$/.test(hex))gold++;}
+          if(accent<8||gold>20)continue;
+          quadrants[q]=3;const converted=quantize(t,palettes[3],false,accentMap);
+          for(let row=0;row<8;row++)converted.copy(p,(Y+row)*16+X,row*8,row*8+8);
+        }
+        if(quadrants.includes(3)){
+          const {bank,ids}=banks.add(p),preview=image(16,16);
+          for(let q=0;q<4;q++){const X=q%2*8,Y=(q>>1)*8,t=Buffer.alloc(64);for(let row=0;row<8;row++)p.copy(t,row*8,(Y+row)*16+X,(Y+row)*16+X+8);blit(preview,render(t,8,8,palettes[quadrants[q]]),X,Y);}
+          accents[id]={tiles:ids,exram:quadrants.map(pal=>pal<<6|bank),preview};
+        }
+      }
     }
     names[name]=ids[0];parts[name]=[{cols:w,rows:h,looks:ids}];
   }
@@ -97,13 +116,13 @@ function areaBackground(src,base,area){
       preferred=1;map={'261410':0,'63461d':1,'8e7c25':2,'632f1d':1,'401f13':1,'8e5925':2,'c8ae2c':3,'fff568':3,'ffffff':3,'c87a2c':2,'ff9519':2};
     }else if(area.number===1&&/^sLush(?:Up|Down|Bottom|Left|Right|Top)/.test(name)){
       preferred=0;map={'261410':0,'63461d':1,'8e7c25':1,'c8ae2c':1,'406618':2,'8dc63f':3,'182808':0,'422e13':1,'8e5925':1};
-    }else if(/^sTemple(?!Gold)/.test(name)){preferred=2;map={'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3};}
+    }else if(/^sTemple(?!Gold)/.test(name)){preferred=area.number>=3?0:2;map={'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3};}
     else if(/^sWater/.test(name)){preferred=3;map={'0f1c1c':1,'0b1515':0,'234343':1,'396c6c':3};}
     const grids=grid(name,frames,preferred,map);
     if(frames.length>1)timings[name]={rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,source:name==='sLavaTop'?'oLava.gml:8':name==='sWaterTop'?'static source plus horizontal strip phase, optional estimate':'representative rate, verify against object state',estimated:name!=='sLavaTop',format:'Frame index into look-parts.json; first frame uses LOOK IDs, later frames use form IDs in look-forms.bin.',steps:stepsFor(frames.length,{rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,loop:true})};
   }
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
-  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,excluded:[]};
+  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,accents,excluded:[]};
 }
 
 function readSpriteRates(src,names){
@@ -146,7 +165,8 @@ function sectionParts(im,ox,oy,start,end,pal,alignEnd){
     parts.push({dx:x-ox,dy:y-oy,original,pal:piecePalette(original,pal)});
   }return parts;
 }
-function colourPieces(original,ox,oy,pal,group,global){
+function colourPieces(original,ox,oy,pal,group,global,spritePalettes){
+  const fireMap=/^area-Magma/.test(group)?{'bf3000':1,'ff4200':2,'ff9519':2,'fcff21':3,'fff568':3,'ffffff':3}:undefined;
   let pieces,cut=0;
   const whole=hues(original);
   if(group==='area-UFO'&&original.h===16&&hues(original,8,16).red>=6){
@@ -168,7 +188,7 @@ function colourPieces(original,ox,oy,pal,group,global){
     }
   }
   if(!pieces){
-    const shape=quantize(original,SPR[pal],true);
+    const shape=quantize(original,spritePalettes[pal],true);
     pieces=split(shape,original.w,original.h,ox,oy).map(t=>{
       const part=crop(original,t.dx+ox,t.dy+oy,8,16);
       return {dx:t.dx,dy:t.dy,original:part,pal:original.w>16||original.h>16||group==='area-ManTrap'?piecePalette(part,pal):pal};
@@ -176,17 +196,27 @@ function colourPieces(original,ox,oy,pal,group,global){
   }
   const p=Buffer.alloc(original.w*original.h),rendered=image(original.w,original.h);
   const parts=pieces.map(t=>{
-    const sub=quantize(t.original,SPR[t.pal],true),c=canonical(sub);global.set(c.key,c.data);
+    const piecePal=fireMap?pal:t.pal;
+    const sub=quantize(t.original,spritePalettes[piecePal],true,fireMap),c=canonical(sub);global.set(c.key,c.data);
     for(let y=0;y<16;y++)for(let x=0;x<8;x++)if(sub[y*8+x]){
       const X=t.dx+ox+x,Y=t.dy+oy+y;if(X>=0&&Y>=0&&X<original.w&&Y<original.h)p[Y*original.w+X]=sub[y*8+x];
     }
-    blit(rendered,render(sub,8,16,SPR[t.pal],true),t.dx+ox,t.dy+oy);
-    return {dx:t.dx,dy:t.dy,key:c.key,attr:t.pal|c.flip};
+    blit(rendered,render(sub,8,16,spritePalettes[piecePal],true),t.dx+ox,t.dy+oy);
+    return {dx:t.dx,dy:t.dy,key:c.key,attr:piecePal|c.flip};
   });
   const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16)),lines=Array.from({length:bottom-top},(_,i)=>parts.filter(t=>top+i>=t.dy&&top+i<t.dy+16).length),max=Math.max(0,...lines);
   return {original,p,parts,rendered,top,lines,max};
 }
+function bossCommon(base){
+  const absent=new Set(['scarab','shopkeeper','damsel','giantSpiderHang','ghost','boulder']);
+  const props=new Set(['sGiantTikiHead','sKaliHead1','sKaliHead2','sKaliHead3','sGTHHole','sScarabDisp','sGiantSpiderDisp']);
+  const animations=base.animations.filter(a=>!absent.has(a.group)&&!props.has(a.name)&&(a.group!=='skeleton'||['sSkull','sBone','sBonesLeft'].includes(a.name)));
+  const names=new Set(animations.map(a=>a.name)),keys=new Set(animations.flatMap(a=>a.frames.flatMap(f=>f.parts.map(p=>p.key))));
+  return {...base,animations,global:new Map([...base.global].filter(([k])=>keys.has(k))),meta:Object.fromEntries(Object.entries(base.meta).filter(([n])=>names.has(n)))};
+}
 function areaSprites(src,base,area){
+  const spritePalettes=area.number===2?ICE_SPR:SPR;
+  const common=area.number===2?base.animations.map(a=>a.pal===2?{...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))}:a):base.animations;
   const extra=[],global=new Map(base.global),types=new Map(),usedTypes=new Set(Object.values(base.meta).map(m=>m.type));
   const selected=src.index.sprites.filter(m=>area.sprites.test(m.name)&&!base.meta[m.name]),rates=readSpriteRates(src,new Set(selected.map(m=>m.name))),composites={};
   let next=160;
@@ -194,8 +224,8 @@ function areaSprites(src,base,area){
   const family=n=>/^s(FireFrog|Frog|Monkey|ManTrap|Piranha|DeadFish|Jaws|MegaMouth|Zombie|Vampire|Ankh|TikiTorch|YetiKing|Yeti|UFO|AlienBoss|Alien|Laser|Psychic|Barrier|Hawk|TombLord|MagmaMan|Magma|OlmecDebris|Spears|LavaSpray)/.exec(n)?.[1]??'effect';
   function gather(m,name,originals,ox,oy){
     const familyName=family(m.name),group='area-'+familyName;
-    const pal=/Frog|Monkey|Worship/.test(familyName)?/Frog/.test(familyName)&&familyName!=='FireFrog'?1:familyName==='FireFrog'?3:0:/ManTrap|Hawk/.test(familyName)?3:/Alien|Piranha|Laser/.test(familyName)?1:/Magma/.test(familyName)?0:/Lava|FireFrog/.test(familyName)?3:/Yeti|Vampire|Zombie|Psychic|Spears/.test(familyName)?2:choose(histogram(originals,true),SPR,true);
-    const frames=originals.map(original=>{const f=colourPieces(original,ox,oy,pal,group,global);if(original.w<=16&&f.max>2)throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);return f;});
+    const pal=m.name==='sOlmecJewel'?3:/Frog|Monkey|Worship/.test(familyName)?/Frog/.test(familyName)&&familyName!=='FireFrog'?1:familyName==='FireFrog'?3:0:/ManTrap|Hawk/.test(familyName)?3:/Alien|Piranha|Laser/.test(familyName)?1:/Magma/.test(familyName)?0:/Lava|FireFrog/.test(familyName)?3:/Yeti|Vampire|Zombie|Psychic|Spears/.test(familyName)?2:choose(histogram(originals,true),spritePalettes,true);
+    const frames=originals.map(original=>{const f=colourPieces(original,ox,oy,pal,group,global,spritePalettes);if(original.w<=16&&f.max>2)throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);return f;});
     const candidates=rates.get(m.name)??[],nonzero=candidates.filter(r=>r.rate>0),distinct=new Set(nonzero.map(r=>r.rate)),fallback=area.rates.find(([pattern])=>pattern.test(m.name)),rate=originals.length===1?0:nonzero[0]?.rate??fallback?.[1]??0.5;
     const rule={name:'default',rate,loop:rate>0,source:originals.length===1?'Static supplied source image':nonzero[0]?.source??'Representative frame rate; source has no explicit numeric assignment',estimated:originals.length>1&&distinct.size!==1};
     const timing=[{...rule,steps:stepsFor(originals.length,rule)}];
@@ -219,13 +249,14 @@ function areaSprites(src,base,area){
       extra.push(gather(m,name,originals.map(im=>crop(im,x,y,w,h)),0,0));list.push({sprite:name,dx:x-m.ox,dy:y-m.oy});
     }composites[m.name]={origin:[m.ox,m.oy],parts:list};
   }
+  if(area.number===4){const a=jewel(src);extra.push(gather({name:a.name},a.name,[a.original],0,0));}
   const extraPages=pack({animations:extra}),pageData=extraPages.map((p,i)=>{
     const actionMap=new Map(p.animations.map(a=>[a.name,[...types.keys()].filter(n=>types.get(n)===types.get(a.name)).indexOf(a.name)]));
     return encodePage(p,global,types,actionMap,base.pages.length+i);
   });
-  const pages=[...base.pages,...pageData],meta=Object.assign({},...pages.map(p=>p.meta));
+  const pages=[...base.pages,...pageData],meta=Object.assign({},base.meta,...pageData.map(p=>p.meta));
   for(const a of extra)if(a.frames.some(f=>f.parts.some(p=>(p.attr&3)!==a.pal)))meta[a.name].piecePalettes=a.frames.map(f=>f.parts.map(p=>p.attr&3));
-  return {animations:[...base.animations,...extra],global,pages,meta,palettes:SPR,extra,composites,types:Object.fromEntries(groups)};
+  return {animations:[...common,...extra],global,pages,meta,palettes:spritePalettes,extra,composites,types:Object.fromEntries(groups)};
 }
 
 // Frame-local packing for areas. Keep complete animations co-resident when
@@ -250,7 +281,8 @@ function areaHud(src,bg){
   if(bg.palettes[0].join(',')!==BG[0].join(','))for(const icon of Object.values(icons))if(icon.palette===0)icon.palette=1;
   for(const name of ['sAnkhIcon','sCrownIcon','sCrystalSkullIco','sAlienBossDisp','sYetiKingDisp'])if(src.sprites.has(name)&&src.sprites.get(name).w===16&&src.sprites.get(name).h===16){
     let at=0;while(at<253&&[0,1,2,3].some(i=>used.has(at+i)))at++;if(at>252)break;
-    const im=src.sprite(name),pal=choose(histogram([im],false),bg.palettes,false),p=quantize(im,bg.palettes[pal],false),tiles=[at,at+1,at+2,at+3];
+    const hudPalettes=[bg.palettes[0],...BG.slice(1)];
+    const im=src.sprite(name),pal=choose(histogram([im],false),hudPalettes,false),p=quantize(im,hudPalettes[pal],false),tiles=[at,at+1,at+2,at+3];
     for(let q=0;q<4;q++){const t=Buffer.alloc(64);for(let y=0;y<8;y++)p.copy(t,y*8,((q>>1)*8+y)*16+(q%2)*8,((q>>1)*8+y)*16+(q%2)*8+8);planar(t).copy(h.chr,tiles[q]*16);used.add(tiles[q]);}
     icons[name]={tiles,palette:pal,source:name,frame:0};
   }return {...h,icons};
@@ -316,7 +348,25 @@ function roomReviews(src,bg,sp,rest,areaName,out){
     save(`${name}-template`,original,nes,`${name} · source room templates, fixed tile choices (generator integration pending)`);
   }return html;
 }
-function reviewArea(src,bg,sp,rest,areaName,out){
+// A room-sized art sample, using the supplied stone and backdrop tiles.
+// The three copies exercise aligned and two non-aligned packed body phases.
+function bossRoomReview(src,bg,sp,boss){
+  const original=image(256,208),nes=image(256,208);
+  for(let y=0;y<13;y++)for(let x=0;x<16;x++){
+    const name=x===0||x===15||y===0||y>=12?(y===12?'sTempleUp':'sTemple'):`bgCave_${x%4}_${y%4}`;
+    const l=bg.looks[bg.names[name]];blit(original,l.original,x*16,y*16);blit(nes,l.rendered,x*16,y*16);
+  }
+  const body=src.sprite('sOlmec'),accent=sp.animations.find(a=>a.name===boss.metadata.accent.sprite).frames[0].rendered;
+  const comparison=image(512,208*3);
+  for(const [i,[x,y,px,py]] of [[96,128,0,0],[48,96,2,3],[144,112,6,7]].entries()){
+    const a=image(256,208),b=image(256,208);blit(a,original,0,0);blit(b,nes,0,0);
+    blit(a,body,x+px,y+py);blit(b,renderBossPhase(boss,px,py,bg.palettes),x,y);
+    blit(b,accent,x+px+boss.metadata.accent.dx,y+py+boss.metadata.accent.dy);
+    blit(comparison,a,0,i*208);blit(comparison,b,256,i*208);
+  }
+  return comparison;
+}
+function reviewArea(src,bg,sp,rest,areaName,out,boss){
   let html=`<h2 id="area-${areaName}">${areaName} art</h2><p>Four background palettes</p>${palettes(bg.palettes)}<h3>${bg.looks.length} unique background looks</h3><section>`;
   for(const r of bg.review){const l=r.form===undefined?bg.looks[r.id]:r;html+=`<article><h3>${r.name}</h3><figure>${tag(r.original,4)}${tag(l.rendered,4)}</figure><small>${r.form===undefined?'LOOK '+r.id:'Form '+r.form} · palette ${l.pal} · bank ${l.bank}</small></article>`;}
   html+='</section><h3>Area animations · supplied source and NES</h3><section>';
@@ -327,17 +377,26 @@ function reviewArea(src,bg,sp,rest,areaName,out){
     if(a.frames.length>1)animations.push({id,frames:a.frames.map(f=>[pngData(f.original),pngData(f.rendered)]),steps:a.timing[0].steps});
   }
   html+='</section><script>(()=>{const animations='+JSON.stringify(animations)+';let tick=0;setInterval(()=>{tick++;for(const a of animations){let t=tick%a.steps.reduce((n,s)=>n+s[1],0),i=0;while(t>=a.steps[i][1])t-=a.steps[i++][1];const f=a.frames[a.steps[i][0]];document.getElementById(a.id+"-source").src=f[0];document.getElementById(a.id+"-nes").src=f[1];}},1000/60);})();</script>';
-  const representative={jungle:['sFrogLeft','sFireFrogLeft','sMonkeyLeft','sManTrapLeft','sZombieLeft','sVampireLeft','sPiranhaLeft','sJawsLeft','sTikiTorch','sCrystalSkull','sAnkh','sDeadFishLeft'],ice:['sYetiLeft','sYetiKingLeft','sUFO','sAlien','sAlienBoss','sLaser','sPsychicWave','sCrown','sFrozenCaveman','sBarrierEmitter','sSpringTrapSprung','sUFOCrash'],temple:['sHawkLeft','sTombLordLeft','sMagmaManLeft','sSceptreRight','sDeathMask','sVolcanoFlame','sMagma','sFlyLeft','sLavaDrip','sSpearsRight','sHawkThrowL','sTombLordAttackL'],olmec:['sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sCavemanWorshipR','sCaveManWorshipL','sMagmaManLeft','sLavaDrip','sSpearsRight']};
-  const map=new Map(sp.animations.map(a=>[a.name,a])),top=bg.looks[bg.names[areas[areaName].terrain]],names=representative[areaName].map(n=>map.get(n)).filter(a=>a&&a.frames[0].original.w<=32&&a.frames[0].original.h<=32),sheet=image(128*2,128);
-  for(let y=0;y<128;y+=16)for(let x=0;x<128;x+=16){const l=y>=96?top:bg.looks[bg.names[`bgCave_${x/16%4}_${y/16%4}`]];blit(sheet,l.original,x,y);blit(sheet,l.rendered,128+x,y);}
+  if(Object.keys(bg.accents).length){const im=src.background('bgLadyXoc'),comparison=image(im.w*3,im.h);blit(comparison,im,0,0);for(let y=0;y<im.h/16;y++)for(let x=0;x<im.w/16;x++){const l=bg.looks[bg.names[`bgLadyXoc_${x}_${y}`]];blit(comparison,l.rendered,im.w+x*16,y*16);blit(comparison,bg.accents[l.id]?.preview??l.rendered,im.w*2+x*16,y*16);}write(out,'gold-head-accent-review.png',encodePng(scale(comparison,3)));html+=`<h3>Gold head accent tiles</h3><p>Source, ordinary LOOK, optional per-tile ExRAM mapping requiring renderer support.</p>${tag(comparison,3)}`;json(out,'look-accent-tiles.json',Object.fromEntries(Object.entries(bg.accents).map(([id,a])=>[id,{tiles:a.tiles,exram:a.exram}])));}
+  const representative={jungle:['sFrogLeft','sFireFrogLeft','sMonkeyLeft','sManTrapLeft','sZombieLeft','sVampireLeft','sPiranhaLeft','sJawsLeft','sTikiTorch','sCrystalSkull','sAnkh','sDeadFishLeft'],ice:['sYetiLeft','sYetiKingLeft','sUFO','sAlien','sAlienBoss','sLaser','sPsychicWave','sCrown','sFrozenCaveman','sBarrierEmitter','sSpringTrapSprung','sUFOCrash','sArrowLeft','sSkull','sRock','sBomb'],temple:['sHawkLeft','sTombLordLeft','sMagmaManLeft','sSceptreRight','sDeathMask','sVolcanoFlame','sMagma','sFlyLeft','sLavaDrip','sSpearsRight','sHawkThrowL','sTombLordAttackL'],olmec:['sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sCavemanWorshipR','sCaveManWorshipL','sMagmaManLeft','sLavaDrip','sSpearsRight']};
+  const map=new Map(sp.animations.map(a=>[a.name,a])),top=bg.looks[bg.names[areas[areaName].terrain]],names=representative[areaName].map(n=>map.get(n)).filter(a=>a&&a.frames[0].original.w<=32&&a.frames[0].original.h<=32),sheet=image(128*2,Math.max(128,Math.ceil(names.length/4)*32+32));
+  for(let y=0;y<sheet.h;y+=16)for(let x=0;x<128;x+=16){const l=y>=sheet.h-32?top:bg.looks[bg.names[`bgCave_${x/16%4}_${y/16%4}`]];blit(sheet,l.original,x,y);blit(sheet,l.rendered,128+x,y);}
   for(const [i,a] of names.entries()){const f=a.frames[0],x=8+i%4*32,y=8+Math.floor(i/4)*32;blit(sheet,f.original,x,y);blit(sheet,f.rendered,128+x,y);}
-  write(out,'area-review.png',encodePng(scale(sheet,2)));html=`<h2>${areaName} colour review</h2>${tag(sheet,1)}${tag(sheet,2)}`+roomReviews(src,bg,sp,rest,areaName,out)+html;
+  const colours=scale(sheet,2);let roomHtml;
+  if(boss){
+    const room=bossRoomReview(src,bg,sp,boss),accent=sp.animations.find(a=>a.name===boss.metadata.accent.sprite).frames[0].rendered;
+    const comparison=compareBossPalettes(src,boss,accent,bg.palettes),combined=image(512,colours.h+comparison.h+room.h);
+    blit(combined,colours,0,0);blit(combined,comparison,0,colours.h);blit(combined,room,0,colours.h+comparison.h);
+    write(out,'area-review.png',encodePng(combined));write(out,'boss-room-template.png',encodePng(room));
+    roomHtml='<h3>Body palette comparison</h3><p>Source, previous brown ramp, selected yellow-gold ramp.</p>'+tag(comparison,1)+'<h3>Body phase room comparisons</h3><p>Source left, decoded NES phase right. Aligned, (+2,+3) and (+6,+7) placements in a sample temple chamber.</p>'+tag(room,1);
+  }else{write(out,'area-review.png',encodePng(colours));roomHtml=roomReviews(src,bg,sp,rest,areaName,out);}
+  html=`<h2>${areaName} colour review</h2>${tag(sheet,1)}${tag(sheet,2)}`+roomHtml+html;
   write(out,'area-fragment.html',html);write(out,'art.html',page(html));return html;
 }
 
 function buildArea(root,out,name){
   const area=areas[name];if(!area)throw Error('Unknown area '+name);
-  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
+  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
   write(out,'pal.bin',pal);write(out,'dark-pal.bin',lighting.darkPal);write(out,'dark-looks.bin',lighting.darkLooks);write(out,'dark-form.bin',lighting.unlit);write(out,'dark-lit-form.bin',lighting.lit);write(out,'dark-tile.bin',lighting.blackTile);json(out,'lighting.json',lighting.metadata);
   const ghost=Buffer.from(pal),darkGhost=Buffer.from(lighting.darkPal);ghost[27]=darkGhost[27]=48;write(out,'pal-ghost.bin',ghost);write(out,'dark-pal-ghost.bin',darkGhost);
@@ -345,13 +404,14 @@ function buildArea(root,out,name){
   sp.pages.forEach((p,i)=>{const suffix=i?'-'+i:'';write(out,'schr'+suffix+'.bin',p.chr);write(out,'frames'+suffix+'.bin',p.frames);write(out,'anims'+suffix+'.bin',p.anims);});
   json(out,'sprites.json',sp.meta);json(out,'sprite-pages.json',sp.pages.map((p,i)=>({page:i,pairs:p.pairs,frames:p.frameCount,animations:Object.keys(p.meta)})));json(out,'animation-timing.json',Object.fromEntries(Object.entries(sp.meta).map(([n,m])=>[n,m.states])));json(out,'composite-sprites.json',sp.composites);json(out,'area-types.json',{temporary:sp.types,rule:'Area-local provisional SANI type IDs, remap to new THING IDs in the integration layer; common mine types and frames are unchanged.'});
   write(out,'sprite-banks.bin',stream.bytes);json(out,'sprite-bank-frames.json',stream.frames);json(out,'sprite-bank-alternates.json',stream.alternates);json(out,'sprite-bank-usage.json',{banks:stream.banks});
-  json(out,'palette-variants.json',{register:0x3f1b,normal:0x37,ghost:0x30,normalFiles:['pal.bin','dark-pal.bin'],ghostFiles:['pal-ghost.bin','dark-pal-ghost.bin']});write(out,'hud-review.png',encodePng(h.preview));json(out,'creature-states.json',creatureStates(baseSP));
-  const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4,window=windows(sp,stream,base1K),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
-  const spriteBytes=window.layout.chunkCount*8192,used=bg.chr.length+4096+spriteBytes;
-  json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,spriteBytes,usedBytes:used,areaBudget:24*4096,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:chrHigh?chrHigh*64+63:0,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. HUD uses the last 4KB bank in later regions as agreed in PLAN.md. Shared legacy frame pages may point to mine PRG banks.'});
+  json(out,'palette-variants.json',{register:0x3f1b,normal:sp.palettes[2][3],ghost:0x30,normalFiles:['pal.bin','dark-pal.bin'],ghostFiles:['pal-ghost.bin','dark-pal-ghost.bin']});write(out,'hud-review.png',encodePng(h.preview));json(out,'creature-states.json',creatureStates(baseSP));
+  const boss=name==='olmec'?phaseArt(src,bg.palettes):null,bossBytes=boss?.chr.length??0;
+  const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(sp,stream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
+  const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0,used=bg.chr.length+4096+bossBytes+spriteBytes+jungleHudBytes;
+  json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,bossBytes,bossPhysicalBase4K:boss?physicalBase+bg.chr.length/4096+1:null,omittedCommon:Object.keys(baseSP.meta).filter(n=>!sp.meta[n]),spriteBytes,...(jungleHudBytes?{localHudBytes:jungleHudBytes}:{}),usedBytes:used,areaBudget:24*4096,prgFrameBankStart:[0,64,97,105,113][area.number],prgFrameBankCount:8,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:area.number===1?55:chrHigh*64+63,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, optional boss/olmec.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. '+(jungleHudBytes?'Place hud.bin at bank 55 for the additional item icons, leaving the mine HUD intact. ':'HUD uses the last 4KB bank in later regions as agreed in PLAN.md. ')+'All frame pages are local to the area, including the hero pages.'});
   json(out,'area-inventory.json',{area:name,sourceScripts:area.scripts.map(n=>'scripts/'+n+'.gml'),lookNames:Object.keys(bg.names).length,looks:bg.looks.length,newAnimations:sp.extra.map(a=>({name:a.name,frames:a.frames.length,palette:a.pal,maxPiecesPerLine:Math.max(...a.frames.map(f=>f.max))})),estimatedTiming:sp.extra.filter(a=>a.timing.some(t=>t.estimated)).map(a=>a.name),composites:Object.keys(sp.composites)});
-  reviewArea(src,bg,sp,rest,name,out);
+  const html=reviewArea(src,bg,sp,rest,name,out,boss);if(boss){const extra=writeBoss(path.join(out,'boss'),boss);write(out,'area-fragment.html',html+extra);write(out,'art.html',page(html+extra));}
   console.log(`${name}: ${bg.looks.length} looks / ${bg.chr.length/4096} BG banks; ${sp.extra.length} new animations / ${sp.extra.reduce((n,a)=>n+a.frames.length,0)} frames; ${window.layout.bankCount} 1KB sprite banks; ${used/1024} KB of 96 KB allowance; ${sp.pages.length-baseSP.pages.length} additional frame pages`);
-  return {src,bg,sp,stream,h,lighting,rest,window,used};
+  return {src,bg,sp,stream,h,lighting,rest,window,used,boss};
 }
 module.exports={buildArea,areaBackground,areaSprites,compactBanks};

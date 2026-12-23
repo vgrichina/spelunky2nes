@@ -33,5 +33,5 @@ function unusedLook(name){
 }
 // New area THING ids are appended after the original mine set. They must
 // never change the mine SANI numbering or the old resting-object audit.
-const MINE_THING_LIMIT=82;
+const MINE_THING_LIMIT=require('./things').mineThings.length;
 module.exports={UNUSED_SPRITES,unusedLook,MINE_THING_LIMIT};

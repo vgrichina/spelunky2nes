@@ -53,7 +53,7 @@ function ropeReview(src,bg,sp,rope,out){
     for(let half=0;half<2;half++){
       const entry=rope.preview.find(t=>t.look===l.id&&t.part===kind&&t.q===quadrant+half);
       if(!entry)throw Error('Rope backdrop is missing');
-      blit(sheet,render(entry.cell,8,8,BG[PALETTE]),64+col*16+half*8,y);
+      blit(sheet,render(entry.cell,8,8,bg.palettes[PALETTE]),64+col*16+half*8,y);
     }
   }
   fs.writeFileSync(path.join(out,'rope-review.png'),encodePng(scale(sheet,4)));

@@ -1,5 +1,5 @@
 const {image,blit,crop,scale}=require('./art-images');
-const {quantize,render,histogram,choose}=require('./art-colour');
+const {quantize,render,histogram,choose,capHighlights}=require('./art-colour');
 const {planar,BG,BackgroundBanks}=require('./tiles-mines');
 const {UNUSED_SPRITES}=require('./art-scope');
 const fs=require('fs');
@@ -64,12 +64,25 @@ function sourceText(src,im,text,x,y,size,color){
     blit(im,glyph,x,y);x+=size;
   }
 }
-function encodeScreen(im,style){
+function encodeScreen(im,style,palettes=BG,tileStyle){
   const banks=new BackgroundBanks(),name=Buffer.alloc(960),exram=Buffer.alloc(960),preview=fill(image(256,240));
   for(let y=0;y<15;y++)for(let x=0;x<16;x++){
-    const cell=crop(im,x*16,y*16,16,16),choice=style?.(cell,x,y),pal=choice?.pal??choose(histogram([cell],false),BG,false),p=quantize(cell,BG[pal],false,choice?.map),{bank,ids}=banks.add(p);
-    for(let j=0;j<2;j++)for(let i=0;i<2;i++){const off=(y*2+j)*32+x*2+i;name[off]=ids[j*2+i];exram[off]=pal<<6|bank;}
-    blit(preview,render(p,16,16,BG[pal]),x*16,y*16);
+    const cell=crop(im,x*16,y*16,16,16),choice=style?.(cell,x,y);
+    const pal=choice?.pal??choose(histogram([cell],false),palettes,false),p=quantize(cell,palettes[pal],false,choice?.map);
+    if(choice?.maxHighlights!==undefined)capHighlights(p,16,16,choice.maxHighlights);
+    const quadrantPalettes=[pal,pal,pal,pal];
+    if(tileStyle)for(let q=0;q<4;q++){
+      const X=q%2*8,Y=(q>>1)*8,tile=crop(cell,X,Y,8,8),tileChoice=tileStyle(tile,x*2+q%2,y*2+(q>>1));
+      const tp=tileChoice?.pal??choose(histogram([tile],false),palettes,false),indices=quantize(tile,palettes[tp],false,tileChoice?.map);
+      quadrantPalettes[q]=tp;
+      for(let row=0;row<8;row++)indices.copy(p,(Y+row)*16+X,row*8,row*8+8);
+    }
+    const {bank,ids}=banks.add(p);
+    for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+      const q=j*2+i,off=(y*2+j)*32+x*2+i;name[off]=ids[q];exram[off]=quadrantPalettes[q]<<6|bank;
+      if(tileStyle){const tile=Buffer.alloc(64);for(let row=0;row<8;row++)p.copy(tile,row*8,(j*8+row)*16+i*8,(j*8+row)*16+i*8+8);blit(preview,render(tile,8,8,palettes[quadrantPalettes[q]]),x*16+i*8,y*16+j*8);}
+    }
+    if(!tileStyle)blit(preview,render(p,16,16,palettes[pal]),x*16,y*16);
   }
   return {chr:banks.bytes(),name,exram,preview};
 }
@@ -138,4 +151,4 @@ function gameOverReference(src,scene){
   sourceText(src,im,'PRESS X FOR HIGH SCORES.',32,120,8,[255,255,0]);
   return im;
 }
-module.exports={hud,screens,gameOverReference};
+module.exports={hud,screens,gameOverReference,encodeScreen,fill,titleReference};
