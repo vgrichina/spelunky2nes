@@ -1578,6 +1578,7 @@ other: sta IG_PREV
 END-CODE
 CODE IG_ACTION_TEST \ A=0 or 255
   lda H_WHIPPING
+  ora H_WHIPTIMER      \ the whip is still out in the step in which he is free again
   bne yes
   lda H_STUN
   ora H_DEAD

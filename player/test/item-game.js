@@ -354,6 +354,13 @@ if(process.argv.includes('--directed')){
     run('blast on one who lies',fixture(),123,1,w=>{lies(w);w.spawn('bomb',44,150,{fuse:3});},hold(150));
     for(const type of ['arrow','rock'])run(type+' on one who lies',fixture(),123,1,w=>{lies(w);w.spawn(type,70,150,{vx:F(-7)});},hold(90));
     run('whip',fixture(),123,1,null,[B,...hold(20)]);
+    {   // Down and B in the air: he picks up what is in his reach, and otherwise swings the whip
+        let u;run('Down and B in the air',fixture(),123,1,w=>{u=w;},[A,A,A,A,A,A,DOWN|B,...hold(20)]);assert.equal(u.attackType,'whip');
+        for(const [type,held] of [['rock','rock'],['springShoes',undefined]]){
+            run('Down and B in the air, '+type,fixture(),123,1,w=>{u=w;w.hero.state=H.STATE.FALLING;w.hero.y-=12;w.spawn(type,w.hero.x+2,w.hero.y+4);},[DOWN|B,...hold(3)]);
+            assert.equal(u.attackType,undefined);assert.equal(u.held?.type,held);assert.equal(!!u.equipment.springShoes,type==='springShoes');
+        }
+    }
     run('jar',fixture(),123,1,w=>w.spawn('jar',56,152),[B,...hold(20)]);
     // These seeds cover every branch of the jar's successive drop rolls.
     for(const seed of [1,2,3,4,11,15,16,17])run('jar drop seed '+seed,fixture(),seed,1,w=>w.spawn('jar',56,152),[B,...hold(35)]);

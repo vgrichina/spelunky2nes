@@ -482,8 +482,11 @@ END-CODE
 CODE AFTER-ACTIONS \ sounds: the whip comes down, he picks up, he throws
   lda H_WHIPPING
   beq hand
-  lda H_WHIPTIMER
-  cmp #5
+  lda #5
+  ldy IG_ATTACK
+  bne blade
+  lda #7
+blade: cmp H_WHIPTIMER
   bne hand
   ldy #3
   bne say

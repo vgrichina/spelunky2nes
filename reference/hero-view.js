@@ -40,7 +40,7 @@ function makeView(meta,objectSprites,lookNames,backgrounds,lighting={}){
     function heroImage(h){
         if(h.dead)return 'sDieL';
         if(h.stunned)return 'sStunL';
-        if(h.whipping)return 'sAttackLeft';
+        if(h.whipping||h.whipTimer)return 'sAttackLeft';
         if(h.state===STATE.DUCKING&&!h.vx)return 'sDuckLeft';
         if(h.pushTimer>20)return 'sPushLeft';
         return heroSprites[h.state]||'sStandLeft';
@@ -128,7 +128,7 @@ function makeView(meta,objectSprites,lookNames,backgrounds,lighting={}){
             }
         }
         const h=w.hero,name=heroImage(h);
-        const frame=h.whipping?(w.attackType==='whip'?11:10)-h.whipTimer:h.state===STATE.DUCKTOHANG?Math.floor((11-h.duckFrames)*0.8):
+        const whip=w.attackType==='whip'&&h.whipTimer,frame=whip?Math.max(0,11-whip):h.whipping?10-h.whipTimer:h.state===STATE.DUCKTOHANG?Math.floor((11-h.duckFrames)*0.8):
             Math.floor(w.time*(h.state===STATE.RUNNING?Math.max(0.2,Math.abs(h.vx)/256*0.1):0.4));
         if(w.equipment.capePickup){
             const cape=h.state===STATE.CLIMBING?'sCapeBack':h.facing>0?
@@ -139,13 +139,15 @@ function makeView(meta,objectSprites,lookNames,backgrounds,lighting={}){
         if(w.equipment.jetpack)sprite(h.state===STATE.CLIMBING?'sJetpackBack':h.facing>0?'sJetpackRight':'sJetpackLeft',h.x-dx,h.y-dy);
         if(h.parachuteOpen)sprite('sParachute',h.x-8-dx,h.y-16-dy,0,false,true);
         if(!(h.invincible&1)||debug)sprite(name,h.x-dx,h.y-dy,frame,h.facing>0);
-        if(h.whipping){
+        if(whip){
+            const rear=whip>8,side=whip<12&&whip!==8?w.whipSide:0;
+            if(side)sprite(rear?'sWhipPre'+(side<0?'R':'L'):'sWhip'+(side>0?'Right':'Left'),h.x+side*16-dx,h.y-dy);
+        }else if(h.whipping){
             const side=frame<2?-h.facing:frame>4?h.facing:0;
             if(side){
                 const rear=h.facing>0?'R':'L',front=side>0?'R':'L';
                 const weapon=w.attackType==='mattock'?(frame<2?'sMattockPre'+rear:'sMattockHit'+front):
-                    w.attackType==='machete'?(frame<2?'sMachetePre'+rear:side>0?'sSlashRight':'sSlashLeft'):
-                    frame<2?'sWhipPre'+rear:side>0?'sWhipRight':'sWhipLeft';
+                    frame<2?'sMachetePre'+rear:side>0?'sSlashRight':'sSlashLeft';
                 sprite(weapon,h.x+side*16-dx,h.y-dy);
             }
         }

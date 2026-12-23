@@ -156,7 +156,7 @@ const ARGUMENTS = Array.from({ length: 16 }, (_, i) => 'argument' + i);
 // --- the machine ----------------------------------------------------------
 const QUIET = ['playSound', 'SS_IsSoundPlaying', 'playMusic', 'stopAllMusic', 'startMusic', 'scrUpdateHighscores', 'scrCreateBlood', 'scrCreateFlame', 'scrShake',
   'draw_sprite', 'draw_sprite_ext', 'make_color_rgb'];
-const STUBS = { effects: 'every instance_create gives an instance that does nothing and that nothing hits', quiet: QUIET };
+const STUBS = { effects: 'every instance_create gives an instance that does nothing and that nothing hits, except those named in options.live', quiet: QUIET };
 const NOONE = -4;
 const VK = { vk_left: 37, vk_up: 38, vk_right: 39, vk_down: 40, vk_shift: 16, vk_control: 17, vk_alt: 18, vk_space: 32, vk_enter: 13 };
 const BUTTON = { left: 37, up: 38, right: 39, down: 40, jump: 90, attack: 88, run: 16, item: 67, bomb: 65, rope: 83, pay: 80 };
@@ -214,6 +214,7 @@ function createGame(options = {}) {
   R.ix = (i, j) => { const n = Math.floor(i); return j === undefined ? (n ? `[${n}]` : '') : `[${n},${Math.floor(j)}]`; };
   R.get = (o, k) => { const v = o[k]; if (v === undefined) { R.unset.add(k); return 0; } return v; };
   R.set = (holders, k, f, v) => { for (const o of holders) o[k] = f ? f(R.get(o, k), v) : v; };
+  const live = new Set(opt.live), alive = i => live.has(i.object) && !i.gone; // objects made in play that run too, e.g. oWhip and oWhipPre: their alarms, step event and picture
   const kind = (i, id) => objects[i.object].kin.has(id);
   let lists = new Map(); // object -> its live instances, made anew when one comes or goes
   const every = id => { let a = lists.get(id); if (!a) lists.set(id, a = R.list.filter(i => !i.gone && kind(i, id))); return a; };
@@ -249,7 +250,7 @@ function createGame(options = {}) {
     keyboard_check: (S, O, k) => R.held.has(k) ? 1 : 0, keyboard_check_pressed: (S, O, k) => R.pressed.has(k) ? 1 : 0, keyboard_check_released: (S, O, k) => R.released.has(k) ? 1 : 0,
     instance_exists: (S, O, v) => R.all(v, S, O).length ? 1 : 0, instance_number: (S, O, v) => R.all(v, S, O).length,
     instance_nearest: (S, O, x, y, v) => { const a = R.all(v, S, O); if (!a.length) return NOONE; return a.reduce((b, i) => Math.hypot(i.x - x, i.y - y) < Math.hypot(b.x - x, b.y - y) ? i : b).id; },
-    instance_create: (S, O, x, y, v) => add(byId[v].name, x, y, true).id, instance_destroy: S => { S.gone = true; lists = new Map(); return 0; },
+    instance_create: (S, O, x, y, v) => { const n = byId[v].name, i = add(n, x, y, !live.has(n)); if (live.has(n)) fire(i, '0_0'); return i.id; }, instance_destroy: S => { S.gone = true; lists = new Map(); return 0; },
     instance_place: (S, O, x, y, v) => find(box(S, x, y), v, S), place_meeting: (S, O, x, y, v) => find(box(S, x, y), v, S) === NOONE ? 0 : 1,
     collision_point: (S, O, x, y, v, prec, notme) => find([x, y, x, y], v, R.t(notme) ? S : null),
     collision_line: (S, O, a, b, c, d, v, prec, notme) => { if (a !== c && b !== d) throw new Error('slanted line'); return find(area(a, b, c, d), v, R.t(notme) ? S : null); },
@@ -283,12 +284,15 @@ function createGame(options = {}) {
     const now = new Set(buttons.map(b => BUTTON[b])), was = R.held, tap = tapped.map(b => BUTTON[b]);
     R.pressed = new Set([...[...now].filter(k => !was.has(k)), ...tap]); R.released = new Set([...[...was].filter(k => !now.has(k)), ...tap]); R.held = now;
     for (let a = 0; a < 12; a++) { const k = 'alarm' + R.ix(a); if (hero[k] > 0 && --hero[k] === 0) { hero[k] = -1; fire(hero, '2_' + a); } }
+    for (const i of R.list.filter(alive)) for (let a = 0; a < 12; a++) { const k = 'alarm' + R.ix(a); if (i[k] > 0 && --i[k] === 0) { i[k] = -1; fire(i, '2_' + a); } }
     const g = () => prog.script('gameStepEvent')(R, game, game, []);
     if (opt.gameFirst) g();
     fire(hero, '3_0');
     for (const i of R.list) if (i.object === 'oWeb' && !i.gone) fire(i, '3_0');
+    for (const i of R.list.filter(alive)) fire(i, '3_0'); // their numbers are higher than the hero's, so those he made in this step run too
     if (!opt.gameFirst) g();
     fire(hero, '3_2');
+    hero.made = R.list.filter(alive).map(i => ({ object: i.object, sprite: byId[i.sprite_index].name, box: box(i) })); // as the collision events see them
     prog.script('characterDrawEvent')(R, hero, hero, []);
     hero.shown = [byId[hero.sprite_index].name, Math.floor(hero.image_index)];
     hero.image_index += hero.image_speed;

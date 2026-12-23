@@ -228,6 +228,8 @@ CODE HERO_AT \ his place and side
   rts
 END-CODE
 CODE PUT_WHIP \ behind him at first, then before him
+  lda IG_ATTACK
+  beq whip
   lda H_WHIPPING
   beq no
   lda #10
@@ -264,6 +266,34 @@ left: lda SPRX
 put: lda GTMP
   jmp DRAW_FRAME
 no: rts
+whip: lda H_WHIPTIMER    \ steps 2-4 behind him, 6-12 before him, on the side where it came
+  beq no
+  cmp #12
+  bcs no
+  cmp #8
+  beq no
+  lda #F_WHIPPRE
+  bcs which
+  lda #F_WHIP
+which: sta GTMP
+  php
+  jsr HERO_AT
+  plp
+  lda FACING
+  pha
+  lda IG_ATTACK+1
+  eor #$FF
+  and #$40
+  sta FACING           \ the picture is turned as he was when it came
+  bcc side
+  eor #$40
+  sta FACING
+  eor #$40
+side: cmp #0
+  jsr beside
+  pla
+  sta FACING
+  rts
 END-CODE
 CODE DRAW-SPRITES
   stx XSAVE

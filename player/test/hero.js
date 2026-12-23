@@ -211,14 +211,18 @@ if(process.argv.includes('--profile-words')){
 }
 if(process.argv.includes('--actions')){
     const level=fixture();level.start={x:100,y:152};init(n,level);set(n,'H_INPUT',64);
-    let peak=command(n,5,64);assert.equal(get(n,'HA_STARTS'),1);assert.equal(get(n,'HA_HITS'),1);
-    assert.equal(get(n,'HA_X'),76);assert.equal(get(n,'HA_Y'),149);
-    assert.equal(get(n,'HA_W'),16);assert.equal(get(n,'HA_H'),6);
-    for(let i=0;i<5;i++)peak=Math.max(peak,command(n,5,0));
-    assert.equal(get(n,'HA_X'),108);assert.ok(get(n,'H_WHIPPING'));
-    for(let i=0;i<5;i++)command(n,5,0);
-    assert.equal(get(n,'HA_HITS'),8);assert.equal(get(n,'H_WHIPPING'),0);
-    set(n,'H_INPUT',68);command(n,5,64);assert.equal(get(n,'HA_PICKUPS'),1);
+    set(n,'IG_BEST',65535);let peak=command(n,5,64);assert.equal(get(n,'HA_STARTS'),1);assert.equal(get(n,'HA_HITS'),0);
+    const box=()=>['HA_X','HA_Y','HA_W','HA_H'].map(k=>get(n,k)).join();
+    peak=Math.max(peak,command(n,5,0));assert.equal(box(),'82,144,10,12');
+    for(let i=0;i<4;i++)peak=Math.max(peak,command(n,5,0));
+    assert.equal(get(n,'HA_HITS'),4);assert.equal(box(),'108,150,13,5');
+    set(n,'H_FACE',-1);for(let i=0;i<5;i++)command(n,5,0);assert.ok(get(n,'H_WHIPPING'));assert.equal(box(),'108,150,13,5');   // it stays where it came
+    command(n,5,0);assert.equal(get(n,'HA_HITS'),10);assert.equal(get(n,'H_WHIPPING'),0);assert.equal(get(n,'H_WHIPTIMER'),1);
+    command(n,5,64);assert.equal(get(n,'HA_STARTS'),2);assert.equal(get(n,'HA_HITS'),10);
+    set(n,'H_STUN',1);command(n,5,0);assert.equal(get(n,'H_WHIPPING')|get(n,'H_WHIPTIMER'),0);assert.equal(get(n,'HA_HITS'),10);set(n,'H_STUN',0);
+    set(n,'H_STATE',16);set(n,'H_INPUT',68);command(n,5,64);assert.equal(get(n,'HA_PICKUPS'),1);assert.equal(get(n,'HA_STARTS'),3);   // in the air, nothing in his reach
+    set(n,'H_WHIPPING',0);set(n,'H_WHIPTIMER',0);set(n,'IG_BEST',3);command(n,5,64);assert.equal(get(n,'HA_STARTS'),3);set(n,'IG_BEST',65535);set(n,'H_STATE',10);
+    set(n,'HA_PICKUPS',0);command(n,5,64);assert.equal(get(n,'HA_PICKUPS'),1);assert.equal(get(n,'HA_STARTS'),3);
     set(n,'HA_HELD',1);command(n,5,64);assert.equal(get(n,'HA_THROWS'),1);
     console.log('Whip frame boxes, pickup and throw calls passed. Action peak including test command overhead:',peak);
 }

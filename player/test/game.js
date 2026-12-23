@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// node player/test/game.js [levels = 36] [processes = 3]
+// node player/test/game.js [levels = 36] [processes = 3] [load, or -] [number of the first level's seed = 0]
 // node player/test/game.js expect: build/levels/game/expect.bin for game.lua, the same check in MesenCE
 // The game in build/mines.nes is played, and each step is compared with the references, which get the pad that the ROM saw:
 //   hero, push blocks, webs, spikes, exit and camera with reference/world.js (the copy that forth/game.sh takes: committed, or with --work as it lies there); the level with reference/gen.js;
@@ -17,7 +17,7 @@ const { generate } = require('../../reference/gen'), { createWorld } = require('
 const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
 const { pack, compare: compareLevel } = require('./gen');
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
-const LEVELS = Number(process.argv[2] ?? 36), JOBS = Number(process.argv[3] ?? 3), LOAD = process.argv[4] ?? '', COLS = 42, ROWS = 34, STEPS = 420;
+const LEVELS = Number(process.argv[2] ?? 36), JOBS = Number(process.argv[3] ?? 3), LOAD = (process.argv[4] ?? '').replace('-', ''), FROM = Number(process.argv[5] ?? 0), COLS = 42, ROWS = 34, STEPS = 420;
 
 // --- the picture as it should be ---
 const names = JSON.parse(art('looks.json')), rest = restLooks(names), sprites = JSON.parse(art('sprites.json')), icons = JSON.parse(art('hud.json')).icons;
@@ -168,7 +168,8 @@ function animator() {
       }
       last = [h.state, last[0]];
       if (h.pushTimer > 20 && h.state !== 14 && h.state !== 24) name = 'PUSH';
-      if (h.whipping) { name = 'ATTACK'; at = 10 - h.whipTimer << 8; speed = 0; } else {
+      const whip = w.attackType === 'whip' && h.whipTimer;                      // his arm is out in the last step too, though he is free again
+      if (whip || h.whipping) { name = 'ATTACK'; at = (whip ? Math.max(0, 11 - whip) : 10 - h.whipTimer) << 8; speed = 0; } else {
       if (vx >= 1024) speed = 256;
       if (name === 'FLIP') { at = Math.max(0, 11 - h.duckFrames) * 205 & 0xFF00; speed = 0; } }
     }
@@ -298,7 +299,10 @@ function game(g, seed, level, progress = {}) {
   Object.defineProperty(w, 'viewY', { get: () => viewY, set(v) { viewY = v; seen = { x: w.hero.x, y: w.hero.y }; } });
   const inHand = () => { // the whip, and what he holds
     const h = w.hero, n = 10 - h.whipTimer, out = [], p = sprites[n < 2 ? 'sWhipPreL' : 'sWhipLeft'];
-    if (h.whipping && (n < 2 || n > 4)) out.push({ page: p.page, frame: p.frames[0], flip: h.facing > 0, x: h.x + (n < 2 ? -16 : 16) * h.facing, y: h.y });
+    if (w.attackType === 'whip') {                                              // steps 2-4 and 6-12, on the side where it came
+      const t = h.whipTimer, q = sprites[t > 8 ? 'sWhipPreL' : 'sWhipLeft'];
+      if (t && t < 12 && t !== 8) out.push({ page: q.page, frame: q.frames[0], flip: (t > 8 ? -w.whipSide : w.whipSide) > 0, x: h.x + 16 * w.whipSide, y: h.y });
+    } else if (h.whipping && (n < 2 || n > 4)) out.push({ page: p.page, frame: p.frames[0], flip: h.facing > 0, x: h.x + (n < 2 ? -16 : 16) * h.facing, y: h.y });
     if (w.held) out.push({ ...itemSprite(w.held, h.facing > 0) });
     return out;
   };
@@ -944,6 +948,6 @@ else if (process.send) {
       for (const c of all.checks) console.log('     ' + c);
       process.exitCode = good ? 0 : 1;
     });
-    p.send([Math.floor(LEVELS * j / JOBS), Math.floor(LEVELS * (j + 1) / JOBS)]);
+    p.send([FROM + Math.floor(LEVELS * j / JOBS), FROM + Math.floor(LEVELS * (j + 1) / JOBS)]);
   }
 }

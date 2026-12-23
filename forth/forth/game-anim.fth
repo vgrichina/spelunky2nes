@@ -283,13 +283,19 @@ chosen: sty ANIM
 push: lda #A_PUSH
   sta ANIM
 nopush: lda H_WHIPPING
+  ora H_WHIPTIMER      \ his arm is out in the last step of the whip too, though he is free again
   beq hands
   lda #A_ATTACK        \ a picture a step
   sta ANIM
   lda #10
-  sec
+  ldy IG_ATTACK
+  bne blade
+  lda #11
+blade: sec
   sbc H_WHIPTIMER
-  sta ANIMAT+1
+  bcs late
+  lda #0               \ the whip's first picture stays for two steps
+late: sta ANIMAT+1
   lda #0
   sta ANIMAT
   sta ANIMSPEED

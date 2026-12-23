@@ -498,11 +498,11 @@ function createWorld(level=1,seed=1,options={}){
             if(o){world.held=o;o.held=true;o.static=false;if(o.type==='goldIdol')triggerIdol(o);
                 if(o.type==='bow'&&o.new){o.new=false;world.arrows+=6;}
                 if(!o.cost&&(supplies[o.type]||gearTypes.has(o.type)))acquire(o);}
-            return;
+            if(o||H.ground(h))return;                                           // in the air he swings if nothing is in his reach, oPlayer1.gml:1448, 1474
         }
         if(world.held){useHeld(pad);return;}
         if(!h.whipping&&h.state!==H.STATE.DUCKTOHANG){
-            h.whipping=true;h.whipTimer=11;world.whipHit=new Set();world.attackType='whip';
+            h.whipping=true;h.whipTimer=13;world.whipHit=new Set();world.attackType='whip';
         }
     }
     // oPlayer1.gml:1571-1580: the nearest enemy that touches the box at his feet, if it is stunned or dead.
@@ -512,18 +512,23 @@ function createWorld(level=1,seed=1,options={}){
         return best?.status>=98?best:undefined;
     }
     function whip(){
-        if(!h.whipping)return;
-        if(world.attackType!=='whip'){swing();return;}
-        const frame=11-h.whipTimer,side=frame<2?-h.facing:frame>4?h.facing:0;
-        if(side){
-            const b={x:h.x+side*16-8,y:h.y-3,w:16,h:6};
+        if(world.attackType!=='whip'){if(h.whipping)swing();return;}
+        if(!h.whipTimer)return;
+        if(h.dead||h.stunned){h.whipTimer=0;h.whipping=false;return;}            // oPlayer1.gml:2018-2028
+        const n=13-h.whipTimer--;                                 // n = 0 in the step of the press
+        if(n===11)h.whipping=false;                                             // the end of his picture; it and the whip are still there in this step
+        if(n===1)world.whipSide=-h.facing;
+        if(n===5)world.whipSide=h.facing;
+        const side=world.whipSide;
+        if(n>0&&n!==4&&n<12){
+            // oWhipPre and oWhip, in the masks of their pictures; each stays on the side where it came
+            const b=n<4?{x:h.x+(side>0?8:-18),y:h.y-8,w:10,h:12}:{x:h.x+(side>0?8:-21),y:h.y-2,w:13,h:5};
             for(const p of objects){
-                if(p.dead||world.whipHit.has(p.id)||!overlaps(bounds(p),b))continue;
+                if(p.dead||world.whipHit.has(p.id)||!overlaps(bounds(p),b)||n<4&&!C.has(p.type))continue;   // oJar 4_576: oWhip, not oWhipPre
                 world.whipHit.add(p.id);damage(p,1);
                 if(p.type==='bomb')p.vx=F(side*3);
             }
         }
-        if(--h.whipTimer===0)h.whipping=false;
     }
     // Machete and mattock: oPlayer1.gml:685-790, oMachetePre, oSlash, oMattockPre, oMattockHit. characterStepEvent.gml:1024 sets the speed
     // of the picture to 1 in every step of the swing, so the mattock's 0.2 holds for the first one only: 11 and 12 steps.
