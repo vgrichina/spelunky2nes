@@ -153,9 +153,66 @@ plus: cmp GTMP
   sta GTMP
 no: rts
 END-CODE
+CODE LOOK_AROUND \ Up or Down held for 31 steps on the ground or hanging: 4 pixels a step, as far as CAM_AXIS lets him. objects/oPlayer1.gml 655-669
+  lda H_DEAD
+  ora H_STUN
+  bne same
+  lda IN
+  and #3
+  bne stop
+  lda IN
+  and #$0C
+  beq stop
+  ldy H_STATE
+  cpy #23
+  beq may
+  cpy #14
+  bcs stop
+  cpy #10
+  bcc stop
+may: ldy LOOKWAIT
+  cpy #31
+  bcs go
+  inc LOOKWAIT
+same: rts
+stop: lda #0
+  sta LOOKWAIT
+  rts
+go: and #4
+  bne down
+  lda LOGICY
+  sec
+  sbc #4
+  sta LOGICY
+  bcs same
+  dec LOGICY+1
+  bpl same
+  lda #0
+  beq set
+down: lda LOGICY
+  clc
+  adc #4
+  sta LOGICY
+  bcc below
+  inc LOGICY+1
+below: lda MAXLY
+  cmp LOGICY
+  lda MAXLY+1
+  sbc LOGICY+1
+  bcs same
+  lda MAXLY+1
+  sta LOGICY+1
+  lda MAXLY
+  sta LOGICY
+  rts
+set: sta LOGICY
+  sta LOGICY+1
+  rts
+END-CODE
 SHOW
 CODE CAMERA \ the picture may move 4 pixels a step faster than the hero: at the edges the place jumps by 32
   stx XSAVE
+  jsr LOOK_AROUND
   ldx #0
   jsr CAM_AXIS
   ldx #2

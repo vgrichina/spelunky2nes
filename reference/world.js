@@ -180,8 +180,15 @@ function createWorld(level=1,seed=1,options={}){
         return o.x>=world.viewX-margin&&o.x<world.viewX+320+margin&&
             o.y>=world.viewY-margin&&o.y<world.viewY+240+margin;
     }
+    let lookWait=0;
     function camera(){
-        const x=world.viewX,y=world.viewY;
+        const x=world.viewX,pad=h.pad;let y=world.viewY;
+        // oPlayer1.gml:655-669: looking up or down
+        if(!h.dead&&!h.stunned){
+            if(!(pad&(UP|DOWN))||pad&(H.PAD.LEFT|H.PAD.RIGHT)||!H.ground(h)&&h.state!==H.STATE.HANGING)lookWait=0;
+            else if(lookWait<=30)lookWait++;
+            else y+=pad&DOWN?4:-4;
+        }
         world.viewX=clamp(h.x<x+128?h.x-128:h.x>x+192?h.x-192:x,0,Math.max(0,cols*16-320));
         world.viewY=clamp(h.y<y+96?h.y-96:h.y>y+144?h.y-144:y,0,Math.max(0,rows*16-240));
         const maxX=Math.max(0,cols*16-256),maxY=Math.max(0,rows*16-207);

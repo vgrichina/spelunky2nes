@@ -13,6 +13,7 @@ VARIABLE WISH          \ see FULFIL
 VARIABLE OLDPAD
 VARIABLE GSAVE
 VARIABLE WASFAST       \ his speed along x was 2 or more at the end of the last step
+VARIABLE LOOKWAIT      \ steps for which he has looked up or down, 31 at most
 VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then throw bombs and ropes
 VARIABLE SHOWNMODE     \ what the status bar says about B: 0 whip, 1 bombs, 2 ropes
 VARIABLE BOOMS         \ explosions in the list of what is to be drawn

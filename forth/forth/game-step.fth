@@ -6,8 +6,15 @@ CODE TAKE_PAD \ a short tap between two looks counts too
   lda IN
   eor #$FF
   pha
+  lda PADRELEASED      \ let go and down again since the last step: up in this one, so that it goes down in the next
+  and IN
+  eor #$FF
+  pha
   lda PADPRESSED
   ora PAD
+  sta IN
+  pla
+  and IN
   sta IN
   pla
   and IN

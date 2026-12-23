@@ -37,7 +37,7 @@ The coordinator checks in a clean clone, commits and pushes. Workers run no git 
 
 - PRG 1 MB, 128 banks of 8 KB. Banks 0-31 stay as they are in CONTRACTS.md. The last bank (127) is the copy of bank 3.
 - 32-39 generator and tables of levels 5-16 (areas); 40-55 creatures and traps of levels 5-16 (mobs); 56-63 songs and effects (sound); 64-71 sprite frames (art); 72-79 level data of the areas, one bank an area as bank 2 is for the mines (art, engine); 80-87 screens (art); 88-95 Olmec; 96-126 free, ask first.
-- CHR up to 1 MB: 4 KB banks 0-31 as now (first 128 KB); from 32 on the later areas, one range of 24 banks an area.
+- CHR up to 1 MB: 4 KB banks 0-31 as now (first 128 KB); from 32 on the later areas, one range of 24 banks an area. MMC5's upper CHR bits hold for background and sprites together, so what is on screen at one time must lie inside one 256 KB region (64 banks), the status bar's tiles included. Region 0: mines 0-31, jungle 32-55. Region 1: ice 64-87, temple 88-111. Region 2: Olmec 128-151, title, transitions and ending 152-187. Region 3: free. The last bank of regions 1 and 2 (127, 191) is a copy of the status bar's bank.
 - PRG-RAM 32 KB: bank 0 as now. Banks 1-3 are new and belong to levels 5-16; whoever switches switches back, and no interrupt code relies on it. Engine writes the words for it.
 - Area number: 0 mines, 1 jungle, 2 ice, 3 temple, 4 Olmec. New kinds of cells and things are added at the END of kinds.js and things.js only, so that the mines stay byte-equal.
 
