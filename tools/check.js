@@ -122,7 +122,7 @@ function jobs(quick, cwd, mesen) {
     js('compiler/gml-tables.js','build/orig/scripts','build/check-data/orig-tables.json'),
     js('compiler/gml-tables.js','build/check-data/decoded/scripts','build/check-data/decoded-tables.json'), verify('dump')],
   { metric: m(/(\d+) reference files equal/, 'files') });
-  add('art', [js('compiler/art.js','build/orig','build/art/mines'),js('compiler/art-check.js','build/orig','build/art/mines')],
+  add('art', [js('compiler/art.js','build/orig','build/art/mines'),js('compiler/art-check.js','build/orig','build/art/mines'),js('compiler/art.js','build/orig','build/art/screens','screens')],
     { metric: m(/and (\d+) sprite frames exactly/, 'sprite frames'), timeout: 60 });
   add('sound-build',[js('compiler/sound.js','sounds','build/sound'),js('compiler/music.js','build','sounds','build/sound')],
     { metric: m(/(\d+) effects;/,'effects') });
