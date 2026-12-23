@@ -34,9 +34,9 @@ CODE MI_CLEAR \ A = bit of OFL
   eor #$FF
   sta MI_PLACE+1
   stx MI_X
-  ldy $68D8            \ MCOUNT
+  ldy $70D8            \ MCOUNT
   beq none
-l: ldx $682F,y          \ MORDER - 1
+l: ldx $702F,y          \ MORDER - 1
   lda OFL,x
   and MI_PLACE+1
   sta OFL,x
@@ -91,11 +91,11 @@ b: lda BOX2,x
   bne h
 hard: lda MI_BY+1
 h: sta $7212
-  lda $68D8            \ MCOUNT: one that dies leaves the order, and the next takes its place
+  lda $70D8            \ MCOUNT: one that dies leaves the order, and the next takes its place
   pha
   jsr CREATURE_HIT
   pla
-  cmp $68D8
+  cmp $70D8
   beq stays
   dec MI_PLACE
 stays:  lda MI_BY

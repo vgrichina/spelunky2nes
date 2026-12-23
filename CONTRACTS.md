@@ -73,13 +73,13 @@ Creatures on the NES (worker mobs): forth/forth/mobs*.fth, forth/mobs.sh, player
 Items on the NES (worker hero): forth/forth/item-*.fth, forth/item-game.sh, player/test/item-game.js. They use the words of items.fth (worker engine) and add the rules of reference/world.js.
 
 Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
-- $6800-$690F, the unused end of the KIND plane, belongs to play while a level of the mines runs: creatures, and at $68DA-$68DD the random numbers of play (x, w), set by the game after the generator's draws. Levels of more than 49 rows (Olmec) will need another place.
+- $7000-$718F, behind the LOOK plane of 42 rows, belongs to play while a level runs: creatures and traps $7000-$7105, at $70DA-$70DD the random numbers of play (x, w), set by the game after the generator's draws; $7106-$7168 loose blocks per column and row (56 rows); $716A-$718F blocks off the grid (38). Generators write here too: nothing survives a generation. $6800-$68FF is KIND of rows 48-54 in level 16.
 - Zero page $00-$3B is scratch during MOBS-STEP: it is the deep end of the data stack, so the caller is at most 34 cells deep.
 - For creatures OWIDTH/OHEIGHT hold cached cells, OXF the status, OTIMERL the counter, OFL bit 0 active, bit 3 known, OFACE 1 right, 0 left.
 - Types: $E0 jumping spider; $E1-$E6 giant spider, skeleton, ghost, sight, web ball, bullet.
 - MDIRTY is set to 1 after every change of a cell or push block.
-- Light, while a level of the mines runs: its bitmap of static lamps in the unused end of the LOOK plane, $6EA4-$718F (748 bytes), its queues and scratch in $6594-$67FF.
-- Off-grid push blocks: one list for items and creatures at $6906-$690E (count, 64-bit map of the H_BLOCKS slots), written by the engine's words, rebuilt when a block has moved. Creatures use $6800-$6905.
+- Light, while a level of the mines runs: its bitmap of static lamps (old light for 34 rows, test ROM only; the game's must keep off it) in $6EA4-$718F, its queues and scratch in $6594-$67FF.
+- Off-grid push blocks: one list for items and creatures at $6906-$690E (count, 64-bit map of the H_BLOCKS slots), written by the engine's words, rebuilt when a block has moved. 
 - Items: $7190-$71EF, order of creation (64 bytes) and 32 bytes of state; $71F0-$7215 is free. Same random numbers of play as the creatures.
 - Types made in play: $E7 gold chunk, $E8 bomb, $E9 explosion, $EA rope thrown, $EB rope end, $EC rope top, $ED rope segment, $EE arrow. Everything else uses the number of the thing in compiler/things.js.
 - Order of one step, as in reference/world.js; what an item does to a creature (hit, blast, whip) goes through words of worker mobs, what a creature drops through words of worker hero. Both name them in their reports.

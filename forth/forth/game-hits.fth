@@ -83,7 +83,7 @@ search: pha
   lda OTIMERL,x
   ora OTIMERH,x
   bne over
-free: ldy $68D8        \ MCOUNT
+free: ldy $70D8        \ MCOUNT
   beq over
   sty FLIES
   lda OTYPE,x
@@ -111,7 +111,7 @@ known: clc             \ what MBOXES of mobs-shop.fth makes of its box, the low 
   lda OHEIGHT,x
   sta $7215
 l: ldy FLIES           \ does one of the creatures touch it? The low bytes tell in nearly all cases; CREATURE_FIND knows
-  ldx $682F,y          \ MORDER - 1
+  ldx $702F,y          \ MORDER - 1
   lda OTYPE,x
   beq far
   bpl t

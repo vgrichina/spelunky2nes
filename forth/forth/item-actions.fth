@@ -9,7 +9,7 @@ CODE IG-SET-GEAR ( type -- )
   cmp #IT_SPIKESHOES
   bne jet
   lda #HG_SPIKES
-  sta $68DF
+  sta $70DF
 jet: lda 0,x
   cmp #IT_JETPACK
   bne done

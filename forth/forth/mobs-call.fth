@@ -8,8 +8,8 @@
 \ Without the TRAPS- words a ROM needs bank 16 only if it has cavemen, skeletons or false bones.
 \ MOBS-INIT forgets what the hero holds, the exit and the shop: set MHOLDS, MEXITX, MEXITY, MTHIEF, MMURDER (mobs.fth) after it.
 HEX
-68D9 CONSTANT MDIRTY
-68DA CONSTANT MRANDOM
+70D9 CONSTANT MDIRTY
+70DA CONSTANT MRANDOM
 VARIABLE MOBS_HOME
 CODE MOBS_BANK \ A = bank for C000: first the copy that the interrupts restore, then the mapper
   sta $06CE
@@ -62,8 +62,8 @@ other: jsr MOBS_BANK   \ and that one may name the next, for the same creature
   jsr MOBS_BANK
   jsr $DFF7
   jmp back
-done: lda $682E         \ MFLY, MGONE: stunned ones that fly hit others, and the slots of those shot in this step
-  ora $6825
+done: lda $702E         \ MFLY, MGONE: stunned ones that fly hit others, and the slots of those shot in this step
+  ora $7025
   beq home
   txa
   pha
@@ -87,7 +87,7 @@ CODE CREATURE_HIT \ X = its slot, 7210, 7211 = x from where, 7212 = how hard, 72
   jmp MOBS_BANK
 END-CODE
 CODE CREATURE_FIND \ 7210 .. 7215 = box: x, y, 2 bytes each, width, height. Y = 0, or as the last call left it for the next one: carry set, X = slot
-\ After a CREATURE_HIT that made MCOUNT ($68D8) smaller, Y has to be one less
+\ After a CREATURE_HIT that made MCOUNT ($70D8) smaller, Y has to be one less
   lda $06CE
   pha
   lda #$97

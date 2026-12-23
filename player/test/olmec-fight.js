@@ -28,7 +28,7 @@ const sym = symbols('overlay.sym'), own = symbols('olmec.sym'), names = f => Obj
 const at = { ...names('forth/forth/engine.fth'), ...names('forth/forth/collide.fth'), ...names('forth/forth/olmec.fth'), ...names(path.join(dir, 'hero-names.fth')) };
 const looks = JSON.parse(fs.readFileSync('build/art/olmec/looks.json')), ROM = fs.readFileSync(path.join(dir, 'olmec-fight.nes'));
 const behind = i => looks[`bgTemple_${i % COLS & 1}_${(i / COLS | 0) & 1}`];
-const OTYPE = 0x74A0, OFL = 0x74E0, MORDER = 0x6830, MCOUNT = 0x68D8, MRANDOM = 0x68DA, GIVEN = 0x7210, SPIDER = 0xE0, SACTIVE = 0x6D4;
+const OTYPE = 0x74A0, OFL = 0x74E0, MORDER = 0x7030, MCOUNT = 0x70D8, MRANDOM = 0x70DA, GIVEN = 0x7210, SPIDER = 0xE0, SACTIVE = 0x6D4;
 const NO_SLOT = new Set(['olmec', 'rope', 'ropeEnd', 'pushBlock', 'arrowTrap', 'boulder', 'yellowBall']);
 const CODES = { bat: THING.bat, spider: SPIDER, snake: THING.snake, frog: THING.frog, fireFrog: THING.fireFrog, hawkman: THING.hawkman, caveman: THING.caveman, hawkmanWorship: THING.hawkmanWorship, cavemanWorship: THING.cavemanWorship };
 const did = {}, note = (k, n = 1) => { did[k] = (did[k] || 0) + n; }, costs = {};

@@ -2816,7 +2816,7 @@ loop:
   sta (KINDPTR),y
   jsr GRID_DIRTY
   lda #1
-  sta $68D9
+  sta $70D9
 window:
   lda H_WROW
   sec
@@ -3296,7 +3296,7 @@ END-CODE
 CODE HERO-GEAR-SYNC \ MSPIKES is nonzero for spike-shoe stomps.
   lda H_GEAR_LO
   and #HG_SPIKES
-  sta $68DF
+  sta $70DF
   rts
 END-CODE
 \ End H8c equipment helpers.

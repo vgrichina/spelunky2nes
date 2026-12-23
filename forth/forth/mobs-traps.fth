@@ -8,13 +8,13 @@
 \ 5,600 levels had at most 11 traps, and at most 4 pairs of a trap and a creature in its reach.
 HEX
 \ --- between steps, in the creatures' part of the KIND plane ---
-6822 CONSTANT TCOUNT   \ up to 12
-6823 CONSTANT TPAIRS   \ up to 8 pairs: trap, and a thing in its reach, not made yet, that has a speed from the start
-6826 CONSTANT TPT
-68BE CONSTANT TPS
-68E0 CONSTANT TCOL     \ bit 7: shoots to the right
-68EC CONSTANT TROW
-68F8 CONSTANT TSTATE   \ 0 gone, $80 has fired, else loaded: width of the beam, or $7F: to be measured
+7022 CONSTANT TCOUNT   \ up to 12
+7023 CONSTANT TPAIRS   \ up to 8 pairs: trap, and a thing in its reach, not made yet, that has a speed from the start
+7026 CONSTANT TPT
+70BE CONSTANT TPS
+70E0 CONSTANT TCOL     \ bit 7: shoots to the right
+70EC CONSTANT TROW
+70F8 CONSTANT TSTATE   \ 0 gone, $80 has fired, else loaded: width of the beam, or $7F: to be measured
 \ --- zero page ---
 2 CONSTANT TB          \ the box: its right end, its width - 1, its rows
 4 CONSTANT TBW

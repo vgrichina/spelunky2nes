@@ -63,22 +63,22 @@ F CONSTANT MBOX
 3A CONSTANT MI
 3B CONSTANT MJ
 
-\ --- between steps: 6800-6905, the end of the KIND plane, CONTRACTS.md ---
-6800 CONSTANT MNBX     \ low bytes of x and y of those near, up to 12: more do not fit around a creature
-680C CONSTANT MNBY
-6818 CONSTANT MEPOCH   \ CREATURE_EPOCH when we last looked for new ones
-6819 CONSTANT MCAVES   \ how many cavemen the level's list has, up to 8, and their numbers in THINGS
-681A CONSTANT MCAVE
-6824 CONSTANT TDIRTY   \ for the traps: the map has changed. More of theirs: mobs-traps.fth
-6830 CONSTANT MORDER   \ slots of the creatures in the order in which they were made
+\ --- between steps: 7000-718F, behind LOOK of 42 rows, CONTRACTS.md. KIND of 55 rows needs the place where they were ---
+7000 CONSTANT MNBX     \ low bytes of x and y of those near, up to 12: more do not fit around a creature
+700C CONSTANT MNBY
+7018 CONSTANT MEPOCH   \ CREATURE_EPOCH when we last looked for new ones
+7019 CONSTANT MCAVES   \ how many cavemen the level's list has, up to 8, and their numbers in THINGS
+701A CONSTANT MCAVE
+7024 CONSTANT TDIRTY   \ for the traps: the map has changed. More of theirs: mobs-traps.fth
+7030 CONSTANT MORDER   \ slots of the creatures in the order in which they were made
 7106 CONSTANT MBLKCOL  \ per column, 0-42, and row, 0-55: which push blocks may be near, block n as bit n & 7. Behind LOOK of 42 rows
 7131 CONSTANT MBLKROW
-68C6 CONSTANT MOFF     \ places in H_BLOCKS of those off the grid, up to 18: no level of 5,600 had more push blocks
-68D8 CONSTANT MCOUNT
-68D9 CONSTANT MDIRTY   \ set it when a cell or a push block has changed
-68DA CONSTANT MRANDOM  \ x and w, 4 bytes: the random numbers of play
-68DE CONSTANT MUNAL    \ how many are in MOFF
-68DF CONSTANT MSPIKES  \ not 0: the hero wears spike shoes
+716A CONSTANT MOFF     \ places in H_BLOCKS of those off the grid, up to 38: no level of 5,600 had more than 18 push blocks, but Olmec is 16 of them
+70D8 CONSTANT MCOUNT
+70D9 CONSTANT MDIRTY   \ set it when a cell or a push block has changed
+70DA CONSTANT MRANDOM  \ x and w, 4 bytes: the random numbers of play
+70DE CONSTANT MUNAL    \ how many are in MOFF
+70DF CONSTANT MSPIKES  \ not 0: the hero wears spike shoes
 6907 CONSTANT MCROOKED \ from the engine: bit n & 7 of byte n / 8: push block n is off the grid
 
 \ --- fields. OFL bit 3: known here. OSTATUS bit 1, set by the engine too: look at the map again ---
@@ -134,8 +134,8 @@ EE CONSTANT MT_ARROW
 7213 CONSTANT MP3
 7214 CONSTANT MP4
 7215 CONSTANT MP5
-6825 CONSTANT MGONE    \ some have type $FF: killed by another in the middle of a step
-682E CONSTANT MFLY     \ someone stunned may be flying
+7025 CONSTANT MGONE    \ some have type $FF: killed by another in the middle of a step
+702E CONSTANT MFLY     \ someone stunned may be flying
 720B CONSTANT MRATEAT  \ address of the engine's CREATURE_RATE, 2 bytes
 720D CONSTANT MSLOWED  \ the engine's THROTTLE: not 0, those far away take turns
 720E CONSTANT MTWICE   \ this one moves for two steps
@@ -2407,7 +2407,7 @@ block: lda MI
   and MJ
   beq on
   ldy MUNAL            \ off the grid: into the list
-  cpy #18
+  cpy #38
   bcs even
   txa
   sta MOFF,y

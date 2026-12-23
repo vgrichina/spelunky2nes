@@ -751,7 +751,7 @@ put: sta TEMP
 out: rts
 END-CODE
 CODE NEW-ARROWS \ after TRAPS-STEP: a mark for the items' code, they fly from the next step on
-  lda $6822            \ traps of the level
+  lda $7022            \ traps of the level
   beq no
   lda $38              \ TLOADED of mobs-traps.fth: one less, if one has fired
   cmp LOADED

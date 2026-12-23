@@ -16,7 +16,7 @@ CODE MOBS-INIT
 END-CODE
 CODE MOBS_AREANEW \ then bank 15
   lda CREATURE_EPOCH
-  cmp $6818            \ MEPOCH
+  cmp $7018            \ MEPOCH
   beq none
   lda #$A8
   jsr MOBS_BANK
@@ -55,8 +55,8 @@ other: jsr MOBS_BANK
   jsr MOBS_BANK
   jsr $DFF7
   jmp back
-done: lda $682E
-  ora $6825
+done: lda $702E
+  ora $7025
   beq home
   txa
   pha

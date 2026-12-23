@@ -203,7 +203,7 @@ if(process.argv.includes('--gear')){
             assert.equal(get(n,'H_GEAR_LO'),gearBits(e),`${where} equipment`);
             assert.equal(read(n,sym.H_FLIGHT),flightBits(h),`${where} flight`);
             assert.equal(read(n,sym.H_FUEL),h.jetpackFuel||0,`${where} jetpack fuel`);
-            assert.equal(!!read(n,0x68df),!!e.spikeShoes,`${where} spike shoes`);
+            assert.equal(!!read(n,0x70df),!!e.spikeShoes,`${where} spike shoes`);
             verify(h,e,i);
         }
         console.log('Gear',name,pads.length,'peak',peak);

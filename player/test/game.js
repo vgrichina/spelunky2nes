@@ -472,7 +472,7 @@ function follow(s, seed, level, g, progress) {
   const says = play.says = Says.create({ w: play.w, level, dark: g.flags.dark, pit: g.flags.snakePit, altar: g.flags.altar, shop: { room: shop, type: SHOPS.indexOf(g.flags.shop) } });
   // the console's creatures, in the order of their steps; the slot is where one lies, which only the order of drawing needs
   const O = f => sym[f] - 0x6000, field = (f, i) => sym[f] < 0x2000 ? nes.ram[sym[f] + i] : nes.prgRam[O(f) + i], wide = (l, i) => s16(field(l + 'L', i) | field(l + 'H', i) << 8);
-  const order = () => Array.from({ length: nes.prgRam[0x8D8] }, (_, i) => nes.prgRam[0x830 + i]);
+  const order = () => Array.from({ length: nes.prgRam[0x10D8] }, (_, i) => nes.prgRam[0x1030 + i]);
   const mem = a => nes.prgRam[a - 0x6000], itemOrderHas = i => { for (let k = s.byte('IG_COUNT'); k--;) if (mem(sym.IG_ORDER + k) === i) return true; }, turned = i => typeName(field('OTYPE', i)) === 'diamond' && !(field('OFL', i) & 16), itemOrder = () => Array.from({ length: s.byte('IG_COUNT') }, (_, i) => mem(sym.IG_ORDER + i)).filter(i => field('OTYPE', i) || !s.byte('CARRY'))   // what he takes along is gone at once
     .sort((a, b) => turned(a) - turned(b))                                 // a gem that the ghost touched counts as new: IG_RECONCILE_DIAMONDS moves it to the end in the next step
     .concat(Array.from({ length: 64 }, (_, i) => i).filter(i => ['skull', 'shotgun', 'goldNugget', 'emeraldBig', 'sapphireBig', 'rubyBig', 'paste'].includes(typeName(field('OTYPE', i))) && !(field('OFL', i) & 18) && !itemOrderHas(i)).reverse());   // a skeleton, a shopkeeper or a giant spider died in MOBS-STEP: the items' code lists what is left in the next step
@@ -642,7 +642,7 @@ function follow(s, seed, level, g, progress) {
       if (got.length !== must.length) { const say = l => `${l.length}: ` + l.map(o => `${o.type} ${o.x},${o.y} hearts ${o.hp}`).join(', '); bad(`list of creatures `, say(got), say(must)); }
       got.forEach((o, i) => { for (const k in o) { result.values++; if (o[k] !== (k === 'active' ? isAwake(must[i]) : k === 'counter' ? must[i].type === 'sight' ? o[k] : must[i].type === 'bullet' ? Math.min(must[i].age, 128) : must[i][k] & 255 : k === 'hp' ? Math.max(-128, must[i].hp) : must[i][k])) bad(`${k} of ${must[i].type} ${i} (${got.map(o => o.type + ' ' + o.source).join(', ')}; reference ${must.map(o => o.type + ' ' + o.source).join(', ')})`, o[k], must[i][k]); } });
       const [x, w] = play.random();
-      if (nes.prgRam[0x8DA] !== (x & 255) || nes.prgRam[0x8DB] !== x >> 8 || nes.prgRam[0x8DC] !== (w & 255) || nes.prgRam[0x8DD] !== w >> 8) bad('random numbers', [...nes.prgRam.slice(0x8DA, 0x8DE)], [x, w]);
+      if (nes.prgRam[0x10DA] !== (x & 255) || nes.prgRam[0x10DB] !== x >> 8 || nes.prgRam[0x10DC] !== (w & 255) || nes.prgRam[0x10DD] !== w >> 8) bad('random numbers', [...nes.prgRam.slice(0x10DA, 0x10DE)], [x, w]);
       // near a block that is off the grid: here the list that BLOCKS-REBUILD makes matters
       const off = play.w.map.blocks.filter(b => (b.x | b.y) & 15);
       if (off.length) for (const o of beasts) if (o.active && o.type !== 'sight' && off.some(b => Math.abs(b.x - o.x) < 20 && Math.abs(b.y - o.y) < 20)) result.meetings++;

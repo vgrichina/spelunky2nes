@@ -301,11 +301,11 @@ man: cpy #IT_CAVEMAN   \ a machete hurts him when he lies there too
   bcc hit
   lda #0
   sta OXF,x
-hit: lda $68D8          \ one that dies leaves the order, and the next takes its place
+hit: lda $70D8          \ one that dies leaves the order, and the next takes its place
   pha
   jsr CREATURE_HIT
   pla
-  cmp $68D8
+  cmp $70D8
   beq next
   dec ARMS_AT
   jmp next
@@ -871,9 +871,9 @@ CODE ARMS-FLYING ( -- slot|-1 ) \ the next from ARMS_AT + 2 on: a bullet that is
   dex
   stx IG_TMP
   ldy ARMS_AT+2
-loop: cpy $68D8
+loop: cpy $70D8
   bcs none
-  ldx $6830,y
+  ldx $7030,y
   iny
   lda OTYPE,x
   cmp #$E5
@@ -1006,10 +1006,10 @@ hands: ldy IG_HELD
   lda OTYPE,y
   cmp #IT_BOW
   beq busy
-air: ldy $68D8
+air: ldy $70D8
   beq rest
 loop: stx IG_TMP
-l: ldx $682F,y
+l: ldx $702F,y
   lda OTYPE,x
   cmp #$E5
   beq fly

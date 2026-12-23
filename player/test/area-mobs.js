@@ -26,7 +26,7 @@ const hero = Object.fromEntries(fs.readFileSync(path.join(dir, 'mines/build/mobs
 const OURS = ['frog', 'fireFrog', 'zombie'], MINES = ['snake', 'bat'], CODE = Object.fromEntries([...OURS, ...MINES].map(t => [t, THING[t]]));
 const NAMES = Object.fromEntries(Object.entries(CODE).map(([t, n]) => [n, t])), ITEMS = { skull: THING.skull, fireFrogBomb: 0xF7 };
 const [OTYPE, OFL, OXL, OXH, OYL, OYH, OVXL, OVXH, OVYL, OVYH, , MTIME, , OHP, OFACE, , , , MSTAT, , WIDTH, HEIGHT, OEXTRA, OSOURCE] = Array.from({ length: 25 }, (_, i) => 0x74A0 + 64 * i);
-const MORDER = 0x6830, MCOUNT = 0x68D8, MDIRTY = 0x68D9, MRANDOM = 0x68DA, LOGICX = 0xBD, LOGICY = 0xBF, THINGS = 0x7220, MSPIKES = 0x68DF, CROOKED = 0x6906,
+const MORDER = 0x7030, MCOUNT = 0x70D8, MDIRTY = 0x70D9, MRANDOM = 0x70DA, LOGICX = 0xBD, LOGICY = 0xBF, THINGS = 0x7220, MSPIKES = 0x70DF, CROOKED = 0x6906,
   GIVEN = 0x7210, AWET = 0x7F38, ASWIM = 0x7F39, AREA_NUMBER = 0x7E7D;
 
 // --- cycles, from the call into bank 40 to the way back ---

@@ -9,13 +9,13 @@ mkdir -p "$OUT"
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 { echo HEX; grep -E '^[0-9A-F]+ CONSTANT H_' "$F/hero.fth"; echo DECIMAL; } > "$OUT/hero-names.fth"
 node compiler/olmec-logic.js tables "$OUT/olmec-tables.fth" build/art/olmec/looks.json
-{ echo HEX; echo '68D9 CONSTANT MDIRTY'; } > "$OUT/olmec-names.fth"
+{ echo HEX; echo '70D9 CONSTANT MDIRTY'; } > "$OUT/olmec-names.fth"
 echo ": MAIN HOME OLDOOR ;" > "$OUT/olmec-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/olmec-tables.fth" --bank "$F/olmec.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/olmec.img" \
   "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$OUT/hero-names.fth" "$OUT/olmec-names.fth" "$OUT/olmec-tables.fth" "$F/olmec.fth" "$OUT/olmec-main.fth"
 node compiler/olmec-logic.js pack "$OUT/olmec.bank" "$OUT/olmec.sym" "$OUT/olmec-88.bin"
 node compiler/olmec-pack.js build/orig build/art/olmec "$OUT/pack" > /dev/null # of today's art: build/olmec may be older than it
-{ cat "$F/collide.fth" "$F/objects.fth" "$F/draw.fth"; cat "$OUT/hero-names.fth"; echo 'HEX 68D9 CONSTANT MDIRTY 6D4 CONSTANT SACTIVE VARIABLE MOBS_HOME DECIMAL';
+{ cat "$F/collide.fth" "$F/objects.fth" "$F/draw.fth"; cat "$OUT/hero-names.fth"; echo 'HEX 70D9 CONSTANT MDIRTY 6D4 CONSTANT SACTIVE VARIABLE MOBS_HOME DECIMAL';
   sed -n '/^CODE MOBS_BANK /,/^END-CODE/p' "$F/mobs-call.fth"; } > "$OUT/fight-names.fth"
 sed '/^: EFFECT/q' "$F/olmec-fight-test.fth" | sed 's/^: EFFECT.*//' > "$OUT/fight-head.fth"
 { echo HEX; sed -n '/^: EFFECT/,/^: SHAKE/p' "$F/olmec-fight-test.fth"; } > "$OUT/fight-stubs.fth"

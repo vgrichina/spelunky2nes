@@ -2,8 +2,8 @@
 \ With IG_TEST_ARMS they and the bullets are as CREATURE_MAKE leaves them, and blows go to the production code in bank 23.
 \ Sticky overlap uses the production CREATURE_FIND entry in the real bank 23.
 HEX
-68D8 CONSTANT IG_TEST_MCOUNT
-6830 CONSTANT IG_TEST_MORDER
+70D8 CONSTANT IG_TEST_MCOUNT
+7030 CONSTANT IG_TEST_MORDER
 VARIABLE MI_X
 VARIABLE MI_PLACE
 VARIABLE MI_FROM

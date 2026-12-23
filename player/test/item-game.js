@@ -130,7 +130,7 @@ const STOCK=t=>THING[t]>=THING.paste&&THING[t]<=THING.paraPickup;
 const mark=o=>o.type==='dice'?o.die:o.prize?o.cost?2:3:o.cost?1:0;
 const marked=o=>o.type==='dice'||STOCK(o.type)&&mark(o)>0;
 const rollBits=o=>o.type==='dice'?(o.rolled?1:0)|(o.rolling?2:0):0;
-const M={keepers:0x7202,made:0x7203,guns:0x7204,cost:0x7209,angry:0x7205,style:0x7206,thief:0x7207,murder:0x7208,lady:0x71f7,void:0x720a,shop:0x720f,say:0x721b,bet:0x721c,level:0x721d,count:0x68d8,order:0x6830};
+const M={keepers:0x7202,made:0x7203,guns:0x7204,cost:0x7209,angry:0x7205,style:0x7206,thief:0x7207,murder:0x7208,lady:0x71f7,void:0x720a,shop:0x720f,say:0x721b,bet:0x721c,level:0x721d,count:0x70d8,order:0x7030};
 const PAUSE=0x7ac2,pauseOf=o=>PAUSE+(o.type==='giantSpider'?0:o.type==='damsel'?1:2+o.number);   // steps until a whip hurts again: MHITG, MHITD, MHITS
 const order=n=>Array.from({length:read(n,M.count)},(_,i)=>read(n,M.order+i));
 function putCreature(n,s,o){
@@ -208,7 +208,7 @@ function compare(n,w,where){
     assert.equal(word(n,'H_GEAR_LO'),gearBits(w.equipment),`${where} equipment`);
     assert.equal(read(n,sym.H_FLIGHT),flightBits(w.hero),`${where} flight`);
     assert.equal(read(n,sym.H_FUEL),w.hero.jetpackFuel||0,`${where} jetpack fuel`);
-    assert.equal(!!read(n,0x68df),!!w.equipment.spikeShoes,`${where} MSPIKES`);
+    assert.equal(!!read(n,0x70df),!!w.equipment.spikeShoes,`${where} MSPIKES`);
     const items=itemObjects(w),ropePart=o=>['ropeTop','ropeEnd','rope'].includes(o.type);
     const ordinary=items.filter(o=>!ropePart(o)&&!o.mock),ropeParts=[],ordinarySlots=[];
     for(let i=0;i<word(n,'IG_COUNT');i++){

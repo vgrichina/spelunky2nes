@@ -110,7 +110,7 @@ function command(op) {
 const O = Object.fromEntries('OTYPE OFL OXL OXH OYL OYH OVXL OVXH OVYL OVYH OSTATUS OHP OFACE OSOURCE MSTAT MTIME'.split(' ').map(k => [k, bank[k]]));
 for (const [k, v] of Object.entries({ OTYPE: 0x74A0, OFL: 0x74E0, OXL: 0x7520, OXH: 0x7560, OYL: 0x75A0, OYH: 0x75E0, OVXL: 0x7620, OVXH: 0x7660, OVYL: 0x76A0,
   OVYH: 0x76E0, OHP: 0x77E0, OFACE: 0x7820, OSOURCE: 0x7A60, MSTAT: 0x7920, MTIME: 0x7760 })) O[k] ??= v;
-const MORDER = 0x6830, MCOUNT = 0x68D8, MDIRTY = 0x68D9, MRANDOM = 0x68DA, LOGICX = 0xBD, LOGICY = 0xBF, THINGS = 0x7220, MSPIKES = 0x68DF, TCOUNT = 0x6822, TSTATE = 0x68F8, CROOKED = 0x6906, WIDTH = 0x79A0, HEIGHT = 0x79E0;
+const MORDER = 0x7030, MCOUNT = 0x70D8, MDIRTY = 0x70D9, MRANDOM = 0x70DA, LOGICX = 0xBD, LOGICY = 0xBF, THINGS = 0x7220, MSPIKES = 0x70DF, TCOUNT = 0x7022, TSTATE = 0x70F8, CROOKED = 0x6906, WIDTH = 0x79A0, HEIGHT = 0x79E0;
 const wide = (l, h, s) => signed(read(O[l] + s) | read(O[h] + s) << 8);
 const creature = s => ({
   type: NAMES[read(O.OTYPE + s)], x: wide('OXL', 'OXH', s), y: wide('OYL', 'OYH', s), vx: wide('OVXL', 'OVXH', s), vy: wide('OVYL', 'OVYH', s),
