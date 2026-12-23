@@ -26,3 +26,6 @@ node forth/tools/title-pack.js join "$GAME" "$OUT"
 rm "$OUT/title.bank" "$OUT/between.bank" "$OUT/scores.bank" "$OUT/ending.bank" "$OUT/credits.bank"
 cp "$GAME/game.sym" "$GAME/game.img" "$GAME/game.high" "$GAME/game.mlb" "$OUT/"
 node forth/tools/nes.js --prg 1024 --ram 32 --battery "$OUT/title.nes" "$GAME/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
+# levels 5-16: banks 32-39, 56-59, 64-75, 97-114 and CHR 32-151. Their tables in bank 2 are needed by these rooms too
+AREAS=all GAME="$GAME" TITLE="$OUT" OUT=build/areas/game sh forth/game-areas.sh
+cp build/areas/game/areas.nes "$OUT/title.nes"

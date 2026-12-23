@@ -563,7 +563,7 @@ function follow(s, seed, level, g, progress) {
     if (s.byte('HUDGO') && s.byte('HUDLEN')) { // letters go with the first half of a step, or in a late picture just before it; never with rows
       assert(!(ready & 0x14) && (ready & 0x40 || LOAD === 'late' && !ready), 'letters at the wrong time');
       const piece = { 0xC0: 0, 0x21: 1, 0x30: 2, 0x41: 3, 0x50: 4 }[s.byte('HUDAT')], what = piece !== undefined && s.byte('HUDLEN') === (piece ? 15 : 8) ? 'says' : { 0x44: 'hp', 0x48: 'bombs', 0x4C: 'ropes', 0x28: 'mode', 0x2C: 'mode', 0x50: 'money', 0x57: 'paused' }[s.byte('HUDAT')];
-      assert.equal({ hp: 2, bombs: 2, ropes: 2, mode: 1, money: 6, paused: 7, says: piece ? 15 : 8 }[what], s.byte('HUDLEN'));
+      assert.equal({ hp: 2, bombs: 2, ropes: 2, mode: 1, money: 6, paused: 8, says: piece ? 15 : 8 }[what], s.byte('HUDLEN'));
       if (what === 'says') {
         const now = play.said.says, key = now && now.id + ',' + now.n, back = play.back !== undefined && play.back === key;   // once the status bar began to come back in a pause, all of it does, before the same text comes again
         const t = now && !play.said.paused && !back ? Says.textOf(now, seed) : null;
@@ -995,7 +995,8 @@ function job(from, to) {
         assert.equal(play.leaving, 32, 'steps through the exit');
         assert.equal(s.byte('LIFE'), hp - play.w.rescued, 'hearts before the kiss');
         const counted = tally(s, level, rnd, play.time, total += play.time, play), { carried } = play.w; s.kept = { thiefLevel: play.w.state.thiefLevel, murderer: play.w.state.murderer };
-        if (level === 4) { level = 1; play = enter(s, undefined, 1, undefined, carried); assert.notEqual(play.seed, seed); seed = play.seed; g = play.g; }
+        if (level === 4) { s.kept = undefined; untilShown(s); break; }        // level 5 and further: game-areas.js
+        if (level === 15) { level = 1; play = enter(s, undefined, 1, undefined, carried); assert.notEqual(play.seed, seed); seed = play.seed; g = play.g; }
         else { level++; g = generate(seed, level, play.w.state); play = enter(s, seed, level, g, carried); }
         assert.equal(play.bar.money, counted.money, 'money in the next level');
         if (done >= to) { for (let k = 0; k < 20; k++) s.frame(); play.end(); break; }

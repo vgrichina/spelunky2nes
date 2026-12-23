@@ -48,6 +48,7 @@ HIDE
 6638 CONSTANT BT_S       \ 5 for BT_LIST and BT_DRAW
 663D CONSTANT BT_COL
 7D10 CONSTANT BT_KEPT   \ 90 bytes, only while the next level is made: BSTAT and what follows it, which BLOCKS-START sets
+7C80 CONSTANT BT_ROWS   \ 24, behind BT_LEFT in H_BLOCKS
 66D0 CONSTANT BT_LEFT    \ 39 kinds: still to be counted
 6710 CONSTANT BT_SHOWN   \ and counted
 
@@ -1125,15 +1126,40 @@ l: lda BT_PHASE,y
   dey
   cpy #$FF
   bne l
+  ldy #$66             \ the generator of levels 5-16 uses 6600-67FF
+m: lda BT_LEFT,y
+  sta H_BLOCKS,y
+  dey
+  bpl m
   rts
 END-CODE
-CODE BT_WAKE
+CODE BT_WAKE \ and a map of more than 36 rows, which ends at 66E3 at most, goes to the blocks' RAM meanwhile
+  ldy #$23
+k: lda $66C0,y
+  sta BT_ROWS,y
+  dey
+  bpl k
+  ldy #$2F
+n: lda $6690,y
+  sta BT_KEPT+$90,y
+  dey
+  bpl n
   ldy #$8F
-l: lda BT_KEPT,y
+l: lda BT_PHASE,y
+  pha
+  lda BT_KEPT,y
   sta BT_PHASE,y
+  pla
+  sta BT_KEPT,y
   dey
   cpy #$FF
   bne l
+  ldy #$66
+m: lda H_BLOCKS,y
+  sta BT_LEFT,y
+  dey
+  bpl m
+  jsr BT_COPIES
   lda #0
   sta TL_OAM
   sta TL_PALGO
@@ -1144,6 +1170,23 @@ l: lda BT_KEPT,y
   lda #>TL_NMI
   sta NMIHOOK+1
   rts
+END-CODE
+CODE BT_MAP \ these rows come back
+  lda GEN_ROWS
+  cmp #37
+  bcc e
+  ldy #$BF
+l: lda BT_KEPT,y
+  sta $6600,y
+  dey
+  cpy #$FF
+  bne l
+  ldy #$23
+k: lda BT_ROWS,y
+  sta $66C0,y
+  dey
+  bpl k
+e: rts
 END-CODE
 : BT-SHOW \ the room, and nobody in it
   BT_CLEAR CLOCK ADD-KILLS ADD-SAVES BT_COUNTS HLEVEL C@ BT_LEVEL C! BT_MANCOMES BT_HOLDS
@@ -1169,7 +1212,7 @@ SHOW
   BT_EVENT C@ UNTIL
   BT_DAMSEL C@ BT_EVENT C@ 1 = AND IF LIFE C@ 1 + 63 MIN LIFE C! THEN ;
 : BT-LEAVE
-  0 LOADMASK ! WAIT-TICK WAIT-TICK A_EVERY_PICTURE 2 - NMI-HOOK! TL_WIPE ;
+  0 LOADMASK ! WAIT-TICK WAIT-TICK A_EVERY_PICTURE 2 - NMI-HOOK! TL_WIPE BT_MAP ;
 : BETWEEN-MAIN ( n -- )
   BETWEEN_BANK MOBS_HOME C!
   1 = IF BT-SHOW ELSE BT-GO BT-LEAVE THEN

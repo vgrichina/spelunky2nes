@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+'use strict';
+// Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
+// Levels 5-16 in the game's ROM. For forth/game.sh and forth/game-areas.sh.
+//   game-areas.js bank GAME TITLE OUT        OUT/area-bank-data.fth, OUT/area-window.fth: for forth/forth/game-area-bank.fth, with the words of the finished game
+//   game-areas.js join GAME TITLE OUT GEN    TITLE/title.nes with the areas' banks -> OUT/areas.nes. GEN = build/gen-areas/gen-areas.bin
+// What differs between the areas for the game's code lies in a block at D800 of each data bank; its first part is copied into RAM at 6710.
+// This is RAM of the rooms between the levels too, so the block is loaded again after them: USE-AREA of forth/forth/game-area.fth.
+const fs = require('fs'), path = require('path');
+const AREAS = ['mines', 'jungle', 'ice', 'temple', 'olmec'], K8 = 0x2000, K4 = 0x1000;
+const TABLES = 0x6710, BLOCK = 0xD800, CODE = 0xD880, SONGS = ['lush', 'ice', 'temple', 'boss'], SONG = 56, GEN = 32;
+const kinds = () => require('./kinds').romKinds().kinds;
+// [name, bytes, value for an area's looks]; the names are used by the game's Forth files as places in RAM
+const cave = n => Array.from({ length: 16 }, (_, i) => n[`bgCave_${i & 3}_${i >> 2}`] ?? fail('bgCave ' + i));
+const range = (n, name, cells) => { const l = Array.from({ length: cells }, (_, i) => n[`${name}_${i}_0`]); return l.some(v => v === undefined) ? null : [Math.min(...l), Math.max(...l)]; };
+const NONE = [255, 0];
+const pair = (n, name) => [n[name] ?? 0, n[name + 'Big'] ?? 0];
+const FIELDS = [
+  ['IG_KIND_FLAGS', () => kinds().length, () => kinds().map(k => k.flags)],
+  ['L_CAVE', () => 16, cave],
+  ['L_BLOCKS', () => 1, (n, a) => [a ? 0 : n.sBrick]],                     // below it nothing lies that could have an edge under it
+  ['L_LEDGE', () => 4, (n, a) => [[range(n, 'bgCaveTop', 2), NONE], [[range(n, 'bgCaveTop2', 5), range(n, 'bgCaveTop4', 2)]].flat(), [range(n, 'bgCaveTop3', 2), NONE],
+    [range(n, 'bgCaveTop4', 2), range(n, 'bgCaveTop2', 5)], [range(n, 'bgCaveTop4', 2), NONE]][a].flat()],   // the edges above walls, two ranges
+  ['L_PUSHBLOCK', () => 1, n => [n.sBlock]], ['L_WEB', () => 1, n => [n.sWeb]], ['L_CHEST', () => 1, n => [n.sChest]],
+  ['L_GOLD', () => 4, (n, a) => [['sBrickGold', 'sBrickGold'], ['sLushGold', 'sTempleGold'], ['sDarkGold', 'sDarkGold'], ['sTempleGold', 'sLushGold'], ['sTempleGold', 'sTempleGold']][a].flatMap(p => pair(n, p))],   // small and big, twice
+];
+function fail(s) { throw Error('game-areas: ' + s); }
+function places() { let at = TABLES; const all = {}; for (const [n, size] of FIELDS) { all[n] = at; at += size(); } if (at > 0x6780) fail('the tables are too long'); return { all, size: at - TABLES }; }
+// for out/game-data.fth, in place of numbers: HEX and DECIMAL as there
+const constants = () => Object.entries(places().all).filter(([n]) => n !== 'IG_KIND_FLAGS').map(([n, a]) => `${a} CONSTANT ${n}`);
+const looksOf = (game, a) => JSON.parse(fs.readFileSync(a ? `build/art/${AREAS[a]}/looks.json` : path.join(game, 'art/looks.json')));
+function block(game, a) {
+  const { areas } = require('../forth/tools/area-data'), n = looksOf(game, a), l = areas[a], rest = require('./game-bank').restLooks(n), used = [...rest].filter(Boolean);
+  const copied = FIELDS.flatMap(([name, size, value]) => { const v = value(n, a); if (v.length !== size() || v.some(b => !Number.isInteger(b) || b < 0 || b > 255)) fail(`${name} of ${AREAS[a]}: ${v}`); return v; });
+  const out = Buffer.alloc(CODE - BLOCK);
+  out.set(copied);
+  // frame bank, number, sprite base, region, first HUD bank; then the looks that a thing at rest can have
+  out.set([l.frameFirst | 128, a, base(a), l.region, a < 2 ? 0 : 252, ...a ? [Math.min(...used, n.sDice1), Math.max(...used, n.sDice1 + 5)] : [n.sBrick, 255]], 0x70);
+  return { bytes: out, rest };
+}
+const base = a => a ? JSON.parse(fs.readFileSync(`build/art/${AREAS[a]}/area-layout.json`)).windowBankBase1K : 32;
+const address = (file, name) => parseInt(fs.readFileSync(file, 'latin1').split('\n').find(l => l.slice(5) === name) ?? fail('no word ' + name), 16);
+
+function bank(game, title, out) {
+  const start = fs.readFileSync(path.join(game, 'start-data.fth'), 'latin1'), word = (s, n) => (new RegExp(`^CODE ${n}[ \\n][^]*?^END-CODE.*\\n`, 'm').exec(s) ?? fail('no word ' + n))[0];
+  const hex = v => v.toString(16).toUpperCase(), { size } = places(), named = { A_BLOCK: BLOCK, A_TABLES: TABLES, A_COPIED: size, A_FRAMEBANK: BLOCK + 0x70, A_NUMBER: BLOCK + 0x71, A_SPRITES: BLOCK + 0x72, A_REGION: BLOCK + 0x73, A_HUD: BLOCK + 0x74, A_TAKEN: BLOCK + 0x75, A_RESTLOOKS: 0xD700, T_DICE: require('./things').romThings().THING.dice };
+  const known = fs.readFileSync(path.join(title, 'title-link.fth'), 'latin1');
+  fs.writeFileSync(path.join(out, 'area-bank-data.fth'), ['\\ Made by compiler/game-areas.js', 'HEX', ...Object.entries(named).filter(([n]) => !known.includes(` CONSTANT ${n}\n`)).map(([n, v]) => `${hex(v)} CONSTANT ${n}`),
+    `CODE A_PAD\n  .rep ${CODE - 0xC000 - 2}\n  .byte 0\n  .end\nEND-CODE`, 'DECIMAL', word(start, 'WAKES'), ''].join('\n'));
+  fs.writeFileSync(path.join(out, 'area-window.fth'), 'HEX\n' + word(fs.readFileSync('forth/forth/area-load.fth', 'latin1'), 'AREA-WINDOW-ON').replace('AREA-WINDOW-ON', 'A_WINDOW') + 'DECIMAL\n');
+}
+
+function join(game, title, out, gen) {
+  const { areas, packAreaData } = require('../forth/tools/area-data'), { packFrames } = require(path.resolve(game, 'src/forth/tools/pack-frames.js')), G = require('./game-bank'), { packSong } = require('./sound-bank');
+  const rom = Buffer.from(fs.readFileSync(path.join(title, 'title.nes'))), PRG = 128 * K8;
+  if (rom.length !== 16 + 2 * PRG) fail('title.nes is not of 1 MB and 1 MB');
+  const at = n => rom.subarray(16 + n * K8, 16 + (n + 1) * K8), tiles = n => rom.subarray(16 + PRG + n * K4);
+  const put = (n, bytes) => { if (at(n).some(b => b && b !== 255)) fail(`bank ${n} is in use`); if (bytes.length > K8) fail(`bank ${n} is too full`); bytes.copy(at(n)); };
+  const chr = (n, bytes, last) => { if (n + Math.ceil(bytes.length / K4) > last) fail('too many tiles at ' + n); if (tiles(n).subarray(0, bytes.length).some(b => b && b !== 255)) fail(`tiles ${n} are in use`); bytes.copy(tiles(n)); };
+  // the code of the data banks
+  const code = fs.readFileSync(path.join(out, 'area-bank.bank')).subarray(CODE - 0xC000), door = address(path.join(out, 'area-bank.sym'), 'A_DOOR');
+  if (CODE + code.length > 0xDFFD) fail('the code of the data banks is too long');
+  const finish = (a, to) => { const b = block(game, a); b.bytes.copy(to, BLOCK - 0xC000); code.copy(to, CODE - 0xC000); to.set([0x4C, door & 255, door >> 8], K8 - 3); return b; };
+  const mines = Buffer.from(at(2));
+  if (mines.subarray(BLOCK - 0xC000).some(b => b && b !== 255)) fail('bank 2 has something at D800');
+  finish(0, at(2));
+  const generator = fs.readFileSync(gen); if (generator.length !== 8 * K8) fail(gen);
+  for (let i = 0; i < 8; i++) put(GEN + i, generator.subarray(i * K8, (i + 1) * K8));
+  SONGS.forEach((s, i) => put(SONG + i, Buffer.from(packSong(fs.readFileSync(`build/sound/${s}.bin`)))));
+  const layouts = [], minesReach = [undefined, G.GUESTS2].map(g => G.withGuests(f => fs.readFileSync(path.join(game, 'art', /^(schr|frame)/.test(f) ? 'window' : '', f)), JSON.parse(fs.readFileSync(path.join(game, 'art/sprites.json'))), g));
+  for (let a = 1; a < 4; a++) {                                            // level 16 comes with its room of 55 rows: its art lacks sprites of the mines, so its pages need others
+    const art = `build/art/${AREAS[a]}`, l = areas[a], layout = JSON.parse(fs.readFileSync(`${art}/area-layout.json`));
+    const file = f => fs.readFileSync(path.join(art, /^(schr|frame)/.test(f) ? 'window' : '', f));
+    // tiles: the background, the piece for ropes, then the windows of the sprites
+    const windows = fs.readdirSync(`${art}/window`).filter(f => /^schr(-\d+)?\.bin$/.test(f)).sort((x, y) => (+/\d+/.exec(x) || 0) - (+/\d+/.exec(y) || 0)), bg = file('chr.bin');
+    if (layout.physicalBase4K !== l.chr4K || layout.windowBankBase1K !== base(a)) fail('layout of ' + AREAS[a]);
+    const first = l.region * 64 + base(a) / 4, last = l.chr4K + l.banks4K;
+    chr(l.chr4K, bg, first); chr(l.chr4K + bg.length / K4, fs.readFileSync(`${art}/window/rope-overlay.chr`), first);
+    windows.forEach((f, i) => chr(first + 2 * i, file(f), last));
+    if (l.hud4K && !tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) chr(l.hud4K, Buffer.from(tiles(0).subarray(0, K4)), 192);
+    if (!tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) fail('letters of ' + AREAS[a]);
+    // the two pages of sprites that the game draws, with the numbers of the mines, then the pages with the area's own
+    const sprites = JSON.parse(file('sprites.json')), mine = JSON.parse(fs.readFileSync(path.join(game, 'art/sprites.json')));
+    const pages = [G.withGuests(file, sprites), G.withGuests(file, sprites, G.GUESTS2)], old = minesReach.map(p => p.at);
+    pages.forEach((p, i) => {
+      if (JSON.stringify(p.at) !== JSON.stringify(old[i])) fail(`page ${i} of ${AREAS[a]} has other numbers than in the mines`);
+      for (const k of 'lrud') if (p.reach[k] > Math.max(minesReach[0].reach[k], minesReach[1].reach[k])) fail(`a picture of ${AREAS[a]} is bigger than those of the mines`);
+      const bytes = packFrames(p.frames, { ...p.windows, base: base(a) });
+      fs.readFileSync(path.join(game, 'draw-5.bin')).copy(bytes, 0xF00);
+      put(l.frameFirst + i, bytes);
+    });
+    for (const s of [...G.GUESTS, ...G.GUESTS2, ...Object.values(G.ANIMS)]) if (JSON.stringify([sprites[s].page, sprites[s].frames]) !== JSON.stringify([mine[s].page, mine[s].frames])) fail(`${s} of ${AREAS[a]} is not where the mines have it`);
+    // looks, colours, what the items' code asks of a type: as in bank 2, with this area's looks
+    const from = Buffer.from(mines), data = (() => { const { rest } = block(game, a); Buffer.from(rest).copy(from, 0x1700); return packAreaData(a, { looks: file('looks.bin'), palette: file('pal.bin'), kindFlags: Buffer.from(kinds().map(k => k.flags)), spriteBase: base(a), frameBanks: [l.frameFirst, l.frameFirst + 1], base: from }); })();
+    mines.copy(data, 0x600, 0x600, 0x1700);
+    finish(a, data); put(l.prg, data);
+    layouts.push(`${AREAS[a]}: ${bg.length >> 10} + ${windows.length * 8} KB of tiles`);
+  }
+  fs.writeFileSync(path.join(out, 'areas.nes'), rom);
+  console.log(`areas: ${code.length} bytes of code in each data bank; ${layouts.join(', ')}`);
+}
+module.exports = { AREAS, TABLES, places, constants, block, base };
+if (require.main === module) { const [what, ...args] = process.argv.slice(2); ({ bank, join })[what](...args); }

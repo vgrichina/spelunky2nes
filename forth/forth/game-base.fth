@@ -58,6 +58,7 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7DE8 CONSTANT HUDLEN   \ letters for the NMI to write, 0 none
 7DE9 CONSTANT HUDAT    \ PPU address
 \ --- 7F80-7FDF: what a game has gathered; the rest is of the status bar and the count after a level ---
+7E46 CONSTANT A_FRAMES \ the banks with the two pages of sprites of the area, see game-areas.js
 7F80 CONSTANT BOMBS
 7F81 CONSTANT ROPES
 7F82 CONSTANT MONEY    \ 3 bytes, below a million
@@ -133,7 +134,7 @@ CODE HOME \ bank 21, or 27 while a level begins
   rts
 END-CODE
 : WITH-BANK ( xt bank -- ) SOUND_BANK EXECUTE HOME ;
-: WITH-LEVEL ( xt -- ) LEVEL-DATA WITH-BANK ; \ a word that reads the level bank
+: WITH-LEVEL ( xt -- ) DATA_BANK C@ WITH-BANK ; \ a word that reads the level bank
 D7 CONSTANT TITLE_BANK \ 87, see title.fth
 7E00 CONSTANT TUNNELS  \ the tunnels that are paid for: 1 the first, 2 also the second, 3 all. 3 bytes more: what he got for the next one, see between.fth
 7E10 CONSTANT XCOUNTS  \ of this level, 19: scarabs, idols, skulls and the killed of the later areas, order in forth/tools/between-pack.js
@@ -288,6 +289,9 @@ extra: lda (PTR),y
   ldx GSAVE
   jmp HOME
 END-CODE
+CODE AREA_DOOR \ of bank 32, for WITH-BANK: a level of 5-16
+  jmp $DFFA
+END-CODE
 CODE MAKE-LEVEL \ from the first 7 bytes of HEAD. Destroys 90-CC, so the engine must be asleep
   lda #GEN_BANK1
   sta SOUND_BANK_SHADOW
@@ -412,7 +416,7 @@ CODE LIES-RIGHT ( slot -- flag ) \ is it where the background picture of its cel
   ldx OTYPE,y
   lda $D700,x          \ a picture
   beq no
-  cmp #L_CHEST         \ an open one has none
+  cmp L_CHEST         \ an open one has none
   bne side
   lda OFRAME,y
   bne no

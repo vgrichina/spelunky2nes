@@ -25,16 +25,22 @@ l: lda words,y
   cpx #6
   bcc l
   ldx GSAVE
-  lda PAUSED
-  eor #1
-  beq p1
+  lda #$20
+  sta HUDBUF+7
+  ldy PAUSED
+  bne p1
   lda HLEVEL
-  ora #$10
-p1: ora #$20
-  sta HUDBUF+6
+  cmp #10
+  bcc p2
+  sbc #10
+  ora #$30
+  sta HUDBUF+7
+  lda #1
+p2: ora #$30
+p1: sta HUDBUF+6
   lda #$57
   sta HUDAT
-  ldy #7
+  ldy #8
   jmp go
 mode: ldy SHOWNMODE    \ > above the bombs or the ropes, if B throws them
   cpy IG_MODE

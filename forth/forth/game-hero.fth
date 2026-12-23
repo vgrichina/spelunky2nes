@@ -20,7 +20,7 @@ END-CODE
 CODE CELLFLAGS \ A = column, Y = row -> A = flags of the kind; outside is solid. Keeps X
   cmp #42
   bcs out
-  cpy #34
+  cpy ROWS
   bcs out
   jsr CELLPTR
   lda (PTR),y
@@ -248,7 +248,8 @@ CODE CAVE_LOOK \ A = column, Y = row -> A = look of the empty cave there. Keeps 
   asl a
   asl a
   adc GTMP
-  adc #L_CAVE
+  tay
+  lda L_CAVE,y
   rts
 END-CODE
 CODE BLOCK_CELL \ X = 4 * block -> A = column, Y = row
@@ -648,7 +649,7 @@ found: sty GI
   sta BUNDER,x
   ldx XSAVE
   ldy GI
-  lda #L_PUSHBLOCK
+  lda L_PUSHBLOCK
   bne give
 leaves: lda BUNDER,y
 give: pha
@@ -681,7 +682,7 @@ loop: cpx H_WEBCOUNT
   adc #9
   sta PTR+1
   lda (PTR),y
-  cmp #L_WEB
+  cmp L_WEB
   bne next
   lda GX
   ldy GY

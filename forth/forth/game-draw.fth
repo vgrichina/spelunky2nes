@@ -137,7 +137,7 @@ END-CODE
 CODE FRAMES_OF \ Y = type and 7F: maps the bank with its pictures; both have this code at the same place. Keeps X, Y
   lda ITEM_LOOKS,y
   asl a
-  lda #FRAMES_1
+  lda A_FRAMES
   adc #0
 FRAMES_IN: cmp MAPPER_BANK
   beq there
@@ -146,7 +146,7 @@ FRAMES_IN: cmp MAPPER_BANK
 there: rts
 END-CODE
 CODE FIRST_FRAMES \ those of the hero, blocks, whip. Keeps X, Y
-  lda #FRAMES_1
+  lda A_FRAMES
   cmp MAPPER_BANK
   beq there
   sta MAPPER_BANK
@@ -534,7 +534,7 @@ l: dey
 none: rts
 END-CODE
 CODE SECOND_FRAMES \ those of the boulder, the heads, dollars, poofs. Keeps X, Y
-  lda #FRAMES_1+1
+  lda A_FRAMES+1
   cmp MAPPER_BANK
   beq there
   sta MAPPER_BANK

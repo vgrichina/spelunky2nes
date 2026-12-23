@@ -78,67 +78,6 @@ END-CODE
   WHOLE-SPRITES DUP COPY-SCREEN  DUP 3 = IF 3 MORE THEN  PALETTE PLAIN-MODE
   0 TALLY-SPRITES  3 = IF 4 MORE THEN
   1E LOADMASK ! WAIT-TICK ;
-CODE RESTING \ things that lie still become part of the background, if the cell is empty; the first one shows
-  stx GSAVE
-  lda #<THINGS
-  sta DEST
-  lda #>THINGS
-  sta DEST+1
-next: ldy #0
-  lda (DEST),y
-  beq end
-  tax
-  lda WAKES,x          \ the items' code does it later for its own
-  bne skip
-  lda REST_LOOKS,x     \ its look
-  beq skip
-  sta TEMP
-  cpx #T_DICE
-  bne cell
-  ldy #3               \ dice show 1-6
-  clc
-  adc (DEST),y
-  sec
-  sbc #1
-  sta TEMP
-cell: ldy #2
-  lda (DEST),y
-  sta $5205
-  lda COLS
-  sta $5206
-  dey
-  lda $5205
-  clc
-  adc (DEST),y
-  sta PTR
-  lda $5206
-  adc #>KIND
-  sta PTR+1
-  ldy #0
-  lda (PTR),y
-  bne skip
-  lda PTR
-  clc
-  adc #$10
-  sta PTR
-  lda PTR+1
-  adc #9
-  sta PTR+1
-  lda (PTR),y
-  cmp #L_BLOCKS        \ no longer a plain wall or picture: an earlier thing
-  bcs skip
-  lda TEMP
-  sta (PTR),y
-skip: clc
-  lda DEST
-  adc #4
-  sta DEST
-  bcc next
-  inc DEST+1
-  bne next
-end: ldx GSAVE
-  rts
-END-CODE
 \ --- status bar: lines 8-23 of page 1. Hearts, bombs, ropes, money; seed and level ---
 CODE STATUS_TEXT \ PPU address, length, letters; tiles below 20 are the icons
   .byte $23 $C0 8 $EE $AA $66 $66 $AA $AA $AA $AA
@@ -358,13 +297,13 @@ l: sta BOMBS,y
 END-CODE
 : VIEW \ a finished level comes on the screen, with the hero in front of the entrance
   START_BANK MOBS_HOME C! \ words that map other banks come back to this one
-  CURTAIN
-  SIZES RESTING  ['] SETUP WITH-LEVEL SPRITE-WINDOW-ON NMI-ON  SIZES
+  CURTAIN USE-LEVEL
+  SIZES 3 AREA-WORK 1 AREA-WORK  ['] SETUP WITH-LEVEL 2 AREA-WORK NMI-ON  SIZES 3 AREA-WORK
   H_GEAR_LO @ START-CELL HERO-INIT  H_GEAR_LO !  LIFE C@ H_HP !  BLOCKS-START ALTAR-START
   POOL-INIT MOBS-INIT HERO-GEAR-SYNC
   BLOCKS-REBUILD KNOWN-ONLY TRAPS-INIT \ THROTTLE_ENABLED stays 0: with 1, those far away would skip steps after a late one
   0 IN C! CAMERA  TARGETX @ CAMX !  TARGETY @ CAMY !
-  ['] WAKE-OBJECTS WITH-LEVEL IG-INIT  HFLAGS C@ 1 AND KALI_DARK C!  SHOP-IN BAG-IN SETTLE CARRY-IN
+  ['] WAKE-OBJECTS WITH-LEVEL IG-INIT  AREA IG_AREA C!  HFLAGS C@ 1 AND KALI_DARK C!  SHOP-IN BAG-IN SETTLE CARRY-IN
   STATUS WAIT-TICK ['] INIT_SCREEN WITH-LEVEL  REMEMBER ANIMATE
   SHOW-CREATURES  NEW-LEVEL  FIND-HEADS  DRAW-SPRITES
   PADS PADS-CONSUME PAD C@ IN C!
@@ -391,35 +330,35 @@ CODE NEW-SEED \ steps by a constant and stirs in the time
   sta HEAD+3
   rts
 END-CODE
-: NEW-CAVE  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 HHERO C!  0 WANTED C!  0 DEFILED C!  0 KALI_FAVOR !  0 KALI_GIFT C!  0 KALI_SEEN C!  ;
+: NEW-CAVE  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 GEN_STATE C!  0 HHERO C!  0 WANTED C!  0 DEFILED C!  0 KALI_FAVOR !  0 KALI_GIFT C!  0 KALI_SEEN C!  ;
 : GRANT ( wish -- )
   START_BANK MOBS_HOME C! CURTAIN
   DUP 1 = IF
-    MUSIC_STOP 1 BETWEEN  HLEVEL C@ 4 U< IF HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN  MAKE-LEVEL  2 BETWEEN  CAVE-SONG MUSIC_START
-  ELSE  DUP 2 = IF NEW-GAME NEW-CAVE THEN  MAKE-LEVEL THEN
+    MUSIC_STOP 0 USE-AREA 1 BETWEEN  HLEVEL C@ F U< IF HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN  NEW-MAP  2 BETWEEN  AREA-SONG MUSIC_START
+  ELSE  DUP 2 = IF NEW-GAME NEW-CAVE THEN  NEW-MAP THEN
   DROP VIEW ;
 : WAIT-START ( -- ) \ or a wish of a test
   FF OLDPAD C!  BEGIN WAIT-TICK PRESSED 90 AND WISH @ OR UNTIL ;
 : TITLES ( start -- ) \ the title room, with the scores behind their door, until a game begins. From the scores he comes back through their door
-  BEGIN TITLE-ROOM DUP 2 = IF 0 SCORES THEN DUP 6 = IF 1 CREDITS THEN DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP
+  BEGIN 0 USE-AREA TITLE-ROOM DUP 2 = IF 0 USE-AREA 0 SCORES THEN DUP 6 = IF 0 USE-AREA 1 CREDITS THEN DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP
   WISH @ 0= IF 2 WISH ! THEN ;
 : GAME-OVER
-  START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 2 SCORES 3 PICTURE WAIT-START \ his score is kept before anything is shown
-  WISH @ 0= IF CURTAIN NEW-GAME 0 SCORES 1 TITLES THEN ;
+  START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 0 USE-AREA 2 SCORES 3 PICTURE WAIT-START \ his score is kept before anything is shown
+  WISH @ 0= IF CURTAIN NEW-GAME 0 USE-AREA 0 SCORES 1 TITLES THEN ;
 
 : THE-END \ Olmec's exit. The game is kept before the credits run
-  START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP ENDING 3 SCORES 0 CREDITS
-  WISH @ 0= IF NEW-GAME 0 SCORES 1 TITLES THEN ;
+  START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 0 USE-AREA ENDING 0 USE-AREA 3 SCORES 0 USE-AREA 0 CREDITS
+  WISH @ 0= IF NEW-GAME 0 USE-AREA 0 SCORES 1 TITLES THEN ;
 
 SHOW
 : FULFIL
   WISH @ 5 = IF 0 WISH ! THE-END THEN
   WISH @ 4 = IF 0 WISH ! GAME-OVER THEN
-  WISH @ 1 = 0= IF CAVE-SONG MUSIC_START THEN  WISH @ 0 WISH ! GRANT ;
+  WISH @ 1 = 0= IF WISH @ 2 = IF CAVE-SONG ELSE AREA-SONG THEN MUSIC_START THEN  WISH @ 0 WISH ! GRANT ;
 \ The first seed is what RAM holds at power-on, not set by anyone on purpose, with the number of frames until START
 \ stirred in: RAM is the same every time in many emulators, the moment of the button is not.
 : START-GAME
-  POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  LEVEL-DATA DATA_BANK C!  0 HFLAGS C!
+  POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  0 USE-AREA  0 HFLAGS C!
   0 HUDGO C!  0 TSHOWN C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!
   1 LOADING !   ['] SETUP WITH-LEVEL NMI-ON
   0 PICTURE  NEW-GAME  1 SCORES  WAIT-START \ the notice comes first: the licence asks for it

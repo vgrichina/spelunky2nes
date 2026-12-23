@@ -44,7 +44,7 @@ CODE UNDER ( c r -- 0 look c r ) \ GX, GY = c, r; a push block that stands there
   bcc out
   lda 4,x
   sta BUNDER,y
-  lda #L_PUSHBLOCK
+  lda L_PUSHBLOCK
   sta 4,x
 out: rts
 END-CODE
@@ -66,7 +66,7 @@ CODE LEDGE? ( c r -- c r kind look c r-1 1 | c r 0 ) \ the edge of a wall hangs 
   lda (PTR),y
   jsr edge
   bcs change
-  cmp #L_PUSHBLOCK
+  cmp L_PUSHBLOCK
   bne thing
   jsr BLOCK_AT
   bcc none
@@ -83,7 +83,7 @@ none: dex
   rts
 change: jsr cave
   jmp CELL_CHANGE
-thing: cmp #L_BLOCKS
+thing: cmp L_BLOCKS
   bcc none
   ldy #63              \ something that lies there
 t: lda OTYPE,y
@@ -108,11 +108,17 @@ t: lda OTYPE,y
 n: dey
   bpl t
   bmi none
-edge: cmp #L_LEDGE
+edge: cmp L_LEDGE       \ two ranges, first and last
+  bcc e2
+  cmp L_LEDGE+1
+  bcc e1
+  beq e1
+e2: cmp L_LEDGE+2
   bcc e
-  cmp #L_LEDGE+2
-  bcs e0
-  sec
+  cmp L_LEDGE+3
+  bcc e1
+  bne e0
+e1: sec
   rts
 e0: clc
 e: rts
@@ -187,7 +193,7 @@ n: dey
   bpl l
 put: lda #1
   sta GRIDMOVED
-  lda #L_WEB
+  lda L_WEB
   jmp CELL_CHANGE
 none: dex
   dex

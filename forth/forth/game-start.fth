@@ -23,7 +23,7 @@ same: inc GX
   sty GX
   inc GY
   lda GY
-  cmp #34
+  cmp ROWS
   bne l
   rts
 found: lda GX

@@ -97,7 +97,7 @@ write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${
   `${things.length} CONSTANT IT_THING_COUNT`, `${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK`, `${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK`,
   ...Object.entries(RUNTIME).map(([n, v]) => `${v} CONSTANT IT_${n}`),
   `CODE IG_CANONICAL\n  cmp #${things.length}\n  bcs done\n  tay\n  lda aliases,y\ndone: rts\naliases: .byte ${things.map(t => things.find(u => u.object === t.object).id).join(' ')}\nEND-CODE`, ''].join('\n'));
-write('kind-flags.fth', `DECIMAL\nCODE IG_KIND_FLAGS\n  .byte ${Array.from(kindFlags).join(' ')}\nEND-CODE\n`);
+write('kind-flags.fth', `DECIMAL\n${require('./game-areas').TABLES} CONSTANT IG_KIND_FLAGS\n`);   // in RAM, see game-areas.js
 const flags = s => s.replace(/\$C540/g, 'IG_KIND_FLAGS');
 write('collide.fth', flags(read('forth/forth/collide.fth')));
 const items = flags(read('forth/forth/items.fth')), marks = ['CODE ITEM_BOX', 'CODE ITEM_MOTION', '\\ Lifecycle primitives', ': ITEM-STOP'].map(m => items.indexOf(m));
@@ -139,6 +139,8 @@ hook('item-altar.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_G
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
 hook('item-step.fth', ['    MOBS-BLAST-BOX BL_ON C@ IF', '    MOBS-BLAST-BOX IG_END @ IG_ADOPT IG_END ! BL_ON C@ IF'],   // what a dead shopkeeper leaves is listed before the next bomb goes off
   ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF'],
+  ['DUP IT_BRICK_GOLD_LOOK = OVER IT_BRICK_BIG_LOOK = OR IF\n    IT_BRICK_BIG_LOOK = IF', 'DUP L_GOLD C@ = OVER L_GOLD 2 + C@ = OR OVER GOLD-BIG? OR IF\n    GOLD-BIG? IF'],   // of this area
+  [': IG-GOLD-BRICK\n', ': GOLD-BIG? ( look -- flag ) DUP L_GOLD 1 + C@ = SWAP L_GOLD 3 + C@ = OR ;\n: IG-GOLD-BRICK\n'],
   [': IG-CHANGE ( c r -- ok ) >R >R 0 0 R> R> IG-EDIT\n  DUP IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;\n', ''],   // game-block.fth has the game's
   [': IG-BLAST-BLOCKS\n', `CODE BLASTED ( -- f ) \\ the first push block from IG_J on that touches BOX2, SIZE2: IG_J, BOX
   lda IG_J

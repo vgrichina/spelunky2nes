@@ -85,7 +85,8 @@ function link(game, out) {
   own('X_HERO_INIT', 'HERO-INIT', 27); own('X_H_CLOCK', 'H_CLOCK', 25);
   for (const n of ['REMEMBER', 'NOISE', 'ANIMATE', 'TAKE_PAD']) own('X_' + n, n, 21);
   way('X_HERO_STEP', 'HERO-STEP'); way('X_DRAW_SPRITES', 'DRAW-SPRITES'); way('X_H_PIXELS', 'H_PIXELS');
-  for (const n of ['WITH-BANK', 'EFFECT', 'MUSIC_START', 'MUSIC_STOP', 'WAIT-TICK', 'PADS', 'POOL-INIT', 'SPRITE-WINDOW-ON', 'NMI-HOOK!', 'DIGITS', 'HERO-DIRTY']) lines.push(`CODE ${n}\n  jmp $${hex(fixed(n))}\nEND-CODE`);
+  for (const n of ['WITH-BANK', 'EFFECT', 'MUSIC_START', 'MUSIC_STOP', 'WAIT-TICK', 'PADS', 'POOL-INIT', 'NMI-HOOK!', 'DIGITS', 'HERO-DIRTY']) lines.push(`CODE ${n}\n  jmp $${hex(fixed(n))}\nEND-CODE`);
+  lines.push(`: SPRITE-WINDOW-ON 2 ${hex(fixed('TITLE_DOOR') - 2)} 82 WITH-BANK ;`);   // work 2 of forth/forth/game-area-bank.fth, in the mines' data bank
   const { KIND } = require('../../compiler/kinds').romKinds();
   const sprites = JSON.parse(fs.readFileSync('build/art/mines/sprites.json')), row = a => '  .byte ' + a.join(' ');
   const { patches, tiles, fire } = pictures(), table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => row(a.slice(16 * i, 16 * i + 16))), 'END-CODE'];
