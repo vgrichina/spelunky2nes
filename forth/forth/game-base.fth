@@ -117,7 +117,14 @@ CODE HOME \ bank 21, or 27 while a level begins
   sta $5116
   rts
 END-CODE
-: WITH-LEVEL ( xt -- ) LEVEL-DATA SOUND_BANK EXECUTE HOME ; \ a word that reads the level bank
+: WITH-BANK ( xt bank -- ) SOUND_BANK EXECUTE HOME ;
+: WITH-LEVEL ( xt -- ) LEVEL-DATA WITH-BANK ; \ a word that reads the level bank
+D7 CONSTANT TITLE_BANK \ 87, see title.fth
+7E00 CONSTANT TUNNELS  \ the tunnels that are paid for: bit 0 the first, bit 1 the second
+CODE TITLE_DOOR
+  jmp $DFFD
+END-CODE
+: TITLE-ROOM ( start -- event ) ['] TITLE_DOOR TITLE_BANK WITH-BANK ;
 : SOUND-ON  SOUND_INIT MUSIC_INIT HOME ; \ SOUND_INIT maps the level bank
 
 \ --- interrupts ---

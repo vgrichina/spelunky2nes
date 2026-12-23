@@ -70,5 +70,7 @@ node forth/tools/cross.js --release --bank "$OUT/fixed.fth" --bank "$OUT/more-da
   "$OUT/game-data.fth" "$OUT/more-base.fth" "$OUT/fixed.fth" "$OUT/more-data.fth" $G/game-tally.fth "$OUT/more-main.fth"
 node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-2[34].bin 2> /dev/null) "$OUT"/items-18.bin "$OUT"/items-19.bin "$OUT"/items-20.bin "$OUT"/items-25.bin "$OUT"/items-26.bin "$OUT"/items-27.bin "$OUT"/items-28.bin "$OUT"/items-29.bin
 node forth/tools/nes.js "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
-cp "$OUT/game.nes" build/mines.nes
+# the title room: banks 81-87 and CHR 152-191, which make it 1 MB of each
+GAME=$OUT OUT=build/title sh forth/title.sh
+cp build/title/title.nes build/mines.nes
 node player/build.js build/mines.nes build/mines.html

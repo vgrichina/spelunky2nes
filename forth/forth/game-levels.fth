@@ -361,7 +361,8 @@ SHOW
   POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  LEVEL-DATA DATA_BANK C!  0 HFLAGS C!
   0 HUDGO C!  0 TSHOWN C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!
   1 LOADING !   ['] SETUP WITH-LEVEL NMI-ON
-  0 PICTURE  TITLE-SONG MUSIC_START
-  NEW-GAME  WAIT-START
+  0 PICTURE  NEW-GAME  0 TUNNELS C!  WAIT-START \ the notice comes first: the licence asks for it
+  WISH @ 0= IF TICKS C@ HEAD 1+ C! THEN \ this moment counts too: the title room ends on every second frame only
+  0 BEGIN TITLE-ROOM DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP \ from the scores he comes back through their door
   WISH @ 0= IF 2 WISH ! THEN ;
 DECIMAL

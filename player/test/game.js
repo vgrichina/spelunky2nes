@@ -776,6 +776,15 @@ function enter(s, seed, level, g, carried) {
   return play;
 }
 const seedNow = nes => (nes.prgRam[0x1AA0] | nes.prgRam[0x1AA1] << 8 | nes.prgRam[0x1AA2] << 16 | nes.prgRam[0x1AA3] << 24) >>> 0;
+// Through the title room: START ends its opening, then he walks to the left door and up into it
+function throughTitle(s) {
+  let ready = false; const TL_STATE = 0x600, DOOR = 0x48;
+  for (let k = 0; !ready || s.nes.prgRam[TL_STATE]; k++) {       // it wipes its RAM as it ends
+    assert(k < 900, 'he does not get out of the title room'); const x = s.word('H_X'); ready ||= s.nes.prgRam[TL_STATE] === 3;
+    s.nes.pad = k < 20 ? 0 : s.nes.prgRam[TL_STATE] !== 3 ? (k & 8 ? 0x10 : 0) : x > DOOR + 3 ? 2 : x < DOOR - 3 ? 1 : 8; s.frame();
+  }
+  s.nes.pad = 0;
+}
 // The same RAM at power-on, START at different moments, then SELECT: every cave is another one
 function starts() {
   const caves = [];
@@ -788,6 +797,7 @@ function starts() {
     const s = machine();
     for (let k = 0; k < 40 + i + (i > 9 ? 57 * (i - 9) : 0); k++) s.frame();
     s.nes.pad = 0x10; s.frame(); s.frame(); s.nes.pad = 0; s.frame();
+    throughTitle(s);
     for (let k = 0; k < 400 && !(s.word('LOADMASK') === 0 && s.word('LOADING')); k++) s.frame();
     untilShown(s); caves.push(s.nes.prgRam.slice(0, COLS * ROWS));
     if (i % 7 === 0) { s.nes.pad = 0x20; for (let k = 0; k < 5; k++) s.frame(); assert(!s.word('LOADING') && !s.word('WISH'), 'SELECT without a pause'); s.nes.pad = 0x10; s.frame(); s.frame(); s.nes.pad = 0; s.frame(); s.frame(); s.nes.pad = 0x20; keep(s); }
