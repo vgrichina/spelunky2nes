@@ -3,13 +3,14 @@ const {buildScreens}=require('./art-screen-pack');
 const {decodePng}=require('./art-png');
 const {rgbOf}=require('./art-colour');
 function check(root,out){
-  const repeat=path.join(path.dirname(out),'repeat-P2-screens');buildScreens(root,repeat);
+  const repeat=path.join(path.dirname(out),'repeat-P2-screens'),{front,layers}=buildScreens(root,repeat);
   for(const name of fs.readdirSync(repeat))assert(fs.readFileSync(path.join(repeat,name)).equals(fs.readFileSync(path.join(out,name))),name+' deterministic output');
   const file=n=>fs.readFileSync(path.join(out,n)),layout=JSON.parse(file('screens.json')),chunks=[];let pixels=0,bank=152;
   for(const entry of layout.entries){
     const {name,banks,physicalBase4K,exramBase}=entry,chr=file(name+'.chr'),nam=file(name+'.nam'),ex=file(name+'.exram'),pal=file(name+'.pal'),im=decodePng(file(name+'.png'));
     assert.equal(physicalBase4K,bank);assert.equal(exramBase,bank-128);assert.equal(chr.length,banks*4096);assert.equal(nam.length,960);assert.equal(ex.length,960);assert.equal(pal.length,32);assert.equal(im.w,256);assert.equal(im.h,240);
     for(let p=0;p<8;p++)assert.equal(pal[p*4],pal[0],name+' universal backdrop mirror');
+    for(let p=0;p<4;p++)assert.deepEqual([...pal.subarray(17+p*4,20+p*4)],layout.spritePack.palettes[p].slice(1));
     for(let i=0;i<960;i++){
       const tile=nam[i],local=ex[i]&63,p=ex[i]>>6;assert(local<banks);const at=local*4096+tile*16;
       for(let y=0;y<8;y++)for(let x=0;x<8;x++){
@@ -43,6 +44,57 @@ function check(root,out){
   checkColours('ending3',['000000'],[0x0f]);
   const sandPixels=checkColours('ending3',['fbd562','ab9b41'],[0x27,0x37]);
   console.log(`Verified ${mountainPixels} mountain, ${skyPixels} sky, ${hillPixels} hill, ${sandPixels} sand pixels retain intended shades.`);
+  const spriteMeta=JSON.parse(file('front-sprites.json')),spriteChr=file('front-sprites.chr'),{sprites:allSprites,...spritePack}=spriteMeta;
+  assert.deepEqual(layout.spritePack,spritePack);assert.deepEqual(layout.sprites,allSprites);
+  assert.equal(spriteMeta.physicalBase4K,bank);assert.equal(spriteMeta.windowBankBase1K,(bank-128)*4);assert.equal(spriteChr.length,spriteMeta.banks*4096);
+  let spriteFrames=0,alternateFrames=0;
+  function pixel(chr,at,x,y){return (chr[at+y]>>(7-x)&1)|((chr[at+8+y]>>(7-x)&1)<<1);}
+  for(const a of front.animations){
+    const meta=allSprites[a.name];assert.equal(meta.sourceFrames,a.frames.length);assert.deepEqual(meta.origin,[a.ox,a.oy]);
+    for(const [i,f] of a.frames.entries()){
+      const record=meta.frames[i];assert.equal(record.maxScanline,f.max);assert(f.max<=8);assert.equal(record.pieces.length,f.parts.length);
+      function decode(bank,pairs){
+        const data=Buffer.alloc(f.rendered.data.length);
+        for(const [j,[dy,pair,attr,dx]] of record.pieces.entries()){
+          const b=bank-spriteMeta.windowBankBase1K;assert(b>=0&&b<spriteMeta.used1KB);assert(pair>=0&&pair<32);
+          const at=b*1024+(pairs?.[j]??pair)*32;
+          for(let y=0;y<16;y++)for(let x=0;x<8;x++){
+            const px=attr&64?7-x:x,py=attr&128?15-y:y,v=pixel(spriteChr,at+(py>>3)*16,px,py%8);
+            if(!v)continue;
+            const X=dx+a.ox+x,Y=dy+a.oy+y;assert(X>=0&&X<meta.w&&Y>=0&&Y<meta.h);
+            data.set([...rgbOf(spriteMeta.palettes[attr&3][v]),255],(Y*meta.w+X)*4);
+          }
+        }
+        assert.deepEqual(data,f.rendered.data,a.name+' frame '+i);
+      }
+      decode(record.bank);spriteFrames++;
+      for(const alternate of record.alternates){decode(alternate.bank,alternate.pairs);alternateFrames++;}
+    }
+  }
+  assert.equal(allSprites.sDamselKissL.sourceFrames,10);assert.equal(allSprites.sSmoochHeart.sourceFrames,2);assert.equal(spriteMeta.cues.kiss.frame,7);
+  for(const name of ['sTunnelManLeft','sTunnelManRight','sTunnelRunL','sTunnelExit','sCamel','sCamelDamsel','sCamelTunnel','sCaravan1','sCaravan2','sCaravan3','sBigTreasure','sTreasureSil','sBigChestOpen','sPlayerSil','sVolcanoFlame'])assert(allSprites[name],name+' missing');
+  chunks.push(spriteChr);bank+=spriteMeta.banks;
+  const bgMeta=JSON.parse(file('front-background.json')),bgChr=file('front-background.chr'),maps=file('front-background-maps.bin');
+  assert.deepEqual(layout.backgroundPack,bgMeta);assert.equal(bgMeta.physicalBase4K,bank);assert.equal(bgMeta.exramBase,bank-128);assert.equal(bgChr.length,bgMeta.banks*4096);
+  let layerFrames=0,layerPixels=0;
+  for(const asset of bgMeta.assets){
+    const expected=layers.images.get(asset.name);assert.equal(asset.frames.length,expected.rendered.length);
+    for(const [i,frame] of asset.frames.entries()){
+      const im=expected.rendered[i],data=Buffer.alloc(im.data.length);assert.equal(frame.length,frame.cols*frame.rows*2);assert.equal(im.w,frame.cols*8);assert.equal(im.h,frame.rows*8);
+      for(let j=0;j<frame.cols*frame.rows;j++){
+        const tile=maps[frame.offset+2*j],ex=maps[frame.offset+2*j+1],local=ex&63;assert(local<bgMeta.banks);
+        if(tile===255){assert(asset.transparent);continue;}
+        for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+          const v=pixel(bgChr,local*4096+tile*16,x,y),X=j%frame.cols*8+x,Y=Math.floor(j/frame.cols)*8+y;
+          data.set([...rgbOf(asset.palettes[ex>>6][v]),255],(Y*im.w+X)*4);layerPixels++;
+        }
+      }
+      assert.deepEqual(data,im.data,asset.name+' frame '+i);layerFrames++;
+    }
+  }
+  assert.equal(bgMeta.assets.find(a=>a.name==='day-wide').w,480);assert.equal(bgMeta.assets.find(a=>a.name==='sLavaSpray').frames.length,3);
+  chunks.push(bgChr);bank+=bgMeta.banks;
+  console.log(`Verified ${spriteFrames} front sprite frames, ${alternateFrames} alternative banks, ${layerFrames} layer frames and ${layerPixels} background pixels.`);
   assert(bank<=188);assert.deepEqual(file('screens.chr'),Buffer.concat(chunks));assert.equal(layout.usedBanks,bank-152);
   console.log(`${layout.entries.length} screens, ${pixels} decoded pixels, ${fs.readdirSync(repeat).length} byte-identical files, ${layout.usedBanks} banks`);
 }

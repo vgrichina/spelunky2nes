@@ -4,11 +4,13 @@ const fs=require('fs'),path=require('path');
 const {source,image,blit,crop,scale}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {background,BG}=require('./tiles-mines');
-const {sprites,SPR}=require('./sprites-mines');
+const {sprites}=require('./sprites-mines');
 const {hud,screens,encodeScreen,fill}=require('./art-screens');
 const {areas}=require('./art-area-config');
 const {page,tag}=require('./art-preview');
 const assert=require('assert/strict');
+const {packFrontSprites,FRONT_SPR}=require('./art-front-sprites');
+const {packFrontBackgrounds}=require('./art-front-background');
 
 // Render a still from supplied room data, using declared source sprite origins.
 function panel(src,name,left=32,skip=new Set()){
@@ -73,7 +75,7 @@ function buildScreens(root,out){
     write('.chr',encoded.chr);write('.nam',encoded.name);write('.exram',encoded.exram);
     // The sprite palette-zero addresses mirror the universal background.
     // Use the screen's backdrop colour in all eight palette-zero slots.
-    const spritePalettes=SPR.map(p=>[palettes[0][0],...p.slice(1)]);
+    const spritePalettes=FRONT_SPR.map(p=>[palettes[0][0],...p.slice(1)]);
     write('.pal',Buffer.from([...palettes.flat(),...spritePalettes.flat()]));write('.png',encodePng(encoded.preview));write('-source.png',encodePng(original));
     const compare=image(512,240);blit(compare,original,0,0);blit(compare,encoded.preview,256,0);write('-review.png',encodePng(scale(compare,2)));
     entries.push({name,physicalBase4K:bank,exramBase:bank-128,banks:count,chrHigh:2,tiles:960,sourceImage:name+'-source.png',fields,...(room?{room}:{})});bank+=count;chunks.push(encoded.chr);
@@ -131,10 +133,14 @@ function buildScreens(root,out){
   h.text(score,'HIGH SCORES',84,40);h.text(score,'RANK   PLAYER    SCORE',32,64);
   for(let i=0;i<5;i++)h.text(score,String(i+1).padStart(2,'0')+'     ---       ------',32,88+i*16);
   h.text(score,'PRESS START',84,184);add('scores',scoreSource,encodeScreen(score),BG,Array.from({length:5},(_,i)=>({name:'player-'+(i+1),col:11,row:11+i*2,width:3})).concat(Array.from({length:5},(_,i)=>({name:'score-'+(i+1),col:21,row:11+i*2,width:6}))));
+  const front=packFrontSprites(src,sp,out,bank);bank+=front.metadata.banks;chunks.push(front.chr);html+=front.html;
+  const layers=packFrontBackgrounds(src,out,bank,endingPal,title);bank+=layers.metadata.banks;chunks.push(layers.chr);html+=layers.html;
+  assert(bank<=188,'Front art exceeds the screen CHR range');
+  const {sprites:frontSprites,...spritePack}=front.metadata;
   fs.writeFileSync(path.join(out,'screens.chr'),Buffer.concat(chunks));
-  fs.writeFileSync(path.join(out,'screens.json'),JSON.stringify({base4K:152,usedBanks:bank-152,limit4K:187,entries,font:{physicalBank4K:191,exram:2<<6|63,first:32,last:95,rule:'ASCII glyphs 32–95 in the copied HUD bank; write tile and ExRAM together for dynamic fields.'},rule:'Pack screens.chr at bank 152; add exramBase to each local ExRAM bank. Palette is screen-local. Text is a static layout; runtime fills statistics/score and animates the hero separately.'},null,2)+'\n');
+  fs.writeFileSync(path.join(out,'screens.json'),JSON.stringify({base4K:152,usedBanks:bank-152,limit4K:187,entries,spritePack,sprites:frontSprites,backgroundPack:layers.metadata,font:{physicalBank4K:191,exram:2<<6|63,first:32,last:95,rule:'ASCII glyphs 32–95 in the copied HUD bank; write tile and ExRAM together for dynamic fields.'},rule:'Pack screens.chr at bank 152; add exramBase to each local ExRAM bank. Static screen banks are followed by the front sprite windows and background layers. Palette is screen-local. Runtime fills statistics/score and animates the moving actors using sprites and spritePack.'},null,2)+'\n');
   fs.writeFileSync(path.join(out,'area-fragment.html'),html);fs.writeFileSync(path.join(out,'art.html'),page(html));
-  console.log(`${entries.length} static screens, ${bank-152} 4KB CHR banks of 36 available`);
-  return entries;
+  console.log(`${entries.length} static screens plus front art, ${bank-152} 4KB CHR banks of 36 available`);
+  return {entries,front,layers};
 }
 module.exports={buildScreens};
