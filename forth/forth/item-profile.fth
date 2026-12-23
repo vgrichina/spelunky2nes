@@ -128,6 +128,9 @@ CODE IG_DETACH_ONE \ X=sticky bomb slot
   lda #0
   sta OANIM,x
   dec H_ATTACHED_COUNT
+  lda OSTATUS,x          \ its creature may have carried it partly into a wall, see IG_SUNK
+  ora #2
+  sta OSTATUS,x
 done: rts
 END-CODE
 CODE ITEM_DIAMOND_SLOT \ X=large gem, carry set if converted, X stays

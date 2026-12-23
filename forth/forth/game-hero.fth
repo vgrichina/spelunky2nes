@@ -478,11 +478,15 @@ p: tya
 same: dey
   bpl p
 loop: ldy GI
-  cpy LOOSE
-  bcc go
-  ldx XSAVE
-  rts
-go: tya
+  bpl n
+rests: iny             \ it lies still, and nobody has pushed it: UNREST takes bit 1 away
+n: cpy LOOSE
+  bcs end
+  lda BSTAT,y
+  and #2
+  bne rests
+  sty GI
+  tya
   asl a
   asl a
   tax
@@ -494,10 +498,7 @@ go: tya
   sta BOLDX,y
   lda #1
   sta GMOVE
-still: lda BSTAT,y
-  and #2
-  bne next
-  lda H_BLOCKS,x       \ only near the window: x - 16 to x + 336, y - 16 to y + 256
+still: lda H_BLOCKS,x  \ only near the window: x - 16 to x + 336, y - 16 to y + 256
   sec
   sbc LOGICX
   sta TEMP
@@ -550,6 +551,8 @@ nocarry: jsr UNREST
   bcc fallen
 next: inc GI
   jmp loop
+end: ldx XSAVE
+  rts
 lies: lda GMOVE
   bne nolie
   lda BSTAT,y

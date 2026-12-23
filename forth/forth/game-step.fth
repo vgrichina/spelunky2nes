@@ -130,27 +130,7 @@ no: rts
 END-CODE
 SHOW
 DECIMAL
-CODE GUN-LISTED? ( -- f ) \ after MOBS-STEP: a shopkeeper may have taken his shotgun up again; its slot must leave the items' list before something else gets it
-  stx XSAVE
-  ldy IG_COUNT
-  beq end
-l: ldx IG_ORDER-1,y
-  lda OTYPE,x
-  beq gone
-  dey
-  bne l
-end: lda #0
-  beq put
-gone: lda #1
-put: ldx XSAVE
-  dex
-  dex
-  sta 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
-: GUN-BACK  GUN-LISTED? IF 11 KA_BANK19 THEN ; \ IG-CLEAN
+: GUN-BACK  IG_REMOVED C@ IF 11 KA_BANK19 THEN ; \ IG-CLEAN after MOBS-STEP: a shopkeeper has taken his shotgun up again, MGETGUN of mobs-shop.fth
 HEX
 : SECOND-HALF
   MODE C@ 1 = 0= IF

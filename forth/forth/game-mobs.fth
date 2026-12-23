@@ -179,28 +179,32 @@ no: sec
 END-CODE
 CODE ONE_ITEM \ X = slot, keeps it: into the list, if it is to be seen
   lda OFL,x
-  lsr a
-  bcc no
-  and #$12             \ a picture of the background, or inside a wall
-  bne no
+  and #$35             \ 4 a picture of the background, 20 inside a wall, 10 known to the items' code
+  cmp #$11
+  bne odd
   lda OSTATUS,x
   bmi no
   lda OHOLDER,x        \ DRAW-SPRITES knows what he holds
   bne no
-  lda OFL,x
-  and #16
-  bne known
-  inc ITEM_EPOCH       \ the skull of a skeleton: the items' code looks for new ones only then
 known: lda OTYPE,x
+  cmp #$E9
+  bcc see
+  beq big
   cmp #T_ARROW
   beq arrow
-  cmp #$E9
-  beq big
   cmp #$EB
   beq big
   cmp #$ED
   bne see
 big: jmp ONE_BIG
+odd: cmp #1
+  bne no
+  lda OSTATUS,x
+  bmi no
+  lda OHOLDER,x
+  bne no
+  inc ITEM_EPOCH       \ the skull of a skeleton: the items' code looks for new ones only then
+  jmp known
 arrow:
   lda OVXH,x
   bmi left
@@ -964,26 +968,7 @@ CODE SHOW-CREATURES \ from the first slot or from the last, in turn: where there
   lsr a
   bcs up
   ldx #63
-down: txa
-  and #3
-  cmp #3
-  bne one
-  lda OTYPE,x          \ four empty slots at once
-  ora OTYPE-1,x
-  ora OTYPE-2,x
-  ora OTYPE-3,x
-  ora CPIC,x
-  ora CPIC-1,x
-  ora CPIC-2,x
-  ora CPIC-3,x
-  bne one
-  txa
-  sec
-  sbc #4
-  tax
-  bcs down
-  bcc end
-one: lda OTYPE,x
+down: lda OTYPE,x
   beq g
   lda OFL,x            \ most things lie still and are part of the background
   and #6
@@ -994,30 +979,28 @@ d: dex
   bpl down
   bmi end
 g: lda CPIC,x
-  beq d
+  beq g4
   jsr GONE
   jmp d
-up: ldx #0
-u: txa
+g4: txa                \ four empty slots at once
   and #3
-  bne two
-  lda OTYPE,x
-  ora OTYPE+1,x
-  ora OTYPE+2,x
-  ora OTYPE+3,x
-  ora CPIC,x
-  ora CPIC+1,x
-  ora CPIC+2,x
-  ora CPIC+3,x
-  bne two
+  cmp #3
+  bne d
+  lda OTYPE-1,x
+  ora OTYPE-2,x
+  ora OTYPE-3,x
+  ora CPIC-1,x
+  ora CPIC-2,x
+  ora CPIC-3,x
+  bne d
   txa
-  clc
-  adc #4
+  sec
+  sbc #4
   tax
-  cpx #64
-  bcc u
-  bcs end
-two: lda OTYPE,x
+  bcs down
+  bcc end
+up: ldx #0
+u: lda OTYPE,x
   beq h
   lda OFL,x
   and #6
@@ -1030,8 +1013,25 @@ n: inx
 end: ldx XSAVE
   rts
 h: lda CPIC,x
-  beq n
+  beq h4
   jsr GONE
   jmp n
+h4: txa
+  and #3
+  bne n
+  lda OTYPE+1,x
+  ora OTYPE+2,x
+  ora OTYPE+3,x
+  ora CPIC+1,x
+  ora CPIC+2,x
+  ora CPIC+3,x
+  bne n
+  txa
+  clc
+  adc #4
+  tax
+  cpx #64
+  bcc u
+  bcs end
 END-CODE
 DECIMAL

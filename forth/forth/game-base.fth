@@ -86,6 +86,8 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FD6 CONSTANT OLDEPOCH
 7FD7 CONSTANT CARRY    \ type of the light thing that he takes to the next level, 0 none
 7FD8 CONSTANT FLIES    \ the thing that moves is fast enough to hurt a creature
+7FCC CONSTANT FLEWX    \ where it was before, the low bytes. In play TFRAMES is free
+7FCD CONSTANT FLEWY
 7FD9 CONSTANT LOADED    \ traps that can still fire, see NEW-ARROWS
 7FDA CONSTANT HELDWAS  \ slot of what he held a step ago
 7ACC CONSTANT MKFIRE   \ of mobs.fth, a byte for each shopkeeper; as MRESCUED, MEXITX

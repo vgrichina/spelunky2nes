@@ -521,6 +521,17 @@ if(process.argv.includes('--directed')){
         for(let i=0;i<8;i++){w.step();command(n,2);compare(n,w,`${label} step ${i}`);}
         assert.equal(b.attachedId,0);if(dx<4)assert.ok(side>0?b.x<=108:b.x>=84,label+' stays inside');
     }
+    for(const dx of [1,2,3])for(const side of [1,-1]){   // the creature carries it partly into a wall and a blast tears it off: the same
+        const data=fixture();data.kind[9*data.cols+7]=KIND.brick;data.kind[9*data.cols+4]=KIND.brick;
+        const w=W.createWorld(1,123,{map:data}),n=fresh(),label=`sticky bomb blown off ${dx} inside the wall ${side}`;
+        const b=w.spawn('bomb',92,152,{vx:F(4),sticky:true,fuse:60}),z=w.spawn('bomb',side>0?92:100,130,{fuse:4});init(n,w,data);
+        const t=w.spawn('snake',96,152,{vx:0,vy:0});put(n,'IG_TEST_X',96);put(n,'IG_TEST_Y',152);command(n,7,typeId('snake'));const slot=word(n,'IG_TEST_RESULT');
+        w.step();command(n,2);compare(n,w,label+' sticks');assert.equal(b.attachedId,t.id);
+        b.attachX=side*100;b.attachY=0;for(let i=0;i<64;i++)if(typeName(getField(n,'OTYPE',i))==='bomb'&&getField(n,'OANIM',i)===slot+1){putField(n,'OFACE',i,b.attachX&255);putField(n,'OFRAME',i,0);}
+        t.x=(side>0?108:84)+side*dx-b.attachX;t.y=b.y;setFieldWord(n,'OXL',slot,t.x&65535);setFieldWord(n,'OYL',slot,t.y);command(n,9);b.x=t.x+b.attachX;compare(n,w,label+' is carried');
+        let off=0;for(let i=0;i<10;i++){w.step();command(n,2);compare(n,w,`${label} step ${i}`);if(!b.attachedId)off++;}
+        assert.ok(off>3,label+' is off');
+    }
     console.log('PASS sticky attachment, follow, detach');
     const shotData=fixture(),shotWorld=W.createWorld(1,123,{map:shotData}),shotNes=fresh();init(shotNes,shotWorld,shotData);
     put(shotNes,'IG_TEST_X',84);put(shotNes,'IG_TEST_Y',144);command(shotNes,7,typeId('damsel'));

@@ -632,6 +632,15 @@ two: lda OFL,x
   ora OFL-1,x
   and TALL
   beq none
+  lda OVXL,x           \ most lie still
+  ora OVXL-1,x
+  ora OVXH,x
+  ora OVXH-1,x
+  ora OVYL,x
+  ora OVYL-1,x
+  ora OVYH,x
+  ora OVYH-1,x
+  beq none
   jsr TTHING
   dex
   jsr TTHING

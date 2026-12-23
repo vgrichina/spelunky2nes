@@ -352,6 +352,7 @@ D6 CONSTANT DYN_DY
 612 CONSTANT DYN_MIN
 616 CONSTANT DYN_MAX
 7EC4 CONSTANT DYN_GRID       \ 16 rows of eight 128x64 pixel origin bins
+4 CONSTANT DYN_GRID_FROM \ so many solids or more: the grid tells first whether one is near
 7ED4 CONSTANT DYN_GRID_VALID \ valid after a large in-range registry rebuild
 CODE DYN_BITS
   .byte 1 2 4 8 16 32 64 128
@@ -448,7 +449,7 @@ next: txa
   dec DYN_LEFT
   bne loop
   lda SOLIDS_COUNT
-  cmp #12
+  cmp #DYN_GRID_FROM
   bcc done
   jsr DYN_GRID_BUILD
 done: jsr GRID_DIRTY
@@ -636,7 +637,7 @@ CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
   jmp DYN_SINGLE_BOX
 general: jsr DYN_BOUNDS
   lda SOLIDS_COUNT
-  cmp #12
+  cmp #DYN_GRID_FROM
   bcc scanall
   lda DYN_GRID_VALID
   beq scanall

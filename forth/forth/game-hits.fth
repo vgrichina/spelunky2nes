@@ -3,9 +3,10 @@
 \ game-hits.fth: a thing that flies faster than two pixels a step hits the first creature it touches, by the rule in stepObject of
 \ reference/world.js. In bank 18, called by IG_LOOP of item-rules.fth; compiler/game-link.js puts this before IG_LOOP, and the calls into it.
 HEX
-CODE HIT_BEFORE \ IG_SLOT is about to move: FLIES = 1 if fast and inside the active window. Keeps X
+CODE HIT_BEFORE \ IG_SLOT is about to move: FLIES = 1 if fast. Keeps X
 \ What lies outside does not move and hits nobody (oItem.gml 54-55 holds the whole event, the hit too). IG_FAST_ITEM marks that in
-\ OSTATUS only when all its counters are 0: a bomb that burns there is not marked.
+\ OSTATUS only when all its counters are 0: a bomb that burns there is not marked. So HIT_AFTER looks: a thing that has moved was inside,
+\ and one that has not is still where it was.
   ldy #0
   sty FLIES
   ldy IG_SLOT
@@ -39,13 +40,12 @@ vertical: lda OVYH,y
 no: rts
 up: cmp #$FE
   bcs no
-fast: txa
-  pha
-  ldx IG_SLOT
-  jsr OBJECT_VISIBLE
-  sta FLIES            \ 1 or 0
-  pla
-  tax
+fast: lda OXL,y        \ to tell later whether it was inside: HIT_AFTER
+  sta FLEWX
+  lda OYL,y
+  sta FLEWY
+  lda #1
+  sta FLIES
   rts
 END-CODE
 CODE HIT_AFTER \ A = what IG_FAST_ITEM says, passed on with its zero flag; 0 if an arrow ends here. Keeps X
@@ -86,23 +86,29 @@ search: pha
 free: ldy $68D8        \ MCOUNT
   beq over
   sty FLIES
+  lda OTYPE,x
+  cmp #IT_DICE         \ SHOP-DIE came between
+  bne known
   jsr IG_PROFILE_OFFSET
-  jsr ITEM_BOX
-  clc                  \ what MBOXES of mobs-shop.fth makes of the box, the low bytes
-  lda BOX
-  adc BOXSIZE
+known: clc             \ what MBOXES of mobs-shop.fth makes of its box, the low bytes. ITEM_OFFSET is still that of its move
+  lda OXL,x
+  adc ITEM_OFFSET
+  clc
+  adc OWIDTH,x
   sec
   sbc #5
   sta $7210
   clc
-  lda BOX+2
-  adc BOXSIZE+2
+  lda OYL,x
+  adc ITEM_OFFSET+1
+  clc
+  adc OHEIGHT,x
   sec
   sbc #17
   sta $7212
-  lda BOXSIZE
+  lda OWIDTH,x
   sta $7214
-  lda BOXSIZE+2
+  lda OHEIGHT,x
   sta $7215
 l: ldy FLIES           \ does one of the creatures touch it? The low bytes tell in nearly all cases; CREATURE_FIND knows
   ldx $682F,y          \ MORDER - 1
@@ -142,6 +148,17 @@ far: dec FLIES
   ldx IG_SLOT
   jmp over
 near: ldx IG_SLOT
+  lda OXL,x
+  cmp FLEWX
+  bne inside
+  lda OYL,x
+  cmp FLEWY
+  bne inside
+  jsr OBJECT_VISIBLE
+  cmp #0
+  beq over
+inside: jsr IG_PROFILE_OFFSET
+  jsr ITEM_BOX
   ldy #3
 b: lda BOX,y
   sta $7210,y

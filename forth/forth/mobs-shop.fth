@@ -1152,24 +1152,20 @@ CODE MGETGUN \ a shotgun that he touches is his again
   ldx #63
 loop: lda OTYPE,x
   cmp #MT_SHOTGUN
-  bne next
-  sec                  \ its middle: x - 2 .. x + 17, y - 3 .. y + 19
+  bne next             \ carry is set. Its middle: x - 2 .. x + 17, y - 3 .. y + 19
   lda OXL,x
   sbc MXL
   tay
   lda OXH,x
   sbc MXH
   sta MT
-  tya
-  clc
-  adc #1
-  tay
-  lda MT
-  adc #0
+  iny
+  bne n1
+  inc MT
+n1: lda MT
   bne next
   cpy #19
-  bcs next
-  sec
+  bcs next             \ carry is clear: one less
   lda OYL,x
   sbc MYL
   tay
@@ -1178,7 +1174,7 @@ loop: lda OTYPE,x
   sta MT
   tya
   clc
-  adc #3
+  adc #4
   tay
   lda MT
   adc #0
@@ -1188,6 +1184,7 @@ loop: lda OTYPE,x
   lda #0
   sta OTYPE,x
   sta OFL,x
+  inc $71E6            \ IG_REMOVED: its slot must leave the items' list before something else gets it, see GUN-BACK of game-step.fth
   cpx MHOLDS
   bne mine
   lda #$FF

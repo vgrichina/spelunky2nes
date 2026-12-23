@@ -1155,10 +1155,7 @@ timer: lda IG_TYPE
   beq timercheck
   jsr IG_FOLLOW_ONE
   bne timercheck
-  jsr IG_DETACH_ONE
-  lda OSTATUS,x          \ the creature is gone: it may have carried the bomb partly into a wall, see IG_SUNK
-  ora #2
-  sta OSTATUS,x
+  jsr IG_DETACH_ONE      \ the creature is gone
   jmp timercheck
 arrowtimer:
   cmp #IT_ARROW
