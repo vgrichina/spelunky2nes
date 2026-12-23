@@ -102,12 +102,12 @@ function areaBackground(src,base,area){
   // two cells. Retain the generic cave aliases for the map renderer.
   if(area.number>=3)for(let y=0;y<4;y++)for(let x=0;x<4;x++)names[`bgCave_${x}_${y}`]=names[`bgTemple_${x%2}_${y%2}`];
   if(area.number>=3)names.bgCave=names.bgCave_0_0;
-  for(const name of new Set(area.tiles.split(/\s+/))){
-    if(name==='sLadderOrange'){names[name]=names.sLadder;continue;}
-    if(name==='sTempleFake'){names[name]=names.sTemple;continue;}
+  function addTile(name){
+    if(name==='sLadderOrange'){names[name]=names.sLadder;return;}
+    if(name==='sTempleFake'){names[name]=names.sTemple;return;}
     const m=src.sprites.get(name);if(!m)throw Error('Unknown area tile '+name);
-    if(names[name]!==undefined)continue;
-    if(reserveUnplaced(name))continue;
+    if(names[name]!==undefined)return;
+    if(reserveUnplaced(name))return;
     let frames=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
     // Water top is a still source image. Shift the existing strip horizontally
     // for an optional low-cost animation; the original static frame is first.
@@ -131,6 +131,7 @@ function areaBackground(src,base,area){
     const grids=grid(name,frames,preferred,map);
     if(frames.length>1)timings[name]={rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,source:name==='sLavaTop'?'oLava.gml:8':name==='sWaterTop'?'static source plus horizontal strip phase, optional estimate':'representative rate, verify against object state',estimated:name!=='sLavaTop',format:'Frame index into look-parts.json; first frame uses LOOK IDs, later frames use form IDs in look-forms.bin.',steps:stepsFor(frames.length,{rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,loop:true})};
   }
+  for(const name of new Set(area.tiles.split(/\s+/)))addTile(name);
   // scrInitLevel 237–239 falls back to the ordinary extras in the later
   // areas too. Append them after the existing LOOKs to preserve the ABI;
   // ice uses its six reclaimed editor slots before extending the table.
@@ -162,6 +163,9 @@ function areaBackground(src,base,area){
     }
     if(reclaimed.length)throw Error('Unused reserved LOOKs in '+area.terrain);
   }
+  // Level 16 can inherit the City of Gold. Add its walls after the generic
+  // extras so every existing LOOK and its CHR tile positions stay stable.
+  for(const name of area.appendTiles?.split(/\s+/)??[])addTile(name);
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
   return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,accents,excluded};
 }
