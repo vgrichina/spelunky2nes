@@ -510,6 +510,17 @@ if(process.argv.includes('--directed')){
     target.y-=4;setFieldWord(stickyNes,'OYL',targetSlot,target.y);command(stickyNes,9);
     bomb.y=target.y+bomb.attachY;compare(stickyNes,stickyWorld,'sticky follows after creature motion');
     command(stickyNes,8,targetSlot);stickyWorld.remove(target);putField(stickyNes,'OTYPE',targetSlot,0);write(stickyNes,sym.IG_REMOVED,1);write(stickyNes,sym.IG_TEST_MCOUNT,0);stickyStep('sticky detaches removed target');assert.equal(bomb.attachedId,0);
+    for(const dx of [1,2,3,4])for(const side of [1,-1]){   // the creature carries it partly into a wall and is gone: it comes out by a pixel a step, but not with its middle in the wall
+        const data=fixture();data.kind[9*data.cols+7]=KIND.brick;data.kind[9*data.cols+4]=KIND.brick;   // 112-128 and 64-80
+        const w=W.createWorld(1,123,{map:data}),n=fresh(),label=`sticky bomb let go ${dx} inside the wall ${side}`;
+        const b=w.spawn('bomb',92,152,{vx:F(4),sticky:true,fuse:60});init(n,w,data);
+        const t=w.spawn('snake',96,152,{vx:0,vy:0});put(n,'IG_TEST_X',96);put(n,'IG_TEST_Y',152);command(n,7,typeId('snake'));const slot=word(n,'IG_TEST_RESULT');
+        w.step();command(n,2);compare(n,w,label+' sticks');assert.equal(b.attachedId,t.id);
+        t.x=(side>0?108:84)+side*dx-b.attachX;setFieldWord(n,'OXL',slot,t.x);command(n,9);b.x=t.x+b.attachX;compare(n,w,label+' is carried');
+        command(n,8,slot);w.remove(t);putField(n,'OTYPE',slot,0);write(n,sym.IG_REMOVED,1);write(n,sym.IG_TEST_MCOUNT,0);
+        for(let i=0;i<8;i++){w.step();command(n,2);compare(n,w,`${label} step ${i}`);}
+        assert.equal(b.attachedId,0);if(dx<4)assert.ok(side>0?b.x<=108:b.x>=84,label+' stays inside');
+    }
     console.log('PASS sticky attachment, follow, detach');
     const shotData=fixture(),shotWorld=W.createWorld(1,123,{map:shotData}),shotNes=fresh();init(shotNes,shotWorld,shotData);
     put(shotNes,'IG_TEST_X',84);put(shotNes,'IG_TEST_Y',144);command(shotNes,7,typeId('damsel'));

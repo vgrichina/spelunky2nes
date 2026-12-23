@@ -10,6 +10,8 @@
 //   rocks, jars, skulls, arrows and treasure: every field, their order, what he holds, money, and the counters after the level.
 //   bombs, also with paste, explosions, ropes, loot out of walls: every field, and the walls that are gone.
 // In the reference there are no crates, chests and wares, as the ROM does not have them yet. RAM starts with random bytes.
+// BOMBS=1: he throws a bomb every 14 steps and has always hearts enough. DBG=seed,level,from,to: prints bombs, explosions, what moves and the creatures, ROM and
+//   reference, in these steps. A run repeats exactly with the same ROM and the same arguments (levels, processes, load, first), so a case is found again by its command.
 // To reach spikes, blocks, webs, creatures, long falls and exits often, the test puts the hero there in both.
 const fs = require('fs'), path = require('path'), assert = require('assert/strict'), { fork } = require('child_process');
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
@@ -17,7 +19,7 @@ const { generate } = require('../../reference/gen'), { createWorld } = require('
 const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
 const { pack, compare: compareLevel } = require('./gen');
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
-const LEVELS = Number(process.argv[2] ?? 36), JOBS = Number(process.argv[3] ?? 3), LOAD = (process.argv[4] ?? '').replace('-', ''), FROM = Number(process.argv[5] ?? 0), COLS = 42, ROWS = 34, STEPS = 420;
+const LEVELS = Number(process.argv[2] ?? 36), JOBS = Number(process.argv[3] ?? 3), LOAD = (process.argv[4] ?? '').replace('-', ''), FROM = Number(process.argv[5] ?? 0), COLS = 42, ROWS = 34, STEPS = 420, MANY = !!process.env.BOMBS;
 
 // --- the picture as it should be ---
 const names = JSON.parse(art('looks.json')), rest = restLooks(names), sprites = JSON.parse(art('sprites.json')), icons = JSON.parse(art('hud.json')).icons;
@@ -365,6 +367,7 @@ function machine() {
     SEND_COMMIT() { if (stepStart) result.whole = Math.max(result.whole, nes.cycles - stepStart); s.sent?.(); },
     'BEFORE-CREATURES'() { s.mobsAt = nes.cycles; },
     'ALTAR-CHANGE'() { if (s.mobsAt) result.mobs = Math.max(result.mobs, nes.cycles - s.mobsAt); s.mobsAt = 0; }, // waking, rules and pictures of the creatures
+    'ITEM-GAME-ACTIONS'() { s.acts?.(); },
     'ITEM-GAME-MOTION'() { s.loaded?.(); },
     SAY_CHANGES() { s.step?.(); },
     EFFECT() { const n = nes.ram[nes.state?.x ?? nes.x ?? 0]; result.effects[n] = (result.effects[n] ?? 0) + 1; },
@@ -472,7 +475,11 @@ function follow(s, seed, level, g, progress) {
     if (s.sincePut > 140 || p.source === undefined || p.source === 255 || (p.category === 'creature' || p.type === 'sight' ? p.active || listed.has(p.source) : p.turn !== undefined || !play.items().includes(p))) return false;
     result.unmade++; return true;
   };
-  play.w.hasSlot = () => Array.from({ length: 64 }, (_, i) => field('OTYPE', i)).includes(0);
+  // The free slots as the ROM's things begin their step, less what the reference has made since: the last one may be taken in this very step, and one that a creature leaves comes too late for a trap.
+  const slotsFree = () => Array.from({ length: 64 }, (_, i) => field('OTYPE', i)).filter(t => !t).length;
+  let freeBefore = 0, objectsBefore = 0;
+  s.acts = () => { freeBefore = slotsFree(); };
+  play.w.hasSlot = () => play.w.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop').length < freeBefore;
   play.wake = () => itemOrder().forEach(i => {
     const source = field('OSOURCE', i), o = source !== 255 && play.items().find(o => o.source === source);
     if (!o || o.turn !== undefined) return;
@@ -484,7 +491,7 @@ function follow(s, seed, level, g, progress) {
   play.show(true);
   assert(play.covered.length || !play.items().some(o => { const t = things[THING[o.type]]; return t && o.type !== 'skull' && rest[t.id] && o.turn !== undefined && !o.buried && !o.held && o.x === (o.x >> 4) * 16 + t.dx && play.w.map.point(o.x, o.y + (o.bottom ?? 8)) && !g.kind[(o.y >> 4) * COLS + (o.x >> 4)]; }), what + ': nothing lies still at the start: ' + itemOrder().map(i => `${typeName(field('OTYPE', i))}/${i} ${wide('OX', i)},${wide('OY', i)} OFL ${field('OFL', i)} OSTATUS ${field('OSTATUS', i)}`).join(', '));
   let alive = play.mobs().length, shown = play.picture(), next = null, seen = { x: -1, y: -1 };
-  const stop = play.stop = () => { s.eye = s.nmi = s.before = s.sent = s.step = null; };
+  const stop = play.stop = () => { s.eye = s.nmi = s.before = s.sent = s.step = s.acts = null; };
   Object.assign(play, { seed, level, g, steps: () => steps });
   s.eye = () => {
     if (!shown) { result.skipped++; return; }
@@ -511,10 +518,13 @@ function follow(s, seed, level, g, progress) {
     const pad = s.byte('IN');
     const bad = (n, got, want) => { throw Error(`${here()} pad ${pad.toString(16)}: ${n} is ${got}, reference ${want}; hero ${h.x},${h.y} facing ${h.facing} whip ${h.whipping ? h.whipTimer : '-'} holds ${play.w.held?.type}; blocks ${play.blocks.map((b, i) => `${b.x},${b.y}:${s.byte("BSTAT", i)}`).join(" ")}; moving ${play.items().filter(o => o.vx || o.vy).map(o => `${o.type} ${o.x},${o.y} ${o.vx},${o.vy}`).join(', ')}${s.spied.length ? '; written: ' + s.spied.slice(-12).join(', ') : ''}`); };
     const was = { hp: h.hp, sat: play.mobs().filter(o => o.active && o.type !== 'spiderHang') };
-    play.step(pad); steps++; result.steps++;
+    objectsBefore = play.w.objects.length; play.step(pad); steps++; result.steps++;
     if (play.died && play.w.paused) play.died++;                           // his body does not fall on while the game is paused
     if (!play.w.paused) result.states[h.state] = (result.states[h.state] ?? 0) + 1;
     if (h.dead && !play.died) { play.died = steps; result.deaths++; if (h.hp < -50) result[h.vy < 0 ? 'crushed' : 'spiked']++; }
+    if (process.env.DBG) { const [sd, lv, f, t] = process.env.DBG.split(',').map(Number); if (seed === sd && level === lv && steps >= f && steps <= t) { console.log(`-- ${steps} pad ${pad.toString(16)} LATE ${nes.ram[sym.LATE]} hero ${h.x},${h.y} ${h.vx},${h.vy} hp ${h.hp}`);
+      const all = present(); itemOrder().forEach((sl, i) => { const a = actual(sl), w = all[i] && expected(all[i]); if (!w || a.vx || a.vy || w.vx || w.vy || ['bomb', 'explosion'].includes(a.type)) console.log(`  ${sl} OFL ${field('OFL', sl)} OSTATUS ${field('OSTATUS', sl)} ${JSON.stringify(a)}${w && Object.keys(w).some(k => w[k] !== a[k]) ? ' REF ' + JSON.stringify(w) : ''}`); });
+      play.w.objects.filter(o => o.category === 'creature').forEach(o => console.log('   ref ' + JSON.stringify([o.type, o.source, o.x, o.y, o.vx, o.vy, o.hp, o.status, o.active, o.dead]))); console.log('   rom ' + order().map(sl => { const c = creature(sl); return [sl, c.type, c.source, c.x, c.y, c.hp, c.status].join(' '); }).join(' | ')); } }
     const money = s.word('IG_MONEY') + 65536 * s.byte('IG_MONEY_HI'), bagNow = bag(s);
     if (money !== play.w.money) bad('money of the level', money, play.w.money);
     if (bagNow.money !== play.base + play.w.money) bad('money', bagNow.money, play.base + play.w.money);
@@ -700,6 +710,7 @@ function playLevel(s, play, rnd, leave) {
   let arm = false, dash = [], calm = 0, hold = 0, age = 0, put = null, web = null, mash = 0, look = 0;
   const paste = !s.film && result.levels % 4 === 1; play.w.equipment.paste = paste; s.set('H_GEAR_LO', paste ? 128 : 0);   // bombs that stick
   play.place = () => { // before a step of the ROM
+    if (MANY && !h.dead && !play.w.exited && h.hp < 30 && !h.invincible) { h.hp = 90; s.set('H_HP', 90); }
     if (arm && !play.w.paused) { arm = false; play.w.mode = 1; s.poke('IG_MODE', 1); play.w.bombs = 9; s.poke('BOMBS', 9); s.poke('IG_BOMBS', 9); }
     if (!put && !s.film && !h.dead && !play.w.exited && !play.w.paused && !look && ++calm > 25) meet(s, play, rnd) && (calm = 0);
     if (!put || h.dead || h.stunned || play.w.exited) return;
@@ -718,6 +729,7 @@ function playLevel(s, play, rnd, leave) {
     else     if (age++, --hold < 0) { const old = nes.pad; nes.pad = PADS[rnd(PADS.length)]; hold = rnd(40); if (!s.film && !rnd(12) && !(old & 0x20 && age < 7)) { nes.pad |= 0x10; hold = 3; } if (nes.pad & 0x10 || play.w.paused) nes.pad = nes.pad & ~0x20 | (nes.pad & 0x10 && !play.w.paused && old & 0x20 && age > 6 && ++result.held && 0x20); age = 0; }   // SELECT in a pause is a new cave, but not if it was down before
     if (!look && (i % 80 === 60 && !web || i % 160 === 100)) { put = pick(i % 160 !== 100) ?? null; if (put?.kind === 'web' && put.pad & 0x80) { web = put; mash = 0; } if (put && put.pad) { nes.pad = put.pad & ~0x40; hold = put.kind === 'item' ? 6 + rnd(12) : 60; } }
     if (paste && !look && i % 80 === 20 && !web && !put && !play.w.paused && (put = beside(play, rnd))) { arm = true; nes.pad = put.pad & ~0x40; hold = 8; }
+    if (MANY && i % 14 === 3 && !web && !put && !look && !play.w.paused && !play.w.held) { arm = true; nes.pad = [0x41, 0x42, 0x49, 0x4A, 0x45, 0x46, 0x48, 0x44][rnd(8)]; hold = 5; dash = []; }
     s.frame();
     if (play.w.exited || play.died) break;
   }

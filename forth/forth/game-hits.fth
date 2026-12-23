@@ -3,7 +3,9 @@
 \ game-hits.fth: a thing that flies faster than two pixels a step hits the first creature it touches, by the rule in stepObject of
 \ reference/world.js. In bank 18, called by IG_LOOP of item-rules.fth; compiler/game-link.js puts this before IG_LOOP, and the calls into it.
 HEX
-CODE HIT_BEFORE \ IG_SLOT is about to move: FLIES = 1 if fast. Keeps X
+CODE HIT_BEFORE \ IG_SLOT is about to move: FLIES = 1 if fast and inside the active window. Keeps X
+\ What lies outside does not move and hits nobody (oItem.gml 54-55 holds the whole event, the hit too). IG_FAST_ITEM marks that in
+\ OSTATUS only when all its counters are 0: a bomb that burns there is not marked.
   ldy #0
   sty FLIES
   ldy IG_SLOT
@@ -37,8 +39,13 @@ vertical: lda OVYH,y
 no: rts
 up: cmp #$FE
   bcs no
-fast: lda #1
-  sta FLIES
+fast: txa
+  pha
+  ldx IG_SLOT
+  jsr OBJECT_VISIBLE
+  sta FLIES            \ 1 or 0
+  pla
+  tax
   rts
 END-CODE
 CODE HIT_AFTER \ A = what IG_FAST_ITEM says, passed on with its zero flag; 0 if an arrow ends here. Keeps X
@@ -56,6 +63,9 @@ CODE HIT_AFTER \ A = what IG_FAST_ITEM says, passed on with its zero flag; 0 if 
   ldx IG_SLOT
   lda OSTATUS,x        \ gone, or outside
   and #$84
+  bne over
+  lda OFL,x            \ still inside a wall
+  and #32
   bne over
   lda OTYPE,x
   cmp #IT_BOMB

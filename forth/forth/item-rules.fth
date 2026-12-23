@@ -1156,6 +1156,9 @@ timer: lda IG_TYPE
   jsr IG_FOLLOW_ONE
   bne timercheck
   jsr IG_DETACH_ONE
+  lda OSTATUS,x          \ the creature is gone: it may have carried the bomb partly into a wall, see IG_SUNK
+  ora #2
+  sta OSTATUS,x
   jmp timercheck
 arrowtimer:
   cmp #IT_ARROW
@@ -1471,6 +1474,8 @@ CODE IG_LOOP \ all slots in creation order; new objects wait until next step.
   lda #0
   sta IG_AGE_PHASE
   sta IG_END+1
+  lda #2                 \ not before: a trap that shoots takes this byte for MALLOC of mobs-big.fth
+  sta IG_BLAST_BUDGET
   lda IG_COUNT
   sta IG_END
   ldy #0
@@ -1584,8 +1589,6 @@ other: sta IG_PREV
   sta IG_DEBRIS_BUDGET
   lda #1
   sta IG_AGE_PHASE
-  lda #2
-  sta IG_BLAST_BUDGET
   lda H_TIME
   sta ITEM_TIME
   lda H_TIME+1
