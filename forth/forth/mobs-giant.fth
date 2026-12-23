@@ -644,7 +644,7 @@ row: ldy MR0
 yes: ldx MSX           \ carry is set if equal
   rts
 END-CODE
-CODE MATEXIT \ carry set: she is at the exit, less than 8 from its middle
+CODE MATEXIT \ carry set: she is at the exit, from 8 before its middle to 7 after it: oDamsel.gml, collision_point
   sec
   lda MXL
   sbc MEXITX
@@ -654,12 +654,12 @@ CODE MATEXIT \ carry set: she is at the exit, less than 8 from its middle
   sta MT
   tya
   clc
-  adc #7
+  adc #8
   tay
   lda MT
   adc #0
   bne no
-  cpy #15
+  cpy #16
   bcs no
   sec
   lda MYL
@@ -670,12 +670,12 @@ CODE MATEXIT \ carry set: she is at the exit, less than 8 from its middle
   sta MT
   tya
   clc
-  adc #7
+  adc #8
   tay
   lda MT
   adc #0
   bne no
-  cpy #15
+  cpy #16
   bcs no
   sec
   rts

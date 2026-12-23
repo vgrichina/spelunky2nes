@@ -187,7 +187,10 @@ test('idol sale on smooth shop floor and delivery at exit',()=>{
     const sold=w.spawn('goldIdol',72,156);w.step();assert.ok(sold.dead);assert.equal(w.pendingMoney,5000);
     w=fresh();at(w,w.exit.x,w.exit.y);const idol=w.spawn('goldIdol',w.hero.x,w.hero.y,{held:true});w.held=idol;w.step();
     assert.equal(w.pendingMoney,5000);assert.equal(w.held,null);assert.equal(w.exited,false);
-    w.step(UP);assert.equal(w.exited,true);assert.equal(w.money,5000);assert.equal(w.pendingMoney,0);assert.equal(w.stats.idolsConverted,1);
+    w.step(UP);assert.equal(w.exited,true);assert.equal(w.money,5000);assert.equal(w.pendingMoney,0);assert.equal(w.stats.idolsConverted,1);assert.equal(w.xmoney,5000);
+    // UP already in the step of the sale: his money, but none of this level's (oPlayer1.gml 1042-1053, 2222, 2384)
+    w=fresh();at(w,w.exit.x,w.exit.y);w.held=w.spawn('goldIdol',w.hero.x,w.hero.y,{held:true});w.step(UP);
+    assert.equal(w.exited,true);assert.equal(w.money,5000);assert.equal(w.xmoney,0);assert.equal(w.stats.idolsConverted,1);
 });
 test('damsel enters door on contact and adds one life at transition',()=>{
     const w=fresh();at(w,w.exit.x,w.exit.y);const d=w.spawn('damsel',w.hero.x,w.hero.y,{held:true});w.held=d;

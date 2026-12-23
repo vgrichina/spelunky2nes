@@ -1,7 +1,7 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-rare.fth: what is seldom seen: pictures of the giant spider and the ghost, poofs, hearts, yells, the boulder's turning. In bank 28, behind the
-\ weapons. Its doors are RARE_LIST, RARE_SHOW and RARE_STEP; game-draw.fth draws what these keep at HEADS_F ff.
+\ weapons. Its doors are RARE_LIST, RARE_SHOW, RARE_STEP and IDOL_OUT; game-draw.fth draws what these keep at HEADS_F ff.
 HEX
 CODE RARE_LIST \ X = slot of a giant spider or a ghost: Y = the picture list, by objects/oGiantSpider.gml and oGhost.gml. X stays
   lda OTYPE,x
@@ -257,6 +257,23 @@ none: ldx XSAVE
   rts
 END-CODE
 DECIMAL
+CODE IDOL_OUT \ an idol that was sold in the step in which he leaves is no money of this level: oPlayer1.gml 1042-1053, before 2222
+again: lda IDOLOUT
+  beq none
+  sec
+  lda GAINED
+  sbc #<5000
+  sta GAINED
+  lda GAINED+1
+  sbc #>5000
+  sta GAINED+1
+  lda GAINED+2
+  sbc #0
+  sta GAINED+2
+  dec IDOLOUT
+  bpl again
+none: rts
+END-CODE
 : FLARES-OUT ( slot -- ) \ objects/oPlayer1.gml:920-941
   5 OLDNOISE C!
   3 BEGIN

@@ -868,6 +868,9 @@ CODE LEAVE-WITH \ through the exit: all money counts at once, and light things c
   sta IG_COLLECT_COUNTER
   sta CARRY
   jsr BAG_OUT
+  lda #$9C             \ IDOL_OUT
+  ldy #$E1
+  jsr IG_FAR
   lda H_HP             \ a heart for each damsel
   clc
   adc MRESCUED
@@ -922,8 +925,6 @@ CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP d
   lda H_DEAD
   bne no
   stx XSAVE
-  lda #8
-  sta GPX
   ldx #0
   lda HEND
   jsr EXIT_AXIS
@@ -955,6 +956,27 @@ CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP d
   sta HELD
   sta HELD+1
   inc MRESCUED
+  tya                  \ her picture is from before: again, in the same place of the list
+  tax
+  lda SHOWN
+  pha
+  jsr ONE_CREATURE
+  pla
+  tay
+  cmp SHOWN
+  sta SHOWN
+  beq not
+  lda 0,y
+  sta TEMP
+  stx GTMP
+find: dey
+  bmi not
+  lda 0,y
+  and #$7F
+  cmp GTMP
+  bne find
+  lda TEMP
+  sta 0,y
 not: ldx XSAVE
 no: rts
 END-CODE

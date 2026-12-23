@@ -354,7 +354,7 @@ function step(o,w){
         o.vx=slow(o.vx,F(0.1),128);
     }else if(o.type==='shopkeeper')shop(o,w,c);
     else if(o.type==='damsel'){
-        if(w.exit&&o.hp>0&&o.status!==2&&Math.abs(o.x-w.exit.x)<8&&Math.abs(o.y-w.exit.y)<8){
+        if(w.exit&&o.hp>0&&o.status!==2&&o.x>=w.exit.x-8&&o.x<w.exit.x+8&&o.y>=w.exit.y-8&&o.y<w.exit.y+8){
             w.rescueDamsel(o);return;
         }
         if(o.vy>F(2)&&o.status!==2){o.status=2;o.counter=120;}

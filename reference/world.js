@@ -692,9 +692,10 @@ function createWorld(level=1,seed=1,options={}){
             if(o.type==='giantTikiHead')spawn('boulder',o.x,o.y);
             else for(let i=0;i<6;i++){const vx=F(roll(4)-roll(4)),vy=F(-1-roll(3));if(freeSlot())spawn('spider',o.x,o.y,{vx,vy,active:true});}   // drawn in this step already
         }
+        world.idolOut=0;
         for(const o of objects.slice())if(o.type==='goldIdol'&&!o.dead&&o.held){
             if(!h.dead&&world.exit&&(h.x>>4)===(world.exit.x>>4)&&(h.y>>4)===(world.exit.y>>4)){   // collision_point of 16 x 16
-                collectMoney(o.worth||5000*(area+1),o.skull?'skulls':'idols');world.stats.idolsConverted++;remove(o);
+                world.idolOut=o.worth||5000*(area+1);collectMoney(world.idolOut,o.skull?'skulls':'idols');world.stats.idolsConverted++;remove(o);
             }
         }else if(o.type==='goldIdol'&&!o.dead&&!o.buried){
             const b=bounds(o),keeper=nearestKeeper(o);
@@ -1012,7 +1013,8 @@ function createWorld(level=1,seed=1,options={}){
                         world.carried=item.type;remove(item);
                     }else drop(0,0);
                 }
-                creditMoney(true);h.hp=Math.min(99,h.hp+world.rescued);
+                creditMoney(true);world.xmoney-=world.idolOut;   // with UP in the first step there the idol is money at once and does not count for the level: oPlayer1.gml 1042-1053, before 2222
+                h.hp=Math.min(99,h.hp+world.rescued);
                 if(world.thiefLevel>0)world.thiefLevel--;
                 h.x=world.exit.x;h.y=world.exit.y;world.exited=true;world.state=progressState();
             }

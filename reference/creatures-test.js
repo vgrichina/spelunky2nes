@@ -124,6 +124,12 @@ test('damsel pickup, throw, recover and rescue',()=>{
     d.x=w.exit.x;d.y=w.exit.y;d.vx=d.vy=0;d.status=2;d.counter=1;w.step();w.step();
     assert.equal(w.rescued,1);assert.equal(d.status,4);
     w.damage(d,1);assert.equal(d.hp,4);
+    // oDamsel.gml, collision_point: the exit's left and upper edge are in it, the right and the lower one are not
+    for(const [dx,dy,out] of [[-9,0,0],[-8,0,1],[7,0,1],[8,0,0],[0,-9,0],[0,-8,1],[0,7,1],[0,8,0]]){
+        const w=fresh(),x=w.exit.x+dx,y=w.exit.y+dy,d=w.spawn('damsel',x,y,{status:0});at(w,40,152);
+        require('./creatures').step(d,w);if(!out){assert.equal(d.x,x);assert.equal(d.y,y);}
+        assert.equal(w.rescued,out,`damsel at ${dx},${dy}`);
+    }
 });
 test('ghost timer, phasing, contact and immunity',()=>{
     const w=fresh(2);w.time=3600;w.step();assert.ok(w.ghostWarning);

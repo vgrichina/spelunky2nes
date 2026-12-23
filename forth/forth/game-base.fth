@@ -73,7 +73,6 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FBC CONSTANT SHOWNBOMBS
 7FBD CONSTANT SHOWNROPES
 7FBE CONSTANT SHOWNMONEY
-7FC1 CONSTANT HURRY
 7FC2 CONSTANT TSLOT    \ kinds on the line so far, 5 at most
 7FC3 CONSTANT TAT
 7FC5 CONSTANT TMONEY
@@ -91,6 +90,7 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FD9 CONSTANT LOADED    \ traps that can still fire, see NEW-ARROWS
 7FDA CONSTANT HELDWAS  \ slot of what he held a step ago
 7ACC CONSTANT MKFIRE   \ of mobs.fth, a byte for each shopkeeper; as MRESCUED, MEXITX
+7FC1 CONSTANT IDOLOUT   \ area + 1 in the step in which the idol is sold at the exit
 71F8 CONSTANT MRESCUED \ damsels at the exit
 71F9 CONSTANT MEXITX   \ the middle of the exit, and y
 7FDC CONSTANT LOOSE    \ push blocks: H_BLOCKCOUNT without the idol's boulder, whose 0 or 4 parts come last

@@ -8,6 +8,7 @@ HEX
 7DF9 CONSTANT KA_ROW
 7DFA CONSTANT KA_FALL       \ ALTARFALL: not 0 while it falls apart
 7D0F CONSTANT KA_DEFILED    \ DEFILED: altars destroyed so far
+7FC1 CONSTANT IDOLOUT       \ area + 1 in the step in which the idol is sold at the exit; LEAVES? clears it
 7AAC CONSTANT KA_EXIT       \ HEND: column, row of the exit
 \ --- our own ---
 7D00 CONSTANT KA_BODIES     \ four that lie on the altar: slot, steps left. Slot FF = free
@@ -465,7 +466,7 @@ DECIMAL
 : KA-MOVED ( slot -- slot ) 1 OVER OFRAME + C! ; \ its trigger is gone
 : KA-HELD ( slot -- ) \ in his hands
   DUP OFRAME + C@ 0= IF KA-MOVED 100 HEAD_TIME C! THEN
-  H_DEAD @ 0= H_X @ KA-CELL KA_EXIT C@ = AND H_Y @ KA-CELL KA_EXIT 1+ C@ = AND IF KA-PAID ELSE DROP THEN ;
+  H_DEAD @ 0= H_X @ KA-CELL KA_EXIT C@ = AND H_Y @ KA-CELL KA_EXIT 1+ C@ = AND IF KA-PAID IG_AREA C@ 1+ IDOLOUT C! ELSE DROP THEN ;
 : KA-IDOLS
   KA-IDOL DUP -1 = IF DROP EXIT THEN
   DUP IG_HELD @ = IF KA-HELD EXIT THEN

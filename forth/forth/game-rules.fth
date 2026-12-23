@@ -221,7 +221,7 @@ CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero 
   sta GX,x
   clc                  \ 0 <= hero + 8 - middle < 16
   lda H_X,x
-  adc GPX
+  adc #8
   sta TEMP
   lda H_X+1,x
   adc #0
@@ -256,14 +256,10 @@ CODE LEAVES? ( -- f ) \ UP while he stands in front of the exit; he then is in i
   bcs no
   stx XSAVE
   ldx #0
-  lda #8
-  sta GPX
   lda HEND
   jsr EXIT_AXIS
   bcc no2
   ldx #2
-  lda #8
-  sta GPX
   lda HEND+1
   jsr EXIT_AXIS
   bcc no2
@@ -283,6 +279,8 @@ l: lda GX,x
   sta MODETIME
   rts
 no2: ldx XSAVE
-no: rts
+no: lda #0
+  sta IDOLOUT
+  rts
 END-CODE
 DECIMAL
