@@ -4,11 +4,11 @@
 // Levels 5-16 in the game's ROM. For forth/game.sh and forth/game-areas.sh.
 //   game-areas.js bank GAME TITLE OUT        OUT/area-bank-data.fth, OUT/area-window.fth: for forth/forth/game-area-bank.fth, with the words of the finished game
 //   game-areas.js join GAME TITLE OUT GEN    TITLE/title.nes with the areas' banks -> OUT/areas.nes. GEN = build/gen-areas/gen-areas.bin
-// What differs between the areas for the game's code lies in a block at D800 of each data bank; its first part is copied into RAM at 6710.
-// This is RAM of the rooms between the levels too, so the block is loaded again after them: USE-AREA of forth/forth/game-area.fth.
+// What differs between the areas for the game's code lies in a block at D800 of each data bank; its first part is copied into RAM at 0100,
+// the deep end of the return stack: game.js and game-areas.js fail if that comes below 0170. USE-AREA of forth/forth/game-area.fth loads it anew for each level.
 const fs = require('fs'), path = require('path');
 const AREAS = ['mines', 'jungle', 'ice', 'temple', 'olmec'], K8 = 0x2000, K4 = 0x1000;
-const TABLES = 0x6710, BLOCK = 0xD800, CODE = 0xD880, SONGS = ['lush', 'ice', 'temple', 'boss'], SONG = 56, GEN = 32;
+const TABLES = 0x100, BLOCK = 0xD800, CODE = 0xD880, SONGS = ['lush', 'ice', 'temple', 'boss'], SONG = 56, GEN = 32;
 const kinds = () => require('./kinds').romKinds().kinds;
 // [name, bytes, value for an area's looks]; the names are used by the game's Forth files as places in RAM
 const cave = n => Array.from({ length: 16 }, (_, i) => n[`bgCave_${i & 3}_${i >> 2}`] ?? fail('bgCave ' + i));
@@ -25,7 +25,7 @@ const FIELDS = [
   ['L_GOLD', () => 4, (n, a) => [['sBrickGold', 'sBrickGold'], ['sLushGold', 'sTempleGold'], ['sDarkGold', 'sDarkGold'], ['sTempleGold', 'sLushGold'], ['sTempleGold', 'sTempleGold']][a].flatMap(p => pair(n, p))],   // small and big, twice
 ];
 function fail(s) { throw Error('game-areas: ' + s); }
-function places() { let at = TABLES; const all = {}; for (const [n, size] of FIELDS) { all[n] = at; at += size(); } if (at > 0x6780) fail('the tables are too long'); return { all, size: at - TABLES }; }
+function places() { let at = TABLES; const all = {}; for (const [n, size] of FIELDS) { all[n] = at; at += size(); } if (at > 0x170) fail('the tables are too long'); return { all, size: at - TABLES }; }
 // for out/game-data.fth, in place of numbers: HEX and DECIMAL as there
 const constants = () => Object.entries(places().all).filter(([n]) => n !== 'IG_KIND_FLAGS').map(([n, a]) => `${a} CONSTANT ${n}`);
 const looksOf = (game, a) => JSON.parse(fs.readFileSync(a ? `build/art/${AREAS[a]}/looks.json` : path.join(game, 'art/looks.json')));

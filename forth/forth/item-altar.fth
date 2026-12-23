@@ -21,6 +21,7 @@ HEX
 7FFD CONSTANT KALI_DARK     \ 1: the level is dark; + 80: the spiders come in the next step
 7DFF CONSTANT BL_SP
 7FDE CONSTANT BL_BACK      \ scratch, 2 bytes
+6810 CONSTANT BL_KEPT      \ 60 bytes, for the time of one call of ALTAR_BREAK or ALTAR_DROP. On the stack they made it far deeper than all else
 CODE KA_PUSH \ A, Y = low and high byte
   dex
   dex
@@ -530,27 +531,19 @@ CODE BL-MOVE ( -- f ) \ has it moved, or broken something
   jmp KA_PUSH
 END-CODE
 CODE BL_AWAY \ the numbers of the boulder's code
-  pla
-  sta BL_BACK
-  pla
-  sta BL_BACK+1
   ldx #$3B
 l: lda 0,x
-  pha
+  sta BL_KEPT,x
   dex
   bpl l
   ldx BL_SP
   lda #0
   sta IG_AGE_PHASE
-  lda BL_BACK+1
-  pha
-  lda BL_BACK
-  pha
   rts
 END-CODE
 CODE BL_HOME \ jump
   ldx #0
-l: pla
+l: lda BL_KEPT,x
   sta 0,x
   inx
   cpx #$3C

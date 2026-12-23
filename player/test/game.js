@@ -361,8 +361,9 @@ const FIELDS = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_
 
 // --- the ROM ---
 const SPY = (process.env.SPY ?? '').split(',').filter(Boolean).map(a => parseInt(a, 16));   // addresses: who wrote there last
-const result = { scenes: {}, behind: 0, texts: {}, full: 0, packed: 0, looked: 0, outside: 0, selects: 0, held: 0, runs: 0, runBombs: 0, unmade: 0, calmSteps: 0, fuseSteps: 0, blastSteps: 0, lateCalm: 0, lateFuse: 0, lateBlast: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
-const MOST = ['lateMost', 'queue', 'together', 'mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint8Array(61440);
+const result = { stack: 0, kept: 0, scenes: {}, behind: 0, texts: {}, full: 0, packed: 0, looked: 0, outside: 0, selects: 0, held: 0, runs: 0, runBombs: 0, unmade: 0, calmSteps: 0, fuseSteps: 0, blastSteps: 0, lateCalm: 0, lateFuse: 0, lateBlast: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
+const LOW = 0x100, AREA_TABLES = { size: parseInt(/^(.{4}) A_COPIED$/m.exec(fs.readFileSync(path.join(__dirname, '../../build/areas/game/area-bank.sym'), 'latin1'))[1], 16) };
+const MOST = ['stack', 'lateMost', 'queue', 'together', 'mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint8Array(61440);
 function same(nes, what) {
   for (let i = 0; i < 61440; i++) if (want[i] !== nes.screen[i]) {
     for (const [n, px] of [['want', want], ['got', nes.screen]]) {
@@ -412,12 +413,19 @@ function machine() {
     'MAKE-LEVEL'() { s.begin = nes.cycles; stepStart = 0; },
     MORE() { s.made(); },
     BETWEEN() { s.made(); },
-    VIEW() { s.made(); if (LOAD) nes.prgRam.set([0, 0], LOAD_AT - 0x6000); },
+    VIEW() { s.tables = null; s.made(); if (LOAD) nes.prgRam.set([0, 0], LOAD_AT - 0x6000); },
     'LIGHT-STEP'() {
       const n = s.byte('GIVEN'); result.pieces[n] = (result.pieces[n] ?? 0) + 1;
       if (LOAD) nes.prgRam.set(LOAD === 'light' ? [0, n] : [chance(), chance()], LOAD_AT - 0x6000);
     },
-    'START-CELL'() { s.fresh = nes.prgRam.slice(0, 0x2000); },
+    'START-CELL'() {
+      s.fresh = nes.prgRam.slice(0, 0x2000);
+      s.tables = nes.ram.slice(LOW, LOW + AREA_TABLES.size); const from = at(0xD800, s.byte('DATA_BANK') & 127);      // the tables of the area are written anew for each level
+      assert.deepEqual(s.tables, new Uint8Array(rom.subarray(from, from + AREA_TABLES.size)), 'the tables of the area at a level\'s start');
+    },
+    // the boulder's code calls the altar's, which keeps page 0 at 6810 for that time: in PRG-RAM bank 0, untouched, and never twice at once
+    BL_AWAY() { assert(!s.keeps, 'a second altar inside the first'); s.keeps = nes.ram.slice(0, 60); result.kept++; },
+    BL_HOME() { assert(s.keeps, 'nothing was kept'); assert.deepEqual(nes.prgRam.slice(0x810, 0x810 + 60), s.keeps, 'what was kept for the boulder'); s.keeps = null; },
     REMEMBER() { s.before?.(); },
     SEND_STAGE() { if (stepStart) result.first = Math.max(result.first, nes.cycles - stepStart); },
     SEND_COMMIT() { if (stepStart) result.whole = Math.max(result.whole, nes.cycles - stepStart); s.sent?.(); },
@@ -454,8 +462,17 @@ function machine() {
     if (r & 2) { play.w.ropes = (r >>> 9) % 12; s.poke('ROPES', play.w.ropes); s.poke('IG_ROPES', play.w.ropes); }
     if (r & 4) { const v = (r >>> 7) % [100, 5000, 900000][n % 3]; put3(s, 'MONEY', v); s.set('IG_MONEY', v & 65535); s.set('IG_MONEY_HI', v >> 16); play.w.money = v; }
   };
+  // Page 1: the area's tables at 0100, nothing from there to 016F, above it the return stack. Marks tell how deep that ever went
+  let begun = 0;
+  s.page1 = () => {
+    if (++begun < 6) return; if (begun === 6) { assert((nes.state.sp ?? 0) > 0xC8, 'the stack is short at the start'); return void nes.ram.fill(0xA5, LOW + AREA_TABLES.size, 0x1C0); }
+    let i = LOW + AREA_TABLES.size; while (i < 0x1C0 && nes.ram[i] === 0xA5) i++;
+    assert(i >= 0x170, `the return stack or something else wrote to 0${i.toString(16)}`); result.stack = Math.max(result.stack, 0x200 - i);
+    if (s.word('WISH')) s.tables = null;                                   // the level is over, the next one or another room loads its own
+    if (s.tables && !s.word('LOADING')) assert.deepEqual(nes.ram.slice(LOW, LOW + AREA_TABLES.size), s.tables, 'something wrote into the tables of the area');
+  };
   s.frame = () => {
-    const t = s.ticks, from = s.vblank; nes.frame();
+    const t = s.ticks, from = s.vblank; nes.frame(); s.page1();
     if (s.ticks === t) { result.lost++; result.silent[`loading ${s.word('LOADING')}, mask ${s.word('LOADMASK')}, wish ${s.word('WISH')}, level ${s.byte('HLEVEL')}, steps ${result.steps}, pc ${(nes.state?.pc ?? nes.pc)?.toString(16)}, interrupts ${s.vblank === from ? 0 : 1}, cycles since ${nes.cycles - s.vblank}`] = 1; }
   };
   return s;
@@ -1124,7 +1141,7 @@ else if (process.send) {
       console.log(`${good ? 'ok  ' : 'FAIL'} ${all.levels} levels (${all.dark} dark), ${all.steps} steps equal to the reference, ${all.pictures} pictures equal, ${all.moving} of them scrolling, ${all.blocks} with moving blocks (${((Date.now() - t) / 1000).toFixed(0)} s)`);
       console.log(`     steps in each state ${JSON.stringify(all.states)}; put to ${all.places} places; ${all.exits} exits, ${all.deaths} deaths (${all.spiked} on spikes, ${all.crushed} inside a wall), blocks pushed in ${all.pushed} and falling in ${all.fell} steps, ${all.webs} webs broken, ${all.altars} halves of altars fallen; ${all.screens} still screens; ${all.starts} starts with the same RAM give different caves`);
       console.log(`     creatures: ${all.values} values equal, ${all.awake} steps of awake ones, ${all.crowd} at once at most; hero hurt ${all.hurt} times, ${all.killed} creatures killed; ${all.crowded} pictures with more than 8 sprites on a line, ${all.leftOut} sprites left out for want of a window, ${all.full} pictures with more than 64 pieces, ${all.packed} levels left early as more than 16 things had been made there`);
-      console.log(`     things: ${all.things} steps of them, ${all.rests} as part of the background; picked up ${all.picked} times, taken to the next level ${all.carried} times, ${all.jars} jars broken`);
+      console.log(`     things: ${all.things} steps of them, ${all.rests} as part of the background; picked up ${all.picked} times, taken to the next level ${all.carried} times, ${all.jars} jars broken; return stack down to 0${(0x200 - all.stack).toString(16)} (limit 0170); the boulder at an altar ${all.kept} times`);
       console.log(`     effects played ${JSON.stringify(all.effects)}; pictures not compared as the queue of cells was not empty: ${all.skipped}`);
       console.log(`     late pictures in play ${all.lateInPlay}, 1 in ${(all.steps / all.lateInPlay).toFixed(0)} steps, at most ${all.lateMost} in a step (limit 3); of ${sums.levels} levels with this ROM: ${Object.entries(LIMITS).map(([k, n]) => `${{ Calm: 'without a bomb', Fuse: 'while a bomb burns', Blast: 'in an explosion' }[k]} ${sums['late' + k]} in ${sums[k + 'Steps']} steps (limit 1 in ${n}${slow.includes(k) ? ', MISSED' : ''})`).join(', ')}${judged ? '' : ', not judged below 20 levels'}; in the 12 steps after he was put somewhere ${all.late - all.lateInPlay}, 1 in ${(all.steps / (all.late - all.lateInPlay)).toFixed(0)} of all steps (limit 40); frames without a sound tick ${all.lost}${all.lost ? ' ' + Object.keys(all.silent).join('; ') : ''}; multiplier used inside the NMI ${all.stolen}; longest generation ${(all.spent / 1789.773).toFixed(0)} ms`);
       console.log(`     dearest step: first half ready after ${Math.round(all.first)} of 29,780 cycles, all of it after ${Math.round(all.whole)} of 56,200 (two pictures, less the lines under the picture); the creatures' part of a step ${Math.round(all.mobs)} at most`);

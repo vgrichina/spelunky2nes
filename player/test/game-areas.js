@@ -81,7 +81,7 @@ put('    let g = generate(seed, level, state);\n    // a bomb', `    if (process
       result.special[flag + (n < 3000 ? '' : ' not found')] = 1;
     }
     let g = generate(seed, level, state);\n    // a bomb`);
-put('const result = { scenes: {}', 'const result = { special: {}, each: {}, scenes: {}');
+put('const result = { stack: 0, kept: 0, scenes: {}', 'const result = { stack: 0, kept: 0, special: {}, each: {}, scenes: {}');
 // FAULT=name: a fault is planted in the ROM, and the test must fail
 const FAULTS = {
   edges: rom => { for (const b of [72, 73, 74]) rom.fill(255, 16 + b * 0x2000 + 0x1800 + 82, 16 + b * 0x2000 + 0x1800 + 86); },

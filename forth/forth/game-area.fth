@@ -41,7 +41,7 @@ CODE AREA-BANK ( n -- )
 banks: .byte $82 $C8 $C9 $CA $CB
 END-CODE
 : AREA-WORK ( n -- ) ['] TITLE_DOOR DATA_BANK C@ WITH-BANK ; \ 0 the tables, 1 things that lie still, 2 windows of the sprites, 3 the level's height
-: USE-AREA ( n -- ) AREA-BANK 0 AREA-WORK ; \ again after all that uses 6710-676F: the rooms between the levels, and the generators
+: USE-AREA ( n -- ) AREA-BANK 0 AREA-WORK ; \ the tables at 0100-016F, for each level anew
 : USE-LEVEL  AREA USE-AREA ;
 CODE MINES-FLAGS
   lda #0
