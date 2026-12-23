@@ -192,7 +192,7 @@ out: lda MONEY
 END-CODE
 CODE TALK_BEGIN \ ten steps after a level has begun; after the dark another 210 later
   lda LTIME+1
-  bne out
+  bne late
   ldy LTIME
   lda HFLAGS
   cpy #10
@@ -202,6 +202,16 @@ CODE TALK_BEGIN \ ten steps after a level has begun; after the dark another 210 
   lsr a
   bcs second
 out: rts
+late: cmp #$0E         \ two minutes: 3601 steps
+  bne out
+  lda LTIME
+  cmp #$11
+  bne out
+  lda HLEVEL
+  cmp #2
+  bcc out
+  ldy #SAY_GHOST
+  bne say
 first: lsr a
   ldy #SAY_DARK
   bcs say

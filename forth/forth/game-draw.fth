@@ -352,7 +352,25 @@ n2: cmp #3
   tay
   lda TELEPORTER_FRAMES,y
   jmp PUT_SLOT
-n3: cmp #4
+n3: cmp #7
+  bne n4
+  lda #20              \ a flare: image_speed 0.3 of two pictures
+  jsr MOVING
+  sta GTMP
+  asl a
+  adc GTMP
+  ldy #0
+tens: cmp #10
+  bcc odd
+  sbc #10
+  iny
+  bne tens
+odd: tya
+  and #1
+  clc
+  adc #F_FLARE
+  jmp PUT_SLOT
+n4: cmp #4
   bne sides
   lda OFRAME,x
   beq plain
@@ -515,6 +533,249 @@ l: dey
   jmp PUT_BEAST
 none: rts
 END-CODE
+CODE SECOND_FRAMES \ those of the boulder, the heads, dollars, poofs. Keeps X, Y
+  lda #FRAMES_1+1
+  cmp MAPPER_BANK
+  beq there
+  sta MAPPER_BANK
+  sta $5116
+there: rts
+END-CODE
+CODE PUT_PLACE \ A = frame; SPRX, SPRY = its SPRX in the level. Carry set when OAM is full
+  pha
+  lda SPRX
+  sec
+  sbc CAMX
+  sta SPRX
+  lda SPRX+1
+  sbc CAMX+1
+  sta SPRX+1
+  lda SPRY
+  sec
+  sbc BASEY
+  sta SPRY
+  lda SPRY+1
+  sbc BASEY+1
+  sta SPRY+1
+  pla
+  jmp DRAW_FRAME
+END-CODE
+CODE PUT_EFFECTS \ the boulder, then poofs, hearts, yells of game-rare.fth. Carry set when OAM is full
+  lda BL_ON
+  bne boulder
+  lda EFF_T
+  ora EFF_T+1
+  ora EFF_T+2
+  ora EFF_T+3
+  bne some
+  clc
+  rts
+\ SPRX+2 is SPRY
+boulder: jsr SECOND_FRAMES
+  ldx #3
+b: lda BL_STATE,x
+  sta SPRX,x
+  dex
+  bpl b
+  lda BL_STATE+5       \ rolling to the left it turns the other way
+  asl a
+  lda BOULDERAT+1
+  bcc right
+  eor #3
+right: clc
+  adc #F_BOULDER
+  jsr at
+  bcs out
+  lda HEADS_F
+  beq some
+  lda #F_HOLE          \ the idol's head has become it
+  sta HEADS_F
+some: jsr SECOND_FRAMES
+  lda #0
+  sta GI
+one: ldx GI
+  ldy EFF_T,x
+  beq next
+  lda EFF_XL,x         \ kept 8 too far to the right: see RARE_SHOW
+  sec
+  sbc #8
+  sta SPRX
+  lda EFF_XH,x
+  sbc #0
+  sta SPRX+1
+  lda EFF_YL,x
+  sta SPRX+2
+  lda EFF_YH,x
+  sta SPRX+3
+  lda EFF_A,x
+  cpy #4
+  beq heart
+  bcs yell
+  tax
+  lda poofs,x
+  cpy #2
+  bcc puff
+  beq west
+  jsr east
+  jmp puff
+west: jsr back
+puff: ldx GI
+  ldy EFF_A,x
+  lda poofs,y
+  clc
+  adc #F_POOF
+  bne put
+heart: jsr up
+  lda EFF_A,x
+  and #1
+  clc
+  adc #F_HEART
+  bne put
+yell: ldy #0
+ten: cmp #10
+  bcc tens
+  sbc #10
+  iny
+  bne ten
+tens: tya
+  jsr up
+  lda #F_YELL
+put: jsr at
+  bcs out
+next: inc GI
+  lda GI
+  cmp #4
+  bne one
+  clc
+out: rts
+east: clc
+  adc SPRX
+  sta SPRX
+  bcc e
+  inc SPRX+1
+e: rts
+back: eor #$FF
+  sec
+  adc SPRX
+  sta SPRX
+  bcs e
+  dec SPRX+1
+  rts
+up: eor #$FF
+  sec
+  adc SPRX+2
+  sta SPRX+2
+  bcs e
+  dec SPRX+3
+  rts
+at: pha
+  lda #0
+  sta FACING
+  pla
+  jmp PUT_PLACE
+poofs: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 5
+END-CODE
+CODE PUT_DOLLAR \ X = slot: over what has a price. Carry set when OAM is full
+  lda OTYPE,x
+  cmp #T_DAMSEL
+  bne goods
+  lda IG_LADY
+  bne show
+  lda LOADING          \ the first picture: she is made in the first step, with this mark
+  beq no
+  lda OEXTRA,x
+  cmp #1
+  beq show
+  bne no
+goods: cmp #IT_PASTE
+  bcc no
+  cmp #IT_PARAPICKUP+1
+  bcs no
+  ldy OANIM,x          \ 1 a price, 2 a prize with a price
+  beq no
+  cpy #3
+  bcs no
+show: jsr SECOND_FRAMES
+  lda #0
+  sta GPX
+  sta FACING
+  jsr AT_SLOT
+  lda SPRY
+  sec
+  sbc #12
+  sta SPRY
+  bcs in
+  dec SPRY+1
+in: lda DOLLARTIME
+  ldy #F_DOLLAR
+  cmp #6
+  bcc have
+  iny
+  cmp #8
+  bcc have
+  iny
+have: tya
+  jmp DRAW_FRAME
+no: clc
+  rts
+END-CODE
+CODE PUT_LAST \ behind all else: dollars, then the heads
+  lda IG_SHOP
+  bmi heads
+  ldx HELD
+  lda HELD+1
+  bne list
+  jsr PUT_DOLLAR
+  bcs out
+list: lda #0
+  sta GI
+l: ldy GI
+  cpy SHOWN
+  bcs heads
+  lda 0,y
+  and #63
+  tax
+  cpx HELD
+  bne loose
+  lda HELD+1
+  beq next
+loose: jsr PUT_DOLLAR
+  bcs out
+next: inc GI
+  bne l
+heads: lda #1
+  sta GI
+h: ldx GI
+  lda HEADS_F,x
+  beq n
+  jsr SECOND_FRAMES
+  lda #0
+  sta FACING
+  sta SPRX+1
+  sta SPRY+1
+  lda HEADS_C,x
+  .rep 4
+  asl a
+  rol SPRX+1
+  .end
+  sta SPRX
+  lda HEADS_R,x
+  .rep 4
+  asl a
+  rol SPRY+1
+  .end
+  cpx #1
+  bcs kali
+  adc #12              \ the idol's hangs lower
+kali: sta SPRY
+  lda HEADS_F,x
+  jsr PUT_PLACE
+  bcs out
+n: dec GI
+  bpl h
+  clc
+out: rts
+END-CODE
 CODE DRAW-SPRITES
   stx XSAVE
   lda #0
@@ -572,7 +833,10 @@ loop: ldy GI
   bcs full
 next: inc GI
   bne loop
-creatures: lda BOOMS   \ explosions first, ropes last
+creatures: jsr PUT_EFFECTS
+  bcs far
+  jsr FIRST_FRAMES
+  lda BOOMS   \ explosions first, ropes last
   beq others
   lda #0
   sta GI
@@ -642,7 +906,9 @@ thing: jsr PUT_ITEM
   bcs full
 drawn: inc GI
   bne mob
-end: ldx OAMNEXT
+end: jsr PUT_LAST
+  bcs full
+  ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
   and #$1F
   beq many

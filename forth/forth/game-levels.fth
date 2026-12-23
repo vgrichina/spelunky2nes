@@ -279,6 +279,45 @@ one: lda HSTART,y
   sta 0,x
   rts
 END-CODE
+CODE FIND-HEADS \ the idol's and Kali's, which are too big for the background; hers is one of three
+  stx GSAVE
+  lda #<THINGS
+  sta DEST
+  lda #>THINGS
+  sta DEST+1
+l: ldy #0
+  lda (DEST),y
+  beq end
+  ldx #0
+  cmp #T_TIKIHEAD
+  bne kali
+  lda #F_TIKI
+  bne put
+kali: cmp #T_KALIHEAD
+  bne next
+  inx
+  lda HEAD
+three: sec
+  sbc #3
+  bcs three
+  adc #F_KALI+3
+put: sta HEADS_F,x
+  iny
+  lda (DEST),y
+  sta HEADS_C,x
+  iny
+  lda (DEST),y
+  sta HEADS_R,x
+next: clc
+  lda DEST
+  adc #4
+  sta DEST
+  bcc l
+  inc DEST+1
+  bne l
+end: ldx GSAVE
+  rts
+END-CODE
 CODE NEW-LEVEL
   ldy #23              \ GAINED, LTIME, KILLS, LOOT
   lda #0
@@ -289,7 +328,7 @@ l: sta GAINED,y
   sty BLINK
   sty TSHOWN
   tya
-  ldy #18
+  ldy #$33             \ and all behind it to EFF_YH
 x: sta XCOUNTS,y
   dey
   bpl x
@@ -322,12 +361,12 @@ END-CODE
   CURTAIN
   SIZES RESTING  ['] SETUP WITH-LEVEL SPRITE-WINDOW-ON NMI-ON  SIZES
   H_GEAR_LO @ START-CELL HERO-INIT  H_GEAR_LO !  LIFE C@ H_HP !  BLOCKS-START ALTAR-START
-  POOL-INIT MOBS-INIT HERO-GEAR-SYNC  POOL-INIT 0 68D8 C! \ away with the giant spider, it has no pictures yet; 68D8 = MCOUNT of mobs.fth
+  POOL-INIT MOBS-INIT HERO-GEAR-SYNC
   BLOCKS-REBUILD KNOWN-ONLY TRAPS-INIT \ THROTTLE_ENABLED stays 0: with 1, those far away would skip steps after a late one
   0 IN C! CAMERA  TARGETX @ CAMX !  TARGETY @ CAMY !
-  ['] WAKE-OBJECTS WITH-LEVEL IG-INIT SHOP-IN BAG-IN SETTLE CARRY-IN
+  ['] WAKE-OBJECTS WITH-LEVEL IG-INIT  HFLAGS C@ 1 AND KALI_DARK C!  SHOP-IN BAG-IN SETTLE CARRY-IN
   STATUS WAIT-TICK ['] INIT_SCREEN WITH-LEVEL  REMEMBER ANIMATE
-  SHOW-CREATURES  NEW-LEVEL  DRAW-SPRITES
+  SHOW-CREATURES  NEW-LEVEL  FIND-HEADS  DRAW-SPRITES
   PADS PADS-CONSUME PAD C@ IN C!
   WAIT-TICK  SEND  0 LOADING !  WAIT-READY  1 ATOMIC !  COLD_BANK MOBS_HOME C! ;
 

@@ -87,7 +87,7 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FD8 CONSTANT FLIES    \ the thing that moves is fast enough to hurt a creature
 7FD9 CONSTANT LOADED    \ traps that can still fire, see NEW-ARROWS
 7FDA CONSTANT HELDWAS  \ slot of what he held a step ago
-7203 CONSTANT MKFIRE   \ of mobs.fth, as MRESCUED, MEXITX
+7ACC CONSTANT MKFIRE   \ of mobs.fth, a byte for each shopkeeper; as MRESCUED, MEXITX
 71F8 CONSTANT MRESCUED \ damsels at the exit
 71F9 CONSTANT MEXITX   \ the middle of the exit, and y
 7FDC CONSTANT LOOSE    \ push blocks: H_BLOCKCOUNT without the idol's boulder, whose 0 or 4 parts come last
@@ -137,6 +137,18 @@ END-CODE
 D7 CONSTANT TITLE_BANK \ 87, see title.fth
 7E00 CONSTANT TUNNELS  \ the tunnels that are paid for: 1 the first, 2 also the second, 3 all. 3 bytes more: what he got for the next one, see between.fth
 7E10 CONSTANT XCOUNTS  \ of this level, 19: scarabs, idols, skulls and the killed of the later areas, order in forth/tools/between-pack.js
+7E23 CONSTANT HEADS_F  \ pictures of the idol's head and of Kali's, 0 = none in this level; their columns, rows, 2 bytes each
+7E25 CONSTANT HEADS_C
+7E27 CONSTANT HEADS_R
+7E29 CONSTANT BOULDERAT \ the boulder's picture, 8.8
+7E2B CONSTANT DOLLARTIME \ 0-9, for the dollars at what has a price
+7E2C CONSTANT EFF_T    \ four small pictures, see game-rare.fth: kind, 0 = none; their steps; places
+7E30 CONSTANT EFF_A
+7E34 CONSTANT EFF_XL
+7E38 CONSTANT EFF_XH
+7E3C CONSTANT EFF_YL
+7E40 CONSTANT EFF_YH
+7E44 CONSTANT ROCKWAS   \ BL_ON a step ago
 D0 CONSTANT BETWEEN_BANK \ 80, see between.fth
 CODE TITLE_DOOR
   jmp $DFFD

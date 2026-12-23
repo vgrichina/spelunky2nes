@@ -20,16 +20,24 @@ loose: pla
   lda #0
   sta OANIM,x
   cpy #25              \ those that keep the slot when they die are counted elsewhere
+  bcc small
+  cpy #64              \ the giant spider
+  bcc full
+  cpy #70
   bcs full
-  lda OFL,x            \ the items' code has its own use for this field
+small: lda OFL,x            \ the items' code has its own use for this field
   and #16
   bne full
-  lda kind-1,y
+  cpy #64
+  bcc known
+  ldy #5
+  bne loot
+known: lda kind-1,y
   bmi full
   tay
-  cpy #3               \ its skull: if the whip did it, the items' code moves it in this very step
+  cpy #3               \ its skull, or what a giant spider leaves: if the whip did it, the items' code moves it in this very step
   bne add
-  inc ITEM_EPOCH
+loot: inc ITEM_EPOCH
 add: clc
   lda KILLS,y
   adc #1
@@ -54,11 +62,14 @@ END-CODE
 CODE MADE \ X = slot of a snake or a spider that came out of a jar, FF if there was no room: a mark as in WOKEN
   cpx #$FF
   beq no
-  lda #$86
+  lda #$81
   ldy OTYPE,x
   cpy #T_SNAKE
-  bne s
-  lda #$81
+  beq s
+  lda #$C7
+  cpy #$E3            \ a ghost
+  beq s
+  lda #$86
 s: sta OANIM,x
   lda #0               \ CWAIT of game-mobs.fth
   sta OTIMERH,x

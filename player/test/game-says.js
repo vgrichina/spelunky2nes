@@ -16,6 +16,7 @@ function create(play) { // step(said): once in each step that is not paused; the
     if (t.time && !--t.time) { t.id = 0; t.up = false; }
     if (time === 10 && play.dark) say(ID.dark);
     if (time === (play.dark ? 220 : 10) && (play.pit || play.altar)) say(play.pit ? ID.pit : ID.altar);
+    if (time === 3601 && play.level > 1) say(ID.ghost);
     const got = (n, bought = wares) => { say(ID['got ' + n]); if (bought) t.time = 80; }, fresh = now.gear.find(n => !old.gear.includes(n));
     if (now.bombs - old.bombs === 3) got('bombs3'); else if (now.bombs - old.bombs === 12) got('bombs12'); else if (now.ropes - old.ropes === 3) got('ropes3');
     else if (fresh) got(fresh);
@@ -28,6 +29,7 @@ function create(play) { // step(said): once in each step that is not paused; the
     const room = ((w.hero.x - 16) / 160 | 0) + 4 * ((w.hero.y - 16) / 128 | 0);
     if (!welcomed && !w.thiefLevel && !w.murderer && room === play.shop.room && keeper()?.status === 0) { welcomed = true; say(ID.welcomeGeneral + play.shop.type - 1, play.shop.type === 6 ? bet : play.shop.type === 7 ? kiss : 0); }
   };
+  t.has = () => { if (was) was.gear = GEAR.filter(n => w.equipment[n]); };   // given by the test: nothing to say
   t.now = () => t.up ? { id: t.id, n: t.n } : null;
   return t;
 }

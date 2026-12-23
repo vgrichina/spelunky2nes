@@ -11,10 +11,59 @@ const fs = require('fs'), path = require('path');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
+if (first === '--traps') { // the boulder sets off arrow traps: objects/oArrowTrapTest.gml, collision with oBoulder. Before the creatures' banks are made
+  const at = (n, i = 0) => '$' + (0x7FF4 + n + i).toString(16).toUpperCase();   // BL_STATE in item-altar.fth: x, y, speed x, y; BL_ON is $7FFF
+  fs.writeFileSync(second, swap(fs.readFileSync(second, 'latin1'), 'slots: ldx #63\n', `slots: lda $7FFF
+  beq rest
+  lda ${at(4)}
+  ora ${at(5)}
+  ora ${at(6)}
+  ora ${at(7)}
+  beq rest
+  lda #27
+  sta TBW
+  lda ${at(0)}
+  clc
+  adc #13
+  sta TB
+  lda ${at(1)}
+  adc #0
+  sta TB+1
+  lda ${at(2)}
+  sec
+  sbc #16
+  sta TU
+  lda ${at(3)}
+  sbc #0
+  tay
+  lda TU
+  .rep 4
+  lsr a
+  .end
+  ora MSIXTEEN,y
+  sta TR0
+  lda ${at(2)}
+  clc
+  adc #15
+  sta TU
+  lda ${at(3)}
+  adc #0
+  tay
+  lda TU
+  .rep 4
+  lsr a
+  .end
+  ora MSIXTEEN,y
+  sta TR1
+  jsr TTEST
+rest: ldx #63
+`), 'latin1');
+  return;
+}
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const banks = [['2', 18, [[0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
-    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE2, 'SHOP_SKIP_DEBRIS'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []], ['11', 7, []]];
+    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE5, 'FLARES-OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE2, 'SHOP_SKIP_DEBRIS'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []], ['11', 7, []]];
   const said = [];
   fs.renameSync(path.join(out, 'game.bank8'), path.join(out, 'draw-5.bin')); said.push(`bank 5: ${fs.statSync(path.join(out, 'draw-5.bin')).size} of 3328`);
   for (const [n, bank, doors] of banks) {
@@ -43,7 +92,7 @@ fs.mkdirSync(dir, { recursive: true });
 // --- the parts of the items' sources ---
 const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();
 const looks = JSON.parse(fs.readFileSync(path.join(out, 'art/looks.json'), 'utf8')), name = (p, n) => `${p}_${n.toUpperCase()}`;
-const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4 };
+const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6 };
 write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${v} CONSTANT ${name('IT', n)}`), ...Object.entries(KIND).map(([n, v]) => `${v} CONSTANT ${name('IK', n)}`),
   `${things.length} CONSTANT IT_THING_COUNT`, `${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK`, `${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK`,
   ...Object.entries(RUNTIME).map(([n, v]) => `${v} CONSTANT IT_${n}`),
@@ -77,9 +126,16 @@ hook('item-rules.fth', ['  inc IG_COUNT\n  lda OFL,x\n  ora #16\n', '  inc IG_CO
 }
 hook('mobs-items.fth', ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
 hook('item-shop.fth', ['done: inx\n  inx\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', 'done: inx\n  inx\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
-hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH']);   // machine code calls it
+hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
+  ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
 hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n']);
-hook('item-altar.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['DUP ITEM-GAME-DETACH KA-OUT', 'DUP ITEM_GAME_DETACH KA-OUT']);
+hook('item-altar.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['DUP ITEM-GAME-DETACH KA-OUT', 'DUP ITEM_GAME_DETACH KA-OUT'],
+  // sounds, the hole that Kali's head leaves, the ghost, the key at the locked chest, idols for the count
+  ['  R> IF KA-SPIDERS THEN', '  R> IF KA-SPIDERS HEADS_F 1+ C@ IF F_HOLE HEADS_F 1+ C! 33 OLDNOISE C! THEN THEN'], ['0= IF BL-MAKE BLOCKS-REBUILD', '0= IF BL-MAKE 0 BOULDERAT ! 33 OLDNOISE C! BLOCKS-REBUILD'],
+  ['  jsr $DFEB            \\ ALTAR-WALL\n', '  jsr $DFEB            \\ ALTAR-WALL\n  lda #34\n  sta OLDNOISE\n'],
+  [': KA-PAID ( slot -- )\n', ': KA-PAID ( slot -- )\n  1 XCOUNTS 1+ +! 6 OLDNOISE C!\n'],
+  ['HEX\nCODE ALTAR_STEP ', ': GHOST-COMES KA-GHOST? 0= IF KA-GHOST THEN ;\nHEX\nCODE ALTAR_STEP '],
+  ['shop: lda IG_SHOP\n  bmi none\n', 'shop: ldy IG_HELD\n  bmi goods\n  lda OTYPE,y\n  cmp #IT_KEY\n  bne goods\n  lda #$9C             \\ KEY_FITS\n  ldy #$E7\n  jsr IG_FAR\n  lda IG_REMOVED\n  beq goods\n  dex\n  dex\n  lda #0\n  sta 1,x\n  lda #11\n  sta 0,x\n  jsr KA_BANK19\ngoods: lda IG_SHOP\n  bmi none\n']);
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
 hook('item-step.fth', ['    MOBS-BLAST-BOX BL_ON C@ IF', '    MOBS-BLAST-BOX IG_END @ IG_ADOPT IG_END ! BL_ON C@ IF'],   // what a dead shopkeeper leaves is listed before the next bomb goes off
   ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF'],
@@ -177,9 +233,22 @@ seen: lda OTYPE,x
 take: ldx IG_TMP
   jmp post
 `]);
+hook('item-native.fth', ['  cmp #IT_CRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n', '  cmp #IT_CRATE\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n'],
+  ['  cmp #IT_GOLDIDOL\n  beq near\n', '  cmp #IT_GOLDIDOL\n  beq near\n  cmp #IT_KEY\n  beq near\n  cmp #IT_LOCKEDCHEST\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n']);   // what he can lift
 hook('item-actions.fth', ['  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD\n', '  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD 12 OLDNOISE C!\n'],
   // a chest that opens is no picture of the background any more; the sounds
-  [': IG-OPEN-CHEST ( slot -- )\n', ': IG-OPEN-CHEST ( slot -- )\n  IG-WAKE-ITEM 23 OLDNOISE C!\n'], ['  12 IG-ROLL 0= IF IT_BOMB', '  12 IG-ROLL 0= IF 30 OLDNOISE C! IT_BOMB'], [': IG-OPEN-CRATE ( slot -- )\n', ': IG-OPEN-CRATE ( slot -- )\n  5 OLDNOISE C!\n']);
+  [': IG-OPEN-CHEST ( slot -- )\n', ': IG-OPEN-CHEST ( slot -- )\n  IG-WAKE-ITEM 23 OLDNOISE C!\n'], ['  12 IG-ROLL 0= IF IT_BOMB', '  12 IG-ROLL 0= IF 30 OLDNOISE C! IT_BOMB'], [': IG-OPEN-CRATE ( slot -- )\n', ': IG-OPEN-CRATE ( slot -- )\n  5 OLDNOISE C! IG_SHOWS\n'], [': IG-OPEN-NEAR ( -- flag )\n', fs.readFileSync('forth/forth/game-open.fth', 'latin1') + ': IG-OPEN-NEAR ( -- flag )\n'],
+  ['  DUP IG-TYPE@ IT_CHEST = IF', '  DUP IG-TYPE@ IT_FLARECRATE = IF IG_SHOWS IG-OPEN-FLARES -1 EXIT THEN\n  DUP IG-TYPE@ IT_CHEST = IF'], [': IG-SCATTER-SLOT', `CODE IG_SHOWS ( slot -- slot ) \\ RARE_SHOW: a poof
+  stx IG_TMP
+  lda 0,x
+  tax
+  lda #$9C
+  ldy #$ED
+  jsr IG_FAR
+  ldx IG_TMP
+  rts
+END-CODE
+: IG-SCATTER-SLOT`]);
 {
   const s = fs.readFileSync(path.join(dir, 'item-actions.fth'), 'latin1'), found = /^CODE IG_CREATURE_FIND_PROJECTILE[^]*?^END-CODE\n/m.exec(s)[0];
   const [pick, throws] = s.replace(found, '').split(/^(?=: HERO-THROW )/m);
@@ -275,7 +344,7 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 
 // --- the linker ---
 // only their banks' doors lead to these, or bank 22
-const ROOTS = ['IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21'];
+const ROOTS = ['IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT'];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
 s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [], bank9 = [], bank10 = [], bank11 = [];');

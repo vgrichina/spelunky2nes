@@ -79,7 +79,10 @@ noselect: lda PAUSED
   lda IN
   eor BARRED
   sta HEROPAD
-  jmp REMEMBER
+  jsr REMEMBER
+  lda #$9C             \ RARE_STEP
+  ldy #$EA
+  jmp IG_FAR
 no: lda IN             \ a button that goes down now is no news later. Bit 4 is not START: Select does not switch after a pause
   and #$EF
   sta IG_PREV

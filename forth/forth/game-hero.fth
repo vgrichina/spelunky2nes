@@ -421,8 +421,43 @@ skip: iny
   bne next
 done: rts
 END-CODE
+CODE ROCK_UNDER \ what may have lain on the idol's boulder looks again: it rolls on, or a bomb broke it
+  lda BL_ON
+  cmp ROCKWAS
+  beq same
+  sta ROCKWAS
+  jmp UNREST
+same: tax
+  beq out
+  lda LOOSE            \ the boulder's own blocks come after the loose ones
+  asl a
+  asl a
+  tax
+  lda H_BLOCKS,x
+  sec
+  sbc #64
+  sta TEMP
+  ldy LOOSE
+  beq out
+  dey
+l: tya
+  asl a
+  asl a
+  tax
+  lda H_BLOCKS,x
+  sec
+  sbc TEMP
+  bmi no               \ 128 wide, the low byte is enough
+  lda BSTAT,y
+  and #5
+  sta BSTAT,y
+no: dey
+  bpl l
+out: rts
+END-CODE
 CODE MOVE-BLOCKS
   stx XSAVE
+  jsr ROCK_UNDER
   lda #0
   sta GI
   sta PUSHED
