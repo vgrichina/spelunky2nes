@@ -3,8 +3,9 @@
 // Mines mod: 30 Hz world around the fixed-point motion reference.
 const H=require('./hero');
 const C=require('./creatures');
-const {SOLID,BREAKABLE,LADDER,TOP,WEB,LETHAL,createMap,fixtureMap,overlaps}=require('./hero-map');
-const {KIND,kindFlags,kinds}=require('../compiler/kinds');
+const {SOLID,BREAKABLE,LADDER,TOP,WEB,LETHAL,WATER,extraOf,createMap,fixtureMap,overlaps}=require('./hero-map');
+const {KIND,kindFlags,kindLiquid,kinds}=require('../compiler/kinds');
+const kindExtra=kinds.map(k=>extraOf(k.object)|(kindLiquid[k.id]===1?WATER:0));   // water also behind walls: he can swim up under them
 const {things}=require('../compiler/things');
 const {generate}=require('./gen');
 const {A,B,SELECT,START,UP,DOWN}=H.PAD;
@@ -74,7 +75,7 @@ function bounds(o){
 }
 function createWorld(level=1,seed=1,options={}){
     const data=options.map||(options.fixture?fixtureLevel():generate(seed,level,options.state||options.progress)),kind=data.kind.slice(),look=data.look.slice();
-    const {cols,rows}=data,map=createMap(cols,rows,Uint8Array.from(kind,k=>kindFlags[k]));
+    const {cols,rows}=data,map=createMap(cols,rows,Uint8Array.from(kind,k=>kindFlags[k]),Uint8Array.from(kind,k=>kindExtra[k]));
     const objects=[],roll=rng(seed,level);
     // Advance through generation rolls so gameplay continues the same random stream.
     for(let i=0;i<(data.rolls||0);i++)roll(1);
@@ -123,7 +124,7 @@ function createWorld(level=1,seed=1,options={}){
     function setKind(c,r,k){
         if(c<0||c>=cols||r<0||r>=rows)return;
         const i=r*cols+c;if(kind[i]===k)return;
-        kind[i]=k;map.cellFlags[i]=kindFlags[k];look[i]=0;
+        kind[i]=k;map.cellFlags[i]=kindFlags[k];map.cellExtra[i]=kindExtra[k];look[i]=0;
         world.changes.push(i);
     }
     function remove(o){o.dead=true;if(o.solidRect)o.solidRect.dead=true;if(world.held===o){world.held=null;world.bowArmed=false;world.bowStrength=0;world.bombArrowFuse=0;}}

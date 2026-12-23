@@ -245,16 +245,17 @@ function createGame(options = {}) {
   const area = (x1, y1, x2, y2) => [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
   const F = { // functions of GameMaker 8
     abs: (S, O, x) => Math.abs(x), floor: (S, O, x) => Math.floor(x), ceil: (S, O, x) => Math.ceil(x), round: (S, O, x) => round(x), frac: (S, O, x) => x - Math.trunc(x),
-    sqrt: (S, O, x) => Math.sqrt(x), sqr: (S, O, x) => x * x, point_distance: (S, O, a, b, c, d) => Math.hypot(c - a, d - b), random: (S, O, n) => (opt.random || Math.random)() * n,
+    sqrt: (S, O, x) => Math.sqrt(x), sqr: (S, O, x) => x * x, point_distance: (S, O, a, b, c, d) => Math.sqrt((c - a) ** 2 + (d - b) ** 2), random: (S, O, n) => (opt.random || Math.random)() * n,
     string: (S, O, x) => String(x), object_get_parent: (S, O, x) => { const q = objects[byId[x].parent]; return q ? q.id : -1; }, room_get_name: () => opt.room,
     keyboard_check: (S, O, k) => R.held.has(k) ? 1 : 0, keyboard_check_pressed: (S, O, k) => R.pressed.has(k) ? 1 : 0, keyboard_check_released: (S, O, k) => R.released.has(k) ? 1 : 0,
     instance_exists: (S, O, v) => R.all(v, S, O).length ? 1 : 0, instance_number: (S, O, v) => R.all(v, S, O).length,
-    instance_nearest: (S, O, x, y, v) => { const a = R.all(v, S, O); if (!a.length) return NOONE; return a.reduce((b, i) => Math.hypot(i.x - x, i.y - y) < Math.hypot(b.x - x, b.y - y) ? i : b).id; },
+    instance_nearest: (S, O, x, y, v) => { const a = R.all(v, S, O); if (!a.length) return NOONE; return a.reduce((b, i) => (i.x - x) ** 2 + (i.y - y) ** 2 < (b.x - x) ** 2 + (b.y - y) ** 2 ? i : b).id; },
     instance_create: (S, O, x, y, v) => { const n = byId[v].name, i = add(n, x, y, !live.has(n)); if (live.has(n)) fire(i, '0_0', true); return i.id; }, instance_destroy: S => { S.gone = true; lists = new Map(); return 0; },
     instance_place: (S, O, x, y, v) => find(box(S, x, y), v, S), place_meeting: (S, O, x, y, v) => find(box(S, x, y), v, S) === NOONE ? 0 : 1,
     collision_point: (S, O, x, y, v, prec, notme) => find([x, y, x, y], v, R.t(notme) ? S : null),
     collision_line: (S, O, a, b, c, d, v, prec, notme) => { if (a !== c && b !== d) throw new Error('slanted line'); return find(area(a, b, c, d), v, R.t(notme) ? S : null); },
     collision_rectangle: (S, O, a, b, c, d, v, prec, notme) => find(area(a, b, c, d), v, R.t(notme) ? S : null),
+    distance_to_object: (S, O, v) => { const q = box(S); return R.all(v, S, O).reduce((m, i) => { const b = box(i); return !b || !q ? m : Math.min(m, Math.sqrt(Math.max(0, b[0] - q[2], q[0] - b[2]) ** 2 + Math.max(0, b[1] - q[3], q[1] - b[3]) ** 2)); }, 1000000); },
     move_snap: (S, O, h, v) => { S.x = round(S.x / h) * h; S.y = round(S.y / v) * v; return 0; },
   };
   R.call = (n, S, O, args) => {
@@ -277,7 +278,7 @@ function createGame(options = {}) {
   const game = add('oGame', 0, 0); game.time = opt.time;
   const place = (object, x, y, sprite) => { const i = add(object, x, y); if (sprite) i.sprite_index = sprites[sprite].id; if (object === 'oWeb') fire(i, '0_0'); if (kind(i, objects.oMoveableSolid.id)) Object.assign(i, { xVel: 0, yVel: 0, myGrav: 0.6 }); return i; };
   let hero = null;
-  function view(x, y) { for (const [k, v] of Object.entries({ view_xview: x, view_yview: y, view_wview: 320, view_hview: 240, room_width: opt.width || 672, room_height: opt.height || 544, room_speed: 30 })) for (const i of R.list) i[k] = v; }
+  function view(x, y) { for (const [k, v] of Object.entries({ view_xview: x, view_yview: y, view_wview: opt.viewWidth || 320, view_hview: opt.viewHeight || 240, room_width: opt.width || 672, room_height: opt.height || 544, room_speed: 30 })) for (const i of R.list) i[k] = v; }
   function start(x, y) {
     hero = add('oPlayer1', x, y); hero.image_speed = 1;
     prog.script('characterCreateEvent')(R, hero, hero, []); // its create event: action 601 with the script of this purpose, then the code
@@ -298,6 +299,7 @@ function createGame(options = {}) {
     if (!opt.gameFirst) g();
     fire(hero, '3_2');
     hero.made = R.list.filter(alive).map(i => ({ object: i.object, sprite: byId[i.sprite_index].name, image: Math.floor(i.image_index), x: i.x, y: i.y, box: box(i) })); // as the collision events see them
+    hero.touches = box(hero); // the same for him
     prog.script('characterDrawEvent')(R, hero, hero, []);
     hero.shown = [byId[hero.sprite_index].name, Math.floor(hero.image_index)];
     hero.image_index += hero.image_speed;
@@ -309,6 +311,6 @@ function createGame(options = {}) {
   }
   // Runs one event of an object that is not `live`, as a collision with `other`: its own or the nearest parent's.
   const event = (i, e, other) => { let n = i.object, c; while (objects[n] && !(c = prog.event(n, e))) n = objects[n].parent; if (!c) throw Error(i.object + ' has no event ' + e); c(R, i, other, []); };
-  return { R, place, start, step, view, game, event, sprite: i => byId[i.sprite_index].name, get hero() { return hero; }, unset: R.unset };
+  return { R, place, start, step, view, game, event, box: i => box(i), sprite: i => byId[i.sprite_index].name, get hero() { return hero; }, unset: R.unset };
 }
 module.exports = { createGame, compile, tokens, round, STUBS, BUTTON, sprites, objects };

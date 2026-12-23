@@ -2,11 +2,14 @@
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // Double precision motion reference for the supplied mines mod.
 // Source line references refer to build/orig/scripts or build/orig/objects.
-const {SOLID,LADDER,TOP,WEB}=require('./hero-map');
+const {SOLID,LADDER,TOP,WEB,WATER,LAVA,ICE,SPRING,TREE,BRANCH,LEAVES}=require('./hero-map');
 const PAD={A:0x80,B:0x40,SELECT:0x20,START:0x10,UP:8,DOWN:4,LEFT:2,RIGHT:1};
 const STATE={STANDING:10,RUNNING:11,DUCKING:12,LOOKING_UP:13,CLIMBING:14,
     JUMPING:15,FALLING:16,DYING:17,HANGING:23,DUCKTOHANG:24};
 const {STANDING,RUNNING,DUCKING,LOOKING_UP,CLIMBING,JUMPING,FALLING,HANGING,DUCKTOHANG}=STATE;
+const middle=r=>r.c===undefined?r.x+(r.w>>1):r.c*16+8;   // of a cell or a rope
+// move_snap(1,8): GameMaker rounds a half to the even number. Only on trees and with gloves can he hang at such a height
+const snap8=y=>{const n=y>>3,d=y&7;return (d>4||d===4&&n&1?n+1:n)*8;};
 const ground=h=>h.state>=STANDING && h.state<=LOOKING_UP;
 const air=h=>h.state===JUMPING || h.state===FALLING;
 const clamp=(x,m)=>Math.max(-m,Math.min(m,x));
@@ -25,7 +28,7 @@ function createHero(x,y,math=doubles) {
         released:false,ladderTimer:0,hangCount:0,runHeld:0,leftHeld:0,rightHeld:0,
         pad:0,time:0,hp:4,stunTimer:0,stunned:false,lying:false,dead:false,bounced:false,
         fallTimer:0,wallHurt:0,pushTimer:0,duckFrames:0,whipping:false,
-        cantJump:0,invincible:0,whipTimer:0};
+        cantJump:0,invincible:0,whipTimer:0,swimming:false};
 }
 
 // A ladder or a rope at a point, but not the top cell of a ladder: oLadderTop is an oPlatform, no oLadder.
@@ -38,17 +41,20 @@ function collisions(h,m) {
     return {
         left:side(l-1),right:side(l+w),
         top:!!m.hit(l,t-1,w,1),bottom:!!m.hit(l,b,w,1),
+        waterTop:m.extra(l,t-1,w,1,WATER|LAVA),ice:m.extra(x,y+8,1,1,ICE),   // water right above him: he is under it
         platform:!!m.hit(l,t,w,ht,TOP),platformBottom:!!m.hit(l,b,w,1,TOP),
-        ladder:!!m.hit(x-2,y-1,5,2,LADDER)||m.ropes.some(o=>!o.dead&&o.x<x+3&&x-3<o.x+o.w&&o.y<=y&&y-1<o.y+o.h)   // a ladder is 14 wide
+        ladder:[...m.rects(x-3,y-1,7,2,LADDER)].some(r=>r.w!==16||x+2>=r.x&&x-2<r.x+16)   // a ladder is 14 wide, a vine 13, a rope less
     };
 }
 
-function movePixel(h,m,dx,dy,down) {
+function movePixel(h,m,dx,dy,down,lifted) {
     // moveTo.gml:39-109; getIdCollisionLeft/Right.gml check from tb+5.
+    // `lifted`: walking, the original first lifts him by 5 for slopes (characterStepEvent.gml 942-977). That matters only beside thin ice
+    // that has melted from below: he runs against it with the top of his head.
     const sx=Math.sign(dx),sy=Math.sign(dy);
     for(let n=0;n<Math.abs(dx);n++) {
         const edge=h.x+(sx>0?h.half:-h.half-1);
-        const hit=m.hit(edge,h.y-h.top+5,1,h.top+3);
+        const hit=m.hit(edge,h.y-h.top+5,1,h.top+3)||lifted&&m.lowAt(edge,h.y-h.top,1,5);
         if(hit && (!hit.movable || !m.push(hit,sx))) break;
         h.x+=sx;
     }
@@ -71,7 +77,7 @@ function hurt(h,amount,dx,dy,math=doubles,stun=0) {
 
 function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) {
     const F=math.scalar, mult=math.mul, step=(dx,dy,down)=>move(h,m,
-        math.clockPixels(dx,h.time),math.clockPixels(dy,h.time),down);
+        math.clockPixels(dx,h.time),math.clockPixels(dy,h.time),down,ground(h)&&!c.top);
     const zero=v=>Math.abs(v)<F(0.1);
     const pressed=pad&~h.pad, released=h.pad&~pad;
     let left=!!(pad&PAD.LEFT),right=!!(pad&PAD.RIGHT),up=!!(pad&PAD.UP),down=!!(pad&PAD.DOWN);
@@ -103,7 +109,7 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
         if(equipment.capePickup||equipment.jetpack){h.capeOpen=false;h.gearJumped=false;}
         h.ladderTimer=10;
         const ladder=m.hit(h.x,h.y,1,1,LADDER);
-        if(ladder) h.x=ladder.x+(ladder.w>>1);
+        if(ladder) h.x=middle(ladder);
         if(left)h.facing=-1;else if(right)h.facing=1;
         if(up && m.point(h.x,h.y-8,LADDER|TOP))ay-=F(0.6);
         else if(down){
@@ -135,6 +141,10 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
     if(jumpPressed&&m.point(h.x,h.y,WEB)){
         m.breakWeb(h.x,h.y);ay-=F(4);h.vy-=F(3);ax+=mult(h.vx,0.5);
         h.state=JUMPING;h.released=false;h.jumpTime=0;
+    }else if(jumpPressed&&c.waterTop){
+        // characterStepEvent.gml:322: a stroke, as often as he likes, but only while there is water above him
+        ay-=F(4);h.vy-=F(3);ax+=mult(h.vx,0.5);
+        h.state=JUMPING;h.released=false;h.jumpTime=0;
     }else if(equipment.capePickup&&jumpPressed&&h.gearJumped&&air(h)){
         h.capeOpen=!h.capeOpen;
     }else if(equipment.jetpack&&jump&&h.gearJumped&&air(h)&&h.jetpackFuel>0){
@@ -159,8 +169,8 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
     if(!c.top && h.hangCount===0 && h.y>16 && !ground(h)){
         const d=right&&c.right?1:left&&c.left?-1:0;
         if(d && (m.point(h.x+d*9,h.y-5)||m.point(h.x+d*9,h.y-6)) &&
-            (equipment.gloves&&h.vy>0||!m.point(h.x+d*9,h.y-9)&&!m.point(h.x,h.y+9))){
-            h.state=HANGING;h.y=Math.round(h.y/8)*8;h.vy=ay=0;
+            (equipment.gloves&&h.vy>0||m.extra(h.x+d*9,h.y-6,1,2,TREE)||!m.point(h.x+d*9,h.y-9)&&!m.point(h.x,h.y+9))){   // on a tree anywhere
+            h.state=HANGING;h.y=snap8(h.y);h.vy=ay=0;
         }
     }
     if(h.hangCount>0)h.hangCount--;
@@ -179,14 +189,14 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
     }
     // 540-634: duck, ladder top, change bounds before motion.
     const enterLadder=ladder=>{
-        h.x=ladder.x+(ladder.w>>1);h.vx=h.vy=ax=ay=0;h.state=CLIMBING;
+        h.x=middle(ladder);h.vx=h.vy=ax=ay=0;h.state=CLIMBING;
     };
     if(down&&ground(h)&&!h.whipping){
         if(c.bottom)h.state=DUCKING;
         else if(c.platformBottom){
             h.fallTimer=0;
             const ladder=realLadder(m,h.x,h.y+16);   // a rope through the top; down on a bare top lets him fall
-            if(ladder){if(Math.abs(h.x-ladder.x-(ladder.w>>1))<4) enterLadder(ladder);}
+            if(ladder){if(Math.abs(h.x-middle(ladder))<4) enterLadder(ladder);}
             else{h.y++;h.state=FALLING;ay+=F(1);}
         }
     }
@@ -198,9 +208,9 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
     h.half=5;
     const pointLadder=m.point(h.x,h.y,LADDER|TOP);
     if(h.ladderTimer===0 && ((up&&air(h)&&realLadder(m,h.x,h.y-8)) ||
-        (up&&pointLadder)||(down&&pointLadder&&ground(h)&&m.point(h.x,h.y+9,TOP)&&h.vx===0))){
+        (up&&pointLadder)||(down&&pointLadder&&ground(h)&&m.point(h.x,h.y+9,TOP)&&!m.extra(h.x,h.y+9,1,1,BRANCH|LEAVES)&&h.vx===0))){
         const ladder=realLadder(m,h.x,h.y-8)||realLadder(m,h.x,h.y-1);   // instance_place: his box, 8 higher
-        if(ladder&&Math.abs(h.x-ladder.x-(ladder.w>>1))<4){
+        if(ladder&&Math.abs(h.x-middle(ladder))<4){
             if(!pointLadder)h.y=ladder.y+14;
             enterLadder(ladder);
         }
@@ -215,7 +225,14 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
         if(Math.abs(h.vx)>=F(2)){h.vx=mult(h.vx,0.8);if(h.vx<F(0.5))h.vx=0;}
         xf=0.2;h.limit=F(3);
     }else if(air(h))xf=0.8;
-    if(h.state!==CLIMBING&&m.point(h.x,h.y,WEB)){xf=yf=0.2;h.fallTimer=0;}
+    if(h.state!==CLIMBING){
+        if(m.point(h.x,h.y,WEB)){xf=yf=0.2;h.fallTimer=0;}
+        else if(m.extra(h.x,h.y,1,1,WATER|LAVA)){
+            h.capeOpen=false;
+            yf=h.state===FALLING&&h.vy>0?0.5:m.extra(h.x,h.y-9,1,1,WATER|LAVA)?0.9:1;
+        }else h.swimming=false;
+    }
+    if(c.ice&&h.state!==DUCKING&&!equipment.spikeShoes){xf=0.98;yf=1;}
     if(ground(h)){
         if(h.state===RUNNING&&((left&&c.left)||(right&&c.right)))h.pushTimer++;
         else h.pushTimer=0;
@@ -257,12 +274,15 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
     h.time++;
     if(h.invincible>0)h.invincible--;
     // oPlayer1.gml:514-654: fall timer, stun and bounce motion.
+    if(m.extra(h.x,h.y,1,1,WATER))h.swimming=true;                             // 448-457; it ends in characterStepEvent only
     // 514-521 count only while the picture is the lying one. 2063-2067 set it at the end of
     // the step before, when he had no speed to the side, whatever his height or fall.
     if(h.lying){
         if(h.stunTimer>0)h.stunTimer--;
         if(h.stunTimer<1)h.stunned=false;
     }
+    const burns=m.extra(h.x,h.y+6,1,1,LAVA);
+    if(burns){h.hp=0;h.vx=0;h.vy=F(0.1);h.bounced=true;}                       // 467-483; he is dead at the end of this step only, 2122
     if(equipment.jetpack&&ground(h))h.jetpackFuel=50;
     if(h.capeOpen||h.parachuteOpen)h.fallTimer=0;
     if(h.vy>0&&h.state!==CLIMBING){
@@ -272,11 +292,12 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
             equipment.paraPickup=false;h.parachuteOpen=true;h.fallTimer=0;
         }
     }
-    else if(ground(h)&&h.fallTimer>16){
+    else if(ground(h)&&h.fallTimer>16&&!m.extra(h.x-8,h.y-8,17,16,SPRING)){
         h.hp-=h.fallTimer>48?10:h.fallTimer>32?2:1;
         h.dead=h.hp<=0;h.stunned=true;h.stunTimer+=60;
         h.bounced=true;h.vy=F(-3);h.fallTimer=0;
     }else {h.fallTimer=0;if(h.parachuteOpen)h.parachuteOpen=false;}
+    if(h.swimming&&!m.extra(h.x,h.y,1,1,LAVA))h.fallTimer=0;
     if(!h.dead&&!h.stunned&&h.state!==DUCKTOHANG)h.bounced=false;   // 598-600
     if(h.dead||h.stunned){
         h.state=STANDING;
@@ -286,7 +307,7 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
         if(c.left||c.right)h.vx=-mult(h.vx,0.5);
         if(c.bottom||c.platformBottom){
             h.vy=h.vy>F(1)?-mult(h.vy,0.5):0;
-            h.vx=Math.abs(h.vx)<F(0.1)?0:mult(h.vx,0.3);h.bounced=true;
+            h.vx=Math.abs(h.vx)<F(0.1)?0:mult(h.vx,m.extra(h.x,h.y+16,1,1,ICE)?0.8:0.3);h.bounced=true;
         }
         h.limit=F(10);
         h.vx=clamp(h.vx,F(10));h.vy=clamp(h.vy,F(10));
@@ -303,10 +324,11 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
             h.y=Math.round((h.y+16)/8)*8;
             h.vx=h.vy=h.ax=h.ay=h.gravity=0;
             const ladder=m.hit(h.x+h.facing*8,h.y,1,1,LADDER|TOP);
-            if(ladder){h.state=CLIMBING;h.x=ladder.x+(ladder.w>>1);}
+            if(ladder){h.state=CLIMBING;h.x=middle(ladder);}
             else{h.state=HANGING;h.x+=h.facing===1?6:-5;h.facing=-h.facing;}
         }
     }else characterStepEvent(h,m,pad,math,move,equipment,ball);
+    if(burns)h.dead=true;
     h.lying=h.stunned&&!h.dead&&h.vx===0;
     h.pad=pad;
     return h;

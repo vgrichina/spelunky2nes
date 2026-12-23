@@ -9,16 +9,20 @@
 // GameMaker 8 is not here: `break` inside `with` is read as the end of the loop around it, too (a stuck push block stops him).
 // If it ended only the `with`, he would walk 5 pixels into a stuck block and be lifted out of it: --break-inner.
 'use strict';
-const O = require('../../reference/gml-oracle'), G = require('../../reference/gml-hero'), { createMap, SOLID, LADDER, TOP, WEB } = require('../../reference/hero-map');
+const O = require('../../reference/gml-oracle'), G = require('../../reference/gml-hero'), { createMap, SOLID, LADDER, TOP, WEB, WATER, LAVA, ICE, SPRING, TREE, VINE, BRANCH, LEAVES } = require('../../reference/hero-map');
 const NAME = Object.fromEntries(Object.entries(G.STATE).map(([k, v]) => [v, k]));
 const BITS = { A: G.PAD.A, B: G.PAD.B, U: G.PAD.UP, D: G.PAD.DOWN, L: G.PAD.LEFT, R: G.PAD.RIGHT };
 const KEYS = { A: 'jump', B: 'attack', U: 'up', D: 'down', L: 'left', R: 'right', S: 'run' };
 const FIELDS = { x: 'x', y: 'y', vx: 'xVel', vy: 'yVel', state: 'state' };
 
 // rows of characters: # solid, H ladder, T ladder top, w web, O push block, - nothing solid under a top (T without a ladder)
+// later areas, see hero-areas.js: ~ water, l lava, v vine, V its top, t tree, b branch, i ice, n thin ice, s spring trap
+const LATER = { '~': [0, WATER, 'oWaterSwim'], l: [0, LAVA, 'oLava'], v: [LADDER, VINE, 'oVine'], V: [LADDER, VINE, 'oVineTop'], t: [SOLID, TREE, 'oTree'], b: [TOP, BRANCH, 'oTreeBranch'], f: [TOP, LEAVES, 'oLeaves'],
+  i: [SOLID, ICE, 'oIce'], n: [SOLID, 0, 'oThinIce'], s: [0, SPRING, 'oSpringTrap'] };
 function room(rows) {
   const m = createMap(Math.max(...rows.map(r => r.length)), rows.length);
   rows.forEach((r, j) => [...r].forEach((c, i) => {
+    if (LATER[c]) { const k = j * m.cols + i; [m.cellFlags[k], m.cellExtra[k]] = LATER[c]; (m.later ||= []).push([LATER[c][2], i * 16, j * 16]); if (c === 'n') (m.low ||= new Uint8Array(m.cellFlags.length))[k] = 9; return; }
     m.cellFlags[j * m.cols + i] = { '#': SOLID, H: LADDER, T: LADDER | TOP, w: WEB }[c] || 0;
     if (c === 'O') m.blocks.push({ x: i * 16, y: j * 16, w: 16, h: 16, movable: true });
   }));
@@ -26,14 +30,16 @@ function room(rows) {
 }
 function pair(map, x, y, options = {}) {
   const o = O.createGame({ width: map.cols * 16, height: map.rows * 16, ...options }), blocks = [];
+  const made = new Set((map.later || []).map(([n, a, b]) => { const i = o.place(n, a, b); if ((options.live || []).includes(n)) o.event(i, '0_0', i); return a + ',' + b; }));
   for (let r = 0; r < map.rows; r++) for (let c = 0; c < map.cols; c++) {
+    if (made.has(c * 16 + ',' + r * 16)) continue;
     const f = map.flags(c, r), n = f & SOLID ? 'oBrick' : f & TOP ? 'oLadderTop' : f & LADDER ? 'oLadderOrange' : f & WEB ? 'oWeb' : 0;
     if (n) o.place(n, c * 16, r * 16);
   }
   for (const b of map.blocks) blocks.push(o.place('oPushBlock', b.x, b.y));
   o.start(x, y);
   const h = G.createHero(x, y); h.time = o.game.time;
-  return { o, h, map, blocks };
+  return { o, h, map, blocks, gear: { ...options.gear } };
 }
 function sync(p) { // ours takes over the whole state of the original
   const a = p.o.hero, h = p.h;
@@ -42,6 +48,7 @@ function sync(p) { // ours takes over the whole state of the original
     pushTimer: a.pushTimer, fallTimer: a.fallTimer, hp: p.o.R.glob.plife, dead: !!a.dead, stunned: !!a.stunned, stunTimer: a.stunTimer, bounced: !!a.bounced, half: a.collisionBoundsOffsetRightX, top: -a.collisionBoundsOffsetTopY,
     lying: p.o.sprite(a) === 'sStunL', duckFrames: a.state === G.STATE.DUCKTOHANG ? Math.ceil((9 - a.image_index) / 0.8) : 0 });
   p.map.blocks.forEach((b, i) => { b.x = p.blocks[i].x; b.y = p.blocks[i].y; });
+  if (p.map.later || p.options) { const g = p.o.R.glob, cape = p.o.R.list.find(i => i.object === 'oCape'); Object.assign(h, { swimming: !!a.swimming, gearJumped: !!a.kJumped, jetpackFuel: a.jetpackFuel, capeOpen: !!cape?.open, parachuteOpen: p.o.R.list.some(i => i.object === 'oParachute') }); if ('paraPickup' in p.gear) p.gear.paraPickup = !!g.hasParachute; }
 }
 function step(p, keys, tapped = '') { // -> null or the names of what differs. S, the run key, is known to the original only
   const a = p.o.hero, h = p.h;
@@ -49,7 +56,8 @@ function step(p, keys, tapped = '') { // -> null or the names of what differs. S
   p.o.step([...keys].map(k => KEYS[k]), [...tapped].map(k => KEYS[k]));
   p.map.blocks.forEach((b, i) => { b.y = p.blocks[i].y; }); // they fall in world.js
   let pad = 0; for (const k of keys) pad |= BITS[k] || 0;
-  G.step(h, p.map, pad);
+  G.step(h, p.map, pad, undefined, undefined, p.gear);
+  if (p.after) p.after(p);
   const d = Object.keys(FIELDS).filter(f => Math.abs(h[f] - a[FIELDS[f]]) > 1e-9);
   if ((h.facing < 0) !== (a.facing === a.LEFT)) d.push('facing');
   if (p.map.blocks.some((b, i) => b.x !== p.blocks[i].x)) d.push('block');
@@ -67,8 +75,6 @@ function run(map, x, y, script, options) {
   out.end = show(p);
   return out;
 }
-module.exports = { room, pair, sync, step, run, show, NAME };
-if (require.main !== module) return;
 
 // --- differences that we know and keep. a: the original's hero, h: ours, before: the state before the step, d: what differs
 const only = (d, ...names) => d.every(k => names.includes(k));
@@ -93,6 +99,8 @@ const ACCEPTED = [
       p.blocks.some(b => (b.yVel > 0 || Math.abs(b.x + 8 - x) < 13) && b.y > y - 8 && b.y <= y + 8 && Math.abs(b.x + 8 - x) < 16) }, // beside him and falling, or inside his box
 ];
 const near = (p, x, y, mask) => !!p.map.hit(x - 9, y - 9, 18, 19, mask);
+module.exports = { room, pair, sync, step, run, show, NAME, ACCEPTED, near };
+if (require.main !== module) return;
 const arg = process.argv.slice(2), has = n => arg.includes(n), LIST = has('--list'), part = arg.find(x => /^\d+\/\d+$/.test(x)), [PART, PARTS] = part ? part.split('/').map(Number) : [1, 1];
 const MODE = { downToRun: !has('--no-down-to-run'), withBreak: has('--break-inner') ? 'inner' : 'outer' };
 const accepted = new Map(), failed = new Map(); let steps = 0, scenes = 0, turn = 0;
