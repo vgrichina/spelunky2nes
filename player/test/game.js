@@ -204,11 +204,12 @@ function pictures(o, first) { // which list, how long each: as creature-states.j
 const RUNTIME = { 0xE7: 'goldChunk', 0xE8: 'bomb', 0xE9: 'explosion', 0xEA: 'ropeThrow', 0xEB: 'ropeEnd', 0xEC: 'ropeTop', 0xED: 'rope', 0xEE: 'arrow', 0xEF: 'emerald', 0xF0: 'sapphire', 0xF1: 'ruby', 0xF2: 'diamond' }, typeId = n => +(Object.keys(RUNTIME).find(k => RUNTIME[k] === n) ?? THING[n]);
 const typeName = id => RUNTIME[id] ?? things[id]?.object?.slice(1).replace(/^./, c => c.toLowerCase()) ?? "type " + id;
 const LOOTED = ['goldChunk', 'emerald', 'sapphire', 'ruby', 'goldNugget', 'goldBar', 'goldBars', 'emeraldBig', 'sapphireBig', 'rubyBig', 'diamond'];
+const HEADS = ['kaliHead', 'giantTikiHead'];                                // part of the cave, but the spiders and the boulder come out of them
 function game(g, seed, level, progress = {}) {
   const list = [], from = [];
-  for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i])) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
+  for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || HEADS.includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
   const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress, pad: 0x20 }), mobs = () => w.objects.filter(o => o.category === 'creature' || o.type === 'sight');
-  const isMob = o => o.category === 'creature' || o.type === 'sight', items = () => w.objects.filter(o => !isMob(o) && o.type !== 'pushBlock' && o.type !== 'arrowTrap' && o.type !== 'rope' && !o.end);   // a rope is one thing in the console: its end while it comes down, then its top
+  const isMob = o => o.category === 'creature' || o.type === 'sight', items = () => w.objects.filter(o => !isMob(o) && o.type !== 'pushBlock' && o.type !== 'arrowTrap' && o.type !== 'rope' && o.type !== 'boulder' && !HEADS.includes(o.type) && !o.end);   // a rope is one thing in the console: its end while it comes down, then its top
   w.objects.filter(o => o.type !== 'pushBlock' && o.type !== 'arrowTrap').slice(0, from.length).forEach((o, i) => { o.source = from[i]; });
   const gone = () => { s.shot = w.objects.filter(o => o.type === 'arrow').map(o => `${o.x},${o.y}`).join(' ') || 'none'; for (let i = w.objects.length; i--;) if (w.objects[i].type === 'arrow' || w.objects[i].type === 'skull') { result[w.objects[i].type + 's']++; w.objects.splice(i, 1); } };   // the ROM has no code yet that moves these
   w.equipment.crown = true;                                                 // no ghost
@@ -417,7 +418,7 @@ function machine() {
 }
 // Follows a level: compares each step and each picture
 function follow(s, seed, level, g, progress) {
-  const { nes, sym } = s, what = `seed ${seed} level ${level}`, m = s.fresh, look = shownLook(g), play = game(g, seed, level, { ...progress, bombs: s.byte('BOMBS'), ropes: s.byte('ROPES') }), h = play.w.hero;
+  const { nes, sym } = s, what = `seed ${seed} level ${level}`, m = s.fresh, look = shownLook(g), play = game(g, seed, level, { ...progress, kaliPunish: s.byte('KALI_SEEN'), bombs: s.byte('BOMBS'), ropes: s.byte('ROPES') }), h = play.w.hero;
   for (let i = 0; i < COLS * ROWS; i++) assert.equal(m[0x910 + i], look[i], `${what}: LOOK at ${i % COLS},${i / COLS | 0}; wanted ${s.byte('WANTED')}, state ${JSON.stringify(progress)}; written: ${s.spied.slice(-12).join(', ')}`);
   m.set(g.look, 0x910);
   assert.equal(compareLevel(g, m), undefined, what);
@@ -808,6 +809,7 @@ function job(from, to) {
   result.lost = 0;
   const ask = (seed, level, state) => {
     [seed, seed >>> 8, seed >>> 16, seed >>> 24, level, pack(state), state.isDamsel ? 1 : state.isTunnelMan ? 2 : 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; });
+    for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0);   // as NEW-CAVE does: this way into a level goes round it
     s.set('WISH', 3);
   };
   // Select: when it is let go, and only if it was down alone

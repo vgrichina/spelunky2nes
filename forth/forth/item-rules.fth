@@ -588,6 +588,8 @@ normal:
   bcc adopt
   cmp #IT_SKULL
   beq adopt
+  cmp #IT_GOLDIDOL
+  beq adopt
   cmp #IT_DICE
   bcc nugget
   cmp #IT_PARAPICKUP+1
@@ -711,7 +713,7 @@ CODE IG_KNOW_BLOCKS \ remember where the push blocks are
   ldx #0
 loop: cpy H_BLOCKCOUNT
   bcs done
-  cpy #36
+  cpy #28
   bcs done
   lda H_BLOCKS,x
   sta IG_OLDX,y
@@ -727,7 +729,18 @@ done: pla
   tax
   rts
 END-CODE
-: IG-INIT SHOP-INIT
+CODE IG_ALTAR_OFF \ see item-altar.fth. What Kali has given and punished stays
+  lda #0
+  sta BL_ON
+  sta $7FFE            \ HEAD_TIME
+  sta $7FFD            \ KALI_DARK: a dark level sets it after this
+  lda #$FF
+  .rep 4
+  sta $7D00+I+I        \ KA_BODIES
+  .end
+  rts
+END-CODE
+: IG-INIT IG_ALTAR_OFF SHOP-INIT
   0 IG_COUNT ! 0 IG_MODE C! 0 IG_PREV ! 0 IG_BLAST_USED C! 0 IG_FAILED C!
   0 IG_MONEY ! 0 IG_MONEY_HI ! 0 IG_PENDING ! 0 IG_PENDING_HI ! 0 IG_COLLECT_COUNTER C!
   0 IG_REMOVED ! 0 IG_TREASURES ! 0 IG_DIRTY !
@@ -1191,6 +1204,8 @@ heldx: sta OXH,x
   beq middle
   cmp #IT_SKULL
   beq middle
+  cmp #IT_GOLDIDOL
+  beq middle
   jsr IG_HEAVY_REG
   lda #2
   bcc duck
@@ -1216,6 +1231,9 @@ low: clc
   adc #2
   cmp #2
   bne heldy
+  ldy IG_TYPE
+  cpy #IT_GOLDIDOL
+  beq heldy
   asl a
 heldy: ldy H_Y+1
   cmp #128

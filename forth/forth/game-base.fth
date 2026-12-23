@@ -84,6 +84,7 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FD8 CONSTANT FLIES    \ the thing that moves is fast enough to hurt a creature
 7FD9 CONSTANT LOADED    \ traps that can still fire, see NEW-ARROWS
 7FDA CONSTANT HELDWAS  \ slot of what he held a step ago
+7FDC CONSTANT LOOSE    \ push blocks: H_BLOCKCOUNT without the idol's boulder, whose 0 or 4 parts come last
 71D8 CONSTANT HELD     \ IG_HELD of item-rules.fth: slot, FFFF none
 7FD4 CONSTANT BLINK    \ steps for which he blinks after a creature hurt him
 7DF3 CONSTANT PUSHED   \ a block was pushed in this step

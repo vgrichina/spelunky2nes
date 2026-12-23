@@ -15,6 +15,7 @@ const JUMPS = {
   23: [['MANGER', 0x1FF1], ['MBODIES', 0x1FF4], ['MOBS_HIT', 0x1FF7], ['MOBS_FIND', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   24: [['BOULDER_MOVE', 0x1FF7], ['BOULDER_BIRTH', 0x1FFA], ['MOBS_ONE', 0x1FFD]] }[number];
 if (code.length > JUMPS[0][1]) throw Error(`${name}: ${code.length} bytes, over 8 KB`);
+if (/ MTABLES$/m.test(sym) && !/^C002 MTABLES$/m.test(sym)) throw Error('MTABLES is not at C002, see mobs-tables.js');
 const bank = Buffer.alloc(K8);
 code.copy(bank);
 for (const [word, where, more = 0] of JUMPS) {

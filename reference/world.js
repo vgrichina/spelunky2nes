@@ -38,7 +38,9 @@ const collectible=o=>!o.cost&&(o.value>0||supplies[o.type]);
 // Lift of what he carries over the middle of the hero: oItem.gml:82-95, oDice.gml:39-48; light things hang 2 lower.
 const lift=o=>o.type==='jar'||o.type==='skull'?0:!o.heavy?-2:o.type==='dice'?2:['goldIdol','lampItem','lampRedItem','damsel'].includes(o.type)?0:4;
 // What the shop has said last, for the text on the screen: scrShopkeeperAnger, oPlayer1.gml:1645-1735, oShopkeeper.gml:228-277.
-const SAY={noMoney:1,bet:2,oneBet:3,needBet:4,kiss:5,needKiss:6,seven:7,won:8,lost:9,thief:10,vandal:11,terrorist:12,noArrows:13};
+const SAY={noMoney:1,bet:2,oneBet:3,needBet:4,kiss:5,needKiss:6,seven:7,won:8,lost:9,thief:10,vandal:11,terrorist:12,noArrows:13,
+    // Kali, oSacAltarLeft.gml:21-24, oEnemy.gml:203-207 and the second line of scrGetFavorMsg.gml: 16 and up say how she takes the sacrifice
+    defiled:14,veryAngry:15,angry:16,forgiven:17,pleased:18,happy:19,gift:20,veryHappy:21,satchel:22,invigorated:23,ecstatic:24,idolSold:25};
 const prices={bombBag:2500,bombBox:10000,ropePile:2500,webCannon:2000,pistol:5000,
     shotgun:15000,machete:7000,mattock:8000,teleporter:10000,gloves:8000,
     springShoes:5000,compass:3000,jetpack:20000,bow:1000,spectacles:8000,
@@ -80,7 +82,7 @@ function createWorld(level=1,seed=1,options={}){
     const debris=[];
     // Deployed rope parts share one live slot. Dead records normally retain
     // their slots until the end of the step; detonation reuses the bomb slot.
-    const freeSlot=()=>objects.filter(o=>!o.replaced&&!['rope','ropeEnd','pushBlock','arrowTrap'].includes(o.type)&&o.category!=='decoration').length<64;
+    const freeSlot=()=>objects.filter(o=>!o.replaced&&!['rope','ropeEnd','pushBlock','arrowTrap','boulder'].includes(o.type)&&o.category!=='decoration').length<64;
     const progress=options.progress||options.state||{};
     const area=Math.min(4,(level-1)>>2),goldCells=new Uint8Array(kind.length);
     for(const o of data.objects||[])if(o.o==='oBrick'&&(o.sprite==='sBrickGold'||o.sprite==='sBrickGoldBig')){
@@ -89,7 +91,7 @@ function createWorld(level=1,seed=1,options={}){
     const world={level,seed,cols,rows,kind,look,map,objects,time:0,bombs:progress.bombs??4,ropes:progress.ropes??4,money:progress.money??0,
         held:null,mode:0,paused:false,thiefLevel:data.state?.thiefLevel??progress.thiefLevel??0,murderer:!!(data.state?.murderer??progress.murderer),
         rescued:0,bet:0,ghostExists:false,ghostWarning:false,KIND,path:data.path||[],roll,exited:false,viewX:0,viewY:0,changes:[],equipment:{...progress.equipment,...options.equipment},fixture:!!options.fixture,flags:{...data.flags},state:data.state,tiles:data.tiles||[],goldCells,
-        pendingMoney:0,collectCounter:0,xmoney:0,favor:progress.favor??0,kaliGift:progress.kaliGift??0,kaliPunish:progress.kaliPunish??0,bloodLevel:progress.bloodLevel??0,
+        pendingMoney:0,collectCounter:0,xmoney:0,favor:progress.favor??0,kaliGift:progress.kaliGift??0,kaliPunish:progress.kaliPunish??0,defiled:progress.kaliPunish??0,bloodLevel:progress.bloodLevel??0,
         arrows:progress.arrows??0,weaponCooldown:0,bowArmed:false,bowStrength:0,bombArrowFuse:0,
         stats:{itemsBought:0,itemsStolen:0,diceGamesPlayed:0,diceGamesWon:0,diceGamesLost:0,kissesBought:0,kills:0,damselsSaved:0,damselsKilled:0,idolsGrabbed:0,idolsConverted:0,moneyCollected:0,sacrifices:0,...progress.stats},message:'',messageTimer:0,say:0};
     Object.defineProperty(world,'waitingLoot',{get:()=>debris.map(entry=>entry.slice())});
@@ -327,11 +329,17 @@ function createWorld(level=1,seed=1,options={}){
                 p.fuse=4+roll(5);p.attachedId=0;
                 if(p.y<o.y)p.vy=F(-2-roll(3));p.vx=F((p.x<o.x?-1:1)*(2+roll(3)));
             }
-            else if(p.type==='pushBlock'||p.type==='boulder')remove(p);
+            else if(p.type==='boulder')continue;                                // below
+            else if(p.type==='pushBlock')remove(p);
             else if(p.type==='jar'||C.has(p.type))damage(p,p.type==='damsel'?100:30,'bomb',o.x);
             else if(p.type==='arrow'||p.type==='skull')remove(p);
             else if(!p.static){p.vx+=F((p.x<o.x?-1:1)*(4+roll(3)));p.vy+=F(p.y<o.y?-6:6);}
             if(p.held&&world.held===p)drop(p.vx,p.vy);
+        }
+        const rock=objects.find(p=>p.type==='boulder'&&!p.dead);
+        if(rock&&overlaps(bounds(rock),b)){                                 // oExplosion 4_521: it breaks, one rock in three times
+            remove(rock);
+            for(let i=0;i<3;i++)if(roll(3)===0){const x=rock.x+roll(16)-roll(16),y=rock.y+roll(16)-roll(16);if(freeSlot())spawnLoot('rock',x,y);}
         }
         if(!o.hit.has(0)&&overlaps(bounds(h),b)){
             o.hit.add(0);h.invincible=0;H.hurt(h,10,(h.x<o.x?-1:1)*(4+roll(3)),-6,100);h.lying=false;   // the hero's own step sees it, before he takes his picture
@@ -345,7 +353,7 @@ function createWorld(level=1,seed=1,options={}){
         const heads=objects.filter(p=>p.type==='giantTikiHead'&&!p.dead);
         const distance=p=>(p.x-h.x)**2+(p.y-h.y+64)**2;
         heads.sort((a,b)=>distance(a)-distance(b));
-        if(heads[0])heads[0].timer=100;
+        if(heads[0])heads[0].timer=101;   // alarm[0]=100: counted from the next step on, and rites() still counts in this one
     }
     function unlockChest(o){
         if(o.type!=='lockedChest'||world.held?.type!=='key')return;
@@ -421,14 +429,15 @@ function createWorld(level=1,seed=1,options={}){
         }
         if(o.type==='teleporter'){
             if(pad&DOWN)return;
+            if(!(pad&UP)&&world.weaponCooldown)return;                      // scrUseItem.gml:436-447
             const distance=(4+roll(5))*16;
             let x=h.x,y=h.y;
             if(pad&UP){y-=distance;while(y<16)y+=16;}
             else x=clamp(x+h.facing*distance,8,cols*16-8);
-            for(let i=0;i<3&&y>16&&map.hit(x-4,y-4,8,8);i++)y-=16;
+            for(let i=0;i<3&&y>16&&map.hit(x-4,y-4,9,9);i++)y-=16;
             h.x=x;h.y=y;h.state=H.STATE.FALLING;
             for(const p of objects)if(p.type==='ball'){p.x=x;p.y=y;}
-            const target=objects.find(p=>!p.dead&&p.category==='creature'&&p.type!=='ghost'&&overlaps(bounds(p),bounds(h)));
+            const target=objects.find(p=>!p.dead&&p.category==='creature'&&!['ghost','damsel','sight','bullet','webBall'].includes(p.type)&&overlaps(bounds(p),bounds(h)));   // oEnemy: she is none
             if(target){C.hit(target,world,99,'teleport',h.x);remove(target);}return;
         }
         if(world.weaponCooldown)return;
@@ -615,33 +624,46 @@ function createWorld(level=1,seed=1,options={}){
     function message(text,time=100){world.message=text;world.messageTimer=time;}
     function spawnGhost(){
         if(world.ghostExists)return;
-        spawn('ghost',h.x>cols*8?world.viewX+328:world.viewX-32,world.viewY+120);world.ghostExists=true;
+        spawn('ghost',h.x>cols*8?world.viewX+328:world.viewX-32,world.viewY+120,{active:true});world.ghostExists=true;
     }
+    // The altar goes at once; what oSacAltarLeft.gml:19-77 does then comes in the next rites(), in this step or in the one after it.
     function defileAltar(){
-        world.favor-=16;message('Kali punishes you!',200);
+        world.defiled++;
+        for(let i=0;i<kind.length;i++)if(kind[i]===KIND.sacAltarLeft||kind[i]===KIND.sacAltarRight)setKind(i%cols,(i/cols)|0,KIND.empty);
+    }
+    function punish(){
+        world.favor-=16;message('Kali punishes you!',200);world.say=SAY.defiled;
         if(world.kaliPunish===0||world.kaliPunish>=2&&world.flags.dark&&world.ghostExists){
-            for(const o of objects)if(o.type==='kaliHead'&&!o.dead)o.timer=1;
+            for(const o of objects)if(o.type==='kaliHead'&&!o.dead)o.timer=2;   // alarm[0]=1: in the next step
         }else if(world.kaliPunish===1)spawn('ball',h.x,h.y);
         else{world.flags.dark=true;spawnGhost();}
         world.kaliPunish++;
-        for(let i=0;i<kind.length;i++)if(kind[i]===KIND.sacAltarLeft||kind[i]===KIND.sacAltarRight)setKind(i%cols,(i/cols)|0,KIND.empty);
     }
     function favorGift(o,right){
-        const favor=world.favor;
+        // scrGetFavorMsg.gml: what she says, and gives
+        const favor=world.favor,life=()=>{world.kaliGift++;h.hp=Math.min(99,h.hp+4+roll(5));return SAY.invigorated;};
+        if(favor<=-8)return SAY.veryAngry;
+        if(favor<0)return SAY.angry;
+        if(favor===0)return SAY.forgiven;
         if(favor>=32){
-            if(world.kaliGift>=3){
-                if(favor>=32+(world.kaliGift-2)*16){world.kaliGift++;h.hp=Math.min(99,h.hp+4+roll(5));}
-            }else if(world.bombs<80){world.kaliGift=3;world.bombs=99;}
-            else{world.kaliGift++;h.hp=Math.min(99,h.hp+4+roll(5));}
-        }else if(favor>=16&&world.kaliGift<2){
-            world.kaliGift=2;spawnLoot('kapala',right,o.y-8);
-        }else if(favor>=8&&world.kaliGift<1){
+            if(world.kaliGift>=3)return favor>=32+(world.kaliGift-2)*16?life():SAY.ecstatic;
+            if(world.bombs>=80)return life();
+            world.kaliGift=3;world.bombs=99;return SAY.satchel;
+        }
+        if(favor>=16){
+            if(world.kaliGift>=2)return SAY.veryHappy;
+            world.kaliGift=2;if(freeSlot())spawnLoot('kapala',right,o.y-8);return SAY.gift;
+        }
+        if(favor>=8){
+            if(world.kaliGift>=1)return SAY.happy;
             world.kaliGift=1;
             const gifts=['capePickup','gloves','spectacles','mitt','springShoes','spikeShoes','paste','compass'];
             const start=roll(8);
             const type=Array.from({length:8},(_,i)=>gifts[(start+i)&7]).find(k=>!world.equipment[k]&&(k!=='capePickup'||!world.equipment.jetpack));
-            spawnLoot(type||(world.equipment.jetpack?'bombBox':'jetpack'),right,o.y-8);
+            if(freeSlot())spawnLoot(type||(world.equipment.jetpack?'bombBox':'jetpack'),right,o.y-8);
+            return SAY.gift;
         }
+        return SAY.pleased;
     }
     function sacrifice(o){
         if(o.dead||o.category!=='creature')return;
@@ -655,7 +677,27 @@ function createWorld(level=1,seed=1,options={}){
         // so both eligible damsel statuses award 8, while enemies use half for dead.
         if(world.favor>-8)world.favor+=damsel?8:(o.type==='shopkeeper'?12:o.type==='caveman'?2:1)*(o.status===98?1:0.5);
         world.stats.sacrifices++;message('Kali accepts the sacrifice',200);
-        favorGift(o,(k===KIND.sacAltarLeft?c+1:c)*16);remove(o);
+        world.say=favorGift(o,(k===KIND.sacAltarLeft?c+1:c)*16);remove(o);
+    }
+    // After the creatures: who lies on the altar, the heads of idol and Kali, the idol, the boulder.
+    function rites(){
+        for(const o of objects.slice())sacrifice(o);
+        if(world.kaliPunish<world.defiled)punish();
+        for(const o of objects.slice())if((o.type==='giantTikiHead'||o.type==='kaliHead')&&!o.dead&&o.timer>0&&--o.timer===0){
+            if(o.type==='giantTikiHead')spawn('boulder',o.x,o.y);
+            else for(let i=0;i<6;i++){const vx=F(roll(4)-roll(4)),vy=F(-1-roll(3));if(freeSlot())spawn('spider',o.x,o.y,{vx,vy,active:true});}   // drawn in this step already
+        }
+        for(const o of objects.slice())if(o.type==='goldIdol'&&!o.dead&&o.held){
+            if(!h.dead&&world.exit&&(h.x>>4)===(world.exit.x>>4)&&(h.y>>4)===(world.exit.y>>4)){   // collision_point of 16 x 16
+                collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);
+            }
+        }else if(o.type==='goldIdol'&&!o.dead&&!o.buried){
+            const b=bounds(o),keeper=nearestKeeper(o);
+            if(kind[((o.y+4)>>4)*cols+(o.x>>4)]===KIND.shopSmooth&&keeper?.status===0&&Math.abs(o.x-keeper.x)<80&&!world.thiefLevel&&!world.murderer){
+                collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);message('Idol sold',100);world.say=SAY.idolSold;
+            }else if(o.trigger&&!map.hit(b.x,b.y+b.h,b.w,1,SOLID,o)){o.trigger=false;world.stats.idolsGrabbed++;}   // in the air: no boulder any more
+        }
+        for(const o of objects.slice())if(o.type==='boulder'&&!o.dead)moveBoulder(o);
     }
     function rescueDamsel(o){
         if(o.dead||o.hp<=0||o.status===4||!world.exit)return false;
@@ -789,12 +831,20 @@ function createWorld(level=1,seed=1,options={}){
         o.y+=Math.sign(dy)*vertical;
         b=bounds(o);
         o.vy=Math.min(F(8),o.vy+F(0.6));
+        if(o.x<=33&&o.vx<0){o.x++;o.vx=-o.vx;}                              // the level's edges, with all its speed
+        if(o.x>=639&&o.vx>0){o.x--;o.vx=-o.vx;}
+        b=bounds(o);
         if(map.hit(b.x,b.y-1,b.w,1,SOLID,o.solidRect)&&o.vy<0)o.vy=-H.math.mul(o.vy,0.8);
         if(map.hit(b.x,b.y+b.h,b.w,1,SOLID,o.solidRect)){
             o.vy=o.vy>F(3)?-H.math.mul(o.vy,0.3):0;
             o.vx=Math.round(o.vx*0.99);
             if(!o.bounced&&!o.vx){o.vx=F(h.x<o.x?-4.5:4.5);o.bounced=true;}
             if(Math.abs(o.vx)<F(0.5))o.vx=0;
+        }
+        if(!map.hit(o.x,o.y+16,1,1,SOLID,o.solidRect)){                     // nothing under its middle: away from the side that has something
+            const left=map.hit(o.x-16,o.y-16,9,33,SOLID,o.solidRect),right=map.hit(o.x+8,o.y-16,9,33,SOLID,o.solidRect);
+            if(!!left!==!!right)o.x+=left?1:-1;
+            b=bounds(o);
         }
         o.solidRect.x=b.x;o.solidRect.y=b.y;
         if(!h.dead&&overlaps({x:h.x,y:h.y,w:1,h:1},b)){h.invincible=0;H.hurt(h,99,0,-3,100);}
@@ -815,11 +865,6 @@ function createWorld(level=1,seed=1,options={}){
         if(o.held){
             o.x=h.x+h.facing*4;o.y=h.y-lift(o)+(h.state===H.STATE.DUCKING&&Math.abs(h.vx)<512?o.type==='jar'||o.type==='skull'?4:2:0);o.vx=o.vy=0;return;
         }
-        if(o.type==='giantTikiHead'&&o.timer>0&&--o.timer===0){spawn('boulder',o.x,o.y);return;}
-        if(o.type==='kaliHead'&&o.timer>0&&--o.timer===0){
-            for(let i=0;i<6;i++)spawn('spider',o.x,o.y,{vx:F(roll(4)-roll(4)),vy:F(-1-roll(3))});
-            return;
-        }
         if(o.type==='arrowTrap'){arrowTrap(o);return;}
         if(o.type==='ropeEnd'){
             o.y+=8;
@@ -828,7 +873,7 @@ function createWorld(level=1,seed=1,options={}){
             map.ropes.push({x:o.x-2,y:o.y-4,w:4,h:8,object:rope});
             return;
         }
-        if(o.type==='boulder'){moveBoulder(o);return;}
+        if(o.type==='boulder')return;                                       // rites()
         if(o.static||(!awake(o)&&o.type!=='ropeThrow'))return;
         if(o.type==='bomb'&&o.attachedId)return;
         if(o.type==='ropeThrow'){
@@ -861,13 +906,6 @@ function createWorld(level=1,seed=1,options={}){
                 remove(o);
             }else if(o.age>=40||o.vy>F(6))remove(o);
             return;
-        }
-        if(o.type==='goldIdol'){
-            if(!contact.ground&&o.trigger){o.trigger=false;world.stats.idolsGrabbed++;}
-            const keeper=nearestKeeper(o);
-            if(kind[((o.y+4)>>4)*cols+(o.x>>4)]===KIND.shopSmooth&&keeper?.status===0&&Math.abs(o.x-keeper.x)<80&&!world.thiefLevel&&!world.murderer){
-                collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);message('Idol sold',100);return;
-            }
         }
         if(o.type==='bomb'&&o.sticky&&o.fuse!==undefined){
             // oItem:166–203,270–306; oBomb end step follows the attached enemy.
@@ -936,14 +974,14 @@ function createWorld(level=1,seed=1,options={}){
             const target=objects.find(p=>p!==o&&!p.dead&&p.category==='creature'&&p.status<98&&overlaps(bounds(o),bounds(p)));
             if(target){C.hit(target,world,1,'projectile',o.x);o.vx=H.math.mul(o.vx,0.3);}
         }
-        for(const o of objects.slice())sacrifice(o);
-        if(world.held?.type==='key'){
-            const chest=objects.find(o=>!o.dead&&o.type==='lockedChest'&&overlaps(bounds(world.held),bounds(o)));
-            if(chest)unlockChest(chest);
-        }
         for(const o of objects)if(o.attachedId){
             const target=objects.find(p=>p.id===o.attachedId&&!p.dead);
             if(target){o.x=target.x+o.attachX;o.y=target.y+o.attachY;}
+        }
+        rites();
+        if(world.held?.type==='key'){
+            const chest=objects.find(o=>!o.dead&&o.type==='lockedChest'&&overlaps(bounds(world.held),bounds(o)));
+            if(chest)unlockChest(chest);
         }
         shopRules();
         // Unsupported altars invoke their destruction event.
@@ -955,8 +993,7 @@ function createWorld(level=1,seed=1,options={}){
         if(!h.dead&&map.point(h.x,h.y)){h.invincible=0;H.hurt(h,99,0,-3,100);}
         if(!h.dead&&world.exit&&h.x>=world.exit.x-8&&h.x<world.exit.x+8&&h.y>=world.exit.y-8&&h.y<world.exit.y+8){ // collision_point: the right and the bottom edge are outside
             const held=world.held;
-            if(held?.type==='goldIdol'){collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(held);}
-            else if(held?.type==='damsel'&&held.hp>0)rescueDamsel(held);
+            if(held?.type==='damsel'&&held.hp>0)rescueDamsel(held);
             if((pad&UP)&&H.ground(h)&&!h.stunned&&!h.whipping){
                 if(world.held){
                     const item=world.held;

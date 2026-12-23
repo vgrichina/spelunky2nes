@@ -313,7 +313,7 @@ blocks: lda #0
   sta FACING
   sta GI
 loop: ldy GI
-  cpy H_BLOCKCOUNT
+  cpy LOOSE
   bcs creatures
   lda BSTAT,y
   lsr a

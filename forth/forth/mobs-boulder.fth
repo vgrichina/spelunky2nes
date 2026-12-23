@@ -11,8 +11,8 @@ HEX
 26 CONSTANT BLVY
 28 CONSTANT BLROLL     \ not 0: it has been set rolling
 29 CONSTANT BLMOVED    \ out: it has moved, or broken something
-2A CONSTANT BLBREAK    \ address: a cell breaks, A = column, Y = row
-2C CONSTANT BLDROP     \ address: a push block is gone, X = 4 * its number
+2A CONSTANT BLBREAK    \ address: a cell breaks, $7210 = column, $7211 = row
+2C CONSTANT BLDROP     \ address: a push block is gone, $7210 = 4 * its number
 4 CONSTANT EDG         \ line of pixels before its face
 6 CONSTANT EDK         \ how far that line is
 7 CONSTANT EDN         \ how far it wants to go
@@ -564,8 +564,15 @@ div: lda MT
   ror a
   .end
   rts
-break: jmp (BLBREAK)
-drop: jmp (BLDROP)
+break: sta $7210        \ for IG_FAR of the items' code: ALTAR_BREAK and ALTAR_DROP in bank 29, item-altar.fth
+  sty $7211
+  lda #$9D
+  ldy #$F6
+  jmp (BLBREAK)
+drop: stx $7210
+  lda #$9D
+  ldy #$F3
+  jmp (BLDROP)
 END-CODE
 CODE RKHERO \ who has it over his middle dies
   lda H_DEAD
@@ -744,6 +751,199 @@ negx: sec
   sta BLVX+1
   rts
 END-CODE
+CODE RKSIDES \ oBoulder.gml: at the level's edges it turns with all its speed. Its middle at 33 or less, at 639 or more
+  lda BLVX+1
+  bmi left
+  ora BLVX
+  beq out
+  sec
+  lda MXL
+  sbc #<625
+  lda MXH
+  sbc #>625
+  bcc out
+  lda MXL
+  bne low
+  dec MXH
+low: dec MXL
+turn: inc BLMOVED
+  sec
+  lda #0
+  sbc BLVX
+  sta BLVX
+  lda #0
+  sbc BLVX+1
+  sta BLVX+1
+out: rts
+left: lda MXH
+  bmi in
+  bne out
+  lda MXL
+  cmp #20
+  bcs out
+in: inc MXL
+  bne turn
+  inc MXH
+  jmp turn
+END-CODE
+CODE RKHIT \ RKN = x, RKQ = y of a box, RKSTOP, EDN = its width and height less 1: carry set if something solid is in it
+  lda RKN
+  sta MT
+  lda RKN+1
+  sta MT2
+  jsr div
+  sta CLO
+  lda RKSTOP
+  clc
+  adc RKN
+  sta MT
+  lda RKN+1
+  adc #0
+  sta MT2
+  jsr div
+  sta CHI
+  lda RKQ
+  sta MT
+  lda RKQ+1
+  sta MT2
+  jsr div
+  sta RKR
+  lda EDN
+  clc
+  adc RKQ
+  sta MT
+  lda RKQ+1
+  adc #0
+  sta MT2
+  jsr div
+  sta RKR1
+row: lda CLO
+  sta CNOW
+cell: lda CNOW
+  ldy RKR
+  jsr RKFLAGS
+  lsr a
+  bcs out
+  lda CNOW
+  cmp CHI
+  beq down
+  inc CNOW
+  bne cell
+down: lda RKR
+  cmp RKR1
+  beq blocks
+  inc RKR
+  bne row
+blocks: ldx RKNUM
+  beq none
+block: ldy MNBX-1,x
+  jsr RKLOAD
+  sec                  \ box - block: -(size - 1) .. 15
+  lda RKN
+  sbc RKB
+  sta MT
+  lda RKN+1
+  sbc RKB+1
+  sta MT2
+  lda RKSTOP
+  jsr within
+  bcc next
+  sec
+  lda RKQ
+  sbc RKB+2
+  sta MT
+  lda RKQ+1
+  sbc RKB+3
+  sta MT2
+  lda EDN
+  jsr within
+  bcs out
+next: dex
+  bne block
+none: clc
+out: rts
+within: sta CLINE
+  clc
+  adc MT
+  sta MT
+  lda MT2
+  adc #0
+  beq near
+  clc
+  rts
+near: lda CLINE
+  clc
+  adc #15
+  cmp MT
+  rts
+div: lda MT
+  .rep 4
+  lsr MT2
+  ror a
+  .end
+  rts
+END-CODE
+CODE RKNUDGE \ nothing is under its middle: a pixel away from the side where something is, if there is nothing on the other one
+  lda #14
+  jsr aside
+  clc
+  lda MYL
+  adc #32
+  sta RKQ
+  lda MYH
+  adc #0
+  sta RKQ+1
+  lda #0
+  sta RKSTOP
+  sta EDN
+  jsr RKHIT
+  bcs out
+  lda MYL
+  sta RKQ
+  lda MYH
+  sta RKQ+1
+  lda #8
+  sta RKSTOP
+  lda #32
+  sta EDN
+  lda #22
+  jsr aside
+  jsr RKHIT
+  lda #0
+  rol a
+  sta RKLEFT
+  sec
+  lda MXL
+  sbc #2
+  sta RKN
+  lda MXH
+  sbc #0
+  sta RKN+1
+  jsr RKHIT
+  bcs left
+  lda RKLEFT
+  beq out
+  inc BLMOVED
+  lda MXL
+  bne low
+  dec MXH
+low: dec MXL
+out: rts
+left: lda RKLEFT
+  bne out
+  inc BLMOVED
+  inc MXL
+  bne out
+  inc MXH
+  rts
+aside: clc
+  adc MXL
+  sta RKN
+  lda MXH
+  adc #0
+  sta RKN+1
+  rts
+END-CODE
 CODE BOULDER_MOVE
   lda H_BLOCKCOUNT
   sec
@@ -792,6 +992,7 @@ free: lda RKDY
   jsr RKFREE
   ldx #2
   jsr RKMOVE
+  jsr RKSIDES
   clc                  \ 0.6, at most 8
   lda BLVY
   adc #154
@@ -856,7 +1057,8 @@ rest: lda #0
   sta BLVY
   sta BLVY+1
 rolls: jsr RKROLLS
-ends: clc
+ends: jsr RKNUDGE
+  clc
   lda MXL
   adc #14
   sta BLX

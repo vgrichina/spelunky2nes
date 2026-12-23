@@ -4,7 +4,7 @@
 //   out/items/*.fth  the parts of items.fth and the tables of names and kinds, as forth/item-game.sh makes them for its own test
 //   out/items/hero-near.fth, hero-far.fth  hero.fth in two parts, for the fixed side and for bank 25, where his tables are too
 //   out/link.js      forth/tools/cross.js with eight banks at C000 instead of one: --bank 21, --bank2 18, --bank3 19, --bank4 20, --bank5 25, --bank6 26, --bank7 27,
-//                   --bank8 5, there between the tables of the frames of sprites
+//                   --bank8 5, --bank9 28, --bank10 29, there between the tables of the frames of sprites
 // node compiler/game-link.js --banks out: out/items-18.bin, -19, -20, -25, -26, -27 from what link.js wrote, with the jumps at their ends
 // The items' words get a way in that puts the caller's bank back; those of bank 21 the short one (HOME), unless items call them.
 const fs = require('fs'), path = require('path');
@@ -14,7 +14,7 @@ const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: t
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const banks = [['2', 18, [[0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
-    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE2, 'SHOP_SKIP_DEBRIS'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []]];
+    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE2, 'SHOP_SKIP_DEBRIS'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []]];
   const said = [];
   fs.renameSync(path.join(out, 'game.bank8'), path.join(out, 'draw-5.bin')); said.push(`bank 5: ${fs.statSync(path.join(out, 'draw-5.bin')).size} of 3328`);
   for (const [n, bank, doors] of banks) {
@@ -43,7 +43,7 @@ fs.mkdirSync(dir, { recursive: true });
 // --- the parts of the items' sources ---
 const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();
 const looks = JSON.parse(fs.readFileSync(path.join(out, 'art/looks.json'), 'utf8')), name = (p, n) => `${p}_${n.toUpperCase()}`;
-const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3 };
+const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4 };
 write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${v} CONSTANT ${name('IT', n)}`), ...Object.entries(KIND).map(([n, v]) => `${v} CONSTANT ${name('IK', n)}`),
   `${things.length} CONSTANT IT_THING_COUNT`, `${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK`, `${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK`,
   ...Object.entries(RUNTIME).map(([n, v]) => `${v} CONSTANT IT_${n}`),
@@ -71,13 +71,14 @@ hook('item-rules.fth', ['CODE IG_RECONCILE_DIAMONDS', '\\ --- bank 27 ---\nCODE 
   const [a, b, c] = fs.readFileSync(path.join(dir, 'item-rules.fth'), 'latin1').split(/^\\ --- bank \d+ ---\n/m);
   write('item-rules.fth', a); write('item-adopt.fth', 'DECIMAL\n' + b);
   let start = '';
-  write('item-rules-2.fth', 'DECIMAL\n' + c.replace(/^(?:CODE IG-QUEUE-INIT[^]*?^END-CODE|: IG-INIT[^]*?;[ \t]*$)\n/gm, t => { start += t; return ''; }));
+  write('item-rules-2.fth', 'DECIMAL\n' + c.replace(/^(?:CODE (?:IG-QUEUE-INIT|IG_ALTAR_OFF)\b[^]*?^END-CODE|: IG-INIT[^]*?;[ \t]*$)\n/gm, t => { start += t; return ''; }));
   if (!start.includes('CODE IG-Q') || !start.includes(': IG-INIT')) throw Error('game-link: IG-INIT has changed');
   write('item-start.fth', 'DECIMAL\n' + start);
 }
 hook('mobs-items.fth', ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
 hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH']);   // machine code calls it
 hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n']);
+hook('item-altar.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['DUP ITEM-GAME-DETACH KA-OUT', 'DUP ITEM_GAME_DETACH KA-OUT']);
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
 hook('item-step.fth', ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF'],
   [': IG-CHANGE ( c r -- ok ) >R >R 0 0 R> R> IG-EDIT\n  DUP IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;\n', ''],   // game-block.fth has the game's
@@ -87,7 +88,7 @@ hook('item-step.fth', ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF'],
   asl a
   tay
 loop: lda IG_J
-  cmp H_BLOCKCOUNT
+  cmp LOOSE            \\ not the parts of the boulder
   lda #0
   bcs out
   sec
@@ -148,7 +149,7 @@ no: iny
 END-CODE
 : IG-BLAST-BLOCKS
 `],
-  [`0 IG_J ! BEGIN IG_J C@ H_BLOCKCOUNT C@ U< WHILE
+  [`0 IG_J ! BEGIN IG_J C@ H_BLOCKCOUNT C@ BL_ON C@ - U< WHILE
     IG_J C@ 4 * H_BLOCKS + DUP @ BOX ! 2 + @ BOX 2 + !
     16 BOXSIZE ! 16 BOXSIZE 2 + !
     TOUCH? IF BOX`, '0 IG_J ! BEGIN BLASTED WHILE BOX'], ['LEVEL-BLOCK-REMOVE ELSE IG_J C@ 1+ IG_J C! THEN', 'LEVEL-BLOCK-REMOVE'],
@@ -265,16 +266,16 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 
 // --- the linker ---
 // only their banks' doors lead to these, or bank 22
-const ROOTS = ['IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'HOME_21'];
+const ROOTS = ['IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21'];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
-s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [], bank9 = [];');
-s = swap(s, "else if (a === '--bank') bank.push(args.shift());", "else if (a === '--bank') bank.push(args.shift());\n  else if (a === '--bank2') bank2.push(args.shift());\n  else if (a === '--bank3') bank3.push(args.shift());\n  else if (a === '--bank4') bank4.push(args.shift());\n  else if (a === '--bank5') bank5.push(args.shift());\n  else if (a === '--bank6') bank6.push(args.shift());\n  else if (a === '--bank7') bank7.push(args.shift());\n  else if (a === '--bank8') bank8.push(args.shift());\n  else if (a === '--bank9') bank9.push(args.shift());");
+s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [], bank9 = [], bank10 = [];');
+s = swap(s, "else if (a === '--bank') bank.push(args.shift());", "else if (a === '--bank') bank.push(args.shift());\n  else if (a === '--bank2') bank2.push(args.shift());\n  else if (a === '--bank3') bank3.push(args.shift());\n  else if (a === '--bank4') bank4.push(args.shift());\n  else if (a === '--bank5') bank5.push(args.shift());\n  else if (a === '--bank6') bank6.push(args.shift());\n  else if (a === '--bank7') bank7.push(args.shift());\n  else if (a === '--bank8') bank8.push(args.shift());\n  else if (a === '--bank9') bank9.push(args.shift());\n  else if (a === '--bank10') bank10.push(args.shift());");
 s = swap(s, 'const img = Buffer.alloc(0x8000);', 'const img = Buffer.alloc(0x2C000);');
-s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...[21, 18, 19, 20, 25, 26, 27, 5, 28].map((n, i) => ({ at: 0x4000 * (i + 1) + (n === 25 ? ${HERO_TABLES} : n === 5 ? ${DRAW} : 0), end: 0x4000 * (i + 1) + (n === 5 ? ${DRAW_END} : 0x2000), name: \`bank \${n} at C000\` }))]`);
+s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...[21, 18, 19, 20, 25, 26, 27, 5, 28, 29].map((n, i) => ({ at: 0x4000 * (i + 1) + (n === 25 ? ${HERO_TABLES} : n === 5 ? ${DRAW} : 0), end: 0x4000 * (i + 1) + (n === 5 ? ${DRAW_END} : 0x2000), name: \`bank \${n} at C000\` }))]`);
 s = swap(s, 'const org = () => ORG + here;', 'const moved = () => Math.max(0, now - 3) * 0x4000;\nconst org = () => ORG + here - moved();');
 s = swap(s, 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + moved());');
-s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const partOf = w => bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
+s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const partOf = w => bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'CELLFLAGS', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
 const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);
 // fixed words that a bank other than 21 calls: if they call one of 21, the caller's bank has to come back
@@ -292,15 +293,15 @@ s = swap(s, `  const far = bank.includes(w.source);
   }
   goTo(high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);`, `  const place = partOf(w), back = farBack.has(w);
   if (back || farShort.has(w)) {
-    const bankNumber = [21, 18, 19, 20, 25, 26, 27, 5, 28][place - 3] | 128;
+    const bankNumber = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29][place - 3] | 128;
     goTo(0); w.far = org(); cell(5);
     if (back) { if (KEEP.has(w.name)) b(0x8D, 0xDB, 0x7F); b(0xAD, 0xCE, 6, 0x48, 0xA9, bankNumber, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51); if (KEEP.has(w.name)) b(0xAD, 0xDB, 0x7F); b(0x20); cell(0); if (KEEP.has(w.name)) { b(0x8D, 0xDB, 0x7F, 0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0xAD, 0xDB, 0x7F, 0x60); } else b(0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0x60); }
     else { b(0x20); cell(xtOf(dict.get('HOME_21')) + 2); b(0x4C); cell(0); }
   }
   goTo(high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : place);`);
 s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far) img.writeUInt16LE(w.xt + 2, w.far - ORG + (back ? KEEP.has(w.name) ? 21 : 15 : 6));');
-s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < 9; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : 0), part[3 + i].at));`);
-s = swap(s, 'w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', 'w.xt < 0xE000 ? 0xC000 - ([21, 18, 19, 20, 25, 26, 27, 5, 28][partOf(w) - 3]) * 0x2000');
+s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < 10; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : 0), part[3 + i].at));`);
+s = swap(s, 'w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', 'w.xt < 0xE000 ? 0xC000 - ([21, 18, 19, 20, 25, 26, 27, 5, 28, 29][partOf(w) - 3]) * 0x2000');
 s = swap(s, "const seen = new Set();", "fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\\n'));\nfs.writeFileSync(stem + '.ways', code.filter(w => w.far).map(w => `${hex(w.far + 2)} ${w.name}`).join('\\n'));\nconst seen = new Set();");   // for a profile: which bank
 s = swap(s, '[main, ...vectors].forEach(mark);', `[main, ...vectors, ...${JSON.stringify(ROOTS)}.map(n => dict.get(n) ?? (() => { throw Error('no ' + n); })())].forEach(mark);`);
 if (process.env.SIZES) {                                // for a look at what fills the banks: bytes of each file, limits lifted

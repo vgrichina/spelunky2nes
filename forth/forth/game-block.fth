@@ -3,7 +3,7 @@
 \ game-block.fth: what explosions do to the level: walls, webs, spikes, the altar and push blocks. Called by the items' code. In bank 21.
 HEX
 CODE BLOCK_AT \ carry set, Y = the push block that is the picture of cell GX, GY
-  ldy H_BLOCKCOUNT
+  ldy LOOSE
 l: dey
   bmi no
   lda BSTAT,y
@@ -204,6 +204,7 @@ l: iny
   .end
   bcc l
 end: dec H_BLOCKCOUNT
+  dec LOOSE
   ldx XSAVE
   jmp UNREST
 END-CODE

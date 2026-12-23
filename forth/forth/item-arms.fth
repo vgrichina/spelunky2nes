@@ -352,7 +352,9 @@ any: sta IG_R
   cmp #IT_EXPLOSION
   bcc item
   cmp #IT_ARROW
-  bne loop
+  beq item
+  cmp #IT_MATTOCKHEAD    \ and the kapala
+  bcc loop
 item: lda OHOLDER,x
   bne loop
   lda OFL,x
@@ -519,13 +521,18 @@ END-CODE
   20 -256 ARMS-SHOTGUN? IF DROP DROP 40 -768 THEN
   H_STATE @ DUP H_HANGING = SWAP H_CLIMB = OR IF DROP ELSE -256 H_VY +! ARMS-FACED H_VX +! THEN
   IG_COOL C! ;
+CODE ARMS-TELEPORT \ TELEPORT in item-altar.fth
+  lda #$9D
+  ldy #$ED
+  jmp IG_FAR
+END-CODE
 : ARMS_USE \ B is pressed
   ARMS-DUCKS? IF
     IG_PAD @ 4 AND IF
       10 IG_HELD @ OEXTRA + C!
       H_VX @ 2048 ARMS-FACED + 2 5 ITEM-SCALE 128 IG-DROP THEN EXIT THEN
   ARMS-TYPE
-  DUP IT_TELEPORTER = IF DROP EXIT THEN \ still to do
+  DUP IT_TELEPORTER = IF DROP ARMS-TELEPORT EXIT THEN
   DUP IT_BOW = IF DROP
     IG_PAD @ 4 AND IF EXIT THEN
     IG_ARROWS @ 0= IF 13 IG_SAY C! EXIT THEN

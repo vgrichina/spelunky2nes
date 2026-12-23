@@ -1,5 +1,5 @@
 #!/bin/sh
-# Standalone headless item gameplay ROM; runtime banks 18 through 20 and 26 through 28 are exported.
+# Standalone headless item gameplay ROM; runtime banks 18 through 20 and 26 through 29 are exported.
 set -eu
 cd "$(dirname "$0")/.."
 OUT=build/hero/item-game
@@ -24,7 +24,7 @@ let types='DECIMAL\n';for(const [name,n] of Object.entries(THING))types+=`${n} C
 types+=`${things.length} CONSTANT IT_THING_COUNT\n`;
 const looks=JSON.parse(fs.readFileSync('build/art/mines/looks.json','utf8'));
 types+=`${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK\n${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK\n`;
-types+='HEX\nE0 CONSTANT IT_SPIDER\nE7 CONSTANT IT_GOLDCHUNK\nE8 CONSTANT IT_BOMB\nE9 CONSTANT IT_EXPLOSION\nEA CONSTANT IT_ROPETHROW\nEB CONSTANT IT_ROPEEND\nEC CONSTANT IT_ROPETOP\nED CONSTANT IT_ROPE\nEE CONSTANT IT_ARROW\nEF CONSTANT IT_EMERALD\nF0 CONSTANT IT_SAPPHIRE\nF1 CONSTANT IT_RUBY\nF2 CONSTANT IT_DIAMOND\nF3 CONSTANT IT_MATTOCKHEAD\nDECIMAL\n';
+types+='HEX\nE0 CONSTANT IT_SPIDER\nE7 CONSTANT IT_GOLDCHUNK\nE8 CONSTANT IT_BOMB\nE9 CONSTANT IT_EXPLOSION\nEA CONSTANT IT_ROPETHROW\nEB CONSTANT IT_ROPEEND\nEC CONSTANT IT_ROPETOP\nED CONSTANT IT_ROPE\nEE CONSTANT IT_ARROW\nEF CONSTANT IT_EMERALD\nF0 CONSTANT IT_SAPPHIRE\nF1 CONSTANT IT_RUBY\nF2 CONSTANT IT_DIAMOND\nF3 CONSTANT IT_MATTOCKHEAD\nF4 CONSTANT IT_KAPALA\nDECIMAL\n';
 types+=`CODE IG_CANONICAL\n  cmp #${things.length}\n  bcs done\n  tay\n  lda aliases,y\ndone: rts\naliases: .byte ${things.map(t=>things.find(u=>u.object===t.object).id).join(' ')}\nEND-CODE\n`;
 fs.writeFileSync(p+'/item-types.fth',types);
 // The shared linker currently emits one switchable bank. Create a release-only
@@ -32,13 +32,13 @@ fs.writeFileSync(p+'/item-types.fth',types);
 let s=fs.readFileSync('forth/tools/cross.js','utf8');
 function change(from,to){if(!s.includes(from))throw Error('item linker: compiler changed: '+from.slice(0,70));s=s.replace(from,to);}
 change("require('./asm')","require(process.cwd()+'/forth/tools/asm')");
-change('const high = [], top = [], bank = [];','const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [];');
-change("else if (a === '--bank') bank.push(args.shift());","else if (a === '--bank') bank.push(args.shift()); else if(a==='--bank2') bank2.push(args.shift()); else if(a==='--bank3') bank3.push(args.shift()); else if(a==='--bank4') bank4.push(args.shift()); else if(a==='--bank5') bank5.push(args.shift()); else if(a==='--bank6') bank6.push(args.shift()); else if(a==='--bank7') bank7.push(args.shift());");
-change('const img = Buffer.alloc(0x8000);','const img = Buffer.alloc(0x1E000);');
-change("{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]","{ at: 0x4000, end: 0x6000, name: 'bank 18 at C000' }, {at:0x8000,end:0xA000,name:'bank 19 at C000'}, {at:0xC000,end:0xE000,name:'bank 20 at C000'}, {at:0x11000,end:0x12000,name:'bank 25 at D000'}, {at:0x14000,end:0x16000,name:'bank 26 at C000'}, {at:0x18000,end:0x1A000,name:'bank 27 at C000'}, {at:0x1C000,end:0x1E000,name:'bank 28 at C000'}]");
+change('const high = [], top = [], bank = [];','const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [];');
+change("else if (a === '--bank') bank.push(args.shift());","else if (a === '--bank') bank.push(args.shift()); else if(a==='--bank2') bank2.push(args.shift()); else if(a==='--bank3') bank3.push(args.shift()); else if(a==='--bank4') bank4.push(args.shift()); else if(a==='--bank5') bank5.push(args.shift()); else if(a==='--bank6') bank6.push(args.shift()); else if(a==='--bank7') bank7.push(args.shift()); else if(a==='--bank8') bank8.push(args.shift());");
+change('const img = Buffer.alloc(0x8000);','const img = Buffer.alloc(0x22000);');
+change("{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]","{ at: 0x4000, end: 0x6000, name: 'bank 18 at C000' }, {at:0x8000,end:0xA000,name:'bank 19 at C000'}, {at:0xC000,end:0xE000,name:'bank 20 at C000'}, {at:0x11000,end:0x12000,name:'bank 25 at D000'}, {at:0x14000,end:0x16000,name:'bank 26 at C000'}, {at:0x18000,end:0x1A000,name:'bank 27 at C000'}, {at:0x1C000,end:0x1E000,name:'bank 28 at C000'}, {at:0x20000,end:0x22000,name:'bank 29 at C000'}]");
 change('const org = () => ORG + here;', 'const displacement = () => Math.max(0,now-3)*0x4000;\nconst org = () => ORG + here - displacement();');
 change('const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + displacement());');
-change("const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", "const partOf=w=>bank7.includes(w.source)?9:bank6.includes(w.source)?8:bank5.includes(w.source)?7:bank4.includes(w.source)?6:bank3.includes(w.source)?5:bank2.includes(w.source)?4:bank.includes(w.source)?3:0;\nconst farTargets=new Set();for(const w of used)if(w.kind==='colon')for(const s of w.steps){const t=s.w??(w.name!=='MAIN'&&s.v?.kind&&s.v);if(t&&partOf(t)>=3&&partOf(t)!==partOf(w))farTargets.add(t);}\nconst xtOf = w => w.kind === 'op' ? w.value : ((now !== partOf(w) && w.far) || w.xt)");
+change("const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", "const partOf=w=>bank8.includes(w.source)?10:bank7.includes(w.source)?9:bank6.includes(w.source)?8:bank5.includes(w.source)?7:bank4.includes(w.source)?6:bank3.includes(w.source)?5:bank2.includes(w.source)?4:bank.includes(w.source)?3:0;\nconst farTargets=new Set();for(const w of used)if(w.kind==='colon')for(const s of w.steps){const t=s.w??(w.name!=='MAIN'&&s.v?.kind&&s.v);if(t&&partOf(t)>=3&&partOf(t)!==partOf(w))farTargets.add(t);}\nconst xtOf = w => w.kind === 'op' ? w.value : ((now !== partOf(w) && w.far) || w.xt)");
 const old=`  const far = bank.includes(w.source);
   if (far && w.kind !== 'const' && !w.hidden) {
     const home = xtOf(dict.get('HOME')) + 2;
@@ -48,14 +48,14 @@ const old=`  const far = bank.includes(w.source);
 const neu=`  const placement=partOf(w);
   if(placement>=3&&farTargets.has(w)&&w.kind!=='const'&&!w.hidden){
     goTo(0);w.far=org();cell(5);
-    b(0xAD,0xCE,0x06,0x48,0xA9,placement===9?0x9C:placement===8?0x9B:placement===7?0x9A:placement===6?0x99:0x92+placement-3,0x8D,0xCE,0x06,0x8D,0x16,0x51,0x20);cell(0);
+    b(0xAD,0xCE,0x06,0x48,0xA9,placement===10?0x9D:placement===9?0x9C:placement===8?0x9B:placement===7?0x9A:placement===6?0x99:0x92+placement-3,0x8D,0xCE,0x06,0x8D,0x16,0x51,0x20);cell(0);
     b(0x68,0x8D,0xCE,0x06,0x8D,0x16,0x51,0x60);
   }
   goTo(high.includes(w.source)?1:top.includes(w.source)?2:placement);`;
 change(old,neu);
 change('if (w.far) cellAt(w.far + 6, w.xt + 2);','if(w.far) img.writeUInt16LE(w.xt+2,w.far-ORG+15);');
-change("else fs.rmSync(bankFile, { force: true });","else fs.rmSync(bankFile, { force: true });\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank2'),img.subarray(0x8000,part[4].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank3'),img.subarray(0xC000,part[5].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank4'),img.subarray(0x11000,part[6].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank5'),img.subarray(0x14000,part[7].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank6'),img.subarray(0x18000,part[8].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank7'),img.subarray(0x1C000,part[9].at));");
-change("w.xt < 0xE000 ? 0xC000 - 30 * 0x2000", "w.xt < 0xE000 ? 0xC000 - (partOf(w)===9?28:partOf(w)===8?27:partOf(w)===7?26:partOf(w)===6?25:18+partOf(w)-3) * 0x2000");
+change("else fs.rmSync(bankFile, { force: true });","else fs.rmSync(bankFile, { force: true });\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank2'),img.subarray(0x8000,part[4].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank3'),img.subarray(0xC000,part[5].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank4'),img.subarray(0x11000,part[6].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank5'),img.subarray(0x14000,part[7].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank6'),img.subarray(0x18000,part[8].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank7'),img.subarray(0x1C000,part[9].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank8'),img.subarray(0x20000,part[10].at));");
+change("w.xt < 0xE000 ? 0xC000 - 30 * 0x2000", "w.xt < 0xE000 ? 0xC000 - (partOf(w)===10?29:partOf(w)===9?28:partOf(w)===8?27:partOf(w)===7?26:partOf(w)===6?25:18+partOf(w)-3) * 0x2000");
 fs.writeFileSync(p+'/cross-items.js',s);
 NODE
 F=forth/forth
@@ -93,14 +93,15 @@ const actions=fs.readFileSync('forth/forth/item-actions.fth','utf8'),throwAt=act
 if(throwAt<0)throw Error('item actions split marker missing');
 fs.writeFileSync(p+'/item-gear.fth',actions.slice(0,throwAt));fs.writeFileSync(p+'/item-actions.fth','DECIMAL\n'+actions.slice(throwAt));
 const test=fs.readFileSync('forth/forth/item-test.fth','utf8'),k=test.indexOf(': IG-TEST-INIT'),main=test.indexOf(': IG-TEST-SPAWN',k);
-fs.writeFileSync(p+'/item-test-io.fth',test.slice(0,k));fs.writeFileSync(p+'/item-test-commands.fth','DECIMAL\n'+test.slice(k,main));fs.writeFileSync(p+'/item-test-main.fth','DECIMAL\n'+test.slice(main));
+const altarAt=test.indexOf('CODE IG-TEST-ALTAR?'),step=test.indexOf(': IG-TEST-STEP');if(altarAt<k||step<altarAt)throw Error('item test: the altar');
+fs.writeFileSync(p+'/item-test-io.fth',test.slice(0,k));fs.writeFileSync(p+'/item-test-altar.fth','DECIMAL\n'+test.slice(altarAt,step));fs.writeFileSync(p+'/item-test-commands.fth','DECIMAL\n'+test.slice(k,altarAt)+test.slice(step,main));fs.writeFileSync(p+'/item-test-main.fth','DECIMAL\n'+test.slice(main));
 SPLIT
 node "$OUT/cross-items.js" --release --top "$SRC/item-kind-flags.fth" --top "$SRC/item-motion.fth" --top "$F/item-mobs-test.fth" --high "$F/item-scan.fth" --high "$SRC/engine.fth" --high "$SRC/item-call.fth" --high "$SRC/item-test-io.fth" --high "$SRC/item-lifecycle-basic.fth" \
-  --bank "$SRC/item-clock.fth" --bank "$SRC/item-motion-bank.fth" --bank "$OUT/item-types.fth" --bank "$F/item-rules.fth" --bank "$F/item-impulse.fth" --bank2 "$F/item-loot.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-block-test.fth" --bank3 "$SRC/item-actions.fth" --bank3 "$F/item-debris.fth" --bank2 "$F/hero-actions.fth" --bank4 "$SRC/hero-motion.fth" --bank5 "$F/item-wake.fth" --bank5 "$F/item-shop.fth" --bank6 "$SRC/item-gear.fth" --bank7 "$F/item-arms.fth" \
+  --bank "$SRC/item-clock.fth" --bank "$SRC/item-motion-bank.fth" --bank "$OUT/item-types.fth" --bank "$F/item-rules.fth" --bank "$F/item-impulse.fth" --bank6 "$F/item-loot.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-block-test.fth" --bank3 "$SRC/item-actions.fth" --bank3 "$F/item-debris.fth" --bank2 "$F/hero-actions.fth" --bank4 "$SRC/hero-motion.fth" --bank5 "$F/item-wake.fth" --bank5 "$F/item-shop.fth" --bank6 "$SRC/item-gear.fth" --bank7 "$F/item-arms.fth" --bank8 "$F/item-altar.fth" --bank6 "$SRC/item-test-altar.fth" \
   "$OUT/vm.hex" "$OUT/vm.bin" "$OUT/item-game.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/item-kind-flags.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$SRC/item-clock.fth" "$SRC/item-motion.fth" "$SRC/item-motion-bank.fth" "$SRC/item-lifecycle-basic.fth" "$SRC/item-lifecycle.fth" \
   "$OUT/hero-tables.fth" "$SRC/hero-near.fth" "$SRC/hero-motion.fth" "$SRC/hero-init.fth" "$SRC/item-call.fth" "$OUT/item-types.fth" "$F/item-profile.fth" \
-  "$F/item-rules.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$F/item-mobs-test.fth" "$F/item-block-test.fth" "$F/item-debris.fth" "$SRC/item-gear.fth" "$SRC/item-actions.fth" "$F/hero-actions.fth" "$F/item-loot.fth" "$F/item-shop.fth" "$F/item-arms.fth" "$F/item-step.fth" "$F/item-dispatch.fth" "$SRC/item-test-io.fth" "$SRC/item-test-commands.fth" "$SRC/item-test-main.fth"
+  "$F/item-rules.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$F/item-mobs-test.fth" "$F/item-block-test.fth" "$F/item-debris.fth" "$SRC/item-gear.fth" "$SRC/item-actions.fth" "$F/hero-actions.fth" "$F/item-loot.fth" "$F/item-shop.fth" "$F/item-arms.fth" "$F/item-altar.fth" "$F/item-step.fth" "$F/item-dispatch.fth" "$SRC/item-test-io.fth" "$SRC/item-test-altar.fth" "$SRC/item-test-commands.fth" "$SRC/item-test-main.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),p=process.argv[2],K8=8192;
 const sym=Object.fromEntries(fs.readFileSync(p+'/item-game.sym','utf8').trim().split('\n').map(s=>[s.slice(5),parseInt(s,16)]));
@@ -134,7 +135,13 @@ arms.copy(bank28);
 armsDoors.forEach((name,i)=>{const a=sym[name];if(!(a>=0xc000&&a<0xe000))throw Error(name);bank28.set([0x4c,a&255,a>>8],0x1ffd-3*i);});
 fs.writeFileSync(p+'/item-game-28.bin',bank28);fs.unlinkSync(p+'/item-game.bank7');
 console.log('Item bank 28:',arms.length,'of',0x1ffd-3*(armsDoors.length-1));
-const data=Buffer.alloc(26*K8),levelData=fs.readFileSync(p+'/test-data.bin');levelData.copy(data);
+const altar=fs.readFileSync(p+'/item-game.bank8'),bank29=Buffer.alloc(K8),altarDoors=['ALTAR_STEP','ALTAR_BLAST','ALTAR_BREAK','ALTAR_DROP','ALTAR-WORK','TELEPORT','ALTAR-WALL'];
+if(altar.length>0x1ffd-3*(altarDoors.length-1))throw Error('Item bank 29 overflow: '+altar.length);
+altar.copy(bank29);
+altarDoors.forEach((name,i)=>{const a=sym[name];if(!(a>=0xc000&&a<0xe000))throw Error(name);bank29.set([0x4c,a&255,a>>8],0x1ffd-3*i);});
+fs.writeFileSync(p+'/item-game-29.bin',bank29);fs.unlinkSync(p+'/item-game.bank8');
+console.log('Item bank 29:',altar.length,'of',0x1ffd-3*(altarDoors.length-1));
+const data=Buffer.alloc(27*K8),levelData=fs.readFileSync(p+'/test-data.bin');levelData.copy(data);
 const hero=fs.readFileSync(p+'/item-game.bank4');if(hero.length>4096)throw Error('Hero bank 25 overflow: '+hero.length);
 levelData.copy(data,22*K8);hero.copy(data,22*K8+4096);fs.unlinkSync(p+'/item-game.bank4');
 const giants=fs.readFileSync('build/mobs/mobs-17.bin');if(giants.length!==K8)throw Error('Creature bank 17 size');giants.copy(data,14*K8);
@@ -143,6 +150,8 @@ const traps=fs.readFileSync('build/mobs/mobs-16.bin');if(traps.length!==K8)throw
 traps.copy(data,13*K8);fs.writeFileSync(p+'/mobs-16.bin',traps);
 const creatureFind=fs.readFileSync('build/mobs/mobs-23.bin');if(creatureFind.length!==K8)throw Error('Creature bank 23 size');
 creatureFind.copy(data,20*K8);fs.writeFileSync(p+'/mobs-23.bin',creatureFind);
-banks[0].copy(data,15*K8);banks[1].copy(data,16*K8);bank20.copy(data,17*K8);bank26.copy(data,23*K8);bank27.copy(data,24*K8);bank28.copy(data,25*K8);fs.writeFileSync(p+'/item-game-data.bin',data);
+const rolling=fs.readFileSync('build/mobs/mobs-24.bin');if(rolling.length!==K8)throw Error('Boulder bank 24 size');
+rolling.copy(data,21*K8);
+banks[0].copy(data,15*K8);banks[1].copy(data,16*K8);bank20.copy(data,17*K8);bank26.copy(data,23*K8);bank27.copy(data,24*K8);bank28.copy(data,25*K8);bank29.copy(data,26*K8);fs.writeFileSync(p+'/item-game-data.bin',data);
 NODE
 node forth/tools/nes.js "$OUT/item-game.nes" "$OUT/vm.bin" "$OUT/item-game.img" "$OUT/test.chr" "$OUT/item-game-data.bin"

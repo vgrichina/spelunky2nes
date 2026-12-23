@@ -93,6 +93,7 @@ VARIABLE IG_TEST_ARMS \ 1: creatures have the fields that the creatures' code wa
 : IG-TEST-FLYER ( type x y vx vy -- slot|-1 ) \ what CREATURE_MAKE gives it, and the same draws
   IG_ALLOC_NATIVE DUP -1 = IF EXIT THEN
   11 OVER OFL + C! 1 OVER OHP + C! 0 OVER OXF + C! 0 OVER OSTATUS + C! 0 OVER OTIMERL + C! 0 OVER OEXTRA + C!
+  DUP OTYPE + C@ 227 = IF 1 OVER OXF + C! THEN
   DUP OTYPE + C@ 229 = IF 768 IG-ROLL DROP 3 IG-ROLL DROP 2 IG-ROLL DROP 81 IG-ROLL 20 + OVER OTIMERL + C! THEN ;
 : MOBS-ITEM-SPAWN ( type x y vx vy -- slot|-1 )
   IG_TEST_ARMS C@ IF IG-TEST-FLYER ELSE IG-NEW THEN DUP -1 = 0= IF

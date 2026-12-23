@@ -19,7 +19,7 @@ node compiler/mobs-bank.js "$OUT"
 # bank 16: the first part of mobs.fth, up to the line with ===, then its own
 sed '/^\\ === bank 15 only ===/,$d' forth/forth/mobs.fth > "$OUT/mobs-base.fth"
 node compiler/mobs-tables.js "$OUT/mobs-tables-16.fth" 16
-echo ": MAIN HOME MOBS_ONE TRAPS_INIT TRAPS_STEP ;" > "$OUT/mobs-main.fth"
+echo ": MAIN HOME MOBS_ONE TRAPS_INIT TRAPS_STEP MTABLES ;" > "$OUT/mobs-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/mobs-tables-16.fth" --bank "$OUT/mobs-base.fth" --bank forth/forth/mobs-big.fth --bank forth/forth/mobs-traps.fth \
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-big.img" "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" \
   "$OUT/mobs-tables-16.fth" "$OUT/mobs-base.fth" forth/forth/mobs-big.fth forth/forth/mobs-traps.fth "$OUT/mobs-main.fth"
@@ -27,7 +27,7 @@ node compiler/mobs-bank.js "$OUT" 16
 # bank 17: the same first parts, with the tables for its own boxes
 sed -e '/^\\ === bank 16 only ===/,$d' -e '/^CODE MALLOC /,/^END-CODE/d' -e '/^CODE MSKULL /,/^END-CODE/d' forth/forth/mobs-big.fth > "$OUT/mobs-help.fth"
 node compiler/mobs-tables.js "$OUT/mobs-tables-17.fth" 17
-echo ": MAIN HOME MOBS_ONE MOBS_MAKE ;" > "$OUT/mobs-main.fth"
+echo ": MAIN HOME MOBS_ONE MOBS_MAKE MTABLES ;" > "$OUT/mobs-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/mobs-tables-17.fth" --bank "$OUT/mobs-base.fth" --bank "$OUT/mobs-help.fth" --bank forth/forth/mobs-drop.fth --bank forth/forth/mobs-giant.fth \
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-giant.img" "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" \
   "$OUT/mobs-tables-17.fth" "$OUT/mobs-base.fth" "$OUT/mobs-help.fth" forth/forth/mobs-drop.fth forth/forth/mobs-giant.fth "$OUT/mobs-main.fth"

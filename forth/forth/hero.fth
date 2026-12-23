@@ -1439,6 +1439,14 @@ CODE H_COARSE_BODY
   sta H_R1
   rts
 END-CODE
+CODE H_LOOSE \ A = 4 * block: carry clear if he can push it; X, Y stay. The last 0 or 4 are the idol's boulder: BL_ON, item-altar.fth
+  lsr a
+  lsr a
+  clc
+  adc $7FFF
+  cmp H_BLOCKCOUNT
+  rts
+END-CODE
 CODE H_BLOCK_CONTACTS \ nearby blocks; a push block counts also beside a wall.
   lda H_NEARCOUNT
   beq done
@@ -1493,18 +1501,25 @@ loop:
   sbc #1
   cmp #16
   bcs right
+  txa
+  jsr H_LOOSE
   lda H_COL
-  ora #129
-  sta H_COL
+  ora #1
+  bcs firm
+  ora #128
+firm: sta H_COL
 right:
   lda H_BX
   clc
   adc H_BODYW
   cmp #16
   bcs horizontal
+  txa
+  jsr H_LOOSE
   lda H_COL
   ora #2
   sta H_COL
+  bcs horizontal
   lda #1
   sta H_COL+1
 horizontal:
@@ -1775,6 +1790,8 @@ leftlo: dec BOX
   lda H_HITBLOCK
   cmp #255
   beq right
+  jsr H_LOOSE
+  bcs right
   lda H_COL
   ora #128
   sta H_COL
@@ -1798,6 +1815,8 @@ rightwidth:
   lda H_HITBLOCK
   cmp #255
   beq top
+  jsr H_LOOSE
+  bcs top
   inc H_COL+1
 top:
   jsr H_BODYBOX
@@ -2353,6 +2372,9 @@ next:
   lda H_HITBLOCK
   cmp #255
   beq done
+  jsr H_LOOSE
+  bcs done
+  lda H_HITBLOCK
   sta H_BLK
   sta H_IGNORE
   lda H_HEROFREE

@@ -233,7 +233,7 @@ blocks: lda #48
   ldy #0
 block: cpy H_BLOCKCOUNT
   bcs over
-  cpy #36
+  cpy #28
   bcs over
   tya
   asl a

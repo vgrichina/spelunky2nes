@@ -170,9 +170,10 @@ test('sacrifice requires twenty settled steps and awards the three favor tiers',
 });
 test('altar defilement destroys both halves and escalates punishment',()=>{
     const w=fresh();at(w);altar(w);w.spawn('kaliHead',120,80,{static:true});w.breakCell(7,9);
-    assert.equal(w.favor,-16);assert.equal(w.kind[9*w.cols+8],KIND.empty);w.step();assert.equal(w.objects.filter(o=>o.type==='spider').length,6);
-    altar(w);w.breakCell(8,9);assert.equal(w.kaliPunish,2);assert.ok(w.objects.some(o=>o.type==='ball'));
-    altar(w);w.breakCell(7,9);assert.equal(w.kaliPunish,3);assert.equal(w.flags.dark,true);assert.ok(w.objects.some(o=>o.type==='ghost'));
+    assert.equal(w.kind[9*w.cols+8],KIND.empty);w.step();assert.equal(w.favor,-16);const legs=()=>w.objects.filter(o=>o.type==='spider').length;assert.equal(legs(),0);w.step();assert.equal(legs(),6);   // oKaliHead, alarm[0]=1: one step after
+   
+    altar(w);w.breakCell(8,9);w.step();assert.equal(w.kaliPunish,2);assert.ok(w.objects.some(o=>o.type==='ball'));
+    altar(w);w.breakCell(7,9);w.step();assert.equal(w.kaliPunish,3);assert.equal(w.flags.dark,true);assert.ok(w.objects.some(o=>o.type==='ghost'));
 });
 test('boulder rolls through breakable side wall and remains solid',()=>{
     const w=fresh();at(w,40,152);w.setKind(8,9,KIND.brick);

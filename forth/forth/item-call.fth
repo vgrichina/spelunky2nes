@@ -46,6 +46,8 @@ HEX
 7FE6 CONSTANT IG_ARROWS     \ the game keeps them from level to level, like bombs
 7FE8 CONSTANT IG_COOL       \ steps until he can shoot again
 7FE9 CONSTANT ARMS_AT       \ scratch, 4 bytes
+4 CONSTANT HG_KAPALA       \ in H_GEAR_HI, next to HG_SPECTACLES
+7FFF CONSTANT BL_ON        \ 4: the last four of H_BLOCKS are the idol's boulder, which nobody pushes and which does not fall as they do; or 0. See item-altar.fth
 68D8 CONSTANT IG_CREATURES
 6830 CONSTANT IG_CORDER
 VARIABLE SHOP_GOODS        \ 1: things with prices may be there; + 1: what SHOP_ANGER says

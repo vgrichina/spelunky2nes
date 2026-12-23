@@ -88,7 +88,8 @@ test('push block moves, kind plane remains clear',()=>{
 test('idol triggers boulder after 100 steps',()=>{
     const w=fresh(),idol=w.objects.find(o=>o.type==='goldIdol');at(w,idol.x,idol.y);
     w.step(DOWN|B);assert.equal(w.held,idol);assert.equal(idol.trigger,false);
-    tick(w,99);assert.ok(w.objects.some(o=>o.type==='boulder'));
+    tick(w,99);assert.ok(!w.objects.some(o=>o.type==='boulder'));   // alarm[0]=100, set in his step event: it rings before the step event of the 100th step after this one
+    tick(w,1);assert.ok(w.objects.some(o=>o.type==='boulder'));
 });
 test('exit updates state',()=>{
     const w=fresh();at(w,w.exit.x,w.exit.y);w.step(UP);assert.ok(w.exited);

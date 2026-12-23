@@ -86,6 +86,8 @@ CODE IG_HEAVY_REG \ A=type, carry set for carried heavy items
   beq yes
   cmp #IT_DAMSEL
   beq yes
+  cmp #IT_GOLDIDOL
+  beq yes
   clc
   rts
 yes: sec
@@ -94,6 +96,8 @@ END-CODE
 CODE IG_GEAR_MASK \ A=type; returns A=mask (0 for other types), Y=flag byte
   cmp #IT_PASTE
   beq paste
+  cmp #IT_KAPALA
+  beq cup
   sec
   sbc #IT_SPRINGSHOES
   cmp #11
@@ -110,6 +114,8 @@ low: ldy #0
 high: ldy #1
   cmp #0
   rts
+cup: lda #HG_KAPALA
+  bne high
 paste: lda #HG_PASTE
   bne low
 none: lda #0
@@ -226,7 +232,7 @@ ysave: sta OYH,x
 absent: lda #0
   rts
 END-CODE
-CODE ITEM-GAME-FOLLOW \ after creature motion; bombs retain the final position. Then the shop
+CODE ITEM-GAME-FOLLOW \ after creature motion; bombs retain the final position. Then altar, idol and shop
   lda H_ATTACHED_COUNT
   beq done
   stx IG_TMP
@@ -245,11 +251,9 @@ loop: ldy IG_J
   jsr IG_FOLLOW_ONE
   jmp loop
 restore: ldx IG_TMP
-done: lda IG_SHOP
-  bmi none
-  ldy #$F0
-  jmp IG_SHOP_CALL
-none: rts
+done: lda #$9D         \ ALTAR_STEP, and from there the shop
+  ldy #$FC
+  jmp IG_FAR
 END-CODE
 CODE ITEM-GAME-DETACH ( target-slot -- ) \ call before releasing a creature slot
   lda H_ATTACHED_COUNT

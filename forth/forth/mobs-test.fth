@@ -59,7 +59,9 @@ loop: jsr CREATURE_FIND
 none: ldx MT_X
   rts
 END-CODE
-CODE MT_CELL \ for the boulder, as the game would: A = column, Y = row: the cell is empty then, and spikes on it are gone. 38, 39 are kept
+CODE MT_CELL \ for the boulder, as the game would: 7210 = column, 7211 = row: the cell is empty then, and spikes on it are gone. 38, 39 are kept
+  lda $7210
+  ldy $7211
   sta MT_X
   lda $38
   pha
@@ -97,7 +99,8 @@ self: tya
   sta $38
   rts
 END-CODE
-CODE MT_DROP \ X = 4 * block: the later ones move up
+CODE MT_DROP \ 7210 = 4 * block: the later ones move up
+  ldx $7210
   dec H_BLOCKCOUNT
   lda H_BLOCKCOUNT
   asl a

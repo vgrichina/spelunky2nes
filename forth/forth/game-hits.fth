@@ -125,8 +125,6 @@ far: dec FLIES
   ldx IG_SLOT
   jmp over
 near: ldx IG_SLOT
-  jsr OBJECT_VISIBLE
-  beq over
   ldy #3
 b: lda BOX,y
   sta $7210,y

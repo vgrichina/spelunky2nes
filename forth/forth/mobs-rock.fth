@@ -4,8 +4,8 @@
 \ A new level, after HERO-INIT: BOULDER-OFF. The idol's head: x y BOULDER-MAKE. Every step, after MOBS-STEP: BOULDER-STEP.
 \ A blast or an altar: BOULDER-END. It is drawn 28 x 32 about BOULDER (x, y) with the speed at BOULDER 4 + (x, y; 8.8).
 \ Its body is the last four of H_BLOCKS: the code that lets push blocks fall, be pushed or be drawn stops BOULDER_ON (0 or 4) before the end.
-\ BOULDER_BREAK and BOULDER_DROP hold the addresses of native code of the game: a wall breaks, A = column, Y = row; a push block is crushed,
-\ X = 4 * its number, and has to leave the list. Both may use all registers, but keep 00-3B and the bank at C000. They must be set.
+\ BOULDER_BREAK and BOULDER_DROP hold the addresses of native code: a wall breaks, 7210 = column, 7211 = row; a push block is crushed,
+\ 7210 = 4 * its number, and has to leave the list. The game has item-altar.fth in place of this file. Both may use all registers, but keep 00-3B and the bank at C000. They must be set.
 HEX
 VARIABLE BOULDER_ON
 0E BUFFER BOULDER      \ x, y, speed x, y, rolling, moved

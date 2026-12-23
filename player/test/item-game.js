@@ -45,13 +45,15 @@ function wordProfile(){
     }};
 }
 const {A,B,DOWN,UP,LEFT,RIGHT,SELECT}=H.PAD,F=H.math.scalar;
-const runtime={spider:0xe0,giantSpider:0xe1,webBall:0xe5,bullet:0xe6,mattockHead:0xf3,goldChunk:0xe7,bomb:0xe8,explosion:0xe9,ropeThrow:0xea,ropeEnd:0xeb,ropeTop:0xec,rope:0xed,arrow:0xee,emerald:0xef,sapphire:0xf0,ruby:0xf1,diamond:0xf2};
+const runtime={spider:0xe0,giantSpider:0xe1,skeleton:0xe2,ghost:0xe3,webBall:0xe5,bullet:0xe6,mattockHead:0xf3,kapala:0xf4,goldChunk:0xe7,bomb:0xe8,explosion:0xe9,ropeThrow:0xea,ropeEnd:0xeb,ropeTop:0xec,rope:0xed,arrow:0xee,emerald:0xef,sapphire:0xf0,ruby:0xf1,diamond:0xf2};
 const typeId=type=>runtime[type]??THING[type];
 const typeName=id=>Object.keys(runtime).find(k=>runtime[k]===id)||things[id]?.object?.slice(1).replace(/^./,c=>c.toLowerCase());
-const itemObjects=w=>w.objects.filter(o=>o.type!=='pushBlock'&&o.type!=='arrowTrap');
+const NOT_ITEMS=new Set(['pushBlock','arrowTrap','giantTikiHead','kaliHead','boulder']),itemObjects=w=>w.objects.filter(o=>!NOT_ITEMS.has(o.type));
+// push blocks, and the four of the boulder
+const solids=w=>w.map.blocks.flatMap(b=>b.w===16?[b]:[[12,16],[0,16],[12,0],[0,0]].map(([dx,dy])=>({x:b.x+dx,y:b.y+dy})));
 const fields={x:'H_X',y:'H_Y',vx:'H_VX',vy:'H_VY',ax:'H_AX',ay:'H_AY',state:'H_STATE',previousState:'H_PREVSTATE',facing:'H_FACE',half:'H_HALF',top:'H_TOP',limit:'H_LIMIT',gravity:'H_GRAV',jumpTime:'H_JTIME',released:'H_RELEASED',ladderTimer:'H_LADDER',hangCount:'H_HANG',runHeld:'H_RUNHELD',leftHeld:'H_LEFTHELD',rightHeld:'H_RIGHTHELD',pad:'H_PAD',time:'H_TIME',hp:'H_HP',stunTimer:'H_STIMER',stunned:'H_STUN',dead:'H_DEAD',bounced:'H_BOUNCED',fallTimer:'H_FALL',wallHurt:'H_WALLHURT',pushTimer:'H_PUSH',duckFrames:'H_DUCKFRAMES',whipping:'H_WHIPPING',cantJump:'H_CANTJUMP',invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER'};
 const flags=new Set(['released','stunned','dead','bounced','whipping']);
-const gearKeys=['springShoes','gloves','spikeShoes','capePickup','jetpack','paraPickup','mitt','paste','compass','spectacles'];
+const gearKeys=['springShoes','gloves','spikeShoes','capePickup','jetpack','paraPickup','mitt','paste','compass','spectacles','kapala'];
 const gearBits=e=>gearKeys.reduce((bits,key,i)=>bits|(e[key]?1<<i:0),0);
 const flightBits=h=>(h.capeOpen?1:0)|(h.parachuteOpen?2:0)|(h.gearJumped?4:0);
 const signed=v=>v&0x8000?v-65536:v;
@@ -63,14 +65,15 @@ function getField(n,name,s){return read(n,sym[name]+s);}
 function putField(n,name,s,v){write(n,sym[name]+s,v);}
 function fieldWord(n,name,s){return signed(getField(n,name,s)|read(n,sym[name]+s+64)<<8);}
 function setFieldWord(n,name,s,v){putField(n,name,s,v);write(n,sym[name]+s+64,v>>8);}
-let measure=0,trapCycles=0,trapStart=null,startCycles=null,cycles=[],itemCycles=[],initialization=[];
+let measure=0,trapCycles=0,trapStart=null,followStart=null,followWorst=0,rollWorst=0,startCycles=null,cycles=[],itemCycles=[],initialization=[];
 function fresh(){
-    const n=createNes(rom,{fast:true,watch:[sym['ITEM-GAME-ACTIONS'],sym.IG_TEST_TRAPS_STEP,sym['ITEM-GAME-MOTION'],sym['WAKE-REST'],sym['MOBS-BLAST-BOX']],onExec(pc){
+    const n=createNes(rom,{fast:true,watch:[sym['ITEM-GAME-ACTIONS'],sym.IG_TEST_TRAPS_STEP,sym['ITEM-GAME-MOTION'],sym['ITEM-GAME-FOLLOW'],sym['WAKE-REST'],sym['MOBS-BLAST-BOX']],onExec(pc){
         if(pc===sym['MOBS-BLAST-BOX'])n.blastBoxes?.push([word(n,'BOX2'),read(n,sym.BOX2+2)|read(n,sym.BOX2+3)<<8,read(n,sym.SIZE2)|read(n,sym.SIZE2+1)<<8,read(n,sym.SIZE2+2)|read(n,sym.SIZE2+3)<<8]);
         if(pc===sym['ITEM-GAME-ACTIONS']){startCycles=n.cycles;trapCycles=0;}
         else if(pc===sym.IG_TEST_TRAPS_STEP&&startCycles!==null)trapStart=n.cycles;
         else if(pc===sym['ITEM-GAME-MOTION']&&trapStart!==null){trapCycles=Math.round(n.cycles-trapStart);trapStart=null;}
-        else if(pc===sym['WAKE-REST']&&startCycles!==null){measure=Math.round(n.cycles-startCycles);startCycles=null;}
+        else if(pc===sym['ITEM-GAME-FOLLOW'])followStart=n.cycles;
+        else if(pc===sym['WAKE-REST']&&startCycles!==null){const f=Math.round(n.cycles-(followStart??n.cycles));if(read(n,sym.BL_ON)){if(f>rollWorst)rollWorst=f;}else if(f>followWorst)followWorst=f;measure=Math.round(n.cycles-startCycles);startCycles=null;}
     }});
     for(let i=0;i<6&&word(n,'DATA_BANK')!==0x82;i++)n.frame();n.frame();return n;
 }
@@ -144,6 +147,8 @@ function putShop(n,w){
 function moveCreatures(n,w){
     for(const o of w.objects)if(o.mock){putField(n,'OVXL',o.slot,0);setFieldWord(n,'OVXL',o.slot,0);setFieldWord(n,'OVYL',o.slot,0);setFieldWord(n,'OXL',o.slot,o.x);setFieldWord(n,'OYL',o.slot,o.y);}
 }
+// Blown out of his hands: the creature's own code does it, mobs-items.fth, and that is not in this ROM.
+function blownAway(n,w){for(const o of w.objects)if(o.blownOff){o.blownOff=false;if(word(n,'IG_HELD')===o.slot){put(n,'IG_HELD',65535);write(n,M.cost,0);}}}
 let shopEvents={};
 function compareShop(n,w,where){
     const keeper=w.objects.find(o=>o.type==='shopkeeper');
@@ -225,9 +230,9 @@ function compare(n,w,where){
     assert.equal(word(n,'IG_MONEY')+65536*word(n,'IG_MONEY_HI'),w.money,`${where} money`);
     assert.equal(word(n,'IG_PENDING')+65536*word(n,'IG_PENDING_HI'),w.pendingMoney,`${where} pendingMoney`);
     assert.equal(read(n,sym.H_ROPECOUNT),items.filter(o=>o.type==='ropeTop').length,`${where} deployed ropes`);
-    assert.equal(read(n,sym.H_BLOCKCOUNT),w.map.blocks.length,`${where} block count`);
-    for(let i=0;i<w.map.blocks.length;i++){
-        const a=sym.H_BLOCKS+i*4,b=w.map.blocks[i];
+    assert.equal(read(n,sym.H_BLOCKCOUNT),solids(w).length,`${where} block count`);
+    for(let i=0;i<solids(w).length;i++){
+        const a=sym.H_BLOCKS+i*4,b=solids(w)[i];
         assert.equal(read(n,a)|read(n,a+1)<<8,b.x,`${where} block x`);
         assert.equal(read(n,a+2)|read(n,a+3)<<8,b.y,`${where} block y`);
     }
@@ -266,9 +271,9 @@ function projection(data){const kind=data.kind.slice(),good=new Set(['oRock','oJ
 const realStep=C.step,realHit=C.hit;let armed=false;
 C.step=(o,w)=>{
     if(!o.mock||armed&&(o.type==='bullet'||o.type==='webBall'))return;
-    o.flung=[o.vx,o.vy];o.vx=o.vy=0;
+    if(!armed){o.flung=[o.vx,o.vy];o.vx=o.vy=0;}   // --arms and --altar: they keep their speed until the end of the step, where both sides lose it
     if(o.held){o.x=w.hero.x+w.hero.facing*4;o.y=w.hero.y+(w.hero.state===H.STATE.DUCKING?2:0);}
-};C.hit=(o,w,amount,source,from)=>{if(armed){if(source!=='whip'&&source!=='bomb')realHit(o,w,amount,source,from);return;}if(o.mock&&o.held&&source==='bomb')o.blownOff=true;};   // mobs-items.fth takes it out of his hands
+};C.hit=(o,w,amount,source,from)=>{if(o.mock&&o.held&&source==='bomb')o.blownOff=true;if(armed&&source!=='whip'&&source!=='bomb')realHit(o,w,amount,source,from);};   // mobs-items.fth takes it out of his hands
 function shopRun(label,data,seed,level,setup,pads,steps=typeof pads==='function'?3000:pads.length){
     const w=W.createWorld(level,seed,{map:data});for(const o of w.objects){o.ofLevel=true;if(C.has(o.type))o.mock=true;}
     setup?.(w);for(const o of w.objects)if(C.has(o.type)){o.mock=true;if(o.type==='shopkeeper')o.style||=1;}
@@ -277,8 +282,9 @@ function shopRun(label,data,seed,level,setup,pads,steps=typeof pads==='function'
         const p=typeof pads==='function'?pads(i,w,n):pads[i];if(p===null)break;w.step(p);if(w.exited)break;   // through the exit: that is the game's code, not the items'
         const c=command(n,2,p);cycles.push(c);itemCycles.push(c-trapCycles);
         if(process.env.TRACE)console.log(i,p,c,w.hero.x,w.hero.y,w.hero.state,w.hero.stunned,w.held?.type,w.money,w.say,process.env.TRACE!=='1'?JSON.stringify(w.objects.filter(o=>o.type===process.env.TRACE).map(o=>[o.x,o.y,o.vx,o.vy,o.fuse,o.held,o.status,o.attachedId])):'');
-        for(const o of w.objects)if(o.blownOff){o.blownOff=false;if(word(n,'IG_HELD')===o.slot){put(n,'IG_HELD',65535);write(n,M.cost,0);}}
+        blownAway(n,w);
         compare(n,w,label+':'+i+' pad '+p);moveCreatures(n,w);
+        for(const o of [...w.objects])if(!o.mock&&C.has(o.type)&&o.now!==undefined){putField(n,'OTYPE',o.now,0);write(n,sym.IG_REMOVED,1);o.dead=true;w.objects.splice(w.objects.indexOf(o),1);}   // a snake out of a jar lives in the creatures' code: not here
     }
     if(process.env.H8_DEAR)itemCycles.slice(from).forEach((c,i)=>{if(c>+process.env.H8_DEAR)console.log('DEAR',label,i,c);});
     const c=itemCycles.slice(from);console.log('PASS',label,c.length,'item-only worst',Math.max(...c),'mean',Math.round(c.reduce((a,b)=>a+b,0)/c.length));return {w,n};
@@ -296,6 +302,12 @@ function shelf(count){ // things at rest, two in a cell so that few become part 
 }
 function stepBoth(s,label,p=0,profile=null){s.w.step(p);const c=command(s.n,2,p,profile);cycles.push(c);itemCycles.push(c-trapCycles);compare(s.n,s.w,label);return c-trapCycles;}
 let blastWorst=0,blastWhere='',failures=0;
+// Cycles of a step of the items. Two places are known to need more, for now: the shotgun in --arms, and rooms fuller than those of the levels.
+const LIMIT=50000,KNOWN={'':LIMIT,'shotgun':55817,'full rooms':82399};   // shotgun: 54,816 without the altar's step
+function underLimit(label,worst,where,known=''){
+    if(worst>LIMIT)console.log('OVER',LIMIT,label,worst,'in',where,known?'known: '+known+', up to '+KNOWN[known]:'');
+    if(worst>KNOWN[known]){failures++;console.error('FAIL',label,'needs',worst,'cycles in',where);}
+}
 // A blast at the left and the upper edge: its box begins outside the level. A thing on each side for each of the three envelopes.
 // The creatures of this ROM are only stand-ins: here the box they are given is compared; mobs.js looks for real ones in the same boxes.
 function edges(){
@@ -418,7 +430,7 @@ if(process.argv.includes('--directed')){
     run('chest contents',fixture(),123,1,w=>w.spawn('chest',50,152),[UP|B,...hold(150)]);
     for(const seed of [1,4,7,9,81])run('chest outcome '+seed,fixture(),seed,1,w=>w.spawn('chest',50,152),[UP|B,...hold(60)]);
     run('heavy chest throw',fixture(),123,1,w=>w.spawn('chest',48,152),[DOWN|B,0,B,...hold(60)]);
-    for(const type of gearKeys)run('free gear '+type,fixture(),123,1,w=>w.spawn(type,40,152),[DOWN|B,0,...hold(8,A),...hold(16)]);
+    for(const type of gearKeys.filter(t=>t!=='kapala'))run('free gear '+type,fixture(),123,1,w=>w.spawn(type,40,152),[DOWN|B,0,...hold(8,A),...hold(16)]);
     run('spring shoes from crate',fixture(),123,1,w=>w.spawn('crate',48,152,{extra:THING.springShoes}),[UP|B,0,DOWN|B,0,...hold(25,A),...hold(20)]);
     run('jetpack replaces cape',fixture(),123,1,w=>{w.equipment.capePickup=true;w.spawn('jetpack',40,152);},[DOWN|B,0,A,0,...hold(25,A),...hold(30)]);
     run('cape replaces jetpack',fixture(),123,1,w=>{w.equipment.jetpack=true;w.spawn('capePickup',40,152);},[DOWN|B,0,A,0,A,...hold(40)]);
@@ -752,23 +764,42 @@ if(process.argv.includes('--shop-random')){
 }
 // --- weapons. Creatures stand still, but blows on them are the real ones on both sides (bank 23 of the creatures' code). Bullets and web balls
 // are moved here, by the reference and without anything to hit, and put into the ROM: how they fly and what they hit is tested by player/test/mobs.js.
+// --- altar, idol, boulder: rites() of the reference and bank 29 ---
+const K={favor:sym.KALI_FAVOR,gift:sym.KALI_GIFT,seen:sym.KALI_SEEN,head:sym.HEAD_TIME,rolling:sym.BL_ON,boulder:sym.BL_STATE,dark:sym.KALI_DARK,col:0x7df8,row:0x7df9,fall:0x7dfa,defiled:0x7d0f,exit:0x7aac};
+const word16=(n,a)=>read(n,a)|read(n,a+1)<<8;
+function putAltar(n,w){
+    put(n,'LOGICX',w.viewX);put(n,'LOGICY',w.viewY);
+    const i=w.kind.indexOf(KIND.sacAltarLeft);
+    write(n,K.col,i<0?0:i%w.cols);write(n,K.row,i<0?0:i/w.cols|0);write(n,K.fall,0);
+    write(n,K.favor,w.favor*2);write(n,K.favor+1,w.favor*2>>8);write(n,K.gift,w.kaliGift);write(n,K.seen,w.kaliPunish);write(n,K.defiled,w.defiled);write(n,K.dark,w.flags.dark?1:0);
+    if(w.exit){write(n,K.exit,w.exit.x>>4);write(n,K.exit+1,w.exit.y>>4);}
+}
+function compareAltar(n,w,where){
+    const head=w.objects.find(o=>o.type==='giantTikiHead'),o=w.objects.find(o=>o.type==='boulder'),idol=w.objects.find(o=>o.type==='goldIdol'&&!o.dead);
+    assert.deepEqual({favor:signed(word16(n,K.favor))/2,gift:read(n,K.gift),seen:read(n,K.seen),defiled:read(n,K.defiled),dark:!!(read(n,K.dark)&1),head:head?read(n,K.head):0,rolling:read(n,K.rolling)},
+        {favor:w.favor,gift:w.kaliGift,seen:w.kaliPunish,defiled:w.defiled,dark:!!w.flags.dark,head:head?.timer||0,rolling:o?4:0},where+' altar');
+    if(o)assert.deepEqual([word16(n,K.boulder),word16(n,K.boulder+2),signed(word16(n,K.boulder+4)),signed(word16(n,K.boulder+6)),!!read(n,K.boulder+8)],[o.x,o.y,o.vx+0,o.vy+0,!!o.bounced],where+' boulder');
+    if(idol&&idol.now!==undefined)assert.equal(!getField(n,'OFRAME',idol.now),idol.trigger,where+' trigger of the idol');
+}
 const armsSeen={};const saw=k=>{armsSeen[k]=(armsSeen[k]||0)+1;};
 function armsRun(label,data,seed,setup,pads,options={}){
     armed=true;try{
     const w=W.createWorld(options.level||1,seed,{map:data});setup(w);
     const n=fresh();for(const o of w.objects)if(C.has(o.type))o.mock=true;
     for(const o of w.objects)if(o.mock&&o.status===99)o.deadBody=true;
+    if(!options.altar)for(const o of w.objects)if(o.mock&&!o.held)o.vx=o.vy=0;   // a body in flight that hits another creature is the creatures' own business
     { // new creatures have drawn numbers: find out how many
         const next=[1,2,3].map(()=>w.roll(65536));let k=data.rolls||0;const top=k+2000;
         for(;;k++){assert.ok(k<top);if(next.every((v,j)=>{const [x,r]=rngState(w.seed,w.level,k+j+1);return ((x+r)&65535)===v;}))break;}
         data={...data,rolls:k+3};
     }
     init(n,w,data);if(options.shop){w.shopTest=true;putShop(n,w);w.shopTest=false;}
-    write(n,sym.IG_TEST_ARMS,1);
+    write(n,sym.IG_TEST_ARMS,1);if(options.altar)putAltar(n,w);if(options.shop&&options.altar)write(n,M.shop,0);
     const all=itemObjects(w);all.forEach((o,s)=>{if(o.mock)o.slot=s;});
     if(w.held){const s=all.indexOf(w.held);put(n,'IG_HELD',s);putField(n,'OHOLDER',s,1);if(w.held.type==='bow')putField(n,'OFRAME',s,w.held.new?0:1);}
     all.forEach((o,s)=>{if(o.stuck)putField(n,'OFRAME',s,1);});
     put(n,'IG_ARROWS',w.arrows);put(n,'IG_BOMBS',w.bombs);
+    if(options.altar)write(n,0x7204,w.objects.some(o=>o.type==='shopkeeper'&&o.hasGun)?1:0);
     for(const [key,a] of [['giantSpider',0x71f4],['damsel',0x71f5],['shopkeeper',0x71f6]])write(n,a,w.objects.find(o=>o.type===key)?.hit||0);
     const order=()=>Array.from({length:read(n,M.count)},(_,i)=>read(n,M.order+i));
     const from=itemCycles.length;
@@ -777,23 +808,30 @@ function armsRun(label,data,seed,setup,pads,options={}){
         const before={kind:w.held?.type,mode:w.mode,arrows:w.arrows,cool:w.weaponCooldown,swing:w.hero.whipping&&w.attackType!=='whip',jars:w.objects.filter(o=>o.type==='jar').length,webs:w.kind.filter(k=>k===KIND.web).length,
             solid:w.kind.filter(k=>kindFlags[k]&1).length,blocks:w.map.blocks.length,skulls:w.objects.filter(o=>o.type==='skull').length,hp:new Map(w.objects.filter(o=>o.mock).map(o=>[o,o.hp])),gun:w.objects.filter(o=>o.type==='bullet').length};
         w.say=0;write(n,M.say,0);w.step(p);if(w.exited)break;
+        w.objects.filter(o=>o.type==='ball').forEach(o=>w.objects.splice(w.objects.indexOf(o),1));   // ball and chain: not in the ROM yet
         const c=command(n,2,p);cycles.push(c);itemCycles.push(c-trapCycles);
         const where=label+':'+i+' pad '+p;
         if(process.env.TRACE)console.log(i,p,c,w.hero.x,w.hero.y,w.hero.state,w.held?.type,'swing',w.attackType,w.hero.whipTimer,w.objects.map(o=>[o.type,o.x,o.y,o.vx,o.vy,o.hp].join()).join(' '));
+        if(w.hero.dead&&w.map.point(w.hero.x,w.hero.y)&&!w.objects.some(o=>o.type==='boulder')){saw('came out in a wall');assert.deepEqual([word(n,'H_X'),word(n,'H_Y')],[w.hero.x,w.hero.y],where+' place');break;}   // CRUSHED? of the game
+        if(options.altar&&before.kind==='teleporter'&&[...before.hp.keys()].some(o=>o.type==='shopkeeper'&&!w.objects.includes(o))){   // what a creature drops is entered from the lowest slot up: the last one first
+            const at=w.objects.map((o,i)=>['shotgun','goldNugget'].includes(o.type)&&o.age===1?i:-1).filter(i=>i>=0),turned=at.map(i=>w.objects[i]).reverse();at.forEach((i,k)=>{w.objects[i]=turned[k];});if(at.length)saw('shopkeeper dead');
+        }
+        if(options.altar&&w.map.blocks.some(b=>b.w===16&&b.y&15)){saw('a push block falls: end');break;}   // MOVE-BLOCKS of the game
+        blownAway(n,w);
         // who is new, who is gone
-        for(const o of w.objects)if(C.has(o.type)&&!o.mock){o.mock=true;o.flung=o.flung||[o.vx,o.vy];}
+        for(const o of w.objects)if(C.has(o.type)&&!o.mock){o.mock=true;}
         for(const s of order())if(getField(n,'OTYPE',s)===255){putField(n,'OTYPE',s,0);const l=order().filter(q=>q!==s);l.forEach((q,k)=>write(n,M.order+k,q));write(n,M.count,l.length);}
         const mocks=w.objects.filter(o=>o.mock),slots=order();
-        assert.deepEqual(slots.map(s=>typeName(getField(n,'OTYPE',s))??getField(n,'OTYPE',s)).map(t=>({225:'giantSpider',229:'webBall',230:'bullet'}[t]??t)),mocks.map(o=>o.type),where+' creatures in order');
+        assert.deepEqual(slots.map(s=>typeName(getField(n,'OTYPE',s))??getField(n,'OTYPE',s)).map(t=>({224:'spider',225:'giantSpider',226:'skeleton',227:'ghost',229:'webBall',230:'bullet'}[t]??t)),mocks.map(o=>o.type),where+' creatures in order');
         mocks.forEach((o,k)=>{
-            assert.ok(o.slot===undefined||o.slot===slots[k],where+' slot of a creature');o.slot=slots[k];const s=o.slot,held=o.held,v=held?[0,0]:o.flung||[o.vx,o.vy];
+            assert.ok(o.slot===undefined||o.slot===slots[k],where+' slot of a creature');o.slot=slots[k];const s=o.slot,held=o.held,v=held?[0,0]:[o.vx,o.vy];
             const got={type:o.type,x:held?o.x:fieldWord(n,'OXL',s),y:held?o.y:fieldWord(n,'OYL',s),vx:fieldWord(n,'OVXL',s),vy:fieldWord(n,'OVYL',s),status:getField(n,'OXF',s),counter:getField(n,'OTIMERL',s),hp:getField(n,'OHP',s)<<24>>24};
             assert.deepEqual(got,{type:o.type,x:o.x,y:o.y,vx:v[0],vy:v[1],status:o.status||0,counter:o.counter||0,hp:Math.max(-128,o.hp)},where+' creature '+k+' '+o.type);
         });
         const bow=w.held?.type==='bow';   // blown out of his hands: the ROM finds out in the next step
         assert.deepEqual({arrows:word(n,'IG_ARROWS'),cool:read(n,sym.IG_COOL),armed:bow&&!!read(n,sym.IG_BOW),fuse:bow?read(n,sym.IG_BOW+1):0,strength:bow?word(n,'IG_STRENGTH'):0,attack:w.hero.whipping?read(n,sym.IG_ATTACK):0,say:read(n,M.say)},
             {arrows:w.arrows,cool:w.weaponCooldown,armed:w.bowArmed,fuse:w.bombArrowFuse,strength:w.bowStrength,attack:w.hero.whipping?['whip','machete','mattock'].indexOf(w.attackType):0,say:w.say||0},where+' weapon');
-        compare(n,w,where);
+        compare(n,w,where);if(options.altar)compareAltar(n,w,where);options.see?.(w,n);
         // what happened, so that the test can say what it has seen
         if(w.hero.whipping&&!before.swing&&w.attackType!=='whip')saw('swing '+w.attackType);
         if(w.objects.filter(o=>o.type==='bullet').length>before.gun)saw('shot '+before.kind);if(w.objects.some(o=>o.type==='webBall'&&!o.mock))saw('shot webCannon');
@@ -815,7 +853,6 @@ function armsRun(label,data,seed,setup,pads,options={}){
                 if(o.dead){o.dead=false;away(o);continue;}
                 putField(n,'OTIMERL',o.slot,o.counter);
             }else{o.vx=o.vy=0;}
-            o.flung=null;
             setFieldWord(n,'OXL',o.slot,o.x);setFieldWord(n,'OYL',o.slot,o.y);setFieldWord(n,'OVXL',o.slot,o.vx);setFieldWord(n,'OVYL',o.slot,o.vy);
         }
     }
@@ -875,7 +912,91 @@ if(process.argv.includes('--arms')){
         for(const [name,type,x,pads] of [['shop wall','mattock',150,[B,...hold(20)]],['bomb arrow in the shop','bow',90,[...hold(63,B),B|SELECT,...hold(6,B),0,...hold(20)]],['no arrows','bow',90,[B,0,0]]])
             armsRun(name,store(),5,w=>{on(w,x,376,1);w.arrows=name==='no arrows'?0:4;give(w,type,{new:false});w.objects.find(o=>o.type==='shopkeeper').style=1;},pads,{shop:true});
     }
-    console.log('PASS arms',JSON.stringify(armsSeen));
+    const top=Math.max(0,...itemCycles);underLimit('arms',top,'the step printed above','shotgun');
+    console.log('PASS arms',top,JSON.stringify(armsSeen));
+}
+if(process.argv.includes('--altar')){
+    const only=process.argv.find(s=>s.startsWith('--case='))?.slice(7);let cases=0,faults=0,worst=0,where='';
+    const seen={},note=k=>{seen[k]=(seen[k]||0)+1;};
+    const test=(label,data,setup,pads,seed=31,options={})=>{if(only&&!label.includes(only))return;let r;try{r=armsRun(label,data,seed,setup,pads,{altar:true,quiet:!only,...options,see:(w,n)=>{if(w.say)note('says '+w.say);if(w.stats.sacrifices>(w.given||0)){w.given=w.stats.sacrifices;note('accepted '+w.last);}w.last=w.objects.filter(o=>o.mock&&o.sacCount===0).map(o=>o.type+' '+o.status).join('+');options.see?.(w,n);}});}catch(e){faults++;if(only)throw e;console.log('FAIL',e.message.split('\n').slice(0,14).join(' ').slice(0,300));return;}cases++;if(r.worst>worst){worst=r.worst;where=label;}return r.w;};
+    const at=(w,x,y=152,facing=1)=>Object.assign(w.hero,{x,y,vx:0,vy:0,state:H.STATE.STANDING,fallTimer:0,facing});
+    const room=(cells=[],list=[])=>{const d=fixture();for(const [c,r,k=KIND.brick] of cells)d.kind[r*d.cols+c]=k;d.things=Uint8Array.from([...list.flat(),0]);return d;};
+    const ALTAR=(c,r)=>[[c,r,KIND.sacAltarLeft],[c+1,r,KIND.sacAltarRight]],altar=(c=10,r=9,more=[],list=[])=>room([...ALTAR(c,r),...more],list);
+    const lies=(w,type,status,x=160+4,y=128)=>w.spawn(type,x,type==='damsel'?y+8:y,{status,counter:0,vx:0,vy:0,...(status===99?{hp:0}:{})});
+    // sacrifices: who, how he lies, her favour, what she has given
+    for(const type of ['caveman','damsel','shopkeeper'])for(const status of type==='damsel'?[2,99,0]:[98,99,0])for(const favor of [-9,-8,-7.5,-2,-1,0,6])
+        test(`sacrifice ${type} ${status} favour ${favor}`,altar(),w=>{at(w,60);w.favor=favor;lies(w,type,status);},hold(24));
+    for(const favor of [6,7.5,8,14,15.5,16,30,31.5,32,46,47.5,48,63,64,65,100])for(const gift of [0,1,2,3,4,5])
+        test(`favour ${favor} gift ${gift}`,altar(),w=>{at(w,60);w.favor=favor;w.kaliGift=gift;w.hero.hp=97-gift*20;lies(w,'caveman',98);},hold(24),40+gift);
+    for(const bombs of [79,80,99])test('bombs '+bombs,altar(),w=>{at(w,60);w.favor=40;w.bombs=bombs;lies(w,'caveman',98);},hold(24));
+    const owned=['capePickup','gloves','spectacles','mitt','springShoes','spikeShoes','paste','compass'];
+    for(let k=0;k<40;k++)test('gift for what he has '+k,altar(),w=>{at(w,60);w.favor=8;owned.forEach((t,i)=>{w.equipment[t]=k<8?false:k<16?i!==k-8:k<20||(k*37>>i&1)===1;});if(k&1)w.equipment.jetpack=true;if(w.equipment.jetpack)w.equipment.capePickup=k===17;lies(w,'caveman',98);},hold(24),300+k);
+    // where he lies: cells, edges
+    for(const x of [143,144,151,152,167,168,183,184,191])for(const type of ['caveman','damsel'])test(`place ${type} ${x}`,altar(),w=>{at(w,60);lies(w,type,type==='damsel'?2:98,x);},hold(24));
+    for(const y of [111,112,127,128,129])test('height '+y,altar(),w=>{at(w,60);lies(w,'caveman',98,164,y);},hold(24));
+    for(const [c,r] of [[1,1],[1,9],[39,9],[1,32],[39,32]])test(`altar in the corner ${c},${r}`,altar(c,r,[[c,r+1],[c+1,r+1]]),w=>{at(w,200);lies(w,'caveman',98,c*16+2,r*16-16);lies(w,'damsel',2,c*16+18,r*16-16);},hold(26));
+    test('several at once',altar(),w=>{at(w,60);w.favor=7;lies(w,'caveman',98,154);lies(w,'caveman',99,160);lies(w,'damsel',2,170);lies(w,'shopkeeper',98,166);},hold(50));
+    test('one after the other',altar(),w=>{at(w,60);w.later=0;lies(w,'caveman',98,154);},(i,w,n)=>i<60?0:null,31);
+    test('a bomb sticks to him',altar(),w=>{at(w,60);const o=lies(w,'caveman',98);w.spawn('bomb',o.x+8,o.y+8,{sticky:true,fuse:60});},hold(70));
+    for(const [type,status] of [['caveman',98],['caveman',99],['damsel',2],['shopkeeper',98]])for(const side of [1,-1])for(const favor of [0,7])test(`a bomb flies onto him and stays on him ${type} ${status} ${side} ${favor}`,altar(),w=>{at(w,60);w.favor=favor;const o=lies(w,type,status),x=type==='damsel'?o.x:o.x+8;w.spawn('bomb',x-side*12,136,{sticky:true,fuse:70,safe:10,vx:side*F(5)});},hold(66),31,{see:w=>{const b=w.objects.find(o=>o.type==='bomb');if(b?.attachedId)w.hung=true;else if(w.hung){w.hung=false;note('bomb falls off the body');}}});
+    for(const [gift,favor] of [[0,8],[1,16],[1,32],[2,32],[3,48]])for(const seed of [31,32,33,34,35,36])test(`he takes her gift ${gift} ${favor} ${seed}`,altar(),w=>{at(w,176,136);w.favor=favor;w.kaliGift=gift;lies(w,'caveman',98);},[...hold(36,DOWN),DOWN|B,...hold(6),DOWN,DOWN|B,...hold(20)],seed,{see:w=>{for(const t of gearKeys)if(w.equipment[t]&&!w.took){w.took=true;note('took '+t);}}});
+    test('full pool, no gift',altar(),w=>{at(w,60);w.favor=8;for(let i=0;i<62;i++)w.spawn('rock',300,400);lies(w,'caveman',98);lies(w,'caveman',98,168);},hold(30));
+    test('damsel put on the altar',altar(),w=>{at(w,140,152);w.hero.facing=1;const o=w.spawn('damsel',140,152,{status:2,counter:0});w.held=o;o.held=true;},[...hold(8,A|RIGHT),...hold(14,RIGHT),0,0,DOWN,DOWN|B,...hold(40)]);
+    // who moves does not count, and his time begins again
+    for(const type of ['caveman','damsel'])for(const [vx,vy] of [[1,0],[-1,0],[256,0],[-256,0],[0,1],[0,-1],[0,256],[0,-256]])for(const when of [0,7,20,21])
+        test(`moves ${type} ${vx} ${vy} ${when}`,altar(),w=>{at(w,60);const o=lies(w,type,type==='damsel'?2:98);if(!when){o.vx=vx;o.vy=vy;}},
+            (i,w,n)=>{const o=w.objects.find(o=>o.type===type);if(i&&i===when&&o){o.vx=vx;o.vy=vy;setFieldWord(n,'OVXL',o.slot,vx);setFieldWord(n,'OVYL',o.slot,vy);}return i<48?0:null;});
+    // in his hands she does not count, however still he stands on the altar; picked up, her time begins again
+    for(const [type,status] of [['damsel',2],['damsel',99],['caveman',98],['caveman',99]])for(const x of [164,176,188])for(const pad of [0,DOWN]){
+        test(`held over the altar ${type} ${status} ${x} ${pad}`,altar(),w=>{at(w,x,136);const o=lies(w,type,status,x-(type==='damsel'?0:8),type==='damsel'?128:128);w.held=o;o.held=true;},hold(60,pad));
+        test(`picked up from the altar ${type} ${status} ${x} ${pad}`,altar(),w=>{at(w,x,136);lies(w,type,status,x-(type==='damsel'?0:8));},[...hold(6,DOWN),DOWN|B,...hold(9,pad),DOWN,DOWN|B,...hold(60)]);
+    }
+    // the altar is destroyed: a blast, a mattock, its ground is taken away
+    const HEAD=[THING.kaliHead,12,5,0];
+    for(const punished of [0,1,2,3,4])for(const dark of [false,true]){
+        const kali=w=>{w.kaliPunish=w.defiled=punished;w.flags.dark=dark;w.favor=3;};
+        test(`blast on an altar ${punished} ${dark}`,altar(10,9,[],[HEAD]),w=>{at(w,60);kali(w);w.spawn('bomb',176,140,{fuse:3});},hold(40),50+punished);
+        test(`mattock on an altar ${punished} ${dark}`,altar(6,9,[],[HEAD]),w=>{at(w,84);kali(w);give(w,'mattock');},[B,...hold(30),B,...hold(30)],60+punished);
+        test(`its ground goes ${punished} ${dark}`,altar(10,7,[[10,8],[11,8]],[HEAD]),w=>{at(w,60);kali(w);w.spawn('bomb',184,152,{fuse:3});},hold(40),70+punished);
+    }
+    for(const x of [330,336,337,560])test('ghost, he is at '+x,altar(x>400?30:14,9),w=>{at(w,x);w.kaliPunish=w.defiled=2;w.spawn('bomb',x>400?496:240,140,{fuse:3});},hold(40),31,{see:w=>{if(w.objects.some(o=>o.type==='ghost'))note('ghost '+(x>336?'right':'left'));}});
+    // the idol
+    const IDOL=[THING.giantTikiHead,6,3,0],idol=(w,x,y=156)=>w.spawn('goldIdol',x,y);
+    test('idol picked up, boulder',room([],[IDOL]),w=>{at(w,140);idol(w,140);},[DOWN|B,...hold(260)]);
+    test('idol picked up, he runs',room([],[IDOL]),w=>{at(w,140);idol(w,140);},[DOWN|B,...hold(20),...hold(280,RIGHT|DOWN)]);
+    test('idol without a head',room(),w=>{at(w,140);idol(w,140);},[DOWN|B,...hold(130)]);
+    for(const pads of [[B],[UP|B],[DOWN|B]])test('idol thrown '+pads,room([],[IDOL]),w=>{at(w,140);idol(w,140);},[DOWN|B,0,0,...pads,...hold(140)]);
+    test('idol again',room([],[IDOL]),w=>{at(w,140);idol(w,140);},[DOWN|B,0,0,DOWN|B,...hold(30),DOWN|B,...hold(120)]);
+    test('idol thrown by a blast',room([],[IDOL]),w=>{at(w,60);idol(w,140);w.spawn('bomb',150,150,{fuse:3});},hold(160));
+    test('idol loses its ground',room([[8,8]],[IDOL]),w=>{at(w,60);idol(w,136,124);w.spawn('bomb',150,140,{fuse:3});},hold(160));
+    test('idol in the wall',room([[8,8]],[IDOL]),w=>{at(w,60);Object.assign(idol(w,136,136),{buried:true});},hold(20));
+    for(const level of [1,5])for(const x of [555,559,560,568,575,576])test(`idol to the exit ${level} ${x}`,room(),w=>{at(w,x);idol(w,x);},[DOWN|B,...hold(25)],31,{level});
+    test('idol to the exit, on foot',room(),w=>{at(w,500);idol(w,500);},[DOWN|B,...hold(90,RIGHT)]);
+    // the boulder: walls, push blocks, edges
+    const rolls=(name,cells,list,setup,steps=330,seed=31)=>test('boulder '+name,room(cells,[list||IDOL]),w=>{at(w,140);idol(w,140);setup?.(w);},[DOWN|B,...(Array.isArray(steps)?steps:hold(steps))],seed);
+    for(const side of [1,-1])for(const c of [10,12,14])rolls(`through a wall ${side} ${c}`,[[c,9],[c,8],[c,7]],null,w=>{if(side<0)at(w,60),w.objects.find(o=>o.type==='goldIdol').x=60;});
+    rolls('from a ledge',[[5,6],[6,6],[7,6],[8,6]],null,null,360);rolls('near the left edge',[],[THING.giantTikiHead,2,2,0],w=>{at(w,30);w.objects.find(o=>o.type==='goldIdol').x=30;});
+    rolls('near the right edge',[],[THING.giantTikiHead,38,3,0],w=>{at(w,630);w.objects.find(o=>o.type==='goldIdol').x=630;});
+    rolls('through an altar',[...ALTAR(12,9)],null);rolls('over an altar that loses its ground',[...ALTAR(12,8),[12,9],[13,9]],null);
+    const shoved=room([[10,9,KIND.pushBlock],[13,9,KIND.pushBlock],[13,8,KIND.pushBlock]],[IDOL]);
+    test('boulder and push blocks',shoved,w=>{at(w,140);idol(w,140);},[DOWN|B,...hold(330)]);
+    for(const [t,x] of [[103,96],[110,96],[130,108],[150,130]])for(const seed of [31,32,33,34])test(`boulder blown up ${t} ${x} ${seed}`,room([],[IDOL]),w=>{at(w,240);idol(w,240);w.spawn('bomb',x,150,{fuse:t});},[DOWN|B,...hold(200)],seed);
+    for(const seed of [41,42,43])test('boulder at the edge blown up '+seed,room([],[[THING.giantTikiHead,1,2,0]]),w=>{at(w,240);idol(w,240);w.spawn('bomb',24,60,{fuse:103,static:true});},[DOWN|B,...hold(140)],seed);
+    test('boulder and items',room([],[IDOL]),w=>{at(w,240);idol(w,240);for(let i=0;i<6;i++)w.spawn(['rock','jar','skull'][i%3],100+i*20,150);},[DOWN|B,...hold(240)]);
+    // he leans on the boulder: it is no push block
+    for(const pad of [RIGHT,LEFT])for(const x of [60,100,124,150,190])for(const cells of [[],[[6,9],[6,8],[13,9],[13,8]]])rolls(`and he leans on it ${pad} ${x} ${cells.length}`,cells,null,(w)=>{w.hero.hp=90;at(w,x);w.objects.find(o=>o.type==='goldIdol').x=x;},[...hold(60),...hold(260,pad)]);
+    // sold in the shop
+    const pick=[KIND.shopSmooth];const shop=()=>{const c=[];for(let x=4;x<=16;x++)c.push([x,10,KIND.shopSmooth]);return room(c);};
+    for(const dx of [-81,-80,-79,-20,0,79,80])for(const how of ['','angry','thief','murderer','dead'])test(`idol sold ${dx} ${how}`,shop(),w=>{at(w,60);const k=w.spawn('shopkeeper',160,144,{status:how==='angry'?2:how==='dead'?99:0,style:1});idol(w,160+dx);if(how==='thief')w.thiefLevel=2;if(how==='murderer')w.murderer=true;},hold(6),31,{shop:true});
+    // the teleporter
+    const solid=(k,s)=>{const c=[];for(let x=1;x<41;x++)for(let y=1;y<9;y++)if((x*7+y*13+k*31)%s===0)c.push([x,y]);return c;};
+    for(let k=0;k<60;k++)for(const pad of [B,UP|B])test(`teleport ${k} ${pad}`,room(k%3?solid(k,k%3===1?3:5):[]),w=>{at(w,[24,60,200,400,640][k%5],k%4===3?100:152,k%2?1:-1);give(w,'teleporter');},[pad,...hold(12)],500+k);
+    for(const cool of [1,2,5,20])for(const pad of [B,UP|B])test(`teleport while he waits ${cool} ${pad}`,room(),w=>{at(w,200);give(w,'teleporter');},(i,w,n)=>{if(!i){w.weaponCooldown=cool;write(n,sym.IG_COOL,cool);}return i<30?i%3?0:pad:null;});
+    test('teleport, he ducks',room(),w=>{at(w,200);give(w,'teleporter');},[DOWN,DOWN|B,0,0,B,0,B,...hold(20)]);
+    for(const type of ['caveman','damsel','shopkeeper','snake','skeleton'])for(const dx of [64,80,96,112,128])for(const seed of [31,32,33])test(`teleport onto ${type} ${dx} ${seed}`,room(),w=>{at(w,200);give(w,'teleporter');w.spawn(type,200+dx-8,type==='damsel'?152:144);},[B,...hold(6)],seed);
+    underLimit('altar',worst,where);
+    console.log('altar, idol, boulder, teleporter:',cases,'cases, item step worst',worst,'in',where);console.log(JSON.stringify(seen));console.log('from ITEM-GAME-FOLLOW to the end of the step, worst:',followWorst,'without a boulder,',rollWorst,'with one');
+    if(faults){console.log('FAIL',faults,'cases');process.exitCode=1;}
 }
 if(process.argv.includes('--arms-random')){
     const runs=Number(process.env.H8_RUNS||60),steps=Number(process.env.H8_STEPS||240),from=Number(process.env.H8_OFFSET||0);let worst=0,where='';
@@ -901,7 +1022,45 @@ if(process.argv.includes('--arms-random')){
             if(c>worst){worst=c;where=label;}
         }catch(e){failures++;console.error('FAIL',label,e.message.slice(0,900));if(!process.argv.includes('--all-seeds'))throw e;}
     }
+    underLimit('random weapons',worst,where,'full rooms');
     console.log('PASS random weapons',runs,'from',from+1,'worst',worst,where,JSON.stringify(armsSeen));
+}
+if(process.argv.includes('--altar-random')){
+    const runs=Number(process.env.H8_RUNS||60),steps=Number(process.env.H8_STEPS||300),from=Number(process.env.H8_OFFSET||0),seen={};let worst=0,where='',steps_=0;
+    const note=k=>{seen[k]=(seen[k]||0)+1;};
+    for(let k=from+1;k<=from+runs;k++){
+        let r=Math.imul(k,2654435761)>>>0;const roll=n=>{r=(Math.imul(r,1664525)+1013904223)>>>0;return (r>>>16)%n;};
+        const d=fixture(),cols=d.cols,at=(c,q,v)=>{d.kind[q*cols+c]=v;},c0=6+roll(26),q0=4+roll(6);
+        for(let i=0;i<50;i++)at(1+roll(40),2+roll(8),KIND.brick);
+        for(let i=0;i<4;i++)at(1+roll(40),2+roll(8),KIND.pushBlock);
+        const place=(c,q)=>{at(c,q,KIND.empty);if(!(kindFlags[d.kind[(q+1)*cols+c]]&1))at(c,q+1,KIND.brick);};
+        const ix=2+roll(38),iq=3+roll(7);place(ix,iq);place(5,9);
+        for(let c=c0-1;c<=c0+2;c++){place(c,q0-1);place(c,q0);}at(c0,q0,KIND.sacAltarLeft);at(c0+1,q0,KIND.sacAltarRight);for(const c of [c0,c0+1])if(!(kindFlags[d.kind[(q0+1)*cols+c]]&1))at(c,q0+1,KIND.brick);
+        const hc=1+roll(39),hq=1+roll(5);for(let y=0;y<3;y++)for(let x=0;x<2;x++)if(d.kind[(hq+y)*cols+hc+x]!==KIND.border)at(hc+x,hq+y,KIND.empty);
+        for(let x=0;x<2;x++)if([KIND.sacAltarLeft,KIND.sacAltarRight].includes(d.kind[q0*cols+c0+x])===false){at(c0+x,q0,x?KIND.sacAltarRight:KIND.sacAltarLeft);}
+        for(let i=d.kind.length-cols-1;i>=0;i--)if(d.kind[i]===KIND.pushBlock&&!(kindFlags[d.kind[i+cols]]&1))d.kind[i]=KIND.empty;
+        d.things=Uint8Array.from([THING.giantTikiHead,hc,hq,0,THING.kaliHead,2+roll(36),2+roll(7),0,0]);
+        const type=['teleporter','mattock','shotgun','',''][roll(5)],acts=[0,0,RIGHT,LEFT,RIGHT|A,LEFT|A,B,RIGHT|DOWN,LEFT|DOWN,DOWN,DOWN|B,DOWN|B,UP|B,SELECT|B,SELECT|B|DOWN,A];
+        const near=roll(4);let pad=0,left=0;const label='altar '+k+' '+type;
+        try{
+            const {worst:c}=armsRun(label,d,k,w=>{
+                Object.assign(w.hero,near?{x:ix*16+8,y:iq*16+8,vx:0,vy:0,state:H.STATE.FALLING}:{x:5*16+8,y:152});
+                w.hero.hp=30;w.bombs=[0,3,6,78,82][roll(5)];w.mode=0;w.favor=roll(5)?(roll(90)-18)/2:0;w.kaliGift=roll(5);w.kaliPunish=w.defiled=roll(4);w.flags.dark=roll(2)===1;
+                for(const t of ['gloves','mitt','springShoes','paste','compass','capePickup','spikeShoes','spectacles'])if(roll(4)===0)w.equipment[t]=true;
+                if(type&&(!near||roll(3)===0))give(w,type);
+                w.spawn('goldIdol',ix*16+8,iq*16+12);
+                for(let i=0;i<4;i++){const q=['caveman','damsel','shopkeeper','caveman'][i];if(roll(3)&&!w.objects.some(o=>o.type===q&&q!=='caveman'))w.spawn(q,c0*16-10+roll(40)+(q==='damsel'?8:0),q0*16-16+(q==='damsel'?8:0),{status:q==='damsel'?[2,99][roll(2)]:98+roll(2),counter:0,hp:roll(2)?0:3,style:1,vx:0,vy:0});}
+                for(const o of w.objects)if(o.status===99)o.hp=0;
+                for(let i=0;i<7;i++){const q=['rock','jar','snake','skull','bomb','bat','rock'][i],x=20+roll(620),y=30+roll(120);if(!w.map.hit(x-9,y-9,18,18))w.spawn(q,x-(C.has(q)?8:0),y-(C.has(q)?8:0),q==='bomb'?{fuse:20+roll(150)}:C.has(q)?{hp:2}:{});}
+                w.changes.length=0;
+            },(i,w)=>{if(i>=steps)return null;if(!w.idolNote&&near&&i%25===9&&!w.held)return DOWN|B;if(!left){pad=acts[roll(acts.length)];left=1+roll(pad?14:40);}left--;return pad;},{quiet:true,altar:true,level:1+k%4,see(w){
+                steps_++;if(w.say)note('says '+w.say);const o=w.objects.find(o=>o.type==='boulder');if(o&&!w.rolled){w.rolled=true;note('boulder');}if(!o&&w.rolled&&!w.gone){w.gone=true;note('boulder blown up');}if(w.objects.filter(o=>o.type==='spider').length>4&&!w.legs){w.legs=true;note('six spiders');}if(w.objects.some(o=>o.type==='ghost')&&!w.ghostly){w.ghostly=true;note('ghost');}
+                if(w.hero.dead&&!w.deadNote){w.deadNote=true;note('he died');}if(w.held?.type==='goldIdol'&&!w.idolNote){w.idolNote=true;note('idol in his hands');}if(w.held?.type==='kapala'||w.equipment.kapala)note('steps with the kapala');}});
+            if(c>worst){worst=c;where=label;}
+        }catch(e){failures++;console.error('FAIL',label,e.message.slice(0,700));if(!process.argv.includes('--all-seeds'))throw e;}
+    }
+    underLimit('random altar, idol, boulder',worst,where,'full rooms');
+    console.log(failures?'FAIL':'PASS','random altar, idol, boulder',runs,'from',from+1,'steps',steps_,'worst',worst,where,JSON.stringify(seen),JSON.stringify(armsSeen),'follow worst',followWorst,'with a boulder',rollWorst);
 }
 const count=Number(process.argv.find(s=>/^\d+$/.test(s))||0);
 const equippedRuns=[{springShoes:true,gloves:true},{capePickup:true},{jetpack:true},{paraPickup:true},

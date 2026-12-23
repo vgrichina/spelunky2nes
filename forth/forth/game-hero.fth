@@ -294,7 +294,9 @@ loop: cpy H_BLOCKCOUNT
   cpy #32
   bcc loop
   sty H_BLOCKCOUNT
-done: ldx XSAVE
+done: lda H_BLOCKCOUNT
+  sta LOOSE
+  ldx XSAVE
   rts
 END-CODE
 CODE UNREST \ a block moved: all look again whether they lie on something. Keeps X, Y
@@ -424,7 +426,7 @@ CODE MOVE-BLOCKS
   lda #0
   sta GI
   sta PUSHED
-  ldy H_BLOCKCOUNT     \ first all that he pushed, as one of them may have carried an earlier one
+  ldy LOOSE            \ first all that he pushed, as one of them may have carried an earlier one
   beq loop
   dey
 p: tya
@@ -440,7 +442,7 @@ p: tya
 same: dey
   bpl p
 loop: ldy GI
-  cpy H_BLOCKCOUNT
+  cpy LOOSE
   bcc go
   ldx XSAVE
   rts
@@ -569,7 +571,7 @@ CODE BLOCK-CHANGE ( -- kind look col row 1 | 0 ) \ next cell to change because o
   lda QCOUNT           \ room for the queue; the rest comes a step later
   cmp #28
   bcs none
-loop: cpy H_BLOCKCOUNT
+loop: cpy LOOSE
   bcs none
   lda BSTAT,y
   and #4

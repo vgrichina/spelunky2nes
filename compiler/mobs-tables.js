@@ -7,7 +7,7 @@
 // MW0 = rows r-1 (high half) and r, MW1 = rows r+1 and r+2; in each half bit 3 is column c-1, bit 0 is c+2.
 // All questions about walls are then an AND with a mask from these tables. They are indexed by place in the cell
 // (0-15) + 16 * box, for x or for y.
-const fs = require('fs');
+const fs = require('fs'), path = require('path');
 const { kinds, KIND, kindFlags } = require('./kinds').romKinds(), { THING } = require('./things').romThings();
 const COLS = 42, ROWS = 55;
 // [x offset, y offset, width, height] from reference/creatures.js; the number is the box's place here
@@ -20,9 +20,10 @@ const BOXES = {
   23: [human, bullet], 24: [human] }[BANK];                      // shopkeeper
 const TOUCH = [...BOXES, ...{ 15: [[4, 0, 8, 12]], 16: [], 17: [[0, 0, 32, 16], [4, 0, 8, 16]], 23: [], 24: [] }[BANK]];   // those that do not move by MMOVE: hanging spiders, ghost
 const WIDE = BANK > 16;                             // wide or fast ones: they look further for blocks off the grid, and for the hero
-const out = [], sizes = [];
+const out = [], sizes = [], made = [];
 const table = (name, values) => {
   const v = Array.from(values, n => { if (!Number.isInteger(n) || n < -128 || n > 255) throw Error(name + ': ' + n); return n & 255; });
+  made.push([name, v]);
   out.push(`CODE ${name}`);
   for (let i = 0; i < v.length; i += 16) out.push('  .byte ' + v.slice(i, i + 16).join(' '));
   out.push('END-CODE');
@@ -139,5 +140,25 @@ const consts = { MNXLO: WIDE ? 36 : BANK > 15 ? 28 : 25, MNXW: WIDE ? 82 : BANK 
   MT_DIAMOND: 0xF2, MT_PASTE: THING.paste, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, K_WEB: KIND.web,
   MT_SNAKE: THING.snake, MT_BAT: THING.bat, MT_HANG: THING.spiderHang, MT_CAVEMAN: THING.caveman, MT_BONES: THING.fakeBones, MT_SKULL: THING.skull,
   K_ARROWLEFT: KIND.arrowLeft, K_ARROWRIGHT: KIND.arrowRight };
+const FILES = { 16: ['', '-big', '-traps'], 17: ['', '-big', '-drop', '-giant'] }[BANK];
+if (FILES) {   // These banks are nearly full: here the tables share bytes, one word MTABLES at the start of the bank, and the names are addresses in it
+  const text = FILES.map(n => fs.readFileSync(path.join(__dirname, `../forth/forth/mobs${n}.fth`), 'latin1')).join('\n');
+  const used = made.filter(([n]) => new RegExp(`\\b${n}\\b`).test(text));
+  let parts = used.map(([, v]) => String.fromCharCode(...v)).sort((a, b) => b.length - a.length);
+  parts = parts.filter((p, i) => !parts.slice(0, i).some(q => q.includes(p)));
+  for (;;) {                                        // join the two with the longest common end and start
+    let best = [0];
+    parts.forEach((a, i) => parts.forEach((b, j) => { if (i !== j) for (let k = Math.min(a.length, b.length) - 1; k > best[0]; k--) if (a.endsWith(b.slice(0, k))) { best = [k, i, j]; break; } }));
+    if (!best[0]) break;
+    const [k, i, j] = best, both = parts[i] + parts[j].slice(k);
+    parts = [...parts.filter((_, n) => n !== i && n !== j), both];
+  }
+  const all = parts.join(''), bytes = Array.from(all, c => c.charCodeAt(0)), was = sizes.reduce((a, b) => a + b, 0);
+  out.length = 0;
+  out.push('DECIMAL', 'CODE MTABLES');
+  for (let i = 0; i < bytes.length; i += 16) out.push('  .byte ' + bytes.slice(i, i + 16).join(' '));
+  out.push('END-CODE', ...used.map(([n, v]) => `${0xC002 + all.indexOf(String.fromCharCode(...v))} CONSTANT ${n}`));
+  console.log(`bank ${BANK}: ${was} bytes of tables in ${bytes.length}`);
+}
 fs.writeFileSync(process.argv[2], ['\\ made by compiler/mobs-tables.js', 'DECIMAL', ...Object.entries(consts).map(([n, v]) => `${v} CONSTANT ${n}`), ...out].join('\n') + '\n');
 console.log(`mobs tables: ${sizes.length} tables, ${sizes.reduce((a, b) => a + b)} bytes`);

@@ -164,9 +164,13 @@ side: lda MGO
 h: dec H_HP
 once: jsr MHURT
   bcc far
-  lda MGO              \ the spider throws him up if he is higher
+  lda MGO              \ the spider throws him up if he is higher than its origin, 16 above the place used here
   beq far
+  clc
+  lda MDYL
+  adc #16
   lda MDYH
+  adc #0
   bpl far
   lda #$FA
   sta H_VY+1

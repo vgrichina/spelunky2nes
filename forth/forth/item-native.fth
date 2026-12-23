@@ -395,6 +395,10 @@ other:
   beq near
   cmp #IT_CHEST
   beq near
+  cmp #IT_GOLDIDOL
+  beq near
+  cmp #IT_MATTOCKHEAD    \ and the kapala
+  bcs near
   cmp #IT_DICE
   bcc loop
   cmp #IT_PARAPICKUP+1
