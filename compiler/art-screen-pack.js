@@ -9,7 +9,7 @@ const {hud,screens,encodeScreen,fill}=require('./art-screens');
 const {areas}=require('./art-area-config');
 const {page,tag}=require('./art-preview');
 const assert=require('assert/strict');
-const {packFrontSprites,FRONT_SPR,WARM_FRONT_SPR,TUNNEL_FRONT_SPR,WARM_SCREENS,TUNNEL_SCREENS,CHEST_MAP}=require('./art-front-sprites');
+const {packFrontSprites,FRONT_SPR,WARM_FRONT_SPR,TUNNEL_FRONT_SPR,BETWEEN_SPR,WARM_SCREENS,TUNNEL_SCREENS,BETWEEN_SCREENS,CHEST_MAP}=require('./art-front-sprites');
 const {packFrontBackgrounds}=require('./art-front-background');
 
 // Render a still from supplied room data, using declared source sprite origins.
@@ -75,7 +75,7 @@ function buildScreens(root,out){
     write('.chr',encoded.chr);write('.nam',encoded.name);write('.exram',encoded.exram);
     // The sprite palette-zero addresses mirror the universal background.
     // Use the screen's backdrop colour in all eight palette-zero slots.
-    const spritePalettes=(TUNNEL_SCREENS.includes(name)?TUNNEL_FRONT_SPR:WARM_SCREENS.includes(name)?WARM_FRONT_SPR:FRONT_SPR).map(p=>[palettes[0][0],...p.slice(1)]);
+    const spritePalettes=(BETWEEN_SCREENS.includes(name)?BETWEEN_SPR:TUNNEL_SCREENS.includes(name)?TUNNEL_FRONT_SPR:WARM_SCREENS.includes(name)?WARM_FRONT_SPR:FRONT_SPR).map(p=>[palettes[0][0],...p.slice(1)]);
     write('.pal',Buffer.from([...palettes.flat(),...spritePalettes.flat()]));write('.png',encodePng(encoded.preview));write('-source.png',encodePng(original));
     const compare=image(512,240);blit(compare,original,0,0);blit(compare,encoded.preview,256,0);write('-review.png',encodePng(scale(compare,2)));
     entries.push({name,physicalBase4K:bank,exramBase:bank-128,banks:count,chrHigh:2,tiles:960,sourceImage:name+'-source.png',fields,...(room?{room}:{})});bank+=count;chunks.push(encoded.chr);
@@ -135,7 +135,7 @@ function buildScreens(root,out){
   h.text(score,'HIGH SCORES',84,40);h.text(score,'RANK   PLAYER    SCORE',32,64);
   for(let i=0;i<5;i++)h.text(score,String(i+1).padStart(2,'0')+'     ---       ------',32,88+i*16);
   h.text(score,'PRESS START',84,184);add('scores',scoreSource,encodeScreen(score),BG,Array.from({length:5},(_,i)=>({name:'player-'+(i+1),col:11,row:11+i*2,width:3})).concat(Array.from({length:5},(_,i)=>({name:'score-'+(i+1),col:21,row:11+i*2,width:6}))));
-  const front=packFrontSprites(src,sp,out,bank);bank+=front.metadata.banks;chunks.push(front.chr);html+=front.html;
+  const front=packFrontSprites(src,sp,out,bank,h.text);bank+=front.metadata.banks;chunks.push(front.chr);html+=front.html;
   const layers=packFrontBackgrounds(src,out,bank,endingPal,title);bank+=layers.metadata.banks;chunks.push(layers.chr);html+=layers.html;
   assert(bank<=188,'Front art exceeds the screen CHR range');
   const {sprites:frontSprites,...spritePack}=front.metadata;

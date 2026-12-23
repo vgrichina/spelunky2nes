@@ -78,6 +78,29 @@ function check(root,out){
     assert(a.frames.every(f=>f.pieces.some(p=>(p[2]&3)===1)&&f.pieces.some(p=>(p[2]&3)===2)));
   }
   for(const name of ['sCamel','sCamelDamsel','sCamelTunnel'])assert(allSprites[name].frames.every(f=>f.pieces.some(p=>(p[2]&3)===0)&&f.pieces.some(p=>(p[2]&3)===3)),name+' brown body/red saddle');
+  assert.equal(allSprites.sCamelTunnel.paletteSet,'tunnel');
+  for(const name of ['transition1','transition2','transition3','transition4'])assert.equal(spriteMeta.screenPaletteSets[name],'between');
+  function colourPixels(name,sourceColour,nesColour){
+    const animation=front.animations.find(a=>a.name===name);
+    for(const f of animation.frames){
+      let count=0;
+      for(let i=0;i<f.original.data.length;i+=4){
+        if(f.original.data[i+3]<128||f.original.data.subarray(i,i+3).toString('hex')!==sourceColour)continue;
+        assert.deepEqual([...f.rendered.data.subarray(i,i+4)],[...rgbOf(nesColour),255],name+' '+sourceColour);count++;
+      }
+      if(name==='sCamelTunnel'||name==='sDamselLeft')assert(count>0,name+' source colour missing');
+    }
+  }
+  colourPixels('sCamelTunnel','ffd8b5',0x37);
+  colourPixels('sCamelTunnel','131313',0x0f);
+  for(const suffix of ['','Big']){
+    colourPixels('sEmerald'+suffix,'007236',0x2a);
+    colourPixels('sSapphire'+suffix,'0072bc',0x21);
+    colourPixels('sRuby'+suffix,'c00000',0x16);
+  }
+  colourPixels('sDamselLeft','fcff21',0x28);
+  colourPixels('sDamselLeft','c00000',0x16);
+  assert(allSprites.sDamselKissL.frames.every(f=>f.maxScanline<=3));
   for(const name of ['sBigChest','sBigChestOpen']){
     assert.equal(allSprites[name].paletteSet,'warm');assert(allSprites[name].frames.every(f=>f.pieces.every(p=>(p[2]&3)===2)),name+' one wood palette');
   }
