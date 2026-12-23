@@ -71,8 +71,8 @@ F CONSTANT MBOX
 681A CONSTANT MCAVE
 6824 CONSTANT TDIRTY   \ for the traps: the map has changed. More of theirs: mobs-traps.fth
 6830 CONSTANT MORDER   \ slots of the creatures in the order in which they were made
-6870 CONSTANT MBLKCOL  \ per column, 0-42, and row, 0-34: which push blocks may be near, block n as bit n & 7
-689B CONSTANT MBLKROW
+7106 CONSTANT MBLKCOL  \ per column, 0-42, and row, 0-55: which push blocks may be near, block n as bit n & 7. Behind LOOK of 42 rows
+7131 CONSTANT MBLKROW
 68C6 CONSTANT MOFF     \ places in H_BLOCKS of those off the grid, up to 18: no level of 5,600 had more push blocks
 68D8 CONSTANT MCOUNT
 68D9 CONSTANT MDIRTY   \ set it when a cell or a push block has changed
@@ -2379,10 +2379,10 @@ CODE MCHANGED \ the map is not what it was: note where blocks are, and everyone 
   ldy MDIRTY
   sty TDIRTY
   sta MDIRTY
-  ldy #25
+  ldy #3               \ 99 bytes
 clear:
-  .rep 3
-  sta MBLKCOL+I*26,y
+  .rep 25
+  sta MBLKCOL+I*4,y
   .end
   dey
   bpl clear
