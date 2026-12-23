@@ -34,7 +34,7 @@ function doubleRope(sp){
   for(let y=0;y<16;y++)for(let x=0;x<8;x++)p[y*8+x]=f.p[(y%8)*f.original.w+x+8];
   return {key:p.toString('latin1'),p,dx:-4,dy:-4,attr:a.pal};
 }
-function windows(sp,stream){
+function windows(sp,stream,base=BASE,sparse=false){
   const fixedKeys=new Map(),double=doubleRope(sp);
   function add(key,p){if(!fixedKeys.has(key))fixedKeys.set(key,{index:fixedKeys.size,p});}
   for(const a of sp.animations)if(FIXED_GROUPS.has(a.group)||FIXED_NAMES.has(a.name)){
@@ -48,7 +48,7 @@ function windows(sp,stream){
   if(fixedKeys.size>FIXED*32)throw Error(`Fixed sprite windows need ${fixedKeys.size} pairs`);
   const fixed=Buffer.alloc(FIXED*1024);for(const {index,p} of fixedKeys.values())pairBytes(p).copy(fixed,index*32);
   const start=stream.frames.sStandLeft[0][0][1],order=[start,...stream.banks.filter(b=>b.id!==start).map(b=>b.id)],physical=new Map();
-  const anims=new Map(sp.animations.map(a=>[a.name,a])),shared=SHARED.map((names,i)=>{
+  const anims=new Map(sp.animations.map(a=>[a.name,a])),shared=SHARED.filter(names=>names.every(n=>anims.has(n))).map((names,i)=>{
     const keys=new Map();for(const n of names)for(const f of anims.get(n).frames)for(const p of f.parts)if(!keys.has(p.key))keys.set(p.key,keys.size);
     if(keys.size>32)throw Error('Shared sprite bank exceeds 32 pairs: '+names.join(', '));
     return {bank:FIXED+order.length+i,names,keys};
@@ -59,7 +59,7 @@ function windows(sp,stream){
   fixed.copy(bytes,1024);
   order.forEach((id,i)=>{const bank=i===0?0:i+FIXED;physical.set(id,bank);stream.bytes.copy(bytes,bank*1024,id*1024,(id+1)*1024);});
   for(const b of shared)for(const [key,pair] of b.keys)pairBytes(sp.global.get(key)).copy(bytes,b.bank*1024+pair*32);
-  if(BASE+bytes.length/1024>256)throw Error('Sprite bank number needs $5130 high bits');
+  if(base+bytes.length/1024>256)throw Error('Sprite bank number needs $5130 high bits');
   const pages=sp.pages.map(p=>Array(p.frames[0]).fill(null));
   const names=sp.animations.map(a=>({name:a.name,group:a.group,frames:a.frames.length,page:sp.meta[a.name].page,pairs:new Set(a.frames.flatMap(f=>f.parts.map(p=>p.key))).size,maxPieces:Math.max(...a.frames.map(f=>f.parts.length)),maxScanline:Math.max(...a.frames.map(f=>f.max)),fixedFrames:0}));
   for(const [ai,a] of sp.animations.entries())for(const [i,f] of a.frames.entries()){
@@ -81,14 +81,17 @@ function windows(sp,stream){
     });
     records[id]={record,hero,fixed:isFixed,bank:isFixed?255:primary,slot:isFixed?255:slot,mask,choices};
   }
-  for(const page of pages)if(page.some(p=>!p))throw Error('Unmapped source frame');
+  for(const page of pages)for(const [i,p] of page.entries())if(!p){
+    if(!sparse)throw Error('Unmapped source frame');
+    page[i]={record:Buffer.from([0]),hero:false,fixed:true,bank:255,slot:255,mask:0,choices:[]};
+  }
   const doubleIndex=fixedKeys.get(double.key).index,rope={tile:tileFor(1+(doubleIndex>>5),doubleIndex&31),mask:1<<(1+(doubleIndex>>5)),dx:double.dx,dy:double.dy,attr:double.attr,description:'Two 8px body segments, positioned relative to the grid-centred rope anchor; x at col*16+8, y at centre of first segment.'};
   const groups={};for(const [i,a] of sp.animations.entries()){
     const g=groups[a.group]??={keys:new Set(),frames:0,maxPieces:0,maxScanline:0,fixedFrames:0,animations:[]};
     a.frames.forEach(f=>f.parts.forEach(p=>g.keys.add(p.key)));g.frames+=a.frames.length;g.fixedFrames+=names[i].fixedFrames;g.maxPieces=Math.max(g.maxPieces,names[i].maxPieces);g.maxScanline=Math.max(g.maxScanline,names[i].maxScanline);g.animations.push(a.name);
   }
   const inventory={uniquePairs:sp.global.size,groups:Object.fromEntries(Object.entries(groups).map(([n,{keys,...g}])=>[n,{pairs:keys.size,...g}])),animations:names};
-  return {pages,bytes,rope,inventory,layout:{mode:3,spriteBase1K:BASE,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
+  return {pages,bytes,rope,inventory,layout:{mode:3,spriteBase1K:base,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
 }
 function writeWindows(out,w,sp){
   fs.mkdirSync(out,{recursive:true});

@@ -59,7 +59,7 @@ fs.writeFileSync(p+'/mobs-15.bin',bank);
 NODE
 node - "$OUT" <<'NODE'
 const fs=require('fs'),p=process.argv[2],K=8192;
-const {things}=require('./compiler/things');
+const {things}=require('./compiler/things').romThings();
 const stress=fs.readFileSync(p+'/stress-data.bin'),test=fs.readFileSync(p+'/test-data.bin'),sound=fs.readFileSync(p+'/sound-data.bin');
 const data=Buffer.alloc(13*K);
 test.copy(data,0,0,K);
@@ -69,7 +69,7 @@ sound.copy(data,9*K,3*K,4*K);fs.readFileSync(p+'/mobs-15.bin').copy(data,12*K);
 fs.writeFileSync(p+'/base-data.bin',data);
 const engine=fs.readFileSync('forth/forth/engine.fth','utf8');
 const helper=engine.match(/CODE CELL_PTR[^]*?END-CODE/)[0];
-const flags=Array.from(require('./compiler/kinds').kindFlags);
+const flags=Array.from(require('./compiler/kinds').romKinds().kindFlags);
 let f='HEX\nCODE MIX_KIND_FLAGS\n';
 for(let i=0;i<flags.length;i+=16)f+='  .byte '+flags.slice(i,i+16).join(' ')+'\n';
 f+='END-CODE\n'+helper+'\nDECIMAL\n';

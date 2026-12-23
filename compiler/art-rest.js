@@ -1,6 +1,7 @@
 const fs=require('fs');
 const path=require('path');
 const {things}=require('./things');
+const {MINE_THING_LIMIT}=require('./art-scope');
 // Resting art is a map look only if its visible pixels fit entirely in the same cell.
 // A skull accompanies bones in that exact cell and must remain an overlay sprite.
 function visibleBounds(src,name,dx,dy){
@@ -25,7 +26,7 @@ function restSprites(src,sp){
     entries.push(result);
   }
   for(const t of things){
-    if(!t.object||t.category==='creature'||t.name==='sign')continue;
+    if(t.id>=MINE_THING_LIMIT||!t.object||t.category==='creature'||t.name==='sign')continue;
     const code=fs.readFileSync(path.join(src.root,'objects',t.object+'.gml'),'utf8');
     const name=/^\/\/ sprite (\S+)/.exec(code)?.[1];
     if(!src.sprites.has(name))throw Error(`Unknown resting sprite for ${t.object}`);

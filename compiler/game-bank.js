@@ -9,7 +9,7 @@
 //      out/hero-tables.fth  places of the hero's tables
 // The bank maps are PRG and CHR below; the 4 KB CHR banks are those of the ExRAM byte.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const { things, THING } = require('./things'), K8 = 0x2000, K4 = 0x1000;
+const { things, THING } = require('./things').romThings(), K8 = 0x2000, K4 = 0x1000;
 const PRG = { level: 2, effects: 4, sprites: 5, generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14, creatures: 15, code: 21, more: 22, hero: 25, start: 27, arms: 28 };
 const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 24
 const PAGES = ['', '-1', '-2', '-3'];                                             // of the frames of the sprites; their tiles are in windows of 1 KB, see build/art/A9-ABI.md
@@ -133,7 +133,7 @@ function build(art, generator, sound, out, tools) {
     bytes.copy(data, (bank === 2 ? 0 : bank - 3) * K8 + at);
   };
   const names = JSON.parse(file('looks.json')), rest = Buffer.from(restLooks(names));
-  const { KIND, kindFlags } = require('./kinds'), { packFrames } = require(path.resolve(tools, 'forth/tools/pack-frames.js'));
+  const { KIND, kindFlags } = require('./kinds').romKinds(), { packFrames } = require(path.resolve(tools, 'forth/tools/pack-frames.js'));
   const heroFile = path.join(out, 'hero-tables.bin');
   fs.writeFileSync(heroFile, Buffer.alloc(K8));
   execFileSync(process.execPath, [path.join(tools, 'reference/hero-tables.js'), path.join(out, 'hero-tables.fth'), heroFile]);
@@ -141,7 +141,7 @@ function build(art, generator, sound, out, tools) {
   const table = Buffer.from(file('looks.bin')), level = (at, bytes) => put(PRG.level, at, bytes);
   for (let i = 1024; i < 1280; i++) table[i] += CHR.mines;                                 // the ExRAM byte: palette and bank
   level(0, table); level(0x500, file('pal.bin')); level(0x540, Buffer.from(kindFlags)); level(0x600, hero); level(0x1700, rest);
-  const { kinds } = require('./kinds'), origins = [t => t.dx, t => t.dy, t => t.category === 'creature' ? 2 : 0];         // for WAKE-OBJECTS
+  const { kinds } = require('./kinds').romKinds(), origins = [t => t.dx, t => t.dy, t => t.category === 'creature' ? 2 : 0];         // for WAKE-OBJECTS
   origins.forEach((f, i) => level(0x1400 + i * 256, Buffer.from(things.map(t => t.object ? f(t) : 0))));
   const songs = fs.readFileSync(path.join(sound, 'sound-data.bin')), list = JSON.parse(fs.readFileSync(path.join(sound, 'sound-banks.json')));
   const songBank = n => songs.subarray((n - 3) * K8, (n - 2) * K8);

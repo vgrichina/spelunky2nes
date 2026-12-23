@@ -29,10 +29,40 @@ const entries = [
   ['shopSmooth', solid | breakable | shop, 'oBrickSmooth'],
   ['hardBrick', solid, 'oHardBlock'],
   ['sign', solid | breakable, 'oSign'],
+  // The jungle. Its walls (oLush, oTemple) are `brick`: LOOK tells them apart.
+  ['vine', ladder, 'oVine'],
+  ['tree', solid | breakable, 'oTree'],
+  ['treeBranch', top, 'oTreeBranch'], // falls when nothing holds it any more, as do leaves, trees and graves
+  ['leaves', top, 'oLeaves'],
+  ['leavesRight', top, 'oLeaves'], // held from the left: sLeavesRight, sLeavesDeadR
+  ['leavesTop', top, 'oLeaves'], // held from both sides; the generator makes none, see oLeaves step
+  ['grave', solid | breakable, 'oGrave'],
+  ['trapBlock', solid | breakable, 'oTrapBlock'], // falls after 40-|x-(idol x-8)| steps once the idol is taken
+  ['spearBottom', solid | breakable, 'oSpearTrapBottom'], // the look, lit or not, is not told apart here
+  ['spearTop', solid | breakable, 'oSpearTrapTop'],
+  ['water', 0, 'oWaterSwim'],
+  ['waterTop', 0, 'oWaterSwim'], // the surface, sWaterTop
+  // Solid cells with water behind: when they are blown up, `water` is left.
+  ['brickWet', solid | breakable, 'oLush'],
+  ['graveWet', solid | breakable, 'oGrave'],
+  ['spearBottomWet', solid | breakable, 'oSpearTrapBottom'],
+  ['spearTopWet', solid | breakable, 'oSpearTrapTop'],
 ];
+// The ROM of the mines has tables of exactly these: a new entry comes after them, never between them.
+const MINES = 23, sum = JSON.stringify(entries.slice(0, MINES)).split('').reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+if (sum !== 4212766296) throw Error('kinds.js: the entries of the mines have changed (' + sum + ')');
 const kinds = Object.freeze(entries.map(([name, bits, object], id) =>
   Object.freeze({ id, name, flags: bits, object })));
 const KIND = Object.freeze(Object.fromEntries(kinds.map(k => [k.name, k.id])));
 const byName = Object.freeze(Object.fromEntries(kinds.map(k => [k.name, k])));
 const kindFlags = Uint8Array.from(kinds, k => k.flags);
-module.exports = { KIND, flags, kinds, byName, kindFlags };
+// All eight flag bits are in use, so what fills a cell is a table of its own: 0 air, 1 water. Later 2 lava.
+const kindLiquid = Uint8Array.from(kinds, k => /^water|Wet$/.test(k.name) ? 1 : 0);
+const mineKinds = Object.freeze(kinds.slice(0, MINES));
+// What goes into a ROM's tables: the mines' kinds only, or all of them with `all` or AREAS=all in the environment.
+function romKinds(all = process.env.AREAS === 'all') {
+  if (all) return { KIND, kinds, byName, kindFlags };
+  const list = o => Object.freeze(Object.fromEntries(Object.entries(o).slice(0, MINES)));
+  return { KIND: list(KIND), kinds: mineKinds, byName: list(byName), kindFlags: kindFlags.slice(0, MINES) };
+}
+module.exports = { mineKinds, romKinds, kindLiquid, KIND, flags, kinds, byName, kindFlags };

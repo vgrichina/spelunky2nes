@@ -4,6 +4,7 @@
 const fs=require('fs');
 const path=require('path');
 const {THING}=require('./things');
+const {MINE_THING_LIMIT}=require('./art-scope');
 const variant=(sprite,when='always',timing='default',right='mirror')=>({when,sprite,timing,right});
 const row=(label,...variants)=>({label,variants});
 function human(prefix,dead,held,deadHeld,stun,stunWhen,dieLeftWhen){
@@ -49,7 +50,7 @@ function creatureStates(sp){
   for(const [type,states] of Object.entries(defs)){
     if(!ref.has(type))throw Error(`Reference creature missing: ${type}`);
     const ids=Object.keys(states).map(Number);if(ids.join(',')!==expected[type].join(','))throw Error(`Incomplete state list: ${type}`);
-    objects[type]={thing:THING[type]??null,source:sources[type],states:Object.fromEntries(Object.entries(states).map(([status,r])=>[status,{label:r.label,variants:r.variants.map(v=>({when:v.when,left:encode(v.sprite,v.timing),right:v.right==='mirror'?'mirror':v.right==='none'?'same':encode(v.right,v.timing)}))}]))};
+    objects[type]={thing:THING[type]<MINE_THING_LIMIT?THING[type]:null,source:sources[type],states:Object.fromEntries(Object.entries(states).map(([status,r])=>[status,{label:r.label,variants:r.variants.map(v=>({when:v.when,left:encode(v.sprite,v.timing),right:v.right==='mirror'?'mirror':v.right==='none'?'same':encode(v.right,v.timing)}))}]))};
   }
   // Independently inspect the status tests and direct assignments in the
   // reference's type-local branches, including the separate shop routine.

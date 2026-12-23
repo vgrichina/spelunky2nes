@@ -31,4 +31,7 @@ function unusedLook(name){
   if(/^bgCaveTop_\d_[1-3]$/.test(name))return 'scrSetupWalls.gml:41–42 only reads the first 16-pixel row';
   return null;
 }
-module.exports={UNUSED_SPRITES,unusedLook};
+// New area THING ids are appended after the original mine set. They must
+// never change the mine SANI numbering or the old resting-object audit.
+const MINE_THING_LIMIT=82;
+module.exports={UNUSED_SPRITES,unusedLook,MINE_THING_LIMIT};

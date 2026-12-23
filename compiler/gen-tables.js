@@ -6,7 +6,7 @@
 // It is a Forth file: constants, and CODE words that hold nothing but bytes.
 const fs = require('fs');
 const { loadData } = require('../reference/gen');
-const { KIND, kindFlags } = require('./kinds'), { things, THING } = require('./things');
+const { KIND, kindFlags } = require('./kinds').romKinds(), { things, THING } = require('./things').romThings();
 const [orig, looksFile, out] = process.argv.slice(2);
 const looks = JSON.parse(fs.readFileSync(looksFile)), data = loadData(orig, looks), lines = [];
 const constant = (name, value) => lines.push(`${value.toString(16).toUpperCase()} CONSTANT ${name}`);

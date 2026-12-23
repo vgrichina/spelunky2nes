@@ -56,5 +56,15 @@ function build(root,out){
   console.log(`${bg.looks.filter(Boolean).length} looks, ${bg.banks.banks.map(b=>b.tiles.length).join('+')} tiles, ${bg.chr.length} CHR bytes`);
   console.log(`A9: ${windowData.layout.fixedPairs} fixed pairs, ${windowData.layout.bankCount} physical 1 KB banks, ${rope.metadata.supportedLooks.length} rope-overlay looks / ${rope.metadata.tileCount} tiles`);
 }
-if(require.main===module){if(process.argv.length!==4)throw Error('Usage: node compiler/art.js <orig dir> <output dir>');build(...process.argv.slice(2));}
+if(require.main===module){
+  if(process.argv.length===4)build(...process.argv.slice(2));
+  else if(process.argv.length===5){
+    const [root,out,area]=process.argv.slice(2);require('./art-area').buildArea(root,out,area);
+    if(path.resolve(out)===path.resolve('build/art',area)){
+      const shared=fs.readFileSync('build/art/mines/art.html','utf8');
+      const fragments=['jungle','ice','temple','olmec','screens'].map(n=>path.join('build/art',n,'area-fragment.html')).filter(f=>fs.existsSync(f)).map(f=>fs.readFileSync(f,'utf8'));
+      fs.writeFileSync('build/art.html',shared+fragments.join('\n'));
+    }
+  }else throw Error('Usage: node compiler/art.js <orig dir> <output dir> [area]');
+}
 module.exports={build};

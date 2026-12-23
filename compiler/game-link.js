@@ -41,7 +41,7 @@ const write = (f, s) => fs.writeFileSync(path.join(dir, f), s, 'latin1');
 fs.mkdirSync(dir, { recursive: true });
 
 // --- the parts of the items' sources ---
-const { THING, things } = require('./things'), { KIND, kindFlags } = require('./kinds');
+const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();
 const looks = JSON.parse(fs.readFileSync(path.join(out, 'art/looks.json'), 'utf8')), name = (p, n) => `${p}_${n.toUpperCase()}`;
 const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3 };
 write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${v} CONSTANT ${name('IT', n)}`), ...Object.entries(KIND).map(([n, v]) => `${v} CONSTANT ${name('IK', n)}`),
@@ -239,7 +239,7 @@ for (const [a, b] of [
   // The reference counts 64 things in the whole level, the console those that are loaded: game.js says whether it has a slot.
   ['const freeSlot=()=>', 'const freeSlot=()=>world.hasSlot?world.hasSlot():'],
   // A creature outside the window where things wake is not there yet, as in the original. A thing in flight can reach one only while the picture is
-  // on its way after game.js has put the hero elsewhere: game.js sets world.missed only for these steps, and prints how often it happened.
+  // on its way after game.js has put the hero elsewhere, or outside the picture: game.js answers world.missed only for these cases, and prints how often.
   ["overlaps(bounds(o),bounds(p))){\n                C.hit(p,world,1,'projectile'", "overlaps(bounds(o),bounds(p))&&!world.missed?.(p)){\n                C.hit(p,world,1,'projectile'"],
 ]) world = swap(world, a, b);
 fs.writeFileSync(path.join(src, 'reference/world.js'), world);

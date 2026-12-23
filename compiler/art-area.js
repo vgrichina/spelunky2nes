@@ -1,0 +1,357 @@
+const fs=require('fs');
+const path=require('path');
+const {source,image,blit,crop,scale,pngData}=require('./art-images');
+const {encodePng}=require('./art-png');
+const {BG,BackgroundBanks,planar,background}=require('./tiles-mines');
+const {sprites,SPR,split,canonical,pack,encodePage}=require('./sprites-mines');
+const {histogram,choose,quantize,render}=require('./art-colour');
+const {stepsFor}=require('./art-timing');
+const {hud}=require('./art-screens');
+const {tables}=require('./art-lighting');
+const {generatedScene}=require('./art-lighting');
+const {windows,writeWindows}=require('./art-windows');
+const {overlayRope,ropeReview}=require('./art-ropes');
+const {creatureStates}=require('./art-creatures');
+const {page,tag,palettes}=require('./art-preview');
+const {areas}=require('./art-area-config');
+const {things,THING}=require('./things');
+const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
+const write=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),value);
+const terrainName=/^s(?:Lush|Dark|Ice|Temple|GTemple|GoldBlock)/;
+
+function areaBackground(src,base,area){
+  const palettes=[area.ramp,...BG.slice(1)],looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={};
+  function add(name,original,pal,p){
+    pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
+    const key=pal+':'+p.toString('hex');let id=byPixels.get(key);
+    if(id===undefined){
+      if(looks.length===256)throw Error('Area LOOK table full at '+name);
+      id=looks.length;byPixels.set(key,id);const {bank,ids}=banks.add(p);
+      ids.forEach((t,i)=>bins[i*256+id]=t);bins[1024+id]=pal<<6|bank;
+      looks.push({id,name,original,p,pal,bank,ids,rendered:render(p,16,16,palettes[pal])});
+    }
+    names[name]=id;review.push({name,original,id});return id;
+  }
+  // Keep the precise indices of the common brown/gold, grey and accent art.
+  // The first palette serves the local terrain; ordinary brown LOOKs move
+  // to the remaining brown/gold ramp. The shared sprite colours are exact.
+  for(const l of base.looks.filter(Boolean)){
+    if(l.name==='blank'){add(l.name,l.original,0,l.p);continue;}
+    if(l.name.startsWith('bg')&&!(l.name.startsWith('bgCave_')&&area.number<3)&&!area.backgrounds.some(n=>l.name.startsWith(n+'_')))continue;
+    if(/Tile(?:_\d+)?$/.test(l.name))continue;
+    const pal=l.pal===0&&area.ramp.join(',')!==BG[0].join(',')?1:l.pal;
+    add(l.name,l.original,pal,l.p);
+  }
+  for(const [name,id] of Object.entries(base.names))if(!Object.hasOwn(names,name)){
+    const old=base.looks[id];if(old&&names[old.name]!==undefined)names[name]=names[old.name];
+  }
+  function phase(name,original,pal,p){
+    pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
+    const {bank,ids}=banks.add(p),id=forms.length;forms.push([...ids,pal<<6|bank]);formNames[name]=id;review.push({name,original,form:id,rendered:render(p,16,16,palettes[pal]),pal,bank});return id;
+  }
+  function grid(name,frames,preferred,map){
+    const grids=[];
+    for(const [i,im] of frames.entries()){
+      const w=Math.ceil(im.w/16),h=Math.ceil(im.h/16),ids=[];
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const n=name+(i?'_'+i:'')+(w*h>1?'_'+x+'_'+y:'');
+        const cell=crop(im,x*16,y*16,16,16),p=map?quantize(cell,palettes[preferred],false,map):undefined;
+        ids.push(i>0?phase(n,cell,preferred,p):add(n,cell,preferred,p));
+      }
+      if(i===0){names[name]=ids[0];grids.push({cols:w,rows:h,looks:ids});}else grids.push({cols:w,rows:h,forms:ids});
+    }
+    parts[name]=grids;return grids;
+  }
+  for(const name of area.backgrounds){
+    const im=src.background(name),w=Math.floor(im.w/16),h=Math.floor(im.h/16),ids=[];
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const n=`${name}_${x}_${y}`,cell=crop(im,x*16,y*16,16,16),pal=name==='bgTemple'?3:/^bg(?:Extras|Trees|CaveTop)/.test(name)?0:undefined;
+      ids.push(names[n]??add(n,cell,pal,name==='bgTemple'?quantize(cell,palettes[3],false,{'000000':0,'070c10':0,'151e28':1}):undefined));
+    }
+    names[name]=ids[0];parts[name]=[{cols:w,rows:h,looks:ids}];
+  }
+  // Temple and boss use the supplied temple backdrop, which repeats every
+  // two cells. Retain the generic cave aliases for the map renderer.
+  if(area.number>=3)for(let y=0;y<4;y++)for(let x=0;x<4;x++)names[`bgCave_${x}_${y}`]=names[`bgTemple_${x%2}_${y%2}`];
+  if(area.number>=3)names.bgCave=names.bgCave_0_0;
+  for(const name of new Set(area.tiles.split(/\s+/))){
+    if(name==='sLadderOrange'){names[name]=names.sLadder;continue;}
+    if(name==='sTempleFake'){names[name]=names.sTemple;continue;}
+    const m=src.sprites.get(name);if(!m)throw Error('Unknown area tile '+name);
+    if(names[name]!==undefined)continue;
+    let frames=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
+    // Water top is a still source image. Shift the existing strip horizontally
+    // for an optional low-cost animation; the original static frame is first.
+    if(name==='sWaterTop'&&frames.length===1){const im=frames[0];for(let phase=1;phase<4;phase++){
+      const next=image(im.w,im.h);for(let y=0;y<im.h;y++)for(let x=0;x<im.w;x++){
+        const from=(y*im.w+((x+(y<8?phase*4:0))%im.w))*4;im.data.copy(next.data,(y*im.w+x)*4,from,from+4);
+      }frames.push(next);
+    }}
+    // The 17th row of terrain caps is source padding or the first row of
+    // the next tile. The generator places them on a 16-pixel grid.
+    if(m.w===16&&m.h===17)frames=frames.map(im=>crop(im,0,0,16,16));
+    let preferred=/^s(?:Lush|Dark|Ice|Temple|GTemple|Tree|Leaves|Vine|Water|Lava|GoldBlock|GoldDoor)/.test(name)?
+      /Gold|GTemple/.test(name)?1:/Water/.test(name)?3:/Lava/.test(name)?3:terrainName.test(name)||/Tree|Leaves|Vine/.test(name)?0:undefined:undefined;
+    let map;
+    if(/^sLush(?:Gold(?:Big)?|Smooth)?$/.test(name)||name==='sTreeTrunk'){
+      preferred=1;map={'261410':0,'63461d':1,'8e7c25':2,'632f1d':1,'401f13':1,'8e5925':2,'c8ae2c':3,'fff568':3,'ffffff':3,'c87a2c':2,'ff9519':2};
+    }else if(area.number===1&&/^sLush(?:Up|Down|Bottom|Left|Right|Top)/.test(name)){
+      preferred=0;map={'261410':0,'63461d':1,'8e7c25':1,'c8ae2c':1,'406618':2,'8dc63f':3,'182808':0,'422e13':1,'8e5925':1};
+    }else if(/^sTemple(?!Gold)/.test(name)){preferred=2;map={'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3};}
+    else if(/^sWater/.test(name)){preferred=3;map={'0f1c1c':1,'0b1515':0,'234343':1,'396c6c':3};}
+    const grids=grid(name,frames,preferred,map);
+    if(frames.length>1)timings[name]={rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,source:name==='sLavaTop'?'oLava.gml:8':name==='sWaterTop'?'static source plus horizontal strip phase, optional estimate':'representative rate, verify against object state',estimated:name!=='sLavaTop',format:'Frame index into look-parts.json; first frame uses LOOK IDs, later frames use form IDs in look-forms.bin.',steps:stepsFor(frames.length,{rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,loop:true})};
+  }
+  for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
+  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,excluded:[]};
+}
+
+function readSpriteRates(src,names){
+  const found=new Map();for(const f of fs.readdirSync(path.join(src.root,'objects')).sort()){
+    if(!f.endsWith('.gml'))continue;
+    const lines=fs.readFileSync(path.join(src.root,'objects',f),'utf8').split(/\r?\n/),sprites=new Set(),rates=[];
+    for(const [i,line] of lines.entries()){
+      for(const m of line.matchAll(/\b(s[A-Z]\w*)\b/g))if(names.has(m[1]))sprites.add(m[1]);
+      const m=/image_speed\s*=\s*(\d+(?:\.\d+)?)/.exec(line);if(m)rates.push({rate:Number(m[1]),source:`objects/${f}:${i+1}`});
+    }
+    for(const name of sprites){if(!found.has(name))found.set(name,[]);found.get(name).push(...rates);}
+  }return found;
+}
+
+function hues(im,top=0,bottom=im.h){
+  let red=0,green=0;for(let y=top;y<bottom;y++)for(let x=0;x<im.w;x++){
+    const i=(y*im.w+x)*4,[r,g,b,a]=im.data.subarray(i,i+4);if(a<128)continue;
+    if(r>48&&r>1.5*g&&r>1.5*b)red++;if(g>40&&g>1.4*r&&g>1.2*b)green++;
+  }return {red,green};
+}
+function piecePalette(im,pal){
+  const {red,green}=hues(im);if(red>=6&&red>green*2)return 3;if(green>=6&&green>red*2)return 1;return pal;
+}
+// A top/bottom boundary can use two 8x16 pieces per row without overlapping
+// their OAM scanline ranges: align the top section down to the boundary, the
+// lower section up from it. This preserves a red head and green stem even
+// on a 16px-tall actor. The blank half of a piece remains transparent.
+function sectionParts(im,ox,oy,start,end,pal,alignEnd){
+  const parts=[];let L=im.w,R=-1;
+  for(let y=start;y<end;y++)for(let x=0;x<im.w;x++)if(im.data[(y*im.w+x)*4+3]>=128){L=Math.min(L,x);R=Math.max(R,x);}
+  if(R<L)return parts;
+  const first=alignEnd?end-16*Math.ceil((end-start)/16):start;
+  for(let y=first;y<end;y+=16)for(let x=L;x<=R;x+=8){
+    const original=image(8,16);
+    for(let Y=0;Y<16;Y++)for(let X=0;X<8;X++){
+      const sy=y+Y,sx=x+X;if(sy<start||sy>=end||sx>=im.w)continue;
+      const at=(sy*im.w+sx)*4;im.data.copy(original.data,(Y*8+X)*4,at,at+4);
+    }
+    if(!original.data.some((v,i)=>i%4===3&&v>=128))continue;
+    parts.push({dx:x-ox,dy:y-oy,original,pal:piecePalette(original,pal)});
+  }return parts;
+}
+function colourPieces(original,ox,oy,pal,group,global){
+  let pieces,cut=0;
+  const whole=hues(original);
+  if(group==='area-UFO'&&original.h===16&&hues(original,8,16).red>=6){
+    // The saucer is steel, the exhaust is red/orange. Keep the two 8px
+    // sections in separate, nonoverlapping OAM scanline ranges.
+    pieces=[...sectionParts(original,ox,oy,0,8,2,true),...sectionParts(original,ox,oy,8,16,3,false)];
+  }
+  if(!pieces&&whole.red>=8&&whole.green>=8){
+    let best=0;
+    for(let y=1;y<original.h;y++){
+      const upper=hues(original,0,y),lower=hues(original,y),redAbove=upper.red>2*upper.green&&lower.green>2*lower.red,greenAbove=upper.green>2*upper.red&&lower.red>2*lower.green;
+      if(!redAbove&&!greenAbove)continue;
+      const hits=redAbove?upper.red+lower.green:upper.green+lower.red;
+      if(hits>best){best=hits;cut=y;}
+    }
+    if(cut&&best>0.8*(whole.red+whole.green)){
+      const u=hues(original,0,cut),l=hues(original,cut);
+      pieces=[...sectionParts(original,ox,oy,0,cut,u.red>u.green?3:1,true),...sectionParts(original,ox,oy,cut,original.h,l.red>l.green?3:1,false)];
+    }
+  }
+  if(!pieces){
+    const shape=quantize(original,SPR[pal],true);
+    pieces=split(shape,original.w,original.h,ox,oy).map(t=>{
+      const part=crop(original,t.dx+ox,t.dy+oy,8,16);
+      return {dx:t.dx,dy:t.dy,original:part,pal:original.w>16||original.h>16||group==='area-ManTrap'?piecePalette(part,pal):pal};
+    });
+  }
+  const p=Buffer.alloc(original.w*original.h),rendered=image(original.w,original.h);
+  const parts=pieces.map(t=>{
+    const sub=quantize(t.original,SPR[t.pal],true),c=canonical(sub);global.set(c.key,c.data);
+    for(let y=0;y<16;y++)for(let x=0;x<8;x++)if(sub[y*8+x]){
+      const X=t.dx+ox+x,Y=t.dy+oy+y;if(X>=0&&Y>=0&&X<original.w&&Y<original.h)p[Y*original.w+X]=sub[y*8+x];
+    }
+    blit(rendered,render(sub,8,16,SPR[t.pal],true),t.dx+ox,t.dy+oy);
+    return {dx:t.dx,dy:t.dy,key:c.key,attr:t.pal|c.flip};
+  });
+  const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16)),lines=Array.from({length:bottom-top},(_,i)=>parts.filter(t=>top+i>=t.dy&&top+i<t.dy+16).length),max=Math.max(0,...lines);
+  return {original,p,parts,rendered,top,lines,max};
+}
+function areaSprites(src,base,area){
+  const extra=[],global=new Map(base.global),types=new Map(),usedTypes=new Set(Object.values(base.meta).map(m=>m.type));
+  const selected=src.index.sprites.filter(m=>area.sprites.test(m.name)&&!base.meta[m.name]),rates=readSpriteRates(src,new Set(selected.map(m=>m.name))),composites={};
+  let next=160;
+  const groups=new Map();
+  const family=n=>/^s(FireFrog|Frog|Monkey|ManTrap|Piranha|DeadFish|Jaws|MegaMouth|Zombie|Vampire|Ankh|TikiTorch|YetiKing|Yeti|UFO|AlienBoss|Alien|Laser|Psychic|Barrier|Hawk|TombLord|MagmaMan|Magma|OlmecDebris|Spears|LavaSpray)/.exec(n)?.[1]??'effect';
+  function gather(m,name,originals,ox,oy){
+    const familyName=family(m.name),group='area-'+familyName;
+    const pal=/Frog|Monkey|Worship/.test(familyName)?/Frog/.test(familyName)&&familyName!=='FireFrog'?1:familyName==='FireFrog'?3:0:/ManTrap|Hawk/.test(familyName)?3:/Alien|Piranha|Laser/.test(familyName)?1:/Magma/.test(familyName)?0:/Lava|FireFrog/.test(familyName)?3:/Yeti|Vampire|Zombie|Psychic|Spears/.test(familyName)?2:choose(histogram(originals,true),SPR,true);
+    const frames=originals.map(original=>{const f=colourPieces(original,ox,oy,pal,group,global);if(original.w<=16&&f.max>2)throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);return f;});
+    const candidates=rates.get(m.name)??[],nonzero=candidates.filter(r=>r.rate>0),distinct=new Set(nonzero.map(r=>r.rate)),fallback=area.rates.find(([pattern])=>pattern.test(m.name)),rate=originals.length===1?0:nonzero[0]?.rate??fallback?.[1]??0.5;
+    const rule={name:'default',rate,loop:rate>0,source:originals.length===1?'Static supplied source image':nonzero[0]?.source??'Representative frame rate; source has no explicit numeric assignment',estimated:originals.length>1&&distinct.size!==1};
+    const timing=[{...rule,steps:stepsFor(originals.length,rule)}];
+    const a={name,group,pal,frames,ox,oy,timing,duration:timing[0].steps[0][1],loop:rule.loop};
+    if(!groups.has(group)){
+      const objectName=familyName[0].toLowerCase()+familyName.slice(1),id=THING[objectName];
+      if(id!==undefined&&!usedTypes.has(id)){groups.set(group,id);usedTypes.add(id);}
+      else {while(usedTypes.has(next))next++;if(next>255)throw Error('Area sprite types overflow');groups.set(group,next);usedTypes.add(next++);}
+    }
+    types.set(name,groups.get(group));
+    return a;
+  }
+  for(const m of selected){
+    const originals=Array.from({length:m.n},(_,i)=>src.sprite(m.name,i));
+    // Large source effects are split into separately placeable hardware
+    // sections when more than 32 pairs could be required in one picture.
+    const slices=m.w>64||m.h>64;
+    if(!slices){extra.push(gather(m,m.name,originals,m.ox,m.oy));continue;}
+    const list=[];for(let y=0;y<m.h;y+=64)for(let x=0;x<m.w;x+=32){
+      const w=Math.min(32,m.w-x),h=Math.min(64,m.h-y),name=`${m.name}_part_${x/32}_${y/64}`;
+      extra.push(gather(m,name,originals.map(im=>crop(im,x,y,w,h)),0,0));list.push({sprite:name,dx:x-m.ox,dy:y-m.oy});
+    }composites[m.name]={origin:[m.ox,m.oy],parts:list};
+  }
+  const extraPages=pack({animations:extra}),pageData=extraPages.map((p,i)=>{
+    const actionMap=new Map(p.animations.map(a=>[a.name,[...types.keys()].filter(n=>types.get(n)===types.get(a.name)).indexOf(a.name)]));
+    return encodePage(p,global,types,actionMap,base.pages.length+i);
+  });
+  const pages=[...base.pages,...pageData],meta=Object.assign({},...pages.map(p=>p.meta));
+  for(const a of extra)if(a.frames.some(f=>f.parts.some(p=>(p.attr&3)!==a.pal)))meta[a.name].piecePalettes=a.frames.map(f=>f.parts.map(p=>p.attr&3));
+  return {animations:[...base.animations,...extra],global,pages,meta,palettes:SPR,extra,composites,types:Object.fromEntries(groups)};
+}
+
+// Frame-local packing for areas. Keep complete animations co-resident when
+// possible, then pack whole pictures in the smallest additional banks.
+function compactBanks(sp){
+  const banks=[],refs=new Map();
+  function insert(keys){
+    let best,score=33;for(const b of banks){const missing=[...keys].filter(k=>!b.map.has(k)).length;if(b.keys.length+missing<=32&&missing<score){best=b;score=missing;}}
+    if(!best){best={id:banks.length,keys:[],map:new Map(),role:'area stream'};banks.push(best);}
+    for(const k of keys)if(!best.map.has(k)){best.map.set(k,best.keys.length);best.keys.push(k);}
+    if(best.keys.length>32)throw Error('Area frame exceeds one 1KB window');return best;
+  }
+  for(const a of sp.animations){const keys=new Set(a.frames.flatMap(f=>f.parts.map(p=>p.key)));if(keys.size<=32){const b=insert(keys);for(const f of a.frames)refs.set(f,b);}else for(const f of a.frames)refs.set(f,insert(new Set(f.parts.map(p=>p.key))));}
+  const bytes=Buffer.alloc(banks.length*1024),frames={},alternates={};
+  for(const b of banks)for(const [i,k] of b.keys.entries()){const p=sp.global.get(k),at=b.id*1024+i*32;planar(p.subarray(0,64)).copy(bytes,at);planar(p.subarray(64)).copy(bytes,at+16);}
+  for(const a of sp.animations){frames[a.name]=a.frames.map(f=>{const b=refs.get(f);return f.parts.map(t=>[t.dy,b.id,b.map.get(t.key),t.attr,t.dx]);});alternates[a.name]=a.frames.map(f=>banks.filter(b=>b!==refs.get(f)&&f.parts.every(t=>b.map.has(t.key))).map(b=>({bank:b.id,pairs:f.parts.map(t=>b.map.get(t.key))})));}
+  return {bytes,frames,alternates,banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length}))};
+}
+
+function areaHud(src,bg){
+  const h=hud(src),icons=JSON.parse(JSON.stringify(h.icons)),used=new Set([...Array.from({length:64},(_,i)=>i+32),...Object.values(icons).flatMap(i=>i.tiles)]);
+  if(bg.palettes[0].join(',')!==BG[0].join(','))for(const icon of Object.values(icons))if(icon.palette===0)icon.palette=1;
+  for(const name of ['sAnkhIcon','sCrownIcon','sCrystalSkullIco','sAlienBossDisp','sYetiKingDisp'])if(src.sprites.has(name)&&src.sprites.get(name).w===16&&src.sprites.get(name).h===16){
+    let at=0;while(at<253&&[0,1,2,3].some(i=>used.has(at+i)))at++;if(at>252)break;
+    const im=src.sprite(name),pal=choose(histogram([im],false),bg.palettes,false),p=quantize(im,bg.palettes[pal],false),tiles=[at,at+1,at+2,at+3];
+    for(let q=0;q<4;q++){const t=Buffer.alloc(64);for(let y=0;y<8;y++)p.copy(t,y*8,((q>>1)*8+y)*16+(q%2)*8,((q>>1)*8+y)*16+(q%2)*8+8);planar(t).copy(h.chr,tiles[q]*16);used.add(tiles[q]);}
+    icons[name]={tiles,palette:pal,source:name,frame:0};
+  }return {...h,icons};
+}
+
+function areaRest(src,sp){
+  const table=Buffer.alloc(512,255),entries=[];
+  for(const t of things){
+    if(!t.object||t.category==='creature'||t.name==='sign')continue;
+    const file=path.join(src.root,'objects',t.object+'.gml');if(!fs.existsSync(file))continue;
+    const name=/^\/\/ sprite (\S+)/.exec(fs.readFileSync(file,'utf8'))?.[1],m=sp.meta[name];if(!m)continue;
+    const {visibleBounds}=require('./art-rest'),b=visibleBounds(src,name,t.dx,t.dy),crosses=b[0]<0||b[1]<0||b[2]>=16||b[3]>=16;
+    if(!crosses&&!/Skull|Idol|Emerald/.test(name))continue;
+    table[t.id]=m.page;table[256+t.id]=m.frames[0];entries.push({type:t.id,name:t.name,sprite:name,offset:[t.dx,t.dy],origin:m.origin,bounds:b,page:m.page,frame:m.frames[0]});
+  }return {table,entries,rule:'Geometry crossing a cell, emerald hue or skull/idol sharing requires OAM. $FF page means no mandatory sprite; use OAM when overlapping another look.'};
+}
+
+function roomReviews(src,bg,sp,rest,areaName,out){
+  let html='<h3>Room comparisons · source left, NES right</h3>';
+  function save(name,original,nes,caption){const pair=image(original.w+nes.w,original.h);blit(pair,original,0,0);blit(pair,nes,original.w,0);write(out,name+'.png',encodePng(pair));html+=`<h4>${caption}</h4><div class="screens">${tag(original,1)}${tag(nes,1)}</div>`;}
+  const genPath=path.join(__dirname,'../reference/gen-'+areaName+'.js');
+  if(areaName==='jungle'&&fs.existsSync(genPath)){
+    const {createGenerator,loadData}=require('../reference/gen'),gen=createGenerator(loadData(src.root,bg.names)),found={};
+    for(let seed=1;seed<=1000&&Object.keys(found).length<3;seed++){
+      const g=gen(seed,6,{noDarkLevel:true});
+      if(g.flags.lake&&!g.flags.cemetery&&!found.lake)found.lake={g,seed};
+      else if(g.flags.cemetery&&!g.flags.lake&&!found.graveyard)found.graveyard={g,seed};
+      else if(!g.flags.lake&&!g.flags.cemetery&&!found.jungle)found.jungle={g,seed};
+    }
+    found.market={g:gen(1,6,{genBlackMarket:true,noDarkLevel:true}),seed:1};
+    for(const name of ['jungle','graveyard','lake','market']){
+      const {g,seed}=found[name]??{};if(!g)throw Error('No generated room for '+name);
+      if(g.missingLooks.length)throw Error('Missing '+name+' LOOKs: '+g.missingLooks.join(', '));
+      const target=name==='lake'?g.objects.find(o=>o.o==='oWaterSwim'&&o.sprite==='sWaterTop'):name==='graveyard'?g.objects.find(o=>/^oGrave/.test(o.o)&&o.y>=16):name==='market'?g.objects.find(o=>o.o==='oShopkeeper'):null;
+      const hero=target?{x:target.x+8,y:target.y-8}:{x:g.start.col*16+8,y:g.start.row*16+8},scene=generatedScene(src,bg,sp,rest,g,hero);
+      save(name+'-room',scene.original,scene.nes,`${name} · seed ${seed}, level 6`);
+    }return html;
+  }
+  // The later-area generator may still be in progress. Preview source room
+  // template cells with deterministic solid/empty decisions, not a live level.
+  const script=areaName==='ice'?'scrRoomGen3':areaName==='temple'?'scrRoomGen4':'scrRoomGen5',readTemplates=n=>[...fs.readFileSync(path.join(src.root,'scripts',n+'.gml'),'utf8').matchAll(/strTemp\s*=\s*"([A-Za-z0-9.+$!?:;]{80})"/g)].map(m=>m[1]),templates=readTemplates(script);
+  const map={L:areaName==='temple'?'sLadder':'sVine',P:areaName==='temple'?'sLadderTop':'sVineTop','7':'sSpikes','4':'sBlock','9':'sEntrance','8':'sEntrance',a:'sChest',l:'sLamp',x:'sSacAltarLeft',R:'sCeilingTrap','3':'sLavaTop',w:areaName==='ice'?'sWaterTop':'sLavaTop',c:'sThinIce1',f:'sDarkFall',i:'sIce',j:'sIceBlock',T:areaName==='temple'?'sTreeTrunk':'sDark',t:areaName==='ice'?'sBarrierEmitter':'sThwompTrap','+':'sIceBlock',Y:'sYetiLeft',y:'sYetiLeft',k:'sSignGeneral',Q:'sDice1',D:areaName==='ice'?'sAlienFront3':'sDoor',B:areaName==='ice'?'sAlienFloor':'sSkullBlock',C:areaName==='ice'?'sAlienFront':'sCeilingTrap',A:areaName==='ice'?'sAlienTop':'sDamselLeft',M:'sMoai',m:'sMoaiInside','?':'sTombLordLeft',X:areaName==='ice'?'sAlienBoss':'bgLadyXoc_0_0'};
+  const normal=templates.find(t=>/[89]/.test(t))??templates[1],special=templates.find(t=>areaName==='ice'?/[ijf]/.test(t):/[3Rt]/.test(t))??templates[2],ship=templates.find(t=>areaName==='ice'?/[ACDEG]{3}/.test(t):/X/.test(t))??templates[3];
+  const rich=templates.find(t=>{const n=(t.match(/[12]/g)||[]).length;return n>=28&&n<=54;})??special;
+  const chosen=areaName==='ice'?[['ice',normal,special,false],['thin-ice',special,templates.find(t=>/M/.test(t))??normal,false],['alien-ship',ship,templates.find(t=>/X/.test(t))??special,false],['yeti-lair',readTemplates('scrRoomGenYeti').find(t=>/Y/.test(t))??special,normal,false]]:areaName==='temple'?[['temple',normal,special,false],['sacrifice-pit',templates.find(t=>/x/.test(t))??special,rich,false],['city-of-gold',rich,ship,true]]:[['boss-room',normal,special,false]];
+  const anims=new Map(sp.animations.map(a=>[a.name,a]));
+  for(const [name,t,u,gold] of chosen){
+    const original=image(256,208),nes=image(256,208),terrain=areas[areaName].terrain;
+    for(let y=0;y<13;y++)for(let x=0;x<16;x++){
+      const b=bg.looks[bg.names[`bgCave_${x%4}_${y%4}`]];blit(original,b.original,x*16,y*16);blit(nes,b.rendered,x*16,y*16);
+    }
+    function place(id,x,y){const l=bg.looks[id];if(l){blit(original,l.original,x*16,y*16);blit(nes,l.rendered,x*16,y*16);}}
+    function placeGrid(n,x,y){const g=bg.parts[n]?.[0];if(!g)return;for(const [i,id] of g.looks.entries())place(id,x+i%g.cols,y+Math.floor(i/g.cols));}
+    for(let y=0;y<13;y++)for(let x=0;x<16;x++){
+      const col=x+2,row=y+1,room=row<8?(col<10?t:u):(col<10?u:t);if(!room)continue;
+      const c=room[(row%8)*10+col%10],n=/[12.]/.test(c)?(gold?'sGTemple':terrain):map[c],l=bg.looks[bg.names[n]];
+      if(c==='M'&&areaName==='ice'){placeGrid('sMoai',x,y);placeGrid('sMoai2',x+1,y);placeGrid('sMoai3',x+2,y);placeGrid('sMoaiInside',x+1,y+1);}
+      else if(c==='X'&&areaName==='temple')placeGrid('bgLadyXoc',x,y);
+      else if(c==='x'){placeGrid('bgKaliBody',x-1,y-3);place(bg.names.sSacAltarLeft,x,y);place(bg.names.sSacAltarRight,x+1,y);const f=anims.get('sKaliHead1').frames[0];blit(original,f.original,x*16,y*16-64);blit(nes,f.rendered,x*16,y*16-64);}
+      else if(l)place(l.id,x,y);
+      else if(anims.has(n)){const f=anims.get(n).frames[0];blit(original,f.original,x*16,y*16);blit(nes,f.rendered,x*16,y*16);}
+    }
+    save(`${name}-template`,original,nes,`${name} · source room templates, fixed tile choices (generator integration pending)`);
+  }return html;
+}
+function reviewArea(src,bg,sp,rest,areaName,out){
+  let html=`<h2 id="area-${areaName}">${areaName} art</h2><p>Four background palettes</p>${palettes(bg.palettes)}<h3>${bg.looks.length} unique background looks</h3><section>`;
+  for(const r of bg.review){const l=r.form===undefined?bg.looks[r.id]:r;html+=`<article><h3>${r.name}</h3><figure>${tag(r.original,4)}${tag(l.rendered,4)}</figure><small>${r.form===undefined?'LOOK '+r.id:'Form '+r.form} · palette ${l.pal} · bank ${l.bank}</small></article>`;}
+  html+='</section><h3>Area animations · supplied source and NES</h3><section>';
+  const animations=[];
+  for(const [i,a] of sp.extra.entries()){
+    const id=`${areaName}-sprite-${i}`,f=a.frames[0];
+    html+=`<article><h3>${a.name}</h3><figure><img id="${id}-source" src="${pngData(f.original)}" width="${f.original.w*2}" height="${f.original.h*2}"><img id="${id}-nes" src="${pngData(f.rendered)}" width="${f.rendered.w*2}" height="${f.rendered.h*2}"></figure><small>${a.frames.length} frames · max ${Math.max(...a.frames.map(f=>f.max))} pieces/line</small></article>`;
+    if(a.frames.length>1)animations.push({id,frames:a.frames.map(f=>[pngData(f.original),pngData(f.rendered)]),steps:a.timing[0].steps});
+  }
+  html+='</section><script>(()=>{const animations='+JSON.stringify(animations)+';let tick=0;setInterval(()=>{tick++;for(const a of animations){let t=tick%a.steps.reduce((n,s)=>n+s[1],0),i=0;while(t>=a.steps[i][1])t-=a.steps[i++][1];const f=a.frames[a.steps[i][0]];document.getElementById(a.id+"-source").src=f[0];document.getElementById(a.id+"-nes").src=f[1];}},1000/60);})();</script>';
+  const representative={jungle:['sFrogLeft','sFireFrogLeft','sMonkeyLeft','sManTrapLeft','sZombieLeft','sVampireLeft','sPiranhaLeft','sJawsLeft','sTikiTorch','sCrystalSkull','sAnkh','sDeadFishLeft'],ice:['sYetiLeft','sYetiKingLeft','sUFO','sAlien','sAlienBoss','sLaser','sPsychicWave','sCrown','sFrozenCaveman','sBarrierEmitter','sSpringTrapSprung','sUFOCrash'],temple:['sHawkLeft','sTombLordLeft','sMagmaManLeft','sSceptreRight','sDeathMask','sVolcanoFlame','sMagma','sFlyLeft','sLavaDrip','sSpearsRight','sHawkThrowL','sTombLordAttackL'],olmec:['sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sCavemanWorshipR','sCaveManWorshipL','sMagmaManLeft','sLavaDrip','sSpearsRight']};
+  const map=new Map(sp.animations.map(a=>[a.name,a])),top=bg.looks[bg.names[areas[areaName].terrain]],names=representative[areaName].map(n=>map.get(n)).filter(a=>a&&a.frames[0].original.w<=32&&a.frames[0].original.h<=32),sheet=image(128*2,128);
+  for(let y=0;y<128;y+=16)for(let x=0;x<128;x+=16){const l=y>=96?top:bg.looks[bg.names[`bgCave_${x/16%4}_${y/16%4}`]];blit(sheet,l.original,x,y);blit(sheet,l.rendered,128+x,y);}
+  for(const [i,a] of names.entries()){const f=a.frames[0],x=8+i%4*32,y=8+Math.floor(i/4)*32;blit(sheet,f.original,x,y);blit(sheet,f.rendered,128+x,y);}
+  write(out,'area-review.png',encodePng(scale(sheet,2)));html=`<h2>${areaName} colour review</h2>${tag(sheet,1)}${tag(sheet,2)}`+roomReviews(src,bg,sp,rest,areaName,out)+html;
+  write(out,'area-fragment.html',html);write(out,'art.html',page(html));return html;
+}
+
+function buildArea(root,out,name){
+  const area=areas[name];if(!area)throw Error('Unknown area '+name);
+  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
+  write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
+  write(out,'pal.bin',pal);write(out,'dark-pal.bin',lighting.darkPal);write(out,'dark-looks.bin',lighting.darkLooks);write(out,'dark-form.bin',lighting.unlit);write(out,'dark-lit-form.bin',lighting.lit);write(out,'dark-tile.bin',lighting.blackTile);json(out,'lighting.json',lighting.metadata);
+  const ghost=Buffer.from(pal),darkGhost=Buffer.from(lighting.darkPal);ghost[27]=darkGhost[27]=48;write(out,'pal-ghost.bin',ghost);write(out,'dark-pal-ghost.bin',darkGhost);
+  write(out,'rest-sprites.bin',rest.table);json(out,'rest-sprites.json',{entries:rest.entries,rule:rest.rule});write(out,'hud.bin',h.chr);json(out,'hud.json',{font:{first:32,last:95,palette:2},icons:h.icons});
+  sp.pages.forEach((p,i)=>{const suffix=i?'-'+i:'';write(out,'schr'+suffix+'.bin',p.chr);write(out,'frames'+suffix+'.bin',p.frames);write(out,'anims'+suffix+'.bin',p.anims);});
+  json(out,'sprites.json',sp.meta);json(out,'sprite-pages.json',sp.pages.map((p,i)=>({page:i,pairs:p.pairs,frames:p.frameCount,animations:Object.keys(p.meta)})));json(out,'animation-timing.json',Object.fromEntries(Object.entries(sp.meta).map(([n,m])=>[n,m.states])));json(out,'composite-sprites.json',sp.composites);json(out,'area-types.json',{temporary:sp.types,rule:'Area-local provisional SANI type IDs, remap to new THING IDs in the integration layer; common mine types and frames are unchanged.'});
+  write(out,'sprite-banks.bin',stream.bytes);json(out,'sprite-bank-frames.json',stream.frames);json(out,'sprite-bank-alternates.json',stream.alternates);json(out,'sprite-bank-usage.json',{banks:stream.banks});
+  json(out,'palette-variants.json',{register:0x3f1b,normal:0x37,ghost:0x30,normalFiles:['pal.bin','dark-pal.bin'],ghostFiles:['pal-ghost.bin','dark-pal-ghost.bin']});write(out,'hud-review.png',encodePng(h.preview));json(out,'creature-states.json',creatureStates(baseSP));
+  const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4,window=windows(sp,stream,base1K),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
+  const spriteBytes=window.layout.chunkCount*8192,used=bg.chr.length+4096+spriteBytes;
+  json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,spriteBytes,usedBytes:used,areaBudget:24*4096,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:chrHigh?chrHigh*64+63:0,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. HUD uses the last 4KB bank in later regions as agreed in PLAN.md. Shared legacy frame pages may point to mine PRG banks.'});
+  json(out,'area-inventory.json',{area:name,sourceScripts:area.scripts.map(n=>'scripts/'+n+'.gml'),lookNames:Object.keys(bg.names).length,looks:bg.looks.length,newAnimations:sp.extra.map(a=>({name:a.name,frames:a.frames.length,palette:a.pal,maxPiecesPerLine:Math.max(...a.frames.map(f=>f.max))})),estimatedTiming:sp.extra.filter(a=>a.timing.some(t=>t.estimated)).map(a=>a.name),composites:Object.keys(sp.composites)});
+  reviewArea(src,bg,sp,rest,name,out);
+  console.log(`${name}: ${bg.looks.length} looks / ${bg.chr.length/4096} BG banks; ${sp.extra.length} new animations / ${sp.extra.reduce((n,a)=>n+a.frames.length,0)} frames; ${window.layout.bankCount} 1KB sprite banks; ${used/1024} KB of 96 KB allowance; ${sp.pages.length-baseSP.pages.length} additional frame pages`);
+  return {src,bg,sp,stream,h,lighting,rest,window,used};
+}
+module.exports={buildArea,areaBackground,areaSprites,compactBanks};

@@ -14,12 +14,12 @@ node forth/tools/test-art.js "$OUT"
 node reference/hero-tables.js "$OUT/hero-tables.fth" "$OUT/test-data.bin"
 node - "$OUT/test-data.bin" <<'NODE'
 // Test-only LOOK bytes. The game uses its compiled art table instead.
-const fs=require('fs'),{THING}=require('./compiler/things'),p=process.argv[2],data=fs.readFileSync(p);
+const fs=require('fs'),{THING}=require('./compiler/things').romThings(),p=process.argv[2],data=fs.readFileSync(p);
 for(const [i,name] of ['rock','jar','goldNugget','emeraldBig','sapphireBig','rubyBig'].entries())data[0x1700+THING[name]]=17+i;
 fs.writeFileSync(p,data);
 NODE
 node - "$OUT" <<'NODE'
-const fs=require('fs'),p=process.argv[2],{THING,things}=require('./compiler/things'),{KIND}=require('./compiler/kinds');
+const fs=require('fs'),p=process.argv[2],{THING,things}=require('./compiler/things').romThings(),{KIND}=require('./compiler/kinds').romKinds();
 let types='DECIMAL\n';for(const [name,n] of Object.entries(THING))types+=`${n} CONSTANT IT_${name.toUpperCase()}\n`;for(const [name,n] of Object.entries(KIND))types+=`${n} CONSTANT IK_${name.toUpperCase()}\n`;
 types+=`${things.length} CONSTANT IT_THING_COUNT\n`;
 const looks=JSON.parse(fs.readFileSync('build/art/mines/looks.json','utf8'));
@@ -72,7 +72,7 @@ if ! grep -Eq '(VARIABLE|CONSTANT) ITEM_EPOCH([[:space:]]|$)' "$SRC/objects.fth"
   printf '\nVARIABLE ITEM_EPOCH\n' >> "$OUT/item-types.fth"
 fi
 node - "$SRC" <<'SPLIT'
-const fs=require('fs'),p=process.argv[2],{kindFlags}=require('./compiler/kinds');
+const fs=require('fs'),p=process.argv[2],{kindFlags}=require('./compiler/kinds').romKinds();
 // The engine's arithmetic has grown. The standalone places it in the
 // calling item bank, with the same flags table in fixed ROM. The game can
 // use the engine worker's separately linked motion bank.

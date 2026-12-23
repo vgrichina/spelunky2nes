@@ -81,9 +81,33 @@ entries.push(
   ['emeraldBigCenter', 'oEmeraldBig', 8, 8, 'treasure'],
   ['sapphireBigCenter', 'oSapphireBig', 8, 8, 'treasure'],
   ['paraPickupLow', 'oParaPickup', 8, 10, 'item'],
+  // The jungle. extra of frog, fireFrog, monkey and zombie: 0 left, 1 right; of piranha: 1 left.
+  ['xMarket', 'oXMarket', 0, 0, 'decoration'], // the black market's door, inside a solid cell until that is blown up
+  ['tikiTorch', 'oTikiTorch', 0, 0, 'decoration'], // 16x32, gives light
+  ['crystalSkull', 'oCrystalSkull', 0, 12, 'item'],
+  ['zombie', 'oZombie', 0, 0, 'creature'],
+  ['vampire', 'oVampire', 0, 0, 'creature'],
+  ['manTrap', 'oManTrap', 0, 0, 'creature'],
+  ['frog', 'oFrog', 0, 0, 'creature'],
+  ['fireFrog', 'oFireFrog', 0, 0, 'creature'],
+  ['monkey', 'oMonkey', 0, 0, 'creature'],
+  ['piranha', 'oPiranha', 4, 4, 'creature'],
+  ['deadFish', 'oDeadFish', 4, 4, 'creature'],
+  ['jaws', 'oJaws', 0, 0, 'creature'],
+  ['ankh', 'oAnkh', 8, 8, 'item'],
 );
+// The ROM of the mines has tables of exactly these: a new entry comes after them, never between them.
+const MINES = 82, sum = JSON.stringify(entries.slice(0, MINES)).split('').reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+if (sum !== 1326340976) throw Error('things.js: the entries of the mines have changed (' + sum + ')');
 const things = Object.freeze(entries.map(([name, object, dx, dy, category], id) =>
   Object.freeze({ id, name, object, dx, dy, category })));
 const THING = Object.freeze(Object.fromEntries(things.map(t => [t.name, t.id])));
 const byName = Object.freeze(Object.fromEntries(things.map(t => [t.name, t])));
-module.exports = { THING, things, byName };
+const mineThings = Object.freeze(things.slice(0, MINES));
+// What goes into a ROM's tables: the mines' things only, or all of them with `all` or AREAS=all in the environment.
+function romThings(all = process.env.AREAS === 'all') {
+  if (all) return { THING, things, byName };
+  const list = o => Object.freeze(Object.fromEntries(Object.entries(o).slice(0, MINES)));
+  return { THING: list(THING), things: mineThings, byName: list(byName) };
+}
+module.exports = { mineThings, romThings, THING, things, byName };

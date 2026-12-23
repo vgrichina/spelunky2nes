@@ -1,6 +1,7 @@
 'use strict';
-// Reference generator for the mines, levels 1-4: the original's scrInitLevel and all it calls,
-// line by line. "GML 123" means line 123 of the script or event named above the code.
+// Reference generator: the original's scrInitLevel and all it calls, line by line. This file has the
+// mines, levels 1-4, and what all areas share; gen-jungle.js has the rest of levels 5-8.
+// "GML 123" means line 123 of the script or event named above the code.
 //
 // From Spelunky, Copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. This is a modified version:
 // unofficial, free, not for sale. Terms: COPYING.txt.
@@ -30,11 +31,14 @@
 const { KIND } = require('../compiler/kinds');
 const { THING, things } = require('../compiler/things');
 
-const COLS = 42, ROWS = 34;
-const W = COLS * 16, H = ROWS * 16;            // rLevel: 672 x 544
+const jungle = () => require('./gen-jungle');  // only when asked for: a page with the mines alone goes without it
+
+const COLS = 42, W = COLS * 16;                // every room is 672 wide
+const MINE_ROWS = 34, LAKE_ROWS = 42;               // rLevel is 544 high, rLevel3 672
 const GW = COLS + 1;                           // the border loop also fills column 42, outside the room
 const SHOPS = ['none', 'General', 'Bomb', 'Weapon', 'Rare', 'Clothing', 'Craps', 'Kissing'];
 const PATROL = 8;                              // extra of a shopkeeper who guards the exit
+const ANKH = 9;                                // extra of the one who sells the Ankh
 
 // ---------------------------------------------------------------- data out of the original's files
 const BRANCH = {
@@ -46,7 +50,7 @@ const BRANCH = {
 };
 function loadData(orig, looks) {
   const fs = require('fs'), path = require('path');
-  const { extractTables } = require('../compiler/gml-tables');
+  const { extractTables, areaTables } = require('../compiler/gml-tables');
   const t = extractTables(path.join(orig, 'scripts'));
   const rooms = {}, patches = { 5: [], 6: [], 8: [] }, probs = {}, objects = {}, sprites = {};
   for (const [key, branch] of Object.entries(BRANCH)) {
@@ -65,7 +69,30 @@ function loadData(orig, looks) {
     const [l, r, b, top] = s.mask[0] ?? [0, 0, 0, 0];
     sprites[s.name] = [l - s.ox, top - s.oy, r - s.ox, b - s.oy];   // box around the origin
   }
-  return { rooms, patches, probs, objects, sprites, looks };
+  const a = areaTables(path.join(orig, 'scripts')), areas = {};
+  for (const [name, table] of Object.entries(a.rooms)) {
+    const area = areas[name] = { rooms: {}, patches: {} };
+    for (const [key, branch] of Object.entries(jungle().branches[name])) {
+      const set = area.rooms[key] = [];
+      for (const r of table.rooms) if (r.branch === branch) (set[r.case ?? 0] ??= []).push(r.value);
+      if (!set.length) throw Error(`no templates for ${name} ${key}`);
+    }
+    for (const p of table.patches) (area.patches[p.marker] ??= [])[p.case] = p.value;
+  }
+  return { rooms, patches, probs, objects, sprites, looks, areas, odds: a.odds, marketChance: a.marketChance, market: a.market };
+}
+// The looks of an area, as long as the art has no table of its own: numbers in the order of the names.
+function plainLooks(orig, { LOOK_PICTURES, LOOK_SPRITES }) {
+  const { backgrounds } = JSON.parse(require('fs').readFileSync(require('path').join(orig, 'index.json')));
+  const looks = {};
+  let n = 0;
+  for (const name of LOOK_PICTURES) {
+    const { w, h } = backgrounds.find(b => b.name === name);
+    for (let v = 0; v < h >> 4; v++) for (let u = 0; u < w >> 4; u++) looks[`${name}_${u}_${v}`] = ++n;
+  }
+  for (const name of LOOK_SPRITES) looks[name] = ++n;
+  if (n > 255) throw Error(`${n} looks`);
+  return looks;
 }
 
 // ---------------------------------------------------------------- random numbers, as in CONTRACTS.md
@@ -89,16 +116,17 @@ class Rolls {
 }
 
 // ---------------------------------------------------------------- instances
-const WATCHED = ['oTreasure', 'oChest', 'oSpikes', 'oEnemy', 'oEntrance', 'oExit'];
 const SOLID_KIND = { oBrick: 'brick', oBlock: 'block', oPushBlock: 'pushBlock',
   oArrowTrapLeft: 'arrowLeft', oArrowTrapLeftLit: 'arrowLeft', oArrowTrapRight: 'arrowRight',
   oArrowTrapRightLit: 'arrowRight', oAltarLeft: 'altarLeft', oAltarRight: 'altarRight',
   oSacAltarLeft: 'sacAltarLeft', oSacAltarRight: 'sacAltarRight', oSolid: 'shopSolid',
-  oBrickSmooth: 'shopSmooth', oSign: 'sign' };
+  oBrickSmooth: 'shopSmooth', oSign: 'sign', oTree: 'tree', oGrave: 'grave', oTrapBlock: 'trapBlock',
+  oSpearTrapBottom: 'spearBottom', oSpearTrapTop: 'spearTop', oSpearTrapLit: 'spearTop' };
 const CELL_KIND = { oLadderOrange: 'ladder', oLadderTop: 'ladderTop', oSpikes: 'spikes',
-  oEntrance: 'entrance', oExit: 'exit', oWeb: 'web' };
+  oEntrance: 'entrance', oExit: 'exit', oWeb: 'web', oVine: 'vine', oLeaves: 'leaves', oTreeBranch: 'treeBranch', oWaterSwim: 'water' };
+const SPRITE_KIND = { sWaterTop: 'waterTop', sLeavesRight: 'leavesRight', sLeavesDeadR: 'leavesRight' };
 // If one cell holds several of them, the first in this list is kept.
-const CELL_ORDER = ['oEntrance', 'oExit', 'oLadderTop', 'oLadderOrange', 'oSpikes', 'oWeb'];
+const CELL_ORDER = ['oEntrance', 'oExit', 'oLadderTop', 'oLadderOrange', 'oVine', 'oSpikes', 'oWeb', 'oLeaves', 'oTreeBranch', 'oWaterSwim'];
 const thingAt = new Map(things.filter(t => t.object).map(t => [`${t.object},${t.dx},${t.dy}`, t.id]));
 
 function createGenerator(data) {
@@ -109,40 +137,64 @@ function createGenerator(data) {
   }
 
   return function generate(seed, level, stateIn = {}, full = false) {
-    if (!(level >= 1 && level <= 4)) throw Error('only levels 1-4 exist so far');
+    if (!(level >= 1 && level <= 8)) throw Error('only levels 1-8 exist so far');
+    const area = level - 1 >> 2;                                 // 0 mines, 1 jungle
     const rolls = new Rolls(seed, level, full);
     const rand = (a, b, used) => rolls.rand(a, b, used);
     const G = { madeUdjatEye: false, hadDarkLevel: false, noDarkLevel: false, madeBlackMarket: false,
-      murderer: false, thiefLevel: 0, isDamsel: false, isTunnelMan: false, ...stateIn };
-    const game = { damsel: false, idol: false, altar: false };   // oGame, new in every level
+      murderer: false, thiefLevel: 0, isDamsel: false, isTunnelMan: false,
+      ...area ? { madeMarketEntrance: false, genBlackMarket: false } : {}, ...stateIn };
+    const game = { damsel: false, idol: false, altar: false, shops: new Set() };   // oGame, new in every level
     const all = [], counts = {}, tiles = [], shops = [];
-    const solidGrid = Array(GW * ROWS).fill(null);
-    const cells = new Map();                                     // cell -> watched instances touching it
-    let entrance = null, exit = null, idol = null;
+    // oTransition 391-396: whether a level has a lake is rolled before its room is made. In this port it
+    // is the level's first roll.
+    const lake = area === 1 && !G.genBlackMarket && rand(1, data.probs.probLake) === 1;
+    const ROWS = lake ? LAKE_ROWS : MINE_ROWS, H = ROWS * 16, BOTTOM = H - 16;
+    const SKY = 2;                                               // rows above the room: graves can stand on its upper edge
+    const solidGrid = Array.from({ length: GW * (SKY + ROWS) }, () => []);
+    const cells = new Map();                                     // cell -> instances touching it that are not solid
+    let entrance = null, exit = null;
+    const exits = [], idols = [];
 
     const exists = o => (counts[o] ?? 0) > 0;
     const eachCell = (b, f) => {
       for (let cy = b[1] >> 4; cy <= b[3] >> 4; cy++) for (let cx = b[0] >> 4; cx <= b[2] >> 4; cx++) f(cy * 64 + cx);
     };
+    const index = obj => eachCell(obj.box, i => {                // the lists stay in the order of creation
+      const list = cells.get(i);
+      if (!list) cells.set(i, [obj]);
+      else if (!list.includes(obj)) {
+        let k = list.length;
+        while (k && list[k - 1].n > obj.n) k--;
+        list.splice(k, 0, obj);
+      }
+    });
+    const boxOf = (sprite, x, y) => { const m = data.sprites[sprite] ?? [0, 0, 0, 0]; return [x + m[0], y + m[1], x + m[2], y + m[3]]; };
+    function pose(obj, sprite) {                                 // sprite_index = ..., and with it the mask
+      if (!data.sprites[sprite]) throw Error('no sprite ' + sprite);
+      obj.sprite = sprite;
+      obj.box = boxOf(sprite, obj.x, obj.y);
+      if (!obj.solid) index(obj);
+      return obj;
+    }
     function create(x, y, o) {
       const head = data.objects[o];
       if (!head) throw Error('no object ' + o);
-      const is = classes[o], m = data.sprites[head[0]] ?? [0, 0, 0, 0];
-      const obj = { o, x, y, is, sprite: head[0], depth: head[2], dead: false, extra: 0,
-        box: [x + m[0], y + m[1], x + m[2], y + m[3]], solid: is.has('oSolid') };
+      const is = classes[o];
+      const obj = { n: all.length, o, x, y, is, sprite: head[0], depth: head[2], dead: false, extra: 0,
+        box: boxOf(head[0], x, y), solid: is.has('oSolid') };
       all.push(obj);
       counts[o] = (counts[o] ?? 0) + 1;
       if (obj.solid) {
-        const i = (y >> 4) * GW + (x >> 4);
-        if (solidGrid[i] && !solidGrid[i].dead && !solidGrid[i].leaving) throw Error(`two solids at ${x},${y}`);
-        solidGrid[i] = obj;
-      } else if (WATCHED.some(c => is.has(c))) {
-        eachCell(obj.box, i => cells.has(i) ? cells.get(i).push(obj) : cells.set(i, [obj]));
-      }
+        const i = ((y >> 4) + SKY) * GW + (x >> 4);
+        if (!area && solidGrid[i].some(b => !b.dead && !b.leaving)) throw Error(`two solids at ${x},${y}`);
+        solidGrid[i].push(obj);
+      } else index(obj);
       created[o]?.(obj);
       return obj;
     }
     function destroy(obj) {
+      if (area) { (destroyed[obj.o] ?? (obj.solid ? destroyed.clean : null))?.(obj); obj.dead = true; counts[obj.o]--; return; }
       obj.dead = true;
       counts[obj.o]--;
       // oBlock, event 1_0: three bits of rubble, 4 rolls each for their places. The event does not
@@ -167,14 +219,20 @@ function createGenerator(data) {
       oKaliHead(k) { k.extra = rand(1, 3); k.sprite = 'sKaliHead' + k.extra; },
       oScarab(s) { s.extra = rand(10, 30); },
       oDice(d) { d.extra = rand(1, 6); },
-      oEntrance(e) { entrance = e; }, oExit(e) { exit = e; }, oGoldIdol(i) { idol = i; },
+      oEntrance(e) { entrance = e; }, oExit(e) { exit = e; exits.push(e); }, oXMarket(e) { exits.push(e); },
+      oGoldIdol(i) { idols.push(i); }, oCrystalSkull(i) { idols.push(i); },
     };
+    let destroyed = {};
 
     // collision_point(x, y, c, 0, 0): boxes only, the asking instance included.
     const solid = (x, y) => {
-      const o = x >= 0 && y >= 0 && x < GW * 16 && y < H ? solidGrid[(y >> 4) * GW + (x >> 4)] : null;
-      return o && !o.dead ? o : null;
+      if (!(x >= 0 && y >= -16 * SKY && x < GW * 16 && y < H)) return null;
+      const list = solidGrid[((y >> 4) + SKY) * GW + (x >> 4)];
+      for (let i = 0; i < list.length; i++) if (!list[i].dead) return list[i];   // the oldest of them
+      return null;
     };
+    const solidOf = (x, y, o) => x >= 0 && y >= -16 * SKY && x < GW * 16 && y < H &&
+      solidGrid[((y >> 4) + SKY) * GW + (x >> 4)].find(b => !b.dead && b.o === o) || null;
     const at = (x, y, c) => {
       const list = cells.get((y >> 4) * 64 + (x >> 4));
       if (list) for (const o of list) {
@@ -182,13 +240,46 @@ function createGenerator(data) {
       }
       return null;
     };
+    // collision_rectangle and instance_place: the oldest instance of c that touches the box
+    const hit = (x1, y1, x2, y2, c) => {
+      let first = null;
+      eachCell([x1, y1, x2, y2], i => {
+        for (const o of cells.get(i) ?? []) {
+          if (!o.dead && o.is.has(c) && x1 <= o.box[2] && o.box[0] <= x2 && y1 <= o.box[3] && o.box[1] <= y2 && (!first || o.n < first.n)) first = o;
+        }
+      });
+      return first;
+    };
     const solidIn = (x1, x2, y) => { for (let x = x1 & ~15; x <= x2; x += 16) if (solid(x, y)) return true; return false; };
     const distance = (a, b) => {                                 // distance_to_object, see G4 and G6
       if (!b || b.dead) return 1e6;
       const p = a.box, q = b.box;
       return Math.hypot(Math.max(0, q[0] - p[2], p[0] - q[2]), Math.max(0, q[1] - p[3], p[1] - q[3]));
     };
+    const near = (a, list, d) => list.some(b => distance(a, b) < d);
     const tile = (bg, sx, sy, w, h, x, y, depth) => tiles.push({ bg, sx, sy, w, h, x, y, depth });
+
+    // The roll of one line of the GML, see areaTables. `vars` gives its variables, `i` which roll of the line.
+    const odds = name => {
+      const lines = data.odds[name];
+      const call = (line, vars, i = 0) => {
+        const [a, b, op, value] = lines[line][i], v = x => {
+          if (typeof x === 'number') return x;
+          const got = vars?.[x];
+          if (got === undefined) throw Error(`${name}:${line}: ${x}?`);
+          return got;
+        };
+        return [rand(v(a), v(b)), op, op && v(value)];
+      };
+      return {
+        roll: (...a) => call(...a)[0],
+        won(...a) {
+          const [n, op, m] = call(...a);
+          switch (op) { case '==': return n === m; case '<=': return n <= m; case '<': return n < m; case '>': return n > m; }
+          throw Error(`${name}:${a[0]}: not a test`);
+        },
+      };
+    };
 
     // scrGetRoomX, scrGetRoomY, isInShop
     const roomX = x => x < 176 ? 0 : x < 336 ? 1 : x < 496 ? 2 : 3;
@@ -209,21 +300,32 @@ function createGenerator(data) {
     }
 
     // ============================================================ scrInitLevel, first part
-    if (level <= 1) G.hadDarkLevel = false;                      // GML 35-41
+    if (level <= 1 || level === 5) G.hadDarkLevel = false;                     // GML 35-41
     const path = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]);   // path[x][y]
-    for (let i = 0; i <= 42; i++) for (let j = 0; j <= 33; j++) {    // GML 85-157
-      if (i === 0 || i === 41 || j === 0 || j >= 33) {
-        const b = create(i * 16, j * 16, 'oBrick');
-        b.sprite = 'sBrick';
+    const start = [0, 0], end = [0, 0];
+    const flags = { dark: false, snakePit: false, ...area ? { lake, cemetery: false, blackMarket: false, marketEntrance: false } : {} };
+    const SELF = area === 1 ? 'oLush' : 'oBrick';
+    const special = area ? jungle().create({ data, G, game, rand, odds, create, destroy, pose, solid, solidOf, at, hit, tile, path, start, end, flags,
+      entrance: () => entrance, inShop, roomX, roomY, all, W, H, shops, SHOPS, ANKH, treasureGen, undergroundItem, highEndItem, shopItem, wanted }) : null;
+    if (special) { Object.assign(created, special.created); destroyed = special.destroyed; }
+    for (let i = 0; i <= 42; i++) for (let j = 0; j <= BOTTOM >> 4; j++) {   // GML 85-157
+      if (i === 0 || i === 41 || j === 0 || j === BOTTOM >> 4) {
+        const b = create(i * 16, j * 16, SELF);
+        b.sprite = area ? 'sLush' : 'sBrick';
         b.invincible = true;
       }
     }
 
     // ============================================================ scrLevelGen
-    const startX = rand(0, 3), startY = 0;
-    let endX = 0, endY = 0, snakePit = false, shop = false;
-    {
-      let x = startX, y = 0, prevX = x, prevY = 0;
+    start[0] = rand(0, 3);
+    let snakePit = false, shop = false;
+    if (area === 1 && !G.madeBlackMarket && G.genBlackMarket) {  // GML 47-69: a fixed path, and one roll that is not used
+      rand(0, 3);
+      flags.blackMarket = G.madeBlackMarket = true;
+      start[0] = 0; end[0] = end[1] = 3;
+      data.market.forEach((column, x) => column.forEach((p, y) => { path[x][y] = p; }));
+    } else {
+      let x = start[0], y = 0, prevX = x, prevY = 0;
       path[x][y] = 1;
       let n = rand(0, 3);
       rand(1, data.probs.probSacPit, false);                     // GML 71, temple only
@@ -249,23 +351,29 @@ function createGenerator(data) {
           y++;
           d = true;
           if (y < 4) { path[prevX][prevY] = 2; path[x][y] = 3; }
-          else { endX = x; endY = y - 1; }
+          else { end[0] = x; end[1] = y - 1; }
         }
         if (!d) path[x][y] = 1;
         prevX = x; prevY = y;
       }
       // Snake pit, GML 158-204
-      pit: for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) {
+      if (!area) pit: for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) {
         const p = path[i], free = p[j] === 0 && p[j + 1] === 0 && p[j + 2] === 0;
         if (rand(1, data.probs.probSnakePit, free) === 1 && free) {
           p[j] = 7; p[j + 1] = 8;
           if (j === 0 && p[3] === 0) { p[2] = 8; p[3] = 9; } else p[j + 2] = 9;
-          snakePit = true;
+          snakePit = flags.snakePit = true;
           break pit;
         }
       }
       rand(1, data.probs.probAlien, false);                      // GML 243, 255: ice only
       rand(1, data.probs.probYetiLair, false);
+      if (lake) {                                                // GML 194-210
+        for (let i = 0; i < 4; i++) { path[i][3] = 8; path[i][4] = 7; }
+        let n = rand(0, 3);
+        while (n === end[0]) n = rand(0, 3);
+        path[n][4] = 9;
+      }
       // Shop, GML 261-310
       if (rand(1, level) <= 2 && level > 1 && !G.madeBlackMarket) {
         const possible = [];
@@ -280,17 +388,22 @@ function createGenerator(data) {
         }
       }
     }
-    rand(1, data.probs.probCemetary, false);                     // scrInitLevel 176, jungle only
+    // scrInitLevel 148, jungle only
+    if (rand(1, data.probs.probCemetary, area === 1) === 1 && area === 1) flags.cemetery = true;
 
     // ============================================================ scrRoomGen, once per oRoom
-    for (let ry = 0; ry < 4; ry++) for (let rx = 0; rx < 4; rx++) roomGen(rx, ry);
+    for (let ry = 0; ry < (lake ? 5 : 4); ry++) for (let rx = 0; rx < 4; rx++) (special?.roomGen ?? roomGen)(rx, ry);
+
+    function wanted(x, y) {
+      if (G.murderer || G.thiefLevel > 0) tile('bgWanted', G.isDamsel ? 32 : G.isTunnelMan ? 64 : 0, 0, 32, 32, x, y, 9004);
+    }
 
     function roomGen(rx, ry) {
       const p = path[rx][ry], above = ry ? path[rx][ry - 1] : -1;
-      const isStart = rx === startX && ry === startY;
+      const isStart = rx === start[0] && ry === start[1];
       let shopType = 'General', set, n;
       if (isStart) { set = 'start'; n = p === 2 ? rand(5, 8) : rand(1, 4); }
-      else if (rx === endX && ry === endY) { set = 'end'; n = above === 2 ? rand(2, 4) : rand(3, 6); }
+      else if (rx === end[0] && ry === end[1]) { set = 'end'; n = above === 2 ? rand(2, 4) : rand(3, 6); }
       else if (p === 0) {
         set = 'side';
         const may = level > 1 && !game.altar;
@@ -359,9 +472,7 @@ function createGenerator(data) {
           case 'Q': if (shopType === 'Craps') tile('bgDiceSign', 0, 0, 48, 32, x, y, 9004); break;
           case 'q': rand(1, 6); highEndItem(x + 8, y + 8).extra = 2; break;    // the prize of the dice house
           case '+': { const o = create(x, y, 'oSolid'); o.sprite = 'sIceBlock'; wall(o); break; }
-          case 'W':
-            if (G.murderer || G.thiefLevel > 0) tile('bgWanted', G.isDamsel ? 32 : G.isTunnelMan ? 64 : 0, 0, 32, 32, x, y, 9004);
-            break;
+          case 'W': wanted(x, y); break;
           case '.': if (!solid(x, y)) wall(plain(x, y)); break;
           case 'b': wall(create(x, y, 'oBrickSmooth')); break;
           case 'l': create(x, y, game.damsel ? 'oLampRed' : 'oLamp'); break;
@@ -428,24 +539,33 @@ function createGenerator(data) {
 
     // ============================================================ scrInitLevel 194-226
     const mayDark = !G.hadDarkLevel && !G.noDarkLevel && level !== 1;
-    const dark = rand(1, data.probs.probDarkLevel, mayDark) === 1 && mayDark;
+    let dark = rand(1, data.probs.probDarkLevel, mayDark) === 1 && mayDark;
     if (dark) G.hadDarkLevel = true;
+    if (flags.blackMarket) dark = false;
+    flags.dark = dark;
     let genUdjatEye = false;
     if (!G.madeUdjatEye) {
       if (rand(1, 3, level === 2) === 1 && level === 2) genUdjatEye = true;
       else if (rand(1, 2, level === 3) === 1 && level === 3) genUdjatEye = true;
       else if (level === 4) genUdjatEye = true;
     }
-    rand(1, 3, false); rand(1, 2, false);                        // 219-224: market entrance, jungle only
+    let genMarketEntrance = false;                               // 186-192: jungle only
+    if (!area) { rand(1, 3, false); rand(1, 2, false); }
+    else if (!G.madeMarketEntrance) {
+      const I = odds('scrInitLevel');
+      genMarketEntrance = level === 5 ? I.won(189) : level === 6 ? I.won(190) : level === 7;
+    }
 
     // ============================================================ scrEntityGen
     let lockedChest = false, key = false, lockedChestChance = 8, giantSpider = false;
-    const genGiantSpider = rand(1, 6) === 1;
-    for (const s of all.slice()) if (s.solid) {                  // with oSolid; none is made or lost in here
+    const genGiantSpider = !area && rand(1, 6) === 1;
+    special?.entityGen(dark, genMarketEntrance);
+    if (area) flags.marketEntrance = exits.length > 1;
+    if (!area) for (const s of all.slice()) if (s.solid) {                  // with oSolid; none is made or lost in here
       const { x, y } = s;
       if (inShop(x, y) || y <= 16) continue;
       if (!s.is.has('oSacAltarLeft')) treasureGen(s);            // type != "Altar": the idol's altar has type "None"
-      if (roomX(x) === startX && roomY(y - 16) === startY) continue;
+      if (roomX(x) === start[0] && roomY(y - 16) === start[1]) continue;
       if (y < H - 64 && !solid(x, y + 16) && !solid(x, y + 32) && !at(x, y + 16, 'oEnemy')) {
         const may = genGiantSpider && !giantSpider && !solid(x + 16, y + 16) && !solid(x + 16, y + 32);
         if (rand(1, 40, may) === 1 && may) { create(x, y + 16, 'oGiantSpiderHang'); giantSpider = true; }
@@ -461,9 +581,9 @@ function createGenerator(data) {
     }
 
     // ============================================================ scrTreasureGen
-    function treasureGen(s) {
+    function treasureGen(s, moreBones = 0) {
       const { x, y } = s;
-      if (distance(s, entrance) < 32 || distance(s, exit) < 32 || distance(s, idol) < 64) return;
+      if (distance(s, entrance) < 32 || near(s, exits, 32) || near(s, idols, 64)) return;
       const open = !solid(x, y - 16);
       const clear = open && !at(x, y - 8, 'oChest') && !at(x, y - 8, 'oSpikes') &&
         !at(x, y - 8, 'oEntrance') && !at(x, y - 8, 'oExit');
@@ -485,8 +605,8 @@ function createGenerator(data) {
         }
         else if (rand(1, 10) === 1) create(x + 8, y - 8, 'oCrate');
         else if (rand(1, 15) === 1) create(x + 8, y - 8, 'oChest');
-        else if (rand(1, 8, !game.damsel) === 1 && !game.damsel) { create(x + 8, y - 8, 'oDamsel'); game.damsel = true; }
-        else if (rand(1, 40 - 2 * level) <= 1) bones();
+        else if (rand(1, 8, !game.damsel) === 1 && !game.damsel && !(area && at(x + 8, y - 8, 'oWater'))) { create(x + 8, y - 8, 'oDamsel'); game.damsel = true; }
+        else if (rand(1, 40 - 2 * level) <= 1 + moreBones) bones();
         else if (rand(1, 3) === 1) create(x + 8, y - 4, 'oGoldBar');
         else if (rand(1, 6) === 1) create(x + 8, y - 8, 'oGoldBars');
         else if (rand(1, 6) === 1) create(x + 8, y - 4, 'oEmeraldBig');
@@ -496,14 +616,14 @@ function createGenerator(data) {
         if (rand(1, 10) === 1) create(x, y - 16, 'oWeb');        // 10: see G5
         else if (rand(1, 4) === 1) create(x + 8, y - 4, 'oGoldBar');
         else if (rand(1, 8) === 1) create(x + 8, y - 8, 'oGoldBars');
-        else if (rand(1, 80 - level) <= 1) bones();
+        else if (rand(1, 80 - level) <= 1 + moreBones) bones();
         else if (rand(1, 8) === 1) create(x + 8, y - 4, 'oEmeraldBig');
         else if (rand(1, 9) === 1) create(x + 8, y - 4, 'oSapphireBig');
         else if (rand(1, 10) === 1) create(x + 8, y - 4, 'oRubyBig');
       } else if (clear) {                                        // normal, GML 117-133: treasure above is allowed
         if (rand(1, 40) === 1) create(x + 8, y - 4, 'oGoldBar');
         else if (rand(1, 50) === 1) create(x + 8, y - 8, 'oGoldBars');
-        else if (rand(1, 140 - 2 * level) <= 1) bones();
+        else if (rand(1, 140 - 2 * level) <= 1 + moreBones) bones();
       }
     }
 
@@ -546,7 +666,8 @@ function createGenerator(data) {
       create(!solid(x - 16, y) ? x - 8 : !solid(x + 16, y) ? x + 24 : x + 8, y + 8, 'oFlareCrate');
     }
 
-    // ============================================================ scrSetupWalls(528)
+    // ============================================================ scrSetupWalls
+    special?.setupWalls(BOTTOM);
     const brick = (x, y) => solid(x, y)?.o === 'oBrick';
     for (const b of all) if (b.o === 'oBrick') {
       const { x, y } = b;
@@ -563,12 +684,15 @@ function createGenerator(data) {
 
     // ============================================================ scrInitLevel 250-303
     for (let i = 0; i < 20; i++) {
-      rand(1, 3, false); rand(1, 3, false); rand(1, 3, false);   // the other areas' tests
+      let own = false;
+      if (area) own = odds('scrInitLevel').won(232);
+      else { rand(1, 3, false); rand(1, 3, false); rand(1, 3, false); }   // the other areas' tests
       const f = 32 * rand(0, 1), x = 16 * rand(1, 42);
-      tile('bgExtras', f, 0, 32, 32, x, 16 * rand(1, 33), 10002);
+      tile(own ? 'bgExtrasLush' : 'bgExtras', f, 0, 32, 32, x, 16 * rand(1, 33), 10002);
     }
     if (G.murderer || G.thiefLevel > 0) create(exit.x, exit.y, 'oShopkeeper').extra = PATROL;
     for (const t of all) if (!t.dead && t.is.has('oTreasure') && solid(t.x, t.y)?.invincible) destroy(t);
+    special?.waterTops();
 
     // ============================================================ into the bytes of CONTRACTS.md
     const kind = new Uint8Array(COLS * ROWS), look = new Uint8Array(COLS * ROWS);
@@ -578,27 +702,31 @@ function createGenerator(data) {
     for (const t of tiles.slice().sort((a, b) => b.depth - a.depth)) {   // the nearest wins
       for (let v = 0; v < t.h; v += 16) for (let u = 0; u < t.w; u += 16) {
         const c = t.x + u >> 4, r = t.y + v >> 4;
-        if (c < COLS && r < ROWS) look[r * COLS + c] = lookOf(`${t.bg}_${t.sx + u >> 4}_${t.sy + v >> 4}`);
+        const name = `${t.bg}_${t.sx + u >> 4}_${t.sy + v >> 4}`, id = data.looks[name];
+        if (id === undefined) missingLooks.add(name);            // the wall behind stays as it is
+        else if (c < COLS && r < ROWS) look[r * COLS + c] = id;
       }
     }
-    const at2 = new Map();                                       // cell -> what is drawn there
+    const at2 = new Map(), wet = new Set();                      // cell -> what is drawn there; cells with water
     const list = [], outside = [], hidden = [], missingThings = new Set(), objects = all.filter(o => !o.dead);
     const kindOf = o => {
-      if (o.o === 'oBrick') return o.invincible ? 'border' : o.shopWall ? 'shopBrick' : 'brick';
+      if (o.o === 'oBrick' || o.o === 'oLush' || o.o === 'oTemple') return o.invincible ? 'border' : o.shopWall ? 'shopBrick' : 'brick';
       if (o.o === 'oBlock' && o.shopWall) return 'shopBlock';
       return SOLID_KIND[o.o];
     };
+    if (area) for (const o of objects) if (o.is.has('oWater')) wet.add((o.y >> 4) * COLS + (o.x >> 4));
     for (const o of objects) {
       const c = o.x >> 4, r = o.y >> 4, i = r * COLS + c;
       if (c >= COLS || c < 0 || r < 0 || r >= ROWS) { outside.push(o.o); continue; }
-      const name = o.solid ? kindOf(o) : CELL_KIND[o.o];
+      const name = o.solid ? kindOf(o) : SPRITE_KIND[o.sprite] ?? CELL_KIND[o.o];
       if (name) {
         const id = KIND[name];
         if (id === undefined) throw Error('no kind ' + name);
         if (kind[i]) {
           const rank = q => q.solid ? -1 : CELL_ORDER.indexOf(q.o), old = at2.get(i);
           hidden.push(rank(old) <= rank(o) ? `${o.o} under ${old.o}` : `${old.o} under ${o.o}`);
-          if (rank(old) <= rank(o)) continue;
+          // Two solids: only a tree in a block (J2). The nearer one is seen.
+          if (area && old.solid && o.solid ? old.depth <= o.depth : rank(old) <= rank(o)) continue;
         }
         at2.set(i, o);
         kind[i] = id;
@@ -614,14 +742,21 @@ function createGenerator(data) {
       }
       list.push(type, c, r, o.extra);
     }
+    for (const i of wet) {
+      const o = at2.get(i), name = Object.keys(KIND)[kind[i]];
+      // A web in water is gone after the first step (oWeb, event 4_304).
+      if (o.o === 'oWeb') { const { sprite } = at(o.x, o.y, 'oWater'); kind[i] = KIND[SPRITE_KIND[sprite] ?? 'water']; look[i] = lookOf(sprite); }
+      else if (KIND[name + 'Wet'] !== undefined) kind[i] = KIND[name + 'Wet'];
+      else if (o.o !== 'oWaterSwim') hidden.push(`water lost under ${name}`);
+    }
     list.push(0, 0, 0, 0);
 
     const cell = o => ({ col: o.x >> 4, row: o.y >> 4 });
     return {
       cols: COLS, rows: ROWS, kind, look, things: Uint8Array.from(list),
-      start: { ...cell(entrance), room: [startX, startY] }, end: { ...cell(exit), room: [endX, endY] },
-      path: [0, 1, 2, 3].map(y => path.map(col => col[y])),      // path[row][column] of the 4x4 rooms
-      flags: { dark, snakePit, shop: shop ? shops[0] : null, idol: !!idol, altar: game.altar, damsel: exists('oDamsel'),
+      start: { ...cell(entrance), room: start }, end: { ...cell(exit), room: end },
+      path: (lake ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).map(y => path.map(col => col[y])),      // path[row][column] of the 4x4 rooms
+      flags: { ...flags, shop: shop ? shops[0] : null, idol: idols.length > 0, altar: game.altar, damsel: exists('oDamsel'),
         giantSpider, lockedChest, key },
       state: G,
       // For the page and the statistics, not for the NES:
@@ -630,17 +765,23 @@ function createGenerator(data) {
   };
 }
 
+// The art's looks of an area if it has made them, else plainLooks.
+function areaLooks(root, area, names) {
+  const fs = require('fs'), path = require('path'), file = path.join(root, `build/art/${area}/looks.json`);
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : plainLooks(path.join(root, 'build/orig'), names);
+}
 // generate(seed, level, state) with the files of this folder.
 let standard = null;
 function generate(seed, level, state, full) {
   if (!standard) {
     const path = require('path'), root = path.join(__dirname, '..');
     const looks = JSON.parse(require('fs').readFileSync(path.join(root, 'build/art/mines/looks.json')));
-    standard = createGenerator(loadData(path.join(root, 'build/orig'), looks));
+    const orig = path.join(root, 'build/orig'), mines = loadData(orig, looks);
+    standard = [createGenerator(mines), createGenerator({ ...mines, looks: areaLooks(root, 'jungle', jungle()) })];
   }
-  return standard(seed, level, state, full);
+  return standard[level > 4 ? 1 : 0](seed, level, state, full);
 }
-module.exports = { generate, createGenerator, loadData, Rolls, SHOPS, PATROL };
+module.exports = { generate, createGenerator, loadData, plainLooks, areaLooks, Rolls, SHOPS, PATROL, ANKH };
 
 if (typeof process !== 'undefined' && require.main === module) {
   const [seed = 1, level = 1] = process.argv.slice(2).map(Number), g = generate(seed >>> 0, level);

@@ -1,7 +1,7 @@
 const {histogram,choose,quantize,render,ROPE_RAMP}=require('./art-colour');
 const {planar}=require('./tiles-mines');
 const {digits}=require('./art-overrides');
-const {UNUSED_SPRITES}=require('./art-scope');
+const {UNUSED_SPRITES,MINE_THING_LIMIT}=require('./art-scope');
 const {timingFor}=require('./art-timing');
 const {gem}=require('./art-gems');
 const SPR=[ [15,7,39,55], [15,2,9,42], [15,15,45,55], [15,6,40,56] ];
@@ -168,7 +168,7 @@ function encodePage(page,global,types,actionMap,index){
 }
 function sprites(src){
   const gathered=gather(src),pages=pack(gathered),types=new Map(),actionMap=new Map();
-  let next=128;let thing={};try{thing=require('./things').THING;}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}
+  let next=128;let thing={};try{thing=Object.fromEntries(Object.entries(require('./things').THING).filter(([,id])=>id<MINE_THING_LIMIT));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}
   const heroActions={sStandLeft:0,sRunLeft:1,sJumpLeft:2,sFallLeft:3,sClimbUp:4,sDieL:5};
   const aliases={sGlove:'gloves',sCape:'capePickup',sMacheteRight:'machete',sMacheteLeft:'machete',sMattockRight:'mattock',sMattockLeft:'mattock',sPistolRight:'pistol',sPistolLeft:'pistol',sWebCannonR:'webCannon',sWebCannonL:'webCannon',sJetpackRight:'jetpack',sJetpackLeft:'jetpack',sBowRight:'bow',sBowLeft:'bow',sShotgunRight:'shotgun',sShotgunLeft:'shotgun',sKeyRight:'key',sKeyLeft:'key'};
   const groupTypes=new Map(),actions=new Map();
@@ -191,4 +191,4 @@ function sprites(src){
   const encoded=pages.map((p,i)=>encodePage(p,gathered.global,types,actionMap,i));
   return {...gathered,pages:encoded,meta:Object.assign({},...encoded.map(p=>p.meta)),palettes:SPR};
 }
-module.exports={sprites,gather,SPR,HERO,HERO_MAP,GHOST_PALETTE};
+module.exports={sprites,gather,SPR,HERO,HERO_MAP,GHOST_PALETTE,split,canonical,pack,encodePage};

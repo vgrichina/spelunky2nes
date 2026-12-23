@@ -8,7 +8,7 @@
 // All questions about walls are then an AND with a mask from these tables. They are indexed by place in the cell
 // (0-15) + 16 * box, for x or for y.
 const fs = require('fs');
-const { kinds, KIND, kindFlags } = require('./kinds'), { THING } = require('./things');
+const { kinds, KIND, kindFlags } = require('./kinds').romKinds(), { THING } = require('./things').romThings();
 const COLS = 42, ROWS = 55;
 // [x offset, y offset, width, height] from reference/creatures.js; the number is the box's place here
 const BANK = Number(process.argv[3] || 15), BIG = BANK === 16;

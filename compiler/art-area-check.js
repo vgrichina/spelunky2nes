@@ -1,0 +1,56 @@
+const fs=require('fs');
+const path=require('path');
+const assert=require('assert/strict');
+const {buildArea}=require('./art-area');
+const {sprites}=require('./sprites-mines');
+const {source}=require('./art-images');
+const {slotFor,pairFor,tileFor}=require('./art-windows');
+function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
+function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name)).map(f=>path.join(e.name,f)):[e.name]);}
+function check(root,out,name){
+  const repeat=path.join(path.dirname(out),'repeat-P2-'+name),{bg,sp,window,used}=buildArea(root,repeat,name);
+  for(const n of files(repeat))assert(fs.readFileSync(path.join(repeat,n)).equals(fs.readFileSync(path.join(out,n))),n+' deterministic output');
+  const file=n=>fs.readFileSync(path.join(out,n)),looks=file('looks.bin'),chr=file('chr.bin'),pal=file('pal.bin');
+  assert.equal(looks.length,1280);assert.equal(pal.length,32);assert(used<=24*4096,`${name} exceeds CHR allocation`);
+  for(const l of bg.looks){const ex=looks[1024+l.id],bank=ex&63;assert.equal(ex>>6,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+    const tile=looks[((y>>3)*2+(x>>3))*256+l.id];assert(tile<255);assert.equal(pixel(chr,bank*4096+tile*16,x%8,y%8),l.p[y*16+x]);
+  }}
+  for(let bank=0;bank<chr.length/4096;bank++)assert(chr.subarray(bank*4096+255*16,(bank+1)*4096).every(v=>v===0));
+  for(const id of Object.values(JSON.parse(file('looks.json'))))assert(bg.looks[id]);
+  const suffix=i=>i?'-'+i:'',win=n=>file('window/'+n),layout=JSON.parse(win('sprite-window-layout.json')),physical=Buffer.concat(Array.from({length:layout.chunkCount},(_,i)=>win('schr'+suffix(i)+'.bin'))),alts=JSON.parse(win('frame-alternates.json'));
+  const pages=sp.pages.map((p,i)=>{const s=suffix(i);return {legacy:file('frames'+s+'.bin'),chr:file('schr'+s+'.bin'),anim:file('anims'+s+'.bin'),win:win('frames'+s+'.bin'),banks:win('frame-banks'+s+'.bin'),slots:win('frame-slots'+s+'.bin'),masks:win('frame-masks'+s+'.bin')};});
+  assert.deepEqual(physical.subarray(0,window.bytes.length),window.bytes);
+  let frames=0,alternates=0,states=0;
+  for(const a of sp.animations){const m=sp.meta[a.name],p=pages[m.page];
+    for(const state of Object.values(m.states)){
+      const at=1+state.animation*6,off=p.anim.readUInt16LE(at+4);assert.equal(p.anim[at],m.type);assert.equal(p.anim[at+1],state.action);assert.equal(p.anim[at+2],state.steps.length);
+      assert.deepEqual([...p.anim.subarray(off,off+2*state.steps.length)],state.steps.flatMap(([f,d])=>[m.frames[f],d]));states++;
+    }
+    for(const [i,f] of a.frames.entries()){
+      const id=m.frames[i],la=p.legacy.readUInt16LE(1+2*id),wa=p.win.readUInt16LE(1+2*id),n=p.legacy[la];assert.equal(n,p.win[wa]);assert.equal(n,f.parts.length);
+      function decode(records,at,bitmaps,baseFor,alt){
+        const result=Buffer.alloc(f.p.length);
+        for(let j=0;j<n;j++){
+          const b=at+1+4*j,dy=records.readInt8(b),dx=records.readInt8(b+3),tile=alt?tileFor(7,alt.pairs[j]):records[b+1],attr=records[b+2],base=baseFor(tile);
+          assert.equal(attr,f.parts[j].attr);
+          for(let y=0;y<16;y++)for(let x=0;x<8;x++){
+            const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(bitmaps,base+(py>>3)*16,px,py%8),X=dx+a.ox+x,Y=dy+a.oy+y;
+            if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);result[Y*f.original.w+X]=v;}
+          }
+        }assert.deepEqual(result,f.p,a.name+'-'+i);
+      }
+      decode(p.legacy,la,p.chr,t=>(t&1)*4096+(t&254)*16);
+      const map=layout.initialBanks.slice();if(p.banks[id]!==255)map[p.slots[id]]=p.banks[id];
+      decode(p.win,wa,physical,t=>map[slotFor(t)]*1024+pairFor(t)*32);frames++;
+      for(const alt of alts[m.page][id]){decode(p.win,wa,physical,t=>alt.bank*1024+pairFor(t)*32,alt);alternates++;}
+      if(a.frames[i].original.w<=16)assert(f.max<=2);
+    }
+  }
+  const forms=file('look-forms.bin');assert.equal(forms.length,bg.forms.length*5);assert.deepEqual(forms,Buffer.from(bg.forms.flat()));for(const form of bg.forms)assert(form[4]%64*4096<chr.length);
+  const base=sprites(source(root));for(const [name,m] of Object.entries(base.meta))assert.deepEqual(sp.meta[name],m,`${name}: common sprite ID and appearance changed`);
+  assert.deepEqual(pal.subarray(16),Buffer.from(base.palettes.flat()));
+  const water=bg.timings.sWaterTop,lava=bg.timings.sLavaTop;if(water)assert(new Set(water.steps.map(x=>x[0])).size>1);if(lava)assert(lava.steps.length>=7);
+  console.log(`Verified ${bg.looks.length} LOOKs, ${frames} source frames through both formats, ${alternates} alternatives, ${states} timing records; ${files(repeat).length} files byte-identical. Common sprite IDs and palettes exactly preserved.`);
+}
+if(require.main===module)check(...process.argv.slice(2));
+module.exports={check};

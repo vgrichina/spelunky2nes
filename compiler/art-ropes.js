@@ -14,9 +14,9 @@ function partMask(src,name){
   const original=src.sprite(name),m=src.sprites.get(name),mask=image(16,8),x=8-m.ox-(name==='sRope'?8:0);
   blit(mask,original,x,0);return {mask,p:quantize(mask,BG[PALETTE],false,ROPE_RAMP)};
 }
-function overlayRope(src,bg){
+function overlayRope(src,bg,physicalBank=PHYSICAL_BANK){
   const parts=PARTS.map(n=>partMask(src,n)),supported=[],tiles=[],ids=new Map(),table=Buffer.alloc(3*4*256,255),preview=[];
-  const backdrop=l=>l.name==='blank'||/^bg(?:Cave_|Extras_|KaliBody_|Tiki(?:Arms)?_)/.test(l.name);
+  const backdrop=l=>l.name==='blank'||/^bg(?:Cave_|Temple_|Extras_|KaliBody_|Tiki(?:Arms)?_)/.test(l.name);
   // First give every cave backdrop an overlay. For compatible brown/yellow
   // base art the palette is already correct. Other foregrounds keep their
   // own palette and use OAM instead of recolouring an entire 8x8 cell.
@@ -40,7 +40,7 @@ function overlayRope(src,bg){
     }
   }
   const chr=Buffer.alloc(4096);tiles.forEach((tile,i)=>tile.copy(chr,i*16));
-  return {table,chr,parts,preview,metadata:{parts:PARTS,planes:'(part*4+quadrant)*256+LOOK. Part 0 top, 1 middle, 2 end. Quadrants 0 TL,1 TR,2 BL,3 BR. $FF means use OAM.',palette:PALETTE,physicalBank:PHYSICAL_BANK,exram:PALETTE*64+PHYSICAL_BANK,source:'reference/world.js:358–365,687–694; forth/forth/item-native.fth IG_ROPE_CELL',anchor:'8px grid; column*16+8 and row*8+4. Cap and body span both halves. Map IG_ROPE_CELL bits 2/3 to top, bits 0/1 to body; end is available for the extending tip. Dark masking uses the reserved zero tile $FF in the overlay CHR as well.',tileCount:tiles.length,supportedLooks:supported,fallback:'Use ordinary rope sprites when LOOK unsupported, a rope is off-grid, or a foreground colour must be preserved. For cave backdrop overlays, blue cracks in the two affected 8x8 tiles become black because the rope needs the gold/brown background palette.'}};
+  return {table,chr,parts,preview,metadata:{parts:PARTS,planes:'(part*4+quadrant)*256+LOOK. Part 0 top, 1 middle, 2 end. Quadrants 0 TL,1 TR,2 BL,3 BR. $FF means use OAM.',palette:PALETTE,physicalBank,exram:PALETTE*64+physicalBank,source:'reference/world.js:358–365,687–694; forth/forth/item-native.fth IG_ROPE_CELL',anchor:'8px grid; column*16+8 and row*8+4. Cap and body span both halves. Map IG_ROPE_CELL bits 2/3 to top, bits 0/1 to body; end is available for the extending tip. Dark masking uses the reserved zero tile $FF in the overlay CHR as well.',tileCount:tiles.length,supportedLooks:supported,fallback:'Use ordinary rope sprites when LOOK unsupported, a rope is off-grid, or a foreground colour must be preserved. For cave backdrop overlays, blue cracks in the two affected 8x8 tiles become black because the rope needs the gold/brown background palette.'}};
 }
 function ropeReview(src,bg,sp,rope,out){
   fs.writeFileSync(path.join(out,'rope-overlay.bin'),rope.table);fs.writeFileSync(path.join(out,'rope-overlay.chr'),rope.chr);fs.writeFileSync(path.join(out,'rope-overlay.json'),JSON.stringify(rope.metadata,null,2)+'\n');

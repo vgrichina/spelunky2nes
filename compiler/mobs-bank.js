@@ -5,7 +5,7 @@
 // mobs-big.bank that of bank 16, with jumps at the end, see forth/forth/mobs-call.fth. Then dir/mobs-data.bin is the data
 // file of the test ROM: what WAKE-OBJECTS reads of bank 2, and the banks 15 and, if it is there, 16.
 const fs = require('fs'), path = require('path'), dir = process.argv[2], K8 = 0x2000;
-const { kindFlags } = require('./kinds'), { things } = require('./things');
+const { kindFlags } = require('./kinds').romKinds(), { things } = require('./things').romThings();
 const number = Number(process.argv[3] || 15), name = { 15: 'mobs', 16: 'mobs-big', 17: 'mobs-giant', 23: 'mobs-shop', 24: 'mobs-boulder' }[number];
 const code = fs.readFileSync(path.join(dir, name + '.bank')), sym = fs.readFileSync(path.join(dir, name + '.sym'), 'latin1');
 const JUMPS = {
