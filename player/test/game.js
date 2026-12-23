@@ -268,7 +268,7 @@ function game(g, seed, level, progress = {}) {
     const at = o.type === 'dice' ? Math.max(0, (o.shows ?? 0) - 1) : o.type === 'flareCrate' ? Math.floor(o.shows / 5) : o.type === 'teleporter' ? o.shows : o.type === 'flare' ? Math.floor(o.shows * .3 + 1e-9) & 1 : o.type === 'bow' && o === w.held ? bent >= 10 ? 3 : bent > 6 ? 2 : bent > 2 ? 1 : 0 : 0;
     return { page: p.page, frame: p.frames[at], flip: flip && o.type === 'arrow', x: o.x, y: o.y }; };
   rare = { effects: [null, null, null, null], dollar: 0, roll: 0 };
-  const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator();
+  const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator();
   let frame = choose(w, 0);
   s.step = pad => {
     const { hero: h } = w, x = h.x, y = h.y, alive = !w.exited && !h.dead, safe = h.invincible, hearts = h.hp;
@@ -288,6 +288,7 @@ function game(g, seed, level, progress = {}) {
       for (const { o, x, y } of boxes) if (o.dead) if (o.type === 'lockedChest') { effect('poof', x, y, -1); effect('poof', x, y, 1); } else if ((pad & 0x48) === 0x48) effect('poof', x, y);
       for (const o of items()) if (o.source === undefined && (o.type !== 'skull' || o.held)) o.turn ??= turns++;
       for (const o of items()) if (o.source === undefined) o.turn ??= turns++;        // the console lists the skull of a skeleton in the next step
+      s.wakeBehind();
       w.objects.sort((a, b) => place(a) - place(b));
       for (const o of items()) if (o.type === 'explosion' && !o.counted) { o.counted = true; s.booms++; }
     }
@@ -360,7 +361,7 @@ const FIELDS = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_
 
 // --- the ROM ---
 const SPY = (process.env.SPY ?? '').split(',').filter(Boolean).map(a => parseInt(a, 16));   // addresses: who wrote there last
-const result = { scenes: {}, texts: {}, full: 0, packed: 0, looked: 0, outside: 0, selects: 0, held: 0, runs: 0, runBombs: 0, unmade: 0, calmSteps: 0, fuseSteps: 0, blastSteps: 0, lateCalm: 0, lateFuse: 0, lateBlast: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
+const result = { scenes: {}, behind: 0, texts: {}, full: 0, packed: 0, looked: 0, outside: 0, selects: 0, held: 0, runs: 0, runBombs: 0, unmade: 0, calmSteps: 0, fuseSteps: 0, blastSteps: 0, lateCalm: 0, lateFuse: 0, lateBlast: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
 const MOST = ['lateMost', 'queue', 'together', 'mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint8Array(61440);
 function same(nes, what) {
   for (let i = 0; i < 61440; i++) if (want[i] !== nes.screen[i]) {
@@ -475,7 +476,7 @@ function follow(s, seed, level, g, progress) {
   const order = () => Array.from({ length: nes.prgRam[0x10D8] }, (_, i) => nes.prgRam[0x1030 + i]);
   const mem = a => nes.prgRam[a - 0x6000], itemOrderHas = i => { for (let k = s.byte('IG_COUNT'); k--;) if (mem(sym.IG_ORDER + k) === i) return true; }, turned = i => typeName(field('OTYPE', i)) === 'diamond' && !(field('OFL', i) & 16), itemOrder = () => Array.from({ length: s.byte('IG_COUNT') }, (_, i) => mem(sym.IG_ORDER + i)).filter(i => field('OTYPE', i) || !s.byte('CARRY'))   // what he takes along is gone at once
     .sort((a, b) => turned(a) - turned(b))                                 // a gem that the ghost touched counts as new: IG_RECONCILE_DIAMONDS moves it to the end in the next step
-    .concat(Array.from({ length: 64 }, (_, i) => i).filter(i => ['skull', 'shotgun', 'goldNugget', 'emeraldBig', 'sapphireBig', 'rubyBig', 'paste'].includes(typeName(field('OTYPE', i))) && !(field('OFL', i) & 18) && !itemOrderHas(i)).reverse());   // a skeleton, a shopkeeper or a giant spider died in MOBS-STEP: the items' code lists what is left in the next step
+    .concat(Array.from({ length: 64 }, (_, i) => i).filter(i => ['skull', 'shotgun', 'goldNugget', 'emeraldBig', 'sapphireBig', 'rubyBig', 'paste'].includes(typeName(field('OTYPE', i))) && !(field('OFL', i) & 18) && field('OSOURCE', i) === 255 && !itemOrderHas(i)).reverse());   // a skeleton, a shopkeeper or a giant spider died in MOBS-STEP: the items' code lists what is left in the next step
   // those that the console has woken: the others are far away and have not moved
   const present = () => { const known = new Set(itemOrder().map(i => field('OSOURCE', i))); return play.items().filter(o => o.source === undefined || o.source === 255 || known.has(o.source)); };
   play.slot = o => {
@@ -506,7 +507,8 @@ function follow(s, seed, level, g, progress) {
     return out;
   };
   const attached = o => { if (!o.attachedId) return -1; const p = play.w.objects.find(p => p.id === o.attachedId && !p.dead); return p ? play.slot(p) : 254; };
-  const expected = o => o.type === 'ropeTop' ? { type: 'rope', x: o.x, y: o.y + 8 * o.count, count: o.count, vx: 0, vy: 0, held: false } : ({ ...(o.type === 'ropeEnd' ? { count: o.count } : o.type === 'explosion' ? { frame: o.frame, cursor: o.terrainCursor || 0 } : o.type === 'bomb' ? { fuse: o.fuse ?? 0, sticky: !!o.sticky, attached: attached(o) } : {}), type: o.type, x: o.x, y: o.y, vx: o.vx || 0, vy: o.vy || 0, held: !!o.held, age: o.age & 65535, ...(o.type === 'explosion' ? {} : { safe: o.safe || 0 }), buried: !!o.buried, stuck: !!o.stuck,
+  const fresh = new Set();                                                 // listed after its place in the step had gone by: the console looks whether it is in a wall when its own first step comes, the next one
+  const expected = o => o.type === 'ropeTop' ? { type: 'rope', x: o.x, y: o.y + 8 * o.count, count: o.count, vx: 0, vy: 0, held: false } : ({ ...(o.type === 'ropeEnd' ? { count: o.count } : o.type === 'explosion' ? { frame: o.frame, cursor: o.terrainCursor || 0 } : o.type === 'bomb' ? { fuse: o.fuse ?? 0, sticky: !!o.sticky, attached: attached(o) } : {}), type: o.type, x: o.x, y: o.y, vx: o.vx || 0, vy: o.vy || 0, held: !!o.held, age: o.age & 65535, ...(o.type === 'explosion' ? {} : { safe: o.safe || 0 }), buried: !!o.buried || fresh.has(o), stuck: !!o.stuck,
     ...(o.type === 'chest' ? { open: !!o.open } : o.type === 'dice' ? { face: o.die, rolls: +!!o.rolled + 2 * !!o.rolling } : {}), ...(o.type === 'bow' ? { empty: !o.new } : {}), ...(THING[o.type] >= THING.paste && THING[o.type] <= THING.paraPickup ? { price: o.prize ? o.cost ? 2 : 3 : o.cost ? 1 : 0 } : {}) });
   const actual = i => ({ count: field('OFRAME', i), frame: field('OFRAME', i), cursor: field('OTIMERL', i), fuse: wide('OTIMER', i), sticky: !!(field('OFL', i) & 64), attached: field('OANIM', i) - 1, type: typeName(field('OTYPE', i)), x: wide('OX', i), y: wide('OY', i), vx: wide('OVX', i), vy: wide('OVY', i), held: !!field('OHOLDER', i), age: field('OFL', i) & 16 ? s.word('H_TIME') - (field('OXF', i) | field('OYF', i) << 8) & 65535 : 0, safe: field('OEXTRA', i),
     open: field('OFRAME', i) === 1, face: field('OANIM', i), rolls: field('OFRAME', i), price: field('OANIM', i), empty: field('OFRAME', i) === 1, buried: !!(field('OFL', i) & 32), stuck: typeName(field('OTYPE', i)) === 'arrow' && !!field('OFRAME', i) });
@@ -540,11 +542,20 @@ function follow(s, seed, level, g, progress) {
   let freeBefore = 0, objectsBefore = 0;
   s.acts = () => { freeBefore = slotsFree(); };
   play.w.hasSlot = () => play.w.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop').length < freeBefore;
-  play.wake = () => itemOrder().forEach(i => {
-    const source = field('OSOURCE', i), o = source !== 255 && play.items().find(o => o.source === source);
-    if (!o || o.turn !== undefined) return;
-    o.turn = play.turn(); if (steps) { o.age = 0; if (o.collectDelay !== undefined) o.collectDelay = 20; }
-  });
+  // What a blast wakes can come into the console's list behind the new explosion, if another explosion looks for creatures later in the same step: then it has its turn after it here too
+  const begins = o => { o.turn = play.turn(); if (steps) { o.age = 0; if (o.collectDelay !== undefined) o.collectDelay = 20; } };
+  let listedBefore = new Set();
+  play.wake = () => {
+    const list = itemOrder(), id = i => i + '/' + field('OTYPE', i); let made = false; play.behind = []; fresh.clear();
+    for (const i of list) {
+      const source = field('OSOURCE', i), o = source !== 255 && play.items().find(o => o.source === source);
+      if (source === 255 && typeName(field('OTYPE', i)) === 'explosion' && !listedBefore.has(id(i))) made = true;
+      if (!o || o.turn !== undefined) continue;
+      if (made && steps) play.behind.push(o); else begins(o);
+    }
+    listedBefore = new Set(list.map(id));
+  };
+  play.wakeBehind = () => { for (const o of play.behind.splice(0)) if (o.turn === undefined) { begins(o); fresh.add(o); result.behind++; } };
   const turnOf = o => isMob(o) ? 1e9 : o.type === "arrowTrap" ? -1 : o.turn ?? 1e8;           // the traps look first, as in the reference
   play.wake(); play.w.objects.sort((a, b) => turnOf(a) - turnOf(b));
   play.base = play.bar.money;
@@ -836,6 +847,7 @@ function playLevel(s, play, rnd, leave) {
   const polite = !s.film && !!play.g.flags.shop && result.levels % 4 > 0;   // one scene after the other, no blows in between
   let scene = null, toExit = false, arm = false, dash = [], calm = 0, hold = 0, age = 0, put = null, web = null, mash = 0, look = 0;
   const paste = !s.film && result.levels % 4 === 1; play.w.equipment.paste = paste; s.set('H_GEAR_LO', paste ? 128 : 0); s.set('TALKGEAR', paste ? 128 : 0); play.says.has();   // bombs that stick
+  nes.prgRam[0x10DF] = 0;   // MSPIKES, the creatures' copy of the spike shoes, which H_GEAR_LO has just lost
   play.place = () => { // before a step of the ROM
     if (play.w.level > 1 && !s.film && result.levels % 4 === 3 && !play.w.exited && !h.dead) for (const [at, to] of [[60, 3560], [3660, 4470]]) if (play.time === at) { play.time = to; s.set('LTIME', to); }   // what comes when he takes long: only the clock of the level, as speeds count with the other
     if (MANY && !h.dead && !play.w.exited && h.hp < 30 && !h.invincible) { h.hp = 90; s.set('H_HP', 90); }
@@ -1117,7 +1129,7 @@ else if (process.send) {
       console.log(`     late pictures in play ${all.lateInPlay}, 1 in ${(all.steps / all.lateInPlay).toFixed(0)} steps, at most ${all.lateMost} in a step (limit 3); of ${sums.levels} levels with this ROM: ${Object.entries(LIMITS).map(([k, n]) => `${{ Calm: 'without a bomb', Fuse: 'while a bomb burns', Blast: 'in an explosion' }[k]} ${sums['late' + k]} in ${sums[k + 'Steps']} steps (limit 1 in ${n}${slow.includes(k) ? ', MISSED' : ''})`).join(', ')}${judged ? '' : ', not judged below 20 levels'}; in the 12 steps after he was put somewhere ${all.late - all.lateInPlay}, 1 in ${(all.steps / (all.late - all.lateInPlay)).toFixed(0)} of all steps (limit 40); frames without a sound tick ${all.lost}${all.lost ? ' ' + Object.keys(all.silent).join('; ') : ''}; multiplier used inside the NMI ${all.stolen}; longest generation ${(all.spent / 1789.773).toFixed(0)} ms`);
       console.log(`     dearest step: first half ready after ${Math.round(all.first)} of 29,780 cycles, all of it after ${Math.round(all.whole)} of 56,200 (two pictures, less the lines under the picture); the creatures' part of a step ${Math.round(all.mobs)} at most`);
       console.log(`     the dearest: ${Object.entries(all.dearest).pop()?.join(' cycles: ')}`);
-      console.log(`     the picture was still on its way to where things wake in ${all.away} steps, all after he was put somewhere\n     push blocks put beside creatures ${all.moved} times, ${all.meetings} steps of creatures near a block off the grid; ${all.arrows} arrow traps fired, ${all.unmade} times a blast found nothing where a thing was never near him, ${all.missed} things went through a creature that was not loaded yet (only just after he was put somewhere), ${all.outside} through one that sleeps outside the picture, ${all.skulls} skeletons killed; pictures of each kind ${JSON.stringify(all.pictured)}`);
+      console.log(`     the picture was still on its way to where things wake in ${all.away} steps, all after he was put somewhere\n     push blocks put beside creatures ${all.moved} times, ${all.meetings} steps of creatures near a block off the grid; ${all.arrows} arrow traps fired, ${all.unmade} times a blast found nothing where a thing was never near him, ${all.missed} things went through a creature that was not loaded yet (only just after he was put somewhere), ${all.outside} through one that sleeps outside the picture, ${all.skulls} skeletons killed; ${all.behind} things woken by a blast and listed behind it in the same step; pictures of each kind ${JSON.stringify(all.pictured)}`);
       console.log(`     light would get ${Object.entries(all.pieces).map(([n, k]) => `${n} pieces in ${k} steps`).join(', ')}${LOAD ? `; with the load "${LOAD}"` : ''}`);
       console.log(`     in shops and at crates ${JSON.stringify(all.scenes)}; said ${Object.keys(all.texts).length} of the ${Says.count} texts: ${Object.keys(all.texts).join(', ')}`);
       console.log(`     tests of Select ${all.selects}, pauses with Select down ${all.held}`);

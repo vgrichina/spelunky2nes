@@ -180,4 +180,11 @@ off: clc
   inx
 o: rts
 END-CODE
+CODE WAKE_FAR \ for game-blast.fth in bank 29
+  jsr WAKE_THINGS
+  lda #157
+  sta MAPPER_BANK
+  sta $5116
+  rts
+END-CODE
 DECIMAL

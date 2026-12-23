@@ -61,6 +61,11 @@ put("function waitScreen(s, name) {\n", "function waitScreen(s, name) {\n  useAr
 put("assert.equal(s.byte('LIFE'), hp - play.w.rescued, 'hearts before the kiss');", "assert([hp, hp - play.w.rescued].includes(s.byte('LIFE')), 'hearts before the kiss');");
 put("  if (!from) { starts(); Object", "  if (!from) { Object");
 put('  buttonTests(s, ask);\n', '');
+// Known: the last row of the ice caves is open in the original (reference/area-ice.js, map.open), which comes with their creatures. The ROM lets creatures fall
+// through it already, the reference used here does not: the level ends when one falls so low, and the number of these levels is printed
+put('    if (polite && !put) { look = 0;', '    if (play.w.level > 8 && play.w.level < 13 && !h.dead && play.mobs().some(o => o.y > play.w.rows * 16 - 32)) { result.sunk++; play.end(); play.end = () => {}; return; }\n    if (polite && !put) { look = 0;');
+put('  let scene = null, toExit', "  if (play.w.level > 8 && play.w.level < 13) assert(nes.prgRam.slice(0x63C, 0x63C + 126).every(k => k === 0), 'something lies under the ice caves');\n  let scene = null, toExit");
+put(' unmade: 0,', ' unmade: 0, sunk: 0,'); put('levels left early as more than 16 things had been made there', 'levels left early as more than 16 things had been made there, ${all.sunk} as a creature fell out of the ice caves');
 put('s.music > 100', 's.music > 10');                                          // the walks are short
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");
 put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || 5 + i % 11, state');

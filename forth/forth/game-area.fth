@@ -63,8 +63,19 @@ l: lda $90,y
   bpl l
   rts
 END-CODE
+CODE ABYSS \ the ice caves have no floor: nothing in the three rows under their 38, where a higher level may have left walls
+  lda GEN_ROWS
+  cmp #38
+  bne done
+  ldy #125
+  lda #0
+l: sta $663C,y         \ KIND + 38 * 42
+  dey
+  bpl l
+done: rts
+END-CODE
 : NEW-MAP ( -- ) \ from the first 7 bytes of HEAD and GEN_STATE
-  AREA IF ['] AREA_DOOR GEN_BANK3 WITH-BANK NEXT-RANDOM ELSE MINES-FLAGS MAKE-LEVEL THEN ;
+  AREA IF ['] AREA_DOOR GEN_BANK3 WITH-BANK NEXT-RANDOM ELSE MINES-FLAGS MAKE-LEVEL THEN ABYSS ;
 CAVE-SONG CONSTANT A_CAVESONG
 CODE AREA-SONG ( -- song )
   jsr AREA
