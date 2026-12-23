@@ -255,17 +255,24 @@ kind: sta MD
   sta MDXL             \ the least so far
   sta MDXH
   sta MDYL
-  lda #0
-  sta MJ
-loop: ldy MJ
-  cpy MCOUNT
+  stx MSGX             \ ours; the search itself is quick, as there may be ten who search
+  ldy #0
+loop: cpy MCOUNT
   bcs all
-  lda MORDER,y
-  inc MJ
-  tay
-  lda OTYPE,y
+seek: ldx MORDER,y
+  lda OTYPE,x
   cmp MD
-  bne loop
+  beq one
+  iny
+  cpy MCOUNT
+  bcc seek
+all: ldx MSGX
+  jmp found
+one: iny
+  sty MJ
+  txa
+  tay
+  ldx MSGX
   sty MDYH
   lda #0
   sta MR0
@@ -292,7 +299,7 @@ loop: ldy MJ
   sbc MDXH
   lda MI
   sbc MDYL
-  bcs loop
+  bcs more
   lda MR0
   sta MDXL
   lda MR1
@@ -301,8 +308,9 @@ loop: ldy MJ
   sta MDYL
   lda MDYH
   sta MQX
-  jmp loop
-all: ldy MQX
+more: ldy MJ
+  bne loop
+found: ldy MQX
   bmi no
   lda OHP,y
   beq no

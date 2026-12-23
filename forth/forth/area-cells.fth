@@ -27,6 +27,8 @@ HEX
 67AE CONSTANT AIDOL    \ whoever takes the idol sets this to 1
 67B7 CONSTANT WINSEEN  \ the view for which they were made: 4 bytes
 67BB CONSTANT ASPEARS  \ not 0: a spear is there
+67BC CONSTANT ALIST    \ slots with something that traps look for, near their rows: made once in a step, when the first trap aims
+67FC CONSTANT ALISTN   \ how many; 255: not made in this step
 67AF CONSTANT WIN      \ columns and rows with traps that work: first, behind the last; then those with traps that can fall
 \ zero page of this file
 1A CONSTANT CC         \ the cell
@@ -687,6 +689,8 @@ CODE AREA_STRUCK \ X = slot of one of ours before its step, if ADEADLY is set: 2
   lda #13
   sta HIGH
   stx TI
+  lda ADEADLY
+  sta BLOCKSLEFT
   ldx #0
 loop: cpx TCOUNT
   bcs none
@@ -702,6 +706,8 @@ loop: cpx TCOUNT
   sbc MT
   jsr AMEETSIT
   bcs hit
+  dec BLOCKSLEFT       \ there are no more such spears
+  beq none
 next: inx
   bne loop
 none: ldx TI
@@ -756,40 +762,15 @@ small: lda OSTATUS,x   \ its step is not left out now
   lda #2
   jmp ALESS
 END-CODE
-CODE AINLINE \ X = 0 enemy, 1 thing, 2 block at PX, PY: is it the nearest of its kind so far, and in line with the trap at TX, TY?
-  sec
-  lda PX
-  sbc TX
-  sta PX
-  lda PX+1
-  sbc TX+1
-  sta PX+1
-  clc
-  lda PX
-  adc #72
-  tay
-  lda PX+1
-  adc #0
-  bne no
-  cpy #145
-  bcs no
+CODE AINLINE \ X = 0 enemy, 1 thing, 2 block; PX, PY = its distance from the trap + 72, 0 to 144: is it the nearest of its kind so far, and in line?
   sec
   lda PY
-  sbc TY
+  sbc #72
   sta PY
-  lda PY+1
-  sbc TY+1
-  sta PY+1
-  clc
-  lda PY
-  adc #72
-  tay
-  lda PY+1
-  adc #0
-  bne no
-  cpy #145
-  bcs no
+  sec
   lda PX
+  sbc #72
+  sta PX
   bpl p1
   eor #$FF
   clc
@@ -843,6 +824,37 @@ middle: lda PY
   lda #2
 side: sta LINE,x
 no: rts
+END-CODE
+CODE ALISTS \ those that a trap near the view can have before it, in the order of the slots
+  lda WIN+2
+  jsr TIMES16
+  sec
+  sbc #72
+  sta PY
+  tya
+  sbc #0
+  sta PY+1
+  ldx #0
+  stx ALISTN
+loop: ldy OTYPE,x
+  beq next
+  lda ATARGET,y
+  and #3
+  beq next
+  lda OYL,x            \ 17 rows and 72 on both sides: less than 512
+  cmp PY
+  lda OYH,x
+  sbc PY+1
+  cmp #2
+  bcs next
+  ldy ALISTN
+  txa
+  sta ALIST,y
+  inc ALISTN
+next: inx
+  cpx #64
+  bne loop
+  rts
 END-CODE
 CODE AAIMS \ TI = trap: A = 0 nobody before it, 1 on the left, 2 on the right
   ldx TI
@@ -899,55 +911,93 @@ clear: lda #255
   bcc others
   asl a
 him: sta SIDES
-others: ldy #63
-slot: ldx OTYPE,y
-  beq next
-  clc                  \ most are out by the low byte alone
-  lda OYL,y
-  sbc TY
-  adc #72
-  cmp #146
+others: sec            \ from here on 72 less each
+  lda TX
+  sbc #72
+  sta TX
+  bcs x1
+  dec TX+1
+x1: sec
+  lda TY
+  sbc #72
+  sta TY
+  bcs y1
+  dec TY+1
+y1: ldy ALISTN
+  bpl made
+  jsr ALISTS
+  ldy ALISTN
+made: beq blocks
+slot: ldx ALIST-1,y
+  sec
+  lda OXL,x
+  sbc TX
+  cmp #145
   bcs next
-  lda ATARGET,x
-  and #3
-  beq next
-  sta MD
-  sty HIGH
-  lda OXL,y
   sta PX
-  lda OXH,y
-  sta PX+1
-  lda OYL,y
+  lda OXL,x
+  cmp TX
+  lda OXH,x
+  sbc TX+1
+  bne next
+  sec
+  lda OYL,x
+  sbc TY
+  cmp #145
+  bcs next
   sta PY
-  lda OYH,y
-  sta PY+1
-  ldx MD
+  lda OYL,x
+  cmp TY
+  lda OYH,x
+  sbc TY+1
+  bne next
+  sty HIGH
+  ldy OTYPE,x
+  lda ATARGET,y
+  and #3
+  tax
   dex
   jsr AINLINE
   ldy HIGH
 next: dey
-  bpl slot
-  lda H_BLOCKCOUNT
+  bne slot
+blocks: lda H_BLOCKCOUNT
   beq all
-  sta BLOCKSLEFT
-  lda #<H_BLOCKS
-  sta LISTP
-  lda #>H_BLOCKS
-  sta LISTP+1
-block: ldy #3
-b4: lda (LISTP),y
-  sta PX,y
-  dey
-  bpl b4
+  asl a
+  asl a
+  sta BLOCKSLEFT       \ 4 for each
+  ldx #0
+block: sec
+  lda H_BLOCKS+2,x
+  sbc TY
+  cmp #145
+  bcs b5
+  sta PY
+  lda H_BLOCKS+2,x
+  cmp TY
+  lda H_BLOCKS+3,x
+  sbc TY+1
+  bne b5
+  sec
+  lda H_BLOCKS,x
+  sbc TX
+  cmp #145
+  bcs b5
+  sta PX
+  lda H_BLOCKS,x
+  cmp TX
+  lda H_BLOCKS+1,x
+  sbc TX+1
+  bne b5
+  stx HIGH
   ldx #2
   jsr AINLINE
-  clc
-  lda LISTP
-  adc #4
-  sta LISTP
-  bcc b5
-  inc LISTP+1
-b5: dec BLOCKSLEFT
+  ldx HIGH
+b5: inx
+  inx
+  inx
+  inx
+  cpx BLOCKSLEFT
   bne block
 all: lda LINE
   ora LINE+1
@@ -1006,6 +1056,8 @@ END-CODE
 CODE ATRAPS
   lda #0
   sta ADEADLY
+  lda #255
+  sta ALISTN
   lda TCOUNT
   beq none
   jsr AWINDOWS
