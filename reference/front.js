@@ -1,7 +1,7 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // What the original does around the levels, 30 steps a second, in our rooms of one screen.
-// Now: the title room. The numbers behind build/orig files are lines. Checked by front-test.js against the original's own text.
+// The title room, and the room between two levels. The numbers behind build/orig files are lines. Checked by front-test.js against the original's own text.
 'use strict';
 const H = require('./hero'), D = require('./gml-hero'), { createMap, SOLID } = require('./hero-map');
 const { PAD, STATE } = H;
@@ -106,4 +106,107 @@ function createTitle(options = {}) {
   begin(o.start);
   return Object.assign(r, { step, begin });
 }
-module.exports = { TITLE, DOORS, unlocked, titleMap, createTitle, PAD, STATE };
+
+// --- between two levels: oTransition, oPDummy, oDamselKiss, oTunnelMan. Whole numbers only, so there is one version ---
+// The original's room is 320 wide; ours begins 32 further to the right, so that he still walks 240 from door to door.
+const BETWEEN = { shift: 32, start: 8, exit: 248, floor: 184, damsel: 152, man: 72, kissAt: 138, talkAt: 58 }; // he stops where x + 8 meets their boxes
+const LOOT = ['gold', 'emeralds', 'sapphires', 'rubies', 'nuggets', 'goldbar', 'goldbars', 'bigemeralds', 'bigsapphires', 'bigrubies', 'diamonds', 'xdamsels', 'scarabs', 'idols', 'skulls'];
+const KILLS = ['bats', 'snakes', 'spiders', 'deadfish', 'piranhas', 'skeletons', 'zombies', 'vampires', 'frogs', 'firefrogs', 'monkeys', 'mantraps', 'yetis', 'ufos', 'aliens', 'alienbosses', 'cavemen',
+  'hawkmen', 'giantspiders', 'megamouths', 'yetikings', 'tomblords', 'damselsKilled', 'shopkeepers'];
+const TUNNEL_MAX = [0, 100000, 200000, 300000];
+const clock = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+// options: level (the one that is done), area 0 or 1-3 (rTransition1x, 2x, 3x), counts of LOOT and KILLS, xmoney and xtime of the level,
+//   money and time of the game, tunnel1, tunnel2 (dollars still to pay)
+function createTransition(options = {}) {
+  const o = { level: 1, area: 0, xmoney: 0, money: 0, xtime: 0, time: 0, tunnel1: 100001, tunnel2: 200001, ...options };
+  const left = Object.fromEntries([...LOOT, ...KILLS].map(n => [n, o[n] || 0]));
+  const r = { level: o.level, area: o.area, money: o.money, tunnel1: o.tunnel1, tunnel2: o.tunnel2, sounds: [], loot: [], kills: [], phase: -2, counted: 0, hurry: false, event: null, life: 0,
+    walker: { x: BETWEEN.start, sprite: 'run', image: 0, stopped: false }, damsel: null, heart: null, man: null };
+  const at = { x: 100, y: 83 }, alarm = { loot: 10, phase: 30, walk: 0 };
+  if (left.xdamsels > 0) r.damsel = { kissing: false, kissed: false, image: 0 };
+  const debt = o.area === 2 ? 'tunnel2' : 'tunnel1';                                   // 50-64
+  if (o.area === 1 && r.tunnel1 > 0 && r.tunnel2 > 0 || o.area === 2 && r.tunnel1 === 0 && r.tunnel2 > 0 || o.area === 3 && r.tunnel1 > 0 && r.tunnel2 === 0) {
+    if (r[debt] > TUNNEL_MAX[o.area]) r[debt]--;                                        // the first time he stays away
+    else r.man = { talk: 0, donate: 0, wait: 0, held: 0, way: 0 };
+  }
+  function picture() { // oTransition 2_0
+    if (r.phase === 0) { if (at.x > 272) { at.x = 100; at.y = at.y + 2 > 87 ? 83 : at.y + 2; } }
+    else if (at.x > 232) { at.x = 96; at.y = at.y + 2 > 95 ? 91 : at.y + 2; }
+    if (r.phase >= 0) {
+      let kind = LOOT.find(n => left[n] > 0); const list = kind ? r.loot : r.kills;
+      if (!kind) { if (r.phase === 0) { at.x = 96; at.y = 91; r.phase = 1; } kind = KILLS.find(n => left[n] > 0); }
+      if (kind) { left[kind]--; list.push({ kind, x: at.x, y: at.y }); } else r.phase = 2;
+    }
+    if (r.phase === 0) at.x += 4; else if (r.phase > 0) at.x += 8;
+    if (r.phase !== 2) alarm.loot = r.hurry ? 1 : 3;
+  }
+  function walk() { // oPDummy 3_0
+    const w = r.walker; if (!w) return;
+    const stop = () => { w.stopped = true; w.sprite = 'stand'; };
+    if (!w.stopped && r.damsel && !r.damsel.kissed && w.x >= BETWEEN.kissAt && w.x < BETWEEN.kissAt + 16) { stop(); r.damsel.kissing = true; alarm.walk = 30; }
+    if (!w.stopped && r.man && !r.man.talk && w.x >= BETWEEN.talkAt && w.x < BETWEEN.talkAt + 16) { stop(); r.man.talk = 1; }
+    if (w.stopped) return;
+    if (w.x < BETWEEN.exit) w.x += 2; else if (w.sprite !== 'exit') { w.sprite = 'exit'; r.sounds.push('steps'); }
+  }
+  function keys(pad, pressed) { // oTransition 3_0
+    if (pressed & (PAD.B | PAD.START)) {
+      if (r.phase === 2 && r.counted === o.xmoney && !(r.man && r.man.talk < 3)) { r.event = 'next'; if (r.damsel) r.life = 1; } else r.hurry = true;
+    }
+    const m = r.man;
+    if (m && pressed & PAD.UP) m.donate = Math.min(m.donate + 100, r.money > r[debt] ? r[debt] : r.money);
+    else if (m && pressed & PAD.DOWN) m.donate = Math.max(m.donate - 100, 0);
+    if (r.phase === 2 && r.counted < o.xmoney) r.counted = r.hurry ? o.xmoney : Math.min(r.counted + 100, o.xmoney);
+  }
+  function talk(pad, pressed) { // oTunnelMan 3_0
+    const m = r.man; if (!m) return;
+    if (pressed & PAD.B) {
+      if (m.talk === 1) m.talk = 2;
+      else if (m.talk === 2) {
+        m.talk = m.donate <= 0 ? 4 : m.donate >= r[debt] ? 5 : 3;
+        if (m.donate > 0) { r.money -= m.donate; if (m.talk === 5 && o.area === 2) r.tunnel1 = TUNNEL_MAX[3] + 1; r[debt] -= m.donate; }
+        if (r.walker) { r.walker.stopped = false; r.walker.sprite = 'run'; }
+      }
+    }
+    if (m.talk !== 2) return;
+    const way = pad & PAD.UP ? 1 : pad & PAD.DOWN ? -1 : 0;
+    if (way !== m.way) { m.wait = m.held = 0; m.way = way; }
+    if (!way) return;
+    m.held++;
+    if (m.wait < 20) m.wait++; else m.donate += way * (m.held > 100 ? 1000 : 100);
+    m.donate = Math.max(0, Math.min(m.donate, r.money, r[debt]));
+  }
+  let before = 0;
+  function step(pad = 0) {
+    const pressed = pad & ~before; before = pad; r.sounds.length = 0;
+    if (r.event) return r;
+    if (alarm.loot > 0 && --alarm.loot === 0) picture();
+    if (r.heart && --r.heart.alarm === 0) r.heart = null;
+    if (alarm.phase > 0 && --alarm.phase === 0) { r.phase++; if (r.phase < 0) alarm.phase = r.hurry ? 1 : 30; }
+    if (alarm.walk > 0 && --alarm.walk === 0 && r.walker) { r.walker.stopped = false; r.walker.sprite = 'run'; }
+    walk(); keys(pad, pressed);
+    const d = r.damsel;
+    if (d && d.kissing && d.image === 7) { r.heart = { x: BETWEEN.damsel - 8, y: 176, alarm: 30 }; r.sounds.push('kiss'); }
+    if (r.heart) r.heart.y--;
+    talk(pad, pressed);
+    if (r.walker) { const w = r.walker, n = { run: 6, stand: 1, exit: 16 }[w.sprite]; if (++w.image >= n) { w.image -= n; if (w.sprite === 'exit') r.walker = null; } }
+    if (d && (d.image += 0.5) >= (d.kissing ? 10 : 1)) { d.image -= d.kissing ? 10 : 1; if (d.kissing) { d.kissing = false; d.kissed = true; } }
+    return r;
+  }
+  function texts() { // oTransition 8_0, at the original's places
+    const out = [], say = (x, y, t) => out.push([x, y, t]), middle = (y, t) => say(Math.ceil((320 - t.length * 8) / 2), y, t), m = r.man;
+    if (m) {
+      if (m.talk === 1) { middle(208, "HEY THERE! I'M THE TUNNEL MAN!"); middle(216, 'I DIG SHORTCUTS.'); }
+      if (m.talk === 2) { middle(208, 'CAN YOU LEND ME A LITTLE MONEY?'); middle(216, `I NEED $${r[debt]} FOR A NEW SHORTCUT.`); say(Math.ceil((320 - `I NEED $${r[debt]} FOR A NEW SHORTCUT.`.length * 8) / 2), 224, 'DONATE: ' + m.donate); }
+      if (m.talk > 2) middle(216, ["THANKS! YOU WON'T REGRET IT!", "I'LL NEVER GET THIS SHORTCUT BUILT!", 'ONE SHORTCUT, COMING UP!'][m.talk - 3]);
+    } else if (r.damsel && r.damsel.kissed) middle(216, 'MY HERO!');
+    say(32, 48, `LEVEL ${r.level} COMPLETED!`);
+    ['TIME  = ', 'LOOT  = ', 'KILLS = ', 'MONEY = '].forEach((t, i) => say(32, 64 + 16 * i, t));
+    if (r.phase >= 1 && !r.loot.length) say(96, 80, 'NONE');
+    if (r.phase > -2) say(96, 64, `${clock(o.xtime)} / ${clock(o.time)}`);
+    if (r.phase === 2) { if (!r.kills.length) say(96, 96, 'NONE'); say(96, 112, `$${r.counted} / $${r.money}`); }
+    return out;
+  }
+  return Object.assign(r, { step, texts });
+}
+module.exports = { BETWEEN, LOOT, KILLS, createTransition, TITLE, DOORS, unlocked, titleMap, createTitle, PAD, STATE };
