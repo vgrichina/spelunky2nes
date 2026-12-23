@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+'use strict';
+// Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
+// The creatures of levels 5-16 on the NES, PRG banks 40-55 and 88. Forth: forth/forth/area-*.fth, build: forth/areas-mobs.sh.
+//   area-mobs.js tables out.fth bank   tables as CODE words of .byte lines; what the masks mean: compiler/mobs-tables.js
+//   area-mobs.js pack dir bank         dir/area-<bank>.bank becomes the 8 KB dir/area-<bank>.bin, with jumps at the end
+//   area-mobs.js data dir mines-data out   the data file of the test ROM: the mines' banks and ours
+const fs = require('fs'), path = require('path'), K8 = 0x2000;
+const { kinds, kindFlags, kindLiquid, KIND } = require('./kinds').romKinds(true), { things, THING } = require('./things').romThings(true);
+const liquid = kindLiquid || require('./kinds').kindLiquid;
+const COLS = 42, ROWS = 55;
+// [x offset, y offset, width, height] of the boxes that meet walls, and those of the pictures, that meet the hero: `specs` in reference/area-*.js
+const { specs } = require('../reference/area-jungle');
+const FIRST = THING.crystalSkull + 1, LAST = 0xDF;             // every creature of ours has a type in between; $C0-$DF are those that no level's list has
+const BANKS = {
+  40: { boxes: ['frog'], pictures: ['frog', 'fireFrog', 'zombie'], common: true,
+    jumps: [['AREA_INIT', 0x1FEE], ['AREA_MAKE', 0x1FF1], ['AREA_NEW', 0x1FF4], ['AREA_HIT', 0x1FF7], ['AREA_FIND', 0x1FFA], ['AREA_ONE', 0x1FFD]] },
+};
+const byte = (name, n) => { if (!Number.isInteger(n) || n < -128 || n > 255) throw Error(name + ': ' + n); return n & 255; };
+
+function tables(file, number) {
+  const { boxes, pictures, common } = BANKS[number], BOXES = boxes.map(t => specs[t].slice(1, 5)), out = [];
+  let size = 0;
+  const table = (name, values) => {
+    const v = Array.from(values, n => byte(name, n));
+    out.push(`CODE ${name}`);
+    for (let i = 0; i < v.length; i += 16) out.push('  .byte ' + v.slice(i, i + 16).join(' '));
+    out.push('END-CODE');
+    size += v.length;
+  };
+  const col = k => k < -1 || k > 2 ? 0 : (8 >> k + 1) * 0x11, row = k => k < -1 || k > 2 ? 0 : [0xF000, 0x0F00, 0x00F0, 0x000F][k + 1];
+  const span = (f, a, n) => { let m = 0; for (let k = a >> 4; k <= a + n - 1 >> 4; k++) m |= f(k); return m; };
+  const each = f => BOXES.flatMap(b => Array.from({ length: 16 }, (_, i) => f(i, ...b)));
+  const both = (name, f) => { table(name + '0', each((...a) => f(...a) >> 8)); table(name + '1', each((...a) => f(...a) & 255)); };
+  table('MCM', each((i, x, y, w) => span(col, i + x, w)));
+  table('MLM', each((i, x) => col(i + x - 1 >> 4))); table('MLN', each((i, x) => col((i + x - 1 >> 4) - 1))); table('MDL', each((i, x) => (i + x - 1 & 15) + 1));
+  table('MRM', each((i, x, y, w) => col(i + x + w >> 4))); table('MRN', each((i, x, y, w) => col((i + x + w >> 4) + 1))); table('MDR', each((i, x, y, w) => 16 - (i + x + w & 15)));
+  both('MRB', (i, x, y, w, h) => span(row, i + y, h));
+  both('AMB', (i, x, y, w, h) => span(row, i + y + 5, h - 5));           // sideways it looks only below the 5th line of the box
+  both('MRU', (i, x, y) => row(i + y - 1 >> 4)); table('MRV', each((i, x, y) => row((i + y - 1 >> 4) - 1) >> 8)); table('MDU', each((i, x, y) => (i + y - 1 & 15) + 1));
+  both('MRD', (i, x, y, w, h) => row(i + y + h >> 4)); table('MRE', each((i, x, y, w, h) => row((i + y + h >> 4) + 1) & 255)); table('MDD', each((i, x, y, w, h) => 16 - (i + y + h & 15)));
+  each((i, x, y, w, h) => { if (row((i + y - 1 >> 4) - 1) & 255 || row((i + y + h >> 4) + 1) & 0xFF00) throw Error('a row in the wrong byte'); });
+  for (const [name, f] of Object.entries({
+    MKB: (x, y, w, h) => y + h - 1, MKH: (x, y, w, h) => h + 15, AKH: (x, y, w, h) => h + 10, MKR: (x, y, w) => x + w, MKL: x => x - 16,
+    MKC: (x, y, w) => x + w - 1, MKW: (x, y, w) => w + 15, MKD: (x, y, w, h) => y + h, MKU: (x, y) => y - 16 })) table(name, BOXES.map(b => f(...b)));
+
+  // whole pixels of a speed, as in compiler/mobs-tables.js
+  const periods = [...new Set(Array.from({ length: 255 }, (_, i) => Math.round(256 / (i + 1))))].sort((a, b) => a - b), odds = [3, 5, 7, 9, 11, 13, 17, 23, 37, 43];
+  const factors = periods.map(p => {
+    const two = p & -p, odd = p / two;
+    if (odd === 1) return [two - 1, 255, 255];
+    if (odds.includes(odd)) return [two - 1, odds.indexOf(odd), 255];
+    const a = odds.find(q => odd % q === 0 && odds.includes(odd / q));
+    if (!a || a === odd / a) throw Error('period ' + p);
+    return [two - 1, odds.indexOf(a), odds.indexOf(odd / a)];
+  });
+  table('MCLASS', [0, ...Array.from({ length: 255 }, (_, i) => periods.indexOf(Math.round(256 / (i + 1))))]);
+  table('MCMASK', factors.map(f => f[0])); table('MCODD', factors.map(f => f[1])); table('MCODD2', factors.map(f => f[2]));
+
+  // map
+  table('MROWLO', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS - COLS - 1 & 255)); table('MROWHI', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS - COLS - 1 >> 8));
+  table('MSOLID', kinds.map(k => k.flags & 1 ? 255 : 0)); table('MLETHAL', kinds.map(k => k.flags & 16));
+  table('ALIQ', kinds.map((k, i) => liquid[i] === 1 ? 1 : liquid[i] === 2 ? k.name === 'lava' ? 0x82 : 2 : 0));   // 1 water, also in solid cells; 2 lava, bit 7: from its first line on
+  table('MSIXTEEN', [0, 16, 32, 48]); table('MBIT', [1, 2, 4, 8, 16, 32, 64, 128]);
+
+  // the hero's box by what he does: 0 stands or looks up, 1 anything else, 2 ducks or lies stunned; HERO in reference/area-jungle.js. Its lowest line is always y + 7
+  const HERO = [[-6, -8, 12, 16], [-7, -8, 14, 16], [-7, -1, 15, 9]];
+  for (const h of HERO) if (h[1] + h[3] !== 8) throw Error('the hero\'s lowest line');
+  table('AHR', HERO.map(h => h[0] + h[2] - 1)); table('AHW', HERO.map(h => h[2])); table('AHH', HERO.map(h => h[3]));
+  // a picture's box, by the number in OEXTRA: see AGAPS
+  const pics = pictures.flatMap(t => specs[t][6]), firstPic = {};
+  pictures.reduce((n, t) => { firstPic[t] = n; return n + specs[t][6].length; }, 0);
+  table('APX', pics.map(b => b[0])); table('APY', pics.map(b => b[1] - 7)); table('APW', pics.map(b => b[2] - 2)); table('APH', pics.map(b => b[3] - 2));
+
+  if (common) {   // where a creature can be hit or found, by type
+    const mines = [[THING.snake, 2, 0, 12, 16], [THING.bat, 2, 2, 12, 12], [THING.spiderHang, 4, 0, 8, 12], [THING.giantSpiderHang, 0, 0, 32, 16], [THING.caveman, 2, 0, 12, 16],
+      [THING.scarab, 4, 4, 8, 8], [THING.shopkeeper, 2, 0, 12, 16], [THING.fakeBones, 0, 0, 16, 16], [THING.damsel, -4, -4, 8, 12], [0xE0, 1, 5, 14, 11], [0xE1, 2, 16, 28, 16], [0xE2, 2, 0, 12, 16], [0xE3, 4, 0, 8, 16]];
+    const all = [...mines, ...pictures.map(t => [THING[t], ...specs[t].slice(1, 5)])], list = [...new Set(all.map(b => b.slice(1).join()))].map(b => b.split(',').map(Number)), place = Array(256).fill(0);
+    for (const b of all) place[b[0]] = 1 + list.findIndex(l => l.join() === b.slice(1).join());
+    table('ABOX', place);
+    table('FX', [0, ...list.map(b => 4 - b[0])]); table('FY', [0, ...list.map(b => 16 - b[1])]); table('FW', [0, ...list.map(b => b[2] - 1)]); table('FH', [0, ...list.map(b => b[3] - 1)]);
+    const life = Array(LAST - FIRST + 1).fill(0), pic = Array(LAST - FIRST + 1).fill(0);
+    for (const t of pictures) { life[THING[t] - FIRST] = specs[t][0]; pic[THING[t] - FIRST] = firstPic[t]; }
+    const n = life.findLastIndex(v => v) + 1;
+    table('ALIFE', life.slice(0, n)); table('APICS', pic.slice(0, n));
+    out.push(`${FIRST + n} CONSTANT AT_END`);
+  }
+  const consts = { MNXLO: 28, MNXW: 56, AT_FIRST: FIRST, AT_LAST: LAST, AT_FROG: THING.frog, AT_FIREFROG: THING.fireFrog, AT_ZOMBIE: THING.zombie, MT_SKULL: THING.skull,
+    ...Object.fromEntries(Object.entries(firstPic).map(([t, n]) => ['AP_' + t.toUpperCase(), n])) };
+  fs.writeFileSync(file, ['\\ made by compiler/area-mobs.js', 'DECIMAL', ...Object.entries(consts).map(([n, v]) => `${v} CONSTANT ${n}`), ...out].join('\n') + '\n');
+  console.log(`bank ${number}: ${size} bytes of tables`);
+}
+
+function pack(dir, number) {
+  const { jumps } = BANKS[number], code = fs.readFileSync(path.join(dir, `area-${number}.bank`)), sym = fs.readFileSync(path.join(dir, `area-${number}.sym`), 'latin1');
+  if (code.length > jumps[0][1]) throw Error(`bank ${number}: ${code.length} bytes, over 8 KB`);
+  const bank = Buffer.alloc(K8);
+  code.copy(bank);
+  for (const [word, where] of jumps) {
+    const at = parseInt(new RegExp(`^([0-9A-F]{4}) ${word}$`, 'm').exec(sym)?.[1], 16);
+    if (!(at >= 0xC000 && at < 0xE000)) throw Error(word + ' is not in the bank');
+    bank.set([0x4C, at & 255, at >> 8], where);
+  }
+  fs.writeFileSync(path.join(dir, `area-${number}.bin`), bank);
+  console.log(`bank ${number}: ${code.length} of ${jumps[0][1]} bytes`);
+}
+
+function data(dir, minesFile, file) {   // banks 2, 4 .. 24 as compiler/mobs-bank.js made them, then 25 .. 55
+  const mines = fs.readFileSync(minesFile), all = Buffer.alloc(K8 * (55 - 4 + 2));
+  mines.copy(all);
+  all.set(Uint8Array.from({ length: 256 }, (_, k) => kindFlags[k] || 0), 0x540);
+  things.forEach((t, i) => { if (t.object) { all[0x1400 + i] = t.dx; all[0x1500 + i] = t.dy; all[0x1600 + i] = t.category === 'creature' ? 2 : 0; } });
+  for (const n of Object.keys(BANKS)) fs.readFileSync(path.join(dir, `area-${n}.bin`)).copy(all, (n - 3) * K8);
+  fs.writeFileSync(file, all);
+}
+const [, , what, a, b, c] = process.argv;
+({ tables: () => tables(a, Number(b)), pack: () => pack(a, Number(b)), data: () => data(a, b, c) })[what]();

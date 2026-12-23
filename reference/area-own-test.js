@@ -35,4 +35,12 @@ function traps(original){
     return all.filter(o=>o.status===1).length;
 }
 same(traps(true),7,'the original');same(traps(false),5,'five');
+// Which way they look at first is what the level's list says, compiler/things.js; nothing is rolled for it.
+{const W=require('./world'),{generate}=require('./gen'),{things}=require('../compiler/things'),n=[0,0];
+for(let seed=1;seed<9;seed++)for(let level=5;level<13;level++){
+    const list=generate(seed,level).things,w=W.createWorld(level,seed),want=[];
+    for(let i=0;i<list.length&&list[i];i+=4){const t=things[list[i]].name;if(/^(frog|fireFrog|zombie|monkey|piranha|ufo)$/.test(t)){want.push(t==='ufo'?list[i+3]:(list[i+3]===1)===(t!=='piranha')?1:-1);n[list[i+3]]++;}}
+    same(w.objects.filter(o=>/^(frog|fireFrog|zombie|monkey|piranha|uFO|ufo)$/i.test(o.type)).map(o=>/ufo/i.test(o.type)?o.side:o.facing),want,'sides in level '+level);
+}
+assert(n[0]>50&&n[1]>50);}
 console.log(checks+' checks of our own rules passed');

@@ -70,14 +70,14 @@ const middle=o=>o.middle?o.middle(o):o.type==='manTrap'&&o.pic===1||o.w>16?16:8,
 function init(type,roll,props={}){
     if(!has(type))return {};
     const [hp,ox,oy,w,h]=specs[type];
-    // props.extra: 1 left, 2 right, as the level's maker rolled it. Else it is rolled here (oFrog 27, oPiranha 14).
-    const side=()=>props.extra?props.extra===2?1:-1:roll(2)?1:-1;
+    // props.extra as the level's maker rolled it, see compiler/things.js: 1 right, else left; of the piranha 1 left. Without it it is rolled here (oFrog 27, oPiranha 14).
+    const side=()=>(props.extra===undefined?roll(2):props.extra===1)?1:-1;
     const o={hp,ox,oy,w,h,status:0,counter:0,facing:1,static:false,category:'creature',active:false,bounced:false,deadBody:false,hit:0,pic:0};
     switch(type){
     case 'frog':case 'fireFrog':case 'zombie':o.facing=side();break;
     case 'monkey':o.facing=side();o.status=S.HANG;o.up=true;o.grabWait=0;o.vineWait=0;o.throwWait=60;break;
     case 'manTrap':o.vx=640;o.anim=0;break;
-    case 'piranha':o.facing=props.extra?props.extra===2?1:-1:roll(2)?1:-1;o.bite=0;break;
+    case 'piranha':o.facing=(props.extra===undefined?roll(2):props.extra!==1)?1:-1;o.bite=0;break;
     case 'jaws':o.facing=-1;o.dirX=-256;o.dirY=0;o.anim=0;break;
     case 'vampire':o.vx=640;break;
     }

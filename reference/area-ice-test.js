@@ -48,7 +48,7 @@ const shot=(live,o)=>({...o,pair:{live},after:(p,e,bad)=>flying.reduce((b,f)=>f(
     p.early=()=>{const g=p.o.hero,was=p.w.hero.hp;p.lines(g);if(g.stunned)p.o.wear(g,'sStunL');if(was!==p.o.R.glob.plife)T.counts.struck=(T.counts.struck||0)+1;p.o.refresh();};
 }});
 // ---- UFO, its wreck, its ray
-const ufo={compare:(e,t)=>[...basics(e,t).filter(r=>r[0]!=='counter'&&r[0]!=='facing'),['side',e.side,t.shiftToggle],['shift',e.shift,t.shift],['picture time',e.anim/2,t.image_index]],make:roll=>{const s=roll(2);return [{extra:s?2:1},{shiftToggle:s}];}};
+const ufo={compare:(e,t)=>[...basics(e,t).filter(r=>r[0]!=='counter'&&r[0]!=='facing'),['side',e.side,t.shiftToggle],['shift',e.shift,t.shift],['picture time',e.anim/2,t.image_index]],make:roll=>{const s=roll(2);return [{extra:s},{shiftToggle:s}];}};
 const SHOTS=['oLaser','oUFOCrash','oPsychicWave'];
 lockstep('ufo','ufo',shot(SHOTS,ufo));beaten('ufo','ufo',shot(SHOTS,ufo));
 // ---- alien, ejected alien, boss

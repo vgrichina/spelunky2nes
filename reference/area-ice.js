@@ -49,7 +49,7 @@ function init(type,roll,props={}){
     case 'yeti':o.vx=640;o.anim=0;o.sight=0;break;
     case 'yetiKing':o.vx=640;o.anim=0;o.rest=0;o.pic=4;break;
     case 'alien':o.vx=640;break;
-    case 'ufo':o.side=props.extra?props.extra===2?1:0:roll(2);o.shift=0;o.anim=0;break;  // extra: 1 first to the right, 2 to the left
+    case 'ufo':o.side=props.extra===undefined?roll(2):props.extra===1?1:0;o.shift=0;o.anim=0;break;  // extra: shiftToggle, see compiler/things.js
     case 'alienEject':o.vy=-1536;o.dir=roll(2);o.fx=o.fy=o.anim=0;break;
     case 'laser':case 'ufoCrash':o.fx=o.fy=0;break;
     case 'psychicWave':o.fx=o.fy=o.age=0;break;
