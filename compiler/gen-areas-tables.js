@@ -50,8 +50,21 @@ const ALL = {
     covers: ['bgCaveTop3'], pictures: [['P_SHIPA', 'bgAlienShip', 0, 2, 4, 2], ['P_SHIPB', 'bgAlienShip', 2, 2, 4, 2], ['P_SHIP2', 'bgAlienShip2', 0, 2, 3, 2]],
   },
   temple: {
-    codes: '0123RLP749.bwd', rare: 'KkiWQq+upAlctxXI;BCD?T', marks: '568r',
+    softs: ['entrance', 'exit', 'ladderTop', 'ladder', 'spikes', 'web', 'leaves', 'leavesRight', 'treeBranch', 'lava', 'goldDoor', 'stoneDoor', 'stoneDoorLow'],
+    solids: [['temple', 'brick'], ['templeB', 'border'], ['templeS', 'shopBrick'], ['ruby', 'rubyBrick'], ['rubyB', 'rubyBrick'], ['lush', 'brick'], ['lushB', 'border'],
+      ['block', 'block'], ['blockB', 'border'], ['tree', 'tree'], ['pushBlock', 'pushBlock'], ['arrowLeft', 'arrowLeft'], ['arrowRight', 'arrowRight'],
+      ['spearBottom', 'spearBottom'], ['spearTop', 'spearTop'], ['trapBlock', 'trapBlock'], ['ceilingTrap', 'ceilingTrap'], ['smashTrap', 'smashTrap'],
+      ['xoc', 'xoc'], ['xocDiamond', 'xocDiamond'], ['xocSapphire', 'xocSapphire'], ['xocEmerald', 'xocEmerald'], ['xocRuby', 'xocRuby'],
+      ['sacAltarLeft', 'sacAltarLeft'], ['sacAltarRight', 'sacAltarRight'], ['shopSolid', 'shopSolid'], ['sign', 'sign']],
+    looks: `sTemple sGTemple sGoldBlock sGoldDoor sLushUp sLushUp2 sLushDown sEntrance sExit sLadder sLadderTop sSpikes sWeb sIceBlock sLava
+      sTreeTrunk sTreeTop sTreeTopDead sTreeBranchLeft sTreeBranchRight sTreeBranchDeadL sTreeBranchDeadR sLeaves sLeavesRight sLeavesDead sLeavesDeadR
+      sSkullBlock sSpearTrap1 sSpearTrap2 sSpearTrapLit sSmashTrap sSmashTrapLit sArrowTrapLeft sArrowTrapRight sArrowTrapLeftLit sArrowTrapRightLit sSacAltarLeft sSacAltarRight`,
+    codes: '0123RLP749.bwdTB', rare: 'KkiWQq+upAlctxXI;CD?', marks: '568r',
+    names: { '.': 'wall', '+': 'ice', ';': 'both', '?': 'lord', D: 'door', A: 'D' },
     sets: [['temple', ['start', 'end', 'side', 'main', 'landing', 'drop', 'shopL', 'shopR', 'xoc', 'pitTop', 'pit', 'pitEnd']]],
+    walls: [['oTemple', 'sTemple', 14], ['oLush', 'sLush', 13]],
+    levels: [13, 14, 15], moreBones: [1], extras: ['bgExtras', 'bgExtrasTemple'], cave: ['bgTemple', 1],
+    covers: ['bgCaveTop2', 'bgCaveTop4'], pictures: [['P_STATUES', 'bgStatues', 0, 1, 3, 2]],
   },
 };
 const AREAS = ALL[AREA];
@@ -66,24 +79,34 @@ if (softs.length > 14) throw Error('a class has 4 bits');
 const dry = Array(128 + solids.length).fill(0), wet = dry.slice(), rank = [0];
 const kind = n => KIND[n] ?? (() => { throw Error('no kind ' + n); })();
 softs.forEach((n, i) => { dry[i + 1] = wet[i + 1] = kind(n); rank.push(n === 'leavesRight' ? rank[i] : i + 1); });
-if (softs.includes('web')) wet[softs.indexOf('web') + 1] = kind('water');   // gone after its first step
-for (const n of ['web', 'water']) if (!softs.includes(n)) constant('Q_' + n, 0x7F);
+if (softs.includes('web')) wet[softs.indexOf('web') + 1] = kind(softs.includes('lava') ? 'lava' : 'water');   // gone after its first step
+const LAVA = softs.includes('lava');                            // it takes the place of the water
+if (LAVA) constant('Q_water', softs.indexOf('lava') + 1);
+for (const n of ['web', 'water', 'stoneDoor', 'stoneDoorLow', 'rubyB', 'grave']) if (!lines.some(l => l.endsWith(' Q_' + n))) constant('Q_' + n, 0x7F);
 solids.forEach(([, d, w], i) => { dry[128 + i] = kind(d); wet[128 + i] = kind(w ?? d); });
 table('DRY', dry); table('WET', wet); table('RANK', rank);
-constant('K_water', KIND.water); constant('K_border', KIND.border); constant('K_waterTop', KIND.waterTop); constant('WETKINDS', KIND.spearTopWet - KIND.water + 1);
+constant('K_border', KIND.border); constant('K_lavaSpurt', KIND.lavaSpurt); constant('SPURT', LAVA ? 1 : 0);   // the mark of a surface that throws up magma
+constant('K_water', LAVA ? KIND.lava : KIND.water); constant('K_waterTop', LAVA ? KIND.lavaTop : KIND.waterTop); constant('WETKINDS', LAVA ? KIND.lavaSpurt - KIND.lava + 1 : KIND.spearTopWet - KIND.water + 1);
+if (KIND.lavaTop !== KIND.lava + 1 || KIND.lavaSpurt !== KIND.lava + 2) throw Error('the kinds of lava are not in a row');
 ['water', 'waterTop', 'brickWet', 'graveWet', 'spearBottomWet', 'spearTopWet'].forEach((n, i) => { if (KIND[n] !== KIND.water + i) throw Error('the wet kinds are not in a row'); });
 
 for (const s of AREAS.looks.trim().split(/\s+/)) constant('L_' + s, look(s));
 constant('L_sPushBlock', look(data.objects.oPushBlock[0]));
 table('SHOPSIGN', ['General', 'General', 'Bomb', 'Weapon', 'Rare', 'Clothing', 'Craps', 'Kissing'].map(s => look('sSign' + s)));
 table('WALL_LOOK', AREAS.walls.flatMap(([, s]) => [s, s + 'Gold', s + 'GoldBig'].map(look)));
-if (AREA === 'jungle') {
-  table('TEMPLE_UP', [['', 2], [4, 8], [3, 7], [5, 6]].flat().map(n => look('sTempleUp' + n)));      // 1 none below, 2 none right, 4 none left
-  table('GRAVE_LOOK', [2, 3, 4, 5, 6].map(n => look('sGrave' + n)));
-  table('WATER_LOOK', ['', 'Top', 'Bottom', 'Bottom2', 'Bottom3', 'Bottom4', 'BottomTall1', 'BottomTall2'].map(n => look('sWater' + n)));
+// what is a wall of the same sort: so many numbers from Q_lush, Q_temple
+constant('LUSHES', solids.filter(([n]) => n.startsWith('lush')).length); constant('STONES', solids.filter(([n]) => /^(temple|ruby)/.test(n)).length);
+if (AREA === 'jungle' || AREA === 'temple') {
+  const T = AREA === 'temple' ? ['sTemple', 'sGTemple'] : ['sTemple', 'sTemple'];   // the second for the City of Gold
+  table('TEMPLE_UP', T.flatMap(t => [['', 2], [4, 8], [3, 7], [5, 6]].flat().map(n => look(t + 'Up' + n))));      // 1 none below, 2 none right, 4 none left
+  table('TEMPLE_DOWN', T.map(t => look(t + 'Down')));
   table('COVER_LUSH', [0, 1, 2, 3, 4].map(n => look(`bgCaveTop2_${n}_0`)));
   table('COVER_TEMPLE', [0, 1].map(n => look(`bgCaveTop4_${n}_0`)));
-} else table('WATER_LOOK', Array(8).fill(0));
+}
+if (AREA === 'jungle') {
+  table('GRAVE_LOOK', [2, 3, 4, 5, 6].map(n => look('sGrave' + n)));
+  table('WATER_LOOK', ['', 'Top', 'Bottom', 'Bottom2', 'Bottom3', 'Bottom4', 'BottomTall1', 'BottomTall2'].map(n => look('sWater' + n)));
+} else table('WATER_LOOK', LAVA ? ['sLava', 'sLavaTop'].map(look) : Array(8).fill(0));
 if (AREA === 'ice') {
   table('ICE_LOOK', ['', 'Up', 'Down', 'Up2', 'Left', 'UL', 'DL', 'UDL', 'Right', 'UR', 'DR', 'UDR', 'LR', 'ULR', 'DLR', 'Block'].map(n => look('sIce' + n)));   // 1 none above, 2 below, 4 left, 8 right
   table('COVER_DARK', [0, 1].map(n => look(`bgCaveTop3_${n}_0`)));
@@ -95,9 +118,9 @@ if (AREA === 'ice') {
 const caveOf = (area, bg, n) => [...Array(16).keys()].map(i => looksOf(area)[`${bg}_${i & n}_${i >> 2 & n}`] ?? (() => { throw Error('no ' + bg); })());
 if (WAY) {
   const walls = [['jungle', 'sLush', 'bgCave', 3], ['ice', 'sDark', 'bgCave', 3], ['temple', 'sTemple', 'bgTemple', 1], ['olmec', 'sTemple', 'bgTemple', 1]];
-  table('CAVE', walls.flatMap(([a, , bg, n]) => caveOf(a, bg, n))); table('BORDERLOOK', walls.map(([a, s]) => looksOf(a)[s]));
+  table('CAVE', walls.flatMap(([a, , bg, n]) => caveOf(a, bg, n))); table('BORDERLOOK', [...walls.map(([a, s]) => looksOf(a)[s]), looksOf('temple').sGTemple]);
   table('VOIDLOOK', ['sBlackFadeUp', 'sBlack'].map(n => looksOf('ice')[n]));
-} else table('CAVE', [...Array(16).keys()].map(i => look(`bgCave_${i & 3}_${i >> 2}`)));
+} else table('CAVE', caveOf(AREA, ...AREAS.cave ?? ['bgCave', 3]));
 
 // ---- pictures behind everything: width, height, how near (0 far), looks. A nearer one covers another.
 const pics = [], near = Array(256).fill(0), backs = new Set();
@@ -105,7 +128,7 @@ const picture = (name, bg, sx, w, h, depth) => {
   constant(name, pics.length); pics.push(w, h, depth);
   for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) pics.push(look(`${bg}_${sx + c}_${r}`));
 };
-for (let i = 0; i < 16; i++) backs.add(look(`bgCave_${i & 3}_${i >> 2}`));
+caveOf(AREA, ...AREAS.cave ?? ['bgCave', 3]).forEach(l => backs.add(l));
 AREAS.extras.forEach((bg, i) => [0, 2].forEach(sx => { constant('SPECK' + (2 * i + sx / 2), pics.length); pics.push(2, 2, 0); for (const n of ['0_0', '1_0', '0_1', '1_1']) { const [c, r] = n.split('_').map(Number), l = look(`${bg}_${sx + c}_${r}`); pics.push(l); backs.add(l); } }));
 if (pics.length !== 28) throw Error('specks are 7 bytes each');
 const layer = (depth, names) => names.forEach(n => { const l = look(n); if (backs.has(l)) throw Error(`${n} looks like the wall behind it`); near[l] = depth; });
@@ -147,6 +170,7 @@ if (WAY) {
   range('L220', L, 220); range('L220B', L, 220, 1); range('L224', L, 224); range('L225', L, 225);
   line('O_L222', L, 222, { 'global.probAlien': data.probs.probAlien }); line('O_L234', L, 234, { 'global.probYetiLair': data.probs.probYetiLair });
   table('MARKETWAY', [0, 1, 2, 3].flatMap(y => data.market.map(column => column[y])));
+  chance('PITS', data.probs.probSacPit); equal(data.odds[L][136], [[0, 3]], 'the room of Lady Xoc');
   constant('SPECKODDS', 0);
 }
 if (PLAN) {
@@ -202,6 +226,31 @@ if (AREA === 'ice') {
   for (const l of [125, 170]) line('O_W' + l, W, l);
   line('SPECKODDS', I, 234); equal(data.odds[I][235], [[0, 1], [1, 42], [1, 33]], 'the specks');
   constant('T_shipJetpack', things.find(t => t.object === 'oJetpack' && t.dx === 8 && t.dy === 8).id);
+}
+if (AREA === 'temple') {
+  const T = 'scrRoomGen4', E = 'scrEntityGen', W = 'scrSetupWalls';
+  for (const l of [319, 320, 323, 325, 330, 340, 341, 361, 366, 367, 368]) line('O_T' + l, T, l);
+  equal(data.odds[T][408], [[1, 1, '==', 1]], 'trap blocks'); range('PRIZE', T, 444);
+  equal(data.odds[T][523], [[0, 'm', '>', 2]], 'the trunk'); constant('TRUNK', data.odds[T][523][0][3] + 1); line('O_right', T, 536); line('O_left', T, 542);
+  for (const l of [385, 394, 420, 449, 460, 465, 466, 467, 504]) line('O_E' + l, E, l);
+  equal(data.odds[E][402], [[1, 'global.goldChance', '==', 1]], 'the golden door'); constant('GOLDCHANCE', data.goldChance);
+  for (const l of [87, 88, 100, 101, 250, 251, 413, 466]) line('O_W' + l, W, l);
+  for (const [l, m] of [[215, 250], [216, 251], [299, 250], [300, 251]]) equal(data.odds[W][l], data.odds[W][m], 'plants on the temple');
+  line('SPECKODDS', 'scrInitLevel', 236); equal(data.odds.scrInitLevel[237], [[0, 1], [1, 42], [1, 33]], 'the specks');
+  for (const o of ['oSmashTrap', 'oSmashTrapLit']) equal(data.odds[o][27], [[0, 3]], o);
+  // Lady Xoc's blocks, row by row
+  const { XOC } = require('../reference/gen-temple');
+  table('XOC_NUMBER', [...Array(30).keys()].map(i => 'Q_' + (XOC[[i % 5, i / 5 | 0]] ?? 'xoc')));
+  table('XOC_LOOK', [...Array(30).keys()].map(i => look(`bgLadyXoc_${i % 5}_${i / 5 | 0}`)));
+}
+// ---- blocks too near to an idol, as in gen-tables.js: at the edge of two cells, and in the middle of one
+if (!WAY && !PLAN) {
+  const [l, t, r, b] = data.sprites[data.objects.oGoldIdol[0]], left = [], wide = [];
+  for (const ox of [0, 8]) for (let y = -8; y <= 8; y++) {
+    const x = [...Array(17).keys()].map(i => i - 8).filter(c => Math.hypot(Math.max(0, ox + l - c * 16 - 15, c * 16 - ox - r), Math.max(0, 12 + t - y * 16 - 15, y * 16 - 12 - b)) < 64);
+    if (x.length) { left.push(-x[0]); wide.push(x.length); }
+  }
+  constant('IDOL_MIDDLE', left.length / 2); table('IDOLS_LEFT', left); table('IDOLS_WIDE', wide);
 }
 if (odds.length > 127) throw Error(odds.length + ' odds');
 table('ODDS_LOW', odds.map(o => o & 255)); table('ODDS_HIGH', odds.map(o => o >> 8));

@@ -221,4 +221,4 @@ function temple(g) {
   }
   return { created, destroyed, roomGen, entityGen, setupWalls, waterTops: jungle.waterTops };
 }
-module.exports = { create: temple, branches, LOOK_PICTURES, LOOK_SPRITES };
+module.exports = { create: temple, branches, XOC, LOOK_PICTURES, LOOK_SPRITES };

@@ -7,7 +7,12 @@ CODE BORDER \ in the order of the original, column by column; the 43rd has two b
   ldx AREANR
   lda BORDERLOOK,x
   sta CC
-  lda BOTTOM
+  lda HFLAGS3
+  and #2
+  beq dim
+  lda BORDERLOOK+4   \ City of Gold
+  sta CC
+dim: lda BOTTOM
   cpx #1
   bne floor
   lda #0
@@ -192,9 +197,31 @@ END-CODE
     BEGIN DUP 3 AND WHILE DUP 3 AND 3 = IF 9 ELSE 8 THEN OVER C! 1 + REPEAT DROP
     EXIT THEN
   O_L234 ODDS? IF 40 MARK2 1 MKT C! THEN ;
+: PIT-ROOMS ( n -- n ) \ T1, scrLevelGen 71-88: the sacrifice pit takes a whole column, before the path is found
+  PITS ODDS? IF
+    BEGIN DUP STARTX C@ = WHILE DROP 0 3 RAND REPEAT
+    7 OVER 0 ROOMAT C!  8 OVER 1 ROOMAT C!  8 OVER 2 ROOMAT C!  9 OVER 3 ROOMAT C!
+    80 MARK2  1 IDOL C!  1 DAMSEL C! THEN ;
+: TEMPLE-PATH \ MAKE-PATH of gen.fth, with the pit, and with Lady Xoc's room in the City of Gold
+  0 3 RAND DUP STARTX C! PX C!  1 HERE-ROOM C!  0 3 RAND PIT-ROOMS DROP
+  BEGIN PY C@ 4 U< WHILE
+    PX C@ 0 = IF 3 5 ELSE PX C@ 3 = IF 5 7 ELSE 1 5 THEN THEN RAND PN C!
+    PN C@ 5 = 0 = IF PN C@ 3 - 2 U< IF 1 ELSE -1 THEN SIDEWAYS THEN
+    PN C@ 5 = IF
+      PY C@ 3 U< IF 2 HERE-ROOM C!  PY C@ 1 + PY C!  3 HERE-ROOM C!
+      ELSE PX C@ ENDX C!  4 PY C! THEN
+    ELSE 1 HERE-ROOM C! THEN
+  REPEAT
+  HFLAGS3 C@ IF 6 0 3 RAND 2 ROOMAT C! THEN ;
+: OLMEC-WAY \ O2: planned as in every level, but for the numbers of its rooms and the rolls it is all in vain
+  MAKE-PATH  HSTATE2 C@ 8 AND IF 6 0 3 RAND 2 ROOMAT C! THEN  MAKE-SHOP ;
 : PHASE-WAY
+  HLEVEL C@ 10 = IF OLMEC-WAY EXIT THEN
   HLEVEL C@ 3 AND 1 = IF HSTATE C@ FD AND HSTATE C! THEN
   SEEDED SIZED PLANES
+  AREANR C@ 2 = IF
+    HSTATE2 C@ 8 AND IF 2 HFLAGS3 C! THEN
+    BORDER TEMPLE-PATH MAKE-SHOP  0 RMX C! 0 RMY C! EXIT THEN
   AREANR C@ 1 = IF ABYSS BORDER DEEPROW MAKE-PATH ICE-ROOMS MAKE-SHOP
   ELSE
     BORDER

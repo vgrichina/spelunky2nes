@@ -23,15 +23,26 @@ part() { # name area words
   for f in $FILES; do BANKS="$BANKS --bank $f"; done
   node tools/cross.js --release $BANKS vm/6502.hex "$OUT/vm.bin" "$OUT/$1.img" forth/core.fth $FILES "$OUT/$1-main.fth"
 }
-for a in way plan jungle ice; do node ../compiler/gen-areas-tables.js ../build/orig ../build/art $a "$OUT/$a.fth"; done
+for a in way plan jungle ice temple; do node ../compiler/gen-areas-tables.js ../build/orig ../build/art $a "$OUT/$a.fth"; done
 part way way "DOOR PHASE-WAY"
 part plan plan PHASE-PLAN
 part jungle-fill jungle PHASE-FILL
 part jungle-life jungle PHASE-LIFE
 part ice-fill ice PHASE-FILL
 part ice-life ice PHASE-LIFE
+part temple-fill temple PHASE-FILL
+part temple-life temple PHASE-LIFE
+# level 16 has a small generator of its own, behind the ice's inhabitants
+node ../compiler/gen-olmec-tables.js ../build/orig ../build/art "$OUT/olmec.fth"
+node ../compiler/gen-pick.js "$OUT/lists.fth" "$OUT/olmec-lists.fth" BURIED
+node ../compiler/gen-pick.js forth/gen-areas.fth "$OUT/olmec-start.fth" --constants '^[0-9A-F]+ CONSTANT ' CHANCE SEEDED PUTAT PUT
+node ../compiler/gen-areas-bank.js --pad "$OUT" ice-life PHASE-LIFE "$OUT/olmec-pad.fth"
+echo ": MAIN HOME PAD PHASE-38 ;" > "$OUT/olmec-main.fth"
+BANKS="" FILES="$OUT/olmec-pad.fth $OUT/olmec.fth $OUT/olmec-lists.fth $OUT/head.fth $OUT/rolls.fth $OUT/olmec-start.fth forth/gen-olmec.fth"
+for f in $FILES; do BANKS="$BANKS --bank $f"; done
+node tools/cross.js --release $BANKS vm/6502.hex "$OUT/vm.bin" "$OUT/olmec.img" forth/core.fth $FILES "$OUT/olmec-main.fth"
 node ../compiler/gen-areas-bank.js "$OUT" 32:way:PHASE-WAY 33:jungle-fill:PHASE-FILL 34:plan:PHASE-PLAN 37:jungle-life:PHASE-LIFE \
-  35:ice-fill:PHASE-FILL 38:ice-life:PHASE-LIFE
+  35:ice-fill:PHASE-FILL 38:ice-life:PHASE-LIFE 38+:olmec:PHASE-38 36:temple-fill:PHASE-FILL 39:temple-life:PHASE-LIFE
 node tools/cross.js --release vm/6502.hex "$OUT/vm.bin" "$OUT/gen-areas.img" forth/core.fth forth/gen-areas-demo.fth
 node tools/nes.js --prg 1024 --ram 32 "$OUT/gen-areas.nes" "$OUT/vm.bin" "$OUT/gen-areas.img" chr/font.chr "$OUT/gen-areas-data.bin"
 # the same with the engine's interrupt and the music on, for player/test/gen-areas-sound.js

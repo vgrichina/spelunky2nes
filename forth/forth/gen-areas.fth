@@ -38,7 +38,7 @@ HEX
 6FD4 CONSTANT RLIM
 6FD5 CONSTANT ELAST
 6FD6 CONSTANT EX
-67FC CONSTANT PHASEN   \ these two and PHASES outlive the last phase
+7EED CONSTANT PHASEN   \ this one and PHASES outlive the last phase, of Olmec too
 67FD CONSTANT BANKNOW
 6FD9 CONSTANT BOTTOM   \ the last row
 6FDA CONSTANT WASBLK
@@ -202,7 +202,6 @@ CODE WAYS \ which banks an area needs after this one: plan of a room, its cells,
   .byte $A2 $A1 $A5
   .byte $A2 $A3 $A6
   .byte $A2 $A4 $A7
-  .byte $A2 $A4 $A7
 END-CODE
 CODE DOOR \ the game comes in here: LEVEL HEAD is filled in, bank 32 is at C000 and in 06CE. X stays
   ldy #WAYS-STUBCODE-1
@@ -216,15 +215,13 @@ l: lda STUBCODE,y
   iny
   sty PHASES+4
   lda HLEVEL         \ 5-8, 9-12, 13-15, 16
+  cmp #16
+  beq olmec
   sec
   sbc #5
   lsr a
   lsr a
-  ldy HLEVEL
-  cpy #16
-  bne a1
-  lda #3
-a1: sta T
+  sta T
   asl a
   adc T
   tay
@@ -234,6 +231,13 @@ a1: sta T
   sta PHASES+2
   lda WAYS+2,y
   sta PHASES+3
+  jmp STUB
+olmec: lda #$A6    \ gen-olmec.fth, and the way between its two parts
+  sta PHASES
+  sta PHASES+2
+  lda #$A0
+  sta PHASES+1
+  sty PHASES+3
   jmp STUB
 END-CODE
 
@@ -438,8 +442,7 @@ next: inx
 skip: inc RBLK
   bne block
 END-CODE
-CODE EACHTEMPLE \ as EACH with class 0, but only blocks of the list that have temple walls
-  lda #2
+CODE EACHSOME \ as EACH with class 0, but only blocks of the list that have the mark A
   sta WMASK
   lda #0
   jmp EACH+7
@@ -1133,6 +1136,8 @@ go: ldy #3
   ldy #SELF
   lda (KB),y
   tay
+  cpy #Q_rubyB
+  beq drop
   lda DRY,y
   cmp #K_border
   beq drop
@@ -1186,8 +1191,13 @@ wet: lda WET,x
   sta (LB),y
   dex
   bne next
-  lda #K_waterTop
-  sta (KB),y
+  lda (MB),y
+  and #SPURT
+  beq calm
+  lda #K_lavaSpurt
+  bne wave
+calm: lda #K_waterTop
+wave: sta (KB),y
   bne next
 END-CODE
 CODE SHARED \ what else is in a cell goes to the end of the list: hiddenCell. After KINDS
@@ -1368,7 +1378,12 @@ hide: ldy TL
   beq a4
   lda #K_water
   bne a3
-a4: lda #K_waterTop
+a4: lda (MB),y
+  and #SPURT
+  beq a5
+  lda #K_lavaSpurt
+  bne a3
+a5: lda #K_waterTop
 a3: sta EXTRA
   ldy #SELF
   cmp (KB),y

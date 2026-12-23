@@ -142,23 +142,6 @@ CODE DARK!
   ldx SAVEX
   rts
 END-CODE
-CODE GIANT ( type -- ) \ a creature of 2x2 cells
-  ldy #RIGHT
-  jsr one
-  ldy #BLW+1
-  jsr one
-  dey
-  jsr one
-  lda 0,x
-  inx
-  inx
-  ldy #SELF
-  jmp BEAST
-one: lda (MB),y
-  ora #8
-  sta (MB),y
-  rts
-END-CODE
 CODE YETI
   ldy #SELF
   lda #T_yeti
@@ -243,7 +226,7 @@ END-CODE
   COL C@ CC C!  ROW C@ CR C!  FURNITURE
   DUP C_l_ = IF DAMSEL C@ IF T_lampRed ELSE T_lamp THEN 0 THING! THEN
   DUP C_u_ = IF T_dice 1 6 RAND THING! THEN
-  DUP C_I = IF 1 0 AT-CELL T_goldIdol 0 THING! IDOLMARKS THEN
+  DUP C_I = IF 1 0 AT-CELL T_goldIdol 0 THING! 0 IDOLMARKS THEN
   DUP C_x_ = IF SACRIFICE THEN
   DUP C_front3 = IF L_sAlienFront3 Q_ship SOLID! THEN
   DUP C_E = IF O_G453 ODDS? IF P_SHIPB ELSE P_SHIPA THEN PICTURE THEN

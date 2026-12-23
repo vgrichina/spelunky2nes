@@ -41,7 +41,7 @@ function run(job) {                                              // job: { seed,
 let levels = 0, inside = 0, between = 0, notes = 0;
 const bad = [], quiet = new Map();
 for (let i = 0; i < RUNS; i++) for (const level of LEVELS) {
-  const seed = Math.imul(i + 7001, 0x9E3779B1) >>> 0, state = stateFor(i * 4 + level), song = songs[(i + level) % songs.length] ;
+  const seed = Math.imul(i + 7001, 0x9E3779B1) >>> 0, state = stateFor(i * (level === 16 ? 1 : 4) + level, level), song = songs[(i + level) % songs.length] ;
   if (!quiet.has(song)) quiet.set(song, run({ song }));
   const alone = quiet.get(song), r = run({ seed, level, state, song }), g = generate(seed, level, state);
   const at = r.writes.findIndex((w, k) => w !== alone.writes[k]);

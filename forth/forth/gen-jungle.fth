@@ -3,123 +3,6 @@
 \ Q_lush, Q_lushB (nothing breaks it), Q_lushS (of a shop), Q_temple, Q_templeB, Q_tree: 80-85.
 HEX
 \ --- bank 33: rooms, scrRoomGen2 and scrRoomGenMarket. The plan of each is made in bank 34, gen-plan.fth ---
-CODE LEAVES \ here. Held from the left if a tree or other leaves are there
-  ldy #LEFT
-  lda (KB),y
-  cmp #Q_tree
-  beq held
-  cmp #Q_leaves
-  beq held
-  cmp #Q_leavesRight
-  beq held
-  lda (MB),y
-  and #2
-  beq free
-  dec COL            \ behind something else?
-  lda #Q_leaves
-  ldy #0
-  jsr SEEK
-  bcs a1
-  lda #Q_leavesRight
-  ldy #0
-  jsr SEEK
-a1: inc COL
-  bcs held
-free: ldx #L_sLeaves
-  lda CEM
-  beq a2
-  ldx #L_sLeavesDead
-a2: lda #Q_leaves
-  jmp SOFTPUT
-held: ldx #L_sLeavesRight
-  lda CEM
-  beq a3
-  ldx #L_sLeavesDeadR
-a3: lda #Q_leavesRight
-  jmp SOFTPUT
-END-CODE
-CODE TREE
-  lda COL
-  sta CC
-  lda ROW
-  sta CR
-  lda #0
-  sta TRIES          \ how many trunks more
-  sta TK
-  sta PX             \ a branch right, left of the last one?
-  sta PY
-  lda #Q_tree
-  ldx #L_sTreeTrunk
-  jsr SOLIDPUT
-l: lda TRIES
-  cmp #5
-  bcs end
-  adc #1
-  jsr ROLLN
-  cmp #TRUNK
-  bcs end
-  ldy #ABV2
-  lda (KB),y
-  dey
-  ora (KB),y
-  ldy #ABV2+1
-  ora (KB),y
-  bmi end
-  jsr UP
-  lda #Q_tree
-  ldx #L_sTreeTrunk
-  jsr SOLIDPUT
-  lda TRIES
-  cmp #4
-  bcs next
-  ldy #O_right
-  jsr CHANCE
-  bcs a1
-  lda PX
-  bne a1
-  inc COL
-  jsr branch
-  dec COL
-  jsr AIM
-  lda #1
-  bne a2
-a1: lda #0
-a2: sta PX
-  ldy #O_left
-  jsr CHANCE
-  bcs a3
-  lda PY
-  bne a3
-  dec COL
-  jsr branch
-  inc COL
-  jsr AIM
-  lda #1
-  bne a4
-a3: lda #0
-a4: sta PY
-next: inc TRIES
-  bne l
-end: dec COL
-  jsr AIM
-  jsr LEAVES
-  inc COL
-  inc COL
-  jsr AIM
-  jsr LEAVES
-  lda CC
-  sta COL
-  lda CR
-  sta ROW
-  jmp AIM
-branch: jsr AIM
-  ldx #L_sTreeBranchRight
-  lda CEM
-  beq b1
-  ldx #L_sTreeBranchDeadR
-b1: lda #Q_treeBranch
-  jmp SOFTPUT
-END-CODE
 CODE FILL ( -- code ) \ on to the next cell that has something rare, FF at the end
   stx SAVEX
 next: jsr NEXTCELL
@@ -201,7 +84,7 @@ either: ldy #SELF
 temple: ldy #SELF
   lda (KB),y
   bmi next
-stone: ldy WBLK       \ for EACHTEMPLE
+stone: ldy WBLK       \ for EACHSOME
   lda MASKS,y
   ora #2
   sta MASKS,y
@@ -272,70 +155,10 @@ END-CODE
   DUP C_A = IF T_ankh 1 THING! THEN
   DUP C_J = IF JAWS THEN
   DUP C_p_ = IF J492A J492Z RAND DROP T_fakeBones 0 THING! THEN
-  DUP C_I = IF 1 0 AT-CELL T_goldIdol 0 THING! IDOLMARKS THEN
-  DUP C_C = IF 1 0 AT-CELL T_crystalSkull 0 THING! IDOLMARKS THEN
+  DUP C_I = IF 1 0 AT-CELL T_goldIdol 0 THING! 0 IDOLMARKS THEN
+  DUP C_C = IF 1 0 AT-CELL T_crystalSkull 0 THING! 0 IDOLMARKS THEN
   C_x_ = IF SACRIFICE THEN
   0 0 AT-CELL ;
-CODE PRUNE \ a branch right below leaves falls off before one sees it: scrSetupWalls, but nothing asks for branches till then
-  ldy #ABV
-  lda (KB),y
-  cmp #Q_leaves
-  beq off
-  cmp #Q_leavesRight
-  beq off
-  lda (MB),y
-  and #2
-  beq out
-  dec ROW
-  lda #Q_leaves
-  ldy #0
-  jsr SEEK
-  bcs a1
-  lda #Q_leavesRight
-  ldy #0
-  jsr SEEK
-a1: inc ROW
-  bcs off
-out: rts
-off: lda CEM
-  bne a2
-  inc BROKEN
-a2: ldy #SELF
-  lda (KB),y
-  cmp #Q_treeBranch
-  bne end
-  lda (MB),y
-  bmi water
-  lda #0
-  sta (KB),y
-  lda ROW
-  and #3
-  asl a
-  asl a
-  sta T
-  lda COL
-  and #3
-  ora T
-  tay
-  lda CAVE,y
-  ldy #SELF
-  sta (LB),y
-end: jmp GONE
-water: lda #Q_water
-  sta (KB),y
-  bne end
-END-CODE
-CODE PRUNE-ALL
-  stx SAVEX
-  lda #<PRUNE
-  sta VEC
-  lda #>PRUNE
-  sta VEC+1
-  lda #Q_treeBranch
-  jsr EACH
-  ldx SAVEX
-  rts
-END-CODE
 : PHASE-FILL
   OPENROOM BEGIN FILL DUP FF = 0 = WHILE RARE REPEAT DROP
   LASTROOM? IF PRUNE-ALL ELSE ANOTHER THEN ;
@@ -379,23 +202,6 @@ made: sec            \ which odds of bones
   ora #4
 a1: sta BOFF
   rts
-END-CODE
-CODE SEAM? \ carry set in the columns where two rooms meet
-  lda COL
-  cmp #10
-  beq yes
-  cmp #11
-  beq yes
-  cmp #20
-  beq yes
-  cmp #21
-  beq yes
-  cmp #30
-  beq yes
-  cmp #31
-  beq yes
-  clc
-yes: rts
 END-CODE
 CODE GRAVE
   ldy #SELF
@@ -454,93 +260,6 @@ poor: lda SK
 put: inc ROW
   jmp PUT
 out: rts
-END-CODE
-CODE TREASURES \ scrTreasureGen for the solid here
-  ldy #SELF
-  lda (MB),y
-  lsr a
-  bcs out
-  ldy #ABV
-  lda (KB),y
-  bmi out
-  beq free
-  cmp #Q_spikes
-  beq out
-  cmp #Q_exit+1
-  bcc out
-free: ldy #IN100
-  jsr CHANCE
-  lda #T_rock
-  bcc put
-  ldy #IN40
-  jsr CHANCE
-  lda #T_jar
-  bcc put
-  ldy #ABVL
-  lda (KB),y
-  sta T2
-  ldy #ABVR
-  and (KB),y
-  bmi both
-  lda (KB),y
-  ora T2
-  bpl open
-  jsr UP2
-  bpl open
-alcove: ldy #IN5
-  jsr CHANCE
-  bcc web
-  ldx #IN_ALCOVE
-  jmp CHAIN
-both: jsr UP2
-  bmi alcove
-  ldy #IN10
-  jsr CHANCE
-  bcc web
-  ldx #IN_TUNNEL
-  jmp CHAIN
-open: ldx #IN_OPEN
-  jmp CHAIN
-web: jmp WEBUP
-put: jmp PUTABOVE
-out: rts
-END-CODE
-CODE SPEARS \ the block becomes a spear trap, two cells high
-  lda #0
-  jsr ENTRY
-  ldy #SELF
-  lda #Q_spearBottom
-  sta (KB),y
-  lda #L_sSpearTrap2
-  sta (LB),y
-  jsr UP
-  ldy #SELF
-  lda (KB),y
-  pha
-  ldx #L_sSpearTrap1
-  lda DARK
-  beq a1
-  ldx #L_sSpearTrapLit
-a1: lda #Q_spearTop
-  jsr SOLIDPUT
-  jsr GONE           \ the block
-  pla
-  cmp #Q_spikes
-  bne a2
-  ldy #1             \ J7: spikes on it go
-  jsr SEEK
-a2: lda SK
-  cmp #Q_grave
-  bne a3
-  ldy #12            \ a grave falls to rubble
-l: tya
-  pha
-  jsr ROLL
-  pla
-  tay
-  dey
-  bne l
-a3: jmp DOWN
 END-CODE
 CODE DENIZENS \ all that one solid can bring
   ldy #O_E210
@@ -861,143 +580,6 @@ a2: ldx SAVEX
 END-CODE
 
 \ --- the same bank: scrSetupWalls and the end ---
-CODE LUSHWALL \ and the tops of trees
-  ldy #SELF
-  lda (KB),y
-  cmp #Q_temple
-  bcs notlush
-  lda #0
-  sta T2             \ is one above?
-  lda ROW
-  beq above
-  ldy #ABV
-  lda (KB),y
-  bpl bare
-  cmp #Q_temple
-  bcc above
-bare: inc T2
-  lda #L_sLushUp
-  ldy #SELF
-  sta (LB),y
-  ldy #O_W87
-  jsr CHANCE
-  ldx #2
-  bcc a1
-  ldy #O_W88
-  jsr CHANCE
-  ldx #0
-  bcc a1
-  inx
-a1: lda COVER_LUSH,x
-  ldy #ABV
-  jsr COVERUP
-above: lda ROW
-  cmp BOTTOM
-  bcs out
-  ldy #BLW
-  lda (KB),y
-  bpl open
-  cmp #Q_temple
-  bcc out
-open: ldx #L_sLushDown
-  lda T2
-  beq a2
-  ldx #L_sLushUp2
-a2: txa
-  ldy #SELF
-  sta (LB),y
-  ldy #BLW
-  lda (KB),y
-  bmi out
-  ldy #O_W100
-  jsr CHANCE
-  ldx #3
-  bcc a3
-  ldy #O_W101
-  jsr CHANCE
-  bcs out
-  inx
-a3: lda COVER_LUSH,x
-  ldy #BLW
-  jmp COVERUP
-notlush: cmp #Q_tree
-  bne out
-  ldy #ABV
-  lda (KB),y
-  cmp #Q_tree
-  beq out
-  lda #L_sTreeTop
-  ldy CEM
-  beq a4
-  lda #L_sTreeTopDead
-a4: ldy #SELF
-  sta (LB),y
-out: rts
-END-CODE
-CODE STONE? \ A = number: carry set if oTemple
-  cmp #Q_temple
-  beq yes
-  cmp #Q_templeB
-  beq yes
-  clc
-yes: rts
-END-CODE
-CODE TEMPLEWALL
-  ldy #SELF
-  lda (KB),y
-  jsr STONE?
-  bcc out
-  lda #0
-  sta T2
-  lda ROW
-  cmp BOTTOM
-  bcs a2
-  ldy #BLW
-  lda (KB),y
-  jsr STONE?
-  bcs a2
-  inc T2             \ 1: none below
-a2: ldy ROW
-  beq above
-  ldy #ABV
-  lda (KB),y
-  jsr STONE?
-  bcs above
-  ldy #O_W250
-  jsr CHANCE
-  ldx #0
-  bcc plant
-  ldy #O_W251
-  jsr CHANCE
-  bcs noplant
-  inx
-plant: lda COVER_TEMPLE,x
-  ldy #ABV
-  jsr COVERUP
-noplant: ldy #RIGHT
-  lda (KB),y
-  jsr STONE?
-  bcs a3
-  lda #2
-  ora T2
-  sta T2
-a3: ldy #LEFT
-  lda (KB),y
-  jsr STONE?
-  bcs a4
-  lda #4
-  ora T2
-  sta T2
-a4: ldy T2
-  lda TEMPLE_UP,y
-  bne set
-above: lda T2
-  beq out
-  lda #L_sTempleDown
-set: ldy #SELF
-  sta (LB),y
-out: rts
-END-CODE
 CODE SHADE \ A = which look of water, at offset Y
   asl a
   asl a
@@ -1104,23 +686,6 @@ set: ldy #SELF
   sta (LB),y
 out: rts
 END-CODE
-CODE BRANCHLOOK
-  ldy #SELF
-  lda (KB),y
-  cmp #Q_treeBranch
-  bne out
-  ldy #RIGHT
-  lda (KB),y
-  cmp #Q_tree
-  bne out
-  lda #L_sTreeBranchLeft
-  ldy CEM
-  beq a1
-  lda #L_sTreeBranchDeadL
-a1: ldy #SELF
-  sta (LB),y
-out: rts
-END-CODE
 CODE WALLS
   stx SAVEX
   lda #<LUSHWALL
@@ -1135,7 +700,8 @@ CODE WALLS
   sta VEC
   lda #>TEMPLEWALL
   sta VEC+1
-  jsr EACHTEMPLE
+  lda #2             \ those that have temple walls
+  jsr EACHSOME
 a1: lda WATERS
   beq a2
   lda #<WATERLOOK
@@ -1156,15 +722,8 @@ a2: lda #<VINELOOK
   sta VEC+1
   lda #Q_treeBranch
   jsr EACH
-  lda BROKEN         \ bits of the branches fly off: 4 rolls each
-  asl a
-  asl a
-  beq a3
-  tax
-l: jsr ROLL
-  dex
-  bne l
-a3: jsr TOPROWS
+  jsr TWIGS
+  jsr TOPROWS
   ldx SAVEX
   rts
 END-CODE
