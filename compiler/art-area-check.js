@@ -18,6 +18,24 @@ function check(root,out,name){
   }}
   for(let bank=0;bank<chr.length/4096;bank++)assert(chr.subarray(bank*4096+255*16,(bank+1)*4096).every(v=>v===0));
   for(const id of Object.values(JSON.parse(file('looks.json'))))assert(bg.looks[id]);
+  if(name!=='jungle'){
+    const palette=name==='ice'?0:3;
+    for(let y=0;y<2;y++)for(let x=0;x<4;x++){
+      const key=`bgExtras_${x}_${y}`,l=bg.looks[bg.names[key]];
+      assert(l,key+' absent');assert.equal(l.pal,palette);assert(l.p.some(v=>v===1),key+' lost its backdrop detail');assert(l.p.every(v=>v<=1),key+' too bright');
+    }
+  }
+  if(name==='temple'){
+    assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,3);
+    for(let x=0;x<5;x++)assert(bg.looks[bg.names[`bgCaveTop2_${x}_0`]],'Missing temple jungle ledge '+x);
+  }
+  if(name==='ice'){
+    assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,6);
+    const fade=bg.looks[bg.names.sBlackFadeUp],black=bg.looks[bg.names.sBlack];
+    assert.equal(fade.pal,0);assert.equal(black.pal,0);
+    assert(fade.p.subarray(0,128).some(v=>v===1));assert(fade.p.subarray(240).every(v=>v===0));
+    assert(black.p.every(v=>v===0));assert(black.original.data.every((v,i)=>v===(i%4===3?255:0)));
+  }
   const suffix=i=>i?'-'+i:'',win=n=>file('window/'+n),layout=JSON.parse(win('sprite-window-layout.json')),physical=Buffer.concat(Array.from({length:layout.chunkCount},(_,i)=>win('schr'+suffix(i)+'.bin'))),alts=JSON.parse(win('frame-alternates.json'));
   const pages=sp.pages.map((p,i)=>{const s=suffix(i);return {legacy:file('frames'+s+'.bin'),chr:file('schr'+s+'.bin'),anim:file('anims'+s+'.bin'),win:win('frames'+s+'.bin'),banks:win('frame-banks'+s+'.bin'),slots:win('frame-slots'+s+'.bin'),masks:win('frame-masks'+s+'.bin')};});
   assert.deepEqual(physical.subarray(0,window.bytes.length),window.bytes);

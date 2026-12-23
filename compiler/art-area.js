@@ -22,17 +22,25 @@ const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
 const terrainName=/^s(?:Lush|Dark|Ice|Temple|GTemple|GoldBlock)/;
 
 function areaBackground(src,base,area){
-  const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],accents={},looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={};
-  function add(name,original,pal,p){
+  const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],accents={},looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={},reclaimed=[],excluded=[];
+  function add(name,original,pal,p,options={}){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
-    const key=pal+':'+p.toString('hex');let id=byPixels.get(key);
+    const key=pal+':'+p.toString('hex')+(options.distinct?':'+name:'');let id=byPixels.get(key);
     if(id===undefined){
-      if(looks.length===256)throw Error('Area LOOK table full at '+name);
-      id=looks.length;byPixels.set(key,id);const {bank,ids}=banks.add(p);
+      id=options.reclaim&&reclaimed.length?reclaimed.shift():looks.length;
+      if(id>=256)throw Error('Area LOOK table full at '+name);
+      byPixels.set(key,id);const {bank,ids}=banks.add(p);
       ids.forEach((t,i)=>bins[i*256+id]=t);bins[1024+id]=pal<<6|bank;
-      looks.push({id,name,original,p,pal,bank,ids,rendered:render(p,16,16,palettes[pal])});
+      looks[id]={id,name,original,p,pal,bank,ids,rendered:render(p,16,16,palettes[pal])};
     }
     names[name]=id;review.push({name,original,id});return id;
+  }
+  // Unplaced art can give up its LOOK slot without shifting any live ID.
+  function reserveUnplaced(name){
+    if(!area.reclaimLooks?.includes(name))return false;
+    const slot=looks.length;reclaimed.push(slot);looks.push(null);
+    excluded.push({name,formerLook:slot,reason:'Unused static look: no GML or generator placement references'});
+    return true;
   }
   // Keep the precise indices of the common brown/gold, grey and accent art.
   // The first palette serves the local terrain; ordinary brown LOOKs move
@@ -41,6 +49,7 @@ function areaBackground(src,base,area){
     if(l.name==='blank'){add(l.name,l.original,0,l.p);continue;}
     if(l.name.startsWith('bg')&&!(l.name.startsWith('bgCave_')&&area.number<3)&&!area.backgrounds.some(n=>l.name.startsWith(n+'_')))continue;
     if(/Tile(?:_\d+)?$/.test(l.name))continue;
+    if(reserveUnplaced(l.name))continue;
     const pal=l.pal===0&&area.ramp.join(',')!==BG[0].join(',')?1:l.pal;
     add(l.name,l.original,pal,l.p);
   }
@@ -98,6 +107,7 @@ function areaBackground(src,base,area){
     if(name==='sTempleFake'){names[name]=names.sTemple;continue;}
     const m=src.sprites.get(name);if(!m)throw Error('Unknown area tile '+name);
     if(names[name]!==undefined)continue;
+    if(reserveUnplaced(name))continue;
     let frames=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
     // Water top is a still source image. Shift the existing strip horizontally
     // for an optional low-cost animation; the original static frame is first.
@@ -121,8 +131,39 @@ function areaBackground(src,base,area){
     const grids=grid(name,frames,preferred,map);
     if(frames.length>1)timings[name]={rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,source:name==='sLavaTop'?'oLava.gml:8':name==='sWaterTop'?'static source plus horizontal strip phase, optional estimate':'representative rate, verify against object state',estimated:name!=='sLavaTop',format:'Frame index into look-parts.json; first frame uses LOOK IDs, later frames use form IDs in look-forms.bin.',steps:stepsFor(frames.length,{rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,loop:true})};
   }
+  // scrInitLevel 237–239 falls back to the ordinary extras in the later
+  // areas too. Append them after the existing LOOKs to preserve the ABI;
+  // ice uses its six reclaimed editor slots before extending the table.
+  if(area.number>=2){
+    const pal=area.number===2?0:3,extras=src.background('bgExtras'),ids=[];
+    const calm={'000000':0,'070c10':0,'10171f':0,'151e28':1,'1b2634':1};
+    for(let y=0;y<extras.h/16;y++)for(let x=0;x<extras.w/16;x++){
+      const cell=crop(extras,x*16,y*16,16,16),name=`bgExtras_${x}_${y}`;
+      ids.push(add(name,cell,pal,quantize(cell,palettes[pal],false,calm),{reclaim:true}));
+    }
+    names.bgExtras=ids[0];parts.bgExtras=[{cols:4,rows:2,looks:ids}];
+    // Temple room generation can use the jungle's grassy ledges as well.
+    if(area.number===3){
+      const top=src.background('bgCaveTop2'),ids=[];
+      for(let x=0;x<top.w/16;x++){
+        const cell=crop(top,x*16,0,16,16);
+        ids.push(add(`bgCaveTop2_${x}_0`,cell,0,undefined,{reclaim:true}));
+      }
+      names.bgCaveTop2=ids[0];parts.bgCaveTop2=[{cols:ids.length,rows:1,looks:ids}];
+    }
+    if(area.number===2){
+      // The source fade is an alpha mask over the cave picture. Bake one
+      // quiet ice backdrop cell underneath it; the opaque bottom is black.
+      const fade=crop(src.background('bgCave'),0,0,16,16);
+      blit(fade,src.sprite('sBlackFadeUp'),0,0);
+      const fadeId=add('sBlackFadeUp',fade,0,quantize(fade,palettes[0],false,calm),{reclaim:true});
+      const black=src.sprite('sBlack'),blackId=add('sBlack',black,0,Buffer.alloc(256),{reclaim:true,distinct:true});
+      parts.sBlackFadeUp=[{cols:1,rows:1,looks:[fadeId]}];parts.sBlack=[{cols:1,rows:1,looks:[blackId]}];
+    }
+    if(reclaimed.length)throw Error('Unused reserved LOOKs in '+area.terrain);
+  }
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
-  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,accents,excluded:[]};
+  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,accents,excluded};
 }
 
 function readSpriteRates(src,names){
@@ -321,6 +362,37 @@ function roomReviews(src,bg,sp,rest,areaName,out){
       save(name+'-room',scene.original,scene.nes,`${name} · seed ${seed}, level 6`);
     }return html;
   }
+  if((areaName==='ice'||areaName==='temple')&&fs.existsSync(genPath)){
+    const {createGenerator,loadData}=require('../reference/gen'),gen=createGenerator(loadData(src.root,bg.names)),found={};
+    const level=areaName==='ice'?10:14,need=areaName==='ice'?4:3;
+    for(let seed=1;seed<=1000&&Object.keys(found).length<need;seed++){
+      const g=gen(seed,level,{noDarkLevel:true,madeMoai:true});
+      if(g.missingLooks.length)throw Error('Missing '+areaName+' LOOKs: '+g.missingLooks.join(', '));
+      if(areaName==='ice'){
+        if(!g.flags.alienCraft&&!g.flags.yetiLair&&!found.ice)found.ice={g,seed};
+        if(g.flags.alienCraft&&!found['alien-ship'])found['alien-ship']={g,seed,target:g.objects.find(o=>o.o==='oAlienShip')};
+        if(g.flags.yetiLair&&!found['yeti-lair'])found['yeti-lair']={g,seed,target:g.objects.find(o=>o.o==='oYetiKing')};
+        const thin=g.objects.find(o=>o.o==='oThinIce');if(thin&&!found['thin-ice'])found['thin-ice']={g,seed,target:thin};
+      }else{
+        if(!g.flags.sacrificePit&&!found.temple)found.temple={g,seed};
+        if(g.flags.sacrificePit&&!found['sacrifice-pit'])found['sacrifice-pit']={g,seed,target:g.objects.find(o=>o.o==='oSacAltarLeft')};
+        if(!found['city-of-gold']){
+          const gold=gen(seed,level,{cityOfGold:true,noDarkLevel:true});
+          if(gold.missingLooks.length)throw Error('Missing City of Gold LOOKs: '+gold.missingLooks.join(', '));
+          const head=gold.tiles.find(t=>t.bg==='bgLadyXoc');
+          if(gold.flags.cityOfGold&&head)found['city-of-gold']={g:gold,seed,target:{x:head.x+32,y:head.y+32}};
+        }
+      }
+    }
+    const names=areaName==='ice'?['ice','thin-ice','alien-ship','yeti-lair']:['temple','sacrifice-pit','city-of-gold'];
+    for(const name of names){
+      const {g,seed,target}=found[name]??{};if(!g)throw Error('No generated room for '+name);
+      const hero=target?{x:target.x+8,y:target.y-8}:{x:g.start.col*16+8,y:g.start.row*16+8};
+      const scene=generatedScene(src,bg,sp,rest,g,hero);
+      save(name+'-room',scene.original,scene.nes,`${name} · seed ${seed}, level ${level}`);
+    }
+    return html;
+  }
   // The later-area generator may still be in progress. Preview source room
   // template cells with deterministic solid/empty decisions, not a live level.
   const script=areaName==='ice'?'scrRoomGen3':areaName==='temple'?'scrRoomGen4':'scrRoomGen5',readTemplates=n=>[...fs.readFileSync(path.join(src.root,'scripts',n+'.gml'),'utf8').matchAll(/strTemp\s*=\s*"([A-Za-z0-9.+$!?:;]{80})"/g)].map(m=>m[1]),templates=readTemplates(script);
@@ -378,6 +450,15 @@ function reviewArea(src,bg,sp,rest,areaName,out,boss){
   }
   html+='</section><script>(()=>{const animations='+JSON.stringify(animations)+';let tick=0;setInterval(()=>{tick++;for(const a of animations){let t=tick%a.steps.reduce((n,s)=>n+s[1],0),i=0;while(t>=a.steps[i][1])t-=a.steps[i++][1];const f=a.frames[a.steps[i][0]];document.getElementById(a.id+"-source").src=f[0];document.getElementById(a.id+"-nes").src=f[1];}},1000/60);})();</script>';
   if(Object.keys(bg.accents).length){const im=src.background('bgLadyXoc'),comparison=image(im.w*3,im.h);blit(comparison,im,0,0);for(let y=0;y<im.h/16;y++)for(let x=0;x<im.w/16;x++){const l=bg.looks[bg.names[`bgLadyXoc_${x}_${y}`]];blit(comparison,l.rendered,im.w+x*16,y*16);blit(comparison,bg.accents[l.id]?.preview??l.rendered,im.w*2+x*16,y*16);}write(out,'gold-head-accent-review.png',encodePng(scale(comparison,3)));html+=`<h3>Gold head accent tiles</h3><p>Source, ordinary LOOK, optional per-tile ExRAM mapping requiring renderer support.</p>${tag(comparison,3)}`;json(out,'look-accent-tiles.json',Object.fromEntries(Object.entries(bg.accents).map(([id,a])=>[id,{tiles:a.tiles,exram:a.exram}])));}
+  if(areaName==='ice'){
+    const extras=image(128,64),back=src.background('bgCave');
+    for(let y=0;y<4;y++)for(let x=0;x<4;x++){
+      const l=y<2?bg.looks[bg.names[`bgExtras_${x}_${y}`]]:bg.looks[bg.names[y===2?'sBlackFadeUp':'sBlack']];
+      blit(extras,crop(back,x*16,y*16,16,16),x*16,y*16);blit(extras,l.original,x*16,y*16);blit(extras,l.rendered,64+x*16,y*16);
+    }
+    write(out,'extras-review.png',encodePng(scale(extras,4)));
+    html+='<h3>Common background details and lower fade</h3><p>Source left, NES right.</p>'+tag(extras,4);
+  }
   const representative={jungle:['sFrogLeft','sFireFrogLeft','sMonkeyLeft','sManTrapLeft','sZombieLeft','sVampireLeft','sPiranhaLeft','sJawsLeft','sTikiTorch','sCrystalSkull','sAnkh','sDeadFishLeft'],ice:['sYetiLeft','sYetiKingLeft','sUFO','sAlien','sAlienBoss','sLaser','sPsychicWave','sCrown','sFrozenCaveman','sBarrierEmitter','sSpringTrapSprung','sUFOCrash','sArrowLeft','sSkull','sRock','sBomb'],temple:['sHawkLeft','sTombLordLeft','sMagmaManLeft','sSceptreRight','sDeathMask','sVolcanoFlame','sMagma','sFlyLeft','sLavaDrip','sSpearsRight','sHawkThrowL','sTombLordAttackL'],olmec:['sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sCavemanWorshipR','sCaveManWorshipL','sMagmaManLeft','sLavaDrip','sSpearsRight']};
   const map=new Map(sp.animations.map(a=>[a.name,a])),top=bg.looks[bg.names[areas[areaName].terrain]],names=representative[areaName].map(n=>map.get(n)).filter(a=>a&&a.frames[0].original.w<=32&&a.frames[0].original.h<=32),sheet=image(128*2,Math.max(128,Math.ceil(names.length/4)*32+32));
   for(let y=0;y<sheet.h;y+=16)for(let x=0;x<128;x+=16){const l=y>=sheet.h-32?top:bg.looks[bg.names[`bgCave_${x/16%4}_${y/16%4}`]];blit(sheet,l.original,x,y);blit(sheet,l.rendered,128+x,y);}
@@ -409,7 +490,7 @@ function buildArea(root,out,name){
   const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(sp,stream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
   const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0,used=bg.chr.length+4096+bossBytes+spriteBytes+jungleHudBytes;
   json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,bossBytes,bossPhysicalBase4K:boss?physicalBase+bg.chr.length/4096+1:null,omittedCommon:Object.keys(baseSP.meta).filter(n=>!sp.meta[n]),spriteBytes,...(jungleHudBytes?{localHudBytes:jungleHudBytes}:{}),usedBytes:used,areaBudget:24*4096,prgFrameBankStart:[0,64,97,105,113][area.number],prgFrameBankCount:8,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:area.number===1?55:chrHigh*64+63,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, optional boss/olmec.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. '+(jungleHudBytes?'Place hud.bin at bank 55 for the additional item icons, leaving the mine HUD intact. ':'HUD uses the last 4KB bank in later regions as agreed in PLAN.md. ')+'All frame pages are local to the area, including the hero pages.'});
-  json(out,'area-inventory.json',{area:name,sourceScripts:area.scripts.map(n=>'scripts/'+n+'.gml'),lookNames:Object.keys(bg.names).length,looks:bg.looks.length,newAnimations:sp.extra.map(a=>({name:a.name,frames:a.frames.length,palette:a.pal,maxPiecesPerLine:Math.max(...a.frames.map(f=>f.max))})),estimatedTiming:sp.extra.filter(a=>a.timing.some(t=>t.estimated)).map(a=>a.name),composites:Object.keys(sp.composites)});
+  json(out,'area-inventory.json',{area:name,sourceScripts:area.scripts.map(n=>'scripts/'+n+'.gml'),lookNames:Object.keys(bg.names).length,looks:bg.looks.length,...(bg.excluded.length?{excludedLooks:bg.excluded}:{}),newAnimations:sp.extra.map(a=>({name:a.name,frames:a.frames.length,palette:a.pal,maxPiecesPerLine:Math.max(...a.frames.map(f=>f.max))})),estimatedTiming:sp.extra.filter(a=>a.timing.some(t=>t.estimated)).map(a=>a.name),composites:Object.keys(sp.composites)});
   const html=reviewArea(src,bg,sp,rest,name,out,boss);if(boss){const extra=writeBoss(path.join(out,'boss'),boss);write(out,'area-fragment.html',html+extra);write(out,'art.html',page(html+extra));}
   console.log(`${name}: ${bg.looks.length} looks / ${bg.chr.length/4096} BG banks; ${sp.extra.length} new animations / ${sp.extra.reduce((n,a)=>n+a.frames.length,0)} frames; ${window.layout.bankCount} 1KB sprite banks; ${used/1024} KB of 96 KB allowance; ${sp.pages.length-baseSP.pages.length} additional frame pages`);
   return {src,bg,sp,stream,h,lighting,rest,window,used,boss};

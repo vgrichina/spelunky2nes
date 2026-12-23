@@ -67,7 +67,10 @@ function generatedScene(src,bg,sp,rest,level,hero,options={}){
   // single-cell look is used only if the cell is otherwise empty.
   const objectAt=new Map(level.objects.map(o=>[`${o.o}:${o.x}:${o.y}`,o]));
   for(let i=0;i<level.things.length&&level.things[i];i+=4){
-    const [type,col,row,extra]=level.things.subarray(i,i+4),t=things[type],x=col*16+t.dx,y=row*16+t.dy,o=objectAt.get(`${t.object}:${x}:${y}`);
+    const [type,col,row,extra]=level.things.subarray(i,i+4),t=things[type];
+    // The generator's synthetic hidden cell carries no drawable sprite.
+    if(t.name==='hiddenCell')continue;
+    const x=col*16+t.dx,y=row*16+t.dy,o=objectAt.get(`${t.object}:${x}:${y}`);
     let name=o?.sprite;
     if(!name||!src.sprites.has(name)){
       const text=fs.readFileSync(path.join(src.root,'objects',t.object+'.gml'),'utf8');name=/^\/\/ sprite (\S+)/.exec(text)?.[1];
