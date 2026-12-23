@@ -2,12 +2,13 @@
 // Songs: text (sounds/<name>.song) -> bytes for the NES player, and the same player here for listening and tests.
 //   node compiler/music.js build <sounds dir> <out dir> [wav dir]    every *.song -> <name>.bin, music.json, and WAVs
 //
-// The text. A step is a sixteenth. `#` followed by a space starts a comment.
+// The text. A step is a quarter of a beat, or what `beat` says. `#` followed by a space starts a comment.
 //   title Cave            credit ..             tempo 120 (beats a minute)      loop 0 (bar to go back to)
+//   beat 3                                      steps a beat, for songs in triplets. A bar has as many steps as its lines, up to 32
 //   voice pulse2 duty 50 loud 11                voices: mmc1 mmc2 tri pulse2; duty 12 25 50 75
 //   echo pulse2 mmc2 3 0.37 2                   repeats a voice in another one where that rests: steps later, strength, times
-//   bar 4                                       then a line for each voice that plays, 16 steps:
-//   pulse2  F#5  --  .  ..                      a note begins, goes on, silence; F#5:8 is as loud as 8
+//   bar 4                                       then a line for each voice that plays, 16 steps or other:
+//   pulse2  F#5  --  .  ..                      a note begins, goes on, silence; F#5:8 is as loud as 8, F#5~ dies away
 //   drums   K . . . S KS H ...                  K: kick, S: snare, s: soft snare, KS, Ks: both at once, H: hi-hat. S, s and H are noise, for which effects go first
 //   kick tri                                    before the bars: the kick is tri (a falling thump), noise, or both. With a snare it leaves the noise to it
 // The bytes: build/sound-work/SONG-FORMAT.md, sounds/FORMAT.md.
@@ -22,34 +23,35 @@ const DUTY = { 12: 0, 25: 1, 50: 2, 75: 3 };
 
 // ---- text -> what each voice does in each frame
 function parse(text, name = 'song') {
-  const song = { title: name, tempo: 120, loop: 0, level: 0, kick: 'tri', voices: {}, echoes: [], bars: [] }; let bar = null;
+  const song = { title: name, tempo: 120, beat: 4, pluck: 8, loop: 0, level: 0, kick: 'tri', voices: {}, echoes: [], bars: [] }; let bar = null;
   for (const [i, raw] of text.split(/\r?\n/).entries()) {
     const f = raw.replace(/(^|\s)#(\s.*|$)/, '').trim().split(/\s+/).filter(Boolean), bad = why => { throw Error(`${name}:${i + 1}: ${why}`); };
     if (!f.length) continue;
     if (f[0] === 'title' || f[0] === 'credit') song[f[0]] = f.slice(1).join(' ');
-    else if (['tempo', 'loop', 'level'].includes(f[0])) { song[f[0]] = Number(f[1]); if (!(song[f[0]] >= 0)) bad('expected a number'); }
+    else if (['tempo', 'loop', 'level', 'beat', 'pluck'].includes(f[0])) { song[f[0]] = Number(f[1]); if (!(song[f[0]] >= 0)) bad('expected a number'); }
     else if (f[0] === 'kick') { song.kick = f[1]; if (!['tri', 'noise', 'both'].includes(f[1])) bad('the kick is tri, noise or both'); }
     else if (f[0] === 'voice') { const o = {}; for (let k = 2; k < f.length; k += 2) o[f[k]] = Number(f[k + 1]); if (!VOICES.includes(f[1]) || !(o.duty in DUTY) || !(o.loud > 0 && o.loud < 16)) bad('bad voice'); song.voices[f[1]] = o; }
     else if (f[0] === 'echo') { if (!VOICES.includes(f[1]) || !VOICES.includes(f[2])) bad('bad echo'); song.echoes.push({ from: f[1], to: f[2], steps: +f[3], gain: +f[4], times: +(f[5] || 1) }); }
-    else if (f[0] === 'bar') { if (+f[1] !== song.bars.length) bad('bars are counted from 0'); song.bars.push(bar = {}); }
+    else if (f[0] === 'bar') { if (+f[1] !== song.bars.length) bad('bars are counted from 0'); song.bars.push(bar = {}), bar.steps = 0; }
     else if (VOICES.includes(f[0]) || f[0] === 'drums') {
-      if (!bar || f.length !== 17 || bar[f[0]]) bad('expected 16 steps, once a bar');
+      if (!bar || f.length > 33 || bar.steps && f.length !== bar.steps + 1 || bar[f[0]]) bad('expected as many steps as the other lines, once a bar'); bar.steps = f.length - 1;
       bar[f[0]] = f.slice(1).map(t => {
         if (t === '.' || t === '--') return t; if (f[0] === 'drums') return /^(K|S|s|H|KS|Ks)$/.test(t) ? t : bad('drums are K, S, s, KS, Ks and H');
-        const [n, v] = t.split(':'); if (v !== undefined && !(+v > 0 && +v < 16)) bad('loudness is 1 to 15'); return { p: midiOf(n), v: v && +v };
+        const pluck = t.endsWith('~'), [n, v] = t.replace('~', '').split(':'); if (v !== undefined && !(+v > 0 && +v < 16)) bad('loudness is 1 to 15'); return { p: midiOf(n), v: v && +v, pluck };
       });
     } else bad('what is ' + f[0] + '?');
   }
   if (!song.bars.length || song.loop >= song.bars.length) throw Error(name + ': no bars, or the loop is behind the end');
+  let at = 0; for (const b of song.bars) { b.steps ||= 16; b.at = at; at += b.steps; } song.steps = at;
   return song;
 }
 function arrange(song) {                            // -> { frames, loop, tracks: per voice, per frame { p, d, v } or null }
-  const steps = song.bars.length * 16, at = s => Math.round(s * 15 / song.tempo * FPS), frames = at(steps), notes = {};
+  const steps = song.steps, at = s => Math.round(s * (60 / song.beat) / song.tempo * FPS), frames = at(steps), notes = {};
   for (const v of VOICES) {
     const l = notes[v] = []; let n = null, tied = false;
-    song.bars.forEach((b, i) => (b[v] || Array(16).fill('.')).forEach((t, k) => {
-      const s = i * 16 + k; if (t === '--') { if (!n) throw Error(`bar ${i}, ${v}: -- without a note`); n.to = s + 1; return; }
-      n = null; if (t !== '.') { if (!song.voices[v]) throw Error('no line "voice ' + v + '"'); l.push(n = { from: s, to: s + 1, p: t.p, v: t.v ?? song.voices[v].loud }); }
+    song.bars.forEach((b, i) => (b[v] || Array(b.steps).fill('.')).forEach((t, k) => {
+      const s = b.at + k; if (t === '--') { if (!n) throw Error(`bar ${i}, ${v}: -- without a note`); n.to = s + 1; return; }
+      n = null; if (t !== '.') { if (!song.voices[v]) throw Error('no line "voice ' + v + '"'); l.push(n = { from: s, to: s + 1, p: t.p, v: t.v ?? song.voices[v].loud, pluck: t.pluck }); }
     }));
   }
   const busy = Object.fromEntries(VOICES.map(v => [v, new Uint8Array(steps)])), claim = (v, n) => busy[v].fill(1, n.from, n.to);
@@ -60,21 +62,22 @@ function arrange(song) {                            // -> { frames, loop, tracks
     for (let s = n.from + k * e.steps; s < n.to + k * e.steps && s < steps; s++) { if (busy[e.to][s] || sounds(e.from, n.p, s)) { m = null; continue; } if (m) m.to++; else notes[e.to].push(m = { from: s, to: s + 1, p: n.p, v, echo: true }); }
     for (const q of notes[e.to]) if (q.echo) claim(e.to, q);
   }
-  const tracks = VOICES.map(v => {
+  const tracks = VOICES.map((v, voice) => {
     const t = Array(frames).fill(null), d = v === 'tri' ? 0 : DUTY[song.voices[v]?.duty ?? 50], l = notes[v].sort((a, b) => a.from - b.from);
     l.forEach((n, i) => {
       const a = at(n.from), next = l[i + 1]; let b = at(n.to); if (next && next.from === n.to && next.p === n.p) b--;      // struck again: a frame of silence before
-      for (let f = a; f < b; f++) t[f] = { p: n.p, d, v: n.v, start: f === a };
+      const late = 1 + voice % 3 * 2;                 // so that the voices do not all write in the same frame
+      for (let f = a; f < b; f++) t[f] = { p: n.p, d, v: !n.pluck || v === 'tri' ? n.v : Math.max(Math.min(n.v, 2), Math.round(n.v * 0.7 ** Math.floor((f - a + song.pluck - late) / song.pluck))), start: f === a };
     });
     return t;
   });
   const drums = song.bars.some(b => b.drums) ? new Uint8Array(frames) : null;      // what begins in each frame
   song.bars.forEach((b, i) => (b.drums || []).forEach((t, k) => {
-    if (t === '.' || t === '--') return; const a = at(i * 16 + k), kick = t[0] === 'K'; drums[a] = t.endsWith('S') ? DRUM.snare : t.endsWith('s') ? DRUM.soft : t === 'H' ? DRUM.hat : song.kick === 'tri' ? 0 : DRUM.kick;
+    if (t === '.' || t === '--') return; const a = at(b.at + k), kick = t[0] === 'K'; drums[a] = t.endsWith('S') ? DRUM.snare : t.endsWith('s') ? DRUM.soft : t === 'H' ? DRUM.hat : song.kick === 'tri' ? 0 : DRUM.kick;
     if (!kick || song.kick === 'noise') return; const tri = tracks[2], free = !tri[a];
     for (let f = 0; f < (free ? THUMP.length : 2) && a + f < frames; f++) { if (free && tri[a + f]) break; tri[a + f] = { p: THUMP[f], d: 0, v: 15, start: !f }; }
   }));
-  return { frames, loop: at(song.loop * 16), level: song.level, tracks, drums };
+  return { frames, loop: at(song.bars[song.loop].at), level: song.level, tracks, drums };
 }
 
 // ---- frames -> bytes

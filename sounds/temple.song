@@ -1,0 +1,189 @@
+# From the original's recording. See compiler/music.js for the text.
+title Temple
+credit Music by George Buzinkai and Jonathan Perry, from Spelunky; arranged for the NES
+tempo 110
+loop 0
+kick tri
+voice pulse2 duty 50 loud 8
+voice mmc1   duty 50 loud 5
+voice mmc2   duty 50 loud 8
+voice tri    duty 50 loud 15
+
+bar 0
+pulse2  D4     --     --     --     --     --     --     --     C4     --     --     --     G3:6   --     F#3:6  --
+mmc1    .      .      .      .      F4     --     G4     --     .      .      .      .      G4     --     F#4    --
+mmc2    .      .      A3:4   --     F3:5   --     G3:6   --     .      .      B3:4   --     B3     --     --     --
+tri     D2     --     D3     --     A2     --     D3     --     D2     --     D3     --     A2     --     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 1
+pulse2  .      .      .      .      F3:6   --     G3:6   --     B3     --     B3:10  --     --     C4     B3~    --
+mmc1    .      .      .      .      F4     --     G4     --     .      .      .      .      G4     --     F#4    --
+mmc2    .      A3~    --     --     A3~    --     --     --     --     .      .      .      G3:6   --     F#3:6  --
+tri     D2     --     D3     --     A2     --     D3     --     D2     --     D3     --     A2     B2     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 2
+pulse2  --     A3     --     --     A3     --     --     --     --     --     --     --     --     --     .      .
+mmc1    .      .      .      .      F4     --     G4     --     .      .      .      .      G4     --     F#4    --
+mmc2    .      .      .      .      F3     --     G3:6   --     .      .      B3:5   --     G3     --     --     --
+tri     D2     --     D3     --     A2     --     D3     --     D2     --     D3     --     A2     --     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 3
+pulse2  A3~    --     --     --     A3~    --     --     --     --     --     B3:5   --     G3:6   --     F#3:6  --
+mmc1    .      .      .      .      F4     --     G4     --     .      .      .      .      G4     --     F#4    --
+mmc2    .      .      .      .      F3:5   --     G3:6   --     .      .      A3     --     --     --     --     --
+tri     D2     --     D3     --     A2     --     D3     --     D2     --     D3     --     A2     B2     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 4
+pulse2  .      .      .      .      F3:6   --     G3:6   --     .      .      B3:4   --     B3     --     --     --
+mmc1    .      .      .      .      F4     --     G4     --     .      .      .      .      G4     --     F#4    --
+mmc2    --     --     --     --     D4     --     --     --     C4     --     --     --     G3:6   --     F#3:5  --
+tri     D2     --     D3     --     A2     --     D3     --     D2     --     D3     --     A2     --     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 5
+pulse2  A3:5   --     --     --     A3     --     --     --     B3~    --     --     --     G3:6   --     F#3:6  --
+mmc1    .      .      .      .      F4     --     G4     --     .      .      .      .      G4     --     F#4    --
+mmc2    .      .      .      .      F3:6   --     G3:6   --     .      .      C4     --     --     --     D4     --
+tri     D2     --     D3     --     A2     --     D3     --     D2     --     D3     --     A2     B2     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 6
+pulse2  .      .      A3:4   --     F3:6   --     G3:6   --     .      .      A3:4   --     G3:6   --     F#3:6  --
+mmc1    .      .      .      .      F4     --     G4     --     .      .      .      .      G4     --     F#4    --
+mmc2    --     --     --     --     --     --     --     --     --     --     --     --     --     --     C4     --
+tri     D2     --     D3     --     A2     --     D3     --     D2     --     D3     --     A2     --     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 7
+pulse2  .      .      A3:4   --     F3:6   --     G3:6   --     .      .      A3:4   --     G3:6   --     F#3:6  --
+mmc1    .      .      .      .      F4     --     G4     --     .      .      .      .      G4     --     F#4    --
+mmc2    D4     --     --     --     --     --     --     --     --     --     --     --     --     --     --     --
+tri     D2     --     D3     --     A2     --     D3     --     D2     --     D3     --     A2     B2     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 8
+pulse2  .      .      A3:4   --     .      .      .      .      F3:6   --     A3:6   --     C#4    D4     .      .
+mmc1    .      .      A4     --     .      .      E4:7   F4:8   --     --     --     --     --     --     E4:7   --
+mmc2    D4:10~ --     --     --     --     D4:10  --     --     .      .      A4:5   --     .      .      .      .
+tri     D2     --     --     --     A2     --     --     --     C3     --     --     --     A2     --     --     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 9
+pulse2  D4     --     --     --     --     D4:10~ --     --     .      .      A4:4   --     .      .      .      .
+mmc1    .      .      A3     --     .      .      .      .      F3     --     A3     --     .      D4:7   .      .
+mmc2    .      .      A4:4   --     .      .      .      F4     --     --     --     --     --     --     .      .
+tri     D3     --     C3     --     --     --     A2     --     --     --     G2     --     A2     --     --     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 10
+pulse2  .      .      A4:5   --     .      .      .      F4     --     --     --     --     --     --     --     --
+mmc1    D4:10~ --     --     --     --     D4:10  --     --     .      .      A4     --     .      .      .      .
+mmc2    .      .      .      .      .      .      .      .      F3:6   --     A3:6   --     C#4    D4     .      .
+tri     D2     --     --     --     A2     --     --     --     C3     --     --     --     A2     --     --     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 11
+pulse2  .      .      D4     --     .      G4:10~ --     --     F4:10~ --     --     --     --     --     --     --
+mmc1    .      .      D5     --     .      .      A4     --     .      .      C5     --     G4     --     F#5    --
+mmc2    G3:6   --     .      .      .      .      .      .      F3:6   --     C4:6   --     .      .      F#4:6  --
+tri     G2     --     --     --     --     --     F2     --     .      .      F2     --     --     .      F2     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 12
+pulse2  G3:6   --     .      .      .      .      .      .      F3:6   --     C4:5~  --     .      .      E4     --
+mmc1    .      .      D5     --     .      .      A4     --     .      .      C5     --     G4     --     F#5    --
+mmc2    .      .      D4     --     .      G4     --     --     F4:10  --     --     --     --     --     F#4:6  --
+tri     G2     --     --     --     --     --     F2     --     --     .      F2     --     --     .      F2     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 13
+pulse2  D4:10~ --     --     --     --     --     D4     --     .      .      A4:5   --     .      .      .      .
+mmc1    .      .      A3     --     .      .      .      .      F3     --     A3     --     C#4:7  D4:7   .      .
+mmc2    .      .      A4:5   --     .      .      .      F4     --     --     --     --     --     --     E4:6   --
+tri     D2     --     --     --     A2     --     --     --     C3     --     --     --     A2     --     --     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 14
+pulse2  .      .      A4:4   --     .      .      .      F4~    --     --     --     --     --     --     E4:10~ --
+mmc1    D4:8   --     --     --     --     .      D4:8   --     .      .      A4     --     .      .      .      .
+mmc2    .      .      A3:6   --     .      .      .      .      F3:6   --     A3:6   --     C#4:6  D4     .      .
+tri     D3     --     C3     --     --     --     A2     --     --     --     G2     --     A2     --     --     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 15
+pulse2  .      .      A3:5   --     .      .      .      .      F3:6   --     A3:6   --     .      D4     .      .
+mmc1    .      .      A4     --     .      .      E4:7   F4     --     --     A4     --     .      .      .      .
+mmc2    D4:10~ --     --     --     --     D4:10  --     --     .      .      F4     --     --     --     --     F4
+tri     D2     --     --     --     A2     --     --     --     C3     --     --     --     A2     --     --     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 16
+pulse2  G3:6   --     .      .      .      .      .      .      F3:6   --     C4     --     .      .      F#4:6  --
+mmc1    .      .      D5     --     .      .      A4~    --     A4:7   --     --     --     --     --     --     --
+mmc2    .      .      D4:6   --     .      G4:10~ --     --     F4:5   --     C5:4   --     G4:6   --     F#5:4  --
+tri     G2     --     --     --     --     --     F2     --     .      .      F2     --     .      .      F2     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 17
+pulse2  G4:5   --     G4     --     --     --     A4:6~  --     F3:6   --     C4:6~  --     .      .      E4     --
+mmc1    G3     --     D4:7   --     .      .      G4:7   --     F4:9   --     --     --     --     --     F#4    --
+mmc2    .      .      D5:5   --     .      .      .      .      .      .      C5:5   --     G4:6   --     F#5:5~ --
+tri     G2     --     --     --     --     --     F2     --     .      .      F2     --     --     .      F2     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 18
+pulse2  --     .      F4     --     .      F4     --     .      .      .      .      E4     --     .      E4     --
+mmc1    B4     --     .      .      B4     --     .      .      B4     --     .      B4     --     .      .      .
+mmc2    B3:10  --     .      .      B3:10~ --     .      B3~    --     --     --     B3     --     --     .      A#3
+tri     B2     --     --     --     G2     --     --     --     E2     --     --     A#2    --     A#2    --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 19
+pulse2  .      .      F4     --     .      F4     --     .      .      .      .      E4     --     .      D4     --
+mmc1    B4     --     .      .      B4~    --     --     .      B4     --     .      B4~    --     --     .      .
+mmc2    .      B3:5~  --     .      B3~    --     --     B3     --     --     --     --     --     --     .      A#3
+tri     B2     --     --     --     G2     --     --     --     E2     --     --     A#2    .      A#2    --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 20
+pulse2  .      .      E4     --     .      E4     --     .      D4     --     .      D4     --     .      D4     --
+mmc1    .      .      .      .      .      .      .      .      B4     --     .      B4~    --     --     .      .
+mmc2    B3:10~ --     --     .      B3~    --     --     B3~    --     .      B3     --     --     B3     .      A#3
+tri     B2     --     --     --     G2     --     --     --     E2     --     --     A#2    .      A#2    --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 21
+pulse2  .      .      D4     --     .      D4:5   --     .      C#4    --     .      C#4    --     .      C#4    --
+mmc1    B4~    --     --     .      B4~    --     --     .      B4     --     .      B4~    --     --     .      .
+mmc2    B3:10~ --     --     .      B3:10~ --     --     B3~    --     --     B3~    --     --     --     .      A#3
+tri     B2     B2     --     --     G2     --     --     --     E2     --     A#2    --     .      A#2    --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 22
+pulse2  .      .      .      D4     --     --     --     --     --     --     --     --     --     --     --     --
+mmc2    E4:5   G4:5   B4:5   D5:5   E4:5   G4:5   B4:5   D5:5   E4:5   G4:5   B4:5   D5:5   E4:5   G4:5   B4:5   D5:5
+tri     E3     --     --     .      E3     --     --     .      E3     --     --     E3     --     E3     D3     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 23
+pulse2  --     --     --     --     F4     --     --     --     E4~    --     --     --     --     .      C4     .
+mmc2    E4:5   G4:5   C5:5   E4:5   G4:5   C5:5   E4:5   G4:5   C5:5   E4:5   G4:5   C5:5   E4:5   G4:5   C5:5   E4:5
+tri     C3     --     --     .      C3     --     --     .      C3     --     --     C3     --     C3     A2     --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 24
+pulse2  .      .      B3     .      B3     --     --     --     B3:10~ --     --     B3:10~ --     --     B3:10~ --
+mmc2    E4:5   G4:5   B4:5   E4:5   G4:5   B4:5   E4:5   G4:5   B4:5   E4:5   G4:5   B4:5   E4:5   G4:5   B4:5   E4:5
+tri     B2     --     --     .      B2     --     --     .      B2     --     --     B2     --     B2     A#2    --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H
+
+bar 25
+pulse2  A3:5   --     .      .      A4:5   --     E5:5   --     .      .      .      .      A4:5   --     D5:5   --
+mmc1    E4:7   --     .      E4:7   --     --     E4:10  --     D4:8   --     --     --     --     --     --     --
+mmc2    .      .      E3:6   --     A3:5   --     .      .      A3:5   --     D3:5   --     A3:6   --     .      .
+tri     A2     --     --     --     A2     --     --     --     C3     --     --     C3     --     --     C#3    --
+drums   H      .      H      .      s      .      H      H      H      H      H      .      s      .      H      H

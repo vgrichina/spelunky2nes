@@ -15,7 +15,7 @@ function recording(file) {
 function synth(samples) {
   return { url: dataUrl(wav(samples, RATE), 'audio/wav'), wave: waveform(samples), metrics: describe(samples) };
 }
-function buildPage(gml, records, outputDir, filename, licenseFile = 'COPYING.txt', effectsDir = 'sounds') {
+function buildPage(gml, records, outputDir, filename, licenseFile = 'COPYING.txt', effectsDir = 'sounds', wanted = 'cave,title') {
   const { bin, effects } = compileEffects(effectsDir);
   const rows = catalog(gml, records).map(r => ({ name: r.name, id: r.id, priority: effects[r.name].priority,
     frames: effects[r.name].frames, original: recording(path.join(records, r.file)),
@@ -23,7 +23,7 @@ function buildPage(gml, records, outputDir, filename, licenseFile = 'COPYING.txt
   let songs = [];
   // Render supplied song binaries using the same staggered tick and drum
   // reference as the cartridge. Song files can arrive independently.
-  const songNames = ['cave', 'title'].filter(name => fs.existsSync(path.join(outputDir, name + '.bin')));
+  const songNames = wanted.split(',').filter(name => fs.existsSync(path.join(outputDir, name + '.bin')));
   if (songNames.length) {
     const metadataFile = path.join(outputDir, 'music.json');
     const metadata = fs.existsSync(metadataFile) ? JSON.parse(fs.readFileSync(metadataFile, 'utf8')) : {};
@@ -31,7 +31,8 @@ function buildPage(gml, records, outputDir, filename, licenseFile = 'COPYING.txt
       const bytes = fs.readFileSync(path.join(outputDir, name + '.bin'));
       const channels = ['MMC5 pulse 1','MMC5 pulse 2','Triangle','Pulse 2'];
       if (bytes[1] & 128) channels.push('Drums');
-      const solos = channels.map((channel, i) => ({ name: channel, ...synth(renderMusicTick(bytes, RATE, 1 << i)) }));
+      // Each channel alone for the first two songs only, to keep the page small.
+      const solos = (['cave', 'title'].includes(name) ? channels : []).map((channel, i) => ({ name: channel, ...synth(renderMusicTick(bytes, RATE, 1 << i)) }));
       return { name, title: metadata[name]?.title ?? name, bytes: bytes.length, frames: bytes.readUInt16LE(2), original: recording(path.join(records, name + '.ogg')),
         nes: synth(renderMusicTick(bytes, RATE)), solos };
     });
@@ -71,8 +72,8 @@ function rowView(r,music){const row=el('article','row'),info=el('div','info');in
 const list=DATA.rows.map(r=>({name:r.name,node:rowView(r,false)}));$('effects').append(...list.map(r=>r.node));function filter(){const q=$('filter').value.trim().toLowerCase();let n=0;for(const r of list){r.node.hidden=!r.name.includes(q);if(!r.node.hidden)n++}$('count').textContent=n+' of '+list.length+' effects';$('empty').hidden=n!==0}if(DATA.songs.length){$('music-empty').hidden=true;$('songs').append(...DATA.songs.map(r=>rowView(r,true)))}$('licence').textContent=DATA.license;$('filter').addEventListener('input',filter);$('gain').addEventListener('input',changeGain);$('stop').addEventListener('click',stop);filter();
 </script></body></html>`;
 if (require.main === module) {
-  const [gml, records, outputDir, filename, license, effectsDir] = process.argv.slice(2);
-  if (!gml || !records || !outputDir || !filename) throw Error('Usage: node compiler/sound-page.js <GML dump> <recordings dir> <sound output dir> <page.html> [license] [effects dir]');
-  buildPage(gml, records, outputDir, filename, license, effectsDir);
+  const [gml, records, outputDir, filename, license, effectsDir, songs] = process.argv.slice(2);
+  if (!gml || !records || !outputDir || !filename) throw Error('Usage: node compiler/sound-page.js <GML dump> <recordings dir> <sound output dir> <page.html> [license] [effects dir] [songs, as cave,title]');
+  buildPage(gml, records, outputDir, filename, license, effectsDir, songs);
 }
 module.exports = { buildPage, recording, synth };

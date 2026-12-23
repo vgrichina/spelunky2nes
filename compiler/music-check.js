@@ -15,7 +15,7 @@ function look(x, step, count) {
 function compare(song, x, tempo) {
   const step = 15 / tempo, bars = Math.min(Math.floor(song.frames / FPS / step / 16 + 0.01), Math.floor(x.length / RATE / step / 16 + 0.1)), n = bars * 16;
   const A = look(x, step, n), B = look(renderSong(song, RATE), step, n), mean = l => l.reduce((a, b) => a + b, 0) / l.length;
-  const each = f => Array.from({ length: n }, (_, s) => f(s)), chroma = each(s => cos(A.chroma[s], B.chroma[s])), pitch = each(s => cos(A.V[s], B.V[s])), chance = each(s => cos(A.chroma[s], B.chroma[(s + 80) % n]));
+  const each = f => Array.from({ length: n }, (_, s) => f(s)), chroma = each(s => cos(A.chroma[s], B.chroma[s])), pitch = each(s => cos(A.V[s], B.V[s])), chance = each(s => cos(A.chroma[s], B.chroma[(s + (n > 80 ? 80 : n >> 1)) % n]));
   const limit = l => { const m = [...l].sort((a, b) => a - b); return m[Math.floor(n * 0.9)] * 0.4; }, la = limit(A.jump), lb = limit(B.jump); let both = 0, a = 0, b = 0;
   each(s => { const p = A.jump[s] > la, q = B.jump[s] > lb; a += p; b += q; both += p && q; });
   const ma = mean(A.jump), mb = mean(B.jump), corr = cos(A.jump.map(v => v - ma), B.jump.map(v => v - mb));

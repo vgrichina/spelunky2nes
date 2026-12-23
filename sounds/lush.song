@@ -1,0 +1,58 @@
+# From the original's recording. See compiler/music.js for the text.
+title Jungle
+credit Music by George Buzinkai and Jonathan Perry, from Spelunky; arranged for the NES
+tempo 110
+loop 0
+kick tri
+voice pulse2 duty 50 loud 7
+voice mmc1   duty 50 loud 7
+voice mmc2   duty 50 loud 4
+voice tri    duty 50 loud 15
+
+bar 0
+pulse2  A4~    --     A4     --     G4     --     A4~    --     --     --     G4~    --     --     --     E4:5   --
+tri     A2     --     --     --     --     --     --     --     --     --     --     --     --     --     --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 1
+pulse2  .      .      D4~    --     --     --     D4     --     .      .      .      .      D4~    --     --     --
+mmc1    .      .      .      .      E4     --     .      .      E4~    --     --     --     .      .      .      .
+mmc2    .      .      .      .      .      .      B3     --     --     --     C4     --     --     --     .      .
+tri     E3     --     --     --     --     --     --     --     --     --     --     --     --     --     --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 2
+pulse2  --     --     --     --     --     --     --     --     --     --     --     --     --     .      D4~    --
+mmc2    .      .      .      .      .      .      B3:8~  --     --     --     C4:8~  --     --     --     .      .
+tri     D3     --     --     --     --     --     --     --     --     --     --     --     --     --     G3     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 3
+pulse2  --     --     .      .      .      .      .      .      .      .      .      .      .      .      .      .
+mmc2    .      .      .      .      G3     --     --     --     --     --     --     --     --     --     --     --
+tri     --     --     E3     --     --     --     D3     --     --     --     C3     --     D3     --     --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 4
+pulse2  A4~    --     A4:9~  --     --     --     A4:9~  --     --     --     --     --     --     --     --     --
+mmc1    .      .      .      .      G4     --     .      .      .      .      G4~    --     --     --     E4:5~  --
+tri     A2     --     --     --     --     --     --     --     --     --     --     --     --     --     --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 5
+pulse2  --     --     --     --     --     --     .      .      .      .      .      .      .      .      .      .
+mmc1    --     --     .      .      .      .      .      .      .      .      .      .      .      .      .      .
+mmc2    .      .      .      .      .      .      B3     --     --     --     C4     --     --     --     D4     --
+tri     E3     --     --     --     --     --     --     --     --     --     D3     --     --     --     --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 6
+pulse2  B3~    --     --     --     .      .      .      .      .      .      .      .      .      .      .      .
+mmc2    --     --     --     --     --     --     --     --     --     --     --     --     D4:10  --     C4:8~  --
+tri     E3     --     --     --     --     --     G3     --     --     --     E3     --     --     --     A3     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .
+
+bar 7
+mmc2    --     --     --     --     --     .      .      .      .      .      E4     --     D4     --     --     --
+tri     --     --     G3     --     --     --     E3     --     --     --     D3     --     E3     --     --     --
+drums   H      .      H      .      S      .      H      .      H      .      H      .      S      .      H      .

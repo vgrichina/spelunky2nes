@@ -1,0 +1,67 @@
+# From the original's recording. See compiler/music.js for the text.
+title Victory
+credit Music by George Buzinkai and Jonathan Perry, from Spelunky; arranged for the NES
+tempo 125
+loop 11
+# played once: it goes on in the silent last bar
+kick tri
+voice pulse2 duty 50 loud 8
+voice mmc1   duty 50 loud 9
+voice mmc2   duty 50 loud 8
+voice tri    duty 50 loud 15
+
+bar 0
+pulse2  C5     --     --     --     A#4    --     A4     --
+mmc1    C4     --     --     --     --     --     --     --
+tri     C3     .      C3     --     E3     --     F3     --
+
+bar 1
+pulse2  A#4    --     A4     --     G4     --     A4     --
+mmc1    --     --     --     --     --     --     --     --
+tri     G3     .      G3     --     E3     --     G3     --
+
+bar 2
+pulse2  --     --     --     --     --     --     A#4    --
+mmc1    D#4    --     --     --     --     --     --     --
+tri     D#3    .      D#3    --     G3     .      G3     --
+
+bar 3
+pulse2  --     --     --     --     C5     --     --     --
+mmc1    --     --     --     --     --     --     --     --
+tri     G#3    .      G#3    A3     .      A3     A#3    --
+
+bar 4
+pulse2  --     --     --     --     D5     --     D#5    --
+mmc1    G4     --     --     --     --     --     --     --
+tri     C3     .      C3     --     E3     --     F3     --
+
+bar 5
+pulse2  G5     --     C5     --     D5     --     D#5    --
+mmc1    --     --     --     --     --     --     --     --
+tri     G3     .      G3     --     E3     --     G3     --
+
+bar 6
+pulse2  D5     --     C5     --     D5     --     D#5    --
+mmc1    A#4    --     --     --     --     --     --     --
+tri     D#3    .      D#3    --     G3     .      G3     --
+
+bar 7
+pulse2  D5     --     C5     --     A#4    --     C5     --
+mmc1    --     --     --     --     --     --     --     --
+tri     G#3    .      G#3    --     A3     --     A#3    --
+
+bar 8
+pulse2  D#5    --     E5     --     --     --     --     --
+mmc2    G5     --     --     --     --     --     --     --
+tri     C3     --     --     --     --     --     --     --
+
+bar 9
+pulse2  --     --     --     --     --     --     --     --
+mmc2    --     --     --     --     --     --     --     --
+tri     --     --     --     --     --     --     --     --
+
+bar 10
+tri     .      .      .      .      .      .      .      .
+
+bar 11
+pulse2  . . . . . . . .

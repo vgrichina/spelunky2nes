@@ -101,11 +101,11 @@ function packSong(bin) {
   if(packed.length>BANK)throw Error(`Packed music exceeds 8 KB: ${packed.length}`);
   return packed;
 }
-function buildBanks(effectsPath, out, songDir) {
+function buildBanks(effectsPath, out, songDir, names='cave,title') {
   const effects=fs.readFileSync(effectsPath);
   if(effects.length>BANK)throw Error('Effect data exceeds the 8 KB bank');
   const scale=testSong(), songs=[{name:'scale', bank:5, bytes:scale}];validateSong(scale,'test scale');
-  for(const [i,name] of ['cave','title'].entries()) {
+  for(const [i,name] of names.split(',').entries()) {
     const file=path.join(songDir,name+'.bin');
     if(!fs.existsSync(file))continue;
     const data=fs.readFileSync(file);validateSong(data,name);songs.push({name,bank:6+i,bytes:data});
@@ -120,5 +120,5 @@ function buildBanks(effectsPath, out, songDir) {
   fs.writeFileSync(path.join(out,'sound-banks.json'),JSON.stringify(songs.map(({ name,bank,bytes,packed })=>({name,bank,length:bytes.length,packedLength:packed.length})),null,2)+'\n');
   console.log(`Bank 4: ${effects.length} effect bytes; ${songs.length} song bank(s); test scale ${scale.length} bytes`);
 }
-if(require.main===module){const [effects,out,songDir]=process.argv.slice(2);if(!effects||!out||!songDir)throw Error('Usage: node compiler/sound-bank.js <effects.bin> <outdir> <songdir>');buildBanks(effects,out,songDir);}
+if(require.main===module){const [effects,out,songDir,names]=process.argv.slice(2);if(!effects||!out||!songDir)throw Error('Usage: node compiler/sound-bank.js <effects.bin> <outdir> <songdir> [songs, as cave,title]');buildBanks(effects,out,songDir,names);}
 module.exports={testSong,validateSong,packSong,VRUN,BRUN};

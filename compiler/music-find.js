@@ -15,9 +15,9 @@ const KINDS = {
     { name: 'lead', from: 58, to: 92, partials: [1, 0.03, 0.2, 0.02, 0.16, 0.02, 0.05] },
   ],
 };
-KINDS.title = KINDS.cave;
-function activity(x, tempo, bars, kinds, { rounds = 45, log = () => {} } = {}) {
-  const sc = new Scale({ lo: 24, hi: 112, per: 3 }), step = 60 / tempo / 4, T = bars * 16 * PER, B = sc.bins;
+for (const name of ['title', 'lush', 'ice', 'temple', 'boss', 'credits', 'victory']) KINDS[name] = KINDS.cave;
+function activity(x, tempo, bars, kinds, { rounds = 45, width = 16, log = () => {} } = {}) {   // width: steps a bar; a step is 15 / tempo seconds
+  const sc = new Scale({ lo: 24, hi: 112, per: 3 }), step = 60 / tempo / 4, T = bars * width * PER, B = sc.bins;
   const V = Array.from({ length: T }, (_, t) => sc.frame(x, (t + 0.5) * step / PER * RATE));
   const sines = new Map(), sine = m => {             // spectrum of a sine of pitch m, to a sixth of a semitone
     const k = Math.round(m * 6);
@@ -66,7 +66,7 @@ function levels({ atoms, H }, { echo = [3, 0.37] } = {}) {
   wet.forEach((o, s) => { const d = {}; for (const p in o.high) d[p] = o.high[p] - (echo && s >= echo[0] ? echo[1] * wet[s - echo[0]].high[p] : 0); dry.push(d); });
   return { S, wet, dry };
 }
-function draft(act, { floor = 0.15, lead = 71, echo = [3, 0.37], low = [36, 50] } = {}) {
+function draft(act, { width = 16, floor = 0.15, lead = 71, echo = [3, 0.37], low = [36, 50] } = {}) {
   const { S, wet, dry } = levels(act, { echo }), drum = act.atoms.length - 6, lines = { pulse2: [], mmc1: [], mmc2: [], tri: [], drums: [] };
   let held = {};                                    // pitch -> the level it began with
   const upper = Array.from({ length: S }, (_, s) => {
@@ -94,11 +94,11 @@ function draft(act, { floor = 0.15, lead = 71, echo = [3, 0.37], low = [36, 50] 
     const mean = k => (act.H[s * PER + 1][drum + k] + act.H[s * PER + 2][drum + k] + act.H[s * PER + 3][drum + k]) / 3;
     lines.drums.push(mean(5) > 0.5 && mean(1) < 0.3 ? 'S' : mean(1) > 0.45 && mean(2) > 0.22 ? 'K' : '.');
   });
-  let text = ''; for (let b = 0; b < S / 16; b++) { text += `bar ${b}\n`; for (const v in lines) { const l = lines[v].slice(b * 16, b * 16 + 16); if (l.some(t => t !== '.')) text += v.padEnd(7) + l.map(t => t.padEnd(5)).join('').trimEnd() + '\n'; } }
+  let text = ''; for (let b = 0; b < S / width; b++) { text += `bar ${b}\n`; for (const v in lines) { const l = lines[v].slice(b * width, b * width + width); if (l.some(t => t !== '.')) text += v.padEnd(7) + l.map(t => t.padEnd(5)).join('').trimEnd() + '\n'; } }
   return text;
 }
 module.exports = { PER, KINDS, activity, levels, draft };
 if (require.main === module) {
-  const [file, kinds, tempo, bars] = process.argv.slice(2); if (!KINDS[kinds] || !(+tempo > 0) || !(+bars > 0)) throw Error('Usage: node compiler/music-find.js <recording> <cave|title> <tempo> <bars>');
-  const [x] = decode(file); console.log(draft(activity(x, +tempo, +bars, KINDS[kinds], { log: t => console.error(t) })));
+  const [file, kinds, tempo, bars, width = 16] = process.argv.slice(2); if (!KINDS[kinds] || !(+tempo > 0) || !(+bars > 0)) throw Error('Usage: node compiler/music-find.js <recording> <song> <tempo> <bars> [steps in a bar]');
+  const [x] = decode(file); console.log(draft(activity(x, +tempo, +bars, KINDS[kinds], { log: t => console.error(t), width: +width }), { width: +width }));
 }
