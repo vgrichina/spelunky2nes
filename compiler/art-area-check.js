@@ -70,7 +70,7 @@ function check(root,out,name){
     }
   }
   if(boss){
-    assert.deepEqual([...pal.subarray(4,8)],[0x0f,0x18,0x28,0x38]);
+    assert.deepEqual([...pal.subarray(4,8)],[0x0f,0x17,0x28,0x38]);
     assert.equal(sp.meta.sOlmecJewel.palette,3);
     const bchr=file('boss/olmec.chr'),maps=file('boss/olmec-maps.bin'),packed=file('boss/olmec-maps-packed.bin'),pm=boss.metadata.packedMap;
     assert.equal(boss.metadata.bodyPhases,32);assert(boss.metadata.movingMapBytes<=5120);assert(bchr.length<=41472);
