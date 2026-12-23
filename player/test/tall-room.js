@@ -6,8 +6,10 @@
 const fs = require('node:fs'), assert = require('node:assert/strict');
 const createNes = require('../nes'), { rasterAudit } = require('./raster-audit');
 const {encodePng} = require('../../tools/png');
+const {shakeProbe}=require('./shake-probe');
 const dir = 'build/engine/tall-room/';
 const baseline = process.argv.includes('--baseline'),atomic = process.argv.includes('--atomic');
+const shaking=process.argv.includes('--shake');
 const rows = process.argv.includes('--short') ? 42 : 55;
 const banked = !baseline && rows > 42, name = baseline ? 'baseline' : 'tall';
 const read = f => fs.readFileSync(dir+f);
@@ -16,7 +18,7 @@ const chr = read('test.chr'), data = read('test-data.bin'), cols=42, cells=rows*
 const kind = Uint8Array.from(data.subarray(0x600,0x600+cells));
 const look = Uint8Array.from(data.subarray(0x1000,0x1000+cells));
 const publishedLook=look.slice();
-let drawnLook=look.slice(),drawnX=0,drawnY=0,lastSplit=false,pendingEdit;
+let drawnLook=look.slice(),drawnX=0,drawnY=0,drawnShake=0,lastSplit=false,pendingEdit;
 const phase=Number(process.env.TALL_CALLBACK_CYCLES||0),traces=[];
 let acknowledgedBeforeDisplay=0,publishedBeforeDisplay=0,legacyEarly=0;
 let legacyCase;
@@ -31,8 +33,9 @@ const protectedSet = new Set(protectedAddresses), sentinel = a => ((a>>>8)*19+a*
 const stats = {edit:[],stream:[],dirty:[]}, begin={};
 const irqEnds = new Map(['NMI','IRQ'].map(k=>[Math.min(...Object.values(sym).filter(v=>v>sym[k]&&v>=0x8000))-3,k]));
 const interruptStart={};let interruptCycles=0;
-const byte=name=>n.ram[sym[name]], word=name=>byte(name)|(n.ram[sym[name]+1]<<8);
+const byte=name=>sym[name]>=0x6000?n.prgRam[sym[name]-0x6000]:n.ram[sym[name]], word=name=>byte(name)|(n.ram[sym[name]+1]<<8);
 const set=(name,value)=>{n.ram[sym[name]]=value&255;n.ram[sym[name]+1]=value>>8;};
+const shake=shakeProbe(sym,{get:byte,word,set},shaking);
 function guard() {
   for(const a of protectedAddresses)assert.equal(n.prgRam[a-0x6000],sentinel(a),'protected '+a.toString(16));
   if(banked)for(const [lo,hi] of [[0x906,0x90f],[0x1216,0x1fff]])
@@ -43,16 +46,17 @@ function seedGuards() {
   if(banked)for(let i=0;i<8192;i++)n.prgRam[offset+i]=sentinel(i);
   guarding=true;
 }
-const watch = [...audit.watch,sym.PUT_DIRTY,sym.SEND,sym.SEND_STAGE,sym.TR_START,sym.TR_MAP_DIRECT,...(sym.TR_MAP_TALL===undefined?[]:[sym.TR_MAP_TALL])];
+const watch = [...audit.watch,...shake.watch,sym.PUT_DIRTY,sym.SEND,sym.SEND_STAGE,sym.TR_START,sym.TR_MAP_DIRECT,...(sym.TR_MAP_TALL===undefined?[]:[sym.TR_MAP_TALL])];
 for(const stage of Object.keys(stats))for(const mark of ['START','END'])watch.push(sym['TR_'+stage.toUpperCase()+'_'+mark]);
 n=createNes(read(name+'.nes'),{
   powerOnSeed:183,watch,writes:[...audit.writes,0x5113,0x5115,0x5116,...protectedAddresses],
   onExec(pc){
     audit.exec(n,pc);
+    shake.exec(pc);
     if(pc===sym.TR_START){set('TR_ROWS',rows);set('TR_ATOMIC',Number(atomic));set('TR_GO',1);started=true;}
     if(pc===sym.TR_MAP_DIRECT||pc===sym.TR_MAP_TALL)seedGuards();
     if(pc===sym.IRQ&&byte('IRQPHASE')===0){
-      drawnLook=publishedLook.slice();drawnX=word('DISPX');drawnY=word('DISPY');lastSplit=true;
+      drawnLook=publishedLook.slice();drawnX=word('DISPX');drawnY=word('DISPY');drawnShake=shake.drawn();lastSplit=true;
       if(pendingEdit?.publish&&!pendingEdit.split){
         pendingEdit.split=stamp();
         assert.equal((pendingEdit.split.tick-pendingEdit.publish.tick)&65535,1,'first split after publication');
@@ -121,7 +125,7 @@ function colour(bank,tile,x,y,pal){
 function expected(x,y,cx,cy){
   if(y<24){const tile=y>=8&&y<16&&x>=32&&x<112?'NES ENGINE'.charCodeAt((x-32)>>3):0;return colour(0,tile,x&7,y&7,0);}
   if(x<8||y>=231)return data[0x500];
-  const wx=cx+x,wy=cy+y-24,l=drawnLook[(wy>>4)*cols+(wx>>4)],e=data[0x400+l];
+  const wx=cx+x,wy=cy+drawnShake+y-24,l=drawnLook[(wy>>4)*cols+(wx>>4)],e=data[0x400+l];
   return colour(e&63,data[((wy>>3&1)*2+(wx>>3&1))*256+l],wx&7,wy&7,e>>6);
 }
 function compare(){
@@ -129,7 +133,7 @@ function compare(){
   const cx=drawnX,cy=drawnY;
   for(let y=0;y<240;y++)for(let x=0;x<256;x++){
     const want=expected(x,y,cx,cy),got=n.screen[y*256+x];
-    if(want!==got)assert.fail(JSON.stringify({name,rows,picture:checked,cx,cy,x,y,want,got,pendingEdit}));
+    if(want!==got)assert.fail(JSON.stringify({name,rows,picture:checked,cx,cy,shake:drawnShake,x,y,want,got,pendingEdit}));
   }
   checked++;guard();
 }
@@ -165,7 +169,7 @@ function edit(x,y,sameKind=false,accepted=true){
     // acknowledgement). An endFrame callback in vblank can observe that
     // acknowledgement before the edit has appeared in the finished picture.
     if(e.accepted&&e.legacyAckSeen&&!e.split){
-      const x=e.x*16-drawnX,y=e.y*16-drawnY+24;
+      const x=e.x*16-drawnX,y=e.y*16-drawnY-drawnShake+24;
       if(x>=8&&x<256&&y>=24&&y<231){
         const actual=n.screen[y*256+x],ex=data[0x400+e.l];
         const legacy=colour(ex&63,data[e.l],0,0,ex>>6);
@@ -198,13 +202,23 @@ for(const [x,y] of [[0,maxY],[maxX,maxY],[maxX,0],[0,0],[116,28],[124,36]])move(
 // Explicitly overlap a visible edit with vertical and horizontal strips.
 move(124,36);set('TARGETX',140);set('TARGETY',52);edit(14,5);move(140,52);
 edit(42,0,false,false);edit(0,rows,false,false);
+if(shaking){
+  // Hold all eight fine-scroll positions, including both ends of the room.
+  for(const y of [0,...Array.from({length:8},(_,i)=>128+i),maxY]){
+    move(116,y);
+    for(let i=0;i<40;i++){nextPicture();compare();}
+  }
+  const summary=shake.summary();
+  assert.equal(summary.fineMask,255,'every fine Y phase');
+  assert(summary.top&&summary.bottom,'both room edges clamp shake');
+}
 assert(traces.some(e=>(e.send.pend&6)===6&&e.publish.dirty===16),'simultaneous row/column and dirty transfer');
 compareMaps();
 assert.equal(n.warnings.size,0);
 const rgba=Buffer.alloc(61440*4);n.screen.forEach((c,i)=>rgba.writeUInt32BE((createNes.PALETTE[c]*256+255)>>>0,i*4));
-fs.writeFileSync(dir+name+'-'+rows+(atomic?'-atomic':'')+'.png',encodePng({w:256,h:240,data:rgba}));
+fs.writeFileSync(dir+name+'-'+rows+(atomic?'-atomic':'')+(shaking?'-shake':'')+'.png',encodePng({w:256,h:240,data:rgba}));
 const cycles=Object.fromEntries(Object.entries(stats).map(([k,v])=>[k,{max:Math.max(...v),mean:Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100,count:v.length}]));
 const raster=audit.summary();
-const traceFile=dir+name+'-'+rows+(atomic?'-atomic':'')+'-phase'+phase+'-publication.json';
+const traceFile=dir+name+'-'+rows+(atomic?'-atomic':'')+(shaking?'-shake':'')+'-phase'+phase+'-publication.json';
 fs.writeFileSync(traceFile,JSON.stringify(traces,null,2));
-console.log(JSON.stringify({name,rows,banked,atomic,protectedBytes:protectedAddresses.length,pictures:checked,pixels:checked*61440,edits,phase,acknowledgedBeforeDisplay,publishedBeforeDisplay,legacyEarly,legacyCase,late:byte('LATE'),cycles,interruptsInTall,interruptsInMap,maxNmi:raster.maxNmi,maxPpu:raster.maxPpu,latePpu:raster.latePpu,invalidEx:raster.invalidEx}));
+console.log(JSON.stringify({name,rows,banked,atomic,...(shaking?{shake:shake.summary()}:{}),protectedBytes:protectedAddresses.length,pictures:checked,pixels:checked*61440,edits,phase,acknowledgedBeforeDisplay,publishedBeforeDisplay,legacyEarly,legacyCase,late:byte('LATE'),cycles,interruptsInTall,interruptsInMap,maxNmi:raster.maxNmi,maxPpu:raster.maxPpu,latePpu:raster.latePpu,invalidEx:raster.invalidEx}));

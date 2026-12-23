@@ -22,8 +22,8 @@ fs.writeFileSync(out+'/baseline.fth',demo.replace(/\\ TALL-LOADER-BEGIN[^]*?\\ T
 NODE
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 F=forth/forth
-node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$OUT/baseline.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/test-hud.fth" "$OUT/baseline.fth"
-node "$OUT/link.js" --release --bank "$OUT/tall-render.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/tall.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/tall-map.fth" "$OUT/tall-render.fth" "$F/tall-map-call.fth" "$F/test-hud.fth" "$F/tall-room-demo.fth"
+node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$OUT/baseline.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/test-hud.fth" "$F/shake-test-request.fth" "$OUT/baseline.fth"
+node "$OUT/link.js" --release --bank "$OUT/tall-render.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/tall.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/tall-map.fth" "$OUT/tall-render.fth" "$F/tall-map-call.fth" "$F/test-hud.fth" "$F/shake-test-request.fth" "$F/tall-room-demo.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),out=process.argv[2];
 const symbols=stem=>Object.fromEntries(fs.readFileSync(out+'/'+stem+'.sym','utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));

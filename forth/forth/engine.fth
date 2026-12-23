@@ -125,6 +125,10 @@ VARIABLE WINDOW_DEFERRED \ generic drawer's first rejected slot + 1, zero if non
 7E7D CONSTANT AREA_NUMBER      \ active area (byte)
 7E7E CONSTANT AREA_CANDIDATE   \ loader scratch
 7E7F CONSTANT REGION      \ reset: 0 NTSC, $80 PAL, 2 Dendy
+7F23 CONSTANT SHAKE_COUNT \ steps remaining; four spare bytes in the overlay reservation
+7F24 CONSTANT SHAKE_RANDOM
+7F25 CONSTANT SHAKE_DELTA \ signed display scroll offset, camera itself is untouched
+7F26 CONSTANT SHAKE_PHASE
 
 CODE MOD30 \ A -> A modulo 30
 loop: cmp #30
@@ -714,26 +718,34 @@ CODE SCROLL_REGS
   asl a
   asl a
   ora VY
+  clc
+  adc SHAKE_DELTA
+  cmp #240
+  bcc wrapped
+  sbc #240
+wrapped:
   sta SCRY
   \ PPU v = fine Y : nametable : coarse Y : coarse X
-  lda VY
+  and #7
+  sta VY
   asl a
   asl a
   asl a
   asl a
   sta VHI
-  lda R30
+  lda SCRY
+  .rep 3
+  lsr a
+  .end
   lsr a
   lsr a
   lsr a
   ora VHI
   sta VHI
-  lda R30
+  lda SCRY
   asl a
   asl a
-  asl a
-  asl a
-  asl a
+  and #$E0
   sta VLO
   lda CTILE
   and #31
@@ -1685,6 +1697,9 @@ latched: sta READY
   sta OAMREADY
   sta ATOMIC
   sta STAGE_DIRTY
+  sta SHAKE_COUNT
+  sta SHAKE_DELTA
+  sta SHAKE_PHASE
   sta CAMX
   sta CAMX+1
   sta CAMY
@@ -1696,6 +1711,8 @@ latched: sta READY
   sta CTILE
   sta RTILE
   sta R30
+  lda #$A7
+  sta SHAKE_RANDOM
   lda #8
   sta CAMSTEP
   lda #3
@@ -1863,12 +1880,107 @@ sub: clc
   sta CAMX+1,x
   rts
 END-CODE
+\ Independent cosmetic shake. Extend duration in steps (0..255).
+CODE SHAKE ( n -- )
+  lda 0,x
+  cmp SHAKE_COUNT
+  bcc done
+  beq done
+  sta SHAKE_COUNT
+done: inx
+  inx
+  rts
+END-CODE
+\ Direct duration assignment, including shortening or cancellation.
+CODE SHAKE! ( n -- )
+  lda 0,x
+  sta SHAKE_COUNT
+  inx
+  inx
+  rts
+END-CODE
+\ The ring begins at floor(CAMY/8). A regular stream maintains 30 rows;
+\ the atomic stream maintains 27. The visible field is 207 pixels.
+\ Therefore upward room is fine Y, downward room in atomic mode is
+\ 9-fine Y. Also stop at the actual bottom of the map.
+CODE SHAKE_TICK
+  lda SHAKE_COUNT
+  beq clear
+  dec SHAKE_COUNT
+  lda SHAKE_RANDOM
+  lsr a
+  bcc random
+  eor #$B8
+random: sta SHAKE_RANDOM
+  and #7
+  clc
+  adc #1
+  sta SHAKE_DELTA
+  lda SHAKE_PHASE
+  eor #1
+  sta SHAKE_PHASE
+  bne down
+  lda CAMY
+  and #7
+  cmp SHAKE_DELTA
+  bcc negate
+  lda SHAKE_DELTA
+negate: eor #$FF
+  clc
+  adc #1
+  jmp store
+down: lda ATOMIC
+  beq room
+  lda CAMY
+  and #7
+  eor #7
+  clc
+  adc #2
+  cmp SHAKE_DELTA
+  bcs room
+  sta SHAKE_DELTA
+room: lda MAXY
+  sec
+  sbc CAMY
+  tay
+  lda MAXY+1
+  sbc CAMY+1
+  bne done
+  tya
+  cmp SHAKE_DELTA
+  bcc store
+done: rts
+clear: lda #0
+store: sta SHAKE_DELTA
+  rts
+END-CODE
+\ A=low, Y=high of the display origin for sprite projection only.
+CODE SHAKE_Y
+  lda SHAKE_DELTA
+  beq steady
+  bmi negative
+  ldy #0
+  beq add
+negative: ldy #$FF
+add: clc
+  adc CAMY
+  pha
+  tya
+  adc CAMY+1
+  tay
+  pla
+  rts
+steady: lda CAMY
+  ldy CAMY+1
+  rts
+END-CODE
 CODE ADVANCE-CAMERA
   stx XS
   ldx #0
   jsr CAMERA_AXIS
   ldx #2
   jsr CAMERA_AXIS
+  jsr SHAKE_TICK
   ldx XS
   rts
 END-CODE

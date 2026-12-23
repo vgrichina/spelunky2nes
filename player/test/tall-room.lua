@@ -2,12 +2,16 @@
 local function run()
   local root=assert(os.getenv("ROOT"),"ROOT must point to the project")
   local dir=root.."/build/engine/tall-room/"
+  local rows=tonumber(os.getenv("TALL_ROWS") or "55")
+  assert(rows==42 or rows==55)
+  local banked=rows==55
+  local maxY=rows*16-207
   local function read(name)
     local f=assert(io.open(dir..name,"rb"))
     local data=assert(f:read("a"));f:close();return data
   end
   local sym={}
-  for a,name in read("tall.sym"):gmatch("(%x+) ([^\r\n]+)") do sym[name]=tonumber(a,16) end
+  for a,name in read((banked and "tall" or "baseline")..".sym"):gmatch("(%x+) ([^\r\n]+)") do sym[name]=tonumber(a,16) end
   local chr,data,rgb=read("test.chr"),read("test-data.bin"),read("nes-colours.bin")
   local atomic=os.getenv("TALL_ATOMIC")=="1"
   local function byte(s,i)return s:byte(i+1) end
@@ -23,7 +27,7 @@ local function run()
   end
   local kind,look,publishedLook,drawnLook,pixels={},{},{},{},{}
   local drawnX,drawnY,splitSeen=0,0,false
-  for i=0,2309 do kind[i]=byte(data,0x600+i);look[i]=byte(data,0x1000+i);publishedLook[i]=look[i] end
+  for i=0,rows*42-1 do kind[i]=byte(data,0x600+i);look[i]=byte(data,0x1000+i);publishedLook[i]=look[i] end
   for l=0,13 do
     local e=byte(data,0x400+l);local image={}
     for y=0,15 do for x=0,15 do
@@ -42,30 +46,44 @@ local function run()
   local function move(x,y)commands[#commands+1]={move=true,x=x,y=y} end
   local function edit(x,y,same)commands[#commands+1]={x=x,y=y,same=same} end
   move(0,0)
-  for row=0,54 do
-    local x=math.floor(416*(row<=27 and row/27 or (54-row)/27)+0.5)
-    move(x,math.max(0,math.min(673,row*16-90)))
+  local mid=(rows-1)//2
+  for row=0,rows-1 do
+    local x=math.floor(416*(row<=mid and row/mid or (rows-1-row)/(rows-1-mid))+0.5)
+    move(x,math.max(0,math.min(maxY,row*16-90)))
     edit(math.min(41,(x>>4)+8),row,false)
     edit((row&1)==1 and 0 or 41,row,true)
   end
-  for _,p in ipairs{{0,673},{416,673},{416,0},{0,0},{116,28},{124,36}} do move(p[1],p[2]) end
+  for _,p in ipairs{{0,maxY},{416,maxY},{416,0},{0,0},{116,28},{124,36}} do move(p[1],p[2]) end
   edit(14,5,false);commands[#commands].cx=140;commands[#commands].cy=52;move(140,52)
+  if os.getenv("SHAKE_TEST")=="1" then
+    for _,y in ipairs{0,128,129,130,131,132,133,134,135,maxY} do
+      for i=1,20 do move(116,y) end
+    end
+  end
   local finished,guarding=false,false
   local function guarded(f)return function(...)
     if finished then return end
     local ok,err=pcall(f,...)
     if not ok then finished=true;print(err);emu.stop(3) end
   end end
+  local shake={split=function()return 0 end,drawn=function()return 0 end,finish=function()end}
+  if os.getenv("SHAKE_TEST")=="1" then
+    local f=assert(io.open(root.."/player/test/shake-probe.lua","rb"));local source=f:read("a");f:close()
+    shake=assert(load(source,"shake-probe"))()(sym,guarded)
+  end
   local function sentinel(a)return (((a>>8)*19)+a*73+37)&255 end
+  local guards=banked and {{0x6000,0x7dff}} or {{0x6800,0x690f},{0x7190,0x7dff}}
+  local protected=0
+  for _,r in ipairs(guards) do protected=protected+r[2]-r[1]+1 end
   emu.addMemoryCallback(guarded(function()
-    setw("TR_ROWS",55);setw("TR_ATOMIC",atomic and 1 or 0);setw("TR_GO",1)
+    setw("TR_ROWS",rows);setw("TR_ATOMIC",atomic and 1 or 0);setw("TR_GO",1)
   end),emu.callbackType.exec,sym.TR_START)
   emu.addMemoryCallback(guarded(function()
-    for a=0x6000,0x7dff do emu.write(a,sentinel(a),emu.memType.nesDebug) end
+    for _,r in ipairs(guards) do for a=r[1],r[2] do emu.write(a,sentinel(a),emu.memType.nesDebug) end end
     guarding=true
-  end),emu.callbackType.exec,sym.TR_MAP_TALL)
+  end),emu.callbackType.exec,banked and sym.TR_MAP_TALL or sym.TR_MAP_DIRECT)
   local function checkGuard()
-    for a=0x6000,0x7dff do assert(emu.read(a,emu.memType.nesDebug)==sentinel(a),string.format("gameplay RAM %04x changed",a)) end
+    for _,r in ipairs(guards) do for a=r[1],r[2] do assert(emu.read(a,emu.memType.nesDebug)==sentinel(a),string.format("gameplay RAM %04x changed",a)) end end
   end
   local count,index,edits=0,1,0
   local pending,active=nil,false
@@ -108,8 +126,9 @@ local function run()
   end),emu.callbackType.exec,sym.PUT_DIRTY)
   emu.addMemoryCallback(guarded(function()
     if ram(sym.IRQPHASE)~=0 then return end
+    shake.split()
     drawnX,drawnY=word("DISPX"),word("DISPY")
-    for i=0,2309 do drawnLook[i]=publishedLook[i] end
+    for i=0,rows*42-1 do drawnLook[i]=publishedLook[i] end
     splitSeen=true
     if pending and pending.publish and not pending.split then
       pending.split=word("TICKS")
@@ -125,7 +144,7 @@ local function run()
     local cx,cy=drawnX,drawnY
     local screen=emu.getScreenBuffer()
     for y=0,239 do
-      local row=y*256;local wy=cy+y-24;local mapRow=(wy>>4)*42;local tileRow=(wy&15)*16
+      local row=y*256;local wy=cy+shake.drawn()+y-24;local mapRow=(wy>>4)*42;local tileRow=(wy&15)*16
       for x=0,255 do
         local want
         if y<24 then want=hud[row+x]
@@ -147,8 +166,8 @@ local function run()
     end
     if not c then
       assert(simultaneous>0,"no combined strip and dirty publication")
-      checkGuard();finished=true
-      print(string.format("PASS: %d tall-room pictures, %d pixels, %d edits, 7680 protected bytes",count,count*61440,edits))
+      checkGuard();shake.finish();finished=true
+      print(string.format("PASS: %d tall-room pictures, %d pixels, %d edits, %d protected bytes",count,count*61440,edits,protected))
       emu.stop(0);return
     end
     if c.move then setw("TARGETX",c.x);setw("TARGETY",c.y);active=true

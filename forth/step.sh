@@ -14,5 +14,5 @@ case "${1:-}" in
   --windows) STEM=step-windows; ART=stress-windows ;;
 esac
 node tools/test-art.js "$OUT" --stress "$@"
-node tools/cross.js --release vm/6502.hex "$OUT/vm.bin" "$OUT/$STEM.img" forth/core.fth forth/lang.fth forth/engine.fth forth/test-hud.fth forth/collide.fth forth/objects.fth forth/draw.fth forth/step-demo.fth
+node tools/cross.js --release vm/6502.hex "$OUT/vm.bin" "$OUT/$STEM.img" forth/core.fth forth/lang.fth forth/engine.fth forth/test-hud.fth forth/collide.fth forth/objects.fth forth/draw.fth forth/shake-test-request.fth forth/step-demo.fth
 node tools/nes.js "$OUT/$STEM.nes" "$OUT/vm.bin" "$OUT/$STEM.img" "$OUT/$ART.chr" "$OUT/$ART-data.bin"

@@ -41,6 +41,6 @@ for mode in legacy banked; do
   B="$OUT/$mode"
   BANKS=
   if [ "$mode" = banked ]; then BANKS="$F/room-light-banks.fth"; fi
-  node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$B/light.img"     "$F/core.fth" "$F/lang.fth" "$B/engine-header.fth" "$B/light-hooks.fth" "$B/engine-light.fth" $BANKS "$B/light.fth" "$B/demo.fth"
+  node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$B/light.img"     "$F/core.fth" "$F/lang.fth" "$B/engine-header.fth" "$B/light-hooks.fth" "$B/engine-light.fth" $BANKS "$B/light.fth" "$F/shake-test-request.fth" "$B/demo.fth"
   node forth/tools/nes.js --prg 1024 --ram 32 "$B/light.nes" "$OUT/vm.bin" "$B/light.img" "$OUT/test.chr" "$OUT/light-data.bin"
 done

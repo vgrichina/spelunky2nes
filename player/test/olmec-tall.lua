@@ -1,6 +1,7 @@
 -- MesenCE check of the combined tall-room and geometric panel fixture.
 local sym,chars,data,panel,palette,path
 local even=os.getenv("OVERLAY_EVEN")=="1"
+local shaking=os.getenv("SHAKE_TEST")=="1"
 local ok,err=pcall(function()
   local root=assert(os.getenv("ROOT"),"ROOT must name the project directory")
   local dir=root.."/build/engine/olmec-tall/"
@@ -9,7 +10,7 @@ local ok,err=pcall(function()
   end
   sym={}
   for a,name in read("overlay.sym"):gmatch("(%x+) ([^\r\n]+)") do sym[name]=tonumber(a,16) end
-  chars,data,panel,palette,path=read("overlay.chr"),read("test-data.bin"),read("overlay-pixels.bin"),read("nes-colours.bin"),read((even and "even" or "full").."-commands.bin")
+  chars,data,panel,palette,path=read("overlay.chr"),read("test-data.bin"),read("overlay-pixels.bin"),read("nes-colours.bin"),read((even and "even" or "full")..(shaking and "-shake" or "").."-commands.bin")
 end)
 if not ok then print("overlay fixture: "..tostring(err));emu.stop(3);return end
 local function byte(s,i)return s:byte(i+1) end
@@ -52,6 +53,11 @@ local function guard(f)return function(...)
   if finished then return end
   local ok,err=pcall(f,...);if not ok then finished=true;print(err);emu.stop(3) end
 end end
+local shake={split=function()return 0 end,finish=function()end}
+if shaking then
+  local f=assert(io.open(os.getenv("ROOT").."/player/test/shake-probe.lua","rb"));local source=f:read("a");f:close()
+  shake=assert(load(source,"shake-probe"))()(sym,guard)
+end
 local function bounds(x,y)
   if x==65535 or y==65535 then return 0,0,0,0 end
   if even then x=x&0xfffe end
@@ -112,7 +118,7 @@ emu.addMemoryCallback(guard(function()
 end),emu.callbackType.exec,sym.PUT_DIRTY)
 emu.addMemoryCallback(guard(function()
   if ram(sym.IRQPHASE)~=0 then return end
-  drawn={cx=get("DISPX"),cy=get("DISPY"),bx=get("BD_SHOW_X"),by=get("BD_SHOW_Y"),marker=get("BD_COMMITS")~=0,look={}}
+  drawn={cx=get("DISPX"),cy=get("DISPY"),shake=shake.split(),bx=get("BD_SHOW_X"),by=get("BD_SHOW_Y"),marker=get("BD_COMMITS")~=0,look={}}
   for i=0,2309 do drawn.look[i]=look[i] end
   splitSeen=true
 end),emu.callbackType.exec,sym.IRQ)
@@ -133,7 +139,7 @@ emu.addMemoryCallback(guard(function()
 end),emu.callbackType.exec,sym.BD_NEXT)
 local function compare()
   if not splitSeen then return end
-  local cx,cy,bx,by=drawn.cx,drawn.cy,drawn.bx,drawn.by
+  local cx,cy,bx,by=drawn.cx,drawn.cy+drawn.shake,drawn.bx,drawn.by
   local displayX=even and (bx&0xfffe) or bx
   local bc,br=displayX>>3,by>>3;local bw,bh=8+((displayX&7)~=0 and 1 or 0),8+((by&7)~=0 and 1 or 0)
   local marker=drawn.marker;local ax,ay=bx+24-cx,by+48-cy
@@ -155,8 +161,9 @@ local function compare()
         else want=backdrop end
         if marker then
           local sprite
-          if x>=120 and x<128 and y>=101 and y<117 then sprite=sp[0][(y-101)*8+x-120] end
-          if not sprite and x>=176 and x<184 and y>=129 and y<145 then sprite=sp[1][(y-129)*8+x-176] end
+          local sy=y+drawn.shake
+          if x>=120 and x<128 and sy>=101 and sy<117 then sprite=sp[0][(sy-101)*8+x-120] end
+          if not sprite and x>=176 and x<184 and sy>=129 and sy<145 then sprite=sp[1][(sy-129)*8+x-176] end
           if not sprite and attached and x>=ax and x<ax+8 and y>=ay and y<ay+16 then sprite=sp[2][(y-ay)*8+x-ax] end
           if sprite then want=sprite end
         end
@@ -178,6 +185,6 @@ emu.addEventCallback(guard(function()
   if done==count then
     assert(commits==count,"commit count")
     assert(edits==count*2 and hidden>0 and partial>0 and beside>0,"edit coverage")
-    checkGuard();finished=true;print(string.format("PASS: %d combined steps, %d pictures, %d pixels, %d edits (%d hidden, %d partial, %d beside), 7766 protected bytes",commits,checked,checked*61440,edits,hidden,partial,beside));emu.stop(0)
+    checkGuard();shake.finish();finished=true;print(string.format("PASS: %d combined steps, %d pictures, %d pixels, %d edits (%d hidden, %d partial, %d beside), 7766 protected bytes",commits,checked,checked*61440,edits,hidden,partial,beside));emu.stop(0)
   end
 end),emu.eventType.endFrame)

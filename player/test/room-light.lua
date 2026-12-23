@@ -47,13 +47,18 @@ local function run()
     local ok,err=pcall(f,...)
     if not ok then finished=true;print(err);emu.stop(3) end
   end end
+  local shake={split=function()return 0 end,drawn=function()return 0 end,finish=function()end}
+  if os.getenv("SHAKE_TEST")=="1" then
+    local f=assert(io.open(root.."/player/test/shake-probe.lua","rb"));local source=f:read("a");f:close()
+    shake=assert(load(source,"shake-probe"))()(sym,guard)
+  end
   emu.addMemoryCallback(guard(function()setw("L_ROOM_ROWS",rows);boot=true end),emu.callbackType.exec,sym.RL_BOOT)
   emu.addMemoryCallback(guard(function()
-    if ram("IRQPHASE")==0 then drawnDone=word("L_DONE");drawnX=word("DISPX");drawnY=word("DISPY") end
+    if ram("IRQPHASE")==0 then shake.split();drawnDone=word("L_DONE");drawnX=word("DISPX");drawnY=word("DISPY") end
   end),emu.callbackType.exec,sym.IRQ)
   local function compare(enabled)
     local screen=emu.getScreenBuffer()
-    local cx,cy=drawnX,drawnY
+    local cx,cy=drawnX,drawnY+shake.drawn()
     for y=0,239 do
       local wy=cy+y-24;local maprow=(wy>>4)*42;local tileRow=(wy&15)*16
       for x=0,255 do
@@ -91,6 +96,9 @@ local function run()
   local setupIndex=1
   local maxY=rows*16-(rows==34 and 208 or 207)
   local targets={{416,0},{416,maxY},{0,maxY},{0,0},{205,maxY-9}}
+  if os.getenv("SHAKE_TEST")=="1" then
+    for fine=0,7 do for i=1,12 do targets[#targets+1]={116,32+fine} end end
+  end
   local index=1
   local function startTarget()
     local p=targets[index];setw("TARGETX",p[1]);setw("TARGETY",p[2])
@@ -134,7 +142,7 @@ local function run()
     elseif phase=="edit" then
       compare(true);phase="normal";issue(6,true,function()end)
     else
-      compare(false);checkGuard();finished=true
+      compare(false);checkGuard();shake.finish();finished=true
       print(string.format("PASS: 42x%d banked lighting, %d pictures, %d pixels, map and gameplay guards intact",rows,pictures,pictures*61440));emu.stop(0)
     end
   end

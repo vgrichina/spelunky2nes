@@ -378,7 +378,7 @@ s = swap(s, `  const far = bank.includes(w.source);
     if (back) { if (KEEP.has(w.name)) b(0x8D, 0xDB, 0x7F); b(0xAD, 0xCE, 6, 0x48, 0xA9, bankNumber, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51); if (KEEP.has(w.name)) b(0xAD, 0xDB, 0x7F); b(0x20); cell(0); if (KEEP.has(w.name)) { b(0x8D, 0xDB, 0x7F, 0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0xAD, 0xDB, 0x7F, 0x60); } else b(0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0x60); }
     else { b(0x20); cell(xtOf(dict.get('HOME_21')) + 2); b(0x4C); cell(0); }
   }
-  goTo(high.includes(w.source) ? 1 : top.includes(w.source) || ['COLD', 'SETUP', 'INIT_SCREEN'].includes(w.name) ? 2 : place);`);
+  goTo(high.includes(w.source) ? 1 : top.includes(w.source) || ['COLD', 'SETUP', 'INIT_SCREEN', 'SHAKE', 'SHAKE!', 'SHAKE_TICK', 'SHAKE_Y'].includes(w.name) ? 2 : place);`);
 s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far) img.writeUInt16LE(w.xt + 2, w.far - ORG + (back ? KEEP.has(w.name) ? 21 : 15 : 6));');
 s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < 11; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : 0), part[3 + i].at));`);
 s = swap(s, 'w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', 'w.xt < 0xE000 ? 0xC000 - ([21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7][partOf(w) - 3]) * 0x2000');

@@ -41,7 +41,7 @@ node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 node "$OUT/link.js" --release --bank "$OUT/body-header.fth" --bank "$OUT/tall-render.fth" --bank "$OUT/body-prep.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/overlay.img" \
   "$F/core.fth" "$F/lang.fth" "$OUT/engine.fth" "$F/area-load.fth" "$F/test-hud.fth" "$F/tall-map.fth" \
   "$OUT/body-header.fth" "$OUT/tall-render.fth" "$F/tall-map-call.fth" "$OUT/body-prep.fth" "$OUT/body-fixed.fth" \
-  "$OUT/overlay-addresses.fth" "$OUT/common.fth" "$F/overlay-tall-test.fth"
+  "$OUT/overlay-addresses.fth" "$OUT/common.fth" "$F/shake-test-request.fth" "$F/overlay-tall-test.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),out=process.argv[2],file=out+'/overlay-data.bin';
 const symbols=Object.fromEntries(fs.readFileSync(out+'/overlay.sym','utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));

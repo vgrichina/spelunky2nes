@@ -52,6 +52,8 @@ done: rts
 END-CODE
 CODE BD_MARKER
   lda #100
+  sec
+  sbc SHAKE_DELTA
   sta OAM
   lda #0
   sta OAM+1
@@ -59,6 +61,8 @@ CODE BD_MARKER
   lda #120
   sta OAM+3
   lda #128
+  sec
+  sbc SHAKE_DELTA
   sta OAM+4
   lda #0
   sta OAM+5
@@ -90,12 +94,15 @@ CODE BD_MARKER
   lda BD_Y+1
   adc #0
   sta TEMP
+  jsr SHAKE_Y
+  sta PTR
+  sty PTR+1
   lda OAM+10
   sec
-  sbc CAMY
+  sbc PTR
   sta OAM+10
   lda TEMP
-  sbc CAMY+1
+  sbc PTR+1
   bne done
   lda OAM+10
   cmp #23

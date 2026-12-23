@@ -288,3 +288,9 @@ All cell edits use `kind look col row 3 TALL-CALL`. The tall dirty renderer supp
 Both geometric modes pass 751 steps, 1503 pictures, 92,344,320 pixels and 1502 edits each. Worst total step cycles, including IRQ/NMI and both edits/scroll, 44267 (eight horizontal phases) and 44273 (four phases), leaving 15293/15287 of 59560 cycles. No late pictures or invalid PPU/ExRAM writes. `node player/test/olmec-tall.js [--even]`; MesenCE commands queued.
 
 P2 E13 retires the mixed and mixed-windows routine checks because their 16 KB fixed image no longer links with the current hero and creatures; player/test/game.js now measures the real load.
+
+## P2 E14 playfield shake
+
+`SHAKE ( n -- )` extends the remaining duration to at least n (0–255 logic steps). `SHAKE! ( n -- )` is the direct setter, including shortening and cancellation. Both use bank-zero $7F23–$7F26, spare bytes between the E12 row scratch and BG_TEMP. SETUP resets the counter, sign and offset and seeds its own 8-bit visual RNG. ADVANCE-CAMERA ticks it once; stage/commit and IRQ/NMI do not consume random numbers. The signed SHAKE_DELTA affects only SCROLL_REGS and sprite projection via native SHAKE_Y (A low, Y high). The logic camera, row/column ring indices and gameplay RNG remain independent.
+
+For fine Y = CAMY & 7, the upper displacement is at most fine Y pixels. Regular mode can move down 8 pixels, atomic mode at most min(8, 9-fine Y), since its 27 maintained tile rows span 216 pixels and the visible playfield is 207. Both additionally stop at MAXY. The HUD and score room use their existing scroll paths. Rebuild foreground OAM for the same commit that publishes the shaken scroll. The game caller's sprite projection and fixed-word placement are supplied as patch-only hunks for the levels owner. See build/engine/P2-E14-handoff.md.

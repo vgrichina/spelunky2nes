@@ -781,11 +781,11 @@ CODE DRAW-SPRITES
   lda #0
   sta OAMNEXT
   sta SAFEPIECE
-  lda CAMY
+  jsr SHAKE_Y
   sec
   sbc #23
   sta BASEY
-  lda CAMY+1
+  tya
   sbc #0
   sta BASEY+1
   jsr WINDOW_BEGIN

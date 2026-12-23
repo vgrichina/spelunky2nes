@@ -5,11 +5,13 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const createNes=require('../nes'),{rasterAudit}=require('./raster-audit');
 const {encodePng}=require('../../tools/png');
+const {shakeProbe}=require('./shake-probe');
 const dir='build/engine/olmec-tall/',read=name=>fs.readFileSync(dir+name);
 const sym=Object.fromEntries(read('overlay.sym').toString().trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
 const chr=read('overlay.chr'),data=read('test-data.bin'),panel=read('overlay-pixels.bin');
 const kind=Uint8Array.from(data.subarray(0x600,0x600+2310)),look=Uint8Array.from(data.subarray(0x1000,0x1000+2310));
 const publishedLook=look.slice(),even=process.argv.includes('--even'),audit=rasterAudit(sym);
+const shaking=process.argv.includes('--shake');
 let n,running=false,guarding=false,current,done=0,checked=0,edits=0,commits=0,lastCommitTick;
 let bankA=0x81,bankC=0x82,bankedInterrupts=0,mapInterrupts=0,snapshot;
 const phases=[],hidden=new Set();
@@ -23,6 +25,7 @@ const protectedSet=new Set(protectedAddresses),sentinel=a=>(a*73+29)&255;
 const byte=(name,offset=0)=>{const a=sym[name]+offset;return a>=0x6000&&a<0x8000?n.prgRam[a-0x6000]:n.ram[a];};
 const word=name=>byte(name)|byte(name,1)<<8;
 const set=(name,v)=>{const a=sym[name];n.ram[a]=v&255;n.ram[a+1]=v>>8;};
+const shake=shakeProbe(sym,{get:byte,word,set},shaking);
 const offset=2*8192;
 function seed(){
   for(const a of protectedAddresses)n.prgRam[a-0x6000]=sentinel(a);
@@ -77,7 +80,7 @@ function colour(bank,tile,x,y,pal){
 function expected(x,y,s){
   if(y<24){const tile=y>=8&&y<16&&x>=32&&x<112?'NES ENGINE'.charCodeAt((x-32)>>3):0;return colour(191,tile,x&7,y&7,0);}
   if(x<8||y>=231)return data[0x500];
-  const wx=s.cx+x,wy=s.cy+y-24,tx=wx>>3,ty=wy>>3;
+  const wx=s.cx+x,wy=s.cy+s.shake+y-24,tx=wx>>3,ty=wy>>3;
   const displayX=even?s.bx&~1:s.bx;
   let result;
   if(inside(s.rect,tx,ty)&&tx<84&&ty<110){
@@ -88,7 +91,7 @@ function expected(x,y,s){
     result=colour(128+(e&63),t,wx&7,wy&7,e>>6);
   }else result=data[0x500];
   if(s.marker){
-    const sprites=[[120,101,0],[176,129,1]],ax=s.bx+24-s.cx,ay=s.by+48-s.cy;
+    const sprites=[[120,101-s.shake,0],[176,129-s.shake,1]],ax=s.bx+24-s.cx,ay=s.by+48-s.cy-s.shake;
     if(ax>=0&&ax<256&&ay>=24&&ay<=215)sprites.push([ax,ay,2]);
     for(const [sx,sy,pal] of sprites)if(x>=sx&&x<sx+8&&y>=sy&&y<sy+16){
       const py=y-sy,a=592*1024+(py>>3)*16+(py&7),bit=7-(x-sx),p=(chr[a]>>bit&1)|((chr[a+8]>>bit&1)<<1);
@@ -101,17 +104,18 @@ function compare(){
   if(!running||!snapshot)return;
   for(let y=0;y<240;y++)for(let x=0;x<256;x++){
     const want=expected(x,y,snapshot),got=n.screen[y*256+x];
-    if(got!==want)assert.fail(JSON.stringify({done,frame:n.frames,camera:[snapshot.cx,snapshot.cy],body:[snapshot.bx,snapshot.by],x,y,want,got,edits:current?.edits,ready:byte('READY')}));
+    if(got!==want)assert.fail(JSON.stringify({done,frame:n.frames,camera:[snapshot.cx,snapshot.cy],shake:snapshot.shake,body:[snapshot.bx,snapshot.by],x,y,want,got,edits:current?.edits,ready:byte('READY')}));
   }
   checked++;
 }
 const charge=()=>({cycle:n.cycles,irq:interruptCycles});
 const active=(a,b)=>Math.round(b.cycle-a.cycle-(b.irq-a.irq));
 const irqEnds=new Set(['NMI','IRQ'].map(k=>Math.min(...Object.values(sym).filter(v=>v>sym[k]&&v>=0x8000))-3));
-const watch=[...new Set([...audit.watch,sym.TR_MAP_TALL,sym['BD-STEP'],sym.BD_EDIT_END,sym.BD_STREAM_END,sym.BD_DIRTY_END,sym.SEND_STAGE,sym.SEND_COMMIT,sym.PUT_DIRTY,sym.BD_FIRST_END,sym.BD_SECOND_START,sym.BD_SECOND_END,sym.BD_FINISH_START,sym.BD_NEXT,sym.BG_NMI])];
+const watch=[...new Set([...audit.watch,...shake.watch,sym.TR_MAP_TALL,sym['BD-STEP'],sym.BD_EDIT_END,sym.BD_STREAM_END,sym.BD_DIRTY_END,sym.SEND_STAGE,sym.SEND_COMMIT,sym.PUT_DIRTY,sym.BD_FIRST_END,sym.BD_SECOND_START,sym.BD_SECOND_END,sym.BD_FINISH_START,sym.BD_NEXT,sym.BG_NMI])];
 n=createNes(read('overlay.nes'),{powerOnSeed:219,watch,writes:[...audit.writes,0x5113,0x5115,0x5116,...protectedAddresses],
   onExec(pc){
     audit.exec(n,pc);
+    shake.exec(pc);
     if(pc===sym.TR_MAP_TALL)seed();
     if(pc===sym.NMI||pc===sym.IRQ){
       interruptStart=n.cycles-7;
@@ -121,7 +125,7 @@ n=createNes(read('overlay.nes'),{powerOnSeed:219,watch,writes:[...audit.writes,0
     if(irqEnds.has(pc)&&interruptStart!==undefined){interruptCycles+=n.cycles+6-interruptStart;interruptStart=undefined;}
     if(pc===sym.IRQ&&byte('IRQPHASE')===0){
       const bx=word('BD_SHOW_X'),by=word('BD_SHOW_Y');
-      snapshot={cx:word('DISPX'),cy:word('DISPY'),bx,by,rect:bounds(bx,by),marker:word('BD_COMMITS')!==0,look:publishedLook.slice()};
+      snapshot={cx:word('DISPX'),cy:word('DISPY'),shake:shake.drawn(),bx,by,rect:bounds(bx,by),marker:word('BD_COMMITS')!==0,look:publishedLook.slice()};
     }
     if(!running||!current)return;
     const p=current;
@@ -234,8 +238,9 @@ assert.equal(commits,done);assert.equal(edits,done*2);
 assert(hiddenEdits>0&&partialEdits>0&&besideEdits>0&&restored>0&&simultaneous>0,'coverage');
 const worst=phases.reduce((a,b)=>a.total>b.total?a:b),summary=audit.summary();
 const rgba=Buffer.alloc(61440*4);n.screen.forEach((c,i)=>rgba.writeUInt32BE((createNes.PALETTE[c]*256+255)>>>0,i*4));
-fs.writeFileSync(dir+(even?'even':'full')+'-preview.png',encodePng({w:256,h:240,data:rgba}));
-fs.writeFileSync(dir+(even?'even':'full')+'-commands.bin',commands);
-fs.writeFileSync(dir+(even?'even':'full')+'-cycles.json',JSON.stringify(phases,null,2));
-console.log(JSON.stringify({horizontalPhases:even?4:8,steps:done,pictures:checked,pixels:checked*61440,edits,hiddenEdits,partialEdits,besideEdits,restored,simultaneous,maxDirty,protectedBytes:protectedAddresses.length,maxTiles:Math.max(...phases.map(p=>p.tiles)),maxPpuWrites:Math.max(...phases.map(p=>p.writes)),worst,meanCycles:Math.round(phases.reduce((a,b)=>a+b.total,0)/phases.length),bankedInterrupts,mapInterrupts,maxNmi:summary.maxNmi,maxPpu:summary.maxPpu,latePpu:summary.latePpu,invalidEx:summary.invalidEx}));
+const stem=dir+(even?'even':'full')+(shaking?'-shake':'');
+fs.writeFileSync(stem+'-preview.png',encodePng({w:256,h:240,data:rgba}));
+fs.writeFileSync(stem+'-commands.bin',commands);
+fs.writeFileSync(stem+'-cycles.json',JSON.stringify(phases,null,2));
+console.log(JSON.stringify({horizontalPhases:even?4:8,...(shaking?{shake:shake.summary()}:{}),steps:done,pictures:checked,pixels:checked*61440,edits,hiddenEdits,partialEdits,besideEdits,restored,simultaneous,maxDirty,protectedBytes:protectedAddresses.length,maxTiles:Math.max(...phases.map(p=>p.tiles)),maxPpuWrites:Math.max(...phases.map(p=>p.writes)),worst,meanCycles:Math.round(phases.reduce((a,b)=>a+b.total,0)/phases.length),bankedInterrupts,mapInterrupts,maxNmi:summary.maxNmi,maxPpu:summary.maxPpu,latePpu:summary.latePpu,invalidEx:summary.invalidEx}));
 assert(worst.headroom>=15000,'headroom target '+JSON.stringify(worst));

@@ -5,8 +5,10 @@
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const createNes=require('../nes'),{rasterAudit}=require('./raster-audit');
 const {encodePng}=require('../../tools/png');
+const {shakeProbe}=require('./shake-probe');
 const rows=Number(process.argv.find(v=>/^\d+$/.test(v))||42);
 const legacy=process.argv.includes('--baseline');
+const shaking=process.argv.includes('--shake');
 assert([34,38,42].includes(rows)&&(!legacy||rows===34));
 const mode=legacy?'legacy':'banked',dir='build/engine/room-light/';
 const read=f=>fs.readFileSync(dir+f);
@@ -196,6 +198,7 @@ const mem=name=>{
 function get(name){const [m,a]=mem(name);return m[a];}
 function word(name){const [m,a]=mem(name);return m[a]|m[a+1]<<8;}
 function set(name,v){const [m,a]=mem(name);m[a]=v&255;m[a+1]=v>>8;}
+const shake=shakeProbe(sym,{get,word,set},shaking);
 function block(name,v){const [m,a]=mem(name);m.set(v,a);}
 function readBlock(name,length){const [m,a]=mem(name);return m.slice(a,a+length);}
 for(const [name,start,end] of [['step','RL_STEP_START','RL_STEP_END'],['commit','RL_COMMIT_START','RL_COMMIT_END']]){
@@ -211,10 +214,11 @@ for(const [name,entry] of [['put','LIGHT_PUT'],['update','LIGHT_UPDATE'],['strea
 }
 const irqEnds=new Set(['NMI','IRQ'].map(k=>Math.min(...Object.values(sym).filter(v=>v>sym[k]&&v>=0x8000))-3));
 let collecting=false,high=true,address=0,increment=1,bankedInterrupts=0;
-n=createNes(rom,{powerOnSeed:92,watch:[...new Set([...audit.watch,...markers.keys(),sym.RL_BOOT])],
+n=createNes(rom,{powerOnSeed:92,watch:[...new Set([...audit.watch,...shake.watch,...markers.keys(),sym.RL_BOOT])],
   writes:[...audit.writes,0x5113,0x5116,...guardAddresses],
   onExec(pc){
     audit.exec(n,pc);
+    shake.exec(pc);
     if(pc===sym.RL_BOOT){set('L_ROOM_ROWS',rows);boot=true;}
     if(pc===sym.NMI||pc===sym.IRQ){interruptStart=n.cycles-7;if(bankC===2)bankedInterrupts++;}
     if(irqEnds.has(pc)&&interruptStart!==undefined){interruptCycles+=n.cycles+6-interruptStart;interruptStart=undefined;}
@@ -292,16 +296,16 @@ function colour(bank,tile,x,y,pal){
   return data[0x500+(p?pal*4+p:0)];
 }
 function compare(state){
-  const cx=word('DISPX'),cy=word('DISPY');
+  const cx=word('DISPX'),cy=word('DISPY'),offset=shake.drawn();
   const lit=state?Uint8Array.from({length:84*tileRows},(_,i)=>+litAt(state,i%84,Math.floor(i/84))):null;
   for(let y=0;y<240;y++)for(let x=0;x<256;x++){
     let want=data[0x500];
     if(y>=24&&y<231&&x>=8){
-      const wx=x+cx,wy=y+cy-24,tx=wx>>3,ty=wy>>3,l=look[(ty>>1)*cols+(tx>>1)],e=data[0x400+l];
+      const wx=x+cx,wy=y+cy+offset-24,tx=wx>>3,ty=wy>>3,l=look[(ty>>1)*cols+(tx>>1)],e=data[0x400+l];
       if(!state||lit[ty*84+tx])want=colour(e&63,tileAt(tx,ty,true),wx&7,wy&7,e>>6);
     }
     const got=n.screen[y*256+x];
-    if(want!==got)assert.fail(JSON.stringify({mode,rows,picture:checked,cx,cy,x,y,want,got,state:state&&{active:state.active,lamps:state.lamps,busy:state.busy}}));
+    if(want!==got)assert.fail(JSON.stringify({mode,rows,picture:checked,cx,cy,shake:offset,x,y,want,got,state:state&&{active:state.active,lamps:state.lamps,busy:state.busy}}));
   }
   checked++;guard();
 }
@@ -384,7 +388,17 @@ for(let i=0;state.lamps[slot].radius||state.busy||state.active[1].shape!==wanted
 }
 edit(state,22,rows-2);
 const darkRgba=Buffer.alloc(61440*4);n.screen.forEach((c,i)=>darkRgba.writeUInt32BE((createNes.PALETTE[c]*256+255)>>>0,i*4));
-fs.writeFileSync(dir+mode+'-'+rows+'-dark.png',encodePng({w:256,h:240,data:darkRgba}));
+fs.writeFileSync(dir+mode+'-'+rows+(shaking?'-shake':'')+'-dark.png',encodePng({w:256,h:240,data:darkRgba}));
+if(shaking){
+  wanted=[{x:25,y:25,shape:9},{x:40,y:25,shape:4},{x:4,y:4,shape:3}];
+  for(const y of [0,...Array.from({length:8},(_,i)=>128+i),maxY]){
+    move(state,wanted,116,y);
+    for(let i=0;i<24;i++)step(state,wanted,116,y);
+  }
+  const coverage=shake.summary();
+  assert.equal(coverage.fineMask,255,'every fine Y phase with lighting');
+  assert(coverage.top&&coverage.bottom,'shake clamp at both room edges with lighting');
+}
 for(const [distance,status] of [[0,0],[17,0],[160,0],[999,0],[40,1],[40,2]]){
   set('L_DISTANCE',distance);set('L_STATE',status);command(4);
   const radius=(status===1?32:status===2?96:96-64*Math.min(.9,Math.min(distance,160)/160))/8;
@@ -402,10 +416,10 @@ set('L_ARGY',tileRows);command(8);assert.equal(word('L_RESULT'),65535,'invalid i
 set('TARGETX',0);set('TARGETY',0);command(2);compare(null);
 assert.equal(n.warnings.size,0);
 const rgba=Buffer.alloc(61440*4);n.screen.forEach((c,i)=>rgba.writeUInt32BE((createNes.PALETTE[c]*256+255)>>>0,i*4));
-fs.writeFileSync(dir+mode+'-'+rows+'.png',encodePng({w:256,h:240,data:rgba}));
+fs.writeFileSync(dir+mode+'-'+rows+(shaking?'-shake':'')+'.png',encodePng({w:256,h:240,data:rgba}));
 const cycles=Object.fromEntries(Object.entries(stats).filter(([,v])=>v.length).map(([name,v])=>[name,{count:v.length,max:Math.max(...v),mean:Math.round(v.reduce((a,b)=>a+b,0)/v.length*100)/100}]));
 const raster=audit.summary();
 const maxPiece=Math.max(...pieces);
 
 const totalCycles={max:Math.max(...totalTiming),mean:Math.round(totalTiming.reduce((a,b)=>a+b,0)/totalTiming.length*100)/100};
-console.log(JSON.stringify({mode,rows,pictures:checked,pixels:checked*61440,steps,changes,maxWrites,edits,sourceChanges,protectedBytes:guardAddresses.length,workGuardBytes:workGuard.length,bankedInterrupts,totalCycles,maxPiece,cycles,maxNmi:raster.maxNmi,maxPpu:raster.maxPpu,latePpu:raster.latePpu,invalidEx:raster.invalidEx}));
+console.log(JSON.stringify({mode,rows,...(shaking?{shake:shake.summary()}:{}),pictures:checked,pixels:checked*61440,steps,changes,maxWrites,edits,sourceChanges,protectedBytes:guardAddresses.length,workGuardBytes:workGuard.length,bankedInterrupts,totalCycles,maxPiece,cycles,maxNmi:raster.maxNmi,maxPpu:raster.maxPpu,latePpu:raster.latePpu,invalidEx:raster.invalidEx}));

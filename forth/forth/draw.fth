@@ -691,11 +691,11 @@ CODE DRAW_OBJECTS
   lda FRAMEBANK
   sta MAPPER_BANK
   sta $5116
-  lda CAMY
+  jsr SHAKE_Y
   sec
   sbc #23
   sta BASEY
-  lda CAMY+1
+  tya
   sbc #0
   sta BASEY+1
   lda CAMX

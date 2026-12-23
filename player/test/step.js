@@ -4,9 +4,11 @@ const fs = require('fs'), path = require('path');
 const createNes = require('../nes');
 const {initializeRam}=require('./ram-init');
 const { encodePng } = require('../../tools/png');
+const {shakeProbe}=require('./shake-probe');
 const dir = path.resolve(__dirname,'../../build/engine/forth');
 const large=process.argv.includes('--large'),real=process.argv.includes('--real'),limit=process.argv.includes('--limit'),graceful=process.argv.includes('--graceful'),budget=real||limit||graceful;
 const windows=process.argv.includes('--windows');
+const shaking=process.argv.includes('--shake');
 const suffix=windows?'-windows':real?'-real':graceful?'-graceful':limit?'-limit':large?'-large':'';const stem='step'+suffix,art='stress'+suffix;
 const walkers=real?14:large||limit||graceful?20:16,items=real?28:limit||graceful?20:large?32:28;
 const rom = fs.readFileSync(path.join(dir,stem+'.nes'));
@@ -121,7 +123,7 @@ for(let i=0;i<32;i++)assert.equal(n.prgRam[0x910+10*42+i],0);
 console.log('atomic dirty burst: 32 accepted, overflow rejected, queue drained in '+burstFrames+' further pictures');
 
 // Sprite list and DMA checks during the real stress loop.
-function expectedOam(n){
+function expectedOam(n,shake=0){
   const list=[];
   for(let i=0;i<64&&list.length<64;i++){
     const o=obj(n,(n.ram[sym.ROTATE]+i)&63);
@@ -130,7 +132,7 @@ function expectedOam(n){
     for(let j=0;j<framesData[base]&&list.length<64;j++){
       const at=base+1+4*j,flip=o[14]&1,dx=signed(framesData[at+3]);
       const x=readWord(o,2)-get(n,'CAMX')+(flip?-8-dx:dx);
-      const y=readWord(o,4)-get(n,'CAMY')+23+signed(framesData[at]);
+      const y=readWord(o,4)-get(n,'CAMY')+23+signed(framesData[at])-shake;
       if(x>=0&&x<=255&&y>=23&&y<=214)list.push([y,framesData[at+1],framesData[at+2]^(flip?64:0),x]);
     }
   }
@@ -151,12 +153,12 @@ function spritePixel(tile,x,y){
   const slot=(tile&1)*4+(tile>>6),a=(32+slot)*1024+((tile&0x3e)+(y>>3))*16+(y&7);
   return (chr[a]>>(7-x)&1)|((chr[a+8]>>(7-x)&1)<<1);
 }
-function comparePicture(n,cx,cy){
+function comparePicture(n,cx,cy,shake=0){
   for(let y=0;y<240;y++){
     const line=[];if(y>=24&&y<231)for(let i=0;i<64&&line.length<8;i++){const o=n.oam.subarray(i*4,i*4+4);if(y>=o[0]+1&&y<o[0]+17)line.push(o);}
     for(let x=0;x<256;x++){let p=0,pal=0;
       if(y>=8&&y<16&&x>=32&&x<112)p=tilePixel(0,'NES ENGINE'.charCodeAt((x-32)>>3),x&7,y&7);
-      if(y>=24&&y<231&&x>=8){const wx=x+cx,wy=y+cy-24,l=n.prgRam[0x910+(wy>>4)*42+(wx>>4)],e=data[0x400+l];p=tilePixel(e&63,data[((wy>>3&1)*2+(wx>>3&1))*256+l],wx&7,wy&7);pal=e>>6;}
+      if(y>=24&&y<231&&x>=8){const wx=x+cx,wy=y+cy+shake-24,l=n.prgRam[0x910+(wy>>4)*42+(wx>>4)],e=data[0x400+l];p=tilePixel(e&63,data[((wy>>3&1)*2+(wx>>3&1))*256+l],wx&7,wy&7);pal=e>>6;}
       let want=palette[p?pal*4+p:0];
       if(x>=8)for(const o of line){let sx=x-o[3],sy=y-o[0]-1;if(sx<0||sx>=8)continue;if(o[2]&64)sx=7-sx;if(o[2]&128)sy=15-sy;const sp=spritePixel(o[1],sx,sy);if(!sp)continue;if(!p||!(o[2]&32))want=palette[16+(o[2]&3)*4+sp];break;}
       assert.equal(n.screen[y*256+x],want,'pixel '+x+','+y+' camera '+cx+','+cy);
@@ -197,8 +199,11 @@ for(const name of ['STEP_WALKER','STEP_ITEM','BENCH_CREATURE']){
 }
 for(const name of ['NMI','IRQ']){const next=Math.min(...Object.values(sym).filter(v=>v>sym[name]&&v>=0x8000));watches.set(next-3,name+'_END');}
 const peak=(k,v)=>{profile[k]=Math.max(profile[k]||0,Math.round(v));};
-stress=createNes(rom,{watch:[...watches.keys()],onExec(pc){
+const shake=shakeProbe(sym,{get:name=>sym[name]>=0x6000?stress.prgRam[sym[name]-0x6000]:stress.ram[sym[name]],word:name=>get(stress,name),set:(name,v)=>set(stress,name,v)},shaking);
+stress=createNes(rom,{watch:[...new Set([...watches.keys(),...shake.watch])],onExec(pc){
+  shake.exec(pc);
   const name=watches.get(pc),raw=stress.cycles,cycle=raw-irqCycles;
+  if(!name)return;
   if(name==='CREATURE_RATE'){
     const slot=stress.state.x,before=obj(stress,slot);
     const far=Math.abs(readWord(before,2)-get(stress,'FOCUSX'))>128||Math.abs(readWord(before,4)-get(stress,'FOCUSY'))>128;
@@ -210,7 +215,7 @@ stress=createNes(rom,{watch:[...watches.keys()],onExec(pc){
   if(name==='NMI'||name==='IRQ'){starts[name]=raw;return;}
   if(name==='STEP_WALKER'||name==='STEP_ITEM'||name==='BENCH_CREATURE'){starts[name]=cycle;return;}
   if(name.endsWith('_END')){const k=name.slice(0,-4);if(starts[k]!=null){const intr=k==='NMI'||k==='IRQ';const span=(intr?raw:cycle)-starts[k]+(intr?13:0);peak(k,span);if(intr)irqCycles+=span;else if(k==='STEP_WALKER'||k==='BENCH_CREATURE')walkTotal+=span;else itemTotal+=span;delete starts[k];}return;}
-  if(name==='DRAW-OBJECTS')expected=expectedOam(stress);
+  if(name==='DRAW-OBJECTS')expected=expectedOam(stress,shake.pending());
   if(name==='SEND_COMMIT'&&expected){compareOam(stress.ram.subarray(0x200,0x300),expected);expected=null;spriteBuilds++;}
   if(name==='WAIT-READY'&&activePart==='WAIT-READY')return;
   if(activePart){
@@ -231,7 +236,7 @@ stress=createNes(rom,{watch:[...watches.keys()],onExec(pc){
   if(committedOam)for(let i=0;i<256;i++)assert.equal((m.oam[i]^committedOam[i])&(i%4===2?0xe3:255),0,'DMA byte '+i);
   observedFrame=true;
   const cam=[get(m,'DISPX'),get(m,'DISPY')];if(prevCam){assert(cam.every((v,i)=>Math.abs(v-prevCam[i])<=16));const moved=cam.some((v,i)=>v!==prevCam[i]);assert(!(moved&&prevMoved),"camera advanced in consecutive pictures");prevMoved=moved;}prevCam=cam;
-  comparePicture(m,...cam);
+  comparePicture(m,...cam,shake.drawn());
   const frame=get(m,'STEPS');if(prevFrame!=null)assert(frame===prevFrame||frame===prevFrame+1);prevFrame=frame;
 }});
 initializeRam(stress);
@@ -265,11 +270,19 @@ for(let i=0;i<3;i++){
   field(stress,i,4,120+16*i);field(stress,i,5,0);field(stress,i,15,2+i);field(stress,i,14,1);
 }
 for(let i=0;i<6;i++)stress.frame();
+if(shaking){
+  for(let fine=0;fine<8;fine++){
+    set(stress,'TARGETY',64+fine);
+    until(stress,()=>get(stress,'DISPY')===64+fine,30);
+    for(let i=0;i<24;i++)stress.frame();
+  }
+  assert.equal(shake.summary().fineMask,255,'sprite projection at every fine Y phase');
+}
 checkReserved(stress);
-console.log({normalSteps,normalLate,spriteBuilds,dmaChecks,repeatedChecks,pixels,delayed,late});
+console.log({normalSteps,normalLate,spriteBuilds,dmaChecks,repeatedChecks,pixels,delayed,late,...(shaking?{shake:shake.summary()}: {})});
 console.log('normal profile maxima (excluding interrupt time except NMI/IRQ):',normalProfile,'active pair max',normalPair,'walkers total',normalWalk,'items total',normalItem,'steps with all objects active',normalActive,'steps at exact moving/resting load',normalExact);
 console.log('measured pair including actual interrupts:',normalActual,budget?'(sound, hero, touch and approximately 900 cycles/creature including movement)':'with sound reserve:',normalActual+(budget?0:3000));
 console.log('conservative pair including two NMIs, four IRQs and 3000 sound cycles:',normalPair+2*normalProfile.NMI+4*normalProfile.IRQ+(budget?0:3000));
 const rgba=Buffer.alloc(256*240*4);
 stress.screen.forEach((v,i)=>rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));
-fs.writeFileSync(path.join(dir,stem+'.png'),encodePng({w:256,h:240,data:rgba}));
+fs.writeFileSync(path.join(dir,stem+(shaking?'-shake':'')+'.png'),encodePng({w:256,h:240,data:rgba}));
