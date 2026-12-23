@@ -162,6 +162,7 @@ function jobs(quick, cwd, mesen) {
   add('windows',[sh('forth/window-test.sh'),js('player/test/windows.js')],{deps:['art'],locks:buildLock,metric:m(/pixels:\s*(\d+)/,'pixels'),timeout:90});
   add('items',[sh('forth/items.sh'),js('player/test/items.js')],{locks:buildLock,timeout:90,metric:m(/(\d+) motion steps/,'motion steps')});
   add('mobs-build',[verify('mobs-build')],{deps:['art'],locks:buildLock,timeout:70});
+  add('mobs-rows',[js('player/test/mobs-rows.js')],{deps:['mobs-build'],requires:['build/mobs/mobs.nes','build/mobs/mobs-test.sym','build/mobs/hero-names.fth'],metric:m(/(\d+) places of the block/,'positions'),timeout:60});
   add('item-game',[sh('forth/item-game.sh'),env({H8_STEPS:'300',H8_OFFSET:'0'},js('player/test/item-game.js','--directed','--random',quick?2:8))],
     {deps:['art','mobs-build'],budgetKey:'items-worst',metric:m(/"itemOnlyWorst":(\d+)/,'item cycles'),timeout:120});
   add('mobs',[js('player/test/mobs.js',quick?10:100,1)],{deps:['mobs-build'],budgetKey:'creature',metric:m(/^\s*creature, all\s+(\d+)/m,'mean cycles'),timeout:quick?60:180});
@@ -227,6 +228,15 @@ function jobs(quick, cwd, mesen) {
 
   add('olmec-pack',[js('compiler/olmec-pack.js')],{deps:['art-olmec'],fullOnly:true,timeout:90});
   add('olmec-art',[js('player/test/olmec-art.js')],{deps:['olmec-pack'],fullOnly:true,timeout:180,diagnostics:['build/olmec/test/build.log']});
+  add('olmec-fight-build',[sh('forth/olmec.sh')],{deps:['art','art-olmec'],timeout:120});
+  const fightInputs=['build/olmec-fight/olmec-fight.nes','build/olmec-fight/overlay.sym','build/olmec-fight/olmec.sym'];
+  const fight={deps:['olmec-fight-build'],requires:fightInputs,timeout:quick?60:180,metric:m(/(\d+) steps equal/,'steps')};
+  add('olmec-fight',[js('player/test/olmec-fight.js',quick?3:20,1)],fight);
+  add('olmec-fight-stress',[js('player/test/olmec-fight.js',quick?4:30,1000)],fight);
+  add('olmec-fight-pictures',[js('player/test/olmec-fight.js','pictures',1,quick?600:5000)],
+    {...fight,locks:['olmec-fight-pictures'],metric:m(/"pictures":(\d+)/,'pictures')});
+  add('olmec-fight-faults',[js('player/test/olmec-fight.js','faults')],
+    {...fight,locks:['olmec-fight-pictures'],timeout:600,fullOnly:true,metric:m(/(\d+) faults, 0 missed/,'faults found')});
   for (const name of ['olmec-draw','olmec-tall']) {
     add(`${name}-build`,[sh(`forth/${name}-test.sh`)],{fullOnly:true,timeout:60});
     for (const even of [false,true]) add(name+(even?'-even':''),[js(`player/test/${name}.js`,...(even?['--even']:[]))],
@@ -256,6 +266,18 @@ function jobs(quick, cwd, mesen) {
   add('mesen-step',[mesenCmd('step','build/engine/forth/step.nes')],{...external,deps:['step-build'],metric:m(/(\d+) atomic pictures/,'pictures')});
   add('mesen-gen',[js('player/test/gen-expect.js'),mesenCmd('gen','build/levels/forth/gen.nes')],{...external,deps:['gen-build'],locks:['mesen','gen-build'],metric:m(/(\d+) levels/,'levels')});
   add('mesen-game',[js('player/test/game.js','expect'),mesenCmd('game','build/mines.nes')],{...external,deps:['game-build','level-build'],metric:m(/(\d+) pictures/,'pictures')});
+  for (const [name,seed] of [['jungle',1],['ice',2],['temple',3],['title',2],['between',3],['ending',4]]) {
+    const area=['jungle','ice','temple'].includes(name), rom=area?'build/mines.nes':'build/title/title.nes';
+    // Mesen testRunner can persist battery files by ROM basename. Each isolated
+    // check gets a distinct byte-identical copy and its own save directory.
+    const captured=`build/engine/replay-full-${name}-${seed}-${path.basename(cwd)}.nes`;
+    const replay=mesenCmd('game-replay',captured,210);
+    replay.env.REPLAY=`build/engine/replay-full-${name}-${seed}`;
+    replay.args.push('--Nes.RandomizeCpuPpuAlignment','--Nes.RandomizeMapperPowerOnState','--Nes.RamPowerOnState=Random',
+      '--doNotSaveSettings','--enableStdout','--Preferences.OverrideSaveDataFolder=true',`--Preferences.SaveDataFolder=${path.join(cwd,replay.env.REPLAY+'-save')}`);
+    add(`mesen-replay-${name}`,[env({REPLAY_ROM:captured},js('player/test/game-replay.js',name,seed)),replay],
+      {...external,deps:[area?'game-build':'title-build'],after:['title-build'],requires:[rom,'build/title/game.sym'],fullOnly:true,timeout:240,metric:m(/PASS: \d+ replay frames, (\d+) pictures/,'pictures')});
+  }
   add('mesen-sound',[mesenCmd('sound','build/gen/forth/sound.nes',210)],{...external,deps:['sound'],timeout:240,metric:m(/max pair (\d+)/,'cycles')});
   if(fs.existsSync(path.join(cwd,'forth/integration.sh'))){
     const hasJs=fs.existsSync(path.join(cwd,'player/test/integration.js'));
