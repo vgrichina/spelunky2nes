@@ -6,7 +6,7 @@
 HEX HIDE
 CODE CELLPTR \ A = column, Y = row, inside the level -> PTR into KIND. Keeps X
   sty $5205
-  ldy #42
+  ldy COLS
   sty $5206
   clc
   adc $5205
@@ -18,7 +18,7 @@ CODE CELLPTR \ A = column, Y = row, inside the level -> PTR into KIND. Keeps X
   rts
 END-CODE
 CODE CELLFLAGS \ A = column, Y = row -> A = flags of the kind; outside is solid. Keeps X
-  cmp #42
+  cmp COLS
   bcs out
   cpy ROWS
   bcs out

@@ -41,11 +41,19 @@ CODE TL_STILL \ nothing of a level is left: no speech, no bombs, nothing in his 
   sta PAUSED
   sta IG_ATTACK
   sta IG_ATTACK+1
+  sta HEADS_F
+  sta HEADS_F+1
+  sta EFF_T
+  sta EFF_T+1
+  sta EFF_T+2
+  sta EFF_T+3
+  sta BL_ON
   lda #24
   sta CAMY
   lda #$FF
   sta HELD
   sta HELD+1
+  sta IG_SHOP
   rts
 END-CODE
 CODE TL_WHIPS \ 12 steps from the press on, as hero-actions.fth counts them. Down and B on the ground is no whip
