@@ -1,12 +1,12 @@
-# alert: after the original's recording. First made by sounds/fit.js; edit freely.
+# alert: after the original's recording: a rising tone; light noise stands for its roughness. The noise is set by hand; do not fit again.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 65
-  1  7F  91  0B  30  00   # 122 Hz, 25%, 15
-  1  7F  2B  0B  30  00   # 138 Hz, 25%, 15
-  1  7F  D4  0A  30  00   # 154 Hz, 25%, 15
-  1  7F  86  0A  30  00   # 173 Hz, 25%, 15
-  1  7F  3F  0A  30  00   # 194 Hz, 25%, 15
-  1  7E  01  0A  30  00   # 218 Hz, 25%, 14
-  1  7C  C9  09  30  00   # 244 Hz, 25%, 12
-  1  7A  99  09  30  00   # 273 Hz, 25%, 10
-  1  73  77  09  30  00   # 298 Hz, 25%, 3
+  1  7F  91  0B  33  07   # 122 Hz, 25%, 15; noise 7, 3
+  1  7F  2B  0B  33  07   # 138 Hz, 25%, 15; noise 7, 3
+  1  7F  D4  0A  33  07   # 154 Hz, 25%, 15; noise 7, 3
+  1  7F  86  0A  33  07   # 173 Hz, 25%, 15; noise 7, 3
+  1  7F  3F  0A  33  07   # 194 Hz, 25%, 15; noise 7, 3
+  1  7E  01  0A  33  07   # 218 Hz, 25%, 14; noise 7, 3
+  1  7C  C9  09  33  07   # 244 Hz, 25%, 12; noise 7, 3
+  1  7A  99  09  32  07   # 273 Hz, 25%, 10; noise 7, 2
+  1  73  77  09  31  07   # 298 Hz, 25%, 3; noise 7, 1

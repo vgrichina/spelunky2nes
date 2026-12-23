@@ -15,15 +15,19 @@ VARIABLE DEMO_MARKED
 VARIABLE DEMO_MARK_TMP
 VARIABLE DEMO_SAVE_X
 
-CODE DEMO_MARK_ADDR \ A = effect ID; cursor at row 8, in one of two columns.
+CODE DEMO_MARK_ADDR \ A = effect ID; cursor at row 8, in one of three columns of twenty.
   sec
   sbc #1
-  cmp #20
-  bcc left
+  ldy #1
+column: cmp #20
+  bcc row
   sbc #20
-  ldy #17
-  bne row
-left: ldy #1
+  pha
+  tya
+  adc #9
+  tay
+  pla
+  bcc column
 row: clc
   adc #8
   pha
@@ -160,7 +164,7 @@ mark: sta $2007
 name: lda (SMAIN),y
   sta $2007
   iny
-  cpy #14
+  cpy #9
   bcc name
   lda SMAIN
   clc
@@ -198,7 +202,7 @@ CODE DEMO_SETUP
   sta DEMO_FADE_REQUEST
   lda #1
   sta DEMO_EFFECT
-  lda #EFFECT_BANK
+  lda EFFECT_BANK
   sta $5116
   lda $C000
   sta DEMO_COUNT

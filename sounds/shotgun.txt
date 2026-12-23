@@ -1,9 +1,11 @@
-# shotgun: after the original's recording. First made by sounds/fit.js; edit freely.
+# shotgun: after the original's recording: noise, and a pulse that falls 600 to 60 Hz under the shot. Made by hand; do not fit again.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 80
-  2  30  00  08  3F  09   # noise 9, 15
-  2  30  00  08  3F  0B   # noise 11, 15
-  1  30  00  08  3F  0C   # noise 12, 15
+  1  BF  B9  08  3F  09   # 601 Hz, 50%, 15; noise 9, 15
+  1  BF  4B  09  3F  09   # 337 Hz, 50%, 15; noise 9, 15
+  1  BE  4D  0A  3F  0B   # 190 Hz, 50%, 14; noise 11, 15
+  1  BE  17  0C  3F  0B   # 107 Hz, 50%, 14; noise 11, 15
+  1  BD  47  0F  3F  0C   # 60 Hz, 50%, 13; noise 12, 15
   1  30  00  08  3E  0D   # noise 13, 14
   1  30  00  08  3D  0E   # noise 14, 13
   1  30  00  08  37  0E   # noise 14, 7

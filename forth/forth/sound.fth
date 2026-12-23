@@ -12,10 +12,9 @@ HEX
 6D4 CONSTANT SACTIVE
 6D5 CONSTANT SHIGH
 6D6 CONSTANT SNEW
-6D7 CONSTANT SMAIN_PRIORITY
+6D7 CONSTANT EFFECT_BANK \ of the effects, OR 80: 84 the mines, E0 all of them. Change it only while no effect plays
 6D8 CONSTANT SNOISE_BUSY
 6D9 CONSTANT SNOISE_TOUCHED
-84 CONSTANT EFFECT_BANK
 
 CODE SOUND_BANK ( bank -- )
   lda 0,x
@@ -24,6 +23,18 @@ CODE SOUND_BANK ( bank -- )
   sta $5116
   inx
   inx
+  rts
+END-CODE
+CODE SFX_OFF \ Silence. First no effect, then the registers: an NMI between them leaves nothing sounding.
+  ldy #0
+  sty SACTIVE
+  sty SPRIO
+  sty SNOISE_BUSY
+  lda #$30
+  sta $4000
+  sta $400C
+  iny
+  sty SNOISE_TOUCHED
   rts
 END-CODE
 CODE SOUND_INIT ( -- )
@@ -40,37 +51,29 @@ CODE SOUND_INIT ( -- )
   sta $4001
   sta $4005
   lda #$30
-  sta $4000
   sta $4004
-  sta $400C
   sta $5000
   sta $5004
   lda #$80
   sta $4008
+  lda #$84
+  sta EFFECT_BANK
+  jsr SFX_OFF
   lda #0
   sta SREQ
-  sta SLEFT
-  sta SPRIO
-  sta SACTIVE
-  sta SNEW
-  sta SNOISE_BUSY
-  sta SNOISE_TOUCHED
   rts
 END-CODE
 
-CODE SMAIN_PRIO \ A = ID; carry set and A = priority if valid. Main-only pointer.
-  beq bad
-  cmp $C000
-  beq valid
-  bcs bad
-valid: sec
+CODE SMAIN_PRIO \ A = ID; carry clear and A = priority if valid. Main-only pointer.
+  sec
   sbc #1
+  cmp $C000
+  bcs bad
   sta SMAIN
   ldy #0
   sty SMAIN+1
   asl SMAIN
   rol SMAIN+1
-  clc
   adc SMAIN
   sta SMAIN
   lda SMAIN+1
@@ -78,10 +81,7 @@ valid: sec
   sta SMAIN+1
   ldy #3
   lda (SMAIN),y
-  sec
-  rts
-bad: clc
-  rts
+bad: rts
 END-CODE
 CODE EFFECT ( number -- )
   lda 1,x
@@ -90,18 +90,17 @@ CODE EFFECT ( number -- )
   beq drop
   lda SOUND_BANK_SHADOW
   pha
-  lda #EFFECT_BANK
+  lda EFFECT_BANK
   sta SOUND_BANK_SHADOW
   sta $5116
   lda 0,x
   jsr SMAIN_PRIO
-  bcc restore
-  sta SMAIN_PRIORITY
+  bcs restore
+  sta 1,x
   lda SREQ
   beq queue
   jsr SMAIN_PRIO
-  bcc queue
-  cmp SMAIN_PRIORITY
+  cmp 1,x
   beq queue
   bcs restore
 queue: lda 0,x
@@ -113,20 +112,28 @@ drop: inx
   inx
   rts
 END-CODE
+\ Is it playing?   number SACTIVE C@ =
+CODE EFFECT-STOP ( number -- ) \ silence, if this effect plays; one that waits for the next NMI is not stopped
+  lda 0,x
+  inx
+  inx
+  cmp SACTIVE
+  bne done
+  jmp SFX_OFF
+done: rts
+END-CODE
 
-CODE SFX_REQUEST \ NMI: A = pending ID, directory in bank 4.
-  cmp $C000
-  beq valid
-  bcs done
-valid: tax
+CODE SFX_REQUEST \ NMI: A = pending ID, directory in the effect bank.
+  tax
   sec
   sbc #1
+  cmp $C000
+  bcs done
   sta SDIR
   ldy #0
   sty SDIR+1
   asl SDIR
   rol SDIR+1
-  clc
   adc SDIR
   sta SDIR
   lda SDIR+1
@@ -196,16 +203,7 @@ noise: lda #0
   bcc done
   inc SPTR+1
 done: rts
-finish: lda #$30
-  sta $4000
-  sta $400C
-  lda #0
-  sta SACTIVE
-  sta SPRIO
-  sta SNOISE_BUSY
-  lda #1
-  sta SNOISE_TOUCHED
-  rts
+finish: jmp SFX_OFF
 END-CODE
 CODE SFX_TICK \ NMI only. Caller saves A/X/Y. Always restores interrupted bank.
   lda #0
@@ -213,14 +211,12 @@ CODE SFX_TICK \ NMI only. Caller saves A/X/Y. Always restores interrupted bank.
   lda SREQ
   ora SACTIVE
   beq done
-  lda #EFFECT_BANK
+  lda EFFECT_BANK
   sta $5116
   lda SREQ
   beq playing
-  pha
-  lda #0
-  sta SREQ
-  pla
+  ldy #0
+  sty SREQ
   jsr SFX_REQUEST
 playing: lda SACTIVE
   beq restore

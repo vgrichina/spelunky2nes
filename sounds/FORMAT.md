@@ -18,7 +18,7 @@ Comments start with `#`. Each row describes register writes at its beginning and
 
 `effects.bin` has a count byte, followed by `count` entries of three bytes (`offsetLo, offsetHi, priority`), then the concatenated effect scripts. Each offset is relative to the beginning of the file. ID zero means no request. ID 1 uses directory entry 0, and so on. This replaces the earlier single-byte offset table because 39 effects exceed 256 bytes.
 
-`effects-later.bin` and `effects-later.json` hold the same 39 effects under the same IDs, then the 17 of the later areas, Olmec, the title and the ending (IDs 40-56). It is a whole effect bank for PRG bank 96, in the same format: the player only needs another bank number.
+`effects-later.bin` and `effects-later.json` hold the same 39 effects under the same IDs, then the 17 of the later areas, Olmec, the title and the ending (IDs 40-56). It is a whole effect bank for PRG bank 96, in the same format: the player only needs another bank number. With `build/sound-work/sound-player.patch` that number is the byte `EFFECT_BANK` (bank OR hex 80; `SOUND_INIT` sets 84 hex, the mines): change it only while no effect plays or waits. With the same patch `number EFFECT-STOP` silences that effect if it plays. In any case `number SACTIVE C@ =` asks whether it plays (true from the next NMI after `EFFECT`).
 
 `effects.json` maps names to `{id, priority, frames, offset}`. IDs follow the explicit order in `compiler/sound-catalog.js` and are stable. Bigger priority wins when a cue interrupts another; equal priority may restart with the newest request. Low-priority footsteps must not cut off damage or an explosion. On completion clear the active priority. Use 16-bit pointers for offsets. All values are unsigned.
 
