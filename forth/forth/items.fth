@@ -947,8 +947,10 @@ CODE ITEM_TILE_AXIS \ X axis 0/1, delta in ITEM_DX,x, magnitude <=15
   clc
   adc #1
   jsr ITEM_TILE_LINE
-  beq move
-  lda #1
+  bne blocked
+  inc ITEM_END,x        \ only an unblocked leading-edge crossing changes the far cell
+  jmp move
+blocked: lda #1
   sta ITEM_HIT_X,x
   lda ITEM_VALUE+1
   eor #15
@@ -957,12 +959,12 @@ CODE ITEM_TILE_AXIS \ X axis 0/1, delta in ITEM_DX,x, magnitude <=15
 negative: lda ITEM_POS,x
   clc
   adc ITEM_DX,x
-  bpl move
+  bpl far_edge
   lda ITEM_CELL,x
   sec
   sbc #1
   jsr ITEM_TILE_LINE
-  beq move
+  beq far_edge
   lda #1
   sta ITEM_HIT_X,x
   lda ITEM_POS,x
@@ -970,6 +972,16 @@ negative: lda ITEM_POS,x
   clc
   adc #1
   sta ITEM_DX,x
+far_edge: lda ITEM_SIZE,x
+  sec
+  sbc #1
+  clc
+  adc ITEM_POS,x
+  and #15
+  clc
+  adc ITEM_DX,x
+  bpl move
+  dec ITEM_END,x        \ the far edge can trail through its cell independently
 move: lda ITEM_POS,x
   clc
   adc ITEM_DX,x
@@ -978,15 +990,13 @@ move: lda ITEM_POS,x
   bcc position
   inc ITEM_CELL,x
   bne wrap
+  dec ITEM_END,x        \ preserve the outside-cell sentinel on an unsigned wrap
 previous: dec ITEM_CELL,x
 wrap: and #15
 position: sta ITEM_POS,x
-  jsr ITEM_TILE_SPAN
 done: rts
 END-CODE
-CODE ITEM_TILE_PROBE \ X axis, A = side direction
-  cmp #0
-  bmi left
+CODE ITEM_TILE_POS \ X axis; contact on positive face
   lda ITEM_POS,x
   clc
   adc ITEM_SIZE,x
@@ -996,7 +1006,11 @@ CODE ITEM_TILE_PROBE \ X axis, A = side direction
   clc
   adc #1
   jmp ITEM_TILE_LINE
-left: lda ITEM_POS,x
+none: lda #0
+  rts
+END-CODE
+CODE ITEM_TILE_NEG \ X axis; contact on negative face
+  lda ITEM_POS,x
   bne none
   lda ITEM_CELL,x
   sec
@@ -1138,14 +1152,12 @@ CODE ITEM_TILE_CONTACTS
   bmi ceiling_blocked
   inc ITEM_CONTACT
   jmp top
-ground: lda #1
-  ldx #1
-  jsr ITEM_TILE_PROBE
+ground: ldx #1
+  jsr ITEM_TILE_POS
   beq top
   inc ITEM_CONTACT
-top: lda #$FF
-  ldx #1
-  jsr ITEM_TILE_PROBE
+top: ldx #1
+  jsr ITEM_TILE_NEG
   beq sides
 top_hit: lda ITEM_CONTACT
   ora #2
@@ -1157,13 +1169,11 @@ sides: lda ITEM_CLEAR_BITS
   bne side_probe
   lda ITEM_HIT_X
   bne side_hit
-side_probe: lda #$FF
-  ldx #0
-  jsr ITEM_TILE_PROBE
+side_probe: ldx #0
+  jsr ITEM_TILE_NEG
   bne side_hit
-  lda #1
   ldx #0
-  jsr ITEM_TILE_PROBE
+  jsr ITEM_TILE_POS
   beq done
 side_hit: lda ITEM_CONTACT
   ora #4
@@ -1171,9 +1181,8 @@ side_hit: lda ITEM_CONTACT
 done: rts
 ceiling_blocked: lda #2  \ an upward hit can also leave the floor touching
   sta ITEM_CONTACT
-  lda #1
   ldx #1
-  jsr ITEM_TILE_PROBE
+  jsr ITEM_TILE_POS
   beq sides
   inc ITEM_CONTACT
   jmp sides
@@ -1274,6 +1283,158 @@ general: ldx ITEM_SLOT
   clc
   rts
 END-CODE
+CODE ITEM_MOTION_TILE_BOX \ short rectangle after a broadphase, BOX is still the original rectangle
+  ldx #0
+  ldy #0
+axis: lda BOX,x
+  and #15
+  sta ITEM_POS,y
+  lda BOX+1,x
+  bmi negative
+  .rep 4
+  asl a
+  .end
+  sta ITEM_CELL,y
+  lda BOX,x
+  .rep 4
+  lsr a
+  .end
+  ora ITEM_CELL,y
+  jmp cell
+negative: lda #255
+cell: sta ITEM_CELL,y
+  lda BOXSIZE,x
+  sta ITEM_SIZE,y
+  sec
+  sbc #1
+  clc
+  adc ITEM_POS,y
+  .rep 4
+  lsr a
+  .end
+  clc
+  adc ITEM_CELL,y
+  sta ITEM_END,y
+  inx
+  inx
+  iny
+  cpy #2
+  bcc axis
+  rts
+END-CODE
+CODE ITEM_MOTION_SMALL_GRID \ A=0 no candidate, 1 occupied exact grid bins, 2 use general broadphase
+  lda SOLIDS_COUNT
+  cmp #DYN_GRID_FROM
+  bcc fallback
+  lda DYN_GRID_VALID
+  beq fallback
+  lda BOXSIZE
+  cmp #33
+  bcs fallback
+  lda BOXSIZE+2
+  cmp #33
+  bcs fallback
+  lda DYN_DX
+  clc
+  adc #15
+  cmp #31
+  bcs fallback
+  lda DYN_DY
+  clc
+  adc #15
+  cmp #31
+  bcs fallback
+  lda BOX+1
+  ora BOX+3
+  cmp #4
+  bcs fallback
+  \ Each small swept interval covers its origin bin and at most one neighbour on either side.
+  lda BOX
+  asl a
+  lda BOX+1
+  rol a
+  tax
+  lda DYN_BITS,x
+  sta DYN_BIT
+  lda BOX
+  and #127
+  sta TEMP
+  lda DYN_DX
+  bmi xlow
+  lda #0
+xlow: sec
+  sbc #16
+  clc
+  adc TEMP
+  bpl xhigh
+  lda DYN_BITS,x
+  lsr a
+  ora DYN_BIT
+  sta DYN_BIT
+xhigh: lda DYN_DX
+  bpl xsize
+  lda #0
+xsize: clc
+  adc BOXSIZE
+  clc
+  adc TEMP
+  cmp #128
+  bcc rows
+  lda DYN_BITS,x
+  asl a
+  ora DYN_BIT
+  sta DYN_BIT
+rows: lda BOX+3
+  asl a
+  asl a
+  sta DYN_RECORD
+  lda BOX+2
+  asl a
+  rol a
+  rol a
+  and #3
+  ora DYN_RECORD
+  tay
+  lda DYN_GRID,y
+  sta DYN_RECORD
+  lda BOX+2
+  and #63
+  sta TEMP
+  lda DYN_DY
+  bmi ylow
+  lda #0
+ylow: sec
+  sbc #16
+  clc
+  adc TEMP
+  bpl yhigh
+  cpy #0
+  beq yhigh
+  lda DYN_GRID-1,y
+  ora DYN_RECORD
+  sta DYN_RECORD
+yhigh: lda DYN_DY
+  bpl ysize
+  lda #0
+ysize: clc
+  adc BOXSIZE+2
+  clc
+  adc TEMP
+  cmp #64
+  bcc test
+  cpy #15
+  beq test
+  lda DYN_GRID+1,y
+  ora DYN_RECORD
+  sta DYN_RECORD
+test: lda DYN_RECORD
+  and DYN_BIT
+  beq empty
+  lda #1
+empty: rts
+fallback: lda #2
+  rts
+END-CODE
 CODE ITEM_MOTION \ X slot, return contact bits 1 ground, 2 top, 4 side
   stx ITEM_SLOT
   lda OVXL,x
@@ -1294,8 +1455,19 @@ CODE ITEM_MOTION \ X slot, return contact bits 1 ground, 2 top, 4 side
   beq clear_check
   jmp dynamic
 broad: jsr ITEM_BOX
-  jsr DYN_NEAR_BOX
-  ldx ITEM_SLOT
+  jsr ITEM_MOTION_SMALL_GRID
+  beq empty_near
+  cmp #2
+  beq general
+  jsr DYN_CLEAR_NEAR
+  jsr DYN_BOUNDS
+  lda #1
+  jsr DYN_SCAN_BOUNDED
+  jmp candidates
+empty_near: jsr DYN_CLEAR_NEAR
+  beq candidates        \ clearing the list returns A=0, Z set
+general: jsr DYN_NEAR_BOX
+candidates: ldx ITEM_SLOT
   cmp #0
   beq clear_check
   jmp dynamic
@@ -1348,8 +1520,13 @@ short_x: lda ITEM_DY
   bcc short_y
   cmp #$F1
   bcc grid
-short_y: jsr ITEM_TILE_COORDS
-  lda ITEM_VX
+short_y: lda SOLIDS_COUNT
+  cmp #2
+  bcc origin
+  jsr ITEM_MOTION_TILE_BOX
+  jmp stationary
+origin: jsr ITEM_TILE_COORDS
+stationary: lda ITEM_VX
   ora ITEM_VX+1
   ora ITEM_VY
   ora ITEM_VY+1

@@ -635,31 +635,17 @@ hit: sec
 lowmask: .byte $FF $FE $FC $F8 $F0 $E0 $C0 $80
 highmask: .byte 1 3 7 15 31 63 127 255
 END-CODE
-CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
+CODE DYN_CLEAR_NEAR
   lda #0
   sta DYN_NEAR_COUNT
   .rep 8
   sta DYN_NEAR_BITS+I
   .end
-  lda SOLIDS_COUNT
-  beq done
-  cmp #1
-  bne general
-  lda BOXSIZE
-  cmp #129
-  bcs general
-  lda BOXSIZE+2
-  cmp #129
-  bcs general
-  jmp DYN_SINGLE_BOX
-general: jsr DYN_BOUNDS
-  lda SOLIDS_COUNT
-  cmp #DYN_GRID_FROM
-  bcc scanall
-  lda DYN_GRID_VALID
+  rts
+END-CODE
+CODE DYN_SCAN_BOUNDED \ exact candidate scan after DYN_BOUNDS; A nonzero for a confirmed grid bin
+  cmp #0
   beq scanall
-  jsr DYN_GRID_NEAR
-  bcc done
   ldy DYN_MIN+3
   cpy DYN_MAX+3
   bne scanall
@@ -725,6 +711,34 @@ next: txa
   tax
   dec DYN_LEFT
   bne loop
+done: lda DYN_NEAR_COUNT
+  rts
+END-CODE
+CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
+  jsr DYN_CLEAR_NEAR
+  lda SOLIDS_COUNT
+  beq done
+  cmp #1
+  bne general
+  lda BOXSIZE
+  cmp #129
+  bcs general
+  lda BOXSIZE+2
+  cmp #129
+  bcs general
+  jmp DYN_SINGLE_BOX
+general: jsr DYN_BOUNDS
+  lda SOLIDS_COUNT
+  cmp #DYN_GRID_FROM
+  bcc scanall
+  lda DYN_GRID_VALID
+  beq scanall
+  jsr DYN_GRID_NEAR
+  bcc done
+  lda #1
+  jmp DYN_SCAN_BOUNDED
+scanall: lda #0
+  jmp DYN_SCAN_BOUNDED
 done: lda DYN_NEAR_COUNT
   rts
 END-CODE

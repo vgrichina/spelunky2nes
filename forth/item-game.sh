@@ -84,6 +84,13 @@ const geometry=s.indexOf(': ITEM-STOP',i);
 if(geometry<0)throw Error('item lifecycle split marker missing');
 fs.writeFileSync(p+'/item-clock.fth',s.slice(0,j));fs.writeFileSync(p+'/item-motion.fth','HEX\n'+s.slice(j,m));fs.writeFileSync(p+'/item-motion-bank.fth','HEX\n'+s.slice(m,i));
 fs.writeFileSync(p+'/item-lifecycle-basic.fth','HEX\n'+s.slice(i,geometry));fs.writeFileSync(p+'/item-lifecycle.fth','HEX\n'+s.slice(geometry));
+// As in the game, the cold item initialization has a bank of its own.
+// Keep the bank 18 entry (IG-INIT) for its existing door and restore bank 18 on return.
+const rules=fs.readFileSync('forth/forth/item-rules.fth','utf8'),initAt=rules.indexOf('CODE IG-QUEUE-INIT'),initEnd=rules.indexOf(': IG-STATIC?',initAt);
+if(initAt<0||initEnd<0)throw Error('item init split marker missing');
+fs.writeFileSync(p+'/item-rules-base.fth',rules.slice(0,initAt));
+fs.writeFileSync(p+'/item-rules-init.fth','DECIMAL\n'+rules.slice(initAt,initEnd).replace(': IG-INIT ',': IG-INIT-COLD '));
+fs.writeFileSync(p+'/item-rules-tail.fth','DECIMAL\n: IG-INIT IG-INIT-COLD ;\n'+rules.slice(initEnd));
 const call=fs.readFileSync('forth/forth/item-call.fth','utf8');
 fs.writeFileSync(p+'/item-call.fth',call.replace(/(CODE IG_MOVE_NATIVE[^]*?)jsr SELECT_DATA/, '$1lda #$92\n  jsr IG_BANK'));
 const hero=fs.readFileSync('forth/forth/hero.fth','utf8'),start=hero.indexOf('CODE H_STOP_NATIVE'),end=hero.indexOf('CODE H_CLEAR',start);
@@ -94,14 +101,14 @@ if(throwAt<0)throw Error('item actions split marker missing');
 fs.writeFileSync(p+'/item-gear.fth',actions.slice(0,throwAt));fs.writeFileSync(p+'/item-actions.fth','DECIMAL\n'+actions.slice(throwAt));
 const test=fs.readFileSync('forth/forth/item-test.fth','utf8'),k=test.indexOf(': IG-TEST-INIT'),main=test.indexOf(': IG-TEST-SPAWN',k);
 const altarAt=test.indexOf('CODE IG-TEST-ALTAR?'),step=test.indexOf(': IG-TEST-STEP');if(altarAt<k||step<altarAt)throw Error('item test: the altar');
-fs.writeFileSync(p+'/item-test-io.fth',test.slice(0,k));fs.writeFileSync(p+'/item-test-altar.fth','DECIMAL\n'+test.slice(altarAt,step));fs.writeFileSync(p+'/item-test-commands.fth','DECIMAL\n'+test.slice(k,altarAt)+test.slice(step,main));fs.writeFileSync(p+'/item-test-main.fth','DECIMAL\n'+test.slice(main));
+fs.writeFileSync(p+'/item-test-io.fth',test.slice(0,k));fs.writeFileSync(p+'/item-test-altar.fth','DECIMAL\n'+test.slice(altarAt,step));fs.writeFileSync(p+'/item-test-init.fth','DECIMAL\n'+test.slice(k,altarAt));fs.writeFileSync(p+'/item-test-commands.fth','DECIMAL\n'+test.slice(step,main));fs.writeFileSync(p+'/item-test-main.fth','DECIMAL\n'+test.slice(main));
 SPLIT
-node "$OUT/cross-items.js" --release --top "$SRC/item-kind-flags.fth" --top "$SRC/item-motion.fth" --top "$F/item-mobs-test.fth" --top "$SRC/hero-init.fth" --high "$F/item-scan.fth" --high "$SRC/engine.fth" --high "$SRC/item-call.fth" --high "$SRC/item-test-io.fth" --high "$SRC/item-lifecycle-basic.fth" \
-  --bank "$SRC/item-clock.fth" --bank "$SRC/item-motion-bank.fth" --bank "$OUT/item-types.fth" --bank "$F/item-rules.fth" --bank "$F/item-impulse.fth" --bank6 "$F/item-loot.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-block-test.fth" --bank3 "$SRC/item-actions.fth" --bank3 "$F/item-debris.fth" --bank2 "$F/hero-actions.fth" --bank4 "$SRC/hero-motion.fth" --bank5 "$F/item-wake.fth" --bank5 "$F/item-shop.fth" --bank6 "$SRC/item-gear.fth" --bank7 "$F/item-arms.fth" --bank8 "$F/item-altar.fth" --bank6 "$SRC/item-test-altar.fth" \
+node "$OUT/cross-items.js" --release --top "$SRC/item-kind-flags.fth" --top "$SRC/item-motion.fth" --top "$F/item-mobs-test.fth" --top "$SRC/hero-init.fth" --top "$SRC/item-test-init.fth" --high "$F/item-scan.fth" --high "$SRC/engine.fth" --high "$SRC/item-call.fth" --high "$SRC/item-test-io.fth" --high "$SRC/item-lifecycle-basic.fth" \
+  --bank "$SRC/item-clock.fth" --bank "$SRC/item-motion-bank.fth" --bank "$OUT/item-types.fth" --bank "$SRC/item-rules-base.fth" --bank6 "$SRC/item-rules-init.fth" --bank "$SRC/item-rules-tail.fth" --bank "$F/item-impulse.fth" --bank6 "$F/item-loot.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-block-test.fth" --bank3 "$SRC/item-actions.fth" --bank3 "$F/item-debris.fth" --bank2 "$F/hero-actions.fth" --bank4 "$SRC/hero-motion.fth" --bank5 "$F/item-wake.fth" --bank5 "$F/item-shop.fth" --bank6 "$SRC/item-gear.fth" --bank7 "$F/item-arms.fth" --bank8 "$F/item-altar.fth" --bank6 "$SRC/item-test-altar.fth" \
   "$OUT/vm.hex" "$OUT/vm.bin" "$OUT/item-game.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/item-kind-flags.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$SRC/item-clock.fth" "$SRC/item-motion.fth" "$SRC/item-motion-bank.fth" "$SRC/item-lifecycle-basic.fth" "$SRC/item-lifecycle.fth" \
   "$OUT/hero-tables.fth" "$SRC/hero-near.fth" "$SRC/hero-motion.fth" "$SRC/hero-init.fth" "$SRC/item-call.fth" "$OUT/item-types.fth" "$F/item-profile.fth" \
-  "$F/item-rules.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$F/item-mobs-test.fth" "$F/item-block-test.fth" "$F/item-debris.fth" "$SRC/item-gear.fth" "$SRC/item-actions.fth" "$F/hero-actions.fth" "$F/item-loot.fth" "$F/item-shop.fth" "$F/item-arms.fth" "$F/item-altar.fth" "$F/item-step.fth" "$F/item-dispatch.fth" "$SRC/item-test-io.fth" "$SRC/item-test-altar.fth" "$SRC/item-test-commands.fth" "$SRC/item-test-main.fth"
+  "$SRC/item-rules-base.fth" "$SRC/item-rules-init.fth" "$SRC/item-rules-tail.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$F/item-mobs-test.fth" "$F/item-block-test.fth" "$F/item-debris.fth" "$SRC/item-gear.fth" "$SRC/item-actions.fth" "$F/hero-actions.fth" "$F/item-loot.fth" "$F/item-shop.fth" "$F/item-arms.fth" "$F/item-altar.fth" "$F/item-step.fth" "$F/item-dispatch.fth" "$SRC/item-test-io.fth" "$SRC/item-test-altar.fth" "$SRC/item-test-init.fth" "$SRC/item-test-commands.fth" "$SRC/item-test-main.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),p=process.argv[2],K8=8192;
 const sym=Object.fromEntries(fs.readFileSync(p+'/item-game.sym','utf8').trim().split('\n').map(s=>[s.slice(5),parseInt(s,16)]));
