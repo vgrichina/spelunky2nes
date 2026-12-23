@@ -72,11 +72,16 @@ CODE WINDOW_BEGIN
   sta WINDOW_USED
   sta WINDOW_LENT
   sta WINDOW_PENDING
-  lda #$25
+  lda SPRITE_BASE+1
+  beq done
+  lda SPRITE_FIXED
   sta SPRITE_CHR_NEXT+5
-  lda #$26
+  clc
+  adc #1
   sta SPRITE_CHR_NEXT+6
-  rts
+  lda #0
+  sta SPRITE_BASE+1
+done: rts
 END-CODE
 CODE WINDOW_RESERVE \ A = fixed mask of priority pictures that will be drawn
   ora WINDOW_USED
@@ -147,6 +152,7 @@ try6: lda WINDOW_USED
   bne check5
   lda WINDOW_BANK
   sta SPRITE_CHR_NEXT+6
+  sta SPRITE_BASE+1
   lda WINDOW_LENT
   ora #$40
   sta WINDOW_LENT
@@ -164,6 +170,7 @@ try5: lda WINDOW_USED
   bne reject
   lda WINDOW_BANK
   sta SPRITE_CHR_NEXT+5
+  sta SPRITE_BASE+1
   lda WINDOW_LENT
   ora #$20
   sta WINDOW_LENT

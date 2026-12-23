@@ -38,6 +38,9 @@ if (banks === 128) {
   if (reserved.some(byte => byte !== 0)) throw Error('data overlaps reserved PRG banks 30/31');
 }
 const prg = Buffer.alloc(banks * K8);
+img.copy(prg, 0);
+data.copy(prg, 2 * K8, 0, K8);
+if (extra) data.copy(prg, 4 * K8, K8);
 const bankFile = imgFile.replace(/\.img$/, '.bank');
 if (fs.existsSync(bankFile)) {
   if (banks <= PROMPT) throw Error('no bank 30 in 32 KB');
@@ -45,9 +48,6 @@ if (fs.existsSync(bankFile)) {
   if (prompt.length > K8) throw Error('prompt over 8 KB');
   prompt.copy(prg, PROMPT * K8);
 }
-img.copy(prg, 0);
-data.copy(prg, 2 * K8, 0, K8);
-if (extra) data.copy(prg, 4 * K8, K8);
 const fixed = prg.subarray(3 * K8, 4 * K8);
 fs.readFileSync(imgFile.replace(/\.img$/, '.high')).copy(fixed, 0);
 vm.copy(fixed, 0x1000);

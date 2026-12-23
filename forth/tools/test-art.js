@@ -9,7 +9,11 @@ fs.readFileSync(path.join(__dirname, '../chr/font.chr')).copy(chr);
 const data = Buffer.alloc(8192);
 const {kindFlags} = require('../../compiler/kinds');
 Buffer.from(kindFlags).copy(data,0x540);
-const cols = 42, rows = 34;
+const rowArg=process.argv.indexOf('--rows'),customRows=rowArg>=0;
+const cols = 42, rows = customRows?Number(process.argv[rowArg+1]):34;
+if(![34,38,42,55].includes(rows)||customRows&&stress)throw Error('unsupported test map size');
+const lookBase=customRows?0x1000:0xc00;
+if(customRows)data[0x529]=rows;
 for (let look = 1; look <= 13; look++) {
   const bank = 1 + (look & 1), pal = look % 4;
   data[1024 + look] = pal * 64 + bank;
@@ -34,10 +38,10 @@ for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
   const i = y * cols + x;
   const solid = stress ? (x === 0 || y === 0 || x === cols - 1 || y === rows - 1 || y === 12 && x % 9 !== 7) : x === 0 || y === 0 || x === cols - 1 || y === rows - 1 || (y % 6 === 5 && x % 7 !== 3);
   data[0x600 + i] = solid ? 1 : 0;
-  data[0xc00 + i] = solid ? 1 + (x * 3 + y * 5) % 12 : 1 + (x + y * 3) % 12;
+  data[lookBase + i] = solid ? 1 + (x * 3 + y * 5) % 12 : 1 + (x + y * 3) % 12;
 }
 // Distinct look at the lower-right camera boundary of the fine-scroll fixture.
-data[0xc00+15*cols+20]=1;data[0xc00+15*cols+21]=6;data[0xc00+15*cols+22]=1;
+data[lookBase+15*cols+20]=1;data[lookBase+15*cols+21]=6;data[lookBase+15*cols+22]=1;
 // Two original sprite patterns, and two one-piece SFRM frames.
 for (let tile=0;tile<4;tile++) for(let y=0;y<8;y++){
   chr[3*4096+tile*16+y]=tile<2 ? 0x7e : (y%2 ? 0x3c : 0x7e);

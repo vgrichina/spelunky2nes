@@ -114,11 +114,16 @@ VARIABLE NMIHOOK
 VARIABLE LOADING
 VARIABLE LOADMASK
 VARIABLE TICKS
-VARIABLE SPRITE_WINDOW  \ 0: legacy 4 KB sprite banks; 3: 1 KB windows
+VARIABLE SPRITE_WINDOW  \ low: HUD bank (0 legacy, 3/255 windows); high: selected region
 VARIABLE WINDOW_DEFERRED \ generic drawer's first rejected slot + 1, zero if none
 64A CONSTANT GRID_EPOCH \ word, cache generation for direct terrain edits
 6CE CONSTANT MAPPER_BANK  \ shared with the sound bank shadow
 7E70 CONSTANT SPRITE_CHR_NEXT \ eight absolute 1 KB bank bytes, staged with OAM
+7E78 CONSTANT CHR_REGION       \ region and first HUD bank low byte
+7E7A CONSTANT SPRITE_BASE      \ sprite base; high byte is loan marker
+7E7C CONSTANT SPRITE_FIXED     \ canonical slot 5, slot 6 follows
+7E7D CONSTANT AREA_NUMBER      \ active area (byte)
+7E7E CONSTANT AREA_CANDIDATE   \ loader scratch
 7E7F CONSTANT REGION      \ reset: 0 NTSC, $80 PAL, 2 Dendy
 
 CODE MOD30 \ A -> A modulo 30
@@ -1088,15 +1093,32 @@ CODE LEVEL-BANK ( bank -- )
   inx
   rts
 END-CODE
-
-\ Access another RAM bank through C000, leaving the normal 6000 bank
-\ (including the interrupt-visible OAM staging and application state) alone.
-\ The bank shadow is changed before the mapper, just as for ROM data.
 CODE RAM_ALIAS
   sta MAPPER_BANK
   sta $5116
   rts
 END-CODE
+
+\ Read one area-descriptor byte through C000, returning to the caller's
+\ bank before returning to code there. A=selector, Y=descriptor offset.
+\ This fixed helper is linked only when a regional loader needs it.
+CODE AREA_BYTE
+  sta PTR
+  lda MAPPER_BANK
+  pha
+  lda PTR
+  jsr RAM_ALIAS
+  lda $C52A,y
+  sta PTR
+  pla
+  jsr RAM_ALIAS
+  lda PTR
+  rts
+END-CODE
+
+\ Access another RAM bank through C000, leaving the normal 6000 bank
+\ (including the interrupt-visible OAM staging and application state) alone.
+\ The bank shadow is changed before the mapper, just as for ROM data.
 CODE RAM_ADDRESS \ stack: address, bank. A=bank, PTR=C000+offset, C valid.
   lda 1,x
   bne invalid
@@ -1267,27 +1289,42 @@ CODE SPRITE_CHR_SEND \ NMI only; caller has tested SPRITE_WINDOW and OAMREADY
   .end
   rts
 END-CODE
-CODE SPRITE-WINDOW-ON \ rendering off, including after SETUP
+CODE SPRITE-WINDOW-ON \ legacy default windows; rendering off after SETUP
   lda #3
   sta $5101
   sta SPRITE_WINDOW
   lda #0
-  sta $5130
   sta WINDOW_DEFERRED
-  .rep 8
-  lda #$20+I
-  sta SPRITE_CHR_NEXT+I
-  sta $5120+I
+  sta SPRITE_BASE+1
+  sta CHR_REGION
+  sta CHR_REGION+1
+  ldy #$20
+  .rep 5
+  sty SPRITE_CHR_NEXT+I
+  sty $5120+I
+  iny
   .end
-  .rep 4
-  lda #I
-  sta $5128+I
+  sty SPRITE_FIXED
+  sty SPRITE_CHR_NEXT+5
+  sty $5125
+  iny
+  sty SPRITE_CHR_NEXT+6
+  sty $5126
+  iny
+  sty SPRITE_CHR_NEXT+7
+  sty $5127
+  ldy #0
+  .rep 3
+  sty $5128+I
+  iny
   .end
+  sty $512B
   rts
 END-CODE
 CODE SPRITE-WINDOW-OFF \ rendering off, caller selects its still-picture banks
   lda #0
   sta SPRITE_WINDOW
+  sta SPRITE_WINDOW+1
   sta $512B
   lda #1
   sta $5101
@@ -1620,7 +1657,9 @@ CODE SETUP
   bne preserve
   lda #0
   sta STARTED
-preserve: lda STARTED
+preserve: lda SPRITE_WINDOW+1
+  sta $5130
+  lda STARTED
   sta $2000
   lda #0
   sta LOADMASK
@@ -1628,7 +1667,6 @@ preserve: lda STARTED
   sta $4010
   sta $5204
   sta $5105
-  sta $5130
   sta $512B
   sta SPRITE_WINDOW
   sta WINDOW_DEFERRED
@@ -1647,9 +1685,6 @@ latched: sta READY
   sta OAMREADY
   sta ATOMIC
   sta STAGE_DIRTY
-  lda #8
-  sta CAMSTEP
-  lda #0
   sta CAMX
   sta CAMX+1
   sta CAMY
@@ -1661,6 +1696,8 @@ latched: sta READY
   sta CTILE
   sta RTILE
   sta R30
+  lda #8
+  sta CAMSTEP
   lda #3
   sta $5123
   sta $5127

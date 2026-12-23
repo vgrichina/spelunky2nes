@@ -1,0 +1,98 @@
+\ Geometric regional CHR test; host selects area and sprite group.
+HEX
+VARIABLE AD_AREA
+VARIABLE AD_GO
+VARIABLE AD_DONE
+VARIABLE AD_RESULT
+VARIABLE AD_FLAGS
+VARIABLE AD_PAGE
+VARIABLE AD_FIRST_BANK
+VARIABLE AD_BANK
+VARIABLE AD_BAD_PAGE
+VARIABLE AD_GROUP
+VARIABLE AD_X
+VARIABLE AD_FRAME
+VARIABLE AD_LAST
+CODE AD_MAP
+  ldy #0
+loop:
+  .rep 6
+  lda $C600+I*256,y
+  sta KIND+I*256,y
+  lda $CC00+I*256,y
+  sta LOOK+I*256,y
+  .end
+  iny
+  bne loop
+  rts
+END-CODE
+CODE AD_DRAW
+  stx XS
+  jsr WINDOW_BEGIN
+  lda #0
+  sta OAMNEXT
+  sta FACING
+  sta SPRX+1
+  sta SPRY+1
+  lda #48
+  sta AD_X
+  lda #72
+  sta SPRY
+  lda AD_BANK
+  sta MAPPER_BANK
+  sta $5116
+  lda AD_GROUP
+  bne fixed
+  lda #0
+  sta AD_FRAME
+  lda #4
+  bne last
+fixed: lda #4
+  sta AD_FRAME
+  lda #6
+last: sta AD_LAST
+loop: lda AD_X
+  sta SPRX
+  lda AD_FRAME
+  jsr WINDOW_DRAW_FRAME
+  inc AD_FRAME
+  lda AD_X
+  clc
+  adc #32
+  sta AD_X
+  lda AD_FRAME
+  cmp AD_LAST
+  bcc loop
+  ldx OAMNEXT
+  jsr HIDE_REMAINDER
+  jsr SELECT_DATA
+  lda #1
+  sta OAMREADY
+  ldx XS
+  rts
+END-CODE
+: AD-WAIT BEGIN READY C@ 0= UNTIL ;
+: AD-LOAD
+  0 LOADMASK ! 1 LOADING ! WAIT-TICK WAIT-TICK
+  AD_AREA @ AREA-SELECT DUP AD_RESULT !
+  IF
+    22 LEVEL-ROWS DROP
+    DATA_BANK C@ LEVEL-BANK
+    C550 C@ AD_FLAGS !
+    AD_MAP SETUP AREA-WINDOW-ON
+    0 AREA-FRAME-BANK AD_FIRST_BANK !
+    AD_PAGE @ AREA-FRAME-BANK AD_BANK !
+    8 AREA-FRAME-BANK AD_BAD_PAGE !
+    TEST_HUD INIT_SCREEN
+  ELSE DATA_BANK C@ LEVEL-BANK
+  THEN
+  0 LOADING ! AD-WAIT ;
+: MAIN
+  COLD 82 LEVEL-BANK HOME 1 LOADING ! NMI-ON
+  BEGIN
+    AD_GO @ IF
+      AD_GO @ 1 = IF AD-LOAD ELSE AD_DRAW 1 READY C! AD-WAIT THEN
+      0 AD_GO ! 1 AD_DONE +!
+    THEN
+  AGAIN ;
+DECIMAL

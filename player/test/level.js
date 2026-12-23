@@ -24,7 +24,8 @@ const nes = createNes(rom, { powerOnSeed:powerSeed,watch:[...(audit?.watch||[]),
 },onWrite(addr,value){audit?.write(nes,addr,value);},slow: process.argv.includes('--slow'), onVblank() { drawnLook = look.slice(); } });
 const word = name => nes.ram[sym[name]] | nes.ram[sym[name] + 1] << 8;
 const set = (name, value) => { nes.ram[sym[name]] = value; nes.ram[sym[name] + 1] = value >> 8; };
-const cols = 42, rows = 34;
+const cols = 42, rows = data[0x529]||34, lookBase=data[0x529]?0x1000:0xc00;
+const maxX=cols*16-256, maxY=rows*16-(data[0x529]?207:208), maxLX=cols*16-320, maxLY=rows*16-240;
 const look = nes.prgRam.subarray(0x910, 0x910 + cols * rows);
 function color(bank, tile, x, y, pal) {
   const a = bank * 4096 + tile * 16 + y;
@@ -67,6 +68,10 @@ function compare() {
   checked += 61440; frames++;
 }
 if(powerSeed==null)initializeRam(nes);
+if(data[0x529]){
+  nes.prgRam.fill(0xa5,0x906,0x910);
+  nes.prgRam.fill(0x5a,0x1216,0x1220);
+}
 let firstPicture=false;
 for (let i=0;i<20;i++) {
   nes.frame();
@@ -80,14 +85,15 @@ for (let i=0;i<20;i++) {
 }
 assert(firstPicture,'first published picture never appeared');
 assert.equal(nes.warnings.size,0);
-assert.deepEqual(look, new Uint8Array(data.subarray(0xc00,0xc00+cols*rows)));
+assert.deepEqual(look, new Uint8Array(data.subarray(lookBase,lookBase+cols*rows)));
+assert.deepEqual(nes.prgRam.slice(0,cols*rows),new Uint8Array(data.subarray(0x600,0x600+cols*rows)));
 set('PADMODE',1);
 compare();
 
 let seed = 18321;
 const rnd = n => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) % n);
-const places = [[0,0],[416,336],[0,336],[416,0]];
-for (let i=4;i<40;i++) places.push([rnd(417),rnd(337)]);
+const places = [[0,0],[maxX,maxY],[0,maxY],[maxX,0]];
+for (let i=4;i<40;i++) places.push([rnd(maxX+1),rnd(maxY+1)]);
 let edits=0;
 for (const [tx,ty] of places) {
   set('TARGETX',tx); set('TARGETY',ty);
@@ -122,20 +128,20 @@ console.log("fine-scroll lower-right boundary matched at 124,36");
 set('PADMODE',2);
 let lx = 0, ly = 0;
 const clamp = (v, hi) => Math.min(Math.max(v,0),hi);
-for (const [x,y] of [[160,120],[500,400],[671,543],[0,0],[140,150],[210,170]]) {
+for (const [x,y] of [[160,120],[500,400],[cols*16-1,rows*16-1],[0,0],[140,150],[210,170]]) {
   set('NX',x); set('NY',y);
-  lx = clamp(x-lx < 128 ? x-128 : x-lx > 192 ? x-192 : lx,352);
-  ly = clamp(y-ly < 96 ? y-96 : y-ly > 144 ? y-144 : ly,304);
-  const tx = lx===0 ? 0 : lx===352 ? 416 : lx+32;
-  const ty = ly===0 ? 0 : ly===304 ? 336 : ly+24;
-  for(let i=0;i<70;i++){nes.frame();compare();}
+  lx = clamp(x-lx < 128 ? x-128 : x-lx > 192 ? x-192 : lx,maxLX);
+  ly = clamp(y-ly < 96 ? y-96 : y-ly > 144 ? y-144 : ly,maxLY);
+  const tx = lx===0 ? 0 : lx===maxLX ? maxX : lx+32;
+  const ty = ly===0 ? 0 : ly===maxLY ? maxY : ly+24;
+  for(let i=0;i<Math.max(70,Math.ceil(maxY/8)+2);i++){nes.frame();compare();}
   assert.equal(word('LOGICX'),lx);assert.equal(word('LOGICY'),ly);
   assert.equal(word('DISPX'),tx);assert.equal(word('DISPY'),ty);
 }
 // 33 requests fill the 32-cell queue. Drain all accepted cells and verify the
 // final displayed map, including the rejected cell that must remain unchanged.
 set('PADMODE',1);set('TARGETX',0);set('TARGETY',0);
-for(let i=0;i<60;i++){nes.frame();compare();}
+for(let i=0;i<Math.max(60,Math.ceil(maxY/8)+2);i++){nes.frame();compare();}
 const bx=0,by=5,unchanged=look[by*cols+32];
 nes.ram[sym.CELLX]=bx;nes.ram[sym.CELLY]=by;nes.ram[sym.NEWLOOK]=0;nes.ram[sym.NEWKIND]=0;
 set('BURST',33);
@@ -152,6 +158,10 @@ assert(drained<=9);
 for(let i=0;i<32;i++)assert.equal(look[by*cols+i],0);
 console.log('32-cell burst drained in '+drained+' frames, overflow rejected');
 assert.equal(nes.warnings.size,0);
+if(data[0x529]){
+  assert(nes.prgRam.subarray(0x906,0x910).every(b=>b===0xa5),'KIND plane overrun');
+  assert(nes.prgRam.subarray(0x1216,0x1220).every(b=>b===0x5a),'LOOK plane overrun');
+}
 const rgba = Buffer.alloc(256*240*4);
 nes.screen.forEach((v,i) => rgba.writeUInt32BE((createNes.PALETTE[v]*256+255)>>>0,i*4));
 fs.writeFileSync(path.join(dir,'level.png'),encodePng({w:256,h:240,data:rgba}));

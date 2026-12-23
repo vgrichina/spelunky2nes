@@ -2,6 +2,8 @@
 const fs = require('fs');
 const signed=b=>b<128?b:b-256;
 function packFrames(frames, windows) {
+  const base=windows?.base??0x20;
+  if(windows&&(!Number.isInteger(base)||base<0||base>248))throw Error("invalid sprite bank base");
   const limit=windows?0x0c00:0x0f00;
   if (!frames.length || frames.length > limit) throw Error('SFRM must fit before the accelerator tables');
   const count=frames[0], header=1+2*count;
@@ -48,7 +50,7 @@ function packFrames(frames, windows) {
     for(let i=0;i<count;i++){
       const bankNumber=windows.banks[i],slot=windows.slots[i],mask=windows.masks[i];
       const at=bank.readUInt16LE(1+2*i),n=bank[at];
-      if(bankNumber===255?(slot!==255||(mask&~0x7e)!==0):(bankNumber>95||!([0,7].includes(slot))||mask!==0))throw Error('invalid window metadata for frame '+i);
+      if(bankNumber===255?(slot!==255||(mask&~0x7e)!==0):(bankNumber>95||bankNumber+base>=255||!([0,7].includes(slot))||mask!==0))throw Error('invalid window metadata for frame '+i);
       let actualMask=0;
       for(let j=0;j<n;j++){
         const tile=bank[at+2+4*j],tileSlot=(tile&1)*4+(tile>>6);
@@ -56,7 +58,7 @@ function packFrames(frames, windows) {
         actualMask|=1<<tileSlot;
       }
       if(bankNumber===255&&actualMask!==mask)throw Error('wrong fixed window mask for frame '+i);
-      bank[0x0c00+i]=bankNumber===255?255:bankNumber+0x20;
+      bank[0x0c00+i]=bankNumber===255?255:bankNumber+base;
       bank[0x0d00+i]=slot;
       bank[0x0e00+i]=mask;
       // Bit 6 is unused by the mirror offset and simple-frame marker.

@@ -1,0 +1,71 @@
+\ Surface animation and priority test, using the regional geometric fixture.
+HEX
+VARIABLE W_GO
+VARIABLE W_DONE
+VARIABLE W_BEHIND
+VARIABLE W_BANK
+VARIABLE W_VALID
+VARIABLE W_INVALID
+CODE W_MAP
+  ldy #0
+loop:
+  .rep 6
+  lda $C600+I*256,y
+  sta KIND+I*256,y
+  lda $CC00+I*256,y
+  sta LOOK+I*256,y
+  .end
+  iny
+  bne loop
+  rts
+END-CODE
+CODE W_DRAW
+  stx XS
+  jsr WINDOW_BEGIN
+  lda #0
+  sta OAMNEXT
+  sta FACING
+  sta SPRX+1
+  sta SPRY+1
+  lda #48
+  sta SPRX
+  lda #64
+  sta SPRY
+  lda W_BANK
+  sta MAPPER_BANK
+  sta $5116
+  lda #0
+  jsr WINDOW_DRAW_FRAME
+  lda W_BEHIND
+  ldx #0
+  ldy #1
+  jsr OAM_LAYER
+  ldx OAMNEXT
+  jsr HIDE_REMAINDER
+  jsr SELECT_DATA
+  lda #1
+  sta OAMREADY
+  ldx XS
+  rts
+END-CODE
+: W-WAIT BEGIN READY C@ 0= UNTIL ;
+: MAIN
+  COLD HOME 2 AREA-SELECT DROP
+  22 LEVEL-ROWS DROP DATA_BANK C@ LEVEL-BANK W_MAP
+  SETUP AREA-WINDOW-ON TEST_HUD
+  0 AREA-FRAME-BANK W_BANK !
+  5 6 26 WATER-PALETTE! W_VALID !
+  4 1 2 WATER-PALETTE! W_INVALID !
+  ['] WATER_TICK NMI-HOOK!
+  W_DRAW INIT_SCREEN W-WAIT
+  BEGIN
+    WAIT-TICK
+    W_GO @ IF
+      W_GO @ 3 = IF WATER-OFF DATA_BANK C@ LEVEL-BANK ELSE
+        W_GO @ 2 = IF 20 ELSE 0 THEN W_BEHIND !
+        W_DRAW 1 READY C! W-WAIT
+      THEN
+      0 W_GO ! 1 W_DONE +!
+    THEN
+  AGAIN ;
+DECIMAL

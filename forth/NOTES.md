@@ -42,9 +42,10 @@ The outputs are under `build/engine/forth/`. The release ROM is hello.nes and th
 | 7AA0-7DFF | application workspace, also the standalone development dictionary |
 | 7E00-7E6F | reserved settings and scores |
 | 7E70-7E77 | eight staged sprite CHR bank bytes, reserved for A9 |
-| 7E78-7E7E | reserved settings and scores |
+| 7E78-7E7E | area/window selection, loan state and loader scratch |
 | 7E7F | REGION, written by VM reset (0 NTSC, $80 PAL, 2 Dendy) |
-| 7E80-7FFF | reserved settings and scores |
+| 7E80-7E83 | optional water palette state |
+| 7E84-7FFF | remaining settings and scores; game counters as in CONTRACTS |
 | 8000-BFFF | fixed 16 KB of compiled Forth |
 | C000-DFFF | switchable 8 KB of data |
 | E000-EFFF | high fixed code |
@@ -222,3 +223,25 @@ Mixed fixture with committed equipment hero (4b826d9): mixed.sh keeps the hero s
 PRG-RAM-C@ ( addr bank -- byte ), PRG-RAM-C! ( byte addr bank -- ), PRG-RAM@ ( addr bank -- cell ), PRG-RAM! ( cell addr bank -- ) access banks 0–3 of a 32 KiB cartridge. Address is a bank offset $0000–$1FFF or the equivalent CPU address $6000–$7FFF. Invalid ranges or bank numbers yield zero on read/no write; a cell fully inside the bank is required. The routines map the selected bank as RAM at C000 via $5116 and restore MAPPER_BANK after access; the always-visible $6000 bank and its NMI/IRQ data remain intact. Establish MAPPER_BANK normally through LEVEL-BANK or the existing bank selector. Fixed native code can call the same routines; all temporary ROM/RAM mappings must preserve the shared shadow, and interrupt hooks must map any data bank they use. No IRQ/NMI checks or cycles added to the legacy path. PTR is mainline scratch while executing these primitives.
 
 forth/ram-test.sh and node player/test/ram-banks.js exercise 12,288 byte and word round trips, invalid inputs, edges, and simultaneous interrupts (72 NMIs, 123 IRQs in the RAM alias window in local tests). The hook verifies a bank-zero marker, maps a ROM bank, checks its marker and restores the alias. MesenCE command in NEEDS-RUN. Legacy level ROM still byte-identical.
+
+## P2 E3 variable map heights
+
+LEVEL-ROWS ( rows -- ok ) accepts 34 through 55 for width 42; sets cell dimensions and MAXX/MAXY/MAXLX/MAXLY during loading. Maximal KIND is 6000–6905, LOOK 6910–7215. Existing mine callers and per-step code are unchanged. For taller maps, forth/tools/large-light.js emits a light variant using bank 1 offset 0400–08B9 for static lighting and reclaimed bank-zero THINGS space for hot scratch (7220–7499). The proposed bank-1 things list and bank-2 object state relocation require generator/dispatcher integration; see build/engine/P2-E3-RAM.md. The four geometric map and light variants pass independent pixel references; MesenCE passed all four map and all four light runs.
+
+## P2 E4 area CHR and data selection
+
+AREA-SELECT ( area -- ok ) while blank selects level bank 2/72/73/74/75, validates the descriptor and restores the caller's C000 mapping. SETUP writes region 0/0/1/1/2 to $5130 once per load, and AREA-WINDOW-ON latches the selected sprite windows and HUD banks. The NMI uses the low byte of SPRITE_WINDOW for HUD $512B (3 or 255), at the original instruction cost. The existing high byte holds the region for SETUP. The legacy SPRITE-WINDOW-ON entry point initializes mine windows. The regional sprite base and first canonical loanable slot are initialized during setup. WINDOW_BEGIN restores slots 5/6 only after a loan. The old no-descriptor area-zero layout retains base 32 and frame banks 5–8.
+
+Area data packing: forth/tools/area-data.js; descriptor C52A–C534 and optional packFrames window base. AREA-FRAME-BANK ( page -- selector ) restores the caller's mapping and returns zero for an invalid page. Cache frame selectors while loading. See build/engine/P2-E4-ABI.md and P2-E4-levels.patch for full layouts and dedicated frame page ranges (5–8, 64–71, 97–104, 105–112, 113–120), enforced by the area data packer. Geometric area fixture visits all five areas and returns to area zero; independent reference checks all 18 pictures, regional HUD, palette, sprite loans and fixed restoration. Same-source mixed control, heavy/usual mean cycles 43549/24872 before and 43544/24867 after; steady peaks 56725/32789 control and 56719/32783 after (see measured logs).
+
+## P2 E5 optional surface palette and layering
+
+Import water.fth and banked water-load.fth only for callers using the optional feature. WATER-PALETTE! ( index colorA colorB -- ok ) configures one non-universal background palette entry. WATER_TICK, called in vblank before audio, changes phase every eight pictures, defers while loading/dirty queue ≥32 bytes, and catches up on the next eligible vblank. The caller's optional hook should also defer when it has a HUD upload. The ordinary hook and logic-step paths carry no animation code. WATER-OFF disables it while retaining the last colour. OAM_LAYER (native A=0/$20, X=first emitted byte, Y=piece count) sets priority on only the accepted pieces, preserving flip and palette. See build/engine/P2-E5-water.md and P2-E5-levels.patch.
+
+forth/water-test.sh + node player/test/water.js pass 99 geometric pictures (6,082,560 pixels), both sprite layers, eight-picture phase, busy deferral/catch-up and disable. Forced mixed full-queue probe at an update every eligible picture had final PPU write at cycle 2119, 152 cycles of margin and zero late PPU writes. Final MesenCE run passed all 99 pictures, including the busy deferral and catch-up.
+
+## P2 E6a no additional fixed or internal RAM allocation
+
+The area loader and size setup are in area-load.fth, optional water configuration in water-load.fth; place both in the loader bank. AREA_BYTE is a fixed helper only linked for area callers: it temporarily maps C000, reads one descriptor byte and restores the caller's bank. The regional entry point is AREA-WINDOW-ON; legacy SPRITE-WINDOW-ON retains its mine layout. The existing SPRITE_WINDOW word is reused (HUD bank low, region high). New state resides at 7E78-7E7E and 7E80-7E83 in PRG-RAM bank zero, preserving REGION 7E7F. See build/engine/P2-E6a-ABI.md and P2-E6a-levels.patch. Bank 30 in the larger cartridge is now copied after the large data file, preserving its code over the zero reserved placeholders.
+
+Same-source private game-link pass with HEAD game sources and existing generated inputs: before/after both 16,356 bytes at 8000, 3,704 at E000, 2,410 after the VM and next variable 05FF. No full game ROM packed by this linker probe. Mixed windows heavy/usual before 43557/24881, after 43552/24876 mean cycles, steady peak 56741/32802 before and 56736/32798 after. Banked geometric loaders tested at all four heights, six area loads and 99 water pictures.
