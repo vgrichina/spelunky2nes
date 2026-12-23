@@ -1,12 +1,16 @@
 -- MesenCE check of the original geometric overlay fixture.
-local root=assert(os.getenv("ROOT"))
-local dir=root.."/build/engine/olmec-draw/"
-local function read(name)
-  local f=assert(io.open(dir..name,"rb"));local s=f:read("a");f:close();return s
-end
-local sym={}
-for a,name in read("overlay.sym"):gmatch("(%x+) ([^\r\n]+)") do sym[name]=tonumber(a,16) end
-local chars,data,panel,palette,path=read("overlay.chr"),read("test-data.bin"),read("overlay-pixels.bin"),read("nes-colours.bin"),read("overlay-path.bin")
+local sym,chars,data,panel,palette,path
+local ok,err=pcall(function()
+  local root=assert(os.getenv("ROOT"),"ROOT must name the project directory")
+  local dir=root.."/build/engine/olmec-draw/"
+  local function read(name)
+    local f=assert(io.open(dir..name,"rb"));local s=assert(f:read("a"));f:close();return s
+  end
+  sym={}
+  for a,name in read("overlay.sym"):gmatch("(%x+) ([^\r\n]+)") do sym[name]=tonumber(a,16) end
+  chars,data,panel,palette,path=read("overlay.chr"),read("test-data.bin"),read("overlay-pixels.bin"),read("nes-colours.bin"),read("overlay-path.bin")
+end)
+if not ok then print("overlay fixture: "..tostring(err));emu.stop(3);return end
 local function byte(s,i)return s:byte(i+1) end
 local colours={}
 for i=0,63 do colours[i]=(byte(palette,i*3)<<16)|(byte(palette,i*3+1)<<8)|byte(palette,i*3+2) end
