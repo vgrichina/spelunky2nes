@@ -246,6 +246,7 @@ clear: sta $7DD0,x     \ what game-hero.fth remembers of the last level, but not
   dex
 n: dex
   bpl clear
+  sta WASFAST
   ldx GSAVE
   rts
 most: .byte $A0 1 $51 1 $60 1 $30 1   \ 416 337 352 304

@@ -162,7 +162,17 @@ side: lda MGO
   bne h
   dec H_HP+1
 h: dec H_HP
-once: jmp MHURT
+once: jsr MHURT
+  bcc far
+  lda MGO              \ the spider throws him up if he is higher
+  beq far
+  lda MDYH
+  bpl far
+  lda #$FA
+  sta H_VY+1
+  lda #0
+  sta H_VY
+  rts
 END-CODE
 CODE MGHOP \ towards the hero, up A + roll(4)
   sta MJUMP

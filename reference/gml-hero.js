@@ -63,7 +63,7 @@ function movePixel(h,m,dx,dy,down) {
 
 function hurt(h,amount,dx,dy,math=doubles,stun=0) {
     if(h.dead || h.invincible>0) return false;
-    h.hp-=amount; h.vx=math.scalar(dx); h.vy=math.scalar(dy);
+    h.hp-=amount; h.vx=math.scalar(dx); if(dy!==null)h.vy=math.scalar(dy);   // null: a touch leaves it, oEnemy.gml 4_271
     h.dead=h.hp<=0; h.invincible=30;
     if(stun){h.stunTimer=stun; h.stunned=true;}   // a creature's touch leaves the stun as it is: oEnemy.gml 4_271
     return true;

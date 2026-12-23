@@ -212,18 +212,18 @@ test('pistol and shotgun retain weapon, fire one or six bullets and cool down',(
         w.step(0);w.step(B);assert.equal(w.weaponCooldown,cooldown-2);assert.equal(w.objects.filter(o=>o.type==='bullet').length,count);
     }
 });
-test('machete: back in steps 1-3, over his head and before him in 5-10, each step a blow',()=>{
+test('machete: back in steps 1-3, the mattock 1-4, over his head and before him in 5-10, each step a blow',()=>{
     // One creature at a time stands still in the way: which steps of the swing take life from it.
     const steps=(x,y,facing=1,type='machete')=>{
         const w=fresh();take(w,type);at(w,200,152);w.hero.facing=facing;const out=[];
         const d=w.spawn('snake',192+x,144+y,{hp:100});
-        for(let i=0;i<14;i++){Object.assign(d,{x:192+x,y:144+y,hp:100});w.hero.invincible=9;w.step(i?0:B);if(d.hp<100)out.push(i);assert.equal(w.hero.whipping,i<(type==='mattock'?11:10));assert.equal(w.hero.whipTimer,Math.max(0,Math.min(10,(type==='mattock'?11:10)-i)));}
+        for(let i=0;i<14;i++){Object.assign(d,{x:192+x,y:144+y,hp:100});w.hero.invincible=9;w.step(i?0:B);if(d.hp<100)out.push(i);assert.equal(w.hero.whipping,i<(type==='mattock'?11:10));assert.equal(w.hero.whipTimer,Math.max(0,(type==='mattock'?12:11)-i));}
         return out.join();
     };
     assert.equal(steps(-20,0),'1,2,3');assert.equal(steps(20,0,-1),'1,2,3');
     assert.equal(steps(22,0),'7,10');assert.equal(steps(-22,0,-1),'7,10');
     assert.equal(steps(0,-26),'5,6,8,9');
-    assert.equal(steps(-20,0,1,'mattock'),'1,2,3');assert.equal(steps(20,0,1,'mattock'),'5,6,7,8,9,10,11');
+    assert.equal(steps(-20,0,1,'mattock'),'1,2,3,4');assert.equal(steps(20,0,1,'mattock'),'5,6,7,8,9,10,11');
 });
 test('mattock digs once, after ten steps, and what it cannot break saves the cell below',()=>{
     let w=fresh();at(w,48,152);w.spawn('mattock',48,152);w.step(DOWN|B);w.step(0);w.setKind(4,9,KIND.brick);

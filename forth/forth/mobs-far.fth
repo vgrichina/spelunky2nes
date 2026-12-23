@@ -9,6 +9,7 @@ CODE MSHOT \ the hero is in the way of a bullet
   bcc out
   lda #0
   sta H_STIMER+1
+  sta H_VY
   lda #20
   sta H_STIMER
   lda #1
@@ -40,12 +41,7 @@ CODE MKSIDE \ the hero beside the shopkeeper: he throws him, or only hurts him i
   bne out
   jsr head
   bcc throws
-  jsr MHURT
-  lda MDYH
-  bpl out
-  lda #$FA
-  sta H_VY+1
-  rts
+  jmp MHURT
 throws: lda MSTAT,x
   cmp #3
   beq out

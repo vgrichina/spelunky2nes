@@ -431,6 +431,8 @@ if(process.argv.includes('--directed')){
     run('mitt heavy chest throw',fixture(),123,1,w=>{w.equipment.mitt=true;w.spawn('chest',44,152);},[DOWN|B,0,UP|B,...hold(60)]);
     const stickyWall=fixture();stickyWall.kind[9*stickyWall.cols+4]=KIND.brick;
     run('paste sticky wall and fuse',stickyWall,123,1,w=>{w.equipment.paste=true;},[SELECT|B,...hold(130)]);
+    for(const paste of [true,false]){const walled=fixture();walled.kind[9*walled.cols+12]=KIND.brick;   // let go with its middle in a wall: it stays there
+        run('bomb inside a wall, paste '+paste,walled,123,1,w=>w.spawn('bomb',207,152,{fuse:120,safe:10,sticky:paste}),hold(130));}
     run('paste held bomb ignition and throw',fixture(),123,1,w=>{w.equipment.paste=true;w.spawn('bomb',44,152);},[DOWN|B,0,B,0,B,...hold(130)]);
     run('crate explicit supply',fixture(),123,1,w=>w.spawn('crate',48,152,{extra:THING.bombBox}),[UP|B,...hold(50)]);
     run('crate random contents',fixture(),123,1,w=>w.spawn('crate',48,152),[UP|B,...hold(50)]);

@@ -128,7 +128,7 @@ function makeView(meta,objectSprites,lookNames,backgrounds,lighting={}){
             }
         }
         const h=w.hero,name=heroImage(h);
-        const whip=w.attackType==='whip'&&h.whipTimer,frame=whip?Math.max(0,11-whip):h.whipping?10-h.whipTimer:h.state===STATE.DUCKTOHANG?Math.floor((11-h.duckFrames)*0.8):
+        const whip=h.whipTimer,frame=whip?Math.max(0,11-whip):h.state===STATE.DUCKTOHANG?Math.floor((11-h.duckFrames)*0.8):
             Math.floor(w.time*(h.state===STATE.RUNNING?Math.max(0.2,Math.abs(h.vx)/256*0.1):0.4));
         if(w.equipment.capePickup){
             const cape=h.state===STATE.CLIMBING?'sCapeBack':h.facing>0?
@@ -140,16 +140,10 @@ function makeView(meta,objectSprites,lookNames,backgrounds,lighting={}){
         if(h.parachuteOpen)sprite('sParachute',h.x-8-dx,h.y-16-dy,0,false,true);
         if(!(h.invincible&1)||debug)sprite(name,h.x-dx,h.y-dy,frame,h.facing>0);
         if(whip){
-            const rear=whip>8,side=whip<12&&whip!==8?w.whipSide:0;
-            if(side)sprite(rear?'sWhipPre'+(side<0?'R':'L'):'sWhip'+(side>0?'Right':'Left'),h.x+side*16-dx,h.y-dy);
-        }else if(h.whipping){
-            const side=frame<2?-h.facing:frame>4?h.facing:0;
-            if(side){
-                const rear=h.facing>0?'R':'L',front=side>0?'R':'L';
-                const weapon=w.attackType==='mattock'?(frame<2?'sMattockPre'+rear:'sMattockHit'+front):
-                    frame<2?'sMachetePre'+rear:side>0?'sSlashRight':'sSlashLeft';
-                sprite(weapon,h.x+side*16-dx,h.y-dy);
-            }
+            const kind=w.attackType,rear=whip>(kind==='whip'?8:7),none={whip:[12,8],machete:[11,7],mattock:[12]}[kind];
+            const side=whip<13&&!none.includes(whip)?w.whipSide:0,own=(side>0)!==rear?'R':'L';
+            if(side)sprite(kind==='whip'?(rear?'sWhipPre'+own:side>0?'sWhipRight':'sWhipLeft'):kind==='mattock'?(rear?'sMattockPre':'sMattockHit')+own:
+                rear?'sMachetePre'+own:side>0?'sSlashRight':'sSlashLeft',h.x+side*16-dx,h.y-dy);
         }
         if(debug){
             const b=bounds(h);

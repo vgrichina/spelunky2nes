@@ -1341,7 +1341,7 @@ moved:
   sta OVYH,x
 stickyhit: lda #2
   jsr IG_FAST_SPEED
-  beq handled
+  beq ground             \ it may lie still, as any bomb
   lda #7
   jmp result
 ropecheck:

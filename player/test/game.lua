@@ -94,7 +94,7 @@ local function nextLevel()
   end
   stage="load"
 end
-on("TAKE_PAD",function() if playing() then put(sym.PAD,level.steps[step+1].pad);put(sym.PADPRESSED,0) end end)
+on("TAKE_PAD",function() if playing() then put(sym.PAD,level.steps[step+1].pad);put(sym.PADPRESSED,0);put(sym.PADRELEASED,0) end end)
 on("REMEMBER",function()
   if not playing() then return end
   local s=level.steps[step+1]
@@ -135,6 +135,7 @@ emu.addEventCallback(guard(function()
       counted=level.count;since=0
       if level.over==1 and levels[now+1] and not levels[now+1].asked then nextLevel()
       else stage=level.over==2 and "over" or level.over==1 and "leave" or "ready" end
+      if stage=="over" then for i=0,2 do put(sym.MONEY+i,0) end end   -- the picture that is kept shows $0
     end
   elseif stage=="over" then
     if word("LOADING")~=0 and word("LOADMASK")==30 then
@@ -148,7 +149,7 @@ emu.addEventCallback(guard(function()
   end
   if counted and (stage=="leave" or stage=="settle" or stage=="load") and word("LOADING")~=0 and word("LOADMASK")==30 then
     since=since+1
-    if since==240 then compare(counted,"count after a level");screens=screens+1;press=0x80;counted=nil end
+    if since==300 then compare(counted,"count after a level");screens=screens+1;press=0x80;counted=nil end
   end
 end),emu.eventType.endFrame)
 end

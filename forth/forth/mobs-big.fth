@@ -447,6 +447,8 @@ side: jsr MHURT
   bpl far
   lda #$FA
   sta H_VY+1
+  lda #0
+  sta H_VY
   rts
 END-CODE
 CODE MCAVEMAN

@@ -12,12 +12,12 @@ HEAD 20 + CONSTANT HFLAGS
 VARIABLE WISH          \ see FULFIL
 VARIABLE OLDPAD
 VARIABLE GSAVE
-VARIABLE WASFAST       \ his speed along x was 2 or more at the end of the last step
+7FF0 CONSTANT WASFAST   \ his speed along x was 2 or more at the end of the last step
 VARIABLE LOOKWAIT      \ steps for which he has looked up or down, 31 at most
 VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then throw bombs and ropes
-VARIABLE SHOWNMODE     \ what the status bar says about B: 0 whip, 1 bombs, 2 ropes
-VARIABLE BOOMS         \ explosions in the list of what is to be drawn
-VARIABLE ROPESEEN      \ ropes in it
+7FF1 CONSTANT SHOWNMODE \ what the status bar says about B: 0 whip, 1 bombs, 2 ropes
+7FF2 CONSTANT BOOMS     \ explosions in the list of what is to be drawn
+7FF3 CONSTANT ROPESEEN  \ ropes in it
 7DF7 CONSTANT HUDGO     \ the next NMI has time for the letters
 
 7AAC CONSTANT HEND     \ column, row of the exit

@@ -480,15 +480,21 @@ n: dex
 no: rts
 END-CODE
 CODE AFTER-ACTIONS \ sounds: the whip comes down, he picks up, he throws
-  lda H_WHIPPING
-  beq hand
-  lda #5
-  ldy IG_ATTACK
-  bne blade
-  lda #7
-blade: cmp H_WHIPTIMER
+  ldy H_WHIPTIMER      \ where one comes before him: whip 7, machete 6 and 3, mattock 7 and 1
+  lda IG_ATTACK
+  lsr a
+  bcs machete
+  beq seven
+  cpy #1
+  beq down
+seven: cpy #7
+  beq down
   bne hand
-  ldy #3
+machete: cpy #6
+  beq down
+  cpy #3
+  bne hand
+down: ldy #3
   bne say
 hand: ldy #4           \ a bomb or a rope less
   lda IG_BOMBS

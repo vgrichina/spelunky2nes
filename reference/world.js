@@ -28,10 +28,10 @@ const highEndOdds=[[40,'jetpack'],[25,'capePickup'],[20,'shotgun'],[10,'gloves']
 const gearTypes=new Set(['gloves','mitt','springShoes','spectacles','compass','spikeShoes',
     'jetpack','capePickup','paraPickup','paste','udjatEye','kapala']);
 const weaponTypes=new Set(['machete','mattock','pistol','shotgun','webCannon','bow','teleporter']);
-// Boxes of the blades from the middle of a hero who looks right, one for each picture: sMachetePreR, sSlashRight, sMattockPreR, sMattockHitR.
+// Boxes of the blades from his middle when they are at his right side, one for each picture: sMachetePreL, sSlashRight, sMattockPreL, sMattockHitR.
 // oSlash shows its three pictures twice; oMattockHit holds each for two steps (image_speed 0.5).
-const blades={machete:{last:10,back:[-15,-8,7,9],front:[[-10,-20,17,8],[-7,-19,22,8],[10,-16,9,20]],at:n=>n%3},
-    mattock:{last:11,back:[-19,-8,11,12],front:[[8,-6,11,12],[8,-5,11,12],[8,-4,11,12]],at:n=>(n>>1)%3}};
+const blades={machete:{steps:11,back:[8,-8,7,9],front:[[-10,-20,17,8],[-7,-19,22,8],[10,-16,9,20]],at:n=>n%3},
+    mattock:{steps:12,back:[8,-8,11,12],front:[[8,-6,11,12],[8,-5,11,12],[8,-4,11,12]],at:n=>(n>>1)%3}};
 // Not an oItem, or gone before a web ball could touch it.
 const noWebStop=new Set(['explosion','rope','ropeEnd','ropeTop','ropeThrow','pushBlock','arrowTrap','blood','ball','boulder']);
 const collectible=o=>!o.cost&&(o.value>0||supplies[o.type]);
@@ -409,7 +409,7 @@ function createWorld(level=1,seed=1,options={}){
         if(ducks())return;
         if(o.type==='machete'||o.type==='mattock'){
             if(!h.whipping&&(o.type==='machete'||H.ground(h))){
-                h.whipping=true;h.whipTimer=11;world.attackType=o.type;world.swing=0;if(o.type==='mattock')h.cantJump=20;
+                h.whipping=true;h.whipTimer=blades[o.type].steps+1;world.attackType=o.type;if(o.type==='mattock')h.cantJump=20;
             }
             return;
         }
@@ -512,9 +512,9 @@ function createWorld(level=1,seed=1,options={}){
         return best?.status>=98?best:undefined;
     }
     function whip(){
-        if(world.attackType!=='whip'){if(h.whipping)swing();return;}
         if(!h.whipTimer)return;
         if(h.dead||h.stunned){h.whipTimer=0;h.whipping=false;return;}            // oPlayer1.gml:2018-2028
+        if(world.attackType!=='whip'){swing();return;}
         const n=13-h.whipTimer--;                                 // n = 0 in the step of the press
         if(n===11)h.whipping=false;                                             // the end of his picture; it and the whip are still there in this step
         if(n===1)world.whipSide=-h.facing;
@@ -532,13 +532,21 @@ function createWorld(level=1,seed=1,options={}){
     }
     // Machete and mattock: oPlayer1.gml:685-790, oMachetePre, oSlash, oMattockPre, oMattockHit. characterStepEvent.gml:1024 sets the speed
     // of the picture to 1 in every step of the swing, so the mattock's 0.2 holds for the first one only: 11 and 12 steps.
-    // whipTimer goes 10 .. 0 as with the whip, so that 10 - whipTimer is the picture of him.
+    // whipTimer goes to 0 as with the whip: 11 - whipTimer is the picture of him, and in the last step he is free again but it is still there.
+    // Each blade stays on the side where it came. oSlash comes again when its pictures are over, and so may change its side; so does
+    // oMattockHit in the last step. The mattock comes behind him twice, as oPlayer1.gml:757-768 asks for the machete's number.
     function swing(){
-        const n=world.swing++,type=world.attackType,blade=blades[type],front=n>4;
-        if(world.held?.type===type&&n&&(front||n<4)){
+        const type=world.attackType,mattock=type==='mattock',blade=blades[type],n=blade.steps-h.whipTimer--+1,front=n>4;   // n = 0 in the step of the press
+        if(h.whipTimer<2)h.whipping=false;
+        const was=world.whipSide;
+        if(n===1||mattock&&n===2)world.whipSide=-h.facing;
+        if(n===5||n===(mattock?11:8))world.whipSide=h.facing;
+        if(n===2)world.whipFirst=was;
+        const blows=!n||n>=blade.steps||world.held?.type!==type||n===4&&!mattock?[]:mattock&&(n===2||n===3)?[world.whipFirst,world.whipSide]:[world.whipSide];
+        for(const side of blows){
             let [x,y,w,ht]=front?blade.front[blade.at(n-5)]:blade.back;
-            if(h.facing<0)x=-x-w;
-            const b={x:h.x+x,y:h.y+y,w,h:ht},from=h.x+(front?16:-16)*h.facing;
+            if(side<0)x=-x-w;
+            const b={x:h.x+x,y:h.y+y,w,h:ht},from=h.x+16*side;
             if(front&&type==='machete')for(let r=b.y>>4;r<=(b.y+ht-1)>>4;r++)for(let c=b.x>>4;c<=(b.x+w-1)>>4;c++)
                 if(map.flags(c,r)&WEB)setKind(c,r,KIND.empty);              // oWeb 4_706: oSlash only
             for(const p of objects.slice()){
@@ -549,14 +557,12 @@ function createWorld(level=1,seed=1,options={}){
                 C.hit(p,world,2,type,from);
             }
             if(front)for(const p of objects.slice())if(!p.dead&&p.type==='jar'&&overlaps(bounds(p),b))breakJar(p);   // oJar 4_576: oWhip, not oWhipPre
-            if(type==='mattock'&&n===10)dig();
+            if(mattock&&n===10)dig(from);
         }
-        h.whipTimer=type==='mattock'?Math.min(10,11-n):10-n;
-        if(n===blade.last)h.whipping=false;
     }
     // oMattockHit 7_7: at the end of its picture. If the first point is in something that cannot break, the second is not tried.
-    function dig(){
-        const x=h.x+h.facing*16;let y=h.y,hit=map.hit(x,y,1,1,SOLID);
+    function dig(x){
+        let y=h.y,hit=map.hit(x,y,1,1,SOLID);
         if(!hit)hit=map.hit(x,y+=9,1,1,SOLID);
         if(!hit)return;
         if(hit.movable)remove(hit);

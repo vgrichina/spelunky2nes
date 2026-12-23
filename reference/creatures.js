@@ -184,7 +184,8 @@ function touch(o,w){
             h.vx=F(h.x===o.x?6:-6);h.vy=-1536;h.stunned=true;h.bounced=false;h.wallHurt=1;
             w.drop(h.vx,h.vy);
         }else if(o.type!=='shopkeeper'||w.map.point(o.x+8,o.y-4)){
-            H.hurt(h,wide&&o.type==='giantSpider'?2:1,h.x<o.x?-6:6,h.y<o.y&&human?-6:0);
+            // Only caveman and giant spider throw him up, and only from above; the others leave his vertical speed as it is.
+            H.hurt(h,o.type==='giantSpider'?2:1,h.x<o.x?-6:6,h.y<o.y&&(o.type==='caveman'||o.type==='giantSpider')?-6:null);
         }
     }
 }

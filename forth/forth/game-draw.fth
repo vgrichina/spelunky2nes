@@ -228,27 +228,44 @@ CODE HERO_AT \ his place and side
   rts
 END-CODE
 CODE PUT_WHIP \ behind him at first, then before him
-  lda IG_ATTACK
-  beq whip
-  lda H_WHIPPING
+  lda H_WHIPTIMER      \ whip: steps 2-4 behind him, 6-12 before him, machete 2-4 and 6-11, mattock 2-5 and 6-12
   beq no
-  lda #10
-  sec
-  sbc H_WHIPTIMER
-  cmp #2
-  bcc back
-  cmp #5
-  bcc no
-  jsr HERO_AT
+  cmp #12
+  bcs no
+  ldy IG_ATTACK
+  beq whip
+  dey
+  bne behind
+  cmp #11
+  beq no
+  cmp #7
+  beq no
+  bne which
+whip: cmp #8
+  beq no
+behind: cmp #8
+which: lda #F_WHIPPRE
+  bcs rear
   lda #F_WHIP
-  sta GTMP
+rear: sta GTMP
+  php
+  jsr HERO_AT
+  plp
   lda FACING
-  bpl beside
-back: jsr HERO_AT
-  lda #F_WHIPPRE
-  sta GTMP
-  lda FACING
+  pha
+  lda IG_ATTACK+1      \ the side where it came
+  eor #$FF
+  and #$40
+  sta FACING           \ the picture is turned as he was when it came
+  bcc side
   eor #$40
+  sta FACING
+  eor #$40
+side: cmp #0
+  jsr beside
+  pla
+  sta FACING
+no: rts
 beside: beq left
   lda SPRX
   clc
@@ -265,35 +282,6 @@ left: lda SPRX
   dec SPRX+1
 put: lda GTMP
   jmp DRAW_FRAME
-no: rts
-whip: lda H_WHIPTIMER    \ steps 2-4 behind him, 6-12 before him, on the side where it came
-  beq no
-  cmp #12
-  bcs no
-  cmp #8
-  beq no
-  lda #F_WHIPPRE
-  bcs which
-  lda #F_WHIP
-which: sta GTMP
-  php
-  jsr HERO_AT
-  plp
-  lda FACING
-  pha
-  lda IG_ATTACK+1
-  eor #$FF
-  and #$40
-  sta FACING           \ the picture is turned as he was when it came
-  bcc side
-  eor #$40
-  sta FACING
-  eor #$40
-side: cmp #0
-  jsr beside
-  pla
-  sta FACING
-  rts
 END-CODE
 CODE DRAW-SPRITES
   stx XSAVE

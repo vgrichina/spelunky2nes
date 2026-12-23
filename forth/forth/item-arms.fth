@@ -35,8 +35,8 @@ CODE ARMS-KIND ( -- n ) \ 1 machete, 2 mattock
   ldy #0
   jmp ARMS_PUSH
 END-CODE
-CODE ARMS-N ( -- n ) \ step of the swing, 1 .. 11 or 12
-  lda IG_ATTACK+1
+CODE ARMS-T ( -- n ) \ steps of the swing that are left, 11 .. 0
+  lda H_WHIPTIMER
   ldy #0
   jmp ARMS_PUSH
 END-CODE
@@ -62,10 +62,10 @@ END-CODE
 CODE ARMS-START ( kind -- )
   lda 0,x
   sta IG_ATTACK
-  lda #$B
+  clc
+  adc #$B
   sta H_WHIPTIMER
   lda #0
-  sta IG_ATTACK+1
   sta H_WHIPTIMER+1
   sta H_WHIPPING+1
   lda #1
@@ -74,9 +74,41 @@ CODE ARMS-START ( kind -- )
   inx
   rts
 END-CODE
+\ H_WHIPTIMER is the whip's: 11 - H_WHIPTIMER the picture of him, 1 the last step, in which he is free again. IG_ATTACK + 1: the side
+\ where the blade came, FF is left. The mattock comes behind him twice, bit 0 is the first one's side then.
 CODE ARMS-READY ( -- f ) \ the next step of the swing. Is there a blade in it, and the weapon in his hands?
-  inc IG_ATTACK+1
-  ldy IG_HELD
+  lda H_DEAD
+  ora H_STUN
+  beq count
+  lda #1
+  sta H_WHIPTIMER
+count: dec H_WHIPTIMER
+  ldy H_WHIPTIMER
+  cpy #2
+  bcs on
+  lda #0
+  sta H_WHIPPING
+on: lda IG_ATTACK
+  lsr a
+  bcc his
+  tya
+  adc #12
+  tay
+his: lda sides,y
+  beq held
+  bmi no
+  lsr a                \ 1: it comes before him, 2: behind him, 4: behind him again
+  tay
+  lda H_FACE+1
+  bcs came
+  eor #$FF
+  dey
+  beq came
+  and #$FE
+  asl IG_ATTACK+1
+  adc #0
+came: sta IG_ATTACK+1
+held: ldy IG_HELD
   bmi no
   lda IG_ATTACK
   lsr a
@@ -85,31 +117,13 @@ CODE ARMS-READY ( -- f ) \ the next step of the swing. Is there a blade in it, a
   lda #IT_MATTOCK
 which: cmp OTYPE,y
   bne no
-  lda IG_ATTACK+1
-  cmp #1
-  beq no
-  cmp #5
-  beq no
   ldy #0
   jmp ARMS_PUSH
 no: lda #0
   tay
   jmp ARMS_PUSH
-END-CODE
-CODE ARMS_TIMER \ 10 - H_WHIPTIMER is the picture of him; 0 is the end
-  clc
-  lda IG_ATTACK
-  adc #$A
-  sec
-  sbc IG_ATTACK+1
-  cmp #$B
-  bcc few
-  lda #$A
-few: sta H_WHIPTIMER
-  cmp #0
-  bne more
-  sta H_WHIPPING
-more: rts
+sides: .byte $FF 1 0 0 0 0 0 1 0 0 4 2 $FF     \ by H_WHIPTIMER: the mattock
+  .byte $FF 0 0 1 0 0 1 $FF 0 0 2 $FF          \ and the machete, FF: no blade now
 END-CODE
 CODE BOW-OFF
   lda #0
@@ -173,14 +187,14 @@ soon: inx
   inx
   rts
 END-CODE
-CODE ARMS_BLADE \ IG_ATTACK + 1 = step of the swing and 1, 2 .. 12 but 5: BOX2, SIZE2 = the box of the blade, IG_BEST = x where it is. X stays
-  ldy IG_ATTACK+1
+CODE ARMS_BLADE \ at a step that has one: BOX2, SIZE2 = the box of the blade, IG_BEST = x where it is. X stays
+  ldy H_WHIPTIMER
   lda IG_ATTACK
   lsr a
   bcs machete
-  lda mattocks-2,y
+  lda mattocks-1,y
   bcc pick
-machete: lda machetes-2,y
+machete: lda machetes-1,y
 pick: tay
   lda boxes+2,y
   sta SIZE2
@@ -189,7 +203,7 @@ pick: tay
   lda #0
   sta SIZE2+1
   sta SIZE2+3
-  lda H_FACE+1
+  lda IG_ATTACK+1
   bpl right
   clc                  \ to the left: - dx - width
   lda boxes,y
@@ -216,12 +230,8 @@ xh: adc H_X+1
   lda #$FF
   adc H_Y+1
   sta BOX2+3
-  lda IG_ATTACK+1      \ 16 behind him in the first steps, then 16 before him
-  cmp #6
-  lda H_FACE+1
-  bcs front
-  eor #$FF
-front: asl a
+  lda IG_ATTACK+1
+  asl a
   bcs left
   lda H_X
   adc #16
@@ -237,10 +247,10 @@ left: lda H_X
   sbc #0
   sta IG_BEST+1
   rts
-machetes: .byte 0 0 0 0 4 8 $C 4 8 $C
-mattocks: .byte $10 $10 $10 $10 $14 $14 $18 $18 $1C $1C $14
-boxes: .byte $F1 $F8 7 9  $F6 $EC $11 8  $F9 $ED $16 8  10 $F0 9 $14
-  .byte $ED $F8 $B $C  8 $FA $B $C  8 $FB $B $C  8 $FC $B $C
+machetes: .byte $C 8 4 $C 8 4 0 0 0 0         \ by H_WHIPTIMER, 1 ..
+mattocks: .byte $14 $1C $1C $18 $18 $14 $14 $10 $10 $10 $10
+boxes: .byte 8 $F8 7 9  $F6 $EC $11 8  $F9 $ED $16 8  10 $F0 9 $14
+  .byte 8 $F8 $B $C  8 $FA $B $C  8 $FB $B $C  8 $FC $B $C
 END-CODE
 CODE ARMS_BLOWS \ the blade in BOX2, SIZE2 touches creatures: each feels it in each step, reference/world.js, swing
   lda IG_BEST
@@ -274,9 +284,9 @@ b: lda BOX2,x
   ldy OTYPE,x
   cpy #$E1             \ the giant spider: 1 and then a pause before him, behind him as any other
   bne man
-  ldy IG_ATTACK+1
-  cpy #6               \ the step after this one
-  bcc behind
+  ldy H_WHIPTIMER
+  cpy #8
+  bcs behind
   dec $7212
   bne hit
 behind: ldy #4
@@ -421,8 +431,9 @@ CODE ARMS-W@ ( slot array -- word )
 END-CODE
 : ARMS-AT ( n -- x ) ARMS-FACED HX + ;
 : ARMS-SQUARE ( x y size -- ) DUP SIZE2 ! SIZE2 2 + ! BOX2 2 + ! BOX2 ! ;
+: ARMS-DIGX IG_ATTACK 1+ C@ IF -16 ELSE 16 THEN HX + ;
 : ARMS-DIG \ oMattockHit, at the end of its picture
-  16 ARMS-AT HY
+  ARMS-DIGX HY
   OVER OVER IG-POINT 0= IF
     9 + OVER OVER IG-POINT 0= IF DROP DROP EXIT THEN THEN
   OVER ARMS-CELL IG_COL ! DUP ARMS-CELL IG_ROW !
@@ -431,16 +442,19 @@ END-CODE
     IG-CELL DUP 0= IF DROP EXIT THEN 10 ARMS-BANK19 THEN
   20 IG-ROLL 0= IF
     IG_HELD @ IG-MARK-DEAD
-    IT_MATTOCKHEAD 16 ARMS-AT HY 0 -512 IG-TRY-NEW DROP THEN ;
+    IT_MATTOCKHEAD ARMS-DIGX HY 0 -512 IG-TRY-NEW DROP THEN ;
 : ARMS-SWING
   ARMS-READY IF
-    ARMS_BLADE
-    ARMS-N 5 > IF
+    ARMS-T 8 < IF
+      ARMS_BLADE
       ARMS-KIND 1 = IF 3 ARMS-WEBS ARMS_BLADE THEN
       ARMS_BLOWS ARMS-JARS
-      ARMS-KIND 2 = IF ARMS-N 11 = IF ARMS-DIG THEN THEN
-    ELSE ARMS_BLOWS THEN
-  THEN ARMS_TIMER ;
+      ARMS-KIND 2 = IF ARMS-T 2 = IF ARMS-DIG THEN THEN
+    ELSE
+      ARMS-KIND 2 = IF ARMS-T DUP 9 = SWAP 10 = OR IF      \ 10 and 9: two of them
+        IG_ATTACK 1+ C@ DUP 1 AND NEGATE IG_ATTACK 1+ C! ARMS_BLADE ARMS_BLOWS IG_ATTACK 1+ C! THEN THEN
+      ARMS_BLADE ARMS_BLOWS
+    THEN THEN ;
 CODE ARMS-ANGER ( say -- ) \ SHOP-ANGER in item-shop.fth
   lda #$9A
   ldy #$D2
@@ -808,7 +822,7 @@ END-CODE
 DECIMAL
 : ARMS-BUSY
   IG_BOW C@ IF ARMS-BOW THEN
-  H_WHIPPING @ IF ARMS-KIND IF ARMS-SWING THEN THEN
+  H_WHIPTIMER @ IF ARMS-KIND IF ARMS-SWING THEN THEN
   BOW-HELD? H_STUN @ H_DEAD @ OR 0= AND IF ARMS-ARROWS THEN
   0 ARMS_AT 2 + C! 255 ARMS_AT 3 + C!
   BEGIN ARMS-FLYING DUP -1 = 0= WHILE ARMS-FLIGHT REPEAT DROP ;
@@ -816,7 +830,7 @@ HEX
 CODE ARMS_STEP \ after his actions in every step
   lda IG_BOW
   bne busy
-  lda H_WHIPPING
+  lda H_WHIPTIMER
   beq hands
   lda IG_ATTACK
   bne busy

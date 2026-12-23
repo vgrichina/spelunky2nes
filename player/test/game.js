@@ -168,8 +168,8 @@ function animator() {
       }
       last = [h.state, last[0]];
       if (h.pushTimer > 20 && h.state !== 14 && h.state !== 24) name = 'PUSH';
-      const whip = w.attackType === 'whip' && h.whipTimer;                      // his arm is out in the last step too, though he is free again
-      if (whip || h.whipping) { name = 'ATTACK'; at = (whip ? Math.max(0, 11 - whip) : 10 - h.whipTimer) << 8; speed = 0; } else {
+      const whip = h.whipTimer;                      // his arm is out in the last step too, though he is free again
+      if (whip) { name = 'ATTACK'; at = Math.max(0, 11 - whip) << 8; speed = 0; } else {
       if (vx >= 1024) speed = 256;
       if (name === 'FLIP') { at = Math.max(0, 11 - h.duckFrames) * 205 & 0xFF00; speed = 0; } }
     }
@@ -298,11 +298,12 @@ function game(g, seed, level, progress = {}) {
   let viewY = w.viewY, seen = w.hero;                                       // where he was when the camera looked: leaving moves him
   Object.defineProperty(w, 'viewY', { get: () => viewY, set(v) { viewY = v; seen = { x: w.hero.x, y: w.hero.y }; } });
   const inHand = () => { // the whip, and what he holds
-    const h = w.hero, n = 10 - h.whipTimer, out = [], p = sprites[n < 2 ? 'sWhipPreL' : 'sWhipLeft'];
-    if (w.attackType === 'whip') {                                              // steps 2-4 and 6-12, on the side where it came
-      const t = h.whipTimer, q = sprites[t > 8 ? 'sWhipPreL' : 'sWhipLeft'];
-      if (t && t < 12 && t !== 8) out.push({ page: q.page, frame: q.frames[0], flip: (t > 8 ? -w.whipSide : w.whipSide) > 0, x: h.x + 16 * w.whipSide, y: h.y });
-    } else if (h.whipping && (n < 2 || n > 4)) out.push({ page: p.page, frame: p.frames[0], flip: h.facing > 0, x: h.x + (n < 2 ? -16 : 16) * h.facing, y: h.y });
+    const h = w.hero, t = h.whipTimer, out = [];
+    if (t) {                                                                    // behind him, then before him, on the side where it came; the blades have the whip's pictures
+      const rear = t > (w.attackType === 'whip' ? 8 : 7), none = { whip: [12, 8], machete: [11, 7], mattock: [12] }[w.attackType];
+      const q = sprites[rear ? 'sWhipPreL' : 'sWhipLeft'];
+      if (t < 13 && !none.includes(t)) out.push({ page: q.page, frame: q.frames[0], flip: (rear ? -w.whipSide : w.whipSide) > 0, x: h.x + 16 * w.whipSide, y: h.y });
+    }
     if (w.held) out.push({ ...itemSprite(w.held, h.facing > 0) });
     return out;
   };
@@ -475,8 +476,8 @@ function follow(s, seed, level, g, progress) {
   s.loaded = () => { listed = new Set(order().map(i => field('OSOURCE', i))); };
   play.w.missed = p => {                                                       // see compiler/game-link.js
     if (p.active || p.source === 255) return false;
-    const { viewX: x, viewY: y } = play.w, far = s.sincePut > 12;                // a thing may also fly into one that sleeps outside the picture: the console looks only at those that are awake
-    if (far ? p.x < x + 320 && p.x + 16 > x && p.y < y + 240 && p.y + 16 > y : listed.has(p.source)) return false;
+    const { viewX: x, viewY: y } = play.w, far = s.sincePut > 12;                // a thing may also fly into one that sleeps outside the picture: the console looks only at those that are loaded
+    if (listed.has(p.source) || far && p.x < x + 320 && p.x + 16 > x && p.y < y + 240 && p.y + 16 > y) return false;
     result[far ? 'outside' : 'missed']++; return true;
   };
   s.about = () => { // for COSTS: a line for each step
@@ -617,7 +618,7 @@ function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: 
     s.frame(); const now = Buffer.from(nes.screen); still = last[0]?.equals(now) ? still + 1 : 0; last = [last[1], now];
     assert(s.word('LOADING'), 'the count ended by itself');
   }
-  if (!rnd) assert(n < 300, 'game.lua waits 240 pictures: ' + n);
+  if (!rnd) assert(n < 370, 'game.lua waits 300 pictures: ' + n);
   if (hurry) assert(n < 330, 'START does not hurry the count: ' + n);
   drawScreen('transition', want);
   if (drawTally(v, false, want)) { // two pictures in turn
@@ -708,7 +709,7 @@ function buttonTests(s, ask) {
 function playLevel(s, play, rnd, leave) {
   const { nes, sym } = s, pick = placesOf(play.g, rnd, play.mobs, play.items), h = play.w.hero;
   let arm = false, dash = [], calm = 0, hold = 0, age = 0, put = null, web = null, mash = 0, look = 0;
-  const paste = result.levels % 4 === 1; play.w.equipment.paste = paste; s.set('H_GEAR_LO', paste ? 128 : 0);   // bombs that stick
+  const paste = !s.film && result.levels % 4 === 1; play.w.equipment.paste = paste; s.set('H_GEAR_LO', paste ? 128 : 0);   // bombs that stick
   play.place = () => { // before a step of the ROM
     if (arm && !play.w.paused) { arm = false; play.w.mode = 1; s.poke('IG_MODE', 1); play.w.bombs = 9; s.poke('BOMBS', 9); s.poke('IG_BOMBS', 9); }
     if (!put && !s.film && !h.dead && !play.w.exited && !play.w.paused && !look && ++calm > 25) meet(s, play, rnd) && (calm = 0);
@@ -900,6 +901,7 @@ function expectFile() {
       const { exited, hero } = play.w; carried = play.w.carried; play.end();
       if (exited) tally(s, level, null, play.time, total += play.time, play);
       save(exited ? 1 : hero.dead ? 2 : 0);
+      if (hero.dead) put3(s, 'MONEY', 0);                                  // as game.lua does before the last picture
       if (exited && k + 1 === n) untilShown(s);                            // the next level is on its way: not to be disturbed
       if (!exited || k + 1 === n) break;
       level++; g = generate(seed, level, play.w.state); cut(play, 0); film.head = [0, seed, seed >>> 8, seed >>> 16, seed >>> 24, level, 0, 0].map(v => v & 255);

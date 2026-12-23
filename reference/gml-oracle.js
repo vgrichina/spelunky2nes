@@ -155,7 +155,7 @@ const ARGUMENTS = Array.from({ length: 16 }, (_, i) => 'argument' + i);
 
 // --- the machine ----------------------------------------------------------
 const QUIET = ['playSound', 'SS_IsSoundPlaying', 'playMusic', 'stopAllMusic', 'startMusic', 'scrUpdateHighscores', 'scrCreateBlood', 'scrCreateFlame', 'scrShake',
-  'draw_sprite', 'draw_sprite_ext', 'make_color_rgb'];
+  'draw_sprite', 'draw_sprite_ext', 'make_color_rgb', 'tile_layer_find', 'tile_delete'];
 const STUBS = { effects: 'every instance_create gives an instance that does nothing and that nothing hits, except those named in options.live', quiet: QUIET };
 const NOONE = -4;
 const VK = { vk_left: 37, vk_up: 38, vk_right: 39, vk_down: 40, vk_shift: 16, vk_control: 17, vk_alt: 18, vk_space: 32, vk_enter: 13 };
@@ -250,7 +250,7 @@ function createGame(options = {}) {
     keyboard_check: (S, O, k) => R.held.has(k) ? 1 : 0, keyboard_check_pressed: (S, O, k) => R.pressed.has(k) ? 1 : 0, keyboard_check_released: (S, O, k) => R.released.has(k) ? 1 : 0,
     instance_exists: (S, O, v) => R.all(v, S, O).length ? 1 : 0, instance_number: (S, O, v) => R.all(v, S, O).length,
     instance_nearest: (S, O, x, y, v) => { const a = R.all(v, S, O); if (!a.length) return NOONE; return a.reduce((b, i) => Math.hypot(i.x - x, i.y - y) < Math.hypot(b.x - x, b.y - y) ? i : b).id; },
-    instance_create: (S, O, x, y, v) => { const n = byId[v].name, i = add(n, x, y, !live.has(n)); if (live.has(n)) fire(i, '0_0'); return i.id; }, instance_destroy: S => { S.gone = true; lists = new Map(); return 0; },
+    instance_create: (S, O, x, y, v) => { const n = byId[v].name, i = add(n, x, y, !live.has(n)); if (live.has(n)) fire(i, '0_0', true); return i.id; }, instance_destroy: S => { S.gone = true; lists = new Map(); return 0; },
     instance_place: (S, O, x, y, v) => find(box(S, x, y), v, S), place_meeting: (S, O, x, y, v) => find(box(S, x, y), v, S) === NOONE ? 0 : 1,
     collision_point: (S, O, x, y, v, prec, notme) => find([x, y, x, y], v, R.t(notme) ? S : null),
     collision_line: (S, O, a, b, c, d, v, prec, notme) => { if (a !== c && b !== d) throw new Error('slanted line'); return find(area(a, b, c, d), v, R.t(notme) ? S : null); },
@@ -263,7 +263,12 @@ function createGame(options = {}) {
     if (!F[n]) throw new Error('GameMaker function ' + n + ' is missing, at ' + R.line);
     return F[n](S, O, ...args);
   };
-  const fire = (i, e) => { const c = prog.event(i.object, e); if (c) c(R, i, i, []); };
+  // `kin`: with the parent's event, if the object has none of its own or calls it (action 604, action_inherited)
+  const fire = (i, e, kin, object = i.object) => {
+    const c = prog.event(object, e), up = kin && objects[object].parent;
+    if (kin && objects[up] && (!c || /ACTION 604 /.test(events(object)[e]))) fire(i, e, true, up);
+    if (c) c(R, i, i, []);
+  };
   // the settings of scrInit.gml:29-61, and a room without items, creatures and special things
   Object.assign(R.glob, { downToRun: opt.downToRun ? 1 : 0, gamepadOn: 0, plife: 4, bombs: 4, rope: 4, currLevel: 1, ...opt.globals });
   for (const [n, b] of Object.entries({ Left: 'left', Up: 'up', Right: 'right', Down: 'down', Jump: 'jump', Attack: 'attack', Run: 'run', Item: 'item', Bomb: 'bomb', Rope: 'rope', Pay: 'pay' })) R.glob[`key${n}Val`] = BUTTON[b];
@@ -284,23 +289,26 @@ function createGame(options = {}) {
     const now = new Set(buttons.map(b => BUTTON[b])), was = R.held, tap = tapped.map(b => BUTTON[b]);
     R.pressed = new Set([...[...now].filter(k => !was.has(k)), ...tap]); R.released = new Set([...[...was].filter(k => !now.has(k)), ...tap]); R.held = now;
     for (let a = 0; a < 12; a++) { const k = 'alarm' + R.ix(a); if (hero[k] > 0 && --hero[k] === 0) { hero[k] = -1; fire(hero, '2_' + a); } }
-    for (const i of R.list.filter(alive)) for (let a = 0; a < 12; a++) { const k = 'alarm' + R.ix(a); if (i[k] > 0 && --i[k] === 0) { i[k] = -1; fire(i, '2_' + a); } }
+    for (const i of R.list.filter(alive)) for (let a = 0; a < 12; a++) { const k = 'alarm' + R.ix(a); if (i[k] > 0 && --i[k] === 0) { i[k] = -1; fire(i, '2_' + a, true); } }
     const g = () => prog.script('gameStepEvent')(R, game, game, []);
     if (opt.gameFirst) g();
     fire(hero, '3_0');
     for (const i of R.list) if (i.object === 'oWeb' && !i.gone) fire(i, '3_0');
-    for (const i of R.list.filter(alive)) fire(i, '3_0'); // their numbers are higher than the hero's, so those he made in this step run too
+    for (const i of R.list.filter(alive)) fire(i, '3_0', true); // their numbers are higher than the hero's, so those he made in this step run too
     if (!opt.gameFirst) g();
     fire(hero, '3_2');
-    hero.made = R.list.filter(alive).map(i => ({ object: i.object, sprite: byId[i.sprite_index].name, box: box(i) })); // as the collision events see them
+    hero.made = R.list.filter(alive).map(i => ({ object: i.object, sprite: byId[i.sprite_index].name, image: Math.floor(i.image_index), x: i.x, y: i.y, box: box(i) })); // as the collision events see them
     prog.script('characterDrawEvent')(R, hero, hero, []);
     hero.shown = [byId[hero.sprite_index].name, Math.floor(hero.image_index)];
     hero.image_index += hero.image_speed;
     const n = byId[hero.sprite_index].n;
     if (hero.image_index >= n) { hero.image_index -= n; fire(hero, '7_7'); }
+    for (const i of R.list.filter(alive)) { i.image_index += i.image_speed; const k = byId[i.sprite_index].n; if (i.image_index >= k) { i.image_index -= k; fire(i, '7_7', true); } }
     if (R.list.some(i => i.gone)) R.list = R.list.filter(i => !i.gone);
     return hero;
   }
-  return { R, place, start, step, view, game, sprite: i => byId[i.sprite_index].name, get hero() { return hero; }, unset: R.unset };
+  // Runs one event of an object that is not `live`, as a collision with `other`: its own or the nearest parent's.
+  const event = (i, e, other) => { let n = i.object, c; while (objects[n] && !(c = prog.event(n, e))) n = objects[n].parent; if (!c) throw Error(i.object + ' has no event ' + e); c(R, i, other, []); };
+  return { R, place, start, step, view, game, event, sprite: i => byId[i.sprite_index].name, get hero() { return hero; }, unset: R.unset };
 }
 module.exports = { createGame, compile, tokens, round, STUBS, BUTTON, sprites, objects };

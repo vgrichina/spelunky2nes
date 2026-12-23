@@ -1360,10 +1360,8 @@ CODE MHURT \ the hero loses one life and is thrown 6 to the side; MDXH bit 7: he
   sta H_HP
   bcs hp
   dec H_HP+1
-hp: lda #0
+hp: lda #0             \ his vertical speed stays, oEnemy.gml 4_271
   sta H_VX
-  sta H_VY
-  sta H_VY+1
   sta H_INVINCIBLE+1
   lda #30
   sta H_INVINCIBLE

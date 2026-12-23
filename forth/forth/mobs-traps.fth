@@ -4,7 +4,7 @@
 \ items move. A trap fires once, when the hero or any thing with a speed is in its beam: up to 96 pixels, less if something
 \ solid is in the way. Only a caveman's look does not count, as in the original (oEnemySight has no parent, so none of the
 \ collisions of oArrowTrapTest is with it).
-\ Quick: a row without a loaded trap costs a thing two looks into TROWS. A beam is measured when something is in its row.
+\ Quick: far from the row of every loaded trap a thing costs two looks into TROWS. A beam is measured when something is in its row.
 \ 5,600 levels had at most 11 traps, and at most 4 pairs of a trap and a creature in its reach.
 HEX
 \ --- between steps, in the creatures' part of the KIND plane ---
@@ -29,9 +29,7 @@ E CONSTANT TY          \ 2 bytes
 10 CONSTANT TSLOT
 11 CONSTANT TN
 12 CONSTANT TK
-13 CONSTANT TF         \ first slot of the four, and how many of them are left
-14 CONSTANT TLEFT
-1B CONSTANT TROWS      \ 16 bytes, by row & 15: not 0 if a loaded trap may be there
+1A CONSTANT TROWS      \ 17 bytes, the last as the first: a thing whose middle is in row R is near a trap only if R or R + 1 is marked here (& 15)
 2C CONSTANT TMARK      \ 12 bytes: fires in this step
 38 CONSTANT TLOADED    \ how many are loaded
 39 CONSTANT TW
@@ -49,13 +47,26 @@ loop: dex
   beq loop
   bmi loop
   inc TLOADED
-  lda TROW,x
+  lda TROW,x           \ a box begins at most one row above the thing's place and ends at most two below it
+  tay
+  clc
+  adc #1
+  and #15
+  sty TK
+  tay
+  lda #1
+  sta TROWS,y
+  ldy TK
+  dey
+  tya
   and #15
   tay
   lda #1
   sta TROWS,y
   bne loop
-out: rts
+out: lda TROWS
+  sta TROWS+16
+  rts
 END-CODE
 CODE TPIXEL \ TC = 16 * column of trap X
   lda #0
@@ -189,21 +200,6 @@ blocks: ldx TI
 END-CODE
 CODE TTEST \ the box TB, TBW, TR0, TR1: mark the traps from TFROM on whose beam it touches; X stays
   stx TSLOT
-  lda TR0
-  sta TU
-  lda #0
-row: sta TU+1
-  lda TU
-  and #15
-  tay
-  lda TU+1
-  ora TROWS,y
-  ldy TU
-  inc TU
-  cpy TR1
-  bcc row
-  tay
-  beq out
   lda TFROM
   sta TI
 loop: ldy TI
@@ -374,10 +370,22 @@ b: lsr a
 low: .byte $0C $1D $0B $37 $20 $1F $0D \ chest, dice, crate, flare crate: 0; bomb bag, bomb box, locked chest: 2
 END-CODE
 CODE TTHING \ slot X: does it set off a trap? X stays
+  lda OFL,x
+  and TALL
+  beq out
   lda OVXL,x
   ora OVXH,x
   ora OVYL,x
   ora OVYH,x
+  beq out
+  lda OYL,x
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda TROWS,y
+  ora TROWS+1,y
   beq out
   lda OTYPE,x
   beq out
@@ -619,31 +627,18 @@ n1: dec TB
   ora MSIXTEEN,y
   sta TR1
   jsr TTEST
-slots: ldx #60
-four: lda OFL,x
-  ora OFL+1,x
-  ora OFL+2,x
-  ora OFL+3,x
+slots: ldx #63
+two: lda OFL,x
+  ora OFL-1,x
   and TALL
-  bne some
-next: txa
-  sec
-  sbc #4
-  tax
-  bpl four
-  bmi fire
-some: lda #4
-  sta TLEFT
-  stx TF
-one: lda OFL,x
-  and TALL
-  beq not
+  beq none
   jsr TTHING
-not: inx
-  dec TLEFT
-  bne one
-  ldx TF
-  jmp next
+  dex
+  jsr TTHING
+  inx
+none: dex
+  dex
+  bpl two
 fire: ldy #0
 each: cpy TCOUNT
   bcs done
