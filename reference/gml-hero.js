@@ -54,14 +54,24 @@ function collisions(h,m) {
     };
 }
 
-function movePixel(h,m,dx,dy,down,lifted) {
+// characterStepEvent.gml 942-977, its rule for slopes: walking he is lifted by 5, moved, and let down again. So he comes out of
+// a platform or block that his feet are in, and up a step of up to 5; if that took him farther than his speed, once more and shorter.
+// Beside thin ice that has melted from below he runs against it with the top of his head.
+function lifted(h,m,dx,dy,down,move) {
+    const x=h.x,y=h.y,way=dx*dx;
+    h.y=y-5;move(h,m,dx,dy+5,down);
+    const far=(h.x-x)**2+(h.y-y)**2;
+    if(far<=way)return;
+    const ratio=Math.abs(dx)/Math.sqrt(far)*0.9;
+    h.x=x;h.y=y-5;move(h,m,Math.sign(dx)*Math.round(Math.abs(dx)*ratio),Math.round((dy+5)*ratio+5),down);
+}
+
+function movePixel(h,m,dx,dy,down) {
     // moveTo.gml:39-109; getIdCollisionLeft/Right.gml check from tb+5.
-    // `lifted`: walking, the original first lifts him by 5 for slopes (characterStepEvent.gml 942-977). That matters only beside thin ice
-    // that has melted from below: he runs against it with the top of his head.
     const sx=Math.sign(dx),sy=Math.sign(dy);
     for(let n=0;n<Math.abs(dx);n++) {
         const edge=h.x+(sx>0?h.half:-h.half-1);
-        const hit=m.hit(edge,h.y-h.top+5,1,h.top+3)||lifted&&m.lowAt(edge,h.y-h.top,1,5);
+        const hit=m.hit(edge,h.y-h.top+5,1,h.top+3);
         if(hit && (!hit.movable || !m.push(hit,sx))) break;
         h.x+=sx;
     }
@@ -83,8 +93,11 @@ function hurt(h,amount,dx,dy,math=doubles,stun=0) {
 }
 
 function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) {
-    const F=math.scalar, mult=math.mul, step=(dx,dy,down)=>move(h,m,
-        math.clockPixels(dx,h.time),math.clockPixels(dy,h.time),down,ground(h)&&!c.top);
+    const F=math.scalar, mult=math.mul, step=(dx,dy,down)=>{
+        const px=math.clockPixels(dx,h.time),py=math.clockPixels(dy,h.time);
+        if(dx&&m.low&&ground(h)&&!c.top)lifted(h,m,px,py,down,move);   // m.low: the later areas; in the mines no cell needs it
+        else move(h,m,px,py,down);
+    };
     const zero=v=>Math.abs(v)<F(0.1);
     const pressed=pad&~h.pad, released=h.pad&~pad;
     let left=!!(pad&PAD.LEFT),right=!!(pad&PAD.RIGHT),up=!!(pad&PAD.UP),down=!!(pad&PAD.DOWN);

@@ -43,12 +43,10 @@ function gap(map,x,y,w,h,axis,delta,mask=SOLID,ignore){
     }
     return {distance,hit};
 }
-function moveEdges(h,map,dx,dy,down,lifted){
+function moveEdges(h,map,dx,dy,down){
     let remaining=Math.abs(dx),d=Math.sign(dx);
-    // see movePixel in gml-hero.js: beside melting ice his whole head counts
-    const head=lifted&&dx&&map.lowAt(d>0?h.x+h.half:h.x-h.half-remaining,h.y-h.top,remaining,5)?0:5;
     while(remaining){
-        const x=h.x-h.half,y=h.y-h.top+head,w=h.half*2,ht=h.top+3;
+        const x=h.x-h.half,y=h.y-h.top+5,w=h.half*2,ht=h.top+3;
         const contact=gap(map,x,y,w,ht,'x',remaining*d);
         h.x+=contact.distance*d; remaining-=contact.distance;
         if(!remaining || !contact.hit?.movable)break;

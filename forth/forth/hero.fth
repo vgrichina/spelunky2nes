@@ -2,6 +2,8 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ Hero state, separate from the entity pool. 7AD0..7D0D application workspace.
 \ State cells match reference/gml-hero.js; signed 8.8 velocities.
+\ The hero of levels 5-16 is made of this file too, by compiler/hero-later.js: it takes what stands behind `\ L+`, and leaves
+\ out the lines that end with `\ L-` and those from `\ L-[` to `\ L-]`. To the mines all that is a comment.
 HEX
 7AD0 CONSTANT H_X
 7AD2 CONSTANT H_Y
@@ -412,6 +414,8 @@ done: sty 1,x
   rts
 END-CODE
 CODE H_TILEXY \ A=column, Y=row; raw KIND and flags; cache matches SOLID_AT.
+  \ L+ cpy ROWS
+  \ L+ bcs below
   cmp COLS
   bcs outside
   cpy ROWS
@@ -439,6 +443,13 @@ outside: lda #$FF
   sta H_TILE
   lda #1
   rts
+\ L+ below: cpy #240
+  \ L+ bcs outside
+  \ L+ lda HL_OPEN
+  \ L+ beq outside
+  \ L+ lda #0
+  \ L+ sta H_TILE
+  \ L+ rts
 END-CODE
 CODE HERO-DIRTY \ Call after CHANGE-CELL or a moving solid changes the grid.
   lda #1
@@ -780,6 +791,12 @@ CODE H_QUERY \ BOX, BOXSIZE, mask; H_MODE=0 first contact or 1..4 sweep
   sta H_BID
   lda #16
   sta H_BH
+  \ L+ jsr HL_CELLS
+  \ L+ lda H_HIT
+  \ L+ beq blocks
+  \ L+ lda H_MODE
+  \ L+ beq done
+  \ L-[
   lda BOX
   ldy BOX+1
   jsr PIXEL_CELL
@@ -850,6 +867,7 @@ rowdone:
   beq blocks
   inc H_R
   jmp row
+  \ L-]
 blocks:
   lda H_TEST_MASK
   beq pushable
@@ -1191,12 +1209,14 @@ CODE H_POINT_AT \ BOX point, H_TEST_MASK -> A=hit; preserves X.
 point:
   lda #0
   sta H_HIT
+  \ L-[
   lda H_TEST_MASK
   cmp #8
   bne query
   lda BOX+2
   and #15
   bne result
+  \ L-]
 query:
   lda BOX
   ldy BOX+1
@@ -1209,8 +1229,11 @@ query:
   tay
   lda H_C
   jsr H_FLAG_AT
+  \ L+ sta HL_F
   and H_TEST_MASK
   beq dynamic
+  \ L+ jsr HL_BESIDE
+  \ L+ bcs dynamic
   jsr H_CELLXY
   lda H_BX
   sta H_HITX
@@ -1620,6 +1643,11 @@ CODE H_COLS_FAST
   lda #0
   sta H_COL
   sta H_COL+1
+  \ L+ jsr HL_NEAR
+  \ L+ beq usual
+  \ L+ jsr HL_LINES
+  \ L+ jmp dynamic
+\ L+ usual:
   lda H_C0
   sta H_C
   lda H_BODYX
@@ -2127,6 +2155,9 @@ END-CODE
 CODE H_STATIC_GAP \ First face and (at most) next grid line. H_N<=16.
   jsr H_EDGE_FLAGS
   sta H_BEST
+  \ L+ and #73
+  \ L+ cmp #65             \ low cells, branches, leaves
+  \ L+ bcs exact
   lda H_EDGE
   and #15
   bne first_solid
@@ -2178,6 +2209,11 @@ not_left:
 up: dec H_R
 check:
   jsr H_EDGE_FLAGS
+  \ L+ sta H_BEST
+  \ L+ and #73
+  \ L+ cmp #65             \ low cells, branches, leaves
+  \ L+ bcs exact
+  \ L+ lda H_BEST
   and H_TEST_MASK
   bne limited
 free: lda H_N
@@ -2186,6 +2222,11 @@ limited: lda H_GAP
   rts
 blocked: lda #0
   rts
+\ L+ exact: lda H_N
+  \ L+ sta H_GAP
+  \ L+ jsr HL_CELLS
+  \ L+ lda H_GAP
+  \ L+ rts
 END-CODE
 CODE H_UPDATE_X \ A positive distance, H_MODE sign
   ldy H_MODE
@@ -2580,6 +2621,12 @@ body:
   bne edge_up
   lda H_POINTLADDER
   bne edge_down
+  \ L+ jsr HL_NEAR
+  \ L+ beq plain
+  \ L+ jsr HL_IN_TOP
+  \ L+ beq allow
+  \ L+ bne edge_down
+\ L+ plain:
   lda H_BODYY
   and #15
   bne lastrow
@@ -2680,6 +2727,10 @@ yes: rts
 no: rts
 END-CODE
 CODE H_MOVE \ H_POINTLADDER = down flag
+  \ L+ jsr HL_LIFTS
+  \ L+ beq flat
+  \ L+ jmp HL_LIFTED
+\ L+ flat:
   jsr H_FAST_X
   jmp H_FAST_Y
 END-CODE
@@ -3504,6 +3555,7 @@ checkweb:
   and #32
   beq notweb
   jsr H_BREAK_WEB
+\ L+ stroke:
   lda H_AY+1
   sec
   sbc #4
@@ -3525,6 +3577,9 @@ flight: jsr H_GEAR_ARM
   beq looking
   jmp clock
 notweb:
+  \ L+ lda HL_COL
+  \ L+ and #16
+  \ L+ bne stroke
   lda H_GEAR_LO
   and #24
   beq ground
@@ -3693,6 +3748,7 @@ dx: clc
   inc H_R1
 read:
   jsr H_COLUMN_FLAGS
+  \ L+ jsr HL_SOLID
   and #1
   bne hit
   lda H_NEARCOUNT
@@ -3731,6 +3787,8 @@ ground: lda H_STATE
   jsr H_HANG_DIR
   lda H_DIR
   beq arrow
+  \ L+ jsr HL_TREE
+  \ L+ bcs ledge
   lda #1
   sta H_TEST_MASK
   lda H_GEAR_LO
@@ -3873,6 +3931,7 @@ line: lda #1
   jsr PIXEL_CELL
   sta H_R1
   jsr H_COLUMN_FLAGS
+  \ L+ jsr HL_SOLID
   and #1
   bne done
   lda H_NEARCOUNT
@@ -4101,6 +4160,8 @@ down:
   ldy #9
   jsr H_POINT_REG
   beq done
+  \ L+ bit HL_F            \ no branch, no leaves
+  \ L+ bvs done
 enter:
   lda H_POINTLADDER
   bne align
@@ -4220,7 +4281,8 @@ air:
   lda #4
   sta H_XF
 web:
-  jsr H_CENTER_FLAGS
+  jsr H_CENTER_FLAGS \ L-
+  \ L+ jsr HL_FLUID
   and #32
   beq ground
   lda #0
@@ -4229,6 +4291,7 @@ web:
   sta H_FALL
   sta H_FALL+1
 ground:
+  \ L+ jsr HL_SLIP
   lda H_STATE
   sec
   sbc #10
@@ -4425,7 +4488,8 @@ CODE H_APPLY
   lda H_YF
   sta H_MULCOEF
   pla
-  jsr H_MUL_REG
+  jsr H_MUL_REG \ L-
+  \ L+ jsr HL_MULY
   pha
   lda #0
   sta H_N
@@ -4489,6 +4553,7 @@ END-CODE
 CODE H_NORMAL
   jsr H_KEYS
   jsr H_COLS
+  \ L+ jsr HL_AROUND
   jsr H_SAVE_PREV
   jsr H_AXES
   jsr H_LADDER_INPUT
@@ -4532,6 +4597,8 @@ clearimpact: lda #0
 land:
   jsr H_IS_GROUND
   bcs clear
+  \ L+ jsr HL_SPRUNG
+  \ L+ bcs clear
   lda H_FALL+1
   bne ten
   lda H_FALL
@@ -4643,6 +4710,7 @@ bottom:
   lda H_R1
   sta H_R
   jsr H_ROW_FLAGS
+  \ L+ jsr HL_TOPS
   and #8
   beq clamp
 ground:
@@ -4678,7 +4746,8 @@ friction:
   sta H_VX+1
   jmp bounced
 slow:
-  lda #1
+  lda #1 \ L-
+  \ L+ jsr HL_ROUGH
   jsr H_MULVX
   sta H_VX
   sty H_VX+1
@@ -4816,7 +4885,8 @@ stunlow: dec H_STIMER
   bne fall
 over: sta H_STUN
   sta H_STUN+1
-fall: jmp H_FALL_DAMAGE_NATIVE
+fall: jmp H_FALL_DAMAGE_NATIVE \ L-
+\ L+ fall: jmp HL_FLUIDS
 END-CODE
 CODE HERO-STEP ( pad -- )
   jsr H_PRESTEP
@@ -4843,6 +4913,7 @@ normal: lda #0
   sta H_BOUNCED
   jsr H_NORMAL
 store:
+  \ L+ jsr HL_BURN
   lda H_INPUT
   sta H_PAD
   lda #0

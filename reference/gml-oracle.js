@@ -276,7 +276,7 @@ function createGame(options = {}) {
   R.glob.keyStartVal = 13;
   const pad = add('oGamepad', 0, 0); fire(pad, '0_0'); R.top.gamepad = pad.id;
   const game = add('oGame', 0, 0); game.time = opt.time;
-  const place = (object, x, y, sprite) => { const i = add(object, x, y); if (sprite) i.sprite_index = sprites[sprite].id; if (object === 'oWeb') fire(i, '0_0'); if (kind(i, objects.oMoveableSolid.id)) Object.assign(i, { xVel: 0, yVel: 0, myGrav: 0.6 }); return i; };
+  const place = (object, x, y, sprite) => { const i = add(object, x, y); if (sprite) i.sprite_index = sprites[sprite].id; if (object === 'oWeb') fire(i, '0_0'); if (kind(i, objects.oMovingSolid.id)) Object.assign(i, { sprite_width: byId[i.sprite_index].w, sprite_height: byId[i.sprite_index].h, sprite_xoffset: byId[i.sprite_index].ox, sprite_yoffset: byId[i.sprite_index].oy }); if (kind(i, objects.oMoveableSolid.id)) Object.assign(i, { xVel: 0, yVel: 0, myGrav: 0.6 }); return i; };
   let hero = null;
   function view(x, y) { for (const [k, v] of Object.entries({ view_xview: x, view_yview: y, view_wview: opt.viewWidth || 320, view_hview: opt.viewHeight || 240, room_width: opt.width || 672, room_height: opt.height || 544, room_speed: 30 })) for (const i of R.list) i[k] = v; }
   function start(x, y) {
@@ -295,6 +295,7 @@ function createGame(options = {}) {
     if (opt.gameFirst) g();
     fire(hero, '3_0');
     for (const i of R.list) if (i.object === 'oWeb' && !i.gone) fire(i, '3_0');
+    hero.wears = box(hero); // as thin ice sees him
     for (const i of R.list.filter(alive)) fire(i, '3_0', true); // their numbers are higher than the hero's, so those he made in this step run too
     if (!opt.gameFirst) g();
     fire(hero, '3_2');

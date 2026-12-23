@@ -16,13 +16,14 @@ const KEYS = { A: 'jump', B: 'attack', U: 'up', D: 'down', L: 'left', R: 'right'
 const FIELDS = { x: 'x', y: 'y', vx: 'xVel', vy: 'yVel', state: 'state' };
 
 // rows of characters: # solid, H ladder, T ladder top, w web, O push block, - nothing solid under a top (T without a ladder)
-// later areas, see hero-areas.js: ~ water, l lava, v vine, V its top, t tree, b branch, i ice, n thin ice, s spring trap
+// later areas, see hero-areas.js: ~ water, l lava, v vine, V its top, t tree, b branch, i ice, n thin ice, d falling platform, j ice block, s spring trap
 const LATER = { '~': [0, WATER, 'oWaterSwim'], l: [0, LAVA, 'oLava'], v: [LADDER, VINE, 'oVine'], V: [LADDER, VINE, 'oVineTop'], t: [SOLID, TREE, 'oTree'], b: [TOP, BRANCH, 'oTreeBranch'], f: [TOP, LEAVES, 'oLeaves'],
-  i: [SOLID, ICE, 'oIce'], n: [SOLID, 0, 'oThinIce'], s: [0, SPRING, 'oSpringTrap'] };
+  i: [SOLID, ICE, 'oIce'], n: [SOLID, 0, 'oThinIce'], d: [SOLID, 0, 'oDarkFall'], s: [0, SPRING, 'oSpringTrap'] };
 function room(rows) {
   const m = createMap(Math.max(...rows.map(r => r.length)), rows.length);
   rows.forEach((r, j) => [...r].forEach((c, i) => {
-    if (LATER[c]) { const k = j * m.cols + i; [m.cellFlags[k], m.cellExtra[k]] = LATER[c]; (m.later ||= []).push([LATER[c][2], i * 16, j * 16]); if (c === 'n') (m.low ||= new Uint8Array(m.cellFlags.length))[k] = 9; return; }
+    if (c === 'j') { m.blocks.push({ type: 'iceBlock', x: i * 16, y: j * 16, w: 16, h: 16, movable: true }); return; }
+    if (LATER[c]) { const k = j * m.cols + i; [m.cellFlags[k], m.cellExtra[k]] = LATER[c]; (m.later ||= []).push([LATER[c][2], i * 16, j * 16]); return; }
     m.cellFlags[j * m.cols + i] = { '#': SOLID, H: LADDER, T: LADDER | TOP, w: WEB }[c] || 0;
     if (c === 'O') m.blocks.push({ x: i * 16, y: j * 16, w: 16, h: 16, movable: true });
   }));
@@ -38,7 +39,7 @@ function pair(map, x, y, options = {}) {
   }
   for (const r of map.ropes) o.place('oRope', r.x - 6, r.y + 4); // from the top down, as oRopeThrow.gml makes them
   for (const a of map.arrows || []) o.place('oArrow', a.x + 2 * a.side, a.y).stuck = 1; // 2 pixels in the wall, oItem.gml; straight
-  for (const b of map.blocks) blocks.push(o.place('oPushBlock', b.x, b.y));
+  for (const b of map.blocks) { const i = o.place(b.type ? 'oIceBlock' : 'oPushBlock', b.x, b.y); if (b.type) i.myGrav = 154 / 256; blocks.push(i); } // as area-ice.js counts
   o.start(x, y);
   const h = G.createHero(x, y); h.time = o.game.time;
   return { o, h, map, blocks, gear: { ...options.gear } };
@@ -49,20 +50,21 @@ function sync(p) { // ours takes over the whole state of the original
     released: !!a.jumpButtonReleased, ladderTimer: a.ladderTimer, hangCount: a.hangCount, runHeld: a.runHeld, leftHeld: a.kLeftPushedSteps, rightHeld: a.kRightPushedSteps, limit: a.xVelLimit,
     pushTimer: a.pushTimer, fallTimer: a.fallTimer, hp: p.o.R.glob.plife, dead: !!a.dead, stunned: !!a.stunned, stunTimer: a.stunTimer, bounced: !!a.bounced, half: a.collisionBoundsOffsetRightX, top: -a.collisionBoundsOffsetTopY,
     downHeld: !!a.kDown, lying: p.o.sprite(a) === 'sStunL', duckFrames: a.state === G.STATE.DUCKTOHANG ? Math.ceil((9 - a.image_index) / 0.8) : 0 });
-  p.map.blocks.forEach((b, i) => { b.x = p.blocks[i].x; b.y = p.blocks[i].y; });
+  p.map.blocks.forEach((b, i) => { if (p.blocks[i]) { b.x = p.blocks[i].x; b.y = p.blocks[i].y; } });
   if (p.map.later || p.options) { const g = p.o.R.glob, cape = p.o.R.list.find(i => i.object === 'oCape'); Object.assign(h, { swimming: !!a.swimming, gearJumped: !!a.kJumped, jetpackFuel: a.jetpackFuel, capeOpen: !!cape?.open, parachuteOpen: p.o.R.list.some(i => i.object === 'oParachute') }); if ('paraPickup' in p.gear) p.gear.paraPickup = !!g.hasParachute; }
 }
 function step(p, keys, tapped = '') { // -> null or the names of what differs. S, the run key, is known to the original only
   const a = p.o.hero, h = p.h;
   h.whipping = !!a.whipping; // the whip is a rule of world.js, not of gml-hero.js
+  if (p.early) p.early();
   p.o.step([...keys].map(k => KEYS[k]), [...tapped].map(k => KEYS[k]));
-  p.map.blocks.forEach((b, i) => { b.y = p.blocks[i].y; }); // they fall in world.js
+  p.map.blocks.forEach((b, i) => { if (!b.type) b.y = p.blocks[i].y; }); // they fall in world.js; those with a type are moved by area-ice.js
   let pad = 0; for (const k of keys) pad |= BITS[k] || 0;
   G.step(h, p.map, pad, undefined, undefined, p.gear);
   if (p.after) p.after(p);
   const d = Object.keys(FIELDS).filter(f => Math.abs(h[f] - a[FIELDS[f]]) > 1e-9);
   if ((h.facing < 0) !== (a.facing === a.LEFT)) d.push('facing');
-  if (p.map.blocks.some((b, i) => b.x !== p.blocks[i].x)) d.push('block');
+  if (p.map.blocks.some((b, i) => p.blocks[i] && b.x !== p.blocks[i].x)) d.push('block');
   return d.length ? d : null;
 }
 const show = p => { const a = p.o.hero, h = p.h, n = v => +v.toFixed(3); return `original x ${n(a.x)} y ${n(a.y)} v ${n(a.xVel)},${n(a.yVel)} ${NAME[a.state]} | ours x ${n(h.x)} y ${n(h.y)} v ${n(h.vx)},${n(h.vy)} ${NAME[h.state]}`; };

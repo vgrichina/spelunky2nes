@@ -45,8 +45,6 @@ function createMap(cols, rows, cellFlags = new Uint8Array(cols*rows), cellExtra 
                 if(this.cellExtra[r*cols+c]&mask)return true;
             return false;
         },
-        // a solid cell that is not 16 high (thin ice, which melts from below)
-        lowAt(x,y,w,h) { if(this.low)for(const r of this.rects(x,y,w,h,SOLID))if(r.h<16)return r; },
         push(block, dx) {
             if(this.hit(block.x+dx,block.y,block.w,block.h,SOLID,block)) return false;
             block.x+=dx;
