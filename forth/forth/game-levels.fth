@@ -300,6 +300,11 @@ CODE NEW-GAME
   lda #0
   sta H_GEAR_LO
   sta H_GEAR_HI
+  sta KILLSUM          \ and what totals.fth counts
+  sta KILLSUM+1
+  sta SAVESUM
+  sta SAVESUM+1
+  sta SHORTCUT
 l: sta BOMBS,y
   dey
   bpl l
@@ -356,9 +361,12 @@ END-CODE
   DROP VIEW ;
 : WAIT-START ( -- ) \ or a wish of a test
   FF OLDPAD C!  BEGIN WAIT-TICK PRESSED 90 AND WISH @ OR UNTIL ;
-: GAME-OVER
-  START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 3 PICTURE WAIT-START
+: TITLES ( start -- ) \ the title room, with the scores behind their door, until a game begins. From the scores he comes back through their door
+  BEGIN TITLE-ROOM DUP 2 = IF 0 SCORES THEN DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP
   WISH @ 0= IF 2 WISH ! THEN ;
+: GAME-OVER
+  START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 2 SCORES 3 PICTURE WAIT-START \ his score is kept before anything is shown
+  WISH @ 0= IF CURTAIN NEW-GAME 0 SCORES 1 TITLES THEN ;
 
 SHOW
 : FULFIL
@@ -370,8 +378,7 @@ SHOW
   POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  LEVEL-DATA DATA_BANK C!  0 HFLAGS C!
   0 HUDGO C!  0 TSHOWN C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!
   1 LOADING !   ['] SETUP WITH-LEVEL NMI-ON
-  0 PICTURE  NEW-GAME  0 TUNNELS ! 0 TUNNELS 2 + !  WAIT-START \ the notice comes first: the licence asks for it
+  0 PICTURE  NEW-GAME  1 SCORES  WAIT-START \ the notice comes first: the licence asks for it
   WISH @ 0= IF TICKS C@ HEAD 1+ C! THEN \ this moment counts too: the title room ends on every second frame only
-  0 BEGIN TITLE-ROOM DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP \ from the scores he comes back through their door
-  WISH @ 0= IF 2 WISH ! THEN ;
+  0 TITLES ;
 DECIMAL

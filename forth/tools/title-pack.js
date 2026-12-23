@@ -6,7 +6,7 @@
 //   title-pack.js join GAME OUT   OUT/data.bin, OUT/chr.bin: the game's, with PRG banks 80 (between.fth), 81-86 (screens), 87 (title.fth) and CHR 152-191
 'use strict';
 const fs = require('fs'), path = require('path');
-const { image, blit, crop, source } = require('../../compiler/art-images'), between = require('./between-pack'), { encodeScreen } = require('./front-pack');
+const { image, blit, crop, source } = require('../../compiler/art-images'), between = require('./between-pack'), scores = require('./score-pack');
 const K4 = 4096, K8 = 8192, ART = 'build/art/screens', ORIG = 'build/orig';
 const RECORDS = ['title', 'transition1', 'transition2', 'transition3', 'transition4', 'ending', 'ending2', 'ending3', 'scores', 'gameover', 'notice'];
 const FIRST = 81, CODE = 87, CHR = { extra: 177, sprites: 178, font: 191 };
@@ -16,17 +16,17 @@ const hex = n => n.toString(16).toUpperCase();
 
 function record(entry) {
   const exram = Buffer.from(art(entry.name, '.exram')).map(v => v & 0xC0 | (v & 0x3F) + entry.exramBase);
-  const out = encodeScreen({ nt: art(entry.name, '.nam').subarray(0, 960), exram: exram.subarray(0, 960), palette: art(entry.name, '.pal'), chrHigh: 2,
-    fields: entry.fields.map(f => ({ row: f.row, col: f.col, width: f.width, attr: 2 << 6 | 63 })) });
+  const nt = art(entry.name, '.nam').subarray(0, 960), palette = art(entry.name, '.pal'), out = Buffer.alloc(K4);
+  if (nt.length !== 960 || exram.length < 960 || palette.length !== 32 || palette.some(v => v > 63)) throw Error(entry.name + ': not a screen');
+  nt.copy(out); exram.copy(out, 0x400, 0, 960); palette.copy(out, 0x800);
+  for (let i = 0; i < 16; i += 4) out[0x810 + i] = out[0x800 + i];     // the PPU has these four only once
   out[0x3C0] = exram[1] >> 6 | exram[2] >> 6 << 2;                      // line 0 starts before the MMC5 looks into ExRAM
   return out;
 }
 
-// --- cells of the title room that the still picture has not: walls without a door, the tunnel man, the hole for the rope ---
+// --- cells of the title room that the still picture has not: walls without a door, the hole for the rope ---
 const ROCK = { '000000': 0, '070c10': 0, '0e141b': 0, '10171f': 0, '131b24': 1, '151e28': 0, '1b2634': 1, '34465b': 2, '47617e': 3 };
 const WALL = { '000000': 0, '120a08': 0, '261410': 0, '632f1d': 1, '8e5925': 2, 'c87a2c': 3, 'edaf38': 3 };
-const FACE = { '131313': 0, '202020': 0, '261410': 0, '120a08': 0, '404040': 1, '632f1d': 1, '8e5925': 2, '808080': 2, '4b4b4b': 1, 'c0c0c0': 3, 'ffd8b5': 3, 'ffffff': 3 };
-const COAT = { '131313': 0, '202020': 0, '261410': 0, '120a08': 0, '4b4b4b': 1, '404040': 1, '001035': 1, '002681': 1, '0059a1': 1, '632f1d': 1, '8e5925': 2, '808080': 2, '68adec': 2, 'c0c0c0': 3, 'ffd8b5': 3, 'ffffff': 3 };
 const colour = (im, x, y) => { const i = (y * im.w + x) * 4; return im.data[i + 3] < 128 ? null : im.data.subarray(i, i + 3).toString('hex'); };
 function tile(im, x, y, map) {
   const out = Buffer.alloc(16);
@@ -53,8 +53,8 @@ function pictures() {
   }
   const rock = () => ({ map: ROCK, pal: 3 });
   for (const [n, x] of [[5, 32], [9, 96], [13, 160]]) patch('TL_NO' + n, wall, (x - 16) / 8, 14, 6, 4, rock);   // door and sign: 16 more on both sides, 16 above
-  const man = image(256, 240); blit(man, src.sprite('sTunnelManRight'), 72, 128);
-  patch('TL_MAN', man, 9, 16, 2, 2, r => r === 16 ? { map: FACE, pal: 1 } : { map: COAT, pal: 3 });
+  const { backgroundPack: pack } = list(), man = pack.assets.find(a => a.name === 'title-tunnel-man').frames[0], cells = [...art('front-background-maps', '.bin').subarray(man.offset, man.offset + 8)];
+  patches.TL_MAN = [8, 2, 2, 2, ...cells.filter((_, i) => !(i & 1)), ...cells.filter((_, i) => i & 1).map(v => v & 0xC0 | (v & 63) + pack.exramBase)];   // 64,128, between two doors
   const hole = image(256, 240), rope = crop(src.sprite('sRope'), 8, 0, 8, 8);
   for (const y of [0, 8]) blit(hole, rope, 212, y);
   patch('TL_HOLE', hole, 26, 0, 2, 2, () => ({ map: WALL, pal: 0 }));
@@ -85,7 +85,7 @@ function link(game, out) {
   own('X_HERO_INIT', 'HERO-INIT', 27); own('X_H_CLOCK', 'H_CLOCK', 25);
   for (const n of ['REMEMBER', 'NOISE', 'ANIMATE', 'TAKE_PAD']) own('X_' + n, n, 21);
   way('X_HERO_STEP', 'HERO-STEP'); way('X_DRAW_SPRITES', 'DRAW-SPRITES'); way('X_H_PIXELS', 'H_PIXELS');
-  for (const n of ['WITH-BANK', 'EFFECT', 'MUSIC_START', 'MUSIC_STOP', 'WAIT-TICK', 'PADS', 'POOL-INIT', 'SPRITE-WINDOW-ON', 'NMI-HOOK!', 'DIGITS']) lines.push(`CODE ${n}\n  jmp $${hex(fixed(n))}\nEND-CODE`);
+  for (const n of ['WITH-BANK', 'EFFECT', 'MUSIC_START', 'MUSIC_STOP', 'WAIT-TICK', 'PADS', 'POOL-INIT', 'SPRITE-WINDOW-ON', 'NMI-HOOK!', 'DIGITS', 'HERO-DIRTY']) lines.push(`CODE ${n}\n  jmp $${hex(fixed(n))}\nEND-CODE`);
   const { KIND } = require('../../compiler/kinds').romKinds();
   const sprites = JSON.parse(fs.readFileSync('build/art/mines/sprites.json')), row = a => '  .byte ' + a.join(' ');
   const { patches, tiles, fire } = pictures(), table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => row(a.slice(16 * i, 16 * i + 16))), 'END-CODE'];
@@ -95,9 +95,10 @@ function link(game, out) {
   fs.writeFileSync(path.join(out, 'title-data.fth'), ['\\ Made by forth/tools/title-pack.js', 'DECIMAL', `${CODE | 128} CONSTANT TITLE_BANK`, `${25 | 128} CONSTANT HERO_BANK`, `${KIND.brick} CONSTANT K_WALL`,
     `${sprites.sFallLeft.frames[0]} CONSTANT F_FALLS`, `${CHR.sprites * 4 - 512} CONSTANT TL_SPRITES`, `${title.physicalBase4K * 4 - 512} CONSTANT TITLE_TILES`,
     ...table('TL_DOWN', sprites.sClimbUp3.frames), ...table('TL_UP', sprites.sClimbUp2.frames), ...Object.entries(patches).flatMap(([n, a]) => table(n, a)), ''].join('\n'));
-  const extra = Buffer.alloc(2 * K4); tiles.copy(extra); fire.copy(extra, K4);
+  const extra = Buffer.alloc(2 * K4); tiles.copy(extra); fire.copy(extra, K4);   // forth/tools/score-pack.js has the block for behind them
+  if (fire.length !== 14 * 16) throw Error('the block of the scores has tile CF');
   fs.writeFileSync(path.join(out, 'title-tiles.bin'), extra);
-  console.log(`title room: ${tiles.length / 16} tiles for doors, tunnel man and hole, ${fire.length / 16} for flare and sparks`);
+  console.log(`title room: ${tiles.length / 16} tiles for doors and hole, ${fire.length / 16} for flare and sparks`);
 }
 function join(game, out) {
   const data = Buffer.alloc((CODE - 2) * K8), old = fs.readFileSync(path.join(game, 'data.bin'));
@@ -108,15 +109,18 @@ function join(game, out) {
   tiles.copy(chr);
   RECORDS.forEach((name, i) => {
     const e = entries.find(e => e.name === name);
-    record(e).copy(data, (FIRST - 3 + (i >> 1)) * K8 + (i & 1) * K4);
+    (name === 'scores' ? fs.readFileSync(path.join(out, 'scores.rec')) : record(e)).copy(data, (FIRST - 3 + Math.floor(i / 3)) * K8 + i % 3 * 0x900, 0, 0x900);
     art(name, '.chr').copy(chr, e.physicalBase4K * K4);
   });
+  fs.readFileSync(path.join(out, 'scores-tiles.bin')).copy(chr, scores.CHR * K4);
+  art('front-background', '.chr').copy(chr, list().backgroundPack.physicalBase4K * K4);
   fs.readFileSync(path.join(out, 'title-tiles.bin')).copy(chr, CHR.extra * K4);
+  fs.readFileSync(path.join(out, 'scores-block.bin')).copy(chr, CHR.sprites * K4 + 14 * 16);
   tiles.copy(chr, CHR.font * K4, 0, K4);                               // the letters of the status bar, for these screens
   fs.readFileSync(path.join(out, 'between-tiles.bin')).copy(chr, between.CHR * K4);
   // a call that leaves the bank may go only to words named in title-link.fth or to the VM
   const known = new Set(fs.readFileSync(path.join(out, 'title-link.fth'), 'latin1').match(/jmp \$\w+/g).map(j => parseInt(j.slice(5), 16)));
-  for (const [name, bank, main] of [['title', CODE, 'TITLE-MAIN'], ['between', between.BANK, 'BETWEEN-MAIN']]) {
+  for (const [name, bank, main] of [['title', CODE, 'TITLE-MAIN'], ['between', between.BANK, 'BETWEEN-MAIN'], ['scores', scores.BANK, 'SCORES-MAIN']]) {
     const code = fs.readFileSync(path.join(out, name + '.bank')), sym = fs.readFileSync(path.join(out, name + '.sym'), 'latin1').split('\n');
     if (code.length > K8 - 3) throw Error(`bank ${bank} is too full`);
     code.copy(data, (bank - 3) * K8);
@@ -126,7 +130,7 @@ function join(game, out) {
     console.log(`bank ${bank}, ${name}: ${code.length} of ${K8} bytes`);
   }
   fs.writeFileSync(path.join(out, 'data.bin'), data); fs.writeFileSync(path.join(out, 'chr.bin'), chr);
-  console.log(`${RECORDS.length} screens in banks ${FIRST}-${FIRST + (RECORDS.length - 1 >> 1)}`);
+  console.log(`${RECORDS.length} screens in banks ${FIRST}-${FIRST + Math.floor((RECORDS.length - 1) / 3)}`);
 }
 if (require.main === module) { const [what, game, out] = process.argv.slice(2); ({ link, join })[what](game, out); }
 module.exports = { RECORDS, FIRST, CODE, CHR, record, pictures };

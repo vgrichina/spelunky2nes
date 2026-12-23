@@ -1,10 +1,10 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // reference/front.js beside the original's own text: oTitle, oFlare, oPDummy4 and oPDummy5 in area-oracle.js, oPlayer1 in gml-oracle.js.
-//   node reference/front-test.js [opening | doors | hero | between]
+//   node reference/front-test.js [opening | doors | hero | bests | scores | climb | between]
 'use strict';
 const { createArea, objects } = require('./area-oracle'), { createGame } = require('./gml-oracle');
-const { TITLE, DOORS, unlocked, titleMap, createTitle, PAD, BETWEEN, LOOT, KILLS, createTransition } = require('./front');
+const { TITLE, DOORS, unlocked, titleMap, createTitle, PAD, BETWEEN, LOOT, KILLS, createTransition, SCORES, FRESH, updateBests, scoresMap, createScores } = require('./front');
 const HERO = objects.oPlayer1.id;
 const only = process.argv[2]; let checks = 0, bad = 0;
 const check = (name, a, b) => { checks++; if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; if (bad < 12) console.log(`FAIL ${name}: original ${JSON.stringify(a)}, ours ${JSON.stringify(b)}`); } };
@@ -129,7 +129,123 @@ function heroes() { // his own text in our room
   const tally = {}; for (const [n, e] of Object.entries(ends)) if (n.startsWith('random')) { const k = e.door || (e.rope ? 'rope' : 'stays'); tally[k] = (tally[k] || 0) + 1; }
   console.log('doors by how many steps ours closes later', wait);
   console.log('speed 0.4:', slow);
-  console.log('60 random walks end at', tally, `${steps} steps compared`);
+}
+
+// The original's table of ten numbers: each lies above a million of its own, so that its place is always the same
+const PLACES = ['money', 'time', 'kills', 'saves', 'plays', 'wins', 'deaths', 'tunnel1', 'tunnel2'], ABOVE = [9e6, 8e6, 7e6, 6e6, 5e6, 4e6, 3e6, 2e6, 1e6];
+function table(R, values) { // highscore_add and the others for an oracle; values by name
+  let list = [];
+  const fill = v => { list = PLACES.map((n, i) => v[n] + ABOVE[i]); list.push(0); };
+  fill(values); const call = R.call;
+  R.call = (n, S, O, args) => {
+    if (n === 'highscore_value') return list[args[0] - 1] || 0;
+    if (n === 'highscore_clear') { list = []; return 0; }
+    if (n === 'highscore_add') { list.push(args[1]); list.sort((a, b) => b - a); list.length = Math.min(10, list.length); return 0; }
+    return call(n, S, O, args);
+  };
+  return () => Object.fromEntries(PLACES.map((n, i) => [n, list[i] - ABOVE[i]]));
+}
+function dice(seed) { return n => (seed = (seed * 1103515245 + 12345) >>> 0, (seed >>> 8) % n); }
+const TUNNELS = { tunnel1: 100000, tunnel2: 150001 };
+
+function bests() { // scrUpdateHighscores and scrResetHighscores as they stand, over many games
+  const rnd = dice(3), met = {};
+  for (let run = 0; run < 40; run++) {
+    const area = createArea({ room: 'rLevel', live: [], globals: { keepScore: 1, mini1: 0, mini2: 0, mini3: 0, tunnel1Max: 100000, tunnel2Max: 200000 } }), { R } = area, b = { ...FRESH }, read = table(R, { ...b, tunnel1: 100001, tunnel2: 200001 });
+    for (let k = 0; k < 50; k++) {
+      const g = { money: rnd(4) ? rnd(300000) : b.money, time: rnd(3) ? 400000 + rnd(900000) : b.time * 1000 + rnd(1000), kills: rnd(150), damsels: rnd(12), usedShortcut: !rnd(4) }, win = !rnd(3);
+      Object.assign(R.glob, g, { usedShortcut: +g.usedShortcut, ...TUNNELS, newMoney: 0, newTime: 0, newKills: 0, newSaves: 0 });
+      const again = !rnd(12); if (!again) area.script('scrUpdateHighscores', area.hero, [win ? 1 : 0]); else R.call('scrResetHighscores', area.hero, area.hero, []);
+      const t = read();
+      if (again) { Object.assign(b, FRESH); check('numbers after the clearing', PLACES.slice(0, 7).map(q => t[q]), PLACES.slice(0, 7).map(() => 0)); check('tunnels after the clearing', [R.glob.tunnel1, R.glob.tunnel2], [100001, 200001]); met.cleared = (met.cleared || 0) + 1; continue; }
+      const n = updateBests(b, g, win);
+      check(`game ${run} ${k}`, [...PLACES.slice(0, 7).map(q => t[q]), !!R.glob.newMoney, !!R.glob.newTime, !!R.glob.newKills, !!R.glob.newSaves, t.tunnel1, t.tunnel2], [...PLACES.slice(0, 7).map(q => b[q]), !!n.money, !!n.time, !!n.kills, !!n.saves, TUNNELS.tunnel1, TUNNELS.tunnel2]);
+      for (const q in n) met[q] = (met[q] || 0) + 1;
+    }
+  }
+  console.log('bests: 2000 games; new', met);
+}
+
+function scores() { // oHighscores and oButtonHighscore as they stand; the block is moved by hand, from the original's place to its button
+  const rnd = dice(9), EDGE = { money: [0, 49999, 50000, 99999, 100000, 199999, 200000, 987654], time: [0, 59, 600, 601, 720, 721, 959, 960, 1500], kills: [0, 79, 80, 99, 100, 119, 120, 300], saves: [0, 3, 4, 5, 6, 7, 8, 14] }; let steps = 0;
+  for (let k = 0; k < 160; k++) {
+    const b = { ...FRESH, plays: rnd(500), deaths: rnd(500), wins: rnd(2) * rnd(30) }; for (const n in EDGE) b[n] = EDGE[n][k < 9 ? k % EDGE[n].length : rnd(EDGE[n].length)];
+    const news = { money: !rnd(2), time: !rnd(2), kills: !rnd(2), saves: !rnd(2) }, flag = n => +news[n];
+    const area = createArea({ room: 'rHighscores', live: ['oHighscores', 'oButtonHighscore', 'oTrophy', 'oNew', 'oXSun', 'oXMoon', 'oXStars', 'oXChange'], width: 320, height: 256, fixed: true, quietRoll: () => 0,
+      globals: { scoresStart: 0, newMoney: flag('money'), newTime: flag('time'), newKills: flag('kills'), newSaves: flag('saves'), shake: 0, tunnel1Max: 100000, tunnel2Max: 200000, ...TUNNELS } }), { R } = area;
+    const read = table(R, { ...b, ...TUNNELS }), log = { sounds: [], texts: [] }, call = R.call; let colour = 0;
+    R.glob.sndClick = 9001; R.glob.sndThump = 9002;
+    R.call = (n, S, O, args) => {
+      if (n === 'playSound') { log.sounds.push(args[0] === 9001 ? 'click' : 'thump'); return 0; }
+      if (n === 'draw_set_color') { colour = args[0]; return 0; }
+      if (n === 'draw_text') { if (args[2] !== '') log.texts.push([...args, colour]); return 0; }
+      if (n === 'string_length') return args[0].length; if (n === 'string') return String(args[0]);
+      return call(n, S, O, args);
+    };
+    area.put('oScreen', 0, 0, { frozen: true }, false);
+    const h = area.put('oPlayer1', 40, 184, { frozen: true }, false), block = area.put('oPushBlock', 96, 192, { frozen: true }, false), button = area.put('oButtonHighscore', 224, 192), room = area.put('oHighscores', 48, 16);
+    area.remove(area.hero); area.refresh(); R.list = R.list.filter(i => !i.gone); area.refresh();
+    const t = createScores({ bests: { ...b }, news, roll: () => 0 }), all = n => area.every(n).filter(i => !i.gone);
+    for (let n = 0; n < 230; n++) {
+      steps++; log.sounds.length = log.texts.length = 0;
+      // he stands somewhere, or pushes: ours moves the block a pixel, which is less to go than in the original
+      const y = n < 60 ? [184, 155, 156, 159, 128, 127, 100, 96, 95, 64, 63, 40][n / 5 | 0] : 184, x = n < 60 ? 80 : 80 + Math.min(96, n - 59);
+      h.y = t.hero.y = y; h.x = 40; t.hero.x = 24; t.hero.vx = t.hero.vy = 0; block.x = x === 80 ? 96 : x + 48; t.block.x = x;
+      area.step(); const back = { ...t.hero }; t.step(0); Object.assign(t.hero, back); t.hero.y = y;
+      R.first(objects.oHighscores.id, room, room, '').alarm0 = -1; area.fire(room, '8_0');
+      const what = `scores ${k} step ${n}`, was = bad;
+      const cups = t.prizes.map((p, i) => p ? [SCORES.prizes[i][1] + 16, SCORES.prizes[i][2], [, 'sBronzeTrophy', 'sSilverTrophy', 'sGoldTrophy'][p]].join() : '').filter(Boolean).sort();
+      check(what + ' trophies', all('oTrophy').map(i => [i.x, i.y, area.picture(i)].join()).sort(), cups);
+      check(what + ' their doors', [all('oXSun').length, all('oXMoon').length, all('oXStars').length, all('oXChange').length], t.prizes.map(p => +(p === 3)));
+      check(what + ' button', [!!button.pushed, area.picture(button)], [t.pushed, t.pushed ? 'sButtonPushed' : 'sButton']);
+      check(what + ' new', all('oNew').map(i => i.y).sort((a, b) => a - b), ['money', 'kills', 'saves', 'time'].map((q, i) => news[q] ? 48 + 16 * i : 0).filter(Boolean));
+      const got = read(); check(what + ' numbers', [...PLACES.slice(0, 7).map(q => got[q])], PLACES.slice(0, 7).map(q => t.bests[q]));
+      check(what + ' tunnels', [R.glob.tunnel1, R.glob.tunnel2], t.cleared ? [100001, 200001] : [TUNNELS.tunnel1, TUNNELS.tunnel2]);
+      check(what + ' shake', [R.glob.shake, !!room.shakeToggle, room.view_yview > 0], [t.shake, t.odd, t.scroll > 0]);
+      check(what + ' sounds', log.sounds, t.sounds);
+      // The original has more to say where a bonus room is open. (For the moon it compares seconds with 600000, so any time will do there.)
+      const n1 = t.section(), open = n1 && !t.pushed && (n1 === 2 ? b.time > 0 : t.prizes[n1 - 1] === 3), theirs = log.texts.map(([x, y, s]) => [x, y, s]);
+      let ours = t.texts().map(([x, y, s]) => [x, y, s]);
+      if (open) { check(what + ' where it is open', theirs.slice(0, 5), ours.slice(0, 5)); check(what + ' its door', false, theirs[5][2] === 'LOCKED.'); } else check(what + ' texts', theirs, ours);
+      const colours = [...new Set(log.texts.map(a => a[3]))]; check(what + ' colours', colours.length, 2); check(what + ' yellow', log.texts.slice(0, 6).map(a => a[3] === log.texts[0][3]), t.texts().slice(0, 6).map(a => a[3]));
+      if (bad > was) break;
+    }
+  }
+  console.log(`scores: 160 rooms, ${steps} steps`);
+}
+
+function climb() { // his own text in our room: ledges, block, door
+  const KEYS = [[PAD.A, 'jump'], [PAD.B, 'attack'], [PAD.UP, 'up'], [PAD.DOWN, 'down'], [PAD.LEFT, 'left'], [PAD.RIGHT, 'right']], L = PAD.LEFT, R = PAD.RIGHT, U = PAD.UP, A = PAD.A, B = PAD.B, DN = PAD.DOWN;
+  const ends = {}; let steps = 0, slow = 0, highest = 999;
+  function run(name, script, options = {}) {
+    const o = createGame({ room: 'rHighscores', live: ['oWhip', 'oWhipPre'], width: 256, height: 240, withBreak: 'outer', downToRun: true, time: options.time || 1, globals: { isDamsel: 0, isTunnelMan: 0, scoresStart: 0 } }), rooms = [], map = scoresMap(), call = o.R.call;
+    o.R.call = (n, S, O, args) => { if (n === 'room_goto') { rooms.push(args[0]); return 0; } if (n === 'stopAllMusic') return 0; return call(n, S, O, args); };
+    for (let r = 0; r < 15; r++) for (let c = 0; c < 16; c++) if (map.flags(c, r)) o.place('oBrick', c * 16, r * 16);
+    const block = o.place('oPushBlock', SCORES.block.x, SCORES.block.y); o.place('oXTitle', SCORES.door.x, SCORES.door.y);
+    const t = createScores({ doubles: true, time: options.time || 1 }), x = options.x ?? 24, y = options.y ?? 184;
+    o.start(x, y); o.hero.facing = 19; t.hero.x = x; t.hero.y = y; t.hero.time = o.game.time;
+    let n = 0, closed = 0;
+    walk: for (const [count, pad] of script) for (let i = 0; i < count; i++) {
+      n++; steps++; const a = o.hero; o.step(KEYS.filter(k => pad & k[0]).map(k => k[1])); t.step(pad);
+      const h = t.hero, exit = o.sprite(a) === 'sPExit';
+      if (Math.abs(Math.abs(a.xVel) - 0.4) < 1e-9 && Math.abs(h.x - a.x) === 1 && h.y === a.y) { slow++; h.x = a.x; }
+      highest = Math.min(highest, h.y);
+      check(`${name} step ${n}`, [a.x, a.y, exit ? 0 : near(a.xVel), exit ? 0 : near(a.yVel), a.state, a.facing === 18 ? -1 : 1, !!a.whipping, exit, block.x, block.y], [h.x, h.y, t.exit ? 0 : near(h.vx), t.exit ? 0 : near(h.vy), h.state, h.facing, h.whipping, !!t.exit, t.block.x, t.block.y]);
+      if (bad > 20) break walk;
+      if (exit && !closed) closed = n;
+      if (rooms.length || t.event) { let k = 0; while (!t.event && k < 20) { t.step(0); k++; } check(name + ': the door closes', true, rooms.length > 0 && n - closed + k === 31); break walk; }
+    }
+    ends[name] = [t.hero.x, t.hero.y, t.block.x, t.exit ? 'door' : ''].join(' ');
+  }
+  for (const time of [1, 14, 27]) {
+    run('the block to the button ' + time, [[5, 0], [260, R]], { time }); run('the block, running ' + time, [[5, 0], [200, R | B]], { time });
+    run('out at once ' + time, [[5, 0], [40, U]], { time });
+    run('up the ledges ' + time, [[3, 0], [14, R], [4, 0], [12, U | A], [30, U], [8, 0], [2, U | A], [20, R | A], [12, U | A], [12, L | A], [20, L], [12, L | A], [20, U], [20, R | A], [20, L | A], [20, L]], { time });
+  }
+  const rnd = dice(11);
+  for (let k = 0; k < 90; k++) run('random ' + k, Array.from({ length: 40 }, () => [1 + rnd(16), rnd(4) ? rnd(256) & (L | R | U | DN | A | B) : [L, R, U | A, A][rnd(4)]]), { time: 1 + rnd(60), x: [24, 24, 56, 24, 56][k % 5], y: [184, 120, 152, 56, 88][k % 5] });
+  const tally = {}; for (const n in ends) if (n.startsWith('random')) { const k = ends[n].endsWith('door') ? 'door' : 'stays'; tally[k] = (tally[k] || 0) + 1; } else console.log(n.padEnd(32), ends[n]);
+  console.log(`90 random walks: ${JSON.stringify(tally)}, highest y ${highest}, ${steps} steps, speed 0.4: ${slow}`);
 }
 
 function between() { // oTransition, oPDummy, oDamselKiss and oTunnelMan as they stand, with random counts and buttons
@@ -181,6 +297,6 @@ function between() { // oTransition, oPDummy, oDamselKiss and oTunnelMan as they
   }
   console.log(`between: 240 rooms, ${steps} steps; steps with`, met);
 }
-const parts = { opening, doors, hero: heroes, between };
+const parts = { opening, doors, hero: heroes, bests, scores, climb, between };
 for (const p in parts) if (!only || only === p) parts[p]();
 console.log(`${checks} comparisons, ${bad} differences`); process.exitCode = bad ? 1 : 0;

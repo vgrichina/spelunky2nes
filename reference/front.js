@@ -1,7 +1,7 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // What the original does around the levels, 30 steps a second, in our rooms of one screen.
-// The title room, and the room between two levels. The numbers behind build/orig files are lines. Checked by front-test.js against the original's own text.
+// The title room, the room of the scores, and the room between two levels. The numbers behind build/orig files are lines. Checked by front-test.js against the original's own text.
 'use strict';
 const H = require('./hero'), D = require('./gml-hero'), { createMap, SOLID } = require('./hero-map');
 const { PAD, STATE } = H;
@@ -25,6 +25,13 @@ function titleMap() {
   return m;
 }
 const EXIT_PICTURES = 16;
+function whip(h, pressed, pad, cry) { // world.js whip(): 12 steps; Down and attack is picking up
+  if (pressed & PAD.B && !h.whipping && h.state !== STATE.DUCKTOHANG && !(pad & PAD.DOWN && D.ground(h))) { h.whipping = true; h.whipTimer = 13; }
+  if (!h.whipTimer) return;
+  const n = 13 - h.whipTimer--;
+  if (n === 11) h.whipping = false;
+  if (n === 5) cry('whip');
+}
 
 // options: tunnel1, tunnel2 (dollars still to pay), start 0 (the opening) 1 (he comes from the scores) 2 (at the rope),
 //   doubles: the original's numbers instead of the 8.8 ones of the NES, roll(n) -> 0..n-1 for the sparks
@@ -60,13 +67,6 @@ function createTitle(options = {}) {
     else { d.sprite = 'sClimbUp3'; d.vy = 2; if (d.alarm < 1) d.alarm = 8; }
     if (d.y >= 184) { r.dummy = null; arrive(d.x, 184, -1); }
   }
-  function whip(h, pressed, pad) { // world.js whip(): 12 steps; Down and attack is picking up
-    if (pressed & PAD.B && !h.whipping && h.state !== STATE.DUCKTOHANG && !(pad & PAD.DOWN && D.ground(h))) { h.whipping = true; h.whipTimer = 13; }
-    if (!h.whipTimer) return;
-    const n = 13 - h.whipTimer--;
-    if (n === 11) h.whipping = false;
-    if (n === 5) cry('whip');
-  }
   function door(h, pad) { // oPlayer1.gml 945-1025
     if (!(pad & PAD.UP) || !D.ground(h)) return;
     const name = DOORS.find(n => { const d = TITLE.doors[n]; return r.open[n] && h.x >= d.x && h.x < d.x + 16 && h.y >= d.y && h.y < d.y + 16; });
@@ -94,7 +94,7 @@ function createTitle(options = {}) {
     if (r.hero && !r.exit) {
       const h = r.hero; h.hp = 4;                                                       // 274-278
       if (h.state === STATE.CLIMBING && h.y < 32) { r.leaving = { x: h.x, y: h.y }; r.hero = null; } // 321-331
-      else { G.step(h, map, pad); const was = h.whipping; whip(h, pressed, pad); if (!was && !h.whipping) door(h, pad); } // the end of the whip comes after the look at the door
+      else { G.step(h, map, pad); if (!h.whipping) door(h, pad); if (!r.exit) whip(h, pressed, pad, cry); } // 942 before 1448: the whip begins and ends after the look at the door
     } else if (r.exit && ++r.exit.picture >= EXIT_PICTURES * 2) r.event = r.exit.name;  // 2449-2626
     if (r.dummy) climb(r.dummy);
     if (r.flare) burn(r.flare);
@@ -105,6 +105,71 @@ function createTitle(options = {}) {
   }
   begin(o.start);
   return Object.assign(r, { step, begin });
+}
+
+// --- the scores: oHighscores, oButtonHighscore, oPushBlock; scrUpdateHighscores and scrResetHighscores ---
+// The original's room is 320 wide. Ours has no second wall between ledges and table, and the table is 16 narrower.
+const SCORES = { start: { x: 24, y: 184, facing: 1 }, door: { x: 16, y: 176 }, block: { x: 80, y: 192 }, button: { x: 176, y: 192 }, sign: { x: 192, y: 192, w: 48 }, warn: 112,
+  prizes: [['money', 16, 32], ['time', 48, 64], ['kills', 16, 96], ['saves', 48, 128]], reset: 20, shake: 60 };
+const FRESH = { money: 0, time: 0, kills: 0, saves: 0, plays: 0, deaths: 0, wins: 0 };
+// what a game leaves: game = { money, time (thousandths), kills, damsels, usedShortcut }. In time and prizes 0 is none; the return value says which are new
+function updateBests(b, game, win) {
+  const news = {}, time = Math.floor(game.time / 1000), best = (n, v) => { if (v > b[n]) { b[n] = v; news[n] = true; } };
+  best('money', game.money); best('kills', game.kills); best('saves', game.damsels);
+  if (win && (time < b.time || !b.time) && !game.usedShortcut) { b.time = time; news.time = true; }
+  b.plays++; b[win ? 'wins' : 'deaths']++;
+  return news;
+}
+const prize = (n, v) => n === 'time' ? (v > 0 && v < 960 ? v <= 600 ? 3 : v <= 720 ? 2 : 1 : 0) : (([a, b, c]) => v >= c ? 3 : v >= b ? 2 : v >= a ? 1 : 0)({ money: [50000, 100000, 200000], kills: [80, 100, 120], saves: [4, 6, 8] }[n]);
+function scoresMap() {
+  const m = createMap(16, 15), rows = ['################', '################', '#   ############', '#   ############', '##  ############', '#   ############', '#  #############', '#   ############', '##  ############', '#   ############', '#  #############', '#   ############', '###         ####', '################', '################'];
+  rows.forEach((l, r) => [...l].forEach((c, i) => { if (c === '#') m.cellFlags[r * 16 + i] = SOLID; }));
+  m.blocks.push({ ...SCORES.block, w: 16, h: 16, movable: true });
+  return m;
+}
+// options: bests (changed in place by the button), news { money: true .. }, doubles, time, roll
+function createScores(options = {}) {
+  const o = { bests: { ...FRESH }, news: {}, doubles: false, time: 1, roll: n => Math.floor(Math.random() * n), ...options }, G = o.doubles ? D : H, map = scoresMap(), hero = G.createHero(SCORES.start.x, SCORES.start.y);
+  const r = { map, bests: o.bests, news: o.news, hero, exit: null, event: null, sounds: [], pushed: false, counter: 0, shake: 0, odd: false, scroll: 0, cleared: false, block: map.blocks[0] };
+  r.prizes = SCORES.prizes.map(([n]) => prize(n, o.bests[n]));                          // oHighscores 34-105
+  hero.facing = 1; hero.time = o.time; let before = 0;
+  const cry = s => r.sounds.push(s);
+  function step(pad = 0) {
+    const pressed = pad & ~before; before = pad; r.sounds.length = 0;
+    if (r.event) return r;
+    if (r.shake > 0) { r.scroll = r.odd ? 1 + o.roll(8) : 0; r.odd = !r.odd; r.shake--; } else r.scroll = 0;   // oHighscores 3_0
+    const b = r.block, S = SCORES.button, on = b.x + 15 >= S.x + 2 && b.x <= S.x + 13;    // oButtonHighscore 3_0
+    if (on && !r.pushed) { r.counter = SCORES.reset; cry('click'); }
+    r.pushed = on;
+    if (on) {
+      if (r.counter > 0) r.counter--;
+      if (r.counter === 1) { Object.assign(r.bests, FRESH); r.shake = SCORES.shake; r.cleared = true; cry('thump'); }   // the tunnels too
+      r.prizes = [0, 0, 0, 0];
+    }
+    const h = r.hero;
+    if (!r.exit) {
+      h.hp = 4; G.step(h, map, pad);
+      const d = SCORES.door;
+      if (!h.whipping && pad & PAD.UP && D.ground(h) && h.x >= d.x && h.x < d.x + 16 && h.y >= d.y && h.y < d.y + 16) { h.x = d.x + 8; r.exit = { name: 'title', picture: 1 }; cry('steps'); } else whip(h, pressed, pad, cry);
+    } else if (++r.exit.picture >= EXIT_PICTURES * 2) r.event = r.exit.name;
+    return r;
+  }
+  const section = () => { const y = r.hero.y; return y >= 156 ? 0 : y < 64 ? 1 : y < 96 ? 2 : y < 128 ? 3 : 4; };
+  // oHighscores 8_0, at the original's places: [x, y, text, yellow]. The bonus rooms are not there, so their doors stay closed
+  function texts() {
+    const out = [], say = (x, y, t, yellow = false) => out.push([x, y, t, yellow]), b = r.bests, n = section();
+    if (n) {
+      say(144, 32, 'SECRET CHALLENGES', true); say(128, 48, 'SUN:   0'); say(128, 64, 'MOON:  0'); say(128, 80, 'STARS: 0');
+      say(n === 4 ? 160 : 168, 96, [, 'SUN ROOM', 'MOON ROOM', 'STARS ROOM', 'CHANGING ROOM'][n], true); say(128, 112, 'LOCKED.');
+      return out;
+    }
+    say(160, 32, 'TOP DEFILERS', true); say(128, 48, 'MONEY:  ' + b.money); say(128, 64, 'KILLS:  ' + b.kills); say(128, 80, 'SAVES:  ' + b.saves);
+    if (b.wins > 0) { say(128, 96, 'TIME: '); say(192, 96, clock(b.time * 1000)); }
+    say(168, 112, 'STATISTICS', true); say(128, 128, 'PLAYS:  ' + b.plays); say(128, 144, 'DEATHS: ' + b.deaths); say(128, 160, 'WINS:   ' + b.wins);
+    if (!r.pushed && r.block.x > SCORES.warn) say(52, 216, 'THIS WILL CLEAR EVERYTHING!', true);
+    return out;
+  }
+  return Object.assign(r, { step, texts, section });
 }
 
 // --- between two levels: oTransition, oPDummy, oDamselKiss, oTunnelMan. Whole numbers only, so there is one version ---
@@ -209,4 +274,4 @@ function createTransition(options = {}) {
   }
   return Object.assign(r, { step, texts });
 }
-module.exports = { BETWEEN, LOOT, KILLS, createTransition, TITLE, DOORS, unlocked, titleMap, createTitle, PAD, STATE };
+module.exports = { SCORES, FRESH, updateBests, prize, scoresMap, createScores, BETWEEN, LOOT, KILLS, createTransition, TITLE, DOORS, unlocked, titleMap, createTitle, PAD, STATE };

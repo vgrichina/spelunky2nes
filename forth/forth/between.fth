@@ -12,8 +12,6 @@ HIDE
 7E00 CONSTANT TUNNELS    \ how many are paid for: bit 0 the way to 5, bit 1 the way to 9, both the way to 13
 7E01 CONSTANT GIVENS     \ for the next one: 0 he has not come yet, else dollars given + 1; 3 bytes
 7D90 CONSTANT XBASE
-7E10 CONSTANT XCOUNTS    \ of the level, for kinds that LOOT and KILLS have no place for, see BT_FROM
-71F8 CONSTANT MRESCUED   \ damsels that came to the exit
 6600 CONSTANT BT_PHASE   \ drawLoot + 2: 0 the level, 1 its time, 2 loot, 3 kills, 4 all
 6601 CONSTANT BT_EVENT   \ 1 he goes on, 2 a test has set WISH
 6602 CONSTANT BT_ALOOT   \ alarms: steps to go, 0 = off
@@ -42,8 +40,6 @@ HIDE
 6622 CONSTANT BT_N       \ kinds so far, of loot, of kills
 6624 CONSTANT BT_ICON    \ kinds that show: 5 of loot, 5 killed; FF none
 662E CONSTANT BT_HEARTY
-662F CONSTANT BT_RECORD  \ its bank
-6630 CONSTANT BT_PLACE   \ high byte of its place there
 6631 CONSTANT BT_NUMBER  \ 3
 6634 CONSTANT BT_HOLD    \ picture of what he holds, FF nothing
 6635 CONSTANT BT_CAPE
@@ -54,8 +50,6 @@ HIDE
 7D10 CONSTANT BT_KEPT   \ 90 bytes, only while the next level is made: BSTAT and what follows it, which BLOCKS-START sets
 66D0 CONSTANT BT_LEFT    \ 39 kinds: still to be counted
 6710 CONSTANT BT_SHOWN   \ and counted
-67B0 CONSTANT BT_SENDS   \ copy of BT_SEND
-67E8 CONSTANT BT_GETS    \ copy of BT_GET
 
 \ --- the picture ---
 CODE BT_HOOK \ runs at TL_NMI
@@ -85,7 +79,7 @@ colour: lda TL_NOW,x
   beq scroll
 nocolours: lda TL_ROWGO
   beq done
-  jsr BT_SENDS
+  jsr LN_SENDS
 scroll: lda #$3F
   sta $2006
   lda #0
@@ -96,59 +90,13 @@ scroll: lda #$3F
   sta $2005
 done: jmp A_EVERY_PICTURE
 END-CODE
-CODE BT_SEND \ runs at BT_SENDS: TL_ROW to the line whose place BT_TO has written into it; X is lost
-  ldy #2
-  sty $5104
-  lda #0
-  sta TL_ROWGO
-  lda #$20
-  sta $2006
-  lda #0
-  sta $2006
-  ldx #0
-letter: lda TL_ROW,x
-  sta $2007
-  lda TL_ROW+32,x
-  sta $5C00,x
-  inx
-  cpx #32
-  bne letter
-  lda #1
-  sta $5104
-  rts
-END-CODE
-CODE BT_GET \ runs at BT_GETS, as it takes this bank away: A = bank, PTR = letters, DEST = ExRAM bytes
-  sta MAPPER_BANK
-  sta $5116
-  ldy #31
-l: lda (PTR),y
-  sta TL_ROW,y
-  lda (DEST),y
-  sta TL_ROW+32,y
-  dey
-  bpl l
-  lda #BETWEEN_BANK
-  sta MAPPER_BANK
-  sta $5116
-  rts
-END-CODE
 CODE BT_COPIES
   ldy #$6F
 h: lda BT_HOOK,y
   sta TL_NMI,y
   dey
   bpl h
-  ldy #$37
-s: lda BT_SEND,y
-  sta BT_SENDS,y
-  dey
-  bpl s
-  ldy #$27
-g: lda BT_GET,y
-  sta BT_GETS,y
-  dey
-  bpl g
-  rts
+  jmp LN_COPIES
 END-CODE
 CODE BT_TILES ( area -- ) \ all sprites are in one set of 8 KB
   lda #2
@@ -171,74 +119,6 @@ CODE BT_TILES ( area -- ) \ all sprites are in one set of 8 KB
   inx
   rts
 END-CODE
-CODE BT_ROW ( row -- ) \ this line of the picture into TL_ROW, and its place into BT_SENDS
-  lda 0,x
-  lsr a
-  lsr a
-  lsr a
-  sta TEMP
-  ora #$20
-  sta BT_SENDS+$0B
-  lda TEMP
-  ora #$5C
-  sta BT_SENDS+$21
-  lda TEMP
-  ora BT_PLACE
-  sta PTR+1
-  clc
-  adc #4
-  sta DEST+1
-  lda 0,x
-  .rep 5
-  asl a
-  .end
-  sta BT_SENDS+$10
-  sta BT_SENDS+$20
-  sta PTR
-  sta DEST
-  inx
-  inx
-  lda BT_RECORD
-  jmp BT_GETS
-END-CODE
-CODE BT_TEXT ( a n col attr -- ) \ over TL_ROW
-  lda 6,x
-  sta PTR
-  lda 7,x
-  sta PTR+1
-  lda 2,x
-  clc
-  adc #<TL_ROW
-  sta DEST
-  lda #>TL_ROW
-  adc #0
-  sta DEST+1
-  ldy #0
-l: tya
-  cmp 4,x
-  beq end
-  lda (PTR),y
-  sta (DEST),y
-  tya
-  pha
-  clc
-  adc #32
-  tay
-  lda 0,x
-  sta (DEST),y
-  pla
-  tay
-  iny
-  bne l
-end: txa
-  clc
-  adc #8
-  tax
-  rts
-END-CODE
-: BT-OVER ( col attr -- ) \ what the words of game-text.fth have made
-  HUDBUF ROT ROT HUDN C@ ROT ROT BT_TEXT 0 HUDN C! ;
-
 CODE HALF ( u -- u )
   lsr 1,x
   ror 0,x
@@ -964,20 +844,20 @@ put: sta 0,x
   rts
 END-CODE
 : PHASE BT_PHASE C@ ;
-: WHITE ( col -- ) BF BT-OVER ;
+: WHITE ( col -- ) BF LN-OVER ;
 : SLASH  20 PUTC 2F PUTC 20 PUTC ;
 : BT-NUMBERS ( place -- )
   E BEGIN
     OVER BT_NTH DUP IF PUT16 DUP WHITE ELSE DROP THEN
     SWAP 1 + SWAP 4 + DUP 22 = UNTIL DROP DROP ;
-: BT-NONE  S" NONE" C BF BT_TEXT ;
+: BT-NONE  S" NONE" C BF LN_TEXT ;
 : BT-ASKS ( line -- )
   DUP 5 = IF
-    BT_OWED PUTNUM 18 HUDN C@ - HALF BT_COL C! S" I NEED $" BT_COL C@ BF BT_TEXT BT_COL C@ 8 + WHITE THEN
-  7 = IF S" DONATE: " BT_COL C@ 7F BT_TEXT BT_DONATE PUTNUM BT_COL C@ 8 + 7F BT-OVER THEN ;
+    BT_OWED PUTNUM 18 HUDN C@ - HALF BT_COL C! S" I NEED $" BT_COL C@ BF LN_TEXT BT_COL C@ 8 + WHITE THEN
+  7 = IF S" DONATE: " BT_COL C@ 7F LN_TEXT BT_DONATE PUTNUM BT_COL C@ 8 + 7F LN-OVER THEN ;
 : BT-LINE ( 0-7 -- )
-  DUP DUP 4 < IF DUP + 7 + ELSE 15 + THEN BT_ROW
-  DUP 4 < IF S" =" A BF BT_TEXT THEN
+  DUP DUP 4 < IF DUP + 7 + ELSE 15 + THEN LN_ROW
+  DUP 4 < IF S" =" A BF LN_TEXT THEN
   DUP 0= IF PHASE IF LMIN PUTTIME SLASH GMIN PUTTIME C WHITE THEN THEN
   DUP 1 = IF BT_N C@ IF 0 BT-NUMBERS ELSE PHASE 2 > IF BT-NONE THEN THEN THEN
   DUP 2 = IF BT_N 1 + C@ IF 5 BT-NUMBERS ELSE PHASE 4 = IF BT-NONE THEN THEN THEN
@@ -1281,12 +1161,6 @@ CODE BT_LIGHT
   lda #0
   jmp TL_COLOURS
 END-CODE
-CODE BT_NOW \ the line at once: the screen is off
-  stx TL_X
-  jsr BT_SENDS
-  ldx TL_X
-  rts
-END-CODE
 CODE BT_SLEEP \ the generator uses 6600-66B5: what is there goes to the blocks' RAM, and the interrupt only counts and plays
   lda #0
   sta NMIHOOK+1
@@ -1321,24 +1195,17 @@ l: lda BT_KEPT,y
   rts
 END-CODE
 : BT-SHOW \ the room, and nobody in it
-  BT_CLEAR CLOCK BT_COUNTS HLEVEL C@ BT_LEVEL C! BT_MANCOMES BT_HOLDS
+  BT_CLEAR CLOCK ADD-KILLS ADD-SAVES BT_COUNTS HLEVEL C@ BT_LEVEL C! BT_MANCOMES BT_HOLDS
   8 BT_X C! A BT_ALOOT C! 1E BT_APHASE C! 3 BT_SPRITE C! BT_LEFT B + C@ IF 1 BT_DAMSEL C! THEN
   BT_LISTS
   0 LOADMASK ! WAIT-TICK TL_OFF 0 OAMREADY C! BT_COPIES SPRITE-WINDOW-ON
-  HLEVEL C@ 1 - HALF HALF 3 AND DUP BT_TILES 1 + DUP SCREEN_LOAD
-  DUP HALF D1 + BT_RECORD C! 1 AND IF D0 ELSE C0 THEN BT_PLACE C!
-  0 HUDN C! 4 BT_ROW S" LEVEL " 3 7F BT_TEXT BT_LEVEL C@ PUT16 HUDN C@ 9 + BT_COL C! 9 7F BT-OVER S"  COMPLETED!" BT_COL C@ 7F BT_TEXT BT_NOW
-  E BT_ROW S"             " 12 BF BT_TEXT BT_NOW
-  0 BEGIN DUP BT-LINE BT_NOW 1 + DUP 4 = UNTIL DROP
+  HLEVEL C@ 1 - HALF HALF 3 AND DUP BT_TILES 1 + DUP SCREEN_LOAD LN_FROM
+  0 HUDN C! 4 LN_ROW S" LEVEL " 3 7F LN_TEXT BT_LEVEL C@ PUT16 HUDN C@ 9 + BT_COL C! 9 7F LN-OVER S"  COMPLETED!" BT_COL C@ 7F LN_TEXT LN_NOW
+  E LN_ROW S"             " 12 BF LN_TEXT LN_NOW
+  0 BEGIN DUP BT-LINE LN_NOW 1 + DUP 4 = UNTIL DROP
   BT_LIGHT 0 BT_DRAW TL_ON WAIT-TICK WAIT-TICK BT_SLEEP ;
-CODE BT_HALF \ the first of the two pictures of a step has gone
-w: lda TICKS
-  cmp TL_LAST
-  beq w
-  jmp PADS
-END-CODE
 SHOW
-: BT-DRAW  0 BT_DRAW BT-WRITE BT_HALF 1 BT_DRAW BT-WRITE ;
+: BT-DRAW  0 BT_DRAW BT-WRITE LN_HALF 1 BT_DRAW BT-WRITE ;
 : BT-GO
   BT_WAKE
   0 BT_SPRITE C!

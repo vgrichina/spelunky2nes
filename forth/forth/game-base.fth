@@ -143,6 +143,12 @@ CODE TITLE_DOOR
 END-CODE
 : TITLE-ROOM ( start -- event ) ['] TITLE_DOOR TITLE_BANK WITH-BANK ;
 : BETWEEN ( n -- ) ['] TITLE_DOOR BETWEEN_BANK WITH-BANK ; \ 1 the room after a level, 2 what happens there: its door is at the same place
+7E50 CONSTANT BESTS    \ what the battery keeps, 15 bytes, see save.fth; then the sums of this game: killed, saved, whether it began at a shortcut
+7E60 CONSTANT KILLSUM
+7E62 CONSTANT SAVESUM
+7E64 CONSTANT SHORTCUT
+D5 CONSTANT SCORES_BANK \ 85, see scores.fth
+: SCORES ( n -- ) ['] TITLE_DOOR SCORES_BANK WITH-BANK ; \ 0 the room of the scores, 1 the battery into RAM, 2 a lost game counts, 3 a won one
 : SOUND-ON  SOUND_INIT MUSIC_INIT HOME ; \ SOUND_INIT maps the level bank
 
 \ --- interrupts ---

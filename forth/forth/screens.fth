@@ -1,7 +1,7 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ screens.fth: what the title room (title.fth) and the walk between the levels (between.fth) have in common: a picture of the
-\ banks 81-86 on the screen, its colours, the steps. Compiled into the bank of each. RAM 6640-66CF, 6740-680F, 660C and 6621 here.
+\ screens.fth: what the title room (title.fth), the scores (scores.fth) and the walk between the levels (between.fth) have in common: a picture of the
+\ banks 81-84 on the screen, its colours, the steps. Compiled into the bank of each. RAM 6640-66CF, 6740-680F, 660C and 6621 here.
 HEX
 HIDE
 660C CONSTANT TL_LEVEL   \ darkness on the screen, 0 none - 4 black
@@ -84,16 +84,18 @@ w: cmp TICKS
   sta TL_LAST
   rts
 END-CODE
-CODE SCREEN_LOAD ( record -- ) \ name table, ExRAM, colours; TL_OFF has been called. Records: two in a bank, from 81 on
+CODE SCREEN_LOAD ( record -- ) \ name table, ExRAM, colours; TL_OFF has been called. Records: three in a bank, from 81 on
+  ldy #$D1
   lda 0,x
-  lsr a
-  ldy #$A0
-  bcc first
-  ldy #$B0
-first: sty PTR+1
-  clc
-  adc #$D1
-  sta $5115            \ nothing at A000-BFFF is called meanwhile
+bank: cmp #3
+  bcc has
+  sbc #3
+  iny
+  bne bank
+has: sty $5115         \ nothing at A000-BFFF is called meanwhile
+  tay
+  lda places,y
+  sta PTR+1
   inx
   inx
   stx XSAVE
@@ -132,6 +134,7 @@ colour: lda (PTR),y
   sta $5115
   ldx XSAVE
   rts
+places: .byte $A0 $A9 $B2
 END-CODE
 CODE TL_ALARM ( a -- f ) \ true in the step in which it ends
   lda 0,x

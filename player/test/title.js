@@ -39,7 +39,8 @@ function run({ tunnels = 0, pads, until, most = 5000, fast = true, seed = 71, lo
   } });
   const seen = run.seen;
   for (let i = 0; !depth && !bad; i++) { assert(i < 200, 'no title room after the notice'); nes.pad = i & 16 ? PAD.START : 0; nes.frame(); }
-  for (let f = 0; f < most * 2 + 200 && !done && !bad; f++) { nes.frame(); frames++; }
+  for (let f = 0; f < most * 2 + 200 && !done && !bad; f++) { if (nes.ram[0x6CE] === 0xD5) nes.pad = f % 16 < 8 ? PAD.UP : 0; nes.frame();   // the room of the scores is tested by scores.js: out again
+    frames++; }
   if (bad) throw bad;
   assert.equal(nes.warnings.size, 0, [...nes.warnings].join());
   assert(done, `the room stands still after step ${k} of start ${start}: state ${JSON.stringify(nes.state)}`);
@@ -100,6 +101,11 @@ const parts = {
         return pad;
       } });
     }
+  },
+  cold() { // power-on with many different contents of the RAM: nothing of it may be left in the hero
+    let hung = []; const N = 40;
+    for (let seed = 1; seed <= N; seed++) try { run({ seed: seed * 104729, most: 200, until: (r, k) => k > 80, pads: (r, k) => k === 5 ? PAD.B : k < 12 ? 0 : k < 40 ? PAD.LEFT : k < 50 ? PAD.A | PAD.RIGHT : k < 60 ? PAD.B : PAD.DOWN }); } catch (e) { hung.push(`${seed}: ${e.message.slice(0, 90)}`); }
+    assert(!hung.length, `${hung.length} of ${N} starts go wrong: ${hung.slice(0, 4).join('; ')}`);
   },
   picture() {
     const read = e => fs.readFileSync('build/art/screens/title' + e), chr = fs.readFileSync(OUT + '/chr.bin'), pal = read('.pal'), { patches } = pack.pictures();

@@ -8,6 +8,7 @@
 \   event: 1 START, 2 SCORES, 3 4 5 the shortcuts to 5, 9 and 13, 6 up the rope: credits, 7 a test has set WISH
 HEX
 7E00 CONSTANT TUNNELS    \ bit 0: the first tunnel is paid for, bit 1: the second
+7E5F CONSTANT NEWS       \ of the scores: seen or not, oTitle.gml ends it
 6600 CONSTANT TL_STATE   \ 0-3 as in oTitle
 6601 CONSTANT TL_EVENT
 6602 CONSTANT TL_START
@@ -36,12 +37,10 @@ HEX
 661F CONSTANT TL_SEED
 6622 CONSTANT TL_WANT
 6623 CONSTANT TL_FIMG    \ picture of the flare, 0.8
-6626 CONSTANT TL_WHIP    \ a whip was on its way before this step
 6628 CONSTANT TL_SX      \ 8 sparks: x, y, age + 1 or 0
 6630 CONSTANT TL_SY
 6638 CONSTANT TL_SA
 66D0 CONSTANT TL_BRICKS  \ the same without the greeting
-
 HIDE
 \ --- the picture ---
 CODE TL_HOOK \ runs at TL_NMI: branches only, no jump into itself
@@ -346,21 +345,6 @@ doorx: .byte 64 144 32 96 160
 doory: .byte 176 176 128 128 128
 bits: .byte 1 2 4 8 16
 END-CODE
-CODE TL_GROUND ( -- f ) \ stands, runs, ducks or looks up
-  dex
-  dex
-  ldy #0
-  lda H_STATE
-  cmp #10
-  bcc no
-  cmp #14
-  bcs no
-  dey
-no: sty 0,x
-  sty 1,x
-  rts
-END-CODE
-
 \ --- the room as the hero's code sees it: 16 x 15 cells, as titleMap in front.js ---
 CODE TL_MAP
   stx XSAVE
@@ -407,29 +391,11 @@ put: sta KIND,y
   sta OXH
   sta OYH
   sta OSTATUS
-  sta CAMX
-  sta CAMX+1
-  sta CAMY+1
-  sta SHOWN
-  sta BOOMS
-  sta ROPESEEN
-  sta BLINK
-  sta TSHOWN
-  sta MODE
-  sta PAUSED
-  sta IG_ATTACK
-  sta IG_ATTACK+1
-  lda #24
-  sta CAMY
   lda #1
   sta H_ROPECOUNT
-  lda #$FF
-  sta HELD
-  sta HELD+1
   ldx XSAVE
-  rts
+  jmp TL_STILL
 END-CODE
-
 \ --- what moves ---
 CODE TL_ROLL \ -> A = 0-3
   lda TL_SEED
@@ -595,47 +561,6 @@ falls: ldy #4
   sta TL_WHO
   rts
 END-CODE
-CODE TL_WHIPS \ 12 steps from the press on, as hero-actions.fth counts them. Down and B on the ground is no whip
-  lda H_WHIPPING
-  sta TL_WHIP
-  bne running
-  lda NEWDOWN
-  and #$40
-  beq old
-  lda H_STATE
-  cmp #24              \ turns over an edge
-  beq old
-  cmp #10
-  bcc new
-  cmp #14
-  bcs new
-  lda IN
-  and #4
-  beq new
-old: lda H_WHIPTIMER
-  beq out
-  bne running
-new: lda #1
-  sta H_WHIPPING
-  lda #13
-  sta H_WHIPTIMER
-running: ldy H_WHIPTIMER
-  dey
-  sty H_WHIPTIMER
-  cpy #2
-  bcs on
-  lda #0
-  sta H_WHIPPING
-on: lda H_FACE+1
-  cpy #7
-  beq came
-  eor #$FF
-  cpy #11
-  bne out
-came: sta IG_ATTACK+1
-out: rts
-END-CODE
-
 \ --- sprites ---
 CODE TL_PICTURE \ of the man on the rope: 0.6 of a picture a step
   ldy TL_WHO
@@ -785,7 +710,7 @@ l: sta TL_STATE,y
   bpl l
   rts
 END-CODE
-: TL-CLOCK  X_H_CLOCK HERO_BANK WITH-BANK ; \ his clock, that all speeds share, in steps in which he himself does not move
+
 : TL-STAND ( x y -- ) \ the hero's start; x and y of others too, who use his places
   H_Y ! H_X ! 0 TL_IMG ! ;
 : TL-BLACK  TL_ALLBLACK WAIT-TICK WAIT-TICK ;
@@ -807,15 +732,8 @@ END-CODE
     DROP -1 H_FACE !  D8 -20 TL-STAND TL_ALLBLACK TL_TEXT 32 TL_A0 C! 1 TL_NEEDDARK C!
   THEN ;
 : TL-HERO
-  4 H_HP !
   H_STATE @ E = H_Y @ 20 < AND IF 4 TL_WHO C! 0 TL_IMG ! TL-CLOCK ELSE
-    X_REMEMBER COLD_BANK WITH-BANK
-    IN C@ X_HERO_STEP LEVEL-DATA WITH-BANK
-    TL_WHIPS  H_WHIPTIMER C@ 7 = IF 3 EFFECT THEN
-    TL_WHIP C@ 0= H_WHIPPING C@ 0= AND  IN C@ 8 AND 0= 0= AND  TL_GROUND AND IF
-      TL_DOOR_AT DUP IF 1C EFFECT MUSIC_STOP 3 TL_WHO C! 1 TL_WAIT C! 1 MODE C! 0 ANIMAT ! 0 H_WHIPTIMER C! THEN TL_DOOR C!
-    THEN
-    X_NOISE COLD_BANK WITH-BANK EFFECT
+    TL-MOVE TL-UP? DUP IF DROP TL_DOOR_AT DUP IF TL-IN MUSIC_STOP 3 TL_WHO C! 1 TL_WAIT C! THEN THEN DUP TL_DOOR C! 0= IF TL-WHIP THEN TL-NOISE
   THEN ;
 : TL-STEP
   TL_CANPAUSE C@ 0= TL_START C@ 0= AND NEWDOWN C@ 50 AND 0= 0= AND IF TL-CLOCK 2 TL-BEGIN ELSE
@@ -845,9 +763,9 @@ SHOW
   A_EVERY_PICTURE 2 - NMI-HOOK! 0 MODE C! 0 H_ROPECOUNT C! POOL-INIT
   TL_WIPE START_BANK MOBS_HOME C! ;
 : TITLE-MAIN ( start -- event )
-  TITLE_BANK MOBS_HOME C!
+  TITLE_BANK MOBS_HOME C!  TL_FRESH
   TL_COPY_HOOK 0 LOADMASK ! WAIT-TICK TL_OFF 0 OAMREADY C!
-  POOL-INIT SPRITE-WINDOW-ON TL_TILES
+  0 NEWS C! POOL-INIT SPRITE-WINDOW-ON TL_TILES
   0 0 X_HERO_INIT START_BANK WITH-BANK TL-CLOCK \ once: his clock goes on when the room begins anew
   TL-BEGIN
   FF IN C! PADS TL_EDGES

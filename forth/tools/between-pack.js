@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const { LOOT, KILLS } = require('../../reference/front');
-const ART = path.join(__dirname, '../../build/art/screens'), BANK = 80, CHR = 175, SCREENS = 156;    // PRG bank of the code, 4 KB banks of the sprites and of transition1
+const ART = path.join(__dirname, '../../build/art/screens'), BANK = 80, CHR = 179, SCREENS = 156;    // PRG bank of the code, 4 KB banks of the sprites and of transition1
 const ICONS = { gold: 'sGoldChunk', emeralds: 'sEmerald', sapphires: 'sSapphire', rubies: 'sRuby', nuggets: 'sGoldNugget', goldbar: 'sGoldBarDraw', goldbars: 'sGoldBarsDraw', bigemeralds: 'sEmeraldBig',
   bigsapphires: 'sSapphireBig', bigrubies: 'sRubyBig', diamonds: 'sDiamond', xdamsels: 'sDamselLeft', scarabs: 'sScarabDisp', idols: 'sGoldIdolIco', skulls: 'sCrystalSkullIco',
   bats: 'sBatLeft', snakes: 'sSnakeLeft', spiders: 'sSpider', deadfish: 'sDeadFishLeftIco', piranhas: 'sPiranhaLeftIco', skeletons: 'sSkeletonLeft', zombies: 'sZombieLeft', vampires: 'sVampireLeft', frogs: 'sFrogLeft',
@@ -44,7 +44,7 @@ function build(game, out) {
   for (const f of frames) { at.push(pieces.length & 255, pieces.length >> 8); pieces.push(f.length); for (const [dy, p, attr, dx] of f) pieces.push(dy - 1 & 255, (p & 127) << 1 | p >> 7, attr, dx & 255); }   // the PPU shows sprites a line lower
   const types = fs.readFileSync(path.join(game, 'items/item-types.fth'), 'latin1'), type = n => +(new RegExp(`^(\\d+) CONSTANT ${n}$`, 'm').exec(types) ?? (() => { throw Error('no ' + n); })())[1];
   const table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + a.slice(16 * i, 16 * i + 16).join(' ')), 'END-CODE'];
-  fs.writeFileSync(path.join(out, 'between-data.fth'), ['\\ Made by forth/tools/between-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT BETWEEN_BANK`, `${(CHR - 128) * 4} CONSTANT BT_SPRITES`, `${(SCREENS - 128) * 4} CONSTANT BT_SCREENS`,
+  fs.writeFileSync(path.join(out, 'between-data.fth'), ['\\ Made by forth/tools/between-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT BETWEEN_BANK`, `${BANK | 128} CONSTANT LN_BANK`, `${(CHR - 128) * 4} CONSTANT BT_SPRITES`, `${(SCREENS - 128) * 4} CONSTANT BT_SCREENS`,
     ...OTHERS.map(([n]) => `${starts[n]} CONSTANT ${n}`), ...table('BT_FROM', from), ...table('BT_HANDS', [...HANDS.flatMap(([n]) => [type(n), starts[n]]), 0]), ...table('BT_SPEECH', [...SPEECH.flatMap(([t, l, s]) => [t, l, s.length, ...Buffer.from(s)]), 0, 0, 0]), ...table('BT_PICTURES', at), ...table('BT_PIECES', pieces), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'between-tiles.bin'), Buffer.concat([...Array.from({ length: 2 }, (_, t) => { const b = Buffer.alloc(4096); pairs.slice(t * 128, t * 128 + 128).forEach((p, i) => p.copy(b, i * 32)); return b; })]));
   console.log(`between the levels: ${frames.length} pictures, ${pairs.length} of 256 pairs of tiles, ${pieces.length + at.length} bytes of tables`);

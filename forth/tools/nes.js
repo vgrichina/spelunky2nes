@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// An NES 2.0 file for MMC5: nes.js [--prg 256|1024] [--ram 8|32] out.nes vm.bin forth.img chr.bin [data.bin]
+// An NES 2.0 file for MMC5: nes.js [--prg 256|1024] [--ram 8|32] [--battery] out.nes vm.bin forth.img chr.bin [data.bin]
 //   PRG ROM, 8 KB banks: 0 and 1 the image (8000), 2 what data.bin starts with (C000),
 //   3 the image's high part (E000), the VM (F000) and the vectors, 4.. the rest of data.bin. Filled up to a power of two,
 //   and the last bank is bank 3 again, as the MMC5 starts with its last bank at E000. Bank 30 holds the optional prompt.
 //   Large data files keep the slots for banks 30/31 empty; bank 31 and the last bank mirror 3.
-//   CHR ROM: chr.bin, filled up to a power of two. PRG-RAM 8 or 32 KB, volatile: 6000
+//   CHR ROM: chr.bin, filled up to a power of two. PRG-RAM 8 or 32 KB, volatile or, with --battery, kept by one: 6000
 // NMI and IRQ go to the words of these names in forth.sym, or to the VM's rti.
 const fs = require('fs');
 const args = process.argv.slice(2), files = [];
-let prgKB, ramKB = 8;
+let prgKB, ramKB = 8, battery = false;
 while (args.length) {
   const arg = args.shift();
   if (arg === '--prg') {
@@ -17,10 +17,11 @@ while (args.length) {
   } else if (arg === '--ram') {
     ramKB = Number(args.shift());
     if (![8, 32].includes(ramKB)) throw Error('--ram must be 8 or 32 KB');
-  } else if (arg.startsWith('--')) throw Error('unknown option ' + arg);
+  } else if (arg === '--battery') battery = true;
+  else if (arg.startsWith('--')) throw Error('unknown option ' + arg);
   else files.push(arg);
 }
-if (files.length < 4 || files.length > 5) throw Error('usage: nes.js [--prg 256|1024] [--ram 8|32] out.nes vm.bin forth.img chr.bin [data.bin]');
+if (files.length < 4 || files.length > 5) throw Error('usage: nes.js [--prg 256|1024] [--ram 8|32] [--battery] out.nes vm.bin forth.img chr.bin [data.bin]');
 const [outFile, vmFile, imgFile, chrFile, dataFile] = files;
 const vm = fs.readFileSync(vmFile), img = fs.readFileSync(imgFile), chr = fs.readFileSync(chrFile);
 const data = dataFile ? fs.readFileSync(dataFile) : Buffer.alloc(0), K8 = 0x2000;
@@ -64,9 +65,9 @@ head.write('NES\x1A', 0, 'latin1');
 head[4] = prg.length / 0x4000;    // PRG ROM, 16 KB units
 head[5] = chrRom.length / K8;     // CHR ROM, 8 KB units
 if (prg.length / 0x4000 > 64 || chrRom.length / K8 > 128) throw Error('over 1 MB of PRG or CHR, the most an MMC5 has');
-head[6] = 0x50;                   // mapper 5, low nibble
+head[6] = battery ? 0x52 : 0x50;  // mapper 5, low nibble
 head[7] = 0x08;                   // NES 2.0; mapper high nibble 0
-head[10] = ramKB === 32 ? 0x09 : 0x07; // volatile PRG-RAM, 64 << shift
+head[10] = (ramKB === 32 ? 9 : 7) << (battery ? 4 : 0); // PRG-RAM, 64 << shift: low half volatile, high half with a battery
 head[12] = 0;                     // NTSC
 head[15] = 0x01;                  // standard NES controllers
 fs.writeFileSync(outFile, Buffer.concat([head, prg, chrRom]));

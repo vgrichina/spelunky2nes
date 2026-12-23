@@ -882,6 +882,12 @@ function throughTitle(s) {
   }
   s.nes.pad = 0;
 }
+// Out of the room of the scores at once: its door is where he stands. Then the title room, where he comes out of it
+function throughScores(s) {
+  const inBank = n => s.nes.ram[0x6CE] === (n | 128);
+  for (let k = 0, on = 0; !inBank(87); k++) { assert(k < 900, 'he does not get out of the room of the scores'); on += inBank(85); s.nes.pad = on > 90 && on % 16 < 8 ? 8 : 0; s.frame(); }
+  s.nes.pad = 0; throughTitle(s);
+}
 // The same RAM at power-on, START at different moments, then SELECT: every cave is another one
 function starts() {
   const caves = [];
@@ -960,7 +966,10 @@ function job(from, to) {
         assert(play.steps() - play.died >= 58 &&   // MODETIME 60; the step in which it ends may load before it is compared
            play.steps() - play.died <= 61, 'steps after death: ' + (play.steps() - play.died));
         play.end(); waitScreen(s, 'gameover');
-        nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0;
+        const kept = (a, n) => { let v = 0; while (n--) v = v * 256 + nes.prgRam[a - 0x6000 + n]; return v; };   // BESTS of save.fth, all 0 at power-on: the RAM is no battery's
+        s.deaths = (s.deaths || 0) + 1; s.rich = Math.max(s.rich || 0, kept(0x7F82, 3));
+        assert.deepEqual([kept(0x7E5B, 2), kept(0x7E59, 2), kept(0x7E50, 3)], [s.deaths, s.deaths, s.rich], 'deaths, plays, most money in the scores');
+        nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; throughScores(s);
         play = enter(s, undefined, 1); assert.notEqual(play.seed, seed); assert.equal(play.w.hero.hp, 4); total = 0; assert.deepEqual(play.bar, { hp: 4, bombs: 4, ropes: 4, money: 0, says: [null, null, null, null, null] });
         for (let k = 0; k < 20; k++) s.frame();
       }
