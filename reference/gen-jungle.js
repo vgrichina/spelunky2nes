@@ -12,14 +12,16 @@
 //  J1 Graves with ash: `ashGrave = true` (194) sets a variable of the block, not the global one. So
 //     there can be several such graves, each with a shotgun.
 //  J2 The trunk of a tree does not look whether its own first cell is free (497-515), so a tree can
-//     stand in a block. The tree is drawn in front, KIND says tree; the block is lost.
+//     stand in a block. The tree is drawn in front, KIND says tree; the block is lost. (Kept, but in
+//     10,000 levels it never happened, so no seed proves it.)
 //  J3 The chance of the market entrance grows with every candidate from 1 in 160. The blocks of the
 //     border count, and come first: about 90 of them. So it is always in the first rooms.
 //  J4 In the black market the last kind of shop that is still free becomes a general store (133-139).
 //  J5 oTemple calls a block covered if the block BELOW it is a fake one (scrSetupWalls 202): no effect here.
 //  J6 Bones or a pot in the graveyard's idol room: `if (rand(1,2))` is always true, so never a pot.
 //  J7 A spear trap that replaces a block lets the block's own destroy event run: spikes on it vanish,
-//     and by instance_place it can be those of the cell to the right, if they are older.
+//     and by instance_place it can be those of the cell to the right, if they are older. (Never
+//     happened in 10,000 levels either.)
 const SHARED_BRANCHES = {
   start: 'if (scrGetRoomX(x) == global.startRoomX and scrGetRoomY(y) == global.startRoomY)',
   end: 'else if (scrGetRoomX(x) == global.endRoomX and scrGetRoomY(y) == global.endRoomY)',

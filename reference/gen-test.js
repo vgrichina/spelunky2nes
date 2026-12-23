@@ -1,5 +1,6 @@
 'use strict';
 // node reference/gen-test.js [levels per number] [levels compared with the GML] [--g1] [--area jungle]
+// FROM=n in the environment: begin with the n-th seed of each level, so that a long check can be split.
 // --g1: roll as GameMaker 8 does, where `and` and `or` always evaluate both sides.
 // 1. Rules every level keeps. 2. The port against the original's own scripts: a small GML to
 // JavaScript translator runs scrInitLevel and everything it calls, with the same random numbers;
@@ -18,7 +19,8 @@ let failed = 0;
 function check(name, count, f) {
   const t = Date.now(), bad = [];
   let done = 0;
-  for (let level = LEVEL[0]; level <= LEVEL[1]; level++) for (let i = 0; i < count; i++) {
+  const from = Number(process.env.FROM ?? 0);
+  for (let level = LEVEL[0]; level <= LEVEL[1]; level++) for (let i = from; i < from + count; i++) {
     const seed = Math.imul(i * 4 + level, 0x9E3779B1) >>> 0;
     let error = null;
     try { error = f(seed, level, i); } catch (e) { error = e.message; }
