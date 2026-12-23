@@ -45,7 +45,10 @@ The outputs are under `build/engine/forth/`. The release ROM is hello.nes and th
 | 7E78-7E7E | area/window selection, loan state and loader scratch |
 | 7E7F | REGION, written by VM reset (0 NTSC, $80 PAL, 2 Dendy) |
 | 7E80-7E83 | optional water palette state |
-| 7E84-7FFF | remaining settings and scores; game counters as in CONTRACTS |
+| 7E84-7EC3 | dirty cell QUEUE, 64 bytes |
+| 7EC4-7ED3 | moving-solid coarse occupancy grid |
+| 7ED4 | occupancy validity |
+| 7ED5-7FFF | remaining settings and scores; game counters as in CONTRACTS |
 | 8000-BFFF | fixed 16 KB of compiled Forth |
 | C000-DFFF | switchable 8 KB of data |
 | E000-EFFF | high fixed code |
@@ -245,3 +248,13 @@ forth/water-test.sh + node player/test/water.js pass 99 geometric pictures (6,08
 The area loader and size setup are in area-load.fth, optional water configuration in water-load.fth; place both in the loader bank. AREA_BYTE is a fixed helper only linked for area callers: it temporarily maps C000, reads one descriptor byte and restores the caller's bank. The regional entry point is AREA-WINDOW-ON; legacy SPRITE-WINDOW-ON retains its mine layout. The existing SPRITE_WINDOW word is reused (HUD bank low, region high). New state resides at 7E78-7E7E and 7E80-7E83 in PRG-RAM bank zero, preserving REGION 7E7F. See build/engine/P2-E6a-ABI.md and P2-E6a-levels.patch. Bank 30 in the larger cartridge is now copied after the large data file, preserving its code over the zero reserved placeholders.
 
 Same-source private game-link pass with HEAD game sources and existing generated inputs: before/after both 16,356 bytes at 8000, 3,704 at E000, 2,410 after the VM and next variable 05FF. No full game ROM packed by this linker probe. Mixed windows heavy/usual before 43557/24881, after 43552/24876 mean cycles, steady peak 56741/32802 before and 56736/32798 after. Banked geometric loaders tested at all four heights, six area loads and 99 water pictures.
+
+## P2 E6b 64 bytes of internal RAM
+
+QUEUE occupies fixed bank-zero $7E84–$7EC3, initialized by its existing queue counters. It saves 64 console RAM bytes, with DIRTY now within one page. The game-specific linker patch (levels) places load-only COLD, SETUP and INIT_SCREEN after the VM in fixed PRG bank 3, preserving C000 data access. Identical-input private link: 516 main fixed bytes and 65 internal RAM bytes free. See build/engine/P2-E6b-RAM.md and P2-E6b-variables.tsv.
+
+## P2 E7 collision broad phase
+
+BLOCKS_REBUILD computes 16 row masks in $7EC4–$7ED3 for 128x64-pixel bins of block origins, validity $7ED4. Twelve or more blocks with coordinates below 1024 use the cached candidate test in DYN_NEAR_BOX after DYN_BOUNDS; smaller or out-of-range registries use the exact original scan. Empty bins reject without scanning individual blocks; a set bin still requires every original fine check. Slot ordering and dynamic contact semantics are unchanged. Tested 4,800 regular and 4,000 dynamic motion steps, wide-coordinate fallback and the 64-block case (4278→993 far-block motion cycles). See build/engine/P2-E7-handoff.md for the paired staged-blast candidate and memory reservations.
+
+P2 E7b shortens DYN_BOUNDS by calculating the signed minimum offset before adding the coordinate and using the carry of the unsigned maximum extent. Inclusive bounds and candidate order are unchanged. The integrated linker's reference rewrites now exclude unloaded targets during snapshot capture and immediate structural/creature processing. The 3 load-only words are placed in the fixed VM tail with bank 29 present. See build/engine/P2-E7b-handoff.md for the HEAD-specific link and measurements.

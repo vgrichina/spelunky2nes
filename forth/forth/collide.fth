@@ -351,8 +351,59 @@ D6 CONSTANT DYN_DY
 623 CONSTANT DYN_LEFT
 612 CONSTANT DYN_MIN
 616 CONSTANT DYN_MAX
+7EC4 CONSTANT DYN_GRID       \ 16 rows of eight 128x64 pixel origin bins
+7ED4 CONSTANT DYN_GRID_VALID \ valid after a large in-range registry rebuild
 CODE DYN_BITS
   .byte 1 2 4 8 16 32 64 128
+END-CODE
+\ Conservative spatial index of the current block origins. Rebuild once
+\ with the existing registry, preserving its original record order.
+\ Coordinates outside the 1024x1024 selection range use the original scan.
+CODE DYN_GRID_BUILD
+  lda #0
+  sta DYN_GRID_VALID
+  lda SOLIDS_COUNT
+  sta DYN_LEFT
+  lda #0
+  .rep 16
+  sta DYN_GRID+I
+  .end
+  ldx #0
+loop: lda SOLID_SOURCE+3,x
+  cmp #4
+  bcs done
+  asl a
+  asl a
+  sta DYN_RECORD
+  lda SOLID_SOURCE+2,x
+  rol a
+  rol a
+  rol a
+  and #3
+  ora DYN_RECORD
+  sta DYN_RECORD
+  lda SOLID_SOURCE+1,x
+  cmp #4
+  bcs done
+  asl a
+  sta DYN_BIT
+  lda SOLID_SOURCE,x
+  asl a
+  lda DYN_BIT
+  adc #0
+  tay
+  lda DYN_BITS,y
+  ldy DYN_RECORD
+  ora DYN_GRID,y
+  sta DYN_GRID,y
+  txa
+  clc
+  adc #4
+  tax
+  dec DYN_LEFT
+  bne loop
+  inc DYN_GRID_VALID
+done: rts
 END-CODE
 CODE BLOCKS_REBUILD
   stx XS
@@ -396,49 +447,45 @@ next: txa
   tax
   dec DYN_LEFT
   bne loop
+  lda SOLIDS_COUNT
+  cmp #12
+  bcc done
+  jsr DYN_GRID_BUILD
 done: jsr GRID_DIRTY
   ldx XS
   rts
 END-CODE
 : BLOCKS-REBUILD BLOCKS_REBUILD ;
 
-CODE DYN_BOUNDS \ Expand BOX to inclusive bounds on candidate block origins.
+CODE DYN_BOUNDS \ Inclusive block-origin bounds, expanded by motion.
   ldx #0
   ldy #0
-axis: lda BOX,x
+axis: lda DYN_DX,y
+  bmi negative
+  lda #0
+negative: sec
+  sbc #16                \ minimum offset is always in -144..-16
+  clc
+  adc BOX,x
   sta DYN_MIN,x
   lda BOX+1,x
-  sta DYN_MIN+1,x
-  lda DYN_DX,y
-  bpl minbase
-  clc
-  adc DYN_MIN,x
-  sta DYN_MIN,x
-  lda DYN_MIN+1,x
   adc #$FF
-  sta DYN_MIN+1,x
-minbase: lda DYN_MIN,x
-  sec
-  sbc #16
-  sta DYN_MIN,x
-  lda DYN_MIN+1,x
-  sbc #0
-  sta DYN_MIN+1,x
-  bpl maximum
+  bpl min_ready
   lda #0
   sta DYN_MIN,x
-  sta DYN_MIN+1,x
-maximum: lda BOX,x
-  clc
+min_ready: sta DYN_MIN+1,x
+  lda DYN_DX,y
+  bpl positive
+  lda #0
+positive: clc
   adc BOXSIZE,x
-  sta DYN_MAX,x
+  sta TEMP
   lda BOX+1,x
   adc #0
   sta DYN_MAX+1,x
-  lda DYN_DX,y
-  bmi next
+  lda TEMP
   clc
-  adc DYN_MAX,x
+  adc BOX,x
   sta DYN_MAX,x
   bcc next
   inc DYN_MAX+1,x
@@ -497,6 +544,79 @@ CODE DYN_SINGLE_BOX \ For a small rectangle and one block, no absolute bounds se
 miss: lda #0
   rts
 END-CODE
+\ C clear proves no block origin in the inclusive swept bounds.
+\ A set bin is only a candidate; individual checks remain exact.
+CODE DYN_GRID_NEAR
+  lda DYN_MIN+1
+  cmp #4
+  bcs miss
+  asl a
+  sta DYN_BIT
+  lda DYN_MIN
+  asl a
+  lda DYN_BIT
+  adc #0
+  tay
+  lda lowmask,y
+  sta DYN_BIT
+  lda DYN_MAX+1
+  cmp #4
+  bcs fullx
+  asl a
+  sta DYN_RECORD
+  lda DYN_MAX
+  asl a
+  lda DYN_RECORD
+  adc #0
+  tay
+  lda highmask,y
+  and DYN_BIT
+  sta DYN_BIT
+fullx: lda DYN_MIN+3
+  cmp #4
+  bcs miss
+  asl a
+  asl a
+  sta DYN_RECORD
+  lda DYN_MIN+2
+  rol a
+  rol a
+  rol a
+  and #3
+  ora DYN_RECORD
+  tay
+  lda DYN_MAX+3
+  cmp #4
+  bcs fully
+  asl a
+  asl a
+  sta DYN_RECORD
+  lda DYN_MAX+2
+  rol a
+  rol a
+  rol a
+  and #3
+  ora DYN_RECORD
+  bpl last
+fully: lda #15
+last: sta DYN_LEFT
+  cpy DYN_LEFT
+  bcc scan
+  bne miss
+scan: lda DYN_GRID,y
+  and DYN_BIT
+  bne hit
+  cpy DYN_LEFT
+  beq miss
+  iny
+  bne scan
+miss: clc
+  rts
+hit: sec
+  rts
+lowmask: .byte $FF $FE $FC $F8 $F0 $E0 $C0 $80
+highmask: .byte 1 3 7 15 31 63 127 255
+END-CODE
 CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
   lda #0
   sta DYN_NEAR_COUNT
@@ -516,6 +636,13 @@ CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
   jmp DYN_SINGLE_BOX
 general: jsr DYN_BOUNDS
   lda SOLIDS_COUNT
+  cmp #12
+  bcc scanall
+  lda DYN_GRID_VALID
+  beq scanall
+  jsr DYN_GRID_NEAR
+  bcc done
+scanall: lda SOLIDS_COUNT
   sta DYN_LEFT
   ldx #0
 loop: lda SOLID_SOURCE,x

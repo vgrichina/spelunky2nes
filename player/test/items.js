@@ -249,7 +249,30 @@ blocks(Array.from({length:64},(_,i)=>({x:16+(i%8)*64+(i%2),y:272+Math.floor(i/8)
 put({x:40,y:40,w:8,h:8,ox:-4,oy:-4,vx:256,vy:0});
 config(profile,{ox:-4,oy:-4});set('ITEM_TIME',1);assert.equal(run(1),0);
 assert.equal(n.ram[sym.DYN_NEAR_COUNT],0);
-let dynamicSteps=0,dynamicWorst=0;
+console.log("64 far blocks: "+motionSpan+" motion cycles");
+// Small registries are common; check far queries as well as an actual hit.
+for(const count of [2,3,4,12,20]){
+  blocks(Array.from({length:count},(_,i)=>({x:300+i*32,y:260+i*16})));
+  const far={x:40,y:40,w:8,h:8,ox:-4,oy:-4,vx:256,vy:0};
+  config(profile,far);put(far);set('ITEM_TIME',1);
+  assert.equal(run(1),simulate(far,1,profile));equal(far,{count});
+  console.log(count+' far blocks: '+motionSpan+' motion cycles');
+}
+// Sweep across an index edge while a nearby origin occupies the adjacent bin.
+for(const bx of [127,128,129,255,256,257])for(const by of [63,64,65,127,128,129]){
+  blocks([{x:bx,y:by},...Array.from({length:11},(_,i)=>({x:320+i*16,y:340}))]);
+  const edge={x:bx-10,y:by+8,w:8,h:8,ox:0,oy:-4,vx:1024,vy:0};
+  if(hit(edge.x,edge.y+edge.oy,edge.w,edge.h))continue;
+  config(profile,edge);put(edge);set('ITEM_TIME',1);
+  assert.equal(run(1),simulate(edge,1,profile));equal(edge,{bx,by});
+}
+// A registry with a coordinate outside the index's range must still use
+// the exact scan for its other, ordinary blocks.
+blocks([{x:1100,y:1100},{x:96,y:144},{x:136,y:160},{x:220,y:128},...Array.from({length:8},(_,i)=>({x:320+i*16,y:340}))]);
+let wide={x:88,y:140,w:8,h:8,ox:-4,oy:-4,vx:512,vy:256};
+config(profile,wide);put(wide);
+for(let t=1;t<=8;t++){set('ITEM_TIME',t);const prior={...wide},want=simulate(wide,t,profile);assert.equal(run(1),want);equal(wide,{wide:true,t,prior});}
+let dynamicSteps=0,dynamicWorst=0,dynamicTotal=0;
 for(let trial=0;trial<100;trial++){
   const list=Array.from({length:trial%12+1},()=>({x:24+random(610),y:24+random(190)}));
   if(trial%2===0){list[0].x&=~15;list[0].y&=~15;}
@@ -266,11 +289,11 @@ for(let trial=0;trial<100;trial++){
     const prior={...o},want=simulate(o,t,profile),got=run(1);
     assert.equal(got,want,JSON.stringify({trial,step,prior,o,list,actual:[word("OXL","OXH"),word("OYL","OYH"),word("OVXL","OVXH"),word("OVYL","OVYH")],near:n.ram[sym.DYN_NEAR_COUNT],bits:Array.from(n.ram.slice(sym.DYN_NEAR_BITS,sym.DYN_NEAR_BITS+8)),box:Array.from(n.ram.slice(sym.BOX,sym.BOX+8))}));
     equal(o,{trial,step,prior,list});
-    dynamicSteps++;dynamicWorst=Math.max(dynamicWorst,motionSpan);
+    dynamicSteps++;dynamicTotal+=motionSpan;dynamicWorst=Math.max(dynamicWorst,motionSpan);
   }
 }
 blocks([]);
-console.log(dynamicSteps+' dynamic-solid motion steps passed, peak '+dynamicWorst+' cycles (up to 12 blocks; 64-bit registry also tested)');
+console.log(dynamicSteps+' dynamic-solid motion steps passed, peak '+dynamicWorst+' cycles, mean '+Math.round(dynamicTotal/dynamicSteps)+' (up to 12 blocks; 64-bit registry also tested)');
 
 const originRest={x:65,y:96,w:8,h:16,ox:-4,oy:-16,vx:0,vy:0};
 config(profile,originRest);put(originRest);store('OTYPE',2);

@@ -209,7 +209,9 @@ n=initializeRam(createNes(rom,{watch:[...watches.keys(),...(audit?.watch||[])],w
     // Queue existing LOOK cells unchanged, exercising both dirty budgets with
     // actual scrolling and audio while preserving the independent picture oracle.
     const col=Math.min(33,(get(n,'CAMX')>>4)+2),row=Math.min(29,(get(n,'CAMY')>>4)+2);
-    for(let i=0;i<32;i++){n.ram[sym.QUEUE+2*i]=col+(i&7);n.ram[sym.QUEUE+2*i+1]=row+(i>>3);}
+    const queue=sym.QUEUE>=0x6000?n.prgRam:n.ram;
+    const offset=sym.QUEUE>=0x6000?sym.QUEUE-0x6000:sym.QUEUE;
+    for(let i=0;i<32;i++){queue[offset+2*i]=col+(i&7);queue[offset+2*i+1]=row+(i>>3);}
     n.ram[sym.QHEAD]=n.ram[sym.QTAIL]=0;n.ram[sym.QCOUNT]=32;
   }
   if(w.begin)starts[w.begin]=c;

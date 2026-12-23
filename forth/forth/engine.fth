@@ -96,7 +96,7 @@ E5 CONSTANT QTILE
 1E BUFFER COLEX
 20 BUFFER ROWNT
 20 BUFFER ROWEX
-40 BUFFER QUEUE     \ up to 32 dirty cells, col (bit 7 KIND changed), row
+7E84 CONSTANT QUEUE \ 64 bytes, 32 dirty cells: col (bit 7 KIND changed), row
 40 BUFFER DIRTY     \ four cells, each up to four (address, tile, ExRAM) records
 VARIABLE PADMODE
 VARIABLE STARTED

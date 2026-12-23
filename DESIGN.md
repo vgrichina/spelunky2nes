@@ -309,5 +309,6 @@ Decided 2026-12-22: mines first; publish in full. Running: B held, and walk then
 | 1 changed cell a frame gets drawn (a big blast appears over several frames) | time in vblank; to be measured in E3 and improved if it shows |
 | a blast breaks at most 4 cells a step, two blasts work at once, further ones wait their turn | a chain of blasts took up to 109,907 cycles, a step has 59,560; now 25,263 at most |
 | a blast's reach grows in three stages instead of ten; at most 4 pieces of rubble appear a step | the same |
+| while a bomb burns or explodes a step now and then takes 50 ms instead of 33 | about 1 such step in 38 in a hard test with several bombs at once; spreading the blast's hits over three steps was tried, left the original and gained nothing |
 | light moves in steps of 8 pixels and may trail a falling hero a little (in work) | exact circles cost up to 60,308 cycles a step |
 | on European (PAL) consoles the game runs a sixth slower; emulators run it at full speed | those consoles draw 50 pictures a second, not 60; to be improved if somebody needs it |
