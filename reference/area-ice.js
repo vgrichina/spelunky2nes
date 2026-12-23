@@ -365,7 +365,8 @@ function barrier(o,w){
 // ---- blocks that fall, in the game's step before the hero's (gameStepEvent.gml)
 function solids(w){
     if(!w.falls)setUp(w);
-    for(const o of w.objects)if(!o.dead)if(o.type==='iceBlock')iceBlock(o,w);else if(o.type==='darkFall')sink(o,w);
+    for(const o of w.objects)if(!o.dead&&o.type==='darkFall')sink(o,w);         // oMovingSolid first, then oMoveableSolid
+    for(const o of w.objects)if(!o.dead&&o.type==='iceBlock')iceBlock(o,w);
 }
 function iceBlock(o,w){
     if(!(o.x>w.viewX-16&&o.x<w.viewX+320&&o.y>w.viewY-16&&o.y<w.viewY+240))return;
