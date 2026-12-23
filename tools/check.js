@@ -156,7 +156,8 @@ function jobs(quick, cwd, mesen) {
   add('hero-build',[sh('forth/hero.sh')]);
   add('gen-build',[sh('forth/gen.sh')],{deps:['art'],locks:['gen-build']});
   // --work is required for an index-only snapshot, which deliberately has no .git.
-  add('game-build',[sh('forth/game.sh','--work')],{deps:['gen-build','sound-build','art'],locks:['gen-build']});
+  add('game-build',[sh('forth/game.sh','--work')],
+    {deps:['gen-build','sound-build','art','gen-areas-build',...areaArt],locks:['gen-build','gen-areas-build'],timeout:120});
   add('sound-rom',[sh('forth/sound.sh')],{deps:['sound-build']});
   add('windows',[sh('forth/window-test.sh'),js('player/test/windows.js')],{deps:['art'],locks:buildLock,metric:m(/pixels:\s*(\d+)/,'pixels'),timeout:90});
   add('items',[sh('forth/items.sh'),js('player/test/items.js')],{locks:buildLock,timeout:90,metric:m(/(\d+) motion steps/,'motion steps')});
@@ -181,11 +182,11 @@ function jobs(quick, cwd, mesen) {
   add('gen',[js('reference/gen-test.js',quick?30:500,quick?2:100)],{deps:['art'],metric:m(/port equals the original scripts, run as GML:\s*(\d+)\//,'GML comparisons'),timeout:quick?45:480});
   add('gen-stats',[js('reference/gen-stats.js',quick?100:10000,quick?1:2,quick?35:300)],{deps:['art'],slots:quick?1:2,metric:text=>{const n=number(text,/(\d+) runs of 4 levels/);return metric(n===undefined?undefined:4*n,'levels');},timeout:quick?45:330});
   add('gen-nes',[js('player/test/gen.js',quick?10:1000,quick?1:2)],{deps:['gen-build'],locks:['gen-build'],slots:quick?1:2,metric:m(/NES equals the reference:\s*(\d+)\//,'levels compared'),timeout:quick?45:420});
-  add('gen-areas-build',[sh('forth/gen-areas.sh')],{deps:['art','sound-build',...areaArt],timeout:120});
+  add('gen-areas-build',[sh('forth/gen-areas.sh')],{deps:['art','sound-build',...areaArt],locks:['gen-areas-build'],timeout:120});
   for (const area of areas) add(`gen-areas-${area}`, [js('player/test/gen-areas.js',area,quick?4:60,1)],
-    {deps:['gen-areas-build'],requires:['build/gen-areas/gen-areas.nes','build/gen-areas/gen-areas.sym'],metric:m(/NES equals the reference:\s*(\d+)\//,'levels compared'),timeout:quick?35:180});
+    {deps:['gen-areas-build'],after:['game-build','title-build'],requires:['build/gen-areas/gen-areas.nes','build/gen-areas/gen-areas.sym'],metric:m(/NES equals the reference:\s*(\d+)\//,'levels compared'),timeout:quick?35:180});
   add('gen-areas-sound',[js('player/test/gen-areas-sound.js',quick?2:12,...(quick?[5,9,13,16]:Array.from({length:12},(_,i)=>i+5)))],
-    {deps:['gen-areas-build'],requires:['build/gen-areas/gen-sound.nes','build/gen-areas/gen-sound.sym','build/gen-areas/sound-banks.json'],metric:m(/:\s*(\d+)\/\d+ levels and their sound/,'levels compared'),timeout:quick?35:240});
+    {deps:['gen-areas-build'],after:['game-build','title-build'],requires:['build/gen-areas/gen-sound.nes','build/gen-areas/gen-sound.sym','build/gen-areas/sound-banks.json'],metric:m(/:\s*(\d+)\/\d+ levels and their sound/,'levels compared'),timeout:quick?35:240});
   add('area-mobs-build',[sh('forth/areas-mobs.sh')],{deps:['art',...areaArt],fullOnly:true,timeout:120,diagnostics:['build/area-mobs/mines.log']});
   add('area-mobs',[js('player/test/area-mobs.js',20)],{deps:['area-mobs-build'],requires:['build/area-mobs/area-mobs.nes','build/area-mobs/area-40.sym'],metric:m(/(\d+) values the same/,'values compared'),fullOnly:true,timeout:240});
   add('hero-reference',[js('reference/hero-test.js')],{metric:m(/Resyncs per 1000 steps:\s*([\d.]+)/,'resyncs/1000'),timeout:60});
@@ -202,8 +203,11 @@ function jobs(quick, cwd, mesen) {
   // Keep a ten-seed gameplay tour in quick mode and omit the second range.
   // A ten-seed tour supplies enough music events for the existing assertions.
   for(const [name,from] of [['game',0],['game-2',20]])
-    add(name,[js('player/test/game.js',10,2,'-',from)],{deps:['game-build'],slots:2,fullOnly:name==='game-2',metric:gameMetric,timeout:quick?180:240});
-  add('title-build',[sh('forth/title.sh')],{deps:['game-build'],timeout:90});
+    add(name,[js('player/test/game.js',10,2,'-',from)],{deps:['game-build'],locks:['game-replay'],slots:2,fullOnly:name==='game-2',metric:gameMetric,timeout:quick?180:240});
+  add('game-areas',[env({AREAS:'all'},js('player/test/game-areas.js',quick?4:22,2,'-',0))],
+    {deps:['game-build'],after:['title-build'],requires:['build/mines.nes','build/areas/game/areas.nes','build/areas/game/area-bank.sym'],locks:['game-replay'],slots:2,metric:gameMetric,timeout:quick?120:480});
+  add('title-build',[sh('forth/title.sh')],
+    {deps:['game-build','gen-areas-build','sound-build',...areaArt],locks:['gen-areas-build'],timeout:120});
   add('title',[js('player/test/title.js',...(quick?['cold']:[]))],{deps:['title-build'],requires:['build/title/title.nes'],metric:m(/(\d+) comparisons/,'comparisons'),timeout:quick?40:300});
   add('between',[js('player/test/between.js',...(quick?['kinds']:[]))],{deps:['title-build'],requires:['build/title/title.nes','build/levels/game/items/item-types.fth'],metric:m(/(\d+) comparisons/,'comparisons'),timeout:quick?40:240});
   add('scores',[js('player/test/scores.js',...(quick?['cold']:[]))],{deps:['title-build'],requires:['build/title/title.nes'],metric:m(/(\d+) comparisons/,'comparisons'),timeout:quick?40:240});
