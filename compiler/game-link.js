@@ -11,55 +11,6 @@ const fs = require('fs'), path = require('path');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
-if (first === '--traps') { // the boulder sets off arrow traps: objects/oArrowTrapTest.gml, collision with oBoulder. Before the creatures' banks are made
-  const at = (n, i = 0) => '$' + (0x7FF4 + n + i).toString(16).toUpperCase();   // BL_STATE in item-altar.fth: x, y, speed x, y; BL_ON is $7FFF
-  fs.writeFileSync(second, swap(fs.readFileSync(second, 'latin1'), 'slots: ldx #63\n', `slots: lda $7FFF
-  beq rest
-  lda ${at(4)}
-  ora ${at(5)}
-  ora ${at(6)}
-  ora ${at(7)}
-  beq rest
-  lda #27
-  sta TBW
-  lda ${at(0)}
-  clc
-  adc #13
-  sta TB
-  lda ${at(1)}
-  adc #0
-  sta TB+1
-  lda ${at(2)}
-  sec
-  sbc #16
-  sta TU
-  lda ${at(3)}
-  sbc #0
-  tay
-  lda TU
-  .rep 4
-  lsr a
-  .end
-  ora MSIXTEEN,y
-  sta TR0
-  lda ${at(2)}
-  clc
-  adc #15
-  sta TU
-  lda ${at(3)}
-  adc #0
-  tay
-  lda TU
-  .rep 4
-  lsr a
-  .end
-  ora MSIXTEEN,y
-  sta TR1
-  jsr TTEST
-rest: ldx #63
-`), 'latin1');
-  return;
-}
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const banks = [['2', 18, [[0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],

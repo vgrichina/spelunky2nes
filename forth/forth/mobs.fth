@@ -2374,11 +2374,58 @@ ok: sta MC0
   rts
 END-CODE
 CODE MCHANGED \ the map is not what it was: note where blocks are, and everyone looks again
-  lda #0
-  sta MUNAL
   ldy MDIRTY
   sty TDIRTY
+  lda #0
   sta MDIRTY
+  cpy #$80             \ only the boulder has moved: the marks stay if all its four blocks are off the grid, as before. They are in the list
+  bne all
+  ldy MUNAL
+  cpy #4
+  bcc all
+  lda H_BLOCKCOUNT
+  sec
+  sbc #4
+  asl a
+  asl a
+  cmp MOFF-4,y
+  bne all
+  tax
+  lda H_BLOCKS+2,x
+  and #15
+  bne off
+  lda H_BLOCKS,x       \ two of them are 12 further left
+  and #15
+  beq all
+  cmp #12
+  beq all
+off: sec                 \ who is within 64 of it across looks again: a dead body at rest may have lain on it
+  lda H_BLOCKS,x
+  sbc #64
+  sta MC0
+  lda H_BLOCKS+1,x
+  sbc #0
+  sta MC1
+  ldy MCOUNT
+  beq none
+near: ldx MORDER-1,y
+  sec
+  lda OXL,x
+  sbc MC0
+  sta MT
+  lda OXH,x
+  sbc MC1
+  bne away
+  lda MT
+  bmi away
+  lda OSTATUS,x
+  ora #2
+  sta OSTATUS,x
+away: dey
+  bne near
+none: rts
+all: lda #0
+  sta MUNAL
   ldy #3               \ 99 bytes
 clear:
   .rep 25

@@ -127,10 +127,10 @@ cell: cpy QTAIL
   sbc IG_Y0
   cmp #13
   bcs all
-  ldx #1
-  cmp #1
-  bcc one
   ldx #0
+  cmp #1
+  bcs one
+  inx
 one: stx IG_R
   jsr spread
   sta IG_COL
@@ -141,10 +141,7 @@ one: stx IG_R
   bcs all
   jsr spread
   sta IG_COL+1
-  ldx #0
-  jsr corner
-  ldx #IG_X1-IG_X0
-  jsr corner
+  jsr corners
   lda IG_ROW
   ora IG_R
   jsr IG_WAKING
@@ -169,10 +166,7 @@ r1: cmp IG_Y1+1
   sta IG_Y1+1
 r2: lda IG_ROW
   bne skip
-  ldx #0
-  jsr corner
-  ldx #IG_X1-IG_X0
-  jsr corner
+  jsr corners
   tya
   pha
   ldx IG_TMP
@@ -211,16 +205,17 @@ spread: asl a
   asl a
   adc #48
   rts
-corner: lda IG_X0,x      \ n: 16 * n - 16
-  asl a
-  sta IG_X0,x
-  lda #0
+corners: ldx #0
+  jsr corner
+  ldx #IG_X1-IG_X0
+corner: lda #0           \ n: 16 * n - 16
   sta IG_X0+1,x
+  lda IG_X0,x
+  asl a
   .rep 3
-  asl IG_X0,x
+  asl a
   rol IG_X0+1,x
   .end
-  lda IG_X0,x
   sec
   sbc #16
   sta IG_X0,x
@@ -263,7 +258,20 @@ moved: lda H_BLOCKS,x
   lda H_BLOCKS+3,x
   sbc #0
   sta IG_X1+1
+  tya                    \ the last four are the boulder, if there is one: 0 and 12 to the right, 0 and 16 down, the upper left one last.
+  clc                    \ They move together: one look for all, 60 wide and 64 high, is the same as four
+  adc BL_ON
+  cmp H_BLOCKCOUNT
+  bcc alone
   tya
+  adc #0
+  cmp H_BLOCKCOUNT
+  bne same
+  lda #60
+  sta IG_COL
+  lda #64
+  sta IG_COL+1
+alone: tya
   pha
   lda #2
   jsr IG_WAKING
@@ -315,13 +323,11 @@ CODE IG_BLOCK_OVER \ X = block * 4 + axis, Y = axis: carry clear if they overlap
   lda IG_Y0+1,y
   sbc H_BLOCKS+1,x
   bne no
-  lda BOXSIZE,y
-  clc
-  adc #14
-  cmp IG_TMP+1           \ carry set: over
-  bcc no
-  clc
-  rts
+  lda IG_TMP+1           \ carry is set
+  sbc BOXSIZE,y
+  bcc over
+  cmp #15
+over: rts
 no: sec
   rts
 END-CODE
@@ -417,7 +423,7 @@ block: lda IG_COL        \ the next line less the first of the block
   ldy IG_ROW
   beq next               \ behind
   sbc #15
-  jmp near
+  bne near             \ always
 touch: lda #0
   beq near
 far: cmp #255
@@ -676,10 +682,9 @@ updown: ldx #2
   sta IG_CONTACT
   tya
   beq other
-  jsr IG_SHIFT
-  jmp other
+  bne shift
 open: sbc #1
-  jsr IG_SHIFT
+shift: jsr IG_SHIFT
 other: lda #1
   sta IG_J
   eor IG_ROW
@@ -793,8 +798,7 @@ CODE IG-LIFT ( -- ) \ oItem.gml: out of it, a pixel a step. Or nothing moves it:
   lda IG_BLOCK_AT+1
   beq within
   jsr IG_INSIDE
-  bne within
-  jmp done
+  beq done
 within: jsr IG_MIDDLE
   beq out
   ldx IG_SLOT

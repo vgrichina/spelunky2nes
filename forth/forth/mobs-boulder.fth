@@ -381,6 +381,14 @@ CODE RKDIV \ RKQ = RKN / A, rounded, half up
 h: lda #0
   sta RKQ
   sta RKQ+1
+  lda RKN+1
+  cmp MT
+  bcs long
+  ldy RKN              \ its high byte is what the first eight turns would leave
+  sty RKN+1
+  ldy #8
+  bne bit1
+long: lda #0
   ldy #16
 bit1: asl RKN
   rol RKN+1
@@ -944,6 +952,105 @@ aside: clc
   sta RKN+1
   rts
 END-CODE
+7ED4 CONSTANT RKVALID  \ DYN_GRID_VALID, DYN_GRID, OFFGRID_COUNT and GRID_EPOCH of the engine. OFFGRID_BITS is MCROOKED
+7EC4 CONSTANT RKBINS
+6906 CONSTANT RKCOUNT
+64A CONSTANT RKEPOCH
+CODE RKGRID \ it has moved, and that is all: what BLOCKS_REBUILD would do. If one of its blocks has come into a new field of 128 x 64: BLOCKS_REBUILD does it.
+  \ A field that it has left stays marked until then: a mark says only that a look at the blocks is needed
+  lda RKVALID
+  beq full
+  lda #4
+  sta RKLEFT
+  lda H_BLOCKCOUNT
+  asl a
+  asl a
+  tax
+part: dex
+  dex
+  dex
+  dex
+  lda H_BLOCKS+3,x
+  asl a
+  asl a
+  sta MT
+  lda H_BLOCKS+2,x
+  rol a
+  rol a
+  rol a
+  and #3
+  ora MT
+  sta MT
+  lda H_BLOCKS,x
+  asl a
+  lda H_BLOCKS+1,x
+  rol a
+  tay
+  lda MBIT,y
+  ldy MT
+  and RKBINS,y
+  beq full
+  txa
+  lsr a
+  lsr a
+  and #7
+  tay
+  lda MBIT,y
+  sta MT
+  txa
+  .rep 5
+  lsr a
+  .end
+  tay
+  lda H_BLOCKS,x
+  ora H_BLOCKS+2,x
+  and #15
+  beq on
+  lda MCROOKED,y
+  and MT
+  bne next
+  inc RKCOUNT
+  bne turn
+on: lda MCROOKED,y
+  and MT
+  beq next
+  dec RKCOUNT
+turn: lda MCROOKED,y
+  eor MT
+  sta MCROOKED,y
+next: dec RKLEFT
+  bne part
+  inc RKEPOCH
+  bne e
+  inc RKEPOCH+1
+e: lda #0               \ BL-MOVE of item-altar.fth: nothing more to do
+  sta BLMOVED
+full: rts
+END-CODE
+CODE RKBYHIM \ carry set: one of its blocks is within 80 of where the hero listed the blocks near him, H_NEARBY of hero.fth, or within 16 of that
+  ldx #0
+axis: sec
+  lda MXL,x
+  sbc H_NEAR_X,x
+  tay
+  lda MXL+1,x
+  sbc H_NEAR_X+1,x
+  beq right
+  cmp #$FF
+  bne far
+  cpy #160
+  bcs in
+far: clc
+  rts
+right: cpy #81
+  bcs far
+in: txa
+  bne near
+  ldx #2
+  bne axis
+near: sec
+  rts
+END-CODE
 CODE BOULDER_MOVE
   lda H_BLOCKCOUNT
   sec
@@ -952,6 +1059,8 @@ CODE BOULDER_MOVE
   lda #0
   sta BLMOVED
   jsr RKEDGES
+  jsr RKBYHIM
+  php
   ldy BLVX
   lda BLVX+1
   jsr pixels
@@ -964,6 +1073,14 @@ CODE BOULDER_MOVE
   jsr RKCRUSH
   lda BLMOVED
   beq kept
+  lda #1               \ the map is not what it was: the hero, the creatures and the traps look again
+  sta MDIRTY
+  sta H_DIRTY
+  sta H_NEAR_DIRTY
+  sta H_COL_DIRTY
+  lda #0
+  sta H_WIN_SAFE
+  sta RKVALID
   jsr RKNEAR
 kept:
   lda RKDX
@@ -1074,15 +1191,25 @@ ends: jsr RKNUDGE
   sta BLY+1
   jsr RKHERO
   jsr RKBODY
+  jsr RKBYHIM
+  lda #0
+  rol a
+  sta RKLEFT
+  pla
+  and #1
+  ora RKLEFT           \ near him, before or now
+  sta RKSTOP
   lda BLMOVED
   beq same
-  lda #1               \ the hero, the creatures and the traps look again
+  jsr RKGRID
+  lda MDIRTY
+  bne more
+  lda #$80             \ only the boulder: MCHANGED in mobs.fth, TCHANGED in mobs-traps.fth
   sta MDIRTY
-  sta H_DIRTY
-  sta H_NEAR_DIRTY
+more: lda RKSTOP
+  beq same
+  sta H_NEAR_DIRTY     \ his window holds cells only
   sta H_COL_DIRTY
-  lda #0
-  sta H_WIN_SAFE
 same: rts
 half: lda BLVX
   clc

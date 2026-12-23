@@ -46,7 +46,6 @@ G=forth/forth
 # the creatures' banks: forth/mobs.sh, with this state of all files and in this folder
 M=$OUT/mobs
 mkdir -p "$M"
-node compiler/game-link.js --traps "$F/mobs-traps.fth"
 sed -e '/^cd /d' -e "s#^OUT=.*#OUT=$M#" -e "s#git show \"HEAD:./forth/forth/#cat \"$F/#" -e "s#\([ \"]\)forth/forth/#\1$F/#g" -e "s#\([ \"]\)forth/vm/#\1$SRC/forth/vm/#g" \
   -e "s#\([ \"]\)compiler/#\1$SRC/compiler/#g" "$SRC/forth/mobs.sh" > "$M/make.sh"
 grep -v '^#' "$M/make.sh" | grep -q 'git \|"HEAD' && { echo "forth/mobs.sh has changed: see its use in forth/game.sh"; exit 1; }

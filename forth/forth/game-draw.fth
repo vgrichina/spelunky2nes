@@ -68,10 +68,22 @@ finish: lda WINDOW_PENDING
   beq done
   jmp WINDOW_FINISH
 done: rts
-slow: jsr PUT_PIECE
+slow: lda SPRX         \ 128 or more outside on any side: no piece is to be seen, as they are within a signed byte
+  cmp #128
+  lda SPRX+1
+  adc #0
+  cmp #2
+  bcs empty
+  lda SPRY
+  cmp #128
+  lda SPRY+1
+  adc #0
+  cmp #2
+  bcs empty
+piece: jsr PUT_PIECE
   bcs finish
   dec PIECES
-  bne slow
+  bne piece
   beq empty
 turned: lda (FRAMEPTR),y
   clc

@@ -405,13 +405,50 @@ item: jsr TITEM
   jmp TTEST
 out: rts
 END-CODE
-CODE TCHANGED \ the map has changed: beams are to be measured again, traps may be gone
+CODE TROCKFAR \ X = trap, only the boulder has moved. Carry set: not near this row, now or a step ago, when it was at most 8 higher or lower
+  lda TROW,x
+  .rep 4
+  lsr a
+  .end
+  sta TC+1
+  lda TROW,x
+  .rep 4
+  asl a
+  .end
+  sta TC
+  sec
+  lda $7FF6
+  sbc TC
+  tay
+  lda $7FF7
+  sbc TC+1
+  beq below
+  cmp #$FF
+  bne far
+  cpy #224             \ its middle is 32 above the row .. 47 below: its blocks count from -23 to 24
+  bcc far
+near: clc
+  rts
+below: cpy #48
+  bcc near
+far: sec
+  rts
+END-CODE
+CODE TCHANGED \ the map has changed: beams are to be measured again, traps may be gone. A = $80: only the boulder has moved
+  sta TU
   ldx TCOUNT
 trap: dex
   bmi pairs
   lda TSTATE,x
   beq trap
   bmi fired
+  lda TU
+  cmp #$80
+  bne again
+  jsr TROCKFAR
+  bcs trap
+again: lda #$FF         \ now sleepers count too
+  sta TALL
   lda #$7F
   sta TSTATE,x
 fired: ldy TROW,x
@@ -564,11 +601,9 @@ CODE TRAPS_STEP
   lda MDIRTY
   ora TDIRTY
   beq same
-  lda #0
-  sta TDIRTY
+  ldy #0
+  sty TDIRTY
   jsr TCHANGED
-  lda #$FF             \ now sleepers count too
-  sta TALL
 same: jsr TMARKROWS
   lda TLOADED
   beq nothing
@@ -627,7 +662,50 @@ n1: dec TB
   ora MSIXTEEN,y
   sta TR1
   jsr TTEST
-slots: ldx #63
+slots: lda $7FFF         \ the boulder too, if it moves: objects/oArrowTrapTest.gml, collision with oBoulder. Its place and speed: BL_STATE of item-altar.fth
+  beq rest
+  lda $7FF8
+  ora $7FF9
+  ora $7FFA
+  ora $7FFB
+  beq rest
+  lda #27
+  sta TBW
+  lda $7FF4
+  clc
+  adc #13
+  sta TB
+  lda $7FF5
+  adc #0
+  sta TB+1
+  lda $7FF6
+  sec
+  sbc #16
+  sta TU
+  lda $7FF7
+  sbc #0
+  tay
+  lda TU
+  .rep 4
+  lsr a
+  .end
+  ora MSIXTEEN,y
+  sta TR0
+  lda $7FF6
+  clc
+  adc #15
+  sta TU
+  lda $7FF7
+  adc #0
+  tay
+  lda TU
+  .rep 4
+  lsr a
+  .end
+  ora MSIXTEEN,y
+  sta TR1
+  jsr TTEST
+rest: ldx #63
 two: lda OFL,x
   ora OFL-1,x
   and TALL
