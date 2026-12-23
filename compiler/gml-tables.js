@@ -44,12 +44,12 @@ function roomTables(source, script = 'scrRoomGen') {
   const offset = location(text, split).line;
   for (const [i, line] of text.slice(split).split('\n').entries()) {
     const m = /^\s*(?:else\s+)?if\s*\(tile\s*==\s*"(.)"\s*\)/.exec(line);
-    if (m) marker = /\d/.test(m[1]) ? Number(m[1]) : m[1];      // the jungle also has "V", four rows of vines
+    if (m) marker = /\d/.test(m[1]) ? Number(m[1]) : m[1];      // the jungle also has "V", four rows of vines, the ice "F", three cells wide
     const c = /^\s*case\s+(\d+)\s*:/.exec(line);
     if (!c) continue;
     const rows = [...line.matchAll(/\bstrObs([1234])\s*=\s*"([^"]*)"/g)];
     if (!rows.length) continue;
-    if (marker === null || rows.length !== (marker === 'V' ? 4 : 3) || rows.some((r, j) => Number(r[1]) !== j + 1 || r[2].length !== 5)) {
+    if (marker === null || rows.length !== (marker === 'V' ? 4 : 3) || rows.some((r, j) => Number(r[1]) !== j + 1 || r[2].length !== (marker === 'F' ? 3 : 5))) {
       throw Error(`${script}:${offset + i}: invalid patch`);
     }
     patches.push({ marker, case: Number(c[1]), line: offset + i, value: rows.map(r => r[2]).join('') });
@@ -59,6 +59,7 @@ function roomTables(source, script = 'scrRoomGen') {
 }
 
 // Find the comma separating the two arguments and the matching closing paren.
+// `rand(0-8)` in some destroy events has one argument; GameMaker takes 0 for the other.
 // Nested calls and other expressions remain intact as text.
 function argumentsAt(text, open) {
   let depth = 0, comma = -1;
@@ -72,7 +73,7 @@ function argumentsAt(text, open) {
     if (ch === '(' || ch === '[') depth++;
     else if (ch === ')' || ch === ']') {
       if (--depth === 0) {
-        if (comma < 0) throw Error('rand call without two arguments');
+        if (comma < 0) return { args: [text.slice(open + 1, i).trim(), '0'], end: i + 1 };
         return { args: [text.slice(open + 1, comma).trim(), text.slice(comma + 1, i).trim()], end: i + 1 };
       }
     } else if (ch === ',' && depth === 1) {
@@ -107,9 +108,9 @@ function probabilityDefaults(source) {
 }
 // Levels 5 and later: the templates of each room script, and every rand by place, so that a generator
 // names the line it follows and types no odds: odds[script or object][line] = [[min, max, operator, value], ...].
-const areaRooms = { jungle: 'scrRoomGen2', market: 'scrRoomGenMarket' };
-const areaOdds = ['scrLevelGen', 'scrInitLevel', 'scrEntityGen', 'scrSetupWalls', 'scrRoomGen2', 'scrRoomGenMarket'];
-const areaObjects = ['oLush', 'oTemple', 'oGrave', 'oZombie', 'oFrog', 'oFireFrog', 'oMonkey', 'oPiranha'];
+const areaRooms = { jungle: 'scrRoomGen2', market: 'scrRoomGenMarket', ice: 'scrRoomGen3', yeti: 'scrRoomGenYeti' };
+const areaOdds = ['scrLevelGen', 'scrInitLevel', 'scrEntityGen', 'scrSetupWalls', 'scrRoomGen2', 'scrRoomGenMarket', 'scrRoomGen3', 'scrRoomGenYeti'];
+const areaObjects = ['oLush', 'oTemple', 'oGrave', 'oZombie', 'oFrog', 'oFireFrog', 'oMonkey', 'oPiranha', 'oDark', 'oIce', 'oIceBottom', 'oUFO'];
 function areaTables(dir) {
   const read = name => fs.readFileSync(path.join(dir, `${name}.gml`), 'utf8'), rooms = {}, odds = {};
   for (const [name, script] of Object.entries(areaRooms)) rooms[name] = roomTables(read(script), script);

@@ -47,6 +47,18 @@ const entries = [
   ['graveWet', solid | breakable, 'oGrave'],
   ['spearBottomWet', solid | breakable, 'oSpearTrapBottom'],
   ['spearTopWet', solid | breakable, 'oSpearTrapTop'],
+  // The ice caves. oDark and oAlienShip are `brick`, the walls of the moai `border`.
+  ['ice', solid | breakable, 'oIce'], // slippery; a frozenCaveman in it gets out when it breaks
+  ['thinIce', solid | breakable, 'oThinIce'], // upper half only; melts under the hero
+  ['darkFall', solid | breakable, 'oDarkFall'], // upper half only (0-8); falls 20 steps after he steps on it
+  ['iceBottom', 0, 'oIceBottom'], // icicles, drip every 20-400 steps; gone with the block above
+  ['springTrap', 0, 'oSpringTrap'], // gone with the block below
+  ['barrierEmitter', 0, 'oBarrierEmitter'], // shot or hit by a fast item it breaks, and all `barrier` cells go
+  ['barrier', 0, 'oBarrier'], // hurts by 1 and throws back; stops bullets and items
+  // The middle of the moai, top to bottom. If he dies with the ankh they turn into empty, thinIce, exit.
+  ['moaiInside', solid, 'oMoaiInside'],
+  ['moaiIce', solid, 'oMoaiInside'],
+  ['moaiExit', solid, 'oMoaiInside'],
 ];
 // The ROM of the mines has tables of exactly these: a new entry comes after them, never between them.
 const MINES = 23, sum = JSON.stringify(entries.slice(0, MINES)).split('').reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);

@@ -1,5 +1,5 @@
 'use strict';
-// node reference/gen-stats.js [levels per number = 10000] [processes = 4] [seconds = 170] [--area jungle]
+// node reference/gen-stats.js [levels per number = 10000] [processes = 4] [seconds = 170] [--area jungle or ice]
 // In the jungle every second run takes the door to the black market as soon as a level has it.
 // Whole runs of four levels, each handing its state to the next, as in the game.
 //
@@ -11,6 +11,7 @@
 //    5 columns (a gap of 4) at the same height, 1 more for each 2 blocks of fall;
 //  - hang from a ledge with free air above it, climb up, jump off or drop;
 //  - ladders up and down, jump on and off; webs only slow him;
+//  - below the last row is the abyss of the ice caves: nobody comes back. Slipping on ice is ignored;
 //  - hold on to the side of a tree at any height (characterStepEvent 420-435) and jump on from there;
 //  - in water: swim to any side, jump out at the surface;
 //  - with `push`: walk into a push block if the cell behind it is free. The map stays as it was, so
@@ -40,7 +41,7 @@ function findPath(g, push, flight) {
     const touched = [];
     const go = (j, h, before) => {
       const r = Math.floor(j / cols);
-      if (h > limit + Math.max(0, r - r0 >> 1) || solid(j) || used[j] && used[j] <= h + 1) return;
+      if (r >= rows || h > limit + Math.max(0, r - r0 >> 1) || solid(j) || used[j] && used[j] <= h + 1) return;
       used[j] = h + 1; touched.push(j); air.push(j);
       if (flight) last[j] = before;
     };
@@ -114,7 +115,7 @@ function mostOnRow(list, width) {                                // of things in
   }
   return [most, kindsMost];
 }
-const FIRST = { mines: 1, jungle: 5 };                            // first level of each area
+const FIRST = { mines: 1, jungle: 5, ice: 9 };                            // first level of each area
 function share(first, count, area) {
   const { generate } = require('./gen'), tables = [1, 2, 3, 4].map(() => new Table()), noPath = [[], [], [], []], extra = {};
   const note = k => { extra[k] = (extra[k] ?? 0) + 1; };
@@ -153,11 +154,11 @@ function share(first, count, area) {
       const [a, b] = mostOnRow(real, 16), [c] = mostOnRow(real.filter(t => t.category === 'creature'), 16);
       add('row things', a); add('row kinds of thing', b); add('row creatures', c);
       add('rolls', g.rolls); add('rolls not needed', g.idleRolls);
-      for (const f of ['dark', 'snakePit', 'idol', 'altar', 'damsel', 'giantSpider', 'lockedChest', 'key', ...area === 'jungle' ? ['lake', 'cemetery', 'blackMarket', 'marketEntrance'] : []]) add('has ' + f, +g.flags[f]);
+      for (const f of ['dark', 'snakePit', 'idol', 'altar', 'damsel', 'giantSpider', 'lockedChest', 'key', ...area === 'jungle' ? ['lake', 'cemetery', 'blackMarket', 'marketEntrance'] : [], ...area === 'ice' ? ['moai', 'alienCraft', 'yetiLair'] : []]) add('has ' + f, +g.flags[f]);
       add('has shop', +!!g.flags.shop);
       if (g.flags.shop) note('shop ' + g.flags.shop);
       g.path.flat().forEach(p => note(`room ${p}`));
-      g.outside.forEach(o => { if (o !== 'oBrick' && o !== 'oLush') note('outside ' + o); });
+      g.outside.forEach(o => { if (o !== 'oBrick' && o !== 'oLush' && o !== 'oDark') note('outside ' + o); });
       g.hidden.forEach(h => note('cell shared: ' + h));
       g.missingThings.forEach(h => note('things.js lacks ' + h)); g.missingLooks.forEach(h => note('looks.json lacks ' + h));
     }

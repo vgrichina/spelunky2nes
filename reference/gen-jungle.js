@@ -61,19 +61,8 @@ function jungle(g) {
     flags, entrance, inShop, roomX, roomY, all, W, H } = g;
 
   // ============================================================ create events
-  const block = (name, sprite, first) => b => {                  // oLush and oTemple, event 0_0
-    const { x, y } = b, O = odds(name), n = O.roll(7);
-    if (n < 20) pose(b, sprite + 'Gold');
-    else if (n < 30) pose(b, sprite + 'GoldBig');
-    else if (x > 1 && x < W - 16 && y > 1 && y < H - 16) {
-      if (O.won(first)) create(x + 8, y + 8, 'oSapphireBig');
-      else if (O.won(first + 1)) create(x + 8, y + 8, 'oEmeraldBig');
-      else if (O.won(first + 2)) create(x + 8, y + 8, 'oRubyBig');
-      else if (O.won(first + 3)) g.undergroundItem(x + 8, y + 8);
-    }
-  };
   const created = {
-    oLush: block('oLush', 'sLush', 13), oTemple: block('oTemple', 'sTemple', 14),
+    oLush: g.gemWall('oLush', 'sLush', 13), oTemple: g.gemWall('oTemple', 'sTemple', 14),
     oGrave: b => pose(b, 'sGrave' + (odds('oGrave').roll(5) + 1)),
     oLeaves(b) {
       const right = solidOf(b.x - 16, b.y, 'oTree') || at(b.x - 16, b.y, 'oLeaves');
@@ -142,21 +131,8 @@ function jungle(g) {
     if (set === 'main' && choice.length > 1) str = choice[R.won(130) ? 0 : 1];
     if (set === 'side' && choice.length > 1) str = choice[flags.cemetery ? 0 : 1];
 
-    // Patches. They may cover cells that are still to be looked at.
-    for (let i = 0; i < 80; i++) {
-      const list = patches[str[i]];
-      if (!list) continue;
-      let k;
-      if (str[i] === '8') k = R.roll(S.plinth);
-      else if (str[i] === '5') k = R.won(S.ground) ? R.roll(S.ground, {}, 1) : R.roll(S.ground2);
-      else k = R.roll(str[i] === '6' ? S.air : S.vines);
-      const patch = list[k];
-      for (let row = 0; 5 * row < patch.length; row++) {         // string_delete, then string_insert
-        const j = i + 10 * row;
-        str = str.slice(0, j) + str.slice(j + 5);
-        str = str.slice(0, j) + patch.slice(5 * row, 5 * row + 5) + str.slice(j);
-      }
-    }
+    str = g.fillPatches(str, patches, t => t === '8' ? R.roll(S.plinth) : t === '6' ? R.roll(S.air) :
+      t !== '5' ? R.roll(S.vines) : R.won(S.ground) ? R.roll(S.ground, {}, 1) : R.roll(S.ground2));
 
     const wall = o => { o.shopWall = true; };
     for (let j = 0; j < 8; j++) for (let i = 0; i < 10; i++) {

@@ -1,6 +1,6 @@
 'use strict';
 // node reference/gen-page.js [output = build/gen.html]
-// One file that opens from disk: the generator of gen.js and gen-jungle.js with the original's pictures, any seed.
+// One file that opens from disk: the generator of gen.js, gen-jungle.js and gen-ice.js with the original's pictures, any seed.
 const fs = require('fs'), path = require('path');
 const { loadData } = require('./gen');
 const { image, blit, source, pngData } = require('../compiler/art-images');
@@ -8,17 +8,17 @@ const ROOT = path.join(__dirname, '..'), ORIG = path.join(ROOT, 'build/orig');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
 function build(out) {
-  const code = Object.fromEntries(['compiler/kinds.js', 'compiler/things.js', 'reference/gen.js', 'reference/gen-jungle.js', 'reference/gen-stats.js'].map(f => [f, read(f)]));
+  const code = Object.fromEntries(['compiler/kinds.js', 'compiler/things.js', 'reference/gen.js', 'reference/gen-jungle.js', 'reference/gen-ice.js', 'reference/gen-stats.js'].map(f => [f, read(f)]));
   const looks = JSON.parse(read('build/art/mines/looks.json')), full = loadData(ORIG, looks);
   const { things } = require('../compiler/things'), { kinds } = require('../compiler/kinds');
 
   // Only the objects and pictures that these areas use.
-  const source_ = code['reference/gen.js'] + code['reference/gen-jungle.js'];
+  const source_ = code['reference/gen.js'] + code['reference/gen-jungle.js'] + code['reference/gen-ice.js'];
   const objects = {}, sprites = {}, names = new Set(source_.match(/\bs[A-Z]\w+/g));
   const keep = o => { if (full.objects[o] && !objects[o]) { objects[o] = full.objects[o]; names.add(objects[o][0]); keep(objects[o][1]); } };
   for (const o of [...things, ...kinds].map(t => t.object)) keep(o);
   for (const o of source_.match(/\bo[A-Z]\w+/g)) keep(o);
-  for (const n in full.sprites) if (/^s(Sign|KaliHead|Grave|WaterBottom|TempleUp)/.test(n)) names.add(n);
+  for (const n in full.sprites) if (/^s(Sign|KaliHead|Grave|WaterBottom|TempleUp|Ice|Black)/.test(n)) names.add(n);
   for (const n of names) if (full.sprites[n]) sprites[n] = full.sprites[n];
 
   // One sheet of pictures, packed in rows.
@@ -27,7 +27,7 @@ function build(out) {
     const { ox, oy, n: frames } = src.sprites.get(n);
     if (frames) pictures.push({ n, im: src.sprite(n), ox, oy });
   }
-  for (const n of ['bgCave', 'bgCaveTop', 'bgExtras', 'bgKaliBody', 'bgTiki', 'bgTikiArms', 'bgDiceSign', 'bgWanted', 'bgExtrasLush', 'bgCaveTop2', 'bgCaveTop4', 'bgTrees']) pictures.push({ n, im: src.background(n), ox: 0, oy: 0 });
+  for (const n of ['bgCave', 'bgCaveTop', 'bgExtras', 'bgKaliBody', 'bgTiki', 'bgTikiArms', 'bgDiceSign', 'bgWanted', 'bgExtrasLush', 'bgCaveTop2', 'bgCaveTop4', 'bgTrees', 'bgExtrasIce', 'bgCaveTop3', 'bgAlienShip', 'bgAlienShip2', 'bgAlienShip3']) pictures.push({ n, im: src.background(n), ox: 0, oy: 0 });
   pictures.sort((a, b) => b.im.h - a.im.h);
   const places = {};
   let x = 0, y = 0, line = 0;
@@ -96,7 +96,7 @@ kbd { font: 13px ui-monospace, Menlo, monospace; border: 1px solid var(--edge); 
 <body>
 <header>
 <h1>Caves without end</h1>
-<p>Every seed is a run through the mines and the jungle, dug by the rules of Spelunky Classic. This is the cave viewer of spelunky2nes, an unofficial NES mod.</p>
+<p>Every seed is a run through the mines, the jungle and the ice caves, dug by the rules of Spelunky Classic. This is the cave viewer of spelunky2nes, an unofficial NES mod.</p>
 <p class="notice">Based on Spelunky, Copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. This is a modified version. It is not official, and it is not for sale.</p>
 </header>
 <main>
@@ -133,11 +133,11 @@ function need(name) {
   return loaded[name].exports;
 }
 const generate = need('gen').createGenerator(DATA), { SHOPS, PATROL, ANKH } = need('gen');
-const AREAS = [['Mines', 'Mine'], ['Jungle', 'Jungle']];           // four levels each
+const AREAS = [['Mines', 'Mine'], ['Jungle', 'Jungle'], ['Ice caves', 'Ice cave']];           // four levels each
 const { findPath } = need('gen-stats'), { kinds } = need('kinds'), { things } = need('things');
 const $ = id => document.getElementById(id), sheet = $('sheet');
 const ROOM = ['side room', 'corridor', 'drop', 'landing', 'shop', 'shop', 'special', 'pit', 'pit', 'pit floor'];
-const LAKE = { 7: 'lake bed', 8: 'lake', 9: 'home of Jaws' };
+const LAKE = { 7: 'lake bed', 8: 'lake', 9: 'home of Jaws' }, ICE = { 6: 'moai', 7: 'bow of the ship', 8: 'alien ship', 9: 'bridge of the ship' };
 // level: 0 for all four of the area
 let seed = 1, area = 0, level = 1, shown = [];
 
@@ -152,6 +152,9 @@ function facts(g, l) {
   if (f.cemetery) a.push('graveyard');
   if (f.blackMarket) a.push('black market');
   if (f.marketEntrance) a.push('hidden door to the black market');
+  if (f.moai) a.push('moai');
+  if (f.alienCraft) a.push('alien ship');
+  if (f.yetiLair) a.push('yeti lair');
   if (f.idol) a.push(count(g, o => o.o === 'oCrystalSkull') ? 'crystal skull' : 'gold idol');
   if (f.altar) a.push('altar');
   if (f.giantSpider) a.push('giant spider');
@@ -169,8 +172,9 @@ function draw(canvas, g) {
     c.drawImage(sheet, p[0] + sx, p[1] + sy, w ?? p[2], h ?? p[3], x - p[4], y - p[5], w ?? p[2], h ?? p[3]);
   };
   for (let y = 0; y < g.rows * 16; y += 64) for (let x = 0; x < 672; x += 64) put('bgCave', x, y);
-  const inWall = o => !o.solid && !/^s(Water|Lava)/.test(o.sprite) && g.objects.some(s => s.solid && s.x === (o.x & ~15) && s.y === (o.y & ~15));
-  const all = [...g.tiles, ...g.objects].sort((a, b) => b.depth - a.depth);
+  const inWall = o => !o.solid && !/^s(Water|Lava)/.test(o.sprite) && g.objects.some(s => s.solid && s.x === (o.x & ~15) && s.y <= o.y && s.box[3] >= o.y);
+  if (area === 2) for (let x = 0; x < 672; x += 16) { put('sBlackFadeUp', x, g.rows * 16 - 32); put('sBlack', x, g.rows * 16 - 16); }
+  const depth = o => o.o === 'oMoaiInside' ? 99 : o.depth, all = [...g.tiles, ...g.objects].sort((a, b) => depth(b) - depth(a));
   for (const o of all) o.bg ? put(o.bg, o.x, o.y, o.sx, o.sy, o.w, o.h) : put(o.sprite, o.x, o.y);
   if ($('buried').checked) for (const o of g.objects) if (inWall(o)) {
     c.fillStyle = 'rgba(12,8,6,.72)'; c.fillRect(o.x & ~15, o.y & ~15, 16, 16); put(o.sprite, o.x, o.y);
@@ -182,7 +186,7 @@ function draw(canvas, g) {
       const t = g.path[ry][rx], x = 16 + rx * 160, y = 16 + ry * 128, on = t > 0 && t < 4;
       if (!on) { c.fillStyle = t ? 'rgba(80,60,160,.22)' : 'rgba(10,8,7,.45)'; c.fillRect(x, y, 160, 128); }
       c.strokeStyle = 'rgba(255,255,255,.5)'; c.strokeRect(x + .5, y + .5, 159, 127);
-      let name = g.flags.lake && LAKE[t] || ROOM[t];
+      let name = g.flags.lake && LAKE[t] || area === 2 && ICE[t] || ROOM[t];
       names.push(() => {
       if (rx === g.start.room[0] && ry === 0) name = 'start, ' + name;
       if (rx === g.end.room[0] && ry === g.end.room[1]) name = 'end, ' + name;
@@ -192,7 +196,10 @@ function draw(canvas, g) {
       });
     }
     const at = (rx, ry) => [96 + rx * 160, 80 + ry * 128], way = [at(g.start.room[0], 0)];
-    for (let ry = 0; ry < 3; ry++) { const d = g.path[ry].indexOf(2); way.push(at(d, ry), at(d, ry + 1)); }
+    for (let ry = 0, d; ry < 3; ry++) {                          // moai and alien ship can take a room of the path
+      d = [g.path[ry].indexOf(2), g.path[ry + 1].indexOf(3)].find(v => v >= 0) ?? d ?? g.start.room[0];
+      way.push(at(d, ry), at(d, ry + 1));
+    }
     way.push(at(g.end.room[0], 3));
     line(c, way, '#4cc3f0', 5);
   }

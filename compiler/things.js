@@ -95,6 +95,13 @@ entries.push(
   ['deadFish', 'oDeadFish', 4, 4, 'creature'],
   ['jaws', 'oJaws', 0, 0, 'creature'],
   ['ankh', 'oAnkh', 8, 8, 'item'],
+  // The ice caves. extra of ufo: shiftToggle, 0 or 1; of jetpack: 0 in the alien ship, nothing to pay.
+  ['ufo', 'oUFO', 0, 0, 'creature'],
+  ['yeti', 'oYeti', 0, 0, 'creature'],
+  ['yetiKing', 'oYetiKing', 0, 0, 'creature'], // 32x32
+  ['alienBoss', 'oAlienBoss', 0, 0, 'creature'], // 32x32
+  ['frozenCaveman', 'oFrozenCaveman', 0, 0, 'decoration'], // inside a cell of `ice`
+  ['crown', 'oCrown', 8, 8, 'item'], // inside the moai
 );
 // The ROM of the mines has tables of exactly these: a new entry comes after them, never between them.
 const MINES = 82, sum = JSON.stringify(entries.slice(0, MINES)).split('').reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);

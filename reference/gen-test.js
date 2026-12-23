@@ -1,5 +1,5 @@
 'use strict';
-// node reference/gen-test.js [levels per number] [levels compared with the GML] [--g1] [--area jungle]
+// node reference/gen-test.js [levels per number] [levels compared with the GML] [--g1] [--area jungle or ice]
 // FROM=n in the environment: begin with the n-th seed of each level, so that a long check can be split.
 // --g1: roll as GameMaker 8 does, where `and` and `or` always evaluate both sides.
 // 1. Rules every level keeps. 2. The port against the original's own scripts: a small GML to
@@ -8,8 +8,8 @@
 // about GameMaker listed in gen.js, so this proves the port, not those guesses.
 const fs = require('fs'), path = require('path');
 const G1 = process.argv.includes('--g1'), at = process.argv.indexOf('--area'), AREA = at < 0 ? 'mines' : process.argv[at + 1];
-const LEVEL = { mines: [1, 4], jungle: [5, 8] }[AREA], JUNGLE = AREA === 'jungle';
-if (!LEVEL || JUNGLE && G1) throw Error('unknown area, or --g1 outside the mines');
+const LEVEL = { mines: [1, 4], jungle: [5, 8], ice: [9, 12] }[AREA], MINES = AREA === 'mines', JUNGLE = AREA === 'jungle', ICE = AREA === 'ice';
+if (!LEVEL || !MINES && G1) throw Error('unknown area, or --g1 outside the mines');
 const numbers = process.argv.slice(2).filter((a, i) => a !== '--g1' && (at < 0 || i + 2 < at || i + 2 > at + 1)).map(Number);
 const gen = require('./gen'), { Rolls } = gen, generate = (seed, level, state) => gen.generate(seed, level, state, G1);
 const { KIND, kinds } = require('../compiler/kinds'), { things, byName } = require('../compiler/things');
@@ -34,7 +34,8 @@ function check(name, count, f) {
 const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
 // A run's state differs from level to level: every third seed comes with thieves, darkness had, or both.
 // In the jungle every sixth level is a black market, and in every fifth its door was already made.
-const stateFor = i => JUNGLE ? { ...i % 3 ? {} : { thiefLevel: i % 2 * 2, hadDarkLevel: i % 4 === 0, murderer: i % 5 === 1, isDamsel: i % 7 === 0 },
+// In the ice the moai was already made in three of four levels, else there would be neither ship nor lair.
+const stateFor = i => ICE ? { ...i % 3 ? {} : { thiefLevel: i % 2 * 2, isDamsel: i % 7 === 0, hadDarkLevel: i % 4 === 0 }, ...i % 4 ? { madeMoai: true } : {}, ...i % 9 === 8 ? { madeBlackMarket: true } : {} } : JUNGLE ? { ...i % 3 ? {} : { thiefLevel: i % 2 * 2, hadDarkLevel: i % 4 === 0, murderer: i % 5 === 1, isDamsel: i % 7 === 0 },
   ...i % 6 === 5 ? { genBlackMarket: true, madeMarketEntrance: true } : i % 5 === 4 ? { madeMarketEntrance: true } : {},
   ...i % 30 === 7 ? { genBlackMarket: true, madeMarketEntrance: true, madeBlackMarket: true } : {} } : i % 3 ? {} : { thiefLevel: i % 2 * 2, hadDarkLevel: i % 4 === 0, madeUdjatEye: i % 5 === 0 };
 
@@ -51,13 +52,13 @@ const gaps = new Set();
 check('rules', N, (seed, level, i) => {
   const g = generate(seed, level, stateFor(i)), { cols, rows, kind, look } = g, count = k => kind.reduce((n, v) => n + (v === k), 0);
   g.missingLooks.forEach(x => gaps.add('look ' + x)); g.missingThings.forEach(x => gaps.add('thing ' + x));
-  const height = g.flags.lake ? 42 : 34;
+  const height = ICE ? 38 : g.flags.lake ? 42 : 34;
   if (rows !== height || kind.length !== 42 * height || look.length !== 42 * height) return 'size';
   for (const [k, v] of Object.entries(g.flags)) if (v) seen[k] = (seen[k] ?? 0) + 1;
   if (count(KIND.entrance) !== 1 || count(KIND.exit) !== 1) return 'doors';
   if (kind[g.start.row * cols + g.start.col] !== KIND.entrance || kind[g.end.row * cols + g.end.col] !== KIND.exit) return 'start or end';
   for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
-    if ((c === 0 || c === 41 || r === 0 || r === rows - 1) && kind[r * cols + c] !== KIND.border) return `border ${c},${r}`;
+    if ((c === 0 || c === 41 || r === 0 || r === rows - 1 && !ICE) && kind[r * cols + c] !== KIND.border) return `border ${c},${r}`;
   }
   if (kind.some(k => k >= kinds.length)) return 'kind';
   if (look.some(l => l > maxLook)) return 'look';
@@ -67,13 +68,14 @@ check('rules', N, (seed, level, i) => {
   for (let j = 0; j < t.length - 4; j += 4) {
     if (!t[j] || t[j] >= things.length || t[j + 1] >= cols || t[j + 2] >= rows) return `thing ${t.slice(j, j + 4)}`;
   }
-  if (g.flags.dark && level === 1) return 'dark level 1';
+  if (g.flags.dark && (level === 1 || ICE)) return 'dark level';
+  if (ICE && (level === 12 && !g.state.madeMoai || count(KIND.moaiExit) !== +g.flags.moai)) return 'moai';
   if (g.flags.key && !g.flags.lockedChest) return 'key without chest';
   if (JUNGLE && level === 7 && !g.state.madeMarketEntrance) return 'no way to the black market';
   if (g.state.madeUdjatEye === false && g.flags.key) return 'eye not kept';
   if (t.filter((v, j) => j % 4 === 0 && v === byName.damsel.id).length > 2) return 'damsels';
 });
-if (JUNGLE) console.log('     seen: ' + Object.entries(seen).map(([k, v]) => k + ' ' + v).join(', '));
+if (!MINES) console.log('     seen: ' + Object.entries(seen).map(([k, v]) => k + ' ' + v).join(', '));
 if (gaps.size) console.log('     still missing in shared files, replaced for now: ' + [...gaps].join('; '));
 
 // ---------------------------------------------------------------- the GML itself
@@ -224,7 +226,7 @@ function original(seed, level, state) {
   };
   // oTransition 391-396: the lake is rolled before the level's room is made
   const lake = JUNGLE && !state.genBlackMarket && rolls.rand(1, Number(/global\.probLake = (\d+)/.exec(fs.readFileSync(ORIG + '/scripts/scrClearGlobals.gml', 'utf8'))[1])) === 1;
-  const room = index.rooms.find(r => r.name === (lake ? 'rLevel3' : 'rLevel'));
+  const room = index.rooms.find(r => r.name === (lake ? 'rLevel3' : ICE ? 'rLevel2' : 'rLevel'));
   Object.assign(global, { testRoom: room.name, testHeight: room.h });
   for (const [x, y, o] of room.inst) if (o !== 'oLevel') make(x, y, o);
   const game = all.find(s => s.object === 'oGame');
@@ -235,8 +237,8 @@ function original(seed, level, state) {
   call('scrInitLevel', game);
   return { rolls, tiles, all, global };
 }
-const SIDED = /^o(Zombie|Frog|FireFrog|Monkey|Piranha)$/;       // extra says where it looks
-const drawn = s => !/^o(Rubble\w*|Leaf|Room|Game|Player1)$/.test(s.object);
+const SIDED = /^o(Zombie|Frog|FireFrog|Monkey|Piranha|UFO)$/;   // extra says where it looks, or which way a UFO sways
+const drawn = s => !/^o(Rubble\w*|Leaf|Room|Game|Player1|BlackBG|BlackFadeUp)$/.test(s.object);
 check('port equals the original scripts, run as GML', M, (seed, level, i) => {
   const s = stateFor(i), a = generate(seed, level, s), b = original(seed, level, s);
   if (a.rolls !== b.rolls.count) return `${a.rolls} rolls, GML ${b.rolls.count}`;
@@ -244,13 +246,14 @@ check('port equals the original scripts, run as GML', M, (seed, level, i) => {
   const line = (o, x, y, sprite, hard, shop, side) => `${o} ${x},${y} ${sprite}${hard ? ' invincible' : ''}${shop ? ' shop wall' : ''}${side}`;
   const mine = a.objects.map(o => line(o.o, o.x, o.y, o.sprite, o.invincible, o.shopWall, SIDED.test(o.o) ? ' ' + o.extra : ''));
   const theirs = b.all.filter(s => !s.dead && drawn(s)).map(o => line(o.object, o.x, o.y, o.sprite_index, o.invincible, o.shopWall,
-    o.object === 'oPiranha' ? ' ' + (o.dir === 180 ? 1 : 0) : SIDED.test(o.object) ? ' ' + o.facing : ''));
+    o.object === 'oPiranha' ? ' ' + (o.dir === 180 ? 1 : 0) : o.object === 'oUFO' ? ' ' + o.shiftToggle : SIDED.test(o.object) ? ' ' + o.facing : ''));
   const d = mine.findIndex((v, j) => v !== theirs[j]);
   if (d >= 0 || mine.length !== theirs.length) return `object ${d}: ${mine[d]}, GML ${theirs[d]}`;
   const tiles = a.tiles.map(t => [t.bg, t.sx, t.sy, t.w, t.h, t.x, t.y, t.depth].join());
   if (tiles.join('|') !== b.tiles.join('|')) return 'tiles';
-  for (const k of ['madeUdjatEye', 'hadDarkLevel', ...JUNGLE ? ['madeMarketEntrance', 'madeBlackMarket'] : []]) if (!!a.state[k] !== !!b.global[k]) return k;
+  for (const k of ['madeUdjatEye', 'hadDarkLevel', ...JUNGLE ? ['madeMarketEntrance', 'madeBlackMarket'] : [], ...ICE ? ['madeMoai'] : []]) if (!!a.state[k] !== !!b.global[k]) return k;
   if (a.flags.dark !== b.global.darkLevel || a.flags.snakePit !== b.global.snakePit) return 'flags';
   if (JUNGLE && (a.flags.lake !== b.global.lake || a.flags.cemetery !== b.global.cemetary || a.flags.blackMarket !== b.global.blackMarket)) return 'flags of the jungle';
+  if (ICE && (a.flags.alienCraft !== b.global.alienCraft || a.flags.yetiLair !== b.global.yetiLair)) return 'flags of the ice';
 });
 process.exitCode = failed ? 1 : 0;
