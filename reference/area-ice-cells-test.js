@@ -5,8 +5,8 @@
 'use strict';
 const {createPair,rng}=require('./area-kit'),Z=require('./area-ice'),{KIND}=require('../compiler/kinds'),F=v=>Math.round(v*256);
 const [,,only='',count='40',first='1']=process.argv;
-const key={'#':'brick',B:'border',i:'ice',I:'iceMan',t:'thinIce',d:'darkFall',J:'spring'};
-const OWN={thinIce:'oThinIce',darkFall:'oDarkFall',spring:'oSpringTrap'};
+const key={'#':'brick',B:'border',i:'ice',I:'ice',t:'thinIce',d:'darkFall',J:'springTrap'};
+const OWN={thinIce:'oThinIce',darkFall:'oDarkFall',springTrap:'oSpringTrap'};
 function level(seed){
     const roll=rng(seed*37+5,3),R=20,C=26,g=Array.from({length:R},(_,r)=>Array.from({length:C},(_,c)=>r===0||c===0||r===R-1||c===C-1?'B':'.'));
     for(let c=1;c<C-1;c++)for(let r=15;r<R-1;r++)g[r][c]=roll(4)?'#':'i';
@@ -25,17 +25,17 @@ function run(name,o={}){
         // The cells that do something are live over there.
         for(const c of g.R.cells){const i=(c.y>>4)*cols+(c.x>>4),k=Object.keys(OWN).find(k=>KIND[k]===w.kind[i]);
             if(k){c.gone=true;g.put(OWN[k],c.x,c.y,{});}
-            if(w.kind[i]===KIND.iceMan){g.put('oFrozenCaveman',c.x,c.y);c.noEnd=false;c.cleanDeath=0;}}
+            if(rows[c.y>>4][c.x>>4]==='I'){w.frozen.push(w.spawn('frozenCaveman',c.x,c.y,{static:true,category:'decoration'}));g.put('oFrozenCaveman',c.x,c.y);c.noEnd=false;c.cleanDeath=0;}}
         g.R.cells=g.R.cells.filter(c=>!c.gone);g.refresh();
         const lines=g.lines('oPlayer1',1838,1883);
-        const cells=[];w.kind.forEach((k,i)=>{if([KIND.thinIce,KIND.darkFall,KIND.spring].includes(k))cells.push(i);});
+        const cells=[];w.kind.forEach((k,i)=>{if([KIND.thinIce,KIND.darkFall,KIND.springTrap].includes(k))cells.push(i);});
         Object.assign(w.hero,{x:200,y:100});let left=0,vx=0,vy=0;
         const things=o.things?.(p,roll,rows)||[];
         for(let t=0;t<(o.time||400);t++){
             const h=w.hero;
             if(left--<=0){
                 left=5+roll(60);const i=cells[roll(cells.length)],x=(i%cols)*16,y=((i/cols)|0)*16;
-                h.x=x+roll(24)-4;h.y=y+(w.kind[i]===KIND.spring?8:-8)-(roll(3)?0:roll(6));vx=roll(3)?0:roll(3)-1;vy=roll(5)?0:roll(3);h.state=[10,11,12,13,15,16][roll(6)];
+                h.x=x+roll(24)-4;h.y=y+(w.kind[i]===KIND.springTrap?8:-8)-(roll(3)?0:roll(6));vx=roll(3)?0:roll(3)-1;vy=roll(5)?0:roll(3);h.state=[10,11,12,13,15,16][roll(6)];
                 if(roll(6)===0){h.y=y+18+roll(12);vy=0;}                 // under a platform that comes down
                 p.view(Math.max(0,Math.min(96,h.x-160)),Math.max(0,Math.min(80,h.y-120)));
             }
@@ -54,7 +54,7 @@ function run(name,o={}){
             eq('platforms',falls.sort().join(' '),list(theirs('oDarkFall'),q=>q.x+','+q.y+':'+(q.yAcc?'falls '+F(q.yVel+q.yAcc):q.timeFall)));
             eq('springs',list(w.springs,q=>at(q.i)+':'+q.counter),list(theirs('oSpringTrap'),q=>q.x+','+q.y+':'+q.counter));
             eq('ice blocks',list(w.objects.filter(q=>q.type==='iceBlock'),q=>q.x+','+q.y+':'+q.vy),list(theirs('oIceBlock'),q=>q.x+','+q.y+':'+F(q.yVel)));
-            eq('walls',w.kind.reduce((a,k)=>a+(k===KIND.ice||k===KIND.iceMan||k===KIND.brick||k===KIND.border),0),g.R.cells.filter(c=>c.object==='oIce'||c.object==='oBrick').length);
+            eq('walls',w.kind.reduce((a,k)=>a+(k===KIND.ice||k===KIND.brick||k===KIND.border),0),g.R.cells.filter(c=>c.object==='oIce'||c.object==='oBrick').length);
             o.after?.(p,eq);
             if(bad){failed++;console.log(`FAIL ${name} seed ${s} step ${t}: ${bad.slice(0,6).join('; ')}`);if(process.env.SHOW)console.log(JSON.stringify({x:h.x,y:h.y,y0,state:h.state,vx,vy,view:[w.viewX,w.viewY]}),JSON.stringify(w.objects.map(q=>[q.type,q.x,q.y,q.vx,q.vy])),'\n'+rows.join('\n'));break seeds;}
         }
@@ -68,9 +68,9 @@ const where=(p,q,x,y,vx=0,vy=0)=>{const t=p.pairs.find(e=>e[0]===q)?.[1];if(!t||
 const speeds=(e,t)=>[['vx',e.vx,F(t.xVel)],['vy',e.vy,F(t.yVel)],...(e.category==='creature'?[['life',e.hp,t.hp]]:[])].filter(()=>e.type!=='barrierEmitter'&&e.type!=='laser'&&e.type!=='psychicWave');
 run('cells');
 // Walls are blown up at random: frozen cavemen come free, ice becomes blocks, springs lose their floor.
-const blast=(p,roll)=>{if(roll(12))return;const i=roll(p.w.kind.length),c=i%p.w.cols,r=(i/p.w.cols)|0,k=p.w.kind[i];if(![KIND.ice,KIND.iceMan,KIND.brick].includes(k))return;
+const blast=(p,roll)=>{if(roll(12))return;const i=roll(p.w.kind.length),c=i%p.w.cols,r=(i/p.w.cols)|0,k=p.w.kind[i];if(![KIND.ice,KIND.brick].includes(k))return;
     const x=c*16,y=r*16,cell=p.o.R.cells.find(q=>q.x===x&&q.y===y);cell.gone=true;p.o.R.cells=p.o.R.cells.filter(q=>!q.gone);p.o.refresh();p.w.setKind(c,r,KIND.empty);
-    if(k===KIND.iceMan)count_('thawed');
+    if(p.w.frozen.some(q=>q.x===x&&q.y===y))count_('thawed');
     if(k!==KIND.brick&&roll(2)){const b=p.w.spawn('iceBlock',x,y);p.w.map.blocks.push(b);const q=p.o.put('oIceBlock',x,y);p.pairs.push([b,q]);count_('ice blocks');}};
 run('cells blown up',{each:(p,_,roll)=>blast(p,roll),after:(p,eq)=>{for(const q of p.w.objects)if(q.type==='caveman'&&!q.seen){q.seen=true;const t=p.o.every('oCaveman').find(i=>i.x===q.x&&i.y===q.y);eq('frozen caveman',[q.status,q.counter,q.invincible].join(),t?[t.status,t.counter,t.invincible].join():'none');q.still=true;}}});
 const onSprings=(p,things,roll)=>{for(const q of things)if(roll(20)===0&&p.w.springs.length){const s=p.w.springs[roll(p.w.springs.length)],x=(s.i%p.w.cols)*16,y=((s.i/p.w.cols)|0)*16,enemy=q.type==='caveman'||q.type==='yeti';
@@ -87,7 +87,7 @@ run('ray',shots('laser'));
 run('wave',{...shots('psychicWave'),oracle:{whole:true}});
 // The barrier, its emitter above, things and bullets thrown at it.
 run('barrier',{live:['oBarrier'],compare:speeds,things:p=>{
-    const x=(8+(p.w.seed%6))*16,y=5*16;for(let i=0;i<5;i++){const c=x>>4,r=(y>>4)+i-1,k=i?KIND.empty:KIND.brick,j=r*p.w.cols+c;if(p.w.kind[j]===k)continue;p.w.setKind(c,r,k);for(const q of [...p.o.R.cells,...p.o.R.list])if(q.x===x&&q.y===r*16&&q!==p.o.hero)q.gone=true;p.o.R.cells=p.o.R.cells.filter(q=>!q.gone);if(!i)p.o.cell('oBrick',x,r*16);}
+    const x=(8+(p.w.seed%6))*16,y=5*16;for(let i=0;i<5;i++){const c=x>>4,r=(y>>4)+i-1,k=i?KIND.empty:KIND.brick,j=r*p.w.cols+c;if(p.w.kind[j]===k)continue;p.w.setKind(c,r,k);for(const q of [...p.o.R.cells,...p.o.R.list])if(q.x===x&&q.y===r*16&&q!==p.o.hero)q.gone=true;p.o.R.cells=p.o.R.cells.filter(q=>!q.gone);if(!i)p.o.cell("oBrick",x,r*16);for(const q of p.w.frozen)if(q.x===x&&q.y===r*16)p.w.remove(q);}
     Z.setUp(p.w);p.o.refresh();const e=p.w.spawn('barrierEmitter',x,y);p.pairs.push([e,p.o.put('oBarrierEmitter',x,y)]);p.at=[x,y];
     return [thing(p,'rock',40,40),thing(p,'rock',60,40),thing(p,'damsel',80,40),thing(p,'bomb',100,40)];
 },each:(p,things,roll)=>{

@@ -457,7 +457,7 @@ END-CODE
         IG_ATTACK 1+ C@ DUP 1 AND NEGATE IG_ATTACK 1+ C! ARMS_BLADE ARMS_BLOWS IG_ATTACK 1+ C! THEN THEN
       ARMS_BLADE ARMS_BLOWS
     THEN THEN ;
-CODE ARMS-ANGER ( say -- ) \ SHOP-ANGER in item-shop.fth
+CODE ARMS-ANGER ( say|who -- ) \ SHOP-ANGER in item-shop.fth
   lda #$9A
   ldy #$D2
   jmp IG_FAR
@@ -502,22 +502,182 @@ END-CODE
   IG_BOW 1+ C@ DUP IF
     1- DUP IG_BOW 1+ C!
     DUP 0= IF IT_BOMB HX HY 0 0 IG-TRY-NEW DUP -1 = IF DROP ELSE 1 SWAP OTIMERL + C! THEN THEN
-    DUP 81 < IF ARMS-SHOP? IF 12 ARMS-ANGER THEN THEN
+    DUP 81 < IF ARMS-SHOP? IF -244 ARMS-ANGER THEN THEN
   THEN DROP
   IG_PAD @ 64 AND 0= IF BOW_FIRE EXIT THEN
   IG_STRENGTH @ 3072 < IF 51 IG_STRENGTH +! 0 IG_BOW 1+ C! THEN ;
 : ARMS-SHOTGUN? IG_TYPE @ IT_SHOTGUN = ;
+HEX
+CODE ARMS-SHOOT ( n -- ) \ n bullets, or a web ball, out of the weapon IG_TYPE. All rolls first, for none of them hangs on what is made; the speeds wait on the return stack
+  lda 0,x
+  sta MI_PLACE
+  inx
+  inx
+  stx MI_FROM+1
+  tsx
+  stx MI_BY
+roll: jsr r16         \ 6 + roll(3): the thirds begin at $5556 and $AAAB
+  ldy #6
+  cmp #$55
+  bcc third
+  bne second
+  ldx IG_R
+  cpx #$56
+  bcc third
+second: iny
+  cmp #$AA
+  bcc third
+  bne last
+  ldx IG_R
+  cpx #$AB
+  bcc third
+last: iny
+third: sty IG_TMP
+  lda H_FACE+1
+  bmi left
+  ldy H_VX
+  lda H_VX+1
+  jmp add
+left: sec
+  lda #0
+  sbc H_VX
+  tay
+  lda #0
+  sbc H_VX+1
+add: clc
+  adc IG_TMP
+  bmi least
+  cmp #6
+  bcs faced
+least: lda #6          \ 6 pixels a step at least
+  ldy #0
+faced: bit H_FACE+1
+  bpl push
+  sta IG_TMP
+  sty IG_TMP+1
+  sec
+  lda #0
+  sbc IG_TMP+1
+  tay
+  lda #0
+  sbc IG_TMP
+push: pha
+  tya
+  pha
+  lda IG_TYPE
+  cmp #IT_SHOTGUN
+  bne flat
+  jsr r16
+  sta IG_TMP
+  jsr r16
+  sta IG_TMP+1
+  sec
+  lda IG_TMP
+  sbc IG_TMP+1
+  tay
+  lda #0
+  sbc #0
+  pha
+  tya
+  pha
+  jmp rolled
+flat: lda #0
+  pha
+  pha
+rolled: dec MI_PLACE
+  bne roll
+  ldy #$E6             \ a bullet begins 8 before him, 9 to the left; a web ball 12
+  ldx #8
+  lda H_FACE+1
+  bpl right
+  inx
+right: lda IG_TYPE
+  cmp #IT_WEBCANNON
+  bne gun
+  dey
+  ldx #12
+gun: sty MI_FROM
+  txa
+  ldy H_FACE+1
+  bpl ahead
+  eor #$FF
+  clc
+  adc #1
+ahead: ldy #0
+  cmp #$80
+  bcc plus
+  dey
+  clc
+plus: adc H_X
+  sta $7210
+  tya
+  adc H_X+1
+  sta $7211
+  sec
+  lda H_Y
+  sbc #2
+  sta $7212
+  lda H_Y+1
+  sbc #0
+  sta $7213
+  ldx MI_FROM+1
+  jsr MI_AWAY
+  lda MI_BY
+make: sta MI_PLACE
+  lda MI_FROM
+  jsr CREATURE_MAKE
+  cpx #$FF
+  beq full
+  ldy MI_PLACE
+  lda $0100,y
+  sta OVXH,x
+  lda $00FF,y
+  sta OVXL,x
+  lda $00FE,y
+  sta OVYH,x
+  lda $00FD,y
+  sta OVYL,x
+  tya
+  sec
+  sbc #4
+  tsx
+  stx MI_PLACE
+  cmp MI_PLACE
+  bne make
+full: ldx MI_BY
+  txs
+  jmp MI_BACK
+r16: lda IG_RANDOM+1    \ IG_RANDOM_NEXT of bank 18: IG_R and A = the low and high byte
+  lsr a
+  lda IG_RANDOM
+  ror a
+  eor IG_RANDOM+1
+  sta IG_RANDOM+1
+  ror a
+  eor IG_RANDOM
+  sta IG_RANDOM
+  eor IG_RANDOM+1
+  sta IG_RANDOM+1
+  clc
+  lda IG_RANDOM+2
+  adc #$87
+  sta IG_RANDOM+2
+  lda IG_RANDOM+3
+  adc #$64
+  sta IG_RANDOM+3
+  clc
+  lda IG_RANDOM
+  adc IG_RANDOM+2
+  sta IG_R
+  lda IG_RANDOM+1
+  adc IG_RANDOM+3
+  rts
+END-CODE
+DECIMAL
 : ARMS-GUN ( type -- ) \ scrUseItem.gml
   IG_COOL C@ IF DROP EXIT THEN
   IG_TYPE !
-  ARMS-SHOTGUN? IF 6 ELSE 1 THEN IG_I !
-  BEGIN
-    IG_TYPE @ IT_WEBCANNON = IF 229 12 ELSE 230 H_FACE @ 0< IF 9 ELSE 8 THEN THEN ARMS-AT
-    HY 2 -
-    3 IG-ROLL 6 + ARMS-HI H_VX @ ARMS-FACED + 1536 MAX ARMS-FACED
-    0 ARMS-SHOTGUN? IF 256 IG-ROLL + 256 IG-ROLL - THEN
-    MOBS-ITEM-SPAWN DROP
-    IG_I @ 1- DUP IG_I ! 0= UNTIL
+  ARMS-SHOTGUN? IF 6 ELSE 1 THEN ARMS-SHOOT
   20 -256 ARMS-SHOTGUN? IF DROP DROP 40 -768 THEN
   H_STATE @ DUP H_HANGING = SWAP H_CLIMB = OR IF DROP ELSE -256 H_VY +! ARMS-FACED H_VX +! THEN
   IG_COOL C! ;

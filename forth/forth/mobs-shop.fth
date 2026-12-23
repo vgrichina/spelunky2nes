@@ -50,10 +50,26 @@ CODE MHALT \ leaves A = 0
   rts
 END-CODE
 
+\ --- the shopkeepers ---
+CODE MKNUM \ Y = number of the shopkeeper in slot X, A = his bit
+  lda OEXTRA,x
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  and #3
+  tay
+  lda bits,y
+  rts
+bits: .byte 1 2 4 8
+END-CODE
 \ --- the shopkeeper's end ---
 CODE MDISARM \ the shotgun falls out of his hands
-  lda MKGUN
+  jsr MKNUM
+  and MKGUN
   beq none
+  eor MKGUN
+  sta MKGUN
   jsr MROLL3
   clc
   adc #4
@@ -67,8 +83,6 @@ right: sta MSGX
   clc
   adc #4
   sta MSGY
-  lda #0
-  sta MKGUN
   jsr MEIGHT
   lda #MT_SHOTGUN
   jsr MLOOT
@@ -110,46 +124,191 @@ n: ldx MOWN
 END-CODE
 
 \ --- theft and damage: he is angry ---
-CODE MVOIDS \ nothing in the level is for sale any more
-  lda #1
+CODE MKRAGES \ A = his bit: he has been angry now, and nothing in the level is for sale any more
+  ora MKANGRY
   sta MKANGRY
+  lda #1
   sta MVOID
   lda #0
   sta MFORSALE
   sta MCOST
   rts
 END-CODE
-CODE MANGER \ X stays
-  lda MKANGRY
-  bne out
-  lda MKSTYLE          \ the level has none
-  beq out
+\ scrShopkeeperAnger.gml: the nearest shopkeeper, by the line between the origins, and also if he lies dead: then nobody minds.
+\ One whom the engine has not made yet counts too, where the level puts him; he will be angry when he is made.
+CODE MANGER \ Y = slot of what makes him angry, FF: the hero, FE: each of them for himself. X stays. MP0-5, MGO, MOLD, MOWN too
   stx MSX
-  ldy #0
-find: cpy MCOUNT       \ not made yet: he will be angry when he is
-  bcs set
+  sty MR
+  lda #$FF             \ the shortest so far, its high byte, and whose
+  sta MCOL
+  sta MQX
+  tya
+  tax
+  ldy #3
+hero: lda H_X,y
+  sta MC0,y
+  dey
+  bpl hero
+  cpx #$FE
+  bcs from
+  ldy #MC0-MAX
+  jsr place
+from: ldy MCOUNT
+made: dey
+  bmi unmade
   ldx MORDER,y
   lda OTYPE,x
   cmp #MT_SHOPKEEPER
-  beq him
-  iny
-  bne find
-him: lda OHP,x
-  beq dead
-  bmi dead
+  bne made
+  sty MI
+  ldy #0
+  jsr place
+  jsr one
+  ldy MI
+  bpl made
+unmade: ldy #3
+u: sty MI
+  tya
+  ora #$40
+  tax                  \ more than 63: not made, and his number
+  tya
+  jsr MKNUM+7
+  bit MKMADE
+  bne u1
+  and MKALL
+  beq u1
+  lda MKTURN,y         \ his column
+  jsr cells
+  sta MAX
+  sty MAY
+  ldy MI
+  lda MKFIRE,y         \ and row
+  jsr cells
+  sta MSGX
+  sty MSGY
+  jsr one
+u1: ldy MI
+  dey
+  bpl u
+  ldx MQX
+  bmi back             \ all did it for themselves, or there is none
+  jsr rage
+back: ldx MSX
+  rts
+place: lda OXL,x       \ to MAX, MAY and MSGX, MSGY, or the same from MC0
+  sta MAX,y
+  lda OXH,x
+  sta MAX+1,y
+  lda OYL,x
+  sta MAX+2,y
+  lda OYH,x
+  sta MAX+3,y
+  rts
+cells: ldy #0          \ A, Y = 16 * A
+  sty MT
+  .rep 4
+  asl a
+  rol MT
+  .end
+  ldy MT
+  rts
+one: lda MR            \ X = who
+  cmp #$FE
+  beq rage
+  stx MJ
+  lda #0
+  sta MD
+  sta MT
+  sta MT2
+  ldx #2
+  jsr axis
+  ldx #0
+  jsr axis
+  lda MROW             \ as near as another one: the first in the order, as in the reference
+  cmp MD
+  lda MBI
+  sbc MT
+  lda MCOL
+  sbc MT2
+  bcc no
+  lda MD
+  sta MROW
+  lda MT
+  sta MBI
+  lda MT2
+  sta MCOL
+  lda MJ
+  sta MQX
+no: rts
+axis: sec
+  lda MAX,x
+  sbc MC0,x
+  pha
+  lda MAY,x
+  sbc MC1,x
+  tay
+  pla                  \ the square of A, Y, under 768, is added to MD, MT, MT2
+  sta MR+1
+  tya
+  bpl pos
+  lda #0
+  sec
+  sbc MR+1
+  sta MR+1             \ carry set only if it was 0
+  tya
+  eor #$FF
+  adc #0
+pos: tay
+  lda MR+1
+  sta $5205
+  sta $5206
+  ldx #0
+  jsr add
+  tya
+  asl a
+  sta $5206
+  inx
+  jsr add
+  clc
+  lda fours,y
+  adc MT2
+  sta MT2
+  rts
+add: clc
+  lda $5205
+  adc MD,x
+  sta MD,x
+  lda $5206
+  adc MT,x
+  sta MT,x
+  bcc a1
+  inc MT2             \ only of the low bytes: the sum is under 2^20
+a1: rts
+fours: .byte 0 1 4
+rage: cpx #64
+  bcc live
+  txa
+  jsr MKNUM+7
+  bne his
+live: lda OHP,x
+  beq no
+  bmi no
+  jsr MKNUM
+his: bit MKANGRY
+  bne no
+  cpx #64
+  bcs wanted
+  pha
   lda #2
   sta MSTAT,x
-set: ldx MSX
-  lda #2
-  ldy MTHIEF
-  beq two
-  lda #3
-two: clc
-  adc MTHIEF
+  pla
+wanted: pha
+  lda MTHIEF
+  cmp #1
+  adc #2
   sta MTHIEF
-  jmp MVOIDS
-dead: ldx MSX
-out: rts
+  pla
+  jmp MKRAGES
 END-CODE
 
 \ --- finding ---
@@ -413,6 +572,8 @@ cuts: lda MHITD
 dwhip: jsr dup
 sold: lda MFORSALE
   beq kout
+  txa
+  tay
   jmp MANGER
 dup: lda #$FE
   sta OVYH,x
@@ -429,10 +590,11 @@ h2: jmp hurts
 keeper: lda MP3
   cmp #3
   bcs kblow
-  lda MHITS
+  jsr MKNUM
+  lda MHITS,y
   bne kout
   lda #10
-  sta MHITS
+  sta MHITS,y
   ldy #1               \ away from x < his x
   lda MT
   ora MT2
@@ -883,8 +1045,9 @@ g: sty MSGY
 full: ldx MOWN
   dec MOLD
   bne shot
+  jsr MKNUM
   lda #30
-  sta MKFIRE
+  sta MKFIRE,y
   dec OVYH,x
   ldy OFACE,x
   lda OVXH,x
@@ -909,9 +1072,12 @@ set: tya
 END-CODE
 CODE MKTURNS \ A = pause: every so often he turns towards the hero, if that one is at his height and not too near
   sta MGO
-  lda MKTURN
+  jsr MKNUM
+  lda MKTURN,y
   beq t
-  dec MKTURN
+  sec
+  sbc #1
+  sta MKTURN,y
 out: rts
 t: lda MDYH
   bne out
@@ -924,8 +1090,9 @@ t: lda MDYH
   lda #17
   jsr MWITHIN
   bcs out
+  jsr MKNUM
   lda MGO
-  sta MKTURN
+  sta MKTURN,y
   jmp MKAIM
 END-CODE
 CODE MKPACES \ stops for 20 + roll(31)
@@ -1026,28 +1193,35 @@ loop: lda OTYPE,x
   lda #$FF
   sta MHOLDS
   sta MHOLDS+1
-mine: inc MKGUN
-  bne out
+mine: ldx MOWN
+  jsr MKNUM
+  ora MKGUN
+  sta MKGUN
+  rts
 next: dex
   bpl loop
 out: ldx MOWN
   rts
 END-CODE
 CODE MATTACKS
-  lda MKANGRY
+  jsr MKNUM
+  bit MKANGRY
   bne angry
-  jsr MVOIDS
+  jsr MKRAGES
 angry: lda #20
   jsr MKTURNS
   jsr MTURN
   lda #0
   ldy #3
   jsr MSPEED
-  lda MKGUN
+  jsr MKNUM
+  bit MKGUN
   beq nogun
-  lda MKFIRE
+  lda MKFIRE,y
   beq ready
-  dec MKFIRE
+  sec
+  sbc #1
+  sta MKFIRE,y
   jmp jumps
 ready: clc             \ -23 .. 39
   lda MDYL
@@ -1207,7 +1381,8 @@ waits: jsr MKAIM
   bne w
   lda MCOST
   bpl a1
-  lda MKSTYLE
+  lda OEXTRA,x
+  and #15
   cmp #6
   beq a1
   lda #5

@@ -1,6 +1,6 @@
 'use strict';
 // Reference generator: the original's scrInitLevel and all it calls, line by line. This file has the
-// mines, levels 1-4, and what all areas share; gen-jungle.js has the rest of levels 5-8, gen-ice.js of 9-12.
+// mines, levels 1-4, and what all areas share; gen-jungle.js has the rest of levels 5-8, gen-ice.js of 9-12, gen-temple.js of 13-15, gen-olmec.js has 16.
 // "GML 123" means line 123 of the script or event named above the code.
 //
 // From Spelunky, Copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. This is a modified version:
@@ -28,16 +28,19 @@
 //  G10 bgCave starts at the room's corner (0,0).
 // LEFT OUT: the 3 bits of rubble that each replaced oBlock throws at the start of a level (rolled,
 // not returned), and the messages of shops.
-const { KIND } = require('../compiler/kinds');
+const { KIND, kindLiquid } = require('../compiler/kinds');
 const { THING, things } = require('../compiler/things');
 
 // The other areas. Read only when asked for: a page with the mines alone goes without them.
-const jungle = () => require('./gen-jungle'), ice = () => require('./gen-ice');
+const jungle = () => require('./gen-jungle'), ice = () => require('./gen-ice'), temple = () => require('./gen-temple'), olmec = () => require('./gen-olmec');
 const AREAS = [null, { name: 'jungle', code: jungle, self: 'oLush', sprite: 'sLush', extras: [232, 'bgExtrasLush'] },
-  { name: 'ice', code: ice, self: 'oDark', sprite: 'sDark', extras: [234, 'bgExtrasIce'] }];
+  { name: 'ice', code: ice, self: 'oDark', sprite: 'sDark', extras: [234, 'bgExtrasIce'] },
+  { name: 'temple', code: temple, self: 'oTemple', sprite: 'sTemple', extras: [236, 'bgExtrasTemple'], wall: 'bgTemple' },
+  { name: 'olmec', code: olmec, self: 'oTemple', sprite: 'sTemple', extras: null, wall: 'bgTemple' }];
+const areaOf = level => level === 16 ? 4 : level - 1 >> 2;     // 0 mines, 1 jungle, 2 ice, 3 temple, 4 Olmec
 
 const COLS = 42, W = COLS * 16;                // every room is 672 wide
-const MINE_ROWS = 34, LAKE_ROWS = 42, ICE_ROWS = 38;   // rLevel is 544 high, rLevel3 672, rLevel2 608
+const MINE_ROWS = 34, LAKE_ROWS = 42, ICE_ROWS = 38, OLMEC_ROWS = 55;   // rLevel is 544 high, rLevel3 672, rLevel2 608, rOlmec 880
 const GW = COLS + 1;                           // the border loop also fills column 42, outside the room
 const SHOPS = ['none', 'General', 'Bomb', 'Weapon', 'Rare', 'Clothing', 'Craps', 'Kissing'];
 const PATROL = 8;                              // extra of a shopkeeper who guards the exit
@@ -73,8 +76,9 @@ function loadData(orig, looks) {
     sprites[s.name] = [l - s.ox, top - s.oy, r - s.ox, b - s.oy];   // box around the origin
   }
   const a = areaTables(path.join(orig, 'scripts')), areas = {};
-  const branches = { ...jungle().branches, ...ice().branches };
+  const branches = { ...jungle().branches, ...ice().branches, ...temple().branches, ...olmec().branches };
   for (const [name, table] of Object.entries(a.rooms)) {
+    if (!branches[name]) continue;                                          // an area whose generator is still to come
     const area = areas[name] = { rooms: {}, patches: {} };
     for (const [key, branch] of Object.entries(branches[name])) {
       const set = area.rooms[key] = [];
@@ -83,7 +87,8 @@ function loadData(orig, looks) {
     }
     for (const p of table.patches) (area.patches[p.marker] ??= [])[p.case] = p.value;
   }
-  return { rooms, patches, probs, objects, sprites, looks, areas, odds: a.odds, marketChance: a.marketChance, market: a.market };
+  return { rooms, patches, probs, objects, sprites, looks, areas, odds: a.odds, marketChance: a.marketChance, goldChance: a.goldChance, market: a.market,
+    olmecRoom: JSON.parse(fs.readFileSync(path.join(orig, 'index.json'))).rooms.find(r => r.name === 'rOlmec').inst.map(i => i.slice(0, 3)).filter(i => !/^o(Game|Level|FinalBoss|Player1)$/.test(i[2])) };
 }
 // The looks of an area, as long as the art has no table of its own: numbers in the order of the names.
 function plainLooks(orig, { LOOK_PICTURES, LOOK_SPRITES }) {
@@ -126,16 +131,19 @@ const SOLID_KIND = { oBrick: 'brick', oBlock: 'block', oPushBlock: 'pushBlock',
   oSacAltarLeft: 'sacAltarLeft', oSacAltarRight: 'sacAltarRight', oSolid: 'shopSolid',
   oBrickSmooth: 'shopSmooth', oSign: 'sign', oTree: 'tree', oGrave: 'grave', oTrapBlock: 'trapBlock',
   oSpearTrapBottom: 'spearBottom', oSpearTrapTop: 'spearTop', oSpearTrapLit: 'spearTop',
-  oIce: 'ice', oThinIce: 'thinIce', oDarkFall: 'darkFall', oAlienShip: 'brick', oMoai: 'border', oMoai2: 'border', oMoai3: 'border' };
+  oIce: 'ice', oThinIce: 'thinIce', oDarkFall: 'darkFall', oAlienShip: 'brick', oMoai: 'border', oMoai2: 'border', oMoai3: 'border',
+  oCeilingTrap: 'ceilingTrap', oDoor: 'stoneDoor', oSmashTrap: 'smashTrap', oSmashTrapLit: 'smashTrap', oLavaSolid: 'solidLava' };
 const CELL_KIND = { oLadderOrange: 'ladder', oLadderTop: 'ladderTop', oSpikes: 'spikes',
   oEntrance: 'entrance', oExit: 'exit', oWeb: 'web', oVine: 'vine', oLeaves: 'leaves', oTreeBranch: 'treeBranch', oWaterSwim: 'water',
-  oIceBottom: 'iceBottom', oSpringTrap: 'springTrap', oBarrierEmitter: 'barrierEmitter', oBarrier: 'barrier' };
-const SPRITE_KIND = { sWaterTop: 'waterTop', sLeavesRight: 'leavesRight', sLeavesDeadR: 'leavesRight' };
+  oIceBottom: 'iceBottom', oSpringTrap: 'springTrap', oBarrierEmitter: 'barrierEmitter', oBarrier: 'barrier',
+  oLava: 'lava', oGoldDoor: 'goldDoor' };
+const SPRITE_KIND = { sWaterTop: 'waterTop', sLavaTop: 'lavaTop', sLeavesRight: 'leavesRight', sLeavesDeadR: 'leavesRight' };
 // If one cell holds several of them, the first in this list is kept.
-const CELL_ORDER = ['oEntrance', 'oExit', 'oLadderTop', 'oLadderOrange', 'oVine', 'oSpikes', 'oWeb', 'oLeaves', 'oTreeBranch', 'oWaterSwim', 'oSpringTrap', 'oBarrierEmitter', 'oBarrier', 'oIceBottom'];
+const CELL_ORDER = ['oEntrance', 'oExit', 'oLadderTop', 'oLadderOrange', 'oVine', 'oSpikes', 'oWeb', 'oLeaves', 'oTreeBranch', 'oWaterSwim', 'oLava', 'oGoldDoor', 'oSpringTrap', 'oBarrierEmitter', 'oBarrier', 'oIceBottom'];
 // The middle of the moai, 3 cells high, has thin ice and an exit behind it.
 const MOAI = ['moaiInside', 'moaiIce', 'moaiExit'];
 const WALLS = new Set(['oBrick', 'oLush', 'oTemple', 'oDark']);
+const HIDDEN_CELL = things.find(t => t.name === 'hiddenCell').id;
 const thingAt = new Map(things.filter(t => t.object).map(t => [`${t.object},${t.dx},${t.dy}`, t.id]));
 
 function createGenerator(data) {
@@ -146,19 +154,20 @@ function createGenerator(data) {
   }
 
   return function generate(seed, level, stateIn = {}, full = false) {
-    if (!(level >= 1 && level <= 12)) throw Error('only levels 1-12 exist so far');
-    const area = level - 1 >> 2, A = AREAS[area];                // 0 mines, 1 jungle, 2 ice
+    if (!(level >= 1 && level <= 16)) throw Error('no level ' + level);
+    const area = areaOf(level), A = AREAS[area];
     const rolls = new Rolls(seed, level, full);
     const rand = (a, b, used) => rolls.rand(a, b, used);
     const G = { madeUdjatEye: false, hadDarkLevel: false, noDarkLevel: false, madeBlackMarket: false,
       murderer: false, thiefLevel: 0, isDamsel: false, isTunnelMan: false,
-      ...area ? { madeMarketEntrance: false, genBlackMarket: false } : {}, ...area > 1 ? { madeMoai: false } : {}, ...stateIn };
+      ...area ? { madeMarketEntrance: false, genBlackMarket: false } : {}, ...area > 1 ? { madeMoai: false } : {}, ...area > 2 ? { cityOfGold: false } : {}, ...stateIn };
     const game = { damsel: false, idol: false, altar: false, shops: new Set() };   // oGame, new in every level
     const all = [], counts = {}, tiles = [], shops = [];
     // oTransition 391-396: whether a level has a lake is rolled before its room is made. In this port it
     // is the level's first roll.
     const lake = area === 1 && !G.genBlackMarket && rand(1, data.probs.probLake) === 1;
-    const ROWS = area === 2 ? ICE_ROWS : lake ? LAKE_ROWS : MINE_ROWS, H = ROWS * 16, BOTTOM = area === 2 ? 528 : H - 16;
+    const NO_FLOOR = area === 2 || area === 4;                   // its border is left, right and above only
+    const ROWS = area === 4 ? OLMEC_ROWS : area === 2 ? ICE_ROWS : lake ? LAKE_ROWS : MINE_ROWS, H = ROWS * 16, BOTTOM = area === 2 ? 528 : H - 16;
     const DEEP = area === 2 ? 41 * 16 : H;                       // the ice has a row of blocks far below its room
     const SKY = 2;                                               // rows above the room: graves can stand on its upper edge
     const solidGrid = Array.from({ length: GW * (SKY + (DEEP >> 4)) }, () => []);
@@ -187,7 +196,7 @@ function createGenerator(data) {
       if (!obj.solid) index(obj);
       return obj;
     }
-    function create(x, y, o) {
+    function create(x, y, o, quiet) {                            // quiet: without its create event
       const head = data.objects[o];
       if (!head) throw Error('no object ' + o);
       const is = classes[o];
@@ -201,7 +210,7 @@ function createGenerator(data) {
         solidGrid[i].push(obj);
         for (let v = y + 16; v <= obj.box[3]; v += 16) solidGrid[((v >> 4) + SKY) * GW + (x >> 4)].push(obj);   // the moai
       } else index(obj);
-      created[o]?.(obj);
+      if (!quiet) created[o]?.(obj);
       return obj;
     }
     function destroy(obj) {
@@ -230,7 +239,7 @@ function createGenerator(data) {
       oKaliHead(k) { k.extra = rand(1, 3); k.sprite = 'sKaliHead' + k.extra; },
       oScarab(s) { s.extra = rand(10, 30); },
       oDice(d) { d.extra = rand(1, 6); },
-      oEntrance(e) { entrance = e; }, oExit(e) { exit = e; exits.push(e); }, oXMarket(e) { exits.push(e); },
+      oEntrance(e) { entrance ??= e; }, oExit(e) { exit = e; exits.push(e); }, oXMarket(e) { exits.push(e); },
       oGoldIdol(i) { idols.push(i); }, oCrystalSkull(i) { idols.push(i); },
     };
     let destroyed = {};
@@ -239,8 +248,14 @@ function createGenerator(data) {
     const solid = (x, y) => {
       if (!(x >= 0 && y >= -16 * SKY && x < GW * 16 && y < DEEP)) return null;
       const list = solidGrid[((y >> 4) + SKY) * GW + (x >> 4)];
-      for (let i = 0; i < list.length; i++) if (!list[i].dead) return list[i];   // the oldest of them
+      for (let i = 0; i < list.length; i++) if (!list[i].dead && x >= list[i].box[0]) return list[i];   // the oldest; a stone door begins 1 to the right
       return null;
+    };
+    const hitSolid = (x1, y1, x2, y2) => {                       // collision_rectangle with oSolid
+      for (let r = y1 >> 4; r <= y2 >> 4; r++) for (let c = x1 >> 4; c <= x2 >> 4; c++) {
+        if (solidGrid[(r + SKY) * GW + c]?.some(b => !b.dead && x1 <= b.box[2] && b.box[0] <= x2 && y1 <= b.box[3] && b.box[1] <= y2)) return true;
+      }
+      return false;
     };
     const solidOf = (x, y, o) => x >= 0 && y >= -16 * SKY && x < GW * 16 && y < DEEP &&
       solidGrid[((y >> 4) + SKY) * GW + (x >> 4)].find(b => !b.dead && b.o === o) || null;
@@ -307,7 +322,7 @@ function createGenerator(data) {
     // Patches in the template of a room; choose(marker) makes the roll. They may cover cells that are still to be looked at.
     function fillPatches(str, patches, choose) {
       for (let i = 0; i < 80; i++) {
-        const list = patches[str[i]], w = str[i] === 'F' ? 3 : 5;
+        const list = patches[str[i]], w = str[i] === 'F' ? 3 : str[i] === 'r' ? 4 : 5;
         if (!list) continue;
         const patch = list[choose(str[i])];
         for (let row = 0; w * row < patch.length; row++) {       // string_delete, then string_insert
@@ -338,19 +353,21 @@ function createGenerator(data) {
     }
 
     // ============================================================ scrInitLevel, first part
-    if (level <= 1 || level === 5 || level === 9) G.hadDarkLevel = false;                     // GML 35-41
+    if (level <= 1 || level === 5 || level === 9 || level === 13) G.hadDarkLevel = false;                     // GML 35-41
     const path = Array.from({ length: 4 }, () => [0, 0, 0, 0, 0]);   // path[x][y]
     const start = [0, 0], end = [0, 0];
     const flags = { dark: false, snakePit: false, ...area ? { lake, cemetery: false, blackMarket: false, marketEntrance: false } : {},
-      ...area === 2 ? { moai: false, alienCraft: false, yetiLair: false } : {} };
+      ...area === 2 ? { moai: false, alienCraft: false, yetiLair: false } : {},
+      ...area === 3 ? { sacrificePit: false, goldDoor: false, cityOfGold: G.cityOfGold } : {} };
     const SELF = area ? A.self : 'oBrick';
     const special = area ? A.code().create({ data, G, game, rand, odds, create, destroy, pose, solid, solidOf, at, hit, tile, path, start, end, flags,
-      entrance: () => entrance, inShop, roomX, roomY, all, W, H, shops, SHOPS, ANKH, treasureGen, undergroundItem, highEndItem, shopItem, wanted, gemWall, fillPatches, distance, exits, exists }) : null;
+      entrance: () => entrance, inShop, roomX, roomY, all, W, H, shops, SHOPS, ANKH, treasureGen, undergroundItem, highEndItem, shopItem, wanted, gemWall, fillPatches, distance, exits, exists, hitSolid, tiles, created }) : null;
     if (special) { Object.assign(created, special.created); destroyed = special.destroyed; }
-    for (let i = 0; i <= 42; i++) for (let j = 0; j <= (area === 2 ? 38 : BOTTOM >> 4); j++) {   // GML 85-157
-      if (i === 0 || i === 41 || j === 0 || j === BOTTOM >> 4 && area !== 2) {
+    special?.before?.();                                         // what stands in the room file
+    for (let i = 0; i <= 42; i++) for (let j = 0; j <= (area === 2 ? 38 : area === 4 ? 54 : BOTTOM >> 4); j++) {   // GML 85-157
+      if (i === 0 || i === 41 || j === 0 || j === BOTTOM >> 4 && !NO_FLOOR) {
         const b = create(i * 16, j * 16, SELF);
-        b.sprite = area ? A.sprite : 'sBrick';
+        if (!G.cityOfGold) b.sprite = area ? A.sprite : 'sBrick';
         b.invincible = true;
       }
     }
@@ -368,7 +385,11 @@ function createGenerator(data) {
       let x = start[0], y = 0, prevX = x, prevY = 0;
       path[x][y] = 1;
       let n = rand(0, 3);
-      rand(1, data.probs.probSacPit, false);                     // GML 71, temple only
+      if (rand(1, data.probs.probSacPit, area === 3) === 1 && area === 3) {   // GML 71-88: the sacrifice pit
+        while (n === x) n = rand(0, 3);
+        path[n].splice(0, 4, 7, 8, 8, 9);
+        flags.sacrificePit = game.idol = game.damsel = true;
+      }
       while (y < 4) {
         let d = false;
         if (x === 0) n = rand(3, 5);
@@ -396,6 +417,7 @@ function createGenerator(data) {
         if (!d) path[x][y] = 1;
         prevX = x; prevY = y;
       }
+      if (G.cityOfGold) path[rand(0, 3)][2] = 6;                 // GML 136: Lady Xoc
       // Snake pit, GML 158-204
       if (!area) pit: for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) {
         const p = path[i], free = p[j] === 0 && p[j + 1] === 0 && p[j + 2] === 0;
@@ -432,7 +454,8 @@ function createGenerator(data) {
     if (rand(1, data.probs.probCemetary, area === 1) === 1 && area === 1) flags.cemetery = true;
 
     // ============================================================ scrRoomGen, once per oRoom
-    for (let ry = 0; ry < (lake ? 5 : 4); ry++) for (let rx = 0; rx < 4; rx++) (special?.roomGen ?? roomGen)(rx, ry);
+    if (special?.roomsGen) special.roomsGen();
+    else for (let ry = 0; ry < (lake ? 5 : 4); ry++) for (let rx = 0; rx < 4; rx++) (special?.roomGen ?? roomGen)(rx, ry);
 
     function wanted(x, y) {
       if (G.murderer || G.thiefLevel > 0) tile('bgWanted', G.isDamsel ? 32 : G.isTunnelMan ? 64 : 0, 0, 32, 32, x, y, 9004);
@@ -578,7 +601,7 @@ function createGenerator(data) {
     }
 
     // ============================================================ scrInitLevel 194-226
-    const mayDark = !G.hadDarkLevel && !G.noDarkLevel && level !== 1 && area !== 2;
+    const mayDark = !G.hadDarkLevel && !G.noDarkLevel && level !== 1 && area !== 2 && area !== 4;
     let dark = rand(1, data.probs.probDarkLevel, mayDark) === 1 && mayDark;
     if (dark) G.hadDarkLevel = true;
     if (flags.blackMarket) dark = false;
@@ -599,7 +622,7 @@ function createGenerator(data) {
     // ============================================================ scrEntityGen
     let lockedChest = false, key = false, lockedChestChance = 8, giantSpider = false;
     const genGiantSpider = !area && rand(1, 6) === 1;
-    special?.entityGen(dark, genMarketEntrance);
+    special?.entityGen?.(dark, genMarketEntrance, level);
     if (area === 1) flags.marketEntrance = exits.length > 1;
     if (!area) for (const s of all.slice()) if (s.solid) {                  // with oSolid; none is made or lost in here
       const { x, y } = s;
@@ -689,7 +712,7 @@ function createGenerator(data) {
     }
     if (key) G.madeUdjatEye = true;
 
-    for (const b of all.slice()) if (b.o === 'oBlock') {         // with oBlock: arrow traps
+    if (area < 3) for (const b of all.slice()) if (b.o === 'oBlock' && !b.dead) { // with oBlock: arrow traps
       const { x, y } = b;
       if (inShop(x, y)) continue;
       const n = Math.hypot(x - entrance.x, y - entrance.y);
@@ -717,7 +740,7 @@ function createGenerator(data) {
         tile('bgCaveTop', rand(1, 3) < 3 ? 0 : 16, 0, 16, 16, x, y - 16, 3);
       } else if (!down) b.sprite = 'sBrickDown';
     }
-    for (const b of all.slice()) if (b.o === 'oBlock' && !b.dead) {
+    if (area < 3) for (const b of all.slice()) if (b.o === 'oBlock' && !b.dead) {
       const down = brick(b.x, b.y + 16);
       if (rand(1, 4, down) === 1 && down) { b.leaving = true; create(b.x, b.y, 'oPushBlock'); destroy(b); }
     }
@@ -725,12 +748,12 @@ function createGenerator(data) {
     // ============================================================ scrInitLevel 250-303
     for (let i = 0; i < 20; i++) {
       let own = false;
-      if (area) own = odds('scrInitLevel').won(A.extras[0]);
+      if (A?.extras) own = odds('scrInitLevel').won(A.extras[0]);
       else { rand(1, 3, false); rand(1, 3, false); rand(1, 3, false); }   // the other areas' tests
       const f = 32 * rand(0, 1), x = 16 * rand(1, 42);
       tile(own ? A.extras[1] : 'bgExtras', f, 0, 32, 32, x, 16 * rand(1, 33), 10002);
     }
-    if (G.murderer || G.thiefLevel > 0) create(exit.x, exit.y, 'oShopkeeper').extra = PATROL;
+    if (exit && (G.murderer || G.thiefLevel > 0)) create(exit.x, exit.y, 'oShopkeeper').extra = PATROL;
     for (const t of all) if (!t.dead && t.is.has('oTreasure') && solid(t.x, t.y)?.invincible) destroy(t);
     special?.waterTops?.();
 
@@ -738,7 +761,7 @@ function createGenerator(data) {
     const kind = new Uint8Array(COLS * ROWS), look = new Uint8Array(COLS * ROWS);
     const missingLooks = new Set();                              // the art has no look of this name yet
     const lookOf = name => data.looks[name] ?? (missingLooks.add(name), data.looks.sBlock ?? 0);
-    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) look[r * COLS + c] = lookOf(`bgCave_${c & 3}_${r & 3}`);
+    for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) look[r * COLS + c] = lookOf(A?.wall ? `${A.wall}_${c & 1}_${r & 1}` : `bgCave_${c & 3}_${r & 3}`);
     for (const t of tiles.slice().sort((a, b) => b.depth - a.depth)) {   // the nearest wins
       for (let v = 0; v < t.h; v += 16) for (let u = 0; u < t.w; u += 16) {
         const c = t.x + u >> 4, r = t.y + v >> 4;
@@ -750,11 +773,16 @@ function createGenerator(data) {
     const at2 = new Map(), wet = new Set();                      // cell -> what is drawn there; cells with water
     const list = [], outside = [], hidden = [], missingThings = new Set(), objects = all.filter(o => !o.dead);
     const kindOf = o => {
+      if (o.kind) return o.kind;
+      if (o.invincible && o.o === 'oBlock') return 'border';   // under the gold door
       if (WALLS.has(o.o)) return o.invincible ? 'border' : o.shopWall ? 'shopBrick' : 'brick';
       if (o.o === 'oBlock' && o.shopWall) return 'shopBlock';
       return SOLID_KIND[o.o];
     };
     if (area) for (const o of objects) if (o.is.has('oWater')) wet.add((o.y >> 4) * COLS + (o.x >> 4));
+    // What shares a cell with something else goes into the list: things.js, hiddenCell. Not in the mines, and not
+    // what the kind says already: the moai's inside, cells with water behind.
+    const tucked = [], tuck = (i, o, name) => { if (area && at2.get(i).o !== 'oMoaiInside' && o.o !== 'oMoaiInside') tucked.push([i, KIND[name]]); };
     const VOID = area === 2 ? ['sBlackFadeUp', 'sBlack'] : [];   // the last rows of the ice's room, behind all else
     VOID.forEach((name, v) => {
       if (data.looks[name] === undefined) missingLooks.add(name);
@@ -763,18 +791,19 @@ function createGenerator(data) {
     for (const o of objects) {
       const c = o.x >> 4, r = o.y >> 4, i = r * COLS + c;
       if (c >= COLS || c < 0 || r < 0 || r >= ROWS) { outside.push(o.o); continue; }
-      const name = o.solid ? kindOf(o) : SPRITE_KIND[o.sprite] ?? CELL_KIND[o.o];
-      const high = area === 2 && /^o(Moai|Moai3|MoaiInside|Barrier)$/.test(o.o) ? (o.box[3] - o.y >> 4) + 1 : 0;
+      const name = o.solid ? kindOf(o) : o.kind ?? SPRITE_KIND[o.sprite] ?? CELL_KIND[o.o];
+      const high = area > 1 && /^o(Moai|Moai3|MoaiInside|Barrier|Door)$/.test(o.o) ? (o.box[3] - o.y >> 4) + 1 : 0;
       if (high) {                                                // several cells one below the other
         for (let v = 0; v < high; v++) {
           const j = i + v * COLS;
-          if (o.o === 'oBarrier' ? kind[j] : at2.has(j)) { hidden.push(`${o.o} and ${at2.get(j).o}`); if (o.o === 'oBarrier') continue; }
+          if (o.o === 'oBarrier' ? kind[j] : at2.has(j)) { hidden.push(`${o.o} and ${at2.get(j).o}`); if (o.o === 'oBarrier') { tuck(j, o, 'barrier'); continue; } }
           at2.set(j, o);
-          kind[j] = KIND[o.o === 'oMoaiInside' ? MOAI[v] : o.o === 'oBarrier' ? 'barrier' : 'border'];
+          kind[j] = KIND[o.o === 'oMoaiInside' ? MOAI[v] : o.o === 'oBarrier' ? 'barrier' : o.o === 'oDoor' ? v ? 'stoneDoorLow' : 'stoneDoor' : 'border'];
           look[j] = lookOf(`${o.sprite}_0_${v}`);
         }
         continue;
       }
+      if (o.o === 'oTempleFake') { look[i] = lookOf(o.sprite); continue; }   // in front of the stone door
       if (name) {
         const id = KIND[name];
         if (id === undefined) throw Error('no kind ' + name);
@@ -782,12 +811,13 @@ function createGenerator(data) {
           const rank = q => q.solid ? -1 : CELL_ORDER.indexOf(q.o), old = at2.get(i);
           hidden.push(rank(old) <= rank(o) ? `${o.o} under ${old.o}` : `${old.o} under ${o.o}`);
           // Two solids: only a tree in a block (J2). The nearer one is seen.
-          if (area && old.solid && o.solid ? old.depth <= o.depth : rank(old) <= rank(o)) continue;
+          if (area && old.solid && o.solid ? old.depth <= o.depth : rank(old) <= rank(o)) { tuck(i, o, name); continue; }
+          tuck(i, old, Object.keys(KIND)[kind[i]]);
         }
         at2.set(i, o);
         kind[i] = id;
-        look[i] = lookOf(o.sprite);
-        continue;
+        look[i] = lookOf(o.look ?? o.sprite);
+        if (name !== 'smashTrap') continue;                      // at rest a cell, but the list has its direction
       }
       const offset = `${o.o},${o.x & 15},${o.y & 15}`;
       let type = thingAt.get(offset);
@@ -801,18 +831,19 @@ function createGenerator(data) {
     for (const i of wet) {
       const o = at2.get(i), name = Object.keys(KIND)[kind[i]];
       // A web in water is gone after the first step (oWeb, event 4_304).
-      if (o.o === 'oWeb') { const { sprite } = at(o.x, o.y, 'oWater'); kind[i] = KIND[SPRITE_KIND[sprite] ?? 'water']; look[i] = lookOf(sprite); }
+      if (o.o === 'oWeb') { const { sprite } = at(o.x, o.y + 8, 'oWater'); kind[i] = KIND[SPRITE_KIND[sprite] ?? 'water']; look[i] = lookOf(sprite); }
       else if (KIND[name + 'Wet'] !== undefined) kind[i] = KIND[name + 'Wet'];
-      else if (o.o !== 'oWaterSwim') hidden.push(`water lost under ${name}`);
+      else if (!o.is.has('oWater')) hidden.push(`water lost under ${name}`);
     }
+    for (const [i, k] of tucked) if (k !== kind[i] && !(kindLiquid[k] && kindLiquid[kind[i]])) list.push(HIDDEN_CELL, i % COLS, i / COLS | 0, k);
     list.push(0, 0, 0, 0);
 
     const cell = o => ({ col: o.x >> 4, row: o.y >> 4 });
     return {
       cols: COLS, rows: ROWS, kind, look, things: Uint8Array.from(list),
-      start: { ...cell(entrance), room: start }, end: { ...cell(exit), room: end },
+      start: { ...cell(entrance), room: start }, end: { ...cell(exit ?? all.find(o => o.kind === 'lastDoor')), room: end },
       path: (lake ? [0, 1, 2, 3, 4] : [0, 1, 2, 3]).map(y => path.map(col => col[y])),      // path[row][column] of the 4x4 rooms
-      flags: { ...flags, shop: shop ? shops[0] : null, idol: idols.length > 0, altar: game.altar, damsel: exists('oDamsel'),
+      flags: { ...flags, shop: shop ? shops[0] ?? null : null, idol: idols.length > 0, altar: game.altar, damsel: exists('oDamsel'),
         giantSpider, lockedChest, key },
       state: G,
       // For the page and the statistics, not for the NES:
@@ -835,9 +866,9 @@ function generate(seed, level, state, full) {
     const orig = path.join(root, 'build/orig'), mines = loadData(orig, looks);
     standard = AREAS.map(a => createGenerator(a ? { ...mines, looks: areaLooks(root, a.name, a.code()) } : mines));
   }
-  return (standard[level - 1 >> 2] ?? standard[0])(seed, level, state, full);
+  return (standard[areaOf(level)] ?? standard[0])(seed, level, state, full);
 }
-module.exports = { generate, createGenerator, loadData, plainLooks, areaLooks, AREAS, Rolls, SHOPS, PATROL, ANKH };
+module.exports = { generate, createGenerator, loadData, plainLooks, areaLooks, AREAS, areaOf, Rolls, SHOPS, PATROL, ANKH };
 
 if (typeof process !== 'undefined' && require.main === module) {
   const [seed = 1, level = 1] = process.argv.slice(2).map(Number), g = generate(seed >>> 0, level);

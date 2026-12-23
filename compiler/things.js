@@ -102,6 +102,19 @@ entries.push(
   ['alienBoss', 'oAlienBoss', 0, 0, 'creature'], // 32x32
   ['frozenCaveman', 'oFrozenCaveman', 0, 0, 'decoration'], // inside a cell of `ice`
   ['crown', 'oCrown', 8, 8, 'item'], // inside the moai
+  // Levels 5-16: a second kind in a cell, `extra` its number. Both exist in the original; the one in the map is
+  // the one that is seen or solid. If that one goes, this one comes to light.
+  ['hiddenCell', 'oHiddenCell', 0, 0, 'decoration'],
+  // The temple.
+  ['tombLord', 'oTombLord', 0, 0, 'creature'], // 32x32
+  ['hawkman', 'oHawkman', 0, 0, 'creature'],
+  ['smashTrap', 'oSmashTrap', 0, 0, 'creature'], // solid, 16x16; extra: `dir`, 0-3. Its cell has the kind smashTrap while it rests
+  ['smashTrapLit', 'oSmashTrapLit', 0, 0, 'creature'], // the same in dark levels
+  ['goldIdolMiddle', 'oGoldIdol', 8, 12, 'item'], // of the sacrifice pit
+  // Olmec's room.
+  ['olmec', 'oOlmec', 0, 0, 'creature'], // 64x64, solid; extra: `facing`, 0 left, 1 right
+  ['cavemanWorship', 'oCavemanWorship', 8, 0, 'decoration'], // three of them kneel before him
+  ['hawkmanWorship', 'oHawkmanWorship', 8, 0, 'decoration'],
 );
 // The ROM of the mines has tables of exactly these: a new entry comes after them, never between them.
 const MINES = 82, sum = JSON.stringify(entries.slice(0, MINES)).split('').reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);

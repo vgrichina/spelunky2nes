@@ -17,7 +17,7 @@
 //  J3 The chance of the market entrance grows with every candidate from 1 in 160. The blocks of the
 //     border count, and come first: about 90 of them. So it is always in the first rooms.
 //  J4 In the black market the last kind of shop that is still free becomes a general store (133-139).
-//  J5 oTemple calls a block covered if the block BELOW it is a fake one (scrSetupWalls 202): no effect here.
+//  J5 oTemple calls a block covered if the block BELOW it is a fake one (scrSetupWalls 202): only in the temple.
 //  J6 Bones or a pot in the graveyard's idol room: `if (rand(1,2))` is always true, so never a pot.
 //  J7 A spear trap that replaces a block lets the block's own destroy event run: spikes on it vanish,
 //     and by instance_place it can be those of the cell to the right, if they are older. (Never
@@ -81,6 +81,24 @@ function jungle(g) {
     oGrave: () => rubble(3),
     oTreeBranch(b) { if (!/Dead/.test(b.sprite)) rubble(1); },
   };
+
+  // S names the lines of the three rolls in the room script
+  function tree(R, S, x, y) {
+    create(x, y, 'oTree');
+    let ty = y - 16, right = false, left = false;
+    for (let m = 0; m < 5; m++) {
+      if (R.won(S.trunk, { m })) break;
+      if (solid(x, ty - 16) || solid(x - 16, ty - 16) || solid(x + 16, ty - 16)) break;
+      create(x, ty, 'oTree');                                  // J2
+      if (m < 4) {                                             // a branch never above a branch
+        if (R.won(S.right) && !right) { create(x + 16, ty, 'oTreeBranch'); right = true; } else right = false;
+        if (R.won(S.left) && !left) { create(x - 16, ty, 'oTreeBranch'); left = true; } else left = false;
+      }
+      ty -= 16;
+    }
+    create(x - 16, ty + 16, 'oLeaves');
+    create(x + 16, ty + 16, 'oLeaves');
+  }
 
   // ============================================================ scrRoomGen2, scrRoomGenMarket
   function roomGen(rx, ry) {
@@ -182,26 +200,9 @@ function jungle(g) {
           create(x + 16, y - 64, 'oKaliHead');
           break;
         case 'p': R.roll(S.bones); create(x, y, 'oFakeBones'); break;      // J6
-        case 'T': tree(x, y); break;
+        case 'T': tree(R, S, x, y); break;
         default: throw Error(`no rule for "${t}" in ${name}`);
       }
-    }
-
-    function tree(x, y) {
-      create(x, y, 'oTree');
-      let ty = y - 16, right = false, left = false;
-      for (let m = 0; m < 5; m++) {
-        if (R.won(S.trunk, { m })) break;
-        if (solid(x, ty - 16) || solid(x - 16, ty - 16) || solid(x + 16, ty - 16)) break;
-        create(x, ty, 'oTree');                                  // J2
-        if (m < 4) {                                             // a branch never above a branch
-          if (R.won(S.right) && !right) { create(x + 16, ty, 'oTreeBranch'); right = true; } else right = false;
-          if (R.won(S.left) && !left) { create(x - 16, ty, 'oTreeBranch'); left = true; } else left = false;
-        }
-        ty -= 16;
-      }
-      create(x - 16, ty + 16, 'oLeaves');
-      create(x + 16, ty + 16, 'oLeaves');
     }
   }
 
@@ -273,30 +274,42 @@ function jungle(g) {
   }
 
   // ============================================================ scrSetupWalls
+  const lushWall = (S, bottom) => (b, x, y) => {
+    const cover = (n, y) => tile('bgCaveTop2', n, 0, 16, 16, x, y, 3);
+    const up = y === 0 || solidOf(x, y - 16, 'oLush'), down = y >= bottom || solidOf(x, y + 16, 'oLush');
+    if (!up) {
+      pose(b, 'sLushUp');
+      cover(S.won(87) ? 32 : S.won(88) ? 0 : 16, y - 16);
+    }
+    if (!down) {
+      pose(b, up ? 'sLushDown' : 'sLushUp2');
+      if (!solid(x, y + 16)) { if (S.won(100)) cover(48, y + 16); else if (S.won(101)) cover(64, y + 16); }
+    }
+  };
+  // `lines`: the two rolls for the plants on top; null where the original has none
+  const templeWall = (S, bottom, lines = [250, 251], fake = false) => (b, x, y) => {
+    const is = (x, y) => solidOf(x, y, 'oTemple') || at(x, y, 'oTempleFake'), T = G.cityOfGold ? 'sGTemple' : 'sTemple';
+    const up = y === 0 || (fake ? is(x, y - 16) : solidOf(x, y - 16, 'oTemple') || at(x, y + 16, 'oTempleFake'));   // J5
+    const down = y >= bottom || is(x, y + 16), left = is(x - 16, y), right = is(x + 16, y);
+    if (!up) {
+      if (lines) {
+        if (S.won(lines[0])) tile('bgCaveTop4', 0, 0, 16, 16, x, y - 16, 3);
+        else if (S.won(lines[1])) tile('bgCaveTop4', 16, 0, 16, 16, x, y - 16, 3);
+      }
+      const n = !left && !right ? [6, 5] : !left ? [7, 3] : !right ? [8, 4] : [2, ''];
+      pose(b, T + 'Up' + n[down ? 1 : 0]);
+    } else if (!down) pose(b, T + 'Down');
+  };
+  const treeTop = (b, x, y) => { if (!solidOf(x, y - 16, 'oTree')) { pose(b, flags.cemetery ? 'sTreeTopDead' : 'sTreeTop'); b.depth = 1; } };
+  const branchSide = (b, x, y) => {
+    if (at(x, y - 16, 'oLeaves')) destroy(b);
+    if (solidOf(x + 16, y, 'oTree')) pose(b, flags.cemetery ? 'sTreeBranchDeadL' : 'sTreeBranchLeft');
+  };
   function setupWalls(bottom) {
-    const S = odds('scrSetupWalls'), cover = (n, x, y) => tile('bgCaveTop2', n, 0, 16, 16, x, y, 3);
+    const S = odds('scrSetupWalls');
     const each = (o, f) => { for (const b of all.slice()) if (b.o === o && !b.dead) f(b, b.x, b.y); };
-    each('oLush', (b, x, y) => {
-      const up = y === 0 || solidOf(x, y - 16, 'oLush'), down = y >= bottom || solidOf(x, y + 16, 'oLush');
-      if (!up) {
-        pose(b, 'sLushUp');
-        cover(S.won(87) ? 32 : S.won(88) ? 0 : 16, x, y - 16);
-      }
-      if (!down) {
-        pose(b, up ? 'sLushDown' : 'sLushUp2');
-        if (!solid(x, y + 16)) { if (S.won(100)) cover(48, x, y + 16); else if (S.won(101)) cover(64, x, y + 16); }
-      }
-    });
-    each('oTemple', (b, x, y) => {
-      const is = (x, y) => solidOf(x, y, 'oTemple');
-      const up = y === 0 || is(x, y - 16), down = y >= bottom || is(x, y + 16), left = is(x - 16, y), right = is(x + 16, y);
-      if (!up) {
-        if (S.won(250)) tile('bgCaveTop4', 0, 0, 16, 16, x, y - 16, 3);
-        else if (S.won(251)) tile('bgCaveTop4', 16, 0, 16, 16, x, y - 16, 3);
-        const n = !left && !right ? [6, 5] : !left ? [7, 3] : !right ? [8, 4] : [2, ''];
-        pose(b, 'sTempleUp' + n[down ? 1 : 0]);
-      } else if (!down) pose(b, 'sTempleDown');
-    });
+    each('oLush', lushWall(S, bottom));
+    each('oTemple', templeWall(S, bottom));
     const water = (x, y) => at(x, y, 'oWater');
     each('oWaterSwim', (w, x, y) => {
       const upWater = water(x, y - 16), up = solid(x, y - 16), down = solid(x, y + 16) && !water(x, y + 16);
@@ -308,20 +321,17 @@ function jungle(g) {
       if (!at(x + 8, y - 8, 'oLadder')) pose(v, 'sVineSource');
       else if (!at(x + 8, y + 16, 'oLadder')) pose(v, 'sVineBottom');
     });
-    each('oTree', (b, x, y) => { if (!solidOf(x, y - 16, 'oTree')) { pose(b, flags.cemetery ? 'sTreeTopDead' : 'sTreeTop'); b.depth = 1; } });
-    each('oTreeBranch', (b, x, y) => {
-      if (at(x, y - 16, 'oLeaves')) destroy(b);
-      if (solidOf(x + 16, y, 'oTree')) pose(b, flags.cemetery ? 'sTreeBranchDeadL' : 'sTreeBranchLeft');
-    });
+    each('oTree', treeTop);
+    each('oTreeBranch', branchSide);
   }
 
   // scrInitLevel 268-273, scrCheckWaterTop: the surface runs on to both sides, also under rock
   function waterTops() {
     const spread = (w, d) => {
-      for (let o; (o = at(w.x + d, w.y, 'oWater')) && o.sprite !== 'sWaterTop'; w = o) pose(o, 'sWaterTop');
+      for (let o; (o = at(w.x + d, w.y, 'oWater')) && !/Top$/.test(o.sprite); w = o) pose(o, o.o === 'oLava' ? 'sLavaTop' : 'sWaterTop');
     };
-    for (const w of all) if (w.o === 'oWaterSwim' && w.sprite === 'sWaterTop') { spread(w, -16); spread(w, 16); }
+    for (const w of all) if (w.sprite === 'sWaterTop' || w.sprite === 'sLavaTop') { spread(w, -16); spread(w, 16); }
   }
-  return { created, destroyed, roomGen, entityGen, setupWalls, waterTops };
+  return { created, destroyed, roomGen, entityGen, setupWalls, waterTops, tree, lushWall, templeWall, treeTop, branchSide };   // the last five for the temple
 }
 module.exports = { create: jungle, branches, LOOK_PICTURES, LOOK_SPRITES };

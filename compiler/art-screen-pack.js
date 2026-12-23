@@ -9,7 +9,7 @@ const {hud,screens,encodeScreen,fill}=require('./art-screens');
 const {areas}=require('./art-area-config');
 const {page,tag}=require('./art-preview');
 const assert=require('assert/strict');
-const {packFrontSprites,FRONT_SPR}=require('./art-front-sprites');
+const {packFrontSprites,FRONT_SPR,WARM_FRONT_SPR,TUNNEL_FRONT_SPR,WARM_SCREENS,TUNNEL_SCREENS,CHEST_MAP}=require('./art-front-sprites');
 const {packFrontBackgrounds}=require('./art-front-background');
 
 // Render a still from supplied room data, using declared source sprite origins.
@@ -50,7 +50,7 @@ function titleRoom(src,h){
   blit(im,src.sprite('sRopeEnd'),rope.x-4,rope.bottom);
   blit(im,fill(image(256,16)),0,224);
   const notice='UNOFFICIAL NES MOD - NOT FOR SALE';for(const [i,c] of [...notice].entries())h.text(im,c,Math.floor((256-notice.length*7)/2)+i*7,228);
-  const titlePal=[BG[0],BG[1],[15,12,45,61],[15,12,45,55]];
+  const titlePal=[BG[0],BG[1],[15,0x01,0x11,0x3d],[15,12,45,55]];
   const rock={'000000':0,'070c10':0,'0e141b':0,'10171f':0,'131b24':1,'151e28':0,'1b2634':1,'34465b':2,'47617e':3};
   const gold={'272018':0,'493c2f':1,'70674e':2,'ad9b68':3},wall={'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3};
   function style(cell,x,y){
@@ -75,7 +75,7 @@ function buildScreens(root,out){
     write('.chr',encoded.chr);write('.nam',encoded.name);write('.exram',encoded.exram);
     // The sprite palette-zero addresses mirror the universal background.
     // Use the screen's backdrop colour in all eight palette-zero slots.
-    const spritePalettes=FRONT_SPR.map(p=>[palettes[0][0],...p.slice(1)]);
+    const spritePalettes=(TUNNEL_SCREENS.includes(name)?TUNNEL_FRONT_SPR:WARM_SCREENS.includes(name)?WARM_FRONT_SPR:FRONT_SPR).map(p=>[palettes[0][0],...p.slice(1)]);
     write('.pal',Buffer.from([...palettes.flat(),...spritePalettes.flat()]));write('.png',encodePng(encoded.preview));write('-source.png',encodePng(original));
     const compare=image(512,240);blit(compare,original,0,0);blit(compare,encoded.preview,256,0);write('-review.png',encodePng(scale(compare,2)));
     entries.push({name,physicalBase4K:bank,exramBase:bank-128,banks:count,chrHigh:2,tiles:960,sourceImage:name+'-source.png',fields,...(room?{room}:{})});bank+=count;chunks.push(encoded.chr);
@@ -100,7 +100,9 @@ function buildScreens(root,out){
   }
   const ending=panel(src,'rEnd',352,new Set(['oPDummy'])),endingPal=[areas.temple.ramp,BG[1],[15,1,0x2d,0x3d],[15,6,22,39]];
   const wallMap={'000000':0,'070c10':0,'10171f':1,'1b2634':2};
-  add('ending',ending,encodeScreen(ending,cell=>has(cell,['070c10','10171f','1b2634'])>70?{pal:2,map:wallMap}:undefined,endingPal),endingPal);
+  const chestColours=['2c1613','7b5443','b7875c','926f51','e4c072'];
+  const endingStyle=cell=>has(cell,chestColours)>0?{pal:1,map:{...wallMap,...CHEST_MAP,'000000':0,'10171f':0,'1b2634':0}}:has(cell,['070c10','10171f','1b2634'])>70?{pal:2,map:wallMap}:undefined;
+  add('ending',ending,encodeScreen(ending,endingStyle,endingPal),endingPal);
   const end2=crop(src.sprite('sEnd2BG'),32,0,256,240);
   // This opaque still can use dark brown as its shared backdrop colour.
   // The lava cells thus retain two browns, a red and an orange. Crater

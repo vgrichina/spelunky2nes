@@ -3,7 +3,7 @@
 // Creatures of the ice caves beside the original's GML text, step by step. node reference/area-ice-test.js [name part] [seeds] [first seed]
 'use strict';
 const {frame,basics,rng,F}=require('./area-lockstep'),Z=require('./area-ice'),{byId}=require('./area-oracle');
-const key={'#':'brick',B:'border',i:'ice','^':'spikes',t:'thinIce',d:'darkFall',J:'spring',I:'iceMan'};
+const key={'#':'brick',B:'border',i:'ice','^':'spikes',t:'thinIce',d:'darkFall',J:'springTrap'};
 // 26 by 20 cells: hills of dark stone, columns and ledges of ice, spikes.
 function level(seed,{spikes=false,ledges=8,thin=0}={}){
     const roll=rng(seed*31+7,3),R=20,C=26,g=Array.from({length:R},(_,r)=>Array.from({length:C},(_,c)=>r===0||c===0||r===R-1||c===C-1?'B':'.'));
@@ -42,7 +42,7 @@ const loose=(type,object)=>(p,bad)=>{
     const a=p.w.objects.filter(i=>i.type===type&&!i.dead).map(i=>[i.x+i.fx/256,i.y+i.fy/256,type==='psychicWave'?0:i.vy].join()).sort().join(' '),b=p.o.every(object).filter(i=>!i.gone).map(i=>[i.x,i.y,type==='psychicWave'?0:F(i.yVel)].join()).sort().join(' ');
     if(a)T.counts[type]=(T.counts[type]||0)+1;return a===b?bad:[...(bad||[]),`${type}: ours ${a}, original ${b}`];
 };
-const flying=[loose('laser','oLaser'),loose('uFOCrash','oUFOCrash'),loose('psychicWave','oPsychicWave')];
+const flying=[loose('laser','oLaser'),loose('ufoCrash','oUFOCrash'),loose('psychicWave','oPsychicWave')];
 const shot=(live,o)=>({...o,pair:{live},after:(p,e,bad)=>flying.reduce((b,f)=>f(p,b),bad),each:(p,e,roll,t)=>{
     o.each?.(p,e,roll,t);p.lines??=p.o.lines('oPlayer1',1838,1883);
     p.early=()=>{const g=p.o.hero,was=p.w.hero.hp;p.lines(g);if(g.stunned)p.o.wear(g,'sStunL');if(was!==p.o.R.glob.plife)T.counts.struck=(T.counts.struck||0)+1;p.o.refresh();};
@@ -50,7 +50,7 @@ const shot=(live,o)=>({...o,pair:{live},after:(p,e,bad)=>flying.reduce((b,f)=>f(
 // ---- UFO, its wreck, its ray
 const ufo={compare:(e,t)=>[...basics(e,t).filter(r=>r[0]!=='counter'&&r[0]!=='facing'),['side',e.side,t.shiftToggle],['shift',e.shift,t.shift],['picture time',e.anim/2,t.image_index]],make:roll=>{const s=roll(2);return [{extra:s?2:1},{shiftToggle:s}];}};
 const SHOTS=['oLaser','oUFOCrash','oPsychicWave'];
-lockstep('ufo','uFO',shot(SHOTS,ufo));beaten('ufo','uFO',shot(SHOTS,ufo));
+lockstep('ufo','ufo',shot(SHOTS,ufo));beaten('ufo','ufo',shot(SHOTS,ufo));
 // ---- alien, ejected alien, boss
 lockstep('alien','alien',{level:{spikes:true},...run});beaten('alien','alien',run);
 lockstep('ejected','alienEject',{left:4,up:4,pair:{whole:{oAlien:1}},make:roll=>{const d=roll(2);return [{dir:d},{dir:d}];},compare:(e,t)=>[...basics(e,t).slice(0,3),['dir',e.dir,t.dir],['picture',e.pic,['sAlienEject','sAlienDeploy','sAlienParachute'].indexOf(byId[t.sprite_index].name)]]});

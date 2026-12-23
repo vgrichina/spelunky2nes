@@ -3,13 +3,13 @@
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // The banks of the screens around the levels, behind a finished build of the game (forth/game.sh), for forth/title.sh.
 //   title-pack.js link GAME OUT   OUT/title-link.fth: the game's words and places; OUT/title-data.fth, OUT/title-tiles.bin: pictures
-//   title-pack.js join GAME OUT   OUT/data.bin, OUT/chr.bin: the game's, with PRG banks 81-86 (screens), 87 (title.fth) and CHR 152-191
+//   title-pack.js join GAME OUT   OUT/data.bin, OUT/chr.bin: the game's, with PRG banks 80 (between.fth), 81-86 (screens), 87 (title.fth) and CHR 152-191
 'use strict';
 const fs = require('fs'), path = require('path');
-const { image, blit, crop, source } = require('../../compiler/art-images'), { encodeScreen } = require('./front-pack');
+const { image, blit, crop, source } = require('../../compiler/art-images'), between = require('./between-pack'), { encodeScreen } = require('./front-pack');
 const K4 = 4096, K8 = 8192, ART = 'build/art/screens', ORIG = 'build/orig';
 const RECORDS = ['title', 'transition1', 'transition2', 'transition3', 'transition4', 'ending', 'ending2', 'ending3', 'scores', 'gameover', 'notice'];
-const FIRST = 81, CODE = 87, CHR = { extra: 165, sprites: 166, font: 191 };
+const FIRST = 81, CODE = 87, CHR = { extra: 177, sprites: 178, font: 191 };
 const list = () => JSON.parse(fs.readFileSync(path.join(ART, 'screens.json')));
 const art = (name, ext) => fs.readFileSync(path.join(ART, name + ext));
 const hex = n => n.toString(16).toUpperCase();
@@ -85,7 +85,7 @@ function link(game, out) {
   own('X_HERO_INIT', 'HERO-INIT', 27); own('X_H_CLOCK', 'H_CLOCK', 25);
   for (const n of ['REMEMBER', 'NOISE', 'ANIMATE', 'TAKE_PAD']) own('X_' + n, n, 21);
   way('X_HERO_STEP', 'HERO-STEP'); way('X_DRAW_SPRITES', 'DRAW-SPRITES'); way('X_H_PIXELS', 'H_PIXELS');
-  for (const n of ['WITH-BANK', 'EFFECT', 'MUSIC_START', 'MUSIC_STOP', 'WAIT-TICK', 'PADS', 'POOL-INIT', 'SPRITE-WINDOW-ON', 'NMI-HOOK!']) lines.push(`CODE ${n}\n  jmp $${hex(fixed(n))}\nEND-CODE`);
+  for (const n of ['WITH-BANK', 'EFFECT', 'MUSIC_START', 'MUSIC_STOP', 'WAIT-TICK', 'PADS', 'POOL-INIT', 'SPRITE-WINDOW-ON', 'NMI-HOOK!', 'DIGITS']) lines.push(`CODE ${n}\n  jmp $${hex(fixed(n))}\nEND-CODE`);
   const { KIND } = require('../../compiler/kinds').romKinds();
   const sprites = JSON.parse(fs.readFileSync('build/art/mines/sprites.json')), row = a => '  .byte ' + a.join(' ');
   const { patches, tiles, fire } = pictures(), table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => row(a.slice(16 * i, 16 * i + 16))), 'END-CODE'];
@@ -100,7 +100,7 @@ function link(game, out) {
   console.log(`title room: ${tiles.length / 16} tiles for doors, tunnel man and hole, ${fire.length / 16} for flare and sparks`);
 }
 function join(game, out) {
-  const data = Buffer.alloc((CODE - 2) * K8), old = fs.readFileSync(path.join(game, 'data.bin')), code = fs.readFileSync(path.join(out, 'title.bank'));
+  const data = Buffer.alloc((CODE - 2) * K8), old = fs.readFileSync(path.join(game, 'data.bin'));
   if (old.length > (30 - 3) * K8) throw Error('the game reaches bank 30');
   old.copy(data);
   const { entries } = list(), chr = Buffer.alloc(192 * K4), tiles = fs.readFileSync(path.join(game, 'chr.bin'));
@@ -113,17 +113,20 @@ function join(game, out) {
   });
   fs.readFileSync(path.join(out, 'title-tiles.bin')).copy(chr, CHR.extra * K4);
   tiles.copy(chr, CHR.font * K4, 0, K4);                               // the letters of the status bar, for these screens
-  if (code.length > K8 - 3) throw Error('bank 87 is too full');
-  code.copy(data, (CODE - 3) * K8);
-  const main = fs.readFileSync(path.join(out, 'title.sym'), 'latin1').split('\n').find(l => l.slice(5) === 'TITLE-MAIN');
-  const at = parseInt(main, 16);
-  // a call that leaves bank 87 may go only to words named in title-link.fth or to the VM
+  fs.readFileSync(path.join(out, 'between-tiles.bin')).copy(chr, between.CHR * K4);
+  // a call that leaves the bank may go only to words named in title-link.fth or to the VM
   const known = new Set(fs.readFileSync(path.join(out, 'title-link.fth'), 'latin1').match(/jmp \$\w+/g).map(j => parseInt(j.slice(5), 16)));
-  const own = new Set(fs.readFileSync(path.join(out, 'title.sym'), 'latin1').split('\n').map(l => parseInt(l, 16)));
-  for (let i = 0; i < code.length - 2; i++) if (code[i] === 0x20) { const to = code.readUInt16LE(i + 1); if (to >= 0x8000 && to < 0xC000 && own.has(to) && !known.has(to)) console.log(`look at ${hex(0xC000 + i)}: jsr ${hex(to)}`); }
-  data.set([0x4C, at & 255, at >> 8], (CODE - 2) * K8 - 3);
+  for (const [name, bank, main] of [['title', CODE, 'TITLE-MAIN'], ['between', between.BANK, 'BETWEEN-MAIN']]) {
+    const code = fs.readFileSync(path.join(out, name + '.bank')), sym = fs.readFileSync(path.join(out, name + '.sym'), 'latin1').split('\n');
+    if (code.length > K8 - 3) throw Error(`bank ${bank} is too full`);
+    code.copy(data, (bank - 3) * K8);
+    const at = parseInt(sym.find(l => l.slice(5) === main), 16), own = new Set(sym.map(l => parseInt(l, 16)));
+    for (let i = 0; i < code.length - 2; i++) if (code[i] === 0x20) { const to = code.readUInt16LE(i + 1); if (to >= 0x8000 && to < 0xC000 && own.has(to) && !known.has(to)) console.log(`look at ${name} ${hex(0xC000 + i)}: jsr ${hex(to)}`); }
+    data.set([0x4C, at & 255, at >> 8], (bank - 2) * K8 - 3);            // its one door, at DFFD
+    console.log(`bank ${bank}, ${name}: ${code.length} of ${K8} bytes`);
+  }
   fs.writeFileSync(path.join(out, 'data.bin'), data); fs.writeFileSync(path.join(out, 'chr.bin'), chr);
-  console.log(`bank ${CODE}: ${code.length} of ${K8} bytes; ${RECORDS.length} screens in banks ${FIRST}-${FIRST + (RECORDS.length - 1 >> 1)}`);
+  console.log(`${RECORDS.length} screens in banks ${FIRST}-${FIRST + (RECORDS.length - 1 >> 1)}`);
 }
 if (require.main === module) { const [what, game, out] = process.argv.slice(2); ({ link, join })[what](game, out); }
 module.exports = { RECORDS, FIRST, CODE, CHR, record, pictures };

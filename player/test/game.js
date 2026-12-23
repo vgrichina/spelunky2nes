@@ -111,25 +111,8 @@ function drawSprites(p, out) {
     }
   }
 }
-// The count after a level, over the still picture: v = what it has to say
-function drawTally(v, turn, out) {
-  const put = (col, row, b, palette) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const c = b(x, y); out[(row * 8 + y) * 256 + col * 8 + x] = pal[c && palette * 4 + c]; } };
-  const text = (col, row, t) => [...t].forEach((c, i) => put(col + i, row, (x, y) => bits(hud, c.charCodeAt(0) * 16 + y, x), 2));
-  const clock = n => { const s = Math.floor(n * 30 / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-  text(7, 6, `LEVEL ${v.level} COMPLETED!`); text(11, 8, `${clock(v.time)} / ${clock(v.total)}`); text(11, 14, `$${v.gained} / $${v.money}`);
-  const loot = LOOTS.map((n, k) => [names[n], v.loot[k]]).filter(l => l[1]).slice(0, 5), kills = KILLERS.map((n, k) => [n && (!sprites[n].page || GUESTS.includes(n)) && [sprites[n].page, sprites[n].frames[0]], v.kills[k]]).filter(l => l[1]).slice(0, 5);
-  loot.forEach(([look, n], i) => {
-    const e = table[1024 + look];
-    for (let q = 0; q < 4; q++) put(11 + 4 * i + (q & 1), 10 + (q >> 1), (x, y) => bits(chr, (e & 63) * 4096 + table[q * 256 + look] * 16 + y, x), e >> 6);
-    text(13 + 4 * i, 11, '' + n);
-  });
-  if (!loot.length) text(11, 10, 'NONE');
-  if (!kills.length) text(11, 12, 'NONE');
-  const list = kills.map(([frame, n], i) => { text(13 + 4 * i, 13, '' + n); return frame && { page: frame[0], frame: frame[1], flip: false, x: 88 + 32 * i, y: 95 }; }).filter(Boolean);
-  if (turn) list.unshift(list.pop());                                      // five have too many pieces for a line: the last two take turns
-  drawSprites({ x: 0, y: 23, sprites: list }, out);
-  return list.length === 5;
-}
+// The room after a level: player/test/between.js knows it
+const between = () => require('./between'), { LOOT: LOOTED_ALL, KILLS: KILLED_ALL } = require('../../reference/front'), KILLED_AT = require('../../forth/tools/between-pack').KILLED, XKINDS = require('../../forth/tools/between-pack').extra;
 function drawScore(money, out) { // in the middle of line 15
   const t = '$' + money;
   for (let y = 120; y < 136; y++) out.fill(pal[0], y * 256 + 72, y * 256 + 192);   // the art has a 0 there
@@ -370,6 +353,7 @@ function machine() {
     },
     'MAKE-LEVEL'() { s.begin = nes.cycles; stepStart = 0; },
     MORE() { s.made(); },
+    BETWEEN() { s.made(); },
     VIEW() { s.made(); if (LOAD) { nes.prgRam.set([0, 0, ...light, ...burn], LOAD_AT - 0x6000); } },
     'LIGHT-STEP'() {
       const n = s.byte('GIVEN'); result.pieces[n] = (result.pieces[n] ?? 0) + 1;
@@ -602,33 +586,37 @@ function follow(s, seed, level, g, progress) {
 function bag(s) { return { bombs: s.byte('BOMBS'), ropes: s.byte('ROPES'), money: s.byte('MONEY') | s.byte('MONEY', 1) << 8 | s.byte('MONEY', 2) << 16 }; }
 const put3 = (s, n, v) => [v, v >> 8, v >> 16].forEach((b, i) => s.poke(n, b, i));
 // The count after the level that has just ended: with other loot and money that the test puts there, after a look at the true ones
-function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: what is there, and no hurry
-  const { nes } = s, made = s.byte('GAINED') | s.byte('GAINED', 1) << 8 | s.byte('GAINED', 2) << 16;
+function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: what is there
+  const { nes } = s, room = between(), at = n => nes.prgRam[room.at(n) - 0x6000], made = s.byte('GAINED') | s.byte('GAINED', 1) << 8 | s.byte('GAINED', 2) << 16;
   if (play) { assert.equal(made, play.w.money, 'money of the level for the count'); LOOTED.forEach((n, i) => assert.equal(s.byte('LOOT', i), play.w.stats[n] ?? 0, 'count of ' + n)); }
   const v = !rnd ? { level, time, total, loot: LOOTS.map((_, k) => s.byte('LOOT', k)), kills: KILLERS.map((_, k) => s.byte('KILLS', k)), gained: made, money: bag(s).money } : { level, time, total, loot: LOOTS.map(() => rnd(3) ? 0 : 1 + rnd(12)), kills: KILLERS.map((_, k) => s.byte('KILLS', k)), gained: rnd(3) ? rnd(9000) : 0, money: rnd(1000000) };
   if (rnd?.(2)) { v.kills = v.kills.map(() => rnd(2) ? 0 : 1 + rnd(9)); v.kills.forEach((n, i) => s.poke('KILLS', n, i)); }
   if (rnd && !rnd(4)) v.loot.fill(0);
   v.loot.forEach((n, i) => s.poke('LOOT', n, i)); put3(s, 'GAINED', v.gained); put3(s, 'MONEY', v.money);
-  for (let i = 0; i < 200 && !(s.word('LOADMASK') === 30 && s.word('LOADING')); i++) s.frame();
+  const more = XKINDS.map(() => !rnd || rnd(6) ? 0 : 1 + rnd(9)), saved = nes.prgRam[0x11F8], hearts = s.byte('LIFE'); if (rnd) more.forEach((n, i) => { nes.prgRam[0x1E10 + i] = n; });
+  if (play) assert.equal(saved, play.w.rescued, 'damsels saved');
+  for (let i = 0; i < 260 && !(s.word('LOADMASK') === 30 && s.word('LOADING') && nes.ram[0x6CE] === 0xD0 && at('BT_SPRITE') === 0); i++) s.frame();
+  assert.equal(at('BT_SPRITE'), 0, 'he does not walk');
   const hurry = rnd?.(2);
-  let n = 0, last = [], still = 0;
-  for (; still < 90; n++) {                                                // ready when nothing changes for one and a half seconds
-    assert(n < 1500, 'the count does not end');
-    if (hurry && n === 80) nes.pad = 0x10;
-    if (n === 83) nes.pad = 0;
-    s.frame(); const now = Buffer.from(nes.screen); still = last[0]?.equals(now) ? still + 1 : 0; last = [last[1], now];
-    assert(s.word('LOADING'), 'the count ended by itself');
+  let n = 0;
+  const done = () => at('BT_PHASE') === 4 && at('BT_SPRITE') === 3 && [0, 1, 2].every(i => nes.prgRam[room.at('BT_COUNTED') - 0x6000 + i] === (v.gained >> 8 * i & 255)) && at('BT_DAMSEL') !== 2 && !at('BT_HEART');
+  for (; !done(); n++) {
+    assert(n < 3000, 'the count does not end');
+    const talk = at('BT_TALK'); nes.pad = hurry && n === 80 || (talk === 1 || talk === 2) && n % 40 < 4 ? 0x40 : 0;   // the tunnel man gets nothing here
+    s.frame(); assert(s.word('LOADING'), 'the count ended by itself');
   }
-  if (!rnd) assert(n < 370, 'game.lua waits 300 pictures: ' + n);
-  if (hurry) assert(n < 330, 'START does not hurry the count: ' + n);
-  drawScreen('transition', want);
-  if (drawTally(v, false, want)) { // two pictures in turn
-    const other = Buffer.from(want).equals(last[1]) ? 0 : 1;
-    drawScreen('transition', want); drawTally(v, !!other, want); same(nes, 'count after level ' + level); s.frame();
-    drawScreen('transition', want); drawTally(v, !other, want); result.turns++;
-  }
-  same(nes, 'count after level ' + level); result.screens++;
-  nes.pad = [0x80, 0x40, 0x10][rnd?.(3) ?? 0]; s.frame(); s.frame(); nes.pad = 0;
+  nes.pad = 0; for (let i = 0; i < 4; i++) s.frame();
+  if (!rnd) assert(n < 850, 'game.lua waits 900 pictures: ' + n);
+  const names = LOOTED_ALL.map((k, i) => [k, i < 11 ? v.loot[i] : i === 11 ? saved : more[i - 12]]), killed = KILLED_ALL.map(k => [k, KILLED_AT[k] === undefined ? more[XKINDS.indexOf(k)] : v.kills[KILLED_AT[k]]]);
+  const seen = (all, page) => all.filter(l => l[1]).slice(5 * page, 5 * page + 5).flatMap(([kind, k]) => Array(k).fill(0).map(() => ({ kind })));
+  const pages = [nes.prgRam[room.at('BT_PAGE') - 0x6000], nes.prgRam[room.at('BT_PAGE') + 1 - 0x6000]];
+  if (nes.prgRam[room.at('BT_PAGETIME') - 0x6000] > 50) for (let i = 0; i < 24; i++) s.frame();
+  pages.forEach((_, i) => { pages[i] = nes.prgRam[room.at('BT_PAGE') + i - 0x6000]; }); if (pages[0] || pages[1]) result.turns++;
+  const r = { phase: 2, counted: v.gained, money: v.money, walker: null, heart: null, damsel: saved ? { kissed: true } : null, man: at('BT_TALK') < 128 ? { talk: at('BT_TALK') } : null, loot: seen(names, pages[0]), kills: seen(killed, pages[1]) };
+  room.look({ nes, byte: () => 0, frame: () => s.frame() }, r, { level, steps: time, before: total - time });
+  want.set(nes.screen); result.screens++;                                   // equal to the art, texts and sprites: that is what game.lua has to find
+  nes.pad = [0x40, 0x10][rnd?.(2) ?? 1]; for (let i = 0; i < 8 && !at('BT_EVENT'); i++) s.frame(); nes.pad = 0;   // no longer: the level comes at once
+  assert.equal(s.byte('LIFE'), Math.min(99, hearts + (saved ? 1 : 0)), 'the kiss gives a heart');
   return v;
 }
 function untilShown(s) { for (let i = 0; s.word('LOADING') || s.word('WISH'); i++) { assert(i < 400, 'no level appears'); s.frame(); } }
@@ -845,7 +833,7 @@ function job(from, to) {
         for (let k = 0; k < 90 && !s.word('LOADING'); k++) s.frame();
         const hp = h.hp; play.end();
         assert.equal(play.leaving, 32, 'steps through the exit');
-        assert.equal(s.byte('LIFE'), hp, 'hearts in the next level');
+        assert.equal(s.byte('LIFE'), hp - play.w.rescued, 'hearts before the kiss');
         const counted = tally(s, level, rnd, play.time, total += play.time, play), { carried } = play.w;
         if (level === 4) { level = 1; play = enter(s, undefined, 1, undefined, carried); assert.notEqual(play.seed, seed); seed = play.seed; g = play.g; }
         else { level++; g = generate(seed, level, play.w.state); play = enter(s, seed, level, g, carried); }

@@ -32,8 +32,8 @@ const NAMES = { [THING.snake]: 'snake', [THING.bat]: 'bat', [THING.spiderHang]: 
 const PLACED = new Set([THING.snake, THING.bat, THING.spiderHang, THING.caveman, THING.fakeBones, THING.giantSpiderHang, THING.damsel, THING.shopkeeper]);
 const ITEMS = { arrow: bank.MT_ARROW ?? 0xEE, skull: THING.skull, rock: THING.rock, jar: THING.jar,
   emeraldBig: THING.emeraldBig, sapphireBig: THING.sapphireBig, rubyBig: THING.rubyBig, paste: THING.paste, diamond: 0xF2, goldNugget: THING.goldNugget, shotgun: THING.shotgun };
-const HOLDS = 0x71D8, SQUIRT = 0x71F0, RESTX = 0x71F2, HITG = 0x71F4, FORSALE = 0x71F7, RESCUED = 0x71F8, EXITX = 0x71F9, WEBS = 0x71FD,
-  HITD = 0x71F5, HITS = 0x71F6, TURN = 0x7202, FIRE = 0x7203, GUN = 0x7204, ANGRY = 0x7205, THIEF = 0x7207, MURDER = 0x7208, COSTS = 0x7209, PRICES = 0x720A, GIVEN = 0x7210;
+const HOLDS = 0x71D8, SQUIRT = 0x71F0, RESTX = 0x71F2, HITG = 0x7AC2, FORSALE = 0x71F7, RESCUED = 0x71F8, EXITX = 0x71F9, WEBS = 0x71FD,
+  HITD = 0x7AC3, HITS = 0x7AC4, TURN = 0x7AC8, FIRE = 0x7ACC, GUN = 0x7204, ANGRY = 0x7205, THIEF = 0x7207, MURDER = 0x7208, COSTS = 0x7209, PRICES = 0x720A, GIVEN = 0x7210;
 
 // arrowTrap() is inside createWorld() of reference/world.js: taken from its text
 const worldText = fs.readFileSync(path.join(__dirname, '../../reference/world.js'), 'utf8');
@@ -123,14 +123,17 @@ function more(s) {
   if (type === 'caveman') return { sight: read(EXTRA + s) & 7, bounced: !!(read(EXTRA + s) & 128), hp: read(O.OHP + s) << 24 >> 24 };
   if (type === 'sight') return { counter: 0, age: clock - (read(TIMERL + s) | read(EXTRA + s) << 8) & 65535 };
   if (type === 'giantSpider') return { squirt: word(SQUIRT), hit: read(HITG) };
-  if (type === 'shopkeeper') return { bounced: !!(read(EXTRA + s) & 128), turn: read(TURN), firing: read(FIRE), hasGun: !!read(GUN), angered: !!read(ANGRY), hit: read(HITS) };
+  if (type === 'shopkeeper') {
+    const k = read(EXTRA + s) >> 4 & 3;
+    return { bounced: !!(read(EXTRA + s) & 128), style: read(EXTRA + s) & 15, turn: read(TURN + k), firing: read(FIRE + k), hasGun: !!(read(GUN) >> k & 1), angered: !!(read(ANGRY) >> k & 1), hit: read(HITS + k) };
+  }
   if (type === 'bullet') return { age: read(O.MTIME + s), counter: 0, enemyRound: !!(read(EXTRA + s) & 128) };
   if (type === 'damsel') return { hit: read(HITD), forSale: !!read(FORSALE), bounced: !!(read(EXTRA + s) & 128), hp: read(O.OHP + s) << 24 >> 24 };
   if (type === 'ghost') return { rx: read(RESTX), ry: read(RESTX + 1), active: false };   // the reference never says that it is awake
   return {};
 }
 const moreOf = o => o.type === 'giantSpider' ? { squirt: o.squirt, hit: o.hit } : o.type === 'damsel' ? { bounced: o.bounced, hit: o.hit, forSale: !!o.forSale, hp: Math.max(-128, o.hp) } : o.type === 'bullet' ? { age: Math.min(o.age, 128), enemyRound: !!o.enemyRound }
-  : o.type === 'shopkeeper' ? { bounced: o.bounced, turn: o.turn, firing: o.firing, hasGun: o.hasGun, angered: !!o.angered, hit: o.hit, hp: Math.max(-128, o.hp) } : o.type === 'ghost' ? { rx: o.rx, ry: o.ry } : o.type === 'caveman' ? { sight: o.sight || 0, bounced: o.bounced, counter: o.counter & 255, hp: Math.max(-128, o.hp) } : o.type === 'sight' ? { age: o.age } : {};
+  : o.type === 'shopkeeper' ? { bounced: o.bounced, style: o.style, turn: o.turn, firing: o.firing, hasGun: o.hasGun, angered: !!o.angered, hit: o.hit, hp: Math.max(-128, o.hp) } : o.type === 'ghost' ? { rx: o.rx, ry: o.ry } : o.type === 'caveman' ? { sight: o.sight || 0, bounced: o.bounced, counter: o.counter & 255, hp: Math.max(-128, o.hp) } : o.type === 'sight' ? { age: o.age } : {};
 const plain = o => ({ type: o.type, x: o.x, y: o.y, vx: o.vx, vy: o.vy, status: o.status, counter: o.counter, facing: o.facing, hp: Math.max(-128, o.hp), active: o.active || !o.age && (o.type === 'bullet' || o.type === 'webBall'), source: o.source, ...moreOf(o) });
 
 const HERO = { facing: 'H_FACE', x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', state: 'H_STATE', half: 'H_HALF', top: 'H_TOP', time: 'H_TIME', hp: 'H_HP', stunTimer: 'H_STIMER',
@@ -169,9 +172,10 @@ function run(seed) {
     rescueDamsel(o) { o.held = false; o.x = this.exit.x; o.y = this.exit.y; o.vx = o.vy = 0; o.status = 4; o.counter = 16; this.rescued++; note('damsel at the exit'); },
     remove(o) { o.dead = true; if (this.held === o) { this.held = null; note('gone from his hands: ' + o.type); } },
     murderer: false, thiefLevel: 0, inShop: false, sameShop() { return this.inShop; },
-    anger() {   // of reference/world.js, with the one shopkeeper there is
-      const k = objects.find(o => o.type === 'shopkeeper' && !o.dead && !o.deadBody);
-      if (k && !k.angered) { k.status = 2; k.angered = true; this.thiefLevel += this.thiefLevel ? 3 : 2; for (const p of this.objects) { p.cost = 0; p.forSale = false; } note('anger'); }
+    anger(from = h) {   // of reference/world.js: the nearest one, dead or alive
+      const far = o => (o.x - from.x) ** 2 + (o.y - from.y) ** 2, all = objects.filter(o => o.type === 'shopkeeper' && !o.dead), k = all.sort((a, b) => far(a) - far(b))[0];
+      if (k && all.length > 1) note(k.deadBody ? 'anger: the nearest of several is dead' : k.angered ? 'anger: the nearest of several knows' : `anger: ${k === all.toSorted((a, b) => a.id - b.id)[0] ? 'the first' : 'a later one'} of several, ${k.slot === undefined ? 'not made yet' : 'made'}`);
+      if (k && !k.angered && !k.deadBody) { k.status = 2; k.angered = true; this.thiefLevel += this.thiefLevel ? 3 : 2; for (const p of this.objects) { p.cost = 0; p.forSale = false; } note('anger'); }
     },
     spawn(type, px, py, props = {}) {
       if (ITEMS[type]) { const o = { type, x: px, y: py, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, ...props }; items.push(o); forTraps.push(o); note(type + ' made'); return o; }
@@ -195,9 +199,9 @@ function run(seed) {
   if (seed % 2) for (let i = 0; i < data.things.length && data.things[i]; i += 4) if (data.things[i] === THING.snake) {   // every other level gets more of them
     const k = rand(6);
     if (k < 2 && cavemen < 8) { data.things[i] = THING.caveman; cavemen++; } else if (k === 2) data.things[i] = THING.fakeBones;
-    else {   // one giant spider, one damsel and one shopkeeper at most
+    else {   // one giant spider and one damsel at most, and one shopkeeper, or in some levels up to four
       const t = [THING.shopkeeper, THING.giantSpiderHang, THING.damsel][k - 3];
-      if (!data.things.some((v, j) => j % 4 === 0 && v === t)) { data.things[i] = t; data.things[i + 3] = t === THING.damsel ? rand(2) : t === THING.shopkeeper ? rand(9) : 0; }
+      if (data.things.filter((v, j) => j % 4 === 0 && v === t).length < (t === THING.shopkeeper ? 1 + seed % 16 % 5 : 1)) { data.things[i] = t; data.things[i + 3] = t === THING.damsel ? rand(2) : t === THING.shopkeeper ? rand(9) : 0; }
     }
   }
   for (let i = 0; i < data.things.length && data.things[i]; i += 4) if (PLACED.has(data.things[i])) {
@@ -457,7 +461,9 @@ function run(seed) {
       }
       put(at.x, at.y);
     }
-    if (rand(700) === 0) { command(6); world.anger(); }
+    if (rand(objects.filter(o => o.type === 'shopkeeper').length > 1 ? 150 : 700) === 0) {
+      const o = rand(2) && awake.filter(made).length ? awake.filter(made)[0] : h; setWord(sym['MT_SLOT'], o === h ? 255 : o.slot); command(6); world.anger(o); }
+    if (rand(3000) === 0) { setWord(sym['MT_SLOT'], 254); command(6); note('anger: all'); for (const o of objects.filter(o => o.type === 'shopkeeper')) world.anger(o); }
     // --- the same as the items' code asks for it: whip and blast boxes, each creature once; a creature out of a jar ---
     const boxes = (op, marks, b, amount, source, fromX) => {
       [b.x, b.y].forEach((v, i) => setWord(0x608 + 2 * i, v)); [b.w, b.h].forEach((v, i) => setWord(0x60C + 2 * i, v));
@@ -490,7 +496,7 @@ function run(seed) {
         if (n.ram.slice(0, 0x3C).join() !== kept) throw Error('the items\' numbers are lost');
         const o = world.spawn(type, at[0], at[1], { vx: at[2], vy: at[3] }); o.slot = word(sym.MT_SLOT); note('box: ' + type + ' out of a jar'); }
     }
-    const seller = objects.find(o => o.type === 'shopkeeper' && made(o) && o.active);
+    const sellers = objects.filter(o => o.type === 'shopkeeper' && made(o) && o.active), seller = sellers[rand(sellers.length || 1)];
     if (seller && rand(70) === 0) {   // the hero near him, now and then on him
       const hx = seller.x + 8 + rand(rand(2) ? 180 : 40) - (rand(2) ? 90 : 20), hy = seller.y + 8 + rand(24) - 12;
       if (hx > 24 && hx < cols * 16 - 24 && !map.hit(hx - 5, hy - 8, 10, 16)) { h.x = hx; h.y = hy; h.vx = 0; h.vy = rand(1000); h.state = rand(2) ? H.STATE.FALLING : h.state; h.fallTimer = rand(40); h.invincible = rand(3) ? 0 : 10; note('hero put near the shopkeeper'); camera(); }
@@ -510,7 +516,7 @@ function run(seed) {
       const o = { type: 'shotgun', x: seller.x + 8 + rand(50) - 25, y: seller.y + 8 + rand(50) - 25, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, slot: 0 };
       while (o.slot < 64 && read(O.OTYPE + o.slot)) o.slot++;
       if (o.slot < 64 && o.x > 16 && o.y > 16 && o.x < cols * 16 - 16) { for (let i = 0; i < 24; i++) write(O.OTYPE + i * 64 + o.slot, 0); items.push(o); write(O.OTYPE + o.slot, ITEMS[o.type]); write(O.OFL + o.slot, 1); write(WIDTH + o.slot, 8); write(HEIGHT + o.slot, 8);
-        seller.hasGun = false; write(GUN, 0); note('gun put on the ground'); }
+        seller.hasGun = false; write(GUN, read(GUN) & ~(1 << (read(EXTRA + seller.slot) >> 4 & 3))); note('gun put on the ground'); }
     }
     const haunt = objects.find(o => o.type === 'ghost');
     if (haunt && rand(60) === 0) {   // a gem on its way

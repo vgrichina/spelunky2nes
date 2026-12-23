@@ -20,7 +20,6 @@ HEX
 6609 CONSTANT TL_ODD
 660A CONSTANT TL_CANPAUSE
 660B CONSTANT TL_NEEDDARK
-660C CONSTANT TL_LEVEL   \ darkness on the screen, 0 none - 4 black
 660D CONSTANT TL_FADING
 660E CONSTANT TL_FADE    \ tenths
 660F CONSTANT TL_DOOR    \ event of the door that he goes through
@@ -35,22 +34,13 @@ HEX
 661D CONSTANT TL_OPEN    \ doors: bits 0-4 as events 1-5
 661E CONSTANT TL_GREET   \ the greeting is there
 661F CONSTANT TL_SEED
-6621 CONSTANT TL_LAST    \ tick in which the step began
 6622 CONSTANT TL_WANT
 6623 CONSTANT TL_FIMG    \ picture of the flare, 0.8
 6626 CONSTANT TL_WHIP    \ a whip was on its way before this step
 6628 CONSTANT TL_SX      \ 8 sparks: x, y, age + 1 or 0
 6630 CONSTANT TL_SY
 6638 CONSTANT TL_SA
-6640 CONSTANT TL_OAM     \ for the NMI: sprites, colours, line 26
-6641 CONSTANT TL_PALGO
-6642 CONSTANT TL_ROWGO
-6643 CONSTANT TL_X
-6650 CONSTANT TL_PAL     \ as in the picture
-6670 CONSTANT TL_NOW     \ darkened
-6690 CONSTANT TL_ROW     \ line 26: 32 letters, 32 ExRAM bytes
 66D0 CONSTANT TL_BRICKS  \ the same without the greeting
-6710 CONSTANT TL_NMI     \ copy of TL_HOOK: the bank is not there in every NMI
 
 HIDE
 \ --- the picture ---
@@ -123,27 +113,8 @@ CODE TL_COPY_HOOK
 l: lda TL_HOOK,y
   sta TL_NMI,y
   iny
+  cpy #$D0
   bne l
-  rts
-END-CODE
-CODE TL_COLOURS \ A = darkness 0-4: every step takes one row of the colour table off
-  sta TL_LEVEL
-  asl a
-  asl a
-  asl a
-  asl a
-  sta TEMP
-  ldy #31
-l: lda TL_PAL,y
-  sec
-  sbc TEMP
-  bcs on
-  lda #$0F
-on: sta TL_NOW,y
-  dey
-  bpl l
-  lda #1
-  sta TL_PALGO
   rts
 END-CODE
 CODE TL_DARKER \ A = darkness, more than 4 is 4
@@ -171,55 +142,6 @@ CODE TL_FADES \ oTitle.gml 168-175: a tenth a step; ten of them are still below 
   jmp TL_DARKER
 over: lda #6
   sta TL_EVENT
-  rts
-END-CODE
-CODE TL_ALLBLACK
-  lda #$0F
-  ldy #31
-l: sta TL_NOW,y
-  dey
-  bpl l
-  lda #1
-  sta TL_PALGO
-  rts
-END-CODE
-CODE TL_OFF \ the screen is off while the picture is written; the interrupt goes on, but only counts and plays
-  lda #0
-  sta LOADMASK
-  sta NMIHOOK+1
-  lda #<A_SOUND_TICK
-  sta NMIHOOK
-  lda #>A_SOUND_TICK
-  sta NMIHOOK+1
-  lda #0
-  sta $2001
-  sta $5204
-  bit $2002
-  lda #2
-  sta $5104
-  rts
-END-CODE
-CODE TL_ON
-  lda #1
-  sta $5104
-  bit $2002
-  lda #0
-  sta $2006
-  sta $2006
-  sta $2005
-  sta $2005
-  sta NMIHOOK+1
-  lda #<TL_NMI
-  sta NMIHOOK
-  lda #>TL_NMI
-  sta NMIHOOK+1
-  lda #$1E
-  sta LOADMASK         \ from the next interrupt on
-  lda TICKS
-w: cmp TICKS
-  beq w
-  lda TICKS
-  sta TL_LAST
   rts
 END-CODE
 CODE TL_PRESENTS \ "DEREK YU PRESENTS"
@@ -263,74 +185,18 @@ attr: sta $5C00,y
   bne attr
   jmp TL_ON
 END-CODE
-CODE TL_LOAD ( record -- ) \ name table, ExRAM, colours; TL_OFF has been called. Records: two in a bank, from 81 on
-  lda 0,x
-  lsr a
-  clc
-  adc #$D1
+CODE TL_LINE26 \ of the first record, for the greeting
+  lda #$D1
   sta $5115            \ nothing at A000-BFFF is called meanwhile
-  lda #$A0
-  bcc first
-  lda #$B0
-first: sta PTR+1
-  inx
-  inx
-  stx XSAVE
-  lda #$20
-  sta $2006
-  lda #0
-  sta $2006
-  sta PTR
-  sta DEST
-  tay
-  lda #$5C
-  sta DEST+1
-  ldx #4
-name: lda (PTR),y
-  sta $2007
-  iny
-  bne name
-  inc PTR+1
-  dex
-  bne name
-  ldx #4
-attr: lda (PTR),y
-  sta (DEST),y
-  iny
-  bne attr
-  inc PTR+1
-  inc DEST+1
-  dex
-  bne attr
   ldy #31
-colour: lda (PTR),y
-  sta TL_PAL,y
+l: lda $A340,y
+  sta TL_BRICKS,y
+  lda $A740,y
+  sta TL_BRICKS+32,y
   dey
-  bpl colour
-  dec PTR+1            \ line 26, for the greeting
-  ldy #$40
-  ldx #0
-attrs: lda (PTR),y
-  sta TL_BRICKS+32,x
-  iny
-  inx
-  cpx #32
-  bne attrs
-  lda PTR+1
-  sec
-  sbc #4
-  sta PTR+1
-  ldy #$40
-  ldx #0
-tiles: lda (PTR),y
-  sta TL_BRICKS,x
-  iny
-  inx
-  cpx #32
-  bne tiles
+  bpl l
   lda #$81
   sta $5115
-  ldx XSAVE
   rts
 END-CODE
 CODE TL_PATCH ( a -- ) \ cells of a picture anew: place in the name table (low, high), width, height, tiles, ExRAM bytes
@@ -565,25 +431,6 @@ put: sta KIND,y
 END-CODE
 
 \ --- what moves ---
-CODE TL_ALARM ( a -- f ) \ true in the step in which it ends
-  lda 0,x
-  sta PTR
-  lda 1,x
-  sta PTR+1
-  ldy #0
-  sty 0,x
-  sty 1,x
-  lda (PTR),y
-  beq no
-  sec
-  sbc #1
-  sta (PTR),y
-  bne no
-  dey
-  sty 0,x
-  sty 1,x
-no: rts
-END-CODE
 CODE TL_ROLL \ -> A = 0-3
   lda TL_SEED
   asl a
@@ -943,7 +790,7 @@ END-CODE
   H_Y ! H_X ! 0 TL_IMG ! ;
 : TL-BLACK  TL_ALLBLACK WAIT-TICK WAIT-TICK ;
 : TL-ROOM
-  TL_OFF 0 TL_LOAD TL_DOORS_OPEN
+  TL_OFF 0 SCREEN_LOAD TL_LINE26 TL_DOORS_OPEN
   TL_OPEN C@ 4 AND 0= IF ['] TL_NO5 2 + TL_PATCH ELSE ['] TL_MAN 2 + TL_PATCH THEN
   TL_OPEN C@ 8 AND 0= IF ['] TL_NO9 2 + TL_PATCH THEN
   TL_OPEN C@ 10 AND 0= IF ['] TL_NO13 2 + TL_PATCH THEN
@@ -992,40 +839,6 @@ END-CODE
 : TL-DRAW
   TL_WHO C@ DUP 2 = SWAP 3 = OR IF X_ANIMATE COLD_BANK WITH-BANK ELSE TL_PICTURE THEN
   0 OAMREADY C! X_DRAW_SPRITES LEVEL-DATA WITH-BANK TL_FIRE TL_GREETS ;
-CODE TL_EDGES
-  lda #0
-  sta PADPRESSED
-  sta PADRELEASED
-  sta PADREPEATED
-  rts
-END-CODE
-CODE TL_REST \ until two pictures have gone since the step began; the pad is read in each
-w: lda TICKS
-  cmp TL_LAST
-  beq w
-  jsr PADS
-l: lda TICKS
-  sec
-  sbc TL_LAST
-  cmp #2
-  bcc l
-  lda TICKS
-  sta TL_LAST
-  jmp PADS
-END-CODE
-CODE TL_WIPE \ his RAM, 6600-680F: the light's and others' in the levels, who take it as empty
-  lda #0
-  tay
-l: sta $6600,y
-  sta $6700,y
-  iny
-  bne l
-  ldy #15
-m: sta $6800,y
-  dey
-  bpl m
-  rts
-END-CODE
 SHOW
 : TL-LEAVE
   0 LOADMASK ! WAIT-TICK WAIT-TICK

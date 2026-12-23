@@ -149,7 +149,7 @@ emu.addEventCallback(guard(function()
   end
   if counted and (stage=="leave" or stage=="settle" or stage=="load") and word("LOADING")~=0 and word("LOADMASK")==30 then
     since=since+1
-    if since==300 then compare(counted,"count after a level");screens=screens+1;press=0x80;counted=nil end
+    if since==900 then compare(counted,"count after a level");screens=screens+1;press=0x10;counted=nil end
   end
 end),emu.eventType.endFrame)
 end

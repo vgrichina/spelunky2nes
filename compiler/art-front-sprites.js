@@ -5,6 +5,7 @@ const {image,blit,crop,scale}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {histogram,choose,quantize,render}=require('./art-colour');
 const {SPR,split,canonical}=require('./sprites-mines');
+const {planar}=require('./tiles-mines');
 const {compactBanks}=require('./art-area');
 const {stepsFor}=require('./art-timing');
 const {tag}=require('./art-preview');
@@ -12,6 +13,13 @@ const {fill}=require('./art-screens');
 // Front rooms can reserve palette 3 for the red dress and heart. The
 // hero and carried objects still use their established warm/grey palettes.
 const FRONT_SPR=[SPR[0],[15,0x01,0x11,0x2a],SPR[2],[15,0x06,0x16,0x37]];
+// The title/transition/ending room has room for a skin/wood palette. The
+// original front palette stays available for the credit riders and foliage.
+const WARM_FRONT_SPR=[FRONT_SPR[0],FRONT_SPR[1],[15,0x07,0x17,0x37],FRONT_SPR[3]];
+const TUNNEL_FRONT_SPR=[FRONT_SPR[0],FRONT_SPR[1],[15,0x0f,0x17,0x37],FRONT_SPR[3]];
+const WARM_SCREENS=['ending'];
+const TUNNEL_SCREENS=['title','transition1','transition2','transition3','transition4','ending3','scores'];
+const CHEST_MAP={'000000':1,'2c1613':1,'7b5443':2,'b7875c':3,'926f51':2,'e4c072':3};
 const ACTORS=['oTunnelMan','oPDummy','oPDummy2','oPDummy3','oPDummy4','oPDummy5','oDamselKiss','oCamel','oCaravan','oBigChest','oBigTreasure','oTreasureSil','oPlayerSil','oVolcanoFlame','oFlare','oFlareSpark','oBall2','oChain2','oCape','oPoof','oBurn','oLavaDrip','oFlame','oMagma','oShrubScroll','oPalmTreeScroll','oHighscores','oHeart'];
 const LARGE_BACKGROUNDS=['sLavaSpray','sEndPlat','sMoon'];
 function references(src,objects){
@@ -91,6 +99,133 @@ function convert(src,name,count,global){
   });
   return {name,pal,frames,ox:m.ox,oy:m.oy,timing:timing(name,count)};
 }
+const TUNNEL_SKIN={'131313':1,'202020':1,'404040':1,'4b4b4b':1,'261410':1,'120a08':1,'632f1d':2,'8e5925':2,'737373':3,'808080':3,'c0c0c0':3,'ffd8b5':3,'ffffff':3,'ffff40':3};
+const SADDLE={'400000':1,'800000':1,'c00000':2,'ff4040':2,'ff0000':2};
+function sourceHex(im,i){return im.data.subarray(i*4,i*4+3).toString('hex');}
+function bluePixel(im,i){const at=i*4,[r,g,b,a]=im.data.subarray(at,at+4);return a>=128&&b>r*1.4&&b>g*1.05&&b>40;}
+// The three source camel variants share one mount and saddle. Extract that
+// common artwork once per source frame, retaining each old rider's colours.
+function mendCamelFrame(src,a,old,index,global){
+  const original=old.original,{w,h}=original,variants=['sCamel','sCamelDamsel','sCamelTunnel'].map(n=>src.sprite(n,index)),body=Buffer.alloc(w*h),saddle=Buffer.alloc(w*h),rider=Array.from({length:4},()=>Buffer.alloc(w*h)),parts=[];
+  const brown=quantize(original,FRONT_SPR[0],true,BROWN),red=quantize(original,FRONT_SPR[3],true,SADDLE);
+  for(let i=0;i<body.length;i++){
+    const at=i*4,x=i%w,y=Math.floor(i/w),colour=sourceHex(original,i),same=original.data[at+3]>=128&&variants.every(im=>im.data[at+3]>=128&&sourceHex(im,i)===colour);
+    if(same&&Object.hasOwn(SADDLE,colour))saddle[i]=red[i];
+    else if(same&&Object.hasOwn(BROWN,colour)&&(x<17||x>=35||y>=24||y>=15))body[i]=brown[i];
+  }
+  for(const part of old.parts){
+    const tile=global.get(part.key),pal=part.attr&3;
+    for(let y=0;y<16;y++)for(let x=0;x<8;x++){
+      const X=part.dx+a.ox+x,Y=part.dy+a.oy+y,i=Y*w+X,v=tile[(part.attr&128?15-y:y)*8+(part.attr&64?7-x:x)];
+      if(v&&X>=0&&X<w&&Y>=0&&Y<h&&!body[i]&&!saddle[i])rider[pal][i]=v;
+    }
+  }
+  function add(p,pal,bandEnd){
+    let pieces;
+    if(bandEnd!==undefined){
+      const first=bandEnd-16;pieces=[];
+      for(let x=0;x<w;x+=8){const data=Buffer.alloc(128);
+        for(let y=0;y<16;y++)for(let X=0;X<8;X++)if(first+y>=0&&first+y<h&&x+X<w)data[y*8+X]=p[(first+y)*w+x+X];
+        if(data.some(Boolean))pieces.push({dx:x-a.ox,dy:first-a.oy,p:data});
+      }
+    }else pieces=split(p,w,h,a.ox,a.oy);
+    for(const piece of pieces){const c=canonical(piece.p);global.set(c.key,c.data);parts.push({dx:piece.dx,dy:piece.dy,key:c.key,attr:pal|c.flip});}
+  }
+  for(let i=0;i<body.length;i++)if(rider[0][i])body[i]=rider[0][i];
+  add(body,0);add(saddle,3);
+  for(let pal=1;pal<4;pal++)if(rider[pal].some(Boolean))add(rider[pal],pal,a.name==='sCamelTunnel'&&pal===2?8:a.name==='sCamelTunnel'&&pal===1?16:undefined);
+  const rendered=image(w,h),p=Buffer.alloc(w*h);
+  for(const part of parts){
+    const tile=global.get(part.key),indices=Buffer.alloc(128),x0=part.dx+a.ox,y0=part.dy+a.oy;
+    for(let y=0;y<16;y++)for(let x=0;x<8;x++){
+      const v=tile[(part.attr&128?15-y:y)*8+(part.attr&64?7-x:x)];indices[y*8+x]=v;
+      if(v)p[(y0+y)*w+x0+x]=v;
+    }
+    blit(rendered,render(indices,8,16,FRONT_SPR[part.attr&3],true),x0,y0);
+  }
+  const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16)),lines=Array.from({length:bottom-top},(_,i)=>parts.filter(t=>top+i>=t.dy&&top+i<t.dy+16).length);
+  return {original,rendered,p,parts,top,lines,max:Math.max(0,...lines)};
+}
+function layeredFrame(original,a,layers,palettes,global){
+  const {w,h}=original,rendered=image(w,h),p=Buffer.alloc(w*h),parts=[];
+  for(const [pal,indices] of layers.entries()){
+    const pieces=split(indices,w,h,a.ox,a.oy);
+    for(const piece of pieces){const c=canonical(piece.p);global.set(c.key,c.data);blit(rendered,render(piece.p,8,16,palettes[pal],true),piece.dx+a.ox,piece.dy+a.oy);parts.push({dx:piece.dx,dy:piece.dy,key:c.key,attr:pal|c.flip});}
+    for(let i=0;i<indices.length;i++)if(indices[i])p[i]=indices[i];
+  }
+  const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16)),lines=Array.from({length:bottom-top},(_,i)=>parts.filter(t=>top+i>=t.dy&&top+i<t.dy+16).length);
+  return {original,rendered,p,parts,top,lines,max:Math.max(0,...lines)};
+}
+function mendAnimation(src,a,global){
+  const tunnel=/^sTunnel/.test(a.name),camel=/^sCamel/.test(a.name),chest=/^sBigChest/.test(a.name);
+  if(!tunnel&&!camel&&!chest)return a;
+  const palettes=camel?FRONT_SPR:tunnel?TUNNEL_FRONT_SPR:WARM_FRONT_SPR;
+  const frames=a.frames.map((old,index)=>{
+    if(camel)return mendCamelFrame(src,a,old,index,global);
+    const original=old.original,layers=Array.from({length:4},()=>Buffer.alloc(original.w*original.h));
+    if(tunnel){
+      const skin=quantize(original,palettes[2],true,TUNNEL_SKIN),clothes=quantize(original,palettes[1],true,TUNNEL_BLUE);
+      for(let i=0;i<skin.length;i++){if(bluePixel(original,i))layers[1][i]=clothes[i];else layers[2][i]=skin[i];}
+    }else layers[2]=quantize(original,palettes[2],true,CHEST_MAP);
+    return layeredFrame(original,a,layers,palettes,global);
+  });
+  return {...a,pal:tunnel||chest?2:0,frames,paletteSet:camel?'default':tunnel?'tunnel':'warm'};
+}
+// Preserve the original placement of every unaffected frame and fill the
+// vacated slots in the same 32-bank region before using a spare window.
+function repackFront(animations,previous,oldStream,global){
+  const capacity=32,banks=Array.from({length:capacity},(_,id)=>({id,slots:Array(32),positions:new Map()})),refs=new Map(),changed=[];
+  function place(bank,key,pair){bank.slots[pair]=key;bank.positions.set(key,pair);}
+  // Preserve existing primary slots for the frames that were not edited.
+  for(const [i,a] of animations.entries()){
+    const prior=previous[i];if(a!==prior){changed.push(a);continue;}
+    for(const [j,f] of a.frames.entries()){
+      const records=oldStream.frames[a.name][j];if(!records.length)continue;
+      const bank=banks[records[0][1]];
+      for(const [k,t] of f.parts.entries())place(bank,t.key,records[k][2]);
+      refs.set(f,bank);
+    }
+  }
+  const free=b=>32-b.positions.size;
+  function missing(b,keys){return [...keys].filter(k=>!b.positions.has(k));}
+  function fits(b,keys){return missing(b,keys).length<=free(b);}
+  function insert(b,keys){for(const k of missing(b,keys)){const slot=b.slots.findIndex(x=>x===undefined);if(slot<0)throw Error('No free front sprite pair');place(b,k,slot);}}
+  // All three riders share the same camel pose. Keep these six pose sets
+  // co-resident in the original camel bank range instead of storing the
+  // animal separately for every rider.
+  const camels=changed.filter(a=>/^sCamel/.test(a.name));
+  const camelBanks=[...new Set(camels.flatMap(a=>oldStream.frames[a.name].map(f=>f[0][1])))].map(id=>banks[id]);
+  const poses=camels[0].frames.map((_,i)=>{const frames=camels.map(a=>a.frames[i]);return {frames,keys:new Set(frames.flatMap(f=>f.parts.map(t=>t.key)))};});
+  poses.sort((a,b)=>b.keys.size-a.keys.size);
+  for(const pose of poses){
+    const bank=camelBanks.filter(b=>fits(b,pose.keys)).sort((a,b)=>(free(a)-missing(a,pose.keys).length)-(free(b)-missing(b,pose.keys).length)||a.id-b.id)[0];
+    if(!bank)throw Error('Camel poses exceed the former camel bank range');
+    insert(bank,pose.keys);for(const f of pose.frames)refs.set(f,bank);
+  }
+  // Try the old bank with the entire group first, preserving co-residency.
+  const others=changed.filter(a=>!/^sCamel/.test(a.name)).sort((a,b)=>Math.max(...b.frames.map(f=>f.parts.length))-Math.max(...a.frames.map(f=>f.parts.length)));
+  for(const a of others){
+    const groups=new Map();
+    for(const [i,f] of a.frames.entries()){
+      const id=oldStream.frames[a.name][i][0]?.[1]??0;
+      if(!groups.has(id))groups.set(id,[]);groups.get(id).push(f);
+    }
+    for(const [id,frames] of groups){
+      const preferred=banks[id],keys=new Set(frames.flatMap(f=>f.parts.map(t=>t.key)));
+      if(fits(preferred,keys)){insert(preferred,keys);for(const f of frames)refs.set(f,preferred);continue;}
+      for(const f of frames){
+        const keys=new Set(f.parts.map(t=>t.key));
+        let bank=preferred;if(!fits(bank,keys))bank=banks.filter(b=>fits(b,keys)).sort((a,b)=>missing(a,keys).length-missing(b,keys).length||a.id-b.id)[0];
+        if(!bank)throw Error('Front mends exceed the existing eight CHR banks at '+a.name+' frame '+a.frames.indexOf(f)+' with '+keys.size+' pairs; free '+banks.map(free).join(','));
+        insert(bank,keys);refs.set(f,bank);
+      }
+    }
+  }
+  const used=Math.max(oldStream.banks.length,1+banks.findLastIndex(b=>b.positions.size));const bytes=Buffer.alloc(used*1024),frames={},alternates={};
+  for(const b of banks.slice(0,used))for(const [key,slot] of b.positions){const p=global.get(key),at=b.id*1024+slot*32;planar(p.subarray(0,64)).copy(bytes,at);planar(p.subarray(64)).copy(bytes,at+16);}
+  for(const a of animations){frames[a.name]=a.frames.map(f=>{const b=refs.get(f);return f.parts.map(t=>[t.dy,b.id,b.positions.get(t.key),t.attr,t.dx]);});alternates[a.name]=a.frames.map(f=>banks.slice(0,used).filter(b=>b!==refs.get(f)&&f.parts.every(t=>b.positions.has(t.key))).map(b=>({bank:b.id,pairs:f.parts.map(t=>b.positions.get(t.key))})));}
+  return {bytes,frames,alternates,banks:banks.slice(0,used)};
+}
 function strip(a){
   const {w,h}=a.frames[0].original,n=a.frames.length,cols=Math.max(1,Math.min(n,Math.floor(384/(w*2)))),rows=Math.ceil(n/cols),sheet=fill(image(cols*w*2,rows*h),[8,29,43]);
   for(const [i,f] of a.frames.entries()){const x=i%cols*w*2,y=Math.floor(i/cols)*h;blit(sheet,f.original,x,y);blit(sheet,f.rendered,x+w,y);}
@@ -111,7 +246,10 @@ function packFrontSprites(src,base,out,physicalBase4K){
     for(const f of a.frames)if(f.max>8||f.parts.length>32)throw Error(name+' requires background art or smaller sections');
     animations.push(a);
   }
-  const stream=compactBanks({animations,global}),chr=Buffer.alloc(Math.ceil(stream.bytes.length/4096)*4096);stream.bytes.copy(chr);
+  const oldStream=compactBanks({animations,global}),previous=animations.slice();
+  for(const [i,a] of previous.entries())animations[i]=mendAnimation(src,a,global);
+  for(const a of animations)for(const f of a.frames)if(f.max>8||f.parts.length>32)throw Error(a.name+' needs '+f.max+' pieces on a scanline or '+f.parts.length+' in a frame');
+  const stream=repackFront(animations,previous,oldStream,global),chr=Buffer.alloc(8*4096);stream.bytes.copy(chr);
   const sprites={},base1K=(physicalBase4K-128)*4;
   for(const a of animations){
     const frames=a.frames.map((f,i)=>{
@@ -120,11 +258,11 @@ function packFrontSprites(src,base,out,physicalBase4K){
         alternates:stream.alternates[a.name][i].map(t=>({bank:base1K+t.bank,pairs:t.pairs}))};
     });
     const {w,h}=a.frames[0].original;
-    sprites[a.name]={w,h,origin:[a.ox,a.oy],palette:a.pal,sourceFrames:a.frames.length,source:a.source,moving:a.moving,tally:a.tally,timing:a.timing,frames};
+    sprites[a.name]={w,h,origin:[a.ox,a.oy],palette:a.pal,sourceFrames:a.frames.length,source:a.source,moving:a.moving,tally:a.tally,timing:a.timing,frames,...(a.paletteSet?{paletteSet:a.paletteSet}:{})};
   }
-  const metadata={physicalBase4K,banks:chr.length/4096,windowBankBase1K:base1K,used1KB:stream.banks.length,uniquePairs:global.size,palettes:FRONT_SPR,sprites,
+  const metadata={physicalBase4K,banks:chr.length/4096,windowBankBase1K:base1K,used1KB:stream.banks.length,uniquePairs:new Set(animations.flatMap(a=>a.frames.flatMap(f=>f.parts.map(t=>t.key)))).size,palettes:FRONT_SPR,paletteSets:{default:FRONT_SPR,warm:WARM_FRONT_SPR,tunnel:TUNNEL_FRONT_SPR},screenPaletteSets:Object.fromEntries([...WARM_SCREENS.map(name=>[name,'warm']),...TUNNEL_SCREENS.map(name=>[name,'tunnel'])]),sprites,
     cues:{kiss:{sprites:['sDamselKissL','sPKissL'],frame:7,effect:'sSmoochHeart',offset:[-8,-8],lifeSourceSteps:30,moveYPerSourceStep:-1,source:'oDamselKiss.gml:20–24; oHeart.gml:4–11'}},
-    rule:'Each frame fits one 1KB bank. Bank numbers are MMC5 region-2 $5120–$5127 values. Choose a slot, then OAM tile=(slot&3)*64+pair*2+(slot>>2). Piece bytes are dy,pair,attribute,dx relative to source origin. Alternate banks list matching pair numbers in piece order. All sprite palettes match the screen palette files; front palette 1 carries blue trousers and green foliage, palette 3 red dress, heart and pale highlights. Tally-only assets have source frame zero, as oSprite uses image_speed=0.'};
+    rule:'Each frame fits one 1KB bank. Bank numbers are MMC5 region-2 $5120–$5127 values. Choose a slot, then OAM tile=(slot&3)*64+pair*2+(slot>>2). Piece bytes are dy,pair,attribute,dx relative to source origin. Alternate banks list matching pair numbers in piece order. Use screenPaletteSets for the scene or default otherwise; the screen palette files carry the same selected colours. Front palette 1 carries blue trousers and green foliage, palette 3 red dress, heart and pale highlights. Tally-only assets have source frame zero, as oSprite uses image_speed=0.'};
   fs.writeFileSync(path.join(out,'front-sprites.chr'),chr);fs.writeFileSync(path.join(out,'front-sprites.json'),JSON.stringify(metadata,null,2)+'\n');
   const names=['sTunnelManLeft','sTunnelRunL','sCamel','sCamelTunnel','sCamelDamsel','sCaravan1','sCaravan2','sCaravan3','sBigChest','sBigChestOpen','sBigTreasure','sTreasureSil','sPlayerSil','sVolcanoFlame','sPalmTree','sShrub','sDamselKissL','sSmoochHeart'];
   const selected=names.map(n=>animations.find(a=>a.name===n)).filter(Boolean),rowHeights=[];
@@ -143,8 +281,23 @@ function packFrontSprites(src,base,out,physicalBase4K){
   }
   fs.writeFileSync(path.join(out,'kiss-review.png'),encodePng(scale(kissReview,3)));
   html+='<h3>Damsel kiss and heart</h3><p>Ten pictures, source above NES; the heart appears at picture index 7.</p>'+tag(kissReview,3);
+  const hero=animations.find(a=>a.name==='sStandLeft').frames[0],man=animations.find(a=>a.name==='sTunnelManLeft').frames[0];
+  const native=fill(image(128,24),[8,29,43]);
+  blit(native,hero.original,8,4);blit(native,man.original,32,4);blit(native,hero.rendered,72,4);blit(native,man.rendered,96,4);
+  writeReview('tunnel-hero-1x.png',native);
+  writeReview('tunnel-hero-3x.png',scale(native,3));
+  const mendSheet=fill(image(288,144),[8,29,43]);blit(mendSheet,native,80,4);
+  for(const [i,name] of ['sCamel','sCamelDamsel','sCamelTunnel'].entries()){
+    const f=animations.find(a=>a.name===name).frames[0];blit(mendSheet,f.original,i*96,32);blit(mendSheet,f.rendered,i*96+48,32);
+  }
+  for(const [i,name] of ['sBigChest','sBigChestOpen'].entries()){
+    const f=animations.find(a=>a.name===name).frames[0],x=i===0?24:136;blit(mendSheet,f.original,x,88);blit(mendSheet,f.rendered,x+f.original.w,88);
+  }
+  function writeReview(name,im){fs.writeFileSync(path.join(out,name),encodePng(im));}
+  writeReview('front-mends-review.png',scale(mendSheet,3));
+  html+='<h3>Front room colour mends · 3×</h3><p>Tunnel man beside the hero, three camel riders, closed and open chest. Source followed by NES in each pair.</p>'+tag(mendSheet,3);
   for(const a of animations)html+=`<h3>${a.name}</h3><figure>${tag(strip(a),2)}</figure>`;
-  console.log(`${animations.length} front animations, ${animations.reduce((n,a)=>n+a.frames.length,0)} source frames, ${global.size} unique pairs, ${stream.banks.length} 1KB banks`);
+  console.log(`${animations.length} front animations, ${animations.reduce((n,a)=>n+a.frames.length,0)} source frames, ${metadata.uniquePairs} unique pairs, ${stream.banks.length} 1KB banks`);
   return {chr,metadata,animations,html};
 }
-module.exports={packFrontSprites,FRONT_SPR};
+module.exports={packFrontSprites,FRONT_SPR,WARM_FRONT_SPR,TUNNEL_FRONT_SPR,WARM_SCREENS,TUNNEL_SCREENS,CHEST_MAP,TUNNEL_SKIN,TUNNEL_BLUE};

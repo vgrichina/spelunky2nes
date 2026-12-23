@@ -10,7 +10,7 @@ const {KIND,kinds,kindLiquid}=require('../compiler/kinds');
 const F=H.math.scalar,mul=H.math.mul,direction=C.direction;
 const id=name=>KIND[name]??-1;
 const K={water:id('water'),waterTop:id('waterTop'),vine:id('vine'),tree:id('tree'),branch:id('treeBranch'),leaves:id('leaves'),leavesRight:id('leavesRight'),
-    leavesTop:id('leavesTop'),grave:id('grave'),spearTop:id('spearTop'),spearBottom:id('spearBottom'),trapBlock:id('trapBlock')};
+    leavesTop:id('leavesTop'),grave:id('grave'),spearTop:id('spearTop'),spearBottom:id('spearBottom'),trapBlock:id('trapBlock'),lava:id('lava')};
 const S={IDLE:0,BOUNCE:1,RECOVER:2,WALK:3,HANG:5,CLIMB:6,GRAB:7,SLEEPY:96,EATING:97,STUNNED:98,DEAD:99};
 const V={IDLE:0,WALK:1,ATTACK:2,RECOVER:4,BOUNCE:5,HANG:6,FLY:7};       // oVampire
 const P={IDLE:0,ATTACK:1,PAUSE:2,ENEMY:3},J={IDLE:0,ATTACK:1,PAUSE:2,TURN:3}; // oPiranha, oJaws
@@ -35,18 +35,19 @@ const kindAt=(w,x,y)=>x<0||y<0||x>=w.cols*16||y>=w.rows*16?-2:w.kind[(y>>4)*w.co
 // Water also stands in solid cells, the `Wet` kinds: a table by kind.
 const isWater=k=>kindLiquid[k]===1;
 const DRY=Uint8Array.from(kinds,k=>k.name.endsWith('Wet')?KIND[k.name.slice(0,-3)]:0);   // what is left when the water goes
-const behind=k=>DRY[k]?K.water:KIND.empty;             // what is left when the solid goes
+// What is left when a cell goes: a second kind from the list of things (hiddenCell), water, or nothing.
+function behind(k,w,i){
+    const o=w?.objects.find(o=>o.type==='hiddenCell'&&!o.dead&&(o.y>>4)*w.cols+(o.x>>4)===i);
+    if(o){w.remove(o);return o.extra;}
+    return DRY[k]?K.water:KIND.empty;
+}
 const solidKind=(k,name)=>k>=0&&(k===K[name]||DRY[k]===K[name]);
 const water=(w,x,y)=>isWater(kindAt(w,x,y));
-// A vine is 13 pixels wide, a rope and the other ladders are met as the map has them.
+// Lava: the box of its surface begins one row down (sLavaTop).
+const lava=(w,x,y)=>{const k=kindAt(w,x,y);return kindLiquid[k]===2&&(k===K.lava||(y&15)>0);};
+// A vine is 13 pixels wide; hero-map.js knows that too.
 const vineAt=(w,x,y)=>kindAt(w,x,y)===K.vine&&(x&15)>0&&(x&15)<14;
-function ladderIn(w,x,y,n,h){
-    for(const r of w.map.rects(x,y,n,h,LADDER)){
-        if(r.c===undefined||w.kind[r.r*w.cols+r.c]!==K.vine)return true;
-        if(x<=r.x+13&&x+n>r.x+1)return true;
-    }
-    return false;
-}
+const ladderIn=(w,x,y,n,h)=>!!w.map.hit(x,y,n,h,LADDER);
 const box=o=>({x:o.x+o.ox,y:o.y+o.oy,w:o.w,h:o.h});
 const picture=o=>{const [x,y,w,h]=specs[o.type][6][o.pic];return {x:o.x+x,y:o.y+y,w,h};};
 const HERO=[[-6,-8,12,16],[-7,-8,14,16],[-7,-1,15,9]];
@@ -61,6 +62,9 @@ const near=(o,h,r)=>within(...apart(picture(o),heroBox(h)),r);
 const active=(o,w,m=20,far=4)=>o.x>w.viewX-m&&o.x<w.viewX+320+far&&o.y>w.viewY-m&&o.y<w.viewY+240+far;
 // The middle of the picture; that of the eating man trap is 32 pixels wide.
 const swims=(p,w)=>{const d=p.type==='manTrap'&&p.pic===1?16:8;return water(w,p.x+d,p.y+d);};
+
+// The middle of the picture as it is wide, and its height: where lava is looked for (oEnemy 124-134).
+const middle=o=>o.middle?o.middle(o):o.type==='manTrap'&&o.pic===1||o.w>16?16:8,tall=o=>o.h>16?32:16;
 
 // ---- parts that all share
 function init(type,roll,props={}){
@@ -85,13 +89,15 @@ function kill(o,w,name=o.type){
 }
 // oEnemy 3_0: water, spears, spikes. Gives the gravity of this step.
 function common(o,w,gravity,big){
+    let burnt=false;
+    if(w.hasLava&&lava(w,o.x+middle(o),o.y+tall(o)-2)){o.hp=0;o.noKill=true;o.vx=0;o.vy=26;burnt=true;}
     if(w.spears)spearsHit(o,w,big);
     const under=o.y+16;
     if((under&15)>2&&o.vy>512&&w.map.point(o.x+8,under,LETHAL)){
         if(o.hp>0){o.hp=0;o.noKill=true;if(big)o.status=S.DEAD;}
         o.vx=0;o.vy=51;return 0;
     }
-    return swims(o,w)?51:gravity;
+    return burnt?0:swims(o,w)?51:gravity;
 }
 // moveTo.gml (sideways it looks only below the 5th line of the box, getIdCollisionLeft.gml), and the four lines around the box afterwards.
 function move(o,w){
@@ -566,7 +572,7 @@ function spears(o,w){
 // those of the original wait until they are seen.
 const PER_STEP=8;
 const isPlant=k=>k===K.tree||k===K.branch||k===K.leaves||k===K.leavesRight||k===K.leavesTop||solidKind(k,'grave');
-const clear=(i,w,k=behind(w.kind[i]))=>{w.setKind(i%w.cols,(i/w.cols)|0,k);w.settled=(w.settled||0)+1;};
+const clear=(i,w,k=behind(w.kind[i],w,i))=>{w.setKind(i%w.cols,(i/w.cols)|0,k);w.settled=(w.settled||0)+1;};
 function after(w){
     const cols=w.cols,first=!w.settling,q=w.settling||=[];
     const ask=i=>{if(i>=0&&i<w.kind.length&&(isWater(w.kind[i])||isPlant(w.kind[i]))&&!q.includes(i))q.push(i);};
@@ -676,5 +682,5 @@ function install(c=C){
     return c;
 }
 // What the other areas use too.
-const parts={box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater};
+const parts={box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater,lava,middle,tall};
 module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,install,revive,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,K,S,V,P,J};

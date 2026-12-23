@@ -44,12 +44,12 @@ function roomTables(source, script = 'scrRoomGen') {
   const offset = location(text, split).line;
   for (const [i, line] of text.slice(split).split('\n').entries()) {
     const m = /^\s*(?:else\s+)?if\s*\(tile\s*==\s*"(.)"\s*\)/.exec(line);
-    if (m) marker = /\d/.test(m[1]) ? Number(m[1]) : m[1];      // the jungle also has "V", four rows of vines, the ice "F", three cells wide
+    if (m) marker = /\d/.test(m[1]) ? Number(m[1]) : m[1];      // the jungle also has "V", four rows of vines, the ice "F", three cells wide, the temple "r", four
     const c = /^\s*case\s+(\d+)\s*:/.exec(line);
     if (!c) continue;
     const rows = [...line.matchAll(/\bstrObs([1234])\s*=\s*"([^"]*)"/g)];
     if (!rows.length) continue;
-    if (marker === null || rows.length !== (marker === 'V' ? 4 : 3) || rows.some((r, j) => Number(r[1]) !== j + 1 || r[2].length !== (marker === 'F' ? 3 : 5))) {
+    if (marker === null || rows.length !== (marker === 'V' ? 4 : 3) || rows.some((r, j) => Number(r[1]) !== j + 1 || r[2].length !== ({ F: 3, r: 4 }[marker] ?? 5))) {
       throw Error(`${script}:${offset + i}: invalid patch`);
     }
     patches.push({ marker, case: Number(c[1]), line: offset + i, value: rows.map(r => r[2]).join('') });
@@ -108,9 +108,9 @@ function probabilityDefaults(source) {
 }
 // Levels 5 and later: the templates of each room script, and every rand by place, so that a generator
 // names the line it follows and types no odds: odds[script or object][line] = [[min, max, operator, value], ...].
-const areaRooms = { jungle: 'scrRoomGen2', market: 'scrRoomGenMarket', ice: 'scrRoomGen3', yeti: 'scrRoomGenYeti' };
-const areaOdds = ['scrLevelGen', 'scrInitLevel', 'scrEntityGen', 'scrSetupWalls', 'scrRoomGen2', 'scrRoomGenMarket', 'scrRoomGen3', 'scrRoomGenYeti'];
-const areaObjects = ['oLush', 'oTemple', 'oGrave', 'oZombie', 'oFrog', 'oFireFrog', 'oMonkey', 'oPiranha', 'oDark', 'oIce', 'oIceBottom', 'oUFO'];
+const areaRooms = { jungle: 'scrRoomGen2', market: 'scrRoomGenMarket', ice: 'scrRoomGen3', yeti: 'scrRoomGenYeti', temple: 'scrRoomGen4', olmec: 'scrRoomGen5' };
+const areaOdds = ['scrLevelGen', 'scrInitLevel', 'scrEntityGen', 'scrSetupWalls', 'scrRoomGen2', 'scrRoomGenMarket', 'scrRoomGen3', 'scrRoomGenYeti', 'scrRoomGen4', 'scrRoomGen5'];
+const areaObjects = ['oLush', 'oTemple', 'oGrave', 'oZombie', 'oFrog', 'oFireFrog', 'oMonkey', 'oPiranha', 'oDark', 'oIce', 'oIceBottom', 'oUFO', 'oLava', 'oSmashTrap', 'oSmashTrapLit', 'oOlmec'];
 function areaTables(dir) {
   const read = name => fs.readFileSync(path.join(dir, `${name}.gml`), 'utf8'), rooms = {}, odds = {};
   for (const [name, script] of Object.entries(areaRooms)) rooms[name] = roomTables(read(script), script);
@@ -120,11 +120,12 @@ function areaTables(dir) {
       (lines[c.line] ??= []).push([c.min, c.max, ...c.comparison ? [c.comparison.operator, c.comparison.value] : []]);
     }
   }
-  const marketChance = Number(/global\.marketChance\s*=\s*(\d+)/.exec(read('scrClearGlobals'))[1]);
+  const chance = name => Number(new RegExp(`global\\.${name}\\s*=\\s*(\\d+)`).exec(read('scrClearGlobals'))[1]);
+  const marketChance = chance('marketChance'), goldChance = chance('goldChance');
   // The black market's rooms do not depend on any roll: market[x][y], as written in scrLevelGen.
   const market = [[], [], [], []], fixed = read('scrLevelGen').split('global.blackMarket = true;')[1].split('return 0;')[0];
   for (const m of fixed.matchAll(/roomPath\[(\d), (\d)\] = (\d)/g)) market[m[1]][m[2]] = Number(m[3]);
-  return { rooms, odds, marketChance, market };
+  return { rooms, odds, marketChance, goldChance, market };
 }
 function extractTables(dir) {
   const scripts = Object.fromEntries(scriptNames.map(name => [name, fs.readFileSync(path.join(dir, `${name}.gml`), 'utf8')]));

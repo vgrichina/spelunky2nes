@@ -88,6 +88,8 @@ OWIDTH CONSTANT MWIN0
 OHEIGHT CONSTANT MWIN1 \ OFACE: 1 right, 0 left
 
 \ OEXTRA of a caveman: bits 0-2 steps until he looks out again, bit 6 lies still, bit 7 has bounced.
+\ OEXTRA of a shopkeeper: bits 0-3 kind of his shop, 1-9, bits 4 and 5 his number, bits 6 and 7 as above. Two such, each with
+\ his number: MOBS_INIT puts both into the fourth byte of the thing.
 \ Fourth byte of a thing: bit 7 it has been made, bit 6 a caveman that attacks from the start
 E0 CONSTANT MT_SPIDER  \ not among the things of a level
 E1 CONSTANT MT_GIANT
@@ -102,9 +104,12 @@ EE CONSTANT MT_ARROW
 71F0 CONSTANT MSQUIRT  \ giant spider: steps until it may spit again, 2 bytes
 71F2 CONSTANT MRESTX   \ ghost: parts of a pixel
 71F3 CONSTANT MRESTY
-71F4 CONSTANT MHITG    \ steps until a whip hurts again: giant spider, damsel, shopkeeper
-71F5 CONSTANT MHITD
-71F6 CONSTANT MHITS
+\ 7AC2-7ACF, between the level's head and the hero: in arrays of four bytes, one per shopkeeper, by his number
+7AC2 CONSTANT MHITG    \ steps until a whip hurts again: giant spider, damsel, shopkeepers
+7AC3 CONSTANT MHITD
+7AC4 CONSTANT MHITS
+7AC8 CONSTANT MKTURN   \ shopkeeper: steps until he may turn, and shoot, again. Before he is made: his column and row in the level
+7ACC CONSTANT MKFIRE
 71F7 CONSTANT MFORSALE \ not 0: the damsel is for sale. The items' code takes it away
 71F8 CONSTANT MRESCUED \ counts damsels at the exit
 71F9 CONSTANT MEXITX   \ middle of the exit, 2 bytes each, set after MOBS-INIT. FFFF: no exit
@@ -112,11 +117,12 @@ EE CONSTANT MT_ARROW
 71FD CONSTANT MWEBS    \ how many cells have become webs in this step, and their columns and rows: to be drawn by the game
 71FE CONSTANT MWEBCOL  \ 2
 7200 CONSTANT MWEBROW  \ 2
-7202 CONSTANT MKTURN   \ shopkeeper: steps until he may turn, and shoot, again
-7203 CONSTANT MKFIRE
-7204 CONSTANT MKGUN    \ 1: he has his shotgun
-7205 CONSTANT MKANGRY  \ 1: he has been angry once
-7206 CONSTANT MKSTYLE  \ kind of shop, 1-8, 0: the level has no shopkeeper
+\ Bit n belongs to shopkeeper n. After a theft a level has two, the one in the shop and the guard at the exit.
+7202 CONSTANT MKALL    \ those of the level
+7203 CONSTANT MKMADE   \ those that the engine has made
+7204 CONSTANT MKGUN    \ he has his shotgun
+7205 CONSTANT MKANGRY  \ he has been angry once. 0: nobody has
+7206 CONSTANT MKSTYLE  \ kind of shop of the one whom the items' code found last, see SHOP_KEEPER; 0: none
 7207 CONSTANT MTHIEF   \ kept from level to level by the game: how much he is wanted, and that he has killed a shopkeeper
 7208 CONSTANT MMURDER
 7209 CONSTANT MCOST    \ set by the items' code: 0, or 1 what the hero holds is not paid, or $81 and he is in the shopkeeper's shop: sameShop()
@@ -2218,11 +2224,29 @@ free: lda #200
   bne lives
 nodamsel: cmp #MT_SHOPKEEPER
   bne n0
-  cpy #8               \ this one walks about
+  tya
+  and #$3F
+  sta OEXTRA,x
+  and #15
+  cmp #8               \ this one walks about
   bne n8
   lda #4
   sta MSTAT,x
-n8: lda MKANGRY
+n8: tya
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  and #3
+  tay
+  lda kbit,y
+  ora MKMADE
+  sta MKMADE
+  lda #0
+  sta MKTURN,y
+  sta MKFIRE,y
+  lda kbit,y
+  and MKANGRY
   beq n9
   lda #2
   sta MSTAT,x
@@ -2274,6 +2298,7 @@ put: ldx MSX
   sta MORDER,y
   inc MCOUNT
   rts
+kbit: .byte 1 2 4 8
 END-CODE
 CODE MNEW \ find what WAKE-OBJECTS has made: a creature's flags are then 3
   ldx #56
@@ -2431,12 +2456,15 @@ CODE MOBS_INIT \ a new level: after POOL-INIT and HERO-INIT
 z: sta MSQUIRT,y
   dey
   bpl z
+  ldy #13
+z2: sta MHITG,y
+  dey
+  bpl z2
   sta MCOST
   sta MVOID
   sta MGEMWAY+1
   lda #1
   sta MDIRTY
-  sta MKGUN
   ldy CREATURE_EPOCH
   dey
   sty MEPOCH
@@ -2458,11 +2486,42 @@ find: ldy #0
   beq giant
   cmp #MT_SHOPKEEPER
   bne f0
+  lda MKALL            \ the next number; more than four would share the last one
+  ldy #0
+nth: lsr a
+  bcc number
+  iny
+  cpy #3
+  bcc nth
+number: lda kbit,y
+  ora MKALL
+  sta MKALL
+  sta MKGUN
+  sty MSAVE
+  tya
+  asl a
+  asl a
+  asl a
+  asl a
+  sta MT
   ldy #3
   lda (MP),y
+  and #15
   bne style
   lda #1
-style: sta MKSTYLE
+style: ora MT
+  sta (MP),y
+  txa
+  pha
+  ldx MSAVE
+  ldy #1
+  lda (MP),y
+  sta MKTURN,x
+  iny
+  lda (MP),y
+  sta MKFIRE,x
+  pla
+  tax
 f0: clc
   lda MP
   adc #4
@@ -2476,6 +2535,7 @@ f: inc MC0
 none: rts
 giant: jsr sleeper
   jmp f0
+kbit: .byte 1 2 4 8
 sleeper: stx MSAVE
   ldx #63
 slot: ldy OTYPE,x
@@ -2627,7 +2687,7 @@ begin: stx MSAVE
   sta MFLY
   sta MWEBS
   sta MTWICE
-  ldx #2
+  ldx #5
 hits: lda MHITG,x
   beq h
   dec MHITG,x

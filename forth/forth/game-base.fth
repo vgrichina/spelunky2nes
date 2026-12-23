@@ -120,11 +120,14 @@ END-CODE
 : WITH-BANK ( xt bank -- ) SOUND_BANK EXECUTE HOME ;
 : WITH-LEVEL ( xt -- ) LEVEL-DATA WITH-BANK ; \ a word that reads the level bank
 D7 CONSTANT TITLE_BANK \ 87, see title.fth
-7E00 CONSTANT TUNNELS  \ the tunnels that are paid for: bit 0 the first, bit 1 the second
+7E00 CONSTANT TUNNELS  \ the tunnels that are paid for: 1 the first, 2 also the second, 3 all. 3 bytes more: what he got for the next one, see between.fth
+7E10 CONSTANT XCOUNTS  \ of this level, 19: scarabs, idols, skulls and the killed of the later areas, order in forth/tools/between-pack.js
+D0 CONSTANT BETWEEN_BANK \ 80, see between.fth
 CODE TITLE_DOOR
   jmp $DFFD
 END-CODE
 : TITLE-ROOM ( start -- event ) ['] TITLE_DOOR TITLE_BANK WITH-BANK ;
+: BETWEEN ( n -- ) ['] TITLE_DOOR BETWEEN_BANK WITH-BANK ; \ 1 the room after a level, 2 what happens there: its door is at the same place
 : SOUND-ON  SOUND_INIT MUSIC_INIT HOME ; \ SOUND_INIT maps the level bank
 
 \ --- interrupts ---

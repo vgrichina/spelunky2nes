@@ -1,5 +1,5 @@
 'use strict';
-// node reference/gen-test.js [levels per number] [levels compared with the GML] [--g1] [--area jungle or ice]
+// node reference/gen-test.js [levels per number] [levels compared with the GML] [--g1] [--area jungle, ice, temple or olmec]
 // FROM=n in the environment: begin with the n-th seed of each level, so that a long check can be split.
 // --g1: roll as GameMaker 8 does, where `and` and `or` always evaluate both sides.
 // 1. Rules every level keeps. 2. The port against the original's own scripts: a small GML to
@@ -8,11 +8,11 @@
 // about GameMaker listed in gen.js, so this proves the port, not those guesses.
 const fs = require('fs'), path = require('path');
 const G1 = process.argv.includes('--g1'), at = process.argv.indexOf('--area'), AREA = at < 0 ? 'mines' : process.argv[at + 1];
-const LEVEL = { mines: [1, 4], jungle: [5, 8], ice: [9, 12] }[AREA], MINES = AREA === 'mines', JUNGLE = AREA === 'jungle', ICE = AREA === 'ice';
+const LEVEL = { mines: [1, 4], jungle: [5, 8], ice: [9, 12], temple: [13, 15], olmec: [16, 16] }[AREA], MINES = AREA === 'mines', JUNGLE = AREA === 'jungle', ICE = AREA === 'ice', TEMPLE = AREA === 'temple', OLMEC = AREA === 'olmec';
 if (!LEVEL || !MINES && G1) throw Error('unknown area, or --g1 outside the mines');
 const numbers = process.argv.slice(2).filter((a, i) => a !== '--g1' && (at < 0 || i + 2 < at || i + 2 > at + 1)).map(Number);
 const gen = require('./gen'), { Rolls } = gen, generate = (seed, level, state) => gen.generate(seed, level, state, G1);
-const { KIND, kinds } = require('../compiler/kinds'), { things, byName } = require('../compiler/things');
+const { KIND, kinds, kindLiquid } = require('../compiler/kinds'), { things, byName } = require('../compiler/things');
 const ORIG = path.join(__dirname, '../build/orig');
 const N = numbers[0] ?? 500, M = numbers[1] ?? 100;
 let failed = 0;
@@ -35,7 +35,8 @@ const same = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
 // A run's state differs from level to level: every third seed comes with thieves, darkness had, or both.
 // In the jungle every sixth level is a black market, and in every fifth its door was already made.
 // In the ice the moai was already made in three of four levels, else there would be neither ship nor lair.
-const stateFor = i => ICE ? { ...i % 3 ? {} : { thiefLevel: i % 2 * 2, isDamsel: i % 7 === 0, hadDarkLevel: i % 4 === 0 }, ...i % 4 ? { madeMoai: true } : {}, ...i % 9 === 8 ? { madeBlackMarket: true } : {} } : JUNGLE ? { ...i % 3 ? {} : { thiefLevel: i % 2 * 2, hadDarkLevel: i % 4 === 0, murderer: i % 5 === 1, isDamsel: i % 7 === 0 },
+// In the temple every fourth level is a City of Gold.
+const stateFor = i => TEMPLE ? { ...i % 3 ? {} : { thiefLevel: i % 2 * 2, isDamsel: i % 7 === 0, hadDarkLevel: i % 4 === 0 }, ...i % 4 ? {} : { cityOfGold: true }, ...i % 9 === 8 ? { madeBlackMarket: true } : {} } : ICE ? { ...i % 3 ? {} : { thiefLevel: i % 2 * 2, isDamsel: i % 7 === 0, hadDarkLevel: i % 4 === 0 }, ...i % 4 ? { madeMoai: true } : {}, ...i % 9 === 8 ? { madeBlackMarket: true } : {} } : JUNGLE ? { ...i % 3 ? {} : { thiefLevel: i % 2 * 2, hadDarkLevel: i % 4 === 0, murderer: i % 5 === 1, isDamsel: i % 7 === 0 },
   ...i % 6 === 5 ? { genBlackMarket: true, madeMarketEntrance: true } : i % 5 === 4 ? { madeMarketEntrance: true } : {},
   ...i % 30 === 7 ? { genBlackMarket: true, madeMarketEntrance: true, madeBlackMarket: true } : {} } : i % 3 ? {} : { thiefLevel: i % 2 * 2, hadDarkLevel: i % 4 === 0, madeUdjatEye: i % 5 === 0 };
 
@@ -49,16 +50,21 @@ check('same seed, same bytes, and the state given is not changed', Math.min(N, 2
 const looks = JSON.parse(fs.readFileSync(path.join(__dirname, `../build/art/${AREA}/looks.json`)));
 const maxLook = Math.max(...Object.values(looks)), seen = {};
 const gaps = new Set();
+const CELLS = new Set(kinds.map(k => k.object).filter(o => o && !/^o(Brick|Lush|Temple|Dark|Solid)$/.test(o)));
+const hiddenCell = (g, k) => { for (let i = 0; i < g.things.length; i += 4) if (g.things[i] === byName.hiddenCell.id && g.things[i + 3] === k) return true; return false; };
 check('rules', N, (seed, level, i) => {
   const g = generate(seed, level, stateFor(i)), { cols, rows, kind, look } = g, count = k => kind.reduce((n, v) => n + (v === k), 0);
   g.missingLooks.forEach(x => gaps.add('look ' + x)); g.missingThings.forEach(x => gaps.add('thing ' + x));
-  const height = ICE ? 38 : g.flags.lake ? 42 : 34;
+  const height = OLMEC ? 55 : ICE ? 38 : g.flags.lake ? 42 : 34;
   if (rows !== height || kind.length !== 42 * height || look.length !== 42 * height) return 'size';
   for (const [k, v] of Object.entries(g.flags)) if (v) seen[k] = (seen[k] ?? 0) + 1;
-  if (count(KIND.entrance) !== 1 || count(KIND.exit) !== 1) return 'doors';
-  if (kind[g.start.row * cols + g.start.col] !== KIND.entrance || kind[g.end.row * cols + g.end.col] !== KIND.exit) return 'start or end';
+  // A smash trap can rest on the exit: then that is a hiddenCell.
+  const covered = kind[g.end.row * cols + g.end.col] === KIND.smashTrap && hiddenCell(g, KIND.exit), door = OLMEC ? KIND.lastDoor : covered ? KIND.smashTrap : KIND.exit;
+  if (covered) seen.coveredExit = (seen.coveredExit ?? 0) + 1;
+  if (count(KIND.entrance) !== 1 || (covered ? count(KIND.exit) !== 0 : count(door) !== 1)) return 'doors';
+  if (kind[g.start.row * cols + g.start.col] !== KIND.entrance || kind[g.end.row * cols + g.end.col] !== door) return 'start or end';
   for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
-    if ((c === 0 || c === 41 || r === 0 || r === rows - 1 && !ICE) && kind[r * cols + c] !== KIND.border) return `border ${c},${r}`;
+    if ((c === 0 || c === 41 || r === 0 || r === rows - 1 && !ICE) && kind[r * cols + c] !== (OLMEC && r === rows - 1 && c % 41 ? KIND.solidLava : KIND.border)) return `border ${c},${r}`;
   }
   if (kind.some(k => k >= kinds.length)) return 'kind';
   if (look.some(l => l > maxLook)) return 'look';
@@ -68,8 +74,24 @@ check('rules', N, (seed, level, i) => {
   for (let j = 0; j < t.length - 4; j += 4) {
     if (!t[j] || t[j] >= things.length || t[j + 1] >= cols || t[j + 2] >= rows) return `thing ${t.slice(j, j + 4)}`;
   }
-  if (g.flags.dark && (level === 1 || ICE)) return 'dark level';
+  if (g.flags.dark && (level === 1 || ICE || OLMEC)) return 'dark level';
   if (ICE && (level === 12 && !g.state.madeMoai || count(KIND.moaiExit) !== +g.flags.moai)) return 'moai';
+  if (OLMEC && (t.filter((v, j) => j % 4 === 0 && /^(olmec|hawkmanWorship)$/.test(things[v].name)).length !== 2 || kind.filter(k => kindLiquid[k] === 2).length !== 240)) return 'Olmec, his friend or the lava';
+  if (g.objects.filter(o => /^oSmashTrap/.test(o.o) && o.x < 672).length !== count(KIND.smashTrap) || t.filter((v, j) => j % 4 === 0 && /^smashTrap/.test(things[v].name)).length !== count(KIND.smashTrap)) return 'smash traps are not both cell and thing';
+  if (TEMPLE && g.kind.some(k => kindLiquid[k] === 1)) return 'water in the temple';
+  if (TEMPLE && (count(KIND.goldDoor) !== +(level === 14) && !hiddenCell(g, KIND.goldDoor) && !g.objects.some(o => o.o === 'oGoldDoor' && o.x === 672) || count(KIND.xocDiamond) !== +g.flags.cityOfGold)) return 'gold door or Xoc';
+  // Nothing that was made may be missing: it is the cell's kind or a hiddenCell. Water and lava, webs in them and
+  // the moai's inside are told by the kind itself; walls have one kind for four objects.
+  if (AREA !== 'mines') {
+    const known = new Set();
+    for (let i = 0; i < t.length; i += 4) if (t[i] === byName.hiddenCell.id) known.add(`${t[i + 1]},${t[i + 2]},${kinds[t[i + 3]].object}`);
+    for (const o of g.objects) {
+      const c = o.x >> 4, r = o.y >> 4;
+      if (!CELLS.has(o.o) || o.is.has('oWater') || c >= cols || r < 0 || r >= rows) continue;
+      const k = kinds[kind[r * cols + c]];
+      if (k.object !== o.o && !known.has(`${c},${r},${o.o}`) && !/^moai/.test(k.name) && !(o.o === 'oWeb' && kindLiquid[k.id]) && !(k.name === 'border' && o.o === 'oBlock')) return `${o.o} at ${c},${r} is lost under ${k.name}`;
+    }
+  }
   if (g.flags.key && !g.flags.lockedChest) return 'key without chest';
   if (JUNGLE && level === 7 && !g.state.madeMarketEntrance) return 'no way to the black market';
   if (g.state.madeUdjatEye === false && g.flags.key) return 'eye not kept';
@@ -212,6 +234,8 @@ function original(seed, level, state) {
     }, 1e6),
     point_distance: (s, a, b, c, d) => Math.hypot(a - c, b - d),
     tile_add: (s, bg, sx, sy, w, h, x, y, depth) => tiles.push([bg, sx, sy, w, h, x, y, depth].join()),
+    tile_layer_find: (s, depth, x, y) => 1 + tiles.findIndex(t => { const [, , , w, h, tx, ty, d] = t.split(',').map(Number); return d === depth && x >= tx && x < tx + w && y >= ty && y < ty + h; }),
+    tile_delete: (s, n) => { tiles.splice(n - 1, 1); },
     room_get_name: (s, r) => r,
     abs: (s, v) => Math.abs(v),
     string: (s, v) => String(v), string_upper: (s, v) => v.toUpperCase(),
@@ -226,7 +250,7 @@ function original(seed, level, state) {
   };
   // oTransition 391-396: the lake is rolled before the level's room is made
   const lake = JUNGLE && !state.genBlackMarket && rolls.rand(1, Number(/global\.probLake = (\d+)/.exec(fs.readFileSync(ORIG + '/scripts/scrClearGlobals.gml', 'utf8'))[1])) === 1;
-  const room = index.rooms.find(r => r.name === (lake ? 'rLevel3' : ICE ? 'rLevel2' : 'rLevel'));
+  const room = index.rooms.find(r => r.name === (lake ? 'rLevel3' : ICE ? 'rLevel2' : OLMEC ? 'rOlmec' : 'rLevel'));
   Object.assign(global, { testRoom: room.name, testHeight: room.h });
   for (const [x, y, o] of room.inst) if (o !== 'oLevel') make(x, y, o);
   const game = all.find(s => s.object === 'oGame');
@@ -234,26 +258,29 @@ function original(seed, level, state) {
   call('scrClearGlobals', game);
   Object.assign(global, { noDarkLevel: false, lake }, state, { currLevel: level });
   Object.assign(game, { damsel: false, idol: false, altar: false });
+  // Create events of what stands in Olmec's room, up to oGame's, which makes the level. The other rooms' roll nothing.
+  if (OLMEC) for (const o of all.slice(0, all.indexOf(game))) if (/^o(Temple|Lava|LavaSolid|Olmec)$/.test(o.object)) event(o, o.object, '0_0');
   call('scrInitLevel', game);
   return { rolls, tiles, all, global };
 }
-const SIDED = /^o(Zombie|Frog|FireFrog|Monkey|Piranha|UFO)$/;   // extra says where it looks, or which way a UFO sways
-const drawn = s => !/^o(Rubble\w*|Leaf|Room|Game|Player1|BlackBG|BlackFadeUp)$/.test(s.object);
+const SIDED = { oZombie: 'facing', oFrog: 'facing', oFireFrog: 'facing', oMonkey: 'facing', oPiranha: 'dir', oUFO: 'shiftToggle', oSmashTrap: 'dir', oSmashTrapLit: 'dir', oOlmec: 'facing' };   // what `extra` says
+const drawn = s => !/^o(Rubble\w*|Leaf|Room|Game|Player1|FinalBoss|BlackBG|BlackFadeUp)$/.test(s.object);
 check('port equals the original scripts, run as GML', M, (seed, level, i) => {
   const s = stateFor(i), a = generate(seed, level, s), b = original(seed, level, s);
-  if (a.rolls !== b.rolls.count) return `${a.rolls} rolls, GML ${b.rolls.count}`;
   for (let y = 0; y < a.path.length; y++) for (let x = 0; x < 4; x++) if (a.path[y][x] !== b.global[`roomPath[${x},${y}`]) return 'path';
   const line = (o, x, y, sprite, hard, shop, side) => `${o} ${x},${y} ${sprite}${hard ? ' invincible' : ''}${shop ? ' shop wall' : ''}${side}`;
-  const mine = a.objects.map(o => line(o.o, o.x, o.y, o.sprite, o.invincible, o.shopWall, SIDED.test(o.o) ? ' ' + o.extra : ''));
+  const mine = a.objects.map(o => line(o.o, o.x, o.y, o.sprite, o.invincible, o.shopWall, SIDED[o.o] ? ' ' + o.extra : /^xoc|^ruby|^lavaS/.test(o.kind) ? ' ' + o.kind : ''));
   const theirs = b.all.filter(s => !s.dead && drawn(s)).map(o => line(o.object, o.x, o.y, o.sprite_index, o.invincible, o.shopWall,
-    o.object === 'oPiranha' ? ' ' + (o.dir === 180 ? 1 : 0) : o.object === 'oUFO' ? ' ' + o.shiftToggle : SIDED.test(o.object) ? ' ' + o.facing : ''));
+    o.object === 'oPiranha' ? ' ' + (o.dir === 180 ? 1 : 0) : SIDED[o.object] ? ' ' + o[SIDED[o.object]] : o.spurt ? ' lavaSpurt' : o.object === 'oXocBlock' ? ' xoc' + o.treasure : o.treasure ? ' rubyBrick' : ''));
   const d = mine.findIndex((v, j) => v !== theirs[j]);
   if (d >= 0 || mine.length !== theirs.length) return `object ${d}: ${mine[d]}, GML ${theirs[d]}`;
+  if (a.rolls !== b.rolls.count) return `${a.rolls} rolls, GML ${b.rolls.count}`;
   const tiles = a.tiles.map(t => [t.bg, t.sx, t.sy, t.w, t.h, t.x, t.y, t.depth].join());
   if (tiles.join('|') !== b.tiles.join('|')) return 'tiles';
   for (const k of ['madeUdjatEye', 'hadDarkLevel', ...JUNGLE ? ['madeMarketEntrance', 'madeBlackMarket'] : [], ...ICE ? ['madeMoai'] : []]) if (!!a.state[k] !== !!b.global[k]) return k;
   if (a.flags.dark !== b.global.darkLevel || a.flags.snakePit !== b.global.snakePit) return 'flags';
   if (JUNGLE && (a.flags.lake !== b.global.lake || a.flags.cemetery !== b.global.cemetary || a.flags.blackMarket !== b.global.blackMarket)) return 'flags of the jungle';
   if (ICE && (a.flags.alienCraft !== b.global.alienCraft || a.flags.yetiLair !== b.global.yetiLair)) return 'flags of the ice';
+  if (TEMPLE && (a.flags.sacrificePit !== b.global.sacrificePit || a.flags.goldDoor !== b.global.madeGoldEntrance)) return 'flags of the temple';
 });
 process.exitCode = failed ? 1 : 0;

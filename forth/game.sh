@@ -63,11 +63,11 @@ node "$OUT/link.js" --release --high "$F/sound.fth" --high "$F/music.fth" --high
   $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth $G/game-step.fth $G/game-status.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-levels.fth $G/game.fth
 node compiler/game-link.js --banks "$OUT"
 # bank 22: work for the still pictures, with the addresses of the fixed words that it calls
-node compiler/game-bank.js --fixed "$OUT" WAIT-TICK PADS DIGITS PRESSED TALLY-SPRITES '0='
+node compiler/game-bank.js --fixed "$OUT" WAIT-TICK PADS DIGITS PRESSED '0='
 echo ": MAIN HOME MORE-WORK ;" > "$OUT/more-main.fth"
-node forth/tools/cross.js --release --bank "$OUT/fixed.fth" --bank "$OUT/more-data.fth" --bank $G/game-tally.fth "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/more.img" \
+node forth/tools/cross.js --release --bank "$OUT/fixed.fth" --bank $G/game-text.fth --bank $G/game-tally.fth "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/more.img" \
   "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/draw.fth" "$OUT/hero-tables.fth" "$F/hero.fth" "$F/sound.fth" "$F/music.fth" "$OUT/more-call.fth" \
-  "$OUT/game-data.fth" "$OUT/more-base.fth" "$OUT/fixed.fth" "$OUT/more-data.fth" $G/game-tally.fth "$OUT/more-main.fth"
+  "$OUT/game-data.fth" "$OUT/more-base.fth" "$OUT/fixed.fth" $G/game-text.fth $G/game-tally.fth "$OUT/more-main.fth"
 node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-2[34].bin 2> /dev/null) "$OUT"/items-18.bin "$OUT"/items-19.bin "$OUT"/items-20.bin "$OUT"/items-25.bin "$OUT"/items-26.bin "$OUT"/items-27.bin "$OUT"/items-28.bin "$OUT"/items-29.bin
 node forth/tools/nes.js "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
 # the title room: banks 81-87 and CHR 152-191, which make it 1 MB of each

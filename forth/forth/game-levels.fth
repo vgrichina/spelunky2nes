@@ -75,8 +75,8 @@ END-CODE
 : CURTAIN ( -- ) \ black, and the engine asleep
   0 LOADMASK !  1 LOADING !  WAIT-TICK WAIT-TICK ;
 : PICTURE ( n -- )
-  WHOLE-SPRITES DUP COPY-SCREEN  DUP 2 = IF 0 MORE THEN  DUP 3 = IF 3 MORE THEN  PALETTE PLAIN-MODE
-  0 TALLY-SPRITES  DUP 2 = IF 1 MORE THEN  3 = IF 4 MORE THEN
+  WHOLE-SPRITES DUP COPY-SCREEN  DUP 3 = IF 3 MORE THEN  PALETTE PLAIN-MODE
+  0 TALLY-SPRITES  3 = IF 4 MORE THEN
   1E LOADMASK ! WAIT-TICK ;
 CODE RESTING \ things that lie still become part of the background, if the cell is empty; the first one shows
   stx GSAVE
@@ -287,6 +287,11 @@ l: sta GAINED,y
   iny
   sty BLINK
   sty TSHOWN
+  tya
+  ldy #18
+x: sta XCOUNTS,y
+  dey
+  bpl x
   rts
 END-CODE
 CODE NEW-GAME
@@ -342,7 +347,7 @@ END-CODE
 : GRANT ( wish -- )
   START_BANK MOBS_HOME C! CURTAIN
   DUP 1 = IF
-    2 PICTURE  HLEVEL C@ 4 U< IF HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN  MAKE-LEVEL 2 MORE
+    MUSIC_STOP 1 BETWEEN  HLEVEL C@ 4 U< IF HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN  MAKE-LEVEL  2 BETWEEN  CAVE-SONG MUSIC_START
   ELSE  DUP 2 = IF NEW-GAME NEW-CAVE THEN  MAKE-LEVEL THEN
   DROP VIEW ;
 : WAIT-START ( -- ) \ or a wish of a test
@@ -354,14 +359,14 @@ END-CODE
 SHOW
 : FULFIL
   WISH @ 4 = IF 0 WISH ! GAME-OVER THEN
-  CAVE-SONG MUSIC_START  WISH @ 0 WISH ! GRANT ;
+  WISH @ 1 = 0= IF CAVE-SONG MUSIC_START THEN  WISH @ 0 WISH ! GRANT ;
 \ The first seed is what RAM holds at power-on, not set by anyone on purpose, with the number of frames until START
 \ stirred in: RAM is the same every time in many emulators, the moment of the button is not.
 : START-GAME
   POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  LEVEL-DATA DATA_BANK C!  0 HFLAGS C!
   0 HUDGO C!  0 TSHOWN C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!
   1 LOADING !   ['] SETUP WITH-LEVEL NMI-ON
-  0 PICTURE  NEW-GAME  0 TUNNELS C!  WAIT-START \ the notice comes first: the licence asks for it
+  0 PICTURE  NEW-GAME  0 TUNNELS ! 0 TUNNELS 2 + !  WAIT-START \ the notice comes first: the licence asks for it
   WISH @ 0= IF TICKS C@ HEAD 1+ C! THEN \ this moment counts too: the title room ends on every second frame only
   0 BEGIN TITLE-ROOM DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP \ from the scores he comes back through their door
   WISH @ 0= IF 2 WISH ! THEN ;

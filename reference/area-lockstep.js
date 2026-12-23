@@ -46,6 +46,7 @@ function frame({area,key,level,solid='#',nr=5}){
                     p.o.R.list=p.o.R.list.filter(i=>!i.gone);p.o.refresh();p.o.wear(p.o.hero,'sStandLeft');
                     let x,y,tries=0;do{x=16+roll(380);y=16+roll(260);if(o.at)[x,y]=o.at(rows,roll,x,y);}while((!free(rows,x+2-(o.left||0),y-(o.up||0),o.wide||12,o.tall||16)||o.ok&&!o.ok(rows,x,y))&&++tries<4000);
                     e=p.add(type,x,y,...(o.make?.(roll)||[{}]));
+                    if(e.category==='solid'&&!p.w.map.blocks.includes(e))p.w.map.blocks.push(e);
                     o.more?.(p,e,roll,rows);
                 }
                 p.hero((o.hero||move)(e,p.w.viewX,p.w.viewY,roll));
@@ -74,8 +75,8 @@ function frame({area,key,level,solid='#',nr=5}){
         p.blow=()=>{
             if(e.dead||twin.gone||e.held)return;
             const [bx,by,bw,bh]=area.specs[e.type][6][e.pic],x=e.x+bx+(bw>>1),y=e.y+by+(bh>>1);
-            if(kind==='item'&&(!e.active||y>=w.viewY+236||y<=w.viewY+4||x<=w.viewX+12||x>=w.viewX+308||w.map.hit(x-14,y-8,29,17)||Math.abs(w.hero.x-x)<24))return;
-            o.R.quiet=true;self.struck[kind]=(self.struck[kind]||0)+1;
+            if(kind==='item'&&(!e.active||y>=w.viewY+236||y<=w.viewY+4||x<=w.viewX+12||x>=w.viewX+308||w.map.hit(x-14,y-8,29,17)||w.hasLava&&area.inLava(w,x-14,y-8,29,17)||Math.abs(w.hero.x-x)<24))return;
+            o.R.quiet=kind!=='bomb'||e.type!=='magmaMan';self.struck[kind]=(self.struck[kind]||0)+1;
             if(kind==='whip'||kind==='machete'||kind==='pre'){
                 const n=kind==='machete'?2:1,yy=e.y+roll(24),q=o.put(kind==='pre'?'oWhipPre':'oWhip',x-8*side,yy,{damage:n,type:kind==='machete'?'Machete':'Whip',puncture:kind==='machete'?1:0});
                 w.hero.y=o.hero.y=yy;w.back=kind==='pre';
@@ -85,7 +86,7 @@ function frame({area,key,level,solid='#',nr=5}){
             }else if(kind==='bullet'){
                 const q=o.put('oBullet',x,y,{xVel:speed,yVel:0});q.safe=0;o.fire(q,'4_358',twin);q.gone=true;area.hit(e,w,4,'bullet',x,{vx:F(speed)});
             }else if(kind==='item'){
-                const q=o.put(arrow?'oArrow':'oRock',x-speed,y,{xVel:speed,yVel:0});q.safe=0;q.held=0;o.R.quiet=e.type!=='uFO';o.fire(q,'3_0');q.gone=true;area.hit(e,w,1,'projectile',x,{type:arrow?'arrow':'rock',vx:F(speed)});
+                const q=o.put(arrow?'oArrow':'oRock',x-speed,y,{xVel:speed,yVel:0});q.safe=0;q.held=0;o.R.quiet=e.type!=='ufo';o.fire(q,'3_0');q.gone=true;area.hit(e,w,1,'projectile',x,{type:arrow?'arrow':'rock',vx:F(speed)});
             }else{
                 const q=o.put('oExplosion',x-10*side,y);o.fire(q,'4_358',twin);q.gone=true;area.hit(e,w,30,'bomb',x-10*side);
                 twin.xVel=e.vx/256;                 // 4, 5 or 6 pixels a step: we take 5

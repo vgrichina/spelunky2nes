@@ -7,6 +7,7 @@ const {BackgroundBanks}=require('./tiles-mines');
 const {histogram,choose,quantize,render,rgbOf}=require('./art-colour');
 const {fill}=require('./art-screens');
 const {tag}=require('./art-preview');
+const {CHEST_MAP,TUNNEL_SKIN,TUNNEL_BLUE}=require('./art-front-sprites');
 const DAY=[[15,7,23,55],[15,7,39,55],[15,7,23,41],[15,1,33,48]];
 const NIGHT=[[15,1,17,49],[15,1,17,49],[15,1,61,48],[15,7,23,55]];
 const DAY_MAP={'000000':0,'632f1d':1,'8f551b':2,'fbd562':3};
@@ -67,14 +68,17 @@ function packFrontBackgrounds(src,out,physicalBase4K,endingPalettes,title){
   // The title's shortcut attendant is a conditional background patch.
   // Keep the accepted static title and give the engine both quiet states.
   const titlePatch=crop(title.im,64,128,16,16);blit(titlePatch,src.sprite('sTunnelManRight'),0,0);
-  const titleMap={'000000':0,'070c10':0,'10171f':0,'151e28':0,'131313':0,'202020':1,'404040':2,'808080':2,'632f1d':1,'8e5925':2,'ffd8b5':3,'001035':0,'002681':1,'0059a1':1,'68adec':2,'ffffff':3,'c0c0c0':3};
-  add('title-tunnel-man',[titlePatch],title.palettes,()=>({pal:2,map:titleMap}),false,'oTitle.gml:64, oTunnelMan.gml:11; compact title ledge position');
+  const dark={'000000':0,'070c10':0,'10171f':0,'131b24':0,'151e28':0,'1b2634':0};
+  const titleStyle=cell=>has(cell,'001035')||has(cell,'002681')||has(cell,'0059a1')||has(cell,'68adec')?{pal:2,map:{...TUNNEL_BLUE,...dark,'808080':3,'c0c0c0':3,'ffd8b5':3,'ffffff':3}}:{pal:1,map:{...TUNNEL_SKIN,...dark,'131313':0,'202020':0,'261410':0,'120a08':0,'404040':1,'4b4b4b':1,'632f1d':2,'8e5925':2,'ffd8b5':3}};
+  add('title-tunnel-man',[titlePatch],title.palettes,titleStyle,false,'oTitle.gml:64, oTunnelMan.gml:11; compact title ledge position');
   assets.at(-1).placement={screen:'title',x:64,y:128,col:8,row:16,condition:'Shortcut house open; use the original title tiles otherwise'};
+  const titleCheck=image(32,16);blit(titleCheck,titlePatch,0,0);blit(titleCheck,images.get('title-tunnel-man').rendered[0],16,0);
+  fs.writeFileSync(path.join(out,'title-tunnel-review.png'),encodePng(scale(titleCheck,3)));
   const moon=src.sprite('sMoon'),moonOnSky=fill(image(moon.w,moon.h),rgbOf(0x01));blit(moonOnSky,moon,0,0);
   add('sMoon',[moonOnSky],NIGHT,nightStyle,false,'rCredits1 oMoon, composed over the night sky');
   for(const name of ['sEndPlat','sBigChest','sBigChestOpen','sLava','sLavaTop','sLavaSpray']){
     const m=src.sprites.get(name),frames=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
-    const style=/^sLava/.test(name)?()=>({pal:3,map:{'ff4200':2,'ff9519':3,'fcff21':3,'ffffff':3}}):null;
+    const style=/^sLava/.test(name)?()=>({pal:3,map:{'ff4200':2,'ff9519':3,'fcff21':3,'ffffff':3}}):/^sBigChest/.test(name)?()=>({pal:1,map:CHEST_MAP}):null;
     add(name,frames,endingPalettes,style,true,name==='sLavaSpray'?'oPDummy.gml:34 and oLavaSpray.gml:13–27':name);
   }
   const chr=banks.bytes(),metadata={physicalBase4K,banks:chr.length/4096,exramBase:physicalBase4K-128,assets,
@@ -82,7 +86,7 @@ function packFrontBackgrounds(src,out,physicalBase4K,endingPalettes,title){
       hillY:112,groundY:176,groundWidth:16,hillWidth:480,screenWidth:256,groundPixelsPerSourceStep:1,newColumnEverySourceSteps:16,sourceHz:30,source:'oBGEnd3.gml:4–16, oIntroBG.gml:7–16 and oMoon.gml:7–16 (final x assignment overrides incremental x in credits1), oCredits1.gml:62–72, oCredits2.gml:60–72, oDesertScroll.gml:10, oDesertTopScroll.gml:9'},
     rule:'Row-major pairs: tile, ExRAM palette|local 4KB bank. Add exramBase to bank bits. Tile 255 in transparent assets means skip the empty cell; partially transparent tiles use the backdrop colour in uncovered pixels. The wide scenes compose the source hills and repeating ground. Separate hill and ground layers allow independent scrolling; the wide map is a ready-composited fallback.'};
   fs.writeFileSync(path.join(out,'front-background.chr'),chr);fs.writeFileSync(path.join(out,'front-background-maps.bin'),Buffer.concat(maps));fs.writeFileSync(path.join(out,'front-background.json'),JSON.stringify(metadata,null,2)+'\n');
-  const review=image(960,480);let html='<h2 id="front-background">Credits scrolling art and large ending effects</h2><p>Full source and NES wide scenes, plus independent hill and ground layers.</p>';
+  const review=image(960,480);let html='<h2 id="front-background">Credits scrolling art and large ending effects</h2><h3>Title attendant · 3×</h3>'+tag(titleCheck,3)+'<p>Full source and NES wide scenes, plus independent hill and ground layers.</p>';
   for(const [i,name] of ['day-wide','night-wide'].entries()){
     const {originals,rendered}=images.get(name);blit(review,originals[0],0,i*240);blit(review,rendered[0],480,i*240);
     html+=`<h3>${name}</h3><figure>${tag(originals[0],1)}${tag(rendered[0],1)}</figure>`;

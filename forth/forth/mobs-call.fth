@@ -107,7 +107,7 @@ CODE CREATURE_MAKE \ A = type, 7210 .. 7213 = x, y: X = slot, FF if there is no 
   pla
   jmp MOBS_BANK
 END-CODE
-CODE KEEPER_ANGER \ theft or damage: anger() of reference/world.js. X stays
+CODE KEEPER_ANGER \ theft or damage: anger() of reference/world.js. Y = slot of what they mind, FF the hero, FE each of them minds. X stays
   lda $06CE
   pha
   lda #$97

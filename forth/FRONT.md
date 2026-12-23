@@ -12,7 +12,7 @@ Build: `forth/title.sh` runs after the game's link (`GAME` its folder, `OUT` bui
 | PRG 87 | the code; way in $DFFD |
 | CHR 152-164, 165, 166, 191 | tiles of the screens; more tiles of the room; flare and sparks; letters |
 | RAM 6600-680F | the room's own, only while it runs. It is wiped at the end: the levels take it as empty |
-| RAM 7E00 (bank 0) | TUNNELS: bit 0 the first tunnel is paid for, bit 1 the second. Not in the battery yet |
+| RAM 7E00 (bank 0) | TUNNELS, see the next section |
 
 `TITLE-ROOM ( start -- event )` in game-base.fth. start: 0 with the opening, 1 he comes out of SCORES, 2 he stands at the rope. event: 1 START, 2 SCORES, 3-5 shortcuts to levels 5, 9, 13, 6 up the rope (credits), 7 a test has set WISH. The data stack and MOBS_HOME are as before afterwards, the screen is off and the interrupt's hook is EVERY-PICTURE.
 
@@ -20,13 +20,25 @@ A step is two pictures. While a screen is written the picture is off, but the in
 
 Test: `node player/test/title.js doors | random | picture`. Every step is compared with the reference, still pictures with the art.
 
-## Room between two levels (T2, reference only)
+## Room between two levels (T2)
 
-`createTransition` in `reference/front.js`: his walk from door to door, the counts, the money, the tunnel man, the kiss. Nothing of it runs on the NES yet; the game still shows its own still picture with `game-tally.fth`.
+`forth/forth/between.fth`, PRG bank 80 ($D0 at $5116), 7.6 of 8 KB. Its rules are `createTransition` in `reference/front.js`, checked against the GML of oTransition, oPDummy, oDamselKiss and oTunnelMan. `forth/title.sh` builds it together with the title room; `forth/forth/screens.fth` is what both use, `forth/forth/game-text.fth` (numbers, times) is also in bank 22.
+
+`BETWEEN ( n -- )` in game-base.fth, after CURTAIN: `1` shows the room, still empty, for the level that HLEVEL names; then the game changes HLEVEL and makes the next level (one second); `2` is all that happens until the player goes on. MONEY, LIFE, TUNNELS and GIVENS may have changed then. The room is silent, as in the original.
+
+| Place | What |
+|---|---|
+| CHR 175-176 | all sprites of the room in one set of 8 KB, made by `forth/tools/between-pack.js` from art's front-sprites |
+| RAM 6600-680F | as in the title room. The generator uses 6600-66B5: meanwhile they are kept at 7D10-7D9F (the blocks' RAM, which BLOCKS-START sets) |
+| RAM 7E00 (bank 0) | TUNNELS: how many are paid for, 0-3. The bits are those that the title room reads |
+| RAM 7E01-7E03 | GIVENS: 0 he has not come yet, else dollars for the next tunnel + 1 |
+| RAM 7E10-7E22 | XCOUNTS, of the level: scarabs, idols, skulls and the 16 kinds of killed without a place in KILLS. Order: `extra` in between-pack.js |
+
+Not in the battery yet (T3). Test: `node player/test/between.js walk | man | kinds | picture`: every step against the reference, then still pictures: art pixel by pixel, letters, sprites.
 
 ## Neutral menu (F1-F4, not in the game)
 
-What follows describes the `front-*.fth` files in bank 80, a stand-in with its own fixtures. T3 takes over its battery journal; what T3 and T4 replace goes then.
+What follows describes the `front-*.fth` files for bank 80 of their own test cartridge, a stand-in with its own fixtures. T3 takes over its battery journal; what T3 and T4 replace goes then.
 
 ### Module ABI (F1)
 

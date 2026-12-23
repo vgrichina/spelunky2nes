@@ -39,10 +39,10 @@ for (const n in pictures) byId[pictures[n].id] = sprites[n] = { ...pictures[n], 
 for (const n in objects) { objects[n].kin = new Set(); for (let q = objects[n]; q; q = objects[q.parent]) objects[n].kin.add(q.id); }
 const SCRIPTS = new Set(fs.readdirSync(path.join(ORIG, 'scripts')).map(f => f.slice(0, -4)));
 const NOONE = -4;
-const MOVING = new Set(['sSpearsLeft', 'sSpearsRight', 'sPsychicWave']); // these keep the boxes of all their pictures
+const MOVING = new Set(['sSpearsLeft', 'sSpearsRight', 'sPsychicWave', 'sPsychicWaveP', 'sExplosion']); // these keep the boxes of all their pictures
 const VK = { true: 1, false: 0, self: -1, other: -2, all: -3, noone: NOONE, pi: Math.PI, c_white: 0xffffff, c_yellow: 0xffff, c_red: 255, room: 1, room_speed: 30 };
 
-const EFFECTS = ['oLeaf', 'oBurn', 'oBone', 'oRubble', 'oRubbleSmall', 'oRubblePiece', 'oDrip', 'oBloodTrail', 'oBubble', 'oSmokePuff', 'oSplash', 'oPoof', 'oFlame', 'oFlameTrail', 'oRubbleDark', 'oLaserTrail', 'oLaserExplode', 'oPsychicCreate', 'oFlareSpark'];
+const EFFECTS = ['oOlmecDebris', 'oPsychicCreate2', 'oYellowTrail', 'oMagmaTrail', 'oLavaDrip', 'oPsychicCreateP', 'oLeaf', 'oBurn', 'oBone', 'oRubble', 'oRubbleSmall', 'oRubblePiece', 'oDrip', 'oBloodTrail', 'oBubble', 'oSmokePuff', 'oSplash', 'oPoof', 'oFlame', 'oFlameTrail', 'oRubbleDark', 'oLaserTrail', 'oLaserExplode', 'oPsychicCreate', 'oFlareSpark'];
 const QUIET_ROLLS = new RegExp(EFFECTS.join('\\b|') + '|rubble|bubbleTimer|scrCreateBlood|scrCreateFlame');
 const QUIET = ['playSound', 'SS_IsSoundPlaying', 'playMusic', 'stopAllMusic', 'startMusic', 'scrUpdateHighscores', 'scrCreateFlame', 'scrShake', 'draw_sprite', 'draw_sprite_ext', 'tile_layer_find', 'tile_delete', 'instance_activate_object'];
 // Rolls that matter only sometimes: [object, words of the line, when it is not one of ours].
@@ -56,8 +56,16 @@ const CASES = [
   ['oDarkFall', 'rand(', () => true], // rubble
   ['oLaser', 'rand(0,2)-rand(1,2)', () => true], ['oPsychicWave', 'rand(0,2)-rand(1,2)', () => true], // overwritten in the next line
   ['oAlienBoss', 'rand(1,2) == 1', () => true], ['oAlienBoss', 'rand(14,18)', () => true], // he bleeds
+  ['oLava', 'flame.yVel', (R, S) => R.ids.get(S.flame).object !== 'oMagma'], // a flame is only a picture
+  ['oPsychicWaveP', 'rand(0,2)-rand(1,2)', () => true],
+  ['oOlmec', 'debris.', () => true],
   ['oManTrap', 'status == SLEEPY and image_index == 6', () => true],
 ];
+
+// Of what is gone these rolls still count: its event goes on and makes a thing.
+const LOUD = [['oTombLord', 'rand('], ['oMagmaMan', 'rand(1,6) == 1']];
+// random() is a picture's, but for these: 1/256 steps.
+const THROWN = ['oFly', 'oMagma', 'oYellowBall'];
 
 const env = { constants: Object.assign(Object.create(null), VK), globals: new Set(['gamepad', 'joyid', 'debug']) };
 for (const n in objects) env.constants[n] = objects[n].id;
@@ -171,7 +179,7 @@ function createArea(options = {}) {
   };
   const G = { // functions that need to know who asks
     instance_exists: (S, O, v) => R.all(v, S, O).length ? 1 : 0, instance_number: (S, O, v) => R.all(v, S, O).length,
-    instance_nearest: (S, O, x, y, v) => { const a = R.all(v, S, O); if (!a.length) return NOONE; return a.reduce((b, i) => length(i.x - x, i.y - y) < length(b.x - x, b.y - y) ? i : b).id; },
+    instance_nearest: (S, O, x, y, v) => { if (opt.whole) { x = round(x); y = round(y); } const a = R.all(v, S, O); if (!a.length) return NOONE; return a.reduce((b, i) => length(i.x - x, i.y - y) < length(b.x - x, b.y - y) ? i : b).id; },
     instance_create: (S, O, x, y, v) => {
       const n = byId[v].name, i = add(n, x, y), effect = EFFECTS.includes(n) || n === 'oBlood' && !opt.live.includes('oBlood');
       if (effect) return i.id;
@@ -183,11 +191,12 @@ function createArea(options = {}) {
     instance_activate_region: () => 0, // everything is awake here
     instance_place: (S, O, x, y, v) => find(box(S, x, y), v, S), place_meeting: (S, O, x, y, v) => find(box(S, x, y), v, S) === NOONE ? 0 : 1,
     collision_point: (S, O, x, y, v, prec, notme) => find([x, y, x, y], v, R.t(notme) ? S : null),
+    instance_position: (S, O, x, y, v) => find([x, y, x, y], v, null),
     collision_line: (S, O, a, b, c, d, v, prec, notme) => find(area(a, b, c, d), v, R.t(notme) ? S : null),
     collision_rectangle: (S, O, a, b, c, d, v, prec, notme) => find(area(a, b, c, d), v, R.t(notme) ? S : null),
     distance_to_object: (S, O, v) => Math.min(1e6, ...R.all(v, S, O).map(i => apart(box(S), box(i)))),
     distance_to_point: (S, O, x, y) => apart(box(S), [x, y, x, y]),
-    random: (S, O, n) => opt.quietRoll(1 << 16) / 65536 * n,
+    random: (S, O, n) => { if (!THROWN.includes(S.object) || R.quiet || S.gone) return opt.quietRoll(1 << 16) / 65536 * n; const r = opt.roll(n * 256); rolls.push([n * 256, r, R.line]); return r / 256; },
     action_kill_object: S => G.instance_destroy(S),
   };
   const rolls = []; // the rolls of a step that count: [n, result, line]
@@ -195,7 +204,7 @@ function createArea(options = {}) {
     const n = b - a + 1, [file, line] = R.line.split(':'), o = file.replace('.gml', ''), text = lines[o] ? lines[o][line - 1] : '';
     const special = CASES.find(c => c[0] === o && text.includes(c[1]) && c[2](R, S));
     if (special && special[3] && table) return a;
-    if (R.quiet || S.gone || S.object === 'oBlood' || special || QUIET_ROLLS.test(text)) return a + opt.quietRoll(n);
+    if (R.quiet || S.gone && !LOUD.some(c => c[0] === o && text.includes(c[1])) || S.object === 'oBlood' || special || QUIET_ROLLS.test(text)) return a + opt.quietRoll(n);
     const r = opt.roll(n); rolls.push([n, r, R.line]); return a + r;
   }
   R.call = (n, S, O, args) => {

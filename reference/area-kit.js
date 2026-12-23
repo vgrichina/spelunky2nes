@@ -4,23 +4,38 @@
 // they are loaded, the files stay as they are), and the frame for steps beside the original's text. Load it before anything else.
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),Module=require('node:module');
-const SPRITE={waterTop:'sWaterTop',leavesRight:'sLeavesRight',leavesTop:'sLeavesTop'};
+const SPRITE={lavaTop:'sLavaTop',lavaSpurt:'sLavaTop',waterTop:'sWaterTop',leavesRight:'sLeavesRight',leavesTop:'sLeavesTop'};
 // The hooks as text: [file, what is there, what it becomes, what must be there when the hook is already in].
 const hooks=[
-    ['world.js',"const i=r*cols+c;if(kind[i]===k)return;","const i=r*cols+c;if(k===KIND.empty)k=C.behind?.(kind[i])??k;if(kind[i]===k)return;",'C.behind'],
-    ['world.js',"        const heads=objects.filter(p=>p.type==='giantTikiHead'&&!p.dead);","        C.idol?.(world);\n        const heads=objects.filter(p=>p.type==='giantTikiHead'&&!p.dead);",'C.idol'],
-    ['world.js',"for(const o of objects.slice())stepObject(o);","C.before?.(world);for(const o of objects.slice())stepObject(o);C.after?.(world);",'C.before'],
+    ["world.js","function createWorld(level=1,seed=1,options={}){\n","function createWorld(level=1,seed=1,options={}){\n    if(level>4)require('./area-olmec').install(C);\n","area-olmec"],
+    ['world.js',"const i=r*cols+c;if(kind[i]===k)return;","const i=r*cols+c;if(k===KIND.empty)k=C.behind?.(kind[i],world,i)??k;if(kind[i]===k)return;",'C.behind'],
+    ['world.js',"        const heads=objects.filter(p=>p.type==='giantTikiHead'&&!p.dead);","        if(area)C.idol?.(world);\n        const heads=objects.filter(p=>p.type==='giantTikiHead'&&!p.dead);",'C.idol'],
+    ['world.js',"for(const o of objects.slice())stepObject(o);","if(area)C.before?.(world);for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);",'C.before'],
     ['world.js',"if((o.type==='bomb'||o.type==='arrow')&&o.fuse!==undefined","if((o.type==='bomb'||o.type==='arrow'||o.type==='fireFrogBomb')&&o.fuse!==undefined",'fireFrogBomb'],
     ['world.js',"C.hit(p,world,1,'projectile',o.x);o.vx=","C.hit(p,world,1,'projectile',o.x,o);o.vx=","'projectile',o.x,o)"],
     ['world.js',"C.hit(target,world,1,'projectile',o.x);o.vx=","C.hit(target,world,1,'projectile',o.x,o);o.vx=","'projectile',o.x,o)"],
     ['world.js',"if(o.type==='arrow'){if(o.fuse!==undefined)detonate(o);else remove(o);return;}","if(o.type==='arrow'||o.type==='fishBone'){if(o.fuse!==undefined)detonate(o);else remove(o);return;}","'fishBone'"],
-    // The ice caves: cells of their own, lower cells, a map without a floor, blocks that fall before the hero's step.
-    ['../compiler/kinds.js',"  ['spearTopWet', solid | breakable, 'oSpearTrapTop'],\n","  ['spearTopWet', solid | breakable, 'oSpearTrapTop'],\n"+
-        "  ['ice', solid | breakable, 'oIce'],\n  ['iceMan', solid | breakable, 'oIce'],\n  ['thinIce', solid | breakable, 'oThinIce'],\n  ['darkFall', solid | breakable, 'oDarkFall'],\n"+
-        "  ['spring', 0, 'oSpringTrap'],\n  ['moai', solid, 'oMoai'],\n  ['moaiInside', solid, 'oMoaiInside'],\n","['ice',"],
-    ['hero-map.js',"h:(mask===TOP ? 1 : 16),flags,c,r}","h:(mask===TOP ? 1 : this.low?.[r*cols+c]||16),flags,c,r}",'this.low'],
-    ['hero-map.js',"return c<0 || r<0 || c>=cols || r>=rows ? SOLID :","return this.open && r>=rows ? 0 : c<0 || r<0 || c>=cols || r>=rows ? SOLID :",'this.open'],
-    ['world.js',"        H.step(h,map,motion,","        C.solids?.(world);\n        H.step(h,map,motion,",'C.solids'],
+    // The ice caves: blocks that fall before the hero's step.
+    ['world.js',"replace(/^./,x=>x.toLowerCase())","replace(/^(UFO|.)/,x=>x.toLowerCase())",'(UFO|.)'],
+    ['world.js',"'paste','udjatEye','kapala']);","'paste','udjatEye','kapala','ankh','crown']);","'ankh','crown'"],
+    ['world.js',"        H.step(h,map,motion,","        if(area)C.solids?.(world);\n        H.step(h,map,motion,",'C.solids'],
+    // Mattocks break the blocks that move too, all but Olmec.
+    ['world.js',"if(hit.movable)remove(hit);","if(hit.movable||area&&(hit.id||hit.ownerId)&&hit.type!=='olmec')remove(objects.find(o=>o.id===hit.ownerId)||hit);else if(area&&C.resting?.(world,hit))remove(objects.find(o=>o.x===hit.c*16&&o.y===hit.r*16&&/^smashTrap/.test(o.type)));",'hit.ownerId'],
+    // Olmec: no ghost, gold counts as in a fifth area, he sleeps and has the view while Olmec wakes, view borders of 64.
+    ['world.js',"if(level>1&&!h.dead&&!world.equipment.crown){","if(level>1&&level!==16&&!h.dead&&!world.equipment.crown){",'level!==16'],
+    ['world.js',"const area=Math.min(4,(level-1)>>2),","const area=level>15?4:Math.min(4,(level-1)>>2),",'level>15?4'],
+    ['world.js',"world.step=function(pad=0){\n","world.step=function(pad=0){\n        if(area&&C.asleep?.(world))pad&=START;\n",'C.asleep'],
+    ['world.js',"function camera(){\n","function camera(){\n        if(area&&C.camera?.(world))return;\n",'C.camera'],
+    ['world.js',"h.y<y+96?h.y-96:h.y>y+144?h.y-144:y","h.y<y+(world.edge||96)?h.y-(world.edge||96):h.y>y+240-(world.edge||96)?h.y-240+(world.edge||96):y",'world.edge'],
+    // The temple: sceptre, favours, worth of the crystal skull; and gold in the walls of all later areas.
+    ['world.js',"        if(!weaponTypes.has(o.type)){\n","        if(area&&C.use?.(o,world,pad,ducks()))return;\n        if(!weaponTypes.has(o.type)){\n",'C.use'],
+    ['world.js',"(o.type==='shopkeeper'?12:o.type==='caveman'?2:1)","(area&&C.favor?C.favor(o):o.type==='shopkeeper'?12:o.type==='caveman'?2:1)",'C.favor'],
+    ['world.js',"collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);\n","collectMoney(o.worth||5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);\n","o.worth"],
+    ['world.js',"collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);message('Idol sold'","collectMoney(o.worth||5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);message('Idol sold'",'o.worth'],
+    ['world.js',"o.worth||5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);\n","o.worth||5000*(area+1),o.skull?'skulls':'idols');world.stats.idolsConverted++;remove(o);\n","o.skull"],
+    ['world.js',"if(o.o==='oBrick'&&(o.sprite==='sBrickGold'||o.sprite==='sBrickGoldBig')){","if(/^s(Brick|Lush|Dark|Temple)Gold(Big)?$/.test(o.sprite)){",'|Temple)Gold'],
+    ['world.js',"'shotgun','bow','key','mattockHead'","'shotgun','bow','sceptre','key','mattockHead'","'bow','sceptre'"],
+    ['world.js',"goldCells[i]=o.sprite==='sBrickGoldBig'?2:1;","goldCells[i]=o.sprite.endsWith('Big')?2:1;","endsWith('Big')"],
 ];
 // A planted fault for area-faults.js: FAULT='[file, text, other text]'.
 if(process.env.FAULT){const [file,from,to]=JSON.parse(process.env.FAULT);hooks.push([file,from,to,'\0']);}
@@ -48,11 +63,11 @@ function rng(seed,level=5){
 // ---- two worlds side by side: ours, and the original's text in area-oracle.js. The hero is a puppet: every step both get the same one.
 const F=v=>Math.round(v*256);
 const capital=t=>'o'+t[0].toUpperCase()+t.slice(1);
-const RENAME={looseRope:'oRopeThrow',spears:'oSpearsLeft',sight:'oEnemySight'};
+const RENAME={looseRope:'oRopeThrow',spears:'oSpearsLeft',sight:'oEnemySight',ufo:'oUFO',ufoCrash:'oUFOCrash'};
 const objectOf=t=>RENAME[t]||capital(t);
 const HEROES={10:'sStandLeft',11:'sRunLeft',12:'sDuckLeft',13:'sLookLeft',14:'sClimbUp',15:'sJumpLeft',16:'sFallLeft'};
 // rows: a picture of the level in letters; key: letter to kind.
-function createPair({area,seed=1,level=5,rows,key,globals={},live=[],oracle={},path:rooms,hide={},whole={}}){
+function createPair({area,seed=1,level=5,rows,key,globals={},live=[],oracle={},path:rooms,hide={},whole={},brief=[]}){
     const W=require('./world'),A=require('./area-oracle'),C=require('./creatures');
     area.install?.(C);
     const cols=rows[0].length,kind=new Uint8Array(cols*rows.length);
@@ -94,7 +109,7 @@ function createPair({area,seed=1,level=5,rows,key,globals={},live=[],oracle={},p
             area_.solids?.(w);
             o.rolls.length=0;
             // The game's own step comes first: it moves the solids that can move (gameStepEvent.gml).
-            if(o.every('oMovingSolid').length||o.every('oIceBlock').length){o.script('gameStepEvent',o.game);o.game.time=w.time;}
+            if(o.every('oMovingSolid').length||o.every('oIceBlock').length){o.game.time=w.time-1;o.script('gameStepEvent',o.game);}
             pair.early?.();pair.early=null;const first=o.rolls.slice();
             area_.before?.(w);
             for(const p of w.objects.slice())if(!p.dead&&!p.still&&(C.has(p.type)||area_.moves?.(p)))C.step(p,w);
@@ -104,7 +119,7 @@ function createPair({area,seed=1,level=5,rows,key,globals={},live=[],oracle={},p
             const bad=[];
             const eq=(what,x,y)=>{if(x!==y)bad.push(`${what}: ours ${x}, original ${y}`);};
             const h=w.hero,g=o.hero;
-            for(const [n,x,y] of [['hero x',h.x,g.x],['hero y',h.y,g.y],['hero vx',h.vx,F(g.xVel)],['hero vy',h.vy,F(g.yVel)],['hero life',Math.max(0,h.hp),Math.max(0,o.R.glob.plife)],
+            for(const [n,x,y] of [['hero x',h.x+(w.carry?.x||0)/256,g.x],['hero y',h.y+(w.carry?.y||0)/256,g.y],['hero vx',h.vx,F(g.xVel)],['hero vy',h.vy,F(g.yVel)],['hero life',Math.max(0,h.hp),Math.max(0,o.R.glob.plife)],
                 ['hero invincible',h.invincible,g.invincible],['hero fall',h.fallTimer,g.fallTimer],['hero stunned',!!h.stunned,!!g.stunned],
                 ['money',w.money,o.R.glob.money],['ropes',w.ropes,o.R.glob.rope],['bombs',w.bombs,o.R.glob.bombs]])eq(n,x,y);
             for(const [e,t] of pairs){
@@ -114,8 +129,9 @@ function createPair({area,seed=1,level=5,rows,key,globals={},live=[],oracle={},p
             }
             const text=l=>l.map(r=>r[0]+':'+r[1]).join(' ');
             eq('rolls',text(ours),text(o.rolls));
-            const fresh=w.objects.filter(p=>!before.has(p)&&!(hide[p.type])).map(p=>`${objectOf(p.type)} ${p.x+(p.fx||0)/256},${p.y+(p.fy||0)/256} ${p.vx||0},${p.vy||0}`).sort().join('; ');
-            const its=o.created.filter(p=>!hide[p.object]).map(p=>`${p.object} ${whole[p.object]?o.R.round(p.x):p.x},${whole[p.object]?o.R.round(p.y):p.y} ${F(p.xVel||0)},${F(p.yVel||0)}`).sort().join('; ');
+            // brief: of these, what goes in the step it came in shows in the rolls only.
+            const fresh=w.objects.filter(p=>!before.has(p)&&!(hide[p.type])&&!(p.dead&&brief.includes(objectOf(p.type)))).map(p=>`${objectOf(p.type)} ${p.x+(p.fx||0)/256},${p.y+(p.fy||0)/256} ${p.vx||0},${p.vy||0}`).sort().join('; ');
+            const its=o.created.filter(p=>!hide[p.object]&&!(p.gone&&brief.includes(p.object))).map(p=>`${p.object} ${whole[p.object]?o.R.round(p.x):p.x},${whole[p.object]?o.R.round(p.y):p.y} ${F(p.xVel||0)},${F(p.yVel||0)}`).sort().join('; ');
             eq('new things',fresh,its);
             for(let i=w.objects.length-1;i>=0;i--)if(w.objects[i].dead)w.objects.splice(i,1);
             return bad.length?bad:null;

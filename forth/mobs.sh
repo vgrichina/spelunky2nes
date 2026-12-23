@@ -26,11 +26,12 @@ node forth/tools/cross.js --release --bank "$OUT/mobs-tables-16.fth" --bank "$OU
 node compiler/mobs-bank.js "$OUT" 16
 # bank 17: the same first parts, with the tables for its own boxes
 sed -e '/^\\ === bank 16 only ===/,$d' -e '/^CODE MALLOC /,/^END-CODE/d' -e '/^CODE MSKULL /,/^END-CODE/d' forth/forth/mobs-big.fth > "$OUT/mobs-help.fth"
+{ sed '/^CODE MALLOC /,$d' forth/forth/mobs-drop.fth; sed -n '/^CODE MALLOC /,/^END-CODE/p' forth/forth/mobs-big.fth; sed '1,/^END-CODE/d' forth/forth/mobs-drop.fth; } > "$OUT/mobs-drop-17.fth"   # with the fast MALLOC
 node compiler/mobs-tables.js "$OUT/mobs-tables-17.fth" 17
 echo ": MAIN HOME MOBS_ONE MOBS_MAKE MTABLES ;" > "$OUT/mobs-main.fth"
-node forth/tools/cross.js --release --bank "$OUT/mobs-tables-17.fth" --bank "$OUT/mobs-base.fth" --bank "$OUT/mobs-help.fth" --bank forth/forth/mobs-drop.fth --bank forth/forth/mobs-giant.fth \
+node forth/tools/cross.js --release --bank "$OUT/mobs-tables-17.fth" --bank "$OUT/mobs-base.fth" --bank "$OUT/mobs-help.fth" --bank "$OUT/mobs-drop-17.fth" --bank forth/forth/mobs-giant.fth \
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-giant.img" "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" \
-  "$OUT/mobs-tables-17.fth" "$OUT/mobs-base.fth" "$OUT/mobs-help.fth" forth/forth/mobs-drop.fth forth/forth/mobs-giant.fth "$OUT/mobs-main.fth"
+  "$OUT/mobs-tables-17.fth" "$OUT/mobs-base.fth" "$OUT/mobs-help.fth" "$OUT/mobs-drop-17.fth" forth/forth/mobs-giant.fth "$OUT/mobs-main.fth"
 node compiler/mobs-bank.js "$OUT" 17
 # bank 23: without the words that it does not use
 without() { F=$1; shift; for W in "$@"; do sed "/^CODE $W /,/^END-CODE/d" "$F" > "$F.new"; mv "$F.new" "$F"; done; }

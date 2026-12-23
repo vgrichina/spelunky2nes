@@ -229,7 +229,7 @@ for (const [a, b] of [
   ["p.type!=='sight'&&(p.vx","p.type!=='sight'&&p.type!=='pushBlock'&&(p.vx"],   // objects/oArrowTrapTest.gml: a block that falls does not set it off
   ['return n=>{x=(x^(x<<7))', 'const draw=n=>{x=(x^(x<<7))'],
   ['*n/65536);};\n}', '*n/65536);};\n    draw.state=()=>[x,w];return draw;\n}'],
-  ['for(const o of objects.slice())stepObject(o);\n        collectItems();', 'for(const o of objects.slice())if(!C.has(o.type)&&o.type!=="pushBlock")stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(C.has(o.type))stepObject(o);'],
+  ['for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);\n        collectItems();', 'for(const o of objects.slice())if(!C.has(o.type)&&o.type!=="pushBlock")stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(C.has(o.type))stepObject(o);\n        if(area)C.after?.(world);'],
   ["category:values[type]?'treasure':'item'", "category:C.has(type)?'creature':values[type]?'treasure':'item'"],   // a snake out of a jar can be hit like the others
   ["(!C.has(o.type)||o.type==='damsel'&&o.status!==4)", "(!C.has(o.type)||o.type==='damsel'&&o.status!==4)"],
   // The console makes a thing when he comes near it. game.js puts him elsewhere while a bomb still burns: what was never near him, the blast

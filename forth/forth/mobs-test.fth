@@ -36,7 +36,8 @@ CODE MT-MAKE
   ldx MT_X
   rts
 END-CODE
-CODE MT-ANGER
+CODE MT-ANGER \ MT_SLOT: FF the hero, FE all, see MANGER
+  ldy MT_SLOT
   jsr KEEPER_ANGER
   rts
 END-CODE

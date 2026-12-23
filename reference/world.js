@@ -27,7 +27,7 @@ const highEndOdds=[[40,'jetpack'],[25,'capePickup'],[20,'shotgun'],[10,'gloves']
     [10,'teleporter'],[8,'mattock'],[8,'paste'],[8,'springShoes'],[8,'spikeShoes'],
     [8,'compass'],[8,'pistol'],[8,'machete']];
 const gearTypes=new Set(['gloves','mitt','springShoes','spectacles','compass','spikeShoes',
-    'jetpack','capePickup','paraPickup','paste','udjatEye','kapala']);
+    'jetpack','capePickup','paraPickup','paste','udjatEye','kapala','ankh','crown']);
 const weaponTypes=new Set(['machete','mattock','pistol','shotgun','webCannon','bow','teleporter']);
 // Boxes of the blades from his middle when they are at his right side, one for each picture: sMachetePreL, sSlashRight, sMattockPreL, sMattockHitR.
 // oSlash shows its three pictures twice; oMattockHit holds each for two steps (image_speed 0.5).
@@ -74,6 +74,7 @@ function bounds(o){
     return {x:o.x+(o.ox??-o.half),y:o.y+(o.oy??-o.top),w:o.w??o.half*2,h:o.h??o.top+(o.bottom??8)};
 }
 function createWorld(level=1,seed=1,options={}){
+    if(level>4)require('./area-olmec').install(C);
     const data=options.map||(options.fixture?fixtureLevel():generate(seed,level,options.state||options.progress)),kind=data.kind.slice(),look=data.look.slice();
     const {cols,rows}=data,map=createMap(cols,rows,Uint8Array.from(kind,k=>kindFlags[k]),Uint8Array.from(kind,k=>kindExtra[k]));
     const objects=[],roll=rng(seed,level);
@@ -85,9 +86,9 @@ function createWorld(level=1,seed=1,options={}){
     // their slots until the end of the step; detonation reuses the bomb slot.
     const freeSlot=()=>objects.filter(o=>!o.replaced&&!['rope','ropeEnd','pushBlock','arrowTrap','boulder'].includes(o.type)&&o.category!=='decoration').length<64;
     const progress=options.progress||options.state||{};
-    const area=Math.min(4,(level-1)>>2),goldCells=new Uint8Array(kind.length);
-    for(const o of data.objects||[])if(o.o==='oBrick'&&(o.sprite==='sBrickGold'||o.sprite==='sBrickGoldBig')){
-        const i=(o.y>>4)*cols+(o.x>>4);if(i>=0&&i<goldCells.length)goldCells[i]=o.sprite==='sBrickGoldBig'?2:1;
+    const area=level>15?4:Math.min(4,(level-1)>>2),goldCells=new Uint8Array(kind.length);
+    for(const o of data.objects||[])if(/^s(Brick|Lush|Dark|Temple)Gold(Big)?$/.test(o.sprite)){
+        const i=(o.y>>4)*cols+(o.x>>4);if(i>=0&&i<goldCells.length)goldCells[i]=o.sprite.endsWith('Big')?2:1;
     }
     const world={level,seed,cols,rows,kind,look,map,objects,time:0,bombs:progress.bombs??4,ropes:progress.ropes??4,money:progress.money??0,
         held:null,mode:0,paused:false,thiefLevel:data.state?.thiefLevel??progress.thiefLevel??0,murderer:!!(data.state?.murderer??progress.murderer),
@@ -123,7 +124,7 @@ function createWorld(level=1,seed=1,options={}){
     }
     function setKind(c,r,k){
         if(c<0||c>=cols||r<0||r>=rows)return;
-        const i=r*cols+c;if(kind[i]===k)return;
+        const i=r*cols+c;if(k===KIND.empty)k=C.behind?.(kind[i],world,i)??k;if(kind[i]===k)return;
         kind[i]=k;map.cellFlags[i]=kindFlags[k];map.cellExtra[i]=kindExtra[k];look[i]=0;
         world.changes.push(i);
     }
@@ -147,7 +148,7 @@ function createWorld(level=1,seed=1,options={}){
     for(let i=0;i<data.things.length&&data.things[i];i+=4){
         const t=things[data.things[i]];
         if(!t)throw Error('Unknown thing '+data.things[i]);
-        const type=t.object.slice(1).replace(/^./,x=>x.toLowerCase());
+        const type=t.object.slice(1).replace(/^(UFO|.)/,x=>x.toLowerCase());
         spawn(type,data.things[i+1]*16+t.dx,data.things[i+2]*16+t.dy,
             {extra:data.things[i+3],category:t.category,static:t.category==='decoration'});
         const o=objects[objects.length-1];
@@ -185,6 +186,7 @@ function createWorld(level=1,seed=1,options={}){
     }
     let lookWait=0;
     function camera(){
+        if(area&&C.camera?.(world))return;
         const x=world.viewX,pad=h.pad;let y=world.viewY;
         // oPlayer1.gml:655-669: looking up or down
         if(!h.dead&&!h.stunned){
@@ -193,7 +195,7 @@ function createWorld(level=1,seed=1,options={}){
             else y+=pad&DOWN?4:-4;
         }
         world.viewX=clamp(h.x<x+128?h.x-128:h.x>x+192?h.x-192:x,0,Math.max(0,cols*16-320));
-        world.viewY=clamp(h.y<y+96?h.y-96:h.y>y+144?h.y-144:y,0,Math.max(0,rows*16-240));
+        world.viewY=clamp(h.y<y+(world.edge||96)?h.y-(world.edge||96):h.y>y+240-(world.edge||96)?h.y-240+(world.edge||96):y,0,Math.max(0,rows*16-240));
         const maxX=Math.max(0,cols*16-256),maxY=Math.max(0,rows*16-207);
         world.displayX=world.viewX===0?clamp(h.x-128,0,32):world.viewX===cols*16-320?
             clamp(h.x-128,world.viewX+32,maxX):clamp(world.viewX+32,0,maxX);
@@ -351,6 +353,7 @@ function createWorld(level=1,seed=1,options={}){
         if(!o.trigger)return;
         o.trigger=false;
         world.stats.idolsGrabbed++;
+        if(area)C.idol?.(world);
         const heads=objects.filter(p=>p.type==='giantTikiHead'&&!p.dead);
         const distance=p=>(p.x-h.x)**2+(p.y-h.y+64)**2;
         heads.sort((a,b)=>distance(a)-distance(b));
@@ -410,6 +413,7 @@ function createWorld(level=1,seed=1,options={}){
     }
     function useHeld(pad){
         const o=world.held;if(!o)return;
+        if(area&&C.use?.(o,world,pad,ducks()))return;
         if(!weaponTypes.has(o.type)){
             if(o.type==='bomb'&&o.fuse===undefined){o.fuse=120;o.sticky=!!world.equipment.paste;return;}
             throwHeld(pad);return;
@@ -575,7 +579,7 @@ function createWorld(level=1,seed=1,options={}){
         let y=h.y,hit=map.hit(x,y,1,1,SOLID);
         if(!hit)hit=map.hit(x,y+=9,1,1,SOLID);
         if(!hit)return;
-        if(hit.movable)remove(hit);
+        if(hit.movable||area&&(hit.id||hit.ownerId)&&hit.type!=='olmec')remove(objects.find(o=>o.id===hit.ownerId)||hit);else if(area&&C.resting?.(world,hit))remove(objects.find(o=>o.x===hit.c*16&&o.y===hit.r*16&&/^smashTrap/.test(o.type)));
         else if(map.flags(x>>4,y>>4)&BREAKABLE)breakCell(x>>4,y>>4);
         else return;
         if(roll(20)===0){remove(world.held);if(freeSlot())spawnLoot('mattockHead',x,h.y,0,-2);}
@@ -676,7 +680,7 @@ function createWorld(level=1,seed=1,options={}){
         o.sacCount??=20;if(o.sacCount>0){o.sacCount--;return;}
         // The source's damsel branch compares status 98 inside its 2/99 gate,
         // so both eligible damsel statuses award 8, while enemies use half for dead.
-        if(world.favor>-8)world.favor+=damsel?8:(o.type==='shopkeeper'?12:o.type==='caveman'?2:1)*(o.status===98?1:0.5);
+        if(world.favor>-8)world.favor+=damsel?8:(area&&C.favor?C.favor(o):o.type==='shopkeeper'?12:o.type==='caveman'?2:1)*(o.status===98?1:0.5);
         world.stats.sacrifices++;message('Kali accepts the sacrifice',200);
         world.say=favorGift(o,(k===KIND.sacAltarLeft?c+1:c)*16);remove(o);
     }
@@ -690,12 +694,12 @@ function createWorld(level=1,seed=1,options={}){
         }
         for(const o of objects.slice())if(o.type==='goldIdol'&&!o.dead&&o.held){
             if(!h.dead&&world.exit&&(h.x>>4)===(world.exit.x>>4)&&(h.y>>4)===(world.exit.y>>4)){   // collision_point of 16 x 16
-                collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);
+                collectMoney(o.worth||5000*(area+1),o.skull?'skulls':'idols');world.stats.idolsConverted++;remove(o);
             }
         }else if(o.type==='goldIdol'&&!o.dead&&!o.buried){
             const b=bounds(o),keeper=nearestKeeper(o);
             if(kind[((o.y+4)>>4)*cols+(o.x>>4)]===KIND.shopSmooth&&keeper?.status===0&&Math.abs(o.x-keeper.x)<80&&!world.thiefLevel&&!world.murderer){
-                collectMoney(5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);message('Idol sold',100);world.say=SAY.idolSold;
+                collectMoney(o.worth||5000*(area+1),'idols');world.stats.idolsConverted++;remove(o);message('Idol sold',100);world.say=SAY.idolSold;
             }else if(o.trigger&&!map.hit(b.x,b.y+b.h,b.w,1,SOLID,o)){o.trigger=false;world.stats.idolsGrabbed++;}   // in the air: no boulder any more
         }
         for(const o of objects.slice())if(o.type==='boulder'&&!o.dead)moveBoulder(o);
@@ -717,7 +721,9 @@ function createWorld(level=1,seed=1,options={}){
             .sort((a,b)=>Math.abs(a.x-o.x)+Math.abs(a.y-o.y)-Math.abs(b.x-o.x)-Math.abs(b.y-o.y))[0];
     }
     function anger(o,why=0){
-        const keeper=o.type==='shopkeeper'?o:nearestKeeper(o);
+        // scrShopkeeperAnger.gml:7-10: the nearest of all, by the line between the origins; if that one lies dead, nobody minds.
+        const far=p=>(p.x-o.x)**2+(p.y-o.y)**2;
+        const keeper=o.type==='shopkeeper'?o:objects.filter(p=>p.type==='shopkeeper'&&!p.dead).reduce((a,b)=>a&&far(a)<=far(b)?a:b,null);
         if(keeper&&!keeper.angered&&!keeper.deadBody){
             if(why)world.say=why;
             keeper.status=2;keeper.angered=true;world.thiefLevel+=world.thiefLevel?3:2;
@@ -787,7 +793,8 @@ function createWorld(level=1,seed=1,options={}){
             if(o.dead)continue;
             if(o.cost&&(world.thiefLevel||world.murderer||!nearestKeeper(o))){o.cost=0;o.forSale=false;}
             if(o.type==='bomb'&&o.fuse!==undefined&&shopAt(o.x,o.y)){   // oBomb.gml:50-62
-                const keeper=nearestKeeper(o);if(keeper&&C.closeBox(o,keeper,96))anger(o,SAY.terrorist);
+                const keepers=objects.filter(p=>p.type==='shopkeeper'&&!p.dead);   // near one, also a dead one, and all of them mind
+                if(keepers.some(p=>C.closeBox(o,p,96)))for(const p of keepers)anger(p,SAY.terrorist);
             }
         }
         if(world.bet&&objects.some(o=>o.type==='shopkeeper'&&o.style===6&&o.status===0&&!o.dead&&!o.deadBody)){   // oShopkeeper.gml:213-277
@@ -861,7 +868,7 @@ function createWorld(level=1,seed=1,options={}){
             else o.attachedId=0;
         }
         if(o.type==='explosion'){if(blastBudget>0){blastBudget--;blast(o);}return;}
-        if((o.type==='bomb'||o.type==='arrow')&&o.fuse!==undefined&&--o.fuse<=0){detonate(o);return;}
+        if((o.type==='bomb'||o.type==='arrow'||o.type==='fireFrogBomb')&&o.fuse!==undefined&&--o.fuse<=0){detonate(o);return;}
         if(C.has(o.type)){C.step(o,world);return;}
         if(o.held){
             o.x=h.x+h.facing*4;o.y=h.y-lift(o)+(h.state===H.STATE.DUCKING&&Math.abs(h.vx)<512?o.type==='jar'||o.type==='skull'?4:2:0);o.vx=o.vy=0;return;
@@ -924,8 +931,8 @@ function createWorld(level=1,seed=1,options={}){
         if(speed>F(2)&&!o.dead&&!o.held){
             for(const p of objects)if(p!==o&&!p.dead&&C.has(p.type)&&p.category==='creature'&&
                 !(p.type==='damsel'&&p.status===99&&o.type!=='jar'&&o.type!=='skull')&&overlaps(bounds(o),bounds(p))){
-                C.hit(p,world,1,'projectile',o.x);o.vx=Math.round(o.vx*0.3);
-                if(o.type==='arrow'){if(o.fuse!==undefined)detonate(o);else remove(o);return;}
+                C.hit(p,world,1,'projectile',o.x,o);o.vx=Math.round(o.vx*0.3);
+                if(o.type==='arrow'||o.type==='fishBone'){if(o.fuse!==undefined)detonate(o);else remove(o);return;}
                 break;
             }
         }
@@ -949,18 +956,20 @@ function createWorld(level=1,seed=1,options={}){
         }
     }
     world.step=function(pad=0){
+        if(area&&C.asleep?.(world))pad&=START;
         const pressed=pad&~previousPad;previousPad=pad;
         if(pressed&START)world.paused=!world.paused;
         if(world.paused||world.exited){selecting=false;return world;}
         world.time++;world.changes.length=0;if(world.messageTimer>0)world.messageTimer--;
         blastBudget=2;debrisBudget=2;flushDebris();
         if(world.weaponCooldown>0)world.weaponCooldown--;
-        if(level>1&&!h.dead&&!world.equipment.crown){
+        if(level>1&&level!==16&&!h.dead&&!world.equipment.crown){
             if(world.time>3600)world.ghostWarning=true;
             if(world.time>4500)spawnGhost();
         }
         let motion=pad;
         if(pad&SELECT)motion&=~(A|B);
+        if(area)C.solids?.(world);
         H.step(h,map,motion,world.equipment,objects.find(o=>!o.dead&&o.type==='ball'));camera();
         if((h.stunned||h.dead||h.state===H.STATE.DUCKTOHANG)&&world.held){
             if(world.bowArmed)fireBow();                                    // oPlayer1.gml:604, scrDropItem.gml:31
@@ -969,11 +978,11 @@ function createWorld(level=1,seed=1,options={}){
         takenOut();
         attack(pad,pressed,selected(pad,pressed));advanceBow(pad);whip();flights();creditMoney();
         goneOut();
-        for(const o of objects.slice())stepObject(o);
+        if(area)C.before?.(world);for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);
         collectItems();
         for(const o of objects)if(!o.dead&&!o.held&&(o.status===98||o.type==='damsel'&&o.status===2)&&Math.max(Math.abs(o.vx),Math.abs(o.vy))>F(2)){
             const target=objects.find(p=>p!==o&&!p.dead&&p.category==='creature'&&p.status<98&&overlaps(bounds(o),bounds(p)));
-            if(target){C.hit(target,world,1,'projectile',o.x);o.vx=H.math.mul(o.vx,0.3);}
+            if(target){C.hit(target,world,1,'projectile',o.x,o);o.vx=H.math.mul(o.vx,0.3);}
         }
         for(const o of objects)if(o.attachedId){
             const target=objects.find(p=>p.id===o.attachedId&&!p.dead);
@@ -999,7 +1008,7 @@ function createWorld(level=1,seed=1,options={}){
                 if(world.held){
                     const item=world.held;
                     if(item.type==='bomb'&&item.fuse===undefined){world.bombs=Math.min(99,world.bombs+1);remove(item);}
-                    else if(!item.heavy&&['rock','jar','skull','arrow','machete','mattock','pistol','webCannon','teleporter','shotgun','bow','key','mattockHead','flare'].includes(item.type)){
+                    else if(!item.heavy&&['rock','jar','skull','arrow','machete','mattock','pistol','webCannon','teleporter','shotgun','bow','sceptre','key','mattockHead','flare'].includes(item.type)){
                         world.carried=item.type;remove(item);
                     }else drop(0,0);
                 }

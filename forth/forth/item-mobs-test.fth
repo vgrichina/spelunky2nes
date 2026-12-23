@@ -5,6 +5,9 @@ HEX
 68D8 CONSTANT IG_TEST_MCOUNT
 6830 CONSTANT IG_TEST_MORDER
 VARIABLE MI_X
+VARIABLE MI_PLACE
+VARIABLE MI_FROM
+VARIABLE MI_BY
 3C BUFFER MI_KEEP
 DECIMAL
 CODE MOBS-WHIP-BEGIN
@@ -45,6 +48,17 @@ CODE KEEPER_ANGER
   lda #$97
   jsr IG_BANK
   jsr $DFF1
+  pla
+  jmp IG_BANK
+END-CODE
+CODE CREATURE_MAKE \ bullets and web balls come from the production code in bank 17
+  tay
+  lda MAPPER_BANK
+  pha
+  lda #$91
+  jsr IG_BANK
+  tya
+  jsr $DFFA
   pla
   jmp IG_BANK
 END-CODE

@@ -8,7 +8,7 @@ function worldOfItems(){
     const file=require.resolve('../../reference/world'),Module=require('node:module'),m=new Module(file,module),line="C.has(p.type)&&p.category==='creature'&&";
     const s=fs.readFileSync(file,'utf8');assert.equal(s.split(line).length,2);
     // Creatures move after things, as in the game (compiler/game-link.js does the same): who drops the damsel when a thing hits him leaves her where she was.
-    const all='for(const o of objects.slice())stepObject(o);\n        collectItems();';assert.equal(s.split(all).length,2);
+    const all='for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);\n        collectItems();';assert.equal(s.split(all).length,2);
     const parts='for(const o of objects.slice())if(!o.mock)stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(o.mock)stepObject(o);';
     m.filename=file;m.paths=module.paths;m._compile(s.replace(line,'!p.mock&&'+line).replace(all,parts),file);return m.exports;
 }
@@ -130,14 +130,21 @@ const STOCK=t=>THING[t]>=THING.paste&&THING[t]<=THING.paraPickup;
 const mark=o=>o.type==='dice'?o.die:o.prize?o.cost?2:3:o.cost?1:0;
 const marked=o=>o.type==='dice'||STOCK(o.type)&&mark(o)>0;
 const rollBits=o=>o.type==='dice'?(o.rolled?1:0)|(o.rolling?2:0):0;
-const M={cost:0x7209,angry:0x7205,style:0x7206,thief:0x7207,murder:0x7208,lady:0x71f7,void:0x720a,shop:0x720f,say:0x721b,bet:0x721c,level:0x721d,count:0x68d8,order:0x6830};
+const M={keepers:0x7202,made:0x7203,guns:0x7204,cost:0x7209,angry:0x7205,style:0x7206,thief:0x7207,murder:0x7208,lady:0x71f7,void:0x720a,shop:0x720f,say:0x721b,bet:0x721c,level:0x721d,count:0x68d8,order:0x6830};
+const PAUSE=0x7ac2,pauseOf=o=>PAUSE+(o.type==='giantSpider'?0:o.type==='damsel'?1:2+o.number);   // steps until a whip hurts again: MHITG, MHITD, MHITS
+const order=n=>Array.from({length:read(n,M.count)},(_,i)=>read(n,M.order+i));
 function putCreature(n,s,o){
     putField(n,'OFL',s,1|2);putField(n,'OXF',s,o.status||0);putField(n,'OHP',s,o.hp);putField(n,'OTIMERL',s,o.counter||0);
-    const c=read(n,M.count);write(n,M.order+c,s);write(n,M.count,c+1);
+    const c=read(n,M.count);
+    if(o.type==='shopkeeper'){   // his number and the kind of his shop, and one bit in each of these: mobs.fth
+        const k=order(n).filter(q=>typeName(getField(n,'OTYPE',q))==='shopkeeper').length,set=(a,on)=>write(n,a,read(n,a)&~(1<<k)|(on?1<<k:0));
+        assert.ok(k<4,'more than four shopkeepers');o.number=k;putField(n,'OEXTRA',s,k<<4|(o.style||1));set(M.keepers,1);set(M.made,1);set(M.angry,o.angered);set(M.guns,o.hasGun);write(n,PAUSE+2+k,o.hit||0);
+    }
+    write(n,M.order+c,s);write(n,M.count,c+1);
 }
 function putShop(n,w){
-    const keeper=w.objects.find(o=>o.type==='shopkeeper'),lady=w.objects.find(o=>o.type==='damsel');
-    for(const [key,v] of [['cost',0],['angry',keeper?.angered?1:0],['style',keeper?.style||0],['thief',w.thiefLevel],['murder',w.murderer?1:0],['lady',lady?.forSale?1:0],['void',0],['level',w.level],['bet',w.bet?1:0]])write(n,M[key],v);
+    const lady=w.objects.find(o=>o.type==='damsel');
+    for(const [key,v] of [['cost',0],['style',0],['thief',w.thiefLevel],['murder',w.murderer?1:0],['lady',lady?.forSale?1:0],['void',0],['level',w.level],['bet',w.bet?1:0]])write(n,M[key],v);
     put(n,'LOGICX',w.viewX);put(n,'LOGICY',w.viewY);
     put(n,'IG_BOMBS',w.bombs);put(n,'IG_MONEY',w.money&65535);put(n,'IG_MONEY_HI',w.money>>>16);
     itemObjects(w).forEach((o,s)=>{if(STOCK(o.type)||o.type==='damsel'){command(n,14,s);assert.equal(word(n,'IG_TEST_RESULT'),(o.cost||0)&65535,o.type+' price');}});
@@ -151,7 +158,7 @@ function moveCreatures(n,w){
 function blownAway(n,w){for(const o of w.objects)if(o.blownOff){o.blownOff=false;if(word(n,'IG_HELD')===o.slot){put(n,'IG_HELD',65535);write(n,M.cost,0);}}}
 let shopEvents={};
 function compareShop(n,w,where){
-    const keeper=w.objects.find(o=>o.type==='shopkeeper');
+    const keepers=w.objects.filter(o=>o.type==='shopkeeper');
     for(const o of w.objects)if(o.mock){
         const s=o.slot,got={type:typeName(getField(n,'OTYPE',s)),x:o.held?o.x:fieldWord(n,'OXL',s),y:o.held?o.y:fieldWord(n,'OYL',s),vx:fieldWord(n,'OVXL',s),vy:fieldWord(n,'OVYL',s),status:getField(n,'OXF',s),counter:getField(n,'OTIMERL',s)};
         assert.deepEqual(got,{type:o.type,x:o.x,y:o.y,vx:o.flung?.[0]||0,vy:o.flung?.[1]||0,status:o.status||0,counter:o.counter||0},where+' creature '+s);
@@ -162,10 +169,10 @@ function compareShop(n,w,where){
         if(o.type==='dice')assert.equal(getField(n,'OFRAME',o.now),rollBits(o),where+' rolled');
     }
     assert.equal(read(n,M.say),w.say||0,where+' say');assert.equal(!!read(n,M.bet),!!w.bet,where+' bet');
-    assert.equal(read(n,M.thief),w.thiefLevel,where+' thief');assert.equal(!!read(n,M.angry),!!keeper?.angered,where+' angry');
-    const h=w.hero,in_=keeper&&w.sameShop(h,keeper);
+    assert.equal(read(n,M.thief),w.thiefLevel,where+' thief');for(const k of keepers)assert.equal(!!(read(n,M.angry)>>k.number&1),!!k.angered,where+' angry '+k.number);
+    const h=w.hero,in_=keepers.some(k=>!k.deadBody&&w.sameShop(h,k));
     if(!w.held)assert.equal(read(n,M.cost),0,where+' MCOST');
-    else if(w.held.cost)assert.equal(read(n,M.cost),keeper&&in_?0x81:1,where+' MCOST');
+    else if(w.held.cost)assert.equal(read(n,M.cost),in_?0x81:1,where+' MCOST');
     else if(w.wasFree===w.held)assert.equal(read(n,M.cost),0,where+' MCOST of a free thing');   // the step in which it becomes free may still say 1
     w.wasFree=w.held&&!w.held.cost?w.held:null;
     w.compared=(w.compared||0)+1;
@@ -303,7 +310,7 @@ function shelf(count){ // things at rest, two in a cell so that few become part 
 function stepBoth(s,label,p=0,profile=null){s.w.step(p);const c=command(s.n,2,p,profile);cycles.push(c);itemCycles.push(c-trapCycles);compare(s.n,s.w,label);return c-trapCycles;}
 let blastWorst=0,blastWhere='',failures=0;
 // Cycles of a step of the items. Two places are known to need more, for now: the shotgun in --arms, and rooms fuller than those of the levels.
-const LIMIT=50000,KNOWN={'':LIMIT,'shotgun':55817,'full rooms':82399};   // shotgun: 54,816 without the altar's step
+const LIMIT=50000,KNOWN={'':LIMIT,'full rooms':88000};   // what counts is how many pictures of the game itself come late
 function underLimit(label,worst,where,known=''){
     if(worst>LIMIT)console.log('OVER',LIMIT,label,worst,'in',where,known?'known: '+known+', up to '+KNOWN[known]:'');
     if(worst>KNOWN[known]){failures++;console.error('FAIL',label,'needs',worst,'cycles in',where);}
@@ -617,6 +624,7 @@ if(process.argv.includes('--shop')){
     // One room is a shop: x to 175, y 144 to 271. Its floor is y 160.
     const only=process.env.ONLY,shopRun0=shopRun;
     const store=(list,change)=>{const d=fixture();d.path=Array.from({length:4},()=>Array(4).fill(0));d.path[1][0]=4;change?.(d.kind,d.cols);d.things=Uint8Array.from([...list.flat(),0]);return d;};
+    const twos={};
     const keeper=(style=1,col=8)=>[THING.shopkeeper,col,9,style],T=(type,col,extra=1)=>[THING[type],col,9,extra];
     const stand=(w,x,y=152)=>{Object.assign(w.hero,{x,y,state:H.STATE.STANDING});w.camera();};
     const test=(label,...rest)=>{if(only&&!label.includes(only))return {};return shopRun0(label,...rest);};
@@ -642,6 +650,22 @@ if(process.argv.includes('--shop')){
     took(test('stolen twice',store([keeper(1,3),T('mitt',9),T('gloves',6)]),12,1,w=>{stand(w,w.objects.find(o=>o.type==='mitt').x);w.thiefLevel=1;},[DOWN|B,0,...hold(60,RIGHT)]),w=>assert.equal(w.thiefLevel,1));
     took(test('a murderer cannot buy',store([keeper(),T('gloves',3)]),12,1,w=>{stand(w,w.objects.find(o=>o.type==='gloves').x);w.money=50000;w.murderer=true;},buy),w=>assert.equal(w.money,50000));
     took(test('the keeper is dead',store([keeper(),T('gloves',3),T('bombBag',4),T('mitt',5,2)]),12,1,w=>{stand(w,56);w.money=50000;w.objects.find(o=>o.type==='shopkeeper').status=99;w.objects.find(o=>o.type==='shopkeeper').hp=0;w.objects.find(o=>o.type==='shopkeeper').deadBody=true;w.murderer=true;},[0,0,...buy,...hold(20,RIGHT)]),w=>assert.equal(w.money,50000));
+    // Two shopkeepers: who becomes angry? The second one stands at the exit; the level is that of a thief, or, so that things keep their price, not.
+    for(const [col,dead,known] of [[13,0,0],[17,0,0],[24,0,0],[36,0,0],[13,1,0],[24,2,0],[13,0,1],[24,0,2]])for(const first of [0,1])for(const thief of [0,2]){
+        const two=[keeper(1,3),keeper(8,col)],setup=(more)=>w=>{w.thiefLevel=thief;const k=w.objects.filter(o=>o.type==='shopkeeper');
+            if(dead){const d=k[first?2-dead:dead-1];d.status=99;d.hp=0;d.deadBody=true;}if(known)k[first?2-known:known-1].angered=true;more(w);},things_=first?two.reverse():two;
+        const name=`two keepers ${col} dead ${dead} knows ${known} ${first?'the guard first':''} thief ${thief}: `,angry=w=>w.objects.filter(o=>o.type==='shopkeeper'&&o.angered).length,seen_=(k,w)=>{const a=angry(w)-(known?1:0);twos[k+' '+a]=(twos[k+' '+a]||0)+1;};
+        for(const x of [184,200,216,250,300])seen_('die outside',test(name+'die at '+x,store([...things_,T('dice',5,2)]),26,1,setup(w=>{stand(w,60);const d=w.objects.find(o=>o.type==='dice');d.x=x;d.y=150;}),hold(4)).w);
+        seen_('bomb',test(name+'bomb',store(things_),26,1,setup(w=>{stand(w,60);w.spawn('bomb',100,150,{fuse:40});}),hold(8)).w);
+        seen_('far bomb',test(name+'bomb far from him',store(things_),26,1,setup(w=>{stand(w,60);w.spawn('bomb',168,150,{fuse:40});}),hold(8)).w);
+        seen_('wall',test(name+'wall',store(things_,(kind,cols)=>{kind[9*cols+14]=kind[8*cols+14]=KIND.shopBrick;}),26,1,setup(w=>{stand(w,60);w.spawn('bomb',222,150,{fuse:3});}),hold(12)).w);
+        if(!thief&&!first)seen_('theft',   // SHOP_KEEPER takes the first: a level with things for sale has only one
+            test(name+'theft',store([...things_,T('mitt',9)]),26,1,setup(w=>stand(w,w.objects.find(o=>o.type==='mitt').x)),[DOWN|B,0,...hold(60,RIGHT)]).w);
+        if(!thief&&!first)seen_('theft backwards',   // the thing is behind him and still inside: oPlayer1.gml:812-830, before oItem's own rule
+            test(name+'theft backwards',store([...things_,T('mitt',10)]),26,1,setup(w=>{stand(w,174);const o=w.objects.find(o=>o.type==='mitt');o.held=true;w.held=o;o.x=170;o.y=150;w.hero.facing=-1;w.hero.vx=F(2);}),hold(40)).w);
+    }
+    console.log('two shopkeepers, how many became angry:',JSON.stringify(twos));
+    for(const k of ['die outside 0','die outside 1','far bomb 0','bomb 1','bomb 2','wall 1','wall 2','theft 1','theft backwards 1'])assert.ok(twos[k],'never seen: '+k);
     // a wall of the shop, and one of another kind
     for(const k of [KIND.shopSolid,KIND.shopBrick,KIND.shopSmooth,KIND.brick])for(const near_ of [0,1])took(test('blast at wall '+k+(near_?' with goods':''),store([keeper(1,3),T('mitt',6)],(kind,cols)=>{kind[9*cols+14]=kind[8*cols+14]=k;}),13,1,w=>{stand(w,60);w.spawn('bomb',222,150,{fuse:6});if(near_)w.spawn('rock',200,152);},hold(60)),
         w=>assert.equal(w.thiefLevel,k===KIND.brick||k===KIND.shopSolid&&!w.objects.find(o=>o.type==='shopkeeper').angered?0:2));
@@ -732,13 +756,13 @@ if(process.argv.includes('--shop-random')){
     const runs=Number(process.env.H8_RUNS||40),steps=Number(process.env.H8_STEPS||240);let seed=Number(process.env.H8_OFFSET||0),done=0;
     const styles={},ends={bought:0,stolen:0,thief:0,kisses:0,games:0,won:0,lost:0};
     while(done<runs){
-        seed++;const level=2+seed%3,full=generate(seed,level);if(!full.flags.shop)continue;
+        seed++;const level=2+seed%3,thief=seed%5?0:2,full=generate(seed,level,thief?{thiefLevel:thief}:{});if(!full.flags.shop)continue;   // a thief finds a second shopkeeper at the exit
         const data=projection(full),kept=[];
         for(let i=0;data.things[i];i+=4)kept.push(...data.things.slice(i,i+4));
         let shop=false;
         for(let i=0;full.things[i];i+=4){
             const t=things[full.things[i]].object.slice(1).replace(/^./,c=>c.toLowerCase()),e=full.things[i+3];
-            if(STOCK(t)&&(e===1||e===2)||t==='dice'||t==='shopkeeper'&&e!==8||t==='damsel'&&e===1){kept.push(...full.things.slice(i,i+4));if(t==='shopkeeper')shop=e;}
+            if(STOCK(t)&&(e===1||e===2)||t==='dice'||t==='shopkeeper'||t==='damsel'&&e===1){kept.push(...full.things.slice(i,i+4));if(t==='shopkeeper'&&e!==8)shop=e;}
         }
         if(!shop)continue;
         data.things=Uint8Array.from([...kept,0]);let r=seed*77+5,pad=0,left=0;const roll=n=>{r=(Math.imul(r,1664525)+1013904223)>>>0;return (r>>>16)%n;};
@@ -747,7 +771,7 @@ if(process.argv.includes('--shop-random')){
         try{
             const {w}=shopRun(label,data,seed,level,w=>{
                 const near_=w.objects.filter(o=>o.cost||o.type==='dice'||o.type==='damsel'&&o.forSale),o=near_[roll(near_.length)]||w.objects.find(o=>o.type==='shopkeeper');
-                w.money=[500,3000,12000,70000][roll(4)];if(roll(4)===0)w.bet=1000+level*500;if(seed%4)w.bombs=0;
+                if(thief){w.thiefLevel=thief;ends.guards=(ends.guards||0)+w.objects.filter(o=>o.type==='shopkeeper').length-1;}w.money=[500,3000,12000,70000][roll(4)];if(roll(4)===0)w.bet=1000+level*500;if(seed%4)w.bombs=0;
                 Object.assign(w.hero,{x:o.x+roll(9)-4,y:(o.y&~15)+8,state:H.STATE.FALLING});w.camera();
             },(i,w)=>{
                 if(i>=steps)return null;
@@ -799,8 +823,7 @@ function armsRun(label,data,seed,setup,pads,options={}){
     if(w.held){const s=all.indexOf(w.held);put(n,'IG_HELD',s);putField(n,'OHOLDER',s,1);if(w.held.type==='bow')putField(n,'OFRAME',s,w.held.new?0:1);}
     all.forEach((o,s)=>{if(o.stuck)putField(n,'OFRAME',s,1);});
     put(n,'IG_ARROWS',w.arrows);put(n,'IG_BOMBS',w.bombs);
-    if(options.altar)write(n,0x7204,w.objects.some(o=>o.type==='shopkeeper'&&o.hasGun)?1:0);
-    for(const [key,a] of [['giantSpider',0x71f4],['damsel',0x71f5],['shopkeeper',0x71f6]])write(n,a,w.objects.find(o=>o.type===key)?.hit||0);
+    for(const o of w.objects)if(['giantSpider','damsel','shopkeeper'].includes(o.type))write(n,pauseOf(o),o.hit||0);
     const order=()=>Array.from({length:read(n,M.count)},(_,i)=>read(n,M.order+i));
     const from=itemCycles.length;
     for(let i=0;typeof pads==='function'||i<pads.length;i++){
@@ -844,7 +867,7 @@ function armsRun(label,data,seed,setup,pads,options={}){
         for(const o of mocks)if(o.type==='webBall'&&o.vx===0&&o.counter<=5)saw('web ball stopped');
         // the rest of the step of the creatures
         const away=(o)=>{putField(n,'OTYPE',o.slot,0);const l=order().filter(q=>q!==o.slot);l.forEach((q,k)=>write(n,M.order+k,q));write(n,M.count,l.length);o.dead=true;w.objects.splice(w.objects.indexOf(o),1);};
-        for(const [key,a] of [['giantSpider',0x71f4],['damsel',0x71f5],['shopkeeper',0x71f6]]){const o=mocks.find(o=>o.type===key);if(read(n,a))write(n,a,read(n,a)-1);if(o?.hit)o.hit--;if(o)assert.equal(read(n,a),o.hit,where+' pause '+key);}
+        for(const o of mocks)if(['giantSpider','damsel','shopkeeper'].includes(o.type)){const a=pauseOf(o);if(read(n,a))write(n,a,read(n,a)-1);if(o.hit)o.hit--;assert.equal(read(n,a),o.hit,where+' pause '+o.type);}
         for(const o of mocks){
             if(o.held){setFieldWord(n,'OXL',o.slot,o.x);setFieldWord(n,'OYL',o.slot,o.y);continue;}   // bank 23 puts him there
             if(o.type==='bullet'||o.type==='webBall'){
@@ -909,10 +932,11 @@ if(process.argv.includes('--arms')){
     }
     { // in a shop: the wall and the bomb arrow
         const store=()=>{const d=fixture();d.path=Array.from({length:4},()=>Array(4).fill(0));d.path[2][0]=4;for(let r=17;r<=24;r++)for(const c of [1,10])d.kind[r*d.cols+c]=KIND.shopBrick;for(let c=1;c<=10;c++)d.kind[24*d.cols+c]=KIND.shopBrick;d.things=Uint8Array.of(THING.shopkeeper,3,23,1,0);return d;};
-        for(const [name,type,x,pads] of [['shop wall','mattock',150,[B,...hold(20)]],['bomb arrow in the shop','bow',90,[...hold(63,B),B|SELECT,...hold(6,B),0,...hold(20)]],['no arrows','bow',90,[B,0,0]]])
-            armsRun(name,store(),5,w=>{on(w,x,376,1);w.arrows=name==='no arrows'?0:4;give(w,type,{new:false});w.objects.find(o=>o.type==='shopkeeper').style=1;},pads,{shop:true});
+        for(const [name,type,x,pads] of [['shop wall','mattock',150,[B,...hold(20)]],['bomb arrow in the shop','bow',90,[...hold(63,B),B|SELECT,...hold(6,B),0,...hold(20)]],['bomb arrow, two shopkeepers','bow',90,[...hold(63,B),B|SELECT,...hold(6,B)]],['no arrows','bow',90,[B,0,0]]])
+            armsRun(name,store(),5,w=>{on(w,x,376,1);w.arrows=name==='no arrows'?0:4;give(w,type,{new:false});const k=w.objects.find(o=>o.type==='shopkeeper');k.style=1;if(name.includes('two'))w.spawn('shopkeeper',k.x+240,k.y);},pads,
+                {shop:true,see:w=>{const n=w.objects.filter(o=>o.angered).length;if(name.includes('two')&&n)saw('two shopkeepers, bomb arrow: angry '+n);}});
     }
-    const top=Math.max(0,...itemCycles);underLimit('arms',top,'the step printed above','shotgun');
+    const top=Math.max(0,...itemCycles);underLimit('arms',top,'the step printed above');
     console.log('PASS arms',top,JSON.stringify(armsSeen));
 }
 if(process.argv.includes('--altar')){

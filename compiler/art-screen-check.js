@@ -10,7 +10,8 @@ function check(root,out){
     const {name,banks,physicalBase4K,exramBase}=entry,chr=file(name+'.chr'),nam=file(name+'.nam'),ex=file(name+'.exram'),pal=file(name+'.pal'),im=decodePng(file(name+'.png'));
     assert.equal(physicalBase4K,bank);assert.equal(exramBase,bank-128);assert.equal(chr.length,banks*4096);assert.equal(nam.length,960);assert.equal(ex.length,960);assert.equal(pal.length,32);assert.equal(im.w,256);assert.equal(im.h,240);
     for(let p=0;p<8;p++)assert.equal(pal[p*4],pal[0],name+' universal backdrop mirror');
-    for(let p=0;p<4;p++)assert.deepEqual([...pal.subarray(17+p*4,20+p*4)],layout.spritePack.palettes[p].slice(1));
+    const active=layout.spritePack.paletteSets?.[layout.spritePack.screenPaletteSets?.[name]??'default']??layout.spritePack.palettes;
+    for(let p=0;p<4;p++)assert.deepEqual([...pal.subarray(17+p*4,20+p*4)],active[p].slice(1));
     for(let i=0;i<960;i++){
       const tile=nam[i],local=ex[i]&63,p=ex[i]>>6;assert(local<banks);const at=local*4096+tile*16;
       for(let y=0;y<8;y++)for(let x=0;x<8;x++){
@@ -53,6 +54,7 @@ function check(root,out){
     const meta=allSprites[a.name];assert.equal(meta.sourceFrames,a.frames.length);assert.deepEqual(meta.origin,[a.ox,a.oy]);
     for(const [i,f] of a.frames.entries()){
       const record=meta.frames[i];assert.equal(record.maxScanline,f.max);assert(f.max<=8);assert.equal(record.pieces.length,f.parts.length);
+      const palettes=spriteMeta.paletteSets?.[meta.paletteSet??'default']??spriteMeta.palettes;
       function decode(bank,pairs){
         const data=Buffer.alloc(f.rendered.data.length);
         for(const [j,[dy,pair,attr,dx]] of record.pieces.entries()){
@@ -62,7 +64,7 @@ function check(root,out){
             const px=attr&64?7-x:x,py=attr&128?15-y:y,v=pixel(spriteChr,at+(py>>3)*16,px,py%8);
             if(!v)continue;
             const X=dx+a.ox+x,Y=dy+a.oy+y;assert(X>=0&&X<meta.w&&Y>=0&&Y<meta.h);
-            data.set([...rgbOf(spriteMeta.palettes[attr&3][v]),255],(Y*meta.w+X)*4);
+            data.set([...rgbOf(palettes[attr&3][v]),255],(Y*meta.w+X)*4);
           }
         }
         assert.deepEqual(data,f.rendered.data,a.name+' frame '+i);
@@ -70,6 +72,14 @@ function check(root,out){
       decode(record.bank);spriteFrames++;
       for(const alternate of record.alternates){decode(alternate.bank,alternate.pairs);alternateFrames++;}
     }
+  }
+  for(const name of ['sTunnelManLeft','sTunnelManRight']){
+    const a=allSprites[name];assert.equal(a.paletteSet,'tunnel');
+    assert(a.frames.every(f=>f.pieces.some(p=>(p[2]&3)===1)&&f.pieces.some(p=>(p[2]&3)===2)));
+  }
+  for(const name of ['sCamel','sCamelDamsel','sCamelTunnel'])assert(allSprites[name].frames.every(f=>f.pieces.some(p=>(p[2]&3)===0)&&f.pieces.some(p=>(p[2]&3)===3)),name+' brown body/red saddle');
+  for(const name of ['sBigChest','sBigChestOpen']){
+    assert.equal(allSprites[name].paletteSet,'warm');assert(allSprites[name].frames.every(f=>f.pieces.every(p=>(p[2]&3)===2)),name+' one wood palette');
   }
   assert.equal(allSprites.sDamselKissL.sourceFrames,10);assert.equal(allSprites.sSmoochHeart.sourceFrames,2);assert.equal(spriteMeta.cues.kiss.frame,7);
   for(const name of ['sTunnelManLeft','sTunnelManRight','sTunnelRunL','sTunnelExit','sCamel','sCamelDamsel','sCamelTunnel','sCaravan1','sCaravan2','sCaravan3','sBigTreasure','sTreasureSil','sBigChestOpen','sPlayerSil','sVolcanoFlame'])assert(allSprites[name],name+' missing');

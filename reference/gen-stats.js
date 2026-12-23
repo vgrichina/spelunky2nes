@@ -1,16 +1,20 @@
 'use strict';
-// node reference/gen-stats.js [levels per number = 10000] [processes = 4] [seconds = 170] [--area jungle or ice]
+// node reference/gen-stats.js [levels per number = 10000] [processes = 4] [seconds = 170] [--area jungle, ice, temple or olmec]
 // In the jungle every second run takes the door to the black market as soon as a level has it.
-// Whole runs of four levels, each handing its state to the next, as in the game.
+// Whole runs of the area's levels (four; three in the temple, one at Olmec's), each handing its state to the next, as in the game.
 //
 // MOVES of the path check (no bombs, ropes or digging; creatures and traps ignored).
 // From the hero's figures in DESIGN.md section 3, on whole blocks and rather too strict:
 //  - walk; fit through one block of height; fall any distance, but never onto spikes;
 //  - jump 23-26 px: over 1 block. With the hands on a ledge: up 2 blocks (32 px, he reaches 39-42);
 //  - 11-17 steps in the air at 6 px (running): 3 columns to a landing or ledge above the start,
-//    5 columns (a gap of 4) at the same height, 1 more for each 2 blocks of fall;
+//    6 columns (a gap of 5: 72 px between the edges he stands on, and 17 steps give 102 less a short
+//    start; the lava pits of the temple are made for it) at the same height, 1 more for 2 blocks of fall;
 //  - hang from a ledge with free air above it, climb up, jump off or drop;
 //  - ladders up and down, jump on and off; webs only slow him;
+//  - ice that melts and the false floor lets him through, down (level 11 can need it);
+//  - lava kills, so he never enters it;
+//  - smash traps move away, so they are no walls; one can rest on the exit;
 //  - below the last row is the abyss of the ice caves: nobody comes back. Slipping on ice is ignored;
 //  - hold on to the side of a tree at any height (characterStepEvent 420-435) and jump on from there;
 //  - in water: swim to any side, jump out at the surface;
@@ -23,8 +27,9 @@ const { things } = require('../compiler/things');
 // the cells he flies through are in it too, for drawing.
 function findPath(g, push, flight) {
   const { cols, rows, kind } = g, at = (c, r) => r * cols + c;
-  const solid = i => kindFlags[kind[i]] & flags.solid, ladder = i => kindFlags[kind[i]] & flags.ladder;
+  const solid = i => kindFlags[kind[i]] & flags.solid && kind[i] !== KIND.smashTrap, ladder = i => kindFlags[kind[i]] & flags.ladder;
   const top = i => kindFlags[kind[i]] & flags.top, spikes = i => kind[i] === KIND.spikes;
+  const lava = i => kindLiquid[kind[i]] === 2, melts = i => kind[i] === KIND.thinIce || kind[i] === KIND.darkFall;
   const water = i => kindLiquid[kind[i]] === 1 && !solid(i);
   const holds = i => solid(i + cols) || top(i + cols) || ladder(i) || water(i);
   const cling = i => kind[i - 1] === KIND.tree || kind[i + 1] === KIND.tree;
@@ -32,7 +37,7 @@ function findPath(g, push, flight) {
   const queue = [start], air = [], used = new Int8Array(cols * rows), last = flight && new Int32Array(cols * rows), via = [];
   from[start] = start;
   const reach = (i, by, flown) => {
-    if (from[i] >= 0) return;
+    if (from[i] >= 0 || lava(i)) return;
     from[i] = by; queue.push(i);
     if (flown) { via[i] = []; for (let j = last[i]; j >= 0; j = last[j]) via[i].unshift(j); }
   };
@@ -41,7 +46,7 @@ function findPath(g, push, flight) {
     const touched = [];
     const go = (j, h, before) => {
       const r = Math.floor(j / cols);
-      if (r >= rows || h > limit + Math.max(0, r - r0 >> 1) || solid(j) || used[j] && used[j] <= h + 1) return;
+      if (r >= rows || h > limit + Math.max(0, r - r0 >> 1) || solid(j) && !(j === i && melts(j)) || lava(j) || used[j] && used[j] <= h + 1) return;
       used[j] = h + 1; touched.push(j); air.push(j);
       if (flight) last[j] = before;
     };
@@ -62,7 +67,8 @@ function findPath(g, push, flight) {
     if (water(i)) for (const j of [i - cols, i + cols]) if (water(j)) reach(j, i);
     for (const d of [-1, 1]) if (!solid(i + d) || push && kind[i + d] === KIND.pushBlock && !solid(i + 2 * d)) { if (holds(i + d)) reach(i + d, i); else fly(i + d, r, i, 0); }
     if (!solid(i + cols) && !holds(i)) fly(i + cols, r + 1, i, 0);  // let go of a ledge
-    if (!solid(i - cols)) fly(i - cols, r, i, 5);
+    if (melts(i + cols)) fly(i + cols, r + 1, i, 0);
+    if (!solid(i - cols)) fly(i - cols, r, i, 6);
   }
   g.reached = from;
   if (from[goal] < 0) return null;
@@ -115,17 +121,18 @@ function mostOnRow(list, width) {                                // of things in
   }
   return [most, kindsMost];
 }
-const FIRST = { mines: 1, jungle: 5, ice: 9 };                            // first level of each area
+const FIRST = { mines: 1, jungle: 5, ice: 9, temple: 13, olmec: 16 }, LEVELS = { temple: 3, olmec: 1 };   // first level of each area; how many, if not four
 function share(first, count, area) {
-  const { generate } = require('./gen'), tables = [1, 2, 3, 4].map(() => new Table()), noPath = [[], [], [], []], extra = {};
+  const { generate } = require('./gen'), levels = LEVELS[area] ?? 4, tables = Array.from({ length: levels }, () => new Table()), noPath = tables.map(() => []), extra = {};
   const note = k => { extra[k] = (extra[k] ?? 0) + 1; };
   for (let run = first; run < first + count; run++) {
     const seed = Math.imul(run + 1, 0x9E3779B1) >>> 0;
     let state = {};
-    for (let l = 0; l < 4; l++) {
+    for (let l = 0; l < levels; l++) {
       const level = FIRST[area] + l, g = generate(seed, level, state), T = tables[l], where = `${seed}`, lowest = g.rows * 16 - 240, add = (n, v) => T.add(n, v, where);
       state = { ...g.state };
       if (g.flags.marketEntrance && run % 2) state.genBlackMarket = true;
+      if (g.flags.goldDoor && run % 2) state.cityOfGold = true;   // every second run has crown and sceptre
       const walk = +!!findPath(g), pushing = walk || +!!findPath(g, true);
       add('path without pushing', walk); add('path', pushing);
       if (!pushing) noPath[l].push(seed);
@@ -154,11 +161,11 @@ function share(first, count, area) {
       const [a, b] = mostOnRow(real, 16), [c] = mostOnRow(real.filter(t => t.category === 'creature'), 16);
       add('row things', a); add('row kinds of thing', b); add('row creatures', c);
       add('rolls', g.rolls); add('rolls not needed', g.idleRolls);
-      for (const f of ['dark', 'snakePit', 'idol', 'altar', 'damsel', 'giantSpider', 'lockedChest', 'key', ...area === 'jungle' ? ['lake', 'cemetery', 'blackMarket', 'marketEntrance'] : [], ...area === 'ice' ? ['moai', 'alienCraft', 'yetiLair'] : []]) add('has ' + f, +g.flags[f]);
+      for (const f of ['dark', 'snakePit', 'idol', 'altar', 'damsel', 'giantSpider', 'lockedChest', 'key', ...area === 'jungle' ? ['lake', 'cemetery', 'blackMarket', 'marketEntrance'] : [], ...area === 'ice' ? ['moai', 'alienCraft', 'yetiLair'] : [], ...area === 'temple' ? ['sacrificePit', 'goldDoor', 'cityOfGold'] : []]) add('has ' + f, +g.flags[f]);
       add('has shop', +!!g.flags.shop);
       if (g.flags.shop) note('shop ' + g.flags.shop);
       g.path.flat().forEach(p => note(`room ${p}`));
-      g.outside.forEach(o => { if (o !== 'oBrick' && o !== 'oLush' && o !== 'oDark') note('outside ' + o); });
+      g.outside.forEach(o => { if (o !== 'oBrick' && o !== 'oLush' && o !== 'oDark' && o !== 'oTemple') note('outside ' + o); });
       g.hidden.forEach(h => note('cell shared: ' + h));
       g.missingThings.forEach(h => note('things.js lacks ' + h)); g.missingLooks.forEach(h => note('looks.json lacks ' + h));
     }
@@ -171,7 +178,7 @@ async function main() {
   const { fork } = require('child_process'), a = process.argv.slice(2), at = a.indexOf('--area'), area = at < 0 ? 'mines' : a.splice(at, 2)[1];
   if (!FIRST[area]) throw Error('no area ' + area);
   const [n = 10000, procs = 4, limit = 170] = a.map(Number);
-  const t = Date.now(), tables = [1, 2, 3, 4].map(() => new Table()), noPath = [[], [], [], []], extra = {};
+  const t = Date.now(), levels = LEVELS[area] ?? 4, tables = Array.from({ length: levels }, () => new Table()), noPath = tables.map(() => []), extra = {};
   await Promise.all(Array.from({ length: procs }, (_, i) => new Promise((ok, fail) => {
     const a = Math.floor(n * i / procs), b = Math.floor(n * (i + 1) / procs);
     const child = fork(__filename, ['--share', a, b - a, area], { timeout: limit * 1000 });
@@ -183,11 +190,11 @@ async function main() {
     });
     child.on('exit', code => got ? ok() : fail(Error(`share ${i} ended without a result (code ${code}; the time limit is ${limit} s)`)));
   })));
-  console.log(`${n} runs of 4 levels, ${procs} processes, ${((Date.now() - t) / 1000).toFixed(1)} s\n`);
+  console.log(`${n} runs of ${levels} levels, ${procs} processes, ${((Date.now() - t) / 1000).toFixed(1)} s\n`);
   const cell = s => String(s).padStart(9), num = v => v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(3);
   const quantile = (r, q) => { let left = q * r.n; for (const v of Object.keys(r.hist).map(Number).sort((a, b) => a - b)) if ((left -= r.hist[v]) <= 0) return v; return r.max; };
-  console.log(`average of levels ${FIRST[area]}-${FIRST[area] + 3}, then 99.9 in 100 levels at most, maximum, seed and level of the maximum`);
-  console.log(''.padEnd(28) + [...[0, 1, 2, 3].map(l => 'L' + (FIRST[area] + l)), '99.9%', 'max'].map(cell).join('') + '  seed:level');
+  console.log(`average of levels ${FIRST[area]}-${FIRST[area] + levels - 1}, then 99.9 in 100 levels at most, maximum, seed and level of the maximum`);
+  console.log(''.padEnd(28) + [...tables.map((_, l) => 'L' + (FIRST[area] + l)), '99.9%', 'max'].map(cell).join('') + '  seed:level');
   for (const k in tables[0].rows) {
     const rs = tables.map(t => t.rows[k]), all = new Table();
     rs.forEach((r, l) => all.merge({ [k]: { ...r, where: `${r.where}:${FIRST[area] + l}` } }));

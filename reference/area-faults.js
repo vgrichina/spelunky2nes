@@ -1,10 +1,10 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial mod, not for sale. Terms: COPYING.txt.
-// Plants one fault after the other in area-jungle.js or area-ice.js (in memory) and looks whether the tests see it.
+// Plants one fault after the other in area-jungle.js, area-ice.js or area-temple.js (in memory) and looks whether the tests see it.
 // node reference/area-faults.js [first] [how many]
 'use strict';
 const {spawnSync}=require('node:child_process'),path=require('node:path');
-const T='area-jungle-test.js',L='area-jungle-cells-test.js',J='area-jungle.js',I='area-ice-test.js',N='area-ice-cells-test.js';
+const T='area-jungle-test.js',L='area-jungle-cells-test.js',J='area-jungle.js',I='area-ice-test.js',N='area-ice-cells-test.js',X='area-temple-test.js',Q='area-temple-cells-test.js',Z='area-temple-ends-test.js',Y2='area-temple-play-test.js';
 const faults=[
     ['frog: the wait is one roll too short',"o.counter=zombie?40+w.roll(61):10+w.roll(31)","o.counter=zombie?40+w.roll(61):10+w.roll(30)",T,'frog'],
     ['frog: jumps from 63 pixels',"close=near(o,h,64)","close=near(o,h,63)",T,'frog'],
@@ -64,10 +64,61 @@ const faults=[
     ['ice block: gravity 1',"Math.min(2048,o.vy+154)","Math.min(2048,o.vy+256)",N,'cells blown'],
     ['barrier: lights bombs for 5',"p.fuse=4+w.roll(5)","p.fuse=4+w.roll(6)",N,'barrier'],
     ['barrier: emitter breaks at 3',"Math.abs(p.vx)>512||","Math.abs(p.vx)>768||",N,'barrier'],
+    ['hawkman: jumps at 5',"o.vy=-1536;o.vx=o.facing*256;o.counter-=10","o.vy=-1280;o.vx=o.facing*256;o.counter-=10",X,'hawkman'],
+    ['hawkman: does not jump in the attack',"if(c.bottom&&!m.point(o.x,o.y-16))o.vy=-1536;","",X,'hawkman'],
+    ['hawkman: draws once in a walk',"if(roll(100)===0)rest();\n        look();","look();",X,'hawkman'],
+    ['hawkman: whip stuns 199',"stunned(200,fromX<o.x+8?512:-512,-768)","stunned(199,fromX<o.x+8?512:-512,-768)",X,'hawkman, beaten'],
+    ['hawkman: always throws fast',"o.vy=-1536;o.vx+=h.x<o.x+8?256:-256;o.fast=false","o.vy=-1536;o.vx+=h.x<o.x+8?256:-256",X,'hawkman'],
+    ['tomb lord: walks at 1.25',"else o.vx=f*256;","else o.vx=f*320;",X,'tomb lord'],
+    ['tomb lord: a rest of 99',"o.vx=0;o.rest=100;spit","o.vx=0;o.rest=99;spit",X,'tomb lord'],
+    ['tomb lord: 11 steps of flies',"o.anim>48)return","o.anim>50)return",X,'tomb lord'],
+    ['tomb lord: struck anywhere',"if(o.hit||w.hero.y>=o.y+12)return;","if(o.hit)return;",X,'tomb lord, beaten'],
+    ['tomb lord: no last fly',"if(o.status===R.ATTACK)spit(o,w);            // his","// his",X,'tomb lord'],
+    ['fly: the hero loses 1',"thrown(h,o.vx,20)","{thrown(h,o.vx,20);h.hp++;}",X,'tomb lord'],
+    ['magma: bounces at 0.5 from the ceiling',"o.vy=-mul(o.vy,0.8)","o.vy=-mul(o.vy,0.5)",X,'magma'],
+    ['magma: lives 59',"o.pull=154;o.life=60","o.pull=154;o.life=59",X,'magma'],
+    ['magma: a man one step late',"plays(o,3,10)&&o.pic===1","plays(o,3,10.5)&&o.pic===1",X,'magma'],
+    ['magma man: does not grow old',"if(o.hp>0)o.hp--;","",X,'magma man'],
+    ['magma man: one of 5 splits',"if(roll(6)===0){magma","if(roll(5)===0){magma",X,'magma man'],
+    ['magma man: hurt by the whip',"else if(t==='tombLord'||w.back){","else{",X,'magma man, beaten'],
+    ['magma man: a blast makes one',"for(let i=0;i<2;i++){const q=erupt","for(let i=0;i<1;i++){const q=erupt",X,'magma man, beaten'],
+    ['smash trap: sees 91 pixels',"within(dx,dy,180)","within(dx,dy,182)",X,'smash trap'],
+    ['smash trap: down before right',"o.dir=row&&dx>16&&!wall.right(2)?0:col&&dy>16&&!wall.bottom(2)?1:","o.dir=col&&dy>16&&!wall.bottom(2)?1:row&&dx>16&&!wall.right(2)?0:",X,'smash trap'],
+    ['smash trap: up to 4.5',"o.speed<8)o.speed++","o.speed<9)o.speed++",X,'smash trap'],
+    ['smash trap: waits 49',"o.struck=false;o.counter=50","o.struck=false;o.counter=49",X,'smash trap'],
+    ['smash trap: halves always up',"return v&1?n+(n&1):n;","return v&1?n+1:n;",X,'smash trap'],
+    ['smash trap: goes through the tomb lord',"p.type==='tombLord'&&!p.dead&&overlaps","p.type==='tombL'&&!p.dead&&overlaps",X,'smash trap and'],
+    ['smash trap: only the moving one kills',"o.type==='smashTrap'&&!o.dead){","o.type==='smashTrap'&&!o.dead&&o.status===1){",X,'smash trap'],
+    ['smash trap: its cell stays when it goes',"clear((o.y>>4)*w.cols+(o.x>>4),w);if(blown","if(blown",Y2,'2'],
+    ['smash trap: forgets the lava behind it',"if(o.rests&&kindLiquid[o.below]===2)lift(o,w);","",X,'smash trap as a cell over'],
+    ['smash trap: lava behind it does not spurt',"&&w.kind[s.i]!==K.smashTrap)continue;",")continue;",Y2,'1'],
+    ['smash trap at rest: hard for the mattock',"if(o)lift(o,w);return o;","return null;",Z,'trap at rest'],
+    ['ceiling: a pixel in 3 steps',"o.counter=3;o.y++","o.counter=2;o.y++",Q,'idol'],
+    ['ceiling: kills one pixel lower',"y:h.y-9,w:5,h:3","y:h.y-8,w:5,h:3",Q,'idol'],
+    ['door: up to 5',"Math.min(1536,o.vy+256)","Math.min(1280,o.vy+256)",Q,'idol'],
+    ['door: leaves the hero up there',"if(free())h.y++;","",Q,'idol'],
+    ['door: the farther one',"if(d<least){least=d;best=i;}}return best;","if(d<=least||1){least=d;best=i;}}return best;",Q,'idol'],
+    ['lava: things sink twice as fast',"if(o.sunk>=10)","o.sunk++;if(o.sunk>=10)",Q,'lava and'],
+    ['lava: takes the sceptre',"o.type!=='sceptre'&&lava","lava",Q,'lava and'],
+    ['lava: burns one pixel deeper',"lava(w,o.x,o.y-5)","lava(w,o.x,o.y-6)",Q,'lava and'],
+    ['lava: the surface is a full cell',"(k===K.lava||y+h-1>r*16)","true",Q,'lava and'],
+    ['rope: burns at half the speed',"b.y--;","b.y-=w.time&1;",Q,'rope'],
+    ['spurts: one of 7',"if(w.roll(8)===0){const o=erupt","if(w.roll(7)===0){const o=erupt",Q,'spurts'],
+    ['spurts: within 230',"h.y-y,240)","h.y-y,230)",Q,'spurts'],
+    ['wave of the sceptre: straight for 4',"o.fx=o.fy=o.age=0;o.counter=5","o.fx=o.fy=o.age=0;o.counter=4",Q,'wave'],
+    ['wave of the sceptre: 99 steps',"if(++o.age>=100)","if(++o.age>=99)",Q,'wave'],
+    ['wave of the sceptre: hits the boss',"q.type!=='alienBoss'&&","",Q,'wave'],
+    ['gold door: leads to no city',"cityOfGold=on;","cityOfGold=false;",Z,'leaving'],
+    ['gold door: he leaves by the other',"w.exit=on?e:w.mainExit","w.exit=w.mainExit",Z,'leaving'],
+    ['crystal skull: worth an idol',"o.worth=15000*","o.worth=5000*",Z,'leaving'],
+    ['stone door: the mattock takes the wall too',"if(!blast)w.setKind(i","if(0)w.setKind(i",Z,'mattock'],
+    ['stone door: half of it stays',"w.setKind(j%cols,(j/cols)|0,K.brick);","",Z,'blast'],
+    ['stone door: the blast spares the wall',"if(!blast)w.setKind(i","if(1)w.setKind(i",Z,'blast'],
+    ['gold door: opens without a crown',"if(w.equipment.crown){w.remove","if(w){w.remove",Q,'gold'],
 ];
 const from=Number(process.argv[2]||0),n=Number(process.argv[3]||faults.length);let missed=0;
 for(const [name,a,b,test,arg] of faults.slice(from,from+n)){
-    const r=spawnSync(process.execPath,[path.join(__dirname,test),arg,...(test===T||test===I?['30']:test===N?['40']:[])],{env:{...process.env,FAULT:JSON.stringify([test===I||test===N?'area-ice.js':J,a,b])},encoding:'utf8'});
+    const r=spawnSync(process.execPath,[path.join(__dirname,test),arg,...(test===T||test===I||test===X?['30']:test===N||test===Q?['40']:test===Y2?['34']:[])],{env:{...process.env,FAULT:JSON.stringify([test===X||test===Q||test===Z||test===Y2?'area-temple.js':test===I||test===N?'area-ice.js':J,a,b])},encoding:'utf8'});
     const line=(r.stdout+r.stderr).split('\n').find(l=>/^FAIL/.test(l)),broken=/hook: its place|Error:/.test(r.stderr)&&!line;
     if(!line)missed++;
     console.log(`${line?'found ':broken?'BROKEN':'MISSED'} ${name}: ${(line||r.stderr.slice(0,200)).slice(0,150)}`);

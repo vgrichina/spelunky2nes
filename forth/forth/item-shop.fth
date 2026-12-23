@@ -9,68 +9,41 @@ VARIABLE SHOP_SP           \ stack pointer; + 1: place in an order
 VARIABLE SHOP_BEST         \ slot, + 1: its distance; or number and sum of the dice
 CODE SHOP_SKIP_DEBRIS ( count -- ) \ jump 21 or 28 rolls for a three/four-piece brick
   lda 0,x
-  cmp #4
-  beq four
-  lda #0
-  beq offset
-four: lda #32
-offset: sta IG_TMP
+  and #4
+  asl a
+  asl a
+  asl a
+  sta IG_TMP             \ 0 or 32
   lda #0
   sta IG_R
   sta IG_R+1
   lda IG_RANDOM
   and #15
-  ora IG_TMP
-  tay
-  lda jump0,y
-  eor IG_R
-  sta IG_R
-  lda jump0+16,y
-  eor IG_R+1
-  sta IG_R+1
+  jsr part
   lda IG_RANDOM
   .rep 4
   lsr a
   .end
-  ora IG_TMP
-  tay
-  lda jump1,y
-  eor IG_R
-  sta IG_R
-  lda jump1+16,y
-  eor IG_R+1
-  sta IG_R+1
+  ora #64
+  jsr part
   lda IG_RANDOM+1
   and #15
-  ora IG_TMP
-  tay
-  lda jump2,y
-  eor IG_R
-  sta IG_R
-  lda jump2+16,y
-  eor IG_R+1
-  sta IG_R+1
+  ora #128
+  jsr part
   lda IG_RANDOM+1
   .rep 4
   lsr a
   .end
-  ora IG_TMP
-  tay
-  lda jump3,y
-  eor IG_R
-  sta IG_R
-  lda jump3+16,y
-  eor IG_R+1
-  sta IG_R+1
+  ora #192
+  jsr part
   lda IG_R
   sta IG_RANDOM
   lda IG_R+1
   sta IG_RANDOM+1
+  ldy #0
   lda IG_TMP
-  beq three
-  ldy #1
-  bne weyl
-three: ldy #0
+  beq weyl
+  iny
 weyl: lda IG_RANDOM+2
   clc
   adc weylLow,y
@@ -81,12 +54,21 @@ weyl: lda IG_RANDOM+2
   inx
   inx
   rts
+part: ora IG_TMP
+  tay
+  lda jump0,y
+  eor IG_R
+  sta IG_R
+  lda jump0+16,y
+  eor IG_R+1
+  sta IG_R+1
+  rts
 weylLow: .byte 19 196
 weylHigh: .byte 63 254
 jump0: .byte 0 192 166 102 9 201 175 111 148 84 50 242 157 93 59 251 0 76 68 8 88 20 28 80 47 99 107 39 119 59 51 127 0 201 168 97 64 137 232 33 158 87 54 255 222 23 118 191 0 114 92 46 163 209 255 141 84 38 8 122 247 133 171 217
-jump1: .byte 0 210 246 36 113 163 135 85 10 216 252 46 123 169 141 95 0 181 38 147 196 113 226 87 120 205 94 235 188 9 154 47 0 215 29 202 25 206 4 211 240 39 237 58 233 62 244 35 0 180 129 53 179 7 50 134 185 13 56 140 10 190 139 63
-jump2: .byte 0 124 119 11 101 25 18 110 198 186 177 205 163 223 212 168 0 188 66 254 17 173 83 239 59 135 121 197 42 150 104 212 0 234 238 4 204 38 34 200 135 109 105 131 75 161 165 79 0 200 48 248 107 163 91 147 219 19 235 35 176 120 128 72
-jump3: .byte 0 132 248 124 80 212 168 44 96 228 152 28 48 180 200 76 0 103 208 183 181 210 101 2 114 21 162 197 199 160 23 112 0 228 122 158 214 50 172 72 145 117 235 15 71 163 61 217 0 64 219 155 37 101 254 190 87 23 140 204 114 50 169 233
+  .byte 0 210 246 36 113 163 135 85 10 216 252 46 123 169 141 95 0 181 38 147 196 113 226 87 120 205 94 235 188 9 154 47 0 215 29 202 25 206 4 211 240 39 237 58 233 62 244 35 0 180 129 53 179 7 50 134 185 13 56 140 10 190 139 63
+  .byte 0 124 119 11 101 25 18 110 198 186 177 205 163 223 212 168 0 188 66 254 17 173 83 239 59 135 121 197 42 150 104 212 0 234 238 4 204 38 34 200 135 109 105 131 75 161 165 79 0 200 48 248 107 163 91 147 219 19 235 35 176 120 128 72
+  .byte 0 132 248 124 80 212 168 44 96 228 152 28 48 180 200 76 0 103 208 183 181 210 101 2 114 21 162 197 199 160 23 112 0 228 122 158 214 50 172 72 145 117 235 15 71 163 61 217 0 64 219 155 37 101 254 190 87 23 140 204 114 50 169 233
 END-CODE
 CODE SHOP_IN \ IG_R = x, IG_SPEED = y: carry set if that is in the shop. X stays, A and Y are lost
   lda IG_SHOP
@@ -157,17 +139,21 @@ loop: cpy IG_CREATURES
 none: clc
 found: rts               \ the comparison has set the carry
 END-CODE
-CODE SHOP_KEEPER \ carry set, X = slot of the shopkeeper, if he lives
-  lda #IT_SHOPKEEPER
-  jsr SHOP_FIND
+CODE SHOP_KEEPER \ carry set, X = slot of the first shopkeeper who lives, IG_KSTYLE = kind of his shop
+  ldy #0                 \ there is a second one only when nothing is for sale: he is the nearest too
+next: lda #IT_SHOPKEEPER
+  jsr SHOP_FIND+2
   bcc none
+  iny
   lda OHP,x
-  beq dead
-  bpl none
-dead: clc
+  beq next
+  bmi next
+  lda OEXTRA,x
+  and #15
+  sta IG_KSTYLE
 none: rts
 END-CODE
-CODE SHOP_PRICED \ Y = slot: A not 0 if it has a price. X stays
+CODE SHOP_PRICED \ Y = slot: A, and the flag Z, not 0 if it has a price. X stays
   lda OTYPE,y
   cmp #IT_DAMSEL
   bne thing
@@ -208,30 +194,29 @@ loop: cpy IG_COUNT
   beq put
 prize: lda #3
 put: sta OANIM,x
-  bcc loop
-  bcs loop
+  jmp loop
 done: pla
   tax
   rts
 END-CODE
-CODE SHOP_ANGER \ A = what he says. X stays, Y is lost
+CODE SHOP_ANGER \ A = what he says, Y = slot of what he minds, FF: the hero, FE: each shopkeeper minds. X stays, Y is lost
   sta SHOP_GOODS+1
   lda IG_ANGRY
-  bne out
-  lda IG_KSTYLE
-  beq out
+  pha
   jsr MI_AWAY
   jsr KEEPER_ANGER
   jsr MI_BACK
-  lda IG_ANGRY
+  pla
+  cmp IG_ANGRY           \ nobody has become angry
   beq out
   lda SHOP_GOODS+1
   sta IG_SAY
   jmp SHOP_CLEAR
 out: rts
 END-CODE
-CODE SHOP-ANGER ( say -- )
+CODE SHOP-ANGER ( say|who -- ) \ who in the high byte
   lda 0,x
+  ldy 1,x
   inx
   inx
   jmp SHOP_ANGER
@@ -308,7 +293,6 @@ CODE SHOP_BEFORE \ oPlayer1.gml:812-830: he stands outside with something unpaid
   beq out                \ he lets it go in this step
   ldy IG_HELD
   jsr SHOP_PRICED
-  cmp #0
   beq out
   jsr SHOP_HERO_IN
   bcs out
@@ -323,7 +307,8 @@ CODE SHOP_AFTER \ oItem.gml:58-80, oDice.gml:25-32: what is outside is no longer
   beq angry
   jsr SHOP_CLEAR
 angry: lda IG_ANGRY
-  bne cost
+  cmp IG_KEEPERS         \ all of them
+  beq cost
   ldy #0
   sty SHOP_BEST          \ is there a bomb? SHOP_END asks
   lda IG_LADY            \ the damsel for sale is an oItem too
@@ -362,10 +347,10 @@ look: sty SHOP_SP+1
   bcc mind
   lda #0
   sta OANIM,x
-mind: lda #10
+mind: txa
+  tay
+  lda #10
   jsr SHOP_ANGER
-  lda IG_ANGRY
-  bne cost
 next: ldy SHOP_SP+1
   jmp loop
 bomb: cmp #IT_BOMB
@@ -378,7 +363,6 @@ cost: lda #0
   bmi out
   ldy IG_HELD
   jsr SHOP_PRICED
-  cmp #0
   beq out
   inc IG_COST
   jsr SHOP_HERO_IN
@@ -494,7 +478,8 @@ CODE SHOP_END \ last of all in a step, when the creatures have moved too: shopRu
   beq priced
   jsr SHOP_CLEAR
 priced: lda IG_ANGRY
-  bne bet
+  cmp IG_KEEPERS
+  beq bet
   lda SHOP_BEST
   beq bet
   ldy #0                 \ oBomb.gml:50-62: a burning bomb in the shop, nearer than 96 to him
@@ -515,8 +500,11 @@ loop: cpy IG_COUNT
   bcc next
   jsr IG_PROFILE_OFFSET
   jsr ITEM_BOX
-  jsr SHOP_KEEPER
-  bcc bet
+  ldy #0                 \ is one of them near, dead or alive? Then all mind
+keeper: lda #IT_SHOPKEEPER
+  jsr SHOP_FIND+2
+  bcc next
+  sty SHOP_BEST+1
   lda #2
   sta IG_X
   lda #0
@@ -530,19 +518,22 @@ loop: cpy IG_COUNT
   jsr SHOP_BOX2
   lda #36
   jsr SHOP_NEAR
-  bcc next
+  ldy SHOP_BEST+1
+  iny
+  bcc keeper
   lda #12
+  ldy #$FE
   jsr SHOP_ANGER
   jmp bet
 next: ldy SHOP_SP+1
   bne loop
 bet: lda IG_BET          \ oShopkeeper.gml:213-277
   beq out
+  jsr SHOP_KEEPER
+  bcc out
   lda IG_KSTYLE
   cmp #6
   bne out
-  jsr SHOP_KEEPER
-  bcc out
   lda OXF,x
   bne out
   sta SHOP_BEST
@@ -608,7 +599,6 @@ END-CODE
 CODE SHOP-PRICED? ( slot -- f )
   ldy 0,x
   jsr SHOP_PRICED
-  cmp #0
   beq save
   lda #255
 save: sta 0,x
@@ -632,9 +622,9 @@ END-CODE
   DUP IT_BOMBBOX = IF DROP 12 IG_BOMBS SHOP-SUPPLY EXIT THEN
   DUP IT_ROPEPILE = IF DROP 3 IG_ROPES SHOP-SUPPLY EXIT THEN
   IG-GEAR? IF IG-ACQUIRE-GEAR ELSE DROP THEN ;
-: SHOP_STEAL IG_HELD @ SHOP-TAKE 10 SHOP-ANGER ;
+: SHOP_STEAL IG_HELD @ SHOP-TAKE -246 SHOP-ANGER ;   \ FF0A
 : SHOP_WALL ( -- ) \ oSolid.gml, Destroy: a wall of the shop is broken; oBlock has its own event
-  IG_SCAN_KIND C@ DUP IK_SHOPSOLID = OVER IK_SHOPBRICK = OR SWAP IK_SHOPSMOOTH = OR IF 11 SHOP-ANGER THEN ;
+  IG_SCAN_KIND C@ DUP IK_SHOPSOLID = OVER IK_SHOPBRICK = OR SWAP IK_SHOPSMOOTH = OR IF -501 SHOP-ANGER THEN ;   \ FE0B
 CODE SHOP-CALM? ( -- f ) \ he can pay: in the shop, not wanted, and the shopkeeper lives
   stx SHOP_SP
   lda IG_SHOP
@@ -718,7 +708,7 @@ END-CODE
     6 IG-ROLL 1+ IG_SLOT @ OANIM + C!
     IG_BET C@ IF IG_SLOT @ OFRAME + DUP C@ 2 OR SWAP C! THEN EXIT THEN
   IG_CONTACT C@ 1 AND IG_SLOT @ OFRAME + C@ 2 AND 0= 0= AND IG_SLOT @ IG-VY@ 0= AND IF
-    IG_SLOT @ OFRAME + C@ 1 AND IF 10 SHOP-ANGER THEN
+    IG_SLOT @ OFRAME + C@ 1 AND IF IG_SLOT C@ 256 * 10 + SHOP-ANGER THEN
     1 IG_SLOT @ OFRAME + C!
   THEN ;
 CODE SHOP-FIND-PRIZE ( -- slot|-1 )

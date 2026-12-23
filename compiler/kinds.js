@@ -59,6 +59,25 @@ const entries = [
   ['moaiInside', solid, 'oMoaiInside'],
   ['moaiIce', solid, 'oMoaiInside'],
   ['moaiExit', solid, 'oMoaiInside'],
+  // The temple.
+  ['lava', 0, 'oLava'], // kills; behind a smash trap it is a hiddenCell, behind no other solid cell
+  ['lavaTop', 0, 'oLava'],
+  ['lavaSpurt', 0, 'oLava'], // surface that throws up magma every 100-300 steps
+  ['rubyBrick', solid | breakable, 'oTemple'], // a big ruby comes out when it breaks
+  ['stoneDoor', solid | breakable, 'oDoor'], // two cells of door behind a false wall: when the idol is taken
+  ['stoneDoorLow', solid | breakable, 'oDoor'], // it falls by its own height, and `brick` stays behind
+  ['ceilingTrap', solid | breakable, 'oCeilingTrap'], // comes down when the idol is taken
+  ['goldDoor', 0, 'oGoldDoor'], // the way to the City of Gold, for him who has crown and sceptre
+  // Lady Xoc. Two of the named treasure come out, besides the gold of every golden block.
+  ['xoc', solid | breakable, 'oXocBlock'],
+  ['xocDiamond', solid | breakable, 'oXocBlock'],
+  ['xocSapphire', solid | breakable, 'oXocBlock'],
+  ['xocEmerald', solid | breakable, 'oXocBlock'],
+  ['xocRuby', solid | breakable, 'oXocBlock'],
+  ['smashTrap', solid, 'oSmashTrap'], // at rest, lit or not; the list of things has it too, with its direction
+  // Olmec's room.
+  ['solidLava', solid, 'oLavaSolid'], // the last row, below the lava; nothing breaks it
+  ['lastDoor', 0, 'oEntrance'], // shut, looks like the entrance; becomes `exit` when Olmec is dead
 ];
 // The ROM of the mines has tables of exactly these: a new entry comes after them, never between them.
 const MINES = 23, sum = JSON.stringify(entries.slice(0, MINES)).split('').reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
@@ -68,8 +87,8 @@ const kinds = Object.freeze(entries.map(([name, bits, object], id) =>
 const KIND = Object.freeze(Object.fromEntries(kinds.map(k => [k.name, k.id])));
 const byName = Object.freeze(Object.fromEntries(kinds.map(k => [k.name, k])));
 const kindFlags = Uint8Array.from(kinds, k => k.flags);
-// All eight flag bits are in use, so what fills a cell is a table of its own: 0 air, 1 water. Later 2 lava.
-const kindLiquid = Uint8Array.from(kinds, k => /^water|Wet$/.test(k.name) ? 1 : 0);
+// All eight flag bits are in use, so what fills a cell is a table of its own: 0 air, 1 water, 2 lava.
+const kindLiquid = Uint8Array.from(kinds, k => /^water|Wet$/.test(k.name) ? 1 : /^lava/.test(k.name) ? 2 : 0);
 const mineKinds = Object.freeze(kinds.slice(0, MINES));
 // What goes into a ROM's tables: the mines' kinds only, or all of them with `all` or AREAS=all in the environment.
 function romKinds(all = process.env.AREAS === 'all') {
