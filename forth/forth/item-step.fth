@@ -20,10 +20,6 @@ DECIMAL
   H_STIMER ! 1 H_STUN ! 0 H_LYING C! \ stun is never 0
   256 * H_VY ! 256 * H_VX ! H_HP @ SWAP - H_HP !
   H_HP @ 0 > 0= IF 1 H_DEAD ! THEN 30 H_INVINCIBLE ! ;
-: IG-DET-BIT ( -- bit )
-  1 BEGIN DUP IG_BLAST_USED C@ AND WHILE DUP + REPEAT
-  DUP 256 = IF DROP 1 IG_FAILED C! 0 EXIT THEN
-  DUP IG_BLAST_USED C@ OR IG_BLAST_USED C! ;
 CODE IG-DETONATE ( slot -- ) \ replace the expiring object and append its new identity
   stx IG_TMP
   lda 0,x
@@ -125,24 +121,122 @@ bounds: .byte 243 244 25 24 237 237 38 38 232 234 48 44
 END-CODE
 : IG-CHANGE ( c r -- ok ) >R >R 0 0 R> R> IG-EDIT
   DUP IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;
+CODE IG-BRICK-BIG
+  lda #4
+  sta IG_LOOT
+  lda #0
+  sta IG_LOOT+1
+  lda #IT_GOLDNUGGET
+  sta IG_AGE
+  rts
+END-CODE
+CODE IG-BRICK-SMALL
+  lda #3
+  sta IG_LOOT
+  lda #0
+  sta IG_LOOT+1
+  lda #IT_GOLDCHUNK
+  sta IG_AGE
+  rts
+END-CODE
+CODE IG-BRICK-RECORD ( addr -- ) \ the queued brick, before any draws are skipped
+  lda 0,x
+  sta H_PTR
+  lda 1,x
+  sta H_PTR+1
+  ldy #0
+  tya
+  sta (H_PTR),y
+  iny
+  lda IG_AGE
+  cmp #IT_GOLDNUGGET
+  bne small
+  lda IG_LOOT
+  ora #16
+  bne count
+small: lda IG_LOOT
+count: sta (H_PTR),y
+  iny
+  lda IG_COL
+  sta (H_PTR),y
+  iny
+  lda IG_ROW
+  sta (H_PTR),y
+  .rep 4
+  iny
+  lda IG_RANDOM+I
+  sta (H_PTR),y
+  .end
+  inx
+  inx
+  rts
+END-CODE
+: IG-QUEUE-BRICK-FAST
+  IG-QUEUE-ALLOC DUP -1 = IF DROP ELSE IG-BRICK-RECORD THEN
+  IG_LOOT C@ IG-SKIP-DEBRIS ;
 : IG-GOLD-BRICK
   IG_SIDE C@ DUP IT_BRICK_GOLD_LOOK = OVER IT_BRICK_BIG_LOOK = OR IF
-    IT_BRICK_BIG_LOOK = IF 4 IG_LOOT ! IT_GOLDNUGGET ELSE 3 IG_LOOT ! IT_GOLDCHUNK THEN IG_AGE C!
-    IG-QUEUE-BRICK IG-FLUSH-DEBRIS
+    IT_BRICK_BIG_LOOK = IF IG-BRICK-BIG ELSE IG-BRICK-SMALL THEN
+    IG-QUEUE-BRICK-FAST IG-FLUSH-DEBRIS
   ELSE DROP THEN ;
+CODE IG-TRAP-AT ( -- index|-1 )
+  lda IG_SCAN_KIND
+  cmp #IK_ARROWLEFT
+  beq scan
+  cmp #IK_ARROWRIGHT
+  bne no
+scan: ldy #0
+loop: cpy IG_TRAP_COUNT
+  bcs no
+  lda IG_TRAP_COL,y
+  and #127
+  cmp IG_COL
+  bne next
+  lda IG_TRAP_ROW,y
+  cmp IG_ROW
+  beq found
+next: iny
+  bne loop
+no: lda #255
+  tay
+  bne result
+found: tya
+  ldy #0
+result: dex
+  dex
+  sta 0,x
+  sty 1,x
+  rts
+END-CODE
 : IG-BREAK-TRAP
-  IG_SCAN_KIND C@ DUP IK_ARROWLEFT = SWAP IK_ARROWRIGHT = OR 0= IF EXIT THEN
-  0 BEGIN DUP IG_TRAP_COUNT C@ U< WHILE
-    DUP IG_TRAP_COL + C@ 127 AND IG_COL C@ = OVER IG_TRAP_ROW + C@ IG_ROW C@ = AND IF
-      DUP IG_TRAP_STATE + C@ DUP 0= SWAP 128 = OR 0= IF
-        IT_ARROW IG_COL C@ IG-CENTRE IG_ROW C@ IG-CENTRE 0 0 IG-LOOT-NEW
-      THEN 0 SWAP IG_TRAP_STATE + C! EXIT
-    THEN 1+
-  REPEAT DROP ;
+  IG-TRAP-AT DUP -1 = IF DROP EXIT THEN
+  DUP IG_TRAP_STATE + C@ DUP 0= SWAP 128 = OR 0= IF
+    IT_ARROW IG_COL C@ IG-CENTRE IG_ROW C@ IG-CENTRE 0 0 IG-LOOT-NEW
+  THEN 0 SWAP IG_TRAP_STATE + C! ;
+CODE IG-BREAK-COORDS ( -- col row )
+  .rep 4
+  dex
+  .end
+  lda IG_COL
+  sta 2,x
+  lda IG_ROW
+  sta 0,x
+  lda #0
+  sta 1,x
+  sta 3,x
+  rts
+END-CODE
 : IG-BREAK-CELL ( flags -- ) \ of IG-CELL or IG-NEXT-EDIT: the cell IG_COL, IG_ROW breaks, and the spikes on it
-  DUP 34 AND IF IG_COL C@ IG_ROW C@ IG-CHANGE IF SHOP-WALL IG-BREAK-TRAP IG-GOLD-BRICK THEN THEN
+  DUP 34 AND IF IG-BREAK-COORDS IG-CHANGE IF SHOP-WALL IG-BREAK-TRAP IG-GOLD-BRICK THEN THEN
   16 AND IF IG_COL C@ IG_ROW C@ 1- IG-CHANGE DROP THEN ;
-: IG-CHANGED IG_DIRTY C@ IF 2 IG_DIRTY C! IG_WAKE_ALL THEN ;
+CODE IG-CHANGED
+  lda IG_DIRTY
+  beq done
+  lda #2
+  sta IG_DIRTY
+  jmp IG_WAKE_ALL
+done: rts
+END-CODE
 : IG-BLAST-TERRAIN
   IG-TERRAIN-BOUNDS 0= IF EXIT THEN
   BEGIN IG-NEXT-EDIT DUP WHILE IG-BREAK-CELL REPEAT DROP
@@ -169,15 +263,99 @@ CODE IG-BLAST-BOULDER \ ALTAR_BLAST in item-altar.fth
   ldy #$F9
   jmp IG_FAR
 END-CODE
+CODE IG-BLAST-READY ( -- state ) \ 0 budget spent, 1 existing blast, 2 first frame
+  lda IG_BLAST_BUDGET
+  beq result
+  dec IG_BLAST_BUDGET
+  ldy IG_SLOT
+  lda OEXTRA,y
+  bne known
+  lda #1
+bit: bit IG_BLAST_USED
+  beq take
+  asl a
+  bne bit
+  lda #1
+  sta IG_FAILED
+  lda #0
+  beq setbit
+take: pha
+  ora IG_BLAST_USED
+  sta IG_BLAST_USED
+  pla
+setbit: sta OEXTRA,y
+  sta IG_BLAST_BIT
+  lda #0
+  sta IG_BLAST_BIT+1
+  lda #2
+  bne result
+known: sta IG_BLAST_BIT
+  lda #0
+  sta IG_BLAST_BIT+1
+  lda #1
+result: dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+CODE IG-BLAST-HIT? ( -- f )
+  ldy IG_SLOT
+  lda OFRAME,y
+  beq yes
+  cmp #3
+  beq yes
+  cmp #6
+  beq yes
+  lda #0
+  beq result
+yes: lda #255
+result: dex
+  dex
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE IG-BLAST-ORDER
+  lda IG_COUNT
+  sta IG_LOOT
+  lda #0
+  sta IG_LOOT+1
+  sta IG_J
+  sta IG_J+1
+  rts
+END-CODE
+CODE IG-BLAST-FINISH? ( -- f )
+  ldy IG_SLOT
+  lda OFRAME,y
+  clc
+  adc #1
+  sta OFRAME,y
+  cmp #10
+  beq yes
+  lda #0
+  beq result
+yes: lda #255
+result: dex
+  dex
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE IG-BLAST-RELEASE
+  lda IG_BLAST_BIT
+  eor #255
+  and IG_BLAST_USED
+  sta IG_BLAST_USED
+  rts
+END-CODE
 : IG-BLAST
-  IG_BLAST_BUDGET C@ DUP 0= IF DROP EXIT THEN 1- IG_BLAST_BUDGET C!
-  IG_SLOT @ OEXTRA + C@ 0= IF
-    IG-DET-BIT DUP IG_BLAST_BIT ! IG_SLOT @ OEXTRA + C! IG-CLEAR-BLAST-HITS MOBS-BLAST-BEGIN
-  THEN
-  IG_SLOT @ OEXTRA + C@ IG_BLAST_BIT !
+  IG-BLAST-READY DUP 0= IF DROP EXIT THEN
+  2 = IF IG-CLEAR-BLAST-HITS MOBS-BLAST-BEGIN THEN
   IG-BLAST-TERRAIN
-  IG_SLOT @ OFRAME + C@ DUP 0= OVER 3 = OR SWAP 6 = OR IF
-    IG-BLAST-BOX IG-BLAST-BLOCKS IG-BLAST-BOX IG-COARSE-BOX IG_COUNT @ IG_LOOT ! 0 IG_J !
+  IG-BLAST-HIT? IF
+    IG-BLAST-BOX IG-BLAST-BLOCKS IG-BLAST-BOX IG-COARSE-BOX IG-BLAST-ORDER
     BEGIN IG-NEXT-BLAST DUP -1 = 0= WHILE IG-BLAST-OTHER REPEAT DROP
     MOBS-BLAST-BOX BL_ON C@ IF IG-BLAST-BOULDER IG-BLAST-BOX THEN
     IG_SLOT @ IG-STATUS@ 32 AND 0= IF IG-HERO-OVERLAP? IF
@@ -185,8 +363,7 @@ END-CODE
       0 H_INVINCIBLE ! 10 H_X @ IG_SLOT @ IG-X@ < IF -1 ELSE 1 THEN 3 IG-ROLL 4 + * -6 100 IG-HURT
     THEN THEN
   THEN
-  IG_SLOT @ OFRAME + DUP C@ 1+ DUP ROT C!
-  10 = IF IG_SLOT @ IG-MARK-DEAD IG_BLAST_BIT @ 255 SWAP - IG_BLAST_USED C@ AND IG_BLAST_USED C! THEN ;
+  IG-BLAST-FINISH? IF IG_SLOT @ IG-MARK-DEAD IG-BLAST-RELEASE THEN ;
 : IG-CLEAN
   0 IG_I ! 0 IG_J ! 0 IG_REMOVED C!
   BEGIN IG-NEXT-REMOVED DUP -1 = 0= WHILE

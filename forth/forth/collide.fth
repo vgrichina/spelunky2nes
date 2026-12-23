@@ -354,6 +354,8 @@ D6 CONSTANT DYN_DY
 7EC4 CONSTANT DYN_GRID       \ 16 rows of eight 128x64 pixel origin bins
 4 CONSTANT DYN_GRID_FROM \ so many solids or more: the grid tells first whether one is near
 7ED4 CONSTANT DYN_GRID_VALID \ valid after a large in-range registry rebuild
+4 BUFFER DYN_PAGE_FIRST \ first and last source offset in each 256-pixel vertical band
+4 BUFFER DYN_PAGE_LAST
 CODE DYN_BITS
   .byte 1 2 4 8 16 32 64 128
 END-CODE
@@ -366,13 +368,28 @@ CODE DYN_GRID_BUILD
   lda SOLIDS_COUNT
   sta DYN_LEFT
   lda #0
-  .rep 16
-  sta DYN_GRID+I
-  .end
+  ldx #15
+clear: sta DYN_GRID,x
+  dex
+  bpl clear
+  lda #255
+  ldx #3
+first: sta DYN_PAGE_FIRST,x
+  dex
+  bpl first
   ldx #0
 loop: lda SOLID_SOURCE+3,x
   cmp #4
   bcs done
+  tay
+  txa
+  sta DYN_PAGE_LAST,y
+  lda DYN_PAGE_FIRST,y
+  cmp #255
+  bne marked
+  txa
+  sta DYN_PAGE_FIRST,y
+marked: tya
   asl a
   asl a
   sta DYN_RECORD
@@ -643,6 +660,21 @@ general: jsr DYN_BOUNDS
   beq scanall
   jsr DYN_GRID_NEAR
   bcc done
+  ldy DYN_MIN+3
+  cpy DYN_MAX+3
+  bne scanall
+  ldx DYN_PAGE_FIRST,y
+  cpx #255
+  beq done
+  lda DYN_PAGE_LAST,y
+  sec
+  sbc DYN_PAGE_FIRST,y
+  lsr a
+  lsr a
+  clc
+  adc #1
+  sta DYN_LEFT
+  bne loop
 scanall: lda SOLIDS_COUNT
   sta DYN_LEFT
   ldx #0
