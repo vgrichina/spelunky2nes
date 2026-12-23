@@ -117,6 +117,10 @@ function hawkTouch(o,w){                            // 4_271
 }
 
 // ---- oTombLord and his flies. Pictures 0-3 look left, 4-7 right.
+// Our own rules, off beside the original (w.original): while one tomb lord spits another waits, so that one fly is made a step;
+// and at most five smash traps are under way at once, the next waits a step: eight solids can move, one is the ceiling, two are doors.
+const TRAPS_AWAKE=5,lordWaits=(o,w)=>!w.original&&w.objects.some(p=>p!==o&&p.type==='tombLord'&&!p.dead&&p.status===R.ATTACK);
+const trapWaits=w=>!w.original&&w.objects.filter(p=>(p.type==='smashTrap'||p.type==='smashTrapLit')&&!p.dead&&p.status!==0).length>=TRAPS_AWAKE;
 function tombLord(o,w){
     const h=w.hero,m=w.map;
     let g=154;if(active(o,w))g=A.common(o,w,154);
@@ -138,7 +142,7 @@ function tombLord(o,w){
         if(o.counter>0)o.counter--;
         const f=o.facing,ahead=(h.x-o.x-16)*f,dy=h.y-o.y;
         if((f<0?c.left:c.right)||ahead<0&&Math.abs(dy-32)<16&&o.counter===0){o.pic=f<0?2:6;o.status=R.TURN;o.counter=30;}
-        else if(ahead>0&&Math.abs(dy-16)<32&&o.rest===0){o.status=R.ATTACK;o.pic=f<0?3:7;o.anim=-1;o.vx=0;}
+        else if(ahead>0&&Math.abs(dy-16)<32&&o.rest===0&&!lordWaits(o,w)){o.status=R.ATTACK;o.pic=f<0?3:7;o.anim=-1;o.vx=0;}
         else o.vx=f*256;
     }else if(o.status===R.TURN)o.vx=0;
     else if(o.status===R.ATTACK){o.vx=0;o.rest=100;spit(o,w);}
@@ -338,7 +342,7 @@ function smash(o,w){
     if(o.status===0){
         const dx=2*h.x-X,dy=2*h.y-Y2;
         if(o.counter>0)o.counter--;
-        if(o.counter<1&&within(dx,dy,180)){
+        if(o.counter<1&&within(dx,dy,180)&&!trapWaits(w)){
             const row=Math.abs(dy-16)<16,col=Math.abs(dx-16)<16;
             o.dir=row&&dx>16&&!wall.right(2)?0:col&&dy>16&&!wall.bottom(2)?1:row&&dx<16&&!wall.left(2)?2:col&&dy<16&&!wall.top(2)?3:-1-o.dir;
             if(o.dir>=0){o.status=1;o.speed=0;lift(o,w);}else o.dir=-1-o.dir;
@@ -499,7 +503,7 @@ function solids(w){
     if(!w.temple)setUp(w);
     for(const o of w.objects)if(o.type==='stoneDoor'&&!o.dead&&o.vy)lower(o,w);
 }
-function before(w){if(!w.temple)setUp(w);strikes(w);if(w.hasLava)spurts(w);}
+function before(w){if(!w.temple)setUp(w);strikes(w);if(w.hasLava&&w.level<16)spurts(w);}
 function after(w){
     for(const o of w.objects)if(o.type==='fly'&&!o.dead&&o.bitten!==w.time)fly(o,w);
     if(w.hasLava){lavaTakes(w);ropesBurn(w);}

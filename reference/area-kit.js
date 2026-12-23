@@ -75,6 +75,7 @@ function createPair({area,seed=1,level=5,rows,key,globals={},live=[],oracle={},p
     const w=W.createWorld(level,seed,{map:{cols,rows:rows.length,kind,look:new Uint8Array(kind.length),things:Uint8Array.of(0),path:rooms||Array.from({length:4},()=>Array(4).fill(0)),start:{col:1,row:1}}});
     const ours=[],a=rng(seed,level),b=rng(seed,level);
     w.roll=n=>{const r=a(n);ours.push([n,r]);return r;};
+    w.original=true;                                 // our own rules (BURSTS, WAITS, TRAPS_AWAKE) are off beside the original
     Object.assign(w,{money:globals.money??0,ropes:globals.rope??4,bombs:globals.bombs??4});
     if(globals.hasSpikeShoes)w.equipment.spikeShoes=true;
     let quiet=seed*7919+1;const quietRoll=n=>{quiet=(quiet*1103515245+12345)&0x7fffffff;return Math.floor((quiet>>8)%n);};

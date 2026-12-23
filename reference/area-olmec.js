@@ -143,13 +143,22 @@ function clockwork(o,w){
     }
 }
 function throwBall(w,x,y){const vy=-1024-w.roll(768),vx=512+256*w.roll(4);w.spawn('yellowBall',x,y,{vx:w.roll(2)?vx:-vx,vy});}
+// Our own rule, off beside the original (w.original), which has no limit: with 20 creatures awake, or fewer than 8 of the 64 slots free,
+// a ball bursts without a creature. The numbers are drawn all the same.
+const AWAKE=20,SPARE=8,NO_SLOT=new Set(['olmec','rope','ropeEnd','pushBlock','arrowTrap','boulder']);
+function crowded(w){
+    let awake=0,slots=0;
+    for(const o of w.objects)if(!o.dead){if(o.category==='creature'&&o.active)awake++;if(o.category!=='decoration'&&!NO_SLOT.has(o.type))slots++;}
+    return awake>=AWAKE||slots-1>64-SPARE;           // the ball's own slot becomes free
+}
 function ball(o,w){                                 // at a wall it turns into one of five
     glide(o,o.vx,o.vy);
     const p=seen(o),b={x:p.x-8,y:p.y-8,w:17,h:17};
     if(w.map.hit(b.x,b.y,17,17,SOLID,w.olmec)&&!(w.olmec&&!w.olmec.dead&&overlaps(b,w.olmec))){
         glide(o,-o.vx,-o.vy);
         const q=seen(o),n=w.roll(2)===0?w.roll(4):w.roll(5);
-        w.spawn(['bat','spider','snake','frog','fireFrog'][n],q.x-8,q.y-8);w.remove(o);return;
+        if(w.original||!crowded(w))w.spawn(['bat','spider','snake','frog','fireFrog'][n],q.x-8,q.y-8);
+        w.remove(o);return;
     }
     if(o.vy<1536)o.vy+=38;                           // 0.15
 }
@@ -171,7 +180,9 @@ function before(w){
 function after(w){                                  // object 559: after bats, spiders, frogs, cavemen and things
     const o=w.olmec;
     if(o&&!o.dead)olmec(o,w);
+    if(w.hasLava)T.spurts(w);
     for(const q of w.objects)if(q.type==='yellowBall'&&!q.dead)ball(q,w);
+    for(const t of ['magmaMan','magma'])for(const q of w.objects.slice())if(q.type===t&&!q.dead)T.step(q,w);     // they stand on him: after him
     crash(w);
 }
 // While he wakes the view is his and the hero cannot move.
@@ -190,11 +201,11 @@ function install(c=C){
     c.camera=camera;c.asleep=asleep;
     c.has=t=>has(t)||old.has(t);
     c.init=(t,roll,p)=>has(t)?init(t,roll,p):old.init(t,roll,p);
-    c.step=(o,w)=>{if(!has(o.type))old.step(o,w);};
+    c.step=(o,w)=>{if(!has(o.type)&&!(his(w)&&/^magma/.test(o.type)))old.step(o,w);};
     c.hit=(o,...a)=>{if(!has(o.type))old.hit(o,...a);};
     c.touch=(o,w)=>{if(!has(o.type))old.touch(o,w);};
     return c;
 }
 const step=()=>{};                                   // both take theirs in after()
 const specs={olmec:[1,0,0,64,64,0,[[0,0,64,64]]],yellowBall:[1,-8,-8,16,16,0,[[-6,-6,12,12]]]};
-module.exports={has,init,step,hit:step,touch:step,before,after,solids,camera,asleep,install,setUp,push,olmec,ball,crash,specs,DOOR,START1,START2,IDLE,BOUNCE,RECOVER,DROWNING,PREPARE,SLAM,CREATE};
+module.exports={crowded,has,init,step,hit:step,touch:step,before,after,solids,camera,asleep,install,setUp,push,olmec,ball,crash,specs,DOOR,START1,START2,IDLE,BOUNCE,RECOVER,DROWNING,PREPARE,SLAM,CREATE};

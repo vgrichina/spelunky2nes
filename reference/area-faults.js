@@ -4,7 +4,7 @@
 // node reference/area-faults.js [first] [how many]
 'use strict';
 const {spawnSync}=require('node:child_process'),path=require('node:path');
-const T='area-jungle-test.js',L='area-jungle-cells-test.js',J='area-jungle.js',I='area-ice-test.js',N='area-ice-cells-test.js',X='area-temple-test.js',Q='area-temple-cells-test.js',Z='area-temple-ends-test.js',Y2='area-temple-play-test.js';
+const T='area-jungle-test.js',L='area-jungle-cells-test.js',J='area-jungle.js',I='area-ice-test.js',N='area-ice-cells-test.js',X='area-temple-test.js',Q='area-temple-cells-test.js',Z='area-temple-ends-test.js',Y2='area-temple-play-test.js',O='area-olmec-test.js';
 const faults=[
     ['frog: the wait is one roll too short',"o.counter=zombie?40+w.roll(61):10+w.roll(31)","o.counter=zombie?40+w.roll(61):10+w.roll(30)",T,'frog'],
     ['frog: jumps from 63 pixels',"close=near(o,h,64)","close=near(o,h,63)",T,'frog'],
@@ -115,10 +115,45 @@ const faults=[
     ['stone door: half of it stays',"w.setKind(j%cols,(j/cols)|0,K.brick);","",Z,'blast'],
     ['stone door: the blast spares the wall',"if(!blast)w.setKind(i","if(1)w.setKind(i",Z,'blast'],
     ['gold door: opens without a crown',"if(w.equipment.crown){w.remove","if(w){w.remove",Q,'gold'],
+    ['Olmec: the door 1 cell lower',"r:34}","r:33}",O,'near'],
+    ['Olmec: weak speeds stay',"Math.abs(v)<26?0:v","Math.abs(v)<2?0:v",O,'fight'],
+    ['Olmec: the hero on him stays behind',"if(!wall())h.x+=d;","",O,'fight'],
+    ['Olmec: stops for no wall behind the hero',"if(wall())break;h.x+=d;","h.x+=d;",O,'squeezed'],
+    ['Olmec: the hero does not go down with him',"o.y+=5;if(!m.hit(l(),b(),n,1))h.y++;o.y-=5;","",O,'fight'],
+    ['Olmec: presses him into the floor',"if(m.hit(l(),b(),n,1))break;h.y++;","h.y++;",O,'fight'],
+    ['Olmec: a jump under him goes on',"h.vy=-512;h.jumpTime=10;","",O,'fight'],
+    ['Olmec: carries by whole pixels',"k[p]=s-n*256;","k[p]=0;",O,'fight'],
+    ['Olmec: no slam at the ceiling',"if(at.top()){slam(w,o.x,o.y-16);","if(at.top()){",O,'fight'],
+    ['Olmec: view a pixel a step',"w.viewX+=2","w.viewX+=1",O,'awakening'],
+    ['Olmec: starts 1 step late',"o.wait=100;o.next=1","o.wait=101;o.next=1",O,'awakening'],
+    ['Olmec: the hawkman is thrown less high',"vx:-768,vy:-1280","vx:-768,vy:-1024",O,'awakening'],
+    ['Olmec: cavemen rise 1 step late',"then(6,20)","then(6,21)",O,'awakening'],
+    ['Olmec: hero free 1 step late',"{o.wait=50;o.next=5;}","{o.wait=51;o.next=5;}",O,'awakening'],
+    ['Olmec: jumps at 5',"if(low)o.vy=-1024;else","if(low)o.vy=-1280;else",O,'fight'],
+    ['Olmec: rests 40 to 99',"40+roll(61)","40+roll(60)",O,'fight'],
+    ['Olmec: sways up to 2.25',"Math.abs(o.vx)>=512","Math.abs(o.vx)>=576",O,'fight'],
+    ['Olmec: comes down within 33',"<8192&&o.vx","<8448&&o.vx",O,'fight'],
+    ['Olmec: comes down at any speed',"&&o.vx>-256)","&&o.vx>-9999)",O,'fight'],
+    ['Olmec: waits 19 above',"o.pull=0;o.counter=20","o.pull=0;o.counter=19",O,'fight'],
+    ['Olmec: comes down at 4',"o.vy=1280;o.pull","o.vy=1024;o.pull",O,'fight'],
+    ['Olmec: always makes balls',"roll(2)===0||off?IDLE:CREATE","(roll(2),off)?IDLE:CREATE",O,'fight'],
+    ['Olmec: two balls',"for(let i=0;i<3;i++)throwBall","for(let i=0;i<2;i++)throwBall",O,'fight'],
+    ['Olmec: the slam is a cell too wide',"(x+58)>>4","(x+62)>>4",O,'fight'],
+    ['Olmec: the slam goes 2 deep',"(y+7)>>4","(y+16)>>4",O,'fight'],
+    ['Olmec: sinks at twice the speed',"o.vx=0;o.vy=26;o.pull=0;break","o.vx=0;o.vy=52;o.pull=0;break",O,'near'],
+    ['Olmec: dead 2 pixels early',"lava(w,o.x,o.y-2)","lava(w,o.x,o.y)",O,'near'],
+    ['Olmec: no kill',"w.stats.kills++;w.stats.olmecKills","w.stats.olmecKills",O,'near'],
+    ['Olmec: the cell under the door breaks',"w.setKind(DOOR.c,DOOR.r+1,KIND.border);","",O,'near'],
+    ['Olmec: a crushed hero does not free him',"o.off=true;","o.off=false;",O,'hero crushed'],
+    ['ball: pulled by 0.2',"o.vy+=38","o.vy+=51",O,'fight'],
+    ['ball: five kinds alike',"w.roll(2)===0?w.roll(4):w.roll(5)","(w.roll(2),w.roll(5))",O,'fight'],
+    ['ball: a frog for a fire frog',"'frog','fireFrog'","'fireFrog','frog'",O,'fight'],
+    ['ball: turns inside of him',"&&!(w.olmec&&!w.olmec.dead&&overlaps(b,w.olmec))","",O,'fight'],
+    ['magma men: before him',"&&!(his(w)&&/^magma/.test(o.type))","",O,'magma'],
 ];
 const from=Number(process.argv[2]||0),n=Number(process.argv[3]||faults.length);let missed=0;
 for(const [name,a,b,test,arg] of faults.slice(from,from+n)){
-    const r=spawnSync(process.execPath,[path.join(__dirname,test),arg,...(test===T||test===I||test===X?['30']:test===N||test===Q?['40']:test===Y2?['34']:[])],{env:{...process.env,FAULT:JSON.stringify([test===X||test===Q||test===Z||test===Y2?'area-temple.js':test===I||test===N?'area-ice.js':J,a,b])},encoding:'utf8'});
+    const r=spawnSync(process.execPath,[path.join(__dirname,test),arg,...(test===T||test===I||test===X?['30']:test===N||test===Q?['40']:test===Y2?['34']:test===O?['12']:[])],{env:{...process.env,FAULT:JSON.stringify([test===X||test===Q||test===Z||test===Y2?'area-temple.js':test===O?'area-olmec.js':test===I||test===N?'area-ice.js':J,a,b])},encoding:'utf8'});
     const line=(r.stdout+r.stderr).split('\n').find(l=>/^FAIL/.test(l)),broken=/hook: its place|Error:/.test(r.stderr)&&!line;
     if(!line)missed++;
     console.log(`${line?'found ':broken?'BROKEN':'MISSED'} ${name}: ${(line||r.stderr.slice(0,200)).slice(0,150)}`);

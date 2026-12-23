@@ -21,7 +21,9 @@ function play(seed,n){
             if(!over){over=t;if(w.held)w.drop(0,0);}
             if(t>over+200){h.x=w.exit.x+roll(5)-2;h.y=w.exit.y;h.vx=h.vy=0;h.fallTimer=0;pad=t&1?8:0;}
         }
+        const at=new Map(w.map.blocks.map(o=>[o,o.x+','+o.y]));
         w.step(pad);steps++;
+        const moving=w.map.blocks.filter(o=>!o.dead&&at.has(o)&&at.get(o)!==o.x+','+o.y).length;
         if(w.asleep){if(h.x!==x0||h.y!==y0){failed++;console.log(`FAIL ${seed}: the hero moved in his sleep`);return 0;}}
         else if(!woke){woke=t;long.push(t);if(w.objects.some(o=>/Worship/.test(o.type)&&!o.dead)){failed++;console.log(`FAIL ${seed}: somebody still kneels`);}}
         if(w.ghostExists){failed++;console.log('FAIL ghost');return 0;}
@@ -31,7 +33,7 @@ function play(seed,n){
         }
         const live=w.objects.filter(o=>!o.dead),num=f=>live.filter(f).length,awake=num(o=>C.has(o.type)&&o.category==='creature'&&o.active);
         awakes[awake]=(awakes[awake]||0)+1;
-        for(const [k,v] of Object.entries({awake,creatures:num(o=>C.has(o.type)&&o.category==='creature'),objects:live.length,balls:num(o=>o.type==='yellowBall'),magma:num(o=>o.type==='magma'),magmaMen:num(o=>o.type==='magmaMan'),
+        for(const [k,v] of Object.entries({awake,moving,creatures:num(o=>C.has(o.type)&&o.category==='creature'),objects:live.length,balls:num(o=>o.type==='yellowBall'),magma:num(o=>o.type==='magma'),magmaMen:num(o=>o.type==='magmaMan'),
             solids:w.map.blocks.filter(o=>!o.dead).length,changes:w.changes.length,spurts:w.spurts.length}))most[k]=Math.max(most[k]||0,v);
         for(const o of live){
             if(![o.x,o.y,o.vx||0,o.vy||0,o.fx||0,o.fy||0].every(Number.isInteger)){failed++;console.log(`FAIL ${seed} step ${t}: ${o.type} has a broken number`,o.x,o.y,o.vx,o.vy);return 0;}
