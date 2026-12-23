@@ -11,7 +11,8 @@
 //   an instance that destroys itself finishes its event.
 // Options:
 //   fixed: speeds are kept in 1/256 (each time one is written), as our side has them; the text stays the same;
-//   still: every sprite has the box of its first picture (spears keep all of theirs; spikes with blood are 1 pixel lower, here not);
+//   still: every sprite has the box of its first picture (spears and the psychic wave keep all of theirs; spikes with blood are 1 pixel lower, here not);
+//   whole: point_direction sees whole pixels only;
 //   trig: 'table' gives point_direction, cos and sin the 128 directions of creatures.js; 'real' the true ones.
 // A roll counts only if its result can matter (CONTRACTS.md). The others, named in QUIET_ROLLS and CASES, take
 // numbers from a second stream: pictures of blood, leaves and rubble; rolls of what is already gone.
@@ -38,9 +39,10 @@ for (const n in pictures) byId[pictures[n].id] = sprites[n] = { ...pictures[n], 
 for (const n in objects) { objects[n].kin = new Set(); for (let q = objects[n]; q; q = objects[q.parent]) objects[n].kin.add(q.id); }
 const SCRIPTS = new Set(fs.readdirSync(path.join(ORIG, 'scripts')).map(f => f.slice(0, -4)));
 const NOONE = -4;
+const MOVING = new Set(['sSpearsLeft', 'sSpearsRight', 'sPsychicWave']); // these keep the boxes of all their pictures
 const VK = { true: 1, false: 0, self: -1, other: -2, all: -3, noone: NOONE, pi: Math.PI, c_white: 0xffffff, c_yellow: 0xffff, c_red: 255, room: 1, room_speed: 30 };
 
-const EFFECTS = ['oLeaf', 'oBurn', 'oBone', 'oRubble', 'oRubbleSmall', 'oRubblePiece', 'oDrip', 'oBloodTrail', 'oBubble', 'oSmokePuff', 'oSplash', 'oPoof', 'oFlame', 'oFlameTrail'];
+const EFFECTS = ['oLeaf', 'oBurn', 'oBone', 'oRubble', 'oRubbleSmall', 'oRubblePiece', 'oDrip', 'oBloodTrail', 'oBubble', 'oSmokePuff', 'oSplash', 'oPoof', 'oFlame', 'oFlameTrail', 'oRubbleDark', 'oLaserTrail', 'oLaserExplode', 'oPsychicCreate', 'oFlareSpark'];
 const QUIET_ROLLS = new RegExp(EFFECTS.join('\\b|') + '|rubble|bubbleTimer|scrCreateBlood|scrCreateFlame');
 const QUIET = ['playSound', 'SS_IsSoundPlaying', 'playMusic', 'stopAllMusic', 'startMusic', 'scrUpdateHighscores', 'scrCreateFlame', 'scrShake', 'draw_sprite', 'draw_sprite_ext', 'tile_layer_find', 'tile_delete', 'instance_activate_object'];
 // Rolls that matter only sometimes: [object, words of the line, when it is not one of ours].
@@ -49,6 +51,11 @@ const CASES = [
   ['oMonkey', '', R => R.actor.gone], // he died this step and still robs the hero
   // one degree to a side: less than half a step of the 128 directions
   ['oPiranha', 'rand(0,1)-rand(0,1)', () => true, true], ['oDeadFish', 'rand(0,1)-rand(0,1)', () => true, true],
+  // the yell: he draws first and looks at the place then; ours draws only for the ice that can come loose
+  ['oYetiKing', 'rand(1,60)', (R, S) => { const k = R.king; return Math.abs(k.x + 16 - (S.x + 8)) <= 16 || Math.sqrt((S.x - k.x) ** 2 + (S.y - k.y) ** 2) >= 96; }],
+  ['oDarkFall', 'rand(', () => true], // rubble
+  ['oLaser', 'rand(0,2)-rand(1,2)', () => true], ['oPsychicWave', 'rand(0,2)-rand(1,2)', () => true], // overwritten in the next line
+  ['oAlienBoss', 'rand(1,2) == 1', () => true], ['oAlienBoss', 'rand(14,18)', () => true], // he bleeds
   ['oManTrap', 'status == SLEEPY and image_index == 6', () => true],
 ];
 
@@ -125,7 +132,7 @@ function createArea(options = {}) {
   const join = i => { R.list.push(i); fresh(); return i; };
   const box = (i, x = i.x, y = i.y) => {
     let s = byId[i.sprite_index]; if (opt.still && s === sprites.sSpikesBlood) s = sprites.sSpikes; if (!s || !s.mask || !s.mask.length) return null;
-    const moving = !opt.still || s.name === 'sSpearsLeft' || s.name === 'sSpearsRight';
+    const moving = !opt.still || MOVING.has(s.name);
     const [l, r, b, t] = s.mask[moving ? Math.floor(i.image_index) % s.mask.length : 0]; if (l > r || t > b) return null;
     x = round(x); y = round(y); return [x - s.ox + l, y - s.oy + t, x - s.ox + r, y - s.oy + b];
   };
@@ -143,7 +150,9 @@ function createArea(options = {}) {
   const grid = new Map(), others = new Map();
   const loose = id => { let a = others.get(id); if (!a) others.set(id, a = every(id).filter(i => !i.isCell)); return a; };
   const area = (x1, y1, x2, y2) => [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
-  const apart = (a, b) => a && b ? Math.hypot(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3])) : 1e6;
+  // Not Math.hypot: its last bit is off for one pair in three, and two at the same distance would no longer be a tie (the older one wins).
+  const length = (x, y) => Math.sqrt(x * x + y * y);
+  const apart = (a, b) => a && b ? length(Math.max(0, a[0] - b[2], b[0] - a[2]), Math.max(0, a[1] - b[3], b[1] - a[3])) : 1e6;
   const angles = new Map(), table = opt.trig === 'table'; // degrees, and radians, to the unit vector of the table
   const turn = (v, a) => { angles.set(a, v); angles.set(a * Math.PI / 180, v); return a; };
   for (const [a, v] of [[0, [256, 0]], [90, [0, -256]], [180, [-256, 0]], [270, [0, 256]]]) turn(v, a);
@@ -151,10 +160,10 @@ function createArea(options = {}) {
     abs: Math.abs, floor: Math.floor, ceil: Math.ceil, round, frac: x => x - Math.trunc(x), sqrt: Math.sqrt, sqr: x => x * x, sign: Math.sign, min: Math.min, max: Math.max,
     degtorad: x => x * Math.PI / 180, radtodeg: x => x * 180 / Math.PI, arctan: Math.atan, string: String, string_length: s => s.length,
     cos: a => table && angles.has(a) ? angles.get(a)[0] / 256 : Math.cos(a), sin: a => table && angles.has(a) ? -angles.get(a)[1] / 256 : Math.sin(a),
-    point_distance: (a, b, c, d) => Math.hypot(c - a, d - b),
+    point_distance: (a, b, c, d) => length(c - a, d - b),
     point_direction: (a, b, c, d) => {
       if (!table) return (Math.atan2(b - d, c - a) * 180 / Math.PI + 360) % 360;
-      const v = direction(c - a, d - b); if (!v[0] && !v[1]) return 0;
+      const v = opt.whole ? direction(round(c) - round(a), round(d) - round(b)) : direction(c - a, d - b); if (!v[0] && !v[1]) return 0;
       return turn(v, (Math.atan2(-v[1], v[0]) * 180 / Math.PI + 360) % 360);
     },
     object_get_parent: x => { const q = objects[byId[x].parent]; return q ? q.id : -1; }, room_get_name: () => opt.room,
@@ -162,7 +171,7 @@ function createArea(options = {}) {
   };
   const G = { // functions that need to know who asks
     instance_exists: (S, O, v) => R.all(v, S, O).length ? 1 : 0, instance_number: (S, O, v) => R.all(v, S, O).length,
-    instance_nearest: (S, O, x, y, v) => { const a = R.all(v, S, O); if (!a.length) return NOONE; return a.reduce((b, i) => Math.hypot(i.x - x, i.y - y) < Math.hypot(b.x - x, b.y - y) ? i : b).id; },
+    instance_nearest: (S, O, x, y, v) => { const a = R.all(v, S, O); if (!a.length) return NOONE; return a.reduce((b, i) => length(i.x - x, i.y - y) < length(b.x - x, b.y - y) ? i : b).id; },
     instance_create: (S, O, x, y, v) => {
       const n = byId[v].name, i = add(n, x, y), effect = EFFECTS.includes(n) || n === 'oBlood' && !opt.live.includes('oBlood');
       if (effect) return i.id;
@@ -235,7 +244,8 @@ function createArea(options = {}) {
   function animate() {
     for (const i of R.list.slice()) if (!i.gone && !i.frozen) {
       const s = byId[i.sprite_index]; if (!s) continue;
-      i.image_index += i.image_speed; if (i.image_index >= s.n) { i.image_index -= s.n; fire(i, '7_7'); }
+      i.image_index = Math.round((i.image_index + i.image_speed) * 1e6) / 1e6; // 0.6 and 0.8 a step add up without dust
+      if (i.image_index >= s.n) { i.image_index -= s.n; fire(i, '7_7'); }
     }
   }
   const game = join(add('oGame', 0, 0)); game.frozen = true; game.time = 1;
@@ -246,6 +256,8 @@ function createArea(options = {}) {
   const cell = (object, x, y, props = {}) => { const i = add(object, x, y); R.cells.push(i); fresh(); const at = (y >> 4) * 1000 + (x >> 4); if (!grid.has(at)) grid.set(at, []); grid.get(at).push(i); return Object.assign(i, { frozen: true, noEnd: true, isCell: true, invincible: 0, cleanDeath: 1 }, props); };
   // Lines of an object's file as they stand, run by an instance.
   const lines_ = (object, from, to) => { const run = make('\n'.repeat(from - 1) + read('objects', object).split('\n').slice(from - 1, to).join('\n'), object + '.gml'); events(object); return i => { const outer = R.actor; R.actor = i; run(R, i, i, []); R.actor = outer; }; };
-  return { R, lines: lines_, refresh: fresh, game, hero, view, put, cell, step, fire, collide, animate, box, created, rolls, every: n => every(objects[n].id), remove: i => G.instance_destroy(i), picture: i => byId[i.sprite_index].name, wear: (i, n) => { i.sprite_index = sprites[n].id; } };
+  // A script of the original, run by an instance.
+  const script_ = (n, i, args = []) => { const outer = R.actor; R.actor = i; const r = script(n)(R, i, i, args); R.actor = outer; return r; };
+  return { R, event: (n, e) => owner(n, e), script: script_, lines: lines_, refresh: fresh, game, hero, view, put, cell, step, fire, collide, animate, box, created, rolls, every: n => every(objects[n].id), remove: i => G.instance_destroy(i), picture: i => byId[i.sprite_index].name, wear: (i, n) => { i.sprite_index = sprites[n].id; } };
 }
 module.exports = { createArea, sprites, objects, byId, EFFECTS, NOONE };

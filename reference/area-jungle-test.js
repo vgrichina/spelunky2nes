@@ -146,7 +146,8 @@ speared('frog and things','frog',{compare:only_(basics),extra:{more:(p,e,roll,ro
     for(let n=0;n<3;n++){const c=2+roll(22),r=12+roll(2);if(rows[r][c]!=='.')continue;if(n<2)stand(p,'rock',c*16+8,r*16+8);else{const b=stand(p,'pushBlock',c*16,r*16);b.solidRect={x:c*16,y:r*16,w:16,h:16,movable:true,ownerId:b.id};p.w.map.blocks.push(b.solidRect);}}
 }}});
 const eaten={};
-lockstep('man trap at table','manTrap',{level:{pool:false},make:roll=>[{vx:0},{xVel:0}],compare:(e,t)=>J.has(e.type)?[...basics(e,t),['ate',!!e.ate,t.ateShopkeeper?true:false]]:[],
+// A stunned trap that slides into others hurts them (oEnemy 3_0, from line 231). That is a part of world.js, which does not run here: their life is taken over.
+lockstep('man trap at table','manTrap',{each:p=>{for(const [q,t] of p.pairs)if(q.still&&!t.gone)q.hp=t.hp;},level:{pool:false},make:roll=>[{vx:0},{xVel:0}],compare:(e,t)=>J.has(e.type)?[...basics(e,t),['ate',!!e.ate,t.ateShopkeeper?true:false]]:[],
     more:(p,e,roll,rows)=>{for(let n=0;n<6;n++){const type=['caveman','damsel','shopkeeper'][roll(3)],c=2+roll(22);if(rows[13][c]!=='.')continue;
         const gun=roll(2),q=stand(p,type,c*16+(type==='damsel'?8:0),208+(type==='damsel'?8:0),{hasGun:!!gun,hp:3,vx:0},{hasGun:gun,hp:3,xVel:0,status:0});}},
     after:(p,e,bad)=>{for(const [q] of p.pairs)if(q.dead&&!q.told){q.told=1;eaten[q.type]=(eaten[q.type]||0)+1;}return bad;}});

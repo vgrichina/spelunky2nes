@@ -675,4 +675,6 @@ function install(c=C){
     c.touch=(o,w)=>has(o.type)?touch(o,w):old.touch(o,w);
     return c;
 }
-module.exports={has,init,step,hit,touch,before,after,behind,idol,install,revive,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,K,S,V,P,J};
+// What the other areas use too.
+const parts={box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater};
+module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,install,revive,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,K,S,V,P,J};
