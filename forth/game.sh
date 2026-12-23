@@ -54,13 +54,13 @@ I=$OUT/items
 node "$OUT/link.js" --release --high "$F/sound.fth" --high "$F/music.fth" --high "$OUT/game-data.fth" --high $G/game-base.fth --top "$I/objects.fth" --high "$I/item-profile.fth" --high "$F/item-scan.fth" --top $G/game.fth --top "$F/mobs-call.fth" \
   --bank "$OUT/cold-data.fth" --bank $G/game-hero.fth --bank $G/game-rules.fth --bank $G/game-anim.fth --bank $G/game-mobs.fth --bank $G/game-status.fth --bank $G/game-step.fth --bank $G/game-block.fth \
   --bank2 "$I/item-clock.fth" --bank2 "$I/item-motion-bank.fth" --bank2 "$I/item-types.fth" --bank2 "$I/item-projectile.fth" --bank2 "$I/item-rules.fth" --bank2 "$I/item-rules-2.fth" --bank2 "$F/item-impulse.fth" --bank2 "$I/item-dispatch.fth" \
-  --bank3 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank9 "$I/item-arms.fth" --bank10 "$I/item-altar.fth" --bank4 "$F/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank8 "$F/draw.fth" --bank8 $G/game-draw.fth --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank6 "$F/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-levels.fth \
+  --bank11 "$OUT/say-data.fth" --bank11 $G/game-say.fth --bank10 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank9 "$I/item-arms.fth" --bank10 "$I/item-altar.fth" --bank4 "$F/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank8 "$F/draw.fth" --bank8 "$OUT/draw-data.fth" --bank8 $G/game-draw.fth --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank6 "$I/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-levels.fth \
   "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$I/lang.fth" "$F/engine.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
   "$I/item-clock.fth" "$I/item-motion.fth" "$I/item-motion-bank.fth" "$I/item-lifecycle-basic.fth" "$I/item-lifecycle.fth" \
-  "$I/hero-tables.fth" "$I/hero-near.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth $G/game-draw.fth \
+  "$I/hero-tables.fth" "$I/hero-near.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth "$OUT/draw-data.fth" $G/game-draw.fth \
   "$I/item-call.fth" "$I/item-types.fth" "$I/item-profile.fth" $G/game-gone.fth "$I/mobs-items.fth" "$I/item-projectile.fth" "$I/item-rules.fth" "$I/item-adopt.fth" "$I/item-rules-2.fth" "$I/item-start.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$F/item-native.fth" "$F/item-scan.fth" "$OUT/cold-data.fth" $G/game-hero.fth $G/game-block.fth \
-  "$F/item-debris.fth" "$I/item-gear.fth" "$I/item-actions.fth" "$F/hero-actions.fth" "$I/item-loot.fth" "$F/item-shop.fth" "$I/item-step.fth" "$I/item-arms.fth" "$I/item-altar.fth" "$I/item-dispatch.fth" \
-  $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth $G/game-step.fth $G/game-status.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-levels.fth $G/game.fth
+  "$F/item-debris.fth" "$I/item-gear.fth" "$I/item-actions.fth" "$F/hero-actions.fth" "$I/item-loot.fth" "$I/item-shop.fth" "$I/item-step.fth" "$I/item-arms.fth" "$I/item-altar.fth" "$I/item-dispatch.fth" \
+  $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth "$OUT/say-data.fth" $G/game-say.fth $G/game-step.fth $G/game-status.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-levels.fth $G/game.fth
 node compiler/game-link.js --banks "$OUT"
 # bank 22: work for the still pictures, with the addresses of the fixed words that it calls
 node compiler/game-bank.js --fixed "$OUT" WAIT-TICK PADS DIGITS PRESSED '0='
@@ -68,7 +68,7 @@ echo ": MAIN HOME MORE-WORK ;" > "$OUT/more-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/fixed.fth" --bank $G/game-text.fth --bank $G/game-tally.fth "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/more.img" \
   "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/draw.fth" "$OUT/hero-tables.fth" "$F/hero.fth" "$F/sound.fth" "$F/music.fth" "$OUT/more-call.fth" \
   "$OUT/game-data.fth" "$OUT/more-base.fth" "$OUT/fixed.fth" $G/game-text.fth $G/game-tally.fth "$OUT/more-main.fth"
-node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-2[34].bin 2> /dev/null) "$OUT"/items-18.bin "$OUT"/items-19.bin "$OUT"/items-20.bin "$OUT"/items-25.bin "$OUT"/items-26.bin "$OUT"/items-27.bin "$OUT"/items-28.bin "$OUT"/items-29.bin
+node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-2[34].bin 2> /dev/null) "$OUT"/items-7.bin "$OUT"/items-18.bin "$OUT"/items-19.bin "$OUT"/items-20.bin "$OUT"/items-25.bin "$OUT"/items-26.bin "$OUT"/items-27.bin "$OUT"/items-28.bin "$OUT"/items-29.bin
 node forth/tools/nes.js "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
 # the title room: banks 81-87 and CHR 152-191, which make it 1 MB of each
 GAME=$OUT OUT=build/title sh forth/title.sh

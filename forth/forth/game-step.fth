@@ -48,6 +48,14 @@ END-CODE
 SHOW
 CODE BUTTONS
   jsr TAKE_PAD
+  lda IN
+  and #$20
+  beq up
+  lda #$C0
+up: ora BARRED
+  and IN
+  and #$C0
+  sta BARRED
   lda #0
   sta PADPRESSED
   sta PADRELEASED
@@ -69,13 +77,8 @@ nostart: lda NEWDOWN  \ SELECT makes a new cave, but only while the game is paus
 noselect: lda PAUSED
   bne no
   lda IN
-  tay
-  and #$20
-  beq all
-  tya
-  and #$3F
-  tay
-all: sty HEROPAD
+  eor BARRED
+  sta HEROPAD
   jmp REMEMBER
 no: lda IN             \ a button that goes down now is no news later. Bit 4 is not START: Select does not switch after a pause
   and #$EF
@@ -83,7 +86,7 @@ no: lda IN             \ a button that goes down now is no news later. Bit 4 is 
   rts
 END-CODE
 HIDE
-: WAY-OUT  LEAVES? IF MUSIC_STOP 1C EFFECT LEAVE-WITH THEN ;
+: WAY-OUT  HER_OUT LEAVES? IF MUSIC_STOP 1C EFFECT LEAVE-WITH THEN ;
 CODE LAST_STEPS \ dead or on the way out
   lda MODE
   beq done
@@ -97,13 +100,18 @@ CODE LAST_STEPS \ dead or on the way out
 out: sta WISH
   lda H_HP
   sta LIFE
-  lda WANTED           \ after some levels the shopkeepers forget
-  beq done
-  dec WANTED
-  bne done
-  lda HSTATE
-  and #$DF
-  sta HSTATE
+  lda HSTATE           \ bit 4: he has killed a shopkeeper, bit 5: a thief. After some levels they forget that
+  and #$CF
+  ldy IG_MURDER
+  beq m
+  ora #$10
+m: ldy IG_THIEF
+  beq t
+  dey
+  beq t
+  ora #$20
+t: sta HSTATE
+  sty WANTED
 done: rts
 END-CODE
 CODE DIES \ his body still falls for two seconds
@@ -118,13 +126,36 @@ CODE DIES \ his body still falls for two seconds
 no: rts
 END-CODE
 SHOW
+DECIMAL
+CODE GUN-LISTED? ( -- f ) \ after MOBS-STEP: a shopkeeper may have taken his shotgun up again; its slot must leave the items' list before something else gets it
+  stx XSAVE
+  ldy IG_COUNT
+  beq end
+l: ldx IG_ORDER-1,y
+  lda OTYPE,x
+  beq gone
+  dey
+  bne l
+end: lda #0
+  beq put
+gone: lda #1
+put: ldx XSAVE
+  dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+: GUN-BACK  GUN-LISTED? IF 11 KA_BANK19 THEN ; \ IG-CLEAN
+HEX
 : SECOND-HALF
   MODE C@ 1 = 0= IF
     MOVE-BLOCKS  BEGIN BLOCK-CHANGE WHILE CHANGE-CELL DROP REPEAT
     GRIDMOVED C@ IF BLOCKS-REBUILD THEN
     BEFORE-CREATURES  THROTTLE-STEP  ['] WAKE-OBJECTS WITH-LEVEL WOKEN MOBS-NEW
     IN C@ ITEM-GAME-ACTIONS AFTER-ACTIONS  TRAPS-STEP NEW-ARROWS  ITEM-GAME-MOTION
-    MOBS-STEP ITEM-GAME-FOLLOW AFTER-CREATURES BAG_OUT SHOW-CREATURES
+    MOBS-STEP GUN-BACK BEGIN WEB-MADE WHILE CHANGE-CELL DROP REPEAT ITEM-GAME-FOLLOW AFTER-CREATURES BAG_OUT SHOW-CREATURES
     BEGIN ALTAR-CHANGE WHILE CHANGE-CELL DROP REPEAT
     BEGIN WEB-CHANGE WHILE CHANGE-CELL DROP 1 GRIDMOVED C! REPEAT
     SPIKES? IF IMPALED THEN
@@ -133,7 +164,7 @@ SHOW
     NOISE DUP IF EFFECT ELSE DROP THEN
     OLDNOISE C@ DUP IF EFFECT ELSE DROP THEN
     GRIDMOVED C@ IF HERO-DIRTY 1 MDIRTY C! THEN
-    DIES
+    DIES TALK-STEP
   THEN
   ANIMATE LAST_STEPS ;
 DECIMAL

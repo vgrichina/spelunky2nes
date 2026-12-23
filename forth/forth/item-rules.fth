@@ -1452,6 +1452,7 @@ arrow: lda IG_CONTACT
   sta OVYH,x
   lda #1
   sta OFRAME,x
+  sta H_ARROWS
 arrowhurt: lda OEXTRA,x
   bne handled
   jsr IG_ROCK_NEAR

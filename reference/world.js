@@ -937,7 +937,7 @@ function createWorld(level=1,seed=1,options={}){
             }
         }
         if(o.type==='jar'&&speed>F(3)&&(contact.side||contact.top||contact.ground))breakJar(o);
-        if(o.type==='arrow'&&contact.side&&speed>F(6)){o.vx=o.vy=0;o.stuck=true;o.static=true;}
+        if(o.type==='arrow'&&contact.side&&speed>F(6)){o.vx=o.vy=0;o.stuck=true;o.static=true;(map.arrows||=[]).push(o);}
         if(!o.safe&&near(o,h,9,8)&&((o.type==='arrow'&&speed>F(3))||(o.type==='rock'&&speed>F(4)))){
             if(o.type==='rock'&&world.equipment.mitt&&!world.held&&!h.dead&&!h.stunned){world.held=o;o.held=true;o.vx=o.vy=0;return;}
             if(H.hurt(h,2,pixels(o.vx),-4,20))h.lying=false;if(o.type==='arrow')remove(o);

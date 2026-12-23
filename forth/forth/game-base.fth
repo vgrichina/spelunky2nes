@@ -18,6 +18,9 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FF1 CONSTANT SHOWNMODE \ what the status bar says about B: 0 whip, 1 bombs, 2 ropes
 7FF2 CONSTANT BOOMS     \ explosions in the list of what is to be drawn
 7FF3 CONSTANT ROPESEEN  \ ropes in it
+7FB9 CONSTANT BARRED    \ A and B that went down with SELECT, or were down then: not for the hero until they are let go
+71E0 CONSTANT IG_MONEY  \ of item-rules.fth: all that he has
+7FE6 CONSTANT IG_ARROWS \ of item-call.fth: stay with him from level to level
 7DF7 CONSTANT HUDGO     \ the next NMI has time for the letters
 
 7AAC CONSTANT HEND     \ column, row of the exit
@@ -59,7 +62,7 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7F81 CONSTANT ROPES
 7F82 CONSTANT MONEY    \ 3 bytes, below a million
 7F85 CONSTANT GMIN     \ time of the levels behind him: minutes, then steps below 2000, 2 bytes each
-7F89 CONSTANT GAINED   \ money of this level, 3 bytes
+7F89 CONSTANT GAINED   \ money found in this level, 3 bytes
 7F8C CONSTANT LTIME    \ steps of this level, 2 bytes
 7F8E CONSTANT KILLS    \ of this level: bats, snakes, spiders, skeletons, cavemen, giant spiders, damsels, shopkeepers
 7F96 CONSTANT LOOT     \ of this level: chunks, emeralds, sapphires, rubies, nuggets, bars, piles of bars, big emeralds, sapphires, rubies, diamonds
@@ -84,6 +87,9 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FD8 CONSTANT FLIES    \ the thing that moves is fast enough to hurt a creature
 7FD9 CONSTANT LOADED    \ traps that can still fire, see NEW-ARROWS
 7FDA CONSTANT HELDWAS  \ slot of what he held a step ago
+7203 CONSTANT MKFIRE   \ of mobs.fth, as MRESCUED, MEXITX
+71F8 CONSTANT MRESCUED \ damsels at the exit
+71F9 CONSTANT MEXITX   \ the middle of the exit, and y
 7FDC CONSTANT LOOSE    \ push blocks: H_BLOCKCOUNT without the idol's boulder, whose 0 or 4 parts come last
 71D8 CONSTANT HELD     \ IG_HELD of item-rules.fth: slot, FFFF none
 7FD4 CONSTANT BLINK    \ steps for which he blinks after a creature hurt him
@@ -105,6 +111,15 @@ FE CONSTANT GPX
 FF CONSTANT GTMP
 
 
+CODE PAID \ for BAG_OUT, which else would take it from the money of the level
+  lda IG_MONEY
+  sta MONEY
+  lda IG_MONEY+1
+  sta MONEY+1
+  lda IG_MONEY_HI
+  sta MONEY+2
+  rts
+END-CODE
 CODE HOME_21 \ bank 21; the copy first, as interrupts restore it
   lda #COLD_BANK
   sta MAPPER_BANK
@@ -375,6 +390,12 @@ CODE LIES-RIGHT ( slot -- flag ) \ is it where the background picture of its cel
   ldx OTYPE,y
   lda $D700,x          \ a picture
   beq no
+  cmp #L_CHEST         \ an open one has none
+  bne side
+  lda OFRAME,y
+  bne no
+side: lda OFACE,y      \ to the left it has none
+  bne no
   lda OXL,y
   and #$0F
   cmp $D400,x

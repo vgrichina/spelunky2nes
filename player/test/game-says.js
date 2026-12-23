@@ -1,0 +1,44 @@
+'use strict';
+// For game.js: which text has to stand where the status bar is, from the state of the reference; and that the texts are the original's.
+const fs = require('fs'), path = require('path');
+const { TEXTS, ID, NAMES, GEAR, lines } = require('../../compiler/game-texts');
+
+function create(play) { // step(said): once in each step that is not paused; the text then is { id, n }
+  const t = { id: 0, n: 0, time: 0, up: false, wares: false };
+  let was, welcomed = false;
+  const { w } = play, say = (id, n = 0) => { Object.assign(t, { id, n, up: true, time: TEXTS[id - 1].time }); };
+  const keeper = () => w.objects.find(o => o.type === 'shopkeeper' && !o.dead), waits = () => { const k = keeper(); return k && [0, 5].includes(k.status); };
+  const bet = 1000 + 500 * play.level, kiss = 5000 * play.level;
+  t.step = (said, time) => {
+    const now = { bombs: w.bombs, ropes: w.ropes, money: w.money, gear: GEAR.filter(n => w.equipment[n]), bought: w.stats.itemsBought }, old = was, wares = t.wares, cost = t.n;
+    was = now; t.wares = false;
+    if (time < 2) return;
+    if (t.time && !--t.time) { t.id = 0; t.up = false; }
+    if (time === 10 && play.dark) say(ID.dark);
+    if (time === (play.dark ? 220 : 10) && (play.pit || play.altar)) say(play.pit ? ID.pit : ID.altar);
+    const got = (n, bought = wares) => { say(ID['got ' + n]); if (bought) t.time = 80; }, fresh = now.gear.find(n => !old.gear.includes(n));
+    if (now.bombs - old.bombs === 3) got('bombs3'); else if (now.bombs - old.bombs === 12) got('bombs12'); else if (now.ropes - old.ropes === 3) got('ropes3');
+    else if (fresh) got(fresh);
+    else if (now.bought > old.bought && w.held && ID['got ' + w.held.type]) got(w.held.type);
+    if (said) {
+      const dice = w.objects.filter(o => o.type === 'dice' && !o.dead).reduce((a, o) => a + o.die, 0), n = said === 2 || said === 4 ? bet : said === 6 ? (wares ? cost : kiss) : said === 8 || said === 9 ? dice : 0;
+      say(said >= 10 && said <= 12 && w.murderer ? ID.crimes : said, n);
+    }
+    if (w.held?.cost && waits()) { say(w.held.type === 'damsel' ? ID.damsel : ID[w.held.type], w.held.cost); t.wares = true; }
+    const room = ((w.hero.x - 16) / 160 | 0) + 4 * ((w.hero.y - 16) / 128 | 0);
+    if (!welcomed && !w.thiefLevel && !w.murderer && room === play.shop.room && keeper()?.status === 0) { welcomed = true; say(ID.welcomeGeneral + play.shop.type - 1, play.shop.type === 6 ? bet : play.shop.type === 7 ? kiss : 0); }
+  };
+  t.now = () => t.up ? { id: t.id, n: t.n } : null;
+  return t;
+}
+const textOf = (t, seed) => lines(t.id, t.n, seed & 31);
+
+// each line of the original stands in its sources
+function check(orig) {
+  const all = ['objects', 'scripts'].flatMap(d => fs.readdirSync(path.join(orig, d)).filter(f => f.endsWith('.gml')).map(f => fs.readFileSync(path.join(orig, d, f), 'latin1'))).join('\n').toUpperCase(), missing = [];
+  for (const t of TEXTS) for (const l of t.was) for (const part of l.split(/[\x02\x03]|PRESS SELECT/)) if (part.trim().length > 1 && !all.includes(part.trim())) missing.push(`${t.name}: ${part}`);
+  for (const n of NAMES) if (!all.includes(`"${n}"`)) missing.push(n);
+  return missing;
+}
+module.exports = { create, textOf, check, ID, count: TEXTS.length, name: id => TEXTS[id - 1].name };
+if (require.main === module) { const m = check(path.join(__dirname, '../../build/orig')); console.log(m.length ? 'not in the original:\n' + m.join('\n') : `ok   ${TEXTS.length} texts and ${NAMES.length} names are the original's`); process.exitCode = +!!m.length; }

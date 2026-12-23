@@ -134,6 +134,25 @@ CODE PUT_SLOT \ and FACING is set, A = frame or FF. Carry set when OAM is full
 none: clc
   rts
 END-CODE
+CODE FRAMES_OF \ Y = type and 7F: maps the bank with its pictures; both have this code at the same place. Keeps X, Y
+  lda ITEM_LOOKS,y
+  asl a
+  lda #FRAMES_1
+  adc #0
+FRAMES_IN: cmp MAPPER_BANK
+  beq there
+  sta MAPPER_BANK
+  sta $5116
+there: rts
+END-CODE
+CODE FIRST_FRAMES \ those of the hero, blocks, whip. Keeps X, Y
+  lda #FRAMES_1
+  cmp MAPPER_BANK
+  beq there
+  sta MAPPER_BANK
+  sta $5116
+there: rts
+END-CODE
 CODE PUT_ROPE \ X = slot of a rope: its end, the hook at the top, and what is between, two pieces in a sprite
   lda #0
   sta GPX
@@ -171,17 +190,183 @@ up: lda SPRY
   dec SPRY+1
 out: rts
 END-CODE
+CODE SIDED \ X = slot, Y = type: a picture for each side, OFACE 1 = it lies as he held it when he looked to the left
+  lda OFL,x
+  and #16
+  bne known
+  sta OFACE,x          \ a shotgun that has just dropped lies as it is made
+known: lda OFACE,x
+  beq right
+  lda ITEM_LOOKS,y
+  and #7
+  cmp #5
+  beq bow
+  lda ITEM_FRAMES,y
+  clc
+  adc #1
+  jmp PUT_SLOT
+bow: lda #4
+  sta GTMP
+  bne drawn
+right: sta GTMP
+  lda ITEM_LOOKS,y
+  and #7
+  cmp #5
+  bne plain
+drawn: cpx HELD        \ the bow bends in his hands only: objects/oPlayer1.gml, bowStrength
+  bne slack
+  lda HELD+1
+  bne slack
+  lda IG_BOW           \ the last shot's strength is still there
+  beq slack
+  lda IG_STRENGTH+1
+  cmp #10
+  bcs three
+  cmp #7
+  bcs two
+  cmp #6
+  bne less
+  lda IG_STRENGTH
+  bne two
+less: lda IG_STRENGTH+1
+  cmp #3
+  bcs one
+  cmp #2
+  bne slack
+  lda IG_STRENGTH
+  bne one
+slack: lda #0
+  beq add
+three: lda #3
+  bne add
+two: lda #2
+  bne add
+one: lda #1
+add: clc
+  adc GTMP
+  adc ITEM_FRAMES,y
+  jmp PUT_SLOT
+plain: lda ITEM_FRAMES,y
+  jmp PUT_SLOT
+END-CODE
+CODE MOVING \ X = slot, A = pictures of 1/30 s in all: A = which one is on; it stands still while the game does
+  sta GTMP
+  lda PAUSED
+  bne same
+  inc OFACE,x
+  lda OFACE,x
+  cmp GTMP
+  bcc have
+  lda #0
+  sta OFACE,x
+have: rts
+same: lda OFACE,x
+  rts
+END-CODE
+CODE PUT_DIE \ X = slot: it rolls while it is faster than 2 pixels a step, then until it lies. OFACE = 0 lies, else the picture of the roll
+  lda PAUSED
+  bne show
+  lda OVXH,x
+  ldy OVXL,x
+  jsr fast
+  bcs roll
+  lda OVYH,x
+  ldy OVYL,x
+  jsr fast
+  bcs roll
+  lda OVYL,x
+  ora OVYH,x
+  bne show
+  sta OFACE,x
+show: lda OFACE,x
+  bne rolls
+  lda OANIM,x
+  clc
+  adc ITEM_FRAMES+T_DICE
+  sbc #0
+  jmp PUT_SLOT
+roll: inc OFACE,x
+  lda OFACE,x
+  cmp #7
+  bcc rolls
+  lda #1
+  sta OFACE,x
+rolls: clc
+  adc #F_DICEROLL-1
+  jmp PUT_SLOT
+fast: cmp #$80         \ carry set: more than 200 either way
+  bcs back
+  cmp #3
+  bcs out
+  cmp #2
+  bne slow2
+  cpy #1
+out: rts
+back: cmp #$FE
+  bcs slow2
+  sec
+  rts
+slow2: clc
+  rts
+END-CODE
 CODE PUT_ITEM \ X = slot of a thing
   lda OTYPE,x
   and #$7F
   tay
+  jsr FRAMES_OF
   lda #0
   sta GPX              \ mirrored about its middle, where its place is
   cpy #$68
-  beq bomb
-  lda ITEM_FRAMES,y
+  bne nobomb
+  jmp bomb
+nobomb: lda ITEM_LOOKS,y
+  and #7
+  cmp #6
+  beq plain            \ an arrow is turned round
+  pha
+  lda #0
+  sta FACING
+  pla
+  beq sides
+  cmp #1
+  bne n1
+  jmp PUT_DIE
+n1: cmp #2
+  bne n2
+  lda #15              \ image_speed 0.2
+  jsr MOVING
+  ldy #0
+five: sec
+  sbc #5
+  bcc fives
+  iny
+  bne five
+fives: tya
+  clc
+  adc #F_FLARECRATE
   jmp PUT_SLOT
-bomb: lda OTIMERH,x
+n2: cmp #3
+  bne n3
+  lda #16
+  jsr MOVING
+  tay
+  lda TELEPORTER_FRAMES,y
+  jmp PUT_SLOT
+n3: cmp #4
+  bne sides
+  lda OFRAME,x
+  beq plain
+  lda #F_CHESTOPEN
+  jmp PUT_SLOT
+sides: lda ITEM_LOOKS,y
+  asl a
+  bpl plain
+  jmp SIDED
+plain: lda ITEM_FRAMES,y
+  jmp PUT_SLOT
+bomb: lda #0           \ never mirrored, not in his hands either
+  sta FACING
+  lda OTIMERH,x
   bne slow
   lda OTIMERL,x
   beq dark             \ not lit yet
@@ -283,6 +468,53 @@ left: lda SPRX
 put: lda GTMP
   jmp DRAW_FRAME
 END-CODE
+CODE PUT_BEAST \ X = slot of a creature, FACING is set
+  lda OTYPE,x
+  and #$7F
+  tay
+  jsr FRAMES_OF
+  lda FACING
+  beq left
+  lda ITEM_LOOKS,y     \ turned round in its width
+  and #$30
+left: sta GPX
+  lda OFRAME,x
+  jmp PUT_SLOT
+END-CODE
+CODE PUT_HELD \ what he holds, before him
+  ldx HELD
+  lda OFL,x
+  and #2
+  bne beast
+  jsr HERO_AT
+  ldx HELD
+  lda OTYPE,x
+  and #$7F
+  tay
+  lda ITEM_LOOKS,y
+  and #$40
+  beq put
+  lda FACING           \ the side is kept when he lets go
+  cmp #1
+  lda #0
+  adc #0
+  eor #1
+  sta OFACE,x
+put: jmp PUT_ITEM
+beast: ldy SHOWN
+l: dey
+  bmi none
+  lda 0,y
+  and #63
+  cmp HELD
+  bne l
+  lda 0,y
+  and #$80
+  lsr a
+  sta FACING
+  jmp PUT_BEAST
+none: rts
+END-CODE
 CODE DRAW-SPRITES
   stx XSAVE
   lda #0
@@ -299,10 +531,9 @@ CODE DRAW-SPRITES
   jsr PUT_WHIP
   lda HELD+1
   bmi hero
-  jsr HERO_AT
-  ldx HELD
-  jsr PUT_ITEM
-hero: lda BLINK        \ every other step, objects/oPlayer1.gml 2202
+  jsr PUT_HELD
+hero: jsr FIRST_FRAMES
+  lda BLINK        \ every other step, objects/oPlayer1.gml 2202
   and #1
   bne blocks
 seen: jsr HERO_AT
@@ -370,25 +601,24 @@ mob: ldy GI
   cpy SHOWN
   bcs ropes
   lda 0,y
-  asl a
-  lda #0
-  bcc left
-  lda #$40
-left: sta FACING
-  lsr a                \ mirrored about the middle of its 16 pixels
+  and #$80
   lsr a
-  sta GPX
+  sta FACING
   lda 0,y
   and #63
   tax
   lda OFL,x
   and #2
   beq thing
-  lda OFRAME,x
-  jsr PUT_SLOT
+  cpx HELD             \ he holds it: PUT_HELD has drawn it
+  bne free
+  lda HELD+1
+  beq drawn
+free: jsr PUT_BEAST
   bcs full
   bcc drawn
-ropes: lda ROPESEEN
+ropes: jsr FIRST_FRAMES
+  lda ROPESEEN
   beq end
   lda #0
   sta GI

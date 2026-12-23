@@ -37,6 +37,7 @@ function pair(map, x, y, options = {}) {
     if (n) o.place(n, c * 16, r * 16);
   }
   for (const r of map.ropes) o.place('oRope', r.x - 6, r.y + 4); // from the top down, as oRopeThrow.gml makes them
+  for (const a of map.arrows || []) o.place('oArrow', a.x + 2 * a.side, a.y).stuck = 1; // 2 pixels in the wall, oItem.gml; straight
   for (const b of map.blocks) blocks.push(o.place('oPushBlock', b.x, b.y));
   o.start(x, y);
   const h = G.createHero(x, y); h.time = o.game.time;
@@ -47,7 +48,7 @@ function sync(p) { // ours takes over the whole state of the original
   Object.assign(h, { x: a.x, y: a.y, vx: a.xVel, vy: a.yVel, ax: a.xAcc, ay: a.yAcc, state: a.state, facing: a.facing === a.LEFT ? -1 : 1, gravity: a.gravityIntensity, jumpTime: a.jumpTime,
     released: !!a.jumpButtonReleased, ladderTimer: a.ladderTimer, hangCount: a.hangCount, runHeld: a.runHeld, leftHeld: a.kLeftPushedSteps, rightHeld: a.kRightPushedSteps, limit: a.xVelLimit,
     pushTimer: a.pushTimer, fallTimer: a.fallTimer, hp: p.o.R.glob.plife, dead: !!a.dead, stunned: !!a.stunned, stunTimer: a.stunTimer, bounced: !!a.bounced, half: a.collisionBoundsOffsetRightX, top: -a.collisionBoundsOffsetTopY,
-    lying: p.o.sprite(a) === 'sStunL', duckFrames: a.state === G.STATE.DUCKTOHANG ? Math.ceil((9 - a.image_index) / 0.8) : 0 });
+    downHeld: !!a.kDown, lying: p.o.sprite(a) === 'sStunL', duckFrames: a.state === G.STATE.DUCKTOHANG ? Math.ceil((9 - a.image_index) / 0.8) : 0 });
   p.map.blocks.forEach((b, i) => { b.x = p.blocks[i].x; b.y = p.blocks[i].y; });
   if (p.map.later || p.options) { const g = p.o.R.glob, cape = p.o.R.list.find(i => i.object === 'oCape'); Object.assign(h, { swimming: !!a.swimming, gearJumped: !!a.kJumped, jetpackFuel: a.jetpackFuel, capeOpen: !!cape?.open, parachuteOpen: p.o.R.list.some(i => i.object === 'oParachute') }); if ('paraPickup' in p.gear) p.gear.paraPickup = !!g.hasParachute; }
 }
@@ -93,6 +94,8 @@ const ACCEPTED = [
     is: ({ a, h, d, before, weight }) => only(d, 'y', 'vy') && before === G.STATE.CLIMBING && a.state === G.STATE.JUMPING && weight === 0 && Math.abs(h.vy - a.yVel - 1) < 1e-9 },
   { name: 'down on the top cell of a ladder with a second ladder beside it: the original does nothing, ours lets him fall', why: 'instance_place looks with his whole box, characterStepEvent.gml 553; ours at his middle',
     is: ({ a, h, d, p, x, y, keys }) => only(d, 'y', 'vy', 'state') && keys.includes('D') && G.ground(a) && h.state === G.STATE.FALLING && [...p.map.rects(x - 9, y + 8, 18, 16, LADDER)].some(c => !(c.flags & TOP)) },
+  { name: 'an arrow in the wall at his hand, another one 9 pixels over or under him: the original does not hang, ours does', why: 'characterStepEvent.gml 462; two arrows in one wall 16 pixels apart, not worth its bytes in the ROM',
+    is: ({ a, h, d, p }) => only(d, 'y', 'vx', 'vy', 'state') && a.state === G.STATE.FALLING && h.state === G.STATE.HANGING && (p.map.arrows || []).some(o => Math.abs(o.x - h.x) <= 3 && Math.abs(Math.abs(o.y - h.y) - 9) <= 1) },
   { name: 'crushed by a push block: the original throws him up as he dies', why: 'oPlayer1.gml 1761-1783; death by crushing is a rule of world.js, not of gml-hero.js',
     is: ({ a, d, p }) => only(d, 'vy') && a.yVel === -3 && p.o.R.glob.plife <= 0 && p.map.point(a.x, a.y) },
   { name: 'he walks at a push block that falls past his feet or into him: the original lifts him by up to 5 pixels first', why: 'its rule for slopes, characterStepEvent.gml 942-977; ours has no slopes',
@@ -117,7 +120,7 @@ function check(p, keys, where) {
   return !!known;
 }
 const TIMES = Array.from({ length: 5 }, (_, i) => 1 + i * 13);
-// `more`: puts ropes into the room
+// `more`: puts ropes and arrows into the room
 function s(name, rows, x, y, script, more) {
   if (!mine()) return;
   scenes++; let bad = 0;
@@ -202,8 +205,27 @@ s('push a block, jump at it', PUSH, 130, 120, [settle, [20, 'R'], [5, 'RA'], [30
 s('run into a block', PUSH, 30, 120, [settle, [60, 'RB'], [20, 'R']]);
 s('stairs of blocks', [...FLAT.slice(0, 6), at(E, 12, 'O'), at(E, 12, 'OO'), line('#')], 130, 120, [settle, [40, 'R'], [10, 'RA'], [40, 'R'], [10, 'RA'], [40, 'R'], [20, 'L']]);
 for (const n of [0, 4, 8]) s(`jump ${n} steps into the whip`, FLAT, 200, 120, [settle, [n, 'B'], [6, 'BA'], [30, 'B']]);
+const arrow = (m, x, y) => { const side = m.point(x + 4, y) ? 1 : -1; (m.arrows ||= []).push({ x, y, side, stuck: true }); };
+for (const n of [1, 2, 3, 6]) for (const [from, dx] of [[100, 0], [96, 0], [92, 2], [88, -3], [84, 4], [80, -4], [76, 5]]) for (const j of [1, 5, 10])
+  s(`rope of ${n} pieces that ends at ${from}, ${dx} beside it, jump ${j}`, FLAT, 168 + dx, 120, [settle, [j, 'UA'], [30, 'U'], [12, 'D'], [2, 'RA'], [6, 'R'], [20, 'UL'], [30, 'D']], m => rope(m, 168, from - 8 * n, n));
+for (const [side, D, Q] of [['right', 'R', 'L'], ['left', 'L', 'R']]) for (const off of [0, 1, 2, 3]) for (let y = 40; y < 48; y++) for (const k of ['', D, Q, D + 'A']) {
+  const rows = WALL(9), x = side === 'left' ? 421 + off : 219 - off; // his box touches the wall if `off` is 0
+  s(`falls past an arrow in the wall, ${side}, ${off} off, from ${y}, ${k || '-'}`, side === 'left' ? rows.map(q => [...q].reverse().join('')) : rows, x, y, [[1, D], [16, k], [8, ''], [3, 'A'], [20, D], [3, 'DA'], [10, '']], m => arrow(m, side === 'left' ? 420 : 220, 84));
+}
 const DEEP = n => [line('#'), at(E, 1, line('#', 12)), ...Array(n).fill(E), line('#')];
 for (const n of [4, 8, 12, 16, 24]) s(`fall of ${n} cells, landing, jump`, DEEP(n), 220, 40, [[16, ''], ...Array(12).fill([[4, 'A'], [4, '']]).flat(), [90, '']]);
+
+// stunned in the air: the last Down before it stays, so he falls into ladder tops (moveTo.gml 101, kDown)
+// And where his feet are inside the top cell he bounces (oPlayer1.gml 628: isCollisionPlatformBottom looks at all its 16 lines).
+for (const keys of ['', 'D']) for (const vx of [0, 1.5]) if (mine()) {
+  scenes++; let through = 0;
+  for (const body of ['      ', 'HHHHHH']) for (let y = 36; y < 52; y++) for (const up of [0, -9]) {   // over nothing, and over the ladder's lower cells
+    const p = pair(room([line('#'), E, E, E, E, E, at(E, 8, 'TTTTTT'), at(E, 8, body), at(E, 8, body), at(E, 8, body), line('#')]), 168, up ? y + 90 : y, MODE), go = (n, k) => { for (let i = 0; i < n; i++) check(p, k, () => `stunned over ladder tops after '${keys}', from ${y}, step ${i}`); };
+    go(5, keys); Object.assign(p.o.hero, { stunned: 1, stunTimer: 30, xVel: vx, yVel: up || p.o.hero.yVel }); sync(p); go(30, '');
+    if (!up && p.o.hero.y > 88) through++;
+  }
+  if (through > 0 !== (keys === 'D')) failed.set('stunned over ladder tops: into them ' + through, { n: 1, example: keys });
+}
 
 // a jump from a hang toward the ledge ends on top of it, whatever the start time and however long the button is held
 for (const [side, D] of [['right', 'R'], ['left', 'L']]) if (mine()) {
@@ -234,7 +256,10 @@ for (let k = 0; k < runs; k++) {
   for (let i = 0; i < 5; i++) put(2 + rnd(19), 1 + rnd(cols - 2), 'w');
   for (let i = 0; i < 6; i++) { const c = 1 + rnd(cols - 2); for (let r = 2 + rnd(16); r < 21; r++) if (rows[r][c] === ' ' && rows[r + 1][c] === '#') { put(r, c, 'O'); break; } }
   let x, y; do { x = 24 + rnd(cols * 16 - 48); y = 24 + rnd(300); } while ([[-8, -8], [7, -8], [-8, 7], [7, 7]].some(([a, b]) => '#O'.includes(rows[y + b >> 4][x + a >> 4])));
-  const p = pair(room(rows), x, y, { ...MODE, time: 1 + rnd(1000) }); sync(p);
+  const map = room(rows);
+  for (let i = 0; i < 3; i++) { const c = 1 + rnd(cols - 2), r = 1 + rnd(14), n = 1 + rnd(12); let k = 0; while (k < n && !map.point(c * 16 + 8, r * 16 + 8 * k + 11)) k++; rope(map, c * 16 + 8, r * 16 + 4, k); }
+  for (let i = 0; i < 40; i++) { const c = 1 + rnd(cols - 2), r = 1 + rnd(19), y = r * 16 + 4 + rnd(8), side = rnd(2) ? 1 : -1; if (!(map.flags(c, r) & SOLID) && map.flags(c + side, r) & SOLID) arrow(map, c * 16 + (side > 0 ? 12 : 4), y); }
+  const p = pair(map, x, y, { ...MODE, time: 1 + rnd(1000) }); sync(p);
   let keys = '', left = 0;
   for (let t = 0; t < 900 && !p.o.hero.dead; t++) {
     if (!left--) { left = rnd(rnd(3) ? 14 : 40); keys = ['', 'L', 'R', 'L', 'R', 'U', 'D', 'LD', 'RD', 'UL', 'UR'][rnd(11)] + (rnd(3) ? '' : 'A') + (rnd(3) ? '' : 'B'); }

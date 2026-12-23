@@ -21,9 +21,9 @@ const fields={x:'H_X',y:'H_Y',vx:'H_VX',vy:'H_VY',ax:'H_AX',ay:'H_AY',state:'H_S
     pad:'H_PAD',time:'H_TIME',hp:'H_HP',stunTimer:'H_STIMER',stunned:'H_STUN',dead:'H_DEAD',
     bounced:'H_BOUNCED',fallTimer:'H_FALL',wallHurt:'H_WALLHURT',pushTimer:'H_PUSH',
     duckFrames:'H_DUCKFRAMES',whipping:'H_WHIPPING',cantJump:'H_CANTJUMP',
-    invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER',lying:'H_LYING'};
-const bytes=new Set(['H_LYING']);
-const flag=new Set(['released','stunned','dead','bounced','whipping','lying']);
+    invincible:'H_INVINCIBLE',whipTimer:'H_WHIPTIMER',lying:'H_LYING',downHeld:'H_POINTLADDER'};
+const bytes=new Set(['H_LYING','H_POINTLADDER']);
+const flag=new Set(['released','stunned','dead','bounced','whipping','lying','downHeld']);
 const gearKeys=['springShoes','gloves','spikeShoes','capePickup','jetpack','paraPickup','mitt','paste','compass','spectacles'];
 const gearBits=e=>gearKeys.reduce((bits,key,i)=>bits|(e[key]?1<<i:0),0);
 const flightBits=h=>(h.capeOpen?1:0)|(h.parachuteOpen?2:0)|(h.gearJumped?4:0);
@@ -123,6 +123,35 @@ if(process.argv.includes('--directed')){
         assert.equal(read(n,sym.H_NEARCOUNT),count>12?255:count);   // 255: too many for the short list
         console.log('Directed wall and block at one side, of',count,'blocks');
     }
+    {   // The end of a rope from below, an arrow in a wall, and Down before a stun, over a ladder's top.
+        const cols=42,rows=34,put=(s,type,x,y,frame)=>{for(const [name,v] of [['OTYPE',type],['OXL',x&255],['OXH',x>>8],['OYL',y&255],['OYH',y>>8],['OFRAME',frame],['OSTATUS',0]])write(n,sym[name]+s,v);};
+        const plain=(...cells)=>{const kind=new Uint8Array(cols*rows);for(let i=0;i<kind.length;i++)if(i<cols||i>=12*cols||i%cols===0||i%cols===cols-1)kind[i]=KIND.border;
+            for(const [c,r,k] of cells)kind[r*cols+c]=k;return {kind,map:createMap(cols,rows,Uint8Array.from(kind,k=>kindFlags[k]))};};
+        const run=(name,level,h,pads)=>{for(let t=0;t<pads.length;t++){H.step(h,level.map,pads[t]);command(n,2,pads[t]);compare(n,h,level.map,name+':'+t);if(h.state!==H.STATE.FALLING&&h.state!==H.STATE.JUMPING)seen[name.split(' ')[0]]=(seen[name.split(' ')[0]]||0)+(h.state===(name[0]==='r'?H.STATE.CLIMBING:H.STATE.HANGING));}};
+        const seen={},hold=(k,p)=>Array(k).fill(p);
+        for(const pieces of [1,2,5])for(const type of [0xED,0xEB])for(let y=138;y<=154;y++)for(const dx of [-4,-3,0,3,4]){
+            const level=plain(),h=init(n,Object.assign(level,{start:{x:168+dx,y}}));put(40,type,176-8,140,pieces);write(n,sym.H_ROPECOUNT,1);
+            for(let i=0;i<pieces;i++)level.map.ropes.push({x:166,y:136-8*(pieces-1-i),w:4,h:8});
+            run(`rope ${pieces}, ${dx} beside it, from ${y}`,level,h,[...hold(12,H.PAD.UP),...hold(4,H.PAD.DOWN)]);
+        }
+        put(40,0,0,0,0);
+        for(const side of [1,-1])for(const off of [0,1,2,3])for(let y=60;y<68;y++)for(const p of [0,side>0?H.PAD.RIGHT:H.PAD.LEFT]){
+            const cells=[];for(let r=2;r<12;r++)cells.push([20,r,KIND.brick]);
+            const level=plain(...cells),x=side>0?320-5-off:336+5+off,ax=side>0?316:340,h=init(n,Object.assign(level,{start:{x,y}}));
+            put(63,0xEE,ax,100,1);put(0,0xEE,ax,130,0);write(n,sym.H_ARROWS,1);level.map.arrows=[{x:ax,y:100,stuck:true},{x:ax,y:130,stuck:false}];
+            run(`arrow ${side}, ${off} off, from ${y}`,level,h,[...hold(15,p),...hold(6,0),H.PAD.A,...hold(8,0)]);
+        }
+        put(63,0,0,0,0);put(0,0,0,0,0);
+        let through=0;
+        for(const down of [0,H.PAD.DOWN])for(const vx of [0,300])for(let y=56;y<150;y+=y===63?49:1){
+            const level=plain(...[9,10,11].flatMap(c=>[[c,8,KIND.ladderTop],[c,9,KIND.ladder],[c,10,KIND.ladder],[c,11,KIND.ladder]])),h=init(n,Object.assign(level,{start:{x:168,y}}));
+            run('stun, before it',level,h,hold(4,down));
+            Object.assign(h,{stunned:true,stunTimer:40,vx});for(const [k,name] of [['stunned','H_STUN'],['stunTimer','H_STIMER'],['vx','H_VX']])set(n,name,Number(h[k]));
+            run('stun, falls',level,h,hold(30,0));if(y<64&&h.y>120)through|=down?2:1;
+        }
+        assert.equal(through,2);assert.ok(seen.rope>500&&seen.arrow>300,JSON.stringify(seen));
+        console.log('Directed rope ends, arrows, stun with Down',JSON.stringify(seen));
+    }
     for(const blocks of [0,14])for(let dx=-6;dx<=6;dx++){   // looks up beside a rope: 3 pixels to both sides (isCollisionLadder.gml)
         const cols=42,rows=34,kind=new Uint8Array(cols*rows);for(let i=0;i<kind.length;i++)if(i<cols||i>=12*cols||i%cols===0||i%cols===cols-1)kind[i]=KIND.border;
         for(let i=0;i<blocks;i++)kind[(7+i%5)*cols+12+(i/5|0)]=KIND.pushBlock;
@@ -189,7 +218,7 @@ if(process.argv.includes('--gear')){
     const ground=h=>{h.state=H.STATE.STANDING;};
     gearRun('spring shoes',flat(),{springShoes:true},ground,[...hold(30,A),...hold(25),...hold(30,A|RIGHT),...hold(25)]);
     gearRun('gloves wall catch',flat(107,104,true),{gloves:true},h=>{h.vy=512;},[RIGHT,DOWN|A,...hold(25,RIGHT),...hold(20)],(h,e,i)=>{if(i===0)assert.equal(h.state,H.STATE.HANGING);if(i===1)assert.equal(h.hangCount,10);});
-    for(const y of [100,108])gearRun('gloves between two lines, '+y,flat(107,y,true),{gloves:true},h=>{h.vy=256;},hold(3,RIGHT),(h,e,i)=>{if(i===0)assert.equal(h.y,y===100?96:112);});   // move_snap: a half to the even number
+    for(const y of [100,108])gearRun('gloves between two lines, '+y,flat(107,y,true),{gloves:true},h=>{h.vy=256;},hold(3,RIGHT),(h,e,i)=>{if(i===0)assert.equal(h.y,y===100?96:112);});
     gearRun('cape toggle',flat(),{capePickup:true},ground,[A,0,A,0,A,0,A,...hold(100)],(h,e,i)=>{if(i===2)assert.equal(h.capeOpen,true);if(i===4)assert.equal(h.capeOpen,false);});
     gearRun('jetpack fuel',flat(),{jetpack:true},ground,[A,0,...hold(60,A),...hold(100)],(h,e,i)=>{if(i===0)assert.equal(h.jetpackFuel,50);if(i===2)assert.equal(h.jetpackFuel,49);});
     gearRun('parachute fall',flat(40,40),{paraPickup:true},h=>{h.vy=1024;h.fallTimer=14;},hold(80),(h,e,i)=>{if(i===0){assert.equal(e.paraPickup,false);assert.ok(h.parachuteOpen);}});

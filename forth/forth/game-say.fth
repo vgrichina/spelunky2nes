@@ -1,0 +1,648 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+\ game-say.fth: what the shopkeepers, Kali and he himself say: two lines where the status bar is, for as long as in the original.
+\ In bank 7, with the texts of compiler/game-texts.js. TALK-STEP is called at the end of each step, TALK_WRITE by SAY_CHANGES.
+HEX
+7DEB CONSTANT TALKNOW   \ number of the text, 0 none
+7DEC CONSTANT TALKTIME  \ steps that it still stands
+7DED CONSTANT TALKPOS   \ 0 the status bar is there, 1-5 this piece of the text comes next, 6 it stands, 7-B the status bar comes back
+7DEE CONSTANT TALKMET   \ the shopkeeper has said welcome
+7DEF CONSTANT TALKN     \ its number, 2 bytes
+7DF1 CONSTANT TALKBOMBS \ a step ago
+7DF2 CONSTANT TALKROPES
+7FC2 CONSTANT TALKMONEY \ a step ago, low 2 bytes
+7FC5 CONSTANT TALKGEAR  \ a step ago, 2 bytes; the count between the levels has them too
+\ zero page: GX the column, GY the line, GI bit 7 = letters go into HUDBUF, GPX the first column of the piece
+CODE TALK \ A = number of a text, GX, GY = what stands in it: from now on
+  tay
+  lda SAY_TIMES,y
+  sta TALKTIME
+  cpy TALKNOW
+  bne new
+  lda GX
+  cmp TALKN
+  bne new
+  lda GY
+  cmp TALKN+1
+  bne new
+  ldy TALKPOS
+  beq new2
+  cpy #7
+  bcc same
+new2: ldy TALKNOW
+new: sty TALKNOW
+  lda GX
+  sta TALKN
+  lda GY
+  sta TALKN+1
+  lda #1
+  sta TALKPOS
+same: rts
+END-CODE
+CODE TALK_TIMES \ A, Y = low and high byte to begin with; 500 more for each level
+  sta GX
+  sty GY
+  ldy HLEVEL
+l: lda GX
+  clc
+  adc #$F4
+  sta GX
+  lda GY
+  adc #1
+  sta GY
+  dey
+  bne l
+  rts
+END-CODE
+CODE TALK_KISS \ GX, GY = 5000 * level, or 15000 with A = 3
+  sta GTMP
+  lda #0
+  sta GX
+  sta GY
+k: ldy HLEVEL
+l: lda GX
+  clc
+  adc #$88
+  sta GX
+  lda GY
+  adc #$13
+  sta GY
+  dey
+  bne l
+  dec GTMP
+  bne k
+  rts
+END-CODE
+CODE TALK_KEEPER \ A = what the shopkeeper does, FF if there is none
+  ldy #63
+l: lda OTYPE,y
+  cmp #T_SHOPKEEPER
+  beq is
+  dey
+  bpl l
+  lda #$FF
+  rts
+is: lda OXF,y
+  rts
+END-CODE
+CODE TALK_WARES \ carry set: a step ago he held something with a price, and heard it
+  lda TALKTIME
+  cmp #199
+  bne no
+  lda TALKNOW
+  cmp #SAY_GOODS
+  bcc no
+  cmp #SAY_WELCOME
+  bcs no
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE TALK_GOT \ new gear, bombs, ropes; a weapon or the damsel that he has paid for
+  lda BOMBS
+  sec
+  sbc TALKBOMBS
+  ldy #SAY_BOMBS3
+  cmp #3
+  beq more
+  ldy #SAY_BOMBS12
+  cmp #12
+  beq more
+  lda ROPES
+  sec
+  sbc TALKROPES
+  ldy #SAY_ROPES3
+  cmp #3
+  beq more
+  lda TALKGEAR
+  eor #$FF
+  and H_GEAR_LO
+  ldy #SAY_GEAR
+  cmp #0
+  bne bit
+  lda TALKGEAR+1
+  eor #$FF
+  and H_GEAR_HI
+  and #7
+  beq arms
+  ldy #SAY_GEAR+8
+bit: lsr a
+  bcs more
+  iny
+  bne bit
+arms: jsr TALK_WARES
+  bcc out
+  lda HELD+1
+  bmi out
+  sec                  \ paid just now
+  lda TALKMONEY
+  sbc MONEY
+  tay
+  lda TALKMONEY+1
+  sbc MONEY+1
+  cmp TALKN+1
+  bne out
+  cpy TALKN
+  bne out
+  ldy HELD
+  lda OTYPE,y
+  ldy #20
+  cmp #T_DAMSEL
+  beq paid
+  sec
+  sbc #T_PASTE
+  cmp #20
+  bcs out
+  tay
+paid: tya
+  clc
+  adc #SAY_GOODS
+  cmp TALKNOW          \ not another thing
+  bne out
+  lda SAY_BOUGHT,y
+  beq out
+  tay
+more: tya
+  pha
+  lda #0
+  sta GX
+  sta GY
+  jsr TALK_WARES
+  pla
+  php
+  jsr TALK
+  plp
+  bcc out
+  lda #80              \ bought
+  sta TALKTIME
+out: lda MONEY
+  sta TALKMONEY
+  lda MONEY+1
+  sta TALKMONEY+1
+  lda BOMBS
+  sta TALKBOMBS
+  lda ROPES
+  sta TALKROPES
+  lda H_GEAR_LO
+  sta TALKGEAR
+  lda H_GEAR_HI
+  sta TALKGEAR+1
+  rts
+END-CODE
+CODE TALK_BEGIN \ ten steps after a level has begun; after the dark another 210 later
+  lda LTIME+1
+  bne out
+  ldy LTIME
+  lda HFLAGS
+  cpy #10
+  beq first
+  cpy #220
+  bne out
+  lsr a
+  bcs second
+out: rts
+first: lsr a
+  ldy #SAY_DARK
+  bcs say
+second: ldy #SAY_PIT
+  lsr a
+  bcs say
+  ldy #SAY_ALTAR
+  lsr a
+  lsr a
+  bcc out
+say: lda #0
+  sta GX
+  sta GY
+  tya
+  jmp TALK
+END-CODE
+CODE TALK_SAID \ what the items' code has noted in IG_SAY
+  lda IG_SAY
+  beq out
+  pha
+  ldy #0
+  sty GX
+  sty GY
+  sty IG_SAY
+  cmp #2
+  beq bet
+  cmp #4
+  beq bet
+  cmp #6
+  beq kiss
+  cmp #8
+  beq dice
+  cmp #9
+  beq dice
+  cmp #10
+  bcc say
+  cmp #13
+  bcs say
+  lda IG_MURDER
+  beq say
+  pla
+  lda #SAY_CRIMES
+  jmp TALK
+bet: lda #$E8
+  ldy #3
+  jsr TALK_TIMES
+  jmp say
+kiss: jsr TALK_WARES   \ too poor for what he held: then it is the damsel's price
+  lda #1
+  bcc price
+  lda #3
+price: jsr TALK_KISS
+  jmp say
+dice: ldy #63
+d: lda OTYPE,y
+  cmp #T_DICE
+  bne n
+  lda OANIM,y
+  clc
+  adc GX
+  sta GX
+n: dey
+  bpl d
+say: pla
+  jmp TALK
+out: rts
+END-CODE
+CODE TALK_GOODS \ he holds something with a price, and the shopkeeper waits or goes after him
+  lda HELD+1
+  bmi out
+  dex
+  dex
+  sta 1,x
+  lda HELD
+  sta 0,x
+  ldy #$DB            \ ITEM-PRICE
+  jsr IG_SHOP_CALL
+  lda 0,x
+  sta GX
+  lda 1,x
+  sta GY
+  inx
+  inx
+  ora GX
+  beq out
+  jsr TALK_KEEPER
+  cmp #0
+  beq price
+  cmp #5
+  bne out
+price: ldy HELD
+  lda OTYPE,y
+  cmp #T_DAMSEL
+  beq she
+  sec
+  sbc #T_PASTE-SAY_GOODS
+  jmp TALK
+she: lda #SAY_DAMSEL
+  jmp TALK
+out: rts
+END-CODE
+CODE TALK_WELCOME \ he is in the shop for the first time: objects/oShopkeeper.gml, welcomed
+  lda TALKMET
+  ora IG_THIEF
+  ora IG_MURDER
+  bne out
+  ldy #3
+c: lda H_X
+  cmp xl-1,y
+  lda H_X+1
+  sbc xh-1,y
+  bcs column
+  dey
+  bne c
+column: sty GX
+  ldy #3
+r: lda H_Y
+  cmp yl-1,y
+  lda H_Y+1
+  sbc yh-1,y
+  bcs row
+  dey
+  bne r
+row: tya
+  asl a
+  asl a
+  ora GX
+  cmp IG_SHOP
+  bne out
+  jsr TALK_KEEPER
+  cmp #0
+  bne out
+  inc TALKMET
+  lda #0
+  sta GX
+  sta GY
+  ldy HFLAGS+1
+  cpy #6
+  bcc say
+  beq dice
+  lda #1
+  jsr TALK_KISS
+  jmp say
+dice: lda #$E8
+  ldy #3
+  jsr TALK_TIMES
+say: lda HFLAGS+1
+  clc
+  adc #SAY_WELCOME-1
+  jmp TALK
+out: rts
+xl: .byte 176 80 240    \ rooms are 160 x 128, 16 from the edge
+xh: .byte 0 1 1
+yl: .byte 144 16 144
+yh: .byte 0 1 1
+END-CODE
+CODE TALK-STEP
+  lda LTIME+1
+  bne on
+  lda LTIME
+  cmp #2
+  bcs on
+  lda #0
+  sta IG_SAY
+  jmp first
+on: lda TALKTIME
+  beq new
+  dec TALKTIME
+  bne new
+  lda #0
+  sta TALKNOW
+  lda TALKPOS
+  beq new
+  lda #7
+  sta TALKPOS
+new: jsr TALK_BEGIN
+first: jsr TALK_GOT
+  lda LTIME+1
+  bne all
+  lda LTIME
+  cmp #2
+  bcs all
+  lda #0               \ what he brings along is not new
+  sta TALKTIME
+  sta TALKPOS
+  sta TALKNOW
+  rts
+all: jsr TALK_SAID
+  lda IG_SHOP
+  bmi end
+  jsr TALK_GOODS
+  jsr TALK_WELCOME
+end: lda TALKPOS
+  bne out
+  lda TALKTIME
+  beq out
+  lda #1               \ after a pause
+  sta TALKPOS
+out: rts
+END-CODE
+
+CODE BAR \ the icons of the status bar and what is empty: STATUS_TEXT in game-levels.fth
+  .byte 32 0 1 32 32 4 5 32 32 8 9 32 32 12 13
+  .byte 32 32 32 32 32 32 32 32 32 32 32 32 32 32 32
+  .byte 32 2 3 32 32 6 7 32 32 10 11 32 32 14 15
+END-CODE
+CODE INKS
+  .byte $EE $AA $66 $66 $AA $AA $AA $AA
+END-CODE
+CODE TALK_PUT \ A = a letter at GX, which goes on
+  bit GI
+  bpl c
+  pha
+  lda GX
+  sec
+  sbc GPX
+  cmp #15
+  bcs no
+  tay
+  pla
+  sta HUDBUF,y
+c: inc GX
+  rts
+no: pla
+  inc GX
+  rts
+END-CODE
+CODE TALK_POINT \ PTR = text Y + 1
+  lda SAY_LOW,y
+  clc
+  adc #<SAY_TEXT
+  sta PTR
+  lda SAY_HIGH,y
+  adc #>SAY_TEXT
+  sta PTR+1
+  rts
+END-CODE
+CODE TALK_LINE \ line GY of the text, from column GX on
+  ldy TALKNOW
+  dey
+  jsr TALK_POINT
+  lda GY
+  sta GTMP
+  ldy #0
+l: lda (PTR),y
+  beq out
+  iny
+  cmp #1
+  bne in
+  dec GTMP
+  bpl l
+  rts
+in: bit GTMP
+  bmi out
+  ldx GTMP
+  bne l                \ it is in the next line
+  cmp #$20
+  bcs put
+  cmp #2
+  beq number
+  tya
+  pha
+  lda PTR
+  pha
+  lda PTR+1
+  pha
+  lda HEAD             \ the seed says who it is
+  and #31
+  clc
+  adc #SAY_NAMES
+  tay
+  jsr TALK_POINT
+  ldy #0
+n: lda (PTR),y
+  beq named
+  iny
+  sty N0
+  jsr TALK_PUT
+  ldy N0
+  bne n
+named: pla
+  sta PTR+1
+  pla
+  sta PTR
+  pla
+  tay
+  jmp l
+number: tya
+  pha
+  lda TALKN
+  sta N0
+  lda TALKN+1
+  sta N0+1
+  lda #0
+  sta N0+2
+  ldy #16              \ behind the letters
+  jsr DIGITS
+  sty NWIDTH
+  ldy #16
+d: lda HUDBUF,y
+  iny
+  sty N0
+  jsr TALK_PUT
+  ldy N0
+  cpy NWIDTH
+  bcc d
+  pla
+  tay
+  jmp l
+put: sty N0
+  jsr TALK_PUT
+  ldy N0
+  jmp l
+out: rts
+END-CODE
+CODE TALK_WRITE \ a piece for the NMI, which may write 24 letters in a step. HUDLEN is 0
+  stx GSAVE
+  ldy TALKPOS
+  lda PAUSED
+  beq p
+  cpy #7
+  bcs p
+  ldy #7               \ the status bar says PAUSED
+  sty TALKPOS
+p: cpy #6
+  bcc text
+  bne back
+  ldx GSAVE
+  rts
+text: inc TALKPOS
+  lda #$5A             \ colours of its two lines
+  dey
+  beq colours
+  dey
+  tya
+  lsr a
+  sta GY
+  lda #0
+  sta GI
+  sta GX
+  bcc left
+  lda #15
+left: sta GPX
+  lda #$20
+  ldx #14
+b: sta HUDBUF,x
+  dex
+  bpl b
+  tya
+  pha
+  jsr TALK_LINE        \ how long it is
+  lda #30
+  sec
+  sbc GX
+  lsr a
+  sta GX
+  lda #$80
+  sta GI
+  jsr TALK_LINE
+  pla
+  tay
+at: lda places,y
+  sta HUDAT
+  lda #$20
+  sta HUDAT+1
+  lda #15
+  sta HUDLEN
+  ldx GSAVE
+  rts
+colours: ldx #7
+c: sta HUDBUF,x
+  dex
+  bpl c
+ink: lda #$C0
+  sta HUDAT
+  lda #$23
+  sta HUDAT+1
+  lda #8
+  sta HUDLEN
+  ldx GSAVE
+  rts
+back: inc TALKPOS
+  tya
+  sec
+  sbc #7
+  tay
+  cpy #4
+  beq last
+  lda ends,y
+  tax
+  tya
+  pha
+  ldy #14
+i: lda BAR,x
+  sta HUDBUF,y
+  dex
+  dey
+  bpl i
+  pla
+  tay
+  cpy #1
+  bne at
+  pha
+  ldx #3               \ the seed, as in STATUS
+  ldy #7
+s: lda HEAD,x
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  jsr digit
+  lda HEAD,x
+  and #15
+  jsr digit
+  dex
+  bpl s
+  pla
+  tay
+  jmp at
+digit: cmp #10
+  bcc o
+  adc #6
+o: adc #$30
+  sta HUDBUF,y
+  iny
+  rts
+last: ldx #7
+k: lda INKS,x
+  sta HUDBUF,x
+  dex
+  bpl k
+  stx SHOWNHP          \ all numbers are new
+  stx SHOWNBOMBS
+  stx SHOWNROPES
+  stx SHOWNMONEY+2
+  stx SHOWNPAUSE
+  inx
+  stx SHOWNMODE
+  stx TALKPOS
+  jmp ink
+places: .byte $21 $30 $41 $50
+ends: .byte 14 29 44 29
+END-CODE
+DECIMAL

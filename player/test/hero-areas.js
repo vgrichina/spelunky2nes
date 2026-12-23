@@ -66,8 +66,6 @@ if (require.main !== module) return;
 
 const only = (d, ...names) => d.every(k => names.includes(k));
 const ACCEPTED = [...T.ACCEPTED,
-  { name: 'stunned in the air while Down was held: the original lets him fall through branches, leaves and ladder tops', why: 'kDown keeps its value, as characterStepEvent does not run; oPlayer1.gml 654',
-    is: ({ a, d, p, x, y }) => a.stunned && only(d, 'y', 'vy') && T.near(p, x, y, TOP) },
   { name: 'a jump between webs in water', why: 'as in hero-oracle.js: the web that breaks is another one, so the water slows him or not',
     is: ({ d, web }) => web && only(d, 'x', 'y', 'vx', 'vy', 'state', 'swimming') },
   { name: 'his feet inside thin ice that melts: the original lifts him onto it', why: 'its rule for slopes, characterStepEvent.gml 942-977',

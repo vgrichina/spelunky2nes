@@ -42,6 +42,7 @@ HEX
 7B18 CONSTANT H_PRESSED    \ one byte
 7B19 CONSTANT H_LYING      \ stunned without speed to the side at the end of the last step
 7B1A CONSTANT H_RELEASE
+7B1B CONSTANT H_ARROWS    \ not 0: an arrow is in a wall of this level, set by the items
 7B1C CONSTANT H_JUMP
 7B1E CONSTANT H_JP
 7B20 CONSTANT H_RUN
@@ -111,6 +112,7 @@ HEX
 7D0D CONSTANT H_ROPECOUNT \ deployed ropes, updated by item gameplay
 ED CONSTANT H_ROPETYPE    \ fully deployed rope
 EB CONSTANT H_ROPEEXTEND  \ rope still extending
+EE CONSTANT H_ARROWTYPE
 7B92 CONSTANT H_NEAR_X
 7B94 CONSTANT H_NEAR_Y
 7B96 CONSTANT H_NEAR_DIRTY
@@ -1153,26 +1155,20 @@ touch:
   lda OXH,x
   sbc #0
   sta H_HITX+1
-  \ Match the first intersecting eight-pixel segment's top.
-  lda BOX+2
-  sec
-  sbc BOX2+2
-  tay
-  lda BOX+3
-  sbc BOX2+3
-  bmi first
-  tya
-  and #248
-  clc
-  adc BOX2+2
-  sta BOX2+2
-  bcc first
-  inc BOX2+3
-first:
-  lda BOX2+2
+  \ Where he catches its end from below, less 14: at the last piece but one, as gml-hero.js.
+  lda OYL,x
   sta H_HITY
-  lda BOX2+3
+  lda OYH,x
   sta H_HITY+1
+  lda OFRAME,x
+  cmp #2
+  bcc one
+  lda H_HITY
+  sbc #8
+  sta H_HITY
+  bcs one
+  dec H_HITY+1
+one:
   lda #1
   sta H_HIT
   rts
@@ -1556,6 +1552,65 @@ next:
   lda H_I
   cmp H_NEARCOUNT
   bcc loop
+done: rts
+END-CODE
+CODE H_HANG_ON
+  lda #23
+  sta H_STATE
+  lda #0
+  sta H_VY
+  sta H_VY+1
+  sta H_AY
+  sta H_AY+1
+  rts
+END-CODE
+CODE H_ARROW_HANG \ falling past an arrow in a wall, as onArrow of gml-hero.js
+  lda H_ARROWS
+  beq done
+  lda H_STATE
+  cmp #16
+  bne done
+  stx XS
+  ldx #63
+loop: lda OTYPE,x
+  cmp #H_ARROWTYPE
+  beq arrow
+next: dex
+  bpl loop
+  bmi over
+arrow:
+  lda OFRAME,x         \ in a wall
+  beq next
+  lda OSTATUS,x
+  bmi next
+  lda OYL,x
+  sec
+  sbc H_Y
+  tay
+  lda OYH,x
+  sbc H_Y+1
+  cmp #255
+  bne next
+  cpy #249
+  bcc next
+  cpy #253
+  bcs next
+  lda OXL,x
+  sec
+  sbc H_X
+  tay
+  lda OXH,x
+  sbc H_X+1
+  iny
+  bne high
+  clc
+  adc #1
+high: cmp #0
+  bne next
+  cpy #4
+  bcs next
+  jsr H_HANG_ON
+over: ldx XS
 done: rts
 END-CODE
 CODE H_COLS_FAST
@@ -2624,8 +2679,7 @@ pos: clc
 yes: rts
 no: rts
 END-CODE
-CODE H_MOVE \ A = down flag
-  sta H_POINTLADDER
+CODE H_MOVE \ H_POINTLADDER = down flag
   jsr H_FAST_X
   jmp H_FAST_Y
 END-CODE
@@ -3676,7 +3730,7 @@ ground: lda H_STATE
   bcc count
   jsr H_HANG_DIR
   lda H_DIR
-  beq count
+  beq arrow
   lda #1
   sta H_TEST_MASK
   lda H_GEAR_LO
@@ -3690,22 +3744,17 @@ ordinaryledge:
   lda #0
   ldy #9
   jsr H_POINT_REG
-  bne count
+  bne arrow
   lda H_DIR
   ldy #247
   jsr H_POINT_REG
-  bne count
+  bne arrow
 ledge:
   jsr H_LEDGE_TWO
-  beq count
-  lda #23
-  sta H_STATE
+  beq arrow
   jsr H_SNAP_Y
-  lda #0
-  sta H_VY
-  sta H_VY+1
-  sta H_AY
-  sta H_AY+1
+  jsr H_HANG_ON
+arrow: jsr H_ARROW_HANG
 count:
   lda H_HANG
   beq check
@@ -4415,13 +4464,14 @@ save: sta H_HALF
 END-CODE
 CODE H_INTEGRATE
   jsr H_APPLY
+  lda H_INPUT
+  and #4
+  sta H_POINTLADDER     \ stays while he is stunned
   lda H_VX
   ora H_VX+1
   ora H_VY
   ora H_VY+1
   beq finish
-  lda H_INPUT
-  and #4
   jsr H_MOVE
 finish: jmp H_AFTER_MOVE
 END-CODE
@@ -4582,7 +4632,20 @@ side:
 bottom:
   lda H_COL
   and #40
+  bne ground
+  lda H_Y              \ his feet anywhere in the top cell of a ladder
+  clc
+  adc #8
+  and #15
   beq clamp
+  jsr H_BODY
+  jsr H_COARSE_BODY
+  lda H_R1
+  sta H_R
+  jsr H_ROW_FLAGS
+  and #8
+  beq clamp
+ground:
   lda H_VY+1
   bmi stop_y
   cmp #1
@@ -4642,8 +4705,7 @@ clamp:
 END-CODE
 CODE H_STUN_MOVE
   jsr H_STUN_STATE
-  lda #0
-  jsr H_MOVE
+  jsr H_MOVE            \ with the last Down before the stun, oPlayer1.gml 654
   lda H_WALLHURT
   ora H_WALLHURT+1
   beq done

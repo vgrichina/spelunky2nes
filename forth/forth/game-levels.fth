@@ -247,6 +247,7 @@ clear: sta $7DD0,x     \ what game-hero.fth remembers of the last level, but not
 n: dex
   bpl clear
   sta WASFAST
+  sta BARRED
   ldx GSAVE
   rts
 most: .byte $A0 1 $51 1 $60 1 $30 1   \ 416 337 352 304
@@ -306,6 +307,9 @@ l: sta BOMBS,y
   sta LIFE
   sta BOMBS
   sta ROPES
+  lda #0
+  sta IG_ARROWS
+  sta IG_ARROWS+1
   rts
 END-CODE
 : VIEW \ a finished level comes on the screen, with the hero in front of the entrance
@@ -316,7 +320,7 @@ END-CODE
   POOL-INIT MOBS-INIT HERO-GEAR-SYNC  POOL-INIT 0 68D8 C! \ away with the giant spider, it has no pictures yet; 68D8 = MCOUNT of mobs.fth
   BLOCKS-REBUILD KNOWN-ONLY TRAPS-INIT \ THROTTLE_ENABLED stays 0: with 1, those far away would skip steps after a late one
   0 IN C! CAMERA  TARGETX @ CAMX !  TARGETY @ CAMY !
-  ['] WAKE-OBJECTS WITH-LEVEL IG-INIT BAG-IN SETTLE CARRY-IN
+  ['] WAKE-OBJECTS WITH-LEVEL IG-INIT SHOP-IN BAG-IN SETTLE CARRY-IN
   STATUS WAIT-TICK ['] INIT_SCREEN WITH-LEVEL  REMEMBER ANIMATE
   SHOW-CREATURES  NEW-LEVEL  DRAW-SPRITES
   PADS PADS-CONSUME PAD C@ IN C!

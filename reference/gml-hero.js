@@ -28,11 +28,18 @@ function createHero(x,y,math=doubles) {
         released:false,ladderTimer:0,hangCount:0,runHeld:0,leftHeld:0,rightHeld:0,
         pad:0,time:0,hp:4,stunTimer:0,stunned:false,lying:false,dead:false,bounced:false,
         fallTimer:0,wallHurt:0,pushTimer:0,duckFrames:0,whipping:false,
-        cantJump:0,invincible:0,whipTimer:0,swimming:false};
+        cantJump:0,invincible:0,whipTimer:0,swimming:false,downHeld:false};
 }
 
 // A ladder or a rope at a point, but not the top cell of a ladder: oLadderTop is an oPlatform, no oLadder.
 const realLadder=(m,x,y)=>{for(const r of m.rects(x,y,1,1,LADDER))if(!(r.flags&TOP))return r;};
+
+// Caught from below, y is that of the ladder's instance and 14. A rope is made of pieces of 8 pixels with y 4 below their top, and
+// instance_place finds the first made of the two that his box meets, the upper one.
+const ropeEnd=(m,r)=>r.flags!==undefined?14:m.ropes.some(o=>!o.dead&&o.x===r.x&&o.y===r.y-8)?10:18;
+// Beside a wall with an arrow in it, 4 to 7 pixels above his middle. The original's arrow goes 2 pixels into the wall as it sticks
+// (oItem.gml), ours stops at the wall: so 2 pixels to the left of ours, 1 to the right. Its slant is not looked at.
+const onArrow=(h,m)=>m.arrows?.some(o=>o.stuck&&!o.dead&&!o.held&&o.x-h.x>=-1&&o.x-h.x<=2&&h.y-o.y>=4&&h.y-o.y<=7);
 
 function collisions(h,m) {
     const x=h.x,y=h.y,l=x-h.half,t=y-h.top,w=h.half*2,b=y+8,ht=b-t;
@@ -81,6 +88,7 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
     const zero=v=>Math.abs(v)<F(0.1);
     const pressed=pad&~h.pad, released=h.pad&~pad;
     let left=!!(pad&PAD.LEFT),right=!!(pad&PAD.RIGHT),up=!!(pad&PAD.UP),down=!!(pad&PAD.DOWN);
+    h.downHeld=down;   // as kDown: he keeps it while he is stunned
     let jump=!!(pad&PAD.A),jumpPressed=!!(pressed&PAD.A);
     if(h.cantJump>0){jump=jumpPressed=false;h.cantJump--;}
     h.leftHeld=left?h.leftHeld+1:0; h.rightHeld=right?h.rightHeld+1:0;
@@ -172,6 +180,7 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
             (equipment.gloves&&h.vy>0||m.extra(h.x+d*9,h.y-6,1,2,TREE)||!m.point(h.x+d*9,h.y-9)&&!m.point(h.x,h.y+9))){   // on a tree anywhere
             h.state=HANGING;h.y=snap8(h.y);h.vy=ay=0;
         }
+        if(h.state===FALLING&&onArrow(h,m)){h.state=HANGING;h.vy=ay=0;}   // characterStepEvent.gml:462-474, no snap
     }
     if(h.hangCount>0)h.hangCount--;
     if(h.state===HANGING){
@@ -211,7 +220,7 @@ function characterStepEvent(h,m,pad,math=doubles,move=movePixel,equipment={},bal
         (up&&pointLadder)||(down&&pointLadder&&ground(h)&&m.point(h.x,h.y+9,TOP)&&!m.extra(h.x,h.y+9,1,1,BRANCH|LEAVES)&&h.vx===0))){
         const ladder=realLadder(m,h.x,h.y-8)||realLadder(m,h.x,h.y-1);   // instance_place: his box, 8 higher
         if(ladder&&Math.abs(h.x-middle(ladder))<4){
-            if(!pointLadder)h.y=ladder.y+14;
+            if(!pointLadder)h.y=ladder.y+ropeEnd(m,ladder);
             enterLadder(ladder);
         }
     }
@@ -305,13 +314,13 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
         const c=collisions(h,m);
         if(c.top&&h.vy<0)h.vy=-mult(h.vy,0.8);
         if(c.left||c.right)h.vx=-mult(h.vx,0.5);
-        if(c.bottom||c.platformBottom){
+        if(c.bottom||c.platformBottom||[...m.rects(h.x-h.half,h.y+8,h.half*2,1,LADDER|TOP)].some(r=>r.flags&TOP)){   // a ladder's top is 16 high here
             h.vy=h.vy>F(1)?-mult(h.vy,0.5):0;
             h.vx=Math.abs(h.vx)<F(0.1)?0:mult(h.vx,m.extra(h.x,h.y+16,1,1,ICE)?0.8:0.3);h.bounced=true;
         }
         h.limit=F(10);
         h.vx=clamp(h.vx,F(10));h.vy=clamp(h.vy,F(10));
-        move(h,m,math.clockPixels(h.vx,h.time),math.clockPixels(h.vy,h.time),false);
+        move(h,m,math.clockPixels(h.vx,h.time),math.clockPixels(h.vy,h.time),h.downHeld);
         // oShopkeeper:726, oPlayer1:2086–2097. The throw costs one life on contact,
         // unless the long-fall rule has already cleared the pending impact.
         if(h.wallHurt>0){
@@ -321,7 +330,7 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
     }else if(h.state===DUCKTOHANG){
         // oPlayer1.gml:2411-2447, the end of the picture: it comes at the end of a step, so the next one is a hanging one.
         if(--h.duckFrames<=0){
-            h.y=Math.round((h.y+16)/8)*8;
+            h.y=snap8(h.y+16);
             h.vx=h.vy=h.ax=h.ay=h.gravity=0;
             const ladder=m.hit(h.x+h.facing*8,h.y,1,1,LADDER|TOP);
             if(ladder){h.state=CLIMBING;h.x=middle(ladder);}

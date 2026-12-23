@@ -64,11 +64,51 @@ CODE BAG-IN \ after IG-INIT
   sta IG_BOMBS
   lda ROPES
   sta IG_ROPES
+  lda MONEY
+  sta IG_MONEY
+  lda MONEY+1
+  sta IG_MONEY+1
+  lda MONEY+2
+  sta IG_MONEY_HI
   lda #$FF
   sta HELDWAS
   sta LOADED
   lda #$20             \ Select from the level before does not switch
   sta IG_PREV
+  rts
+END-CODE
+CODE SHOP-IN \ after MOBS-INIT and IG-INIT: what the creatures and the shop must know of the level and of the levels before
+  lda HLEVEL
+  sta IG_LEVEL
+  lda WANTED
+  sta IG_THIEF
+  lda HSTATE
+  and #$10
+  beq m
+  lda #1
+m: sta IG_MURDER
+  ldy #0
+  jsr axis
+  iny
+axis: lda #0
+  sta TEMP
+  lda HEND,y
+  .rep 4
+  asl a
+  rol TEMP
+  .end
+  ora #8
+  pha
+  tya
+  asl a
+  tay
+  pla
+  sta MEXITX,y
+  lda TEMP
+  sta MEXITX+1,y
+  tya
+  lsr a
+  tay
   rts
 END-CODE
 CODE GRASP ( slot -- ) \ into his hands
@@ -79,7 +119,12 @@ CODE GRASP ( slot -- ) \ into his hands
   sta HELD+1
   lda #1
   sta OHOLDER,y
-  inx
+  lda OTYPE,y
+  cmp #IT_BOW          \ the arrows that came with it are taken
+  bne m
+  lda #1
+  sta OFRAME,y
+m: inx
   inx
   rts
 END-CODE

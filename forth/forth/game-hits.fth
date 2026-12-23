@@ -57,7 +57,14 @@ CODE HIT_AFTER \ A = what IG_FAST_ITEM says, passed on with its zero flag; 0 if 
   beq out
   cmp #7               \ a bomb with paste looks for what it sticks to
   beq out
-  pha
+  cmp #8               \ a die rolls on before it hits somebody and slows down
+  bne search
+  ldy #$EA             \ SHOP-DIE
+  jsr IG_SHOP_CALL
+  lda #$FF             \ as after IG_SPECIAL_NATIVE
+  sta IG_SIDE+1
+  lda #0
+search: pha
   txa
   pha
   ldx IG_SLOT

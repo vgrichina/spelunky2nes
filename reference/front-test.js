@@ -80,7 +80,7 @@ function heroes() { // his own text in our room
   const OBJECT = { start: 'oXStart', scores: 'oXScores', shortcut5: 'oXShortcut5', shortcut9: 'oXShortcut9', shortcut13: 'oXShortcut13' };
   const ends = {}; let steps = 0;
   // In the original the picture of the door begins with the number that his last picture had; ours always with the first.
-  const wait = {}, caught = {}; let slow = 0;
+  const wait = {}; let slow = 0;
   function late(name, steps, closed, rest) {
     const more = rest(); wait[more] = (wait[more] || 0) + 1;
     check(`${name}: the door closes behind him`, true, closed && more <= 15 && steps + more === 31);
@@ -102,9 +102,6 @@ function heroes() { // his own text in our room
       const h = t.hero, exit = o.sprite(a) === 'sPExit', left = a.gone;
       if (left) { check(`${name} step ${n}: on the way out`, true, !!t.leaving && !h); gone = n; break walk; }
       if (!h) { check(`${name} step ${n}: still there`, [a.x, a.y], null); return; }
-      // He catches the rope's end from below: the original takes the highest piece that his box meets, gml-hero.js and hero.fth the one 8 above
-      // his middle, up to 8 pixels lower. Which one GameMaker 8 finds first is not known; counted here, and ours goes on from the original's place.
-      if (a.state === 14 && h.state === 14 && was !== 14 && h.y !== a.y && Math.abs(h.y - a.y) <= 8) { caught[h.y - a.y] = (caught[h.y - a.y] || 0) + 1; h.y = a.y; }
       // A speed of exactly 0.4: known and kept, player/test/hero-oracle.js.
       if (Math.abs(Math.abs(a.xVel) - 0.4) < 1e-9 && Math.abs(h.x - a.x) === 1 && h.y === a.y) { slow++; h.x = a.x; }
       was = a.state;
@@ -131,7 +128,7 @@ function heroes() { // his own text in our room
   for (const [n, e] of Object.entries(ends)) if (!n.startsWith('random')) console.log(n.padEnd(36), JSON.stringify(e));
   const tally = {}; for (const [n, e] of Object.entries(ends)) if (n.startsWith('random')) { const k = e.door || (e.rope ? 'rope' : 'stays'); tally[k] = (tally[k] || 0) + 1; }
   console.log('doors by how many steps ours closes later', wait);
-  console.log('caught the rope lower than the original, pixels: times', caught, 'speed 0.4:', slow);
+  console.log('speed 0.4:', slow);
   console.log('60 random walks end at', tally, `${steps} steps compared`);
 }
 

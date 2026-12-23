@@ -156,6 +156,46 @@ END-CODE
     ALTARCOL C@ ALTARROW C@ UNDER CHANGE-CELL  ALTARCOL C@ 1+ ALTARROW C@ UNDER CHANGE-CELL AND  ALTAR-GONE
   ELSE LEDGE? IF CHANGE-CELL DROP THEN UNDER CHANGE-CELL THEN
   DUP IF UNREST HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;
+CODE WEB-MADE ( -- kind look col row 1 | 0 ) \ a web ball has become a web: mobs-giant.fth, MWEBS. What lay in that cell as part of the background is a sprite again
+  lda $71FD
+  beq none
+  dec $71FD
+  ldy $71FD
+  lda $71FE,y
+  sta GX
+  lda $7200,y
+  sta GY
+  ldy #63
+l: lda OTYPE,y
+  beq n
+  lda OFL,y
+  and #4
+  beq n
+  lda REST_COL,y
+  and #63
+  cmp GX
+  bne n
+  lda REST_ROW,y
+  and #63
+  cmp GY
+  bne n
+  lda OFL,y
+  and #$FB
+  sta OFL,y
+  bpl put
+n: dey
+  bpl l
+put: lda #1
+  sta GRIDMOVED
+  lda #L_WEB
+  jmp CELL_CHANGE
+none: dex
+  dex
+  lda #0
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
 CODE LYING? ( i -- i kind look col row 1 | i 0 ) \ is it the picture of its cell? Then what the cell shows without it
   ldy 0,x
   lda BSTAT,y

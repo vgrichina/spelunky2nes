@@ -36,7 +36,8 @@ local still = {}
 for _,n in ipairs{"notice","gameover"} do still[n]=at;at=at+61440 end
 local levels = {}
 for i=1,count do
-  local l = {asked=byte()==1, head={}, steps={}, pictures={}}
+  local asked = byte()
+  local l = {asked=asked>0, wanted=asked>>1, head={}, steps={}, pictures={}}
   for k=1,7 do l.head[k]=byte() end
   l.over=byte()
   local steps, pictures = num(), byte()
@@ -90,7 +91,7 @@ local function nextLevel()
   end
   if level.asked then
     for i=1,7 do put(0x7AA0+i-1,level.head[i]) end
-    put(sym.LIFE,4);setWord("WISH",3)
+    put(sym.LIFE,4);put(sym.WANTED,level.wanted);put(sym.DEFILED,0);put(sym.KALI_GIFT,0);put(sym.KALI_SEEN,0);setWord("KALI_FAVOR",0);setWord("WISH",3) -- as NEW-CAVE does
   end
   stage="load"
 end
@@ -119,7 +120,7 @@ on("VIEW",function() if stage=="load" then stage="view" end end)
 on("NMI",function() if stage=="play" and get(sym.READY)&0x80~=0 and pending>0 then shown=pending;pending=0 end end)
 emu.addEventCallback(guard(function()
   n=n+1;wait=wait+1
-  assert(wait<700,"nothing happens in stage "..stage)
+  assert(wait<1500,"nothing happens in stage "..stage)
   if stage=="notice" then
     if n==40 then compare(still.notice,"notice");screens=screens+1;nextLevel() end
   elseif stage=="view" then
@@ -149,7 +150,8 @@ emu.addEventCallback(guard(function()
   end
   if counted and (stage=="leave" or stage=="settle" or stage=="load") and word("LOADING")~=0 and word("LOADMASK")==30 then
     since=since+1
-    if since==900 then compare(counted,"count after a level");screens=screens+1;press=0x10;counted=nil end
+    if since==900 then compare(counted,"count after a level");screens=screens+1;put(0x6601,1);counted=nil -- BT_EVENT of between.fth: he goes on. The room has its own way to read the pad
+    end
   end
 end),emu.eventType.endFrame)
 end

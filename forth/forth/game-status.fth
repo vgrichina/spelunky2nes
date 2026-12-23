@@ -6,7 +6,10 @@ CODE SAY_CHANGES \ one a step, for the NMI
   lda HUDLEN
   beq free
   rts
-free: lda PAUSED
+free: lda TALKPOS
+  beq bar
+  jmp TALK_WRITE
+bar: lda PAUSED
   cmp SHOWNPAUSE
   beq mode
   sta SHOWNPAUSE

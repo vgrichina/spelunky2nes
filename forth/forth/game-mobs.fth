@@ -4,7 +4,11 @@
 \ The tables C_ come from build/art/mines/creature-states.json, by compiler/game-bank.js:
 \ 1 snake lies, 2 snake creeps, 3 bat hangs, 4 bat to the left, 5 bat to the right, 6 spider hangs, 7 spider turns over, 8 spider,
 \ 9 caveman stands, 10 walks, 11 attacks, 12 stunned, 13 stunned in the attack, 14 thrown up, 15 falls, 16, 17 on his way down,
-\ 18 false bones, 19, 20 they rise, 21, 22 skeleton comes to be, 23 stands, 24 walks, 25-29 dead caveman: as 14-17, and lies.
+\ 18 false bones, 19, 20 they rise, 21, 22 skeleton comes to be, 23 stands, 24 walks, 25-29 dead caveman: as 14-17, and lies;
+\ shopkeeper: 30 runs, 31 runs in the attack, 32 stands, 33 throws, 34 in the attack, 35 held, 36 held dead, 37 stunned in the attack, 38 stunned,
+\ 39 thrown up, 40 falls, 41, 42 on his way down, 43 dead, 44 stands in the attack;
+\ damsel: 45 held, 46 stands, 47 runs, 48 stunned as she ran, 49 stunned, 50 thrown up, 51 falls, 52, 53 on her way down, 54, 55 calls, 56 goes out,
+\ 57, 58 kisses, 59 dead; caveman: 60 held, 61 held dead; 62 bullet, 63 web ball.
 HEX HIDE
 E0 CONSTANT T_SPIDER   \ MT_ in mobs.fth
 E2 CONSTANT T_SKELETON
@@ -12,7 +16,9 @@ E4 CONSTANT T_SIGHT
 EE CONSTANT T_ARROW
 OANIM CONSTANT CPIC    \ picture list 1-29, with bit 7 awake but not seen yet, 0 none; mobs.fth does not use these four fields
 OYF CONSTANT CAT       \ place in it
-OTIMERH CONSTANT CWAIT \ steps until the next
+OTIMERH CONSTANT CWAIT \ steps until the next; bit 7: his death has been counted
+E5 CONSTANT T_WEBBALL
+E6 CONSTANT T_BULLET
 CODE BEFORE-CREATURES \ and what THROTTLE-STEP must know: where he is, how many steps
   ldy #1
 f: lda H_X,y
@@ -68,9 +74,23 @@ l: lda CPIC,x
   beq put
   cmp #T_SIGHT
   beq n
+  ldy #$A0
+  cmp #T_SHOPKEEPER
+  beq put
+  ldy #$AE
+  cmp #T_DAMSEL
+  beq put
+  ldy #$BE
+  cmp #T_BULLET
+  beq put
+  iny
+  cmp #T_WEBBALL
+  beq put
   ldy #$86
 put: tya
   sta CPIC,x
+  lda #0
+  sta CWAIT,x
 n: dex
   bpl l
   ldx XSAVE
@@ -81,9 +101,11 @@ CODE AFTER-CREATURES \ hurt, or jumped on one: he then flies up with speed 6
   lda H_HP
   cmp MOBHP
   beq whole
-  lda #30
-  sta BLINK
+  lda H_INVINCIBLE     \ who touches him sets 30 and lets him blink; a bullet does neither
+  cmp #30
   bne say
+  sta BLINK
+  beq say
 whole:
   dey
   lda H_VY+1
@@ -93,7 +115,18 @@ whole:
   cmp MOBVY
   beq no
 say: sty OLDNOISE
-no: rts
+no: ldy HELDWAS        \ the shopkeeper has taken him, and he lets go: the creatures' code does not say so to the thing
+  bmi fire
+  lda HELD+1
+  bpl fire
+  lda #0
+  sta OHOLDER,y
+fire: lda MKFIRE         \ he has just shot
+  cmp #30
+  bne quiet
+  lda #31
+  sta OLDNOISE
+quiet: rts
 END-CODE
 CODE ONE_BIG \ an explosion, or a rope with all its pieces: X = slot, keeps it
   ldy #24
@@ -230,22 +263,221 @@ in: sta 0,y
   inc SHOWN
 no: rts
 END-CODE
-CODE NEW_ONE \ X = slot of a creature that sleeps or begins in the next step. One that hung became a spider, bones a skeleton: a bomb with paste falls off
-  lda OTYPE,x          \ a caveman killed in his sleep, by a blast out of sight: he keeps his slot, so GONE does not see it
-  cmp #T_CAVEMAN
-  bne stuck
+CODE COUNT_BODY \ X = slot: a caveman, shopkeeper or damsel who dies keeps the slot, so GONE does not see it. Once for each
   lda OXF,x
   cmp #99
   bne no
-  lda CPIC,x
-  and #$7F
-  cmp #25
+  lda CWAIT,x
+  bmi no
+  ora #$80
+  sta CWAIT,x
+  ldy #4
+  lda OTYPE,x
+  cmp #T_CAVEMAN
+  beq one
+  ldy #6
+  cmp #T_DAMSEL
+  bne keeper
+  lda #21
+  bne say
+keeper: iny
+one: lda #20
+say: sta OLDNOISE
+  lda KILLS,y
+  clc
+  adc #1
   bcs no
-  lda #$99             \ 25, not seen yet
-  sta CPIC,x
-  inc KILLS+4
+  sta KILLS,y
+no: rts
+END-CODE
+CODE IN_HAND \ X = slot: Z set if he holds it
+  cpx HELD
   bne no
-  dec KILLS+4
+  lda HELD+1
+no: rts
+END-CODE
+\ Y = the list of one thrown up; the next three are: falls, on his way down to the left, to the right
+CODE FALLS_UP
+  lda OVYH,x
+  bmi have
+  iny
+have: rts
+END-CODE
+CODE FALLS_SIDE
+  iny
+  iny
+  lda OVXH,x
+  bmi have
+  iny
+have: rts
+END-CODE
+CODE FALLS_BY \ X = slot. OEXTRA says whether he has bounced
+  lda OEXTRA,x
+  bpl low
+  jmp FALLS_UP
+low: jmp FALLS_SIDE
+END-CODE
+CODE LIES_BY \ X = slot, Y as above, of a dead one: carry clear if he lies still
+  lda OVYL,x
+  ora OVYH,x
+  bne up
+  lda OVXL,x
+  ora OVXH,x
+  bne side
+  clc
+  rts
+up: jsr FALLS_UP
+  sec
+  rts
+side: jsr FALLS_SIDE
+  sec
+  rts
+END-CODE
+CODE KEEPER_LIST \ X = slot of the shopkeeper: Y = the pictures for what he does, objects/oShopkeeper.gml
+  jsr IN_HAND
+  bne free
+  ldy #35
+  lda OHP,x
+  beq dead
+  bmi dead
+  rts
+dead: iny
+  rts
+free: lda OXF,x
+  cmp #99
+  bne n1
+  ldy #39
+  jsr LIES_BY
+  bcs have
+  ldy #43
+have: rts
+n1: cmp #98
+  bne n2
+  lda OVYL,x           \ on the ground
+  ora OVYH,x
+  beq ground
+  ldy #39
+  jmp FALLS_BY
+ground: ldy #37        \ image_speed stays that of the attack
+  lda CPIC,x
+  cmp #31
+  beq have
+  cmp #44
+  beq have
+  cmp #37
+  beq have
+  iny
+  rts
+n2: cmp #3
+  bne n3
+  ldy CPIC,x
+  cpy #33
+  beq have
+  cpy #34
+  beq have
+  ldy #34
+  lda CPIC,x
+  cmp #31
+  beq have
+  cmp #44
+  beq have
+  dey
+  rts
+n3: cmp #2
+  bne calm
+  ldy #31
+  lda OVXL,x
+  ora OVXH,x
+  bne have
+  ldy #44
+  rts
+calm: ldy #30
+  lda OVXL,x
+  ora OVXH,x
+  bne have
+  ldy #32
+  rts
+END-CODE
+CODE LADY_LIST \ the same for the damsel, objects/oDamsel.gml
+  lda OXF,x
+  cmp #4
+  bne in
+  ldy #56
+  rts
+in: jsr IN_HAND
+  bne free
+  ldy #45
+  rts
+free: lda OXF,x
+  cmp #99
+  bne n1
+  ldy #50
+  jsr LIES_BY
+  bcs have
+  ldy #59
+have: rts
+n1: cmp #2
+  bne n2
+  lda OVXL,x
+  ora OVXH,x
+  beq still
+  ldy #50
+  jmp FALLS_BY
+still: ldy #48         \ image_speed stays that of the run
+  lda CPIC,x
+  cmp #47
+  beq have
+  cmp #48
+  beq have
+  iny
+  rts
+n2: ldy #47
+  cmp #1
+  beq have
+  ldy #54
+  cmp #3
+  beq side
+  ldy #57
+  cmp #6
+  beq side
+  ldy #46
+  rts
+side: lda OFACE,x
+  beq have
+  iny
+  rts
+END-CODE
+CODE LADY_SAYS \ Y = her new pictures, CPIC,x the old ones. Keeps X, Y
+  lda #28
+  cpy #56
+  beq say
+  lda #21
+  cpy #54
+  beq say
+  cpy #55
+  beq say
+  cpy #48              \ thrown, or hit
+  bcc no
+  cpy #54
+  bcs no
+  lda CPIC,x
+  cmp #48
+  bcc yes
+  cmp #54
+  bcc no
+yes: lda #21
+say: sta OLDNOISE
+no: rts
+END-CODE
+CODE NEW_ONE \ X = slot of a creature that sleeps or begins in the next step. One that hung became a spider, bones a skeleton: a bomb with paste falls off
+  lda OTYPE,x
+  cmp #T_CAVEMAN       \ one may be killed in his sleep, by a blast out of sight
+  beq body
+  cmp #T_SHOPKEEPER
+  beq body
+  cmp #T_DAMSEL
+  bne stuck
+body: jmp COUNT_BODY
 no: rts
 stuck: lda H_ATTACHED_COUNT
   beq no
@@ -330,7 +562,16 @@ skeleton: ldy #24
   bcc side
   ldy #23
   bne have
-caveman: ldy #11
+caveman: jsr COUNT_BODY
+  jsr IN_HAND
+  bne loose
+  ldy #60
+  lda OHP,x
+  beq body
+  bpl have
+body: iny
+  bne have
+loose: ldy #11
   lda OXF,x
   cmp #2
   beq have
@@ -384,7 +625,27 @@ dead: ldy #25
   bne have
   iny
   bne have
-n3: ldy #6
+n3: cmp #T_SHOPKEEPER
+  bne n4
+  jsr COUNT_BODY
+  jsr KEEPER_LIST
+  jmp have
+n4: cmp #T_DAMSEL
+  bne n5
+  jsr COUNT_BODY
+  jsr LADY_LIST
+  tya
+  cmp CPIC,x
+  beq have
+  jsr LADY_SAYS
+  jmp have
+n5: ldy #62
+  cmp #T_BULLET
+  beq have
+  iny
+  cmp #T_WEBBALL
+  beq have
+  ldy #6
   cmp #T_HANG
   beq have
   ldy #8
@@ -400,26 +661,26 @@ have: tya
   bne first
   lda #17              \ the bat wakes
   sta OLDNOISE
-first: cpy #25         \ dead now, and not before
-  bcc alive
-  lda CPIC,x
-  and #$7F
-  cmp #25
-  bcs alive
-  lda #20
-  sta OLDNOISE
-  inc KILLS+4
-  bne alive
-  dec KILLS+4
-alive: tya
+first: tya
   sta CPIC,x
   lda #0
   sta CAT,x
   beq load
 same: dec CWAIT,x
+  lda CWAIT,x
+  and #$7F
   bne list
   inc CAT,x
   lda CAT,x
+  cmp #7
+  bne quiet
+  cpy #57
+  beq kiss
+  cpy #58
+  bne quiet
+kiss: lda #22
+  sta OLDNOISE
+quiet: lda CAT,x
   cmp C_LENGTH-1,y
   bcc load
   lda C_NEXT-1,y
@@ -433,7 +694,9 @@ load: clc
   tay
   lda C_FRAMES,y
   sta OFRAME,x
-  lda C_STEPS,y
+  lda CWAIT,x
+  and #$80
+  ora C_STEPS,y
   sta CWAIT,x
 list: ldy SHOWN
   cpy #$30
@@ -461,6 +724,8 @@ CODE NEW-ARROWS \ after TRAPS-STEP: a mark for the items' code, they fly from th
   cmp LOADED
   beq no
   sta LOADED
+  lda #2
+  sta IG_BLAST_BUDGET  \ the trap that fired has written over it: 003B is the items' and the creatures'
   stx XSAVE
   ldx #63
 l: lda OTYPE,x
@@ -519,43 +784,38 @@ say: lda OLDNOISE
   sty OLDNOISE
 no: rts
 END-CODE
-CODE BAG_OUT \ for the status bar and the count. IG_MONEY is that of this level
+CODE BAG_OUT \ for the status bar and the count. what has come in counts for the level
   lda IG_BOMBS
   sta BOMBS
   lda IG_ROPES
   sta ROPES
   lda IG_MONEY
-  cmp GAINED
+  cmp MONEY
   bne new
   lda IG_MONEY+1
-  cmp GAINED+1
+  cmp MONEY+1
   beq no               \ never 65536 at once
 new: sec
   lda IG_MONEY
-  sbc GAINED
+  sbc MONEY
   pha
   lda IG_MONEY+1
-  sbc GAINED+1
+  sbc MONEY+1
   tay
   lda IG_MONEY_HI
-  sbc GAINED+2
+  sbc MONEY+2
   sta GTMP
   clc
   pla
-  adc MONEY
-  sta MONEY
-  tya
-  adc MONEY+1
-  sta MONEY+1
-  lda GTMP
-  adc MONEY+2
-  sta MONEY+2
-  lda IG_MONEY
+  adc GAINED
   sta GAINED
-  lda IG_MONEY+1
+  tya
+  adc GAINED+1
   sta GAINED+1
-  lda IG_MONEY_HI
+  lda GTMP
+  adc GAINED+2
   sta GAINED+2
+  jmp PAID
 no: rts
 END-CODE
 CODE LEAVE-WITH \ through the exit: all money counts at once, and light things come along
@@ -575,6 +835,13 @@ CODE LEAVE-WITH \ through the exit: all money counts at once, and light things c
   sta IG_COLLECT_COUNTER
   sta CARRY
   jsr BAG_OUT
+  lda H_HP             \ a heart for each damsel
+  clc
+  adc MRESCUED
+  cmp #100
+  bcc few
+  lda #99
+few: sta H_HP
   ldy HELD
   lda HELD+1
   bmi no
@@ -584,17 +851,78 @@ CODE LEAVE-WITH \ through the exit: all money counts at once, and light things c
   lda #0
   sta OHOLDER,y
   lda OTYPE,y
-  cmp #IT_ROCK
-  beq light
-  cmp #IT_JAR
-  beq light
-  cmp #T_SKULL
-  beq light
-  cmp #T_ARROW
+  cmp #IT_BOMB
+  beq bomb
+  stx XSAVE
+  ldx #13
+l: cmp light-1,x
+  beq take
+  dex
+  bne l
+  ldx XSAVE
+no: rts
+take: ldx XSAVE
+  sta CARRY
+  bne away
+bomb: lda OTIMERL,y    \ one that does not burn goes back into his bag
+  ora OTIMERH,y
   bne no
-light: sta CARRY
-  lda #0
+  lda BOMBS
+  cmp #99
+  bcs away
+  inc BOMBS
+away: lda #0
   sta OTYPE,y
+  rts
+light: .byte IT_ROCK IT_JAR T_SKULL T_ARROW IT_MACHETE IT_MATTOCK IT_PISTOL IT_WEBCANNON IT_TELEPORTER IT_SHOTGUN IT_BOW IT_KEY IT_MATTOCKHEAD
+END-CODE
+CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP does it for one that walks
+  ldy HELD
+  lda HELD+1
+  bmi no
+  lda OTYPE,y
+  cmp #T_DAMSEL
+  bne no
+  lda OHP,y
+  beq no
+  bmi no
+  lda H_DEAD
+  bne no
+  stx XSAVE
+  lda #8
+  sta GPX
+  ldx #0
+  lda HEND
+  jsr EXIT_AXIS
+  bcc not
+  ldx #2
+  lda HEND+1
+  jsr EXIT_AXIS
+  bcc not
+  ldy HELD
+  lda MEXITX
+  sta OXL,y
+  lda MEXITX+1
+  sta OXH,y
+  lda MEXITX+2
+  sta OYL,y
+  lda MEXITX+3
+  sta OYH,y
+  lda #0
+  sta OVXL,y
+  sta OVXH,y
+  sta OVYL,y
+  sta OVYH,y
+  sta OHOLDER,y
+  lda #4
+  sta OXF,y
+  lda #16
+  sta OTIMERL,y
+  lda #$FF
+  sta HELD
+  sta HELD+1
+  inc MRESCUED
+not: ldx XSAVE
 no: rts
 END-CODE
 CODE SHOW-CREATURES \ from the first slot or from the last, in turn: where there are too many on a line, they flicker
