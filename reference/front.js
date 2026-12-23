@@ -274,4 +274,205 @@ function createTransition(options = {}) {
   }
   return Object.assign(r, { step, texts });
 }
-module.exports = { SCORES, FRESH, updateBests, prize, scoresMap, createScores, BETWEEN, LOOT, KILLS, createTransition, TITLE, DOORS, unlocked, titleMap, createTitle, PAD, STATE };
+// --- the ending: rEnd (oEnd, oPDummy, oBigTreasure, oLavaSpray, oEndPlat, oBurn), rEnd2 (oEnd2, the silhouettes, oVolcanoFlame), rEnd3 (oEnd3, oPDummy2) ---
+// Places are the original's, in 1/256 of a pixel; speeds too. Ours shows 256 of its 320 columns: 32 to the right of its left edge.
+const ENDING = { shift: 32, far: 456, chest: { x: 528, y: 144 }, plat: { x: 432, y: 192 }, sand: 192, walk: 50, bonus: 50000 };
+const px = v => Math.round(v / 256), P = n => n * 256;
+// options: money, kills, damsels, time (thousandths), roll. Scenes: temple, volcano, desert; the event is 'credits'
+function createEnding(options = {}) {
+  const o = { money: 0, kills: 0, damsels: 0, time: 0, roll: n => Math.floor(Math.random() * n), ...options };
+  const r = { scene: 'temple', money: o.money, sounds: [], music: null, event: null, poofs: [] };
+  let before = 0, alarm = {}, solids = [];
+  const cry = s => r.sounds.push(s), due = n => alarm[n] > 0 && --alarm[n] === 0;
+  const poof = (x, y, vx) => r.poofs.push({ x, y, vx, age: 0 });
+  const inside = (x, y) => solids.some(b => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+  const line = (x1, y1, x2, y2) => solids.some(b => x2 >= b.x && x1 < b.x + b.w && y2 >= b.y && y1 < b.y + b.h);
+  function treasure(t) { // oBigTreasure 3_0
+    t.x += t.vx; t.y += t.vy; if (t.vy < P(6)) t.vy += t.grav;
+    const X = px(t.x), Y = px(t.y), X2 = px(t.x + P(31));
+    if (t.vy < 0 && line(X, Y - 1, X2, Y - 1)) t.vy = Math.round(-t.vy * 0.8);
+    if (line(X - 1, Y, X - 1, Y + 31) || line(X + 32, Y, X + 32, Y + 31)) t.vx = Math.round(-t.vx * 0.5);
+    if (line(X, Y + 32, X2, Y + 32)) {
+      if (t.vy > P(5)) { poof(t.x + P(12), t.y + P(30), -102); poof(t.x + P(20), t.y + P(30), 102); cry('thump'); }
+      t.vy = t.vy > P(1) ? Math.round(-t.vy * 0.5) : 0;
+      t.vx = Math.abs(t.vx) < 25.6 ? 0 : Math.round(t.vx * 0.3);
+    }
+    if (line(X, Y + 31, X2, Y + 31) && Math.abs(t.vy) < 256) { t.y -= 256; t.vy = 0; }
+  }
+  const puffs = () => { for (const p of r.poofs) p.x += p.vx; };
+  const age = (list, rate, n) => { for (const p of list) p.age++; return list.filter(p => p.age * rate < n - 1e-9); };
+  const open = {
+    temple() {
+      Object.assign(r, { man: { x: P(40), y: P(184), sprite: 'run', image: 0 }, chest: false, treasure: null, plat: P(192), spray: null, burns: [], view: { x: ENDING.shift, y: 0 } });
+      let vy = 0, status = 2, timer = 0, shake = false, odd = false, plat = 0;
+      const box = { ...ENDING.plat, w: 80, h: 16 }; solids = [box, { x: 512, y: 192, w: 128, h: 16 }];
+      return keys => {
+        const m = r.man, s = r.spray;
+        if (due(0)) alarm[1] = 100;                                                     // oPDummy 2_0 to 2_4
+        if (due(1)) { r.chest = true; r.treasure = { x: P(528), y: P(144), vx: P(-3), vy: P(-4), grav: 154 }; cry('click'); alarm[2] = 20; }
+        if (due(2)) status = 3;
+        if (due(3)) { r.spray = { x: P(432), y: r.plat + P(30), vy: 0, acc: 0, status: 0, image: 0 }; shake = true; alarm[4] = 10; }
+        if (due(4)) r.spray.acc = -26;
+        if (due(5)) { r.scene = 'volcano'; }
+        m.y += vy;
+        if (status === 2 && m.sprite === 'run') { if (m.x >= P(456)) { m.sprite = 'stand'; alarm[0] = 20; } else m.x += P(2); }
+        else if (status === 3) { alarm[3] = 50; status = 4; }
+        else if (status === 4) r.burns.push({ x: 432 + o.roll(81), age: 0 });
+        r.plat += plat; box.y = px(r.plat);
+        if (++timer > ENDING.walk && keys) r.scene = 'desert';                          // oEnd 3_0
+        if (shake) { r.view.y = odd ? 1 + o.roll(8) : 0; odd = !odd; }
+        if (r.view.x < 320 + ENDING.shift) r.view.x++;
+        if (r.treasure) treasure(r.treasure);
+        const w = r.spray;
+        if (w) {                                                                        // oLavaSpray 3_0
+          w.y += w.vy; if (w.vy > P(-6)) w.vy += w.acc;
+          if (px(w.y) - 1 >= box.y && px(w.y - 256) < box.y + 16) { plat = vy = w.vy; r.treasure.vy = w.vy; r.treasure.grav = 0; }
+          if (w.y < P(-16) && !w.status) { w.vy = w.acc = 0; alarm[5] = 40; w.status = 1; }
+          if (!s) cry('flame');                                                         // and again whenever it has ended
+          w.image = (w.image + 1) % 3;
+        }
+        puffs(); m.image = (m.image + 1) % (m.sprite === 'run' ? 6 : 1);
+        r.burns = age(r.burns, 0.4, 9);
+      };
+    },
+    volcano() {
+      Object.assign(r, { man: null, treasure: null, flames: [] }); alarm[0] = 50; alarm[2] = 10;
+      const fly = s => { s.x += s.vx; s.y += s.vy; if (s.vx < 0) s.vx += 26; if (s.vy < P(6)) s.vy += 154; s.image = (s.image + 1) % 8; };
+      return keys => {
+        if (due(0)) { r.man = { x: P(240), y: P(132), vx: P(-6), vy: P(-8), image: 0 }; alarm[1] = 30; }
+        if (due(1)) r.treasure = { x: P(240), y: P(132), vx: P(-6), vy: P(-8), image: 0 };
+        if (due(2)) {
+          const f = { x: P(224 + o.roll(49)), y: P(144 + o.roll(9)), age: 0 };
+          f.vx = o.roll(1024) - o.roll(1024); f.vy = -256 - o.roll(512); f.grav = Math.round((1 + o.roll(6)) * 25.6);
+          r.flames.push(f); alarm[2] = 10 + o.roll(11);
+        }
+        if (keys) r.scene = 'desert';
+        if (r.man) fly(r.man);
+        if (r.treasure) { fly(r.treasure); if (r.treasure.y > P(240)) r.scene = 'desert'; }
+        for (const f of r.flames) { f.x += f.vx; f.y += f.vy; if (f.vy < P(6)) f.vy += f.grav; }
+        for (const f of r.flames) f.age++;
+        r.flames = r.flames.filter(f => f.y < P(240) && f.x < P(320) && f.x > P(-16));   // 7_0: outside the room
+      };
+    },
+    desert() {
+      Object.assign(r, { man: null, treasure: null, status: 0, count: 0, fade: 0, box: false, facing: -1 }); alarm.room = 50;
+      solids = [{ x: 0, y: ENDING.sand, w: 320, h: 48 }];
+      let state = 0, bonus = false, fading = false;
+      return keys => {
+        if (due(0)) { r.treasure = { x: P(160), y: P(-32), vx: 0, vy: 0, grav: 154 }; cry('tfall'); } // oPDummy2 2_0 to 2_2
+        if (due(1)) { r.man.sprite = 'stand'; r.man.image = 0; }
+        if (due('room')) { r.man = { x: P(144), y: P(-32), vy: 0, sprite: 'fall', image: 0 }; cry('pfall'); }
+        if (due('two')) { r.status = 2; alarm.three = 50; }                             // oEnd3 2_1 to 2_11; alarms go by number, so this one before the next
+        if (due(2)) { r.status = 1; alarm.two = 50; r.music = 'victory'; }
+        if (due('three')) r.status = 3;
+        if (due('five')) { r.status = 5; alarm.six = 10; }
+        if (due('six')) { r.status = 6; alarm.seven = 10; }
+        if (due('seven')) r.status = 7;
+        if (due('bonus')) { r.status = 4; cry('thump'); r.money += ENDING.bonus; r.count += ENDING.bonus; alarm.five = 50; }
+        if (r.treasure) treasure(r.treasure);
+        const m = r.man, sand = d => px(m.y) + d >= ENDING.sand;
+        if (m) {                                                                        // oPDummy2 3_0
+          m.y += m.vy;
+          if (state === 0) { m.vy = P(6); if (sand(9)) { m.vy = 0; state = 1; m.sprite = 'stun'; m.image = 0; poof(m.x - P(4), m.y + P(6), -102); poof(m.x + P(4), m.y + P(6), 102); cry('thud'); } }
+          else if (state === 1) { alarm[0] = 70; alarm[1] = 50; state = 2; }
+          else if (state === 2) { if (r.treasure && r.treasure.vy === 0) { m.vy = P(-4); state = 3; } }
+          else if (state === 3) {
+            m.sprite = 'jump'; if (m.vy < P(4)) m.vy += 154;
+            if (sand(6)) { m.vy = 0; state = 4; alarm[2] = 50; m.sprite = 'stand'; r.facing = 1; r.box = true; }
+          }
+          if (sand(6)) m.y -= P(2);
+          if (sand(7)) m.y -= P(1);
+          m.image = (m.image + 1) % (m.sprite === 'stun' ? 5 : 1);
+        }
+        if (keys) {                                                                     // oEnd3 3_0
+          if (r.status === 7) { if (r.count < r.money) r.count = r.money; else fading = true; }
+          else if (r.status === 8) r.event = 'credits';
+        }
+        if (r.status > 2) {
+          const left = r.money - r.count; r.count += left > 1000 ? 1000 : left > 100 ? 100 : left;
+          if (r.status === 3 && left === 0 && !bonus) { alarm.bonus = 50; bonus = true; }
+        }
+        if (fading) { if (r.fade < 11) r.fade++; else r.status = 8; }
+        puffs();
+      };
+    },
+  };
+  let run = open.temple();
+  function step(pad = 0) {
+    const keys = pad & ~before & (PAD.B | PAD.START), scene = r.scene; before = pad; r.sounds.length = 0; r.music = null;
+    if (r.event) return r;
+    run(keys); r.poofs = age(r.poofs, 0.4, 6);
+    if (r.scene !== scene) { alarm = {}; r.poofs = []; run = open[r.scene](); }
+    return r;
+  }
+  function texts() { // oEnd3 8_0, at the original's places: [x, y, text, yellow]
+    const out = [], say = (x, y, t, yellow = false) => out.push([x, y, t, yellow]), n = r.scene === 'desert' ? r.status : 0;
+    if (n > 0) say(64, 32, 'YOU MADE IT!', true);
+    if (n > 1) say(64, 64, 'FINAL SCORE:', true);
+    if (n > 2) say(64, 72, '$' + r.count);
+    if (n > 4) { say(64, 96, 'TIME: ', true); say(120, 96, clock(o.time)); }
+    if (n > 5) { say(64, 104, 'KILLS: ', true); say(120, 104, String(o.kills)); }
+    if (n > 6) { say(64, 112, 'SAVES: ', true); say(120, 112, String(o.damsels)); }
+    if (n === 8) say(24, 116, 'YOU SHALL BE REMEMBERED AS A HERO.');
+    return out;
+  }
+  return Object.assign(r, { step, texts });
+}
+
+// --- the credits: oCredits2 by day, with the caravan, and oCredits1 by night, when he climbed out of the title room ---
+const CREDITS = [
+  [[16, 16, 'SPELUNKY', 1]],
+  [[16, 16, 'A GAME BY', 1], [64, 32, 'DEREK YU']],
+  [[16, 16, 'PLATFORM ENGINE', 1], [16, 24, 'MARTIN PIECYK'], [16, 40, 'SOUND EFFECTS MADE USING', 1], [16, 48, "DR PETTER'S SFXR"], [16, 64, 'SCREEN SCALING CODE', 1], [16, 72, 'CHEVYRAY']],
+  [[16, 16, 'MUSIC BY', 1], [32, 32, 'GEORGE BUZINKAI'], [32, 48, 'JONATHAN PERRY']],
+  [[16, 16, 'BETA TESTING BY', 1], ...['ANNABELLE K.', 'BENZIDO', 'CHUTUP', 'CORPUS', 'GENERALVALTER', 'GUERT', 'GRAHAM GORING', 'HAOWAN', 'HIDEOUS', 'INANE'].map((n, i) => [16, 24 + 8 * i, n]),
+    ...['INCREPARE', 'KAO', 'MARK JOHNS', 'MELLY', 'PAUL ERES', 'SUPER JOE', 'TANTAN', 'TEAM QUIGGAN', 'TERRY', 'XION', 'ZAPHOS'].map((n, i) => [128, 24 + 8 * i, n])],
+  [[16, 16, 'THANKS FOR PLAYING!', 1], [32, 32, 'SEE YOU NEXT ADVENTURE!']],
+].map(p => p.map(([x, y, t, yellow]) => [x, y, t, !!yellow]));
+const STAY = 160, LONG = [140, 140, 140, 140, 240, 240];
+// A hundredth of a pixel a step is counted: x - part / 100
+function createCredits(options = {}) {
+  const o = { night: false, roll: n => Math.floor(Math.random() * n), most: { shrub: Infinity, palm: Infinity }, ...options }; // most: how many of a plant at a time, for the NES
+  const plant = (kind, x, y) => { if (r.plants.filter(p => p.kind === kind).length < o.most[kind]) r.plants.push({ kind, x, y }); };
+  const r = { night: o.night, camel: null, caravan: null, plants: [], ground: 0, hills: 0, page: 0, dark: 10, fadingIn: true, fadingOut: false, music: null, event: null };
+  const alarm = { camel: 0, column: 0, page: 0, clear: 0 }, due = n => alarm[n] > 0 && --alarm[n] === 0;
+  let next = 1, scrolling = false, moving = false, begun = false, before = 0;
+  const animal = (x, y, stop, n) => ({ x, y, stop, n, part: 0, status: 0, image: 0 });
+  function walk(a) {
+    if (a.status === 0) { if (--a.x <= a.stop) a.status = 1; } else if (a.status === 1) { if (++a.part === 100) { a.part = 0; a.x--; } } else a.x -= 2;
+    a.image = (a.image + 0.5) % a.n;
+    return a.x < -64 || a.x === -64 && a.part > 0;
+  }
+  function step(pad = 0) {
+    const keys = pad & PAD.B || pad & ~before & PAD.START; before = pad; r.music = null;
+    if (r.event) return r;
+    if (due('camel')) { r.camel = animal(320, 144, STAY, 6); if (!o.night) r.caravan = animal(384, 128, STAY + 64, 4); }
+    if (due('column') && scrolling) {
+      moving = true;
+      if (o.roll(8) === 0) plant('shrub', -16, 176); else if (o.roll(12) === 0) plant('palm', -32, 64);
+      alarm.column = 16;
+    }
+    if (due('page')) {
+      if (next < 7) { r.page = next; alarm.clear = LONG[next - 1]; alarm.page = LONG[next - 1] + 39; next++; }
+      else { scrolling = false; r.camel.status = 2; if (r.caravan) r.caravan.status = 2; }
+    }
+    if (due('clear')) r.page = 0;
+    const room = () => {                                                                // its step event
+      if (keys && r.camel) r.fadingOut = true;
+      if (r.camel && r.camel.x <= STAY && !begun) { alarm.column = 1; alarm.page = 20; begun = scrolling = true; }
+      if (r.fadingIn) { if (r.dark >= 0) r.dark--; else { r.fadingIn = false; alarm.camel = 20; } } // tenths; -1 because a tenth is not exact
+      else if (r.fadingOut) { if (r.dark < 10) r.dark++; else r.event = o.night ? 'title' : 'scores'; }
+    };
+    if (o.night) room(); else if (r.camel) r.hills++;                                   // a fiftieth of a pixel each
+    if (scrolling && moving) { r.ground++; for (const p of r.plants) p.x++; r.plants = r.plants.filter(p => p.x < 256); }
+    if (r.camel) {
+      const was = r.camel.status; if (walk(r.camel) && o.night) r.fadingOut = true;
+      if (!was && r.camel.status) r.music = 'credits';
+    }
+    if (!o.night) room();
+    if (r.caravan && walk(r.caravan)) r.fadingOut = true;
+    return r;
+  }
+  return Object.assign(r, { step, texts: () => r.page ? CREDITS[r.page - 1] : [] });
+}
+module.exports = { ENDING, createEnding, CREDITS, createCredits, SCORES, FRESH, updateBests, prize, scoresMap, createScores, BETWEEN, LOOT, KILLS, createTransition, TITLE, DOORS, unlocked, titleMap, createTitle, PAD, STATE };

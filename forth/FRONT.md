@@ -40,7 +40,7 @@ TUNNELS and GIVENS are kept in the battery, see below. Test: `node player/test/b
 
 `forth/forth/scores.fth` with `save.fth` and `totals.fth`, PRG bank 85 ($D5 at $5116), 5.9 of 8 KB. Its rules are `createScores` and `updateBests` in `reference/front.js`, checked against the GML of oHighscores, oButtonHighscore and scrUpdateHighscores. `room.fth` is what this room and the title share: the hero in a room that is no level. `lines.fth` is what it shares with the room between the levels: lines of text, changed one a picture.
 
-`SCORES ( n -- )` in game-base.fth, after CURTAIN except for 1: `0` the room, until he goes through its door; `1` at power-on, before the first new game: battery into RAM; `2` a lost game counts and is saved, before NEW-GAME wipes it; `3` a won one (for the ending, no one calls it yet).
+`SCORES ( n -- )` in game-base.fth, after CURTAIN except for 1: `0` the room, until he goes through its door; `1` at power-on, before the first new game: battery into RAM; `2` a lost game counts and is saved, before NEW-GAME wipes it; `3` a won one, after ENDING.
 
 | Place | What |
 |---|---|
@@ -56,3 +56,25 @@ A record: A5, 2, number (2), TUNNELS and GIVENS (4), BESTS (15), CRC-16/CCITT-FA
 The ROM says "battery" (`nes.js --battery`): NES 2.0 has 32 KB with a battery.
 
 Test: `node player/test/scores.js walk | random | picture | bests | battery | cold`, with a number for another course. `cold`, here and in title.js, starts with 40 different contents of RAM: nothing clears 6000-7FFF at power-on, and no level has been there yet.
+
+## Ending and credits (T4)
+
+`forth/forth/ending.fth`, PRG bank 86 ($D6 at $5116), full but for 50 bytes: the temple, the volcano, the desert with the count. `credits.fth`, bank 62 ($BE), 3.5 KB: by day with the caravan, by night with the moon. `ending-base.fth` is compiled into both. Their rules are `createEnding` and `createCredits` in `reference/front.js`, checked against the GML of oEnd, oEnd2, oEnd3, oPDummy, oPDummy2, oLavaSpray, oBigTreasure, oVolcanoFlame, oCredits1, oCredits2, oCamel and oCaravan.
+
+`ENDING ( -- )` in game-base.fth, after CURTAIN: until he goes on after YOU SHALL BE REMEMBERED AS A HERO. MONEY has grown by 50000; time, kills and saves of the last level are in the sums, and what they came from is 0. `CREDITS ( n -- )`: `0` by day, `1` by night. Order: ENDING, `3 SCORES` (so that the game is kept before the credits), `0 CREDITS`, then a new game and the room of the scores. `5 WISH !` does all of it: that is for Olmec's exit. The title room's event 6 leads to `1 CREDITS` and back.
+
+| Place | What |
+|---|---|
+| PRG 63 | pictures' tables, mapped at A000 while they are read; made by `forth/tools/ending-pack.js` |
+| PRG 60, 61 | songs: victory, credits |
+| PRG 96 | all 56 effects. EFFECT_BANK is $E0 during the ending and as before afterwards; it changes only when no effect plays |
+| CHR 181-187 | sprites (2 banks), letters with two grounds, the temple (2), large letters, fountain |
+| CHR 188 | must stay empty: the first tiles of the temple's top line come from it |
+| RAM 6000-65FF | all that moves, strips for the interrupt, the interrupt's hook at 6100: the blocks' RAM, which a new level fills again |
+| RAM 65A4 | EN_HER: the credits need to know whether a damsel was saved, after `3 SCORES` has emptied the sum |
+
+The temple is 640 wide; it is drawn into one name table as a ring, a column every 8 steps. The credits have both name tables side by side and two splits, polled with $5204: sky, hills, ground.
+
+Test: `node player/test/ending.js whole | keys | night | picture`, with a number for another course: every step, song and effect against the reference, two pictures for each step, still pictures against the art, letters, sprites. `whole` goes on to the title room.
+
+The page of `player/build.js` keeps the battery in the browser's localStorage, for each ROM its own (`player/page.js`; test: `player/test/page-battery.js`).

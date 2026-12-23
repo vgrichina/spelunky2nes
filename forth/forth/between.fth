@@ -204,55 +204,6 @@ fits: rts
 END-CODE
 
 \ --- what is counted ---
-CODE CLOCK \ the level's time in minutes and steps, and added to that of the whole game
-  lda LTIME
-  sta LMIN+2
-  lda LTIME+1
-  sta LMIN+3
-  ldy #0
-  sty LMIN
-  sty LMIN+1
-m: lda LMIN+2
-  sec
-  sbc #$D0             \ 2000 steps
-  pha
-  lda LMIN+3
-  sbc #7
-  bcc rest
-  sta LMIN+3
-  pla
-  sta LMIN+2
-  iny
-  bne m
-rest: pla
-  sty LMIN
-  clc
-  tya
-  adc GMIN
-  sta GMIN
-  bcc carry
-  inc GMIN+1
-carry: clc
-  lda LMIN+2
-  adc GMIN+2
-  sta GMIN+2
-  lda LMIN+3
-  adc GMIN+3
-  sta GMIN+3
-  lda GMIN+2
-  cmp #$D0
-  lda GMIN+3
-  sbc #7
-  bcc done
-  sta GMIN+3
-  lda GMIN+2
-  sbc #$D0
-  sta GMIN+2
-  inc GMIN
-  bne done
-  inc GMIN+1
-done: rts
-END-CODE
 CODE BT_CLEAR
   lda #0
   ldy #$42

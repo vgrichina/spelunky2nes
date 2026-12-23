@@ -1,5 +1,5 @@
 #!/bin/sh
-# The title room, the scores and the walk between the levels behind a finished forth/game.sh: GAME (build/levels/game) and OUT (build/title) -> OUT/title.nes
+# The title room, the scores, the walk between the levels and the ending behind a finished forth/game.sh: GAME (build/levels/game) and OUT (build/title) -> OUT/title.nes
 set -eu
 cd "$(dirname "$0")/.."
 GAME=${GAME:-build/levels/game}
@@ -9,17 +9,20 @@ F="$GAME/src/forth/forth"
 node forth/tools/title-pack.js link "$GAME" "$OUT"
 node forth/tools/between-pack.js "$GAME" "$OUT"
 node forth/tools/score-pack.js "$OUT"
+node forth/tools/ending-pack.js "$GAME" "$OUT"
 S=forth/forth
-for P in title between scores; do
+for P in title between scores ending credits; do
   case $P in
     title) set -- $S/screens.fth $S/room.fth $S/title.fth ;;
     between) set -- $S/screens.fth $S/game-text.fth $S/totals.fth $S/lines.fth $S/between.fth ;;
     scores) set -- $S/screens.fth $S/room.fth $S/game-text.fth $S/totals.fth $S/lines.fth $S/save.fth $S/scores.fth ;;
+    ending) set -- $S/screens.fth $S/game-text.fth $S/totals.fth $S/lines.fth $S/ending-base.fth $S/ending.fth ;;
+    credits) set -- $S/screens.fth $S/lines.fth $S/ending-base.fth $S/credits.fth ;;
   esac
   B=""; for X in "$F/lang.fth" "$OUT/title-link.fth" "$OUT/$P-data.fth" "$@"; do B="$B --bank $X"; done
   node forth/tools/cross.js --release $B "$GAME/src/forth/vm/6502.hex" "$GAME/vm.bin" "$OUT/$P.img" "$F/core.fth" "$F/lang.fth" "$OUT/title-link.fth" "$OUT/$P-data.fth" "$@"
 done
 node forth/tools/title-pack.js join "$GAME" "$OUT"
-rm "$OUT/title.bank" "$OUT/between.bank" "$OUT/scores.bank"
+rm "$OUT/title.bank" "$OUT/between.bank" "$OUT/scores.bank" "$OUT/ending.bank" "$OUT/credits.bank"
 cp "$GAME/game.sym" "$GAME/game.img" "$GAME/game.high" "$GAME/game.mlb" "$OUT/"
 node forth/tools/nes.js --prg 1024 --ram 32 --battery "$OUT/title.nes" "$GAME/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"

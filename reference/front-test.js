@@ -1,10 +1,10 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // reference/front.js beside the original's own text: oTitle, oFlare, oPDummy4 and oPDummy5 in area-oracle.js, oPlayer1 in gml-oracle.js.
-//   node reference/front-test.js [opening | doors | hero | bests | scores | climb | between]
+//   node reference/front-test.js [opening | doors | hero | bests | scores | climb | between | ending | credits]
 'use strict';
 const { createArea, objects } = require('./area-oracle'), { createGame } = require('./gml-oracle');
-const { TITLE, DOORS, unlocked, titleMap, createTitle, PAD, BETWEEN, LOOT, KILLS, createTransition, SCORES, FRESH, updateBests, scoresMap, createScores } = require('./front');
+const { TITLE, DOORS, unlocked, titleMap, createTitle, PAD, BETWEEN, LOOT, KILLS, createTransition, SCORES, FRESH, updateBests, scoresMap, createScores, createEnding, createCredits } = require('./front');
 const HERO = objects.oPlayer1.id;
 const only = process.argv[2]; let checks = 0, bad = 0;
 const check = (name, a, b) => { checks++; if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; if (bad < 12) console.log(`FAIL ${name}: original ${JSON.stringify(a)}, ours ${JSON.stringify(b)}`); } };
@@ -297,6 +297,108 @@ function between() { // oTransition, oPDummy, oDamselKiss and oTunnelMan as they
   }
   console.log(`between: 240 rooms, ${steps} steps; steps with`, met);
 }
-const parts = { opening, doors, hero: heroes, bests, scores, climb, between };
+// --- the ending and the credits: the original's rooms with all their things, random buttons, the same rolls on both sides ---
+const LAST = ['oEnd', 'oEnd2', 'oEnd3', 'oPDummy', 'oPDummy2', 'oBigTreasure', 'oLavaSpray', 'oEndPlat', 'oBurn', 'oPoof', 'oPlayerSil', 'oTreasureSil', 'oVolcanoFlame', 'oCamel', 'oCaravan', 'oCredits1', 'oCredits2',
+  'oDesertScroll', 'oDesertScroll2', 'oDesertTopScroll', 'oShrubScroll', 'oPalmTreeScroll', 'oBGEnd3', 'oIntroBG', 'oMoon'];
+function lastRoom(name, globals, roll) {
+  const room = require('./area-oracle').rooms?.[name] || JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '../build/orig/index.json'))).rooms.find(r => r.name === name);
+  const a = createArea({ room: name, live: LAST, width: room.w, height: room.h, globals: { isDamsel: 0, isTunnelMan: 0, shake: 0, kaliPunish: 0, damsels: 0, kills: 0, time: 0, money: 0, hasJetpack: 0, pickupItem: '', ...globals } });
+  const { R } = a, call = R.call, log = { rooms: [], sounds: [], music: [], texts: [], held: 0, pressed: 0, start: 0 }, g = R.glob;
+  let colour = 0;
+  R.call = (n, S, O, args) => {
+    if (n === 'playSound' || n === 'playMusic') { log[n === 'playMusic' ? 'music' : 'sounds'].push(Object.keys(g).find(k => g[k] === args[0])); return 0; }
+    if (n === 'room_goto') { log.rooms.push(args[0]); return 0; }
+    if (n === 'game_end') { log.rooms.push('rTitle'); return 0; }
+    if (n === 'instance_create' && (args[2] === objects.oPoof.id || args[2] === objects.oBurn.id)) return a.put(args[2] === objects.oPoof.id ? 'oPoof' : 'oBurn', args[0], args[1]).id;
+    if (n === 'rand') return args[0] + roll(args[1] - args[0] + 1);
+    if (n === 'random') return S.object === 'oVolcanoFlame' ? roll(args[0] * 256) / 256 : call(n, S, O, args);
+    if (n === 'draw_set_color') { colour = args[0]; return 0; } if (n === 'draw_text') { log.texts.push([args[0], args[1], String(args[2]), colour !== 0xffffff]); return 0; }
+    if (n === 'SS_IsSoundPlaying') return log.flame ? 1 : (log.flame = 1, 0);
+    if (n === 'keyboard_check_pressed') return 0; if (n === 'checkAttack') return log.held; if (n === 'checkAttackPressed') return log.pressed; if (n === 'checkStartPressed') return log.start;
+    if (['stopAllMusic', 'scrUpdateHighscores', 'scrClearGlobals', 'draw_set_font', 'draw_set_alpha', 'draw_rectangle'].includes(n)) return 0;
+    return call(n, S, O, args);
+  };
+  ['sndPFall', 'sndTFall', 'sndThud', 'sndThump', 'sndClick', 'sndFlame', 'musVictory', 'musCredits'].forEach((n, i) => { g[n] = 9000 + i; });
+  a.remove(a.hero); a.refresh(); R.list = R.list.filter(i => !i.gone); a.refresh();
+  R.top.gamepad = a.put('oGamepad', 0, 0, { frozen: true }, false).id; R.top.oScreen = a.put('oScreen', 0, 0, { frozen: true, canPause: 1 }, false).id;
+  for (const [x, y, n] of room.inst) if (['oBrick', 'oTemple', 'oLavaSolid', 'oDesert2'].includes(n)) a.cell(n, x, y); else if (LAST.includes(n)) a.put(n, x, y); else if (n === 'oBigChest') a.put(n, x, y, { frozen: true });
+  const step = a.step, names = Object.fromEntries(['rEnd2', 'rEnd3', 'rCredits2', 'rHighscores'].map(n => [n, n]));
+  a.step = () => { // and what the event `outside the room` does
+    for (const i of R.list) if (!i.rEnd2) Object.assign(i, names); step();
+    for (const i of a.every('oVolcanoFlame')) if (i.y >= 240 || i.x >= 320 || i.x <= -16) a.fire(i, '7_0'); a.refresh();
+  };
+  return { a, log, all: n => a.every(n).filter(i => !i.gone), g };
+}
+const said = l => l.map(s => 'snd' + ({ pfall: 'PFall', tfall: 'TFall' }[s] || s[0].toUpperCase() + s.slice(1))), q = v => Math.round(v * 256);
+function twoRolls(seed) { const a = mulberry(seed), b = mulberry(seed); let na = 0, nb = 0; return { theirs: n => { na++; return Math.floor(a() * n); }, ours: n => { nb++; return Math.floor(b() * n); }, even: () => na === nb }; }
+const mulberry = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function ending() {
+  const seen = {}, count = k => { seen[k] = (seen[k] || 0) + 1; }; let steps = 0;
+  for (let k = 0; k < 24; k++) {
+    const rnd = mulberry(900 + k), n0 = n => Math.floor(rnd() * n), two = twoRolls(k), g = { money: n0(4) * 4321 + n0(300) * (k % 3 ? 100 : 977), kills: n0(200), damsels: n0(9), time: n0(4000000) };
+    const t = createEnding({ ...g, roll: two.ours }); let o = lastRoom('rEnd', g, two.theirs), pad = 0, bad0 = bad;
+    for (let n = 1, here = 0; n <= 3000 && !t.event && bad === bad0; n++) {
+      const old = pad, scene = t.scene, what = `ending ${k} ${scene} ${here}`; steps++; here++; count(scene);
+      if (k > 3) pad = n0(k < 12 ? 300 : 60) ? 0 : n0(2) ? PAD.B : PAD.START; else pad = scene === 'desert' && t.status > 6 && n % 40 === 0 ? PAD.B : 0;
+      const p = pad & ~old; o.log.pressed = p & PAD.B ? 1 : 0; o.log.start = p & PAD.START ? 1 : 0;
+      o.log.sounds.length = o.log.music.length = o.log.texts.length = 0; o.a.step(); t.step(pad);
+      const one = n => o.all(n)[0], pic = i => [o.a.picture(i), Math.floor(i.image_index)];
+      check(what + ' sounds', o.log.sounds, said(t.sounds)); check(what + ' rolls', two.even(), true);
+      if (scene !== t.scene) { check(what + ' over', o.log.rooms, [{ volcano: 'rEnd2', desert: 'rEnd3' }[t.scene]]); g.money = t.money; o = lastRoom({ volcano: 'rEnd2', desert: 'rEnd3' }[t.scene], g, two.theirs); count('after ' + scene + (here > 480 ? ' to its end' : '')); here = 0; continue; }
+      const b = one('oBigTreasure'), m = t.man;
+      const poofs = o.all('oPoof').map(i => [q(i.x), q(i.y), Math.floor(i.image_index)]), ours = t.poofs.map(p => [p.x, p.y, Math.floor(p.age * 0.4 + 1e-9)]); check(what + ' poofs', poofs, ours);
+      if (scene === 'temple') {
+        const d = one('oPDummy'), w = one('oLavaSpray'), f = one('oEndPlat');
+        check(what + ' man', [q(d.x), q(d.y), ...pic(d)], [m.x, m.y, m.sprite === 'run' ? 'sRunLeft' : 'sStandLeft', m.sprite === 'run' ? m.image : Math.floor(d.image_index)]);
+        if (!b || b.y > -32) check(what + ' treasure', b ? [q(b.x), q(b.y), q(b.xVel), q(b.yVel)] : null, t.treasure && [t.treasure.x, t.treasure.y, t.treasure.vx, t.treasure.vy]);
+        check(what + ' platform', q(f.y), t.plat);
+        check(what + ' spray', w ? [q(w.y), q(w.yVel), Math.floor(w.image_index)] : null, t.spray && [t.spray.y, t.spray.vy, t.spray.image]);
+        check(what + ' burns', o.all('oBurn').map(i => [i.x, q(i.y), Math.floor(i.image_index)]), t.burns.map(i => [i.x, 224 * 256 - 26 * i.age, Math.floor(i.age * 0.4 + 1e-9)]));
+        const e = one('oEnd'); check(what + ' view', [e.view_xview, e.view_yview], [t.view.x - 32, t.view.y]);
+        check(what + ' chest', o.a.picture(one('oBigChest')), t.chest ? 'sBigChestOpen' : 'sBigChest');
+      } else if (scene === 'volcano') {
+        const s = one('oPlayerSil'), c = one('oTreasureSil'), at = i => i ? [q(i.x), q(i.y), q(i.xVel), q(i.yVel)] : null, our = i => i ? [i.x, i.y, i.vx, i.vy] : null;
+        check(what + ' he', at(s), our(m)); check(what + ' treasure', at(c), our(t.treasure)); if (s) check(what + ' his picture', s.image_index, m.image);
+        check(what + ' flames', o.all('oVolcanoFlame').map(i => [...at(i), Math.floor(i.image_index + 1e-6) % 5]), t.flames.map(i => [...our(i), Math.floor(i.age * 0.3 + 1e-6) % 5]));
+      } else {
+        const d = one('oPDummy2'), e = one('oEnd3');
+        check(what + ' man', d ? [q(d.x), q(d.y), o.a.picture(d), d.facing ? 1 : -1] : null, m && [m.x, m.y, { fall: 'sDieLFall', stun: 'sStunL', stand: 'sStandLeft', jump: 'sJumpLeft' }[m.sprite], t.facing]);
+        if (m && m.sprite === 'stun') check(what + ' stars', d.image_index, m.image);
+        check(what + ' treasure', b ? [q(b.x), q(b.y), q(b.yVel)] : null, t.treasure && [t.treasure.x, t.treasure.y, t.treasure.vy]);
+        check(what + ' numbers', [e.drawStatus, e.moneyCount, o.g.money, Math.max(0, Math.round(e.fadeLevel * 10))], [t.status, t.count, t.money, t.fade]);
+        check(what + ' music', o.log.music, t.music ? ['musVictory'] : []);
+        o.a.fire(e, '8_0'); check(what + ' texts', o.log.texts.map(([x, y, s, c]) => [x, y, s, c]), t.texts());
+        check(what + ' over', o.log.rooms, t.event ? ['rCredits2'] : []); if (t.status === 8) count('hero');
+      }
+    }
+    if (t.event) count('done');
+  }
+  console.log(`ending: 24 endings, ${steps} steps; steps with`, seen);
+}
+function credits() {
+  const seen = {}, count = k => { seen[k] = (seen[k] || 0) + 1; }; let steps = 0;
+  for (let k = 0; k < 12; k++) {
+    const night = k % 2 === 1, rnd = mulberry(500 + k), two = twoRolls(k + 40), o = lastRoom(night ? 'rCredits1' : 'rCredits2', { damsels: k % 3 }, two.theirs), t = createCredits({ night, roll: two.ours }), bad0 = bad; let pad = 0;
+    for (let n = 1; n <= 3000 && !t.event && bad === bad0; n++) {
+      const what = `credits ${k} step ${n}`, old = pad; steps++;
+      if (k > 3) pad = rnd() < [0.05, 0.002, 0.0005][k % 3] ? rnd() < 0.5 ? PAD.B : PAD.START : 0;
+      o.log.held = pad & PAD.B ? 1 : 0; o.log.pressed = 0; const start = pad & ~old & PAD.START; o.a.R.enter = start;
+      const call = o.a.R.call; if (n === 1) o.a.R.call = (f, S, O, a) => f === 'keyboard_check_pressed' ? (o.a.R.enter ? 1 : 0) : call(f, S, O, a);
+      o.log.music.length = o.log.texts.length = 0; o.a.step(); t.step(pad);
+      const one = n => o.all(n)[0], e = one(night ? 'oCredits1' : 'oCredits2'), c = one('oCamel'), v = one('oCaravan'), beast = i => i ? [near(i.x), i.image_index] : null, our = i => i && [near(i.x - i.part / 100), i.image];
+      check(what + ' camel', beast(c), our(t.camel)); check(what + ' caravan', beast(v), our(t.caravan));
+      check(what + ' plants', [...o.all('oShrubScroll'), ...o.all('oPalmTreeScroll')].filter(i => i.x < 256).map(i => [i.x, i.y]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), t.plants.map(i => [i.x, i.y]).sort((a, b) => a[0] - b[0] || a[1] - b[1]));
+      check(what + ' ground', one('oDesertTopScroll').x % 16, t.ground % 16);
+      if (!night) check(what + ' hills', near(one('oBGEnd3').x + 64), near(Math.max(0, t.hills - 1) / 50)); else check(what + ' hills', [one('oIntroBG').x, one('oMoon').x], [0, 208]);
+      check(what + ' dark', Math.round(Math.max(0, e.fadeLevel) * 10), Math.max(0, t.dark)); check(what + ' rolls', two.even(), true);
+      check(what + ' music', o.log.music, t.music ? ['musCredits'] : []);
+      o.a.fire(e, '8_0'); check(what + ' texts', o.log.texts, t.texts());
+      check(what + ' over', o.log.rooms, t.event ? [t.event === 'title' ? 'rTitle' : 'rHighscores'] : []);
+      count(night ? 'night' : 'day'); if (t.page) count('page ' + t.page); if (t.plants.length) count(t.plants.length + ' plants'); if (t.event) count('over');
+    }
+  }
+  console.log(`credits: 12, ${steps} steps; steps with`, seen);
+}
+const parts = { opening, doors, hero: heroes, bests, scores, climb, between, ending, credits };
 for (const p in parts) if (!only || only === p) parts[p]();
 console.log(`${checks} comparisons, ${bad} differences`); process.exitCode = bad ? 1 : 0;

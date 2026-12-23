@@ -75,8 +75,8 @@ has: sty LN_RECORD
   rts
 places: .byte $C0 $C9 $D2
 END-CODE
-CODE LN_ROW ( row -- ) \ this line of the picture into TL_ROW, and its place into LN_SENDS
-  lda 0,x
+CODE LN_AT \ A = line: its place into LN_SENDS, and that in the picture into PTR and DEST
+  pha
   lsr a
   lsr a
   lsr a
@@ -92,7 +92,7 @@ CODE LN_ROW ( row -- ) \ this line of the picture into TL_ROW, and its place int
   sta PTR+1
   adc #4
   sta DEST+1
-  lda 0,x
+  pla
   .rep 5
   asl a
   .end
@@ -100,8 +100,13 @@ CODE LN_ROW ( row -- ) \ this line of the picture into TL_ROW, and its place int
   sta LN_SENDS+$20
   sta PTR
   sta DEST
+  rts
+END-CODE
+CODE LN_ROW ( row -- ) \ this line of the picture into TL_ROW, and its place into LN_SENDS
+  lda 0,x
   inx
   inx
+  jsr LN_AT
   lda LN_RECORD
   jmp LN_GETS
 END-CODE

@@ -7,11 +7,35 @@ const COLOURS = createNes.PALETTE.map(c => 0xFF000000 | c >> 16 | c & 0xFF00 | (
 const FRAME = 1000 / 60.0988;                    // an NES frame in ms
 let nes = null, rom = null;
 
+// ---- its battery: the scores and tunnels (forth/forth/save.fth) stay in the browser, for each ROM its own. Without a store, or without
+// room in it, everything goes on as with an empty battery
+const RECORDS = [0x3F00, 0x3F99];                // both copies, in bank 1 of the PRG-RAM
+let slot = null, kept = '', seen = '';
+const battery = () => String.fromCharCode(...nes.prgRam.subarray(...RECORDS));
+function insert(data) {
+  slot = null;
+  if (!(data[6] & 2)) return;                    // the header says that there is none
+  let h = 0x811C9DC5; for (const b of data) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+  slot = 'battery ' + h.toString(16);
+  try {
+    const old = atob(localStorage.getItem(slot) || '');
+    if (old.length === RECORDS[1] - RECORDS[0]) for (let i = 0; i < old.length; i++) nes.prgRam[RECORDS[0] + i] = old.charCodeAt(i);
+  } catch (e) {}
+  kept = seen = battery();
+}
+function keep() {                                // each time a picture is shown: what has changed and then stays is kept
+  if (!slot) return;
+  const now = battery();
+  if (now !== kept && now === seen) { kept = now; try { localStorage.setItem(slot, btoa(now)); } catch (e) {} }
+  seen = now;
+}
+
 // ---- the cartridge
 function start(name, data) {
   $('warn').textContent = '';
   try {
     nes = createNes(data, { rate: audio ? audio.sampleRate : 48000, warn(text) { console.warn(text); $('warn').textContent = text; } });
+    insert(data);
     rom = { name, data };
     document.title = name.replace(/(-release)?\.nes$/, '') + ' (NES)';
     say(document.hidden ? 'Paused' : '');
@@ -113,6 +137,7 @@ function tick(now) {
     busy += ms; worst = Math.max(worst, ms); made++; owed -= FRAME; any = true;
   }
   if (any) {
+    keep();
     const s = nes.screen;
     for (let i = 0; i < s.length; i++) pixels[i] = COLOURS[s[i]];
     context.putImageData(image, 0, 0); shown++;

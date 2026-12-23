@@ -149,6 +149,10 @@ END-CODE
 7E64 CONSTANT SHORTCUT
 D5 CONSTANT SCORES_BANK \ 85, see scores.fth
 : SCORES ( n -- ) ['] TITLE_DOOR SCORES_BANK WITH-BANK ; \ 0 the room of the scores, 1 the battery into RAM, 2 a lost game counts, 3 a won one
+D6 CONSTANT ENDING_BANK \ 86, see ending.fth
+: ENDING ( -- ) ['] TITLE_DOOR ENDING_BANK WITH-BANK ; \ Olmec's exit, the volcano, the desert: MONEY and the sums of this game grow
+BE CONSTANT CREDITS_BANK \ 62, see credits.fth
+: CREDITS ( n -- ) ['] TITLE_DOOR CREDITS_BANK WITH-BANK ; \ 0 by day, 1 by night
 : SOUND-ON  SOUND_INIT MUSIC_INIT HOME ; \ SOUND_INIT maps the level bank
 
 \ --- interrupts ---

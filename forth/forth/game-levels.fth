@@ -362,14 +362,19 @@ END-CODE
 : WAIT-START ( -- ) \ or a wish of a test
   FF OLDPAD C!  BEGIN WAIT-TICK PRESSED 90 AND WISH @ OR UNTIL ;
 : TITLES ( start -- ) \ the title room, with the scores behind their door, until a game begins. From the scores he comes back through their door
-  BEGIN TITLE-ROOM DUP 2 = IF 0 SCORES THEN DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP
+  BEGIN TITLE-ROOM DUP 2 = IF 0 SCORES THEN DUP 6 = IF 1 CREDITS THEN DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP
   WISH @ 0= IF 2 WISH ! THEN ;
 : GAME-OVER
   START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 2 SCORES 3 PICTURE WAIT-START \ his score is kept before anything is shown
   WISH @ 0= IF CURTAIN NEW-GAME 0 SCORES 1 TITLES THEN ;
 
+: THE-END \ Olmec's exit. The game is kept before the credits run
+  START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP ENDING 3 SCORES 0 CREDITS
+  WISH @ 0= IF NEW-GAME 0 SCORES 1 TITLES THEN ;
+
 SHOW
 : FULFIL
+  WISH @ 5 = IF 0 WISH ! THE-END THEN
   WISH @ 4 = IF 0 WISH ! GAME-OVER THEN
   WISH @ 1 = 0= IF CAVE-SONG MUSIC_START THEN  WISH @ 0 WISH ! GRANT ;
 \ The first seed is what RAM holds at power-on, not set by anyone on purpose, with the number of frames until START

@@ -3,10 +3,10 @@
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // The banks of the screens around the levels, behind a finished build of the game (forth/game.sh), for forth/title.sh.
 //   title-pack.js link GAME OUT   OUT/title-link.fth: the game's words and places; OUT/title-data.fth, OUT/title-tiles.bin: pictures
-//   title-pack.js join GAME OUT   OUT/data.bin, OUT/chr.bin: the game's, with PRG banks 80 (between.fth), 81-86 (screens), 87 (title.fth) and CHR 152-191
+//   title-pack.js join GAME OUT   OUT/data.bin, OUT/chr.bin: the game's, with PRG banks 60, 61 (songs), 62 (credits.fth), 63 (pictures for it and the ending), 96 (all effects), 80 (between.fth), 81-84 (screens), 85 (scores.fth), 86 (ending.fth), 87 (title.fth) and CHR 152-191
 'use strict';
 const fs = require('fs'), path = require('path');
-const { image, blit, crop, source } = require('../../compiler/art-images'), between = require('./between-pack'), scores = require('./score-pack');
+const { image, blit, crop, source } = require('../../compiler/art-images'), between = require('./between-pack'), scores = require('./score-pack'), ending = require('./ending-pack');
 const K4 = 4096, K8 = 8192, ART = 'build/art/screens', ORIG = 'build/orig';
 const RECORDS = ['title', 'transition1', 'transition2', 'transition3', 'transition4', 'ending', 'ending2', 'ending3', 'scores', 'gameover', 'notice'];
 const FIRST = 81, CODE = 87, CHR = { extra: 177, sprites: 178, font: 191 };
@@ -101,7 +101,7 @@ function link(game, out) {
   console.log(`title room: ${tiles.length / 16} tiles for doors and hole, ${fire.length / 16} for flare and sparks`);
 }
 function join(game, out) {
-  const data = Buffer.alloc((CODE - 2) * K8), old = fs.readFileSync(path.join(game, 'data.bin'));
+  const data = Buffer.alloc((ending.EFFECTS - 2) * K8), old = fs.readFileSync(path.join(game, 'data.bin'));
   if (old.length > (30 - 3) * K8) throw Error('the game reaches bank 30');
   old.copy(data);
   const { entries } = list(), chr = Buffer.alloc(192 * K4), tiles = fs.readFileSync(path.join(game, 'chr.bin'));
@@ -118,9 +118,12 @@ function join(game, out) {
   fs.readFileSync(path.join(out, 'scores-block.bin')).copy(chr, CHR.sprites * K4 + 14 * 16);
   tiles.copy(chr, CHR.font * K4, 0, K4);                               // the letters of the status bar, for these screens
   fs.readFileSync(path.join(out, 'between-tiles.bin')).copy(chr, between.CHR * K4);
+  fs.readFileSync(path.join(out, 'ending-tiles.bin')).copy(chr, ending.CHR * K4);
+  fs.readFileSync(path.join(out, 'ending-data.bin')).copy(data, (ending.DATA - 3) * K8);
+  for (const [n, bank] of [...Object.entries(ending.SONGS), ['effects-later', ending.EFFECTS]]) fs.readFileSync(`build/sound/${n}.bin`).copy(data, (bank - 3) * K8);
   // a call that leaves the bank may go only to words named in title-link.fth or to the VM
   const known = new Set(fs.readFileSync(path.join(out, 'title-link.fth'), 'latin1').match(/jmp \$\w+/g).map(j => parseInt(j.slice(5), 16)));
-  for (const [name, bank, main] of [['title', CODE, 'TITLE-MAIN'], ['between', between.BANK, 'BETWEEN-MAIN'], ['scores', scores.BANK, 'SCORES-MAIN']]) {
+  for (const [name, bank, main] of [['title', CODE, 'TITLE-MAIN'], ['between', between.BANK, 'BETWEEN-MAIN'], ['scores', scores.BANK, 'SCORES-MAIN'], ['ending', ending.BANK, 'ENDING-MAIN'], ['credits', ending.CREDITS_BANK, 'CREDITS-MAIN']]) {
     const code = fs.readFileSync(path.join(out, name + '.bank')), sym = fs.readFileSync(path.join(out, name + '.sym'), 'latin1').split('\n');
     if (code.length > K8 - 3) throw Error(`bank ${bank} is too full`);
     code.copy(data, (bank - 3) * K8);
