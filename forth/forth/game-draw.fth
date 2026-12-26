@@ -831,41 +831,9 @@ CODE PUT_PLACE \ A = frame; SPRX, SPRY = its SPRX in the level. Carry set when O
   pla
   jmp DRAW_FRAME
 END-CODE
-CODE PUT_EFFECTS \ the boulder, then poofs, hearts, yells of game-rare.fth. Carry set when OAM is full
-  lda LIGHT_HIDES
-  bmi small
-  lda BL_ON
-  bne boulder
-small: lda EFF_T
-  ora EFF_T+1
-  ora EFF_T+2
-  ora EFF_T+3
-  bne some
-  clc
-  rts
-\ SPRX+2 is SPRY
-boulder: jsr SECOND_FRAMES
-  ldx #3
-b: lda BL_STATE,x
-  sta SPRX,x
-  dex
-  bpl b
-  lda BL_STATE+5       \ rolling to the left it turns the other way
-  asl a
-  lda BOULDERAT+1
-  bcc right
-  eor #3
-right: clc
-  adc #F_BOULDER
-  jsr at
-  bcs out
-  lda HEADS_F
-  beq some
-  lda #F_HOLE          \ the idol's head has become it
-  sta HEADS_F
-some: jsr SECOND_FRAMES
-  lda #0
+CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells of game-rare.fth; 4: rubble. Carry set when OAM is full
   sta GI
+  jsr SECOND_FRAMES
 one: ldx GI
   ldy EFF_T,x
   beq next
@@ -880,6 +848,8 @@ one: ldx GI
   sta SPRX+2
   lda EFF_YH,x
   sta SPRX+3
+  cpy #6
+  bcs piece
   lda EFF_A,x
   cpy #4
   beq heart
@@ -904,6 +874,10 @@ heart: jsr up
   clc
   adc #F_HEART
   bne put
+piece: tya             \ of a wall
+  clc
+  adc #F_RUBBLE-6
+  bne put
 yell: ldy #0
 ten: cmp #10
   bcc tens
@@ -917,7 +891,7 @@ put: jsr at
   bcs out
 next: inc GI
   lda GI
-  cmp #4
+  and #3
   bne one
   clc
 out: rts
@@ -947,6 +921,42 @@ at: pha
   pla
   jmp PUT_PLACE
 poofs: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 5
+END-CODE
+CODE PUT_EFFECTS \ the boulder, then small pictures. Carry set when OAM is full
+  lda LIGHT_HIDES
+  bmi small
+  lda BL_ON
+  bne boulder
+small: lda EFF_ANY
+  beq nothing
+  bpl some
+nothing: clc
+  rts
+\ SPRX+2 is SPRY
+boulder: jsr SECOND_FRAMES
+  ldx #3
+b: lda BL_STATE,x
+  sta SPRX,x
+  dex
+  bpl b
+  lda BL_STATE+5       \ rolling to the left it turns the other way
+  asl a
+  lda BOULDERAT+1
+  bcc right
+  eor #3
+right: clc
+  adc #F_BOULDER
+  ldy #0
+  sty FACING
+  jsr PUT_PLACE
+  bcs full
+  lda HEADS_F
+  beq some
+  lda #F_HOLE          \ the idol's head has become it
+  sta HEADS_F
+some: lda #0
+  jmp EFFECTS_FROM
+full: rts
 END-CODE
 CODE PUT_DOLLAR \ X = slot: over what has a price. Carry set when OAM is full
   lda OTYPE,x
@@ -1289,6 +1299,15 @@ drawn: inc GI
 end: jsr PUT_LAST
   bcs full
   jsr DRAW_TUNNEL_HEAD
+  lda EFF_SEEN         \ rubble gives way to all else: a line shows only eight
+  lsr a
+  bcc last
+  lda EFF_ANY
+  beq last
+  lda #4
+  jsr EFFECTS_FROM
+  bcs full
+last:
   ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
   and #$1F

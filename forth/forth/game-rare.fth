@@ -1,6 +1,6 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ game-rare.fth: what is seldom seen: pictures of the giant spider and the ghost, poofs, hearts, yells, the boulder's turning. In bank 28, behind the
+\ game-rare.fth: what is seldom seen: pictures of the giant spider and the ghost, poofs, hearts, yells, rubble, the boulder's turning. In bank 28, behind the
 \ weapons. Its doors are RARE_LIST, RARE_SHOW, RARE_STEP and IDOL_OUT; game-draw.fth draws what these keep at HEADS_F ff.
 HEX
 CODE RARE_LIST \ X = slot of a giant spider or a ghost: Y = the picture list, by objects/oGiantSpider.gml and oGhost.gml. X stays
@@ -115,6 +115,8 @@ f: lda EFF_T,y
 no: rts
 free: lda GTMP
   sta EFF_T,y
+  lda #1
+  sta EFF_ANY
   lda #0
   sta EFF_A,y
   lda OXL,x
@@ -135,9 +137,30 @@ free: lda GTMP
 END-CODE
 CODE RARE_STEP \ once a step, before the hero moves; not in a pause
   stx XSAVE
+  ldy #0
+  lda EFF_ANY
+  bne some
+  sty EFF_SEEN
+  jmp dollar
+some: sty EFF_ANY
+  lda LATE             \ does rubble fit in? It takes 2 or 3 pieces of SPARE: 5 must be left for new one, 1 while it is drawn
+  cmp LASTLATE
+  bne fits
+  lda EFF_SEEN
+  lsr a
+  lda SPARE
+  bcs one
+  cmp #5
+  bcc fits
+one: cmp #1
+  bcc fits
+  iny
+fits: sty EFF_SEEN
   ldx #3
 e: ldy EFF_T,x
   beq n
+  lda #1
+  sta EFF_ANY
   inc EFF_A,x
   lda EFF_A,x
   cmp life-1,y
@@ -146,7 +169,87 @@ e: ldy EFF_T,x
   sta EFF_T,x
 n: dex
   bpl e
-  inc DOLLARTIME       \ cimg of objects/oItem.gml
+  lda EFF_SEEN
+  bne fall
+  lda EFF_T+4          \ it waits, out of sight, for 15 steps at most
+  ora EFF_T+5
+  ora EFF_T+6
+  ora EFF_T+7
+  beq dollar
+  inc EFF_WAIT
+  lda EFF_WAIT
+  cmp #16
+  bcs lost
+  lda EFF_ANY
+  bne dollar
+  lda #$80
+  sta EFF_ANY
+  bne dollar
+lost: lda #0
+  sta EFF_WAIT
+  ldx #3
+lose: sta EFF_T+4,x
+  dex
+  bpl lose
+  bmi dollar
+fall: lda #0
+  sta EFF_WAIT
+  ldx #7           \ rubble falls faster and faster until it is in a wall: objects/oRubblePiece.gml
+r: lda EFF_T,x
+  beq rn
+  ldy EFF_A,x
+  inc EFF_A,x
+  lda EFF_YL,x
+  sta GTMP
+  clc
+  adc falls,y
+  sta EFF_YL,x
+  bcc fell
+  inc EFF_YH,x
+fell: cpy #21
+  bcs gone
+  eor GTMP             \ only in a new row, and at first, it looks for a wall
+  and #$F0
+  bne look
+  tya
+  bne stays
+look: lda EFF_YH,x
+  sta GTMP
+  lda EFF_YL,x
+  .rep 4
+  lsr GTMP
+  ror a
+  .end
+  tay
+  lda EFF_XH,x
+  sta GTMP
+  lda EFF_XL,x         \ kept 8 too far to the right
+  sec
+  sbc #8
+  bcs col
+  dec GTMP
+col:
+  .rep 4
+  lsr GTMP
+  ror a
+  .end
+  jsr CELL_PTR
+  bcc gone
+  ldy #0
+  lda (PTR),y
+  tay
+  lda IG_KIND_FLAGS,y
+  lsr a
+  bcc stays
+gone: lda #0
+  sta EFF_T,x
+  beq rn
+stays: lda #1
+  sta EFF_ANY
+rn: dex
+  cpx #3
+  bne r
+dollar: inc DOLLARTIME       \ cimg of objects/oItem.gml
   lda DOLLARTIME
   cmp #10
   bcc d
@@ -204,6 +307,7 @@ ghost: lda LTIME       \ two and a half minutes in a level: objects/oGame.gml
 out: ldx XSAVE
   rts
 life: .byte 15 15 15 30 40
+falls: .byte 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 10 10 11 11 12 13
 END-CODE
 CODE KEY_FITS \ does the key in his hands touch a locked chest? Then KEY-WORK of game-open.fth
   stx XSAVE

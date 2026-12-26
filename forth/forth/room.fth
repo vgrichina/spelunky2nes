@@ -43,10 +43,11 @@ CODE TL_STILL \ nothing of a level is left: no speech, no bombs, nothing in his 
   sta IG_ATTACK+1
   sta HEADS_F
   sta HEADS_F+1
-  sta EFF_T
-  sta EFF_T+1
-  sta EFF_T+2
-  sta EFF_T+3
+  sta EFF_ANY
+  sta EFF_WAIT
+  .rep 8
+  sta EFF_T+I
+  .end
   sta BL_ON
   lda #24
   sta CAMY

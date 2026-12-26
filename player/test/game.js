@@ -281,6 +281,13 @@ const people = { // which list, by objects/oShopkeeper.gml and oDamsel.gml
 let rare = null;
 const POOF = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5], LASTS = { poof: 15, heart: 30, yell: 40 };
 const effect = (kind, x, y, way = 0) => { const i = [3, 2, 1, 0].find(i => !rare.effects[i]); if (i !== undefined) rare.effects[i] = { kind, x, y, way, age: 0 }; result.scenes['a ' + kind] = (result.scenes['a ' + kind] ?? 0) + 1; };
+// rubble, in the four places behind them: out of a cell that breaks one big piece and two small ones, compiler/rubble.js. Each falls until it is in a wall.
+const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), leaves = rubbleOf.kinds(KIND);
+const rubble = (c, r, kind) => {
+  let piece = leaves[kind] === 255 ? rubbleOf.wall[rare.area] : leaves[kind];
+  for (let i = 7, n = 3; piece && n && i > 3; i--) if (!rare.effects[i]) { rare.effects[i] = { kind: piece, x: c * 16 + DX[i - 4], y: r * 16 + DY[i - 4], age: 0 }; piece |= 1; n--; result.scenes['a piece of rubble'] = (result.scenes['a piece of rubble'] ?? 0) + 1; }
+};
+const falls = (w, e) => { const was = e.y, age = e.age++; e.y += FALLS[age]; return age < FALLS.length - 1 && !((!age || was >> 4 !== e.y >> 4) && (e.x >> 4 >= w.cols || e.y >> 4 >= w.rows || w.map.flags(e.x >> 4, e.y >> 4) & 1)); };
 function pictures(o, first) { // which list, how long each: as creature-states.json says, a picture for each step
   if (o.type === 'sight') return null;
   const still = first || !o.vx, a = o.anim ??= { list: 0, at: 0, wait: 0 }, right = o.facing > 0 && !first, was = a.list;
@@ -376,6 +383,7 @@ function game(g, seed, level, progress = {}) {
       const rock = head('boulder');
       if (rock && (!s.lit || s.lit(rock.x >> 3, rock.y >> 3))) yield one('sBoulderRotateR', rock.vx < 0 ? 3 - (rare.roll >> 8) : rare.roll >> 8, rock.x, rock.y);
       for (const e of rare.effects) if (e) {
+        if (e.kind >= 0) continue;                                          // rubble, last of all
         if (e.kind === 'poof') yield one('sPoof', POOF[e.age], e.x + e.way * POOF[e.age], e.y);
         else if (e.kind === 'heart') yield one('sSmoochHeart', e.age & 1, e.x, e.y - e.age);
         else yield one('sYellHelp', 0, e.x, e.y - Math.floor(e.age / 10));
@@ -396,6 +404,7 @@ function game(g, seed, level, progress = {}) {
       }
       if (frame.head && s.headShown?.())
         yield { ...frame.head, flip: h.facing > 0, x: h.x, y: h.y };
+      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0) yield one(RUBBLE[e.kind - 6], 0, e.x, e.y);
     }
     painted = [...offered()];
   };
@@ -413,9 +422,17 @@ function game(g, seed, level, progress = {}) {
     const p = sprites[o.type === 'chest' && o.open ? 'sChestOpen' : o.type === 'dice' ? o.shows ? 'sDiceRoll' : 'sDice' + o.die : sides && o.left ? other : plain], bent = w.bowStrength / 256;
     const at = o.type === 'dice' ? Math.max(0, (o.shows ?? 0) - 1) : o.type === 'flareCrate' ? Math.floor(o.shows / 5) : o.type === 'teleporter' || LAMP_ITEMS.includes(o.type) ? o.shows : o.type === 'flare' ? Math.floor(o.shows * .3 + 1e-9) & 1 : o.type === 'bow' && o === w.held ? bent >= 10 ? 3 : bent > 6 ? 2 : bent > 2 ? 1 : 0 : 0;
     return { page: p.page, frame: p.frames[at], flip: flip && o.type === 'arrow', x: o.x, y: o.y }; };
-  rare = { effects: [null, null, null, null], dollar: 0, roll: 0 };
+  rare = { area: level - 1 >> 2, effects: Array(8).fill(null), wait: 0, dollar: 0, roll: 0 };
   const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator(g.state);
   let frame = choose(w, 0);
+  s.crumble = seen => { // the console says whether it has the time for rubble, bit 0. If not, it waits; 15 steps at most
+    const live = () => rare.effects.slice(4).some(e => e), scene = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };
+    rare.seen = seen; if (!rare.ran) return; rare.ran = false;             // not in a pause
+    if (seen & 1) { rare.wait = 0; rare.effects = rare.effects.map(e => !(e?.kind >= 0) || falls(w, e) ? e : null); scene('steps with rubble'); }
+    else if (live()) { scene('steps in which rubble waits'); if (++rare.wait > 15) { rare.effects.fill(null, 4); rare.wait = 0; scene('rubble that had no time'); } }
+    for (const b of rare.broke ?? []) rubble(...b);
+    rare.broke = [];
+  };
   s.step = pad => {
     const { hero: h } = w, x = h.x, y = h.y, alive = !w.exited && !h.dead, safe = h.invincible, hearts = h.hp;
     const pan = () => { s.x += clamp(w.displayX - s.x, -s.speed, s.speed); s.y += clamp(w.displayY - s.y, -s.speed, s.speed); };
@@ -423,14 +440,14 @@ function game(g, seed, level, progress = {}) {
     s.moved = false; rare = s.rare;
     const boxes = items().filter(o => ['crate', 'flareCrate', 'lockedChest'].includes(o.type)), stopped = w.paused !== !!(pad & 16 && !(s.padWas & 16)); s.padWas = pad;
     if (!stopped) {
-      rare.effects = rare.effects.map(e => e && ++e.age < LASTS[e.kind] ? e : null); rare.dollar = (rare.dollar + 1) % 10;
+      rare.ran = true; rare.effects = rare.effects.map(e => e && (e.kind >= 0 || ++e.age < LASTS[e.kind]) ? e : null); rare.dollar = (rare.dollar + 1) % 10;
       const rock = w.objects.find(o => o.type === 'boulder'); if (rock) rare.roll = rare.roll + (Math.abs(rock.vx) * 51 >> 8) & 1023;
     }
     if (w.exited) s.leaving++; else {
       s.wake();
       const place = o => isMob(o) ? 1e9 : o.type === "arrowTrap" ? -1 : o.turn ?? 1e8;                      // things in the order in which the console got to know them, then the creatures
       if (!stopped && alive && level > 1 && level !== 16 && s.time >= 4500 && !w.ghostExists) { w.spawn('ghost', h.x > COLS * 8 ? w.viewX + 328 : w.viewX - 32, w.viewY + 120, { active: true }); w.ghostExists = true; }   // as spawnGhost() of world.js, whose own clock the test does not put on
-      w.objects.sort((a, b) => place(a) - place(b)); const had = w.held, jars = items().filter(o => o.type === 'jar').length; const bombs = w.bombs, ropes = w.ropes; w.step(pad); s.bombs += w.bombs < bombs; result.runBombs += w.bombs < bombs && pad & 4 && Math.abs(w.hero.vx) >= 1024; s.ropes += w.ropes < ropes; joinRopes(); result.picked += !had && !!w.held; result.jars += Math.max(0, jars - items().filter(o => o.type === 'jar').length);
+      w.objects.sort((a, b) => place(a) - place(b)); const had = w.held, jars = items().filter(o => o.type === 'jar').length; const bombs = w.bombs, ropes = w.ropes; w.broke = rare.broke = []; w.step(pad); s.bombs += w.bombs < bombs; result.runBombs += w.bombs < bombs && pad & 4 && Math.abs(w.hero.vx) >= 1024; s.ropes += w.ropes < ropes; joinRopes(); result.picked += !had && !!w.held; result.jars += Math.max(0, jars - items().filter(o => o.type === 'jar').length);
       for (const o of boxes) if (o.dead) {
         // The chest can move before the key reaches it. Its final position
         // is the origin of both poofs, as in oLockedChest.gml.
@@ -810,7 +827,7 @@ function follow(s, seed, level, g, progress) {
     if (s.relit) { s.blackSeen = false; const way = nes.ram[0x5FE] ? 'black for, dark' : 'black for, dead'; result.scenes[way] = Math.max(result.scenes[way] ?? 0, Math.round((nes.cycles - s.relit) / 29780.5)); s.relit = false; if (shown) shown = { ...shown, lit: s.light() }; }
     if (!shown) { result.skipped++; return; }
     const picture = drawPicture(shown);
-    same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; small pictures ${[0, 1, 2, 3].map(i => ['EFF_T', 'EFF_A', 'EFF_XL', 'EFF_XH', 'EFF_YL', 'EFF_YH'].map(n => s.byte(n, i)))}, reference ${JSON.stringify(play.rare.effects)}; things ${thingsNow()}; wanted ${JSON.stringify(shown.sprites)}`, picture);
+    same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; small pictures ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => ['EFF_T', 'EFF_A', 'EFF_XL', 'EFF_XH', 'EFF_YL', 'EFF_YH'].map(n => s.byte(n, i)))}, reference ${JSON.stringify(play.rare.effects)}; things ${thingsNow()}; wanted ${JSON.stringify(shown.sprites)}`, picture);
     s.film?.picture(shown.step, picture);
     result.moving += shown.x !== seen.x || shown.y !== seen.y; result.blocks += shown.sprites.length > 1; seen = shown;
   };
@@ -837,6 +854,7 @@ function follow(s, seed, level, g, progress) {
     drew = false;
     // SAY_CHANGES prepares the HUD before DRAW-SPRITES seals this OAM list.
     play.hudHeart = level <= 4 && !s.byte('TALKPOS');
+    play.crumble(s.byte('EFF_SEEN'));
     play.paint();
     next = { ...play.picture(), paused: play.shownPause === null ? null : !!play.shownPause, step: steps };
   };

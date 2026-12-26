@@ -23,7 +23,7 @@ function pages(mines, own, old, first) {
   // hers first and in one order, so that her tiles lie the same for whoever asks
   for (const [key, [name]] of names) if (/^sDamsel/.test(name) && !own.sprites[name]) moved.set(key, damsel(take(mines, ...key.split(':').map(Number))));
   const one = key => {
-    const [name, i] = names.get(key) ?? (() => { throw Error('olmec-pages: no name for ' + key); })(), s = own.sprites[name];
+    const [name, i] = (G.ONLY_ICE[key] ? [G.ONLY_ICE[key], 0] : names.get(key)) ?? (() => { throw Error('olmec-pages: no name for ' + key); })(), s = own.sprites[name];
     if (s) return take(own, s.page, s.frames[i]);
     if (/^sDamsel/.test(name)) return moved.get(key);
     if (!NEVER.test(name)) throw Error('olmec-pages: not in his art: ' + name);

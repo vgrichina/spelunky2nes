@@ -298,6 +298,7 @@ function createWorld(level=1,seed=1,options={}){
                 queueLoot(o.type+'Item',o.x+8,o.y+12);remove(o);
             }
         }
+        world.broke?.push([c,r,kind[i]]);   // who draws the rubble wants to know
         setKind(c,r,KIND.empty);
         const gold=goldCells[i];goldCells[i]=0;
         if(gold){

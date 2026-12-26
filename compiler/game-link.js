@@ -158,9 +158,76 @@ hook('item-altar.fth', [': KA-PUNISHES \\ oSacAltarLeft.gml:19-77. The second ti
   ['HEX\nCODE ALTAR_STEP ', ': GHOST-COMES KA-GHOST? 0= IF KA-GHOST THEN ;\nHEX\nCODE ALTAR_STEP '],
   ['shop: lda IG_SHOP\n  bmi none\n', 'shop: ldy IG_HELD\n  bmi goods\n  lda OTYPE,y\n  cmp #IT_KEY\n  bne goods\n  lda #$9C             \\ KEY_FITS\n  ldy #$E7\n  jsr IG_FAR\n  lda IG_REMOVED\n  beq goods\n  dex\n  dex\n  lda #0\n  sta 1,x\n  lda #11\n  sta 0,x\n  jsr KA_BANK19\ngoods: lda IG_SHOP\n  bmi none\n']);
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
-hook('item-step.fth', [': IG-BREAK-CELL ', `: LAMP-FALLS \\ objects/oSolid.gml:35-43
+const { rubbleOf } = require('./rubble'), rows = a => Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + a.slice(16 * i, 16 * i + 16).join(' ')).join('\n');
+hook('item-step.fth', [': IG-BREAK-CELL ', `CODE RUBBLE \\ out of the cell that breaks, one big piece and two small ones, as many as find a place: objects/oBrick.gml 1_0. game-rare.fth lets them fall
+  ldy IG_SCAN_KIND
+  lda of,y
+  beq none
+  bpl have
+  ldy AREA_NUMBER      \\ the area's own wall
+  lda wall,y
+have: sta IG_R
+  stx IG_TMP
+  lda #3
+  sta IG_R+1
+  ldx #7
+find: lda EFF_T,x
+  beq free
+next: dex
+  cpx #3
+  bne find
+done: ldx IG_TMP
+none: rts
+free: sta EFF_A,x
+  lda EFF_ANY
+  bne known
+  lda #$80             \\ drawn from the first step on that has the time
+  sta EFF_ANY
+known: lda EFF_SEEN
+  ora #$80
+  sta EFF_SEEN
+  lda IG_R
+  sta EFF_T,x
+  ora #1
+  sta IG_R
+  lda IG_COL
+  jsr times
+  clc
+  adc dx-4,x
+  sta EFF_XL,x
+  tya
+  adc #0
+  sta EFF_XH,x
+  lda IG_ROW
+  jsr times
+  clc
+  adc dy-4,x
+  sta EFF_YL,x
+  tya
+  adc #0
+  sta EFF_YH,x
+  dec IG_R+1
+  bne next
+  beq done
+times: pha
+  .rep 4
+  lsr a
+  .end
+  tay
+  pla
+  .rep 4
+  asl a
+  .end
+  rts
+dx: .byte 19 12 21 11 \\ 8 too many, as the other small pictures
+dy: .byte 6 10 3 8
+wall: .byte ${rubbleOf.wall.join(' ')}
+of:
+${rows(rubbleOf.kinds(KIND))}
+END-CODE
+: LAMP-FALLS \\ objects/oSolid.gml:35-43
   LAMP? DUP IF IG_COL C@ IG-CENTRE IG_ROW C@ 1+ IG-CENTRE 4 + 0 0 IG-LOOT-NEW  IG_COL C@ IG_ROW C@ 1+ IG-CHANGE THEN DROP ;
-: IG-BREAK-CELL `], ['IG-BREAK-TRAP IG-GOLD-BRICK THEN', 'IG-BREAK-TRAP LAMP-FALLS IG-GOLD-BRICK THEN'],
+: IG-BREAK-CELL `], ['SHOP-WALL IG-BREAK-TRAP IG-GOLD-BRICK THEN', 'RUBBLE SHOP-WALL IG-BREAK-TRAP LAMP-FALLS IG-GOLD-BRICK THEN'],
   ['  sta IG_ORDER-1,y\n  dec IG_END\n', '  sta IG_ORDER-1,y\n  lda #157              \\ BLAST_WAKE\n  ldy #$E1\n  jsr IG_FAR\n  dec IG_END\n'],
   ['    MOBS-BLAST-BOX BL_ON C@ IF', '    MOBS-BLAST-BOX IG_END @ IG_ADOPT IG_END ! BL_ON C@ IF'],   // what a dead shopkeeper leaves is listed before the next bomb goes off
   ['reset: jsr IG_BLAST_BORN\n  lda #IT_EXPLOSION\n', 'reset: jsr IG_BLAST_BORN\n  lda #5           \\ oExplosion.gml 7: the picture shakes\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #IT_EXPLOSION\n'],

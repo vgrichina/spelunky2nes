@@ -119,7 +119,7 @@ function join(game, title, out, gen) {
       const bytes = packFrames(own.frames, { ...own.windows, base: base(a) });
       draw.copy(bytes, 0xF00); put(l.frameFirst + 2, bytes);
     }
-    if (!olmec) for (const s of [...G.GUESTS, ...G.GUESTS2, ...Object.values(G.ANIMS)]) if (JSON.stringify([sprites[s].page, sprites[s].frames]) !== JSON.stringify([mine[s].page, mine[s].frames])) fail(`${s} of ${AREAS[a]} is not where the mines have it`);
+    if (!olmec) for (const s of [...G.GUESTS, ...G.GUESTS2, ...Object.values(G.ANIMS)]) if (!G.ONLY_ICE[s] && JSON.stringify([sprites[s].page, sprites[s].frames]) !== JSON.stringify([mine[s].page, mine[s].frames])) fail(`${s} of ${AREAS[a]} is not where the mines have it`);
     // looks, colours, what the items' code asks of a type: as in bank 2, with this area's looks
     const names = JSON.parse(file('looks.json')), looks = file('looks.bin'), palette = file('pal.bin');
     const masks = behind.floorMasks(names, looks, bg);

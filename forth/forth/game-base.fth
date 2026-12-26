@@ -148,12 +148,15 @@ D7 CONSTANT TITLE_BANK \ 87, see title.fth
 7E27 CONSTANT HEADS_R
 7E29 CONSTANT BOULDERAT \ the boulder's picture, 8.8
 7E2B CONSTANT DOLLARTIME \ 0-9, for the dollars at what has a price
-7E2C CONSTANT EFF_T    \ four small pictures, see game-rare.fth: kind, 0 = none; their steps; places
-7E30 CONSTANT EFF_A
-7E34 CONSTANT EFF_XL
-7E38 CONSTANT EFF_XH
-7E3C CONSTANT EFF_YL
-7E40 CONSTANT EFF_YH
+7E2C CONSTANT EFF_T    \ four small pictures and four pieces of rubble, see game-rare.fth: kind, 0 = none; their steps; places
+7E34 CONSTANT EFF_A
+7CA4 CONSTANT EFF_XL   \ behind H_BLOCKS, which so has room for 39 blocks; 32 and the boulder's 4 are the most
+7CAC CONSTANT EFF_XH
+7CB4 CONSTANT EFF_YL
+7E3C CONSTANT EFF_YH
+7CBC CONSTANT EFF_SEEN \ bit 0: rubble falls and is drawn, as the last step had time to spare; bit 7: some came in this step
+7CBD CONSTANT EFF_ANY  \ 0 = none of these pictures, 80 = only rubble that waits, 1 = something to draw
+7CBE CONSTANT EFF_WAIT \ how many steps it has waited
 7E44 CONSTANT ROCKWAS   \ BL_ON a step ago
 D0 CONSTANT BETWEEN_BANK \ 80, see between.fth
 CODE TITLE_DOOR

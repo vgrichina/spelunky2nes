@@ -54,6 +54,7 @@ const GUESTS = ['sBlock', 'sFakeBonesLeft', 'sSkeletonCreateL', 'sSkeletonCreate
   'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond', 'sBomb', 'sBombArmed', 'sRopeTop', 'sRope', 'sRopeEnd', 'sExplosion', 'sSlashLeft', 'sMachetePreL', 'sMattockPreL', 'sMattockHitL', 'sBall', 'sChain', ...poseNames.filter(n => !extraPoses.includes(n))];
 // The second page, bank 6: wares, crates and chests, and the big creatures, each with the same code for drawing behind its frames. Of what has a picture
 // for each side the one to the right comes first.
+const { PICTURES: RUBBLE } = require('./rubble');
 const GUESTS2 = ['sCrate', 'sChest', 'sChestOpen', 'sLockedChest', 'sLockedChestOpen', 'sKeyRight', 'sKeyLeft', 'sUdjatEye', 'sDice1', 'sDice2', 'sDice3', 'sDice4', 'sDice5', 'sDice6', 'sDiceRoll',
   'sPaste', 'sBombBox', 'sBombBag', 'sWebCannonR', 'sWebCannonL', 'sShotgunRight', 'sShotgunLeft', 'sPistolRight', 'sPistolLeft', 'sMacheteRight', 'sMacheteLeft', 'sMattockRight', 'sMattockLeft', 'sBowRight', 'sBowLeft',
   'sRopePile', 'sSpringShoes', 'sSpectacles', 'sGlove', 'sMitt', 'sCape', 'sSpikeShoes', 'sCompass', 'sJetpackRight', 'sTeleporter', 'sParaPickup', 'sFlareCrate', 'sFlare',
@@ -61,7 +62,8 @@ const GUESTS2 = ['sCrate', 'sChest', 'sChestOpen', 'sLockedChest', 'sLockedChest
   'sDamselLeft', 'sDamselHoldL', 'sDamselDieLL', 'sDamselDieLR', 'sDamselBounceL', 'sDamselFallL', 'sDamselDieL', 'sDamselYellL', 'sDamselYellR', 'sDamselRunL', 'sDamselKissL', 'sDamselKissR', 'sDamselStunL', 'sDamselExit2',
   'sBullet', 'sWebBall', 'sWebCreate', 'sMattockHead', 'sYellHelp', 'sSmoochHeart', 'sPoof',
   'sGiantSpiderHang', 'sGiantSpiderFlip', 'sGiantSpider', 'sGiantSpiderJump', 'sGiantSpiderCrawl', 'sGiantSpiderSquirt', 'sGhostLeft', 'sGhostRight', 'sGhostTurnLeft', 'sGhostTurnRight', 'sGhostDisappear',
-  'sBoulderRotateR', 'sGiantTikiHead', 'sKaliHead1', 'sKaliHead2', 'sKaliHead3', 'sGTHHole', 'sSmallCollect', 'sGoldIdol', 'sKapala', 'sLampItem', 'sLampRedItem'];
+  'sBoulderRotateR', 'sGiantTikiHead', 'sKaliHead1', 'sKaliHead2', 'sKaliHead3', 'sGTHHole', 'sSmallCollect', 'sGoldIdol', 'sKapala', 'sLampItem', 'sLampRedItem', ...RUBBLE];
+const ONLY_ICE = { sRubbleDark: 'sRubble', sRubbleDarkSmall: 'sRubbleSmall' };                      // pictures of one area: what the others have at their number
 const DOUBLE_ROPE = { bytes: [1, 0xFC, 0x13, 0, 0xFC], banks: 255, slots: 255, masks: 0x10 };        // two pieces of a rope in one sprite, build/art/mines/window/rope-double.json
 const windowTables = (file, p) => ({ banks: file(`frame-banks${p}.bin`), slots: file(`frame-slots${p}.bin`), masks: file(`frame-masks${p}.bin`) });
 const frameRecord = (table, frame) => {
@@ -90,8 +92,8 @@ function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE, placemen
     records[id] = frame;
     for (const k in windows) windows[k][id] = table[k];
   };
-  for (const s of guests) for (const f of sprites[s].frames) {
-    const { page } = sprites[s], key = page + ':' + f;
+  for (const s of guests) for (const f of (sprites[s] ?? sprites[ONLY_ICE[s]]).frames) {
+    const { page } = sprites[s] ?? sprites[ONLY_ICE[s]], key = ONLY_ICE[s] ? s : page + ':' + f;
     if (at[key] !== undefined) continue;
     if (!page && !second) { at[key] = f; continue; }
     const suffix = PAGES[page] ?? '-' + page, table = windowTables(file, suffix);
@@ -315,7 +317,8 @@ function build(art, generator, sound, out, tools) {
   const first2 = n => hero2.at[sprites[n].page + ':' + sprites[n].frames[0]], reach = Object.fromEntries('lrud'.split('').map(k => [k, Math.max(hero0.reach[k], hero2.reach[k], extra.reach[k], BIG[k])]));
   for (const [r, l, n = 1] of [['sKeyRight', 'sKeyLeft'], ['sWebCannonR', 'sWebCannonL'], ['sShotgunRight', 'sShotgunLeft'], ['sPistolRight', 'sPistolLeft'], ['sMacheteRight', 'sMacheteLeft'], ['sMattockRight', 'sMattockLeft'], ['sBowRight', 'sBowLeft', 4]])
     if (first2(l) !== first2(r) + n) throw Error('sides of ' + r);
-  const rare = Object.entries({ BOULDER: ['sBoulderRotateR', 4], TIKI: ['sGiantTikiHead', 1], KALI: ['sKaliHead1', 3], HOLE: ['sGTHHole', 1], DOLLAR: ['sSmallCollect', 3], HEART: ['sSmoochHeart', 2], YELL: ['sYellHelp', 1], POOF: ['sPoof', 6], FLARE: ['sFlare', 2] });
+  const rare = Object.entries({ BOULDER: ['sBoulderRotateR', 4], TIKI: ['sGiantTikiHead', 1], KALI: ['sKaliHead1', 3], HOLE: ['sGTHHole', 1], DOLLAR: ['sSmallCollect', 3], HEART: ['sSmoochHeart', 2], YELL: ['sYellHelp', 1], POOF: ['sPoof', 6], FLARE: ['sFlare', 2], RUBBLE: ['sRubble', 1] });
+  RUBBLE.forEach((s, i) => { if (hero2.at[ONLY_ICE[s] ? s : sprites[s].page + ':' + sprites[s].frames[0]] !== first2('sRubble') + i) throw Error('pictures of rubble'); });
   for (const [n, [s, k]] of rare) for (let i = 0; i < k; i++) if (n === 'KALI' ? first2('sKaliHead' + (i + 1)) !== first2(s) + i : [...new Set(sprites[s].frames)].map(f => hero2.at[sprites[s].page + ':' + f])[i] !== first2(s) + i) throw Error('pictures of ' + n);
   if ([1, 2, 3, 4, 5].some(i => first2('sDice' + (i + 1)) !== first2('sDice1') + i)) throw Error('dice');
   const twoSides = ['sKeyRight', 'sWebCannonR', 'sShotgunRight', 'sPistolRight', 'sMacheteRight', 'sMattockRight', 'sBowRight'];
@@ -376,5 +379,5 @@ function build(art, generator, sound, out, tools) {
   fs.writeFileSync(path.join(out, 'more-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', ...table8('LOOT_ICONS', LOOTS.flatMap(n => [0, 256, 512, 768, 1024].map(q => table[names[n] + q]))), ...table8('KILL_FRAMES', KILLERS.map(n => n && (!sprites[n].page || GUESTS.includes(n)) ? number(sprites[n].page, sprites[n].frames[0]) : 255)), ''].join('\n'));
   console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.frames[0]} and ${hero2.frames[0]} frames of sprites in ${hero0.frames.length} and ${hero2.frames.length} bytes`);
 }
-module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, heroPage, HERO_DRAW_ORIGIN, windowTables, SPRITE_TILES, GUESTS, GUESTS2, ANIMS, PAGES, itemPicture, restLooks, REST, PRG, CHR, SCREENS };
+module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, ONLY_ICE, heroPage, HERO_DRAW_ORIGIN, windowTables, SPRITE_TILES, GUESTS, GUESTS2, ANIMS, PAGES, itemPicture, restLooks, REST, PRG, CHR, SCREENS };
 if (require.main === module) { if (process.argv[2] === '--code') addCode(...process.argv.slice(3)); else if (process.argv[2] === '--fixed') fixedWords(...process.argv.slice(3)); else build(...process.argv.slice(2)); }
