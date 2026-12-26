@@ -72,3 +72,10 @@ end: dec H_BLOCKCOUNT
   rts
 END-CODE
 DECIMAL
+
+: FLARES-OUT ( slot -- ) \ objects/oPlayer1.gml:920-941
+  5 OLDNOISE C!
+  3 BEGIN
+    OVER >R IT_FLARE R@ IG-X@ R> IG-Y@ 4 IG-ROLL 4 IG-ROLL - 256 * -1 3 IG-ROLL - 256 * IG-TRY-NEW DROP
+    1- DUP 0= UNTIL
+  DROP IG-MARK-DEAD ;

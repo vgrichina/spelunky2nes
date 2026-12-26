@@ -1079,7 +1079,10 @@ turns: sta ADIRX+1
   ldy AREC
   sta AR0,y
   rts
-ends: jsr AENDS        \ four crates
+ends: lda #32         \ oJaws.gml:55-59, blood and bone
+  ldy #16
+  jsr AFX_AT
+  jsr AENDS            \ four crates
   lda #4
   sta AGRAV
 crate: jsr AROLL4

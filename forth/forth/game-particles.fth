@@ -102,12 +102,57 @@ capped: pla
 done: rts
 END-CODE
 
-CODE FX_AREA_KIND
+CODE FX_SHIFT_X \ A = signed offset of the next particle from FX_ORIGIN
+  ldy #0
+  cmp #0
+  bpl add
+  dey
+add: clc
+  adc FX_ORIGIN
+  sta FX_ORIGIN
+  tya
+  adc FX_ORIGIN+1
+  sta FX_ORIGIN+1
+  rts
+END-CODE
+
+CODE FX_AREA_KIND \ burst events: 31 frog or monkey, 32 Mega Mouth, 33 fire frog bomb
   cmp #26
-  bne one
+  beq bones
+  cmp #31
+  bcc one
+  ldy AREA_NUMBER
+  cpy #1
+  bne done
+  cmp #32
+  beq jaws
+  cmp #33
+  beq bomb
+  lda #$F8              \ FX_STORE adds eight pixels to the actor point
+  jsr FX_SHIFT_X
+  jmp drops
+jaws: lda #8          \ scatter from the body, around x+24, y+16
+  jsr FX_SHIFT_X
+  jsr blood
+bones: lda #26
   jsr FX_NEW
-  lda #27              \ two cosmetic bone pieces can fan out from one death
+  lda #27
 one: jmp FX_NEW
+bomb: lda #$F0        \ the bomb's origin is already its centre
+  jsr FX_SHIFT_X
+  jsr drops
+  lda #21              \ one warm spark, lowest priority for the four slots
+  bne one
+drops: jsr blood
+  lda #4
+  jsr FX_SHIFT_X
+  lda #16
+  bne one
+blood: lda #16
+  jsr FX_NEW
+  lda #17
+  bne one
+done: rts
 END-CODE
 
 CODE FX_ACTOR_POINT \ X = actor slot, A and Y = x and y offsets

@@ -125,7 +125,9 @@ dies: inc MFATE
 d1: cmp #AT_ZOMBIE
   bne d2
   jmp ASKULL
-d2: rts
+d2: lda #31           \ oFrog.gml:52-61
+  ldy #8
+  jmp AFX_AT
 lives: lda MCR
   beq nr
   ldy #$FF

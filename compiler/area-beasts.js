@@ -170,7 +170,7 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   patchEffects('AFX_BRIDGE', [45], [0xA8, 0x8A, 0x48, 0x98, 0xAA, 0xA9, 0xFB, 0xA0, 0xBD,
     0x20, ...lo(far), 0x68, 0xAA, 0x60]);
   // Actor effects leave X as the slot. The cold bank computes the point.
-  patchEffects('AFX_AT', [40, 41, 43], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
+  patchEffects('AFX_AT', [40, 41, 43, 44], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
     0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)]);
   const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail('bank 67 is too full'); code.copy(all);
   DOORS.forEach((n, i) => { const a = sym.get(n) ?? fail('no ' + n); all.set([0x4C, a & 255, a >> 8], 0x1FFD - 3 * i); });
