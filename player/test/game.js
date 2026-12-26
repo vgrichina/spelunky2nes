@@ -379,7 +379,7 @@ function game(g, seed, level, progress = {}) {
   const inReach = o => o.x >= w.viewX - 16 && o.x < w.viewX + 336 && o.y >= w.viewY - 16 && o.y < w.viewY + 256;   // where things wake, forth/forth/objects.fth VIEW_TEST
   let painted, turns = 0;
   const show = first => {
-    let awake = mobs().filter(o => first ? inView(o) : isAwake(o) || o.type === 'giantSpiderHang'), lying = s.lying(), thing = items().filter(o => !o.held && !o.buried && !lying.has(o) && (first || o.source === undefined || o.source === 255 || o.turn !== undefined || inReach(o)));   // put far away he may leave the picture behind for some steps: what it then passes sleeps; not in play, see follow()
+    let awake = mobs().filter(o => first ? inView(o) : isAwake(o) || o.type === 'giantSpiderHang'), lying = lain = s.lying(), thing = items().filter(o => !o.held && !o.buried && !lying.has(o) && (first || o.source === undefined || o.source === 255 || o.turn !== undefined || inReach(o)));   // put far away he may leave the picture behind for some steps: what it then passes sleeps; not in play, see follow()
     for (const o of awake) o.picture = pictures(o, first);
     for (const o of thing) { if (o.type === 'arrow' && o.vx) o.right = o.vx > 0; o.picture = true; }
     const rope = o => o.type === 'ropeEnd' || o.type === 'ropeTop', far = o => o.type === 'explosion' ? 24 : 8;
@@ -388,7 +388,7 @@ function game(g, seed, level, progress = {}) {
     picks = awake.sort((a, b) => (at.get(a) - at.get(b)) * (w.hero.time & 1 ? 1 : -1)).filter(o => o.picture).slice(0, 48);
   };
   // things with several pictures: each counts its own steps. Flare crate image_speed 0.2, teleporter and rolling dice 1
-  let picks = [], hand = null;
+  let picks = [], hand = null, lain = new Set();
   const paint = () => {
     const turn = o => {
       if (w.paused) return;
@@ -463,7 +463,12 @@ function game(g, seed, level, progress = {}) {
         }
       }
       if (held?.cost > 0) yield one('sSmallCollect', rare.dollar, held.x, held.y - 12);
-      for (const o of seen) if (!o.held && o.cost > 0) yield one('sSmallCollect', rare.dollar, o.x, o.y - 12);
+      // Over goods at rest, which are background, and over the others; the one nearest to him changes places with the first
+      const signs = [...[...lain].filter(o => o.cost > 0 && lit(o)), ...seen.filter(o => !o.held && o.cost > 0)], size = v => v < 0 ? ~v : v;
+      const away = o => { const x = size(o.x - h.x), y = size(o.y - h.y); return x > 255 || y > 255 ? 255 : Math.min(255, x + y); };
+      let best = 0; signs.forEach((o, i) => { if (away(o) < (i ? away(signs[best]) : 255)) best = i; });
+      if (signs.length) [signs[0], signs[best]] = [signs[best], signs[0]];
+      for (const o of signs) yield one('sSmallCollect', rare.dollar, o.x, o.y - 12);
       for (const [n, name] of [['kaliHead', 'sKaliHead' + (1 + (seed & 255) % 3)], ['giantTikiHead', 'sGiantTikiHead']]) {
         const o = head(n);
         if (o && (!s.lit || s.lit((o.x >> 4) * 2 + 1, (o.y >> 4) * 2 + 1))) yield one(o.timer === 0 ? 'sGTHHole' : name, 0, o.x, o.y);

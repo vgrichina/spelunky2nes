@@ -57,7 +57,7 @@ chain('IN_OPEN', [['IN40', 'T_goldBar'], ['IN50', 'T_goldBars'], ['BONES_OPEN', 
 table('CHAIN_ODDS', chains.map(c => c[0])); table('CHAIN_THING', chains.map(c => c[1]));
 
 // Goods: scrGenerateItem. The offset within the cell tells which type byte it is.
-const type = (object, dx, dy) => (things.find(t => t.object === object && t.dx === dx && t.dy === dy) ?? (() => { throw Error(`no thing ${object},${dx},${dy}`); })()).id;
+const type = (object, dx, dy) => (things.find(t => t.object === object && t.dx === dx && t.made === dy) ?? (() => { throw Error(`no thing ${object},${dx},${dy}`); })()).id;
 const high = [[40, 'oJetpack'], [25, 'oCapePickup'], [20, 'oShotgun'], [10, 'oGloves'], [10, 'oTeleporter'], [8, 'oMattock'], [8, 'oPaste'],
   [8, 'oSpringShoes'], [8, 'oSpikeShoes'], [8, 'oCompass'], [8, 'oPistol'], [8, 'oMachete']];
 table('PRIZE_ODDS', high.map(h => 'IN' + h[0])); table('PRIZE', [...high.map(h => h[1]), 'oBombBox'].map(o => type(o, 8, 8)));

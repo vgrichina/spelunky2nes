@@ -332,14 +332,19 @@ CODE TITEM \ slot X, a thing of the items' code: OWIDTH x OHEIGHT, most of them 
   lda OXH,x
   adc #0
   sta TB+1
-  ldy #6               \ how much of it is above its middle: IG_PROFILE_OFFSET of the items
+  ldy #7               \ how much of it is above its middle: IG_PROFILE_OFFSET of the items
 off: lda low,y
   cmp OTYPE,x
   beq odd
   dey
   bpl off
   lda OHEIGHT,x
-  lsr a
+  cmp #$D              \ 13 and 14 high: 5 and 6
+  bcc even
+  cmp #$F
+  bcs even
+  sbc #1               \ and the borrow
+even: lsr a
   bpl up
 odd: lda #0
   cpy #4
@@ -359,7 +364,7 @@ up: sta TU
   sta TK
   lda TU
   jmp TSPAN
-low: .byte $0C $1D $0B $37 $20 $1F $0D \ chest, dice, crate, flare crate: 0; bomb bag, bomb box, locked chest: 2
+low: .byte $0C $1D $0B $37 $20 $1F $0D $1E \ chest, dice, crate, flare crate: 0; bomb bag, bomb box, locked chest, paste: 2
 END-CODE
 CODE TTHING \ slot X: does it set off a trap? X stays
   lda OFL,x

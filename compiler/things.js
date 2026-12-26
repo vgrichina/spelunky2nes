@@ -120,8 +120,10 @@ entries.push(
 // The ROM of the mines has tables of exactly these: a new entry comes after them, never between them.
 const MINES = 82, sum = JSON.stringify(entries.slice(0, MINES)).split('').reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 if (sum !== 1326340976) throw Error('things.js: the entries of the mines have changed (' + sum + ')');
-const things = Object.freeze(entries.map(([name, object, dx, dy, category], id) =>
-  Object.freeze({ id, name, object, dx, dy, category })));
+// `made`: where the original creates it. Its bomb box reaches 8 down and so is made 2 pixels deep in the floor in one of the shops; oItem
+// lifts it by 1 a step until it stands on it. Here it stands there at once.
+const things = Object.freeze(entries.map(([name, object, dx, made, category], id) =>
+  Object.freeze({ id, name, object, dx, dy: name === 'bombBoxLow' ? 8 : made, made, category })));
 const THING = Object.freeze(Object.fromEntries(things.map(t => [t.name, t.id])));
 const byName = Object.freeze(Object.fromEntries(things.map(t => [t.name, t])));
 const mineThings = Object.freeze(things.slice(0, MINES));

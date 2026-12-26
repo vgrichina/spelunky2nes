@@ -783,6 +783,8 @@ END-CODE
 CODE NEW-ARROWS \ after TRAPS-STEP: a mark for the items' code, they fly from the next step on
   lda $7022            \ traps of the level
   beq no
+  lda #0
+  sta IG_PRESSED       \ they have written over this too: things would not come to rest. It was used before them
   lda $38              \ TLOADED of mobs-traps.fth: one less, if one has fired
   cmp LOADED
   beq no

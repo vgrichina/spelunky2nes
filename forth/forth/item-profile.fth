@@ -20,10 +20,17 @@ CODE IG_PROFILE_OFFSET
   beq low
   cmp #IT_BOMBBOX
   beq low
+  cmp #IT_PASTE
+  beq low
   cmp #IT_LOCKEDCHEST
   beq low
   lda OHEIGHT,x
-  lsr a
+  cmp #13              \ those 13 and 14 high reach further down than up: jetpack 5 and 8, gloves, mitt, crown and ankh 6 and 8
+  bcc even
+  cmp #15
+  bcs even
+  sbc #1               \ and the borrow
+even: lsr a
   eor #255
   clc
   adc #1

@@ -1005,8 +1005,212 @@ burst: .byte 0 1
   .byte 0 0 1
   .end
 END-CODE
-CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells of game-rare.fth; 4: low-priority particles. Carry set when OAM is full
+CODE PUT_SIGNS \ the dollars, behind all else that is a sprite. Goods at rest are background and not in the list of what is drawn, so in a level
+\ with a shop A = 81 adds them to it, bit 6, before the light looks at it, 82 takes them out of the count again: they stay behind it,
+\ an FF after them. 80 draws: what he holds, then what is nearest to him, then the others. Carry set when OAM is full
+  lsr a
+  bcs add
+  lsr a
+  bcs split
+  jmp draw
+add: lda MOBS_HOME       \ no goods in the title bank's rooms
+  cmp #COLD_BANK
+  beq level
+  cmp #START_BANK
+  bne added
+level: ldy #0
+rest: cpy IG_COUNT
+  bcs added
+  ldx IG_ORDER,y
+  lda OFL,x
+  and #4
+  beq a2
+  jsr priced
+  bcc a2
+  txa
+  ora #$40
+  ldx SHOWN
+  cpx #47
+  bcs added
+  sta 0,x
+  inc SHOWN
+a2: iny
+  bne rest
+added: rts
+split: ldx SHOWN
+  cpx #48
+  bcs s
+  lda #$FF
+  sta 0,x
+s: dex
+  bmi s2
+  lda 0,x
+  and #$40
+  bne s
+s2: inx
+  stx SHOWN
+  rts
+priced: lda OTYPE,x      \ carry set: a dollar belongs over slot X. Keeps X, Y
+  cmp #T_DAMSEL
+  bne goods
+  lda IG_LADY
+  bne yes
+  lda LOADING          \ the first picture: she is made in the first step, with this mark
+  beq no
+  lda OEXTRA,x
+  cmp #1
+  beq yes
+  bne no
+goods: cmp #IT_ANKH
+  beq price
+  cmp #IT_PASTE
+  bcc no
+  cmp #IT_PARAPICKUP+1
+  bcs no
+price: lda OANIM,x       \ 1 a price, 2 a prize with a price
+  beq no
+  cmp #3
+  bcs no
+yes: sec
+  rts
+no: clc
+  rts
+draw: jsr SECOND_FRAMES
+  ldx HELD
+  lda HELD+1
+  bne list
+  jsr priced
+  bcc list
+  jsr sign
+  bcc list
+  rts
+list: ldx SHOWN          \ the end of those at rest
+l: cpx #48
+  bcs ends
+  lda 0,x
+  cmp #$FF
+  beq ends
+  inx
+  bne l
+ends: stx DRAW_BOUNDS
+  ldy #0               \ behind them the goods that are sprites, and the damsel
+g: cpy SHOWN
+  bcs near
+  ldx 0,y
+  txa
+  and #63
+  tax
+  cpx HELD
+  bne g1
+  lda HELD+1
+  beq g2
+g1: jsr priced
+  bcc g2
+  txa
+  ldx DRAW_BOUNDS
+  cpx #48
+  bcs near
+  sta 0,x
+  inc DRAW_BOUNDS
+g2: iny
+  bne g
+near: ldy SHOWN
+  sty DRAW_BOUNDS+1    \ the nearest until now
+  lda #$FF
+  sta GTMP
+n: cpy DRAW_BOUNDS
+  bcs first
+  lda 0,y
+  and #63
+  tax
+  sec
+  lda OXL,x
+  sbc H_X
   sta GI
+  lda OXH,x
+  sbc H_X+1
+  jsr abs
+  bne n2
+  sta GPX
+  sec
+  lda OYL,x
+  sbc H_Y
+  sta GI
+  lda OYH,x
+  sbc H_Y+1
+  jsr abs
+  bne n2
+  clc
+  adc GPX
+  bcs n2
+  cmp GTMP
+  bcs n2
+  sta GTMP
+  sty DRAW_BOUNDS+1
+n2: iny
+  bne n
+first: ldy SHOWN
+  sty GI
+  cpy DRAW_BOUNDS
+  bcs none
+  ldx DRAW_BOUNDS+1    \ it changes places with the first
+  lda 0,x
+  pha
+  lda 0,y
+  sta 0,x
+  pla
+  sta 0,y
+d: ldy GI
+  cpy DRAW_BOUNDS
+  bcs none
+  lda 0,y
+  and #63
+  tax
+  jsr sign
+  bcs full
+  inc GI
+  bne d
+none: clc
+full: rts
+abs: beq pos             \ GI and A = a distance, two bytes: A = its size, one less if it is negative; Z clear if that is more than a byte
+  cmp #$FF
+  bne far
+  lda GI
+  eor #$FF
+  jmp fits
+pos: lda GI
+fits: sta GI
+  lda #0
+  cmp #0
+  php
+  lda GI
+  plp
+far: rts
+sign: lda #0
+  sta GPX
+  sta FACING
+  jsr AT_SLOT
+  lda SPRY
+  sec
+  sbc #12
+  sta SPRY
+  bcs in
+  dec SPRY+1
+in: lda DOLLARTIME
+  ldy #F_DOLLAR
+  cmp #6
+  bcc have
+  iny
+  cmp #8
+  bcc have
+  iny
+have: tya
+  jmp DRAW_FRAME
+END-CODE
+CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells of game-rare.fth; 4: low-priority particles; 80-82 PUT_SIGNS. Carry set when OAM is full
+  bpl effects
+  jmp PUT_SIGNS
+effects: sta GI
   jsr SECOND_FRAMES
 one: ldx GI
   ldy EFF_T,x
@@ -1271,52 +1475,6 @@ some: lda #0
   jmp DRAW_COLD_EFFECTS
 full: rts
 END-CODE
-CODE PUT_DOLLAR \ X = slot: over what has a price. Carry set when OAM is full
-  lda OTYPE,x
-  cmp #T_DAMSEL
-  bne goods
-  lda IG_LADY
-  bne show
-  lda LOADING          \ the first picture: she is made in the first step, with this mark
-  beq no
-  lda OEXTRA,x
-  cmp #1
-  beq show
-  bne no
-goods: cmp #IT_ANKH
-  beq price
-  cmp #IT_PASTE
-  bcc no
-  cmp #IT_PARAPICKUP+1
-  bcs no
-price: ldy OANIM,x         \ 1 a price, 2 a prize with a price
-  beq no
-  cpy #3
-  bcs no
-show: jsr SECOND_FRAMES
-  lda #0
-  sta GPX
-  sta FACING
-  jsr AT_SLOT
-  lda SPRY
-  sec
-  sbc #12
-  sta SPRY
-  bcs in
-  dec SPRY+1
-in: lda DOLLARTIME
-  ldy #F_DOLLAR
-  cmp #6
-  bcc have
-  iny
-  cmp #8
-  bcc have
-  iny
-have: tya
-  jmp DRAW_FRAME
-no: clc
-  rts
-END-CODE
 CODE PUT_SPEARS \ of the traps in levels 5-8 and 13-15, see area-cells.fth: columns at 66E8, rows, states. Carry set when OAM is full
   lda AREA_NUMBER
   lsr a
@@ -1385,27 +1543,9 @@ END-CODE
 CODE PUT_LAST \ behind all else: dollars, then the heads
   lda IG_SHOP
   bmi heads
-  ldx HELD
-  lda HELD+1
-  bne list
-  jsr PUT_DOLLAR
+  lda #$80             \ PUT_SIGNS
+  jsr DRAW_COLD_EFFECTS
   bcs out
-list: lda #0
-  sta GI
-l: ldy GI
-  cpy SHOWN
-  bcs heads
-  lda 0,y
-  and #63
-  tax
-  cpx HELD
-  bne loose
-  lda HELD+1
-  beq next
-loose: jsr PUT_DOLLAR
-  bcs out
-next: inc GI
-  bne l
 heads: lda #1
   sta GI
 h: ldx GI
@@ -1484,8 +1624,10 @@ first: jsr HERO_AT
 END-CODE
 CODE DRAW-SPRITES
   stx XSAVE
+  lda IG_SHOP
+  bpl shop
   jsr LIT_AWAY
-  lda #0
+begin: lda #0
   sta OAMNEXT
   sta SAFEPIECE
   sta HERO_LAYER_BUDGET
@@ -1763,6 +1905,12 @@ hide: txa              \ the others out of sight: one at a time to a multiple of
   bne hide
   beq full
 many: jmp HIDE_OAM_TAIL
+shop: lda #$81
+  jsr DRAW_COLD_EFFECTS
+  jsr LIT_AWAY
+  lda #$82
+  jsr DRAW_COLD_EFFECTS
+  jmp begin
 full: lda #1
   sta OAMREADY
   ldx XSAVE

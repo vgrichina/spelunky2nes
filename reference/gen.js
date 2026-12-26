@@ -144,7 +144,7 @@ const CELL_ORDER = ['oEntrance', 'oExit', 'oLadderTop', 'oLadderOrange', 'oVine'
 const MOAI = ['moaiInside', 'moaiIce', 'moaiExit'];
 const WALLS = new Set(['oBrick', 'oLush', 'oTemple', 'oDark']);
 const HIDDEN_CELL = things.find(t => t.name === 'hiddenCell').id;
-const thingAt = new Map(things.filter(t => t.object).map(t => [`${t.object},${t.dx},${t.dy}`, t.id]));
+const thingAt = new Map(things.filter(t => t.object).map(t => [`${t.object},${t.dx},${t.made}`, t.id]));
 
 function createGenerator(data) {
   const classes = {};                          // object -> what it is a child of, itself included

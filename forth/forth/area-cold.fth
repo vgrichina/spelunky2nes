@@ -64,10 +64,15 @@ CODE ABOXED \ X = slot, A = 2 to 4 from ACLASSOF: TXL, TYL, TW, TH = its box
   bcs shot
   lda OHEIGHT,x
   sta TH
-  lsr a
+  cmp #$D              \ 13 and 14 high: 5 and 6
+  bcc even
+  cmp #$F
+  bcs even
+  sbc #1               \ and the borrow
+even: lsr a
   sta MT
   lda OTYPE,x
-  ldy #6
+  ldy #7
 odd: cmp oddkinds,y
   beq is
   dey
@@ -118,7 +123,7 @@ place: sta MT2
   sbc #0
   sta TYH
   rts
-oddkinds: .byte $0C $1D $0B $37 $20 $1F $0D
+oddkinds: .byte $0C $1D $0B $37 $20 $1F $0D $1E
 END-CODE
 CODE AOVERY \ TYL, TH and GYL, GH: carry set, they share rows
   sec

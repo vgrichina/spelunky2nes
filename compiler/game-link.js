@@ -14,7 +14,7 @@ const COLD = 123, COLD_GAME = [
   // Level transitions and loot transactions use the existing C000 cold calls.
   [0x1FB2, 'FLARES-OUT'], [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'RUBBLE'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD3, 'IG-BRICK-VALUES'], [0x1FD6, 'IG-VALUE'],
   [0x1FD9, 'FX_FLARE'], [0x1FDC, 'IMPALED'], [0x1FDF, 'SQUASHED'], [0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_SWIM_FRAME'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FEE, 'TALK_DUE'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
-  COLD_DRAW = [[0x0FEB, 'PUT_SPEARS'], [0x0FEE, 'PUT_COMPASS'], [0x0FF1, 'JET_ORIGIN'], [0x0FF4, 'H_LEASH'], [0x0FF7, 'BALL_PULLS'], [0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
+  COLD_DRAW = [[0x0FE8, 'PUT_SIGNS'], [0x0FEB, 'PUT_SPEARS'], [0x0FEE, 'PUT_COMPASS'], [0x0FF1, 'JET_ORIGIN'], [0x0FF4, 'H_LEASH'], [0x0FF7, 'BALL_PULLS'], [0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
 if (first === '--cold') {
@@ -178,7 +178,7 @@ hook('mobs-items.fth', ["DECIMAL\n31 CONSTANT BLAST_LEFT\n31 CONSTANT BLAST_TOP\
 hook('item-shop.fth', ['  .end\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', '  .end\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
 hook('item-profile.fth', ['  lda OTYPE,x\n  cmp #IT_EMERALDBIG\n  bcc fail', '  lda OTYPE,x\n  cmp #$E3\n  bne gem\n  jmp GHOST_GEMS\ngem: cmp #IT_EMERALDBIG\n  bcc fail'], ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
   // the fire frog's bomb is heavy, from 4 above its middle to 8 below it: oFireFrogBomb.gml
-  ['  lda OHEIGHT,x\n  lsr a\n', '  cmp #IT_FROGBOMB\n  beq frog\n  cmp #IT_CROWN\n  bcs helmet\n  lda OHEIGHT,x\n  lsr a\n'], ['low: lda #254\n', 'frog: lda #252\n  bne save\nhelmet: lda #250\n  bne save\nlow: lda #254\n'],
+  ['  lda OHEIGHT,x\n  cmp #13 ', '  cmp #IT_FROGBOMB\n  beq frog\n  lda OHEIGHT,x\n  cmp #13 '], ['low: lda #254\n', 'frog: lda #252\n  bne save\nlow: lda #254\n'],
   [/CODE IG_HEAVY_REG [^]*?END-CODE/.exec(read('forth/forth/item-profile.fth'))[0], 'CODE IG_HEAVY_REG \\ A=type, carry set for carried heavy items. Y is lost\n  ldy #11\nl: cmp heavy-1,y\n  beq yes\n  dey\n  bne l\n  clc\nyes: rts\nheavy: .byte IT_CHEST IT_CRATE IT_FLARECRATE IT_LOCKEDCHEST IT_BOMBBOX IT_DICE IT_DAMSEL IT_GOLDIDOL IT_FROGBOMB IT_LAMPITEM IT_LAMPREDITEM\nEND-CODE'],
   ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n  cmp #IT_CROWN\n  bcs last\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\nlast: beq helmet       \\ no other bits of that byte are in use\n  lda #16\n  bne high\nhelmet: lda #32\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
 // Before a blast or the mattock breaks blocks: smash traps of the temple that rest in its box are none yet. TR_LIFTS of game-smash.fth

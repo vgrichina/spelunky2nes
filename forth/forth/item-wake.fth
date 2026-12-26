@@ -818,7 +818,12 @@ done: lda #0
   pla
   tax
   rts
-out: lda #1
+out: ldx IG_SLOT        \ its centre is out: no rest before all of it is
+  lda OSTATUS,x
+  and #223
+  ora #2
+  sta OSTATUS,x
+  lda #1
   sta IG_J
   lda IG_CONTACT
   lsr a

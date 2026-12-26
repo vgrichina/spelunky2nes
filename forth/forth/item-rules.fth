@@ -451,7 +451,16 @@ static: lda #8
   lda #8
   bne size
 shapes:
-  cmp #IT_JAR
+  cmp #IT_PASTE
+  bcc loot
+  cmp #IT_PARAPICKUP+1
+  bcs loot
+  tay                  \ goods: setCollisionBounds of each object
+  lda tall-IT_PASTE,y
+  sta OHEIGHT,x
+  lda wide-IT_PASTE,y
+  bne width
+loot: cmp #IT_JAR
   beq jar
   cmp #IT_GOLDCHUNK
   beq small
@@ -471,14 +480,8 @@ shapes:
   beq chest
   cmp #IT_GOLDBARS
   beq bars
-  cmp #IT_BOMBBAG
-  beq chest
-  cmp #IT_BOMBBOX
-  beq chest
-  cmp #IT_ROPEPILE
-  beq ropepile
   cmp #IT_LOCKEDCHEST
-  beq ropepile
+  beq locked
   cmp #IT_EXPLOSION
   beq explosion
   lda #8
@@ -499,7 +502,7 @@ bars: lda #16
   sta OHEIGHT,x
   lda #14
   bne width
-ropepile: lda #10
+locked: lda #10
   sta OHEIGHT,x
   lda #12
   bne width
@@ -510,6 +513,8 @@ explosion: jsr IG_BLAST_BORN
 size: sta OHEIGHT,x
 width: sta OWIDTH,x
   rts
+tall: .byte 8 10 8 8 8 8 8 8 10 12 12 14 14 12 12 12 12 13 8 12
+wide: .byte 12 12 12 8 8 8 8 8 12 12 12 12 12 12 12 12 8 10 8 12
 END-CODE
 CODE IG-REGISTER ( slot -- )
   stx IG_TMP

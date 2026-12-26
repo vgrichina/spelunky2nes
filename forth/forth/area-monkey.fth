@@ -383,7 +383,12 @@ hung:
 no: clc
   rts
 touches: lda OHEIGHT,x \ how much of it is above its middle: half, but some kinds have 0, 2 or 4
-  lsr a
+  cmp #$D              \ 13 and 14 high: 5 and 6
+  bcc even
+  cmp #$F
+  bcs even
+  sbc #1               \ and the borrow
+even: lsr a
   sta MT
   lda OTYPE,x
   cmp #$F9             \ the fire frog's bomb
@@ -391,7 +396,7 @@ touches: lda OHEIGHT,x \ how much of it is above its middle: half, but some kind
   lda #4
   bne set
 kinds:
-  ldy #6
+  ldy #7
 odd: lda oddkinds,y
   cmp OTYPE,x
   beq is
@@ -451,7 +456,7 @@ top: lda MDYL          \ its upper edge - ours, its lower one
   bmi no
   sec
   rts
-oddkinds: .byte $0C $1D $0B $37 $20 $1F $0D
+oddkinds: .byte $0C $1D $0B $37 $20 $1F $0D $1E
 END-CODE
 CODE ASITS \ its place is his place and AR0, AR1; it looks where he does. In the slot only, see AAGAIN
   ldy AREC
