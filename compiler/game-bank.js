@@ -12,7 +12,8 @@ const fs = require('fs'), path = require('path'), { execFileSync } = require('ch
 const { things, THING } = require('./things').romThings(), K8 = 0x2000, K4 = 0x1000;
 const PRG = { level: 2, effects: 4, sprites: 5, sprites2: 6, says: 7, generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14, creatures: 15, code: 21, more: 22, hero: 25, start: 27, arms: 28, altar: 29 };
 const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 24
-const PAGES = ['', '-1', '-2', '-3'];                                             // of the frames of the sprites; their tiles are in windows of 1 KB, see build/art/A9-ABI.md
+const PAGES = ['', '-1', '-2', '-3', '-4'];                                       // of the frames of the sprites; their tiles are in windows of 1 KB, see build/art/A9-ABI.md
+const { VARIANTS, nameOf, poseNames } = require('./hero-poses');
 const SPRITE_TILES = Array.from({ length: 12 }, (_, i) => i ? '-' + i : '');
 const SCREENS = ['notice', 'title', 'transition', 'gameover'];
 
@@ -47,7 +48,7 @@ const ANIMS = {
 // All sprites that the game draws are frames of one bank, the hero's: those from other pages come behind his own. Their tiles need no copy, as
 // each frame says which window it needs. Returns { frames, windows: for pack-frames.js, at: 'page:frame' to number }.
 const GUESTS = ['sBlock', 'sFakeBonesLeft', 'sSkeletonCreateL', 'sSkeletonCreateR', 'sSkeletonLeft', 'sSkeletonWalkLeft', 'sWhipLeft', 'sWhipPreL', 'sSkull', 'sRock', 'sJar', 'sArrowLeft', 'sGoldChunk', 'sGoldNugget', 'sGoldBar', 'sRuby', 'sSapphire', 'sEmerald',
-  'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond', 'sBomb', 'sBombArmed', 'sRopeTop', 'sRope', 'sRopeEnd', 'sExplosion', 'sSlashLeft', 'sMachetePreL', 'sMattockPreL', 'sMattockHitL', 'sBall', 'sChain'];
+  'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond', 'sBomb', 'sBombArmed', 'sRopeTop', 'sRope', 'sRopeEnd', 'sExplosion', 'sSlashLeft', 'sMachetePreL', 'sMattockPreL', 'sMattockHitL', 'sBall', 'sChain', ...poseNames];
 // The second page, bank 6: wares, crates and chests, and the big creatures, each with the same code for drawing behind its frames. Of what has a picture
 // for each side the one to the right comes first.
 const GUESTS2 = ['sCrate', 'sChest', 'sChestOpen', 'sLockedChest', 'sLockedChestOpen', 'sKeyRight', 'sKeyLeft', 'sUdjatEye', 'sDice1', 'sDice2', 'sDice3', 'sDice4', 'sDice5', 'sDice6', 'sDiceRoll',
@@ -62,29 +63,58 @@ const DOUBLE_ROPE = { bytes: [1, 0xFC, 0x13, 0, 0xFC], banks: 255, slots: 255, m
 const windowTables = (file, p) => ({ banks: file(`frame-banks${p}.bin`), slots: file(`frame-slots${p}.bin`), masks: file(`frame-masks${p}.bin`) });
 const BIG = { l: 33, r: 25, u: 0, d: 31 };     // how far the biggest creatures of levels 5-15 reach, the yeti king: compiler/game-areas.js checks it
 function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE) {
-  const second = guests !== GUESTS, frames = second ? Buffer.from([0]) : file('frames.bin'), n = frames[0], at = {}, extra = [], start = (f, i) => f.readUInt16LE(1 + 2 * i);
+  const second = guests !== GUESTS, frames = second ? Buffer.from([0]) : file('frames.bin'), n = frames[0], at = {};
+  const record = (f, i) => { const a = f.readUInt16LE(1 + 2 * i); return f.subarray(a, a + 1 + 4 * f[a]); };
+  const records = Array.from({ length: n }, (_, i) => record(frames, i));
   const own = windowTables(file, ''), windows = Object.fromEntries(Object.entries(own).map(([k, t]) => [k, [...t.subarray(0, n)]]));
+  // The legacy art pages still supply these for previews. Gameplay has no
+  // selectors for them. Leave alone any frame shared with another sprite.
+  const unused = new Set(['sThrowLeft', 'sPKissL', 'sPKissR']);
+  const spare = new Set();
+  if (!second) {
+    for (const name of unused) if (sprites[name]?.page === 0) {
+      for (const f of sprites[name].frames) spare.add(f);
+    }
+    for (const [name, meta] of Object.entries(sprites)) {
+      if (!meta.page && !unused.has(name)) for (const f of meta.frames) spare.delete(f);
+    }
+  }
+  const available = [...spare].sort((a, b) => a - b);
+  const insert = (id, frame, table) => {
+    records[id] = frame;
+    for (const k in windows) windows[k][id] = table[k];
+  };
   for (const s of guests) for (const f of sprites[s].frames) {
     const { page } = sprites[s], key = page + ':' + f;
     if (at[key] !== undefined) continue;
     if (!page && !second) { at[key] = f; continue; }
-    const from = file(`frames${PAGES[page] ?? '-' + page}.bin`), table = windowTables(file, PAGES[page] ?? '-' + page), a = start(from, f);
-    at[key] = n + extra.length; extra.push(from.subarray(a, a + 1 + 4 * from[a]));
-    for (const k in windows) windows[k].push(table[k][f]);
+    const suffix = PAGES[page] ?? '-' + page, table = windowTables(file, suffix);
+    const id = poseNames.includes(s) && available.length ? available.shift() : records.length;
+    at[key] = id;
+    insert(id, record(file(`frames${suffix}.bin`), f), Object.fromEntries(Object.entries(table).map(([k, bytes]) => [k, bytes[f]])));
   }
   if (!second) {
-    at.rope2 = n + extra.length; extra.push(Buffer.from(rope.bytes));
-    for (const k in windows) windows[k].push(rope[k]);
+    at.rope2 = records.length;
+    insert(at.rope2, Buffer.from(rope.bytes), rope);
   }
-  if (n + extra.length > 255) throw Error('too many sprites for one bank');
-  const more = 2 * extra.length, head = Buffer.alloc(1 + 2 * n + more), old = frames.subarray(1 + 2 * n);
-  head[0] = n + extra.length;
-  for (let i = 0; i < n; i++) head.writeUInt16LE(start(frames, i) + more, 1 + 2 * i);
-  for (let i = 0, a = head.length + old.length; i < extra.length; a += extra[i++].length) head.writeUInt16LE(a, 1 + 2 * (n + i));
+  if (records.length > 255) throw Error('too many sprites for one bank');
+  const head = Buffer.alloc(1 + 2 * records.length);
+  head[0] = records.length;
+  const bodies = [], offsets = new Map();
+  let next = head.length;
+  for (const [i, bytes] of records.entries()) {
+    const key = bytes.toString('latin1');
+    if (second || !offsets.has(key)) {
+      offsets.set(key, next);
+      bodies.push(bytes);
+      next += bytes.length;
+    }
+    head.writeUInt16LE(offsets.get(key), 1 + 2 * i);
+  }
   // how far the pictures reach from their places, turned round as well: DRAW_FRAME of game-draw.fth looks only once whether all of one is to be seen
-  const all = Buffer.concat([head, old, ...extra]), reach = { l: 0, r: 0, u: 0, d: 0 };
-  for (let f = 0; f < all[0]; f++) for (let a = start(all, f), k = 0; k < all[a]; k++) {
-    const y = all.readInt8(a + 1 + 4 * k), x = all.readInt8(a + 4 + 4 * k);
+  const all = Buffer.concat([head, ...bodies]), reach = { l: 0, r: 0, u: 0, d: 0 };
+  for (const bytes of records) for (let k = 0; k < bytes[0]; k++) {
+    const y = bytes.readInt8(1 + 4 * k), x = bytes.readInt8(4 + 4 * k);
     for (const v of [x, -x - 8]) { reach.l = Math.max(reach.l, -v); reach.r = Math.max(reach.r, v); }
     reach.u = Math.max(reach.u, -y); reach.d = Math.max(reach.d, y);
   }
@@ -221,7 +251,9 @@ function build(art, generator, sound, out, tools) {
     return own !== undefined ? [own, how] : [hero2.at[key] ?? (() => { throw Error('no page has ' + n); })(), 128 | (twoSides.includes(n) ? 64 : 0) | how];
   };
 
-  const lists = Object.values(ANIMS).map(n => { if (sprites[n].page) throw Error(n + ' is not in page 0'); return sprites[n].frames; }), bytes = a => '  .byte ' + a.join(' ');
+  const animations = [...Object.values(ANIMS), ...poseNames];
+  const lists = animations.map(n => sprites[n].frames.map(f => number(sprites[n].page, f))), bytes = a => '  .byte ' + a.join(' ');
+  if (lists.flat().length > 256) throw Error('hero animation frames exceed one-byte offsets');
   const table8 = (name, values) => ['CODE ' + name, ...Array.from({ length: Math.ceil(values.length / 16) }, (_, i) => bytes(values.slice(16 * i, 16 * i + 16))), 'END-CODE'];
   const starts = l => l.map((_, i) => l.slice(0, i).flat().length);
   fs.writeFileSync(path.join(out, 'data.bin'), data);
@@ -248,7 +280,10 @@ function build(art, generator, sound, out, tools) {
     `${require('./game-areas').TABLES} CONSTANT KIND_FLAGS`,
     ...table8('C_NEXT', lists8.map(l => l.next)), ...table8('C_MIRROR', lists8.map(l => +l.mirror)), ...table8('C_LENGTH', mobs.map(l => l.length)), ...table8('C_START', starts(mobs).map(n => n & 255)), `${high + 1} CONSTANT C_HIGH`, ...table8('C_FRAMES', mobs.flat().map(p => p[0])), ...table8('C_STEPS', mobs.flat().map(p => p[1] / 2)), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'pose-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${require('./game-areas').TABLES} CONSTANT KIND_FLAGS`,
-    ...table8('ANIM_LENGTH', lists.map(l => l.length)), ...table8('ANIM_START', starts(lists)), ...table8('ANIM_FRAMES', lists.flat()), ''].join('\n'));
+    ...table8('ANIM_LENGTH', lists.map(l => l.length)), ...table8('ANIM_START', starts(lists)), ...table8('ANIM_FRAMES', lists.flat()),
+    ...Object.entries(VARIANTS).flatMap(([variant, poses]) => table8(variant + '_ANIMS', Object.entries(ANIMS).map(([pose, body]) =>
+      animations.indexOf(poses[pose] ? nameOf(variant, poses[pose]) : body)))),
+    ''].join('\n'));
   fs.writeFileSync(path.join(out, 'more-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', ...table8('LOOT_ICONS', LOOTS.flatMap(n => [0, 256, 512, 768, 1024].map(q => table[names[n] + q]))), ...table8('KILL_FRAMES', KILLERS.map(n => n && (!sprites[n].page || GUESTS.includes(n)) ? number(sprites[n].page, sprites[n].frames[0]) : 255)), ''].join('\n'));
   console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.frames[0]} and ${hero2.frames[0]} frames of sprites in ${hero0.frames.length} and ${hero2.frames.length} bytes`);
 }

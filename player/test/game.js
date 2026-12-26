@@ -16,7 +16,8 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict'), { fork } = require('child_process');
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
-const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
+const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables, withGuests } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
+const { VARIANTS, nameOf } = require('../../compiler/hero-poses');
 const { pack, compare: compareLevel } = require('./gen');
 const WALL_TEST = process.argv[2] === 'wall-edges';
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
@@ -35,6 +36,7 @@ const { hudText } = require('../../compiler/mine-colours');
 const bits = (tiles, at, x) => (tiles[at] >> (7 - x) & 1) | (tiles[at + 8] >> (7 - x) & 1) * 2;
 const window = f => art('window/' + f), spriteTiles = Buffer.concat(SPRITE_TILES.map(p => window(`schr${p}.bin`)));
 const pages = PAGES.map(p => ({ frames: window(`frames${p}.bin`), ...windowTables(window, p) }));
+const heroFrames = withGuests(window, sprites).at;
 const heart = JSON.parse(window('hud-heart.json')), rope = JSON.parse(window('rope-double.json'));
 const ropePicture = (dy, tile, attr, dx, mask) => ({ frames: Buffer.from([1, 3, 0, 1, dy, tile, attr, dx]), banks: [255], slots: [255], masks: [mask] });
 pages.push(ropePicture(rope.dy, rope.tile, rope.attr, rope.dx, rope.mask));
@@ -216,7 +218,7 @@ function drawScreen(name, out) {
 
 // --- the game as it should be: a level, step by step ---
 // Which picture of the hero: scripts/characterSprite.gml, and image_speed from the end of characterStepEvent.gml in 1/256
-function animator() {
+function animator(state) {
   let name = 'STAND', at = 0, speed = 0, last = [], fast = false;
   return (w, pad, leaving) => {
     const h = w.hero, vx = Math.abs(h.vx), vy = Math.abs(h.vy), solid = w.map.point(h.x - 2, h.y + 9);
@@ -244,12 +246,16 @@ function animator() {
       if (vx >= 1024) speed = 256;
       if (name === 'FLIP') { at = Math.max(0, 11 - h.duckFrames) * 205 & 0xFF00; speed = 0; } }
     }
-    const list = sprites[ANIMS[name]].frames;
+    const variant = state.isDamsel ? 'DAMSEL' : state.isTunnelMan ? 'TUNNEL'
+      : w.equipment.jetpack ? name === 'CLIMB' && h.facing > 0 ? 'JETR' : 'JET'
+      : w.equipment.capePickup ? 'CAPE' : '';
+    const body = VARIANTS[variant]?.[name], art = sprites[body ? nameOf(variant, body) : ANIMS[name]];
+    const list = art.frames;
     at %= list.length * 256;
     const frame = list[at >> 8];
     if (name === 'FLIP') at &= 0xFF00;
     at += speed; fast = vx >= 512;
-    return frame;
+    return { page: art.page, frame, packed: art.page ? heroFrames[art.page + ':' + frame] : frame };
   };
 }
 // The creatures that the ROM has, and the picture lists by the numbers of forth/forth/game-mobs.fth
@@ -349,7 +355,7 @@ function game(g, seed, level, progress = {}) {
     // Offer frames in draw order.
     function* offered() {
       yield* inHand();
-      if (!h.ghostHidden && !(s.blink & 1)) yield { page: 0, frame, flip: h.facing > 0, x: h.x, y: h.y };
+      if (!h.ghostHidden && !(s.blink & 1)) yield { page: frame.page, frame: frame.frame, flip: h.facing > 0, x: h.x, y: h.y };
       for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);
       const rock = head('boulder');
       if (rock && (!s.lit || s.lit(rock.x >> 3, rock.y >> 3))) yield one('sBoulderRotateR', rock.vx < 0 ? 3 - (rare.roll >> 8) : rare.roll >> 8, rock.x, rock.y);
@@ -390,7 +396,7 @@ function game(g, seed, level, progress = {}) {
     const at = o.type === 'dice' ? Math.max(0, (o.shows ?? 0) - 1) : o.type === 'flareCrate' ? Math.floor(o.shows / 5) : o.type === 'teleporter' || LAMP_ITEMS.includes(o.type) ? o.shows : o.type === 'flare' ? Math.floor(o.shows * .3 + 1e-9) & 1 : o.type === 'bow' && o === w.held ? bent >= 10 ? 3 : bent > 6 ? 2 : bent > 2 ? 1 : 0 : 0;
     return { page: p.page, frame: p.frames[at], flip: flip && o.type === 'arrow', x: o.x, y: o.y }; };
   rare = { effects: [null, null, null, null], dollar: 0, roll: 0 };
-  const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator();
+  const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator(g.state);
   let frame = choose(w, 0);
   s.step = pad => {
     const { hero: h } = w, x = h.x, y = h.y, alive = !w.exited && !h.dead, safe = h.invincible, hearts = h.hp;
@@ -443,7 +449,7 @@ function game(g, seed, level, progress = {}) {
       if (!s.leaving || s.leaving === 1) show();
       frame = choose(w, pad, s.leaving);
     } else pan();
-    s.frame = frame;
+    s.frame = frame.packed;
   };
   // a rope: its top knows its end while that comes down, and how many pieces hang from it; when the end is gone the top has its turn
   function joinRopes() {
@@ -482,7 +488,7 @@ function game(g, seed, level, progress = {}) {
   const lookNow = () => { const l = look.slice(); for (const [cell, v] of s.covered) l[cell] = v; return l; };
   s.lookNow = lookNow;
   s.picture = () => { const at = { hudHeart: s.hudHeart, x: s.x, y: s.y + (s.shift?.() ?? 0) }; return { lit: s.lit, ...at, look: lookNow(), seed, level, ...s.bar, paused: w.paused, ...windowed(at, painted) }; };
-  s.frame = frame;
+  s.frame = frame.packed;
   return s;
 }
 const FIELDS = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_AY', state: 'H_STATE', facing: 'H_FACE', limit: 'H_LIMIT', gravity: 'H_GRAV', jumpTime: 'H_JTIME', released: 'H_RELEASED',
@@ -1254,6 +1260,7 @@ function job(from, to) {
     if (FOCUS && FOCUS !== 'rope') { // FOCUS=dark, altar or keepers: only dark levels, or levels with an altar and somebody to lay on it, or with a shop and a second shopkeeper who waits at the exit
       level = 2 + i % 3; state = FOCUS === 'keepers' ? { thiefLevel: 1 + i % 2 } : {};
       const ok = g => FOCUS === 'dark' ? g.flags.dark : FOCUS === 'keepers' ? g.flags.shop : g.flags.altar && !g.flags.dark && (g.flags.damsel || [...g.things].some(t => (t.type ?? t) === THING.caveman)); while (!ok(generate(seed, level, state))) seed = (seed + 1) >>> 0; }
+    if (SMOKE && i === from && level < 5) state[MANY ? 'isTunnelMan' : 'isDamsel'] = true;
     let g = generate(seed, level, state);
     // a bomb takes ten hearts
     s.poke('LIFE', shop ? 60 : i % 2 ? 1 + i % 4 : 35); s.poke('WANTED', state.thiefLevel ?? 0);

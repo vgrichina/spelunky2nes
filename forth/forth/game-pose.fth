@@ -338,6 +338,32 @@ hands: lda GY+1       \ 4 pixels a step or more: a picture a step
   lda #1
   sta ANIMSPEED+1
 frame: ldy ANIM
+  lda HHERO
+  cmp #1
+  beq damsel
+  cmp #2
+  beq tunnel
+  lda H_GEAR_LO
+  and #HG_JET
+  bne jet
+  lda H_GEAR_LO
+  and #HG_CAPE
+  beq ordinary
+  lda CAPE_ANIMS,y
+  jmp costume
+damsel: lda DAMSEL_ANIMS,y
+  jmp costume
+tunnel: lda TUNNEL_ANIMS,y
+  jmp costume
+jet: cpy #A_CLIMB
+  bne jetleft
+  lda H_FACE+1
+  bmi jetleft
+  lda JETR_ANIMS,y
+  jmp costume
+jetleft: lda JET_ANIMS,y
+costume: tay
+ordinary:
   lda ANIMAT+1
 wrap: cmp ANIM_LENGTH,y
   bcc fits
