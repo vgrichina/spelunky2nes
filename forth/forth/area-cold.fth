@@ -283,6 +283,23 @@ CODE AHIS \ TXL, TYL, TW, TH = the hero's box
   inc TYH
 out: rts
 END-CODE
+CODE ACLEAR_CELL \ remove the cell and restore the cave pattern at its coordinates
+  lda #0
+  jsr AEDIT
+  lda CC
+  and #3
+  sta MT
+  lda CR
+  and #3
+  asl a
+  asl a
+  ora MT
+  tax
+  lda ACAVE,x
+  ldy #43
+  sta (LISTP),y
+  rts
+END-CODE
 CODE ABARRIER \ the emitter and what is below it
   lda EMR
   bne there
@@ -492,20 +509,7 @@ clears: jsr APLACED
   beq clear
   cmp #K_BARRIER       \ a part of the barrier can be behind a brick, that stays
   bne stays
-clear: lda #0
-  jsr AEDIT
-  lda CC               \ the empty cave has 16 pictures, 4 by 4. LISTP is the cell's in LOOK, from AEDIT
-  and #3
-  sta MT
-  lda CR
-  and #3
-  asl a
-  asl a
-  ora MT
-  tax
-  lda ACAVE,x
-  ldy #43
-  sta (LISTP),y
+clear: jsr ACLEAR_CELL
 stays: inc CR
   dec RN
   bne clears
@@ -719,8 +723,7 @@ still: ldx #4
   lda QCOUNT           \ its floor is gone
   cmp #24
   bcs next
-  lda #0
-  jsr AEDIT
+  jsr ACLEAR_CELL
   ldx TI
   lda #0
   sta SPC,x
