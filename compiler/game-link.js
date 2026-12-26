@@ -8,6 +8,7 @@
 // node compiler/game-link.js --banks out: out/items-18.bin, -19, -20, -25, -26, -27 from what link.js wrote, with the jumps at their ends
 // The items' words get a way in that puts the caller's bank back; those of bank 21 the short one (HOME), unless items call them.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const liveBridge = require('../tools/live-bridge');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_GAME = [[0x1FEB, 'NEW-SEED'], [0x1FEE, 'TALK_DUE'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
   COLD_DRAW = [[0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
@@ -497,6 +498,8 @@ s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'for
 s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [], bank9 = [], bank10 = [], bank11 = [];');
 s = swap(s, "else if (a === '--bank') bank.push(args.shift());", "else if (a === '--bank') bank.push(args.shift());\n  else if (a === '--bank2') bank2.push(args.shift());\n  else if (a === '--bank3') bank3.push(args.shift());\n  else if (a === '--bank4') bank4.push(args.shift());\n  else if (a === '--bank5') bank5.push(args.shift());\n  else if (a === '--bank6') bank6.push(args.shift());\n  else if (a === '--bank7') bank7.push(args.shift());\n  else if (a === '--bank8') bank8.push(args.shift());\n  else if (a === '--bank9') bank9.push(args.shift());\n  else if (a === '--bank10') bank10.push(args.shift());\n  else if (a === '--bank11') bank11.push(args.shift());");
 s = swap(s, 'const img = Buffer.alloc(0x8000);', 'const img = Buffer.alloc(0x38000);');
+s = swap(s, 'let here = 32, link = 0, now = 0;', `let here = ${liveBridge.origin - 0x8000 + liveBridge.bytes}, link = 0, now = 0;`);
+s = swap(s, "name: '16 KB at 8000'", `name: '16 KB at 8000 (including ${liveBridge.bytes} bytes reserved for the live prompt bridge)'`);
 s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...${JSON.stringify(LINK_BANKS)}.map((n, i) => {
   const at = 0x4000 * (i + 1), start = n === 25 ? ${HERO_TABLES} : n === 5 ? ${DRAW} : i === 11 ? 0x1000 : 0;
   const end = n === 5 ? ${DRAW_END} : i === 11 ? ${COLD_GAME[0][0]} : i === 12 ? ${COLD_DRAW[0][0]} : 0x2000;

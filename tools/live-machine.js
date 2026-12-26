@@ -185,14 +185,21 @@ class Machine {
     }).join('');
     if (translated.length > 80 || /[^ -~]/.test(translated)) throw Error('Forth accepts at most 80 printable ASCII characters per line');
     const initial = this.nes.debug.snapshot();
+    const { steps, olmecBank, promptBank, afterPoll, boundary } = this.meta;
+    const olmec = steps?.olmec && this.read(this.constants.MAPPER_BANK) === (olmecBank | 128);
     this.input = [...Buffer.from(translated + '\r')];
     this.output = '';
     try {
       this.nes.instruction();
-      this.until(this.meta.afterPoll, 150000);
-      // Put the PC back at the boundary with the game bank and stack restored.
-      this.until(this.meta.afterPoll + 7);
-      this.debug.seek(this.meta.boundary);
+      if (steps) {
+        this.until(afterPoll, 150000, promptBank);
+        this.until(olmec ? steps.olmec : steps.game, 150000, olmec ? olmecBank : undefined);
+      } else {
+        this.until(afterPoll, 150000);
+        this.until(afterPoll + 7);
+      }
+      // Pause before the step starts, with the caller's bank and stack restored.
+      this.debug.seek(boundary);
       return this.output.replace(/\r/g, '\n').trim();
     } catch (error) {
       this.debug.restore(initial);

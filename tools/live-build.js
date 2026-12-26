@@ -3,8 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { assemble } = require('../forth/tools/asm');
+const bridge = require('./live-bridge');
 
-const [game, release, olmec] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const checkOnly = args[0] === '--check';
+const [game, release, olmec] = checkOnly ? args.slice(1) : args;
 const out = path.dirname(game);
 const prompt = path.join(out, 'prompt');
 const bankSize = 0x2000, nesHeader = 16, promptBank = 30;
@@ -42,7 +45,8 @@ fs.writeFileSync(prompt + '.json', JSON.stringify({
   roots: ": ; ON-ERROR . U. ? .S WORDS DUMP HEX DECIMAL DEPTH BASE HERE FIND EXECUTE +! < > MIN MAX NEGATE NIP ROT 2DUP 2DROP * CONSTANT BUFFER VARIABLE RUN".split(' '),
 }));
 execFileSync(process.execPath, ['forth/tools/cross.js', '--overlay', prompt + '.json', 'forth/vm/6502.hex',
-  path.join(game, 'vm.bin'), prompt + '.img', ...['core', 'lang', 'prompt', 'live'].map(name => 'forth/forth/' + name + '.fth')], { stdio: 'inherit' });
+  path.join(game, 'vm.bin'), prompt + '.img', ...['core', 'lang', 'prompt', 'live'].map(name => 'forth/forth/' + name + '.fth')],
+{ stdio: checkOnly ? ['ignore', 'pipe', 'inherit'] : 'inherit' });
 const resident = fs.readFileSync(prompt + '.bank');
 const residentSymbols = symbols(prompt + '.sym');
 const pos = offset(promptBank, 0xC000);
@@ -53,7 +57,7 @@ rom[offset(promptBank, residentSymbols.LIVE_X)] = 0x80;
 const cold = fs.readFileSync(prompt + '.img');
 // VP, DP, LATEST and the error handler are the only game header entries the prompt needs.
 for (const at of [0, 4, 6, 22]) cold.copy(rom, nesHeader + at, at, at + 2);
-const fixedStart = 0xE000 + fs.statSync(path.join(game, 'game.high')).size;
+const fixedEnd = 0xE000 + fs.statSync(path.join(game, 'game.high')).size;
 const play = words['PLAY-STEP'].address;
 const prgBanks = rom[4] * 2;
 const fixedBanks = new Set([3, 31, prgBanks - 1]);
@@ -62,35 +66,58 @@ function redirectStep(bank, loop, end, step, name) {
   const call = Buffer.from([0x20, step & 255, step >> 8]);
   const at = rom.subarray(start, offset(bank, end)).indexOf(call);
   if (at < 0 || rom[start + at + 3] !== 0x4C) throw Error(`${name} no longer calls its step at the end of its loop`);
-  for (const page of bank === 3 ? fixedBanks : [bank]) rom.writeUInt16LE(fixedStart, offset(page, loop + at + 1));
+  for (const page of bank === 3 ? fixedBanks : [bank]) rom.writeUInt16LE(bridge.origin, offset(page, loop + at + 1));
 }
 const main = words.MAIN;
 redirectStep(main.bank, main.address, main.address + main.size, play, 'MAIN');
 const olmecBank = 91;
 const fight = olmec ? symbols(path.join(olmec, 'olmec-game.sym')) : null;
 if (fight) redirectStep(olmecBank, fight['L-PLAY'], fight['OLMEC-GAME'], fight['L-STEP'], 'L-PLAY');
-const stub = [
-  'lda $06CE', 'pha', 'lda #$9E', 'sta $06CE', 'sta $5116', 'jsr POLL',
-  'pla', 'sta $06CE', 'sta $5116',
-  ...(fight ? [`cmp #$${(olmecBank | 128).toString(16)}`, 'bne mines', 'jmp FIGHT', 'mines:'] : []),
-  'jmp PLAY',
-];
-const code = assemble('live poll bridge', stub.map((line, index) => [line, index + 1]), fixedStart,
-  name => ({ POLL: residentSymbols.LIVE_POLL, PLAY: play, FIGHT: fight?.['L-STEP'] })[name]);
-if (fixedStart + code.length >= 0xFFFA) throw Error('no room for the live prompt bridge');
+const mirror = constants.MAPPER_BANK;
+const mapperCode = Buffer.of(0x8D, mirror & 255, mirror >> 8, 0x8D, 0x16, 0x51, 0x60);
+const mapper = [words.MOBS_BANK, words.RAM_ALIAS].find(w => {
+  if (!w || !(w.address < 0xA000 && w.bank === 0 || w.address >= 0xE000 && w.bank === 3)) return false;
+  const start = offset(w.bank === 3 ? prgBanks - 1 : 0, w.address);
+  return rom.subarray(start, start + mapperCode.length).equals(mapperCode);
+});
+if (!mapper) throw Error('live prompt needs a fixed C000 mapper that preserves Y');
+const compile = (name, lines, origin, names) => assemble(name,
+  lines.map((line, i) => [line, i + 1]), origin, n => names[n]);
+const residentEntry = 0xC000 + resident.length;
+const poll = compile('live poll', ['tya', 'pha', 'jsr POLL'], residentEntry, { POLL: residentSymbols.LIVE_POLL });
+const afterPoll = residentEntry + poll.length;
+// RTS from the fixed mapper restores the bank and enters the native step. The
+// original caller's return address stays below the step address on the stack.
+const resume = compile('resume game step', [
+  'pla', 'tay',
+  ...(fight ? [`cmp #${olmecBank | 128}`, 'bne mines', 'lda #>FIGHT', 'pha', 'lda #<FIGHT', 'jmp next', 'mines:'] : []),
+  'lda #>PLAY', 'pha', 'lda #<PLAY', 'next: pha', 'tya', 'jmp MAP',
+], afterPoll, { PLAY: play - 1, FIGHT: fight && fight['L-STEP'] - 1, MAP: mapper.address });
+const code = compile('live poll bridge', ['ldy MIRROR', 'lda #PROMPT', 'jsr MAP', 'jmp RESIDENT'], bridge.origin,
+  { MIRROR: mirror, PROMPT: promptBank | 128, MAP: mapper.address, RESIDENT: residentEntry });
+const at = offset(0, bridge.origin), reserved = rom.subarray(at, at + bridge.bytes);
+const occupied = reserved.findIndex(Boolean), room = occupied < 0 ? reserved.length : occupied;
+if (code.length > room) throw Error(`live prompt bridge needs ${code.length} fixed bytes, ${room} reserved bytes are free`);
+const used = resident.length + poll.length + resume.length;
+if (used > promptRam - 0xC000) throw Error(`live prompt needs ${used} code bytes, bank ${promptBank} has ${promptRam - 0xC000}`);
+poll.copy(rom, offset(promptBank, residentEntry));
+resume.copy(rom, offset(promptBank, afterPoll));
+code.copy(rom, at);
 const patchBank = [126, 125, 124, 123].find(bank => bank < prgBanks - 1 &&
   !rom.subarray(offset(bank, 0xC000), offset(bank, 0xC000) + bankSize).some(Boolean));
 if (patchBank === undefined) throw Error('no empty development PRG bank');
 const interrupt = JSON.parse(fs.readFileSync(path.join(game, 'game.interrupts')));
-const gateRanges = [[fixedStart + code.length + 1, 0xFFFA], [interrupt.highEnd, 0xF000]];
+const gateRanges = [[fixedEnd, 0xFFFA], [interrupt.highEnd, 0xF000]];
 const protectedWords = interrupt.words;
-for (const bank of fixedBanks) code.copy(rom, offset(bank, fixedStart));
+console.log(`Live prompt bridge: ${code.length} of ${room} reserved fixed bytes; bank ${promptBank}: ${used} of ${promptRam - 0xC000} code bytes`);
+if (checkOnly) return;
 
 const title = Buffer.alloc(32);
 title.write('MINES DEVELOPMENT');
 fs.writeFileSync('build/mines-dev.nes', Buffer.concat([rom, title]));
 fs.writeFileSync('build/mines-dev.json', JSON.stringify({
-  constants, words, creatureLabels, boundary: fixedStart, afterPoll: fixedStart + 15, callable: fixedStart + code.length,
+  constants, words, creatureLabels, boundary: bridge.origin, afterPoll, callable: 0x0200, // host calls stop at the OAM buffer address
+  steps: { game: play, olmec: fight?.['L-STEP'] },
   promptRam, promptBank, patchBank, gateRanges, protectedWords, prgBanks, olmecBank: fight ? olmecBank : undefined,
   rom: require('node:crypto').createHash('sha256').update(rom).digest('hex'),
 }));
