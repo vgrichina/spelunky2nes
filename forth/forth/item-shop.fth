@@ -403,6 +403,51 @@ CODE SHOP_BOX2 \ X = creature: BOX2, SIZE2 from its place, IG_X = to the right, 
   sta SIZE2+3
   rts
 END-CODE
+CODE SHOP_UNMADE_NEAR \ A burning bomb can anger keepers beyond the wake window.
+  lda MKMADE
+  eor IG_KEEPERS
+  beq done
+  sta IG_Y
+  ldx #0
+find: lsr IG_Y
+  bcc next
+  stx SHOP_BEST+1
+  lda MKTURN,x
+  jsr cell
+  ora #2
+  sta BOX2
+  sty BOX2+1
+  lda MKFIRE,x
+  jsr cell
+  sta BOX2+2
+  sty BOX2+3
+  lda #12
+  sta SIZE2
+  lda #16
+  sta SIZE2+2
+  lda #0
+  sta SIZE2+1
+  sta SIZE2+3
+  lda #36                 \ 96 pixels squared, divided by 256
+  jsr SHOP_NEAR
+  bcs found
+  ldx SHOP_BEST+1
+next: inx
+  lda IG_Y
+  bne find
+done: clc
+found: rts
+cell: pha                 \ A, Y = coordinate in pixels
+  .rep 4
+  lsr a
+  .end
+  tay
+  pla
+  .rep 4
+  asl a
+  .end
+  rts
+END-CODE
 CODE SHOP_END \ last of all in a step, when the creatures have moved too: shopRules() of the reference
   stx SHOP_SP
   lda #0
@@ -441,7 +486,7 @@ loop: cpy IG_COUNT
   ldy #0                 \ is one of them near, dead or alive? Then all mind
 keeper: lda #IT_SHOPKEEPER
   jsr SHOP_FIND+2
-  bcc next
+  bcc unmade
   sty SHOP_BEST+1
   lda #2
   sta IG_X
@@ -459,10 +504,12 @@ keeper: lda #IT_SHOPKEEPER
   ldy SHOP_BEST+1
   iny
   bcc keeper
-  lda #12
+anger: lda #12
   ldy #$FE
   jsr SHOP_ANGER
   jmp bet
+unmade: jsr SHOP_UNMADE_NEAR
+  bcs anger
 next: ldy SHOP_SP+1
   bne loop
 bet: lda IG_BET          \ oShopkeeper.gml:213-277

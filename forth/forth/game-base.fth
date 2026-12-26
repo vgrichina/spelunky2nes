@@ -92,7 +92,9 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FCD CONSTANT FLEWY
 7FD9 CONSTANT LOADED    \ traps that can still fire, see NEW-ARROWS
 7FDA CONSTANT HELDWAS  \ slot of what he held a step ago
-7ACC CONSTANT MKFIRE   \ of mobs.fth, a byte for each shopkeeper; as MRESCUED, MEXITX
+7203 CONSTANT MKMADE   \ of mobs.fth: bit set once a shopkeeper has a slot
+7AC8 CONSTANT MKTURN   \ column before the shopkeeper is made, then a timer
+7ACC CONSTANT MKFIRE   \ row before the shopkeeper is made, then a timer
 7FC1 CONSTANT IDOLOUT   \ area + 1 in the step in which the idol is sold at the exit
 71F8 CONSTANT MRESCUED \ damsels at the exit
 71F9 CONSTANT MEXITX   \ the middle of the exit, and y
