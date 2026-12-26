@@ -386,7 +386,7 @@ function barrierOn(w,b,x,list){
         if(thing(p)){
             if(!overlaps(p.type==='damsel'?bodyBox(p):itemBox(p),b))continue;
             if(p.type==='bomb')p.fuse=4+w.roll(5);
-            p.vx=-F(4+w.roll(3));p.vy=-512;if(p.held)w.drop(p.vx,p.vy);
+            p.vx=-F(4+w.roll(3));p.vy=-512;if(w.nes)p.static=false;if(p.held)w.drop(p.vx,p.vy);
         }else if((p.type==='bullet'||p.type==='webBall')&&overlaps(box(p),b))w.remove(p);
     }
 }
@@ -460,10 +460,13 @@ function springsRest(w){
     const cols=w.cols,m=w.map;
     w.springs=w.springs.filter(s=>{
         s.x=(s.i%cols)*16;s.y=((s.i/cols)|0)*16;
+        const far=!(s.x>w.viewX-16&&s.x<w.viewX+320&&s.y>w.viewY-16&&s.y<w.viewY+240);
+        if(w.nes&&far)return true;       // the list keeps one that is gone until its place is in view: nothing comes of it
         if(w.kind[s.i]!==K.springTrap)return false;
-        if(!(s.x>w.viewX-16&&s.x<w.viewX+320&&s.y>w.viewY-16&&s.y<w.viewY+240))return true;
+        if(far)return true;
         if(s.counter>0)s.counter--;
         if(m.point(s.x,s.y+16))return true;
+        if(s.waits=!!w.ringFull?.(24))return true;     // w.nes: no room in the queue of changed cells
         clear(s.i,w);return false;
     });
 }
@@ -485,18 +488,18 @@ function cold(w){
     const e=w.emitter,h=w.hero,order=w.objects.filter(p=>!p.dead&&loaded(p,w)).sort((a,b)=>a.slot-b.slot),inside=(p,b)=>overlaps(p.type==='damsel'?bodyBox(p):itemBox(p),b);
     if(e){
         const b={x:e.x,y:e.y,w:16,h:16},v=w.viewX,u=w.viewY;
-        if(w.emitterOff||e.x>v-8&&e.x<v+328&&e.y>u-8&&e.y<u+248&&!w.map.point(e.x,e.y-16)||order.some(p=>p.type==='bullet'&&overlaps(box(p),b)||thing(p)&&(Math.abs(p.vx)>512||Math.abs(p.vy)>512)&&inside(p,b))){
-            for(const [c,r] of [[0,0],[0,1],[0,2],[0,3]])w.setKind((e.x>>4)+c,(e.y>>4)+r,KIND.empty);w.emitter=null;
+        if(e.broken||w.emitterOff||e.x>v-8&&e.x<v+328&&e.y>u-8&&e.y<u+248&&!w.map.point(e.x,e.y-16)||order.some(p=>p.type==='bullet'&&overlaps(box(p),b)||thing(p)&&(Math.abs(p.vx)>512||Math.abs(p.vy)>512)&&inside(p,b))){
+            e.broken=true;if(!w.ringFull?.(21)){for(let r=0;r<4;r++){const c=e.x>>4,k=w.kind[((e.y>>4)+r)*w.cols+c];if(k===KIND.barrierEmitter||k===KIND.barrier)w.setKind(c,(e.y>>4)+r,KIND.empty);}w.emitter=null;/* a part of it can be behind a brick, that stays */}
         }else barrierOn(w,{x:e.x+3,y:e.y+16,w:9,h:48},e.x,order);
     }
     springsRest(w);
     for(const s of w.springs){
-        if(s.counter||s.x===undefined)continue;
+        if(s.counter||s.waits||s.x===undefined||!(s.x>w.viewX-16&&s.x<w.viewX+320&&s.y>w.viewY-16&&s.y<w.viewY+240))continue;      // out of view it rests
         const pad={x:s.x,y:s.y+12,w:16,h:4},on=(b,x)=>Math.abs(x-s.x)<6&&overlaps(b,pad);
         if(h.state<=13&&on(A.heroBox(h),h.x-8)){h.y-=16;h.vy=-4096;s.counter=10;}
         for(const p of order){
             if(enemy(p)&&p.type!=='ufo'&&p.type!=='bat'&&on(bodyOf(p,w),p.x)){p.y-=16;p.vy=-2048;p.vx+=p.facing<0?-256:256;s.counter=10;}
-            else if(thing(p)&&!p.held&&on(p.type==='damsel'?bodyBox(p):itemBox(p),p.x-8)){p.y-=24;p.vy=-2048;if(p.type==='damsel')p.vx+=p.facing<0?-256:256;s.counter=10;}
+            else if(thing(p)&&!p.held&&on(p.type==='damsel'?bodyBox(p):itemBox(p),p.x-8)){p.y-=24;p.vy=-2048;p.static=false;if(p.type==='damsel')p.vx+=p.facing<0?-256:256;s.counter=10;}
         }
     }
 }

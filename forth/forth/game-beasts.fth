@@ -1103,7 +1103,13 @@ still: lda #0
   sta GB_FLUNG
   jsr GB_FALLEN
   jsr GB_LAVAS
-  lda GB_FLY
+  lda AREA_NUMBER
+  cmp #2
+  bne warm
+  lda #$AD             \ ACOLD: springs
+  ldy #$E7
+  jsr IG_FAR
+warm: lda GB_FLY
   ora GB_LEFT
   beq none
   lda #$FF
@@ -1299,7 +1305,12 @@ m: sta $67E8,y
   ldy #$ED
   jsr IG_FAR
   lda AREA_NUMBER
-  cmp #3
+  cmp #2
+  bne warm
+  lda #$AD             \ ACOLDNEW of area-cold.fth: where the springs are
+  ldy #$EA
+  jmp IG_FAR
+warm: cmp #3
   bne no
   lda #$B4             \ ALAVA of area-spurts.fth
   ldy #$F0

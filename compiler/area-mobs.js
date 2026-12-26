@@ -19,7 +19,7 @@ const BANKS = {
   41: { boxes: ['monkey'], pictures: ['monkey'], extra: ['ALADDER', 'AITEMS'], jumps: [['AMONKEY', 0x1FFD]] },
   42: { boxes: ['manTrap', 'thrown'], pictures: ['manTrap'], jumps: [['AMANTRAP', 0x1FFD]] },
   43: { boxes: ['vampire', 'thrown'], pictures: ['vampire'], extra: ['MOCT'], jumps: [['AVAMPIRE', 0x1FFD]] },
-  45: { boxes: ['frog'], pictures: [], cells: true, jumps: [['AREA_CELLS', 0x1FEE], ['AREA_LEFT', 0x1FF1], ['AREA_BEFORE', 0x1FF4], ['AREA_STRUCK', 0x1FF7], ['AREA_AFTER', 0x1FFA], ['AREA_SPEARED', 0x1FFD]] },
+  45: { boxes: ['frog'], pictures: [], cells: true, finds: true, jumps: [['ACOLD', 0x1FE8], ['ACOLDNEW', 0x1FEB], ['AREA_LEVEL', 0x1FEE], ['AREA_LEFT', 0x1FF1], ['AREA_BEFORE', 0x1FF4], ['AREA_STRUCK', 0x1FF7], ['AREA_LATE', 0x1FFA], ['AREA_SPEARED', 0x1FFD]] },
   46: { boxes: ['yeti', 'thrown'], pictures: ['yeti', 'alien'], jumps: [['AICE', 0x1FFD]] },
   47: { boxes: ['ufo'], pictures: ['ufo', 'alienEject', 'laser', 'ufoCrash', 'psychicWave'], finds: true, extra: ['MOCT'], jumps: [['ASAUCERS', 0x1FFD]] },
   48: { boxes: ['yetiKing', 'alienBoss'], pictures: ['yetiKing', 'alienBoss'], tall: true, jumps: [['AKINGS', 0x1FFD]] },
@@ -95,6 +95,7 @@ function tables(file, number) {
     const list = [...new Set(all.map(b => b.slice(1).join()))].map(b => b.split(',').map(Number)), place = Array(256).fill(0), at = b => 1 + list.findIndex(l => l.join() === b.join());
     for (const b of all) if (b[0]) place[b[0]] = at(b.slice(1)) | (['manTrap', 'vampire', 'jaws', 'yeti', 'hawkman'].includes(NAME(b[0])) ? 128 : 0);   // bit 7: see ALOWER
     out.push(`${at(THROWN)} CONSTANT AB_THROWN`, `${at(BEHIND)} CONSTANT AB_BEHIND`);
+    if (cells) for (const [i, b] of list.entries()) if ((b[0] > 9 || b[0] + b[2] < 7) && ![at(BEHIND), place[THING.damsel]].includes(i + 1)) throw Error('a box that a spring near him may miss, area-cold.fth looks only at its rows: ' + all.filter(a => a.slice(1).join() === b.join()).map(a => NAME(a[0]) + ' ' + a));
     if (list.some(b => b[0] > 6 || b[1] > 16)) throw Error('a box begins too far right or low for AFINDS');
     out.push(`${256 - Math.max(...list.map(b => 6 - b[0]))} CONSTANT AB_LEFT`, `${Math.max(0, ...list.map(b => b[2] - 1 - (6 - b[0])))} CONSTANT AB_RIGHT`);   // how far AFINDS looks
     table('ABOX', place);
@@ -123,6 +124,7 @@ function tables(file, number) {
     // bits 0-3 what holds it, 16 water, 32 tree or leaves, 64 spear trap, 128 solid
     table('ACLASS', names.map((n, i) => (HOLD[names[dry[i] || i]] || 0) | (liquid[i] === 1 ? 16 : 0) | (is(i, 'tree', 'leaves', 'leavesRight', 'leavesTop') ? 32 : 0) | (is(i, 'spearTop', 'spearBottom') ? 64 : 0) | (kinds[i].flags & 1 ? 128 : 0)));
     table('ADRY', dry);
+    if (finds) { const ice = require('../build/art/ice/looks.json'); table('ACAVE', Array.from({ length: 16 }, (_, i) => ice[`bgCave_${i & 3}_${i >> 2}`])); }
     table('ALOOKS', names.map(n => LOOKS[{ water: 'sWater', waterTop: 'sWaterTop', vine: 'sVine', spikes: 'sSpikes', treeBranch: 'sTreeBranchLeft', web: 'sWeb' }[n]] ?? 0));
     // 1 what a spear trap aims at as an enemy, 2 as a thing; 8 what spears hurt, 4 and throw
     const target = Array(256).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF];
@@ -130,7 +132,7 @@ function tables(file, number) {
     for (const i of RUN) target[i] = 2; for (let i = 0xE0; i < 0xE4; i++) target[i] = 1; target[THING.magmaMan] = 1;
     for (const t of ['frog', 'fireFrog', 'zombie', 'monkey', 'manTrap', 'vampire']) target[THING[t]] |= ['manTrap', 'vampire'].includes(t) ? 12 : 8;
     table('ATARGET', target);
-    out.push(...Object.entries({ HIDDEN: THING.hiddenCell, MT_IDOL: THING.goldIdol, K_WATER: KIND.water, K_WATERTOP: KIND.waterTop, K_TREE: KIND.tree, K_BRANCH: KIND.treeBranch, K_TRAPBLOCK: KIND.trapBlock,
+    out.push(...Object.entries({ HIDDEN: THING.hiddenCell, MT_IDOL: THING.goldIdol, K_WATER: KIND.water, K_WATERTOP: KIND.waterTop, K_TREE: KIND.tree, K_BRANCH: KIND.treeBranch, K_TRAPBLOCK: KIND.trapBlock, MT_BAT: THING.bat, K_SPRING: KIND.springTrap, K_EMITTER: KIND.barrierEmitter, K_BARRIER: KIND.barrier,
       L_BRANCHLEFT: LOOKS.sTreeBranchLeft, L_BRANCHRIGHT: LOOKS.sTreeBranchRight, L_DEAD: LOOKS.sLeavesDead }).map(([n, v]) => `${v} CONSTANT ${n}`));
     if (LOOKS.sTreeBranchDeadL !== LOOKS.sTreeBranchLeft + 2 || LOOKS.sTreeBranchDeadR !== LOOKS.sTreeBranchRight + 2 || LOOKS.sLeavesDeadR !== LOOKS.sLeavesDead + 1) throw Error('looks');
   }
