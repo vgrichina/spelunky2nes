@@ -60,6 +60,7 @@ const GUESTS2 = ['sCrate', 'sChest', 'sChestOpen', 'sLockedChest', 'sLockedChest
   'sBoulderRotateR', 'sGiantTikiHead', 'sKaliHead1', 'sKaliHead2', 'sKaliHead3', 'sGTHHole', 'sSmallCollect', 'sGoldIdol', 'sKapala'];
 const DOUBLE_ROPE = { bytes: [1, 0xFC, 0x13, 0, 0xFC], banks: 255, slots: 255, masks: 0x10 };        // two pieces of a rope in one sprite, build/art/mines/window/rope-double.json
 const windowTables = (file, p) => ({ banks: file(`frame-banks${p}.bin`), slots: file(`frame-slots${p}.bin`), masks: file(`frame-masks${p}.bin`) });
+const BIG = { l: 33, r: 25, u: 0, d: 31 };     // how far the biggest creatures of levels 5-15 reach, the yeti king: compiler/game-areas.js checks it
 function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE) {
   const second = guests !== GUESTS, frames = second ? Buffer.from([0]) : file('frames.bin'), n = frames[0], at = {}, extra = [], start = (f, i) => f.readUInt16LE(1 + 2 * i);
   const own = windowTables(file, ''), windows = Object.fromEntries(Object.entries(own).map(([k, t]) => [k, [...t.subarray(0, n)]]));
@@ -67,7 +68,7 @@ function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE) {
     const { page } = sprites[s], key = page + ':' + f;
     if (at[key] !== undefined) continue;
     if (!page && !second) { at[key] = f; continue; }
-    const from = file(`frames${PAGES[page]}.bin`), table = windowTables(file, PAGES[page]), a = start(from, f);
+    const from = file(`frames${PAGES[page] ?? '-' + page}.bin`), table = windowTables(file, PAGES[page] ?? '-' + page), a = start(from, f);
     at[key] = n + extra.length; extra.push(from.subarray(a, a + 1 + 4 * from[a]));
     for (const k in windows) windows[k].push(table[k][f]);
   }
@@ -206,7 +207,7 @@ function build(art, generator, sound, out, tools) {
   const sprites = JSON.parse(file('sprites.json')), hero0 = withGuests(file, sprites, GUESTS, ropeFrame), hero2 = withGuests(file, sprites, GUESTS2), number = (page, frame) => page ? hero0.at[page + ':' + frame] ?? (() => { throw Error(`page ${page} frame ${frame} is not in the hero's page`); })() : frame;
   SPRITE_TILES.forEach((p, i) => tiles(CHR.sprites + 2 * i, file(`schr${p}.bin`), 2));
   put(PRG.sprites, 0, packFrames(hero0.frames, hero0.windows)); put(PRG.sprites2, 0, packFrames(hero2.frames, hero2.windows));
-  const first2 = n => hero2.at[sprites[n].page + ':' + sprites[n].frames[0]], reach = Object.fromEntries('lrud'.split('').map(k => [k, Math.max(hero0.reach[k], hero2.reach[k])]));
+  const first2 = n => hero2.at[sprites[n].page + ':' + sprites[n].frames[0]], reach = Object.fromEntries('lrud'.split('').map(k => [k, Math.max(hero0.reach[k], hero2.reach[k], BIG[k])]));
   for (const [r, l, n = 1] of [['sKeyRight', 'sKeyLeft'], ['sWebCannonR', 'sWebCannonL'], ['sShotgunRight', 'sShotgunLeft'], ['sPistolRight', 'sPistolLeft'], ['sMacheteRight', 'sMacheteLeft'], ['sMattockRight', 'sMattockLeft'], ['sBowRight', 'sBowLeft', 4]])
     if (first2(l) !== first2(r) + n) throw Error('sides of ' + r);
   const rare = Object.entries({ BOULDER: ['sBoulderRotateR', 4], TIKI: ['sGiantTikiHead', 1], KALI: ['sKaliHead1', 3], HOLE: ['sGTHHole', 1], DOLLAR: ['sSmallCollect', 3], HEART: ['sSmoochHeart', 2], YELL: ['sYellHelp', 1], POOF: ['sPoof', 6], FLARE: ['sFlare', 2] });
@@ -242,7 +243,7 @@ function build(art, generator, sound, out, tools) {
   if (starts(mobs)[high - 1] + mobs[high - 1].length > 256 || starts(mobs).at(-1) + mobs.at(-1).length > 512) throw Error('a list of pictures goes over the end of 256');
   fs.writeFileSync(path.join(out, 'say-data.fth'), require('./game-texts').forth(table8) + ['DECIMAL', ...table8('HUD_INKS', hudAttributes), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'start-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
-    ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => CREATURES.some(n => things[THING[n]].object === t.object) ? 1 : itemPicture(t.id) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal-still.bin')]), ''].join('\n'));
+    ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => [...CREATURES, ...require('./area-beasts').NAMES].some(n => things[THING[n]]?.object === t.object) ? 1 : itemPicture(t.id) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal-still.bin')]), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'cold-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL HIDE',
     `${require('./game-areas').TABLES} CONSTANT KIND_FLAGS`,
     ...table8('C_NEXT', lists8.map(l => l.next)), ...table8('C_MIRROR', lists8.map(l => +l.mirror)), ...table8('C_LENGTH', mobs.map(l => l.length)), ...table8('C_START', starts(mobs).map(n => n & 255)), `${high + 1} CONSTANT C_HIGH`, ...table8('C_FRAMES', mobs.flat().map(p => p[0])), ...table8('C_STEPS', mobs.flat().map(p => p[1] / 2)), ''].join('\n'));
@@ -252,4 +253,4 @@ function build(art, generator, sound, out, tools) {
   console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.frames[0]} and ${hero2.frames[0]} frames of sprites in ${hero0.frames.length} and ${hero2.frames.length} bytes`);
 }
 if (require.main === module) { if (process.argv[2] === '--code') addCode(...process.argv.slice(3)); else if (process.argv[2] === '--fixed') fixedWords(...process.argv.slice(3)); else build(...process.argv.slice(2)); }
-module.exports = { build, LOOTS, KILLERS, creaturePictures, withGuests, windowTables, SPRITE_TILES, GUESTS, GUESTS2, ANIMS, PAGES, itemPicture, restLooks, REST, PRG, CHR, SCREENS };
+module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, windowTables, SPRITE_TILES, GUESTS, GUESTS2, ANIMS, PAGES, itemPicture, restLooks, REST, PRG, CHR, SCREENS };

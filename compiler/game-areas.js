@@ -99,6 +99,12 @@ function join(game, title, out, gen) {
       fs.readFileSync(path.join(game, 'draw-5.bin')).copy(bytes, 0xF00);
       put(l.frameFirst + i, bytes);
     });
+    const own = require('./area-beasts').page(AREAS[a]);                     // the third page: this area's creatures
+    if (own) {
+      for (const k of 'lrud') if (own.reach[k] > Math.max(minesReach[0].reach[k], minesReach[1].reach[k], G.BIG[k])) fail(`a creature of ${AREAS[a]} is bigger than those of the mines and than BIG`);
+      const bytes = packFrames(own.frames, { ...own.windows, base: base(a) });
+      fs.readFileSync(path.join(game, 'draw-5.bin')).copy(bytes, 0xF00); put(l.frameFirst + 2, bytes);
+    }
     for (const s of [...G.GUESTS, ...G.GUESTS2, ...Object.values(G.ANIMS)]) if (JSON.stringify([sprites[s].page, sprites[s].frames]) !== JSON.stringify([mine[s].page, mine[s].frames])) fail(`${s} of ${AREAS[a]} is not where the mines have it`);
     // looks, colours, what the items' code asks of a type: as in bank 2, with this area's looks
     const names = JSON.parse(file('looks.json')), looks = file('looks.bin'), palette = file('pal.bin');

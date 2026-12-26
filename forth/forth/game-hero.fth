@@ -295,9 +295,15 @@ loop: cpy H_BLOCKCOUNT
   cpy #32
   bcc loop
   sty H_BLOCKCOUNT
-done: lda H_BLOCKCOUNT
-  sta LOOSE
-  ldx XSAVE
+done: ldy H_BLOCKCOUNT
+  sty LOOSE
+  lda #0               \ no platform of the level before among those that come later
+rest: cpy #32
+  bcs all
+  sta BFALL,y
+  iny
+  bne rest
+all: ldx XSAVE
   rts
 END-CODE
 CODE UNREST \ a block moved: all look again whether they lie on something. Keeps X, Y
@@ -480,6 +486,8 @@ loop: ldy GI
 rests: iny             \ it lies still, and nobody has pushed it: UNREST takes bit 1 away
 n: cpy LOOSE
   bcs end
+  lda BFALL,y          \ Bank 125 moves released ice before the hero.
+  bmi rests
   lda BSTAT,y
   and #2
   bne rests

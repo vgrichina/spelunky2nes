@@ -489,7 +489,11 @@ e0: jsr AQUARRY
   lda MTIME,x
   sta AHERO
   jsr AEATEN
+  lda MQX              \ AMOVE keeps the rest of a long way there
+  pha
   jsr ASWIMTO
+  pla
+  sta MQX
   bcs e1
   jsr AWAITS
 e1: jsr AEATEN         \ from its new place

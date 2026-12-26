@@ -10,6 +10,8 @@
 // Word shops: shopkeepers beside man traps (FAULT_SHOPS for the faults).
 // FAULT_BANK, FAULT_WORD, FAULT_RUNS: which bank and word, how many runs for each fault; FAULT_SEEDS: these seeds instead of the
 // first ones; FAULT_AGAIN: a file with the output of such a run: only the faults that it did not find.
+// ice: levels 9-12 with yetis and aliens instead (FAULT_ICE for the faults).
+// kings: the yeti king and the boss of the aliens too (FAULT_KINGS for the faults).
 // far: the engine's throttle is on, and those far from the hero take turns; no snakes and bats then.
 // quiet: no push block moves and no cell changes, as in most steps of play; for the cycles.
 // faults [n] [offset]: n bytes of our code are changed, one at a time; says which change nobody notices.
@@ -18,18 +20,20 @@ const createNes = require('../nes');
 const H = require('../../reference/hero'), C = require('../../reference/creatures'), J = require('../../reference/area-jungle');
 const { createMap, overlaps } = require('../../reference/hero-map'), { generate } = require('../../reference/gen');
 const { KIND, kindFlags, kindLiquid, kinds } = require('../../compiler/kinds'), kindExtra = kinds.map(k => require('../../reference/hero-map').extraOf(k.object) | (kindLiquid[k.id] === 1 ? 1 : 0)), { things, THING } = require('../../compiler/things');
-J.install(C);
+const ICE = process.argv.includes('ice') || !!process.env.FAULT_ICE, I = require('../../reference/area-ice');
+J.install(C); if (ICE) { I.install(C); C.before = w => { for (const b of w.rayBreaks || []) if (b.c !== undefined) w.breakCell(b.c, b.r); else { w.map.blocks.splice(w.map.blocks.indexOf(b), 1); w.blockGone = true; note('a ray broke a push block'); } w.rayBreaks = []; for (const { c, r } of w.loosened || []) { w.setKind(c, r, KIND.empty); w.changes.pop(); w.ring--; note('ice loosened'); } w.loosened = []; I.strikes(w); J.before(w); }; C.after = w => { J.after(w); for (const o of w.objects) if (!o.dead && (o.y >= w.rows * 16 && C.has(o.type) || o.type === 'sight' && o.x < 0)) { note('out of the map: ' + o.type); w.remove(o); } }; }   // the cells of the ice come later
 const args = process.argv.slice(2).filter(a => /^\d+$/.test(a)).map(Number), FAULTS = process.argv.includes('faults'), QUIET = process.argv.includes('quiet'), SHOPS = process.argv.includes('shops') || !!process.env.FAULT_SHOPS, FAR = process.argv.includes('far');
 const RUNS = args[0] || 20, FIRST = args[1] || 1, STEPS = Number(process.env.MOBS_STEPS || 900);
 const dir = process.env.AREA_MOBS_DIR || path.join(__dirname, '../../build/area-mobs');
 const rom = fs.readFileSync(path.join(dir, 'area-mobs.nes'));
 const symbols = f => Object.fromEntries(fs.readFileSync(path.join(dir, f), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
-const sym = symbols('area-mobs.sym'), own = symbols('area-40.sym'), banks = Object.fromEntries([40, 41, 42, 43, 44, 45].map(b => [b, symbols(`area-${b}.sym`)]));
+const sym = symbols('area-mobs.sym'), own = symbols('area-40.sym'), banks = Object.fromEntries([40, 41, 42, 43, 44, 45, 46, 47, 48].map(b => [b, symbols(`area-${b}.sym`)]));
 const hero = Object.fromEntries(fs.readFileSync(path.join(dir, 'mines/build/mobs/hero-names.fth'), 'latin1').split('\n').filter(l => l.includes('CONSTANT')).map(l => [l.split(' ')[2], parseInt(l, 16)]));
 
-const HOPPERS = ['frog', 'fireFrog', 'zombie'], OURS = [...HOPPERS, 'monkey', 'manTrap', 'vampire', 'piranha', 'deadFish', 'jaws'], MINES = ['snake', 'bat', 'caveman', 'damsel', 'shopkeeper'], CODE = { ...Object.fromEntries([...OURS, ...MINES].map(t => [t, THING[t]])), sight: 0xE4, bullet: 0xE6 };
+const KINGS = process.argv.includes('kings') || !!process.env.FAULT_KINGS;
+const HOPPERS = ICE ? ['alien'] : ['frog', 'fireFrog', 'zombie'], LISTED = ICE ? ['yeti', 'ufo', ...KINGS ? ['yetiKing', 'alienBoss'] : []] : [...HOPPERS, 'monkey', 'manTrap', 'vampire', 'piranha', 'deadFish', 'jaws'], OURS = ICE ? ['yeti', 'alien', 'ufo', 'alienEject', 'laser', 'ufoCrash', 'yetiKing', 'alienBoss', 'psychicWave'] : LISTED, MINES = ['snake', 'bat', 'caveman', 'damsel', 'shopkeeper'], CODE = { ...Object.fromEntries([...OURS, ...MINES].map(t => [t, THING[t] ?? { alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4 }[t]])), sight: 0xE4, bullet: 0xE6 };
 const BANK = { monkey: 41, manTrap: 42, vampire: 43, piranha: 44, deadFish: 44, jaws: 44 }, BIG = ['manTrap', 'vampire'];
-const NAMES = Object.fromEntries(Object.entries(CODE).map(([t, n]) => [n, t])), ITEMS = { skull: THING.skull, fireFrogBomb: 0xF7, bomb: 0xE8, looseRope: 0xF8, goldNugget: THING.goldNugget, shotgun: THING.shotgun, fishBone: 0xF9, rock: THING.rock, jar: THING.jar, crate: THING.crate, bombBag: THING.bombBag, arrow: 0xEE, goldBar: THING.goldBar, capePickup: THING.capePickup };
+const NAMES = Object.fromEntries(Object.entries(CODE).map(([t, n]) => [n, t])), ITEMS = { skull: THING.skull, fireFrogBomb: 0xF7, bomb: 0xE8, looseRope: 0xF8, goldNugget: THING.goldNugget, shotgun: THING.shotgun, fishBone: 0xF9, rock: THING.rock, jar: THING.jar, crate: THING.crate, bombBag: THING.bombBag, arrow: 0xEE, goldBar: THING.goldBar, capePickup: THING.capePickup, ...Object.fromEntries(['spikeShoes', 'sapphireBig', 'emeraldBig', 'rubyBig', 'ropePile'].map(t => [t, THING[t]])) };
 // half, top, bottom of those that lie about
 const SIZES = { rock: [4, 4, 4], jar: [4, 6, 6], crate: [6, 0, 8], bombBag: [6, 2, 6], arrow: [4, 4, 4], goldBar: [4, 4, 4], looseRope: [4, 4, 4], skull: [4, 4, 4] };
 const [OTYPE, OFL, OXL, OXH, OYL, OYH, OVXL, OVXH, OVYL, OVYH, , MTIME, , OHP, OFACE, , , , MSTAT, , WIDTH, HEIGHT, OEXTRA, OSOURCE] = Array.from({ length: 25 }, (_, i) => 0x74A0 + 64 * i);
@@ -41,14 +45,14 @@ const MORDER = 0x7030, MCOUNT = 0x70D8, MDIRTY = 0x70D9, MRANDOM = 0x70DA, LOGIC
 // --- cycles, from the call into bank 40 to the way back ---
 const costs = {}, cost = (name, c) => { const p = costs[name] ??= { count: 0, sum: 0, max: 0 }; p.count++; p.sum += c; if (c > p.max) p.max = c; };
 let cells = '', cellsNow = false, who = '', began = 0, looked = false, slowly = false, stepBegan = 0, stepCost = 0, inOurs = 0, ours = false, mem = own;
-const boot = file => createNes(file, { fast: true, watch: [sym.MOBS_BANK, 0xDFFD, 0xDFFA, 0xDFF7, ...Object.values(banks).flatMap(b => [b.MSEEN, b.MLEAN]).filter(a => a), sym['MOBS-STEP']], onExec(pc) {
+const boot = file => createNes(file, { fast: true, watch: [sym.MOBS_BANK, 0xDFFD, 0xDFFA, 0xDFF7, 0xDFF4, ...Object.values(banks).flatMap(b => [b.MSEEN, b.MLEAN]).filter(a => a), sym['MOBS-STEP']], onExec(pc) {
   if (pc === sym.MOBS_BANK) {
     if (cells) { const c = n.cycles - began; cost('cells: ' + cells, c); if (cells === 'before') { let near = 0; for (let i = read(TCOUNT); i--;) { const x = 16 * read(TCOL + i) - word(LOGICX), y = 16 * read(TROW + i) - word(LOGICY); if (x > -40 && x < 344 && y > -24 && y < 248) near++; } cost(`cells: before, ${String(near).padStart(2)} traps near`, c); } cells = ''; } cellsNow = n.state.a === 0xAD;
     if (who) { const c = n.cycles - began; cost(who + (slowly ? ', block off the grid' : looked ? ', new cell' : ', same cell'), c); cost(who + ', all', c); cost('creature of ours, all', c); inOurs += c; who = ''; }
     ours = n.state.a === 0xA8 || n.state.a !== 0xAD && banks[n.state.a & 127] !== undefined && n.state.a > 0xA8; mem = banks[n.state.a & 127];
     if (n.state.a === 0x82 && stepBegan) { stepCost = n.cycles - stepBegan; stepBegan = 0; }
   } else if (pc === sym['MOBS-STEP']) stepBegan = n.cycles, inOurs = 0;
-  else if (cellsNow) { if (pc === 0xDFFD || pc === 0xDFFA || pc === 0xDFF7) { cells = pc === 0xDFFD ? 'before' : pc === 0xDFFA ? 'after' : 'struck?'; began = n.cycles; } }
+  else if (cellsNow) { if (pc === 0xDFF4 || pc === 0xDFFA || pc === 0xDFF7) { cells = pc === 0xDFF4 ? 'before' : pc === 0xDFFA ? 'after' : 'struck?'; began = n.cycles; } }
   else if (!ours) return;
   else if (pc === 0xDFFD) { who = NAMES[read(OTYPE + n.state.x)]; began = n.cycles; looked = slowly = false; }
   else if (pc === mem.MSEEN) looked = true;
@@ -62,7 +66,7 @@ const word = a => read(a) | read(a + 1) << 8, signed = v => v << 16 >> 16, setWo
 function command(op) {
   const done = word(sym['MT-DONE']);
   write(sym['MT-COMMAND'], op);
-  for (let guard = 0; word(sym['MT-DONE']) !== (done + 1 & 0xFFFF); guard++) { n.instruction(); if (guard > 100000) throw Error('no answer ' + JSON.stringify(n.state)); }
+  for (let guard = 0; word(sym['MT-DONE']) !== (done + 1 & 0xFFFF); guard++) { n.instruction(); if (guard > 100000) throw Error('no answer ' + globalThis.SS + ' ' + JSON.stringify(n.state)); }
 }
 const wide = (l, s) => signed(read(l + s) | read(l + 64 + s) << 8), put = (l, s, v) => { write(l + s, v & 255); write(l + 64 + s, v >> 8 & 255); };
 let clock = 0;
@@ -70,6 +74,13 @@ const wide1 = a => word(a) << 16 >> 16;
 const more = s => {   // what the fields of a kind say
   const type = NAMES[read(OTYPE + s)], e = read(OEXTRA + s), rec = e >> 4, k = e >> 4 & 3;
   if (type === 'monkey') { const grabs = read(MSTAT + s) === 7, b = read(AR2 + rec), at = a => read(a + rec) << 24 >> 24; return { throwWait: b & 63, up: !!(b & 64), ...grabs ? { grabX: at(AR0), grabY: at(AR1) } : { grabWait: at(AR0), vineWait: at(AR1) } }; }
+  if (type === 'ufo') { const b = read(0x67BC + s); return { shift: read(0x66E8 + s) << 24 >> 24, side: b >> 7, anim: b & 127 }; }
+  if (type === 'laser' || type === 'ufoCrash') return { fy: read(0x67BC + s) };
+  if (type === 'alienEject') { const d = read(0x66E8 + s); return { fx: 0, fy: read(0x67BC + s), dir: d === 2 ? 99 : d, counter: 0, anim: read(MTIME + s) }; }
+  if (type === 'yetiKing') { const e = read(OEXTRA + s); return { rest: read(0x66E8 + s), anim: read(0x67BC + s), hit: e >> 4 }; }
+  if (type === 'alienBoss') return { rest: read(0x66E8 + s), anim: read(0x67BC + s) };
+  if (type === 'psychicWave') return { fx: read(0x66E8 + s), fy: read(0x67BC + s), grown: read(MTIME + s), counter: 0 };
+  if (type === 'yeti') { const a = read(0x66E8 + s), b = read(0x67BC + s); return { anim: a & 15, hit: a >> 4, sight: b >> 4, bounced: !!(b & 2), low: !!(b & 1) }; }
   if (type === 'manTrap') { const b = read(AR2 + rec); return { anim: read(AR1 + rec), ate: !!(b & 2), low: !!(b & 1), counter: read(MTIME + s) + 64 * (b & 4) }; }
   if (type === 'vampire') { const b = read(AR2 + rec); return { bounced: !!(b & 2), low: !!(b & 1) }; }
   if (type === 'jaws') return { anim: read(AR0 + rec), low: !!(read(AR2 + rec) & 1), dirX: wide1(0x7F6D), dirY: wide1(0x7F6F) };
@@ -80,7 +91,7 @@ const more = s => {   // what the fields of a kind say
   if (type === 'damsel') return { hit: read(HITD), bounced: !!(e & 128) };
   return {};
 };
-const moreOf = o => o.type === 'monkey' ? { throwWait: o.throwWait, up: o.up, ...o.status === 7 ? { grabX: o.grabX, grabY: o.grabY } : { grabWait: o.grabWait, vineWait: o.vineWait } } : o.type === 'manTrap' ? { anim: o.anim, ate: !!o.ate, low: o.oy === 6 } : o.type === 'vampire' ? { bounced: !!o.bounced, low: o.oy === 6, counter: Math.max(0, o.counter) } : o.type === 'piranha' && o.status === 3 ? { counter: o.bite } : o.type === 'jaws' ? { anim: o.anim, low: o.ox < 0, dirX: o.dirX, dirY: o.dirY }
+const moreOf = o => o.type === 'yetiKing' ? { rest: o.rest, anim: o.anim, hit: o.hit } : o.type === 'alienBoss' ? { rest: o.rest, anim: o.anim } : o.type === 'psychicWave' ? { fx: o.fx, fy: o.fy, grown: o.grown } : o.type === 'ufo' ? { shift: o.shift, side: o.side, anim: o.anim } : o.type === 'laser' || o.type === 'ufoCrash' ? { fy: o.fy } : o.type === 'alienEject' ? { fx: o.fx, fy: o.fy, dir: o.dir, anim: o.anim } : o.type === 'yeti' ? { anim: o.anim, hit: o.hit, sight: o.sight, bounced: !!o.bounced, low: o.oy === 6, counter: Math.max(0, o.counter) } : o.type === 'monkey' ? { throwWait: o.throwWait, up: o.up, ...o.status === 7 ? { grabX: o.grabX, grabY: o.grabY } : { grabWait: o.grabWait, vineWait: o.vineWait } } : o.type === 'manTrap' ? { anim: o.anim, ate: !!o.ate, low: o.oy === 6 } : o.type === 'vampire' ? { bounced: !!o.bounced, low: o.oy === 6, counter: Math.max(0, o.counter) } : o.type === 'piranha' && o.status === 3 ? { counter: o.bite } : o.type === 'jaws' ? { anim: o.anim, low: o.ox < 0, dirX: o.dirX, dirY: o.dirY }
   : o.type === 'caveman' ? { sight: o.sight || 0, bounced: o.bounced, counter: o.counter & 255 } : o.type === 'sight' ? { age: o.age } : o.type === 'shopkeeper' ? { bounced: o.bounced, style: o.style, turn: o.turn, firing: o.firing, hasGun: !!o.hasGun, hit: o.hit }
   : o.type === 'bullet' ? { age: Math.min(o.age, 128), enemyRound: !!o.enemyRound } : o.type === 'damsel' ? { bounced: o.bounced, hit: o.hit } : {};
 const firstPic = Object.fromEntries(Object.keys(banks).flatMap(b => [...fs.readFileSync(path.join(dir, `src/tables-${b}.fth`), 'latin1').matchAll(/^(\d+) CONSTANT AP_(\w+)/gm)].map(m => [m[2], Number(m[1])])));
@@ -98,30 +109,39 @@ let creatureSteps = 0, compared = 0, steps = 0, mostActive = 0;
 function run(seed) {
   let s = seed * 0x9E3779B1 >>> 0 || 1;
   const rand = m => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) % m; };   // the test's own chances
-  const level = 5 + seed % 4, data = generate(seed, level), { cols, rows } = data, kind = data.kind.slice();
+  const level = (ICE ? 9 : 5) + seed % 4, data = generate(seed, level), { cols, rows } = data, kind = data.kind.slice();
+  if (ICE) kind.forEach((k, i) => { const to = { thinIce: 'ice', darkFall: 'brick', springTrap: 'empty', barrierEmitter: 'brick', barrier: 'empty' }[kinds[k].name]; if (to) kind[i] = KIND[to]; });   // the cells of the ice come later
+  if (ICE && seed % 2) for (let k = 0; k < 8; k++) { const c = 2 + rand(cols - 5); for (let r = rows - 4; r < rows; r++) kind[r * cols + c] = kind[r * cols + c + 1] = KIND.empty; }   // ways out at the bottom
   if (seed % 3 === 1) for (let i = cols; i < kind.length - cols; i++) if (kind[i] === KIND.empty && kindFlags[kind[i + cols]] & 1 && rand(6) === 0) {   // pools of lava, also deep ones, and spikes
     kind[i] = rand(3) ? KIND.lava : KIND.spikes; if (kind[i] === KIND.lava && kind[i - cols] === KIND.empty) kind[i - cols] = KIND.lavaTop ?? KIND.lava; note('lava and spikes put in');
   }
   if (seed % 4 > 1) { const top = 6 + rand(20); for (let i = top * cols; i < (top + 4 + seed % 5) * cols; i++) if (kind[i] === KIND.empty) kind[i] = i < (top + 1) * cols ? KIND.waterTop : KIND.water; note('water put in'); }
+  const lairs = [];
+  if (KINGS) for (let k = 0; k < 60 && lairs.length < 5; k++) {   // room for the yeti king and the boss of the aliens near the hero, with ice around it
+    const c = data.start.col + rand(27) - 13, r = data.start.row + rand(17) - 8; if (c < 4 || r < 3 || c > cols - 9 || r > rows - 6 || lairs.some(l => Math.abs(l[0] - c) < 7 && Math.abs(l[1] - r) < 4)) continue;
+    for (let y = -1; y < 4; y++) for (let x = -1; x < 6; x++) { const i = (r + y) * cols + c + x, inside = y > -1 && y < 3 && x > -1 && x < 5; if (inside) kind[i] = KIND.empty; else if (rand(4) && (y > 2 || kindFlags[kind[i]] & 1)) kind[i] = KIND.ice; }
+    lairs.push([c, r]);
+  }
   const near = (i, d) => kind[i + d] === KIND.empty, spots = [...kind.keys()].filter(i => i > 2 * cols && i < kind.length - 3 * cols && i % cols > 1 && i % cols < cols - 2);
-  if (seed % 2) for (let k = 0; k < 6; k++) {   // spear traps, with a way beside them
+  if (seed % 2 && !ICE) for (let k = 0; k < 6; k++) {   // spear traps, with a way beside them
     const l = spots.filter(i => kindFlags[kind[i]] & 1 && kind[i] === KIND.brick && kind[i + cols] === KIND.brick && kindFlags[kind[i + 2 * cols]] & 1 && (near(i, 1) || near(i, -1))), i = l[rand(l.length || 1)];
     if (i && kind.filter(k => /spear/.test(kinds[k].name)).length < 23) { kind[i] = KIND.spearTop; kind[i + cols] = KIND.spearBottom; }
   }
-  const plants = ['tree', 'grave', 'treeBranch', 'leaves', 'leavesRight', 'leavesTop', 'graveWet'], at = spots[rand(spots.length)], idol = seed % 5 === 0 && !kind.includes(KIND.trapBlock);
-  if (seed % 3 === 0) for (let k = 0; k < 12; k++) { const i = spots[rand(spots.length)]; if (kind[i] === KIND.empty) kind[i] = KIND[plants[rand(plants.length)]]; }
-  if (idol) for (let d = -3; d < 3; d++) kind[at + d] = KIND.trapBlock;
+  const plants = ['tree', 'grave', 'treeBranch', 'leaves', 'leavesRight', 'leavesTop', 'graveWet'], at = spots[rand(spots.length)], idol = !ICE && seed % 5 === 0 && !kind.includes(KIND.trapBlock);
+  if (seed % 3 === 0 && !ICE) for (let k = 0; k < 12; k++) { const i = spots[rand(spots.length)]; if (kind[i] === KIND.empty) kind[i] = KIND[plants[rand(plants.length)]]; }
+  if (idol) for (let d = -3; d < 3; d++) if (kind[at + d] !== KIND.border) kind[at + d] = KIND.trapBlock;
   const liquids = [...new Set(kind)].reduce((a, k) => a | (kindLiquid[k] || 0), 0);
   const looksNow = Uint8Array.from(data.look || kind);
   const lookOf = (i, k) => k === KIND.treeBranch ? BANKLOOK[k] + (kind[i - 1] === KIND.tree ? 1 : 0) + (looksNow[i] >= LOOKS.sLeavesDead ? 2 : 0) : BANKLOOK[k];
   const map = createMap(cols, rows, Uint8Array.from(kind, k => kindFlags[k]));
+  map.open = ICE;
   let x = (seed ^ level * 0x9E37) & 65535 || 1, w = seed >>> 16 & 65535;
   const roll = m => { x = (x ^ x << 7) & 65535; x ^= x >>> 9; x = (x ^ x << 8) & 65535; w = w + 0x6487 & 65535; return Math.floor((x + w & 65535) * m / 65536); };
   const objects = [], h = H.createHero(data.start.col * 16 + 8, data.start.row * 16 + 8);
   let born = 0;
   const spears = [], hidden = [];
-  let items = [], lying = [], full = false, room = 0, letGo = 0;   // with no free slot: only what has died in this step leaves one
-  const world = { nes: true, map, kind, cols, rows, hero: h, get objects() { return [...objects, ...lying, ...items, ...spears, ...hidden, ...map.blocks.map(b => ({ type: 'pushBlock', x: b.x, y: b.y }))]; }, money: 0, ropes: 0, bombs: 0, exit: { x: 0, y: 0 }, thiefLevel: 0, sameShop: () => false, changes: [], ring: 0, setKind(c, r, k) { const i = r * cols + c; note('cell: ' + kinds[kind[i]].name + ' to ' + kinds[k].name); if (BANKLOOK[k] !== undefined && !(kindFlags[k] & 1)) looksNow[i] = lookOf(i, k); kind[i] = k; map.cellFlags[i] = kindFlags[k]; map.cellExtra[i] = kindExtra[k]; this.changes.push(i); this.ring++; }, rescueDamsel() {}, collectMoney() {}, roll, level, time: 0, viewX: 0, viewY: 0, equipment: { spikeShoes: seed % 5 === 0 }, stats: { kills: 0 }, KIND, hasLava: !!(liquids & 2), held: null, blood() {},
+  let items = [], lying = [], full = false, letGo = 0, waiting = [];   // with no free slot nothing is made: the slots of the dead are free at the end of the step (MGONE)
+  const world = { nes: true, map, kind, cols, rows, hero: h, get objects() { return [...objects, ...lying, ...items, ...spears, ...hidden, ...map.blocks.map(b => ({ type: 'pushBlock', x: b.x, y: b.y }))]; }, money: 0, ropes: 0, bombs: 0, exit: { x: 0, y: 0 }, thiefLevel: 0, sameShop: () => false, changes: [], ring: 0, setKind(c, r, k) { const i = r * cols + c; note('cell: ' + kinds[kind[i]].name + ' to ' + kinds[k].name); if (BANKLOOK[k] !== undefined && !(kindFlags[k] & 1)) looksNow[i] = lookOf(i, k); kind[i] = k; map.cellFlags[i] = kindFlags[k]; map.cellExtra[i] = kindExtra[k]; this.changes.push(i); this.ring++; }, rescueDamsel() {}, detonate(o) { o.fuse = 1; note('burst'); }, breakCell(c, r) { for (const [i, k] of [[r * cols + c, 0], [r * cols + c - cols, kind[r * cols + c - cols] === KIND.spikes ? 0 : -1]]) if (!k) { kind[i] = 0; map.cellFlags[i] = map.cellExtra[i] = 0; } note('a ray broke a cell'); }, collectMoney() {}, roll, level, time: 0, viewX: 0, viewY: 0, equipment: { spikeShoes: seed % 5 === 0 }, stats: { kills: 0 }, KIND, hasLava: !!(liquids & 2), held: null, blood() {},
     drop(vx, vy) { const o = this.held; if (!o) return; o.held = false; o.vx = vx; o.vy = vy; this.held = null; note('let go: ' + o.type); },
     remove(o) { o.dead = true; if (this.held === o) { this.held = null; note('gone from his hands: ' + o.type); } if (o.eaten !== undefined) return; },
     anger(from = h) {
@@ -129,8 +149,9 @@ function run(seed) {
       if (k && !k.angered && !k.deadBody) { k.status = 2; k.angered = true; this.thiefLevel += this.thiefLevel ? 3 : 2; note('anger'); }
     },
     spawn(type, px, py, props = {}) {
+      if (full && (type === 'sight' || ICE && !ITEMS[type])) { note(type + ' found no room'); return { dead: true, ...C.init(type, roll, props) }; }   // no free slot: a look comes 6 steps later, others never
       if (type === 'spears') { const s = { type, x: px, y: py, dead: false, ...props }; spears.push(s); note('spears'); return s; }
-      if (ITEMS[type]) { const none = full && !room; note(type + (none ? ' found no room' : ' made')); if (full && room) room--; const it = { type, x: px, y: py, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, ...props }; if (!none) items.push(it); return it; }
+      if (ITEMS[type]) { const none = full; note(type + (none ? ' found no room' : ' made')); const it = { type, x: px, y: py, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, ...props }; if (!none) items.push(it); return it; }
       const o = { id: ++born, type, x: px, y: py, vx: 0, vy: 0, dead: false, age: 0, source: 255, ...C.init(type, roll, props), ...props };
       objects.push(o); return o;
     } };
@@ -146,11 +167,12 @@ function run(seed) {
   const pool = [...kind.keys()].filter(i => kind[i] === KIND.water || kind[i] === KIND.waterTop), wide4 = pool.filter(i => [1, 2, 3, cols, cols + 1, cols + 2, cols + 3].every(d => kind[i + d] === KIND.water));
   let mouths = 0;
   for (let i = 0; i < data.things.length && data.things[i]; i += 4) if (data.things[i] === THING.hiddenCell || data.things[i] === THING.goldIdol) list.push(...data.things.slice(i, i + 4));
-  if (seed % 3 === 0) for (let k = 0, i; k < 6; k++) if (Object.values(plants).includes(kinds[kind[i = spots[rand(spots.length)]]].name)) list.push(THING.hiddenCell, i % cols, i / cols | 0, [KIND.treeBranch, KIND.vine, KIND.spikes][rand(3)]);
+  if (seed % 3 === 0 && !ICE) for (let k = 0, i; k < 6; k++) if (Object.values(plants).includes(kinds[kind[i = spots[rand(spots.length)]]].name)) list.push(THING.hiddenCell, i % cols, i / cols | 0, [KIND.treeBranch, KIND.vine, KIND.spikes][rand(3)]);
   if (idol) list.push(THING.goldIdol, at % cols, at / cols - 2 | 0, 0);
   for (let i = 0; i < list.length; i += 4) if (list[i] === THING.hiddenCell) hidden.push({ type: 'hiddenCell', category: 'decoration', x: list[i + 1] * 16, y: list[i + 2] * 16, extra: list[i + 3] });
   const gold = list.findIndex((t, i) => i % 4 === 0 && t === THING.goldIdol); world.idolX = gold < 0 ? null : list[gold + 1] * 16;
   const wet = (type, c, r) => {   // fishes into water, if there is any; at most one mega mouth
+    if (['yetiKing', 'alienBoss'].includes(type) && (map.hit(c * 16, r * 16, 32, 32) || rand(3) === 0)) type = 'yeti';
     if (!['piranha', 'deadFish', 'jaws'].includes(type) || rand(30) === 0 && type !== 'jaws') return [type, c, r];
     if (type === 'jaws' && (mouths || !wide4.length)) type = 'piranha';
     if (!pool.length) return ['frog', c, r];
@@ -161,30 +183,34 @@ function run(seed) {
     if (things[t].category !== 'creature' || list.length >= 4 * 40) continue;
     if (NAMES[t] === 'shopkeeper' && keepers++ || NAMES[t] === 'caveman' && cavemen++ > 7 || NAMES[t] === 'damsel' && ladies++) continue;
     if (NAMES[t] === 'damsel') extra = 0;
-    if (!NAMES[t] || FAR && MINES.includes(NAMES[t])) { [t, c, r] = wet(OURS[rand(OURS.length)], c, r); t = CODE[t]; extra = rand(2); }
+    if (!NAMES[t] || FAR && MINES.includes(NAMES[t])) { [t, c, r] = wet(LISTED[rand(LISTED.length)], c, r); t = CODE[t]; extra = rand(2); }
     if (NAMES[t] === 'jaws' && mouths) continue;
     add(t, c, r, extra);
   }
-  for (let k = 0; k < 400 && list.length < 4 * (8 + seed % 20); k++) { let c = 2 + rand(cols - 4), r = 2 + rand(rows - 4), t; if (!map.hit(c * 16, r * 16, 16, 16)) { t = k === 0 && !FAR && !keepers++ && seed % 3 === 0 ? 'shopkeeper' : !FAR && rand(4) === 0 && cavemen++ < 8 ? 'caveman' : OURS[rand(OURS.length)]; [t, c, r] = wet(t, c, r); add(CODE[t], c, r, t === 'shopkeeper' ? 1 : t === 'caveman' ? 0 : rand(2)); } }
+  for (let k = 0; k < 400 && list.length < 4 * (8 + seed % 20); k++) { let c = 2 + rand(cols - 4), r = 2 + rand(rows - 4), t; if (!map.hit(c * 16, r * 16, 16, 16)) { t = k === 0 && !FAR && !keepers++ && seed % 3 === 0 ? 'shopkeeper' : !FAR && rand(4) === 0 && cavemen++ < 8 ? 'caveman' : LISTED[rand(LISTED.length)]; [t, c, r] = wet(t, c, r); add(CODE[t], c, r, t === 'shopkeeper' ? 1 : t === 'caveman' ? 0 : rand(2)); } }
   if (SHOPS) { let made = keepers; for (let i = 0, end = list.length; i < end && made < 3; i += 4) if (NAMES[list[i]] === 'manTrap') {   // shopkeepers beside man traps: they are eaten, and come out again when it dies
     const c = list[i + 1] + (rand(2) ? 1 : -1), r = list[i + 2]; if (!map.hit(c * 16, r * 16, 16, 16)) { add(CODE.shopkeeper, c, r, 1 + 16 * made++); objects.at(-1).style = 1; } } }
+  lairs.forEach(([c, r], k) => { if (list.length < 4 * 44) add(CODE[k % 2 === seed % 2 ? 'yetiKing' : 'alienBoss'], c + rand(4), r + 1, 0); });
   const sleeping = new Map(objects.map(o => [o.source, JSON.stringify(plain(o))]));
 
   // the console's side
   n.prgRam.fill(0); n.prgRam.set(kind, 0); n.prgRam.set(looksNow, 0x910); n.prgRam.set(list, THINGS - 0x6000);
   write(0xA3, cols); write(0xA4, rows); setWord(MRANDOM, x); setWord(MRANDOM + 2, w); write(AWET, 0xFF); write(ASWIM, 0xFF);
+  const putBits = l => { const off = l.map(b => (b.x | b.y) & 15 ? 1 : 0); write(CROOKED, off.reduce((a, b) => a + b, 0)); for (let i = 0; i < 8; i++) write(CROOKED + 1 + i, off.slice(8 * i, 8 * i + 8).reduce((a, b, k) => a | b << k, 0)); };
   const putBlocks = () => { const l = map.blocks; write(hero.H_BLOCKCOUNT, l.length); l.forEach((b, i) => { setWord(hero.H_BLOCKS + 4 * i, b.x); setWord(hero.H_BLOCKS + 4 * i + 2, b.y); });
-    const off = l.map(b => (b.x | b.y) & 15 ? 1 : 0); write(CROOKED, off.reduce((a, b) => a + b, 0)); for (let i = 0; i < 8; i++) write(CROOKED + 1 + i, off.slice(8 * i, 8 * i + 8).reduce((a, b, k) => a | b << k, 0)); };
+    putBits(l); };
   putBlocks(); command(1);
   if (read(AWET) !== liquids || read(ASWIM)) throw Error(`seed ${seed}: AREA_INIT ${read(AWET)} ${liquids}`);
   world.money = rand(4) ? rand(3000) : 70000; world.ropes = rand(3); world.bombs = rand(3);
   const purse = () => { write(BOMBS, world.bombs); write(ROPES, world.ropes); setWord(MONEY, world.money & 65535); write(MONEYHI, world.money >> 16); }; purse(); setWord(EXITX, 0xFFFF);
-  write(MSPIKES, Number(world.equipment.spikeShoes)); write(AREA_NUMBER, 1); if (FAR) write(sym.THROTTLE_ENABLED, 1);
+  write(MSPIKES, Number(world.equipment.spikeShoes)); write(AREA_NUMBER, ICE ? 2 : 1); if (FAR) write(sym.THROTTLE_ENABLED, 1);
   const give = (...v) => v.forEach((b, i) => write(GIVEN + i, b & 255)), slots = () => Array.from({ length: read(MCOUNT) }, (_, i) => read(MORDER + i));
+  let q = seed * 2654435761 >>> 0 || 1;       // numbers of its own, so that all the rest stays as it was
+  const quick = n => { q ^= q << 13; q ^= q >>> 17; q ^= q << 5; q >>>= 0; return q % n; };
   let pad = 0, hold = 0, shove = 0, shoved = null, shoveBy = 1, deadFor = 0, swim = 0, fillers = [];
 
   for (let t = 0; t < STEPS; t++) {
-    let old = [], oldHero = h;
+    globalThis.SS = seed + ' step ' + t; let old = [], oldHero = h;
     const fail = (what, more) => {
       const say = o => JSON.stringify(o), at = [].concat(more).find(o => o?.source !== undefined);
       if (!FAULTS) console.log([`seed ${seed} step ${t}: ${what}`, 'is and should: ' + more.map(say).join('\n  '), 'before: ' + say(old.find(o => at && o.type === at.type && (at.source < 255 ? o.source === at.source : Math.abs(o.x - at.x) + Math.abs(o.y - at.y) < 24))), 'hero: ' + say(oldHero),
@@ -197,11 +223,12 @@ function run(seed) {
     const ringed = i => { const q = read(QTAIL); write(QUEUE + q, i % cols | 128); write(QUEUE + q + 1, i / cols | 0); write(QTAIL, q + 2 & 63); world.changes.push(i); world.ring++; };
     const before = JSON.stringify(map.blocks);
     H.step(h, map, pad);
+    if (map.open) { if (h.y > rows * 16 - 24) { h.x = data.start.col * 16 + 8; h.y = data.start.row * 16 + 8; h.vx = h.vy = 0; note('hero out of the map'); } for (const b of map.blocks) if (b.y > rows * 16 - 24) { b.x = data.start.col * 16; b.y = data.start.row * 16; b.vy = 0; } }
     if (h.time !== world.time) throw Error('the clocks differ');
     if (h.dead && ++deadFor > 60) { h.dead = false; h.hp = 4; deadFor = 0; h.hidden = false; h.invincible = 0; write(AHIDDEN, 0); }
-    const alive = objects.filter(o => !o.dead && OURS.includes(o.type)), any = l => l[rand(Math.max(1, l.length))];
+    const alive = objects.filter(o => !o.dead && o.category !== 'effect' && OURS.includes(o.type)), any = l => l[rand(Math.max(1, l.length))];
     if (rand(30) === 0) {   // near one of ours, or falling onto it, or at the very edge of its picture
-      const o = any(alive), how = rand(3);
+      const tall = KINGS && rand(3) ? alive.filter(o => o.h === 32 && o.active) : [], o = any(tall.length ? tall : alive), how = rand(3);
       for (let k = 0; o && k < 12; k++) {
         const hx = o.x + (how === 0 ? rand(160) - 72 : how === 2 && rand(2) ? [-5, -4, 20, 21][rand(4)] : rand(34) - 9), hy = o.y + (how === 0 ? rand(140) - 60 : how === 1 ? -4 - rand(20) : rand(34) - 9);
         if (hx < 24 || hy < 24 || hx > cols * 16 - 24 || hy > rows * 16 - 24 || map.hit(hx - 5, hy - 8, 10, 16)) continue;
@@ -226,7 +253,7 @@ function run(seed) {
       for (let r = r0; r < r0 + 2; r++) for (let c = c0; c < c0 + 2; c++) if (c > 0 && r > 0 && c < cols - 1 && r < rows - 1 && (to || map.flags(c, r) & 2)) { const i = r * cols + c; kind[i] = to; map.cellFlags[i] = kindFlags[to]; map.cellExtra[i] = kindExtra[to]; write(0x6000 + i, to); write(0x6910 + i, 0); looksNow[i] = 0; ringed(i); }
       write(MDIRTY, 1); note(to ? 'walled up' : 'blasts');
     }
-    const wet = objects.filter(o => o.slot !== undefined && !o.dead && o.active && OURS.includes(o.type)), o = any(wet);
+    const wet = objects.filter(o => o.category !== 'effect' && o.slot !== undefined && !o.dead && o.active && OURS.includes(o.type)), o = any(wet);
     if (o && rand(12) === 0) {   // one of them at an edge of lava, spikes or water in the view, falling or not
       const c0 = world.viewX >> 4, r0 = world.viewY >> 4, at = [];
       for (let r = r0; r < r0 + 15 && r < rows; r++) for (let c = c0; c < c0 + 20; c++) { const k = kind[r * cols + c]; if (kindLiquid[k] || k === KIND.spikes) at.push([c, r, k]); }
@@ -234,26 +261,35 @@ function run(seed) {
       if (p) {
         const px = p[0] * 16 - 8 + (rand(2) ? [-1, 0, 15, 16][rand(4)] : rand(16)), py = p[1] * 16 + (p[2] === KIND.spikes ? -16 + rand(8) : -14 + [-1, 0, 1, 2, 15, rand(16)][rand(6)]);
         if (px > 0 && py > 0 && !map.hit(px + 4, py + 4, 8, 12)) {
-          o.x = px; o.y = py; o.vy = ['piranha', 'deadFish'].includes(o.type) ? 0 : [0, 511, 512, 513, 768, 1024, rand(2560)][rand(7)]; put(OXL, o.slot, px); put(OYL, o.slot, py); put(OVYL, o.slot, o.vy); write(0x7720 + o.slot, 2);
+          o.x = px; o.y = py; o.vy = o.type === 'ufo' ? o.vy : ['piranha', 'deadFish'].includes(o.type) ? 0 : [0, 511, 512, 513, 768, 1024, rand(2560)][rand(7)]; put(OXL, o.slot, px); put(OYL, o.slot, py); put(OVYL, o.slot, o.vy); write(0x7720 + o.slot, 2);
           note('put at ' + (p[2] === KIND.spikes ? 'spikes' : kindLiquid[p[2]] === 2 ? 'lava' : 'water'));
         }
       }
     }
+    if (ICE && rand(40) === 0) {   // a UFO about to fire; over him, or over another one, or low over the floor
+      const o = any(wet.filter(o => o.type === 'ufo')), over = rand(3) ? h : any(wet), px = over ? over.x + rand(16) - 12 : 0, py = over ? over.y - 24 - rand(60) : 0;
+      if (o && over !== o && px > 16 && py > 16 && !map.hit(px, py, 16, 16)) { o.x = px; o.y = py; o.status = 2; o.anim = 28 + rand(5); put(OXL, o.slot, px); put(OYL, o.slot, py); write(MSTAT + o.slot, 2); write(0x67BC + o.slot, o.anim | o.side << 7); write(0x7720 + o.slot, 2); note('a UFO about to fire'); }
+    }
     // --- the words for others ---
-    const made = objects.filter(o => o.slot !== undefined && !o.dead), awake = made.filter(o => o.active && OURS.includes(o.type));
+    const made = objects.filter(o => o.category !== 'effect' && o.slot !== undefined && !o.dead), awake = made.filter(o => o.active && OURS.includes(o.type));
     if (rand(30) === 0 && made.length) {
       const o = any(rand(4) && awake.length ? awake : made.filter(o => OURS.includes(o.type)).concat(awake)), source = [0, 1, 2, 4, 5, 6][rand(6)], amount = [1, 2, 2, , 1, 4, 30][source], fromX = o ? Math.max(0, o.x + rand(40) - 20) : 0, by = { vx: rand(4000) - 2000 };
-      if (o) { give(fromX, fromX >> 8, amount, source, by.vx, by.vx >> 8); write(sym['MT_SLOT'], o.slot); command(3); C.hit(o, world, amount, ['whip', 'machete', 'mattock', , 'projectile', 'bullet', 'bomb'][source], fromX, by); if (BIG.includes(o.type)) note(`${o.type} hit by ${source}, status then ${o.status}`); note(`hit by ${source}${o.active ? '' : ', asleep'}`); }
+      if (o) { give(fromX, fromX >> 8, amount, source, by.vx, by.vx >> 8); write(sym['MT_SLOT'], o.slot); setWord(hero.H_Y, h.y); command(3); C.hit(o, world, amount, ['whip', 'machete', 'mattock', , 'projectile', 'bullet', 'bomb'][source], fromX, by); if (BIG.includes(o.type)) note(`${o.type} hit by ${source}, status then ${o.status}`); note(`hit by ${source}${o.active ? '' : ', asleep'}`); }
     }
     if (rand(20) === 0 && made.length) {
       const o = any(made), b = { x: Math.max(0, o.x + rand(50) - 30), y: Math.max(0, o.y + rand(50) - 30), w: 1 + rand(30), h: 1 + rand(24) };
       give(b.x, b.x >> 8, b.y, b.y >> 8, b.w, b.h); command(4);
-      const is = Array.from({ length: read(sym.MT_SLOT) }, (_, i) => read(0x7D10 + i)), should = objects.filter(p => p.slot !== undefined && p.category === 'creature' && overlaps({ x: p.x + p.ox, y: p.y + p.oy, w: p.w, h: p.h }, b)).map(p => p.slot);
-      if (is.join() !== should.join()) fail('found', [b, is, should]); compared++; note(is.length ? 'looked for: found' : 'looked for: none');
+      const is = Array.from({ length: read(sym.MT_SLOT) }, (_, i) => read(0x7D10 + i)), should = objects.filter(p => !p.dead && p.slot !== undefined && p.category === 'creature' && overlaps({ x: p.x + p.ox, y: p.y + p.oy, w: p.w, h: p.h }, b)).map(p => p.slot);
+      if (is.join() !== should.join()) fail('found', [b, is, should, objects.filter(p => should.includes(p.slot) || is.includes(p.slot)).map(p => [p.type, p.slot, p.x, p.y, p.ox, p.oy, p.w, p.h, p.low, p.active, p.anim, read(0x67BC + p.slot)])]); compared++; note(is.length ? 'looked for: found' : 'looked for: none');
     }
-    if (rand(150) === 0 && alive.length && objects.length < 45) {
-      const at = any(alive), type = HOPPERS[rand(3)], px = clamp(at.x + rand(60) - 30, 16, cols * 16 - 32), py = clamp(at.y - rand(20), 16, rows * 16 - 32);
+    if (rand(ICE && t < 200 ? 15 : 150) === 0 && alive.length && objects.length < 45) {
+      const at = any(alive), type = HOPPERS[rand(HOPPERS.length)], px = clamp(at.x + rand(60) - 30, 16, cols * 16 - 32), py = clamp(at.y - rand(20), 16, rows * 16 - 32);
       give(px, px >> 8, py, py >> 8); write(sym.MT_SLOT, CODE[type]); command(5); world.spawn(type, px, py).slot = read(sym.MT_SLOT); note('made: ' + type);
+      if (ICE && rand(2)) {   // an alien thrown out, from it: also beside and above him, and with a half pixel
+        const o = objects.at(-1), s = o.slot, by = rand(2), x = by ? Math.max(20, h.x + rand(30) - 15) : px + 8, y = by ? Math.max(20, h.y + 10 - rand(50)) : py + 8, fy = [0, 128, rand(256), 127 + rand(3)][rand(4)], dir = rand(3);
+        Object.assign(o, C.init('alienEject', () => 0), { type: 'alienEject', x, y, vx: 0, vy: -1536 + 128 * rand(12), fx: 0, fy, dir: dir < 2 ? dir : 99 });
+        write(OTYPE + s, CODE.alienEject); write(OFL + s, 10); write(OEXTRA + s, sym.AP_ALIENEJECT ?? 2); write(MSTAT + s, 0); write(MTIME + s, 0); write(0x66E8 + s, dir); write(0x67BC + s, fy); put(OXL, s, x); put(OYL, s, y); put(OVXL, s, 0); put(OVYL, s, o.vy); note('made: alienEject');
+      }
     }
     if (rand(100) === 0 && !objects.some(o => ['caveman', 'shopkeeper'].includes(o.type) && (o.active || SHOPS && o.type === 'shopkeeper'))) { for (let i = 0; i < 64; i++) if (!read(OTYPE + i)) { write(OTYPE + i, THING.rock); write(OXH + i, 127); fillers.push(i); } full = true; }   // no free slot in this step
     // --- what lies about, what he carries, what he has ---
@@ -274,6 +310,14 @@ function run(seed) {
       const l = spots.filter(i => plants.includes(kinds[kind[i]].name) || kindLiquid[kind[i]] === 1 || /spear/.test(kinds[kind[i]].name)), at = l[rand(l.length || 1)];
       if (at) for (let k = 1 + rand(4); k > 0; k--) { const i = at + [0, cols, 1, -1, -cols][rand(5)]; if (kind[i] !== KIND.border && i > cols && i < kind.length - cols && i % cols > 0 && i % cols < cols - 1) { kind[i] = KIND.empty; looksNow[i] = 0; map.cellFlags[i] = map.cellExtra[i] = 0; write(0x6000 + i, 0); write(0x6910 + i, 0); ringed(i); write(MDIRTY, 1); } }
     }
+    if (quick(10) === 0) {   // 14 to 27 pixels a step, whole ones and parts: pellets give their speed to a body and to one that outlives them
+      const can = objects.filter(o => o.slot !== undefined && o.active && !o.dead && !o.held && OURS.includes(o.type) && o.category === 'creature' && !['piranha', 'deadFish', 'jaws'].includes(o.type))   /* who swims has no speed between steps */, bodies = can.filter(o => o.status >= 98), from = bodies.length && quick(2) ? bodies : can, o = from[quick(from.length || 1)];
+      if (o) {
+        const speed = () => (quick(2) ? 1 : -1) * ((14 + quick(14)) * 256 + (quick(2) ? 0 : quick(256))), axis = quick(3);
+        if (axis !== 1) { o.vx = speed(); put(OVXL, o.slot, o.vx); } if (axis !== 0) { o.vy = speed(); put(OVYL, o.slot, o.vy); }
+        note('fast: ' + o.type + (axis !== 1 ? o.vx < 0 ? ', left' : ', right' : '') + (axis ? o.vy < 0 ? ', up' : ', down' : ''));
+      }
+    }
     // --- one step on both sides ---
     setWord(LOGICX, world.viewX); setWord(LOGICY, world.viewY); command(16); 
     for (let i = 0; i < 64; i++) if ([THING.hiddenCell, THING.goldIdol].includes(read(OTYPE + i))) { write(OTYPE + i, 0); write(OFL + i, 0); }   // the items' code would keep the idol, and make no slot for a hidden cell
@@ -283,7 +327,6 @@ function run(seed) {
     write(hero.H_LYING, Number(h.lying)); write(ASWIM, Number(h.swimming)); ODDS.forEach((p, i) => write(hero.H_PHASES + i, h.time % p));
     setWord(LOGICX, world.viewX); setWord(LOGICY, world.viewY);
     old = objects.map(plain); oldHero = { ...h };
-    items = []; room = 0;
     let slowed = false;
     if (FAR) { write(0x645, t & 255); setWord(sym.FOCUSX, h.x); setWord(sym.FOCUSY, h.y); if (rand(90) === 0) write(0x97, read(0x97) + 1); command(7); slowed = read(sym.THROTTLE) > 0; if (slowed) note('steps with the throttle on'); }
     clock = world.time;
@@ -291,21 +334,25 @@ function run(seed) {
     const LAND = [...HOPPERS, 'monkey', ...BIG];
     const turn = o => {   // ARATE in area-common.fth: 0 not in this step, 1 as usual, 2 its waiting counts twice
       if (LAND.includes(o.type) && !o.held && inView(o) && J.struck(o, world)) { note('struck by a spear: ' + o.type); return 1; }
-      if (!slowed || crooked || o.slot === undefined || !(HOPPERS.includes(o.type) ? !o.status && !(o.pic & 1) : o.type === 'monkey' ? [3, 5].includes(o.status) : o.type === 'vampire' ? o.status === 6 : ['piranha', 'deadFish'].includes(o.type) ? !(o.status & 1) : o.type !== 'jaws' && o.status < 2) || looks.has(o) || !inView(o) || Math.abs(o.x - h.x) <= 128 && Math.abs(o.y - h.y) <= 128) return 1;
+      if (!slowed || crooked || o.slot === undefined || ['ufo', 'alienEject', 'laser', 'ufoCrash', 'yetiKing', 'alienBoss', 'psychicWave'].includes(o.type) || !(!ICE && HOPPERS.includes(o.type) ? !o.status && !(o.pic & 1) : o.type === 'monkey' ? [3, 5].includes(o.status) : o.type === 'vampire' ? o.status === 6 : ['piranha', 'deadFish'].includes(o.type) ? !(o.status & 1) : o.type !== 'jaws' && o.status < 2) || looks.has(o) || !inView(o) || Math.abs(o.x - oldHero.x) <= 128 && Math.abs(o.y - oldHero.y) <= 128) return 1;
       return (o.slot ^ t) & 1 ? 0 : 2;
     };
+    // a push block over a stunned one in the first row: the rule for one in the ground lifts it by 2 a step through the border. Above the map the ROM has no cells
+    if (objects.some(o => o.slot !== undefined && !o.dead && o.y < 0 && (o.active && o.status >= 98 || ['yetiKing', 'alienBoss'].includes(o.type)))) { for (const i of fillers) write(OTYPE + i, 0); note('run ended: a stunned or tall one is above the map'); return; }
     write(QCOUNT, world.ring);
-    const quietBefore = world.changes.length; C.before(world); if (world.changes.length > quietBefore) for (const o of objects) looks.add(o);
+    if (world.loosened?.length || world.yelled) { const l = Array.from({ length: read(0x7F46) }, (_, i) => [read(0x7F47 + i), read(0x7F4B + i)].join()), m = (world.loosened || []).map(b => [b.c, b.r].join()); compared++; if (l.join(' ') !== m.join(' ')) fail('ice loosened', [l, m]); waiting = (world.loosened || []).filter(() => rand(6) === 0); if (waiting.length) note('ice waits a step'); world.loosened = (world.loosened || []).filter(b => !waiting.includes(b)); for (const { c, r } of world.loosened) write(0x6000 + r * cols + c, 0); if (m.length) { write(MDIRTY, 1); for (const o of objects) looks.add(o); } } if (ICE) write(0x7F46, waiting.length); waiting.forEach((b, i) => { write(0x7F47 + i, b.c); write(0x7F4B + i, b.r); });
+    if (ICE && read(0x7F4F) !== Number(!!world.yell)) fail('his yell', [read(0x7F4F), world.yell]); if (ICE) write(0x7F4F, 0); world.yell = false;
+    if (world.rayBreaks?.length) for (const o of objects) looks.add(o);
+    const quietBefore = world.changes.length; C.before(world); if (waiting.length) { world.loosened = waiting; waiting = []; } if (world.blockGone) { world.blockGone = false; putBits(map.blocks); }   /* the test's own hook leaves the engine's bits as they are */ if (world.changes.length > quietBefore) for (const o of objects) looks.add(o);
     for (const o of objects.slice()) if (!o.dead) {
       const was = plain(o);
       o.age++;
       const k = turn(o);
       if (k !== 1) note('far: ' + (k ? 'two steps, ' : 'left out, ') + o.type);
       if (!k) { o.active = true; continue; }
-      o.twice = k < 2 ? null : o => { if (o.type === 'monkey' && o.status === 3 || o.type === 'manTrap' && o.status === 1) J.parts.move(o, world); else if (['piranha', 'deadFish'].includes(o.type) && !o.status) J.parts.swimOn(o, world); else if (o.counter > 1 && o.type !== 'vampire') o.counter--; };
+      o.twice = k < 2 ? null : o => { if (o.type === 'monkey' && o.status === 3 || ['manTrap', 'yeti', 'alien'].includes(o.type) && o.status === 1) J.parts.move(o, world); else if (['piranha', 'deadFish'].includes(o.type) && !o.status) J.parts.swimOn(o, world); else if (o.counter > 1 && o.type !== 'vampire') o.counter--; };
       C.step(o, world);
       if (o.active) creatureSteps++;
-      if (o.dead && !(o.type === 'fireFrog' && objects.at(-1).type === 'frog' && objects.at(-1).age === 0)) room++;
       if (o.type === 'manTrap' && o.ate) note(o.dead ? 'shopkeeper out of a man trap' : 'man trap with a shopkeeper'); if (o.dead) note(o.type + (objects.at(-1).type === 'frog' && o.type === 'fireFrog' && objects.at(-1).age === 0 && objects.at(-1).x === was.x ? ' into a frog' : ' gone'));
       else if (o.status !== was.status) note(`${o.type} ${was.status} to ${o.status}`);
     }
@@ -316,8 +363,9 @@ function run(seed) {
       if (target) { C.hit(target, world, 1, 'projectile', o.x, o); o.vx = H.math.mul(o.vx, 0.3); note(`${o.type} flies into ${target.type}`); }
     }
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
-    if (h.hp < oldHero.hp) note('hero hurt'); if (h.vy <= -1536 && oldHero.vy > 0) note('stomped');
+    if (h.hp === oldHero.hp - 3) note('hero hit by a ray'); if (h.hp < oldHero.hp) note('hero hurt'); if (h.vy <= -1536 && oldHero.vy > 0) note('stomped');
     C.after(world);
+    for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
     command(17);
     steps++; mostActive = Math.max(mostActive, objects.filter(o => o.active).length); const up = objects.filter(o => o.active).length; cost('a step, all', stepCost); cost('a step, all but ours', stepCost - inOurs); if (up) cost(`a step, ${String(up).padStart(2)} awake`, stepCost); if (stepCost > 14400) note('steps over 14,400 cycles');
     if (read(QCOUNT) !== (world.ring & 255)) fail('the ring of cells', [read(QCOUNT), world.ring]); write(QCOUNT, 0);   // the engine has drawn them
@@ -333,7 +381,7 @@ function run(seed) {
     const got = slots().map(creature), want = [], known = new Set(got.map(o => o.source));
     if (full) { for (const o of [...objects, ...brief]) if (o.source < 255 && !known.has(o.source) && (o.active || o.dead)) { for (const i of fillers) write(OTYPE + i, 0); note('run ended: no room for a new one'); return; } }   // the engine makes it later
     for (const o of objects) if (o.source === 255 || known.has(o.source)) want.push(plain(o)); else if (JSON.stringify({ ...plain(o), ...['caveman', 'shopkeeper'].includes(o.type) && o.status === 2 && { status: 0 } }) !== sleeping.get(o.source)) fail('not made in the console', [plain(o)]);
-    if (got.length !== want.length || got.some((o, i) => o.type !== want[i].type)) fail('number of creatures', [got.map(o => o.type + o.source).join(), want.map(o => o.type + o.source).join()]);
+    if (got.length !== want.length || got.some((o, i) => o.type !== want[i].type)) fail('number of creatures', [got.map(o => o.type + o.source).join(), want.map(o => o.type + o.source).join(), got.map(o => [o.x, o.y].join()).join(' '), old.map(o => [o.type, o.x, o.y, o.vy, o.status].join()).join(' ')]);
     for (let i = 0; i < got.length; i++) for (const k of Object.keys(want[i])) { compared++; if (got[i][k] !== want[i][k]) fail(`${want[i].type} ${i} ${k}`, [got[i], want[i]]); }
     objects.filter(o => o.source === 255 || known.has(o.source)).forEach((o, i) => { o.slot = read(MORDER + i); });
     const lie = [];
@@ -341,6 +389,7 @@ function run(seed) {
     const text = (type, ...v) => [type, ...v].join(), is = lie.map(i => text(read(OTYPE + i), wide(OXL, i), wide(OYL, i), wide(OVXL, i), wide(OVYL, i), read(MTIME + i), read(WIDTH + i), read(HEIGHT + i), read(OFL + i), lying.some(p => p.slot === i) ? 255 : read(OSOURCE + i), read(0x7720 + i))).sort(),
       should = [...items, ...lying].map(o => text(ITEMS[o.type], o.x, o.y, o.vx, o.vy, o.fuse || 0, 2 * o.half, o.top + o.bottom, 1, 255, o.static ? 9 : lying.includes(o) ? 0 : 2)).sort();
     compared += 9 * is.length; if (is.join(' ') !== should.join(' ')) fail('things', [is, should]);
+    items = [];
     for (const i of lie) { write(OTYPE + i, 0); write(OFL + i, 0); }      // the items' code is not here
     if (full) { for (const i of fillers) write(OTYPE + i, 0); fillers = []; full = false; }
     { const a = [read(BOMBS), read(ROPES), word(MONEY) + 65536 * read(MONEYHI), !!read(AHIDDEN), word(HOLDS)], b = [world.bombs, world.ropes, world.money, !!h.hidden, world.held ? world.held.slot : 0xFFFF]; compared += 5; if (a.join() !== b.join()) fail('bombs, ropes, money, hidden, held', [a, b]); }
@@ -351,7 +400,7 @@ function run(seed) {
 const start = Date.now();
 if (FAULTS) {   // a branch turned round, a number one more, clc for sec: anywhere in the words of ours
   const long = op => op === 0x20 ? 3 : [0, 0x40, 0x60].includes(op) ? 1 : [2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 1, 2, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 1, 3, 1, 3, 3, 3, 3, 3][op & 31], places = [];
-  const FILES = { 40: ['base', 'jump', 'common'], 41: ['more', 'monkey'], 42: ['more', 'mantrap'], 43: ['more', 'vampire'], 44: ['more', 'fish'], 45: ['cells'] };
+  const FILES = { 40: ['base', 'jump', 'common'], 41: ['more', 'monkey'], 42: ['more', 'mantrap'], 43: ['more', 'vampire'], 44: ['more', 'fish'], 45: ['cells'], 46: ['ice'], 47: ['ufo'], 48: ['more', 'king'] };
   for (const bank of process.env.FAULT_BANK ? [process.env.FAULT_BANK] : Object.keys(FILES)) {
     const base = 16 + 0x2000 * bank - 0xC000, at = banks[bank], text = FILES[bank].map(f => fs.readFileSync(path.join(__dirname, `../../forth/forth/area-${f}.fth`), 'latin1')).join('\n');
     const mine = [...text.matchAll(/^CODE (\S+).*\n(?!  \.byte)/gm)].map(m => m[1]).filter(w => at[w] >= 0xC000), starts = Object.values(at).filter(v => v >= 0xC000 && v < 0xE000).sort((a, b) => a - b);

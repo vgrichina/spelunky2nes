@@ -554,6 +554,9 @@ axis: sec
   rts
 END-CODE
 CODE PUT_BEAST \ X = slot of a creature, FACING is set
+  lda CPIC,x           \ lists 75-126 are the third page: levels 5-15
+  cmp #75
+  bcs third
   lda OTYPE,x
   and #$7F
   tay
@@ -562,6 +565,17 @@ CODE PUT_BEAST \ X = slot of a creature, FACING is set
   beq left
   lda ITEM_LOOKS,y     \ turned round in its width
   and #$30
+  jmp left
+third: clc
+  lda A_FRAMES
+  adc #2
+  cmp MAPPER_BANK
+  beq there
+  sta MAPPER_BANK
+  sta $5116
+there: lda FACING
+  beq left
+  lda #16
 left: sta GPX
   lda OFRAME,x
   jmp PUT_SLOT
@@ -916,7 +930,16 @@ blocks: lda #0
   sta GI
 loop: ldy GI
   cpy LOOSE
+  bcc block
+  lda AREA_NUMBER
+  cmp #2
+  bne creatures
+  cpy H_BLOCKCOUNT
   bcs creatures
+  lda BFALL,y
+  and #64
+  beq next
+block:
   lda BSTAT,y
   lsr a
   bcc next
@@ -938,8 +961,18 @@ loop: ldy GI
   lda H_BLOCKS+3,y
   sbc BASEY+1
   sta SPRY+1
+  ldy GI
+  lda BFALL,y
+  and #64
+  bne plate
   lda #F_BLOCK
   jsr DRAW_FRAME
+  bcs full
+  bcc next
+plate: jsr SECOND_FRAMES \ of the ice caves: the giant tiki head is sDarkFall there, compiler/art-area.js
+  lda #F_TIKI
+  jsr DRAW_FRAME
+  jsr FIRST_FRAMES     \ keeps carry
   bcs full
 next: inc GI
   bne loop

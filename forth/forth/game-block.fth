@@ -225,6 +225,9 @@ CODE BLOCK-OUT ( i -- ) \ the others move up
   inx
   inx
   stx XSAVE
+  cpy LOOSE            \ a falling platform of the ice caves lies behind them
+  bcs l
+  dec LOOSE
 l: iny
   cpy H_BLOCKCOUNT
   bcs end
@@ -250,7 +253,9 @@ l: iny
   .end
   bcc l
 end: dec H_BLOCKCOUNT
-  dec LOOSE
+  ldy H_BLOCKCOUNT
+  lda #0
+  sta BFALL,y
   ldx XSAVE
   jmp UNREST
 END-CODE

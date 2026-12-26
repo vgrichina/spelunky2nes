@@ -7,7 +7,7 @@
 const H=require('./hero'),C=require('./creatures'),A=require('./area-jungle');
 const {SOLID,WEB,overlaps}=require('./hero-map');
 const {KIND}=require('../compiler/kinds');
-const {box,active,move,fall,canStomp,bite,tumble,slow,carried,released,along,within,apart,itemBox,bodyBox}=A.parts;
+const {box,active,move,fall,canStomp,bite,tumble,slow,carried,released,toward,within,apart,itemBox,bodyBox}=A.parts;
 const F=H.math.scalar,mul=H.math.mul,S=A.S;
 const id=name=>KIND[name]??-1;
 // Dark stone and the ship's walls are `brick`, LOOK tells them apart. Ice is a kind: it is slippery, and the yeti king's yell loosens it.
@@ -34,7 +34,9 @@ const EFFECT=new Set(['laser','psychicWave','ufoCrash','alienEject','barrierEmit
 const has=type=>Object.hasOwn(specs,type);
 const picture=o=>{const [x,y,w,h]=specs[o.type][6][o.pic];return {x:o.x+x,y:o.y+y,w,h};};
 const meets=(o,h)=>overlaps(picture(o),A.heroBox(h));
-const bodyOf=p=>has(p.type)?picture(p):A.has(p.type)?A.picture(p):p.type in {caveman:1,damsel:1,shopkeeper:1}?bodyBox(p):box(p);
+const bodyOf=(p,w)=>w?.nes?box(p):           // w.nes: rays, wrecks and waves meet the box that a whip or bullet meets
+    has(p.type)?picture(p):A.has(p.type)?A.picture(p):p.type in {caveman:1,damsel:1,shopkeeper:1}?bodyBox(p):box(p);
+const loaded=(p,w)=>!w.nes||p.slot!==undefined||p.source===255;          // w.nes: those far away are not there yet
 const enemy=p=>!p.dead&&p.category==='creature'&&p.type!=='damsel'&&p.type!=='ghost';
 // Places with a fraction: o.x, o.y are whole, o.fx, o.fy the rest in 1/256. The original rounds to the even pixel at a half.
 const rounded=(v,f)=>v+(f>128||f===128&&(v&1)?1:0);
@@ -52,7 +54,7 @@ function init(type,roll,props={}){
     case 'ufo':o.side=props.extra===undefined?roll(2):props.extra===1?1:0;o.shift=0;o.anim=0;break;  // extra: shiftToggle, see compiler/things.js
     case 'alienEject':o.vy=-1536;o.dir=roll(2);o.fx=o.fy=o.anim=0;break;
     case 'laser':case 'ufoCrash':o.fx=o.fy=0;break;
-    case 'psychicWave':o.fx=o.fy=o.age=0;break;
+    case 'psychicWave':o.fx=o.fy=o.grown=0;break;
     case 'alienBoss':o.vx=640;o.facing=-1;o.rest=100;o.anim=0;break;
     case 'iceBlock':o.movable=true;break;
     }
@@ -74,7 +76,7 @@ function yeti(o,w){
     if(m.point(o.x+8,o.y+(o.status>=S.STUNNED?12:8))&&(o.status>=S.STUNNED||!o.held)){released(o,w);w.blood(o,3);w.remove(o);return;} // crushed: nobody's kill
     const rest=()=>{o.status=Y.IDLE;o.counter=20+roll(31);o.vx=0;};
     // Looks along the row. The look wakes cavemen near the hero, never a yeti: without a caveman there is none to send.
-    const look=()=>{if(o.sight>0)o.sight--;else{o.sight=5;if(w.objects.some(p=>p.type==='caveman'&&!p.dead))w.spawn('sight',o.x,o.y,{vx:o.facing*2560});}};
+    const look=()=>{if(o.sight>0)o.sight--;else{o.sight=5;if(w.objects.some(p=>p.type==='caveman'&&!p.dead&&(!w.nes||p.slot!==undefined||p.source===255)))w.spawn('sight',o.x,o.y,{vx:o.facing*2560});}};
     if(o.status===Y.IDLE){
         o.bounced=false;
         if(c.bottom&&(m.point(o.x-1,o.y)||m.point(o.x+16,o.y))){o.vy=-1536;o.vx=o.facing*256;o.counter-=10;}
@@ -127,7 +129,7 @@ function yetiTouch(o,w){                            // 4_271
 function yetiKing(o,w){
     const h=w.hero,m=w.map,roll=w.roll;
     let g=154;if(active(o,w))g=A.common(o,w,154);
-    if(!active(o,w,36,0))return;
+    if(!w.nes&&!active(o,w,36,0))return;
     const c=move(o,w);fall(o,g);
     if(m.point(o.x+16,o.y+16))o.hp=0;
     if(o.hp<1){
@@ -159,7 +161,17 @@ function yetiKing(o,w){
     if(o.status===R.WALK||o.status===R.IDLE)o.pic=(o.facing<0?0:4)+o.status;
 }
 // Ice within 96 pixels, not above him, row by row (the original draws for every ice cell of the level and looks then): one cell in 60 comes loose in each of the ten steps. All thin ice near the view loses 2.
+// w.nes: of the 13 x 13 cells around him one or two rows in each of the ten steps, and two of 13 come loose, at most 4 wait at a time: loosen() makes blocks of them before the next step.
+function yellRows(o,w){
+    const n=(o.anim-29)>>1,l=w.loosened||=[];w.yell=true;
+    for(const i of n<3?[n,n+10]:[n])for(let j=0;j<13;j++){
+        const c=(o.x>>4)+j-6,r=(o.y>>4)+i-6,dx=c*16-o.x;
+        if(c<0||r<0||c>=w.cols||r>=w.rows||dx>=-8&&dx<=24||!within(dx,r*16-o.y,96)||w.kind[r*w.cols+c]!==K.ice||l.length>3)continue;
+        if(w.roll(13)<2)l.push({c,r});
+    }
+}
 function yell(o,w){
+    if(w.nes){yellRows(o,w);return;}
     const c0=Math.max(0,(o.x-95)>>4),c1=Math.min(w.cols-1,(o.x+95)>>4),r0=Math.max(0,(o.y-95)>>4),r1=Math.min(w.rows-1,(o.y+95)>>4);
     for(let r=r0;r<=r1;r++)for(let c=c0;c<=c1;c++){
         const k=w.kind[r*w.cols+c],x=c*16,y=r*16;
@@ -209,28 +221,40 @@ function ufoAnim(o){                                // 8 and 20 pictures of two 
     o.anim=0;if(o.pic){o.status=U.DESTROY;o.pic=0;}
 }
 function crash(o,w){
+    if(o.dead)return;                               // there was no room for it
     glide(o,0,o.vy);if(o.vy<1536)o.vy+=154;
     const p=seen(o),b={x:p.x,y:p.y+4,w:15,h:10};
-    if(w.map.hit(b.x,b.y,b.w,b.h)||w.objects.some(p=>enemy(p)&&overlaps(bodyOf(p),b))){explode(w,p.x+8,p.y+8);w.remove(o);}
+    if(w.map.hit(b.x,b.y,b.w,b.h)||w.objects.some(p=>enemy(p)&&loaded(p,w)&&overlaps(bodyOf(p,w),b))){explode(w,p.x+8,p.y+8);w.remove(o);}
 }
 const explode=(w,x,y)=>w.detonate(w.spawn('bomb',x,y));
 // Creatures before damsels: the order of the original's events.
 const struckBy=w=>[...w.objects.filter(p=>p.type!=='damsel'),...w.objects.filter(p=>p.type==='damsel')];
 function laser(o,w){
+    if(o.dead)return;
     glide(o,0,o.vy);o.vy+=154;if(o.vy>1024)o.vy=0;
     const m=w.map,p=seen(o),b={x:p.x-4,y:p.y-4,w:8,h:8},wall=m.hit(b.x,b.y,b.w,b.h);
+    if(wall&&w.nes){                                // w.nes: it goes just before the creatures' next turn: 4 cells and a block at most, other rays wait
+        const q=w.rayBreaks||=[],cell=wall.c!==undefined;
+        if(cell&&!(w.map.flags(wall.c,wall.r)&2)){w.remove(o);return;}
+        if(q.filter(b=>(b.c!==undefined)===cell).length>=(cell?4:1))return;
+        q.push(wall);w.remove(o);return;
+    }
     if(wall){                                       // one cell of any wall that can break
         if(wall.c===undefined){if(wall.movable||wall.type==='darkFall')w.remove(wall);}
         else{if(w.goldCells)w.goldCells[wall.r*w.cols+wall.c]=0;w.breakCell(wall.c,wall.r);}   // gold in it is lost
         w.remove(o);return;
     }
     for(const p of struckBy(w)){
-        if(p.dead||p.type==='ufo'||p.invincible||p.type!=='damsel'&&!enemy(p)||!overlaps(bodyOf(p),b))continue;
-        beamed(p);
+        if(p.dead||p.type==='ufo'||p.invincible||p.type!=='damsel'&&!enemy(p)||!loaded(p,w)||!overlaps(bodyOf(p,w),b))continue;
+        beamed(p,w);
         w.remove(o);return;
     }
 }
-const beamed=p=>{p.hp-=3;p.vx=-256;p.vy=-1536;};
+function beamed(p,w){
+    p.hp-=3;p.vx=-256;p.vy=-1536;
+    // w.nes: as with the piranha's bite, a caveman lies dead at once, not after his next step
+    if(w?.nes&&p.type==='caveman'&&p.hp<=0&&!p.deadBody){if(p.status<98)p.status=99;p.deadBody=true;w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;}
+}
 
 // ---- oAlien, oAlienEject
 function alien(o,w){
@@ -239,7 +263,7 @@ function alien(o,w){
     const c=move(o,w),wall=dx=>m.point(o.x+dx,o.y),floor=dx=>m.point(o.x+dx,o.y+16);
     if(m.point(o.x+8,o.y+8))o.hp=0;
     if(o.hp<1){w.blood(o,3);kill(o,w);return;}
-    o.vy=c.bottom?0:o.vy+154;
+    o.vy=c.bottom?0:w.nes?Math.min(2560,o.vy+154):o.vy+154;               // w.nes: 10 a step at most, as the others. His own code knows no limit
     if(o.status===Y.IDLE){
         if(o.counter>0)o.counter--;
         if(o.counter===0){o.facing=roll(2)?1:-1;o.status=Y.WALK;}
@@ -256,7 +280,7 @@ function alien(o,w){
 }
 function eject(o,w){                                // walls do not stop him, he only looks where he is
     const m=w.map;
-    if(o.x>w.viewX-20&&o.x<w.viewX+324&&o.y>w.viewY-20&&o.y<w.viewY+256){
+    if(w.nes||o.x>w.viewX-20&&o.x<w.viewX+324&&o.y>w.viewY-20&&o.y<w.viewY+256){
         glide(o,o.vx,o.vy);
         const p=seen(o);
         if(o.status===E.EJECT){
@@ -269,7 +293,7 @@ function eject(o,w){                                // walls do not stop him, he
         }
     }
     const h=w.hero,p=seen(o),b={...picture(o),y:p.y+specs.alienEject[6][o.pic][1]};
-    if(w.map.hit(b.x,b.y,b.w,b.h,WEB)){land(o,w,p);return;}
+    if(!w.nes&&w.map.hit(b.x,b.y,b.w,b.h,WEB)){land(o,w,p);return;}
     if(overlaps(b,A.heroBox(h))){
         const top=o.y+(o.fy?1:0);                         // hero above him: against his place with its half pixel
         if(canStomp({y:top},h,-3)){h.vy=-1536-mul(h.vy,0.2);h.fallTimer=0;w.stats.kills++;w.stats.alienKills=(w.stats.alienKills||0)+1;w.remove(o);return;}
@@ -283,7 +307,7 @@ const land=(o,w,p)=>{w.spawn('alien',p.x-8,p.y-12);w.remove(o);};
 // ---- oAlienBoss, oPsychicWave
 function boss(o,w){
     const h=w.hero,m=w.map,roll=w.roll;
-    if(!active(o,w,36,0))return;
+    if(!w.nes&&!active(o,w,36,0))return;
     if(m.point(o.x+8,o.y+8))o.hp=0;
     if(o.hp<1&&o.status!==S.DEAD){
         o.status=S.DEAD;o.pic=2;
@@ -297,7 +321,7 @@ function boss(o,w){
     if(m.hit(o.x,o.y,32,32))o.y-=2;
     if(o.rest>0)o.rest--;
     else if(o.status!==S.DEAD&&!h.dead&&!h.stunned&&!h.invincible&&within(...apart(picture(o),A.heroBox(h)),96)){
-        wave(w.spawn('psychicWave',o.x+16,o.y+16),w);o.rest=100;    // it takes its first step at once; six sparks around it are only a picture
+        const p=w.spawn('psychicWave',o.x+16,o.y+16);if(!w.nes)wave(p,w);o.rest=100;    // it takes its first step at once (w.nes: in the next step); six sparks around it are only a picture
     }
 }
 function bossTouch(o,w){
@@ -308,26 +332,28 @@ function bossTouch(o,w){
 }
 function bossAnim(o,w){                             // 0.25 pictures a step, 0.8 while it is hurt
     if(!plays(o,o.pic===1?16:5,20))return;
-    if(o.pic===2){o.pic=3;for(const p of w.objects)if(p.type==='barrierEmitter'&&!p.dead)w.remove(p);}
+    if(o.pic===2){o.pic=3;w.emitterOff=true;for(const p of w.objects)if(p.type==='barrierEmitter'&&!p.dead)w.remove(p);}
     else if(o.pic===1)o.pic=0;
 }
 const WAVE=[1,2,3,5,5,6,6,6,6,6,6,6,6,6,6,6,7];     // half the size, picture by picture, four steps each
-const waveBox=o=>{const p=seen(o),r=WAVE[o.age>>2];return {x:p.x-r,y:p.y-r,w:2*r,h:2*r};};
+const waveBox=o=>{const p=seen(o),r=WAVE[o.grown>>2];return {x:p.x-r,y:p.y-r,w:2*r,h:2*r};};
 function wave(o,w){
-    const h=w.hero,p=seen(o),[x,y]=along(h.x-p.x,h.y-p.y);
+    const h=w.hero,p=seen(o),[x,y]=toward(w,h.x-p.x,h.y-p.y);  // w.nes: halved where he is more than 175 away, as for fishes
     glide(o,2*x,2*y);
     const b=waveBox(o);
     for(const p of struckBy(w)){
-        if(p.dead||p.invincible||p.type==='alienBoss'||p.type!=='damsel'&&!enemy(p)||!overlaps(bodyOf(p),b))continue;
-        beamed(p);
+        if(p.dead||p.invincible||p.type==='alienBoss'||p.type!=='damsel'&&!enemy(p)||!loaded(p,w)||!overlaps(bodyOf(p,w),b))continue;
+        beamed(p,w);
         if(p.type==='damsel'){w.remove(o);return;}
     }
-    if(++o.age>=68)w.remove(o);
+    if(++o.grown>=68)w.remove(o);
 }
 // oPlayer1 1838-1883, in his own step: the ray and the wave.
 function strikes(w){
-    const h=w.hero,b={x:h.x-8,y:h.y-8,w:17,h:17};
+    const h=w.hero,b={x:h.x-8,y:h.y-8,w:17,h:17};                  // w.nes: the first that touches him, not the nearest
     const near=type=>{let best=null,least=Infinity,touched=false;for(const o of w.objects)if(!o.dead&&o.type===type){
+        if(w.nes&&!overlaps(type==='laser'?{x:seen(o).x-4,y:seen(o).y-4,w:8,h:8}:waveBox(o),b))continue;
+        if(w.nes&&best)continue;
         const p=seen(o),d=(p.x-h.x)**2+(p.y-h.y)**2;if(d<least){least=d;best=o;}
         if(overlaps(type==='laser'?{x:p.x-4,y:p.y-4,w:8,h:8}:waveBox(o),b))touched=true;
     }return touched?best:null;};
@@ -350,9 +376,12 @@ function emitter(o,w){
 const thing=p=>p.type==='damsel'&&!p.dead||A.isItem(p)&&!has(p.type);
 function barrier(o,w){
     if(!w.objects.some(p=>p.type==='barrierEmitter'&&!p.dead)){w.remove(o);return;}
-    const h=w.hero,b=picture(o);
-    if(!h.invincible&&overlaps(b,A.heroBox(h))){bite(o,h);h.vy=-512;}
-    for(const p of w.objects.slice()){
+    barrierOn(w,picture(o),o.x,w.objects.slice());
+}
+function barrierOn(w,b,x,list){
+    const h=w.hero;
+    if(!h.invincible&&overlaps(b,A.heroBox(h))){bite({x},h);h.vy=-512;}
+    for(const p of list){
         if(p.dead)continue;
         if(thing(p)){
             if(!overlaps(p.type==='damsel'?bodyBox(p):itemBox(p),b))continue;
@@ -397,7 +426,7 @@ function setUp(w){
         if(k===K.thinIce){w.thin.push({i,left:60});w.map.low[i]=9;}
         else if(k===K.darkFall)w.map.low[i]=9;
         else if(k===K.springTrap)w.springs.push({i,counter:0});
-        else if(k===K.barrierEmitter)w.spawn('barrierEmitter',(i%w.cols)*16,((i/w.cols)|0)*16);
+        else if(k===K.barrierEmitter){const x=(i%w.cols)*16,y=((i/w.cols)|0)*16;if(w.nes)w.emitter={x,y};else w.spawn('barrierEmitter',x,y);}
     }
     for(const o of w.objects)if(o.type==='frozenCaveman'&&!o.dead)w.frozen.push(o);
 }
@@ -450,6 +479,27 @@ function springs(w){
         if(i){i.y-=24;i.vy=-2048;if(i.type==='damsel')i.vx+=i.facing<0?-256:256;s.counter=10;}
     }
 }
+// w.nes: the emitter with its barrier, and the springs, in one place behind the creatures' turn; not objects but cells. Whoever touches a spring flies, not only the first
+// one found: so nothing depends on their order. Things at the barrier in the order of their slots.
+function cold(w){
+    const e=w.emitter,h=w.hero,order=w.objects.filter(p=>!p.dead&&loaded(p,w)).sort((a,b)=>a.slot-b.slot),inside=(p,b)=>overlaps(p.type==='damsel'?bodyBox(p):itemBox(p),b);
+    if(e){
+        const b={x:e.x,y:e.y,w:16,h:16},v=w.viewX,u=w.viewY;
+        if(w.emitterOff||e.x>v-8&&e.x<v+328&&e.y>u-8&&e.y<u+248&&!w.map.point(e.x,e.y-16)||order.some(p=>p.type==='bullet'&&overlaps(box(p),b)||thing(p)&&(Math.abs(p.vx)>512||Math.abs(p.vy)>512)&&inside(p,b))){
+            for(const [c,r] of [[0,0],[0,1],[0,2],[0,3]])w.setKind((e.x>>4)+c,(e.y>>4)+r,KIND.empty);w.emitter=null;
+        }else barrierOn(w,{x:e.x+3,y:e.y+16,w:9,h:48},e.x,order);
+    }
+    springsRest(w);
+    for(const s of w.springs){
+        if(s.counter||s.x===undefined)continue;
+        const pad={x:s.x,y:s.y+12,w:16,h:4},on=(b,x)=>Math.abs(x-s.x)<6&&overlaps(b,pad);
+        if(h.state<=13&&on(A.heroBox(h),h.x-8)){h.y-=16;h.vy=-4096;s.counter=10;}
+        for(const p of order){
+            if(enemy(p)&&p.type!=='ufo'&&p.type!=='bat'&&on(bodyOf(p,w),p.x)){p.y-=16;p.vy=-2048;p.vx+=p.facing<0?-256:256;s.counter=10;}
+            else if(thing(p)&&!p.held&&on(p.type==='damsel'?bodyBox(p):itemBox(p),p.x-8)){p.y-=24;p.vy=-2048;if(p.type==='damsel')p.vx+=p.facing<0?-256:256;s.counter=10;}
+        }
+    }
+}
 function thaw(w){                                   // oFrozenCaveman 1_0. Nothing takes `invincible` from him again.
     w.frozen=w.frozen.filter(o=>{
         if(w.kind[(o.y>>4)*w.cols+(o.x>>4)]===K.ice)return true;
@@ -462,14 +512,28 @@ function pictures(w){                                // cells that hang on somet
     }
     if(!w.objects.some(o=>o.type==='barrierEmitter'&&!o.dead)){if(w.lit)w.kind.forEach((k,i)=>{if(k===K.barrierEmitter||k===K.barrier)clear(i,w);});w.lit=false;}else w.lit=true;
 }
-function before(w){if(!w.falls)setUp(w);strikes(w);wear(w);springsRest(w);}
+// w.nes: what rays have broken, and the ice that a yell has loosened. A cell that finds the queue of changed cells full (w.queueFull) waits, at most a few steps; with 32
+// blocks in the level, or while the idol's boulder is there, it stays ice for good, and w.iceKept counts it.
+const BLOCKS=32;
+function loosen(w){
+    for(const b of w.rayBreaks||[])if(b.c!==undefined)w.breakCell(b.c,b.r);else if(b.movable)w.remove(b);
+    w.rayBreaks=[];
+    w.loosened=(w.loosened||[]).filter(({c,r})=>{
+        if(w.kind[r*w.cols+c]!==K.ice)return false;
+        if(w.map.blocks.length>=BLOCKS||w.objects.some(o=>o.type==='boulder'&&!o.dead)){w.iceKept=(w.iceKept||0)+1;return false;}
+        if(w.queueFull?.())return true;
+        w.setKind(c,r,KIND.empty);addBlock(w,'iceBlock',c*16,r*16);return false;
+    });
+}
+function before(w){if(!w.falls)setUp(w);if(w.nes)loosen(w);strikes(w);wear(w);if(!w.nes)springsRest(w);}
 function after(w){
-    melt(w);springs(w);thaw(w);pictures(w);
+    melt(w);if(w.nes)cold(w);else springs(w);thaw(w);pictures(w);
     // Two ways out once the moai is open: the one whose cell he stands in counts.
     if(w.moaiExit){const h=w.hero,e=w.moaiExit;w.exit=(h.x>>4)===(e.x>>4)&&(h.y>>4)===(e.y>>4)?e:w.mainExit;}
     for(const o of w.objects)if(!o.dead){
         if(o.type==='darkFall')broken(o,w);
-        if(o.y>=w.rows*16&&(has(o.type)||C.has(o.type))&&o.type!=='sight')w.remove(o);     // out of the room: gone, nobody's kill
+        if(o.y>=w.rows*16&&(has(o.type)||C.has(o.type))&&(w.nes||o.type!=='sight'))w.remove(o);     // out of the room: gone, nobody's kill
+        else if(w.nes&&o.type==='sight'&&o.x<0)w.remove(o);     // w.nes: a look that flies below the last row ends beside the map
     }
     if(w.yell){w.yell=false;for(const t of w.thin){const x=(t.i%w.cols)*16,y=((t.i/w.cols)|0)*16;if(x+16>w.viewX-96&&x<w.viewX+416&&y+9>w.viewY-96&&y<w.viewY+336)t.left-=2;}}
 }
@@ -499,11 +563,13 @@ function plain(o,w){                                // oEnemy 4_271, for the UFO
 function touch(o,w){if(!o.dead&&o.category==='creature')(touches[o.type]||plain)(o,w);}
 function step(o,w){
     if(BLOCK.has(o.type))return;
-    if(o.type==='yeti'&&o.hit>0)o.hit--;
+    if(o.type==='yeti'&&o.hit>0&&!(w.nes&&!o.held&&!active(o,w)))o.hit--;      // w.nes: outside the view it stands still altogether
     if(o.type==='yetiKing')melt(w);
-    o.active=o.type==='yetiKing'||o.type==='alienBoss'?active(o,w,36,0):o.category==='effect'||active(o,w);
-    if(o.active){steps[o.type](o,w);if(!o.dead)touch(o,w);}
-    if(o.dead)return;
+    o.active=o.type==='yetiKing'||o.type==='alienBoss'?(w.nes?active(o,w):active(o,w,36,0)):!w.nes&&o.category==='effect'||active(o,w);
+    if(o.active&&o.twice)o.twice(o,w);              // see area-jungle.js
+    const on=o.active||w.nes&&o.held;
+    if(on){steps[o.type](o,w);if(!o.dead)touch(o,w);}
+    if(o.dead||w.nes&&!on)return;
     if(o.type==='yeti'){if(plays(o,1,2)&&o.pic===2){o.status=Y.IDLE;o.pic=0;}}
     else if(o.type==='yetiKing'){
         if(plays(o,o.status===R.ATTACK?2:1,4)){
@@ -564,4 +630,4 @@ function install(c=C){
     c.touch=(o,w)=>has(o.type)?touch(o,w):old.touch(o,w);
     return c;
 }
-module.exports={parts:{bodyOf,enemy,rounded,glide,seen,addBlock,struckBy,beamed,thing},has,init,step,hit,touch,before,after,solids,install,revive,picture,specs,thickness,yell,setUp,wear,melt,springs,thaw,strikes,waveBox,seen,sink,broken,iceBlock,K,Y,R,U,E};
+module.exports={parts:{bodyOf,enemy,rounded,glide,seen,addBlock,struckBy,beamed,thing},has,init,step,hit,touch,before,after,solids,install,revive,picture,specs,thickness,yell,setUp,wear,melt,springs,cold,loosen,thaw,strikes,waveBox,sink,broken,iceBlock,K,Y,R,U,E};

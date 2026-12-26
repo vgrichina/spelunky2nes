@@ -46,7 +46,7 @@ function init(type,roll,props={}){
     case 'fly':o.fx=o.fy=0;break;
     case 'magma':o.vx=o.vy=0;o.pull=154;o.life=60;o.anim=0;break;     // made by erupt()
     case 'magmaMan':o.vx=640;o.anim=0;break;
-    case 'psychicWaveP':o.fx=o.fy=o.age=0;o.counter=5;break;
+    case 'psychicWaveP':o.fx=o.fy=o.grown=0;o.counter=5;break;
     case 'smashTrap':case 'smashTrapLit':o.dir=props.extra??0;o.fx=o.sunk=o.fy=0;o.struck=false;break;     // extra: the way it went last, 0 to 3; only its blow upward or downward asks
     case 'ceilingTrap':o.status=DROP;o.counter=3;break;
     case 'stoneDoor':o.status=DROP;o.vy=256;break;
@@ -445,13 +445,13 @@ function waveP(o,w){
         const [x,y]=o.way||[o.vx<0?-256:256,0];
         glide(o,2*x,2*y);
     }
-    const p=seen(o),n=o.age>>2,r=n===24?7:WAVE[Math.min(5,n)],b={x:p.x-r,y:p.y-r,w:2*r,h:2*r};
+    const p=seen(o),n=o.grown>>2,r=n===24?7:WAVE[Math.min(5,n)],b={x:p.x-r,y:p.y-r,w:2*r,h:2*r};
     for(const q of struckBy(w)){
         if(q.dead||!overlaps(bodyOf(q),b))continue;
         if(q.type==='damsel'){if(!q.invincible)beamed(q);w.remove(o);return;}
         if(enemy(q)&&q.type!=='alienBoss'&&!q.invincible)beamed(q);
     }
-    if(++o.age>=100)w.remove(o);
+    if(++o.grown>=100)w.remove(o);
 }
 // ---- the gold door, and the City of Gold
 function goldDoor(w){

@@ -229,7 +229,7 @@ function step(o,w){
         if(o.type==='bullet'&&overlaps(sweep,box(h))){H.hurt(h,4,Math.sign(o.vx)*6,-4,20);w.remove(o);}
         else if(o.type==='bullet'){
             const target=w.objects.find(p=>p.id!==o.owner&&p!==o&&!p.dead&&p.category==='creature'&&(!o.enemyRound||p.type==='damsel')&&overlaps(box(p),sweep));
-            if(target){hit(target,w,4,'bullet',o.x);target.vx=target.type==='damsel'?H.math.mul(o.vx,0.3):o.vx;target.vy=F(target.type==='damsel'?-6:-4);w.remove(o);}
+            if(target){module.exports.hit(target,w,4,'bullet',o.x,o);if(!['yetiKing','tombLord'].includes(target.type)){target.vx=target.type==='damsel'?H.math.mul(o.vx,0.3):o.vx;target.vy=F(target.type==='damsel'?-6:-4);}w.remove(o);}  // the two big ones: half its speed and up by 2, oBullet.gml 4_358
             else if(c.left||c.right||c.bottom||c.top||o.age>100)w.remove(o);
         }else if(c.left||c.right||c.bottom||c.top||--o.counter<=0){
             if(o.type==='webBall'&&!m.point(o.x,o.y))w.setKind(o.x>>4,o.y>>4,w.KIND.web);

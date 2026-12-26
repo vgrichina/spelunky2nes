@@ -43,4 +43,14 @@ for(let seed=1;seed<9;seed++)for(let level=5;level<13;level++){
     same(w.objects.filter(o=>/^(frog|fireFrog|zombie|monkey|piranha|uFO|ufo)$/i.test(o.type)).map(o=>/ufo/i.test(o.type)?o.side:o.facing),want,'sides in level '+level);
 }
 assert(n[0]>50&&n[1]>50);}
+// The psychic waves in world.js, which counts every object's age itself: they live as long as their pictures last (Animation End, event 7_7
+// of oPsychicWave.gml and oPsychicWaveP.gml, kills them; image_speed is set in event 0_0): 17 and 25 pictures of 4 steps.
+{const W=require('./world'),C=require('./creatures'),I=require('./area-ice'),fs=require('fs'),path=require('path'),orig=path.join(__dirname,'../build/orig');
+I.install(C);T.install(C);
+for(const [type,object,sprite,level] of [['psychicWave','oPsychicWave','sPsychicWave',9],['psychicWaveP','oPsychicWaveP','sPsychicWaveP',13]]){
+    const pictures=fs.readdirSync(path.join(orig,'sprites')).filter(n=>new RegExp('^'+sprite+'-\\d+\\.png$').test(n)).length,speed=Number(/^image_speed = ([\d.]+);/m.exec(fs.readFileSync(path.join(orig,'objects',object+'.gml'),'latin1'))[1]);
+    const w=W.createWorld(level,5);for(const o of w.objects)o.dead=true;
+    const o=w.spawn(type,w.hero.x+40,w.hero.y-20,{vx:512});let n=0;while(!o.dead&&n<500){w.hero.hp=4;w.hero.dead=false;w.step(0);n++;}
+    same(n,pictures/speed,type+' lives for');
+}}
 console.log(checks+' checks of our own rules passed');

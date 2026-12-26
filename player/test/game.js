@@ -1092,7 +1092,7 @@ function scenesOf(play, rnd, s) {
 function playLevel(s, play, rnd, leave) {
   const { nes, sym } = s, pick = placesOf(play.g, rnd, play.mobs, play.items), h = play.w.hero;
   const polite = !s.film && (!!play.g.flags.shop && result.levels % 4 > 0 || FOCUS === 'altar' && !!play.g.flags.altar);   // one scene after the other, no blows in between
-  let scene = null, toExit = false, arm = false, dash = [], calm = 0, hold = 0, age = 0, put = null, web = null, mash = 0, look = 0;
+  let scene = null, toExit = false, arm = false, dash = [], calm = 0, hold = 0, age = 0, put = null, web = null, mash = 0, look = 0, still = 0;
   const paste = !s.film && result.levels % 4 === 1; play.w.equipment.paste = paste; s.set('H_GEAR_LO', paste ? 128 : 0); s.set('TALKGEAR', paste ? 128 : 0); play.says.has();   // bombs that stick
   nes.prgRam[0x10DF] = 0;   // MSPIKES, the creatures' copy of the spike shoes, which H_GEAR_LO has just lost
   play.place = () => { // before a step of the ROM
@@ -1116,6 +1116,7 @@ function playLevel(s, play, rnd, leave) {
   };
   for (let i = 0; i < (s.film ? 300 : polite ? 6 * STEPS : 2 * STEPS); i++) {
     if (SMOKE && process.uptime() > SMOKE) { s.smoked = true; break; }
+    if (play.w.paused) { if (++still > 40) { nes.pad = still & 4 ? 0 : 0x10; s.frame(); continue; } } else if (still) { if (still > 40) nes.pad = 0; still = 0; }   // START again after 20 steps: else he may stand there for hundreds
     if (play.items().filter(o => o.source === undefined || o.source === 255).length > 16 || Array.from({ length: 64 }, (_, k) => s.byte('OTYPE', k)).filter(Boolean).length > 52) { result.packed++; break; }   // more bombs, ropes and gold than a game brings together: the next level
     if (polite && !put) { look = 0; web = null; if (!dash.length && !play.w.paused && i > 9 && i % 8 === 0 && (scene = put = scenesOf(play, rnd, s) ?? null)) { nes.pad = 0; if (scene.carry && leave) toExit = true; } else if (dash.length) { if (typeof dash[0] === 'function') { if (!s.inside) { put = dash.shift()() ?? null; if (put?.kind === 'scene') scene = put; } nes.pad = 0; } else { nes.pad = dash[0][0]; if (!--dash[0][1]) dash.shift(); } } else nes.pad = 0;
       s.frame(); if (play.w.exited || play.died || toExit && !dash.length && !put && play.w.held) break; continue; }

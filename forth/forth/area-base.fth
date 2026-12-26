@@ -8,13 +8,19 @@
 HEX
 \ Between steps: 7F38-7F7F of PRG-RAM bank 0, build/fauna/RAM.md
 7F38 CONSTANT AWET     \ what the level has: bit 0 water, bit 1 lava. Without them nobody looks for them
+7F6C CONSTANT ABODY    \ slot of the moving body during AREA_BODIES, FF outside: then a blow is a thing's
+7210 CONSTANT AP0      \ what the words for others are given, 6 bytes, as MP0 .. MP5
 7F39 CONSTANT ASWIM    \ set by the hero's code: not 0, he swims. Then he stomps nobody
 \ OEXTRA: number of the picture's box. OFRAME and OANIM are the pictures' own, nothing here reads them
 OEXTRA CONSTANT APIC
+\ Ice: two bytes for each slot, where the jungle has its traps and their list (TCOL, ALIST in area-cells.fth)
+66E8 CONSTANT AYA      \ yeti: bits 0-3 steps of its pictures, bits 4-7 steps until a blow is felt again
+67BC CONSTANT AYB      \ yeti: bit 0 has been thrown, its box is lower; bit 1 has touched the floor since; bits 4-6 steps until its next look
 \ zero page, only within one creature's step
 33 CONSTANT AGRAV      \ gravity of this step
 34 CONSTANT AHERO      \ which box the hero has
 35 CONSTANT AMINE      \ this slot, while another one is filled
+F4 CONSTANT ALEAST     \ how far AMOVE goes in one piece to the left and up: MNEAR lists no blocks farther away. AMOST, ADROP: compiler/area-mobs.js
 F7 CONSTANT IT_FROGBOMB \ a thing for the items' code: goes off when OTIMERL, counted down each step, is 0
 
 CODE AKIND \ A, Y = offsets of a pixel from the origin, up to 32: A = kind of its cell. X stays
@@ -108,11 +114,15 @@ fast: lda MYL
   bmi speared
   lda #0
   sta OHP,x
+  lda #$FF             \ nobody gets this kill: game-beasts.fth
+  sta OFRAME,x
 speared: lda #51
   bne stops
 still: pha             \ in lava
   lda #0
   sta OHP,x
+  lda #$FF
+  sta OFRAME,x
   pla
 stops: sta OVYL,x
   lda #0
@@ -151,7 +161,9 @@ CODE ABESIDE \ MB from the rows that stop it sideways
   sta MB
   rts
 END-CODE
-CODE AMOVE
+CODE AMOVE \ a long way in pieces, see MMOVE
+  lda #0
+  sta MREST
   ldy OVXL,x
   bne partx
   lda OVXH,x
@@ -165,11 +177,13 @@ partx: lda OVXH,x
   beq none
 gox: ldy MNB
   bne clipx
-gox2: sta MD
+gox2: cmp #0
+  bmi left
+  cmp #AMOST+1
+  bcs cutx
+  sta MD
   jsr ABESIDE
   ldy MFX
-  lda MD
-  bmi left
   lda MB
   and MRM,y
   bne xdone
@@ -196,10 +210,18 @@ r1: and #15
   bcc xdone
   jsr MLOOKR
   jmp xdone
-left: eor #$FF
+cutx: jsr cut
+  jmp gox2
+morex: jsr more
+  jmp gox
+left: cmp #ALEAST
+  bcc cutx
+  eor #$FF
   clc
   adc #1
   sta MD
+  jsr ABESIDE
+  ldy MFX
   lda MB
   and MLM,y
   bne xdone
@@ -225,7 +247,9 @@ l1: and #15
   cpy MFX
   bcs xdone
   jsr MLOOKL
-xdone: ldy MFX
+xdone: lda MREST
+  bne morex
+  ldy MFX
   lda MW0
   and MCM,y
   sta MV0
@@ -238,13 +262,15 @@ xdone: ldy MFX
 near: jmp ydone
 under: ora OVYL,x
   beq near
-  ldy MFY              \ on the floor already: nothing to work out
+under2: ldy MFY        \ on the floor already: nothing to work out
   lda MV0
   and MRD0,y
   bne near
   lda MV1
   and MRD1,y
   bne near
+  lda MREST
+  bne morey
   lda OVYH,x
   ldy OVYL,x
   beq god
@@ -254,7 +280,9 @@ god: ldy MNB
   beq god2
   jsr MCLIPY
   beq near
-god2: sta MD
+god2: cmp #ADROP+1
+  bcs cutd
+  sta MD
   ldy MFY
   lda MDD,y
   cmp MD
@@ -276,9 +304,18 @@ d1: and #15
   ora MBOX
   sta MFY
   cpy MFY
-  bcc ydone
+  bcc moved
   jsr MLOOKD
   jmp crossy
+cutd: sbc #ADROP       \ carry is set
+  sta MREST
+  lda #ADROP
+  bne god2
+cutu: jsr cut
+  jmp gou2
+morey: jsr more
+  bmi gou
+  jmp god
 up: ldy MFY
   lda MV0
   and MRU0,y
@@ -286,6 +323,8 @@ up: ldy MFY
   lda MV1
   and MRU1,y
   bne ydone
+  lda MREST
+  bne morey
   lda OVYH,x
   ldy OVYL,x
   beq gou
@@ -295,7 +334,9 @@ gou: ldy MNB
   beq gou2
   jsr MCLIPY
   beq ydone
-gou2: eor #$FF
+gou2: cmp #ALEAST
+  bcc cutu
+  eor #$FF
   clc
   adc #1
   sta MD
@@ -320,7 +361,7 @@ u1: and #15
   ora MBOX
   sta MFY
   cpy MFY
-  bcs ydone
+  bcs moved
   jsr MLOOKU
 crossy: ldy MFX
   lda MW0
@@ -329,6 +370,11 @@ crossy: ldy MFX
   lda MW1
   and MCM,y
   sta MV1
+moved: lda MREST
+  beq ydone
+  lda OVYH,x
+  bmi up
+  jmp under2
 ydone: ldy MFY
   lda MW0
   and MRB0,y
@@ -362,6 +408,23 @@ ydone: ldy MFY
   bne lean
   rts
 lean: jmp MLEAN
+cut: cmp #$80          \ A = pixels to go, signed -> a piece of it, MREST = what is left
+  bcs neg
+  sbc #AMOST-1         \ carry is clear
+  ldy #AMOST
+  bne set
+neg: sbc #ALEAST
+  ldy #ALEAST
+set: sta MREST
+  tya
+  rts
+more: lda MUNAL        \ the next piece: which blocks are near there
+  beq m
+  jsr MNEAR
+m: ldy #0
+  lda MREST            \ its flags stay
+  sty MREST
+  rts
 END-CODE
 
 CODE ACRUSHED \ MCRUSHED, after AMOVE: carry set, something solid at (x+8, y+8). That point lies in every box of this file
@@ -648,6 +711,18 @@ found: lda #0
   sta OYH,x
   sec
   rts
+END-CODE
+CODE ABLAST \ an explosion 8 right of and below MXL, MYL: the items' code takes it in and begins it in its next step
+  lda #$E9
+  jsr ATHING
+  bcc no
+  lda #1
+  sta OEXTRA,x         \ it shakes from now on
+  lda #5
+  cmp $7F23            \ SHAKE_COUNT
+  bcc no
+  sta $7F23
+no: rts
 END-CODE
 CODE AROLL4 \ A = 0 .. 3
   jsr MROLL

@@ -231,12 +231,22 @@ save: sta PTR
   sty PTR+1
   rts
 END-CODE
+CODE BEASTS_INIT \ levels 5-15: compiler/area-beasts.js
+  lda AREA_NUMBER
+  beq no
+  cmp #4
+  bcs no
+  lda #$C3
+  ldy #$F3
+  jmp IG_FAR
+no: rts
+END-CODE
 : VIEW \ a finished level comes on the screen, with the hero in front of the entrance
   START_BANK MOBS_HOME C! \ words that map other banks come back to this one
   CURTAIN USE-LEVEL
   SIZES 3 AREA-WORK 1 AREA-WORK  PICK-PALETTE ['] SETUP WITH-LEVEL 2 AREA-WORK NMI-ON  SIZES 3 AREA-WORK
   H_GEAR_LO @ START-CELL HERO-INIT  H_GEAR_LO !  LIFE C@ H_HP !  BLOCKS-START ALTAR-START
-  POOL-INIT MOBS-INIT HERO-GEAR-SYNC
+  POOL-INIT MOBS-INIT BEASTS_INIT HERO-GEAR-SYNC
   BLOCKS-REBUILD KNOWN-ONLY TRAPS-INIT \ THROTTLE_ENABLED stays 0: with 1, those far away would skip steps after a late one
   0 IN C! CAMERA  TARGETX @ CAMX !  TARGETY @ CAMY !
   ['] WAKE-OBJECTS WITH-LEVEL IG-INIT BL_ON C@ ROCKWAS C!  AREA IG_AREA C!  HFLAGS C@ 1 AND KALI_DARK C!  SHOP-IN BAG-IN SETTLE CARRY-IN

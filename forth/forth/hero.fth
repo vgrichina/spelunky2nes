@@ -896,6 +896,20 @@ block:
   jmp candidate
 cached: lda H_NEAR,y
 candidate: sta H_BID
+  \ L+ lsr a
+  \ L+ lsr a
+  \ L+ tay
+  \ L+ lda BFALL,y
+  \ L+ and #64
+  \ L+ ldy #16
+  \ L+ cmp #0
+  \ L+ beq tall
+  \ L+ lda HL_OPEN
+  \ L+ beq tall
+  \ L+ ldy #9
+\ L+ tall: sty H_BH
+  \ L+ sty SIZE2+2
+  \ L+ lda H_BID
   cmp H_IGNORE
   beq nextblock
   tax
@@ -998,6 +1012,12 @@ ypos:
 append:
   \ L+ cpy LOOSE
   \ L+ bcc loose
+  \ L+ lda HL_OPEN
+  \ L+ beq body
+  \ L+ lda BFALL,y
+  \ L+ and #64
+  \ L+ bne every        \ a platform that falls: only H_QUERY knows how high it is
+\ L+ body:
   \ L+ jsr HL_BODY
   \ L+ bcs next
 \ L+ loose:
@@ -1005,6 +1025,7 @@ append:
   ldx H_NEARCOUNT
   cpx #12
   bcc room
+\ L+ every:
   lda #255
   sta H_NEARCOUNT
   bne done
@@ -4901,6 +4922,10 @@ fall: jmp H_FALL_DAMAGE_NATIVE \ L-
 \ L+ fall: jmp HL_FLUIDS
 END-CODE
 CODE HERO-STEP ( pad -- )
+  \ L+ lda HL_OPEN
+  \ L+ beq firm
+  \ L+ jsr HL_SINK
+\ L+ firm:
   jsr H_PRESTEP
   lda H_DEAD
   ora H_STUN
@@ -4928,7 +4953,8 @@ store:
   \ L+ jsr HL_BURN
   \ L+ lda HL_OPEN
   \ L+ beq warm
-  \ L+ jsr HL_MELT
+  \ L+ jsr HL_LEAN
+  \ L+ jsr HL_LAST
 \ L+ warm:
   lda H_INPUT
   sta H_PAD

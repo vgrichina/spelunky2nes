@@ -406,12 +406,58 @@ CODE ACHECK \ CC, CR: does it stay? If not, it and later those around it
   jmp APUSH
 stays: rts
 END-CODE
+CODE AFALLEN \ the ice caves have no floor below the last row: who is there is gone, and it is nobody's kill
+  txa
+  pha
+  lda ROWS
+  jsr TIMES16
+  sta PX
+  sty PX+1
+  ldy #0
+  sty COUNT
+loop: cpy MCOUNT
+  bcs end
+  ldx MORDER,y
+  iny
+  sty TI
+  lda OYH,x
+  bmi keep
+  lda OYL,x
+  cmp PX
+  lda OYH,x
+  sbc PX+1
+  bcc keep
+  lda #0
+  sta OTYPE,x
+  sta OFL,x
+  cpx MHOLDS
+  bne next
+  lda #$FF
+  sta MHOLDS
+  sta MHOLDS+1
+  bne next
+keep: txa
+  ldy COUNT
+  sta MORDER,y
+  inc COUNT
+next: ldy TI
+  jmp loop
+end: lda COUNT
+  sta MCOUNT
+  pla
+  tax
+  rts
+END-CODE
 CODE AREA_AFTER \ after all creatures: what has lost its hold
   lda ROWS
   cmp #43              \ level 16: see AREA_CELLS
   bcc low
   rts
-low: txa
+low: lda AREA_NUMBER
+  cmp #2
+  bne inside
+  jsr AFALLEN
+inside: txa
   pha
   lda QCOUNT           \ as IG_LOOK: so many that the ring may have gone round
   cmp #26
@@ -761,6 +807,11 @@ small: lda OSTATUS,x   \ its step is not left out now
   sta OSTATUS,x
   lda #2
   jmp ALESS
+END-CODE
+CODE AREA_SPEARED \ the game's way to one of ours while a spear is out: this, then bank 40
+  jsr AREA_STRUCK
+  lda #$A8
+  rts
 END-CODE
 CODE AINLINE \ X = 0 enemy, 1 thing, 2 block; PX, PY = its distance from the trap + 72, 0 to 144: is it the nearest of its kind so far, and in line?
   sec
@@ -1336,6 +1387,163 @@ next: inx
   bne row
 all: rts
 END-CODE
+CODE AROUNDED \ A = 256ths, Y, PX+1 = place: Y, A = the next whole one, at a half the even one
+  cmp #128
+  bne m
+  tya
+  lsr a
+m: tya
+  adc #0
+  tay
+  lda PX+1
+  adc #0
+  rts
+END-CODE
+CODE ASTRIKES \ the first ray that touches him: 3 lives, and he is thrown. Then the first wave: 1 life
+  lda #AT_LASER
+  jsr first
+  lda H_STUN
+  ora H_DEAD
+  bne done
+  lda #AT_PSYCHICWAVE
+  jmp first
+done: rts
+first: sta TX
+  ldy #0
+loop: cpy MCOUNT
+  bcs done
+  ldx MORDER,y
+  iny
+  lda OTYPE,x
+  cmp TX
+  bne loop
+  sty TI
+  ldy #4               \ half its size
+  cmp #AT_LASER
+  beq size
+  lda MTIME,x
+  lsr a
+  lsr a
+  tay
+  lda sizes,y
+  tay
+size: sty TX+1
+  lda OXH,x
+  sta PX+1
+  ldy OXL,x            \ a ray has no 256ths of x
+  lda TX
+  cmp #AT_LASER
+  beq x0
+  lda $66E8,x          \ AYA and AYB of area-ufo.fth
+  jsr AROUNDED
+  sta PX+1
+x0: tya
+  sec
+  sbc H_X
+  tay
+  lda PX+1
+  sbc H_X+1
+  jsr close
+  bcs next
+  lda OYH,x
+  sta PX+1
+  ldy OYL,x
+  lda $67BC,x
+  jsr AROUNDED
+  sta PX+1
+  tya
+  sec
+  sbc H_Y
+  tay
+  lda PX+1
+  sbc H_Y+1
+  jsr close
+  bcc struck
+next: ldy TI
+  bne loop
+close: sta PY          \ A, Y = its place - his, high, low byte: carry clear if they touch. He is 17: from -7 - half to 8 + half
+  tya
+  clc
+  adc TX+1
+  tay
+  lda PY
+  adc #0
+  sta PY
+  tya
+  clc
+  adc #7
+  tay
+  lda PY
+  adc #0
+  bne far
+  lda TX+1
+  asl a
+  adc #15              \ carry is clear
+  sta PY
+  cpy PY
+  beq in
+  rts
+in: clc
+  rts
+far: sec
+  rts
+struck: ldy #3
+  lda #20
+  sta H_STIMER
+  lda TX
+  cmp #AT_LASER
+  beq s1
+  ldy #1
+  lda #40
+  sta H_STIMER
+s1: sty PY
+  ldy H_DEAD           \ a dead man loses nothing more, but he too is thrown
+  lda H_HP+1
+  bmi thrown
+  ora H_HP
+  beq thrown
+  sec
+  lda H_HP
+  sbc PY
+  sta H_HP
+  lda H_HP+1
+  sbc #0
+  sta H_HP+1
+  ldy #0
+  lda H_HP+1
+  bmi dead
+  ora H_HP
+  bne lives
+dead: iny
+lives: sty H_DEAD
+thrown: ldy #2         \ away from it
+  lda OXL,x
+  cmp H_X
+  lda OXH,x
+  sbc H_X+1
+  bcc right
+  ldy #$FE
+right: sty H_VX+1
+  lda #$FC
+  sta H_VY+1
+  lda #0
+  sta H_VX
+  sta H_VY
+  sta H_STIMER+1
+  lda #1
+  sta H_STUN
+  lda TX               \ the wave stays
+  cmp #AT_LASER
+  bne stays
+  lda #$FF
+  sta OTYPE,x
+  lda #0
+  sta OFL,x
+  lda #1
+  sta MGONE
+stays: rts
+sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
+END-CODE
 CODE AREA_BEFORE \ before all creatures
   txa
   pha
@@ -1347,7 +1555,11 @@ CODE AREA_BEFORE \ before all creatures
   lda ASPEARS
   beq idol
   jsr AONHIM
-idol: lda AIDOL
+idol: lda AREA_NUMBER
+  cmp #2
+  bne norays
+  jsr ASTRIKES
+norays: lda AIDOL
   beq falls
   jsr AFALLS
 falls: jsr AFALL

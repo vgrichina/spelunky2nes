@@ -998,6 +998,8 @@ function createWorld(level=1,seed=1,options={}){
         goneOut();
         if(area)C.before?.(world);chosenBlast=selectBlast();for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);
         collectItems();
+        if(map.collisionRows>rows)for(const o of objects)if(!o.dead&&o.y>=rows*16&&(o.type==='pushBlock'||C.has(o.type)&&!o.held&&!['damsel','ghost','sight','bullet'].includes(o.type)))
+            {remove(o);world.fallen=(world.fallen||0)+1;}                  // out of the room: gone and nobody's kill, oEnemy.gml and oPushBlock.gml 7_0; an oItem stays
         for(const o of objects)if(!o.dead&&!o.held&&(o.status===98||o.type==='damsel'&&o.status===2)&&Math.max(Math.abs(o.vx),Math.abs(o.vy))>F(2)){
             // Like thrown items, a flying body can only hit a creature the console has brought into play.
             const target=objects.find(p=>p!==o&&!p.dead&&p.category==='creature'&&p.status<98&&overlaps(bounds(o),bounds(p))&&!world.missed?.(p));

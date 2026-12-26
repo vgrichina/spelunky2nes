@@ -867,50 +867,17 @@ CODE MFIND_LADY \ A keeper's bullet only hits damsels among creatures. Keep crea
 loop: cpy MCOUNT
   bcs none
   ldx MORDER,y
+  lda OTYPE,x
+  cmp #MT_DAMSEL
+  beq lady
   iny
+  bne loop
+lady: jsr MFINDS         \ she, or the next one that is touched
+  bcc none
   lda OTYPE,x
   cmp #MT_DAMSEL
   bne loop
-  sec
-  lda MC0
-  sbc OXL,x
-  sta MT
-  lda MC1
-  sbc OXH,x
-  sta MI
-  clc
-  lda MT
-  adc FX+MT_DAMSEL
-  sta MT
-  lda MI
-  adc #0
-  bne loop
-  lda FW+MT_DAMSEL
-  clc
-  adc MP4
-  sbc MT
-  bcc loop
-  sec
-  lda MR0
-  sbc OYL,x
-  sta MT
-  lda MR1
-  sbc OYH,x
-  sta MI
-  clc
-  lda MT
-  adc FY+MT_DAMSEL
-  sta MT
-  lda MI
-  adc #0
-  bne loop
-  lda FH+MT_DAMSEL
-  clc
-  adc MP5
-  sbc MT
-  bcc loop
-  sec
-  rts
+  rts                  \ carry is set
 none: clc
   rts
 END-CODE

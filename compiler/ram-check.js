@@ -12,6 +12,7 @@ const SHARED = [   // on purpose: [why, 'NAME NAME', ...]
     'GRID_EPOCH RKEPOCH', 'OFFGRID_COUNT RKCOUNT', 'OFFGRID_BITS MCROOKED', 'BLINK MG_BLINK'],
   ['fields of a slot that creatures use in another way than things', 'OTIMERL MTIME', 'OTIMERH CWAIT', 'OANIM CPIC', 'OXF MSTAT', 'OYF CAT', 'OWIDTH MWIN0', 'OHEIGHT MWIN1'],
   ['parts of a longer one', 'MEXITX MEXITY', 'H_GEAR_LO H_GEAR_HI'],
+  ['four tables of 64 behind each other, one loop over them in area-king.fth', 'OVXL OVXH', 'OVXL OVYL', 'OVXL OVYH'],
   ['scratch of the engine and of collide.fth, never at the same time', 'BOX2 DYN_NEAR_BITS', 'ORIG DYN_MIN', 'ORIG EDGE', 'DYN_MIN EDGE', 'END_EDGE DYN_MAX', 'DYN_MAX CELL', 'DYN_MAX LASTCELL', 'DYN_NEAR_LIST MINVX'],
   ['IG-INIT sets both to 0 with one store', 'IG_PREV IG_DEBRIS_BUDGET', 'IG_REMOVED IG_DEBRIS_HEAD', 'IG_TREASURES IG_DEBRIS_TAIL', 'IG_DIRTY IG_AREA'],
   ['one between the levels, the other in play', 'TSLOT IG_BOUGHT', 'TFRAMES FLEWX'],

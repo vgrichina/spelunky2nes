@@ -62,7 +62,15 @@ l: lda CPIC,x
   lda OTYPE,x
   cmp #T_SIGHT
   beq n
-  ldy #12
+  cmp #85
+  bcc old
+  cmp #$E0
+  bcs old
+  lda #$C3             \ GB_WOKEN of game-beasts.fth
+  ldy #$ED
+  jsr IG_FAR
+  jmp n
+old: ldy #12
 k: cmp type-1,y
   beq put
   dey
@@ -91,8 +99,16 @@ CODE AFTER-CREATURES \ hurt, or jumped on one: he then flies up with speed 6
   bne say
   sta BLINK
   beq say
-whole:
-  dey
+whole: lda AREA_NUMBER \ creatures of levels 5-15 bite a dead one too: he loses nothing, but blinks
+  beq alive
+  lda H_HP
+  beq body
+  bpl alive
+body: lda H_INVINCIBLE
+  cmp #30
+  bne alive
+  sta BLINK
+alive: dey
   lda H_VY+1
   bpl no
   cmp #$FC
@@ -513,7 +529,20 @@ creature: lda OFL,x
   beq hangs
   jmp NEW_ONE
 awake: lda OTYPE,x
-  cmp #T_SNAKE
+  cmp #85
+  bcc old
+  cmp #$E0
+  bcs old
+  lda #$C3             \ GB_PICTURE of game-beasts.fth: carry set, turned round
+  ldy #$FC
+  jsr IG_FAR
+  lda #0
+  ror a
+  ldy SHOWN
+  cpy #$30
+  bcc put
+  rts
+old: cmp #T_SNAKE
   bne n1
   ldy #1
   lda OVXL,x
@@ -973,6 +1002,19 @@ find: dey
 not: ldx XSAVE
 no: rts
 END-CODE
+CODE GONE_HERE \ A = CPIC of a slot X without a creature: GONE, and for those of levels 5-15 GB_GONE of game-beasts.fth
+  pha
+  jsr GONE
+  pla
+  and #$7F
+  cmp #75
+  bcc no
+  sta GTMP
+  lda #$C3
+  ldy #$F0
+  jmp IG_FAR
+no: rts
+END-CODE
 CODE SHOW-CREATURES \ from the first slot or from the last, in turn: where there are too many on a line, they flicker
   stx XSAVE
   lda #0
@@ -995,7 +1037,7 @@ d: dex
   bmi end
 g: lda CPIC,x
   beq g4
-  jsr GONE
+  jsr GONE_HERE
   jmp d
 g4: txa                \ four empty slots at once
   and #3
@@ -1029,7 +1071,7 @@ end: ldx XSAVE
   rts
 h: lda CPIC,x
   beq h4
-  jsr GONE
+  jsr GONE_HERE
   jmp n
 h4: txa
   and #3

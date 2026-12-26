@@ -61,7 +61,7 @@ CODE MOBS-STEP
   beq first
   lda #$AD             \ spear traps, falling blocks
   jsr MOBS_BANK
-  jsr $DFFD
+  jsr $DFF4
   lda #$8F
   jsr MOBS_BANK
 first: jsr $DFFD

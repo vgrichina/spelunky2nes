@@ -8,9 +8,21 @@
 // flags in compiler/kinds.js say, dark levels are lit, and things that the game does not know are left out.
 const fs = require('fs'), path = require('path'), Module = require('module');
 if (process.env.AREAS !== 'all') throw Error('AREAS=all is missing');
-// the rules of the areas' creatures stay out of the reference
-const load = Module._load;
-Module._load = function (name, ...rest) { return name === './area-olmec' ? { install() {} } : load.call(this, name, ...rest); };
+// of the rules of the areas' creatures the reference has those of the kinds that the ROM has: KINDS of compiler/area-beasts.js. Spears, falling blocks and what
+// a cell leaves behind are not joined yet
+const load = Module._load, SRC = path.join(__dirname, '../../build/levels/game/src/reference');
+Module._load = function (name, ...rest) {
+  if (/reference.area-(jungle|ice)\.js$/.test(rest[0]?.filename) && fs.existsSync(path.join(SRC, name + '.js'))) return load.call(this, path.join(SRC, name + '.js'), ...rest);   // the same hero and creatures as the world has
+  if (name !== './area-olmec') return load.call(this, name, ...rest);
+  const ice = load.call(this, path.join(__dirname, '../../reference/area-ice.js'), ...rest);
+  return { install(c) {
+    if (c.ice) return; const { after } = c; ice.install(c); for (const n of ['before', 'after', 'behind', 'idol', 'solids']) delete c[n]; if (after) c.after = after;   // that of this test, see below
+    // just before the first creature's turn the console does what the rays have broken, the ice that a yell has loosened, and rays and waves that hit him
+    const { step } = c; c.step = (o, w) => { iceTurn?.(w); if (!o.dead) step(o, w); };
+  } };
+};
+const B = require('../../compiler/area-beasts'), beastLists = B.lists(), extra = require('../../forth/tools/between-pack').extra;
+Object.assign(global, { iceTurn: null, BEAST_TYPES: B.THING, BEAST_LISTS: beastLists, BEASTS_AT: Object.fromEntries(B.NAMES.map(n => [n, B.FIRST + beastLists.findIndex(l => l.type === n)])), BEAST_KILLS: Object.values(B.KINDS).flat().filter(b => b.killed && b.type !== 'alienEject').map(b => [b.type, extra.indexOf(b.killed)]) });
 let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^#!.*\n/, '\n');
 const put = (from, to, times = 1) => { const n = source.split(from).length - 1; if (n !== times) throw Error(`game.js has ${n} times: ${from}`); source = source.split(from).join(to); };
 put(', ROWS = 34, STEPS', ', STEPS');
@@ -19,6 +31,18 @@ put("const table = art('looks.bin'), pal = art('pal.bin');\nconst chr = art('chr
 put("const window = f => art('window/' + f), spriteTiles =", "const window = f => areaNow ? own('window/' + f) : art('window/' + f); let spriteTiles =");
 put('const pages = PAGES', 'let pages = PAGES');
 put('const ALTAR = [', 'let ALTAR = [');
+// the creatures
+put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", ", lists = [...creaturePictures(JSON.parse(art('creature-states.json')), sprites), ...BEAST_LISTS]; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
+put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + o.pic : people[o.type] ?');
+put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4;');
+put("    play.kills().forEach(", "    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    play.kills().forEach(");
+put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave'])");
+put("objectsBefore = play.w.objects.length; play.step(pad);", "objectsBefore = play.w.objects.length; if (areaNow === 2) for (const o of play.mobs()) o.slot ??= play.slot(o); play.step(pad);");   // `loaded` of area-ice.js: which creatures the console has in play
+put('a = o.anim ??= {', 'a = o.film ??= {');                                 // in area-ice.js `anim` is the creature's own
+// two of them keep the count of their pictures where the others count their steps; what a creature leaves behind is new to the items' code in the next step
+put("vy: wide('OVY', i), status: field('OXF', i), counter: field('OTIMERL', i),", "vy: wide('OVY', i), status: field('OXF', i), counter: ['alienEject', 'psychicWave'].includes(ALIVE[field('OTYPE', i)]) ? 0 : field('OTIMERL', i),");
+put(": must[i][k] & 255 : k === 'hp'", ": must[i].type === 'yeti' ? Math.max(0, must[i].counter) & 255 : must[i][k] & 255 : k === 'hp'");
+put("['skull', 'shotgun', 'goldNugget',", "['skull', 'shotgun', 'spikeShoes', 'ropePile', 'bomb', 'explosion', 'goldNugget',");
 // WALK=1: from level 5 through the exit of each level to the next, a short stay in each, with always hearts enough; 12 levels go from 5 to 15 and to a new cave
 put('STEPS = 420', 'STEPS = process.env.WALK ? 50 : 420');
 put('const leave = done', 'const leave = !!process.env.WALK || done');
@@ -32,7 +56,7 @@ function useArea(level) {
   const file = f => a ? own(f) : art(f), windows = fs.readdirSync(a ? path.join(root, 'build/art', NAMES[a], 'window') : path.join(dir, 'art/window')).filter(f => /^schr(-\\d+)?\\.bin$/.test(f)).sort((x, y) => (+/\\d+/.exec(x) || 0) - (+/\\d+/.exec(y) || 0));
   names = JSON.parse(file('looks.json')); rest = restLooks(names); table = file('looks.bin'); pal = file('pal.bin'); chr = file('chr.bin');
   spriteTiles = Buffer.concat(windows.map(window));
-  pages = [...PAGES.map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
+  pages = [...PAGES.concat(a === 1 || a === 2 ? ['-4', '-5'] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];
   behind = process.env.E30_CONTROL ? Buffer.alloc(256) : art('behind-' + a + '.bin'); backdrop = cavePattern(names);
 }
@@ -44,34 +68,131 @@ put('edge = [names.bgCaveTop_0_0, names.bgCaveTop_1_0];', 'edge = edgeLooks();')
 put('look[i] === names.sBrickGold || look[i] === names.sBrickGoldBig', 'goldLooks().includes(look[i])');
 put("function follow(s, seed, level, g, progress) {\n", "function follow(s, seed, level, g, progress) {\n  ROWS = g.rows ?? 34; useArea(level); result.each[level] = (result.each[level] ?? 0) + 1;\n");
 put('assert.equal(compareLevel(g, m), undefined, what);', "assert.equal((level > 4 ? require('./gen-areas').compare : compareLevel)(g, m), undefined, what);");
-// The hero falls through the off-screen collision rows. Only the hero checks the height and wear of thin floors.
+// levels 9-12: thin ice melts under him, platforms fall, and he falls out below the last row. Things in the ROM still have a floor there, and know
+// neither that a platform is 9 pixels high, before and while it falls, nor how thin the ice is: only his own reference knows, and what crushes him
 let heroMap = null, heroLow; const heroRules = require('../../build/levels/game/src/reference/hero'), heroStep = heroRules.step;
-heroRules.step = (h, m, ...rest) => { if (m === heroMap) { m.open = true; m.low = heroLow; } try { return heroStep(h, m, ...rest); } finally { m.open = false; if (m === heroMap) m.low = undefined; } };
-globalThis.heroOn = (m, low) => { heroMap = m; heroLow = low; };
+let platforms = null; const lying = (m, k = 'falls') => m.blocks.filter(b => b[k] && !b.dead), exact = (m, on) => { m.open = on; m.low = on ? heroLow : undefined; for (const b of lying(m)) { b.h = on ? 9 : 16; b.movable = !on; } };   // movable: nobody pushes it, but a bomb and the mattock break it
+heroRules.step = (h, m, ...rest) => {
+  if (m !== heroMap) { try { return heroStep(h, m, ...rest); } finally { m.open = false; } }
+  exact(m, true); try { platforms.before(); return heroStep(h, m, ...rest); } finally { platforms.after(); exact(m, false); }
+};
+require('../../build/levels/game/src/reference/creatures').after = w => { if (w.map === heroMap) { exact(w.map, true); platforms.last(w); } };
+globalThis.heroOn = (m, low, p) => { heroMap = m; heroLow = low; platforms = p; }; globalThis.heroOff = m => exact(m, false); globalThis.fallingNow = w => lying(w.map); globalThis.freed = []; globalThis.pushedIce = false; globalThis.looseIce = w => lying(w.map, 'ice');
+globalThis.inOrder = w => [...looseIce(w), ...fallingNow(w)];
 // put somewhere else he has to look at the map again, as after a teleporter (HERO-DIRTY); and he is put into lakes too
 put("s.set('H_X', x); s.set('H_Y', y);\n  };", "s.set('H_X', x); s.set('H_Y', y); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0);\n  };");
-put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();', `  const WET = KIND.water;
+put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();', `// GUN=1: the rock or skull in his hand turns into a pistol, which has the same box; then he is put in line with a creature and shoots
+  if (process.env.GUN && !s.inside) {
+    const o = w.held, rocks = play.items().filter(o => ['rock', 'skull'].includes(o.type) && !o.buried && !o.held);
+    if (o && ['rock', 'skull'].includes(o.type)) { const n = play.slot(o); o.type = 'pistol'; s.poke('OTYPE', THING.pistol, n); }
+    if (o?.type === 'pistol') { const all = play.mobs().filter(m => THING[m.type] >= 85 && THING[m.type] < 0xE0 && !m.dead);
+      for (let i = 0; i < 60 && all.length; i++) { const m = all[rnd(all.length)], d = rnd(2) ? 1 : -1, x = m.x + 8 - d * (24 + rnd(60)), y = m.y + 8;
+        if (free(x, y) && free(x + 12 * d, y)) return { kind: 'scene', name: 'shot', x, y, pad: d > 0 ? 1 : 2, dash: [[d > 0 ? 1 : 2, 2], [B, 2], [0, 44], [B, 2], [0, 44]] }; } }
+    else if (!o && rocks.length) { const p = near(rocks[rnd(rocks.length)]); if (p) return { kind: 'scene', name: 'arming', ...p, pad: B | DOWN, dash: [[0, 6]] }; }
+  }
+  // over the abyss, see over()
+  if (w.map.collisionRows > w.rows && (process.env.FALL || rnd(3))) for (let i = 0; i < 400; i++) { const c = 1 + rnd(COLS - 2), r = 28 + rnd(9), at = (c, r) => w.map.flags(c, r) & flags.solid; if (!at(c, r) && !at(c, r - 1) && at(c, r + 1)) return { kind: 'scene', name: 'low', x: c * 16 + 8, y: r * 16 + 8, pad: 0, dash: [[0, 40]] }; }
+  const WET = KIND.water;
   if (w.kind.includes(WET) && rnd(2)) for (let i = 0; i < 400; i++) { const x = 24 + rnd(COLS * 16 - 48), y = (1 + rnd(ROWS - 3)) * 16 + 8; if (w.kind[(y >> 4) * COLS + (x >> 4)] === WET && free(x, y)) return { kind: 'scene', name: 'lake', x, y, pad: rnd(3), dash: [] }; }
   const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();`);
 put('  const look = shownLook(g), blocks', `  const look = shownLook(g);
   if (level > 8 && level < 13) {
-    const I = require('../../reference/area-ice'), { KIND: K } = require('../../compiler/kinds'), thin = [], step = w.step; const low = new Uint8Array(w.kind.length); heroOn(w.map, low);
+    const I = require('../../reference/area-ice'), { KIND: K } = require('../../compiler/kinds'), thin = [], step = w.step; const low = new Uint8Array(w.kind.length), stood = { hero: w.hero, cols: w.cols, kind: w.kind, thin: [], falls: [], setKind(c, r) { loose.push(r * w.cols + c); }, spawn: () => ({}), map: { blocks: [] } }; let loose = [];
+    // a blast breaks what lies loose, oExplosion 4_126; world.js knows only push blocks. Asking for the hero, hit.has(0), is the end of its turn
+    const blow = (o, f) => { const [dx, dy, bw, bh] = [[-13, -12, 25, 24], [-19, -19, 38, 38], [-24, -22, 48, 44]][f / 3], x = o.x + dx, y = o.y + dy; for (const b of inOrder(w)) if (b.x < x + bw && x < b.x + 16 && b.y < y + bh && y < b.y + 16) b.dead = true; };
+    const blasts = late => { for (const o of w.objects) if (o.type === 'explosion' && !o.watched) { o.watched = true; if (late && o.frame === 1) blow(o, 0); o.hit.has = function (id) { if (id === 0) blow(o, o.frame); return Set.prototype.has.call(this, id); }; } };
+    // the console's queue of changed cells takes 8 in a step; iceRoom says how many were left when the loosened ice had its turn
+    w.queueFull = () => iceRoom-- <= 0;
+    let turned = -1; iceTurn = v => {
+      if (v !== w || turned === w.time) return;
+      turned = w.melted = w.time;                                                     // the king's own step melts nothing: last() does
+      for (const b of w.rayBreaks || []) if (b.c !== undefined) w.breakCell(b.c, b.r); else if (b.movable) { if (b.type) w.remove(b); else b.dead = true; } w.rayBreaks = [];
+      w.loosened = (w.loosened || []).filter(({ c, r }) => {
+        if (w.kind[r * w.cols + c] !== K.ice || w.map.blocks.length >= 32 || w.objects.some(o => o.type === 'boulder' && !o.dead)) return false;
+        if (w.queueFull()) return true;
+        w.setKind(c, r, K.empty); w.map.blocks.push({ x: c * 16, y: r * 16, was: c * 16, w: 16, h: 16, vy: 0, movable: true, ice: true }); result.yelledFree = (result.yelledFree ?? 0) + 1; return false;
+      });
+      I.strikes(w);
+    };
+    heroOn(w.map, low, {
+      before() { blasts(); for (const o of fallingNow(w)) { I.sink(o, w); result.fallen++; } for (const o of looseIce(w)) { I.iceBlock(o, w); o.was = o.x; } },
+      after() { I.wear(stood); },
+      last() {
+        iceTurn(w); w.melted = -1; blasts(true);
+        pushedIce = looseIce(w).some(o => o.x !== o.was);
+        for (const i of freed.splice(0)) { w.setKind(i % w.cols, i / w.cols | 0, K.empty); w.map.blocks.push({ x: i % w.cols * 16, y: (i / w.cols | 0) * 16, w: 16, h: 16, vy: 0, movable: true, ice: true }); result.freed++; }
+        if (w.yell) { w.yell = false; for (const t of w.thin) { const x = t.i % w.cols * 16, y = (t.i / w.cols | 0) * 16; if (x + 16 > w.viewX - 96 && x < w.viewX + 416 && y + 9 > w.viewY - 96 && y < w.viewY + 336) t.left -= 2; } }
+        I.melt(w);
+        for (const i of loose) if (w.kind[i] === K.darkFall) { w.setKind(i % w.cols, i / w.cols | 0, K.empty); low[i] = 0; w.map.blocks.push({ x: i % w.cols * 16, y: (i / w.cols | 0) * 16, w: 16, h: 9, vy: 0, falls: true }); result.loosened++; }
+        loose = []; for (const o of fallingNow(w)) { I.broken(o, w); if (o.dead) { o.landed = true; result.landed++; } }
+      },
+    });
+    let r32 = seed ^ 0x5EED; const own = n => (r32 = (Math.imul(r32, 1664525) + 1013904223) >>> 0, (r32 >>> 8) % n); freed.length = 0;
+    // what the yeti king's yell does: at the end of a step of the console HL_ICEBLOCK of hero-later.fth lets a block of ice near the hero loose
+    freeIce = ram => {
+      if (process.env.LOOSE === '0' || w.paused || w.exited || own(12) || looseIce(w).length > 7) return;
+      const near = []; for (let i = 0; i < w.kind.length; i++) if (ram[i] === K.ice && w.kind[i] === K.ice && Math.abs(i % w.cols * 16 + 8 - w.hero.x) < 80 && Math.abs((i / w.cols | 0) * 16 + 8 - w.hero.y) < 64) near.push(i);
+      if (near.length) { freed.push(near[own(near.length)]); return freed[0]; }
+    };
     w.kind.forEach((k, i) => { if (k === K.thinIce || k === K.darkFall) low[i] = 9; if (k === K.thinIce) thin.push({ i, left: 60 }); }); w.thin = thin;
     w.step = (...a) => {
-      const left = w.thin.map(t => t.left); I.wear({ hero: w.hero, map: w.map, cols: w.cols, kind: {}, thin: w.thin, falls: [] }); const r = step.apply(w, a); if (w.paused) { w.thin.forEach((t, j) => { t.left = left[j]; }); return r; }
+      const left = w.thin.map(t => t.left); I.wear({ hero: w.hero, map: w.map, cols: w.cols, kind: {}, thin: w.thin, falls: [] }); const had = inOrder(w), r = step.apply(w, a); if (w.paused) { w.thin.forEach((t, j) => { t.left = left[j]; }); return r; }
       w.melted = -1; for (const t of w.thin) if (w.kind[t.i] === K.thinIce && t.left > 0 && t.left < 60) look[t.i] = names.sThinIce1 + 5 - Math.floor((t.left - 1) / 10);
-      w.map.low = low; I.melt(w); w.map.low = undefined; return r;
+      heroOff(w.map); for (const o of had) if (o.dead && !o.landed && o.y < 576) result[o.ice ? 'iceBlown' : 'platformsBlown']++; return r;
     };
   }
   const blocks`);
+put("      for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);\n", "      for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);\n      if (areaNow === 2) { for (const o of looseIce(w)) yield one('sBlock', 0, o.x, o.y); for (const o of fallingNow(w)) yield one('sGiantTikiHead', 0, o.x, o.y); }\n");   // these pictures are sIceBlock and sDarkFall there
+put("parts = play.blocks.length + (rock ? 4 : 0);", "parts = play.blocks.length + (rock ? 4 : 0) + (areaNow === 2 ? inOrder(play.w).length : 0); if (areaNow === 2 && !play.w.paused && !play.w.exited) { if (!!s.byte('PUSHED') !== pushedIce) bad('PUSHED', s.byte('PUSHED'), pushedIce); result.icePushed += pushedIce; if (s.byte('LOOSE') !== parts - fallingNow(play.w).length) bad('LOOSE', s.byte('LOOSE'), parts - fallingNow(play.w).length); };");
+put("    play.blocks.forEach(({ b }, i) => {", "    [...play.blocks, ...areaNow === 2 ? inOrder(play.w).map(b => ({ b })) : []].forEach(({ b }, i) => {");
 put("    'MAKE-LEVEL'() {", "    'NEW-MAP'() {");
+put("    REMEMBER() { s.inside = true; s.before?.(); },", "    REMEMBER() { s.inside = true; s.before?.(); },\n    'ICE-LOOSE'() { iceRoom = 8 - nes.ram[sym.QCOUNT]; },\n    ICE_LAST() { const i = areaNow === 2 && !s.byte('PAUSED') && nes.ram[sym.QCOUNT] < 8 && s.step ? freeIce(nes.prgRam) : undefined; nes.prgRam[FREE - 0x6000] = +(i !== undefined); if (i === undefined) return; s.poke('H_C', i % COLS); s.poke('H_R', i / COLS | 0); },");
+// ICE_LAST goes by way of a piece of code of the test, which first opens the door to HL_ICEBLOCK if the hook above asks for it
+put("  let r = 5;\n", `  if (!LOAD) {
+    const to = 0xC000 - 40, last = at(sym.ICE_LAST, 21), old = [...rom.subarray(last, last + 15)], far = [sym.IG_FAR & 255, sym.IG_FAR >> 8], ask = [0xAD, FREE & 255, FREE >> 8, 0xF0, 7, 0xA9, 253, 0xA0, 252, 0x20, ...far, ...old];
+    assert(old[0] === 0xAD && old[14] === 0x60 && rom.subarray(at(to), at(to) + 40).every(v => !v), 'ICE_LAST or the room for the test'); rom.set(ask, at(to)); rom.set([0x4C, to & 255, to >> 8], last);
+  }
+  let r = 5;
+`);
+put("function machine() {\n", "const FREE = 0x7E48; let freeIce = () => undefined, iceRoom = 8;\nfunction machine() {\n");
+// bombs go off beside a falling platform; he is put on platforms, now and then with a bomb in his hand
+put("  play.place = () => { // before a step of the ROM\n", `  play.place = () => { // before a step of the ROM
+    if (areaNow === 2 && !play.w.paused && !play.w.exited) {
+      const p = fallingNow(play.w)[0], o = p && play.items().find(o => o.type === 'bomb' && o.fuse > 3 && !o.held && !o.sticky && Math.abs(o.x - p.x) < 100 && Math.abs(o.y - p.y) < 90), x = p?.x + (p?.x & 16 ? 24 : -8), y = p?.y + 8;
+      if (o && !play.w.map.hit(x - 5, y - 5, 10, 10)) { const i = play.slot(o); Object.assign(o, { x, y, vx: 0, vy: 0, fuse: 2 }); [['OX', x], ['OY', y], ['OVX', 0], ['OVY', 0], ['OTIMER', 2]].forEach(([f, v]) => { s.poke(f + 'L', v & 255, i); s.poke(f + 'H', v >> 8, i); }); }
+    }
+`);
+put("    if (paste && !look && i % 80 === 20", `    if (areaNow === 2 && i % 80 === 30 && !look && !web && !put && !dash.length && !play.w.paused) {
+      const { w } = play, spots = []; w.kind.forEach((k, n) => { if (k === KIND.darkFall && !w.map.hit((n % COLS) * 16 + 3, (n / COLS | 0) * 16 - 16, 10, 16)) spots.push(n); });
+      if (spots.length) { const n = spots[rnd(spots.length)]; put = { kind: 'platform', x: n % COLS * 16 + 4 + rnd(9), y: (n / COLS | 0) * 16 - 8, pad: 0 }; arm = rnd(2) === 0; nes.pad = 0; hold = 0; dash = [[0, 2 + rnd(10)], [arm ? 0x44 : rnd(3), 3], [0, 44]]; }
+    }
+    if (paste && !look && i % 80 === 20`);
 put("function waitScreen(s, name) {\n", "function waitScreen(s, name) {\n  useArea(1);\n");
 put("  if (!from) { starts(); Object", "  if (!from) { Object");
 put('  buttonTests(s, ask);\n', '');
-// Count levels stopped before the creature lifecycle diverges near the lower edge.
-put('    if (polite && !put) { look = 0;', '    if (play.w.level > 8 && play.w.level < 13 && !h.dead && play.mobs().some(o => o.y > play.w.rows * 16 - 32)) { result.sunk++; play.end(); play.end = () => {}; return; }\n    if (polite && !put) { look = 0;');
+// Creatures and push blocks fall out of the ice caves: now and then one is put over the abyss, with FALL=1 all the time: LEVEL=9 FALL=1 SMOKE=9 ... 1 1 - n
+if (process.env.GUN) put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 50 === 5');
+if (process.env.FALL) { put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 60 === 5'); put('++calm > 25) meet', '++calm > 4) meet'); }
+put('function meet(s, play, rnd) {\n', `function over(s, play, rnd) {
+  const { w } = play, { map } = w; if (w.viewY < 352) return false;
+  const mobs = play.mobs().filter(o => o.active && o.y < 528 && !o.held && !['ghost', 'sight', 'bullet', 'webBall', 'giantSpider', 'giantSpiderHang'].includes(o.type) && !(o.type === 'damsel' && (o.cost || o.status === 4))), rests = play.blocks.filter(t => !(t.b.x & 15 | t.b.y & 15) && !t.b.vy && t.b.y < 528);
+  for (let i = 0; i < 40; i++) {
+    const c = Math.max(1, Math.min(COLS - 2, (w.viewX >> 4) + rnd(20))), r = 33 + rnd(3), t = mobs.length && (rnd(3) || !rests.length) ? mobs[rnd(mobs.length)] : rests[rnd(rests.length)]; if (!t) return false;
+    let y = r; while (y < 40 && !(map.flags(c, y) & flags.solid)) y++; if (y < 40 || Math.abs(c * 16 + 8 - w.hero.x) < 40) continue;
+    const own = t.b || t, d = t.type === 'damsel' ? 8 : 0, X = c * 16 + d, Y = r * 16 + d; if ([...play.items(), ...play.mobs()].some(p => Math.abs(p.x - X) < 24 && Math.abs(p.y - Y) < 24)) continue;
+    own.x = X; own.y = Y; result.scenes['over the abyss'] = (result.scenes['over the abyss'] ?? 0) + 1;
+    if (t.b) { const a = s.sym.H_BLOCKS - 0x6000 + 4 * play.blocks.indexOf(t); [X, X >> 8, Y, Y >> 8].forEach((v, k) => { s.nes.prgRam[a + k] = v; }); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); }
+    else { const n = play.slot(t); s.poke('OXL', X & 255, n); s.poke('OXH', X >> 8, n); s.poke('OYL', Y & 255, n); s.poke('OYH', Y >> 8, n); s.poke('MDIRTY', 1); }
+    return true;
+  }
+  return false;
+}
+function meet(s, play, rnd) {
+  if (play.w.map.collisionRows > play.w.rows && (process.env.FALL || rnd(3)) && over(s, play, rnd)) return true;
+`);
+put('  play.end = () => { for', '  play.end = () => { result.sunk += play.w.fallen ?? 0; for');
 put('  let scene = null, toExit', "  if (play.w.level > 8 && play.w.level < 13) assert(nes.prgRam.slice(0x63C, 0x63C + 168).every((k, i) => k === (i >= 84 || i % 42 === 0 || i % 42 === 41 ? KIND.border : 0)), 'incorrect off-screen collision cells');\n  let scene = null, toExit");
-put(' unmade: 0,', ' unmade: 0, sunk: 0,'); put('levels left early as more than 16 things had been made there', 'levels left early as more than 16 things had been made there, ${all.sunk} as a creature fell out of the ice caves');
+put(' unmade: 0,', ' unmade: 0, sunk: 0, loosened: 0, landed: 0, fallen: 0, freed: 0, icePushed: 0, iceBlown: 0, platformsBlown: 0,'); put('levels left early as more than 16 things had been made there', 'levels left early as more than 16 things had been made there, ${all.sunk} creatures and blocks fell out of the ice caves; ${all.loosened} platforms came loose, ${all.landed} broke, ${all.fallen} steps of falling ones, ${all.platformsBlown} blown up; ${all.freed} blocks of ice came loose, pushed in ${all.icePushed} steps, ${all.iceBlown} blown up');
 put('s.music > 100', 's.music > 10');                                          // the walks are short
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");
 put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || (process.env.LAKE ? 5 + i % 4 : 5 + i % 11), state');
@@ -88,9 +209,23 @@ put('    let g = generate(seed, level, state);\n    // a bomb', `    if (process
       result.special[flag + (n < 3000 ? '' : ' not found')] = 1;
     }
     let g = generate(seed, level, state);\n    // a bomb`);
-put('const result = { stack: 0, kept: 0, scenes: {}', 'const result = { stack: 0, kept: 0, special: {}, each: {}, scenes: {}');
+put('const result = { stack: 0, kept: 0, scenes: {}', 'const result = { stack: 0, kept: 0, special: {}, each: {}, beasts: {}, scenes: {}');
+// WHO=file: the awake creatures of each step whose creatures' part is dearer than all before
+if (process.env.WHO) put('if (s.mobsAt) result.mobs = Math.max(', "if (s.mobsAt && nes.cycles - s.mobsAt > result.mobs) fs.appendFileSync(process.env.WHO, `${Math.round(nes.cycles - s.mobsAt)} cycles, step ${result.steps}, ${s.sincePut ?? 0} after he was put: ${Array.from({ length: s.byte('IG_CREATURES') }, (_, i) => { const n = s.byte('IG_CORDER', i), t = s.byte('OTYPE', n); return (Object.keys(THING).find(k => THING[k] === t) ?? t.toString(16)); }).join(' ')}; ${s.byte('H_BLOCKCOUNT')} blocks\\n`); if (s.mobsAt) result.mobs = Math.max(");
 // FAULT=name: a fault is planted in the ROM, and the test must fail
+const beast = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/title/beasts.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16); rom[16 + 67 * 0x2000 + a - 0xC000 + at] = to; };
 const FAULTS = {
+  frogPicture: rom => beast(rom, 'GB_FRAMES', 0, 1),
+  frogTempo: rom => beast(rom, 'GB_STEPS', 0, 4),
+  frogKill: rom => beast(rom, 'GB_KIND', 0, 5),
+  newOnes: rom => beast(rom, 'GB_BEFORE', 0, 0x60),
+  bodies: rom => beast(rom, 'GB_AFTER', 0, 0x60),
+  hitFork: rom => { rom[16 + 23 * 0x2000 + 0x1FC4] = 89; },                    // frogs are hit by the mines' rules
+  findFork: rom => { rom[16 + 23 * 0x2000 + 0x1FD7] = 0x4C; },
+  fallen: rom => beast(rom, 'GB_FALLEN', 0, 0x60),
+  bullet: rom => { beast(rom, 'GB_BULLET', 0, 0x18); beast(rom, 'GB_BULLET', 1, 0x60); },   // GUN=1: hits nobody
+  bulletKind: rom => beast(rom, 'GB_BULLET', 0x39, 4),                         // it hits like a thing
+  jump: rom => { const b = rom.subarray(16 + 40 * 0x2000, 16 + 41 * 0x2000), i = b.indexOf(Buffer.from([0xA9, 3, 0x85])); if (i < 0) throw Error('jump'); b[i + 1] = 2; },
   edges: rom => { for (const b of [72, 73, 74]) rom.fill(255, 16 + b * 0x2000 + 0x1800 + 82, 16 + b * 0x2000 + 0x1800 + 86); },
   cave: rom => { for (const b of [72, 73, 74]) rom[16 + b * 0x2000 + 0x1800 + 65]++; },      // a look of the cave
   colour: rom => { for (const b of [72, 73, 74]) rom[16 + b * 0x2000 + 0x505] ^= 1; },
@@ -102,6 +237,6 @@ const word = (rom, file, name, banks) => { const at = parseInt(fs.readFileSync(p
 global.plantFault = rom => { if (process.env.FAULT) FAULTS[process.env.FAULT](rom); };
 put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");
 put('if (level === 4) { s.kept', 'if (false) { s.kept');
-put("      for (const c of all.checks) console.log('     ' + c);", "      console.log('     levels: ' + JSON.stringify(all.each) + (process.env.SPECIAL ? '; special: ' + Object.keys(all.special).join(', ') : ''));\n      for (const c of all.checks) console.log('     ' + c);");
+put("      for (const c of all.checks) console.log('     ' + c);", "      console.log('     levels: ' + JSON.stringify(all.each) + '; steps of awake creatures: ' + JSON.stringify(all.beasts) + (process.env.SPECIAL ? '; special: ' + Object.keys(all.special).join(', ') : ''));\n      for (const c of all.checks) console.log('     ' + c);");
 put("'late-parts.json'", "'late-parts-areas.json'");
 const m = module; m._compile(source, __filename);

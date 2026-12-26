@@ -3,7 +3,6 @@
 \ area-common.fth: bank 40. New creatures of levels 5-16 in their slots, blows to them, looking for creatures, and which one's
 \ step it is. Entries at the bank's end, see compiler/area-mobs.js; the words that call them: area-call.fth.
 HEX
-7210 CONSTANT AP0      \ what the words for others are given, 6 bytes, as MP0 .. MP5
 CODE AREA_INIT \ a new level, after MOBS-INIT: is there water or lava?
   stx MSX
   lda #0
@@ -13,6 +12,7 @@ CODE AREA_INIT \ a new level, after MOBS-INIT: is there water or lava?
 clear: sta $7F3A,x
   dex
   bpl clear
+  dec ABODY            \ see AREA_BODIES
   sta MP
   sta MT
   tay
@@ -54,7 +54,42 @@ CODE AFIRST \ X = slot of a new one of ours: the values that do not depend on wh
   lda OSTATUS,x
   ora #2
   sta OSTATUS,x
-  cpy #AT_PIRANHA
+  cpy #AT_ALIEN
+  beq ices
+  cpy #AT_UFO
+  beq ices
+  cpy #AT_YETIKING
+  beq king
+  cpy #AT_ALIENBOSS
+  beq boss
+  cpy #AT_YETI
+  bne n0
+ices: cpy #AT_UFO
+  bne ices0
+  lda OFACE,x          \ 1: to the left
+  lsr a
+  ror a
+  sta AYB,x
+  lda #1
+  sta OFACE,x
+  lda #0
+  sta AYA,x
+  rts
+king: lda #4           \ to the right
+  sta APIC,x
+  bne ices0
+boss: lda #100         \ to the left, and no wave for 100 steps
+  sta AYA,x
+  lda #0
+  sta AYB,x
+  jsr fast
+  dec OFACE,x
+  rts
+ices0: lda #0
+  sta AYA,x
+  sta AYB,x
+  beq speeds
+n0: cpy #AT_PIRANHA
   bne n1
   lda OFACE,x          \ of this one 1 is left
   eor #1
@@ -80,13 +115,18 @@ mouth: lda #0          \ to the left, always
   lda #$FF
   sta $7F6E
   bne small
-big: lda #2            \ 2.5 to the right
+speeds: jsr fast
+  rts
+big: jsr fast
+  jmp small
+fast: lda #2           \ 2.5 to the right
   sta OVXH,x
   lda #128
   sta OVXL,x
   asl a
   adc #0               \ 1
   sta OFACE,x
+  rts
 small: ldy #15         \ a record for what the arrays have no place for; if all are in use, the first one twice
 free: lda $7F5B,y      \ AR2 of area-more.fth
   beq found
@@ -116,14 +156,19 @@ END-CODE
 CODE ALOWER \ A = number of its box + 128: that of one who has been thrown is another one
   and #127
   pha
-  lda APIC,x
+  lda OTYPE,x
+  cmp #AT_YETI
+  bne jungle
+  lda AYB,x
+  jmp low
+jungle:   lda APIC,x
   lsr a
   lsr a
   lsr a
   lsr a
   tay
   lda $7F5B,y
-  lsr a
+low: lsr a
   pla
   bcc no
   lda OTYPE,x
@@ -183,12 +228,15 @@ CODE AREA_MAKE \ A = type, 7210 .. 7213 = x, y: X = slot of a new creature, with
 is: lda #$0B
   sta OFL,x
   jsr AFIRST
+  lda OTYPE,x
+  cmp #$C0             \ the alien knows
+  bcs knows
   jsr MROLL            \ which way it looks first
   asl a
   lda #0
   rol a
   sta OFACE,x
-  lda AP0
+knows: lda AP0
   sta OXL,x
   lda AP0+1
   sta OXH,x
@@ -201,6 +249,196 @@ is: lda #$0B
   sta MORDER,y
   inc MCOUNT
   jmp MGOES
+END-CODE
+CODE ALESSBY \ a blow of 7212, a bullet's 4
+  lda AP0+2
+  ldy AP0+3
+  cpy #5
+  bne n5
+  lda #4
+n5: jmp ALESS
+END-CODE
+CODE AUFOHIT \ a thing, or a body, against the UFO: it bursts at once, and one of three times its alien is thrown out
+  lda OXL,x
+  sta MXL
+  lda OXH,x
+  sta MXH
+  lda OYL,x
+  sta MYL
+  lda OYH,x
+  sta MYH
+  txa
+  pha
+  jsr ABLAST
+none: jsr MCOMES
+  lda #3
+  jsr MROLLN
+  cmp #0
+  bne out
+  lda #AT_ALIENEJECT
+  jsr ATHING
+  bcc full
+  jsr AFIRST
+  lda #$0A
+  sta OFL,x
+  lda #$FA
+  sta OVYH,x
+  lda #0
+  sta AYB,x
+  txa
+  ldy MCOUNT
+  sta MORDER,y
+  inc MCOUNT
+full: jsr MROLL        \ which way he will drift
+  asl a
+  lda #0
+  rol a
+  sta AYA,x
+out: jsr MGOES
+  pla
+  tax
+  jmp MREMOVE
+END-CODE
+CODE AYETIHIT \ carry set: the rest is as with any other
+  ldy AP0+3
+  cpy #6
+  beq rest
+  bcs none
+  cpy #4
+  beq thing
+  bcs bullet
+  lda AYA,x            \ whip or blade: once in 10 steps
+  cmp #$10
+  bcs none
+  ora #$A0
+  sta AYA,x
+  lda #$FE             \ the whip only pushes it
+  sta OVYH,x
+  lda #0
+  sta OVYL,x
+  sta OVXL,x
+  tya
+  beq whip
+  cpy #3
+  beq whip
+  jsr ALESSBY
+  jsr stuns
+  lda #$FD
+  sta OVYH,x
+  ldy #2
+  bne side
+whip: ldy #1
+side: sty MT
+  clc                  \ from left of its middle: to the right
+  lda OXL,x
+  adc #7
+  tay
+  lda OXH,x
+  adc #0
+  cpy AP0
+  sbc AP0+1
+  lda MT
+  bcs away
+  eor #$FF
+  adc #1
+away: sta OVXH,x
+none: clc
+  rts
+thing: lda MSTAT,x
+  cmp #98
+  beq rest             \ who lies stunned loses nothing: see AREA_HIT
+  jsr ALESSBY
+  jsr stuns
+  lda #0
+  sta OVYL,x
+  lda #$FA
+  sta OVYH,x
+rest: sec
+  rts
+bullet: lda MSTAT,x
+  cmp #99
+  beq rest
+  lda #20
+  jsr s2
+  sec
+  rts
+stuns: lda #200
+s2: sta MTIME,x
+  lda #98
+  sta MSTAT,x
+  sta MFLY
+  rts
+END-CODE
+CODE AKINGHIT \ yeti king and boss of the aliens. Carry set: the rest is as with any other
+  ldy AP0+3
+  cmp #AT_ALIENBOSS
+  beq boss
+  cpy #5
+  beq bullet
+  cpy #4
+  beq rest
+  cpy #6
+  beq rest
+  lda APIC,x           \ whip or blade: once in 10 steps, and only at his upper part
+  cmp #$10
+  bcs none
+  sec                  \ hero's y - his: below 12
+  lda H_Y
+  sbc OYL,x
+  tay
+  lda H_Y+1
+  sbc OYH,x
+  bmi upper
+  bne none
+  cpy #12
+  bcs none
+upper: lda APIC,x
+  ora #$A0
+  sta APIC,x
+  ldy AP0+3            \ the whip does not hurt him
+  beq none
+  cpy #3
+  beq none
+  jsr ALESSBY
+none: ldy #0
+  clc
+  rts
+bullet: jsr ALESSBY    \ half its speed, rounded away from 0, and up by 2
+  lda AP0+4
+  ldy AP0+5
+  bmi neg
+  clc
+  adc #1
+  bcc neg
+  iny
+neg: sta OVXL,x
+  tya
+  cmp #$80
+  ror a
+  sta OVXH,x
+  ror OVXL,x
+  lda #0
+  sta OVYL,x
+  lda #$FE
+  sta OVYH,x
+  bne none
+boss: cpy #4
+  bne rest
+  lda MSTAT,x          \ a thing: not again while it still hurts, nor when he is dead
+  cmp #99
+  beq feels
+  lda APIC,x
+  cmp #AP_BOSS+1
+  beq feels
+  jsr ALESSBY
+  lda #AP_BOSS+1
+  sta APIC,x
+feels: ldy #$FF        \ only its speed then
+  clc
+  rts
+rest: ldy #0
+  sec
+  rts
 END-CODE
 CODE AREA_HIT \ X = slot, 7210, 7211 = x from where, 7212 = how hard, 7213 = by what, see CREATURE_HIT; 7214, 7215 = speed sideways of a thing or bullet. X stays
 \ One that it kills goes in its own next step
@@ -216,12 +454,32 @@ wakes: lda #2
   beq big
   cmp #AT_MANTRAP
   beq big
-usual: lda AP0+2
+  cmp #AT_UFO
+  bne noufo
   ldy AP0+3
-  cpy #5
-  bne n5
-  lda #4
-n5: jsr ALESS
+  cpy #4
+  bne usual
+  jmp AUFOHIT
+noufo: cmp #AT_YETIKING
+  beq kings
+  cmp #AT_ALIENBOSS
+  beq kings
+  cmp #AT_YETI
+  bne usual
+  jsr AYETIHIT
+  bcs yeti
+  rts
+kings: jsr AKINGHIT
+  bcs usual
+  iny
+  beq thing2
+  rts
+thing2: jmp thing
+yeti: ldy AP0+3
+  cpy #4
+  bne usual
+  jmp thing
+usual: jsr ALESSBY
   lda OTYPE,x
   cmp #AT_JAWS
   bne n6
@@ -332,7 +590,12 @@ thing: lda AP0+4       \ 0.3 of its speed
   sta OVXL,x
   lda AP0+5
   sta OVXH,x
-  jmp MTHIRD
+  ldy OTYPE,x
+  cpy #AT_YETI         \ those of the ice take over the whole speed of a body that flies into them
+  bcc third
+  lda ABODY
+  bpl out
+third: jmp MTHIRD
 END-CODE
 CODE AREA_FIND \ MOBS_FIND, for all creatures of the later levels
   sty MT2
@@ -343,7 +606,7 @@ END-CODE
 CODE AREA_BODIES \ after the last creature: 7F6C = FF, or as it was left: carry set, X = one whom a stunned one hits that flies faster than 2, 7210 .. for the blow
   jsr MSWEEP
   ldy #0
-  lda $7F6C
+  lda ABODY
   bmi loop
 find: cmp MORDER,y     \ on with the one behind that one
   beq is
@@ -376,7 +639,9 @@ body: lda OVXL,x
   bcs fast
 next: ldy AHERO
   jmp loop
-over: clc
+over: lda #$FF         \ from here on a blow is a thing's again, not a body's
+  sta ABODY
+  clc
   rts
 quick: cpy #0          \ |v| > 512
   bmi neg
@@ -396,7 +661,7 @@ fast: ldy OTYPE,x
   bpl b
   jsr ALOWER
 b: tay
-  lda #4               \ the box from what AFINDS wants to know of it
+  lda #6               \ the box from what AFINDS wants to know of it
   sec
   sbc FX,y
   jsr wide
@@ -422,19 +687,19 @@ b: tay
   clc
   adc #1
   sta AP0+5
-  stx $7F6C
+  stx ABODY
   jsr MBOXES
   ldy #0
 who: jsr AFINDS
   bcc next
-  cpx $7F6C
+  cpx ABODY
   beq who
   lda MSTAT,x
   cmp #98
   bcs who
   txa
   pha
-  ldx $7F6C
+  ldx ABODY
   lda OXL,x
   sta AP0
   lda OXH,x

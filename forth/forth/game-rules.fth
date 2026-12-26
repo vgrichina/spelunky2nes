@@ -154,6 +154,7 @@ CODE CRUSHED? ( -- f ) \ his middle is inside a wall or a push block
   sta 0,x
   sta 1,x
   lda H_DEAD
+  ora H_YF+1           \ levels 9-12: his middle is free, by the true heights; HL_WELL of hero-later.fth
   bne no
   lda H_Y
   ldy H_Y+1

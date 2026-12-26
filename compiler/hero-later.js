@@ -14,8 +14,9 @@ const join = (hero, extra) => {
   const calls = t => (t.replace(/\\ .*$/gm, '').match(/\bHL_\w+/g) || []).filter(n => words.has(n));
   const take = n => { const t = words.get(n); words.delete(n); return t ? calls(t.replace(/^CODE \S+/, '')).map(take).join('') + t : ''; };
   const text = head + hero.replace(/^CODE \S+[^]*?^END-CODE\n/gm, t => { const own = calls(t).map(take).join(''); return own + t; });
+  const ice = take('HL_ICEBLOCK');
   if (words.size) throw Error('hero-later: nobody calls ' + [...words.keys()]);
-  return text;
+  return text + ice;
 };
 // Solid 1, ladder 4, top 8 and web 32 as in kinds.js. 2: ice, or with 16 lava. 16: water or lava. 64: not of the usual shape: thin ice and
 // falling platforms (solid), vines (ladder), branches and leaves (top). 128: a tree (solid) or a branch (top).
@@ -33,6 +34,6 @@ if (require.main === module) {
   const fs = require('fs'), [, , src, extra, out, data, at] = process.argv, read = f => fs.readFileSync(f, 'latin1');   // hero.fth hero-later.fth out.fth [data.bin place]
   // machine code can only call names without a hyphen: the same word once more
   const change = /^CODE CHANGE-CELL[^]*?^END-CODE\n/m.exec(read(require('path').join(__dirname, '../forth/forth/engine.fth')))[0].replace('CHANGE-CELL', 'CHANGE_CELL');
-  fs.writeFileSync(out, `DECIMAL\n${KIND.springTrap} CONSTANT K_SPRING\n${KIND.thinIce} CONSTANT K_THIN\n213 CONSTANT L_THIN\n50576 CONSTANT L_CAVE\n${change}` + join(later(read(src)), read(extra)), 'latin1');
+  fs.writeFileSync(out, `DECIMAL\n${KIND.springTrap} CONSTANT K_SPRING\n${KIND.thinIce} CONSTANT K_THIN\n${KIND.darkFall} CONSTANT K_FALL\n${KIND.ice} CONSTANT K_ICE\n213 CONSTANT L_THIN\n50576 CONSTANT L_CAVE\n${change}` + join(later(read(src)), read(extra)), 'latin1');
   if (data) { const d = fs.readFileSync(data); Buffer.from(cellFlags).copy(d, Number(at)); Buffer.from(roots).copy(d, 0x1200); fs.writeFileSync(data, d); }
 }

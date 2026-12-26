@@ -26,13 +26,26 @@ bank() { # number, the words that others call, files
   node forth/tools/cross.js --release "$@" forth/vm/6502.hex "$M/vm.bin" "$OUT/area-$N.img" $ENGINE $FILES "$SRC/main-$N.fth"
   node compiler/area-mobs.js pack "$OUT" "$N"
 }
-bank 40 "AREA_BODIES AREA_INIT AREA_NEW AREA_MAKE AREA_HIT AREA_FIND AREA_ONE" forth/forth/area-jump.fth "$SRC/common.fth"
+bank 40 "AREA_BODIES AREA_INIT AREA_NEW AREA_MAKE AREA_HIT AREA_FIND AREA_ONE" forth/forth/area-jump.fth "$SRC/finds.fth" "$SRC/common.fth"
 bank 41 AMONKEY "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-monkey.fth
 bank 42 AMANTRAP "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-mantrap.fth
 bank 43 AVAMPIRE "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-vampire.fth
 bank 44 ASWIMMERS "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-fish.fth
-bank 45 "AREA_CELLS AREA_LEFT AREA_STRUCK AREA_AFTER AREA_BEFORE" forth/forth/area-cells.fth
+bank 45 "AREA_CELLS AREA_LEFT AREA_STRUCK AREA_AFTER AREA_BEFORE AREA_SPEARED" forth/forth/area-cells.fth
+bank 46 AICE "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth forth/forth/area-ice.fth
+bank 48 AKINGS "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/born.fth" forth/forth/area-king.fth
+bank 47 ASAUCERS "$SRC/more.fth" "$SRC/aims.fth" "$SRC/finds.fth" forth/forth/area-more.fth "$SRC/toward.fth" forth/forth/area-ufo.fth
 node compiler/area-mobs.js data "$OUT" "$M/mobs-data.bin" "$SRC/data.bin"
+# what a ray has broken: the game's IG_FAR reaches the code for that, here mobs-test.fth has it
+cat > "$SRC/far.fth" <<'FTH'
+CODE IG_FAR
+  cpy #243
+  beq drop
+  jmp (BOULDER_BREAK)
+drop: jmp (BOULDER_DROP)
+END-CODE
+FTH
+echo ': MOBS-STEP ICE-BREAKS MOBS-STEP ;' > "$SRC/breaks.fth"
 # the test ROM: the words of area-call.fth in the place of those of the same name in mobs-call.fth
-node forth/tools/cross.js --release forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$SRC/call.fth" "$F/mobs-items.fth" "$F/mobs-rock.fth" "$F/mobs-test.fth"
+node forth/tools/cross.js --release forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$SRC/call.fth" "$F/mobs-items.fth" "$F/mobs-rock.fth" "$SRC/far.fth" forth/forth/area-breaks.fth "$SRC/breaks.fth" "$F/mobs-test.fth"
 node forth/tools/nes.js --prg 1024 "$OUT/area-mobs.nes" "$M/vm.bin" "$OUT/area-mobs.img" forth/chr/font.chr "$SRC/data.bin"

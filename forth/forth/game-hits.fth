@@ -114,10 +114,19 @@ l: ldy FLIES           \ does one of the creatures touch it? The low bytes tell 
   ldx $702F,y          \ MORDER - 1
   lda OTYPE,x
   beq far
-  bpl t
+  cmp #85
+  bcc t
   cmp #$E4             \ MT_SIGHT and what follows are no creatures
   bcs far
-  and #$3F
+  cmp #$E0
+  bcs mines
+  cmp #97              \ levels 5-15: 16 by 16 pixels, the first entry. Jaws, the yeti king and what follows are bigger
+  bcs near
+  cmp #93
+  beq near
+  lda #0
+  beq t
+mines: and #$3F
 t: tay
   sec
   lda $7210
@@ -180,6 +189,10 @@ hit: ldy MI_X
   sta $7210
   lda OXH,y
   sta $7211
+  lda OVXL,y           \ its speed: only creatures of levels 5-15 ask
+  sta $7214
+  lda OVXH,y
+  sta $7215
   lda #1
   sta $7212
   lda #4

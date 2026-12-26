@@ -46,7 +46,7 @@ function check(root,out,name){
       assert.deepEqual([...p.anim.subarray(off,off+2*state.steps.length)],state.steps.flatMap(([f,d])=>[m.frames[f],d]));states++;
     }
     for(const [i,f] of a.frames.entries()){
-      const id=m.frames[i],la=p.legacy.readUInt16LE(1+2*id),wa=p.win.readUInt16LE(1+2*id),n=p.legacy[la];assert.equal(n,p.win[wa]);assert.equal(n,f.parts.length);
+      const id=m.frames[i],la=p.legacy.readUInt16LE(1+2*id),wa=p.win.readUInt16LE(1+2*id),n=p.win[wa];if(!f.replaced)assert.equal(n,p.legacy[la]);assert.equal(n,f.parts.length);
       function decode(records,at,bitmaps,baseFor,alt){
         const result=Buffer.alloc(f.p.length);
         for(let j=0;j<n;j++){
@@ -58,7 +58,7 @@ function check(root,out,name){
           }
         }assert.deepEqual(result,f.p,a.name+'-'+i);
       }
-      decode(p.legacy,la,p.chr,t=>(t&1)*4096+(t&254)*16);
+      if(!f.replaced)decode(p.legacy,la,p.chr,t=>(t&1)*4096+(t&254)*16);   // ICE_SOLIDS of art-area.js: only the windows have them
       const map=layout.initialBanks.slice();if(p.banks[id]!==255)map[p.slots[id]]=p.banks[id];
       decode(p.win,wa,physical,t=>map[slotFor(t)]*1024+pairFor(t)*32);frames++;
       for(const alt of alts[m.page][id]){decode(p.win,wa,physical,t=>alt.bank*1024+pairFor(t)*32,alt);alternates++;}

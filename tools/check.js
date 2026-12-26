@@ -190,6 +190,7 @@ function jobs(quick, cwd, mesen) {
     {deps:['gen-areas-build'],after:['game-build','title-build'],requires:['build/gen-areas/gen-sound.nes','build/gen-areas/gen-sound.sym','build/gen-areas/sound-banks.json'],metric:m(/:\s*(\d+)\/\d+ levels and their sound/,'levels compared'),timeout:quick?35:240});
   add('area-mobs-build',[sh('forth/areas-mobs.sh')],{deps:['art',...areaArt],fullOnly:true,timeout:120,diagnostics:['build/area-mobs/mines.log']});
   add('area-mobs',[js('player/test/area-mobs.js',20)],{deps:['area-mobs-build'],requires:['build/area-mobs/area-mobs.nes','build/area-mobs/area-40.sym'],metric:m(/(\d+) values the same/,'values compared'),fullOnly:true,timeout:240});
+  add('area-mobs-ice',[js('player/test/area-mobs.js',20,1,'ice')],{deps:['area-mobs-build'],requires:['build/area-mobs/area-mobs.nes','build/area-mobs/area-40.sym'],metric:m(/(\d+) values the same/,'values compared'),fullOnly:true,timeout:240});
   add('hero-reference',[js('reference/hero-test.js')],{metric:m(/Resyncs per 1000 steps:\s*([\d.]+)/,'resyncs/1000'),timeout:60});
   add('world',[js('reference/world-test.js')],{deps:['art'],metric:m(/(\d+) world checks passed/,'checks')});
   add('creatures',[js('reference/creatures-test.js')],{deps:['art'],metric:m(/(\d+) creature checks passed/,'checks')});
@@ -224,6 +225,7 @@ function jobs(quick, cwd, mesen) {
     {deps:['gml-oracle'],metric:m(/PASS part [\d/]+, .* (\d+) steps/,'steps compared'),fullOnly:true,timeout:300});
   add('area-oracle',[js('reference/area-oracle.js')],{deps:['gml-oracle','art'],requires:[...orig,exe],timeout:60});
   add('front',[js('reference/front-test.js')],{deps:['area-oracle'],metric:m(/(\d+) comparisons/,'comparisons'),fullOnly:true,timeout:240});
+  add('area-own',[js('reference/area-own-test.js')],{deps:['gml-oracle','art'],requires:orig,timeout:60,metric:m(/(\d+) checks/,'checks')});
   for (const area of areas) add(`area-oracle-${area}`,[js(`reference/area-${area}-test.js`)],
     {deps:['area-oracle',`art-${area}`],fullOnly:true,timeout:300,metric:m(/(\d+) steps equal/,'steps compared')});
 

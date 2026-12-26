@@ -5,9 +5,9 @@
 // branches, leaves and springs, and in levels of the generator.
 //   node player/test/hero-later.js [rooms] [first seed]      also prints what a step costs
 'use strict';
-const fs = require('fs'), path = require('path'), createNes = require('../nes'), H = require('../../reference/hero');
+const assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), createNes = require('../nes'), H = require('../../reference/hero');
 const { createMap, extraOf, SOLID } = require('../../reference/hero-map'), { generate } = require('../../reference/gen');
-const { kinds, KIND, kindFlags, kindLiquid } = require('../../compiler/kinds'), { LOW, cellFlags } = require('../../compiler/hero-later'), { thickness, wear, melt } = require('../../reference/area-ice');
+const { kinds, KIND, kindFlags, kindLiquid } = require('../../compiler/kinds'), { LOW, cellFlags } = require('../../compiler/hero-later'), { thickness, wear, melt, sink, broken, iceBlock } = require('../../reference/area-ice');
 const dir = path.resolve(__dirname, '../../build/hero-later'), rom = fs.readFileSync(path.join(dir, 'hero.nes'));
 const sym = Object.fromEntries(fs.readFileSync(path.join(dir, 'hero.sym'), 'utf8').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
 const [rooms = 200, seed0 = 1] = process.argv.slice(2).map(Number), { A, B, UP, DOWN, LEFT, RIGHT } = H.PAD;
@@ -42,6 +42,89 @@ function command(op, arg = 0, coef = 0) {
 }
 
 Error.stackTraceLimit = 3; const lifts = [], root = Math.sqrt; Math.sqrt = v => { const s = new Error().stack.split('\n')[2]; if (/lifted/.test(s)) lifts.push(Math.round(v)); return root(v); };   // the second try of lifted() alone takes a root
+if (process.env.PLATFORMS) {
+  const cols = 42, rows = 38, col = 12, row = 10, floor = row + 3;
+  const tile = row * cols + col, top = row * 16, left = col * 16;
+  const bytesAt = (name, offset) => read(addr(name) + offset) | read(addr(name) + offset + 1) << 8;
+  let count = 0, worst = 0;
+  for (const type of ['darkFall', 'iceBlock']) for (const withFloor of [false, true]) {
+    const platform = type === 'darkFall', label = type + (withFloor ? ' with floor' : ' over open space');
+    const kind = new Uint8Array(cols * rows);
+    kind[tile] = platform ? KIND.darkFall : KIND.ice;
+    if (withFloor) kind.fill(KIND.brick, floor * cols + col - 3, floor * cols + col + 6);
+    const m = createMap(cols, rows, Uint8Array.from(kind, k => kindFlags[k]));
+    m.open = true;
+    m.low = new Uint8Array(kind.length);
+    if (platform) m.low[tile] = 9;
+    const hero = H.createHero(platform ? left + 8 : left - 16, platform ? top - 8 : floor * 16 - 8);
+    const w = {
+      hero, kind, cols, rows, map: m, thin: [], falls: [], objects: [], viewX: 0, viewY: 0,
+      spawn(name, x, y) {
+        const o = { type: name, x, y, w: 16, h: platform ? 9 : 16, vy: 0, movable: !platform };
+        this.objects.push(o);
+        return o;
+      },
+      remove(o) { o.dead = true; },
+      setKind(c, r, k) {
+        const i = r * cols + c;
+        kind[i] = k;
+        m.cellFlags[i] = kindFlags[k];
+        m.low[i] = 0;
+      }
+    };
+    n.prgRam.set(kind);
+    write(addr('COLS'), cols); write(addr('ROWS'), rows); write(RAM.HL_OPEN, 1); write(0x7FDC, 0);
+    set('H_TEST_X', hero.x); set('H_TEST_Y', hero.y); command(1);
+    if (!platform) {
+      set('H_TEST_X', col); set('H_TEST_Y', row);
+      write(sym.QCOUNT, 32); command(7);
+      assert.equal(n.prgRam[tile], KIND.ice, 'keep the ice when the cell queue is full');
+      assert.equal(read(sym.H_BLOCKCOUNT), 0, 'keep the slot list when the cell queue is full');
+      write(sym.QCOUNT, 0); command(7);
+      w.setKind(col, row, KIND.empty);
+      m.blocks.push(w.spawn(type, left, top));
+      command(7);
+      assert.equal(read(sym.H_BLOCKCOUNT), 1, 'release the same cell twice');
+      write(sym.QCOUNT, 0);
+    }
+    let seen = false;
+    for (let t = 1; t <= 72; t++) {
+      const o = w.objects.find(o => !o.dead);
+      if (o) {
+        w.viewY = Math.max(0, o.y - 120);
+        if (platform) sink(o, w); else iceBlock(o, w);
+      }
+      set('LOGICY', w.viewY);
+      const pad = !platform && withFloor && t >= 24 && t <= 35 ? RIGHT : 0;
+      H.step(hero, m, pad, {});
+      if (platform) {
+        wear(w);
+        for (const o of w.objects) if (!o.dead) broken(o, w);
+      }
+      command(2, pad);
+      count++;
+      worst = Math.max(cost, worst);
+      const state = label + ', step ' + t;
+      const alive = w.objects.filter(o => !o.dead);
+      assert.equal(n.prgRam[tile], w.kind[tile], state + ', tile');
+      assert.equal(read(sym.H_BLOCKCOUNT), alive.length, state + ', moving blocks');
+      for (let i = 0; i < alive.length; i++) {
+        assert.equal(bytesAt('H_BLOCKS', 4 * i), alive[i].x, state + ', block x');
+        assert.equal(bytesAt('H_BLOCKS', 4 * i + 2), alive[i].y, state + ', block y');
+      }
+      assert.equal(get('H_X'), hero.x, state + ', rider x');
+      assert.equal(get('H_Y'), hero.y, state + ', rider y');
+      seen ||= alive.length > 0;
+      write(sym.QCOUNT, 0);
+    }
+    assert.ok(seen, label + ': no block moved');
+    assert.equal(w.objects.some(o => !o.dead), !platform && withFloor, label + ': resting or removed');
+    if (!platform && withFloor) assert.ok(w.objects[0].x > left, label + ': no push');
+  }
+  console.log('PASS 4 platform and ice block rooms, ' + count + ' steps, worst ' + worst + ' cycles');
+  process.exit(0);
+}
+
 let seed = seed0; const roll = m => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) % m; }, pick = a => a[roll(a.length)];
 function level(kind, cols, rows, open) { // kinds -> his map in the reference
   const map = createMap(cols, rows, Uint8Array.from(kind, k => kindFlags[k]), Uint8Array.from(kind, k => extra[k])), web = [];
@@ -61,7 +144,7 @@ function room() { // a random one: bodies of one kind, and single cells
   const box = (c, r, w, h, k) => { for (let y = r; y < Math.min(rows - 1, r + h); y++) for (let x = c; x < Math.min(cols - 1, c + w); x++) kind[y * cols + x] = k; };
   for (let i = 0; i < 40; i++) box(1 + roll(cols - 2), 1 + roll(rows - 2), 1 + roll(9), 1 + roll(roll(2) ? 2 : 7), roll(4) ? KIND[pick(names)] : roll(2) ? KIND.brick : KIND.empty);
   let blocks = 0; for (let i = 0; i < kind.length; i++) { const c = i % cols, r = i / cols | 0; if (!c || !r || c === cols - 1 || r === rows - 1 && !open) kind[i] = KIND.border; if (kind[i] === KIND.pushBlock && ++blocks > 20) kind[i] = 0; }
-  return { ...level(kind, cols, rows, open), body: !roll(4) };
+  return { ...level(kind, cols, rows, open), body: !roll(4) && !open };   // Olmec has a floor; with his 16 and 16 more nothing could come loose
 }
 function made() { // of the generator: 5 to 15
   const number = 5 + roll(11), g = generate(1 + roll(1e6), number);
@@ -79,6 +162,7 @@ function run(l, name) {
     for (const k of gearKeys) if (!roll(6)) e[k] = true;
     n.prgRam.set(kind, 0); write(addr('COLS'), cols); write(addr('ROWS'), rows); write(RAM.HL_OPEN, +!!map.open); write(RAM.ASWIM, 0);
     set('H_TEST_X', x); set('H_TEST_Y', y); command(1); command(6, gearBits(e));
+    for (let j = 0; j < 32; j++) write(sym.BFALL + j, 0);
     l.web.forEach((w, j) => w.forEach((v, q) => write(sym.H_WEBREC + 3 * j + q, v))); write(sym.H_WEBCOUNT, 3 * l.web.length);
     if (roll(2)) m.blocks.forEach((b, j) => { b.y += roll(roll(2) ? 7 : 16); write(sym.H_BLOCKS + 4 * j + 2, b.y & 255); write(sym.H_BLOCKS + 4 * j + 3, b.y >> 8); });   // off the grid, as falling ones are
     const loose = m.blocks.length, put = (j, bx, by) => [bx, by].forEach((v, k) => { write(sym.H_BLOCKS + 4 * j + 2 * k, v & 255); write(sym.H_BLOCKS + 4 * j + 2 * k + 1, v >> 8 & 255); });
@@ -90,21 +174,39 @@ function run(l, name) {
     const h = H.createHero(x, y); h.hp = 40; set('H_HP', 40); if (!roll(4)) { h.vy = roll(2560); set('H_VY', h.vy); h.fallTimer = roll(60); set('H_FALL', h.fallTimer); }
     if (!roll(5)) { h.vx = roll(5120) - 2560; set('H_VX', h.vx); }
     if (!roll(8)) { h.stunned = true; h.stunTimer = 30; h.vx = roll(3000) - 1500; set('H_STUN', 1); set('H_STIMER', 30); set('H_VX', h.vx); }
-    // what the hero's ROM does to thin ice, by the reference's own rules; without the platforms that fall
-    const cells = Uint8Array.from(kind, k => k === KIND.darkFall ? KIND.brick : k), w = { hero: h, cols, kind: cells, map: m, falls: [], time: 0, thin: [],
-      setKind(c, r, k) { const i = r * cols + c; cells[i] = k; m.cellFlags[i] = kindFlags[k]; m.cellExtra[i] = extra[k]; m.low[i] = 0; see('melted'); } };
+    const cells = kind.slice(), objects = [], w = { hero: h, cols, rows, kind: cells, map: m, falls: [], time: 0, thin: [],
+      setKind(c, r, k) { const i = r * cols + c; if (cells[i] === KIND.thinIce) see('melted'); cells[i] = k; m.cellFlags[i] = kindFlags[k]; m.cellExtra[i] = extra[k]; m.low[i] = 0; },
+      spawn(type, x, y) { const o = { type, x, y, w: 16, h: 9, vy: 0 }; objects.push(o); see('platform detached'); return o; },
+      remove(o) { o.dead = true; } };
     m.low = m.low.slice(); kind.forEach((k, i) => { if (k === KIND.thinIce) w.thin.push({ i, left: l.web.find(q => q[1] * cols + q[0] === i)?.[2] ?? 60 }); });
     let pad = 0, left = 0; const trace = [];
     for (let t = 0; t < 90; t++) {
       if (!left--) { left = roll(14); pad = pick([0, LEFT, RIGHT, LEFT, RIGHT, UP, DOWN]) | pick([0, 0, A, B]) | (roll(4) ? 0 : pick([UP, DOWN])); } else if (roll(3) === 0) pad ^= A;
       if (pad & UP && pad & DOWN) pad &= ~DOWN; if (pad & LEFT && pad & RIGHT) pad &= ~LEFT;
       const before = { ...h }, wet = m.extra(h.x, h.y, 1, 1, 3); let bad = [];
-      if (m.open) wear(w); w.time++; if (l.body) for (const f of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) write(sym[f], 1);   // he moves in each step: HERO-DIRTY
-      lifts.length = 0; H.step(h, m, pad, e); command(2, pad); for (const d of lifts) see('lifted again, of ' + (d < 37 ? 'up to 6' : '7 to 10') + ' pixels'); steps++; if (m.open) melt(w);
       if (m.open) {
+        for (const o of objects) if (!o.dead) sink(o, w);
+        wear({ ...w, kind: {}, falls: [] });
+      }
+      w.time++; if (l.body) for (const f of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) write(sym[f], 1);   // he moves in each step: HERO-DIRTY
+      lifts.length = 0; H.step(h, m, pad, e); command(2, pad); for (const d of lifts) see('lifted again, of ' + (d < 37 ? 'up to 6' : '7 to 10') + ' pixels'); steps++;
+      if (m.open) {
+        const thin = w.thin;
+        w.thin = [];
+        wear(w);
+        w.thin = thin;
+        melt(w);
+        for (const o of objects) if (!o.dead) broken(o, w);
+        const live = objects.filter(o => !o.dead);
+        const first = loose + (l.body ? 16 : 0), count = read(sym.H_BLOCKCOUNT) - first;
+        if (count !== live.length) bad.push(`moving platforms ${count}, not ${live.length}`);
+        else for (let j = 0; j < count; j++) {
+          const a = sym.H_BLOCKS + 4 * (first + j), x = read(a) | read(a + 1) << 8, y = read(a + 2) | read(a + 3) << 8;
+          if (x !== live[j].x || y !== live[j].y) bad.push(`platform ${j} at ${x},${y}, not ${live[j].x},${live[j].y}`);
+        }
         const has = new Map(); for (let j = 0; j < read(sym.H_WEBCOUNT); j += 3) has.set(read(sym.H_WEBREC + j + 1) * cols + read(sym.H_WEBREC + j), read(sym.H_WEBREC + j + 2));
         for (const q of w.thin) if ((has.get(q.i) ?? 60) !== q.left) bad.push(`ice ${q.i % cols},${q.i / cols | 0}: ${has.get(q.i)}, not ${q.left}`);
-        for (const i of new Set([...kind.keys()].filter(i => kind[i] === KIND.thinIce))) if (n.prgRam[i] !== cells[i]) bad.push(`cell ${i % cols},${i / cols | 0}: ${n.prgRam[i]}, not ${cells[i]}`);
+        for (const i of [...kind.keys()].filter(i => kind[i] === KIND.thinIce || kind[i] === KIND.darkFall)) if (n.prgRam[i] !== cells[i]) bad.push(`cell ${i % cols},${i / cols | 0}: ${n.prgRam[i]}, not ${cells[i]}`);
         for (const q of w.thin) if (q.left < 60) { const look = n.prgRam[0x910 + q.i], due = 218 - ((q.left - 1) / 10 | 0); if (cost && has.get(q.i) !== undefined && q.worn !== undefined && q.worn !== q.left && look !== due) bad.push(`picture ${look}, not ${due}`); q.worn = q.left; }
       }
       write(sym.QCOUNT ?? 0xF000, 0);
