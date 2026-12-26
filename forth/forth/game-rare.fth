@@ -431,7 +431,15 @@ wet: lda ASWIM
   beq pose
 effects: jsr FX_HERO
 pose: jsr FX_KAPALA
-  lda H_STATE
+  lda GHOST_LOOT_WAITING
+  beq rope
+  txa
+  pha
+  ldx #$FF              \ give a diamond its slot when one has opened up
+  jsr GHOST_GEMS
+  pla
+  tax
+rope: lda H_STATE
   cmp #14
   bne no
   stx XSAVE

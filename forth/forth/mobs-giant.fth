@@ -893,6 +893,8 @@ alone: lda #0
 next: dex
   bpl loop
   ldx MOWN
+  lda MGEMWAY+1
+  bne way              \ the game also checks the ghost slot for sleeping gems
   rts
 END-CODE
 CODE MGHOST

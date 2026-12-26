@@ -28,7 +28,7 @@ if (first === '--cold') {
 
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
-  const banks = [['2', 18, [[0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
+  const banks = [['2', 18, [[0x1FF1, 'IG_REGISTER_SLOT'], [0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
     ['3', 19, [[0x1FEE, 'IG_LOOK'], [0x1FF1, 'OL-GOLD'], [0x1FF4, 'OL_ITEM_EMBEDDED'], [0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE5, 'FLARES-OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FDF, 'SHOP_SKIP_DEBRIS'], [0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK_HOME']]], ['7', 27, []], ['11', 7, []]];
   const said = [];
   const door = (all, at, name, lo, hi) => {
@@ -170,7 +170,7 @@ const blastBounds = [
 ].join('\n');
 hook('mobs-items.fth', ["DECIMAL\n31 CONSTANT BLAST_LEFT\n31 CONSTANT BLAST_TOP\n35 CONSTANT BLAST_WIDE\n35 CONSTANT BLAST_HIGH\n", blastBounds], ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
 hook('item-shop.fth', ['  .end\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', '  .end\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
-hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
+hook('item-profile.fth', ['  lda OTYPE,x\n  cmp #IT_EMERALDBIG\n  bcc fail', '  lda OTYPE,x\n  cmp #$E3\n  bne gem\n  jmp GHOST_GEMS\ngem: cmp #IT_EMERALDBIG\n  bcc fail'], ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
   // the fire frog's bomb is heavy, from 4 above its middle to 8 below it: oFireFrogBomb.gml
   ['  lda OHEIGHT,x\n  lsr a\n', '  cmp #IT_FROGBOMB\n  beq frog\n  cmp #IT_CROWN\n  bcs helmet\n  lda OHEIGHT,x\n  lsr a\n'], ['low: lda #254\n', 'frog: lda #252\n  bne save\nhelmet: lda #250\n  bne save\nlow: lda #254\n'],
   [/CODE IG_HEAVY_REG [^]*?END-CODE/.exec(read('forth/forth/item-profile.fth'))[0], 'CODE IG_HEAVY_REG \\ A=type, carry set for carried heavy items. Y is lost\n  ldy #11\nl: cmp heavy-1,y\n  beq yes\n  dey\n  bne l\n  clc\nyes: rts\nheavy: .byte IT_CHEST IT_CRATE IT_FLARECRATE IT_LOCKEDCHEST IT_BOMBBOX IT_DICE IT_DAMSEL IT_GOLDIDOL IT_FROGBOMB IT_LAMPITEM IT_LAMPREDITEM\nEND-CODE'],
@@ -522,7 +522,7 @@ s = swap(s, '  const from = here;\n  let xtAt;', `  // Keep the repeated drawing
   const from = here;
   let xtAt;`);
 s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT', 'TALK_WARES']);
-const coldIn7 = new Set(['H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG_CREDIT']);   // keep these out of banks 25 and 18
+const coldIn7 = new Set(['GHOST_GEMS_INIT', 'GHOST_GEMS', 'GHOST_CELL', 'GHOST_RECORD', 'GHOST_CENTRE', 'GHOST_GEM_HEIGHT', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG_CREDIT']);   // keep these out of banks 25 and 18
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
 const partOf = w => coldDraw.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const sameMapping = (from, to) => from === to || from === 15 && to === 10;
