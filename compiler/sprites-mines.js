@@ -12,6 +12,8 @@ const { SPRITE, pictures } = require('./particles');
 const SPR=[ [15,7,39,55], [15,1,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const GHOST_PALETTE=[15,15,45,48];
+// The original's compact edge pointers fit one 8x16 OAM piece.
+const COMPASS_ARROWS={DOWN:'sCompassSmallDown',LEFT:'sCompassSmallLeft',DOWN_LEFT:'sCompassSmallLL'};
 const HERO=`sStandLeft sRunLeft sLookLeft sLookRunL sDuckLeft sCrawlLeft sJumpLeft sFallLeft sHangLeft sClimbUp sClimbUp2 sClimbUp3 sAttackLeft sThrowLeft sStunL sDieLR sDieLL sDieLBounce sDieLFall sDieL sDuckToHangL sPExit sPushLeft sWhoaLeft sPKissL sPKissR`.split(' ');
 const GROUPS=[
  ['hero',HERO,0],
@@ -34,6 +36,7 @@ const GROUPS=[
 // Hand-selected reduction of the supplied character colours: hat/clothes, outline and skin.
 const CREATURE_MAPS={
   rope:ROPE_RAMP,
+  compassArrow:{'000000':1,'800000':1,c00000:2,ff4040:3},
   whip:{'120a08':1,'632f1d':2,'8e5925':2},
   arrow:{'261410':1,'632f1d':2,'c87a2c':2,'aa2400':1,'ff4200':2,'808080':3,'c0c0c0':3},
   bat:{'1b0a24':2,'22123d':1,'2b1c45':1,'482b69':1,'f2f0e7':3},
@@ -116,7 +119,7 @@ function canonical(p){
 function gather(src,ice=false){
   const animations=[],global=new Map(),seen=new Set(),order=[],excluded=[];let clipped=0;
   const poses=poseSources(src);
-  for(const [group,selection,forced] of [...GROUPS,['hero',poseNames,0],['heroHead',heroHeads,2]]){
+  for(const [group,selection,forced] of [...GROUPS,['hero',poseNames,0],['heroHead',heroHeads,2],['compassArrow',Object.values(COMPASS_ARROWS),3]]){
     const names=Array.isArray(selection)?selection:[...src.sprites.keys()].filter(n=>selection.test(n));
     for(const name of names){
       if(seen.has(name))continue;seen.add(name);
@@ -144,6 +147,7 @@ function gather(src,ice=false){
           const t=canonical(part.p);global.set(t.key,t.data);
           return {dx:part.dx,dy:part.dy,key:t.key,attr:palette|t.flip};
         }));
+        if(group==='compassArrow'&&parts.length!==1)throw Error('Compass arrow exceeds one OAM piece: '+name);
         const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16));
         const lines=Array.from({length:bottom-top},(_,j)=>parts.filter(t=>top+j>=t.dy&&top+j<t.dy+16).length),max=Math.max(0,...lines);
         if((group==='hero'||head)&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
@@ -285,4 +289,4 @@ function sprites(src,themed=false,ice=false){
   const hudHeart = themed ? ['left', 'right'].map(side => digits('mine-heart-' + side, 8, 16)) : undefined;
   return {...gathered,pages:encoded,meta,palettes,hudHeart};
 }
-module.exports={sprites,gather,SPR,HERO,HERO_MAP,GHOST_PALETTE,split,canonical,pack,encodePage};
+module.exports={sprites,gather,SPR,HERO,HERO_MAP,GHOST_PALETTE,COMPASS_ARROWS,split,canonical,pack,encodePage};

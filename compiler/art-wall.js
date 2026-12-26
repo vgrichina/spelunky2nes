@@ -8,7 +8,11 @@ const wallPictures = new Set([
   'bgKaliBody', 'bgTiki', 'bgTikiArms', 'bgTrees', 'bgStatues',
   'bgAlienShip', 'bgAlienShip2', 'bgAlienShip3',
 ]);
-const overrides = { bgExtras: ['wall-cracks', 64, 32], bgKaliBody: ['wall-kali-body', 64, 64] };
+const overrides = {
+  bgExtras: ['wall-cracks', 64, 32],
+  bgKaliBody: ['wall-kali-body', 64, 64],
+  bgTiki: ['wall-tiki-body', 32, 64],
+};
 const ink = { '000000':0, '070c10':0, '10171f':0, '151e28':1, '1b2634':1, '2f4056':1 };
 const carvingInk = {...ink, '10171f':1};
 

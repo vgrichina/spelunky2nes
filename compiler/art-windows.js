@@ -37,6 +37,10 @@ function doubleRope(sp){
 function fixedSpriteTiles(sp){
   const fixedKeys=new Map(),double=doubleRope(sp);
   function add(key,p){if(!fixedKeys.has(key))fixedKeys.set(key,{index:fixedKeys.size,p});}
+  // The three compass directions share slot 1 at the same tiles in every area.
+  for(const a of sp.animations)if(a.group==='compassArrow'){
+    for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
+  }
   // Slot 1 stays mapped throughout the HUD and the playfield.
   const heart=sp.hudHeart?.map((p,i)=>{
     const key=p.toString('latin1');add(key,p);
