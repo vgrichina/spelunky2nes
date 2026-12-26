@@ -74,9 +74,21 @@ CODE WHOLE-SPRITES \ the windows as they are at first, in one piece. Before COPY
 END-CODE
 : CURTAIN ( -- ) \ black, and the engine asleep
   0 LOADMASK !  1 LOADING !  WAIT-TICK WAIT-TICK ;
+CODE STILL-SPRITES ( -- ) \ the notice and game-over screens have no sprites
+  stx XSAVE
+  lda #0
+  sta TSHOWN
+  sta OAMNEXT
+  sta SAFEPIECE
+  sta FACING
+  sta GI
+  jsr WINDOW_BEGIN
+  ldx #0
+  jmp HIDE_OAM_TAIL
+END-CODE
 : PICTURE ( n -- )
   WHOLE-SPRITES DUP COPY-SCREEN  DUP 3 = IF 3 MORE THEN  PALETTE PLAIN-MODE
-  0 TALLY-SPRITES  3 = IF 4 MORE THEN
+  STILL-SPRITES  3 = IF 4 MORE THEN
   1E LOADMASK ! WAIT-TICK ;
 CODE SIZES \ of the mines, for the engine
   stx GSAVE

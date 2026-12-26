@@ -1273,69 +1273,10 @@ hide: txa              \ the others out of sight: one at a time to a multiple of
   inx
   bne hide
   beq full
-many: lda OAMNEXT
-  beq all
-  txa
-  beq full
-all: lda #$F8
-  .rep 8
-  sta OAM+I*4,x
-  .end
-  txa
-  clc
-  adc #$20
-  tax
-  bne all
+many: jmp HIDE_OAM_TAIL
 full: lda #1
   sta OAMREADY
   ldx XSAVE
-  rts
-END-CODE
-CODE TALLY-SPRITES ( n -- ) \ the pictures TFRAMES of the creatures killed, over the still picture; FF = none
-  lda 0,x
-  stx XSAVE
-  sta TSHOWN
-  lda #0
-  sta OAMNEXT
-  sta SAFEPIECE
-  sta FACING
-  sta GI
-  jsr WINDOW_BEGIN
-loop: ldy GI
-  cpy TSHOWN
-  bcs end
-  tya
-  asl a
-  asl a
-  asl a
-  asl a
-  asl a
-  adc #88
-  sta SPRX
-  lda #0
-  sta SPRX+1
-  sta SPRY+1
-  lda #95
-  sta SPRY
-  lda TFRAMES,y
-  cmp #$FF
-  beq next
-  jsr DRAW_FRAME
-next: inc GI
-  bne loop
-end: ldx OAMNEXT
-  lda #$F8
-hide: sta OAM,x
-  inx
-  inx
-  inx
-  inx
-  bne hide
-  lda #1
-  sta OAMREADY
-  ldx XSAVE
-  inx
-  inx
   rts
 END-CODE
 DECIMAL

@@ -78,7 +78,6 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FC3 CONSTANT TAT
 7FC5 CONSTANT TMONEY
 7FC8 CONSTANT LMIN     \ LTIME as minutes and steps
-7FCC CONSTANT TFRAMES  \ 5
 7FD1 CONSTANT SPARE    \ pieces of 1500 cycles that the last step had left
 7FD2 CONSTANT GIVEN    \ pieces that the light got in this step
 7FD3 CONSTANT LASTLATE
@@ -86,7 +85,7 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7FD6 CONSTANT OLDEPOCH
 7FD7 CONSTANT CARRY    \ type of the light thing that he takes to the next level, 0 none
 7FD8 CONSTANT FLIES    \ the thing that moves is fast enough to hurt a creature
-7FCC CONSTANT FLEWX    \ where it was before, the low bytes. In play TFRAMES is free
+7FCC CONSTANT FLEWX    \ where it was before, the low bytes
 7FCD CONSTANT FLEWY
 7FD9 CONSTANT LOADED    \ traps that can still fire, see NEW-ARROWS
 7FDA CONSTANT HELDWAS  \ slot of what he held a step ago
