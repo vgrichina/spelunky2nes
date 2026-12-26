@@ -17,6 +17,13 @@ const tunnel = {
   '261410': 1, '632f1d': 2, '8e5925': 2, '001035': 9, '002681': 9, '0059a1': 10,
   '68adec': 11, ffd8b5: 7, ffffff: 7, c0c0c0: 7,
 };
+const walkingTunnel = { ...tunnel, '131313': 9, '120a08': 1, '202020': 5, '404040': 5,
+  '4b4b4b': 5, '737373': 5, '808080': 7, c87a2c: 2 };
+const endingDamsel = { ...damsel, '131313': 1, '120a08': 13, e3a688: 3, ffd8b5: 3, ffffff: 3,
+  c87a2c: 2, ff9519: 2, f69679: 2, fff568: 3, fcff21: 15 };
+const endingTunnel = { '131313': 9, '120a08': 9, '202020': 7, '404040': 7, '4b4b4b': 7, '737373': 7,
+  '632f1d': 10, '8e5925': 10, '261410': 9, c87a2c: 10,
+  '001035': 5, '002681': 5, '0059a1': 6, '68adec': 6, '808080': 11, ffd8b5: 11, ffffff: 11 };
 const spider = { '202020': 5, '404040': 5, '616161': 5, '808080': 6, c0c0c0: 7, c00000: 13, ff4040: 14 };
 function writePeople(src, out) {
   const people = {}, tiles = [], backdrops = [];
@@ -25,7 +32,7 @@ function writePeople(src, out) {
     const found = tiles.findIndex(tile => tile.equals(data));
     return found === -1 ? tiles.push(data) - 1 : found;
   };
-  function actor(name, roles, quiet = false) {
+  function actor(name, roles, { quiet = false, backdrop = false, shade = false, fit = 8 } = {}) {
     const m = src.sprites.get(name);
     return Array.from({ length: m.n }, (_, i) => {
       const original = src.sprite(name, i);
@@ -37,9 +44,11 @@ function writePeople(src, out) {
       }
       const inks = Buffer.alloc(w * m.h).map((_, j) => {
         if (im.data[4 * j + 3] < 128) return 0;
-        const ink = roles[im.data.subarray(4 * j, 4 * j + 3).toString('hex')] ?? 0;
+        const colour = im.data.subarray(4 * j, 4 * j + 3).toString('hex');
+        const ink = roles[colour] ?? 0;
         if (quiet && ink === 14) return 2;
         const x = j % w, outsideFace = x < 4 || x >= 12;
+        if (shade && !outsideFace && (colour === 'c87a2c' || colour === 'ff9519')) return 3;
         if (outsideFace && ink >= 5 && ink <= 7) {
           if (roles === damsel) return 15;
           if (quiet) return ink === 5 ? 1 : 3;
@@ -47,15 +56,23 @@ function writePeople(src, out) {
         return ink;
       });
       const order = roles === tunnel ? [0, 2, 1] : [0, 1, 2, 3];
-      const frame = order.flatMap(pal => {
-        if (roles === damsel && pal === 3) return [];
+      const pieces = order.flatMap(pal => {
+        if (backdrop && pal === 3) return [];
         const mask = inks.map(ink => ink >> 2 === pal ? ink & 3 : 0);
-        return split(mask, w, m.h, m.ox, m.oy).map(({ p, dx, dy }) => {
-          const { data, flip } = canonical(p);
-          return [dy, tileId(encode(data)), pal | flip, dx];
-        });
+        return split(mask, w, m.h, m.ox, m.oy).map(({ p, dx, dy }) => ({ p, dx, dy, pal }));
       });
-      if (roles === damsel) {
+      // Keep the heavily inked pieces when other actors need the same lines.
+      for (const y of [...new Set(pieces.map(p => p.dy))].sort((a,b) => a-b)) {
+        const onLine = pieces.filter(p => p.dy <= y && y < p.dy + 16);
+        const ink = p => p.p.reduce((n, v) => n + Number(!!v), 0);
+        onLine.sort((a,b) => ink(a) - ink(b));
+        for (const piece of onLine.slice(0, Math.max(0, onLine.length-fit))) pieces.splice(pieces.indexOf(piece),1);
+      }
+      const frame = pieces.map(({ p, dx, dy, pal }) => {
+        const { data, flip } = canonical(p);
+        return [dy, tileId(encode(data)), pal | flip, dx];
+      });
+      if (backdrop) {
         const bg = inks.map(ink => ink >> 2 === 3 ? ink & 3 : 0), ids = [];
         for (let y = 0; y < 16; y += 8) for (let x = 0; x < 16; x += 8) {
           const grid = Buffer.alloc(64);
@@ -68,11 +85,26 @@ function writePeople(src, out) {
     });
   }
   for (const name of ['sRunLeft', 'sStandLeft', 'sPExit']) {
-    people[name] = actor(name, hero, name === 'sPExit');
-    if (name !== 'sPExit') people[name + 'Quiet'] = actor(name, hero, true);
+    people[name] = actor(name, hero, { quiet: name === 'sPExit' });
+    if (name !== 'sPExit') people[name + 'Quiet'] = actor(name, hero, { quiet: true });
   }
-  people.sDamselWaitScene = actor('sDamselLeft', damsel);
-  people.sDamselKissScene = actor('sDamselKissL', damsel);
+  people.sDamselWaitScene = actor('sDamselLeft', damsel, { backdrop: true });
+  people.sDamselKissScene = actor('sDamselKissL', damsel, { backdrop: true });
+  people.sDamselLeft = actor('sDamselLeft', damsel, { shade: true });
+  people.sDamselStandScene = actor('sDamselLeft', damsel, { fit: 3 });
+  people.sDamselStandQuiet = actor('sDamselLeft', damsel, { fit: 2 });
+  people.sDamselLeftIco = actor('sDamselLeftIco', damsel, { shade: true });
+  people.sStandLeftIco = actor('sStandLeftIco', hero, { quiet: true });
+  people.sStandLeftPartner = actor('sStandLeft', hero, { quiet: true, fit: 2 });
+  people.sPKissL = actor('sPKissL', hero, { quiet: true, fit: 2 });
+  people.sDamselRunL = actor('sDamselRunL', damsel, { fit: 3 });
+  people.sDamselRunQuiet = actor('sDamselRunL', damsel, { fit: 2 });
+  people.sDamselExit = actor('sDamselExit', damsel, { fit: 2 });
+  for (const name of ['sTunnelLeft', 'sTunnelRunL', 'sTunnelExit']) people[name] = actor(name, walkingTunnel, { fit: 3 });
+  for (const [roles, names] of [
+    [endingDamsel, ['sDamselLeft','sDamselRunL','sDamselFallL','sDamselStunL','sDamselDieLR']],
+    [endingTunnel, ['sTunnelLeft','sTunnelRunL','sTunnelFallL','sTunnelStunL','sTunnelDieLR']],
+  ]) for (const name of names) people[name + 'Ending'] = actor(name, roles);
   people.sTunnelManBetween = actor('sTunnelManLeft', tunnel);
   people.sGiantSpiderDisp = actor('sGiantSpiderDisp', spider);
   fs.writeFileSync(path.join(out, 'between-people.chr'), Buffer.concat(tiles));

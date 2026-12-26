@@ -6,7 +6,7 @@ const {timingFor}=require('./art-timing');
 const {gem}=require('./art-gems');
 const {image,blit}=require('./art-images');
 const {ordinary}=require('./mine-colours');
-const {poseNames,heroHeads,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD}=require('./hero-poses');
+const {poseNames,heroHeads,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD,DAMSEL_PALETTE}=require('./hero-poses');
 const { SPRITE, pictures } = require('./particles');
 const SPR=[ [15,7,39,55], [15,2,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
@@ -54,6 +54,9 @@ const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':
 const TUNNEL_MAP={'131313':1,'120a08':1,'001035':1,'002681':1,'0059a1':3,'68adec':3,'632f1d':2,'8e5925':2,'c87a2c':2};
 const tunnelHeadMap=grey=>({'202020':grey,'404040':grey,'4b4b4b':grey,'737373':grey,
   '808080':3,'ffd8b5':3,'ffffff':3,'ffff40':3});
+const DAMSEL_MAP={...CREATURE_MAPS.damsel, c00000:2, ff4040:2, fff568:0, fcff21:3,
+  c87a2c:3, ff9519:3, f69679:3, e3a688:0, ffd8b5:0, ffffff:0, '131313':0};
+const DAMSEL_FACE={'131313':1, e3a688:3, ffd8b5:3, ffffff:3, fff568:3};
 function maskedSprite(im,map){
   return Buffer.alloc(im.w*im.h).map((_,i)=>im.data[4*i+3]>=128 ? map[im.data.subarray(4*i,4*i+3).toString('hex')]??0 : 0);
 }
@@ -66,7 +69,7 @@ function basicAccents(original,ice){
 }
 const PACK_MAP={...HERO_MAP,'002157':1,'003471':2,'0072bc':2,'00aeef':3,'6dcff6':3,'808080':2,'c0c0c0':3};
 const POSE_COLOURS={
-  DAMSEL: [3,CREATURE_MAPS.damsel], TUNNEL: [0,TUNNEL_MAP,TUNNEL_PALETTE],
+  DAMSEL: [3,DAMSEL_MAP,DAMSEL_PALETTE], DAMSEL_HEAD: [0,DAMSEL_FACE,SPR[0]], TUNNEL: [0,TUNNEL_MAP,TUNNEL_PALETTE],
   JET: [0,PACK_MAP], JETR: [0,PACK_MAP], CAPE: [0,{...HERO_MAP,fcff21:2}],
 };
 function narrow(p,w,h){
@@ -131,7 +134,7 @@ function gather(src,ice=false){
       for(let i=0;i<count;i++){
         const map=colors?.map??poseColours?.[1]??(group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=originals[i];
-        const p=m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
+        const p=m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
         if(m.variant==='BASIC')for(const [,indices] of basicAccents(original,ice))indices.forEach((v,i)=>{if(v)p[i]=0;});
         if((group==='hero'&&(!m.variant||m.w>16)||head)&&!basicHead)clipped+=narrow(p,m.w,m.h);
         const layers=basicHead?basicAccents(original,ice):[[pal,p,group==='ghost'?GHOST_PALETTE:inks]];

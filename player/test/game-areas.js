@@ -93,8 +93,8 @@ function useArea(level) {
   spriteTiles = Buffer.concat(windows.map(window));
   pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   if (a === 4) { // his art has other numbers, and the damsel comes with her tiles: compiler/olmec-pages.js, which player/test/olmec-pages.js checks
-    const at = dir => f => fs.readFileSync(path.join(dir, /^(schr|frame)/.test(f) ? 'window' : '', f)), mine = at(path.join(dir, 'art')), made = require('../../compiler/olmec-pages').pages({ file: mine, sprites }, { file: at(path.join(root, 'build/art/olmec')), sprites: JSON.parse(own('sprites.json')) }, PAGES.map((p, page) => ({ frames: mine(\`frames\${p}.bin\`), page })), windows.length * 8);
-    pages = [...made.pages.map(p => ({ frames: p.frames, ...p.windows })), areaRope]; spriteTiles = Buffer.concat([spriteTiles, made.chr]);
+    const at = dir => f => fs.readFileSync(path.join(dir, /^(schr|frame)/.test(f) ? 'window' : '', f)), mine = at(path.join(dir, 'art')), made = require('../../compiler/olmec-pages').install({ file: mine, sprites }, { file: at(path.join(root, 'build/art/olmec')), sprites: JSON.parse(own('sprites.json')) }, PAGES.map((p, page) => ({ frames: mine(\`frames\${p}.bin\`), page })), spriteTiles, JSON.parse(own('window/sprite-window-layout.json')));
+    pages = [...made.pages.map(p => ({ frames: p.frames, ...p.windows })), areaRope]; spriteTiles = made.chr;
   }
   if (a === 2) { const ice = JSON.parse(own('sprites.json')); for (const n of ['sRubbleDark', 'sRubbleDarkSmall']) sprites[n] = ice[n]; }   // the mines have none
   ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];

@@ -321,7 +321,7 @@ function areaSprites(src,base,area){
 
 // Frame-local packing for areas. Keep complete animations co-resident when
 // possible, then pack whole pictures in the smallest additional banks.
-function compactBanks(sp,fixedKeys){
+function compactBanks(sp,fixedKeys,stayTogether=[]){
   const banks=[],refs=new Map();
   function insert(keys){
     let best,score=33;for(const b of banks){const missing=[...keys].filter(k=>!b.map.has(k)).length;if(b.keys.length+missing<=32&&missing<score){best=b;score=missing;}}
@@ -329,8 +329,15 @@ function compactBanks(sp,fixedKeys){
     for(const k of keys)if(!best.map.has(k)){best.map.set(k,best.keys.length);best.keys.push(k);}
     if(best.keys.length>32)throw Error('Area frame exceeds one 1KB window');return best;
   }
+  const together=sp.animations.filter(a=>stayTogether.includes(a.name)).flatMap(a=>a.frames);
+  if(together.length){
+    const keys=new Set(together.flatMap(f=>f.parts.map(p=>p.key)));
+    if(keys.size>32)throw Error('Resident lake sprites exceed one CHR window');
+    const bank=insert(keys);
+    for(const f of together)refs.set(f,bank);
+  }
   for(const a of sp.animations){
-    const moving=fixedKeys?a.frames.filter(f=>!isFixedFrame(a,f,fixedKeys)):a.frames;
+    const moving=a.frames.filter(f=>!refs.has(f)&&(!fixedKeys||!isFixedFrame(a,f,fixedKeys)));
     if(!moving.length)continue;
     const keys=new Set(moving.flatMap(f=>f.parts.map(p=>p.key)));
     if(keys.size<=32){const b=insert(keys);for(const f of moving)refs.set(f,b);}
@@ -512,19 +519,23 @@ function buildArea(root,out,name){
   write(out,'sprite-banks.bin',stream.bytes);json(out,'sprite-bank-frames.json',stream.frames);json(out,'sprite-bank-alternates.json',stream.alternates);json(out,'sprite-bank-usage.json',{banks:stream.banks});
   json(out,'palette-variants.json',{register:0x3f1b,normal:sp.palettes[2][3],ghost:0x30,normalFiles:['pal.bin','dark-pal.bin'],ghostFiles:['pal-ghost.bin','dark-pal-ghost.bin']});write(out,'hud-review.png',encodePng(h.preview));json(out,'creature-states.json',creatureStates(baseSP));
   const boss=name==='olmec'?phaseArt(src,bg.palettes):null,bossBytes=boss?.chr.length??0;
-  // Preserve the full review and the source frame numbers. The installed
-  // Keep the boss, his projectiles and the optional creatures in runtime CHR.
+  // Preserve the source frame numbers and full review. Install the boss,
+  // his projectiles and the optional creatures in runtime CHR.
   const used=boss?new Set(['sOlmecJewel','sYellowBall',...require('./area-beasts').pictureNames('olmec')]):null;
   const installed=boss?{...sp,animations:sp.animations.filter(a=>!sp.extra.includes(a)||used.has(a.name))}:sp;
   let installedStream=stream;
-  if(boss){
-    // Place the larger animations first to leave room for the carried Damsel's windows.
+  if(boss||name==='jungle'){
+    // Each fixed picture already has its tiles. Pack the larger moving animations first.
     const ordered=installed.animations.map(animation=>({animation,pairs:new Set(animation.frames.flatMap(f=>f.parts.map(p=>p.key))).size}));
     ordered.sort((a,b)=>b.pairs-a.pairs);
-    installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixedSpriteTiles(installed).fixedKeys);
+    // The mouth's head or turn uses one window. Its body and the smaller fish share the other.
+    const lake=name==='jungle'?['sPiranhaLeft','sDeadFishLeft','sFishBone','sJawsBody1L','sJawsBody2L','sJawsBody3L']:[];
+    installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixedSpriteTiles(installed).fixedKeys,lake);
   }
   const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(installed,installedStream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
-  const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0,usedBytes=bg.chr.length+4096+bossBytes+spriteBytes+jungleHudBytes;
+  const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0;
+  const packedSpriteBytes=boss?Math.ceil(window.layout.bankCount/4)*4096:spriteBytes;
+  const usedBytes=bg.chr.length+4096+bossBytes+packedSpriteBytes+jungleHudBytes;
   json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,bossBytes,bossPhysicalBase4K:boss?physicalBase+bg.chr.length/4096+1:null,omittedCommon:Object.keys(baseSP.meta).filter(n=>!sp.meta[n]),spriteBytes,...(jungleHudBytes?{localHudBytes:jungleHudBytes}:{}),usedBytes,areaBudget:24*4096,prgFrameBankStart:[0,64,97,105,113][area.number],prgFrameBankCount:8,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:area.number===1?55:chrHigh*64+63,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, optional boss/olmec.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. '+(jungleHudBytes?'Place hud.bin at bank 55 for the additional item icons, leaving the mine HUD intact. ':'HUD uses the last 4KB bank in later regions as agreed in PLAN.md. ')+'All frame pages are local to the area, including the hero pages.'});
   json(out,'area-inventory.json',{area:name,sourceScripts:area.scripts.map(n=>'scripts/'+n+'.gml'),lookNames:Object.keys(bg.names).length,looks:bg.looks.length,...(bg.excluded.length?{excludedLooks:bg.excluded}:{}),newAnimations:sp.extra.map(a=>({name:a.name,frames:a.frames.length,palette:a.pal,maxPiecesPerLine:Math.max(...a.frames.map(f=>f.max))})),estimatedTiming:sp.extra.filter(a=>a.timing.some(t=>t.estimated)).map(a=>a.name),composites:Object.keys(sp.composites)});
   const html=reviewArea(src,bg,sp,rest,name,out,boss);if(boss){const extra=writeBoss(path.join(out,'boss'),boss);write(out,'area-fragment.html',html+extra);write(out,'art.html',page(html+extra));}

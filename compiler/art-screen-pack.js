@@ -89,22 +89,22 @@ function buildScreens(root,out){
   const areaNames=['mines','jungle','ice','temple'],has=countColours;
   const stone=[
     [[0x07,0x07,0x17],[0x07,0x17,0x27]],
-    [[0x08,0x08,0x18],[0x08,0x18,0x19]],
+    [[0x07,0x17,0x18],[0x07,0x18,0x19]],
     [[0x0c,0x0c,0x1c],[0x0c,0x1c,0x11]],
-    [[0x07,0x18,0x27],[0x2d,0x18,0x27]],
+    [[0x07,0x17,0x00],[0x07,0x17,0x37]],
   ];
   const door={'000000':0,'070c10':0,'151e28':0,'34465b':1,'47617e':3};
   const dark=[
     {'180c0a':0,'261410':0,'632f1d':1,'8e5925':3,'c87a2c':3},
-    {'261410':0,'63461d':1,'8e7c25':3,'c8ae2c':3},
+    {'261410':0,'63461d':2,'8e7c25':3,'c8ae2c':3},
     {'0b141e':0,'11323e':1,'115393':3,'1271d3':3},
-    {'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3},
+    {'261410':0,'272018':1,'493c2f':1,'70674e':3,'ad9b68':3},
   ];
   const ledge=[
     {'180c0a':0,'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3},
     {'261410':0,'63461d':1,'8e7c25':2,'c8ae2c':2,'406618':2,'8dc63f':3},
     {'0b141e':0,'11323e':1,'115393':2,'1271d3':3},
-    {...dark[3],'493c2f':1},
+    {'261410':0,'272018':1,'493c2f':1,'70674e':2,'ad9b68':3},
   ];
   for(const [i] of areaNames.entries()){
     const original=panel(src,'rTransition'+(i+1),32,skip),art=fill(image(256,240));
@@ -116,6 +116,8 @@ function buildScreens(root,out){
     const tileStyle=(tile,x,y)=>{
       if(countColours(tile,['b8b8b8']))return {pal:3,map:{b8b8b8:3}};
       if((x<2||x>=30)&&y>=21&&y<24)return {pal:2,map:door};
+      // Temple cream is reserved for the edge of the walking ledge.
+      if(i===3)return y===24?{pal:1,map:ledge[i]}:{pal:0,map:dark[i]};
       if(y===0||y===16||y===24)return {pal:1,map:ledge[i]};
       return {pal:0,map:dark[i]};
     };

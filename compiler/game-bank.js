@@ -14,7 +14,7 @@ const PRG = { level: 2, effects: 4, sprites: 5, sprites2: 6, says: 7, generator:
 const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 24
 const PAGES = ['', '-1', '-2', '-3', '-4', '-5'];                                 // sprite frame records; their tiles are in windows of 1 KB, see build/art/A9-ABI.md
 const { VARIANTS, nameOf, poseNames, extraPoses } = require('./hero-poses');
-const { heroFrameBanks } = require('../forth/tools/area-data');
+const { heroFrameBanks, damselFrameBanks } = require('../forth/tools/area-data');
 const { assemble } = require('../forth/tools/asm');
 const HERO_DRAW_ORIGIN = 0xDE00;
 const SPRITE_TILES = Array.from({ length: 12 }, (_, i) => i ? '-' + i : '');
@@ -148,9 +148,11 @@ const HERO_LAYERS = {
 };
 const layerNames = Object.values(HERO_LAYERS);
 const headOf = (sprites, body) => sprites[body + 'Head'];
-function heroPage(file, sprites) {
-  const heads = extraPoses.filter(body => headOf(sprites, body));
-  const extra = withGuests(file, sprites, [...extraPoses, ...layerNames.map(([name]) => name), ...heads.map(body => body + 'Head')], DOUBLE_ROPE,
+const damselPose = name => name.startsWith('sPoseDAMSEL');
+function heroPage(file, sprites, damsel = false) {
+  const bodies = extraPoses.filter(body => damselPose(body) === damsel), heads = bodies.filter(body => headOf(sprites, body));
+  // Equipment has the same frame numbers in both costume banks.
+  const extra = withGuests(file, sprites, [...layerNames.map(([name]) => name), ...bodies, ...heads.map(body => body + 'Head')], DOUBLE_ROPE,
     Object.fromEntries(layerNames.map(([name, x, y]) => [name, [x, y]])));
   const id = (sprite, i) => extra.at[sprite.page + ':' + sprite.frames[i]];
   const rows = record => Array.from({ length: record[0] }, (_, i) => record.readInt8(1 + 4 * i));
@@ -317,10 +319,10 @@ function build(art, generator, sound, out, tools) {
   const sprites = JSON.parse(file('sprites.json')), hero0 = withGuests(file, sprites, GUESTS, ropeFrame), hero2 = withGuests(file, sprites, GUESTS2), number = (page, frame) => page ? hero0.at[page + ':' + frame] ?? (() => { throw Error(`page ${page} frame ${frame} is not in the hero's page`); })() : frame;
   SPRITE_TILES.forEach((p, i) => tiles(CHR.sprites + 2 * i, file(`schr${p}.bin`), 2));
   put(PRG.sprites, 0, packFrames(hero0.frames, hero0.windows)); put(PRG.sprites2, 0, packFrames(hero2.frames, hero2.windows));
-  const extra = heroPage(file, sprites);
+  const extra = heroPage(file, sprites), damsel = heroPage(file, sprites, true);
   fs.writeFileSync(path.join(out, 'hero-frames.bin'), packFrames(extra.frames, extra.windows));
   fs.writeFileSync(path.join(out, 'hero-layer-frames.json'), JSON.stringify(heroLayerFrames(sprites, extra)));
-  const first2 = n => hero2.at[sprites[n].page + ':' + sprites[n].frames[0]], reach = Object.fromEntries('lrud'.split('').map(k => [k, Math.max(hero0.reach[k], hero2.reach[k], extra.reach[k], BIG[k])]));
+  const first2 = n => hero2.at[sprites[n].page + ':' + sprites[n].frames[0]], reach = Object.fromEntries('lrud'.split('').map(k => [k, Math.max(hero0.reach[k], hero2.reach[k], extra.reach[k], damsel.reach[k], BIG[k])]));
   for (const [r, l, n = 1] of [['sKeyRight', 'sKeyLeft'], ['sWebCannonR', 'sWebCannonL'], ['sShotgunRight', 'sShotgunLeft'], ['sPistolRight', 'sPistolLeft'], ['sMacheteRight', 'sMacheteLeft'], ['sMattockRight', 'sMattockLeft'], ['sBowRight', 'sBowLeft', 4]])
     if (first2(l) !== first2(r) + n) throw Error('sides of ' + r);
   const rare = Object.entries({ BOULDER: ['sBoulderRotateR', 4], TIKI: ['sGiantTikiHead', 1], KALI: ['sKaliHead1', 3], HOLE: ['sGTHHole', 1], DOLLAR: ['sSmallCollect', 3], HEART: ['sSmoochHeart', 2], YELL: ['sYellHelp', 1], POOF: ['sPoof', 6], FLARE: ['sFlare', 2], RUBBLE: ['sRubble', 1], PARTICLES: [PARTICLES, 7] });
@@ -337,11 +339,12 @@ function build(art, generator, sound, out, tools) {
 
   const animations = [...Object.values(ANIMS), ...poseNames];
   const pages = animations.map(n => +extraPoses.includes(n));
-  const lists = animations.map((n, i) => sprites[n].frames.map(f => pages[i] ? extra.at[sprites[n].page + ':' + f] : number(sprites[n].page, f)));
+  const costumePage = name => damselPose(name) ? damsel : extra;
+  const lists = animations.map((n, i) => sprites[n].frames.map(f => pages[i] ? costumePage(n).at[sprites[n].page + ':' + f] : number(sprites[n].page, f)));
   const sequences = [0, 1].map(page => lists.filter((_, i) => pages[i] === page).flat());
   const heads = animations.filter((_, i) => pages[i]).flatMap(name => {
     const head = headOf(sprites, name);
-    return head ? head.frames.map(f => extra.at[head.page + ':' + f]) : sprites[name].frames.map(() => 255);
+    return head ? head.frames.map(f => costumePage(name).at[head.page + ':' + f]) : sprites[name].frames.map(() => 255);
   });
   if (sequences.some(l => l.length > 256)) throw Error('hero animation frames exceed one-byte offsets on their page');
   const position = lists.map((_, i) => lists.slice(0, i).reduce((at, list, j) => at + (pages[i] === pages[j] ? list.length : 0), 0));
@@ -359,6 +362,7 @@ function build(art, generator, sound, out, tools) {
     `${reach.l} CONSTANT SAFE_LEFT`, `${256 - reach.r - reach.l} CONSTANT SAFE_WIDE`, `${23 + reach.u} CONSTANT SAFE_TOP`, `${215 - reach.d - 23 - reach.u} CONSTANT SAFE_HIGH`, `${number(sprites.sBlock.page, sprites.sBlock.frames[0])} CONSTANT F_BLOCK`, ...[['WHIP', 'sWhipLeft'], ['WHIPPRE', 'sWhipPreL'], ['SLASH', 'sSlashLeft'], ['MACHETEPRE', 'sMachetePreL'], ['MATTOCKPRE', 'sMattockPreL'], ['DIG', 'sMattockHitL'], ['CHAIN', 'sChain'], ['ROPETOP', 'sRopeTop'], ['ROPE', 'sRope'], ['ROPEEND', 'sRopeEnd'], ['EXPLOSION', 'sExplosion'], ['ARMED', 'sBombArmed', 1]].map(([n, s, i = 0]) => `${number(sprites[s].page, sprites[s].frames[i])} CONSTANT F_${n}`), `${hero0.at.rope2} CONSTANT F_ROPE2`, ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`),
     `${HERO_DRAW_ORIGIN} CONSTANT HERO_EXTRA_DRAW`, `${HERO_DRAW_ORIGIN + 3} CONSTANT HERO_HEAD_DRAW`,
     ...heroFrameBanks.map((n, i) => `${n | 128} CONSTANT HERO_FRAME_BANK_${i}`),
+    ...damselFrameBanks.map((n, i) => `${n | 128} CONSTANT DAMSEL_FRAME_BANK_${i}`),
     `${heart[0].tile} CONSTANT HUD_HEART_LEFT`, `${heart[1].tile} CONSTANT HUD_HEART_RIGHT`, `${bomb[0] - 4} CONSTANT MINE_BOMB_OFFSET`, ''].join('\n'));
   const later = require('./area-beasts'), theirs = later.spritesOf('jungle'), at3 = later.page('jungle').at;   // the third page
   const left = (s, n) => { const f = theirs[s].frames.map(f => at3[theirs[s].page + ':' + f]); if (f.length !== n || f.some((v, i) => v !== f[0] + i)) throw Error('pictures of ' + s); return f[0]; };

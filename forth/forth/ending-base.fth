@@ -81,6 +81,7 @@ A CONSTANT GOLD
 65C1 CONSTANT EN_LINE
 65C2 CONSTANT EN_NT
 65C3 CONSTANT EN_OLDBANK \ of the effects
+65C4 CONSTANT EN_ART_BANK
 
 CODE EN_HOOK \ runs at EN_NMI: sprites, then colours or a line or a column or strips
   lda TL_OAM
@@ -146,7 +147,7 @@ h: lda EN_HOOK,y
   jmp LN_COPIES
 END-CODE
 CODE EN_DATA \ the pictures' bank at A000: nothing that lies there is called until EN_BACK
-  lda #EN_DATABANK
+  lda EN_ART_BANK
   sta $5115
   rts
 END-CODE
@@ -308,12 +309,19 @@ out: rts
 levels: .byte 0 0 1 1 2 2 2 3 3 4 4
 END-CODE
 CODE EN_TILES \ all sprites are in one set of 8 KB
+  ldy HHERO
+  lda EN_ART_BANKS,y
+  sta EN_ART_BANK
+  lda EN_CHR_HIGH,y
+  sta $5130
+  lda EN_CHR_LOW,y
+  clc
+  .rep 8
+  sta $5120+I
+  adc #1
+  .end
   lda #2
   sta $5130
-  .rep 8
-  lda #EN_SPRITES+I
-  sta $5120+I
-  .end
   .rep 4               \ an empty bank for the first two tiles of line 0: the MMC5 fetches them before it knows that the picture has begun
   lda #EN_EMPTY+I
   sta $5128+I

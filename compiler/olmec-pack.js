@@ -38,7 +38,8 @@ function regionChr(art,layout,boss){
   put('rope overlay',read('window/rope-overlay.chr'),FIRST+room.length/CHR);
   put('olmec',boss.chr,layout.bossPhysicalBase4K);
   const chunks=layout.spriteBytes/BANK,sprites=Buffer.concat(Array.from({length:chunks},(_,i)=>read(`window/schr${i?'-'+i:''}.bin`)));
-  put('sprites',sprites,FIRST+layout.windowBankBase1K/4);
+  const windows=JSON.parse(read('window/sprite-window-layout.json')).bankCount;
+  put('sprites',sprites.subarray(0,Math.ceil(windows/4)*CHR),FIRST+layout.windowBankBase1K/4);
   return {chr:out,used};
 }
 // The map again, in the module's form: one dictionary, one tile array and one index array for all appearances of the bank.

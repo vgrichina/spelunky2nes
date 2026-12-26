@@ -1997,6 +1997,12 @@ x: sta XCOUNTS,y
 END-CODE
 CODE EN_START \ of a scene: its picture is there, the screen is off
   stx TL_X
+  lda HHERO
+  cmp #2
+  bne room
+  lda #$2D
+  sta TL_PAL+23       \ the Tunnel Man's hair
+room:
   lda #0
   sta $5105
   sta EN_NEXT

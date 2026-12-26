@@ -43,6 +43,7 @@ function run(m, g, pads, { until } = {}) {
     if (pc === at('BETWEEN-MAIN') && n === 1) {
       depth = x; shown = frames; nes.pad = 0;
       m.poke('HLEVEL', g.level); m.put('GAINED', g.xmoney, 3); m.put('MONEY', g.money, 3); m.put('LTIME', g.steps, 2); m.poke('LIFE', g.life);
+      if (g.hero !== undefined) m.poke('HHERO', g.hero);
       m.put('GMIN', Math.floor(g.before / 2000), 2); m.put(at('GMIN') + 2, g.before % 2000, 2);
       m.poke('TUNNELS', g.stage); m.put(at('TUNNELS') + 1, g.given, 3); m.poke('H_GEAR_LO', g.gear ?? 0); m.poke('CARRY', g.carry ?? 0);
       [...LOOT, ...KILLS].forEach((kind, i) => { const f = pack.from[i], v = g[kind] || 0; if (kind === 'xdamsels') m.poke(MRESCUED, v); else if (f & 0x80) m.poke(0x7E10 + (f & 127), v); else m.poke(at('KILLS') + f, v); });
@@ -159,28 +160,29 @@ function lines(r, g) {
   } else if (r.damsel && r.damsel.kissed) middle(27, 'MY HERO!');
   return out;
 }
-const scene = pack.sceneArt(), ICONS = pack.ICONS;
+const scene = pack.sceneArt();
 function sprites(r, g) { // [x, y, attributes, 32 bytes of the tile] of all that shows
   const out = [], put = (name, i, x, y, turned, behind = 0) => {
     for (const [dy, tile, attr, dx] of scene.pieces(name, i)) { const X = x + (turned ? -dx - 8 : dx); if (X >= 0 && X < 256) out.push([X, y + dy, (turned ? attr ^ 64 : attr) | behind, tile.toString('hex')].join()); } };
   const w = r.walker;
   const quiet = !!r.man;
-  if (w && w.sprite === 'exit') { if (g.gear & 16) put('sJetpackBack', 0, w.x, 184); if (g.gear & 8) put('sCapeBack', 0, w.x, 188); put('sPExit', w.image, w.x, 184, true); } else if (w) {
+  if (w && w.sprite === 'exit') { if (g.gear & 16) put('sJetpackBack', 0, w.x, 184); if (g.gear & 8) put('sCapeBack', 0, w.x, 188); put(pack.costume('sPExit', g.hero), w.image, w.x, 184, true); } else if (w) {
     if (g.carry) put(pack.HANDS.find(h => types.get(h[0]) === g.carry)[1], 0, w.x + 4, 186);
-    put((w.sprite === 'run' ? 'sRunLeft' : 'sStandLeft') + (quiet ? 'Quiet' : ''), w.image, w.x, 184, true);
+    put(pack.costume((w.sprite === 'run' ? 'sRunLeft' : 'sStandLeft') + (quiet ? 'Quiet' : ''), g.hero), w.image, w.x, 184, true);
     if ((!quiet || !r.damsel) && g.gear & 16) put('sJetpackRight', 0, w.x - 4, 183);
   }
   if (r.heart) put('sSmoochHeart', r.heart.alarm & 1, r.heart.x, r.heart.y);
-  if (r.damsel) put(r.damsel.kissing ? 'sDamselKissScene' : 'sDamselWaitScene', r.damsel.kissing ? Math.floor(r.damsel.image) : 0, 152, 184);
+  if (r.damsel) put(pack.costume(r.damsel.kissing ? 'sDamselKissScene' : 'sDamselWaitScene', g.hero), r.damsel.kissing ? Math.floor(r.damsel.image) : 0, 152, 184);
   if (r.man) put(r.heart ? 'sTunnelManQuiet' : 'sTunnelManBetween', 0, 72, 184);
-  for (const [all, dx, y] of [[r.loot, 104, 75], [r.kills, 96, 83]]) [...new Set(all.map(o => o.kind))].forEach((kind, i) => put(ICONS[kind], 0, dx + 32 * i, y, false, 32));
+  for (const [all, dx, y] of [[r.loot, 104, 75], [r.kills, 96, 83]]) [...new Set(all.map(o => o.kind))].forEach((kind, i) => put(pack.icon(kind, g.hero), 0, dx + 32 * i, y, false, 32));
   return out.sort();
 }
 function look(m, r, g) {
   const { nes } = m, area = Math.min(3, g.level - 1 >> 2), want = sprites(r, g), art = decodePng(fs.readFileSync(ART + 'transition' + (area + 1) + '.png')), PAL = createNes.PALETTE;
+  const spriteBank = pack.HERO_CHR[g.hero ?? 0];
   for (let i = 0; i < 2; i++) {
     m.frame(); const got = [];
-    for (let k = 0; k < 256; k += 4) { const [y, t, a, x] = nes.oam.subarray(k, k + 4); if (y >= 0xEF) continue; const at = 16 + 1048576 + (pack.CHR * 4096) + (t & 1) * 4096 + (t & 254) * 16; got.push([x, y + 1, a & 0xE3, rom.subarray(at, at + 32).toString('hex')].join()); }
+    for (let k = 0; k < 256; k += 4) { const [y, t, a, x] = nes.oam.subarray(k, k + 4); if (y >= 0xEF) continue; const at = 16 + 1048576 + spriteBank * 4096 + (t & 1) * 4096 + (t & 254) * 16; got.push([x, y + 1, a & 0xE3, rom.subarray(at, at + 32).toString('hex')].join()); }
     assert.deepEqual(got.sort(), want, 'sprites of level ' + g.level);
   }
   const palettes = fs.readFileSync(ART + 'transition' + (area + 1) + '.pal');
@@ -206,7 +208,7 @@ function look(m, r, g) {
       if (man && x >= 64 && x < 80) {
         const tile = (y - 176 >> 3) * 2 + (x - 64 >> 3);
         expected = PAL[palettes[8 + sample(man, tile * 16 + (y & 7))]];
-      } else if (r.damsel && x >= 144 && x < 160) {
+      } else if (r.damsel && g.hero !== 1 && x >= 144 && x < 160) {
         const tile = (y - 176 >> 3) * 2 + (x - 144 >> 3), id = scene.backgroundFrames[damselPose * 4 + tile];
         expected = PAL[palettes[12 + sample(Buffer.from(scene.backdrop[id], 'hex'), y & 7)]];
       }

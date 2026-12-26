@@ -6,6 +6,7 @@ const { image, blit } = require('./art-images');
 const TUNNEL_PALETTE = [0x0F, 0x01, 0x17, 0x11];
 const TUNNEL_HEAD = [0x0F, 0x0F, 0x2D, 0x37];
 const TUNNEL_ICE_HEAD = [0x0F, 0x2D, 0x21, 0x30];
+const DAMSEL_PALETTE = [0x0F, 0x06, 0x16, 0x27];
 
 const VARIANTS = {
   DAMSEL: {
@@ -38,7 +39,7 @@ const poseNames = Object.entries(VARIANTS).flatMap(([variant, poses]) =>
   [...new Set(Object.values(poses))].map(body => nameOf(variant, body)));
 const extraPoses = ['DAMSEL', 'TUNNEL', 'BASIC'].flatMap(variant =>
   [...new Set(Object.values(VARIANTS[variant]))].map(body => nameOf(variant, body)));
-const heroHeads = ['TUNNEL', 'BASIC'].flatMap(variant =>
+const heroHeads = ['TUNNEL', 'DAMSEL', 'BASIC'].flatMap(variant =>
   [...new Set(Object.values(VARIANTS[variant]))].map(body => nameOf(variant, body) + 'Head'));
 const poseTiming = {
   ATTACK: 'sAttackLeft', PUSH: 'sPushLeft', EXIT: 'sPExit', CRAWL: 'sCrawlLeft', STUN: 'sStunL',
@@ -62,7 +63,7 @@ function poseSources(src) {
     const timing = poseTiming[pose] ?? (/RunL$/.test(body) ? 'sRunLeft' : /Climb$/.test(body) ? 'sClimbUp' : body);
     const dims = { ...base, name, ox: -left, oy: -top, w: right - left, h: bottom - top, variant, timing };
     sprites.set(name, dims);
-    if (variant === 'TUNNEL' || variant === 'BASIC') {
+    if (variant === 'TUNNEL' || variant === 'DAMSEL' || variant === 'BASIC') {
       const head = name + 'Head';
       sprites.set(head, { ...dims, name: head, variant: variant + '_HEAD' });
       pictures.set(head, i => src.sprite(body, i));
@@ -85,4 +86,4 @@ function poseSources(src) {
   }
   return { sprites, pictures };
 }
-module.exports = { VARIANTS, nameOf, poseNames, extraPoses, heroHeads, poseSources, TUNNEL_PALETTE, TUNNEL_HEAD, TUNNEL_ICE_HEAD };
+module.exports = { VARIANTS, nameOf, poseNames, extraPoses, heroHeads, poseSources, TUNNEL_PALETTE, TUNNEL_HEAD, TUNNEL_ICE_HEAD, DAMSEL_PALETTE };

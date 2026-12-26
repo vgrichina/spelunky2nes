@@ -45,6 +45,7 @@ function run(m, g, pads, { until, night = false, free = false } = {}) {
     if (n.endsWith('MAIN')) {
       depth = x; r = null; before = null; k = 0; last = 0; nes.pad = 0; sounds = []; part = n === 'ENDING-MAIN' ? 'the ending' : 'the credits'; start = frames;
       if (part === 'the credits') { nes.ram[x] = +night; depth += 2; return; }
+      if (g.hero !== undefined) m.poke('HHERO', g.hero);
       m.put('MONEY', g.money, 3); m.put('GMIN', Math.floor(g.before / 2000), 2); m.put(at('GMIN') + 2, g.before % 2000, 2); m.put('LTIME', g.steps, 2);
       m.put('KILLSUM', g.killed, 2); m.put('SAVESUM', g.saved, 2); for (let i = 0; i < 8; i++) m.poke('KILLS', i < 3 ? g.kills3[i] : 0, i); m.poke('MRESCUED', g.rescued);
       if (g.gear !== undefined) m.poke('H_GEAR_LO', g.gear); m.poke('CARRY', g.carry ?? 0); return;

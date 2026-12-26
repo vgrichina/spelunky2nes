@@ -105,7 +105,7 @@ function join(game, out) {
   const data = Buffer.alloc((ending.EFFECTS - 2) * K8), old = fs.readFileSync(path.join(game, 'data.bin'));
   if (old.length > (30 - 3) * K8) throw Error('the game reaches bank 30');
   old.copy(data);
-  const { entries } = list(), chr = Buffer.alloc(192 * K4), tiles = fs.readFileSync(path.join(game, 'chr.bin'));
+  const { entries } = list(), chr = Buffer.alloc(200 * K4), tiles = fs.readFileSync(path.join(game, 'chr.bin'));
   if (tiles.length > 152 * K4) throw Error("the game's tiles reach the screens");
   tiles.copy(chr);
   RECORDS.forEach((name, i) => {
@@ -118,10 +118,16 @@ function join(game, out) {
   fs.readFileSync(path.join(out, 'title-tiles.bin')).copy(chr, CHR.extra * K4);
   fs.readFileSync(path.join(out, 'scores-block.bin')).copy(chr, CHR.sprites * K4 + 14 * 16);
   tiles.copy(chr, CHR.font * K4, 0, K4);                               // the letters of the status bar, for these screens
-  fs.readFileSync(path.join(out, 'between-tiles.bin')).copy(chr, between.CHR * K4);
+  for (const [hero, bank] of between.HERO_CHR.entries()) {
+    fs.readFileSync(path.join(out, 'between-tiles-' + hero + '.bin')).copy(chr, bank * K4);
+  }
+  fs.readFileSync(path.join(out, 'between-pictures.bin')).copy(data, (between.DATA - 3) * K8);
   fs.readFileSync(path.join(out, 'between-damsel-tiles.bin')).copy(chr, between.DAM_CHR * K4);
-  fs.readFileSync(path.join(out, 'ending-tiles.bin')).copy(chr, ending.CHR * K4);
-  fs.readFileSync(path.join(out, 'ending-data.bin')).copy(data, (ending.DATA - 3) * K8);
+  fs.readFileSync(path.join(out, 'ending-tiles.bin')).copy(chr, ending.FONT * K4);
+  for (const [hero, bank] of ending.HERO_CHR.entries()) {
+    fs.readFileSync(path.join(out, 'ending-sprites-' + hero + '.bin')).copy(chr, bank * K4);
+    fs.readFileSync(path.join(out, 'ending-data-' + hero + '.bin')).copy(data, (ending.HERO_DATA[hero] - 3) * K8);
+  }
   const { packSong } = require('../../compiler/sound-bank');
   for (const [n, bank] of Object.entries(ending.SONGS)) {
     packSong(fs.readFileSync(`build/sound/${n}.bin`)).copy(data, (bank - 3) * K8);

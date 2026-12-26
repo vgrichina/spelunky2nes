@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial mod, not for sale. Terms: COPYING.txt.
-// Pictures for forth/forth/between.fth out of build/art/screens/front-sprites.json: all that can show there in one set of 8 KB.
-//   between-pack.js GAME OUT   OUT/between-data.fth, OUT/between-tiles.bin
+// Pictures for forth/forth/between.fth from build/art/screens: one set of tiles per chosen character.
+//   between-pack.js GAME OUT   OUT/between-data.fth, OUT/between-pictures.bin and three 8 KB tile sets
 'use strict';
 const fs = require('fs'), path = require('path');
 const { LOOT, KILLS } = require('../../reference/front');
 const ART = path.join(__dirname, '../../build/art/screens'), BANK = 80, CHR = 179, SCREENS = 156;    // PRG bank of the code, 4 KB banks of the sprites and of transition1
 const MAN_TILE = 252, MAN_ATTRIBUTE = 2 << 6 | (CHR + 1 - 128);
 const DAM_CHR = 188, DAM_ATTRIBUTE = 3 << 6 | (DAM_CHR - 128);
+const DATA = 77, HERO_CHR = [CHR, 192, 194];
 const ICONS = { gold: 'sGoldChunk', emeralds: 'sEmerald', sapphires: 'sSapphire', rubies: 'sRuby', nuggets: 'sGoldNugget', goldbar: 'sGoldBarDraw', goldbars: 'sGoldBarsDraw', bigemeralds: 'sEmeraldBig',
   bigsapphires: 'sSapphireBig', bigrubies: 'sRubyBig', diamonds: 'sDiamond', xdamsels: 'sDamselLeft', scarabs: 'sScarabDisp', idols: 'sGoldIdolIco', skulls: 'sCrystalSkullIco',
   bats: 'sBatLeft', snakes: 'sSnakeLeft', spiders: 'sSpider', deadfish: 'sDeadFishLeftIco', piranhas: 'sPiranhaLeftIco', skeletons: 'sSkeletonLeft', zombies: 'sZombieLeft', vampires: 'sVampireLeft', frogs: 'sFrogLeft',
@@ -27,6 +28,15 @@ const SPEECH = [[1, 5, "HEY THERE! I'M THE TUNNEL MAN!"], [1, 6, 'I DIG SHORTCUT
 const KILLED = { bats: 0, snakes: 1, spiders: 2, skeletons: 3, cavemen: 4, giantspiders: 5, damselsKilled: 6, shopkeepers: 7 };
 const extra = [...LOOT.slice(12), ...KILLS.filter(n => !(n in KILLED))];
 const from = [...LOOT, ...KILLS].map((n, i) => i < 11 ? 8 + i : n === 'xdamsels' ? 0x80 : n in KILLED ? KILLED[n] : 0x80 + extra.indexOf(n));
+const costumes = [
+  {},
+  { sRunLeft: 'sDamselRunL', sRunLeftQuiet: 'sDamselRunQuiet', sStandLeft: 'sDamselStandScene', sStandLeftQuiet: 'sDamselStandQuiet',
+    sPExit: 'sDamselExit', sDamselWaitScene: 'sStandLeftPartner', sDamselKissScene: 'sPKissL' },
+  { sRunLeft: 'sTunnelRunL', sRunLeftQuiet: 'sTunnelRunL', sStandLeft: 'sTunnelLeft', sStandLeftQuiet: 'sTunnelLeft', sPExit: 'sTunnelExit' },
+];
+const costume = (sprite, hero) => costumes[hero]?.[sprite] ?? sprite;
+const icon = (kind, hero) => hero === 1 && kind === 'xdamsels' ? 'sStandLeft' :
+  hero === 1 && kind === 'damselsKilled' ? 'sStandLeftIco' : ICONS[kind];
 
 function sceneArt() {
   const json = JSON.parse(fs.readFileSync(path.join(ART, 'front-sprites.json')));
@@ -44,11 +54,6 @@ function sceneArt() {
       const ink = attr & 3;
       let tile = chr.subarray(base + n * 32, base + n * 32 + 32);
       if (!ink && sprite === 'sSmoochHeart') return [dy, tile, attr | 1, dx];
-      if (!ink && (sprite === 'sDamselLeft' || sprite === 'sDamselLeftIco')) {
-        tile = Buffer.from(tile);
-        tile.fill(0, 0, 8).fill(0, 16, 24);
-        return [dy, tile, attr | 1, dx];
-      }
       if (ink === 2) {
         // Turn opaque black into a cutout. Transfer the middle and light
         // inks of the old steel row to grey and cream in the new row.
@@ -64,45 +69,52 @@ function sceneArt() {
   }
   return { pieces, backdrop, backgroundFrames: [[blank, blank, blank, blank], ...backdrops].flat().map(key => backdrop.indexOf(key)) };
 }
-function pictures() {
+function pictures(hero = 0) {
   const art = sceneArt(), pairs = [], frames = [], starts = {};
   const add = (sprite, i, turned, behind = 0) => frames.push(art.pieces(sprite, i).map(([dy, tile, attr, dx]) => {
     const found = pairs.findIndex(p => p.equals(tile)), p = found < 0 ? pairs.push(tile) - 1 : found;
     return [dy, p, (turned ? attr ^ 64 : attr) | behind, turned ? -dx - 8 : dx];
   }));
-  for (const n of [...LOOT, ...KILLS]) add(ICONS[n], 0, false, 32);
-  for (const [name, sprite, count, turned] of OTHERS) { starts[name] = frames.length; for (let i = 0; i < count; i++) add(sprite, i, turned); }
+  for (const n of [...LOOT, ...KILLS]) add(icon(n, hero), 0, false, 32);
+  for (const [name, sprite, count, turned] of OTHERS) { starts[name] = frames.length; for (let i = 0; i < count; i++) add(costume(sprite, hero), i, turned); }
   for (const [name, sprite] of HANDS) { starts[name] = frames.length; add(sprite, 0); }
   if (pairs.length > 128 + MAN_TILE / 2) throw Error(pairs.length + ' sprite pairs overlap the Tunnel Man backdrop');
   if (frames.length > 127) throw Error('too many pictures between the levels');
   return { pairs, frames, starts, art };
 }
 function build(game, out) {
-  const { pairs, frames, starts, art } = pictures(), pieces = [], at = [];
-  const records = new Map();
-  for (const f of frames) {
-    const record = [f.length, ...f.flatMap(([dy, p, attr, dx]) => [dy - 1 & 255, (p & 127) << 1 | p >> 7, attr, dx & 255])];
-    const key = record.join(',');
-    if (!records.has(key)) {
-      records.set(key, pieces.length);
-      pieces.push(...record);
+  const sets = HERO_CHR.map((_, hero) => pictures(hero)), { starts, art } = sets[0];
+  const data = Buffer.alloc(8192);
+  let end = sets.length * 256;
+  for (const [hero, { frames, pairs }] of sets.entries()) {
+    const records = new Map();
+    for (const [i, f] of frames.entries()) {
+      const record = [f.length, ...f.flatMap(([dy, p, attr, dx]) => [dy - 1 & 255, (p & 127) << 1 | p >> 7, attr, dx & 255])];
+      const key = record.join(',');
+      if (!records.has(key)) {
+        if (end + record.length > data.length) throw Error('between pictures exceed their data bank');
+        records.set(key, end);
+        data.set(record, end);
+        end += record.length;
+      }
+      data.writeUInt16LE(0xA000 + records.get(key), hero * 256 + 2 * i);
     }
-    const offset = records.get(key);
-    at.push(offset & 255, offset >> 8);
+    const tiles = Buffer.alloc(2 * 4096);
+    pairs.forEach((pair, i) => pair.copy(tiles, i * 32));
+    if (!hero) fs.readFileSync(path.join(ART, 'between-man.chr')).copy(tiles, 4096 + MAN_TILE * 16);
+    fs.writeFileSync(path.join(out, 'between-tiles-' + hero + '.bin'), tiles);
   }
+  fs.writeFileSync(path.join(out, 'between-pictures.bin'), data);
   const types = fs.readFileSync(path.join(game, 'items/item-types.fth'), 'latin1'), type = n => +(new RegExp(`^(\\d+) CONSTANT ${n}$`, 'm').exec(types) ?? (() => { throw Error('no ' + n); })())[1];
   const table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + a.slice(16 * i, 16 * i + 16).join(' ')), 'END-CODE'];
-  fs.writeFileSync(path.join(out, 'between-data.fth'), ['\\ Made by forth/tools/between-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT BETWEEN_BANK`, `${BANK | 128} CONSTANT LN_BANK`, `${(CHR - 128) * 4} CONSTANT BT_SPRITES`, `${(SCREENS - 128) * 4} CONSTANT BT_SCREENS`,
+  fs.writeFileSync(path.join(out, 'between-data.fth'), ['\\ Made by forth/tools/between-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT BETWEEN_BANK`, `${BANK | 128} CONSTANT LN_BANK`, `${DATA | 128} CONSTANT BT_PICTURE_BANK`, `${(SCREENS - 128) * 4} CONSTANT BT_SCREENS`,
     ...OTHERS.map(([n]) => `${starts[n]} CONSTANT ${n}`), `${MAN_TILE} CONSTANT BT_MAN_TILE`, `${MAN_ATTRIBUTE} CONSTANT BT_MAN_ATTRIBUTE`, `${DAM_ATTRIBUTE} CONSTANT BT_DAM_ATTRIBUTE`,
-    ...table('BT_DAMS_TILES', art.backgroundFrames), ...table('BT_FROM', from), ...table('BT_HANDS', [...HANDS.flatMap(([n]) => [type(n), starts[n]]), 0]), ...table('BT_SPEECH', [...SPEECH.flatMap(([t, l, s]) => [t, l, s.length, ...Buffer.from(s)]), 0, 0, 0]), ...table('BT_PICTURES', at), ...table('BT_PIECES', pieces), ''].join('\n'));
-  const tiles = Buffer.alloc(2 * 4096);
-  pairs.forEach((pair, i) => pair.copy(tiles, i * 32));
-  fs.readFileSync(path.join(ART, 'between-man.chr')).copy(tiles, 4096 + MAN_TILE * 16);
-  fs.writeFileSync(path.join(out, 'between-tiles.bin'), tiles);
+    ...table('BT_CHR_HIGH', HERO_CHR.map(n => n >> 6)), ...table('BT_CHR_LOW', HERO_CHR.map(n => (n & 63) * 4)),
+    ...table('BT_DAMS_TILES', art.backgroundFrames), ...table('BT_FROM', from), ...table('BT_HANDS', [...HANDS.flatMap(([n]) => [type(n), starts[n]]), 0]), ...table('BT_SPEECH', [...SPEECH.flatMap(([t, l, s]) => [t, l, s.length, ...Buffer.from(s)]), 0, 0, 0]), ''].join('\n'));
   const damsel = Buffer.alloc(4096);
   art.backdrop.forEach((data, i) => Buffer.from(data, 'hex').copy(damsel, i * 16));
   fs.writeFileSync(path.join(out, 'between-damsel-tiles.bin'), damsel);
-  console.log(`between the levels: ${frames.length} pictures, ${pairs.length} sprite pairs, ${art.backdrop.length + 4} backdrop tiles, ${pieces.length + at.length} bytes of tables`);
+  console.log(`between the levels: ${sets[0].frames.length} pictures per character, ${sets.map(set => set.pairs.length).join('/')} sprite pairs, ${end} bytes of pictures`);
 }
 if (require.main === module) build(...process.argv.slice(2));
-module.exports = { BANK, CHR, SCREENS, MAN_TILE, MAN_ATTRIBUTE, DAM_CHR, pictures, sceneArt, from, extra, HANDS, SPEECH, ICONS, KILLED };
+module.exports = { BANK, CHR, HERO_CHR, DATA, SCREENS, MAN_TILE, MAN_ATTRIBUTE, DAM_CHR, pictures, sceneArt, costume, icon, from, extra, HANDS, SPEECH, ICONS, KILLED };

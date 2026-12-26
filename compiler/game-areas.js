@@ -54,7 +54,7 @@ function bank(game, title, out) {
 }
 
 function join(game, title, out, gen) {
-  const { areas, heroFrameBanks, packAreaData } = require('../forth/tools/area-data'), { packFrames } = require(path.resolve(game, 'src/forth/tools/pack-frames.js')), G = require('./game-bank'), { packSong } = require('./sound-bank');
+  const { areas, heroFrameBanks, damselFrameBanks, packAreaData } = require('../forth/tools/area-data'), { packFrames } = require(path.resolve(game, 'src/forth/tools/pack-frames.js')), G = require('./game-bank'), { packSong } = require('./sound-bank');
   const rom = Buffer.from(fs.readFileSync(path.join(title, 'title.nes'))), PRG = 128 * K8;
   if (rom.length !== 16 + 2 * PRG) fail('title.nes is not of 1 MB and 1 MB');
   const at = n => rom.subarray(16 + n * K8, 16 + (n + 1) * K8), tiles = n => rom.subarray(16 + PRG + n * K4);
@@ -81,7 +81,14 @@ function join(game, title, out, gen) {
   const minesFile = f => fs.readFileSync(path.join(game, 'art', /^(schr|frame)/.test(f) ? 'window' : '', f));
   const draw = fs.readFileSync(path.join(game, 'draw-5.bin'));
   const layers = fs.readFileSync(path.join(game, 'hero-layer-code.bin'));
-  const mineHero = G.heroPage(minesFile, mine);
+  const mineHero = G.heroPage(minesFile, mine), mineDamsel = G.heroPage(minesFile, mine, true);
+  const heroFrames = (hero, spriteBase) => {
+    const packed = packFrames(hero.frames, { ...hero.windows, base: spriteBase });
+    draw.copy(packed, 0xF00);
+    layers.copy(packed, G.HERO_DRAW_ORIGIN - 0xC000);
+    return packed;
+  };
+  put(damselFrameBanks[0], heroFrames(mineDamsel, base(0)));
   const layouts = [], minesReach = [undefined, G.GUESTS2].map(g => G.withGuests(minesFile, mine, g));
   for (let a = 1; a < 5; a++) {
     const art = `build/art/${AREAS[a]}`, l = areas[a], layout = JSON.parse(fs.readFileSync(`${art}/area-layout.json`));
@@ -91,20 +98,20 @@ function join(game, title, out, gen) {
     if (layout.physicalBase4K !== l.chr4K || layout.windowBankBase1K !== base(a)) fail('layout of ' + AREAS[a]);
     const first = l.region * 64 + base(a) / 4, last = l.chr4K + l.banks4K;
     chr(l.chr4K, bg, first); chr(l.chr4K + bg.length / K4, fs.readFileSync(`${art}/window/rope-overlay.chr`), first);
-    windows.forEach((f, i) => chr(first + 2 * i, file(f), last));
+    if (a !== 4) windows.forEach((f, i) => chr(first + 2 * i, file(f), last));
     if (l.hud4K && !tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) chr(l.hud4K, Buffer.from(tiles(0).subarray(0, K4)), 192);
     if (!tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) fail('letters of ' + AREAS[a]);
     // the two pages of sprites that the game draws, with the numbers of the mines, then the pages with the area's own
     const sprites = JSON.parse(file('sprites.json'));
-    const hero = G.heroPage(file, sprites);
-    if (JSON.stringify(hero.at) !== JSON.stringify(mineHero.at)) fail(`hero page of ${AREAS[a]} has other numbers than in the mines`);
-    for (const k of 'lrud') if (hero.reach[k] > Math.max(mineHero.reach[k], G.BIG[k])) fail(`a hero picture of ${AREAS[a]} exceeds the drawing bounds`);
-    const heroBytes = packFrames(hero.frames, { ...hero.windows, base: base(a) });
-    draw.copy(heroBytes, 0xF00);
-    layers.copy(heroBytes, G.HERO_DRAW_ORIGIN - 0xC000);
-    put(heroFrameBanks[a], heroBytes);
-    const olmec = a === 4 && require('./olmec-pages').pages({ file: minesFile, sprites: mine }, { file, sprites }, minesReach, windows.length * 8);   // his art has other numbers
-    if (olmec) chr(first + 2 * windows.length, olmec.chr, last);
+    const hero = G.heroPage(file, sprites), damsel = G.heroPage(file, sprites, true);
+    for (const [page, minesPage, bank] of [[hero, mineHero, heroFrameBanks[a]], [damsel, mineDamsel, damselFrameBanks[a]]]) {
+      if (JSON.stringify(page.at) !== JSON.stringify(minesPage.at)) fail(`hero page of ${AREAS[a]} has other numbers than in the mines`);
+      for (const k of 'lrud') if (page.reach[k] > Math.max(minesPage.reach[k], G.BIG[k])) fail(`a hero picture of ${AREAS[a]} exceeds the drawing bounds`);
+      put(bank, heroFrames(page, base(a)));
+    }
+    const olmec = a === 4 && require('./olmec-pages').install({ file: minesFile, sprites: mine }, { file, sprites }, minesReach,
+      Buffer.concat(windows.map(file)), JSON.parse(file('window/sprite-window-layout.json')));
+    if (olmec) chr(first, olmec.chr, last);
     const pages = olmec ? olmec.pages : [G.withGuests(file, sprites), G.withGuests(file, sprites, G.GUESTS2)], old = minesReach.map(p => p.at);
     pages.forEach((p, i) => {
       if (JSON.stringify(p.at) !== JSON.stringify(old[i])) fail(`page ${i} of ${AREAS[a]} has other numbers than in the mines`);
@@ -130,7 +137,7 @@ function join(game, title, out, gen) {
     for (let i = 0; i < PALETTE_BYTES; i += 32) palette.copy(data, variantAt + i);
     behind.packBehind(names, data, masks).copy(data, backdropAt);
     finish(a, data); put(l.prg, data);
-    layouts.push(`${AREAS[a]}: ${bg.length >> 10} + ${windows.length * 8} KB of tiles`);
+    layouts.push(`${AREAS[a]}: ${bg.length >> 10} + ${olmec ? olmec.chr.length / 1024 : windows.length * 8} KB of tiles`);
   }
   fs.writeFileSync(path.join(out, 'areas.nes'), rom);
   console.log(`areas: ${code.length} bytes of code in each data bank; ${layouts.join(', ')}`);

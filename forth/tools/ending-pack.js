@@ -9,6 +9,7 @@ const fs = require('fs'), path = require('path');
 const { image, blit, crop, source } = require('../../compiler/art-images'), { quantize, histogram, choose } = require('../../compiler/art-colour'), { BackgroundBanks, planar } = require('../../compiler/tiles-mines');
 const { CHEST_MAP } = require('../../compiler/art-front-sprites'), { CREDITS } = require('../../reference/front'), between = require('./between-pack');
 const root = path.join(__dirname, '../..'), ART = path.join(root, 'build/art/screens'), BANK = 86, CREDITS_BANK = 62, DATA = 63, CHR = 181, FONT = 183, TEMPLE = 184, BIG = 186, LAVA = 187;
+const HERO_DATA = [DATA, 78, 79], HERO_CHR = [CHR, 196, 198];
 const SONGS = { victory: 60, credits: 61 }, EFFECTS = 96;                              // PRG banks: PLAN.md has 56-63 for the sound; no song needs 62 and 63
 const RECORD = { temple: 5, volcano: 6, desert: 7 }, FIRST = 5, COLUMNS = 71;         // columns 5-75 of the room can be seen
 const png = JSON.parse(fs.readFileSync(path.join(ART, 'front-background.json'))), maps = fs.readFileSync(path.join(ART, 'front-background-maps.bin'));
@@ -19,11 +20,32 @@ const palette = n => [...fs.readFileSync(path.join(ART, n + '.pal'))];
 const SPRITES = [['EN_RUN', 'sRunLeft', 6, true], ['EN_STAND', 'sStandLeft', 1, true], ['EN_FALL', 'sDieLFall', 1], ['EN_STUN', 'sStunL', 5], ['EN_LEFTPOSE', 'sStandLeft', 1], ['EN_JUMP', 'sJumpLeft', 1], ['EN_JET', 'sJetpackRight', 1],
   ['EN_GOLD', 'sBigTreasure', 1], ['EN_BURN', 'sBurn', 9], ['EN_PUFF', 'sPoof', 6], ['EN_HESIL', 'sPlayerSil', 8], ['EN_GOLDSIL', 'sTreasureSil', 1], ['EN_FLAME', 'sVolcanoFlame', 5],
   ['EN_CAMEL', 'sCamel', 6], ['EN_CARAVAN', 'sCaravan1', 4], ['EN_CARAVANHER', 'sCaravan2', 4], ['EN_PALM', 'sPalmTree', 1], ['EN_SHRUB', 'sShrub', 1], ['EN_PALMNIGHT', 'sPalmTreeDark', 1], ['EN_SHRUBNIGHT', 'sShrubDark', 1]];
-function pictures() {
+const actors = [
+  {},
+  { EN_RUN: 'sDamselRunL', EN_STAND: 'sDamselLeft', EN_FALL: 'sDamselFallL', EN_STUN: 'sDamselStunL', EN_LEFTPOSE: 'sDamselLeft', EN_JUMP: 'sDamselDieLR' },
+  { EN_RUN: 'sTunnelRunL', EN_STAND: 'sTunnelLeft', EN_FALL: 'sTunnelFallL', EN_STUN: 'sTunnelStunL', EN_LEFTPOSE: 'sTunnelLeft', EN_JUMP: 'sTunnelDieLR' },
+];
+function pictures(hero = 0) {
   const pairs = [], frames = [], starts = {}, count = {};
-  const pair = (bank, n) => { const at = (bank - json.windowBankBase1K) * 1024 + n * 32, t = chr.subarray(at, at + 32); let i = pairs.findIndex(p => p.equals(t)); if (i < 0) i = pairs.push(Buffer.from(t)) - 1; return i; };
-  const add = (sprite, i, turned) => { const s = json.sprites[sprite]; if (!s) throw Error('no sprite ' + sprite); frames.push(s.frames[i].pieces.map(([dy, n, attr, dx]) => [dy, pair(s.frames[i].bank, n), turned ? attr ^ 64 : attr, turned ? -dx - 8 : dx])); };
-  for (const [name, sprite, n, turned] of SPRITES) { starts[name] = frames.length; for (let i = 0; i < n; i++) add(sprite, i, turned); count[name] = Math.max(...frames.slice(starts[name]).map(f => f.length)); }
+  const artwork = hero ? between.sceneArt() : null;
+  const pair = tile => {
+    const i = pairs.findIndex(p => p.equals(tile));
+    return i < 0 ? pairs.push(tile) - 1 : i;
+  };
+  const add = (sprite, i, turned, actor) => {
+    const source = actor ? artwork.pieces(actor + 'Ending', i) : (() => {
+      const s = json.sprites[sprite];
+      if (!s) throw Error('no sprite ' + sprite);
+      const f = s.frames[i], at = (f.bank - json.windowBankBase1K) * 1024;
+      return f.pieces.map(([dy, n, attr, dx]) => [dy, chr.subarray(at + n * 32, at + n * 32 + 32), attr, dx]);
+    })();
+    frames.push(source.map(([dy, tile, attr, dx]) => [dy, pair(tile), turned ? attr ^ 64 : attr, turned ? -dx - 8 : dx]));
+  };
+  for (const [name, sprite, n, turned] of SPRITES) {
+    starts[name] = frames.length;
+    for (let i = 0; i < n; i++) add(sprite, i, turned, actors[hero][name]);
+    count[name] = Math.max(...frames.slice(starts[name]).map(f => f.length));
+  }
   for (const [name, sprite] of between.HANDS) { starts[name] = frames.length; add(sprite, 0); }
   if (pairs.length > 256) throw Error(pairs.length + ' pairs of tiles in the ending, 256 fit');
   if (frames.length > 127) throw Error('too many pictures in the ending');
@@ -87,8 +109,17 @@ function letters(game) {
 }
 
 function build(game, out) {
-  const { pairs, frames, starts, count: pieces } = pictures(), t = temple(), l = letters(game), bytes = [], at = [];
-  for (const f of frames) { at.push(bytes.length & 255, bytes.length >> 8); bytes.push(f.length); for (const [dy, p, attr, dx] of f) bytes.push(dy - 1 & 255, (p & 127) << 1 | p >> 7, attr, dx & 255); } // the PPU shows sprites one line lower
+  const variants = HERO_DATA.map((_, hero) => {
+    const variant = pictures(hero), bytes = [], at = [];
+    // The PPU shows sprites one line lower.
+    for (const f of variant.frames) {
+      at.push(bytes.length & 255, bytes.length >> 8);
+      bytes.push(f.length);
+      for (const [dy, p, attr, dx] of f) bytes.push(dy - 1 & 255, (p & 127) << 1 | p >> 7, attr, dx & 255);
+    }
+    return { ...variant, bytes, at };
+  });
+  const { frames, starts, count: pieces, bytes, at } = variants[0], t = temple(), l = letters(game);
   const table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + [...a.slice(16 * i, 16 * i + 16)].join(' ')), 'END-CODE'];
   const strip = cells => [...cells.map(c => c[0]), ...cells.map(c => c[1])], cells = (a, r) => Array.from({ length: a.cols }, (_, c) => a.at(c, r));
   const types = fs.readFileSync(path.join(game, 'items/item-types.fth'), 'latin1'), type = n => +(new RegExp(`^(\\d+) CONSTANT ${n}$`, 'm').exec(types) ?? (() => { throw Error('no ' + n); })())[1];
@@ -115,15 +146,24 @@ function build(game, out) {
   put('EN_WORDS', [...[[8, 2, 4, 'FINAL SCORE:'], [12, 5, 4, 'TIME:'], [13, 6, 4, 'KILLS:'], [14, 7, 4, 'SAVES:'], [14, 8, 4, 'YOU SHALL BE REMEMBERED'], [15, 8, 11, 'AS A HERO.']].flatMap(([line, status, col, t]) => [line, status, col, ...(status < 8 ? [0x77, 0xE0] : [0x3F, 0]), t.length, ...Buffer.from(t)]), 255]);
   put('EN_PICTURES', at);
   put('EN_PIECES', bytes);
-  for (const [name, bank] of [['ending', BANK], ['credits', CREDITS_BANK]]) fs.writeFileSync(path.join(out, name + '-data.fth'), ['\\ Made by forth/tools/ending-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT ENDING_BANK`, `${CREDITS_BANK | 128} CONSTANT CREDITS_BANK`, `${bank | 128} CONSTANT LN_BANK`, `${DATA | 128} CONSTANT EN_DATABANK`, `${SONGS.victory} CONSTANT VICTORY_SONG`, `${SONGS.credits} CONSTANT CREDITS_SONG`, `${(CHR - 128) * 4} CONSTANT EN_SPRITES`,  '240 CONSTANT EN_EMPTY',
+  for (const [name, bank] of [['ending', BANK], ['credits', CREDITS_BANK]]) fs.writeFileSync(path.join(out, name + '-data.fth'), ['\\ Made by forth/tools/ending-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT ENDING_BANK`, `${CREDITS_BANK | 128} CONSTANT CREDITS_BANK`, `${bank | 128} CONSTANT LN_BANK`, `${SONGS.victory} CONSTANT VICTORY_SONG`, `${SONGS.credits} CONSTANT CREDITS_SONG`, '240 CONSTANT EN_EMPTY',
     `${FONT - 128} CONSTANT EN_FONT`, `${BIG - 128} CONSTANT EN_BIG`, `${FIRST} CONSTANT EN_FIRST`, `${3 << 6 | LAVA - 128} CONSTANT EN_LAVA`, `${NIGHT} CONSTANT EN_NIGHTFONT`, `${FRAME} CONSTANT EN_FRAME`, `${t.chest.col & 31} CONSTANT EN_CHESTAT`, `${t.chest.row} CONSTANT EN_CHESTY`,
     ...Object.entries(place).map(([n, v]) => `${n.endsWith('_EX') ? v : 0xA000 + v} CONSTANT ${n}`), ...SPRITES.map(([n]) => `${starts[n]} CONSTANT ${n}`),
+    ...table('EN_ART_BANKS', HERO_DATA.map(n => n | 128)), ...table('EN_CHR_HIGH', HERO_CHR.map(n => n >> 6)), ...table('EN_CHR_LOW', HERO_CHR.map(n => (n & 63) * 4)),
     ...table('EN_HANDS', [...between.HANDS.flatMap(([n]) => [type(n), starts[n]]), 0]),         ...table('EN_YOUMADEIT', [...'YOU MADE IT!'].map(c => c === ' ' ? 255 : l.index.y[c] * 4)), ...table('EN_SPELUNKY', [...'SPELUNKY'].map(c => l.index.y[c] * 4)), ...table('EN_SPELUNKYN', [...'SPELUNKY'].map(c => l.index.n[c] * 4)),
     `${l.index.w.$ * 4} CONSTANT EN_DOLLAR`, `${l.index.w[0] * 4} CONSTANT EN_ZERO`, ''].join('\n'));
-  const sprites = Array.from({ length: 2 }, (_, k) => { const b = Buffer.alloc(4096); pairs.slice(k * 128, k * 128 + 128).forEach((p, i) => p.copy(b, i * 32)); return b; }), stones = Buffer.alloc(8192); t.tiles.copy(stones); const molten = Buffer.alloc(4096); lava.forEach((t, i) => t.copy(molten, i * 16));
-  if (data.length > 8192) throw Error('too much in bank 63: ' + data.length);
-  fs.writeFileSync(path.join(out, 'ending-data.bin'), Buffer.from(data)); fs.writeFileSync(path.join(out, 'ending-tiles.bin'), Buffer.concat([...sprites, l.small, stones, l.big, molten]));
-  console.log(`ending: ${frames.length} pictures, ${pairs.length} of 256 pairs of tiles, ${bytes.length + at.length} bytes of tables; temple ${t.kinds.length} kinds of ${COLUMNS} columns, ${t.tiles.length / 4096} banks; ${data.length} bytes in bank ${DATA}; ${l.count} big letters; ${lava.length} tiles of the fountain; chest`, JSON.stringify({ ...t.chest, rows: undefined }), 'pieces', JSON.stringify(pieces));
+  for (const [hero, variant] of variants.entries()) {
+    const sprites = Buffer.alloc(8192);
+    variant.pairs.forEach((p, i) => p.copy(sprites, i * 32));
+    fs.writeFileSync(path.join(out, 'ending-sprites-' + hero + '.bin'), sprites);
+    const own = Buffer.from([...data.slice(0, place.EN_PICTURES), ...variant.at, ...variant.bytes]);
+    if (own.length > 8192) throw Error('too much in ending bank ' + HERO_DATA[hero] + ': ' + own.length);
+    fs.writeFileSync(path.join(out, 'ending-data-' + hero + '.bin'), own);
+  }
+  const stones = Buffer.alloc(8192); t.tiles.copy(stones);
+  const molten = Buffer.alloc(4096); lava.forEach((t, i) => t.copy(molten, i * 16));
+  fs.writeFileSync(path.join(out, 'ending-tiles.bin'), Buffer.concat([l.small, stones, l.big, molten]));
+  console.log(`ending: ${frames.length} pictures per character, ${variants.map(set => set.pairs.length).join('/')} of 256 pairs of tiles, ${data.length} bytes in bank ${DATA}`, 'pieces', JSON.stringify(pieces));
 }
 if (require.main === module) build(...process.argv.slice(2));
-module.exports = { BANK, SONGS, EFFECTS, CHR, FONT, TEMPLE, BIG, LAVA, CREDITS_BANK, DATA, RECORD, FIRST, COLUMNS, SPRITES, pictures, temple, asset, letters, palette, room, look };
+module.exports = { BANK, SONGS, EFFECTS, CHR, FONT, TEMPLE, BIG, LAVA, CREDITS_BANK, DATA, HERO_DATA, HERO_CHR, RECORD, FIRST, COLUMNS, SPRITES, pictures, temple, asset, letters, palette, room, look };

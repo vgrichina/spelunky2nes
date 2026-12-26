@@ -247,6 +247,8 @@ save: sta PTR
 END-CODE
 CODE HERO-COLOURS \ after SETUP, while rendering is off
   lda HHERO
+  cmp #1
+  beq damsel
   cmp #2
   bne done
   lda #$3F
@@ -268,6 +270,18 @@ ink: lda TUNNEL_INKS,y
   sta $2006
   lda #$2D
   sta $2007          \ ice keeps the saucer's blue at $3F1A
+  bne leave
+damsel:
+  lda #$3F
+  sta $2006
+  lda #$1D
+  sta $2006
+  lda #$06
+  sta $2007
+  lda #$16
+  sta $2007
+  lda #$27
+  sta $2007
 leave:
   lda #$3F
   sta $2006

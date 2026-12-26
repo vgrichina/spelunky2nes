@@ -17,7 +17,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert/stric
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
 const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables, withGuests, heroPage } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
-const { VARIANTS, nameOf, extraPoses, TUNNEL_PALETTE, TUNNEL_ICE_HEAD } = require('../../compiler/hero-poses');
+const { VARIANTS, nameOf, extraPoses, TUNNEL_PALETTE, TUNNEL_ICE_HEAD, DAMSEL_PALETTE } = require('../../compiler/hero-poses');
 const { pack, compare: compareLevel } = require('./gen');
 const WALL_TEST = process.argv[2] === 'wall-edges';
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
@@ -39,6 +39,7 @@ const window = f => art('window/' + f), spriteTiles = Buffer.concat(SPRITE_TILES
 const pages = PAGES.map(p => ({ frames: window(`frames${p}.bin`), ...windowTables(window, p) }));
 const heroFrames = withGuests(window, sprites).at;
 const extraFrames = heroPage(window, sprites).at;
+const damselFrames = heroPage(window, sprites, true).at;
 const heart = JSON.parse(window('hud-heart.json')), rope = JSON.parse(window('rope-double.json'));
 const ropePicture = (dy, tile, attr, dx, mask) => ({ frames: Buffer.from([1, 3, 0, 1, dy, tile, attr, dx]), banks: [255], slots: [255], masks: [mask] });
 pages.push(ropePicture(rope.dy, rope.tile, rope.attr, rope.dx, rope.mask));
@@ -291,7 +292,7 @@ function animator(state) {
     at += speed; fast = vx >= 512;
     const extra = +extraPoses.includes(sprite);
     return { name, page: art.page, frame, extra, head: head && { page: head.page, frame: head.frames[phase] },
-      packed: extra ? extraFrames[art.page + ':' + frame] : art.page ? heroFrames[art.page + ':' + frame] : frame };
+      packed: extra ? (variant === 'DAMSEL' ? damselFrames : extraFrames)[art.page + ':' + frame] : art.page ? heroFrames[art.page + ':' + frame] : frame };
   };
 }
 // The creatures that the ROM has, and the picture lists by the numbers of forth/forth/game-mobs.fth
@@ -748,6 +749,7 @@ function follow(s, seed, level, g, progress) {
     colours.set(TUNNEL_PALETTE.slice(1), 17);
     if (level >= 9 && level <= 12) colours[25] = TUNNEL_ICE_HEAD[1];
   }
+  if (g.state.isDamsel) colours.set(DAMSEL_PALETTE.slice(1), 29);
   result.levels++; result.dark += +!!g.flags.dark;
   h.hp = s.byte('LIFE'); play.bar = baseHud(h.hp, bag(s), play.w.equipment, gearLine(gearTiles(play.w, seed)), level);
   const shop = play.w.path.flat().findIndex(p => p === 4 || p === 5);
@@ -1098,7 +1100,7 @@ function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: 
   if (nes.prgRam[room.at('BT_PAGETIME') - 0x6000] > 50) for (let i = 0; i < 24; i++) s.frame();
   pages.forEach((_, i) => { pages[i] = nes.prgRam[room.at('BT_PAGE') + i - 0x6000]; }); if (pages[0] || pages[1]) result.turns++;
   const r = { phase: 2, counted: v.gained, money: v.money, walker: null, heart: null, damsel: saved ? { kissed: true } : null, man: at('BT_TALK') < 128 ? { talk: at('BT_TALK') } : null, loot: seen(names, pages[0]), kills: seen(killed, pages[1]) };
-  room.look({ nes, byte: () => 0, frame: () => s.frame() }, r, { level, steps: time, before: total - time });
+  room.look({ nes, byte: () => 0, frame: () => s.frame() }, r, { level, steps: time, before: total - time, hero: s.byte('HHERO') });
   want.set(nes.screen); result.screens++;                                   // equal to the art, texts and sprites: that is what game.lua has to find
   nes.pad = [0x40, 0x10][rnd?.(2) ?? 1]; for (let i = 0; i < 8 && !at('BT_EVENT'); i++) s.frame(); nes.pad = 0;   // no longer: the level comes at once
   assert.equal(s.byte('LIFE'), Math.min(99, hearts + (saved ? 1 : 0)), 'the kiss gives a heart');

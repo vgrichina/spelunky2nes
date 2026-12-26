@@ -130,12 +130,17 @@ h: lda BT_HOOK,y
   jmp LN_COPIES
 END-CODE
 CODE BT_TILES ( area -- ) \ all sprites are in one set of 8 KB
+  ldy HHERO
+  lda BT_CHR_HIGH,y
+  sta $5130
+  lda BT_CHR_LOW,y
+  clc
+  .rep 8
+  sta $5120+I
+  adc #1
+  .end
   lda #2
   sta $5130
-  .rep 8
-  lda #BT_SPRITES+I
-  sta $5120+I
-  .end
   lda 0,x
   asl a
   asl a
@@ -876,15 +881,22 @@ END-CODE
 CODE BT_PUT \ A = picture, BT_PX and BT_PY its place, X = place in OAM
   asl a
   tay
-  lda BT_PICTURES,y
+  lda HHERO
   clc
-  adc #<BT_PIECES
-  sta PTR
-  lda BT_PICTURES+1,y
-  adc #>BT_PIECES
+  adc #$A0
   sta PTR+1
+  lda #0
+  sta PTR
+  lda (PTR),y
+  sta TEMP
+  iny
+  lda (PTR),y
+  sta PTR+1
+  lda TEMP
+  sta PTR
   ldy #0
   lda (PTR),y
+  beq done
   sta TEMP
 l: iny
   lda (PTR),y
@@ -916,6 +928,7 @@ next: inx
   inx
   dec TEMP
   bne l
+done:
   rts
 END-CODE
 CODE BT_HERO \ X = place in OAM
@@ -1010,6 +1023,8 @@ CODE BT_DRAW ( turn -- ) \ in every other picture the counted ones the other way
   inx
   inx
   stx TL_X
+  lda #BT_PICTURE_BANK
+  sta $5115
   ldx #0
   stx TL_OAM
   stx BT_DAMS_FRAME
@@ -1046,7 +1061,12 @@ noheart: lda #184
   pla
   clc
   adc #BT_KISS
-waits: jsr BT_PUT
+waits: ldy HHERO
+  cpy #1
+  bne partner
+  ldy #0
+  sty BT_DAMS_FRAME
+partner: jsr BT_PUT
 nodamsel: lda BT_TALK
   bmi noman
   lda #72
@@ -1099,6 +1119,8 @@ h: sta OAM,x
   inx
   inx
   bne h
+  lda #$81
+  sta $5115
   lda #1
   sta TL_OAM
   ldx TL_X
@@ -1168,6 +1190,9 @@ END-CODE
 CODE BT_LIGHT
   lda #2
   sta $5104
+  lda HHERO
+  cmp #1
+  beq man
   lda BT_DAMSEL
   beq man
   lda #BT_DAM_ATTRIBUTE
