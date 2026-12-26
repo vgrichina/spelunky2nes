@@ -6,6 +6,11 @@
 \ Whip hits use OFL bit 5. Creature slots never use the resting-item overlay;
 \ REST_OLDLOOK is their eight-bit blast-hit mask, valid when OFL bit 7 is set.
 \ Allocating or transforming a creature resets OFL, invalidating stale masks.
+DECIMAL
+31 CONSTANT BLAST_LEFT
+31 CONSTANT BLAST_TOP
+35 CONSTANT BLAST_WIDE
+35 CONSTANT BLAST_HIGH
 HEX
 VARIABLE MOBS_WEAPON   \ 0 whip, 1 machete, 2 mattock
 VARIABLE MI_X
@@ -163,7 +168,54 @@ CODE MOBS-BLAST-BOX
   sta MI_BY
   lda #30
   sta MI_BY+1
-  lda $2E
+  \ A low-byte rejection proves no overlap. An uncertain slot still uses MI_HITS.
+  lda AREA_NUMBER
+  bne hit
+  ldy $70D8            \ MCOUNT
+  beq clear
+  stx MI_X
+  lda BOX2
+  sec
+  sbc #BLAST_LEFT
+  sta MI_PLACE
+  lda BOX2+2
+  sec
+  sbc #BLAST_TOP
+  sta MI_PLACE+1
+  lda SIZE2
+  clc
+  adc #BLAST_WIDE
+  sta TEMP
+  lda SIZE2+2
+  clc
+  adc #BLAST_HIGH
+  sta MI_X+1
+scan: ldx $702F,y       \ MORDER - 1
+  lda OXL,x
+  sec
+  sbc MI_PLACE
+  cmp TEMP
+  bcs next
+  lda OYL,x
+  sec
+  sbc MI_PLACE+1
+  cmp MI_X+1
+  bcc found
+next: dey
+  bne scan
+  ldx MI_X
+clear:
+  .rep 4
+  lda BOX2+I
+  sta $7210+I
+  .end
+  lda SIZE2
+  sta $7214
+  lda SIZE2+2
+  sta $7215
+  rts
+found: ldx MI_X
+hit: lda $2E
   jmp MI_HITS
 END-CODE
 CODE MOBS-ITEM-SPAWN \ ( type x y vx vy -- slot | -1 )

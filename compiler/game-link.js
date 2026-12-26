@@ -96,7 +96,23 @@ hook('item-rules.fth', ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  c
   if (!start.includes('CODE IG-Q') || !start.includes(': IG-INIT')) throw Error('game-link: IG-INIT has changed');
   write('item-start.fth', 'DECIMAL\n' + start);
 }
-hook('mobs-items.fth', ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
+// MFINDS can only accept origins inside these bounds, expressed modulo 256.
+const hitBoxes = Object.fromEntries(['FX', 'FY', 'FW', 'FH'].map(name => {
+  const body = new RegExp(`^CODE ${name}\\n([^]*?)^END-CODE`, 'm').exec(finds)[1];
+  return [name, [...body.matchAll(/\d+/g)].map(([value]) => Number(value))];
+}));
+const { FX, FY, FW, FH } = hitBoxes;
+const blastLeft = 4 + Math.max(...FW.map((width, i) => width - FX[i]));
+const blastTop = 16 + Math.max(...FH.map((height, i) => height - FY[i]));
+const blastBounds = [
+  'DECIMAL',
+  blastLeft + ' CONSTANT BLAST_LEFT',
+  blastTop + ' CONSTANT BLAST_TOP',
+  blastLeft + Math.max(...FX) - 4 + ' CONSTANT BLAST_WIDE',
+  blastTop + Math.max(...FY) - 16 + ' CONSTANT BLAST_HIGH',
+  '',
+].join('\n');
+hook('mobs-items.fth', ["DECIMAL\n31 CONSTANT BLAST_LEFT\n31 CONSTANT BLAST_TOP\n35 CONSTANT BLAST_WIDE\n35 CONSTANT BLAST_HIGH\n", blastBounds], ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
 hook('item-shop.fth', ['  .end\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', '  .end\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
 hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
   ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it

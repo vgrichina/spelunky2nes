@@ -1148,17 +1148,15 @@ save: sta 0,x
   rts
 END-CODE
 CODE H_ROPE_HIT \ BOX/SIZE against one continuous ladder per deployed rope.
-  lda #0
-  sta H_I
+  ldx #0
   lda #4
   sta SIZE2
-loop: ldx H_I
-  lda OTYPE,x
+loop: lda OTYPE,x
   cmp #H_ROPETYPE
   beq rope
   cmp #H_ROPEEXTEND
   bne next
-rope:
+rope: stx H_I
   lda OSTATUS,x
   bmi next
   lda OFRAME,x
@@ -1189,7 +1187,7 @@ rope:
   dec BOX2+3
 touch:
   jsr BOX_TOUCH
-  beq next
+  beq missed
   ldx H_I
   \ Align helpers expect hit-x + 8. The rope origin is centre minus 8.
   lda OXL,x
@@ -1216,10 +1214,11 @@ one:
   lda #1
   sta H_HIT
   rts
-next: inc H_I
-  lda H_I
-  cmp #64
+missed: ldx H_I
+next: inx
+  cpx #64
   bcc loop
+  stx H_I
   lda #0
   rts
 END-CODE

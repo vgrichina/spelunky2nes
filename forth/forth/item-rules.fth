@@ -1122,19 +1122,19 @@ CODE IG_FAST_ITEM \ A: 0 handled, 1 static event, 2 jar break, 3 rock hit, 4 det
   lda OTYPE,x
   beq handled
   sta IG_TYPE
+  cmp #IT_BOMB
+  beq decay
   jsr IG_TREASURE_REG
   bcc nonloot
   jmp IG_FAST_TREASURE
-nonloot: lda IG_TYPE
-  cmp #IT_ARROW
+nonloot: cmp #IT_ARROW
   bne events
   lda OANIM,x
   cmp #1
-  bne ordinaryarrow
+  bne decay
   lda #0
   sta OANIM,x
   jmp handled
-ordinaryarrow: lda IG_TYPE
 events:
   cmp #IT_EXPLOSION
   beq special
@@ -1144,7 +1144,7 @@ events:
   beq special
   cmp #IT_SNAKE
   beq special
-  lda OEXTRA,x
+decay: lda OEXTRA,x
   beq timer
   dec OEXTRA,x
 timer: lda IG_TYPE
