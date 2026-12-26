@@ -558,7 +558,14 @@ inx1: lda H_BLOCKS+2,x
   bne next
   cpy #$10
   bcs next
-iny1: jsr BLOCK_FALL
+iny1: lda AREA_NUMBER   \ on lava it floats: GB_FLOATS of game-beasts.fth
+  cmp #3
+  bcc dry
+  lda #$C3
+  ldy #$D2
+  jsr IG_FAR
+  bcs nolie
+dry: jsr BLOCK_FALL
   ldy GI
   lda GPX
   beq lies

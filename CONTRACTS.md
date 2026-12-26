@@ -66,7 +66,7 @@ Others ask for additions to kinds.js and things.js in their report.
 
 ## Banks of the game ROM (decided 2026-12-22)
 
-PRG, 8 KB each: 0, 1 code; 2 level data, light; 3 fixed code; 4 effects and pitch table; 5-8 sprite frames; 9, 10 generator; 11 the code of the light (dark levels use bank 2 like the others; unlit cells show tile $FF); 12 cave song; 13 title song; 14 still screens; 15-17 creatures; 18-20 items and hero actions; 21 the game's own rarely used code, 22 its reserve; 23-29 free; 30 prompt; 31 mirror of 3. CHR, 4 KB each: 0 status bar; 1-3 mines tiles; 4-7 notice, title, transition, game over; from 8 sprites.
+PRG, 8 KB each: 0, 1 code; 2 level data, light; 3 fixed code; 4 effects and pitch table; 5-8 sprite frames; 9, 10 generator; 11 the code of the light (dark levels use bank 2 like the others; unlit cells show tile $FF); 12 cave song; 13 title song; 14 still screens; 15-17 creatures; 18-20 items and hero actions; 21 the game's own rarely used code, 22 the pictures between levels and tables of the light; 23, 24 creatures; 25 the hero, 26 shops and the waking of things, 27 the game's overflow, 28, 29 weapons, altar, idol; 30 prompt; 31 mirror of 3. Banks from 32 on: PLAN.md. CHR, 4 KB each: 0 status bar; 1-3 mines tiles; 4-7 notice, title, transition, game over; from 8 sprites.
 
 $D700 of bank 2: look of a resting thing, one byte per thing type, 0 = none. Code that switches the data bank restores it from a variable, never a fixed $82.
 
@@ -84,7 +84,7 @@ Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 - MDIRTY is set to 1 after every change of a cell or push block.
 - Light, while a level of the mines runs: its bitmap of static lamps (old light for 34 rows, test ROM only; the game's must keep off it) in $6EA4-$718F, its queues and scratch in $6594-$67FF.
 - Off-grid push blocks: one list for items and creatures at $6906-$690E (count, 64-bit map of the H_BLOCKS slots), written by the engine's words, rebuilt when a block has moved. 
-- Items: $7190-$71EF, order of creation (64 bytes) and 32 bytes of state; $71F0-$7215 is free. Same random numbers of play as the creatures.
+- Items: $7190-$71EF, order of creation (64 bytes) and 32 bytes of state; $71F0-$7215 is taken, by creatures and shops, see below. Same random numbers of play as the creatures.
 - Types made in play: $E7 gold chunk, $E8 bomb, $E9 explosion, $EA rope thrown, $EB rope end, $EC rope top, $ED rope segment, $EE arrow. Everything else uses the number of the thing in compiler/things.js.
 - Order of one step, as in reference/world.js; what an item does to a creature (hit, blast, whip) goes through words of worker mobs, what a creature drops through words of worker hero. Both name them in their reports.
 
@@ -98,5 +98,6 @@ Counters of the game in RAM: $7F80-$7FDF (BOMBS $7F80, ROPES $7F81, MONEY $7F82 
 Banks since W1b: 26 = waking of things (forth/forth/item-wake.fth, worker mobs), RAM $7CC0-$7D07; 27 = the game's own overflow (worker levels), who also uses $7FD7-$7FDB. WAKE-REST is called once a step, at its end; the item test's clock stops there.
 Shops (H8d1): forth/forth/item-shop.fth in bank 26, which is full with it; RAM $720F, $721B-$721F. Bank 28 = weapons, altar, idol (H8d2, worker mobs), since bank 25 holds the hero's code of the game. Bank 29: $C000-$D7FF altar, idol, teleporter (mobs), with their jump table at $DFE8-$DFFF; $D800-$DFE7 the whip, if it needs room (hero). Doors for IG_FAR lie in page $DF.
 The later areas: banks, RAM and owners are in PLAN.md.
+RAM that looks free and is not: $7E46-$7E4F (the area's frame banks, Kapala, the ghost's loot, the hero's layers, $7E4F GB_EYETIME); $7ED5-$7EDF (Olmec's background; in levels 5-8 $7ED5-$7ED7 are the scratch of area-cells.fth); bit 6 of $6718-$672F (state of the jungle's spear traps; the bit: in a dark level its spear is in the light); $6860-$6898 (falling platforms in the ice caves, smash traps in levels 13-15) and $6899-$68FB (levels 13-15: the block list of the creatures' grid, M_TRAP_ in game-beasts.fth). `node compiler/ram-check.js`, part of every build, finds two names for the same byte; where it and this file differ, it is right.
 
 The light of dark levels (2026-12-23, compiler/light-bank.js, forth/forth/game-light.fth): CPU RAM $05FA-$05FF (LIGHT_HIDES, LIGHT_GIVEN, L_RUNS, L_TOTAL, L_ENABLED, L_TILE_ROWS); PRG-RAM bank 2 $C500-$DC3F and $DD00-$DDBF (what is behind floors), made anew at the start of every dark level and when a level gets dark in play, so others may use it in levels that are never dark. ROM: bank 11 (code at $A000, doors $BFE8-$BFF6), bank 22 from $D000 (tables, copied into the RAM). With light on, changed cells go with the first half of a step when the light has much to send. The game's RAM of the mines ends at $7E46. Types: $F5 flare, $F6 Udjat eye, $F7 ball.

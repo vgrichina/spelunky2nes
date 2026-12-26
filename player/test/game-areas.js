@@ -18,7 +18,7 @@ Module._load = function (name, ...rest) {
     if (c.ice) return; const { after } = c; ice.install(c); temple.install(c);
     const { behind, resting } = c; for (const n of ['before', 'after', 'behind', 'idol', 'solids', 'resting', 'favor']) delete c[n];
     c.resting = resting; c.behind = (k, w, i) => k === K.smashTrap ? behind(k, w, i) : undefined;                 // only a trap that leaves its cell shows what was behind it
-    c.after = w => { after?.(w); if (w.hasLava && w.level < 16) temple.lavaTakes(w);   // not on the console yet: ropes that burn, push blocks that sink
+    c.after = w => { after?.(w); if (w.hasLava && w.level < 16) { temple.lavaTakes(w); temple.ropesBurn(w); }
       if (w.goldDoor >= 0) { temple.goldDoor(w); if (/^The sceptre/.test(w.message)) { w.say = SAYS.fits; w.message = ''; } } };
     { const { after } = c; c.after = w => { after(w); if (w.level > 8 && w.level < 13) cold(w); require('../../reference/area-jungle').udjat(w); if (w.level > 8) return; if (w.idolTaken === w.time) jungle.graveGhost(w);   // after the creatures, like the ghost of an altar
      
@@ -523,7 +523,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|tomb-lord)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|tomb-lord)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -569,6 +569,22 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
     seed = 2; start(6, {}, THING.goldIdol, 'goldIdol'); until(() => play.time > 2, 'steps'); let at; for (let r = 3; r < ROWS - 5 && !at; r++) for (let c = 3; c < COLS - 3 && !at; c++) if (floor(c, r) && floor(c + 1, r) && [0, 1, 2].every(k => room(c - 1, r + k)) && room(c - 1, r - 1) && room(c, r - 1)) at = [c, r]; assert(at, 'a ledge');
     lifts('over a ledge', () => { place(at[0] * 16 + 6, at[1] * 16 + 8); for (let i = 0; i < 20; i++) s.frame(); nes.pad = 2; for (let i = 0; i < 2; i++) s.frame(); nes.pad = 4; for (let i = 0; i < 12; i++) s.frame(); nes.pad = 6; }, () => w.hero.state === 24); nes.pad = 0;
     return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
+  // push blocks and ropes in the lava of levels 13-15
+  if (ankh === 'lava') {
+    const lava = i => w.kind[i] === KIND.lava || w.kind[i] === KIND.lavaTop, tops = () => [...w.kind.keys()].filter(i => w.kind[i] === KIND.lavaTop && [1, 2, 3, 4].every(k => room(i % COLS, (i / COLS | 0) - k))), pools = () => { const all = tops(), at = all[0]; return all.find(i => Math.abs(i % COLS - at % COLS) > 2 && all.includes(i + 1) && [5, 6].every(k => room(i % COLS + 1, (i / COLS | 0) - k))); }; let block;
+    for (seed = Number(process.argv[3] ?? 1); seed < 200; seed++) { const g = generate(seed, 13 + seed % 3, {}), n = Array.from(g.kind); if (n.includes(KIND.pushBlock) && n.filter(k => k === KIND.lavaTop).length > 6) { start(13 + seed % 3, {}, 0); if (pools()) break; play.end(); } }
+    until(() => play.time > 2, 'steps'); const top = tops()[0], X = top % COLS * 16, Y = (top / COLS | 0) * 16, list = w.map.blocks.filter(b => b.type === 'pushBlock'), n = list.findIndex(b => b.type === 'pushBlock'); block = list[n]; assert(block, 'a push block');
+    place(X + 8, Y - 60); before(() => { Object.assign(block, { x: X, y: Y - 18, vy: 0 }); [X & 255, X >> 8, Y - 18 & 255, Y - 18 >> 8].forEach((v, i) => s.poke('H_BLOCKS', v, 4 * n + i)); s.poke('BOLDX', X + 1 & 255, n); }); s.frame(); s.frame(); place(X + 8, Y - 44);
+    until(() => w.kind[(block.y + 14 >> 4) * COLS + (block.x + 8 >> 4)] === KIND.lavaTop && block.y + 14 & 15, 'it reaches the lava', 60); const from = block.y; let on = 0; for (let i = 0; i < 260; i++) { s.frame(); on += w.hero.y === block.y - 8; if (i === 130) globalThis.shoot?.(s); }
+    assert(on > 60 && !w.hero.dead, 'he stands on it, ' + on); console.log('PASS a push block floats with him on it: ' + (block.y - from) + ' lines in 260 frames, he stood ' + on);
+    // a rope into the lava: it burns from its end up, and he, who climbs it, falls. It comes down in the column beside his
+    const far = pools(), x = far % COLS * 16 + 8, y = (far / COLS | 0) * 16; before(() => { w.ropes = 5; s.poke('ROPES', 5); s.poke('IG_ROPES', 5); });
+    w.hero.facing < 0 && (place(x, y - 48), nes.pad = 1, s.frame(), s.frame(), s.frame()); place(x - 8, y - 72); nes.pad = 0x24; s.frame(); s.frame(); nes.pad = 0xA4; for (let i = 0; i < 40 && !w.objects.some(o => o.type === 'ropeTop'); i++) { s.frame(); if (w.hero.y > y - 32) place(x - 8, y - 72); } nes.pad = 0; assert(w.objects.some(o => o.type === 'ropeTop'), 'a rope'); const rope = w.objects.find(o => o.type === 'ropeTop'); let most = 0, climbed = 0; place(rope.x, y - 48);
+    for (let i = 0; i < 400 && !(most && !rope.count); i++) { nes.pad = 8; s.frame(); most = Math.max(most, rope.count); climbed += w.hero.state === 14; if (w.hero.y > y - 24 && w.hero.state !== 14) place(rope.x, y - 48); if (climbed === 120) globalThis.shoot?.(s); }
+    nes.pad = 0; assert(most > 2 && rope.count === 0 && !rope.dead, 'it burns down to its hook: ' + most + ' to ' + rope.count); assert(climbed > 5, 'he climbed'); place(w.entrance.x, w.entrance.y); for (let i = 0; i < 10; i++) s.frame(); play.end();
+    return void console.log(\`PASS a rope of \${most} pieces burns down to its hook, he climbed it for \${climbed} frames
+seed \${seed}, level \${13 + seed % 3}: \${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
   // the sceptre: waves among the creatures of levels 13-15, every step and picture as in the reference
   if (ankh === 'sceptre') {

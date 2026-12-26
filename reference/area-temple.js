@@ -238,7 +238,7 @@ const sinks=o=>{o.sunk=(o.sunk||0)+1;if(o.sunk>=10){o.sunk-=20;o.y++;}};     // 
 function lavaTakes(w){                              // after their own steps: oItem 213-240, oTreasure 90-100, oJar, oSkull, oDice, oDamsel 128
     for(const o of w.objects){
         if(o.type==='pushBlock'&&!o.dead){
-            if(w.nes)continue;                      // not on the console yet
+            if(w.nes)continue;                      // floats()
             if(lava(w,o.x+8,o.y+14)&&!w.map.hit(o.x+8,o.y+17,1,1,SOLID,o)){if(o.inLava)o.y=o.lavaY;sinks(o);o.vy=0;o.inLava=true;o.lavaY=o.y;}
             else o.inLava=false;
             continue;
@@ -248,17 +248,32 @@ function lavaTakes(w){                              // after their own steps: oI
             if(!o.invincible&&lava(w,o.x,o.y+6)){if(o.hp>0){o.hp=0;w.stats.damselsKilled++;}o.status=S.DEAD;o.deadBody=true;o.vx=0;o.vy=26;}
             continue;
         }
-        if(w.nes){                                  // one point, a pixel in 16 steps, a bomb bursts in its next step
+        if(w.nes){                                  // one point, a bomb bursts in its next step
             if(!lava(w,o.x,o.y+3))continue;
             const b=o.w?box(o):{x:o.x-o.half,y:o.y-o.top,w:2*o.half,h:o.top+o.bottom};
             if(!o.vx&&!o.vy&&w.map.hit(b.x,b.y+b.h,b.w,1,SOLID,o))continue;     // what lies still on the lava's floor since the level began stays there
-            o.vx=o.vy=0;if(w.time%16===0)o.y++;
+            o.vx=o.vy=0;if(w.time%20===0)o.y++;
         }else if(inLava(w,o.x-3,o.y-3,7,7)){o.vx=o.vy=0;sinks(o);}
         if(o.type!=='sceptre'&&lava(w,o.x,o.y-5)){if(o.type==='bomb'&&w.nes){if(o.fuse!==undefined)o.fuse=1;}else if(o.type==='bomb')w.detonate(o);else w.remove(o);}
     }
 }
+// w.nes: a push block in lava does not fall, it sinks a pixel in 20 steps
+function floats(o,w){
+    o.floats=!!(w.nes&&w.hasLava&&lava(w,o.x+8,o.y+14));if(!o.floats)return false;      // and stays a sprite
+    o.vy=0;if(w.time%20===0&&!w.map.hit(o.x+8,o.y+17,1,1,SOLID,o))o.y++;
+    return true;
+}
+// w.nes: a rope is one thing, its top knows its pieces: all that are in the lava go at once, then one in 8 steps, as fast as the flame climbs
+function ropesFray(w){
+    for(const o of w.objects)if(o.type==='ropeTop'&&!o.dead&&o.count>0&&!(o.end&&!o.end.dead)){
+        const wet=()=>o.count>0&&lava(w,o.x+4,o.y+8*o.count),less=()=>{const p=w.objects.find(p=>p.type==='rope'&&!p.dead&&p.x===o.x-8&&p.y===o.y+8*o.count);if(p)w.remove(p);o.count--;};
+        if(wet()){while(wet())less();o.flame=6;}
+        else if(o.flame&&--o.flame===0){less();o.flame=8;}
+    }
+}
 // oRope: each piece in the lava lights a flame that climbs a pixel a step; a piece it touches goes a step later.
 function ropesBurn(w){
+    if(w.nes){ropesFray(w);return;}
     for(const o of w.objects)if(o.type==='rope'&&o.burnt)w.remove(o);
     for(const o of w.objects)if(o.type==='rope'&&!o.dead&&lava(w,o.x+12,o.y))w.burns.push({x:o.x+8,y:o.y});
     if(w.burns.length)w.burns=w.burns.filter(b=>{
@@ -608,7 +623,7 @@ function install(c=C){
     const old={...c};c.temple=true;
     c.solids=w=>{solids(w);old.solids(w);};
     c.before=w=>{before(w);old.before(w);};c.after=w=>{after(w);old.after(w);};
-    c.behind=behind;c.resting=resting;c.idol=idol;c.use=use;c.favor=favor;
+    c.floats=floats;c.behind=behind;c.resting=resting;c.idol=idol;c.use=use;c.favor=favor;
     c.has=t=>has(t)||old.has(t);
     c.init=(t,roll,p)=>has(t)?init(t,roll,p):old.init(t,roll,p);
     c.step=(o,w)=>{

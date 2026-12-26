@@ -585,7 +585,7 @@ function game(g, seed, level, progress = {}) {
         else if (w.kind[i] === KIND.exit) look[i] = names.sExit;                 // the gold door
       blast(cells, before);
       for (let i = lamps.length; i--;) if (lamps[i].dead) { look[lamps[i].y / 16 * COLS + lamps[i].x / 16] = caveLook(lamps[i].y / 16 * COLS + lamps[i].x / 16); lamps.splice(i, 1); result.lampsFallen = (result.lampsFallen ?? 0) + 1; }
-      for (const t of still) if (!t.b.dead && t.sprite && !(t.x & 15 | t.y & 15) && !w.exited && t.x >= w.viewX - 16 && t.x < w.viewX + 336 && t.y >= w.viewY - 16 && t.y < w.viewY + 256) {
+      for (const t of still) if (!t.b.dead && t.sprite && !t.b.floats && !(t.x & 15 | t.y & 15) && !w.exited && t.x >= w.viewX - 16 && t.x < w.viewX + 336 && t.y >= w.viewY - 16 && t.y < w.viewY + 256) {
         t.sprite = false; t.cell = t.y / 16 * COLS + t.x / 16; t.under = look[t.cell]; look[t.cell] = names.sBlock;
       }
       for (let i = blocks.length; i--;) if (blocks[i].b.dead) { if (!blocks[i].sprite) look[blocks[i].cell] = blocks[i].under; blocks.splice(i, 1); s.broken++; }

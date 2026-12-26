@@ -909,6 +909,7 @@ function createWorld(level=1,seed=1,options={}){
             return;
         }
         if(o.type==='pushBlock'){
+            if(area&&C.floats?.(o,world))return;
             const fall=H.gap(map,o.x,o.y,16,16,'y',Math.max(1,pixels(o.vy)),SOLID,o).distance;
             o.y+=fall;o.vy=fall?Math.min(F(8),o.vy+F(0.6)):0;
             return;

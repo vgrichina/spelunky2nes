@@ -12,6 +12,7 @@ HEX
 7F5B CONSTANT GB_REC2
 35 CONSTANT GB_SHOT    \ MOWN of mobs-big.fth: the bullet's slot, MBULLET has put it there
 E6 CONSTANT GX
+FD CONSTANT GI        \ of game-base.fth
 67FD CONSTANT EXIT2_C   \ the second way out, the gold door or that of the black market: column, row
 67FE CONSTANT EXIT2_R
 67FF CONSTANT EXIT2_V   \ 0 none, else the bit that it sets in GEN_STATE: 8 to the City of Gold, 2 to the market, 4 in the open moai. Bit 7: still closed
@@ -1144,6 +1145,193 @@ under: lda #$FF        \ as MREMOVE
   sta OANIM,x
 out: rts
 END-CODE
+CODE GB_TWENTY \ carry set: a step in which all in the lava sinks by a pixel, one of 20, as 0.05 a step. X stays
+  lda H_TIME
+  and #3
+  bne no
+  lda H_TIME           \ 256 and 1 have the same rest by 5
+  clc
+  adc H_TIME+1
+  adc #0
+five: cmp #5
+  bcc rest
+  sbc #5
+  bcs five
+rest: tay
+  bne no
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE GB_BLOCKCELL \ X = 4 * block, A = lines below its y: A = column, Y = row of the point 8 from its left side. GB_LY = low byte of that y. X stays
+  clc
+  adc H_BLOCKS+2,x
+  sta GB_LY
+  lda H_BLOCKS+3,x
+  adc #0
+  and #3
+  tay
+  lda GB_LY
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  ora GB_16,y
+  pha
+  lda H_BLOCKS,x
+  clc
+  adc #8
+  sta GB_WHAT
+  lda H_BLOCKS+1,x
+  adc #0
+  and #3
+  tay
+  lda GB_WHAT
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  ora GB_16,y
+  sta GB_WHAT
+  pla
+  tay
+  lda GB_WHAT
+  rts
+END-CODE
+CODE GB_FLOATS \ push block GI, X = 4 * GI. Carry set: it is in lava, does not fall, and sinks a pixel in 20 steps while nothing solid is 17 lines below its y: oPushBlock.gml 3_0. Then Y = GI and it is a sprite. X stays
+  lda #14
+  jsr GB_BLOCKCELL
+  jsr CELL_PTR
+  bcc out
+  ldy #0
+  lda (PTR),y
+  tay
+  lda GB_LIQUID,y
+  beq dry
+  bmi wet
+  lda GB_LY            \ the surface begins one line lower
+  and #15
+  bne wet
+dry: clc
+out: rts
+wet: jsr GB_TWENTY
+  bcc still
+  lda #17
+  jsr GB_BLOCKCELL
+  jsr CELL_PTR
+  bcc still
+  ldy #0
+  lda (PTR),y
+  tay
+  lda KIND_FLAGS,y
+  lsr a
+  bcs still
+  ldy #0               \ no other block at that point either
+each: tya
+  lsr a
+  lsr a
+  cmp H_BLOCKCOUNT
+  bcs free
+  cmp GI
+  beq skip
+  lda H_BLOCKS,x
+  adc #8               \ carry is clear
+  sta GB_WHAT
+  lda H_BLOCKS+1,x
+  adc #0
+  sta GB_LY
+  sec
+  lda GB_WHAT
+  sbc H_BLOCKS,y
+  sta GB_WHAT
+  lda GB_LY
+  sbc H_BLOCKS+1,y
+  bne skip
+  lda GB_WHAT
+  cmp #16
+  bcs skip
+  lda H_BLOCKS+2,x
+  adc #17              \ carry is clear
+  sta GB_WHAT
+  lda H_BLOCKS+3,x
+  adc #0
+  sta GB_LY
+  sec
+  lda GB_WHAT
+  sbc H_BLOCKS+2,y
+  sta GB_WHAT
+  lda GB_LY
+  sbc H_BLOCKS+3,y
+  bne skip
+  lda GB_WHAT
+  cmp #16
+  bcc still
+skip: iny
+  iny
+  iny
+  iny
+  bne each
+free: inc H_BLOCKS+2,x
+  bne moved
+  inc H_BLOCKS+3,x
+moved: ldy #31         \ as UNREST of game-hero.fth
+  lda AREA_NUMBER
+  cmp #4
+  bne unrest
+  ldy LOOSE
+  dey
+unrest: lda BSTAT,y
+  and #5
+  sta BSTAT,y
+  dey
+  bpl unrest
+  lda #1
+  sta GRIDMOVED
+still: lda #1
+  sta GMOVE
+  ldy GI
+  sec
+  rts
+END-CODE
+CODE GB_FRAYS \ X = slot of a rope. It burns from its end up: at once as far as it is in lava, then a piece in 8 steps; the hook stays. oRope.gml, oRopeBurn.gml. OANIM: 80 and the steps until the next piece goes, 0 not lit. X stays
+  lda OSTATUS,x
+  bmi out
+  lda OFRAME,x
+  beq out
+  lda #4
+  sta GB_DX
+  lda #0
+  jsr GB_WET
+  bcc dry
+more: jsr piece
+  lda OFRAME,x
+  beq lit
+  lda #0
+  jsr GB_WET
+  bcs more
+lit: lda #$86
+  sta OANIM,x
+  rts
+dry: lda OANIM,x
+  beq out
+  dec OANIM,x
+  lda OANIM,x
+  cmp #$80
+  bne out
+  lda #$88
+  sta OANIM,x
+piece: dec OFRAME,x
+  sec
+  lda OYL,x
+  sbc #8
+  sta OYL,x
+  bcs high
+  dec OYH,x
+high: lda #1
+  sta H_COL_DIRTY
+out: rts
+END-CODE
 CODE GB_SINKS \ A = GB_SORT of the thing in slot X, that is awake: in lava it stands still and sinks, 5 under the surface it is gone. X stays
   sta GB_WHAT
   lda #0
@@ -1159,9 +1347,8 @@ CODE GB_SINKS \ A = GB_SORT of the thing in slot X, that is awake: in lava it st
   sta OVXH,x
   sta OVYL,x
   sta OVYH,x
-  lda H_TIME
-  and #15
-  bne deep
+  jsr GB_TWENTY
+  bcc deep
   inc OYL,x
   bne deep
   inc OYH,x
@@ -1300,6 +1487,8 @@ next: ldy OTYPE,x
   tay
   and #$22
   beq on
+  cpy #$12
+  beq rope
   and #$20
   bne awake
   lda OFL,x            \ buried, or a creature's slot
@@ -1340,6 +1529,8 @@ visible: tay
 on: dex
   bpl next
 none: rts
+rope: jsr GB_FRAYS
+  jmp on
 END-CODE
 7E4F CONSTANT GB_EYETIME \ steps until the Udjat eye blinks, 0: none
 CODE GB_EYE \ the eye blinks near the black market's door, the faster the nearer: oGame.gml 2_2 and 3_0. X does not stay. As udjat() of reference/area-jungle.js

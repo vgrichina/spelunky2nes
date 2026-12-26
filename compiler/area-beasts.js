@@ -136,14 +136,14 @@ function words(game, out) {
 function lavaTables(table) {
   const J = require('../reference/area-jungle'), C = require('../reference/creatures'), { kinds, kindLiquid } = require('./kinds').romKinds(true), liquid = kindLiquid || require('./kinds').kindLiquid;
   const value = /^(gold(Bars?|Nugget|Chunk)|(emerald|sapphire|ruby)(Big)?|diamond)$/, made = Object.fromEntries([...fs.readFileSync('forth/item-game.sh', 'latin1').matchAll(/([0-9A-F]{2}) CONSTANT IT_(\w+)/g)].map(m => [parseInt(m[1], 16), m[2]]));
-  const BORN = { SPIDER: 'spider', GOLDCHUNK: 'goldChunk', FISHBONE: 'fishBone', FIREFROGBOMB: 'fireFrogBomb', MATTOCKHEAD: 'mattockHead', LAMPITEM: 'lampItem' };                  // not in the list of things
+  const BORN = { SPIDER: 'spider', GOLDCHUNK: 'goldChunk', FISHBONE: 'fishBone', FIREFROGBOMB: 'fireFrogBomb', MATTOCKHEAD: 'mattockHead', LAMPITEM: 'lampItem', ROPETHROW: 'ropeThrow', ROPEEND: 'ropeEnd', ROPETOP: 'ropeTop' };                  // not in the list of things
   const name = i => Object.keys(THING).find(n => THING[n] === i) ?? { 0xE1: 'giantSpider', 0xE2: 'skeleton', 0xE3: 'ghost', 0xE4: 'sight', 0xFD: 'sceptre', 0xFE: 'crown', 0xFF: 'ankh' }[i] ?? (made[i] ? BORN[made[i]] ?? made[i].toLowerCase() : '');
-  const sort = n => n === 'damsel' ? 32 : C.has(n) ? (/^(ghost|sight)$/.test(n) ? 0 : 1) | (/^(caveman|shopkeeper)$/.test(n) ? 8 : 0) | (n === 'giantSpider' ? 16 : 0) : n && n !== 'none' && !specs[n] && (value.test(n) || J.isItem({ type: n })) ? 2 | (n === 'bomb' ? 4 : 0) | (n === 'sceptre' ? 64 : 0) : 0;
+  const sort = n => n === 'damsel' ? 32 : n === 'rope' ? 18 : C.has(n) ? (/^(ghost|sight)$/.test(n) ? 0 : 1) | (/^(caveman|shopkeeper)$/.test(n) ? 8 : 0) | (n === 'giantSpider' ? 16 : 0) : n && n !== 'none' && !specs[n] && (value.test(n) || J.isItem({ type: n })) ? 2 | (n === 'bomb' ? 4 : 0) | (n === 'sceptre' ? 64 : 0) : 0;
   const rows = Array.from({ length: 48 }, (_, r) => r < 34 ? 0x6000 + 42 * r : 0x6000);
   return table('GB_16', [0, 16, 32, 48]) + table('GB_ROWLO', rows.map(a => a & 255)) + table('GB_ROWHI', rows.map(a => a >> 8)) + table('GB_LIQUID', kinds.map((k, i) => liquid[i] !== 2 ? 0 : k.name === 'lava' ? 128 : 1)) +
     table('GB_SORT', Array.from({ length: 256 }, (_, i) => i < 85 || i >= 0xE0 ? sort(name(i)) : 0));
 }
-const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST', 'GB_RISE', 'GB_LEAVES', 'GB_WORTH', 'GB_BLOCKWORTH', 'GB_REVIVE'];       // forth/forth/game-mobs.fth and others call them by these places
+const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST', 'GB_RISE', 'GB_LEAVES', 'GB_WORTH', 'GB_BLOCKWORTH', 'GB_REVIVE', 'GB_FLOATS'];       // forth/forth/game-mobs.fth and others call them by these places
 function join(game, out, rom, mobs = 'build/area-mobs') {
   const bytes = fs.readFileSync(rom), sym = new Map([...lines(path.join(game, 'game.sym')), ...lines(path.join(out, 'beasts.sym'))].map(l => [l.slice(5), parseInt(l, 16)]));
   const put = (n, b) => { const to = bytes.subarray(16 + n * K8, 16 + (n + 1) * K8); if (to.some(x => x && x !== 255)) fail(`bank ${n} is in use`); if (b.length !== K8) fail(`bank ${n}: ${b.length} bytes`); b.copy(to); };
