@@ -806,7 +806,8 @@ CODE DRAW-SPRITES
   bmi hero
   jsr PUT_HELD
 hero: jsr FIRST_FRAMES
-  lda BLINK        \ every other step, objects/oPlayer1.gml 2202
+  lda BLINK        \ the ghost hides the hero with bit 7, bit 0 is the current blink phase
+  bmi blocks
   and #1
   bne blocks
 seen: jsr HERO_AT

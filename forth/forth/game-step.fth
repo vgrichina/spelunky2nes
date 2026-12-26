@@ -24,6 +24,7 @@ END-CODE
 CODE REMEMBER \ before the hero's step
   lda BLINK
   beq b0
+  bmi b0               \ the ghost hid him until the level ends
   dec BLINK
 b0: lda MODE           \ the clock runs while he lives
   bne t0

@@ -95,7 +95,7 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 71F9 CONSTANT MEXITX   \ the middle of the exit, and y
 7FDC CONSTANT LOOSE    \ push blocks: H_BLOCKCOUNT without the idol's boulder, whose 0 or 4 parts come last
 71D8 CONSTANT HELD     \ IG_HELD of item-rules.fth: slot, FFFF none
-7FD4 CONSTANT BLINK    \ steps for which he blinks after a creature hurt him
+7FD4 CONSTANT BLINK    \ blink countdown, or bit 7 when the ghost hides the hero
 7DF3 CONSTANT PUSHED   \ a block was pushed in this step
 7DF4 CONSTANT GRIDMOVED \ a block or web moved: the hero must look at the map again
 7DF5 CONSTANT XSAVE

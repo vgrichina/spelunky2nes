@@ -80,7 +80,7 @@ fs.writeFileSync(p+'/item-kind-flags.fth','DECIMAL\nCODE IG_KIND_FLAGS\n  .byte 
 for(const f of ['collide','items'])fs.writeFileSync(p+'/'+f+'.fth',fs.readFileSync(p+'/'+f+'.fth','utf8').replace(/\$C540/g,'IG_KIND_FLAGS'));
 const s=fs.readFileSync(p+'/items.fth','utf8'),i=s.indexOf('\\ Lifecycle primitives'),j=s.indexOf('CODE ITEM_BOX'),m=s.indexOf('CODE ITEM_MOTION');
 if(i<0||j<0||j>=i)throw Error('items module split marker missing');
-const geometry=s.indexOf(': ITEM-STOP',i);
+const geometry=s.indexOf('CODE ITEM_STOP_SLOT',i);
 if(geometry<0)throw Error('item lifecycle split marker missing');
 fs.writeFileSync(p+'/item-clock.fth',s.slice(0,j));fs.writeFileSync(p+'/item-motion.fth','HEX\n'+s.slice(j,m));fs.writeFileSync(p+'/item-motion-bank.fth','HEX\n'+s.slice(m,i));
 fs.writeFileSync(p+'/item-lifecycle-basic.fth','HEX\n'+s.slice(i,geometry));fs.writeFileSync(p+'/item-lifecycle.fth','HEX\n'+s.slice(geometry));

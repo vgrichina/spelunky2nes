@@ -833,6 +833,7 @@ rests: jmp MLANDS
 END-CODE
 
 \ --- ghost ---
+7FD4 CONSTANT MG_BLINK  \ BLINK in game-base.fth: bit 7 hides a hero the ghost killed
 CODE MGREEDY \ large gems that it touches become diamonds
   stx MOWN
   ldx #63
@@ -1107,6 +1108,8 @@ face: tya
   bne survives         \ he had 100 or more
 dead: lda #1
   sta H_DEAD
+  lda #$80
+  sta MG_BLINK
 survives: lda #100
   sta H_STIMER
   lda #1

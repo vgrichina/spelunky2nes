@@ -630,6 +630,26 @@ if(process.argv.includes('--directed')){
     compare(airNes,airWorld,'airborne ghost diamond');
     console.log('PASS airborne diamond starts with vy 0, then gains gravity');
 }
+if(process.argv.includes('--diamond-wall')){
+    const data=fixture();
+    data.kind[8*data.cols+7]=data.kind[9*data.cols+7]=KIND.brick;
+    const w=W.createWorld(1,291685199,{map:data}),n=fresh();
+    const gem=w.spawn('emeraldBig',120,136,{buried:true});
+    init(n,w,data);
+    command(n,11,0);
+    assert.equal(signed(word(n,'IG_TEST_RESULT')),-1,'convert the gem inside the brick');
+    const diamond=w.spawn('diamond',gem.x,gem.y);
+    w.remove(gem);
+    stepBoth({w,n},'diamond starts inside a brick');
+    cell(n,w,7,9,KIND.empty,false);
+    if(process.env.FAULT==='diamond')putField(n,'OSTATUS',0,getField(n,'OSTATUS',0)&~32);
+    stepBoth({w,n},'diamond after the brick below it breaks');
+    assert.equal(diamond.vy,0,'the remaining brick still holds the diamond');
+    cell(n,w,7,8,KIND.empty,false);
+    stepBoth({w,n},'diamond after its own brick breaks');
+    assert.equal(diamond.vy,F(0.6),'gravity begins when the diamond is free');
+    console.log('PASS the diamond stays in its brick until that brick breaks');
+}
 if(process.argv.includes('--wake')){
     for(const drawn of [false,true]){
         const s=shelf(12),costs=[];for(let i=0;i<40;i++)stepBoth(s,'shelf '+i);

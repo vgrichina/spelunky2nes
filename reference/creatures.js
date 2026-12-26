@@ -166,7 +166,11 @@ function touch(o,w){
     if(o.dead||h.dead||!overlaps(box(o),box(h)))return;
     if(o.type==='scarab'){w.collectMoney(4000*Math.min(3,(w.level-1>>2)+1),'scarabs');w.remove(o);return;}
     if(o.type==='ghost'){
-        if(!h.invincible){H.hurt(h,99,0,0,100);o.status=0;o.counter=30;w.drop(0,-1024);}
+        if(!h.invincible){
+            H.hurt(h,99,0,0,100);
+            if(h.dead)h.ghostHidden=true;
+            o.status=0;o.counter=30;w.drop(0,-1024);
+        }
         return;
     }
     if(o.type==='damsel'||o.type==='fakeBones'||o.status>=98)return;

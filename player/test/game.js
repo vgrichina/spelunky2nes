@@ -264,7 +264,7 @@ function game(g, seed, level, progress = {}) {
       const h = w.hero, held = w.held;
       if (held && !isMob(held)) { held.left = h.facing < 0; turn(held); }
       yield* inHand();
-      if (!(s.blink & 1)) yield { page: 0, frame, flip: h.facing > 0, x: h.x, y: h.y };
+      if (!h.ghostHidden && !(s.blink & 1)) yield { page: 0, frame, flip: h.facing > 0, x: h.x, y: h.y };
       for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);
       const rock = head('boulder');
       if (rock) yield one('sBoulderRotateR', rock.vx < 0 ? 3 - (rare.roll >> 8) : rare.roll >> 8, rock.x, rock.y);
@@ -747,6 +747,7 @@ function follow(s, seed, level, g, progress) {
     if (s.byte('FRAMENO') !== play.frame) bad('picture', s.byte('FRAMENO'), play.frame);
     if (s.word('LTIME') !== play.time) bad('time', s.word('LTIME'), play.time);
     play.kills().forEach((n, i) => { if (s.byte('KILLS', i) !== n) bad('kills of kind ' + i, s.byte('KILLS', i), n); });
+    if (!!(s.byte('BLINK') & 128) !== !!h.ghostHidden) bad('hidden by the ghost', !!(s.byte('BLINK') & 128), !!h.ghostHidden);
     if (s.byte('MODE') !== (play.w.exited ? 1 : h.dead ? 2 : 0)) bad('mode', s.byte('MODE'), play.w.exited ? 1 : h.dead ? 2 : 0);
     if (play.w.exited && play.leaving === 1) result.exits++;
     const shownNow = steps % 32 === 0 && play.lookNow();
@@ -963,7 +964,24 @@ function playLevel(s, play, rnd, leave) {
   if (play.w.paused) { nes.pad = 0x10; for (let i = 0; i < (LOAD === 'late' ? 6 : 2); i++) s.frame(); nes.pad = 0; for (let i = 0; i < (LOAD === 'late' ? 6 : 0); i++) s.frame(); }
   const rests = () => { for (let i = 0; i < 400 && !h.dead && !play.w.exited && (h.stunned || h.vy || h.vx || h.state === 24 || h.whipping); i++) s.frame(); };
   const goTo = (x, y) => { rests(); put = { x: play.w.exit.x + x, y: play.w.exit.y + y, waits: 90 }; for (let i = 0; i < 4 && put; i++) s.frame(); rests(); };
-  const up = n => { nes.pad = 8; for (let i = 0; i < n && !play.w.exited; i++) s.frame(); nes.pad = 0; for (let i = 0; i < 2; i++) s.frame(); };
+  // An attack can stun him throughout UP, even if he comes to as it is released.
+  let interrupted = false;
+  const up = n => {
+    interrupted = false;
+    nes.pad = 8;
+    const door = play.w.exit;
+    for (let i = 0; i < n && !play.w.exited; i++) {
+      const before = play.steps();
+      s.frame();
+      if (play.steps() === before) continue;
+      interrupted ||= h.stunned;
+      const inside = h.x >= door.x - 8 && h.x < door.x + 8 && h.y >= door.y - 8 && h.y < door.y + 8;
+      const ready = inside && !h.dead && !h.stunned && !h.whipping && !play.w.paused && h.state >= 10 && h.state <= 13;
+      assert(play.w.exited || !ready || !(s.byte('IN') & 8), `seed ${play.seed} level ${play.level}: eligible UP at the exit did nothing`);
+    }
+    nes.pad = 0;
+    for (let i = 0; i < 2; i++) s.frame();
+  };
   if (rnd(2) && !play.w.exited) { goTo(rnd(2) ? 9 : -9, 0); let far = true, way = ''; nes.pad = 8;
     for (let i = 0; i < 6 && !play.w.exited; i++) { const now = Math.abs(h.x - play.w.exit.x) > 8 + Math.abs(h.vx) / 256 || h.x === play.w.exit.x + 8 && !h.vx; way += ` ${h.x - play.w.exit.x},${h.vx}`; s.frame(); far &&= now; }   // something may push him in
     nes.pad = 0; s.frame(); s.frame(); assert(!play.w.exited || h.dead || !far, `seed ${play.seed} level ${play.level}: he leaves from too far away: ${h.x - play.w.exit.x},${h.y - play.w.exit.y} after ${way}`); }
@@ -976,9 +994,9 @@ function playLevel(s, play, rnd, leave) {
     nes.pad = 0; goTo(0, 0);
   }
   up(8);
-  // a creature or a push block may have moved him away or into the air meanwhile: again, but not if he stood there
-  for (let i = 0; i < 4 && !h.dead && !play.w.exited && (Math.abs(h.x - play.w.exit.x) > 8 || h.x === play.w.exit.x + 8 || h.vy || h.stunned); i++) { goTo(0, 0); up(8); }
-  assert(play.w.exited || h.dead, `seed ${play.seed} level ${play.level}: UP at the exit does nothing: he is at ${h.x - play.w.exit.x},${h.y - play.w.exit.y} state ${h.state} stunned ${h.stunned} paused ${play.w.paused} vy ${h.vy}`);
+  // Try again when a creature interrupted UP or something moved him out.
+  for (let i = 0; i < 4 && !h.dead && !play.w.exited && (interrupted || Math.abs(h.x - play.w.exit.x) > 8 || h.x === play.w.exit.x + 8 || h.vy || h.stunned); i++) { goTo(0, 0); up(8); }
+  assert(play.w.exited || h.dead || interrupted, `seed ${play.seed} level ${play.level}: UP at the exit does nothing: he is at ${h.x - play.w.exit.x},${h.y - play.w.exit.y} state ${h.state} stunned ${h.stunned} paused ${play.w.paused} vy ${h.vy}`);
 }
 function waitScreen(s, name) {
   const { nes } = s;
@@ -1163,7 +1181,106 @@ function expectFile() {
   console.log(`${levels} levels, ${result.steps} steps, ${result.exits} exits, ${result.deaths} deaths, ${result.places} places`);
 }
 const STATE = [['H_X', 2], ['H_Y', 2], ['H_VX', 2], ['H_VY', 2], ['H_STATE', 1], ['H_HP', 1], ['FRAMENO', 1], ['CAMX', 2], ['CAMY', 2], ['MODE', 1], ['MRANDOM', 2]];
-if (process.argv[2] === 'expect') expectFile();
+// Deterministic outcome checks for the altar and the two-keeper encounters.
+function altarOutcomes() {
+  function start(seed, level, state = {}) {
+    const s = machine();
+    s.calm = true;
+    for (let i = 0; i < 40; i++) s.frame();
+    [seed, seed >>> 8, seed >>> 16, seed >>> 24, level, pack(state), 0]
+      .forEach((v, i) => { s.nes.prgRam[0x1AA0 + i] = v; });
+    s.poke('WANTED', state.thiefLevel ?? 0);
+    s.poke('LIFE', 50);
+    for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0);
+    s.set('KALI_FAVOR', 0);
+    s.set('WISH', 3);
+    return { s, play: enter(s, seed, level, generate(seed, level, state)) };
+  }
+  function until(s, ready, name, limit = 120) {
+    for (let i = 0; i < limit && !ready(); i++) s.frame();
+    assert(ready(), name);
+  }
+  function place(s, play, x, y) {
+    play.place = () => {
+      play.place = null;
+      Object.assign(play.w.hero, { x, y });
+      s.set('H_X', x); s.set('H_Y', y);
+      for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1);
+      s.poke('H_WIN_SAFE', 0);
+    };
+    until(s, () => !play.place, 'place the hero');
+  }
+  function altar(play) {
+    const cell = play.w.kind.indexOf(KIND.sacAltarLeft);
+    assert(cell >= 0, 'level has an altar');
+    return { x: cell % COLS * 16, y: Math.floor(cell / COLS) * 16 };
+  }
+  function favor(s, w, wanted, gift) {
+    assert.equal(w.favor, wanted);
+    assert.equal(s16(s.word('KALI_FAVOR')), 2 * wanted);
+    assert.equal(w.kaliGift, gift);
+    assert.equal(s.byte('KALI_GIFT'), gift);
+  }
+  for (const [name, seed, level, source, status, before, after, gift] of [
+    ['stunned caveman and first gift', 249, 2, 28, 98, 7, 9, 1],
+    ['dead caveman', 249, 2, 28, 99, 0, 1, 0],
+    ['stunned damsel', 265, 3, 18, 2, 0, 8, 1],
+  ]) {
+    const { s, play } = start(seed, level), w = play.w, a = altar(play);
+    place(s, play, a.x + 56, a.y + 8);
+    const victim = play.mobs().find(o => o.source === source);
+    assert(victim, name);
+    until(s, () => play.slot(victim) !== undefined, name + ' wakes');
+    const slot = play.slot(victim);
+    const dead = status === 99, damsel = victim.type === 'damsel';
+    Object.assign(victim, { x: a.x + (damsel ? 8 : 0), y: a.y - (damsel ? 8 : 16), vx: 0, vy: 0,
+      hp: dead ? 0 : victim.hp, status, counter: 120, deadBody: dead });
+    for (const [field, value] of [['OX', victim.x], ['OY', victim.y], ['OVX', 0], ['OVY', 0]]) {
+      s.poke(field + 'L', value, slot); s.poke(field + 'H', value >> 8, slot);
+    }
+    s.poke('OHP', victim.hp, slot); s.poke('OXF', status, slot); s.poke('OTIMERL', 120, slot);
+    s.poke('OSTATUS', s.byte('OSTATUS', slot) | 2, slot);
+    if (dead) s.poke('CWAIT', s.byte('CWAIT', slot) | 128, slot);  // a body whose death was already counted
+    w.favor = before; s.set('KALI_FAVOR', 2 * before);
+    until(s, () => w.stats.sacrifices === 1, name + ' sacrificed');
+    assert.equal(s.byte('OTYPE', slot), 0, name + ' removed');
+    favor(s, w, after, gift);
+    play.end();
+    console.log('PASS', name, 'favour', after, 'gift count', gift);
+  }
+  {
+    const { s, play } = start(249, 2), w = play.w, a = altar(play);
+    place(s, play, a.x + 16, a.y - 8);
+    w.mode = 1; s.poke('IG_MODE', 1);
+    const bombs = w.bombs;
+    s.nes.pad = 0x44;
+    until(s, () => w.bombs < bombs, 'bomb placed on altar');
+    s.nes.pad = 0;
+    place(s, play, a.x + 72, a.y + 8);
+    until(s, () => w.kaliPunish === 1, 'altar punishes the bomb', 350);
+    assert.equal(w.defiled, 1);
+    assert.equal(s.byte('DEFILED'), 1);
+    assert.equal(s.byte('KALI_SEEN'), 1);
+    assert.equal(s.byte('ALTARCOL'), 0);
+    favor(s, w, -16, 0);
+    play.end();
+    console.log('PASS altar defiled by bomb, favour -16');
+  }
+  {
+    const { s, play } = start(1, 3, { thiefLevel: 1 });
+    const keepers = play.mobs().filter(o => o.type === 'shopkeeper');
+    assert.equal(keepers.length, 2);
+    place(s, play, 200, 424);
+    until(s, () => keepers.every(o => play.slot(o) !== undefined), 'both keepers loaded');
+    assert.equal(new Set(keepers.map(play.slot)).size, 2);
+    for (const o of keepers) assert.equal(s.byte('OEXTRA', play.slot(o)) & 15, o.style);
+    for (let i = 0; i < 16; i++) s.frame();
+    play.end();
+    console.log('PASS a shopkeeper and an exit guard in separate slots');
+  }
+}
+if (process.argv[2] === 'altar-outcomes') altarOutcomes();
+else if (process.argv[2] === 'expect') expectFile();
 else if (process.send) {
   process.on('message', ([from, to]) => {
     try { job(from, to); } catch (e) { result.checks.push(process.env.TRACE ? e.stack : e.message); }

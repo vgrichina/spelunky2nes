@@ -71,7 +71,7 @@ HEX
 70EC CONSTANT IG_TRAP_ROW
 70F8 CONSTANT IG_TRAP_STATE
 DECIMAL
-\ OSTATUS bits: 7 removed, 6 hit by this whip, 5 explosion hit hero.
+\ OSTATUS bits: 7 removed, 6 hit by this whip, 5 item centre in solid (explosion: hit hero).
 \ Bit 1: it may lie partly in something solid, looked at in the next step.
 \ Bit 4 pending overlay, bit 3 static, bit 2 outside logic view, bit 0 resting.
 \ OHP is the mask of active explosions that hit an item. OEXTRA: safe countdown
@@ -1013,9 +1013,9 @@ CODE IG-PIXELS ( velocity -- pixels of this step )
 plus: sty 1,x
   rts
 END-CODE
-CODE IG_MOVE \ X = slot, A = contact bits. Bit 1 of OSTATUS: it may lie partly in a wall or floor, see IG_SUNK. Bit 4: the engine woke it
+CODE IG_MOVE \ X = slot, A = contact bits. Check for solid when OSTATUS says it may be in a wall, has woken, or had its centre in solid.
   lda OSTATUS,x
-  and #18
+  and #50
   beq free
   ldx IG_NEW_SLOT
   lda #$9A

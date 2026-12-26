@@ -638,7 +638,7 @@ whole: ldx #0
 is_free: sta IG_CONTACT+1
   ldx IG_SLOT
   lda OSTATUS,x
-  and #237
+  and #205              \ clear the solid recheck, including the mark for its centre
   sta OSTATUS,x
   lda #255
   sta IG_CONTACT
@@ -810,10 +810,8 @@ within: jsr IG_MIDDLE
   bne done
   lda OSTATUS,x
   and #237
+  ora #32               \ its centre is in solid; keep the slow check after a wake
   sta OSTATUS,x
-  lda OHP,x              \ its middle is in the wall: an explosion that throws it must know
-  ora #128
-  sta OHP,x
 done: lda #0
   sta IG_CONTACT+1
   pla

@@ -996,7 +996,8 @@ function createWorld(level=1,seed=1,options={}){
         if(area)C.before?.(world);chosenBlast=selectBlast();for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);
         collectItems();
         for(const o of objects)if(!o.dead&&!o.held&&(o.status===98||o.type==='damsel'&&o.status===2)&&Math.max(Math.abs(o.vx),Math.abs(o.vy))>F(2)){
-            const target=objects.find(p=>p!==o&&!p.dead&&p.category==='creature'&&p.status<98&&overlaps(bounds(o),bounds(p)));
+            // Like thrown items, a flying body can only hit a creature the console has brought into play.
+            const target=objects.find(p=>p!==o&&!p.dead&&p.category==='creature'&&p.status<98&&overlaps(bounds(o),bounds(p))&&!world.missed?.(p));
             if(target){C.hit(target,world,1,'projectile',o.x,o);o.vx=H.math.mul(o.vx,0.3);}
         }
         for(const o of objects)if(o.attachedId){

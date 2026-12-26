@@ -1661,9 +1661,7 @@ next: dex
 masks: .byte $80 $40 $20 $10 8 4 2 1
 END-CODE
 
-CODE SETUP
-  sei
-  stx XS
+CODE SETUP_MACHINE \ hardware and RAM reset before selecting the area data bank
   jsr GRID_DIRTY
   lda LOADING
   bne preserve
@@ -1733,7 +1731,13 @@ hide: sta OAM,y
   bmi pal_blank   \ PAL OAM refresh forbids DMA during the long forced blank
   lda #2
   sta $4014
-pal_blank: jsr SELECT_DATA
+pal_blank: rts
+END-CODE
+CODE SETUP
+  sei
+  stx XS
+  jsr SETUP_MACHINE
+  jsr SELECT_DATA
   lda #$3F
   sta $2006
   lda #0

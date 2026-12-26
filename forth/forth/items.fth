@@ -1805,29 +1805,126 @@ END-CODE
 : ITEM-AWAKE? ( slot -- flag )
   DUP ITEM-VALID? IF DUP ITEM-HELD? 0= SWAP OFL + C@ 5 AND 1 = AND
   ELSE DROP 0 THEN ;
-: ITEM-STOP ( slot -- )
-  0 OVER OVXL + C! 0 OVER OVXH + C!
-  0 OVER OVYL + C! 0 OVER OVYH + C!
-  0 OVER OXF + C! 0 SWAP OYF + C! ;
-: ITEM-PICKUP ( slot holder -- ok )
-  OVER ITEM-VALID? OVER 0= 0= AND OVER 100 U< AND IF
-    OVER WAKE-OBJECT? IF
-      OVER ITEM-STOP SWAP OHOLDER + C! -1 EXIT
-    THEN
-  THEN 2DROP 0 ;
-: ITEM-LAUNCH ( slot vx vy -- ok )
-  ITEM_VY ! ITEM_VX ! DUP ITEM-VALID? IF
-    DUP WAKE-OBJECT? IF
-      DUP ITEM-STOP
-      0 OVER OHOLDER + C!
-      ITEM_VX C@ OVER OVXL + C! ITEM_VX 1+ C@ OVER OVXH + C!
-      ITEM_VY C@ OVER OVYL + C! ITEM_VY 1+ C@ OVER OVYH + C!
-      OFL + DUP C@ 1 OR SWAP C! -1 EXIT
-    THEN
-  THEN DROP 0 ;
-: ITEM-SETTLED? ( slot -- flag )
-  DUP OVXL + C@ OVER OVXH + C@ OR
-  OVER OVYL + C@ OR SWAP OVYH + C@ OR 0= ;
+CODE ITEM_STOP_SLOT \ X = slot; leave it at rest without changing its holder
+  lda #0
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYL,x
+  sta OVYH,x
+  sta OXF,x
+  sta OYF,x
+  rts
+END-CODE
+CODE ITEM_WAKE_SLOT \ X = valid index; C set if a live slot can leave its tile overlay
+  lda OTYPE,x
+  beq empty
+  jsr REST_REMOVE_SLOT
+  bcc done
+  lda OSTATUS,x
+  and #$FA
+  sta OSTATUS,x
+done: rts
+empty: clc
+  rts
+END-CODE
+CODE ITEM-STOP ( slot -- )
+  stx XS
+  lda 0,x
+  tax
+  jsr ITEM_STOP_SLOT
+  ldx XS
+  inx
+  inx
+  rts
+END-CODE
+CODE ITEM-PICKUP ( slot holder -- ok )
+  lda 1,x
+  ora 3,x
+  bne bad
+  lda 0,x
+  beq bad
+  lda 2,x
+  cmp #64
+  bcs bad
+  stx XS
+  tax
+  jsr ITEM_WAKE_SLOT
+  bcc asleep
+  jsr ITEM_STOP_SLOT
+  ldy XS
+  lda 0,y
+  sta OHOLDER,x
+  ldx XS
+  lda #$FF
+  bne result
+asleep: ldx XS
+bad: lda #0
+result: inx
+  inx
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE ITEM-LAUNCH ( slot vx vy -- ok )
+  lda 0,x
+  sta ITEM_VY
+  lda 1,x
+  sta ITEM_VY+1
+  lda 2,x
+  sta ITEM_VX
+  lda 3,x
+  sta ITEM_VX+1
+  lda 5,x
+  bne bad
+  lda 4,x
+  cmp #64
+  bcs bad
+  stx XS
+  tax
+  jsr ITEM_WAKE_SLOT
+  bcc asleep
+  lda #0
+  sta OHOLDER,x
+  sta OXF,x
+  sta OYF,x
+  lda ITEM_VX
+  sta OVXL,x
+  lda ITEM_VX+1
+  sta OVXH,x
+  lda ITEM_VY
+  sta OVYL,x
+  lda ITEM_VY+1
+  sta OVYH,x
+  lda OFL,x
+  ora #1
+  sta OFL,x
+  ldx XS
+  lda #$FF
+  bne result
+asleep: ldx XS
+bad: lda #0
+result: inx
+  inx
+  inx
+  inx
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+CODE ITEM-SETTLED? ( slot -- flag ) \ ITEM-REST has validated the slot
+  ldy 0,x
+  lda OVXL,y
+  ora OVXH,y
+  ora OVYL,y
+  ora OVYH,y
+  beq yes
+  lda #0
+  beq result
+yes: lda #$FF
+result: sta 0,x
+  sta 1,x
+  rts
+END-CODE
 \ The overlay stores its origin cell in six bits per coordinate. The
 \ remaining bits encode exact support for a small, tile-representable item:
 \ col bit6 = left neighbour, bit7 = two columns; row bit6 = next row,
