@@ -33,7 +33,7 @@ function places() { let at = TABLES; const all = {}; for (const [n, size] of FIE
 const constants = () => Object.entries(places().all).filter(([n]) => n !== 'IG_KIND_FLAGS').map(([n, a]) => `${a} CONSTANT ${n}`);
 const looksOf = (game, a) => JSON.parse(fs.readFileSync(a ? `build/art/${AREAS[a]}/looks.json` : path.join(game, 'art/looks.json')));
 function block(game, a) {
-  const { areas } = require('../forth/tools/area-data'), n = looksOf(game, a), l = areas[a], rest = require('./game-bank').restLooks(n);
+  const { areas } = require('../forth/tools/area-data'), n = looksOf(game, a), l = areas[a], rest = require('./game-bank').restLooks(n, a);
   const copied = FIELDS.flatMap(([name, size, value]) => { const v = value(n, a); if (v.length !== size() || v.some(b => !Number.isInteger(b) || b < 0 || b > 255)) fail(`${name} of ${AREAS[a]}: ${v}`); return v; });
   const out = Buffer.alloc(CODE - BLOCK);
   out.set(copied);

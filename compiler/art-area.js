@@ -14,6 +14,7 @@ const {overlayRope,ropeReview}=require('./art-ropes');
 const {creatureStates}=require('./art-creatures');
 const {page,tag,palettes}=require('./art-preview');
 const {areas}=require('./art-area-config');
+const {WALL_PALETTE,wallPicture,wallCell,foliage}=require('./art-wall');
 const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes}=require('./art-boss');
 const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
@@ -28,7 +29,7 @@ function areaBackground(src,base,area){
     const key=pal+':'+p.toString('hex')+(options.distinct?':'+name:'');let id=byPixels.get(key);
     if(id===undefined){
       id=options.reclaim&&reclaimed.length?reclaimed.shift():looks.length;
-      if(id>=256)throw Error('Area LOOK table full at '+name);
+      if(id>=256)throw Error('Area LOOK table full for '+area.terrain+' at '+name);
       byPixels.set(key,id);const {bank,ids}=banks.add(p);
       ids.forEach((t,i)=>bins[i*256+id]=t);bins[1024+id]=pal<<6|bank;
       looks[id]={id,name,original,p,pal,bank,ids,rendered:render(p,16,16,palettes[pal])};
@@ -50,8 +51,9 @@ function areaBackground(src,base,area){
     if(l.name.startsWith('bg')&&!(l.name.startsWith('bgCave_')&&area.number<3)&&!area.backgrounds.some(n=>l.name.startsWith(n+'_')))continue;
     if(/Tile(?:_\d+)?$/.test(l.name))continue;
     if(reserveUnplaced(l.name))continue;
+    const green=foliage(l.name,l.original,palettes,area.number);
     const pal=l.pal===0&&area.ramp.join(',')!==BG[0].join(',')?1:l.pal;
-    add(l.name,l.original,pal,l.p);
+    add(l.name,l.original,green?.pal??pal,green?.p??l.p);
   }
   for(const [name,id] of Object.entries(base.names))if(!Object.hasOwn(names,name)){
     const old=base.looks[id];if(old&&names[old.name]!==undefined)names[name]=names[old.name];
@@ -60,15 +62,15 @@ function areaBackground(src,base,area){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
     const {bank,ids}=banks.add(p),id=forms.length;forms.push([...ids,pal<<6|bank]);formNames[name]=id;review.push({name,original,form:id,rendered:render(p,16,16,palettes[pal]),pal,bank});return id;
   }
-  function grid(name,frames,preferred,map){
+  function grid(name,frames,preferred,map,first){
     const grids=[];
     for(const [i,im] of frames.entries()){
       const w=Math.ceil(im.w/16),h=Math.ceil(im.h/16),ids=[];
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const n=name+(i?'_'+i:'')+(w*h>1?'_'+x+'_'+y:'');
-        const cell=crop(im,x*16,y*16,16,16),p=map?quantize(cell,palettes[preferred],false,map):undefined;
+        const cell=crop(im,x*16,y*16,16,16),pal=preferred??choose(histogram([cell],false),palettes,false),p=i===0&&first?first:map?quantize(cell,palettes[pal],false,map):undefined;
         if(p&&area.number>=3&&/^sTemple(?!Gold)/.test(name))capHighlights(p,16,16,25);
-        ids.push(i>0?phase(n,cell,preferred,p):add(n,cell,preferred,p));
+        ids.push(i>0?phase(n,cell,pal,p):add(n,cell,pal,p));
       }
       if(i===0){names[name]=ids[0];grids.push({cols:w,rows:h,looks:ids});}else grids.push({cols:w,rows:h,forms:ids});
     }
@@ -77,8 +79,10 @@ function areaBackground(src,base,area){
   for(const name of area.backgrounds){
     const im=src.background(name),w=Math.floor(im.w/16),h=Math.floor(im.h/16),ids=[];
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const n=`${name}_${x}_${y}`,cell=crop(im,x*16,y*16,16,16),pal=name==='bgTemple'?3:/^bg(?:Extras|Trees|CaveTop)/.test(name)?0:undefined;
-      const id=names[n]??add(n,cell,name==='bgLadyXoc'?1:pal,name==='bgTemple'?quantize(cell,palettes[3],false,{'000000':0,'070c10':0,'151e28':1}):undefined);
+      const n=`${name}_${x}_${y}`,cell=crop(im,x*16,y*16,16,16),wall=wallPicture(name);
+      const green=foliage(n,cell,palettes,area.number);
+      const pal=wall?WALL_PALETTE:name==='bgLadyXoc'?1:green?.pal??(/^bgCaveTop/.test(name)?0:undefined);
+      const id=names[n]??add(n,cell,pal,wall?wallCell(name,cell,x,y):green?.p,{distinct:wall&&/^bg(?:Trees|Statues)$/.test(name)});
       ids.push(id);
       if(name==='bgLadyXoc'){
         const l=looks[id],p=Buffer.from(l.p),quadrants=[1,1,1,1],accentMap={'003471':1,'0072bc':1,'6dcff6':3,'b7e8fb':3,'400000':0,'800000':2,'c00000':2,'ff4040':2,'ff8080':3,'ffc0c0':3,'272018':0,'632f1d':0};
@@ -128,19 +132,24 @@ function areaBackground(src,base,area){
       preferred=0;map={'261410':0,'63461d':1,'8e7c25':1,'c8ae2c':1,'406618':2,'8dc63f':3,'182808':0,'422e13':1,'8e5925':1};
     }else if(/^sTemple(?!Gold)/.test(name)){preferred=area.number>=3?0:2;map={'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3};}
     else if(/^sWater/.test(name)){preferred=3;map={'0f1c1c':1,'0b1515':0,'234343':1,'396c6c':3};}
-    const grids=grid(name,frames,preferred,map);
+    const green=foliage(name,frames[0],palettes,area.number,preferred);
+    if(green){
+      preferred=green.pal??preferred;
+      map={...map,...green.map};
+    }
+    const grids=grid(name,frames,preferred,map,green?.p);
     if(frames.length>1)timings[name]={rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,source:name==='sLavaTop'?'oLava.gml:8':name==='sWaterTop'?'static source plus horizontal strip phase, optional estimate':'representative rate, verify against object state',estimated:name!=='sLavaTop',format:'Frame index into look-parts.json; first frame uses LOOK IDs, later frames use form IDs in look-forms.bin.',steps:stepsFor(frames.length,{rate:name==='sLavaTop'?0.4:name==='sWaterTop'?0.25:0.5,loop:true})};
   }
   for(const name of new Set(area.tiles.split(/\s+/)))addTile(name);
   // scrInitLevel 237–239 falls back to the ordinary extras in the later
   // areas too. Append them after the existing LOOKs to preserve the ABI;
-  // ice uses its six reclaimed editor slots before extending the table.
+  // ice uses reclaimed editor slots before extending the table.
   if(area.number>=2){
-    const pal=area.number===2?0:3,extras=src.background('bgExtras'),ids=[];
+    const extras=src.background('bgExtras'),ids=[];
     const calm={'000000':0,'070c10':0,'10171f':0,'151e28':1,'1b2634':1};
     for(let y=0;y<extras.h/16;y++)for(let x=0;x<extras.w/16;x++){
       const cell=crop(extras,x*16,y*16,16,16),name=`bgExtras_${x}_${y}`;
-      ids.push(add(name,cell,pal,quantize(cell,palettes[pal],false,calm),{reclaim:true}));
+      ids.push(add(name,cell,WALL_PALETTE,wallCell('bgExtras',cell,x,y),{reclaim:true}));
     }
     names.bgExtras=ids[0];parts.bgExtras=[{cols:4,rows:2,looks:ids}];
     // Temple room generation can use the jungle's grassy ledges as well.
@@ -148,7 +157,8 @@ function areaBackground(src,base,area){
       const top=src.background('bgCaveTop2'),ids=[];
       for(let x=0;x<top.w/16;x++){
         const cell=crop(top,x*16,0,16,16);
-        ids.push(add(`bgCaveTop2_${x}_0`,cell,0,undefined,{reclaim:true}));
+        const name=`bgCaveTop2_${x}_0`, green=foliage(name,cell,palettes,area.number);
+        ids.push(add(name,cell,green.pal,green.p,{reclaim:true}));
       }
       names.bgCaveTop2=ids[0];parts.bgCaveTop2=[{cols:ids.length,rows:1,looks:ids}];
     }
@@ -361,14 +371,14 @@ function areaHud(src,bg){
   }return {...h,icons};
 }
 
-function areaRest(src,sp){
+function areaRest(src,sp,area){
   const table=Buffer.alloc(512,255),entries=[];
   for(const t of things){
     if(!t.object||t.category==='creature'||t.name==='sign')continue;
     const file=path.join(src.root,'objects',t.object+'.gml');if(!fs.existsSync(file))continue;
     const name=/^\/\/ sprite (\S+)/.exec(fs.readFileSync(file,'utf8'))?.[1],m=sp.meta[name];if(!m)continue;
     const {visibleBounds}=require('./art-rest'),b=visibleBounds(src,name,t.dx,t.dy),crosses=b[0]<0||b[1]<0||b[2]>=16||b[3]>=16;
-    if(!crosses&&!/Skull|Idol|Emerald/.test(name))continue;
+    if(!crosses&&!/Skull|Idol/.test(name)&&!(area!==1&&/^sEmerald/.test(name)))continue;
     table[t.id]=m.page;table[256+t.id]=m.frames[0];entries.push({type:t.id,name:t.name,sprite:name,offset:[t.dx,t.dy],origin:m.origin,bounds:b,page:m.page,frame:m.frames[0]});
   }return {table,entries,rule:'Geometry crossing a cell, emerald hue or skull/idol sharing requires OAM. $FF page means no mandatory sprite; use OAM when overlapping another look.'};
 }
@@ -509,7 +519,7 @@ function reviewArea(src,bg,sp,rest,areaName,out,boss){
 
 function buildArea(root,out,name){
   const area=areas[name];if(!area)throw Error('Unknown area '+name);
-  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src,false,name==='ice'),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
+  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src,false,name==='ice'),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp,area.number),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
   write(out,'pal.bin',pal);write(out,'dark-pal.bin',lighting.darkPal);write(out,'dark-looks.bin',lighting.darkLooks);write(out,'dark-form.bin',lighting.unlit);write(out,'dark-lit-form.bin',lighting.lit);write(out,'dark-tile.bin',lighting.blackTile);json(out,'lighting.json',lighting.metadata);
   const ghost=Buffer.from(pal),darkGhost=Buffer.from(lighting.darkPal);ghost[27]=darkGhost[27]=48;write(out,'pal-ghost.bin',ghost);write(out,'dark-pal-ghost.bin',darkGhost);

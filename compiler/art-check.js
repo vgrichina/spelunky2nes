@@ -4,6 +4,7 @@ const path=require('path');
 const {source}=require('./art-images');
 const {background,BG}=require('./tiles-mines');
 const {variants}=require('./mine-colours');
+const {WALL_SPRITES}=require('./art-wall');
 const {sprites}=require('./sprites-mines');
 const {hud,screens}=require('./art-screens');
 const {rgbOf}=require('./art-colour');
@@ -52,8 +53,13 @@ function verify(root,out){
   for(const [name,pal,body] of [['sRuby',0,2],['sRubyBig',0,2],['sSapphire',2,1],['sSapphireBig',2,1]]){
     const l=bg.looks[bg.names[name]];assert.equal(l.pal,pal);assert(l.p.includes(body),name);
   }
-  for(const [name,pal,body,color] of [['sRuby',3,1,22],['sRubyBig',3,1,22],['sSapphire',1,1,3],['sSapphireBig',1,1,3],['sEmerald',1,2,9],['sEmeraldBig',1,2,9]]){
+  for(const [name,pal,body,color] of [['sRuby',3,1,22],['sRubyBig',3,1,22],['sSapphire',1,1,0x0C],['sSapphireBig',1,1,0x0C],['sEmerald',1,2,9],['sEmeraldBig',1,2,9]]){
     const a=sp.animations.find(a=>a.name===name);assert.equal(a.pal,pal);assert(a.frames[0].p.includes(body),name);assert.equal(sp.palettes[pal][body],color);
+  }
+  assert.equal(sp.palettes[1][1],bg.palettes[3][1],'wall sprite ink');
+  for(const a of sp.animations.filter(a=>WALL_SPRITES.test(a.name))){
+    assert.equal(a.pal,1,a.name);
+    for(const f of a.frames)assert(f.p.every(v=>v<=1),a.name+' too bright');
   }
   // Small gameplay-critical sprites need their highlights even on black.
   const thin=sp.animations.filter(a=>/^(sWhip|s(?:Bomb)?Arrow(?:Left|Right)$|sBullet$|sRopeEnd$)/.test(a.name));

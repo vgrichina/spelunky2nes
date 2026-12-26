@@ -1,5 +1,5 @@
 // Preserve gem hue where the shared hardware palettes carry it. The green
-// emerald has no matching background palette and needs OAM even at rest.
+// emerald uses OAM at rest in areas without a green background palette.
 const red={'400000':1,'800000':1,'c00000':1,'ff4040':1,'f69679':3,'ffffff':3,'120a08':1};
 const blue={'003471':1,'0072bc':1,'00aeef':1,'6dcff6':1,'ffffff':3,'002157':1};
 const green={'00200e':2,'003818':2,'007236':2,'406618':2,'8dc63f':3,'fff568':3,'ffffff':3};

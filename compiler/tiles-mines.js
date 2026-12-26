@@ -4,6 +4,7 @@ const {artIndices,ordinary} = require('./mine-colours');
 const mineProps = require('../overrides/mine-props.json');
 const {unusedLook} = require('./art-scope');
 const {gem} = require('./art-gems');
+const {WALL_PALETTE,wallPicture,wallCell,foliage} = require('./art-wall');
 const {histogram,choose,quantize,render} = require('./art-colour');
 // Palette 2 pairs a brown shadow with gray rungs and stone; palette 3 supplies the blue backdrop and red accents.
 const BG = [ [15,7,23,39], [15,7,23,56], [15,7,45,61], [15,1,22,55] ];
@@ -62,10 +63,13 @@ function background(src, themed=false){
   names.bgCave=names.bgCave_0_0;
   const backgrounds=['bgExtras','bgCaveTop','bgWanted','bgDiceSign','bgKaliBody','bgTiki','bgTikiArms','bgTitle'];
   for(const n of backgrounds){
-    const im=src.background(n),shadowed=/^bg(?:Extras|KaliBody|Tiki|TikiArms)$/.test(n),poster=/^bg(?:Wanted|DiceSign)$/.test(n);
-    const pal=shadowed?3:poster?2:undefined;
-    const map=shadowed?{'10171f':0,'070c10':0,'151e28':0,'1b2634':1}:poster?{'000000':0,'070c10':0,'151e28':0,'34465b':2,'47617e':2,'718fb0':3,'ffffff':3,'ffd8b5':3}:undefined;
-    for(let y=0;y<Math.floor(im.h/16);y++)for(let x=0;x<Math.floor(im.w/16);x++)add(`${n}_${x}_${y}`,crop(im,x*16,y*16,16,16),pal,map);
+    const im=src.background(n),wall=wallPicture(n),poster=/^bg(?:Wanted|DiceSign)$/.test(n);
+    const pal=wall?WALL_PALETTE:poster?2:undefined;
+    const map=poster?{'000000':0,'070c10':0,'151e28':0,'34465b':2,'47617e':2,'718fb0':3,'ffffff':3,'ffd8b5':3}:undefined;
+    for(let y=0;y<Math.floor(im.h/16);y++)for(let x=0;x<Math.floor(im.w/16);x++){
+      const cell=crop(im,x*16,y*16,16,16);
+      add(`${n}_${x}_${y}`,cell,pal,map,wall?wallCell(n,cell,x,y):undefined);
+    }
   }
   const namesToRead=[...STATIC,...[...src.sprites.keys()].filter(n=>n.endsWith('Tile') && !/Piranha|MegaMouth|AlienBoss/.test(n))];
   for(const name of new Set(namesToRead)){
@@ -75,7 +79,8 @@ function background(src, themed=false){
     const forced=/^s(?:Entrance|Exit|Block|Ladder|LadderTop)$/.test(name)?2:/^sCrate(?:Tile|Open)?$/.test(name)?1:/^s(Brick(?!Gold)|Cave|Block)/.test(name)?0:/^s(BrickGold|Gold(?!Egg))/.test(name)?1:undefined;
     const brickRamp=name==='sBlock'?{'272018':0,'493c2f':1,'70674e':2,'ad9b68':3}:/^sCrate(?:Tile|Open)?$/.test(name)?{'2c1613':0,'7b5443':1,'b7875c':2,'e4c072':3}:/^sGoldIdol(?:Tile)?$/.test(name)?{'261410':1,'632f1d':1,'c87a2c':3,'ff9519':2,'fff568':3,'fcff21':3,'ffffff':3}:/^s(?:Entrance|Exit)$/.test(name)?{'070c10':0,'151e28':1,'34465b':2,'47617e':3}:name==='sLadderTop'?{'261410':0,'632f1d':1,'8e5925':2,'404040':2,'808080':2,'c0c0c0':3,'ffffff':3}:name==='sLadder'?{'404040':2,'808080':2,'c0c0c0':3,'ffffff':3}:forced===0?{'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3}:undefined;
     const colors=gem(name,false);
-    add(name,fixed,colors?.pal??forced,colors?.map??brickRamp);
+    const green=foliage(name,fixed,palettes,0,forced);
+    add(name,fixed,green?.pal??colors?.pal??forced,colors?.map??brickRamp,green?.p);
     if(/^(sLamp|sLampRed|sArrowTrap.*Lit)$/.test(name)) for(let i=1;i<meta.n;i++) add(`${name}_${i}`,crop(src.sprite(name,i),0,0,16,16),forced);
   }
   // The flare crate blinks at rest; add its remaining phases after the older stable IDs.

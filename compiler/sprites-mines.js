@@ -4,11 +4,12 @@ const {digits}=require('./art-overrides');
 const {UNUSED_SPRITES,MINE_THING_LIMIT}=require('./art-scope');
 const {timingFor}=require('./art-timing');
 const {gem}=require('./art-gems');
+const {WALL_SPRITES,wallSprite} = require('./art-wall');
 const {image,blit}=require('./art-images');
 const {ordinary}=require('./mine-colours');
 const {poseNames,heroHeads,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD,DAMSEL_PALETTE}=require('./hero-poses');
 const { SPRITE, pictures } = require('./particles');
-const SPR=[ [15,7,39,55], [15,2,9,42], [15,15,45,55], [15,6,40,56] ];
+const SPR=[ [15,7,39,55], [15,1,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const GHOST_PALETTE=[15,15,45,48];
 const HERO=`sStandLeft sRunLeft sLookLeft sLookRunL sDuckLeft sCrawlLeft sJumpLeft sFallLeft sHangLeft sClimbUp sClimbUp2 sClimbUp3 sAttackLeft sThrowLeft sStunL sDieLR sDieLL sDieLBounce sDieLFall sDieL sDuckToHangL sPExit sPushLeft sWhoaLeft sPKissL sPKissR`.split(' ');
@@ -129,12 +130,13 @@ function gather(src,ice=false){
       const colors=gem(name,true);
       const head=group==='heroHead',basicHead=m.variant==='BASIC_HEAD';
       const poseColours=m.variant==='TUNNEL_HEAD'?[2,tunnelHeadMap(ice?1:2),ice?TUNNEL_ICE_HEAD:TUNNEL_HEAD]:POSE_COLOURS[m.variant];
-      const pal=colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
+      const wall=WALL_SPRITES.test(name);
+      const pal=wall?1:colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
       const inks=poseColours?.[2]??SPR[pal];
       for(let i=0;i<count;i++){
         const map=colors?.map??poseColours?.[1]??(group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=originals[i];
-        const p=m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
+        const p=wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
         if(m.variant==='BASIC')for(const [,indices] of basicAccents(original,ice))indices.forEach((v,i)=>{if(v)p[i]=0;});
         if((group==='hero'&&(!m.variant||m.w>16)||head)&&!basicHead)clipped+=narrow(p,m.w,m.h);
         const layers=basicHead?basicAccents(original,ice):[[pal,p,group==='ghost'?GHOST_PALETTE:inks]];

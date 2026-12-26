@@ -32,12 +32,13 @@ const REST = {
   jetpack: 'sJetpackRight', teleporter: 'sTeleporter', paraPickup: 'sParaPickup', flareCrate: 'sFlareCrate',
 };
 const MOVES = ['sDice1', 'sFlareCrate', 'sTeleporter'];                              // not these: they have several pictures
-function restLooks(names) {
+// Outside the Jungle the emerald needs a sprite to keep its green ink.
+function restLooks(names, area = 0) {
   const byObject = Object.fromEntries(Object.entries(REST).map(([n, look]) => [things[THING[n]].object, look])), out = new Uint8Array(256);
   for (const t of things) if (byObject[t.object]) {
     const look = names[byObject[t.object]];
     if (!look) throw Error(`no look ${byObject[t.object]} for ${t.name}`);
-    if (!MOVES.includes(byObject[t.object])) out[t.id] = look;
+    if (!MOVES.includes(byObject[t.object]) && (area === 1 || byObject[t.object] !== REST.emeraldBig)) out[t.id] = look;
   }
   return out;
 }

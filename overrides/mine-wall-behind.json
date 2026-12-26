@@ -1,12 +1,11 @@
 {
   "blank": 15,
-  "bgExtras_0_0": 4,
   "bgExtras_1_0": 3,
   "bgCaveTop_0_0": 3,
   "bgCaveTop_1_0": 3,
   "bgKaliBody_0_0": 1,
   "bgKaliBody_0_3": 15,
-  "bgKaliBody_3_3": 15,
+  "bgKaliBody_3_3": 14,
   "sRopeTop": 3,
   "sRope": 7,
   "sRopeEnd": 3,

@@ -2,6 +2,8 @@ const fs=require('fs');
 const path=require('path');
 const assert=require('assert/strict');
 const {buildArea}=require('./art-area');
+const {areas}=require('./art-area-config');
+const {WALL_PALETTE,wallPicture}=require('./art-wall');
 const {sprites}=require('./sprites-mines');
 const {source}=require('./art-images');
 const {rgbOf}=require('./art-colour');
@@ -13,24 +15,29 @@ function check(root,out,name){
   for(const n of files(repeat))assert(fs.readFileSync(path.join(repeat,n)).equals(fs.readFileSync(path.join(out,n))),n+' deterministic output');
   const file=n=>fs.readFileSync(path.join(out,n)),looks=file('looks.bin'),chr=file('chr.bin'),pal=file('pal.bin');
   assert.equal(looks.length,1280);assert.equal(pal.length,32);assert(used<=24*4096,`${name} exceeds CHR allocation`);
-  for(const l of bg.looks){const ex=looks[1024+l.id],bank=ex&63;assert.equal(ex>>6,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){
+  for(const l of bg.looks.filter(Boolean)){const ex=looks[1024+l.id],bank=ex&63;assert.equal(ex>>6,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){
     const tile=looks[((y>>3)*2+(x>>3))*256+l.id];assert(tile<255);assert.equal(pixel(chr,bank*4096+tile*16,x%8,y%8),l.p[y*16+x]);
   }}
   for(let bank=0;bank<chr.length/4096;bank++)assert(chr.subarray(bank*4096+255*16,(bank+1)*4096).every(v=>v===0));
   for(const id of Object.values(JSON.parse(file('looks.json'))))assert(bg.looks[id]);
+  for(const [n,id] of Object.entries(bg.names))if(wallPicture(n.split('_')[0])){
+    const l=bg.looks[id];
+    assert.equal(l.pal,WALL_PALETTE,n);
+    assert(l.p.every(v=>v<=1),n+' too bright');
+  }
+  assert.equal(pal[13],pal[21],'wall and sprite inks');
   if(name!=='jungle'){
-    const palette=name==='ice'?0:3;
     for(let y=0;y<2;y++)for(let x=0;x<4;x++){
       const key=`bgExtras_${x}_${y}`,l=bg.looks[bg.names[key]];
-      assert(l,key+' absent');assert.equal(l.pal,palette);assert(l.p.some(v=>v===1),key+' lost its backdrop detail');assert(l.p.every(v=>v<=1),key+' too bright');
+      assert(l,key+' absent');assert.equal(l.pal,WALL_PALETTE);assert(l.p.some(v=>v===1),key+' lost its backdrop detail');assert(l.p.every(v=>v<=1),key+' too bright');
     }
   }
   if(name==='temple'){
-    assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,3);
+    assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
     for(let x=0;x<5;x++)assert(bg.looks[bg.names[`bgCaveTop2_${x}_0`]],'Missing temple jungle ledge '+x);
   }
   if(name==='ice'){
-    assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,6);
+    assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
     const fade=bg.looks[bg.names.sBlackFadeUp],black=bg.looks[bg.names.sBlack];
     assert.equal(fade.pal,0);assert.equal(black.pal,0);
     assert(fade.p.subarray(0,128).some(v=>v===1));assert(fade.p.subarray(240).every(v=>v===0));
