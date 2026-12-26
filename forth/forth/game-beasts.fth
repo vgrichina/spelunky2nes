@@ -1228,6 +1228,128 @@ on: dex
   bpl next
 none: rts
 END-CODE
+7E4F CONSTANT GB_EYETIME \ steps until the Udjat eye blinks, 0: none
+CODE GB_EYE \ the eye blinks near the black market's door, the faster the nearer: oGame.gml 2_2 and 3_0. X does not stay. As udjat() of reference/area-jungle.js
+  lda H_GEAR_HI
+  and #8
+  beq no
+  lda EXIT2_V
+  and #2
+  beq no
+  lda GB_EYETIME
+  beq still
+  dec GB_EYETIME
+  bne still
+  lda HUD_RELICS
+  eor #1
+  sta HUD_RELICS
+  ldy OLDNOISE         \ a creature's sound goes first
+  bne still
+  lsr a
+  lda #53              \ blink1, blink2
+  bcs s
+  adc #1
+s: sta OLDNOISE
+still: ldx #0
+  lda EXIT2_C
+  jsr gap
+  bcs gone
+  sty 5
+  ldx #2
+  lda EXIT2_R
+  jsr gap
+  bcs gone
+  cpy #216
+  bcs gone
+  sty $5205
+  sty $5206
+  lda $5205
+  sta TEMP
+  lda $5206
+  sta GTMP
+  lda 5
+  sta $5205
+  sta $5206
+  clc
+  lda TEMP
+  adc $5205
+  sta TEMP
+  lda GTMP
+  adc $5206
+  sta GTMP
+  lda #255
+  bcs near
+  lda #0               \ the root
+  sta 6
+  lda #$80
+  sta 3
+bit: lda 6
+  ora 3
+  tay
+  sta $5205
+  sta $5206
+  lda TEMP
+  cmp $5205
+  lda GTMP
+  sbc $5206
+  bcc n
+  sty 6
+n: lsr 3
+  bne bit
+  lda 6
+  cmp #4
+  bcs near
+  lda #4
+near: ldy GB_EYETIME
+  beq set
+  cmp GB_EYETIME
+  bcs no
+set: sta GB_EYETIME
+no: rts
+gone: lda HUD_RELICS
+  and #$FE
+  sta HUD_RELICS
+  rts
+gap: sta $5205         \ A = column or row, X = 0 or 2: Y = what is free between him and it. Carry set: more than 255
+  lda #16
+  sta $5206
+  sec
+  lda H_X,x
+  sbc $5205
+  sta TEMP
+  lda H_X+1,x
+  sbc $5206
+  sta GTMP
+  bmi before
+  lda TEMP
+  sbc behind,x
+  tay
+  lda GTMP
+  sbc #0
+  jmp ends
+before: sec
+  lda #0
+  sbc TEMP
+  sta TEMP
+  lda #0
+  sbc GTMP
+  sta GTMP
+  sec
+  lda TEMP
+  sbc ahead,x
+  tay
+  lda GTMP
+  sbc #0
+ends: bcc touch
+  beq within
+  sec
+  rts
+touch: ldy #0
+within: clc
+  rts
+behind: .byte 21 0 23
+ahead: .byte 5 0 7
+END-CODE
 CODE GB_AFTER \ behind MOBS-STEP: who fell out of the room is gone, stunned ones that fly hit others
   txa
   pha
@@ -1265,7 +1387,8 @@ hits: lda #$A8         \ AREA_BODIES
   bcc none
   jsr CREATURE_HIT
   jmp hits
-none: pla
+none: jsr GB_EYE
+  pla
   tax
   lda EXIT2_V
   bmi closed
@@ -1435,8 +1558,12 @@ done: rts
 END-CODE
 CODE GB_INIT \ a new level, after MOBS-INIT
   jsr GB_WAYS
+  lda HUD_RELICS
+  and #$FE
+  sta HUD_RELICS
   lda #0
   sta GB_FLUNG
+  sta GB_EYETIME
   ldy #0               \ the generator has used 66E8-67FC
   tya
 l: sta $66E8,y

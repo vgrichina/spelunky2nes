@@ -671,6 +671,18 @@ function before(w){spearsAndHero(w);if(w.idolTaken<w.time){w.idolTaken=undefined
     blocksFall(w);traps(w);}
 
 // oPlayer1 2122-2170, for the hero's worker: true when the ankh gave him another life. Olmec: 24, 552; with the moai: its middle.
+// The Udjat eye near the black market's door, oGame.gml 2_2 and 3_0. w.market = {x,y}: the cell with oXMarket, which stays there as an exit.
+// Guesses: an alarm keeps whole steps, rounded down; the door is an instance only within 96 of the original's picture, here less than 256 and 216
+// from him, as his picture is not as wide; and a time over 255 is 255.
+function udjat(w){
+    if(!w.market||!w.equipment.udjatEye)return;
+    const h=w.hero,m=w.market;
+    if(w.eyeTime>0&&--w.eyeTime===0){w.udjatBlink=!w.udjatBlink;w.eyeBlinks=(w.eyeBlinks||0)+1;}
+    const dx=Math.max(0,m.x-h.x-5,h.x-m.x-21),dy=Math.max(0,m.y-h.y-7,h.y-m.y-23);
+    if(dx>255||dy>=216){w.udjatBlink=false;return;}
+    const d=Math.min(255,Math.max(4,Math.floor(Math.hypot(dx,dy))));
+    if(!w.eyeTime||d<w.eyeTime)w.eyeTime=d;
+}
 function revive(w,place=w.entrance){
     const h=w.hero;
     if(h.hp>0||!w.equipment.ankh)return false;
@@ -740,4 +752,4 @@ function install(c=C){
 }
 // What the other areas use too.
 const parts={swimOn,toward,box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater,lava,middle,tall};
-module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,install,revive,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,struck,K,S,V,P,J};
+module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,install,revive,udjat,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,struck,K,S,V,P,J};
