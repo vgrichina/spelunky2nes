@@ -253,7 +253,7 @@ function run(seed) {
     for (const o of items) if (o.slot === undefined) o.slot = fresh.findLast(i => read(O.OTYPE + i) === ITEMS[o.type] && !items.some(p => p.slot === i) && wide('OVXL', 'OVXH', i) === o.vx && wide('OVYL', 'OVYH', i) === o.vy); };
   const ghostAt = seed % 3 ? -1 : 100 + rand(500);
   let letGo = 0, whipped = new Set(), lash = 0, whipType = 0;
-  const blows = [null, null];
+  const blows = [null, null, null, null];
   let swept = false;
   const empty = (c, r) => { const i = r * cols + c; if (kind[i] === KIND.empty) return;
     for (const p of traps) if (p.x === c * 16 && p.y === r * 16) p.dead = true;
@@ -482,7 +482,7 @@ function run(seed) {
       boxes(9, whipped, { x: Math.max(0, target.x + rand(40) - 20), y: Math.max(0, target.y + rand(24) - 6), w: 16, h: 6 }, whipType ? 2 : 1, ['whip', 'machete', 'mattock'][whipType], h.x);
     }
     const spare = Array.from({ length: 64 }, (_, i) => i).find(i => !read(O.OTYPE + i));
-    for (const i of [0, 1]) {
+    for (const i of [0, 1, 2, 3]) {
       if (target && !blows[i] && rand(300) === 0) { blows[i] = { x: Math.max(30, target.x + rand(60) - 20), y: Math.max(30, target.y + rand(50) - 20), frame: 0, marks: new Set() }; n.ram[0x2E] = 1 << i; command(10); }
       const p = blows[i]; if (!p || spare === undefined) continue;
       if (p.frame % 3 === 0) { const [dx, dy, bw, bh] = [[-13, -12, 25, 24], [-19, -19, 38, 38], [-24, -22, 48, 44]][p.frame / 3];
@@ -700,6 +700,28 @@ function run(seed) {
   }
 }
 const start = Date.now();
+if(process.argv.includes('blast-mask')){
+  write(sym.COLS,42);write(sym.ROWS,34);write(THINGS,0);n.prgRam.fill(0,0,42*34);command(1);
+  [THING.caveman,100,100,0,0].forEach((v,i)=>setWord(sym.MT_ARGS+i*2,v));command(12);const slot=word(sym.MT_SLOT);if(slot>=64)throw Error('blast mask fixture allocation');
+  [80, 80, 40, 40].forEach((v, i) => setWord(0x608 + 2 * i, v));
+  const spare = Array.from({length: 64}, (_, i) => i).find(i => !read(O.OTYPE + i));
+  write(O.OXL + spare, 85); write(O.OXH + spare, 0); n.ram[0x0A] = spare;
+  const bits = [1, 2, 4, 8, 16, 32, 64, 128];
+  for (const bit of bits) { n.ram[0x2E] = bit; command(10); }
+  for (const bit of bits) {
+    write(O.OHP + slot, 127); n.ram[0x2E] = bit; command(11);
+    if (read(O.OHP + slot) !== 97) throw Error('blast ' + bit + ' did not hit independently');
+  }
+  for (const bit of bits) {
+    n.ram[0x2E] = bit; command(11);
+    if (read(O.OHP + slot) !== 97) throw Error('blast ' + bit + ' hit twice');
+  }
+  n.ram[0x2E] = 128; command(10); command(11);
+  if (read(O.OHP + slot) !== 67) throw Error('released blast identity did not hit when reused');
+  n.ram[0x2E] = 64; command(11);
+  if (read(O.OHP + slot) !== 67) throw Error('reusing one blast identity cleared another');
+  console.log('PASS eight independent blast hit masks and reuse of one identity'); process.exit(0);
+}
 for (let i = 0; i < RUNS; i++) run(FIRST + i);
 if (FAR && RUNS >= 40) for (const k of ['skeleton', 'fakeBones', 'caveman']) if (!seen['far: left out, ' + k]) throw Error('never happened: far: left out, ' + k);
 if (FAR && RUNS >= 10) for (const k of ['far: left out, snake', 'far: the same way, snake', 'far: left out, bat', 'far: two steps, spiderHang']) if (!seen[k]) throw Error('never happened: ' + k);

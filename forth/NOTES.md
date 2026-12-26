@@ -34,7 +34,7 @@ The outputs are under `build/engine/forth/`. The release ROM is hello.nes and th
 | 0600-066A | engine collision, object and sprite scratch |
 | 066B-067F | controller state and repeat timers |
 | 0680-06FF | reserved for sound |
-| 0700-07FF | resting-thing tile overlays: saved look, column, row, placed look |
+| 0700-07FF | resting-thing tile overlays: saved look, column, row, placed look. In creature slots, REST_OLDLOOK is the full eight-bit blast-hit mask, valid when OFL bit 7 is set. |
 | 6000-6905 | KIND plane, 2,310 bytes |
 | 6910-7215 | LOOK plane, 2,310 bytes |
 | 7220-749F | things, 160 records |

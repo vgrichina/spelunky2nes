@@ -80,7 +80,7 @@ function createWorld(level=1,seed=1,options={}){
     const objects=[],roll=rng(seed,level);
     // Advance through generation rolls so gameplay continues the same random stream.
     for(let i=0;i<(data.rolls||0);i++)roll(1);
-    let nextId=1,previousPad=options.pad??0,selecting=false,blastBudget=2,debrisBudget=2;
+    let nextId=1,previousPad=options.pad??0,selecting=false,chosenBlast,debrisBudget=2;
     const debris=[];
     // Deployed rope parts share one live slot. Dead records normally retain
     // their slots until the end of the step; detonation reuses the bomb slot.
@@ -305,7 +305,19 @@ function createWorld(level=1,seed=1,options={}){
         }
         if(kind[i-cols]===KIND.spikes)setKind(c,r-1,KIND.empty);
     }
+    function selectBlast(){
+        const blasts=objects.filter(o=>o.type==='explosion'&&!o.dead);
+        if(blasts.length<2)return blasts[0];
+        const full=blasts.filter(o=>o.blastStarted).length>=8;
+        let chosen;
+        for(const o of blasts){
+            o.blastWait=Math.min(127,(o.blastWait||0)+1);
+            if((!full||o.blastStarted)&&(!chosen||o.blastWait>chosen.blastWait))chosen=o;
+        }
+        return chosen;
+    }
     function blast(o){
+        o.blastWait=0;o.blastStarted=true;
         // Terrain: one pass through the final envelope, closest row first,
         // upper row on ties and columns left to right. Four candidates per tick.
         if(!o.terrain){
@@ -869,7 +881,7 @@ function createWorld(level=1,seed=1,options={}){
             if(target){o.x=target.x+o.attachX;o.y=target.y+o.attachY;}
             else o.attachedId=0;
         }
-        if(o.type==='explosion'){if(blastBudget>0){blastBudget--;blast(o);}return;}
+        if(o.type==='explosion'){if(o===chosenBlast)blast(o);return;}
         if((o.type==='bomb'||o.type==='arrow'||o.type==='fireFrogBomb')&&o.fuse!==undefined&&--o.fuse<=0){detonate(o);return;}
         if(C.has(o.type)){C.step(o,world);return;}
         if(o.held){
@@ -963,7 +975,7 @@ function createWorld(level=1,seed=1,options={}){
         if(pressed&START)world.paused=!world.paused;
         if(world.paused||world.exited){selecting=false;return world;}
         world.time++;world.changes.length=0;if(world.messageTimer>0)world.messageTimer--;
-        blastBudget=2;debrisBudget=2;flushDebris();
+        debrisBudget=2;flushDebris();
         if(world.weaponCooldown>0)world.weaponCooldown--;
         if(level>1&&level!==16&&!h.dead&&!world.equipment.crown){
             if(world.time>3600)world.ghostWarning=true;
@@ -980,7 +992,7 @@ function createWorld(level=1,seed=1,options={}){
         takenOut();
         attack(pad,pressed,selected(pad,pressed));advanceBow(pad);whip();flights();creditMoney();
         goneOut();
-        if(area)C.before?.(world);for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);
+        if(area)C.before?.(world);chosenBlast=selectBlast();for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);
         collectItems();
         for(const o of objects)if(!o.dead&&!o.held&&(o.status===98||o.type==='damsel'&&o.status===2)&&Math.max(Math.abs(o.vx),Math.abs(o.vy))>F(2)){
             const target=objects.find(p=>p!==o&&!p.dead&&p.category==='creature'&&p.status<98&&overlaps(bounds(o),bounds(p)));

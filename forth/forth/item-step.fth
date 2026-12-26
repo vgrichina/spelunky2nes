@@ -34,7 +34,8 @@ release:
   lda #255
   sta IG_HELD
   sta IG_HELD+1
-reset: lda #IT_EXPLOSION
+reset: jsr IG_BLAST_BORN
+  lda #IT_EXPLOSION
   sta OTYPE,x
   lda #17
   sta OFL,x
@@ -263,11 +264,49 @@ CODE IG-BLAST-BOULDER \ ALTAR_BLAST in item-altar.fth
   ldy #$F9
   jmp IG_FAR
 END-CODE
-CODE IG-BLAST-READY ( -- state ) \ 0 budget spent, 1 existing blast, 2 first frame
-  lda IG_BLAST_BUDGET
-  beq result
-  dec IG_BLAST_BUDGET
-  ldy IG_SLOT
+CODE IG_BLAST_SELECT \ Return the longest waiting slot, or 64. Ties keep creation order.
+  stx IG_TMP
+  lda #64
+  sta IG_BEST
+  lda #0
+  sta IG_DISTANCE
+  ldy #0
+loop: cpy IG_END
+  bcs done
+  ldx IG_ORDER,y
+  lda OTYPE,x
+  cmp #IT_EXPLOSION
+  bne next
+  lda OSTATUS,x
+  and #$8D
+  bne next
+  lda OANIM,x
+  cmp #127
+  beq waiting
+  clc
+  adc #1
+waiting: sta OANIM,x
+  lda IG_BLAST_USED
+  cmp #$FF
+  bne score
+  lda OEXTRA,x          \ all hit bits used: let started blasts finish a turn
+  beq next
+score: lda OANIM,x
+  cmp IG_DISTANCE
+  bcc next
+  beq next
+  sta IG_DISTANCE
+  stx IG_BEST
+next: iny
+  bne loop
+done: lda IG_BEST
+  ldx IG_TMP
+  rts
+END-CODE
+CODE IG-BLAST-READY ( -- state ) \ 0 waiting, 1 existing blast, 2 first frame
+  asl IG_BLAST_BUDGET
+  bcs shared
+ready: ldy IG_SLOT
   lda OEXTRA,y
   bne known
   lda #1
@@ -285,20 +324,41 @@ take: pha
   pla
 setbit: sta OEXTRA,y
   sta IG_BLAST_BIT
-  lda #0
-  sta IG_BLAST_BIT+1
   lda #2
-  bne result
+  bne serviced
 known: sta IG_BLAST_BIT
-  lda #0
-  sta IG_BLAST_BIT+1
   lda #1
-result: dex
+serviced: dex
   dex
   sta 0,x
   lda #0
   sta 1,x
+  sta OANIM,y
   rts
+shared: lda IG_BLAST_BUDGET
+  beq spent
+  bmi decode
+  jsr IG_BLAST_SELECT
+  cmp #64
+  bcs spent
+  bcc check
+decode: lsr a
+  and #63
+check: cmp IG_SLOT
+  beq chosen
+  ora #$C0             \ $C0 + chosen slot, or $80 when the turn is spent
+  bne save
+spent: lda #$80
+save: sta IG_BLAST_BUDGET
+  lda #0
+  dex
+  dex
+  sta 0,x
+  sta 1,x
+  rts
+chosen: lda #$80
+  sta IG_BLAST_BUDGET
+  jmp ready
 END-CODE
 CODE IG-BLAST-HIT? ( -- f )
   ldy IG_SLOT
@@ -326,29 +386,31 @@ CODE IG-BLAST-ORDER
   sta IG_J+1
   rts
 END-CODE
-CODE IG-BLAST-FINISH? ( -- f )
+CODE IG-BLAST-ADVANCE
   ldy IG_SLOT
   lda OFRAME,y
   clc
   adc #1
   sta OFRAME,y
   cmp #10
-  beq yes
-  lda #0
-  beq result
-yes: lda #255
-result: dex
-  dex
-  sta 0,x
-  sta 1,x
-  rts
-END-CODE
-CODE IG-BLAST-RELEASE
+  bne done
+  \ Explosions are neither carried nor treasure. Retire the slot at the end of the loop.
+  lda OSTATUS,y
+  ora #$80
+  sta OSTATUS,y
+  lda #1
+  sta IG_REMOVED
   lda IG_BLAST_BIT
   eor #255
   and IG_BLAST_USED
   sta IG_BLAST_USED
-  rts
+  dec IG_BLAST_STATE
+  lda IG_BLAST_STATE
+  cmp #$80
+  bne done
+  lda #3
+  sta IG_BLAST_STATE
+done: rts
 END-CODE
 : IG-BLAST
   IG-BLAST-READY DUP 0= IF DROP EXIT THEN
@@ -363,7 +425,7 @@ END-CODE
       0 H_INVINCIBLE ! 10 H_X @ IG_SLOT @ IG-X@ < IF -1 ELSE 1 THEN 3 IG-ROLL 4 + * -6 100 IG-HURT
     THEN THEN
   THEN
-  IG-BLAST-FINISH? IF IG_SLOT @ IG-MARK-DEAD IG-BLAST-RELEASE THEN ;
+  IG-BLAST-ADVANCE ;
 : IG-CLEAN
   0 IG_I ! 0 IG_J ! 0 IG_REMOVED C!
   BEGIN IG-NEXT-REMOVED DUP -1 = 0= WHILE

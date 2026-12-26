@@ -400,4 +400,16 @@ CODE IG_UPDATE_VIEW
   ldx XS
   rts
 END-CODE
+
+71DB CONSTANT IG_BLAST_STATE \ 2 when empty, 3 for one, $7F plus count for several
+
+CODE IG_BLAST_BORN \ Keep the single-blast dispatch on the direct path.
+  inc IG_BLAST_STATE
+  lda IG_BLAST_STATE
+  cmp #4
+  bne done
+  lda #$81
+  sta IG_BLAST_STATE
+done: rts
+END-CODE
 DECIMAL

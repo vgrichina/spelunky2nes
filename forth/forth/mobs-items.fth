@@ -3,11 +3,13 @@
 \ mobs-items.fth: what the items' code calls for creatures (build/hero/H8a2-ABI.md), on the fixed side, after mobs-call.fth.
 \ It takes the place of item-mobs-test.fth. 0000-003B, where the items have their numbers, is put aside and brought back.
 \ Web balls in flight are left alone; in the reference a blow or a blast ends them.
-\ Who was hit already is noted in OFL of the creature: bit 5 by this whip, bits 6 and 7 by the blasts with IG_BLAST_BIT 1 and 2.
+\ Whip hits use OFL bit 5. Creature slots never use the resting-item overlay;
+\ REST_OLDLOOK is their eight-bit blast-hit mask, valid when OFL bit 7 is set.
+\ Allocating or transforming a creature resets OFL, invalidating stale masks.
 HEX
 VARIABLE MOBS_WEAPON   \ 0 whip, 1 machete, 2 mattock
 VARIABLE MI_X
-VARIABLE MI_PLACE      \ in the order of creatures; MI_PLACE + 1: the bit in OFL
+VARIABLE MI_PLACE      \ in the order of creatures; MI_PLACE + 1: hit-mask bit
 VARIABLE MI_FROM       \ x where the blow comes from
 VARIABLE MI_BY         \ as for CREATURE_HIT; MI_BY + 1: how hard
 3C BUFFER MI_KEEP
@@ -30,30 +32,31 @@ l: lda MI_KEEP,x
   ldx MI_X
   rts
 END-CODE
-CODE MI_CLEAR \ A = bit of OFL
+CODE MI_CLEAR \ A = whip bit or explosion mask bit
   eor #$FF
   sta MI_PLACE+1
   stx MI_X
   ldy $70D8            \ MCOUNT
   beq none
 l: ldx $702F,y          \ MORDER - 1
+  lda MI_BY
+  cmp #6
+  bne whip
   lda OFL,x
+  bpl next
+  lda REST_OLDLOOK,x
+  and MI_PLACE+1
+  sta REST_OLDLOOK,x
+  jmp next
+whip: lda OFL,x
   and MI_PLACE+1
   sta OFL,x
-  dey
+next: dey
   bne l
 none: ldx MI_X
   rts
 END-CODE
-CODE MI_BLASTBIT \ A = bit of OFL
-  lda $2E              \ IG_BLAST_BIT
-  lsr a
-  lda #$40
-  bcs one
-  asl a
-one: rts
-END-CODE
-CODE MI_HITS \ A = bit of OFL: every creature in BOX2, SIZE2 once
+CODE MI_HITS \ A = whip bit or explosion mask bit: each creature once
   sta MI_PLACE+1
   lda #0
   sta MI_PLACE
@@ -71,12 +74,27 @@ b: lda BOX2,x
   jsr CREATURE_FIND
   bcc over
   sty MI_PLACE
+  lda MI_BY
+  cmp #6
+  beq blast
   lda OFL,x
   bit MI_PLACE+1
   bne next
   ora MI_PLACE+1
   sta OFL,x
-  lda MI_FROM
+  jmp hit
+blast: lda OFL,x
+  bmi valid
+  ora #$80
+  sta OFL,x
+  lda #0
+  sta REST_OLDLOOK,x
+valid: lda REST_OLDLOOK,x
+  bit MI_PLACE+1
+  bne next
+  ora MI_PLACE+1
+  sta REST_OLDLOOK,x
+hit: lda MI_FROM
   sta $7210
   lda MI_FROM+1
   sta $7211
@@ -110,6 +128,8 @@ stays:  lda MI_BY
 over: jmp MI_BACK
 END-CODE
 CODE MOBS-WHIP-BEGIN
+  lda #0
+  sta MI_BY
   lda #$20
   jmp MI_CLEAR
 END-CODE
@@ -128,7 +148,9 @@ w: sty MI_BY+1
   jmp MI_HITS
 END-CODE
 CODE MOBS-BLAST-BEGIN
-  jsr MI_BLASTBIT
+  lda #6
+  sta MI_BY
+  lda $2E
   jmp MI_CLEAR
 END-CODE
 CODE MOBS-BLAST-BOX
@@ -141,7 +163,7 @@ CODE MOBS-BLAST-BOX
   sta MI_BY
   lda #30
   sta MI_BY+1
-  jsr MI_BLASTBIT
+  lda $2E
   jmp MI_HITS
 END-CODE
 CODE MOBS-ITEM-SPAWN \ ( type x y vx vy -- slot | -1 )

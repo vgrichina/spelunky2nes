@@ -307,7 +307,7 @@ Decided 2026-12-22: mines first; publish in full. Running: B held, and walk then
 | smooth edge of light in dark levels | colours are per 8x8 cell |
 | the 8 px at the left edge of the playfield are black, 248 px remain | the per-cell colour table holds 32 columns, a scrolled picture needs 33 |
 | 1 changed cell a frame gets drawn (a big blast appears over several frames) | time in vblank; to be measured in E3 and improved if it shows |
-| a blast breaks at most 4 cells a step, two blasts work at once, further ones wait their turn | a chain of blasts took up to 109,907 cycles, a step has 59,560; now 25,263 at most |
+| a blast checks up to four terrain candidates per turn. When blasts overlap, one takes a full turn per game step, longest wait first, and the others hold their pictures | on 56 fixed steps with several blasts, 4,679,880 → 4,112,967 cycles and 73 → 54 late pictures. In the 32 ordinary overlap states, 11 → 15 meet the 56,200-cycle budget. All 104 fixed single-blast steps keep the original turn and get faster |
 | a blast's reach grows in three stages instead of ten; at most 4 pieces of rubble appear a step | the same |
 | while a bomb burns or explodes a step now and then takes 50 ms instead of 33 | about 1 such step in 38 in a hard test with several bombs at once; spreading the blast's hits over three steps was tried, left the original and gained nothing |
 | light moves in steps of 8 pixels and may trail a falling hero a little (in work) | exact circles cost up to 60,308 cycles a step |

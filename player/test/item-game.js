@@ -10,7 +10,9 @@ function worldOfItems(){
     // Creatures move after things, as in the game (compiler/game-link.js does the same): who drops the damsel when a thing hits him leaves her where she was.
     const all='for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);\n        collectItems();';assert.equal(s.split(all).length,2);
     const parts='for(const o of objects.slice())if(!o.mock)stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(o.mock)stepObject(o);';
-    m.filename=file;m.paths=module.paths;m._compile(s.replace(line,'!p.mock&&'+line).replace(all,parts),file);return m.exports;
+    m.filename=file;m.paths=module.paths;m._compile(s.replace(line,'!p.mock&&'+line).replace(all,parts)
+        .replace('return n=>{x=(x^(x<<7))','const draw=n=>{x=(x^(x<<7))')
+        .replace('*n/65536);};\n}','*n/65536);};\n    draw.state=()=>[x,w];return draw;\n}'),file);return m.exports;
 }
 const createNes=require('../nes'),W=worldOfItems(),H=require('../../reference/hero'),C=require('../../reference/creatures');
 const gen_=require('../../reference/gen'),{generate}=gen_,{THING,things}=require('../../compiler/things'),{KIND,kindFlags}=require('../../compiler/kinds');
@@ -180,9 +182,9 @@ function compareShop(n,w,where){
     if(w.say){shopEvents[w.say]=(shopEvents[w.say]||0)+1;w.say=0;write(n,M.say,0);}
 }
 function expected(o,attached=-1){return {type:o.type,x:o.x,y:o.y,vx:o.vx||0,vy:o.vy||0,held:!!o.held,age:o.age&65535,safe:o.safe||0,
-    ...(o.type==='bomb'?{fuse:o.fuse??0,sticky:!!o.sticky,attached}:{}),...(o.type==='arrow'?{fuse:o.fuse??0,stuck:!!o.stuck}:{}),...(o.type==='explosion'?{frame:o.frame,cursor:o.terrainCursor||0}:{}),...(o.type==='ropeEnd'?{count:o.count}:{} ),...(o.type==='chest'?{open:!!o.open}:{}),...(o.type==='crate'?{extra:o.extra||0}:{}),...(o.buried?{buried:true}:{}),...(o.gravity===F(0.1)?{lowGravity:true}:{})};}
+    ...(o.type==='bomb'?{fuse:o.fuse??0,sticky:!!o.sticky,attached}:{}),...(o.type==='arrow'?{fuse:o.fuse??0,stuck:!!o.stuck}:{}),...(o.type==='explosion'?{frame:o.frame,cursor:o.terrainCursor||0,wait:o.blastWait||0}:{}),...(o.type==='ropeEnd'?{count:o.count}:{} ),...(o.type==='chest'?{open:!!o.open}:{}),...(o.type==='crate'?{extra:o.extra||0}:{}),...(o.buried?{buried:true}:{}),...(o.gravity===F(0.1)?{lowGravity:true}:{})};}
 function actual(n,s){const type=typeName(getField(n,'OTYPE',s));return {type,x:fieldWord(n,'OXL',s),y:fieldWord(n,'OYL',s),vx:fieldWord(n,'OVXL',s),vy:fieldWord(n,'OVYL',s),held:!!getField(n,'OHOLDER',s),age:(word(n,'H_TIME')-fieldWord(n,'OXF',s))&65535,safe:type==='explosion'?0:getField(n,'OEXTRA',s),
-    ...(type==='bomb'?{fuse:fieldWord(n,'OTIMERL',s),sticky:!!(getField(n,'OFL',s)&64),attached:getField(n,'OANIM',s)-1}:{}),...(type==='arrow'?{fuse:fieldWord(n,'OTIMERL',s),stuck:!!getField(n,'OFRAME',s)}:{}),...(type==='explosion'?{frame:getField(n,'OFRAME',s),cursor:getField(n,'OTIMERL',s)}:{}),...(type==='ropeEnd'?{count:getField(n,'OFRAME',s)}:{}),...(type==='chest'?{open:!!getField(n,'OFRAME',s)}:{}),...(type==='crate'?{extra:getField(n,'OANIM',s)}:{}),...(getField(n,'OFL',s)&32?{buried:true}:{}),...(getField(n,'OFL',s)&128?{lowGravity:true}:{})};}
+    ...(type==='bomb'?{fuse:fieldWord(n,'OTIMERL',s),sticky:!!(getField(n,'OFL',s)&64),attached:getField(n,'OANIM',s)-1}:{}),...(type==='arrow'?{fuse:fieldWord(n,'OTIMERL',s),stuck:!!getField(n,'OFRAME',s)}:{}),...(type==='explosion'?{frame:getField(n,'OFRAME',s),cursor:getField(n,'OTIMERL',s),wait:getField(n,'OANIM',s)}:{}),...(type==='ropeEnd'?{count:getField(n,'OFRAME',s)}:{}),...(type==='chest'?{open:!!getField(n,'OFRAME',s)}:{}),...(type==='crate'?{extra:getField(n,'OANIM',s)}:{}),...(getField(n,'OFL',s)&32?{buried:true}:{}),...(getField(n,'OFL',s)&128?{lowGravity:true}:{})};}
 function waitingLoot(n){
     const entries=[],end=read(n,sym.IG_DEBRIS_TAIL),limit=read(n,sym.IG_QUEUE_LIMIT);
     for(let i=read(n,sym.IG_DEBRIS_HEAD);i!==end;i=(i+1)%limit){
@@ -211,7 +213,7 @@ function compare(n,w,where){
     assert.equal(!!read(n,0x70df),!!w.equipment.spikeShoes,`${where} MSPIKES`);
     const items=itemObjects(w),ropePart=o=>['ropeTop','ropeEnd','rope'].includes(o.type);
     const ordinary=items.filter(o=>!ropePart(o)&&!o.mock),ropeParts=[],ordinarySlots=[];
-    for(let i=0;i<word(n,'IG_COUNT');i++){
+    for(let i=0;i<read(n,sym.IG_COUNT);i++){
         const slot=read(n,sym.IG_ORDER+i),o=actual(n,slot);
         if(o.type==='ropeEnd'||o.type==='rope'){
             const count=getField(n,'OFRAME',slot),age=(word(n,'H_TIME')-fieldWord(n,'OTIMERL',slot))&65535,top=o.y-count*8;
@@ -360,6 +362,69 @@ function run(label,data,seed,level,setup,pads){const w=W.createWorld(level,seed,
     console.log('PASS',label,pads.length,'mean',Math.round(sample.reduce((a,b)=>a+b,0)/sample.length),'worst',Math.max(...sample),'last ten max',Math.max(...tail),'item-only worst',Math.max(...itemCycles.slice(start)));return n;
 }
 const hold=(n,p=0)=>Array(n).fill(p);
+
+// Each grant runs a complete original blast turn. The faults below alter the actual cartridge.
+function blastOrder(){
+    function fault(name,bank,pattern,change){
+        const pc=sym[name],offset=16+(pc>=0xc000&&pc<0xe000?bank*8192+pc-0xc000:pc-0x8000);
+        const part=rom.subarray(offset,offset+140);
+        const at=part.findIndex((_,i)=>pattern.every((b,j)=>part[i+j]===b));
+        assert.ok(at>=0,name+' fault site');change(part,at);
+    }
+    if(process.argv.includes('--blast-early-hit'))fault('IG-BLAST-HIT?',19,[0xc9,3],(p,i)=>p[i+1]=2);
+    if(process.argv.includes('--blast-lost-cursor'))fault('IG-NEXT-EDIT',0,[0xfe,sym.OTIMERL&255,sym.OTIMERL>>8],(p,i)=>p.set([0xea,0xea,0xea],i));
+    if(process.argv.includes('--blast-third-candidate'))fault('IG_TERRAIN_ROWS',20,[0xa9,4,0x85,56],(p,i)=>p[i+1]=3);
+    if(process.argv.includes('--blast-early-end'))fault('IG-BLAST-ADVANCE',19,[0xc9,10],(p,i)=>p[i+1]=9);
+    if(process.argv.includes('--blast-unfair'))fault('IG_BLAST_SELECT',19,[0xc5,26,0x90],(p,i)=>p.set([0xea,0xea],i+4));
+    const cases=[
+        {name:'single unchanged turn',points:[[117,117]]},
+        {name:'two simultaneous',points:[[117,117],[245,117]]},
+        {name:'four simultaneous including edge and outside view',points:[[8,117],[165,117],[293,117],[549,117]]},
+        {name:'bomb chain',points:[[117,117],[127,117],[139,117]],fuses:[1,80,100]}
+    ];
+    for(const {name,points,fuses} of cases){
+        const data=fixture();
+        for(const [x,y] of points){
+            for(let r=(y-22)>>4;r<=(y+21)>>4;r++){
+                for(let c=Math.max(1,(x-24)>>4);c<=(x+23)>>4;c++)data.kind[r*data.cols+c]=KIND.brick;
+            }
+        }
+        const w=W.createWorld(1,123,{map:data}),n=fresh();
+        points.forEach(([x,y],i)=>w.spawn('bomb',x,y,{fuse:fuses?.[i]??1}));
+        init(n,w,data);n.blastBoxes=[];
+        const turns=new Map();let finished=0,step=0;
+        for(;step<80;step++){
+            const before=w.objects.filter(o=>o.type==='explosion'&&!o.dead).map(o=>({o,frame:o.frame,cursor:o.terrainCursor||0,wait:o.blastWait||0}));
+            if(!before.length&&!w.objects.some(o=>o.type==='bomb'))break;
+            const chosen=before.reduce((a,b)=>!a||b.wait>a.wait?b:a,null);
+            const where=name+' step '+step;
+            n.blastBoxes.length=0;w.step(0);
+            const measured=command(n,2,0);cycles.push(measured);itemCycles.push(measured-trapCycles);
+            compare(n,w,where);
+            assert.deepEqual([word(n,'IG_RANDOM'),read(n,sym.IG_RANDOM+2)|read(n,sym.IG_RANDOM+3)<<8],w.roll.state(),where+' RNG');
+            const advance=before.filter(({o,frame})=>o.dead||o.frame!==frame);
+            assert.deepEqual(advance,chosen?[chosen]:[],where+' round robin');
+            for(const row of before){
+                const {o,frame,cursor,wait}=row;
+                if(row===chosen){
+                    turns.set(o,(turns.get(o)||0)+1);
+                    assert.equal(o.blastWait,0,where+' served wait');
+                    assert.equal(n.blastBoxes.length,[0,3,6].includes(frame)?1:0,where+' hit box');
+                    const expected=o.x>500?0:Math.min(o.terrain.length,cursor+4);
+                    assert.equal(o.terrainCursor,expected,where+' terrain cursor');
+                    if(o.dead){assert.equal(turns.get(o),10,where+' full life');finished++;}
+                }else{
+                    assert.equal(o.blastWait,wait+1,where+' waiting turn');
+                    assert.equal(o.terrainCursor||0,cursor,where+' waiting cursor');
+                }
+            }
+        }
+        assert.equal(finished,points.length,name+' all blasts finish');
+        if(points.some(([x])=>x>500))assert.equal(w.kind[7*data.cols+34],KIND.brick,'offscreen terrain follows HEAD visibility');
+        console.log('PASS',name,'steps',step,'finished',finished);
+    }
+}
+if(process.argv.includes('--blast-order'))blastOrder();
 if(process.argv.includes('--edges'))edges();
 if(process.argv.includes('--directed')){
     run('rock pickup and throw',fixture(),123,1,w=>w.spawn('rock',44,152),[DOWN|B,0,B,...hold(55)]);
@@ -419,10 +484,10 @@ if(process.argv.includes('--directed')){
     run('rope ceiling',blocked,123,1,null,[SELECT|A,...hold(65)]);
     const ceiling=fixture();ceiling.kind[8*ceiling.cols+2]=KIND.brick;
     const under=run('blocked up-rope',ceiling,123,1,null,[SELECT|A,...hold(15)]);
-    assert.equal(word(under,'IG_ROPES'),4);assert.equal(word(under,'IG_COUNT'),0);
+    assert.equal(word(under,'IG_ROPES'),4);assert.equal(read(under,sym.IG_COUNT),0);
     const both=fixture();both.kind[9*both.cols+3]=KIND.brick;both.kind[9*both.cols+4]=KIND.brick;
     const stopped=run('blocked down-rope',both,123,1,null,[SELECT|A|DOWN,...hold(15)]);
-    assert.equal(word(stopped,'IG_ROPES'),4);assert.equal(word(stopped,'IG_COUNT'),0);
+    assert.equal(word(stopped,'IG_ROPES'),4);assert.equal(read(stopped,sym.IG_COUNT),0);
     run('eight moving rocks',fixture(),123,1,w=>{for(let i=0;i<8;i++)w.spawn('rock',72+i*24,50+i*3,{vx:F(i%2?-2:2),vy:F(1)});},hold(50));
     const resting=run('eight resting rocks',fixture(),123,1,w=>{for(let i=0;i<8;i++)w.spawn('rock',72+i*24,156);},hold(50));
     assert.ok(Array.from({length:8},(_,s)=>getField(resting,'OFL',s)&4).every(Boolean),'all eight resting rocks tiled');

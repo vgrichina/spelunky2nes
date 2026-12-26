@@ -32,7 +32,7 @@ DECIMAL
 54 CONSTANT IG_SIDE
 56 CONSTANT IG_DO_ACTION
 58 CONSTANT IG_AGE_PHASE
-59 CONSTANT IG_BLAST_BUDGET
+59 CONSTANT IG_BLAST_BUDGET \ 2 means no blast this step; see IG-BLAST-READY
 56 CONSTANT IG_TERRAIN_LEFT \ action word is dead after the action dispatcher
 57 CONSTANT IG_SCAN_KIND
 \ The creature module owns the shared runtime RNG at the end of the mines KIND plane.
@@ -45,7 +45,7 @@ HEX
 71D4 CONSTANT IG_BOMBS
 71D6 CONSTANT IG_ROPES
 71D8 CONSTANT IG_HELD      \ slot, -1 when empty
-71DA CONSTANT IG_COUNT
+71DA CONSTANT IG_COUNT     \ byte: items in creation order
 71DC CONSTANT IG_MONEY_HI
 71DE CONSTANT IG_FAILED
 71DF CONSTANT IG_BLAST_USED
@@ -505,7 +505,8 @@ ropepile: lda #10
   bne width
 small: lda #4
   bne size
-explosion: lda #24
+explosion: jsr IG_BLAST_BORN
+  lda #24
 size: sta OHEIGHT,x
 width: sta OWIDTH,x
   rts
@@ -741,7 +742,7 @@ CODE IG_ALTAR_OFF \ see item-altar.fth. What Kali has given and punished stays
   rts
 END-CODE
 : IG-INIT IG_ALTAR_OFF SHOP-INIT
-  0 IG_COUNT ! 0 IG_MODE C! 0 IG_PREV ! 0 IG_BLAST_USED C! 0 IG_FAILED C!
+  0 IG_COUNT C! 2 IG_BLAST_STATE C! 0 IG_MODE C! 0 IG_PREV ! 0 IG_BLAST_USED C! 0 IG_FAILED C!
   0 IG_MONEY ! 0 IG_MONEY_HI ! 0 IG_PENDING ! 0 IG_PENDING_HI ! 0 IG_COLLECT_COUNTER C!
   0 IG_REMOVED ! 0 IG_TREASURES ! 0 IG_DIRTY !
   0 IG_REST_TODO C! 0 IG_AGE_PHASE C!
@@ -1115,13 +1116,11 @@ done: ldx IG_NEW_SLOT
   rts
 END-CODE
 CODE IG_FAST_ITEM \ A: 0 handled, 1 static event, 2 jar break, 3 rock hit, 4 detonate, 5 deploy
-  stx IG_NEW_SLOT
-  ldx IG_SLOT
-  lda OTYPE,x
-  beq handled
+  ldx IG_SLOT          \ IG_LOOP saved the Forth stack in IG_NEW_SLOT
   lda OSTATUS,x
   bmi handled
   lda OTYPE,x
+  beq handled
   sta IG_TYPE
   jsr IG_TREASURE_REG
   bcc nonloot
@@ -1472,7 +1471,7 @@ CODE IG_LOOP \ all slots in creation order; new objects wait until next step.
   lda #0
   sta IG_AGE_PHASE
   sta IG_END+1
-  lda #2                 \ not before: a trap that shoots takes this byte for MALLOC of mobs-big.fth
+  lda IG_BLAST_STATE     \ fixed start-of-loop count; newborn blasts wait until next step
   sta IG_BLAST_BUDGET
   lda IG_COUNT
   sta IG_END
