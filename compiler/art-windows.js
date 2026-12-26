@@ -58,7 +58,13 @@ function fixedSpriteTiles(sp){
   // Append the accent after all ordinary fixed pairs to preserve their tiles.
   // The drawer reserves its fixed-slot mask before lending windows 5/6.
   const jewel=sp.animations.find(a=>a.name==='sOlmecJewel');
-  if(jewel)for(const f of jewel.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
+  if(jewel){
+    // In this room the held sceptre and the wave share a picture with Olmec's
+    // projectiles and the other creatures. Keep their tiles in the fixed slots.
+    for(const a of sp.animations)if(['sOlmecJewel','sSceptreLeft','sSceptreRight','sPsychicWaveP','sOlmecDebris', 'sOlmecDebris2', 'sOlmecDebris3', 'sPsychicCreate', 'sYellowTrail'].includes(a.name)){
+      for(const f of a.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
+    }
+  }
   if(fixedKeys.size>FIXED*32)throw Error(`Fixed sprite windows need ${fixedKeys.size} pairs`);
   return {fixedKeys,double,heart};
 }

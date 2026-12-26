@@ -40,7 +40,7 @@ const ALL = {
       ['ship', 'brick'], ['moai', 'border'], ['moaiInside', 'moaiInside'], ['moaiIce', 'moaiIce'], ['moaiExit', 'moaiExit'],
       ['pushBlock', 'pushBlock'], ['sacAltarLeft', 'sacAltarLeft'], ['sacAltarRight', 'sacAltarRight'],
       ['shopSolid', 'shopSolid'], ['shopSmooth', 'shopSmooth'], ['sign', 'sign']],
-    looks: `sDark sDarkUp sDarkUp2 sDarkDown sDarkSmooth sDarkFall sIce sIceBlock sIceBottom2 sThinIce1 sEntrance sExit sSpikes sWeb sSpringTrap
+    looks: `sDark sDarkUp sDarkUp2 sDarkDown sDarkSmooth sDarkFall sIce sIceBlock sFrozenIce sIceBottom2 sThinIce1 sEntrance sExit sSpikes sWeb sSpringTrap
       sAlienTop sAlienFloor sAlienFront sAlienFront2 sAlienFront3 sMoai2 sBarrierEmitter sBarrier_0_0 sBarrier_0_1 sBarrier_0_2 sSacAltarLeft sSacAltarRight`,
     codes: '012jif.:cm7r49ABb', rare: 'WkK$Q+qu!lIxDEGCtXTMYy', names: { '.': 'wall', '+': 'ice', ':': 'floor', '$': 'i_', '!': 'D', i: 'icy', D: 'front3' },
     sets: [['ice', ['start', 'end', 'side', 'main', 'shopL', 'shopR', 'moai', 'bow', 'hull', 'stern', 'rest']],

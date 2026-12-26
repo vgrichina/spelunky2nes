@@ -133,13 +133,13 @@ function clockwork(o,w){
     const all=t=>w.objects.filter(q=>q.type===t&&!q.dead),then=(n,t)=>{o.next=n;o.wait=t-1;};     // an alarm of a higher number, set by an alarm, counts in the same step
     switch(o.next){
     case 1:o.pic=1;then(2,50);
-        for(const q of all('hawkmanWorship')){w.spawn('hawkman',q.x,q.y,{status:A.S.STUNNED,hp:1,vx:-768,vy:-1280,counter:300});w.remove(q);}
+        for(const q of all('hawkmanWorship')){w.spawn('hawkman',q.x,q.y,{source:255,status:A.S.STUNNED,hp:1,vx:-768,vy:-1280,counter:300});w.remove(q);}
         break;
     case 2:o.pic=2;then(3,50);break;
     case 3:o.pic=3;then(4,50);break;
     case 4:o.toggle=true;o.status=BOUNCE;then(6,20);break;
     case 5:w.asleep=false;o.off=false;w.viewX=0;o.status=IDLE;o.counter=100;break;     // now the hero can move
-    case 6:for(const q of all('cavemanWorship')){w.spawn('caveman',q.x,q.y,{facing:1,status:2});w.remove(q);}break;
+    case 6:for(const q of all('cavemanWorship')){w.spawn('caveman',q.x,q.y,{source:255,facing:1,status:2});w.remove(q);}break;
     }
 }
 function throwBall(w,x,y){const vy=-1024-w.roll(768),vx=512+256*w.roll(4);w.spawn('yellowBall',x,y,{vx:w.roll(2)?vx:-vx,vy});}
@@ -159,7 +159,7 @@ function ball(o,w){                                 // at a wall it turns into o
     if(w.map.hit(b.x,b.y,17,17,SOLID,w.olmec)&&!(w.olmec&&!w.olmec.dead&&overlaps(b,w.olmec))){
         glide(o,-o.vx,-o.vy);
         const q=seen(o),n=w.roll(2)===0?w.roll(4):w.roll(5);
-        if(w.original||!crowded(w))w.spawn(['bat','spider','snake','frog','fireFrog'][n],q.x-8,q.y-8);
+        if(w.original||!crowded(w))w.spawn(['bat','spider','snake','frog','fireFrog'][n],q.x-8,q.y-8,{source:255});
         w.remove(o);return;
     }
     if(o.vy<1536)o.vy+=38;                           // 0.15

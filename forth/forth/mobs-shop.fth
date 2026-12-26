@@ -968,7 +968,10 @@ hits: lda MXL
   pla
   sta MOWN
   tay
+  lda OHP,x            \ for his blood: FX_SPILL of game-particles.fth
+  sta OHP,y
   lda OTYPE,x
+  sta OSTATUS,y
   cmp #$FF
   beq done
   lda OVXL,y

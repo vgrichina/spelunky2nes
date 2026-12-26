@@ -172,8 +172,10 @@ function createWorld(level=1,seed=1,options={}){
         world.pendingMoney+=amount;world.collectCounter=Math.min(100,world.collectCounter+20);
         if(type)world.stats[type]=(world.stats[type]||0)+1;
     }
-    function blood(o,count){
+    const dry=(o,count,lands)=>count===1&&!lands&&o.hp<-12;     // `bloodLeft`: a dead body has only so much. In the original a count of four blows
+    function blood(o,count,lands){
         if(!world.equipment.kapala)return;
+        if(dry(o,count,lands))return;
         const b=bounds(o);
         for(let i=0;i<count&&objects.filter(p=>!p.dead&&p.type==='blood').length<16;i++)
             spawn('blood',b.x+(b.w>>1),b.y+(b.h>>1),{half:1,top:1,bottom:1,vx:roll(1024)-roll(1024),vy:-256-roll(512),gravity:F((1+roll(6))/10)});
@@ -282,6 +284,7 @@ function createWorld(level=1,seed=1,options={}){
         remove(o);
     }
     function detonate(o){
+        if(o.type==='fireFrogBomb')world.blood(o,3);                                          // oFireFrogBomb.gml 15
         remove(o);o.replaced=true;spawn('explosion',o.x,o.y,{static:true,frame:0,hit:new Set(),half:12,top:12,bottom:12});
     }
     function damage(o,amount,source='whip',x=h.x){

@@ -441,6 +441,19 @@ right: lda #L_BRANCHRIGHT
 dead: adc #1
 out: rts
 END-CODE
+CODE AQUEUE_CELL \ enqueue CC (A, bit 7 for a new kind) and CR
+  ldy QTAIL
+  sta QUEUE,y
+  iny
+  lda CR
+  sta QUEUE,y
+  iny
+  tya
+  and #63
+  sta QTAIL
+  inc QCOUNT
+  rts
+END-CODE
 CODE AEDIT \ A = new kind of the cell, after APLACED: map, picture, the engine's ring
   cmp #0
   bne keeps
@@ -489,18 +502,9 @@ effects: pha
   sty FX_ORIGIN+3
   pla
   jsr AFX_BRIDGE
-queued: ldy QTAIL
-  lda CC
+queued: lda CC
   ora #$80
-  sta QUEUE,y
-  iny
-  lda CR
-  sta QUEUE,y
-  iny
-  tya
-  and #63
-  sta QTAIL
-  inc QCOUNT
+  jsr AQUEUE_CELL
   inc ACHANGED
 broken: lda #1         \ the creatures look at the ground anew in this same step
   sta MDIRTY
@@ -882,6 +886,12 @@ v: sta H_VX+1
 y1: dec H_Y
   rts
 END-CODE
+CODE AFX_DROPS \ A = $80 + drops of blood out of the creature in slot X, which stays. Patched by compiler/area-beasts.js to call FX_SPILL
+  rts
+  .rep 8
+  .byte 0
+  .end
+END-CODE
 CODE AREA_STRUCK \ X = slot of one of ours before its step, if ADEADLY is set: 2 lives if it touches a spear that is out. X stays
   cpx MHOLDS
   beq out
@@ -974,7 +984,14 @@ left: sbc #0
   bcc away
   lda #$FC
 away: sta OVXH,x
-small: lda #$FF         \ nobody gets this kill, if it is one: game-beasts.fth
+  lda #$82
+  bne bleeds
+small: lda #$81
+bleeds: ldy OTYPE,x
+  cpy #AT_VAMPIRE      \ `bloodless`
+  beq dry
+  jsr AFX_DROPS
+dry: lda #$FF           \ nobody gets this kill, if it is one: game-beasts.fth
   sta OFRAME,x
   lda OSTATUS,x        \ its step is not left out now
   ora #2

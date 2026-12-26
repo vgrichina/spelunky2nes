@@ -21,7 +21,11 @@ CODE GONE \ X = slot without a creature that had a picture: it was killed
   tax
 loose: pla
   and #$7F
-  tay
+  sta GTMP
+  lda #$FB
+  ldy #$AE             \ FX_SPILL in bank 123: its blood
+  jsr IG_FAR
+  ldy GTMP
   lda #0
   sta OANIM,x
   cpy #25              \ those that keep the slot when they die are counted elsewhere

@@ -370,7 +370,7 @@ const HEADS = ['kaliHead', 'giantTikiHead', 'lamp', 'lampRed'];              // 
 function game(g, seed, level, progress = {}) {
   const list = [], from = [];
   for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || [...HEADS, 'crown', 'ankh', 'crystalSkull'].includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
-  const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress, pad: 0x20, managedBlood: true }), mobs = () => w.objects.filter(isMob);
+  const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress, pad: 0x20, managedBlood: true }), mobs = () => w.objects.filter(isMob); w.blood = (o, n, lands) => { if (n === 1 && !lands && o.hp < -12) return; w.bled = (w.bled ?? 0) + n; (w.bleeds ??= []).push(o.type + ' ' + n); };
   const items = () => w.objects.filter(o => !isMob(o) && o.type !== 'pushBlock' && o.type !== 'arrowTrap' && o.type !== 'rope' && o.type !== 'boulder' && !HEADS.includes(o.type) && !o.end);   // a rope is one thing in the console: its end while it comes down, then its top
   w.objects.filter(o => o.type !== 'pushBlock' && o.type !== 'arrowTrap').slice(0, from.length).forEach((o, i) => { o.source = from[i]; });
   const gone = () => { s.shot = w.objects.filter(o => o.type === 'arrow').map(o => `${o.x},${o.y}`).join(' ') || 'none'; for (let i = w.objects.length; i--;) if (w.objects[i].type === 'arrow' || w.objects[i].type === 'skull') { result[w.objects[i].type + 's']++; w.objects.splice(i, 1); } };   // the ROM has no code yet that moves these
@@ -501,10 +501,15 @@ function game(g, seed, level, progress = {}) {
   rare = { area: level - 1 >> 2, effects: Array(8).fill(null), wait: 0, dollar: 0, roll: 0 };
   const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator(g.state);
   let frame = choose(w, 0);
+  const scene = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };
+  s.effects = () => rare.effects;
   s.addParticle = particle => {
     const slots = [7, 6, 5, 4];
     const i = slots.find(i => !rare.effects[i]) ??
-      (bloodDrop(particle) ? slots.find(i => rare.effects[i]?.kind >= FX.exhaust) : undefined);
+      (bloodDrop(particle) ? slots.find(i => rare.effects[i].kind >= FX.exhaust) ?? slots.find(i => !bloodDrop(rare.effects[i])) : undefined);
+    if (i === undefined && bloodDrop(particle)) {                          // four of blood: the youngest carries it too, 16 at most
+      const e = slots.map(i => rare.effects[i]).reduce((p, q) => q.age <= p.age ? q : p); if (e.drops + particle.drops <= 16) e.drops += particle.drops; scene('blood on blood');
+    }
     if (i !== undefined) {
       rare.effects[i] = particle;
       result.scenes['particle ' + particle.kind] = (result.scenes['particle ' + particle.kind] ?? 0) + 1;
@@ -547,7 +552,7 @@ function game(g, seed, level, progress = {}) {
         const [, , x, y] = particlePose(e);
         if (x < h.x - 8 || x >= h.x + 8 || y < h.y - 8 || y >= h.y + 8) continue;
         rare.effects[i] = { kind: FX.bloodSpark, x, y, age: 0 };
-        if (++w.bloodLevel === 9) {
+        for (let n = 0; n < e.drops; n++) if (++w.bloodLevel === 9) {
           w.bloodLevel = 0;
           if (h.hp < 99) h.hp++;
           effect('heart', h.x, h.y - 8);
@@ -763,7 +768,10 @@ function machine() {
     'TALK-STEP'() { s.heard = s.byte('IG_SAY'); },
     ...(sym.HUD_BOMB !== undefined ? { HUD_BOMB() { s.sticky?.(); } } : {}),
     RUBBLE() { if (debris[s.byte('IG_SCAN_KIND')]) s.rubbleCalls++; },
-    FX_EMIT() { if (s.particles) s.particles.push({ ordinal: s.rubbleCalls, kind: nes.state.a,
+    FX_SPILL() { if (process.env.BLOOD) (s.spills ??= []).push(`list ${nes.ram[0xFF]} slot ${nes.state.x} type ${s.byte("OTYPE", nes.state.x)}`); },
+    FX_HERO() { s.hisBlood = true; }, FX_KAPALA() { s.hisBlood = false; },
+    FX_EMIT() { const k = nes.state.a & 31; if ((k === FX.bloodLeft || k === FX.bloodRight) && !s.hisBlood) s.spilt = (s.spilt ?? 0) + (nes.state.a >> 5) + 1;
+      if (s.particles) s.particles.push({ ordinal: s.rubbleCalls, kind: nes.state.a & 31, drops: (nes.state.a >> 5) + 1,
       x: s.word('FX_ORIGIN'), y: s.byte('FX_ORIGIN', 2) | s.byte('FX_ORIGIN', 3) << 8, age: 0 }); },
     SAY_CHANGES() { s.step?.(); s.inside = false; },
     EFFECT() { const n = nes.ram[nes.state?.x ?? nes.x ?? 0]; result.effects[n] = (result.effects[n] ?? 0) + 1; },
@@ -1115,6 +1123,12 @@ function follow(s, seed, level, g, progress) {
     }
     play.crumble(s.byte('EFF_SEEN'), s.particles);
     s.particles = []; s.rubbleCalls = 0;
+    if (s.sent) for (const i of [4, 5, 6, 7]) { const e = play.effects()[i]; if (bloodDrop(e) && s.byte('EFF_T', i) === e.kind && (s.byte('EFF_XH', i) >> 4) + 1 !== e.drops) bad(`drops in slot ${i}`, (s.byte('EFF_XH', i) >> 4) + 1, e.drops); else if (bloodDrop(e) && e.drops > 1) result.scenes['several drops in one picture'] = (result.scenes['several drops in one picture'] ?? 0) + 1; }
+    { // the drops that the creatures shed against those of the reference: the pictures may tell a step or two later
+      const w = play.w, off = (s.spilt ?? 0) - (w.bled ?? 0), many = (n, k) => { result.scenes[n] = (result.scenes[n] ?? 0) + k; }, anew = () => { s.spilt = w.bled = s.apart = 0; w.bleeds = []; };
+      if (!off) { if (w.bled) many('drops of blood shed as in the reference', w.bled); anew(); }
+      else if ((s.apart = (s.apart ?? 0) + 1) > 40) { many(`drops ${off > 0 ? 'too many' : 'missing'}: ${Math.abs(off)} at ${(w.bleeds ?? []).join(', ') || 'none'}`, 1); if (process.env.BLOOD) console.log(`blood ${off}: seed ${seed} level ${level} step ${steps} [${(w.bleeds ?? []).join(', ')}] rom ${(s.spills ?? []).slice(-4).join('; ')}`); anew(); }
+    }
     if (s.byte('KAPALA_BLOOD') !== play.w.bloodLevel) bad('Kapala drops', s.byte('KAPALA_BLOOD'), play.w.bloodLevel);
     if ((s.byte('HUD_RELICS') >> 4 & 7) !== Math.ceil(play.w.bloodLevel / 2)) bad('Kapala fill', s.byte('HUD_RELICS') >> 4 & 7, Math.ceil(play.w.bloodLevel / 2));
     if (play.died && play.w.paused) play.died++;                           // his body does not fall on while the game is paused
@@ -1364,6 +1378,13 @@ function scenesOf(play, rnd, s) {
   const mobAt = o => ({ x: o.x + 8, y: o.y + 8 }), at = o => isMob(o) && o.type !== 'damsel' ? mobAt(o) : o;
   const outside = () => { for (let i = 0; i < 400; i++) { const x = 24 + rnd(COLS * 16 - 48), y = (1 + rnd(ROWS - 3)) * 16 + 8; if (free(x, y) && !w.map.hit(x - 5, y - 8, 10, 16, 2) && w.map.point(x, y + 9) && !w.shopAt(x, y)) return { x, y, pad: 0 }; } };
   const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();
+  // BLOOD=1: he has the kapala and spike shoes and lands on a creature, or whips it
+  if (process.env.BLOOD) {
+    const foes = mobs.filter(o => o.active && !['damsel', 'ghost', 'sight', 'bullet', 'webBall', 'magma', 'laser', 'psychicWave', 'fly'].includes(o.type) && !o.held && (o.type !== 'shopkeeper' || !rnd(4))), all = foes.length ? foes : mobs.filter(o => !['damsel', 'sight'].includes(o.type)), o = pickOf(all), wide = /giant|jaws|King|Lord|Boss/.test(o?.type) ? 8 : 0;
+    if (!o) return;
+    for (let i = 0; i < 9; i++) { const up = rnd(3), d = rnd(2) ? 1 : -1, x = o.x + 8 + wide + (up ? 0 : 22 * d), y = o.y + (up ? -14 - rnd(12) : 8); if (free(x, y)) return { kind: 'scene', name: 'after ' + o.type, x, y, pad: 0, dash: up ? [[0, 24]] : [[d > 0 ? 2 : 1, 2], [B, 2], [0, 14]] }; }
+    return;
+  }
   if (mobs.filter(o => o.type === 'shopkeeper').length > 1) result.scenes['with two shopkeepers'] = (result.scenes['with two shopkeepers'] ?? 0) + 1;
   const keeper = pickOf(mobs.filter(o => o.type === 'shopkeeper' && o.hp > 0)), lady = mobs.find(o => o.type === 'damsel' && o.hp > 0 && !o.held);
   const goods = items.filter(o => o.type === 'ankh' || THING[o.type] >= THING.paste && THING[o.type] <= THING.paraPickup), priced = goods.filter(o => o.cost), dice = items.filter(o => o.type === 'dice'), bodies = mobs.filter(o => o.status >= 98 && o.active && !o.held && o.type !== 'damsel'), boxes = items.filter(o => o.type === 'crate'), chests = items.filter(o => o.type === 'chest' && !o.open);
@@ -1406,10 +1427,11 @@ function playLevel(s, play, rnd, leave) {
   const { nes, sym } = s, pick = placesOf(play.g, rnd, play.mobs, play.items), h = play.w.hero;
   const polite = !s.film && (!!play.g.flags.shop && result.levels % 4 > 0 || FOCUS === 'altar' && !!play.g.flags.altar);   // one scene after the other, no blows in between
   let scene = null, toExit = false, arm = false, dash = [], calm = 0, hold = 0, age = 0, put = null, web = null, mash = 0, look = 0, still = 0;
-  const paste = !s.film && result.levels % 4 === 1; play.w.equipment = { paste }; s.set('H_GEAR_LO', paste ? 128 : 0); s.set('TALKGEAR', paste ? 128 : 0); play.says.has();   // bombs that stick
-  nes.prgRam[0x10DF] = 0;   // MSPIKES, the creatures' copy of the spike shoes, which H_GEAR_LO has just lost
+  const paste = !s.film && result.levels % 4 === 1; play.w.equipment = { paste, ...process.env.BLOOD && { spikeShoes: true, kapala: true } }; s.set('H_GEAR_LO', (paste ? 128 : 0) | (process.env.BLOOD ? 4 : 0)); if (process.env.BLOOD) s.set('H_GEAR_HI', 4); s.set('TALKGEAR', (paste ? 128 : 0) | (process.env.BLOOD ? 4 : 0)); if (process.env.BLOOD) nes.prgRam[s.sym.TALKGEAR - 0x6000 + 1] = 4; play.says.has();   // bombs that stick
+  nes.prgRam[0x10DF] = process.env.BLOOD ? 4 : 0;   // MSPIKES, the creatures' copy of the spike shoes, which H_GEAR_LO has just lost
   play.place = () => { // before a step of the ROM
     if (play.w.level > 1 && !s.film && result.levels % 4 === 3 && !play.w.exited && !h.dead) for (const [at, to] of [[60, 3560], [3660, 4470]]) if (play.time === at) { play.time = to; s.set('LTIME', to); }   // what comes when he takes long: only the clock of the level, as speeds count with the other
+    if (process.env.BLOOD && !h.dead && !play.w.exited && h.hp < 9) { h.hp = 50; s.set('H_HP', 50); }
     if (MANY && !h.dead && !play.w.exited && h.hp < 30 && !h.invincible) { h.hp = 90; s.set('H_HP', 90); }
     if ((arm || play.arms) && !play.w.paused) { arm = play.arms = false; play.w.mode = 1; s.poke('IG_MODE', 1); { const n = supply(play.w.bombs, 9); play.w.bombs = n; s.poke('BOMBS', n); s.poke('IG_BOMBS', n); } }
     if (!put && !s.film && !polite && !h.dead && !play.w.exited && !play.w.paused && !look && ++calm > 25) meet(s, play, rnd) && (calm = 0);
@@ -1444,7 +1466,7 @@ function playLevel(s, play, rnd, leave) {
     else if (dash.length && !put) { nes.pad = dash[0][0]; hold = 0; if (!--dash[0][1]) dash.shift(); }
     else if (web && i % 4 === 0) { put = web; nes.pad = 0x80; hold = 2; if (++mash === 14) web = null; } else if (web) nes.pad = i % 4 < 2 ? 0x80 : 0; // it takes 11 jumps to break a web
     else     if (age++, --hold < 0) { const old = nes.pad; nes.pad = PADS[rnd(PADS.length)]; hold = rnd(40); if (!s.film && !rnd(12) && !(old & 0x20 && age < 7)) { nes.pad |= 0x10; hold = 3; } if (nes.pad & 0x10 || play.w.paused) nes.pad = nes.pad & ~0x20 | (nes.pad & 0x10 && !play.w.paused && old & 0x20 && age > 6 && ++result.held && 0x20); age = 0; }   // SELECT in a pause is a new cave, but not if it was down before
-    if (!s.film && !look && !web && !put && !dash.length && !play.w.paused && !(nes.pad & 0x70) && i % 80 === (play.g.flags.shop ? 0 : 40) && (scene = put = scenesOf(play, rnd, s) ?? null)) { nes.pad = 0; hold = 0; if (scene.carry && leave) toExit = true; }
+    if (!s.film && !look && !web && !put && !dash.length && !play.w.paused && !(nes.pad & 0x70) && (i % 80 === (play.g.flags.shop ? 0 : 40) || process.env.BLOOD && i % 30 === 20) && (scene = put = scenesOf(play, rnd, s) ?? null)) { nes.pad = 0; hold = 0; if (scene.carry && leave) toExit = true; }
     if (!look && !scene && !dash.length && (i % 80 === 60 && !web || i % 160 === 100)) { put = pick(i % 160 !== 100) ?? null; if (put?.kind === 'web' && put.pad & 0x80) { web = put; mash = 0; } if (put && put.pad) { nes.pad = put.pad & ~0x40; hold = put.kind === 'item' ? 6 + rnd(12) : 60; } }
     if (paste && !look && i % 80 === 20 && !web && !put && !play.w.paused && (put = beside(play, rnd))) { arm = true; nes.pad = put.pad & ~0x40; hold = 8; }
     if (MANY && i % 14 === 3 && !web && !put && !look && !play.w.paused && !play.w.held) { arm = true; nes.pad = [0x41, 0x42, 0x49, 0x4A, 0x45, 0x46, 0x48, 0x44][rnd(8)]; hold = 5; dash = []; }

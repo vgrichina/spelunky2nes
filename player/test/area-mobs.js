@@ -486,11 +486,11 @@ function run(seed) {
 const start = Date.now();
 if (FAULTS) {   // a branch turned round, a number one more, clc for sec: anywhere in the words of ours
   const long = op => op === 0x20 ? 3 : [0, 0x40, 0x60].includes(op) ? 1 : [2, 2, 2, 2, 2, 2, 2, 2, 1, 2, 1, 2, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 1, 3, 1, 3, 3, 3, 3, 3][op & 31], places = [];
-  const FILES = { 40: ['base', 'jump', 'common'], 41: ['more', 'monkey'], 42: ['more', 'mantrap'], 43: ['more', 'vampire'], 44: ['more', 'fish'], 45: ['cells', 'cold'], 46: ['ice'], 47: ['ufo'], 48: ['more', 'king'], 50: ['more', 'hawk'], 51: ['lord'], 52: ['magma'] };
+  const FILES = { 40: ['base', 'jump', 'common'], 41: ['more', 'monkey'], 42: ['more', 'mantrap'], 43: ['more', 'vampire'], 44: ['more', 'fish'], 45: ['cells', 'cold'], 46: ['ice'], 47: ['ufo'], 48: ['more', 'king'], 50: ['more', 'hawk'], 51: ['lord'], 52: ['magma', 'spurts'] };
   for (const bank of process.env.FAULT_BANK ? [process.env.FAULT_BANK] : Object.keys(FILES)) {
     const base = 16 + 0x2000 * bank - 0xC000, at = banks[bank], text = FILES[bank].map(f => fs.readFileSync(path.join(__dirname, `../../forth/forth/area-${f}.fth`), 'latin1')).join('\n');
     const mine = [...text.matchAll(/^CODE (\S+).*\n(?!  \.byte)/gm)].map(m => m[1]).filter(w => at[w] >= 0xC000), starts = Object.values(at).filter(v => v >= 0xC000 && v < 0xE000).sort((a, b) => a - b);
-    for (const w of mine) if (!process.env.FAULT_WORD || w === process.env.FAULT_WORD) for (let a = at[w], end = starts.find(v => v > a) ?? a; a < end; a += long(rom[base + a])) {
+    for (const w of mine) if (!process.env.FAULT_WORD || w === process.env.FAULT_WORD) for (let a = at[w], end = starts.find(v => v > a) ?? 0xC000 + fs.statSync(path.join(__dirname, `../../build/area-mobs/area-${bank}.bank`)).size; a < end; a += long(rom[base + a])) {
       const op = rom[base + a], name = `${bank} ${w}`;
       if ((op & 31) === 16 || op === 0x18 || op === 0x38) places.push([name, base + a, op ^ 32, a - at[w]]);
       else if ([0x69, 0xE9, 0x29, 0x09, 0x49, 0xA9, 0xA2, 0xA0, 0xC9, 0xC0, 0xE0].includes(op)) places.push([name, base + a + 1, rom[base + a + 1] + 1 & 255, a + 1 - at[w]]);

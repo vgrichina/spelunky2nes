@@ -938,12 +938,55 @@ counted: stx AFMEN
   tax
   rts
 END-CODE
+CODE ASPRING_DRAW     \ give the queue a picture change without a collision change
+  lda SPN
+  bne scan
+  rts
+scan: lda #0
+  sta TI
+each: ldx TI
+  lda SPC,x
+  beq next
+  sta CC
+  lda SPR,x
+  sta CR
+  jsr APLACED
+  cmp #K_SPRING
+  bne next
+  jsr ACOVERED
+  ldx TI
+  ldy SPT,x
+  lda ASPRING_LOOKS,y
+  cmp MT
+  beq next
+  ldy COVER
+  bmi visible
+  sta ABUNDER,y
+  bpl next
+visible: pha
+  lda QCOUNT
+  cmp #32
+  bcs full
+  pla
+  ldy #43
+  sta (LISTP),y
+  lda CC
+  jsr AQUEUE_CELL
+next: inc TI
+  lda TI
+  cmp SPN
+  bcc each
+  rts
+full: pla
+  rts
+END-CODE
 CODE ACOLD \ behind the creatures' turn, also a door for the game. X stays
   txa
   pha
   jsr MCOMES
   jsr ABARRIER
   jsr ASPRINGS
+  jsr ASPRING_DRAW
   jsr MGOES
   pla
   tax

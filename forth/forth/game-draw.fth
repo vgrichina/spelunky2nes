@@ -1233,6 +1233,7 @@ one: ldx GI
   sbc #8
   sta SPRX
   lda EFF_XH,x
+  and #$0F             \ above it the drops of blood less 1
   sbc #0
   sta SPRX+1
   lda EFF_YL,x
@@ -1445,6 +1446,11 @@ bones: lsr a
   and #3
   tay
   lda bone,y
+  ldy AREA_NUMBER      \ on the temple's page they lie elsewhere: the tomb lord's
+  cpy #3
+  bne third
+  clc
+  adc #BONES_3
 third: pha
   jsr THIRD_FRAMES
   pla
@@ -1635,58 +1641,8 @@ first: jsr HERO_AT
   lda FRAMENO
   jmp DRAW_FRAME
 END-CODE
-CODE DRAW-SPRITES
-  stx XSAVE
-  lda IG_SHOP
-  bpl shop
-  jsr LIT_AWAY
-begin: lda #0
-  sta OAMNEXT
-  sta SAFEPIECE
-  sta HERO_LAYER_BUDGET
-  jsr SHAKE_Y
-  sec
-  sbc #23
-  sta BASEY
-  tya
-  sbc #0
-  sta BASEY+1
-  jsr WINDOW_BEGIN
-  jsr PUT_HUD_HEART
-  lda H_GEAR_HI
-  and #HG_COMPASS
-  beq scene
-  lda MOBS_HOME
-  cmp #COLD_BANK
-  beq compass
-  cmp #START_BANK
-  bne scene
-compass: lda #$FB
-  sta $5115
-  jsr $AFEE            \ PUT_COMPASS, with the drawing code still mapped at C000
-  lda #$81
-  sta $5115
-scene: jsr DRAW_OLMEC
-  jsr FIRST_FRAMES      \ the whip uses the area's frame table
-  ldy BALLS
-  beq whip
-  jsr DRAW_COLD_CHAIN
-whip: jsr PUT_WHIP
-  lda HELD+1
-  bmi hero
-  jsr PUT_HELD
-  jsr FIRST_FRAMES      \ held objects can select the second table
-hero: lda BLINK        \ the ghost hides the hero with bit 7, bit 0 is the current blink phase
-  bmi blocks
-  and #1
-  bne blocks
-seen: lda AREA_NUMBER  \ in a man trap?
-  beq whole
-  lda $7F6B            \ AHIDDEN of area-more.fth
-  bne blocks
-whole: jsr DRAW_HERO
-  bcs full
-blocks: ldx #0
+CODE PUT_BLOCK_SPRITES
+  ldx #0
   stx FACING
   jsr odd              \ the ceiling is 12 sprites wide: turn about, so that no part of it is never seen
   bcc first
@@ -1699,9 +1655,9 @@ loop: ldy GI
   lda AREA_NUMBER      \ 2 or 3
   lsr a
   cmp #1
-  bne creatures
+  bne done
   cpy H_BLOCKCOUNT
-  bcs creatures
+  bcs done
   lda BFALL,y
   and #64
   beq next
@@ -1766,7 +1722,7 @@ next: jsr odd
   bcc on
   dec GI
   bpl loop
-  bmi creatures
+  bmi done
 on: inc GI
   bne loop
 odd: lda AREA_NUMBER   \ carry set: from the last to the first
@@ -1777,7 +1733,88 @@ odd: lda AREA_NUMBER   \ carry set: from the last to the first
   rts
 even: clc
   rts
+done: clc
+full: rts
 stones: .byte F_TIKI F_HOLE F_BOULDER F_BOULDER+1 F_BOULDER+2 0
+END-CODE
+CODE KING_CREATURES_FIRST \ alternate OAM priority for the creatures and loose ice
+  lda AREA_NUMBER
+  cmp #2
+  bne done
+  lda H_BLOCKCOUNT
+  beq done
+  lda H_TIME
+  and #1
+  bne done
+  ldy SHOWN
+find: dey
+  bmi done
+  lda 0,y
+  and #63
+  tax
+  lda OTYPE,x
+  cmp #T_YETI_KING
+  bne find
+  sec
+  rts
+done: clc
+  rts
+END-CODE
+CODE DRAW-SPRITES
+  stx XSAVE
+  lda IG_SHOP
+  bpl shop
+  jsr LIT_AWAY
+begin: lda #0
+  sta OAMNEXT
+  sta SAFEPIECE
+  sta HERO_LAYER_BUDGET
+  jsr SHAKE_Y
+  sec
+  sbc #23
+  sta BASEY
+  tya
+  sbc #0
+  sta BASEY+1
+  jsr WINDOW_BEGIN
+  jsr PUT_HUD_HEART
+  lda H_GEAR_HI
+  and #HG_COMPASS
+  beq scene
+  lda MOBS_HOME
+  cmp #COLD_BANK
+  beq compass
+  cmp #START_BANK
+  bne scene
+compass: lda #$FB
+  sta $5115
+  jsr $AFEE            \ PUT_COMPASS, with the drawing code still mapped at C000
+  lda #$81
+  sta $5115
+scene: jsr DRAW_OLMEC
+  jsr FIRST_FRAMES      \ the whip uses the area's frame table
+  ldy BALLS
+  beq whip
+  jsr DRAW_COLD_CHAIN
+whip: jsr PUT_WHIP
+  lda HELD+1
+  bmi hero
+  jsr PUT_HELD
+  jsr FIRST_FRAMES      \ held objects can select the second table
+hero: lda BLINK        \ the ghost hides the hero with bit 7, bit 0 is the current blink phase
+  bmi blocks
+  and #1
+  bne blocks
+seen: lda AREA_NUMBER  \ in a man trap?
+  beq whole
+  lda $7F6B            \ AHIDDEN of area-more.fth
+  bne blocks
+whole: jsr DRAW_HERO
+  bcs full
+blocks: jsr KING_CREATURES_FIRST
+  bcs creatures
+  jsr PUT_BLOCK_SPRITES
+  bcs full
 creatures: jsr PUT_EFFECTS
   bcs far
   jsr FIRST_FRAMES
@@ -1863,7 +1900,11 @@ wrap: lda DRAW_BOUNDS+1
   sta GI
   beq mob
 ropes: jsr FIRST_FRAMES
-  lda ROPESEEN
+  jsr KING_CREATURES_FIRST
+  bcc ready_rope
+  jsr PUT_BLOCK_SPRITES
+  bcs full
+ready_rope: lda ROPESEEN
   beq end
   lda #0
   sta GI
@@ -1904,7 +1945,8 @@ end: lda #$FB
   lda #4
   jsr DRAW_COLD_EFFECTS
   bcs full
-last:
+last: jsr DRAW_OLMEC_EFFECTS
+  bcs full
   ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
   and #$1F

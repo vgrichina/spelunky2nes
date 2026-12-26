@@ -20,10 +20,10 @@ const stateFor = (i, level = 0) => ({ ...i % 3 ? {} : { thiefLevel: i % 2 * 2, h
   ...i % 6 === 5 ? { genBlackMarket: true, madeMarketEntrance: true } : i % 5 === 4 ? { madeMarketEntrance: true } : {},
   ...i % 30 === 7 ? { genBlackMarket: true, madeMarketEntrance: true, madeBlackMarket: true } : {}, ...i % 5 < 3 ? { madeMoai: true } : {}, ...level > 12 && i % 6 === 3 ? { cityOfGold: true } : {} });
 
-function machine(rom = stem) {
+function machine(rom = stem, image = fs.readFileSync(rom + '.nes')) {
   const sym = Object.fromEntries(fs.readFileSync(rom + '.sym', 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const at = sym['MAKE-AREA'], marks = [at, at + 11], clock = [0, 0];      // lda #, sta, sta, jsr
-  const nes = createNes(fs.readFileSync(rom + '.nes'), { fast: true, watch: marks, onExec(pc) { clock[marks.indexOf(pc)] = nes.cycles; } });
+  const nes = createNes(image, { fast: true, watch: marks, onExec(pc) { clock[marks.indexOf(pc)] = nes.cycles; } });
   for (let i = 0; i < 6; i++) nes.frame();                                 // COLD ends in the third
   return function make(seed, level, state) {
     const m = nes.prgRam;

@@ -86,8 +86,10 @@ function init(type,roll,props={}){
     }
     return o;
 }
+const BLEEDS={frog:3,monkey:3,manTrap:1,zombie:1,piranha:3,jaws:4};      // scrCreateBlood in the death of each
 function kill(o,w,name=o.type){
     if(!o.noKill){w.stats.kills++;w.stats[name+'Kills']=(w.stats[name+'Kills']||0)+1;}
+    if(BLEEDS[o.type])w.blood(o,BLEEDS[o.type],true);
     w.remove(o);
 }
 // oEnemy 3_0: water, spears, spikes. Gives the gravity of this step.
@@ -113,9 +115,10 @@ const fall=(o,g)=>{o.vy=Math.min(2560,o.vy+g);};
 const aim=(o,h,center)=>{o.facing=h.x<o.x+center?-1:1;};
 // oEnemy 4_271: the hero lands on it, or is bitten; a dead one is still thrown about.
 const canStomp=(o,h,depth)=>!h.dead&&H.air(h)&&h.y<o.y+depth&&!h.swimming;
+const BLOODLESS=new Set(['vampire','tombLord']);           // `bloodless`
 function stomped(o,w){
     const h=w.hero,n=((h.fallTimer>>4)+1)*(w.equipment.spikeShoes?3:1);
-    h.vy=-1536-mul(h.vy,0.2);h.fallTimer=0;o.hp-=n;w.blood(o,1);
+    h.vy=-1536-mul(h.vy,0.2);h.fallTimer=0;o.hp-=n;if(w.equipment.spikeShoes&&!BLOODLESS.has(o.type))w.blood(o,1);
 }
 function bite(o,h,up){
     h.invincible=30;h.vx=h.x<o.x?-1536:1536;if(up)h.vy=-1536;
@@ -244,7 +247,7 @@ const looks=(o,w)=>!w.nes||((w.time^o.slot)&3)===0;
 function monkeyTouch(o,w){
     const h=w.hero;
     if(o.status!==S.GRAB&&meets(o,h)&&Math.abs(h.x-o.x-8)<=4){
-        if(canStomp(o,h,2)){h.vy=-1536-mul(h.vy,0.2);h.fallTimer=0;o.hp--;w.blood(o,1);}
+        if(canStomp(o,h,2)){h.vy=-1536-mul(h.vy,0.2);h.fallTimer=0;o.hp--;}     // no blood, oMonkey.gml 393
         else if(!h.invincible&&o.grabWait===0){
             const middle=Math.max(h.y-2,Math.min(h.y+2,o.y+8));
             o.y=middle-8;o.status=S.GRAB;o.vx=o.vy=0;o.grabX=o.x-h.x;o.grabY=o.y-h.y;o.counter=40+w.roll(41);
@@ -584,7 +587,7 @@ function spearsHit(o,w,big){
         if(o.hp<=0)return;
         o.status=S.STUNNED;o.counter=o.type==='shopkeeper'?5:200;o.vy=-1536;o.vx=s.x<o.x?1024:-1024;
     }
-    w.speared?.(o);o.hp-=2;o.noKill=true;w.blood(o,1);
+    w.speared?.(o);o.hp-=2;o.noKill=true;if(!BLOODLESS.has(o.type))w.blood(o,big?2:1);
 }
 function spearsAndHero(w){                          // oPlayer1 1900-1920; `obj` is the first spear touched, not the nearest
     const h=w.hero;

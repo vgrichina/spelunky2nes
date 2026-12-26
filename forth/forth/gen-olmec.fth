@@ -12,7 +12,7 @@ HEX
 
 602C CONSTANT KCELLS   \ LOOK is A00 further
 7400 CONSTANT BUF
-7450 CONSTANT LIST     \ at most 82 things in 8,000 levels; 128 are copied
+7450 CONSTANT LIST
 AE CONSTANT CITY
 A5 CONSTANT CELLNR
 A6 CONSTANT RUNLEFT
@@ -236,6 +236,79 @@ a2: dec RUNLEFT
 END-CODE
 
 \ --- create events ---
+CODE MAKE_PRIZE_ROOM \ evict the latest buried thing and keep the remaining records in order
+  lda #<LIST+MAXTHINGS*4-4
+  sta MB
+  lda #>LIST+MAXTHINGS*4-4
+  sta MB+1
+scan: ldy #3
+  lda (MB),y
+  bmi found
+  lda MB+1
+  cmp #>LIST
+  bne older
+  lda MB
+  cmp #<LIST
+  beq full
+older: lda MB
+  sec
+  sbc #4
+  sta MB
+  bcs scan
+  dec MB+1
+  bcc scan
+found: lda #<LIST+MAXTHINGS*4-4
+  sta LISTP
+  lda #>LIST+MAXTHINGS*4-4
+  sta LISTP+1
+shift: lda MB+1
+  cmp LISTP+1
+  bne copy
+  lda MB
+  cmp LISTP
+  beq room
+copy:
+  .rep 4
+  ldy #I+4
+  lda (MB),y
+  ldy #I
+  sta (MB),y
+  .end
+  lda MB
+  clc
+  adc #4
+  sta MB
+  bcc shift
+  inc MB+1
+  bcs shift
+room: sec
+  rts
+full: clc
+  rts
+END-CODE
+CODE OLMEC_PUT
+  ldy LISTP+1
+  cpy #>LIST+MAXTHINGS*4
+  bcc go
+  ldy LISTP
+  cpy #<LIST+MAXTHINGS*4
+  bcc go
+  ldy EXTRA
+  bmi no
+  pha
+  jsr MAKE_PRIZE_ROOM
+  pla
+  bcc no
+go: jmp PUT
+no: lda #0
+  sta EXTRA
+  rts
+END-CODE
+CODE BURY_THING
+  ldy #$80           \ scratch flag in the extra byte, removed by PLACED
+  sty EXTRA
+  jmp OLMEC_PUT
+END-CODE
 CODE STONEPUT \ oTemple with gold or a gem in it. In the City of Gold there are none
   lda #K_brick
   ldx #L_sTemple
@@ -270,9 +343,9 @@ l: jsr CHANCE
   jsr ROLLN
   tay
   lda BURIED,y
-  jmp PUT
+  jmp BURY_THING
 gem: lda GEMS,x
-  jmp PUT
+  jmp BURY_THING
 look: ldy #SELF
   txa
   sta (LB),y
@@ -329,7 +402,7 @@ l: jsr CHANCE
   bcc l
   bcs half           \ Y = the odds of 185
 got: lda PRIZES_T,x
-  jmp PUT
+  jmp OLMEC_PUT
 out: rts
 END-CODE
 
@@ -720,15 +793,34 @@ h: lda DOORS,y       \ column and row
   lda #>TOLOOK
   sta VEC+1
   jsr NARROW
+  lda #<LIST
+  sta SRCP
+  lda #>LIST
+  sta SRCP+1
+  lda #<TOTHINGS
+  sta VEC
+  lda #>TOTHINGS
+  sta VEC+1
   ldy #0
-t: lda LIST,y
-  sta TOTHINGS,y
+t: lda (SRCP),y
+  beq endlist
+  .rep 3
+  sta (VEC),y
+  iny
+  lda (SRCP),y
+  .end
+  and #$7F
+  sta (VEC),y
   iny
   bne t
-u: lda LIST+256,y
-  sta TOTHINGS+256,y
+  inc SRCP+1
+  inc VEC+1
+  bne t
+endlist:
+  .rep 4
+  sta (VEC),y
   iny
-  bne u
+  .end
   ldx SAVEX
   rts
 END-CODE

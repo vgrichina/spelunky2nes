@@ -21,7 +21,15 @@ const LOOK_SPRITES = `sTemple sTempleDown sTempleGold sTempleGoldBig sTempleUp s
 
 function olmec(g) {
   const { rand, odds, create, solid } = g, temple = require('./gen-temple').create(g), room = g.data.olmecRoom;
-  const created = { ...temple.created, oOlmec(o) { o.extra = odds('oOlmec').roll(18); } };
+  const created = {
+    ...temple.created,
+    oTemple(o) {
+      const first = g.all.length;
+      temple.created.oTemple(o);
+      for (let i = first; i < g.all.length; i++) g.all[i].olmecBuried = true;
+    },
+    oOlmec(o) { o.extra = odds('oOlmec').roll(18); },
+  };
   const destroyed = { ...temple.destroyed, oBlock() { for (let i = 0; i < 12; i++) rand(0, 8); } };   // O3
 
   function before() {                                            // O4

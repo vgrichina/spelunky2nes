@@ -55,6 +55,9 @@ const doors = cells('oEntrance'), lava = cells('oLava').map(([, r]) => r); must(
 table('DOORS', doors.flatMap(([c, r], i) => [c, r, KIND[i ? 'lastDoor' : 'entrance'], look('sEntrance')]));
 constant('LAVAROW', Math.min(...lava)); constant('LAVAEND', Math.max(...lava) + 1);
 const actors = room.filter(([, , o]) => /^o(Olmec|\w+Worship)$/.test(o));
+const maxThings = (0x737c - 0x7220) / 4 - 1;                   // leave the zero record before lower LOOK
+must(actors.length <= maxThings, 'too many fixed Olmec actors');
+constant('MAXTHINGS', maxThings);
 table('ACTORS', actors.flatMap(([x, y, o]) => [thing(o, x, y), x >> 4, y >> 4, 0])); constant('ACTORBYTES', 4 * actors.length); constant('OLMECEXTRA', 4 * actors.findIndex(q => q[2] === 'oOlmec') + 3);
 const at = cells('oRoom');
 table('ROOMS_AT', at.flat()); constant('ROOMCOUNT', at.length); constant('AIRROWS', 480 / 16);

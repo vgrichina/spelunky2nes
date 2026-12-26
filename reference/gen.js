@@ -772,6 +772,18 @@ function createGenerator(data) {
     }
     const at2 = new Map(), wet = new Set();                      // cell -> what is drawn there; cells with water
     const list = [], outside = [], hidden = [], missingThings = new Set(), objects = all.filter(o => !o.dead);
+    const buriedSlots = [];
+    function addThing(type, col, row, extra, buried = false) {
+      if (area === 4) {
+        // Retain the actors and room prizes ahead of buried loot without changing survivor order.
+        if (list.length === 86 * 4) {
+          if (buried || !buriedSlots.length) return;
+          list.splice(buriedSlots.pop(), 4);
+        }
+        if (buried) buriedSlots.push(list.length);
+      }
+      list.push(type, col, row, extra);
+    }
     const kindOf = o => {
       if (o.kind) return o.kind;
       if (o.invincible && o.o === 'oBlock') return 'border';   // under the gold door
@@ -826,7 +838,8 @@ function createGenerator(data) {
         type = things.find(t => t.object === o.o)?.id;
         if (type === undefined) throw Error('no thing ' + o.o);
       }
-      list.push(type, c, r, o.extra);
+      addThing(type, c, r, o.extra, o.olmecBuried);
+      if (area === 2 && o.o === 'oFrozenCaveman' && kind[i] === KIND.ice && data.looks.sFrozenIce !== undefined) look[i] = data.looks.sFrozenIce;
     }
     for (const i of wet) {
       const o = at2.get(i), name = Object.keys(KIND)[kind[i]];
@@ -835,7 +848,7 @@ function createGenerator(data) {
       else if (KIND[name + 'Wet'] !== undefined) kind[i] = KIND[name + 'Wet'];
       else if (!o.is.has('oWater')) hidden.push(`water lost under ${name}`);
     }
-    for (const [i, k] of tucked) if (k !== kind[i] && !(kindLiquid[k] && kindLiquid[kind[i]])) list.push(HIDDEN_CELL, i % COLS, i / COLS | 0, k);
+    for (const [i, k] of tucked) if (k !== kind[i] && !(kindLiquid[k] && kindLiquid[kind[i]])) addThing(HIDDEN_CELL, i % COLS, i / COLS | 0, k);
     list.push(0, 0, 0, 0);
 
     const cell = o => ({ col: o.x >> 4, row: o.y >> 4 });

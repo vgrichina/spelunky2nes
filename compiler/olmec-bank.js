@@ -8,10 +8,13 @@
 const fs = require('fs'), path = require('path');
 const { assemble } = require('../forth/tools/asm');
 const { olmecSprites } = require('../forth/tools/olmec-sprites');
-const K8 = 0x2000, TALL = 90, GAME = 91, SPRITES = 118, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
+const { olmecEffects } = require('../forth/tools/olmec-effects');
+const K8 = 0x2000, TALL = 90, GAME = 91, EFFECTS = 93, SPRITES = 118, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
 const FAST_ROW = 0xDB00;
 const MOB_BOUNDS = 0xBD00;
 const MOB_LOOKS = 0xBE00;
+const MOB_OFFGRID = 0xBD80;
+const ITEM_SCAN = 0xBE60;
 const fail = s => { throw Error('olmec-bank: ' + s); }, hex = n => n.toString(16).toUpperCase();
 const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n');
 const symbols = f => new Map(lines(f).map(l => [l.slice(5), parseInt(l, 16)]));
@@ -26,7 +29,7 @@ function words(game) {
 }
 const PLAIN = ['CELL_PTR', 'LOOK_PTR', 'LIGHT-PIECES', 'MAY-WRITE', 'ADVANCE-CAMERA', 'SEND_STAGE', 'SEND_COMMIT', 'WAIT-READY', 'WAIT-SPARE',
   'OLMEC_DOOR', 'L_CALL', 'EFFECT', 'SHAKE', 'MUSIC_START', 'BLOCKS_REBUILD', 'GRID_DIRTY', 'CHANGE-CELL', 'CREATURE_MAKE', 'IG_FAR'];
-const FROM21 = ['BUTTONS', 'HERO_LATER', 'CAMERA', 'STEP-WORLD', 'STEP-RESULT', 'SAY_CHANGES', 'TURN_THINGS', 'DRAW-SPRITES'];
+const FROM21 = ['BUTTONS', 'HERO_LATER', 'CAMERA', 'STEP-WORLD', 'SHOW-CREATURES', 'STEP-RESULT', 'SAY_CHANGES', 'TURN_THINGS', 'DRAW-SPRITES'];
 const TALLS = ['MOD30', 'CELL_PTR', 'LOOK_PTR', 'QUEUE_RECORD', 'PUT_COL', 'SCROLL_REGS', 'SELECT_DATA'];
 const INTERRUPTS = ['NMI', 'IRQ', 'EVERY-PICTURE', 'SOUND_TICK', 'MUSIC_TICK', 'SPRITE_CHR_SEND', 'NMI_CALL', 'PUT_COL', 'PUT_ROW', 'PUT_DIRTY'];          // while A000 is not the game's
 
@@ -109,6 +112,10 @@ changed:`);
     `${hex(0x80 | SPRITES)} CONSTANT L_SPRITE_PAGE`, 'D6 CONSTANT WINDOW_USED',
     '666 CONSTANT BASEY', 'CODE OLMEC_BALL\n  ldy #11\n  jmp OLMEC_IN_TALL\nEND-CODE',
     sprites, fs.readFileSync('forth/forth/game-olmec-sprite-page.fth', 'latin1')].join('\n'));
+  fs.writeFileSync(path.join(out, 'effects-code.fth'), [
+    `HEX ${hex(w.fixed('RAM_ALIAS'))} CONSTANT RAM_ALIAS DECIMAL`, olmecEffects('build/art/olmec/'),
+    fs.readFileSync('forth/forth/game-olmec-effects.fth', 'latin1')].join('\n'));
+  fs.writeFileSync(path.join(out, 'effects-main.fth'), ': MAIN HOME OLMEC_EFFECTS ;\n');
   fs.writeFileSync(path.join(out, 'tall-main.fth'), ': MAIN HOME TALL_DISPATCH BG_RESET_IMPL BG_BEGIN_IMPL BG_PART_IMPL BG_ARM_IMPL OLMEC_SPRITES ;\n');
   let linker = fs.readFileSync('forth/tools/cross.js', 'utf8');            // a bank at A000 in the place of the one at C000
   for (const [a, b] of [["require('./asm')", `require(${JSON.stringify(path.resolve('forth/tools/asm'))})`], ['const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);'], ['const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + (now === 3 ? 0x2000 : 0));']]) { if (!linker.includes(a)) fail('cross.js has no ' + a); linker = linker.replace(a, () => b); }
@@ -147,7 +154,7 @@ function room(game, out) {
 function join(out, file) {
   const rom = fs.readFileSync(file), put = (n, bytes, main) => { const to = rom.subarray(16 + n * K8, 16 + (n + 1) * K8); if (to.some(b => b && b !== 255)) fail(`bank ${n} is in use`); if (bytes.length > K8 - (main ? 3 : 0)) fail(`bank ${n} is too full`); bytes.copy(to); if (main) to.set([0x4C, main & 255, main >> 8], K8 - 3); };
   // Only these switchable banks are installed. MAIN and HOME are linker roots.
-  for (const [name, base] of [['tall', 0xa000], ['olmec-game', 0xc000]]) {
+  for (const [name, base] of [['tall', 0xa000], ['olmec-game', 0xc000], ['effects', 0xa000]]) {
     for (const line of lines(path.join(out, `${name}.sym`))) {
       const word = line.slice(5), at = parseInt(line, 16);
       if (word === 'IMG') break;
@@ -166,9 +173,9 @@ function join(out, file) {
   const atBounds = MOB_BOUNDS - 0xa000;
   if (layout.sizes.mapBytes > atFast || atFast + program.length > atBounds) fail('fast rows do not fit after the phase maps');
   Buffer.from(program).copy(map, atFast);
-  const mobCode = fs.readFileSync('forth/forth/olmec-mob-bounds.fth', 'latin1');
+  const mobCode = ['olmec-mob-bounds', 'game-olmec-scan'].map(n => fs.readFileSync('forth/forth/' + n + '.fth', 'latin1')).join('\n');
   const mobSymbols = symbols(path.join(gameDir, 'mobs/mobs.sym')), gameSymbols = symbols(path.join(gameDir, 'game.sym'));
-  for (const [name, start, end] of [['OLMEC_MOBS_MISS', MOB_BOUNDS, MOB_LOOKS], ['M_BODY_LOOKS', MOB_LOOKS, 0xC000]]) {
+  for (const [name, start, end] of [['OLMEC_MOBS_MISS', MOB_BOUNDS, MOB_OFFGRID], ['M_BODY_OFFGRID', MOB_OFFGRID, MOB_LOOKS], ['M_BODY_LOOKS', MOB_LOOKS, ITEM_SCAN], ['OL_ITEM_SCAN', ITEM_SCAN, 0xC000]]) {
     const source = word(mobCode, name).trimEnd().split('\n').slice(1, -1).map((line, i) => [line, i + 2]);
     const code = assemble(name, source, start, n => mobSymbols.get(n) ?? gameSymbols.get(n));
     if (start + code.length > end) fail(name + ' does not fit');
@@ -193,6 +200,7 @@ function join(out, file) {
   }
   const tall = fs.readFileSync(path.join(out, 'tall.bank')), game = fs.readFileSync(path.join(out, 'olmec-game.bank'));
   put(TALL, tall, tallSymbols.get('OLMEC_SPRITES'));
+  put(EFFECTS, fs.readFileSync(path.join(out, 'effects.bank')), symbols(path.join(out, 'effects.sym')).get('OLMEC_EFFECTS'));
   put(GAME, game, symbols(path.join(out, 'olmec-game.sym')).get('OLMEC-GAME'));
   fs.writeFileSync(file, rom); console.log(`level 16: bank ${TALL} ${tall.length} bytes, bank ${GAME} ${game.length} bytes`);
 }

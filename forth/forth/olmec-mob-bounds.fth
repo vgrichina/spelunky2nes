@@ -97,3 +97,35 @@ next: dey
   bne loop
 done: rts
 END-CODE
+
+CODE M_BODY_OFFGRID \ Append the sixteen equally unaligned body records in order.
+  lda H_BLOCKCOUNT
+  sec
+  sbc MI
+  cmp #16
+  bne no
+  lda MI
+  asl a
+  asl a
+  tax
+  lda H_BLOCKS,x
+  ora H_BLOCKS+2,x
+  and #15
+  beq no
+  ldy MUNAL
+  cpy #23
+  bcs no
+  txa
+  clc
+  .rep 16
+  sta MOFF+I,y
+  adc #4
+  .end
+  tya
+  adc #16
+  sta MUNAL
+  sec
+  rts
+no: clc
+  rts
+END-CODE

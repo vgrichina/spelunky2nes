@@ -39,14 +39,28 @@ function quietDashes(pixels, period) {
 
 function areaBackground(src,base,area){
   const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={},reclaimed=[],excluded=[];
-  const temple=area.number===3,wallPalette=temple?TEMPLE_WALL_PALETTE:WALL_PALETTE;
+  const ice=area.number===2,temple=area.number===3,wallInkPalette=ice?0:WALL_PALETTE,wallPalette=temple?TEMPLE_WALL_PALETTE:wallInkPalette;
+  if(ice)palettes[3]=[BG[3][0],0x14,BG[3][2],BG[3][3]];
   if(temple) {
     palettes[wallPalette]=TEMPLE_WALL;
     palettes[3]=TEMPLE_LAVA;
   }
   function add(name,original,pal,p,options={}){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
-    if(temple&&pal===3&&!/^sLava/.test(name)){
+    const blackWall=ice&&pal===3&&p.every(v=>v===0);
+    if(ice&&pal===3&&!/^sBarrier_/.test(name)){
+      // The ice ramp already has the wall's navy. Move the mixed-colour
+      // props to the blue or grey ramp before the accent slot turns magenta.
+      if(p.every(v=>v<=1)){
+        pal=wallPalette;
+      }else if(p.includes(1)){
+        if(/^s(?:Sapphire|Teleporter|Jetpack)/.test(name))pal=0;
+        else if(/^s(?:Compass|Dice)/.test(name))pal=2;
+        else throw Error('Ice prop shares the barrier ink: '+name);
+        const greyDice=/^sDice/.test(name)?{'202020':0,'808080':2,c0c0c0:3,ffffff:3}:undefined;
+        p=quantize(original,palettes[pal],false,greyDice);
+      }
+    }else if(temple&&pal===3&&!/^sLava/.test(name)){
       // Keep the navy ink on the wall and cool props. The remaining red and
       // cream props can use black shadows in the warm palette.
       if(wallPicture(name.split('_')[0])||COOL_TEMPLE_PROPS.test(name))pal=wallPalette;
@@ -55,7 +69,7 @@ function areaBackground(src,base,area){
       // The borrowed navy is for the wall and blue props, not stone shadows.
       p=p.map(v=>v===1?0:v);
     }
-    const key=pal+':'+p.toString('hex')+(options.distinct?':'+name:'');let id=byPixels.get(key);
+    const key=pal+':'+p.toString('hex')+(options.distinct?':'+name:blackWall?':black wall':'');let id=byPixels.get(key);
     if(id===undefined){
       id=options.reclaim&&reclaimed.length?reclaimed.shift():looks.length;
       if(id>=256)throw Error('Area LOOK table full for '+area.terrain+' at '+name);
@@ -125,7 +139,7 @@ function areaBackground(src,base,area){
     for(let y=0;y<h;y++)for(let x=0;x<w;x++){
       const n=`${name}_${x}_${y}`,cell=crop(im,x*16,y*16,16,16),wall=wallPicture(name);
       const green=foliage(n,cell,palettes,area.number);
-      const pal=wall?WALL_PALETTE:name==='bgLadyXoc'?1:green?.pal??(/^bgCaveTop/.test(name)?0:undefined);
+      const pal=wall?wallInkPalette:name==='bgLadyXoc'?1:green?.pal??(/^bgCaveTop/.test(name)?0:undefined);
       let pixels=wall?wallCell(name,cell,x,y):green?.p;
       if(area.number===3&&/^(?:bgTemple|bgExtrasTemple)$/.test(name))pixels=quietDashes(pixels,2);
       const id=names[n]??add(n,cell,pal,pixels,{distinct:wall&&/^bg(?:Trees|Statues)$/.test(name)});
@@ -166,6 +180,8 @@ function areaBackground(src,base,area){
     else if(area.number===2&&/^sMoai/.test(name)){
       // The face and the chamber are made of the same blue stone.
       preferred=0;map={'000000':0,'0b141e':0,'11323e':1,'115393':2,'1271d3':2};
+    }else if(ice&&name==='sBarrier'){
+      preferred=3;map={c000c0:1,e34df4:1,ffc0ff:3};
     }else if(area.number===2&&/^sAlien(?:Top|Floor|Front[23]?)$/.test(name)){
       // Neutral metal shares the grey row. Its brown ink is for other props.
       preferred=2;map={'000000':0,'202020':0,'212121':0,'404040':2,'595959':2,'808080':2,
@@ -198,7 +214,7 @@ function areaBackground(src,base,area){
     const calm={'000000':0,'070c10':0,'10171f':0,'151e28':1,'1b2634':1};
     for(let y=0;y<extras.h/16;y++)for(let x=0;x<extras.w/16;x++){
       const cell=crop(extras,x*16,y*16,16,16),name=`bgExtras_${x}_${y}`;
-      ids.push(add(name,cell,WALL_PALETTE,wallCell('bgExtras',cell,x,y),{reclaim:true}));
+      ids.push(add(name,cell,wallInkPalette,wallCell('bgExtras',cell,x,y),{reclaim:true}));
     }
     names.bgExtras=ids[0];parts.bgExtras=[{cols:4,rows:2,looks:ids}];
     // Temple room generation can use the jungle's grassy ledges as well.
@@ -219,6 +235,21 @@ function areaBackground(src,base,area){
       const fadeId=add('sBlackFadeUp',fade,0,quantize(fade,palettes[0],false,calm),{reclaim:true});
       const black=src.sprite('sBlack'),blackId=add('sBlack',black,0,Buffer.alloc(256),{reclaim:true,distinct:true});
       parts.sBlackFadeUp=[{cols:1,rows:1,looks:[fadeId]}];parts.sBlack=[{cols:1,rows:1,looks:[blackId]}];
+      // The intact frozen figure is a background tile. Reuse the unused
+      // Ice Caves vine-tip slot and keep the ordinary ice ramp.
+      const frozen=src.sprite('sIceCaveman');
+      const ice={'000000':0,'002681':1,'003471':1,'0059a1':2,'0072bc':2,
+        '5bb5ee':3,'68adec':3,'6dc6f2':3,'6dcff6':3,ffffff:3};
+      add('sFrozenIce',frozen,0,quantize(frozen,palettes[0],false,ice),{reclaim:true});
+      // Frame zero is identical to the resting spring. The eight frames
+      // that move use Ice Caves LOOK slots left by unplaced water tiles.
+      for(let i=1;i<src.sprites.get('sSpringTrapSprung').n;i++){
+        const spring=src.sprite('sSpringTrapSprung',i);
+        add('sSpringFrame'+i,spring,2,quantize(spring,palettes[2],false,{
+          '0b141e':0,'11323e':0,'115393':2,'1271d3':2,
+          '202020':0,'404040':2,'808080':3,c0c0c0:3,
+        }),{reclaim:true,distinct:true});
+      }
     }
     if(reclaimed.length)throw Error('Unused reserved LOOKs in '+area.terrain);
   }
@@ -437,7 +468,7 @@ function compactBanks(sp,fixedKeys,stayTogether=[]){
   const together=sp.animations.filter(a=>stayTogether.includes(a.name)).flatMap(a=>a.frames);
   if(together.length){
     const keys=new Set(together.flatMap(f=>f.parts.map(p=>p.key)));
-    if(keys.size>32)throw Error('Resident lake sprites exceed one CHR window');
+    if(keys.size>32)throw Error('Resident sprites exceed one CHR window: '+stayTogether.join(', '));
     const bank=insert(keys);
     for(const f of together)refs.set(f,bank);
   }
@@ -641,9 +672,15 @@ function buildArea(root,out,name){
   const boss=name==='olmec'?phaseArt(src,bg.palettes):null,bossBytes=boss?.chr.length??0;
   // Preserve the source frame numbers and full review. Install the boss,
   // his projectiles and the optional creatures in runtime CHR.
-  const used=boss?new Set(['sOlmecJewel','sYellowBall',...require('./area-beasts').pictureNames('olmec')]):null;
+  const used=boss?new Set(['sOlmecJewel','sYellowBall','sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sPsychicCreate','sYellowTrail',...require('./area-beasts').pictureNames('olmec')]):null;
   const installed=boss?{...sp,animations:sp.animations.filter(a=>!sp.extra.includes(a)||used.has(a.name))}:sp;
   let installedStream=stream;
+  if(name==='ice'){
+    // Standing, running, stunned, falling and held Yetis share the same
+    // window. Leave their throw animation to the ordinary stream pack.
+    const yetis=installed.animations.filter(a=>/^sYeti(?!King|Throw)/.test(a.name)).map(a=>a.name);
+    installedStream=compactBanks(installed,undefined,yetis);
+  }
   if(boss||name==='jungle'){
     // Each fixed picture already has its tiles. Pack the larger moving animations first.
     const ordered=installed.animations.map(animation=>({animation,pairs:new Set(animation.frames.flatMap(f=>f.parts.map(p=>p.key))).size}));

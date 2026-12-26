@@ -129,7 +129,7 @@ done: rts
 apart: clc
   rts
 END-CODE
-CODE OL-ENCLOSED? ( -- f ) \ every face and its adjacent pixel lie inside Olmec
+CODE OL_ENCLOSED ( -- f ) \ every face and its adjacent pixel lie inside Olmec
   stx XS
   jsr OL_ITEM_BODY
   bcc no
@@ -173,7 +173,7 @@ result: ldx XS
   sta 1,x
   rts
 END-CODE
-CODE OL-ENCLOSED-DONE ( -- ) \ the centre test in IG-LIFT is already known
+CODE OL_ENCLOSED_DONE ( -- ) \ the centre test in IG-LIFT is already known
   stx XS
   ldx IG_SLOT
   lda OVXL,x

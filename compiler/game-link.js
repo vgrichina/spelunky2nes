@@ -11,11 +11,11 @@ const fs = require('fs'), path = require('path'), { execFileSync } = require('ch
 const liveBridge = require('../tools/live-bridge');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
-const COLD_STEP_DOORS = [[0x1FF1, 'FLARES-OUT'], [0x1FF7, 'GOES_OUT'], [0x1FFA, 'BLOCK_OUT']];
+const COLD_STEP_DOORS = [[0x1FEB, 'RUBBLE'], [0x1FEE, 'IG-BRICK-VALUES'], [0x1FF1, 'FLARES-OUT'], [0x1FF4, 'IG_SPEEDS_ORDINARY'], [0x1FF7, 'GOES_OUT'], [0x1FFA, 'BLOCK_OUT']];
 const COLD_GAME = [
   // Level transitions and loot transactions use the existing C000 cold calls.
-  [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'RUBBLE'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD3, 'IG-BRICK-VALUES'], [0x1FD6, 'IG-VALUE'],
-  [0x1FD9, 'FX_FLARE'], [0x1FDC, 'IMPALED'], [0x1FDF, 'SQUASHED'], [0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_SWIM_FRAME'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FEE, 'TALK_DUE'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
+  [0x1FAC, 'FX_LANDS'], [0x1FAF, 'FX_SPILL'], [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'FX_CELL'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD6, 'IG-VALUE'],
+  [0x1FD9, 'FX_FLARE'], [0x1FDC, 'IMPALED'], [0x1FDF, 'SQUASHED'], [0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_SWIM_FRAME'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
   COLD_DRAW = [[0x0FE8, 'PUT_SIGNS'], [0x0FEB, 'PUT_SPEARS'], [0x0FEE, 'PUT_COMPASS'], [0x0FF1, 'JET_ORIGIN'], [0x0FF4, 'H_LEASH'], [0x0FF7, 'BALL_PULLS'], [0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
@@ -32,8 +32,8 @@ if (first === '--cold') {
 
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
-  const banks = [['2', 18, [[0x1FF1, 'IG_REGISTER_SLOT'], [0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
-    ['3', 19, [[0x1FEE, 'IG_LOOK'], [0x1FF1, 'OL-GOLD'], [0x1FF4, 'OL_ITEM_EMBEDDED'], [0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FDF, 'SHOP_SKIP_DEBRIS'], [0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK_HOME']]], ['7', 27, [[0x1FF4, 'KEEP_LIST'], [0x1FFD, 'SHOP_INIT']]], ['11', 7, []], ['14', COLD_STEP, COLD_STEP_DOORS]];
+  const banks = [['2', 18, [[0x1FEE, 'OL_CONTACT_PIXELS'], [0x1FF1, 'IG_REGISTER_SLOT'], [0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFA, 'OL_SCALE_CONTACT'], [0x1FFD, 'IG-STEP']]],
+    ['3', 19, [[0x1FE8, 'OL_ITEM_SPEEDS'], [0x1FEB, 'OL_CONTACT_NEAR'], [0x1FEE, 'IG_LOOK'], [0x1FF1, 'OL-GOLD'], [0x1FF4, 'OL_ITEM_EMBEDDED'], [0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FDF, 'SHOP_SKIP_DEBRIS'], [0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK_HOME']]], ['7', 27, [[0x1FF4, 'KEEP_LIST'], [0x1FFD, 'SHOP_INIT']]], ['11', 7, []], ['14', COLD_STEP, COLD_STEP_DOORS]];
   const said = [];
   const door = (all, at, name, lo, hi) => {
     const a = sym.get(name);
@@ -94,10 +94,11 @@ write('collide.fth', swap(flags(read('forth/forth/collide.fth')), '  cpy ROWS\n 
   engine = swap(engine, '\nCODE NMI\n', '\nHEX\n' + own + names + put + 'CODE NMI\n');
   write('engine.fth', swap(engine, 'norow: jsr PUT_DIRTY\n', 'norow: jsr LIGHT_PUT\n  jsr PUT_DIRTY\n'));
 }
-const itemScan = fs.readFileSync('forth/forth/game-olmec-scan.fth', 'latin1');
+const itemScanRam = fs.readFileSync('forth/forth/game-olmec-scan.fth', 'latin1').split(/^CODE /m)[0];
 let itemSource = flags(read('forth/forth/items.fth'));
-itemSource = swap(itemSource, 'CODE ITEM_MOTION ', itemScan + '\nCODE ITEM_MOTION ');
-itemSource = swap(itemSource, '  lda #1\n  jsr DYN_SCAN_BOUNDED\n  jmp candidates', '  jsr OL_ITEM_SCAN\n  jmp candidates');
+itemSource = swap(itemSource, 'broad: jsr ITEM_BOX\n  jsr ITEM_MOTION_SMALL_GRID',
+  'broad: jsr ITEM_BOX\n  lda IG_LEVEL\n  cmp #16\n  bne small_grid\n' +
+  '  lda #$D9\n  sta $5115\n  jsr $BE60\n  lda #$81\n  sta $5115\n  lda DYN_NEAR_COUNT\n  jmp candidates\nsmall_grid: jsr ITEM_MOTION_SMALL_GRID');
 const items = swap(swap(swap(itemSource, '  cmp ROWS\n  bcs solid\n  lda FIRSTPERP\n  cmp ROWS\n  bcs solid',
   '  cmp ROWS\n  bcs offscreen\n  lda FIRSTPERP\n  cmp ROWS\n  bcs offscreen'),
   '  cpy ROWS\n  bcs solid\n  lda #0\n  jsr CELL_PTR', '  cpy ROWS\n  bcs offscreen\n  lda #0\n  jsr CELL_PTR'),
@@ -136,7 +137,7 @@ hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free
   const [a, b, c] = fs.readFileSync(path.join(dir, 'item-rules.fth'), 'latin1').split(/^\\ --- bank \d+ ---\n/m);
   write('item-rules.fth', a); write('item-adopt.fth', 'DECIMAL\n' + b);
   let start = '';
-  write('item-rules-2.fth', 'DECIMAL\n' + c.replace(/^(?:CODE (?:IG-QUEUE-INIT|IG_ALTAR_OFF|IG_FRESH|IG_FRESH_VIEW)\b[^]*?^END-CODE|: IG-INIT[^]*?;[ \t]*$)\n/gm, t => { start += t; return ''; }));
+  write('item-rules-2.fth', 'DECIMAL\n' + c.replace(/^(?:CODE (?:IG-QUEUE-INIT|IG_ALTAR_OFF|IG_FRESH|IG_FRESH_VIEW)\b[^]*?^END-CODE|: IG-INIT[^]*?;[ \t]*$)\n/gm, t => { start += t; return ''; }) + '\n' + fs.readFileSync('forth/forth/game-olmec-contact.fth', 'latin1'));
   if (!start.includes('CODE IG-Q') || !start.includes(': IG-INIT')) throw Error('game-link: IG-INIT has changed');
   write('item-start.fth', 'DECIMAL\n' + start);
 }
@@ -150,17 +151,55 @@ hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free
   const wakeBody = fs.readFileSync('forth/forth/game-olmec-wake.fth', 'latin1');
   write('item-watch.fth', swap(swap(watch, scan, bodyScan), 'CODE IG_LOOK ', wakeBody + '\nCODE IG_LOOK '));
   const ordinary = '  sta IG_TMP\n  ldx IG_ROW+1\nblock: lda IG_COL';
-  const body = '  sta IG_TMP\n  ldx IG_ROW+1\n  lda IG_LEVEL\n  cmp #16\n  bne block\n  jsr OL_ITEM_WAY\n  lda IG_R\n  beq out\n  lda IG_TMP\n  beq out\nblock: lda IG_COL';
-  const inside = '  sta IG_TMP\n  ldx #0\nblock: ldy #0';
-  const bodyInside = '  sta IG_TMP\n  lda IG_LEVEL\n  cmp #16\n  bne inside_blocks\n  jsr OL_ITEM_INSIDE\n  bcs yes\n  lda IG_TMP\n  beq no\ninside_blocks: ldx #0\nblock: ldy #0';
+  const body = ['  sta IG_TMP', '  ldx IG_ROW+1', '  lda #255', '  sta IG_R+1', '  lda IG_LEVEL', '  cmp #16',
+    '  bne block', '  jsr OL_ITEM_WAY', '  lda IG_R', '  beq out', '  lda DYN_NEAR_COUNT', '  bmi use_all',
+    '  beq out', '  sta IG_TMP', '  sta IG_R+1', 'cached: ldy IG_TMP', '  lda DYN_NEAR_LIST-1,y', '  ora IG_ROW+1', '  tax',
+    'use_all: lda IG_TMP', '  beq out', 'block: lda IG_COL'].join('\n');
+  const inside = '  lda IG_X0\n  ldy IG_X1\n  jsr SOLID_AT';
+  const bodyInside = '  lda IG_LEVEL\n  cmp #16\n  bne tiles\n  jsr OL_ITEM_INSIDE\n  bcs yes\ntiles:' + inside.slice(1);
   const middle = '  sta IG_TMP\n  ldy #0\nblock: lda OXL,x';
   const bodyMiddle = '  sta IG_TMP\n  lda IG_LEVEL\n  cmp #16\n  bne middle_blocks\n  jsr OL_ITEM_POINT\n  bcs yes\n  lda IG_TMP\n  beq no\nmiddle_blocks: ldy #0\nblock: lda OXL,x';
-  let motion = swap(swap(swap(move, ordinary, body), inside, bodyInside), middle, bodyMiddle);
+  const insideBlocks = 'blocks: lda H_BLOCKCOUNT\n  beq no\n  sta IG_TMP\n  ldx #0\nblock: ldy #0';
+  const insideNear = ['blocks: lda #255', '  sta IG_R+1', '  lda H_BLOCKCOUNT', '  beq no', '  sta IG_TMP',
+    '  ldx #0', '  lda IG_LEVEL', '  cmp #16', '  bne block',
+    '  jsr OL_ITEM_BODY', '  bcc block', '  lda DYN_NEAR_COUNT', '  bmi all_loose', '  beq no',
+    '  sta IG_TMP', '  sta IG_R+1', 'cached: ldy IG_TMP', '  ldx DYN_NEAR_LIST-1,y',
+    'all_loose: lda IG_TMP', '  beq no', 'block: ldy #0'].join('\n');
+  let motion = swap(swap(swap(swap(move, ordinary, body), inside, bodyInside), insideBlocks, insideNear), middle, bodyMiddle);
+  motion = swap(motion, 'next: inx\n  inx\n  inx\n  inx\n  dec IG_TMP\n  bne block\nno: lda #0',
+    'next: dec IG_TMP\n  beq no\n  bit IG_R+1\n  bpl cached\n  inx\n  inx\n  inx\n  inx\n  bne block\nno: lda #0');
+
+  motion = swap(motion, 'next: inx\n  inx\n  inx\n  inx\n  dec IG_TMP\n  bne block\nout: lda IG_R',
+    'next: dec IG_TMP\n  beq out\n  bit IG_R+1\n  bpl cached\n  inx\n  inx\n  inx\n  inx\n  bne block\nout: lda IG_R');
+  motion = swap(motion, '  jsr ITEM_BOX\n  lda H_BLOCKCOUNT',
+    '  jsr ITEM_BOX\n  lda #255\n  sta DYN_NEAR_COUNT\n  lda H_BLOCKCOUNT');
+  motion = swap(motion, '    IG-VXY DUP IF IG-PIXELS THEN',
+    '    IG_LEVEL C@ 16 = IF OL_NEAR_FOR_CONTACT THEN\n    IG-VXY DUP IF IG-PIXELS THEN');
   motion = swap(motion, ': IG_SUNK ( -- ) \\ IG_CONTACT = 255: it is free, or else what it touches after its step\n',
     ': IG_SUNK ( -- ) \\ IG_CONTACT = 255: it is free, or else what it touches after its step\n' +
-    '  IG_LEVEL C@ 16 = IF OL-ENCLOSED? IF IG-SPEEDS OL-ENCLOSED-DONE EXIT THEN THEN\n');
-  write('item-wake.fth', 'DECIMAL\nCODE IG_SPAN ' + motion +
-    '\nHEX\nCODE IG_LOOK_HOME\n  lda #$93\n  ldy #$ED\n  jmp IG_FAR\nEND-CODE\nDECIMAL\n');
+    '  IG_LEVEL C@ 16 = IF OL_SUNK EXIT THEN\n');
+  const speeds = /^: IG-SPEEDS [^]*?;[ \t]*$/m;
+  const ordinarySpeeds = speeds.exec(motion)?.[0];
+  if (!ordinarySpeeds) throw Error('game-link: IG-SPEEDS changed');
+  fs.appendFileSync(path.join(dir, 'item-adopt.fth'), '\nDECIMAL\n' + ordinarySpeeds.replace('IG-SPEEDS', 'IG_SPEEDS_ORDINARY') + '\n');
+  motion = swap(motion, ordinarySpeeds,
+    'CODE IG-SPEEDS\n  lda IG_BLOCK_AT\n  pha\n  lda IG_LEVEL\n  cmp #16\n  bne ordinary\n' +
+    '  lda #$93\n  ldy #$E7\n  bne call\nordinary: lda #$FC\n  ldy #$F3\n' +
+    'call: jsr IG_FAR\n  pla\n  sta IG_BLOCK_AT\n  rts\nEND-CODE');
+  for (const [from, to] of [['IG-WITHIN?', 'IG_WITHIN'], ['IG-OUT', 'IG_OUT'], ['IG-LIFT', 'IG_LIFT'], ['IG-SPEEDS', 'IG_SPEEDS']])
+    motion = motion.replaceAll(from, to);
+  const lift = /^CODE IG_LIFT\b[^]*?^END-CODE/m.exec(motion)?.[0];
+  if (!lift) throw Error('game-link: IG_LIFT changed');
+  let trialLift = swap(lift, '  txa\n  pha\n', '  txa\n  pha\n  lda IG_BLOCK_AT+1\n  pha\n');
+  trialLift = swap(trialLift, '  sta IG_CONTACT+1\n  pla\n', '  sta IG_CONTACT+1\n  pla\n  pla\n');
+  trialLift = swap(trialLift, '  bmi done\n  ldx #2\n  lda #1',
+    '  bmi done\n  lda IG_LEVEL\n  cmp #16\n  bne probe\n  lda IG_CONTACT\n  and #2\n  bne probe\n' +
+    '  pla\n  pha\n  cmp IG_BLOCK_AT+1\n  beq done\nprobe: ldx #2\n  lda #1');
+  motion = swap(motion, lift, trialLift);
+  const entry = fs.readFileSync('forth/forth/game-olmec-sunk.fth', 'latin1');
+  motion = swap(motion, ': IG_SUNK ( -- )', entry + '\n: IG_SUNK ( -- )');
+  write('item-wake.fth', 'DECIMAL\nCODE OL_NEAR_FOR_CONTACT\n  lda #$93\n  ldy #$EA\n  jmp IG_FAR\nEND-CODE\nCODE IG_SPAN ' + motion +
+    '\n' + itemScanRam + '\nHEX\nCODE IG_LOOK_HOME\n  lda #$93\n  ldy #$ED\n  jmp IG_FAR\nEND-CODE\nDECIMAL\n');
 }
 // MFINDS can only accept origins inside these bounds, expressed modulo 256.
 const hitBoxes = Object.fromEntries(['FX', 'FY', 'FW', 'FH'].map(name => {
@@ -212,7 +251,7 @@ DECIMAL
   ['shop: lda IG_SHOP\n  bmi none\n', 'shop: ldy IG_HELD\n  bmi goods\n  lda OTYPE,y\n  cmp #IT_KEY\n  bne goods\n  lda #$9C             \\ KEY_FITS\n  ldy #$E7\n  jsr IG_FAR\n  lda IG_REMOVED\n  beq goods\n  dex\n  dex\n  lda #0\n  sta 1,x\n  lda #11\n  sta 0,x\n  jsr KA_BANK19\ngoods: lda IG_SHOP\n  bmi none\n']);
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
 const { rubbleOf } = require('./rubble'), rows = a => Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + a.slice(16 * i, 16 * i + 16).join(' ')).join('\n');
-hook('item-step.fth', [': IG-BREAK-CELL ', `CODE RUBBLE \\ out of the cell that breaks, one big piece and two small ones, as many as find a place: objects/oBrick.gml 1_0. game-rare.fth lets them fall
+hook('item-step.fth', [': IG-POST-STEP\n  IG_TREASURES C@ IF', ': IG-POST-STEP ( collect -- )\n  IF'], [': IG-BREAK-CELL ', `CODE RUBBLE \\ out of the cell that breaks, one big piece and two small ones, as many as find a place: objects/oBrick.gml 1_0. game-rare.fth lets them fall
   ldy IG_SCAN_KIND
   lda of,y
   beq fx
@@ -240,7 +279,10 @@ fx: cpy #${KIND.treeBranch}
 drip: lda #25
   bne cell
 leaf: lda #18
-cell: jmp FX_CELL
+cell: sta FX_ORIGIN
+  lda #$FB
+  ldy #$C6             \\ FX_CELL in bank 123
+  jmp IG_FAR
 free: sta EFF_A,x
   lda EFF_ANY
   bne known
@@ -436,6 +478,15 @@ seen: lda OTYPE,x
   bne near
 take: ldx IG_TMP
   jmp post
+`], ['post:\n  jsr IG_POST_NATIVE\n', `  lda #0
+  beq runpost
+post: lda IG_TREASURES
+runpost: dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  jsr IG_POST_NATIVE
 `]);
 hook('item-native.fth', ['  cmp #IT_CRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n', '  cmp #IT_CRATE\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n'],
   ['  cmp #IT_GOLDIDOL\n  beq near\n', '  cmp #IT_BALL\n  beq loop\n  cmp #IT_GOLDIDOL\n  beq near\n  cmp #IT_KEY\n  beq near\n  cmp #IT_LOCKEDCHEST\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n']);   // what he can lift
@@ -558,11 +609,11 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 
 // --- the linker ---
 // only their banks' doors lead to these, or bank 22
-const ROOTS = ['IDOL_OUT', 'KEEP_LIST', 'GOES_OUT', 'BLOCK_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
+const ROOTS = ['OL_CONTACT_PIXELS', 'IG_SPEEDS_ORDINARY', 'OL_SCALE_CONTACT', 'OL_CONTACT_NEAR', 'OL_ITEM_SPEEDS', 'IDOL_OUT', 'KEEP_LIST', 'GOES_OUT', 'BLOCK_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
 if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
-ROOTS.push('FX_CREATURE_HIT', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
+ROOTS.push('FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
@@ -585,7 +636,7 @@ s = swap(s, '  const from = here;\n  let xtAt;', `  // Keep the repeated drawing
 s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT', 'TALK_WARES']);
 const coldIn7 = new Set(['GHOST_GEMS_INIT', 'GHOST_GEMS', 'GHOST_CELL', 'GHOST_RECORD', 'GHOST_CENTRE', 'GHOST_GEM_HEIGHT', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG_CREDIT']);   // keep these out of banks 25 and 18
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
-const coldStep = new Set(${JSON.stringify(COLD_STEP_DOORS.map(([, n]) => n))});
+const coldStep = new Map(${JSON.stringify(COLD_STEP_DOORS.map(([at, n]) => [n, (at - 1) & 255]))});
 const partOf = w => coldStep.has(w.name) ? 16 : coldDraw.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const sameMapping = (from, to) => from === to || from === 15 && to === 10;
 const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'H_POINT_REG', 'H_MUL_CORE', 'CELLFLAGS', 'BLOCK_CELL', 'CAVE_LOOK', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
@@ -608,13 +659,13 @@ s = swap(s, `  const far = bank.includes(w.source);
   if (back || farShort.has(w)) {
     const bankNumber = ${JSON.stringify(LINK_BANKS)}[place - 3] | 128;
     goTo(0); w.far = org(); cell(5);
-    if (place === 14) { b(0xA9, bankNumber, 0xA0, coldGame.get(w.name), 0x4C); cell(xtOf(dict.get('IG_FAR')) + 2); }
+    if (place === 14 || place === 16) { const door = (place === 14 ? coldGame : coldStep).get(w.name); if (door === undefined) throw Error('no door in bank 123 or 124 for ' + w.name); b(0xA9, bankNumber, 0xA0, door, 0x4C); cell(xtOf(dict.get('IG_FAR')) + 2); }
     else if (back) { if (KEEP.has(w.name)) b(0x8D, 0xDB, 0x7F); b(0xAD, 0xCE, 6, 0x48, 0xA9, bankNumber, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51); if (KEEP.has(w.name)) b(0xAD, 0xDB, 0x7F); b(0x20); cell(0); if (KEEP.has(w.name)) { b(0x8D, 0xDB, 0x7F, 0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0xAD, 0xDB, 0x7F, 0x60); } else b(0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0x60); }
     else { b(0x20); cell(xtOf(dict.get('HOME_21')) + 2); b(0x4C); cell(0); }
   }
   // Leave room after the VM for the live prompt's bridge.
   goTo(['ALLOC_OBJ', 'REST-REMOVE'].includes(w.name) ? 0 : high.includes(w.source) ? 1 : top.includes(w.source) || ['COLD', 'SETUP', 'INIT_SCREEN', 'PREPARE_STAGE_DIRTY', 'WAIT-READY', 'NMI-HOOK!', 'LESS', '<', 'SHAKE', 'SHAKE!', 'SHAKE_TICK', 'SHAKE_Y'].includes(w.name) ? 2 : place);`);
-s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far && place !== 14) img.writeUInt16LE(w.xt + 2, w.far - ORG + (back ? KEEP.has(w.name) ? 21 : 15 : 6));');
+s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far && place !== 14 && place !== 16) img.writeUInt16LE(w.xt + 2, w.far - ORG + (back ? KEEP.has(w.name) ? 21 : 15 : 6));');
 s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < ${LINK_BANKS.length}; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : i === 11 ? 0x1000 : 0), part[3 + i].at));`);
 s = swap(s, 'w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', `partOf(w) === 15 ? 0xA000 - ${COLD} * 0x2000 : w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - ${JSON.stringify(LINK_BANKS)}[partOf(w) - 3] * 0x2000`);
 s = swap(s, "const seen = new Set();", "fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\\n'));\nfs.writeFileSync(stem + '.ways', code.filter(w => w.far).map(w => `${hex(w.far + 2)} ${w.name}`).join('\\n'));\nconst seen = new Set();");   // for a profile: which bank

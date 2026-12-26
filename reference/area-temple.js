@@ -84,7 +84,7 @@ function hawkman(o,w){
         if(c.bottom&&!m.point(o.x,o.y-16))o.vy=-1536;
     }else if(o.status===S.STUNNED){
         o.pic=!o.vx&&o.hp>0?3:o.bounced?o.vy<0?4:5:o.vx?6:7;
-        if(c.bottom&&!o.bounced){o.bounced=true;w.blood(o,1);}
+        if(c.bottom&&!o.bounced){o.bounced=true;w.blood(o,1,true);}
         if(o.held||c.bottom){
             if(o.counter>0)o.counter--;
             else if(o.hp>0){o.status=Y.IDLE;released(o,w);}
@@ -131,7 +131,7 @@ function tombLord(o,w){
     if(o.hp<1){
         if(w.level===13)w.spawn('sceptre',o.x+16,o.y+16,{category:'item'});
         if(o.status===R.ATTACK)spit(o,w);            // his event goes on
-        w.blood(o,4);kill(o,w);return;
+        kill(o,w);return;                           // `bloodless`: scrCreateBlood(4) makes none
     }
     if(c.bottom&&o.status!==S.STUNNED)o.vy=0;
     if(o.rest>0)o.rest--;

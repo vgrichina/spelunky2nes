@@ -341,6 +341,8 @@ free: jsr AFARTURN
   ora #$80
   bne hasmid
 gone: jsr ALETGO
+  lda #32              \ a picture that GONE of game-gone.fth does not count: no blood
+  sta OANIM,x
   jsr AENDS
   lda #0
   rts

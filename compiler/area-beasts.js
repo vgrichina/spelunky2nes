@@ -49,7 +49,7 @@ const KINDS = {
     { type: 'psychicWaveP', killed: null, first: 8, turns: false, sprites: ['sPsychicWaveP'] },
   ],
 };
-const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly', 'psychicWaveP'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
+const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly', 'psychicWaveP'], BODIES = ['yeti', 'alienBoss', 'hawkman'], BLEEDS = { frog: 2, monkey: 2, manTrap: 1, zombie: 1, piranha: 2, jaws: 7, yeti: 2, alien: 2, yetiKing: 6, hawkman: 2 };   // GB_SPILL: 1, 3, 4 drops, + 4 a wide one         // nothing that a trap sees; who counts when it dies, not when its body goes
 // What they leave, and what only some areas have. It stands first in the same page: PUT_ITEM of game-draw.fth takes 0 and 1 for the sceptre, 0 for ankh and crown, and one number
 // for the fire frog's bomb in every area. So the jungle's one picture of a jumping fire frog fills the second place there
 const SPEARS = ['sSpearsLeft', 'sSpearsRight'];                                                  // PUT_SPEARS of game-draw.fth: an empty picture, five to the left, five to the right
@@ -75,7 +75,7 @@ const read = (area, f) => fs.readFileSync(path.join('build/art', area, /^(schr|f
 // the page of an area: as withGuests of compiler/game-bank.js gives it, nothing where an area has none yet
 function pictureNames(area) {
   const kinds = kindsFor(area) ?? [];
-  const extra = area === 'jungle' ? ['sManTrapEatTunnelL', ...BODY_RIGHT, ...Object.values(JUNGLE_FX).map(([name]) => name)] : [];
+  const extra = area === 'jungle' ? ['sManTrapEatTunnelL', ...BODY_RIGHT, ...Object.values(JUNGLE_FX).map(([name]) => name)] : area === 'temple' ? ['sBone'] : [];   // the tomb lord's
   const regular = kinds.flatMap(b => [...b.sprites, ...b.more ?? []]).filter(n => !extra.includes(n));
   return [...new Set([...LEFT[area] ?? [], ...regular, ...extra])];
 }
@@ -127,8 +127,9 @@ function words(game, out) {
     const all = lists(area), { at } = page(area), k = '_' + (i + 1); let n = 0; const starts = all.map(l => (n += l.frames.length) - l.frames.length);
     return { all, text: `${hex(area === 'ice' ? FIRST + all.findIndex(l => l.sprite === 'sAlienBossDie') : 0)} CONSTANT GB_DIES${k}\n` + table('GB_START' + k, starts) + table('GB_LENGTH' + k, all.map(l => l.frames.length)) + table('GB_NEXT' + k, all.map(l => l.next)) +
       table('GB_FRAMES' + k, all.flatMap(l => l.frames.map(f => at[l.page + ':' + f[0]]))) + table('GB_STEPS' + k, all.flatMap(l => l.frames.map(f => f[1] / 2))) +
-      table('GB_KIND' + k, all.map(l => BODIES.includes(l.type) ? 255 : killed(BEASTS.find(b => b.type === l.type).killed))) + table('GB_TURNS' + k, all.map(l => +l.mirror)) };
+      table('GB_KIND' + k, all.map(l => (BODIES.includes(l.type) ? 31 : killed(BEASTS.find(b => b.type === l.type).killed) & 31) | 32 * (BLEEDS[l.type] ?? 0))) + table('GB_TURNS' + k, all.map(l => +l.mirror)) };
   }), listOf = b => each.map(e => e.all.findIndex(l => l.type === b.type)).find(i => i >= 0);
+  for (const [area, n] of [['ice', 'sYetiDieLL'], ['temple', 'sHawkDieLL']]) if (FIRST + lists(area).findIndex(l => l.sprite === n) !== 81) fail(n + ' is no longer list 81, FX_FLIES of game-particles.fth');
   const olmecList = b => each[3].all.findIndex(l => l.type === b.type);
   const olmecStarts = table('GB_LIST_4', byType(b => olmecList(b) < 0 ? 0 : FIRST + olmecList(b) - b.first)) +
     table('GB_MARK_4', byType(b => olmecList(b) < 0 ? 0 : 128 | FIRST + olmecList(b) + (b.begins ?? 0)));
@@ -171,9 +172,10 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   patchEffects('AFX_BRIDGE', [45], [0xA8, 0x8A, 0x48, 0x98, 0xAA, 0xA9, 0xFB, 0xA0, 0xBD,
     0x20, ...lo(far), 0x68, 0xAA, 0x60]);
   // Actor effects leave X as the slot. The cold bank computes the point.
-  patchEffects('AFX_AT', [40, 41, 43, 44], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
+  patchEffects('AFX_AT', [40, 41, 43, 44, 51], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
     0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)]);
-  const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail('bank 67 is too full'); code.copy(all);
+  patchEffects('AFX_DROPS', [45], [0x85, sym.get('GTMP'), 0xA9, 0xFB, 0xA0, 0xAE, 0x4C, ...lo(far)]);
+  const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail(`bank 67 is too full: ${code.length} of ${room}`); code.copy(all);
   DOORS.forEach((n, i) => { const a = sym.get(n) ?? fail('no ' + n); all.set([0x4C, a & 255, a >> 8], 0x1FFD - 3 * i); });
   put(BANK, all); forks(bytes, sym.get('OTYPE'), sym.get('AREA_NUMBER'), sym.get('MOBS_BANK'), sym.get('IG_FAR')); fs.writeFileSync(rom, bytes);
   console.log(`bank ${BANK}, creatures of levels 5-15 in the game: ${code.length} of ${room} bytes`);

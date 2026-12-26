@@ -1,5 +1,7 @@
 \ Low-priority effects share the four rubble slots at the end of OAM.
 HEX
+51 CONSTANT FX_FLIES     \ 81, list of sYetiDieLL and sHawkDieLL, the next is ..DieLR: compiler/area-beasts.js checks it
+70DF CONSTANT MSPIKES   \ of mobs.fth: not 0, he wears spike shoes; bit 7: MSTOMP has just put the slot of a creature there
 CODE FX_STORE \ A = kind, Y = reserved slot, FX_ORIGIN = x,y
   sta EFF_T,y
   lda #0
@@ -18,8 +20,11 @@ CODE FX_STORE \ A = kind, Y = reserved slot, FX_ORIGIN = x,y
   rts
 END-CODE
 
-CODE FX_EMIT \ A = kind, FX_ORIGIN = x,y. X stays. Drop the effect if the four slots are occupied.
+CODE FX_EMIT \ A = kind, FX_ORIGIN = x,y. X stays. Drop the effect if the four slots are occupied. Blood is never lost: bits 5-7 = drops less 1
   pha
+  and #$1E
+  cmp #16
+  beq drops
   ldy #7
 find: lda EFF_T,y
   beq free
@@ -27,23 +32,63 @@ find: lda EFF_T,y
   cpy #3
   bne find
   pla
-  cmp #16
-  beq replace
-  cmp #17
-  bne full
-replace: pha          \ a collectible drop can take a slot from the new cosmetic effects
-  ldy #7
-cosmetic:
-  lda EFF_T,y
-  cmp #22
-  bcs free
-  dey
-  cpy #3
-  bne cosmetic
-  pla
-full: rts
+  rts
 free: pla
   jsr FX_STORE
+  jmp seen
+drops: ldy #7          \ a free slot, else that of a cosmetic effect, else that of anything but blood
+f: lda EFF_T,y
+  beq red
+  dey
+  cpy #3
+  bne f
+  ldy #7
+c: lda EFF_T,y
+  cmp #22
+  bcs red
+  dey
+  cpy #3
+  bne c
+  ldy #7
+o: lda EFF_T,y
+  cmp #16
+  bcc red
+  cmp #18
+  bcs red
+  dey
+  cpy #3
+  bne o
+  ldy #7               \ four of blood: the youngest carries these too, up to 16
+  lda EFF_A+7
+  cmp EFF_A+6
+  bcc y1
+  dey
+  lda EFF_A+6
+y1: cmp EFF_A+5
+  bcc y2
+  ldy #5
+  lda EFF_A+5
+y2: cmp EFF_A+4
+  bcc y3
+  ldy #4
+y3: pla
+  and #$E0
+  lsr a
+  adc #$10
+  adc EFF_XH,y
+  bcs seen
+  sta EFF_XH,y
+  jmp seen
+red: pla
+  pha
+  and #$1F
+  jsr FX_STORE
+  pla
+  and #$E0
+  lsr a
+  ora EFF_XH,y         \ bits 4-7 there: drops less 1
+  sta EFF_XH,y
+seen:
   lda EFF_ANY
   bne active
   lda #$80
@@ -68,9 +113,15 @@ CODE FX_NEW \ A = cosmetic kind. A late frame can leave plenty of wait before th
   bcc common
   cpy #28
   bcs emit
-  lda AREA_NUMBER       \ bubble, drip and bone frames live on the Jungle page
+  lda AREA_NUMBER       \ bubble, drip and bone frames live on the Jungle page, bones on the Temple's too
   cmp #1
+  beq jungle
+  cmp #3
   bne done
+  cpy #26
+  bcs emit
+  rts
+jungle:
   cpy #24
   beq bubbles
   bne emit
@@ -116,43 +167,57 @@ add: clc
   rts
 END-CODE
 
-CODE FX_AREA_KIND \ burst events: 31 frog or monkey, 32 Mega Mouth, 33 fire frog bomb
+CODE FX_BLOOD \ break up the directions without using the game's random stream
+  lda LTIME
+  and #1
+  ora #16
+  jmp FX_EMIT
+END-CODE
+
+CODE FX_DROPS \ A = 1-8 drops at FX_ORIGIN: those of one side fly alike and are one picture. X stays
+  cmp #1
+  bne more
+  jmp FX_BLOOD
+more: pha
+  lsr a
+  jsr side
+  ora #17
+  jsr FX_EMIT
+  pla
+  clc
+  adc #1
+  lsr a
+  jsr side
+  ora #16
+  jmp FX_EMIT
+side: sec
+  sbc #1
+  .rep 5
+  asl a
+  .end
+  rts
+END-CODE
+
+CODE FX_AREA_KIND \ 26 two bones, 32 those of the mega mouth, 33 a fire frog's bomb goes off. The blood of the dead: FX_SPILL
   cmp #26
   beq bones
-  cmp #31
-  bcc one
-  ldy AREA_NUMBER
-  cpy #1
-  bne done
   cmp #32
   beq jaws
   cmp #33
   beq bomb
-  lda #$F8              \ FX_STORE adds eight pixels to the actor point
+one: jmp FX_NEW
+jaws: lda #8           \ scatter from the body, around x+24, y+16
   jsr FX_SHIFT_X
-  jmp drops
-jaws: lda #8          \ scatter from the body, around x+24, y+16
-  jsr FX_SHIFT_X
-  jsr blood
 bones: lda #26
   jsr FX_NEW
   lda #27
-one: jmp FX_NEW
-bomb: lda #$F0        \ the bomb's origin is already its centre
+  bne one
+bomb: lda #$F8         \ FX_AREA_ACTOR has gone to the middle of a creature
   jsr FX_SHIFT_X
-  jsr drops
+  lda #3               \ oFireFrogBomb.gml 15
+  jsr FX_DROPS
   lda #21              \ one warm spark, lowest priority for the four slots
   bne one
-drops: jsr blood
-  lda #4
-  jsr FX_SHIFT_X
-  lda #16
-  bne one
-blood: lda #16
-  jsr FX_NEW
-  lda #17
-  bne one
-done: rts
 END-CODE
 
 CODE FX_ACTOR_POINT \ X = actor slot, A and Y = x and y offsets
@@ -176,8 +241,12 @@ CODE FX_AREA_ACTOR \ X = actor slot, FX_ORIGIN holds kind and vertical offset on
   lda FX_ORIGIN
   pha
   ldy FX_ORIGIN+1
+  lda AREA_NUMBER      \ the tomb lord is twice as wide
+  cmp #3
   lda #8
-  jsr FX_ACTOR_POINT
+  bcc small
+  asl a
+small: jsr FX_ACTOR_POINT
   pla
   jmp FX_AREA_KIND
 END-CODE
@@ -199,11 +268,184 @@ CODE FX_JET \ called only after a frame of thrust spent fuel
 quiet: rts
 END-CODE
 
-CODE FX_BLOOD \ break up the directions without using the game's random stream
-  lda LTIME
-  and #1
-  ora #16
-  jmp FX_EMIT
+CODE FX_MIDDLE \ X = slot, A = how far its middle is right of and below its place: FX_ORIGIN. A, X stay
+  pha
+  clc
+  adc OXL,x
+  sta FX_ORIGIN
+  lda OXH,x
+  adc #0
+  sta FX_ORIGIN+1
+  pla
+  pha
+  clc
+  adc OYL,x
+  sta FX_ORIGIN+2
+  lda OYH,x
+  adc #0
+  sta FX_ORIGIN+3
+  pla
+  rts
+END-CODE
+
+CODE FX_SPILL \ GTMP = the list of pictures that the creature had which has just left slot X, or $80 + drops, + $40 from the middle of a wide one. X stays
+  lda MODE             \ on the way out nobody dies
+  lsr a
+  bcs no
+  lda GTMP
+  bmi told
+  tay
+  lda OFL,x            \ GONE of game-gone.fth: a thing's price
+  and #16
+  bne no
+  lda #3               \ objects/oSnake.gml, oBat, oSpider, oCaveman 58, oShopkeeper 84, oDamsel 111: 3; oGiantSpider 93: 4
+  cpy #18
+  bcc small
+  cpy #25
+  bcc bones
+  cpy #32              \ taken away: no death
+  beq no
+  cpy #56              \ she leaves by the door
+  beq no
+  cpy #45              \ her place is her middle
+  bcc small
+  cpy #60
+  bcc lady
+  cpy #62
+  bcc small
+  beq bullet
+  cpy #64
+  bcc no
+  cpy #70
+  bcs no
+  lda #4
+  ldy #16
+  bne put
+bones: lda MSPIKES     \ a skeleton has none under his spikes either
+  bpl no
+  lda #1
+  sta MSPIKES
+no: rts
+bullet: lda OSTATUS,x  \ whom it hit, and what that one had left: MBULLET of mobs-shop.fth
+  beq no
+  cmp #T_BONES
+  beq no
+  cmp #T_SKELETON
+  beq no
+  lda OHP,x
+  bpl one
+  cmp #$F4
+  bcc no
+one: lda #1
+lady: ldy #0
+  beq put
+small: ldy #8
+put: pha
+  tya
+drip: jsr FX_MIDDLE
+  pla
+  jmp FX_DROPS
+told: and #$0F
+  pha
+  bit GTMP
+  bvs wide
+  lda #8
+  bne drip
+wide: lda #16
+  bne drip
+END-CODE
+
+CODE FX_LANDS \ GTMP = the new list of slot X, CPIC the old one: blood where a stunned man first comes down, oCaveman.gml 190, oShopkeeper 517, oYeti 199, oHawkman 201. Both stay
+  lda GTMP
+  pha
+  tay
+  lda CPIC,x
+  cpy #12
+  bcc no
+  cpy #16
+  bcc man
+  cpy #25              \ killed at one blow he comes down as a body
+  bcc no
+  cpy #29
+  bcc man
+  cpy #37
+  bcc no
+  cpy #41
+  bcc keeper
+  cpy #43
+  beq keeper
+  cpy #75
+  bcc no
+  cmp #FX_FLIES
+  beq flew
+  cmp #FX_FLIES+1
+  bne no
+flew: cpy #FX_FLIES
+  beq no
+  cpy #FX_FLIES+1
+  beq no
+  cpy #FX_FLIES+3      \ held
+  bcs no
+  lda OTYPE,x
+  cmp #IT_YETI
+  beq one
+  cmp #IT_HAWKMAN
+  beq one
+no: pla
+  sta GTMP
+  rts
+keeper: cmp #41
+  beq three
+  cmp #42
+  bne no
+three: lda #$83
+  bne drip
+man: cmp #9
+  bcc no
+  cmp #12
+  bcc one
+  cmp #16
+  beq one
+  cmp #17
+  bne no
+one: lda #$81
+drip: sta GTMP
+  jsr FX_SPILL
+  jmp no
+END-CODE
+
+CODE FX_STOMPED \ he has landed with spike shoes on the creature in slot MSPIKES - $80, see MSTOMP: a drop under his feet. X stays
+  txa
+  pha
+  lda MSPIKES
+  and #$3F
+  tax
+  lda #1
+  sta MSPIKES
+  lda OTYPE,x
+  cmp #T_SKELETON
+  beq none
+  cmp #IT_VAMPIRE
+  beq none
+  cmp #IT_MONKEY
+  beq none
+  cmp #IT_TOMBLORD
+  beq none
+  lda H_X
+  sta FX_ORIGIN
+  lda H_X+1
+  sta FX_ORIGIN+1
+  lda H_Y
+  clc
+  adc #8
+  sta FX_ORIGIN+2
+  lda H_Y+1
+  adc #0
+  sta FX_ORIGIN+3
+  jsr FX_BLOOD
+none: pla
+  tax
+  rts
 END-CODE
 
 CODE FX_DRINK
@@ -256,6 +498,10 @@ icon: eor HUD_RELICS
 END-CODE
 
 CODE FX_KAPALA \ oBlood.gml (alarm 2), oPlayer1.gml (collision with blood)
+  bit MSPIKES
+  bpl calm
+  jsr FX_STOMPED
+calm:
   lda H_GEAR_HI
   and #HG_KAPALA
   beq done
@@ -300,7 +546,8 @@ right: tya
   sta FX_ORIGIN
   lda EFF_XH,x
   adc #0
-dx: tay
+dx: and #$0F           \ above it the drops less 1
+  tay
   lda FX_ORIGIN
   sec
   sbc H_X
@@ -331,8 +578,20 @@ dx: tay
   lda FX_ORIGIN
   cmp #16
   bcs next
+  lda EFF_XH,x
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  pha
   jsr sparkle
-  jsr FX_DRINK
+drink: jsr FX_DRINK
+  pla
+  sec
+  sbc #1
+  bcc next
+  pha
+  bcs drink
 next: dex
   cpx #4
   bcs scan
@@ -574,7 +833,8 @@ CODE FX_CENTRE \ A = cell coordinate, returns A/Y = low/high of its centre
   rts
 END-CODE
 
-CODE FX_CELL \ A = cosmetic kind, the breaking cell is IG_COL, IG_ROW.
+CODE FX_CELL \ FX_ORIGIN = cosmetic kind, the breaking cell is IG_COL, IG_ROW. Called by RUBBLE in bank 124
+  lda FX_ORIGIN
   pha
   lda IG_COL
   jsr FX_CENTRE
@@ -679,11 +939,14 @@ CODE FX_CREATURE_HIT \ standard item, whip, projectile and blast entry. X and th
   beq ordinary
   cmp #IT_VAMPIRE
   beq blow
-  cmp #IT_UFO
+  cmp #IT_MANTRAP      \ oManTrap.gml 4_576: only a leaf
   beq blow
-  lda OHP,x
-  beq ordinary
-  bmi ordinary
+  cmp #IT_TOMBLORD     \ `bloodless` too
+  beq blow
+  lda $7213            \ nor does a blast shed blood, only the death after it: oExplosion.gml 4_358
+  cmp #6
+  beq blow
+  lda OHP,x            \ a dead body bleeds as well when it loses more
   sta FX_HIT_HP
   jsr sounds
   jsr CREATURE_HIT_BODY
@@ -691,17 +954,22 @@ CODE FX_CREATURE_HIT \ standard item, whip, projectile and blast entry. X and th
   lda OTYPE,x
   beq origin
   lda OHP,x
-  bmi origin
   cmp FX_HIT_HP
-  bcs done
-origin: lda OXL,x
-  sta FX_ORIGIN
-  lda OXH,x
-  sta FX_ORIGIN+1
-  lda OYL,x
-  sta FX_ORIGIN+2
-  lda OYH,x
-  sta FX_ORIGIN+3
+  beq done
+  tay
+  bpl origin
+  cpy #$F4              \ a dead body has only so much, `bloodLeft`
+  bcc done
+origin: lda OTYPE,x
+  ldy #8
+  cmp #T_DAMSEL
+  bne n1
+  ldy #0
+n1: cmp #T_GIANT
+  bne n2
+  ldy #16
+n2: tya
+  jsr FX_MIDDLE
   jsr FX_BLOOD
 done: plp
   rts

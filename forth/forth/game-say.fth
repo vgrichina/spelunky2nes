@@ -192,7 +192,7 @@ out: lda #0
   sta TALKGEAR+1
   rts
 END-CODE
-CODE TALK_DUE \ bank 123. Carry set: Y = text. Alarms 0, 1 and 4 of oPlayer1.gml.
+CODE TALK_DUE \ Carry set: Y = text. Alarms 0, 1 and 4 of oPlayer1.gml.
   lda LTIME+1
   bne late
   ldy LTIME

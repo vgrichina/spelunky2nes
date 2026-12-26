@@ -59,6 +59,16 @@ B998 CONSTANT OLN
 B999 CONSTANT OLSTANDS   \ LOW of the last step
 B99A CONSTANT OLCUT      \ not 0: cells of the map have changed in this call
 B99B CONSTANT OLMIRROR   \ the game keeps its collision and item map in bank 0 too
+B99C CONSTANT OLFX_BIRTH \ 8 steps of first trail emission, one per yellow ball
+B9A4 CONSTANT OLFX_FLASH \ flash steps left, then the remembered center
+B9A5 CONSTANT OLFX_FLASH_X
+B9A7 CONSTANT OLFX_FLASH_Y
+B9A9 CONSTANT OLFX_COUNT \ trails alive
+BAC0 CONSTANT OLFX_TTL   \ five arrays of 12 here to BAFB
+BACC CONSTANT OLFX_XL
+BAD8 CONSTANT OLFX_XH
+BAE4 CONSTANT OLFX_YL
+BAF0 CONSTANT OLFX_YH
 B9C0 CONSTANT OLNEARS  \ 64: 4 * number of the push blocks near by
 BA00 CONSTANT OLLC     \ 64 each: column, row, look
 BA40 CONSTANT OLLR
@@ -578,27 +588,24 @@ CODE OLBODYY \ the next row
   tay
   rts
 END-CODE
-CODE OLBODY \ his 16 blocks, if he is not where they are
-  lda H_BLOCKCOUNT
-  asl a
-  asl a
-  sec
-  sbc #64
-  tay
-  lda OLX
-  cmp H_BLOCKS,y
-  bne moved
+CODE OL_BODY_ROWS \ Preserve the initialized columns during a vertical move.
   lda OLY
-  cmp H_BLOCKS+2,y
-  bne moved
-  lda OLX+1
-  cmp H_BLOCKS+1,y
-  bne moved
+  .rep 4
+  sta H_BLOCKS+2+I*4,y
+  .end
   lda OLY+1
-  cmp H_BLOCKS+3,y
-  bne moved
-  rts
-moved: jsr OL_BODY_NEAR_HERO
+  .rep 4
+  sta H_BLOCKS+3+I*4,y
+  .end
+  jsr OLBODYY
+  jsr OLBODYY
+  jsr OLBODYY
+  lda #1
+  sta OLMOVED
+  jmp OL_BODY_DIRTY
+END-CODE
+CODE OL_BODY_WRITE \ Y = first block. Build both axes at entry or after a horizontal move.
+  jsr OL_BODY_NEAR_HERO
   lda OLX
   .rep 4
   sta H_BLOCKS+I*16,y
@@ -614,20 +621,31 @@ moved: jsr OL_BODY_NEAR_HERO
   sec
   sbc #12
   tay
+  jmp OL_BODY_ROWS
+END-CODE
+CODE OLBODY \ his 16 initialized blocks, if he is not where they are
+  lda H_BLOCKCOUNT
+  asl a
+  asl a
+  sec
+  sbc #64
+  tay
+  lda OLX
+  cmp H_BLOCKS,y
+  bne columns
+  lda OLX+1
+  cmp H_BLOCKS+1,y
+  bne columns
   lda OLY
-  .rep 4
-  sta H_BLOCKS+2+I*4,y
-  .end
+  cmp H_BLOCKS+2,y
+  bne rows
   lda OLY+1
-  .rep 4
-  sta H_BLOCKS+3+I*4,y
-  .end
-  jsr OLBODYY
-  jsr OLBODYY
-  jsr OLBODYY
-  lda #1
-  sta OLMOVED
-  jmp OL_BODY_DIRTY
+  cmp H_BLOCKS+3,y
+  beq done
+rows: jsr OL_BODY_NEAR_HERO
+  jmp OL_BODY_ROWS
+columns: jmp OL_BODY_WRITE
+done: rts
 END-CODE
 
 \ --- small helps
@@ -881,7 +899,11 @@ moves: lda H_HALF
   jsr OLSPAN
   bcc far
   sta RT
-  lda #48
+  lda AXX               \ A vertical move cannot touch the hero without a shared column.
+  bne pushed
+  jsr across
+  bcs far
+pushed: lda #48
   ldy #176
   jsr OLNEARME
   jsr xmoves
@@ -1821,6 +1843,10 @@ right: cpy #8
   lda OLY+1
   adc #0
   sta OLBYH,y
+  lda OLTURN
+  clc
+  adc #1
+  sta OLFX_BIRTH,y
   inc OLBALLS
   rts
 full: inc OLLOST
@@ -2171,7 +2197,23 @@ rest: sty OLSTATE
   lda #5
   sta OLNEXT
 done: rts
-creates: jsr OLTHROW
+creates: lda #15
+  sta OLFX_FLASH
+  clc
+  lda OLX
+  adc #32
+  sta OLFX_FLASH_X
+  lda OLX+1
+  adc #0
+  sta OLFX_FLASH_X+1
+  clc
+  lda OLY
+  adc #16
+  sta OLFX_FLASH_Y
+  lda OLY+1
+  adc #0
+  sta OLFX_FLASH_Y+1
+  jsr OLTHROW
   jsr OLTHROW
   jsr OLTHROW
   lda #0
@@ -2231,7 +2273,22 @@ CODE OLCLOCK
   lda H_STUN
   sta OLLIES
   inc OLTURN
-  lda OLFLAGS
+  lda OLFX_FLASH
+  beq trails
+  dec OLFX_FLASH
+trails: lda OLFX_COUNT
+  beq actor
+  ldy #11
+ages: lda OLFX_TTL,y
+  beq older
+  sec
+  sbc #1
+  sta OLFX_TTL,y
+  bne older
+  dec OLFX_COUNT
+older: dey
+  bpl ages
+actor: lda OLFLAGS
   and #4
   bne is
   rts
@@ -2494,7 +2551,43 @@ CODE OLKEEPS \ ball OLI becomes ball OLJ
   lda OLBXL+I*8,x
   sta OLBXL+I*8,y
   .end
+  lda OLFX_BIRTH,x
+  sta OLFX_BIRTH,y
 same: inc OLJ
+  rts
+END-CODE
+CODE OLTRAIL \ a yellow ball leaves its old center every fourth step
+  lda OLFX_COUNT
+  cmp #12
+  bcs done
+  ldy #11
+room: lda OLFX_TTL,y
+  beq born
+  dey
+  bpl room
+done: rts
+born: lda #12
+  sta OLFX_TTL,y
+  inc OLFX_COUNT
+  tya
+  pha
+  jsr OLSEE
+  pla
+  tay
+  clc
+  lda BX
+  adc #8
+  sta OLFX_XL,y
+  lda BX+1
+  adc #0
+  sta OLFX_XH,y
+  clc
+  lda BY
+  adc #8
+  sta OLFX_YL,y
+  lda BY+1
+  adc #0
+  sta OLFX_YH,y
   rts
 END-CODE
 CODE OLBALLSTEP
@@ -2510,7 +2603,13 @@ loop: lda #0
   sta DY
   sta SELF
   ldx OLI
-  jsr OLGLIDE
+  lda OLTURN
+  sec
+  sbc OLFX_BIRTH,x
+  and #3
+  bne glide
+  jsr OLTRAIL
+glide: jsr OLGLIDE
   jsr OLSEE
   .rep 4
   lda BX+I
@@ -2933,6 +3032,10 @@ CODE OLINIT \ 7210 .. 7213 = x, y: a new level 16
 zero: sta $B900,y
   iny
   bne zero
+  ldy #11
+trails: sta OLFX_TTL,y
+  dey
+  bpl trails
   pla
   sta OLSP
   .rep 4
@@ -2946,11 +3049,15 @@ zero: sta $B900,y
   sta OLPULL
   lda #5
   sta OLFLAGS
-  clc
   lda H_BLOCKCOUNT
+  asl a
+  asl a
+  tay
+  lda H_BLOCKCOUNT
+  clc
   adc #16
   sta H_BLOCKCOUNT
-  jsr OLBODY
+  jsr OL_BODY_WRITE
   jmp OLMAPNEW
 END-CODE
 

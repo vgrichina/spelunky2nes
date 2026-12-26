@@ -184,6 +184,8 @@ function jobs(quick, cwd, mesen) {
   add('gen-stats',[js('reference/gen-stats.js',quick?100:10000,quick?1:2,quick?35:300)],{deps:['art'],slots:quick?1:2,metric:text=>{const n=number(text,/(\d+) runs of 4 levels/);return metric(n===undefined?undefined:4*n,'levels');},timeout:quick?45:330});
   add('gen-nes',[js('player/test/gen.js',quick?10:1000,quick?1:2)],{deps:['gen-build'],locks:['gen-build'],slots:quick?1:2,metric:m(/NES equals the reference:\s*(\d+)\//,'levels compared'),timeout:quick?45:420});
   add('gen-areas-build',[sh('forth/gen-areas.sh')],{deps:['art','sound-build',...areaArt],locks:['gen-areas-build'],timeout:120});
+  add('olmec-thing-limit',[js('player/test/olmec-thing-limit.js')],
+    {deps:['gen-areas-build'],after:['game-build','title-build'],timeout:15});
   for (const area of areas) add(`gen-areas-${area}`, [js('player/test/gen-areas.js',area,quick?4:60,1)],
     {deps:['gen-areas-build'],after:['game-build','title-build'],requires:['build/gen-areas/gen-areas.nes','build/gen-areas/gen-areas.sym'],metric:m(/NES equals the reference:\s*(\d+)\//,'levels compared'),timeout:quick?35:180});
   add('gen-areas-sound',[js('player/test/gen-areas-sound.js',quick?2:12,...(quick?[5,9,13,16]:Array.from({length:12},(_,i)=>i+5)))],

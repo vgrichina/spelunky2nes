@@ -52,6 +52,7 @@ Logic view: 320x240 by the original's camera rule; the display is cut out of it 
     7220  things, 160 of 4 bytes      74A0  live objects, 64 of 24 bytes
     7AA0  level head, 34 bytes (generator)   7AD0  hero, 574 bytes, to 7D0D
     7D0E  free, for the game          7E00  battery: scores, shortcuts, options
+In level 16 the thing list ends by $737B (86 records and a zero record). Lower LOOK starts at $737C. The generator drops buried loot before room prizes and keeps survivors in creation order.
 While a level is made the generator also uses zero page $90-$CC, $6600-$66B5 and $74CC-$7A5F, so live objects are set up afterwards. Its code and data are PRG banks 9 and 10. It uses the multiplier at $5205/$5206: no NMI or IRQ code may touch that.
 
 The 64 live objects lie as 24 arrays of 64 bytes, one per field, so that code reads `FIELD,x` with x = slot (decided 2026-12-22 for speed). Fields: type, flags, x (2), y (2), vx (2), vy (2), status, timer (2), hp, facing, frame, anim time, holder, 6 free.
@@ -104,3 +105,5 @@ RAM that looks free and is not: $7E46-$7E4F (the area's frame banks, Kapala, the
 The light of dark levels (2026-12-23, compiler/light-bank.js, forth/forth/game-light.fth): CPU RAM $05FA-$05FF (LIGHT_HIDES, LIGHT_GIVEN, L_RUNS, L_TOTAL, L_ENABLED, L_TILE_ROWS); PRG-RAM bank 2 $C500-$DC3F and $DD00-$DDBF (what is behind floors), made anew at the start of every dark level and when a level gets dark in play, so others may use it in levels that are never dark. ROM: bank 11 (code at $A000, doors $BFE8-$BFF6), bank 22 from $D000 (tables, copied into the RAM). With light on, changed cells go with the first half of a step when the light has much to send. The game's RAM of the mines ends at $7E46. Types: $F5 flare, $F6 Udjat eye, $F7 ball.
 
 Jungle cosmetics use the existing four low-priority slots (EFF_T/EFF_A and coordinates) and the existing FX_ORIGIN at $05F4–$05F7 during calls. A live monkey uses OFL bit 6 for water contact. A fire frog bomb uses OANIM bit 7. Slot allocation clears both latches.
+
+Blood of the creatures: a kind given to FX_EMIT carries in bits 5-7 the drops less 1. EFF_XH bits 4-7 hold the drops less 1 of a blood picture, 16 at most; only bits 0-3 are the place. When the four slots are full, blood takes that of a cosmetic effect (kind 22 or more), then any other, and else adds to the youngest blood: the kapala's count does not depend on what is drawn. MSPIKES ($70DF) is 0 without spike shoes and not 0 with them; when he stomps with them on, MSTOMP puts slot + $80 of the creature there, and FX_STOMPED takes that away in the same step. A bullet that has hit one of the mines' creatures keeps his type in OSTATUS and his lives in OHP until GONE. OANIM 32 is still "taken away": no kill, no blood.

@@ -41,6 +41,11 @@ function check(root,out,name){
   }
   if(name==='ice'){
     assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
+    assert.deepEqual([...pal.subarray(12,16)],[0x0f,0x14,0x16,0x37]);
+    for(let i=0;i<3;i++){
+      const beam=bg.looks[bg.names['sBarrier_0_'+i]];
+      assert.equal(beam.pal,3);assert(beam.p.includes(1));assert(!beam.p.includes(2));
+    }
     const fade=bg.looks[bg.names.sBlackFadeUp],black=bg.looks[bg.names.sBlack];
     assert.equal(fade.pal,0);assert.equal(black.pal,0);
     assert(fade.p.subarray(0,128).some(v=>v===1));assert(fade.p.subarray(240).every(v=>v===0));
@@ -48,6 +53,12 @@ function check(root,out,name){
   }
   const suffix=i=>i?'-'+i:'',win=n=>file('window/'+n),layout=JSON.parse(win('sprite-window-layout.json')),physical=Buffer.concat(Array.from({length:layout.chunkCount},(_,i)=>win('schr'+suffix(i)+'.bin'))),alts=JSON.parse(win('frame-alternates.json'));
   const pages=sp.pages.map((p,i)=>{const s=suffix(i);return {legacy:file('frames'+s+'.bin'),chr:file('schr'+s+'.bin'),anim:file('anims'+s+'.bin'),win:win('frames'+s+'.bin'),banks:win('frame-banks'+s+'.bin'),slots:win('frame-slots'+s+'.bin'),masks:win('frame-masks'+s+'.bin')};});
+  if(name==='ice'){
+    const grouped=pictureNames('ice').filter(n=>/^sYeti(?!King|Throw)/.test(n));
+    const banks=new Set(grouped.flatMap(n=>sp.meta[n].frames.map(f=>pages[sp.meta[n].page].banks[f])));
+    assert.equal(banks.size,1,'ordinary Yeti poses share one window');
+    assert(!banks.has(255),'the shared Yeti window is streamed');
+  }
   assert.deepEqual(physical.subarray(0,window.bytes.length),window.bytes);
   // Olmec keeps review-only effects in the legacy pages. Their reserved
   // runtime frame IDs must be empty, while installed frames must draw fully.
@@ -102,9 +113,11 @@ function check(root,out,name){
   }
   const forms=file('look-forms.bin');assert.equal(forms.length,bg.forms.length*5);assert.deepEqual(forms,Buffer.from(bg.forms.flat()));for(const form of bg.forms)assert(form[4]%64*4096<chr.length);
   const base=sprites(source(root)),layoutData=JSON.parse(file('area-layout.json'));
+  const iceKeepers=new Set(name==='ice'?base.animations.filter(a=>a.group==='shopkeeper').map(a=>a.name):[]);
   for(const [n,m] of Object.entries(base.meta)){
     if(!sp.meta[n]&&name==='olmec'){assert(layoutData.omittedCommon.includes(n));continue;}
-    assert.deepEqual(sp.meta[n],m,`${n}: common sprite ID and appearance changed`);
+    const expected=iceKeepers.has(n)?{...m,palette:0}:m;
+    assert.deepEqual(sp.meta[n],expected,`${n}: common sprite ID and appearance changed`);
   }
   assert.equal(layoutData.prgFrameBankCount,8);assert(sp.pages.length<=8);
   if(bg.city){

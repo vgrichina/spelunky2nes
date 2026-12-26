@@ -391,7 +391,9 @@ c1: clc
   sta OYL,x
   bcc c2
   inc OYH,x
-c2: inc $0637         \ ITEM_EPOCH of objects.fth: the items' code looks for new things
+c2: lda #0             \ it points to the right at once, not only after its first step
+  sta OFACE,x
+  inc $0637         \ ITEM_EPOCH of objects.fth: the items' code looks for new things
   ldx AMINE
 no: rts
 END-CODE
@@ -421,7 +423,10 @@ dry: jsr ATALL
   lda OHP,x
   beq dies
   bpl lives
-dies: jsr ASCEPTRE
+dies: lda #26
+  ldy #14
+  jsr AFX_AT
+  jsr ASCEPTRE
   lda MSTAT,x
   cmp #3
   bne gone
@@ -567,6 +572,9 @@ touch: jsr AMEETBIG
   jsr ASTOMPED
   bcc side
   jsr MSTOMP
+  lda #27              \ a bone, and four at his end, oTombLord.gml 58 and 193: here two pictures
+  ldy #0
+  jsr AFX_AT
   lda MT
   jsr ALESS
   jmp pics

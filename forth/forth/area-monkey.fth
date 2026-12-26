@@ -502,10 +502,7 @@ holds: jsr ACRUSHED
   lda OHP,x
   beq dies
   bpl lives
-dies: lda #31         \ oMonkey.gml:80-89
-  ldy #8
-  jsr AFX_AT
-  jsr AENDS
+dies: jsr AENDS
   lda #0
   rts
 lives: lda AWET

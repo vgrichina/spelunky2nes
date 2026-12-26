@@ -201,7 +201,7 @@ warm: cmp #1           \ levels 5-8: water runs out, plants fall. AREA_AFTER of 
   jmp CELLS_CHANGED
 no: rts
 END-CODE
-: WORLD-MOTION
+: STEP-WORLD
   MOVE-BLOCKS  BEGIN BLOCK-CHANGE WHILE CHANGE-CELL DROP REPEAT
   GRIDMOVED C@ IF BLOCKS-REBUILD THEN
   BEFORE-CREATURES  THROTTLE-STEP  ['] WAKE-OBJECTS WITH-LEVEL IG_REMOVED C@ GUN-BACK 64 AND IF ['] WAKE-OBJECTS WITH-LEVEL THEN WOKEN BEASTS_BEFORE MOBS-NEW
@@ -210,7 +210,6 @@ END-CODE
   BEGIN ALTAR-CHANGE WHILE CHANGE-CELL DROP REPEAT
   BEGIN WEB-CHANGE WHILE CHANGE-CELL DROP 1 GRIDMOVED C! REPEAT
   ICE_LAST ;
-: STEP-WORLD WORLD-MOTION SHOW-CREATURES ; \ entry used by the Olmec step
 : STEP-RESULT
   MODE C@ 1 = 0= IF
     SPIKES? IF IMPALED THEN
@@ -223,7 +222,7 @@ END-CODE
   THEN
   CLIMBS ANIMATE LAST_STEPS ;
 : SECOND-HALF
-  MODE C@ 1 = IF STEP-RESULT ELSE WORLD-MOTION STEP-RESULT SHOW-CREATURES THEN ;
+  MODE C@ 1 = IF STEP-RESULT ELSE STEP-WORLD STEP-RESULT SHOW-CREATURES THEN ;
 HEX
 CODE TURN \ X = slot: OFACE, which of its pictures is on, if it has several
   lda OFL,x
@@ -332,8 +331,19 @@ same: lsr a            \ a dark level: at every step
   bcc done
   lda PAUSED
   bne done
-list: lda #$9B         \ KEEP_LIST
-  ldy #$F3
-  jmp IG_FAR
+list: ldy HLEVEL        \ BL_KEPT overlaps the tall map in level 16
+  cpy #16
+  beq done
+  ldy SHOWN
+  sty BL_KEPT+48
+  beq done
+  dey
+keep: lda 0,y
+  sta BL_KEPT,y
+  dey
+  bpl keep
+  iny
+  tya
+  rts
 END-CODE
 DECIMAL

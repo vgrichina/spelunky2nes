@@ -542,6 +542,8 @@ ends: lda #4
   ldx AMINE
   lda #$FF             \ nobody's kill: GB_NOBODY of game-beasts.fth
   sta OFRAME,x
+  lda #32              \ taken away: no death, no blood
+  sta OANIM,x
   inc MFATE
   lda #0
   rts
@@ -1079,7 +1081,7 @@ turns: sta ADIRX+1
   ldy AREC
   sta AR0,y
   rts
-ends: lda #32         \ oJaws.gml:55-59, blood and bone
+ends: lda #32         \ oJaws.gml:56-59, bones. Its blood: GB_SPILL
   ldy #16
   jsr AFX_AT
   jsr AENDS            \ four crates

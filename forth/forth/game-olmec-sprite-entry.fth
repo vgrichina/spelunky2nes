@@ -19,4 +19,15 @@ CODE DRAW_OLMEC
   sta $5115
 done: rts
 END-CODE
+CODE DRAW_OLMEC_EFFECTS
+  clc
+  lda OLMEC_RASTER
+  beq done
+  lda #$DD
+  sta $5115
+  jsr $BFFD
+  lda #$81
+  sta $5115
+done: rts
+END-CODE
 DECIMAL

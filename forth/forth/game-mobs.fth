@@ -702,7 +702,12 @@ have: tya
   bne first
   lda #17              \ the bat wakes
   sta OLDNOISE
-first: tya
+first: sty GTMP
+  lda #$FB             \ FX_LANDS of game-particles.fth: a stunned man comes down
+  ldy #$AB
+  jsr IG_FAR
+  lda GTMP
+  tay
   sta CPIC,x
   lda #0
   sta CAT,x
@@ -915,7 +920,7 @@ CODE LEAVE-WITH \ through the exit: all money counts at once, and light things c
   cmp #IT_BOMB
   beq bomb
   stx XSAVE
-  ldx #14
+  ldx #light_end-light
 l: cmp light-1,x
   beq take
   dex
@@ -936,6 +941,7 @@ away: lda #0
   sta OTYPE,y
   rts
 light: .byte IT_ROCK IT_JAR T_SKULL T_ARROW IT_MACHETE IT_MATTOCK IT_PISTOL IT_WEBCANNON IT_TELEPORTER IT_SHOTGUN IT_BOW IT_KEY IT_MATTOCKHEAD IT_FLARE IT_SCEPTRE
+light_end:
 END-CODE
 CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP does it for one that walks
   ldy HELD

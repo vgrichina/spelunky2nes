@@ -237,6 +237,15 @@ m1: sta OHP,x
   jmp up
 signed: lda #3
   jsr ALESS
+  beq fallen
+  bpl up
+fallen: lda AREA_NUMBER
+  cmp #4               \ Olmec's summoned spiders otherwise keep moving with negative lives
+  bne up
+  lda OTYPE,x
+  cmp #MT_SPIDER
+  bne up
+  jmp MREMOVE
 up: lda #0
   sta OVXL,x
   sta OVYL,x

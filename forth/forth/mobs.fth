@@ -1399,6 +1399,9 @@ damage: lda H_FALL     \ 1 + fall / 16
   inc MT
   lda MSPIKES
   beq plain
+  txa                  \ FX_STOMPED of game-particles.fth: blood
+  ora #$80
+  sta MSPIKES
   lda MT
   asl a
   adc MT
@@ -2536,6 +2539,17 @@ clear:
 block: lda MI
   cmp H_BLOCKCOUNT
   bcs looks
+  cmp $7FDC                \ Olmec starts after the loose blocks.
+  bne one
+  lda $05E5
+  beq one
+  lda #$D9
+  sta $5115
+  jsr $BD80
+  lda #$81
+  sta $5115
+  bcs looks
+one: lda MI
   and #7
   tay
   lda MBIT,y

@@ -96,6 +96,7 @@ const aim=(o,h,center=8)=>o.facing=h.x<o.x+center?-1:1;
 const hop=(o,w,lo,hi,center=8)=>{
     aim(o,w.hero,center);o.vx=F(2.5)*o.facing;o.vy=-F(lo+w.roll(hi-lo+1));
 };
+const BLEEDS={snake:3,bat:3,spider:3,spiderHang:3,giantSpider:4,giantSpiderHang:4};      // scrCreateBlood in the death of each; a skeleton is bloodless
 function die(o,w){
     if(o.dead||o.deadBody)return;
     if(o.type==='damsel'){w.stats.damselsKilled++;w.stats.kills++;}
@@ -121,6 +122,7 @@ function die(o,w){
             {vx:F(w.roll(4)-w.roll(4)),vy:-512});
         w.spawn('paste',o.x+16,o.y+24);
     }
+    if(BLEEDS[o.type])w.blood(o,BLEEDS[o.type]);
     if(o.type==='skeleton')w.spawn('skull',o.x+8,o.y+8,{vx:F(w.roll(4)-w.roll(4)),vy:-F(1+w.roll(3))});
     w.remove(o);
 }
@@ -158,7 +160,7 @@ function hit(o,w,amount,source='whip',fromX=w.hero.x){
         if(o.type==='giantSpider')o.hit=10;
     }
     o.hp-=amount;
-    if(amount>0&&!['scarab','skeleton','webBall','bullet'].includes(o.type))w.blood(o,1);
+    if(amount>0&&!['scarab','skeleton','webBall','bullet'].includes(o.type)&&(source!=='stomp'||w.equipment.spikeShoes))w.blood(o,1);     // under his feet only with spike shoes, oEnemy.gml 4_271
     if(o.hp<=0)die(o,w);
 }
 function touch(o,w){
@@ -271,8 +273,10 @@ function step(o,w){
         o.hp=0;die(o,w);return;
     }
     if(o.hp<=0&&!o.deadBody){die(o,w);return;}
+    if(o.status<98)o.landed=false;
     if(o.status>=98){
         bounce(o,c);
+        if(c.bottom&&!o.landed){o.landed=true;if(caveman||o.type==='shopkeeper')w.blood(o,caveman?1:3,true);}     // oCaveman.gml 187, oShopkeeper 514
         if(o.hp>0&&c.bottom&&--o.counter<=0)o.status=o.type==='shopkeeper'?2:0;
         if(o.hp<=0&&!o.vx&&!o.vy)o.status=99;
         return;

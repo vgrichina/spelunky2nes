@@ -49,6 +49,13 @@ const CREATURE_MAPS={
   bomb:{'131515':2,'201f1e':1,'404040':2,'808080':3},
   ghost:{'404040':2,'c0c0c0':3,'ffffff':3},
 };
+// The Ice Caves keep palette 2 for icy creatures. The shopkeeper uses the
+// hero's warm ramp, with the coat and the hair on its dark ink.
+const ICE_SHOPKEEPER_MAP={
+  '120a08':1,'131313':1,'202020':1,'261410':1,'404040':1,'4b4b4b':1,
+  '632f1d':1,'737373':2,'808080':2,'8e5925':2,c87a2c:2,ed1c24:2,
+  e3a688:2,ffd8b5:3,c0c0c0:3,ffff40:3,ffffff:3,
+};
 const BOMB_ARROW_MAP={...CREATURE_MAPS.arrow,'131515':1,'201f1e':1,'404040':2,'800000':1,'c00000':1,'ff4040':2,'ff8080':3,'ffc0c0':3};
 const BULLET_MAP={'000000':1,'202020':2,'404040':2,'808080':3,'c0c0c0':3};
 const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':2,'ffd8b5':3,'e3a688':3,'ffffff':3,'4b4b4b':1,'737373':2,'000000':1,'404040':1,'131313':1,'ed1c24':1};
@@ -133,11 +140,11 @@ function gather(src,ice=false){
       const colors=gem(name,true);
       const head=group==='heroHead',basicHead=m.variant==='BASIC_HEAD';
       const poseColours=m.variant==='TUNNEL_HEAD'?[2,tunnelHeadMap(ice?1:2),ice?TUNNEL_ICE_HEAD:TUNNEL_HEAD]:POSE_COLOURS[m.variant];
-      const wall=WALL_SPRITES.test(name);
-      const pal=wall?1:colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
+      const wall=WALL_SPRITES.test(name),iceKeeper=ice&&group==='shopkeeper';
+      const pal=wall?1:colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate||iceKeeper?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
       const inks=poseColours?.[2]??SPR[pal];
       for(let i=0;i<count;i++){
-        const map=colors?.map??poseColours?.[1]??(group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
+        const map=colors?.map??poseColours?.[1]??(iceKeeper?ICE_SHOPKEEPER_MAP:group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=originals[i];
         const p=wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
         if(m.variant==='BASIC')for(const [,indices] of basicAccents(original,ice))indices.forEach((v,i)=>{if(v)p[i]=0;});

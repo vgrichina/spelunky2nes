@@ -125,7 +125,11 @@ function tables(file, number) {
     // bits 0-3 what holds it, 16 water, 32 tree or leaves, 64 spear trap, 128 solid
     table('ACLASS', names.map((n, i) => (HOLD[names[dry[i] || i]] || 0) | (liquid[i] === 1 ? 16 : 0) | (is(i, 'tree', 'leaves', 'leavesRight', 'leavesTop') ? 32 : 0) | (is(i, 'spearTop', 'spearBottom') ? 64 : 0) | (kinds[i].flags & 1 ? 128 : 0)));
     table('ADRY', dry);
-    if (finds) { const ice = require('../build/art/ice/looks.json'); table('ACAVE', Array.from({ length: 16 }, (_, i) => ice[`bgCave_${i & 3}_${i >> 2}`])); }
+    if (finds) {
+      const ice = require('../build/art/ice/looks.json');
+      table('ACAVE', Array.from({ length: 16 }, (_, i) => ice[`bgCave_${i & 3}_${i >> 2}`]));
+      table('ASPRING_LOOKS', [ice.sSpringTrap, ice.sSpringTrap, ...Array.from({ length: 8 }, (_, i) => ice['sSpringFrame' + (8 - i)]), ice.sSpringTrap]);
+    }
     table('ACAVEJ', Array.from({ length: 16 }, (_, i) => LOOKS[`bgCave_${i & 3}_${i >> 2}`]));
     table('ALOOKS', names.map(n => LOOKS[{ water: 'sWater', waterTop: 'sWaterTop', vine: 'sVine', spikes: 'sSpikes', treeBranch: 'sTreeBranchLeft', web: 'sWeb' }[n]] ?? 0));
     // 1 what a spear trap aims at as an enemy, 2 as a thing; 8 what spears hurt, 4 and throw

@@ -30,8 +30,8 @@ if (skipLater) {
     } else if (file === olmecPath) {
       let source = fs.readFileSync(file, 'utf8');
       // Keep the props still when checking the opt-out build.
-      source = strip(source, "for(const q of all('hawkmanWorship')){w.spawn('hawkman',q.x,q.y,{status:A.S.STUNNED,hp:1,vx:-768,vy:-1280,counter:300});w.remove(q);}");
-      source = strip(source, "for(const q of all('cavemanWorship')){w.spawn('caveman',q.x,q.y,{facing:1,status:2});w.remove(q);}");
+      source = strip(source, "for(const q of all('hawkmanWorship')){w.spawn('hawkman',q.x,q.y,{source:255,status:A.S.STUNNED,hp:1,vx:-768,vy:-1280,counter:300});w.remove(q);}");
+      source = strip(source, "for(const q of all('cavemanWorship')){w.spawn('caveman',q.x,q.y,{source:255,facing:1,status:2});w.remove(q);}");
       source = strip(source, "['bat','spider','snake','frog','fireFrog']", "['bat','spider','snake','bat','spider']");
       module._compile(source, file);
     } else loadSource(module, file);

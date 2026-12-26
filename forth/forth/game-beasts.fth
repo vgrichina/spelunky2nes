@@ -35,18 +35,71 @@ counts:
   sta XCOUNTS,y
 no: rts
 END-CODE
+CODE GB_BLEEDS \ A = $80 + drops of blood, + $40 from the middle of a wide one: FX_SPILL in bank 123. X stays
+  sta GTMP
+  lda #$FB
+  ldy #$AE
+  jmp IG_FAR
+END-CODE
+CODE GB_SPILL \ A = GB_KIND of the creature that is gone from slot X: bits 0-4 whose kill, 31 = nobody's, or counted when it died; bits 5-7 its blood
+  pha
+  .rep 5
+  lsr a
+  .end
+  tay
+  lda drops,y
+  beq dry
+  jsr GB_BLEEDS
+dry: pla
+  and #31
+  cmp #31
+  beq gone
+  jmp GB_COUNT
+gone: inc ITEM_EPOCH
+  rts
+drops: .byte 0 $81 $83 $84 0 $C1 $C3 $C4
+END-CODE
+CODE GB_LANDS \ Y = the new list of the creature in slot X, goes into CPIC, A and Y. FX_LANDS: a drop where a yeti or a hawkman first comes down
+  tya
+  pha
+  sta GTMP
+  lda #$FB
+  ldy #$AB
+  jsr IG_FAR
+  pla
+  tay
+  sta CPIC,x
+  rts
+END-CODE
+CODE GB_RECORD \ Y = the record of area-more.fth of the creature in slot X
+  lda OEXTRA,x
+  .rep 4
+  lsr a
+  .end
+  tay
+  rts
+END-CODE
+CODE GB_FAST \ A = steps of the next picture. A hawkman who runs at him shows each for half as long, until he is hit: oHawkman.gml 170, 277, 296, 320
+  sta CWAIT,x
+  lda OTYPE,x
+  cmp #GB_HAWK
+  bne no
+  jsr GB_RECORD       \ his record
+  lda GB_REC2,y        \ AR2 of area-hawk.fth
+  and #4
+  beq no
+  lsr CWAIT,x
+  bne no
+  inc CWAIT,x
+no: rts
+END-CODE
 CODE GB_PICTURE_A \ X = slot of a creature that is awake, type 85 to DF: its list, CPIC, and in it the picture, OFRAME. Carry set: turned round
   ldy OTYPE,x
   cpy #GB_YETI
   beq yeti
   cpy #GB_HAWK
   bne others
-  lda OEXTRA,x         \ his record, AR2 of area-more.fth: bit 4 dead, bit 5 counted, or nobody's kill
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
+  jsr GB_RECORD       \ his record, AR2 of area-more.fth: bit 4 dead, bit 5 counted, or nobody's kill
   lda $7F5B,y
   and #48
   eor #16
@@ -83,8 +136,7 @@ box: lda OEXTRA,x      \ the number of its picture box
 list1: tay
   cmp CPIC,x
   beq same
-first: tya
-  sta CPIC,x
+first: jsr GB_LANDS
   cmp #GB_DIES_A
   bne begins
   lda #GB_BOSSES
@@ -112,7 +164,7 @@ load: clc
   lda GB_FRAMES_A,y
   sta OFRAME,x
   lda GB_STEPS_A,y
-  sta CWAIT,x
+  jsr GB_FAST
 list: ldy CPIC,x
   lda OFACE,x
   and GB_TURNS_A-75,y
@@ -124,11 +176,7 @@ CODE GB_TRAPPIC \ the man trap: its own count of pictures, two steps each, and l
   ora OHP,x
   bne known
   jmp GB_PICTURE_1
-known: lda OEXTRA,x
-  .rep 4
-  lsr a
-  .end
-  tay                  \ its record
+known: jsr GB_RECORD    \ its record
   lda OEXTRA,x
   and #15
   cmp #1
@@ -143,16 +191,10 @@ known: lda OEXTRA,x
   adc #2
   adc #1
   bne list
-hero: lda HHERO
-  cmp #1
-  beq damsel
-  cmp #2
-  beq tunnel
-  lda #1
-  bne list
-damsel: lda #4
-  bne list
-tunnel: lda #7
+hero: lda HHERO         \ 0 he, 1 the damsel, 2 the tunnel man: lists 1, 4 and 7
+  asl a
+  adc HHERO
+  adc #1
 list: clc
   adc #GB_MANTRAP
   sta CPIC,x
@@ -271,11 +313,7 @@ END-CODE
 CODE GB_GONE_A \ X = slot without a creature that had the list GTMP: it counts, and the items' code lists what it left
   ldy GTMP
   lda GB_KIND_A-75,y
-  cmp #255             \ nobody's kill, or counted when it died
-  beq gone
-  jmp GB_COUNT
-gone: inc ITEM_EPOCH
-  rts
+  jmp GB_SPILL
 END-CODE
 CODE GB_GONE
   ldy AREA_NUMBER
@@ -371,37 +409,15 @@ n: inx
   inx
   bne b
 end: rts
-out: txa               \ as BLOCK-OUT of game-block.fth: the others move up
+out: txa               \ BLOCK_OUT of game-cold.fth takes its number from 0,x: the others move up
   pha
   lsr a
   lsr a
-  tay
-l: iny
-  cpy H_BLOCKCOUNT
-  bcs last
-  lda BSTAT,y
-  sta BSTAT-1,y
-  lda BFALL,y
-  sta BFALL-1,y
-  lda BOLDX,y
-  sta BOLDX-1,y
-  lda BUNDER,y
-  sta BUNDER-1,y
-  lda BCOL,y
-  sta BCOL-1,y
-  lda BROW,y
-  sta BROW-1,y
-  .rep 4
-  lda H_BLOCKS+4+I,x
-  sta H_BLOCKS+I,x
-  .end
-  inx
-  inx
-  inx
-  inx
-  bcc l
-last: dec H_BLOCKCOUNT
-  dec LOOSE
+  sta TEMP
+  ldx #TEMP
+  lda #$FC
+  ldy #$F9
+  jsr IG_FAR
   jsr BLOCKS_REBUILD
   lda #1
   sta GRIDMOVED
@@ -1749,7 +1765,9 @@ hits: pla
   sta $7215
   tya
   pha
-  jsr CREATURE_HIT
+  lda #$FB             \ FX_CREATURE_HIT: with his blood
+  ldy #$E7
+  jsr IG_FAR
   pla
   sta GB_SHOT
   tax

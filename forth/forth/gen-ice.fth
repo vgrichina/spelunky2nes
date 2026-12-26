@@ -60,8 +60,16 @@ icy: lda #Q_ice
   ldy #O_frozen
   jsr CHANCE
   bcs a2
+  lda LISTP
+  pha
   lda #T_frozenCaveman
   jsr PUT
+  pla
+  cmp LISTP
+  beq a2              \ leave plain ice if the thing list is full
+  lda #L_sFrozenIce
+  ldy #SELF
+  sta (LB),y
 a2: jmp next
 fall: lda #Q_darkFall
   ldx #L_sDarkFall
@@ -518,6 +526,9 @@ CODE ICEWALL
   jsr ROLL           \ when it will drip
   jsr UP
 set: ldy #SELF
+  lda (LB),y
+  cmp #L_sFrozenIce
+  beq out
   lda PN
   sta (LB),y
 out: rts

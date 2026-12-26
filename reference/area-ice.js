@@ -93,7 +93,7 @@ function yeti(o,w){
         look();
     }else if(o.status===S.STUNNED){
         o.pic=!o.vx&&o.hp>0?3:o.bounced?o.vy<0?4:5:o.vx?6:7;
-        if(c.bottom)o.bounced=true;
+        if(c.bottom&&!o.bounced){o.bounced=true;w.blood(o,1,true);}
         if(o.held||c.bottom){
             if(o.counter>0)o.counter--;
             else if(o.hp>0){o.status=Y.IDLE;released(o,w);}
@@ -113,7 +113,7 @@ function yetiTouch(o,w){                            // 4_271
     if(!meets(o,h)||Math.abs(h.x-o.x-8)>8)return;
     if(!h.stunned&&canStomp(o,h,5)){
         if(o.status>=S.STUNNED)return;
-        h.vy=-1536-mul(h.vy,0.2);o.hp-=((h.fallTimer+15)>>4)*(w.equipment.spikeShoes?3:1);h.fallTimer=0;w.blood(o,1);
+        h.vy=-1536-mul(h.vy,0.2);o.hp-=((h.fallTimer+15)>>4)*(w.equipment.spikeShoes?3:1);h.fallTimer=0;if(w.equipment.spikeShoes)w.blood(o,1);
         o.status=S.STUNNED;o.counter=200;o.vy=-1536;o.vx+=h.x<o.x+8?256:-256;
     }else if(!h.invincible&&o.status<S.STUNNED){
         if(w.map.point(o.x+8,o.y-4))bite(o,h);       // no room to throw him

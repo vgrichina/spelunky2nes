@@ -121,3 +121,202 @@ record: lda H_BLOCKS,x
   sec
   rts
 END-CODE
+
+CODE OL_CONTACT_NEAR ( -- ) \ Loose blocks that the ensuing IG-OUT and IG-LIFT can reach.
+  txa
+  pha
+  lda #255
+  sta DYN_NEAR_COUNT
+  lda H_BLOCKCOUNT
+  sec
+  sbc LOOSE
+  cmp #16
+  bne done
+  lda LOOSE
+  asl a
+  asl a
+  tay
+  beq empty
+  sta IG_TMP
+  .rep 2
+  lda BOXSIZE+2*I
+  cmp #17
+  bcs done
+  lda ITEM_OFFSET+I
+  clc
+  adc #16
+  cmp #33
+  bcs done
+  .end
+  ldx IG_SLOT
+  lda OVXH,x
+  clc
+  adc #16
+  cmp #32
+  bcs done
+  lda OVYH,x
+  clc
+  adc #16
+  cmp #32
+  bcs done
+  .rep 2
+  lda BOX+2*I
+  sec
+  sbc #48
+  sta DYN_MIN+2*I
+  lda BOX+2*I+1
+  sbc #0
+  sta DYN_MIN+2*I+1
+  .end
+empty: lda #0
+  sta DYN_NEAR_COUNT
+  cpy #0
+  beq done
+  ldx #0
+block:
+  \ Each axis can move at most 16 pixels plus the lift and its probe.
+  \ A 48-pixel margin covers both the box and its reference point.
+  .rep 2
+  lda H_BLOCKS+2*I,x
+  sec
+  sbc DYN_MIN+2*I
+  tay
+  lda H_BLOCKS+2*I+1,x
+  sbc DYN_MIN+2*I+1
+  bne next
+  cpy #96
+  bcs next
+  .end
+  ldy DYN_NEAR_COUNT
+  cpy #8
+  bcs overflow
+  txa
+  sta DYN_NEAR_LIST,y
+  inc DYN_NEAR_COUNT
+next: txa
+  clc
+  adc #4
+  tax
+  cpx IG_TMP
+  bcc block
+  bcs done
+overflow: lda #255
+  sta DYN_NEAR_COUNT
+done: pla
+  tax
+  rts
+END-CODE
+
+CODE OL_ITEM_SPEEDS \ Item velocities after contact with a solid in Olmec's room.
+  txa
+  pha
+  ldx IG_SLOT
+  .rep 2
+  lda OVXL+I*64,x
+  sta ITEM_VX+I
+  lda OVYL+I*64,x
+  sta ITEM_VY+I
+  .end
+  lda IG_CONTACT
+  and #4
+  beq down
+  jsr ITEM_NEGATE_X
+  lda #1
+  ldy #2
+  jsr scale_x
+down: lda IG_CONTACT
+  lsr a
+  bcs ceiling
+  lda ITEM_VY
+  clc
+  adc ITEM_GRAVITY
+  sta ITEM_VY
+  lda ITEM_VY+1
+  adc ITEM_GRAVITY+1
+  bmi fall
+  cmp #8
+  bcc fall
+  lda #0
+  sta ITEM_VY
+  lda #8
+fall: sta ITEM_VY+1
+ceiling: lda IG_CONTACT
+  and #2
+  beq floor
+  lda ITEM_VY+1
+  bpl floor
+  jsr ITEM_NEGATE_Y
+  lda #4
+  ldy #5
+  jsr scale_y
+floor: lda IG_CONTACT
+  lsr a
+  bcc save
+  ldy ITEM_VY+1
+  bmi stop_y
+  dey
+  bmi stop_y
+  bne bounce
+  lda ITEM_VY
+  beq stop_y
+bounce: lda ITEM_BOUNCE_RATIO
+  beq stop_y
+  jsr ITEM_NEGATE_Y
+  lda #1
+  ldy #2
+  jsr scale_y
+  jmp friction
+stop_y: lda #0
+  sta ITEM_VY
+  sta ITEM_VY+1
+friction: lda ITEM_VX+1
+  beq right
+  cmp #$FF
+  beq left
+  cmp #$80
+  bne scale
+  lda ITEM_VX
+  beq stop_x
+  bne scale
+left: lda ITEM_VX
+  cmp #231
+  bcs stop_x
+  bcc scale
+right: lda ITEM_VX
+  cmp #26
+  bcs scale
+stop_x: lda #0
+  sta ITEM_VX
+  sta ITEM_VX+1
+  beq save
+scale: lda #3
+  ldy #10
+  jsr scale_x
+save: ldx IG_SLOT
+  .rep 2
+  lda ITEM_VX+I
+  sta OVXL+I*64,x
+  lda ITEM_VY+I
+  sta OVYL+I*64,x
+  .end
+  pla
+  tax
+  rts
+scale_x: ldx #0
+  beq scale_axis
+scale_y: ldx #2
+scale_axis: sta ITEM_SIGN
+  sty ITEM_DIVISOR
+  lda ITEM_VX,x
+  sta ITEM_VALUE
+  lda ITEM_VX+1,x
+  sta ITEM_VALUE+1
+  lda #$92
+  ldy #$F9
+  jsr IG_FAR
+  lda ITEM_VALUE
+  sta ITEM_VX,x
+  lda ITEM_VALUE+1
+  sta ITEM_VX+1,x
+  rts
+END-CODE
