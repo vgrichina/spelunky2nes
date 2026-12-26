@@ -1660,7 +1660,14 @@ CODE EN_DRAW ( turn -- )
   jmp gold
 his: lda EN_MANON
   beq gold
-  jsr EN_HE
+  lda EN_SCENE
+  bne hero
+  lda KALI_SEEN
+  cmp #2
+  bcc hero
+  jsr EN_CURSED_DRAW    \ the links, hero and ball in sprite order
+  jmp gold
+hero: jsr EN_HE
 gold: lda EN_GOLDON
   beq poofs
   ldx #GOLD

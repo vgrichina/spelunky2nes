@@ -48,7 +48,8 @@ function run(m, g, pads, { until, night = false, free = false } = {}) {
       if (g.hero !== undefined) m.poke('HHERO', g.hero);
       m.put('MONEY', g.money, 3); m.put('GMIN', Math.floor(g.before / 2000), 2); m.put(at('GMIN') + 2, g.before % 2000, 2); m.put('LTIME', g.steps, 2);
       m.put('KILLSUM', g.killed, 2); m.put('SAVESUM', g.saved, 2); for (let i = 0; i < 8; i++) m.poke('KILLS', i < 3 ? g.kills3[i] : 0, i); m.poke('MRESCUED', g.rescued);
-      if (g.gear !== undefined) m.poke('H_GEAR_LO', g.gear); m.poke('CARRY', g.carry ?? 0); return;
+      if (g.gear !== undefined) m.poke('H_GEAR_LO', g.gear); m.poke('CARRY', g.carry ?? 0);
+      m.poke('KALI_SEEN', g.kaliPunish ?? 0); return;
     }
     if (n === 'EN-LEAVE' || n === 'TL_WIPE') {
       if (!r) return; step('its last'); assert(r.event, `${part} ends after step ${k}`); assert.equal(x, depth, 'the data stack');
@@ -112,6 +113,72 @@ function compare(m, r, where, sounds, songs) {
 const base = rnd => ({ money: rnd(3) ? rnd(200000) : rnd(3) * 700, before: rnd(90000), steps: rnd(12000), killed: rnd(300), kills3: [rnd(9), rnd(9), rnd(9)], saved: rnd(3), rescued: rnd(2) }), seedOf = n => (+process.argv[3] || 1) * 7919 + n;
 const mash = (rnd, rare) => { let pad = 0, left = 0; return () => { if (left-- <= 0) { left = rnd(16); pad = rnd(rare) ? 0 : [PAD.B, PAD.START, PAD.UP, PAD.A, PAD.LEFT][rnd(5)]; } return pad; }; };
 const parts = {
+  chain() {
+    const g = { ...base(roller(7)), hero: 2, kaliPunish: 2 }, m = machine(), art = pack.pictures(g.hero);
+    const chosen = [8, 40, 130, 349, 455], seen = [];
+    const frame = n => art.frames[art.starts[n]];
+    const tiles = new Map();
+    for (const name of ['EN_IRON_BALL', 'EN_CHAIN_LINK']) for (const [, i] of frame(name)) {
+      const tile = (i & 127) << 1 | i >> 7;
+      tiles.set(tile, name);
+    }
+    let previous, ball = 40;
+    run(m, g, (r, k) => {
+      if (r.scene !== 'temple') return 0;
+      if (previous && chosen.includes(k)) {
+        const { man, view, plat } = previous, x = Math.round(man.x / 256);
+        const floor = Math.round(plat / 256), y = Math.round(man.y / 256) + Math.round(floor / 8) * 8 - floor;
+        const expected = (name, X, Y) => frame(name).map(([dy, i, a, dx]) =>
+          [Y + dy - view.y - 1, (i & 127) << 1 | i >> 7, a, X + dx - view.x]);
+        const wanted = [...Array.from({ length: 4 }, (_, i) => expected('EN_CHAIN_LINK',
+          Math.round(ball + (x - ball) * (i + 1) / 4), Math.round(186 + (y - 186) * (i + 1) / 4))).flat(),
+          ...expected('EN_IRON_BALL', ball, 186)];
+        const drawn = Array.from({length:64}, (_, i) => [...m.nes.oam.subarray(4*i, 4*i + 4)])
+          .filter(([y, tile]) => y < 240 && tiles.has(tile));
+        assert.deepEqual(drawn, wanted.filter(([y,,,x]) => y >= 0 && y < 240 && x >= 0 && x < 256),
+          'temple ball and four chain links at step ' + k);
+        seen.push(k);
+      }
+      const { man } = r, x = man.x / 256, y = Math.floor(man.y / 256);
+      if (Math.hypot(Math.max(x - ball - 10, 0), Math.max(186 - y - 13, 0)) >= 24) ball = x - 24;
+      previous = { man: {...man}, view: {...r.view}, plat: r.plat };
+      return 0;
+    }, { until: r => r.scene !== 'temple' || seen.length === chosen.length });
+    assert.deepEqual(seen, chosen);
+  },
+  caravan() {
+    const art = path.join(root, 'build/art/screens/');
+    const { sprites, windowBankBase1K } = JSON.parse(fs.readFileSync(art + 'front-sprites.json'));
+    const chr = fs.readFileSync(art + 'front-sprites.chr');
+    for (const [hero, rescued, name] of [[1, 1, 'sCaravan3'], [1, 0, 'sCaravan1'], [0, 1, 'sCaravan2']]) {
+      const g = { ...base(roller(7)), hero, saved: 0, rescued }, m = machine(), seen = new Set();
+      let previous;
+      run(m, g, (r, k, part) => {
+        if (part === 'the ending') return k >= 60 && k % 40 === 39 ? PAD.B : 0;
+        if (previous && previous.x <= 224) {
+          const i = Math.floor(previous.image), frame = sprites[name].frames[i];
+          const base = (frame.bank - windowBankBase1K) * 1024;
+          const x = previous.x - Number(previous.part > 50);
+          const pieces = new Set();
+          const offset = 16 + 1048576 + pack.HERO_CHR[hero] * 4096;
+          for (let p = 0; p < 256; p += 4) {
+            const [y, tile, attr, dx] = m.nes.oam.subarray(p, p + 4);
+            const at = offset + (tile & 1) * 4096 + (tile & 254) * 16;
+            if (y < 240) pieces.add([dx, y + 1, attr, rom.subarray(at, at + 32).toString('hex')].join());
+          }
+          for (const [dy, tile, attr, dx] of frame.pieces) {
+            const at = base + 32 * tile;
+            assert(pieces.has([x + dx, 128 + dy, attr, chr.subarray(at, at + 32).toString('hex')].join()),
+              name + ' frame ' + i + ' at ' + (x + dx) + ',' + (128 + dy));
+          }
+          seen.add(i);
+        }
+        previous = r.caravan && {...r.caravan};
+        return 0;
+      }, { until: () => seen.size === 4 });
+      assert.equal(seen.size, 4, name);
+    }
+  },
   whole() { // everything without a button until the desert's end, and the credits by day to the caravan's end
     const rnd = roller(seedOf(1)), m = machine(), g = { ...base(rnd), money: 123456 }; run(m, g, (r, k) => r.status === 7 && r.count === r.money || r.status === 8 ? k % 40 === 39 ? PAD.B : 0 : 0, { free: true });
     const banks = []; m.nes.pad = 0; for (let i = 0; i < 900; i++) { m.nes.pad = i % 60 > 30 ? PAD.UP : PAD.LEFT; m.frame(); const b = m.nes.ram[0x6CE]; if (banks.at(-1) !== b) banks.push(b); }

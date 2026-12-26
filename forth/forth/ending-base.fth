@@ -53,6 +53,7 @@ A CONSTANT GOLD
 6538 CONSTANT EN_DIRTY   \ 2: lines 2-17
 653A CONSTANT EN_LEFT    \ 3
 653D CONSTANT EN_LAST    \ the last words are there
+653E CONSTANT EN_BALL_X  \ 2: the temple ending ball, zero before it appears
 \ these stay from scene to scene
 65A0 CONSTANT EN_SCENE   \ 0 temple, 1 volcano, 2 desert, 3 credits
 65A1 CONSTANT EN_NEXT    \ the scene that comes, 4 the end

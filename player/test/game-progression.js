@@ -2,7 +2,7 @@
 'use strict';
 // Play the production ROM from power-on back to the title with exit placements.
 // node player/test/game-progression.js [ROM and symbols directory] [power seed] [screenshots directory]
-// ROUTE=1 starts the seed 4 fight from its entrance and plays its recorded pad inputs.
+// ROUTE=1 plays the seed 4 fight. ROUTE=rescue also supplies a damsel at the end of the fight.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,7 +32,8 @@ const roomFile = path.join(olmecDir, 'olmec-game.sym');
 const room = fs.existsSync(roomFile) ? Object.fromEntries(fs.readFileSync(roomFile, 'latin1')
   .trim().split('\n').map(line => [line.slice(5), parseInt(line, 16)])) : {};
 const roomStep = room['L-STEP'] ?? 0;
-const route = process.env.ROUTE === '1' ?
+const rescue = process.env.ROUTE === 'rescue';
+const route = rescue || process.env.ROUTE === '1' ?
   (room.L_RISER ? require('./olmec-worship-route') : require('./olmec-route')) : null;
 const fullCredits = !route || process.env.FULL_CREDITS === '1';
 const roomPictures = new Map([[150, 'room-start'], [route?.pitStep ?? 2180, 'pit']]);
@@ -42,6 +43,7 @@ const PAD = { right: 1, left: 2, up: 8, start: 16, b: 64 };
 const wishes = [], scenes = new Set(), pages = new Set();
 let frame = 0, notice = false, gameplay = false, endingFrame, creditsFrame, returnFrame, arrival;
 let steps = 0, stepStart = 0, doorFrame, doorStep, doorHp, routePad = 0, lastLate = 0;
+let damsel, rescuedAt;
 let worst = 0, worstStep = 0, longest = 0, longestStep = 0;
 const timing = { calm: [0, 0], slam: [0, 0], fuse: [0, 0], blast: [0, 0] };
 const rom = fs.readFileSync(path.join(dir, 'title.nes'));
@@ -55,7 +57,7 @@ if (route && !room.L_RISER) {
 }
 
 const nes = createNes(rom, {
-  fast: true, audio: false,
+  fast: true, audio: false, debug: rescue,
   powerOnSeed: Math.imul(powerSeed, 0x9e3779b9) >>> 0,
   ppuPhase: (powerSeed - 1) % 3,
   watch: [game['WAIT-START'], game['PLAY-STEP'], title['TL-DRAW'], ending['EN-DRAW'], credits['CR-DRAW'], roomStep,
@@ -80,6 +82,7 @@ const nes = createNes(rom, {
       if (bank === 0xDB && pc === roomStep) {
         assert.equal(nes.state.x, 0x80, `Forth stack at entry to fight step ${steps + 1}`);
         if (!steps) lastLate = read(game.LATE);
+        if (rescue && steps === route.pads.length - 3) damsel = carryDamsel();
         stepStart = nes.cycles;
         nes.pad = routePad = route.pads[steps++] ?? 0;
       }
@@ -98,7 +101,19 @@ const nes = createNes(rom, {
           console.log({ steps, frame, pad: routePad, input: read(game.IN), x: read(game.H_X, 2), y: read(game.H_Y, 2),
             hp: read(game.H_HP, 2), hx: read(boss.OLX, 2), hy: read(boss.OLY, 2), flags: read(boss.OLFLAGS) });
         }
+        if (damsel !== undefined && read(game.MRESCUED) === 1 && rescuedAt === undefined) {
+          assert.equal(read(game.HELD, 2), 0xffff, 'the rescue releases her from his hands');
+          assert.equal(read(game.OXF + damsel), 4, 'she plays the exit pose');
+          assert(nes.ram.subarray(0, read(game.SHOWN)).some(i => (i & 63) === damsel),
+            'the rescued damsel is in the draw list');
+          assert.equal(read(game.OXL + damsel) + 256 * read(game.OXH + damsel), 648);
+          assert.equal(read(game.OYL + damsel) + 256 * read(game.OYH + damsel), 552);
+          rescuedAt = steps;
+          if (screenshots) roomPictures.set(steps, 'damsel-rescue');
+          console.log(`seed ${route.seed} rescued a damsel at step ${steps}`);
+        }
         if (read(game.MODE) === 1) {
+          if (rescue) assert(rescuedAt && read(game.MRESCUED) === 1, 'one rescue at the final door');
           assert.equal(read(game.HEND), 40, 'Olmec opened the final door');
           assert.equal(read(game.KILLSUM, 2), 1, 'the replay counted Olmec once');
           doorStep = steps;
@@ -117,16 +132,47 @@ const nes = createNes(rom, {
       }
     }
     if (bank === BANK.ending && pc === ending['EN-DRAW']) {
+      if (rescue && endingFrame === undefined) {
+        assert.equal(read(game.SAVESUM, 2), 1, 'the ending adds the level 16 rescue once');
+        assert.equal(read(ending.EN_HER), 1, 'the credits inherit the rescue');
+      }
       endingFrame ??= frame;
       scenes.add(read(ending.EN_SCENE));
     }
     if (bank === BANK.credits && pc === credits['CR-DRAW']) {
+      if (rescue && creditsFrame === undefined) assert.equal(read(credits.EN_HER), 1, 'the day credits keep the rescue');
       creditsFrame ??= frame;
       pages.add(read(credits.CR_PAGE));
     }
     if (creditsFrame !== undefined && pc === title['TL-DRAW'] && bank === BANK.title) returnFrame ??= frame;
   }
 });
+
+function carryDamsel() {
+  // The original room starts without a damsel. Supply a living one just
+  // before the exit of the existing route, using the game's own grab code.
+  assert.equal(read(game.HEND), 40, 'Olmec is already beaten');
+  assert.equal(read(game.MRESCUED), 0);
+  const invoke = (address, bank, registers) => {
+    const stop = 0x0200, prior = nes.debug.enter(address, bank, stop, registers);
+    try {
+      for (let i = 0; nes.debug.pc !== stop; i++) {
+        assert(i < 20000, 'the rescue fixture call returned');
+        nes.instruction();
+      }
+      return nes.state.x;
+    } finally { nes.debug.leave(prior); }
+  };
+  const { THING } = require('../../compiler/things');
+  place(0x7210, read(game.H_X, 2));
+  place(0x7212, read(game.H_Y, 2));
+  const slot = invoke(game.CREATURE_MAKE, undefined, { a: THING.damsel, x: 0x80 });
+  assert(slot < 64 && read(game.OHP + slot) > 0, 'a living damsel was created');
+  place(0x7e, slot);
+  invoke(game.GRASP, BANK.notice & 127, { x: 0x7e });
+  assert.equal(read(game.HELD, 2), slot);
+  return slot;
+}
 
 function location(addr) {
   assert(Number.isInteger(addr) && (addr >= 0 && addr < 0x800 || addr >= 0x6000 && addr < 0x8000 ||

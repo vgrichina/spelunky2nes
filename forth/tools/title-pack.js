@@ -124,9 +124,12 @@ function join(game, out) {
   fs.readFileSync(path.join(out, 'between-pictures.bin')).copy(data, (between.DATA - 3) * K8);
   fs.readFileSync(path.join(out, 'between-damsel-tiles.bin')).copy(chr, between.DAM_CHR * K4);
   fs.readFileSync(path.join(out, 'ending-tiles.bin')).copy(chr, ending.FONT * K4);
+  const chain = ending.linkChain(out);
   for (const [hero, bank] of ending.HERO_CHR.entries()) {
     fs.readFileSync(path.join(out, 'ending-sprites-' + hero + '.bin')).copy(chr, bank * K4);
-    fs.readFileSync(path.join(out, 'ending-data-' + hero + '.bin')).copy(data, (ending.HERO_DATA[hero] - 3) * K8);
+    const at = (ending.HERO_DATA[hero] - 3) * K8;
+    fs.readFileSync(path.join(out, 'ending-data-' + hero + '.bin')).copy(data, at);
+    chain.code.copy(data, at + chain.offset);
   }
   const { packSong } = require('../../compiler/sound-bank');
   for (const [n, bank] of Object.entries(ending.SONGS)) {
