@@ -8,7 +8,7 @@
 const fs = require('fs'), path = require('path');
 const { assemble } = require('../forth/tools/asm');
 const { olmecSprites } = require('../forth/tools/olmec-sprites');
-const { olmecEffects } = require('../forth/tools/olmec-effects');
+const { olmecEffects, olmecThings } = require('../forth/tools/olmec-effects');
 const K8 = 0x2000, TALL = 90, GAME = 91, EFFECTS = 93, SPRITES = 118, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
 const FAST_ROW = 0xDB00;
 const MOB_BOUNDS = 0xBD00;
@@ -113,9 +113,12 @@ changed:`);
     '666 CONSTANT BASEY', 'CODE OLMEC_BALL\n  ldy #11\n  jmp OLMEC_IN_TALL\nEND-CODE',
     sprites, fs.readFileSync('forth/forth/game-olmec-sprite-page.fth', 'latin1')].join('\n'));
   fs.writeFileSync(path.join(out, 'effects-code.fth'), [
-    `HEX ${hex(w.fixed('RAM_ALIAS'))} CONSTANT RAM_ALIAS DECIMAL`, olmecEffects('build/art/olmec/'),
-    fs.readFileSync('forth/forth/game-olmec-effects.fth', 'latin1')].join('\n'));
-  fs.writeFileSync(path.join(out, 'effects-main.fth'), ': MAIN HOME OLMEC_EFFECTS ;\n');
+    `HEX ${hex(w.fixed('RAM_ALIAS'))} CONSTANT RAM_ALIAS`,
+    ...['PUT_ITEM', 'PUT_BEAST', 'PUT_ROPE', 'FIRST_FRAMES', 'AT_SLOT'].map(n => `${hex(w.native(n))} CONSTANT L_${n}`),
+    'DECIMAL', olmecEffects('build/art/olmec/'), olmecThings('build/art/olmec/window/'),
+    fs.readFileSync('forth/forth/game-olmec-effects.fth', 'latin1'),
+    fs.readFileSync('forth/forth/game-olmec-things.fth', 'latin1')].join('\n'));
+  fs.writeFileSync(path.join(out, 'effects-main.fth'), ': MAIN HOME OLMEC_EFFECTS OLMEC_THINGS ;\n');
   fs.writeFileSync(path.join(out, 'tall-main.fth'), ': MAIN HOME TALL_DISPATCH BG_RESET_IMPL BG_BEGIN_IMPL BG_PART_IMPL BG_ARM_IMPL OLMEC_SPRITES ;\n');
   let linker = fs.readFileSync('forth/tools/cross.js', 'utf8');            // a bank at A000 in the place of the one at C000
   for (const [a, b] of [["require('./asm')", `require(${JSON.stringify(path.resolve('forth/tools/asm'))})`], ['const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);'], ['const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + (now === 3 ? 0x2000 : 0));']]) { if (!linker.includes(a)) fail('cross.js has no ' + a); linker = linker.replace(a, () => b); }
@@ -200,7 +203,11 @@ function join(out, file) {
   }
   const tall = fs.readFileSync(path.join(out, 'tall.bank')), game = fs.readFileSync(path.join(out, 'olmec-game.bank'));
   put(TALL, tall, tallSymbols.get('OLMEC_SPRITES'));
-  put(EFFECTS, fs.readFileSync(path.join(out, 'effects.bank')), symbols(path.join(out, 'effects.sym')).get('OLMEC_EFFECTS'));
+  const effects = fs.readFileSync(path.join(out, 'effects.bank')), fx = symbols(path.join(out, 'effects.sym'));
+  if (effects.length > K8 - 6) fail('Olmec sprite doors overlap the effects bank');
+  put(EFFECTS, effects, fx.get('OLMEC_EFFECTS'));
+  const things = fx.get('OLMEC_THINGS');
+  rom.set([0x4C, things & 255, things >> 8], 16 + (EFFECTS + 1) * K8 - 6);
   put(GAME, game, symbols(path.join(out, 'olmec-game.sym')).get('OLMEC-GAME'));
   fs.writeFileSync(file, rom); console.log(`level 16: bank ${TALL} ${tall.length} bytes, bank ${GAME} ${game.length} bytes`);
 }

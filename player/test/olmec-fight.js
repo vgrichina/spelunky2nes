@@ -339,7 +339,7 @@ function faults(part) {
     ['waits 19 above', '  lda #20\n  sta OLCOUNT', '  lda #19\n  sta OLCOUNT'],
     ['comes down at 4', '  sta OLSLAMMED\n  lda #5', '  sta OLSLAMMED\n  lda #4'],
     ['always makes balls', '  jsr OLROLL2\n  bcc rest', '  jsr OLROLL2'],
-    ['two balls', 'creates: jsr OLTHROW\n', 'creates: '],
+    ['two balls', '  jsr OLTHROW\n  jsr OLTHROW\n  jsr OLTHROW', '  jsr OLTHROW\n  jsr OLTHROW'],
     ['the slam is a cell too wide', '  adc #58\n', '  adc #62\n'],
     ['the slam goes 2 deep', '  adc #7\n  pha', '  adc #16\n  pha'],
     ['sinks at twice the speed', '  lda #26\n  sta OLVY', '  lda #52\n  sta OLVY'],

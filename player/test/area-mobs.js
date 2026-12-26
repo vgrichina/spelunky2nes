@@ -25,7 +25,7 @@ const { KIND, kindFlags, kindLiquid, kinds } = require('../../compiler/kinds'), 
 const ICE = process.argv.includes('ice') || !!process.env.FAULT_ICE, I = require('../../reference/area-ice');
 const TEMPLE = process.argv.includes('temple') || !!process.env.FAULT_TEMPLE, X = require('../../reference/area-temple');
 J.install(C); if (TEMPLE) { const old = { ...C }; for (const k of ['step', 'hit', 'init']) C[k] = (o, ...a) => X.has(o.type ?? o) ? X[k](o, ...a) : old[k](o, ...a); const step = C.step; C.step = (o, w) => { if (o.type === 'sight') X.wakes(o, w); step(o, w); }; C.has = t => X.has(t) || old.has(t); }   // the lava's work on others comes later
-if (ICE) { I.install(C); C.before = w => { for (const b of w.rayBreaks || []) if (b.c !== undefined) w.breakCell(b.c, b.r); else { w.map.blocks.splice(w.map.blocks.indexOf(b), 1); w.blockGone = true; note('a ray broke a push block'); } w.rayBreaks = []; for (const { c, r } of w.loosened || []) { w.setKind(c, r, KIND.empty); w.changes.pop(); w.ring--; note('ice loosened'); } w.loosened = []; I.strikes(w); J.before(w); }; C.after = w => { const still = w.objects.filter(o => o.static), at = w.objects.map(o => [o, o.vy, o.vx, o.y]), was = w.emitter, n = w.springs.length; I.cold(w); if (was && !w.emitter) note('the emitter is gone'); if (w.springs.length < n) note('a spring is gone'); for (const [o, vy, vx, y] of at) if (o.vy === -2048 && o.y === y - (I.parts.enemy(o) ? 16 : 24)) note('a spring throws ' + o.type); else if (o.vy === -512 && o.vx < -1000 && (vy !== -512 || vx !== o.vx)) note('the barrier throws ' + o.type); for (const o of still) if (!o.static) o.woken = true; J.after(w); for (const o of w.objects) if (!o.dead && (o.y >= w.rows * 16 && C.has(o.type) || o.type === 'sight' && o.x < 0)) { note('out of the map: ' + o.type); w.remove(o); } }; }   // the cells of the ice come later
+if (ICE) { I.install(C); C.before = w => { for (const b of w.rayBreaks || []) if (b.c !== undefined) w.breakCell(b.c, b.r); else { w.map.blocks.splice(w.map.blocks.indexOf(b), 1); w.blockGone = true; note('a ray broke a push block'); } w.rayBreaks = []; for (const { c, r } of w.loosened || []) { w.setKind(c, r, KIND.empty); w.changes.pop(); w.ring--; note('ice loosened'); } w.loosened = []; I.strikes(w); J.before(w); }; C.after = w => { const still = w.objects.filter(o => o.static), at = w.objects.map(o => [o, o.vy, o.vx, o.y]), was = w.emitter, n = w.springs.length; I.cold(w); w.paintSprings(); if (was && !w.emitter) note('the emitter is gone'); if (w.springs.length < n) note('a spring is gone'); for (const [o, vy, vx, y] of at) if (o.vy === -2048 && o.y === y - (I.parts.enemy(o) ? 16 : 24)) note('a spring throws ' + o.type); else if (o.vy === -512 && o.vx < -1000 && (vy !== -512 || vx !== o.vx)) note('the barrier throws ' + o.type); for (const o of still) if (!o.static) o.woken = true; J.after(w); for (const o of w.objects) if (!o.dead && (o.y >= w.rows * 16 && C.has(o.type) || o.type === 'sight' && o.x < 0)) { note('out of the map: ' + o.type); w.remove(o); } }; }   // the cells of the ice come later
 const args = process.argv.slice(2).filter(a => /^\d+$/.test(a)).map(Number), FAULTS = process.argv.includes('faults'), QUIET = process.argv.includes('quiet'), SHOPS = process.argv.includes('shops') || !!process.env.FAULT_SHOPS, FAR = process.argv.includes('far');
 const RUNS = args[0] || 20, FIRST = args[1] || 1, STEPS = Number(process.env.MOBS_STEPS || 900);
 const dir = process.env.AREA_MOBS_DIR || path.join(__dirname, '../../build/area-mobs');
@@ -156,6 +156,7 @@ function run(seed) {
   const liquids = [...new Set(kind)].reduce((a, k) => a | (kindLiquid[k] || 0), 0);
   const looksNow = Uint8Array.from(data.look || kind);
   const cave = ICE ? require('../../build/art/ice/looks.json') : LOOKS;
+  if (ICE) kind.forEach((k, i) => { if (k === KIND.springTrap) looksNow[i] = cave.sSpringTrap; });
   const lookOf = (i, k) => k === KIND.empty ? cave[`bgCave_${i % cols & 3}_${i / cols & 3}`] : k === KIND.treeBranch ? BANKLOOK[k] + (kind[i - 1] === KIND.tree ? 1 : 0) + (looksNow[i] >= LOOKS.sLeavesDead ? 2 : 0) : BANKLOOK[k];
   const map = createMap(cols, rows, Uint8Array.from(kind, k => kindFlags[k]));
   map.open = ICE;
@@ -231,7 +232,19 @@ function run(seed) {
     const under = i => list.some((t, k) => k % 4 === 0 && t === THING.hiddenCell && list[k + 1] === i % cols && list[k + 2] === (i / cols | 0) && list[k + 3] === KIND.lavaSpurt);
     world.spurts = []; kind.forEach((k, i) => { if (k === KIND.lavaSpurt || k === KIND.smashTrap && under(i)) { const time = 100 + roll(201); world.spurts.push({ i, time, left: time }); } }); note('cells that spurt', world.spurts.length);
   }
-  if (ICE) { world.springs = []; kind.forEach((k, i) => { if (k === KIND.springTrap) world.springs.push({ i, counter: 0 }); if (k === KIND.barrierEmitter) world.emitter = { x: i % cols * 16, y: (i / cols | 0) * 16 }; }); world.ringFull = n => world.ring >= n; }
+  if (ICE) { world.springs = []; kind.forEach((k, i) => { if (k === KIND.springTrap) world.springs.push({ i, counter: 0 }); if (k === KIND.barrierEmitter) world.emitter = { x: i % cols * 16, y: (i / cols | 0) * 16 }; }); world.ringFull = n => world.ring >= n;
+    world.paintSprings = () => {
+      for (const { i, counter } of world.springs) {
+        if (kind[i] !== KIND.springTrap) continue;
+        const phase = 10 - counter, look = phase >= 1 && phase <= 8 ? cave['sSpringFrame' + phase] : cave.sSpringTrap;
+        if (looksNow[i] === look) continue;
+        if (world.ringFull(32)) break;
+        looksNow[i] = look;
+        world.ring++;
+        note('spring picture changed');
+      }
+    };
+  }
   write(AREA_NUMBER, OLMEC ? 4 : TEMPLE ? 3 : ICE ? 2 : 1); write(0x7AA4, world.level ?? 0); putBlocks(); command(1); if (OLMEC) command(20);
   if (TEMPLE && (word(MRANDOM) !== x || word(MRANDOM + 2) !== w)) throw Error(`seed ${seed}: rolls of LAVA-INIT`);
   if (read(AWET) !== liquids || read(ASWIM)) throw Error(`seed ${seed}: AREA_INIT ${read(AWET)} ${liquids}`);
@@ -450,6 +463,11 @@ function run(seed) {
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
     command(17);
     if (OLMEC) { spurts(); { const c = n.cycles; command(21); cost('LAVA-SPURTS, level 16', n.cycles - c); } for (const t of ['magmaMan', 'magma']) for (const o of objects.slice()) if (o.type === t && !o.dead) X.step(o, world); for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1); const c = n.cycles; command(19); cost('MAGMA-STEP, level 16', n.cycles - c); }
+    if (ICE) for (const { i } of world.springs) if (kind[i] === KIND.springTrap) {
+      const got = read(0x6910 + i);
+      if (got !== looksNow[i]) fail('spring picture', [i % cols, i / cols | 0, got, looksNow[i]]);
+      compared++;
+    }
     if (ICE) { const is = Array.from({ length: read(0x67A6) }, (_, i) => read(0x6790 + i) && [read(0x679A + i) * cols + read(0x6790 + i), read(0x7F52 + i)].join()).filter(v => v), should = world.springs.map(s => [s.i, s.counter].join()), e = read(0x67A5); compared += is.length + 1; if (is.join(" ") !== should.join(" ") || !e !== !world.emitter || !!(e & 128) !== !!world.emitter?.broken) fail("springs, emitter", [is, should, e, world.emitter]); }
     if (TEMPLE) { const R = n.prgRam.subarray(0x7000), is = world.spurts.map((s, i) => [R[i] + cols * R[64 + i], R[128 + i] + 100, R[192 + i] + 256 * R[256 + i]].join()), should = world.spurts.map(s => [s.i, s.time, s.left].join()); compared += 3 * is.length; const bad = is.findIndex((v, i) => v !== should[i] && [KIND.lavaSpurt, KIND.smashTrap].includes(kind[world.spurts[i].i])); if (R[320] !== is.length || bad >= 0) fail('the lava that spurts', [is[bad], should[bad]]); }
     steps++; mostActive = Math.max(mostActive, objects.filter(o => o.active).length); const up = objects.filter(o => o.active).length; cost('a step, all', stepCost); cost('a step, all but ours', stepCost - inOurs); if (up) cost(`a step, ${String(up).padStart(2)} awake`, stepCost); if (stepCost > 14400) note('steps over 14,400 cycles');

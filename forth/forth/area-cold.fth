@@ -8,7 +8,6 @@ HEX
 67A4 CONSTANT EMC      \ the emitter; row 0: none, bit 7: broken, its four cells wait for room in the ring
 67A5 CONSTANT EMR
 67A6 CONSTANT SPN      \ how many springs
-7EEE CONSTANT ASHOWN   \ 31 bytes, levels 5-8: AREA_LATE. GB_SECOND begins at 7F0D
 7F50 CONSTANT AOFF     \ area-king.fth
 6799 CONSTANT AFMEN    \ how many cavemen are still in the ice
 67A3 CONSTANT AFEPOCH  \ low byte of GRID_EPOCH when they were looked at last
@@ -942,13 +941,11 @@ counted: stx AFMEN
   rts
 END-CODE
 CODE ASPRING_DRAW     \ give the queue a picture change without a collision change
-  lda SPN
-  bne scan
+  ldx #0
+  cpx SPN
+  bcc each
   rts
-scan: lda #0
-  sta TI
-each: ldx TI
-  lda SPC,x
+each: lda SPC,x
   beq next
   sta CC
   lda SPR,x
@@ -956,8 +953,7 @@ each: ldx TI
   jsr APLACED
   cmp #K_SPRING
   bne next
-  jsr ACOVERED
-  ldx TI
+  jsr ACOVERED       \ the cell, cover and queue helpers keep X
   ldy SPT,x
   lda ASPRING_LOOKS,y
   cmp MT
@@ -975,9 +971,8 @@ visible: pha
   sta (LISTP),y
   lda CC
   jsr AQUEUE_CELL
-next: inc TI
-  lda TI
-  cmp SPN
+next: inx
+  cpx SPN
   bcc each
   rts
 full: pla
@@ -1020,17 +1015,7 @@ warm: cmp #1           \ levels 5-8: nothing has changed and no list waits? Most
   lda ASEEN
   cmp QTAIL
   beq out
-work: ldy #30          \ the list of what is drawn, SHOWN of game-draw.fth, is ready by now and lies in 0-2F. This file and ALTAR_BREAK leave 1F-2F as they are
-keep: lda 0,y
-  sta ASHOWN,y
-  dey
-  bpl keep
-  jsr AREA_AFTER
-  ldy #30
-back: lda ASHOWN,y
-  sta 0,y
-  dey
-  bpl back
+work: jmp AREA_AFTER   \ runs before the game builds the sprite list
 out: rts
 END-CODE
 DECIMAL

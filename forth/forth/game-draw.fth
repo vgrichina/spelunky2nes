@@ -1983,6 +1983,8 @@ others: lda SHOWN
 start:
   sta DRAW_BOUNDS+1
   sta GI
+  lda OLMEC_RASTER
+  bne olmec
 mob: ldy GI
   cpy DRAW_BOUNDS
   bcs wrap
@@ -2081,5 +2083,13 @@ full: lda #1
   sta OAMREADY
   ldx XSAVE
   rts
+olmec:
+  lda #$DD
+  sta $5115
+  jsr $BFFA
+  lda #$81
+  sta $5115
+  bcs full
+  bcc end
 END-CODE
 DECIMAL

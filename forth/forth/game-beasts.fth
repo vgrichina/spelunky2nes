@@ -60,14 +60,19 @@ gone: inc ITEM_EPOCH
 drops: .byte 0 $81 $83 $84 0 $C1 $C3 $C4
 END-CODE
 CODE GB_LANDS \ Y = the new list of the creature in slot X, goes into CPIC, A and Y. FX_LANDS: a drop where a yeti or a hawkman first comes down
-  tya
-  pha
-  sta GTMP
-  lda #$FB
+  sty GTMP
+  cpy #75            \ FX_LANDS has other cases for the mines lists
+  bcc lands
+  lda CPIC,x         \ for area lists only the airborne poses can shed a drop
+  cmp #FX_FLIES
+  beq lands
+  cmp #FX_FLIES+1
+  bne picture
+lands: lda #$FB
   ldy #$AB
   jsr IG_FAR
-  pla
-  tay
+  ldy GTMP
+picture: tya
   sta CPIC,x
   rts
 END-CODE
@@ -1514,6 +1519,7 @@ CODE GB_LAVAS \ behind MOBS-STEP; X does not stay
   bne none
   ldx #63
 next: ldy OTYPE,x
+  beq on              \ an empty slot cannot take lava
   lda GB_SORT,y
   tay
   and #$22

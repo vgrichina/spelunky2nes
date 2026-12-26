@@ -79,4 +79,23 @@ function olmecEffects(art) {
   return ['HEX', ...constants, ...frames(art), ...paths('UPPER',rocks(false)),
     ...paths('LOWER',rocks(true)), ...paths('FLASH',flashes()), 'DECIMAL', ''].join('\n');
 }
-module.exports = { olmecEffects };
+function olmecThings(art) {
+  const sprites = JSON.parse(fs.readFileSync(art + 'sprites.json'));
+  const fixedPiece = (name, dx, dy) => {
+    const {page, frames:[id]} = sprites[name], suffix = page ? '-' + page : '';
+    const frame = fs.readFileSync(art + 'frames' + suffix + '.bin');
+    const at = frame.readUInt16LE(1 + id * 2);
+    const mask = fs.readFileSync(art + 'frame-masks' + suffix + '.bin')[id];
+    if (!mask || mask & 0x60 || frame[at] !== 1 || frame.readInt8(at + 1) !== dy || frame.readInt8(at + 4) !== dx)
+      throw Error('Olmec quick drawing needs one fixed piece: ' + name);
+    return {tile:frame[at+2], attr:frame[at+3]};
+  };
+  const pair = JSON.parse(fs.readFileSync(art + 'rope-double.json'));
+  if (pair.mask & 0x60 || pair.dx !== -4 || pair.dy !== -4) throw Error('Olmec double rope has changed');
+  const values = {LGOLD:fixedPiece('sGoldChunk',-2,-2), LROPE_END:fixedPiece('sRopeEnd',-4,-4),
+    LROPE_MID:fixedPiece('sRope',2,-4), LROPE_TOP:fixedPiece('sRopeTop',-4,-4)};
+  return ['DECIMAL', ...Object.entries(values).flatMap(([n, {tile,attr}]) =>
+    [tile + ' CONSTANT ' + n + '_TILE', attr + ' CONSTANT ' + n + '_ATTR']), ''].join('\n');
+}
+
+module.exports = { olmecEffects, olmecThings };

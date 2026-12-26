@@ -61,7 +61,12 @@ function fixedSpriteTiles(sp){
   if(jewel){
     // In this room the held sceptre and the wave share a picture with Olmec's
     // projectiles and the other creatures. Keep their tiles in the fixed slots.
-    for(const a of sp.animations)if(['sOlmecJewel','sSceptreLeft','sSceptreRight','sPsychicWaveP','sOlmecDebris', 'sOlmecDebris2', 'sOlmecDebris3', 'sPsychicCreate', 'sYellowTrail'].includes(a.name)){
+    // Keep the jewel in slot 5, which OLMEC_JEWEL reserves.
+    const fixed=[
+      ['sOlmecJewel','sSceptreLeft','sSceptreRight','sPsychicWaveP'],
+      ['sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sPsychicCreate','sYellowTrail'],
+    ];
+    for(const names of fixed)for(const a of sp.animations)if(names.includes(a.name)){
       for(const f of a.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
     }
   }

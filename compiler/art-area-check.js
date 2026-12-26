@@ -62,7 +62,7 @@ function check(root,out,name){
   assert.deepEqual(physical.subarray(0,window.bytes.length),window.bytes);
   // Olmec keeps review-only effects in the legacy pages. Their reserved
   // runtime frame IDs must be empty, while installed frames must draw fully.
-  const bossPictures=boss?new Set(['sOlmecJewel','sYellowBall',...pictureNames('olmec')]):null;
+  const bossPictures=boss?new Set(['sOlmecJewel','sYellowBall','sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sPsychicCreate','sYellowTrail',...pictureNames('olmec')]):null;
   const bossExtras=boss?new Set(sp.extra.map(a=>a.name)):null;
   const bossFrames=boss?new Set(sp.animations.filter(a=>!bossExtras.has(a.name)||bossPictures.has(a.name)).flatMap(a=>{
     const {page,frames}=sp.meta[a.name];

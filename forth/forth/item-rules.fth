@@ -420,9 +420,12 @@ room:
   lda OFL,x
   ora #16
   sta OFL,x
-  lda #2                 \ it may be made partly in a wall, but the things of a level are not
+  lda #2                 \ a new item, or an idol made across a cell edge, may overlap a wall
   ldy OSOURCE,x
   iny
+  beq inwall
+  ldy OTYPE,x
+  cpy #IT_GOLDIDOL
   beq inwall
   lda #0
 inwall: sta OSTATUS,x

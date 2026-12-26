@@ -151,6 +151,9 @@ l: lda OTYPE,x
   lda OFL,x
   and #$DF
   sta OFL,x
+  lda OSTATUS,x
+  and #2                 \ contact has to be checked before it can rest
+  bne n
   jsr IG_PROFILE_OFFSET
   clc                  \ its lower edge
   lda OYL,x
