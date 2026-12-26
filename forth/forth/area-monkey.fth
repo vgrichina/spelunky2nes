@@ -500,7 +500,28 @@ holds: jsr ACRUSHED
 dies: jsr AENDS
   lda #0
   rts
-lives: lda MCR
+lives: lda AWET
+  lsr a
+  bcc waterDone
+  lda AGRAV            \ ACOMMON already sampled the water before moving
+  cmp #51
+  bne dry
+  lda OFL,x
+  and #$40             \ a live monkey's water contact
+  bne waterDone
+  lda OFL,x
+  ora #$40
+  sta OFL,x
+  lda #40              \ oMonkey.gml:66-77
+  sta OLDNOISE
+  ldy #0
+  lda #20
+  jsr AFX_AT
+  jmp waterDone
+dry: lda OFL,x
+  and #$BF
+  sta OFL,x
+waterDone: lda MCR
   beq nr
   lda #$FF
   jsr aside

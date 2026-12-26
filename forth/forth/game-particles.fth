@@ -54,6 +54,94 @@ active: lda EFF_SEEN
   rts
 END-CODE
 
+CODE FX_NEW \ A = cosmetic kind. A late frame can leave plenty of wait before the following vblank.
+  tay
+  lda GIVEN             \ LIGHT-PIECES clears this when the previous frame missed its deadline
+  beq done
+  lda SPARE
+  cmp #5
+  bcc done
+  lda LATE
+  cmp LASTLATE
+  bne done
+  cpy #24
+  bcc common
+  cpy #28
+  bcs emit
+  lda AREA_NUMBER       \ bubble, drip and bone frames live on the Jungle page
+  cmp #1
+  bne done
+  cpy #24
+  beq bubbles
+  bne emit
+common: cpy #18
+  bne emit
+  lda GEN_FLAGS
+  and #2               \ dead cemetery branches have no leaves
+  bne done
+emit: tya
+  jmp FX_EMIT
+bubbles: txa            \ leave at least two places for other effects
+  pha
+  ldx #2
+  ldy #7
+count: lda EFF_T,y
+  cmp #24
+  bne next
+  dex
+  beq capped
+next: dey
+  cpy #3
+  bne count
+  pla
+  tax
+  lda #24
+  jmp FX_EMIT
+capped: pla
+  tax
+done: rts
+END-CODE
+
+CODE FX_AREA_KIND
+  cmp #26
+  bne one
+  jsr FX_NEW
+  lda #27              \ two cosmetic bone pieces can fan out from one death
+one: jmp FX_NEW
+END-CODE
+
+CODE FX_ACTOR_POINT \ X = actor slot, A and Y = x and y offsets
+  clc
+  adc OXL,x
+  sta FX_ORIGIN
+  lda OXH,x
+  adc #0
+  sta FX_ORIGIN+1
+  tya
+  clc
+  adc OYL,x
+  sta FX_ORIGIN+2
+  lda OYH,x
+  adc #0
+  sta FX_ORIGIN+3
+  rts
+END-CODE
+
+CODE FX_AREA_ACTOR \ X = actor slot, FX_ORIGIN holds kind and vertical offset on entry
+  lda FX_ORIGIN
+  pha
+  ldy FX_ORIGIN+1
+  lda #8
+  jsr FX_ACTOR_POINT
+  pla
+  jmp FX_AREA_KIND
+END-CODE
+
+CODE FX_AREA \ X = kind at the point supplied by the area cell code
+  txa
+  jmp FX_AREA_KIND
+END-CODE
+
 CODE FX_JET \ called only after a frame of thrust spent fuel
   lda #$FB
   sta $5115
@@ -327,6 +415,106 @@ find: lda EFF_T,y
 out: rts
 END-CODE
 
+CODE FX_WATER_AT \ FX_ORIGIN = point, returns Z set for water. X stays.
+  lda FX_ORIGIN+1
+  sta PTR
+  lda FX_ORIGIN
+  .rep 4
+  lsr PTR
+  ror a
+  .end
+  pha
+  lda FX_ORIGIN+3
+  sta PTR
+  lda FX_ORIGIN+2
+  .rep 4
+  lsr PTR
+  ror a
+  .end
+  tay
+  pla
+  jsr CELL_PTR
+  bcc no
+  ldy #0
+  lda (PTR),y
+  cmp #FX_WATER
+  beq done
+  cmp #FX_WATERTOP
+done: rts
+no: lda #1
+  rts
+END-CODE
+
+CODE FX_SWIM_FRAME \ once per eight steps, alternate the hero and visible swimmers
+  lda LTIME
+  and #8
+  bne fish
+  lda ASWIM
+  beq done
+  lda H_DEAD
+  bne done
+  lda H_X
+  sta FX_ORIGIN
+  lda H_X+1
+  sta FX_ORIGIN+1
+  lda H_Y
+  sec
+  sbc #4
+  sta FX_ORIGIN+2
+  lda H_Y+1
+  sbc #0
+  sta FX_ORIGIN+3
+  lda #24
+  jmp FX_NEW
+fish: txa
+  pha
+  lda LTIME
+  and #16
+  bne boss
+  lda #IT_PIRANHA
+  bne find
+boss: lda #IT_JAWS
+find: sta FX_ORIGIN
+  ldy #0
+loop: cpy SHOWN
+  bcs back
+  lda 0,y
+  iny
+  and #63
+  tax
+  lda OTYPE,x
+  cmp FX_ORIGIN
+  bne loop
+  lda OFL,x
+  lsr a
+  bcc loop
+  lda OTYPE,x
+  cmp #IT_JAWS
+  beq mouth
+  lda #8
+  tay
+  jsr FX_ACTOR_POINT
+  jsr FX_WATER_AT
+  bne back
+  lda #0
+  tay
+  jsr FX_ACTOR_POINT
+  jmp make
+mouth: lda #8
+  ldy #16
+  jsr FX_ACTOR_POINT
+  jsr FX_WATER_AT
+  bne back
+  lda #0
+  ldy #16
+  jsr FX_ACTOR_POINT
+make: lda #24
+  jsr FX_NEW
+back: pla
+  tax
+done: rts
+END-CODE
+
 CODE FX_CENTRE \ A = cell coordinate, returns A/Y = low/high of its centre
   pha
   .rep 4
@@ -341,49 +529,99 @@ CODE FX_CENTRE \ A = cell coordinate, returns A/Y = low/high of its centre
   rts
 END-CODE
 
-CODE FX_TREE \ a blast took out a tree: the branch beside its trunk sheds a leaf
-  lda PTR
+CODE FX_CELL \ A = cosmetic kind, the breaking cell is IG_COL, IG_ROW.
   pha
-  lda PTR+1
-  pha
+  lda IG_COL
+  jsr FX_CENTRE
+  sta FX_ORIGIN
+  sty FX_ORIGIN+1
   lda IG_ROW
   jsr FX_CENTRE
   sta FX_ORIGIN+2
   sty FX_ORIGIN+3
-  lda IG_COL
-  sec
-  sbc #1
-  jsr branch
-  lda IG_COL
+  pla
+  jmp FX_NEW
+END-CODE
+
+CODE FX_GIFT \ the first equipment gift, above the right half of the altar
+  lda ALTARCOL
   clc
   adc #1
-  jsr branch
+  jsr FX_CENTRE
+  sec
+  sbc #8
+  sta FX_ORIGIN
+  tya
+  sbc #0
+  sta FX_ORIGIN+1
+  lda IG_Y
+  sta FX_ORIGIN+2
+  lda IG_Y+1
+  sta FX_ORIGIN+3
+  lda #30
+  jsr FX_NEW
+  lda #29
+  jmp FX_NEW
+END-CODE
+
+CODE FX_BOMB_WATER \ X = armed fire frog bomb. OANIM bit 7 latches its last water contact.
+  lda AREA_NUMBER
+  cmp #1
+  bne quiet
+  lda PTR
+  pha
+  lda PTR+1
+  pha
+  lda OXH,x
+  sta FX_ORIGIN
+  lda OXL,x
+  .rep 4
+  lsr FX_ORIGIN
+  ror a
+  .end
+  pha
+  lda OYH,x
+  sta FX_ORIGIN
+  lda OYL,x
+  .rep 4
+  lsr FX_ORIGIN
+  ror a
+  .end
+  tay
   pla
+  jsr CELL_PTR
+  ldy #0
+  bcc kind
+  lda (PTR),y
+  tay
+kind: pla
   sta PTR+1
   pla
   sta PTR
-  rts
-branch: pha
-  ldy IG_ROW
-  jsr CELL_PTR
-  bcc skip
-  ldy #0
-  lda (PTR),y
-  cmp #FX_TREE_BRANCH
-  bne skip
-  pla
-  jsr FX_CENTRE
+  cpy #FX_WATER
+  beq wet
+  cpy #FX_WATERTOP
+  beq wet
+  lda OANIM,x
+  and #$7F
+  sta OANIM,x
+quiet: rts
+wet: lda OANIM,x
+  bmi quiet
+  ora #$80
+  sta OANIM,x
+  lda #40
+  sta OLDNOISE
+  lda OXL,x
   sta FX_ORIGIN
-  sty FX_ORIGIN+1
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  and #1
-  ora #18
-  jmp FX_EMIT
-skip: pla
-  rts
+  lda OXH,x
+  sta FX_ORIGIN+1
+  lda OYL,x
+  sta FX_ORIGIN+2
+  lda OYH,x
+  sta FX_ORIGIN+3
+  lda #20
+  jmp FX_NEW
 END-CODE
 
 CODE FX_CREATURE_HIT \ standard item, whip, projectile and blast entry. X and the hit's carry stay.

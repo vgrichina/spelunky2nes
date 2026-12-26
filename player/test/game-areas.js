@@ -78,7 +78,9 @@ put('const ALTAR = [', 'let ALTAR = [');
 put('  play.place = () => { // before a step of the ROM\n', '  globalThis.beforeStep = null; globalThis.heals = false;\n  play.place = () => { // before a step of the ROM\n    if (globalThis.heals) { globalThis.heals = false; play.w.hero.hp = 99; s.set("H_HP", 99); }   // never while a step is under way\n    globalThis.beforeStep?.(); globalThis.beforeStep = null;\n');
 // the creatures
 put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", "; const mineLists = creaturePictures(JSON.parse(art('creature-states.json')), sprites); let lists = mineLists; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
-put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + (o.type === "manTrap" && o.pic === 1 && o.meal ? 3 + o.meal : o.pic) : people[o.type] ?');
+put('function pictures(o, first)', 'function pictures(o, first, hero)');
+put('pictures(o, first);', 'pictures(o, first, g.state.isDamsel ? 1 : g.state.isTunnelMan ? 2 : 0);');
+put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + (o.type === "manTrap" && o.pic === 1 ? (o.meal ? 3 + o.meal : hero === 1 ? 4 : hero === 2 ? 7 : 1) : o.pic) : people[o.type] ?');
 // the sceptre of a tomb lord: he goes behind the things' own step, so the console has it at its place and lists it in the next step
 put('o.source === 255 || known.has(o.source)); };', "o.source === 255 || known.has(o.source)).filter(o => !(o.type === 'sceptre' && o.source === 255 && Array.from({ length: 64 }, (_, i) => i).some(i => field('OTYPE', i) === 0xFD && !itemOrderHas(i) && wide('OX', i) === o.x && wide('OY', i) === o.y))); };");
 put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 8 && level < 13) coldAt(w, g.things); if (level > 4 && level < 9 || level > 12 && level < 16) templeLava(w, g.things); w.market = null; for (let i = 0; g.things[i]; i += 4) if (g.things[i] === THING.xMarket) w.market = { x: g.things[i + 1] * 16, y: g.things[i + 2] * 16 }; const makes = w.spawn; w.spawn = (t, ...a) => { if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
@@ -110,6 +112,7 @@ function useArea(level, flags) {
   const file = f => a ? own(f) : art(f);
   const chunks = a ? JSON.parse(own('area-layout.json')).spriteBytes / 8192 : SPRITE_TILES.length;
   const windows = Array.from({ length: chunks }, (_, i) => \`schr\${i ? '-' + i : ''}.bin\`);
+  if (a === 1) for (const n of ['sBubble', 'sDrip', 'sBone']) sprites[n] = laterSprites[n];
   if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark'))));   // the ice caves alone have these
   city = golden ? file('city-xoc.bin') : null;
   names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file(golden ? 'city-looks.bin' : 'looks.bin'); pal = file(golden ? 'city-pal.bin' : 'pal.bin'); chr = file('chr.bin');

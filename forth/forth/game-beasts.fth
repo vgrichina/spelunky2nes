@@ -136,12 +136,23 @@ known: lda OEXTRA,x
   lda GB_REC2,y
   and #$18
   clc
-  beq him
+  beq hero
   lsr a
   lsr a
   lsr a
   adc #2
-him: adc #1
+  adc #1
+  bne list
+hero: lda HHERO
+  cmp #1
+  beq damsel
+  cmp #2
+  beq tunnel
+  lda #1
+  bne list
+damsel: lda #4
+  bne list
+tunnel: lda #7
 list: clc
   adc #GB_MANTRAP
   sta CPIC,x

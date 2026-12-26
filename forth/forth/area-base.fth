@@ -25,6 +25,20 @@ OEXTRA CONSTANT APIC
 F4 CONSTANT ALEAST     \ how far AMOVE goes in one piece to the left and up: MNEAR lists no blocks farther away. AMOST, ADROP: compiler/area-mobs.js
 F9 CONSTANT IT_FROGBOMB \ a thing for the items' code: goes off when OTIMERL, counted down each step, is 0
 
+05F4 CONSTANT FX_ORIGIN \ shared with game-particles.fth, only for the duration of the call
+CODE AFX_BRIDGE \ compiler/area-beasts.js replaces this in the game ROM. The creature test has no particles.
+  rts
+  .rep 14
+  .byte 0
+  .end
+END-CODE
+CODE AFX_AT \ A = particle, Y = offset down, X = actor slot. Patched by compiler/area-beasts.js.
+  rts
+  .rep 12
+  .byte 0
+  .end
+END-CODE
+
 CODE AKIND \ A, Y = offsets of a pixel from the origin, up to 32: A = kind of its cell. X stays
   clc
   adc MXL

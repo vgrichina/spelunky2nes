@@ -328,6 +328,10 @@ function particlePose({kind, x, y, age}) {
   if (kind === FX.spark) return ['sFlareSpark', 0, x, y - phase];
   if (kind === FX.exhaust) return age < 3 ? ['sFlareSpark', 0, x, y + age * 2] : ['sPoof', age >> 1, x, y + age * 2];
   if (kind === FX.bloodSpark) return [PARTICLES, 1, x, y - (age >> 1)];
+  if (kind === FX.bubble) return ['sBubble', [1, 2, 7][phase], x, y - age];
+  if (kind === FX.drip) return ['sDrip', 0, x, y + age * 2];
+  if (kind === FX.boneLeft || kind === FX.boneRight) return ['sBone', [0, 2, 4, 2][(age >> 1) & 3], x + side * (age >> 1), y - bloodUp[age >> 1]];
+  if (kind >= FX.smoke) return ['sPoof', POOF[age], x + (kind === FX.smoke ? 0 : side * age), y];
   return [PARTICLES, 4 + phase, x, y];
 }
 const rubble = (c, r, kind) => {

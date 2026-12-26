@@ -121,6 +121,9 @@ CODE ADEATH \ dust, his skull and his cape
   jsr AENDS
   lda #20              \ oVampire.gml:302
   sta OLDNOISE
+  lda #26
+  ldy #8
+  jsr AFX_AT
   lda #3
   jsr MROLLN
   eor #$FF
@@ -386,6 +389,9 @@ wall: lda #$FF         \ no more than smoke: nobody gets this kill
   jsr AENDS
   lda #20              \ oVampire.gml:73,82
   sta OLDNOISE
+  lda #28
+  ldy #8
+  jsr AFX_AT
   lda #0
   rts
 floor: lda MCB

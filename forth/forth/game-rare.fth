@@ -275,7 +275,7 @@ particle: tay
   cmp fxLife-14,y
   bcc stays
   bcs gone
-fxLife: .byte 16 16 16 16 24 24 12 6 6 6
+fxLife: .byte 16 16 16 16 24 24 12 6 6 6 12 8 16 16 16 16 16
 dollar: inc DOLLARTIME       \ cimg of objects/oItem.gml
   lda DOLLARTIME
   cmp #10
@@ -428,8 +428,18 @@ CODE CLIMBS \ scripts/characterSprite.gml 185-191: his picture on a rope is anot
   bcc effects
 wet: lda ASWIM
   cmp FX_SWAM
-  beq pose
+  beq bubbles
 effects: jsr FX_HERO
+  jmp pose
+bubbles: lda LTIME
+  and #7
+  bne pose
+  lda AREA_NUMBER
+  cmp #1
+  bne pose
+  lda GIVEN
+  beq pose
+  jsr FX_SWIM_FRAME
 pose: jsr FX_KAPALA
   lda GHOST_LOOT_WAITING
   beq rope

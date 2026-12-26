@@ -19,7 +19,7 @@ const KINDS = {
     { type: 'frog', killed: 'frogs', first: 0, sprites: ['sFrogLeft', 'sFrogJumpL'] },
     { type: 'fireFrog', killed: 'firefrogs', first: 2, sprites: ['sFireFrogLeft', 'sFireFrogJumpL'] },
     { type: 'monkey', killed: 'monkeys', first: 0, sprites: ['sMonkeyLeft', 'sMonkeyHangL', 'sMonkeyClimbL', 'sMonkeyJumpL', 'sMonkeyWalkL'] },
-    { type: 'manTrap', killed: 'mantraps', first: 0, sprites: ['sManTrapLeft', 'sManTrapEatL', 'sManTrapSleepL', 'sManTrapStunL'], more: ['sManTrapEatDamselL', 'sManTrapEatCavemanL', 'sManTrapEatShopkeeperL'] },   // more: GB_PICTURE takes them instead of the second
+    { type: 'manTrap', killed: 'mantraps', first: 0, sprites: ['sManTrapLeft', 'sManTrapEatL', 'sManTrapSleepL', 'sManTrapStunL'], more: ['sManTrapEatDamselL', 'sManTrapEatCavemanL', 'sManTrapEatShopkeeperL', 'sManTrapEatTunnelL'] },   // more: GB_PICTURE takes them instead of the second
     { type: 'vampire', killed: 'vampires', first: 0, sprites: ['sVampireLeft', 'sVampireRunL', 'sVampireBatHang', 'sVampireBatLeft', 'sVampireStunL', 'sVampireBounceL', 'sVampireFallL', 'sVampireDieLL', 'sVampireDieLR', 'sVampireHeldL', 'sVampireJumpL'] },
     { type: 'zombie', killed: 'zombies', first: 4, sprites: ['sZombieLeft', 'sZombieJumpL'] },
     { type: 'piranha', killed: 'piranhas', first: 0, sprites: ['sPiranhaLeft'] },
@@ -52,6 +52,9 @@ const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly
 // What they leave, and what only some areas have. It stands first in the same page: PUT_ITEM of game-draw.fth takes 0 and 1 for the sceptre, 0 for ankh and crown, and one number
 // for the fire frog's bomb in every area. So the jungle's one picture of a jumping fire frog fills the second place there
 const SPEARS = ['sSpearsLeft', 'sSpearsRight'];                                                  // PUT_SPEARS of game-draw.fth: an empty picture, five to the left, five to the right
+// One piece per effect. Use the supplied Bubble, Drip and Bone art.
+const JUNGLE_FX = { BUBBLE0: ['sBubble', 1], BUBBLE1: ['sBubble', 2], BUBBLE2: ['sBubble', 7],
+  DRIP: ['sDrip', 0], BONE0: ['sBone', 0], BONE1: ['sBone', 2], BONE2: ['sBone', 4] };
 const SCEPTRE = ['sSceptreRight', 'sSceptreLeft'], LEFT = { jungle: ['sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL', 'sFishBone', 'sCrystalSkull', ...SPEARS], ice: ['sCrown'], temple: [...SCEPTRE, ...SPEARS], olmec: [...SCEPTRE, 'sFireFrogArmedL', 'sCavemanWorshipR'] };
 const BEASTS = Object.values(KINDS).flat(), NAMES = BEASTS.map(b => b.type);
 const OLMEC = [...KINDS.temple, ...KINDS.jungle].filter(b => ['hawkman', 'magma', 'magmaMan', 'frog', 'fireFrog', 'psychicWaveP'].includes(b.type));
@@ -71,7 +74,9 @@ const read = (area, f) => fs.readFileSync(path.join('build/art', area, /^(schr|f
 // the page of an area: as withGuests of compiler/game-bank.js gives it, nothing where an area has none yet
 function pictureNames(area) {
   const kinds = kindsFor(area) ?? [];
-  return [...new Set([...LEFT[area] ?? [], ...kinds.flatMap(b => [...b.sprites, ...b.more ?? []])])];
+  const extra = area === 'jungle' ? ['sManTrapEatTunnelL', ...Object.values(JUNGLE_FX).map(([name]) => name)] : [];
+  const regular = kinds.flatMap(b => [...b.sprites, ...b.more ?? []]).filter(n => !extra.includes(n));
+  return [...new Set([...LEFT[area] ?? [], ...regular, ...extra])];
 }
 function page(area) {
   const kinds = kindsFor(area);
@@ -150,6 +155,23 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   for (const n of PARTS) put(n, fs.readFileSync(path.join(mobs, `area-${n}.bin`)));
   const game45 = parseInt(/^([0-9A-F]{4}) AGAME$/m.exec(fs.readFileSync(path.join(mobs, 'area-45.sym'), 'latin1'))[1], 16) - 0xC000, far = sym.get('IG_FAR'), stub = [0xA9, 0x9D, 0xA0, 0xF6, 0x20, far & 255, far >> 8, 0xA9, 1, 0x60];
   if (bytes.readUIntBE(16 + 45 * K8 + game45, 3) !== 0xA90060) fail('no AGAME in bank 45'); bytes.set(stub, 16 + 45 * K8 + game45);
+  const patchEffects = (name, banks, stub) => {
+    for (const n of banks) {
+      const symbol = lines(path.join(mobs, 'area-' + n + '.sym')).find(l => l.endsWith(' ' + name));
+      if (!symbol) fail('no ' + name + ' in bank ' + n);
+      const start = 16 + n * K8 + parseInt(symbol, 16) - 0xC000;
+      if (bytes[start] !== 0x60 || bytes.subarray(start + 1, start + stub.length).some(Boolean))
+        fail(name + ' is in use in bank ' + n);
+      bytes.set(stub, start);
+    }
+  };
+  const lo = v => [v & 255, v >> 8], origin = sym.get('FX_ORIGIN');
+  // Cell effects have a point already. Preserve the cell code's X.
+  patchEffects('AFX_BRIDGE', [45], [0xA8, 0x8A, 0x48, 0x98, 0xAA, 0xA9, 0xFB, 0xA0, 0xBD,
+    0x20, ...lo(far), 0x68, 0xAA, 0x60]);
+  // Actor effects leave X as the slot. The cold bank computes the point.
+  patchEffects('AFX_AT', [40, 41, 43], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
+    0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)]);
   const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail('bank 67 is too full'); code.copy(all);
   DOORS.forEach((n, i) => { const a = sym.get(n) ?? fail('no ' + n); all.set([0x4C, a & 255, a >> 8], 0x1FFD - 3 * i); });
   put(BANK, all); forks(bytes, sym.get('OTYPE'), sym.get('AREA_NUMBER'), sym.get('MOBS_BANK'), sym.get('IG_FAR')); fs.writeFileSync(rom, bytes);
@@ -170,5 +192,5 @@ function forks(rom, OTYPE, AREA, SWITCH, FAR) {
   far(23, 0x1FB8, 'GB_BULLET'); far(16, 0x1FF0, 'GB_TRAP');
   fork(0x1FD4, 0x1FFA, [0xAD, ...lo(AREA), 0xF0, 5]);                                        // lda AREA_NUMBER, beq
 }
-module.exports = { BANK, FIRST, KINDS, NAMES, THING, lists, pictureNames, page, spritesOf };
+module.exports = { BANK, FIRST, JUNGLE_FX, KINDS, NAMES, THING, lists, pictureNames, page, spritesOf };
 if (require.main === module) { const [what, ...args] = process.argv.slice(2); ({ words, join })[what](...args); }

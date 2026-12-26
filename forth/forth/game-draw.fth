@@ -1065,7 +1065,7 @@ tens: tya
   jsr up
   lda #F_YELL
 put: jsr at
-  bcs out
+result: bcs out
 next: inc GI
   lda GI
   and #3
@@ -1118,7 +1118,10 @@ spark: lsr a
   jsr up
   lda #F_SPARK
   jmp put
-extra: cpy #23
+extra: cpy #24
+  bcc existing
+  jmp details
+existing: cpy #23
   beq pickup
   asl a
   clc
@@ -1186,6 +1189,55 @@ side: pha
   jmp back
 toRight: jmp east
 arc: .byte 0 3 5 5 3 0 0 0
+details: cpy #25
+  bcc bubble
+  beq drip
+  cpy #28
+  bcc bones
+  beq stillpuff
+  jsr side
+stillpuff: ldx GI
+  ldy EFF_A,x
+  lda poofs,y
+  clc
+  adc #F_POOF
+  jmp put
+bubble: jsr up
+  ldx GI
+  lda EFF_A,x
+  lsr a
+  lsr a
+  tay
+  lda bubbles,y
+  bne third
+drip: asl a
+  clc
+  adc SPRY
+  sta SPRY
+  bcc falling
+  inc SPRY+1
+falling: lda #F_DRIP
+  bne third
+bones: lsr a
+  tax
+  lda arc,x
+  jsr up
+  txa
+  jsr side
+  txa
+  and #3
+  tay
+  lda bone,y
+third: pha
+  jsr THIRD_FRAMES
+  pla
+  jsr at
+  php
+  jsr SECOND_FRAMES
+  plp
+  jmp result
+bubbles: .byte F_BUBBLE0 F_BUBBLE1 F_BUBBLE2
+bone: .byte F_BONE0 F_BONE1 F_BONE2 F_BONE1
 END-CODE
 CODE PUT_EFFECTS \ the boulder, then small pictures. Carry set when OAM is full
   lda LIGHT_HIDES

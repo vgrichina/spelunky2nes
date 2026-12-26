@@ -358,7 +358,7 @@ function build(art, generator, sound, out, tools) {
   fs.writeFileSync(path.join(out, 'data.bin'), data);
   fs.writeFileSync(path.join(out, 'chr.bin'), chr);
   fs.writeFileSync(path.join(out, 'game-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
-    require('./kinds').KIND.treeBranch + ' CONSTANT FX_TREE_BRANCH',
+    ...['water', 'waterTop'].map(k => require('./kinds').KIND[k] + ' CONSTANT FX_' + k.toUpperCase()),
     `${PRG.level | 128} CONSTANT LEVEL-DATA`, `${PRG.screens | 128} CONSTANT SCREEN_BANK`,
     `${PRG.generator[0] | 128} CONSTANT GEN_BANK1`, `${PRG.generator[1] | 128} CONSTANT GEN_BANK2`,
     `${PRG.cave} CONSTANT CAVE-SONG`, `${PRG.title} CONSTANT TITLE-SONG`, `${CHR.sprites} CONSTANT SPRITE_TILES`, `${CHR.screens} CONSTANT SCREEN_TILES`,
@@ -376,7 +376,7 @@ function build(art, generator, sound, out, tools) {
     names.forEach((n, i) => { if (at[s[n].page + ':' + s[n].frames[0]] !== i) throw Error('picture ' + n + ' of ' + area); });
   }
   const flash = sprites.sTeleporter.frames.map(f => hero2.at[sprites.sTeleporter.page + ':' + f]);
-  fs.writeFileSync(path.join(out, 'draw-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${PRG.sprites | 128} CONSTANT FRAMES_1`, `${THING.chest} CONSTANT T_CHEST`, `${first2('sChestOpen')} CONSTANT F_CHESTOPEN`, `${first2('sDiceRoll')} CONSTANT F_DICEROLL`, `${left('sFireFrogArmedL', 3)} CONSTANT F_FROGBOMB`, `${left('sFishBone', 1)} CONSTANT F_FISHBONE`, `${left('sCrystalSkull', 1)} CONSTANT F_CRYSTALSKULL`, `${spears('jungle')} CONSTANT F_SPEARS_1`, `${spears('temple')} CONSTANT F_SPEARS_3`, `${first2('sFlareCrate')} CONSTANT F_FLARECRATE`, ...rare.map(([n, [s]]) => `${first2(s)} CONSTANT F_${n}`),
+  fs.writeFileSync(path.join(out, 'draw-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${PRG.sprites | 128} CONSTANT FRAMES_1`, `${THING.chest} CONSTANT T_CHEST`, `${first2('sChestOpen')} CONSTANT F_CHESTOPEN`, `${first2('sDiceRoll')} CONSTANT F_DICEROLL`, `${left('sFireFrogArmedL', 3)} CONSTANT F_FROGBOMB`, `${left('sFishBone', 1)} CONSTANT F_FISHBONE`, ...Object.entries(later.JUNGLE_FX).map(([n, [name, i]]) => at3[theirs[name].page + ':' + theirs[name].frames[i]] + ' CONSTANT F_' + n), `${left('sCrystalSkull', 1)} CONSTANT F_CRYSTALSKULL`, `${spears('jungle')} CONSTANT F_SPEARS_1`, `${spears('temple')} CONSTANT F_SPEARS_3`, `${first2('sFlareCrate')} CONSTANT F_FLARECRATE`, ...rare.map(([n, [s]]) => `${first2(s)} CONSTANT F_${n}`),
     ...table8('ITEM_FRAMES', Array.from({ length: 128 }, (_, i) => looksOf(i)[0])), ...table8('ITEM_LOOKS', Array.from({ length: 128 }, (_, i) => looksOf(i)[1])), ...table8('TELEPORTER_FRAMES', flash), ''].join('\n'));
   const lists8 = creaturePictures(JSON.parse(file('creature-states.json')), sprites);
   const second = l => ['shopkeeper', 'damsel', 'bullet', 'giantSpiderHang', 'giantSpider', 'ghost'].includes(l.type), beast = (page, f) => hero2.at[page + ':' + f] ?? (() => { throw Error('not in the second page: ' + page + ':' + f); })();

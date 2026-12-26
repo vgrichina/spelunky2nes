@@ -462,7 +462,34 @@ bare: ldy #43
 drawn: ldy #43
   txa
   sta (MP),y
-  ldy QTAIL
+  lda CKIND
+  cmp #K_BRANCH
+  beq looseLeaf
+  cmp #K_WATER
+  beq wasWet
+  cmp #K_WATERTOP
+  bne queued
+wasWet: cpx #K_WATER
+  beq queued
+  cpx #K_WATERTOP
+  beq queued
+  lda #25
+  bne effects
+looseLeaf: lda #18
+effects: pha
+  lda CC
+  jsr TIMES16
+  ora #8
+  sta FX_ORIGIN
+  sty FX_ORIGIN+1
+  lda CR
+  jsr TIMES16
+  ora #8
+  sta FX_ORIGIN+2
+  sty FX_ORIGIN+3
+  pla
+  jsr AFX_BRIDGE
+queued: ldy QTAIL
   lda CC
   ora #$80
   sta QUEUE,y

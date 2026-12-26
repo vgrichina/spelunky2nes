@@ -1,6 +1,6 @@
 CODE IG-OPEN-FLARES ( slot -- ) \ FLARES-OUT in game-rare.fth
-  lda #$9C
-  ldy #$E4
+  lda #$FB
+  ldy #$B1
   jmp IG_FAR
 END-CODE
 : KEY-WORK \ IG_R = the locked chest that the key touches: objects/oLockedChest.gml

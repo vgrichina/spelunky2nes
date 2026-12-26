@@ -16,7 +16,13 @@ CODE AFROGBOMB \ a fire frog is gone: a bomb, going off after 120 steps
 full: rts
 END-CODE
 CODE ASKULL \ a zombie is gone: its skull flies off
-  lda #3
+  lda AREA_NUMBER
+  cmp #1
+  bne skull
+  lda #26
+  ldy #8
+  jsr AFX_AT
+skull: lda #3
   jsr MROLLN
   eor #$FF             \ -(1 + n)
   sta MAY
