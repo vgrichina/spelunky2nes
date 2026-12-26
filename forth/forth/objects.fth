@@ -145,15 +145,27 @@ CODE SELECT_OBJ \ A -> X slot
 END-CODE
 CODE ALLOC_OBJ \ A = new nonzero type; A and X = slot, or $FF
   sta OBJECT_TYPE
-  ldx #0
+  ldx #0               \ Check four slots before advancing the loop.
 loop: lda OTYPE,x
   beq found
-  inx
+  lda OTYPE+1,x
+  beq second
+  lda OTYPE+2,x
+  beq third
+  lda OTYPE+3,x
+  beq fourth
+  txa
+  clc
+  adc #4
+  tax
   cpx #64
   bcc loop
   lda #$FF
   tax
   rts
+fourth: inx
+third: inx
+second: inx
 found: lda #0
   .rep 24
   sta OBJECTS+I*64,x

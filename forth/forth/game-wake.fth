@@ -65,71 +65,97 @@ all: lda #1
   sta WAKEOLDROW
   lda #0
   sta NEARN
-  sta THIDX
+  tax                   \ X is the record number, Y its offset within 64 records.
+  tay
   lda #<THINGS
   sta THPTR
   lda #>THINGS
   sta THPTR+1
-loop: ldy #0
-  lda (THPTR),y
-  beq out
-  ldy THIDX
-  lda CREATED,y
-  bne next
-  ldy #1
+loop: lda (THPTR),y
+  beq end
+  lda CREATED,x
+  bne step0
+  iny
   lda (THPTR),y
   sec
   sbc WALKPROBE
   cmp #25
-  bcs next
+  bcs step1
   iny
   lda (THPTR),y
   sec
   sbc AXISDELTA
   cmp #20
-  bcs next
+  bcs step2
+  stx THIDX
+  sty WAKESTART
   ldy NEARN
   cpy #$10
   beq look
   inc NEARN
   cpy #$F
   beq look
-  lda THIDX
+  txa
   sta NEARBY,y
-look: jsr try
-next: lda THPTR
+look: lda THPTR+1     \ Restore the base of the 64 records after this candidate.
+  pha
+  lda WAKESTART
+  sec
+  sbc #2
   clc
-  adc #4
+  adc #<THINGS
   sta THPTR
-  bcc page
+  bcc record
   inc THPTR+1
-page: inc THIDX
-  lda THIDX
-  cmp #160
+record: jsr try
+  pla
+  sta THPTR+1
+  lda #<THINGS
+  sta THPTR
+  ldy WAKESTART
+  ldx THIDX
+  jmp step2
+step0: iny
+step1: iny
+step2: iny
+  iny
+  beq page
+next: inx
+  cpx #160
   bcc loop
-  rts
+end: rts
+page: inc THPTR+1
+  bne next
 try: ldy #0            \ THIDX, THPTR: it comes to be, if it is in the window
   lda (THPTR),y
   sta TH_TYPE
   tay
   lda $D600,y
   sta OBJECT_FLAGS
+  lda #16               \ Convert a cell to pixels. Interrupts leave the multiplier alone.
+  sta $5206
   ldy #1
   lda (THPTR),y
-  jsr place
+  sta $5205
   ldy TH_TYPE
-  lda $D400,y
-  jsr off
+  lda $5205
+  clc
+  adc $D400,y
   sta POINTX
-  stx POINTX+1
+  lda $5206
+  adc #0
+  sta POINTX+1
   ldy #2
   lda (THPTR),y
-  jsr place
+  sta $5205
   ldy TH_TYPE
-  lda $D500,y
-  jsr off
+  lda $5205
+  clc
+  adc $D500,y
   sta POINTY
-  stx POINTY+1
+  lda $5206
+  adc #0
+  sta POINTY+1
   jsr VIEW_TEST
   beq no
   lda TH_TYPE
@@ -161,24 +187,6 @@ put: lda POINTX
   lda THIDX
   sta OSOURCE,x
 no: rts
-place: pha             \ times 16: TEMP low, X high
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tax
-  pla
-  asl a
-  asl a
-  asl a
-  asl a
-  sta TEMP
-  rts
-off: clc
-  adc TEMP
-  bcc o
-  inx
-o: rts
 END-CODE
 CODE WAKE_FAR \ for game-blast.fth in bank 29
   jsr WAKE_THINGS
