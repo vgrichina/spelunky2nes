@@ -92,6 +92,8 @@ function tables(file, number) {
     const list = [...new Set(all.map(b => b.slice(1).join()))].map(b => b.split(',').map(Number)), place = Array(256).fill(0), at = b => 1 + list.findIndex(l => l.join() === b.join());
     for (const b of all) if (b[0]) place[b[0]] = at(b.slice(1)) | (['manTrap', 'vampire', 'jaws', 'yeti'].includes(NAME(b[0])) ? 128 : 0);   // bit 7: see ALOWER
     out.push(`${at(THROWN)} CONSTANT AB_THROWN`, `${at(BEHIND)} CONSTANT AB_BEHIND`);
+    if (list.some(b => b[0] > 6 || b[1] > 16)) throw Error('a box begins too far right or low for AFINDS');
+    out.push(`${256 - Math.max(...list.map(b => 6 - b[0]))} CONSTANT AB_LEFT`, `${Math.max(0, ...list.map(b => b[2] - 1 - (6 - b[0])))} CONSTANT AB_RIGHT`);   // how far AFINDS looks
     table('ABOX', place);
     table('FX', [0, ...list.map(b => 6 - b[0])]); table('FY', [0, ...list.map(b => 16 - b[1])]); table('FW', [0, ...list.map(b => b[2] - 1)]); table('FH', [0, ...list.map(b => b[3] - 1)]);
     if (finds) table('ABREAKS', kinds.map(k => k.flags & 2));

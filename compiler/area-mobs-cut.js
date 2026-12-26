@@ -35,7 +35,9 @@ if (what === 'mines') {
   write(path.join(out, 'aims.fth'), word(mobs, 'MDIRECTION'));    // vampire and fishes
   write(path.join(out, 'slow.fth'), word(f('mobs-big.fth'), 'MSLOW'));   // yeti
   const finds = swap(swap(word(shop, 'MFINDS'), 'MFINDS', 'AFINDS'), /  lda OTYPE,x\n[^]*?t: sty MT2\n  tay\n/,
-    '  sty MT2\n  lda OTYPE,x\n  tay\n  lda ABOX,y           \\ 0: gone in this step, or no creature\n  beq no\n  bpl t\n  jsr ALOWER\nt: tay\n');
+    // most are far away: first by the widest of all boxes, before looking for its own. Carry is set at right:
+    '  sec\n  lda MC0\n  sbc OXL,x\n  sta MT\n  lda MC1\n  sbc OXH,x\n  beq right\n  cmp #$FF\n  bne loop\n  lda MT\n  cmp #AB_LEFT\n  bcc loop\n  bcs near\nright: lda MT\n  sbc #AB_RIGHT\n  bcc near\n  cmp MP4\n  bcs loop\nnear: ' +
+    'sty MT2\n  lda OTYPE,x\n  tay\n  lda ABOX,y           \\ 0: gone in this step, or no creature\n  beq no\n  bpl t\n  jsr ALOWER\nt: tay\n');
   const common = read(path.join(ours, 'area-common.fth')), at = common.indexOf('CODE AREA_NEW ');
   write(path.join(out, 'finds.fth'), word(common, 'ALOWER') + swap(word(shop, 'MBOXES'), '  sbc #5\n', '  sbc #7\n') + finds);   // banks 40 and 47
   write(path.join(out, 'common.fth'), without(common.slice(0, at), ['ALOWER']) + word(f('mobs-big.fth'), 'MTHIRD') + ['MCOMES', 'MGOES', 'MSWEEP', 'MREMOVE'].map(n => word(shop, n)).join('') +

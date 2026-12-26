@@ -77,7 +77,7 @@ heroRules.step = (h, m, ...rest) => {
   exact(m, true); try { platforms.before(); return heroStep(h, m, ...rest); } finally { platforms.after(); exact(m, false); }
 };
 require('../../build/levels/game/src/reference/creatures').after = w => { if (w.map === heroMap) { exact(w.map, true); platforms.last(w); } };
-globalThis.heroOn = (m, low, p) => { heroMap = m; heroLow = low; platforms = p; }; globalThis.heroOff = m => exact(m, false); globalThis.fallingNow = w => lying(w.map); globalThis.freed = []; globalThis.pushedIce = false; globalThis.looseIce = w => lying(w.map, 'ice');
+globalThis.heroOn = (m, low, p) => { heroMap = m; heroLow = low; platforms = p; }; globalThis.heroOff = m => exact(m, false); globalThis.fallingNow = w => lying(w.map); globalThis.freed = []; globalThis.pushedIce = globalThis.landedNow = false; globalThis.looseIce = w => lying(w.map, 'ice');
 globalThis.inOrder = w => [...looseIce(w), ...fallingNow(w)];
 // put somewhere else he has to look at the map again, as after a teleporter (HERO-DIRTY); and he is put into lakes too
 put("s.set('H_X', x); s.set('H_Y', y);\n  };", "s.set('H_X', x); s.set('H_Y', y); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0);\n  };");
@@ -118,13 +118,13 @@ put('  const look = shownLook(g), blocks', `  const look = shownLook(g);
       before() { blasts(); for (const o of fallingNow(w)) { I.sink(o, w); result.fallen++; } for (const o of looseIce(w)) { I.iceBlock(o, w); o.was = o.x; } },
       after() { I.wear(stood); },
       last() {
-        iceTurn(w); w.melted = -1; blasts(true);
+        iceTurn(w); w.melted = -1; blasts(true); landedNow = false;
         pushedIce = looseIce(w).some(o => o.x !== o.was);
         for (const i of freed.splice(0)) { w.setKind(i % w.cols, i / w.cols | 0, K.empty); w.map.blocks.push({ x: i % w.cols * 16, y: (i / w.cols | 0) * 16, w: 16, h: 16, vy: 0, movable: true, ice: true }); result.freed++; }
         if (w.yell) { w.yell = false; for (const t of w.thin) { const x = t.i % w.cols * 16, y = (t.i / w.cols | 0) * 16; if (x + 16 > w.viewX - 96 && x < w.viewX + 416 && y + 9 > w.viewY - 96 && y < w.viewY + 336) t.left -= 2; } }
         I.melt(w);
         for (const i of loose) if (w.kind[i] === K.darkFall) { w.setKind(i % w.cols, i / w.cols | 0, K.empty); low[i] = 0; w.map.blocks.push({ x: i % w.cols * 16, y: (i / w.cols | 0) * 16, w: 16, h: 9, vy: 0, falls: true }); result.loosened++; }
-        loose = []; for (const o of fallingNow(w)) { I.broken(o, w); if (o.dead) { o.landed = true; result.landed++; } }
+        loose = []; for (const o of fallingNow(w)) { I.broken(o, w); if (o.dead) { o.landed = landedNow = true; result.landed++; } }
       },
     });
     let r32 = seed ^ 0x5EED; const own = n => (r32 = (Math.imul(r32, 1664525) + 1013904223) >>> 0, (r32 >>> 8) % n); freed.length = 0;
@@ -143,7 +143,7 @@ put('  const look = shownLook(g), blocks', `  const look = shownLook(g);
   }
   const blocks`);
 put("      for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);\n", "      for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);\n      if (areaNow === 2) { for (const o of looseIce(w)) yield one('sBlock', 0, o.x, o.y); for (const o of fallingNow(w)) yield one('sGiantTikiHead', 0, o.x, o.y); }\n");   // these pictures are sIceBlock and sDarkFall there
-put("parts = play.blocks.length + (rock ? 4 : 0);", "parts = play.blocks.length + (rock ? 4 : 0) + (areaNow === 2 ? inOrder(play.w).length : 0); if (areaNow === 2 && !play.w.paused && !play.w.exited) { if (!!s.byte('PUSHED') !== pushedIce) bad('PUSHED', s.byte('PUSHED'), pushedIce); result.icePushed += pushedIce; if (s.byte('LOOSE') !== parts - fallingNow(play.w).length) bad('LOOSE', s.byte('LOOSE'), parts - fallingNow(play.w).length); };");
+put("parts = play.blocks.length + (rock ? 4 : 0);", "parts = play.blocks.length + (rock ? 4 : 0) + (areaNow === 2 ? inOrder(play.w).length : 0); if (areaNow === 2 && !play.w.paused && !play.w.exited) { if (landedNow && !s.byte('OLDNOISE')) bad('OLDNOISE', 0, 'the sound of a platform that breaks'); if (!!s.byte('PUSHED') !== pushedIce) bad('PUSHED', s.byte('PUSHED'), pushedIce); result.icePushed += pushedIce; if (s.byte('LOOSE') !== parts - fallingNow(play.w).length) bad('LOOSE', s.byte('LOOSE'), parts - fallingNow(play.w).length); };");
 put("    play.blocks.forEach(({ b }, i) => {", "    [...play.blocks, ...areaNow === 2 ? inOrder(play.w).map(b => ({ b })) : []].forEach(({ b }, i) => {");
 put("    'MAKE-LEVEL'() {", "    'NEW-MAP'() {");
 put("    REMEMBER() { s.inside = true; s.before?.(); },", "    REMEMBER() { s.inside = true; s.before?.(); },\n    'ICE-LOOSE'() { iceRoom = 8 - nes.ram[sym.QCOUNT]; },\n    ICE_LAST() { const i = areaNow === 2 && !s.byte('PAUSED') && nes.ram[sym.QCOUNT] < 8 && s.step ? freeIce(nes.prgRam) : undefined; nes.prgRam[FREE - 0x6000] = +(i !== undefined); if (i === undefined) return; s.poke('H_C', i % COLS); s.poke('H_R', i / COLS | 0); },");

@@ -2186,8 +2186,12 @@ each: ldy HF_I
   sta BFALL,y
 fast: inc HF_I
   bne each
-breaks: jsr HL_OUT
-  jmp each
+breaks: jsr HL_OUT       \ the wall it fell on breaks it: sndBreak, unless a creature has a sound in this step
+  lda $7DFC            \ OLDNOISE of game-base.fth
+  bne each
+  lda #12
+  sta $7DFC
+  bne each
 end: ldx HF_XS
   jmp HL_INSIDE
 END-CODE

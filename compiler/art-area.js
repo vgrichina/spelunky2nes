@@ -214,10 +214,13 @@ function colourPieces(original,ox,oy,pal,group,global,spritePalettes){
   const fireMap=/^area-Magma/.test(group)?{'bf3000':1,'ff4200':2,'ff9519':2,'fcff21':3,'fff568':3,'ffffff':3}:undefined;
   let pieces,cut=0;
   const whole=hues(original);
-  if(group==='area-UFO'&&original.h===16&&hues(original,8,16).red>=6){
-    // The saucer is steel, the exhaust is red/orange. Keep the two 8px
-    // sections in separate, nonoverlapping OAM scanline ranges.
-    pieces=[...sectionParts(original,ox,oy,0,8,2,true),...sectionParts(original,ox,oy,8,16,3,false)];
+  if(group==='area-UFO'){
+    // Steel and a pale dome in every frame; only the exhaust is red and only
+    // the beam green, from their first row down. The pilot's green in the dome
+    // does not count: a palette for each half would flicker with the animation.
+    const lit=[...Array(original.h).keys()].slice(8).find(y=>{const h=hues(original,y,y+1);return h.red>=2||y>=10&&h.green>=4;})??original.h;
+    const below=hues(original,lit),part=(from,to,pal,up)=>sectionParts(original,ox,oy,from,to,pal,up).map(p=>({...p,pal}));
+    pieces=lit<original.h&&below.red+below.green>=6?[...part(0,lit,2,true),...part(lit,original.h,below.red>below.green?3:1,false)]:part(0,original.h,2,false);
   }
   if(!pieces&&whole.red>=8&&whole.green>=8){
     let best=0;
