@@ -121,7 +121,8 @@ function useArea(level, flags) {
   pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   if (a === 4) { // his art has other numbers, and the damsel comes with her tiles: compiler/olmec-pages.js, which player/test/olmec-pages.js checks
     const at = dir => f => fs.readFileSync(path.join(dir, /^(schr|frame)/.test(f) ? 'window' : '', f)), mine = at(path.join(dir, 'art')), made = require('../../compiler/olmec-pages').install({ file: mine, sprites }, { file: at(path.join(root, 'build/art/olmec')), sprites: JSON.parse(own('sprites.json')) }, PAGES.map((p, page) => ({ frames: mine(\`frames\${p}.bin\`), page })), spriteTiles, JSON.parse(own('window/sprite-window-layout.json')));
-    pages = [...made.pages.map(p => ({ frames: p.frames, ...p.windows })), areaRope]; spriteTiles = made.chr;
+    pages = [...made.pages.map(p => ({ frames: p.frames, ...p.windows })), { frames: window(\`frames-\${PAGES.length}.bin\`), ...windowTables(window, \`-\${PAGES.length}\`) }, areaRope];   // the last but one: THIRD_FRAMES of the game, the sceptre and the fire frog
+    spriteTiles = made.chr;
   }
   ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];
   behind = process.env.E30_CONTROL ? Buffer.alloc(256) : art('behind-' + a + '.bin'); backdrop = cavePattern(names);
@@ -499,7 +500,7 @@ put('  const items = () => w.objects.filter', `  if (level === 16) {
     w.camera();
   }
   const items = () => w.objects.filter`);
-put('if (!s.leaving) s.speed = Math.min(16, 4 +', 'if (!s.leaving) s.speed = level === 16 ? 8 : Math.min(16, 4 +');
+put('if (!s.leaving) s.speed = Math.min(16, 4 +', 'if (!s.leaving) s.speed = level === 16 ? Math.abs(w.displayX - s.x) <= 8 ? 10 : 8 : Math.min(16, 4 +');
 put('    SEND_STAGE() { if (stepStart)', "    SEND_STAGE() { if (s.byte('HLEVEL') === 16) s.shakes?.(); if (stepStart)");
 put('  if (h.dead && !play.w.exited || !leave ||', '  if ((play.w.level === 16 && s.smoked) || h.dead && !play.w.exited || !leave ||');
 // Level 16: LOOK of rows 42-48 lies at 737C, and both maps are whole in PRG-RAM bank 2, where the picture comes from. It must hold what bank 0 has

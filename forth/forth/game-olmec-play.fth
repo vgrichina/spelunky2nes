@@ -104,7 +104,9 @@ END-CODE
       L_RISER IF L_INTRO_VIEW THEN
       TARGETX !
     THEN
-    8 CAMSTEP !
+    \ He falls 10 pixels a step, and in the original the view goes with him. BG_ARM refuses his body only when two columns
+    \ come in one step, so 10 is allowed when the picture has 8 or less to go sideways: one column at most.
+    TARGETX @ CAMX @ - 8 + 17 U< IF 10 ELSE 8 THEN CAMSTEP !
   THEN
   \ Only TALL-CALL may advance the streamed rows and columns in this room.
   L_SYNC 4 TALL-CALL ADVANCE-CAMERA 1 TALL-CALL MAY-WRITE SEND_STAGE

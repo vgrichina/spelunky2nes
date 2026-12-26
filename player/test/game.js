@@ -1406,7 +1406,8 @@ function playLevel(s, play, rnd, leave) {
     if (play.w.exited || play.died || toExit && !dash.length && !put && play.w.held) break;
   }
   nes.pad = 0; put = null;
-  if (h.dead && !play.w.exited || !leave || [-8, 0, 8].some(d => !play.w.map.point(play.w.exit.x + d, play.w.exit.y + 8))) return;   // a bomb took the ground at the exit
+  const noFloor = () => [-8, 0, 8].some(d => !play.w.map.point(play.w.exit.x + d, play.w.exit.y + 8));
+  if (h.dead && !play.w.exited || !leave || noFloor()) return;   // a bomb took the ground at the exit
   for (let i = 0; i < (LOAD === 'late' ? 9 : 3); i++) s.frame();          // START may still be down; late steps take longer to see it
   if (play.w.paused) { nes.pad = 0x10; for (let i = 0; i < (LOAD === 'late' ? 6 : 2); i++) s.frame(); nes.pad = 0; for (let i = 0; i < (LOAD === 'late' ? 6 : 0); i++) s.frame(); }
   const rests = () => { for (let i = 0; i < 400 && !h.dead && !play.w.exited && (h.stunned || h.vy || h.vx || h.state === 24 || h.whipping); i++) s.frame(); };
@@ -1429,6 +1430,7 @@ function playLevel(s, play, rnd, leave) {
   up(12);
   // a creature or a push block may have moved him away or into the air meanwhile: again, but not if he stood there
   for (let i = 0; i < 4 && !h.dead && !play.w.exited && (Math.abs(h.x - play.w.exit.x) > 8 || h.x === play.w.exit.x + 8 || h.y !== play.w.exit.y || h.vy || h.stunned || thrown); i++) { goTo(0, 0); up(12); }   // or he stands on something else than the floor by now: up() sees whether he could have left
+  if (!play.w.exited && noFloor()) return;                            // a bomb that was still burning above took it since
   assert(play.w.exited || h.dead || thrown, `seed ${play.seed} level ${play.level}: UP at the exit does nothing: he is at ${h.x - play.w.exit.x},${h.y - play.w.exit.y} state ${h.state} stunned ${h.stunned} paused ${play.w.paused} vy ${h.vy}`);
 }
 function waitScreen(s, name) {
