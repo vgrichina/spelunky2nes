@@ -11,6 +11,10 @@ HEX
 7F4B CONSTANT GB_REC1  \ AR1 and AR2 of area-more.fth
 7F5B CONSTANT GB_REC2
 35 CONSTANT GB_SHOT    \ MOWN of mobs-big.fth: the bullet's slot, MBULLET has put it there
+E6 CONSTANT GX
+67FD CONSTANT EXIT2_C   \ the second way out, the gold door or that of the black market: column, row
+67FE CONSTANT EXIT2_R
+67FF CONSTANT EXIT2_V   \ 0 none, else the bit that it sets in GEN_STATE: 8 to the City of Gold, 2 to the market. Bit 7: still closed
 FF CONSTANT GB_NOBODY  \ in OFRAME of one that spikes or lava killed: nobody gets the kill, area-base.fth
 67BC CONSTANT GB_AYB   \ AYB of area-ice.fth: bit 3 the yeti is dead, bit 2 he has been counted
 CODE GB_COUNT \ X = slot of one that is dead, A = the place of its kind in XCOUNTS: it counts, and the items' code lists what it left. X stays
@@ -341,6 +345,401 @@ next: dex
   bpl l
   rts
 END-CODE
+CODE GB_OPENS \ X = data stack, stays. Does the second way out open?
+  cmp #$82
+  beq market
+  lda HELD+1           \ the gold door: oGoldDoor.gml, the sceptre that he holds touches it
+  bne no
+  ldy HELD
+  lda OTYPE,y
+  cmp #$FD
+  bne no
+  lda EXIT2_C          \ more than 8 to its left, less than 24
+  jsr times16
+  clc
+  lda OXL,y
+  adc #7
+  sta TEMP
+  lda OXH,y
+  adc #0
+  sta GTMP
+  jsr less
+  cmp #31
+  bcs no
+  lda EXIT2_R          \ 5 above, 21 below
+  jsr times16
+  clc
+  lda OYL,y
+  adc #4
+  sta TEMP
+  lda OYH,y
+  adc #0
+  sta GTMP
+  jsr less
+  cmp #25
+  bcs no
+  lda H_GEAR_HI
+  and #32
+  bne crowned
+  lda #GB_SAY_FITS
+  sta IG_SAY
+no: rts
+crowned: lda #GB_GOLDDOOR \ not while a smash trap rests before it
+  jsr stands
+  bne no
+  lda #GB_EXIT_TEMPLE
+  jsr becomes
+  beq no
+  ldy HELD             \ the sceptre is gone, as IG-MARK-DEAD does it; IG-CLEAN comes next in this step
+  lda OSTATUS,y
+  ora #$80
+  sta OSTATUS,y
+  lda #1
+  sta IG_REMOVED
+  lda #$FF
+  sta HELD
+  sta HELD+1
+  lda #23              \ a chest opens
+  sta OLDNOISE
+  rts
+market: lda #0         \ his door shows when the wall before it is gone
+  jsr stands
+  bne no
+  lda #GB_EXIT_JUNGLE
+becomes: pha           \ A = look: the cell is an exit now. Z set: the queue of changed cells is full, next step again
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  lda #0
+  sta 1,x
+  sta 3,x
+  sta 5,x
+  sta 7,x
+  lda #GB_EXIT
+  sta 6,x
+  pla
+  sta 4,x
+  lda EXIT2_C
+  sta 2,x
+  lda EXIT2_R
+  sta 0,x
+  jsr CHANGE_CELL
+  lda 0,x
+  inx
+  inx
+  cmp #0
+  beq full
+  asl EXIT2_V          \ open
+  lsr EXIT2_V
+  lda #1
+  sta GRIDMOVED
+full: rts
+stands: pha            \ Z set: the cell's kind is A
+  lda EXIT2_C
+  ldy EXIT2_R
+  jsr CELL_PTR
+  pla
+  ldy #0
+  cmp (PTR),y
+  rts
+times16: sta $5205
+  lda #16
+  sta $5206
+  rts
+less: sec              \ A = GTMP:TEMP less the product, FF if that is not 0-255
+  lda TEMP
+  sbc $5205
+  sta TEMP
+  lda GTMP
+  sbc $5206
+  bne far
+  lda TEMP
+  rts
+far: lda #$FF
+  rts
+END-CODE
+CODE GB_ROLL \ A = n: A = 0 to n - 1, as IG_ROLL_REG, which is in another bank. X and Y stay
+  sta $5205
+  lda IG_RANDOM+1
+  lsr a
+  lda IG_RANDOM
+  ror a
+  eor IG_RANDOM+1
+  sta IG_RANDOM+1
+  ror a
+  eor IG_RANDOM
+  sta IG_RANDOM
+  eor IG_RANDOM+1
+  sta IG_RANDOM+1
+  clc
+  lda IG_RANDOM+2
+  adc #$87
+  sta IG_RANDOM+2
+  lda IG_RANDOM+3
+  adc #$64
+  sta IG_RANDOM+3
+  clc
+  lda IG_RANDOM
+  adc IG_RANDOM+2
+  sta IG_R
+  lda IG_RANDOM+1
+  adc IG_RANDOM+3
+  sta IG_R+1
+  lda IG_R
+  sta $5206
+  lda $5206
+  sta IG_R
+  lda IG_R+1
+  sta $5206
+  clc
+  lda $5205
+  adc IG_R
+  lda $5206
+  adc #0
+  rts
+END-CODE
+CODE GB_QUEUE \ loot that comes out as soon as there is a slot: A = type, IG_LOOT = x, IG_AGE = y, IG_BEST = speeds. X stays
+  tay
+  txa
+  pha
+  ldx IG_DEBRIS_TAIL
+  inx
+  cpx IG_QUEUE_LIMIT
+  bcc room
+  ldx #0
+room: cpx IG_DEBRIS_HEAD
+  beq full
+  lda #0
+  sta H_PTR+1
+  lda IG_DEBRIS_TAIL
+  stx IG_DEBRIS_TAIL
+  .rep 3
+  asl a
+  rol H_PTR+1
+  .end
+  sta H_PTR
+  sec
+  lda #<IG_QUEUE_TOP
+  sbc H_PTR
+  sta H_PTR
+  lda #>IG_QUEUE_TOP
+  sbc H_PTR+1
+  sta H_PTR+1
+  tya
+  ldy #0
+  sta (H_PTR),y
+  iny
+  lda IG_LOOT
+  sta (H_PTR),y
+  iny
+  lda IG_LOOT+1
+  sta (H_PTR),y
+  iny
+  lda IG_AGE
+  sta (H_PTR),y
+  iny
+  lda IG_AGE+1
+  sta (H_PTR),y
+  iny
+  lda IG_BEST
+  sta (H_PTR),y
+  iny
+  lda IG_BEST+1
+  sta (H_PTR),y
+  pla
+  tax
+  rts
+full: lda #1
+  sta IG_FAILED
+  pla
+  tax
+  rts
+END-CODE
+CODE GB_WORTH \ the cell IG_COL, IG_ROW has broken, IG_SCAN_KIND was in it: gems come out, and in the City of Gold it counts as one with much gold
+  ldy #7               \ (objects/oTemple.gml, oBlock.gml, oXocBlock.gml)
+kind: lda kinds,y
+  cmp IG_SCAN_KIND
+  beq found
+  dey
+  bpl kind
+  rts
+found: lda number,y
+  beq city
+  pha
+  lda gems,y
+  pha
+  lda #0
+  sta IG_LOOT+1
+  sta IG_AGE+1
+  sta IG_BEST
+  sta IG_BEST+1
+  lda IG_COL
+  .rep 4
+  asl a
+  rol IG_LOOT+1
+  .end
+  ora #8
+  sta IG_LOOT
+  lda IG_ROW
+  .rep 4
+  asl a
+  rol IG_AGE+1
+  .end
+  ora #8
+  sta IG_AGE
+  pla
+  tay
+  pla
+  lsr a
+  bcs one              \ 1 in a wall, 2 of Lady Xoc's
+  tya
+  pha
+  jsr GB_QUEUE
+  pla
+  tay
+one: tya
+  jsr GB_QUEUE
+  lda #$94             \ IG-FLUSH-DEBRIS
+  ldy #$FC
+  jsr IG_FAR
+city: lda GEN_FLAGS+1
+  and #2
+  beq no
+  lda L_GOLD+1
+  sta IG_SIDE
+no: rts
+kinds: .byte IK_BRICK IK_BLOCK IK_RUBYBRICK IK_XOC IK_XOCDIAMOND IK_XOCSAPPHIRE IK_XOCEMERALD IK_XOCRUBY
+gems: .byte 0 0 IT_RUBYBIG 0 IT_DIAMOND IT_SAPPHIREBIG IT_EMERALDBIG IT_RUBYBIG
+number: .byte 0 0 1 0 2 2 2 2
+END-CODE
+CODE GB_SCATTER \ A = low byte, Y = high byte: + 8 + 0 to 4 - 0 to 4, the same way back
+  clc
+  adc #8
+  bcc one
+  iny
+one: sta IG_BEST
+  lda #5
+  jsr GB_ROLL
+  clc
+  adc IG_BEST
+  bcc two
+  iny
+two: sta IG_BEST
+  lda #5
+  jsr GB_ROLL
+  eor #255
+  sec
+  adc IG_BEST
+  bcs done
+  dey
+done: rts
+END-CODE
+CODE GB_BLOCKWORTH \ push block IG_J breaks: gold in the City of Gold (oPushBlock.gml 1_0)
+  lda GEN_FLAGS+1
+  and #2
+  beq no
+  lda #3
+piece: pha
+  txa
+  pha
+  lda IG_J
+  asl a
+  asl a
+  tax
+  ldy H_BLOCKS+1,x
+  lda H_BLOCKS,x
+  jsr GB_SCATTER
+  sta IG_LOOT
+  sty IG_LOOT+1
+  ldy H_BLOCKS+3,x
+  lda H_BLOCKS+2,x
+  jsr GB_SCATTER
+  sta IG_AGE
+  sty IG_AGE+1
+  lda #4
+  jsr GB_ROLL
+  sta IG_BEST
+  lda #4
+  jsr GB_ROLL
+  eor #255
+  sec
+  adc IG_BEST
+  sta IG_BEST
+  lda #3
+  jsr GB_ROLL
+  clc
+  adc #2
+  sta IG_BEST+1
+  pla
+  tax
+  pla
+  pha
+  beq big
+  lda #IT_GOLDCHUNK
+  bne put
+big: lda #IT_GOLDNUGGET
+put: jsr GB_QUEUE
+  pla
+  sec
+  sbc #1
+  bpl piece
+  lda #$94             \ IG-FLUSH-DEBRIS
+  ldy #$FC
+  jmp IG_FAR
+no: rts
+END-CODE
+CODE GB_LEAVES \ carry set: the hero stands in the second way out, GX = its middle, and GEN_STATE says where it leads. X stays
+  lda AREA_NUMBER
+  beq no
+  cmp #4
+  bcs no
+  lda EXIT2_V
+  beq no
+  bmi no
+  eor #$FF
+  and GEN_STATE
+  sta GEN_STATE
+  txa
+  pha
+  ldx #0
+  lda EXIT2_C
+  jsr axis
+  bne off
+  ldx #2
+  lda EXIT2_R
+  jsr axis
+  bne off
+  lda EXIT2_V
+  ora GEN_STATE
+  sta GEN_STATE
+  pla
+  tax
+  sec
+  rts
+off: pla
+  tax
+no: clc
+  rts
+axis: sta $5205        \ Z set: he is in this column or row
+  lda #16
+  sta $5206
+  lda $5206
+  sta GX+1,x
+  lda $5205
+  ora #8
+  sta GX,x
+  eor H_X,x
+  and #$F0
+  bne out
+  lda GX+1,x
+  cmp H_X+1,x
+out: rts
+END-CODE
 \ Lava of levels 13-15 against the mines' creatures and against things: `burnsUp` and `lavaTakes` of reference/area-temple.js with w.nes. GB_SORT, by type:
 \ bit 0 an enemy, 1 a thing or treasure, 2 a bomb, 3 a caveman or shopkeeper, 4 the giant spider, 5 the damsel, 6 the sceptre.
 7F6D CONSTANT GB_AT    \ place in the order
@@ -653,7 +1052,10 @@ hits: lda #$A8         \ AREA_BODIES
   jmp hits
 none: pla
   tax
+  lda EXIT2_V
+  bmi closed
   rts
+closed: jmp GB_OPENS
 END-CODE
 CODE GB_BULLET \ X = slot of a bullet, 7210 .. 7215 = the box that it swept: carry clear: hits nobody. Else X = whom, or the bullet itself: all is done
   ldy #0
@@ -747,7 +1149,77 @@ CODE GB_TRAP \ X = slot of a creature of types 85-DF: its box for TTEST of mobs-
 none: sec
   rts
 END-CODE
+CODE GB_WAYS \ the second way out; and ankh and crown get the numbers that they have in play. X stays
+  lda #0
+  sta EXIT2_V
+  sta EXIT2_R
+  lda #<THINGS
+  sta PTR
+  lda #>THINGS
+  sta PTR+1
+thing: ldy #0
+  lda (PTR),y
+  beq walls
+  ldy #$FE
+  cmp #GB_CROWN
+  beq own
+  iny
+  cmp #GB_ANKH
+  beq own
+  cmp #GB_XMARKET
+  beq market
+  cmp #GB_COVERED      \ the gold door behind a smash trap
+  bne next
+  ldy #3
+  lda (PTR),y
+  cmp #GB_GOLDDOOR
+  bne next
+  lda #$88
+  bne door
+own: tya
+  ldy #0
+  sta (PTR),y
+  jmp next
+market: lda #$82
+door: sta EXIT2_V
+  ldy #1
+  lda (PTR),y
+  sta EXIT2_C
+  iny
+  lda (PTR),y
+  sta EXIT2_R
+next: clc
+  lda PTR
+  adc #4
+  sta PTR
+  bcc thing
+  inc PTR+1
+  bne thing
+walls: lda GEN_FLAGS+1
+  and #1
+  beq done
+  lda EXIT2_V
+  bne done
+row: lda #0
+  ldy EXIT2_R
+  jsr CELL_PTR
+  bcc done
+  ldy #0
+cell: lda (PTR),y
+  cmp #GB_GOLDDOOR
+  beq found
+  iny
+  cpy COLS
+  bcc cell
+  inc EXIT2_R
+  bne row
+found: sty EXIT2_C
+  lda #$88
+  sta EXIT2_V
+done: rts
+END-CODE
 CODE GB_INIT \ a new level, after MOBS-INIT
+  jsr GB_WAYS
   lda #0
   sta GB_FLUNG
   ldy #0               \ the generator has used 66E8-67FC

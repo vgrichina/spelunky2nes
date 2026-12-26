@@ -211,7 +211,7 @@ send: sta HUDBUF+1
 done: rts
 END-CODE
 
-CODE HUD_SEED \ eight hexadecimal digits with the high end of the seed first
+CODE HUD_SEED \ in bank 123, as HUD_KIT: COLD_GAME in compiler/game-link.js. Eight hexadecimal digits with the high end of the seed first
   ldx #3
   ldy #0
 s: lda HEAD,x

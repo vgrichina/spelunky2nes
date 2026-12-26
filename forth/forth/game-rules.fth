@@ -240,6 +240,20 @@ CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero 
 no: clc
   rts
 END-CODE
+CODE AT_EXIT \ carry set: he stands in a way out, GX = its middle. X is lost
+  lda #$C3             \ the gold door or that of the black market: GB_LEAVES of game-beasts.fth
+  ldy #$DE
+  jsr IG_FAR
+  bcs yes
+  ldx #0
+  lda HEND
+  jsr EXIT_AXIS
+  bcc yes
+  ldx #2
+  lda HEND+1
+  jmp EXIT_AXIS
+yes: rts
+END-CODE
 CODE LEAVES? ( -- f ) \ UP while he stands in front of the exit; he then is in its middle
   dex
   dex
@@ -256,13 +270,7 @@ CODE LEAVES? ( -- f ) \ UP while he stands in front of the exit; he then is in i
   jsr H_IS_GROUND
   bcs no
   stx XSAVE
-  ldx #0
-  lda HEND
-  jsr EXIT_AXIS
-  bcc no2
-  ldx #2
-  lda HEND+1
-  jsr EXIT_AXIS
+  jsr AT_EXIT
   bcc no2
   ldx #3
 l: lda GX,x

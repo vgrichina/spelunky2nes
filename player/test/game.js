@@ -340,7 +340,7 @@ function pictures(o, first) { // which list, how long each: as creature-states.j
   return { page, frame: frames[a.at][0], flip, x: o.x + (flip && o.type !== 'damsel' ? o.type.startsWith('giant') ? 32 : 16 : 0), y: o.y };   // the damsel's place is her middle
 }
 // Things that the items' code moves
-const RUNTIME = { 0xE7: 'goldChunk', 0xE8: 'bomb', 0xE9: 'explosion', 0xEA: 'ropeThrow', 0xEB: 'ropeEnd', 0xEC: 'ropeTop', 0xED: 'rope', 0xEE: 'arrow', 0xEF: 'emerald', 0xF0: 'sapphire', 0xF1: 'ruby', 0xF2: 'diamond', 0xF3: 'mattockHead', 0xF4: 'kapala', 0xF5: 'flare', 0xF6: 'udjatEye', 0xF7: 'ball', 0xF8: 'looseRope', 0xF9: 'fireFrogBomb', 0xFA: 'lampItem', 0xFB: 'lampRedItem', 0xFC: 'fishBone' }, typeId = n => +(Object.keys(RUNTIME).find(k => RUNTIME[k] === n) ?? THING[n]);
+const RUNTIME = { 0xE7: 'goldChunk', 0xE8: 'bomb', 0xE9: 'explosion', 0xEA: 'ropeThrow', 0xEB: 'ropeEnd', 0xEC: 'ropeTop', 0xED: 'rope', 0xEE: 'arrow', 0xEF: 'emerald', 0xF0: 'sapphire', 0xF1: 'ruby', 0xF2: 'diamond', 0xF3: 'mattockHead', 0xF4: 'kapala', 0xF5: 'flare', 0xF6: 'udjatEye', 0xF7: 'ball', 0xF8: 'looseRope', 0xF9: 'fireFrogBomb', 0xFA: 'lampItem', 0xFB: 'lampRedItem', 0xFC: 'fishBone', 0xFD: 'sceptre', 0xFE: 'crown', 0xFF: 'ankh' }, typeId = n => +(Object.keys(RUNTIME).find(k => RUNTIME[k] === n) ?? THING[n]);
 const typeName = id => RUNTIME[id] ?? things[id]?.object?.slice(1).replace(/^./, c => c.toLowerCase()) ?? "type " + id;
 const GLOWS = ['flare', 'flareCrate', 'lampItem', 'explosion', 'ghost'];                // what gives light
 const LAMP_ITEMS = ['lampItem', 'lampRedItem'];
@@ -348,7 +348,7 @@ const LOOTED = ['goldChunk', 'emerald', 'sapphire', 'ruby', 'goldNugget', 'goldB
 const HEADS = ['kaliHead', 'giantTikiHead', 'lamp', 'lampRed'];              // part of the cave, but the spiders, the boulder and the lamps that fall come out of them
 function game(g, seed, level, progress = {}) {
   const list = [], from = [];
-  for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || HEADS.includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
+  for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || [...HEADS, 'crown', 'ankh'].includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
   const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress, pad: 0x20 }), mobs = () => w.objects.filter(isMob);
   const items = () => w.objects.filter(o => !isMob(o) && o.type !== 'pushBlock' && o.type !== 'arrowTrap' && o.type !== 'rope' && o.type !== 'boulder' && !HEADS.includes(o.type) && !o.end);   // a rope is one thing in the console: its end while it comes down, then its top
   w.objects.filter(o => o.type !== 'pushBlock' && o.type !== 'arrowTrap').slice(0, from.length).forEach((o, i) => { o.source = from[i]; });
@@ -506,6 +506,7 @@ function game(g, seed, level, progress = {}) {
         t.x = t.b.x; t.y = t.b.y;
       } else still.push(t);
       for (const i of cells) if (w.kind[i] === KIND.web && before[i] !== KIND.web) { look[i] = names.sWeb; result.webBalls = (result.webBalls ?? 0) + 1; }   // a web ball has become a web
+        else if (w.kind[i] === KIND.exit) look[i] = names.sExit;                 // the gold door
       blast(cells, before);
       for (let i = lamps.length; i--;) if (lamps[i].dead) { look[lamps[i].y / 16 * COLS + lamps[i].x / 16] = caveLook(lamps[i].y / 16 * COLS + lamps[i].x / 16); lamps.splice(i, 1); result.lampsFallen = (result.lampsFallen ?? 0) + 1; }
       for (const t of still) if (!t.b.dead && t.sprite && !(t.x & 15 | t.y & 15) && !w.exited && t.x >= w.viewX - 16 && t.x < w.viewX + 336 && t.y >= w.viewY - 16 && t.y < w.viewY + 256) {
@@ -726,7 +727,7 @@ function follow(s, seed, level, g, progress) {
   result.levels++; result.dark += +!!g.flags.dark;
   h.hp = s.byte('LIFE'); play.bar = baseHud(h.hp, bag(s), play.w.equipment, gearLine(gearTiles(play.w, seed)), level);
   const shop = play.w.path.flat().findIndex(p => p === 4 || p === 5);
-  const says = play.says = Says.create({ w: play.w, level, dark: g.flags.dark, pit: g.flags.snakePit, altar: g.flags.altar, shop: { room: shop, type: SHOPS.indexOf(g.flags.shop) } });
+  const says = play.says = Says.create({ w: play.w, level, dark: g.flags.dark, pit: g.flags.snakePit, prayers: g.flags.sacrificePit, city: g.flags.cityOfGold, shop: { room: shop, type: SHOPS.indexOf(g.flags.shop) } });
   // the console's creatures, in the order of their steps; the slot is where one lies, which only the order of drawing needs
   const O = f => sym[f] - 0x6000, field = (f, i) => sym[f] < 0x2000 ? nes.ram[sym[f] + i] : nes.prgRam[O(f) + i], wide = (l, i) => s16(field(l + 'L', i) | field(l + 'H', i) << 8);
   const order = () => Array.from({ length: nes.prgRam[0x10D8] }, (_, i) => nes.prgRam[0x1030 + i]);
@@ -1010,7 +1011,7 @@ function follow(s, seed, level, g, progress) {
     }
     play.blocks.forEach(({ b }, i) => { for (const [k, o] of [['x', 0], ['y', 2]]) { const a = sym.H_BLOCKS - 0x6000 + 4 * i + o, v = nes.prgRam[a] | nes.prgRam[a + 1] << 8; if (v !== b[k]) bad(`${k} of block ${i}`, v, b[k]); } });
     for (const [n, v] of [['LOGICX', play.w.viewX], ['LOGICY', play.w.viewY], ['TARGETX', play.w.displayX], ['TARGETY', play.w.displayY], ['CAMX', play.x], ['CAMY', play.y]]) if (s.word(n) !== v) bad(n, s.word(n), v);
-    const darkNow = +!!(play.w.flags.dark && !h.dead); if (steps > 1 && nes.ram[0x5FE] !== s.darkWas) bad('dark', nes.ram[0x5FE], s.darkWas); s.darkWas = darkNow; if (darkNow) result.scenes['dark steps'] = (result.scenes['dark steps'] ?? 0) + 1;
+    const darkNow = +!!(play.w.flags.dark && !h.dead && !play.w.equipment.crown); if (steps > 1 && nes.ram[0x5FE] !== s.darkWas) bad('dark', nes.ram[0x5FE], s.darkWas); s.darkWas = darkNow; if (darkNow) result.scenes['dark steps'] = (result.scenes['dark steps'] ?? 0) + 1;
     s.lit = play.lit; s.checkLight();
     if (s.byte('SHAKE_COUNT') !== (play.w.shake ?? 0)) bad('shaking for', s.byte('SHAKE_COUNT'), play.w.shake ?? 0);
     // in play the picture never leaves the part of the cave where things wake: so a player sees no thing missing. After the test has put him far away it has to come there first

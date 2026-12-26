@@ -282,6 +282,7 @@ function build(art, generator, sound, out, tools) {
   level(0, table); level(0x500, file('pal.bin')); level(0x540, Buffer.from(kindFlags)); level(0x600, hero); level(0x1700, rest);
   const { kinds } = require('./kinds').romKinds(), origins = [t => t.dx, t => t.dy, t => t.category === 'creature' ? 2 : 0];         // for WAKE-OBJECTS
   origins.forEach((f, i) => level(0x1400 + i * 256, Buffer.from(things.map(t => t.object ? f(t) : 0))));
+  level(0x14FD, Buffer.from([8, 8, 8])); level(0x15FD, Buffer.from([8, 8, 8]));                          // sceptre, crown and ankh by their numbers in play
   const { PALETTE_VARIANTS, PALETTE_END, PALETTE_BYTES } = require('./game-areas');
   const variants = file('pal-levels.bin'), variantAt = PALETTE_VARIANTS - 0xC000;
   if (variants.length !== PALETTE_BYTES || data.subarray(variantAt, PALETTE_END - 0xC000).some(Boolean))
@@ -359,6 +360,10 @@ function build(art, generator, sound, out, tools) {
     `${heart[0].tile} CONSTANT HUD_HEART_LEFT`, `${heart[1].tile} CONSTANT HUD_HEART_RIGHT`, `${bomb[0] - 4} CONSTANT MINE_BOMB_OFFSET`, ''].join('\n'));
   const later = require('./area-beasts'), theirs = later.spritesOf('jungle'), at3 = later.page('jungle').at;   // the third page
   const left = (s, n) => { const f = theirs[s].frames.map(f => at3[theirs[s].page + ':' + f]); if (f.length !== n || f.some((v, i) => v !== f[0] + i)) throw Error('pictures of ' + s); return f[0]; };
+  for (const [area, ...names] of [['jungle', 'sAnkh'], ['ice', 'sCrown'], ['temple', 'sSceptreRight', 'sSceptreLeft'], ['olmec', 'sSceptreRight', 'sSceptreLeft', 'sFireFrogArmedL'], ['jungle', 'sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL']]) {   // PUT_ITEM takes them for 0 and 1, and the bomb for 2 in each area
+    const s = later.spritesOf(area), { at } = later.page(area);
+    names.forEach((n, i) => { if (at[s[n].page + ':' + s[n].frames[0]] !== i) throw Error('picture ' + n + ' of ' + area); });
+  }
   const flash = sprites.sTeleporter.frames.map(f => hero2.at[sprites.sTeleporter.page + ':' + f]);
   fs.writeFileSync(path.join(out, 'draw-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${PRG.sprites | 128} CONSTANT FRAMES_1`, `${THING.chest} CONSTANT T_CHEST`, `${first2('sChestOpen')} CONSTANT F_CHESTOPEN`, `${first2('sDiceRoll')} CONSTANT F_DICEROLL`, `${left('sFireFrogArmedL', 3)} CONSTANT F_FROGBOMB`, `${first2('sFlareCrate')} CONSTANT F_FLARECRATE`, ...rare.map(([n, [s]]) => `${first2(s)} CONSTANT F_${n}`),
     ...table8('ITEM_FRAMES', Array.from({ length: 128 }, (_, i) => looksOf(i)[0])), ...table8('ITEM_LOOKS', Array.from({ length: 128 }, (_, i) => looksOf(i)[1])), ...table8('TELEPORTER_FRAMES', flash), ''].join('\n'));

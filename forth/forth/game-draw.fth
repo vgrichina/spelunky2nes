@@ -500,12 +500,20 @@ sides: lda ITEM_LOOKS,y
   jmp SIDED
 plain: cpy #$79
   beq frog
+  cpy #IT_SCEPTRE-$80
+  bcs own
   cpy #IT_LAMPITEM-$80
   lda ITEM_FRAMES,y
   bcc still
   adc OFACE,x          \ carry is set
   sbc #0
 still: jmp PUT_SLOT
+own: jsr THIRD_FRAMES  \ sceptre, crown and ankh: each is the first in its area's page
+  lda #0
+  cpy #IT_CROWN-$80
+  bcs still
+  lda OFACE,x          \ the sceptre has two sides
+  bpl still
 frog: jsr THIRD_FRAMES \ the bomb of a fire frog: three pictures in turn, 2 steps each
   lda OTIMERL,x
   lsr a

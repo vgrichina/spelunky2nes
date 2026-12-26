@@ -46,7 +46,8 @@ for (const [n, line, was] of [['General', 'SUPPLY SHOP!'], ['Bomb', 'BOMB SHOP!'
   say('welcome' + n, [`WELCOME TO ${NAME}'S`, line], 200, [`WELCOME TO ${NAME}'S ${was ? was[0] : line}`, ...(was ? was.slice(1) : [])]);
 // what he has got: the bits of H_GEAR_LO and H_GEAR_HI, then what is no gear
 const GEAR = { springShoes: ['YOU GOT SPRING SHOES!', 'YOU FEEL BOUNCY.'], gloves: 'YOU GOT CLIMBING GLOVES!', spikeShoes: 'YOU GOT SPIKE SHOES!', capePickup: 'YOU GOT A CAPE!', jetpack: 'YOU GOT A JETPACK!', paraPickup: ['YOU GOT A PARACHUTE!', 'IT WILL DEPLOY AUTOMATICALLY.'],
-  mitt: "YOU GOT A PITCHER'S MITT!", paste: 'YOU GOT STICKY BOMBS!', compass: 'YOU GOT A COMPASS!', spectacles: ['YOU GOT SPECTACLES!', 'YOUR EYESIGHT SEEMS IMPROVED.'], kapala: ['YOU GOT THE KAPALA!', 'IT THIRSTS FOR BLOOD...'] };
+  mitt: "YOU GOT A PITCHER'S MITT!", paste: 'YOU GOT STICKY BOMBS!', compass: 'YOU GOT A COMPASS!', spectacles: ['YOU GOT SPECTACLES!', 'YOUR EYESIGHT SEEMS IMPROVED.'], kapala: ['YOU GOT THE KAPALA!', 'IT THIRSTS FOR BLOOD...'],
+  udjatEye: ['YOU GOT THE UDJAT EYE!', 'YOU FEEL AWAKENED.'], ankh: ['YOU GOT THE ANKH!', 'YOU FEEL PROTECTED.'], crown: ['YOU GOT THE HEDJET!', 'IT GLOWS A BRILLIANT WHITE.'] };
 for (const n in GEAR) say('got ' + n, GEAR[n], 120, n === 'spectacles' && [GEAR[n][0], 'YOUR EYESIGHT SEEMS IMPROVED...'] || undefined);
 const MORE = { bombs3: 'YOU GOT 3 MORE BOMBS!', bombs12: 'YOU GOT 12 MORE BOMBS!', ropes3: 'YOU GOT 3 MORE ROPES!' };
 for (const n in MORE) say('got ' + n, MORE[n], 120);
@@ -57,6 +58,9 @@ const SUPPLIES = { bombBag: 'bombs3', bombBox: 'bombs12', ropePile: 'ropes3' };
 say('pit', ['I HEAR SNAKES...', 'I HATE SNAKES!'], 200, ['I HEAR SNAKES... I HATE SNAKES!']);
 say('dark', ["I CAN'T SEE A THING!", "I'D BETTER USE THESE FLARES!"], 200);
 say('altar', 'I CAN HEAR PRAYERS TO KALI!', 200);
+say('city', ["IT'S THE LEGENDARY", 'CITY OF GOLD!'], 200, ["IT'S THE LEGENDARY CITY OF GOLD!"]);
+say('shining', 'THE HEDJET SHINES BRIGHTLY.', 200);
+say('fits', ['THE SCEPTRE FITS...', 'BUT NOTHING IS HAPPENING!'], 100);
 say('ghost', ['A CHILL RUNS UP YOUR SPINE...', "LET'S GET OUT OF HERE!"], 200);
 
 const NAMES = ['AHKMED', 'TERRY', 'SMITHY', 'LEON', 'ALI', 'ELBERT', 'KAO', 'DUKE', 'TONY', 'GUERT', 'PANCHO', 'EARL', 'IVAN', 'OLLIE', 'SPOONY', 'BOB', 'RUDY', 'JIMBO', 'TOR', 'WILLY', 'HAMISH', 'LAZLO', 'WANG', 'HERBIE', 'ANDY', 'DONG', 'LEMMY', 'BARNEY', 'LOU', 'TARN', 'SLASH', 'BROM'];
@@ -81,7 +85,7 @@ function forth(table8) {
   list.forEach(t => put(t.lines.join('\x01'))); [...NAMES, ...WHOSES].forEach(put);
   const constant = (n, v) => `${v} CONSTANT ${n}`, bought = [...goods, 'damsel'].map(n => PURCHASE_TEXT[n]);
   return ['\\ Made by compiler/game-texts.js', 'DECIMAL', constant('SAY_CRIMES', ID.crimes), constant('SAY_GOODS', ID.paste), constant('SAY_DAMSEL', ID.damsel), constant('SAY_WELCOME', ID.welcomeGeneral), constant('SAY_GEAR', ID['got springShoes']),
-    constant('SAY_BOMBS3', ID['got bombs3']), constant('SAY_BOMBS12', ID['got bombs12']), constant('SAY_ROPES3', ID['got ropes3']), constant('SAY_PIT', ID.pit), constant('SAY_DARK', ID.dark), constant('SAY_ALTAR', ID.altar), constant('SAY_GHOST', ID.ghost), constant('SAY_NAMES', list.length), constant('T_PASTE', THING.paste),
+    constant('SAY_BOMBS3', ID['got bombs3']), constant('SAY_BOMBS12', ID['got bombs12']), constant('SAY_ROPES3', ID['got ropes3']), constant('SAY_PIT', ID.pit), constant('SAY_DARK', ID.dark), constant('SAY_ALTAR', ID.altar), constant('SAY_GHOST', ID.ghost), constant('SAY_CITY', ID.city), constant('SAY_SHINING', ID.shining), constant('SAY_NAMES', list.length), constant('T_PASTE', THING.paste),
     ...table8('SAY_TIMES', [0, ...list.map(t => t.time)]), ...table8('SAY_LOW', at.map(a => a & 255)), ...table8('SAY_HIGH', at.map(a => a >> 8)), ...table8('SAY_BOUGHT', bought), ...table8('SAY_TEXT', bytes), ''].join('\n');
 }
 module.exports = { TEXTS: list, ID, NAMES, WIDE, GEAR: Object.keys(GEAR), PURCHASE_TEXT, WHOSES, lines, forth };

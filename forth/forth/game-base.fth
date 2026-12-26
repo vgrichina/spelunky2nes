@@ -521,6 +521,10 @@ CODE DARK \ A = 1 if it has to be dark now, oScreen.gml:225: not when he is dead
   lda $7FFD            \ KALI_DARK of item-altar.fth
   and #$7F
   beq no
+  lda H_GEAR_HI        \ the Hedjet's light reaches everywhere
+  and #32
+  eor #32
+  beq no
   lda H_DEAD
   eor #1
 no: rts

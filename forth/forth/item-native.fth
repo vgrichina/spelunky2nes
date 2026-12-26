@@ -723,6 +723,6 @@ done: ldx IG_TMP
 END-CODE
 DECIMAL
 DECIMAL
-: IG-WEAPON? ( type -- f ) \ web cannon, shotgun, pistol, machete, bow, mattock, teleporter
-  DUP IT_WEBCANNON < 0= OVER IT_ROPEPILE < AND OVER IT_MATTOCK = OR SWAP IT_TELEPORTER = OR ;
+: IG-WEAPON? ( type -- f ) \ web cannon, shotgun, pistol, machete, bow, mattock, teleporter, sceptre
+  DUP IT_WEBCANNON < 0= OVER IT_ROPEPILE < AND OVER IT_MATTOCK = OR OVER 253 = OR SWAP IT_TELEPORTER = OR ;
 : IG-CREATURE? ( slot -- f ) OFL + C@ 2 AND ;

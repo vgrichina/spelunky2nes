@@ -19,7 +19,7 @@ const OTHERS = [['BT_RUN', 'sRunLeft', 6, true], ['BT_STAND', 'sStandLeft', 1, t
   ['BT_EXIT', 'sPExit', 16, true], ['BT_WAITS', 'sDamselWaitScene', 1], ['BT_KISS', 'sDamselKissScene', 10], ['BT_MAN', 'sTunnelManBetween', 1], ['BT_MAN_QUIET', 'sTunnelManQuiet', 1],
   ['BT_HEARTS', 'sSmoochHeart', 2], ['BT_JET', 'sJetpackRight', 1], ['BT_JETBACK', 'sJetpackBack', 1], ['BT_CAPES', 'sCapeRight', 5], ['BT_CAPEDOWN', 'sCapeDR', 1], ['BT_CAPEBACK', 'sCapeBack', 1]];
 const HANDS = [['IT_ROCK', 'sRock'], ['IT_JAR', 'sJar'], ['IT_SKULL', 'sSkull'], ['IT_ARROW', 'sArrowRight'], ['IT_MACHETE', 'sMacheteRight'], ['IT_MATTOCK', 'sMattockRight'], ['IT_MATTOCKHEAD', 'sMattockHead'],
-  ['IT_PISTOL', 'sPistolRight'], ['IT_WEBCANNON', 'sWebCannonR'], ['IT_TELEPORTER', 'sTeleporter'], ['IT_SHOTGUN', 'sShotgunRight'], ['IT_BOW', 'sBowRight'], ['IT_KEY', 'sKeyRight']];
+  ['IT_PISTOL', 'sPistolRight'], ['IT_WEBCANNON', 'sWebCannonR'], ['IT_TELEPORTER', 'sTeleporter'], ['IT_SHOTGUN', 'sShotgunRight'], ['IT_BOW', 'sBowRight'], ['IT_KEY', 'sKeyRight'], ['IT_SCEPTRE', 'sSceptreRight']];
 // what is said: state of the tunnel man (255: he is not there), line 25 + n - 4, text. Two are too long for a line
 const SPEECH = [[1, 5, "HEY THERE! I'M THE TUNNEL MAN!"], [1, 6, 'I DIG SHORTCUTS.'], [2, 4, 'CAN YOU LEND ME A LITTLE MONEY?'], [2, 6, 'FOR A NEW SHORTCUT.'], [3, 6, "THANKS! YOU WON'T REGRET IT!"],
   [4, 5, "I'LL NEVER GET"], [4, 6, 'THIS SHORTCUT BUILT!'], [5, 6, 'ONE SHORTCUT, COMING UP!'], [255, 6, 'MY HERO!']];

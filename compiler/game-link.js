@@ -9,7 +9,7 @@
 // The items' words get a way in that puts the caller's bank back; those of bank 21 the short one (HOME), unless items call them.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
-const COLD = 123, COLD_GAME = [[0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
+const COLD = 123, COLD_GAME = [[0x1FEB, 'NEW-SEED'], [0x1FEE, 'TALK_DUE'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
   COLD_DRAW = [[0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
@@ -69,8 +69,8 @@ engine = swap(engine, 'lda #$08       \\ HUD uses background only, including the
 // --- the parts of the items' sources ---
 const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();
 const looks = JSON.parse(fs.readFileSync(path.join(out, 'art/looks.json'), 'utf8')), name = (p, n) => `${p}_${n.toUpperCase()}`;
-const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6, BALL: 0xF7, LOOSEROPE: 0xF8, FROGBOMB: 0xF9, LAMPITEM: 0xFA, LAMPREDITEM: 0xFB, FISHBONE: 0xFC };
-write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${v} CONSTANT ${name('IT', n)}`), ...Object.entries(KIND).map(([n, v]) => `${v} CONSTANT ${name('IK', n)}`),
+const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6, BALL: 0xF7, LOOSEROPE: 0xF8, FROGBOMB: 0xF9, LAMPITEM: 0xFA, LAMPREDITEM: 0xFB, FISHBONE: 0xFC, SCEPTRE: 0xFD, CROWN: 0xFE, ANKH: 0xFF };   // also those of the last three that lie in a level: KNOWN-ONLY of game-start.fth
+write('item-types.fth', ['DECIMAL', ...Object.entries(THING).filter(([n]) => !(n.toUpperCase() in RUNTIME)).map(([n, v]) => `${v} CONSTANT ${name('IT', n)}`), ...Object.entries(KIND).map(([n, v]) => `${v} CONSTANT ${name('IK', n)}`),
   `${things.length} CONSTANT IT_THING_COUNT`, `${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK`, `${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK`,
   ...Object.entries(RUNTIME).map(([n, v]) => `${v} CONSTANT IT_${n}`),
   `CODE IG_CANONICAL\n  cmp #${things.length}\n  bcs done\n  tay\n  lda aliases,y\ndone: rts\naliases: .byte ${things.map(t => things.find(u => u.object === t.object).id).join(' ')}\nEND-CODE`, ''].join('\n'));
@@ -108,7 +108,7 @@ const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1'); 
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
 write('ball.fth', ballHis);
-hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free\n  lda IG_LEVEL\n  cmp #16\n  bne sunk\n  lda #$93\n  ldy #$F3\n  jsr IG_FAR\n  bcc sunk\n  lda #7\n  rts\nsunk: ldx IG_NEW_SLOT\n  lda #$9A"], ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDOL\n  beq middle\n  cmp #IT_LAMPITEM\n  bcs middle\n'], ['  cpy #IT_GOLDIDOL\n  beq heldy\n', '  cpy #IT_GOLDIDOL\n  beq heldy\n  cpy #IT_LAMPITEM\n  bcs heldy\n'], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
+hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free\n  lda IG_LEVEL\n  cmp #16\n  bne sunk\n  lda #$93\n  ldy #$F3\n  jsr IG_FAR\n  bcc sunk\n  lda #7\n  rts\nsunk: ldx IG_NEW_SLOT\n  lda #$9A"], ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDOL\n  beq middle\n  cmp #IT_SCEPTRE\n  bcs lightly\n  cmp #IT_LAMPITEM\n  bcs middle\nlightly:\n'], ['  cpy #IT_GOLDIDOL\n  beq heldy\n', '  cpy #IT_GOLDIDOL\n  beq heldy\n  cpy #IT_SCEPTRE\n  bcs lower4\n  cpy #IT_LAMPITEM\n  bcs heldy\nlower4:\n'], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
   // a thing of the level is in a wall or not from the start, before the idol's boulder rolls: when it is first looked at, as he comes near, the boulder does not count
   ['CODE IG_BURIED_CHECK \\ X slot, A=nonzero while still enclosed\n  txa\n', 'CODE IG_BURIED_CHECK \\ X slot, A=nonzero while still enclosed\n  lda H_BLOCKCOUNT\n  pha\n  lda H_TIME\n  sec\n  sbc OXF,x\n  cmp #2\n  bcs all\n  lda LOOSE\n  sta H_BLOCKCOUNT\nall: txa\n'], ['  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n', '  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  pla\n  sta H_BLOCKCOUNT\n  tya\n  beq free\n'],
   ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
@@ -117,8 +117,8 @@ hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free
   ['  cmp #IT_BOMB\n  bne viewtest\n', '  cmp #IT_FROGBOMB\n  beq lying\n  cmp #IT_BOMB\n  bne viewtest\n'], ['  bne handled\n  lda OSTATUS,x\n  and #16\n', '  bne handled\nlying: lda OSTATUS,x\n  and #16\n'],
   ['  cmp #IT_BOMB\n  beq timerwait\n', '  cmp #IT_BOMB\n  beq timerwait\n  cmp #IT_FROGBOMB\n  beq timerwait\n'],
   ['  cmp #IT_BOMB\n  bne safeidle\n', '  cmp #IT_FROGBOMB\n  beq idle\n  cmp #IT_BOMB\n  bne safeidle\nidle:\n'],
-  ['  beq ball\n  lda #8\n  bne size\n', '  beq ball\n  cmp #IT_FROGBOMB\n  beq frog\n  lda #8\n  bne size\nfrog: lda #12\n  bne size\n'],
-  ['  cmp #IT_DIAMOND+1\n  bcs next\n', '  cmp #IT_DIAMOND+1\n  bcc adopt\n  cmp #IT_LOOSEROPE\n  bcc next\n  cmp #IT_FROGBOMB+1\n  bcs next\n'],
+  ['  beq ball\n  lda #8\n  bne size\n', '  beq ball\n  cmp #IT_FROGBOMB\n  beq frog\n  cmp #IT_CROWN\n  bcs helmet\n  lda #8\n  bne size\nhelmet: lda #14        \\ from 6 above to 8 below; the crown 12 wide\n  sta OHEIGHT,x\n  lda OTYPE,x\n  lsr a\n  lda #12\n  bcc width\n  lda #8\n  bne width\nfrog: lda #12\n  bne size\n'],
+  ['  cmp #IT_DIAMOND+1\n  bcs next\n', '  cmp #IT_DIAMOND+1\n  bcc adopt\n  cmp #IT_LOOSEROPE\n  bcc next\n  cmp #IT_FROGBOMB+1\n  bcc adopt\n  cmp #IT_SCEPTRE\n  bcc next\n'],
   ['  inc IG_COUNT\n  lda OFL,x\n  ora #16\n', '  inc IG_COUNT\n  lda #0\n  sta OFACE,x          \\ a gun or bow lies as it is made\n  lda OFL,x\n  ora #16\n'], ['0 IG_BOW ! 0 IG_ARROWS !', '0 IG_BOW !'], ['  ldx #0\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n', '  ldx #63              \\ slots are given from the highest down: in the order in which they were made\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n'], ['next: inx\n  cpx #64\n  bcc loop\n  lda IG_SCAN_KIND\n', 'next: dex\n  bpl loop\n  lda IG_SCAN_KIND\n'], ['CODE IG_RECONCILE_DIAMONDS', '\\ --- bank 27 ---\nCODE IG_RECONCILE_DIAMONDS'], [': IG-TRY-NEW ', '\\ --- bank 18 ---\n: IG-TRY-NEW '], ['CODE IG_MOVE \\', move + 'CODE IG_MOVE \\'], ['CODE IG_LOOP ', hits + 'CODE IG_LOOP '], ['  jsr IG_FAST_ITEM\n  cmp #0\n', '  jsr HIT_BEFORE\n  jsr IG_FAST_ITEM\n  jsr HIT_AFTER\n']);
 { // what is seldom needed goes into bank 27; the search for what a thing hits comes to those that call it
   const [a, b, c] = fs.readFileSync(path.join(dir, 'item-rules.fth'), 'latin1').split(/^\\ --- bank \d+ ---\n/m);
@@ -167,9 +167,9 @@ hook('mobs-items.fth', ["DECIMAL\n31 CONSTANT BLAST_LEFT\n31 CONSTANT BLAST_TOP\
 hook('item-shop.fth', ['  .end\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', '  .end\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
 hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
   // the fire frog's bomb is heavy, from 4 above its middle to 8 below it: oFireFrogBomb.gml
-  ['  lda OHEIGHT,x\n  lsr a\n', '  cmp #IT_FROGBOMB\n  beq frog\n  lda OHEIGHT,x\n  lsr a\n'], ['low: lda #254\n', 'frog: lda #252\n  bne save\nlow: lda #254\n'],
+  ['  lda OHEIGHT,x\n  lsr a\n', '  cmp #IT_FROGBOMB\n  beq frog\n  cmp #IT_CROWN\n  bcs helmet\n  lda OHEIGHT,x\n  lsr a\n'], ['low: lda #254\n', 'frog: lda #252\n  bne save\nhelmet: lda #250\n  bne save\nlow: lda #254\n'],
   [/CODE IG_HEAVY_REG [^]*?END-CODE/.exec(read('forth/forth/item-profile.fth'))[0], 'CODE IG_HEAVY_REG \\ A=type, carry set for carried heavy items. Y is lost\n  ldy #11\nl: cmp heavy-1,y\n  beq yes\n  dey\n  bne l\n  clc\nyes: rts\nheavy: .byte IT_CHEST IT_CRATE IT_FLARECRATE IT_LOCKEDCHEST IT_BOMBBOX IT_DICE IT_DAMSEL IT_GOLDIDOL IT_FROGBOMB IT_LAMPITEM IT_LAMPREDITEM\nEND-CODE'],
-  ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
+  ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n  cmp #IT_CROWN\n  bcs last\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\nlast: beq helmet       \\ no other bits of that byte are in use\n  lda #16\n  bne high\nhelmet: lda #32\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
 hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n']);
 hook('item-altar.fth', [': KA-PUNISHES \\ oSacAltarLeft.gml:19-77. The second time it is ball and chain, which the hero does not have yet\n', ballNew + ': KA-PUNISHES \\ oSacAltarLeft.gml:19-77\n'], ['    1 = 0= IF 1 KALI_DARK C!', '    1 = IF BALL-NEW ELSE 1 KALI_DARK C!'],
   [': TELEPORT ( -- )\n', ballThere + ': TELEPORT ( -- )\n'], ['14 IG_SAY C!', '14 IG_SAY C! 10 SHAKE'], ['OR IG_SAY C! KA-AWAY', 'OR IG_SAY C! 10 SHAKE! KA-AWAY'], ['KA-MOVED 100 HEAD_TIME C!', 'KA-MOVED 100 HEAD_TIME C! IG_AREA C@ 0= IF 100 SHAKE THEN'], ['IG_Y @ H_Y ! H_FALLING', 'IG_Y @ H_Y ! TP_BALL H_FALLING'],
@@ -248,9 +248,14 @@ wall: .byte ${rubbleOf.wall.join(' ')}
 of:
 ${rows(rubbleOf.kinds(KIND))}
 END-CODE
+CODE CELL_WORTH \\ GB_WORTH of game-beasts.fth: the gems in a wall, the gold of the City
+  lda #$C3
+  ldy #$DB
+  jmp IG_FAR
+END-CODE
 : LAMP-FALLS \\ objects/oSolid.gml:35-43
   LAMP? DUP IF IG_COL C@ IG-CENTRE IG_ROW C@ 1+ IG-CENTRE 4 + 0 0 IG-LOOT-NEW  IG_COL C@ IG_ROW C@ 1+ IG-CHANGE THEN DROP ;
-: IG-BREAK-CELL `], ['SHOP-WALL IG-BREAK-TRAP IG-GOLD-BRICK THEN', 'RUBBLE SHOP-WALL IG-BREAK-TRAP LAMP-FALLS IG-GOLD-BRICK THEN'],
+: IG-BREAK-CELL `], ['SHOP-WALL IG-BREAK-TRAP IG-GOLD-BRICK THEN', 'RUBBLE SHOP-WALL IG-BREAK-TRAP LAMP-FALLS CELL_WORTH IG-GOLD-BRICK THEN'],
   ['  sta IG_ORDER-1,y\n  dec IG_END\n', '  sta IG_ORDER-1,y\n  lda #157              \\ BLAST_WAKE\n  ldy #$E1\n  jsr IG_FAR\n  dec IG_END\n'],
   ['    MOBS-BLAST-BOX BL_ON C@ IF', '    MOBS-BLAST-BOX IG_END @ IG_ADOPT IG_END ! BL_ON C@ IF'],   // what a dead shopkeeper leaves is listed before the next bomb goes off
   ['reset: jsr IG_BLAST_BORN\n  lda #IT_EXPLOSION\n', 'reset: jsr IG_BLAST_BORN\n  lda #5           \\ oExplosion.gml 7: the picture shakes\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #IT_EXPLOSION\n'],
@@ -258,7 +263,12 @@ END-CODE
   ['DUP IT_BRICK_GOLD_LOOK = OVER IT_BRICK_BIG_LOOK = OR IF\n    IT_BRICK_BIG_LOOK = IF', 'DUP L_GOLD C@ = OVER L_GOLD 2 + C@ = OR OVER GOLD-BIG? OR IF\n    GOLD-BIG? IF'],   // of this area
   [': IG-GOLD-BRICK\n', ': GOLD-BIG? ( look -- flag ) DUP L_GOLD 1 + C@ = SWAP L_GOLD 3 + C@ = OR ;\n: IG-GOLD-BRICK\n'],
   [': IG-CHANGE ( c r -- ok ) >R >R 0 0 R> R> IG-EDIT\n  DUP IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;\n', ''],   // game-block.fth has the game's
-  [': IG-BLAST-BLOCKS\n', `CODE BLASTED ( -- f ) \\ the first push block from IG_J on that touches BOX2, SIZE2: IG_J, BOX
+  [': IG-BLAST-BLOCKS\n', `CODE BLOCK_WORTH \\ GB_BLOCKWORTH: push block IG_J breaks
+  lda #$C3
+  ldy #$D8
+  jmp IG_FAR
+END-CODE
+CODE BLASTED ( -- f ) \\ the first push block from IG_J on that touches BOX2, SIZE2: IG_J, BOX
   lda IG_J
   asl a
   asl a
@@ -337,7 +347,7 @@ END-CODE
   [`0 IG_J ! BEGIN IG_J C@ H_BLOCKCOUNT C@ BL_ON C@ - U< WHILE
     IG_J C@ 4 * H_BLOCKS + DUP @ BOX ! 2 + @ BOX 2 + !
     16 BOXSIZE ! 16 BOXSIZE 2 + !
-    TOUCH? IF BOX`, '0 IG_J ! BEGIN BLASTED WHILE BOX'], ['LEVEL-BLOCK-REMOVE ELSE IG_J C@ 1+ IG_J C! THEN', 'LEVEL-BLOCK-REMOVE'],
+    TOUCH? IF BOX`, '0 IG_J ! BEGIN BLASTED WHILE BOX'], ['IG_J C@ LEVEL-BLOCK-REMOVE ELSE IG_J C@ 1+ IG_J C! THEN', 'BLOCK_WORTH IG-BLAST-BOX IG_J C@ LEVEL-BLOCK-REMOVE'],
   ['  stx IG_TMP\n  lda 0,x\n  tax\n  lda OTYPE,x\n  cmp #IT_BOMB\n  bne release\n', '  lda #13\n  sta OLDNOISE\n  stx IG_TMP\n  lda 0,x\n  tax\n  lda OTYPE,x\n  cmp #IT_BOMB\n  bne release\n']);
 // Cheaper: only treasure and supplies that he could take send the step on to IG-COLLECT, and one look finds the push block that a blast touches
 hook('item-dispatch.fth', ['  cmp #41\n  bcs near\n  ldx IG_TMP\n  jmp post\n', `  cmp #41
@@ -430,6 +440,9 @@ for (const [a, b] of [
   // push blocks move with the hero and the picture, before what is thrown
   ["o.type==='ball'));camera();\n","o.type==='ball'));camera();\n        for(const o of objects.slice())if(o.type==='pushBlock')stepObject(o);\n"],
   ["&&overlaps(bounds(p),beam)","&&overlaps(C.trapBox?.(p)??bounds(p),beam)"],   // creatures of levels 5-15: their picture's box, as in the original, see player/test/game-areas.js
+  // what walls and push blocks of the temple leave, see player/test/game-areas.js; the console lets the gems out before the gold
+  ['setKind(c,r,KIND.empty);\n        const gold=goldCells[i];', 'const broken=kind[i];setKind(c,r,KIND.empty);\n        for(const t of C.gems?.(broken)??[])queueLoot(t,c*16+8,r*16+8);\n        const gold=goldCells[i];'],
+  ["else if(p.type==='pushBlock')remove(p);", "else if(p.type==='pushBlock'){C.blockGold?.(p,world,queueLoot);remove(p);}"],
   // the shaking picture: oExplosion.gml 7, oSacAltarLeft.gml 25, oEnemy.gml 222 and oDamsel.gml 393, oPlayer1.gml 1500; game.js counts it down
   ["spawn('explosion',o.x,o.y,{static:true", "world.shake=Math.max(world.shake||0,5);spawn('explosion',o.x,o.y,{static:true"],
   ["message('Kali punishes you!',200);", "message('Kali punishes you!',200);world.shake=Math.max(world.shake||0,10);"],
@@ -496,7 +509,7 @@ s = swap(s, '  const from = here;\n  let xtAt;', `  // Keep the repeated drawing
   const from = here;
   let xtAt;`);
 s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT']);
-const coldIn7 = new Set(['BLOCKS-START', 'LEAVE-WITH', 'NEW-SEED', 'NEW-CAVE', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG-VALUE', 'IG-BRICK-VALUES', 'IG_CREDIT']);   // the last five out of banks 25 and 18, which have to keep room: they need nothing in A and give nothing back in it
+const coldIn7 = new Set(['BLOCKS-START', 'LEAVE-WITH', 'NEW-CAVE', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG-VALUE', 'IG-BRICK-VALUES', 'IG_CREDIT']);   // the last five out of banks 25 and 18, which have to keep room: they need nothing in A and give nothing back in it
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
 const partOf = w => coldDraw.has(w.name) ? 15 : coldGame.has(w.name) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const sameMapping = (from, to) => from === to || from === 15 && to === 10;

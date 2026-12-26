@@ -160,7 +160,7 @@ pickup: lda BOMBS
   lda TALKGEAR+1
   eor #$FF
   and H_GEAR_HI
-  and #7
+  and #$3F
   beq out
   ldy #SAY_GEAR+8
 bit: lsr a
@@ -184,7 +184,7 @@ out: lda #0
   sta TALKGEAR+1
   rts
 END-CODE
-CODE TALK_BEGIN \ ten steps after a level has begun; after the dark another 210 later
+CODE TALK_DUE \ in bank 123, see COLD_GAME in compiler/game-link.js. Carry set: Y = the text to say. Ten steps after a level has begun; after the dark another 210 later
   lda LTIME+1
   bne late
   ldy LTIME
@@ -195,8 +195,21 @@ CODE TALK_BEGIN \ ten steps after a level has begun; after the dark another 210 
   bne out
   lsr a
   bcs second
-out: rts
-late: cmp #$0E         \ two minutes: 3601 steps
+city: lda GEN_FLAGS+1  \ prayers are heard 210 steps after the City's words
+  and #2
+  bne pit
+out: clc
+  rts
+late: cmp #1
+  bne ghost
+  lda LTIME            \ 430: the dark, the City, the pit
+  cmp #$AE
+  bne out
+  lda HFLAGS
+  lsr a
+  bcs city
+  bcc out
+ghost: cmp #$0E        \ two minutes: 3601 steps
   bne out
   lda LTIME
   cmp #$11
@@ -206,23 +219,41 @@ late: cmp #$0E         \ two minutes: 3601 steps
   bcc out
   cmp #16              \ no ghost comes to Olmec
   beq out
+  lda H_GEAR_HI        \ the Hedjet keeps it away
+  and #32
+  bne out
   ldy #SAY_GHOST
   bne say
 first: lsr a
+  bcc second
+  ldy #SAY_SHINING
+  lda H_GEAR_HI
+  and #32
+  bne say
   ldy #SAY_DARK
-  bcs say
+  bne say
 second: ldy #SAY_PIT
   lsr a
   bcs say
-  ldy #SAY_ALTAR
-  lsr a
-  lsr a
+  ldy #SAY_CITY
+  lda GEN_FLAGS+1
+  and #2
+  bne say
+pit: ldy #SAY_ALTAR    \ of the sacrifice pit only: oPlayer1.gml, alarms 0, 1 and 4
+  lda GEN_FLAGS
+  bpl out
+say: sec
+  rts
+END-CODE
+CODE TALK_BEGIN
+  jsr TALK_DUE
   bcc out
-say: lda #0
+  lda #0
   sta GX
   sta GY
   tya
   jmp TALK
+out: rts
 END-CODE
 CODE TALK_SAID \ what the items' code has noted in IG_SAY
   lda IG_SAY
@@ -406,7 +437,15 @@ first: jsr TALK_GOT
   sta TALKPOS
   sta TALKNOW
   rts
-all: jsr TALK_SAID
+all: lda H_GEAR_HI       \ ankh 16 and Hedjet 32: their icons are bits 1 and 2
+  lsr a
+  lsr a
+  lsr a
+  eor HUD_RELICS
+  and #6
+  eor HUD_RELICS
+  sta HUD_RELICS
+  jsr TALK_SAID
   lda IG_SHOP
   bmi end
   jsr TALK_GOODS

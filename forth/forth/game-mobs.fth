@@ -930,7 +930,7 @@ bomb: lda OTIMERL,y    \ one that does not burn goes back into his bag
 away: lda #0
   sta OTYPE,y
   rts
-light: .byte IT_ROCK IT_JAR T_SKULL T_ARROW IT_MACHETE IT_MATTOCK IT_PISTOL IT_WEBCANNON IT_TELEPORTER IT_SHOTGUN IT_BOW IT_KEY IT_MATTOCKHEAD IT_FLARE
+light: .byte IT_ROCK IT_JAR T_SKULL T_ARROW IT_MACHETE IT_MATTOCK IT_PISTOL IT_WEBCANNON IT_TELEPORTER IT_SHOTGUN IT_BOW IT_KEY IT_MATTOCKHEAD IT_FLARE IT_SCEPTRE
 END-CODE
 CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP does it for one that walks
   ldy HELD
@@ -945,22 +945,16 @@ CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP d
   lda H_DEAD
   bne no
   stx XSAVE
-  ldx #0
-  lda HEND
-  jsr EXIT_AXIS
-  bcc not
-  ldx #2
-  lda HEND+1
-  jsr EXIT_AXIS
+  jsr AT_EXIT
   bcc not
   ldy HELD
-  lda MEXITX
+  lda GX
   sta OXL,y
-  lda MEXITX+1
+  lda GX+1
   sta OXH,y
-  lda MEXITX+2
+  lda GX+2
   sta OYL,y
-  lda MEXITX+3
+  lda GX+3
   sta OYH,y
   lda #0
   sta OVXL,y

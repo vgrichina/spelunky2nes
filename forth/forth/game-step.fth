@@ -215,6 +215,8 @@ CODE TURN \ X = slot: OFACE, which of its pictures is on, if it has several
   cmp #IT_FLARE-$80
   beq many
   ldy #3               \ lamps that have fallen: no image_speed, so 1
+  cmp #IT_SCEPTRE-$80  \ the last three have a side or one picture
+  bcs have
   cmp #IT_LAMPITEM-$80
   bcc have
 many: sty GTMP

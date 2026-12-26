@@ -18,20 +18,24 @@ Module._load = function (name, ...rest) {
   return { install(c) {
     if (c.ice) return; const { after } = c; ice.install(c); temple.install(c);
     for (const n of ['before', 'after', 'behind', 'idol', 'solids', 'resting', 'use', 'favor']) delete c[n];
-    c.after = w => { after?.(w); if (w.hasLava && w.level < 16) temple.lavaTakes(w); };   // not on the console yet: ropes that burn, push blocks that sink
+    c.after = w => { after?.(w); if (w.hasLava && w.level < 16) temple.lavaTakes(w);   // not on the console yet: ropes that burn, push blocks that sink
+      if (w.goldDoor >= 0) { temple.goldDoor(w); if (/^The sceptre/.test(w.message)) { w.say = SAYS.fits; w.message = ''; } } };
+    // gems in walls and in Lady Xoc, and push blocks of the City of Gold: objects/oTemple.gml, oXocBlock.gml, oPushBlock.gml 1_0
+    c.gems = k => ({ [K.rubyBrick]: ['rubyBig'], [K.xocDiamond]: ['diamond', 'diamond'], [K.xocSapphire]: ['sapphireBig', 'sapphireBig'], [K.xocEmerald]: ['emeraldBig', 'emeraldBig'], [K.xocRuby]: ['rubyBig', 'rubyBig'] })[k];
+    c.blockGold = (p, w, queue) => { if (!w.flags?.cityOfGold) return; const off = () => w.roll(5) - w.roll(5); for (let i = 0; i < 4; i++) { const x = p.x + 8 + off(), y = p.y + 8 + off(), vx = w.roll(4) - w.roll(4); queue(i < 3 ? 'goldChunk' : 'goldNugget', x, y, vx, 2 + w.roll(3)); } };
     c.before = w => { if (w.spurts?.length && w.level < 16) temple.spurts(w); };
     // an arrow trap sees the box of a creature's picture; a ray, a wave and magma never (oDetritus is not among the collisions of oArrowTrapTest)
     c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'fly'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
     // of what the temple's levels have the console knows lava, also behind a trap that rests
     global.templeLava = (w, things) => { const hidden = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell) hidden.push({ type: 'hiddenCell', x: things[i + 1] * 16, y: things[i + 2] * 16, extra: things[i + 3] });
-      const t = Object.assign(Object.create(w), { objects: hidden, flags: {} }); temple.setUp(t); for (const n of ['spurts', 'hasLava', 'temple']) w[n] = t[n]; };
+      const t = Object.assign(Object.create(w), { objects: hidden, flags: { cityOfGold: w.flags.cityOfGold } }); temple.setUp(t); w.mainExit = w.exit; for (const n of ['spurts', 'hasLava', 'temple', 'goldDoor']) w[n] = t[n]; };
     // just before the first creature's turn the console does what the rays have broken, the ice that a yell has loosened, and rays and waves that hit him
     const { step } = c; c.step = (o, w) => { iceTurn?.(w); if (!o.dead) step(o, w); };
   } };
 };
-const B = require('../../compiler/area-beasts'), beastLists = Object.fromEntries(Object.keys(B.KINDS).map(a => [a, B.lists(a)])), listAt = n => Object.values(beastLists).map(l => l.findIndex(l => l.type === n)).find(i => i >= 0), extra = require('../../forth/tools/between-pack').extra;
+const SAYS = require('../../compiler/game-texts').ID, K = require('../../compiler/kinds').KIND, B = require('../../compiler/area-beasts'), beastLists = Object.fromEntries(Object.keys(B.KINDS).map(a => [a, B.lists(a)])), listAt = n => Object.values(beastLists).map(l => l.findIndex(l => l.type === n)).find(i => i >= 0), extra = require('../../forth/tools/between-pack').extra;
 Object.assign(global, { iceTurn: null, BEAST_TYPES: B.THING, BEAST_LISTS: beastLists, BEASTS_AT: Object.fromEntries(B.NAMES.map(n => [n, B.FIRST + listAt(n)])), BEAST_KILLS: Object.values(B.KINDS).flat().filter(b => b.killed && b.type !== 'alienEject').map(b => [b.type, extra.indexOf(b.killed)]) });
-globalThis.laterSprites = B.spritesOf('jungle');
+globalThis.laterSprites = B.spritesOf('jungle'); globalThis.laterPictures = B.spritesOf;
 let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^#!.*\n/, '\n');
 const put = (from, to, times = 1) => { const n = source.split(from).length - 1; if (n !== times) throw Error(`game.js has ${n} times: ${from}`); source = source.split(from).join(to); };
 put(', ROWS = 34, STEPS', ', STEPS');
@@ -44,7 +48,7 @@ put('  play.place = () => { // before a step of the ROM\n', '  globalThis.before
 // the creatures
 put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", "; const mineLists = creaturePictures(JSON.parse(art('creature-states.json')), sprites); let lists = mineLists; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
 put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + (o.type === "manTrap" && o.pic === 1 && o.meal ? 3 + o.meal : o.pic) : people[o.type] ?');
-put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 12 && level < 16) templeLava(w, g.things); const makes = w.spawn; w.spawn = (t, ...a) => { if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
+put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 12 && level < 16) templeLava(w, g.things); const makes = w.spawn; w.spawn = (t, ...a) => { if (t === "sight" && w.time && w.hasSlot && !w.hasSlot()) return { dead: true }; if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
 // a caveman whom a creature of ours kills while he is stunned counts when he comes to rest
 put("    play.kills().forEach(", "    for (const o of play.w.objects) if (o.falls && o.status === 99) { o.falls = false; play.w.stats.kills++; play.w.stats.cavemanKills = (play.w.stats.cavemanKills ?? 0) + 1; }\n    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    for (const o of play.mobs()) if (o.active && /^magma/.test(o.type)) result.beasts[o.type] = (result.beasts[o.type] ?? 0) + 1;\n    play.kills().forEach(");
 put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'])");
@@ -279,7 +283,7 @@ put('function game(g, seed, level', 'const watched = [], fed = new WeakSet();\nc
 if (process.env.TRACK) put("      if (slots.length !== all.length) bad('list of things'", "      { const [t, n] = process.env.TRACK.split(','), f = o => `${o.x},${o.y} v ${o.vx},${o.vy} safe ${o.safe}`; if (result.steps >= +n) for (const m of play.mobs()) if (m.type === process.env.BEAST && Math.abs(m.x - play.w.hero.x) < 100) console.log(result.steps, m.type, m.x, m.y, 'status', m.status, 'pic', m.pic, 'wait', m.throwWait, m.vx, m.vy, 'slot', m.slot, play.slot(m)); if (result.steps >= +n) slots.forEach((v, i) => { if (all[i]?.type === t) console.log(result.steps, 'slot', v, 'fl', field('OFL', v), 'st', field('OSTATUS', v), f(actual(v)), '| ref', f(expected(all[i])), 'static', all[i].static); }); }\n      if (slots.length !== all.length) bad('list of things'");
 put("filter(i => ['skull', 'shotgun',", "filter(i => ['skull', 'fireFrogBomb', 'looseRope', 'fishBone', 'capePickup', 'shotgun',");
 put("(o.type !== 'skull' || o.held)) o.turn", "(o.type !== 'skull' && !o.late || o.held)) o.turn");   // a vampire's cape comes behind its skull, both in the next step
-put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
+put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    if (['sceptre', 'crown', 'ankh'].includes(o.type)) { const p = laterPictures(NAMES[areaNow])[o.type === 'crown' ? 'sCrown' : o.type === 'ankh' ? 'sAnkh' : o.left ? 'sSceptreLeft' : 'sSceptreRight']; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
 put('s.music > 100', 's.music > 10');                                          // the walks are short
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");
 put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || (process.env.LAKE ? 5 + i % 4 : 5 + i % 11), state');
@@ -327,7 +331,7 @@ put("  return list.length ? pickOf(list)() : undefined;\n}", `  if (w.level === 
 put('!!play.g.flags.shop && result.levels % 4 > 0', '(play.w.level === 16 ? result.levels % 3 === 1 : !!play.g.flags.shop && result.levels % 4 > 0)');
 // All that he can bring from another level, in turn: these pictures of the mines have to be among the sprites of level 16. A damsel is saved at the door.
 // Left out: the teleporter and the flare. Brought from another level their flicker is one step (1/30 s) behind the reference in every level, because IG_REGISTER_SLOT starts their count anew in the first step.
-const BRING = ['rock', 'jar', 'skull', 'arrow', 'machete', 'mattock', 'pistol', 'webCannon', 'shotgun', 'bow', 'key', 'mattockHead'], TYPES = fs.readFileSync(path.join(__dirname, '../../build/levels/game/items/item-types.fth'), 'latin1');
+const BRING = ['rock', 'jar', 'skull', 'arrow', 'machete', 'mattock', 'pistol', 'webCannon', 'shotgun', 'bow', 'key', 'mattockHead', 'sceptre'], TYPES = fs.readFileSync(path.join(__dirname, '../../build/levels/game/items/item-types.fth'), 'latin1');
 globalThis.bring = n => { const type = BRING[n % BRING.length]; return [type, parseInt(new RegExp('^(\\d+) CONSTANT IT_' + type + '$', 'mi').exec(TYPES)[1], 10)]; };
 put('    let play = enter(s, seed, level, g);\n    for (;;)', `    const [brought, number] = level === 16 && i % 3 ? bring(i) : [];
     if (brought) { s.poke('CARRY', number); result.scenes['to Olmec: ' + brought] = (result.scenes['to Olmec: ' + brought] ?? 0) + 1; }
@@ -336,6 +340,49 @@ put("const MOST = ['stack',", "const MOST = ['deep', 'stack',");
 put('const result = { stack: 0, kept: 0, scenes: {}', 'const result = { stack: 0, kept: 0, special: {}, each: {}, beasts: {}, endings: 0, deep: 0, shafts: {}, scenes: {}');
 // WHO=file: the awake creatures of each step whose creatures' part is dearer than all before
 if (process.env.WHO) put('if (s.mobsAt) result.mobs = Math.max(', "if (s.mobsAt && nes.cycles - s.mobsAt > result.mobs) fs.appendFileSync(process.env.WHO, `${Math.round(nes.cycles - s.mobsAt)} cycles, step ${result.steps}, ${s.sincePut ?? 0} after he was put: ${Array.from({ length: s.byte('IG_CREATURES') }, (_, i) => { const n = s.byte('IG_CORDER', i), t = s.byte('OTYPE', n); return (Object.keys(THING).find(k => THING[k] === t) ?? t.toString(16)); }).join(' ')}; ${s.byte('H_BLOCKCOUNT')} blocks\\n`); if (s.mobsAt) result.mobs = Math.max(");
+// AREAS=all node player/test/game-areas.js city-of-gold: the sceptre at the gold door without and with the Hedjet, through the door to the City of Gold, gold out of its
+// walls, Lady Xoc's gems, a push block of gold, and on to Olmec
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("function altarOutcomes() {\n", `function cityOfGold() {
+  const seed = 1; let s, nes, play, w;
+  const until = (ready, name, limit = 120) => { for (let i = 0; i < limit && !ready(); i++) s.frame(); assert(ready(), name); };
+  const before = f => { play.place = () => { play.place = null; f(); }; until(() => !play.place, 'nothing before a step'); };
+  const place = (x, y) => before(() => { Object.assign(w.hero, { x, y, vx: 0, vy: 0, hp: 90 }); s.sincePut = 0; for (const [n, v] of [['H_X', x], ['H_Y', y], ['H_VX', 0], ['H_VY', 0], ['H_HP', 90]]) s.set(n, v); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); });
+  const leave = () => { nes.pad = 8; until(() => w.exited, 'he does not leave', 20); nes.pad = 0; for (let k = 0; k < 90 && !s.word('LOADING'); k++) s.frame(); play.end(); };
+  const onward = level => { tally(s, level, n => 0, play.time, play.time, play); s.kept = { thiefLevel: w.state.thiefLevel, murderer: w.state.murderer, equipment: { crown: true } }; const { state, carried } = w; play = enter(s, seed, level + 1, generate(seed, level + 1, state), carried); w = play.w; };
+  const start = (level, state, carry, name) => {
+  s = machine(); nes = s.nes; s.calm = true; for (let i = 0; i < 40; i++) s.frame();
+  [seed, 0, 0, 0, level, 0, 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; }); nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);
+  s.poke('LIFE', 50); s.poke('WANTED', 0); for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0); s.poke('CARRY', carry); s.set('WISH', 3); s.frame(); s.poke('LIFE', 50);   // the title clears it at its first look at the pad, room.fth TL_FRESH
+  play = enter(s, seed, level, generate(seed, level, state), name); w = play.w; };
+  start(14, {}, 253, 'sceptre');
+  const at = w.kind.indexOf(KIND.goldDoor), door = { x: at % COLS * 16 + 8, y: (at / COLS | 0) * 16 + 8 }; assert(at > 0 && w.held?.type === 'sceptre', 'door and sceptre');
+  place(door.x, door.y);
+  until(() => play.said.says?.id === Says.ID.fits, 'the sceptre fits', 40); assert.equal(w.kind[at], KIND.goldDoor); console.log('PASS without the Hedjet the door stays shut');
+  before(() => { w.equipment.crown = true; s.poke('H_GEAR_HI', 32); s.set('TALKGEAR', s.word('H_GEAR_LO')); play.says.has(); });
+  until(() => !w.held, 'the door opens', 6); assert.equal(w.kind[at], KIND.exit); for (let i = 0; i < 40; i++) s.frame(); console.log('PASS with it the door opens, and the sceptre is gone');
+  leave(); assert.equal(nes.prgRam[0x1EE2] & 8, 8, 'the way to the City'); onward(14); assert(play.g.flags.cityOfGold, 'the City of Gold');
+  until(() => play.said?.says?.id === Says.ID.city, 'the City by its name', 60); console.log('PASS the City of Gold');
+  const count = t => w.objects.filter(o => o.type === t && !o.dead).length, free = (c, r) => c > 0 && r > 0 && !(w.map.flags(c, r) & (flags.solid | flags.lethal)) && !/^lava/.test(Object.keys(KIND).find(n => KIND[n] === w.kind[r * COLS + c])) && !w.map.hit(c * 16, r * 16, 16, 16);
+  // a bomb of his goes off at x, y, while he stands on a floor nearby
+  const blast = (x, y) => {
+    let best, least = 1e9; for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) { const d = Math.hypot(c * 16 + 8 - x, r * 16 + 8 - y); if (d > 56 && d < least && free(c, r) && !free(c, r + 1) && w.map.flags(c, r + 1) & flags.solid) { least = d; best = [c * 16 + 8, r * 16 + 8]; } }
+    place(...best); for (let i = 0, still = 0, was; i < 300 && still < 12; i++) { const now = s.word('CAMX') * 1024 + s.word('CAMY'); still = now === was ? still + 1 : 0; was = now; s.frame(); } before(() => { w.mode = 1; s.poke('IG_MODE', 1); w.bombs = 9; s.poke('BOMBS', 9); s.poke('IG_BOMBS', 9); });
+    const old = w.objects.filter(o => o.type === 'bomb'); const mine = () => w.objects.find(o => o.type === 'bomb' && !old.includes(o) && !o.held); for (let k = 0; k < 80 && !mine(); k++) { nes.pad = k % 20 < 3 ? 0x44 : 0; s.frame(); } nes.pad = 0; assert(mine(), 'a bomb'); for (let i = 0; i < 4; i++) s.frame();
+    before(() => { const o = mine(), i = play.slot(o); Object.assign(o, { x, y, vx: 0, vy: 0, fuse: 2 }); [['OX', x], ['OY', y], ['OVX', 0], ['OVY', 0], ['OTIMER', 2]].forEach(([f, v]) => { s.poke(f + 'L', v & 255, i); s.poke(f + 'H', v >> 8, i); }); });
+  };
+  const wall = w.kind.findIndex((k, i) => k === KIND.brick && i > 5 * COLS && free(i % COLS, (i / COLS | 0) - 1)), top = i => [i % COLS * 16 + 8, (i / COLS | 0) * 16 - 5];
+  blast(...top(wall)); until(() => count('goldChunk') >= 3 && count('goldNugget') >= 1, 'gold out of the wall', 30); for (let i = 0; i < 60; i++) s.frame();
+  const had = w.money, piece = w.objects.find(o => /^gold(Chunk|Nugget)$/.test(o.type) && !o.dead && !o.vx && !o.vy); assert(piece, 'gold at rest'); place(piece.x, piece.y - 2); until(() => w.money + w.pendingMoney > had, 'he takes it', 40); console.log('PASS gold out of a wall, and he takes it');
+  place(w.exit.x, w.exit.y); for (let i = 0; i < 20 && w.hero.stunned; i++) s.frame(); leave(); tally(s, 15, n => 0, play.time, play.time, play); for (let i = 0; i < 900 && (s.byte('HLEVEL') !== 16 || s.word('LOADING')); i++) s.frame(); assert.equal(s.byte('HLEVEL'), 16); assert(!s.word('LOADING')); console.log('PASS out of the City to level 16, whose picture is not compared here');
+  start(15, { cityOfGold: true }, 0);
+  const gems = { [KIND.xocDiamond]: 'diamond', [KIND.xocRuby]: 'rubyBig', [KIND.xocSapphire]: 'sapphireBig', [KIND.xocEmerald]: 'emeraldBig' }, near = i => [-COLS, -1, 1, COLS].map(d => i + d).find(i => free(i % COLS, i / COLS | 0));
+  const xoc = w.kind.findIndex((k, i) => gems[k] && near(i)), beside = near(xoc), gem = gems[w.kind[xoc]], were = count(gem); assert(xoc > 0, 'Lady Xoc'); blast(beside % COLS * 16 + 8, (beside / COLS | 0) * 16 + 8); until(() => count(gem) >= were + 2, 'her gems', 40); for (let i = 0; i < 60; i++) s.frame(); console.log('PASS the gems of Lady Xoc');
+  const side = o => near((o.y >> 4) * COLS + (o.x >> 4)), block = w.objects.find(o => o.type === 'pushBlock' && !o.dead && side(o)); if (block) { const n = count('goldNugget'); const b = side(block); blast(b % COLS * 16 + 8, (b / COLS | 0) * 16 + 8); until(() => block.dead && count('goldNugget') > n, 'gold out of a push block', 30); for (let i = 0; i < 40; i++) s.frame(); console.log('PASS a push block of gold'); } else console.log('no push block here');
+  play.end(); console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+}
+function altarOutcomes() {
+`);
 // FAULT=name: a fault is planted in the ROM, and the test must fail
 const beast = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/area-beasts/beasts.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16); rom[16 + 67 * 0x2000 + a - 0xC000 + at] = to; };
 const bank40 = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/area-mobs/area-40.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16), i = 16 + 40 * 0x2000 + a - 0xC000 + at; if (rom[i] !== to + 1) throw Error('nothing to change'); rom[i] = to; };

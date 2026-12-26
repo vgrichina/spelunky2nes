@@ -300,6 +300,9 @@ ghost: lda LTIME       \ two and a half minutes in a level: objects/oGame.gml
   bcc out
   cmp #16              \ not to Olmec
   beq out
+  lda H_GEAR_HI        \ nor to who wears the Hedjet
+  and #32
+  bne out
   ldx XSAVE
   lda #$9D             \ GHOST-COMES in item-altar.fth
   ldy #$E7

@@ -115,6 +115,7 @@ entries.push(
   ['olmec', 'oOlmec', 0, 0, 'creature'], // 64x64, solid; extra: `facing`, 0 left, 1 right
   ['cavemanWorship', 'oCavemanWorship', 8, 0, 'decoration'], // three of them kneel before him
   ['hawkmanWorship', 'oHawkmanWorship', 8, 0, 'decoration'],
+  ['sceptre', 'oSceptre', 8, 8, 'item'], // the tomb lord of level 13 leaves it
 );
 // The ROM of the mines has tables of exactly these: a new entry comes after them, never between them.
 const MINES = 82, sum = JSON.stringify(entries.slice(0, MINES)).split('').reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
