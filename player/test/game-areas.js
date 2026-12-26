@@ -551,7 +551,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds|blows|burns|treasure)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds|blows|burns|second-door|treasure)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -625,6 +625,18 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
     for (const k of keepers()) { place(k.x + 8, k.y + 8); for (let n = 0; n < 24; n++) s.frame(); } console.log('PASS wanted: the guard at the exit is the eighth shopkeeper, all of them met');
     place(w.exit.x, w.exit.y); until(() => { if (w.hero.stunned || w.hero.whipping) place(w.exit.x, w.exit.y); return !w.hero.stunned && w.hero.x >> 4 === w.exit.x >> 4; }, 'steady', 200); leave(); onward(7, {}); assert(!play.g.flags.blackMarket && w.level === 8); until(() => play.time > 20, 'steps'); console.log('PASS from the market to level 8');
     play.end(); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
+  // an idol and a damsel in his hands at the open door of the black market: both count as at any other way out
+  if (ankh === 'second-door') {
+    const near = m => [[1, 0], [-1, 0], [0, -1], [0, 1]].map(([c, r]) => [(m.x >> 4) + c, (m.y >> 4) + r]).find(([c, r]) => free(c, r));
+    for (seed = 1; ; seed++) { assert(seed < 200, 'a door with room beside it, and a damsel'); if (!Array.from(generate(seed, 6, {}).things).some((v, k) => k % 4 === 0 && v === THING.damsel)) continue; start(6, {}, THING.goldIdol, 'goldIdol'); if (w.market && near(w.market)) break; play.end(); }
+    const m = w.market, i = (m.y >> 4) * COLS + (m.x >> 4), [c, r] = near(m), idol = w.held, lady = w.objects.find(o => o.type === 'damsel'); assert.equal(idol?.type, 'goldIdol'); until(() => play.time > 2, 'steps');
+    const lays = () => { until(() => !w.hero.stunned, 'steady', 90); nes.pad = 4; for (let k = 0; k < 12; k++) s.frame(); nes.pad = 0x44; until(() => !w.held, 'he lays it down', 12); nes.pad = 0; for (let k = 0; k < 20; k++) s.frame(); };
+    const grab = (o, dy) => { for (let k = 0; k < 6 && w.held !== o; k++) { place(o.x, o.y + dy); for (let n = 0; n < 16; n++) s.frame(); nes.pad = 0x44; for (let n = 0; n < 5; n++) s.frame(); nes.pad = 0; for (let n = 0; n < 8; n++) s.frame(); } assert(w.held === o, o.type + ' in his hands'); };
+    lays(); blast(c * 16 + 8, r * 16 + 8); until(() => w.kind[i] === KIND.exit, 'the door shows', 40); for (let k = 0; k < 60; k++) s.frame(); before(() => { w.mode = 0; s.poke('IG_MODE', 0); }); console.log('PASS seed ' + seed + ': the door is open');
+    grab(idol, -4); let had = w.money + w.pendingMoney; place(m.x + 8, m.y + 8); until(() => !w.held, 'the idol is sold', 12); assert.equal(w.money + w.pendingMoney - had, 10000); assert.equal(w.stats.idols, 1); for (let k = 0; k < 40; k++) s.frame(); console.log('PASS 10000 for the idol at the market door');
+    place(lady.x, lady.y - 8); until(() => play.slot(lady) !== undefined, 'she is awake', 90); assert(lady.hp > 0); grab(lady, 0); place(m.x + 8, m.y + 8); until(() => w.rescued === 1, 'she leaves', 12); for (let k = 0; k < 30; k++) s.frame(); console.log('PASS a damsel in his hands leaves there');
+    until(() => !w.hero.stunned, 'steady', 90); leave(); assert.equal(nes.prgRam[0x1EE2] & 2, 2, 'the way to the market'); tally(s, 6, n => 0, play.time, play.time, play); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
   // the Udjat eye near the black market's door: he waits at three places, each step's icon and every picture as in the reference
   if (ankh === 'eye') {
@@ -899,7 +911,7 @@ function roomFixture(rom) {
   for (const name of ['cavemanWorship', 'hawkmanWorship']) rom[start + B.THING[name]] = 0;
 }
 global.plantFault = rom => {
-  roomFixture(rom);   // every run can reach level 16, also one that starts at 15
+  if (process.argv[2] !== 'ankh') roomFixture(rom);   // every run can reach level 16, also one that starts at 15; the scene ankh meets Olmec himself
   if (process.env.FAULT) FAULTS[process.env.FAULT](rom);
 };
 put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");

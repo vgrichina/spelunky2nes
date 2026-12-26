@@ -714,7 +714,7 @@ function createWorld(level=1,seed=1,options={}){
         }
         world.idolOut=0;
         for(const o of objects.slice())if(o.type==='goldIdol'&&!o.dead&&o.held){
-            if(!h.dead&&world.exit&&(h.x>>4)===(world.exit.x>>4)&&(h.y>>4)===(world.exit.y>>4)){   // collision_point of 16 x 16
+            if(!h.dead&&[world.exit,world.mainExit,world.marketExit,world.goldExit,world.moaiExit].some(e=>e&&(h.x>>4)===(e.x>>4)&&(h.y>>4)===(e.y>>4))){   // collision_point of 16 x 16; oXMarket and oXGold are oExits
                 world.idolOut=o.worth||5000*(area+1);collectMoney(world.idolOut,o.skull?'skulls':'idols');world.stats.idolsConverted++;remove(o);
             }
         }else if(o.type==='goldIdol'&&!o.dead&&!o.buried){
@@ -1031,9 +1031,11 @@ function createWorld(level=1,seed=1,options={}){
             h.invincible=0;H.hurt(h,99,0,0,100);
         }
         if(!h.dead&&map.point(h.x,h.y)){h.invincible=0;H.hurt(h,99,0,-3,100);}
+        if(!h.dead&&world.held?.type==='damsel'&&world.held.hp>0){           // any oExit counts at once
+            const door=[world.exit,world.mainExit,world.marketExit,world.goldExit,world.moaiExit].find(e=>e&&h.x>=e.x-8&&h.x<e.x+8&&h.y>=e.y-8&&h.y<e.y+8);
+            if(door)rescueDamsel(world.held,door);
+        }
         if(!h.dead&&world.exit&&h.x>=world.exit.x-8&&h.x<world.exit.x+8&&h.y>=world.exit.y-8&&h.y<world.exit.y+8){ // collision_point: the right and the bottom edge are outside
-            const held=world.held;
-            if(held?.type==='damsel'&&held.hp>0)rescueDamsel(held);
             if((pad&UP)&&H.ground(h)&&!h.stunned&&!h.whipping){
                 if(world.held){
                     const item=world.held;

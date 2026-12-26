@@ -540,9 +540,34 @@ DECIMAL
   KA-FIVES 5000 * IG-ADD-PENDING
   IG_COLLECT_COUNTER C@ 20 + 100 MIN IG_COLLECT_COUNTER C! IG-MARK-DEAD ;
 : KA-MOVED ( slot -- slot ) 1 OVER OFRAME + C! ; \ its trigger is gone
+HEX
+CODE KA_INWAY ( column row -- f ) \ is it a way out? Also the open second one, game-beasts.fth: oXMarket and oXGold are oExits too
+  lda 0,x
+  ldy 2,x
+  inx
+  inx
+  cpy KA_EXIT
+  bne second
+  cmp KA_EXIT+1
+  beq yes
+second: cpy $67FD
+  bne no
+  cmp $67FE
+  bne no
+  lda $67FF            \ 0: none, bit 7: still closed
+  beq no
+  bpl yes
+no: lda #0
+  beq give
+yes: lda #$FF
+give: sta 0,x
+  sta 1,x
+  rts
+END-CODE
+DECIMAL
 : KA-HELD ( slot -- ) \ in his hands
   DUP OFRAME + C@ 0= IF KA-MOVED 100 HEAD_TIME C! THEN
-  H_DEAD @ 0= H_X @ KA-CELL KA_EXIT C@ = AND H_Y @ KA-CELL KA_EXIT 1+ C@ = AND IF KA-PAID KA-FIVES IDOLOUT C! KA-SKULL? IF 255 32273 +! THEN ELSE DROP THEN ; \ XCOUNTS+1: one idol less, one skull more
+  H_DEAD @ 0= H_X @ KA-CELL H_Y @ KA-CELL KA_INWAY AND IF KA-PAID KA-FIVES IDOLOUT C! KA-SKULL? IF 255 32273 +! THEN ELSE DROP THEN ; \ XCOUNTS+1: one idol less, one skull more
 : KA-IDOLS
   KA-IDOL DUP -1 = IF DROP EXIT THEN
   DUP IG_HELD @ = IF KA-HELD EXIT THEN
