@@ -136,6 +136,12 @@ function build(){
   const swap=(a,b)=>{assert(sh.includes(a),'forth/olmec-draw-test.sh has changed: '+a);sh=sh.replace(a,b);};
   swap('cd "$(dirname "$0")/.."',':');swap('OUT=build/engine/olmec-draw','OUT='+DIR.slice(0,-1));
   swap('node forth/tools/test-art.js "$OUT" --rows 55',':');swap('node forth/tools/overlay-test-art.js "$OUT"',':');swap('forth/forth/overlay-test.fth','forth/forth/olmec-art-test.fth');
+  // This fixture stores both planes contiguously, as do its scrolling and overlay readers.
+  const engine = read('forth/forth/engine.fth').toString();
+  const split = /(CODE LOOK_PTR[^\n]*\n[^]*?)  cmp #\$70\n[^]*?(?=END-CODE)/;
+  assert(split.test(engine), 'the split LOOK pointer has changed');
+  fs.writeFileSync(DIR + 'flat-engine.fth', engine.replace(split, '$1  sta PTR+1\n  rts\n'));
+  swap("fs.readFileSync('forth/forth/engine.fth','utf8')", "fs.readFileSync(out+'/flat-engine.fth','utf8')");
   const r=spawnSync('sh',['-c',sh],{encoding:'utf8'});fs.writeFileSync(DIR+'build.log',r.stdout+r.stderr);
   if(r.status)throw Error('build failed, see '+DIR+'build.log');
   fs.writeFileSync(PACK+'path.json',JSON.stringify(steps.map(({x,y,cx,cy,frame})=>({x,y,cx,cy,frame}))));

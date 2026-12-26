@@ -73,6 +73,8 @@ function createFight(seed) {
   const balls = () => w.objects.filter(q => q.type === 'yellowBall' && !q.dead).map(q => [q.x, q.fx, q.y, q.fy, q.vx, q.vy]);
   const slots = () => w.objects.filter(q => !q.dead && (q.category !== 'decoration' || /Worship/.test(q.type)) && !NO_SLOT.has(q.type)).map(q => ({ code: CODES[q.type] ?? 1, awake: q.category === 'creature' && q.active ? 1 : 0, creature: q.category === 'creature' }));
   w.probe = name => {
+    // characterStepEvent chooses the pose before a creature can knock the hero sideways.
+    if (name === 'clock') h.slides = Math.abs(h.vx) >= 768;
     if (name === 'balls' && made === 'crowd') { const n = 19 + (w.time >> 2 & 1); w.objects.filter(q => !q.dead && q.category === 'creature').forEach((q, i) => { q.active = i < n; }); for (const q of w.objects) if (!q.dead && !/creature|decoration/.test(q.category) && !NO_SLOT.has(q.type)) q.dead = true; }   // and nothing else fills the slots
     const s = log[name] = { hero: hero(), dice: dice(), him: him(), changes: w.changes.slice(changed).map(i => [i, w.kind[i]]), time: w.time };
     changed = w.changes.length;

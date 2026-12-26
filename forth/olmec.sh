@@ -28,7 +28,7 @@ swap('cd "$(dirname "$0")/.."',':');swap('OUT=build/engine/olmec-tall','OUT='+ou
 swap('node forth/tools/test-art.js "$OUT" --rows 55','node forth/tools/olmec-fight-art.js "$OUT"');swap('node forth/tools/overlay-test-art.js "$OUT"',':');
 swap('fs.writeFileSync(out+\'/common.fth\',common.slice(0,begin)+loader[1]+common.slice(end,finish)+\'DECIMAL\\n\');','fs.writeFileSync(out+\'/common.fth\',\'HEX\\n\'+loader[1]+\'DECIMAL\\n\');');
 sh=sh.replace('"$F/shake-test-request.fth" ',''); // the shaking has a test of its own
-swap('"$OUT/overlay-addresses.fth" "$OUT/common.fth" "$F/overlay-tall-test.fth"','"$OUT/overlay-addresses.fth" "$OUT/common.fth" "$OUT/fight-names.fth" "$OUT/fight-head.fth" "$OUT/fight-stubs.fth" "$F/olmec-call.fth" "$F/olmec-sprites.fth" "$OUT/fight-main.fth"');
+swap('"$OUT/overlay-addresses.fth" "$OUT/common.fth" "$F/overlay-tall-test.fth"','"$OUT/overlay-addresses.fth" "$OUT/common.fth" "$OUT/fight-names.fth" "$OUT/fight-head.fth" "$OUT/fight-stubs.fth" "$F/olmec-call.fth" "$OUT/fight-sprites.fth" "$OUT/fight-main.fth"');
 swap(",'BD_NMI']",']');
 swap('const data=Buffer.alloc((90-2)*8192),','const data=Buffer.alloc((118-2)*8192),');
 fs.writeFileSync(out+'/build.sh',sh);

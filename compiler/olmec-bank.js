@@ -7,6 +7,7 @@
 //   olmec-bank.js join OUT AREAS.nes   both banks into the ROM
 const fs = require('fs'), path = require('path');
 const { assemble } = require('../forth/tools/asm');
+const { olmecSprites } = require('../forth/tools/olmec-sprites');
 const K8 = 0x2000, TALL = 90, GAME = 91, SPRITES = 118, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
 const FAST_ROW = 0xDB00;
 const MOB_BOUNDS = 0xBD00;
@@ -95,7 +96,7 @@ changed:`);
   const { at } = page('olmec'), worshipArt = spritesOf('olmec');
   const worshipFrames = name => worshipArt[name].frames.map(f => at[worshipArt[name].page + ':' + f]);
   if (worshipFrames('sCavemanWorshipR').length !== 9) fail('the worship animation has changed');
-  const sprites = fs.readFileSync('forth/forth/olmec-sprites.fth', 'latin1').replace(/^VARIABLE OLMEC_AT[^]*?^VARIABLE OLMEC_PIC[^\n]*\n/m,
+  const sprites = olmecSprites().source.replace(/^VARIABLE OLMEC_AT[^]*?^VARIABLE OLMEC_PIC[^\n]*\n/m,
     `7210 CONSTANT OLMEC_AT\n7212 CONSTANT OLMEC_AT2\n${hex(gameSymbols.get('OLMEC_SPRITE_INDEX'))} CONSTANT OLMEC_N\n`)
     .replace('  lda OLMEC_AT2+2\n', '  lda $7215\n  and #1\n').replace('  jsr WINDOW_RESERVE', '  ora WINDOW_USED\n  sta WINDOW_USED')
     .replaceAll('WINDOW_DRAW_FRAME', 'L_DRAW_FRAME');
@@ -176,7 +177,8 @@ function join(out, file) {
   put(89, map);
   const spriteArt = 'build/art/olmec/';
   const area = JSON.parse(fs.readFileSync(spriteArt + 'area-layout.json'));
-  const framePage = name => fs.readFileSync(path.join(spriteArt, 'window', `${name}-${area.sharedFramePages}.bin`));
+  const { page: olPage } = olmecSprites();
+  const framePage = name => fs.readFileSync(path.join(spriteArt, 'window', `${name}-${olPage}.bin`));
   const { packFrames } = require('../forth/tools/pack-frames');
   const sprites = packFrames(framePage('frames'), { base: area.windowBankBase1K, banks: framePage('frame-banks'),
     slots: framePage('frame-slots'), masks: framePage('frame-masks') });

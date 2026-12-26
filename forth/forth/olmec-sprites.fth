@@ -1,11 +1,9 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ olmec-sprites.fth: Olmec's jewel and his yellow balls, after olmec-call.fth and draw.fth. Both are on frame page 4 of his area.
+\ olmec-sprites.fth: Olmec's jewel and his yellow balls, after olmec-call.fth and draw.fth. The art pack supplies their frame numbers.
 \ Between WINDOW_BEGIN and the other sprites: OLMEC_JEWEL first, then OLMEC_THROWN, both native, with CAMX, BASEY and OAMNEXT set.
-\ C000 must hold frame page 4; both leave it there. OLMEC-LOOK has to be asked before, its answer kept in OLMEC_AT.
+\ C000 must hold their sprite page; both leave it there. OLMEC-LOOK has to be asked before, its answer kept in OLMEC_AT.
 HEX
-8E CONSTANT OLF_JEWEL
-14 CONSTANT OLF_BALL
 VARIABLE OLMEC_AT      \ x, y, jewel as OLMEC-LOOK gave them
 4 BUFFER OLMEC_AT2
 VARIABLE OLMEC_N
