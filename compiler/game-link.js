@@ -190,7 +190,7 @@ hook('item-altar.fth', [': KA-PUNISHES \\ oSacAltarLeft.gml:19-77. The second ti
   [': TELEPORT ( -- )\n', ballThere + ': TELEPORT ( -- )\n'], ['14 IG_SAY C!', '14 IG_SAY C! 10 SHAKE'], ['OR IG_SAY C! KA-AWAY', 'OR IG_SAY C! 10 SHAKE! KA-AWAY'], ['KA-MOVED 100 HEAD_TIME C!', 'KA-MOVED 100 HEAD_TIME C! IG_AREA C@ IF 1 26542 C! KA-SKULL? IF KA-GHOST? 0= IF KA-GHOST THEN THEN ELSE 100 SHAKE THEN'], ['IG_Y @ H_Y ! H_FALLING', 'IG_Y @ H_Y ! TP_BALL H_FALLING'],
   ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['DUP ITEM-GAME-DETACH KA-OUT', 'DUP ITEM_GAME_DETACH KA-OUT'],
   // sounds, the hole that Kali's head leaves, the ghost, the key at the locked chest, idols for the count
-  ['  R> IF KA-SPIDERS THEN', '  R> IF KA-SPIDERS HEADS_F 1+ C@ IF F_HOLE HEADS_F 1+ C! 33 OLDNOISE C! THEN THEN'], ['0= IF BL-MAKE BLOCKS-REBUILD', '0= IF BL-MAKE 0 BOULDERAT ! 33 OLDNOISE C! BLOCKS-REBUILD'],
+  ['  R> IF KA-SPIDERS THEN', '  R> IF KA-SPIDERS HEADS_F 1+ C@ IF F_HOLE HEADS_F 1+ C! 33 OLDNOISE C! THEN THEN'], ['0= IF BL-MAKE BLOCKS-REBUILD', '0= IF BL-MAKE F_HOLE HEADS_F C! 0 BOULDERAT ! 33 OLDNOISE C! BLOCKS-REBUILD'],
   ['  jsr $DFEB            \\ ALTAR-WALL\n', '  jsr $DFEB            \\ ALTAR-WALL\n  lda #34\n  sta OLDNOISE\n'],
   [': KA-PAID ( slot -- )\n', ': KA-PAID ( slot -- )\n  1 XCOUNTS 1+ +! 6 OLDNOISE C!\n'],
   ['HEX\nCODE ALTAR_STEP ', ': GHOST-COMES KA-GHOST? 0= IF KA-GHOST THEN ;\nHEX\nCODE ALTAR_STEP '],

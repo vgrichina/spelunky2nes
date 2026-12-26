@@ -1215,10 +1215,6 @@ right: clc
   sty FACING
   jsr PUT_PLACE
   bcs full
-  lda HEADS_F
-  beq some
-  lda #F_HOLE          \ the idol's head has become it
-  sta HEADS_F
 some: lda #0
   jmp DRAW_COLD_EFFECTS
 full: rts
@@ -1282,12 +1278,18 @@ l: ldx GI
   cpx $67A8
   bcs none
   lda $6718,x
-  and #$7F
+  and #$3F
   sec
-  sbc #20              \ bit 6: in the dark, LIT_SEEN of game-light.fth
+  sbc #20
   cmp #29              \ there is no picture in its first two steps
   bcs next
   tay
+  lda L_ENABLED
+  beq visible          \ the previous dark picture's bit 6 can survive relighting
+  lda $6718,x
+  and #$40
+  bne next
+visible:
   lda $6718,x
   asl a                \ carry: to the left
   lda pics,y

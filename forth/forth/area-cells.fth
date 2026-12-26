@@ -1329,6 +1329,7 @@ watched: lda TCOL,x
   jsr AREA_KIND
   jsr AEDIT
   ldx TI
+  jsr gone            \ the unsupported trap has just been removed
 next: inx
   cpx TCOUNT
   bcc loop

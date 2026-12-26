@@ -498,7 +498,15 @@ CODE HL_LIFTS \ not 0: he walks where the original's lift for slopes shows, by a
   lda H_COL
   and #3
   beq free
-  lda #0               \ put into a wall he is lifted 5 and cannot come down; he dies in this step
+  lda #7               \ feet inside a full cell need the slope lift too
+  jsr HL_AT
+  and #1
+  bne yes
+  lda H_Y
+  and #15
+  cmp #9               \ the feet and centre are in different rows
+  bcc free
+  lda #0
   jsr HL_AT
   and #1
   bne yes

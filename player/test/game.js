@@ -753,6 +753,15 @@ function machine() {
   // address to words, each in its bank: at C000 a word counts only while its bank is there
   const places = new Map();
   for (const [n, f] of Object.entries(on)) { const at = n === 'end' ? end : sym[n] ?? assert.fail('no word ' + n); places.set(at, [...places.get(at) ?? [], [at >= 0xC000 && at < 0xE000 && (bankOf.get(n) ?? assert.fail('no bank of ' + n)), f]]); }
+  // A caveman's look is allocated after items have had a chance to free their slots.
+  const big = path.join(control || dir, 'mobs', 'mobs-big.sym');
+  if (fs.existsSync(big)) {
+    const entry = /^([0-9A-F]{4}) MLOOKOUT$/m.exec(fs.readFileSync(big, 'latin1'));
+    if (entry) {
+      const pc = parseInt(entry[1], 16);
+      places.set(pc, [...places.get(pc) ?? [], [0x90, () => s.lookout?.(nes.state.x)]]);
+    }
+  }
   const video = WALL_TEST ? [0x2006, 0x2007, 0x4014, ...Array.from({ length: 1024 }, (_, i) => 0x5C00 + i)] : [];
   const nes = s.nes = createNes(rom, { audio: false, watch: [...places.keys()], writes: [0x5205, 0x5206, ...SPY, ...video], onApu(a, v) { if ((a & 0xFF00) === 0x5000 && v & 15) s.music++; },
     onWrite(a, v) { if (WALL_TEST && video.includes(a)) { if (inNmi) s.wallVideo?.(a, nes.state.line); return; } if (SPY.includes(a)) { const pc = nes.state?.pc ?? nes.pc, bank = nes.ram[sym.MAPPER_BANK] & 127; s.spied.push(`${a.toString(16)}=${v.toString(16)} by ${bank}:${pc.toString(16)} step ${result.steps}`); } else if (inNmi) result.stolen++; }, onExec(pc) { for (const [bank, f] of places.get(pc)) if (!bank || nes.ram[sym.MAPPER_BANK] === bank) f(); } });
@@ -873,12 +882,21 @@ function follow(s, seed, level, g, progress) {
   // The free slots as the ROM's things begin their step, less what the reference has made since: the last one may be taken in this very step, and one that a creature leaves comes too late for a trap.
   const slotsFree = () => Array.from({ length: 64 }, (_, i) => field('OTYPE', i)).filter(t => !t).length;
   let freeBefore = 0, objectsBefore = 0, gone = [];
+  const sightRoom = [];
+  s.lookout = slot => sightRoom.push({ x: wide('OX', slot), y: wide('OY', slot), room: slotsFree() > 0 });
   const gaveBack = o => o.turn !== undefined && o.source !== undefined && o.source !== 255 && !s.byte('CREATED', o.source) && s.byte('MODE') !== 1 && !s.word('LOADING');   // also while his body lies there: the level goes on
-  s.acts = () => { freeBefore = slotsFree(); result.slots = Math.max(result.slots, 64 - freeBefore); gone = play.items().filter(gaveBack); };   // a blast of this same step may wake it again
+  s.acts = () => { sightRoom.length = 0; freeBefore = slotsFree(); result.slots = Math.max(result.slots, 64 - freeBefore); gone = play.items().filter(gaveBack); };   // a blast of this same step may wake it again
   play.w.hasSlot = () => play.w.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop').length < freeBefore;
   // what a creature makes in its own step finds no slot either when all 64 are in use: a shopkeeper's bullets, looks, magma. MALLOC of mobs-big.fth
   const makeOne = play.w.spawn, BRIEF = new Set(['sight', 'bullet', 'webBall', 'alien', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'psychicWaveP', 'magma', 'fly']);
-  play.w.spawn = (type, x, y, props) => { if (!BRIEF.has(type) || !steps || play.w.hasSlot()) return makeOne(type, x, y, props); result.noRoom++; return { type, x, y, vx: 0, vy: 0, ...props, dead: true }; };
+  play.w.spawn = (type, x, y, props) => {
+    if (!BRIEF.has(type) || !steps) return makeOne(type, x, y, props);
+    const i = type === 'sight' ? sightRoom.findIndex(p => p.x === x && p.y === y) : -1;
+    const room = i < 0 ? play.w.hasSlot() : sightRoom.splice(i, 1)[0].room;
+    if (room) return makeOne(type, x, y, props);
+    result.noRoom++;
+    return { type, x, y, vx: 0, vy: 0, ...props, dead: true };
+  };
   // What a blast wakes can come into the console's list behind the new explosion, if another explosion looks for creatures later in the same step: then it has its turn after it here too
   const begins = o => { o.turn = play.turn(); o.home ??= o.x + ',' + o.y; if (steps) { o.age = 0; if (o.collectDelay !== undefined) o.collectDelay = 20; } };
   let listedBefore = new Set();
@@ -937,7 +955,7 @@ function follow(s, seed, level, g, progress) {
     && g.kind[(o.y + (o.bottom ?? 8) >> 4) * COLS + (o.x >> 4)] !== KIND.pushBlock; }), what + ': nothing lies still at the start: ' + itemOrder().map(i => `${typeName(field('OTYPE', i))}/${i} ${wide('OX', i)},${wide('OY', i)} OFL ${field('OFL', i)} OSTATUS ${field('OSTATUS', i)}`).join(', '));
   let alive = play.mobs().length, shown = play.picture(), next = null, drew = false, seen = { x: -1, y: -1 };
   s.particles = []; s.rubbleCalls = 0;
-  const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = null; };
+  const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = s.lookout = null; };
   play.light = s.light; s.relit = false;
   Object.assign(play, { seed, level, g, steps: () => steps, shift: () => s.byte('SHAKE_DELTA') << 24 >> 24 });   // how far the picture shakes is the engine's, how long is ours
   s.shakes = () => { if (play.w.shake) { play.w.shake--; result.scenes['shaking steps'] = (result.scenes['shaking steps'] ?? 0) + 1; } };
