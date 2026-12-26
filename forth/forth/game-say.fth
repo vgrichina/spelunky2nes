@@ -420,7 +420,7 @@ end: lda TALKPOS
 out: rts
 END-CODE
 
-CODE BAR \ the icons of the status bar and what is empty: STATUS_TEXT in game-levels.fth
+CODE BAR \ the icons of the status bar and what is empty: STATUS_TEXT in game-hud.fth
   .byte 32 0 1 32 32 4 5 32 32 8 9 32 32 12 13
   .byte 32 32 32 32 32 32 32 32 32 32 32 32 32 32 32
   .byte 32 2 3 32 32 6 7 32 32 10 11 32 32 14 15
@@ -540,7 +540,9 @@ END-CODE
 CODE TALK_WRITE \ a piece for the NMI, which may write 24 letters in a step. HUDLEN is 0
   stx GSAVE
   ldy TALKPOS
-  lda PAUSED
+  bne talking
+  jmp HUD_EXTRAS
+talking: lda PAUSED
   beq p
   cpy #7
   bcs p
@@ -635,32 +637,7 @@ letter: sta HUDBUF,y
   bpl i
   pla
   tay
-  cpy #1
-  bne at
-  pha
-  ldx #3               \ the seed, as in STATUS
-  ldy #7
-s: lda HEAD,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  jsr digit
-  lda HEAD,x
-  and #15
-  jsr digit
-  dex
-  bpl s
-  pla
-  tay
   jmp at
-digit: cmp #10
-  bcc o
-  adc #6
-o: adc #$30
-  sta HUDBUF,y
-  iny
-  rts
 last: ldx #7
   ldy #7
   lda AREA_NUMBER
@@ -679,6 +656,7 @@ k: lda HUD_INKS,y
   inx
   stx SHOWNMODE
   stx TALKPOS
+  jsr HUD_CLEAR
   jmp ink
 places: .byte $21 $30 $41 $50
 ends: .byte 14 29 44 29

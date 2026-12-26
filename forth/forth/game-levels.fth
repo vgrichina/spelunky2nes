@@ -205,6 +205,7 @@ CODE NEW-GAME
   sta BALLS            \ and in those rooms he is not chained to anything
   sta H_GEAR_LO
   sta H_GEAR_HI
+  sta HUD_RELICS
   sta KILLSUM          \ and what totals.fth counts
   sta KILLSUM+1
   sta SAVESUM

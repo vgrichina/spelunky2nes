@@ -110,7 +110,29 @@ c: lda MONEY,y
   bne new
   dey
   bpl c
-  rts
+  lda H_GEAR_LO
+  cmp HUD_KEYS
+  bne extras
+  lda H_GEAR_HI
+  and #15
+  cmp HUD_KEYS+1
+  bne extras
+  lda HUD_RELICS
+  cmp HUD_KEYS+2
+  bne extras
+  lda PAUSED
+  bne extras
+  lda HELD+1
+  bpl extras
+  lda HUD_KEYS+3
+  ora HUD_ROLL_N
+  ora IG_COLLECT_COUNTER
+  ora HUD_AMOUNT
+  ora HUD_AMOUNT+1
+  ora HUD_AMOUNT+2
+  beq done
+extras: jmp TALK_WRITE
+done: rts
 new: ldy #2
 m: lda MONEY,y
   sta SHOWNMONEY,y

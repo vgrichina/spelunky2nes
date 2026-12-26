@@ -300,6 +300,10 @@ function build(art, generator, sound, out, tools) {
   };
   // The dollar of sFontSmall has two bars and looks like # in one tile: here one bar. Written back, as the test of the picture reads the same file.
   const hud = file('hud.bin'); for (const at of [0, 8]) hud.set([0x10, 0x3E, 0x60, 0x7E, 0x06, 0x7C, 0x10, 0], 0x24 * 16 + at);
+  const gearHud = require('./hud-gear');
+  const hudInfo = JSON.parse(file('hud.json'));
+  gearHud.pack(hud, hudInfo.icons);
+  fs.writeFileSync(path.join(art, 'hud.json'), JSON.stringify(hudInfo));
   fs.writeFileSync(path.join(art, 'hud.bin'), hud);
   tiles(CHR.hud, hud, 1); tiles(CHR.mines, file('chr.bin'), CHR.screens - CHR.mines);
   SCREENS.forEach((s, i) => {
@@ -363,7 +367,7 @@ function build(art, generator, sound, out, tools) {
   const mobs = lists8.map(l => l.frames.map(([f, n]) => [second(l) ? beast(l.page, f) : number(l.page, f), n]));
   const high = starts(mobs).findIndex(n => n > 255);                       // the lists from this one on are in the second 256 bytes of the pictures
   if (starts(mobs)[high - 1] + mobs[high - 1].length > 256 || starts(mobs).at(-1) + mobs.at(-1).length > 512) throw Error('a list of pictures goes over the end of 256');
-  fs.writeFileSync(path.join(out, 'say-data.fth'), require('./game-texts').forth(table8) + ['DECIMAL', ...table8('HUD_INKS', hudAttributes), ''].join('\n'));
+  fs.writeFileSync(path.join(out, 'say-data.fth'), require('./game-texts').forth(table8) + ['DECIMAL', ...table8('HUD_INKS', hudAttributes), ...gearHud.forth(table8, hudInfo.icons), ''].join('\n'));
   const worshippers = process.env.OLMEC_WORSHIPPERS === '1' ? new Set(['cavemanWorship', 'hawkmanWorship']) : new Set();
   fs.writeFileSync(path.join(out, 'start-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
     ...table8('TUNNEL_INKS', TUNNEL_PALETTE.slice(1)),

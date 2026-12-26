@@ -32,6 +32,7 @@ const chr = art('chr.bin'), hud = art('hud.bin'), signed = v => v << 24 >> 24, s
 const cavePattern = names => Array.from({ length: 16 }, (_, i) => names[`bgCave_${i & 3}_${i >> 2}`]);
 let behind = process.env.E30_CONTROL ? Buffer.alloc(256) : art('behind-0.bin'), backdrop = cavePattern(names);
 const stillPal = art('pal-still.bin'), levelVariants = art('pal-levels.bin');
+const { gear, ammo, tileRole, rolePalette } = require('../../compiler/hud-gear');
 const { hudText } = require('../../compiler/mine-colours');
 const bits = (tiles, at, x) => (tiles[at] >> (7 - x) & 1) | (tiles[at + 8] >> (7 - x) & 1) * 2;
 const window = f => art('window/' + f), spriteTiles = Buffer.concat(SPRITE_TILES.map(p => window(`schr${p}.bin`)));
@@ -72,7 +73,36 @@ function shownLook(g) {
 }
 const ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];
 const caveLook = at => names[`bgCave_${at % COLS & 3}_${(at / COLS | 0) & 3}`];
-function drawHud(p, pal, out) { // hearts, bombs, ropes, money, seed, level; over them what somebody says, piece by piece: its colours, then half a line each
+const gearNames = [
+  'springShoes', 'gloves', 'spikeShoes', 'capePickup', 'jetpack', 'paraPickup', 'mitt', 'paste',
+  'compass', 'spectacles', 'kapala', 'udjatEye',
+];
+function carriedGear(s) {
+  const bits = s.word('H_GEAR_LO'), relics = s.byte('HUD_RELICS');
+  return { equipment: { ...Object.fromEntries(gearNames.map((name, bit) => [name, !!(bits & 1 << bit)])),
+    ankh: !!(relics & 2), crown: !!(relics & 4) }, bloodLevel: Math.min(4, relics >> 4) * 2 };
+}
+function gearTiles(w, seed) {
+  if (w.paused) return Array.from(seed.toString(16).toUpperCase().padStart(8, '0'), c => c.charCodeAt(0));
+  const g = w.equipment;
+  return [g.udjatEye && gear.EYE, g.ankh && gear.ANKH, g.crown && gear.CROWN,
+    g.kapala && gear.CUP0 + Math.min(4, Math.ceil(w.bloodLevel / 2)), g.spectacles && gear.GLASSES,
+    g.gloves && gear.GLOVES, g.mitt && gear.MITT, g.springShoes && gear.SPRING, g.spikeShoes && gear.SPIKES,
+    g.capePickup && gear.CAPE, g.jetpack && gear.JET, g.compass && gear.COMPASS, g.paraPickup && gear.CHUTE,
+    w.held?.type === 'bow' && ammo[Math.min(10, w.arrows)]].filter(Boolean);
+}
+function gearLine(worn, rotate = 0) {
+  return worn.length > 8 ? [...worn.slice(0, 7), worn[7 + rotate % (worn.length - 7)]] :
+    [...worn, ...Array(8 - worn.length).fill(32)];
+}
+function gearInks(line, level) {
+  return [-1, 1, 3, 5, 7].map(i => rolePalette(tileRole(line[i]) || tileRole(line[i + 1]), level <= 4, level >= 5 && level <= 8));
+}
+function baseHud(hp, counts, equipment, tiles, level) {
+  return { hp, ...counts, says: [null, null, null, null, null], gear: tiles,
+    sticky: Array(2).fill(!!equipment.paste), gearInks: gearInks(tiles, level) };
+}
+function drawHud(p, pal, out) { // gear, seed on pause, and speech in pieces
   const inkPalette = p.level <= 4 ? hudText : 2;
   const cells = [new Uint8Array(32).fill(32), new Uint8Array(32).fill(32)], colours = [new Uint8Array(16).fill(inkPalette), new Uint8Array(16).fill(inkPalette)];
   const text = (col, row, t) => [...t].forEach((c, i) => { cells[row - 1][col + i] = c.charCodeAt(0); });
@@ -81,14 +111,16 @@ function drawHud(p, pal, out) { // hearts, bombs, ropes, money, seed, level; ove
     if (!mine || i) {
       const {tiles, palette} = icons[name];
       tiles.forEach((tile, k) => {
-        cells[k >> 1][2 + 4 * i + (k & 1)] = tile;
+        cells[k >> 1][2 + 4 * i + (k & 1)] = i === 1 && p.sticky?.[k >> 1] ? icons.sStickyBombIcon.tiles[k] : tile;
         colours[k >> 1][1 + 2 * i] = palette;
       });
     }
     text(4 + 4 * i, 2, '' + [p.hp, p.bombs, p.ropes, p.money][i]);
   });
   if (p.mode) text(4 + 4 * p.mode, 1, '>');
-  text(23, 1, p.seed.toString(16).toUpperCase().padStart(8, '0'));
+  if (p.pending) text(16, 1, p.pending);
+  if (p.gear) cells[0].set(p.gear, 23);
+  if (p.gearInks) colours[0].set(p.gearInks, 11);
   if (p.paused !== null) text(23, 2, p.paused ? 'PAUSED ' : 'LEVEL ' + p.level);
   const [ink, ...halves] = p.says ?? [];
   if (ink) { colours[0].fill(2); colours[1].fill(1); }
@@ -116,7 +148,7 @@ function drawGround(p, out, colours, from, to) {
     x += n;
   }
 }
-const hudFields = ['hp', 'bombs', 'ropes', 'money', 'mode', 'seed', 'paused', 'level', 'says', 'hudHeart'];
+const hudFields = ['hp', 'bombs', 'ropes', 'money', 'mode', 'seed', 'paused', 'level', 'says', 'hudHeart', 'pending', 'gear', 'gearInks', 'sticky'];
 function pictureRenderer(colours) {
   const out = new Uint16Array(61440).fill(colours[0]), ground = out.slice(6144, 231 * 256);
   let last, lastLook, crowded = false;
@@ -680,7 +712,7 @@ function machine() {
 }
 // Follows a level: compares each step and each picture
 function follow(s, seed, level, g, progress) {
-  const { nes, sym } = s, what = `seed ${seed} level ${level}`, m = s.fresh, look = shownLook(g), play = game(g, seed, level, { ...progress, kaliPunish: s.byte('KALI_SEEN'), favor: s16(s.word('KALI_FAVOR')) / 2, kaliGift: s.byte('KALI_GIFT'), bombs: s.byte('BOMBS'), ropes: s.byte('ROPES'), money: bag(s).money, arrows: s.byte('IG_ARROWS') }), h = play.w.hero;
+  const { nes, sym } = s, what = `seed ${seed} level ${level}`, m = s.fresh, look = shownLook(g), play = game(g, seed, level, { ...progress, ...carriedGear(s), kaliPunish: s.byte('KALI_SEEN'), favor: s16(s.word('KALI_FAVOR')) / 2, kaliGift: s.byte('KALI_GIFT'), bombs: s.byte('BOMBS'), ropes: s.byte('ROPES'), money: bag(s).money, arrows: s.byte('IG_ARROWS') }), h = play.w.hero;
   for (let i = 0; i < COLS * ROWS; i++) assert.equal(m[0x910 + i], look[i], `${what}: LOOK at ${i % COLS},${i / COLS | 0}; wanted ${s.byte('WANTED')}, state ${JSON.stringify(progress)}; written: ${s.spied.slice(-12).join(', ')}`);
   m.set(g.look, 0x910);
   assert.equal(compareLevel(g, m), undefined, what);
@@ -689,7 +721,7 @@ function follow(s, seed, level, g, progress) {
   const colours = Buffer.from(level <= 4 && variant >= 0 ? levelVariants.subarray(variant * 32, (variant + 1) * 32) : pal);
   if (g.state.isTunnelMan) colours.set(TUNNEL_PALETTE.slice(1), 17);
   result.levels++; result.dark += +!!g.flags.dark;
-  h.hp = s.byte('LIFE'); play.bar = { hp: h.hp, ...bag(s), says: [null, null, null, null, null] };
+  h.hp = s.byte('LIFE'); play.bar = baseHud(h.hp, bag(s), play.w.equipment, gearLine(gearTiles(play.w, seed)), level);
   const shop = play.w.path.flat().findIndex(p => p === 4 || p === 5);
   const says = play.says = Says.create({ w: play.w, level, dark: g.flags.dark, pit: g.flags.snakePit, altar: g.flags.altar, shop: { room: shop, type: SHOPS.indexOf(g.flags.shop) } });
   // the console's creatures, in the order of their steps; the slot is where one lies, which only the order of drawing needs
@@ -837,15 +869,45 @@ function follow(s, seed, level, g, progress) {
   s.nmi = ready => {
     if (s.byte('HUDGO') && s.byte('HUDLEN')) { // letters go with the first half of a step, or in a late picture just before it; never with rows
       assert(!(ready & 0x14) && (ready & 0x40 || LOAD === 'late' && !ready), 'letters at the wrong time');
-      const piece = { 0xC0: 0, 0x21: 1, 0x30: 2, 0x41: 3, 0x50: 4 }[s.byte('HUDAT')], what = piece !== undefined && s.byte('HUDLEN') === (piece ? 15 : 8) ? 'says' : { 0x44: 'hp', 0x48: 'bombs', 0x4C: 'ropes', 0x28: 'mode', 0x2C: 'mode', 0x50: 'money', 0x57: 'paused' }[s.byte('HUDAT')];
-      assert.equal({ hp: 2, bombs: 2, ropes: 2, mode: 1, money: 6, paused: 8, says: piece ? 15 : 8 }[what], s.byte('HUDLEN'));
-      if (what === 'says') {
-        const now = play.said.says, key = now && now.id + ',' + now.n, back = play.back !== undefined && play.back === key;   // once the status bar began to come back in a pause, all of it does, before the same text comes again
-        const t = now && !play.said.paused && !back ? Says.textOf(now, seed) : null;
-        if (!t && piece) play.back = key; else play.back = undefined;
-        play.bar.says = play.bar.says.with(piece, t);
-        if (!t && piece === 1) play.bar.mode = 0; if (!t && piece === 3) for (const n of ['hp', 'bombs', 'ropes']) play.bar[n] = ''; if (!t && piece === 4) { play.bar.money = ''; play.shownPause = null; }   // the money begins at 2050, where the last piece does
-      } else if (what === 'paused') play.shownPause = play.said.paused; else if (what === 'mode') { const old = play.bar.mode, m = old || play.said.mode; assert.equal(s.byte('HUDAT'), 0x24 + 4 * m, `the mark for B, seed ${seed} level ${level} step ${steps}`); play.bar.mode = old ? 0 : m; } else play.bar[what] = play.said[what];
+      const at = s.byte('HUDAT'), length = s.byte('HUDLEN'), attr = s.byte('HUDAT', 1) === 0x23;
+      const update = (name, start, value) => {
+        const data = [...play.bar[name]];
+        value.slice(start, start + length).forEach((expected, i) => {
+          assert.notEqual(data[start + i], expected, 'unchanged HUD cell was queued');
+          data[start + i] = expected;
+        });
+        play.bar[name] = data;
+      };
+      const gearNow = () => gearLine(play.said.gear, s.byte('HUD_ROLL'));
+      if (attr && at >= 0xC5 && at <= 0xC7) {
+        const start = Math.max(0, (at - 0xC5) * 2 - 1), end = (at + length - 0xC5) * 2 - 1;
+        const inks = gearInks(gearNow(), level);
+        play.bar.gearInks = play.bar.gearInks.map((ink, i) => i >= start && i < end ? inks[i] : ink);
+      } else if (!attr && (at === 0x26 || at === 0x46)) {
+        assert.equal(length, 2);
+        const row = at >> 6;
+        assert.notEqual(play.bar.sticky[row], play.said.sticky, 'unchanged bomb was queued');
+        play.bar.sticky = play.bar.sticky.map((v, i) => i === row ? play.said.sticky : v);
+      } else if (!attr && at >= 0x37 && at + length <= 0x3F) {
+        update('gear', at - 0x37, gearNow());
+      } else if (!attr && at >= 0x30 && at + length <= 0x37) {
+        play.bar.pending ??= ' '.repeat(7);
+        update('pending', at - 0x30, [...play.said.pending]);
+        play.bar.pending = play.bar.pending.join('');
+      } else {
+        const piece = { 0xC0: 0, 0x21: 1, 0x30: 2, 0x41: 3, 0x50: 4 }[s.byte('HUDAT')], what = piece !== undefined && s.byte('HUDLEN') === (piece ? 15 : 8) ? 'says' : { 0x44: 'hp', 0x48: 'bombs', 0x4C: 'ropes', 0x28: 'mode', 0x2C: 'mode', 0x50: 'money', 0x57: 'paused' }[s.byte('HUDAT')];
+        assert.equal({ hp: 2, bombs: 2, ropes: 2, mode: 1, money: 6, paused: 8, says: piece ? 15 : 8 }[what], s.byte('HUDLEN'));
+        if (what === 'says') {
+          const now = play.said.says, key = now && now.id + ',' + now.n, back = play.back !== undefined && play.back === key;   // once the status bar began to come back in a pause, all of it does, before the same text comes again
+          const t = now && !play.said.paused && !back ? Says.textOf(now, seed) : null;
+          if (!t && piece) play.back = key; else play.back = undefined;
+          play.bar.says = play.bar.says.with(piece, t);
+          if (!t && !piece) play.bar.gearInks = gearInks([], level);
+          if (!t && piece === 1) { play.bar.mode = 0; play.bar.sticky = [false, play.bar.sticky[1]]; }
+          if (!t && piece === 2) { play.bar.gear = Array(8).fill(32); play.bar.pending = ' '.repeat(7); }
+          if (!t && piece === 3) play.bar.sticky = [play.bar.sticky[0], false]; if (!t && piece === 3) for (const n of ['hp', 'bombs', 'ropes']) play.bar[n] = ''; if (!t && piece === 4) { play.bar.money = ''; play.shownPause = null; }   // the money begins at 2050, where the last piece does
+        } else if (what === 'paused') play.shownPause = play.said.paused; else if (what === 'mode') { const old = play.bar.mode, m = old || play.said.mode; assert.equal(s.byte('HUDAT'), 0x24 + 4 * m, `the mark for B, seed ${seed} level ${level} step ${steps}`); play.bar.mode = old ? 0 : m; } else play.bar[what] = play.said[what];
+      }
       if (shown) shown = { ...shown, ...play.bar, paused: play.shownPause === null ? null : !!play.shownPause };
       if (next) next = { ...next, ...play.bar, paused: play.shownPause === null ? null : !!play.shownPause };
     }
@@ -896,7 +958,11 @@ function follow(s, seed, level, g, progress) {
     for (const n of ['bombs', 'ropes']) if (bagNow[n] !== play.w[n]) bad(n + ` (items ${s.byte(n === 'bombs' ? 'IG_BOMBS' : 'IG_ROPES')}, held ${s.word('HELD')}, say ${play.w.say}, money ${play.w.money}, bought ${play.w.stats.itemsBought}, IG_COST ${mem(0x7209)})`, bagNow[n], play.w[n]);
     if (s.byte('IG_MODE') !== play.w.mode) bad('mode of B', s.byte('IG_MODE'), play.w.mode);
     if (!s.film && steps % 37 === 0) s.enrich(steps, play);
-    if (!s.byte('HUDLEN')) play.said = { hp: Math.max(0, h.hp), ...bag(s), mode: play.w.mode, paused: play.w.paused, says: says.now() };   // what SAY_CHANGES now sees
+    if (!s.byte('HUDLEN')) {
+      const w = play.w, pending = w.collectCounter && w.pendingMoney ? '+' + Math.min(999999, w.pendingMoney) : '';
+      play.said = { hp: Math.max(0, h.hp), ...bag(s), mode: w.mode, paused: w.paused, says: says.now(),
+        pending: pending.padEnd(7), sticky: !!w.equipment.paste, gear: gearTiles(w, seed) };
+    }   // what SAY_CHANGES now sees
     for (const [k, n] of Object.entries(FIELDS)) if (s16(s.word(n)) !== +h[k]) bad(k, s16(s.word(n)), +h[k]);
     const rock = play.w.objects.find(o => o.type === 'boulder'), parts = play.blocks.length + (rock ? 4 : 0);
     if (s.byte('BL_ON') !== (rock ? 4 : 0)) bad('BL_ON', s.byte('BL_ON'), rock ? 4 : 0);
@@ -1144,7 +1210,7 @@ function playLevel(s, play, rnd, leave) {
   const { nes, sym } = s, pick = placesOf(play.g, rnd, play.mobs, play.items), h = play.w.hero;
   const polite = !s.film && (!!play.g.flags.shop && result.levels % 4 > 0 || FOCUS === 'altar' && !!play.g.flags.altar);   // one scene after the other, no blows in between
   let scene = null, toExit = false, arm = false, dash = [], calm = 0, hold = 0, age = 0, put = null, web = null, mash = 0, look = 0, still = 0;
-  const paste = !s.film && result.levels % 4 === 1; play.w.equipment.paste = paste; s.set('H_GEAR_LO', paste ? 128 : 0); s.set('TALKGEAR', paste ? 128 : 0); play.says.has();   // bombs that stick
+  const paste = !s.film && result.levels % 4 === 1; play.w.equipment = { paste }; s.set('H_GEAR_LO', paste ? 128 : 0); s.set('TALKGEAR', paste ? 128 : 0); play.says.has();   // bombs that stick
   nes.prgRam[0x10DF] = 0;   // MSPIKES, the creatures' copy of the spike shoes, which H_GEAR_LO has just lost
   play.place = () => { // before a step of the ROM
     if (play.w.level > 1 && !s.film && result.levels % 4 === 3 && !play.w.exited && !h.dead) for (const [at, to] of [[60, 3560], [3660, 4470]]) if (play.time === at) { play.time = to; s.set('LTIME', to); }   // what comes when he takes long: only the clock of the level, as speeds count with the other
@@ -1339,7 +1405,7 @@ function job(from, to) {
         s.deaths = (s.deaths || 0) + 1; s.rich = Math.max(s.rich || 0, kept(0x7F82, 3));
         assert.deepEqual([kept(0x7E5B, 2), kept(0x7E59, 2), kept(0x7E50, 3)], [s.deaths, s.deaths + (s.endings ?? 0), s.rich], 'deaths, plays, most money in the scores');
         nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; throughScores(s);
-        play = enter(s, undefined, 1); assert.notEqual(play.seed, seed); assert.equal(play.w.hero.hp, 4); total = 0; assert.deepEqual(play.bar, { hp: 4, bombs: 4, ropes: 4, money: 0, says: [null, null, null, null, null] });
+        play = enter(s, undefined, 1); assert.notEqual(play.seed, seed); assert.equal(play.w.hero.hp, 4); total = 0; assert.deepEqual(play.bar, baseHud(4, { bombs: 4, ropes: 4, money: 0 }, {}, Array(8).fill(32), 1));
         for (let k = 0; k < 20; k++) s.frame();
       }
       if (done % 3 === 0) { // SELECT: a new cave
@@ -1348,7 +1414,7 @@ function job(from, to) {
         if (!play.w.paused) { nes.pad = 0x10; s.frame(); s.frame(); for (let k = 0; k < 6 && !s.byte('PAUSED'); k++) s.frame(); nes.pad = 0;   // the pad is read three times in a step: a late one may miss a press of two pictures
           s.frame(); s.frame(); }
         nes.pad = 0x20; s.frame(); s.frame(); s.frame(); nes.pad = 0; play.end();
-        play = enter(s, undefined, 1); assert.notEqual(play.seed, old); total = 0; assert.deepEqual(play.bar, { hp: 4, bombs: 4, ropes: 4, money: 0, says: [null, null, null, null, null] });
+        play = enter(s, undefined, 1); assert.notEqual(play.seed, old); total = 0; assert.deepEqual(play.bar, baseHud(4, { bombs: 4, ropes: 4, money: 0 }, {}, Array(8).fill(32), 1));
         for (let k = 0; k < 20; k++) s.frame();
       }
       play.end();

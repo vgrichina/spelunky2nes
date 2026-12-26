@@ -2,20 +2,11 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-hud.fth: the status bar as a level begins, in bank 7.
 HEX
-\ --- status bar: lines 8-23 of page 1. Hearts, bombs, ropes, money; seed and level ---
+\ --- status bar: lines 8-23 of page 1. Hearts, bombs, ropes, money, gear and level ---
 CODE STATUS_TEXT \ PPU address, length, letters; tiles below 20 are the icons
   .byte $20 $22 14 0 1 32 32 4 5 32 32 8 9 32 32 12 13
   .byte $20 $42 27 2 3 32 32 6 7 32 32 10 11 32 32 14 15 32 32 32 32 32 32 32 32 32 32 32 32 32
   .byte 0
-END-CODE
-CODE DIGIT \ low half of A
-  and #15
-  cmp #10
-  bcc d
-  adc #6
-d: adc #$30
-  sta $2007
-  rts
 END-CODE
 CODE STATUS
   stx GSAVE
@@ -72,21 +63,8 @@ letter: sta $2007
   dex
   bne l
   beq next
-end: lda #$20
-  sta $2006
-  lda #$37
-  sta $2006
-  ldx #3
-seed: lda HEAD,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  jsr DIGIT
-  lda HEAD,x
-  jsr DIGIT
-  dex
-  bpl seed
+end: jsr HUD_CLEAR
+  ldx #$FF
   stx SHOWNHP          \ all numbers are new
   stx SHOWNBOMBS
   stx SHOWNROPES
