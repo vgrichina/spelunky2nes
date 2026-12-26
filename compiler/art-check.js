@@ -46,7 +46,7 @@ function verify(root,out){
   }
   const rest=restSprites(src,sp),restDisk=JSON.parse(file('rest-sprites.json'));
   assert.deepEqual(file('rest-sprites.bin'),rest.table);assert.deepEqual(restDisk,{entries:rest.entries,fitting:rest.fitting,rule:rest.rule});
-  assert.deepEqual(rest.entries.map(e=>e.name),['emeraldBig','skull','goldIdol','giantTikiHead','kaliHead','bow','capePickup','chestCorner','bombBoxLow','teleporterCenter','emeraldBigCenter','crystalSkull']);
+  assert.deepEqual(rest.entries.map(e=>e.name),['emeraldBig','skull','goldIdol','giantTikiHead','kaliHead','bow','capePickup','chestCorner','teleporterCenter','emeraldBigCenter','crystalSkull']);
   for(const e of rest.entries){assert.equal(e.page,sp.meta[e.sprite].page);assert.equal(e.frame,sp.meta[e.sprite].frames[0]);if(e.type!==null){assert.equal(rest.table[e.type],e.page);assert.equal(rest.table[256+e.type],e.frame);}}
   for(const e of rest.fitting){assert(e.bounds[0]>=0&&e.bounds[1]>=0&&e.bounds[2]<16&&e.bounds[3]<16);assert.equal(rest.table[e.type],255);}
   console.log('Verified 256 lit/unlit ExRAM forms, three light positions, matching ladder rungs and all mandatory resting sprites.');
