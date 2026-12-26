@@ -119,6 +119,8 @@ CODE AVRESTS \ stands for 20 + roll(31)
 END-CODE
 CODE ADEATH \ dust, his skull and his cape
   jsr AENDS
+  lda #20              \ oVampire.gml:302
+  sta OLDNOISE
   lda #3
   jsr MROLLN
   eor #$FF
@@ -382,6 +384,8 @@ awake: jsr ACRUSHED
 wall: lda #$FF         \ no more than smoke: nobody gets this kill
   sta OFRAME,x
   jsr AENDS
+  lda #20              \ oVampire.gml:73,82
+  sta OLDNOISE
   lda #0
   rts
 floor: lda MCB
@@ -627,6 +631,10 @@ ha0: jsr AREACH
   bcs ha9
 ha1: lda #7
   sta MSTAT,x
+  lda OLDNOISE
+  bne ha9
+  lda #17              \ oVampire.gml:317, only when it drops from a hang
+  sta OLDNOISE
 ha9: jmp over
 
 flies: jsr AFLIES

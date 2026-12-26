@@ -121,6 +121,8 @@ CODE ASTEAL \ what he gets from it
   bne thrown
 left: lda #$FD
 thrown: sta H_VX+1
+  lda #8               \ oMonkey.gml:278, the trip
+  sta OLDNOISE
   lda #0
   sta H_VX
   sta H_VY
@@ -171,6 +173,8 @@ poor: jsr MROLL
 bombs: lda IG_BOMBS
   beq none
   dec IG_BOMBS
+  lda #4               \ oMonkey.gml:323
+  sta OLDNOISE
   lda #10              \ one in ten burns
   jsr MROLLN
   pha
@@ -187,6 +191,8 @@ bombs: lda IG_BOMBS
 nofuse: ldx AMINE
 none: rts
 throws: pha
+  lda #4               \ oMonkey.gml:292,304
+  sta OLDNOISE
   jsr throwsroll
   pla
   jsr made
@@ -652,6 +658,10 @@ over2: jmp over
 jumps: lda MCB
   bne leaps
   inc MSTAT,x
+  lda OLDNOISE
+  bne over2
+  lda #44              \ oMonkey.gml:182, on leaving the ground
+  sta OLDNOISE
   bne over2
 leaps: jsr MROLL
   asl a
@@ -782,6 +792,8 @@ touch: jsr AMEETS
   bcc side
   jsr MSTOMP
   dec OHP,x
+  lda #8               \ oMonkey.gml:398
+  sta OLDNOISE
 tout: rts
 side: lda H_INVINCIBLE
   ora H_INVINCIBLE+1

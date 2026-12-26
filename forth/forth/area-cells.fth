@@ -1397,6 +1397,13 @@ now: lda QCOUNT
   bne kept
   jsr AREA_KIND
   jsr AEDIT
+  lda #33              \ oTrapBlock.gml:17-20, the timed collapse
+  sta OLDNOISE
+  lda SHAKE_COUNT
+  cmp #10
+  bcs kept
+  lda #10
+  sta SHAKE_COUNT
 kept: ldx TI
 next: inx
   bne loop

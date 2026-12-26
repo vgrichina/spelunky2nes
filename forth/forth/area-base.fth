@@ -11,6 +11,7 @@ HEX
 7F6C CONSTANT ABODY    \ slot of the moving body during AREA_BODIES, FF outside: then a blow is a thing's
 7210 CONSTANT AP0      \ what the words for others are given, 6 bytes, as MP0 .. MP5
 7F39 CONSTANT ASWIM    \ set by the hero's code: not 0, he swims. Then he stomps nobody
+7DFC CONSTANT OLDNOISE \ game-base.fth, played by STEP-RESULT
 \ OEXTRA: number of the picture's box. OFRAME and OANIM are the pictures' own, nothing here reads them
 OEXTRA CONSTANT APIC
 \ Ice: two bytes for each slot, where the jungle has its traps and their list (TCOL, ALIST in area-cells.fth)

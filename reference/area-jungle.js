@@ -671,7 +671,7 @@ function idol(w){
 }
 function blocksFall(w){
     if(w.idolX===undefined)w.idolX=w.objects.find(o=>o.type==='goldIdol')?.x??null;
-    if(w.falling)w.falling=w.falling.filter(b=>{if(b.left-->0)return true;if(w.nes&&w.ring>=32){b.left=0;return true;}if(w.kind[b.i]===K.trapBlock)clear(b.i,w);return false;});
+    if(w.falling)w.falling=w.falling.filter(b=>{if(b.left-->0)return true;if(w.nes&&w.ring>=32){b.left=0;return true;}if(w.kind[b.i]===K.trapBlock){clear(b.i,w);w.shake=Math.max(w.shake||0,10);}return false;});
 }
 function before(w){spearsAndHero(w);if(w.idolTaken<w.time){w.idolTaken=undefined;idol(w);}   // the console: in the step after
     blocksFall(w);traps(w);}

@@ -286,7 +286,14 @@ water: lda AREA_NUMBER
   sbc #0
   sta FX_ORIGIN+3
   lda #20
-  jmp FX_EMIT
+  jsr FX_EMIT
+  dex
+  dex
+  lda #40              \ oPlayer1.gml:449-455, even with all particle slots full
+  sta 0,x
+  lda #0
+  sta 1,x
+  jmp EFFECT
 no: rts
 END-CODE
 

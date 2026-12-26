@@ -32,6 +32,8 @@ CODE ASPITS \ it is gone, and if it has eaten a living shopkeeper he comes out i
   bne out
   jmp AENDS
 out: jsr AENDS
+  lda #14              \ oManTrap.gml:74,155, releasing the shopkeeper
+  sta OLDNOISE
   inc MFATE            \ 2
   jsr AHALT
   sta OANIM,x          \ no picture of his yet

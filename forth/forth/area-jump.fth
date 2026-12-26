@@ -190,7 +190,15 @@ looks: jsr AGAPS
   lda ASWIM            \ not after one who swims
   bne over
 goes: inc MSTAT,x
+  lda OLDNOISE          \ let an impact in the same step take precedence
   bne over
+  lda #42              \ oFrog.gml and oFireFrog.gml:85
+  ldy OTYPE,x
+  cpy #AT_ZOMBIE
+  bne cue
+  lda #43              \ oZombie.gml:91
+cue: sta OLDNOISE
+  jmp over
 leaps: lda #3
   sta MAX              \ how fast sideways
   lda OTYPE,x
