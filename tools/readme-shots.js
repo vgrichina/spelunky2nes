@@ -11,8 +11,18 @@ const KEYS = { RIGHT: 1, LEFT: 2, DOWN: 4, UP: 8, START: 16, SELECT: 32, B: 64, 
 const keys = s => s.split('+').reduce((n, k) => { if (k && !KEYS[k]) throw Error('no key ' + k); return n | (KEYS[k] || 0); }, 0);
 
 // name, what it shows, level, seed, what is done, state. Done: [col, row] puts him into a cell and waits until the picture stands still (not with false behind it),
-// a number waits so many pictures, 'KEYS' n holds them for n. Level 4 with between: the room after it.
+// a number waits so many pictures, 'KEYS' n holds them for n. Level 4 with between: the room after it, title: the title room from power-on.
 const SCENES = [
+  ['title', 'The title room', 0, 0, ['START', 4, 650], { title: true }],
+  ['play', 'The whip and a snake in the Mines', 1, 5, ['LEFT', 30, 'LEFT+B', 8]],
+  ['dice', 'The dice house', 2, 22, [[22, 7], 60]],
+  ['altar', 'An altar to Kali, and a golden idol', 4, 22, [[33, 7], 60]],
+  ['giant-spider', 'A giant spider drops through its webs', 3, 46, [[21, 7], 'LEFT', 26, 24]],
+  ['damsel', 'A damsel in the Mines', 4, 3, [[12, 26], 20]],
+  ['boulder', 'A boulder rolls toward the idol thief', 1, 13, [[36, 7], 20, 'DOWN', 10, 'DOWN+B', 6, 'LEFT', 60, 184]],
+  ['explosion', 'A bomb explodes', 1, 5, [[20, 15], 20, 'LEFT', 3, 'SELECT+B', 4, 244]],
+  ['ghost', 'The ghost approaches the hero', 4, 14, [[30, 31], 20, g => g.poke('LTIME', 4490, 2), 200]],   // after two and a half minutes in a level
+  ['dark', 'A dark level, lit only around the hero', 2, 3, [[33, 7], 60]],
   ['jungle', 'Monkeys, vines and a tree in the Jungle', 8, 1, [[30, 29], 5]],
   ['monkey', 'A monkey steals ropes under a man-eating plant', 6, 4, [[26, 32], 10]],
   ['mantrap', 'A man-eating plant waits beside the path', 6, 1, [[19, 29], 5]],
@@ -28,7 +38,7 @@ const SCENES = [
 ];
 
 class Game {
-  constructor(rom, symbols) {
+  constructor(rom, symbols, title = false) {
     this.sym = Object.fromEntries(fs.readFileSync(symbols, 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
     const { sym } = this;
     this.steps = 0; this.notice = false; this.jobs = [];
@@ -37,7 +47,7 @@ class Game {
       if (pc === sym['PLAY-STEP']) { this.steps++; for (const job of this.jobs.splice(0)) job(); }   // between two steps
     } });
     this.until(() => this.notice, 'the notice'); this.wait(6);
-    this.load(1, 1);   // the first one begins a new game
+    if (title) this.nes.fast = false; else this.load(1, 1);   // the first one begins a new game
   }
   at(name) { const a = this.sym[name]; if (a === undefined) throw Error('no name ' + name); return a; }
   poke(name, value, size = 1) { for (let i = 0; i < size; i++) { const a = this.at(name) + i, v = value >>> 8 * i & 255; if (a < 0x800) this.nes.ram[a] = v; else this.nes.prgRam[a - 0x6000] = v; } }
@@ -88,11 +98,11 @@ function main(args) {
   const pictures = [];
   for (const [name, text, level, seed, actions, state = {}] of SCENES) {
     if (names.length && !names.includes(name)) continue;
-    const game = new Game(rom, symbols);          // a new machine for each: one scene alone gives the same picture
-    game.load(level, seed, state);
+    const game = new Game(rom, symbols, state.title);          // a new machine for each: one scene alone gives the same picture
+    if (!state.title) game.load(level, seed, state);
     if (state.between) game.between();
     game.play(actions);
-    const life = game.peek('H_HP', 2);
+    const life = state.title ? 4 : game.peek('H_HP', 2);
     if (!life || life > 99 || game.nes.warnings.size) throw Error(`${name}: life ${life} ${[...game.nes.warnings].join('; ')}`);
     const p = game.picture(); pictures.push(p);
     fs.writeFileSync(path.join(out, name + '.png'), encodePng(p));
