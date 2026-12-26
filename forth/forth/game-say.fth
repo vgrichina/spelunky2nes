@@ -702,7 +702,8 @@ CODE TALK_WRITE \ a piece for the NMI, which may write 24 letters in a step. HUD
   bne talking
   jmp HUD_EXTRAS
 talking: lda PAUSED
-  beq p
+  lsr a
+  bcc p
   cpy #7
   bcs p
   ldy #7               \ the status bar says PAUSED

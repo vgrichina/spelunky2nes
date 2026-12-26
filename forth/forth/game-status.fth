@@ -9,7 +9,8 @@ CODE SAY_CHANGES \ one a step, for the NMI
 free: lda TALKPOS
   beq bar
   jmp TALK_WRITE
-bar: lda PAUSED
+bar: lda PAUSED       \ 8: the page of pause.fth, the bar stays
+  and #1
   cmp SHOWNPAUSE
   beq mode
   sta SHOWNPAUSE
@@ -27,7 +28,7 @@ l: lda words,y
   ldx GSAVE
   lda #$20
   sta HUDBUF+7
-  ldy PAUSED
+  ldy SHOWNPAUSE
   bne p1
   lda HLEVEL
   cmp #10
@@ -45,13 +46,11 @@ p1: sta HUDBUF+6
 mode: ldy SHOWNMODE    \ > above the bombs or the ropes, if B throws them
   cpy IG_MODE
   beq life
-  lda #$20             \ first the old one goes
   cpy #0
   beq newone
-  pha
-  lda #0
+  lda #0               \ first the old one goes
   sta SHOWNMODE
-  pla
+  lda #$20
   bne letter
 newone: ldy IG_MODE
   sty SHOWNMODE
@@ -120,7 +119,7 @@ c: lda MONEY,y
   lda HUD_RELICS
   cmp HUD_KEYS+2
   bne extras
-  lda PAUSED
+  lda SHOWNPAUSE
   bne extras
   lda HELD+1
   bpl extras

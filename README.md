@@ -36,7 +36,9 @@ Press Start (Enter in the browser) at the notice. In the title room, walk to the
 | Switch B between whip, bomb and rope, or pay while holding shop goods | Select | Tab |
 | Climb or use a door | Up | Up arrow |
 | Crouch or climb down | Down | Down arrow |
-| Pause | Start | Enter |
+| Pause: money, kills, time and the cave's seed | Start | Enter |
+| On the pause page: a new cave | Select | Tab |
+| On the pause page: give up (die), or quit to the title | Hold Select + B, or Select + A, for a second | Hold Tab + Z, or Tab + X |
 
 ## Still to come
 

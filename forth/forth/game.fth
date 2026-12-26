@@ -1,5 +1,5 @@
 \ game.fth: the mines to play. Caves are made on the console, the hero walks through them to the exit.
-\ Title, levels, pictures between them, status bar, interrupt. START pauses, SELECT makes a new cave.
+\ Title, levels, pictures between them, status bar, interrupt. START pauses (pause.fth), SELECT there makes a new cave.
 \ Built by forth/game.sh. Banks: compiler/game-bank.js.
 \ A step of the game takes two pictures, 30 steps a second as in the original. First half: pad, hero, camera, new rows.
 \ Second half: blocks, spikes, exit, sprites; then the engine shows all of it at once.

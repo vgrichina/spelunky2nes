@@ -180,6 +180,7 @@ D6 CONSTANT ENDING_BANK \ 86, see ending.fth
 : ENDING ( -- ) ['] TITLE_DOOR ENDING_BANK WITH-BANK ; \ Olmec's exit, the volcano, the desert: MONEY and the sums of this game grow
 BE CONSTANT CREDITS_BANK \ 62, see credits.fth
 : CREDITS ( n -- ) ['] TITLE_DOOR CREDITS_BANK WITH-BANK ; \ 0 by day, 1 by night
+B6 CONSTANT PAUSE_BANK \ 54, see pause.fth
 : SOUND-ON  SOUND_INIT MUSIC_INIT HOME ; \ SOUND_INIT maps the level bank
 
 \ --- interrupts ---

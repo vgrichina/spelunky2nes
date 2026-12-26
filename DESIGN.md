@@ -226,7 +226,7 @@ The estimate leaves 20%. If a step is late the game slows down, as real NES game
 | Up + B | open a chest or crate |
 | Select | next: whip, bomb, rope. In a shop with goods in hand: pay |
 | Select + B, Select + A | bomb, rope at once |
-| Start | pause |
+| Start | pause, with a page after oScreen.gml 155-190: level, depth, money, kills, time, saves, and the cave's seed. Start again goes on; Select, let go alone, makes a new cave; Select + B dies and Select + A quits to the title, both only when held for 60 pictures (the original: the bomb and rope keys). While he dies or goes out, and in level 16, the picture just stands still as before, without the page |
 
 The original's flare key is switched off in its own code [R], so no button is missing.
 

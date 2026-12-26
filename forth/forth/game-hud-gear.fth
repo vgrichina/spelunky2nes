@@ -416,7 +416,8 @@ END-CODE
 
 CODE HUD_GEAR_STEP
   lda PAUSED
-  beq playing
+  lsr a
+  bcc playing
   lda HUD_KEYS+1
   cmp #$80
   bne seed
@@ -499,7 +500,8 @@ row: lda #<HUD_GEAR_CELLS
   lda HUDLEN
   bne done
   lda PAUSED
-  beq kit
+  lsr a
+  bcc kit
   lda #$80
   sta HUD_KEYS+1
   rts

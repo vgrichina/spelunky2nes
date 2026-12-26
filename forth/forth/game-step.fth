@@ -64,19 +64,33 @@ up: ora BARRED
   lda NEWDOWN
   and #$10
   beq nostart
-  lda PAUSED
-  eor #1
-  sta PAUSED
+  lda #0
+  ldy PAUSED
+  bne put
+  lda #1               \ the picture stands still, while he dies, goes out, or in level 16
+  ldy MODE
+  bne put
+  ldy HLEVEL
+  cpy #16
+  beq put
+  lda #8               \ the page of pause.fth
+  sta WISH
+put: sta PAUSED
   sta M_PAUSE
-nostart: lda NEWDOWN  \ SELECT makes a new cave, but only while the game is paused
+nostart: lda PAUSED
+  beq plays
+  lsr a                \ SELECT makes a new cave, but only while the picture stands still
+  bcc no
+  lda NEWDOWN
   and #$20
-  beq noselect
-  lda PAUSED
-  beq noselect
+  beq no
   lda #2
   sta WISH
-noselect: lda PAUSED
-  bne no
+no: lda IN             \ a button that goes down now is no news later. Bit 4 is not START: Select does not switch after a pause
+  and #$EF
+  sta IG_PREV
+  rts
+plays:
   lda IN
   eor BARRED
   sta HEROPAD
@@ -84,10 +98,6 @@ noselect: lda PAUSED
   lda #$9C             \ RARE_STEP
   ldy #$EA
   jmp IG_FAR
-no: lda IN             \ a button that goes down now is no news later. Bit 4 is not START: Select does not switch after a pause
-  and #$EF
-  sta IG_PREV
-  rts
 END-CODE
 HIDE
 : WAY-OUT  HER_OUT LEAVES? IF MUSIC_STOP 1C EFFECT LEAVE-WITH THEN ;
@@ -301,17 +311,26 @@ l: ldy GI
 out: ldx XSAVE
   rts
 END-CODE
-CODE DARKER \ wish 6 when the light is not as it should be
-  lda WISH
+CODE DARKER \ wish 6 when the light is not as it should be. That and the page of START draw the level again, from a list kept here:
+  lda WISH             \ what stands in the dark is still in it, as LIT_SEEN takes that out only when the picture is drawn
+  beq light
+  cmp #8
   bne done
-  jsr DARK
+  lda L_ENABLED        \ the page: in the dark they are out of it by now, but the list of the last step he played is kept
+  beq list
+done: rts
+light: jsr DARK
   cmp L_ENABLED
-  beq done
+  beq same
   lda #6
   sta WISH
-  lda #$9B             \ KEEP_LIST: the old light still filters the last picture
+  bne list
+same: lsr a            \ a dark level: at every step
+  bcc done
+  lda PAUSED
+  bne done
+list: lda #$9B         \ KEEP_LIST
   ldy #$F3
   jmp IG_FAR
-done: rts
 END-CODE
 DECIMAL

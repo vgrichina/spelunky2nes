@@ -35,7 +35,7 @@ const SCENES = [
   ['market', 'The black market: an ankh for 50,000', 7, 1, [[37, 18], 40], { gen: 3, money: 60000, life: 16 }],
   ['dark-graveyard', 'A graveyard in the dark', 5, 86, [30]],
   ['tunnel-man', 'The Tunnel Man digs shortcuts', 4, 0x12345678, [350], { between: true }],
-  ['pause', 'Paused: the number of the cave above', 6, 1, [[31, 29], 10, 'START', 4, 20]],
+  ['pause', 'The pause page, with the number of the cave', 6, 1, [[31, 29], 10, 'START', 4, 20]],
 ];
 
 class Game {

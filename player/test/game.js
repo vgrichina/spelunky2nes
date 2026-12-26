@@ -84,8 +84,10 @@ function carriedGear(s) {
   return { equipment: { ...Object.fromEntries(gearNames.map((name, bit) => [name, !!(bits & 1 << bit)])),
     ankh: !!(relics & 2), crown: !!(relics & 4) }, bloodLevel: s.byte('KAPALA_BLOOD') };
 }
+// START shows the page of forth/forth/pause.fth, and the bar stays as it was; only here the picture stands still and the bar says PAUSED
+const frozen = w => w.paused && (w.hero.dead || w.exited || w.level === 16);
 function gearTiles(w, seed) {
-  if (w.paused) return Array.from(seed.toString(16).toUpperCase().padStart(8, '0'), c => c.charCodeAt(0));
+  if (frozen(w)) return Array.from(seed.toString(16).toUpperCase().padStart(8, '0'), c => c.charCodeAt(0));
   const g = w.equipment;
   return [g.udjatEye && gear.EYE, g.ankh && gear.ANKH, g.crown && gear.CROWN,
     g.kapala && gear.CUP0 + Math.min(4, Math.ceil(w.bloodLevel / 2)), g.spectacles && gear.GLASSES,
@@ -810,7 +812,7 @@ function machine() {
     if (s.tables && !s.word('LOADING')) assert.deepEqual(nes.ram.slice(LOW, LOW + AREA_TABLES.size), s.tables, 'something wrote into the tables of the area ' + s.spied.slice(-12).join(', '));
   };
   s.frame = () => {
-    const t = s.ticks, from = s.vblank; nes.frame(); s.page1();
+    const t = s.ticks, from = s.vblank; nes.frame(); s.page1(); if (s.byte('PAUSED') === 8 && s.word('LOADING')) s.paged = s.byte('IN');
     if (s.ticks === t) { result.lost++; result.silent[`loading ${s.word('LOADING')}, mask ${s.word('LOADMASK')}, wish ${s.word('WISH')}, level ${s.byte('HLEVEL')}, steps ${result.steps}, pc ${(nes.state?.pc ?? nes.pc)?.toString(16)}, interrupts ${s.vblank === from ? 0 : 1}, cycles since ${nes.cycles - s.vblank}`] = 1; }
   };
   return s;
@@ -974,11 +976,12 @@ function follow(s, seed, level, g, progress) {
   let queuedSticky;
   s.sticky = () => { queuedSticky = !!play.w.equipment.paste; };
   const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = s.lookout = s.sticky = s.relight = null; };
-  play.light = s.light; s.relit = false;
+  play.light = s.light; s.relit = false; s.paged = undefined;
   Object.assign(play, { seed, level, g, steps: () => steps, shift: () => s.byte('SHAKE_DELTA') << 24 >> 24 });   // how far the picture shakes is the engine's, how long is ours
   s.shakes = () => { if (play.w.shake) { play.w.shake--; result.scenes['shaking steps'] = (result.scenes['shaking steps'] ?? 0) + 1; } };
   const drawPicture = pictureRenderer(colours);
   s.relight = () => {
+    queued.fill(0); unseen.fill(0);                                             // the lamps outside of the picture begin again, as in a new level
     // oScreen.gml:225-269 removes darkness on death. Offer the same poses under the new light,
     // including sprites formerly hidden by the light mask. The first bright frame still compares every dot.
     const offered = play.paint(false);
@@ -1058,6 +1061,7 @@ function follow(s, seed, level, g, progress) {
     s.sincePut = (s.sincePut ?? 0) + 1;
     const l = nes.ram[sym.LATE]; const more = steps < 2 ? Math.max(0, l - (s.lateSeen ?? 0)) : l - s.lateSeen & 255, lit = play.w.objects.some(o => o.type === 'explosion') ? 'Blast' : play.w.objects.some(o => o.type === 'bomb' && o.fuse) ? 'Fuse' : 'Calm'; if (s.sincePut > 12) { result[lit.toLowerCase() + 'Steps']++; if (more > 0) { s.lateInPlay = (s.lateInPlay ?? 0) + more; result['late' + lit] += more; result.lateMost = Math.max(result.lateMost, more); } } s.lateSeen = l; s.lateAll = steps < 2 ? l : s.lateAll + more;   // the console's counter is a byte: some levels have more
 
+    if (s.paged !== undefined) { play.w.step(play.padWas = s.paged); s.paged = undefined; }   // the page has looked at the pad; it is no step, the view stands still
     const pad = s.byte('IN');
     const bad = (n, got, want) => { throw Error(`${here()} pad ${pad.toString(16)}, ${s.sincePut} after he was put: ${n} is ${got}, reference ${want}; hero ${h.x},${h.y} facing ${h.facing} whip ${h.whipping ? h.whipTimer : '-'} holds ${play.w.held?.type}; blocks ${play.blocks.map((b, i) => `${b.x},${b.y}:${s.byte("BSTAT", i)}`).join(" ")}; moving ${play.items().filter(o => o.vx || o.vy).map(o => `${o.type} ${o.x},${o.y} ${o.vx},${o.vy}`).join(', ')}${s.spied.length ? '; written: ' + s.spied.slice(-12).join(', ') : ''}`); };
     const was = { hp: h.hp, sat: play.mobs().filter(o => o.active && o.type !== 'spiderHang') };
@@ -1095,7 +1099,7 @@ function follow(s, seed, level, g, progress) {
     if (!s.film && steps % 37 === 0) s.enrich(steps, play);
     if (!s.byte('HUDLEN')) {
       const w = play.w, pending = w.collectCounter && w.pendingMoney ? '+' + Math.min(999999, w.pendingMoney) : '';
-      play.said = { hp: Math.max(0, h.hp), ...bag(s), mode: w.mode, paused: w.paused, says: says.now(),
+      play.said = { hp: Math.max(0, h.hp), ...bag(s), mode: w.mode, paused: frozen(w), says: says.now(),
         pending: pending.padEnd(7), sticky: !!w.equipment.paste, gear: gearTiles(w, seed) };
     }   // what SAY_CHANGES now sees
     for (const [k, n] of Object.entries(FIELDS)) if (s16(s.word(n)) !== +h[k]) bad(k, s16(s.word(n)), +h[k]);
@@ -1213,6 +1217,11 @@ function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: 
   nes.pad = [0x40, 0x10][rnd?.(2) ?? 1]; for (let i = 0; i < 8 && !at('BT_EVENT'); i++) s.frame(); nes.pad = 0;   // no longer: the level comes at once
   assert.equal(s.byte('LIFE'), Math.min(99, hearts + (saved ? 1 : 0)), 'the kiss gives a heart');
   return v;
+}
+// START shows the page, or while he dies, goes out or fights Olmec a picture that stands still: then SELECT, let go, makes a new cave
+function newCave(s) {
+  for (let i = 0; s.byte('PAUSED') !== 1 && !(s.byte('PAUSED') && s.word('LOADMASK') === 0x18); i++) { assert(i < 40, 'no pause'); s.frame(); }
+  s.nes.pad = 0; s.frame(); s.frame(); s.frame(); s.nes.pad = 0x20; for (let i = 0; i < 3; i++) s.frame(); s.nes.pad = 0;
 }
 function untilShown(s) { for (let i = 0; s.word('LOADING') || s.word('WISH'); i++) { assert(i < 400, 'no level appears'); s.frame(); } }
 
@@ -1471,7 +1480,7 @@ function starts() {
     throughTitle(s);
     for (let k = 0; k < 400 && !(s.word('LOADMASK') === 0 && s.word('LOADING')); k++) s.frame();
     untilShown(s); caves.push(s.nes.prgRam.slice(0, COLS * ROWS));
-    if (i % 7 === 0) { s.nes.pad = 0x20; for (let k = 0; k < 5; k++) s.frame(); assert(!s.word('LOADING') && !s.word('WISH'), 'SELECT without a pause'); s.nes.pad = 0x10; s.frame(); s.frame(); s.nes.pad = 0; s.frame(); s.frame(); s.nes.pad = 0x20; keep(s); }
+    if (i % 7 === 0) { s.nes.pad = 0x20; for (let k = 0; k < 5; k++) s.frame(); assert(!s.word('LOADING') && !s.word('WISH'), 'SELECT without a pause'); s.nes.pad = 0x10; s.frame(); s.frame(); s.nes.pad = 0; newCave(s); keep(s); }
   }
   for (let i = 0; i < caves.length; i++) for (let j = 0; j < i; j++) {
     let n = 0;
@@ -1557,7 +1566,7 @@ function job(from, to) {
         nes.pad = 0; s.frame(); s.frame(); s.frame();
         if (!play.w.paused) { nes.pad = 0x10; s.frame(); s.frame(); for (let k = 0; k < 6 && !s.byte('PAUSED'); k++) s.frame(); nes.pad = 0;   // the pad is read three times in a step: a late one may miss a press of two pictures
           s.frame(); s.frame(); }
-        nes.pad = 0x20; s.frame(); s.frame(); s.frame(); nes.pad = 0; play.end();
+        newCave(s); play.end();
         play = enter(s, undefined, 1); assert.notEqual(play.seed, old); total = 0; assert.deepEqual(play.bar, baseHud(4, { bombs: 4, ropes: 4, money: 0 }, {}, Array(8).fill(32), 1));
         for (let k = 0; k < 20; k++) s.frame();
       }
