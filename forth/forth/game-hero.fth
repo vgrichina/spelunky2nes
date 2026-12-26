@@ -33,10 +33,10 @@ END-CODE
 
 \ --- camera, world.js camera() ---
 CODE CAM_LOW
-  .byte 128 0 96 0
+  .byte 128 0 96 0 64
 END-CODE
 CODE CAM_HIGH
-  .byte 192 0 144 0
+  .byte 192 0 144 0 176
 END-CODE
 CODE CAM_OFFSET
   .byte 128 0 104 0
@@ -44,7 +44,7 @@ END-CODE
 CODE CAM_SLACK
   .byte 32 0 24 0
 END-CODE
-CODE CAM_AXIS \ X = 0 or 2. LOGICX keeps the original's 320x240 window, TARGETX is our 256x207 picture in it
+CODE CAM_AXIS \ X = axis, Y = margins. LOGICX keeps the 320x240 window, TARGETX the picture within it.
   lda H_X,x
   sec
   sbc LOGICX,x
@@ -54,14 +54,14 @@ CODE CAM_AXIS \ X = 0 or 2. LOGICX keeps the original's 320x240 window, TARGETX 
   bmi low
   bne high
   lda TEMP
-  cmp CAM_LOW,x
+  cmp CAM_LOW,y
   bcc low
-  cmp CAM_HIGH,x
+  cmp CAM_HIGH,y
   beq keep
   bcc keep
 high: lda H_X,x
   sec
-  sbc CAM_HIGH,x
+  sbc CAM_HIGH,y
   sta LOGICX,x
   lda H_X+1,x
   sbc #0
@@ -69,7 +69,7 @@ high: lda H_X,x
   bpl most
 low: lda H_X,x
   sec
-  sbc CAM_LOW,x
+  sbc CAM_LOW,y
   sta LOGICX,x
   lda H_X+1,x
   sbc #0
@@ -214,8 +214,15 @@ CODE CAMERA \ the picture may move 4 pixels a step faster than the hero: at the 
   stx XSAVE
   jsr LOOK_AROUND
   ldx #0
+  ldy #0
   jsr CAM_AXIS
   ldx #2
+  ldy #2
+  lda HLEVEL
+  cmp #16
+  bne vertical
+  ldy #4
+vertical:
   jsr CAM_AXIS
   ldx XSAVE
   lda #0
@@ -647,13 +654,7 @@ found: sty GI
   sta BROW,x
   lda BCOL,x
   jsr CELLPTR
-  lda PTR
-  clc
-  adc #$10
-  sta PTR
-  lda PTR+1
-  adc #9
-  sta PTR+1
+  jsr LOOK_PTR
   lda (PTR),y
   sta BUNDER,x
   ldx XSAVE
@@ -683,13 +684,7 @@ loop: cpx H_WEBCOUNT
   jsr CELLPTR
   lda (PTR),y
   bne next
-  lda PTR
-  clc
-  adc #$10
-  sta PTR
-  lda PTR+1
-  adc #9
-  sta PTR+1
+  jsr LOOK_PTR
   lda (PTR),y
   cmp L_WEB
   bne next
@@ -709,5 +704,8 @@ none: ldx XSAVE
   sta 0,x
   sta 1,x
   rts
+  .rep 20              \ may go when the bank is full: it keeps the loops of SHOW-CREATURES inside their pages, 20-30 cycles a step
+  .byte 0
+  .end
 END-CODE
 DECIMAL

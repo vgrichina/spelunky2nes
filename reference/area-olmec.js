@@ -149,6 +149,8 @@ const AWAKE=20,SPARE=8,NO_SLOT=new Set(['olmec','rope','ropeEnd','pushBlock','ar
 function crowded(w){
     let awake=0,slots=0;
     for(const o of w.objects)if(!o.dead){if(o.category==='creature'&&o.active)awake++;if(o.category!=='decoration'&&!NO_SLOT.has(o.type))slots++;}
+    // The NES comparison can account for the generated things still waiting to enter the pool.
+    slots=w.olmecSlots?.()??slots;
     return awake>=AWAKE||slots-1>64-SPARE;           // the ball's own slot becomes free
 }
 function ball(o,w){                                 // at a wall it turns into one of five

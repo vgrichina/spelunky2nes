@@ -615,6 +615,7 @@ rear: lda #F_WHIPPRE
   lda #F_MATTOCKPRE
 shown: sta GTMP
   php
+  jsr FIRST_FRAMES     \ Olmec's art has its own numbers of tiles
   jsr HERO_AT
   plp
   lda FACING
@@ -1084,6 +1085,7 @@ CODE DRAW-SPRITES
   sta BASEY+1
   jsr WINDOW_BEGIN
   jsr PUT_HUD_HEART
+  jsr DRAW_OLMEC
   jsr FIRST_FRAMES      \ the whip uses the area's frame table
   jsr PUT_CHAIN
   jsr PUT_WHIP

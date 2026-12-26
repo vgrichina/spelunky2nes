@@ -11,6 +11,11 @@
 const fs = require('fs'), path = require('path');
 process.chdir(path.join(__dirname, '../..'));
 const kit = require('../../reference/area-kit');
+const worldSource = fs.readFileSync('reference/world.js', 'utf8');
+if (worldSource.includes('C.before?.(world)') && worldSource.includes('C.after?.(world)')) {
+  const legacy = kit.hooks.findIndex(([file, , , marker]) => file === 'world.js' && marker === 'C.before');
+  if (legacy >= 0) kit.hooks.splice(legacy, 1);
+}
 const put = (file, from, to) => kit.hooks.push([file, from, to, '\0']);
 put('world.js', '    return n=>{x=(x^(x<<7))&65535;', '    const f=n=>{x=(x^(x<<7))&65535;'); put('world.js', 'return Math.floor(((x+w)&65535)*n/65536);};\n}', 'return Math.floor(((x+w)&65535)*n/65536);};\n    f.state=()=>[x,w];return f;\n}');
 put('area-olmec.js', 'if(w.olmec&&!w.olmec.dead)push(w.olmec,w);', "w.probe?.('push');if(w.olmec&&!w.olmec.dead)push(w.olmec,w);w.probe?.('pushed');");

@@ -411,7 +411,7 @@ function game(g, seed, level, progress = {}) {
     if (w.exited) s.leaving++; else {
       s.wake();
       const place = o => isMob(o) ? 1e9 : o.type === "arrowTrap" ? -1 : o.turn ?? 1e8;                      // things in the order in which the console got to know them, then the creatures
-      if (!stopped && alive && level > 1 && s.time >= 4500 && !w.ghostExists) { w.spawn('ghost', h.x > COLS * 8 ? w.viewX + 328 : w.viewX - 32, w.viewY + 120, { active: true }); w.ghostExists = true; }   // as spawnGhost() of world.js, whose own clock the test does not put on
+      if (!stopped && alive && level > 1 && level !== 16 && s.time >= 4500 && !w.ghostExists) { w.spawn('ghost', h.x > COLS * 8 ? w.viewX + 328 : w.viewX - 32, w.viewY + 120, { active: true }); w.ghostExists = true; }   // as spawnGhost() of world.js, whose own clock the test does not put on
       w.objects.sort((a, b) => place(a) - place(b)); const had = w.held, jars = items().filter(o => o.type === 'jar').length; const bombs = w.bombs, ropes = w.ropes; w.step(pad); s.bombs += w.bombs < bombs; result.runBombs += w.bombs < bombs && pad & 4 && Math.abs(w.hero.vx) >= 1024; s.ropes += w.ropes < ropes; joinRopes(); result.picked += !had && !!w.held; result.jars += Math.max(0, jars - items().filter(o => o.type === 'jar').length);
       for (const o of boxes) if (o.dead) {
         // The chest can move before the key reaches it. Its final position
@@ -532,7 +532,7 @@ function machine() {
   const control = process.env.E30_CONTROL;
   const sym = Object.fromEntries(fs.readFileSync(path.join(control || dir, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at = (a, bank = 2) => a >= 0xC000 && a < 0xE000 ? 16 + bank * 0x2000 + a - 0xC000 : 16 + a - 0x8000;
-  const end = sym.IRQ - 3;                                                 // the NMI's rti
+  const end = (sym.BG_BOTTOM ?? sym.IRQ) - 3;                              // the NMI's rti, before the first IRQ helper
   assert.equal(rom[at(end)], 0x40);
   // A load for the steps, late: up to 45,000 cycles too many, in both halves; then steps come late, but no picture may be torn and no sound tick lost.
   const draw = sym['DRAW-SPRITES'], xsave = [...rom.subarray(at(draw, 5), at(draw, 5) + 3)], step = sym['LIGHT-STEP'], five = [...rom.subarray(at(step), at(step) + 5)];   // two counters at LOAD_AT, which nothing uses; burn at + 4 of LOAD_IN, the free end of the 4 KB at E000
@@ -806,7 +806,7 @@ function follow(s, seed, level, g, progress) {
         if (!t && piece) play.back = key; else play.back = undefined;
         play.bar.says = play.bar.says.with(piece, t);
         if (!t && piece === 1) play.bar.mode = 0; if (!t && piece === 3) for (const n of ['hp', 'bombs', 'ropes']) play.bar[n] = ''; if (!t && piece === 4) { play.bar.money = ''; play.shownPause = null; }   // the money begins at 2050, where the last piece does
-      } else if (what === 'paused') play.shownPause = play.said.paused; else if (what === 'mode') { const old = play.bar.mode, m = old || play.said.mode; assert.equal(s.byte('HUDAT'), 0x24 + 4 * m, 'the mark for B'); play.bar.mode = old ? 0 : m; } else play.bar[what] = play.said[what];
+      } else if (what === 'paused') play.shownPause = play.said.paused; else if (what === 'mode') { const old = play.bar.mode, m = old || play.said.mode; assert.equal(s.byte('HUDAT'), 0x24 + 4 * m, `the mark for B, seed ${seed} level ${level} step ${steps}`); play.bar.mode = old ? 0 : m; } else play.bar[what] = play.said[what];
       if (shown) shown = { ...shown, ...play.bar, paused: play.shownPause === null ? null : !!play.shownPause };
       if (next) next = { ...next, ...play.bar, paused: play.shownPause === null ? null : !!play.shownPause };
     }
@@ -1108,7 +1108,7 @@ function playLevel(s, play, rnd, leave) {
   play.place = () => { // before a step of the ROM
     if (play.w.level > 1 && !s.film && result.levels % 4 === 3 && !play.w.exited && !h.dead) for (const [at, to] of [[60, 3560], [3660, 4470]]) if (play.time === at) { play.time = to; s.set('LTIME', to); }   // what comes when he takes long: only the clock of the level, as speeds count with the other
     if (MANY && !h.dead && !play.w.exited && h.hp < 30 && !h.invincible) { h.hp = 90; s.set('H_HP', 90); }
-    if (arm && !play.w.paused) { arm = false; play.w.mode = 1; s.poke('IG_MODE', 1); { const n = supply(play.w.bombs, 9); play.w.bombs = n; s.poke('BOMBS', n); s.poke('IG_BOMBS', n); } }
+    if ((arm || play.arms) && !play.w.paused) { arm = play.arms = false; play.w.mode = 1; s.poke('IG_MODE', 1); { const n = supply(play.w.bombs, 9); play.w.bombs = n; s.poke('BOMBS', n); s.poke('IG_BOMBS', n); } }
     if (!put && !s.film && !polite && !h.dead && !play.w.exited && !play.w.paused && !look && ++calm > 25) meet(s, play, rnd) && (calm = 0);
     if (!put || h.dead || h.stunned || play.w.exited) return;
     if (h.whipping || s.byte('IN') & 0x40) { nes.pad &= ~0x40; return; }    // creatures that wake in this very step do not feel the whip yet: never so in play, as they wake outside the picture
@@ -1296,7 +1296,7 @@ function job(from, to) {
         play.end(); waitScreen(s, 'gameover');
         const kept = (a, n) => { let v = 0; while (n--) v = v * 256 + nes.prgRam[a - 0x6000 + n]; return v; };   // BESTS of save.fth, all 0 at power-on: the RAM is no battery's
         s.deaths = (s.deaths || 0) + 1; s.rich = Math.max(s.rich || 0, kept(0x7F82, 3));
-        assert.deepEqual([kept(0x7E5B, 2), kept(0x7E59, 2), kept(0x7E50, 3)], [s.deaths, s.deaths, s.rich], 'deaths, plays, most money in the scores');
+        assert.deepEqual([kept(0x7E5B, 2), kept(0x7E59, 2), kept(0x7E50, 3)], [s.deaths, s.deaths + (s.endings ?? 0), s.rich], 'deaths, plays, most money in the scores');
         nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; throughScores(s);
         play = enter(s, undefined, 1); assert.notEqual(play.seed, seed); assert.equal(play.w.hero.hp, 4); total = 0; assert.deepEqual(play.bar, { hp: 4, bombs: 4, ropes: 4, money: 0, says: [null, null, null, null, null] });
         for (let k = 0; k < 20; k++) s.frame();

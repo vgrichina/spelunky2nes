@@ -920,8 +920,7 @@ CODE CELL_PTR \ A = column, Y = row. Carry set, PTR to KIND on success.
   sty $5205
   lda COLS
   sta $5206
-  lda $5205
-  clc
+  lda $5205           \ carry is clear: the row is less than ROWS
   adc PTR
   sta PTR
   lda $5206
@@ -932,15 +931,27 @@ CODE CELL_PTR \ A = column, Y = row. Carry set, PTR to KIND on success.
 bad: clc
   rts
 END-CODE
-CODE LOOK_PTR \ advance a KIND-plane address to its corresponding LOOK byte
+CODE LOOK_PTR \ advance a KIND-plane address to its corresponding LOOK byte. In level 16 those from 7000 on (rows 42-48) lie at 737C
   lda PTR
   clc
   adc #$10
   sta PTR
   lda PTR+1
   adc #9
-  sta PTR+1
+  cmp #$70
+  bcs tall
+plain: sta PTR+1
   rts
+tall: cmp #$80         \ tall-map.fth's addresses at A000: planes one behind the other
+  bcs plain
+  adc #3
+  sta PTR+1
+  lda PTR
+  adc #$7C
+  sta PTR
+  bcc done
+  inc PTR+1
+done: rts
 END-CODE
 CODE QUEUE_RECORD \ A column with optional KIND flag, CELLY
   ldy QTAIL
@@ -996,18 +1007,16 @@ changed: jsr LOOK_PTR
   lda CELLX
   ora #$80
   jsr QUEUE_RECORD
-accepted: lda #$FF
-  bne result
-full: lda #0
-result: inx
-  inx
-  inx
-  inx
-  inx
-  inx
-  sta 0,x
-  sta 1,x
+accepted: ldy #$FF
+result: txa
+  clc
+  adc #6
+  tax
+  sty 0,x
+  sty 1,x
   rts
+full: ldy #0
+  beq result
 same_kind: jsr LOOK_PTR
   lda 4,x
   sta (PTR),y

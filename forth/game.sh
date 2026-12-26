@@ -13,6 +13,7 @@ case "${2:-}" in
 esac
 OUT=build/levels/game
 if [ "$DEV" ]; then OUT=build/live/game; fi
+if [ "$DEV" ]; then OUT=build/live/game; fi
 SRC=$OUT/src
 mkdir -p "$SRC" "$OUT/art/window"
 sh forth/gen.sh
@@ -59,17 +60,18 @@ sed -e '/^cd /d' -e "s#^OUT=.*#OUT=$M#" -e "s#git show \"HEAD:./forth/forth/#cat
 grep -v '^#' "$M/make.sh" | grep -q 'git \|"HEAD' && { echo "forth/mobs.sh has changed: see its use in forth/game.sh"; exit 1; }
 sh "$M/make.sh"
 node compiler/game-link.js "$SRC" "$OUT"
+node compiler/olmec-bank.js fixed "$SRC" "$OUT"
 I=$OUT/items
 # the engine and the hero fill the 16 KB at 8000; the sound player and what the game needs on the fixed side go around the VM; the steps are bank 21, what runs between levels and is seldom needed bank 27
-node "$OUT/link.js" --release --high "$F/sound.fth" --high "$F/music.fth" --high "$OUT/game-data.fth" --high $G/game-base.fth --top "$I/objects.fth" --high "$I/item-profile.fth" --high "$F/item-scan.fth" --top $G/game.fth --top $G/game-draw-tail.fth --top "$F/mobs-call.fth" \
+node "$OUT/link.js" --release --top "$OUT/olmec-nmi.fth" --top "$OUT/olmec-fixed.fth" --top $G/game-olmec-call.fth --top $G/game-olmec-gold-call.fth --high "$F/sound.fth" --high "$F/music.fth" --high "$OUT/game-data.fth" --high $G/game-base.fth --top "$I/objects.fth" --high "$I/item-profile.fth" --high "$F/item-scan.fth" --top $G/game.fth --high $G/game-draw-tail.fth --top "$F/mobs-call.fth" \
   --bank "$OUT/cold-data.fth" --bank $G/game-hero.fth --bank $G/game-rules.fth --bank $G/game-anim.fth --bank $G/game-mobs.fth --bank $G/game-status.fth --bank $G/area-breaks.fth --bank $G/area-loose.fth --bank $G/game-step.fth --bank $G/game-block.fth --bank $G/game-play.fth \
   --bank2 "$I/item-clock.fth" --bank2 "$I/item-motion-bank.fth" --bank2 "$I/item-types.fth" --bank2 "$I/item-projectile.fth" --bank2 "$I/item-rules.fth" --bank2 "$I/item-rules-2.fth" --bank2 "$F/item-impulse.fth" --bank2 "$I/item-dispatch.fth" \
-  --bank11 "$OUT/say-data.fth" --bank11 $G/game-say.fth --bank11 $G/game-hud.fth --bank11 "$I/ball.fth" --bank10 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank9 "$I/item-arms.fth" --bank9 $G/game-rare.fth --bank10 "$I/item-altar.fth" --bank10 $G/game-blast.fth --bank4 "$I/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank8 "$F/draw.fth" --bank8 "$OUT/draw-data.fth" --bank8 $G/game-draw.fth --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank6 "$I/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-area.fth --bank7 $G/game-levels.fth \
-  "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$I/lang.fth" "$I/engine.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
+  --bank11 "$OUT/say-data.fth" --bank11 $G/game-say.fth --bank11 $G/game-hud.fth --bank11 "$I/ball.fth" --bank10 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank9 "$I/item-arms.fth" --bank9 $G/game-rare.fth --bank10 "$I/item-altar.fth" --bank10 $G/game-blast.fth --bank4 "$I/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank3 $G/game-olmec-loot.fth --bank8 "$F/draw.fth" --bank8 "$OUT/draw-data.fth" --bank8 $G/game-draw.fth --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank3 "$I/item-watch.fth" --bank6 "$I/item-wake.fth" --bank6 $G/game-olmec-item.fth --bank6 "$I/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-area.fth --bank7 $G/game-levels.fth \
+  "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$I/lang.fth" "$OUT/olmec-ram.fth" "$OUT/game-engine.fth" "$OUT/olmec-nmi.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
   "$I/item-clock.fth" "$I/item-motion.fth" "$I/item-motion-bank.fth" "$I/item-lifecycle-basic.fth" "$I/item-lifecycle.fth" \
-  "$I/hero-tables.fth" "$I/hero-near.fth" "$I/ball.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth "$OUT/draw-data.fth" $G/game-draw-tail.fth $G/game-draw.fth \
-  "$I/item-call.fth" "$I/item-types.fth" "$I/item-profile.fth" $G/game-gone.fth "$I/mobs-items.fth" "$I/item-projectile.fth" "$I/item-rules.fth" "$I/item-adopt.fth" "$I/item-rules-2.fth" "$I/item-start.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$I/item-native.fth" "$F/item-scan.fth" "$OUT/cold-data.fth" $G/game-hero.fth $G/game-block.fth \
-  "$F/item-debris.fth" "$I/item-gear.fth" "$I/item-actions.fth" "$F/hero-actions.fth" "$I/item-loot.fth" "$I/item-shop.fth" "$I/item-step.fth" "$I/item-arms.fth" $G/game-rare.fth "$I/item-altar.fth" $G/game-blast.fth "$I/item-dispatch.fth" \
+  "$I/hero-tables.fth" "$I/hero-near.fth" "$I/ball.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/olmec-fixed.fth" "$OUT/game-data.fth" $G/game-base.fth "$OUT/draw-data.fth" $G/game-draw-tail.fth $G/game-draw.fth \
+  "$I/item-call.fth" $G/game-olmec-call.fth $G/game-olmec-gold-call.fth "$I/item-types.fth" "$I/item-profile.fth" $G/game-gone.fth "$I/mobs-items.fth" "$I/item-projectile.fth" "$I/item-rules.fth" "$I/item-adopt.fth" "$I/item-rules-2.fth" "$I/item-start.fth" "$I/item-watch.fth" $G/game-olmec-item.fth "$I/item-wake.fth" "$F/item-impulse.fth" "$I/item-native.fth" "$F/item-scan.fth" "$OUT/cold-data.fth" $G/game-hero.fth $G/game-block.fth \
+  "$F/item-debris.fth" "$I/item-gear.fth" "$I/item-actions.fth" "$F/hero-actions.fth" "$I/item-loot.fth" "$I/item-shop.fth" "$I/item-step.fth" $G/game-olmec-loot.fth "$I/item-arms.fth" $G/game-rare.fth "$I/item-altar.fth" $G/game-blast.fth "$I/item-dispatch.fth" \
   $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth "$OUT/say-data.fth" $G/game-say.fth $G/area-breaks.fth $G/area-loose.fth $G/game-step.fth $G/game-status.fth $G/game-hud.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-area.fth $G/game-levels.fth $G/game-play.fth $G/game.fth
 node compiler/game-link.js --banks "$OUT"
 # bank 11: the light of dark levels, with its tables in bank 22
@@ -84,9 +86,9 @@ node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-2[3
 node forth/tools/nes.js "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
 # the title room: banks 81-87 and CHR 152-191, which make it 1 MB of each
 if [ "$DEV" ]; then
-  GAME=$OUT OUT=build/live/title AREA_OUT=build/live/areas sh forth/title.sh
+  GAME=$OUT OUT=build/live/title AREA_OUT=build/live/areas OLMEC_GAME_OUT=build/live/olmec sh forth/title.sh
   node compiler/ram-check.js "$OUT" build/live/areas
-  node tools/live-build.js "$OUT" build/live/title/title.nes
+  node tools/live-build.js "$OUT" build/live/title/title.nes build/live/olmec
   exit
 fi
 GAME=$OUT OUT=build/title sh forth/title.sh

@@ -172,6 +172,7 @@ BE CONSTANT CREDITS_BANK \ 62, see credits.fth
 
 \ --- interrupts ---
 CODE EVERY-PICTURE \ the engine's NMI calls this at its end, still before the picture begins
+  jsr BG_NMI
   lda LOADING
   beq playing
   ldy #0               \ in play the engine sends the sprites, here this

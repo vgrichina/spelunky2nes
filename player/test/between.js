@@ -32,7 +32,8 @@ function machine() {
 }
 // One room: g as the options of createTransition, stage and given for the tunnel man, life, gear, carry; pads(r, k) -> buttons
 function run(m, g, pads, { until } = {}) {
-  for (let i = 0; m.byte('LOADING') || m.byte('WISH'); i++) { assert(i < 600, 'no level appears'); m.frame(); }
+  const shows = () => { for (let i = 0; m.byte('LOADING') || m.byte('WISH'); i++) { assert(i < 600, 'no level appears'); m.frame(); } };
+  shows(); if (m.byte('HLEVEL') === 16) { [1, 2, 3, 4, 1, 0, 0].forEach((v, i) => { m.nes.prgRam[0x1AA0 + i] = v; }); m.put('WISH', 3, 2); shows(); }   // behind Olmec comes the ending, not this room
   let last = 0, r = null, k = 0, before = null, done = null, depth = 0, shown = 0;
   const owed = (stage, n) => g.stage === stage ? STAGE[stage] - g.given : stage < g.stage ? 0 : STAGE[n];
   const tunnels = () => [g.stage === 0 ? STAGE[0] - g.given : g.stage === 1 || g.stage > 2 ? 0 : STAGE[2] - g.given, g.stage > 1 ? 0 : g.stage === 1 ? STAGE[1] - g.given : STAGE[1]];

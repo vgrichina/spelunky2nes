@@ -40,7 +40,7 @@ CODE AREA-BANK ( n -- )
   rts
 banks: .byte $82 $C8 $C9 $CA $CB
 END-CODE
-: AREA-WORK ( n -- ) ['] TITLE_DOOR DATA_BANK C@ WITH-BANK ; \ 0 the tables, 1 things that lie still, 2 windows of the sprites, 3 the level's height
+: AREA-WORK ( n -- ) ['] TITLE_DOOR DATA_BANK C@ WITH-BANK ; \ 0 the tables, 1 things that lie still, 2 windows of the sprites, 3 the level's height, 4 ( xt n -- ) INIT_SCREEN, 5 play level 16
 : USE-AREA ( n -- ) AREA-BANK 0 AREA-WORK ; \ the tables at 0100-016F, for each level anew
 : USE-LEVEL  AREA USE-AREA ;
 CODE MINES-FLAGS

@@ -1,0 +1,134 @@
+#!/usr/bin/env node
+'use strict';
+// Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
+// Level 16's banks behind a finished game, for forth/olmec-bank.sh: 90 the renderer of the high room, 91 its step (forth/forth/game-olmec.fth).
+//   olmec-bank.js link GAME OUT        OUT/tall-link.fth, OUT/tall-fixed.fth, OUT/body-header.fth, OUT/body-prep.fth, OUT/link-a000.js for bank 90; OUT/olmec-link.fth for bank 91
+//   olmec-bank.js room GAME OUT        OUT/olmec-room.fth: bank 90's door, for bank 91
+//   olmec-bank.js join OUT AREAS.nes   both banks into the ROM
+const fs = require('fs'), path = require('path');
+const K8 = 0x2000, TALL = 90, GAME = 91, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
+const fail = s => { throw Error('olmec-bank: ' + s); }, hex = n => n.toString(16).toUpperCase();
+const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n');
+const symbols = f => new Map(lines(f).map(l => [l.slice(5), parseInt(l, 16)]));
+// words of the game: where they lie, or their way in, which finds the bank itself
+function words(game) {
+  const parts = new Map(lines(path.join(game, 'game.parts')).map(l => { const [p, a, n] = l.split(' '); return [n, { part: +p, at: parseInt(a, 16) }]; })), ways = new Map(lines(path.join(game, 'game.ways')).map(l => [l.split(' ')[1], parseInt(l, 16)]));
+  const need = n => parts.get(n) ?? fail('the game has no word ' + n);
+  return { fixed: n => need(n).part ? fail(n + ' is not on the fixed side') : need(n).at,
+    native: n => need(n).at,
+    from21: n => { const w = need(n); return w.part === 0 || w.part === 3 ? w.at : ways.get(n) ?? fail(n + ' has no way in from bank 21'); } };
+}
+const PLAIN = ['CELL_PTR', 'LOOK_PTR', 'LIGHT-PIECES', 'MAY-WRITE', 'ADVANCE-CAMERA', 'SEND_STAGE', 'SEND_COMMIT', 'WAIT-READY', 'WAIT-SPARE',
+  'OLMEC_DOOR', 'L_CALL', 'EFFECT', 'SHAKE', 'MUSIC_START', 'BLOCKS_REBUILD', 'GRID_DIRTY', 'CHANGE-CELL', 'CREATURE_MAKE'];
+const FROM21 = ['BUTTONS', 'HERO_LATER', 'CAMERA', 'STEP-WORLD', 'STEP-RESULT', 'SAY_CHANGES', 'TURN_THINGS', 'DRAW-SPRITES'];
+const TALLS = ['MOD30', 'CELL_PTR', 'LOOK_PTR', 'QUEUE_RECORD', 'PUT_COL', 'SCROLL_REGS', 'SELECT_DATA'];
+const INTERRUPTS = ['NMI', 'IRQ', 'EVERY-PICTURE', 'SOUND_TICK', 'MUSIC_TICK', 'SPRITE_CHR_SEND', 'NMI_CALL', 'PUT_COL', 'PUT_ROW', 'PUT_DIRTY'];          // while A000 is not the game's
+
+function fixed(_src, out) {
+  const engine = fs.readFileSync(path.join(out, 'items/engine.fth'), 'latin1');
+  const body = fs.readFileSync('forth/forth/olmec-draw.fth', 'latin1');
+  const calls = fs.readFileSync('forth/forth/olmec-call.fth', 'latin1');
+  const sprites = fs.readFileSync('forth/forth/game-olmec-sprite-entry.fth', 'latin1');
+  const word = (source, name) => (new RegExp('^CODE ' + name + '\\b[^]*?^END-CODE', 'm').exec(source) ?? fail('no ' + name))[0];
+  const hook = 'bottomdone: lda READY';
+  if (!engine.includes(hook)) fail('engine bottom IRQ has changed');
+  const constants = body.slice(body.indexOf('HEX'), body.indexOf('CODE BG_OCCLUDED'));
+  const enabled = code => code.replace(/(CODE [^\n]*\n)/, '$1  lda OLMEC_RASTER\n  beq done\n');
+  const irq = enabled(word(body, 'BG_BOTTOM'));
+  fs.writeFileSync(path.join(out, 'game-engine.fth'), engine.replace('CODE IRQ\n', constants + irq + '\nHEX\nCODE IRQ\n')
+    .replace(hook, 'bottomdone: jsr BG_BOTTOM\n  lda READY'));
+  fs.writeFileSync(path.join(out, 'olmec-nmi.fth'), 'HEX\n' + enabled(word(body, 'BG_NMI')) + '\nDECIMAL\n');
+  // These bytes are separate from the compiler allocations shared with the other links.
+  fs.writeFileSync(path.join(out, 'olmec-ram.fth'), `HEX\n${hex(FREE)} CONSTANT OLMEC_RASTER\n${hex(FREE + 1)} CONSTANT OLMEC_SPRITE_INDEX\n${hex(FREE + 2)} CONSTANT OLMEC_GOLD_SIZE\n${hex(FREE + 3)} CONSTANT OLMEC_CALL_TARGET\nDECIMAL\n`);
+  fs.writeFileSync(path.join(out, 'olmec-fixed.fth'), ['HEX', word(calls, 'OLMEC_DOOR'), sprites].join('\n'));
+}
+
+function link(game, out, title) {
+  const w = words(game), engine = fs.readFileSync(path.join(game, 'src/forth/forth/engine.fth'), 'latin1'), body = fs.readFileSync('forth/forth/olmec-draw.fth', 'latin1');
+  const gameSymbols = symbols(path.join(game, 'game.sym'));
+  for (const n of [...TALLS, ...INTERRUPTS]) { const a = w.fixed(n); if (a >= 0xA000 && a < 0xC000) fail(`${n} lies at ${hex(a)}, where level 16 maps other banks`); }
+  const top = fs.readFileSync(path.join(game, 'game.img')).readUInt16LE(0); if (!(top > 0x320 && top <= FREE)) fail(`the game's variables end at ${hex(top)}, level 16 wants its RAM from ${hex(FREE)} on`);   // the image begins with that address
+  const alias = /^CODE RAM_ALIAS\n[^]*?^END-CODE\n/m.exec(engine) ?? fail('no RAM_ALIAS');
+  fs.writeFileSync(path.join(out, 'tall-link.fth'), ['\\ Made by compiler/olmec-bank.js', 'HEX', ...TALLS.map(n => `${hex(w.fixed(n))} CONSTANT ${n}`), `${hex(SCRATCH)} CONSTANT TALL_VALUE`, 'DECIMAL', ''].join('\n'));
+  const tall = fs.readFileSync('forth/forth/tall-map.fth', 'latin1'); if (!tall.includes('VARIABLE TALL_VALUE\n')) fail('tall-map.fth has changed');
+  fs.writeFileSync(path.join(out, 'tall-fixed.fth'), 'HIDE\n' + alias[0] + tall.replace('VARIABLE TALL_VALUE\n', ''));
+  // the moving background's part, as forth/olmec-tall-test.sh changes it for this room
+  const header = body.indexOf('\\ The fixed instruction bytes'), fixed = body.indexOf('\\ Fixed entry points:'); if (header < 0 || fixed < header) fail('olmec-draw.fth has changed');
+  let prep = body.slice(header, fixed);
+  for (const [a, b] of [['jsr FETCH_TILE', 'jsr TALL_FETCH_TILE'], ['oldpart: jsr SELECT_DATA', 'oldpart: lda #2\n  sta MAPPER_BANK\n  sta $5116'], ['adc #$69', 'adc #$C9'], ['ora #$C0', 'ora #$D4'], ['lda $C400,y', 'lda $D800,y']]) { if (!prep.includes(a)) fail('olmec-draw.fth has no ' + a); prep = prep.replace(a, () => b); }
+  fs.writeFileSync(path.join(out, 'body-header.fth'), 'HIDE\n' + body.slice(0, header)); fs.writeFileSync(path.join(out, 'body-prep.fth'), 'HEX HIDE\n' + prep + '\nDECIMAL\n');
+  const art = JSON.parse(fs.readFileSync('build/art/olmec/area-layout.json'));
+  const sprites = fs.readFileSync('forth/forth/olmec-sprites.fth', 'latin1').replace(/^VARIABLE OLMEC_AT[^]*?^VARIABLE OLMEC_PIC[^\n]*\n/m,
+    `7210 CONSTANT OLMEC_AT\n7212 CONSTANT OLMEC_AT2\n${hex(gameSymbols.get('OLMEC_SPRITE_INDEX'))} CONSTANT OLMEC_N\n`)
+    .replace('OLMEC_AT2+2', '$7215').replace('  jsr WINDOW_RESERVE', '  ora WINDOW_USED\n  sta WINDOW_USED')
+    .replaceAll('WINDOW_DRAW_FRAME', 'L_DRAW_FRAME');
+  fs.writeFileSync(path.join(out, 'tall-sprites.fth'), ['HEX',
+    `${hex(w.fixed('OLMEC_IN_TALL'))} CONSTANT OLMEC_IN_TALL`, `${hex(w.native('DRAW_FRAME'))} CONSTANT L_DRAW_FRAME`,
+    `${hex(0x80 | art.prgFrameBankStart + art.sharedFramePages)} CONSTANT L_SPRITE_PAGE`, 'D6 CONSTANT WINDOW_USED',
+    '666 CONSTANT BASEY', 'CODE OLMEC_BALL\n  ldy #11\n  jmp OLMEC_IN_TALL\nEND-CODE',
+    sprites, fs.readFileSync('forth/forth/game-olmec-sprite-page.fth', 'latin1')].join('\n'));
+  fs.writeFileSync(path.join(out, 'tall-main.fth'), ': MAIN HOME TALL_DISPATCH BG_RESET_IMPL BG_BEGIN_IMPL BG_PART_IMPL BG_ARM_IMPL OLMEC_SPRITES ;\n');
+  let linker = fs.readFileSync('forth/tools/cross.js', 'utf8');            // a bank at A000 in the place of the one at C000
+  for (const [a, b] of [["require('./asm')", `require(${JSON.stringify(path.resolve('forth/tools/asm'))})`], ['const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);'], ['const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + (now === 3 ? 0x2000 : 0));']]) { if (!linker.includes(a)) fail('cross.js has no ' + a); linker = linker.replace(a, () => b); }
+  fs.writeFileSync(path.join(out, 'link-a000.js'), linker);
+  const old = fs.readFileSync(path.join(title, 'title-link.fth'), 'latin1'), jump = (n, code) => { if (!old.includes(`CODE ${n}\n`)) out2.push(`CODE ${n}\n${code}END-CODE`); }, out2 = ['\\ Made by compiler/olmec-bank.js', 'HEX HIDE', `${hex(TALL | 128)} CONSTANT TALL_BANK`, `${hex(GAME | 128)} CONSTANT OLMEC_BANK`];
+  for (const [n, v] of gameSymbols) {
+    if (/^(?:OLMEC_RASTER|BG_(?:MAP_BANK|PHASE_TABLE|TILE_BASE|INDEX_BASE|DICT_BASE|CHR_BASE|PHASE_SHIFT|FORCE|STATE|ERR))$/.test(n) &&
+      !old.includes(` CONSTANT ${n}\n`)) out2.push(`${hex(v)} CONSTANT ${n}`);
+  }
+  const layout = JSON.parse(fs.readFileSync(path.join(out, 'pack/overlay-layout.json'))).frames[0];
+  for (const [name, value] of Object.entries({ L_TILE_BASE: 0xc000 + layout.tileOffset,
+    L_INDEX_BASE: 0xc000 + layout.indexOffset, L_DICT_BASE: 0xc000 + layout.dictionaryOffset, L_CHR_BASE: layout.chrBase })) {
+    out2.push(`${hex(value)} CONSTANT ${name}`);
+  }
+  const riser = process.env.OLMEC_WORSHIPPERS === '1' ? w.fixed('CREATURE_RISES') : 0;
+  out2.push(`${hex(w.fixed('CREATURE_MAKE'))} CONSTANT L_MAKER`, `${hex(riser)} CONSTANT L_RISER`,
+    `${hex(w.fixed('OLMEC_GOLD_DROP'))} CONSTANT L_GOLD_DROP`);
+  const calls = fs.readFileSync('forth/forth/olmec-call.fth', 'latin1');
+  fs.writeFileSync(path.join(out, 'olmec-ops.fth'), calls.replace(/^CODE OLMEC_DOOR\b[^]*?^END-CODE\n/m, ''));
+  for (const [n, v] of [['COLD_BANK', 21 | 128], ['START_BANK', 27 | 128]]) if (!old.includes(` CONSTANT ${n}\n`)) out2.push(`${hex(v)} CONSTANT ${n}`);
+  for (const n of PLAIN) jump(n, `  jmp $${hex(w.fixed(n))}\n`);
+  fs.writeFileSync(path.join(out, 'olmec-link.fth'), out2.join('\n') + '\nDECIMAL\n');
+  fs.writeFileSync(path.join(out, 'olmec-far.fth'), ['\\ Made by compiler/olmec-bank.js', 'HEX HIDE', ...FROM21.map(n => { const a = w.from21(n); return `CODE ${n}\n  lda #$${hex(a & 255)}\n  ldy #$${hex(a >> 8)}\n  jmp L_CALL\nEND-CODE`; }), 'DECIMAL', ''].join('\n'));
+}
+function room(game, out) {
+  const s = symbols(path.join(out, 'tall.sym')); fs.appendFileSync(path.join(out, 'olmec-link.fth'), `HEX\n${hex(s.get('TALL_DISPATCH') ?? fail('no TALL_DISPATCH'))} CONSTANT TALL_DISPATCH\nDECIMAL\n`);
+  const wrappers = ['BG_RESET_IMPL', 'BG_BEGIN_IMPL', 'BG_PART_IMPL', 'BG_ARM_IMPL'].map(name =>
+    `CODE ${name.replace('_IMPL', '').replace('_', '-')}\n  lda #TALL_BANK\n  sta $5115\n  jsr $${hex(s.get(name) ?? fail('no ' + name))}\n  jmp L_ROM\nEND-CODE`);
+  fs.writeFileSync(path.join(out, 'olmec-overlay.fth'), ['HEX', ...wrappers, 'DECIMAL', ''].join('\n'));
+}
+function join(out, file) {
+  const rom = fs.readFileSync(file), put = (n, bytes, main) => { const to = rom.subarray(16 + n * K8, 16 + (n + 1) * K8); if (to.some(b => b && b !== 255)) fail(`bank ${n} is in use`); if (bytes.length > K8 - (main ? 3 : 0)) fail(`bank ${n} is too full`); bytes.copy(to); if (main) to.set([0x4C, main & 255, main >> 8], K8 - 3); };
+  // Only these switchable banks are installed. MAIN and HOME are linker roots.
+  for (const [name, base] of [['tall', 0xa000], ['olmec-game', 0xc000]]) {
+    for (const line of lines(path.join(out, `${name}.sym`))) {
+      const word = line.slice(5), at = parseInt(line, 16);
+      if (word === 'IMG') break;
+      if (!['MAIN', 'HOME'].includes(word) && (at < base || at >= base + K8)) fail(`${word} in ${name} requires an uninstalled fixed word`);
+    }
+  }
+  put(88, fs.readFileSync(path.join(out, 'olmec-88.bin')));
+  put(89, fs.readFileSync(path.join(out, 'pack/overlay-map-89.bin')));
+  const spriteArt = 'build/art/olmec/';
+  const area = JSON.parse(fs.readFileSync(spriteArt + 'area-layout.json'));
+  const framePage = name => fs.readFileSync(path.join(spriteArt, 'window', `${name}-${area.sharedFramePages}.bin`));
+  const { packFrames } = require('../forth/tools/pack-frames');
+  const sprites = packFrames(framePage('frames'), { base: area.windowBankBase1K, banks: framePage('frame-banks'),
+    slots: framePage('frame-slots'), masks: framePage('frame-masks') });
+  const gameDir = process.env.GAME || 'build/levels/game';
+  fs.readFileSync(path.join(gameDir, 'draw-5.bin')).copy(sprites, 0xF00);
+  put(area.prgFrameBankStart + area.sharedFramePages, sprites);
+  const layout = JSON.parse(fs.readFileSync(path.join(out, 'pack/overlay-layout.json')));
+  const art = fs.readFileSync(path.join(out, 'pack/olmec-area.chr')), chr = 16 + 128 * K8;
+  for (const [bank, use] of Object.entries(layout.chrBanks)) {
+    if (use !== 'olmec') continue;
+    const at = chr + bank * 4096;
+    if (rom.subarray(at, at + 4096).some(byte => byte !== 0)) fail('Olmec CHR bank ' + bank + ' is already in use');
+    art.copy(rom, at, (bank - 128) * 4096, (bank - 127) * 4096);
+  }
+  const tall = fs.readFileSync(path.join(out, 'tall.bank')), game = fs.readFileSync(path.join(out, 'olmec-game.bank'));
+  put(TALL, tall, symbols(path.join(out, 'tall.sym')).get('OLMEC_SPRITES'));
+  put(GAME, game, symbols(path.join(out, 'olmec-game.sym')).get('OLMEC-GAME'));
+  fs.writeFileSync(file, rom); console.log(`level 16: bank ${TALL} ${tall.length} bytes, bank ${GAME} ${game.length} bytes`);
+}
+if (require.main === module) { const [what, ...args] = process.argv.slice(2); ({ fixed, link, room, join })[what](...args); }

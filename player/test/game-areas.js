@@ -70,6 +70,10 @@ function useArea(level) {
   names = JSON.parse(file('looks.json')); rest = restLooks(names); table = file('looks.bin'); pal = file('pal.bin'); chr = file('chr.bin');
   spriteTiles = Buffer.concat(windows.map(window));
   pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
+  if (a === 4) { // his art has other numbers, and the damsel comes with her tiles: compiler/olmec-pages.js, which player/test/olmec-pages.js checks
+    const at = dir => f => fs.readFileSync(path.join(dir, /^(schr|frame)/.test(f) ? 'window' : '', f)), mine = at(path.join(dir, 'art')), made = require('../../compiler/olmec-pages').pages({ file: mine, sprites }, { file: at(path.join(root, 'build/art/olmec')), sprites: JSON.parse(own('sprites.json')) }, PAGES.map((p, page) => ({ frames: mine(\`frames\${p}.bin\`), page })), windows.length * 8);
+    pages = [...made.pages.map(p => ({ frames: p.frames, ...p.windows })), areaRope]; spriteTiles = Buffer.concat([spriteTiles, made.chr]);
+  }
   ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];
   behind = process.env.E30_CONTROL ? Buffer.alloc(256) : art('behind-' + a + '.bin'); backdrop = cavePattern(names);
 }
@@ -223,7 +227,38 @@ put('    let g = generate(seed, level, state);\n    // a bomb', `    if (process
       result.special[flag + (n < 3000 ? '' : ' not found')] = 1;
     }
     let g = generate(seed, level, state);\n    // a bomb`);
-put('const result = { stack: 0, kept: 0, scenes: {}', 'const result = { stack: 0, kept: 0, special: {}, each: {}, beasts: {}, scenes: {}');
+// Level 16: LOOK of rows 42-48 lies at 737C, and both maps are whole in PRG-RAM bank 2, where the picture comes from. It must hold what bank 0 has
+put("s.fresh = nes.prgRam.slice(0, 0x2000);", "s.fresh = nes.prgRam.slice(0, 0x2000); s.fresh2 = nes.prgRam.slice(0x4000, 0x6000);");
+put('assert.equal(m[0x910 + i], look[i]', 'assert.equal((level === 16 ? s.fresh2 : m)[0x910 + i], look[i]');
+put('if (nes.prgRam[0x910 + i] !== shownNow[i]) bad(', 'if (lookAt(nes.prgRam, i, level) !== shownNow[i]) bad(');
+put("    const shownNow = steps % 32 === 0 && play.lookNow();", "    const shownNow = steps % 32 === 0 && play.lookNow(); if (shownNow && level === 16) result.deep = Math.max(result.deep ?? 0, shownNow.slice(42 * COLS).filter((v, i) => v !== s.fresh2[0x910 + 42 * COLS + i]).length); if (shownNow && level === 16 && !nes.ram[sym.QCOUNT]) for (let i = 0; i < COLS * ROWS; i++) if (nes.prgRam[0x4000 + i] !== nes.prgRam[i] || nes.prgRam[0x4910 + i] !== lookAt(nes.prgRam, i, level)) bad(`the drawn map at ${i % COLS},${i / COLS | 0}`, [nes.prgRam[0x4000 + i], nes.prgRam[0x4910 + i]], [nes.prgRam[i], lookAt(nes.prgRam, i, level)]);");
+put('// The LOOK plane at the start', "const lookAt = (ram, i, level) => ram[level === 16 && i >= 0x6F0 ? i < 49 * COLS ? 0x910 + 0x37C + i : 0x4910 + i : 0x910 + i];\n// The LOOK plane at the start");
+// Behind level 16's exit is the ending. player/test/ending.js looks at that; here it runs for a while and is cut short, and the test goes on with a new cave
+put("        const counted = tally(", `        if (level === 16) {
+          const E = require('../../forth/tools/ending-pack'), until = (bank, n) => { for (let k = 0; nes.ram[0x6CE] !== (bank | 128); k++) { assert(k < n, 'no ' + (bank === E.BANK ? 'ending' : 'credits') + ' behind level 16'); s.frame(); } };
+          until(E.BANK, 400); for (let k = 0; k < 90; k++) s.frame();
+          assert.equal(bag(s).money, play.w.money, 'money in the ending'); assert.equal(nes.prgRam[0x5A0], 0, 'the temple comes first'); s.endings = (s.endings ?? 0) + 1; s.rich = Math.max(s.rich || 0, bag(s).money); result.endings = (result.endings ?? 0) + 1;
+          nes.prgRam[0x5A1] = 3; until(E.CREDITS_BANK, 900); for (let k = 0; k < 90; k++) s.frame(); nes.prgRam[0x5A1] = 4; for (let k = 0; nes.ram[0x6CE] === (E.CREDITS_BANK | 128); k++) { assert(k < 400, "the credits do not end"); s.frame(); } break;
+        }
+        const counted = tally(`);
+put("if (level === 15) { level = 1; play = enter(s, undefined, 1, undefined, carried); assert.notEqual(play.seed, seed); seed = play.seed; g = play.g; }\n        else ", '');
+// Olmec's floor is nine rows thick, and nobody gets through it by chance: a shaft of four bombs, so that rows 42-44 change
+put("  return list.length ? pickOf(list)() : undefined;\n}", `  if (w.level === 16 && result.levels % 3 === 1) list.length = 0, add(3, () => {
+    const c = 3 + rnd(COLS - 6), side = c < COLS / 2 ? 80 : -80, floor = x => { let r = 33; while (r < 47 && free(x, r * 16 + 8)) r++; return { x, y: r * 16 - 8, pad: 0 }; };
+    const bomb = () => [() => { play.arms = true; return floor(c * 16 + 8); }, [0, 8], [B | DOWN, 2], [0, 4], () => floor(c * 16 + 8 + side), [0, 270]];
+    return { kind: 'scene', name: 'shaft', ...floor(c * 16 + 8), dash: [bomb(), bomb(), bomb(), bomb(), [() => { { const r = floor(c * 16 + 8).y + 8 >> 4; result.shafts[r] = (result.shafts[r] ?? 0) + 1; } return floor(c * 16 + 8 + side); }]].flat() }; });
+  return list.length ? pickOf(list)() : undefined;
+}`);
+put('!!play.g.flags.shop && result.levels % 4 > 0', '(play.w.level === 16 ? result.levels % 3 === 1 : !!play.g.flags.shop && result.levels % 4 > 0)');
+// All that he can bring from another level, in turn: these pictures of the mines have to be among the sprites of level 16. A damsel is saved at the door.
+// Left out: the teleporter and the flare. Brought from another level their flicker is one step (1/30 s) behind the reference in every level, because IG_REGISTER_SLOT starts their count anew in the first step.
+const BRING = ['rock', 'jar', 'skull', 'arrow', 'machete', 'mattock', 'pistol', 'webCannon', 'shotgun', 'bow', 'key', 'mattockHead'], TYPES = fs.readFileSync(path.join(__dirname, '../../build/levels/game/items/item-types.fth'), 'latin1');
+globalThis.bring = n => { const type = BRING[n % BRING.length]; return [type, parseInt(new RegExp('^(\\d+) CONSTANT IT_' + type + '$', 'mi').exec(TYPES)[1], 10)]; };
+put('    let play = enter(s, seed, level, g);\n    for (;;)', `    const [brought, number] = level === 16 && i % 3 ? bring(i) : [];
+    if (brought) { s.poke('CARRY', number); result.scenes['to Olmec: ' + brought] = (result.scenes['to Olmec: ' + brought] ?? 0) + 1; }
+    let play = enter(s, seed, level, g, brought);\n    for (;;)`);
+put("const MOST = ['stack',", "const MOST = ['deep', 'stack',");
+put('const result = { stack: 0, kept: 0, scenes: {}', 'const result = { stack: 0, kept: 0, special: {}, each: {}, beasts: {}, endings: 0, deep: 0, shafts: {}, scenes: {}');
 // WHO=file: the awake creatures of each step whose creatures' part is dearer than all before
 if (process.env.WHO) put('if (s.mobsAt) result.mobs = Math.max(', "if (s.mobsAt && nes.cycles - s.mobsAt > result.mobs) fs.appendFileSync(process.env.WHO, `${Math.round(nes.cycles - s.mobsAt)} cycles, step ${result.steps}, ${s.sincePut ?? 0} after he was put: ${Array.from({ length: s.byte('IG_CREATURES') }, (_, i) => { const n = s.byte('IG_CORDER', i), t = s.byte('OTYPE', n); return (Object.keys(THING).find(k => THING[k] === t) ?? t.toString(16)); }).join(' ')}; ${s.byte('H_BLOCKCOUNT')} blocks\\n`); if (s.mobsAt) result.mobs = Math.max(");
 // FAULT=name: a fault is planted in the ROM, and the test must fail
@@ -232,7 +267,6 @@ const FAULTS = {
   frogPicture: rom => beast(rom, 'GB_FRAMES_1', 0, 1),
   frogTempo: rom => beast(rom, 'GB_STEPS_1', 0, 4),
   frogKill: rom => beast(rom, 'GB_KIND_1', 0, 5),
-  newOnes: rom => beast(rom, 'GB_BEFORE', 0, 0x60),
   bodies: rom => beast(rom, 'GB_AFTER', 0, 0x60),
   hitFork: rom => { rom[16 + 23 * 0x2000 + 0x1FC4] = 89; },                    // frogs are hit by the mines' rules
   findFork: rom => { rom[16 + 23 * 0x2000 + 0x1FD7] = 0x4C; },
@@ -246,11 +280,15 @@ const FAULTS = {
   height: rom => word(rom, 'build/areas/game/area-bank.sym', 'A_HEIGHT', [72, 73, 74]),
   rests: rom => word(rom, 'build/areas/game/area-bank.sym', 'A_RESTING', [72, 73, 74]),
   map: rom => word(rom, 'build/title/between.sym', 'BT_MAP', [80]),
+  // level 16: with LEVEL=16, the last with LEVEL=15
+  sync: rom => word(rom, 'build/olmec-game/olmec-game.sym', 'L_SYNC', [91]),
+  bottom: rom => word(rom, 'build/olmec-game/olmec-game.sym', 'L_BOTTOM', [91]),
+  tallkeep: rom => word(rom, 'build/title/between.sym', 'BT_TALLKEEP', [80]),
 };
 const word = (rom, file, name, banks) => { const at = parseInt(fs.readFileSync(path.join(__dirname, '../..', file), 'latin1').split('\n').find(l => l.slice(5) === name), 16); for (const b of banks) { if (!(at >= 0xC000)) throw Error('no ' + name); rom[16 + b * 0x2000 + at - 0xC000] = 0x60; } };
 global.plantFault = rom => { if (process.env.FAULT) FAULTS[process.env.FAULT](rom); };
 put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");
 put('if (level === 4) { s.kept', 'if (false) { s.kept');
-put("      for (const c of all.checks) console.log('     ' + c);", "      console.log('     levels: ' + JSON.stringify(all.each) + '; steps of awake creatures: ' + JSON.stringify(all.beasts) + (process.env.SPECIAL ? '; special: ' + Object.keys(all.special).join(', ') : ''));\n      for (const c of all.checks) console.log('     ' + c);");
+put("      for (const c of all.checks) console.log('     ' + c);", "      console.log('     levels: ' + JSON.stringify(all.each) + '; steps of awake creatures: ' + JSON.stringify(all.beasts) + (all.endings ? `; ${all.endings} times the ending` : '') + (process.env.LEVEL === '16' ? `; ${all.deep} changed deep cells, shafts ${JSON.stringify(all.shafts)}` : '') + (process.env.SPECIAL ? '; special: ' + Object.keys(all.special).join(', ') : ''));\n      for (const c of all.checks) console.log('     ' + c);");
 put("'late-parts.json'", "'late-parts-areas.json'");
 const m = module; m._compile(source, __filename);

@@ -57,6 +57,7 @@ B997 CONSTANT OLJ
 B998 CONSTANT OLN
 B999 CONSTANT OLSTANDS   \ LOW of the last step
 B99A CONSTANT OLCUT      \ not 0: cells of the map have changed in this call
+B99B CONSTANT OLMIRROR   \ the game keeps its collision and item map in bank 0 too
 B9C0 CONSTANT OLNEARS  \ 64: 4 * number of the push blocks near by
 BA00 CONSTANT OLLC     \ 64 each: column, row, look
 BA40 CONSTANT OLLR
@@ -1552,14 +1553,58 @@ full: pla
   inc OLLOST
   rts
 END-CODE
+CODE OL_KIND_STORE
+  sta (QP),y
+  pha
+  lda OLMIRROR
+  beq original
+  lda QP
+  sta $34
+  lda QP+1
+  eor #$C0
+  sta $35
+  pla
+  sta ($34),y
+  rts
+original: pla
+  rts
+END-CODE
+CODE OL_LOOK_STORE
+  sta (QP),y
+  pha
+  lda OLMIRROR
+  beq original
+  tya
+  clc
+  adc QP
+  sta $34
+  lda QP+1
+  adc #0
+  eor #$C0
+  cmp #$70
+  bcc high
+  sta $35
+  lda $34
+  adc #$7B             \ carry is set, so the deep LOOK moves by $037C
+  sta $34
+  lda $35
+  adc #3
+high: sta $35
+  pla
+  ldy #0
+  sta ($34),y
+  ldy CC
+  rts
+original: pla
+  rts
+END-CODE
 CODE OLKIND \ A = kind for the cell CC, CR
   pha
   ldx CR
   jsr OLROWPTR
   ldy CC
   pla
-  sta (QP),y
-  rts
+  jmp OL_KIND_STORE
 END-CODE
 CODE OLDIES
   lda OLFLAGS
@@ -2098,6 +2143,8 @@ go: jmp ($0038)
 END-CODE
 \ --- before the creatures: his clock
 CODE OLWORSHIP \ A = a kind of creature that kneels, Y = what it becomes. All of them, in the order of the slots
+  ldx OLWAKE+1
+  beq done
   sta OLI
   sty OLJ
   lda #8
@@ -2115,7 +2162,7 @@ found: lda OLJ
   jsr OLFAR
   dec OLN
   bne again
-  rts
+done: rts
 END-CODE
 CODE OLNEXTS \ A = the next event, in Y steps
   sta OLNEXT
@@ -2544,7 +2591,7 @@ can: jsr gone
 nospikes: rts
 gone: inc OLCUT
   lda #0               \ the cell is empty; the wall behind it shows
-  sta (QP),y
+  jsr OL_KIND_STORE
   lda QP               \ its look: gold in it?
   clc
   adc #$10
@@ -2572,7 +2619,7 @@ gold: stx CN
   ldy T0
   lda OLBEHIND,y
   ldy CC
-  sta (QP),y           \ at once, so that it is gold only once
+  jsr OL_LOOK_STORE    \ at once, so that it is gold only once
   jsr OLSHOW
   lda CN
   bmi plain
@@ -2585,6 +2632,7 @@ gold: stx CN
   pha
   .end
   lda CN
+  ldx OLSP             \ the game's loot callback uses the data stack
   ldy #2
   jsr OLFAR
   .rep 7
@@ -2829,11 +2877,16 @@ zero: sta $B900,y
 END-CODE
 
 \ --- the doors: bank 2 of the PRG-RAM at A000, and back
+CODE OL_ENABLE_MIRROR
+  lda #1
+  sta OLMIRROR
+  rts
+END-CODE
 CODE OLDOORL
-  .byte <OLINIT <OLPUSH <OLCLOCK <OLSTEP <OLBALLSTEP <OLCRASH <OLASK <OLLOOK <OLCAMERA <OLHEAR <OLCELLS <OLBALL <OLHOOK <OLCHANGED <OLSTATUS
+  .byte <OLINIT <OLPUSH <OLCLOCK <OLSTEP <OLBALLSTEP <OLCRASH <OLASK <OLLOOK <OLCAMERA <OLHEAR <OLCELLS <OLBALL <OLHOOK <OLCHANGED <OLSTATUS <OL_ENABLE_MIRROR
 END-CODE
 CODE OLDOORH
-  .byte >OLINIT >OLPUSH >OLCLOCK >OLSTEP >OLBALLSTEP >OLCRASH >OLASK >OLLOOK >OLCAMERA >OLHEAR >OLCELLS >OLBALL >OLHOOK >OLCHANGED >OLSTATUS
+  .byte >OLINIT >OLPUSH >OLCLOCK >OLSTEP >OLBALLSTEP >OLCRASH >OLASK >OLLOOK >OLCAMERA >OLHEAR >OLCELLS >OLBALL >OLHOOK >OLCHANGED >OLSTATUS >OL_ENABLE_MIRROR
 END-CODE
 CODE OLDOOR \ Y = which
   sta $37

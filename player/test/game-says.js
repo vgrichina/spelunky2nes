@@ -17,7 +17,7 @@ function create(play) { // step(said): once in each step that is not paused; the
     if (t.time && !--t.time) { t.id = 0; t.up = false; }
     if (time === 10 && play.dark) say(ID.dark);
     if (time === (play.dark ? 220 : 10) && (play.pit || play.altar)) say(play.pit ? ID.pit : ID.altar);
-    if (time === 3601 && play.level > 1) say(ID.ghost);
+    if (time === 3601 && play.level > 1 && play.level !== 16) say(ID.ghost);
     const got = n => say(ID['got ' + n]), fresh = now.gear.find(n => !old.gear.includes(n));
     const purchase = PURCHASE_TEXT[w.purchased];
     if (purchase) { say(purchase); t.time = 80; }

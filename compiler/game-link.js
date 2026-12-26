@@ -14,7 +14,7 @@ const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: t
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const banks = [['2', 18, [[0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
-    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE5, 'FLARES-OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FDF, 'SHOP_SKIP_DEBRIS'], [0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []], ['11', 7, []]];
+    ['3', 19, [[0x1FEE, 'IG_LOOK'], [0x1FF1, 'OL-GOLD'], [0x1FF4, 'OL_ITEM_EMBEDDED'], [0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE5, 'FLARES-OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FDF, 'SHOP_SKIP_DEBRIS'], [0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK_HOME']]], ['7', 27, []], ['11', 7, []]];
   const said = [];
   fs.renameSync(path.join(out, 'game.bank8'), path.join(out, 'draw-5.bin')); said.push(`bank 5: ${fs.statSync(path.join(out, 'draw-5.bin')).size} of 3328`);
   for (const [n, bank, doors] of banks) {
@@ -85,7 +85,7 @@ const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1'); 
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
 write('ball.fth', ballHis);
-hook('item-rules.fth', ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDOL\n  beq middle\n  cmp #IT_LAMPITEM\n  bcs middle\n'], ['  cpy #IT_GOLDIDOL\n  beq heldy\n', '  cpy #IT_GOLDIDOL\n  beq heldy\n  cpy #IT_LAMPITEM\n  bcs heldy\n'], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
+hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free\n  lda IG_LEVEL\n  cmp #16\n  bne sunk\n  lda #$93\n  ldy #$F3\n  jsr IG_FAR\n  bcc sunk\n  lda #7\n  rts\nsunk: ldx IG_NEW_SLOT\n  lda #$9A"], ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDOL\n  beq middle\n  cmp #IT_LAMPITEM\n  bcs middle\n'], ['  cpy #IT_GOLDIDOL\n  beq heldy\n', '  cpy #IT_GOLDIDOL\n  beq heldy\n  cpy #IT_LAMPITEM\n  bcs heldy\n'], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
   // a thing of the level is in a wall or not from the start, before the idol's boulder rolls: when it is first looked at, as he comes near, the boulder does not count
   ['CODE IG_BURIED_CHECK \\ X slot, A=nonzero while still enclosed\n  txa\n', 'CODE IG_BURIED_CHECK \\ X slot, A=nonzero while still enclosed\n  lda H_BLOCKCOUNT\n  pha\n  lda H_TIME\n  sec\n  sbc OXF,x\n  cmp #2\n  bcs all\n  lda LOOSE\n  sta H_BLOCKCOUNT\nall: txa\n'], ['  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n', '  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  pla\n  sta H_BLOCKCOUNT\n  tya\n  beq free\n'],
   ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
@@ -97,6 +97,25 @@ hook('item-rules.fth', ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDO
   write('item-rules-2.fth', 'DECIMAL\n' + c.replace(/^(?:CODE (?:IG-QUEUE-INIT|IG_ALTAR_OFF)\b[^]*?^END-CODE|: IG-INIT[^]*?;[ \t]*$)\n/gm, t => { start += t; return ''; }));
   if (!start.includes('CODE IG-Q') || !start.includes(': IG-INIT')) throw Error('game-link: IG-INIT has changed');
   write('item-start.fth', 'DECIMAL\n' + start);
+}
+
+{ // Keep the wake scan together in bank 19; keep bank 26's existing door as a restoring call.
+  const wake = read('forth/forth/item-wake.fth');
+  const [watch, move] = wake.split('CODE IG_SPAN ');
+  if (!move || !watch.includes('CODE IG_LOOK')) throw Error('game-link: item-wake.fth has changed');
+  const scan = '  cpy #28\n  bcs over\n  tya';
+  const bodyScan = '  cpy #28\n  bcs over\n  cpy LOOSE\n  bne individual\n  jsr OL_ITEM_WAKE\n  bcc individual\n  jmp over\nindividual: tya';
+  const wakeBody = fs.readFileSync('forth/forth/game-olmec-wake.fth', 'latin1');
+  write('item-watch.fth', swap(swap(watch, scan, bodyScan), 'CODE IG_LOOK ', wakeBody + '\nCODE IG_LOOK '));
+  const ordinary = '  sta IG_TMP\n  ldx IG_ROW+1\nblock: lda IG_COL';
+  const body = '  sta IG_TMP\n  ldx IG_ROW+1\n  lda IG_LEVEL\n  cmp #16\n  bne block\n  jsr OL_ITEM_WAY\n  lda IG_R\n  beq out\n  lda IG_TMP\n  beq out\nblock: lda IG_COL';
+  const inside = '  sta IG_TMP\n  ldx #0\nblock: ldy #0';
+  const bodyInside = '  sta IG_TMP\n  lda IG_LEVEL\n  cmp #16\n  bne inside_blocks\n  jsr OL_ITEM_INSIDE\n  bcs yes\n  lda IG_TMP\n  beq no\ninside_blocks: ldx #0\nblock: ldy #0';
+  const middle = '  sta IG_TMP\n  ldy #0\nblock: lda OXL,x';
+  const bodyMiddle = '  sta IG_TMP\n  lda IG_LEVEL\n  cmp #16\n  bne middle_blocks\n  jsr OL_ITEM_POINT\n  bcs yes\n  lda IG_TMP\n  beq no\nmiddle_blocks: ldy #0\nblock: lda OXL,x';
+  const motion = swap(swap(swap(move, ordinary, body), inside, bodyInside), middle, bodyMiddle);
+  write('item-wake.fth', 'DECIMAL\nCODE IG_SPAN ' + motion +
+    '\nHEX\nCODE IG_LOOK_HOME\n  lda #$93\n  ldy #$ED\n  jmp IG_FAR\nEND-CODE\nDECIMAL\n');
 }
 // MFINDS can only accept origins inside these bounds, expressed modulo 256.
 const hitBoxes = Object.fromEntries(['FX', 'FY', 'FW', 'FH'].map(name => {
@@ -355,7 +374,7 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 
 // --- the linker ---
 // only their banks' doors lead to these, or bank 22
-const ROOTS = ['IDOL_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT'];
+const ROOTS = ['IDOL_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
 s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [], bank9 = [], bank10 = [], bank11 = [];');
@@ -364,7 +383,7 @@ s = swap(s, 'const img = Buffer.alloc(0x8000);', 'const img = Buffer.alloc(0x300
 s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...[21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7].map((n, i) => ({ at: 0x4000 * (i + 1) + (n === 25 ? ${HERO_TABLES} : n === 5 ? ${DRAW} : 0), end: 0x4000 * (i + 1) + (n === 5 ? ${DRAW_END} : 0x2000), name: \`bank \${n} at C000\` }))]`);
 s = swap(s, 'const org = () => ORG + here;', 'const moved = () => Math.max(0, now - 3) * 0x4000;\nconst org = () => ORG + here - moved();');
 s = swap(s, 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + moved());');
-s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const coldIn7 = new Set(['SETUP_MACHINE', 'PADS_INIT', 'BLOCKS-START', 'LEAVE-WITH', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG-VALUE', 'IG-BRICK-VALUES', 'IG_CREDIT']);   // the last five out of banks 25 and 18, which have to keep room: they need nothing in A and give nothing back in it
+s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const coldIn7 = new Set(['SETUP_MACHINE', 'PADS_INIT', 'BLOCKS-START', 'LEAVE-WITH', 'NEW-SEED', 'NEW-CAVE', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG-VALUE', 'IG-BRICK-VALUES', 'IG_CREDIT']);   // the last five out of banks 25 and 18, which have to keep room: they need nothing in A and give nothing back in it
 const partOf = w => (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'H_POINT_REG', 'H_MUL_CORE', 'CELLFLAGS', 'BLOCK_CELL', 'CAVE_LOOK', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
 const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);

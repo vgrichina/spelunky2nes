@@ -204,6 +204,8 @@ late: cmp #$0E         \ two minutes: 3601 steps
   lda HLEVEL
   cmp #2
   bcc out
+  cmp #16              \ no ghost comes to Olmec
+  beq out
   ldy #SAY_GHOST
   bne say
 first: lsr a

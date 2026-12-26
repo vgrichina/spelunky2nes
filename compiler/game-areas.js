@@ -46,7 +46,7 @@ const address = (file, name) => parseInt(fs.readFileSync(file, 'latin1').split('
 
 function bank(game, title, out) {
   const start = fs.readFileSync(path.join(game, 'start-data.fth'), 'latin1'), word = (s, n) => (new RegExp(`^CODE ${n}[ \\n][^]*?^END-CODE.*\\n`, 'm').exec(s) ?? fail('no word ' + n))[0];
-  const hex = v => v.toString(16).toUpperCase(), { size } = places(), named = { A_BLOCK: BLOCK, A_TABLES: TABLES, A_COPIED: size, A_FRAMEBANK: BLOCK + 0x70, A_NUMBER: BLOCK + 0x71, A_SPRITES: BLOCK + 0x72, A_REGION: BLOCK + 0x73, A_HUD: BLOCK + 0x74, A_TAKEN: BLOCK + 0x75, A_RESTLOOKS: 0xD700, T_DICE: require('./things').romThings().THING.dice };
+  const hex = v => v.toString(16).toUpperCase(), { size } = places(), word_ = n => address(path.join(title, 'game.sym'), n), named = { A_INITSCREEN: word_('INIT_SCREEN'), A_WITHBANK: word_('WITH-BANK'), A_TITLEDOOR: word_('TITLE_DOOR') - 2, A_OLMECBANK: 91 | 128, A_BLOCK: BLOCK, A_TABLES: TABLES, A_COPIED: size, A_FRAMEBANK: BLOCK + 0x70, A_NUMBER: BLOCK + 0x71, A_SPRITES: BLOCK + 0x72, A_REGION: BLOCK + 0x73, A_HUD: BLOCK + 0x74, A_TAKEN: BLOCK + 0x75, A_RESTLOOKS: 0xD700, T_DICE: require('./things').romThings().THING.dice };
   const known = fs.readFileSync(path.join(title, 'title-link.fth'), 'latin1');
   fs.writeFileSync(path.join(out, 'area-bank-data.fth'), ['\\ Made by compiler/game-areas.js', 'HEX', ...Object.entries(named).filter(([n]) => !known.includes(` CONSTANT ${n}\n`)).map(([n, v]) => `${hex(v)} CONSTANT ${n}`),
     `CODE A_PAD\n  .rep ${CODE - 0xC000 - 2}\n  .byte 0\n  .end\nEND-CODE`, 'DECIMAL', word(start, 'WAKES'), ''].join('\n'));
@@ -78,7 +78,7 @@ function join(game, title, out, gen) {
   for (let i = 0; i < 8; i++) put(GEN + i, generator.subarray(i * K8, (i + 1) * K8));
   SONGS.forEach((s, i) => put(SONG + i, Buffer.from(packSong(fs.readFileSync(`build/sound/${s}.bin`)))));
   const layouts = [], minesReach = [undefined, G.GUESTS2].map(g => G.withGuests(f => fs.readFileSync(path.join(game, 'art', /^(schr|frame)/.test(f) ? 'window' : '', f)), JSON.parse(fs.readFileSync(path.join(game, 'art/sprites.json'))), g));
-  for (let a = 1; a < 4; a++) {                                            // level 16 comes with its room of 55 rows: its art lacks sprites of the mines, so its pages need others
+  for (let a = 1; a < 5; a++) {
     const art = `build/art/${AREAS[a]}`, l = areas[a], layout = JSON.parse(fs.readFileSync(`${art}/area-layout.json`));
     const file = f => fs.readFileSync(path.join(art, /^(schr|frame)/.test(f) ? 'window' : '', f));
     // tiles: the background, the piece for ropes, then the windows of the sprites
@@ -91,7 +91,9 @@ function join(game, title, out, gen) {
     if (!tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) fail('letters of ' + AREAS[a]);
     // the two pages of sprites that the game draws, with the numbers of the mines, then the pages with the area's own
     const sprites = JSON.parse(file('sprites.json')), mine = JSON.parse(fs.readFileSync(path.join(game, 'art/sprites.json')));
-    const pages = [G.withGuests(file, sprites), G.withGuests(file, sprites, G.GUESTS2)], old = minesReach.map(p => p.at);
+    const olmec = a === 4 && require('./olmec-pages').pages({ file: f => fs.readFileSync(path.join(game, 'art', /^(schr|frame)/.test(f) ? 'window' : '', f)), sprites: mine }, { file, sprites }, minesReach, windows.length * 8);   // his art has other numbers
+    if (olmec) chr(first + 2 * windows.length, olmec.chr, last);
+    const pages = olmec ? olmec.pages : [G.withGuests(file, sprites), G.withGuests(file, sprites, G.GUESTS2)], old = minesReach.map(p => p.at);
     pages.forEach((p, i) => {
       if (JSON.stringify(p.at) !== JSON.stringify(old[i])) fail(`page ${i} of ${AREAS[a]} has other numbers than in the mines`);
       for (const k of 'lrud') if (p.reach[k] > Math.max(minesReach[0].reach[k], minesReach[1].reach[k])) fail(`a picture of ${AREAS[a]} is bigger than those of the mines`);
@@ -105,7 +107,7 @@ function join(game, title, out, gen) {
       const bytes = packFrames(own.frames, { ...own.windows, base: base(a) });
       fs.readFileSync(path.join(game, 'draw-5.bin')).copy(bytes, 0xF00); put(l.frameFirst + 2, bytes);
     }
-    for (const s of [...G.GUESTS, ...G.GUESTS2, ...Object.values(G.ANIMS)]) if (JSON.stringify([sprites[s].page, sprites[s].frames]) !== JSON.stringify([mine[s].page, mine[s].frames])) fail(`${s} of ${AREAS[a]} is not where the mines have it`);
+    if (!olmec) for (const s of [...G.GUESTS, ...G.GUESTS2, ...Object.values(G.ANIMS)]) if (JSON.stringify([sprites[s].page, sprites[s].frames]) !== JSON.stringify([mine[s].page, mine[s].frames])) fail(`${s} of ${AREAS[a]} is not where the mines have it`);
     // looks, colours, what the items' code asks of a type: as in bank 2, with this area's looks
     const names = JSON.parse(file('looks.json')), looks = file('looks.bin'), palette = file('pal.bin');
     const masks = behind.floorMasks(names, looks, bg);

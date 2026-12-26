@@ -281,11 +281,19 @@ class Machine {
       }
       case 'level': {
         const seed = integer(first, 0, 0xFFFFFFFF), level = integer(second, 1, 16);
+        if (level === 16 && this.meta.olmecBank === undefined) throw Error('this development ROM has no Olmec prompt');
         this.boundary();
         this.call('NEW-GAME');
         this.seed(seed, level);
-        this.write(this.constants.WISH, 0, 2);
-        this.call('GRANT', [3]);
+        if (level === 16) {
+          // FULFIL enters Olmec's own play loop on the next pass through MAIN.
+          this.nes.instruction();
+          this.until(this.meta.boundary, 24000000);
+          if (this.read(this.constants.MAPPER_BANK) !== (this.meta.olmecBank | 128)) throw Error('Olmec play loop did not start');
+        } else {
+          this.write(this.constants.WISH, 0, 2);
+          this.call('GRANT', [3]);
+        }
         this.step = 0;
         this.trace = { seed, level, pads: [] };
         this.reference = this.reference ? ref.replay(this.trace) : null;
@@ -320,8 +328,11 @@ class Machine {
       }
       case 'give': {
         const item = first?.toUpperCase();
-        if (item === 'BOMBS' || item === 'ROPES') this.write(this.constants[item], integer(second ?? 4, 0, 99));
-        else {
+        if (item === 'BOMBS' || item === 'ROPES') {
+          const count = integer(second ?? 4, 0, 99);
+          this.write(this.constants[item], count);
+          this.write(this.constants['IG_' + item], count, 2);
+        } else {
           const mask = this.constants['HG_' + item];
           if (mask === undefined || mask === 0 || mask > 255) throw Error(`unknown equipment ${first}`);
           const address = this.constants[['COMPASS', 'SPECTACLES'].includes(item) ? 'H_GEAR_HI' : 'H_GEAR_LO'];

@@ -569,7 +569,9 @@ c: ldy #0
   beq out
   lda #K_WEB
   sta (MP),y
-  lda MP+1             \ no look: LOOK is $910 further on
+  lda MP+1             \ no look: LOOK is $910 further on; far down in level 16 it is not, and CHANGE-CELL does without this
+  cmp #$66
+  bcs deep
   pha
   lda MP
   clc
@@ -580,7 +582,7 @@ c: ldy #0
   sta MP+1
   lda #0
   sta (MP),y
-  inc H_DIRTY
+deep: inc H_DIRTY
   inc $064A            \ GRID_EPOCH
   bne e
   inc $064B

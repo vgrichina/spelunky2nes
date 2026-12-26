@@ -1133,7 +1133,28 @@ m: lda BT_LEFT,y
   bpl m
   rts
 END-CODE
+CODE BT_TALLKEEP \ level 16's KIND goes on to 6905: 6600-68FF wait in PRG-RAM bank 2, where they belong too (game-olmec.fth)
+  ldy GEN_ROWS
+  cpy #55
+  bne e
+  ldy #2
+  sty $5115
+  ldy #0
+l:
+  lda $6600,y
+  sta $A600,y
+  lda $6700,y
+  sta $A700,y
+  lda $6800,y
+  sta $A800,y
+  iny
+  bne l
+  ldy #$81
+  sty $5115
+e: rts
+END-CODE
 CODE BT_WAKE \ and a map of more than 36 rows, which ends at 66E3 at most, goes to the blocks' RAM meanwhile
+  jsr BT_TALLKEEP
   ldy #$23
 k: lda $66C0,y
   sta BT_ROWS,y
@@ -1175,7 +1196,24 @@ CODE BT_MAP \ these rows come back
   lda GEN_ROWS
   cmp #37
   bcc e
-  ldy #$BF
+  cmp #55
+  bne some
+  ldy #2
+  sty $5115
+  ldy #0
+t:
+  lda $A600,y
+  sta $6600,y
+  lda $A700,y
+  sta $6700,y
+  lda $A800,y
+  sta $6800,y
+  iny
+  bne t
+  ldy #$81
+  sty $5115
+  rts
+some: ldy #$BF
 l: lda BT_KEPT,y
   sta $6600,y
   dey

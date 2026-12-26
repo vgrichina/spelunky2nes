@@ -27,9 +27,11 @@ rm "$OUT/title.bank" "$OUT/between.bank" "$OUT/scores.bank" "$OUT/ending.bank" "
 cp "$GAME/game.sym" "$GAME/game.img" "$GAME/game.high" "$GAME/game.mlb" "$OUT/"
 node forth/tools/nes.js --prg 1024 --ram 32 --battery "$OUT/title.nes" "$GAME/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
 # levels 5-16: banks 32-39, 56-59, 64-75, 97-114 and CHR 32-151. Their tables in bank 2 are needed by these rooms too
-AREAS=all GAME="$GAME" TITLE="$OUT" OUT="${AREA_OUT:-build/areas/game}" sh forth/game-areas.sh
+AREAS_OUT=${AREA_OUT:-build/areas/game}
+AREAS=all GAME="$GAME" TITLE="$OUT" OUT="$AREAS_OUT" sh forth/game-areas.sh
+GAME="$GAME" TITLE="$OUT" AREAS_OUT="$AREAS_OUT" sh forth/olmec-bank.sh # level 16: banks 90 and 91
 # their creatures: banks 40-48 and 67
-GAME="$GAME" ROM="${AREA_OUT:-build/areas/game}/areas.nes" OUT="${AREA_OUT:+$AREA_OUT/beasts}" MOBS="${AREA_OUT:+$AREA_OUT/mobs}" sh forth/area-beasts.sh
+GAME="$GAME" ROM="$AREAS_OUT/areas.nes" OUT="${AREA_OUT:+$AREA_OUT/beasts}" MOBS="${AREA_OUT:+$AREA_OUT/mobs}" sh forth/area-beasts.sh
 # their hero: banks 121, 122 and 125
-GAME="$GAME" ROM="${AREA_OUT:-build/areas/game}/areas.nes" sh forth/hero-later-bank.sh
-cp "${AREA_OUT:-build/areas/game}/areas.nes" "$OUT/title.nes"
+GAME="$GAME" ROM="$AREAS_OUT/areas.nes" sh forth/hero-later-bank.sh
+cp "$AREAS_OUT/areas.nes" "$OUT/title.nes"

@@ -195,6 +195,8 @@ ghost: lda LTIME       \ two and a half minutes in a level: objects/oGame.gml
   lda HLEVEL
   cmp #2
   bcc out
+  cmp #16              \ not to Olmec
+  beq out
   ldx XSAVE
   lda #$9D             \ GHOST-COMES in item-altar.fth
   ldy #$E7

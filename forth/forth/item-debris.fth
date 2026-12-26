@@ -3,7 +3,8 @@
 HEX
 7498 CONSTANT IG_QUEUE_TOP
 DECIMAL
-: IG-QNEXT ( index -- index ) 1+ DUP IG_QUEUE_LIMIT C@ U< 0= IF DROP 0 THEN ;
+\ In level 16 records 0-36 are part of the map (737C-7495, game-olmec.fth), which begins with HEAD and TAIL at 37
+: IG-QNEXT ( index -- index ) 1+ DUP IG_QUEUE_LIMIT C@ U< 0= IF DROP IG_LEVEL C@ 16 = 37 AND THEN ;
 CODE IG-QADDR ( index -- addr )
   lda #0
   sta IG_R

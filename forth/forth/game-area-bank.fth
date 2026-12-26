@@ -118,6 +118,22 @@ motion: sta MOTION_ROWS
   sta MAXLY+1
   rts
 END-CODE
+CODE A_OLMEC \ Y = what: level 16 has more to do, forth/forth/game-olmec.fth. A bank that is left like this is not come back to
+  .rep 6
+  dex
+  .end
+  sty 4,x              \ number, word, bank
+  lda #0
+  sta 5,x
+  sta 1,x
+  lda #<A_TITLEDOOR
+  sta 2,x
+  lda #>A_TITLEDOOR
+  sta 3,x
+  lda #A_OLMECBANK
+  sta 0,x
+  jmp A_WITHBANK
+END-CODE
 CODE A_DOOR ( n -- )
   lda 0,x
   inx
@@ -128,9 +144,27 @@ CODE A_DOOR ( n -- )
   beq rest
   dey
   beq window
-  jmp A_HEIGHT
+  dey
+  beq height
+  dey
+  bne play
+  inx
+  inx
+  ldy #2
+  lda A_NUMBER
+  cmp #4
+  beq olmec
+  jmp A_INITSCREEN
+play: ldy #3
+olmec: jmp A_OLMEC
 load: jmp A_LOAD
-rest: jmp A_RESTING
+rest: jsr A_RESTING
+  ldy #1
+  lda A_NUMBER
+  cmp #4
+  beq olmec
+  rts
 window: jmp A_WINDOW
+height: jmp A_HEIGHT
 END-CODE
 DECIMAL

@@ -14,6 +14,7 @@ echo ": MAIN HOME OLDOOR ;" > "$OUT/olmec-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/olmec-tables.fth" --bank "$F/olmec.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/olmec.img" \
   "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$OUT/hero-names.fth" "$OUT/olmec-names.fth" "$OUT/olmec-tables.fth" "$F/olmec.fth" "$OUT/olmec-main.fth"
 node compiler/olmec-logic.js pack "$OUT/olmec.bank" "$OUT/olmec.sym" "$OUT/olmec-88.bin"
+if [ "${1:-}" = --logic-only ]; then exit 0; fi
 node compiler/olmec-pack.js build/orig build/art/olmec "$OUT/pack" > /dev/null # of today's art: build/olmec may be older than it
 { cat "$F/collide.fth" "$F/objects.fth" "$F/draw.fth"; cat "$OUT/hero-names.fth"; echo 'HEX 70D9 CONSTANT MDIRTY 6D4 CONSTANT SACTIVE VARIABLE MOBS_HOME DECIMAL';
   sed -n '/^CODE MOBS_BANK /,/^END-CODE/p' "$F/mobs-call.fth"; } > "$OUT/fight-names.fth"
