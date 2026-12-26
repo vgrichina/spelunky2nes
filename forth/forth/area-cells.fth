@@ -1500,6 +1500,9 @@ row: cpx FCOUNT
   stx TI
   jsr ADISTANCE
   bcs keeps
+  lda AREA_NUMBER      \ in the temple all at once
+  cmp #3
+  beq once
   lda CC               \ 40 - | its x - that of the idol + 8 |
   jsr TIMES16
   sta PX

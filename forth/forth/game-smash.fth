@@ -1,11 +1,14 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ game-smash.fth: PRG bank 53, the smash traps of levels 13-15. strikes, smash, lift in reference/area-temple.js, objects/oSmashTrap.gml.
+\ game-smash.fth: PRG bank 53, the smash traps of levels 13-15, and the ceiling and the two doors of the idol's room. strikes, smash, lift, idol, ceiling, halves
+\ in reference/area-temple.js, objects/oSmashTrap.gml, oCeilingTrap.gml, oDoor.gml.
 \ Linked against the game by compiler/area-traps.js, which makes the constants TR_ and K_ and the names of the game.
 \ A trap that has not moved yet is its cell. From its first move on it is a block of H_BLOCKS behind the LOOSE ones, where nothing but this file moves it:
 \   BSTAT 1, a sprite. BFALL 40, 41 = lit: bit 6 is what blasts and mattock look for. BOLDX bits 0-1 and 2-3: half pixels beyond x and y, 0, 1 or 3 = -1;
 \   bits 4-7: speed in half pixels. BCOL bits 0-1: way, 0 right, 1 down, 2 left, 3 up; 4 attacks, 8 sinks, 10 has struck. BUNDER: steps to wait, or how
 \   deep it sank. BROW: its number in the list. So BLOCK-OUT and all others that close the gap of a block move everything along.
+\ The ceiling is six such blocks, BCOL 20, BFALL 42, BUNDER: steps to the next pixel. A door is two, the lower one first: BCOL 40, 41, BUNDER: speed,
+\ BFALL 43, 44, or 45 while the wall hides it. BCOL bit 7: it lies on something that is not on the grid, for good.
 HEX
 6860 CONSTANT TR_COL   \ traps that rest, FF = none (any more). HF_LIST of hero-later.fth in the ice caves
 6870 CONSTANT TR_ROW
@@ -17,6 +20,10 @@ HEX
 6896 CONSTANT TR_HC     \ the cell in which he stands
 6897 CONSTANT TR_HR
 6898 CONSTANT TR_COUNT   \ traps that the level has had
+68FC CONSTANT TR_IDOLC   \ where the level's idol lies: the ceiling is six rows above, from three columns before it to two after; the doors three rows above, four before and three after
+68FD CONSTANT TR_IDOLR
+68FF CONSTANT TROOM     \ of TR_ROOM
+68FE CONSTANT TR_DOWN    \ 0: he has not taken it; 1: ceiling and doors are on their way; 3: since this step
 689A CONSTANT TR_HERO    \ two words, hero coordinates in half pixels
 689E CONSTANT TR_VIEW    \ two words, active view's first origin minus one, in half pixels
 7018 CONSTANT TR_MEPOCH  \ after MOBS-NEW: CREATURE_EPOCH at the last adoption
@@ -84,6 +91,10 @@ l: sta TR_COL,x
   dex
   bpl l
   ldx #0
+  stx TR_DOWN
+  dex
+  stx TR_IDOLC
+  inx
   lda #<THINGS
   sta PTR
   lda #>THINGS
@@ -91,7 +102,16 @@ l: sta TR_COL,x
 thing: ldy #0
   lda (PTR),y
   beq behind
-  cmp #TR_SMASH
+  cmp #TR_IDOL
+  bne trap
+  iny
+  lda (PTR),y
+  sta TR_IDOLC
+  iny
+  lda (PTR),y
+  sta TR_IDOLR
+  bne next
+trap: cmp #TR_SMASH
   beq dark
   cmp #TR_SMASHLIT
   bne next
@@ -135,38 +155,8 @@ lava: dex
   bne lava
 done: rts
 END-CODE
-CODE TR_LIFT \ Y = number of a trap that rests: it becomes a block, and its cell what was behind it. X = data stack, stays. Carry set: done, Y = its block
-  sty GY
-  lda H_BLOCKCOUNT
-  cmp #32
-  bcs full
-  lda TR_COL,y
-  sta GX
-  lda TR_ROW,y
-  sta GX+1
-  jsr TR_THING
-  bcs kind
-  lda #K_NOTHING
-kind: sta GY+1
-  dex
-  dex
-  dex
-  dex
-  dex
-  dex
-  dex
-  dex
-  sta 6,x
-  ldy #0
-look: lda TR_KINDS,y
-  beq cave
-  cmp GY+1
-  beq found
-  iny
-  bne look
-found: lda TR_LOOKS,y
-  bne have
-cave: lda GX+1         \ CAVE_LOOK of game-hero.fth
+CODE TR_CAVE \ A = how the empty cell GX, GX+1 looks: CAVE_LOOK of game-hero.fth
+  lda GX+1
   and #3
   asl a
   asl a
@@ -176,7 +166,20 @@ cave: lda GX+1         \ CAVE_LOOK of game-hero.fth
   ora GTMP
   tay
   lda L_CAVE,y
-have: sta 4,x
+  rts
+END-CODE
+CODE TR_CELL \ the cell GX, GX+1 becomes GY+1 and looks like A. X = data stack, stays. Z clear: done
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  sta 4,x
+  lda GY+1
+  sta 6,x
   lda GX
   sta 2,x
   lda GX+1
@@ -191,29 +194,23 @@ have: sta 4,x
   inx
   inx
   cmp #0
+  rts
+END-CODE
+CODE TR_FREE \ what stands in the cell GX, GX+1 becomes the last block, and the cell GY+1, that looks like A. X = data stack, stays. Carry set: done, Y = the block
+  ldy H_BLOCKCOUNT
+  cpy #32
+  bcs full
+  jsr TR_CELL
   bne room
 full: clc
   rts
 room: stx GTMP
   ldx H_BLOCKCOUNT
-  ldy GY
-  tya
-  sta BROW,x
   lda #1
   sta BSTAT,x
-  lda TR_DIR,y
-  asl a
-  lda #$20
-  rol a                \ 40, 41
-  sta BFALL,x
-  lda TR_DIR,y
-  and #3
-  sta BCOL,x
   lda #0
   sta BOLDX,x
   sta BUNDER,x
-  lda #$FF
-  sta TR_COL,y
   txa
   pha
   asl a
@@ -244,6 +241,82 @@ room: stx GTMP
   tay
   ldx GTMP
   sec
+  rts
+END-CODE
+CODE TR_LIFT \ Y = number of a trap that rests: it becomes a block, and its cell what was behind it. X = data stack, stays. Carry set: done, Y = its block
+  sty GY
+  lda TR_COL,y
+  sta GX
+  lda TR_ROW,y
+  sta GX+1
+  jsr TR_THING
+  bcs kind
+  lda #K_NOTHING
+kind: sta GY+1
+  ldy #0
+look: lda TR_KINDS,y
+  beq cave
+  cmp GY+1
+  beq found
+  iny
+  bne look
+found: lda TR_LOOKS,y
+  bne have
+cave: jsr TR_CAVE
+have: jsr TR_FREE
+  bcc full
+  stx GTMP
+  ldx GY
+  txa
+  sta BROW,y
+  lda TR_DIR,x
+  asl a
+  lda #$20
+  rol a                \ 40, 41
+  sta BFALL,y
+  lda TR_DIR,x
+  and #3
+  sta BCOL,y
+  lda #$FF
+  sta TR_COL,x
+  ldx GTMP
+  sec
+full: rts
+END-CODE
+CODE TR_REMOVE \ block Y goes, as BLOCK-OUT of game-block.fth
+  tya
+  asl a
+  asl a
+  tax
+l: iny
+  cpy H_BLOCKCOUNT
+  bcs last
+  lda BSTAT,y
+  sta BSTAT-1,y
+  lda BFALL,y
+  sta BFALL-1,y
+  lda BOLDX,y
+  sta BOLDX-1,y
+  lda BUNDER,y
+  sta BUNDER-1,y
+  lda BCOL,y
+  sta BCOL-1,y
+  lda BROW,y
+  sta BROW-1,y
+  .rep 4
+  lda H_BLOCKS+4+I,x
+  sta H_BLOCKS+I,x
+  .end
+  inx
+  inx
+  inx
+  inx
+  bne l
+last: dec H_BLOCKCOUNT
+  ldy H_BLOCKCOUNT
+  lda #0
+  sta BFALL,y
+  inc TMOVED
   rts
 END-CODE
 CODE TR_PLACE \ TN: is there such a trap? Carry set: its place TX, TY, block TE, state TS. One that rests must be nearer than 90 pixels, or have lava behind it
@@ -375,33 +448,7 @@ whole: rts
 even: asl a
   rts
 END-CODE
-CODE TR_WALL \ A = side as the ways, Y = 0: next to it, 1: a pixel further. Z clear: a wall or another block
-  sta TA
-  sty TW
-  asl a
-  ora TW
-  tay
-  lda TA
-  and #1
-  asl a
-  tax                  \ the axis that it moves on
-  lda edge,y
-  jsr TR_AT
-  sta TL,x
-  sta TR,x
-  sty TL+1,x
-  sty TR+1,x
-  txa
-  eor #2
-  tax
-  lda #2
-  jsr TR_AT
-  sta TL,x
-  sty TL+1,x
-  lda #28
-  jsr TR_AT
-  sta TR,x
-  sty TR+1,x
+CODE TR_HITS \ Z clear: a wall or another block than TE is in the pixels TL to TR, TT to TB
   lda TL
   ldy TL+1
   jsr PIXEL_CELL
@@ -431,53 +478,93 @@ cell: lda TA
   beq blocks
   inc TW
   bne row
-blocks: ldy H_BLOCKCOUNT
-b: dey
-  bmi none
-  cpy TE
-  beq b
-  sty TA
-  tya
+blocks: ldx #2         \ a block is in it if its corner is 0 to 15 + the length after the first pixel - 15; TL to TB are spent
+near: sec
+  lda TR,x
+  sbc TL,x
+  clc
+  adc #16
+  sta TR,x
+  sec
+  lda TL,x
+  sbc #15
+  sta TL,x
+  bcs n
+  dec TL+1,x
+n: dex
+  dex
+  bpl near
+  lda TE               \ -1: none of them
+  asl a
+  asl a
+  sta TW
+  lda H_BLOCKCOUNT
   asl a
   asl a
   tay
-  ldx #0
-  jsr meets
-  bcc n
-  iny
-  iny
-  ldx #2
-  jsr meets
-  bcs out1
-n: ldy TA
-  bpl b
+b: dey
+  bmi none
+  dey                  \ its row first: few share it
+  sec
+  lda H_BLOCKS,y
+  sbc TT
+  sta TA
+  lda H_BLOCKS+1,y
+  sbc TT+1
+  bne other
+  lda TA
+  cmp TB
+  bcs other
+  dey
+  dey
+  sec
+  lda H_BLOCKS,y
+  sbc TL
+  sta TA
+  lda H_BLOCKS+1,y
+  sbc TL+1
+  bne b
+  lda TA
+  cmp TR
+  bcs b
+  cpy TW
+  beq b
+  lda #1
+out: rts
+other: dey
+  dey
+  bpl b                \ 0: the first one is done
 none: lda #0
   rts
-out1: lda #1
-out: rts
-meets: sec             \ carry set: they share a column, or a row
-  lda TL,x
-  sbc H_BLOCKS,y
-  sta TW
-  lda TL+1,x
-  sbc H_BLOCKS+1,y
-  bmi before
-  bne no
-  lda TW
-  cmp #16
-  bcs no
-  sec
-  rts
-before: sec
-  lda TR,x
-  sbc H_BLOCKS,y
-  lda TR+1,x
-  sbc H_BLOCKS+1,y
-  bmi no
-  sec
-  rts
-no: clc
-  rts
+END-CODE
+CODE TR_WALL \ A = side as the ways, Y = 0: next to it, 1: a pixel further. Z clear: a wall or another block
+  sta TA
+  sty TW
+  asl a
+  ora TW
+  tay
+  lda TA
+  and #1
+  asl a
+  tax                  \ the axis that it moves on
+  lda edge,y
+  jsr TR_AT
+  sta TL,x
+  sta TR,x
+  sty TL+1,x
+  sty TR+1,x
+  txa
+  eor #2
+  tax
+  lda #2
+  jsr TR_AT
+  sta TL,x
+  sty TL+1,x
+  lda #28
+  jsr TR_AT
+  sta TR,x
+  sty TR+1,x
+  jmp TR_HITS
 edge: .byte 30 32 30 32 0 $FE 0 $FE
 END-CODE
 CODE TR_FAR \ X = 0 or 2: TDX or TDY = 2 * his place - the trap's. Carry set: less than 180 either way
@@ -1055,36 +1142,8 @@ t: jsr PIXEL_CELL
   lda TW
   and #15
   beq no
-gone: ldy TE           \ as BLOCK-OUT of game-block.fth
-l: iny
-  cpy H_BLOCKCOUNT
-  bcs last
-  lda BSTAT,y
-  sta BSTAT-1,y
-  lda BFALL,y
-  sta BFALL-1,y
-  lda BOLDX,y
-  sta BOLDX-1,y
-  lda BUNDER,y
-  sta BUNDER-1,y
-  lda BCOL,y
-  sta BCOL-1,y
-  lda BROW,y
-  sta BROW-1,y
-  .rep 4
-  lda H_BLOCKS+4+I,x
-  sta H_BLOCKS+I,x
-  .end
-  inx
-  inx
-  inx
-  inx
-  bne l
-last: dec H_BLOCKCOUNT
-  ldy H_BLOCKCOUNT
-  lda #0
-  sta BFALL,y
-  inc TMOVED
+gone: ldy TE
+  jmp TR_REMOVE
 no: rts
 END-CODE
 CODE TR_ACTIVE \ carry set: no more than 16 pixels left of or above the view, or behind it
@@ -1159,6 +1218,21 @@ CODE TR_ROLL \ A = n: 0 to n - 1, as GB_ROLL of game-beasts.fth
   lda $5206
   adc #0
   rts
+END-CODE
+CODE TR_HURT \ ten hearts
+  lda H_HP
+  sec
+  sbc #10
+  sta H_HP
+  lda H_HP+1
+  sbc #0
+  sta H_HP+1
+  bmi dies
+  ora H_HP
+  bne lives
+dies: lda #1
+  sta H_DEAD
+lives: rts
 END-CODE
 CODE TR_STRIKES \ touching is enough, resting or not; the lit ones do nothing. oPlayer1.gml 1920-1945
   lda #0
@@ -1273,19 +1347,8 @@ up: stx H_VY+1
   lda #0
   sta H_VX
   sta H_VY
-  lda H_HP
-  sec
-  sbc #10
-  sta H_HP
-  lda H_HP+1
-  sbc #0
-  sta H_HP+1
-  bmi dies
-  ora H_HP
-  bne lives
-dies: lda #1
-  sta H_DEAD
-lives: lda #$FF
+  jsr TR_HURT
+  lda #$FF
   sta HELD
   sta HELD+1
 done: rts
@@ -1334,6 +1397,562 @@ w: cpy #0
 out: clc
   rts
 END-CODE
+CODE TR_UNDER \ his head is under the ceiling: x - 2 to x + 2, y - 9 to y - 7. oPlayer1.gml 1941-1951
+  ldy LOOSE
+l: cpy H_BLOCKCOUNT
+  bcs none
+  lda BCOL,y
+  and #$20
+  beq next
+  tya
+  asl a
+  asl a
+  tax
+  clc
+  lda H_X
+  adc #2
+  sta TA
+  lda H_X+1
+  adc #0
+  sta TW
+  sec
+  lda TA
+  sbc H_BLOCKS,x
+  sta TA
+  lda TW
+  sbc H_BLOCKS+1,x
+  bne next
+  lda TA
+  cmp #20
+  bcs next
+  lda H_Y
+  sbc H_BLOCKS+2,x     \ carry clear: 1 more
+  sta TA
+  lda H_Y+1
+  sbc H_BLOCKS+3,x
+  bne next
+  lda TA               \ 6 to 23
+  sec
+  sbc #6
+  cmp #18
+  bcc TR_HURT
+next: iny
+  bne l
+none: rts
+END-CODE
+CODE TR_KIND \ carry set: the cell GX, GX+1 is of kind A
+  sta GY+1
+  lda GX
+  ldy GX+1
+  jsr CELL_PTR
+  bcc no
+  ldy #0
+  lda (PTR),y
+  cmp GY+1
+  beq yes
+  clc
+no: rts
+yes: sec
+  rts
+END-CODE
+CODE TR_DOORAT \ A = column: carry set if the door there is whole. GX, GX+1 = its upper cell
+  sta GX
+  lda TR_IDOLR
+  sec
+  sbc #2
+  sta GX+1
+  lda #K_STONEDOORLOW
+  jsr TR_KIND
+  dec GX+1
+  bcc no
+  lda #K_STONEDOOR
+  jmp TR_KIND
+no: rts
+END-CODE
+CODE TR_OPEN \ A = column of a door, X = data stack, stays: its two cells become wall, that looks as before, and two blocks
+  jsr TR_DOORAT
+  bcc no
+  inc GX+1
+  jsr half
+  bcc no
+  lda #$40
+  sta BCOL,y
+  dec GX+1
+  jsr half
+  bcc no
+  lda #$41
+  sta BCOL,y
+no: rts
+half: lda #K_BRICK
+  sta GY+1
+  lda GX
+  ldy GX+1
+  jsr CELL_PTR
+  jsr LOOK_PTR
+  ldy #0
+  lda (PTR),y
+  jsr TR_FREE
+  bcc h
+  lda #$45
+  sta BFALL,y
+  lda #1
+  sta BUNDER,y
+  lda #$FF
+  sta BROW,y
+h: rts
+END-CODE
+CODE TR_TAKEN \ he has taken the idol: if there is still something of the ceiling it comes down, and the doors nearest to 64 before him and 64 after him. X = data stack, stays
+  lda TR_IDOLC
+  bpl room
+none: rts              \ then the blocks under the idol fall, AFALLS of area-cells.fth
+shake: cmp SHAKE_COUNT
+  bcc none
+  sta SHAKE_COUNT
+  rts
+room:
+  lda #0
+  sta TN
+  sta TK
+cell: clc
+  lda TR_IDOLC
+  adc TN
+  sec
+  sbc #3
+  sta GX
+  lda TR_IDOLR
+  sec
+  sbc #6
+  sta GX+1
+  lda #K_CEILING
+  jsr TR_KIND
+  bcc next
+  lda #K_NOTHING
+  sta GY+1
+  jsr TR_CAVE
+  jsr TR_FREE
+  bcc next
+  lda #$20
+  sta BCOL,y
+  lda #$42
+  sta BFALL,y
+  lda #3
+  sta BUNDER,y
+  lda #$FF
+  sta BROW,y
+  inc TK
+next: inc TN
+  lda TN
+  cmp #6
+  bcc cell
+  lda TK
+  beq none
+  lda #0
+  sta AIDOL
+  lda #3
+  sta TR_DOWN
+  lda #20
+  jsr shake
+  lda TR_IDOLC   \ which doors? He - 16 * column + 71: 0 or more the right one, less than 128 the left one
+  sta $5205
+  lda #16
+  sta $5206
+  sec
+  lda H_X
+  sbc $5205
+  sta TA
+  lda H_X+1
+  sbc $5206
+  sta TW
+  clc
+  lda TA
+  adc #71
+  sta TA
+  lda TW
+  adc #0
+  sta TW
+  bmi left
+  bne right
+  lda TA
+  bmi right
+  jsr left
+right: clc             \ if the nearer one is broken both are the other
+  lda TR_IDOLC
+  adc #3
+  jsr TR_DOORAT
+  bcs opens
+left: sec
+  lda TR_IDOLC
+  sbc #4
+  jsr TR_DOORAT
+  bcs opens
+  clc
+  lda TR_IDOLC
+  adc #3
+  sta GX
+opens: lda GX
+  jmp TR_OPEN
+END-CODE
+CODE TR_LANDS \ block TE lies on the grid, on something: a cell again, of kind GY+1, that looks like A. Carry clear: it is not on the grid, and stays as it is
+  sta TA
+  lda TE
+  asl a
+  asl a
+  tay
+  lda H_BLOCKS+2,y
+  and #15
+  bne no
+  tya
+  pha
+  lda H_BLOCKS,y
+  pha
+  lda H_BLOCKS+1,y
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta GX
+  pla
+  tay
+  lda H_BLOCKS+2,y
+  pha
+  lda H_BLOCKS+3,y
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta GX+1
+  tay
+  lda GX
+  jsr SOLID_AT
+  bne no
+  ldx TSTACK
+  lda TA
+  jsr TR_CELL
+  beq no
+  ldy TE
+  jsr TR_REMOVE
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE TR_BELOW \ A = how far below its top, Y = first column, X = last one, of block TE: Z clear if something is there
+  sta TW
+  sty TA
+  stx TK
+  lda TE
+  asl a
+  asl a
+  tay
+  clc
+  lda H_BLOCKS,y
+  adc TA
+  sta TL
+  lda H_BLOCKS+1,y
+  adc #0
+  sta TL+1
+  clc
+  lda H_BLOCKS,y
+  adc TK
+  sta TR
+  lda H_BLOCKS+1,y
+  adc #0
+  sta TR+1
+  clc
+  lda H_BLOCKS+2,y
+  adc TW
+  sta TT
+  sta TB
+  lda H_BLOCKS+3,y
+  adc #0
+  sta TT+1
+  sta TB+1
+  jmp TR_HITS
+END-CODE
+CODE TR_SINK \ block Y a pixel down
+  tya
+  asl a
+  asl a
+  tax
+  inc H_BLOCKS+2,x
+  bne h
+  inc H_BLOCKS+3,x
+h: inc TMOVED
+  rts
+END-CODE
+CODE TR_ROOF \ TE is a piece of the ceiling: a pixel in four steps, until a pixel is left; the last one too, as it is a cell then
+  ldy TE
+  lda BUNDER,y
+  beq go
+  sec
+  sbc #1
+  sta BUNDER,y
+  rts
+go: lda #3
+  sta BUNDER,y
+  jsr TR_SINK
+  ldy #8
+  ldx #8
+  lda #17
+  jsr TR_BELOW
+  beq on
+  ldy TE
+  lda #$A0
+  sta BCOL,y
+  lda TE
+  asl a
+  asl a
+  tay
+  lda H_BLOCKS+2,y
+  and #15
+  cmp #15
+  bne on
+  ldy TE
+  jsr TR_SINK
+  lda #K_CEILING
+  sta GY+1
+  lda #L_CEILING
+  jsr TR_LANDS
+  bcs on
+  lda TE               \ something has filled the cell: back
+  asl a
+  asl a
+  tay
+  sec
+  lda H_BLOCKS+2,y
+  sbc #1
+  sta H_BLOCKS+2,y
+  lda H_BLOCKS+3,y
+  sbc #0
+  sta H_BLOCKS+3,y
+on: rts
+END-CODE
+CODE TR_HEAD \ his head is just under door TE, whose columns he is in: he is pushed down, or, carry set, stops it
+  lda TE
+  asl a
+  asl a
+  tay
+  clc                  \ his left end < its right one, his right end > its left one
+  lda H_BLOCKS,y
+  adc #16
+  sta TL
+  lda H_BLOCKS+1,y
+  adc #0
+  sta TL+1
+  sec
+  lda H_X
+  sbc H_HALF
+  sta TT
+  lda H_X+1
+  sbc #0
+  sta TT+1
+  cmp TL+1
+  bcc in
+  bne no
+  lda TT
+  cmp TL
+  bcs no
+in: clc
+  lda H_X
+  adc H_HALF
+  sta TR
+  lda H_X+1
+  adc #0
+  sta TR+1
+  lda H_BLOCKS,y
+  cmp TR
+  lda H_BLOCKS+1,y
+  sbc TR+1
+  bcs no
+  sec                  \ the row above his head less its top: 0 to 15, or 31 with the upper half
+  lda H_Y
+  sbc H_TOP
+  sta TA
+  lda H_Y+1
+  sbc #0
+  sta TW
+  clc                  \ and 1 less
+  lda TA
+  sbc H_BLOCKS+2,y
+  sta TA
+  lda TW
+  sbc H_BLOCKS+3,y
+  beq row
+  cmp #$FF
+  bne no
+  lda TN               \ the upper half is there
+  beq no
+  lda TA
+  cmp #$F0
+  bcs his
+  bcc no
+row: lda TA
+  cmp #16
+  bcs no
+his: lda TT
+  sta TL
+  lda TT+1
+  sta TL+1
+  sec
+  lda TR
+  sbc #1
+  sta TR
+  bcs t
+  dec TR+1
+t: clc
+  lda H_Y
+  adc #8
+  sta TT
+  sta TB
+  lda H_Y+1
+  adc #0
+  sta TT+1
+  sta TB+1
+  jsr TR_HITS
+  bne stops
+  inc H_Y
+  bne no
+  inc H_Y+1
+no: clc
+  rts
+stops: sec
+  rts
+END-CODE
+CODE TR_GATE \ TE is a door, TN = 1: with its upper half, the block after it. A pixel faster in each step, up to 6; through walls, until it stands on something
+  ldy TE
+  lda BUNDER,y
+  cmp #6
+  bcs fast
+  adc #1
+  sta BUNDER,y
+fast: sta TV
+more: lda #16
+  ldy #0
+  ldx #15
+  jsr TR_BELOW
+  bne lands
+  lda TV
+  beq shows
+  jsr TR_HEAD
+  bcs shows
+  dec TV
+  ldy TE
+  jsr TR_SINK
+  lda TN
+  beq more
+  ldy TE
+  iny
+  jsr TR_SINK
+  jmp more
+lands: ldy TE
+  lda BCOL,y
+  ora #$80
+  sta BCOL,y
+  and #1
+  bne lone
+  lda TN
+  beq lower
+  lda #$C1
+  sta BCOL+1,y
+  inc TE
+  jsr upper
+  dec TE
+lower: lda #K_STONEDOORLOW
+  sta GY+1
+  lda #L_DOORLOW
+  jsr TR_LANDS
+  bcc shows
+  rts
+lone: jsr upper
+  bcc shows
+  rts
+upper: lda #K_STONEDOOR
+  sta GY+1
+  lda #L_DOOR
+  jmp TR_LANDS
+shows: jsr middle      \ neither half shows while its middle is in a wall
+  lda TN
+  beq end
+  inc TE
+  jsr middle
+  dec TE
+end: rts
+middle: lda TE
+  asl a
+  asl a
+  tay
+  clc
+  lda H_BLOCKS+2,y
+  adc #8
+  pha
+  lda H_BLOCKS+3,y
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta TO+1
+  lda TE
+  asl a
+  asl a
+  tay
+  lda H_BLOCKS,y
+  pha
+  lda H_BLOCKS+1,y
+  tay
+  pla
+  jsr PIXEL_CELL
+  ldy TO+1
+  jsr SOLID_AT
+  tax
+  ldy TE
+  lda BCOL,y
+  and #1
+  clc
+  adc #$43
+  cpx #0
+  beq seen
+  lda #$45
+seen: sta BFALL,y
+  rts
+END-CODE
+CODE TR_ROOM \ ceiling and doors
+  lda LOOSE
+  sta TE
+one: ldy TE
+  cpy H_BLOCKCOUNT
+  bcs done
+  lda H_BLOCKCOUNT
+  sta TROOM
+  lda BCOL,y
+  bmi next
+  cmp #$20
+  bcc next
+  bne door
+  jsr TR_ROOF
+  jmp next
+door: ldx #0           \ is the block after it its upper half?
+  lsr a
+  bcs lone
+  lda BCOL+1,y
+  cmp #$41
+  bne lone
+  iny
+  cpy H_BLOCKCOUNT
+  bcs lone
+  inx
+lone: stx TN
+  jsr TR_GATE
+  lda TN
+  beq next
+  inc TE
+next: inc TE
+  lda H_BLOCKCOUNT     \ those that are cells again have left their places
+  sec
+  sbc TROOM
+  clc
+  adc TE
+  sta TE
+  bne one
+done: rts
+END-CODE
 CODE TR_STEP \ X = data stack, stays: what they do to him, the lava that spurts (bank 52), spears (bank 45), then the traps before all other things
   txa
   pha
@@ -1377,23 +1996,34 @@ coords: lda H_X,x
   dex
   beq coords
   jsr TR_STRIKES
-spurts: pla
+spurts: lda TR_DOWN
+  beq none
+  jsr TR_UNDER
+none: pla
   tax
   lda #$B4
   ldy #$F3
   jsr IG_FAR
-  lda #$AD             \ AREA_BEFORE of area-cells.fth: spears, and what falls under the idol
+  lda AIDOL
+  beq spears
+  jsr TR_TAKEN
+spears: lda #$AD       \ AREA_BEFORE of area-cells.fth: spears, and what falls under the idol
   ldy #$F3
   jsr IG_FAR
   lda TR_COUNT
+  ora TR_DOWN
   bne some
   rts
 some: stx TSTACK
   lda #$FF
   sta TR_NLORD
-  lda #0
+  lda TR_DOWN
+  and #2
   sta TMOVED
+  lda #0
   sta TN
+  lda TR_COUNT
+  beq room
 trap: ldy TN
   lda TR_COL,y
   bmi place
@@ -1444,7 +2074,12 @@ next: inc TN
   lda TN
   cmp TR_COUNT
   bcc trap
-  lda TMOVED
+room: lda TR_DOWN
+  beq moved
+  lda #1
+  sta TR_DOWN
+  jsr TR_ROOM
+moved: lda TMOVED
   beq done
   jsr BLOCKS_REBUILD
   ldx #31              \ as UNREST of game-hero.fth: push blocks look again whether they lie on something

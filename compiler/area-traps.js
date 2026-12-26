@@ -13,7 +13,8 @@ function words(game, out) {
   const own = new Set([...bare.matchAll(/^(?:CODE (\S+)|\S+ CONSTANT (\S+))/gm)].map(m => m[1] ?? m[2]));
   // what a level may have behind a trap, and how that looks: roomGen of the temple, reference/gen.js. All else shows the cave
   const behind = { lavaTop: 'sLavaTop', lavaSpurt: 'sLavaTop', lava: 'sLava', ladder: 'sLadderOrange', ladderTop: 'sLadderTop', exit: 'sExit', goldDoor: 'sGoldDoor', spikes: 'sSpikes' };
-  const made = { TR_SMASH: THING.smashTrap, TR_SMASHLIT: THING.smashTrapLit, TR_HIDDEN: THING.hiddenCell, TR_TOMBLORD: THING.tombLord, K_NOTHING: KIND.empty, CHANGE_CELL: fixed.get('CHANGE-CELL') };
+  const made = { TR_SMASH: THING.smashTrap, TR_SMASHLIT: THING.smashTrapLit, TR_HIDDEN: THING.hiddenCell, TR_TOMBLORD: THING.tombLord, K_NOTHING: KIND.empty, CHANGE_CELL: fixed.get('CHANGE-CELL'), TR_IDOL: THING.goldIdol,
+    K_BRICK: KIND.brick, K_CEILING: KIND.ceilingTrap, K_STONEDOOR: KIND.stoneDoor, K_STONEDOORLOW: KIND.stoneDoorLow, L_CEILING: looks.sCeilingTrap, L_DOOR: looks.sDoor_0_0, L_DOORLOW: looks.sDoor_0_1, AIDOL: 0x67AE };
   const tables = { TR_KINDS: [...Object.keys(behind).map(k => KIND[k]), 0], TR_LOOKS: Object.values(behind).map(n => looks[n]), TR_LIQUID: kinds.map((k, i) => kindLiquid[i] !== 2 ? 0 : k.name === 'lava' ? 128 : 1) };
   for (const n of new Set(bare.match(/[A-Za-z_]\w*(?:-[A-Za-z]\w*)*/g))) if ((n.length > 2 || /^G[XY]$/.test(n)) && !own.has(n) && !(n in made) && !(n in tables) && sym.has(n)) { if (fixed.get(n) === null) fail(n + ' is not on the fixed side'); made[n] = sym.get(n); }
   for (const [n, v] of [...Object.entries(made), ...Object.entries(tables).flatMap(([n, t]) => t.map(v => [n, v]))]) if (!Number.isInteger(v) || (n in tables && v > 255)) fail('no number for ' + n);

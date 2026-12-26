@@ -783,8 +783,8 @@ head: lda HEADS_F,x
 h: dex
   bpl head
   lda AREA_NUMBER      \ spears, see PUT_SPEARS of game-draw.fth: bit 6 = in the dark
-  cmp #1
-  bne away
+  lsr a                \ jungle and temple
+  bcc away
   ldx $67A8
   beq away
 spear: stx GN

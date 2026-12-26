@@ -26,10 +26,10 @@ const specs={
     magmaMan:[200,2,0,12,16,154,[MAN,MAN,MAN]],                                         // standing, walking, dying
     psychicWaveP:[1,-8,-8,16,16,0,[[-1,-1,2,2]]],
     smashTrap:[1,0,0,16,16,0,[FULL]],smashTrapLit:[1,0,0,16,16,0,[FULL]],
-    ceilingTrap:[1,0,0,16,16,0,[FULL]],stoneDoor:[1,1,0,14,32,0,[[1,0,14,32]]]
+    ceilingTrap:[1,0,0,16,16,0,[FULL]],stoneDoor:[1,1,0,14,32,0,[[1,0,14,32]]],stoneDoorLow:[1,0,0,16,16,0,[FULL]]
 };
 const LENGTH={hawkman:[1,4,7,5,1,1,1,1,1,5,1],tombLord:[4,6,7,14,4,6,7,14],magma:[4,7],magmaMan:[4,6,13]};   // pictures of each loop
-const EFFECT=new Set(['fly','magma','psychicWaveP']),BLOCK=new Set(['smashTrap','smashTrapLit','ceilingTrap','stoneDoor']);
+const EFFECT=new Set(['fly','magma','psychicWaveP']),BLOCK=new Set(['smashTrap','smashTrapLit','ceilingTrap','stoneDoor','stoneDoorLow']);
 const has=type=>Object.hasOwn(specs,type);
 const picture=o=>{const [x,y,w,h]=specs[o.type][6][o.pic];return {x:o.x+x,y:o.y+y,w,h};};
 const bodyOf=p=>has(p.type)?picture(p):Z.parts.bodyOf(p);
@@ -50,7 +50,7 @@ function init(type,roll,props={}){
     case 'psychicWaveP':o.fx=o.fy=o.grown=0;o.counter=5;break;
     case 'smashTrap':case 'smashTrapLit':o.dir=props.extra??0;o.fx=o.sunk=o.fy=0;o.struck=false;break;     // extra: the way it went last, 0 to 3; only its blow upward or downward asks
     case 'ceilingTrap':o.status=DROP;o.counter=3;break;
-    case 'stoneDoor':o.status=DROP;o.vy=256;break;
+    case 'stoneDoor':case 'stoneDoorLow':o.status=DROP;o.vy=256;break;
     }
     return o;
 }
@@ -409,24 +409,48 @@ function idol(w){
     const cols=w.cols,h=w.hero,cells=k=>{const l=[];for(let i=0;i<w.kind.length;i++)if(w.kind[i]===k)l.push(i);return l;},X=i=>(i%cols)*16,Yi=i=>((i/cols)|0)*16;
     const roof=cells(K.ceilingTrap);
     if(!roof.length){                               // no ceiling: the blocks near him go at once
+        if(cells(K.trapBlock).length)w.shake=Math.max(w.shake||0,10);
+        if(w.nes){w.falling=cells(K.trapBlock).filter(i=>within(...apart({x:X(i),y:Yi(i),w:16,h:16},A.heroBox(h)),90)).map(i=>({i,left:0}));return;}
         for(const i of cells(K.trapBlock))if(within(...apart({x:X(i),y:Yi(i),w:16,h:16},A.heroBox(h)),90))clear(i,w);
         return;
     }
+    w.shake=Math.max(w.shake||0,20);
     for(const i of roof){clear(i,w);addBlock(w,'ceilingTrap',X(i),Yi(i));}
-    const doors=cells(K.stoneDoor),near=dx=>{let best=-1,least=Infinity;for(const i of doors){const d=(X(i)-h.x-dx)**2+(Yi(i)-h.y+64)**2;if(d<least){least=d;best=i;}}return best;};
+    const doors=cells(K.stoneDoor).filter(i=>w.kind[i+cols]===K.stoneDoorLow),near=dx=>{let best=-1,least=Infinity;for(const i of doors){const d=(X(i)-h.x-dx)**2+(Yi(i)-h.y+64)**2;if(d<least){least=d;best=i;}}return best;};
     for(const i of new Set([near(-64),near(64)]))if(i>=0){
         w.setKind(i%cols,(i/cols)|0,K.brick);w.setKind(i%cols,((i/cols)|0)+1,K.brick);      // the wall behind it
+        if(w.nes){const low=addBlock(w,'stoneDoorLow',X(i),Yi(i)+16);const up=low.upper=addBlock(w,'stoneDoor',X(i),Yi(i));up.low=low;up.w=16;up.h=16;continue;}
         const o=w.spawn('stoneDoor',X(i),Yi(i));o.solidRect={x:o.x+1,y:o.y,w:14,h:32,movable:false,ownerId:o.id};w.map.blocks.push(o.solidRect);
     }
 }
 const clear=(i,w)=>w.setKind(i%w.cols,(i/w.cols)|0,KIND.empty);
 function ceiling(o,w){                              // a pixel in four steps, until one pixel is left
     if(o.status===DROP){
-        if(o.counter>0)o.counter--;else{o.counter=3;o.y++;}
-        if(w.map.point(o.x+8,o.y+17))o.status=WAIT;
-    }else if(w.map.hit(o.x,o.y+16,16,1,SOLID,o))o.y--;
+        if(o.counter>0){o.counter--;if(w.nes)return;}else{o.counter=3;o.y++;}     // there it looks only when it has moved
+        if(w.map.point(o.x+8,o.y+17)){o.status=WAIT;if(w.nes)lands(o,o.y+1,K.ceilingTrap,w);}
+    }else if(!w.nes&&w.map.hit(o.x,o.y+16,16,1,SOLID,o))o.y--;
+}
+// On the console what has come down on the grid is a cell again, a pixel lower than the original keeps it. Off the grid it stays as it is.
+function lands(o,y,k,w){
+    const c=o.x>>4,r=y>>4;if(y&15||w.map.flags(c,r)&SOLID)return;
+    w.map.blocks.splice(w.map.blocks.indexOf(o),1);o.dead=true;o.landed=true;w.setKind(c,r,k);
+}
+// There a door is two blocks, 16 wide, the lower one first; if a blast takes one the other goes on. It has its own step after his and stops on the floor.
+function halves(o,w){
+    if(o.status===WAIT||o.low&&!o.low.dead)return;
+    const h=w.hero,m=w.map,up=o.upper&&!o.upper.dead?o.upper:null,l=h.x-h.half,over=()=>l<o.x+16&&l+2*h.half>o.x,row=y=>y>=(up??o).y&&y<o.y+16;
+    o.vy=Math.min(1536,o.vy+256);
+    for(let n=o.vy>>8;n>=0;n--){
+        if(m.hit(o.x,o.y+16,16,1,SOLID,o)){
+            o.status=WAIT;o.vy=0;if(up){up.status=WAIT;lands(up,up.y,K.stoneDoor,w);}
+            lands(o,o.y,o.type==='stoneDoor'?K.stoneDoor:K.stoneDoorLow,w);return;
+        }
+        if(!n||over()&&row(h.y-h.top-1)&&(m.hit(l,h.y+8,2*h.half,1)||(h.y++,false)))return;
+        o.y++;if(up){up.y++;up.vy=o.vy;}
+    }
 }
 function door(o,w){                                 // its own step; it moves in solids()
+    if(w.nes)return halves(o,w);
     const floor=!!w.map.hit(o.x+1,o.y+32,14,1,SOLID,o.solidRect);
     if(o.status===DROP){o.vy=Math.min(1536,o.vy+256);if(floor){o.status=WAIT;o.vy=0;}}
     else if(floor){o.y--;o.solidRect.y--;}
@@ -556,7 +580,7 @@ function after(w){
 }
 
 // ---- the interface
-const steps={hawkman,tombLord,fly,magma,magmaMan,psychicWaveP:waveP,smashTrap:smash,smashTrapLit:smash,ceilingTrap:ceiling,stoneDoor:door};
+const steps={hawkman,tombLord,fly,magma,magmaMan,psychicWaveP:waveP,smashTrap:smash,smashTrapLit:smash,ceilingTrap:ceiling,stoneDoor:door,stoneDoorLow:door};
 const touches={hawkman:hawkTouch,tombLord:lordTouch};
 function touch(o,w){if(!o.dead)touches[o.type]?.(o,w);}
 function step(o,w){

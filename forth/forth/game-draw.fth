@@ -1479,9 +1479,13 @@ seen: lda AREA_NUMBER  \ in a man trap?
   bne blocks
 whole: jsr DRAW_HERO
   bcs full
-blocks: lda #0
-  sta FACING
-  sta GI
+blocks: ldx #0
+  stx FACING
+  jsr odd              \ the ceiling is 12 sprites wide: turn about, so that no part of it is never seen
+  bcc first
+  ldx H_BLOCKCOUNT
+  dex
+first: stx GI
 loop: ldy GI
   cpy LOOSE
   bcc block
@@ -1525,21 +1529,36 @@ block:
   bcs full
   bcc next
 plate: jsr SECOND_FRAMES \ of the ice caves and the temple: the giant tiki head is sDarkFall or sSmashTrap there, the hole sSmashTrapLit, compiler/art-area.js
-  lda BFALL,y
-  lsr a
-  lda #F_TIKI
-  bcc unlit
+  lda BFALL,y          \ in the temple: smash trap, lit, ceiling, lower and upper half of a door, that half in the wall
+  and #7
+  tay
   lda AREA_NUMBER
   lsr a
-  lda #F_TIKI
-  bcc unlit
-  lda #F_HOLE
-unlit:
+  bcs stone
+  ldy #0
+stone: lda stones,y
+  clc
+  beq hidden
   jsr DRAW_FRAME
+hidden:
   jsr FIRST_FRAMES     \ keeps carry
   bcs full
-next: inc GI
+next: jsr odd
+  bcc on
+  dec GI
+  bpl loop
+  bmi creatures
+on: inc GI
   bne loop
+odd: lda AREA_NUMBER   \ carry set: from the last to the first
+  cmp #3
+  bne even
+  lda H_TIME
+  lsr a
+  rts
+even: clc
+  rts
+stones: .byte F_TIKI F_HOLE F_BOULDER F_BOULDER+1 F_BOULDER+2 0
 creatures: jsr PUT_EFFECTS
   bcs far
   jsr FIRST_FRAMES
@@ -1649,7 +1668,11 @@ thing: jsr PUT_ITEM
   bcs full
 drawn: inc GI
   bne mob
-end: jsr PUT_SPEARS
+end: lda #$FB
+  sta $5115
+  jsr $AFEB            \ PUT_SPEARS
+  lda #$81
+  sta $5115
   bcs full
   jsr PUT_LAST
   bcs full
