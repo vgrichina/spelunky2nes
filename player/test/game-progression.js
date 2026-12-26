@@ -35,7 +35,7 @@ const roomStep = room['L-STEP'] ?? 0;
 const route = process.env.ROUTE === '1' ?
   (room.L_RISER ? require('./olmec-worship-route') : require('./olmec-route')) : null;
 const fullCredits = !route || process.env.FULL_CREDITS === '1';
-const roomPictures = new Map([[150, 'room-start'], [route && room.L_RISER ? 1935 : 2180, 'pit']]);
+const roomPictures = new Map([[150, 'room-start'], [route?.pitStep ?? 2180, 'pit']]);
 if (route) roomPictures.set(route.pads.length - 12, 'door');
 const BANK = { notice: 0x9b, title: 0xd7, scores: 0xd5, ending: 0xd6, credits: 0xbe };
 const PAD = { right: 1, left: 2, up: 8, start: 16, b: 64 };
