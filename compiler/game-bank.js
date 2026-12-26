@@ -57,7 +57,7 @@ const GUESTS2 = ['sCrate', 'sChest', 'sChestOpen', 'sLockedChest', 'sLockedChest
   'sDamselLeft', 'sDamselHoldL', 'sDamselDieLL', 'sDamselDieLR', 'sDamselBounceL', 'sDamselFallL', 'sDamselDieL', 'sDamselYellL', 'sDamselYellR', 'sDamselRunL', 'sDamselKissL', 'sDamselKissR', 'sDamselStunL', 'sDamselExit2',
   'sBullet', 'sWebBall', 'sWebCreate', 'sMattockHead', 'sYellHelp', 'sSmoochHeart', 'sPoof',
   'sGiantSpiderHang', 'sGiantSpiderFlip', 'sGiantSpider', 'sGiantSpiderJump', 'sGiantSpiderCrawl', 'sGiantSpiderSquirt', 'sGhostLeft', 'sGhostRight', 'sGhostTurnLeft', 'sGhostTurnRight', 'sGhostDisappear',
-  'sBoulderRotateR', 'sGiantTikiHead', 'sKaliHead1', 'sKaliHead2', 'sKaliHead3', 'sGTHHole', 'sSmallCollect', 'sGoldIdol', 'sKapala'];
+  'sBoulderRotateR', 'sGiantTikiHead', 'sKaliHead1', 'sKaliHead2', 'sKaliHead3', 'sGTHHole', 'sSmallCollect', 'sGoldIdol', 'sKapala', 'sLampItem', 'sLampRedItem'];
 const DOUBLE_ROPE = { bytes: [1, 0xFC, 0x13, 0, 0xFC], banks: 255, slots: 255, masks: 0x10 };        // two pieces of a rope in one sprite, build/art/mines/window/rope-double.json
 const windowTables = (file, p) => ({ banks: file(`frame-banks${p}.bin`), slots: file(`frame-slots${p}.bin`), masks: file(`frame-masks${p}.bin`) });
 const BIG = { l: 33, r: 25, u: 0, d: 31 };     // how far the biggest creatures of levels 5-15 reach, the yeti king: compiler/game-areas.js checks it
@@ -93,7 +93,7 @@ function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE) {
 
 // Things that the items' code moves: their first picture.
 const { bones, lamp, lampRed, ...ITEMS } = { ...REST, skull: 'sSkull', goldIdol: 'sGoldIdol' };
-const FLYING = { 0xE7: 'sGoldChunk', 0xE8: 'sBomb', 0xEA: 'sRopeEnd', 0xEE: 'sArrowLeft', 0xEF: 'sEmerald', 0xF0: 'sSapphire', 0xF1: 'sRuby', 0xF2: 'sDiamond', 0xF3: 'sMattockHead', 0xF4: 'sKapala', 0xF5: 'sFlare', 0xF6: 'sUdjatEye', 0xF7: 'sBall' };        // types made in play
+const FLYING = { 0xE7: 'sGoldChunk', 0xE8: 'sBomb', 0xEA: 'sRopeEnd', 0xEE: 'sArrowLeft', 0xEF: 'sEmerald', 0xF0: 'sSapphire', 0xF1: 'sRuby', 0xF2: 'sDiamond', 0xF3: 'sMattockHead', 0xF4: 'sKapala', 0xF5: 'sFlare', 0xF6: 'sUdjatEye', 0xF7: 'sBall', 0xFA: 'sLampItem', 0xFB: 'sLampRedItem' };        // types made in play
 const CREATURES = ['snake', 'bat', 'spiderHang', 'caveman', 'fakeBones', 'shopkeeper', 'damsel', 'giantSpiderHang'];
 // What ITEM_LOOKS of game-draw.fth says of a type: 128 its pictures are in the second page, 64 one for each side, 16 or 32 the width in which a
 // creature is turned round, 0: about its place; the low bits: 1 dice, 2 flare crate, 3 teleporter, 4 chest, 5 bow, 6 arrow, 7 flare

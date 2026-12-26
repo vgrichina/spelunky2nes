@@ -225,12 +225,17 @@ END-CODE
 CODE TALK_SAID \ what the items' code has noted in IG_SAY
   lda IG_SAY
   beq out
-  pha
   ldy #0
-  sty GX
   sty GY
   sty GX+1
   sty IG_SAY
+  asl a                \ bit 7: his own sacrifice, the damsel
+  bcc theirs
+  iny
+theirs: sty GX
+  lsr a
+  pha
+  ldy #0
   cmp #2
   beq bet
   cmp #4
@@ -469,15 +474,21 @@ in: bit GTMP
   bcs put
   cmp #2
   beq number
+  sta N0
   tya
   pha
   lda PTR
   pha
   lda PTR+1
   pha
+  lda TALKN            \ 4: THE or YOUR, behind the names
+  ora #32
+  ldy N0
+  cpy #4
+  beq word
   lda HEAD             \ the seed says who it is
   and #31
-  clc
+word: clc
   adc #SAY_NAMES
   tay
   jsr TALK_POINT

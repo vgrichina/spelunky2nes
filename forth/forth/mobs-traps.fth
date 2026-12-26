@@ -257,6 +257,27 @@ next: inc TI
 out: ldx TSLOT
   rts
 END-CODE
+CODE TSPAN \ A, Y = y of its upper end, TK = its height - 1: TR0, TR1. X stays
+  sta TU
+  sty TU+1
+  jsr row
+  sta TR0
+  lda TU
+  clc
+  adc TK
+  ldy TU+1
+  bcc low
+  iny
+low: jsr row
+  sta TR1
+  rts
+row: lsr a
+  .rep 3
+  lsr a
+  .end
+  ora MSIXTEEN,y
+  rts
+END-CODE
 CODE TBOX \ slot X, Y = kind of box: TB .. TR1
   lda OXL,x
   clc
@@ -280,32 +301,11 @@ CODE TBOX \ slot X, Y = kind of box: TB .. TR1
   sta TU
   bcc t
   inc TU+1
-t:
+t: lda MBH,y
+  sta TK
   lda TU
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  sty TK
   ldy TU+1
-  ora MSIXTEEN,y
-  sta TR0
-  ldy TK
-  lda TU
-  clc
-  adc MBH,y
-  sta TU
-  lda TU+1
-  adc #0
-  tay
-  lda TU
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MSIXTEEN,y
-  sta TR1
-  rts
+  jmp TSPAN
 END-CODE
 CODE TITEM \ slot X, a thing of the items' code: OWIDTH x OHEIGHT, most of them around their middle
   lda OWIDTH,x
@@ -344,29 +344,12 @@ up: sta TU
   lda OYH,x
   sbc #0
   tay
-  lda TU
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MSIXTEEN,y
-  sta TR0
-  lda TU
-  clc
-  adc OHEIGHT,x
-  bcc c
-  iny
-c: sec
+  lda OHEIGHT,x
+  sec
   sbc #1
-  bcs b
-  dey
-b: lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MSIXTEEN,y
-  sta TR1
-  rts
+  sta TK
+  lda TU
+  jmp TSPAN
 low: .byte $0C $1D $0B $37 $20 $1F $0D \ chest, dice, crate, flare crate: 0; bomb bag, bomb box, locked chest: 2
 END-CODE
 CODE TTHING \ slot X: does it set off a trap? X stays
@@ -640,29 +623,41 @@ n1: dec TB
   lda H_Y+1
   sbc #0
   tay
-  lda TU
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MSIXTEEN,y
-  sta TR0
-  lda H_Y
+  lda H_TOP
   clc
   adc #7
-  sta TU
-  lda H_Y+1
-  adc #0
-  tay
+  sta TK
   lda TU
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MSIXTEEN,y
-  sta TR1
+  jsr TSPAN
   jsr TTEST
-slots: lda $7FFF         \ the boulder too, if it moves: objects/oArrowTrapTest.gml, collision with oBoulder. Its place and speed: BL_STATE of item-altar.fth
+slots: ldx $7FDC        \ LOOSE
+block: dex             \ push blocks that fall, collision with oMoveableSolid. $7D30: BFALL, how long it has been falling
+  bmi rock
+  lda $7D30,x
+  beq block
+  txa
+  pha
+  asl a
+  asl a
+  tax
+  lda H_BLOCKS,x
+  clc
+  adc #15
+  sta TB
+  lda H_BLOCKS+1,x
+  adc #0
+  sta TB+1
+  lda #15
+  sta TBW
+  sta TK
+  lda H_BLOCKS+2,x
+  ldy H_BLOCKS+3,x
+  jsr TSPAN
+  jsr TTEST
+  pla
+  tax
+  bpl block
+rock: lda $7FFF         \ the boulder too, if it moves: objects/oArrowTrapTest.gml, collision with oBoulder. Its place and speed: BL_STATE of item-altar.fth
   beq rest
   lda $7FF8
   ora $7FF9
@@ -685,25 +680,10 @@ slots: lda $7FFF         \ the boulder too, if it moves: objects/oArrowTrapTest.
   lda $7FF7
   sbc #0
   tay
+  lda #31
+  sta TK
   lda TU
-  .rep 4
-  lsr a
-  .end
-  ora MSIXTEEN,y
-  sta TR0
-  lda $7FF6
-  clc
-  adc #15
-  sta TU
-  lda $7FF7
-  adc #0
-  tay
-  lda TU
-  .rep 4
-  lsr a
-  .end
-  ora MSIXTEEN,y
-  sta TR1
+  jsr TSPAN
   jsr TTEST
 rest: ldx #63
 two: lda OFL,x

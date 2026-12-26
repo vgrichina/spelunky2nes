@@ -412,7 +412,7 @@ DECIMAL
     IG_J C@ >R
     KALI_FAVOR @ -16 > IF KA-WORTH KALI_FAVOR +! THEN
     KA-Y 8 - IG_Y !
-    KA-SAYS IG_SAY C! KA-AWAY
+    KA-SAYS OVER OTYPE + C@ IT_DAMSEL = 128 AND OR IG_SAY C! KA-AWAY   \ 128: YOUR sacrifice, oDamsel.gml 375
     R> IG_J C!
   REPEAT DROP KA-LEFT ;
 : KA-SPIDERS \ oKaliHead.gml 2_0

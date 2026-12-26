@@ -1,9 +1,9 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 // What the game says: the texts of the original (global.message, global.message2) for bank 7, forth/forth/game-say.fth, and for player/test/game-says.js.
 // Two lines of 30 letters stand where the status bar is. A line that is too long is broken in another place, or loses a word: `was` has the original's words.
-// \x01 = next line, \x02 = a number, \x03 = the shopkeeper's name. time: steps, as global.messageTimer.
+// \x01 = next line, \x02 = a number, \x03 = the shopkeeper's name, \x04 = THE or, for the damsel, YOUR. time: steps, as global.messageTimer.
 const { THING } = require('./things');
-const N = '\x02', NAME = '\x03';
+const N = '\x02', NAME = '\x03', WHOSE = '\x04', WHOSES = ['THE', 'YOUR'];
 const list = [];
 const say = (name, lines, time, was) => list.push({ name, lines: [].concat(lines), time, was: was ?? [].concat(lines) });
 // 1-25 are the numbers of IG_SAY: SAY in reference/world.js
@@ -21,8 +21,8 @@ say('vandal', 'DIE, YOU VANDAL!', 80);
 say('terrorist', 'TERRORIST!', 80);
 say('noArrows', "I'M OUT OF ARROWS!", 80);
 say('defiled', ['YOU DARE DEFILE MY ALTAR?', 'I WILL PUNISH YOU!'], 200);
-const kali = 'KALI ACCEPTS THE SACRIFICE!';
-say('veryAngry', ['KALI DEVOURS THE SACRIFICE!', 'SHE SEEMS VERY ANGRY WITH YOU!'], 200);
+const kali = `KALI ACCEPTS ${WHOSE} SACRIFICE!`;
+say('veryAngry', [`KALI DEVOURS ${WHOSE} SACRIFICE!`, 'SHE SEEMS VERY ANGRY WITH YOU!'], 200);
 say('angry', [kali, 'SHE SEEMS ANGRY WITH YOU.'], 200);
 say('forgiven', [kali, 'SHE HAS FORGIVEN YOU!'], 200);
 say('pleased', [kali, 'SHE SEEMS PLEASED WITH YOU.'], 200);
@@ -66,21 +66,22 @@ for (const t of list) {
   if (t.lines.length > 2) throw Error('three lines: ' + t.name);
   // The purchase and shortfall messages can show a level-16 price. A kiss alone is at most 80000.
   const maxPrice = t.name === 'damsel' || t.name === 'needKiss' ? '240000' : '80000';
-  for (const l of t.lines) if (l.replace(N, maxPrice).replace(NAME, 'N'.repeat(long)).length > WIDE) throw Error('too long: ' + l);
+  for (const l of t.lines) if (l.replace(N, maxPrice).replace(NAME, 'N'.repeat(long)).replace(WHOSE, WHOSES[1]).length > WIDE) throw Error('too long: ' + l);
 }
+if (NAMES.length !== 32) throw Error('the names');
 if (ID.idolSold !== 25) throw Error('the numbers of IG_SAY');
 const PURCHASE_TEXT = Object.fromEntries([...goods, 'damsel'].map(name => [name, ID['got ' + (SUPPLIES[name] ?? name)] ?? 0]));
 // the lines as they stand on the screen, 30 letters each
 function lines(id, number, name) {
-  return [0, 1].map(i => { const l = (list[id - 1].lines[i] ?? '').replace(N, number).replace(NAME, NAMES[name]), from = WIDE - l.length >> 1; return (' '.repeat(from) + l).padEnd(WIDE); });
+  return [0, 1].map(i => { const l = (list[id - 1].lines[i] ?? '').replace(N, number).replace(NAME, NAMES[name]).replace(WHOSE, WHOSES[number]), from = WIDE - l.length >> 1; return (' '.repeat(from) + l).padEnd(WIDE); });
 }
 // for the ROM: letters one after another, and where each text begins
 function forth(table8) {
   const bytes = [], at = [], put = s => { at.push(bytes.length); bytes.push(...Buffer.from(s, 'latin1'), 0); };
-  list.forEach(t => put(t.lines.join('\x01'))); NAMES.forEach(put);
+  list.forEach(t => put(t.lines.join('\x01'))); [...NAMES, ...WHOSES].forEach(put);
   const constant = (n, v) => `${v} CONSTANT ${n}`, bought = [...goods, 'damsel'].map(n => PURCHASE_TEXT[n]);
   return ['\\ Made by compiler/game-texts.js', 'DECIMAL', constant('SAY_CRIMES', ID.crimes), constant('SAY_GOODS', ID.paste), constant('SAY_DAMSEL', ID.damsel), constant('SAY_WELCOME', ID.welcomeGeneral), constant('SAY_GEAR', ID['got springShoes']),
     constant('SAY_BOMBS3', ID['got bombs3']), constant('SAY_BOMBS12', ID['got bombs12']), constant('SAY_ROPES3', ID['got ropes3']), constant('SAY_PIT', ID.pit), constant('SAY_DARK', ID.dark), constant('SAY_ALTAR', ID.altar), constant('SAY_GHOST', ID.ghost), constant('SAY_NAMES', list.length), constant('T_PASTE', THING.paste),
     ...table8('SAY_TIMES', [0, ...list.map(t => t.time)]), ...table8('SAY_LOW', at.map(a => a & 255)), ...table8('SAY_HIGH', at.map(a => a >> 8)), ...table8('SAY_BOUGHT', bought), ...table8('SAY_TEXT', bytes), ''].join('\n');
 }
-module.exports = { TEXTS: list, ID, NAMES, WIDE, GEAR: Object.keys(GEAR), PURCHASE_TEXT, lines, forth };
+module.exports = { TEXTS: list, ID, NAMES, WIDE, GEAR: Object.keys(GEAR), PURCHASE_TEXT, WHOSES, lines, forth };

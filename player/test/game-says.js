@@ -1,7 +1,7 @@
 'use strict';
 // For game.js: which text has to stand where the status bar is, from the state of the reference; and that the texts are the original's.
 const fs = require('fs'), path = require('path');
-const { TEXTS, ID, NAMES, GEAR, PURCHASE_TEXT, lines } = require('../../compiler/game-texts');
+const { TEXTS, ID, NAMES, GEAR, PURCHASE_TEXT, WHOSES, lines } = require('../../compiler/game-texts');
 
 function create(play) { // step(said): once in each step that is not paused; the text then is { id, n }
   const t = { id: 0, n: 0, time: 0, up: false, wares: false };
@@ -9,7 +9,8 @@ function create(play) { // step(said): once in each step that is not paused; the
   const { w } = play, say = (id, n = 0) => { Object.assign(t, { id, n, up: true, time: TEXTS[id - 1].time }); };
   const keeper = () => w.objects.find(o => o.type === 'shopkeeper' && !o.dead), waits = () => { const k = keeper(); return k && [0, 5].includes(k.status); };
   const bet = 1000 + 500 * play.level, kiss = 5000 * play.level;
-  t.step = (said, time) => {
+  t.step = (heard, time) => {
+    const said = heard & 127;                                               // bit 7: his own sacrifice
     const now = { bombs: w.bombs, ropes: w.ropes, money: w.money, gear: GEAR.filter(n => w.equipment[n]) }, old = was, wares = t.wares, cost = t.n;
     was = now; t.wares = false;
     if (time < 2) return;
@@ -23,7 +24,7 @@ function create(play) { // step(said): once in each step that is not paused; the
     else if (now.bombs - old.bombs === 3) got('bombs3'); else if (now.bombs - old.bombs === 12) got('bombs12'); else if (now.ropes - old.ropes === 3) got('ropes3');
     else if (fresh) got(fresh);
     if (said) {
-      const dice = w.objects.filter(o => o.type === 'dice' && !o.dead).reduce((a, o) => a + o.die, 0), n = said === 2 || said === 4 ? bet : said === 6 ? (wares ? cost : kiss) : said === 8 || said === 9 ? dice : 0;
+      const dice = w.objects.filter(o => o.type === 'dice' && !o.dead).reduce((a, o) => a + o.die, 0), n = said === 2 || said === 4 ? bet : said === 6 ? (wares ? cost : kiss) : said === 8 || said === 9 ? dice : heard >> 7;
       say(said >= 10 && said <= 12 && w.murderer ? ID.crimes : said, n);
     }
     if (w.held?.cost && waits()) { say(w.held.type === 'damsel' ? ID.damsel : ID[w.held.type], w.held.cost); t.wares = true; }
@@ -39,7 +40,7 @@ const textOf = (t, seed) => lines(t.id, t.n, seed & 31);
 // each line of the original stands in its sources
 function check(orig) {
   const all = ['objects', 'scripts'].flatMap(d => fs.readdirSync(path.join(orig, d)).filter(f => f.endsWith('.gml')).map(f => fs.readFileSync(path.join(orig, d, f), 'latin1'))).join('\n').toUpperCase(), missing = [];
-  for (const t of TEXTS) for (const l of t.was) for (const part of l.split(/[\x02\x03]|PRESS SELECT/)) if (part.trim().length > 1 && !all.includes(part.trim())) missing.push(`${t.name}: ${part}`);
+  for (const t of TEXTS) for (const w of t.was) for (const l of w.includes('\x04') ? WHOSES.map(x => w.replace('\x04', x)) : [w]) for (const part of l.split(/[\x02\x03]|PRESS SELECT/)) if (part.trim().length > 1 && !all.includes(part.trim())) missing.push(`${t.name}: ${part}`);
   for (const n of NAMES) if (!all.includes(`"${n}"`)) missing.push(n);
   return missing;
 }

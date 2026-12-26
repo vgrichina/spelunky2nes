@@ -54,7 +54,7 @@ for (let d = 0; d <= 160; d++) {
   put(0xC810 + d, best);
 }
 const type = (name, n) => { const t = name === 'ghost' ? 0xE3 : THING[name] ?? game.get(name); if (t === undefined) throw Error('no type ' + name); put(0xD1C0 + t, n); };
-for (const [name, n] of [['IT_FLARE', 1], ['flareCrate', 2], ['IT_EXPLOSION', 3], ['ghost', 4], ['scarab', 6]]) type(name, n);
+for (const [name, n] of [['IT_FLARE', 1], ['flareCrate', 2], ['IT_EXPLOSION', 3], ['ghost', 4], ['IT_LAMPITEM', 5], ['scarab', 6]]) type(name, n);
 for (let t = 0xEA; t < 0xEE; t++) put(0xD1C0 + t, 6);     // ropes: they are long
 
 // --- the code ---

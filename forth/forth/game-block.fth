@@ -162,6 +162,27 @@ END-CODE
     ALTARCOL C@ ALTARROW C@ UNDER CHANGE-CELL  ALTARCOL C@ 1+ ALTARROW C@ UNDER CHANGE-CELL AND  ALTAR-GONE
   ELSE LEDGE? IF CHANGE-CELL DROP THEN UNDER CHANGE-CELL THEN
   DUP IF UNREST HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;
+CODE LAMP? ( -- type | 0 ) \ does a lamp hang under cell IG_COL, IG_ROW? Then what it is when it falls
+  ldy IG_ROW
+  iny
+  lda IG_COL
+  jsr CELLPTR
+  jsr LOOK_PTR
+  dex
+  dex
+  ldy #0
+  sty 1,x
+  lda (PTR),y
+  ldy #IT_LAMPITEM
+  cmp L_LAMPS
+  beq hangs
+  iny
+  cmp L_LAMPS+1
+  beq hangs
+  ldy #0
+hangs: sty 0,x
+  rts
+END-CODE
 CODE WEB-MADE ( -- kind look col row 1 | 0 ) \ a web ball has become a web: mobs-giant.fth, MWEBS. What lay in that cell as part of the background is a sprite again
   lda $71FD
   beq none

@@ -104,7 +104,7 @@ function createWorld(level=1,seed=1,options={}){
             heavy,held:false,dead:false,value:values[type]||0,age:0,safe:0,hp:1,...C.init(type,roll,props),...props};
         if(C.has(type))item.static=false;
         if(type==='dice'){item.die=props.die??(props.extra||1+roll(6));item.heavy=true;item.ox=-6;item.oy=0;item.w=12;item.h=8;}
-        if(type==='goldIdol'){item.half=item.top=item.bottom=4;item.trigger=true;}
+        if(['goldIdol','lampItem','lampRedItem'].includes(type)){item.half=item.top=item.bottom=4;item.trigger=true;}
         if(type==='jar'){item.half=4;item.top=item.bottom=6;}
         if(type==='chest'||type==='crate'||type==='flareCrate'){item.half=6;item.top=0;item.bottom=8;}
         if(type==='goldBars'){item.half=7;item.top=item.bottom=8;}
@@ -294,7 +294,7 @@ function createWorld(level=1,seed=1,options={}){
                 remove(o);
             }
             if(!o.dead&&(o.type==='lamp'||o.type==='lampRed')&&o.x===c*16&&o.y===(r+1)*16){
-                spawnLoot(o.type+'Item',o.x+8,o.y+12);remove(o);
+                queueLoot(o.type+'Item',o.x+8,o.y+12);remove(o);
             }
         }
         setKind(c,r,KIND.empty);
@@ -696,7 +696,7 @@ function createWorld(level=1,seed=1,options={}){
         // so both eligible damsel statuses award 8, while enemies use half for dead.
         if(world.favor>-8)world.favor+=damsel?8:(area&&C.favor?C.favor(o):o.type==='shopkeeper'?12:o.type==='caveman'?2:1)*(o.status===98?1:0.5);
         world.stats.sacrifices++;message('Kali accepts the sacrifice',200);
-        world.say=favorGift(o,(k===KIND.sacAltarLeft?c+1:c)*16);remove(o);
+        world.say=favorGift(o,(k===KIND.sacAltarLeft?c+1:c)*16)+(damsel?128:0);remove(o);   // 128: YOUR sacrifice, oDamsel.gml 375
     }
     // After the creatures: who lies on the altar, the heads of idol and Kali, the idol, the boulder.
     function rites(){

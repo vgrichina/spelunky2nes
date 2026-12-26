@@ -24,7 +24,7 @@ const FIELDS = [
   ['L_BLOCKS', () => 1, (n, a) => [a ? 0 : n.sBrick]],                     // below it nothing lies that could have an edge under it
   ['L_LEDGE', () => 4, (n, a) => [[range(n, 'bgCaveTop', 2), NONE], [[range(n, 'bgCaveTop2', 5), range(n, 'bgCaveTop4', 2)]].flat(), [range(n, 'bgCaveTop3', 2), NONE],
     [range(n, 'bgCaveTop4', 2), range(n, 'bgCaveTop2', 5)], [range(n, 'bgCaveTop4', 2), NONE]][a].flat()],   // the edges above walls, two ranges
-  ['L_PUSHBLOCK', () => 1, n => [n.sBlock]], ['L_WEB', () => 1, n => [n.sWeb]], ['L_CHEST', () => 1, n => [n.sChest]],
+  ['L_PUSHBLOCK', () => 1, n => [n.sBlock]], ['L_WEB', () => 1, n => [n.sWeb]], ['L_CHEST', () => 1, n => [n.sChest]], ['L_LAMPS', () => 2, n => [n.sLamp, n.sLampRed]],
   ['L_GOLD', () => 4, (n, a) => [['sBrickGold', 'sBrickGold'], ['sLushGold', 'sTempleGold'], ['sDarkGold', 'sDarkGold'], ['sTempleGold', 'sLushGold'], ['sTempleGold', 'sTempleGold']][a].flatMap(p => pair(n, p))],   // small and big, twice
 ];
 function fail(s) { throw Error('game-areas: ' + s); }

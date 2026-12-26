@@ -46,7 +46,7 @@ engine = swap(engine, 'lda #$08       \\ HUD uses background only, including the
 // --- the parts of the items' sources ---
 const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();
 const looks = JSON.parse(fs.readFileSync(path.join(out, 'art/looks.json'), 'utf8')), name = (p, n) => `${p}_${n.toUpperCase()}`;
-const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6, BALL: 0xF7 };
+const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6, BALL: 0xF7, LAMPITEM: 0xFA, LAMPREDITEM: 0xFB };
 write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${v} CONSTANT ${name('IT', n)}`), ...Object.entries(KIND).map(([n, v]) => `${v} CONSTANT ${name('IK', n)}`),
   `${things.length} CONSTANT IT_THING_COUNT`, `${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK`, `${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK`,
   ...Object.entries(RUNTIME).map(([n, v]) => `${v} CONSTANT IT_${n}`),
@@ -85,7 +85,7 @@ const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1'); 
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
 write('ball.fth', ballHis);
-hook('item-rules.fth', ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
+hook('item-rules.fth', ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDOL\n  beq middle\n  cmp #IT_LAMPITEM\n  bcs middle\n'], ['  cpy #IT_GOLDIDOL\n  beq heldy\n', '  cpy #IT_GOLDIDOL\n  beq heldy\n  cpy #IT_LAMPITEM\n  bcs heldy\n'], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
   ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
   ['  inc IG_COUNT\n  lda OFL,x\n  ora #16\n', '  inc IG_COUNT\n  lda #0\n  sta OFACE,x          \\ a gun or bow lies as it is made\n  lda OFL,x\n  ora #16\n'], ['0 IG_BOW ! 0 IG_ARROWS !', '0 IG_BOW !'], ['  ldx #0\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n', '  ldx #63              \\ slots are given from the highest down: in the order in which they were made\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n'], ['next: inx\n  cpx #64\n  bcc loop\n  lda IG_SCAN_KIND\n', 'next: dex\n  bpl loop\n  lda IG_SCAN_KIND\n'], ['CODE IG_RECONCILE_DIAMONDS', '\\ --- bank 27 ---\nCODE IG_RECONCILE_DIAMONDS'], [': IG-TRY-NEW ', '\\ --- bank 18 ---\n: IG-TRY-NEW '], ['CODE IG_MOVE \\', move + 'CODE IG_MOVE \\'], ['CODE IG_LOOP ', hits + 'CODE IG_LOOP '], ['  jsr IG_FAST_ITEM\n  cmp #0\n', '  jsr HIT_BEFORE\n  jsr IG_FAST_ITEM\n  jsr HIT_AFTER\n']);
 { // what is seldom needed goes into bank 27; the search for what a thing hits comes to those that call it
@@ -114,11 +114,11 @@ const blastBounds = [
 ].join('\n');
 hook('mobs-items.fth', ["DECIMAL\n31 CONSTANT BLAST_LEFT\n31 CONSTANT BLAST_TOP\n35 CONSTANT BLAST_WIDE\n35 CONSTANT BLAST_HIGH\n", blastBounds], ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
 hook('item-shop.fth', ['  .end\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', '  .end\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
-hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
+hook('item-profile.fth', ['  cmp #IT_GOLDIDOL\n  beq yes\n', '  cmp #IT_GOLDIDOL\n  beq yes\n  cmp #IT_LAMPITEM       \\ and the red one, the last type\n  bcs yes\n'], ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
   ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
 hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n']);
 hook('item-altar.fth', [': KA-PUNISHES \\ oSacAltarLeft.gml:19-77. The second time it is ball and chain, which the hero does not have yet\n', ballNew + ': KA-PUNISHES \\ oSacAltarLeft.gml:19-77\n'], ['    1 = 0= IF 1 KALI_DARK C!', '    1 = IF BALL-NEW ELSE 1 KALI_DARK C!'],
-  [': TELEPORT ( -- )\n', ballThere + ': TELEPORT ( -- )\n'], ['14 IG_SAY C!', '14 IG_SAY C! 10 SHAKE'], ['KA-SAYS IG_SAY C!', 'KA-SAYS IG_SAY C! 10 SHAKE!'], ['KA-MOVED 100 HEAD_TIME C!', 'KA-MOVED 100 HEAD_TIME C! IG_AREA C@ 0= IF 100 SHAKE THEN'], ['IG_Y @ H_Y ! H_FALLING', 'IG_Y @ H_Y ! TP_BALL H_FALLING'],
+  [': TELEPORT ( -- )\n', ballThere + ': TELEPORT ( -- )\n'], ['14 IG_SAY C!', '14 IG_SAY C! 10 SHAKE'], ['OR IG_SAY C! KA-AWAY', 'OR IG_SAY C! 10 SHAKE! KA-AWAY'], ['KA-MOVED 100 HEAD_TIME C!', 'KA-MOVED 100 HEAD_TIME C! IG_AREA C@ 0= IF 100 SHAKE THEN'], ['IG_Y @ H_Y ! H_FALLING', 'IG_Y @ H_Y ! TP_BALL H_FALLING'],
   ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['DUP ITEM-GAME-DETACH KA-OUT', 'DUP ITEM_GAME_DETACH KA-OUT'],
   // sounds, the hole that Kali's head leaves, the ghost, the key at the locked chest, idols for the count
   ['  R> IF KA-SPIDERS THEN', '  R> IF KA-SPIDERS HEADS_F 1+ C@ IF F_HOLE HEADS_F 1+ C! 33 OLDNOISE C! THEN THEN'], ['0= IF BL-MAKE BLOCKS-REBUILD', '0= IF BL-MAKE 0 BOULDERAT ! 33 OLDNOISE C! BLOCKS-REBUILD'],
@@ -127,7 +127,10 @@ hook('item-altar.fth', [': KA-PUNISHES \\ oSacAltarLeft.gml:19-77. The second ti
   ['HEX\nCODE ALTAR_STEP ', ': GHOST-COMES KA-GHOST? 0= IF KA-GHOST THEN ;\nHEX\nCODE ALTAR_STEP '],
   ['shop: lda IG_SHOP\n  bmi none\n', 'shop: ldy IG_HELD\n  bmi goods\n  lda OTYPE,y\n  cmp #IT_KEY\n  bne goods\n  lda #$9C             \\ KEY_FITS\n  ldy #$E7\n  jsr IG_FAR\n  lda IG_REMOVED\n  beq goods\n  dex\n  dex\n  lda #0\n  sta 1,x\n  lda #11\n  sta 0,x\n  jsr KA_BANK19\ngoods: lda IG_SHOP\n  bmi none\n']);
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
-hook('item-step.fth', ['  sta IG_ORDER-1,y\n  dec IG_END\n', '  sta IG_ORDER-1,y\n  lda #157              \\ BLAST_WAKE\n  ldy #$E1\n  jsr IG_FAR\n  dec IG_END\n'],
+hook('item-step.fth', [': IG-BREAK-CELL ', `: LAMP-FALLS \\ objects/oSolid.gml:35-43
+  LAMP? DUP IF IG_COL C@ IG-CENTRE IG_ROW C@ 1+ IG-CENTRE 4 + 0 0 IG-LOOT-NEW  IG_COL C@ IG_ROW C@ 1+ IG-CHANGE THEN DROP ;
+: IG-BREAK-CELL `], ['IG-BREAK-TRAP IG-GOLD-BRICK THEN', 'IG-BREAK-TRAP LAMP-FALLS IG-GOLD-BRICK THEN'],
+  ['  sta IG_ORDER-1,y\n  dec IG_END\n', '  sta IG_ORDER-1,y\n  lda #157              \\ BLAST_WAKE\n  ldy #$E1\n  jsr IG_FAR\n  dec IG_END\n'],
   ['    MOBS-BLAST-BOX BL_ON C@ IF', '    MOBS-BLAST-BOX IG_END @ IG_ADOPT IG_END ! BL_ON C@ IF'],   // what a dead shopkeeper leaves is listed before the next bomb goes off
   ['reset: jsr IG_BLAST_BORN\n  lda #IT_EXPLOSION\n', 'reset: jsr IG_BLAST_BORN\n  lda #5           \\ oExplosion.gml 7: the picture shakes\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #IT_EXPLOSION\n'],
   ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF'],
@@ -305,7 +308,6 @@ for (const [a, b] of [
   ['if(pad&SELECT)motion&=~(A|B);', 'motion&=~world.barred;'],
   // push blocks move with the hero and the picture, before what is thrown
   ["o.type==='ball'));camera();\n","o.type==='ball'));camera();\n        for(const o of objects.slice())if(o.type==='pushBlock')stepObject(o);\n"],
-  ["p.type!=='sight'&&(p.vx","p.type!=='sight'&&p.type!=='pushBlock'&&(p.vx"],   // objects/oArrowTrapTest.gml: a block that falls does not set it off
   // the shaking picture: oExplosion.gml 7, oSacAltarLeft.gml 25, oEnemy.gml 222 and oDamsel.gml 393, oPlayer1.gml 1500; game.js counts it down
   ["spawn('explosion',o.x,o.y,{static:true", "world.shake=Math.max(world.shake||0,5);spawn('explosion',o.x,o.y,{static:true"],
   ["message('Kali punishes you!',200);", "message('Kali punishes you!',200);world.shake=Math.max(world.shake||0,10);"],

@@ -291,11 +291,12 @@ function pictures(o, first) { // which list, how long each: as creature-states.j
   return { page, frame: frames[a.at][0], flip, x: o.x + (flip && o.type !== 'damsel' ? o.type.startsWith('giant') ? 32 : 16 : 0), y: o.y };   // the damsel's place is her middle
 }
 // Things that the items' code moves
-const RUNTIME = { 0xE7: 'goldChunk', 0xE8: 'bomb', 0xE9: 'explosion', 0xEA: 'ropeThrow', 0xEB: 'ropeEnd', 0xEC: 'ropeTop', 0xED: 'rope', 0xEE: 'arrow', 0xEF: 'emerald', 0xF0: 'sapphire', 0xF1: 'ruby', 0xF2: 'diamond', 0xF3: 'mattockHead', 0xF4: 'kapala', 0xF5: 'flare', 0xF6: 'udjatEye', 0xF7: 'ball' }, typeId = n => +(Object.keys(RUNTIME).find(k => RUNTIME[k] === n) ?? THING[n]);
+const RUNTIME = { 0xE7: 'goldChunk', 0xE8: 'bomb', 0xE9: 'explosion', 0xEA: 'ropeThrow', 0xEB: 'ropeEnd', 0xEC: 'ropeTop', 0xED: 'rope', 0xEE: 'arrow', 0xEF: 'emerald', 0xF0: 'sapphire', 0xF1: 'ruby', 0xF2: 'diamond', 0xF3: 'mattockHead', 0xF4: 'kapala', 0xF5: 'flare', 0xF6: 'udjatEye', 0xF7: 'ball', 0xFA: 'lampItem', 0xFB: 'lampRedItem' }, typeId = n => +(Object.keys(RUNTIME).find(k => RUNTIME[k] === n) ?? THING[n]);
 const typeName = id => RUNTIME[id] ?? things[id]?.object?.slice(1).replace(/^./, c => c.toLowerCase()) ?? "type " + id;
-const GLOWS = ['flare', 'flareCrate', 'explosion', 'ghost'];                // what gives light
+const GLOWS = ['flare', 'flareCrate', 'lampItem', 'explosion', 'ghost'];                // what gives light
+const LAMP_ITEMS = ['lampItem', 'lampRedItem'];
 const LOOTED = ['goldChunk', 'emerald', 'sapphire', 'ruby', 'goldNugget', 'goldBar', 'goldBars', 'emeraldBig', 'sapphireBig', 'rubyBig', 'diamond'];
-const HEADS = ['kaliHead', 'giantTikiHead'];                                // part of the cave, but the spiders and the boulder come out of them
+const HEADS = ['kaliHead', 'giantTikiHead', 'lamp', 'lampRed'];              // part of the cave, but the spiders, the boulder and the lamps that fall come out of them
 function game(g, seed, level, progress = {}) {
   const list = [], from = [];
   for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || HEADS.includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
@@ -322,7 +323,7 @@ function game(g, seed, level, progress = {}) {
   const paint = () => {
     const turn = o => {
       if (w.paused) return;
-      if (o.type === 'flareCrate') o.shows = ((o.shows ?? 0) + 1) % 15; else if (o.type === 'teleporter') o.shows = ((o.shows ?? 0) + 1) % 16; else if (o.type === 'flare') o.shows = ((o.shows ?? 0) + 1) % 20;
+      if (o.type === 'flareCrate') o.shows = ((o.shows ?? 0) + 1) % 15; else if (o.type === 'teleporter') o.shows = ((o.shows ?? 0) + 1) % 16; else if (o.type === 'flare') o.shows = ((o.shows ?? 0) + 1) % 20; else if (LAMP_ITEMS.includes(o.type)) o.shows = ((o.shows ?? 0) + 1) % 3;
       else if (o.type === 'dice') { if (Math.abs(o.vx) > 512 || Math.abs(o.vy) > 512) o.shows = (o.shows ?? 0) % 6 + 1; else if (!o.vy) o.shows = 0; }
     };
     const one = (name, i, x, y) => ({ page: sprites[name].page, frame: sprites[name].frames[i], flip: false, x, y });
@@ -386,7 +387,7 @@ function game(g, seed, level, progress = {}) {
     if (o.type === 'bomb' && o.fuse && (o.fuse > 40 ? o.fuse % 10 > 0 && o.fuse % 10 < 6 : o.fuse & 1)) return { page: sprites.sBombArmed.page, frame: sprites.sBombArmed.frames[1], flip: false, x: o.x, y: o.y };
     const plain = itemPicture(typeId(o.type)), other = plain.replace(/Right$/, 'Left').replace(/R$/, 'L'), sides = o.type !== 'jetpack' && other !== plain;
     const p = sprites[o.type === 'chest' && o.open ? 'sChestOpen' : o.type === 'dice' ? o.shows ? 'sDiceRoll' : 'sDice' + o.die : sides && o.left ? other : plain], bent = w.bowStrength / 256;
-    const at = o.type === 'dice' ? Math.max(0, (o.shows ?? 0) - 1) : o.type === 'flareCrate' ? Math.floor(o.shows / 5) : o.type === 'teleporter' ? o.shows : o.type === 'flare' ? Math.floor(o.shows * .3 + 1e-9) & 1 : o.type === 'bow' && o === w.held ? bent >= 10 ? 3 : bent > 6 ? 2 : bent > 2 ? 1 : 0 : 0;
+    const at = o.type === 'dice' ? Math.max(0, (o.shows ?? 0) - 1) : o.type === 'flareCrate' ? Math.floor(o.shows / 5) : o.type === 'teleporter' || LAMP_ITEMS.includes(o.type) ? o.shows : o.type === 'flare' ? Math.floor(o.shows * .3 + 1e-9) & 1 : o.type === 'bow' && o === w.held ? bent >= 10 ? 3 : bent > 6 ? 2 : bent > 2 ? 1 : 0 : 0;
     return { page: p.page, frame: p.frames[at], flip: flip && o.type === 'arrow', x: o.x, y: o.y }; };
   rare = { effects: [null, null, null, null], dollar: 0, roll: 0 };
   const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator();
@@ -433,6 +434,7 @@ function game(g, seed, level, progress = {}) {
       } else still.push(t);
       for (const i of cells) if (w.kind[i] === KIND.web && before[i] !== KIND.web) { look[i] = names.sWeb; result.webBalls = (result.webBalls ?? 0) + 1; }   // a web ball has become a web
       blast(cells, before);
+      for (let i = lamps.length; i--;) if (lamps[i].dead) { look[lamps[i].y / 16 * COLS + lamps[i].x / 16] = caveLook(lamps[i].y / 16 * COLS + lamps[i].x / 16); lamps.splice(i, 1); result.lampsFallen = (result.lampsFallen ?? 0) + 1; }
       for (const t of still) if (!t.b.dead && t.sprite && !(t.x & 15 | t.y & 15) && !w.exited && t.x >= w.viewX - 16 && t.x < w.viewX + 336 && t.y >= w.viewY - 16 && t.y < w.viewY + 256) {
         t.sprite = false; t.cell = t.y / 16 * COLS + t.x / 16; t.under = look[t.cell]; look[t.cell] = names.sBlock;
       }
@@ -460,6 +462,7 @@ function game(g, seed, level, progress = {}) {
       if (u ? edge.includes(u.under) : edge.includes(look[i - COLS])) if (u) u.under = caveLook(i - COLS); else look[i - COLS] = caveLook(i - COLS);
     }
   }
+  const lamps = w.objects.filter(o => o.type === 'lamp' || o.type === 'lampRed');   // they hang there until the ceiling goes
   s.speed = 4; s.time = 0; s.blink = 0; s.rare = rare; s.padWas = 0; s.kills = () => ['bat', 'snake', 'spider', 'skeleton', 'caveman', 'giantSpider'].map(n => w.stats[n + 'Kills'] ?? 0);
   let viewY = w.viewY, seen = w.hero;                                       // where he was when the camera looked: leaving moves him
   Object.defineProperty(w, 'viewY', { get: () => viewY, set(v) { viewY = v; seen = { x: w.hero.x, y: w.hero.y }; } });
@@ -747,11 +750,11 @@ function follow(s, seed, level, g, progress) {
     let near = 1e9; const nearest = (x, y, half, more = 0) => { const dx = Math.max(0, Math.abs(x - h.x) - half), dy = Math.max(0, Math.abs(y - h.y) - half); near = Math.min(near, Math.hypot(dx, dy) + more); };
     for (const [c, r] of lamps) if (w.kind[(r - 1) * COLS + c] !== KIND.empty) { add(c * 16 + 8, r * 16 + 8, 84, 104); nearest(c * 16 + 8, r * 16 + 8, 8); }
     let traps = 0; for (let i = 0; i < COLS * ROWS; i++) if ((w.kind[i] === KIND.arrowLeft || w.kind[i] === KIND.arrowRight)) { const x = i % COLS * 16 + 8, y = (i / COLS | 0) * 16 + 8; traps++; add(x, y, firstLights + traps > 12 || g.kind[i] !== w.kind[i] ? 0 : 20, 44); if (firstLights + traps <= 12) nearest(x, y, 8, 48); }
-    const moves = play.w.objects.filter(o => !o.dead && ['flareCrate', 'flare', 'explosion', 'ghost'].includes(o.type) && o !== w.held), full = firstLights + traps + moves.length > 12 || moves.length > 2;
-    for (const o of moves) { const d = o.type === 'ghost' ? 16 : 0, was = born.get(o), n = was && was[0] === o.x >> 3 && was[1] === o.y >> 3 ? was[2] + (given > 0) : !was && o.type === 'flareCrate' && steps < 2 ? 99 : 0; born.set(o, [o.x >> 3, o.y >> 3, n]);
-      add(o.x + d, o.y + d, full ? 0 : o.type.startsWith('flare') && n > 60 ? 84 : 20, o.type === 'ghost' ? 72 : 110);
+    const moves = play.w.objects.filter(o => !o.dead && GLOWS.includes(o.type) && o !== w.held), full = firstLights + traps + moves.length > 12 || moves.length > 2;
+    for (const o of moves) { const d = o.type === 'ghost' ? 16 : 0, up = o.type === 'lampItem' ? 4 : 0, was = born.get(o), n = was && was[0] === o.x >> 3 && was[1] === o.y >> 3 ? was[2] + (given > 0) : !was && o.type === 'flareCrate' && steps < 2 ? 99 : 0; born.set(o, [o.x >> 3, o.y >> 3, n]);
+      add(o.x + d, o.y + d - up, full ? 0 : /^(flare|lamp)/.test(o.type) && n > 60 ? 84 : 20, o.type === 'ghost' ? 72 : 110);
       if (o.type === 'explosion') { const i = o.frame ?? 0; nearest(o.x, o.y, 4 + (i <= 3 ? i * 16 : 0), i > 3 ? (i - 3) * 16 : 0); } else if (o.type !== 'ghost') nearest(o.x, o.y, 4); }
-    if (w.held && ['flare', 'flareCrate'].includes(w.held.type)) near = 0;
+    if (w.held && ['flare', 'flareCrate', 'lampItem'].includes(w.held.type)) near = 0;
     const r = 96 - 64 * Math.min(.9, near / 160); add(h.x, h.y, Math.min(r, 56) - 14, Math.min(r, 56) + 14);
     const got = nes.prgRam[0x5706];
     // The lamps wait in a row and change by a ring at a time: what is lit or dark because one of them is still waiting may take longer, and is counted by itself.
@@ -1416,6 +1419,8 @@ function altarOutcomes() {
     w.favor = before; s.set('KALI_FAVOR', 2 * before);
     until(s, () => w.stats.sacrifices === 1, name + ' sacrificed');
     assert.equal(s.byte('OTYPE', slot), 0, name + ' removed');
+    for (let i = 0; i < 24; i++) s.frame();                                   // THE or YOUR sacrifice stands in the picture
+    assert.equal(play.said.says?.n, +damsel, name + ': whose sacrifice');
     favor(s, w, after, gift);
     play.end();
     console.log('PASS', name, 'favour', after, 'gift count', gift);
@@ -1487,6 +1492,60 @@ function gunTwice() {
   play.end();
   console.log(`PASS a shotgun taken and dropped in one step, ${same} times`);
 }
+// A bomb takes the ceiling from over a lamp (oSolid.gml:35-43): in a dark cave, in a shop, the red one. Then he picks the lamp up, walks and throws it.
+function lampsFall() {
+  for (const [seed, level, what] of [[6, 2, 'dark cave'], [5, 3, 'shop'], [19, 3, 'red, in a shop']]) {
+    const s = machine(), state = {}; s.calm = true;
+    for (let i = 0; i < 40; i++) s.frame();
+    [seed, 0, 0, 0, level, pack(state), 0].forEach((v, i) => { s.nes.prgRam[0x1AA0 + i] = v; });
+    s.poke('WANTED', 0); s.poke('LIFE', 50); for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0); s.set('WISH', 3);
+    const g = generate(seed, level, state), play = enter(s, seed, level, g), w = play.w, h = w.hero;
+    const until = (ready, text, limit = 200) => { for (let i = 0; i < limit && !ready(); i++) s.frame(); assert(ready(), `${what}: ${text}: he ${h.x},${h.y} hp ${h.hp} state ${h.state}`); };
+    const put = (x, y) => { play.place = () => { play.place = null; Object.assign(h, { x, y, vx: 0, vy: 0, hp: 90 }); s.set('H_HP', 90); s.set('H_X', x); s.set('H_Y', y); s.set('H_VX', 0); s.set('H_VY', 0); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); }; until(() => !play.place, 'he is put there'); };
+    let i = 0; while (![THING.lamp, THING.lampRed].includes(g.things[i])) i += 4;
+    const c = g.things[i + 1], r = g.things[i + 2], solid = (x, y) => kindFlags[g.kind[y * COLS + x]] & 1, lamps = () => w.objects.filter(o => LAMP_ITEMS.includes(o.type) && !o.dead);
+    let floor = r; while (!solid(c, floor + 1)) floor++;
+    until(() => play.steps() > 10, 'the level runs');
+    put(c * 16 + 8, floor * 16 + 8);
+    w.mode = 1; s.poke('IG_MODE', 1);
+    const bombs = w.bombs; s.nes.pad = 0x44; until(() => w.bombs < bombs, 'a bomb is put down'); s.nes.pad = 0;
+    const away = []; for (let y = r - 4; y < r + 6; y++) for (let x = c - 9; x < c + 10; x++) if (x > 1 && x < COLS - 2 && y > 1 && y < g.rows - 1 && Math.hypot(x - c, y - r) > 4 && !g.kind[y * COLS + x] && solid(x, y + 1)) away.push([Math.hypot(x - c, y - r), x, y]);
+    const [, ax, ay] = away.sort((a, b) => a[0] - b[0])[0]; put(ax * 16 + 8, ay * 16 + 8);
+    const bomb = () => w.objects.find(o => o.type === 'bomb' && !o.dead);
+    let moved = false;
+    play.place = () => { const b = bomb(); if (!b || b.fuse > 4) return; play.place = null; moved = true;
+      const slot = Array.from({ length: 64 }, (_, n) => n).find(n => s.byte('OTYPE', n) === 0xE8), x = c * 16 + 8, y = r * 16 + 8; Object.assign(b, { x, y, vx: 0, vy: 0, static: false });
+      for (const [n, v] of [['OX', x], ['OY', y], ['OVX', 0], ['OVY', 0]]) { s.poke(n + 'L', v, slot); s.poke(n + 'H', v >> 8, slot); } s.poke('OSTATUS', 2, slot); };
+    until(() => moved && lamps().length, 'the lamp falls', 400);
+    const [lamp] = lamps();
+    until(() => !lamp.vy && play.steps() > 160, 'it lies');
+    for (let n = 0; n < 40; n++) s.frame();                                    // its light settles
+    put(lamp.x, lamp.y - 4); w.mode = 0; s.poke('IG_MODE', 0); s.nes.pad = 0x44; until(() => w.held === lamp, 'he takes it');
+    for (const [pad, n] of [[0, 8], [0x80, 20], [4, 10], [0x40, 4], [0, 60]]) { s.nes.pad = pad; for (let k = 0; k < n; k++) s.frame(); }
+    play.end();
+    console.log(`PASS a lamp falls, ${what}: ${lamp.type} now at ${lamp.x},${lamp.y}, held ${w.held === lamp}, ${play.steps()} steps`);
+  }
+}
+// He pushes a block off a ledge, past an arrow trap: oArrowTrapTest.gml, collision with oMoveableSolid
+function blockTraps() {
+  for (const [seed, level, c, r, d, tc, tr] of [[21, 2, 36, 6, -1, 32, 7], [1150, 1, 28, 7, 1, 31, 9], [834, 1, 36, 3, -1, 34, 6]]) {
+    const s = machine(), state = {}; s.calm = true;
+    for (let i = 0; i < 40; i++) s.frame();
+    [seed & 255, seed >> 8, 0, 0, level, pack(state), 0].forEach((v, i) => { s.nes.prgRam[0x1AA0 + i] = v; });
+    s.poke('WANTED', 0); s.poke('LIFE', 50); for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0); s.set('WISH', 3);
+    const play = enter(s, seed, level, generate(seed, level, state)), w = play.w, h = w.hero, block = w.objects.find(o => o.type === 'pushBlock' && o.x === c * 16 && o.y === r * 16), trap = w.objects.find(o => o.type === 'arrowTrap' && o.c === tc && o.r === tr);
+    const until = (ready, text, limit = 300) => { for (let i = 0; i < limit && !ready(); i++) s.frame(); assert(ready(), `seed ${seed}: ${text}: he ${h.x},${h.y} state ${h.state}; block ${block.x},${block.y}`); };
+    until(() => play.steps() > 10, 'the level runs');
+    play.place = () => { play.place = null; Object.assign(h, { x: (c - d) * 16 + 8, y: r * 16 + 8 }); s.set('H_X', h.x); s.set('H_Y', h.y); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); };
+    until(() => !play.place, 'he is put there');
+    s.nes.pad = d > 0 ? 1 : 2; until(() => block.y > r * 16 || trap.fired, 'the block falls'); s.nes.pad = 0;
+    assert(block.y > r * 16, 'it must be the block');
+    until(() => trap.fired, 'the trap fires');
+    for (let i = 0; i < 40; i++) s.frame();
+    play.end();
+    console.log(`PASS a falling push block sets off a trap: seed ${seed}, ${play.steps()} steps`);
+  }
+}
 // Compare the real renderer while moving and while publishing artificial LOOK-only edits.
 function wallEdges() {
   const s = machine(), { nes, sym } = s, seed = 7, level = 1, state = {};
@@ -1551,6 +1610,8 @@ function wallEdges() {
 if (WALL_TEST) wallEdges();
 else if (process.argv[2] === 'altar-outcomes') altarOutcomes();
 else if (process.argv[2] === 'gun-twice') gunTwice();
+else if (process.argv[2] === 'lamps') lampsFall();
+else if (process.argv[2] === 'block-traps') blockTraps();
 else if (process.argv[2] === 'expect') expectFile();
 else if (process.send) {
   process.on('message', ([from, to]) => {

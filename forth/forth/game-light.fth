@@ -53,7 +53,7 @@ CODE GL_AT \ X = slot: GX4, GY4 = its middle
   sta GY4
   lda OFL,x
   and #2
-  beq done             \ a creature's place is its corner
+  beq thing            \ a creature's place is its corner
   ldy OTYPE,x
   cpy #$E3           \ the ghost
   bne small
@@ -66,6 +66,11 @@ small: tay
   adc GY4              \ no carry: 168 at most
   sta GY4
 done: rts
+thing: lda OTYPE,x
+  cmp #IT_LAMPITEM
+  bne done
+  dec GY4              \ 4 above it
+  rts
 END-CODE
 CODE GL_WAY \ a light at GX4, GY4, GHALF from its middle to its side: is it the nearest? max + 3/8 min for the way
   lda GX4

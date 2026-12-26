@@ -6,18 +6,76 @@ HEX
 \ It leaves out a picture whose tiles have no place any more beside those already there.
 \ --- sprites: the whip and what he holds, the hero, then the blocks that move, then creatures and things ---
 CODE DRAW_FRAME \ WINDOW_DRAW_FRAME, quicker where the whole picture is to be seen and OAM has room for it
-  cmp FRAME_DATA
-  bcs empty
   tay
+  \ Reject from the global frame bounds before looking up the record or its window.
+  lda SPRY+1
+  beq vertical
+  cmp #$FF
+  bne invisible
+  lda SPRY
+  clc
+  adc #192-SAFE_TOP-SAFE_HIGH
+  bcc invisible
+  bcs horizontal
+vertical: lda SPRY
+  cmp #192+SAFE_TOP
+  bcs invisible
+horizontal: lda SPRX+1
+  beq visible
+  cmp #$FF
+  bne right
+  lda SPRX
+  cmp #SAFE_LEFT+SAFE_WIDE
+  bcc invisible
+  bcs visible
+right: cmp #1
+  bne invisible
+  lda SPRX
+  cmp #SAFE_LEFT
+  bcc visible
+invisible: clc
+  rts
+visible: cpy FRAME_DATA
+  bcs invisible
   lda #0
   sta SAFEPIECE
   lda $DD00,y
   and #$40
   beq record
   jsr WINDOW_PREP
-record: jsr GET_FRAME
-  lda PIECES
+record: lda FACING
+  beq raw
+  lda $DC00,y
+  sta FRAMEPTR
+  lda $DD00,y
+  and #15
+  bne mirrored
+  cmp FRAMEPTR
+  beq raw
+mirrored: ora #$C0
+  sta FRAMEPTR+1
+  lda #0
+  sta FACING
+  beq size
+raw: tya
+  asl a
+  tay
+  bcs upper
+  lda FRAME_DATA+1,y
+  sta FRAMEPTR
+  lda FRAME_DATA+2,y
+  bpl high
+upper: lda FRAME_DATA+$101,y
+  sta FRAMEPTR
+  lda FRAME_DATA+$102,y
+high: ora #$C0           \ the offsets share the $C000 frame-data base
+  sta FRAMEPTR+1
+size: ldy #0
+  lda (FRAMEPTR),y
+  sta PIECES
   beq empty
+  iny
+  sty OFFSET
   lda SPRX+1
   ora SPRY+1
   bne slow
@@ -31,6 +89,8 @@ record: jsr GET_FRAME
   sbc #SAFE_TOP
   cmp #SAFE_HIGH
   bcs slow
+  lda FACING
+  bne slow
   lda PIECES
   asl a
   asl a
@@ -39,8 +99,6 @@ record: jsr GET_FRAME
   ldx OAMNEXT
   sta OAMNEXT
   ldy #1
-  lda FACING
-  bne turned
 plain: lda (FRAMEPTR),y
   clc
   adc SPRY
@@ -68,50 +126,70 @@ finish: lda WINDOW_PENDING
   beq done
   jmp WINDOW_FINISH
 done: rts
-slow: lda SPRX         \ 128 or more outside on any side: no piece is to be seen, as they are within a signed byte
-  cmp #128
-  lda SPRX+1
-  adc #0
-  cmp #2
-  bcs empty
-  lda SPRY
-  cmp #128
-  lda SPRY+1
-  adc #0
-  cmp #2
-  bcs empty
-piece: jsr PUT_PIECE
-  bcs finish
-  dec PIECES
-  bne piece
-  beq empty
-turned: lda (FRAMEPTR),y
-  clc
+slow: jmp clipped
+clipped: ldy OFFSET       \ DRAW_FRAME enters this loop with SAFEPIECE clear
+  ldx #0
+  lda (FRAMEPTR),y
+  bpl ysign
+  dex
+ysign: clc
   adc SPRY
+  sta TEMP
+  txa
+  adc SPRY+1
+  bne skip
+  lda TEMP
+  cmp #23
+  bcc skip
+  cmp #215
+  bcs skip
+  ldx OAMNEXT
   sta OAM,x
   iny
   lda (FRAMEPTR),y
   sta OAM+1,x
   iny
   lda (FRAMEPTR),y
-  eor #$40
+  eor FACING
   sta OAM+2,x
   iny
   lda (FRAMEPTR),y
-  eor #$FF
+  ldy #0
+  bit FACING
+  bvc xsign
+  cmp #$80
+  bcc mirrorneg
+  cmp #$F9
+  bcc mirror
+mirrorneg: dey
+mirror: eor #$FF
   sec
   sbc #7
-  clc
+  jmp addx
+xsign: cmp #0
+  bpl addx
+  dey
+addx: clc
   adc SPRX
   sta OAM+3,x
-  iny
+  tya
+  adc SPRX+1
+  bne skip
   inx
   inx
   inx
   inx
+  stx OAMNEXT
+  beq full
+skip: lda OFFSET
+  clc
+  adc #4
+  sta OFFSET
   dec PIECES
-  bne turned
-  beq empty
+  bne clipped
+  jmp empty
+full: sec
+  jmp finish
 END-CODE
 CODE AT_SLOT \ X = slot, GPX = pixels to the right -> SPRX, SPRY
   lda OXL,x
@@ -121,9 +199,10 @@ CODE AT_SLOT \ X = slot, GPX = pixels to the right -> SPRX, SPRY
   lda OXH,x
   sbc CAMX+1
   sta SPRX+1
-  lda SPRX
+  lda GPX
+  beq below
   clc
-  adc GPX
+  adc SPRX
   sta SPRX
   bcc below
   inc SPRX+1
@@ -169,6 +248,8 @@ CODE PUT_ROPE \ X = slot of a rope: its end, the hook at the top, and what is be
   lda #0
   sta GPX
   jsr AT_SLOT
+  jsr above
+  bcs invisible
   lda OFRAME,x
   sta GPX              \ pieces between
   lda OTYPE,x
@@ -185,15 +266,86 @@ body: lsr GPX
   jsr up
 pairs: lda GPX
   beq hook
-  jsr up
+  \ F_ROPE2 is packed as one fixed-window piece at (-4,-4).
+  \ Its tile and attributes are in the linked frame tables.
+  lda SPRX
+  sec
+  sbc #4
+  sta GTMP
+  lda SPRX+1
+  sbc #0
+  bne generic
+  lda SPRY
+  sec
+  sbc #12             \ first pair: eight up to its origin, four up to its top
+  tay
+  lda SPRY+1
+  sbc #0
+  sta SPRY+1
+  ldx OAMNEXT
+bodypair: lda SPRY+1
+  bmi invisible
+  bne advance
+  cpy #23
+  bcc invisible
+  cpy #215
+  bcs advance
+  tya
+  sta OAM,x
+  lda $DE00+F_ROPE2
+  sta OAM+1,x
+  lda $DF00+F_ROPE2
+  sta OAM+2,x
+  lda GTMP
+  sta OAM+3,x
+  inx
+  inx
+  inx
+  inx
+  stx OAMNEXT
+  beq filled
+advance: tya
+  sec
+  sbc #16
+  tay
+  bcs samepage
+  dec SPRY+1
+samepage: dec GPX
+  bne bodypair
+  tya
+  clc
+  adc #12             \ recover the origin for the hook
+  sta SPRY
+  bcc hook
+  inc SPRY+1
+  bcs hook
+filled: sec
+  rts
+generic: jsr up
+  jsr above
+  bcs invisible
   lda #F_ROPE2
   jsr DRAW_FRAME
   bcs out
   jsr up
   dec GPX
-  bpl pairs
+  bne generic
 hook: lda #F_ROPETOP
   jmp DRAW_FRAME
+invisible: clc
+  rts
+above: lda SPRY+1       \ once above the picture, all the rest of the rope is higher
+  bpl notabove
+  cmp #$FF
+  bne high
+  lda SPRY
+  clc
+  adc #192-SAFE_TOP-SAFE_HIGH
+  bcc high
+notabove: clc
+  rts
+high: sec
+  rts
 up: lda SPRY
   sec
   sbc #8
@@ -340,8 +492,12 @@ sides: lda ITEM_LOOKS,y
   asl a
   bpl plain
   jmp SIDED
-plain: lda ITEM_FRAMES,y
-  jmp PUT_SLOT
+plain: cpy #IT_LAMPITEM-$80
+  lda ITEM_FRAMES,y
+  bcc still
+  adc OFACE,x          \ carry is set
+  sbc #0
+still: jmp PUT_SLOT
 bomb: lda #0           \ never mirrored, not in his hands either
   sta FACING
   lda OTIMERH,x
@@ -352,11 +508,29 @@ bomb: lda #0           \ never mirrored, not in his hands either
   bcs slow
   and #1
   bpl which
-slow: lda OTIMERL,x    \ 120 at most
-ten: sec
+slow: lda OTIMERL,x
+  \ Remainder modulo ten, also for the whole byte in an old save.
+  cmp #160
+  bcc r160
+  sbc #160
+r160:
+  cmp #80
+  bcc r80
+  sbc #80
+r80:
+  cmp #40
+  bcc r40
+  sbc #40
+r40:
+  cmp #20
+  bcc r20
+  sbc #20
+r20:
+  cmp #10
+  bcc r10
   sbc #10
-  bcs ten
-  adc #10
+r10:
+  cmp #0
   beq dark
   cmp #6
   lda #0
