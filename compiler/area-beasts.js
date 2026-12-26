@@ -7,7 +7,7 @@
 //   area-beasts.js join GAME OUT ROM    puts banks 40-52 and 67 into ROM
 const fs = require('fs'), path = require('path'), K8 = 0x2000, BANK = 67, FIRST = 75;           // FIRST: number of each area's first list, behind those of the mines
 const { THING: LISTED } = require('./things').romThings(true), specs = { ...require('../reference/area-jungle').specs, ...require('../reference/area-ice').specs, ...require('../reference/area-temple').specs };
-const THING = { ...LISTED, alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4, magma: 0xC5, magmaMan: 0xC6, fly: 0xC7 };       // made in play only: MADE of compiler/area-mobs.js
+const THING = { ...LISTED, alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4, magma: 0xC5, magmaMan: 0xC6, fly: 0xC7, psychicWaveP: 0xC8 };       // made in play only: MADE of compiler/area-mobs.js
 const fail = s => { throw Error('area-beasts: ' + s); };
 const PARTS = [40, 41, 42, 43, 44, 45, 46, 47, 48, 50, 51, 52];
 // Of each kind: what forth/tools/between-pack.js calls its killed, and a sprite for each of its picture boxes in `specs`. In the order of the types in their
@@ -45,9 +45,10 @@ const KINDS = {
     { type: 'tombLord', killed: 'tomblords', first: 0, begins: 0, turns: false, fast: ['sTombLordAttackL', 'sTombLordAttackR'],
       sprites: ['sTombLordLeft', 'sTombLordWalkL', 'sTombLordTurnR', 'sTombLordAttackL', 'sTombLordRight', 'sTombLordWalkR', 'sTombLordTurnL', 'sTombLordAttackR'] },
     { type: 'fly', killed: null, first: 8, sprites: ['sFlyLeft'] },
+    { type: 'psychicWaveP', killed: null, first: 8, turns: false, sprites: ['sPsychicWaveP'] },
   ],
 };
-const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
+const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly', 'psychicWaveP'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
 // What they leave, and what only some areas have. It stands first in the same page: PUT_ITEM of game-draw.fth takes 0 and 1 for the sceptre, 0 for ankh and crown, and one number
 // for the fire frog's bomb in every area. So the jungle's one picture of a jumping fire frog fills the second place there
 const SPEARS = ['sSpearsLeft', 'sSpearsRight'];                                                  // PUT_SPEARS of game-draw.fth: an empty picture, five to the left, five to the right
@@ -114,7 +115,7 @@ function words(game, out) {
   const extra = require('../forth/tools/between-pack').extra, byType = f => Array.from({ length: 0xE0 - 85 }, (_, i) => { const b = BEASTS.find(b => THING[b.type] === 85 + i); return b ? f(b) : 0; });
   // the boxes of all pictures of types 85-DF, one after the other, for the arrow traps; the first is of those that have none. OEXTRA counts from firstPic on
   const { specs: every, firstPic } = require('./area-mobs'), boxes = [[0, 0, 1, 1]], base = Array(0xE0 - 85).fill(0);
-  for (const t in firstPic) if (THING[t] >= 85 && THING[t] < 0xE0 && !EFFECTS.includes(t)) { base[THING[t] - 85] = boxes.length - firstPic[t] & 255; boxes.push(...every[t][6]); }
+  for (const t in firstPic) if (THING[t] >= 85 && THING[t] < 0xE0) { base[THING[t] - 85] = boxes.length - firstPic[t] & 255; boxes.push(...every[t][6].map(b => EFFECTS.includes(t) ? [0, 0, 1, 1] : b)); }
   const killed = k => { const i = extra.indexOf(k); return k === null ? 255 : i < 0 ? fail('killed ' + k) : i; };
   const each = areas.map((area, i) => {
     const all = lists(area), { at } = page(area), k = '_' + (i + 1); let n = 0; const starts = all.map(l => (n += l.frames.length) - l.frames.length);

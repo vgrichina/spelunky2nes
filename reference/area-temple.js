@@ -8,8 +8,9 @@
 const H=require('./hero'),C=require('./creatures'),A=require('./area-jungle'),Z=require('./area-ice');
 const {SOLID,LADDER,overlaps}=require('./hero-map');
 const {KIND,kindLiquid}=require('../compiler/kinds');
-const {box,active,move,fall,canStomp,bite,tumble,slow,carried,released,kill,along,within,apart,itemBox,bodyBox,lava,middle}=A.parts;
+const {box,active,move,fall,canStomp,bite,tumble,slow,carried,released,kill,along,toward,within,apart,itemBox,bodyBox,lava,middle}=A.parts;
 const {enemy,rounded,glide,seen,addBlock,struckBy,beamed}=Z.parts;
+const loaded=(p,w)=>!w.nes||p.slot!==undefined||p.source===255;
 const F=H.math.scalar,mul=H.math.mul,S=A.S;
 const id=name=>KIND[name]??-1;
 const K=Object.fromEntries('lava lavaTop lavaSpurt brick rubyBrick block stoneDoor stoneDoorLow ceilingTrap trapBlock smashTrap goldDoor exit xoc xocDiamond xocSapphire xocEmerald xocRuby'.split(' ').map(n=>[n,id(n)]));
@@ -460,20 +461,21 @@ function use(o,w,pad,ducks){                        // scrUseItem 276-328. True:
 }
 const mul5=v=>Math.round(v*0.4);
 const WAVE=[1,2,3,5,5,6];                           // half its size, picture by picture; from the 6th to the 24th 6, then 7
+const foe=p=>enemy(p)&&p.type!=='fakeBones';      // oFakeBones.gml: its parent is no oEnemy
 function waveP(o,w){
     if(o.counter>0){o.counter--;glide(o,o.vx,0);}
     else{
         const p=seen(o);let best=null,least=Infinity;
-        for(const q of w.objects)if(enemy(q)){const d=(q.x-p.x)**2+(q.y-p.y)**2;if(d<least){least=d;best=q;}}
-        if(best)o.way=along(best.x+8-p.x,best.y+8-p.y);
-        const [x,y]=o.way||[o.vx<0?-256:256,0];
-        glide(o,2*x,2*y);
+        for(const q of w.objects)if(foe(q)&&loaded(q,w)){const d=(q.x-p.x)**2+(q.y-p.y)**2;if(d<least){least=d;best=q;}}
+        if(best){const [x,y]=toward(w,best.x+8-p.x,best.y+8-p.y);o.vx=2*x;o.vy=2*y;}    // w.nes: halved where it is more than 175 away
+        else if(o.grown===5)o.vx=o.vx<0?-512:512;    // nobody is there: on as before
+        glide(o,o.vx,o.vy);
     }
     const p=seen(o),n=o.grown>>2,r=n===24?7:WAVE[Math.min(5,n)],b={x:p.x-r,y:p.y-r,w:2*r,h:2*r};
     for(const q of struckBy(w)){
-        if(q.dead||!overlaps(bodyOf(q),b))continue;
-        if(q.type==='damsel'){if(!q.invincible)beamed(q);w.remove(o);return;}
-        if(enemy(q)&&q.type!=='alienBoss'&&!q.invincible)beamed(q);
+        if(q.dead||!loaded(q,w)||!overlaps(w.nes?box(q):bodyOf(q),b))continue;
+        if(q.type==='damsel'){if(!q.invincible)beamed(q,w);w.remove(o);return;}
+        if(foe(q)&&q.type!=='alienBoss'&&!q.invincible)beamed(q,w);
     }
     if(++o.grown>=100)w.remove(o);
 }
@@ -545,7 +547,7 @@ function step(o,w){
     if(o.moved===w.time)return;                     // magma just thrown up has had its first step
     const creature=o.category==='creature';
     o.active=o.type==='tombLord'&&!w.nes?active(o,w,36,0):!creature||o.type==='magmaMan'||active(o,w);
-    if(w.nes&&/^magma|^fly$/.test(o.type))o.active=o.type==='magma'?active({x:o.x-8,y:o.y-8},w):active(o,w);    // there they sleep out of the view as all others do
+    if(w.nes&&/^magma|^fly$|^psychic/.test(o.type))o.active=o.type==='magma'?active({x:o.x-8,y:o.y-8},w):active(o,w);    // there they sleep out of the view as all others do
     if(!o.active&&!(w.nes&&o.held))return;
     if(o.twice)o.twice(o,w);                        // see area-jungle.js
     if(w.hasLava&&creature&&o.type!=='magmaMan'&&active(o,w)&&drowned(o,w))return;

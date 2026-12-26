@@ -876,7 +876,7 @@ function follow(s, seed, level, g, progress) {
   s.acts = () => { freeBefore = slotsFree(); result.slots = Math.max(result.slots, 64 - freeBefore); gone = play.items().filter(gaveBack); };   // a blast of this same step may wake it again
   play.w.hasSlot = () => play.w.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop').length < freeBefore;
   // what a creature makes in its own step finds no slot either when all 64 are in use: a shopkeeper's bullets, looks, magma. MALLOC of mobs-big.fth
-  const makeOne = play.w.spawn, BRIEF = new Set(['sight', 'bullet', 'webBall', 'alien', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly']);
+  const makeOne = play.w.spawn, BRIEF = new Set(['sight', 'bullet', 'webBall', 'alien', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'psychicWaveP', 'magma', 'fly']);
   play.w.spawn = (type, x, y, props) => { if (!BRIEF.has(type) || !steps || play.w.hasSlot()) return makeOne(type, x, y, props); result.noRoom++; return { type, x, y, vx: 0, vy: 0, ...props, dead: true }; };
   // What a blast wakes can come into the console's list behind the new explosion, if another explosion looks for creatures later in the same step: then it has its turn after it here too
   const begins = o => { o.turn = play.turn(); o.home ??= o.x + ',' + o.y; if (steps) { o.age = 0; if (o.collectDelay !== undefined) o.collectDelay = 20; } };

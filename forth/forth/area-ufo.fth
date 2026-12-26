@@ -19,10 +19,18 @@ CODE ABORN \ A = type, Y = its picture: X = a new one, 8 right of and below MXL,
   sta APIC,x
   lda #$0A
   sta OFL,x
-  lda #0
+  lda OTYPE,x
+  cmp #$C8             \ AT_PSYCHICWAVEP; not all banks with this word know the name. AYA and AYB are the spear traps' in the temple
+  beq wave
+  cmp #$C4             \ AT_PSYCHICWAVE
+  bne others
+wave: lda #0
+  sta OHP,x
+  beq order
+others: lda #0
   sta AYA,x
   sta AYB,x
-  txa
+order: txa
   ldy MCOUNT
   sta MORDER,y
   inc MCOUNT
@@ -217,9 +225,19 @@ c: lda MXL,y
   rts
 END-CODE
 CODE ABEAMED \ a ray or wave meets X: 3 lives, and up
-  lda #3
-  jsr ALESS
+  lda OTYPE,x
+  cmp #AT_MAGMAMAN
+  bne signed
+  sec                  \ his lives have no sign
+  lda OHP,x
+  sbc #3
+  bcs m1
   lda #0
+m1: sta OHP,x
+  jmp up
+signed: lda #3
+  jsr ALESS
+up: lda #0
   sta OVXL,x
   sta OVYL,x
   lda #$FF
@@ -776,16 +794,16 @@ ways: .byte $FF 1
 beside: .byte $F8 8
 lengths: .byte 5 30 5
 END-CODE
-CODE AMIDDLE \ MXL .. MYH = its place, rounded, to the even pixel at a half; AYA, AYB = 256ths
+CODE AMIDDLE \ MXL .. MYH = its place, rounded, to the even pixel at a half; MSTAT, OHP = 256ths
   jsr APLACE
-  lda AYA,x
+  lda MSTAT,x
   ldy MXL
   jsr more
   bcc qy
   inc MXL
   bne qy
   inc MXH
-qy: lda AYB,x
+qy: lda OHP,x
   ldy MYL
   jsr more
   bcc is
@@ -799,22 +817,212 @@ more: cmp #128         \ carry set: one more
   lsr a
 m: rts
 END-CODE
-CODE AWAVE \ the boss's wave in slot X: towards the hero, 2 a step; it hurts all others that it meets, and a damsel ends it
+CODE ANEAREST \ of the enemies the nearest to the place in AMIDDLE; ours is AREC. Carry set: MDX, MDY = its x, y + 8 - ours; clear: there is none
+  lda #$FF             \ no best yet: MW0, MW1, MB = its distance squared, MFX, MFY = x + y of it, more than the distance; MCR = its slot
+  sta MW0
+  sta MW1
+  sta MB
+  sta MFX
+  sta MFY
+  sta MCR
+  ldy #0
+loop: cpy MCOUNT
+  bcc one
+  jmp over
+one: ldx MORDER,y
+  iny
+  sty MCT
+  ldy OTYPE,x
+  cpy #MT_DAMSEL
+  beq far
+  cpy #$E3             \ the ghost is none, nor are bones that wait
+  beq far
+  cpy #MT_FAKEBONES
+  beq far
+  lda ABOX,y           \ gone, or no creature
+  beq far
+  sec
+  lda OXL,x
+  sbc MXL
+  sta MAX
+  lda OXH,x
+  sbc MXH
+  sta MC0
+  bpl xp
+  sec
+  lda #0
+  sbc MAX
+  sta MAX
+  lda #0
+  sbc MC0
+  sta MC0
+xp: lda MFX
+  cmp MAX
+  lda MFY
+  sbc MC0
+  bcc far
+  lda OYL,x            \ carry is set
+  sbc MYL
+  sta MAY
+  lda OYH,x
+  sbc MYH
+  sta MC1
+  bpl yp
+  sec
+  lda #0
+  sbc MAY
+  sta MAY
+  lda #0
+  sbc MC1
+  sta MC1
+yp: lda MFX
+  cmp MAY
+  lda MFY
+  sbc MC1
+  bcc far
+  lda #0
+  sta MV0
+  sta MV1
+  sta MCL
+  lda MAX
+  ldy MC0
+  jsr square
+  lda MAY
+  ldy MC1
+  jsr square
+  lda MV0              \ of two that are as near the first
+  cmp MW0
+  lda MV1
+  sbc MW1
+  lda MCL
+  sbc MB
+  bcs far
+  lda MV0
+  sta MW0
+  lda MV1
+  sta MW1
+  lda MCL
+  sta MB
+  stx MCR
+  clc
+  lda MAX
+  adc MAY
+  sta MFX
+  lda MC0
+  adc MC1
+  sta MFY
+far: ldy MCT
+  jmp loop
+over: ldx MCR
+  bmi none
+  clc
+  lda OXL,x
+  adc #8
+  tay
+  lda OXH,x
+  adc #0
+  sta MDXH
+  sec
+  tya
+  sbc MXL
+  sta MDXL
+  lda MDXH
+  sbc MXH
+  sta MDXH
+  clc
+  lda OYL,x
+  adc #8
+  tay
+  lda OYH,x
+  adc #0
+  sta MDYH
+  sec
+  tya
+  sbc MYL
+  sta MDYL
+  lda MDYH
+  sbc MYH
+  sta MDYH
+  ldx AREC
+  sec
+  rts
+none: ldx AREC
+  clc
+  rts
+square: sta $5205      \ MV0, MV1, MCL + (A + 256 * Y) squared; Y = 0 .. 3
+  sta $5206
+  clc
+  lda MV0
+  adc $5205
+  sta MV0
+  lda MV1
+  adc $5206
+  sta MV1
+  bcc s1
+  inc MCL
+s1: tya
+  beq s2
+  asl a
+  sta $5206
+  clc
+  lda MV1
+  adc $5205
+  sta MV1
+  lda MCL
+  adc $5206
+  adc squares,y
+  sta MCL
+s2: rts
+squares: .byte 0 1 4 9
+END-CODE
+CODE ATWICE \ twice as fast
+  asl OVXL,x
+  rol OVXH,x
+  asl OVYL,x
+  rol OVYH,x
+  rts
+END-CODE
+CODE AHISWAY \ the way of the sceptre's wave in slot X: 5 steps straight on, 6 a step, then to the nearest enemy, 2 a step
+  lda MTIME,x
+  cmp #5
+  bcc on
+  stx AREC
+  jsr ANEAREST
+  bcc none
+  lda #0
+  tay
+  jsr AAIM
+  jsr ATOWARDS
+  jmp ATWICE
+none: lda MTIME,x      \ nobody is there: on as before
+  cmp #5
+  bne on
+  lda OVXH,x
+  asl a
+  lda #2
+  bcc r
+  lda #$FE
+r: sta OVXH,x
+on: rts
+END-CODE
+CODE AWAVE \ the boss's wave in slot X: towards the hero, 2 a step; it hurts all others that it meets, and a damsel ends it. And the sceptre's: AHISWAY
   jsr AMIDDLE
-  jsr ADX
+  lda OTYPE,x
+  cmp #AT_PSYCHICWAVEP
+  bne boss
+  jsr AHISWAY
+  jmp goes
+boss: jsr ADX
   jsr ADY
   lda #0
   tay
   jsr AAIM
   jsr ATOWARDS
-  asl OVXL,x
-  rol OVXH,x
-  asl OVYL,x
-  rol OVYH,x
-  clc
-  lda AYA,x
+  jsr ATWICE
+goes: clc              \ 256ths of x and y: MSTAT, OHP; the game's pictures have OTIMERH and OYF
+  lda MSTAT,x
   adc OVXL,x
-  sta AYA,x
+  sta MSTAT,x
   ldy #0
   lda OVXH,x
   bpl p
@@ -824,14 +1032,39 @@ p: adc OXL,x
   tya
   adc OXH,x
   sta OXH,x
-  jsr AFLIES
+  clc
+  lda OHP,x
+  adc OVYL,x
+  sta OHP,x
+  ldy #0
+  lda OVYH,x
+  bpl q
+  dey
+q: adc OYL,x
+  sta OYL,x
+  tya
+  adc OYH,x
+  sta OYH,x
+  lda OTYPE,x
+  cmp #AT_PSYCHICWAVEP
+  beq keeps            \ that one keeps its speed for the time when nobody is left
   jsr AHALT
-  jsr AMIDDLE
+keeps: jsr AMIDDLE
   lda MTIME,x          \ half its size, 4 steps each
   lsr a
   lsr a
   tay
-  lda sizes,y
+  lda OTYPE,x
+  cmp #AT_PSYCHICWAVEP
+  bne size
+  cpy #16              \ it is small again longer: the boss's last picture is its 25th
+  bcc size
+  ldy #15
+  lda MTIME,x
+  cmp #96
+  bcc size
+  iny
+size: lda sizes,y
   sta MT
   sec
   lda MXL
@@ -851,7 +1084,7 @@ qb: lda MT
   stx AREC
   jsr ASEARCH
   lda #$FF
-  sta ADAMSEL
+  sta MFX              \ slot of a damsel in it; ADAMSEL lies in the records of the temple's creatures
 one: jsr AFINDS
   bcc last
   lda OTYPE,x
@@ -859,11 +1092,17 @@ one: jsr AFINDS
   beq one
   cmp #$E3             \ a ghost feels nothing
   beq one
-  cmp #MT_CAVEMAN      \ nor one from the ice: ATHAW of area-cold.fth
+  cmp #MT_CAVEMAN
+  bne c1
+  lda AREA_NUMBER      \ nor one from the ice: ATHAW of area-cold.fth
+  cmp #2
+  beq one
+c1: lda OTYPE,x
+  cmp #MT_FAKEBONES
   beq one
   cmp #MT_DAMSEL
   bne hit
-  stx ADAMSEL
+  stx MFX
   beq one
 hit: tya
   pha
@@ -871,19 +1110,64 @@ hit: tya
   pla
   tay
   jmp one
-last: ldx ADAMSEL
+last: ldx MFX
   bmi on
   jsr ABEAMED
   ldx AREC
   jmp MREMOVE
 on: ldx AREC
   inc MTIME,x
-  lda MTIME,x
-  cmp #68
-  bcc is
-  jmp MREMOVE
-is: rts
+  ldy #68
+  lda OTYPE,x
+  cmp #AT_PSYCHICWAVEP
+  bne life
+  ldy #100
+life: tya
+  cmp MTIME,x
+  beq gone
+  rts
+gone: jmp MREMOVE
 sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
+END-CODE
+CODE AWAVES \ a door for the game: he uses the sceptre, a wave 12 before him, 2 above his middle. Carry clear: there is no room. X stays
+  txa
+  pha
+  ldy #0
+  lda H_FACE
+  bmi left
+  lda #4               \ ABORN adds 8
+  bne side
+left: dey
+  lda #$EC
+side: clc
+  adc H_X
+  sta MXL
+  tya
+  adc H_X+1
+  sta MXH
+  sec
+  lda H_Y
+  sbc #10
+  sta MYL
+  lda H_Y+1
+  sbc #0
+  sta MYH
+  lda #AT_PSYCHICWAVEP
+  ldy #AP_PSYCHICWAVEP
+  jsr ABORN
+  bcc none
+  ldy #6
+  lda H_FACE
+  bpl right
+  ldy #$FA
+  lda #0
+  sta OFACE,x
+right: tya
+  sta OVXH,x
+  sec
+none: pla
+  tax
+  rts
 END-CODE
 CODE ASAUCERS \ the creature in slot X. A = 0: done
   lda OTYPE,x
@@ -899,8 +1183,10 @@ n2: cmp #AT_WRECK
   jsr AWRECK
   jmp out
 n3: cmp #AT_PSYCHICWAVE
+  beq wave
+  cmp #AT_PSYCHICWAVEP
   bne n4
-  jsr AWAVE
+wave: jsr AWAVE
   jmp out
 n4: jsr AFALLER
 out: lda #0

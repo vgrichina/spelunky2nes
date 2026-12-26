@@ -46,7 +46,7 @@ Module._load = function (name, ...rest) {
       if (w.spears) saw('steps with a spear'); if (w.spears?.some(s => s.born === w.time)) saw('spears come out'); if (w.hero.hp < hp) saw('a spear hits him'); if (w.settled > cells) saw('cells that lose their hold', w.settled - cells); };
     c.idol = w => { if (w.level < 16) w.idolTaken = w.time; };                   // the console sees it in the next step
     // an arrow trap sees the box of a creature's picture; a ray, a wave and magma never (oDetritus is not among the collisions of oArrowTrapTest)
-    c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'fly'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
+    c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'psychicWaveP', 'fly'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
     // of what the temple's levels have the console knows lava, also behind a trap that rests
     global.templeLava = (w, things) => { w.hidden = {}; if (w.level < 9) { w.cemetery = w.flags.cemetery; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell && things[i + 3]) w.hidden[things[i + 2] * w.cols + things[i + 1]] = things[i + 3]; } const hidden = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell) hidden.push({ type: 'hiddenCell', x: things[i + 1] * 16, y: things[i + 2] * 16, extra: things[i + 3] });
       const t = Object.assign(Object.create(w), { objects: hidden, flags: { cityOfGold: w.flags.cityOfGold } }); temple.setUp(t); w.mainExit = w.exit; for (const n of ['spurts', 'hasLava', 'temple', 'goldDoor']) w[n] = t[n];
@@ -73,20 +73,20 @@ put("const table = art('looks.bin'), pal = art('pal.bin');\nconst chr = art('chr
 put("const window = f => art('window/' + f), spriteTiles =", "const window = f => areaNow ? own('window/' + f) : art('window/' + f); let spriteTiles =");
 put('const pages = PAGES', 'let pages = PAGES');
 put('const ALTAR = [', 'let ALTAR = [');
-put('  play.place = () => { // before a step of the ROM\n', '  globalThis.beforeStep = null;\n  play.place = () => { // before a step of the ROM\n    globalThis.beforeStep?.(); globalThis.beforeStep = null;\n');
+put('  play.place = () => { // before a step of the ROM\n', '  globalThis.beforeStep = null; globalThis.heals = false;\n  play.place = () => { // before a step of the ROM\n    if (globalThis.heals) { globalThis.heals = false; play.w.hero.hp = 99; s.set("H_HP", 99); }   // never while a step is under way\n    globalThis.beforeStep?.(); globalThis.beforeStep = null;\n');
 // the creatures
 put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", "; const mineLists = creaturePictures(JSON.parse(art('creature-states.json')), sprites); let lists = mineLists; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
 put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + (o.type === "manTrap" && o.pic === 1 && o.meal ? 3 + o.meal : o.pic) : people[o.type] ?');
 put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 8 && level < 13) coldAt(w, g.things); if (level > 4 && level < 9 || level > 12 && level < 16) templeLava(w, g.things); w.market = null; for (let i = 0; g.things[i]; i += 4) if (g.things[i] === THING.xMarket) w.market = { x: g.things[i + 1] * 16, y: g.things[i + 2] * 16 }; const makes = w.spawn; w.spawn = (t, ...a) => { if (t === "sight" && w.time && w.hasSlot && !w.hasSlot()) return { dead: true }; if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
 // a caveman whom a creature of ours kills while he is stunned counts when he comes to rest
 put("    play.kills().forEach(", "    if (areaNow & 1 && play.w.spearTraps) { const T = play.w.spearTraps, m = k => nes.prgRam[k - 0x6000]; if (m(0x67A8) !== T.length) bad('spear traps', m(0x67A8), T.length); const F = (play.w.falling ?? []).map(b => b.i % COLS + ',' + (b.i / COLS | 0) + ':' + b.left).sort().join(' '), G = Array.from({ length: m(IDOLFALL[0]) }, (_, i) => [m(IDOLFALL[1] + i), m(IDOLFALL[2] + i), m(IDOLFALL[3] + i)]).filter(b => b[0] && b[2] < 128).map(b => b[0] + ',' + b[1] + ':' + b[2]).sort().join(' '); if (F !== G) bad('idol blocks', G + ' raw ' + [0x67AE, 0x67A9, 0x6790, 0x6791, 0x6798, 0x67A0, 0x67A1, 0x67AC, 0x67AD, 0x7DF4].map(m), F); T.forEach((t, i) => { const got = m(0x66E8 + i) ? m(0x6718 + i) & 63 : 'gone', want = t.gone ? 'gone' : t.rest; if (got !== want) bad(`spear trap ${i} at ${t.x},${t.y}, creatures ${play.mobs().map(o => o.type + '/' + play.slot(o) + ' ' + [o.x, o.y, o.active, o.status])}, things ${thingsNow()}; ${play.items().map(o => o.type + '/' + itemSlots.get(o) + ' ' + o.x + ',' + o.y)}`, got, want); }); }\n    for (const o of play.w.objects) if (o.falls && o.status === 99) { o.falls = false; play.w.stats.kills++; play.w.stats.cavemanKills = (play.w.stats.cavemanKills ?? 0) + 1; }\n    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    for (const o of play.mobs()) if (o.active && /^magma/.test(o.type)) result.beasts[o.type] = (result.beasts[o.type] ?? 0) + 1;\n    play.kills().forEach(");
-put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'])");
+put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'psychicWaveP', 'magma', 'fly'])");
 put("objectsBefore = play.w.objects.length; play.step(pad);", "objectsBefore = play.w.objects.length; if (areaNow > 1) for (const o of play.mobs()) o.slot ??= play.slot(o); play.step(pad);");   // `loaded` of area-ice.js: which creatures the console has in play
 put('a = o.anim ??= {', 'a = o.film ??= {');                                 // in area-ice.js `anim` is the creature's own
 // two of them keep the count of their pictures where the others count their steps; what a creature leaves behind is new to the items' code in the next step
-put("vy: wide('OVY', i), status: field('OXF', i), counter: field('OTIMERL', i),", "vy: wide('OVY', i), status: field('OXF', i), counter: ['alienEject', 'psychicWave', 'fly'].includes(ALIVE[field('OTYPE', i)]) ? 0 : field('OTIMERL', i),");
+put("vy: wide('OVY', i), status: field('OXF', i), counter: field('OTIMERL', i),", "vy: wide('OVY', i), status: field('OXF', i), counter: ['alienEject', 'psychicWave', 'fly'].includes(ALIVE[field('OTYPE', i)]) ? 0 : ALIVE[field('OTYPE', i)] === 'psychicWaveP' ? Math.max(0, 5 - field('OTIMERL', i)) : field('OTIMERL', i),");
 // magma: its slot is 8 left of and above its place; it and the men keep more in the fields of the others
-put('  let steps = 0;\n  const here', `  const creature = i => { const o = creatureOf(i), time = o.counter, state = field('OXF', i); if (/^magma/.test(o.type)) o.hp &= 255;
+put('  let steps = 0;\n  const here', `  const creature = i => { const o = creatureOf(i), time = o.counter, state = field('OXF', i); if (/^magma/.test(o.type)) o.hp &= 255; if (/^psychicWave/.test(o.type)) { o.status = 0; o.hp = 1; }   // 256ths of its place
     if (o.type === 'magma') { o.x += 8; o.y += 8; o.status = o.counter = 0; o.life = time; o.anim = state; } else if (o.type === 'magmaMan') { if (state === 99) { o.anim = time; delete o.counter; } else o.anim = field('OEXTRA', i) >> 4; } return o; };
   let steps = 0;\n  const here`);
 put('  const creature = i => ({ type', '  const creatureOf = i => ({ type');
@@ -160,7 +160,7 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
   // BEAST=type: levels that have one; he is put beside it with a whip
   if (process.env.BEAST) {
     if (w.hero.fallTimer > 15) return null;   // the console has taken the hearts of this fall already
-    w.hero.hp = 99; s.set('H_HP', 99);
+    globalThis.heals = true;
     // LIFT=bone: a rock or skull turns into a fish bone beside one that is awake; he throws it
     if (process.env.LIFT === 'bone' && !w.held) {
       const o = play.items().find(o => ['rock', 'skull'].includes(o.type) && !o.held && play.slot(o) !== undefined && !(s.byte('OFL', play.slot(o)) & 4)), m = play.mobs().find(m => m.type === process.env.BEAST && m.active && !m.dead), n = o && play.slot(o);
@@ -176,7 +176,7 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
       const m = all.find(m => m.active && !fed.has(m) && play.slot(m) !== undefined), n = m && play.slot(m);
       if (m && process.env.LIFT === 'life') { fed.add(m); const life = [21, 11, 1][rnd(3)]; globalThis.beforeStep = () => { m.hp = life; s.poke('OHP', life, n); saw('weaker'); }; return { kind: 'scene', name: 'it is weaker', x: w.hero.x, y: w.hero.y, pad: 0, dash: [[0, 2]] }; }
       if (m && process.env.LIFT === 'dry') for (let i = 0; i < 200; i++) { const x = m.x + rnd(160) - 80 & ~7, y = m.y - rnd(120) & ~15; if (!free(x + 4, y + 8) || !free(x + 4, y + 24) || w.kind[(y + 4 >> 4) * COLS + (x + 4 >> 4)] === KIND.water || w.kind[(y + 4 >> 4) * COLS + (x + 4 >> 4)] === KIND.waterTop) continue;
-        fed.add(m); w.hero.hp = 99; s.set('H_HP', 99); const go = () => { m.x = x; m.y = y; for (const [k, v] of [['OXL', x & 255], ['OXH', x >> 8], ['OYL', y & 255], ['OYH', y >> 8]]) s.poke(k, v, n); saw('on the dry'); }; globalThis.beforeStep = go;
+        fed.add(m); globalThis.heals = true; const go = () => { m.x = x; m.y = y; for (const [k, v] of [['OXL', x & 255], ['OXH', x >> 8], ['OYL', y & 255], ['OYH', y >> 8]]) s.poke(k, v, n); saw('on the dry'); }; globalThis.beforeStep = go;
         return { kind: 'scene', name: 'looks at it', x: x + 4, y: y + 8, pad: 0, dash: [[0, 60]] }; }
     }
     const lies = !['dry', 'life', 'bone'].includes(process.env.LIFT) && process.env.LIFT && !w.held && all.find(m => m.active && (m.status < 3 || m.status === 98) && !m.vy && free(m.x + 8, m.y + 8));   // LIFT=1: one is stunned, and he lifts and throws it; LIFT=wall: it is put into the floor
@@ -190,7 +190,7 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
       const side = rnd(2) ? 1 : -1, mid = meal.type === 'damsel' ? 8 : 0, X = eater.x + 11 * side + mid, Y = eater.y + mid, n = play.slot(meal); fed.add(meal);
       if (n !== undefined && !w.map.hit(X - mid + 1, Y - mid, 14, 15)) globalThis.beforeStep = () => { meal.x = X; meal.y = Y; s.poke('OXL', X & 255, n); s.poke('OXH', X >> 8, n); s.poke('OYL', Y & 255, n); s.poke('OYH', Y >> 8, n); s.poke('MDIRTY', 1); saw('served'); };   // not while the ROM is in the middle of a step
     }
-    if (meal && all.length && rnd(4)) { const m = all[rnd(all.length)]; for (let i = 0; i < 30; i++) { const x = m.x + 8 + (rnd(2) ? 1 : -1) * (30 + rnd(50)), y = m.y + 8 - 16 * rnd(3); if (free(x, y)) { w.hero.hp = 99; s.set('H_HP', 99); return { kind: 'scene', name: 'he waits', x, y, pad: 0, dash: [[0, fed.has(meal) ? 120 : 20]] }; } } }
+    if (meal && all.length && rnd(4)) { const m = all[rnd(all.length)]; for (let i = 0; i < 30; i++) { const x = m.x + 8 + (rnd(2) ? 1 : -1) * (30 + rnd(50)), y = m.y + 8 - 16 * rnd(3); if (free(x, y)) { globalThis.heals = true; return { kind: 'scene', name: 'he waits', x, y, pad: 0, dash: [[0, fed.has(meal) ? 120 : 20]] }; } } }
     if (process.env.FEED === 'he' && all.length && !w.hero.dead) { const m = all.find(m => m.active && m.status < 2) ?? all[rnd(all.length)]; for (const d of [1, -1]) if (free(m.x + 8 - 14 * d, m.y + 8)) return { kind: 'scene', name: 'he goes in', x: m.x + 8 - 14 * d, y: m.y + 8, pad: d > 0 ? 1 : 2, dash: [[d > 0 ? 1 : 2, 30], [0, 60]] }; }
     // ARROW=1: a rock or skull turns into an arrow that hangs in a wall, where a monkey reaches it
     const rock = process.env.ARROW && play.items().find(o => ['rock', 'skull'].includes(o.type) && !o.buried && !o.held && play.slot(o) !== undefined), thief = all.find(m => m.active && !m.throwWait && [0, 1, 7].includes(m.status));
@@ -201,7 +201,7 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
       watched.push(rock);
     }
     for (let i = 0; i < 60 && all.length; i++) { const m = all[rnd(all.length)], d = rnd(2) ? 1 : -1, x = m.x + 8 - d * (14 + rnd(12)), y = m.y + 8;
-      if (free(x, y)) w.hero.hp = 99, s.set('H_HP', 99); else continue;
+      if (free(x, y)) globalThis.heals = true; else continue;
       return { kind: 'scene', name: 'beast', x, y, pad: d > 0 ? 1 : 2, dash: m.type === 'monkey' && rnd(3) ? [[0, 200]] : [[B, 2], [0, 14], [B, 2], [0, 10 + rnd(30)], [B | DOWN, 3], [0, 40], [B, 2], [0, 60]] }; }
   }
   // over the abyss, see over()
