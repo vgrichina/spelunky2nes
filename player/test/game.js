@@ -39,16 +39,18 @@ const heart = JSON.parse(window('hud-heart.json')), rope = JSON.parse(window('ro
 const ropePicture = (dy, tile, attr, dx, mask) => ({ frames: Buffer.from([1, 3, 0, 1, dy, tile, attr, dx]), banks: [255], slots: [255], masks: [mask] });
 pages.push(ropePicture(rope.dy, rope.tile, rope.attr, rope.dx, rope.mask));
 const pieces = (page, n) => { const f = pages[page].frames, at = f.readUInt16LE(1 + 2 * n); return Array.from({ length: f[at] }, (_, i) => [...f.subarray(at + 1 + 4 * i, at + 5 + 4 * i)]); };
-// dots of a frame, the last on top: x, y from its place, colour, top of its piece, left of its piece
+// Back-to-front dots: x, y, colour, piece top, piece left, original OAM piece index.
 const dots = new Map(), dotsOf = (page, n, flip) => {
   const key = page + ' ' + n + flip;
   if (dots.has(key)) return dots.get(key);
   const out = [];
-  for (const [dy, tile, a, dx] of pieces(page, n).reverse()) {
+  const frame = pieces(page, n);
+  for (let piece = frame.length - 1; piece >= 0; piece--) {
+    const [dy, tile, a, dx] = frame[piece];
     const attr = flip ? a ^ 64 : a, left = flip ? -8 - signed(dx) : signed(dx);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) {
       const v = attr & 128 ? 15 - y : y, p = bits(spriteTiles, (pages[page].banks[n] === 255 ? (tile & 1) * 4 + (tile >> 6) : pages[page].banks[n]) * 1024 + (tile & 62) * 16 + v + (v & 8), attr & 64 ? 7 - x : x);
-      if (p) out.push(left + x, signed(dy) + y, 16 + (attr & 3) * 4 + p, signed(dy), left);
+      if (p) out.push(left + x, signed(dy) + y, 16 + (attr & 3) * 4 + p, signed(dy), left, piece);
     }
   }
   dots.set(key, out);
@@ -182,15 +184,15 @@ function windowed(p, offered) {
 function drawSprites(p, out, colours) {
   // a line shows the first eight pieces that are on it, wherever they are from left to right
   const lines = new Uint8Array(256), hidden = new Set(); let used = p.hudHeart ? 2 : 0;     // the console has 64 pieces: what comes after them is not to be seen
-  p.sprites.forEach(({ page, frame, flip, x, y }, n) => pieces(page, frame).forEach(([dy, , , dx]) => {
+  p.sprites.forEach(({ page, frame, flip, x, y }, n) => pieces(page, frame).forEach(([dy, , , dx], piece) => {
     const top = y - p.y + 23 + signed(dy), left = x - p.x + (flip ? -8 - signed(dx) : signed(dx));
-    if (top >= 23 && top < 215 && left >= 0 && left < 256 && ++used) for (let k = 0; k < 16; k++) if (used > 64 || ++lines[top + 1 + k] > 8) hidden.add(n + ' ' + signed(dy) + ' ' + (flip ? -8 - signed(dx) : signed(dx)) + ' ' + k);
+    if (top >= 23 && top < 215 && left >= 0 && left < 256 && ++used) for (let k = 0; k < 16; k++) if (used > 64 || ++lines[top + 1 + k] > 8) hidden.add(`${n} ${piece} ${k}`);
   }));
   for (let n = p.sprites.length - 1; n >= 0; n--) {
     const { page, frame, flip, x, y } = p.sprites[n], d = dotsOf(page, frame, flip), sx = x - p.x, sy = y - p.y + 23;
-    for (let i = 0; i < d.length; i += 5) {
+    for (let i = 0; i < d.length; i += 6) {
       const top = sy + d[i + 3], left = sx + d[i + 4], px = sx + d[i];
-      if (hidden.size && hidden.has(`${n} ${d[i + 3]} ${d[i + 4]} ${d[i + 1] - d[i + 3]}`)) continue;
+      if (hidden.size && hidden.has(`${n} ${d[i + 5]} ${d[i + 1] - d[i + 3]}`)) continue;
       if (top >= 23 && top < 215 && left >= 0 && left < 256 && px >= 8 && px < 256) out[(sy + d[i + 1] + 1) * 256 + px] = colours[d[i + 2]];
     }
   }
