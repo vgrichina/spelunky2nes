@@ -585,6 +585,7 @@ function spearsHit(o,w,big){
     if(!s)return;
     if(big){
         if(o.hp<=0)return;
+        if(o.type==='hawkman')o.fast=false;
         o.status=S.STUNNED;o.counter=o.type==='shopkeeper'?5:200;o.vy=-1536;o.vx=s.x<o.x?1024:-1024;
     }
     w.speared?.(o);o.hp-=2;o.noKill=true;if(!BLOODLESS.has(o.type))w.blood(o,big?2:1);
@@ -770,5 +771,5 @@ function install(c=C){
     return c;
 }
 // What the other areas use too.
-const parts={swimOn,toward,box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater,lava,middle,tall};
+const parts={spearsHit,swimOn,toward,box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater,lava,middle,tall};
 module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,graveGhost,install,revive,udjat,marketDoor,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,struck,K,S,V,P,J};

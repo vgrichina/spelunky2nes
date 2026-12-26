@@ -49,9 +49,9 @@ const CREATURE_MAPS={
   bomb:{'131515':2,'201f1e':1,'404040':2,'808080':3},
   ghost:{'404040':2,'c0c0c0':3,'ffffff':3},
 };
-// The Ice Caves keep palette 2 for icy creatures. The shopkeeper uses the
-// hero's warm ramp, with the coat and the hair on its dark ink.
-const ICE_SHOPKEEPER_MAP={
+// The Ice Caves and Temple keep palette 2 for the local creatures. The keeper
+// uses the hero's warm ramp, with the coat and hair in the dark ink.
+const WARM_SHOPKEEPER_MAP={
   '120a08':1,'131313':1,'202020':1,'261410':1,'404040':1,'4b4b4b':1,
   '632f1d':1,'737373':2,'808080':2,'8e5925':2,c87a2c:2,ed1c24:2,
   e3a688:2,ffd8b5:3,c0c0c0:3,ffff40:3,ffffff:3,
@@ -123,7 +123,7 @@ function canonical(p){
   }
   variants.sort((a,b)=>Buffer.compare(a.data,b.data));return variants[0];
 }
-function gather(src,ice=false){
+function gather(src,ice=false,warmShop=ice){
   const animations=[],global=new Map(),seen=new Set(),order=[],excluded=[];let clipped=0;
   const poses=poseSources(src);
   for(const [group,selection,forced] of [...GROUPS,['hero',poseNames,0],['heroHead',heroHeads,2],['compassArrow',Object.values(COMPASS_ARROWS),3]]){
@@ -140,11 +140,11 @@ function gather(src,ice=false){
       const colors=gem(name,true);
       const head=group==='heroHead',basicHead=m.variant==='BASIC_HEAD';
       const poseColours=m.variant==='TUNNEL_HEAD'?[2,tunnelHeadMap(ice?1:2),ice?TUNNEL_ICE_HEAD:TUNNEL_HEAD]:POSE_COLOURS[m.variant];
-      const wall=WALL_SPRITES.test(name),iceKeeper=ice&&group==='shopkeeper';
-      const pal=wall?1:colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate||iceKeeper?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
+      const wall=WALL_SPRITES.test(name),warmKeeper=warmShop&&group==='shopkeeper';
+      const pal=wall?1:colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate||warmKeeper?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
       const inks=poseColours?.[2]??SPR[pal];
       for(let i=0;i<count;i++){
-        const map=colors?.map??poseColours?.[1]??(iceKeeper?ICE_SHOPKEEPER_MAP:group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
+        const map=colors?.map??poseColours?.[1]??(warmKeeper?WARM_SHOPKEEPER_MAP:group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=originals[i];
         const p=wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
         if(m.variant==='BASIC')for(const [,indices] of basicAccents(original,ice))indices.forEach((v,i)=>{if(v)p[i]=0;});
@@ -260,8 +260,8 @@ function paintMines(gathered,palettes){
   const used=new Set(gathered.animations.flatMap(a=>a.frames.flatMap(f=>f.parts.map(p=>p.key))));
   for(const key of gathered.global.keys())if(!used.has(key))gathered.global.delete(key);
 }
-function sprites(src,themed=false,ice=false){
-  const gathered=gather(src,ice),pages=pack(gathered),types=new Map(),actionMap=new Map();
+function sprites(src,themed=false,ice=false,warmShop=ice){
+  const gathered=gather(src,ice,warmShop),pages=pack(gathered),types=new Map(),actionMap=new Map();
   let next=128;let thing={};try{thing=Object.fromEntries(Object.entries(require('./things').THING).filter(([,id])=>id<MINE_THING_LIMIT));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}
   const heroActions={sStandLeft:0,sRunLeft:1,sJumpLeft:2,sFallLeft:3,sClimbUp:4,sDieL:5};
   const aliases={sGlove:'gloves',sCape:'capePickup',sMacheteRight:'machete',sMacheteLeft:'machete',sMattockRight:'mattock',sMattockLeft:'mattock',sPistolRight:'pistol',sPistolLeft:'pistol',sWebCannonR:'webCannon',sWebCannonL:'webCannon',sJetpackRight:'jetpack',sJetpackLeft:'jetpack',sBowRight:'bow',sBowLeft:'bow',sShotgunRight:'shotgun',sShotgunLeft:'shotgun',sKeyRight:'key',sKeyLeft:'key'};

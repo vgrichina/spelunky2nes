@@ -263,9 +263,16 @@ function floats(o,w){
     o.vy=0;if(w.time%20===0&&!w.map.hit(o.x+8,o.y+17,1,1,SOLID,o))o.y++;
     return true;
 }
-// w.nes: a rope is one thing, its top knows its pieces: all that are in the lava go at once, then one in 8 steps, as fast as the flame climbs
+// w.nes: lava stops the extending end. Submerged pieces go at once, then the flame climbs eight pixels in eight steps.
 function ropesFray(w){
-    for(const o of w.objects)if(o.type==='ropeTop'&&!o.dead&&o.count>0&&!(o.end&&!o.end.dead)){
+    for(const o of w.objects)if(o.type==='ropeTop'&&!o.dead){
+        const end=o.end??w.objects.find(p=>p.type==='ropeEnd'&&!p.dead&&p.x===o.x&&p.y===o.y+8*p.count);
+        if(end&&!end.dead){
+            if(!end.count||!lava(w,end.x+4,end.y))continue;
+            w.remove(end);
+            o.count=end.count;
+        }
+        if(!o.count)continue;
         const wet=()=>o.count>0&&lava(w,o.x+4,o.y+8*o.count),less=()=>{const p=w.objects.find(p=>p.type==='rope'&&!p.dead&&p.x===o.x-8&&p.y===o.y+8*o.count);if(p)w.remove(p);o.count--;};
         if(wet()){while(wet())less();o.flame=6;}
         else if(o.flame&&--o.flame===0){less();o.flame=8;}
@@ -589,6 +596,7 @@ function step(o,w){
     o.active=o.type==='tombLord'&&!w.nes?active(o,w,36,0):!creature||o.type==='magmaMan'||active(o,w);
     if(w.nes&&/^magma|^fly$|^psychic/.test(o.type))o.active=o.type==='magma'?active({x:o.x-8,y:o.y-8},w):active(o,w);    // there they sleep out of the view as all others do
     if(!o.active&&!(w.nes&&o.held))return;
+    if(w.nes&&o.type==='hawkman'&&o.active&&!o.held)A.parts.spearsHit(o,w,true);
     if(o.twice)o.twice(o,w);                        // see area-jungle.js
     if(w.hasLava&&creature&&o.type!=='magmaMan'&&active(o,w)&&drowned(o,w))return;
     steps[o.type](o,w);if(!o.dead)touch(o,w);

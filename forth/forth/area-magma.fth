@@ -25,6 +25,8 @@ CODE ASCORCH \ it burns the hero: two lives, and he is thrown 6 to the side. A =
   bne out
   jsr AOVER
   bcc out
+  lda #41              \ sndFlame, oMagma.gml 70 and oMagmaMan.gml 207
+  sta OLDNOISE
   lda #30
   sta H_INVINCIBLE
   lda H_HP+1

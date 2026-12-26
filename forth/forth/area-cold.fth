@@ -716,6 +716,9 @@ CODE AITSX \ TXL = x of the one in slot X, MCOL = its class; things: 8 to the ri
   bcs left
   dec TXH
 left: rts
+  .rep 16              \ keep the spring's slot and column loops on the same page
+  .byte 0
+  .end
 END-CODE
 CODE ASPRINGS
   lda #0

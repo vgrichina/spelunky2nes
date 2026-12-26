@@ -114,7 +114,10 @@ alive: dey
   bcs no
   cmp MOBVY
   beq no
-say: sty OLDNOISE
+say: lda OLDNOISE      \ the flame cue already explains a hit from magma
+  cmp #41
+  beq no
+  sty OLDNOISE
 no: ldy HELDWAS        \ the shopkeeper has taken him, and he lets go: the creatures' code does not say so to the thing
   bmi fire
   lda HELD+1

@@ -1340,6 +1340,13 @@ CODE GB_FRAYS \ X = slot of a rope. It burns from its end up: at once as far as 
   lda #0
   jsr GB_WET
   bcc dry
+  lda OTYPE,x
+  cmp #IT_ROPEEND
+  bne more
+  lda #IT_ROPE
+  sta OTYPE,x
+  lda #8
+  sta OSTATUS,x
 more: jsr piece
   lda OFRAME,x
   beq lit

@@ -59,6 +59,11 @@ function check(root,out,name){
     assert.equal(banks.size,1,'ordinary Yeti poses share one window');
     assert(!banks.has(255),'the shared Yeti window is streamed');
   }
+  if(name==='temple')for(const n of ['sDamselLeft','sDamselHoldL']){
+    const {page,frames}=sp.meta[n],f=frames[0],p=pages[page];
+    assert.equal(p.banks[f],255,n+' is a fixed picture');
+    assert.equal(p.masks[f]&0xe0,0,n+' leaves all three lendable windows free');
+  }
   assert.deepEqual(physical.subarray(0,window.bytes.length),window.bytes);
   // Olmec keeps review-only effects in the legacy pages. Their reserved
   // runtime frame IDs must be empty, while installed frames must draw fully.
@@ -113,10 +118,10 @@ function check(root,out,name){
   }
   const forms=file('look-forms.bin');assert.equal(forms.length,bg.forms.length*5);assert.deepEqual(forms,Buffer.from(bg.forms.flat()));for(const form of bg.forms)assert(form[4]%64*4096<chr.length);
   const base=sprites(source(root)),layoutData=JSON.parse(file('area-layout.json'));
-  const iceKeepers=new Set(name==='ice'?base.animations.filter(a=>a.group==='shopkeeper').map(a=>a.name):[]);
+  const warmKeepers=new Set(['ice','temple'].includes(name)?base.animations.filter(a=>a.group==='shopkeeper').map(a=>a.name):[]);
   for(const [n,m] of Object.entries(base.meta)){
     if(!sp.meta[n]&&name==='olmec'){assert(layoutData.omittedCommon.includes(n));continue;}
-    const expected=iceKeepers.has(n)?{...m,palette:0}:m;
+    const expected=warmKeepers.has(n)?{...m,palette:0}:m;
     assert.deepEqual(sp.meta[n],expected,`${n}: common sprite ID and appearance changed`);
   }
   assert.equal(layoutData.prgFrameBankCount,8);assert(sp.pages.length<=8);

@@ -28,12 +28,14 @@ const TEMPLE_LAVA=[15,0x27,0x16,0x37];
 const DOOR_INK={'000000':0,'070c10':0,'151e28':2,'34465b':3,'47617e':3};
 const terrainName=/^s(?:Lush|Dark|Ice|Temple|GTemple|GoldBlock)/;
 
-function quietDashes(pixels, period) {
+function quietDashes(pixels, period, keepDash) {
   let dash=0;
   return pixels.map((ink,i)=>{
     if(!ink)return 0;
     if(i%16===0||!pixels[i-1])dash++;
-    return dash%period===0?0:ink;
+    const beat=dash%period;
+    const visible=keepDash===undefined?beat!==0:beat===keepDash;
+    return visible?ink:0;
   });
 }
 
@@ -141,7 +143,7 @@ function areaBackground(src,base,area){
       const green=foliage(n,cell,palettes,area.number);
       const pal=wall?wallInkPalette:name==='bgLadyXoc'?1:green?.pal??(/^bgCaveTop/.test(name)?0:undefined);
       let pixels=wall?wallCell(name,cell,x,y):green?.p;
-      if(area.number===3&&/^(?:bgTemple|bgExtrasTemple)$/.test(name))pixels=quietDashes(pixels,2);
+      if(area.number===3&&/^(?:bgTemple|bgExtrasTemple)$/.test(name))pixels=quietDashes(pixels,4,name==='bgTemple'?1:0);
       const id=names[n]??add(n,cell,pal,pixels,{distinct:wall&&/^bg(?:Trees|Statues)$/.test(name)});
       ids.push(id);
 
@@ -413,6 +415,9 @@ function movingSolids(src,animations,global,palettes,solids){
 function areaSprites(src,base,area){
   const spritePalettes=area.number===2?ICE_SPR:area.number===3?TEMPLE_SPR:SPR;
   const common=area.number===2||area.number===3?base.animations.map(a=>a.pal===2&&a.group!=='heroHead'?{...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))}:a):base.animations;
+  // In the Temple a damsel can share a room with Hawkmen and two independently
+  // animated Tomb Lords. Keep her resting pictures out of the lendable windows.
+  const fixedFirst=area.number===3?['sDamselLeft','sDamselHoldL']:undefined;
   const extra=[],global=new Map(base.global),types=new Map(),usedTypes=new Set(Object.values(base.meta).map(m=>m.type));
   const selected=src.index.sprites.filter(m=>area.sprites.test(m.name)&&!base.meta[m.name]),rates=readSpriteRates(src,new Set(selected.map(m=>m.name))),composites={};
   let next=160;
@@ -458,7 +463,7 @@ function areaSprites(src,base,area){
   });
   const pages=[...base.pages,...pageData],meta=Object.assign({},base.meta,...pageData.map(p=>p.meta));
   for(const a of extra)if(a.frames.some(f=>f.parts.some(p=>(p.attr&3)!==a.pal)))meta[a.name].piecePalettes=a.frames.map(f=>f.parts.map(p=>p.attr&3));
-  return {animations:[...area.number===2||area.number===3?movingSolids(src,common,global,spritePalettes,area.number===2?ICE_SOLIDS:TEMPLE_SOLIDS):common,...extra],global,pages,meta,palettes:spritePalettes,extra,composites,types:Object.fromEntries(groups)};
+  return {fixedFirst,animations:[...area.number===2||area.number===3?movingSolids(src,common,global,spritePalettes,area.number===2?ICE_SOLIDS:TEMPLE_SOLIDS):common,...extra],global,pages,meta,palettes:spritePalettes,extra,composites,types:Object.fromEntries(groups)};
 }
 
 // Frame-local packing for areas. Keep complete animations co-resident when
@@ -660,7 +665,7 @@ function reviewArea(src,bg,sp,rest,areaName,out,boss){
 
 function buildArea(root,out,name){
   const area=areas[name];if(!area)throw Error('Unknown area '+name);
-  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src,false,name==='ice'),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp,area.number),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
+  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src,false,name==='ice',name==='ice'||name==='temple'),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp,area.number),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
   if(bg.city){
     write(out,'city-pal.bin',Buffer.from([...CITY_PALETTES.flat(),...sp.palettes.flat()]));

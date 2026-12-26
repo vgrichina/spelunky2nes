@@ -46,6 +46,8 @@ function fixedSpriteTiles(sp){
     const key=p.toString('latin1');add(key,p);
     return {x:16+i*8,y:7,attr:3,tile:tileFor(1,fixedKeys.get(key).index)};
   });
+  for(const a of sp.animations)if(sp.fixedFirst?.includes(a.name))
+    for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
   for(const a of sp.animations)if(!a.flex&&(FIXED_GROUPS.has(a.group)||FIXED_NAMES.has(a.name))){
     for(const f of a.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
     if(a.name==='sRopeEnd')add(double.key,double.p);

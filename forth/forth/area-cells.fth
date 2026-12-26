@@ -37,6 +37,7 @@ HEX
 7DB0 CONSTANT ABROW
 7ED6 CONSTANT AUSP     \ AREA_UNDER: the data stack
 7ED7 CONSTANT COVER    \ ACOVERED: the push block
+7EDA CONSTANT AHIDDEN  \ first hidden record or the list end; Olmec alone uses BG_INDEX_BASE here
 67FC CONSTANT ALISTN   \ how many; 255: not made in this step
 67AF CONSTANT WIN      \ columns and rows with traps that work: first, behind the last; then those with traps that can fall
 \ zero page of this file
@@ -172,10 +173,17 @@ same: dec BLOCKSLEFT
   rts
 END-CODE
 CODE AREA_KIND \ A = kind of what is left when the cell CC, CR goes: a second kind from the level's list, taken from it, or water, or 0
-  lda #<THINGS
+  lda AREA_NUMBER
+  cmp #1              \ thawing in the ice can repurpose an earlier record
+  bne all
+  lda AHIDDEN
+  sta LISTP
+  lda AHIDDEN+1
+  bne start          \ a pointer into THINGS always has a high byte
+all: lda #<THINGS
   sta LISTP
   lda #>THINGS
-  sta LISTP+1
+start: sta LISTP+1
 loop: ldy #0
   lda (LISTP),y
   beq none
@@ -968,9 +976,19 @@ left: sbc #0
   lsr a
   lsr a
   tay
-  lda $7F5B,y          \ AR2: no 256 more
+  lda $7F5B,y          \ AR2: clear the fast pose bit
   and #$FB
   sta $7F5B,y
+  lda OTYPE,x
+  cmp #AT_HAWKMAN
+  bne throws
+  lda OHP,x
+  cmp #3
+  bcs throws
+  lda $7F5B,y          \ a fatal spear hit is nobody's kill
+  ora #32
+  sta $7F5B,y
+throws:
   lda #0
   sta OVXL,x
   sta OVYL,x
@@ -991,7 +1009,9 @@ bleeds: ldy OTYPE,x
   cpy #AT_VAMPIRE      \ `bloodless`
   beq dry
   jsr AFX_DROPS
-dry: lda #$FF           \ nobody gets this kill, if it is one: game-beasts.fth
+dry: lda #8             \ sndHit, oEnemy.gml 155 and 163
+  sta OLDNOISE
+  lda #$FF             \ nobody gets this kill, if it is one: game-beasts.fth
   sta OFRAME,x
   lda OSTATUS,x        \ its step is not left out now
   ora #2
@@ -1801,6 +1821,7 @@ clear: sta $66E8,y
   sta WINSEEN+1        \ no view is there
   lda #0
   sta ASPEARS
+  sta AHIDDEN+1
   jsr parts
   lda #<THINGS         \ where the idol lies
   sta LISTP
@@ -1809,21 +1830,38 @@ clear: sta $66E8,y
 thing: ldy #0
   lda (LISTP),y
   beq done
-  cmp #MT_IDOL
-  beq idol
-  clc
+  cmp #HIDDEN
+  bne idol
+  lda AHIDDEN+1
+  bne nextthing
+  lda LISTP           \ no ordinary record earlier can hide a kind
+  sta AHIDDEN
+  lda LISTP+1
+  sta AHIDDEN+1
+  bne nextthing
+idol: cmp #MT_IDOL
+  bne nextthing
+  ldy AIDOLX+1
+  bpl nextthing        \ keep the first idol
+  ldy #1
+  lda (LISTP),y
+  jsr TIMES16
+  sta AIDOLX
+  sty AIDOLX+1
+nextthing: clc
   lda LISTP
   adc #4
   sta LISTP
   bcc thing
   inc LISTP+1
   bne thing
-idol: iny
-  lda (LISTP),y
-  jsr TIMES16
-  sta AIDOLX
-  sty AIDOLX+1
-done: pla
+done: lda AHIDDEN+1
+  bne ready
+  lda LISTP           \ an empty hidden list starts at the existing zero record
+  sta AHIDDEN
+  lda LISTP+1
+  sta AHIDDEN+1
+ready: pla
   tax
   rts
 parts: ldx #1          \ all that this file must know of, from the map's first row to its last

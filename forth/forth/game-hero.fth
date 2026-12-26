@@ -321,11 +321,7 @@ END-CODE
 CODE UNREST \ a block moved: all look again whether they lie on something. Keeps X, Y
   txa
   pha
-  ldx #31
-  lda AREA_NUMBER
-  cmp #4
-  bne l
-  ldx LOOSE            \ Olmec's records do not use BSTAT.
+  ldx LOOSE            \ only loose blocks can have the rest bit set by their motion
   beq clear
   dex
 l: lda BSTAT,x
@@ -339,6 +335,9 @@ clear: pla
   sta GRIDMOVED
   sta GMOVE
   rts
+  .rep 9               \ keep the following block motion loops on their pages
+  .byte 0
+  .end
 END-CODE
 CODE FALLPX \ round(speed / 256), at least 1, for the speeds 0, 154, 308 .. 2002, 2048
   .byte 1 1 1 2 2 3 4 4 5 5 6 7 7 8 8
@@ -722,7 +721,7 @@ none: ldx XSAVE
   sta 0,x
   sta 1,x
   rts
-  .rep 20              \ may go when the bank is full: it keeps the loops of SHOW-CREATURES inside their pages, 20-30 cycles a step
+  .rep 13              \ keeps the loops of SHOW-CREATURES inside their pages, 20-30 cycles a step
   .byte 0
   .end
 END-CODE
