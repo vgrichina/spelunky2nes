@@ -412,6 +412,17 @@ if (process.env.SPEARS) {
     const { x, y, pad } = put; put = null;`);
 }
 if (process.env.IDOL) { put('    let g = generate(seed, level, state);', `    for (let n = 0; n < 3000 && !(generate(seed, level, state).kind.includes(KIND.trapBlock) && generate(seed, level, state).things.some((v, k) => k % 4 === 0 && v === THING.goldIdol)); n++) seed = (seed + 1) >>> 0;\n    let g = generate(seed, level, state);`); put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 40 === 5'); }
+put('  const items = () => w.objects.filter', `  if (level === 16) {
+    // The tall room uses a 64-pixel vertical margin. The entrance picture
+    // begins at y = 400, as in oOlmec.gml's Create event.
+    w.edge = 64;
+    w.viewY = 0;
+    w.camera();
+  }
+  const items = () => w.objects.filter`);
+put('if (!s.leaving) s.speed = Math.min(16, 4 +', 'if (!s.leaving) s.speed = level === 16 ? 8 : Math.min(16, 4 +');
+put('    SEND_STAGE() { if (stepStart)', "    SEND_STAGE() { if (s.byte('HLEVEL') === 16) s.shakes?.(); if (stepStart)");
+put('  if (h.dead && !play.w.exited || !leave ||', '  if (s.smoked || h.dead && !play.w.exited || !leave ||');
 // Level 16: LOOK of rows 42-48 lies at 737C, and both maps are whole in PRG-RAM bank 2, where the picture comes from. It must hold what bank 0 has
 put("s.fresh = nes.prgRam.slice(0, 0x2000);", "s.fresh = nes.prgRam.slice(0, 0x2000); s.fresh2 = nes.prgRam.slice(0x4000, 0x6000);");
 put('assert.equal(m[0x910 + i], look[i]', 'assert.equal((level === 16 ? s.fresh2 : m)[0x910 + i], look[i]');
@@ -592,7 +603,22 @@ const FAULTS = {
   tallkeep: rom => word(rom, 'build/title/between.sym', 'BT_TALLKEEP', [80]),
 };
 const word = (rom, file, name, banks) => { const at = parseInt(fs.readFileSync(path.join(__dirname, '../..', file), 'latin1').split('\n').find(l => l.slice(5) === name), 16); for (const b of banks) { if (!(at >= 0xC000)) throw Error('no ' + name); rom[16 + b * 0x2000 + at - 0xC000] = 0x60; } };
-global.plantFault = rom => { if (process.env.FAULT) FAULTS[process.env.FAULT](rom); };
+function roomFixture(rom) {
+  // The area reference exercises the tall map without the boss. Keep the
+  // room renderer and ordinary play loop. olmec-parity.js plays the fight.
+  const symbols = fs.readFileSync(path.join(__dirname, '../../build/olmec-game/olmec-game.sym'), 'latin1');
+  const at = name => {
+    const address = parseInt(symbols.split('\n').find(line => line.slice(5) === name), 16);
+    if (!(address >= 0xc000 && address < 0xdffd)) throw Error('no room word ' + name);
+    return 16 + 91 * 0x2000 + address - 0xc000;
+  };
+  for (const name of ['L-FIGHT-INIT', 'L-BOSS-STEP', 'L-BODY', 'OLMEC-PUSH']) rom[at(name)] = 0x60;
+  rom.set([0xca, 0xca, 0xa9, 0, 0x95, 0, 0x95, 1, 0x60], at('OLMEC-ASLEEP?')); // 0 on the Forth stack
+}
+global.plantFault = rom => {
+  if (process.env.LEVEL === '16') roomFixture(rom);
+  if (process.env.FAULT) FAULTS[process.env.FAULT](rom);
+};
 put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");
 put('if (level === 4) { s.kept', 'if (false) { s.kept');
 put("      for (const c of all.checks) console.log('     ' + c);", "      console.log('     levels: ' + JSON.stringify(all.each) + '; steps of awake creatures: ' + JSON.stringify(all.beasts) + (all.endings ? `; ${all.endings} times the ending` : '') + (process.env.LEVEL === '16' ? `; ${all.deep} changed deep cells, shafts ${JSON.stringify(all.shafts)}` : '') + (process.env.SPECIAL ? '; special: ' + Object.keys(all.special).join(', ') : ''));\n      for (const c of all.checks) console.log('     ' + c);");
