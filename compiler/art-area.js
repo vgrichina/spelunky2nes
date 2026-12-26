@@ -52,6 +52,10 @@ function areaBackground(src,base,area){
     if(l.name.startsWith('bg')&&!(l.name.startsWith('bgCave_')&&area.number<3)&&!area.backgrounds.some(n=>l.name.startsWith(n+'_')))continue;
     if(/Tile(?:_\d+)?$/.test(l.name))continue;
     if(reserveUnplaced(l.name))continue;
+    if(area.number===2&&l.name==='sIceBlock'){
+      const ice={'070c10':0,'002157':1,'003471':1,'0072bc':2,'6dcff6':2,ffffff:3};
+      add(l.name,l.original,0,quantize(l.original,palettes[0],false,ice));continue;
+    }
     const green=foliage(l.name,l.original,palettes,area.number);
     const pal=l.pal===0&&area.ramp.join(',')!==BG[0].join(',')?1:l.pal;
     add(l.name,l.original,green?.pal??pal,green?.p??l.p);
@@ -118,7 +122,18 @@ function areaBackground(src,base,area){
     }else if(area.number===1&&/^sLush(?:Up|Down|Bottom|Left|Right|Top)/.test(name)){
       preferred=0;map={'261410':0,'63461d':1,'8e7c25':1,'c8ae2c':1,'406618':2,'8dc63f':3,'182808':0,'422e13':1,'8e5925':1};
     }else if(/^sTemple(?!Gold)/.test(name)){preferred=area.number>=3?0:2;map={'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3};}
-    else if(/^sWater/.test(name)){preferred=3;map={'0f1c1c':1,'0b1515':0,'234343':1,'396c6c':3};}
+    else if(area.number===2&&/^sMoai/.test(name)){
+      // The face and the chamber are made of the same blue stone.
+      preferred=0;map={'000000':0,'0b141e':0,'11323e':1,'115393':2,'1271d3':2};
+    }else if(area.number===2&&/^sAlien(?:Top|Floor|Front[23]?)$/.test(name)){
+      // Neutral metal shares the grey row. Its brown ink is for other props.
+      preferred=2;map={'000000':0,'202020':0,'212121':0,'404040':2,'595959':2,'808080':2,
+        a7a7a7:3,c0c0c0:3,dadada:3,ffffff:3,'100d25':0,'211c51':0,'3b366b':2};
+    }else if(area.number===3&&name==='sGoldDoor'){
+      // Reuse the temple's charcoal and grey for the frame, cream for the plate.
+      preferred=0;map={'000000':0,'070c10':0,'151e28':0,'2c1613':0,'34465b':2,'47617e':2,
+        c87a2c:1,ff9519:3,fcff21:3,ffffff:3};
+    }else if(/^sWater/.test(name)){preferred=3;map={'0f1c1c':1,'0b1515':0,'234343':1,'396c6c':3};}
     const green=foliage(name,frames[0],palettes,area.number,preferred);
     if(green){
       preferred=green.pal??preferred;
@@ -208,8 +223,16 @@ function sectionParts(im,ox,oy,start,end,pal,alignEnd){
     parts.push({dx:x-ox,dy:y-oy,original,pal:piecePalette(original,pal)});
   }return parts;
 }
-function colourPieces(original,ox,oy,pal,group,global,spritePalettes){
+const KING_ICE={'001035':1,'002681':1,'0059a1':2,'68adec':2,'9ddaf7':3,ffffff:3};
+const TOMB_SHADOW={'000000':1,'202020':1,'261410':1,'404040':2};
+const HAWK_SKIN={'8e5925':2,e3a688:2,ffd8b5:3,ffffff:3};
+
+function colourPieces(original,ox,oy,pal,group,global,spritePalettes,area){
   const fireMap=/^area-Magma/.test(group)?{'bf3000':1,'ff4200':2,'ff9519':2,'fcff21':3,'fff568':3,'ffffff':3}:undefined;
+  let inks=fireMap;
+  if(area===2&&group==='area-YetiKing')inks=KING_ICE;
+  if(area===3&&group==='area-TombLord')inks=TOMB_SHADOW;
+  if(area===3&&group==='area-Hawk')inks=HAWK_SKIN;
   let pieces,cut=0;
   const whole=hues(original);
   if(group==='area-UFO'){
@@ -243,7 +266,7 @@ function colourPieces(original,ox,oy,pal,group,global,spritePalettes){
   const p=Buffer.alloc(original.w*original.h),rendered=image(original.w,original.h);
   const parts=pieces.map(t=>{
     const piecePal=fireMap?pal:t.pal;
-    const sub=quantize(t.original,spritePalettes[piecePal],true,fireMap),c=canonical(sub);global.set(c.key,c.data);
+    const sub=quantize(t.original,spritePalettes[piecePal],true,inks),c=canonical(sub);global.set(c.key,c.data);
     for(let y=0;y<16;y++)for(let x=0;x<8;x++)if(sub[y*8+x]){
       const X=t.dx+ox+x,Y=t.dy+oy+y;if(X>=0&&Y>=0&&X<original.w&&Y<original.h)p[Y*original.w+X]=sub[y*8+x];
     }
@@ -284,7 +307,7 @@ function areaSprites(src,base,area){
   function gather(m,name,originals,ox,oy){
     const familyName=family(m.name),group='area-'+familyName;
     const pal=m.name==='sOlmecJewel'?3:/Frog|Monkey|Worship/.test(familyName)?/Frog/.test(familyName)&&familyName!=='FireFrog'?1:familyName==='FireFrog'?3:0:/ManTrap|Hawk/.test(familyName)?3:/Alien|Piranha|Laser/.test(familyName)?1:/Magma/.test(familyName)?0:/Lava|FireFrog/.test(familyName)?3:/Yeti|Vampire|Zombie|Psychic|Spears/.test(familyName)?2:choose(histogram(originals,true),spritePalettes,true);
-    const frames=originals.map(original=>{const f=colourPieces(original,ox,oy,pal,group,global,spritePalettes);if(original.w<=16&&f.max>2)throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);return f;});
+    const frames=originals.map(original=>{const f=colourPieces(original,ox,oy,pal,group,global,spritePalettes,area.number);if(original.w<=16&&f.max>2)throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);return f;});
     const candidates=rates.get(m.name)??[],nonzero=candidates.filter(r=>r.rate>0),distinct=new Set(nonzero.map(r=>r.rate)),fallback=area.rates.find(([pattern])=>pattern.test(m.name)),rate=originals.length===1?0:nonzero[0]?.rate??fallback?.[1]??0.5;
     const rule={name:'default',rate,loop:rate>0,source:originals.length===1?'Static supplied source image':nonzero[0]?.source??'Representative frame rate; source has no explicit numeric assignment',estimated:originals.length>1&&distinct.size!==1};
     const timing=[{...rule,steps:stepsFor(originals.length,rule)}];
