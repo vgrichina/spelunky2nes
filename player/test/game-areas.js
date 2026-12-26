@@ -527,7 +527,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -648,6 +648,17 @@ seed \${seed}, level \${13 + seed % 3}: \${result.steps} steps compared, \${proc
       for (let i = 0; i < 160; i++) { nes.pad = i % 60 < 2 ? 0x40 : 0; const n = waves; s.frame(); if (waves > n) heard += s.byte('OLDNOISE') === 48; } nes.pad = 0; struck += o.dead || o.hp < hp; }
     if (w.held?.type === 'sceptre') { until(() => !w.hero.stunned, 'steady', 60); const n = waves; nes.pad = 4; for (let i = 0; i < 12; i++) s.frame(); nes.pad = 0x44; until(() => !w.held, 'he lays it down', 12); nes.pad = 0; for (let i = 0; i < 20; i++) s.frame(); assert.equal(waves, n, 'no wave while he ducks'); }
     play.end(); assert(waves, 'no wave'); assert(heard, 'its sound'); return void console.log(\`PASS level \${13 + seed % 3}: \${waves} waves, \${struck} creatures struck; \${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
+  // a caveman inside a wall, standing and stunned: he is gone, and nobody's kill
+  if (ankh === 'walled') {
+    for (const lies of [false, true]) {
+      let o; for (seed = Number(process.argv[3] ?? 1); !o; seed++) if (Array.from(generate(seed, 13, {}).things).some((t, i) => i % 4 === 0 && t === THING.caveman)) { start(13, {}, 0); o = play.mobs().find(o => o.type === 'caveman'); if (!o) play.end(); }
+      until(() => play.time > 2, 'steps'); const near = [40, -24, 56, -40].find(d => room(o.x + d >> 4, o.y >> 4)); assert(near !== undefined, 'room beside him'); place((o.x + near & ~15) + 8, o.y + 8); until(() => play.slot(o) !== undefined && o.active, 'he is awake', 60);
+      const kills = w.stats.kills; before(() => { const i = play.slot(o), c = o.x >> 4, r = Array.from({ length: 6 }, (_, k) => (o.y >> 4) + k).find(r => play.g.kind[r * COLS + c] === KIND.brick); assert(r, 'a wall below him'); o.x = c * 16; o.y = r * 16; o.vy = 0; s.poke('OXL', o.x & 255, i); s.poke('OXH', o.x >> 8, i); s.poke('OYL', o.y & 255, i); s.poke('OYH', o.y >> 8, i); s.poke('OVYL', 0, i); s.poke('OVYH', 0, i); s.poke('MDIRTY', 1);
+        if (lies) { o.status = 98; o.counter = 100; s.poke('OXF', 98, i); s.poke('OTIMERL', 100, i); } });
+      let cry = false; until(() => { cry ||= s.byte('OLDNOISE') === 20; return o.dead; }, 'he is gone', 6); assert(cry || s.byte('OLDNOISE') === 20, 'his cry'); for (let i = 0; i < 60; i++) s.frame(); assert.equal(w.stats.kills, kills); play.end();
+    }
+    return void console.log(\`PASS a caveman in a wall is gone; \${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
   // a tomb lord dies on level 13 and leaves the sceptre, which he takes: every step and picture as in the reference
   if (ankh === 'tomb-lord') {

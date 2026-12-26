@@ -248,36 +248,19 @@ CODE MBOUNCE \ thrown: off the ceiling with 0.8 of the speed, off walls with 0.5
 side: lda MCL
   ora MCR
   beq floor
-  lda OVXH,x
-  bmi fromleft
-  clc                  \ (v + 1) / 2, then the other way
-  lda OVXL,x
-  adc #1
-  sta MQX
-  lda OVXH,x
-  adc #0
-  lsr a
-  ror MQX
-  sta MQX+1
+  lda OVXH,x           \ v >= 0: -(v + 1) / 2; else (1 - v) / 2: both are the lower half of (v < 0) - v
+  asl a
+  lda #0
+  rol a
   sec
-  lda #0
-  sbc MQX
-  sta OVXL,x
-  lda #0
-  sbc MQX+1
-  sta OVXH,x
-  jmp floor
-fromleft: sec          \ (1 - v) / 2
-  lda #1
   sbc OVXL,x
-  sta MQX
+  sta OVXL,x
   lda #0
   sbc OVXH,x
-  lsr a
-  ror MQX
+  cmp #$80
+  ror a
   sta OVXH,x
-  lda MQX
-  sta OVXL,x
+  ror OVXL,x
 floor: lda MCB
   bne lands
   rts
@@ -288,22 +271,16 @@ lands: lda OVYH,x
   bne up
   ldy OVYL,x
   beq still
-up: clc
-  lda OVYL,x
-  adc #1
-  sta MQX
-  lda OVYH,x
-  adc #0
-  lsr a
-  ror MQX
-  sta MQX+1
-  sec
+up: sec                \ -(v + 1) / 2 is the lower half of -v
   lda #0
-  sbc MQX
+  sbc OVYL,x
   sta OVYL,x
   lda #0
-  sbc MQX+1
+  sbc OVYH,x
+  sec
+  ror a
   sta OVYH,x
+  ror OVYL,x
   jmp slides
 still: lda #0
   sta OVYL,x
@@ -343,6 +320,13 @@ near: sec
   rts
 END-CODE
 
+CODE MSTILL \ Z set: it has no speed
+  lda OVXL,x
+  ora OVXH,x
+  ora OVYL,x
+  ora OVYH,x
+  rts
+END-CODE
 CODE MSTUNNED \ lies or flies stunned: comes to on the floor, state 0; a dead one stays, state 99
   jsr MBOUNCE
   lda OHP,x
@@ -355,10 +339,7 @@ CODE MSTUNNED \ lies or flies stunned: comes to on the floor, state 0; a dead on
   lda #0
   sta MSTAT,x
 out: rts
-body: lda OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
+body: jsr MSTILL
   bne out
   lda #99
   sta MSTAT,x
@@ -471,10 +452,7 @@ CODE MCAVEMAN
   lda OSTATUS,x
   and #2
   bne lives
-  lda OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
+  jsr MSTILL
   bne lives
   rts
 lives: lda OEXTRA,x
@@ -482,7 +460,16 @@ lives: lda OEXTRA,x
   sta OEXTRA,x
   jsr MSTAND
   bcc whole
-  lda OHP,x
+  jsr MCRUSHED
+  bcc spiked
+  lda MSTAT,x
+  asl a                \ 98 and more?
+  bmi whole            \ who lies is crushed at another place
+gone: lda #20          \ CavemanDie, as COUNT_BODY of game-mobs.fth
+  sta $7DFC            \ OLDNOISE of game-base.fth
+  inc MFATE            \ only blood is left of him, and it is nobody's kill
+  rts
+spiked: lda OHP,x
   beq was
   bmi was
   lda #99
@@ -491,9 +478,28 @@ was: lda #0
   sta OHP,x
   rts
 whole: lda MSTAT,x
-  cmp #98
-  bcc active
-  jmp stunned
+  asl a
+  bpl active
+  lda MFY              \ something solid at (x+8, y+12)?
+  cmp #4
+  lda MW0
+  bcc w
+  lda MW1
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+w: ldy MFX
+  cpy #8
+  bcs r
+  lsr a
+r: and #2
+  bne gone
+  lda #8
+  ldy #12
+  jsr MPOINT
+  bcs gone
+  jmp MSTUNNED
 active: lda MNB
   beq noblock
   jsr MFEET
@@ -558,7 +564,7 @@ walks: jsr MTURN
 ahead: lda MFX
   beq l2
   lda #$40
-  bne foot
+  .byte $2C
 l2: lda #$80
 foot: and MW1
   bne goes
@@ -589,7 +595,6 @@ slows: jsr MSLOW
   jsr MREACH
   bcc out
   jmp MHUMAN
-stunned: jmp MSTUNNED
 out: rts
 END-CODE
 

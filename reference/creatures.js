@@ -265,7 +265,9 @@ function step(o,w){
         o.type==='spider'?F(0.2):o.type==='giantSpider'?F(0.3):F(0.6),
         o.type==='shopkeeper'?F(8):F(10));
     const cx=o.x+(o.type==='damsel'?0:giant(o)?16:8),cy=o.y+(o.type==='damsel'?0:giant(o)?24:8);
-    if(m.point(cx,cy)||m.point(cx,cy+8,LETHAL)&&o.vy>F(2)){
+    const caveman=o.type==='caveman';
+    if(caveman&&m.point(cx,o.y+(o.status>=98?12:8))){w.blood(o,3);w.remove(o);return;}     // oCaveman.gml 54-72: he is gone, and nobody's kill
+    if(!caveman&&m.point(cx,cy)||m.point(cx,cy+8,LETHAL)&&o.vy>F(2)){
         o.hp=0;die(o,w);return;
     }
     if(o.hp<=0&&!o.deadBody){die(o,w);return;}

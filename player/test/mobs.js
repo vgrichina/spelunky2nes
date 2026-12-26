@@ -263,6 +263,7 @@ function run(seed) {
   let parked = null;
   let quick = seed * 2654435761 >>> 0 || 1;       // numbers of its own, so that all the rest stays as it was
   const fast = n => { quick ^= quick << 13; quick ^= quick >>> 17; quick ^= quick << 5; quick >>>= 0; return quick % n; };
+  let walled = null;
   for (let t = 0; t < STEPS; t++) {
     // --- hero, view, blocks, map: both sides get them ---
     if (!hold--) {
@@ -319,6 +320,11 @@ function run(seed) {
     camera();
     if (!shove && loose().length && rand(40) === 0) { shoved = loose()[rand(loose().length)]; shove = rand(40) + 1; shoveBy = rand(2) ? 1 : -1; }
     if (shove) { shove--; map.push(shoved, shoveBy); }
+    if (process.env.WALLED && t % 9 === 0 && loose().length) {   // WALLED=1: a block into a caveman, at any pixel: he stands, or has just been stunned or killed
+      const all = objects.filter(o => o.type === 'caveman' && !o.dead && !o.held && o.active), o = all[rand(all.length || 1)], b = loose()[0];
+      if (o && !(o.status < 98 && rand(4))) { b.x = o.x + rand(32) - 16; b.y = o.y + rand(36) - 16; b.vy = 0; still = b; walled = o; }
+    }
+    if (walled && walled.dead) { note('caveman walled in'); walled = null; }
     if (rand(150) === 0 && loose().length && objects.length) {   // a block over a creature, on the grid or not
       const b = loose()[rand(loose().length)], at = objects[rand(objects.length)], grid = rand(2) ? -16 : -1;
       const bx = at.x + rand(24) - 12 & grid, by = at.y + rand(24) - 12 & grid;

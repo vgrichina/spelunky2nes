@@ -365,10 +365,7 @@ CODE TTHING \ slot X: does it set off a trap? X stays
   lda OFL,x
   and TALL
   beq out
-  lda OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
+  jsr MSTILL
   beq out
   lda OYL,x
   lsr a
