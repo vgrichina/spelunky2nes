@@ -954,12 +954,13 @@ if (process.env.PAUSE) {
   put('function untilShown(s) {', `function pausePages(s, play, i) {
   const { nes } = s, { w } = play, h = w.hero, hold = (pad, n) => { nes.pad = pad; while (n--) s.frame(); nes.pad = 0; };
   const S = 0x20, A = 0x80, B = 0x40, START = 0x10, page = () => s.word('LOADMASK') === 0x18, two = n => String(n).padStart(2, '0');
-  const open = () => { hold(START, 3); for (let k = 0; !page(); k++) { assert(k < 60, 'no page'); s.frame(); } hold(0, 3); };
+  const open = () => { hold(START, 3); for (let k = 0; !page(); k++) { if (h.dead && s.byte('PAUSED') === 1) return false; assert(k < 60, 'no page'); s.frame(); } hold(0, 3); return true; };   // false: he died in that step, and the picture stands still as it did before there was a page
   const clock = steps => { const t = Math.floor(steps * 30 / 1000); return Math.floor(t / 60) + ':' + two(t % 60); };   // oGame.gml 66: 30 thousandths a step
   const line = r => String.fromCharCode(...nes.vram.subarray(0x400 + 32 * r, 0x420 + 32 * r)).trim();
+  let barBack; const barNow = () => nes.vram.slice(0x400, 0x440);   // as the level comes back: a step later a message may be over
   const back = () => {
     const all = result.pictures; hold(START, 2); for (let k = 0; s.word('LOADING'); k++) { assert(k < 60, 'the level does not come back'); s.frame(); }
-    hold(0, 12); assert(!w.paused && !s.byte('PAUSED') && result.pictures > all, 'he does not go on');
+    barBack = barNow(); hold(0, 12); assert(!w.paused && !s.byte('PAUSED') && result.pictures > all, 'he does not go on');
   };
   s.set('KILLSUM', 260); s.set('SAVESUM', 2); s.set('GMIN', 3); s.set('SHORTCUT', 0); nes.prgRam.set([1000 & 255, 1000 >> 8], 0x1F87);
   // in the step that is under way, for both: his hearts, his place, the end of his life, Kali's darkness
@@ -977,12 +978,33 @@ if (process.env.PAUSE) {
   const go = n => { place = spots[n]; hold(0, 50); };
   const look = () => { const all = others().filter(o => (isMob(o) ? o.active : o.turn !== undefined) && o.x > play.x && o.x < play.x + 240 && o.y > play.y && o.y < play.y + 190), dark = all.filter(o => s.light() && !s.light()(o.x >> 3, o.y >> 3)).length;
     const most = (n, v) => { result.scenes[n] = Math.max(result.scenes[n] ?? 0, v); }; most('around him', all.length); most('of them in the dark', dark); };
+  const gone = what => { // he is dead, and the level ends as ever
+    for (let k = 0; k < 400 && !h.dead; k++) s.frame(); assert(h.dead, 'he lives'); result.scenes[what] = (result.scenes[what] ?? 0) + 1;
+    const all = result.pictures; hold(0, 60); assert(result.pictures > all + 20, 'his fall is not seen');
+    for (let k = 0; k < 400 && s.word('LOADMASK') !== 30; k++) s.frame(); play.end(); waitScreen(s, 'gameover'); nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; throughScores(s);
+  };
+  const stillDead = () => { // the old pause of one who is dead
+    hold(0, 20); assert(s.byte('PAUSED') === 1 && !page() && w.paused && h.dead, 'the old pause'); hold(START, 3); hold(0, 6); assert(!w.paused, 'it goes on'); gone('the old pause, dead');
+  };
+  const over = () => { play = enter(s, undefined, 1); assert.equal(play.w.hero.hp, 4); assert.deepEqual([s.word('KILLSUM'), s.word('SAVESUM'), s.word('GMIN'), s.byte('PAUSED')], [0, 0, 0, 0]); hold(1, 20); play.end(); };
   hold(0, 20);
+  if (play.level === 16) { // no page there: the picture stands still. A that goes down meanwhile and stays down is no jump, one after it is
+    for (let k = 0; k < 160 && (h.state !== 10 || h.vy); k++) s.frame(); assert.equal(h.state, 10, 'he does not stand');
+    hold(START, 3); hold(0, 6); for (let k = 0, at = ''; k < 200 && at !== (at = s.word('CAMX') + ',' + s.word('CAMY')); k += 8) hold(0, 8);   // the view still arrives while it is paused, also in the reference
+    hold(0, 30); assert.match(String.fromCharCode(...nes.vram.subarray(0x400, 0x480)), /PAUSED/);
+    const level = () => nes.screen.slice(33 * 256), still = level(), y = h.y, time = play.time; hold(0, 30); hold(A, 20);   // the bar, whose money may still arrive, is the reference's in every picture
+    assert(s.byte('PAUSED') === 1 && w.paused && !page() && s.word('LOADMASK') !== 0x18 && play.time === time, 'the old pause'); assert.deepEqual(level(), still, 'the picture moves');
+    hold(A | START, 3); nes.pad = A; for (let k = 0; k < 16; k++) { s.frame(); assert.equal(h.y, y, 'A from the pause makes him jump'); }
+    assert(!w.paused && !s.byte('PAUSED') && play.time > time, 'he does not go on'); hold(0, 6); hold(A, 8); assert(h.y < y, 'he does not jump');
+    result.scenes['the old pause, level 16'] = 1; hold(0, 60); kill = true; gone('dies in level 16'); return over();
+  }
   for (let n = 0; n < 6; n++) {
     if (n % 2 === 0) go(n * 2);
     hold([1, 2, 0x81, 0x82, S | B, 4][n], n === 4 ? 6 : 24); look();
     if (n === 1) { w.shake = 20; s.poke('SHAKE_COUNT', 20); hold(0, 3); }
-    open(); const bar = nes.vram.slice(0x400, 0x480), sum = play.time + 7000;
+    if (n === 2) for (let k = 0; k < 80 && (h.state !== 10 || h.vy); k++) s.frame();   // he stands, where A would make him jump
+    if (!open()) { stillDead(); return over(); }
+    const bar = nes.vram.slice(0x400, 0x480), sum = play.time + 7000;
     assert.deepEqual([5, 8, 10, 12, 14, 16, 18, 20].map(line), ['PAUSED', 'LEVEL ' + play.level,
       'DEPTH: ' + (174.8 * (play.level - 1) + (h.y + 8) * .34).toFixed(2) + ' FEET', 'MONEY: ' + w.money, 'KILLS: ' + (260 + w.stats.kills),
       'TIME:  ' + clock(play.time) + ' / ' + clock(sum), 'SAVES: ' + (2 + (w.rescued ?? 0)), 'SEED:  ' + (play.seed >>> 0).toString(16).toUpperCase().padStart(8, '0')], 'the page');
@@ -990,15 +1012,14 @@ if (process.env.PAUSE) {
     const still = nes.screen.slice(), stays = what => { hold(0, 4); assert(page() && s.byte('PAUSED') === 8, what); assert.deepEqual(nes.screen, still, what); };
     hold(A, 80); stays('A alone'); hold(B | S, 40); stays('B and SELECT for a moment'); hold(S, 5); hold(S | A, 50); hold(S, 5); hold(S | A, 50); stays('A and SELECT, twice for a moment');
     hold(S, 5); hold(S | A, 40); hold(S | B, 40); hold(S | A | B, 90); stays('one after the other, then both');
-    if (n === 2) { nes.pad = A; for (let k = 0; k < 6; k++) s.frame(); const y = h.y; nes.pad = A | START; for (let k = 0; k < 3; k++) s.frame(); nes.pad = A; for (let k = 0; k < 60 && s.word('LOADING'); k++) s.frame(); for (let k = 0; k < 8; k++) s.frame(); nes.pad = 0; assert(h.y >= y || h.stunned || h.vy === 0, 'A from the page makes him jump'); hold(0, 6); }
+    if (n === 2) { // held into the page and out of it. Only one who rises already, from a jump or a creature he trod on, may go on up, and never faster
+      nes.pad = A; for (let k = 0; k < 6; k++) s.frame(); const { y, vy } = h, look = k => { while (k--) { s.frame(); assert(vy < 0 ? h.vy >= vy : h.y >= y, 'A from the page makes him jump'); } };
+      if (h.state === 10) result.scenes['A held, he stands'] = (result.scenes['A held, he stands'] ?? 0) + 1;
+      nes.pad = A | START; look(3); nes.pad = A; for (let k = 0; k < 60 && s.word('LOADING'); k++) look(1); barBack = barNow(); look(8); nes.pad = 0; hold(0, 6);
+    }
     else back();
-    assert.deepEqual(nes.vram.slice(0x400, 0x440), bar.slice(0, 64), 'the bar');
+    assert.deepEqual(barBack, bar.slice(0, 64), 'the bar');
   }
-  const gone = what => { // he is dead, and the level ends as ever
-    for (let k = 0; k < 400 && !h.dead; k++) s.frame(); assert(h.dead, 'he lives'); result.scenes[what] = (result.scenes[what] ?? 0) + 1;
-    const all = result.pictures; hold(0, 60); assert(result.pictures > all + 20, 'his fall is not seen');
-    for (let k = 0; k < 400 && s.word('LOADMASK') !== 30; k++) s.frame(); play.end(); waitScreen(s, 'gameover'); nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; throughScores(s);
-  };
   if (!w.flags.dark && !w.equipment.crown && play.level > 1) { // Kali makes it dark in the step before START, or in the one after the page
     const after = how === '2'; go(0);
     if (after) { open(); darken = true; back(); hold(0, 60); } else { darken = true; for (let k = 0; darken; k++) { assert(k < 9); s.frame(); } open(); back(); }
@@ -1008,7 +1029,7 @@ if (process.env.PAUSE) {
   if (how === '2') { open(); kill = true; back(); gone('dies in the step after the page'); }
   else if (how === '3') { // START right behind his death: the picture stands still, without the page
     kill = true; for (let k = 0; kill; k++) { assert(k < 9); s.frame(); } hold(START, 3); for (let k = 0; !s.byte('PAUSED'); k++) { assert(k < 40, 'START is lost'); if (k % 8 === 0) hold(START, 3); s.frame(); }
-    hold(0, 20); assert(s.byte('PAUSED') === 1 && !page() && w.paused && h.dead, 'the old pause'); hold(START, 3); hold(0, 6); assert(!w.paused, 'it goes on'); gone('START right behind his death');
+    stillDead();
   } else {
   open(); hold(S, 5);
   if (play.level % 2 === 0) {

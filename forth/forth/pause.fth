@@ -262,6 +262,8 @@ up: ora BARRED
   and IN
   and #$C0
   sta BARRED
+  eor IN
+  sta H_PAD            \ the same for the hero: else he jumps when A is held
   lda PG_NEW
   and #$10
   bne back

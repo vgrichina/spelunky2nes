@@ -989,6 +989,7 @@ function createWorld(level=1,seed=1,options={}){
         if(area&&C.asleep?.(world))pad&=START;
         const pressed=pad&~previousPad;previousPad=pad;
         if(pressed&START)world.paused=!world.paused;
+        if(world.paused)h.pad=pad&SELECT?pad&~(A|B):pad;                    // checkJumpPressed.gml: true only in the step in which the key goes down
         if(world.paused||world.exited){selecting=false;return world;}
         world.time++;world.changes.length=0;if(world.messageTimer>0)world.messageTimer--;
         debrisBudget=2;flushDebris();

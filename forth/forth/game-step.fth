@@ -89,6 +89,8 @@ nostart: lda PAUSED
 no: lda IN             \ a button that goes down now is no news later. Bit 4 is not START: Select does not switch after a pause
   and #$EF
   sta IG_PREV
+  eor BARRED
+  sta H_PAD            \ nor for the hero: A held from here on is no jump
   rts
 plays:
   lda IN

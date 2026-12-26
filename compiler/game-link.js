@@ -506,6 +506,7 @@ for (const [a, b] of [
   // A and B that were down with Select are not for the hero until they are let go: else he jumps when Select goes up first
   ['const pressed=pad&~previousPad;previousPad=pad;', 'const pressed=pad&~previousPad;previousPad=pad;world.barred=((world.barred||0)|(pad&SELECT?A|B:0))&pad;'],
   ['if(pad&SELECT)motion&=~(A|B);', 'motion&=~world.barred;'],
+  ['h.pad=pad&SELECT?pad&~(A|B):pad;', 'h.pad=pad&~world.barred;'],
   // push blocks move with the hero and the picture, before what is thrown
   ["o.type==='ball'));camera();\n","o.type==='ball'));camera();\n        for(const o of objects.slice())if(o.type==='pushBlock')stepObject(o);\n"],
   ["&&overlaps(bounds(p),beam)","&&overlaps(C.trapBox?.(p)??bounds(p),beam)"],   // creatures of levels 5-15: their picture's box, as in the original, see player/test/game-areas.js
