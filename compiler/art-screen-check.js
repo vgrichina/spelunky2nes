@@ -2,6 +2,8 @@ const fs=require('fs'),path=require('path'),assert=require('assert/strict');
 const {buildScreens}=require('./art-screen-pack');
 const {decodePng}=require('./art-png');
 const {rgbOf}=require('./art-colour');
+const {palettes:BETWEEN_PEOPLE}=require('./between-people');
+const {BETWEEN_SCREENS}=require('./art-front-sprites');
 function check(root,out){
   const repeat=path.join(path.dirname(out),'repeat-P2-screens'),{front,layers}=buildScreens(root,repeat);
   for(const name of fs.readdirSync(repeat))assert(fs.readFileSync(path.join(repeat,name)).equals(fs.readFileSync(path.join(out,name))),name+' deterministic output');
@@ -10,8 +12,11 @@ function check(root,out){
     const {name,banks,physicalBase4K,exramBase}=entry,chr=file(name+'.chr'),nam=file(name+'.nam'),ex=file(name+'.exram'),pal=file(name+'.pal'),im=decodePng(file(name+'.png'));
     assert.equal(physicalBase4K,bank);assert.equal(exramBase,bank-128);assert.equal(chr.length,banks*4096);assert.equal(nam.length,960);assert.equal(ex.length,960);assert.equal(pal.length,32);assert.equal(im.w,256);assert.equal(im.h,240);
     for(let p=0;p<8;p++)assert.equal(pal[p*4],pal[0],name+' universal backdrop mirror');
-    const active=layout.spritePack.paletteSets?.[layout.spritePack.screenPaletteSets?.[name]??'default']??layout.spritePack.palettes;
-    for(let p=0;p<4;p++)assert.deepEqual([...pal.subarray(17+p*4,20+p*4)],active[p].slice(1));
+    // The tally swaps in its own inks through the split. The static file
+    // starts with the lower scene's actor palettes.
+    const active=BETWEEN_SCREENS.includes(name)?BETWEEN_PEOPLE:
+      layout.spritePack.paletteSets?.[layout.spritePack.screenPaletteSets?.[name]??'default']??layout.spritePack.palettes;
+    for(let p=0;p<4;p++)assert.deepEqual([...pal.subarray(17+p*4,20+p*4)],active[p].slice(1),name+' sprite palette '+p);
     for(let i=0;i<960;i++){
       const tile=nam[i],local=ex[i]&63,p=ex[i]>>6;assert(local<banks);const at=local*4096+tile*16;
       for(let y=0;y<8;y++)for(let x=0;x<8;x++){

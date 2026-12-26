@@ -13,6 +13,23 @@ const {restSprites}=require('./art-rest');
 const {tables,litAt}=require('./art-lighting');
 const {creatureStates,expected:creatureStatus}=require('./art-creatures');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
+// Keep the palette number with each accent pixel. Index 1 from the red
+// scarf palette is different from index 1 in the lamp and boot palette.
+function basicHeadPixels(original,ice=false){
+  const out=Buffer.alloc(original.w*original.h);
+  for(let i=0;i<out.length;i++){
+    const at=i*4;
+    if(original.data[at+3]<128)continue;
+    const color=original.data.readUIntBE(at,3);
+    const x=i%original.w;
+    if(color===0xed1c24)out[i]=(3<<2)|1;
+    else if(x>=4&&x<12){
+      if(color===0xffffff)out[i]=(2<<2)|3;
+      else if(color===0x4b4b4b||color===0x737373)out[i]=(2<<2)|(ice?1:2);
+    }
+  }
+  return out;
+}
 function verify(root,out){
   const src=source(root),bg=background(src,true),sp=sprites(src,true),legacy=sprites(src),file=n=>fs.readFileSync(path.join(out,n));
   const legacyByName=new Map(legacy.animations.map(a=>[a.name,a]));
@@ -109,6 +126,7 @@ function verify(root,out){
     for(let i=0;i<a.frames.length;i++){
       const f=a.frames[i],old=legacyByName.get(a.name).frames[i],id=meta.frames[i];assert(id<fr[0]);
       const off=fr.readUInt16LE(1+2*id),n=fr[off];assert.equal(n,old.parts.length);
+      const head=a.variant==='BASIC_HEAD',expected=head?basicHeadPixels(f.original):null;
       const result=Buffer.alloc(f.p.length),lines=new Map();
       for(let j=0;j<n;j++){
         const k=off+1+j*4,dy=fr.readInt8(k),dx=fr.readInt8(k+3),tile=fr[k+1],attr=fr[k+2],base=(tile&1)*4096+(tile&254)*16;
@@ -118,11 +136,11 @@ function verify(root,out){
           for(let x=0;x<8;x++){
             const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(sc,base+(py>>3)*16,px,py%8);
             const X=dx+a.ox+x,Y=dy+a.oy+y;
-            if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);result[Y*f.original.w+X]=v;}
+            if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);result[Y*f.original.w+X]=head?((attr&3)<<2)|v:v;}
           }
         }
       }
-      assert.deepEqual(result,old.p,`legacy ${a.name}-${i}`);const max=Math.max(0,...lines.values());assert.equal(max,old.max);maxAll=Math.max(maxAll,f.max);if(a.group==='hero'){assert(max<=2);maxHero=Math.max(maxHero,max);}
+      assert.deepEqual(result,expected??old.p,`legacy ${a.name}-${i}`);const max=Math.max(0,...lines.values());assert.equal(max,old.max);maxAll=Math.max(maxAll,f.max);if(a.group==='hero'){assert(max<=2);maxHero=Math.max(maxHero,max);}
       const bankFrame=bankFrames[a.name][i];assert.equal(bankFrame.length,f.parts.length);assert(new Set(bankFrame.map(t=>t[1])).size<=1);
       const streamed=Buffer.alloc(f.p.length);
       for(const [j,[dy,bank,pair,attr,dx]] of bankFrame.entries()){
@@ -131,10 +149,10 @@ function verify(root,out){
         for(let y=0;y<16;y++)for(let x=0;x<8;x++){
           const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(physical,bank*1024+pair*32+(py>>3)*16,px,py%8);
           const X=dx+a.ox+x,Y=dy+a.oy+y;
-          if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);streamed[Y*f.original.w+X]=v;}
+          if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);streamed[Y*f.original.w+X]=head?((attr&3)<<2)|v:v;}
         }
       }
-      assert.deepEqual(streamed,f.p,`bank frame ${a.name}-${i}`);
+      assert.deepEqual(streamed,expected??f.p,`bank frame ${a.name}-${i}`);
       for(const alt of alternates[a.name][i]){
         assert.equal(alt.pairs.length,bankFrame.length);assert(alt.bank>=0&&alt.bank*1024<physical.length);
         for(let j=0;j<alt.pairs.length;j++){
@@ -155,7 +173,7 @@ function verify(root,out){
   assert.deepEqual(time('sAttackLeft'),[4,...Array(10).fill(2)]);assert.equal(time('sRunLeft','fast').reduce((n,d)=>n+d,0),12);
   assert.deepEqual(sp.meta.sBowRight.states.draw3.steps,[[3,2]]);
   console.log(`Verified ${timingCount} SANI state records, ${timingSteps} timed steps and source-rate examples.`);
-  const hero=sp.animations.filter(a=>a.group==='hero'),stand=hero.find(a=>a.name==='sStandLeft').frames[0].p,run=hero.find(a=>a.name==='sRunLeft');
+  const hero=sp.animations.filter(a=>a.group==='hero'&&!a.variant),stand=hero.find(a=>a.name==='sStandLeft').frames[0].p,run=hero.find(a=>a.name==='sRunLeft');
   assert.equal(hero.reduce((n,a)=>n+a.frames.length,0),147);
   const {digits}=require('./art-overrides');
   assert.deepEqual(stand,digits('hero-stand-b',16,16));
@@ -200,4 +218,4 @@ function verify(root,out){
   console.log(`Decoded ${bg.looks.filter(Boolean).length} background looks and ${checked} sprite frames exactly; max hero ${maxHero}, overall ${maxAll} sprites/line.`);
 }
 if(require.main===module)verify(...process.argv.slice(2));
-module.exports={verify};
+module.exports={verify,basicHeadPixels};

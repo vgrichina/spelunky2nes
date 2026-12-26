@@ -8,6 +8,8 @@ const {wallPicture}=require('./art-wall');
 const {sprites}=require('./sprites-mines');
 const {source}=require('./art-images');
 const {rgbOf}=require('./art-colour');
+const {basicHeadPixels}=require('./art-check');
+const {pictureNames}=require('./area-beasts');
 const {slotFor,pairFor,tileFor}=require('./art-windows');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name)).map(f=>path.join(e.name,f)):[e.name]);}
@@ -47,26 +49,44 @@ function check(root,out,name){
   const suffix=i=>i?'-'+i:'',win=n=>file('window/'+n),layout=JSON.parse(win('sprite-window-layout.json')),physical=Buffer.concat(Array.from({length:layout.chunkCount},(_,i)=>win('schr'+suffix(i)+'.bin'))),alts=JSON.parse(win('frame-alternates.json'));
   const pages=sp.pages.map((p,i)=>{const s=suffix(i);return {legacy:file('frames'+s+'.bin'),chr:file('schr'+s+'.bin'),anim:file('anims'+s+'.bin'),win:win('frames'+s+'.bin'),banks:win('frame-banks'+s+'.bin'),slots:win('frame-slots'+s+'.bin'),masks:win('frame-masks'+s+'.bin')};});
   assert.deepEqual(physical.subarray(0,window.bytes.length),window.bytes);
-  let frames=0,alternates=0,states=0;
+  // Olmec keeps review-only effects in the legacy pages. Their reserved
+  // runtime frame IDs must be empty, while installed frames must draw fully.
+  const bossPictures=boss?new Set(['sOlmecJewel','sYellowBall',...pictureNames('olmec')]):null;
+  const bossExtras=boss?new Set(sp.extra.map(a=>a.name)):null;
+  const bossFrames=boss?new Set(sp.animations.filter(a=>!bossExtras.has(a.name)||bossPictures.has(a.name)).flatMap(a=>{
+    const {page,frames}=sp.meta[a.name];
+    return frames.map(id=>page+':'+id);
+  })):null;
+  let frames=0,legacyOnly=0,alternates=0,states=0;
   for(const a of sp.animations){const m=sp.meta[a.name],p=pages[m.page];
     for(const state of Object.values(m.states)){
       const at=1+state.animation*6,off=p.anim.readUInt16LE(at+4);assert.equal(p.anim[at],m.type);assert.equal(p.anim[at+1],state.action);assert.equal(p.anim[at+2],state.steps.length);
       assert.deepEqual([...p.anim.subarray(off,off+2*state.steps.length)],state.steps.flatMap(([f,d])=>[m.frames[f],d]));states++;
     }
     for(const [i,f] of a.frames.entries()){
-      const id=m.frames[i],la=p.legacy.readUInt16LE(1+2*id),wa=p.win.readUInt16LE(1+2*id),n=p.win[wa];if(!f.replaced)assert.equal(n,p.legacy[la]);assert.equal(n,f.parts.length);
+      const id=m.frames[i],la=p.legacy.readUInt16LE(1+2*id),wa=p.win.readUInt16LE(1+2*id);
+      const installed=!bossFrames||bossFrames.has(m.page+':'+id);
+      assert.equal(p.win[wa],installed?f.parts.length:0,a.name+' window piece count');
+      if(!f.replaced)assert.equal(p.legacy[la],f.parts.length,a.name+' legacy piece count');
+      const head=a.variant==='BASIC_HEAD',expected=head?basicHeadPixels(f.original,name==='ice'):f.p;
       function decode(records,at,bitmaps,baseFor,alt){
         const result=Buffer.alloc(f.p.length);
-        for(let j=0;j<n;j++){
+        for(let j=0;j<records[at];j++){
           const b=at+1+4*j,dy=records.readInt8(b),dx=records.readInt8(b+3),tile=alt?tileFor(7,alt.pairs[j]):records[b+1],attr=records[b+2],base=baseFor(tile);
           assert.equal(attr,f.parts[j].attr);
           for(let y=0;y<16;y++)for(let x=0;x<8;x++){
             const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(bitmaps,base+(py>>3)*16,px,py%8),X=dx+a.ox+x,Y=dy+a.oy+y;
-            if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);result[Y*f.original.w+X]=v;}
+            if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);result[Y*f.original.w+X]=head?((attr&3)<<2)|v:v;}
           }
-        }assert.deepEqual(result,f.p,a.name+'-'+i);
+        }assert.deepEqual(result,expected,a.name+'-'+i);
       }
       if(!f.replaced)decode(p.legacy,la,p.chr,t=>(t&1)*4096+(t&254)*16);   // ICE_SOLIDS and TEMPLE_SOLIDS of art-area.js: only the windows have them
+      if(!installed){
+        assert.deepEqual([p.banks[id],p.slots[id],p.masks[id]],[255,255,0],a.name+' omitted window');
+        assert.deepEqual(alts[m.page][id],[],a.name+' omitted alternatives');
+        legacyOnly++;
+        continue;
+      }
       const map=layout.initialBanks.slice();if(p.banks[id]!==255)map[p.slots[id]]=p.banks[id];
       decode(p.win,wa,physical,t=>map[slotFor(t)]*1024+pairFor(t)*32);frames++;
       for(const alt of alts[m.page][id]){decode(p.win,wa,physical,t=>alt.bank*1024+pairFor(t)*32,alt);alternates++;}
@@ -128,7 +148,7 @@ function check(root,out,name){
   const expected=base.palettes.map(p=>p.slice());if(name==='ice')expected[2]=[15,15,0x21,0x30];if(name==='temple')expected[2]=[15,15,0x2d,0x30];
   assert.deepEqual(pal.subarray(16),Buffer.from(expected.flat()));
   const water=bg.timings.sWaterTop,lava=bg.timings.sLavaTop;if(water)assert(new Set(water.steps.map(x=>x[0])).size>1);if(lava)assert(lava.steps.length>=7);
-  console.log(`Verified ${bg.looks.length} LOOKs, ${frames} source frames through both formats, ${alternates} alternatives, ${states} timing records; ${files(repeat).length} files byte-identical. Common sprite IDs preserved; area palette matches specification.`);
+  console.log(`Verified ${bg.looks.length} LOOKs, ${frames} source frames through both formats, ${legacyOnly} legacy-only frames, ${alternates} alternatives, ${states} timing records; ${files(repeat).length} files byte-identical. Common sprite IDs preserved; area palette matches specification.`);
 }
 if(require.main===module)check(...process.argv.slice(2));
 module.exports={check};
