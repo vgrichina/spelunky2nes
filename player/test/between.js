@@ -159,19 +159,20 @@ function lines(r, g) {
   } else if (r.damsel && r.damsel.kissed) middle(27, 'MY HERO!');
   return out;
 }
-const json = JSON.parse(fs.readFileSync(ART + 'front-sprites.json')), chr = fs.readFileSync(ART + 'front-sprites.chr'), ICONS = pack.ICONS;
+const scene = pack.sceneArt(), ICONS = pack.ICONS;
 function sprites(r, g) { // [x, y, attributes, 32 bytes of the tile] of all that shows
-  const out = [], put = (name, i, x, y, turned, behind = 0) => { const f = json.sprites[name].frames[i % json.sprites[name].frames.length], at = (f.bank - json.windowBankBase1K) * 1024;
-    for (const [dy, n, attr, dx] of f.pieces) { const X = x + (turned ? -dx - 8 : dx); if (X >= 0 && X < 256) out.push([X, y + dy, (turned ? attr ^ 64 : attr) | behind, chr.subarray(at + n * 32, at + n * 32 + 32).toString('hex')].join()); } };
+  const out = [], put = (name, i, x, y, turned, behind = 0) => {
+    for (const [dy, tile, attr, dx] of scene.pieces(name, i)) { const X = x + (turned ? -dx - 8 : dx); if (X >= 0 && X < 256) out.push([X, y + dy, (turned ? attr ^ 64 : attr) | behind, tile.toString('hex')].join()); } };
   const w = r.walker;
+  const quiet = !!r.man;
   if (w && w.sprite === 'exit') { if (g.gear & 16) put('sJetpackBack', 0, w.x, 184); if (g.gear & 8) put('sCapeBack', 0, w.x, 188); put('sPExit', w.image, w.x, 184, true); } else if (w) {
     if (g.carry) put(pack.HANDS.find(h => types.get(h[0]) === g.carry)[1], 0, w.x + 4, 186);
-    put(w.sprite === 'run' ? 'sRunLeft' : 'sStandLeft', w.image, w.x, 184, true);
-    if (g.gear & 16) put('sJetpackRight', 0, w.x - 4, 183);
+    put((w.sprite === 'run' ? 'sRunLeft' : 'sStandLeft') + (quiet ? 'Quiet' : ''), w.image, w.x, 184, true);
+    if ((!quiet || !r.damsel) && g.gear & 16) put('sJetpackRight', 0, w.x - 4, 183);
   }
   if (r.heart) put('sSmoochHeart', r.heart.alarm & 1, r.heart.x, r.heart.y);
-  if (r.damsel) put(r.damsel.kissing ? 'sDamselKissL' : 'sDamselLeft', r.damsel.kissing ? Math.floor(r.damsel.image) : 0, 152, 184);
-  if (r.man) put('sTunnelManLeft', 0, 72, 184);
+  if (r.damsel) put(r.damsel.kissing ? 'sDamselKissScene' : 'sDamselWaitScene', r.damsel.kissing ? Math.floor(r.damsel.image) : 0, 152, 184);
+  if (r.man) put(r.heart ? 'sTunnelManQuiet' : 'sTunnelManBetween', 0, 72, 184);
   for (const [all, dx, y] of [[r.loot, 104, 75], [r.kills, 96, 83]]) [...new Set(all.map(o => o.kind))].forEach((kind, i) => put(ICONS[kind], 0, dx + 32 * i, y, false, 32));
   return out.sort();
 }
@@ -182,6 +183,11 @@ function look(m, r, g) {
     for (let k = 0; k < 256; k += 4) { const [y, t, a, x] = nes.oam.subarray(k, k + 4); if (y >= 0xEF) continue; const at = 16 + 1048576 + (pack.CHR * 4096) + (t & 1) * 4096 + (t & 254) * 16; got.push([x, y + 1, a & 0xE3, rom.subarray(at, at + 32).toString('hex')].join()); }
     assert.deepEqual(got.sort(), want, 'sprites of level ' + g.level);
   }
+  const palettes = fs.readFileSync(ART + 'transition' + (area + 1) + '.pal');
+  for (let row = 0; row < 4; row++)
+    assert.deepEqual([...nes.palette.subarray(17 + row * 4, 20 + row * 4)], [...palettes.subarray(17 + row * 4, 20 + row * 4)], 'sprite palette ' + row);
+  const man = r.man && fs.readFileSync(ART + 'between-man.chr');
+  const damselPose = r.damsel?.kissing ? Math.floor(r.damsel.image) + 2 : 1;
   const texts = lines(r, g), taken = new Set([4, 7, 9, 11, 13, 14, 25, 26, 27, 28]), tile = c => c === ' ' ? null : c;
   const rows = [...taken].map(y => { const s = Array(32).fill(' '); for (const [ty, x, t] of texts) if (ty === y) [...t].forEach((c, i) => { s[x + i] = c; }); return [y, s]; });
   // letters of the status bar's set have their ASCII code; LEVEL, TIME and so on are part of the art
@@ -189,7 +195,25 @@ function look(m, r, g) {
   for (const [y, s] of rows) if (y > 4 && y < 14 || y > 24) for (let x = 0; x < 32; x++) if (!tile(s[x])) assert(nes.exram[y * 32 + x] % 64 !== 63 || nes.vram[y * 32 + x] === 32, 'a letter too many at line ' + y + ' column ' + x);
   let n = 0;
   const box = (x, y) => want.some(p => { const [X, Y] = p.split(','); return x >= +X && x < +X + 8 && y >= +Y && y < +Y + 16; });
-  for (let y = 0; y < 240; y++) if (!taken.has(y >> 3)) for (let x = 0; x < 256; x++) if (!box(x, y)) { const at = (y * 256 + x) * 4; assert.equal(PAL[nes.screen[y * 256 + x]], art.data[at] << 16 | art.data[at + 1] << 8 | art.data[at + 2], 'pixel ' + x + ',' + y + ' of level ' + g.level); n++; }
+  for (let y = 0; y < 240; y++) if (!taken.has(y >> 3)) for (let x = 0; x < 256; x++) if (!box(x, y)) {
+    const at = (y * 256 + x) * 4;
+    let expected = art.data[at] << 16 | art.data[at + 1] << 8 | art.data[at + 2];
+    if (y >= 176 && y < 192) {
+      const sample = (bytes, row) => {
+        const bit = 7 - (x & 7);
+        return (bytes[row] >> bit & 1) | (bytes[row + 8] >> bit & 1) << 1;
+      };
+      if (man && x >= 64 && x < 80) {
+        const tile = (y - 176 >> 3) * 2 + (x - 64 >> 3);
+        expected = PAL[palettes[8 + sample(man, tile * 16 + (y & 7))]];
+      } else if (r.damsel && x >= 144 && x < 160) {
+        const tile = (y - 176 >> 3) * 2 + (x - 144 >> 3), id = scene.backgroundFrames[damselPose * 4 + tile];
+        expected = PAL[palettes[12 + sample(Buffer.from(scene.backdrop[id], 'hex'), y & 7)]];
+      }
+    }
+    assert.equal(PAL[nes.screen[y * 256 + x]], expected, 'pixel ' + x + ',' + y + ' of level ' + g.level);
+    n++;
+  }
   return [n, want.length];
 }
 if (require.main === module) for (const name of process.argv[2] ? [process.argv[2]] : Object.keys(parts)) {

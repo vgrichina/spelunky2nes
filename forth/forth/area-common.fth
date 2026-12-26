@@ -100,6 +100,8 @@ n1: cpy #AT_VAMPIRE
   beq big
   cpy #AT_HAWKMAN
   beq big
+  cpy #AT_TOMBLORD
+  beq big
   cpy #AT_MONKEY
   beq small
   cpy #AT_JAWS
@@ -373,20 +375,44 @@ s2: sta MTIME,x
   sta MFLY
   rts
 END-CODE
-CODE AKINGHIT \ yeti king and boss of the aliens. Carry set: the rest is as with any other
+CODE AKINGHIT \ yeti king, tomb lord and boss of the aliens. Carry set: the rest is as with any other
   ldy AP0+3
   cmp #AT_ALIENBOSS
   beq boss
   cpy #5
   beq bullet
-  cpy #4
-  beq rest
   cpy #6
   beq rest
-  lda APIC,x           \ whip or blade: once in 10 steps, and only at his upper part
+  cpy #4
+  bne blow
+  cmp #AT_TOMBLORD
+  bne rest
+  jsr feeling          \ a thing: not again within 20 steps
+  bne feels
+  lda #$80+20
+  sta $7F5B,y
+  jsr ALESSBY
+feels: ldy #$FF        \ only its speed then
+  clc
+  rts
+feeling: lda APIC,x    \ the tomb lord's record: not 0, he still feels the last one
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda $7F5B,y
+  and #31
+  rts
+blow: cmp #AT_TOMBLORD \ whip or blade: once in 10 steps, and only at his upper part
+  bne king
+  jsr feeling
+  bne none
+  beq below
+king: lda APIC,x
   cmp #$10
   bcs none
-  sec                  \ hero's y - his: below 12
+below:  sec                  \ hero's y - his: below 12
   lda H_Y
   sbc OYL,x
   tay
@@ -396,14 +422,21 @@ CODE AKINGHIT \ yeti king and boss of the aliens. Carry set: the rest is as with
   bne none
   cpy #12
   bcs none
-upper: lda APIC,x
+upper: lda OTYPE,x
+  cmp #AT_TOMBLORD
+  bne k2
+  jsr feeling
+  lda #$80+10
+  sta $7F5B,y
+  bne hurts
+k2: lda APIC,x
   ora #$A0
   sta APIC,x
-  ldy AP0+3            \ the whip does not hurt him
+  ldy AP0+3            \ the whip does not hurt the king
   beq none
   cpy #3
   beq none
-  jsr ALESSBY
+hurts: jsr ALESSBY
 none: ldy #0
   clc
   rts
@@ -437,9 +470,7 @@ boss: cpy #4
   jsr ALESSBY
   lda #AP_BOSS+1
   sta APIC,x
-feels: ldy #$FF        \ only its speed then
-  clc
-  rts
+  jmp feels
 rest: ldy #0
   sec
   rts
@@ -467,6 +498,8 @@ wakes: lda #2
   bne usual
   jmp AUFOHIT
 noufo: cmp #AT_YETIKING
+  beq kings
+  cmp #AT_TOMBLORD
   beq kings
   cmp #AT_ALIENBOSS
   beq kings

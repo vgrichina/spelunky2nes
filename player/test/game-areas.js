@@ -3,7 +3,7 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 // AREAS=all node player/test/game-areas.js [levels = 22] [processes = 3] [load, or -] [number of the first level = 0]
 // player/test/game.js for levels 5 to 15: the same test, with what differs put in below: height, looks, pictures and colours of the area, the
-// generator's reference with its second state, and the way on from level to level up to 15. LEVEL=n: only levels n (and those he then comes to). LAKE=1: only jungles with a lake.
+// generator's reference with its second state, and the way on from level to level up to 15. LEVEL=n: only levels n (and those he then comes to). LAKE=1: only jungles with a lake. BEAST=name: only levels with this creature.
 // Until the areas' own creatures and things are in the ROM the reference goes without them too: water, lava, ice and vines' leaves are what their
 // flags in compiler/kinds.js say, dark levels are lit, and things that the game does not know are left out.
 const fs = require('fs'), path = require('path'), Module = require('module');
@@ -21,7 +21,7 @@ Module._load = function (name, ...rest) {
     for (const n of ['before', 'after', 'behind', 'idol', 'solids', 'resting', 'use', 'favor']) delete c[n]; if (after) c.after = after;   // that of this test, see below
     c.before = w => { if (w.spurts?.length && w.level < 16) temple.spurts(w); };
     // an arrow trap sees the box of a creature's picture; a ray, a wave and magma never (oDetritus is not among the collisions of oArrowTrapTest)
-    c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
+    c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'fly'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
     // of what the temple's levels have the console knows lava, also behind a trap that rests
     global.templeLava = (w, things) => { const hidden = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell) hidden.push({ type: 'hiddenCell', x: things[i + 1] * 16, y: things[i + 2] * 16, extra: things[i + 3] });
       const t = Object.assign(Object.create(w), { objects: hidden, flags: {} }); temple.setUp(t); for (const n of ['spurts', 'hasLava', 'temple']) w[n] = t[n]; };
@@ -45,12 +45,13 @@ put('  play.place = () => { // before a step of the ROM\n', '  globalThis.before
 put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", "; const mineLists = creaturePictures(JSON.parse(art('creature-states.json')), sprites); let lists = mineLists; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
 put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + (o.type === "manTrap" && o.pic === 1 && o.meal ? 3 + o.meal : o.pic) : people[o.type] ?');
 put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 12 && level < 16) templeLava(w, g.things); const makes = w.spawn; w.spawn = (t, ...a) => { if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
-put("    play.kills().forEach(", "    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    for (const o of play.mobs()) if (o.active && /^magma/.test(o.type)) result.beasts[o.type] = (result.beasts[o.type] ?? 0) + 1;\n    play.kills().forEach(");
-put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma'])");
-put("objectsBefore = play.w.objects.length; play.step(pad);", "objectsBefore = play.w.objects.length; if (areaNow === 2) for (const o of play.mobs()) o.slot ??= play.slot(o); play.step(pad);");   // `loaded` of area-ice.js: which creatures the console has in play
+// a caveman whom a creature of ours kills while he is stunned counts when he comes to rest
+put("    play.kills().forEach(", "    for (const o of play.w.objects) if (o.falls && o.status === 99) { o.falls = false; play.w.stats.kills++; play.w.stats.cavemanKills = (play.w.stats.cavemanKills ?? 0) + 1; }\n    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    for (const o of play.mobs()) if (o.active && /^magma/.test(o.type)) result.beasts[o.type] = (result.beasts[o.type] ?? 0) + 1;\n    play.kills().forEach(");
+put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'])");
+put("objectsBefore = play.w.objects.length; play.step(pad);", "objectsBefore = play.w.objects.length; if (areaNow > 1) for (const o of play.mobs()) o.slot ??= play.slot(o); play.step(pad);");   // `loaded` of area-ice.js: which creatures the console has in play
 put('a = o.anim ??= {', 'a = o.film ??= {');                                 // in area-ice.js `anim` is the creature's own
 // two of them keep the count of their pictures where the others count their steps; what a creature leaves behind is new to the items' code in the next step
-put("vy: wide('OVY', i), status: field('OXF', i), counter: field('OTIMERL', i),", "vy: wide('OVY', i), status: field('OXF', i), counter: ['alienEject', 'psychicWave'].includes(ALIVE[field('OTYPE', i)]) ? 0 : field('OTIMERL', i),");
+put("vy: wide('OVY', i), status: field('OXF', i), counter: field('OTIMERL', i),", "vy: wide('OVY', i), status: field('OXF', i), counter: ['alienEject', 'psychicWave', 'fly'].includes(ALIVE[field('OTYPE', i)]) ? 0 : field('OTIMERL', i),");
 // magma: its slot is 8 left of and above its place; it and the men keep more in the fields of the others
 put('  let steps = 0;\n  const here', `  const creature = i => { const o = creatureOf(i), time = o.counter, state = field('OXF', i); if (/^magma/.test(o.type)) o.hp &= 255;
     if (o.type === 'magma') { o.x += 8; o.y += 8; o.status = o.counter = 0; o.life = time; o.anim = state; } else if (o.type === 'magmaMan') { if (state === 99) { o.anim = time; delete o.counter; } else o.anim = field('OEXTRA', i) >> 4; } return o; };
@@ -274,6 +275,11 @@ put('    let g = generate(seed, level, state);\n    // a bomb', `    if (process
       result.special[flag + (n < 3000 ? '' : ' not found')] = 1;
     }
     let g = generate(seed, level, state);\n    // a bomb`);
+// BEAST=tombLord: levels that have this creature, and he is mostly put near it: BEAST=tombLord LEVEL=14 SMOKE=9 ... 1 1 - n
+if (process.env.BEAST) { const t = process.env.BEAST;
+  put('    let g = generate(seed, level, state);', `    for (let n = 0; n < 2000 && !generate(seed, level, state).things.some((v, k) => k % 4 === 0 && v === BEAST_TYPES[${JSON.stringify(t)}]); n++) seed = (seed + 1) >>> 0;\n    let g = generate(seed, level, state);`);
+  put("o.type === 'fakeBones' || o.type === 'skeleton'", `o.type === ${JSON.stringify(t)}`);
+}
 // Level 16: LOOK of rows 42-48 lies at 737C, and both maps are whole in PRG-RAM bank 2, where the picture comes from. It must hold what bank 0 has
 put("s.fresh = nes.prgRam.slice(0, 0x2000);", "s.fresh = nes.prgRam.slice(0, 0x2000); s.fresh2 = nes.prgRam.slice(0x4000, 0x6000);");
 put('assert.equal(m[0x910 + i], look[i]', 'assert.equal((level === 16 ? s.fresh2 : m)[0x910 + i], look[i]');

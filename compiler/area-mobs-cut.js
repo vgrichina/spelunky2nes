@@ -52,6 +52,8 @@ if (what === 'mines') {
   write(path.join(out, 'born.fth'), word(read(path.join(ours, 'area-ufo.fth')), 'ABORN'));   // bank 48
   write(path.join(out, 'toward.fth'), ['AAIM', 'ATOWARDS'].map(n => word(read(path.join(ours, 'area-fish.fth')), n)).join(''));   // bank 47
   write(path.join(out, 'brother.fth'), ['AICEWAITS', 'ASIDES', 'AGOES', 'AFARTURN', 'ALETGO'].map(n => word(read(path.join(ours, 'area-ice.fth')), n)).join(''));   // bank 50: the hawkman has them of the yeti
+  const parts = (f, ...names) => names.map(n => word(read(path.join(ours, f)), n)).join('');   // bank 51: the tomb lord has them of the kings, of ray and UFO, and of the hawkman
+  write(path.join(out, 'lord.fth'), 'HEX\n' + parts('area-king.fth', 'ABIGGAPS', 'AOUT', 'ATALL', 'AMEETBIG', 'ABITEUP', 'ALOOK4') + parts('area-ufo.fth', 'ABORN', 'ASEEN', 'APUT', 'AFLIES', 'AHITS', 'ASEARCH').replace(/^  sta AY[AB],x\n(?=[^]*?CODE ASEEN)/gm, '').replace(/AYB/g, 'MTIME') + parts('area-hawk.fth', 'ADROWNS') + 'DECIMAL\n');
   // the test ROM has four commands more, 15: LAVA-SPURTS, 14: LAVA-INIT, 13: MAGMA-STEP, 12: CREATURE_RISES. MT_SLOT = slot, and what comes out; the type lies in 7210
   const asks = '  DUP 5 = IF MT-MAKE THEN\n', test = f('mobs-test.fth');
   if (!test.includes(asks) || !test.includes(': MT-DO\n')) throw Error('mobs-test.fth has changed');

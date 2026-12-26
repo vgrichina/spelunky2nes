@@ -270,6 +270,8 @@ burns: lda #0
   sta AGRAV
   lda #26
   sta OVYL,x
+  lda #$FF             \ nobody gets this kill
+  sta OFRAME,x
   rts
 dry: lda AWET
   pha

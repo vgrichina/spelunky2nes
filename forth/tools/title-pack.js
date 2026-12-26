@@ -119,6 +119,7 @@ function join(game, out) {
   fs.readFileSync(path.join(out, 'scores-block.bin')).copy(chr, CHR.sprites * K4 + 14 * 16);
   tiles.copy(chr, CHR.font * K4, 0, K4);                               // the letters of the status bar, for these screens
   fs.readFileSync(path.join(out, 'between-tiles.bin')).copy(chr, between.CHR * K4);
+  fs.readFileSync(path.join(out, 'between-damsel-tiles.bin')).copy(chr, between.DAM_CHR * K4);
   fs.readFileSync(path.join(out, 'ending-tiles.bin')).copy(chr, ending.CHR * K4);
   fs.readFileSync(path.join(out, 'ending-data.bin')).copy(data, (ending.DATA - 3) * K8);
   const { packSong } = require('../../compiler/sound-bank');

@@ -253,7 +253,7 @@ function laser(o,w){
 function beamed(p,w){
     p.hp-=3;p.vx=-256;p.vy=-1536;
     // w.nes: as with the piranha's bite, a caveman lies dead at once, not after his next step
-    if(w?.nes&&p.type==='caveman'&&p.hp<=0&&!p.deadBody){if(p.status<98)p.status=99;p.deadBody=true;w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;}
+    if(w?.nes&&p.type==='caveman'&&p.hp<=0&&!p.deadBody){p.deadBody=true;if(p.status===98)p.falls=true;else{p.status=99;w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;}}   // falls: he counts when he comes to rest
 }
 
 // ---- oAlien, oAlienEject

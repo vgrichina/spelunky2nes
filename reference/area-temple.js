@@ -124,11 +124,11 @@ const trapWaits=w=>!w.original&&w.objects.filter(p=>(p.type==='smashTrap'||p.typ
 function tombLord(o,w){
     const h=w.hero,m=w.map;
     let g=154;if(active(o,w))g=A.common(o,w,154);
-    if(!active(o,w,36,0))return;
+    if(!w.nes&&!active(o,w,36,0))return;
     const c=move(o,w);fall(o,g);
     if(m.point(o.x+16,o.y+16))o.hp=0;
     if(o.hp<1){
-        if(w.level===13)w.spawn('sceptre',o.x+16,o.y+16,{category:'item'});
+        if(w.level===13&&!w.nes)w.spawn('sceptre',o.x+16,o.y+16,{category:'item'});     // w.nes: it is not a thing of the game yet
         if(o.status===R.ATTACK)spit(o,w);            // his event goes on
         w.blood(o,4);kill(o,w);return;
     }
@@ -153,7 +153,7 @@ function tombLord(o,w){
 function spit(o,w){                                 // pictures 7 to 12, ten steps: a fly each
     if(o.anim<28||o.anim>48)return;
     const y=o.y+12+w.roll(5),vy=128-w.roll(768),vx=o.facing*F(3+w.roll(3));
-    const f=w.spawn('fly',o.x+(o.facing<0?8:24),y,{vx,vy,facing:o.facing});flies(f,w);     // it takes its first step at once, but bites after all others
+    const f=w.spawn('fly',o.x+(o.facing<0?8:24),y,{vx,vy,facing:o.facing});if(!f.dead){flies(f,w);if(w.nes)fly(f,w);}     // it takes its first step at once, but bites after all others (w.nes: at once too)
 }
 function lordTouch(o,w){
     const h=w.hero;
@@ -163,16 +163,25 @@ function lordTouch(o,w){
 }
 const flies=(o,w)=>{glide(o,o.vx,o.vy);o.moved=w.time;};
 const thrown=(h,vx,time)=>{if(h.hp>0){h.hp-=2;h.dead=h.hp<=0;}h.vx=vx;h.vy=-1024;h.stunned=true;h.stunTimer=time;};
+// w.nes: as beamed() in area-ice.js, a caveman lies dead at once; one who was stunned counts when he comes to rest (`falls`, oCaveman.gml 207-230).
+// Before he loses n lives; true: his status is dead
+function diesNow(p,w,n){
+    if(!w.nes||p.type!=='caveman'||p.hp>n)return false;
+    if(p.deadBody)return false;
+    p.deadBody=true;if(p.status===S.STUNNED){p.falls=true;return false;}
+    w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;return p.status<S.STUNNED;
+}
 const stun=(p,vx,vy,time)=>{p.hp-=2;p.vx=vx;p.vy=vy;p.status=S.STUNNED;p.counter=time;};
 function fly(o,w){                                  // no view, no age: it goes on to the next wall
     if(o.moved!==w.time)flies(o,w);else if(o.bitten===w.time)return;
     o.bitten=w.time;
+    if(w.nes&&(o.x<w.viewX-4||o.x>w.viewX+324||o.y<w.viewY-4||o.y>w.viewY+244)){w.remove(o);return;}     // as magma
     const p=seen(o),b={x:p.x-4,y:p.y-4,w:8,h:8},h=w.hero;
     if(w.map.hit(b.x,b.y,b.w,b.h)){w.remove(o);return;}
     if(overlaps(b,heroBox(h,w))){thrown(h,o.vx,20);w.remove(o);return;}
     for(const p of struckBy(w)){
-        if(p.dead||p.type==='tombLord'||!overlaps(bodyOf(p),b))continue;
-        if(p.type!=='damsel'){if(!enemy(p))continue;stun(p,o.vx,-1024,20);}
+        if(p.dead||p.type==='tombLord'||!overlaps(w.nes?box(p):bodyOf(p),b)||w.nes&&p.slot===undefined&&p.source!==255)continue;
+        if(p.type!=='damsel'){if(!enemy(p))continue;const dies=diesNow(p,w,2);stun(p,o.vx,-1024,20);if(dies)p.status=S.DEAD;}
         else{
             if(p.invincible)continue;
             if(p.held)w.drop(0,0);
@@ -274,8 +283,7 @@ function burnHero(o,w,b){
 }
 function burnOthers(o,w,b,stuns){
     for(const p of w.objects)if(p!==o&&enemy(p)&&p.type!=='magmaMan'&&overlaps(w.nes?box(p):bodyOf(p),b)){
-        p.hp-=2;p.vy=-1024;p.vx=o.x<p.x?-768:768;     // towards the fire, as it stands there
-        const dies=w.nes&&p.type==='caveman'&&p.hp<1&&!p.deadBody&&(p.deadBody=true)&&p.status<S.STUNNED;if(w.nes&&p.type==='caveman'&&p.hp<1&&p.hp+2>0){w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;}   // w.nes: beamed() in area-ice.js
+        const dies=diesNow(p,w,2);p.hp-=2;p.vy=-1024;p.vx=o.x<p.x?-768:768;     // towards the fire, as it stands there
         if(stuns(p)){p.status=dies?S.DEAD:S.STUNNED;p.counter=50;}
     }
 }
@@ -506,7 +514,7 @@ function solids(w){
 }
 function before(w){if(!w.temple)setUp(w);strikes(w);if(w.hasLava&&w.level<16)spurts(w);}
 function after(w){
-    for(const o of w.objects)if(o.type==='fly'&&!o.dead&&o.bitten!==w.time)fly(o,w);
+    if(!w.nes)for(const o of w.objects)if(o.type==='fly'&&!o.dead&&o.bitten!==w.time)fly(o,w);
     if(w.hasLava){lavaTakes(w);ropesBurn(w);}
     doorBroken(w);
     if(w.goldDoor>=0)goldDoor(w);
@@ -520,8 +528,8 @@ function touch(o,w){if(!o.dead)touches[o.type]?.(o,w);}
 function step(o,w){
     if(o.moved===w.time)return;                     // magma just thrown up has had its first step
     const creature=o.category==='creature';
-    o.active=o.type==='tombLord'?active(o,w,36,0):!creature||o.type==='magmaMan'||active(o,w);
-    if(w.nes&&/^magma/.test(o.type))o.active=o.type==='magma'?active({x:o.x-8,y:o.y-8},w):active(o,w);    // there they sleep out of the view as all others do
+    o.active=o.type==='tombLord'&&!w.nes?active(o,w,36,0):!creature||o.type==='magmaMan'||active(o,w);
+    if(w.nes&&/^magma|^fly$/.test(o.type))o.active=o.type==='magma'?active({x:o.x-8,y:o.y-8},w):active(o,w);    // there they sleep out of the view as all others do
     if(!o.active&&!(w.nes&&o.held))return;
     if(o.twice)o.twice(o,w);                        // see area-jungle.js
     if(w.hasLava&&creature&&o.type!=='magmaMan'&&active(o,w)&&drowned(o,w))return;

@@ -47,12 +47,35 @@ HIDE
 6637 CONSTANT BT_PY
 6638 CONSTANT BT_S       \ 5 for BT_LIST and BT_DRAW
 663D CONSTANT BT_COL
+663E CONSTANT BT_DAMS_FRAME
 7D10 CONSTANT BT_KEPT   \ 90 bytes, only while the next level is made: BSTAT and what follows it, which BLOCKS-START sets
 7C80 CONSTANT BT_ROWS   \ 24, behind BT_LEFT in H_BLOCKS
 66D0 CONSTANT BT_LEFT    \ 39 kinds: still to be counted
 6710 CONSTANT BT_SHOWN   \ and counted
 
 \ --- the picture ---
+CODE BT_DAMS_BACK \ A = backdrop pose. Called during vblank when this bank is mapped.
+  asl a
+  asl a
+  tay
+  lda #$22
+  sta $2006
+  lda #$D2
+  sta $2006
+  lda BT_DAMS_TILES,y
+  sta $2007
+  lda BT_DAMS_TILES+1,y
+  sta $2007
+  lda #$22
+  sta $2006
+  lda #$F2
+  sta $2006
+  lda BT_DAMS_TILES+2,y
+  sta $2007
+  lda BT_DAMS_TILES+3,y
+  sta $2007
+  rts
+END-CODE
 CODE BT_HOOK \ runs at TL_NMI
   lda TL_OAM
   beq nosprites
@@ -79,8 +102,15 @@ colour: lda TL_NOW,x
   bne colour
   beq scroll
 nocolours: lda TL_ROWGO
-  beq done
+  beq damsel
   jsr LN_SENDS
+  bne scroll
+damsel: lda BT_DAMS_FRAME
+  beq done
+  ldx MAPPER_BANK
+  cpx #BETWEEN_BANK
+  bne done
+  jsr BT_DAMS_BACK
 scroll: lda #$3F
   sta $2006
   lda #0
@@ -731,7 +761,7 @@ noheart: jsr BT_TALKS
   jmp BT_PAGES
 END-CODE
 
-\ --- letters: BF white, 7F yellow ---
+\ --- letters: FF cream ---
 CODE BT_SAYS ( line -- ) \ what of BT_SPEECH belongs to this line now, in its middle: BT_TALK, line, length, letters
   lda 0,x
   inx
@@ -767,7 +797,7 @@ say: sec
   ldy #3
 c: lda (PTR),y
   sta TL_ROW,x
-  lda #$BF
+  lda #$FF
   sta TL_ROW+32,x
   inx
   iny
@@ -796,20 +826,20 @@ put: sta 0,x
   rts
 END-CODE
 : PHASE BT_PHASE C@ ;
-: WHITE ( col -- ) BF LN-OVER ;
+: WHITE ( col -- ) FF LN-OVER ;
 : SLASH  20 PUTC 2F PUTC 20 PUTC ;
 : BT-NUMBERS ( place -- )
   E BEGIN
     OVER BT_NTH DUP IF PUT16 DUP WHITE ELSE DROP THEN
     SWAP 1 + SWAP 4 + DUP 22 = UNTIL DROP DROP ;
-: BT-NONE  S" NONE" C BF LN_TEXT ;
+: BT-NONE  S" NONE" C FF LN_TEXT ;
 : BT-ASKS ( line -- )
   DUP 5 = IF
-    BT_OWED PUTNUM 18 HUDN C@ - HALF BT_COL C! S" I NEED $" BT_COL C@ BF LN_TEXT BT_COL C@ 8 + WHITE THEN
-  7 = IF S" DONATE: " BT_COL C@ 7F LN_TEXT BT_DONATE PUTNUM BT_COL C@ 8 + 7F LN-OVER THEN ;
+    BT_OWED PUTNUM 18 HUDN C@ - HALF BT_COL C! S" I NEED $" BT_COL C@ FF LN_TEXT BT_COL C@ 8 + WHITE THEN
+  7 = IF S" DONATE: " BT_COL C@ FF LN_TEXT BT_DONATE PUTNUM BT_COL C@ 8 + FF LN-OVER THEN ;
 : BT-LINE ( 0-7 -- )
   DUP DUP 4 < IF DUP + 7 + ELSE 15 + THEN LN_ROW
-  DUP 4 < IF S" =" A BF LN_TEXT THEN
+  DUP 4 < IF S" =" A FF LN_TEXT THEN
   DUP 0= IF PHASE IF LMIN PUTTIME SLASH GMIN PUTTIME C WHITE THEN THEN
   DUP 1 = IF BT_N C@ IF 0 BT-NUMBERS ELSE PHASE 2 > IF BT-NONE THEN THEN THEN
   DUP 2 = IF BT_N 1 + C@ IF 5 BT-NUMBERS ELSE PHASE 4 = IF BT-NONE THEN THEN THEN
@@ -930,12 +960,26 @@ walks: lda BT_HOLD
   lda #184
   sta BT_PY
 nothing: lda #BT_STAND
+  ldy BT_TALK
+  bmi stand
+  lda #BT_STAND_QUIET
+stand:
   ldy BT_SPRITE
   bne he
+  cmp #BT_STAND_QUIET
+  beq quiet
   lda #BT_RUN
+  bne stride
+quiet: lda #BT_RUN_QUIET
+stride:
   clc
   adc BT_IMAGE
 he: jsr BT_PUT
+  lda BT_DAMSEL
+  beq equipment
+  lda BT_TALK
+  bpl gone
+equipment:
   sec
   lda BT_X
   sbc #4
@@ -968,6 +1012,7 @@ CODE BT_DRAW ( turn -- ) \ in every other picture the counted ones the other way
   stx TL_X
   ldx #0
   stx TL_OAM
+  stx BT_DAMS_FRAME
   jsr BT_HERO
   lda BT_HEART
   beq noheart
@@ -987,11 +1032,18 @@ noheart: lda #184
   lda #152
   sta BT_PX
   ldy BT_DAMSEL
+  lda #1
+  sta BT_DAMS_FRAME
   lda #BT_WAITS
   cpy #2
   bne waits
   lda BT_DIMAGE
   lsr a
+  pha
+  clc
+  adc #2
+  sta BT_DAMS_FRAME
+  pla
   clc
   adc #BT_KISS
 waits: jsr BT_PUT
@@ -1000,6 +1052,10 @@ nodamsel: lda BT_TALK
   lda #72
   sta BT_PX
   lda #BT_MAN
+  ldy BT_HEART
+  beq putman
+  lda #BT_MAN_QUIET
+putman:
   jsr BT_PUT
 noman: ldy #0
   lda BT_S+1
@@ -1110,6 +1166,41 @@ CODE BT_LISTS
   jmp BT_LIST
 END-CODE
 CODE BT_LIGHT
+  lda #2
+  sta $5104
+  lda BT_DAMSEL
+  beq man
+  lda #BT_DAM_ATTRIBUTE
+  sta $5ED2
+  sta $5ED3
+  sta $5EF2
+  sta $5EF3
+man:
+  lda BT_TALK
+  bmi light
+  \ Four background tiles at x64, y176, behind the body sprites.
+  lda #BT_MAN_ATTRIBUTE
+  sta $5EC8
+  sta $5EC9
+  sta $5EE8
+  sta $5EE9
+  lda #$22
+  sta $2006
+  lda #$C8
+  sta $2006
+  lda #BT_MAN_TILE
+  sta $2007
+  lda #BT_MAN_TILE+1
+  sta $2007
+  lda #$22
+  sta $2006
+  lda #$E8
+  sta $2006
+  lda #BT_MAN_TILE+2
+  sta $2007
+  lda #BT_MAN_TILE+3
+  sta $2007
+light:
   lda #0
   jmp TL_COLOURS
 END-CODE
@@ -1232,8 +1323,8 @@ END-CODE
   BT_LISTS
   0 LOADMASK ! WAIT-TICK TL_OFF 0 OAMREADY C! BT_COPIES SPRITE-WINDOW-ON
   HLEVEL C@ 1 - HALF HALF 3 AND DUP BT_TILES 1 + DUP SCREEN_LOAD LN_FROM
-  0 HUDN C! 4 LN_ROW S" LEVEL " 3 7F LN_TEXT BT_LEVEL C@ PUT16 HUDN C@ 9 + BT_COL C! 9 7F LN-OVER S"  COMPLETED!" BT_COL C@ 7F LN_TEXT LN_NOW
-  E LN_ROW S"             " 12 BF LN_TEXT LN_NOW
+  0 HUDN C! 4 LN_ROW S" LEVEL " 3 FF LN_TEXT BT_LEVEL C@ PUT16 HUDN C@ 9 + BT_COL C! 9 FF LN-OVER S"  COMPLETED!" BT_COL C@ FF LN_TEXT LN_NOW
+  E LN_ROW S"             " 12 FF LN_TEXT LN_NOW
   0 BEGIN DUP BT-LINE LN_NOW 1 + DUP 4 = UNTIL DROP
   BT_LIGHT 0 BT_DRAW TL_ON WAIT-TICK WAIT-TICK BT_SLEEP ;
 SHOW

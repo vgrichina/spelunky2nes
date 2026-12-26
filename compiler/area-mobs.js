@@ -7,7 +7,7 @@
 //   area-mobs.js data dir mines-data out   the data file of the test ROM: the mines' banks and ours
 const fs = require('fs'), path = require('path'), K8 = 0x2000;
 const { kinds, kindFlags, kindLiquid, KIND } = require('./kinds').romKinds(true), { things, THING: LISTED } = require('./things').romThings(true);
-const MADE = { alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4, magma: 0xC5, magmaMan: 0xC6 }, EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma'], THING = { ...LISTED, ...MADE };       // made in play only; an effect is nothing that can be hit or found
+const MADE = { alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4, magma: 0xC5, magmaMan: 0xC6, fly: 0xC7 }, EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'], THING = { ...LISTED, ...MADE };       // made in play only; an effect is nothing that can be hit or found
 const liquid = kindLiquid || require('./kinds').kindLiquid;
 const COLS = 42, ROWS = 55;
 // [x offset, y offset, width, height] of the boxes that meet walls, and those of the pictures, that meet the hero: `specs` in reference/area-*.js
@@ -24,6 +24,7 @@ const BANKS = {
   47: { boxes: ['ufo'], pictures: ['ufo', 'alienEject', 'laser', 'ufoCrash', 'psychicWave'], finds: true, extra: ['MOCT'], jumps: [['ASAUCERS', 0x1FFD]] },
   48: { boxes: ['yetiKing', 'alienBoss'], pictures: ['yetiKing', 'alienBoss'], tall: true, jumps: [['AKINGS', 0x1FFD]] },
   50: { boxes: ['hawkman', 'thrown'], pictures: ['hawkman'], jumps: [['ARISES', 0x1FF7], ['AHAWKMAN', 0x1FFD]] },
+  51: { boxes: ['tombLord'], pictures: ['tombLord', 'fly'], finds: true, tall: true, jumps: [['ALORDS', 0x1FFD]] },
   52: { boxes: ['whole', 'magmaMan'], pictures: ['magma', 'magmaMan'], finds: true, jumps: [['ALAVA', 0x1FF1], ['ASPURTS', 0x1FF4], ['AFIREHIT', 0x1FF7], ['AMAGMAS', 0x1FFA], ['AFIRES', 0x1FFD]] },
   44: { boxes: ['piranha'], pictures: ['piranha', 'deadFish', 'jaws'], extra: ['MOCT'], jumps: [['ASWIMMERS', 0x1FFD]] },
 };
@@ -135,7 +136,7 @@ function tables(file, number) {
   }
   if (pictures.includes('magma')) table('ALIMIT', Array.from({ length: 240 }, (_, y) => { let x = 0; while ((x + 1) ** 2 + y * y < 240 ** 2) x++; return x; }));   // spurts in reference/area-temple.js: how far to the side, by the distance up or down
   // how far AMOVE goes in one piece to the right and down: 12 and 10; those 32 high or wide know no second row or column there. And how far MNEAR looks for blocks
-  const consts = { ...pictures.includes('magma') && { HIDDEN: THING.hiddenCell, K_LAVASPURT: KIND.lavaSpurt, K_SMASH: KIND.smashTrap }, MNXLO: 28, MNXW: tall ? 74 : 56, ABELOW: tall ? 80 : 62, AMOST: tall ? 1 : 12, ADROP: tall ? 1 : 10, AT_YETIKING: THING.yetiKing, AT_TOMBLORD: THING.tombLord, AT_MAGMA: THING.magma, AT_MAGMAMAN: THING.magmaMan, AT_ALIENBOSS: THING.alienBoss, AT_PSYCHICWAVE: THING.psychicWave, AQ_WAVE: firstPic.psychicWave, K_ICE: KIND.ice, MT_SPIKESHOES: THING.spikeShoes, MT_SAPPHIRE: THING.sapphireBig, MT_EMERALD: THING.emeraldBig, MT_RUBY: THING.rubyBig, MT_ROPEPILE: THING.ropePile, AT_FIRST: FIRST, AT_LAST: LAST, AT_FROG: THING.frog, AT_FIREFROG: THING.fireFrog, AT_ZOMBIE: THING.zombie, AT_MONKEY: THING.monkey, AT_MANTRAP: THING.manTrap,
+  const consts = { ...pictures.includes('magma') && { HIDDEN: THING.hiddenCell, K_LAVASPURT: KIND.lavaSpurt, K_SMASH: KIND.smashTrap }, MNXLO: 28, MNXW: tall ? 74 : 56, ABELOW: tall ? 80 : 62, AMOST: tall ? 1 : 12, ADROP: tall ? 1 : 10, AT_YETIKING: THING.yetiKing, AT_TOMBLORD: THING.tombLord, AT_FLY: THING.fly, AT_MAGMA: THING.magma, AT_MAGMAMAN: THING.magmaMan, AT_ALIENBOSS: THING.alienBoss, AT_PSYCHICWAVE: THING.psychicWave, AQ_WAVE: firstPic.psychicWave, K_ICE: KIND.ice, MT_SPIKESHOES: THING.spikeShoes, MT_SAPPHIRE: THING.sapphireBig, MT_EMERALD: THING.emeraldBig, MT_RUBY: THING.rubyBig, MT_ROPEPILE: THING.ropePile, AT_FIRST: FIRST, AT_LAST: LAST, AT_FROG: THING.frog, AT_FIREFROG: THING.fireFrog, AT_ZOMBIE: THING.zombie, AT_MONKEY: THING.monkey, AT_MANTRAP: THING.manTrap,
     AT_VAMPIRE: THING.vampire, AT_PIRANHA: THING.piranha, AT_DEADFISH: THING.deadFish, AT_YETI: THING.yeti, AT_ALIEN: THING.alien, AT_UFO: THING.ufo, AT_ALIENEJECT: THING.alienEject, AT_LASER: THING.laser, AT_WRECK: THING.ufoCrash, AQ_ALIEN: firstPic.alien, AP_BOSS: firstPic.alienBoss, AT_JAWS: THING.jaws, AT_HAWKMAN: THING.hawkman, MT_SKULL: THING.skull, MT_CAVEMAN: THING.caveman, MT_DAMSEL: THING.damsel, MT_SHOPKEEPER: THING.shopkeeper, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, MT_CRATE: THING.crate, MT_CAPE: THING.capePickup,
     ...Object.fromEntries(Object.entries(firstPic).filter(([t]) => pictures.includes(t)).map(([t, n]) => ['AP_' + t.toUpperCase(), n])) };
   fs.writeFileSync(file, ['\\ made by compiler/area-mobs.js', 'DECIMAL', ...Object.entries(consts).map(([n, v]) => `${v} CONSTANT ${n}`), ...out].join('\n') + '\n');

@@ -7,9 +7,9 @@
 //   area-beasts.js join GAME OUT ROM    puts banks 40-52 and 67 into ROM
 const fs = require('fs'), path = require('path'), K8 = 0x2000, BANK = 67, FIRST = 75;           // FIRST: number of each area's first list, behind those of the mines
 const { THING: LISTED } = require('./things').romThings(true), specs = { ...require('../reference/area-jungle').specs, ...require('../reference/area-ice').specs, ...require('../reference/area-temple').specs };
-const THING = { ...LISTED, alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4, magma: 0xC5, magmaMan: 0xC6 };       // made in play only: MADE of compiler/area-mobs.js
+const THING = { ...LISTED, alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4, magma: 0xC5, magmaMan: 0xC6, fly: 0xC7 };       // made in play only: MADE of compiler/area-mobs.js
 const fail = s => { throw Error('area-beasts: ' + s); };
-const PARTS = [40, 41, 42, 43, 44, 45, 46, 47, 48, 50, 52];
+const PARTS = [40, 41, 42, 43, 44, 45, 46, 47, 48, 50, 51, 52];
 // Of each kind: what forth/tools/between-pack.js calls its killed, and a sprite for each of its picture boxes in `specs`. In the order of the types in their
 // PRG bank, as the number of a picture (OEXTRA) counts through the bank: `first`, as in compiler/area-mobs.js.
 // at: its place in the slot is so far left of and above that of its sprites. killed: null for what nobody kills. turns: false if it is never turned round. begins: number of the picture it has first. fast: pictures twice as fast as in the art's list
@@ -38,9 +38,12 @@ const KINDS = {
     { type: 'hawkman', killed: 'hawkmen', first: 0, sprites: ['sHawkLeft', 'sHawkRunLeft', 'sHawkThrowL', 'sHawkStunL', 'sHawkBounceL', 'sHawkFallL', 'sHawkDieLL', 'sHawkDieLR', 'sHawkDeadL', 'sHawkHeldL', 'sHawkDHeldL'] },
     { type: 'magma', killed: null, first: 0, turns: false, at: 8, sprites: ['sMagma', 'sMagmaManCreate'], times: { sMagma: [6, 6, 6, 8], sMagmaManCreate: [6, 8, 6, 6, 8, 6, 6] } },
     { type: 'magmaMan', killed: null, first: 2, sprites: ['sMagmaManLeft', 'sMagmaManWalkL', 'sMagmaManDie'] },
+    { type: 'tombLord', killed: 'tomblords', first: 0, begins: 0, turns: false, fast: ['sTombLordAttackL', 'sTombLordAttackR'],
+      sprites: ['sTombLordLeft', 'sTombLordWalkL', 'sTombLordTurnR', 'sTombLordAttackL', 'sTombLordRight', 'sTombLordWalkR', 'sTombLordTurnL', 'sTombLordAttackR'] },
+    { type: 'fly', killed: null, first: 8, sprites: ['sFlyLeft'] },
   ],
 };
-const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
+const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
 const LEFT = { jungle: ['sFireFrogArmedL'] };                                                 // what they leave, in the same page
 const BEASTS = Object.values(KINDS).flat(), NAMES = BEASTS.map(b => b.type);
 for (const b of BEASTS) if (specs[b.type][6].length !== b.sprites.length) fail('pictures of ' + b.type);

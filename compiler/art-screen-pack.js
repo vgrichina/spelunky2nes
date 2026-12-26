@@ -9,7 +9,8 @@ const {hud,screens,encodeScreen,fill}=require('./art-screens');
 const {areas}=require('./art-area-config');
 const {page,tag}=require('./art-preview');
 const assert=require('assert/strict');
-const {packFrontSprites,FRONT_SPR,WARM_FRONT_SPR,TUNNEL_FRONT_SPR,BETWEEN_SPR,WARM_SCREENS,TUNNEL_SCREENS,BETWEEN_SCREENS,CHEST_MAP}=require('./art-front-sprites');
+const {packFrontSprites,FRONT_SPR,WARM_FRONT_SPR,TUNNEL_FRONT_SPR,WARM_SCREENS,TUNNEL_SCREENS,BETWEEN_SCREENS,CHEST_MAP}=require('./art-front-sprites');
+const {palettes:BETWEEN_PEOPLE,writePeople}=require('./between-people');
 const {packFrontBackgrounds}=require('./art-front-background');
 
 // Render a still from supplied room data, using declared source sprite origins.
@@ -75,7 +76,7 @@ function buildScreens(root,out){
     write('.chr',encoded.chr);write('.nam',encoded.name);write('.exram',encoded.exram);
     // The sprite palette-zero addresses mirror the universal background.
     // Use the screen's backdrop colour in all eight palette-zero slots.
-    const spritePalettes=(BETWEEN_SCREENS.includes(name)?BETWEEN_SPR:TUNNEL_SCREENS.includes(name)?TUNNEL_FRONT_SPR:WARM_SCREENS.includes(name)?WARM_FRONT_SPR:FRONT_SPR).map(p=>[palettes[0][0],...p.slice(1)]);
+    const spritePalettes=(BETWEEN_SCREENS.includes(name)?BETWEEN_PEOPLE:TUNNEL_SCREENS.includes(name)?TUNNEL_FRONT_SPR:WARM_SCREENS.includes(name)?WARM_FRONT_SPR:FRONT_SPR).map(p=>[palettes[0][0],...p.slice(1)]);
     write('.pal',Buffer.from([...palettes.flat(),...spritePalettes.flat()]));write('.png',encodePng(encoded.preview));write('-source.png',encodePng(original));
     const compare=image(512,240);blit(compare,original,0,0);blit(compare,encoded.preview,256,0);write('-review.png',encodePng(scale(compare,2)));
     entries.push({name,physicalBase4K:bank,exramBase:bank-128,banks:count,chrHigh:2,tiles:960,sourceImage:name+'-source.png',fields,...(room?{room}:{})});bank+=count;chunks.push(encoded.chr);
@@ -85,18 +86,40 @@ function buildScreens(root,out){
   const title=titleRoom(src,h);add('title',base.title.sourcePanel,title.encoded,title.palettes,[],title.room);
   const gameover=fill(image(256,240));blit(gameover,base.gameover.preview,0,0);blit(gameover,fill(image(16,16)),72,120);blit(gameover,src.sprite('sDollarSign'),72,120);
   add('gameover',base.gameover.preview,encodeScreen(gameover));
-  const areaNames=['mines','jungle','ice','temple'];
-  const styles={mines:{pal:0,map:{'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3}},jungle:{pal:1,map:{'261410':0,'63461d':1,'8e7c25':2,'c8ae2c':2}},ice:{pal:0,map:{'0b141e':0,'11323e':1,'115393':2,'1271d3':3}},temple:{pal:0,maxHighlights:25,map:{'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3}}};
-  const has=countColours;
-  for(const [i,name] of areaNames.entries()){
+  const areaNames=['mines','jungle','ice','temple'],has=countColours;
+  const stone=[
+    [[0x07,0x07,0x17],[0x07,0x17,0x27]],
+    [[0x08,0x08,0x18],[0x08,0x18,0x19]],
+    [[0x0c,0x0c,0x1c],[0x0c,0x1c,0x11]],
+    [[0x07,0x18,0x27],[0x2d,0x18,0x27]],
+  ];
+  const door={'000000':0,'070c10':0,'151e28':0,'34465b':1,'47617e':3};
+  const dark=[
+    {'180c0a':0,'261410':0,'632f1d':1,'8e5925':3,'c87a2c':3},
+    {'261410':0,'63461d':1,'8e7c25':3,'c8ae2c':3},
+    {'0b141e':0,'11323e':1,'115393':3,'1271d3':3},
+    {'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3},
+  ];
+  const ledge=[
+    {'180c0a':0,'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3},
+    {'261410':0,'63461d':1,'8e7c25':2,'c8ae2c':2,'406618':2,'8dc63f':3},
+    {'0b141e':0,'11323e':1,'115393':2,'1271d3':3},
+    {...dark[3],'493c2f':1},
+  ];
+  for(const [i] of areaNames.entries()){
     const original=panel(src,'rTransition'+(i+1),32,skip),art=fill(image(256,240));
     blit(art,original,0,0);blit(art,fill(image(224,104)),16,24);
     h.text(art,'LEVEL COMPLETED!',24,32);
     ['TIME','LOOT','KILLS','MONEY'].forEach((label,row)=>h.text(art,label,32,56+row*16));
     h.text(art,'PRESS START',144,112);
-    const palettes=i?[areas[name].ramp,...BG.slice(1)]:BG;
-    const style=cell=>{const rule=styles[name];if(name==='jungle'&&has(cell,['406618','8dc63f'])>=4)return {pal:0,map:{...rule.map,'63461d':1,'8e7c25':1,'406618':2,'8dc63f':3}};if(has(cell,Object.keys(rule.map))>100)return rule;};
-    add('transition'+(i+1),original,encodeScreen(art,style,palettes),palettes,['time','loot','kills','money'].map((name,i)=>({name,col:12,row:7+i*2,width:12})));
+    const palettes=[...stone[i].map(inks=>[15,...inks]),[15,0x0c,0x2d,0x00],[15,0x06,0x16,0x38]];
+    const tileStyle=(tile,x,y)=>{
+      if(countColours(tile,['b8b8b8']))return {pal:3,map:{b8b8b8:3}};
+      if((x<2||x>=30)&&y>=21&&y<24)return {pal:2,map:door};
+      if(y===0||y===16||y===24)return {pal:1,map:ledge[i]};
+      return {pal:0,map:dark[i]};
+    };
+    add('transition'+(i+1),original,encodeScreen(art,null,palettes,tileStyle),palettes,['time','loot','kills','money'].map((name,i)=>({name,col:12,row:7+i*2,width:12})));
   }
   const ending=panel(src,'rEnd',352,new Set(['oPDummy'])),endingPal=[areas.temple.ramp,BG[1],[15,1,0x2d,0x3d],[15,6,22,39]];
   const wallMap={'000000':0,'070c10':0,'10171f':1,'1b2634':2};
@@ -136,6 +159,7 @@ function buildScreens(root,out){
   for(let i=0;i<5;i++)h.text(score,String(i+1).padStart(2,'0')+'     ---       ------',32,88+i*16);
   h.text(score,'PRESS START',84,184);add('scores',scoreSource,encodeScreen(score),BG,Array.from({length:5},(_,i)=>({name:'player-'+(i+1),col:11,row:11+i*2,width:3})).concat(Array.from({length:5},(_,i)=>({name:'score-'+(i+1),col:21,row:11+i*2,width:6}))));
   const front=packFrontSprites(src,sp,out,bank,h.text);bank+=front.metadata.banks;chunks.push(front.chr);html+=front.html;
+  writePeople(src,out);
   const layers=packFrontBackgrounds(src,out,bank,endingPal,title);bank+=layers.metadata.banks;chunks.push(layers.chr);html+=layers.html;
   assert(bank<=188,'Front art exceeds the screen CHR range');
   const {sprites:frontSprites,...spritePack}=front.metadata;

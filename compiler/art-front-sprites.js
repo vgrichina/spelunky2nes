@@ -194,6 +194,20 @@ const BETWEEN_GEMS={
 const YELLOW_HAIR=new Set(['fff568','fcff21']);
 const RED_DRESS=new Set(['400000','800000','800080','c00000','ff4040']);
 const OUTER_DAMSEL={'ff9519':3,'c87a2c':2,'ffffff':3};
+function betweenTunnelBackdrop(a,out){
+  const {original}=a.frames[0];
+  const map={'202020':2,'404040':3,'4b4b4b':3,'808080':3};
+  const grey=Buffer.alloc(16*16).map((_,i)=>original.data[4*i+3]>=128 ? map[sourceHex(original,i)]??0 : 0);
+  // His hair and the steel of the pick are static. Reserve the sprites
+  // for the face and overalls so there is room for the rescued damsel.
+  const tiles=[];
+  for(let y=0;y<16;y+=8)for(let x=0;x<16;x+=8){
+    const pixels=Buffer.alloc(64);
+    for(let row=0;row<8;row++)grey.copy(pixels,row*8,(y+row)*16+x,(y+row)*16+x+8);
+    tiles.push(planar(pixels));
+  }
+  fs.writeFileSync(path.join(out,'between-man.chr'),Buffer.concat(tiles));
+}
 function betweenAnimation(a,global){
   const gem=BETWEEN_GEMS[a.name.match(/^s(Emerald|Sapphire|Ruby)(?:Big)?$/)?.[1]];
   const damsel=['sDamselLeft','sDamselLeftIco','sDamselKissL'].includes(a.name),heart=a.name==='sSmoochHeart';
@@ -355,6 +369,7 @@ function packFrontSprites(src,base,out,physicalBase4K,text){
     else if(/^sCamel/.test(a.name))animations[i]={...a};
     else animations[i]=betweenAnimation(a,global);
   }
+  betweenTunnelBackdrop(before.find(a=>a.name==='sTunnelManLeft'),out);
   for(const a of animations)for(const f of a.frames)if(f.max>8||f.parts.length>32)throw Error(a.name+' needs '+f.max+' pieces on a scanline or '+f.parts.length+' in a frame');
   const stream=repackFront(animations,before,beforeStream,global),chr=Buffer.alloc(8*4096);stream.bytes.copy(chr);
   const sprites={},base1K=(physicalBase4K-128)*4;
