@@ -85,9 +85,11 @@ node forth/tools/nes.js "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.
 # the title room: banks 81-87 and CHR 152-191, which make it 1 MB of each
 if [ "$DEV" ]; then
   GAME=$OUT OUT=build/live/title AREA_OUT=build/live/areas sh forth/title.sh
+  node compiler/ram-check.js "$OUT" build/live/areas
   node tools/live-build.js "$OUT" build/live/title/title.nes
   exit
 fi
 GAME=$OUT OUT=build/title sh forth/title.sh
+node compiler/ram-check.js "$OUT" build/areas/game  # two names for one byte stop the build
 cp build/title/title.nes build/mines.nes
 node player/build.js build/mines.nes build/mines.html
