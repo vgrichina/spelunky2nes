@@ -12,9 +12,9 @@ const liveBridge = require('../tools/live-bridge');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_GAME = [
   // Level transitions and loot transactions use the existing C000 cold calls.
-  [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD3, 'IG-BRICK-VALUES'], [0x1FD6, 'IG-VALUE'],
+  [0x1FC7, 'RUBBLE'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD3, 'IG-BRICK-VALUES'], [0x1FD6, 'IG-VALUE'],
   [0x1FD9, 'FX_FLARE'], [0x1FDC, 'IMPALED'], [0x1FDF, 'SQUASHED'], [0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_TREE'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FEE, 'TALK_DUE'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
-  COLD_DRAW = [[0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
+  COLD_DRAW = [[0x0FF4, 'H_LEASH'], [0x0FF7, 'BALL_PULLS'], [0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
 if (first === '--cold') {
@@ -478,7 +478,7 @@ fs.writeFileSync(path.join(src, 'reference/world.js'), world);
 
 // --- the hero: near stays what others call, and the lower half of his questions to the map ---
 const hero = [['  jsr H_SNAP_TINY\n  sta H_VX\n', '  sta ORIG             \\ game-ball.fth\n  jsr H_SNAP_TINY\n  sta H_VX\n'], ['  jsr H_SNAP_TINY\n  sta H_VY\n', '  sta ORIG+2\n  jsr H_SNAP_TINY\n  sta H_VY\n'],
-  ['CODE H_INTEGRATE\n  jsr H_APPLY\n', 'CODE H_INTEGRATE\n  jsr H_APPLY\n  lda BALLS\n  beq loose\n  jsr H_LEASH\nloose:\n']].reduce((s, [a, b]) => swap(s, a, b), flags(read('forth/forth/hero.fth'))), from = hero.indexOf('CODE H_TILEXY'), to = hero.indexOf('CODE H_COLS_FAST'), near = ['H_ABS', 'H_IS_GROUND', 'H_SCAN_BLOCKS', 'H_PIXELS'];
+  ['CODE H_INTEGRATE\n  jsr H_APPLY\n', 'CODE H_INTEGRATE\n  jsr H_APPLY\n  lda BALLS\n  beq loose\n  jsr BALL_LEASH\nloose:\n']].reduce((s, [a, b]) => swap(s, a, b), flags(read('forth/forth/hero.fth'))), from = hero.indexOf('CODE H_TILEXY'), to = hero.indexOf('CODE H_COLS_FAST'), near = ['H_ABS', 'H_IS_GROUND', 'H_SCAN_BLOCKS', 'H_PIXELS'];
 if (from < 0 || to < from) throw Error('game-link: hero.fth has changed');
 const isFar = [];
 let nearText = '';
@@ -524,7 +524,7 @@ s = swap(s, '  const from = here;\n  let xtAt;', `  // Keep the repeated drawing
 s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT', 'TALK_WARES']);
 const coldIn7 = new Set(['H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG_CREDIT']);   // keep these out of banks 25 and 18
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
-const partOf = w => coldDraw.has(w.name) ? 15 : (coldGame.has(w.name) || w.source.endsWith('/game-particles.fth')) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
+const partOf = w => coldDraw.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || w.source.endsWith('/game-particles.fth')) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const sameMapping = (from, to) => from === to || from === 15 && to === 10;
 const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'H_POINT_REG', 'H_MUL_CORE', 'CELLFLAGS', 'BLOCK_CELL', 'CAVE_LOOK', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
 const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);
@@ -566,9 +566,9 @@ const inBank1 = w => partOf(w) === 0 && w.xt >= 0xA000 && w.xt < 0xC000;
 const drawingWords = new Set();
 for (const n of coldDraw) mark(dict.get(n), drawingWords);
 for (const w of drawingWords) if (w.kind !== 'const' && (inBank1(w) || partOf(w) >= 3 && !sameMapping(15, partOf(w))))
-  throw Error('cold drawing cannot use ' + w.name);
+  throw Error('the lower half of the cold bank cannot use ' + w.name);
 for (const w of interruptWords) if (inBank1(w) || partOf(w) === 15) throw Error('interrupt cannot use ' + w.name + ' while drawing maps A000');
-for (const n of ['DRAW_COLD_CHAIN', 'DRAW_COLD_EFFECTS']) if (inBank1(dict.get(n))) throw Error(n + ' must keep running while A000 is mapped');
+for (const n of ['DRAW_COLD_CHAIN', 'DRAW_COLD_EFFECTS', 'BALL_LEASH', 'BALL_TUG']) if (inBank1(dict.get(n))) throw Error(n + ' must keep running while A000 is mapped');
 fs.writeFileSync(stem + '.interrupts', JSON.stringify({ words: [...interruptWords].map(w => w.name), highEnd: ORG + part[1].at }));`;
 if (process.env.SIZES) {                                // for a look at what fills the banks: bytes of each file, limits lifted
   s = swap(s, 'if (here >= part[now].end)', 'if (false)');

@@ -1,7 +1,7 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-ball.fth: ball and chain, Kali's second punishment: objects/oBall.gml and what characterStepEvent.gml 899-925 does to him. The first part is
-\ compiled before the hero, in bank 29; compiler/game-link.js puts BALL_STEP behind IG_MOVE in bank 18, the rest into item-altar.fth.
+\ compiled before the hero, in bank 123 at A000, and reached through BALL_LEASH and BALL_TUG of game-draw-head.fth; compiler/game-link.js puts BALL_STEP behind IG_MOVE in bank 18, the rest into item-altar.fth.
 \ ORIG and ORIG + 2: low bytes of his speeds before those below 0.1 became 0, from H_APPLY.
 HEX
 7E65 CONSTANT BALLS    \ 80 + slot of the ball, 0: there is none. 7E45 belongs to game-say.fth
@@ -294,7 +294,7 @@ CODE BALL_STEP \ X = slot
   sta ITEM_GRAVITY
   lda #0
   sta ITEM_GRAVITY+1
-  jmp BALL_PULLS
+  jmp BALL_TUG
 END-CODE
 \ --- in item-altar.fth, decimal ---
 : BALL-NEW \ where he is

@@ -40,6 +40,23 @@ CODE DRAW_COLD_EFFECTS
   sta $5115
   rts
 END-CODE
+\ The ball and chain, game-ball.fth: X stays.
+CODE BALL_LEASH
+  lda #$FB
+  sta $5115
+  jsr $AFF4
+  lda #$81
+  sta $5115
+  rts
+END-CODE
+CODE BALL_TUG
+  lda #$FB
+  sta $5115
+  jsr $AFF7
+  lda #$81
+  sta $5115
+  rts
+END-CODE
 CODE DRAW_HERO_EXTRA
   jsr HERO_COSTUME_BANK
   jsr HERO_EXTRA_DRAW
