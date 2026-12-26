@@ -227,9 +227,8 @@ CODE TURN \ X = slot: OFACE, which of its pictures is on, if it has several
   iny                  \ 1
   cmp #IT_TELEPORTER
   beq many
-  ldy #20              \ 0.3 of two
   cmp #IT_FLARE-$80
-  beq many
+  beq flare
   ldy #3               \ lamps that have fallen: no image_speed, so 1
   cmp #IT_FISHBONE-$80 \ the last four have a side or one picture
   bcs have
@@ -243,6 +242,9 @@ many: sty GTMP
   lda #0
   sta OFACE,x
 have: rts
+flare: jsr FX_FLARE
+  ldy #20              \ 0.3 of two
+  bne many
 die: lda OVXH,x        \ it rolls while it is faster than 2 pixels a step, then until it lies. 0 lies, else the picture of the roll
   ldy OVXL,x
   jsr fast

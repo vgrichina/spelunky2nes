@@ -63,7 +63,7 @@ const GUESTS2 = ['sCrate', 'sChest', 'sChestOpen', 'sLockedChest', 'sLockedChest
   'sDamselLeft', 'sDamselHoldL', 'sDamselDieLL', 'sDamselDieLR', 'sDamselBounceL', 'sDamselFallL', 'sDamselDieL', 'sDamselYellL', 'sDamselYellR', 'sDamselRunL', 'sDamselKissL', 'sDamselKissR', 'sDamselStunL', 'sDamselExit2',
   'sBullet', 'sWebBall', 'sWebCreate', 'sMattockHead', 'sYellHelp', 'sSmoochHeart', 'sPoof',
   'sGiantSpiderHang', 'sGiantSpiderFlip', 'sGiantSpider', 'sGiantSpiderJump', 'sGiantSpiderCrawl', 'sGiantSpiderSquirt', 'sGhostLeft', 'sGhostRight', 'sGhostTurnLeft', 'sGhostTurnRight', 'sGhostDisappear',
-  'sBoulderRotateR', 'sGiantTikiHead', 'sKaliHead1', 'sKaliHead2', 'sKaliHead3', 'sGTHHole', 'sSmallCollect', 'sGoldIdol', 'sKapala', 'sLampItem', 'sLampRedItem', ...RUBBLE, PARTICLES];
+  'sBoulderRotateR', 'sGiantTikiHead', 'sKaliHead1', 'sKaliHead2', 'sKaliHead3', 'sGTHHole', 'sSmallCollect', 'sGoldIdol', 'sKapala', 'sLampItem', 'sLampRedItem', ...RUBBLE, PARTICLES, 'sFlareSpark'];
 const ONLY_ICE = { sRubbleDark: 'sRubble', sRubbleDarkSmall: 'sRubbleSmall' };                      // pictures of one area: what the others have at their number
 const DOUBLE_ROPE = { bytes: [1, 0xFC, 0x13, 0, 0xFC], banks: 255, slots: 255, masks: 0x10 };        // two pieces of a rope in one sprite, build/art/mines/window/rope-double.json
 const windowTables = (file, p) => ({ banks: file(`frame-banks${p}.bin`), slots: file(`frame-slots${p}.bin`), masks: file(`frame-masks${p}.bin`) });
@@ -94,6 +94,7 @@ function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE, placemen
     for (const k in windows) windows[k][id] = table[k];
   };
   for (const s of guests) for (const f of (sprites[s] ?? sprites[ONLY_ICE[s]]).frames) {
+    if (s === 'sFlareSpark' && f !== sprites[s].frames[0]) continue;             // a single spark fits the gameplay frame page
     const { page } = sprites[s] ?? sprites[ONLY_ICE[s]], key = ONLY_ICE[s] ? s : page + ':' + f;
     if (at[key] !== undefined) continue;
     if (!page && !second) { at[key] = f; continue; }
@@ -325,7 +326,7 @@ function build(art, generator, sound, out, tools) {
   const first2 = n => hero2.at[sprites[n].page + ':' + sprites[n].frames[0]], reach = Object.fromEntries('lrud'.split('').map(k => [k, Math.max(hero0.reach[k], hero2.reach[k], extra.reach[k], damsel.reach[k], BIG[k])]));
   for (const [r, l, n = 1] of [['sKeyRight', 'sKeyLeft'], ['sWebCannonR', 'sWebCannonL'], ['sShotgunRight', 'sShotgunLeft'], ['sPistolRight', 'sPistolLeft'], ['sMacheteRight', 'sMacheteLeft'], ['sMattockRight', 'sMattockLeft'], ['sBowRight', 'sBowLeft', 4]])
     if (first2(l) !== first2(r) + n) throw Error('sides of ' + r);
-  const rare = Object.entries({ BOULDER: ['sBoulderRotateR', 4], TIKI: ['sGiantTikiHead', 1], KALI: ['sKaliHead1', 3], HOLE: ['sGTHHole', 1], DOLLAR: ['sSmallCollect', 3], HEART: ['sSmoochHeart', 2], YELL: ['sYellHelp', 1], POOF: ['sPoof', 6], FLARE: ['sFlare', 2], RUBBLE: ['sRubble', 1], PARTICLES: [PARTICLES, 7] });
+  const rare = Object.entries({ BOULDER: ['sBoulderRotateR', 4], TIKI: ['sGiantTikiHead', 1], KALI: ['sKaliHead1', 3], HOLE: ['sGTHHole', 1], DOLLAR: ['sSmallCollect', 3], HEART: ['sSmoochHeart', 2], YELL: ['sYellHelp', 1], POOF: ['sPoof', 6], FLARE: ['sFlare', 2], RUBBLE: ['sRubble', 1], PARTICLES: [PARTICLES, 7], SPARK: ['sFlareSpark', 1] });
   RUBBLE.forEach((s, i) => { if (hero2.at[ONLY_ICE[s] ? s : sprites[s].page + ':' + sprites[s].frames[0]] !== first2('sRubble') + i) throw Error('pictures of rubble'); });
   for (const [n, [s, k]] of rare) for (let i = 0; i < k; i++) if (n === 'KALI' ? first2('sKaliHead' + (i + 1)) !== first2(s) + i : [...new Set(sprites[s].frames)].map(f => hero2.at[sprites[s].page + ':' + f])[i] !== first2(s) + i) throw Error('pictures of ' + n);
   if ([1, 2, 3, 4, 5].some(i => first2('sDice' + (i + 1)) !== first2('sDice1') + i)) throw Error('dice');

@@ -81,7 +81,7 @@ const gearNames = [
 function carriedGear(s) {
   const bits = s.word('H_GEAR_LO'), relics = s.byte('HUD_RELICS');
   return { equipment: { ...Object.fromEntries(gearNames.map((name, bit) => [name, !!(bits & 1 << bit)])),
-    ankh: !!(relics & 2), crown: !!(relics & 4) }, bloodLevel: Math.min(4, relics >> 4) * 2 };
+    ankh: !!(relics & 2), crown: !!(relics & 4) }, bloodLevel: s.byte('KAPALA_BLOOD') };
 }
 function gearTiles(w, seed) {
   if (w.paused) return Array.from(seed.toString(16).toUpperCase().padStart(8, '0'), c => c.charCodeAt(0));
@@ -317,12 +317,14 @@ const effect = (kind, x, y, way = 0) => { const i = [3, 2, 1, 0].find(i => !rare
 // rubble, in the four places behind them: out of a cell that breaks one big piece and two small ones, compiler/rubble.js. Each falls until it is in a wall.
 const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), debris = rubbleOf.kinds(KIND);
 const { SPRITE: PARTICLES, FX, life: particleLife, bloodUp } = require('../../compiler/particles');
+const bloodDrop = e => e && (e.kind === FX.bloodLeft || e.kind === FX.bloodRight);
 function particlePose({kind, x, y, age}) {
   const side = kind & 1 ? 1 : -1, phase = age >> 2;
   if (kind < FX.dustLeft) return [RUBBLE[kind - 6], 0, x, y];
   if (kind < FX.bloodLeft) return ['sPoof', POOF[age], x + side * (4 + POOF[age]), y];
   if (kind < FX.leaf) return [PARTICLES, age >> 3, x + side * (age >> 1), y - bloodUp[age >> 1]];
   if (kind < FX.splash) return [PARTICLES, 2 + (phase & 1), x + side * phase, y + (age >> 1)];
+  if (kind === FX.spark) return ['sFlareSpark', 0, x, y - phase];
   return [PARTICLES, 4 + phase, x, y];
 }
 const rubble = (c, r, kind) => {
@@ -359,7 +361,7 @@ const HEADS = ['kaliHead', 'giantTikiHead', 'lamp', 'lampRed'];              // 
 function game(g, seed, level, progress = {}) {
   const list = [], from = [];
   for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || [...HEADS, 'crown', 'ankh'].includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
-  const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress, pad: 0x20 }), mobs = () => w.objects.filter(isMob);
+  const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress, pad: 0x20, managedBlood: true }), mobs = () => w.objects.filter(isMob);
   const items = () => w.objects.filter(o => !isMob(o) && o.type !== 'pushBlock' && o.type !== 'arrowTrap' && o.type !== 'rope' && o.type !== 'boulder' && !HEADS.includes(o.type) && !o.end);   // a rope is one thing in the console: its end while it comes down, then its top
   w.objects.filter(o => o.type !== 'pushBlock' && o.type !== 'arrowTrap').slice(0, from.length).forEach((o, i) => { o.source = from[i]; });
   const gone = () => { s.shot = w.objects.filter(o => o.type === 'arrow').map(o => `${o.x},${o.y}`).join(' ') || 'none'; for (let i = w.objects.length; i--;) if (w.objects[i].type === 'arrow' || w.objects[i].type === 'skull') { result[w.objects[i].type + 's']++; w.objects.splice(i, 1); } };   // the ROM has no code yet that moves these
@@ -467,6 +469,13 @@ function game(g, seed, level, progress = {}) {
   rare = { area: level - 1 >> 2, effects: Array(8).fill(null), wait: 0, dollar: 0, roll: 0 };
   const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator(g.state);
   let frame = choose(w, 0);
+  s.addParticle = particle => {
+    const i = [7, 6, 5, 4].find(i => !rare.effects[i]);
+    if (i !== undefined) {
+      rare.effects[i] = particle;
+      result.scenes['particle ' + particle.kind] = (result.scenes['particle ' + particle.kind] ?? 0) + 1;
+    }
+  };
   s.crumble = (seen, particles) => { // the console says whether it has the time for rubble, bit 0. If not, it waits; 15 steps at most
     const live = () => rare.effects.slice(4).some(e => e), scene = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };
     rare.seen = seen; if (!rare.ran) return; rare.ran = false;             // not in a pause
@@ -475,17 +484,42 @@ function game(g, seed, level, progress = {}) {
       rare.effects = rare.effects.map(e => !e || !(e.kind >= 0) || (e.kind < FX.dustLeft ? falls(w, e) : ++e.age < particleLife[e.kind - FX.dustLeft]) ? e : null);
       scene('steps with debris');
     }
-    else if (live()) { scene('steps in which rubble waits'); if (++rare.wait > 15) { rare.effects.fill(null, 4); rare.wait = 0; scene('rubble that had no time'); } }
+    else if (live()) {
+      scene('steps in which rubble waits');
+      const discard = ++rare.wait > 15;
+      for (let i = 4; i < 8; i++) {
+        const e = rare.effects[i];
+        if (bloodDrop(e) ? ++e.age >= particleLife[e.kind - FX.dustLeft] : discard) rare.effects[i] = null;
+      }
+      if (discard) {
+        rare.wait = 0;
+        scene('rubble that had no time');
+      }
+    }
     // The native hooks give the timing of cosmetic requests. Reference physics supplies the broken cells.
     const breaks = (rare.broke ?? []).filter(([, , kind]) => debris[kind]);
     let next = 0;
     for (const {ordinal, ...particle} of particles) {
       while (next < Math.min(ordinal, breaks.length)) rubble(...breaks[next++]);
-      const i = [7, 6, 5, 4].find(i => !rare.effects[i]);
-      if (i !== undefined) { rare.effects[i] = particle; scene('particle ' + particle.kind); }
+      s.addParticle(particle);
     }
     while (next < breaks.length) rubble(...breaks[next++]);
     rare.broke = [];
+    const h = w.hero;
+    if (w.equipment.kapala && !w.exited && !h.dead && h.hp > 0) {
+      for (let i = 7; i >= 4; i--) {
+        const e = rare.effects[i];
+        if (!bloodDrop(e) || e.age < 5) continue;
+        const [, , x, y] = particlePose(e);
+        if (x < h.x - 8 || x >= h.x + 8 || y < h.y - 8 || y >= h.y + 8) continue;
+        rare.effects[i] = null;
+        if (++w.bloodLevel === 9) {
+          w.bloodLevel = 0;
+          if (h.hp < 99) h.hp++;
+          effect('heart', h.x, h.y - 8);
+        }
+      }
+    }
   };
   s.step = pad => {
     const { hero: h } = w, x = h.x, y = h.y, alive = !w.exited && !h.dead, safe = h.invincible, hearts = h.hp;
@@ -753,7 +787,7 @@ function follow(s, seed, level, g, progress) {
   result.levels++; result.dark += +!!g.flags.dark;
   h.hp = s.byte('LIFE'); play.bar = baseHud(h.hp, bag(s), play.w.equipment, gearLine(gearTiles(play.w, seed)), level);
   const shop = play.w.path.flat().findIndex(p => p === 4 || p === 5);
-  const says = play.says = Says.create({ w: play.w, level, dark: g.flags.dark, pit: g.flags.snakePit, prayers: g.flags.sacrificePit, city: g.flags.cityOfGold, shop: { room: shop, type: SHOPS.indexOf(g.flags.shop) } });
+  const says = play.says = Says.create({ w: play.w, level, dark: g.flags.dark, pit: g.flags.snakePit, cemetery: g.flags.cemetery, lake: g.flags.lake, market: g.flags.blackMarket, prayers: g.flags.sacrificePit, city: g.flags.cityOfGold, shop: { room: shop, type: SHOPS.indexOf(g.flags.shop) } });
   // the console's creatures, in the order of their steps; the slot is where one lies, which only the order of drawing needs
   const O = f => sym[f] - 0x6000, field = (f, i) => sym[f] < 0x2000 ? nes.ram[sym[f] + i] : nes.prgRam[O(f) + i], wide = (l, i) => s16(field(l + 'L', i) | field(l + 'H', i) << 8);
   const order = () => Array.from({ length: nes.prgRam[0x10D8] }, (_, i) => nes.prgRam[0x1030 + i]);
@@ -950,8 +984,8 @@ function follow(s, seed, level, g, progress) {
     drew = false;
     // SAY_CHANGES prepares the HUD before DRAW-SPRITES seals this OAM list.
     play.hudHeart = level <= 4 && !s.byte('TALKPOS');
-    play.crumble(s.byte('EFF_SEEN'), s.particles);
-    s.particles = []; s.rubbleCalls = 0;
+    for (const particle of s.particles) play.addParticle(particle); // a flare emits during TURN_THINGS
+    s.particles = [];
     play.paint();
     next = { ...play.picture(), paused: play.shownPause === null ? null : !!play.shownPause, step: steps };
   };
@@ -964,6 +998,10 @@ function follow(s, seed, level, g, progress) {
     const bad = (n, got, want) => { throw Error(`${here()} pad ${pad.toString(16)}, ${s.sincePut} after he was put: ${n} is ${got}, reference ${want}; hero ${h.x},${h.y} facing ${h.facing} whip ${h.whipping ? h.whipTimer : '-'} holds ${play.w.held?.type}; blocks ${play.blocks.map((b, i) => `${b.x},${b.y}:${s.byte("BSTAT", i)}`).join(" ")}; moving ${play.items().filter(o => o.vx || o.vy).map(o => `${o.type} ${o.x},${o.y} ${o.vx},${o.vy}`).join(', ')}${s.spied.length ? '; written: ' + s.spied.slice(-12).join(', ') : ''}`); };
     const was = { hp: h.hp, sat: play.mobs().filter(o => o.active && o.type !== 'spiderHang') };
     objectsBefore = play.w.objects.length; play.step(pad); steps++; result.steps++;
+    play.crumble(s.byte('EFF_SEEN'), s.particles);
+    s.particles = []; s.rubbleCalls = 0;
+    if (s.byte('KAPALA_BLOOD') !== play.w.bloodLevel) bad('Kapala drops', s.byte('KAPALA_BLOOD'), play.w.bloodLevel);
+    if ((s.byte('HUD_RELICS') >> 4 & 7) !== Math.ceil(play.w.bloodLevel / 2)) bad('Kapala fill', s.byte('HUD_RELICS') >> 4 & 7, Math.ceil(play.w.bloodLevel / 2));
     if (play.died && play.w.paused) play.died++;                           // his body does not fall on while the game is paused
     if (!play.w.paused) result.states[h.state] = (result.states[h.state] ?? 0) + 1;
     if (h.dead && !play.died) { play.died = steps; result.deaths++; if (h.hp < -50) result[h.vy < 0 ? 'crushed' : 'spiked']++; }

@@ -12,8 +12,8 @@ const pictures = [
   [1, '00000000 10000001 00000000 01000010 00100100 10011001 00133100 00000000'],
   [1, '00000000 00000000 00000000 10000001 00000000 00100100 01000010 00000000'],
 ];
-const FX = { dustLeft: 14, dustRight: 15, bloodLeft: 16, bloodRight: 17, leaf: 18, leafSmall: 19, splash: 20 };
-const life = [16, 16, 12, 12, 24, 24, 12];
-const bloodUp = [0, 3, 5, 5, 3, 0];
+const FX = { dustLeft: 14, dustRight: 15, bloodLeft: 16, bloodRight: 17, leaf: 18, leafSmall: 19, splash: 20, spark: 21 };
+const life = [16, 16, 16, 16, 24, 24, 12, 6];
+const bloodUp = [0, 3, 5, 5, 3, 0, 0, 0];
 
 module.exports = { SPRITE, pictures, FX, life, bloodUp };

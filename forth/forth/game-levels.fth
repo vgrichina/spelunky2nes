@@ -207,6 +207,7 @@ CODE NEW-GAME
   sta H_GEAR_LO
   sta H_GEAR_HI
   sta HUD_RELICS
+  sta KAPALA_BLOOD
   sta KILLSUM          \ and what totals.fth counts
   sta KILLSUM+1
   sta SAVESUM

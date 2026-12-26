@@ -173,27 +173,42 @@ n: dex
   bpl e
   lda EFF_SEEN
   bne fall
-  lda EFF_T+4          \ it waits, out of sight, for 15 steps at most
+  lda EFF_T+4          \ decorative particles wait at most 15 steps
   ora EFF_T+5
   ora EFF_T+6
   ora EFF_T+7
   beq dollar
   inc EFF_WAIT
+  ldx #7
+wait: lda EFF_T,x
+  beq waited
+  and #$FE
+  cmp #16
+  beq drop
   lda EFF_WAIT
   cmp #16
-  bcs lost
-  lda EFF_ANY
-  bne dollar
+  bcc invisible
+  bcs expire
+drop: inc EFF_A,x       \ a blood drop can be taken even if there is no time to draw it
+  lda EFF_A,x
+  cmp #16
+  bcc invisible
+expire: lda #0
+  sta EFF_T,x
+  beq waited
+invisible: lda EFF_ANY
+  bne waited
   lda #$80
   sta EFF_ANY
-  bne dollar
-lost: lda #0
+waited: dex
+  cpx #3
+  bne wait
+  lda EFF_WAIT
+  cmp #16
+  bcc dollar
+  lda #0
   sta EFF_WAIT
-  ldx #3
-lose: sta EFF_T+4,x
-  dex
-  bpl lose
-  bmi dollar
+  beq dollar
 fall: lda #0
   sta EFF_WAIT
   ldx #7           \ rubble falls faster and faster until it is in a wall: objects/oRubblePiece.gml
@@ -260,7 +275,7 @@ particle: tay
   cmp fxLife-14,y
   bcc stays
   bcs gone
-fxLife: .byte 16 16 12 12 24 24 12
+fxLife: .byte 16 16 16 16 24 24 12 6
 dollar: inc DOLLARTIME       \ cimg of objects/oItem.gml
   lda DOLLARTIME
   cmp #10
@@ -415,7 +430,8 @@ wet: lda ASWIM
   cmp FX_SWAM
   beq pose
 effects: jsr FX_HERO
-pose: lda H_STATE
+pose: jsr FX_KAPALA
+  lda H_STATE
   cmp #14
   bne no
   stx XSAVE

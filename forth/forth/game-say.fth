@@ -184,32 +184,46 @@ out: lda #0
   sta TALKGEAR+1
   rts
 END-CODE
-CODE TALK_DUE \ in bank 123, see COLD_GAME in compiler/game-link.js. Carry set: Y = the text to say. Ten steps after a level has begun; after the dark another 210 later
+CODE TALK_DUE \ bank 123. Carry set: Y = text. Alarms 0, 1 and 4 of oPlayer1.gml.
   lda LTIME+1
   bne late
   ldy LTIME
-  lda HFLAGS
   cpy #10
   beq first
   cpy #220
-  bne out
-  lsr a
-  bcs second
-city: lda GEN_FLAGS+1  \ prayers are heard 210 steps after the City's words
-  and #2
-  bne pit
-out: clc
+  beq second
+  clc
   rts
+second: lda HFLAGS
+  and #1
+  bne follow
+  lda GEN_FLAGS
+  and #4
+  bne follow
+  lda GEN_FLAGS           \ a lit cemetery can announce both the graves and the water
+  and #3
+  cmp #3
+  beq lake
+  bne cityPit
 late: cmp #1
   bne ghost
-  lda LTIME            \ 430: the dark, the City, the pit
-  cmp #$AE
+  lda LTIME
+  cmp #$AE                \ 430: two earlier messages have had their turn
   bne out
   lda HFLAGS
-  lsr a
-  bcs city
-  bcc out
-ghost: cmp #$0E        \ two minutes: 3601 steps
+  and #1
+  bne third
+  lda GEN_FLAGS
+  and #4
+  beq out
+  bne cityPit
+third: lda GEN_FLAGS
+  and #3
+  cmp #3
+  bne cityPit
+  ldy #SAY_WATER
+  bne say
+ghost: cmp #$0E           \ two minutes: 3601 steps
   bne out
   lda LTIME
   cmp #$11
@@ -217,32 +231,62 @@ ghost: cmp #$0E        \ two minutes: 3601 steps
   lda HLEVEL
   cmp #2
   bcc out
-  cmp #16              \ no ghost comes to Olmec
+  cmp #16
   beq out
-  lda H_GEAR_HI        \ the Hedjet keeps it away
+  lda H_GEAR_HI
   and #32
   bne out
   ldy #SAY_GHOST
   bne say
-first: lsr a
-  bcc second
+first: lda HFLAGS
+  and #1
+  beq lit
   ldy #SAY_SHINING
   lda H_GEAR_HI
   and #32
   bne say
   ldy #SAY_DARK
   bne say
-second: ldy #SAY_PIT
-  lsr a
+lit: ldy #SAY_MARKET
+  lda GEN_FLAGS
+  and #4
+  bne say
+  jsr snakes
   bcs say
+  jmp graves
+follow: jsr snakes
+  bcs say
+  lda HFLAGS
+  and #1
+  beq water
+graves: ldy #SAY_GRAVES
+  lda GEN_FLAGS
+  and #2
+  bne say
+water: lda GEN_FLAGS
+  and #1
+  bne lake
   ldy #SAY_CITY
   lda GEN_FLAGS+1
   and #2
   bne say
-pit: ldy #SAY_ALTAR    \ of the sacrifice pit only: oPlayer1.gml, alarms 0, 1 and 4
+  beq pit
+lake: ldy #SAY_LAKE
+  bne say
+cityPit: lda GEN_FLAGS+1
+  and #2
+  beq out
+pit: ldy #SAY_ALTAR
   lda GEN_FLAGS
   bpl out
 say: sec
+  rts
+out: clc
+  rts
+snakes: ldy #SAY_PIT
+  lda HFLAGS
+  lsr a
+  lsr a
   rts
 END-CODE
 CODE TALK_BEGIN

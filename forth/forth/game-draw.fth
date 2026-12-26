@@ -961,10 +961,16 @@ particle: lda EFF_A,x
   bcc blood
   cpy #20
   bcc leaf
+  bne spark
   lsr a
   lsr a
   clc
   adc #F_PARTICLES+4
+  jmp put
+spark: lsr a
+  lsr a
+  jsr up
+  lda #F_SPARK
   jmp put
 dust: tax
   lda poofs,x
@@ -1012,7 +1018,7 @@ side: pha
   bcs toRight
   jmp back
 toRight: jmp east
-arc: .byte 0 3 5 5 3 0
+arc: .byte 0 3 5 5 3 0 0 0
 END-CODE
 CODE PUT_EFFECTS \ the boulder, then small pictures. Carry set when OAM is full
   lda LIGHT_HIDES

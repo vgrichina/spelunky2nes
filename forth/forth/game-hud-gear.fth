@@ -3,6 +3,7 @@ HEX
 7E04 CONSTANT HUD_CASH_CELLS \ seven cells after the dollar
 7E0B CONSTANT HUD_AMOUNT     \ three bytes, last pending amount (0 for blank); top bit marks a partially updated row
 7E0E CONSTANT HUD_PASTE      \ bits 0 and 1 say which rows show sticky bombs
+7E4A CONSTANT KAPALA_BLOOD   \ actual count, 0-8, taken through the exit
 7E0F CONSTANT HUD_RELICS     \ bit 0 blink eye, bit 1 Ankh, bit 2 crown; bits 4-6 Kapala fill, 0-4
 7E66 CONSTANT HUD_GEAR_CELLS \ eight cells at the right
 7E6E CONSTANT HUD_ROLL_AT    \ low byte of LTIME when the last icon changed
