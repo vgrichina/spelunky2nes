@@ -31,7 +31,7 @@ END-CODE
   L-LAVA-INIT
   217 BG_MAP_BANK C! L_TILE_BASE BG_TILE_BASE !
   L_ATTR_BASE BG_INDEX_BASE !
-  1 BG_PHASE_SHIFT C! BG-RESET 1 OLMEC_RASTER C! ;
+  1 BG_PHASE_SHIFT C! BG_RESET 1 OLMEC_RASTER C! ;
 
 : L-CELL
   OLMEC-CELL IF CHANGE-CELL IF OLMEC-CELL-DONE THEN ELSE 2DROP 2DROP THEN ;
@@ -52,10 +52,46 @@ END-CODE
   OLMEC-TOLD DUP 8 AND IF 59 MUSIC_START THEN
   16 AND IF L-WIN THEN ;
 
-: L-BODY
-  OLMEC-LOOK IF 1 BG_FORCE C! THEN
-  128 * 49152 + BG_PHASE_TABLE ! DROP
-  BG-BEGIN IF 112 BG-PART IF BG-ARM DROP THEN THEN ;
+CODE L-BODY
+  jsr OLMEC_LOOK          \ positions at $7210, picture number at $7214
+  beq phase
+  sta BG_FORCE
+phase: lda $7214         \ phase descriptor at $C000 + 128 * picture
+  lsr a
+  tay
+  lda #0
+  ror a
+  sta BG_PHASE_TABLE
+  tya
+  ora #$C0
+  sta BG_PHASE_TABLE+1
+  dex
+  dex
+  dex
+  dex
+  .rep 2
+  lda $7210+I
+  sta 2+I,x
+  lda $7212+I
+  sta I,x
+  .end
+  jsr BG_BEGIN
+  lda 0,x
+  beq done
+  lda #112               \ replace BG_BEGIN's flag with BG_PART's tile limit
+  sta 0,x
+  lda #0
+  sta 1,x
+  jsr BG_PART
+  lda 0,x
+  beq done
+  inx
+  inx
+  jsr BG_ARM
+done: inx
+  inx
+  rts
+END-CODE
 
 : L-STEP
   PADS BUTTONS

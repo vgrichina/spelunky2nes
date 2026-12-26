@@ -138,7 +138,7 @@ changed:`);
 function room(game, out) {
   const s = symbols(path.join(out, 'tall.sym')); fs.appendFileSync(path.join(out, 'olmec-link.fth'), `HEX\n${hex(s.get('TALL_DISPATCH') ?? fail('no TALL_DISPATCH'))} CONSTANT TALL_DISPATCH\nDECIMAL\n`);
   const wrappers = ['BG_RESET_IMPL', 'BG_BEGIN_IMPL', 'BG_PART_IMPL', 'BG_ARM_IMPL'].map(name =>
-    `CODE ${name.replace('_IMPL', '').replace('_', '-')}\n  lda #TALL_BANK\n  sta $5115\n  jsr $${hex(s.get(name) ?? fail('no ' + name))}\n  jmp L_ROM\nEND-CODE`);
+    `CODE ${name.replace('_IMPL', '')}\n  lda #TALL_BANK\n  sta $5115\n  jsr $${hex(s.get(name) ?? fail('no ' + name))}\n  jmp L_ROM\nEND-CODE`);
   fs.writeFileSync(path.join(out, 'olmec-overlay.fth'), ['HEX', ...wrappers, 'DECIMAL', ''].join('\n'));
 }
 function join(out, file) {
