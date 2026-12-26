@@ -193,10 +193,15 @@ put("parts = play.blocks.length + (rock ? 4 : 0);", "parts = play.blocks.length 
 put("    play.blocks.forEach(({ b }, i) => {", "    [...play.blocks, ...areaNow === 2 ? inOrder(play.w).map(b => ({ b })) : []].forEach(({ b }, i) => {");
 put("    'MAKE-LEVEL'() {", "    'NEW-MAP'() {");
 put("    REMEMBER() { s.inside = true; s.before?.(); },", "    REMEMBER() { s.inside = true; s.before?.(); },\n    'ICE-LOOSE'() { iceRoom = 8 - nes.ram[sym.QCOUNT]; },\n    ICE_LAST() { const i = areaNow === 2 && !s.byte('PAUSED') && nes.ram[sym.QCOUNT] < 8 && s.step ? freeIce(nes.prgRam) : undefined; nes.prgRam[FREE - 0x6000] = +(i !== undefined); if (i === undefined) return; s.poke('H_C', i % COLS); s.poke('H_R', i / COLS | 0); },");
-// ICE_LAST goes by way of a piece of code of the test, which first opens the door to HL_ICEBLOCK if the hook above asks for it
+// ICE_LAST maps the ice hero bank. Its HL_LAST doorway first runs the test's helper there.
 put("  let r = 5;\n", `  if (!LOAD) {
-    const to = 0xC000 - 40, last = at(sym.ICE_LAST, 21), old = [...rom.subarray(last, last + 15)], far = [sym.IG_FAR & 255, sym.IG_FAR >> 8], ask = [0xAD, FREE & 255, FREE >> 8, 0xF0, 7, 0xA9, 253, 0xA0, 252, 0x20, ...far, ...old];
-    assert(old[0] === 0xAD && old[14] === 0x60 && rom.subarray(at(to), at(to) + 40).every(v => !v), 'ICE_LAST or the room for the test'); rom.set(ask, at(to)); rom.set([0x4C, to & 255, to >> 8], last);
+    const bank = 125, release = 0xDFFD, last = at(0xDFFA, bank), helper = 0xDFC0, to = at(helper, bank);
+    const original = rom.subarray(last, last + 3);
+    const ask = [0xAD, FREE & 255, FREE >> 8, 0xF0, 3, 0x20, release & 255, release >> 8, ...original];
+    assert(original[0] === 0x4C && rom[at(release, bank)] === 0x4C, 'ice hero doorways');
+    assert(rom.subarray(to, to + ask.length).every(v => !v), 'room for the ice test in bank 125');
+    rom.set(ask, to);
+    rom.set([0x4C, helper & 255, helper >> 8], last);
   }
   let r = 5;
 `);

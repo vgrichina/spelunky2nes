@@ -896,6 +896,25 @@ block:
   jmp candidate
 cached: lda H_NEAR,y
 candidate: sta H_BID
+  cmp H_IGNORE
+  beq nextblock
+  tax
+  lda H_BLOCKS,x         \ a low-byte miss rules out overlap even across a page
+  sec
+  sbc BOX
+  cmp BOXSIZE
+  bcc check_y
+  cmp #241
+  bcc nextblock
+check_y: lda H_BLOCKS+2,x
+  sec
+  sbc BOX+2
+  cmp BOXSIZE+2
+  bcc exact
+  cmp #241
+  bcc nextblock
+exact:
+  \ L+ txa
   \ L+ lsr a
   \ L+ lsr a
   \ L+ tay
@@ -909,10 +928,6 @@ candidate: sta H_BID
   \ L+ ldy #9
 \ L+ tall: sty H_BH
   \ L+ sty SIZE2+2
-  \ L+ lda H_BID
-  cmp H_IGNORE
-  beq nextblock
-  tax
   lda H_BLOCKS,x
   sta BOX2
   sta H_BX

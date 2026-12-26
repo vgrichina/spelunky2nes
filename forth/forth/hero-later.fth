@@ -1331,7 +1331,7 @@ HEX
 6892 CONSTANT HF_I
 6893 CONSTANT HF_B         \ 4 * the block that falls now
 6894 CONSTANT HF_N
-6895 CONSTANT HF_SEEN      \ 1: the cells below him are free, and those under them in the same row of cells
+6895 CONSTANT HF_SEEN      \ platform floor probe, or first block to check after released ice moves
 6896 CONSTANT HF_LO
 6897 CONSTANT HF_HI
 6898 CONSTANT HF_XS
@@ -1345,16 +1345,11 @@ HEX
 7FFF CONSTANT BL_ON        \ four reserved tail slots when the boulder is in the block list
 DECIMAL
 CODE HL_UNREST \ something solid has moved or gone: all blocks look again whether they lie on something. Keeps X, Y; A = 1
-  txa
-  pha
-  ldx #31
-l: lda BSTAT,x
+  .rep 32
+  lda BSTAT+I
   and #5
-  sta BSTAT,x
-  dex
-  bpl l
-  pla
-  tax
+  sta BSTAT+I
+  .end
   lda #1
   sta GRIDMOVED
   rts
@@ -2317,19 +2312,85 @@ CODE HL_ICEGAP \ X = block offset, HF_N pixels down. H_GAP = travel before conta
   sta H_MODE
   lda #1
   sta H_TEST_MASK
-  lda H_NEARCOUNT
-  pha
+  lda H_GAP
+  sta H_SECOND
+  lda #0
+  sta H_HIT
   lda #255
-  sta H_NEARCOUNT
-  jsr H_QUERY
-  pla
-  sta H_NEARCOUNT
-  lda #255
+  sta H_HITBLOCK
+  jsr HL_CELLS          \ the same terrain sweep, including short cells
+  lda H_GAP
+  beq done
+  lda BOX
+  sec
+  sbc #15
+  sta HF_LO
+  lda BOX+1
+  sbc #0
+  sta HF_HI
+  lda H_BLOCKCOUNT
+  asl a
+  asl a
+  sta H_I
+  ldx #0
+block:
+  \ A width-16 sweep can overlap only origins at x - 15 through x + 15.
+  lda H_BLOCKS,x
+  sec
+  sbc HF_LO
+  tay
+  and #$E0             \ keep the borrow for the upper-byte subtraction
+  bne next
+  lda H_BLOCKS+1,x
+  sbc HF_HI
+  bne next
+  cpy #31
+  bcs next
+  lda H_BLOCKS+2,x
+  sec
+  sbc H_EDGE
+  tay
+  lda H_BLOCKS+3,x
+  sbc H_EDGE+1
+  beq below
+  cmp #255
+  bne next
+  cpy #241
+  bcc next
+  cpy #248
+  bcs stops
+  \ The top of a platform is the same, but its body ends after nine pixels.
+  txa
+  lsr a
+  lsr a
+  tay
+  lda BFALL,y
+  and #64
+  bne next
+stops: lda #0
+  beq least
+below: tya
+  beq stops
+  cmp H_GAP
+  bcs next
+  sta H_GAP
+  bcc next
+least: sta H_GAP
+  beq done
+next: txa
+  clc
+  adc #4
+  tax
+  cpx H_I
+  bne block
+done: lda #255
   sta H_IGNORE
   rts
 END-CODE
 CODE HL_ICESTEPS \ Released ice falls before the hero, after the platforms move.
   stx HF_XS
+  lda #255
+  sta HF_SEEN
   lda #0
   sta HF_I
 each: ldy HF_I
@@ -2381,9 +2442,26 @@ advance: lda H_GAP
   lda H_BLOCKS+2,x
   cmp #65
   bcs out
-moved: jsr HL_UNREST
-  sta H_NEAR_DIRTY
+moved: ldy HF_SEEN
+  bmi first
+  cpy HF_I
+  bcs dirty
+unrest: lda BSTAT,y     \ only these blocks could have settled since the last clear
+  and #5
+  sta BSTAT,y
+  iny
+  cpy HF_I
+  bcc unrest
+dirty: lda #1
+  sta GRIDMOVED
+  bne cached
+first: jsr HL_UNREST
+cached: sta H_NEAR_DIRTY
   sta H_COL_DIRTY
+  lda HF_I
+  clc
+  adc #1
+  sta HF_SEEN
 next: inc HF_I
   bne each
 lies: ldy HF_I
@@ -2393,6 +2471,8 @@ lies: ldy HF_I
   bne next
 out: ldy HF_I
   jsr HL_OUT
+  lda HF_I
+  sta HF_SEEN
   jmp each
 done: ldx HF_XS
   rts
