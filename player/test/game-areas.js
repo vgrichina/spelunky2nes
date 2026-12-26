@@ -728,7 +728,7 @@ function roomFixture(rom) {
   for (const name of ['cavemanWorship', 'hawkmanWorship']) rom[start + B.THING[name]] = 0;
 }
 global.plantFault = rom => {
-  if (!process.env.LEVEL || process.env.LEVEL === '16') roomFixture(rom);   // a mixed run reaches level 16 too
+  roomFixture(rom);   // every run can reach level 16, also one that starts at 15
   if (process.env.FAULT) FAULTS[process.env.FAULT](rom);
 };
 put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");
