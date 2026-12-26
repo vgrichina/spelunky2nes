@@ -236,8 +236,8 @@ function jobs(quick, cwd, mesen) {
   const fight={deps:['olmec-fight-build'],requires:fightInputs,timeout:quick?60:180,metric:m(/(\d+) steps equal/,'steps')};
   add('olmec-fight',[js('player/test/olmec-fight.js',quick?3:20,1)],fight);
   add('olmec-fight-stress',[js('player/test/olmec-fight.js',quick?4:30,1000)],fight);
-  add('olmec-fight-pictures',[js('player/test/olmec-fight.js','pictures',1,quick?600:5000)],
-    {...fight,locks:['olmec-fight-pictures'],metric:m(/"pictures":(\d+)/,'pictures')});
+  add('olmec-fight-pictures',[js('player/test/olmec-fight.js','pictures',...(quick?[1,600]:[]))],
+    {...fight,locks:['olmec-fight-pictures'],metric:m(quick?/"pictures":(\d+)/:/(\d+) pictures equal/,'pictures')});
   add('olmec-fight-faults',[js('player/test/olmec-fight.js','faults')],
     {...fight,locks:['olmec-fight-pictures'],timeout:600,fullOnly:true,metric:m(/(\d+) faults, 0 missed/,'faults found')});
   for (const name of ['olmec-draw','olmec-tall']) {

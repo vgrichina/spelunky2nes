@@ -4,7 +4,7 @@
 // Whole fights with Olmec: his logic on the NES (forth/forth/olmec.fth, PRG bank 88) against reference/area-olmec.js, door by door, step by step.
 //   node player/test/olmec-fight.js [fights] [first seed]      without pictures: from his waking until the door is open, or 5000 steps
 //                                                             seeds from 1000 on: rooms made for it, with a low ceiling, walls beside him, a crowd of creatures
-//   node player/test/olmec-fight.js pictures [seed] [steps]    the game's own cadence, every pixel of every picture
+//   node player/test/olmec-fight.js pictures [seed] [steps]    every pixel at the game's own cadence; the suite also covers sinking
 //   node player/test/olmec-fight.js faults [name part]         faults planted in his code: each must be found
 // ROM: forth/olmec.sh. A step of the reference runs first; what the hero, the creatures and the lava did in it is written into the console before each of his
 // doors. What he is, his blocks, balls and slams the console must know alone from the first step to the last.
@@ -234,7 +234,17 @@ function fights(rom, count, from, limit = 5000, quiet = false) {
 }
 if (MODE === 'fights') fights(ROM, numbers[0] || 4, numbers[1] || 1);
 if (MODE === 'faults') faults(args.filter(a => a !== 'faults').join(' '));
-if (MODE === 'pictures') pictures(ROM, numbers[0] || 1, numbers[1] || 6000);
+if (MODE === 'pictures') {
+  if (numbers.length) pictures(ROM, numbers[0], numbers[1] || 6000);
+  else pictureFights(ROM);
+}
+
+function pictureFights(rom, quiet = false) {
+  // Seed 1 exercises long stretches of combat. Seed 2 reaches the door.
+  const runs = [1, 2].map(seed => pictures(rom, seed, 5000, quiet));
+  if (!runs.some(run => run.dead && run.lavaSteps)) throw Error('the picture suite did not cover sinking into lava');
+  if (!quiet) console.log(runs.reduce((n, run) => n + run.pictures, 0) + ' pictures equal');
+}
 
 // ---- with pictures: what must be on the screen, from the source pictures (as player/test/olmec-art.js does it) and from what the reference changed
 function pictures(rom, seed, limit, quiet = false) {
@@ -253,7 +263,7 @@ function pictures(rom, seed, limit, quiet = false) {
   for (let k = 0; k < 80; k++) { const c = body.at(28 + k % 8, 11 + (k >> 3)); if (c && (c[0] > 40 && c[0] > 1.6 * c[1] && c[0] > 1.6 * c[2] || Math.min(...c) > 180)) jewel[k] = near(c, RED); }
   const room = new Uint8Array(WIDE * HIGH), want = new Uint8Array(61440), paint = (c, r, look) => { for (let y = 0; y < 16; y++) room.set(cells[look].subarray(y * 16, y * 16 + 16), (r * 16 + y) * WIDE + c * 16); };
   const fight = createFight(seed), lookNow = fight.w.look.slice(); for (let i = 0; i < CELLS; i++) paint(i % COLS, i / COLS | 0, lookNow[i]);
-  const st = { pictures: 0, him: 0, jewel: 0, balls: 0, waitingSeen: 0, waited: 0, most: 0, cells: 0, slow: 0, longest: 0, refused: 0 }, slow = []; let box, on = false, due = [], stage = [], ballsNext = [], balls = [], last, sum = { n: 0, c: 0, max: 0, over: 0 }, t0 = 0, waitFrom = 0, half = 0; let busy = 0; const loads = [], halves = [0, 0];
+  const st = { pictures: 0, him: 0, jewel: 0, balls: 0, waitingSeen: 0, waited: 0, most: 0, cells: 0, slow: 0, longest: 0, refused: 0, lavaSteps: 0 }, slow = []; let box, on = false, due = [], stage = [], ballsNext = [], balls = [], last, sum = { n: 0, c: 0, max: 0, over: 0 }, t0 = 0, waitFrom = 0, half = 0; let busy = 0; const loads = [], halves = [0, 0];
   const round = (n, i) => { const v = box.read(at[n + 'L'] + i) | box.read(at[n + 'H'] + i) << 8, f = box.read(at[n + 'F'] + i); return v + (f > 128 || f === 128 && v & 1 ? 1 : 0); };   // round() of the original: a half goes to the even number
   const word = a => box.word(sym[a]), settle = () => { for (const e of stage) { paint(e.c, e.r, e.look); lookNow[e.r * COLS + e.c] = e.look; } stage = []; };
   for (let y = 0; y < 240; y++) for (let x = 0; x < 256; x++) { const a = (y >= 8 && y < 16 && x >= 32 && x < 112 ? 'NES ENGINE'.charCodeAt(x - 32 >> 3) : 32) * 16 + (y & 7), p = hud[a] >> 7 - (x & 7) & 1 | (hud[a + 8] >> 7 - (x & 7) & 1) << 1; want[y * 256 + x] = y < 24 && x >= 8 ? pal[p] : pal[0]; }
@@ -294,10 +304,12 @@ function pictures(rom, seed, limit, quiet = false) {
     sum.n++; sum.c += busy; if (busy > sum.max) { sum.max = busy; sum.at = fight.t - 1; } sum.over += busy > 59560; loads.push(Math.round(busy));
     const o = log.stepped.him, rows = o ? 96 - (o.y >> 3) : 0, sinks = o && o.state === 4 && o.y + 64 > 768, shown = !o || sinks && rows <= 0 ? null : [o.x, o.y, sinks && rows <= 8 ? 3 + rows : o.pic];
     if (shown ? [word('OF_X'), word('OF_Y'), word('OLMEC_PIC')].join() !== shown.join() : word('OF_Y') < HIGH) throw new Wrong(`step ${fight.t - 1}: he is drawn at ${word('OF_X')},${word('OF_Y')}, picture ${word('OLMEC_PIC')}, the reference has ${shown}`);
+    if (sinks && rows > 0 && rows <= 8) st.lavaSteps++;
     if (!word('OF_RESULT')) st.refused++; const d = word('TICKS') - f0 & 65535; if (d > 2) { st.slow++; st.longest = Math.max(st.longest, d); if (slow.length < 5) slow.push(fight.t - 1); }
     if (fight.w.olmecDead) left--;
   }
   if (!quiet) console.log(JSON.stringify({ seed, steps: fight.t, dead: !!fight.w.olmecDead, ...st, firstSlow: slow, work: { mean: Math.round(sum.c / sum.n), max: Math.round(sum.max), at: sum.at, over59560: sum.over, tenth: loads.sort((a, b) => a - b)[loads.length * 0.9 | 0], hundredth: loads[loads.length * 0.99 | 0], thousandth: loads[loads.length * 0.999 | 0], tooLongWithMore: Object.fromEntries([15000, 20000, 25000, 30000, 35000].map(n => [n, loads.filter(c => c + 5260 + n > 59560).length])), firstHalf: halves[0], secondHalf: halves[1] } }));
+  return { ...st, dead: !!fight.w.olmecDead };
 }
 
 // ---- faults planted in forth/forth/olmec.fth: the bank is built again with each, and the fights must find it. The first ones are those of reference/area-faults.js.
@@ -366,7 +378,7 @@ function faults(part) {
     run(['forth/tools/cross.js', '--release', '--bank', dir + '/olmec-tables.fth', '--bank', tmp + '/olmec.fth', 'forth/vm/6502.hex', dir + '/vm.bin', tmp + '/olmec.img', ...['core', 'lang', 'engine', 'collide', 'objects'].map(k => F + k + '.fth'), dir + '/hero-names.fth', dir + '/olmec-names.fth', dir + '/olmec-tables.fth', tmp + '/olmec.fth', dir + '/olmec-main.fth']);
     run(['compiler/olmec-logic.js', 'pack', tmp + '/olmec.bank', tmp + '/olmec.sym', tmp + '/olmec-88.bin']);
     const rom = Buffer.from(ROM); fs.readFileSync(tmp + '/olmec-88.bin').copy(rom, 16 + 88 * 8192);
-    let found; try { if (seen) pictures(rom, 1, 5000, true); else for (const seed of [1, 1000, 1001, 1002, 2, 3, 1003, 1004, 1005, 4, 5, 6]) fights(rom, 1, seed, 5000, true); } catch (e) { if (!(e instanceof Wrong) && !/no answer/.test(e.message)) throw e; found = e.message; }
+    let found; try { if (seen) pictureFights(rom, true); else for (const seed of [1, 1000, 1001, 1002, 2, 3, 1003, 1004, 1005, 4, 5, 6]) fights(rom, 1, seed, 5000, true); } catch (e) { if (!(e instanceof Wrong) && !/no answer/.test(e.message)) throw e; found = e.message; }
     console.log(found ? `found: ${name}: ${found.slice(0, 160)}` : `MISSED: ${name}`); missed += !found;
   }
   console.log(`${list.length} faults, ${missed} missed`); if (missed) process.exitCode = 1;
