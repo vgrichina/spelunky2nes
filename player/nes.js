@@ -1,6 +1,7 @@
 // An NES with an MMC5 cartridge: 6502, PPU, controller; the sound is in apu.js.
 //   const nes = createNes(new Uint8Array(rom), { onFrame, onVblank, warn, rate })
-//     also { fast, onApu(addr, value, pc), watch: [addresses], onExec(pc), onKeys() }: see below
+//     also { fast, audio: false, onApu(addr, value, pc), watch: [addresses], onExec(pc), onKeys() }
+//   audio: false skips sample generation while keeping the hardware's sound status and timing.
 //   nes.pad = bits   A 80, B 40, select 20, start 10, up 8, down 4, left 2, right 1
 //   nes.frame()      runs to the end of the next picture, which is then in nes.screen:
 //                    256 x 240 numbers, colour (0-3F) + emphasis bits << 6; PALETTE makes 0RGB of them
@@ -26,6 +27,13 @@
     return Math.floor(c[0]) << 16 | Math.floor(c[1]) << 8 | Math.floor(c[2]);
   });
   const MIRROR = Uint8Array.from({ length: 256 }, (_, v) => { let r = 0; for (let i = 0; i < 8; i++) r |= (v >> i & 1) << 7 - i; return r; });
+  // One bit plane spread out to eight 2-bit pixels, leftmost first.
+  const PLANE = Uint16Array.from({ length: 256 }, (_, v) => {
+    let row = 0;
+    for (let i = 0; i < 8; i++) row |= (v >> (7 - i) & 1) << (2 * i);
+    return row;
+  });
+  const littleEndian = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1;
 
   function createNes(file, opt = {}) {
     const said = new Set();
@@ -63,6 +71,7 @@
     const ram = new Uint8Array(0x800), ciram = new Uint8Array(0x800), exram = new Uint8Array(0x400), oam = new Uint8Array(256);
     const screen = new Uint16Array(256 * 240);
     const apu = new NesApu(warn);
+    const mixAudio = opt.audio !== false;
     if (opt.rate) apu.setRate(opt.rate);
 
     // ---- time, in dots
@@ -94,17 +103,28 @@
     let oamAddr = 0, sec = 0, found = false, evalDone = false, sprite0 = false, sprites = 0, overCount = 0, oamByte = 0, noVbl = false;
     const sec2 = new Uint8Array(32), pal = new Uint8Array(32);
     const objects = new Uint8Array(256 + 8);                   // the next line's sprites: colour | palette << 2 | 10, 20 behind, 40 sprite 0
+    const objectX = new Uint16Array(objects.length);
+    let objectCount = 0;
     let anyObject = false;
+    const oamWords = new Uint32Array(oam.buffer), secWords = new Uint32Array(sec2.buffer);
+    const oldOam = new Uint32Array(64), spriteRows = new Uint32Array(240 * 8), rowSprites = new Uint8Array(240);
+    const rowFlags = new Uint8Array(240);
+    let spriteHeight = 0, oamExposed = false;
     // What a console's palette held after power on (nesdev wiki, "PPU power up state")
     pal.set([0x09, 0x01, 0x00, 0x01, 0x00, 0x02, 0x02, 0x0D, 0x08, 0x10, 0x08, 0x24, 0x00, 0x00, 0x04, 0x2C,
       0x09, 0x01, 0x34, 0x03, 0x00, 0x04, 0x00, 0x14, 0x08, 0x3A, 0x00, 0x02, 0x00, 0x20, 0x2C, 0x08]);
-    const tiles = new Uint8Array(8 + 256 + 16);                // line(): the background, from pixel -8
+    const bgPixels = new Uint16Array(264), bgPairs = new Uint32Array(bgPixels.buffer);
+    const bgViews = Array.from({ length: 8 }, (_, x) => bgPixels.subarray(x, x + 256));
+    const bgOpaque = new Uint8Array(33), pairColours = new Uint32Array(64), pixelColours = new Uint16Array(32);
+    const oldPal = new Uint8Array(32);
+    let colourMask = -1, palExposed = false;
 
     // ---- MMC5
     // All seven PRG-ROM bank bits and all ten latched CHR bank bits matter
     // on large cartridges. $5113 always selects PRG-RAM.
     const prgReg = [0, 0, 0, 0, 0xFF], chrReg = new Uint16Array(12);
     const map = new Int32Array(8), canWrite = new Uint8Array(8);          // offsets in prg for each 8 KB of the CPU's memory
+    const cpuMap = new Int32Array(8);                         // offsets biased by the CPU address of the window
     let prgMode = 3, chrMode = 0, protect1 = 0, protect2 = 0, exMode = 0, ntMap = 0, fillTile = 0, fillPal = 0, chrHigh = 0, lastChr = 0;
     const chrA = new Int32Array(8), chrB = new Int32Array(8);             // offsets in chr for each 1 KB: sprites, background
     let irqLine = 0, irqOn = false, irqPending = false, lineCount = 0, inFrame = false, needFrame = false;
@@ -126,6 +146,7 @@
         if (prgMode === 2) wide(4, 2, 2); else { bank(4, 1, prgReg[1]); bank(5, 2, prgReg[2]); }
         bank(6, 3, prgReg[3]); bank(7, 4, prgReg[4]);
       }
+      for (let i = 3; i < 8; i++) cpuMap[i] = map[i] - (i << 13);
     }
     function mapChr() {
       const size = 8 >> chrMode;                               // in KB
@@ -228,7 +249,7 @@
       const extra = (attr & 3) << 2 | 0x10 | attr & 0x20 | (i === 0 && sprite0 ? 0x40 : 0);
       for (let k = 0, px = sec2[o + 3]; k < 8; k++, px++) {
         const c = p >> 7 - k & 1 | (q >> 7 - k & 1) << 1;
-        if (c && !objects[px]) objects[px] = c | extra;
+        if (c && !objects[px]) { objects[px] = c | extra; objectX[objectCount++] = px; }
       }
       anyObject = true;
     }
@@ -299,7 +320,7 @@
               fetchTile(d);
             }
           } else if (d <= 320) {
-            if (d === 257) { if (anyObject) { objects.fill(0); anyObject = false; } }
+            if (d === 257) clearObjects();
             if (on) {
               oamAddr = 0; bgFetch = false;
               const k = d - 257 & 7;
@@ -345,6 +366,7 @@
     function copyRow(from, to) {
       if (from === to) return;
       oam.copyWithin(to << 3, from << 3, (from << 3) + 8); sec2[to] = sec2[from];
+      spriteHeight = 0;
     }
     function afterDot() {                                      // register writes that take effect some dots later
       pending = false;
@@ -367,7 +389,7 @@
         pending = true;
         if (!--wDelay) {
           const to = v & 0x3FFF;
-          if (to >= 0x3F00) { pal[to & 31] = wValue & 63; if (!(to & 3)) pal[to & 31 ^ 16] = wValue & 63; }
+          if (to >= 0x3F00) { pal[to & 31] = wValue & 63; if (!(to & 3)) pal[to & 31 ^ 16] = wValue & 63; colourMask = -1; }
           else vramWrite(to, line >= 240 || !onNext ? wValue : to & 255);
           incNext = true;
         }
@@ -382,19 +404,64 @@
     // ---- PPU, a whole line at once. Leaves everything as 341 times step() would
     function evaluateLine() {
       const height = ctrl & 0x20 ? 16 : 8;
-      sec2.fill(0xFF); sprite0 = false;
-      let count = 0;
-      for (let n = 0; n < 64; n++) {
-        const top = oam[n << 2];
-        if (count < 8) {
-          sec2[count << 2] = top;
-          if (line >= top && line < top + height) {
-            if (!n) sprite0 = true;
-            const o = count++ << 2;
-            sec2[o + 1] = oam[n << 2 | 1]; sec2[o + 2] = oam[n << 2 | 2]; sec2[o + 3] = oam[n << 2 | 3];
+      if (oamExposed && spriteHeight) {
+        for (let n = 0; n < 64; n++) if (oamWords[n] !== oldOam[n]) { spriteHeight = 0; break; }
+      }
+      if (spriteHeight !== height) cacheSpriteRows(height);
+      const offset = line << 3;
+      for (let i = 0; i < 8; i++) secWords[i] = spriteRows[offset + i];
+      const flags = rowFlags[line];
+      sprite0 = (flags & 1) !== 0;
+      status |= flags & 0x20;
+    }
+    function cacheSpriteRows(height) {
+      spriteHeight = height;
+      if (oamExposed) oldOam.set(oamWords);
+      spriteRows.fill(0xFFFFFFFF);
+      rowFlags.fill(0);
+      rowSprites.fill(0);
+      for (let i = 0; i < 64; i++) {
+        const top = oam[i << 2], end = Math.min(top + height, 240);
+        for (let row = top; row < end; row++) {
+          const count = rowSprites[row];
+          if (count >= 8) continue;
+          spriteRows[(row << 3) + count] = oamWords[i];
+          rowSprites[row] = count + 1;
+          if (!i) rowFlags[row] |= 1;
+          if (count === 7) {
+            // After eight sprites, evaluation walks diagonally through the bytes.
+            for (let n = i + 1, m = 0; n < 64; n++, m = m + 1 & 3) {
+              const y = oam[n << 2 | m];
+              if (row >= y && row < y + height) { rowFlags[row] |= 0x20; break; }
+            }
           }
-        } else {
-          for (let m = 0; n < 64; n++, m = m + 1 & 3) if (line >= oam[n << 2 | m] && line < oam[n << 2 | m] + height) { status |= 0x20; return; }
+        }
+      }
+      const lastY = oam[252], end = Math.min(lastY + height, 240);
+      // The last rejected Y byte remains in the first empty slot.
+      const tail = littleEndian ? 0xFFFFFF00 | lastY : 0x00FFFFFF | lastY << 24;
+      for (let row = 0; row < 240; row++) {
+        const count = rowSprites[row];
+        if (count < 8 && (row < lastY || row >= end)) spriteRows[(row << 3) + count] = tail;
+      }
+    }
+    function updateColours() {
+      const colours = mask & 0xE1;
+      if (colours === colourMask) {
+        if (!palExposed) return;
+        let i = 0;
+        while (i < 32 && oldPal[i] === pal[i]) i++;
+        if (i === 32) return;
+      }
+      colourMask = colours;
+      if (palExposed) oldPal.set(pal);
+      const grey = mask & 1 ? 0x30 : 0x3F, tint = (mask & 0xE0) << 1;
+      for (let i = 0; i < 32; i++) pixelColours[i] = pal[i] & grey | tint;
+      for (let c = 0; c < 4; c++) {
+        for (let i = 0; i < 16; i++) {
+          const a = pixelColours[i & 3 ? c * 4 + (i & 3) : 0];
+          const b = pixelColours[i >> 2 ? c * 4 + (i >> 2) : 0];
+          pairColours[c * 16 + i] = littleEndian ? a | b << 16 : b | a << 16;
         }
       }
     }
@@ -409,10 +476,13 @@
         tPal = nameTable(atAddr()) >> (v >> 4 & 4 | v & 2) & 3; tLo = chr[b]; tHi = chr[b + 8];
       }
     }
-    function putTile(o, p, q, colours) {
-      if (!(p | q)) { tiles[o] = tiles[o + 1] = tiles[o + 2] = tiles[o + 3] = tiles[o + 4] = tiles[o + 5] = tiles[o + 6] = tiles[o + 7] = 0; return; }
-      const c = colours << 2;
-      for (let k = 7; k >= 0; k--) { const b = p >> k & 1 | (q >> k & 1) << 1; tiles[o++] = b ? c | b : 0; }
+    function putTile(tile, p, q, colours) {
+      bgOpaque[tile] = p | q;
+      const row = PLANE[p] | PLANE[q] << 1, c = colours << 4, o = tile << 2;
+      bgPairs[o] = pairColours[c | row & 15];
+      bgPairs[o + 1] = pairColours[c | row >> 4 & 15];
+      bgPairs[o + 2] = pairColours[c | row >> 8 & 15];
+      bgPairs[o + 3] = pairColours[c | row >> 12];
     }
     function lineBegins() {                                    // the MMC5's part of the first dots
       const first = lastRead === ntAddr() && sameReads === 1;
@@ -420,17 +490,22 @@
       return first;
     }
     function objectsLine() {
-      if (anyObject) { objects.fill(0); anyObject = false; }
+      clearObjects();
       slowRead = false;
       if (!fast || sprite0) for (let i = 0; i < 8; i++) if (sec2[i << 2] < 240 || line < 0) loadSprite(i);
       slowRead = true;
       oamAddr = 0;
     }
+    function clearObjects() {
+      if (anyObject) { objects.fill(0); anyObject = false; objectCount = 0; }
+    }
     function line341() {                                       // from dot 340 to dot 340 of the next line
       firstDot();
       const begins = lineBegins(), draw = !fast || anyObject;   // fast: a line only where sprite 0 is, for its hit
+      const backdrop = line >= 0 && draw && (mask & 8);
       if (line >= 0) {
-        if (draw) { putTile(8 - fineX, lo >> 8, hi >> 8, pal0); putTile(16 - fineX, lo & 255, hi & 255, pal1); }
+        if (draw) updateColours();
+        if (backdrop) { putTile(0, lo >> 8, hi >> 8, pal0); putTile(1, lo & 255, hi & 255, pal1); }
         evaluateLine();
       } else { status &= 0x7F; nmiLine = false; }
       if (begins) ntReads = 0;
@@ -438,29 +513,32 @@
       if (!draw) {                                             // no picture: only what the MMC5 and v see
         if (begins) lineStart();
         if (needFrame && !inFrame) { needFrame = false; inFrame = true; ntReads = 1; pickSet(); }
-        for (let i = 0; i < 32; i++) incX();
+        v ^= 0x400;
       } else for (let i = 0; i < 32; i++) {
         if (i === 1 && needFrame && !inFrame) { needFrame = false; inFrame = true; ntReads = 1; pickSet(); }
         tileNow();
         if (i === 0 && begins) lineStart();
-        if (line >= 0 && i < 31) putTile(24 + i * 8 - fineX, tLo, tHi, tPal);
+        if (backdrop && i < 31) putTile(i + 2, tLo, tHi, tPal);
         incX();
       }
       incY();
       if (line >= 0 && draw) {
-        const grey = mask & 1 ? 0x30 : 0x3F, tint = (mask & 0xE0) << 1, o = line << 8;
-        if (!(mask & 8)) tiles.fill(0); else if (!(mask & 2)) tiles.fill(0, 8, 16);
+        const o = line << 8;
+        if (backdrop) {
+          screen.set(bgViews[fineX], o);
+          if (!(mask & 2)) screen.fill(pixelColours[0], o, o + 8);
+        } else screen.fill(pixelColours[0], o, o + 256);
         if (anyObject && mask & 0x10) {
-          for (let px = 0; px < 256; px++) {
-            let c = tiles[8 + px];
-            const s = objects[px];
-            if (s && (px >= 8 || mask & 4)) {
-              if (s & 0x40 && c && px !== 255) status |= 0x40;
-              if (!c || !(s & 0x20)) c = s & 0x1F;
-            }
-            screen[o | px] = pal[c] & grey | tint;
+          const first = mask & 4 ? 0 : 8, firstBg = mask & 2 ? 0 : 8;
+          for (let i = 0; i < objectCount; i++) {
+            const px = objectX[i];
+            if (px < first || px >= 256) continue;
+            const at = fineX + px, s = objects[px];
+            const solid = backdrop && px >= firstBg && (bgOpaque[at >> 3] & 0x80 >> (at & 7));
+            if (s & 0x40 && solid && px !== 255) status |= 0x40;
+            if (!solid || !(s & 0x20)) screen[o | px] = pixelColours[s & 0x1F];
           }
-        } else for (let px = 0; px < 256; px++) screen[o | px] = pal[tiles[8 + px]] & grey | tint;
+        }
       }
       v = v & ~0x41F | t & 0x41F;
       ntReads = begins ? 32 : ntReads + 32;
@@ -484,7 +562,7 @@
       firstDot();
       if (line >= 0 && !fast) screen.fill((mask & 1 ? pal[0] & 0x30 : pal[0]) | (mask & 0xE0) << 1, line << 8, line + 1 << 8);
       else { status &= 0x7F; nmiLine = false; }
-      if (anyObject) { objects.fill(0); anyObject = false; }
+      clearObjects();
       dot = 340; pdots += 341;
     }
 
@@ -526,26 +604,42 @@
     }
 
     // ---- the CPU's bus
+    let busDue = 0;
     function tock() {                                          // the last third of each cycle
       if (++dots >= due) sync();
       nmiPoll = nmiWant;
       if (nmiLine && !nmiBefore) nmiWant = true;
       nmiBefore = nmiLine;
       irqPoll = irqNow; irqNow = irq !== 0 && !fi;
+      // Ordinary memory cycles can advance directly until the next scheduled
+      // event once DMA is idle and the interrupt latches have settled.
+      busDue = dma < 0 && !irq && !irqNow && !irqPoll && !nmiWant && !nmiPoll ? due : 0;
     }
     function rd(addr) {
+      if (dots + 3 < busDue) {
+        if (addr < 0x2000) { dots += 3; return bus = ram[addr & 0x7FF]; }
+        if (addr >= 0x6000 && addr < 0xFFFA) { dots += 3; return bus = prg[cpuMap[addr >> 13] + addr]; }
+      }
+      busDue = 0;
       if (dma >= 0) runDma(addr);
       if ((dots += 2) >= due) sync();
       if (addr < 0x2000) bus = ram[addr & 0x7FF];
-      else if (addr >= 0x6000 && addr < 0xFFFA) bus = prg[map[addr >> 13] + (addr & 0x1FFF)];
+      else if (addr >= 0x6000 && addr < 0xFFFA) bus = prg[cpuMap[addr >> 13] + addr];
       else bus = readIo(addr);
       tock();
       return bus;
     }
     function wr(addr, value) {
+      if (dots + 3 < busDue && addr < 0x2000) {
+        ram[addr & 0x7FF] = bus = value;
+        dots += 3;
+        if (writes && writes[addr]) opt.onWrite(addr, value);
+        return;
+      }
+      busDue = 0;
       if ((dots += 2) >= due) sync();
       if (addr < 0x2000) ram[addr & 0x7FF] = value;
-      else if (addr >= 0x6000) { if (canWrite[addr >> 13]) prg[map[addr >> 13] + (addr & 0x1FFF)] = value; }
+      else if (addr >= 0x6000) { if (canWrite[addr >> 13]) prg[cpuMap[addr >> 13] + addr] = value; }
       else writeIo(addr, value);
       bus = value;
       tock();
@@ -628,7 +722,11 @@
           case 1: mask = value; if (onNext !== ((mask & 0x18) !== 0)) pending = true; break;
           case 3: oamAddr = value; break;
           case 4:
-            if (line >= 240 || !onNext) { oam[oamAddr] = (oamAddr & 3) === 2 ? value & 0xE3 : value; oamAddr = oamAddr + 1 & 255; }
+            if (line >= 240 || !onNext) {
+              const byte = (oamAddr & 3) === 2 ? value & 0xE3 : value;
+              if (oam[oamAddr] !== byte) { oam[oamAddr] = byte; spriteHeight = 0; }
+              oamAddr = oamAddr + 1 & 255;
+            }
             else oamAddr = oamAddr + 4 & 0xFC;
             break;
           case 5:
@@ -679,8 +777,15 @@
         default: warn('write of ' + hex(value, 2) + ' to ' + hex(addr, 4) + ', where the player has nothing');
       }
     }
-    function runApu() { const now = cycle() + base; if (now > apuAt) { if (!fast) apu.run(now - apuAt); apuAt = now; } }
-    function setFrameIrq() { frameIrqAt = inhibit || fast ? Infinity : dots + 3 * apu.untilIrq(); due = 0; }
+    function runApu() {
+      const now = cycle() + base;
+      if (now <= apuAt) return;
+      if (!fast) {
+        if (mixAudio) apu.run(now - apuAt); else apu.runSilent(now - apuAt);
+      }
+      apuAt = now;
+    }
+    function setFrameIrq() { frameIrqAt = inhibit || fast ? Infinity : dots + 3 * apu.untilIrq(); due = busDue = 0; }
     apu.fetch = addr => prg[map[addr >> 13] + (addr & 0x1FFF)];
 
     // ---- 6502 instructions
@@ -692,7 +797,17 @@
     // addresses of operands; w: the instruction writes, so it always takes the extra cycle
     const zpx = () => { const z = next(); rd(z); return z + x & 255; };
     const zpy = () => { const z = next(); rd(z); return z + y & 255; };
-    const abs = () => { const l = next(); return l | next() << 8; };
+    function abs() {
+      if (dots + 6 < busDue && (pc & 0x1FFF) !== 0x1FFF && pc >= 0x6000 && pc < 0xFFF9) {
+        const at = cpuMap[pc >> 13] + pc;
+        const low = prg[at];
+        bus = prg[at + 1];
+        dots += 6; pc += 2;
+        return low | bus << 8;
+      }
+      const low = next();
+      return low | next() << 8;
+    }
     function index(at, by, w) {
       const to = at + by & 0xFFFF;
       if (w || (at ^ to) & 0xFF00) rd(at & 0xFF00 | to & 0xFF);
@@ -716,14 +831,57 @@
     const ror = m => { const c = fc << 7; fc = m & 1; return nz(m >> 1 | c); };
     const inc = m => nz(m + 1 & 255), dec = m => nz(m - 1 & 255);
     const change = (at, op) => { const m = rd(at); wr(at, m); wr(at, op(m)); };
+    let runningFrame = false;
+    function peekMemory(addr) {
+      if (addr < 0x2000) return ram[addr & 0x7FF];
+      return addr >= 0x6000 && addr < 0xFFFA ? prg[cpuMap[addr >> 13] + addr] : -1;
+    }
+    function waitLoop(length) {
+      // These backward branches poll ordinary RAM. Advance whole iterations
+      // only between scheduled events and only when no debugger hook can run.
+      if (pc < 0x6000 || (pc & 0xFF) + length > 255 || pc + length >= 0xFFFA) return;
+      if (watch) for (let i = 0; i < length; i++) if (watch[pc + i]) return;
+      const o = cpuMap[pc >> 13] + pc;
+      let cost, value = a, rhs, overflow = fv;
+      if (length === 4 && prg[o] === 0xC5 && prg[o + 2] === 0xF0) { cost = 6; rhs = ram[prg[o + 1]]; }
+      else if (length === 5 && prg[o] === 0xCD && prg[o + 3] === 0xF0) {
+        cost = 7; rhs = peekMemory(prg[o + 1] | prg[o + 2] << 8);
+      }
+      else if (length === 8 && prg[o] === 0xAD && prg[o + 3] === 0xCD && prg[o + 6] === 0xF0) {
+        cost = 11; value = peekMemory(prg[o + 1] | prg[o + 2] << 8); rhs = peekMemory(prg[o + 4] | prg[o + 5] << 8);
+      } else if (length === 11 && prg[o] === 0xAD && prg[o + 3] === 0x38 && prg[o + 4] === 0xED &&
+        prg[o + 7] === 0xC9 && prg[o + 9] === 0x90) {
+        const left = peekMemory(prg[o + 1] | prg[o + 2] << 8), right = peekMemory(prg[o + 5] | prg[o + 6] << 8);
+        if (left < 0 || right < 0) return;
+        const sum = left + (right ^ 255) + 1;
+        overflow = (left ^ sum) & ((right ^ 255) ^ sum) & 0x80;
+        cost = 15; value = sum & 255; rhs = prg[o + 8];
+      } else return;
+      if (value < 0 || rhs < 0 || (length === 11 ? value >= rhs : value !== rhs)) return;
+      const dotsPerLoop = cost * 3;
+      const rounds = Math.floor((busDue - 1 - dots) / dotsPerLoop);
+      if (!rounds) return;
+      a = value; fv = overflow; cmp(a, rhs);
+      // Each iteration ends by reading the same fall-through byte.
+      dots += rounds * dotsPerLoop;
+    }
     function branch(yes) {
       const by = next();
       if (!yes) return;
       const to = pc + (by << 24 >> 24) & 0xFFFF;
       if (irqNow && !irqPoll) irqNow = false;                  // a taken branch delays an interrupt that has just come
-      rd(pc);
-      if ((pc ^ to) & 0xFF00) rd(pc & 0xFF00 | to & 0xFF);
+      const crossed = (pc ^ to) & 0xFF00;
+      const dummy = pc & 0xFF00 | to & 0xFF;
+      const end = crossed ? dummy : pc, cost = crossed ? 6 : 3;
+      if (dots + cost < busDue && pc >= 0x6000 && pc < 0xFFFA && end < 0xFFFA) {
+        bus = prg[cpuMap[end >> 13] + end]; dots += cost;
+      } else {
+        rd(pc);
+        if (crossed) rd(dummy);
+      }
       pc = to;
+      if (runningFrame && !frameDone && dots + 18 < busDue &&
+        (by === 0xFB || by === 0xF8 || by === 0xF5 || by === 0xFC && !fast)) waitLoop(256 - by);
     }
     function interrupt(brk) {
       push(pc >> 8); push(pc & 255);
@@ -912,16 +1070,29 @@
     function rebase() {
       const k = 6 * 1000000;
       if (dots < 2 * k) return;
-      dots -= k; pdots -= k; due -= k; lastReadAt -= k; frameIrqAt -= k; base += k / 3;
+      dots -= k; pdots -= k; due -= k; busDue = Math.max(0, busDue - k); lastReadAt -= k; frameIrqAt -= k; base += k / 3;
     }
 
     const nes = {
-      pad: 0, padConnected: true, screen, ram, exram, oam, vram: ciram, prgRam: prg.subarray(romSize), palette: pal, warnings: said, setRate: hz => apu.setRate(hz), speed: k => apu.speed(k),
-      frame() { frameDone = false; while (!frameDone) instruction(); rebase(); },
-      instruction,
+      pad: 0, padConnected: true, screen, ram, exram, vram: ciram, prgRam: prg.subarray(romSize), warnings: said, setRate: hz => apu.setRate(hz), speed: k => apu.speed(k),
+      get oam() { oamExposed = true; return oam; },
+      get palette() { palExposed = true; return pal; },
+      frame() {
+        frameDone = false;
+        const wasRunning = runningFrame;
+        runningFrame = true;
+        try { while (!frameDone) instruction(); } finally { runningFrame = wasRunning; }
+        rebase();
+      },
+      instruction() {
+        const wasRunning = runningFrame;
+        runningFrame = false;
+        try { instruction(); } finally { runningFrame = wasRunning; }
+      },
       // Soft reset leaves RAM, palette, OAM and the cartridge's current mappings in place.
       // A front-loading NES also resets the PPU control and inhibits control writes briefly.
       reset({cpuOnly = false} = {}) {
+        busDue = 0;
         fi = 4; fd = 0; nmiWant = nmiPoll = irqNow = irqPoll = false; stuck = false; dma = -1;
         if (!cpuOnly) {
           ctrl = mask = 0; on = onNext = false; latch = false;

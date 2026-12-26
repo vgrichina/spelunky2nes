@@ -167,6 +167,29 @@
       if (!d.silent) { if (d.shift & 1) { if (d.level < 126) d.level += 2; } else if (d.level > 1) d.level -= 2; }
       d.shift >>= 1; d.bits--;
     }
+    clockMmc5(n) {
+      if ((this.mmc5Clock -= n) > 0) return;
+      this.mmc5Clock = 7457;
+      for (const m of [this.m1, this.m2]) {
+        m.env.clock();
+        if (m.length && !m.env.loop) m.length--;
+        m.update();
+      }
+    }
+    runSilent(cycles) {
+      const d = this.dmc;
+      while (cycles > 0) {
+        // The CPU can observe the frame sequencer, length counters, and DMC
+        // reads. Pulse, triangle and noise waveform positions only feed the mixer.
+        const reading = d.left > 0 || d.buffer >= 0 || !d.silent;
+        let n = Math.min(cycles, this.untilStep(), this.mmc5Clock);
+        if (reading) n = Math.min(n, Math.max(1, d.timer));
+        cycles -= n;
+        if (reading && (d.timer -= n) <= 0) { d.timer += d.period; this.dmcBit(); }
+        this.clockMmc5(n);
+        this.sequence(n);
+      }
+    }
     run(cycles) {
       const { p1, p2, m1, m2, tri, noise, dmc } = this;
       while (cycles > 0) {
@@ -200,10 +223,7 @@
           noise.shift = noise.shift >> 1 | ((noise.shift ^ noise.shift >> (noise.short ? 6 : 1)) & 1) << 14;
         }
         if (rd && (dmc.timer -= n) <= 0) { dmc.timer += dmc.period; this.dmcBit(); }
-        if ((this.mmc5Clock -= n) <= 0) {
-          this.mmc5Clock = 7457;
-          for (const m of [m1, m2]) { m.env.clock(); if (m.length && !m.env.loop) m.length--; m.update(); }
-        }
+        this.clockMmc5(n);
         this.sequence(n);
       }
     }

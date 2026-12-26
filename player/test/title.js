@@ -15,7 +15,7 @@ let compared = 0, steps = 0, frames = 0, lag = 0;
 // pads(ref, k) -> buttons of the next step. until(ref) -> stop. seen: shared counts of what happened
 function run({ tunnels = 0, pads, until, most = 5000, fast = true, seed = 71, look }) {
   let r = null, k = 0, before = null, done = null, start = 0, bad = null, last = 0, depth = 0;
-  const nes = createNes(rom, { powerOnSeed: seed, fast, watch: [at('TITLE-MAIN'), at('TL-DRAW'), at('TL-LEAVE')], onExec(pc) {
+  const nes = createNes(rom, { powerOnSeed: seed, fast, audio: false, watch: [at('TITLE-MAIN'), at('TL-DRAW'), at('TL-LEAVE')], onExec(pc) {
     if (pc === at('TITLE-MAIN') && nes.ram[0x6CE] === (pack.CODE | 128)) depth = nes.state.x;
     if (done || bad || nes.ram[0x6CE] !== (pack.CODE | 128)) return;    // other banks have code there too
     try {

@@ -17,7 +17,7 @@ const same = (what, got, want, where) => { compared++; if (got !== want) assert.
 // A console, and SCORES-MAIN called as if by the game: at the title room's door with 0 to 3
 function machine(ram) {
   const m = { hook: null, bad: null, writes: null }, bank = pack.BANK | 128;
-  const nes = m.nes = createNes(rom, { powerOnSeed: 9, fast: true, watch: ['SCORES-MAIN', 'SC-DRAW', 'SC-LEAVE', 'EFFECT', 'SV-SAVE'].map(at), onExec(pc) {
+  const nes = m.nes = createNes(rom, { powerOnSeed: 9, fast: true, audio: false, watch: ['SCORES-MAIN', 'SC-DRAW', 'SC-LEAVE', 'EFFECT', 'SV-SAVE'].map(at), onExec(pc) {
     if (m.bad || !m.hook || nes.ram[0x6CE] !== bank) return;                 // other banks have code there too
     try { m.hook(pc, nes.state.x); } catch (e) { m.bad = e; }
   } });
