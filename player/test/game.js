@@ -90,19 +90,18 @@ function drawHud(p, pal, out) { // hearts, bombs, ropes, money, seed, level; ove
   halves.forEach((t, i) => { if (t) text(1 + 15 * (i & 1), 1 + (i >> 1), t[i >> 1].slice(15 * (i & 1), 15 + 15 * (i & 1))); });
   out.fill(pal[0], 0, 6144);
   cells.forEach((line, row) => line.forEach((tile, col) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const b = bits(hud, tile * 16 + y, x); out[((row + 1) * 8 + y) * 256 + col * 8 + x] = pal[b && colours[row][col >> 1] * 4 + b]; } }));
-}
-function drawPicture(p, out, colours) {
-  drawHud(p, colours, out);
   if (p.hudHeart) for (const { x, y, tile, attr } of heart) {
     const start = ((tile & 1) * 4 + (tile >> 6)) * 1024 + (tile & 62) * 16;
     for (let row = 0; row < 16; row++) for (let col = 0; col < 8; col++) {
       const dot = bits(spriteTiles, start + row + (row & 8), col);
-      if (dot) out[(y + 1 + row) * 256 + x + col] = colours[16 + attr * 4 + dot];
+      if (dot) out[(y + 1 + row) * 256 + x + col] = pal[16 + attr * 4 + dot];
     }
   }
-  for (let y = 24; y < 240; y++) for (let x = 0; x < 256;) {
+  for (let y = 0; y < 24; y++) out.fill(pal[0], y * 256, y * 256 + 8);
+}
+function drawGround(p, out, colours, from, to) {
+  for (let y = from; y < to; y++) for (let x = 8; x < 256;) {
     const wx = x + p.x, wy = y - 24 + p.y, n = Math.min(8 - (wx & 7), 256 - x), at = y * 256 + x;
-    if (y >= 231) { out.fill(colours[0], at, at + 256); break; }
     const q = (wy >> 3 & 1) * 2 + (wx >> 3 & 1);
     let l = p.look[(wy >> 4) * COLS + (wx >> 4)];
     if (behind[l] & (1 << q)) l = backdrop[((wy >> 4) & 3) * 4 + ((wx >> 4) & 3)];
@@ -110,8 +109,46 @@ function drawPicture(p, out, colours) {
     for (let i = 0; i < n; i++) { const b = bits(chr, t, (wx & 7) + i); out[at + i] = colours[b && (e >> 6) * 4 + b]; }
     x += n;
   }
-  drawSprites(p, out, colours);
-  for (let y = 0; y < 240; y++) out.fill(colours[0], y * 256, y * 256 + 8);
+}
+const hudFields = ['hp', 'bombs', 'ropes', 'money', 'mode', 'seed', 'paused', 'level', 'says', 'hudHeart'];
+function pictureRenderer(colours) {
+  const out = new Uint16Array(61440).fill(colours[0]), ground = out.slice(6144, 231 * 256);
+  let last, lastLook, crowded = false;
+  return p => {
+    if (!last || hudFields.some(key => p[key] !== last[key])) drawHud(p, colours, out);
+    const moved = !last || last.x !== p.x || last.y !== p.y;
+    let changed = moved;
+    if (moved) drawGround(p, out, colours, 24, 231);
+    // The look plane is a snapshot. Only redraw the visible rows of changed cells.
+    const look = p.look === last?.look ? lastLook : Buffer.from(p.look.buffer, p.look.byteOffset, p.look.byteLength);
+    if (moved || look !== lastLook) {
+      const left = (p.x + 8) >> 4, right = ((p.x + 255) >> 4) + 1;
+      for (let y = 24; y < 231;) {
+        const wy = y - 24 + p.y, end = Math.min(231, y + 16 - (wy & 15));
+        const at = (wy >> 4) * COLS;
+        if (moved || look.compare(lastLook, at + left, at + right, at + left, at + right)) {
+          if (!moved) drawGround(p, out, colours, y, end);
+          ground.set(out.subarray(y * 256, end * 256), (y - 24) * 256);
+          changed = true;
+        }
+        y = end;
+      }
+    }
+    const sprites = p.sprites;
+    // The heart reserves two of the 64 OAM entries, even below the HUD.
+    if (changed || p.hudHeart !== last.hudHeart || sprites.length !== last.sprites.length || sprites.some((sprite, i) => {
+      const old = last.sprites[i];
+      return sprite.x !== old.x || sprite.y !== old.y || sprite.page !== old.page || sprite.frame !== old.frame || sprite.flip !== old.flip;
+    })) {
+      out.set(ground, 6144);
+      crowded = drawSprites(p, out, colours);
+    }
+    result.leftOut += p.leftOut;
+    if (p.full) result.full++;
+    if (crowded) result.crowded++;
+    last = p; lastLook = look;
+    return out;
+  };
 }
 // The tiles of the sprites are in eight windows of 1 KB: 0 is the hero's, 1-6 have what is seen often, 7 what is rare. If more than one rare picture is
 // there, it borrows window 6, then 5, if nothing yet needs what is in it; else the picture is left out. See build/art/A9-ABI.md
@@ -143,22 +180,21 @@ function windowed(p, offered) {
   return { sprites, leftOut, full: count >= 64 };
 }
 function drawSprites(p, out, colours) {
-  result.leftOut += p.leftOut; if (p.full) result.full++;
   // a line shows the first eight pieces that are on it, wherever they are from left to right
   const lines = new Uint8Array(256), hidden = new Set(); let used = p.hudHeart ? 2 : 0;     // the console has 64 pieces: what comes after them is not to be seen
   p.sprites.forEach(({ page, frame, flip, x, y }, n) => pieces(page, frame).forEach(([dy, , , dx]) => {
     const top = y - p.y + 23 + signed(dy), left = x - p.x + (flip ? -8 - signed(dx) : signed(dx));
     if (top >= 23 && top < 215 && left >= 0 && left < 256 && ++used) for (let k = 0; k < 16; k++) if (used > 64 || ++lines[top + 1 + k] > 8) hidden.add(n + ' ' + signed(dy) + ' ' + (flip ? -8 - signed(dx) : signed(dx)) + ' ' + k);
   }));
-  if (hidden.size) result.crowded++;
   for (let n = p.sprites.length - 1; n >= 0; n--) {
     const { page, frame, flip, x, y } = p.sprites[n], d = dotsOf(page, frame, flip), sx = x - p.x, sy = y - p.y + 23;
     for (let i = 0; i < d.length; i += 5) {
       const top = sy + d[i + 3], left = sx + d[i + 4], px = sx + d[i];
       if (hidden.size && hidden.has(`${n} ${d[i + 3]} ${d[i + 4]} ${d[i + 1] - d[i + 3]}`)) continue;
-      if (top >= 23 && top < 215 && left >= 0 && left < 256 && px < 256) out[(sy + d[i + 1] + 1) * 256 + px] = colours[d[i + 2]];
+      if (top >= 23 && top < 215 && left >= 0 && left < 256 && px >= 8 && px < 256) out[(sy + d[i + 1] + 1) * 256 + px] = colours[d[i + 2]];
     }
   }
+  return hidden.size !== 0;
 }
 // The room after a level: player/test/between.js knows it
 const between = () => require('./between'), { LOOT: LOOTED_ALL, KILLS: KILLED_ALL } = require('../../reference/front'), KILLED_AT = require('../../forth/tools/between-pack').KILLED, XKINDS = require('../../forth/tools/between-pack').extra;
@@ -444,20 +480,31 @@ const FIELDS = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_
 const SPY = (process.env.SPY ?? '').split(',').filter(Boolean).map(a => parseInt(a, 16));   // addresses: who wrote there last
 const result = { stack: 0, kept: 0, scenes: {}, slots: 0, back: 0, behind: 0, texts: {}, full: 0, packed: 0, looked: 0, outside: 0, selects: 0, held: 0, runs: 0, runBombs: 0, unmade: 0, calmSteps: 0, fuseSteps: 0, blastSteps: 0, lateCalm: 0, lateFuse: 0, lateBlast: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
 const LOW = 0x100, AREA_TABLES = { size: parseInt(/^(.{4}) A_COPIED$/m.exec(fs.readFileSync(path.join(__dirname, '../../build/areas/game/area-bank.sym'), 'latin1'))[1], 16) };
-const MOST = ['stack', 'slots', 'lateMost', 'queue', 'together', 'mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint8Array(61440);
-function same(nes, what) {
-  for (let i = 0; i < 61440; i++) if (want[i] !== nes.screen[i]) {
-    for (const [n, px] of [['want', want], ['got', nes.screen]]) {
+const MOST = ['stack', 'slots', 'lateMost', 'queue', 'together', 'mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint16Array(61440);
+const pictureBytes = new WeakMap();
+function bytes(pixels) {
+  let view = pictureBytes.get(pixels);
+  if (!view) { view = Buffer.from(pixels.buffer, pixels.byteOffset, pixels.byteLength); pictureBytes.set(pixels, view); }
+  return view;
+}
+function same(nes, what, expected = want) {
+  const screen = nes.screen, got = bytes(screen), wanted = bytes(expected);
+  if (!got.equals(wanted)) {
+    let row = 0;
+    while (!got.compare(wanted, row, row + 512, row, row + 512)) row += 512;
+    let i = row >> 1;
+    while (expected[i] === screen[i]) i++;
+    for (const [n, px] of [['want', expected], ['got', screen]]) {
       const d = Buffer.alloc(61440 * 4);
       px.forEach((v, k) => d.writeUInt32BE((createNes.PALETTE[v] * 256 + 255) >>> 0, k * 4));
       fs.writeFileSync(path.join(dir, `fail-${n}.png`), encodePng({ w: 256, h: 240, data: d }));
     }
     const all = Buffer.alloc(61440 * 12);                                    // got, wanted, difference side by side
-    for (let k = 0; k < 61440; k++) [nes.screen[k], want[k], nes.screen[k] === want[k] ? 15 : 48].forEach((v, j) => all.writeUInt32BE((createNes.PALETTE[v] * 256 + 255) >>> 0, ((k >> 8) * 768 + j * 256 + (k & 255)) * 4));
+    for (let k = 0; k < 61440; k++) [screen[k], expected[k], screen[k] === expected[k] ? 15 : 48].forEach((v, j) => all.writeUInt32BE((createNes.PALETTE[v] * 256 + 255) >>> 0, ((k >> 8) * 768 + j * 256 + (k & 255)) * 4));
     fs.writeFileSync(path.join(dir, 'fail.png'), encodePng({ w: 768, h: 240, data: all }));
     let n = 0;
-    for (let k = 0; k < 61440; k++) n += want[k] !== nes.screen[k];
-    throw Error(`${typeof what === 'function' ? what() : what}: ${n} pixels differ, first at ${i % 256},${i >> 8}: ${nes.screen[i]}, wanted ${want[i]} (fail-got.png, fail-want.png)`);
+    for (let k = 0; k < 61440; k++) n += expected[k] !== screen[k];
+    throw Error(`${typeof what === 'function' ? what() : what}: ${n} pixels differ, first at ${i % 256},${i >> 8}: ${screen[i]}, wanted ${expected[i]} (fail-got.png, fail-want.png)`);
   }
   result.pictures++;
 }
@@ -537,7 +584,7 @@ function machine() {
   const places = new Map();
   for (const [n, f] of Object.entries(on)) { const at = n === 'end' ? end : sym[n] ?? assert.fail('no word ' + n); places.set(at, [...places.get(at) ?? [], [at >= 0xC000 && at < 0xE000 && (bankOf.get(n) ?? assert.fail('no bank of ' + n)), f]]); }
   const video = WALL_TEST ? [0x2006, 0x2007, 0x4014, ...Array.from({ length: 1024 }, (_, i) => 0x5C00 + i)] : [];
-  const nes = s.nes = createNes(rom, { watch: [...places.keys()], writes: [0x5205, 0x5206, ...SPY, ...video], onApu(a, v) { if ((a & 0xFF00) === 0x5000 && v & 15) s.music++; },
+  const nes = s.nes = createNes(rom, { audio: false, watch: [...places.keys()], writes: [0x5205, 0x5206, ...SPY, ...video], onApu(a, v) { if ((a & 0xFF00) === 0x5000 && v & 15) s.music++; },
     onWrite(a, v) { if (WALL_TEST && video.includes(a)) { if (inNmi) s.wallVideo?.(a, nes.state.line); return; } if (SPY.includes(a)) { const pc = nes.state?.pc ?? nes.pc, bank = nes.ram[sym.MAPPER_BANK] & 127; s.spied.push(`${a.toString(16)}=${v.toString(16)} by ${bank}:${pc.toString(16)} step ${result.steps}`); } else if (inNmi) result.stolen++; }, onExec(pc) { for (const [bank, f] of places.get(pc)) if (!bank || nes.ram[sym.MAPPER_BANK] === bank) f(); } });
   initializeRam(nes, 'random');
   const mem = a => a < 0x2000 ? nes.ram[a] : nes.prgRam[a - 0x6000];
@@ -681,10 +728,12 @@ function follow(s, seed, level, g, progress) {
   let alive = play.mobs().length, shown = play.picture(), next = null, drew = false, seen = { x: -1, y: -1 };
   const stop = play.stop = () => { s.eye = s.nmi = s.before = s.sent = s.step = s.acts = null; };
   Object.assign(play, { seed, level, g, steps: () => steps });
+  const drawPicture = pictureRenderer(colours);
   s.eye = () => {
     if (!shown) { result.skipped++; return; }
-    drawPicture(shown, want, colours); same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; small pictures ${[0, 1, 2, 3].map(i => ['EFF_T', 'EFF_A', 'EFF_XL', 'EFF_XH', 'EFF_YL', 'EFF_YH'].map(n => s.byte(n, i)))}, reference ${JSON.stringify(play.rare.effects)}; things ${thingsNow()}; wanted ${JSON.stringify(shown.sprites)}`);
-    s.film?.picture(shown.step);
+    const picture = drawPicture(shown);
+    same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; small pictures ${[0, 1, 2, 3].map(i => ['EFF_T', 'EFF_A', 'EFF_XL', 'EFF_XH', 'EFF_YL', 'EFF_YH'].map(n => s.byte(n, i)))}, reference ${JSON.stringify(play.rare.effects)}; things ${thingsNow()}; wanted ${JSON.stringify(shown.sprites)}`, picture);
+    s.film?.picture(shown.step, picture);
     result.moving += shown.x !== seen.x || shown.y !== seen.y; result.blocks += shown.sprites.length > 1; seen = shown;
   };
   s.nmi = ready => {
@@ -1204,7 +1253,11 @@ function expectFile() {
     film = { head: [asked, ...h.subarray(0, 7)], steps: [], pictures: new Map() };
     s.film = { put(x, y) { place = [x, y]; },
       step(pad, p) { film.steps.push([pad, ...num(place[0]), ...num(place[1]), ...STATE.flatMap(([n, w]) => w === 2 ? num(s.word(n)) : [s.byte(n)])]); place = [0, 0]; },
-      picture(step) { if (!step || step % 6) return; const old = film.pictures.get(step); film.pictures.set(step, old === undefined ? Buffer.from(want) : old && old.equals(want) ? old : null); } };
+      picture(step, picture) {
+        if (!step || step % 6) return;
+        const pixels = Buffer.from(picture), old = film.pictures.get(step);
+        film.pictures.set(step, old === undefined ? pixels : old && old.equals(pixels) ? old : null);
+      } };
   };
   const save = over => {
     levels++;
