@@ -85,6 +85,7 @@ function useArea(level) {
     const at = dir => f => fs.readFileSync(path.join(dir, /^(schr|frame)/.test(f) ? 'window' : '', f)), mine = at(path.join(dir, 'art')), made = require('../../compiler/olmec-pages').pages({ file: mine, sprites }, { file: at(path.join(root, 'build/art/olmec')), sprites: JSON.parse(own('sprites.json')) }, PAGES.map((p, page) => ({ frames: mine(\`frames\${p}.bin\`), page })), windows.length * 8);
     pages = [...made.pages.map(p => ({ frames: p.frames, ...p.windows })), areaRope]; spriteTiles = Buffer.concat([spriteTiles, made.chr]);
   }
+  if (a === 2) { const ice = JSON.parse(own('sprites.json')); for (const n of ['sRubbleDark', 'sRubbleDarkSmall']) sprites[n] = ice[n]; }   // the mines have none
   ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];
   behind = process.env.E30_CONTROL ? Buffer.alloc(256) : art('behind-' + a + '.bin'); backdrop = cavePattern(names);
 }

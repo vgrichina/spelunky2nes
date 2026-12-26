@@ -700,6 +700,8 @@ link: pha
   sta TEMP+1
   ldx #2
   jsr axis
+  lda #0               \ TEMP+1 is WINDOW_PENDING of draw.fth: left at 1 it would lend a window for nothing
+  sta TEMP+1
   sec
   lda SPRX
   sbc CAMX
