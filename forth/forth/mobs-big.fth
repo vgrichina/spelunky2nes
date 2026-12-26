@@ -946,8 +946,11 @@ yes: sec
 END-CODE
 CODE MSKELETON
   jsr MSTAND
-  bcc whole
-  inc MFATE
+  bcs dead
+  lda OHP,x            \ a ray or a wave takes lives and no more: he dies here
+  beq dead
+  bpl whole
+dead: inc MFATE
   jmp MSKULL
 whole: jsr MLANDS
   lda MSTAT,x

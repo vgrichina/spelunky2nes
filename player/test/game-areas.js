@@ -202,7 +202,7 @@ put('  const look = shownLook(g), blocks', `  const look = shownLook(g);
       });
       I.strikes(w);
     };
-    heroOn(w.map, low, {
+    w.lowCells = low; heroOn(w.map, low, {
       before() { blasts(); for (const o of fallingNow(w)) { I.sink(o, w); result.fallen++; } for (const o of looseIce(w)) { I.iceBlock(o, w); o.was = o.x; } },
       after() { I.wear(stood); },
       last() {
@@ -402,9 +402,24 @@ put('const result = { stack: 0, kept: 0, scenes: {}', 'const result = { stack: 0
 if (process.env.WHO) put('if (s.mobsAt) result.mobs = Math.max(', "if (s.mobsAt && nes.cycles - s.mobsAt > result.mobs) fs.appendFileSync(process.env.WHO, `${Math.round(nes.cycles - s.mobsAt)} cycles, step ${result.steps}, ${s.sincePut ?? 0} after he was put: ${Array.from({ length: s.byte('IG_CREATURES') }, (_, i) => { const n = s.byte('IG_CORDER', i), t = s.byte('OTYPE', n); return (Object.keys(THING).find(k => THING[k] === t) ?? t.toString(16)); }).join(' ')}; ${s.byte('H_BLOCKCOUNT')} blocks\\n`); if (s.mobsAt) result.mobs = Math.max(");
 // AREAS=all node player/test/game-areas.js city-of-gold: the sceptre at the gold door without and with the Hedjet, through the door to the City of Gold, gold out of its
 // walls, Lady Xoc's gems, a push block of gold, and on to Olmec
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
-put("function altarOutcomes() {\n", `function cityOfGold() {
-  const seed = 1; let s, nes, play, w;
+// the ankh: oPlayer1.gml 2122-2170, by revive() of area-jungle.js; the moai opens as in area-ice.js, whose lists the console's levels do not have
+globalThis.ankhStep = (w, s, look) => {
+  if (!w.hero.dead || !w.equipment.ankh || w.exited) return false;
+  const i = w.kind.indexOf(K.moaiInside), at = i => ({ x: i % w.cols * 16 + 8, y: (i / w.cols | 0) * 16 + 8 });
+  if (!require('../../reference/area-jungle').revive(w, i >= 0 ? at(i) : w.level === 16 ? { x: 24, y: 552 } : w.entrance)) return false;
+  w.say = SAYS.shatters; if (i < 0) return true;
+  const n = JSON.parse(fs.readFileSync(path.join(__dirname, '../../build/art/ice/looks.json'))), ice = i + w.cols, out = ice + w.cols, set = (i, k, l) => { w.setKind(i % w.cols, i / w.cols | 0, k); look[i] = l; };
+  set(i, K.empty, n.bgAlienShip3); set(ice, K.thinIce, n.sThinIce1); set(out, K.exit, n.sExit); w.thin.push({ i: ice, left: 60 }); w.lowCells[ice] = 9; w.mainExit = w.exit; w.moaiExit = at(out);
+  return i;   // behind it is the ship's own background, scrRoomGen3.gml 493
+};
+put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >> 4) === (w.moaiExit.x >> 4) && (h.y >> 4) === (w.moaiExit.y >> 4) ? w.moaiExit : w.mainExit; w.broke = rare.broke = []; w.step(pad); s.reborn = ankhStep(w, s, look);');
+put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
+put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
+put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (process.argv[2] === 'ankh') cityOfGold(true);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+// AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
+put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
+  let seed = 1, s, nes, play, w;
   const until = (ready, name, limit = 120) => { for (let i = 0; i < limit && !ready(); i++) s.frame(); assert(ready(), name); };
   const before = f => { play.place = () => { play.place = null; f(); }; until(() => !play.place, 'nothing before a step'); };
   const place = (x, y) => before(() => { Object.assign(w.hero, { x, y, vx: 0, vy: 0, hp: 90 }); s.sincePut = 0; for (const [n, v] of [['H_X', x], ['H_Y', y], ['H_VX', 0], ['H_VY', 0], ['H_HP', 90]]) s.set(n, v); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); });
@@ -415,6 +430,27 @@ put("function altarOutcomes() {\n", `function cityOfGold() {
   [seed, 0, 0, 0, level, 0, 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; }); nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);
   s.poke('LIFE', 50); s.poke('WANTED', 0); for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0); s.poke('CARRY', carry); s.set('WISH', 3); s.frame(); s.poke('LIFE', 50);   // the title clears it at its first look at the pad, room.fth TL_FRESH
   play = enter(s, seed, level, generate(seed, level, state), name); w = play.w; };
+  if (ankh) {
+    const solid = () => { const far = i => Math.hypot(i % COLS * 16 + 8 - w.hero.x, (i / COLS | 0) * 16 + 8 - w.hero.y), all = [...w.kind.keys()].filter(i => w.kind[i] === KIND.brick && i % COLS > 2 && i % COLS < COLS - 3 && i > 3 * COLS && i < w.kind.length - 4 * COLS); return all.sort((a, b) => far(b) - far(a))[0]; };
+    const dies = () => { const i = solid(); place(i % COLS * 16 + 8, (i / COLS | 0) * 16 + 8); for (let k = 0; k < 6 && (w.equipment.ankh || !play.said?.says); k++) s.frame(); assert(!w.equipment.ankh && !w.hero.dead && w.hero.hp === 4, 'he lives'); };
+    const wears = n => { until(() => play.time > 2, 'steps'); const rock = w.held; assert.equal(rock?.type, 'rock'); nes.pad = 0x44; until(() => !w.held, 'he lays the rock down', 12); nes.pad = 0; for (let i = 0; i < 40; i++) s.frame(); place(rock.x, w.hero.y); for (let i = 0; i < 8; i++) s.frame();
+      before(() => { const i = play.slot(rock); assert(i !== undefined); rock.type = n; s.poke('OTYPE', { ankh: 255, crown: 254 }[n], i); }); s.frame(); nes.pad = 0x44; until(() => w.equipment[n], 'he takes it', 12); nes.pad = 0; for (let i = 0; i < 20; i++) s.frame(); };
+    const given = () => { before(() => { w.equipment.ankh = true; s.poke('H_GEAR_HI', s.byte('H_GEAR_HI') | 16); s.set('TALKGEAR', s.word('H_GEAR_LO')); play.says.has(); }); for (let i = 0; i < 6; i++) s.frame(); };
+    seed = 1; start(7, {}, 9, 'rock'); wears('ankh'); console.log('PASS he takes the ankh in a level, its icon and words');
+    dies(); assert(Math.abs(w.hero.x - w.entrance.x) < 9, 'at the entrance'); for (let i = 0; i < 160; i++) s.frame(); play.end(); console.log('PASS dead, and alive at the entrance');
+    seed = 4; start(10, {}, 0); assert(play.g.flags.moai, 'a moai'); until(() => play.time > 2, 'steps'); given(); dies(); assert.equal(w.kind.indexOf(KIND.moaiInside), -1); console.log('PASS dead, and alive inside the moai');
+    until(() => w.hero.y > w.moaiExit.y - 12 && !w.hero.stunned && !w.hero.vy, 'through the ice', 400); const crown = w.objects.find(o => o.type === 'crown'); assert(crown, 'the Hedjet');
+    nes.pad = 0x44; until(() => w.equipment.crown, 'he takes the Hedjet', 20); nes.pad = 0; for (let i = 0; i < 10; i++) s.frame(); console.log('PASS the Hedjet of the moai');
+    leave(); assert.equal(nes.prgRam[0x1EE2] & 4, 4, 'the moai was made'); onward(10); for (let i = 0; i < 20; i++) s.frame(); console.log('PASS out by its door'); play.end();
+    // level 16 without a comparison: the reference of this test does not know its view
+    s = machine(); nes = s.nes; for (let i = 0; i < 40; i++) s.frame(); [1, 0, 0, 0, 16, 0, 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; });
+    nes.prgRam[0x1EE2] = 0; for (const n of ['WANTED', 'DEFILED', 'KALI_GIFT', 'KALI_SEEN', 'CARRY']) s.poke(n, 0); s.set('KALI_FAVOR', 0); s.set('WISH', 3); s.frame(); s.poke('LIFE', 50); for (let i = 0; i < 900 && (s.byte('HLEVEL') !== 16 || s.word('LOADING') || i < 60); i++) s.frame(); const olmec = () => nes.prgRam[2 * 0x2000 + 0x1911]; for (let i = 0; i < 2500 && olmec() & 1; i++) s.frame(); assert.equal(olmec() & 7, 4, 'Olmec is awake'); let alone = 0;
+    assert.equal(s.byte('HLEVEL'), 16); s.before = () => { s.before = null; const b = (s.byte('H_BLOCKCOUNT') - 16) * 4, inside = [0, 2].map(d => s.byte('H_BLOCKS', b + d) + 256 * s.byte('H_BLOCKS', b + d + 1) + 32); s.poke('H_GEAR_HI', 16); s.set('H_X', inside[0]); s.set('H_Y', inside[1]); s.set('H_HP', 4); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); };
+    for (let i = 0; i < 6; i++) { s.frame(); alone |= olmec() & 2; } assert(!alone, 'Olmec never goes on alone');
+    assert(s.word('H_X') === 24 && s.word('H_Y') === 552 && s.word('H_HP') === 4 && !s.byte('H_DEAD') && !(s.byte('H_GEAR_HI') & 16), 'he lives in level 16'); nes.pad = 1; for (let i = 0; i < 30; i++) s.frame(); nes.pad = 0; assert(s.word('H_X') > 30 && s.byte('MODE') === 0, 'he walks'); console.log('PASS dead, and alive in level 16, not compared');
+    return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+    play.end(); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
   start(14, {}, 253, 'sceptre');
   const at = w.kind.indexOf(KIND.goldDoor), door = { x: at % COLS * 16 + 8, y: (at / COLS | 0) * 16 + 8 }; assert(at > 0 && w.held?.type === 'sceptre', 'door and sceptre');
   place(door.x, door.y);

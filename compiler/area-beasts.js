@@ -89,9 +89,9 @@ function page(area) {
 
 // for the second way out, and for things of a level that have other numbers in play
 const ways = () => {
-  const { KIND } = require('./kinds').romKinds(true), exit = a => JSON.parse(read(a, 'looks.json')).sExit;
-  return Object.entries({ GB_ANKH: LISTED.ankh, GB_CROWN: LISTED.crown, GB_XMARKET: LISTED.xMarket, GB_COVERED: LISTED.hiddenCell, GB_GOLDDOOR: KIND.goldDoor, GB_EXIT: KIND.exit, GB_EXIT_JUNGLE: exit('jungle'), GB_EXIT_TEMPLE: exit('temple'),
-    GB_SAY_FITS: require('./game-texts').ID.fits }).map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('');
+  const { KIND } = require('./kinds').romKinds(true), exit = a => JSON.parse(read(a, 'looks.json')).sExit, ice = JSON.parse(read('ice', 'looks.json'));
+  return Object.entries({ GB_ANKH: LISTED.ankh, GB_CROWN: LISTED.crown, GB_XMARKET: LISTED.xMarket, GB_COVERED: LISTED.hiddenCell, GB_GOLDDOOR: KIND.goldDoor, GB_EXIT: KIND.exit, GB_EXIT_JUNGLE: exit('jungle'), GB_EXIT_TEMPLE: exit('temple'), GB_EXIT_ICE: exit('ice'), GB_MOAI: KIND.moaiInside, GB_THIN: KIND.thinIce, GB_SHIP: ice.bgAlienShip3, GB_ICE: ice.sThinIce1,
+    GB_SAY_FITS: require('./game-texts').ID.fits, GB_SAY_ANKH: require('./game-texts').ID.shatters }).map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('');
 };
 const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n'), hex = v => v.toString(16).toUpperCase();
 function words(game, out) {
@@ -141,7 +141,7 @@ function lavaTables(table) {
   return table('GB_16', [0, 16, 32, 48]) + table('GB_ROWLO', rows.map(a => a & 255)) + table('GB_ROWHI', rows.map(a => a >> 8)) + table('GB_LIQUID', kinds.map((k, i) => liquid[i] !== 2 ? 0 : k.name === 'lava' ? 128 : 1)) +
     table('GB_SORT', Array.from({ length: 85 + 32 }, (_, i) => sort(name(i < 85 ? i : i - 85 + 0xE0))));
 }
-const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST', 'GB_RISE', 'GB_LEAVES', 'GB_WORTH', 'GB_BLOCKWORTH'];       // forth/forth/game-mobs.fth and others call them by these places
+const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST', 'GB_RISE', 'GB_LEAVES', 'GB_WORTH', 'GB_BLOCKWORTH', 'GB_REVIVE'];       // forth/forth/game-mobs.fth and others call them by these places
 function join(game, out, rom, mobs = 'build/area-mobs') {
   const bytes = fs.readFileSync(rom), sym = new Map([...lines(path.join(game, 'game.sym')), ...lines(path.join(out, 'beasts.sym'))].map(l => [l.slice(5), parseInt(l, 16)]));
   const put = (n, b) => { const to = bytes.subarray(16 + n * K8, 16 + (n + 1) * K8); if (to.some(x => x && x !== 255)) fail(`bank ${n} is in use`); if (b.length !== K8) fail(`bank ${n}: ${b.length} bytes`); b.copy(to); };

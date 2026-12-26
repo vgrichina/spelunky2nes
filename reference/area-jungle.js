@@ -672,6 +672,7 @@ function before(w){spearsAndHero(w);blocksFall(w);traps(w);}
 function revive(w,place=w.entrance){
     const h=w.hero;
     if(h.hp>0||!w.equipment.ankh)return false;
+    if(h.hp<-9){h.stunned=false;h.stunTimer=0;}        // what takes 99 at once stuns nobody in the original, H.hurt does
     h.hp=4;h.dead=false;h.x=place.x;h.y=place.y;h.vx=h.vy=0;h.invincible=60;h.fallTimer=0;h.hidden=false;w.equipment.ankh=false;
     for(const o of w.objects)if(o.type==='ball'){o.x=h.x;o.y=h.y;}
     return true;

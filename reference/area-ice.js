@@ -120,7 +120,9 @@ function yetiTouch(o,w){                            // 4_271
         else if(o.status!==Y.THROW){
             const right=h.x>o.x+8;
             o.status=Y.THROW;o.vx=0;o.facing=right?1:-1;o.pic=2;
-            h.x=o.x+(right?0:16);h.y=o.y;h.vy=-1536;h.vx=right?1536:-1536;h.stunned=true;h.bounced=false;h.wallHurt=1;w.drop(h.vx,h.vy);
+            h.x=o.x+(right?0:16);h.y=o.y;h.vy=-1536;h.vx=right?1536:-1536;h.stunned=true;h.bounced=false;h.wallHurt=1;
+            if(w.held?.type==='goldIdol')w.held.y-=8;    // oYeti.gml 399
+            w.drop(h.vx,h.vy);
         }
     }
 }

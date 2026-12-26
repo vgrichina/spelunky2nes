@@ -27,15 +27,36 @@ l: lda A_BLOCK,y
   sta CHR_REGION+1
   rts
 END-CODE
-CODE A_RESTING \ things that lie still become part of the background, if the cell is empty; the first one shows
+CODE A_RESTING \ things that lie still become part of the background, if the cell is empty; the first one shows: they are laid from the last to the first
   stx GSAVE
   lda #<THINGS
   sta DEST
   lda #>THINGS
   sta DEST+1
-next: ldy #0
-  lda (DEST),y
+  ldy #0
+find: lda (DEST),y
+  beq back
+  lda DEST
+  clc
+  adc #4
+  sta DEST
+  bcc find
+  inc DEST+1
+  bne find
+back: lda DEST
+  cmp #<THINGS
+  bne before
+  lda DEST+1
+  cmp #>THINGS
   beq end
+before: lda DEST
+  sec
+  sbc #4
+  sta DEST
+  bcs here
+  dec DEST+1
+here: ldy #0
+  lda (DEST),y
   tax
   lda WAKES,x          \ the items' code does it later for its own
   bne skip
@@ -73,21 +94,9 @@ cell: ldy #2
   lda PTR+1
   adc #9
   sta PTR+1
-  lda (PTR),y          \ no longer a plain wall or picture: an earlier thing
-  cmp A_TAKEN
-  bcc free
-  cmp A_TAKEN+1
-  bcc skip
-  beq skip
-free: lda TEMP
+  lda TEMP
   sta (PTR),y
-skip: clc
-  lda DEST
-  adc #4
-  sta DEST
-  bcc next
-  inc DEST+1
-  bne next
+skip: jmp back
 end: ldx GSAVE
   rts
 END-CODE

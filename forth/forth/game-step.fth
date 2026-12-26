@@ -118,11 +118,15 @@ t: sta HSTATE
   sty WANTED
 done: rts
 END-CODE
-CODE DIES \ his body still falls for two seconds
+CODE DIES \ his body still falls for two seconds; with the ankh he goes on, GB_REVIVE of game-beasts.fth
   lda MODE
   bne no
   lda H_DEAD
   beq no
+  lda #$C3
+  ldy #$D5
+  jsr IG_FAR
+  bcs no
   lda #2
   sta MODE
   lda #60

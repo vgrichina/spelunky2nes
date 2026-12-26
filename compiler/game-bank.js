@@ -382,7 +382,7 @@ function build(art, generator, sound, out, tools) {
   const worshippers = process.env.OLMEC_WORSHIPPERS === '1' ? new Set(['cavemanWorship', 'hawkmanWorship']) : new Set();
   fs.writeFileSync(path.join(out, 'start-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
     ...table8('TUNNEL_INKS', TUNNEL_PALETTE.slice(1)),
-    ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => [...CREATURES, ...require('./area-beasts').NAMES].some(n => things[THING[n]]?.object === t.object) ? 1 : itemPicture(t.id) || worshippers.has(t.name) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal-still.bin')]), ''].join('\n'));
+    ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => [...CREATURES, ...require('./area-beasts').NAMES].some(n => things[THING[n]]?.object === t.object) ? 1 : itemPicture(t.id) || worshippers.has(t.name) || ['crown', 'ankh'].includes(t.name) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal-still.bin')]), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'cold-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL HIDE',
     `${require('./game-areas').TABLES} CONSTANT KIND_FLAGS`,
     ...table8('C_NEXT', lists8.map(l => l.next)), ...table8('C_MIRROR', lists8.map(l => +l.mirror)), ...table8('C_LENGTH', mobs.map(l => l.length)), ...table8('C_START', starts(mobs).map(n => n & 255)), `${high + 1} CONSTANT C_HIGH`, ...table8('C_FRAMES', mobs.flat().map(p => p[0])), ...table8('C_STEPS', mobs.flat().map(p => p[1] / 2)), ''].join('\n'));

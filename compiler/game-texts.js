@@ -60,6 +60,7 @@ say('dark', ["I CAN'T SEE A THING!", "I'D BETTER USE THESE FLARES!"], 200);
 say('altar', 'I CAN HEAR PRAYERS TO KALI!', 200);
 say('city', ["IT'S THE LEGENDARY", 'CITY OF GOLD!'], 200, ["IT'S THE LEGENDARY CITY OF GOLD!"]);
 say('shining', 'THE HEDJET SHINES BRIGHTLY.', 200);
+say('shatters', ['THE ANKH SHATTERS!', 'YOU HAVE BEEN REVIVED!'], 150);
 say('fits', ['THE SCEPTRE FITS...', 'BUT NOTHING IS HAPPENING!'], 100);
 say('ghost', ['A CHILL RUNS UP YOUR SPINE...', "LET'S GET OUT OF HERE!"], 200);
 

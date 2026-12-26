@@ -186,6 +186,7 @@ function touch(o,w){
         if(o.type==='shopkeeper'&&!w.map.point(o.x+8,o.y-4)&&o.status!==3){
             o.status=3;o.counter=12;o.vx=0;h.x=h.x>center?o.x:o.x+16;h.y=o.y;
             h.vx=F(h.x===o.x?6:-6);h.vy=-1536;h.stunned=true;h.bounced=false;h.wallHurt=1;
+            if(w.held?.type==='goldIdol')w.held.y-=8;     // oShopkeeper.gml 732
             w.drop(h.vx,h.vy);
         }else if(o.type!=='shopkeeper'||w.map.point(o.x+8,o.y-4)){
             // Only caveman and giant spider throw him up, and only from above; the others leave his vertical speed as it is.

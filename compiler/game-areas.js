@@ -33,12 +33,12 @@ function places() { let at = TABLES; const all = {}; for (const [n, size] of FIE
 const constants = () => Object.entries(places().all).filter(([n]) => n !== 'IG_KIND_FLAGS').map(([n, a]) => `${a} CONSTANT ${n}`);
 const looksOf = (game, a) => JSON.parse(fs.readFileSync(a ? `build/art/${AREAS[a]}/looks.json` : path.join(game, 'art/looks.json')));
 function block(game, a) {
-  const { areas } = require('../forth/tools/area-data'), n = looksOf(game, a), l = areas[a], rest = require('./game-bank').restLooks(n), used = [...rest].filter(Boolean);
+  const { areas } = require('../forth/tools/area-data'), n = looksOf(game, a), l = areas[a], rest = require('./game-bank').restLooks(n);
   const copied = FIELDS.flatMap(([name, size, value]) => { const v = value(n, a); if (v.length !== size() || v.some(b => !Number.isInteger(b) || b < 0 || b > 255)) fail(`${name} of ${AREAS[a]}: ${v}`); return v; });
   const out = Buffer.alloc(CODE - BLOCK);
   out.set(copied);
-  // frame bank, number, sprite base, region, first HUD bank; then the looks that a thing at rest can have
-  out.set([l.frameFirst | 128, a, base(a), l.region, a < 2 ? 0 : 252, ...a ? [Math.min(...used, n.sDice1), Math.max(...used, n.sDice1 + 5)] : [n.sBrick, 255]], 0x70);
+  // frame bank, number, sprite base, region, first HUD bank
+  out.set([l.frameFirst | 128, a, base(a), l.region, a < 2 ? 0 : 252], 0x70);
   return { bytes: out, rest };
 }
 const base = a => a ? JSON.parse(fs.readFileSync(`build/art/${AREAS[a]}/area-layout.json`)).windowBankBase1K : 32;
@@ -46,7 +46,7 @@ const address = (file, name) => parseInt(fs.readFileSync(file, 'latin1').split('
 
 function bank(game, title, out) {
   const start = fs.readFileSync(path.join(game, 'start-data.fth'), 'latin1'), word = (s, n) => (new RegExp(`^CODE ${n}[ \\n][^]*?^END-CODE.*\\n`, 'm').exec(s) ?? fail('no word ' + n))[0];
-  const hex = v => v.toString(16).toUpperCase(), { size } = places(), word_ = n => address(path.join(title, 'game.sym'), n), named = { A_INITSCREEN: word_('INIT_SCREEN'), A_WITHBANK: word_('WITH-BANK'), A_TITLEDOOR: word_('TITLE_DOOR') - 2, A_OLMECBANK: 91 | 128, A_BLOCK: BLOCK, A_TABLES: TABLES, A_COPIED: size, A_FRAMEBANK: BLOCK + 0x70, A_NUMBER: BLOCK + 0x71, A_SPRITES: BLOCK + 0x72, A_REGION: BLOCK + 0x73, A_HUD: BLOCK + 0x74, A_TAKEN: BLOCK + 0x75, A_RESTLOOKS: 0xD700, T_DICE: require('./things').romThings().THING.dice };
+  const hex = v => v.toString(16).toUpperCase(), { size } = places(), word_ = n => address(path.join(title, 'game.sym'), n), named = { A_INITSCREEN: word_('INIT_SCREEN'), A_WITHBANK: word_('WITH-BANK'), A_TITLEDOOR: word_('TITLE_DOOR') - 2, A_OLMECBANK: 91 | 128, A_BLOCK: BLOCK, A_TABLES: TABLES, A_COPIED: size, A_FRAMEBANK: BLOCK + 0x70, A_NUMBER: BLOCK + 0x71, A_SPRITES: BLOCK + 0x72, A_REGION: BLOCK + 0x73, A_HUD: BLOCK + 0x74, A_RESTLOOKS: 0xD700, T_DICE: require('./things').romThings().THING.dice };
   const known = fs.readFileSync(path.join(title, 'title-link.fth'), 'latin1');
   fs.writeFileSync(path.join(out, 'area-bank-data.fth'), ['\\ Made by compiler/game-areas.js', 'HEX', ...Object.entries(named).filter(([n]) => !known.includes(` CONSTANT ${n}\n`)).map(([n, v]) => `${hex(v)} CONSTANT ${n}`),
     `CODE A_PAD\n  .rep ${CODE - 0xC000 - 2}\n  .byte 0\n  .end\nEND-CODE`, 'DECIMAL', word(start, 'WAKES'), ''].join('\n'));

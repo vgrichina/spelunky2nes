@@ -1,7 +1,26 @@
 \ H8a step dispatch, after the hero action hooks.
 DECIMAL
+CODE IG-LIFT \ he turns over a ledge with an idol in his hands: it falls from 8 higher, characterStepEvent.gml 812
+  lda H_STATE
+  cmp #H_FLIP
+  bne no
+  ldy IG_HELD
+  bmi no
+  lda OTYPE,y
+  cmp #IT_GOLDIDOL
+  bne no
+  lda OYL,y
+  sbc #8
+  sta OYL,y
+  bcs no
+  lda OYH,y
+  sbc #0
+  sta OYH,y
+no: rts
+END-CODE
 : IG-ACTIONS
-  H_STUN @ H_DEAD @ OR H_STATE @ H_FLIP = OR IF BOW-FIRE H_FACE @ 0< IF -256 ELSE 256 THEN -1024 IG-DROP THEN
+  H_STUN @ H_DEAD @ OR H_STATE @ H_FLIP = OR IF
+    IG-LIFT BOW-FIRE H_FACE @ 0< IF -256 ELSE 256 THEN -1024 IG-DROP THEN
   0 IG_DO_ACTION !
   H_DEAD @ H_STUN @ OR 0= IF
     IG_PRESSED @ 16 AND IF \ Select, let go

@@ -241,7 +241,12 @@ vertical:
   cmp #17
   bcc ok
   lda #16
-ok: sta CAMSTEP
+ok: ldy BLINK          \ revived by the ankh: the view goes to him at once in the original, here as fast as it can
+  bmi slow
+  cpy #31
+  bcc slow
+  lda #16
+slow: sta CAMSTEP
   rts
 END-CODE
 

@@ -236,7 +236,19 @@ END-CODE
 CODE MLOSE \ the hero lets go: MQX, MQX+1 = high bytes of the thing's speed
   ldy MHOLDS
   bmi none
-  lda #0
+  lda MQX+1            \ who throws him over the head lifts the idol in his hands first: oShopkeeper.gml 732, oYeti.gml 399, oHawkman.gml 373
+  cmp #$FA
+  bne speed
+  lda OTYPE,y
+  cmp #MT_GOLDIDOL
+  bne speed
+  lda OYL,y
+  sbc #8
+  sta OYL,y
+  lda OYH,y
+  sbc #0
+  sta OYH,y
+speed: lda #0
   sta OVXL,y
   sta OVYL,y
   lda MQX
