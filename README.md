@@ -1,6 +1,20 @@
 # spelunky2nes
 
-An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 0.2 includes the complete Mines (levels 1–4) and the complete Jungle (levels 5–8). The Ice Caves, the Temple and Olmec can already be played as a preview.
+An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 0.3 includes the complete Mines (levels 1–4), the Jungle (levels 5–8) and the Ice Caves (levels 9–12). The Temple and Olmec can already be played as a preview.
+
+## The Ice Caves
+
+| | |
+|---|---|
+| ![The yeti king under falling ice](docs/ice-yeti-king.png) | ![Inside the alien ship](docs/ice-alien-ship.png) |
+| ![The alien boss behind the barrier](docs/ice-alien-boss.png) | ![The Moai and its chamber](docs/ice-moai.png) |
+| ![A caveman frozen in a block of ice](docs/ice-frozen-caveman.png) | ![A spring throws the hero up](docs/ice-springs.png) |
+| ![Spikes and icicles among the yetis](docs/ice-spikes.png) | ![A weapon shop in the ice](docs/ice-shop.png) |
+| ![Two flying saucers around a ledge](docs/ice-ufo.png) | ![A damsel on an icy ledge](docs/ice-damsel.png) |
+
+- **Creatures.** Yetis that throw you, flying saucers, and cavemen who wake up when their ice breaks.
+- **Traps.** Springs, thin ice that melts, loose ice blocks and spikes.
+- **Special levels.** The yeti king's lair, the alien ship with its boss, and the Moai.
 
 ## The Jungle
 
@@ -33,7 +47,7 @@ Screenshots are from the NES ROM. Scenes were set up by choosing the cave and th
 
 ## Play
 
-Download v0.2 from the [Releases page](../../releases).
+Download v0.3 from the [Releases page](../../releases).
 
 - **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. You can use the keyboard or a gamepad.
 - **NES emulator.** Open the downloaded NES ROM in an emulator that supports MMC5. Use the emulator’s controller settings.
@@ -60,7 +74,7 @@ Press Start (Enter in the browser) at the notice. In the title room, walk to the
 
 ## Still to come
 
-The Ice Caves, the Temple and Olmec are in the ROM, but some of their details are still missing. Busy scenes, above all in the Temple and in Olmec’s room, can slow the game down. The game has been tested only in this project’s own emulator, not on a real console.
+The Temple and Olmec are in the ROM, but some of their details are still missing. Bombs near many creatures can slow the game down, and so can busy scenes in the Temple, the yeti king’s lair and Olmec’s room. The game has been tested only in this project’s own emulator, not on a real console.
 
 See [DESIGN.md](DESIGN.md) and [PLAN.md](PLAN.md) for development details.
 
