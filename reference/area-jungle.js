@@ -583,7 +583,7 @@ function spearsHit(o,w,big){
         if(o.hp<=0)return;
         o.status=S.STUNNED;o.counter=o.type==='shopkeeper'?5:200;o.vy=-1536;o.vx=s.x<o.x?1024:-1024;
     }
-    o.hp-=2;o.noKill=true;w.blood(o,1);
+    w.speared?.(o);o.hp-=2;o.noKill=true;w.blood(o,1);
 }
 function spearsAndHero(w){                          // oPlayer1 1900-1920; `obj` is the first spear touched, not the nearest
     const h=w.hero;
@@ -600,7 +600,8 @@ function spears(o,w){
 // those of the original wait until they are seen.
 const PER_STEP=8;
 const isPlant=k=>k===K.tree||k===K.branch||k===K.leaves||k===K.leavesRight||k===K.leavesTop||solidKind(k,'grave');
-const clear=(i,w,k=behind(w.kind[i],w,i))=>{w.setKind(i%w.cols,(i/w.cols)|0,k);w.settled=(w.settled||0)+1;};
+// w.breaks: the console lets a cell that becomes empty break as under a bomb.
+const clear=(i,w,k=behind(w.kind[i],w,i))=>{const c=i%w.cols,r=(i/w.cols)|0;if(w.breaks&&k===KIND.empty&&w.map.cellFlags[i]&2){w.breakCell(c,r);w.ring++;}else w.setKind(c,r,k);w.settled=(w.settled||0)+1;};
 function after(w){
     if(w.nes)return settle(w);
     const cols=w.cols,first=!w.settling,q=w.settling||=[];
@@ -666,7 +667,8 @@ function blocksFall(w){
     if(w.idolX===undefined)w.idolX=w.objects.find(o=>o.type==='goldIdol')?.x??null;
     if(w.falling)w.falling=w.falling.filter(b=>{if(b.left-->0)return true;if(w.nes&&w.ring>=32){b.left=0;return true;}if(w.kind[b.i]===K.trapBlock)clear(b.i,w);return false;});
 }
-function before(w){spearsAndHero(w);blocksFall(w);traps(w);}
+function before(w){spearsAndHero(w);if(w.idolTaken<w.time){w.idolTaken=undefined;idol(w);}   // the console: in the step after
+    blocksFall(w);traps(w);}
 
 // oPlayer1 2122-2170, for the hero's worker: true when the ankh gave him another life. Olmec: 24, 552; with the moai: its middle.
 function revive(w,place=w.entrance){

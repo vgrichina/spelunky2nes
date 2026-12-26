@@ -778,7 +778,45 @@ head: lda HEADS_F,x
   sta LIGHT_HIDES
 h: dex
   bpl head
-  ldx GSX
+  lda AREA_NUMBER      \ spears, see PUT_SPEARS of game-draw.fth: bit 6 = in the dark
+  cmp #1
+  bne away
+  ldx $67A8
+  beq away
+spear: stx GN
+  lda $6718-1,x
+  tay
+  and #$BF
+  sta $6718-1,x
+  and #$3F
+  cmp #20
+  bcc sp
+  tya
+  asl a                \ carry: to the left
+  lda $66E8-1,x
+  bcs left
+  adc #1
+  bne col
+left: sbc #1
+col: asl a
+  asl a
+  adc #2
+  sta GX4
+  lda $6700-1,x
+  asl a
+  asl a
+  adc #2
+  sta GY4
+  jsr GL_COVER
+  ldx GN
+  bcs sp
+  lda $6718-1,x
+  ora #$40
+  sta $6718-1,x
+sp: ldx GN
+  dex
+  bne spear
+away: ldx GSX
   rts
 END-CODE
 DECIMAL

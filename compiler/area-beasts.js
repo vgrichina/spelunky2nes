@@ -50,7 +50,8 @@ const KINDS = {
 const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
 // What they leave, and what only some areas have. It stands first in the same page: PUT_ITEM of game-draw.fth takes 0 and 1 for the sceptre, 0 for ankh and crown, and one number
 // for the fire frog's bomb in every area. So the jungle's one picture of a jumping fire frog fills the second place there
-const SCEPTRE = ['sSceptreRight', 'sSceptreLeft'], LEFT = { jungle: ['sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL', 'sFishBone'], ice: ['sCrown'], temple: SCEPTRE, olmec: [...SCEPTRE, 'sFireFrogArmedL', 'sCavemanWorshipR'] };
+const SPEARS = ['sSpearsLeft', 'sSpearsRight'];                                                  // PUT_SPEARS of game-draw.fth: an empty picture, five to the left, five to the right
+const SCEPTRE = ['sSceptreRight', 'sSceptreLeft'], LEFT = { jungle: ['sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL', 'sFishBone', ...SPEARS], ice: ['sCrown'], temple: [...SCEPTRE, ...SPEARS], olmec: [...SCEPTRE, 'sFireFrogArmedL', 'sCavemanWorshipR'] };
 const BEASTS = Object.values(KINDS).flat(), NAMES = BEASTS.map(b => b.type);
 const OLMEC = [...KINDS.temple, ...KINDS.jungle].filter(b => ['hawkman', 'magma', 'magmaMan', 'frog', 'fireFrog'].includes(b.type));
 const kindsFor = area => area === 'olmec' ? OLMEC : KINDS[area];
@@ -146,6 +147,8 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   const bytes = fs.readFileSync(rom), sym = new Map([...lines(path.join(game, 'game.sym')), ...lines(path.join(out, 'beasts.sym'))].map(l => [l.slice(5), parseInt(l, 16)]));
   const put = (n, b) => { const to = bytes.subarray(16 + n * K8, 16 + (n + 1) * K8); if (to.some(x => x && x !== 255)) fail(`bank ${n} is in use`); if (b.length !== K8) fail(`bank ${n}: ${b.length} bytes`); b.copy(to); };
   for (const n of PARTS) put(n, fs.readFileSync(path.join(mobs, `area-${n}.bin`)));
+  const game45 = parseInt(/^([0-9A-F]{4}) AGAME$/m.exec(fs.readFileSync(path.join(mobs, 'area-45.sym'), 'latin1'))[1], 16) - 0xC000, far = sym.get('IG_FAR'), stub = [0xA9, 0x9D, 0xA0, 0xF6, 0x20, far & 255, far >> 8, 0xA9, 1, 0x60];
+  if (bytes.readUIntBE(16 + 45 * K8 + game45, 3) !== 0xA90060) fail('no AGAME in bank 45'); bytes.set(stub, 16 + 45 * K8 + game45);
   const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail('bank 67 is too full'); code.copy(all);
   DOORS.forEach((n, i) => { const a = sym.get(n) ?? fail('no ' + n); all.set([0x4C, a & 255, a >> 8], 0x1FFD - 3 * i); });
   put(BANK, all); forks(bytes, sym.get('OTYPE'), sym.get('AREA_NUMBER'), sym.get('MOBS_BANK'), sym.get('IG_FAR')); fs.writeFileSync(rom, bytes);

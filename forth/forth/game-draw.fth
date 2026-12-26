@@ -1094,6 +1094,65 @@ have: tya
 no: clc
   rts
 END-CODE
+CODE PUT_SPEARS \ of the traps in levels 5-8 and 13-15, see area-cells.fth: columns at 66E8, rows, states. Carry set when OAM is full
+  lda AREA_NUMBER
+  lsr a
+  bcs some
+  rts
+some: jsr THIRD_FRAMES
+  lda #0
+  sta FACING
+  sta GI
+l: ldx GI
+  cpx $67A8
+  bcs none
+  lda $6718,x
+  and #$7F
+  sec
+  sbc #20              \ bit 6: in the dark, LIT_SEEN of game-light.fth
+  cmp #29              \ there is no picture in its first two steps
+  bcs next
+  tay
+  lda $6718,x
+  asl a                \ carry: to the left
+  lda pics,y
+  bcs left
+  adc #5
+  pha
+  lda $66E8,x
+  adc #1
+  bne place
+left: pha
+  lda $66E8,x
+  sbc #1
+place: sta SPRX
+  lda $6700,x
+  sta SPRY
+  lda #0
+  sta SPRX+1
+  sta SPRY+1
+  .rep 4
+  asl SPRX
+  rol SPRX+1
+  asl SPRY
+  rol SPRY+1
+  .end
+  pla
+  ldy AREA_NUMBER
+  clc
+  adc first-1,y
+  jsr PUT_PLACE
+  bcs out
+next: inc GI
+  bne l
+none: clc
+out: php
+  jsr FIRST_FRAMES
+  plp
+  rts
+first: .byte F_SPEARS_1 0 F_SPEARS_3
+pics: .byte 0 1 2 4 4 4 4 4 4 4 4 3 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0
+END-CODE
 CODE PUT_LAST \ behind all else: dollars, then the heads
   lda IG_SHOP
   bmi heads
@@ -1390,7 +1449,9 @@ thing: jsr PUT_ITEM
   bcs full
 drawn: inc GI
   bne mob
-end: jsr PUT_LAST
+end: jsr PUT_SPEARS
+  bcs full
+  jsr PUT_LAST
   bcs full
   jsr DRAW_TUNNEL_HEAD
   lda EFF_SEEN         \ rubble gives way to all else: a line shows only eight

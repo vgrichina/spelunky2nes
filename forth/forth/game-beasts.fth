@@ -1449,6 +1449,9 @@ m: sta $67E8,y
   lda #$A8             \ AREA_INIT
   ldy #$ED
   jsr IG_FAR
+  lda #$AD             \ AREA_CELLS
+  ldy #$ED
+  jsr IG_FAR
   lda AREA_NUMBER
   cmp #2
   bne warm

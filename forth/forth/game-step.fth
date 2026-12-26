@@ -164,8 +164,20 @@ CODE ICE_STRIKES \ levels 9-12: rays and waves hit the hero, AREA_BEFORE of area
   ldy #$F3
   jmp IG_FAR
 END-CODE
-CODE SPURTS \ levels 13-15: the lava throws up magma, before the things move, as their rolls follow its own; ASPURTS of area-spurts.fth in bank 52
-  lda #$B4
+CODE SPURTS \ levels 5-8 and 13-15, before the things move, as their rolls follow these: spears and the blocks under the idol, AREA_BEFORE of area-cells.fth in
+  lda AREA_NUMBER      \ bank 45. In levels 13-15 the lava throws up magma before that, ASPURTS of area-spurts.fth in bank 52
+  lsr a
+  bcc no
+  beq cells
+  jsr lava
+cells: jsr ICE_STRIKES
+  lda $7F75            \ ACHANGED: hero and things must look at the map again
+  beq no
+  lda #1
+  sta GRIDMOVED
+  sta IG_DIRTY
+no: rts
+lava: lda #$B4
   ldy #$F3
   jmp IG_FAR
 END-CODE
@@ -182,7 +194,7 @@ END-CODE
   MOVE-BLOCKS  BEGIN BLOCK-CHANGE WHILE CHANGE-CELL DROP REPEAT
   GRIDMOVED C@ IF BLOCKS-REBUILD THEN
   BEFORE-CREATURES  THROTTLE-STEP  ['] WAKE-OBJECTS WITH-LEVEL IG_REMOVED C@ GUN-BACK 64 AND IF ['] WAKE-OBJECTS WITH-LEVEL THEN WOKEN BEASTS_BEFORE MOBS-NEW
-  IN C@ ITEM-GAME-ACTIONS AFTER-ACTIONS  AREA_NUMBER C@ 3 = IF SPURTS THEN  TRAPS-STEP NEW-ARROWS  ITEM-GAME-MOTION
+  IN C@ ITEM-GAME-ACTIONS AFTER-ACTIONS  SPURTS  TRAPS-STEP NEW-ARROWS  ITEM-GAME-MOTION
   AREA_NUMBER C@ 2 = IF ICE-BREAKS ICE-LOOSE ICE_STRIKES THEN  BEASTS_FIRST  MOBS-STEP BEASTS_AFTER GUN-BACK BEGIN WEB-MADE WHILE CHANGE-CELL DROP REPEAT ITEM-GAME-FOLLOW AFTER-CREATURES BAG_OUT SHOW-CREATURES
   BEGIN ALTAR-CHANGE WHILE CHANGE-CELL DROP REPEAT
   BEGIN WEB-CHANGE WHILE CHANGE-CELL DROP 1 GRIDMOVED C! REPEAT

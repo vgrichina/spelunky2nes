@@ -24,6 +24,7 @@ HEX
 67AA CONSTANT SCANC    \ where the look through the whole map is; row 0: none goes on
 67AB CONSTANT SCANR
 67AC CONSTANT AIDOLX   \ word: x of the idol in the level's list, FFFF none
+7ED5 CONSTANT ADSP     \ the game's data stack while this file works
 67AE CONSTANT AIDOL    \ whoever takes the idol sets this to 1
 67B7 CONSTANT WINSEEN  \ the view for which they were made: 4 bytes
 67BB CONSTANT ASPEARS  \ not 0: a spear is there
@@ -322,8 +323,57 @@ END-CODE
 CODE WHIGH
   .byte 255 1 255 1 0 1 0 1
 END-CODE
+CODE AGAME \ in the game compiler/area-beasts.js puts a call of ALTAR_BREAK, bank 29, here: the cell 7210, 7211 breaks as under a bomb, with its rubble. A = 1 then
+  lda #0
+  rts
+  .byte 0 0 0 0 0 0 0 0 0 0
+END-CODE
+CODE ABREAKS \ the cell CC, CR is to be empty: Z clear, the game has done it. X stays
+  txa
+  pha
+  lda CC
+  sta AP0
+  lda CR
+  sta AP0+1
+  ldx #7
+save: ldy kept,x
+  lda 0,y
+  pha
+  dex
+  bpl save
+  ldx ADSP
+  jsr AGAME
+  tay
+  ldx #0
+back: pla
+  sty MT2
+  ldy kept,x
+  sta 0,y
+  ldy MT2
+  inx
+  cpx #8
+  bne back
+  pla
+  tax
+  tya
+  beq no
+  inc ACHANGED
+  ldy #43              \ is it empty now? What no bomb breaks is still there
+  lda (MP),y
+  beq gone
+  lda #0
+no: rts
+gone: lda #1
+  rts
+kept: .byte CC CR CKIND NC NR TI COUNT BLOCKSLEFT
+END-CODE
 CODE AEDIT \ A = new kind of the cell, after APLACED: map, picture, the engine's ring
-  sta MT2
+  cmp #0
+  bne keeps
+  jsr ABREAKS
+  bne broken
+  lda #0
+keeps: sta MT2
   tax
   clc
   lda MP               \ its picture: LOOK - KIND further
@@ -368,7 +418,7 @@ drawn: txa
   sta QTAIL
   inc QCOUNT
   inc ACHANGED
-  lda #1
+broken: lda #1         \ the creatures look at the ground anew in this same step
   sta MDIRTY
   inc GRID_EPOCH
   bne done
@@ -449,6 +499,7 @@ end: lda COUNT
   rts
 END-CODE
 CODE AREA_AFTER \ after all creatures: what has lost its hold
+  stx ADSP
   lda ROWS
   cmp #43              \ level 16: see AREA_CELLS
   bcc low
@@ -802,7 +853,9 @@ left: sbc #0
   bcc away
   lda #$FC
 away: sta OVXH,x
-small: lda OSTATUS,x   \ its step is not left out now
+small: lda #$FF         \ nobody gets this kill, if it is one: game-beasts.fth
+  sta OFRAME,x
+  lda OSTATUS,x        \ its step is not left out now
   ora #2
   sta OSTATUS,x
   lda #2
@@ -1545,6 +1598,7 @@ stays: rts
 sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
 END-CODE
 CODE AREA_BEFORE \ before all creatures
+  stx ADSP
   txa
   pha
   lda #0
