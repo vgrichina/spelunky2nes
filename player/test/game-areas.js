@@ -527,7 +527,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|market|tomb-lord)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -536,7 +536,7 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
   const before = f => { play.place = () => { play.place = null; f(); }; until(() => !play.place, 'nothing before a step'); };
   const place = (x, y) => before(() => { Object.assign(w.hero, { x, y, vx: 0, vy: 0, hp: 90 }); s.sincePut = 0; for (const [n, v] of [['H_X', x], ['H_Y', y], ['H_VX', 0], ['H_VY', 0], ['H_HP', 90]]) s.set(n, v); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); });
   const leave = () => { nes.pad = 8; until(() => w.exited, 'he does not leave', 20); nes.pad = 0; for (let k = 0; k < 90 && !s.word('LOADING'); k++) s.frame(); play.end(); };
-  const onward = (level, equipment = { crown: true }) => { tally(s, level, n => 0, play.time, play.time, play); s.kept = { thiefLevel: w.state.thiefLevel, murderer: w.state.murderer, equipment }; const { state, carried } = w; play = enter(s, seed, level + 1, generate(seed, level + 1, state), carried); w = play.w; };
+  let total = 0; const onward = (level, equipment = { crown: true }) => { total += play.time; tally(s, level, n => 0, play.time, total, play); s.kept = { thiefLevel: w.state.thiefLevel, murderer: w.state.murderer, equipment }; const { state, carried } = w; play = enter(s, seed, level + 1, generate(seed, level + 1, state), carried); w = play.w; };
   const start = (level, state, carry, name) => {
   s = machine(); nes = s.nes; s.calm = true; for (let i = 0; i < 40; i++) s.frame();
   [seed, 0, 0, 0, level, 0, 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; }); nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);
@@ -584,6 +584,22 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
     assert.equal(keepers().filter(o => o.angered).length, 1, 'one angry'); assert(w.thiefLevel > 0 && !w.objects.some(o => o.cost), 'no price left');
     for (const k of keepers()) { place(k.x + 8, k.y + 8); for (let i = 0; i < 12; i++) s.frame(); assert(k.dead || k.status !== 0, 'he still waits for customers'); }
     console.log('PASS a theft: one shopkeeper attacks, nothing has a price, none of the ' + keepers().length + ' waits for customers');
+    play.end(); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
+  // the hidden door again: a mattock opens it, a freed damsel leaves through it, he follows as a wanted thief; in the market a guard at the exit is the eighth shopkeeper, and he goes on to level 8
+  if (ankh === 'doors') {
+    const beside = m => [1, -1].find(d => floor((m.x >> 4) + d, m.y >> 4));
+    for (seed = 1; ; seed++) { assert(seed < 400, 'a door with a floor beside it and a damsel'); const g = generate(seed, 6, {}); if (!g.flags.marketEntrance && !g.things.some((v, k) => k % 4 === 0 && v === THING.xMarket)) continue; start(6, {}, THING.mattock, 'mattock'); if (w.market && beside(w.market) && !w.flags.lake && w.objects.some(o => o.type === 'damsel')) break; play.end(); }
+    const m = w.market, i = (m.y >> 4) * COLS + (m.x >> 4), d = beside(m), lady = w.objects.find(o => o.type === 'damsel'); until(() => play.time > 2, 'steps'); assert.equal(w.held?.type, 'mattock');
+    place(m.x + 8 + d * 13, m.y + 8); for (let k = 0; k < 40; k++) s.frame(); for (let k = 0; k < 4 && w.kind[i] !== KIND.exit; k++) { nes.pad = d > 0 ? 2 : 1; for (let n = 0; n < 4; n++) s.frame(); nes.pad = 0x40; for (let n = 0; n < 4; n++) s.frame(); nes.pad = 0; for (let n = 0; n < 50; n++) s.frame(); }
+    assert.equal(w.kind[i], KIND.exit, 'the mattock opens the door'); console.log('PASS seed ' + seed + ': a mattock opens the door');
+    place(lady.x, lady.y - 8); until(() => play.slot(lady) !== undefined, 'she is awake', 90); for (let k = 0; k < 20; k++) s.frame(); assert(lady.hp > 0 && !w.rescued, 'she lives');
+    place(m.x + 8 + d * 20, m.y + 8); before(() => { const n = play.slot(lady); Object.assign(lady, { x: m.x + 8, y: m.y + 8, vx: 0, vy: 0, status: 0, counter: 50 }); [['OX', lady.x], ['OY', lady.y], ['OVX', 0], ['OVY', 0]].forEach(([f, v]) => { s.poke(f + 'L', v & 255, n); s.poke(f + 'H', v >> 8, n); }); s.poke('OSTATUS', s.byte('OSTATUS', n), n); });
+    until(() => w.rescued === 1, 'she leaves', 12); assert(lady.x === m.x + 8 && lady.y === m.y + 8 && w.hero.x >> 4 !== m.x >> 4); for (let k = 0; k < 60; k++) s.frame(); console.log('PASS a freed damsel leaves through it, he stands beside it');
+    before(() => { w.thiefLevel = 3; s.poke('IG_THIEF', 3); }); place(m.x + 8, m.y + 8); for (let k = 0; k < 20; k++) s.frame(); leave(); s.poke('WANTED', w.thiefLevel);
+    onward(6, {}); assert(play.g.flags.blackMarket, 'the black market'); const keepers = () => w.objects.filter(o => o.type === 'shopkeeper' && !o.dead); until(() => play.time > 2, 'steps'); assert.equal(keepers().length, 8);
+    for (const k of keepers()) { place(k.x + 8, k.y + 8); for (let n = 0; n < 24; n++) s.frame(); } console.log('PASS wanted: the guard at the exit is the eighth shopkeeper, all of them met');
+    place(w.exit.x, w.exit.y); until(() => { if (w.hero.stunned || w.hero.whipping) place(w.exit.x, w.exit.y); return !w.hero.stunned && w.hero.x >> 4 === w.exit.x >> 4; }, 'steady', 200); leave(); onward(7, {}); assert(!play.g.flags.blackMarket && w.level === 8); until(() => play.time > 20, 'steps'); console.log('PASS from the market to level 8');
     play.end(); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
   // the Udjat eye near the black market's door: he waits at three places, each step's icon and every picture as in the reference
@@ -720,6 +736,7 @@ const beast = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.j
 const bank40 = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/area-mobs/area-40.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16), i = 16 + 40 * 0x2000 + a - 0xC000 + at; if (rom[i] !== to + 1) throw Error('nothing to change'); rom[i] = to; };
 const swapped = (rom, bank, code, at, to) => { const b = 16 + bank * 0x2000, i = rom.subarray(b, b + 0x2000).indexOf(Buffer.from(code)); if (i < 0) throw Error('nothing to change'); rom[b + i + at] = to; };
 const FAULTS = {
+  ladyDoor: rom => swapped(rom, 17, [0xAD, 0xFF, 0x67, 0xC9, 2], 4, 3),       // scene doors: a freed damsel does not see the market's open door
   noDoor: rom => beast(rom, 'GB_OPENS', 0, 0x60),                             // scene market: the hidden door stays a hole
   ankhPrice: rom => swapped(rom, 26, [0xA9, 0x50], 1, 0x4F),                  // scene market: one coin less
   noShops: rom => swapped(rom, 29, [0x1D, 0xCC, 0x7A, 0x9D, 0xCC, 0x7A], 0, 0x3D),   // scene market: no room is a shop

@@ -723,10 +723,10 @@ function createWorld(level=1,seed=1,options={}){
         }
         for(const o of objects.slice())if(o.type==='boulder'&&!o.dead)moveBoulder(o);
     }
-    function rescueDamsel(o){
-        if(o.dead||o.hp<=0||o.status===4||!world.exit)return false;
+    function rescueDamsel(o,door=world.exit){
+        if(o.dead||o.hp<=0||o.status===4||!door)return false;
         if(world.held===o)world.held=null;
-        o.held=false;o.x=world.exit.x;o.y=world.exit.y;o.vx=o.vy=0;o.status=4;o.counter=16;
+        o.held=false;o.x=door.x;o.y=door.y;o.vx=o.vy=0;o.status=4;o.counter=16;
         world.rescued++;world.stats.damselsSaved++;return true;
     }
     function roomAt(x,y){

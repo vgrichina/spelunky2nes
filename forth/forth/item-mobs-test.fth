@@ -86,7 +86,7 @@ CODE IG-TEST-GHOST \ the ghost of bank 17 stands at IG_TEST_X, IG_TEST_Y: MGREED
   .end
   lda #$91
   jsr IG_BANK
-  ldx #0
+  ldx #63              \ its slot, empty here: the game also asks for the gems of the level there
   jsr go
   jsr SELECT_DATA
   pla

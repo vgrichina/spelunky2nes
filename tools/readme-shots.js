@@ -32,6 +32,7 @@ const SCENES = [
   ['idol', 'The floor falls away as the golden idol is taken', 5, 4, [[25, 2], 20, 'DOWN', 12, 'DOWN+B', 8, 'LEFT+B', 12]],
   ['graveyard', 'Zombies walk among the graves', 8, 3, [[17, 21], 10]],
   ['skull', 'A crystal skull rests among the graves', 5, 22, [[14, 27], 60]],
+  ['market', 'The black market: an ankh for 50,000', 7, 1, [[37, 18], 40], { gen: 3, money: 60000, life: 16 }],
   ['dark-graveyard', 'A graveyard in the dark', 5, 86, [30]],
   ['tunnel-man', 'The Tunnel Man digs shortcuts', 4, 0x12345678, [350], { between: true }],
   ['pause', 'Paused: the number of the cave above', 6, 1, [[31, 29], 10, 'START', 4, 20]],

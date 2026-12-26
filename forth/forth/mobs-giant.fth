@@ -646,6 +646,40 @@ row: ldy MR0
 yes: ldx MSX           \ carry is set if equal
   rts
 END-CODE
+67FD CONSTANT MEXIT2     \ as EXIT2_C of game-beasts.fth: column and row of the second way out, + 2: 2 = the open door of the black market
+CODE MATEXIT2 \ carry set: she is in the cell of the black market's open door. X stays
+  lda AREA_NUMBER
+  cmp #1
+  bne no
+  lda MEXIT2+2
+  cmp #2
+  bne no
+  lda MXH
+  sta MT
+  lda MXL
+  ldy MEXIT2
+  jsr same
+  bne no
+  lda MYH
+  sta MT
+  lda MYL
+  ldy MEXIT2+1
+  jsr same
+  bne no
+  sec
+  rts
+no: clc
+  rts
+same: lsr MT
+  ror a
+  .rep 3
+  lsr MT
+  ror a
+  .end
+  sta MT
+  cpy MT
+  rts
+END-CODE
 CODE MATEXIT \ carry set: she is at the exit, from 8 before its middle to 7 after it: oDamsel.gml, collision_point
   sec
   lda MXL
@@ -742,6 +776,8 @@ lives: cmp #2
   bmi stays
   jsr MATEXIT
   bcs leaves
+  jsr MATEXIT2
+  bcs second
 stays: lda OVYH,x      \ falls faster than 2
   bmi state
   cmp #2
@@ -769,6 +805,27 @@ counts: lda OHP,x      \ a dead one stays where she comes down
 lies: lda #99
   sta MSTAT,x
 out2: rts
+second: ldy #0          \ the middle of that cell
+  lda MEXIT2
+  jsr middle
+  sta OXL,x
+  tya
+  sta OXH,x
+  ldy #0
+  lda MEXIT2+1
+  jsr middle
+  sta OYL,x
+  tya
+  sta OYH,x
+  jmp gone
+middle: sty MT
+  .rep 4
+  asl a
+  rol MT
+  .end
+  ora #8
+  ldy MT
+  rts
 leaves: lda MEXITX
   sta OXL,x
   lda MEXITX+1
@@ -777,7 +834,7 @@ leaves: lda MEXITX
   sta OYL,x
   lda MEXITY+1
   sta OYH,x
-  lda #0
+gone: lda #0
   sta OVXL,x
   sta OVXH,x
   sta OVYL,x

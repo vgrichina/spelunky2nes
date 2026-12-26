@@ -359,8 +359,10 @@ function step(o,w){
         o.vx=slow(o.vx,F(0.1),128);
     }else if(o.type==='shopkeeper')shop(o,w,c);
     else if(o.type==='damsel'){
-        if(w.exit&&o.hp>0&&o.status!==2&&o.x>=w.exit.x-8&&o.x<w.exit.x+8&&o.y>=w.exit.y-8&&o.y<w.exit.y+8){
-            w.rescueDamsel(o);return;
+        // oDamsel.gml, 3_0: any oExit, so the open door of the black market too, wherever the hero is
+        const door=(w.marketExit?[w.mainExit,w.marketExit]:[w.exit]).find(e=>e&&o.x>=e.x-8&&o.x<e.x+8&&o.y>=e.y-8&&o.y<e.y+8);
+        if(door&&o.hp>0&&o.status!==2){
+            w.rescueDamsel(o,door);return;
         }
         if(o.vy>F(2)&&o.status!==2){o.status=2;o.counter=120;}
         if(o.status===0){if(--o.counter<=0){o.status=3;o.counter=12;}}

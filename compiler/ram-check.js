@@ -15,7 +15,7 @@ const SHARED = [   // on purpose: [why, 'NAME NAME', ...]
   ['four tables of 64 behind each other, one loop over them in area-king.fth', 'OVXL OVXH', 'OVXL OVYL', 'OVXL OVYH'],
   ['scratch of the engine and of collide.fth, never at the same time', 'BOX2 DYN_NEAR_BITS', 'ORIG DYN_MIN', 'ORIG EDGE', 'DYN_MIN EDGE', 'END_EDGE DYN_MAX', 'DYN_MAX CELL', 'DYN_MAX LASTCELL'],
   ['IG-INIT sets both to 0', 'IG_PREV IG_DEBRIS_BUDGET', 'IG_REMOVED IG_DEBRIS_HEAD', 'IG_TREASURES IG_DEBRIS_TAIL', 'IG_DIRTY IG_AREA'],
-  ['level 16 has no shopkeeper, the others no Olmec', 'BG_TILE_BASE MKTURN', 'BG_INDEX_BASE MKTURN', 'BG_DICT_BASE MKTURN', 'BG_CHR_BASE MKTURN', 'BG_PHASE_SHIFT MKTURN'],
+  ['level 16 has no shopkeeper, the others no Olmec', 'BG_TILE_BASE MKTURN'],
   ['one between the levels, the other in play', 'TSLOT IG_BOUGHT'],
 ];
 const [game, areas] = process.argv.slice(2), at = f => path.join(game, f);
