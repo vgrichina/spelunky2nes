@@ -548,7 +548,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds|treasure)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds|blows|burns|treasure)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -666,7 +666,7 @@ seed \${seed}, level \${13 + seed % 3}: \${result.steps} steps compared, \${proc
     const spots = []; for (let r = 2; r < ROWS - 2; r++) for (let c = 2; c < COLS - 2; c++) if (floor(c, r)) spots.push([c, r]);
     const foes = play.mobs().filter(o => ['hawkman', 'tombLord', 'caveman'].includes(o.type) && !o.dead); assert(foes.length, 'nobody is there');
     for (const o of foes.slice(0, 3)) { const hp = o.hp, [c, r] = spots.sort((a, b) => Math.abs(Math.hypot(a[0] * 16 - o.x, a[1] * 16 - o.y) - 60) - Math.abs(Math.hypot(b[0] * 16 - o.x, b[1] * 16 - o.y) - 60))[0]; if (w.held?.type !== 'sceptre') break; place(c * 16 + 8, r * 16 + 8);
-      for (let i = 0; i < 160; i++) { nes.pad = i % 60 < 2 ? 0x40 : 0; const n = waves; s.frame(); if (waves > n) heard += s.byte('OLDNOISE') === 48; } nes.pad = 0; struck += o.dead || o.hp < hp; }
+      for (let i = 0; i < 160; i++) { nes.pad = i % 60 < 5 ? 0x40 : 0; const n = waves; s.frame(); if (waves > n) heard += s.byte('OLDNOISE') === 48; } nes.pad = 0; struck += o.dead || o.hp < hp; }
     if (w.held?.type === 'sceptre') { until(() => !w.hero.stunned, 'steady', 60); const n = waves; nes.pad = 4; for (let i = 0; i < 12; i++) s.frame(); nes.pad = 0x44; until(() => !w.held, 'he lays it down', 12); nes.pad = 0; for (let i = 0; i < 20; i++) s.frame(); assert.equal(waves, n, 'no wave while he ducks'); }
     play.end(); assert(waves, 'no wave'); assert(heard, 'its sound'); return void console.log(\`PASS level \${13 + seed % 3}: \${waves} waves, \${struck} creatures struck; \${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
@@ -680,6 +680,34 @@ seed \${seed}, level \${13 + seed % 3}: \${result.steps} steps compared, \${proc
       let cry = false; until(() => { cry ||= s.byte('OLDNOISE') === 20; return o.dead; }, 'he is gone', 6); assert(cry || s.byte('OLDNOISE') === 20, 'his cry'); for (let i = 0; i < 60; i++) s.frame(); assert.equal(w.stats.kills, kills); play.end();
     }
     return void console.log(\`PASS a caveman in a wall is gone; \${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
+  // more sounds. blows: machete, mattock, sacrifice, hawkman; burns: magma, and a tree that falls without a crunch
+  if (/^(blows|burns)$/.test(ankh)) {
+    const heard = new Set(), cues = [];
+    const enters = (level, carry, name) => { start(level, {}, carry, name); heard.clear(); const { frame } = s; s.frame = (...a) => { const r = frame(...a); heard.add(s.byte('OLDNOISE')); return r; }; until(() => play.time > 2, 'steps'); };
+    const hears = (n, name, limit = 120) => { until(() => heard.has(n), name, limit); cues.push(name); console.log('PASS ' + name); };
+    const safe = () => before(() => { w.hero.invincible = 250; s.set('H_INVINCIBLE', 250); }), mobs = t => play.mobs().filter(o => o.type === t && !o.dead);
+    const beside = (o, d) => { const spots = []; for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) if (floor(c, r)) spots.push([c * 16 + 8, r * 16 + 8]); const far = ([x, y]) => Math.abs(Math.abs(x - o.x - 8) - d) + 3 * Math.abs(y - o.y - 8); place(...spots.sort((a, b) => far(a) - far(b))[0]); until(() => play.slot(o) !== undefined && o.active, o.type + ' awake', 60); };
+    const having = (level, t) => { for (; seed < 60; seed++) if (Array.from(generate(seed, level, {}).things).some((k, i) => i % 4 === 0 && k === THING[t])) return; assert(0, 'no ' + t); };
+    const move = (o, x, y) => { const i = play.slot(o), d = o.type === 'magma' ? 8 : 0; /* its middle there, its corner here */ Object.assign(o, { x, y, vx: 0, vy: 0 }); [['OX', x - d], ['OY', y - d], ['OVX', 0], ['OVY', 0]].forEach(([f, v]) => { s.poke(f + 'L', v & 255, i); s.poke(f + 'H', v >> 8, i); }); s.poke('OSTATUS', s.byte('OSTATUS', i) | 2, i); /* its cells are not known any more */ };
+    let o;
+    if (ankh === 'blows') {
+    for (const name of ['machete', 'mattock']) {
+      seed = 1; having(2, 'caveman'); enters(2, THING[name], name); assert.equal(w.held?.type, name); const o = mobs('caveman')[0]; beside(o, 20); safe(); heard.clear(); const hp = o.hp;
+      for (let i = 0; i < 160 && !heard.has(8); i++) { const k = i % 40, to = w.hero.x < o.x + 8 ? 1 : 2; nes.pad = k < 5 ? to : k < 10 ? to | 0x40 : 0; s.frame(); } nes.pad = 0; until(() => o.dead || o.hp < hp, 'it hurts him', 6); hears(8, name + ' meets a caveman', 1); play.end();
+    }
+    seed = 249; enters(2, 0); const cell = w.kind.indexOf(KIND.sacAltarLeft), ax = cell % COLS * 16, ay = (cell / COLS | 0) * 16; place(ax + 56, ay + 8); const victim = play.mobs().find(o => o.source === 28); until(() => play.slot(victim) !== undefined, 'the victim wakes');
+    before(() => { const i = play.slot(victim); move(victim, ax, ay - 16); Object.assign(victim, { status: 98, counter: 120 }); s.poke('OXF', 98, i); s.poke('OTIMERL', 120, i); }); heard.clear(); until(() => w.stats.sacrifices === 1, 'sacrificed'); hears(14, 'Kali takes a sacrifice', 4); play.end();
+    seed = 1; having(13, 'hawkman'); enters(13, 0); o = mobs('hawkman')[0]; beside(o, 32); heard.clear(); before(() => { w.hero.invincible = 0; s.set('H_INVINCIBLE', 0); }); for (let k = 0; k < 8 && !w.hero.stunned; k++) { place(o.x + 8, o.y + 8); for (let i = 0; i < 20 && !w.hero.stunned; i++) s.frame(); } assert(w.hero.stunned, 'he is thrown'); for (let i = 0; i < 4; i++) s.frame(); assert(!heard.has(8), 'a throw is silent');
+    safe(); heard.clear(); before(() => { o.hp = 0; s.poke('OHP', 0, play.slot(o)); }); hears(20, 'hawkman dies'); play.end();
+    } else {
+    const lavas = () => [...w.kind.keys()].filter(i => w.kind[i] === KIND.lavaSpurt), foe = () => mobs('caveman').concat(mobs('hawkman')).find(o => lavas().some(i => Math.hypot(i % COLS * 16 - o.x, (i / COLS | 0) * 16 - o.y) < 90));
+    for (seed = 3; ; seed++) { assert(seed < 60, 'a creature near lava'); const g = generate(seed, 14, {}); if (!Array.from(g.kind).includes(KIND.lavaSpurt)) continue; enters(14, 0); if (foe()) break; play.end(); }
+    o = foe(); beside(o, 48); safe(); const magma = () => w.objects.find(m => m.type === 'magma' && !m.dead && play.slot(m) !== undefined); for (let k = 0; k < 6 && !magma(); k++) { safe(); for (let i = 0; i < 50 && !magma(); i++) { before(() => w.spurts.forEach((q, n) => { q.left = 0; nes.prgRam[0x70C0 + n] = nes.prgRam[0x7100 + n] = 0; })); s.frame(); } } assert(magma(), 'magma'); safe(); assert(!o.dead && o.status !== 98, 'the creature stands'); heard.clear(); before(() => { const m = magma(); assert(m, 'magma stays'); move(m, o.x + 8, o.y + 8); }); hears(41, 'magma sets a creature on fire', 6); play.end();
+    const trees = () => [...w.kind.keys()].filter(i => w.kind[i] === KIND.tree), side = () => trees().filter(i => w.kind[i + COLS] !== KIND.tree).flatMap(i => [i - 1, i + 1]).map(i => [i % COLS, i / COLS | 0]).filter(([c, r]) => floor(c, r)).map(([c, r]) => [c * 16 + 8, r * 16 + 8])[0]; for (seed = 1; ; seed++) { assert(seed < 60, 'a tree'); if (!Array.from(generate(seed, 6, {}).kind).includes(KIND.tree)) continue; enters(6, 0); if (side()) break; play.end(); }
+    const all = trees().length; blast(...side()); until(() => trees().length < all, 'the tree breaks', 60); const first = trees().length; for (let i = 0; i < 90; i++) s.frame(); console.log('tree cells ' + all + ', ' + first + ', ' + trees().length); assert(!heard.has(34), 'a crunch in the jungle'); play.end(); console.log('PASS a tree falls without a crunch');
+    }
+    return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
   // gold and gems fall through creatures, the idol and a rock hurt them
   if (ankh === 'treasure') {
@@ -801,6 +829,7 @@ const beast = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.j
 const bank40 = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/area-mobs/area-40.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16), i = 16 + 40 * 0x2000 + a - 0xC000 + at; if (rom[i] !== to + 1) throw Error('nothing to change'); rom[i] = to; };
 const swapped = (rom, bank, code, at, to) => { const b = 16 + bank * 0x2000, i = rom.subarray(b, b + 0x2000).indexOf(Buffer.from(code)); if (i < 0) throw Error('nothing to change'); rom[b + i + at] = to; };
 const FAULTS = {
+  crunchAll: rom => swapped(rom, 29, [0xD0, 5, 0xA9, 34], 1, 0),               // scene burns: every cell that goes crunches
   ladyDoor: rom => swapped(rom, 17, [0xAD, 0xFF, 0x67, 0xC9, 2], 4, 3),       // scene doors: a freed damsel does not see the market's open door
   noDoor: rom => beast(rom, 'GB_OPENS', 0, 0x60),                             // scene market: the hidden door stays a hole
   ankhPrice: rom => swapped(rom, 26, [0xA9, 0x50], 1, 0x4F),                  // scene market: one coin less
