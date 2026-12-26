@@ -321,6 +321,15 @@ CODE DARKER \ wish 6 when the light is not as it should be
   beq done
   lda #6
   sta WISH
+  lda SHOWN            \ the old light still filters the last picture
+  sta BL_KEPT+48
+  tay
+  beq done
+keep: dey
+  lda 0,y
+  sta BL_KEPT,y
+  tya
+  bne keep
 done: rts
 END-CODE
 DECIMAL

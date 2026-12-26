@@ -86,7 +86,7 @@ HEX
 7FFD CONSTANT KALI_DARK     \ 1: the level is dark; + 80: the spiders come in the next step
 7DFF CONSTANT BL_SP
 7FDE CONSTANT BL_BACK      \ scratch, 2 bytes
-6810 CONSTANT BL_KEPT      \ 60 bytes, for the time of one call of ALTAR_BREAK or ALTAR_DROP. On the stack they made it far deeper than all else
+6810 CONSTANT BL_KEPT      \ 60 bytes shared with DARKER and RELIGHT, after the last altar call of the step
 CODE KA_PUSH \ A, Y = low and high byte
   dex
   dex

@@ -58,7 +58,7 @@ The 64 live objects lie as 24 arrays of 64 bytes, one per field, so that code re
 
 ## Page 1
 
-0100-015C: the area's tables (L_CAVE to IG_KIND_FLAGS, compiler/game-areas.js), written by A_LOAD at every level start; limit 0170. The return stack above must stay over 0170: game.js and game-areas.js fail if it does not, or if anything else writes to the tables. Do not push arrays: 6810-684B keeps page 0 while the boulder's code calls the altar's (BL_AWAY).
+0100-015C: the area's tables (L_CAVE to IG_KIND_FLAGS, compiler/game-areas.js), written by A_LOAD at every level start; limit 0170. The return stack above must stay over 0170: game.js and game-areas.js fail if it does not, or if anything else writes to the tables. Do not push arrays: $6810-$684B keeps page 0 while the boulder's code calls the altar's (BL_AWAY). After gameplay completes, DARKER can reuse the first 49 bytes to keep the unfiltered sprite list and its count until RELIGHT has redrawn it under the new light.
 
 ## Who owns which files
 gen: compiler/gm8.js gml*.js things.js sound*.js. levels: reference/gen*.js, forth/forth/gen*.fth, forth/gen.sh, compiler/gen-*.js, player/test/gen.js, and kinds.js and things.js. sound: sounds/ except FORMAT.md and INVENTORY.md (gen), compiler/music*.js. engine: forth/, player/, tools/. art: compiler/art*.js tiles*.js sprites*.js, overrides/. hero: reference/world.js hero*.js and all other reference/ files; forth/forth/hero*.fth, forth/hero.sh, player/test/hero.js.

@@ -389,7 +389,7 @@ function game(g, seed, level, progress = {}) {
   };
   // things with several pictures: each counts its own steps. Flare crate image_speed 0.2, teleporter and rolling dice 1
   let picks = [], hand = null, lain = new Set();
-  const paint = () => {
+  const paint = (advance = true) => {
     const turn = o => {
       if (w.paused) return;
       if (o.type === 'flareCrate') o.shows = ((o.shows ?? 0) + 1) % 15; else if (o.type === 'teleporter') o.shows = ((o.shows ?? 0) + 1) % 16; else if (o.type === 'flare') o.shows = ((o.shows ?? 0) + 1) % 20; else if (LAMP_ITEMS.includes(o.type)) o.shows = ((o.shows ?? 0) + 1) % 3;
@@ -399,8 +399,10 @@ function game(g, seed, level, progress = {}) {
     const head = n => w.objects.find(o => o.type === n);
     // Every item near him goes on to its next pose, also in the dark or without room among the sprites, as in the original.
     const h = w.hero, held = w.held;
-    if (held && !isMob(held)) { held.left = h.facing < 0; turn(held); }
-    for (const o of picks) if (!isMob(o)) turn(o);
+    if (advance) {
+      if (held && !isMob(held)) { held.left = h.facing < 0; turn(held); }
+      for (const o of picks) if (!isMob(o)) turn(o);
+    }
     s.lit = s.light?.();
     const lit = o => !s.lit || GLOWS.includes(o.type) || o.type === 'scarab' || ['rope', 'ropeTop', 'ropeEnd', 'ropeThrow'].includes(o.type) || at(o), at = o => { const d = !isMob(o) ? 0 : o.type === 'ghost' ? 16 : 8; return s.lit(o.x + d >> 3, o.y + d >> 3); };
     const rope = o => o.type === 'ropeEnd' || o.type === 'ropeTop';
@@ -431,7 +433,7 @@ function game(g, seed, level, progress = {}) {
           yield { ...one(COMPASS_ARROWS[name], 0, s.x + x, y0 + y), flip: right };
         }
       }
-      yield* inHand();
+      yield* inHand(advance);
       if (!h.ghostHidden && !h.hidden && !(s.blink & 1)) {
         const layers = s.layerBudget?.(), right = h.facing > 0, side = right ? 'Right' : 'Left';
         if (layers && w.bowArmed && held?.type === 'bow') {
@@ -477,7 +479,7 @@ function game(g, seed, level, progress = {}) {
         yield { ...frame.head, flip: h.facing > 0, x: h.x, y: h.y };
       if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0) yield one(...particlePose(e));
     }
-    painted = [...offered()];
+    return painted = [...offered()];
   };
   const ropeSprites = o => { // the end, then from below: an odd piece, pairs, the hook
     const n = o.count, list = [], one = (name, y) => { const p = sprites[name]; list.push({ page: p.page, frame: p.frames[0], flip: false, x: o.x, y }); }, y = o.type === 'ropeEnd' ? o.y : o.y + 8 * n;
@@ -628,14 +630,14 @@ function game(g, seed, level, progress = {}) {
   s.speed = 4; s.time = 0; s.blink = 0; s.rare = rare; s.padWas = 0; s.kills = () => ['bat', 'snake', 'spider', 'skeleton', 'caveman', 'giantSpider'].map(n => w.stats[n + 'Kills'] ?? 0);
   let viewY = w.viewY, seen = w.hero;                                       // where he was when the camera looked: leaving moves him
   Object.defineProperty(w, 'viewY', { get: () => viewY, set(v) { viewY = v; seen = { x: w.hero.x, y: w.hero.y }; } });
-  const inHand = () => { // the whip, and what he holds
+  const inHand = advance => { // the whip, and what he holds
     const h = w.hero, t = h.whipTimer, out = [];
     const ball = w.objects.find(o => o.type === 'ball');                        // oChain.gml: at the quarters between the two, before everything
-    if (ball) { for (let i = 1; i < 5; i++) out.push({ page: sprites.sChain.page, frame: sprites.sChain.frames[0], flip: false, x: ball.x + ((h.x - ball.x) * i + 2 >> 2), y: ball.y + ((h.y - ball.y) * i + 2 >> 2) }); result.scenes['ball and chain'] = (result.scenes['ball and chain'] ?? 0) + 1; }
+    if (ball) { for (let i = 1; i < 5; i++) out.push({ page: sprites.sChain.page, frame: sprites.sChain.frames[0], flip: false, x: ball.x + ((h.x - ball.x) * i + 2 >> 2), y: ball.y + ((h.y - ball.y) * i + 2 >> 2) }); if (advance) result.scenes['ball and chain'] = (result.scenes['ball and chain'] ?? 0) + 1; }
     if (t) {                                                                    // behind him, then before him, on the side where it came: oSlash, oMattockHit, oMachetePre, oMattockPre
       const rear = t > (w.attackType === 'whip' ? 8 : 7), none = { whip: [12, 8], machete: [11, 7], mattock: [12] }[w.attackType];
       const [q, n] = rear ? [sprites[{ whip: 'sWhipPreL', machete: 'sMachetePreL', mattock: 'sMattockPreL' }[w.attackType]], 0] : { whip: [sprites.sWhipLeft, 0], machete: [sprites.sSlashLeft, (6 - t) % 3], mattock: [sprites.sMattockHitL, (7 - t >> 1) % 3] }[w.attackType];
-      result.scenes['swing ' + w.attackType] = (result.scenes['swing ' + w.attackType] ?? 0) + 1;
+      if (advance) result.scenes['swing ' + w.attackType] = (result.scenes['swing ' + w.attackType] ?? 0) + 1;
       if (t < 13 && !none.includes(t)) out.push({ page: q.page, frame: q.frames[n], flip: (rear ? -w.whipSide : w.whipSide) > 0, x: h.x + 16 * w.whipSide, y: h.y });
     }
     if (w.held && !(h.whipping && w.attackType !== 'whip')) out.push(...[isMob(w.held) ? w.held.picture : itemSprite(w.held, h.facing > 0)].filter(Boolean));
@@ -742,6 +744,7 @@ function machine() {
     BL_HOME() { assert(s.keeps, 'nothing was kept'); assert.deepEqual(nes.prgRam.slice(0x810, 0x810 + 60), s.keeps, 'what was kept for the boulder'); s.keeps = null; },
     REMEMBER() { s.inside = true; s.before?.(); },                           // until SAY_CHANGES a step is under way: a scene must not write anything then
     RELIGHT() { s.relit = nes.cycles; },
+    SEND() { if (s.relit && s.word('LOADING')) s.relight?.(); },
     SEND_STAGE() { if (stepStart) result.first = Math.max(result.first, nes.cycles - stepStart); },
     SEND_COMMIT() { if (stepStart) result.whole = Math.max(result.whole, nes.cycles - stepStart); s.sent?.(); },
     'BEFORE-CREATURES'() { s.mobsAt = nes.cycles; },
@@ -970,14 +973,20 @@ function follow(s, seed, level, g, progress) {
   s.particles = []; s.rubbleCalls = 0;
   let queuedSticky;
   s.sticky = () => { queuedSticky = !!play.w.equipment.paste; };
-  const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = s.lookout = s.sticky = null; };
+  const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = s.lookout = s.sticky = s.relight = null; };
   play.light = s.light; s.relit = false;
   Object.assign(play, { seed, level, g, steps: () => steps, shift: () => s.byte('SHAKE_DELTA') << 24 >> 24 });   // how far the picture shakes is the engine's, how long is ours
   s.shakes = () => { if (play.w.shake) { play.w.shake--; result.scenes['shaking steps'] = (result.scenes['shaking steps'] ?? 0) + 1; } };
   const drawPicture = pictureRenderer(colours);
+  s.relight = () => {
+    // oScreen.gml:225-269 removes darkness on death. Offer the same poses under the new light,
+    // including sprites formerly hidden by the light mask. The first bright frame still compares every dot.
+    const offered = play.paint(false);
+    if (shown) shown = { ...shown, ...windowed(shown, offered), lit: play.lit };
+  };
   s.eye = () => {
     if (s.relit && !s.blackSeen) { s.blackSeen = true; return; }                  // the last black one
-    if (s.relit) { s.blackSeen = false; const way = nes.ram[0x5FE] ? 'black for, dark' : 'black for, dead'; result.scenes[way] = Math.max(result.scenes[way] ?? 0, Math.round((nes.cycles - s.relit) / 29780.5)); s.relit = false; if (shown) shown = { ...shown, lit: s.light() }; }
+    if (s.relit) { s.blackSeen = false; const way = nes.ram[0x5FE] ? 'black for, dark' : 'black for, dead'; result.scenes[way] = Math.max(result.scenes[way] ?? 0, Math.round((nes.cycles - s.relit) / 29780.5)); s.relit = false; }
     if (!shown) { result.skipped++; return; }
     const picture = drawPicture(shown);
     same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; small pictures ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => ['EFF_T', 'EFF_A', 'EFF_XL', 'EFF_XH', 'EFF_YL', 'EFF_YH'].map(n => s.byte(n, i)))}, reference ${JSON.stringify(play.rare.effects)}; things ${thingsNow()}; wanted ${JSON.stringify(shown.sprites)}`, picture);
@@ -1526,7 +1535,11 @@ function job(from, to) {
         continue;
       }
       if (h.dead) { // his body falls for two seconds, then the picture, then a new cave
-        s.frame(); s.frame(); s.frame();                                    // START may still be down
+        // Let the relight finish before checking for a START edge the player carried into death.
+        for (let k = 0, settled = 0; k < 400 && settled < 3; k++) {
+          s.frame();
+          settled = s.relit ? 0 : settled + 1;
+        }
         if (play.w.paused) { nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; for (let k = 0; k < 6; k++) s.frame(); assert(!play.w.paused, 'START does not end the pause'); }
         for (let k = 0; k < 400 && (!s.word('LOADING') || s.relit); k++) s.frame();   // late steps take longer
         assert(play.steps() - play.died >= 58 &&   // MODETIME 60; the step in which it ends may load before it is compared
