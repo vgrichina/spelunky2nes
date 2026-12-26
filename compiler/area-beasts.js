@@ -179,6 +179,7 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
 }
 // CREATURE_HIT and CREATURE_FIND of the fixed side go into bank 23. What is for bank 40 goes on there: a few bytes at the same place in both banks,
 // so that the code after the change of banks is the other bank's. Nothing of this is on the fixed side.
+// The first place in each bank is also the limit of its code: STUBS of compiler/area-mobs.js (40, 52) and compiler/mobs-bank.js (16, 23).
 function forks(rom, OTYPE, AREA, SWITCH, FAR) {
   const lo = v => [v & 255, v >> 8], bank = n => rom.subarray(16 + n * K8, 16 + (n + 1) * K8);
   const put = (n, at, code) => { const to = bank(n).subarray(at, at + code.length); if (to.some(b => b)) fail(`bank ${n} is in use at ${hex(at)}`); to.set(code); };

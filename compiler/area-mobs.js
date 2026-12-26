@@ -147,9 +147,10 @@ function tables(file, number) {
   console.log(`bank ${number}: ${size} bytes of tables`);
 }
 
+const STUBS = { 40: 0x1FC0, 52: 0x1FCC };   // forks() of compiler/area-beasts.js writes from here on when the game is joined
 function pack(dir, number) {
   const { jumps } = BANKS[number], code = fs.readFileSync(path.join(dir, `area-${number}.bank`)), sym = fs.readFileSync(path.join(dir, `area-${number}.sym`), 'latin1');
-  if (code.length > jumps[0][1]) throw Error(`bank ${number}: ${code.length} bytes, over 8 KB`);
+  const room = STUBS[number] ?? jumps[0][1]; if (code.length > room) throw Error(`bank ${number}: ${code.length} bytes, ${code.length - room} more than the ${room} before its ${STUBS[number] ? 'stubs of compiler/area-beasts.js' : 'doors'}`);
   const bank = Buffer.alloc(K8);
   code.copy(bank);
   for (const [word, where] of jumps) {
@@ -158,7 +159,7 @@ function pack(dir, number) {
     bank.set([0x4C, at & 255, at >> 8], where);
   }
   fs.writeFileSync(path.join(dir, `area-${number}.bin`), bank);
-  console.log(`bank ${number}: ${code.length} of ${jumps[0][1]} bytes`);
+  console.log(`bank ${number}: ${code.length} of ${room} bytes`);
 }
 
 function data(dir, minesFile, file) {   // banks 2, 4 .. 24 as compiler/mobs-bank.js made them, then 25 .. 55

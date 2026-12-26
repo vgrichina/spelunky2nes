@@ -29,10 +29,9 @@ skull: lda #3
   jsr AROLL4
   sta MAX
   jsr AROLL4
-  sta MT
-  lda MAX
+  eor #$FF
   sec
-  sbc MT
+  adc MAX              \ the first - the second
   sta MAX
   lda #MT_SKULL
   jsr ATHING
@@ -44,20 +43,26 @@ skull: lda #3
   ldx AMINE
 full: rts
 END-CODE
+CODE ASTILL \ no speed; A = 0
+  lda #0
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYL,x
+  sta OVYH,x
+  rts
+END-CODE
 CODE AQUENCH \ a fire frog in water: the same slot becomes a frog, made last. One that dies in this step leaves its bomb too
   jsr MROLL
   asl a
   lda #0
   rol a
   sta OFACE,x
-  lda MXL
+  ldy #0               \ MXL, MXH, MYL, MYH
+keep: lda MXL,y
   pha
-  lda MXH
-  pha
-  lda MYL
-  pha
-  lda MYH
-  pha
+  iny
+  cpy #4
+  bne keep
   jsr AMOVE
   lda OHP,x
   beq bomb
@@ -81,12 +86,8 @@ whole: pla
   sta OSOURCE,x
   lda #1
   sta OHP,x
-  lda #0
+  jsr ASTILL
   sta MTIME,x
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
   sta APIC,x
   lda #2
   sta OSTATUS,x
@@ -139,20 +140,15 @@ nl: lda MSTAT,x
   beq jumps
   lda MCB              \ lands
   beq landed
-  lda #0
+  jsr ASTILL
   sta MSTAT,x
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
   lda OTYPE,x
-  cmp #AT_ZOMBIE
-  beq long
+  cmp #AT_FROG         \ the zombie comes before the frogs: carry clear
+  lda #61
+  ldy #40
+  bcc rolls
   lda #31
   ldy #10
-  bne rolls
-long: lda #61
-  ldy #40
 rolls: sty MAX
   jsr MROLLN
   clc
@@ -204,7 +200,7 @@ goes: inc MSTAT,x
   bne cue
   lda #43              \ oZombie.gml:91
 cue: sta OLDNOISE
-  jmp over
+  bne over
 leaps: lda #3
   sta MAX              \ how fast sideways
   lda OTYPE,x
@@ -219,7 +215,7 @@ leaps: lda #3
   lda #$FF
   sbc #0
   eor #1               \ carry 1: FF, 0: FE
-  jmp upward
+  bne upward
 high: lda #3           \ -(2 + roll(3))
   jsr MROLLN
   eor #$FF
@@ -228,7 +224,6 @@ high: lda #3           \ -(2 + roll(3))
 upward: sta OVYH,x
   lda #0
   sta OVYL,x
-  sta OVXL,x
   jsr ADX
   ldy MAX
   lda #1
@@ -240,8 +235,7 @@ upward: sta OVYH,x
   iny
   lda #0
 turned: sta OFACE,x
-  tya
-  sta OVXH,x
+  jsr sideways
 over: lda MCT
   beq picture
   lda #0

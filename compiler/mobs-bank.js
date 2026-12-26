@@ -14,7 +14,8 @@ const JUMPS = {
   17: [['MOBS_MAKE', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   23: [['MANGER', 0x1FF1], ['MBODIES', 0x1FF4], ['MOBS_HIT', 0x1FF7], ['MOBS_FIND', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   24: [['BOULDER_MOVE', 0x1FF7], ['BOULDER_BIRTH', 0x1FFA], ['MOBS_ONE', 0x1FFD]] }[number];
-if (code.length > JUMPS[0][1]) throw Error(`${name}: ${code.length} bytes, over 8 KB`);
+const STUBS = { 16: 0x1FF0, 23: 0x1FB8 }, room = STUBS[number] ?? JUMPS[0][1];   // forks() of compiler/area-beasts.js writes from here on when the game is joined
+if (code.length > room) throw Error(`${name}: ${code.length} bytes, ${code.length - room} more than the ${room} before the ${STUBS[number] ? 'stubs of compiler/area-beasts.js' : 'doors'} in bank ${number}`);
 if (/ MTABLES$/m.test(sym) && !/^C002 MTABLES$/m.test(sym)) throw Error('MTABLES is not at C002, see mobs-tables.js');
 const bank = Buffer.alloc(K8);
 code.copy(bank);
@@ -30,4 +31,4 @@ level.set(kindFlags, 0x540);
 const category = { creature: 2 };
 things.forEach((t, i) => { if (t.object) { level[0x1400 + i] = t.dx; level[0x1500 + i] = t.dy; level[0x1600 + i] = category[t.category] || 0; } });
 fs.writeFileSync(path.join(dir, 'mobs-data.bin'), Buffer.concat([level, Buffer.alloc(11 * K8), ...[15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map(n => path.join(dir, `mobs-${n}.bin`)).map(f => fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(K8))]));   // banks 2, 4 .. 14, 15 .. 24
-console.log(`${name}: ${code.length} of ${JUMPS[0][1]} bytes in bank ${number}`);
+console.log(`${name}: ${code.length} of ${room} bytes in bank ${number}`);

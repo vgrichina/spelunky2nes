@@ -700,10 +700,17 @@ loop: ldy OTYPE,x
   ldx AMINE
   clc
   rts
-found: lda #0
-  .rep 24
-  sta OTYPE+I*64,x
+found: ldy #4           \ 24 fields, 64 apart: six in each round, and X comes back to itself
+  clc
+zero: lda #0
+  .rep 6
+  sta OTYPE+I*256,x
   .end
+  txa
+  adc #64
+  tax
+  dey
+  bne zero
   lda MJ
   sta OTYPE,x
   lda #1
