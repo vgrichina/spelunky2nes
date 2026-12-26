@@ -101,21 +101,9 @@ CODE LAST_STEPS \ dead or on the way out
   lda #4
   sta WISH
   rts
-out: sta WISH
-  lda H_HP
-  sta LIFE
-  lda HSTATE           \ bit 4: he has killed a shopkeeper, bit 5: a thief. After some levels they forget that
-  and #$CF
-  ldy IG_MURDER
-  beq m
-  ora #$10
-m: ldy IG_THIEF
-  beq t
-  dey
-  beq t
-  ora #$20
-t: sta HSTATE
-  sty WANTED
+out: lda #$9B          \ GOES_OUT
+  ldy #$F6
+  jmp IG_FAR
 done: rts
 END-CODE
 CODE DIES \ his body still falls for two seconds; with the ankh he goes on, GB_REVIVE of game-beasts.fth
@@ -321,15 +309,9 @@ CODE DARKER \ wish 6 when the light is not as it should be
   beq done
   lda #6
   sta WISH
-  lda SHOWN            \ the old light still filters the last picture
-  sta BL_KEPT+48
-  tay
-  beq done
-keep: dey
-  lda 0,y
-  sta BL_KEPT,y
-  tya
-  bne keep
+  lda #$9B             \ KEEP_LIST: the old light still filters the last picture
+  ldy #$F3
+  jmp IG_FAR
 done: rts
 END-CODE
 DECIMAL

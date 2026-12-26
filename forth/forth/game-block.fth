@@ -248,43 +248,10 @@ no: dex
   sta 1,x
   rts
 END-CODE
-CODE BLOCK-OUT ( i -- ) \ the others move up
-  ldy 0,x
-  inx
-  inx
-  stx XSAVE
-  cpy LOOSE            \ a falling platform of the ice caves lies behind them
-  bcs l
-  dec LOOSE
-l: iny
-  cpy H_BLOCKCOUNT
-  bcs end
-  lda BSTAT,y
-  sta BSTAT-1,y
-  lda BFALL,y
-  sta BFALL-1,y
-  lda BOLDX,y
-  sta BOLDX-1,y
-  lda BUNDER,y
-  sta BUNDER-1,y
-  lda BCOL,y
-  sta BCOL-1,y
-  lda BROW,y
-  sta BROW-1,y
-  tya
-  asl a
-  asl a
-  tax
-  .rep 4
-  lda H_BLOCKS+I,x
-  sta H_BLOCKS-4+I,x
-  .end
-  bcc l
-end: dec H_BLOCKCOUNT
-  ldy H_BLOCKCOUNT
-  lda #0
-  sta BFALL,y
-  ldx XSAVE
+CODE BLOCK-OUT ( i -- ) \ the others move up: BLOCK_OUT of game-cold.fth
+  lda #$9B
+  ldy #$F9
+  jsr IG_FAR
   jmp UNREST
 END-CODE
 : LEVEL-BLOCK-REMOVE ( index -- ) \ an explosion has broken a push block
