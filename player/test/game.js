@@ -472,6 +472,7 @@ function game(g, seed, level, progress = {}) {
       const away = o => { const x = size(o.x - h.x), y = size(o.y - h.y); return x > 255 || y > 255 ? 255 : Math.min(255, x + y); };
       let best = 0; signs.forEach((o, i) => { if (away(o) < (i ? away(signs[best]) : 255)) best = i; });
       if (signs.length) [signs[0], signs[best]] = [signs[best], signs[0]];
+      if (h.time & 1) signs.push(...signs.splice(1).reverse());                    // the others from the first or from the last, in turn
       for (const o of signs) yield one('sSmallCollect', rare.dollar, o.x, o.y - 12);
       for (const [n, name] of [['kaliHead', 'sKaliHead' + (1 + (seed & 255) % 3)], ['giantTikiHead', 'sGiantTikiHead']]) {
         const o = head(n);

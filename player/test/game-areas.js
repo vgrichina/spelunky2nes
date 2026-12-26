@@ -552,7 +552,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds|blows|burns|second-door|treasure)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds|blows|burns|second-door|treasure|shops)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -564,7 +564,7 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
   let total = 0; const onward = (level, equipment = { crown: true }) => { total += play.time; tally(s, level, n => 0, play.time, total, play); s.kept = { thiefLevel: w.state.thiefLevel, murderer: w.state.murderer, equipment }; const { state, carried } = w; play = enter(s, seed, level + 1, generate(seed, level + 1, state), carried); w = play.w; };
   const start = (level, state, carry, name) => {
   s = machine(); nes = s.nes; s.calm = true; for (let i = 0; i < 40; i++) s.frame();
-  [seed, 0, 0, 0, level, 0, 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; }); nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);
+  [seed & 255, seed >> 8, 0, 0, level, 0, 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; }); nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);
   s.poke('LIFE', 50); s.poke('WANTED', 0); for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0); s.poke('CARRY', carry); s.set('WISH', 3); s.frame(); s.poke('LIFE', 50);   // the title clears it at its first look at the pad, room.fth TL_FRESH
   play = enter(s, seed, level, generate(seed, level, state), name); w = play.w; };
   const room = (c, r) => c > 0 && c < COLS - 1 && r > 0 && r < ROWS - 1 && !(w.map.flags(c, r) & (flags.solid | flags.lethal | flags.water)) && !w.map.hit(c * 16, r * 16, 16, 16), floor = (c, r) => room(c, r) && w.map.flags(c, r + 1) & flags.solid;
@@ -626,6 +626,34 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
     for (const k of keepers()) { place(k.x + 8, k.y + 8); for (let n = 0; n < 24; n++) s.frame(); } console.log('PASS wanted: the guard at the exit is the eighth shopkeeper, all of them met');
     place(w.exit.x, w.exit.y); until(() => { if (w.hero.stunned || w.hero.whipping) place(w.exit.x, w.exit.y); return !w.hero.stunned && w.hero.x >> 4 === w.exit.x >> 4; }, 'steady', 200); leave(); onward(7, {}); assert(!play.g.flags.blackMarket && w.level === 8); until(() => play.time > 20, 'steps'); console.log('PASS from the market to level 8');
     play.end(); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
+  // AREAS=all [SHOP=dark or monkey] node player/test/game-areas.js shops: he walks around shops in dark levels, whose lamps light all prices; a monkey throws goods, oMonkey.gml 377-403.
+  // One that flies into the shopkeeper makes him attack, so that nothing has a price any more, oItem.gml 342. SEEDS=[[level,seed],..]: other shops for the monkey
+  if (ankh === 'shops') {
+    const goods = () => w.objects.filter(o => o.cost > 0 && !o.dead && !isMob(o)), put16 = (n, f, v) => { s.poke(f + 'L', v & 255, n); s.poke(f + 'H', v >> 8 & 255, n); };
+    const shopOf = () => w.objects.find(o => o.type === 'shopkeeper'), only = process.env.SHOP;
+    if (only !== 'monkey') for (const [level, n] of [[6, 15], [7, 63], [8, 43], [8, 263], [14, 236]]) {
+      seed = n; start(level, {}, 0); assert(play.g.flags.dark && play.g.flags.shop, 'a dark level with a shop'); until(() => play.time > 2, 'steps');
+      const k = shopOf(), R = k.y + 8 >> 4, C = k.x + 8 >> 4, spots = []; for (let r = R - 6; r < R + 7; r++) for (let c = C - 13; c < C + 14; c++) if (floor(c, r)) spots.push([c, r]); let lit = 0, dark = 0;
+      for (const [c, r] of spots.filter((c, i) => i % 4 === 0)) { place(c * 16 + 8, r * 16 + 8); for (let i = 0; i < 24; i++) s.frame(); const at = s.light(), all = goods().filter(o => o.x > play.x && o.x < play.x + 256 && o.y > play.y && o.y < play.y + 200), n = all.filter(o => at(o.x >> 3, o.y >> 3)).length; lit += n; dark += all.length - n; }
+      assert(lit + dark, 'no prices seen'); console.log('PASS level ' + level + ' seed ' + seed + ' ' + play.g.flags.shop + ': ' + spots.length + ' places, prices in the light ' + lit + ', in the dark ' + dark); play.end();
+    }
+    if (only !== 'dark') { const kinds = {};
+      for (const [level, n] of (process.env.SEEDS ? JSON.parse(process.env.SEEDS) : [[5, 16], [5, 120], [5, 178], [6, 4], [6, 265], [7, 190]])) {
+        seed = n; start(level, {}, 0); until(() => play.time > 2, 'steps'); const thief = play.mobs().find(o => o.type === 'monkey'); if (!thief || !goods().length) { console.log('no monkey or goods in ' + n); play.end(); continue; }
+        const k = shopOf(), base = goods(); let angry = false;
+        { let best, least = 1e9; for (let r = 2; r < ROWS - 2; r++) for (let c = 2; c < COLS - 2; c++) { const d = Math.hypot(c * 16 - thief.x, r * 16 - thief.y); if (d > 70 && d < least && floor(c, r)) { least = d; best = [c * 16 + 8, r * 16 + 8]; } } place(...best); } until(() => play.slot(thief) !== undefined, 'the monkey awake', 90);
+        for (const o of base) { if (o.dead || angry || kinds[o.type]) continue;
+          const c = o.x >> 4, r = o.y >> 4, stand = [5, -5, 6, -6, 4, -4].map(d => c + d).find(c => floor(c, r)); if (!stand) continue;
+          place(stand * 16 + 8, r * 16 + 8); for (let i = 0; i < 12; i++) s.frame(); if (o.dead || !o.cost || thief.dead) continue;
+          before(() => { const i = play.slot(thief); if (i === undefined) return; Object.assign(thief, { x: o.x - 8, y: o.y - 9, vx: 0, vy: 0 }); put16(i, 'OX', thief.x); put16(i, 'OY', thief.y); put16(i, 'OVX', 0); put16(i, 'OVY', 0); s.poke('OSTATUS', s.byte('OSTATUS', i) | 2, i); });
+          const was = [o.x, o.y]; let flew = false; for (let i = 0; i < 260 && !flew; i++) { s.frame(); flew = !o.held && Math.abs(o.vx) + Math.abs(o.vy) > 400; }
+          if (flew) { kinds[o.type] = (kinds[o.type] ?? 0) + 1; for (let i = 0; i < 90; i++) s.frame(); angry = !!w.thiefLevel; console.log('     level ' + level + ' seed ' + seed + ': ' + o.type + ' from ' + was + ' to ' + [o.x, o.y] + ', price ' + o.cost + (angry ? ', the shopkeeper is angry' : '')); }
+        }
+        play.end();
+      }
+      assert(Object.keys(kinds).length > 3, 'too few kinds thrown'); console.log('PASS thrown by a monkey: ' + JSON.stringify(kinds)); }
+    return void console.log(\`\${result.steps} steps compared, \${result.pictures} pictures, \${process.uptime().toFixed(1)} s\`);
   }
   // an idol and a damsel in his hands at the open door of the black market: both count as at any other way out
   if (ankh === 'second-door') {

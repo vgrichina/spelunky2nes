@@ -1160,18 +1160,31 @@ first: ldy SHOWN
   sta 0,x
   pla
   sta 0,y
+  lda H_TIME           \ the others from the first or from the last, in turn: where there are too many on a line, they flicker
+  lsr a
+  bcc d
+  jsr put
+  bcs full
+back: dec DRAW_BOUNDS
+  ldy DRAW_BOUNDS
+  cpy GI
+  beq none
+  jsr put
+  bcc back
+  rts
 d: ldy GI
   cpy DRAW_BOUNDS
   bcs none
-  lda 0,y
-  and #63
-  tax
-  jsr sign
+  jsr put
   bcs full
   inc GI
   bne d
 none: clc
 full: rts
+put: lda 0,y
+  and #63
+  tax
+  jmp sign
 abs: beq pos             \ GI and A = a distance, two bytes: A = its size, one less if it is negative; Z clear if that is more than a byte
   cmp #$FF
   bne far
