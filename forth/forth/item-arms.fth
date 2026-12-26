@@ -686,6 +686,18 @@ CODE ARMS-TELEPORT \ TELEPORT in item-altar.fth
   ldy #$ED
   jmp IG_FAR
 END-CODE
+CODE ARMS-WAVE \ AWAVES in area-ufo.fth, 20 steps apart
+  lda IG_COOL
+  bne r
+  lda #20
+  sta IG_COOL
+  lda #48              \ sndPsychic of compiler/sound-catalog.js
+  sta $7DFC            \ OLDNOISE
+  lda #$AF
+  ldy #$F9
+  jmp IG_FAR
+r: rts
+END-CODE
 : ARMS_USE \ B is pressed
   ARMS-DUCKS? IF
     IG_PAD @ 4 AND IF
@@ -693,7 +705,7 @@ END-CODE
       H_VX @ 2048 ARMS-FACED + 2 5 ITEM-SCALE 128 IG-DROP THEN EXIT THEN
   ARMS-TYPE
   DUP IT_TELEPORTER = IF DROP ARMS-TELEPORT EXIT THEN
-  DUP 253 = IF DROP EXIT THEN   \ the sceptre: its wave, 20 steps apart, is not there yet
+  DUP 253 = IF DROP ARMS-WAVE EXIT THEN   \ the sceptre
   DUP IT_BOW = IF DROP
     IG_PAD @ 4 AND IF EXIT THEN
     IG_ARROWS @ 0= IF 13 IG_SAY C! EXIT THEN
