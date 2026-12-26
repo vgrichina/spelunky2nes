@@ -7,7 +7,7 @@ HEX
 7F6F CONSTANT ADIRY
 7F71 CONSTANT ALOOKED  \ low byte of the time when a piranha looked last whether one of the mines' people swims
 7F72 CONSTANT AFOOD    \ what it saw: not 0, one does
-F9 CONSTANT IT_BONE
+FC CONSTANT IT_BONE
 CODE ACELL \ AKIND for offsets of -16 .. 16
   pha
   sec

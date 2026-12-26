@@ -252,7 +252,7 @@ function monkeyTouch(o,w){
     if(o.throwWait===0&&o.status!==S.GRAB&&looks(o,w))for(const p of w.objects)if(isItem(p)&&!p.held&&overlaps(picture(o),itemBox(p))){
         if(p.type==='looseRope'){if(!w.map.point(p.x,p.y))p.y=o.y-2;}
         else if(!w.map.point(p.x,p.y-2))p.y-=2;
-        p.vx=o.facing*1280;p.vy=-1024;p.static=false;o.throwWait=60;o.status=S.IDLE;o.counter=20+w.roll(41);
+        p.vx=o.facing*1280;p.vy=-1024;p.static=false;if(p.type==='arrow')p.stuck=false;o.throwWait=60;o.status=S.IDLE;o.counter=20+w.roll(41);
         break;
     }
 }
@@ -324,7 +324,7 @@ function manTrapTouch(o,w){
     if(looks(o,w))for(const type of ['caveman','damsel','shopkeeper'])for(const p of w.objects){
         if(o.status===S.STUNNED||o.status===S.EATING)return;
         if(p.dead||p.type!==type||!loaded(p,w)||!overlaps(picture(o),bodyBox(p)))continue;
-        eat(o,p.x>o.x);
+        eat(o,p.x>o.x,{damsel:1,caveman:2,shopkeeper:3}[type]);
         if(p.type==='shopkeeper'){
             if(p.hp>0)o.ate=true;
             if(p.hasGun){const vy=F(4+w.roll(3)),s=p.vx<0?-1:1;w.spawn('shotgun',p.x+8,p.y+8,{vy,vx:s*F(4+w.roll(3)),cost:0,forSale:false});p.hasGun=false;}
@@ -332,7 +332,7 @@ function manTrapTouch(o,w){
         w.remove(p);
     }
 }
-const eat=(o,right)=>{o.vx=0;o.status=S.EATING;o.facing=right?1:-1;o.pic=1;};
+const eat=(o,right,meal=0)=>{o.meal=meal;o.vx=0;o.status=S.EATING;o.facing=right?1:-1;o.pic=1;};
 // Pictures of those from the mines: sCavemanLeft, sDamselLeft, sShopLeft.
 const bodies={caveman:[1,0,14,16],damsel:[-6,-8,12,16],shopkeeper:[2,1,12,15]};
 const bodyBox=p=>{const [x,y,w,h]=bodies[p.type];return {x:p.x+x,y:p.y+y,w,h};};

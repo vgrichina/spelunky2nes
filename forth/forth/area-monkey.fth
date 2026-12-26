@@ -8,7 +8,10 @@ HEX
 71DC CONSTANT IG_MONEY_HI
 71E0 CONSTANT IG_MONEY
 E8 CONSTANT IT_BOMB
+7190 CONSTANT IG_ORDER
+71DA CONSTANT IG_COUNT
 F8 CONSTANT IT_LOOSEROPE \ a rope that nobody threw: it lies there. For the items' code
+7F37 CONSTANT AFLUNG   \ for GB_AFTER of game-beasts.fth: bit 0 a thing was thrown, bit 7 money was stolen
 CODE ARESTS \ MTIME = 10 + roll(31)
   lda #31
   jsr MROLLN
@@ -108,6 +111,9 @@ money: lda IG_MONEY    \ 625 = $0271, as the level's treasures are worth
   sta IG_MONEY+1
   lda MAY
   sta IG_MONEY_HI
+  lda #$80
+  ora AFLUNG
+  sta AFLUNG
   lda #MT_NUGGET
   jmp throws
 poor: jsr MROLL
@@ -140,7 +146,12 @@ throws: pha
   pla
   jsr made
   bcc none
-  ldx AMINE
+  lda OTYPE,x
+  cmp #MT_NUGGET
+  bne nowait
+  lda #20              \ steps until he can take it
+  sta OEXTRA,x
+nowait: ldx AMINE
   rts
 throwsroll: lda #3
   jsr MROLLN
@@ -170,20 +181,39 @@ made: jsr ALOOT
   sec
   rts
 END-CODE
-CODE ATHROWS \ every fourth step it looks for a thing that touches it, and throws it. The slots from the last one down
+CODE ATHROWS \ every fourth step it looks for a thing that touches it, and throws it
   lda H_TIME
   stx AMINE
   eor AMINE
   and #3
   bne out
-  ldx #63
-loop: lda OFL,x        \ in play, no creature
+  lda #0
+  sta MSGX             \ first those that the items' code has listed, in the order of its list, then new ones
+loop: ldy MSGX
+  cpy IG_COUNT
+  bcs new
+  inc MSGX
+  ldx IG_ORDER,y
+  lda OFL,x            \ in play, no creature
   and #3
   cmp #1
+  bne loop
   beq thing
-next: dex
-  bpl loop
-  ldx AMINE
+new: ldx #$40
+  stx MSGX
+more: dec MSGX
+  bmi end
+  ldx MSGX
+  lda OFL,x
+  and #$13
+  cmp #1
+  beq thing
+  bne more
+next: lda OFL,x
+  and #16              \ listed?
+  beq more
+  bne loop
+end: ldx AMINE
 out: rts
 thing: ldy OTYPE,x
   beq next
@@ -274,8 +304,18 @@ right: lda MT
   lda #$FC
   sta OVYH,x
   lda OSTATUS,x        \ it lies no more
-  and #$F6
+  and #$E2
+  ora #2
   sta OSTATUS,x
+  lda OTYPE,x
+  cmp #$EE             \ an arrow in a wall comes loose
+  bne hung
+  lda #0
+  sta OFRAME,x
+hung:
+  lda #1
+  ora AFLUNG
+  sta AFLUNG
   ldx AMINE
   ldy AREC
   lda AR2,y
@@ -291,9 +331,15 @@ right: lda MT
   rts
 no: clc
   rts
-touches: lda OHEIGHT,x \ how much of it is above its middle: half, but some kinds have 0 or 2
+touches: lda OHEIGHT,x \ how much of it is above its middle: half, but some kinds have 0, 2 or 4
   lsr a
   sta MT
+  lda OTYPE,x
+  cmp #$F9             \ the fire frog's bomb
+  bne kinds
+  lda #4
+  bne set
+kinds:
   ldy #6
 odd: lda oddkinds,y
   cmp OTYPE,x

@@ -21,7 +21,7 @@ OEXTRA CONSTANT APIC
 34 CONSTANT AHERO      \ which box the hero has
 35 CONSTANT AMINE      \ this slot, while another one is filled
 F4 CONSTANT ALEAST     \ how far AMOVE goes in one piece to the left and up: MNEAR lists no blocks farther away. AMOST, ADROP: compiler/area-mobs.js
-F7 CONSTANT IT_FROGBOMB \ a thing for the items' code: goes off when OTIMERL, counted down each step, is 0
+F9 CONSTANT IT_FROGBOMB \ a thing for the items' code: goes off when OTIMERL, counted down each step, is 0
 
 CODE AKIND \ A, Y = offsets of a pixel from the origin, up to 32: A = kind of its cell. X stays
   clc

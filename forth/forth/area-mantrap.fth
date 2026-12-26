@@ -3,6 +3,9 @@
 \ area-mantrap.fth: `manTrap` in reference/area-jungle.js. Bank 42, behind area-more.fth.
 \ MSTAT: 0 stands, 1 walks, 96 sleeps, 97 eats, 98 stunned. AR1: count of its pictures, two steps each
 HEX
+7202 CONSTANT MKALL
+720A CONSTANT MVOID
+7F37 CONSTANT AFLUNG   \ as in area-monkey.fth; bit 6: a man trap with a shopkeeper in it was killed
 CODE ATRAPBOX \ A = 16 * the number of its box
   ldy AREC
   lda AR2,y
@@ -31,6 +34,7 @@ CODE ASPITS \ it is gone, and if it has eaten a living shopkeeper he comes out i
 out: jsr AENDS
   inc MFATE            \ 2
   jsr AHALT
+  sta OANIM,x          \ no picture of his yet
   sta MTIME,x
   sta OFACE,x
   cpx MHOLDS           \ who carried it does not carry him
@@ -176,6 +180,10 @@ CODE AEATS \ A = 1: to the right
   sta MSTAT,x
   lda #AP_MANTRAP+1
   sta APIC,x
+  ldy AREC             \ bits 3 and 4: whom, for its picture. 0 him, 1 a damsel, 2 a caveman, 3 a shopkeeper
+  lda AR2,y
+  and #$E7
+  sta AR2,y
   rts
 END-CODE
 CODE APREY \ every fourth step: a caveman, a damsel or a shopkeeper that touches it is eaten, in this order
@@ -296,7 +304,13 @@ eats: ldx MSGX
   bcs left
   lda #1
 left: jsr AEATS
+  ldx MSGY
+  lda meals,x
+  ora AR2,y
+  sta AR2,y
   ldx MSGX
+  lda #32              \ a picture that GONE of game-gone.fth does not count
+  sta OANIM,x
   ldy MSGY
   cpy #2
   bne plain
@@ -346,11 +360,32 @@ ahead: sta MR1
   sta OVYH,x
 full: ldx MR0
   stx AMINE
+  lda #2
+  sta MSGY
   jsr MHERE
   ldx MSGX
 plain: jsr MREMOVE
-  ldx AMINE
+  ldy MSGY             \ was that the last shopkeeper alive? Then nothing has a price any more
+  cpy #2
+  bne kept
+  lda MKMADE
+  cmp MKALL
+  bne kept             \ one has never been near
+  ldy MCOUNT
+keepers: dey
+  bmi void
+  ldx MORDER,y
+  lda OTYPE,x
+  cmp #MT_SHOPKEEPER
+  bne keepers
+  lda OHP,x
+  beq keepers
+  bmi keepers
+  bpl kept
+void: inc MVOID
+kept: ldx AMINE
   rts
+meals: .byte 16 8 24
 right: .byte 14 5 13   \ pictures of the three: x + w - 1, y + h - 1, w + 15, y
 below: .byte 15 7 15
 reach: .byte 29 27 27
@@ -392,7 +427,17 @@ w16: lda #154
   lda OHP,x
   beq dies
   bpl lives
-dies: jsr ASPITS
+dies: ldy AREC
+  lda AR2,y
+  and #2
+  beq d1
+  lda OFRAME,x         \ his slot is not empty then: this kill is counted by GB_AFTER. FF: spikes or lava did it
+  cmp #$FF
+  beq d1
+  lda #$40
+  ora AFLUNG
+  sta AFLUNG
+d1: jsr ASPITS
   lda #0
   rts
 gone: lda #0

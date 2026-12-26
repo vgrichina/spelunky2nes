@@ -297,7 +297,7 @@ function pictures(o, first) { // which list, how long each: as creature-states.j
   return { page, frame: frames[a.at][0], flip, x: o.x + (flip && o.type !== 'damsel' ? o.type.startsWith('giant') ? 32 : 16 : 0), y: o.y };   // the damsel's place is her middle
 }
 // Things that the items' code moves
-const RUNTIME = { 0xE7: 'goldChunk', 0xE8: 'bomb', 0xE9: 'explosion', 0xEA: 'ropeThrow', 0xEB: 'ropeEnd', 0xEC: 'ropeTop', 0xED: 'rope', 0xEE: 'arrow', 0xEF: 'emerald', 0xF0: 'sapphire', 0xF1: 'ruby', 0xF2: 'diamond', 0xF3: 'mattockHead', 0xF4: 'kapala', 0xF5: 'flare', 0xF6: 'udjatEye', 0xF7: 'ball', 0xFA: 'lampItem', 0xFB: 'lampRedItem' }, typeId = n => +(Object.keys(RUNTIME).find(k => RUNTIME[k] === n) ?? THING[n]);
+const RUNTIME = { 0xE7: 'goldChunk', 0xE8: 'bomb', 0xE9: 'explosion', 0xEA: 'ropeThrow', 0xEB: 'ropeEnd', 0xEC: 'ropeTop', 0xED: 'rope', 0xEE: 'arrow', 0xEF: 'emerald', 0xF0: 'sapphire', 0xF1: 'ruby', 0xF2: 'diamond', 0xF3: 'mattockHead', 0xF4: 'kapala', 0xF5: 'flare', 0xF6: 'udjatEye', 0xF7: 'ball', 0xF8: 'looseRope', 0xF9: 'fireFrogBomb', 0xFA: 'lampItem', 0xFB: 'lampRedItem', 0xFC: 'fishBone' }, typeId = n => +(Object.keys(RUNTIME).find(k => RUNTIME[k] === n) ?? THING[n]);
 const typeName = id => RUNTIME[id] ?? things[id]?.object?.slice(1).replace(/^./, c => c.toLowerCase()) ?? "type " + id;
 const GLOWS = ['flare', 'flareCrate', 'lampItem', 'explosion', 'ghost'];                // what gives light
 const LAMP_ITEMS = ['lampItem', 'lampRedItem'];
@@ -355,7 +355,7 @@ function game(g, seed, level, progress = {}) {
     // Offer frames in draw order.
     function* offered() {
       yield* inHand();
-      if (!h.ghostHidden && !(s.blink & 1)) yield { page: frame.page, frame: frame.frame, flip: h.facing > 0, x: h.x, y: h.y };
+      if (!h.ghostHidden && !h.hidden && !(s.blink & 1)) yield { page: frame.page, frame: frame.frame, flip: h.facing > 0, x: h.x, y: h.y };
       for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);
       const rock = head('boulder');
       if (rock && (!s.lit || s.lit(rock.x >> 3, rock.y >> 3))) yield one('sBoulderRotateR', rock.vx < 0 ? 3 - (rare.roll >> 8) : rare.roll >> 8, rock.x, rock.y);

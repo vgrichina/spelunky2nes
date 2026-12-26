@@ -115,7 +115,7 @@ function tables(file, number) {
   // what one can climb: 1 all of the cell, 128 a vine
   if (extra.includes('ALADDER')) table('ALADDER', kinds.map(k => k.object === 'oVine' ? 128 : k.flags & 4 && !['oTreeBranch', 'oLeaves'].includes(k.object) ? 1 : 0));
   // a bit for each type that is a thing of the items' code to pick up: isItem() in reference/area-jungle.js
-  if (extra.includes('AITEMS')) { const is = Array(32).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB]; things.forEach((t, i) => { if (t.category === 'item') RUN.push(i); }); for (const n of RUN) is[n >> 3] |= 1 << (n & 7); table('AITEMS', is); }
+  if (extra.includes('AITEMS')) { const is = Array(32).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC]; things.forEach((t, i) => { if (t.category === 'item') RUN.push(i); }); for (const n of RUN) is[n >> 3] |= 1 << (n & 7); table('AITEMS', is); }
   if (cells) {   // see area-cells.fth
     const LOOKS = require('../build/art/jungle/looks.json'), names = kinds.map(k => k.name), dry = names.map(n => n.endsWith('Wet') ? KIND[n.slice(0, -3)] : 0), is = (n, ...l) => l.includes(names[dry[n] || n]);
     const HOLD = { tree: 1, grave: 1, treeBranch: 2, leaves: 3, leavesRight: 4, leavesTop: 5 };
@@ -124,7 +124,7 @@ function tables(file, number) {
     table('ADRY', dry);
     table('ALOOKS', names.map(n => LOOKS[{ water: 'sWater', waterTop: 'sWaterTop', vine: 'sVine', spikes: 'sSpikes', treeBranch: 'sTreeBranchLeft', web: 'sWeb' }[n]] ?? 0));
     // 1 what a spear trap aims at as an enemy, 2 as a thing; 8 what spears hurt, 4 and throw
-    const target = Array(256).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB];
+    const target = Array(256).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC];
     things.forEach((t, i) => { if (t.category === 'item') RUN.push(i); else if (t.category === 'creature' && NAME(i) !== 'damsel') target[i] = 1; });
     for (const i of RUN) target[i] = 2; for (let i = 0xE0; i < 0xE4; i++) target[i] = 1; target[THING.magmaMan] = 1;
     for (const t of ['frog', 'fireFrog', 'zombie', 'monkey', 'manTrap', 'vampire']) target[THING[t]] |= ['manTrap', 'vampire'].includes(t) ? 12 : 8;

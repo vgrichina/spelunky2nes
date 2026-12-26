@@ -16,6 +16,9 @@ const PARTS = [40, 41, 42, 43, 44, 45, 46, 47, 48, 50, 52];
 const KINDS = {
   jungle: [
     { type: 'frog', killed: 'frogs', first: 0, sprites: ['sFrogLeft', 'sFrogJumpL'] },
+    { type: 'fireFrog', killed: 'firefrogs', first: 2, sprites: ['sFireFrogLeft', 'sFireFrogJumpL'] },
+    { type: 'monkey', killed: 'monkeys', first: 0, sprites: ['sMonkeyLeft', 'sMonkeyHangL', 'sMonkeyClimbL', 'sMonkeyJumpL', 'sMonkeyWalkL'] },
+    { type: 'manTrap', killed: 'mantraps', first: 0, sprites: ['sManTrapLeft', 'sManTrapEatL', 'sManTrapSleepL', 'sManTrapStunL'], more: ['sManTrapEatDamselL', 'sManTrapEatCavemanL', 'sManTrapEatShopkeeperL'] },   // more: GB_PICTURE takes them instead of the second
     { type: 'zombie', killed: 'zombies', first: 4, sprites: ['sZombieLeft', 'sZombieJumpL'] },
   ],
   ice: [
@@ -37,11 +40,12 @@ const KINDS = {
   ],
 };
 const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
+const LEFT = { jungle: ['sFireFrogArmedL'] };                                                 // what they leave, in the same page
 const BEASTS = Object.values(KINDS).flat(), NAMES = BEASTS.map(b => b.type);
 for (const b of BEASTS) if (specs[b.type][6].length !== b.sprites.length) fail('pictures of ' + b.type);
 // the lists of an area: { type, area, page, frames: [frame, pictures of 1/60 s], mirror, next: number of the list after its end, 0 = its last picture stays }
 function lists(area) {
-  const sprites = spritesOf(area), all = KINDS[area].flatMap(b => b.sprites.map(n => {
+  const sprites = spritesOf(area), all = KINDS[area].flatMap(b => [...b.sprites, ...b.more ?? []].map(n => {
     const s = sprites[n] ?? fail('no sprite ' + n), fast = b.fast?.includes(n) ? 2 : 1, frames = s.states.default.steps.map(([i, t], k) => [s.frames[i], b.times?.[n]?.[k] ?? t / fast]);
     if (frames.some(f => f[1] & 1 || !f[1])) fail('picture ' + n);
     return { type: b.type, area, sprite: n, page: s.page, frames, mirror: b.turns !== false, loop: s.loop };
@@ -53,7 +57,7 @@ const read = (area, f) => fs.readFileSync(path.join('build/art', area, /^(schr|f
 // the page of an area: as withGuests of compiler/game-bank.js gives it, nothing where an area has none yet
 function page(area) {
   if (!KINDS[area]) return null;
-  const sprites = spritesOf(area), own = require('./game-bank').withGuests(f => read(area, f), sprites, [...new Set(KINDS[area].flatMap(b => b.sprites))]), done = new Set();
+  const sprites = spritesOf(area), own = require('./game-bank').withGuests(f => read(area, f), sprites, [...new Set(KINDS[area].flatMap(b => [...b.sprites, ...b.more ?? []])), ...LEFT[area] ?? []]), done = new Set();
   for (const b of KINDS[area]) if (b.at) for (const n of b.sprites) for (const f of sprites[n].frames) {
     const i = own.at[sprites[n].page + ':' + f], a = own.frames.readUInt16LE(1 + 2 * i); if (done.has(i)) continue; done.add(i);
     for (let k = 0; k < own.frames[a]; k++) for (const j of [1, 4]) own.frames[a + 4 * k + j] += b.at;
@@ -82,7 +86,7 @@ function words(game, out) {
       table('GB_FRAMES' + k, all.flatMap(l => l.frames.map(f => at[l.page + ':' + f[0]]))) + table('GB_STEPS' + k, all.flatMap(l => l.frames.map(f => f[1] / 2))) +
       table('GB_KIND' + k, all.map(l => BODIES.includes(l.type) ? 255 : killed(BEASTS.find(b => b.type === l.type).killed))) + table('GB_TURNS' + k, all.map(l => +l.mirror)) };
   }), listOf = b => each.map(e => e.all.findIndex(l => l.type === b.type)).find(i => i >= 0);
-  fs.writeFileSync(path.join(out, 'beasts-link.fth'), `\\ Made by compiler/area-beasts.js\nHEX\n${hex(THING.damsel)} CONSTANT GB_LADY\n${hex(THING.yeti)} CONSTANT GB_YETI\n${hex(THING.hawkman)} CONSTANT GB_HAWK\n${hex(killed('hawkmen'))} CONSTANT GB_HAWKS\n${hex(killed('yetis'))} CONSTANT GB_YETIS\n${hex(killed('alienbosses'))} CONSTANT GB_BOSSES\n${[...used].map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('')}` +
+  fs.writeFileSync(path.join(out, 'beasts-link.fth'), `\\ Made by compiler/area-beasts.js\nHEX\n${hex(THING.damsel)} CONSTANT GB_LADY\n${hex(THING.yeti)} CONSTANT GB_YETI\n${hex(THING.hawkman)} CONSTANT GB_HAWK\n${hex(killed('hawkmen'))} CONSTANT GB_HAWKS\n${hex(FIRST + lists('jungle').findIndex(l => l.type === 'manTrap'))} CONSTANT GB_MANTRAP\n${hex(killed('mantraps'))} CONSTANT GB_MANTRAPS\n${hex(killed('yetis'))} CONSTANT GB_YETIS\n${hex(killed('alienbosses'))} CONSTANT GB_BOSSES\n${[...used].map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('')}` +
     each.map(e => e.text).join('') +
     table('GB_TBASE', base) + table('GB_TRIGHT', boxes.map(([x, , w]) => x + w - 1)) + table('GB_TWIDE', boxes.map(b => b[2] - 1)) + table('GB_TTOP', boxes.map(b => b[1])) + table('GB_THIGH', boxes.map(b => b[3] - 1)) +
     table('GB_LIST', byType(b => FIRST + listOf(b) - b.first + 256 & 255)) + table('GB_MARK', byType(b => 128 | FIRST + listOf(b) + (b.begins ?? 0))) + 'DECIMAL\n', 'latin1');

@@ -9,6 +9,9 @@ CODE AFROGBOMB \ a fire frog is gone: a bomb, going off after 120 steps
   bcc full
   lda #120
   sta OTIMERL,x
+  lda #12              \ from 6 left to 6 right, 4 above to 8 below
+  sta OWIDTH,x
+  sta OHEIGHT,x
   ldx AMINE
 full: rts
 END-CODE

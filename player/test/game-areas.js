@@ -31,6 +31,7 @@ Module._load = function (name, ...rest) {
 };
 const B = require('../../compiler/area-beasts'), beastLists = Object.fromEntries(Object.keys(B.KINDS).map(a => [a, B.lists(a)])), listAt = n => Object.values(beastLists).map(l => l.findIndex(l => l.type === n)).find(i => i >= 0), extra = require('../../forth/tools/between-pack').extra;
 Object.assign(global, { iceTurn: null, BEAST_TYPES: B.THING, BEAST_LISTS: beastLists, BEASTS_AT: Object.fromEntries(B.NAMES.map(n => [n, B.FIRST + listAt(n)])), BEAST_KILLS: Object.values(B.KINDS).flat().filter(b => b.killed && b.type !== 'alienEject').map(b => [b.type, extra.indexOf(b.killed)]) });
+globalThis.laterSprites = B.spritesOf('jungle');
 let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^#!.*\n/, '\n');
 const put = (from, to, times = 1) => { const n = source.split(from).length - 1; if (n !== times) throw Error(`game.js has ${n} times: ${from}`); source = source.split(from).join(to); };
 put(', ROWS = 34, STEPS', ', STEPS');
@@ -39,10 +40,11 @@ put("const table = art('looks.bin'), pal = art('pal.bin');\nconst chr = art('chr
 put("const window = f => art('window/' + f), spriteTiles =", "const window = f => areaNow ? own('window/' + f) : art('window/' + f); let spriteTiles =");
 put('const pages = PAGES', 'let pages = PAGES');
 put('const ALTAR = [', 'let ALTAR = [');
+put('  play.place = () => { // before a step of the ROM\n', '  globalThis.beforeStep = null;\n  play.place = () => { // before a step of the ROM\n    globalThis.beforeStep?.(); globalThis.beforeStep = null;\n');
 // the creatures
 put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", "; const mineLists = creaturePictures(JSON.parse(art('creature-states.json')), sprites); let lists = mineLists; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
-put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + o.pic : people[o.type] ?');
-put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 12 && level < 16) templeLava(w, g.things);');
+put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + (o.type === "manTrap" && o.pic === 1 && o.meal ? 3 + o.meal : o.pic) : people[o.type] ?');
+put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 12 && level < 16) templeLava(w, g.things); const makes = w.spawn; w.spawn = (t, ...a) => { if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); return makes(t, ...a); };');
 put("    play.kills().forEach(", "    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    for (const o of play.mobs()) if (o.active && /^magma/.test(o.type)) result.beasts[o.type] = (result.beasts[o.type] ?? 0) + 1;\n    play.kills().forEach(");
 put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma'])");
 put("objectsBefore = play.w.objects.length; play.step(pad);", "objectsBefore = play.w.objects.length; if (areaNow === 2) for (const o of play.mobs()) o.slot ??= play.slot(o); play.step(pad);");   // `loaded` of area-ice.js: which creatures the console has in play
@@ -56,6 +58,7 @@ put('  let steps = 0;\n  const here', `  const creature = i => { const o = creat
 put('  const creature = i => ({ type', '  const creatureOf = i => ({ type');
 put(": must[i][k] & 255 : k === 'hp'", ": ['yeti', 'hawkman'].includes(must[i].type) ? Math.max(0, must[i].counter) & 255 : must[i][k] & 255 : k === 'hp'");
 put("['skull', 'shotgun', 'goldNugget',", "['skull', 'shotgun', 'spikeShoes', 'ropePile', 'bomb', 'explosion', 'goldNugget',");
+put('  result.pictured[a.list] =', "  if (o.type === 'manTrap') a.at = (o.anim >> 1) % lists[a.list - 1].frames.length;\n  result.pictured[a.list] =");
 // WALK=1: from level 5 through the exit of each level to the next, a short stay in each, with always hearts enough; 12 levels go from 5 to 15 and to a new cave
 put('STEPS = 420', 'STEPS = process.env.WALK ? 50 : 420');
 put('const leave = done', 'const leave = !!process.env.WALK || done');
@@ -106,6 +109,31 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
       for (let i = 0; i < 60 && all.length; i++) { const m = all[rnd(all.length)], d = rnd(2) ? 1 : -1, x = m.x + 8 - d * (24 + rnd(60)), y = m.y + 8;
         if (free(x, y) && free(x + 12 * d, y)) return { kind: 'scene', name: 'shot', x, y, pad: d > 0 ? 1 : 2, dash: [[d > 0 ? 1 : 2, 2], [B, 2], [0, 44], [B, 2], [0, 44]] }; } }
     else if (!o && rocks.length) { const p = near(rocks[rnd(rocks.length)]); if (p) return { kind: 'scene', name: 'arming', ...p, pad: B | DOWN, dash: [[0, 6]] }; }
+  }
+  // BEAST=type: levels that have one; he is put beside it with a whip
+  if (process.env.BEAST) {
+    const left = !w.held && play.items().find(o => ['fireFrogBomb', 'looseRope', 'fishBone'].includes(o.type) && !o.buried && (o.fuse ?? 99) > 30 && free(o.x, o.y));
+    if (left) return { kind: 'scene', name: 'takes ' + left.type, x: left.x, y: left.y, pad: B | DOWN, dash: [[0, 4], [rnd(3) ? 1 : 2, 6], [B | [0, 8, DOWN][rnd(3)], 2], [0, 40]] };
+    const all = play.mobs().filter(m => m.type === process.env.BEAST && !m.dead && !m.held);
+    // BEAST=manTrap FEED=caveman, damsel or shopkeeper: one is put beside a man trap; FEED=he: he goes there himself
+    const eater = process.env.FEED && all.find(m => m.active && m.status < 2 && Math.abs(m.x - w.hero.x) < 100), meal = play.mobs().find(o => o.type === process.env.FEED && !o.dead && !o.held && o.hp > 0);
+    if (eater && meal && !fed.has(meal)) {
+      const side = rnd(2) ? 1 : -1, mid = meal.type === 'damsel' ? 8 : 0, X = eater.x + 11 * side + mid, Y = eater.y + mid, n = play.slot(meal); fed.add(meal);
+      if (n !== undefined && !w.map.hit(X - mid + 1, Y - mid, 14, 15)) globalThis.beforeStep = () => { meal.x = X; meal.y = Y; s.poke('OXL', X & 255, n); s.poke('OXH', X >> 8, n); s.poke('OYL', Y & 255, n); s.poke('OYH', Y >> 8, n); s.poke('MDIRTY', 1); saw('served'); };   // not while the ROM is in the middle of a step
+    }
+    if (meal && all.length && rnd(4)) { const m = all[rnd(all.length)]; for (let i = 0; i < 30; i++) { const x = m.x + 8 + (rnd(2) ? 1 : -1) * (30 + rnd(50)), y = m.y + 8 - 16 * rnd(3); if (free(x, y)) { w.hero.hp = 99; s.set('H_HP', 99); return { kind: 'scene', name: 'he waits', x, y, pad: 0, dash: [[0, fed.has(meal) ? 120 : 20]] }; } } }
+    if (process.env.FEED === 'he' && all.length && !w.hero.dead) { const m = all.find(m => m.active && m.status < 2) ?? all[rnd(all.length)]; for (const d of [1, -1]) if (free(m.x + 8 - 14 * d, m.y + 8)) return { kind: 'scene', name: 'he goes in', x: m.x + 8 - 14 * d, y: m.y + 8, pad: d > 0 ? 1 : 2, dash: [[d > 0 ? 1 : 2, 30], [0, 60]] }; }
+    // ARROW=1: a rock or skull turns into an arrow that hangs in a wall, where a monkey reaches it
+    const rock = process.env.ARROW && play.items().find(o => ['rock', 'skull'].includes(o.type) && !o.buried && !o.held && play.slot(o) !== undefined), thief = all.find(m => m.active && !m.throwWait && [0, 1, 7].includes(m.status));
+    if (rock && thief) {
+      const n = play.slot(rock), x = thief.x + 8, y = thief.y + 8, set = { OTYPE: THING.arrow ?? 0xEE, OXL: x & 255, OXH: x >> 8, OYL: y & 255, OYH: y >> 8, OVXL: 0, OVXH: 0, OVYL: 0, OVYH: 0, OFRAME: 1, OEXTRA: 0, OTIMERL: 0, OTIMERH: 0, OSTATUS: 9, OWIDTH: 8, OHEIGHT: 8 };
+      for (const [k, v] of Object.entries(set)) if (s.sym[k] !== undefined) s.poke(k, v, n);
+      Object.assign(rock, { type: 'arrow', x, y, vx: 0, vy: 0, stuck: true, static: true, half: 4, top: 4, bottom: 4, heavy: false }); saw('arrow hung up');
+      watched.push(rock);
+    }
+    for (let i = 0; i < 60 && all.length; i++) { const m = all[rnd(all.length)], d = rnd(2) ? 1 : -1, x = m.x + 8 - d * (14 + rnd(12)), y = m.y + 8;
+      if (free(x, y)) w.hero.hp = 99, s.set('H_HP', 99); else continue;
+      return { kind: 'scene', name: 'beast', x, y, pad: d > 0 ? 1 : 2, dash: m.type === 'monkey' && rnd(3) ? [[0, 200]] : [[B, 2], [0, 14], [B, 2], [0, 10 + rnd(30)], [B | DOWN, 3], [0, 40], [B, 2], [0, 60]] }; }
   }
   // over the abyss, see over()
   if (w.map.collisionRows > w.rows && (process.env.FALL || rnd(3))) for (let i = 0; i < 400; i++) { const c = 1 + rnd(COLS - 2), r = 28 + rnd(9), at = (c, r) => w.map.flags(c, r) & flags.solid; if (!at(c, r) && !at(c, r - 1) && at(c, r + 1)) return { kind: 'scene', name: 'low', x: c * 16 + 8, y: r * 16 + 8, pad: 0, dash: [[0, 40]] }; }
@@ -211,10 +239,18 @@ function meet(s, play, rnd) {
 put('  play.end = () => { for', '  play.end = () => { result.sunk += play.w.fallen ?? 0; for');
 put('  let scene = null, toExit', "  if (play.w.level > 8 && play.w.level < 13) assert(nes.prgRam.slice(0x63C, 0x63C + 168).every((k, i) => k === (i >= 84 || i % 42 === 0 || i % 42 === 41 ? KIND.border : 0)), 'incorrect off-screen collision cells');\n  let scene = null, toExit");
 put(' unmade: 0,', ' unmade: 0, sunk: 0, loosened: 0, landed: 0, fallen: 0, freed: 0, icePushed: 0, iceBlown: 0, platformsBlown: 0,'); put('levels left early as more than 16 things had been made there', 'levels left early as more than 16 things had been made there, ${all.sunk} creatures and blocks fell out of the ice caves; ${all.loosened} platforms came loose, ${all.landed} broke, ${all.fallen} steps of falling ones, ${all.platformsBlown} blown up; ${all.freed} blocks of ice came loose, pushed in ${all.icePushed} steps, ${all.iceBlown} blown up');
+put('{ safe: o.safe || 0 }', "{ safe: o.type === 'goldNugget' && o.collectDelay || o.safe || 0 }");               // of what a monkey has stolen
+put('  play.wake = () => {\n', '  play.wake = () => {\n    if (level > 4) for (const o of play.mobs()) { o.slot = play.slot(o) ?? o.slot; if (o.throwWait === 60) saw("monkey throws"); } for (const o of play.mobs()) if (o.type === "manTrap") { if (o.status === 97 && o.was !== 97) saw("eaten " + ["he", "damsel", "caveman", "shopkeeper"][o.meal]); o.was = o.status; } for (const o of watched.splice(0)) if (!o.stuck) saw("arrow thrown"); else if (!o.dead) watched.push(o);   // looks() of area-jungle.js: every fourth step, by the slot\n');
+put('function game(g, seed, level', 'const watched = [], fed = new WeakSet();\nconst saw = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };\nfunction game(g, seed, level');
+// TRACK=type,from: all things of that kind in each step from there on, in the ROM and in the reference
+if (process.env.TRACK) put("      if (slots.length !== all.length) bad('list of things'", "      { const [t, n] = process.env.TRACK.split(','), f = o => `${o.x},${o.y} v ${o.vx},${o.vy} safe ${o.safe}`; if (result.steps >= +n) for (const m of play.mobs()) if (m.type === process.env.BEAST && Math.abs(m.x - play.w.hero.x) < 100) console.log(result.steps, m.type, m.x, m.y, 'status', m.status, 'pic', m.pic, 'wait', m.throwWait, m.vx, m.vy, 'slot', m.slot, play.slot(m)); if (result.steps >= +n) slots.forEach((v, i) => { if (all[i]?.type === t) console.log(result.steps, 'slot', v, 'fl', field('OFL', v), 'st', field('OSTATUS', v), f(actual(v)), '| ref', f(expected(all[i])), 'static', all[i].static); }); }\n      if (slots.length !== all.length) bad('list of things'");
+put("filter(i => ['skull', 'shotgun',", "filter(i => ['skull', 'fireFrogBomb', 'looseRope', 'fishBone', 'shotgun',");
+put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
 put('s.music > 100', 's.music > 10');                                          // the walks are short
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");
 put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || (process.env.LAKE ? 5 + i % 4 : 5 + i % 11), state');
-if (process.env.LAKE) put('    if (i % 5 === 1 && level > 1) while', '    while (!generate(seed, level, state).flags.lake) seed = (seed + 1) >>> 0;\n    if (false) while');
+if (process.env.BEAST) { put("    if ((i % 5 === 1 || FOCUS === 'dark') && level > 1) while", "    while (!generate(seed, level, state).things.some((t, k) => !(k & 3) && t === THING[process.env.BEAST]) || THING[process.env.FEED] && !generate(seed, level, state).things.some((t, k) => !(k & 3) && t === THING[process.env.FEED])) seed = (seed + 1) >>> 0;\n    if (false) while"); put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 45 === 5'); }
+if (process.env.LAKE) put("    if ((i % 5 === 1 || FOCUS === 'dark') && level > 1) while", '    while (!generate(seed, level, state).flags.lake) seed = (seed + 1) >>> 0;\n    if (false) while');
 put('while (!generate(seed, level, state).flags.dark) seed', 'for (let n = 0; n < 300 && !generate(seed, level, state).flags.dark; n++) seed');
 put("if (level === 1) level = 2 + i % 3; while (generate(seed, level, state).flags.shop !== ", "for (let n = 0; n < 600 && generate(seed, level, state).flags.shop !== ");
 put("'Kissing'][shop]) seed", "'Kissing'][shop]; n++) seed");
@@ -262,8 +298,16 @@ put('const result = { stack: 0, kept: 0, scenes: {}', 'const result = { stack: 0
 // WHO=file: the awake creatures of each step whose creatures' part is dearer than all before
 if (process.env.WHO) put('if (s.mobsAt) result.mobs = Math.max(', "if (s.mobsAt && nes.cycles - s.mobsAt > result.mobs) fs.appendFileSync(process.env.WHO, `${Math.round(nes.cycles - s.mobsAt)} cycles, step ${result.steps}, ${s.sincePut ?? 0} after he was put: ${Array.from({ length: s.byte('IG_CREATURES') }, (_, i) => { const n = s.byte('IG_CORDER', i), t = s.byte('OTYPE', n); return (Object.keys(THING).find(k => THING[k] === t) ?? t.toString(16)); }).join(' ')}; ${s.byte('H_BLOCKCOUNT')} blocks\\n`); if (s.mobsAt) result.mobs = Math.max(");
 // FAULT=name: a fault is planted in the ROM, and the test must fail
-const beast = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/title/beasts.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16); rom[16 + 67 * 0x2000 + a - 0xC000 + at] = to; };
+const beast = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/area-beasts/beasts.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16); rom[16 + 67 * 0x2000 + a - 0xC000 + at] = to; };
+const bank40 = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/area-mobs/area-40.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16), i = 16 + 40 * 0x2000 + a - 0xC000 + at; if (rom[i] !== to + 1) throw Error('nothing to change'); rom[i] = to; };
+const swapped = (rom, bank, code, at, to) => { const b = 16 + bank * 0x2000, i = rom.subarray(b, b + 0x2000).indexOf(Buffer.from(code)); if (i < 0) throw Error('nothing to change'); rom[b + i + at] = to; };
 const FAULTS = {
+  trapMeal: rom => swapped(rom, 67, [0x29, 0x18, 0x18, 0xF0], 1, 0),          // BEAST=manTrap FEED=damsel: the picture without her
+  trapKill: rom => swapped(rom, 42, [0xA9, 0x40, 0x0D, 0x37, 0x7F], 1, 0),    // FEED=shopkeeper: the kill is not counted
+  trapGone: rom => swapped(rom, 42, [0xA9, 32, 0x9D, 0xA0, 0x78], 1, 1),       // FEED=caveman: the prey counts as a kill
+  frogBomb: rom => bank40(rom, 'AFROGBOMB', 8, 119),                       // BEAST=fireFrog: goes off a step too early
+  arrowHangs: rom => { const at = 16 + 41 * 0x2000, i = rom.subarray(at, at + 0x2000).indexOf(Buffer.from([0xC9, 0xEE, 0xD0, 5, 0xA9, 0])); if (i < 0) throw Error('nothing to change'); rom[at + i + 1] = 0; },   // BEAST=monkey ARROW=1
+  theft: rom => beast(rom, 'GB_THEFT', 0, 0x60),
   frogPicture: rom => beast(rom, 'GB_FRAMES_1', 0, 1),
   frogTempo: rom => beast(rom, 'GB_STEPS_1', 0, 4),
   frogKill: rom => beast(rom, 'GB_KIND_1', 0, 5),

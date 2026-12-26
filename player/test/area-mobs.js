@@ -38,7 +38,7 @@ const OLMEC = process.argv.includes('olmec') || !!process.env.FAULT_OLMEC;
 const KINGS = process.argv.includes('kings') || !!process.env.FAULT_KINGS;
 const HOPPERS = TEMPLE ? ['hawkman'] : ICE ? ['alien'] : ['frog', 'fireFrog', 'zombie'], LISTED = TEMPLE ? ['hawkman'] : ICE ? ['yeti', 'ufo', ...KINGS ? ['yetiKing', 'alienBoss'] : []] : [...HOPPERS, 'monkey', 'manTrap', 'vampire', 'piranha', 'deadFish', 'jaws'], OURS = TEMPLE ? ['hawkman', 'magma', 'magmaMan'] : ICE ? ['yeti', 'alien', 'ufo', 'alienEject', 'laser', 'ufoCrash', 'yetiKing', 'alienBoss', 'psychicWave'] : LISTED, MINES = ['snake', 'bat', 'caveman', 'damsel', 'shopkeeper'], CODE = { ...Object.fromEntries([...OURS, ...MINES].map(t => [t, THING[t] ?? { alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4, magma: 0xC5, magmaMan: 0xC6 }[t]])), sight: 0xE4, bullet: 0xE6 };
 const BANK = { monkey: 41, manTrap: 42, vampire: 43, piranha: 44, deadFish: 44, jaws: 44 }, BIG = ['manTrap', 'vampire', 'hawkman'];
-const NAMES = Object.fromEntries(Object.entries(CODE).map(([t, n]) => [n, t])), ITEMS = { skull: THING.skull, fireFrogBomb: 0xF7, bomb: 0xE8, blast: 0xE9, looseRope: 0xF8, goldNugget: THING.goldNugget, shotgun: THING.shotgun, fishBone: 0xF9, rock: THING.rock, jar: THING.jar, crate: THING.crate, bombBag: THING.bombBag, arrow: 0xEE, goldBar: THING.goldBar, capePickup: THING.capePickup, ...Object.fromEntries(['spikeShoes', 'sapphireBig', 'emeraldBig', 'rubyBig', 'ropePile'].map(t => [t, THING[t]])) };
+const NAMES = Object.fromEntries(Object.entries(CODE).map(([t, n]) => [n, t])), ITEMS = { skull: THING.skull, fireFrogBomb: 0xF9, bomb: 0xE8, blast: 0xE9, looseRope: 0xF8, goldNugget: THING.goldNugget, shotgun: THING.shotgun, fishBone: 0xFC, rock: THING.rock, jar: THING.jar, crate: THING.crate, bombBag: THING.bombBag, arrow: 0xEE, goldBar: THING.goldBar, capePickup: THING.capePickup, ...Object.fromEntries(['spikeShoes', 'sapphireBig', 'emeraldBig', 'rubyBig', 'ropePile'].map(t => [t, THING[t]])) };
 // half, top, bottom of those that lie about
 const SIZES = { rock: [4, 4, 4], jar: [4, 6, 6], crate: [6, 0, 8], bombBag: [6, 2, 6], arrow: [4, 4, 4], goldBar: [4, 4, 4], looseRope: [4, 4, 4], skull: [4, 4, 4] };
 const [OTYPE, OFL, OXL, OXH, OYL, OYH, OVXL, OVXH, OVYL, OVYH, , MTIME, , OHP, OFACE, , , , MSTAT, , WIDTH, HEIGHT, OEXTRA, OSOURCE] = Array.from({ length: 25 }, (_, i) => 0x74A0 + 64 * i);
@@ -166,7 +166,7 @@ function run(seed) {
     spawn(type, px, py, props = {}) {
       if (full && (type === 'sight' || ICE && !ITEMS[type] || type === 'magma')) { note(type + ' found no room'); return { dead: true, ...C.init(type, roll, props) }; }   // no free slot: a look comes 6 steps later, others never
       if (type === 'spears') { const s = { type, x: px, y: py, dead: false, ...props }; spears.push(s); note('spears'); return s; }
-      if (ITEMS[type]) { const none = full; note(type + (none ? ' found no room' : ' made')); const it = { type, x: px, y: py, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, ...props }; if (!none) items.push(it); return it; }
+      if (ITEMS[type]) { const none = full; note(type + (none ? ' found no room' : ' made')); const it = { type, x: px, y: py, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, ...(type === 'fireFrogBomb' ? { half: 6, bottom: 8 } : {}), ...props }; if (!none) items.push(it); return it; }
       const o = { id: ++born, type, x: px, y: py, vx: 0, vy: 0, dead: false, age: 0, source: 255, ...C.init(type, roll, props), ...props };
       objects.push(o); return o;
     } };
@@ -434,7 +434,7 @@ function run(seed) {
     const lie = [];
     for (let i = 0; i < 64; i++) if (read(OTYPE + i) && !(read(OFL + i) & 2) && !(full && fillers.includes(i))) lie.push(i);
     const text = (type, ...v) => [type, ...v].join(), is = lie.map(i => text(read(OTYPE + i), wide(OXL, i), wide(OYL, i), wide(OVXL, i), wide(OVYL, i), read(MTIME + i), read(WIDTH + i), read(HEIGHT + i), read(OFL + i), lying.some(p => p.slot === i) ? 255 : read(OSOURCE + i), read(0x7720 + i))).sort(),
-      should = [...items, ...lying].map(o => text(ITEMS[o.type], o.x, o.y, o.vx, o.vy, o.fuse || 0, 2 * o.half, o.top + o.bottom, 1, 255, o.static ? 9 : o.type === 'bomb' && lying.includes(o) ? 10 : lying.includes(o) ? 0 : 2)).sort();
+      should = [...items, ...lying].map(o => text(ITEMS[o.type], o.x, o.y, o.vx, o.vy, o.fuse || 0, 2 * o.half, o.top + o.bottom, 1, 255, o.static ? 9 : o.type === 'bomb' && lying.includes(o) ? 10 : lying.includes(o) && TEMPLE ? 0 : 2)).sort();
     compared += 9 * is.length; if (is.join(' ') !== should.join(' ')) fail('things', [is, should]);
     items = [];
     for (const i of lie) { write(OTYPE + i, 0); write(OFL + i, 0); }      // the items' code is not here

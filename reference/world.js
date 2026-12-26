@@ -110,6 +110,7 @@ function createWorld(level=1,seed=1,options={}){
         if(type==='goldBars'){item.half=7;item.top=item.bottom=8;}
         if(type==='goldChunk'){item.half=item.top=item.bottom=2;}
         if(type==='bombBag'||type==='bombBox'){item.half=6;item.top=2;item.bottom=6;item.heavy=type==='bombBox';}
+        if(type==='fireFrogBomb'){item.half=6;item.top=4;item.bottom=8;item.heavy=true;}      // oFireFrogBomb.gml
         if(type==='ropePile'){item.half=6;item.top=item.bottom=5;}
         if(type==='lockedChest'){item.half=6;item.top=2;item.bottom=8;}
         if(type==='bow')item.new=props.new??true;

@@ -46,7 +46,7 @@ engine = swap(engine, 'lda #$08       \\ HUD uses background only, including the
 // --- the parts of the items' sources ---
 const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();
 const looks = JSON.parse(fs.readFileSync(path.join(out, 'art/looks.json'), 'utf8')), name = (p, n) => `${p}_${n.toUpperCase()}`;
-const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6, BALL: 0xF7, LAMPITEM: 0xFA, LAMPREDITEM: 0xFB };
+const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6, BALL: 0xF7, LOOSEROPE: 0xF8, FROGBOMB: 0xF9, LAMPITEM: 0xFA, LAMPREDITEM: 0xFB, FISHBONE: 0xFC };
 write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${v} CONSTANT ${name('IT', n)}`), ...Object.entries(KIND).map(([n, v]) => `${v} CONSTANT ${name('IK', n)}`),
   `${things.length} CONSTANT IT_THING_COUNT`, `${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK`, `${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK`,
   ...Object.entries(RUNTIME).map(([n, v]) => `${v} CONSTANT IT_${n}`),
@@ -89,6 +89,13 @@ hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free
   // a thing of the level is in a wall or not from the start, before the idol's boulder rolls: when it is first looked at, as he comes near, the boulder does not count
   ['CODE IG_BURIED_CHECK \\ X slot, A=nonzero while still enclosed\n  txa\n', 'CODE IG_BURIED_CHECK \\ X slot, A=nonzero while still enclosed\n  lda H_BLOCKCOUNT\n  pha\n  lda H_TIME\n  sec\n  sbc OXF,x\n  cmp #2\n  bcs all\n  lda LOOSE\n  sta H_BLOCKCOUNT\nall: txa\n'], ['  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n', '  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  pla\n  sta H_BLOCKCOUNT\n  tya\n  beq free\n'],
   ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
+  // the fire frog's bomb goes off when its timer is at 0 and lies as a bomb that burns
+  ['  jmp timercheck\narrowtimer:\n  cmp #IT_ARROW\n', '  jmp timercheck\narrowtimer:\n  cmp #IT_FROGBOMB\n  beq timercheck\n  cmp #IT_ARROW\n'],
+  ['  cmp #IT_BOMB\n  bne viewtest\n', '  cmp #IT_FROGBOMB\n  beq lying\n  cmp #IT_BOMB\n  bne viewtest\n'], ['  bne handled\n  lda OSTATUS,x\n  and #16\n', '  bne handled\nlying: lda OSTATUS,x\n  and #16\n'],
+  ['  cmp #IT_BOMB\n  beq timerwait\n', '  cmp #IT_BOMB\n  beq timerwait\n  cmp #IT_FROGBOMB\n  beq timerwait\n'],
+  ['  cmp #IT_BOMB\n  bne safeidle\n', '  cmp #IT_FROGBOMB\n  beq idle\n  cmp #IT_BOMB\n  bne safeidle\nidle:\n'],
+  ['  beq ball\n  lda #8\n  bne size\n', '  beq ball\n  cmp #IT_FROGBOMB\n  beq frog\n  lda #8\n  bne size\nfrog: lda #12\n  bne size\n'],
+  ['  cmp #IT_DIAMOND+1\n  bcs next\n', '  cmp #IT_DIAMOND+1\n  bcc adopt\n  cmp #IT_LOOSEROPE\n  bcc next\n  cmp #IT_FROGBOMB+1\n  bcs next\n'],
   ['  inc IG_COUNT\n  lda OFL,x\n  ora #16\n', '  inc IG_COUNT\n  lda #0\n  sta OFACE,x          \\ a gun or bow lies as it is made\n  lda OFL,x\n  ora #16\n'], ['0 IG_BOW ! 0 IG_ARROWS !', '0 IG_BOW !'], ['  ldx #0\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n', '  ldx #63              \\ slots are given from the highest down: in the order in which they were made\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n'], ['next: inx\n  cpx #64\n  bcc loop\n  lda IG_SCAN_KIND\n', 'next: dex\n  bpl loop\n  lda IG_SCAN_KIND\n'], ['CODE IG_RECONCILE_DIAMONDS', '\\ --- bank 27 ---\nCODE IG_RECONCILE_DIAMONDS'], [': IG-TRY-NEW ', '\\ --- bank 18 ---\n: IG-TRY-NEW '], ['CODE IG_MOVE \\', move + 'CODE IG_MOVE \\'], ['CODE IG_LOOP ', hits + 'CODE IG_LOOP '], ['  jsr IG_FAST_ITEM\n  cmp #0\n', '  jsr HIT_BEFORE\n  jsr IG_FAST_ITEM\n  jsr HIT_AFTER\n']);
 { // what is seldom needed goes into bank 27; the search for what a thing hits comes to those that call it
   const [a, b, c] = fs.readFileSync(path.join(dir, 'item-rules.fth'), 'latin1').split(/^\\ --- bank \d+ ---\n/m);
@@ -135,7 +142,10 @@ const blastBounds = [
 ].join('\n');
 hook('mobs-items.fth', ["DECIMAL\n31 CONSTANT BLAST_LEFT\n31 CONSTANT BLAST_TOP\n35 CONSTANT BLAST_WIDE\n35 CONSTANT BLAST_HIGH\n", blastBounds], ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
 hook('item-shop.fth', ['  .end\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', '  .end\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
-hook('item-profile.fth', ['  cmp #IT_GOLDIDOL\n  beq yes\n', '  cmp #IT_GOLDIDOL\n  beq yes\n  cmp #IT_LAMPITEM       \\ and the red one, the last type\n  bcs yes\n'], ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
+hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
+  // the fire frog's bomb is heavy, from 4 above its middle to 8 below it: oFireFrogBomb.gml
+  ['  lda OHEIGHT,x\n  lsr a\n', '  cmp #IT_FROGBOMB\n  beq frog\n  lda OHEIGHT,x\n  lsr a\n'], ['low: lda #254\n', 'frog: lda #252\n  bne save\nlow: lda #254\n'],
+  [/CODE IG_HEAVY_REG [^]*?END-CODE/.exec(read('forth/forth/item-profile.fth'))[0], 'CODE IG_HEAVY_REG \\ A=type, carry set for carried heavy items. Y is lost\n  ldy #11\nl: cmp heavy-1,y\n  beq yes\n  dey\n  bne l\n  clc\nyes: rts\nheavy: .byte IT_CHEST IT_CRATE IT_FLARECRATE IT_LOCKEDCHEST IT_BOMBBOX IT_DICE IT_DAMSEL IT_GOLDIDOL IT_FROGBOMB IT_LAMPITEM IT_LAMPREDITEM\nEND-CODE'],
   ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
 hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n']);
 hook('item-altar.fth', [': KA-PUNISHES \\ oSacAltarLeft.gml:19-77. The second time it is ball and chain, which the hero does not have yet\n', ballNew + ': KA-PUNISHES \\ oSacAltarLeft.gml:19-77\n'], ['    1 = 0= IF 1 KALI_DARK C!', '    1 = IF BALL-NEW ELSE 1 KALI_DARK C!'],

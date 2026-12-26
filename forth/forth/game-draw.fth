@@ -236,6 +236,12 @@ FRAMES_IN: cmp MAPPER_BANK
   sta $5116
 there: rts
 END-CODE
+CODE THIRD_FRAMES \ those of the creatures of levels 5-15 and of what they leave. Keeps X, Y
+  clc
+  lda A_FRAMES
+  adc #2
+  jmp FRAMES_OF+9      \ its FRAMES_IN
+END-CODE
 CODE FIRST_FRAMES \ those of the hero, blocks, whip. Keeps X, Y
   lda A_FRAMES
   cmp MAPPER_BANK
@@ -492,12 +498,22 @@ sides: lda ITEM_LOOKS,y
   asl a
   bpl plain
   jmp SIDED
-plain: cpy #IT_LAMPITEM-$80
+plain: cpy #$79
+  beq frog
+  cpy #IT_LAMPITEM-$80
   lda ITEM_FRAMES,y
   bcc still
   adc OFACE,x          \ carry is set
   sbc #0
 still: jmp PUT_SLOT
+frog: jsr THIRD_FRAMES \ the bomb of a fire frog: three pictures in turn, 2 steps each
+  lda OTIMERL,x
+  lsr a
+  sec
+l: sbc #3
+  bcs l
+  adc #F_FROGBOMB+3
+  bcs still            \ always
 bomb: lda #0           \ never mirrored, not in his hands either
   sta FACING
   lda OTIMERH,x
@@ -741,13 +757,7 @@ CODE PUT_BEAST \ X = slot of a creature, FACING is set
   lda ITEM_LOOKS,y     \ turned round in its width
   and #$30
   jmp left
-third: clc
-  lda A_FRAMES
-  adc #2
-  cmp MAPPER_BANK
-  beq there
-  sta MAPPER_BANK
-  sta $5116
+third: jsr THIRD_FRAMES
 there: lda FACING
   beq left
   lda #16
@@ -1097,7 +1107,11 @@ hero: lda BLINK        \ the ghost hides the hero with bit 7, bit 0 is the curre
   bmi blocks
   and #1
   bne blocks
-seen: jsr HERO_AT
+seen: lda AREA_NUMBER  \ in a man trap?
+  beq whole
+  lda $7F6B            \ AHIDDEN of area-more.fth
+  bne blocks
+whole: jsr HERO_AT
   lda FRAMENO
   jsr DRAW_FRAME
   bcs full

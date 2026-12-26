@@ -7,6 +7,9 @@ HEX
 7025 CONSTANT GB_LEFT
 7018 CONSTANT GB_EPOCH \ MEPOCH
 7F6C CONSTANT GB_BODY
+7F37 CONSTANT GB_FLUNG \ AFLUNG of area-monkey.fth
+7F4B CONSTANT GB_REC1  \ AR1 and AR2 of area-more.fth
+7F5B CONSTANT GB_REC2
 35 CONSTANT GB_SHOT    \ MOWN of mobs-big.fth: the bullet's slot, MBULLET has put it there
 FF CONSTANT GB_NOBODY  \ in OFRAME of one that spikes or lava killed: nobody gets the kill, area-base.fth
 67BC CONSTANT GB_AYB   \ AYB of area-ice.fth: bit 3 the yeti is dead, bit 2 he has been counted
@@ -107,6 +110,47 @@ list: ldy CPIC,x
   cmp #1
   rts
 END-CODE
+CODE GB_TRAPPIC \ the man trap: its own count of pictures, two steps each, and lists by who is eaten
+  lda CPIC,x
+  ora OHP,x
+  bne known
+  jmp GB_PICTURE_1
+known: lda OEXTRA,x
+  .rep 4
+  lsr a
+  .end
+  tay                  \ its record
+  lda OEXTRA,x
+  and #15
+  cmp #1
+  bne list
+  lda GB_REC2,y
+  and #$18
+  clc
+  beq him
+  lsr a
+  lsr a
+  lsr a
+  adc #2
+him: adc #1
+list: clc
+  adc #GB_MANTRAP
+  sta CPIC,x
+  lda GB_REC1,y
+  lsr a
+  ldy CPIC,x
+turn: cmp GB_LENGTH_1-75,y
+  bcc at
+  sbc GB_LENGTH_1-75,y
+  bcs turn
+at: adc GB_START_1-75,y
+  tay
+  lda GB_FRAMES_1,y
+  sta OFRAME,x
+  lda OFACE,x
+  cmp #1
+  rts
+END-CODE
 CODE GB_PICTURE
   ldy AREA_NUMBER
   dey
@@ -114,7 +158,11 @@ CODE GB_PICTURE
   dey
   beq a2
   jmp GB_PICTURE_3
-a1: jmp GB_PICTURE_1
+a1: lda OTYPE,x
+  cmp #87
+  beq trap
+  jmp GB_PICTURE_1
+trap: jmp GB_TRAPPIC
 a2: jmp GB_PICTURE_2
 END-CODE
 CODE GB_WOKEN \ X = slot of one that was made in this step: a mark in CPIC, it may be killed before it has a picture
@@ -249,9 +297,55 @@ last: dec H_BLOCKCOUNT
   tax
   jmp b
 END-CODE
+CODE GB_THEFT \ a monkey has stolen 625: that is not taken from what the level has brought, see BAG_OUT of game-mobs.fth
+  lda MONEY
+  sec
+  sbc #$71
+  sta MONEY
+  lda MONEY+1
+  sbc #2
+  sta MONEY+1
+  lda MONEY+2
+  sbc #0
+  sta MONEY+2
+  rts
+END-CODE
+CODE GB_UNREST \ what a monkey has thrown is no part of the background any more. X does not stay
+  ldx #63
+l: lda OFL,x
+  and #7
+  cmp #5
+  bne next
+  lda OSTATUS,x        \ of all that lie there only these have a speed
+  and #$1C
+  ora OVXL,x
+  bne next
+  lda OVYH,x
+  cmp #$FC
+  bne next
+  jsr IG_UNREST
+next: dex
+  bpl l
+  rts
+END-CODE
 CODE GB_AFTER \ behind MOBS-STEP: who fell out of the room is gone, stunned ones that fly hit others
   txa
   pha
+  asl GB_FLUNG
+  bcc kept
+  jsr GB_THEFT
+kept: lda GB_FLUNG
+  bpl alive
+  inc ITEM_EPOCH       \ a man trap died with a shopkeeper in it: he is there again in its slot
+  inc XCOUNTS+GB_MANTRAPS
+  bne alive
+  dec XCOUNTS+GB_MANTRAPS
+alive: lda GB_FLUNG
+  and #$7F
+  beq still
+  jsr GB_UNREST
+still: lda #0
+  sta GB_FLUNG
   jsr GB_FALLEN
   lda GB_FLY
   ora GB_LEFT
@@ -361,6 +455,8 @@ none: sec
   rts
 END-CODE
 CODE GB_INIT \ a new level, after MOBS-INIT
+  lda #0
+  sta GB_FLUNG
   ldy #0               \ the generator has used 66E8-67FC
   tya
 l: sta $66E8,y
