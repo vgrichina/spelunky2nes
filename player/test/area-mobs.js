@@ -38,7 +38,7 @@ const WAVES = process.argv.includes('waves'), OLMEC = process.argv.includes('olm
 const KINGS = process.argv.includes('kings') || !!process.env.FAULT_KINGS;
 const HOPPERS = TEMPLE ? ['hawkman'] : ICE ? ['alien'] : ['frog', 'fireFrog', 'zombie'], LISTED = TEMPLE ? ['hawkman', 'hawkman', 'tombLord'] : ICE ? ['yeti', 'ufo', ...KINGS ? ['yetiKing', 'alienBoss'] : []] : [...HOPPERS, 'monkey', 'manTrap', 'vampire', 'piranha', 'deadFish', 'jaws'], OURS = TEMPLE ? ['hawkman', 'magma', 'magmaMan', 'tombLord', 'fly', 'psychicWaveP'] : ICE ? ['yeti', 'alien', 'ufo', 'alienEject', 'laser', 'ufoCrash', 'yetiKing', 'alienBoss', 'psychicWave'] : LISTED, MINES = ['snake', 'bat', 'caveman', 'damsel', 'shopkeeper'], CODE = { ...Object.fromEntries([...OURS, ...MINES].map(t => [t, THING[t] ?? { alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psychicWave: 0xC4, magma: 0xC5, magmaMan: 0xC6, fly: 0xC7, psychicWaveP: 0xC8 }[t]])), sight: 0xE4, bullet: 0xE6 };
 const BANK = { monkey: 41, manTrap: 42, vampire: 43, piranha: 44, deadFish: 44, jaws: 44 }, BIG = ['manTrap', 'vampire', 'hawkman'];
-const NAMES = Object.fromEntries(Object.entries(CODE).map(([t, n]) => [n, t])), ITEMS = { skull: THING.skull, fireFrogBomb: 0xF9, bomb: 0xE8, blast: 0xE9, looseRope: 0xF8, goldNugget: THING.goldNugget, shotgun: THING.shotgun, fishBone: 0xFC, rock: THING.rock, jar: THING.jar, crate: THING.crate, bombBag: THING.bombBag, arrow: 0xEE, goldBar: THING.goldBar, capePickup: THING.capePickup, ...Object.fromEntries(['spikeShoes', 'sapphireBig', 'emeraldBig', 'rubyBig', 'ropePile'].map(t => [t, THING[t]])) };
+const NAMES = Object.fromEntries(Object.entries(CODE).map(([t, n]) => [n, t])), ITEMS = { skull: THING.skull, fireFrogBomb: 0xF9, bomb: 0xE8, blast: 0xE9, looseRope: 0xF8, goldNugget: THING.goldNugget, shotgun: THING.shotgun, fishBone: 0xFC, sceptre: 0xFD, rock: THING.rock, jar: THING.jar, crate: THING.crate, bombBag: THING.bombBag, arrow: 0xEE, goldBar: THING.goldBar, capePickup: THING.capePickup, ...Object.fromEntries(['spikeShoes', 'sapphireBig', 'emeraldBig', 'rubyBig', 'ropePile'].map(t => [t, THING[t]])) };
 // half, top, bottom of those that lie about
 const SIZES = { rock: [4, 4, 4], jar: [4, 6, 6], crate: [6, 0, 8], bombBag: [6, 2, 6], arrow: [4, 4, 4], goldBar: [4, 4, 4], looseRope: [4, 4, 4], skull: [4, 4, 4] };
 const [OTYPE, OFL, OXL, OXH, OYL, OYH, OVXL, OVXH, OVYL, OVYH, , MTIME, , OHP, OFACE, , , , MSTAT, , WIDTH, HEIGHT, OEXTRA, OSOURCE] = Array.from({ length: 25 }, (_, i) => 0x74A0 + 64 * i);
@@ -155,8 +155,8 @@ function run(seed) {
   if (idol) for (let d = -3; d < 3; d++) if (kind[at + d] !== KIND.border) kind[at + d] = KIND.trapBlock;
   const liquids = [...new Set(kind)].reduce((a, k) => a | (kindLiquid[k] || 0), 0);
   const looksNow = Uint8Array.from(data.look || kind);
-  const cave = ICE && require('../../build/art/ice/looks.json');
-  const lookOf = (i, k) => ICE && k === KIND.empty && [KIND.barrier, KIND.barrierEmitter].includes(kind[i]) ? cave[`bgCave_${i % cols & 3}_${i / cols & 3}`] : k === KIND.treeBranch ? BANKLOOK[k] + (kind[i - 1] === KIND.tree ? 1 : 0) + (looksNow[i] >= LOOKS.sLeavesDead ? 2 : 0) : BANKLOOK[k];
+  const cave = ICE ? require('../../build/art/ice/looks.json') : LOOKS;
+  const lookOf = (i, k) => k === KIND.empty ? cave[`bgCave_${i % cols & 3}_${i / cols & 3}`] : k === KIND.treeBranch ? BANKLOOK[k] + (kind[i - 1] === KIND.tree ? 1 : 0) + (looksNow[i] >= LOOKS.sLeavesDead ? 2 : 0) : BANKLOOK[k];
   const map = createMap(cols, rows, Uint8Array.from(kind, k => kindFlags[k]));
   map.open = ICE;
   let x = (seed ^ level * 0x9E37) & 65535 || 1, w = seed >>> 16 & 65535;
@@ -165,7 +165,7 @@ function run(seed) {
   let born = 0;
   const spears = [], hidden = [];
   let items = [], lying = [], full = false, letGo = 0, waiting = [];   // with no free slot nothing is made: the slots of the dead are free at the end of the step (MGONE)
-  const world = { nes: true, map, kind, cols, rows, hero: h, get objects() { return [...objects, ...lying, ...items, ...spears, ...hidden, ...map.blocks.map(b => ({ type: 'pushBlock', x: b.x, y: b.y }))]; }, money: 0, ropes: 0, bombs: 0, exit: { x: 0, y: 0 }, thiefLevel: 0, sameShop: () => false, changes: [], ring: 0, setKind(c, r, k) { const i = r * cols + c; note('cell: ' + kinds[kind[i]].name + ' to ' + kinds[k].name); if (BANKLOOK[k] !== undefined && !(kindFlags[k] & 1)) looksNow[i] = lookOf(i, k); kind[i] = k; map.cellFlags[i] = kindFlags[k]; map.cellExtra[i] = kindExtra[k]; this.changes.push(i); this.ring++; }, rescueDamsel() {}, detonate(o) { if (o.fuse === undefined && items.at(-1) === o) o.type = 'blast'; else o.fuse = 1; note('burst'); }, breakCell(c, r) { for (const [i, k] of [[r * cols + c, 0], [r * cols + c - cols, kind[r * cols + c - cols] === KIND.spikes ? 0 : -1]]) if (!k) { kind[i] = 0; map.cellFlags[i] = map.cellExtra[i] = 0; } note('a ray broke a cell'); }, collectMoney() {}, roll, level, time: 0, viewX: 0, viewY: 0, equipment: { spikeShoes: seed % 5 === 0 }, stats: { kills: 0 }, KIND, hasLava: !!(liquids & 2), held: null, blood() {},
+  const world = { nes: true, level: OLMEC ? 16 : TEMPLE ? 13 + seed % 3 : undefined, map, kind, cols, rows, hero: h, get objects() { return [...objects, ...lying, ...items, ...spears, ...hidden, ...map.blocks.map(b => ({ type: 'pushBlock', x: b.x, y: b.y }))]; }, money: 0, ropes: 0, bombs: 0, exit: { x: 0, y: 0 }, thiefLevel: 0, sameShop: () => false, changes: [], ring: 0, setKind(c, r, k) { const i = r * cols + c; note('cell: ' + kinds[kind[i]].name + ' to ' + kinds[k].name); if (BANKLOOK[k] !== undefined && !(kindFlags[k] & 1)) looksNow[i] = lookOf(i, k); kind[i] = k; map.cellFlags[i] = kindFlags[k]; map.cellExtra[i] = kindExtra[k]; this.changes.push(i); this.ring++; }, rescueDamsel() {}, detonate(o) { if (o.fuse === undefined && items.at(-1) === o) o.type = 'blast'; else o.fuse = 1; note('burst'); }, breakCell(c, r) { for (const [i, k] of [[r * cols + c, 0], [r * cols + c - cols, kind[r * cols + c - cols] === KIND.spikes ? 0 : -1]]) if (!k) { kind[i] = 0; map.cellFlags[i] = map.cellExtra[i] = 0; } note('a ray broke a cell'); }, collectMoney() {}, roll, level, time: 0, viewX: 0, viewY: 0, equipment: { spikeShoes: seed % 5 === 0 }, stats: { kills: 0 }, KIND, hasLava: !!(liquids & 2), held: null, blood() {},
     drop(vx, vy) { const o = this.held; if (!o) return; o.held = false; o.vx = vx; o.vy = vy; this.held = null; note('let go: ' + o.type); },
     remove(o) { o.dead = true; if (this.held === o) { this.held = null; note('gone from his hands: ' + o.type); } if (o.eaten !== undefined) return; },
     anger(from = h) {
@@ -232,7 +232,7 @@ function run(seed) {
     world.spurts = []; kind.forEach((k, i) => { if (k === KIND.lavaSpurt || k === KIND.smashTrap && under(i)) { const time = 100 + roll(201); world.spurts.push({ i, time, left: time }); } }); note('cells that spurt', world.spurts.length);
   }
   if (ICE) { world.springs = []; kind.forEach((k, i) => { if (k === KIND.springTrap) world.springs.push({ i, counter: 0 }); if (k === KIND.barrierEmitter) world.emitter = { x: i % cols * 16, y: (i / cols | 0) * 16 }; }); world.ringFull = n => world.ring >= n; }
-  write(AREA_NUMBER, OLMEC ? 4 : TEMPLE ? 3 : ICE ? 2 : 1); putBlocks(); command(1); if (OLMEC) command(20);
+  write(AREA_NUMBER, OLMEC ? 4 : TEMPLE ? 3 : ICE ? 2 : 1); write(0x7AA4, world.level ?? 0); putBlocks(); command(1); if (OLMEC) command(20);
   if (TEMPLE && (word(MRANDOM) !== x || word(MRANDOM + 2) !== w)) throw Error(`seed ${seed}: rolls of LAVA-INIT`);
   if (read(AWET) !== liquids || read(ASWIM)) throw Error(`seed ${seed}: AREA_INIT ${read(AWET)} ${liquids}`);
   world.money = rand(4) ? rand(3000) : 70000; world.ropes = rand(3); world.bombs = rand(3);
@@ -446,7 +446,7 @@ function run(seed) {
     }
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
     if (h.hp === oldHero.hp - 3) note('hero hit by a ray'); if (h.hp < oldHero.hp) note('hero hurt'); if (h.vy <= -1536 && oldHero.vy > 0) note('stomped');
-    C.after(world);
+    if (!TEMPLE) C.after(world);   // water and plants change in levels 5-12 only, AREA_LATE of area-cold.fth
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
     command(17);
     if (OLMEC) { spurts(); { const c = n.cycles; command(21); cost('LAVA-SPURTS, level 16', n.cycles - c); } for (const t of ['magmaMan', 'magma']) for (const o of objects.slice()) if (o.type === t && !o.dead) X.step(o, world); for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1); const c = n.cycles; command(19); cost('MAGMA-STEP, level 16', n.cycles - c); }

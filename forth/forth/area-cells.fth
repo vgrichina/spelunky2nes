@@ -1588,7 +1588,7 @@ size: sty TX+1
   lda TX
   cmp #AT_LASER
   beq x0
-  lda $66E8,x          \ AYA and AYB of area-ufo.fth
+  lda MSTAT,x          \ the 256ths of a wave: x in MSTAT, y in OHP, AWAVE of area-ufo.fth
   jsr AROUNDED
   sta PX+1
 x0: tya
@@ -1602,8 +1602,13 @@ x0: tya
   lda OYH,x
   sta PX+1
   ldy OYL,x
-  lda $67BC,x
-  jsr AROUNDED
+  lda TX
+  cmp #AT_LASER
+  beq y0
+  lda OHP,x
+  jmp y1
+y0: lda $67BC,x          \ a ray has them in AYB
+y1: jsr AROUNDED
   sta PX+1
   tya
   sec

@@ -5,7 +5,7 @@
 \ Tomb lord: MSTAT 0 stands, 1 walks, 2 turns, 3 spits; pictures 0-3 look left, 4-7 right. His record: AR0 = steps until he may spit again, AR1 = steps of
 \ his pictures, AR2 bits 0-4 = steps until he feels a blow again. AYA and AYB are the spear traps' in the temple.
 \ Fly: its place is its middle, MTIME = 256ths of y, OVXH = whole pixels. In the order, but nobody finds it: no box in ABOX.
-\ The sceptre that he leaves on level 13 is not a thing of the game yet.
+\ On level 13 he leaves the sceptre, type $FD: ASCEPTRE.
 HEX
 CODE AFLYHITS \ the fly in slot MSGY meets the creature in slot X: 2 lives, and thrown up, stunned
   lda OTYPE,x
@@ -369,6 +369,28 @@ no: clc
 yes: sec
   rts
 END-CODE
+CODE ASCEPTRE \ on level 13 he leaves it 16 right of and below his place. X stays
+  lda $7AA4            \ HLEVEL of game-base.fth
+  cmp #13
+  bne no
+  lda #$FD
+  jsr ATHING
+  bcc no
+  lda OXL,x            \ 8 more
+  adc #7               \ carry is set
+  sta OXL,x
+  bcc c1
+  inc OXH,x
+c1: clc
+  lda OYL,x
+  adc #8
+  sta OYL,x
+  bcc c2
+  inc OYH,x
+c2: inc $0637         \ ITEM_EPOCH of objects.fth: the items' code looks for new things
+  ldx AMINE
+no: rts
+END-CODE
 CODE ALORD \ the tomb lord in slot X. A = 0: done
   jsr ASPLIT
   lda #0
@@ -395,7 +417,8 @@ dry: jsr ATALL
   lda OHP,x
   beq dies
   bpl lives
-dies: lda MSTAT,x
+dies: jsr ASCEPTRE
+  lda MSTAT,x
   cmp #3
   bne gone
   jsr ASPITS           \ his turn goes on

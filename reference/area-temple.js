@@ -129,7 +129,7 @@ function tombLord(o,w){
     const c=move(o,w);fall(o,g);
     if(m.point(o.x+16,o.y+16))o.hp=0;
     if(o.hp<1){
-        if(w.level===13&&!w.nes)w.spawn('sceptre',o.x+16,o.y+16,{category:'item'});     // w.nes: it is not a thing of the game yet
+        if(w.level===13)w.spawn('sceptre',o.x+16,o.y+16,{category:'item'});
         if(o.status===R.ATTACK)spit(o,w);            // his event goes on
         w.blood(o,4);kill(o,w);return;
     }
