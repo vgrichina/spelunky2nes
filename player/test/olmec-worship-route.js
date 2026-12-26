@@ -3,6 +3,7 @@
 // Unofficial NES mod. Not for sale. Terms in COPYING.txt.
 // Seed 4 with the worshippers and temple creatures active. Use four bombs in the
 // left shaft, lure Olmec into the lava, climb out and jump over the last hawkmen.
+// Re-recorded from the default build with the creature bounds check and body renderer changes.
 // Each pair is [logic steps, NES controller mask].
 const runs = [
   [437, 0x00], [15, 0x01], [2, 0x02], [1, 0xa0], [34, 0x00], [1, 0x64], [5, 0x0a],

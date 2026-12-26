@@ -35,7 +35,9 @@ node forth/tools/cross.js --release --bank "$OUT/mobs-tables-17.fth" --bank "$OU
 node compiler/mobs-bank.js "$OUT" 17
 # bank 23: without the words that it does not use
 without() { F=$1; shift; for W in "$@"; do sed "/^CODE $W /,/^END-CODE/d" "$F" > "$F.new"; mv "$F.new" "$F"; done; }
-cp "$OUT/mobs-base.fth" "$OUT/mobs-base-23.fth"; cp "$OUT/mobs-help.fth" "$OUT/mobs-help-23.fth"; cp forth/forth/mobs-drop.fth "$OUT/mobs-drop-23.fth"
+# Bank 23 keeps the original block scan to leave room for its creature doors.
+sed '/^  \\ Olmec bounds begin$/,/^  \\ Olmec bounds end$/d' "$OUT/mobs-base.fth" > "$OUT/mobs-base-23.fth"
+cp "$OUT/mobs-help.fth" "$OUT/mobs-help-23.fth"; cp forth/forth/mobs-drop.fth "$OUT/mobs-drop-23.fth"
 without "$OUT/mobs-base-23.fth" MTOUCH MMEET MFEET MSTEPS MHURT
 without "$OUT/mobs-help-23.fth" MREACH
 sed 's/jsr MSTEPS/jsr MMOVE/' "$OUT/mobs-help-23.fth" > "$OUT/mobs-help-23.fth.new"; mv "$OUT/mobs-help-23.fth.new" "$OUT/mobs-help-23.fth"

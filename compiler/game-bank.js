@@ -384,7 +384,7 @@ function build(art, generator, sound, out, tools) {
   const high = starts(mobs).findIndex(n => n > 255);                       // the lists from this one on are in the second 256 bytes of the pictures
   if (starts(mobs)[high - 1] + mobs[high - 1].length > 256 || starts(mobs).at(-1) + mobs.at(-1).length > 512) throw Error('a list of pictures goes over the end of 256');
   fs.writeFileSync(path.join(out, 'say-data.fth'), require('./game-texts').forth(table8) + ['DECIMAL', ...table8('HUD_INKS', hudAttributes), ...gearHud.forth(table8, hudInfo.icons), ''].join('\n'));
-  const worshippers = process.env.OLMEC_WORSHIPPERS === '1' ? new Set(['cavemanWorship', 'hawkmanWorship']) : new Set();
+  const worshippers = process.env.OLMEC_WORSHIPPERS !== '0' ? new Set(['cavemanWorship', 'hawkmanWorship']) : new Set();
   fs.writeFileSync(path.join(out, 'start-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
     ...table8('TUNNEL_INKS', TUNNEL_PALETTE.slice(1)),
     ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => [...CREATURES, ...require('./area-beasts').NAMES].some(n => things[THING[n]]?.object === t.object) ? 1 : itemPicture(t.id) || worshippers.has(t.name) || ['crown', 'ankh'].includes(t.name) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal-still.bin')]), ''].join('\n'));

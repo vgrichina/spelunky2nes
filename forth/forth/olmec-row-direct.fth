@@ -1,6 +1,40 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ Bank 89 has a tile plane and a ready-to-write ExRAM plane for each phase.
+CODE BG_ROW_VISIBLE
+  lda BG_ROW
+  sta WROW
+  lsr a
+  cmp ROWS
+  bcs no
+  lda WROW
+  sec
+  sbc RTILE
+  cmp #30
+  bcs no
+  tya
+  pha
+  ldy WROW
+  lda low,y
+  sta BG_ROW_LO
+  lda high,y
+  sta BG_ROW_HI
+  pla
+  tay
+  sec
+  rts
+no: clc
+  rts
+\ The room is 55 cells tall. Each table covers four 30-tile rings.
+low:
+  .rep 4
+  .byte 0 32 64 96 128 160 192 224 0 32 64 96 128 160 192 224 0 32 64 96 128 160 192 224 0 32 64 96 128 160
+  .end
+high:
+  .rep 4
+  .byte 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 2 2 2 2 2 2 2 2 3 3 3 3 3 3
+  .end
+END-CODE
 CODE BG_ROW_POINTERS
   lda BG_ENTRY
   clc

@@ -90,7 +90,10 @@ write('collide.fth', swap(flags(read('forth/forth/collide.fth')), '  cpy ROWS\n 
   engine = swap(engine, '\nCODE NMI\n', '\nHEX\n' + own + names + put + 'CODE NMI\n');
   write('engine.fth', swap(engine, 'norow: jsr PUT_DIRTY\n', 'norow: jsr LIGHT_PUT\n  jsr PUT_DIRTY\n'));
 }
-const itemSource = flags(read('forth/forth/items.fth'));
+const itemScan = fs.readFileSync('forth/forth/game-olmec-scan.fth', 'latin1');
+let itemSource = flags(read('forth/forth/items.fth'));
+itemSource = swap(itemSource, 'CODE ITEM_MOTION ', itemScan + '\nCODE ITEM_MOTION ');
+itemSource = swap(itemSource, '  lda #1\n  jsr DYN_SCAN_BOUNDED\n  jmp candidates', '  jsr OL_ITEM_SCAN\n  jmp candidates');
 const items = swap(swap(swap(itemSource, '  cmp ROWS\n  bcs solid\n  lda FIRSTPERP\n  cmp ROWS\n  bcs solid',
   '  cmp ROWS\n  bcs offscreen\n  lda FIRSTPERP\n  cmp ROWS\n  bcs offscreen'),
   '  cpy ROWS\n  bcs solid\n  lda #0\n  jsr CELL_PTR', '  cpy ROWS\n  bcs offscreen\n  lda #0\n  jsr CELL_PTR'),
@@ -551,7 +554,7 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 // --- the linker ---
 // only their banks' doors lead to these, or bank 22
 const ROOTS = ['IDOL_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
-if (process.env.OLMEC_WORSHIPPERS === '1') ROOTS.push('CREATURE_RISES');
+if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
 ROOTS.push('FX_CREATURE_HIT', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD];

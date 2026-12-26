@@ -105,31 +105,34 @@ next: lda QUEUE+1,x
   and #$7F
   jsr CELL_PTR
   ldy #0
-  lda (PTR),y
-  pha
-  lda PTR+1
-  eor #$C0             \ 60 to A0
-  sta PTR+1
-  pla
-  sta (PTR),y
-  lda PTR+1
-  eor #$C0
-  sta PTR+1
   lda PTR
   sta DEST
   lda PTR+1
+  eor #$C0             \ KIND at 6000 is mirrored at A000.
   sta DEST+1
-  jsr LOOK_PTR
   lda (PTR),y
-  pha
-  lda DEST
+  sta (DEST),y
+  lda PTR
   clc
   adc #$10
+  sta PTR
   sta DEST
   lda DEST+1
-  adc #$49
+  adc #9
   sta DEST+1
-  pla
+  eor #$C0             \ LOOK uses KIND + $0910 in the mirror.
+  cmp #$70
+  bcc look
+  clc
+  adc #3               \ LOOK_PTR adds $037C when LOOK reaches $7000.
+  sta PTR+1
+  lda PTR
+  adc #$7C
+  sta PTR
+  lda PTR+1
+  adc #0
+look: sta PTR+1
+  lda (PTR),y
   sta (DEST),y
   inx
   inx

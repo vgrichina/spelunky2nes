@@ -605,6 +605,17 @@ CODE MNEAR \ list the blocks off the grid that a move or a question of this step
   lda #0
   sta MNB
   ldy MUNAL
+  \ Olmec bounds begin
+  lda $05E5             \ OLMEC_RASTER. Only the tall room maps the body helper.
+  beq loop
+  lda #$D9
+  sta $5115
+  jsr $BD00
+  ldx #$81
+  stx $5115
+  tya
+  beq counted
+  \ Olmec bounds end
 loop: ldx MOFF-1,y
   lda H_BLOCKS,x       \ compare the low byte to supply the borrow into the high byte
   cmp MXL
@@ -654,7 +665,7 @@ near: sty MT2
 full: ldy MT2
 next: dey
   bne loop
-  lda MNB
+counted: lda MNB
   beq done
   lda MBOX
   .rep 4
@@ -2414,40 +2425,13 @@ CODE MAROUND \ A = high, Y = low byte of a block's x or y: MC0 .. MC1 = cells -2
 ok: sta MC0
   rts
 END-CODE
-CODE M_BODY_LOOKS \ X = first body record. Only actors near the moving body need to look again.
-  sec
-  lda H_BLOCKS,x
-  sbc #96
-  sta MC0
-  lda H_BLOCKS+1,x
-  sbc #0
-  sta MC1
-  sec
-  lda H_BLOCKS+2,x
-  sbc #96
-  sta MR0
-  lda H_BLOCKS+3,x
-  sbc #0
-  sta MR1
-  ldy MCOUNT
-  beq done
-loop: ldx MORDER-1,y
-  lda OXL,x
-  cmp MC0
-  lda OXH,x
-  sbc MC1
-  bne next
-  lda OYL,x
-  cmp MR0
-  lda OYH,x
-  sbc MR1
-  bne next
-  lda OSTATUS,x
-  ora #2
-  sta OSTATUS,x
-next: dey
-  bne loop
-done: rts
+CODE M_BODY_LOOKS \ The level 16-only scan runs from the phase bank.
+  lda #$D9
+  sta $5115
+  jsr $BE00
+  lda #$81
+  sta $5115
+  rts
 END-CODE
 6899 CONSTANT M_TRAP_BYTES  \ size of temple block list, FF means no saved grid
 68A2 CONSTANT M_TRAP_STATE  \ 0 no trial, 1 new grid, 2 grid matches the last rebuild

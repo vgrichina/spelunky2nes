@@ -9,6 +9,8 @@ const fs = require('fs'), path = require('path');
 const { assemble } = require('../forth/tools/asm');
 const K8 = 0x2000, TALL = 90, GAME = 91, SPRITES = 118, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
 const FAST_ROW = 0xDB00;
+const MOB_BOUNDS = 0xBD00;
+const MOB_LOOKS = 0xBE00;
 const fail = s => { throw Error('olmec-bank: ' + s); }, hex = n => n.toString(16).toUpperCase();
 const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n');
 const symbols = f => new Map(lines(f).map(l => [l.slice(5), parseInt(l, 16)]));
@@ -59,7 +61,7 @@ function link(game, out, title) {
   let prep = body.slice(header, fixed);
   for (const [a, b] of [['jsr FETCH_TILE', 'jsr TALL_FETCH_TILE'], ['oldpart: jsr SELECT_DATA', 'oldpart: lda #2\n  sta MAPPER_BANK\n  sta $5116'], ['adc #$69', 'adc #$C9'], ['ora #$C0', 'ora #$D4'], ['lda $C400,y', 'lda $D800,y']]) { if (!prep.includes(a)) fail('olmec-draw.fth has no ' + a); prep = prep.replace(a, () => b); }
   const directRows = fs.readFileSync('forth/forth/olmec-row-direct.fth', 'latin1');
-  for (const name of ['BG_ROW_POINTERS', 'BG_READ_TILE_RECORD']) {
+  for (const name of ['BG_ROW_VISIBLE', 'BG_ROW_POINTERS', 'BG_READ_TILE_RECORD']) {
     const definition = new RegExp('^CODE ' + name + '\\b[^]*?^END-CODE', 'm');
     if (!definition.test(prep) || !definition.test(directRows)) fail('no row decoder ' + name);
     prep = prep.replace(definition, () => directRows.match(definition)[0]);
@@ -88,7 +90,7 @@ function link(game, out, title) {
 changed:`);
   fs.writeFileSync(path.join(out, 'body-header.fth'), 'HIDE\n' + body.slice(0, header)); fs.writeFileSync(path.join(out, 'body-prep.fth'), 'HEX HIDE\n' + prep + '\nDECIMAL\n');
   const art = JSON.parse(fs.readFileSync('build/art/olmec/area-layout.json'));
-  const fauna = process.env.OLMEC_WORSHIPPERS === '1';
+  const fauna = process.env.OLMEC_WORSHIPPERS !== '0';
   const { page, spritesOf } = require('./area-beasts');
   const { at } = page('olmec'), worshipArt = spritesOf('olmec');
   const worshipFrames = name => worshipArt[name].frames.map(f => at[worshipArt[name].page + ':' + f]);
@@ -154,13 +156,23 @@ function join(out, file) {
   put(88, fs.readFileSync(path.join(out, 'olmec-88.bin')));
   const layout = JSON.parse(fs.readFileSync(path.join(out, 'pack/overlay-layout.json')));
   const map = fs.readFileSync(path.join(out, 'pack/overlay-map-89.bin'));
+  const gameDir = process.env.GAME || 'build/levels/game';
   const tallSymbols = symbols(path.join(out, 'tall.sym'));
   const fast = word(fs.readFileSync('forth/forth/olmec-row-fast.fth', 'latin1'), 'BG_FAST_ROW')
     .trimEnd().split('\n').slice(1, -1).map((line, i) => [line, i + 2]);
   const program = assemble('BG_FAST_ROW', fast, FAST_ROW, name => tallSymbols.get(name));
   const atFast = FAST_ROW - 0xc000;
-  if (layout.sizes.mapBytes > atFast || atFast + program.length > K8) fail('fast rows do not fit after the phase maps');
+  const atBounds = MOB_BOUNDS - 0xa000;
+  if (layout.sizes.mapBytes > atFast || atFast + program.length > atBounds) fail('fast rows do not fit after the phase maps');
   Buffer.from(program).copy(map, atFast);
+  const mobCode = fs.readFileSync('forth/forth/olmec-mob-bounds.fth', 'latin1');
+  const mobSymbols = symbols(path.join(gameDir, 'mobs/mobs.sym')), gameSymbols = symbols(path.join(gameDir, 'game.sym'));
+  for (const [name, start, end] of [['OLMEC_MOBS_MISS', MOB_BOUNDS, MOB_LOOKS], ['M_BODY_LOOKS', MOB_LOOKS, 0xC000]]) {
+    const source = word(mobCode, name).trimEnd().split('\n').slice(1, -1).map((line, i) => [line, i + 2]);
+    const code = assemble(name, source, start, n => mobSymbols.get(n) ?? gameSymbols.get(n));
+    if (start + code.length > end) fail(name + ' does not fit');
+    Buffer.from(code).copy(map, start - 0xA000);
+  }
   put(89, map);
   const spriteArt = 'build/art/olmec/';
   const area = JSON.parse(fs.readFileSync(spriteArt + 'area-layout.json'));
@@ -168,7 +180,6 @@ function join(out, file) {
   const { packFrames } = require('../forth/tools/pack-frames');
   const sprites = packFrames(framePage('frames'), { base: area.windowBankBase1K, banks: framePage('frame-banks'),
     slots: framePage('frame-slots'), masks: framePage('frame-masks') });
-  const gameDir = process.env.GAME || 'build/levels/game';
   fs.readFileSync(path.join(gameDir, 'draw-5.bin')).copy(sprites, 0xF00);
   put(SPRITES, sprites);
   const art = fs.readFileSync(path.join(out, 'pack/olmec-area.chr')), chr = 16 + 128 * K8;

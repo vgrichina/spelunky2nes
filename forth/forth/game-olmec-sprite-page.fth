@@ -2,17 +2,6 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 HEX
 CODE OLMEC_KNEELS \ A = picture flags from OLLOOK
-  pha
-  lda #L_WORSHIP_PAGE
-  jsr RAM_ALIAS
-  ldx #63
-again: lda OTYPE,x
-  cmp #IT_HAWKMANWORSHIP
-  beq hawk
-  cmp #IT_CAVEMANWORSHIP
-  bne next
-  pla
-  pha
   and #$40
   bne still
   lda H_TIME+1
@@ -28,8 +17,19 @@ phase: cmp #9
   bcs phase
 cave: tay
   lda L_WORSHIP_FRAMES,y
-  jmp draw
+  jmp keep
 still: lda L_WORSHIP_FRAMES
+keep: pha                \ all kneeling cavemen share one animation clock
+  lda #L_WORSHIP_PAGE
+  jsr RAM_ALIAS
+  ldx #63
+again: lda OTYPE,x
+  cmp #IT_HAWKMANWORSHIP
+  beq hawk
+  cmp #IT_CAVEMANWORSHIP
+  bne next
+  pla
+  pha
   jmp draw
 hawk: lda #L_HAWK_WORSHIP
 draw: stx OLMEC_N

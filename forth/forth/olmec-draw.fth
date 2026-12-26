@@ -890,9 +890,6 @@ oldpart: jsr SELECT_DATA
 oldrow: lda #0
   sta BG_RECORD_MODE
   sta BG_ROW_COUNT
-  jsr BG_ROW_VISIBLE
-  bcc next_old_row
-  lda #0
   sta BG_FULL_ROW
   lda BG_ROW
   sec
@@ -912,6 +909,8 @@ oldrow: lda #0
   bcc next_old_row
   beq next_old_row
 scan_old_row:
+  jsr BG_ROW_VISIBLE
+  bcc next_old_row
   lda CTILE
   clc
   adc #1
