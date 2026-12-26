@@ -141,10 +141,11 @@ put('  const look = shownLook(g), blocks', `  const look = shownLook(g);
       },
     });
     let r32 = seed ^ 0x5EED; const own = n => (r32 = (Math.imul(r32, 1664525) + 1013904223) >>> 0, (r32 >>> 8) % n); freed.length = 0;
+    // Not the ice under Kali's altar: here it goes after ALTAR-CHANGE, so that the altar would fall a step late; a real yell comes before it, ICE-LOOSE
     // what the yeti king's yell does: at the end of a step of the console HL_ICEBLOCK of hero-later.fth lets a block of ice near the hero loose
     freeIce = ram => {
       if (process.env.LOOSE === '0' || w.paused || w.exited || own(12) || looseIce(w).length > 7) return;
-      const near = []; for (let i = 0; i < w.kind.length; i++) if (ram[i] === K.ice && w.kind[i] === K.ice && Math.abs(i % w.cols * 16 + 8 - w.hero.x) < 80 && Math.abs((i / w.cols | 0) * 16 + 8 - w.hero.y) < 64) near.push(i);
+      const near = []; for (let i = 0; i < w.kind.length; i++) if (ram[i] === K.ice && w.kind[i] === K.ice && w.kind[i - w.cols] !== K.sacAltarLeft && w.kind[i - w.cols] !== K.sacAltarRight && Math.abs(i % w.cols * 16 + 8 - w.hero.x) < 80 && Math.abs((i / w.cols | 0) * 16 + 8 - w.hero.y) < 64) near.push(i);
       if (near.length) { freed.push(near[own(near.length)]); return freed[0]; }
     };
     w.kind.forEach((k, i) => { if (k === K.thinIce || k === K.darkFall) low[i] = 9; if (k === K.thinIce) thin.push({ i, left: 60 }); }); w.thin = thin;
