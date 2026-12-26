@@ -215,6 +215,15 @@ function drowned(o,w){
     if(!lava(w,x,o.y-1)||o.type==='tombLord'&&lava(w,x,o.y+30))return false;       // he still leaves his sceptre
     released(o,w);w.remove(o);return true;
 }
+// w.nes: only who has his feet in the lava can be under it; whom the hero holds is left alone; a man lies dead at once, all others are gone at once
+// and leave nothing: a skull or gems would mostly fall into the lava too
+function burns(o,w,go){
+    const big=o.type==='giantSpider',x=o.x+(big?16:8);
+    if(o.held||!lava(w,x,o.y+(big?30:14))){go(o,w);return;}
+    if(o.type!=='caveman'&&o.type!=='shopkeeper'||lava(w,x,o.y-1)){w.remove(o);return;}
+    o.status=S.DEAD;o.deadBody=true;
+    burnsUp(o,w,go);
+}
 function burnsUp(o,w,go){                           // creatures.js: dead, and nobody's kill
     if(o.held||!lava(w,o.x+(o.type==='giantSpider'?16:8),o.y+(o.type==='giantSpider'?30:14))){go(o,w);return;}
     const was={...w.stats};
@@ -227,6 +236,7 @@ const sinks=o=>{o.sunk=(o.sunk||0)+1;if(o.sunk>=10){o.sunk-=20;o.y++;}};     // 
 function lavaTakes(w){                              // after their own steps: oItem 213-240, oTreasure 90-100, oJar, oSkull, oDice, oDamsel 128
     for(const o of w.objects){
         if(o.type==='pushBlock'&&!o.dead){
+            if(w.nes)continue;                      // not on the console yet
             if(lava(w,o.x+8,o.y+14)&&!w.map.hit(o.x+8,o.y+17,1,1,SOLID,o)){if(o.inLava)o.y=o.lavaY;sinks(o);o.vy=0;o.inLava=true;o.lavaY=o.y;}
             else o.inLava=false;
             continue;
@@ -236,8 +246,13 @@ function lavaTakes(w){                              // after their own steps: oI
             if(!o.invincible&&lava(w,o.x,o.y+6)){if(o.hp>0){o.hp=0;w.stats.damselsKilled++;}o.status=S.DEAD;o.deadBody=true;o.vx=0;o.vy=26;}
             continue;
         }
-        if(inLava(w,o.x-3,o.y-3,7,7)){o.vx=o.vy=0;sinks(o);}
-        if(o.type!=='sceptre'&&lava(w,o.x,o.y-5)){if(o.type==='bomb')w.detonate(o);else w.remove(o);}
+        if(w.nes){                                  // one point, a pixel in 16 steps, a bomb bursts in its next step
+            if(!lava(w,o.x,o.y+3))continue;
+            const b=o.w?box(o):{x:o.x-o.half,y:o.y-o.top,w:2*o.half,h:o.top+o.bottom};
+            if(!o.vx&&!o.vy&&w.map.hit(b.x,b.y+b.h,b.w,1,SOLID,o))continue;     // what lies still on the lava's floor since the level began stays there
+            o.vx=o.vy=0;if(w.time%16===0)o.y++;
+        }else if(inLava(w,o.x-3,o.y-3,7,7)){o.vx=o.vy=0;sinks(o);}
+        if(o.type!=='sceptre'&&lava(w,o.x,o.y-5)){if(o.type==='bomb'&&w.nes){if(o.fuse!==undefined)o.fuse=1;}else if(o.type==='bomb')w.detonate(o);else w.remove(o);}
     }
 }
 // oRope: each piece in the lava lights a flame that climbs a pixel a step; a piece it touches goes a step later.
@@ -596,6 +611,7 @@ function install(c=C){
         if(has(o.type)){step(o,w);return;}
         if(o.type==='sight')wakes(o,w);
         else if(w.hasLava&&enemy(o)&&active(o,w)){
+            if(w.nes&&!A.has(o.type)&&!Z.has(o.type)){burns(o,w,old.step);return;}
             if(drowned(o,w))return;
             if(!A.has(o.type)&&!Z.has(o.type)){burnsUp(o,w,old.step);return;}
         }

@@ -92,10 +92,21 @@ function words(game, out) {
   }), listOf = b => each.map(e => e.all.findIndex(l => l.type === b.type)).find(i => i >= 0);
   fs.writeFileSync(path.join(out, 'beasts-link.fth'), `\\ Made by compiler/area-beasts.js\nHEX\n${hex(THING.damsel)} CONSTANT GB_LADY\n${hex(THING.yeti)} CONSTANT GB_YETI\n${hex(THING.hawkman)} CONSTANT GB_HAWK\n${hex(killed('hawkmen'))} CONSTANT GB_HAWKS\n${hex(FIRST + lists('jungle').findIndex(l => l.type === 'manTrap'))} CONSTANT GB_MANTRAP\n${hex(killed('mantraps'))} CONSTANT GB_MANTRAPS\n${hex(killed('yetis'))} CONSTANT GB_YETIS\n${hex(killed('alienbosses'))} CONSTANT GB_BOSSES\n${[...used].map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('')}` +
     each.map(e => e.text).join('') +
-    table('GB_TBASE', base) + table('GB_TRIGHT', boxes.map(([x, , w]) => x + w - 1)) + table('GB_TWIDE', boxes.map(b => b[2] - 1)) + table('GB_TTOP', boxes.map(b => b[1])) + table('GB_THIGH', boxes.map(b => b[3] - 1)) +
+    lavaTables(table) + table('GB_TBASE', base) + table('GB_TRIGHT', boxes.map(([x, , w]) => x + w - 1)) + table('GB_TWIDE', boxes.map(b => b[2] - 1)) + table('GB_TTOP', boxes.map(b => b[1])) + table('GB_THIGH', boxes.map(b => b[3] - 1)) +
     table('GB_LIST', byType(b => FIRST + listOf(b) - b.first + 256 & 255)) + table('GB_MARK', byType(b => 128 | FIRST + listOf(b) + (b.begins ?? 0))) + 'DECIMAL\n', 'latin1');
 }
-const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP'];       // forth/forth/game-mobs.fth and others call them by these places
+// what lava does to whom, for GB_BURNS and GB_SINKS: levels 13-15, 42 columns
+function lavaTables(table) {
+  const J = require('../reference/area-jungle'), C = require('../reference/creatures'), { kinds, kindLiquid } = require('./kinds').romKinds(true), liquid = kindLiquid || require('./kinds').kindLiquid;
+  const value = /^(gold(Bars?|Nugget|Chunk)|(emerald|sapphire|ruby)(Big)?|diamond)$/, made = Object.fromEntries([...fs.readFileSync('forth/item-game.sh', 'latin1').matchAll(/([0-9A-F]{2}) CONSTANT IT_(\w+)/g)].map(m => [parseInt(m[1], 16), m[2]]));
+  const BORN = { SPIDER: 'spider', GOLDCHUNK: 'goldChunk', FISHBONE: 'fishBone', FIREFROGBOMB: 'fireFrogBomb', MATTOCKHEAD: 'mattockHead', LAMPITEM: 'lampItem' };                  // not in the list of things
+  const name = i => Object.keys(THING).find(n => THING[n] === i) ?? { 0xE1: 'giantSpider', 0xE2: 'skeleton', 0xE3: 'ghost', 0xE4: 'sight' }[i] ?? (made[i] ? BORN[made[i]] ?? made[i].toLowerCase() : '');
+  const sort = n => n === 'damsel' ? 32 : C.has(n) ? (/^(ghost|sight)$/.test(n) ? 0 : 1) | (/^(caveman|shopkeeper)$/.test(n) ? 8 : 0) | (n === 'giantSpider' ? 16 : 0) : n && n !== 'none' && !specs[n] && (value.test(n) || J.isItem({ type: n })) ? 2 | (n === 'bomb' ? 4 : 0) | (n === 'sceptre' ? 64 : 0) : 0;
+  const rows = Array.from({ length: 48 }, (_, r) => r < 34 ? 0x6000 + 42 * r : 0x6000);
+  return table('GB_16', [0, 16, 32, 48]) + table('GB_ROWLO', rows.map(a => a & 255)) + table('GB_ROWHI', rows.map(a => a >> 8)) + table('GB_LIQUID', kinds.map((k, i) => liquid[i] !== 2 ? 0 : k.name === 'lava' ? 128 : 1)) +
+    table('GB_SORT', Array.from({ length: 85 + 32 }, (_, i) => sort(name(i < 85 ? i : i - 85 + 0xE0))));
+}
+const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST'];       // forth/forth/game-mobs.fth and others call them by these places
 function join(game, out, rom, mobs = 'build/area-mobs') {
   const bytes = fs.readFileSync(rom), sym = new Map([...lines(path.join(game, 'game.sym')), ...lines(path.join(out, 'beasts.sym'))].map(l => [l.slice(5), parseInt(l, 16)]));
   const put = (n, b) => { const to = bytes.subarray(16 + n * K8, 16 + (n + 1) * K8); if (to.some(x => x && x !== 255)) fail(`bank ${n} is in use`); if (b.length !== K8) fail(`bank ${n}: ${b.length} bytes`); b.copy(to); };

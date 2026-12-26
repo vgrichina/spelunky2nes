@@ -16,9 +16,9 @@ Module._load = function (name, ...rest) {
   if (name !== './area-olmec') return load.call(this, name, ...rest);
   const [ice, temple] = ['ice', 'temple'].map(n => load.call(this, path.join(__dirname, `../../reference/area-${n}.js`), ...rest));
   return { install(c) {
-    if (c.ice) return; const { after } = c; ice.install(c); const mines = c.step; temple.install(c); const own = c.step;
-    c.step = (o, w) => (temple.has(o.type) || o.type === 'sight' ? own : mines)(o, w);   // not on the console yet: lava swallows and burns the mines' creatures
-    for (const n of ['before', 'after', 'behind', 'idol', 'solids', 'resting', 'use', 'favor']) delete c[n]; if (after) c.after = after;   // that of this test, see below
+    if (c.ice) return; const { after } = c; ice.install(c); temple.install(c);
+    for (const n of ['before', 'after', 'behind', 'idol', 'solids', 'resting', 'use', 'favor']) delete c[n];
+    c.after = w => { after?.(w); if (w.hasLava && w.level < 16) temple.lavaTakes(w); };   // not on the console yet: ropes that burn, push blocks that sink
     c.before = w => { if (w.spurts?.length && w.level < 16) temple.spurts(w); };
     // an arrow trap sees the box of a creature's picture; a ray, a wave and magma never (oDetritus is not among the collisions of oArrowTrapTest)
     c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'fly'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
@@ -145,6 +145,7 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
   if (w.map.collisionRows > w.rows && (process.env.FALL || rnd(3))) for (let i = 0; i < 400; i++) { const c = 1 + rnd(COLS - 2), r = 28 + rnd(9), at = (c, r) => w.map.flags(c, r) & flags.solid; if (!at(c, r) && !at(c, r - 1) && at(c, r + 1)) return { kind: 'scene', name: 'low', x: c * 16 + 8, y: r * 16 + 8, pad: 0, dash: [[0, 40]] }; }
   const WET = KIND.water;
   if (w.kind.includes(WET) && rnd(2)) for (let i = 0; i < 400; i++) { const x = 24 + rnd(COLS * 16 - 48), y = (1 + rnd(ROWS - 3)) * 16 + 8; if (w.kind[(y >> 4) * COLS + (x >> 4)] === WET && free(x, y)) return { kind: 'scene', name: 'lake', x, y, pad: rnd(3), dash: [] }; }
+  if (w.hasLava && w.level < 16 && (process.env.LAVA || rnd(3) === 0)) for (let i = 0; i < 400; i++) { const c = 1 + rnd(COLS - 2), r = 3 + rnd(ROWS - 6); if (free(c * 16 + 8, r * 16 + 8) && w.map.flags(c, r + 1) & flags.solid && [-4, -3, -2, 2, 3, 4].some(d => [0, 1, 2].some(e => w.kind[(r + e) * COLS + c + d] === KIND.lavaTop))) return { kind: 'scene', name: 'by the lava', x: c * 16 + 8, y: r * 16 + 8, pad: 0, dash: [] }; }
   const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();`);
 put('  const look = shownLook(g), blocks', `  const look = shownLook(g);
   if (level > 8 && level < 13) {
@@ -229,6 +230,7 @@ put("  if (!from) { starts(); Object", "  if (!from) { Object");
 put('  buttonTests(s, ask);\n', '');
 // Creatures and push blocks fall out of the ice caves: now and then one is put over the abyss, with FALL=1 all the time: LEVEL=9 FALL=1 SMOKE=9 ... 1 1 - n
 if (process.env.GUN) put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 50 === 5');
+if (process.env.LAVA) put('++calm > 25) meet', '++calm > 12) meet');
 if (process.env.FALL) { put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 60 === 5'); put('++calm > 25) meet', '++calm > 4) meet'); }
 put('function meet(s, play, rnd) {\n', `function over(s, play, rnd) {
   const { w } = play, { map } = w; if (w.viewY < 352) return false;
@@ -244,7 +246,24 @@ put('function meet(s, play, rnd) {\n', `function over(s, play, rnd) {
   }
   return false;
 }
+// Levels 13-15: a creature of the mines, the damsel or a thing is put just over lava, with LAVA=1 all the time
+function overLava(s, play, rnd) {
+  const { w } = play, wet = (c, r) => w.kind[r * COLS + c] === KIND.lavaTop || w.kind[r * COLS + c] === KIND.lavaSpurt, free = (c, r) => !w.map.flags(c, r) && w.kind[r * COLS + c] === KIND.empty;
+  const mobs = play.mobs().filter(o => o.active && !o.held && /^(snake|bat|spider|giantSpider|caveman|skeleton|damsel)$/.test(o.type) && !o.cost), things = play.items().filter(o => !o.buried && !o.held && !o.attachedId && !o.static && !o.cost && !/^(rope|explosion|boulder|ball|goldIdol|lamp|kali|giantTiki|bones|xMarket|tikiTorch|arrow$)/.test(o.type) && play.slot(o) !== undefined && !(s.byte('OFL', play.slot(o)) & 4) && o.x > w.viewX && o.x < w.viewX + 256 && o.y > w.viewY && o.y < w.viewY + 224);
+  if (!w.kind.some((k, i) => k === KIND.lavaTop && (i % COLS) * 16 > w.viewX && (i % COLS) * 16 < w.viewX + 256 && (i / COLS | 0) * 16 > w.viewY + 16 && (i / COLS | 0) * 16 < w.viewY + 224)) return false;
+  const o = mobs.length && (rnd(2) || !things.length) ? mobs[rnd(mobs.length)] : things[rnd(things.length)]; if (!o) return false;
+  const mob = mobs.includes(o), big = o.type === 'giantSpider';
+  for (let i = 0; i < 300; i++) {
+    const c = Math.max(2, Math.min(COLS - 4, (w.viewX >> 4) + rnd(17))), r = Math.max(3, (w.viewY >> 4) + rnd(15)); if (!wet(c, r) || !free(c, r - 1) || !free(c, r - 2) || big && !(wet(c + 1, r) && free(c + 1, r - 1) && free(c + 1, r - 2))) continue;
+    const d = mob && o.type !== 'damsel' ? 0 : 8, X = c * 16 + d, Y = (r - (big ? 2 : 1)) * 16 + d - (big ? 0 : rnd(8)); if (Math.abs(X - w.hero.x) < 40 && Math.abs(Y - w.hero.y) < 40 || [...play.items(), ...play.mobs()].some(p => p !== o && Math.abs(p.x - X) < 24 && Math.abs(p.y - Y) < 24)) continue;
+    const n = play.slot(o); if (n === undefined) return false; o.x = X; o.y = Y; o.vx = o.vy = 0; for (const [k, v] of [['OX', X], ['OY', Y], ['OVX', 0], ['OVY', 0]]) { s.poke(k + 'L', v & 255, n); s.poke(k + 'H', v >> 8, n); }
+    if (mob) s.poke('MDIRTY', 1); else s.poke('OSTATUS', 2, n);
+    saw('over lava: ' + (mob ? o.type : 'a thing')); return true;
+  }
+  return false;
+}
 function meet(s, play, rnd) {
+  if (play.w.hasLava && play.w.level < 16 && (process.env.LAVA || rnd(3) === 0) && overLava(s, play, rnd)) return true;
   if (play.w.map.collisionRows > play.w.rows && (process.env.FALL || rnd(3)) && over(s, play, rnd)) return true;
 `);
 put('  play.end = () => { for', '  play.end = () => { result.sunk += play.w.fallen ?? 0; for');

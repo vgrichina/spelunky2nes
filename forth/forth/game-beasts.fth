@@ -328,6 +328,285 @@ next: dex
   bpl l
   rts
 END-CODE
+\ Lava of levels 13-15 against the mines' creatures and against things: `burnsUp` and `lavaTakes` of reference/area-temple.js with w.nes. GB_SORT, by type:
+\ bit 0 an enemy, 1 a thing or treasure, 2 a bomb, 3 a caveman or shopkeeper, 4 the giant spider, 5 the damsel, 6 the sceptre.
+7F6D CONSTANT GB_AT    \ place in the order
+7F6E CONSTANT GB_DX
+7F6F CONSTANT GB_WHAT
+7F70 CONSTANT GB_LY
+CODE GB_WET \ X = slot: carry set, lava at x + GB_DX, y + A (A from -128 to 127). X stays
+  ldy #0
+  cmp #$80
+  bcc down
+  dey
+down: clc
+  adc OYL,x
+  sta GB_LY
+  tya
+  adc OYH,x
+  cmp #4
+  bcs dry
+  tay
+  lda GB_LY
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  ora GB_16,y
+  tay
+  lda GB_ROWLO,y
+  sta H_PTR
+  lda GB_ROWHI,y
+  sta H_PTR+1
+  clc
+  lda OXL,x
+  adc GB_DX
+  pha
+  lda OXH,x
+  adc #0
+  tay
+  pla
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  cpy #4
+  bcs dry
+  ora GB_16,y
+  tay
+  lda (H_PTR),y
+  tay
+  lda GB_LIQUID,y
+  beq dry
+  bmi wet
+  lda GB_LY           \ the surface begins one line lower
+  and #15
+  beq dry
+wet: sec
+  rts
+dry: clc
+  rts
+END-CODE
+CODE GB_NEAR \ carry set: the creature in slot X is awake in this step, as AINVIEW of area-magma.fth. X stays
+  sec
+  lda OXL,x
+  sbc LOGICX
+  tay
+  lda OXH,x
+  sbc LOGICX+1
+  sta GB_LY
+  tya
+  clc
+  adc #19
+  tay
+  lda GB_LY
+  adc #0
+  beq inx
+  cmp #1
+  bne no
+  cpy #87
+  bcs no
+inx: sec
+  lda OYL,x
+  sbc LOGICY
+  tay
+  lda OYH,x
+  sbc LOGICY+1
+  sta GB_LY
+  tya
+  clc
+  adc #19
+  tay
+  lda GB_LY
+  adc #0
+  beq yes
+  cmp #1
+  bne no
+  cpy #7
+  bcs no
+yes: sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE GB_BURNS \ A = GB_SORT of the enemy in slot X. X stays
+  sta GB_WHAT
+  and #$10
+  bne giant
+  lda #8
+  sta GB_DX
+  lda #14
+  bne feet
+giant: lda #16
+  sta GB_DX
+  lda #30
+feet: jsr GB_WET
+  bcc out
+  jsr GB_NEAR
+  bcc out
+  cpx HELD
+  beq out
+  lda GB_WHAT          \ all but men are gone at once, nobody's kill
+  and #8
+  beq under
+  lda #$FF
+  jsr GB_WET
+  bcs under
+  lda #0               \ he is dead and sinks
+  sta OHP,x
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYH,x
+  lda #26
+  sta OVYL,x
+  lda #99
+  sta OXF,x
+  lda OTIMERH,x        \ CWAIT: he has been counted, COUNT_BODY of game-mobs.fth
+  ora #$80
+  sta OTIMERH,x
+  rts
+under: lda #$FF        \ as MREMOVE
+  sta OTYPE,x
+  lda #0
+  sta OFL,x
+  sta GB_LEFT
+  inc GB_LEFT
+  lda #32       \ a picture that GONE of game-gone.fth does not count
+  sta OANIM,x
+out: rts
+END-CODE
+CODE GB_SINKS \ A = GB_SORT of the thing in slot X, that is awake: in lava it stands still and sinks, 5 under the surface it is gone. X stays
+  sta GB_WHAT
+  lda #0
+  sta GB_DX
+  lda GB_WHAT
+  and #$20
+  bne lady
+  lda #3
+  jsr GB_WET
+  bcc out
+  lda #0
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYL,x
+  sta OVYH,x
+  lda H_TIME
+  and #15
+  bne deep
+  inc OYL,x
+  bne deep
+  inc OYH,x
+deep: lda #$FB
+  jsr GB_WET
+  bcc out
+  lda GB_WHAT
+  and #$40
+  bne out
+  lda GB_WHAT
+  and #4
+  bne bomb
+  lda OSTATUS,x
+  ora #$80
+  sta OSTATUS,x
+  lda #1
+  ora IG_REMOVED
+  sta IG_REMOVED
+out: rts
+bomb: lda OTIMERL,x    \ one that is lit bursts in its next step
+  ora OTIMERH,x
+  beq out
+  lda #1
+  sta OTIMERL,x
+  lda #0
+  sta OTIMERH,x
+  rts
+lady: lda #6
+  jsr GB_WET
+  bcc out
+  lda #0
+  sta OHP,x
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYH,x
+  lda #26
+  sta OVYL,x
+  lda #99
+  sta OXF,x
+  rts
+END-CODE
+CODE GB_SORTED \ A = GB_SORT of slot X
+  ldy OTYPE,x
+  cpy #85
+  bcc low
+  cpy #$E0
+  bcs high
+  lda #0
+  rts
+high: lda GB_SORT-$E0+85,y
+  rts
+low: lda GB_SORT,y
+  rts
+END-CODE
+CODE GB_FIRST \ before MOBS-STEP
+  jsr GB_BEFORE
+  lda AREA_NUMBER
+  cmp #3
+  bne none
+  txa
+  pha
+  ldy IG_CREATURES
+  beq done
+next: dey
+  sty GB_AT
+  ldx IG_CORDER,y
+  jsr GB_SORTED
+  tay
+  lsr a
+  bcc on
+  tya
+  jsr GB_BURNS
+on: ldy GB_AT
+  bne next
+done: pla
+  tax
+none: rts
+END-CODE
+CODE GB_LAVAS \ behind MOBS-STEP; X does not stay
+  lda AREA_NUMBER
+  cmp #3
+  bne none
+  ldx #63
+next: jsr GB_SORTED
+  tay
+  and #$22
+  beq on
+  and #$20
+  bne awake
+  lda OFL,x            \ buried, or a creature's slot
+  and #$22
+  bne on
+  lda OSTATUS,x        \ removed, a part of the background, at rest
+  and #$99
+  bne on
+  tya
+  and #4
+  beq awake
+  lda OANIM,x          \ a bomb that sticks
+  bne on
+awake: cpx HELD
+  beq on
+  tya
+  pha
+  jsr OBJECT_VISIBLE
+  tay
+  pla
+  cpy #0
+  beq on
+  jsr GB_SINKS
+on: dex
+  bpl next
+none: rts
+END-CODE
 CODE GB_AFTER \ behind MOBS-STEP: who fell out of the room is gone, stunned ones that fly hit others
   txa
   pha
@@ -347,6 +626,7 @@ alive: lda GB_FLUNG
 still: lda #0
   sta GB_FLUNG
   jsr GB_FALLEN
+  jsr GB_LAVAS
   lda GB_FLY
   ora GB_LEFT
   beq none
