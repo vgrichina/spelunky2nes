@@ -9,6 +9,7 @@ const {shakeProbe}=require('./shake-probe');
 const dir='build/engine/olmec-tall/',read=name=>fs.readFileSync(dir+name);
 const sym=Object.fromEntries(read('overlay.sym').toString().trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
 const chr=read('overlay.chr'),data=read('test-data.bin'),panel=read('overlay-pixels.bin');
+const backdrop=read('overlay-data.bin').subarray(0x1d00,0x1d81);
 const kind=Uint8Array.from(data.subarray(0x600,0x600+2310)),look=Uint8Array.from(data.subarray(0x1000,0x1000+2310));
 const publishedLook=look.slice(),even=process.argv.includes('--even'),audit=rasterAudit(sym);
 const shaking=process.argv.includes('--shake');
@@ -35,10 +36,11 @@ function seed(){
 }
 function guard(){
   for(const a of protectedAddresses)assert.equal(n.prgRam[a-0x6000],sentinel(a),'bank zero '+a.toString(16));
-  for(const [lo,hi] of [[0x906,0x90f],[0x1216,0x13ff],[0x1900,0x1fff]])for(let i=lo;i<=hi;i++)
+  for(const [lo,hi] of [[0x906,0x90f],[0x1216,0x13ff],[0x1900,0x1cff],[0x1d81,0x1fff]])for(let i=lo;i<=hi;i++)
     assert.equal(n.prgRam[offset+i],sentinel(i),'map bank gap '+i.toString(16));
   for(let i=0x1000;i<0x2000;i++)assert.equal(n.prgRam[3*8192+i],sentinel(i),'later-creature bank 3');
   assert.deepEqual(n.prgRam.subarray(offset+0x1400,offset+0x1900),Uint8Array.from(data.subarray(0,0x500)),'cached LOOK planes');
+  assert.deepEqual(n.prgRam.subarray(offset+0x1d00,offset+0x1d81),Uint8Array.from(backdrop),'cached backdrop');
   assert.deepEqual(n.prgRam.subarray(offset,offset+2310),kind,'KIND');
   assert.deepEqual(n.prgRam.subarray(offset+0x910,offset+0x910+2310),look,'LOOK');
 }
