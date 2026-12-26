@@ -609,13 +609,16 @@ function game(g, seed, level, progress = {}) {
     for (const o of w.objects) if (o.type === 'ropeTop' && o.count === undefined) { o.count = 0; o.end = w.objects.find(e => e.type === 'ropeEnd' && !e.hook && e.x === o.x && e.y === o.y + 8 * e.count); if (o.end) o.end.hook = o; }
     for (const o of w.objects) if (o.end) { if (o.end.dead) { o.turn = o.end.turn ?? o.turn; o.end = undefined; } else o.count = o.end.count; }
   }
-  // cells that are empty now show the cave, and the edge of a wall that hung in the cell above goes with it. Behind a push block that is only what comes later
+  // A broken wall takes its edge above with it, even when it exposes water.
   function blast(cells, before) {
     const under = i => blocks.find(t => !t.sprite && t.cell === i);
-    for (const i of cells) if (w.kind[i] === KIND.empty && before[i] !== KIND.empty) {
+    for (const i of cells) {
+      const empty = w.kind[i] === KIND.empty && before[i] !== KIND.empty;
+      const exposedWater = before[i] === KIND.brickWet && (w.kind[i] === KIND.water || w.kind[i] === KIND.waterTop);
+      if (!empty && !exposedWater) continue;
       const altar = ALTAR.includes(look[i]), t = under(i);
       s.altars += altar; s.webs += look[i] === names.sWeb; s.blown += !!(kindFlags[before[i]] & flags.solid); s.gold += look[i] === names.sBrickGold || look[i] === names.sBrickGoldBig;
-      if (t) t.under = caveLook(i); else look[i] = caveLook(i);
+      if (empty) { if (t) t.under = caveLook(i); else look[i] = caveLook(i); }
       if (altar || !(kindFlags[before[i]] & flags.solid)) continue;
       const u = under(i - COLS), edge = [names.bgCaveTop_0_0, names.bgCaveTop_1_0];
       if (u ? edge.includes(u.under) : edge.includes(look[i - COLS])) if (u) u.under = caveLook(i - COLS); else look[i - COLS] = caveLook(i - COLS);
@@ -746,6 +749,7 @@ function machine() {
     'ITEM-GAME-ACTIONS'() { s.acts?.(); },
     'ITEM-GAME-MOTION'() { s.loaded?.(); },
     'TALK-STEP'() { s.heard = s.byte('IG_SAY'); },
+    ...(sym.HUD_BOMB !== undefined ? { HUD_BOMB() { s.sticky?.(); } } : {}),
     RUBBLE() { if (debris[s.byte('IG_SCAN_KIND')]) s.rubbleCalls++; },
     FX_EMIT() { if (s.particles) s.particles.push({ ordinal: s.rubbleCalls, kind: nes.state.a,
       x: s.word('FX_ORIGIN'), y: s.byte('FX_ORIGIN', 2) | s.byte('FX_ORIGIN', 3) << 8, age: 0 }); },
@@ -964,7 +968,9 @@ function follow(s, seed, level, g, progress) {
     && g.kind[(o.y + (o.bottom ?? 8) >> 4) * COLS + (o.x >> 4)] !== KIND.pushBlock; }), what + ': nothing lies still at the start: ' + itemOrder().map(i => `${typeName(field('OTYPE', i))}/${i} ${wide('OX', i)},${wide('OY', i)} OFL ${field('OFL', i)} OSTATUS ${field('OSTATUS', i)}`).join(', '));
   let alive = play.mobs().length, shown = play.picture(), next = null, drew = false, seen = { x: -1, y: -1 };
   s.particles = []; s.rubbleCalls = 0;
-  const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = s.lookout = null; };
+  let queuedSticky;
+  s.sticky = () => { queuedSticky = !!play.w.equipment.paste; };
+  const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = s.lookout = s.sticky = null; };
   play.light = s.light; s.relit = false;
   Object.assign(play, { seed, level, g, steps: () => steps, shift: () => s.byte('SHAKE_DELTA') << 24 >> 24 });   // how far the picture shakes is the engine's, how long is ours
   s.shakes = () => { if (play.w.shake) { play.w.shake--; result.scenes['shaking steps'] = (result.scenes['shaking steps'] ?? 0) + 1; } };
@@ -998,8 +1004,10 @@ function follow(s, seed, level, g, progress) {
       } else if (!attr && (at === 0x26 || at === 0x46)) {
         assert.equal(length, 2);
         const row = at >> 6;
-        assert.notEqual(play.bar.sticky[row], play.said.sticky, 'unchanged bomb was queued');
-        play.bar.sticky = play.bar.sticky.map((v, i) => i === row ? play.said.sticky : v);
+        const sticky = queuedSticky ?? play.said.sticky;
+        queuedSticky = undefined;
+        assert.notEqual(play.bar.sticky[row], sticky, 'unchanged bomb was queued');
+        play.bar.sticky = play.bar.sticky.map((v, i) => i === row ? sticky : v);
       } else if (!attr && at >= 0x37 && at + length <= 0x3F) {
         update('gear', at - 0x37, gearNow());
       } else if (!attr && at >= 0x30 && at + length <= 0x37) {
