@@ -8,6 +8,25 @@ CODE MAP_HERO_FRAMES
   sta $5116
   rts
 END-CODE
+\ Keep the sprite frames at C000. The doors here are installed by compiler/game-link.js.
+CODE DRAW_COLD_CHAIN
+  lda #$FB
+  sta $5115
+  jsr $AFFA
+  lda #$81
+  sta $5115
+  rts
+END-CODE
+CODE DRAW_COLD_EFFECTS
+  pha
+  lda #$FB
+  sta $5115
+  pla
+  jsr $AFFD
+  lda #$81
+  sta $5115
+  rts
+END-CODE
 CODE DRAW_HERO_EXTRA
   ldy AREA_NUMBER
   lda HERO_FRAME_BANKS,y

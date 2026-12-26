@@ -955,7 +955,7 @@ right: clc
   lda #F_HOLE          \ the idol's head has become it
   sta HEADS_F
 some: lda #0
-  jmp EFFECTS_FROM
+  jmp DRAW_COLD_EFFECTS
 full: rts
 END-CODE
 CODE PUT_DOLLAR \ X = slot: over what has a price. Carry set when OAM is full
@@ -1120,8 +1120,10 @@ CODE DRAW-SPRITES
   jsr PUT_HUD_HEART
   jsr DRAW_OLMEC
   jsr FIRST_FRAMES      \ the whip uses the area's frame table
-  jsr PUT_CHAIN
-  jsr PUT_WHIP
+  ldy BALLS
+  beq whip
+  jsr DRAW_COLD_CHAIN
+whip: jsr PUT_WHIP
   lda HELD+1
   bmi hero
   jsr PUT_HELD
@@ -1305,7 +1307,7 @@ end: jsr PUT_LAST
   lda EFF_ANY
   beq last
   lda #4
-  jsr EFFECTS_FROM
+  jsr DRAW_COLD_EFFECTS
   bcs full
 last:
   ldx OAMNEXT

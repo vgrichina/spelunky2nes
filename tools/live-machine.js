@@ -91,7 +91,8 @@ class Machine {
     if (!word) throw Error(`unknown game word ${name}`);
     const x = registers.x ?? 0x80 - args.length * 2;
     args.forEach((value, i) => this.write(0x80 - (i + 1) * 2, value, 2));
-    const saved = this.debug.enter(word.address, word.address >= 0xC000 && word.address < 0xE000 ? word.bank : undefined,
+    const entry = word.entry ?? word.address;
+    const saved = this.debug.enter(entry, entry >= 0xC000 && entry < 0xE000 ? word.bank : undefined,
       this.meta.callable, { ...registers, x });
     const before = this.nes.cycles;
     try {

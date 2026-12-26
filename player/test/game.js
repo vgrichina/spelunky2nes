@@ -566,14 +566,14 @@ function same(nes, what, expected = want) {
 function machine() {
   const control = process.env.E30_CONTROL;
   const sym = Object.fromEntries(fs.readFileSync(path.join(control || dir, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
-  const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at = (a, bank = 2) => a >= 0xC000 && a < 0xE000 ? 16 + bank * 0x2000 + a - 0xC000 : 16 + a - 0x8000;
+  const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at = (a, bank = 2) => a >= 0xC000 && a < 0xE000 || bank === 123 && a >= 0xA000 && a < 0xC000 ? 16 + bank * 0x2000 + (a & 0x1FFF) : 16 + a - 0x8000;
   const end = (sym.BG_BOTTOM ?? sym.IRQ) - 3;                              // the NMI's rti, before the first IRQ helper
   assert.equal(rom[at(end)], 0x40);
   // A load for the steps, late: up to 45,000 cycles too many, in both halves; then steps come late, but no picture may be torn and no sound tick lost.
   const draw = sym['DRAW-SPRITES'], xsave = [...rom.subarray(at(draw, 5), at(draw, 5) + 3)], step = sym['LIGHT-STEP'], five = [...rom.subarray(at(step), at(step) + 5)];   // two counters at LOAD_AT, which nothing uses; burn at + 4 of LOAD_IN, the free end of the 4 KB at E000
   const LOAD_AT = 0x7E48, LOAD_IN = 0xF000 - 43, to = n => { const a = (n < 2 ? LOAD_AT : LOAD_IN) + n; return [a & 255, a >> 8]; };
   const burn = [0xAC, ...to(1), 0xF0, 10, 0xA9, 214, 0x38, 0xE9, 1, 0xD0, 0xFB, 0x88, 0xD0, 0xF6, 0x60, ...xsave, 0xAC, ...to(0), 0x20, ...to(7), 0x4C, draw + 3 & 255, draw + 3 >> 8, 0x20, ...to(4), ...five, 0x4C, step + 5 & 255, step + 5 >> 8];
-  const bankOf = new Map(fs.readFileSync(path.join(control || dir, 'game.parts'), 'latin1').split('\n').map(l => { const [p, , n] = l.split(' '); return [n, [0, 0, 0, 21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7][p] | 128]; }));
+  const bankOf = new Map(fs.readFileSync(path.join(control || dir, 'game.parts'), 'latin1').split('\n').map(l => { const [p, , n] = l.split(' '); return [n, [0, 0, 0, 21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, 123, 123][p] | 128]; }));
   if (process.env.MUTE) {
     const name = process.env.MUTE, address = sym[name];
     assert.notEqual(address, undefined, 'no word to mute: ' + name);
