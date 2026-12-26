@@ -2,6 +2,70 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ item-altar.fth, bank 29: Kali's altar, the golden idol with its boulder, and the teleporter; rites() of reference/world.js. See build/hero/H8d-ABI.md.
 \ Its doors are ALTAR_STEP, ALTAR_BLAST, ALTAR_BREAK, ALTAR_DROP, ALTAR-WORK, TELEPORT and ALTAR-WALL. The boulder moves in bank 24, mobs-boulder.fth.
+DECIMAL
+CODE SHOP_SKIP_DEBRIS ( count -- ) \ jump 21 or 28 rolls for a three/four-piece brick
+  lda 0,x
+  and #4
+  asl a
+  asl a
+  asl a
+  sta IG_TMP             \ 0 or 32
+  lda #0
+  sta IG_R
+  sta IG_R+1
+  lda IG_RANDOM
+  and #15
+  jsr part
+  lda IG_RANDOM
+  .rep 4
+  lsr a
+  .end
+  ora #64
+  jsr part
+  lda IG_RANDOM+1
+  and #15
+  ora #128
+  jsr part
+  lda IG_RANDOM+1
+  .rep 4
+  lsr a
+  .end
+  ora #192
+  jsr part
+  lda IG_R
+  sta IG_RANDOM
+  lda IG_R+1
+  sta IG_RANDOM+1
+  ldy #0
+  lda IG_TMP
+  beq weyl
+  iny
+weyl: lda IG_RANDOM+2
+  clc
+  adc weylLow,y
+  sta IG_RANDOM+2
+  lda IG_RANDOM+3
+  adc weylHigh,y
+  sta IG_RANDOM+3
+  inx
+  inx
+  rts
+part: ora IG_TMP
+  tay
+  lda jump0,y
+  eor IG_R
+  sta IG_R
+  lda jump0+16,y
+  eor IG_R+1
+  sta IG_R+1
+  rts
+weylLow: .byte 19 196
+weylHigh: .byte 63 254
+jump0: .byte 0 192 166 102 9 201 175 111 148 84 50 242 157 93 59 251 0 76 68 8 88 20 28 80 47 99 107 39 119 59 51 127 0 201 168 97 64 137 232 33 158 87 54 255 222 23 118 191 0 114 92 46 163 209 255 141 84 38 8 122 247 133 171 217
+  .byte 0 210 246 36 113 163 135 85 10 216 252 46 123 169 141 95 0 181 38 147 196 113 226 87 120 205 94 235 188 9 154 47 0 215 29 202 25 206 4 211 240 39 237 58 233 62 244 35 0 180 129 53 179 7 50 134 185 13 56 140 10 190 139 63
+  .byte 0 124 119 11 101 25 18 110 198 186 177 205 163 223 212 168 0 188 66 254 17 173 83 239 59 135 121 197 42 150 104 212 0 234 238 4 204 38 34 200 135 109 105 131 75 161 165 79 0 200 48 248 107 163 91 147 219 19 235 35 176 120 128 72
+  .byte 0 132 248 124 80 212 168 44 96 228 152 28 48 180 200 76 0 103 208 183 181 210 101 2 114 21 162 197 199 160 23 112 0 228 122 158 214 50 172 72 145 117 235 15 71 163 61 217 0 64 219 155 37 101 254 190 87 23 140 204 114 50 169 233
+END-CODE
 HEX
 \ --- of the game, forth/forth/game-base.fth ---
 7DF8 CONSTANT KA_COL        \ ALTARCOL: left half of the altar, 0 = none

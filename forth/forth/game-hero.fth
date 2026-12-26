@@ -20,7 +20,7 @@ END-CODE
 CODE CELLFLAGS \ A = column, Y = row -> A = flags of the kind; outside is solid. Keeps X
   cmp COLS
   bcs out
-  cpy ROWS
+  cpy MOTION_ROWS
   bcs out
   jsr CELLPTR
   lda (PTR),y
@@ -331,14 +331,12 @@ CODE UNDER_SOLID \ A = row; carry set if a solid cell of that row is under block
   bcs yes
   lda H_BLOCKS,x
   and #15
-  beq no
+  beq yes              \ carry is already clear
   lda TEMP
   adc #1
   ldy GTMP
   jsr CELLFLAGS
   lsr a
-  rts
-no: clc
 yes: rts
 END-CODE
 CODE BLOCK_FALL \ X = 4 * block GI. GPX = pixels it falls in this step

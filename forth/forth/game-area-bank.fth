@@ -94,6 +94,11 @@ END-CODE
 CODE A_HEIGHT \ after SIZES, which knows 34 rows
   lda GEN_ROWS
   sta ROWS
+  cmp #38
+  bne motion
+  lda #40
+motion: sta MOTION_ROWS
+  lda ROWS
   sta $5205
   lda #16
   sta $5206

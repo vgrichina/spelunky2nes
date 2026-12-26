@@ -144,10 +144,11 @@ CODE IG-PICK-CREATURE ( -- f )
   jmp IG_SHOP_CALL
 END-CODE
 CODE IG-SKIP-DEBRIS ( count -- )
-  ldy #$E1
-  jmp IG_SHOP_CALL
+  ldy #$DE
+  lda #$9D
+  jmp IG_FAR
 END-CODE
-CODE ITEM-PRICE ( slot -- price ) \ of a thing or the damsel, 0 = none
+CODE ITEM-PRICE ( slot -- price-lo price-hi ) \ of a thing or the damsel, 0 = none
   ldy #$DB
   jmp IG_SHOP_CALL
 END-CODE

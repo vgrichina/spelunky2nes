@@ -77,6 +77,7 @@ function createWorld(level=1,seed=1,options={}){
     if(level>4)require('./area-olmec').install(C);
     const data=options.map||(options.fixture?fixtureLevel():generate(seed,level,options.state||options.progress)),kind=data.kind.slice(),look=data.look.slice();
     const {cols,rows}=data,map=createMap(cols,rows,Uint8Array.from(kind,k=>kindFlags[k]),Uint8Array.from(kind,k=>kindExtra[k]));
+    if(level>=9&&level<=12&&rows===38)map.collisionRows=40;
     const objects=[],roll=rng(seed,level);
     // Advance through generation rolls so gameplay continues the same random stream.
     for(let i=0;i<(data.rolls||0);i++)roll(1);

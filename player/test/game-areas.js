@@ -11,16 +11,6 @@ if (process.env.AREAS !== 'all') throw Error('AREAS=all is missing');
 // the rules of the areas' creatures stay out of the reference
 const load = Module._load;
 Module._load = function (name, ...rest) { return name === './area-olmec' ? { install() {} } : load.call(this, name, ...rest); };
-// Known: the ROM counts prices in two bytes, so the damsel of a shop (15000 a level) is too cheap from level 5 on and a kiss (5000 a level) from level 14.
-// The reference is made to do the same. PRICES=full: as it should be, for whoever mends item-shop.fth and game-say.fth.
-const wrap = process.env.PRICES === 'full' ? [] : [[/build.levels.game.src.reference.world\.js$/, '3*kissPrice()', '(3*kissPrice()&65535)'], [/build.levels.game.src.reference.world\.js$/, 'return 10000+5000*(level-2);', 'return 10000+5000*(level-2)&65535;'], [/game-says\.js$/, 'kiss = 5000 * play.level;', 'kiss = 5000 * play.level & 65535;']];
-const plain = Module._extensions['.js'];
-Module._extensions['.js'] = (m, file) => {
-  const mine = wrap.filter(([f]) => f.test(file)); if (!mine.length) return plain(m, file);
-  let text = fs.readFileSync(file, 'utf8');
-  for (const [, from, to] of mine) { if (text.split(from).length !== 2) throw Error(`${file} has not once: ${from}`); text = text.replace(from, to); }
-  m._compile(text, file);
-};
 let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^#!.*\n/, '\n');
 const put = (from, to, times = 1) => { const n = source.split(from).length - 1; if (n !== times) throw Error(`game.js has ${n} times: ${from}`); source = source.split(from).join(to); };
 put(', ROWS = 34, STEPS', ', STEPS');
@@ -54,8 +44,7 @@ put('edge = [names.bgCaveTop_0_0, names.bgCaveTop_1_0];', 'edge = edgeLooks();')
 put('look[i] === names.sBrickGold || look[i] === names.sBrickGoldBig', 'goldLooks().includes(look[i])');
 put("function follow(s, seed, level, g, progress) {\n", "function follow(s, seed, level, g, progress) {\n  ROWS = g.rows ?? 34; useArea(level); result.each[level] = (result.each[level] ?? 0) + 1;\n");
 put('assert.equal(compareLevel(g, m), undefined, what);', "assert.equal((level > 4 ? require('./gen-areas').compare : compareLevel)(g, m), undefined, what);");
-// levels 9-12: thin ice melts under him, and he falls out below the last row. Things in the ROM still have a floor there, and know
-// neither that a platform is 9 pixels high nor how thin the ice is: only his own reference knows. Platforms do not fall yet
+// The hero falls through the off-screen collision rows. Only the hero checks the height and wear of thin floors.
 let heroMap = null, heroLow; const heroRules = require('../../build/levels/game/src/reference/hero'), heroStep = heroRules.step;
 heroRules.step = (h, m, ...rest) => { if (m === heroMap) { m.open = true; m.low = heroLow; } try { return heroStep(h, m, ...rest); } finally { m.open = false; if (m === heroMap) m.low = undefined; } };
 globalThis.heroOn = (m, low) => { heroMap = m; heroLow = low; };
@@ -79,10 +68,9 @@ put("    'MAKE-LEVEL'() {", "    'NEW-MAP'() {");
 put("function waitScreen(s, name) {\n", "function waitScreen(s, name) {\n  useArea(1);\n");
 put("  if (!from) { starts(); Object", "  if (!from) { Object");
 put('  buttonTests(s, ask);\n', '');
-// Known: the last row of the ice caves is open in the original (reference/area-ice.js, map.open), which comes with their creatures. The ROM lets creatures fall
-// through it already, the reference used here does not: the level ends when one falls so low, and the number of these levels is printed
+// Count levels stopped before the creature lifecycle diverges near the lower edge.
 put('    if (polite && !put) { look = 0;', '    if (play.w.level > 8 && play.w.level < 13 && !h.dead && play.mobs().some(o => o.y > play.w.rows * 16 - 32)) { result.sunk++; play.end(); play.end = () => {}; return; }\n    if (polite && !put) { look = 0;');
-put('  let scene = null, toExit', "  if (play.w.level > 8 && play.w.level < 13) assert(nes.prgRam.slice(0x63C, 0x63C + 126).every(k => k === 0), 'something lies under the ice caves');\n  let scene = null, toExit");
+put('  let scene = null, toExit', "  if (play.w.level > 8 && play.w.level < 13) assert(nes.prgRam.slice(0x63C, 0x63C + 168).every((k, i) => k === (i >= 84 || i % 42 === 0 || i % 42 === 41 ? KIND.border : 0)), 'incorrect off-screen collision cells');\n  let scene = null, toExit");
 put(' unmade: 0,', ' unmade: 0, sunk: 0,'); put('levels left early as more than 16 things had been made there', 'levels left early as more than 16 things had been made there, ${all.sunk} as a creature fell out of the ice caves');
 put('s.music > 100', 's.music > 10');                                          // the walks are short
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");

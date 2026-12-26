@@ -127,10 +127,10 @@ for(const [vector,name] of [[0x1ffa,'IG_ROPE_CELL'],[0x1ffd,'IG-FLUSH-DEBRIS']])
 fs.writeFileSync(p+'/item-game-20.bin',bank20);fs.unlinkSync(p+'/item-game.bank3');
 console.log('Item bank 20:',third.length,'of',K8);
 // bank 26: a door for every word that others jump to
-const far=fs.readFileSync(p+'/item-game.bank5'),bank26=Buffer.alloc(K8),doors=['IG_LOOK','IG_SUNK','SHOP_AFTER','SHOP_BEFORE','SHOP_END','SHOP_PAY','SHOP_DIE','SHOP_WALL','SHOP_PICK','SHOP_SKIP_DEBRIS','SHOP_INIT','SHOP_COST','SHOP_STEAL','SHOP_SETTLE','SHOP-ANGER'];
+const far=fs.readFileSync(p+'/item-game.bank5'),bank26=Buffer.alloc(K8),doors=['IG_LOOK','IG_SUNK','SHOP_AFTER','SHOP_BEFORE','SHOP_END','SHOP_PAY','SHOP_DIE','SHOP_WALL','SHOP_PICK',null,'SHOP_INIT','SHOP_COST','SHOP_STEAL','SHOP_SETTLE','SHOP-ANGER'];
 if(far.length>0x1ffd-3*(doors.length-1))throw Error('Item bank 26 overflow: '+far.length);
 far.copy(bank26);
-doors.forEach((name,i)=>{const a=sym[name];if(!(a>=0xc000&&a<0xe000))throw Error(name);bank26.set([0x4c,a&255,a>>8],0x1ffd-3*i);});
+doors.forEach((name,i)=>{if(!name)return;const a=sym[name];if(!(a>=0xc000&&a<0xe000))throw Error(name);bank26.set([0x4c,a&255,a>>8],0x1ffd-3*i);});
 fs.writeFileSync(p+'/item-game-26.bin',bank26);fs.unlinkSync(p+'/item-game.bank5');
 console.log('Item bank 26:',far.length,'of',0x1ffd-3*(doors.length-1));
 const gear=fs.readFileSync(p+'/item-game.bank6'),bank27=Buffer.alloc(K8);if(gear.length>K8)throw Error('Item bank 27 overflow: '+gear.length);
@@ -145,6 +145,9 @@ console.log('Item bank 28:',arms.length,'of',0x1ffd-3*(armsDoors.length-1));
 const altar=fs.readFileSync(p+'/item-game.bank8'),bank29=Buffer.alloc(K8),altarDoors=['ALTAR_STEP','ALTAR_BLAST','ALTAR_BREAK','ALTAR_DROP','ALTAR-WORK','TELEPORT','ALTAR-WALL'];
 if(altar.length>0x1ffd-3*(altarDoors.length-1))throw Error('Item bank 29 overflow: '+altar.length);
 altar.copy(bank29);
+const skipDebris = sym.SHOP_SKIP_DEBRIS;
+if (!(skipDebris >= 0xC000 && skipDebris < 0xE000) || altar.length > 0x1FDF) throw Error('SHOP_SKIP_DEBRIS door');
+bank29.set([0x4C,skipDebris&255,skipDebris>>8],0x1FDF);
 altarDoors.forEach((name,i)=>{const a=sym[name];if(!(a>=0xc000&&a<0xe000))throw Error(name);bank29.set([0x4c,a&255,a>>8],0x1ffd-3*i);});
 fs.writeFileSync(p+'/item-game-29.bin',bank29);fs.unlinkSync(p+'/item-game.bank8');
 console.log('Item bank 29:',altar.length,'of',0x1ffd-3*(altarDoors.length-1));

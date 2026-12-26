@@ -64,8 +64,9 @@ const WIDE = 30, ID = Object.fromEntries(list.map((t, i) => [t.name, i + 1]));
 const long = Math.max(...NAMES.map(n => n.length));
 for (const t of list) {
   if (t.lines.length > 2) throw Error('three lines: ' + t.name);
-  // the dearest: a damsel in level 4 for 60000; of the goods the jetpack for 24000
-  for (const l of t.lines) if (l.replace(N, '60000').replace(NAME, 'N'.repeat(long)).length > WIDE) throw Error('too long: ' + l);
+  // The purchase and shortfall messages can show a level-16 price. A kiss alone is at most 80000.
+  const maxPrice = t.name === 'damsel' || t.name === 'needKiss' ? '240000' : '80000';
+  for (const l of t.lines) if (l.replace(N, maxPrice).replace(NAME, 'N'.repeat(long)).length > WIDE) throw Error('too long: ' + l);
 }
 if (ID.idolSold !== 25) throw Error('the numbers of IG_SAY');
 const PURCHASE_TEXT = Object.fromEntries([...goods, 'damsel'].map(name => [name, ID['got ' + (SUPPLIES[name] ?? name)] ?? 0]));

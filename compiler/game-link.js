@@ -14,7 +14,7 @@ const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: t
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const banks = [['2', 18, [[0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFD, 'IG-STEP']]],
-    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE5, 'FLARES-OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE2, 'SHOP_SKIP_DEBRIS'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []], ['11', 7, []]];
+    ['3', 19, [[0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE5, 'FLARES-OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FDF, 'SHOP_SKIP_DEBRIS'], [0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FDF, 'SHOP_INIT'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK']]], ['7', 27, []], ['11', 7, []]];
   const said = [];
   fs.renameSync(path.join(out, 'game.bank8'), path.join(out, 'draw-5.bin')); said.push(`bank 5: ${fs.statSync(path.join(out, 'draw-5.bin')).size} of 3328`);
   for (const [n, bank, doors] of banks) {
@@ -53,8 +53,14 @@ write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${
   `CODE IG_CANONICAL\n  cmp #${things.length}\n  bcs done\n  tay\n  lda aliases,y\ndone: rts\naliases: .byte ${things.map(t => things.find(u => u.object === t.object).id).join(' ')}\nEND-CODE`, ''].join('\n'));
 write('kind-flags.fth', `DECIMAL\n${require('./game-areas').TABLES} CONSTANT IG_KIND_FLAGS\n`);   // in RAM, see game-areas.js
 const flags = s => s.replace(/\$C540/g, 'IG_KIND_FLAGS');
-write('collide.fth', flags(read('forth/forth/collide.fth')));
-const items = flags(read('forth/forth/items.fth')), marks = ['CODE ITEM_BOX', 'CODE ITEM_MOTION', '\\ Lifecycle primitives', 'CODE ITEM_STOP_SLOT'].map(m => items.indexOf(m));
+// Entity motion can read below the visible grid. CELL_PTR remains bounded by the visible rows.
+write('collide.fth', swap(flags(read('forth/forth/collide.fth')), '  cpy ROWS\n  bcs solid', '  cpy MOTION_ROWS\n  bcs solid'));
+const itemSource = flags(read('forth/forth/items.fth'));
+const items = swap(swap(swap(itemSource, '  cmp ROWS\n  bcs solid\n  lda FIRSTPERP\n  cmp ROWS\n  bcs solid',
+  '  cmp ROWS\n  bcs offscreen\n  lda FIRSTPERP\n  cmp ROWS\n  bcs offscreen'),
+  '  cpy ROWS\n  bcs solid\n  lda #0\n  jsr CELL_PTR', '  cpy ROWS\n  bcs offscreen\n  lda #0\n  jsr CELL_PTR'),
+  'solid: ldx AX\n  lda #1\n  rts\nEND-CODE\nCODE ITEM_LINE',
+  'solid: ldx AX\n  lda #1\n  rts\noffscreen: jsr EDGE_SOLID\n  ldx AX\n  cmp #0\n  rts\nEND-CODE\nCODE ITEM_LINE'), marks = ['CODE ITEM_BOX', 'CODE ITEM_MOTION', '\\ Lifecycle primitives', 'CODE ITEM_STOP_SLOT'].map(m => items.indexOf(m));
 if (marks.some((m, i) => m < 0 || (i && m <= marks[i - 1]))) throw Error('game-link: items.fth has changed');
 // words that hand over numbers in A stay on one side with those that call them: a call into another bank loses A
 let scales = '';
@@ -79,7 +85,7 @@ hook('item-rules.fth', ['  inc IG_COUNT\n  lda OFL,x\n  ora #16\n', '  inc IG_CO
   write('item-start.fth', 'DECIMAL\n' + start);
 }
 hook('mobs-items.fth', ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
-hook('item-shop.fth', ['done: inx\n  inx\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', 'done: inx\n  inx\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
+hook('item-shop.fth', ['  .end\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', '  .end\n  jmp PAID\nEND-CODE\nCODE SHOP-PRICED? ']);   // what he spends does not lessen what he found
 hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
   ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
 hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n']);

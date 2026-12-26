@@ -59,6 +59,7 @@ const gearKeys=['springShoes','gloves','spikeShoes','capePickup','jetpack','para
 const gearBits=e=>gearKeys.reduce((bits,key,i)=>bits|(e[key]?1<<i:0),0);
 const flightBits=h=>(h.capeOpen?1:0)|(h.parachuteOpen?2:0)|(h.gearJumped?4:0);
 const signed=v=>v&0x8000?v-65536:v;
+const testPrice=n=>word(n,'IG_TEST_RESULT')+word(n,'IG_TEST_PRICE_HI')*65536;
 function read(n,a){return a>=0x6000?n.prgRam[a-0x6000]:n.ram[a];}
 function write(n,a,v){if(a>=0x6000)n.prgRam[a-0x6000]=v;else n.ram[a]=v;}
 function word(n,name){let a=sym[name];return read(n,a)|read(n,a+1)<<8;}
@@ -149,7 +150,7 @@ function putShop(n,w){
     for(const [key,v] of [['cost',0],['style',0],['thief',w.thiefLevel],['murder',w.murderer?1:0],['lady',lady?.forSale?1:0],['void',0],['level',w.level],['bet',w.bet?1:0]])write(n,M[key],v);
     put(n,'LOGICX',w.viewX);put(n,'LOGICY',w.viewY);
     put(n,'IG_BOMBS',w.bombs);put(n,'IG_MONEY',w.money&65535);put(n,'IG_MONEY_HI',w.money>>>16);
-    itemObjects(w).forEach((o,s)=>{if(STOCK(o.type)||o.type==='damsel'){command(n,14,s);assert.equal(word(n,'IG_TEST_RESULT'),(o.cost||0)&65535,o.type+' price');}});
+    itemObjects(w).forEach((o,s)=>{if(STOCK(o.type)||o.type==='damsel'){command(n,14,s);assert.equal(testPrice(n),o.cost||0,o.type+' price');}});
     w.objects.forEach(o=>{o.slot=undefined;});itemObjects(w).forEach((o,s)=>{if(o.mock)o.slot=s;});
     if(w.held){const s=itemObjects(w).indexOf(w.held);put(n,'IG_HELD',s);putField(n,'OHOLDER',s,1);}
 }
@@ -178,7 +179,7 @@ function compareShop(n,w,where){
     else if(w.wasFree===w.held)assert.equal(read(n,M.cost),0,where+' MCOST of a free thing');   // the step in which it becomes free may still say 1
     w.wasFree=w.held&&!w.held.cost?w.held:null;
     w.compared=(w.compared||0)+1;
-    if(w.compared%16===0)for(const o of w.objects)if(STOCK(o.type)&&o.now!==undefined&&!o.dead){command(n,14,o.now);assert.equal(word(n,'IG_TEST_RESULT'),(o.cost||0)&65535,where+' price of '+o.type);}
+    if(w.compared%16===0)for(const o of w.objects)if(STOCK(o.type)&&o.now!==undefined&&!o.dead){command(n,14,o.now);assert.equal(testPrice(n),o.cost||0,where+' price of '+o.type);}
     if(w.say){shopEvents[w.say]=(shopEvents[w.say]||0)+1;w.say=0;write(n,M.say,0);}
 }
 function expected(o,attached=-1){return {type:o.type,x:o.x,y:o.y,vx:o.vx||0,vy:o.vy||0,held:!!o.held,age:o.age&65535,safe:o.safe||0,
@@ -739,10 +740,28 @@ if(process.argv.includes('--tight-gap')){
     for(let c=6;c<=8;c++)narrow.kind[8*narrow.cols+c]=KIND.brick;
     run('gold bars touch floor and ceiling',narrow,123,1,w=>w.spawn('goldBars',120,152,{vx:F(-4),vy:F(-6)}),hold(2));
 }
+const shopFixture=(list,change)=>{const d=fixture();d.path=Array.from({length:4},()=>Array(4).fill(0));d.path[1][0]=4;change?.(d.kind,d.cols);d.things=Uint8Array.from([...list.flat(),0]);return d;};
+if (process.argv.includes('--price-width') || process.argv.includes('--shop') && !process.env.ONLY) {
+    for (const [level, price, putDown, balance] of [
+        [5, 75000, false, 74999], [5, 75000, false, 75000], [5, 75000, false, 131072],
+        [14, 70000, true, 69999], [14, 70000, true, 70000],
+    ]) {
+        const label = 'wide price ' + level + ' with ' + balance;
+        const pads = putDown ? [SELECT, 0] : [DOWN|B, 0, SELECT, 0];
+        const data = shopFixture([[THING.shopkeeper,8,9,7], [THING.damsel,3,9,1]]);
+        const {w} = shopRun(label, data, 24, level, w => {
+            Object.assign(w.hero, {x:50, y:152, state:H.STATE.STANDING});
+            w.camera();
+            w.money = balance;
+        }, pads);
+        assert.equal(w.money, balance >= price ? balance - price : balance, label);
+        assert.equal(putDown ? w.stats.kissesBought : w.stats.itemsBought, Number(balance >= price), label);
+    }
+}
 if(process.argv.includes('--shop')){
     // One room is a shop: x to 175, y 144 to 271. Its floor is y 160.
     const only=process.env.ONLY,shopRun0=shopRun;
-    const store=(list,change)=>{const d=fixture();d.path=Array.from({length:4},()=>Array(4).fill(0));d.path[1][0]=4;change?.(d.kind,d.cols);d.things=Uint8Array.from([...list.flat(),0]);return d;};
+    const store=shopFixture;
     const twos={};
     const keeper=(style=1,col=8)=>[THING.shopkeeper,col,9,style],T=(type,col,extra=1)=>[THING[type],col,9,extra];
     const stand=(w,x,y=152)=>{Object.assign(w.hero,{x,y,state:H.STATE.STANDING});w.camera();};

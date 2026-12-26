@@ -11,9 +11,13 @@ const overlaps = (a,b) => a.x < b.x+b.w && b.x < a.x+a.w &&
 
 function createMap(cols, rows, cellFlags = new Uint8Array(cols*rows), cellExtra = new Uint8Array(cols*rows)) {
     const map = {
-        cols, rows, cellFlags, cellExtra, blocks: [], ropes: [], webLife: {},   // low: heights of solid cells below 16, thin ice; open: no floor below the last row
+        cols, rows, collisionRows: rows, cellFlags, cellExtra, blocks: [], ropes: [], webLife: {},   // low: heights of solid cells below 16, thin ice; open: no floor below the last row
         flags(c,r) {
-            return this.open && r>=rows ? 0 : c<0 || r<0 || c>=cols || r>=rows ? SOLID : this.cellFlags[r*cols+c];
+            if(r>=rows){
+                if(this.open || r<this.collisionRows && c>0 && c<cols-1)return 0;
+                return SOLID;
+            }
+            return c<0 || r<0 || c>=cols ? SOLID : this.cellFlags[r*cols+c];
         },
         // Return all rectangles intersecting a query, including movable solids.
         *rects(x,y,w,h,mask,ignore) {
@@ -59,7 +63,7 @@ function createMap(cols, rows, cellFlags = new Uint8Array(cols*rows), cellExtra 
             const m=createMap(cols,rows,this.cellFlags.slice(),this.cellExtra.slice());
             m.blocks=this.blocks.map(b=>({...b}));
             m.ropes=this.ropes.map(b=>({...b}));
-            m.low=this.low?.slice();m.open=this.open;
+            m.low=this.low?.slice();m.open=this.open;m.collisionRows=this.collisionRows;
             m.webLife={...this.webLife};
             return m;
         }

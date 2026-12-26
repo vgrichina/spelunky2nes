@@ -7,69 +7,6 @@
 DECIMAL
 VARIABLE SHOP_SP           \ stack pointer; + 1: place in an order
 VARIABLE SHOP_BEST         \ slot, + 1: its distance; or number and sum of the dice
-CODE SHOP_SKIP_DEBRIS ( count -- ) \ jump 21 or 28 rolls for a three/four-piece brick
-  lda 0,x
-  and #4
-  asl a
-  asl a
-  asl a
-  sta IG_TMP             \ 0 or 32
-  lda #0
-  sta IG_R
-  sta IG_R+1
-  lda IG_RANDOM
-  and #15
-  jsr part
-  lda IG_RANDOM
-  .rep 4
-  lsr a
-  .end
-  ora #64
-  jsr part
-  lda IG_RANDOM+1
-  and #15
-  ora #128
-  jsr part
-  lda IG_RANDOM+1
-  .rep 4
-  lsr a
-  .end
-  ora #192
-  jsr part
-  lda IG_R
-  sta IG_RANDOM
-  lda IG_R+1
-  sta IG_RANDOM+1
-  ldy #0
-  lda IG_TMP
-  beq weyl
-  iny
-weyl: lda IG_RANDOM+2
-  clc
-  adc weylLow,y
-  sta IG_RANDOM+2
-  lda IG_RANDOM+3
-  adc weylHigh,y
-  sta IG_RANDOM+3
-  inx
-  inx
-  rts
-part: ora IG_TMP
-  tay
-  lda jump0,y
-  eor IG_R
-  sta IG_R
-  lda jump0+16,y
-  eor IG_R+1
-  sta IG_R+1
-  rts
-weylLow: .byte 19 196
-weylHigh: .byte 63 254
-jump0: .byte 0 192 166 102 9 201 175 111 148 84 50 242 157 93 59 251 0 76 68 8 88 20 28 80 47 99 107 39 119 59 51 127 0 201 168 97 64 137 232 33 158 87 54 255 222 23 118 191 0 114 92 46 163 209 255 141 84 38 8 122 247 133 171 217
-  .byte 0 210 246 36 113 163 135 85 10 216 252 46 123 169 141 95 0 181 38 147 196 113 226 87 120 205 94 235 188 9 154 47 0 215 29 202 25 206 4 211 240 39 237 58 233 62 244 35 0 180 129 53 179 7 50 134 185 13 56 140 10 190 139 63
-  .byte 0 124 119 11 101 25 18 110 198 186 177 205 163 223 212 168 0 188 66 254 17 173 83 239 59 135 121 197 42 150 104 212 0 234 238 4 204 38 34 200 135 109 105 131 75 161 165 79 0 200 48 248 107 163 91 147 219 19 235 35 176 120 128 72
-  .byte 0 132 248 124 80 212 168 44 96 228 152 28 48 180 200 76 0 103 208 183 181 210 101 2 114 21 162 197 199 160 23 112 0 228 122 158 214 50 172 72 145 117 235 15 71 163 61 217 0 64 219 155 37 101 254 190 87 23 140 204 114 50 169 233
-END-CODE
 CODE SHOP_IN \ IG_R = x, IG_SPEED = y: carry set if that is in the shop. X stays, A and Y are lost
   lda IG_SHOP
   and #3
@@ -565,36 +502,41 @@ out: ldx SHOP_SP
   rts
 END-CODE
 \ --- money ---
-CODE SHOP-AFFORD? ( price -- f )
+CODE SHOP-AFFORD? ( price-lo price-hi -- f )
   lda IG_MONEY
-  cmp 0,x
+  cmp 2,x
   lda IG_MONEY+1
-  sbc 1,x
-  lda #255
-  bcs save
+  sbc 3,x
   lda IG_MONEY_HI
-  ora IG_MONEY_HI+1
-  beq save
-  lda #255
-save: sta 0,x
+  sbc 0,x
+  lda IG_MONEY_HI+1
+  sbc 1,x
+  lda #0
+  sbc #0
+  eor #255
+  inx
+  inx
+  sta 0,x
   sta 1,x
   rts
 END-CODE
-CODE SHOP-SPEND ( price -- )
+CODE SHOP-SPEND ( price-lo price-hi -- )
   sec
   lda IG_MONEY
-  sbc 0,x
+  sbc 2,x
   sta IG_MONEY
   lda IG_MONEY+1
-  sbc 1,x
+  sbc 3,x
   sta IG_MONEY+1
-  bcs done
   lda IG_MONEY_HI
-  bne low
-  dec IG_MONEY_HI+1
-low: dec IG_MONEY_HI
-done: inx
+  sbc 0,x
+  sta IG_MONEY_HI
+  lda IG_MONEY_HI+1
+  sbc 1,x
+  sta IG_MONEY_HI+1
+  .rep 4
   inx
+  .end
   rts
 END-CODE
 CODE SHOP-PRICED? ( slot -- f )
@@ -609,11 +551,11 @@ END-CODE
 CODE SHOP-PRICES \ in hundreds, paste to paraPickup
   .byte 30 100 25 20 150 50 70 10 25 50 80 80 40 120 40 30 80 200 100 20
 END-CODE
-: SHOP_COST ( slot -- price ) \ 0: none. scrInitItemPrices and scrShopItemsGen
-  DUP SHOP-PRICED? 0= IF DROP 0 EXIT THEN
-  DUP IG-TYPE@ IT_DAMSEL = IF DROP IG_LEVEL C@ 15000 * EXIT THEN
+: SHOP_COST ( slot -- price-lo price-hi ) \ 0: none. scrInitItemPrices and scrShopItemsGen
+  DUP SHOP-PRICED? 0= IF DROP 0 0 EXIT THEN
+  DUP IG-TYPE@ IT_DAMSEL = IF DROP IG_LEVEL C@ 15000 UM* EXIT THEN
   DUP OANIM + C@ 1 = IG_LEVEL C@ 2 > AND IF IG_LEVEL C@ 8 + 10 * ELSE 100 THEN
-  SWAP IG-TYPE@ IT_PASTE - ['] SHOP-PRICES 2 + + C@ * ;
+  SWAP IG-TYPE@ IT_PASTE - ['] SHOP-PRICES 2 + + C@ UM* ;
 : SHOP-SUPPLY ( slot n addr -- ) DUP @ ROT + 99 MIN SWAP ! IG-MARK-DEAD ;
 : SHOP-TAKE ( slot -- ) \ acquire() of the reference
   DUP IG-TYPE@ IT_DAMSEL = IF DROP 0 IG_LADY C! EXIT THEN
@@ -685,18 +627,18 @@ save: ldx SHOP_SP
 END-CODE
 : SHOP-BET ( -- say ) \ oPlayer1.gml:1690-1707
   IG_BET C@ IF 3 EXIT THEN
-  IG_LEVEL C@ 500 * 1000 + DUP SHOP-AFFORD? IF SHOP-SPEND 1 IG_BET C! 2 ELSE DROP 4 THEN ;
+  IG_LEVEL C@ 500 * 1000 + 0 2DUP SHOP-AFFORD? IF SHOP-SPEND 1 IG_BET C! 2 ELSE 2DROP 4 THEN ;
 : SHOP-KISS ( poor? -- ) \ oPlayer1.gml:1708-1732
   SHOP-LADY DUP -1 = IF 2DROP EXIT THEN
-  SWAP 0= IG_LEVEL C@ 5000 * SHOP-AFFORD? AND IF
-    IG_LEVEL C@ 5000 * SHOP-SPEND  H_HP @ 1+ 99 MIN H_HP !
+  SWAP 0= IG_LEVEL C@ 5000 UM* SHOP-AFFORD? AND IF
+    IG_LEVEL C@ 5000 UM* SHOP-SPEND  H_HP @ 1+ 99 MIN H_HP !
     6 OVER OXF + C!  20 SWAP OTIMERL + C!  5
   ELSE DROP 6 THEN IG_SAY C! ;
 : SHOP-HOLDS ( -- used poor ) \ oPlayer1.gml:1630-1689
   HERO-HELD? 0= IF 0 0 EXIT THEN
-  IG_HELD @ SHOP_COST DUP 0= IF 0 EXIT THEN
-  DUP SHOP-AFFORD? IF SHOP-SPEND IG_HELD @ IG-RECORD-PURCHASE SHOP-TAKE -1 0 EXIT THEN
-  DROP 1 IG_SAY C! 0 0 IG-DROP -1 -1 ;
+  IG_HELD @ SHOP_COST 2DUP OR 0= IF 2DROP 0 0 EXIT THEN
+  2DUP SHOP-AFFORD? IF SHOP-SPEND IG_HELD @ IG-RECORD-PURCHASE SHOP-TAKE -1 0 EXIT THEN
+  2DROP 1 IG_SAY C! 0 0 IG-DROP -1 -1 ;
 : SHOP_PAY ( -- f ) \ pay() of the reference: the thing in his hands, then the bet or the kiss
   SHOP-CALM? 0= IF 0 EXIT THEN
   SHOP-HOLDS

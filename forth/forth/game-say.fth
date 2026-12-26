@@ -7,12 +7,13 @@ HEX
 7DEC CONSTANT TALKTIME  \ steps that it still stands
 7DED CONSTANT TALKPOS   \ 0 the status bar is there, 1-5 this piece of the text comes next, 6 it stands, 7-B the status bar comes back
 7DEE CONSTANT TALKMET   \ the shopkeeper has said welcome
-7DEF CONSTANT TALKN     \ its number, 2 bytes
+7DEF CONSTANT TALKN     \ low two bytes of its number
+7E45 CONSTANT TALKN_HI  \ third byte
 7DF1 CONSTANT TALKBOMBS \ a step ago
 7DF2 CONSTANT TALKROPES
 7FC5 CONSTANT TALKGEAR  \ a step ago, 2 bytes; the count between the levels has them too
 \ zero page: GX the column, GY the line, GI bit 7 = letters go into HUDBUF, GPX the first column of the piece
-CODE TALK \ A = number of a text, GX, GY = what stands in it: from now on
+CODE TALK_NUMBER \ A = text, GX, GY, GX+1 = its three-byte number
   tay
   lda SAY_TIMES,y
   sta TALKTIME
@@ -24,6 +25,9 @@ CODE TALK \ A = number of a text, GX, GY = what stands in it: from now on
   lda GY
   cmp TALKN+1
   bne new
+  lda GX+1
+  cmp TALKN_HI
+  bne new
   ldy TALKPOS
   beq new2
   cpy #7
@@ -34,9 +38,16 @@ new: sty TALKNOW
   sta TALKN
   lda GY
   sta TALKN+1
+  lda GX+1
+  sta TALKN_HI
   lda #1
   sta TALKPOS
 same: rts
+END-CODE
+CODE TALK \ A = text, GX and GY = its number
+  ldy #0
+  sty GX+1
+  jmp TALK_NUMBER
 END-CODE
 CODE TALK_TIMES \ A, Y = low and high byte to begin with; 500 more for each level
   sta GX
@@ -53,11 +64,12 @@ l: lda GX
   bne l
   rts
 END-CODE
-CODE TALK_KISS \ GX, GY = 5000 * level, or 15000 with A = 3
+CODE TALK_KISS \ GX, GY, GX+1 = 5000 * level * A
   sta GTMP
   lda #0
   sta GX
   sta GY
+  sta GX+1
 k: ldy HLEVEL
 l: lda GX
   clc
@@ -66,6 +78,9 @@ l: lda GX
   lda GY
   adc #$13
   sta GY
+  lda GX+1
+  adc #0
+  sta GX+1
   dey
   bne l
   dec GTMP
@@ -214,6 +229,7 @@ CODE TALK_SAID \ what the items' code has noted in IG_SAY
   ldy #0
   sty GX
   sty GY
+  sty GX+1
   sty IG_SAY
   cmp #2
   beq bet
@@ -255,7 +271,7 @@ d: lda OTYPE,y
 n: dey
   bpl d
 say: pla
-  jmp TALK
+  jmp TALK_NUMBER
 out: rts
 END-CODE
 CODE TALK_GOODS \ he holds something with a price, and the shopkeeper waits or goes after him
@@ -268,12 +284,16 @@ CODE TALK_GOODS \ he holds something with a price, and the shopkeeper waits or g
   sta 0,x
   ldy #$DB            \ ITEM-PRICE
   jsr IG_SHOP_CALL
-  lda 0,x
+  lda 2,x
   sta GX
-  lda 1,x
+  lda 3,x
   sta GY
+  lda 0,x
+  sta GX+1
+  .rep 4
   inx
-  inx
+  .end
+  ora GY
   ora GX
   beq out
   jsr TALK_KEEPER
@@ -287,9 +307,9 @@ price: ldy HELD
   beq she
   sec
   sbc #T_PASTE-SAY_GOODS
-  jmp TALK
+  jmp TALK_NUMBER
 she: lda #SAY_DAMSEL
-  jmp TALK
+  jmp TALK_NUMBER
 out: rts
 END-CODE
 CODE TALK_WELCOME \ he is in the shop for the first time: objects/oShopkeeper.gml, welcomed
@@ -327,6 +347,7 @@ row: tya
   lda #0
   sta GX
   sta GY
+  sta GX+1
   ldy HFLAGS+1
   cpy #6
   bcc say
@@ -340,7 +361,7 @@ dice: lda #$E8
 say: lda HFLAGS+1
   clc
   adc #SAY_WELCOME-1
-  jmp TALK
+  jmp TALK_NUMBER
 out: rts
 xl: .byte 176 80 240    \ rooms are 160 x 128, 16 from the edge
 xh: .byte 0 1 1
@@ -481,7 +502,7 @@ number: tya
   sta N0
   lda TALKN+1
   sta N0+1
-  lda #0
+  lda TALKN_HI
   sta N0+2
   ldy #16              \ behind the letters
   jsr DIGITS

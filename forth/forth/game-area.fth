@@ -63,15 +63,26 @@ l: lda $90,y
   bpl l
   rts
 END-CODE
-CODE ABYSS \ the ice caves have no floor: nothing in the three rows under their 38, where a higher level may have left walls
+CODE ABYSS \ Two off-screen collision rows, with side walls and solid guards for creature lookahead.
   lda GEN_ROWS
   cmp #38
   bne done
-  ldy #125
-  lda #0
-l: sta $663C,y         \ KIND + 38 * 42
+  ldy #167
+  lda #IK_BORDER
+guard: sta $663C,y    \ KIND + 38 * 42
   dey
-  bpl l
+  cpy #83
+  bne guard
+  sta $663C           \ side walls of rows 38 and 39
+  sta $663C+41
+  sta $663C+42
+  sta $663C+83
+  lda #0
+  ldy #40
+clear: sta $663C,y
+  sta $663C+42,y
+  dey
+  bne clear
 done: rts
 END-CODE
 : NEW-MAP ( -- ) \ from the first 7 bytes of HEAD and GEN_STATE
