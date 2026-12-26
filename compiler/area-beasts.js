@@ -44,12 +44,14 @@ const KINDS = {
   ],
 };
 const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
-const LEFT = { jungle: ['sFireFrogArmedL'] };                                                 // what they leave, in the same page
+const LEFT = { jungle: ['sFireFrogArmedL'], olmec: ['sFireFrogArmedL', 'sCavemanWorshipR'] };
 const BEASTS = Object.values(KINDS).flat(), NAMES = BEASTS.map(b => b.type);
+const OLMEC = [...KINDS.temple, ...KINDS.jungle].filter(b => ['hawkman', 'magma', 'magmaMan', 'frog', 'fireFrog'].includes(b.type));
+const kindsFor = area => area === 'olmec' ? OLMEC : KINDS[area];
 for (const b of BEASTS) if (specs[b.type][6].length !== b.sprites.length) fail('pictures of ' + b.type);
 // the lists of an area: { type, area, page, frames: [frame, pictures of 1/60 s], mirror, next: number of the list after its end, 0 = its last picture stays }
 function lists(area) {
-  const sprites = spritesOf(area), all = KINDS[area].flatMap(b => [...b.sprites, ...b.more ?? []].map(n => {
+  const sprites = spritesOf(area), all = kindsFor(area).flatMap(b => [...b.sprites, ...b.more ?? []].map(n => {
     const s = sprites[n] ?? fail('no sprite ' + n), fast = b.fast?.includes(n) ? 2 : 1, frames = s.states.default.steps.map(([i, t], k) => [s.frames[i], b.times?.[n]?.[k] ?? t / fast]);
     if (frames.some(f => f[1] & 1 || !f[1])) fail('picture ' + n);
     return { type: b.type, area, sprite: n, page: s.page, frames, mirror: b.turns !== false, loop: s.loop };
@@ -60,9 +62,10 @@ function lists(area) {
 const read = (area, f) => fs.readFileSync(path.join('build/art', area, /^(schr|frame)/.test(f) ? 'window' : '', f)), spritesOf = area => JSON.parse(read(area, 'sprites.json'));
 // the page of an area: as withGuests of compiler/game-bank.js gives it, nothing where an area has none yet
 function page(area) {
-  if (!KINDS[area]) return null;
-  const sprites = spritesOf(area), own = require('./game-bank').withGuests(f => read(area, f), sprites, [...new Set(KINDS[area].flatMap(b => [...b.sprites, ...b.more ?? []])), ...LEFT[area] ?? []]), done = new Set();
-  for (const b of KINDS[area]) if (b.at) for (const n of b.sprites) for (const f of sprites[n].frames) {
+  const kinds = kindsFor(area);
+  if (!kinds) return null;
+  const sprites = spritesOf(area), own = require('./game-bank').withGuests(f => read(area, f), sprites, [...new Set(kinds.flatMap(b => [...b.sprites, ...b.more ?? []])), ...LEFT[area] ?? []]), done = new Set();
+  for (const b of kinds) if (b.at) for (const n of b.sprites) for (const f of sprites[n].frames) {
     const i = own.at[sprites[n].page + ':' + f], a = own.frames.readUInt16LE(1 + 2 * i); if (done.has(i)) continue; done.add(i);
     for (let k = 0; k < own.frames[a]; k++) for (const j of [1, 4]) own.frames[a + 4 * k + j] += b.at;
   }
@@ -72,7 +75,14 @@ function page(area) {
 const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n'), hex = v => v.toString(16).toUpperCase();
 function words(game, out) {
   // the words with _A in their names are made for each area, with tables of its own: an area's pictures and lists begin at 0 again
-  const areas = Object.keys(KINDS), whole = fs.readFileSync('forth/forth/game-beasts.fth', 'latin1'), text = whole.replace(/^CODE \w+_A\b[^]*?^END-CODE\n/gm, w => areas.map((_, i) => w.replace(/_A\b/g, '_' + (i + 1))).join(''));
+  const areas = [...Object.keys(KINDS), 'olmec'], whole = fs.readFileSync('forth/forth/game-beasts.fth', 'latin1');
+  const call = fs.readFileSync('forth/forth/area-call.fth', 'latin1');
+  const riser = /^CODE CREATURE_RISES [^]*?^END-CODE$/m.exec(call)?.[0] ?? fail('no worshipper routine');
+  const text = whole.replace(/^CODE \w+_A\b[^]*?^END-CODE\n/gm, w => areas.map((area, i) =>
+    w.replace(/\bGB_(LIST|MARK)_A\b/g, (_, n) => area === 'olmec' ? 'GB_' + n + '_4' : 'GB_' + n)
+      .replace(/_A\b/g, '_' + (i + 1))).join('')) + '\nHEX\n' +
+    riser.slice(0, riser.indexOf('hawk:')).replace('CODE CREATURE_RISES', 'CODE GB_RISE')
+      .replace('  pha', '  lda $7214\n  pha') + 'hawk: lda #$B2\n  ldy #$F6\n  jmp IG_FAR\nEND-CODE\nDECIMAL\n';
   fs.writeFileSync(path.join(out, 'beasts.fth'), text, 'latin1');
   const sym = new Map(lines(path.join(game, 'game.sym')).map(l => [l.slice(5), parseInt(l, 16)]));
   const fixed = new Map(lines(path.join(game, 'game.parts')).map(l => { const [p, a, n] = l.split(' '); return [n, p === '0' ? parseInt(a, 16) : null]; }));
@@ -90,10 +100,13 @@ function words(game, out) {
       table('GB_FRAMES' + k, all.flatMap(l => l.frames.map(f => at[l.page + ':' + f[0]]))) + table('GB_STEPS' + k, all.flatMap(l => l.frames.map(f => f[1] / 2))) +
       table('GB_KIND' + k, all.map(l => BODIES.includes(l.type) ? 255 : killed(BEASTS.find(b => b.type === l.type).killed))) + table('GB_TURNS' + k, all.map(l => +l.mirror)) };
   }), listOf = b => each.map(e => e.all.findIndex(l => l.type === b.type)).find(i => i >= 0);
+  const olmecList = b => each[3].all.findIndex(l => l.type === b.type);
+  const olmecStarts = table('GB_LIST_4', byType(b => olmecList(b) < 0 ? 0 : FIRST + olmecList(b) - b.first)) +
+    table('GB_MARK_4', byType(b => olmecList(b) < 0 ? 0 : 128 | FIRST + olmecList(b) + (b.begins ?? 0)));
   fs.writeFileSync(path.join(out, 'beasts-link.fth'), `\\ Made by compiler/area-beasts.js\nHEX\n${hex(THING.damsel)} CONSTANT GB_LADY\n${hex(THING.yeti)} CONSTANT GB_YETI\n${hex(THING.hawkman)} CONSTANT GB_HAWK\n${hex(killed('hawkmen'))} CONSTANT GB_HAWKS\n${hex(FIRST + lists('jungle').findIndex(l => l.type === 'manTrap'))} CONSTANT GB_MANTRAP\n${hex(killed('mantraps'))} CONSTANT GB_MANTRAPS\n${hex(killed('yetis'))} CONSTANT GB_YETIS\n${hex(killed('alienbosses'))} CONSTANT GB_BOSSES\n${[...used].map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('')}` +
     each.map(e => e.text).join('') +
     lavaTables(table) + table('GB_TBASE', base) + table('GB_TRIGHT', boxes.map(([x, , w]) => x + w - 1)) + table('GB_TWIDE', boxes.map(b => b[2] - 1)) + table('GB_TTOP', boxes.map(b => b[1])) + table('GB_THIGH', boxes.map(b => b[3] - 1)) +
-    table('GB_LIST', byType(b => FIRST + listOf(b) - b.first + 256 & 255)) + table('GB_MARK', byType(b => 128 | FIRST + listOf(b) + (b.begins ?? 0))) + 'DECIMAL\n', 'latin1');
+    table('GB_LIST', byType(b => FIRST + listOf(b) - b.first + 256 & 255)) + table('GB_MARK', byType(b => 128 | FIRST + listOf(b) + (b.begins ?? 0))) + olmecStarts + 'DECIMAL\n', 'latin1');
 }
 // what lava does to whom, for GB_BURNS and GB_SINKS: levels 13-15, 42 columns
 function lavaTables(table) {
@@ -106,7 +119,7 @@ function lavaTables(table) {
   return table('GB_16', [0, 16, 32, 48]) + table('GB_ROWLO', rows.map(a => a & 255)) + table('GB_ROWHI', rows.map(a => a >> 8)) + table('GB_LIQUID', kinds.map((k, i) => liquid[i] !== 2 ? 0 : k.name === 'lava' ? 128 : 1)) +
     table('GB_SORT', Array.from({ length: 85 + 32 }, (_, i) => sort(name(i < 85 ? i : i - 85 + 0xE0))));
 }
-const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST'];       // forth/forth/game-mobs.fth and others call them by these places
+const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST', 'GB_RISE'];       // forth/forth/game-mobs.fth and others call them by these places
 function join(game, out, rom, mobs = 'build/area-mobs') {
   const bytes = fs.readFileSync(rom), sym = new Map([...lines(path.join(game, 'game.sym')), ...lines(path.join(out, 'beasts.sym'))].map(l => [l.slice(5), parseInt(l, 16)]));
   const put = (n, b) => { const to = bytes.subarray(16 + n * K8, 16 + (n + 1) * K8); if (to.some(x => x && x !== 255)) fail(`bank ${n} is in use`); if (b.length !== K8) fail(`bank ${n}: ${b.length} bytes`); b.copy(to); };

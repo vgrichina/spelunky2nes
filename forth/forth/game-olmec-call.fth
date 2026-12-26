@@ -12,4 +12,10 @@ CODE L_CALL \ A, Y = address of a word called with bank 21 at C000
   jmp RAM_ALIAS
 call: jmp (OLMEC_CALL_TARGET)
 END-CODE
+CODE CREATURE_RISES \ A = replacement type, X = worshipper slot
+  sta $7214
+  lda #$C3
+  ldy #$E1
+  jmp IG_FAR
+END-CODE
 DECIMAL

@@ -4,11 +4,13 @@
 // Unofficial NES mod. Not for sale. Terms in COPYING.txt.
 // node player/test/olmec-parity.js [seeds = 20] [first seed = 1] [step limit = 5000]
 // ROUTE=1 LATER=0 selects the seed 4 victory replay with extra starting supplies.
+// FAUNA=1 checks a bounded sample on a ROM built with OLMEC_WORSHIPPERS=1.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const createNes = require('../nes');
 const skipLater = process.env.LATER === '0';
+const fauna = process.env.FAUNA === '1';
 const worldPath = require.resolve('../../build/levels/game/src/reference/world');
 if (skipLater) {
   const templePath = require.resolve('../../reference/area-temple');
@@ -56,6 +58,7 @@ const symbols = file => Object.fromEntries(fs.readFileSync(file, 'latin1').trim(
   .map(line => [line.slice(5), parseInt(line, 16)]));
 const game = symbols('build/title/game.sym');
 const room = symbols('build/olmec-game/olmec-game.sym');
+assert(!fauna || !skipLater && room.L_RISER, 'FAUNA=1 needs an OLMEC_WORSHIPPERS=1 ROM and the full reference');
 const actor = symbols('build/olmec-game/olmec.sym');
 const rom = fs.readFileSync('build/title/title.nes');
 if (skipLater) {
@@ -103,6 +106,8 @@ const fromBall = { bat: THING.bat, spider: 0xe0, snake: THING.snake, frog: THING
 
 function play(seed) {
   const world = createWorld(16, seed, { state: { bombs, ropes } });
+  if (fauna) world.nes = true;
+  const faunaSeen = { timers: 0, caveman: 0, hawkman: 0, magma: 0, magmaMan: 0 };
   const actualBirths = [], expectedBirths = [];
   const spawn = world.spawn;
   world.spawn = (type, x, y, props) => {
@@ -307,6 +312,34 @@ function play(seed) {
     if (world.bombs && steps % 147 === 1) pad = PAD.SELECT | PAD.B;
     return pad;
   }
+  function compareFauna() {
+    // Bank 3 at A000 exposes its timer list from B000 on.
+    const lava = nes.prgRam.subarray(0x7000, 0x7180);
+    const spurts = world.spurts ?? [];
+    mismatch('lava', 'count', lava[0x140], spurts.length);
+    for (let i = 0; i < spurts.length; i++) {
+      const { i: cell, time, left } = spurts[i];
+      mismatch('lava', 'cell ' + i, lava[i] + 42 * lava[0x40 + i], cell);
+      mismatch('lava', 'period ' + i, lava[0x80 + i] + 100, time);
+      mismatch('lava', 'timer ' + i, lava[0xc0 + i] | lava[0x100 + i] << 8, left);
+    }
+    faunaSeen.timers += spurts.length;
+    for (const [name, type] of [['caveman', THING.caveman], ['hawkman', THING.hawkman], ['magma', 0xc5], ['magmaMan', 0xc6]]) {
+      const size = name === 'magma' ? 8 : 0;
+      const expected = world.objects.filter(o => o.type === name && !o.dead)
+        .map(o => [o.x, o.y, o.hp & 255].join(',')).sort();
+      const actual = [];
+      for (let i = 0; i < 64; i++) {
+        if (val(game.OTYPE + i) !== type) continue;
+        const x = val(game.OXL + i) | val(game.OXH + i) << 8;
+        const y = val(game.OYL + i) | val(game.OYH + i) << 8;
+        const hp = val(game.OHP + i);
+        actual.push([x + size, y + size, hp].join(','));
+      }
+      faunaSeen[name] += expected.length;
+      mismatch('fauna', name, actual.sort().join(' '), expected.join(' '));
+    }
+  }
   function compare() {
     const pad = val(game.IN);
     steps++;
@@ -370,6 +403,7 @@ function play(seed) {
       ]) mismatch('balls', name + i, actual, expected);
     }
     mismatch('births', 'type and position', JSON.stringify(actualBirths), JSON.stringify(expectedBirths));
+    if (fauna) compareFauna();
     actualBirths.length = expectedBirths.length = 0;
     mismatch('door', 'kind', nes.prgRam[34 * 42 + 40], world.exit ? KIND.exit : KIND.lastDoor);
     mismatch('exit', 'used door', val(game.MODE) === 1, world.exited);
@@ -403,14 +437,15 @@ function play(seed) {
     frame();
     if (failed && process.env.FIRST_MISMATCH === '1') break;
   }
-  return { ...result, steps, frames, endWish, worst, worstParts, warnings: [...nes.warnings] };
+  return { ...result, steps, frames, endWish, worst, worstParts, warnings: [...nes.warnings], ...(fauna ? { faunaSeen } : {}) };
 }
 
 let failures = 0;
 for (let i = 0; i < count; i++) {
   const result = play(first + i);
   console.log(JSON.stringify(result));
-  if (!result.exited || (route && result.endWish !== 5) || result.longest > 3 || result.warnings.length ||
+  const finished = fauna ? result.steps === limit && result.faunaSeen.hawkman && result.faunaSeen.caveman && result.faunaSeen.timers : result.exited;
+  if (!finished || (route && result.endWish !== 5) || result.longest > 3 || result.warnings.length ||
       Object.keys(result.first).length) failures++;
 }
 process.exitCode = failures > 0 ? 1 : 0;

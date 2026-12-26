@@ -100,6 +100,17 @@ CODE CREATURE_MAKE \ A = type, 7210 .. 7213 = x, y: X = slot, FF if there is no 
   tay
   lda $06CE
   pha
+  cpy #85
+  bcc mines
+  cpy #$E0
+  bcs mines
+  lda #$A8
+  jsr MOBS_BANK
+  tya
+  jsr $DFF1
+  pla
+  jmp MOBS_BANK
+mines:
   lda #$91
   jsr MOBS_BANK
   tya

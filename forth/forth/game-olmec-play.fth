@@ -7,10 +7,28 @@ CODE L-MIRROR-MAP
   jmp OLMEC_DOOR
 END-CODE
 
+CODE L_INTRO_VIEW ( x -- x ) \ the actor's camera adds up to 32 pixels to the wake window
+  lda 0,x
+  cmp #64
+  bcc half
+  sbc #32
+  bcs set
+half: lsr a
+set: sta LOGICX
+  lda #0
+  sta LOGICX+1
+  lda #144
+  sta LOGICY
+  lda #1
+  sta LOGICY+1
+  rts
+END-CODE
+
 : L-FIGHT-INIT
   255 HEND C! 400 LOGICY !
   304 496 OLMEC-INIT L-MIRROR-MAP L_MAKER OLMEC-MAKES L_GOLD_DROP OLMEC-GOLD
   L_RISER DUP IF OLMEC-WAKES ELSE DROP THEN
+  L-LAVA-INIT
   217 BG_MAP_BANK C! L_TILE_BASE BG_TILE_BASE !
   L_ATTR_BASE BG_INDEX_BASE !
   1 BG_PHASE_SHIFT C! BG-RESET 1 OLMEC_RASTER C! ;
@@ -30,7 +48,7 @@ done: rts
 END-CODE
 
 : L-BOSS-STEP
-  OLMEC-STEP OLMEC-BALLS OLMEC-CRASH L-CELL L-CELL
+  OLMEC-STEP L-LAVA-SPURTS OLMEC-BALLS L-MAGMA-STEP OLMEC-CRASH L-CELL L-CELL
   OLMEC-TOLD DUP 8 AND IF 59 MUSIC_START THEN
   16 AND IF L-WIN THEN ;
 
@@ -44,7 +62,12 @@ END-CODE
   PAUSED C@ MODE C@ 1 = OR 0= IF
     OLMEC-PUSH
     OLMEC-ASLEEP? IF 0 ELSE HEROPAD C@ THEN HERO_LATER CAMERA
-    OLMEC-ASLEEP? IF OLMEC-CAMERA TARGETY ! TARGETX ! THEN
+    OLMEC-ASLEEP? IF
+      OLMEC-CAMERA TARGETY !
+      \ The scripted view includes a 32-pixel camera margin. Creatures use the view before that margin.
+      L_RISER IF L_INTRO_VIEW THEN
+      TARGETX !
+    THEN
     8 CAMSTEP !
   THEN
   \ Only TALL-CALL may advance the streamed rows and columns in this room.

@@ -64,13 +64,13 @@ others:
   lda CPIC,x           \ the first picture of a level comes before AREA_NEW: OEXTRA is still the side it looks to
   ora OHP,x
   bne box
-  lda GB_MARK-85,y
+  lda GB_MARK_A-85,y
   and #$7F
   bne list1
 box: lda OEXTRA,x      \ the number of its picture box
   and #15
   clc
-  adc GB_LIST-85,y
+  adc GB_LIST_A-85,y
 list1: tay
   cmp CPIC,x
   beq same
@@ -153,6 +153,8 @@ at: adc GB_START_1-75,y
 END-CODE
 CODE GB_PICTURE
   ldy AREA_NUMBER
+  cpy #4
+  beq a4
   dey
   beq a1
   dey
@@ -164,10 +166,18 @@ a1: lda OTYPE,x
   jmp GB_PICTURE_1
 trap: jmp GB_TRAPPIC
 a2: jmp GB_PICTURE_2
+a4: jmp GB_PICTURE_4
 END-CODE
 CODE GB_WOKEN \ X = slot of one that was made in this step: a mark in CPIC, it may be killed before it has a picture
   ldy OTYPE,x
+  lda AREA_NUMBER
+  cmp #4
+  bne regular
+  lda GB_MARK_4-85,y
+  jmp mark
+regular:
   lda GB_MARK-85,y
+mark:
   sta CPIC,x
   lda #0
   sta CWAIT,x
@@ -185,6 +195,8 @@ gone: inc ITEM_EPOCH
 END-CODE
 CODE GB_GONE
   ldy AREA_NUMBER
+  cpy #4
+  beq a4
   dey
   beq a1
   dey
@@ -192,6 +204,7 @@ CODE GB_GONE
   jmp GB_GONE_3
 a1: jmp GB_GONE_1
 a2: jmp GB_GONE_2
+a4: jmp GB_GONE_4
 END-CODE
 CODE GB_BEFORE \ before MOBS-NEW and MOBS-STEP: new creatures of ours into the order, before those of the mines
   lda CREATURE_EPOCH

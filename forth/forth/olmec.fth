@@ -2238,7 +2238,11 @@ later: cmp #5
   lda #0
   sta OLVIEW
   sta OLSTATE
-  lda #100
+  ldy OLWAKE+1         \ the worshippers follow the scripted view until the hero can move
+  beq awake
+  sta LOGICX
+  sta LOGICX+1
+awake: lda #100
   sta OLCOUNT
 r1: rts
 cavemen: lda #OLT_CAVEW

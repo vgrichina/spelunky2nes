@@ -19,7 +19,7 @@ function words(game) {
     from21: n => { const w = need(n); return w.part === 0 || w.part === 3 ? w.at : ways.get(n) ?? fail(n + ' has no way in from bank 21'); } };
 }
 const PLAIN = ['CELL_PTR', 'LOOK_PTR', 'LIGHT-PIECES', 'MAY-WRITE', 'ADVANCE-CAMERA', 'SEND_STAGE', 'SEND_COMMIT', 'WAIT-READY', 'WAIT-SPARE',
-  'OLMEC_DOOR', 'L_CALL', 'EFFECT', 'SHAKE', 'MUSIC_START', 'BLOCKS_REBUILD', 'GRID_DIRTY', 'CHANGE-CELL', 'CREATURE_MAKE'];
+  'OLMEC_DOOR', 'L_CALL', 'EFFECT', 'SHAKE', 'MUSIC_START', 'BLOCKS_REBUILD', 'GRID_DIRTY', 'CHANGE-CELL', 'CREATURE_MAKE', 'IG_FAR'];
 const FROM21 = ['BUTTONS', 'HERO_LATER', 'CAMERA', 'STEP-WORLD', 'STEP-RESULT', 'SAY_CHANGES', 'TURN_THINGS', 'DRAW-SPRITES'];
 const TALLS = ['MOD30', 'CELL_PTR', 'LOOK_PTR', 'QUEUE_RECORD', 'PUT_COL', 'SCROLL_REGS', 'SELECT_DATA'];
 const INTERRUPTS = ['NMI', 'IRQ', 'EVERY-PICTURE', 'SOUND_TICK', 'MUSIC_TICK', 'SPRITE_CHR_SEND', 'NMI_CALL', 'PUT_COL', 'PUT_ROW', 'PUT_DIRTY'];          // while A000 is not the game's
@@ -85,12 +85,21 @@ function link(game, out, title) {
 changed:`);
   fs.writeFileSync(path.join(out, 'body-header.fth'), 'HIDE\n' + body.slice(0, header)); fs.writeFileSync(path.join(out, 'body-prep.fth'), 'HEX HIDE\n' + prep + '\nDECIMAL\n');
   const art = JSON.parse(fs.readFileSync('build/art/olmec/area-layout.json'));
+  const fauna = process.env.OLMEC_WORSHIPPERS === '1';
+  const { page, spritesOf } = require('./area-beasts');
+  const { at } = page('olmec'), worshipArt = spritesOf('olmec');
+  const worshipFrames = name => worshipArt[name].frames.map(f => at[worshipArt[name].page + ':' + f]);
+  if (worshipFrames('sCavemanWorshipR').length !== 9) fail('the worship animation has changed');
   const sprites = fs.readFileSync('forth/forth/olmec-sprites.fth', 'latin1').replace(/^VARIABLE OLMEC_AT[^]*?^VARIABLE OLMEC_PIC[^\n]*\n/m,
     `7210 CONSTANT OLMEC_AT\n7212 CONSTANT OLMEC_AT2\n${hex(gameSymbols.get('OLMEC_SPRITE_INDEX'))} CONSTANT OLMEC_N\n`)
     .replace('OLMEC_AT2+2', '$7215').replace('  jsr WINDOW_RESERVE', '  ora WINDOW_USED\n  sta WINDOW_USED')
     .replaceAll('WINDOW_DRAW_FRAME', 'L_DRAW_FRAME');
   fs.writeFileSync(path.join(out, 'tall-sprites.fth'), ['HEX',
     `${hex(w.fixed('OLMEC_IN_TALL'))} CONSTANT OLMEC_IN_TALL`, `${hex(w.native('DRAW_FRAME'))} CONSTANT L_DRAW_FRAME`,
+    `${hex(w.native('PUT_SLOT'))} CONSTANT L_PUT_SLOT`, `${+fauna} CONSTANT L_SHOW_WORSHIP`,
+    `${hex(art.prgFrameBankStart + 2 | 0x80)} CONSTANT L_WORSHIP_PAGE`,
+    `${hex(worshipFrames('sHawkLeft')[0])} CONSTANT L_HAWK_WORSHIP`,
+    'CODE L_WORSHIP_FRAMES\n  .byte ' + worshipFrames('sCavemanWorshipR').join(' ') + '\nEND-CODE',
     `${hex(0x80 | art.prgFrameBankStart + art.sharedFramePages)} CONSTANT L_SPRITE_PAGE`, 'D6 CONSTANT WINDOW_USED',
     '666 CONSTANT BASEY', 'CODE OLMEC_BALL\n  ldy #11\n  jmp OLMEC_IN_TALL\nEND-CODE',
     sprites, fs.readFileSync('forth/forth/game-olmec-sprite-page.fth', 'latin1')].join('\n'));
@@ -109,13 +118,17 @@ changed:`);
     L_ATTR_BASE: 0xc000 + layout.attributeOffset })) {
     out2.push(`${hex(value)} CONSTANT ${name}`);
   }
-  const riser = process.env.OLMEC_WORSHIPPERS === '1' ? w.fixed('CREATURE_RISES') : 0;
+  const riser = fauna ? w.fixed('CREATURE_RISES') : 0;
   out2.push(`${hex(w.fixed('CREATURE_MAKE'))} CONSTANT L_MAKER`, `${hex(riser)} CONSTANT L_RISER`,
     `${hex(w.fixed('OLMEC_GOLD_DROP'))} CONSTANT L_GOLD_DROP`);
   const calls = fs.readFileSync('forth/forth/olmec-call.fth', 'latin1');
   fs.writeFileSync(path.join(out, 'olmec-ops.fth'), calls.replace(/^CODE OLMEC_DOOR\b[^]*?^END-CODE\n/m, ''));
   for (const [n, v] of [['COLD_BANK', 21 | 128], ['START_BANK', 27 | 128]]) if (!old.includes(` CONSTANT ${n}\n`)) out2.push(`${hex(v)} CONSTANT ${n}`);
   for (const n of PLAIN) jump(n, `  jmp $${hex(w.fixed(n))}\n`);
+  const lava = (name, body) => `CODE ${name}\n${fauna ? body : '  rts'}\nEND-CODE`;
+  out2.push(lava('L-LAVA-INIT', '  lda #$A8\n  ldy #$ED\n  jsr IG_FAR\n  lda #$B4\n  ldy #$F0\n  jmp IG_FAR'),
+    lava('L-LAVA-SPURTS', '  lda #$B4\n  ldy #$F3\n  jmp IG_FAR'),
+    lava('L-MAGMA-STEP', '  lda #$B4\n  ldy #$F9\n  jmp IG_FAR'));
   fs.writeFileSync(path.join(out, 'olmec-link.fth'), out2.join('\n') + '\nDECIMAL\n');
   fs.writeFileSync(path.join(out, 'olmec-far.fth'), ['\\ Made by compiler/olmec-bank.js', 'HEX HIDE', ...FROM21.map(n => { const a = w.from21(n); return `CODE ${n}\n  lda #$${hex(a & 255)}\n  ldy #$${hex(a >> 8)}\n  jmp L_CALL\nEND-CODE`; }), 'DECIMAL', ''].join('\n'));
 }
