@@ -27,7 +27,21 @@ find: lda EFF_T,y
   cpy #3
   bne find
   pla
-  rts
+  cmp #16
+  beq replace
+  cmp #17
+  bne full
+replace: pha          \ a collectible drop can take a slot from the new cosmetic effects
+  ldy #7
+cosmetic:
+  lda EFF_T,y
+  cmp #22
+  bcs free
+  dey
+  cpy #3
+  bne cosmetic
+  pla
+full: rts
 free: pla
   jsr FX_STORE
   lda EFF_ANY
@@ -38,6 +52,18 @@ active: lda EFF_SEEN
   ora #$80
   sta EFF_SEEN
   rts
+END-CODE
+
+CODE FX_JET \ called only after a frame of thrust spent fuel
+  lda #$FB
+  sta $5115
+  jsr $AFF1             \ JET_ORIGIN, bank 123 is already mapped at C000
+  lda #$81
+  sta $5115
+  bcc quiet
+  lda #22
+  jmp FX_EMIT
+quiet: rts
 END-CODE
 
 CODE FX_BLOOD \ break up the directions without using the game's random stream
@@ -145,11 +171,11 @@ dx: tay
   lda FX_ORIGIN
   sec
   sbc H_X
-  sta FX_ORIGIN
+  sta FX_ORIGIN+1
   tya
   sbc H_X+1
   bne next
-  lda FX_ORIGIN
+  lda FX_ORIGIN+1
   cmp #16
   bcs next
   lda EFF_A,x
@@ -158,22 +184,21 @@ dx: tay
   lda rise,y
   clc
   adc EFF_YL,x
-  sta FX_ORIGIN
+  sta FX_ORIGIN+2
   lda EFF_YH,x
   adc #0
-  tay
-  lda FX_ORIGIN
+  sta FX_ORIGIN+3
+  lda FX_ORIGIN+2
   sec
   sbc H_Y
   sta FX_ORIGIN
-  tya
+  lda FX_ORIGIN+3
   sbc H_Y+1
   bne next
   lda FX_ORIGIN
   cmp #16
   bcs next
-  lda #0
-  sta EFF_T,x
+  jsr sparkle
   jsr FX_DRINK
 next: dex
   cpx #4
@@ -190,6 +215,27 @@ next: dex
   sta 1,x
   jmp EFFECT
 quiet: rts
+sparkle:
+  \ Replace the drop in place with the pickup spark, at its drawn coordinates.
+  lda FX_ORIGIN+1
+  clc
+  adc H_X
+  sta EFF_XL,x
+  lda H_X+1
+  adc #0
+  sta EFF_XH,x
+  lda FX_ORIGIN+2
+  sec
+  sbc #8
+  sta EFF_YL,x
+  lda FX_ORIGIN+3
+  sbc #0
+  sta EFF_YH,x
+  lda #0
+  sta EFF_A,x
+  lda #23
+  sta EFF_T,x
+  rts
 rise: .byte 8 5 3 3 5 8 8 8   \ 8 minus the height of the drawn drop, see EFFECTS_FROM
 END-CODE
 

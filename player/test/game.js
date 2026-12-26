@@ -17,6 +17,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert/stric
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
 const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables, withGuests, heroPage } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
+const { COMPASS_ARROWS } = require('../../compiler/sprites-mines');
 const { VARIANTS, nameOf, extraPoses, TUNNEL_PALETTE, TUNNEL_ICE_HEAD, DAMSEL_PALETTE } = require('../../compiler/hero-poses');
 const { pack, compare: compareLevel } = require('./gen');
 const WALL_TEST = process.argv[2] === 'wall-edges';
@@ -325,6 +326,8 @@ function particlePose({kind, x, y, age}) {
   if (kind < FX.leaf) return [PARTICLES, age >> 3, x + side * (age >> 1), y - bloodUp[age >> 1]];
   if (kind < FX.splash) return [PARTICLES, 2 + (phase & 1), x + side * phase, y + (age >> 1)];
   if (kind === FX.spark) return ['sFlareSpark', 0, x, y - phase];
+  if (kind === FX.exhaust) return age < 3 ? ['sFlareSpark', 0, x, y + age * 2] : ['sPoof', age >> 1, x, y + age * 2];
+  if (kind === FX.bloodSpark) return [PARTICLES, 1, x, y - (age >> 1)];
   return [PARTICLES, 4 + phase, x, y];
 }
 const rubble = (c, r, kind) => {
@@ -409,6 +412,20 @@ function game(g, seed, level, progress = {}) {
       ...order.filter(o => !o.held && o.type !== 'explosion' && !rope(o)), ...seen.filter(rope)];
     // Offer frames in draw order.
     function* offered() {
+      if (w.equipment.compass) {
+        const y0 = s.y + (s.shift?.() ?? 0) - 23;
+        const exit = w.mainExit ?? w.exit;
+        const dx = (level === 16 ? 640 : exit.x - 8) - s.x;
+        const dy = (level === 16 ? 544 : exit.y - 8) - y0;
+        const side = dx < 0 || dx > 240, below = dy >= 240;
+        if (side || below) {
+          const right = dx > 240;
+          const name = below ? side ? 'DOWN_LEFT' : 'DOWN' : 'LEFT';
+          const x = side ? right ? 256 : 8 : Math.max(4, dx);
+          const y = below ? side ? 206 : 204 : clamp(dy, 19, 210);
+          yield { ...one(COMPASS_ARROWS[name], 0, s.x + x, y0 + y), flip: right };
+        }
+      }
       yield* inHand();
       if (!h.ghostHidden && !h.hidden && !(s.blink & 1)) {
         const layers = s.layerBudget?.(), right = h.facing > 0, side = right ? 'Right' : 'Left';
@@ -470,7 +487,9 @@ function game(g, seed, level, progress = {}) {
   const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator(g.state);
   let frame = choose(w, 0);
   s.addParticle = particle => {
-    const i = [7, 6, 5, 4].find(i => !rare.effects[i]);
+    const slots = [7, 6, 5, 4];
+    const i = slots.find(i => !rare.effects[i]) ??
+      (bloodDrop(particle) ? slots.find(i => rare.effects[i]?.kind >= FX.exhaust) : undefined);
     if (i !== undefined) {
       rare.effects[i] = particle;
       result.scenes['particle ' + particle.kind] = (result.scenes['particle ' + particle.kind] ?? 0) + 1;
@@ -512,7 +531,7 @@ function game(g, seed, level, progress = {}) {
         if (!bloodDrop(e) || e.age < 5) continue;
         const [, , x, y] = particlePose(e);
         if (x < h.x - 8 || x >= h.x + 8 || y < h.y - 8 || y >= h.y + 8) continue;
-        rare.effects[i] = null;
+        rare.effects[i] = { kind: FX.bloodSpark, x, y, age: 0 };
         if (++w.bloodLevel === 9) {
           w.bloodLevel = 0;
           if (h.hp < 99) h.hp++;

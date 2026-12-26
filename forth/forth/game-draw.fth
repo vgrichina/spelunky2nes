@@ -861,6 +861,137 @@ CODE SECOND_FRAMES \ those of the boulder, the heads, dollars, poofs. Keeps X, Y
   sta $5116
 there: rts
 END-CODE
+CODE PUT_COMPASS \ scrDrawHUD.gml:52-74. Targets are the exit's top-left corner, or the Olmec door.
+  lda HLEVEL
+  cmp #16
+  beq olmec
+  lda HEND
+  bpl exit
+  rts
+exit: lda HEND+1
+  jsr tile
+  sty SPRY+1
+  sta SPRY
+  lda HEND
+  jsr tile
+  jmp project
+olmec: lda #$20       \ 544
+  sta SPRY
+  lda #2
+  sta SPRY+1
+  tay
+  lda #$80           \ 640
+project: sec
+  sbc CAMX
+  sta SPRX
+  tya
+  sbc CAMX+1
+  tay
+  lda SPRY
+  sec
+  sbc BASEY
+  sta SPRY
+  lda SPRY+1
+  sbc BASEY+1
+  sta SPRY+1
+  ldx #0
+  sty SPRX+1
+  tya
+  beq span
+  bmi left
+right: ldx #$40
+  lda #0
+  sta SPRX
+  lda #1             \ the mirrored piece is eight pixels left of its origin
+  bne side
+span: lda SPRX
+  cmp #241
+  bcs right
+  lda SPRY+1
+  bmi none
+  bne down
+  lda SPRY
+  cmp #240
+  bcc none
+down: lda SPRX
+  cmp #4
+  bcs bottom
+  lda #4             \ the tile starts four pixels right of the origin
+  sta SPRX           \ the leftmost eight pixels are masked by the PPU
+bottom: lda #204
+  ldy #F_COMPASS_DOWN
+  bne draw
+left: lda #8
+  sta SPRX
+  lda #0
+side: sta SPRX+1
+  lda SPRY+1
+  bmi top
+  bne corner
+  lda SPRY
+  cmp #240
+  bcs corner
+  cmp #19
+  bcc top
+  cmp #210
+  bcc across
+  lda #210
+  bne across
+top: lda #19
+across: ldy #F_COMPASS_LEFT
+  bne draw
+corner: lda #206
+  ldy #F_COMPASS_DOWN_LEFT
+draw: sta SPRY
+  lda #0
+  sta SPRY+1
+  stx FACING
+  jsr SECOND_FRAMES
+  tya
+  jmp DRAW_FRAME
+none: rts
+tile: ldy #0
+  sty SPRX+1
+  .rep 4
+  asl a
+  rol SPRX+1
+  .end
+  ldy SPRX+1
+  rts
+END-CODE
+CODE JET_ORIGIN \ The thrust alarm repeats after three fuel steps (characterStepEvent.gml:330).
+  ldy H_FUEL
+  lda burst,y
+  beq quiet
+  lda H_FACE+1
+  bmi pointsLeft
+  lda #$FC
+  ldy #$FF
+  bne nozzle
+pointsLeft: lda #4
+  ldy #0
+nozzle: clc
+  adc H_X
+  sta FX_ORIGIN
+  tya
+  adc H_X+1
+  sta FX_ORIGIN+1
+  lda H_Y
+  clc
+  adc #6
+  sta FX_ORIGIN+2
+  lda H_Y+1
+  adc #0
+  sta FX_ORIGIN+3
+  sec
+  rts
+quiet: clc
+  rts
+burst: .byte 0 1
+  .rep 16
+  .byte 0 0 1
+  .end
+END-CODE
 CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells of game-rare.fth; 4: low-priority particles. Carry set when OAM is full
   sta GI
   jsr SECOND_FRAMES
@@ -961,7 +1092,9 @@ particle: lda EFF_A,x
   bcc blood
   cpy #20
   bcc leaf
-  bne spark
+  cpy #21
+  beq spark
+  bcs extra
   lsr a
   lsr a
   clc
@@ -971,6 +1104,27 @@ spark: lsr a
   lsr a
   jsr up
   lda #F_SPARK
+  jmp put
+extra: cpy #23
+  beq pickup
+  asl a
+  clc
+  adc SPRY
+  sta SPRY
+  bcc exhaust
+  inc SPRY+1
+exhaust: lda EFF_A,x
+  cmp #3
+  bcc flame
+  lsr a
+  clc
+  adc #F_POOF
+  jmp put
+flame: lda #F_SPARK
+  jmp put
+pickup: lsr a
+  jsr up
+  lda #F_PARTICLES+1
   jmp put
 dust: tax
   lda poofs,x
@@ -1275,7 +1429,20 @@ CODE DRAW-SPRITES
   sta BASEY+1
   jsr WINDOW_BEGIN
   jsr PUT_HUD_HEART
-  jsr DRAW_OLMEC
+  lda H_GEAR_HI
+  and #HG_COMPASS
+  beq scene
+  lda MOBS_HOME
+  cmp #COLD_BANK
+  beq compass
+  cmp #START_BANK
+  bne scene
+compass: lda #$FB
+  sta $5115
+  jsr $AFEE            \ PUT_COMPASS, with the drawing code still mapped at C000
+  lda #$81
+  sta $5115
+scene: jsr DRAW_OLMEC
   jsr FIRST_FRAMES      \ the whip uses the area's frame table
   ldy BALLS
   beq whip

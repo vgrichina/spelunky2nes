@@ -12,9 +12,9 @@ const liveBridge = require('../tools/live-bridge');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_GAME = [
   // Level transitions and loot transactions use the existing C000 cold calls.
-  [0x1FC4, 'IG-INIT'], [0x1FC7, 'RUBBLE'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD3, 'IG-BRICK-VALUES'], [0x1FD6, 'IG-VALUE'],
+  [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'RUBBLE'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD3, 'IG-BRICK-VALUES'], [0x1FD6, 'IG-VALUE'],
   [0x1FD9, 'FX_FLARE'], [0x1FDC, 'IMPALED'], [0x1FDF, 'SQUASHED'], [0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_TREE'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FEE, 'TALK_DUE'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
-  COLD_DRAW = [[0x0FF4, 'H_LEASH'], [0x0FF7, 'BALL_PULLS'], [0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
+  COLD_DRAW = [[0x0FEE, 'PUT_COMPASS'], [0x0FF1, 'JET_ORIGIN'], [0x0FF4, 'H_LEASH'], [0x0FF7, 'BALL_PULLS'], [0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
 if (first === '--cold') {
@@ -515,6 +515,7 @@ fs.writeFileSync(path.join(src, 'reference/world.js'), world);
 
 // --- the hero: near stays what others call, and the lower half of his questions to the map ---
 const hero = [['  jsr H_SNAP_TINY\n  sta H_VX\n', '  sta ORIG             \\ game-ball.fth\n  jsr H_SNAP_TINY\n  sta H_VX\n'], ['  jsr H_SNAP_TINY\n  sta H_VY\n', '  sta ORIG+2\n  jsr H_SNAP_TINY\n  sta H_VY\n'],
+  ['  dec H_FUEL\n', '  dec H_FUEL\n  jsr FX_JET\n'],
   ['CODE H_INTEGRATE\n  jsr H_APPLY\n', 'CODE H_INTEGRATE\n  jsr H_APPLY\n  lda BALLS\n  beq loose\n  jsr BALL_LEASH\nloose:\n']].reduce((s, [a, b]) => swap(s, a, b), flags(read('forth/forth/hero.fth'))), from = hero.indexOf('CODE H_TILEXY'), to = hero.indexOf('CODE H_COLS_FAST'), near = ['H_ABS', 'H_IS_GROUND', 'H_SCAN_BLOCKS', 'H_PIXELS'];
 if (from < 0 || to < from) throw Error('game-link: hero.fth has changed');
 const isFar = [];

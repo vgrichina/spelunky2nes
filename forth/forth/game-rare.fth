@@ -275,7 +275,7 @@ particle: tay
   cmp fxLife-14,y
   bcc stays
   bcs gone
-fxLife: .byte 16 16 16 16 24 24 12 6
+fxLife: .byte 16 16 16 16 24 24 12 6 6 6
 dollar: inc DOLLARTIME       \ cimg of objects/oItem.gml
   lda DOLLARTIME
   cmp #10
