@@ -1,6 +1,25 @@
 # spelunky2nes
 
-An unofficial NES mod of Spelunky Classic. Version 0.1 includes the complete Mines, levels 1–4. The NES generates a fresh cave for each run, with traps, shops, altars, damsels and the giant spider.
+An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 0.2 includes the complete Mines (levels 1–4) and the complete Jungle (levels 5–8). The Ice Caves, the Temple and Olmec can already be played as a preview.
+
+## The Jungle
+
+| | |
+|---|---|
+| ![Monkeys, vines and a tree in the Jungle](docs/jungle.png) | ![A monkey steals ropes under a man-eating plant](docs/monkey.png) |
+| ![A man-eating plant waits beside the path](docs/mantrap.png) | ![A spear trap goes off](docs/spears.png) |
+| ![An altar to Kali between the vines](docs/kali.png) | ![The mega mouth and its piranhas](docs/lake.png) |
+| ![The floor falls away as the golden idol is taken](docs/idol.png) | ![Zombies walk among the graves](docs/graveyard.png) |
+| ![A crystal skull on its stand](docs/skull.png) | ![A graveyard in the dark](docs/dark-graveyard.png) |
+| ![The Black Market](docs/market.png) | ![The Tunnel Man digs shortcuts](docs/tunnel-man.png) |
+| ![A supply shop in the Jungle](docs/shop.png) | ![The pause page with depth, money, time and the seed of the cave](docs/pause.png) |
+
+- **Creatures.** Frogs, fire frogs, monkeys that steal, man-eating plants, piranhas, zombies and vampires.
+- **Traps.** Spears shoot out of the wall. The floor falls away when you take a golden idol.
+- **Special levels.** The lake with its mega mouth, the graveyard with its crystal skull, and the hidden Black Market.
+- **The Tunnel Man.** He waits between the areas and digs a shortcut if you lend him enough money.
+
+## The Mines
 
 | | |
 |---|---|
@@ -8,14 +27,13 @@ An unofficial NES mod of Spelunky Classic. Version 0.1 includes the complete Min
 | ![The dice house](docs/dice.png) | ![An altar to Kali](docs/altar.png) |
 | ![A giant spider and its webs](docs/giant-spider.png) | ![A damsel in the Mines](docs/damsel.png) |
 | ![A boulder rolls toward the idol thief](docs/boulder.png) | ![A bomb explodes](docs/explosion.png) |
-| ![A rope hangs beside a golden idol](docs/rope.png) | ![The ghost approaches the hero](docs/ghost.png) |
-| ![A dark level, lit only around the hero](docs/dark.png) | |
+| ![The ghost approaches the hero](docs/ghost.png) | ![A dark level, lit only around the hero](docs/dark.png) |
 
-Screenshots are from the NES ROM. Some scenes were set up with the development prompt.
+Screenshots are from the NES ROM. Scenes were set up by choosing the cave and the hero’s place.
 
 ## Play
 
-Download v0.1 from the [Releases page](../../releases).
+Download v0.2 from the [Releases page](../../releases).
 
 - **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. You can use the keyboard or a gamepad.
 - **NES emulator.** Open the downloaded NES ROM in an emulator that supports MMC5. Use the emulator’s controller settings.
@@ -42,7 +60,7 @@ Press Start (Enter in the browser) at the notice. In the title room, walk to the
 
 ## Still to come
 
-The Jungle, Ice Caves, Temple and Olmec are planned for later releases. Some hero animations are still being finished. Busy scenes and explosions can briefly slow the game down.
+The Ice Caves, the Temple and Olmec are in the ROM, but some of their details are still missing. Busy scenes, above all in the Temple and in Olmec’s room, can slow the game down. The game has been tested only in this project’s own emulator, not on a real console.
 
 See [DESIGN.md](DESIGN.md) and [PLAN.md](PLAN.md) for development details.
 
