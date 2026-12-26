@@ -98,6 +98,8 @@ n1: cpy #AT_VAMPIRE
   beq big
   cpy #AT_MANTRAP
   beq big
+  cpy #AT_HAWKMAN
+  beq big
   cpy #AT_MONKEY
   beq small
   cpy #AT_JAWS
@@ -229,8 +231,10 @@ is: lda #$0B
   sta OFL,x
   jsr AFIRST
   lda OTYPE,x
-  cmp #$C0             \ the alien knows
+  cmp #$C0             \ the alien knows, and the hawkman always looks to the right
   bcs knows
+  cmp #AT_HAWKMAN
+  beq knows
   jsr MROLL            \ which way it looks first
   asl a
   lda #0
@@ -454,6 +458,8 @@ wakes: lda #2
   beq big
   cmp #AT_MANTRAP
   beq big
+  cmp #AT_HAWKMAN
+  beq big
   cmp #AT_UFO
   bne noufo
   ldy AP0+3
@@ -516,9 +522,33 @@ up: sta OVYH,x
   lda #0
   sta OVYL,x
 out: rts
-big: ldy AP0+3         \ whip, blade or thing: these two are thrown by it, stunned
+big: ldy AP0+3         \ whip, blade or thing: these are thrown by it, stunned
   cpy #5
-  bcs usual
+  bcc hands
+  bne usual1
+  cmp #AT_HAWKMAN      \ and he by a bullet, for 20 steps
+  bne usual1
+  lda MSTAT,x
+  cmp #99
+  beq usual1
+  lda #98
+  sta MSTAT,x
+  sta MFLY
+  lda #20
+  sta MTIME,x
+  jsr number
+  lda $7F5B,y
+  and #$F7
+  sta $7F5B,y
+usual1: jmp usual
+number: lda APIC,x     \ of its record
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  tay
+  rts
+hands:
   cpy #4
   bne blade
   lda MSTAT,x
@@ -576,15 +606,19 @@ stuns: jsr ALESS
 long: sta MTIME,x
   lda #0
   sta OVYL,x
-  lda APIC,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  lda $7F5B,y          \ AR2: no 256 more
-  and #$FB
-  sta $7F5B,y
+  jsr number
+  lda OTYPE,x          \ what only throws the hawkman leaves him as fast as he was
+  cmp #AT_HAWKMAN
+  bne less
+  lda AP0+3
+  cmp #4
+  bne less
+  lda $7F5B,y
+  and #$F7
+  bne puts
+less: lda $7F5B,y      \ AR2: no 256 more
+  and #$F3
+puts: sta $7F5B,y
   rts
 thing: lda AP0+4       \ 0.3 of its speed
   sta OVXL,x

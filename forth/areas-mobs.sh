@@ -35,6 +35,8 @@ bank 45 "AREA_CELLS AREA_LEFT AREA_STRUCK AREA_AFTER AREA_BEFORE AREA_SPEARED" f
 bank 46 AICE "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth forth/forth/area-ice.fth
 bank 48 AKINGS "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/born.fth" forth/forth/area-king.fth
 bank 47 ASAUCERS "$SRC/more.fth" "$SRC/aims.fth" "$SRC/finds.fth" forth/forth/area-more.fth "$SRC/toward.fth" forth/forth/area-ufo.fth
+bank 50 "ARISES AHAWKMAN" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/brother.fth" forth/forth/area-hawk.fth
+bank 52 "ALAVA ASPURTS AFIREHIT AMAGMAS AFIRES" "$SRC/more.fth" "$SRC/finds.fth" "$SRC/comes.fth" forth/forth/area-more.fth forth/forth/area-magma.fth forth/forth/area-spurts.fth
 node compiler/area-mobs.js data "$OUT" "$M/mobs-data.bin" "$SRC/data.bin"
 # what a ray has broken: the game's IG_FAR reaches the code for that, here mobs-test.fth has it
 cat > "$SRC/far.fth" <<'FTH'
@@ -47,5 +49,5 @@ END-CODE
 FTH
 echo ': MOBS-STEP ICE-BREAKS MOBS-STEP ;' > "$SRC/breaks.fth"
 # the test ROM: the words of area-call.fth in the place of those of the same name in mobs-call.fth
-node forth/tools/cross.js --release forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$SRC/call.fth" "$F/mobs-items.fth" "$F/mobs-rock.fth" "$SRC/far.fth" forth/forth/area-breaks.fth "$SRC/breaks.fth" "$F/mobs-test.fth"
-node forth/tools/nes.js --prg 1024 "$OUT/area-mobs.nes" "$M/vm.bin" "$OUT/area-mobs.img" forth/chr/font.chr "$SRC/data.bin"
+node forth/tools/cross.js --release forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$SRC/call.fth" "$F/mobs-items.fth" "$F/mobs-rock.fth" "$SRC/far.fth" forth/forth/area-breaks.fth "$SRC/breaks.fth" "$SRC/test.fth"
+node forth/tools/nes.js --prg 1024 --ram 32 "$OUT/area-mobs.nes" "$M/vm.bin" "$OUT/area-mobs.img" forth/chr/font.chr "$SRC/data.bin"

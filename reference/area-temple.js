@@ -197,7 +197,7 @@ function spurts(w){                                 // one record for each cell 
         if(!within(h.x-x,h.y-y,240)||w.kind[s.i]!==K.lavaSpurt&&w.kind[s.i]!==K.smashTrap)continue;   // also behind a trap at rest
         if(s.left>0){s.left--;continue;}
         s.left=s.time;
-        if(w.roll(8)===0){const o=erupt(w,x+8,y-4);o.vy=-F(1+w.roll(4));magma(o,w);}    // else a flame, that is only a picture
+        if(w.roll(8)===0){const o=erupt(w,x+8,y-4);o.vy=-F(1+w.roll(4));magma(o,w);if(w.nes&&!o.dead)o.active=active({x:o.x-8,y:o.y-8},w);}    // else a flame, that is only a picture
     }
 }
 // oEnemy 124-134 for the creatures of other files: under the surface they are gone, in it they are dead and sink. True: gone.
@@ -249,7 +249,7 @@ function erupt(w,x,y,props={}){
     return w.spawn('magma',x,y,{vx,vy,pull,...props});
 }
 function magma(o,w){
-    if(o.moved===w.time)return;o.moved=w.time;       // the lava's magma takes its first step at once
+    if(o.dead||o.moved===w.time)return;o.moved=w.time;       // the lava's magma takes its first step at once
     const m=w.map;
     if(o.x<w.viewX-4||o.x>w.viewX+324||o.y<w.viewY-4||o.y>w.viewY+244||o.life<=0){w.remove(o);return;}
     o.life--;
@@ -273,9 +273,10 @@ function burnHero(o,w,b){
     h.invincible=30;thrown(h,h.x<o.x?-1536:1536,20);
 }
 function burnOthers(o,w,b,stuns){
-    for(const p of w.objects)if(p!==o&&enemy(p)&&p.type!=='magmaMan'&&overlaps(bodyOf(p),b)){
+    for(const p of w.objects)if(p!==o&&enemy(p)&&p.type!=='magmaMan'&&overlaps(w.nes?box(p):bodyOf(p),b)){
         p.hp-=2;p.vy=-1024;p.vx=o.x<p.x?-768:768;     // towards the fire, as it stands there
-        if(stuns(p)){p.status=S.STUNNED;p.counter=50;}
+        const dies=w.nes&&p.type==='caveman'&&p.hp<1&&!p.deadBody&&(p.deadBody=true)&&p.status<S.STUNNED;if(w.nes&&p.type==='caveman'&&p.hp<1&&p.hp+2>0){w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;}   // w.nes: beamed() in area-ice.js
+        if(stuns(p)){p.status=dies?S.DEAD:S.STUNNED;p.counter=50;}
     }
 }
 function magmaMan(o,w){
@@ -310,7 +311,7 @@ function magmaMan(o,w){
     burnOthers(o,w,p,q=>q.type!=='tombLord'&&q.type!=='yetiKing');
     for(const q of w.objects)if(q.type==='bomb'&&!q.dead&&overlaps(itemBox(q),p)){
         if(q.fuse===undefined||q.fuse>40)q.fuse=8+roll(5);
-        const vx=F(2+roll(3));q.vx=q.x<o.x?-vx:vx;if(q.y<o.y)q.vy=-F(2+roll(3));q.attachedId=0;
+        const vx=F(2+roll(3));q.vx=q.x<o.x?-vx:vx;if(q.y<o.y)q.vy=-F(2+roll(3));q.attachedId=0;q.static=false;
         if(q.held)w.drop(q.vx,q.vy);
     }
     if(plays(o,1,2)&&o.pic===2)w.remove(o);
@@ -517,9 +518,12 @@ const steps={hawkman,tombLord,fly,magma,magmaMan,psychicWaveP:waveP,smashTrap:sm
 const touches={hawkman:hawkTouch,tombLord:lordTouch};
 function touch(o,w){if(!o.dead)touches[o.type]?.(o,w);}
 function step(o,w){
+    if(o.moved===w.time)return;                     // magma just thrown up has had its first step
     const creature=o.category==='creature';
     o.active=o.type==='tombLord'?active(o,w,36,0):!creature||o.type==='magmaMan'||active(o,w);
-    if(!o.active)return;
+    if(w.nes&&/^magma/.test(o.type))o.active=o.type==='magma'?active({x:o.x-8,y:o.y-8},w):active(o,w);    // there they sleep out of the view as all others do
+    if(!o.active&&!(w.nes&&o.held))return;
+    if(o.twice)o.twice(o,w);                        // see area-jungle.js
     if(w.hasLava&&creature&&o.type!=='magmaMan'&&active(o,w)&&drowned(o,w))return;
     steps[o.type](o,w);if(!o.dead)touch(o,w);
     if(o.dead)return;
@@ -565,7 +569,7 @@ function hit(o,w,amount,source='whip',fromX=w.hero.x,by=null){
 // Looks wake hawkmen as they wake cavemen: any near the hero, whoever looked.
 function wakes(o,w){
     const dx=Math.sign(o.vx)*10,r=box(o),d=H.gap(w.map,r.x,r.y,r.w,r.h,'x',dx).distance,h=w.hero;
-    if(!overlaps({x:dx<0?r.x-d:r.x,y:r.y,w:r.w+d,h:r.h},box(h)))return;
+    if(!overlaps({x:dx<0?r.x-d:r.x,y:r.y,w:r.w+d,h:r.h},{x:h.x-h.half,y:h.y-h.top,w:2*h.half,h:h.top+8}))return;
     for(const p of w.objects)if(p.type==='hawkman'&&!p.dead&&p.status<S.STUNNED&&within(...apart(picture(p),A.heroBox(h)),100))p.status=Y.ATTACK;
 }
 // Kali's thanks for a stunned one, half of it for a dead one (`favor` in 0_0).

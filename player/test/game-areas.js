@@ -12,17 +12,25 @@ if (process.env.AREAS !== 'all') throw Error('AREAS=all is missing');
 // a cell leaves behind are not joined yet
 const load = Module._load, SRC = path.join(__dirname, '../../build/levels/game/src/reference');
 Module._load = function (name, ...rest) {
-  if (/reference.area-(jungle|ice)\.js$/.test(rest[0]?.filename) && fs.existsSync(path.join(SRC, name + '.js'))) return load.call(this, path.join(SRC, name + '.js'), ...rest);   // the same hero and creatures as the world has
+  if (/reference.area-(jungle|ice|temple)\.js$/.test(rest[0]?.filename) && fs.existsSync(path.join(SRC, name + '.js'))) return load.call(this, path.join(SRC, name + '.js'), ...rest);   // the same hero and creatures as the world has
   if (name !== './area-olmec') return load.call(this, name, ...rest);
-  const ice = load.call(this, path.join(__dirname, '../../reference/area-ice.js'), ...rest);
+  const [ice, temple] = ['ice', 'temple'].map(n => load.call(this, path.join(__dirname, `../../reference/area-${n}.js`), ...rest));
   return { install(c) {
-    if (c.ice) return; const { after } = c; ice.install(c); for (const n of ['before', 'after', 'behind', 'idol', 'solids']) delete c[n]; if (after) c.after = after;   // that of this test, see below
+    if (c.ice) return; const { after } = c; ice.install(c); const mines = c.step; temple.install(c); const own = c.step;
+    c.step = (o, w) => (temple.has(o.type) || o.type === 'sight' ? own : mines)(o, w);   // not on the console yet: lava swallows and burns the mines' creatures
+    for (const n of ['before', 'after', 'behind', 'idol', 'solids', 'resting', 'use', 'favor']) delete c[n]; if (after) c.after = after;   // that of this test, see below
+    c.before = w => { if (w.spurts?.length && w.level < 16) temple.spurts(w); };
+    // an arrow trap sees the box of a creature's picture; a ray, a wave and magma never (oDetritus is not among the collisions of oArrowTrapTest)
+    c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
+    // of what the temple's levels have the console knows lava, also behind a trap that rests
+    global.templeLava = (w, things) => { const hidden = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell) hidden.push({ type: 'hiddenCell', x: things[i + 1] * 16, y: things[i + 2] * 16, extra: things[i + 3] });
+      const t = Object.assign(Object.create(w), { objects: hidden, flags: {} }); temple.setUp(t); for (const n of ['spurts', 'hasLava', 'temple']) w[n] = t[n]; };
     // just before the first creature's turn the console does what the rays have broken, the ice that a yell has loosened, and rays and waves that hit him
     const { step } = c; c.step = (o, w) => { iceTurn?.(w); if (!o.dead) step(o, w); };
   } };
 };
-const B = require('../../compiler/area-beasts'), beastLists = B.lists(), extra = require('../../forth/tools/between-pack').extra;
-Object.assign(global, { iceTurn: null, BEAST_TYPES: B.THING, BEAST_LISTS: beastLists, BEASTS_AT: Object.fromEntries(B.NAMES.map(n => [n, B.FIRST + beastLists.findIndex(l => l.type === n)])), BEAST_KILLS: Object.values(B.KINDS).flat().filter(b => b.killed && b.type !== 'alienEject').map(b => [b.type, extra.indexOf(b.killed)]) });
+const B = require('../../compiler/area-beasts'), beastLists = Object.fromEntries(Object.keys(B.KINDS).map(a => [a, B.lists(a)])), listAt = n => Object.values(beastLists).map(l => l.findIndex(l => l.type === n)).find(i => i >= 0), extra = require('../../forth/tools/between-pack').extra;
+Object.assign(global, { iceTurn: null, BEAST_TYPES: B.THING, BEAST_LISTS: beastLists, BEASTS_AT: Object.fromEntries(B.NAMES.map(n => [n, B.FIRST + listAt(n)])), BEAST_KILLS: Object.values(B.KINDS).flat().filter(b => b.killed && b.type !== 'alienEject').map(b => [b.type, extra.indexOf(b.killed)]) });
 let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^#!.*\n/, '\n');
 const put = (from, to, times = 1) => { const n = source.split(from).length - 1; if (n !== times) throw Error(`game.js has ${n} times: ${from}`); source = source.split(from).join(to); };
 put(', ROWS = 34, STEPS', ', STEPS');
@@ -32,16 +40,21 @@ put("const window = f => art('window/' + f), spriteTiles =", "const window = f =
 put('const pages = PAGES', 'let pages = PAGES');
 put('const ALTAR = [', 'let ALTAR = [');
 // the creatures
-put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", ", lists = [...creaturePictures(JSON.parse(art('creature-states.json')), sprites), ...BEAST_LISTS]; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
+put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", "; const mineLists = creaturePictures(JSON.parse(art('creature-states.json')), sprites); let lists = mineLists; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
 put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + o.pic : people[o.type] ?');
-put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4;');
-put("    play.kills().forEach(", "    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    play.kills().forEach(");
-put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave'])");
+put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 12 && level < 16) templeLava(w, g.things);');
+put("    play.kills().forEach(", "    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    for (const o of play.mobs()) if (o.active && /^magma/.test(o.type)) result.beasts[o.type] = (result.beasts[o.type] ?? 0) + 1;\n    play.kills().forEach(");
+put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma'])");
 put("objectsBefore = play.w.objects.length; play.step(pad);", "objectsBefore = play.w.objects.length; if (areaNow === 2) for (const o of play.mobs()) o.slot ??= play.slot(o); play.step(pad);");   // `loaded` of area-ice.js: which creatures the console has in play
 put('a = o.anim ??= {', 'a = o.film ??= {');                                 // in area-ice.js `anim` is the creature's own
 // two of them keep the count of their pictures where the others count their steps; what a creature leaves behind is new to the items' code in the next step
 put("vy: wide('OVY', i), status: field('OXF', i), counter: field('OTIMERL', i),", "vy: wide('OVY', i), status: field('OXF', i), counter: ['alienEject', 'psychicWave'].includes(ALIVE[field('OTYPE', i)]) ? 0 : field('OTIMERL', i),");
-put(": must[i][k] & 255 : k === 'hp'", ": must[i].type === 'yeti' ? Math.max(0, must[i].counter) & 255 : must[i][k] & 255 : k === 'hp'");
+// magma: its slot is 8 left of and above its place; it and the men keep more in the fields of the others
+put('  let steps = 0;\n  const here', `  const creature = i => { const o = creatureOf(i), time = o.counter, state = field('OXF', i); if (/^magma/.test(o.type)) o.hp &= 255;
+    if (o.type === 'magma') { o.x += 8; o.y += 8; o.status = o.counter = 0; o.life = time; o.anim = state; } else if (o.type === 'magmaMan') { if (state === 99) { o.anim = time; delete o.counter; } else o.anim = field('OEXTRA', i) >> 4; } return o; };
+  let steps = 0;\n  const here`);
+put('  const creature = i => ({ type', '  const creatureOf = i => ({ type');
+put(": must[i][k] & 255 : k === 'hp'", ": ['yeti', 'hawkman'].includes(must[i].type) ? Math.max(0, must[i].counter) & 255 : must[i][k] & 255 : k === 'hp'");
 put("['skull', 'shotgun', 'goldNugget',", "['skull', 'shotgun', 'spikeShoes', 'ropePile', 'bomb', 'explosion', 'goldNugget',");
 // WALK=1: from level 5 through the exit of each level to the next, a short stay in each, with always hearts enough; 12 levels go from 5 to 15 and to a new cave
 put('STEPS = 420', 'STEPS = process.env.WALK ? 50 : 420');
@@ -52,11 +65,11 @@ const mineRope = pages[pages.length - 1], areaRope = ropePicture(-4, 0x13, 0, -4
 function useArea(level) {
   const a = level > 15 ? 4 : level - 1 >> 2;
   if (a === areaNow) return;
-  areaNow = a; dots.clear();
+  areaNow = a; dots.clear(); lists = [...mineLists, ...BEAST_LISTS[NAMES[a]] ?? []];
   const file = f => a ? own(f) : art(f), windows = fs.readdirSync(a ? path.join(root, 'build/art', NAMES[a], 'window') : path.join(dir, 'art/window')).filter(f => /^schr(-\\d+)?\\.bin$/.test(f)).sort((x, y) => (+/\\d+/.exec(x) || 0) - (+/\\d+/.exec(y) || 0));
   names = JSON.parse(file('looks.json')); rest = restLooks(names); table = file('looks.bin'); pal = file('pal.bin'); chr = file('chr.bin');
   spriteTiles = Buffer.concat(windows.map(window));
-  pages = [...PAGES.concat(a === 1 || a === 2 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
+  pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];
   behind = process.env.E30_CONTROL ? Buffer.alloc(256) : art('behind-' + a + '.bin'); backdrop = cavePattern(names);
 }
@@ -215,9 +228,9 @@ if (process.env.WHO) put('if (s.mobsAt) result.mobs = Math.max(', "if (s.mobsAt 
 // FAULT=name: a fault is planted in the ROM, and the test must fail
 const beast = (rom, name, at, to) => { const a = parseInt(fs.readFileSync(path.join(__dirname, '../../build/title/beasts.sym'), 'latin1').split('\n').find(l => l.slice(5) === name), 16); rom[16 + 67 * 0x2000 + a - 0xC000 + at] = to; };
 const FAULTS = {
-  frogPicture: rom => beast(rom, 'GB_FRAMES', 0, 1),
-  frogTempo: rom => beast(rom, 'GB_STEPS', 0, 4),
-  frogKill: rom => beast(rom, 'GB_KIND', 0, 5),
+  frogPicture: rom => beast(rom, 'GB_FRAMES_1', 0, 1),
+  frogTempo: rom => beast(rom, 'GB_STEPS_1', 0, 4),
+  frogKill: rom => beast(rom, 'GB_KIND_1', 0, 5),
   newOnes: rom => beast(rom, 'GB_BEFORE', 0, 0x60),
   bodies: rom => beast(rom, 'GB_AFTER', 0, 0x60),
   hitFork: rom => { rom[16 + 23 * 0x2000 + 0x1FC4] = 89; },                    // frogs are hit by the mines' rules

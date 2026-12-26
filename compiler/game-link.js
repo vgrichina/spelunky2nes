@@ -310,6 +310,7 @@ for (const [a, b] of [
   ['if(pad&SELECT)motion&=~(A|B);', 'motion&=~world.barred;'],
   // push blocks move with the hero and the picture, before what is thrown
   ["o.type==='ball'));camera();\n","o.type==='ball'));camera();\n        for(const o of objects.slice())if(o.type==='pushBlock')stepObject(o);\n"],
+  ["&&overlaps(bounds(p),beam)","&&overlaps(C.trapBox?.(p)??bounds(p),beam)"],   // creatures of levels 5-15: their picture's box, as in the original, see player/test/game-areas.js
   // the shaking picture: oExplosion.gml 7, oSacAltarLeft.gml 25, oEnemy.gml 222 and oDamsel.gml 393, oPlayer1.gml 1500; game.js counts it down
   ["spawn('explosion',o.x,o.y,{static:true", "world.shake=Math.max(world.shake||0,5);spawn('explosion',o.x,o.y,{static:true"],
   ["message('Kali punishes you!',200);", "message('Kali punishes you!',200);world.shake=Math.max(world.shake||0,10);"],

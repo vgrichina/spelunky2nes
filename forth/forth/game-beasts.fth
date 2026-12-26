@@ -1,7 +1,7 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-beasts.fth: the creatures of levels 5-15 in the game, PRG bank 67: their pictures and their place in a step. What they do is in
-\ banks 40-48, forth/forth/area-*.fth. The tables and all names of the game are made by compiler/area-beasts.js. All is called through IG_FAR.
+\ banks 40-52, forth/forth/area-*.fth. The tables and all names of the game are made by compiler/area-beasts.js. All is called through IG_FAR.
 HEX
 702E CONSTANT GB_FLY   \ MFLY and MGONE of mobs.fth
 7025 CONSTANT GB_LEFT
@@ -23,10 +23,30 @@ CODE GB_COUNT \ X = slot of one that is dead, A = the place of its kind in XCOUN
   sta XCOUNTS,y
 no: rts
 END-CODE
-CODE GB_PICTURE \ X = slot of a creature that is awake, type 85 to DF: its list, CPIC, and in it the picture, OFRAME. Carry set: turned round
+CODE GB_PICTURE_A \ X = slot of a creature that is awake, type 85 to DF: its list, CPIC, and in it the picture, OFRAME. Carry set: turned round
   ldy OTYPE,x
   cpy #GB_YETI
+  beq yeti
+  cpy #GB_HAWK
   bne others
+  lda OEXTRA,x         \ his record, AR2 of area-more.fth: bit 4 dead, bit 5 counted, or nobody's kill
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  tay
+  lda $7F5B,y
+  and #48
+  eor #16
+  bne hawk
+  lda $7F5B,y
+  ora #32
+  sta $7F5B,y
+  lda #GB_HAWKS
+  jsr GB_COUNT
+hawk: ldy #GB_HAWK
+  bne others
+yeti:
   lda GB_AYB,x
   and #12
   cmp #8
@@ -53,11 +73,11 @@ list1: tay
   beq same
 first: tya
   sta CPIC,x
-  cmp #GB_DIES
+  cmp #GB_DIES_A
   bne begins
   lda #GB_BOSSES
   jsr GB_COUNT
-  ldy #GB_DIES
+  ldy #GB_DIES_A
 begins:
   lda #0
   sta CAT,x
@@ -66,26 +86,36 @@ same: dec CWAIT,x
   bne list
   inc CAT,x
   lda CAT,x
-  cmp GB_LENGTH-75,y
+  cmp GB_LENGTH_A-75,y
   bcc load
-  lda GB_NEXT-75,y
+  lda GB_NEXT_A-75,y
   beq stays
   tay
   bne first
 stays: dec CAT,x
   lda CAT,x
 load: clc
-  adc GB_START-75,y
+  adc GB_START_A-75,y
   tay
-  lda GB_FRAMES,y
+  lda GB_FRAMES_A,y
   sta OFRAME,x
-  lda GB_STEPS,y
+  lda GB_STEPS_A,y
   sta CWAIT,x
 list: ldy CPIC,x
   lda OFACE,x
-  and GB_TURNS-75,y
+  and GB_TURNS_A-75,y
   cmp #1
   rts
+END-CODE
+CODE GB_PICTURE
+  ldy AREA_NUMBER
+  dey
+  beq a1
+  dey
+  beq a2
+  jmp GB_PICTURE_3
+a1: jmp GB_PICTURE_1
+a2: jmp GB_PICTURE_2
 END-CODE
 CODE GB_WOKEN \ X = slot of one that was made in this step: a mark in CPIC, it may be killed before it has a picture
   ldy OTYPE,x
@@ -96,14 +126,24 @@ CODE GB_WOKEN \ X = slot of one that was made in this step: a mark in CPIC, it m
   sta OFRAME,x
   rts
 END-CODE
-CODE GB_GONE \ X = slot without a creature that had the list GTMP: it counts, and the items' code lists what it left
+CODE GB_GONE_A \ X = slot without a creature that had the list GTMP: it counts, and the items' code lists what it left
   ldy GTMP
-  lda GB_KIND-75,y
+  lda GB_KIND_A-75,y
   cmp #255             \ nobody's kill, or counted when it died
   beq gone
   jmp GB_COUNT
 gone: inc ITEM_EPOCH
   rts
+END-CODE
+CODE GB_GONE
+  ldy AREA_NUMBER
+  dey
+  beq a1
+  dey
+  beq a2
+  jmp GB_GONE_3
+a1: jmp GB_GONE_1
+a2: jmp GB_GONE_2
 END-CODE
 CODE GB_BEFORE \ before MOBS-NEW and MOBS-STEP: new creatures of ours into the order, before those of the mines
   lda CREATURE_EPOCH
@@ -332,6 +372,13 @@ m: sta $67E8,y
   bpl m
   lda #$A8             \ AREA_INIT
   ldy #$ED
+  jsr IG_FAR
+  lda AREA_NUMBER
+  cmp #3
+  bne no
+  lda #$B4             \ ALAVA of area-spurts.fth
+  ldy #$F0
   jmp IG_FAR
+no: rts
 END-CODE
 DECIMAL

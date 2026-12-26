@@ -26,6 +26,10 @@ function lords(original){
     return {both:both>0,most,each:each.every(n=>n>0)};
 }
 same(lords(false),{both:false,most:1,each:true},'one at a time');same(lords(true),{both:true,most:2,each:true},'the original');
+// oEnemySight.gml, 4_271 with oCharacter: a look that meets the hero wakes every hawkman less than 100 from him who is not stunned, whoever looked.
+{const w=hall([row('B'),...Array.from({length:8},()=>row('.')),row('#'),row('B')],14),h=w.hero;Object.assign(h,{x:300,y:136,half:5,top:8});
+const men=[[180,120],[170,120],[310,120],[340,120]].map(([x,y])=>w.spawn('hawkman',x,y,{}));men[3].status=98;const look=w.spawn('sight',230,120,{vx:2560}),all=()=>men.map(o=>o.status);
+T.wakes(look,w);same(all(),[0,0,0,98],'a look 60 pixels away');look.x=288;T.wakes(look,w);same(all(),[2,0,2,98],'it meets the hero');}
 // Seven traps see him in the same step.
 function traps(original){
     const w=hall([row('B'),...Array.from({length:12},()=>row('.')),row('#'),row('B')],14),h=w.hero;w.original=original;Object.assign(h,{x:168,y:104});

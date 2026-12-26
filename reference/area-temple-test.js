@@ -25,7 +25,7 @@ const beaten=(n,t,o={})=>lockstep(n+', beaten',t,{...o,each:(p,e,roll,time)=>{o.
 const name=t=>byId[t.sprite_index].name,both=(m,n=m)=>[{...m},{...n}],run={make:()=>[{},{}]};
 // ---- hawkman. His looks are left out here: he is woken at random, on both sides.
 const hawkEq=(e,t)=>[...basics(e,t),['runs',e.pic===1,/Run/.test(name(t))],['throws',e.pic===2,/Throw/.test(name(t))],['look',e.sight,t.sightCounter]];
-const hawk={compare:hawkEq,...run,pair:{hide:{oEnemySight:1,sight:1}},each:(p,e,roll)=>{const t=p.pairs[0]?.[1];if(t&&e.status<2&&roll(60)===0){e.status=2;t.status=2;count('hawkmen woken');}}};
+const hawk={compare:hawkEq,...run,pair:{hide:{oEnemySight:1,sight:1}},each:(p,e,roll)=>{for(const s of p.w.objects)if(s.type==='sight')s.dead=true;const t=p.pairs[0]?.[1];if(t&&e.status<2&&roll(60)===0){e.status=2;t.status=2;count('hawkmen woken');}}};
 for(const [n,l] of [['hawkman',{spikes:true}],['hawkman by the lava',{lakes:3}]]){lockstep(n,'hawkman',{...hawk,level:l});beaten(n,'hawkman',{...hawk,level:l});}
 // ---- tomb lord and flies
 const loose=(type,object,same=(i,t)=>[],mine=()=>[])=>(p,bad)=>{

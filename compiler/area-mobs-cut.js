@@ -17,9 +17,15 @@ if (what === 'mines') {
   const F = 'forth/forth/', types = '  lda OTYPE,x\n  cmp #85\n  bcc mines\n  cmp #$E0\n  bcs mines\n';
   edit(F + 'mobs.fth', '\nb: lda #$91\n  rts\nb23:', `\nb:${types.slice(1)}  lda $7F77\n  bne spear\n  lda #$A8\n  rts\nspear: lda #$AD\n  rts\nmines: lda #$91\n  rts\nb23:`);
   edit(F + 'mobs-shop.fth', /^(CODE MBODIES .*\n)  jsr MCOMES\n/m, '$1  lda AREA_NUMBER\n  beq mines\n  rts\nmines: jsr MCOMES\n');
+  // a look that has met the hero goes on in bank 50: hawkmen run at him too. There AHAWKMAN takes it
+  edit(F + 'mobs-big.fth', '  jsr MALERT\ngone: inc MFATE\n  rts\n', '  jsr MALERT\n  inc MFATE\n  pla\n  pla\n  lda #$B2\n  rts\ngone: inc MFATE\n  rts\n');
   // an arrow trap asks bank 67, GB_TRAP, for the box of a creature of types 85-DF; there is no room for more tables in bank 16. DFF0: compiler/area-beasts.js
   edit(F + 'mobs-traps.fth', '  cmp #$E0\n  bcc low\n  sbc #$C0\nlow: tay\n', '  cmp #85\n  bcc low\n  cmp #$E0\n  bcc area\n  sbc #$C0\nlow: tay\n');
   edit(F + 'mobs-traps.fth', 'item: jsr TITEM\n  jmp TTEST\nout: rts\n', 'area: jsr $DFF0\n  bcs out\n  jmp TTEST\nitem: jsr TITEM\n  jmp TTEST\nout: rts\n');
+  // a hawkman has a speed from the start too, as snakes and cavemen: a trap in his row fires before he is made. The bytes come from two shorter complements
+  edit(F + 'mobs-traps.fth', 'right: and #$7F\n  eor #$FF\n  sec\n  adc TB\n', 'right: eor #$7F\n  sec\n  adc TB\n');
+  edit(F + 'mobs-traps.fth', '  and #$7F\n  eor #$FF\n  sec\n  adc TR0\n', '  eor #$7F\n  sec\n  adc TR0\n');
+  edit(F + 'mobs-traps.fth', '  beq moving\n  cmp #MT_CAVEMAN\n', '  beq moving\n  cmp #103\n  beq moving\n  cmp #MT_CAVEMAN\n');
   // a bullet asks bank 67, GB_BULLET, whom it hits: carry clear nobody, X = its own slot: one of banks 40-45, all is done. DFB8: compiler/area-beasts.js
   edit(F + 'mobs-shop.fth', 'him: jsr MBOXES\n  stx MOWN\n', 'him: stx MOWN\n  lda AREA_NUMBER\n  beq mines\n  jsr $DFB8\n  bcc nobody\n  cpx MOWN\n  bne hits\n  beq done\nmines: jsr MBOXES\n');
 } else {
@@ -42,8 +48,14 @@ if (what === 'mines') {
   write(path.join(out, 'finds.fth'), word(common, 'ALOWER') + swap(word(shop, 'MBOXES'), '  sbc #5\n', '  sbc #7\n') + finds);   // banks 40 and 47
   write(path.join(out, 'common.fth'), without(common.slice(0, at), ['ALOWER']) + word(f('mobs-big.fth'), 'MTHIRD') + ['MCOMES', 'MGOES', 'MSWEEP', 'MREMOVE'].map(n => word(shop, n)).join('') +
     swap(swap(word(mobs, 'MNEW'), /MNEW/g, 'ANEW'), /MADOPT/g, 'AADOPT') + common.slice(at));
+  write(path.join(out, 'comes.fth'), ['MCOMES', 'MGOES', 'MSWEEP'].map(n => word(shop, n)).join(''));   // bank 52
   write(path.join(out, 'born.fth'), word(read(path.join(ours, 'area-ufo.fth')), 'ABORN'));   // bank 48
   write(path.join(out, 'toward.fth'), ['AAIM', 'ATOWARDS'].map(n => word(read(path.join(ours, 'area-fish.fth')), n)).join(''));   // bank 47
+  write(path.join(out, 'brother.fth'), ['AICEWAITS', 'ASIDES', 'AGOES', 'AFARTURN', 'ALETGO'].map(n => word(read(path.join(ours, 'area-ice.fth')), n)).join(''));   // bank 50: the hawkman has them of the yeti
+  // the test ROM has four commands more, 15: LAVA-SPURTS, 14: LAVA-INIT, 13: MAGMA-STEP, 12: CREATURE_RISES. MT_SLOT = slot, and what comes out; the type lies in 7210
+  const asks = '  DUP 5 = IF MT-MAKE THEN\n', test = f('mobs-test.fth');
+  if (!test.includes(asks) || !test.includes(': MT-DO\n')) throw Error('mobs-test.fth has changed');
+  write(path.join(out, 'test.fth'), test.replace(asks, asks + '  DUP 12 = IF MT-RISES THEN\n  DUP 13 = IF MAGMA-STEP THEN\n  DUP 14 = IF LAVA-INIT THEN\n  DUP 15 = IF LAVA-SPURTS THEN\n').replace(': MT-DO\n', 'CODE MT-RISES\n  stx MT_X\n  ldx MT_SLOT\n  lda $7210\n  jsr CREATURE_RISES\n  stx MT_SLOT\n  ldx MT_X\n  rts\nEND-CODE\n: MT-DO\n'));
   const call = read(path.join(ours, 'area-call.fth')), names = [...call.matchAll(/^CODE (\S+)/gm)].map(m => m[1]), mines = f('mobs-call.fth');
   write(path.join(out, 'call.fth'), without(mines, names.filter(n => find(n).test(mines))) + call);
 }
