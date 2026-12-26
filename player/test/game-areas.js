@@ -8,8 +8,7 @@
 // flags in compiler/kinds.js say, dark levels are lit, and things that the game does not know are left out.
 const fs = require('fs'), path = require('path'), Module = require('module');
 if (process.env.AREAS !== 'all') throw Error('AREAS=all is missing');
-// of the rules of the areas' creatures the reference has those of the kinds that the ROM has: KINDS of compiler/area-beasts.js. The crystal skull
-// of the graveyards is not joined yet
+// of the rules of the areas' creatures the reference has those of the kinds that the ROM has: KINDS of compiler/area-beasts.js
 const load = Module._load, SRC = path.join(__dirname, '../../build/levels/game/src/reference');
 Module._load = function (name, ...rest) {
   if (/reference.area-(jungle|ice|temple)\.js$/.test(rest[0]?.filename) && fs.existsSync(path.join(SRC, name + '.js'))) return load.call(this, path.join(SRC, name + '.js'), ...rest);   // the same hero and creatures as the world has
@@ -21,7 +20,8 @@ Module._load = function (name, ...rest) {
     c.resting = resting; c.behind = (k, w, i) => k === K.smashTrap ? behind(k, w, i) : undefined;                 // only a trap that leaves its cell shows what was behind it
     c.after = w => { after?.(w); if (w.hasLava && w.level < 16) temple.lavaTakes(w);   // not on the console yet: ropes that burn, push blocks that sink
       if (w.goldDoor >= 0) { temple.goldDoor(w); if (/^The sceptre/.test(w.message)) { w.say = SAYS.fits; w.message = ''; } } };
-    { const { after } = c; c.after = w => { after(w); if (w.level > 8 && w.level < 13) cold(w); require('../../reference/area-jungle').udjat(w); if (w.level > 8) return;
+    { const { after } = c; c.after = w => { after(w); if (w.level > 8 && w.level < 13) cold(w); require('../../reference/area-jungle').udjat(w); if (w.level > 8) return; if (w.idolTaken === w.time) jungle.graveGhost(w);   // after the creatures, like the ghost of an altar
+     
       const cells = w.settled ?? 0, hid = Object.keys(w.hidden ?? {}).length; jungle.after(w); if (Object.keys(w.hidden ?? {}).length < hid) saw('something behind a falling cell'); if (w.settled > cells) saw('water and plants that lose their hold', w.settled - cells); }; }
     const smashed = c.behind; c.behind = (k, w, i) => { if (w.level > 8) return smashed?.(k, w, i); const left = jungle.behind(k, w, i); if (left) saw('something behind a cell'); return left; };
     const cold = w => {                                                     // springs, and the barrier of the alien ship
@@ -413,7 +413,7 @@ put("filter(i => ['skull', 'shotgun',", "filter(i => ['skull', 'fireFrogBomb', '
 put("(o.type !== 'skull' || o.held)) o.turn", "(o.type !== 'skull' && !o.late || o.held)) o.turn");   // a vampire's cape comes behind its skull, both in the next step
 put('  const { page, frames, mirror } = lists[a.list - 1], flip = mirror && right;', "  if (o.type === 'jaws') { const p = laterSprites[['sJawsLeft', 'sJawsLeft', 'sJawsTurnL', 'sJawsTurnR'][o.pic]], one = (p, i, flip, x) => ({ page: p.page, frame: p.frames[i], flip, x, y: o.y }), r = o.pic === 1, b = laterSprites['sJawsBody' + (o.hp >= 20 ? 1 : o.hp >= 10 ? 2 : 3) + 'L']; saw('jaws life ' + (o.hp >= 20 ? 3 : o.hp >= 10 ? 2 : 1));\n    return o.pic > 1 ? one(p, a.at, false, o.x) : [one(p, a.at, r, o.x + 16 * r), one(b, 0, r, r ? o.x : o.x + 16)]; }\n  const { page, frames, mirror } = lists[a.list - 1], flip = mirror && right;");
 put('        if (isMob(o)) yield o.picture;', '        if (isMob(o)) yield* [o.picture].flat();');
-put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fishBone') return { page: laterSprites.sFishBone.page, frame: laterSprites.sFishBone.frames[0], flip: false, x: o.x, y: o.y };\n    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    if (['sceptre', 'crown', 'ankh'].includes(o.type)) { const p = laterPictures(NAMES[areaNow])[o.type === 'crown' ? 'sCrown' : o.type === 'ankh' ? 'sAnkh' : o.left ? 'sSceptreLeft' : 'sSceptreRight']; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
+put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fishBone') return { page: laterSprites.sFishBone.page, frame: laterSprites.sFishBone.frames[0], flip: false, x: o.x, y: o.y };\n    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    if (o.skull) { const p = laterSprites.sCrystalSkull; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    if (['sceptre', 'crown', 'ankh'].includes(o.type)) { const p = laterPictures(NAMES[areaNow])[o.type === 'crown' ? 'sCrown' : o.type === 'ankh' ? 'sAnkh' : o.left ? 'sSceptreLeft' : 'sSceptreRight']; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
 put('s.music > 100', 's.music > 10');                                          // the walks are short
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");
 put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || (process.env.LAKE ? 5 + i % 4 : 5 + i % 11), state');
@@ -521,7 +521,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -537,6 +537,17 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
   s.poke('LIFE', 50); s.poke('WANTED', 0); for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0); s.poke('CARRY', carry); s.set('WISH', 3); s.frame(); s.poke('LIFE', 50);   // the title clears it at its first look at the pad, room.fth TL_FRESH
   play = enter(s, seed, level, generate(seed, level, state), name); w = play.w; };
   const room = (c, r) => c > 0 && c < COLS - 1 && r > 0 && r < ROWS - 1 && !(w.map.flags(c, r) & (flags.solid | flags.lethal | flags.water)) && !w.map.hit(c * 16, r * 16, 16, 16), floor = (c, r) => room(c, r) && w.map.flags(c, r + 1) & flags.solid;
+  // the crystal skull of a graveyard: he takes it, the ghost comes, and he leaves with it; and he sells it in a shop
+  if (ankh === 'skull') {
+    const takes = (n, level) => { seed = n; start(level, {}, 0); assert(play.g.flags.cemetery, 'a graveyard'); until(() => play.time > 2, 'steps'); const o = w.objects.find(o => o.skull); assert(o, 'the skull');
+      place(o.x, o.y - 4); for (let i = 0; i < 8; i++) s.frame(); assert(!w.ghostExists); nes.pad = 0x44; until(() => w.held === o, 'he takes it', 20); nes.pad = 0; s.frame(); s.frame(); assert(w.ghostExists && w.objects.some(o => o.type === 'ghost' && !o.dead), 'the ghost');
+      for (let i = 0; i < 60; i++) s.frame(); process.env.PNG && globalThis.shoot?.(s); console.log('PASS he takes the skull, and the ghost comes'); return o; };
+    takes(22, 5); let had = w.money + w.pendingMoney; place(w.exit.x, w.exit.y); until(() => !w.held, 'sold at the exit', 20); assert.equal(w.money + w.pendingMoney - had, 30000); assert(w.stats.skulls === 1 && !w.stats.idols, 'a skull counts');
+    for (let i = 0; i < 20; i++) s.frame(); place(w.exit.x, w.exit.y); until(() => !w.hero.stunned, 'steady', 60); leave(); tally(s, 5, n => 0, play.time, play.time, play); console.log('PASS 30000 at the exit, counted as a skull');
+    const o = takes(58, 5); const keeper = w.objects.find(o => o.type === 'shopkeeper'); let spot; for (const d of [2, -2, 3, -3, 1, -1]) { const c = (keeper.x + 8 >> 4) + d, r = keeper.y + 8 >> 4; if (!spot && floor(c, r) && w.kind[(r + 1) * COLS + c] === KIND.shopSmooth) spot = [c * 16 + 8, r * 16 + 8]; } assert(spot, 'a place in the shop');
+    had = w.money + w.pendingMoney; place(...spot); for (let i = 0; i < 6; i++) s.frame(); nes.pad = 0x44; until(() => !w.held, 'he lays it down', 20); nes.pad = 0; until(() => o.dead, 'sold in the shop', 40); assert.equal(w.money + w.pendingMoney - had, 30000); assert(w.stats.idols === 1, 'the shop counts it as an idol'); for (let i = 0; i < 40; i++) s.frame();
+    console.log('PASS 30000 in the shop'); play.end(); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
   // the Udjat eye near the black market's door: he waits at three places, each step's icon and every picture as in the reference
   if (ankh === 'eye') {
     start(6, {}, 0); assert(w.market, 'the way to the market'); until(() => play.time > 2, 'steps');

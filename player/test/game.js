@@ -363,7 +363,7 @@ const LOOTED = ['goldChunk', 'emerald', 'sapphire', 'ruby', 'goldNugget', 'goldB
 const HEADS = ['kaliHead', 'giantTikiHead', 'lamp', 'lampRed'];              // part of the cave, but the spiders, the boulder and the lamps that fall come out of them
 function game(g, seed, level, progress = {}) {
   const list = [], from = [];
-  for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || [...HEADS, 'crown', 'ankh'].includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
+  for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || [...HEADS, 'crown', 'ankh', 'crystalSkull'].includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
   const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress, pad: 0x20, managedBlood: true }), mobs = () => w.objects.filter(isMob);
   const items = () => w.objects.filter(o => !isMob(o) && o.type !== 'pushBlock' && o.type !== 'arrowTrap' && o.type !== 'rope' && o.type !== 'boulder' && !HEADS.includes(o.type) && !o.end);   // a rope is one thing in the console: its end while it comes down, then its top
   w.objects.filter(o => o.type !== 'pushBlock' && o.type !== 'arrowTrap').slice(0, from.length).forEach((o, i) => { o.source = from[i]; });
@@ -1058,6 +1058,7 @@ function follow(s, seed, level, g, progress) {
     if (rock) { ['x', 'y', 'vx', 'vy'].forEach((k, i) => { const v = s16(s.byte('BL_STATE', 2 * i) | s.byte('BL_STATE', 2 * i + 1) << 8); if (v !== rock[k]) bad(k + ' of the boulder', v, rock[k]); }); result.scenes['boulder steps'] = (result.scenes['boulder steps'] ?? 0) + 1; }
     if (s.byte('H_BLOCKCOUNT') !== parts) bad('blocks', s.byte('H_BLOCKCOUNT'), parts);
     if (s.byte('XCOUNTS', 1) !== (play.w.stats.idols ?? 0)) bad('count of idols', s.byte('XCOUNTS', 1), play.w.stats.idols ?? 0);
+    if (s.byte('XCOUNTS', 2) !== (play.w.stats.skulls ?? 0)) bad('count of crystal skulls', s.byte('XCOUNTS', 2), play.w.stats.skulls ?? 0);
     if (!play.leaving || play.leaving === 1) {
       const slots = itemOrder(), all = present();
       const list = l => l.map(o => `${o.type} ${o.x},${o.y}`).join(', ');

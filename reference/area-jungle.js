@@ -656,9 +656,14 @@ function holds(i,w){
 }
 
 // ---- the idol: oPlayer1 1500-1525 and oTrapBlock. The blocks below fall from the middle to the sides; in the cemetery the ghost comes.
+// oPlayer1 1500-1512: in the step in which he takes it
+function graveGhost(w){
+    const h=w.hero;
+    if(w.cemetery&&!w.ghostExists){w.spawn('ghost',h.x>w.cols*8?w.viewX+328:w.viewX-32,w.viewY+120,{active:true});w.ghostExists=true;}
+}
 function idol(w){
     const h=w.hero,x0=w.idolX??(w.nes?h.x:w.held?.x??h.x),list=w.falling||=[];
-    if(w.cemetery&&!w.ghostExists){w.spawn('ghost',h.x>w.cols*8?w.viewX+328:w.viewX-32,w.viewY+120);w.ghostExists=true;}
+    graveGhost(w);
     for(let i=0;i<w.kind.length;i++)if(w.kind[i]===K.trapBlock&&!list.some(b=>b.i===i)){
         const x=(i%w.cols)*16,y=((i/w.cols)|0)*16;
         if(within(...apart({x,y,w:16,h:16},heroBox(h)),90))list.push({i,left:Math.max(0,40-Math.abs(x-x0+8))});
@@ -753,4 +758,4 @@ function install(c=C){
 }
 // What the other areas use too.
 const parts={swimOn,toward,box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater,lava,middle,tall};
-module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,install,revive,udjat,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,struck,K,S,V,P,J};
+module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,graveGhost,install,revive,udjat,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,struck,K,S,V,P,J};

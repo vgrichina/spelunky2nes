@@ -500,6 +500,8 @@ sides: lda ITEM_LOOKS,y
   jmp SIDED
 plain: cpy #$79
   beq frog
+  cpy #IT_GOLDIDOL
+  beq idol
   cpy #$7C
   beq bone
   cpy #IT_SCEPTRE-$80
@@ -510,6 +512,17 @@ plain: cpy #$79
   adc OFACE,x          \ carry is set
   sbc #0
 still: jmp PUT_SLOT
+idol: lda AREA_NUMBER  \ in a graveyard it is the crystal skull
+  cmp #1
+  bne gold
+  lda $7EE0
+  and #2
+  beq gold
+  jsr THIRD_FRAMES
+  lda #F_CRYSTALSKULL
+  bne still            \ always
+gold: lda ITEM_FRAMES,y
+  jmp PUT_SLOT
 bone: jsr THIRD_FRAMES
   lda #F_FISHBONE
   bne still            \ always

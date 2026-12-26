@@ -52,7 +52,7 @@ const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly
 // What they leave, and what only some areas have. It stands first in the same page: PUT_ITEM of game-draw.fth takes 0 and 1 for the sceptre, 0 for ankh and crown, and one number
 // for the fire frog's bomb in every area. So the jungle's one picture of a jumping fire frog fills the second place there
 const SPEARS = ['sSpearsLeft', 'sSpearsRight'];                                                  // PUT_SPEARS of game-draw.fth: an empty picture, five to the left, five to the right
-const SCEPTRE = ['sSceptreRight', 'sSceptreLeft'], LEFT = { jungle: ['sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL', 'sFishBone', ...SPEARS], ice: ['sCrown'], temple: [...SCEPTRE, ...SPEARS], olmec: [...SCEPTRE, 'sFireFrogArmedL', 'sCavemanWorshipR'] };
+const SCEPTRE = ['sSceptreRight', 'sSceptreLeft'], LEFT = { jungle: ['sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL', 'sFishBone', 'sCrystalSkull', ...SPEARS], ice: ['sCrown'], temple: [...SCEPTRE, ...SPEARS], olmec: [...SCEPTRE, 'sFireFrogArmedL', 'sCavemanWorshipR'] };
 const BEASTS = Object.values(KINDS).flat(), NAMES = BEASTS.map(b => b.type);
 const OLMEC = [...KINDS.temple, ...KINDS.jungle].filter(b => ['hawkman', 'magma', 'magmaMan', 'frog', 'fireFrog'].includes(b.type));
 const kindsFor = area => area === 'olmec' ? OLMEC : KINDS[area];

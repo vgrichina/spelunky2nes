@@ -534,13 +534,15 @@ cell: lsr a
   rts
 END-CODE
 DECIMAL
+: KA-SKULL? ( -- f ) IG_AREA C@ 1 = IF 32480 C@ 2 AND ELSE 0 THEN ; \ $7EE0: in a graveyard the idol is oCrystalSkull
+: KA-FIVES ( -- n ) IG_AREA C@ 1+ KA-SKULL? IF 3 * THEN ;           \ its price, in 5000
 : KA-PAID ( slot -- )
-  IG_AREA C@ 1+ 5000 * IG-ADD-PENDING
+  KA-FIVES 5000 * IG-ADD-PENDING
   IG_COLLECT_COUNTER C@ 20 + 100 MIN IG_COLLECT_COUNTER C! IG-MARK-DEAD ;
 : KA-MOVED ( slot -- slot ) 1 OVER OFRAME + C! ; \ its trigger is gone
 : KA-HELD ( slot -- ) \ in his hands
   DUP OFRAME + C@ 0= IF KA-MOVED 100 HEAD_TIME C! THEN
-  H_DEAD @ 0= H_X @ KA-CELL KA_EXIT C@ = AND H_Y @ KA-CELL KA_EXIT 1+ C@ = AND IF KA-PAID IG_AREA C@ 1+ IDOLOUT C! ELSE DROP THEN ;
+  H_DEAD @ 0= H_X @ KA-CELL KA_EXIT C@ = AND H_Y @ KA-CELL KA_EXIT 1+ C@ = AND IF KA-PAID KA-FIVES IDOLOUT C! KA-SKULL? IF 255 32273 +! THEN ELSE DROP THEN ; \ XCOUNTS+1: one idol less, one skull more
 : KA-IDOLS
   KA-IDOL DUP -1 = IF DROP EXIT THEN
   DUP IG_HELD @ = IF KA-HELD EXIT THEN

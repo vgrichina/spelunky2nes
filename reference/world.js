@@ -152,8 +152,9 @@ function createWorld(level=1,seed=1,options={}){
         const t=things[data.things[i]];
         if(!t)throw Error('Unknown thing '+data.things[i]);
         const type=t.object.slice(1).replace(/^(UFO|.)/,x=>x.toLowerCase());
-        spawn(type,data.things[i+1]*16+t.dx,data.things[i+2]*16+t.dy,
-            {extra:data.things[i+3],category:t.category,static:t.category==='decoration'});
+        const skull=type==='crystalSkull';                    // oCrystalSkull.gml: an oGoldIdol with another picture and value
+        spawn(skull?'goldIdol':type,data.things[i+1]*16+t.dx,data.things[i+2]*16+t.dy,
+            {extra:data.things[i+3],category:t.category,static:t.category==='decoration',...(skull?{skull:true,worth:15000*(area+1)}:{})});
         const o=objects[objects.length-1];
         if((t.category==='treasure'||t.category==='item')&&map.point(o.x,o.y))o.buried=true;
         if(o.extra===1&&(prices[o.type]||o.type==='damsel')){o.cost=o.type==='damsel'?3*kissPrice():stockPrice(o.type);o.forSale=true;}

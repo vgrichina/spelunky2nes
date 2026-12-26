@@ -32,7 +32,8 @@ found: lda GX
   sta ALTARROW
   rts
 END-CODE
-CODE KNOWN-ONLY \ after POOL-INIT: things without rules here count as made already, they stay pictures of the background
+CODE KNOWN-ONLY \ after POOL-INIT: things without rules here count as made already, they stay pictures of the background. A crystal skull is a
+  \ gold idol, as oCrystalSkull in the original: in a graveyard picture, price and count are the skull's
   lda #<THINGS
   sta PTR
   lda #>THINGS
@@ -42,7 +43,11 @@ CODE KNOWN-ONLY \ after POOL-INIT: things without rules here count as made alrea
 l: ldy #0
   lda (PTR),y
   beq end
-  tay
+  cmp #IT_CRYSTALSKULL
+  bne kept
+  lda #IT_GOLDIDOL
+  sta (PTR),y
+kept: tay
   lda WAKES,y
   bne next
   lda #1
