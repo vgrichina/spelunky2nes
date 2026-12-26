@@ -98,6 +98,7 @@ function tables(file, number) {
     if (cells) for (const [i, b] of list.entries()) if ((b[0] > 9 || b[0] + b[2] < 7) && ![at(BEHIND), place[THING.damsel]].includes(i + 1)) throw Error('a box that a spring near him may miss, area-cold.fth looks only at its rows: ' + all.filter(a => a.slice(1).join() === b.join()).map(a => NAME(a[0]) + ' ' + a));
     if (list.some(b => b[0] > 6 || b[1] > 16)) throw Error('a box begins too far right or low for AFINDS');
     out.push(`${256 - Math.max(...list.map(b => 6 - b[0]))} CONSTANT AB_LEFT`, `${Math.max(0, ...list.map(b => b[2] - 1 - (6 - b[0])))} CONSTANT AB_RIGHT`);   // how far AFINDS looks
+    if (number === 51 && place[THING.fly]) throw Error('the tomb lord search skips flies without a hitbox');
     table('ABOX', place);
     table('FX', [0, ...list.map(b => 6 - b[0])]); table('FY', [0, ...list.map(b => 16 - b[1])]); table('FW', [0, ...list.map(b => b[2] - 1)]); table('FH', [0, ...list.map(b => b[3] - 1)]);
     if (finds) table('ABREAKS', kinds.map(k => k.flags & 2));

@@ -52,7 +52,11 @@ if (what === 'mines') {
     '  sec\n  lda MC0\n  sbc OXL,x\n  sta MT\n  lda MC1\n  sbc OXH,x\n  beq right\n  cmp #$FF\n  bne loop\n  lda MT\n  cmp #AB_LEFT\n  bcc loop\n  bcs near\nright: lda MT\n  sbc #AB_RIGHT\n  bcc near\n  cmp MP4\n  bcs loop\nnear: ' +
     'sty MT2\n  lda OTYPE,x\n  tay\n  lda ABOX,y           \\ 0: gone in this step, or no creature\n  beq no\n  bpl t\n  jsr ALOWER\nt: tay\n');
   const common = read(path.join(ours, 'area-common.fth')), at = common.indexOf('CODE AREA_NEW ');
-  write(path.join(out, 'finds.fth'), word(common, 'ALOWER') + swap(word(shop, 'MBOXES'), '  sbc #5\n', '  sbc #7\n') + finds);   // banks 40 and 47
+  const boxes = word(common, 'ALOWER') + swap(word(shop, 'MBOXES'), '  sbc #5\n', '  sbc #7\n');
+  write(path.join(out, 'finds.fth'), boxes + finds);
+  // A fly has no hitbox. Check its type before subtracting either position in the tomb lord's crowded searches.
+  write(path.join(out, 'finds-lord.fth'), boxes + swap(finds, '  iny\n  sec\n',
+    '  iny\n  lda OTYPE,x\n  cmp #AT_FLY\n  beq loop\n  sec\n'));
   write(path.join(out, 'common.fth'), without(common.slice(0, at), ['ALOWER']) + word(f('mobs-big.fth'), 'MTHIRD') + ['MCOMES', 'MGOES', 'MSWEEP', 'MREMOVE'].map(n => word(shop, n)).join('') +
     swap(swap(word(mobs, 'MNEW'), /MNEW/g, 'ANEW'), /MADOPT/g, 'AADOPT') + common.slice(at));
   write(path.join(out, 'comes.fth'), ['MCOMES', 'MGOES', 'MSWEEP'].map(n => word(shop, n)).join(''));   // bank 52

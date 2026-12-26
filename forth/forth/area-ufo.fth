@@ -149,42 +149,30 @@ loop: lda H_BLOCKS,y   \ its x - ours: -15 .. width - 1
   tax
   lda H_BLOCKS+1,y
   sbc MXH
-  sta MC1
-  txa
-  clc
-  adc #15
-  tax
-  lda MC1
-  adc #0
+  beq right
+  cmp #$FF
   bne next
-  txa
-  sec
-  sbc #15
+  cpx #$F1             \ high byte FF: at most 15 pixels to the left
+  bcc next
+  bcs inx1
+right: cpx MD
   bcc inx1
-  cmp MD
-  beq inx1
-  bcs next
+  bne next
 inx1: lda H_BLOCKS+2,y
   sec
   sbc MYL
   tax
   lda H_BLOCKS+3,y
   sbc MYH
-  sta MC1
-  txa
-  clc
-  adc #15
-  tax
-  lda MC1
-  adc #0
+  beq down
+  cmp #$FF
   bne next
-  txa
-  sec
-  sbc #15
+  cpx #$F1
+  bcs is
+  bcc next
+down: cpx MT2
   bcc is
-  cmp MT2
-  beq is
-  bcs next
+  bne next
 is: sty MCOL
   lda #$FF
   sta MROW
