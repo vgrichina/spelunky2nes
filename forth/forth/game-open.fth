@@ -1,5 +1,5 @@
 CODE IG-OPEN-FLARES ( slot -- ) \ FLARES-OUT in game-cold.fth
-  lda #$9B
+  lda #$FC
   ldy #$F0
   jmp IG_FAR
 END-CODE

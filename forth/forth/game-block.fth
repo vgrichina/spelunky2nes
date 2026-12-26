@@ -249,7 +249,7 @@ no: dex
   rts
 END-CODE
 CODE BLOCK-OUT ( i -- ) \ the others move up: BLOCK_OUT of game-cold.fth
-  lda #$9B
+  lda #$FC
   ldy #$F9
   jsr IG_FAR
   jmp UNREST

@@ -1,6 +1,6 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ game-cold.fth: what a step needs only now and then. In bank 27; bank 21 calls it by IG_FAR, through the doors in compiler/game-link.js.
+\ game-cold.fth: what a step needs only now and then. KEEP_LIST is in bank 27, the other words in bank 124. The doors are in compiler/game-link.js.
 HEX
 CODE KEEP_LIST \ for DARKER: the list of what is drawn, with its order and facing. RESTORE-SPRITES takes it back
   ldy SHOWN

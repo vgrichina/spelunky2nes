@@ -19,7 +19,7 @@ const rom = fs.readFileSync(release);
 const gameSymbols = symbols(path.join(game, 'game.sym'));
 const parts = fs.readFileSync(path.join(game, 'game.parts'), 'latin1').trimEnd().split('\n')
   .map(line => { const [part, address, ...name] = line.split(' '); return [name.join(' '), +part, parseInt(address, 16)]; });
-const banks = [null, null, null, 21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, 123, 123];
+const banks = [null, null, null, 21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, 123, 123, 124];
 const sizes = JSON.parse(fs.readFileSync(path.join(game, 'game.sizes')));
 const words = Object.fromEntries(parts.map(([name, part, address]) => [name, {
   address, bank: banks[part] ?? (address < 0xC000 ? address >> 13 & 1 : 3), size: sizes[name],

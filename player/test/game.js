@@ -698,7 +698,7 @@ function machine() {
   const draw = sym['DRAW-SPRITES'], xsave = [...rom.subarray(at(draw, 5), at(draw, 5) + 3)], step = sym['LIGHT-STEP'], five = [...rom.subarray(at(step), at(step) + 5)];   // two counters at LOAD_AT, which nothing uses; burn at + 4 of LOAD_IN, the free end of the 4 KB at E000
   const LOAD_AT = 0x7E48, LOAD_IN = 0xF000 - 43, to = n => { const a = (n < 2 ? LOAD_AT : LOAD_IN) + n; return [a & 255, a >> 8]; };
   const burn = [0xAC, ...to(1), 0xF0, 10, 0xA9, 214, 0x38, 0xE9, 1, 0xD0, 0xFB, 0x88, 0xD0, 0xF6, 0x60, ...xsave, 0xAC, ...to(0), 0x20, ...to(7), 0x4C, draw + 3 & 255, draw + 3 >> 8, 0x20, ...to(4), ...five, 0x4C, step + 5 & 255, step + 5 >> 8];
-  const bankOf = new Map(fs.readFileSync(path.join(control || dir, 'game.parts'), 'latin1').split('\n').map(l => { const [p, , n] = l.split(' '); return [n, [0, 0, 0, 21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, 123, 123][p] | 128]; }));
+  const bankOf = new Map(fs.readFileSync(path.join(control || dir, 'game.parts'), 'latin1').split('\n').map(l => { const [p, , n] = l.split(' '); return [n, [0, 0, 0, 21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, 123, 123, 124][p] | 128]; }));
   if (process.env.MUTE) {
     const name = process.env.MUTE, address = sym[name];
     assert.notEqual(address, undefined, 'no word to mute: ' + name);

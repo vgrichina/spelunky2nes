@@ -111,7 +111,7 @@ CODE LAST_STEPS \ dead or on the way out
   lda #4
   sta WISH
   rts
-out: lda #$9B          \ GOES_OUT
+out: lda #$FC          \ GOES_OUT
   ldy #$F6
   jmp IG_FAR
 done: rts
