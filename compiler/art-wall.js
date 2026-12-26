@@ -2,6 +2,7 @@ const { digits } = require('./art-overrides');
 const { quantize } = require('./art-colour');
 
 const WALL_PALETTE = 3;
+const COOL_TEMPLE_PROPS=/^s(?:Web|Sapphire(?:Big)?|IceBlock|Teleporter|JetpackRight)$/;
 const WALL_SPRITES = /^s(?:KaliHead[123]|GiantTikiHead|GTHHole)$/;
 const wallPictures = new Set([
   'bgCave', 'bgTemple', 'bgExtras', 'bgExtrasLush', 'bgExtrasIce', 'bgExtrasTemple',
@@ -82,4 +83,4 @@ function foliage(name, original, palettes, area, fallback) {
   return null;
 }
 
-module.exports = { WALL_PALETTE, WALL_SPRITES, wallPicture, wallCell, wallSprite, foliage };
+module.exports = { WALL_PALETTE, COOL_TEMPLE_PROPS, WALL_SPRITES, wallPicture, wallCell, wallSprite, foliage };

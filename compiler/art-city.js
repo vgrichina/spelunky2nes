@@ -1,6 +1,7 @@
 const { digits } = require('./art-overrides');
 const { image, blit } = require('./art-images');
 const { render } = require('./art-colour');
+const { COOL_TEMPLE_PROPS, wallPicture } = require('./art-wall');
 
 const PALETTES = [
   [0x0f, 0x17, 0x11, 0x30],  // Gold trim, blue eyes and white stone.
@@ -19,6 +20,17 @@ function cityArt(bg) {
   // City doors, ladders and traps use the shadow and highlight of the gold
   // ramp. The grassy ruins can use the emerald ink. Wall and lava keep BG3.
   for (const l of bg.looks.filter(Boolean)) {
+    if (wallPicture(l.name.split('_')[0]) || COOL_TEMPLE_PROPS.test(l.name)) {
+      lookup[1024+l.id] = l.bank | 0xc0;
+      continue;
+    }
+    if (/^sLava/.test(l.name) && l.p.includes(1)) {
+      // In the City, index 1 of this row is navy. Keep it out of the lava.
+      const { bank, ids } = bg.banks.add(l.p.map(v => v === 1 ? 2 : v));
+      ids.forEach((tile, q) => { lookup[256*q+l.id] = tile; });
+      lookup[1024+l.id] = bank | 0xc0;
+      continue;
+    }
     if (l.pal !== 0 && l.pal !== 2) continue;
     const plant = /^(?:bgCaveTop2_|s(?:Vine|Leaves|TreeTop|TreeBranch))/.test(l.name) && !/Dead/.test(l.name);
     lookup[1024+l.id] = (l.bank & 63) | ((plant ? 2 : 1) << 6);

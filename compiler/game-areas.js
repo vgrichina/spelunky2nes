@@ -13,6 +13,8 @@ const { assemble } = require('../forth/tools/asm');
 const CITY_BANK = 92, CITY_ENTRY = 0xDDA0, CITY_FIRST = 0xDD81;
 const CITY_TILES = 0xDE80, CITY_ATTR = 0xDF00;
 const CITY_MARK = 0xE4;
+const TEMPLE_HUD = 126, SHARED_HUD = 127;
+const firstHud1K = bank => (bank & 63) * 4;
 const TABLES = 0x100, BLOCK = 0xD800, CODE = 0xD880;
 const PALETTE_VARIANTS = 0xDB00, PALETTE_END = 0xDB80, PALETTE_BYTES = 3 * 32;
 const SONGS = ['lush', 'ice', 'temple', 'boss'], SONG = 56, GEN = 32;
@@ -44,7 +46,7 @@ function block(game, a) {
   const out = Buffer.alloc(CODE - BLOCK);
   out.set(copied);
   // frame bank, number, sprite base, region, first HUD bank
-  out.set([l.frameFirst | 128, a, base(a), l.region, a < 2 ? 0 : 252], 0x70);
+  out.set([l.frameFirst | 128, a, base(a), l.region, firstHud1K(a === 3 ? TEMPLE_HUD : l.hud4K)], 0x70);
   return { bytes: out, rest };
 }
 const base = a => a ? JSON.parse(fs.readFileSync(`build/art/${AREAS[a]}/area-layout.json`)).windowBankBase1K : 32;
@@ -59,11 +61,14 @@ function bank(game, title, out) {
   fs.writeFileSync(path.join(out, 'area-window.fth'), 'HEX\n' + word(fs.readFileSync('forth/forth/area-load.fth', 'latin1'), 'AREA-WINDOW-ON').replace('AREA-WINDOW-ON', 'A_WINDOW') + 'DECIMAL\n');
 }
 
-function cityBank(game, temple, file, base4K) {
+function cityBank(game, temple, file, base4K, names, masks) {
   const data = Buffer.from(temple), looks = file('city-looks.bin');
+  data[BLOCK - 0xC000 + 0x74] = firstHud1K(SHARED_HUD);
   const palette = file('city-pal.bin'), xoc = file('city-xoc.bin');
   if (looks.length !== 1280 || palette.length !== 32 || xoc.length !== 241 || xoc[0] > 226) fail('invalid City art tables');
-  for (let id = 0; id < 256; id++) data[0x400+id] = (data[0x400+id]&63)|(looks[0x400+id]&192);
+  looks.copy(data, 0, 0, 0x400);
+  for (let id = 0; id < 256; id++) data[0x400+id] = looks[0x400+id] + base4K;
+  behind.packBehind(names, data, masks).copy(data, behind.ADDRESS - 0xC000);
   for (let id = xoc[0]; id < xoc[0] + 30; id++) {
     for (let q = 0; q < 4; q++) data[q*256+id] = behind.MARK;
   }
@@ -134,6 +139,20 @@ function join(game, title, out, gen) {
     if (a !== 4) windows.forEach((f, i) => chr(first + 2 * i, file(f), last));
     if (l.hud4K && !tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) chr(l.hud4K, Buffer.from(tiles(0).subarray(0, K4)), 192);
     if (!tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) fail('letters of ' + AREAS[a]);
+    if (a === 3) {
+      // The normal Temple grey row uses navy for the wall. Its background
+      // bomb icon needs neutral grey where the shared HUD uses dark brown.
+      const hud = Buffer.from(tiles(0).subarray(0, K4));
+      const bomb = JSON.parse(minesFile('hud.json')).icons.sBombIcon.tiles;
+      for (const tile of bomb) for (let y = 0; y < 8; y++) {
+        const lo = tile * 16 + y, hi = lo + 8;
+        const shadow = hud[lo] & ~hud[hi];
+        hud[lo] ^= shadow;
+        hud[hi] |= shadow;
+      }
+      chr(TEMPLE_HUD, hud, SHARED_HUD);
+      fs.writeFileSync(path.join(game, 'art', 'hud-temple.bin'), hud);
+    }
     // the two pages of sprites that the game draws, with the numbers of the mines, then the pages with the area's own
     const sprites = JSON.parse(file('sprites.json'));
     const hero = G.heroPage(file, sprites), damsel = G.heroPage(file, sprites, true);
@@ -170,7 +189,7 @@ function join(game, title, out, gen) {
     for (let i = 0; i < PALETTE_BYTES; i += 32) palette.copy(data, variantAt + i);
     behind.packBehind(names, data, masks).copy(data, backdropAt);
     finish(a, data); put(l.prg, data);
-    if (a === 3) put(CITY_BANK, cityBank(game,data,file,l.backgroundBase));
+    if (a === 3) put(CITY_BANK, cityBank(game,data,file,l.backgroundBase,names,masks));
     layouts.push(`${AREAS[a]}: ${bg.length >> 10} + ${olmec ? olmec.chr.length / 1024 : windows.length * 8} KB of tiles`);
   }
   fs.writeFileSync(path.join(out, 'areas.nes'), rom);

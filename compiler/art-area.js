@@ -15,18 +15,46 @@ const {creatureStates}=require('./art-creatures');
 const {page,tag,palettes}=require('./art-preview');
 const {areas}=require('./art-area-config');
 const {cityArt,PALETTES:CITY_PALETTES}=require('./art-city');
-const {WALL_PALETTE,wallPicture,wallCell,foliage}=require('./art-wall');
+const {WALL_PALETTE,COOL_TEMPLE_PROPS,wallPicture,wallCell,foliage}=require('./art-wall');
 const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes}=require('./art-boss');
 const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
 const write=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),value);
 const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
+const TEMPLE_SPR=[SPR[0],SPR[1],[15,15,0x2d,0x30],SPR[3]];
+const TEMPLE_WALL_PALETTE=2;
+const TEMPLE_WALL=[15,0x01,0x2d,0x3d];
+const TEMPLE_LAVA=[15,0x27,0x16,0x37];
+const DOOR_INK={'000000':0,'070c10':0,'151e28':2,'34465b':3,'47617e':3};
 const terrainName=/^s(?:Lush|Dark|Ice|Temple|GTemple|GoldBlock)/;
+
+function quietDashes(pixels, period) {
+  let dash=0;
+  return pixels.map((ink,i)=>{
+    if(!ink)return 0;
+    if(i%16===0||!pixels[i-1])dash++;
+    return dash%period===0?0:ink;
+  });
+}
 
 function areaBackground(src,base,area){
   const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={},reclaimed=[],excluded=[];
+  const temple=area.number===3,wallPalette=temple?TEMPLE_WALL_PALETTE:WALL_PALETTE;
+  if(temple) {
+    palettes[wallPalette]=TEMPLE_WALL;
+    palettes[3]=TEMPLE_LAVA;
+  }
   function add(name,original,pal,p,options={}){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
+    if(temple&&pal===3&&!/^sLava/.test(name)){
+      // Keep the navy ink on the wall and cool props. The remaining red and
+      // cream props can use black shadows in the warm palette.
+      if(wallPicture(name.split('_')[0])||COOL_TEMPLE_PROPS.test(name))pal=wallPalette;
+      else if(p.includes(1))p=p.map(v=>v===1?0:v);
+    }else if(temple&&pal===wallPalette&&!COOL_TEMPLE_PROPS.test(name)&&p.includes(1)){
+      // The borrowed navy is for the wall and blue props, not stone shadows.
+      p=p.map(v=>v===1?0:v);
+    }
     const key=pal+':'+p.toString('hex')+(options.distinct?':'+name:'');let id=byPixels.get(key);
     if(id===undefined){
       id=options.reclaim&&reclaimed.length?reclaimed.shift():looks.length;
@@ -56,9 +84,13 @@ function areaBackground(src,base,area){
       const ice={'070c10':0,'002157':1,'003471':1,'0072bc':2,'6dcff6':2,ffffff:3};
       add(l.name,l.original,0,quantize(l.original,palettes[0],false,ice));continue;
     }
+    if((area.number===2||area.number===3)&&/^s(?:Entrance|Exit)$/.test(l.name)){
+      add(l.name,l.original,2,quantize(l.original,palettes[2],false,DOOR_INK));continue;
+    }
     const green=foliage(l.name,l.original,palettes,area.number);
     const pal=l.pal===0&&area.ramp.join(',')!==BG[0].join(',')?1:l.pal;
-    add(l.name,l.original,green?.pal??pal,green?.p??l.p);
+    const pixels=area.number===2&&l.name.startsWith('bgCave_')?quietDashes(l.p,3):l.p;
+    add(l.name,l.original,green?.pal??pal,green?.p??pixels);
   }
   for(const [name,id] of Object.entries(base.names))if(!Object.hasOwn(names,name)){
     const old=base.looks[id];if(old&&names[old.name]!==undefined)names[name]=names[old.name];
@@ -75,6 +107,13 @@ function areaBackground(src,base,area){
         const n=name+(i?'_'+i:'')+(w*h>1?'_'+x+'_'+y:'');
         const cell=crop(im,x*16,y*16,16,16),pal=preferred??choose(histogram([cell],false),palettes,false),p=i===0&&first?first:map?quantize(cell,palettes[pal],false,map):undefined;
         if(p&&area.number>=3&&/^sTemple(?!Gold)/.test(name))capHighlights(p,16,16,25);
+        if(temple&&name==='sLavaTop'){
+          // Gold glints along the crest and orange light fading into the red.
+          for(let i=0;i<p.length;i++){
+            const x=i&15,y=i>>4;
+            if(p[i]===3&&(x+y)%3!==0||p[i]===2&&y<9&&(x+y*3)%4===0)p[i]=1;
+          }
+        }
         ids.push(i>0?phase(n,cell,pal,p):add(n,cell,pal,p));
       }
       if(i===0){names[name]=ids[0];grids.push({cols:w,rows:h,looks:ids});}else grids.push({cols:w,rows:h,forms:ids});
@@ -87,7 +126,9 @@ function areaBackground(src,base,area){
       const n=`${name}_${x}_${y}`,cell=crop(im,x*16,y*16,16,16),wall=wallPicture(name);
       const green=foliage(n,cell,palettes,area.number);
       const pal=wall?WALL_PALETTE:name==='bgLadyXoc'?1:green?.pal??(/^bgCaveTop/.test(name)?0:undefined);
-      const id=names[n]??add(n,cell,pal,wall?wallCell(name,cell,x,y):green?.p,{distinct:wall&&/^bg(?:Trees|Statues)$/.test(name)});
+      let pixels=wall?wallCell(name,cell,x,y):green?.p;
+      if(area.number===3&&/^(?:bgTemple|bgExtrasTemple)$/.test(name))pixels=quietDashes(pixels,2);
+      const id=names[n]??add(n,cell,pal,pixels,{distinct:wall&&/^bg(?:Trees|Statues)$/.test(name)});
       ids.push(id);
 
     }
@@ -133,6 +174,12 @@ function areaBackground(src,base,area){
       // Reuse the temple's charcoal and grey for the frame, cream for the plate.
       preferred=0;map={'000000':0,'070c10':0,'151e28':0,'2c1613':0,'34465b':2,'47617e':2,
         c87a2c:1,ff9519:3,fcff21:3,ffffff:3};
+    }else if(area.number===3&&/^sLava(?:Top)?$/.test(name)){
+      preferred=3;map={ff4200:2,ff9519:1,fcff21:3};
+    }else if(area.number===3&&/^sLush(?:Up2?|Down)$/.test(name)){
+      // These are blades of grass on Lush stone, even in the Temple.
+      preferred=1;map={'000000':0,'182808':0,'261410':0,'406618':0,'8dc63f':3,
+        '422e13':1,'63461d':1,'8e5925':2,'8e7c25':2,c8ae2c:2};
     }else if(/^sWater/.test(name)){preferred=3;map={'0f1c1c':1,'0b1515':0,'234343':1,'396c6c':3};}
     const green=foliage(name,frames[0],palettes,area.number,preferred);
     if(green){
@@ -179,8 +226,8 @@ function areaBackground(src,base,area){
   // extras so every existing LOOK and its CHR tile positions stay stable.
   for(const name of area.appendTiles?.split(/\s+/)??[])addTile(name);
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
-  const city=area.number===3?cityArt({looks,names,bins,banks}):null;
-  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,city,excluded};
+  const city=temple?cityArt({looks,names,bins,banks}):null;
+  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,city,excluded,wallPalette};
 }
 
 function readSpriteRates(src,names){
@@ -227,6 +274,29 @@ const KING_ICE={'001035':1,'002681':1,'0059a1':2,'68adec':2,'9ddaf7':3,ffffff:3}
 const TOMB_SHADOW={'000000':1,'202020':1,'261410':1,'404040':2};
 const HAWK_SKIN={'8e5925':2,e3a688:2,ffd8b5:3,ffffff:3};
 
+function eyeInk(data,at){
+  if(data[at+3]<128)return 0;
+  const grey=data[at];
+  if(data[at+1]!==grey||data[at+2]!==grey)return 0;
+  return grey===255?3:grey===192?2:0;
+}
+
+function alienEye(original,ox,oy){
+  let left=original.w,right=-1,top=original.h,bottom=-1;
+  const marked=[];
+  for(let y=0;y<original.h;y++)for(let x=0;x<original.w;x++){
+    const colour=eyeInk(original.data,(y*original.w+x)*4);
+    if(!colour)continue;
+    marked.push({x,y,colour});
+    left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+  }
+  if(!marked.length)return null;
+  if(right-left>=8||bottom-top>=16)throw Error('Alien Boss eye exceeds one sprite');
+  const pixels=Buffer.alloc(128);
+  for(const {x,y,colour} of marked)pixels[(y-top)*8+x-left]=colour;
+  return {dx:left-ox,dy:top-oy,pixels};
+}
+
 function colourPieces(original,ox,oy,pal,group,global,spritePalettes,area){
   const fireMap=/^area-Magma/.test(group)?{'bf3000':1,'ff4200':2,'ff9519':2,'fcff21':3,'fff568':3,'ffffff':3}:undefined;
   let inks=fireMap;
@@ -263,16 +333,25 @@ function colourPieces(original,ox,oy,pal,group,global,spritePalettes,area){
       return {dx:t.dx,dy:t.dy,original:part,pal:original.w>16||original.h>16||group==='area-ManTrap'?piecePalette(part,pal):pal};
     });
   }
+  const eye=area===2&&group==='area-AlienBoss'?alienEye(original,ox,oy):null;
   const p=Buffer.alloc(original.w*original.h),rendered=image(original.w,original.h);
   const parts=pieces.map(t=>{
     const piecePal=fireMap?pal:t.pal;
-    const sub=quantize(t.original,spritePalettes[piecePal],true,inks),c=canonical(sub);global.set(c.key,c.data);
+    const sub=quantize(t.original,spritePalettes[piecePal],true,inks);
+    if(eye)for(let i=0;i<sub.length;i++)if(eyeInk(t.original.data,i*4))sub[i]=0;
+    const c=canonical(sub);global.set(c.key,c.data);
     for(let y=0;y<16;y++)for(let x=0;x<8;x++)if(sub[y*8+x]){
       const X=t.dx+ox+x,Y=t.dy+oy+y;if(X>=0&&Y>=0&&X<original.w&&Y<original.h)p[Y*original.w+X]=sub[y*8+x];
     }
     blit(rendered,render(sub,8,16,spritePalettes[piecePal],true),t.dx+ox,t.dy+oy);
     return {dx:t.dx,dy:t.dy,key:c.key,attr:piecePal|c.flip};
   });
+  if(eye){
+    const c=canonical(eye.pixels);global.set(c.key,c.data);
+    parts.unshift({dx:eye.dx,dy:eye.dy,key:c.key,attr:2|c.flip});
+    for(let i=0;i<eye.pixels.length;i++)if(eye.pixels[i])p[(eye.dy+oy+(i>>3))*original.w+eye.dx+ox+(i&7)]=eye.pixels[i];
+    blit(rendered,render(eye.pixels,8,16,spritePalettes[2],true),eye.dx+ox,eye.dy+oy);
+  }
   const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16)),lines=Array.from({length:bottom-top},(_,i)=>parts.filter(t=>top+i>=t.dy&&top+i<t.dy+16).length),max=Math.max(0,...lines);
   return {original,p,parts,rendered,top,lines,max};
 }
@@ -301,8 +380,8 @@ function movingSolids(src,animations,global,palettes,solids){
   });
 }
 function areaSprites(src,base,area){
-  const spritePalettes=area.number===2?ICE_SPR:SPR;
-  const common=area.number===2?base.animations.map(a=>a.pal===2&&a.group!=='heroHead'?{...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))}:a):base.animations;
+  const spritePalettes=area.number===2?ICE_SPR:area.number===3?TEMPLE_SPR:SPR;
+  const common=area.number===2||area.number===3?base.animations.map(a=>a.pal===2&&a.group!=='heroHead'?{...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))}:a):base.animations;
   const extra=[],global=new Map(base.global),types=new Map(),usedTypes=new Set(Object.values(base.meta).map(m=>m.type));
   const selected=src.index.sprites.filter(m=>area.sprites.test(m.name)&&!base.meta[m.name]),rates=readSpriteRates(src,new Set(selected.map(m=>m.name))),composites={};
   let next=160;

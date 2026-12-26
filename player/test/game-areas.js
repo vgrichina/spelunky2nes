@@ -71,7 +71,7 @@ let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^
 const put = (from, to, times = 1) => { const n = source.split(from).length - 1; if (n !== times) throw Error(`game.js has ${n} times: ${from}`); source = source.split(from).join(to); };
 put(', ROWS = 34, STEPS', ', STEPS');
 put("const names = JSON.parse(art('looks.json')), rest = restLooks(names), sprites", "let ROWS = 34, areaNow = 0, city = null;\nlet names = JSON.parse(art('looks.json')), rest = restLooks(names); const sprites");
-put("const table = art('looks.bin'), pal = art('pal.bin');\nconst chr = art('chr.bin'), hud", "let table = art('looks.bin'), pal = art('pal.bin'), chr = art('chr.bin'); const hud");
+put("const table = art('looks.bin'), pal = art('pal.bin');\nconst chr = art('chr.bin'), hud", "let table = art('looks.bin'), pal = art('pal.bin'), chr = art('chr.bin'); let hud");
 put("const window = f => art('window/' + f), spriteTiles =", "const window = f => areaNow ? own('window/' + f) : art('window/' + f); let spriteTiles =");
 put('const pages = PAGES', 'let pages = PAGES');
 put('const ALTAR = [', 'let ALTAR = [');
@@ -115,6 +115,7 @@ function useArea(level, flags) {
   if (a === 1) for (const n of ['sBubble', 'sDrip', 'sBone']) sprites[n] = laterSprites[n];
   if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark'))));   // the ice caves alone have these
   city = golden ? file('city-xoc.bin') : null;
+  hud = art(a === 3 && !golden ? 'hud-temple.bin' : 'hud.bin');
   names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file(golden ? 'city-looks.bin' : 'looks.bin'); pal = file(golden ? 'city-pal.bin' : 'pal.bin'); chr = file('chr.bin');
   spriteTiles = Buffer.concat(windows.map(window));
   pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];

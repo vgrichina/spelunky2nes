@@ -4,7 +4,7 @@ const assert=require('assert/strict');
 const {buildArea}=require('./art-area');
 const {areas}=require('./art-area-config');
 const {PALETTES:CITY_PALETTES}=require('./art-city');
-const {WALL_PALETTE,wallPicture}=require('./art-wall');
+const {wallPicture}=require('./art-wall');
 const {sprites}=require('./sprites-mines');
 const {source}=require('./art-images');
 const {rgbOf}=require('./art-colour');
@@ -23,14 +23,14 @@ function check(root,out,name){
   for(const id of Object.values(JSON.parse(file('looks.json'))))assert(bg.looks[id]);
   for(const [n,id] of Object.entries(bg.names))if(wallPicture(n.split('_')[0])){
     const l=bg.looks[id];
-    assert.equal(l.pal,WALL_PALETTE,n);
+    assert.equal(l.pal,bg.wallPalette,n);
     assert(l.p.every(v=>v<=1),n+' too bright');
   }
-  assert.equal(pal[13],pal[21],'wall and sprite inks');
+  assert.equal(pal[4*bg.wallPalette+1],pal[21],'wall and sprite inks');
   if(name!=='jungle'){
     for(let y=0;y<2;y++)for(let x=0;x<4;x++){
       const key=`bgExtras_${x}_${y}`,l=bg.looks[bg.names[key]];
-      assert(l,key+' absent');assert.equal(l.pal,WALL_PALETTE);assert(l.p.some(v=>v===1),key+' lost its backdrop detail');assert(l.p.every(v=>v<=1),key+' too bright');
+      assert(l,key+' absent');assert.equal(l.pal,bg.wallPalette);assert(l.p.some(v=>v===1),key+' lost its backdrop detail');assert(l.p.every(v=>v<=1),key+' too bright');
     }
   }
   if(name==='temple'){
@@ -125,7 +125,7 @@ function check(root,out,name){
       }
     }
   }
-  const expected=base.palettes.map(p=>p.slice());if(name==='ice')expected[2]=[15,15,0x21,0x30];
+  const expected=base.palettes.map(p=>p.slice());if(name==='ice')expected[2]=[15,15,0x21,0x30];if(name==='temple')expected[2]=[15,15,0x2d,0x30];
   assert.deepEqual(pal.subarray(16),Buffer.from(expected.flat()));
   const water=bg.timings.sWaterTop,lava=bg.timings.sLavaTop;if(water)assert(new Set(water.steps.map(x=>x[0])).size>1);if(lava)assert(lava.steps.length>=7);
   console.log(`Verified ${bg.looks.length} LOOKs, ${frames} source frames through both formats, ${alternates} alternatives, ${states} timing records; ${files(repeat).length} files byte-identical. Common sprite IDs preserved; area palette matches specification.`);

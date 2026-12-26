@@ -24,7 +24,7 @@ function tables(bg,pal){
   const darkPal=Buffer.from(pal);darkPal.fill(15,12,16);
   // Palette 3 is reserved for unlit cells. Preserve its blue backdrop colour
   // in the lit fallback palette, while brown shadow pixels become cool.
-  darkPal[9]=pal[13];
+  darkPal[9]=pal[4*(bg.wallPalette??3)+1];
   const lit=Buffer.alloc(256),unlit=Buffer.alloc(256),darkLooks=Buffer.from(bg.bins);
   for(let i=0;i<256;i++){
     const e=bg.bins[1024+i];lit[i]=e>>6===3?(e&63)|128:e;unlit[i]=(e&63)|192;
