@@ -22,6 +22,9 @@ CODE GHOST_REGISTER \ X = diamond slot. The native register door in bank 18.
   sta MAPPER_BANK
   sta $5116
   jsr $DFF1
+  lda OFL,x            \ without its mark: IG_RECONCILE_DIAMONDS puts it behind what else the step leaves
+  and #$EF
+  sta OFL,x
   pla
   sta MAPPER_BANK
   sta $5116

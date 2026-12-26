@@ -566,7 +566,6 @@ CODE IG_ADOPT
   beq done
   sta IG_ITEM_EPOCH
   stx IG_TMP
-  jsr IG_RECONCILE_DIAMONDS
   lda #0
   sta IG_SCAN_KIND
   ldx #0
@@ -605,11 +604,23 @@ nugget: cmp #IT_GOLDNUGGET
   cmp #IT_FLARECRATE
   beq adopt
   cmp #IT_GOLDCHUNK
-  bcc next
-  cmp #IT_DIAMOND+1
+  bcc next               \ and no diamond: one without the mark is listed already, see below
+  cmp #IT_DIAMOND
   bcs next
-adopt:
-  jsr IG_REGISTER_SLOT
+adopt: lda OSOURCE,x
+  cmp #255
+  beq made
+  bit IG_SCAN_KIND
+  bmi made
+  txa                    \ the first that has woken: before it, what the last step made
+  pha
+  jsr IG_RECONCILE_DIAMONDS
+  pla
+  tax
+  lda #128
+  ora IG_SCAN_KIND
+  sta IG_SCAN_KIND
+made: jsr IG_REGISTER_SLOT
   lda OSOURCE,x
   cmp #255
   beq next
@@ -643,7 +654,8 @@ next: inx
   cpx #64
   bcc loop
   lda IG_SCAN_KIND
-  beq restored
+  lsr a
+  bcc restored
   \ Trap allocations are from the highest free slot down; preserve firing order.
   ldx #63
 arrows: lda OTYPE,x
@@ -662,7 +674,11 @@ arrows: lda OTYPE,x
   sta OYF,x
 previous: dex
   bpl arrows
-restored:
+restored:                \ the ghost touches a gem behind all steps, oEmeraldBig.gml: its diamond is the last of what the step made
+  bit IG_SCAN_KIND
+  bmi placed
+  jsr IG_RECONCILE_DIAMONDS
+placed:
   ldx IG_TMP
 done: rts
 END-CODE

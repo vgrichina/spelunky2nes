@@ -837,8 +837,8 @@ function follow(s, seed, level, g, progress) {
   const O = f => sym[f] - 0x6000, field = (f, i) => sym[f] < 0x2000 ? nes.ram[sym[f] + i] : nes.prgRam[O(f) + i], wide = (l, i) => s16(field(l + 'L', i) | field(l + 'H', i) << 8);
   const order = () => Array.from({ length: nes.prgRam[0x10D8] }, (_, i) => nes.prgRam[0x1030 + i]);
   const mem = a => nes.prgRam[a - 0x6000], itemOrderHas = i => { for (let k = s.byte('IG_COUNT'); k--;) if (mem(sym.IG_ORDER + k) === i) return true; }, turned = i => typeName(field('OTYPE', i)) === 'diamond' && !(field('OFL', i) & 16), itemOrder = () => Array.from({ length: s.byte('IG_COUNT') }, (_, i) => mem(sym.IG_ORDER + i)).filter(i => field('OTYPE', i) || !s.byte('CARRY'))   // what he takes along is gone at once
-    .sort((a, b) => turned(a) - turned(b))                                 // a gem that the ghost touched counts as new: IG_RECONCILE_DIAMONDS moves it to the end in the next step
-    .concat(Array.from({ length: 64 }, (_, i) => i).filter(i => ['skull', 'shotgun', 'goldNugget', 'emeraldBig', 'sapphireBig', 'rubyBig', 'paste'].includes(typeName(field('OTYPE', i))) && !(field('OFL', i) & 18) && field('OSOURCE', i) === 255 && !itemOrderHas(i)).reverse());   // a skeleton, a shopkeeper or a giant spider died in MOBS-STEP: the items' code lists what is left in the next step
+    .concat(Array.from({ length: 64 }, (_, i) => i).filter(i => ['skull', 'shotgun', 'goldNugget', 'emeraldBig', 'sapphireBig', 'rubyBig', 'paste'].includes(typeName(field('OTYPE', i))) && !(field('OFL', i) & 18) && field('OSOURCE', i) === 255 && !itemOrderHas(i)).reverse())   // a skeleton, a shopkeeper or a giant spider died in MOBS-STEP: the items' code lists what is left in the next step
+    .sort((a, b) => turned(a) - turned(b));                                // a gem that the ghost touched counts as new, made behind all else: IG_RECONCILE_DIAMONDS moves it to the end in the next step
   // those that the console has woken: the others are far away and have not moved
   const present = () => { const known = new Set(itemOrder().map(i => field('OSOURCE', i))); return play.items().filter(o => o.source === undefined || o.source === 255 || known.has(o.source)); };
   play.slot = o => {
@@ -1753,6 +1753,46 @@ function gunTwice() {
   play.end();
   console.log(`PASS a shotgun taken and dropped in one step, ${same} times`);
 }
+// The ghost touches a big gem in the step in which a giant spider dies: her gems are made in her step, the diamond in the collision behind all steps. Then he takes the diamond.
+function gemOrder() {
+  for (const [what, wakes] of [['a gem that is awake', true], ['a gem that sleeps far away', false]]) {
+    const s = machine(), state = {}, seed = 1016310481, level = 4;
+    s.calm = true;
+    for (let i = 0; i < 40; i++) s.frame();
+    [seed, seed >>> 8, seed >>> 16, seed >>> 24, level, pack(state), 0].forEach((v, i) => { s.nes.prgRam[0x1AA0 + i] = v; });
+    s.poke('WANTED', 0); s.poke('LIFE', 50); for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0); s.set('WISH', 3);
+    const play = enter(s, seed, level, generate(seed, level, state)), w = play.w, h = w.hero, one = t => w.objects.find(o => o.type === t && !o.dead);
+    const until = (ready, text, limit = 300) => { for (let i = 0; i < limit && !ready(); i++) s.frame(); assert(ready(), `${what}: ${text}: he ${h.x},${h.y} v ${h.vx},${h.vy} hp ${h.hp} state ${h.state}; ${play.mobs().filter(o => /giant|ghost/.test(o.type)).map(o => `${o.type} ${o.x},${o.y} hp ${o.hp}`)}`); };
+    const before = (text, change) => { play.place = () => { if (change() !== false) play.place = null; }; until(() => !play.place, text); };   // right before a step of the console
+    const at = (o, x, y) => { const slot = play.slot(o); Object.assign(o, { x, y, vx: 0, vy: 0 }); [['OX', x], ['OY', y], ['OVX', 0], ['OVY', 0]].forEach(([n, v]) => { s.poke(n + 'L', v, slot); s.poke(n + 'H', v >> 8, slot); }); s.poke('OSTATUS', s.byte('OSTATUS', slot) | 2, slot); return slot; };
+    const hero = (x, y) => { Object.assign(h, { x, y, vx: 0, vy: 0, hp: 90 }); for (const [n, v] of [['H_HP', 90], ['H_X', x], ['H_Y', y], ['H_VX', 0], ['H_VY', 0]]) s.set(n, v); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); };
+    until(() => play.steps() > 20, 'the level runs');
+    const hang = one('giantSpiderHang'), gem = play.items().find(o => o.type === 'rubyBig' && !o.buried);
+    if (wakes) before('he is at the gem', () => hero(gem.x - 32, gem.y - 20));   // it lies in a hole of the floor, he stands beside it
+    if (wakes) { until(() => play.slot(gem) !== undefined, 'the gem wakes'); for (let i = 0; i < 20; i++) s.frame(); }
+    assert((play.slot(gem) !== undefined) === wakes, what);
+    before('he is under her', () => hero(hang.x + 16, hang.y + 40));
+    until(() => one('giantSpider') && play.slot(one('giantSpider')) !== undefined, 'she falls');
+    before('the ghost is due', () => { play.time = 4499; s.set('LTIME', 4499); });
+    until(() => one('ghost') && play.slot(one('ghost')) !== undefined, 'the ghost is there');
+    const spider = one('giantSpider'), ghost = one('ghost'), X = hang.x + 16, Y = hang.y + 40;
+    before('he is over her', () => { if (h.stunned || h.invincible || spider.hit) return false; hero(X, Y); at(ghost, gem.x - 200, gem.y); });
+    before('he falls on her', () => {
+      if (h.vy < 512) return false;
+      const slot = at(spider, h.x - 16, h.y - 8); spider.hp = 1; s.poke('OHP', 1, slot);
+      at(ghost, gem.x - 8, gem.y - 8);
+    });
+    until(() => one('diamond'), 'the ghost touches the gem', 12);
+    assert(spider.dead, what + ': she dies in that step');
+    const live = play.items(), stone = one('diamond'), k = live.indexOf(stone);
+    assert(live[k - 1]?.type === 'paste', `${what}: made in the order ${live.slice(Math.max(0, k - 3), k + 3).map(o => o.type)}`);
+    before('he goes to the diamond', () => { hero(stone.x, stone.y - 4); at(ghost, 336, 480); });
+    until(() => stone.dead, 'he takes it', 120);
+    for (let i = 0; i < 12; i++) s.frame();
+    play.end();
+    console.log(`PASS ${what}: her gems, then the diamond; ${play.steps()} steps equal to the reference`);
+  }
+}
 // A bomb takes the ceiling from over a lamp (oSolid.gml:35-43): in a dark cave, in a shop, the red one. Then he picks the lamp up, walks and throws it.
 function lampsFall() {
   for (const [seed, level, what] of [[6, 2, 'dark cave'], [5, 3, 'shop'], [19, 3, 'red, in a shop']]) {
@@ -1871,6 +1911,7 @@ function wallEdges() {
 if (WALL_TEST) wallEdges();
 else if (process.argv[2] === 'altar-outcomes') altarOutcomes();
 else if (process.argv[2] === 'gun-twice') gunTwice();
+else if (process.argv[2] === 'gem-order') gemOrder();
 else if (process.argv[2] === 'lamps') lampsFall();
 else if (process.argv[2] === 'block-traps') blockTraps();
 else if (process.argv[2] === 'expect') expectFile();

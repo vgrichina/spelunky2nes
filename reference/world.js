@@ -1011,6 +1011,7 @@ function createWorld(level=1,seed=1,options={}){
         goneOut();
         if(area)C.before?.(world);chosenBlast=selectBlast();for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);
         collectItems();
+        for(const o of objects.filter(o=>o.touched===world.time)){objects.splice(objects.indexOf(o),1);objects.push(o);}   // a collision with the ghost comes behind all steps: the diamond is made last
         if(map.collisionRows>rows)for(const o of objects)if(!o.dead&&o.y>=rows*16&&(o.type==='pushBlock'||C.has(o.type)&&!o.held&&!['damsel','ghost','sight','bullet'].includes(o.type)))
             {remove(o);world.fallen=(world.fallen||0)+1;}                  // out of the room: gone and nobody's kill, oEnemy.gml and oPushBlock.gml 7_0; an oItem stays
         for(const o of objects)if(!o.dead&&!o.held&&(o.status===98||o.type==='damsel'&&o.status===2)&&Math.max(Math.abs(o.vx),Math.abs(o.vy))>F(2)){

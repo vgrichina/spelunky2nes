@@ -214,7 +214,7 @@ function step(o,w){
         const dx=o.rx>>8,dy=o.ry>>8;o.x+=dx;o.y+=dy;o.rx-=dx<<8;o.ry-=dy<<8;
         aim(o,h);
         for(const p of w.objects.slice())if(!p.dead&&['emeraldBig','sapphireBig','rubyBig'].includes(p.type)&&overlaps(box(o),box(p))){
-            w.spawn('diamond',p.x,p.y);w.remove(p);
+            w.spawn('diamond',p.x,p.y).touched=w.time;w.remove(p);
         }
         touch(o,w);return;
     }
