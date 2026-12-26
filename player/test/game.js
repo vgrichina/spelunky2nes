@@ -271,12 +271,11 @@ function game(g, seed, level, progress = {}) {
   const show = first => {
     let awake = mobs().filter(o => first ? inView(o) : isAwake(o) || o.type === 'giantSpiderHang'), lying = s.lying(), thing = items().filter(o => !o.held && !o.buried && !lying.has(o) && (first || o.source === undefined || o.source === 255 || o.turn !== undefined || inReach(o)));   // put far away he may leave the picture behind for some steps: what it then passes sleeps; not in play, see follow()
     for (const o of awake) o.picture = pictures(o, first);
-    awake = awake.filter(o => !o.held);                                      // inHand() has it
     for (const o of thing) { if (o.type === 'arrow' && o.vx) o.right = o.vx > 0; o.picture = true; }
     const rope = o => o.type === 'ropeEnd' || o.type === 'ropeTop', far = o => o.type === 'explosion' ? 24 : 8;
     awake.push(...thing.filter(o => o.x >= s.x - far(o) && o.x < s.x + 256 + far(o) && (rope(o) || o.y >= s.y - far(o) && o.y < s.y + (o.type === 'explosion' ? 280 : 256))));  // what the picture can show
     const at = new Map(awake.map(o => [o, s.slot(o)]));
-    picks = awake.sort((a, b) => (at.get(a) - at.get(b)) * (w.hero.time & 1 ? 1 : -1)).filter(o => o.picture).slice(0, 48); picks = [...picks.filter(o => o.type === 'explosion'), ...picks.filter(o => o.type !== 'explosion' && !rope(o)), ...picks.filter(rope)];
+    picks = awake.sort((a, b) => (at.get(a) - at.get(b)) * (w.hero.time & 1 ? 1 : -1)).filter(o => o.picture).slice(0, 48);
   };
   // things with several pictures: each counts its own steps. Flare crate image_speed 0.2, teleporter and rolling dice 1
   let picks = [], hand = null;
@@ -288,6 +287,17 @@ function game(g, seed, level, progress = {}) {
     };
     const one = (name, i, x, y) => ({ page: sprites[name].page, frame: sprites[name].frames[i], flip: false, x, y });
     const head = n => w.objects.find(o => o.type === n);
+    const rope = o => o.type === 'ropeEnd' || o.type === 'ropeTop';
+    // Both directions use the same cut for a pair of steps. Held creatures
+    // count in the slot list and are offered by inHand() before either pass.
+    let start = 0;
+    if (picks.length >= 14 && picks.length <= 16) {
+      const cut = ((w.hero.time >> 1) * 3 & 63) * picks.length >> 6;
+      start = cut && !(w.hero.time & 1) ? picks.length - cut : cut;
+    }
+    const order = [...picks.slice(start), ...picks.slice(0, start)];
+    const paintOrder = [...picks.filter(o => o.type === 'explosion'),
+      ...order.filter(o => !o.held && o.type !== 'explosion' && !rope(o)), ...picks.filter(rope)];
     // Offer frames in draw order. An item's pose advances when that item is
     // reached, even if its own frame is clipped or rejected by the windows.
     function* offered() {
@@ -303,7 +313,7 @@ function game(g, seed, level, progress = {}) {
         else if (e.kind === 'heart') yield one('sSmoochHeart', e.age & 1, e.x, e.y - e.age);
         else yield one('sYellHelp', 0, e.x, e.y - Math.floor(e.age / 10));
       }
-      for (const o of picks) {
+      for (const o of paintOrder) {
         if (isMob(o)) yield o.picture;
         else {
           turn(o);
@@ -313,7 +323,7 @@ function game(g, seed, level, progress = {}) {
         }
       }
       if (held?.cost > 0) yield one('sSmallCollect', rare.dollar, held.x, held.y - 12);
-      for (const o of picks) if (o.cost > 0) yield one('sSmallCollect', rare.dollar, o.x, o.y - 12);
+      for (const o of picks) if (!o.held && o.cost > 0) yield one('sSmallCollect', rare.dollar, o.x, o.y - 12);
       for (const [n, name] of [['kaliHead', 'sKaliHead' + (1 + (seed & 255) % 3)], ['giantTikiHead', 'sGiantTikiHead']]) {
         const o = head(n);
         if (o) yield one(o.timer === 0 ? 'sGTHHole' : name, 0, o.x, o.y);

@@ -901,11 +901,40 @@ boom: ldx GI
 noboom: inc GI
   bne boom
 far: jmp full
-others: lda #0
+unrotated: lda #0
+  beq start
+others: lda SHOWN
+  sta DRAW_BOUNDS
+  cmp #14             \ avoid changing window priority on longer lists
+  bcc unrotated
+  cmp #17
+  bcs unrotated
+  lda H_TIME          \ advance the cut by 3/64 after each pair of steps
+  lsr a
+  and #63
+  sta DRAW_BOUNDS+1
+  asl a
+  adc DRAW_BOUNDS+1
+  asl a
+  asl a
+  sta $5205
+  lda SHOWN
+  sta $5206
+  lda $5206             \ floor(paired phase * SHOWN / 64)
+  beq start
+  lda H_TIME
+  lsr a
+  lda $5206
+  bcs start
+  lda SHOWN             \ the descending pass starts just before the same cut
+  sec
+  sbc $5206
+start:
+  sta DRAW_BOUNDS+1
   sta GI
 mob: ldy GI
-  cpy SHOWN
-  bcs ropes
+  cpy DRAW_BOUNDS
+  bcs wrap
   lda 0,y
   and #$80
   lsr a
@@ -921,8 +950,15 @@ mob: ldy GI
   lda HELD+1
   beq drawn
 free: jsr PUT_BEAST
-  bcs full
+  bcs far
   bcc drawn
+wrap: lda DRAW_BOUNDS+1
+  beq ropes
+  sta DRAW_BOUNDS
+  lda #0
+  sta DRAW_BOUNDS+1
+  sta GI
+  beq mob
 ropes: jsr FIRST_FRAMES
   lda ROPESEEN
   beq end

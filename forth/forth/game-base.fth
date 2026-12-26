@@ -12,6 +12,7 @@ HEAD 20 + CONSTANT HFLAGS
 VARIABLE WISH          \ see FULFIL
 VARIABLE OLDPAD
 VARIABLE GSAVE
+VARIABLE DRAW_BOUNDS   \ end of this pass, then end of the wrapped pass (0 means no wrap)
 7FF0 CONSTANT WASFAST   \ his speed along x was 2 or more at the end of the last step
 VARIABLE LOOKWAIT      \ steps for which he has looked up or down, 31 at most
 VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then throw bombs and ropes
