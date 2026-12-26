@@ -861,7 +861,7 @@ CODE SECOND_FRAMES \ those of the boulder, the heads, dollars, poofs. Keeps X, Y
   sta $5116
 there: rts
 END-CODE
-CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells of game-rare.fth; 4: rubble. Carry set when OAM is full
+CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells of game-rare.fth; 4: low-priority particles. Carry set when OAM is full
   sta GI
   jsr SECOND_FRAMES
 one: ldx GI
@@ -904,7 +904,10 @@ heart: jsr up
   clc
   adc #F_HEART
   bne put
-piece: tya             \ of a wall
+piece: cpy #14
+  bcc rubble
+  jmp particle
+rubble: tya            \ of a wall
   clc
   adc #F_RUBBLE-6
   bne put
@@ -951,6 +954,65 @@ at: pha
   pla
   jmp PUT_PLACE
 poofs: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 5
+particle: lda EFF_A,x
+  cpy #16
+  bcc dust
+  cpy #18
+  bcc blood
+  cpy #20
+  bcc leaf
+  lsr a
+  lsr a
+  clc
+  adc #F_PARTICLES+4
+  jmp put
+dust: tax
+  lda poofs,x
+  clc
+  adc #4
+  jsr side
+  jmp puff
+blood: lsr a
+  tax
+  lda arc,x
+  jsr up
+  txa
+  jsr side
+  ldx GI
+  lda EFF_A,x
+  lsr a
+  lsr a
+  lsr a
+  clc
+  adc #F_PARTICLES
+  jmp put
+leaf: lsr a
+  clc
+  adc SPRX+2
+  sta SPRX+2
+  bcc drift
+  inc SPRX+3
+drift: ldx GI
+  lda EFF_A,x
+  lsr a
+  lsr a
+  jsr side
+  ldx GI
+  lda EFF_A,x
+  lsr a
+  lsr a
+  and #1
+  clc
+  adc #F_PARTICLES+2
+  jmp put
+side: pha
+  tya
+  lsr a
+  pla
+  bcs toRight
+  jmp back
+toRight: jmp east
+arc: .byte 0 3 5 5 3 0
 END-CODE
 CODE PUT_EFFECTS \ the boulder, then small pictures. Carry set when OAM is full
   lda LIGHT_HIDES

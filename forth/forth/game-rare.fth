@@ -137,6 +137,8 @@ free: lda GTMP
 END-CODE
 CODE RARE_STEP \ once a step, before the hero moves; not in a pause
   stx XSAVE
+  lda ASWIM
+  sta FX_SWAM
   ldy #0
   lda EFF_ANY
   bne some
@@ -197,6 +199,8 @@ fall: lda #0
   ldx #7           \ rubble falls faster and faster until it is in a wall: objects/oRubblePiece.gml
 r: lda EFF_T,x
   beq rn
+  cmp #14
+  bcs particle
   ldy EFF_A,x
   inc EFF_A,x
   lda EFF_YL,x
@@ -249,6 +253,14 @@ stays: lda #1
 rn: dex
   cpx #3
   bne r
+  beq dollar
+particle: tay
+  inc EFF_A,x
+  lda EFF_A,x
+  cmp fxLife-14,y
+  bcc stays
+  bcs gone
+fxLife: .byte 16 16 12 12 24 24 12
 dollar: inc DOLLARTIME       \ cimg of objects/oItem.gml
   lda DOLLARTIME
   cmp #10
@@ -391,7 +403,19 @@ END-CODE
   DROP IG-MARK-DEAD ;
 HEX
 CODE CLIMBS \ scripts/characterSprite.gml 185-191: his picture on a rope is another one, with Down a third: ANIM, for POSE
-  lda H_STATE
+  lda FX_DUST
+  bne effects
+  lda OLDHP
+  sec
+  sbc H_HP
+  beq wet
+  cmp #99
+  bcc effects
+wet: lda ASWIM
+  cmp FX_SWAM
+  beq pose
+effects: jsr FX_HERO
+pose: lda H_STATE
   cmp #14
   bne no
   stx XSAVE

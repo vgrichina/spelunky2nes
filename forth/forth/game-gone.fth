@@ -3,6 +3,11 @@
 \ game-gone.fth: a creature that is killed counts at once, before something new gets its slot. compiler/game-link.js puts the calls behind
 \ those of CREATURE_HIT and CREATURE_MAKE.
 HEX
+CODE CREATURE_HIT \ fixed doorway used by the creatures and the items. X and carry come back.
+  lda #$FB
+  ldy #$E7            \ FX_CREATURE_HIT in bank 123
+  jmp IG_FAR
+END-CODE
 CODE GONE \ X = slot without a creature that had a picture: it was killed
   pha
   lda H_ATTACHED_COUNT \ no bomb with paste may stick to what gets this slot next

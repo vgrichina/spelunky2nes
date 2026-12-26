@@ -7,6 +7,7 @@ const {gem}=require('./art-gems');
 const {image,blit}=require('./art-images');
 const {ordinary}=require('./mine-colours');
 const {poseNames,heroHeads,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD}=require('./hero-poses');
+const { SPRITE, pictures } = require('./particles');
 const SPR=[ [15,7,39,55], [15,2,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const GHOST_PALETTE=[15,15,45,48];
@@ -149,6 +150,16 @@ function gather(src,ice=false){
       animations.push({name,group,pal,frames,ox:m.ox,oy:m.oy,duration:timing[0].steps[0][1],loop:timing[0].loop,timing,variant:m.variant});
     }
   }
+  const frames = pictures.map(([pal, rows]) => {
+    const p = Buffer.from(rows.replaceAll(' ', ''), 'ascii').map(n => n - 48);
+    const pair = Buffer.concat([p, Buffer.alloc(64)]), key = pair.toString('latin1');
+    global.set(key, pair);
+    const original = render(p, 8, 8, SPR[pal], true);
+    return { original, p, rendered: original, parts: [{dx:-4,dy:-4,key,attr:pal}], top:-4, lines:Array(16).fill(1), max:1 };
+  });
+  const timing = timingFor(SPRITE, frames.length);
+  order.push({name:SPRITE,group:'particles'});
+  animations.push({name:SPRITE,group:'particles',pal:1,frames,ox:4,oy:4,duration:4,loop:false,timing});
   return {animations,global,clipped,order,excluded};
 }
 function encodePairs(keys,global){

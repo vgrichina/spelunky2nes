@@ -27,6 +27,7 @@ HEX
 7AF6 CONSTANT H_RIGHTHELD
 7AF8 CONSTANT H_PAD
 7AFA CONSTANT H_TIME
+05F2 CONSTANT FX_DUST    \ set when a fall damages the hero, cleared by the game's effect step
 7AFC CONSTANT H_HP
 7AFE CONSTANT H_STIMER
 7B00 CONSTANT H_STUN
@@ -4656,6 +4657,7 @@ two: lda #2
 one: lda #1
 damage:
   sta H_N
+  inc FX_DUST
   lda H_HP
   sec
   sbc H_N

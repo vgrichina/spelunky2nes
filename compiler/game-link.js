@@ -10,7 +10,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const liveBridge = require('../tools/live-bridge');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
-const COLD = 123, COLD_GAME = [[0x1FEB, 'NEW-SEED'], [0x1FEE, 'TALK_DUE'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
+const COLD = 123, COLD_GAME = [[0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_TREE'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FEE, 'TALK_DUE'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
   COLD_DRAW = [[0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
@@ -105,6 +105,7 @@ const move = 'CODE IG_MOVE_NATIVE \\ X = slot, A = contact bits; all of it is in
 // what the game must hear from the items: a thrown one that hits a creature, treasure for the count after the level, sounds; and only what lies
 // where the picture of its cell shows it becomes part of the background
 const hook = (f, ...changes) => write(f, changes.reduce((s, [a, b]) => swap(s, a, b), read('forth/forth/' + f)));
+hook('mobs-call.fth', ['CODE CREATURE_HIT ', 'CODE CREATURE_HIT_BODY ']);
 const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1');   // the boxes of the creatures, as MFINDS of mobs-shop.fth has them
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
@@ -201,6 +202,10 @@ next: dex
   cpx #3
   bne find
 done: ldx IG_TMP
+  lda IG_SCAN_KIND
+  cmp #${KIND.tree}
+  bne none
+  jmp FX_TREE
 none: rts
 free: sta EFF_A,x
   lda EFF_ANY
@@ -491,7 +496,7 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 const ROOTS = ['IDOL_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
 if (process.env.OLMEC_WORSHIPPERS === '1') ROOTS.push('CREATURE_RISES');
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
-ROOTS.push(...COLD_DRAW.map(([, n]) => n));   // A000 doorways
+ROOTS.push('FX_CREATURE_HIT', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
@@ -514,7 +519,7 @@ s = swap(s, '  const from = here;\n  let xtAt;', `  // Keep the repeated drawing
 s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT']);
 const coldIn7 = new Set(['BLOCKS-START', 'LEAVE-WITH', 'NEW-CAVE', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG-VALUE', 'IG-BRICK-VALUES', 'IG_CREDIT']);   // the last five out of banks 25 and 18, which have to keep room: they need nothing in A and give nothing back in it
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
-const partOf = w => coldDraw.has(w.name) ? 15 : coldGame.has(w.name) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
+const partOf = w => coldDraw.has(w.name) ? 15 : (coldGame.has(w.name) || w.source.endsWith('/game-particles.fth')) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const sameMapping = (from, to) => from === to || from === 15 && to === 10;
 const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'H_POINT_REG', 'H_MUL_CORE', 'CELLFLAGS', 'BLOCK_CELL', 'CAVE_LOOK', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
 const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);

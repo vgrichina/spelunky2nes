@@ -110,6 +110,7 @@ clear: sta $7DD0,x     \ what game-hero.fth remembers of the last level, but not
 n: dex
   bpl clear
   sta WASFAST
+  sta FX_DUST
   sta BARRED
   ldx GSAVE
   rts

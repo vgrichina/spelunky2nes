@@ -311,12 +311,21 @@ const people = { // which list, by objects/oShopkeeper.gml and oDamsel.gml
 };
 // small pictures that nothing touches, four at most at a time, the last free place is taken first: poofs for 15 steps, hearts for 30, a cry for help for 40
 let rare = null;
-const POOF = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5], LASTS = { poof: 15, heart: 30, yell: 40 };
+const POOF = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5], LASTS = { poof: 15, heart: 30, yell: 40 };
 const effect = (kind, x, y, way = 0) => { const i = [3, 2, 1, 0].find(i => !rare.effects[i]); if (i !== undefined) rare.effects[i] = { kind, x, y, way, age: 0 }; result.scenes['a ' + kind] = (result.scenes['a ' + kind] ?? 0) + 1; };
 // rubble, in the four places behind them: out of a cell that breaks one big piece and two small ones, compiler/rubble.js. Each falls until it is in a wall.
-const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), leaves = rubbleOf.kinds(KIND);
+const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), debris = rubbleOf.kinds(KIND);
+const { SPRITE: PARTICLES, FX, life: particleLife, bloodUp } = require('../../compiler/particles');
+function particlePose({kind, x, y, age}) {
+  const side = kind & 1 ? 1 : -1, phase = age >> 2;
+  if (kind < FX.dustLeft) return [RUBBLE[kind - 6], 0, x, y];
+  if (kind < FX.bloodLeft) return ['sPoof', POOF[age], x + side * (4 + POOF[age]), y];
+  if (kind < FX.leaf) return [PARTICLES, age >> 3, x + side * (age >> 1), y - bloodUp[age >> 1]];
+  if (kind < FX.splash) return [PARTICLES, 2 + (phase & 1), x + side * phase, y + (age >> 1)];
+  return [PARTICLES, 4 + phase, x, y];
+}
 const rubble = (c, r, kind) => {
-  let piece = leaves[kind] === 255 ? rubbleOf.wall[rare.area] : leaves[kind];
+  let piece = debris[kind] === 255 ? rubbleOf.wall[rare.area] : debris[kind];
   for (let i = 7, n = 3; piece && n && i > 3; i--) if (!rare.effects[i]) { rare.effects[i] = { kind: piece, x: c * 16 + DX[i - 4], y: r * 16 + DY[i - 4], age: 0 }; piece |= 1; n--; result.scenes['a piece of rubble'] = (result.scenes['a piece of rubble'] ?? 0) + 1; }
 };
 const falls = (w, e) => { const was = e.y, age = e.age++; e.y += FALLS[age]; return age < FALLS.length - 1 && !((!age || was >> 4 !== e.y >> 4) && (e.x >> 4 >= w.cols || e.y >> 4 >= w.rows || w.map.flags(e.x >> 4, e.y >> 4) & 1)); };
@@ -436,7 +445,7 @@ function game(g, seed, level, progress = {}) {
       }
       if (frame.head && s.headShown?.())
         yield { ...frame.head, flip: h.facing > 0, x: h.x, y: h.y };
-      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0) yield one(RUBBLE[e.kind - 6], 0, e.x, e.y);
+      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0) yield one(...particlePose(e));
     }
     painted = [...offered()];
   };
@@ -457,12 +466,24 @@ function game(g, seed, level, progress = {}) {
   rare = { area: level - 1 >> 2, effects: Array(8).fill(null), wait: 0, dollar: 0, roll: 0 };
   const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator(g.state);
   let frame = choose(w, 0);
-  s.crumble = seen => { // the console says whether it has the time for rubble, bit 0. If not, it waits; 15 steps at most
+  s.crumble = (seen, particles) => { // the console says whether it has the time for rubble, bit 0. If not, it waits; 15 steps at most
     const live = () => rare.effects.slice(4).some(e => e), scene = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };
     rare.seen = seen; if (!rare.ran) return; rare.ran = false;             // not in a pause
-    if (seen & 1) { rare.wait = 0; rare.effects = rare.effects.map(e => !(e?.kind >= 0) || falls(w, e) ? e : null); scene('steps with rubble'); }
+    if (seen & 1) {
+      rare.wait = 0;
+      rare.effects = rare.effects.map(e => !e || !(e.kind >= 0) || (e.kind < FX.dustLeft ? falls(w, e) : ++e.age < particleLife[e.kind - FX.dustLeft]) ? e : null);
+      scene('steps with debris');
+    }
     else if (live()) { scene('steps in which rubble waits'); if (++rare.wait > 15) { rare.effects.fill(null, 4); rare.wait = 0; scene('rubble that had no time'); } }
-    for (const b of rare.broke ?? []) rubble(...b);
+    // The native hooks give the timing of cosmetic requests. Reference physics supplies the broken cells.
+    const breaks = (rare.broke ?? []).filter(([, , kind]) => debris[kind]);
+    let next = 0;
+    for (const {ordinal, ...particle} of particles) {
+      while (next < Math.min(ordinal, breaks.length)) rubble(...breaks[next++]);
+      const i = [7, 6, 5, 4].find(i => !rare.effects[i]);
+      if (i !== undefined) { rare.effects[i] = particle; scene('particle ' + particle.kind); }
+    }
+    while (next < breaks.length) rubble(...breaks[next++]);
     rare.broke = [];
   };
   s.step = pad => {
@@ -661,6 +682,9 @@ function machine() {
     'ITEM-GAME-ACTIONS'() { s.acts?.(); },
     'ITEM-GAME-MOTION'() { s.loaded?.(); },
     'TALK-STEP'() { s.heard = s.byte('IG_SAY'); },
+    RUBBLE() { if (debris[s.byte('IG_SCAN_KIND')]) s.rubbleCalls++; },
+    FX_EMIT() { if (s.particles) s.particles.push({ ordinal: s.rubbleCalls, kind: nes.state.a,
+      x: s.word('FX_ORIGIN'), y: s.byte('FX_ORIGIN', 2) | s.byte('FX_ORIGIN', 3) << 8, age: 0 }); },
     SAY_CHANGES() { s.step?.(); s.inside = false; },
     EFFECT() { const n = nes.ram[nes.state?.x ?? nes.x ?? 0]; result.effects[n] = (result.effects[n] ?? 0) + 1; },
     end() { inNmi = false; },
@@ -856,7 +880,8 @@ function follow(s, seed, level, g, progress) {
   assert(play.covered.length || !play.items().some(o => { const t = things[THING[o.type]]; return t && o.type !== 'skull' && rest[t.id] && o.turn !== undefined && !o.buried && !o.held && o.x === (o.x >> 4) * 16 + t.dx && play.w.map.point(o.x, o.y + (o.bottom ?? 8)) && !g.kind[(o.y >> 4) * COLS + (o.x >> 4)]
     && g.kind[(o.y + (o.bottom ?? 8) >> 4) * COLS + (o.x >> 4)] !== KIND.pushBlock; }), what + ': nothing lies still at the start: ' + itemOrder().map(i => `${typeName(field('OTYPE', i))}/${i} ${wide('OX', i)},${wide('OY', i)} OFL ${field('OFL', i)} OSTATUS ${field('OSTATUS', i)}`).join(', '));
   let alive = play.mobs().length, shown = play.picture(), next = null, drew = false, seen = { x: -1, y: -1 };
-  const stop = play.stop = () => { s.eye = s.nmi = s.before = s.sent = s.step = s.acts = null; };
+  s.particles = []; s.rubbleCalls = 0;
+  const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = null; };
   play.light = s.light; s.relit = false;
   Object.assign(play, { seed, level, g, steps: () => steps, shift: () => s.byte('SHAKE_DELTA') << 24 >> 24 });   // how far the picture shakes is the engine's, how long is ours
   s.shakes = () => { if (play.w.shake) { play.w.shake--; result.scenes['shaking steps'] = (result.scenes['shaking steps'] ?? 0) + 1; } };
@@ -923,7 +948,8 @@ function follow(s, seed, level, g, progress) {
     drew = false;
     // SAY_CHANGES prepares the HUD before DRAW-SPRITES seals this OAM list.
     play.hudHeart = level <= 4 && !s.byte('TALKPOS');
-    play.crumble(s.byte('EFF_SEEN'));
+    play.crumble(s.byte('EFF_SEEN'), s.particles);
+    s.particles = []; s.rubbleCalls = 0;
     play.paint();
     next = { ...play.picture(), paused: play.shownPause === null ? null : !!play.shownPause, step: steps };
   };

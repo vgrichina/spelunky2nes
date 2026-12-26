@@ -69,6 +69,7 @@ define('sSmallCollect',1,true,'objects/oItem.gml:460–462; objects/oDamsel.gml:
 define('sBombsGet sRopeGet sItemGet',0.8,true,'objects/oItemsGet.gml:7–11; objects/oPlayer1.gml:2296,2312,2328');
 define('sSmoochHeart',1,true,'objects/oHeart.gml:4–11; no image_speed assignment',{estimated:true});
 define('sScarabDisp',0,false,'objects/oSprite.gml:5; objects/oTransition.gml:97,178');
+define('sCaveParticles',0.25,false,'Hand-drawn particles, selected by kind and age in game-draw.fth');
 function gcd(a,b){while(b){const r=a%b;a=b;b=r;}return a;}
 function stepsFor(count,timing){
   if(!timing.rate)return [[timing.frame??0,2]];
