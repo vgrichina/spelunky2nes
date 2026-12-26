@@ -23,7 +23,7 @@ The mines, levels 1 to 4, can be played on the NES from the title screen on. The
 - **Being finished:** light in the dark levels, some pictures of the hero with a weapon and on a rope.
 - **Known problem:** the game slows down for a moment when a bomb burns or blows up, and when much happens at once.
 - **To come:** jungle, ice caves, temple and Olmec. Parts of them are built and tested, but cannot be played yet. See [PLAN.md](PLAN.md).
-- Tried in emulators only, not on a real console. There is no ROM to download yet; build it as described below.
+- Tried in this project's own emulator only, not on a real console. An early test ROM is on the [releases page](https://github.com/vgrichina/spelunky2nes/releases), also as a web page that plays it in the browser. Or build it yourself, as described below.
 
 ## Controls
 
