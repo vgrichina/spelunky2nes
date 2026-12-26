@@ -30,18 +30,19 @@ test('bomb fuse and breakable terrain',()=>{
     tick(w,10);assert.ok(w.kind.filter(k=>k===KIND.brick).length<before);
     assert.equal(w.kind[0],KIND.border);
 });
-test('blast scheduler bounds terrain and advances only two explosions',()=>{
+test('explosions that overlap in time take turns, and none is lost',()=>{
     const w=fresh();for(const o of w.objects.slice())w.remove(o);
     for(let c=5;c<=16;c++)for(let r=5;r<=8;r++)w.setKind(c,r,KIND.brick);
     for(const x of [104,168,232])w.detonate(w.spawn('bomb',x,112));
-    const blasts=w.objects.filter(o=>o.type==='explosion');
-    for(let i=0;i<10;i++){
-        const cursors=blasts.map(o=>o.terrainCursor||0);w.step();
+    const blasts=w.objects.filter(o=>o.type==='explosion'),turns=[];
+    for(let i=0;i<30;i++){
+        const frames=blasts.map(o=>o.dead?10:o.frame),cursors=blasts.map(o=>o.terrainCursor||0);w.step();
+        const went=blasts.flatMap((o,k)=>(o.dead?10:o.frame)!==frames[k]?[k]:[]);
+        assert.equal(went.length,1);turns.push(went[0]);                // one a step
         assert.ok(blasts.every((o,k)=>(o.terrainCursor||0)-cursors[k]<=4));
-        assert.equal(blasts[2].frame,0);
     }
-    assert.equal(blasts[0].dead,true);assert.equal(blasts[1].dead,true);
-    w.step();assert.equal(blasts[2].frame,1);
+    assert.deepEqual(turns,Array.from({length:30},(_,i)=>i%3));         // the longest waiting first
+    assert.ok(blasts.every(o=>o.dead));
     assert.equal(blasts[0].terrain[0][1],112>>4);
 });
 test('gold brick debris is queued without losing loot',()=>{
