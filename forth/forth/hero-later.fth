@@ -1316,10 +1316,7 @@ gone: lda H_C
   lda #128             \ again in the next step
   sta H_WEBREC+2,y
   jmp next
-away: lda #1
-  sta H_DIRTY
-  sta H_COL_DIRTY
-  sta $70D9            \ the creatures look at the map again
+away: jsr HL_EMPTIED    \ the ice that rested on this cell can fall on the next step
   lda H_WEBCOUNT       \ the last takes its place
   sec
   sbc #3
