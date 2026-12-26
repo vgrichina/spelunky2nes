@@ -258,6 +258,16 @@ ink: lda TUNNEL_INKS,y
   iny
   cpy #3
   bne ink
+  lda AREA_NUMBER
+  cmp #2
+  bne leave
+  lda #$3F
+  sta $2006
+  lda #$19
+  sta $2006
+  lda #$2D
+  sta $2007          \ ice keeps the saucer's blue at $3F1A
+leave:
   lda #$3F
   sta $2006
   lda #0

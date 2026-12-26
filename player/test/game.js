@@ -17,7 +17,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert/stric
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
 const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables, withGuests, heroPage } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
-const { VARIANTS, nameOf, extraPoses, TUNNEL_PALETTE } = require('../../compiler/hero-poses');
+const { VARIANTS, nameOf, extraPoses, TUNNEL_PALETTE, TUNNEL_ICE_HEAD } = require('../../compiler/hero-poses');
 const { pack, compare: compareLevel } = require('./gen');
 const WALL_TEST = process.argv[2] === 'wall-edges';
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
@@ -281,12 +281,12 @@ function animator(state) {
     }
     const variant = state.isDamsel ? 'DAMSEL' : state.isTunnelMan ? 'TUNNEL'
       : w.equipment.jetpack ? name === 'CLIMB' && h.facing > 0 ? 'JETR' : 'JET'
-      : w.equipment.capePickup && !h.capeOpen ? 'CAPE' : '';
+      : w.equipment.capePickup ? h.capeOpen ? '' : 'CAPE' : 'BASIC';
     const body = VARIANTS[variant]?.[name], sprite = body ? nameOf(variant, body) : ANIMS[name], art = sprites[sprite];
     const list = art.frames;
     at %= list.length * 256;
     const phase = at >> 8, frame = list[phase];
-    const head = sprite.startsWith('sPoseTUNNEL') && sprites[sprite + 'Head'];
+    const head = sprites[sprite + 'Head'];
     if (name === 'FLIP') at &= 0xFF00;
     at += speed; fast = vx >= 512;
     const extra = +extraPoses.includes(sprite);
@@ -719,7 +719,10 @@ function follow(s, seed, level, g, progress) {
   assert.equal(s.byte('H_ROPECOUNT'), 0, 'ropes at the start of a level');
   const variant = g.flags.dark ? 2 : SHOPS.indexOf(g.flags.shop) > 0 ? 0 : g.flags.altar ? 1 : -1;
   const colours = Buffer.from(level <= 4 && variant >= 0 ? levelVariants.subarray(variant * 32, (variant + 1) * 32) : pal);
-  if (g.state.isTunnelMan) colours.set(TUNNEL_PALETTE.slice(1), 17);
+  if (g.state.isTunnelMan) {
+    colours.set(TUNNEL_PALETTE.slice(1), 17);
+    if (level >= 9 && level <= 12) colours[25] = TUNNEL_ICE_HEAD[1];
+  }
   result.levels++; result.dark += +!!g.flags.dark;
   h.hp = s.byte('LIFE'); play.bar = baseHud(h.hp, bag(s), play.w.equipment, gearLine(gearTiles(play.w, seed)), level);
   const shop = play.w.path.flat().findIndex(p => p === 4 || p === 5);
@@ -1048,7 +1051,7 @@ function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: 
   if (rnd?.(2)) { v.kills = v.kills.map(() => rnd(2) ? 0 : 1 + rnd(9)); v.kills.forEach((n, i) => s.poke('KILLS', n, i)); }
   if (rnd && !rnd(4)) v.loot.fill(0);
   v.loot.forEach((n, i) => s.poke('LOOT', n, i)); put3(s, 'GAINED', v.gained); put3(s, 'MONEY', v.money);
-  const more = XKINDS.map(() => !rnd || rnd(6) ? 0 : 1 + rnd(9)), saved = nes.prgRam[0x11F8], hearts = s.byte('LIFE'); if (rnd) more.forEach((n, i) => { nes.prgRam[0x1E10 + i] = n; });
+  const more = XKINDS.map((_, i) => !rnd ? nes.prgRam[0x1E10 + i] : rnd(6) ? 0 : 1 + rnd(9)), saved = nes.prgRam[0x11F8], hearts = s.byte('LIFE'); if (rnd) more.forEach((n, i) => { nes.prgRam[0x1E10 + i] = n; });
   if (play) assert.equal(saved, play.w.rescued, 'damsels saved');
   for (let i = 0; i < 260 && !(s.word('LOADMASK') === 30 && s.word('LOADING') && nes.ram[0x6CE] === 0xD0 && at('BT_SPRITE') === 0); i++) s.frame();
   assert.equal(at('BT_SPRITE'), 0, 'he does not walk');

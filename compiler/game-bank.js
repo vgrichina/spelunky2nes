@@ -12,7 +12,7 @@ const fs = require('fs'), path = require('path'), { execFileSync } = require('ch
 const { things, THING } = require('./things').romThings(), K8 = 0x2000, K4 = 0x1000;
 const PRG = { level: 2, effects: 4, sprites: 5, sprites2: 6, says: 7, generator: [9, 10], lighting: 11, cave: 12, title: 13, screens: 14, creatures: 15, code: 21, more: 22, hero: 25, start: 27, arms: 28, altar: 29 };
 const CHR = { hud: 0, mines: 1, screens: 4, sprites: 8 };                        // mines 3 banks, sprites 24
-const PAGES = ['', '-1', '-2', '-3', '-4'];                                       // of the frames of the sprites; their tiles are in windows of 1 KB, see build/art/A9-ABI.md
+const PAGES = ['', '-1', '-2', '-3', '-4', '-5'];                                 // sprite frame records; their tiles are in windows of 1 KB, see build/art/A9-ABI.md
 const { VARIANTS, nameOf, poseNames, extraPoses } = require('./hero-poses');
 const { heroFrameBanks } = require('../forth/tools/area-data');
 const { assemble } = require('../forth/tools/asm');
@@ -146,22 +146,22 @@ const HERO_LAYERS = {
   JET_BACK: ['sJetpackBack', 0, 0], PARA: ['sParachute', -8, -16],
 };
 const layerNames = Object.values(HERO_LAYERS);
-const tunnelHead = (sprites, body) => body.startsWith('sPoseTUNNEL') ? sprites[body + 'Head'] : undefined;
+const headOf = (sprites, body) => sprites[body + 'Head'];
 function heroPage(file, sprites) {
-  const heads = extraPoses.filter(body => tunnelHead(sprites, body));
+  const heads = extraPoses.filter(body => headOf(sprites, body));
   const extra = withGuests(file, sprites, [...extraPoses, ...layerNames.map(([name]) => name), ...heads.map(body => body + 'Head')], DOUBLE_ROPE,
     Object.fromEntries(layerNames.map(([name, x, y]) => [name, [x, y]])));
   const id = (sprite, i) => extra.at[sprite.page + ':' + sprite.frames[i]];
   const rows = record => Array.from({ length: record[0] }, (_, i) => record.readInt8(1 + 4 * i));
   const onLine = (tops, y) => tops.filter(top => top <= y && y < top + 16).length;
   for (const name of heads) {
-    const body = sprites[name], head = tunnelHead(sprites, name);
+    const body = sprites[name], head = headOf(sprites, name);
     if (head.frames.length !== body.frames.length) throw Error(`head and body phases differ for ${name}`);
     for (const [i] of head.frames.entries()) {
       const frame = id(head, i), record = frameRecord(extra.frames, frame), tops = rows(record);
       if (record[0] > 4 || record[0] && extra.windows.slots[frame] === 0)
         throw Error(`head frame for ${name} needs at most four pieces outside the hero's CHR window`);
-      if (tops.some((_, piece) => (record[3 + 4 * piece] & 3) !== 2))
+      if (name.startsWith('sPoseTUNNEL') && tops.some((_, piece) => (record[3 + 4 * piece] & 3) !== 2))
         throw Error(`head frame for ${name} must use sprite palette 2`);
       const together = tops.concat(rows(frameRecord(extra.frames, id(body, i))));
       if (together.some(y => onLine(tops, y) > 2 || onLine(together, y) > 4))
@@ -338,7 +338,7 @@ function build(art, generator, sound, out, tools) {
   const lists = animations.map((n, i) => sprites[n].frames.map(f => pages[i] ? extra.at[sprites[n].page + ':' + f] : number(sprites[n].page, f)));
   const sequences = [0, 1].map(page => lists.filter((_, i) => pages[i] === page).flat());
   const heads = animations.filter((_, i) => pages[i]).flatMap(name => {
-    const head = tunnelHead(sprites, name);
+    const head = headOf(sprites, name);
     return head ? head.frames.map(f => extra.at[head.page + ':' + f]) : sprites[name].frames.map(() => 255);
   });
   if (sequences.some(l => l.length > 256)) throw Error('hero animation frames exceed one-byte offsets on their page');

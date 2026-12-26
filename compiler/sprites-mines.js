@@ -4,9 +4,9 @@ const {digits}=require('./art-overrides');
 const {UNUSED_SPRITES,MINE_THING_LIMIT}=require('./art-scope');
 const {timingFor}=require('./art-timing');
 const {gem}=require('./art-gems');
-const {blit}=require('./art-images');
+const {image,blit}=require('./art-images');
 const {ordinary}=require('./mine-colours');
-const {poseNames,poseSources,TUNNEL_PALETTE}=require('./hero-poses');
+const {poseNames,heroHeads,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD}=require('./hero-poses');
 const SPR=[ [15,7,39,55], [15,2,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const GHOST_PALETTE=[15,15,45,48];
@@ -47,14 +47,22 @@ const CREATURE_MAPS={
 const BOMB_ARROW_MAP={...CREATURE_MAPS.arrow,'131515':1,'201f1e':1,'404040':2,'800000':1,'c00000':1,'ff4040':2,'ff8080':3,'ffc0c0':3};
 const BULLET_MAP={'000000':1,'202020':2,'404040':2,'808080':3,'c0c0c0':3};
 const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':2,'ffd8b5':3,'e3a688':3,'ffffff':3,'4b4b4b':1,'737373':2,'000000':1,'404040':1,'131313':1,'ed1c24':1};
-// Flatten the checkerboard in the hair, with one ink each for hair and
-// the outline, overalls, and skin and buckle. Keep the source silhouette.
-const TUNNEL_MAP={
-  '131313':1,'202020':1,'404040':1,'4b4b4b':1,'737373':1,'808080':1,
-  '120a08':1,'261410':1,'001035':1,
-  '002681':2,'0059a1':2,'68adec':2,
-  '632f1d':3,'8e5925':3,'c87a2c':3,'ffd8b5':3,'ffffff':3,
-};
+// The body and accents are separate frames of the same animation. The
+// drawer offers the accents last, after the scene's other sprites.
+// Keep the original dark outline readable when the gray layer is skipped.
+const TUNNEL_MAP={'131313':1,'120a08':1,'001035':1,'002681':1,'0059a1':3,'68adec':3,'632f1d':2,'8e5925':2,'c87a2c':2};
+const tunnelHeadMap=grey=>({'202020':grey,'404040':grey,'4b4b4b':grey,'737373':grey,
+  '808080':3,'ffd8b5':3,'ffffff':3,'ffff40':3});
+function maskedSprite(im,map){
+  return Buffer.alloc(im.w*im.h).map((_,i)=>im.data[4*i+3]>=128 ? map[im.data.subarray(4*i,4*i+3).toString('hex')]??0 : 0);
+}
+function basicAccents(original,ice){
+  const grey=ice?1:2;
+  const lampAndBoots=maskedSprite(original,{'4b4b4b':grey,'737373':grey,ffffff:3});
+  for(let i=0;i<lampAndBoots.length;i++)if(i%original.w<4||i%original.w>=12)lampAndBoots[i]=0;
+  return [[2,lampAndBoots,ice?[15,15,0x21,0x30]:TUNNEL_HEAD],
+    [3,maskedSprite(original,{ed1c24:1}),ordinary[7]]];
+}
 const PACK_MAP={...HERO_MAP,'002157':1,'003471':2,'0072bc':2,'00aeef':3,'6dcff6':3,'808080':2,'c0c0c0':3};
 const POSE_COLOURS={
   DAMSEL: [3,CREATURE_MAPS.damsel], TUNNEL: [0,TUNNEL_MAP,TUNNEL_PALETTE],
@@ -70,7 +78,7 @@ function narrow(p,w,h){
     for(let y=0;y<h;y++){if(p[y*w+x])changes++;p[y*w+x]=0;}
   }
 }
-function split(p,w,h,ox,oy){
+function split(p,w,h,ox,oy,tight=false){
   const on=(x,y)=>x>=0&&x<w&&y>=0&&y<h?p[y*w+x]:0;
   let L=w,R=-1;
   for(let i=0;i<p.length;i++)if(p[i]){L=Math.min(L,i%w);R=Math.max(R,i%w);}
@@ -86,7 +94,7 @@ function split(p,w,h,ox,oy){
         parts.push({dx:x-ox,dy:y-oy,p});y+=16;
       }
     }
-    const score=parts.length*100+Math.abs(start-ox)%8;
+    const score=parts.length*100+(tight?L-start:Math.abs(start-ox)%8);
     if(!best||score<best.score)best={parts,score};
   }
   return best.parts;
@@ -100,10 +108,10 @@ function canonical(p){
   }
   variants.sort((a,b)=>Buffer.compare(a.data,b.data));return variants[0];
 }
-function gather(src){
+function gather(src,ice=false){
   const animations=[],global=new Map(),seen=new Set(),order=[],excluded=[];let clipped=0;
   const poses=poseSources(src);
-  for(const [group,selection,forced] of [...GROUPS,['hero',poseNames,0]]){
+  for(const [group,selection,forced] of [...GROUPS,['hero',poseNames,0],['heroHead',heroHeads,2]]){
     const names=Array.isArray(selection)?selection:[...src.sprites.keys()].filter(n=>selection.test(n));
     for(const name of names){
       if(seen.has(name))continue;seen.add(name);
@@ -115,21 +123,27 @@ function gather(src){
       const originals=Array.from({length:count},(_,i)=>poses.pictures.get(name)?.(i)??src.sprite(name,i));
       const block=name==='sBlock',crate=/^sCrate(?:Open)?$/.test(name);
       const colors=gem(name,true);
-      const poseColours=POSE_COLOURS[m.variant];
+      const head=group==='heroHead',basicHead=m.variant==='BASIC_HEAD';
+      const poseColours=m.variant==='TUNNEL_HEAD'?[2,tunnelHeadMap(ice?1:2),ice?TUNNEL_ICE_HEAD:TUNNEL_HEAD]:POSE_COLOURS[m.variant];
       const pal=colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
       const inks=poseColours?.[2]??SPR[pal];
       for(let i=0;i<count;i++){
         const map=colors?.map??poseColours?.[1]??(group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
-        const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
-        if(group==='hero'&&!m.variant)clipped+=narrow(p,m.w,m.h);
-        const parts=split(p,m.w,m.h,m.ox,m.oy).map(part=>{
+        const original=originals[i];
+        const p=m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
+        if(m.variant==='BASIC')for(const [,indices] of basicAccents(original,ice))indices.forEach((v,i)=>{if(v)p[i]=0;});
+        if((group==='hero'&&(!m.variant||m.w>16)||head)&&!basicHead)clipped+=narrow(p,m.w,m.h);
+        const layers=basicHead?basicAccents(original,ice):[[pal,p,group==='ghost'?GHOST_PALETTE:inks]];
+        const parts=layers.flatMap(([palette,indices])=>split(indices,m.w,m.h,m.ox,m.oy,head).map(part=>{
           const t=canonical(part.p);global.set(t.key,t.data);
-          return {dx:part.dx,dy:part.dy,key:t.key,attr:pal|t.flip};
-        });
+          return {dx:part.dx,dy:part.dy,key:t.key,attr:palette|t.flip};
+        }));
         const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16));
         const lines=Array.from({length:bottom-top},(_,j)=>parts.filter(t=>top+j>=t.dy&&top+j<t.dy+16).length),max=Math.max(0,...lines);
-        if(group==='hero'&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
-        frames.push({original,p,rendered:render(p,m.w,m.h,group==='ghost'?GHOST_PALETTE:inks,true),parts,lines,top,max});
+        if((group==='hero'||head)&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
+        const rendered=image(m.w,m.h);
+        for(const [,indices,palette] of layers)blit(rendered,render(indices,m.w,m.h,palette,true),0,0);
+        frames.push({original,p,rendered,parts,lines,top,max});
       }
       const timing=timingFor(m.timing??name,count);
       animations.push({name,group,pal,frames,ox:m.ox,oy:m.oy,duration:timing[0].steps[0][1],loop:timing[0].loop,timing,variant:m.variant});
@@ -212,15 +226,15 @@ function paintMines(gathered,palettes){
           :render(f.p,w,h,palettes[a.pal],true);
       }else{
         if(dice)f.parts=f.parts.map(part=>({...part,attr:(part.attr&~3)|3}));
-        f.rendered=render(f.p,w,h,POSE_COLOURS[a.variant]?.[2]??(a.group==='ghost'?GHOST_PALETTE:palettes[a.pal]),true);
+        if(a.variant!=='BASIC_HEAD')f.rendered=render(f.p,w,h,a.variant==='TUNNEL_HEAD'?TUNNEL_HEAD:POSE_COLOURS[a.variant]?.[2]??(a.group==='ghost'?GHOST_PALETTE:palettes[a.pal]),true);
       }
     }
   }
   const used=new Set(gathered.animations.flatMap(a=>a.frames.flatMap(f=>f.parts.map(p=>p.key))));
   for(const key of gathered.global.keys())if(!used.has(key))gathered.global.delete(key);
 }
-function sprites(src,themed=false){
-  const gathered=gather(src),pages=pack(gathered),types=new Map(),actionMap=new Map();
+function sprites(src,themed=false,ice=false){
+  const gathered=gather(src,ice),pages=pack(gathered),types=new Map(),actionMap=new Map();
   let next=128;let thing={};try{thing=Object.fromEntries(Object.entries(require('./things').THING).filter(([,id])=>id<MINE_THING_LIMIT));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}
   const heroActions={sStandLeft:0,sRunLeft:1,sJumpLeft:2,sFallLeft:3,sClimbUp:4,sDieL:5};
   const aliases={sGlove:'gloves',sCape:'capePickup',sMacheteRight:'machete',sMacheteLeft:'machete',sMattockRight:'mattock',sMattockLeft:'mattock',sPistolRight:'pistol',sPistolLeft:'pistol',sWebCannonR:'webCannon',sWebCannonL:'webCannon',sJetpackRight:'jetpack',sJetpackLeft:'jetpack',sBowRight:'bow',sBowLeft:'bow',sShotgunRight:'shotgun',sShotgunLeft:'shotgun',sKeyRight:'key',sKeyLeft:'key'};

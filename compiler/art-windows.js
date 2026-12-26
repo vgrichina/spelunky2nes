@@ -34,7 +34,7 @@ function doubleRope(sp){
   for(let y=0;y<16;y++)for(let x=0;x<8;x++)p[y*8+x]=f.p[(y%8)*f.original.w+x+8];
   return {key:p.toString('latin1'),p,dx:-4,dy:-4,attr:a.pal};
 }
-function windows(sp,stream,base=BASE,sparse=false){
+function fixedSpriteTiles(sp){
   const fixedKeys=new Map(),double=doubleRope(sp);
   function add(key,p){if(!fixedKeys.has(key))fixedKeys.set(key,{index:fixedKeys.size,p});}
   // Slot 1 stays mapped throughout the HUD and the playfield.
@@ -56,6 +56,11 @@ function windows(sp,stream,base=BASE,sparse=false){
   const jewel=sp.animations.find(a=>a.name==='sOlmecJewel');
   if(jewel)for(const f of jewel.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
   if(fixedKeys.size>FIXED*32)throw Error(`Fixed sprite windows need ${fixedKeys.size} pairs`);
+  return {fixedKeys,double,heart};
+}
+const isFixedFrame=(a,f,keys)=>a.group!=='hero'&&!a.flex&&f.parts.every(p=>keys.has(p.key));
+function windows(sp,stream,base=BASE,sparse=false){
+  const {fixedKeys,double,heart}=fixedSpriteTiles(sp);
   const fixed=Buffer.alloc(FIXED*1024);for(const {index,p} of fixedKeys.values())pairBytes(p).copy(fixed,index*32);
   const start=stream.frames.sStandLeft[0][0][1],order=[start,...stream.banks.filter(b=>b.id!==start).map(b=>b.id)],physical=new Map();
   const anims=new Map(sp.animations.map(a=>[a.name,a])),shared=SHARED.filter(names=>names.every(n=>anims.has(n))).map((names,i)=>{
@@ -73,7 +78,7 @@ function windows(sp,stream,base=BASE,sparse=false){
   const pages=sp.pages.map(p=>Array(p.frames[0]).fill(null));
   const names=sp.animations.map(a=>({name:a.name,group:a.group,frames:a.frames.length,page:sp.meta[a.name].page,pairs:new Set(a.frames.flatMap(f=>f.parts.map(p=>p.key))).size,maxPieces:Math.max(...a.frames.map(f=>f.parts.length)),maxScanline:Math.max(...a.frames.map(f=>f.max)),fixedFrames:0}));
   for(const [ai,a] of sp.animations.entries())for(const [i,f] of a.frames.entries()){
-    const m=sp.meta[a.name],id=m.frames[i],records=pages[m.page],hero=a.group==='hero',isFixed=!hero&&!a.flex&&f.parts.every(p=>fixedKeys.has(p.key));
+    const m=sp.meta[a.name],id=m.frames[i],records=pages[m.page],hero=a.group==='hero',isFixed=isFixedFrame(a,f,fixedKeys);
     if(isFixed)names[ai].fixedFrames++;
     const streamed=stream.frames[a.name][i],primary=streamed.length?physical.get(streamed[0][1]):255;
     const choices=streamed.length?[{bank:primary,pairs:streamed.map(t=>t[2])},...stream.alternates[a.name][i].map(t=>({bank:physical.get(t.bank),pairs:t.pairs}))]:[];
@@ -151,4 +156,4 @@ function planWindows(w,requests,requiredMask=0){
   for(let mask=0x7C;mask>0;mask-=2){const plan=attempt(mask);if(plan)return plan;}
   return null;
 }
-module.exports={windows,writeWindows,planWindows,tileFor,slotFor,pairFor,encodeFrameTable};
+module.exports={windows,fixedSpriteTiles,isFixedFrame,writeWindows,planWindows,tileFor,slotFor,pairFor,encodeFrameTable};

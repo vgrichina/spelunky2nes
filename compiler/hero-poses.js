@@ -3,19 +3,28 @@
 const { image, blit } = require('./art-images');
 
 // Opaque inks in sprite palette 0 when the Tunnel Man is selected.
-const TUNNEL_PALETTE = [0x0F, 0x00, 0x11, 0x27];
+const TUNNEL_PALETTE = [0x0F, 0x01, 0x17, 0x11];
+const TUNNEL_HEAD = [0x0F, 0x0F, 0x2D, 0x37];
+const TUNNEL_ICE_HEAD = [0x0F, 0x2D, 0x21, 0x30];
 
 const VARIANTS = {
   DAMSEL: {
     STAND: 'sDamselLeft', RUN: 'sDamselRunL', LOOKRUN: 'sDamselRunL',
     LOOK: 'sDamselLookL', DUCK: 'sDamselDuckL', JUMP: 'sDamselDieLR',
     FALL: 'sDamselFallL', HANG: 'sDamselHangL', CLIMB: 'sDamselClimb', DEAD: 'sDamselDieL',
+    ATTACK: 'sDamselAttackL', PUSH: 'sDamselPushL', EXIT: 'sDamselExit', CRAWL: 'sDamselCrawlL', STUN: 'sDamselStunL',
+    WHOA: 'sDamselWhoaL', CLIMBROPE: 'sDamselClimb2', ROPEDOWN: 'sDamselClimb3', FLIP: 'sDamselHangL',
+    DIELEFT: 'sDamselDieLL', DIERIGHT: 'sDamselDieLR', BOUNCE: 'sDamselBounceL', DROP: 'sDamselFallL',
   },
   TUNNEL: {
     STAND: 'sTunnelLeft', RUN: 'sTunnelRunL',
     LOOK: 'sTunnelLookL', DUCK: 'sTunnelDuckL', JUMP: 'sTunnelJumpL',
     FALL: 'sTunnelFallL', HANG: 'sTunnelHangL', CLIMB: 'sTunnelClimb', DEAD: 'sTunnelDieL',
+    ATTACK: 'sTunnelAttackL', PUSH: 'sTunnelPushL', EXIT: 'sTunnelExit', CRAWL: 'sTunnelCrawlL', STUN: 'sTunnelStunL',
+    WHOA: 'sTunnelWhoaL', LOOKRUN: 'sTunnelLookRunL', CLIMBROPE: 'sTunnelClimb2', ROPEDOWN: 'sTunnelClimb3', FLIP: 'sTunnelHangL',
+    DIELEFT: 'sTunnelDieLL', DIERIGHT: 'sTunnelDieLR', BOUNCE: 'sTunnelLBounce', DROP: 'sTunnelLFall',
   },
+  BASIC: { STAND: 'sStandLeft', RUN: 'sRunLeft' },
   JET: {
     STAND: 'sStandLeft', LOOK: 'sLookLeft', CLIMB: 'sClimbUp',
   },
@@ -27,8 +36,14 @@ const VARIANTS = {
 const nameOf = (variant, body) => 'sPose' + variant + body.slice(1);
 const poseNames = Object.entries(VARIANTS).flatMap(([variant, poses]) =>
   [...new Set(Object.values(poses))].map(body => nameOf(variant, body)));
-const extraPoses = ['DAMSEL', 'TUNNEL'].flatMap(variant =>
+const extraPoses = ['DAMSEL', 'TUNNEL', 'BASIC'].flatMap(variant =>
   [...new Set(Object.values(VARIANTS[variant]))].map(body => nameOf(variant, body)));
+const heroHeads = ['TUNNEL', 'BASIC'].flatMap(variant =>
+  [...new Set(Object.values(VARIANTS[variant]))].map(body => nameOf(variant, body) + 'Head'));
+const poseTiming = {
+  ATTACK: 'sAttackLeft', PUSH: 'sPushLeft', EXIT: 'sPExit', CRAWL: 'sCrawlLeft', STUN: 'sStunL',
+  WHOA: 'sWhoaLeft', LOOKRUN: 'sLookRunL', CLIMBROPE: 'sClimbUp2', ROPEDOWN: 'sClimbUp3',
+};
 
 function poseSources(src) {
   const sprites = new Map(), pictures = new Map();
@@ -43,9 +58,15 @@ function poseSources(src) {
     const top = Math.min(-base.oy, extra ? y - extra.oy : 0);
     const right = Math.max(base.w - base.ox, extra ? x - extra.ox + extra.w : 0);
     const bottom = Math.max(base.h - base.oy, extra ? y - extra.oy + extra.h : 0);
-    const timing = /RunL$/.test(body) ? 'sRunLeft' : /Climb$/.test(body) ? 'sClimbUp' : body;
+    const pose = Object.keys(poses).find(key => poses[key] === body);
+    const timing = poseTiming[pose] ?? (/RunL$/.test(body) ? 'sRunLeft' : /Climb$/.test(body) ? 'sClimbUp' : body);
     const dims = { ...base, name, ox: -left, oy: -top, w: right - left, h: bottom - top, variant, timing };
     sprites.set(name, dims);
+    if (variant === 'TUNNEL' || variant === 'BASIC') {
+      const head = name + 'Head';
+      sprites.set(head, { ...dims, name: head, variant: variant + '_HEAD' });
+      pictures.set(head, i => src.sprite(body, i));
+    }
     pictures.set(name, i => {
       const player = src.sprite(body, i);
       if (!extra) return player;
@@ -64,4 +85,4 @@ function poseSources(src) {
   }
   return { sprites, pictures };
 }
-module.exports = { VARIANTS, nameOf, poseNames, extraPoses, poseSources, TUNNEL_PALETTE };
+module.exports = { VARIANTS, nameOf, poseNames, extraPoses, heroHeads, poseSources, TUNNEL_PALETTE, TUNNEL_HEAD, TUNNEL_ICE_HEAD };

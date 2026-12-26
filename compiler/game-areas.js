@@ -87,7 +87,7 @@ function join(game, title, out, gen) {
     const art = `build/art/${AREAS[a]}`, l = areas[a], layout = JSON.parse(fs.readFileSync(`${art}/area-layout.json`));
     const file = f => fs.readFileSync(path.join(art, /^(schr|frame)/.test(f) ? 'window' : '', f));
     // tiles: the background, the piece for ropes, then the windows of the sprites
-    const windows = fs.readdirSync(`${art}/window`).filter(f => /^schr(-\d+)?\.bin$/.test(f)).sort((x, y) => (+/\d+/.exec(x) || 0) - (+/\d+/.exec(y) || 0)), bg = file('chr.bin');
+    const windows = Array.from({ length: layout.spriteBytes / K8 }, (_, i) => `schr${i ? '-' + i : ''}.bin`), bg = file('chr.bin');
     if (layout.physicalBase4K !== l.chr4K || layout.windowBankBase1K !== base(a)) fail('layout of ' + AREAS[a]);
     const first = l.region * 64 + base(a) / 4, last = l.chr4K + l.banks4K;
     chr(l.chr4K, bg, first); chr(l.chr4K + bg.length / K4, fs.readFileSync(`${art}/window/rope-overlay.chr`), first);

@@ -61,10 +61,14 @@ function lists(area) {
 }
 const read = (area, f) => fs.readFileSync(path.join('build/art', area, /^(schr|frame)/.test(f) ? 'window' : '', f)), spritesOf = area => JSON.parse(read(area, 'sprites.json'));
 // the page of an area: as withGuests of compiler/game-bank.js gives it, nothing where an area has none yet
+function pictureNames(area) {
+  const kinds = kindsFor(area) ?? [];
+  return [...new Set(kinds.flatMap(b => [...b.sprites, ...b.more ?? []])), ...LEFT[area] ?? []];
+}
 function page(area) {
   const kinds = kindsFor(area);
   if (!kinds) return null;
-  const sprites = spritesOf(area), own = require('./game-bank').withGuests(f => read(area, f), sprites, [...new Set(kinds.flatMap(b => [...b.sprites, ...b.more ?? []])), ...LEFT[area] ?? []]), done = new Set();
+  const sprites = spritesOf(area), own = require('./game-bank').withGuests(f => read(area, f), sprites, pictureNames(area)), done = new Set();
   for (const b of kinds) if (b.at) for (const n of b.sprites) for (const f of sprites[n].frames) {
     const i = own.at[sprites[n].page + ':' + f], a = own.frames.readUInt16LE(1 + 2 * i); if (done.has(i)) continue; done.add(i);
     for (let k = 0; k < own.frames[a]; k++) for (const j of [1, 4]) own.frames[a + 4 * k + j] += b.at;
@@ -144,5 +148,5 @@ function forks(rom, OTYPE, AREA, SWITCH, FAR) {
   far(23, 0x1FB8, 'GB_BULLET'); far(16, 0x1FF0, 'GB_TRAP');
   fork(0x1FD4, 0x1FFA, [0xAD, ...lo(AREA), 0xF0, 5]);                                        // lda AREA_NUMBER, beq
 }
-module.exports = { BANK, FIRST, KINDS, NAMES, THING, lists, page, spritesOf };
+module.exports = { BANK, FIRST, KINDS, NAMES, THING, lists, pictureNames, page, spritesOf };
 if (require.main === module) { const [what, ...args] = process.argv.slice(2); ({ words, join })[what](...args); }

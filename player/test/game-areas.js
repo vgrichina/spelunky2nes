@@ -70,7 +70,10 @@ function useArea(level) {
   const a = level > 15 ? 4 : level - 1 >> 2;
   if (a === areaNow) return;
   areaNow = a; dots.clear(); lists = [...mineLists, ...BEAST_LISTS[NAMES[a]] ?? []];
-  const file = f => a ? own(f) : art(f), windows = fs.readdirSync(a ? path.join(root, 'build/art', NAMES[a], 'window') : path.join(dir, 'art/window')).filter(f => /^schr(-\\d+)?\\.bin$/.test(f)).sort((x, y) => (+/\\d+/.exec(x) || 0) - (+/\\d+/.exec(y) || 0));
+  const file = f => a ? own(f) : art(f);
+  const chunks = a ? JSON.parse(own('area-layout.json')).spriteBytes / 8192 : SPRITE_TILES.length;
+  const windows = Array.from({ length: chunks }, (_, i) => \`schr\${i ? '-' + i : ''}.bin\`);
+  if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark'))));   // the ice caves alone have these
   names = JSON.parse(file('looks.json')); rest = restLooks(names); table = file('looks.bin'); pal = file('pal.bin'); chr = file('chr.bin');
   spriteTiles = Buffer.concat(windows.map(window));
   pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
@@ -374,4 +377,10 @@ put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : pat
 put('if (level === 4) { s.kept', 'if (false) { s.kept');
 put("      for (const c of all.checks) console.log('     ' + c);", "      console.log('     levels: ' + JSON.stringify(all.each) + '; steps of awake creatures: ' + JSON.stringify(all.beasts) + (all.endings ? `; ${all.endings} times the ending` : '') + (process.env.LEVEL === '16' ? `; ${all.deep} changed deep cells, shafts ${JSON.stringify(all.shafts)}` : '') + (process.env.SPECIAL ? '; special: ' + Object.keys(all.special).join(', ') : ''));\n      for (const c of all.checks) console.log('     ' + c);");
 put("'late-parts.json'", "'late-parts-areas.json'");
+// player/test/whole-game.js: one game from power-on to the ending, with this test's tools
+if (globalThis.wholeGame) {
+  put("s.nes = createNes(rom, { audio: false,", "s.nes = createNes(rom, { audio: false, debug: { promptBank: 0, promptRam: 0xE000 },");   // for saved states
+  put("    'NEW-MAP'() {", "    'NEW-MAP'() { globalThis.beforeMap?.(s);");
+  put('if (WALL_TEST) wallEdges();', "if (globalThis.wholeGame) wholeGame({ machine, enter, tally, throughTitle, seedNow, bag, result, generate });\nelse if (WALL_TEST) wallEdges();");
+}
 const m = module; m._compile(source, __filename);

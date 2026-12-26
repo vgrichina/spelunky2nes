@@ -6,7 +6,7 @@
 //   olmec-bank.js room GAME OUT        OUT/olmec-room.fth: bank 90's door, for bank 91
 //   olmec-bank.js join OUT AREAS.nes   both banks into the ROM
 const fs = require('fs'), path = require('path');
-const K8 = 0x2000, TALL = 90, GAME = 91, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
+const K8 = 0x2000, TALL = 90, GAME = 91, SPRITES = 118, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
 const fail = s => { throw Error('olmec-bank: ' + s); }, hex = n => n.toString(16).toUpperCase();
 const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n');
 const symbols = f => new Map(lines(f).map(l => [l.slice(5), parseInt(l, 16)]));
@@ -100,7 +100,7 @@ changed:`);
     `${hex(art.prgFrameBankStart + 2 | 0x80)} CONSTANT L_WORSHIP_PAGE`,
     `${hex(worshipFrames('sHawkLeft')[0])} CONSTANT L_HAWK_WORSHIP`,
     'CODE L_WORSHIP_FRAMES\n  .byte ' + worshipFrames('sCavemanWorshipR').join(' ') + '\nEND-CODE',
-    `${hex(0x80 | art.prgFrameBankStart + art.sharedFramePages)} CONSTANT L_SPRITE_PAGE`, 'D6 CONSTANT WINDOW_USED',
+    `${hex(0x80 | SPRITES)} CONSTANT L_SPRITE_PAGE`, 'D6 CONSTANT WINDOW_USED',
     '666 CONSTANT BASEY', 'CODE OLMEC_BALL\n  ldy #11\n  jmp OLMEC_IN_TALL\nEND-CODE',
     sprites, fs.readFileSync('forth/forth/game-olmec-sprite-page.fth', 'latin1')].join('\n'));
   fs.writeFileSync(path.join(out, 'tall-main.fth'), ': MAIN HOME TALL_DISPATCH BG_RESET_IMPL BG_BEGIN_IMPL BG_PART_IMPL BG_ARM_IMPL OLMEC_SPRITES ;\n');
@@ -158,7 +158,7 @@ function join(out, file) {
     slots: framePage('frame-slots'), masks: framePage('frame-masks') });
   const gameDir = process.env.GAME || 'build/levels/game';
   fs.readFileSync(path.join(gameDir, 'draw-5.bin')).copy(sprites, 0xF00);
-  put(area.prgFrameBankStart + area.sharedFramePages, sprites);
+  put(SPRITES, sprites);
   const layout = JSON.parse(fs.readFileSync(path.join(out, 'pack/overlay-layout.json')));
   const art = fs.readFileSync(path.join(out, 'pack/olmec-area.chr')), chr = 16 + 128 * K8;
   for (const [bank, use] of Object.entries(layout.chrBanks)) {

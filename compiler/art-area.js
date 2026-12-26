@@ -9,7 +9,7 @@ const {stepsFor}=require('./art-timing');
 const {hud}=require('./art-screens');
 const {tables}=require('./art-lighting');
 const {generatedScene}=require('./art-lighting');
-const {windows,writeWindows}=require('./art-windows');
+const {windows,writeWindows,fixedSpriteTiles,isFixedFrame}=require('./art-windows');
 const {overlayRope,ropeReview}=require('./art-ropes');
 const {creatureStates}=require('./art-creatures');
 const {page,tag,palettes}=require('./art-preview');
@@ -276,7 +276,7 @@ function iceSolids(src,animations,global,palettes){
 }
 function areaSprites(src,base,area){
   const spritePalettes=area.number===2?ICE_SPR:SPR;
-  const common=area.number===2?base.animations.map(a=>a.pal===2?{...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))}:a):base.animations;
+  const common=area.number===2?base.animations.map(a=>a.pal===2&&a.group!=='heroHead'?{...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))}:a):base.animations;
   const extra=[],global=new Map(base.global),types=new Map(),usedTypes=new Set(Object.values(base.meta).map(m=>m.type));
   const selected=src.index.sprites.filter(m=>area.sprites.test(m.name)&&!base.meta[m.name]),rates=readSpriteRates(src,new Set(selected.map(m=>m.name))),composites={};
   let next=160;
@@ -321,7 +321,7 @@ function areaSprites(src,base,area){
 
 // Frame-local packing for areas. Keep complete animations co-resident when
 // possible, then pack whole pictures in the smallest additional banks.
-function compactBanks(sp){
+function compactBanks(sp,fixedKeys){
   const banks=[],refs=new Map();
   function insert(keys){
     let best,score=33;for(const b of banks){const missing=[...keys].filter(k=>!b.map.has(k)).length;if(b.keys.length+missing<=32&&missing<score){best=b;score=missing;}}
@@ -329,10 +329,16 @@ function compactBanks(sp){
     for(const k of keys)if(!best.map.has(k)){best.map.set(k,best.keys.length);best.keys.push(k);}
     if(best.keys.length>32)throw Error('Area frame exceeds one 1KB window');return best;
   }
-  for(const a of sp.animations){const keys=new Set(a.frames.flatMap(f=>f.parts.map(p=>p.key)));if(keys.size<=32){const b=insert(keys);for(const f of a.frames)refs.set(f,b);}else for(const f of a.frames)refs.set(f,insert(new Set(f.parts.map(p=>p.key))));}
+  for(const a of sp.animations){
+    const moving=fixedKeys?a.frames.filter(f=>!isFixedFrame(a,f,fixedKeys)):a.frames;
+    if(!moving.length)continue;
+    const keys=new Set(moving.flatMap(f=>f.parts.map(p=>p.key)));
+    if(keys.size<=32){const b=insert(keys);for(const f of moving)refs.set(f,b);}
+    else for(const f of moving)refs.set(f,insert(new Set(f.parts.map(p=>p.key))));
+  }
   const bytes=Buffer.alloc(banks.length*1024),frames={},alternates={};
   for(const b of banks)for(const [i,k] of b.keys.entries()){const p=sp.global.get(k),at=b.id*1024+i*32;planar(p.subarray(0,64)).copy(bytes,at);planar(p.subarray(64)).copy(bytes,at+16);}
-  for(const a of sp.animations){frames[a.name]=a.frames.map(f=>{const b=refs.get(f);return f.parts.map(t=>[t.dy,b.id,b.map.get(t.key),t.attr,t.dx]);});alternates[a.name]=a.frames.map(f=>banks.filter(b=>b!==refs.get(f)&&f.parts.every(t=>b.map.has(t.key))).map(b=>({bank:b.id,pairs:f.parts.map(t=>b.map.get(t.key))})));}
+  for(const a of sp.animations){frames[a.name]=a.frames.map(f=>{const b=refs.get(f);return b?f.parts.map(t=>[t.dy,b.id,b.map.get(t.key),t.attr,t.dx]):[];});alternates[a.name]=a.frames.map(f=>refs.has(f)?banks.filter(b=>b!==refs.get(f)&&f.parts.every(t=>b.map.has(t.key))).map(b=>({bank:b.id,pairs:f.parts.map(t=>b.map.get(t.key))})):[]);}
   return {bytes,frames,alternates,banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length}))};
 }
 
@@ -496,7 +502,7 @@ function reviewArea(src,bg,sp,rest,areaName,out,boss){
 
 function buildArea(root,out,name){
   const area=areas[name];if(!area)throw Error('Unknown area '+name);
-  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
+  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src,false,name==='ice'),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
   write(out,'pal.bin',pal);write(out,'dark-pal.bin',lighting.darkPal);write(out,'dark-looks.bin',lighting.darkLooks);write(out,'dark-form.bin',lighting.unlit);write(out,'dark-lit-form.bin',lighting.lit);write(out,'dark-tile.bin',lighting.blackTile);json(out,'lighting.json',lighting.metadata);
   const ghost=Buffer.from(pal),darkGhost=Buffer.from(lighting.darkPal);ghost[27]=darkGhost[27]=48;write(out,'pal-ghost.bin',ghost);write(out,'dark-pal-ghost.bin',darkGhost);
@@ -506,12 +512,23 @@ function buildArea(root,out,name){
   write(out,'sprite-banks.bin',stream.bytes);json(out,'sprite-bank-frames.json',stream.frames);json(out,'sprite-bank-alternates.json',stream.alternates);json(out,'sprite-bank-usage.json',{banks:stream.banks});
   json(out,'palette-variants.json',{register:0x3f1b,normal:sp.palettes[2][3],ghost:0x30,normalFiles:['pal.bin','dark-pal.bin'],ghostFiles:['pal-ghost.bin','dark-pal-ghost.bin']});write(out,'hud-review.png',encodePng(h.preview));json(out,'creature-states.json',creatureStates(baseSP));
   const boss=name==='olmec'?phaseArt(src,bg.palettes):null,bossBytes=boss?.chr.length??0;
-  const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(sp,stream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
-  const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0,used=bg.chr.length+4096+bossBytes+spriteBytes+jungleHudBytes;
-  json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,bossBytes,bossPhysicalBase4K:boss?physicalBase+bg.chr.length/4096+1:null,omittedCommon:Object.keys(baseSP.meta).filter(n=>!sp.meta[n]),spriteBytes,...(jungleHudBytes?{localHudBytes:jungleHudBytes}:{}),usedBytes:used,areaBudget:24*4096,prgFrameBankStart:[0,64,97,105,113][area.number],prgFrameBankCount:8,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:area.number===1?55:chrHigh*64+63,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, optional boss/olmec.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. '+(jungleHudBytes?'Place hud.bin at bank 55 for the additional item icons, leaving the mine HUD intact. ':'HUD uses the last 4KB bank in later regions as agreed in PLAN.md. ')+'All frame pages are local to the area, including the hero pages.'});
+  // Preserve the full review and the source frame numbers. The installed
+  // Keep the boss, his projectiles and the optional creatures in runtime CHR.
+  const used=boss?new Set(['sOlmecJewel','sYellowBall',...require('./area-beasts').pictureNames('olmec')]):null;
+  const installed=boss?{...sp,animations:sp.animations.filter(a=>!sp.extra.includes(a)||used.has(a.name))}:sp;
+  let installedStream=stream;
+  if(boss){
+    // Place the larger animations first to leave room for the carried Damsel's windows.
+    const ordered=installed.animations.map(animation=>({animation,pairs:new Set(animation.frames.flatMap(f=>f.parts.map(p=>p.key))).size}));
+    ordered.sort((a,b)=>b.pairs-a.pairs);
+    installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixedSpriteTiles(installed).fixedKeys);
+  }
+  const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(installed,installedStream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
+  const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0,usedBytes=bg.chr.length+4096+bossBytes+spriteBytes+jungleHudBytes;
+  json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,bossBytes,bossPhysicalBase4K:boss?physicalBase+bg.chr.length/4096+1:null,omittedCommon:Object.keys(baseSP.meta).filter(n=>!sp.meta[n]),spriteBytes,...(jungleHudBytes?{localHudBytes:jungleHudBytes}:{}),usedBytes,areaBudget:24*4096,prgFrameBankStart:[0,64,97,105,113][area.number],prgFrameBankCount:8,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:area.number===1?55:chrHigh*64+63,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, optional boss/olmec.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. '+(jungleHudBytes?'Place hud.bin at bank 55 for the additional item icons, leaving the mine HUD intact. ':'HUD uses the last 4KB bank in later regions as agreed in PLAN.md. ')+'All frame pages are local to the area, including the hero pages.'});
   json(out,'area-inventory.json',{area:name,sourceScripts:area.scripts.map(n=>'scripts/'+n+'.gml'),lookNames:Object.keys(bg.names).length,looks:bg.looks.length,...(bg.excluded.length?{excludedLooks:bg.excluded}:{}),newAnimations:sp.extra.map(a=>({name:a.name,frames:a.frames.length,palette:a.pal,maxPiecesPerLine:Math.max(...a.frames.map(f=>f.max))})),estimatedTiming:sp.extra.filter(a=>a.timing.some(t=>t.estimated)).map(a=>a.name),composites:Object.keys(sp.composites)});
   const html=reviewArea(src,bg,sp,rest,name,out,boss);if(boss){const extra=writeBoss(path.join(out,'boss'),boss);write(out,'area-fragment.html',html+extra);write(out,'art.html',page(html+extra));}
-  console.log(`${name}: ${bg.looks.length} looks / ${bg.chr.length/4096} BG banks; ${sp.extra.length} new animations / ${sp.extra.reduce((n,a)=>n+a.frames.length,0)} frames; ${window.layout.bankCount} 1KB sprite banks; ${used/1024} KB of 96 KB allowance; ${sp.pages.length-baseSP.pages.length} additional frame pages`);
-  return {src,bg,sp,stream,h,lighting,rest,window,used,boss};
+  console.log(`${name}: ${bg.looks.length} looks / ${bg.chr.length/4096} BG banks; ${sp.extra.length} new animations / ${sp.extra.reduce((n,a)=>n+a.frames.length,0)} frames; ${window.layout.bankCount} 1KB sprite banks; ${usedBytes/1024} KB of 96 KB allowance; ${sp.pages.length-baseSP.pages.length} additional frame pages`);
+  return {src,bg,sp,stream,h,lighting,rest,window,used:usedBytes,boss};
 }
 module.exports={buildArea,areaBackground,areaSprites,compactBanks};

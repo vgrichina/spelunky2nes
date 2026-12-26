@@ -348,11 +348,18 @@ frame: ldy ANIM
   bne jet
   lda H_GEAR_LO
   and #HG_CAPE
-  beq ordinary
+  beq basic
   lda H_FLIGHT
   and #HF_CAPE_OPEN
   bne ordinary
   lda CAPE_ANIMS,y
+  jmp costume
+basic: lda MOBS_HOME
+  cmp #COLD_BANK
+  beq normal
+  cmp #START_BANK
+  bne ordinary
+normal: lda BASIC_ANIMS,y
   jmp costume
 damsel: lda DAMSEL_ANIMS,y
   jmp costume

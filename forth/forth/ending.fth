@@ -1721,51 +1721,6 @@ which: .byte EN_PUFF EN_PUFF EN_PUFF EN_PUFF+1 EN_PUFF+1 EN_PUFF+2 EN_PUFF+2 EN_
 END-CODE
 
 \ --- letters and lines ---
-CODE EN_BOXLINE ( line -- ) \ oMenu, 2-17: its part of TL_ROW
-  lda 0,x
-  sta EN_LINE
-  inx
-  inx
-  stx TL_X
-  and #1
-  asl a
-  sta EN_T
-  lda EN_LINE
-  ldy #0               \ upper edge, both sides, lower edge
-  cmp #4
-  bcc has
-  ldy #3
-  cmp #16
-  bcc has
-  ldy #6
-has: ldx #2
-l: cpx #4              \ left corner, middle, right corner
-  beq inner
-  cpx #28
-  bne same
-inner: iny
-same: lda pieces,y
-  bmi empty
-  sta EN_N
-  txa
-  and #1
-  clc
-  adc EN_T
-  adc EN_N
-  sta TL_ROW,x
-  lda #EN_FONT
-  bne ex
-empty: lda #$20
-  sta TL_ROW,x
-  lda #$3F
-ex: sta TL_ROW+32,x
-  inx
-  cpx #30
-  bne l
-  ldx TL_X
-  rts
-pieces: .byte EN_FRAME EN_FRAME+4 EN_FRAME+8 EN_FRAME+12 $FF EN_FRAME+16 EN_FRAME+20 EN_FRAME+24 EN_FRAME+28
-END-CODE
 CODE EN_NEXTLINE ( -- line ) \ of the box, that must be written, no longer then; FF none, or the last is still on its way
   dex
   dex
@@ -1980,8 +1935,8 @@ large: lda #4
   ldx TL_X
   rts
 END-CODE
-: EN-BOX ( line -- )
-  DUP LN_ROW EN_BOXLINE EN_WORDSOF EN_YOUMADE EN_VALUE
+: EN-BOX ( line -- ) \ of the picture, with the words that are on it by now: the original's menu stays hidden, oEnd3.gml:13-16
+  DUP LN_ROW EN_LINE C! EN_WORDSOF EN_YOUMADE EN_VALUE
   DUP IF DUP 3 < IF 24 PUTC EN_COUNT PUTNUM ELSE DUP 3 = IF GMIN PUTTIME ELSE DUP 4 = IF KILLSUM ELSE SAVESUM THEN @ PUT16 THEN THEN THEN
   EN_NUMBER ;
 
@@ -2061,7 +2016,7 @@ desert: lda #50
   sta EN_ALARMS+2
   lda #192
   sta EN_FLOOR
-  lda #$30             \ the box' white, which the picture has not
+  lda #$30             \ the numbers' white, which the picture has not
   sta TL_PAL+3
   rts
 temple: ldy #2
