@@ -1144,8 +1144,11 @@ bomb: lda OTIMERL,x    \ one that is lit bursts in its next step
 lady: lda #6
   jsr GB_WET
   bcc out
+  lda OHP,x            \ oDamsel.gml:128-141: keep the damage that already killed her
+  bmi sinking
   lda #0
   sta OHP,x
+sinking: lda #0
   sta OVXL,x
   sta OVXH,x
   sta OVYH,x
@@ -1218,8 +1221,22 @@ awake: cpx HELD
   beq on
   tya
   pha
-  jsr OBJECT_VISIBLE
-  tay
+  and #$20
+  beq item
+  lda OXL,x            \ her lava check uses the item window, as in lavaTakes
+  sta POINTX
+  lda OXH,x
+  sta POINTX+1
+  lda OYL,x
+  sta POINTY
+  lda OYH,x
+  sta POINTY+1
+  lda #0
+  sta OBJECT_FLAGS
+  jsr VIEW_TEST
+  jmp visible
+item: jsr OBJECT_VISIBLE
+visible: tay
   pla
   cpy #0
   beq on
