@@ -34,7 +34,16 @@ END-CODE
 CODE AREA-BANK ( n -- )
   ldy 0,x
   lda banks,y
-  sta DATA_BANK
+  cpy #3
+  bne selected
+  ldy GEN_FLAGS+1
+  tya
+  and #2
+  beq temple
+  lda #CITY_LEVEL_BANK
+  bne selected
+temple: lda banks+3
+selected: sta DATA_BANK
   inx
   inx
   rts

@@ -14,6 +14,7 @@ const {overlayRope,ropeReview}=require('./art-ropes');
 const {creatureStates}=require('./art-creatures');
 const {page,tag,palettes}=require('./art-preview');
 const {areas}=require('./art-area-config');
+const {cityArt,PALETTES:CITY_PALETTES}=require('./art-city');
 const {WALL_PALETTE,wallPicture,wallCell,foliage}=require('./art-wall');
 const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes}=require('./art-boss');
 const {things,THING}=require('./things');
@@ -23,7 +24,7 @@ const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
 const terrainName=/^s(?:Lush|Dark|Ice|Temple|GTemple|GoldBlock)/;
 
 function areaBackground(src,base,area){
-  const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],accents={},looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={},reclaimed=[],excluded=[];
+  const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={},reclaimed=[],excluded=[];
   function add(name,original,pal,p,options={}){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
     const key=pal+':'+p.toString('hex')+(options.distinct?':'+name:'');let id=byPixels.get(key);
@@ -84,21 +85,7 @@ function areaBackground(src,base,area){
       const pal=wall?WALL_PALETTE:name==='bgLadyXoc'?1:green?.pal??(/^bgCaveTop/.test(name)?0:undefined);
       const id=names[n]??add(n,cell,pal,wall?wallCell(name,cell,x,y):green?.p,{distinct:wall&&/^bg(?:Trees|Statues)$/.test(name)});
       ids.push(id);
-      if(name==='bgLadyXoc'){
-        const l=looks[id],p=Buffer.from(l.p),quadrants=[1,1,1,1],accentMap={'003471':1,'0072bc':1,'6dcff6':3,'b7e8fb':3,'400000':0,'800000':2,'c00000':2,'ff4040':2,'ff8080':3,'ffc0c0':3,'272018':0,'632f1d':0};
-        for(let q=0;q<4;q++){
-          const X=q%2*8,Y=(q>>1)*8,t=crop(cell,X,Y,8,8);let accent=0,gold=0;
-          for(let k=0;k<t.data.length;k+=4){const hex=t.data.subarray(k,k+3).toString('hex');if(/^(003471|0072bc|6dcff6|b7e8fb|800000|c00000|ff4040|ff8080|ffc0c0)$/.test(hex))accent++;if(/^(c87a2c|fff568|ffff40|ffffff)$/.test(hex))gold++;}
-          if(accent<8||gold>20)continue;
-          quadrants[q]=3;const converted=quantize(t,palettes[3],false,accentMap);
-          for(let row=0;row<8;row++)converted.copy(p,(Y+row)*16+X,row*8,row*8+8);
-        }
-        if(quadrants.includes(3)){
-          const {bank,ids}=banks.add(p),preview=image(16,16);
-          for(let q=0;q<4;q++){const X=q%2*8,Y=(q>>1)*8,t=Buffer.alloc(64);for(let row=0;row<8;row++)p.copy(t,row*8,(Y+row)*16+X,(Y+row)*16+X+8);blit(preview,render(t,8,8,palettes[quadrants[q]]),X,Y);}
-          accents[id]={tiles:ids,exram:quadrants.map(pal=>pal<<6|bank),preview};
-        }
-      }
+
     }
     names[name]=ids[0];parts[name]=[{cols:w,rows:h,looks:ids}];
   }
@@ -177,7 +164,8 @@ function areaBackground(src,base,area){
   // extras so every existing LOOK and its CHR tile positions stay stable.
   for(const name of area.appendTiles?.split(/\s+/)??[])addTile(name);
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
-  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,accents,excluded};
+  const city=area.number===3?cityArt({looks,names,bins,banks}):null;
+  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,city,excluded};
 }
 
 function readSpriteRates(src,names){
@@ -492,7 +480,16 @@ function reviewArea(src,bg,sp,rest,areaName,out,boss){
     if(a.frames.length>1)animations.push({id,frames:a.frames.map(f=>[pngData(f.original),pngData(f.rendered)]),steps:a.timing[0].steps});
   }
   html+='</section><script>(()=>{const animations='+JSON.stringify(animations)+';let tick=0;setInterval(()=>{tick++;for(const a of animations){let t=tick%a.steps.reduce((n,s)=>n+s[1],0),i=0;while(t>=a.steps[i][1])t-=a.steps[i++][1];const f=a.frames[a.steps[i][0]];document.getElementById(a.id+"-source").src=f[0];document.getElementById(a.id+"-nes").src=f[1];}},1000/60);})();</script>';
-  if(Object.keys(bg.accents).length){const im=src.background('bgLadyXoc'),comparison=image(im.w*3,im.h);blit(comparison,im,0,0);for(let y=0;y<im.h/16;y++)for(let x=0;x<im.w/16;x++){const l=bg.looks[bg.names[`bgLadyXoc_${x}_${y}`]];blit(comparison,l.rendered,im.w+x*16,y*16);blit(comparison,bg.accents[l.id]?.preview??l.rendered,im.w*2+x*16,y*16);}write(out,'gold-head-accent-review.png',encodePng(scale(comparison,3)));html+=`<h3>Gold head accent tiles</h3><p>Source, ordinary LOOK, optional per-tile ExRAM mapping requiring renderer support.</p>${tag(comparison,3)}`;json(out,'look-accent-tiles.json',Object.fromEntries(Object.entries(bg.accents).map(([id,a])=>[id,{tiles:a.tiles,exram:a.exram}])));}
+  if(bg.city){
+    const im=src.background('bgLadyXoc'),comparison=image(im.w*3,im.h);
+    blit(comparison,im,0,0);
+    for(let y=0;y<im.h/16;y++)for(let x=0;x<im.w/16;x++){
+      blit(comparison,bg.looks[bg.names[`bgLadyXoc_${x}_${y}`]].rendered,im.w+x*16,y*16);
+    }
+    blit(comparison,bg.city.preview,im.w*2,0);
+    write(out,'gold-head-accent-review.png',encodePng(scale(comparison,3)));
+    html+=`<h3>Lady Xoc</h3><p>Source, Temple palette and City palette.</p>${tag(comparison,3)}`;
+  }
   if(areaName==='ice'){
     const extras=image(128,64),back=src.background('bgCave');
     for(let y=0;y<4;y++)for(let x=0;x<4;x++){
@@ -522,6 +519,12 @@ function buildArea(root,out,name){
   const area=areas[name];if(!area)throw Error('Unknown area '+name);
   fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src,false,name==='ice'),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp,area.number),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
+  if(bg.city){
+    write(out,'city-pal.bin',Buffer.from([...CITY_PALETTES.flat(),...sp.palettes.flat()]));
+    write(out,'city-looks.bin',bg.city.lookup);
+    // First LOOK, 120 quadrant tiles, then their local bank and palette bytes.
+    write(out,'city-xoc.bin',Buffer.concat([Buffer.from([bg.city.first]),bg.city.tiles,bg.city.attrs]));
+  }
   write(out,'pal.bin',pal);write(out,'dark-pal.bin',lighting.darkPal);write(out,'dark-looks.bin',lighting.darkLooks);write(out,'dark-form.bin',lighting.unlit);write(out,'dark-lit-form.bin',lighting.lit);write(out,'dark-tile.bin',lighting.blackTile);json(out,'lighting.json',lighting.metadata);
   const ghost=Buffer.from(pal),darkGhost=Buffer.from(lighting.darkPal);ghost[27]=darkGhost[27]=48;write(out,'pal-ghost.bin',ghost);write(out,'dark-pal-ghost.bin',darkGhost);
   write(out,'rest-sprites.bin',rest.table);json(out,'rest-sprites.json',{entries:rest.entries,rule:rest.rule});write(out,'hud.bin',h.chr);json(out,'hud.json',{font:{first:32,last:95,palette:2},icons:h.icons});

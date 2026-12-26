@@ -3,6 +3,7 @@ const path=require('path');
 const assert=require('assert/strict');
 const {buildArea}=require('./art-area');
 const {areas}=require('./art-area-config');
+const {PALETTES:CITY_PALETTES}=require('./art-city');
 const {WALL_PALETTE,wallPicture}=require('./art-wall');
 const {sprites}=require('./sprites-mines');
 const {source}=require('./art-images');
@@ -86,12 +87,18 @@ function check(root,out,name){
     assert.deepEqual(sp.meta[n],m,`${n}: common sprite ID and appearance changed`);
   }
   assert.equal(layoutData.prgFrameBankCount,8);assert(sp.pages.length<=8);
-  for(const a of Object.values(bg.accents))for(let q=0;q<4;q++){
-    const x=q%2*8,y=(q>>1)*8,bank=a.exram[q]&63,palette=bg.palettes[a.exram[q]>>6];
-    assert(a.tiles[q]<255);
-    for(let Y=0;Y<8;Y++)for(let X=0;X<8;X++){
-      const v=pixel(chr,bank*4096+a.tiles[q]*16,X,Y),at=((y+Y)*16+x+X)*4;
-      assert.deepEqual([...a.preview.data.subarray(at,at+3)],rgbOf(palette[v]));
+  if(bg.city){
+    const {first,tiles,attrs,preview}=bg.city;
+    assert.deepEqual(file('city-xoc.bin'),Buffer.concat([Buffer.from([first]),tiles,attrs]));
+    assert.deepEqual(file('city-pal.bin').subarray(0,16),Buffer.from(CITY_PALETTES.flat()));
+    for(let i=0;i<tiles.length;i++){
+      const q=i%4,col=(i>>2)%5,row=(i>>2)/5|0;
+      const x=col*16+q%2*8,y=row*16+(q>>1)*8,bank=attrs[i]&63,palette=CITY_PALETTES[attrs[i]>>6];
+      assert(tiles[i]<255);
+      for(let Y=0;Y<8;Y++)for(let X=0;X<8;X++){
+        const v=pixel(chr,bank*4096+tiles[i]*16,X,Y),at=((y+Y)*80+x+X)*4;
+        assert.deepEqual([...preview.data.subarray(at,at+3)],rgbOf(palette[v]));
+      }
     }
   }
   if(boss){

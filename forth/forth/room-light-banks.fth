@@ -88,12 +88,15 @@ CODE LIGHT_LOAD_TABLES
   jsr RAM_ALIAS
   lda $DD80
   sta L_BACKDROP_READY
+  ldx #2
   cmp #$E3
+  beq behind
+  cmp #$E4
   bne tables_done
-  lda #$DD
+  ldx #10
+behind: lda #$DD
   sta PTR+1
   sta DEST+1
-  ldx #2
   lda DATA_BANK
   jsr L_COPY_TABLES        \ backdrop tile and attribute pages at DD00
 tables_done: pla

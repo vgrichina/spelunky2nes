@@ -78,7 +78,11 @@ END-CODE
 CODE L_BACKDROP_TILE \ A = world tile column; keeps X, and Y, the paired LOOK. Not in TILE and QTMP: they are L_HAS_STATIC and L_OTHER2_H
   sty L_TEST_Y
   ldy $DD80
-  cpy #$E3
+  cpy #$E4
+  bne normal
+  ldy L_TEST_Y
+  jmp $DDA3          \ City of Gold relight, tile only
+normal: cpy #$E3
   bne raw
   and #7
   sta L_TEST_X

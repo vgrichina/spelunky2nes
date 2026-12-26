@@ -68,7 +68,7 @@ globalThis.coldAt = (w, things) => {                                            
 let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^#!.*\n/, '\n');
 const put = (from, to, times = 1) => { const n = source.split(from).length - 1; if (n !== times) throw Error(`game.js has ${n} times: ${from}`); source = source.split(from).join(to); };
 put(', ROWS = 34, STEPS', ', STEPS');
-put("const names = JSON.parse(art('looks.json')), rest = restLooks(names), sprites", "let ROWS = 34, areaNow = 0;\nlet names = JSON.parse(art('looks.json')), rest = restLooks(names); const sprites");
+put("const names = JSON.parse(art('looks.json')), rest = restLooks(names), sprites", "let ROWS = 34, areaNow = 0, city = null;\nlet names = JSON.parse(art('looks.json')), rest = restLooks(names); const sprites");
 put("const table = art('looks.bin'), pal = art('pal.bin');\nconst chr = art('chr.bin'), hud", "let table = art('looks.bin'), pal = art('pal.bin'), chr = art('chr.bin'); const hud");
 put("const window = f => art('window/' + f), spriteTiles =", "const window = f => areaNow ? own('window/' + f) : art('window/' + f); let spriteTiles =");
 put('const pages = PAGES', 'let pages = PAGES');
@@ -99,15 +99,16 @@ put('const leave = done', 'const leave = !!process.env.WALK || done');
 put('if (MANY && !h.dead', 'if ((MANY || process.env.WALK || process.env.SPEARS || process.env.IDOL || process.env.SETTLE) && !h.dead');
 put('// The LOOK plane at the start', `const NAMES = ['mines', 'jungle', 'ice', 'temple', 'olmec'], own = f => fs.readFileSync(path.join(root, 'build/art', NAMES[areaNow], f));
 const mineRope = pages[pages.length - 1], areaRope = ropePicture(-4, 0x13, 0, -4, 0x10);
-function useArea(level) {
-  const a = level > 15 ? 4 : level - 1 >> 2;
-  if (a === areaNow) return;
+function useArea(level, flags) {
+  const a = level > 15 ? 4 : level - 1 >> 2, golden = a === 3 && !!flags?.cityOfGold;
+  if (a === areaNow && golden === !!city) return;
   areaNow = a; dots.clear(); lists = [...mineLists, ...BEAST_LISTS[NAMES[a]] ?? []];
   const file = f => a ? own(f) : art(f);
   const chunks = a ? JSON.parse(own('area-layout.json')).spriteBytes / 8192 : SPRITE_TILES.length;
   const windows = Array.from({ length: chunks }, (_, i) => \`schr\${i ? '-' + i : ''}.bin\`);
   if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark'))));   // the ice caves alone have these
-  names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file('looks.bin'); pal = file('pal.bin'); chr = file('chr.bin');
+  city = golden ? file('city-xoc.bin') : null;
+  names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file(golden ? 'city-looks.bin' : 'looks.bin'); pal = file(golden ? 'city-pal.bin' : 'pal.bin'); chr = file('chr.bin');
   spriteTiles = Buffer.concat(windows.map(window));
   pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   if (a === 4) { // his art has other numbers, and the damsel comes with her tiles: compiler/olmec-pages.js, which player/test/olmec-pages.js checks
@@ -121,9 +122,13 @@ function useArea(level) {
 const edgeLooks = () => Object.keys(names).filter(n => [/^bgCaveTop_/, /^bgCaveTop[24]_/, /^bgCaveTop3_/, /^bgCaveTop[24]_/, /^bgCaveTop4_/][areaNow].test(n)).map(n => names[n]);
 const goldLooks = () => ['sBrickGold', 'sLushGold', 'sDarkGold', 'sTempleGold'].flatMap(n => [names[n], names[n + 'Big']]).filter(Boolean);
 // The LOOK plane at the start`);
+// Lady Xoc has one attribute per 8x8 quadrant in the City.
+put('    const e = table[1024 + l], t = (e & 63) * 4096 + table[q * 256 + l] * 16 + (wy & 7);',
+    '    const part = city ? (l - city[0]) * 4 + q : -1, carved = part >= 0 && part < 120;\n    const e = carved ? city[121 + part] : table[1024 + l], tile = carved ? city[1 + part] : table[q * 256 + l];\n    const t = (e & 63) * 4096 + tile * 16 + (wy & 7);');
+
 put('edge = [names.bgCaveTop_0_0, names.bgCaveTop_1_0];', 'edge = edgeLooks();');
 put('look[i] === names.sBrickGold || look[i] === names.sBrickGoldBig', 'goldLooks().includes(look[i])');
-put("function follow(s, seed, level, g, progress) {\n", "function follow(s, seed, level, g, progress) {\n  ROWS = g.rows ?? 34; useArea(level); result.each[level] = (result.each[level] ?? 0) + 1;\n");
+put("function follow(s, seed, level, g, progress) {\n", "function follow(s, seed, level, g, progress) {\n  ROWS = g.rows ?? 34; useArea(level, g.flags); result.each[level] = (result.each[level] ?? 0) + 1;\n");
 put('assert.equal(compareLevel(g, m), undefined, what);', "assert.equal((level > 4 ? require('./gen-areas').compare : compareLevel)(g, m), undefined, what);");
 // levels 9-12: thin ice melts under him, platforms fall, and he falls out below the last row. Things in the ROM still have a floor there, and know
 // neither that a platform is 9 pixels high, before and while it falls, nor how thin the ice is: only his own reference knows, and what crushes him
@@ -573,14 +578,18 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
     return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
     play.end(); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
+  const cityColours = () => {
+    assert.deepEqual([...nes.palette.subarray(0,16)], [...pal.subarray(0,16)], 'active background palette');
+  };
   start(14, {}, 253, 'sceptre');
+  cityColours();
   const at = w.kind.indexOf(KIND.goldDoor), door = { x: at % COLS * 16 + 8, y: (at / COLS | 0) * 16 + 8 }; assert(at > 0 && w.held?.type === 'sceptre', 'door and sceptre');
   place(door.x, door.y);
   until(() => play.said.says?.id === Says.ID.fits, 'the sceptre fits', 40); assert.equal(w.kind[at], KIND.goldDoor); console.log('PASS without the Hedjet the door stays shut');
   before(() => { w.equipment.crown = true; s.poke('H_GEAR_HI', 32); s.set('TALKGEAR', s.word('H_GEAR_LO')); play.says.has(); });
   until(() => !w.held, 'the door opens', 6); assert.equal(w.kind[at], KIND.exit); for (let i = 0; i < 40; i++) s.frame(); console.log('PASS with it the door opens, and the sceptre is gone');
   leave(); assert.equal(nes.prgRam[0x1EE2] & 8, 8, 'the way to the City'); onward(14); assert(play.g.flags.cityOfGold, 'the City of Gold');
-  until(() => play.said?.says?.id === Says.ID.city, 'the City by its name', 60); console.log('PASS the City of Gold');
+  until(() => play.said?.says?.id === Says.ID.city, 'the City by its name', 60); cityColours(); console.log('PASS the City of Gold and its palette');
   const count = t => w.objects.filter(o => o.type === t && !o.dead).length, free = (c, r) => c > 0 && r > 0 && !(w.map.flags(c, r) & (flags.solid | flags.lethal)) && !/^lava/.test(Object.keys(KIND).find(n => KIND[n] === w.kind[r * COLS + c])) && !w.map.hit(c * 16, r * 16, 16, 16);
   // a bomb of his goes off at x, y, while he stands on a floor nearby
   const seen = (x, y) => w.traps?.some(t => !t.dead && (Math.abs(t.x + 8 - x) < 20 && Math.abs(t.y + 8 - y) < 112 || Math.abs(t.y + 8 - y) < 20 && Math.abs(t.x + 8 - x) < 112));   // by a smash trap
@@ -595,10 +604,39 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
   const had = w.money, piece = w.objects.find(o => /^gold(Chunk|Nugget)$/.test(o.type) && !o.dead && !o.vx && !o.vy); assert(piece, 'gold at rest'); place(piece.x, piece.y - 2); until(() => w.money + w.pendingMoney > had, 'he takes it', 40); console.log('PASS gold out of a wall, and he takes it');
   place(w.exit.x, w.exit.y); for (let i = 0; i < 20 && w.hero.stunned; i++) s.frame(); leave(); tally(s, 15, n => 0, play.time, play.time, play); for (let i = 0; i < 900 && (s.byte('HLEVEL') !== 16 || s.word('LOADING')); i++) s.frame(); assert.equal(s.byte('HLEVEL'), 16); assert(!s.word('LOADING')); console.log('PASS out of the City to level 16, whose picture is not compared here');
   start(15, { cityOfGold: true }, 0);
+  if (process.env.CITY_SHOT) {
+    const at = play.g.look.indexOf(city[0]), c = at % COLS, r = at / COLS | 0;
+    assert(at >= 0, 'Lady Xoc in the City');
+    place((c + 6) * 16 + 8, (r + 5) * 16 + 8);
+    until(() => { const p = play.picture(); return r * 16 >= p.y + 8 && (r + 6) * 16 <= p.y + 192; }, 'mural in the view', 160);
+    for (let i = 0; i < 4; i++) s.frame();
+    const { NES_RGB } = require('../../compiler/art-colour'), { encodePng } = require('../../compiler/art-png');
+    const data = Buffer.alloc(256 * 240 * 4);
+    for (let i = 0; i < nes.screen.length; i++) {
+      const rgb = NES_RGB[nes.screen[i] & 63];
+      data.writeUInt32BE(((rgb << 8) | 255) >>> 0, i * 4);
+    }
+    fs.writeFileSync(process.env.CITY_SHOT, encodePng({w:256,h:240,data}));
+    start(15, { cityOfGold: true }, 0);
+  }
   const gems = { [KIND.xocDiamond]: 'diamond', [KIND.xocRuby]: 'rubyBig', [KIND.xocSapphire]: 'sapphireBig', [KIND.xocEmerald]: 'emeraldBig' }, near = i => [-COLS, -1, 1, COLS].map(d => i + d).find(i => free(i % COLS, i / COLS | 0));
   const xoc = w.kind.findIndex((k, i) => gems[k] && near(i)), beside = near(xoc), gem = gems[w.kind[xoc]], were = count(gem); assert(xoc > 0, 'Lady Xoc'); blast(beside % COLS * 16 + 8, (beside / COLS | 0) * 16 + 8); until(() => count(gem) >= were + 2, 'her gems', 40); for (let i = 0; i < 60; i++) s.frame(); console.log('PASS the gems of Lady Xoc');
   const side = o => near((o.y >> 4) * COLS + (o.x >> 4)), block = w.objects.find(o => o.type === 'pushBlock' && !o.dead && side(o)); if (block) { const n = count('goldNugget'); const b = side(block); blast(b % COLS * 16 + 8, (b / COLS | 0) * 16 + 8); until(() => block.dead && count('goldNugget') > n, 'gold out of a push block', 30); for (let i = 0; i < 40; i++) s.frame(); console.log('PASS a push block of gold'); } else console.log('no push block here');
-  play.end(); console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  play.end();
+  seed = 9; start(15, { cityOfGold: true }, 0); assert(play.g.flags.dark, 'dark City of Gold');
+  const mural = play.g.look.indexOf(city[0]), c = mural % COLS, r = mural / COLS | 0;
+  const spot = [c+5, c+6, c-1].find(x => floor(x,r+5) && room(x,r+4));
+  assert(spot !== undefined, 'lit ground next to Lady Xoc');
+  place(spot*16+8,(r+5)*16+8);
+  const faceX = c * 2 + (spot < c ? 0 : 9), faceY = (r + 5) * 2 + 1;
+  until(() => {
+    const p = play.picture(), x = faceX * 8 - p.x, y = faceY * 8 - p.y;
+    return x >= 8 && x < 256 && y >= 0 && y < 204 && p.lit?.(faceX, faceY);
+  }, 'the mural in the moving light', 180);
+  for (let i = 0; i < 6; i++) s.frame();
+  cityColours(); play.end();
+  console.log('PASS dark City, including the mural in the moving light');
+  console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
 }
 function altarOutcomes() {
 `);

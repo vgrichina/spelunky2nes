@@ -62,4 +62,4 @@ function withLightMask(engine) {
   return change(engine, 'norow: jsr PUT_DIRTY', 'norow: jsr PUT_DIRTY\n  jsr LIGHT_PUT');
 }
 
-module.exports = { ADDRESS, SIZE, floorMasks, packBehind, withLightMask };
+module.exports = { ADDRESS, SIZE, MARK, floorMasks, packBehind, withLightMask };

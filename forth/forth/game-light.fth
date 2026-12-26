@@ -643,7 +643,11 @@ CODE GL_TABLES \ LOOK of the level, then our own tables. DIRTY is free while the
   sta QREADY
   lda #$DD             \ what is behind floors, with its mark
   ldx #3
-  jsr same
+  ldy DATA_BANK
+  cpy #CITY_LEVEL_BANK
+  bne backdrop
+  ldx #10            \ City decoder and its quadrant tables through DF7F
+backdrop: jsr same
   lda #$C0
   ldx #20
   jsr same

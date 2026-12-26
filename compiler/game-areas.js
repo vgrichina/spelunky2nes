@@ -9,6 +9,10 @@
 const fs = require('fs'), path = require('path');
 const AREAS = ['mines', 'jungle', 'ice', 'temple', 'olmec'], K8 = 0x2000, K4 = 0x1000;
 const behind = require('../forth/tools/behind');
+const { assemble } = require('../forth/tools/asm');
+const CITY_BANK = 92, CITY_ENTRY = 0xDDA0, CITY_FIRST = 0xDD81;
+const CITY_TILES = 0xDE80, CITY_ATTR = 0xDF00;
+const CITY_MARK = 0xE4;
 const TABLES = 0x100, BLOCK = 0xD800, CODE = 0xD880;
 const PALETTE_VARIANTS = 0xDB00, PALETTE_END = 0xDB80, PALETTE_BYTES = 3 * 32;
 const SONGS = ['lush', 'ice', 'temple', 'boss'], SONG = 56, GEN = 32;
@@ -31,7 +35,8 @@ const FIELDS = [
 function fail(s) { throw Error('game-areas: ' + s); }
 function places() { let at = TABLES; const all = {}; for (const [n, size] of FIELDS) { all[n] = at; at += size(); } if (at > 0x170) fail('the tables are too long'); return { all, size: at - TABLES }; }
 // for out/game-data.fth, in place of numbers: HEX and DECIMAL as there
-const constants = () => Object.entries(places().all).filter(([n]) => n !== 'IG_KIND_FLAGS').map(([n, a]) => `${a} CONSTANT ${n}`);
+const constants = () => Object.entries({...places().all, CITY_LEVEL_BANK: CITY_BANK | 128})
+  .filter(([n]) => n !== 'IG_KIND_FLAGS').map(([n, a]) => `${a} CONSTANT ${n}`);
 const looksOf = (game, a) => JSON.parse(fs.readFileSync(a ? `build/art/${AREAS[a]}/looks.json` : path.join(game, 'art/looks.json')));
 function block(game, a) {
   const { areas } = require('../forth/tools/area-data'), n = looksOf(game, a), l = areas[a], rest = require('./game-bank').restLooks(n, a), used = [...rest].filter(Boolean);
@@ -52,6 +57,33 @@ function bank(game, title, out) {
   fs.writeFileSync(path.join(out, 'area-bank-data.fth'), ['\\ Made by compiler/game-areas.js', 'HEX', ...Object.entries(named).filter(([n]) => !known.includes(` CONSTANT ${n}\n`)).map(([n, v]) => `${hex(v)} CONSTANT ${n}`),
     `CODE A_PAD\n  .rep ${CODE - 0xC000 - 2}\n  .byte 0\n  .end\nEND-CODE`, 'DECIMAL', word(start, 'WAKES'), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'area-window.fth'), 'HEX\n' + word(fs.readFileSync('forth/forth/area-load.fth', 'latin1'), 'AREA-WINDOW-ON').replace('AREA-WINDOW-ON', 'A_WINDOW') + 'DECIMAL\n');
+}
+
+function cityBank(game, temple, file, base4K) {
+  const data = Buffer.from(temple), looks = file('city-looks.bin');
+  const palette = file('city-pal.bin'), xoc = file('city-xoc.bin');
+  if (looks.length !== 1280 || palette.length !== 32 || xoc.length !== 241 || xoc[0] > 226) fail('invalid City art tables');
+  for (let id = 0; id < 256; id++) data[0x400+id] = (data[0x400+id]&63)|(looks[0x400+id]&192);
+  for (let id = xoc[0]; id < xoc[0] + 30; id++) {
+    for (let q = 0; q < 4; q++) data[q*256+id] = behind.MARK;
+  }
+  palette.copy(data, 0x500);
+  for (let a = PALETTE_VARIANTS; a < PALETTE_END; a += 32) palette.copy(data, a - 0xC000);
+  data[behind.ADDRESS + behind.SIZE - 1 - 0xC000] = CITY_MARK;
+  data[CITY_FIRST - 0xC000] = xoc[0];
+  xoc.copy(data, CITY_TILES - 0xC000, 1, 121);
+  for (let i = 0; i < 120; i++) data[CITY_ATTR - 0xC000 + i] = xoc[121+i] + base4K;
+
+  const symbols = new Map();
+  for (const name of ['game.sym','light/light.sym']) {
+    for (const l of fs.readFileSync(path.join(game,name),'latin1').trim().split('\n')) symbols.set(l.slice(5),parseInt(l,16));
+  }
+  for (const [name,value] of Object.entries({CITY_FIRST,CITY_TILES,CITY_ATTR})) symbols.set(name,value);
+  const source = fs.readFileSync('forth/forth/city-tiles.asm','utf8').split('\n').map((l,i)=>[l,i+1]);
+  const code = Buffer.from(assemble('City tile decoder',source,CITY_ENTRY,n=>symbols.get(n)));
+  if (CITY_ENTRY + code.length > CITY_TILES) fail('City tile decoder overlaps its tables');
+  code.copy(data,CITY_ENTRY - 0xC000);
+  return data;
 }
 
 function join(game, title, out, gen) {
@@ -138,6 +170,7 @@ function join(game, title, out, gen) {
     for (let i = 0; i < PALETTE_BYTES; i += 32) palette.copy(data, variantAt + i);
     behind.packBehind(names, data, masks).copy(data, backdropAt);
     finish(a, data); put(l.prg, data);
+    if (a === 3) put(CITY_BANK, cityBank(game,data,file,l.backgroundBase));
     layouts.push(`${AREAS[a]}: ${bg.length >> 10} + ${olmec ? olmec.chr.length / 1024 : windows.length * 8} KB of tiles`);
   }
   fs.writeFileSync(path.join(out, 'areas.nes'), rom);

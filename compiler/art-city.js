@@ -1,0 +1,51 @@
+const { digits } = require('./art-overrides');
+const { image, blit } = require('./art-images');
+const { render } = require('./art-colour');
+
+const PALETTES = [
+  [0x0f, 0x17, 0x11, 0x30],  // Gold trim, blue eyes and white stone.
+  [0x0f, 0x07, 0x17, 0x38],  // The Temple gold ramp.
+  [0x0f, 0x17, 0x19, 0x38],  // Gold and emerald.
+  [0x0f, 0x01, 0x16, 0x37],  // The Temple wall and red ramp.
+];
+
+function cityArt(bg) {
+  const width = 80, height = 96;
+  const picture = digits('city-xoc', width, height);
+  const inks = digits('city-xoc-palette', width / 8, height / 8);
+  if (!picture || !inks) throw Error('Missing Lady Xoc City art');
+  const first = bg.names.bgLadyXoc_0_0;
+  const lookup = Buffer.from(bg.bins);
+  // City doors, ladders and traps use the shadow and highlight of the gold
+  // ramp. The grassy ruins can use the emerald ink. Wall and lava keep BG3.
+  for (const l of bg.looks.filter(Boolean)) {
+    if (l.pal !== 0 && l.pal !== 2) continue;
+    const plant = /^(?:bgCaveTop2_|s(?:Vine|Leaves|TreeTop|TreeBranch))/.test(l.name) && !/Dead/.test(l.name);
+    lookup[1024+l.id] = (l.bank & 63) | ((plant ? 2 : 1) << 6);
+  }
+  const tiles = [], attrs = [], preview = image(width,height);
+  for (let row=0; row<6; row++) for (let col=0; col<5; col++) {
+    const name = `bgLadyXoc_${col}_${row}`;
+    if (bg.names[name] !== first + row*5 + col) throw Error('Lady Xoc LOOKs must be consecutive');
+    const indices = Buffer.alloc(256);
+    for (let y=0;y<16;y++) {
+      const offset = (row*16+y)*width + col*16;
+      picture.copy(indices,y*16,offset,offset+16);
+    }
+    const {bank,ids} = bg.banks.add(indices);
+    for (let q=0;q<4;q++) {
+      const xx = q%2, yy = q>>1, ink = inks[(row*2+yy)*10+col*2+xx];
+      const cell = Buffer.alloc(64);
+      for (let y=0;y<8;y++) {
+        const at = (yy*8+y)*16+xx*8;
+        indices.copy(cell,y*8,at,at+8);
+      }
+      blit(preview,render(cell,8,8,PALETTES[ink]),col*16+xx*8,row*16+yy*8);
+      tiles.push(ids[q]);
+      attrs.push((ink<<6)|bank);
+    }
+  }
+  return {first,lookup,tiles:Buffer.from(tiles),attrs:Buffer.from(attrs),preview};
+}
+
+module.exports = { PALETTES, cityArt };
