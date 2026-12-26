@@ -286,13 +286,13 @@ function bossCommon(base){
 // Falling platforms, loose ice blocks and smash traps move, so they are sprites. Pictures that these areas never show give them their places,
 // so that the numbers of the frames stay those of the mines: the push block and the giant tiki head.
 const ICE_SOLIDS={sBlock:['sIceBlock',{'070c10':1,'002157':1,'6dcff6':2,'0072bc':2,'003471':1,ffffff:3}],sGiantTikiHead:['sDarkFall',{'0b141e':1,'11323e':1,'115393':2,'1271d3':2}]};
-const STONE={'000000':1,'272018':1,'261410':1,'493c2f':2,'70674e':2,'808080':2,ad9b68:3,ffffff:3,'404040':1,897158:3,c0c0c0:3,c00000:2,ff9519:3,fcff21:3},TEMPLE_SOLIDS={sGiantTikiHead:['sSmashTrap',STONE],sGTHHole:['sSmashTrapLit',STONE],sBoulderRotateR:[['sCeilingTrap'],['sDoor',16],['sDoor',0]]};
-{const [ceiling,low,up]=TEMPLE_SOLIDS.sBoulderRotateR;Object.assign(TEMPLE_SOLIDS,{sBoulder:[ceiling],sBoulderRotateL:[null,up,low,ceiling]});}    // the same numbers    // smash traps under way; the ceiling, the lower and the upper half of a door
+const STONE={'000000':1,'272018':1,'261410':1,'493c2f':2,'70674e':2,'808080':2,ad9b68:3,ffffff:3,'404040':1,897158:3,c0c0c0:3,c00000:2,ff9519:3,fcff21:3},TEMPLE_SOLIDS={sGiantTikiHead:['sSmashTrap',STONE],sGTHHole:['sSmashTrapLit',STONE],sBoulderRotateR:[['sCeilingTrap'],['sDoor',16],['sDoor',0],['sCeilingTrapS',,2]]};
+{const [ceiling,low,up,half]=TEMPLE_SOLIDS.sBoulderRotateR;Object.assign(TEMPLE_SOLIDS,{sBoulder:[ceiling],sBoulderRotateL:[half,up,low,ceiling]});}    // the same numbers    // smash traps under way; the ceiling, the lower and the upper half of a door, the ceiling with its teeth half out
 function movingSolids(src,animations,global,palettes,solids){
   return animations.map(a=>{
     const list=solids[a.name];if(!list)return a;
-    const frames=(typeof list[0]==='string'?[list]:list).map((l,i)=>{if(!l)return a.frames[i];const [name,ink]=l;             // ink: its colours, or, for one of several pictures, the first of 16 rows of a taller one
-      const {w,h}=a.frames[i].original,full=src.sprite(name,0),from=full.h>16?crop(full,0,ink,16,16):full,original=image(w,h);blit(original,from,a.ox,a.oy);
+    const frames=(typeof list[0]==='string'?[list]:list).map((l,i)=>{const [name,ink,shot=0]=l;             // ink: its colours, or, for one of several pictures, the first of 16 rows of a taller one
+      const {w,h}=a.frames[i].original,full=src.sprite(name,shot),from=full.h>16?crop(full,0,ink,16,16):full,original=image(w,h);blit(original,from,a.ox,a.oy);
       const p=quantize(original,palettes[2],true,typeof ink==='object'?ink:STONE),parts=split(p,w,h,a.ox,a.oy).map(t=>{const c=canonical(t.p);global.set(c.key,c.data);return {dx:t.dx,dy:t.dy,key:c.key,attr:2|c.flip};});
       const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16)),lines=Array.from({length:bottom-top},(_,j)=>parts.filter(t=>top+j>=t.dy&&top+j<t.dy+16).length);
       return {original,p,rendered:render(p,w,h,palettes[2],true),parts,lines,top,max:Math.max(0,...lines),replaced:name};

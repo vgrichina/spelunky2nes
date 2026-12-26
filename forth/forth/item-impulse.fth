@@ -113,6 +113,8 @@ loop: ldy IG_J
   beq loop
   cmp #IT_ARROW
   beq arrow
+  jsr IG_TREASURE_REG    \ oExplosion.gml has no event for treasure: it stays where it is
+  bcs loop
   lda OSTATUS,x
   and #$88
   bne loop

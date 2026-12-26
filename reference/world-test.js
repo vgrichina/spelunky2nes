@@ -45,6 +45,13 @@ test('explosions that overlap in time take turns, and none is lost',()=>{
     assert.ok(blasts.every(o=>o.dead));
     assert.equal(blasts[0].terrain[0][1],112>>4);
 });
+test('a blast throws a crate, but no treasure',()=>{
+    const w=fresh();for(const o of w.objects.slice())w.remove(o);
+    for(let c=5;c<=16;c++)w.setKind(c,9,KIND.brick);
+    const gold=w.spawn('goldBars',172,136),crate=w.spawn('crate',188,136);
+    w.detonate(w.spawn('bomb',180,140));w.step();
+    assert.equal(gold.vx,0);assert.ok(crate.vx>0);assert.ok(!gold.dead);
+});
 test('gold brick debris is queued without losing loot',()=>{
     const w=fresh();for(const o of w.objects.slice())w.remove(o);
     for(const c of [20,21]){w.setKind(c,8,KIND.brick);w.goldCells[8*w.cols+c]=2;w.breakCell(c,8);}

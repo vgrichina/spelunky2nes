@@ -346,6 +346,7 @@ function createWorld(level=1,seed=1,options={}){
         const b={x:o.x+dx,y:o.y+dy,w,h:ht};
         for(const p of objects.slice()){
             if(p===o||p.dead||o.hit.has(p.id)||!overlaps(bounds(p),b))continue;
+            if(p.value)continue;                                                // oExplosion.gml has no event for treasure: it stays where it is
             o.hit.add(p.id);
             if(p.type==='bomb'){
                 p.fuse=4+roll(5);p.attachedId=0;

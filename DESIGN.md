@@ -94,7 +94,7 @@ Level sizes in blocks: normal 42x34, ice 42x38, lake 42x42, Olmec 42x55.
 
 - Creatures think only when within the 320x240 view, plus 20 px left and above and 4 px right and below. Items and treasure: view plus 16 px.
 - A blast breaks blocks only near the view.
-- Treasure turns static when it comes to rest and wakes when a blast goes off.
+- Treasure turns static when it comes to rest and wakes when a blast goes off. A blast does not throw it.
 - Ghost: warning after 120 s, appears after 150 s. Not on level 1, not at Olmec, not with the crown.
 
 This suits the NES well: at any time most of the level is asleep.

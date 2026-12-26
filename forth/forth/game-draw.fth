@@ -1539,7 +1539,19 @@ plate: jsr SECOND_FRAMES \ of the ice caves and the temple: the giant tiki head 
 stone: lda stones,y
   clc
   beq hidden
-  jsr DRAW_FRAME
+  cpy #2               \ the ceiling: its teeth grow while it comes down its first three pixels
+  bne put
+  lda GI
+  asl a
+  asl a
+  tay
+  lda H_BLOCKS+2,y
+  and #15
+  cmp #3
+  lda #F_BOULDER
+  bcs put
+  lda #F_BOULDER+3
+put: jsr DRAW_FRAME
 hidden:
   jsr FIRST_FRAMES     \ keeps carry
   bcs full
