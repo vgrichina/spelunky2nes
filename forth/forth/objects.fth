@@ -143,9 +143,8 @@ CODE SELECT_OBJ \ A -> X slot
   tax
   rts
 END-CODE
-CODE ALLOC_OBJ \ A = new nonzero type; A and X = slot, or $FF
+CODE ALLOC_OBJ_FROM \ A = new nonzero type, X = first group of four possible slots; A and X = slot, or $FF
   sta OBJECT_TYPE
-  ldx #0               \ Check four slots before advancing the loop.
 loop: lda OTYPE,x
   beq found
   lda OTYPE+1,x
@@ -184,6 +183,10 @@ found: lda #0
   sta OSOURCE,x
   txa
   rts
+END-CODE
+CODE ALLOC_OBJ \ A = new nonzero type; A and X = slot, or $FF
+  ldx #0
+  jmp ALLOC_OBJ_FROM
 END-CODE
 CODE OBJECT-NEW ( type -- slot|-1 )
   lda 0,x

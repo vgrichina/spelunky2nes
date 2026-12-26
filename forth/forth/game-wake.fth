@@ -7,8 +7,10 @@
 HEX
 F BUFFER NEARBY        \ numbers of things
 VARIABLE WAKESUM       \ how many slots were in use when it asked for more the last time
-VARIABLE NEARN         \ how many; 16 = too many
+VARIABLE NEARN         \ how many; 16 = too many. The high byte keeps the allocation cursor for this pass.
 CODE WAKE_THINGS
+  lda #0
+  sta NEARN+1
   jsr SELECT_DATA
   lda LOGICX
   ldy LOGICX+1
@@ -178,13 +180,16 @@ try: ldy #0            \ THIDX, THPTR: it comes to be, if it is in the window
   jsr VIEW_TEST
   beq no
   lda TH_TYPE
-  jsr ALLOC_OBJ
+  ldx NEARN+1
+  jsr ALLOC_OBJ_FROM
   cmp #$FF
   bne ok
   lda #$C0             \ full: this one again, when IG_GIVE_BACK has made room
   sta $71E6
   rts
 ok:
+  and #$FC             \ Groups before this slot are full. This pass only adds objects.
+  sta NEARN+1
   ldy THIDX
   lda #1
   sta CREATED,y

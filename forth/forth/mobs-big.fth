@@ -818,8 +818,13 @@ longest: jsr MBEAM
   sta MOLD+1
 flies: lda #$20
   jsr MLOAD
-  jsr MMOVE
-  sec
+  lda OVYL,x
+  ora OVYH,x
+  bne fullmove
+  jsr MSLIDE           \ a look only uses the distance travelled, never floor or wall contacts
+  jmp beam
+fullmove: jsr MMOVE
+beam: sec
   lda MXL
   sbc MOLD
   bpl right

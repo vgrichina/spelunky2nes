@@ -656,62 +656,58 @@ CODE MLOOKU
 END-CODE
 CODE MNEAR \ list the blocks off the grid that a move or a question of this step could meet
   stx MSX
-  lda MBOX
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  sta MBI
   lda #0
   sta MNB
-  sec                  \ block's x - ours: -25 .. 19, in bank 16 -28 .. 27, in the banks 17 and 23 -36 .. 45
-  lda MXL
-  sbc #MNXLO
-  sta MC0
-  lda MXH
-  sbc #0
-  sta MC1
-  sec                  \ y: -35 .. 26. Up: 15 to go, 4 that a damsel is above her place, 16 of the block
-  lda MYL
-  sbc #36
-  sta MR0
-  lda MYH
-  sbc #0
-  sta MR1
   ldy MUNAL
 loop: ldx MOFF-1,y
-  sec
-  lda H_BLOCKS,x
-  sbc MC0
-  sta MT
-  lda H_BLOCKS+1,x
-  sbc MC1
-  bne next
-  lda MT
-  cmp #MNXW
-  bcs next
-  lda H_BLOCKS+2,x
-  sbc MR0              \ carry is clear: one less
-  sta MT
-  lda H_BLOCKS+3,x
-  sbc MR1
-  bne next
-  lda MT
-  cmp #62
-  bcs next
   sty MT2
-  ldy MNB
+  sec                  \ reject distant blocks before preparing a collision box
+  lda H_BLOCKS,x
+  sbc MXL
+  tay
+  lda H_BLOCKS+1,x
+  sbc MXH
+  beq right
+  cmp #$FF
+  bne next
+  cpy #256-MNXLO
+  bcc next
+  bcs testy
+right: cpy #MNXW-MNXLO
+  bcs next
+testy: sec             \ block's y minus ours: -35 .. 26
+  lda H_BLOCKS+2,x
+  sbc MYL
+  tay
+  lda H_BLOCKS+3,x
+  sbc MYH
+  beq below
+  cmp #$FF
+  bne next
+  cpy #221
+  bcc next
+  bcs near
+below: cpy #MNYHI
+  bcs next
+near: ldy MNB
   cpy #12
-  bcs full
+  bcs next
   lda H_BLOCKS,x
   sta MNBX,y
   lda H_BLOCKS+2,x
   sta MNBY,y
   inc MNB
-full: ldy MT2
-next: dey
+next: ldy MT2
+  dey
   bne loop
-  ldx MSX
+  lda MNB
+  beq done
+  lda MBOX
+  .rep 4
+  lsr a
+  .end
+  sta MBI
+done: ldx MSX
   rts
 END-CODE
 CODE MLOAD \ A = 16 * box: MFX, MFY, the solid cells, and whether the slow way is needed
@@ -989,7 +985,28 @@ CODE MBESIDE \ MB from the rows of the body
   sta MB
   rts
 END-CODE
-CODE MMOVE \ first x, then y. A long way in pieces, MMOST to the right, MLEAST to the left and up, 10 down: farther it does not see walls and blocks
+CODE MCUT \ A = signed motion on entry, then one piece; MREST = what is left
+  cmp #$80
+  bcs neg
+  sbc #MMOST-1         \ carry is clear
+  ldy #MMOST
+  bne set
+neg: sbc #MLEAST
+  ldy #MLEAST
+set: sta MREST
+  tya
+  rts
+END-CODE
+CODE MMORE \ return the remaining motion, listing blocks near this piece
+  lda MUNAL        \ the next piece: which blocks are near there
+  beq m
+  jsr MNEAR
+m: ldy #0
+  lda MREST            \ its flags stay
+  sty MREST
+  rts
+END-CODE
+CODE MSLIDE \ horizontal motion only, including the strips crossed and blocks met
   lda #0
   sta MREST
   ldy MFY
@@ -1045,9 +1062,9 @@ r1: and #15
   bcc xdone
   jsr MLOOKR
   jmp crossed
-cutx: jsr cut
+cutx: jsr MCUT
   jmp gox2
-morex: jsr more
+morex: jsr MMORE
   jmp gox
 left: cmp #MLEAST
   bcc cutx
@@ -1083,6 +1100,10 @@ l1: and #15
 crossed: jsr MBESIDE
 xdone: lda MREST
   bne morex
+  rts
+END-CODE
+CODE MMOVE \ first x, then y. A long way in pieces, MMOST to the right, MLEAST to the left and up, 10 down: farther it does not see walls and blocks
+  jsr MSLIDE
   ldy MFX
   lda MW0
   and MCM,y
@@ -1147,9 +1168,9 @@ cutd: sbc #10            \ carry is set
   sta MREST
   lda #10
   bne god2
-cutu: jsr cut
+cutu: jsr MCUT
   jmp gou2
-morey: jsr more
+morey: jsr MMORE
   bmi gou
   jmp god
 up: ldy MFY
@@ -1240,23 +1261,6 @@ ydone: ldy MFX
   bne lean
   rts
 lean: jmp MLEAN
-cut: cmp #$80          \ A = pixels to go, signed -> a piece of it, MREST = what is left
-  bcs neg
-  sbc #MMOST-1         \ carry is clear
-  ldy #MMOST
-  bne set
-neg: sbc #MLEAST
-  ldy #MLEAST
-set: sta MREST
-  tya
-  rts
-more: lda MUNAL        \ the next piece: which blocks are near there
-  beq m
-  jsr MNEAR
-m: ldy #0
-  lda MREST            \ its flags stay
-  sty MREST
-  rts
 END-CODE
 CODE MSTEPS \ MMOVE, twice for one that was left out in the step before
   lda MTWICE

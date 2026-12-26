@@ -303,9 +303,9 @@ CODE IG_POINT_STACK ( x y -- solid )
   lda H_BLOCKCOUNT
   beq clear
   sta IG_R+1
+  ldy XS
   ldx #0
-block: ldy XS
-  lda 2,y              \ AND preserves the borrow for an exact check after a low-byte match
+block: lda 2,y         \ AND preserves the borrow for an exact check after a low-byte match
   sec
   sbc H_BLOCKS,x
   and #$F0

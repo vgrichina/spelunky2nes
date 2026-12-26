@@ -1030,12 +1030,10 @@ CODE ITEM_STILL_KEY \ Stationary, clear rectangle; key is tile spans and alignme
   lda ITEM_END+I
   sec
   sbc ITEM_CELL+I
-  asl a
-  asl a
-  asl a
-  asl a
-  asl a
-  asl a
+  ror a
+  ror a
+  ror a
+  and #$C0             \ Put the low two span bits above the cell number.
   ora ITEM_CELL+I
   sta ITEM_SIGN+I
   .end
@@ -1101,10 +1099,10 @@ current: lda ITEM_SLOT
 bits: .byte 1 2 4 8 16 32 64 128
 END-CODE
 CODE ITEM_STILL_CONTACT \ C set and A = contacts on a cached supported stationary item
-  jsr ITEM_STILL_KEY
-  bcc miss
   jsr ITEM_STILL_VALID
   beq miss
+  jsr ITEM_STILL_KEY
+  bcc miss
   ldx ITEM_SLOT
   lda REST_COL,x
   cmp ITEM_SIGN

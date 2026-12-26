@@ -37,10 +37,9 @@ if (what === 'mines') {
 } else {
   const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth'), shop = f('mobs-shop.fth');
   let base = mobs.slice(0, mobs.indexOf('\\ === bank 15 only ==='));
-  base = without(base, ['MBESIDE', 'MMOVE', 'MSTEPS', 'MCENTRE', 'MHURT', 'MOVERLAP', 'MTOUCH', 'MMEET', 'MFEET', 'MDIST']);
+  base = without(base, ['MBESIDE', 'MCUT', 'MMORE', 'MSLIDE', 'MMOVE', 'MSTEPS', 'MCENTRE', 'MHURT', 'MOVERLAP', 'MTOUCH', 'MMEET', 'MFEET', 'MDIST']);
   const clip = word(base, 'MCLIPX');
   base = base.replace(clip, () => swap(clip, /MKH/g, 'AKH'));      // sideways only below the 5th line of the box
-  base = swap(base, '  cmp #62\n', '  cmp #ABELOW\n');           // how far below MNEAR looks for blocks: more for those 32 high
   write(path.join(out, 'base.fth'), base);
   // banks 41 and 42: those of the mines that monkey, man trap and vampire use
   write(path.join(out, 'more.fth'), word(f('mobs-big.fth'), 'MTHIRD') + word(f('mobs-drop.fth'), 'MLOSE') + word(mobs, 'MFEET') + ['MHERE', 'MREMOVE'].map(n => word(shop, n)).join(''));

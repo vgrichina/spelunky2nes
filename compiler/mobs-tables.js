@@ -136,7 +136,7 @@ if (BANK === 24) {   // the boulder asks for single cells
 }
 // MLEAST, MMOST: how far MMOVE goes to the left or up and to the right in one piece. The cells that a creature knows begin 16 before that of its place,
 // a box in bank 17 begins 4 before it; and MNEAR lists blocks off the grid only MNXLO - 16 to the left and MNXW - MNXLO - 15 to the right
-const consts = { MLEAST: BANK === 16 || BANK === 17 ? 244 : 241, MMOST: BANK === 16 ? 12 : 16, MNXLO: WIDE ? 36 : BANK > 15 ? 28 : 25, MNXW: WIDE ? 82 : BANK > 15 ? 56 : 45,   // 16: a caveman that a bullet hit flies 10 a step
+const consts = { MLEAST: BANK === 16 || BANK === 17 ? 244 : 241, MMOST: BANK === 16 ? 12 : 16, MNYHI: 27, MNXLO: WIDE ? 36 : BANK > 15 ? 28 : 25, MNXW: WIDE ? 82 : BANK > 15 ? 56 : 45,   // 16: a caveman that a bullet hit flies 10 a step
   MROUGH: WIDE ? 96 : 64, MT_GIANTHANG: THING.giantSpiderHang, MT_SHOPKEEPER: THING.shopkeeper, MT_DAMSEL: THING.damsel, MT_GOLDIDOL: THING.goldIdol,
   MT_EMERALD: THING.emeraldBig, MT_SAPPHIRE: THING.sapphireBig, MT_RUBY: THING.rubyBig, MT_EMERALD2: THING.emeraldBigCenter, MT_SAPPHIRE2: THING.sapphireBigCenter, MT_RUBY2: THING.rubyBigCenter,
   MT_DIAMOND: 0xF2, MT_PASTE: THING.paste, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, K_WEB: KIND.web,
