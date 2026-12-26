@@ -193,11 +193,16 @@ CODE GB_JAWS \ the mega mouth is two pictures: OFRAME, and what PUT_BEAST of gam
   cmp #10
   bcs life
   inx
-life: lda GB_BODIES,x
+life: cpy #0
+  beq body
+  inx
+  inx
+  inx
+body: lda GB_BODIES,x
   sta GB_SECOND+4
   pla
   tax
-  lda ways,y
+  lda #0
   sta GB_SECOND+5
   lda places,y
   jmp sums
@@ -225,7 +230,6 @@ left: adc OXL,x
 high: sta GB_SECOND+1
   cpy #1               \ carry set: it looks to the right
   rts
-ways: .byte 0 $40
 places: .byte 40 $E8
 END-CODE
 CODE GB_PICTURE
