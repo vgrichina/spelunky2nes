@@ -1031,7 +1031,9 @@ function follow(s, seed, level, g, progress) {
   };
   s.nmi = ready => {
     if (s.byte('HUDGO') && s.byte('HUDLEN')) { // letters go with the first half of a step, or in a late picture just before it; never with rows
-      assert(!(ready & 0x14) && (ready & 0x40 || LOAD === 'late' && !ready), 'letters at the wrong time');
+      // MAY-WRITE can arm the HUD before SEND_STAGE publishes READY.
+      const hudOnly = ready === 0 && !(s.byte('PEND') & 0x14);
+      assert(!(ready & 0x14) && (ready & 0x40 || hudOnly), 'letters at the wrong time');
       const at = s.byte('HUDAT'), length = s.byte('HUDLEN'), attr = s.byte('HUDAT', 1) === 0x23;
       const update = (name, start, value) => {
         const data = [...play.bar[name]];

@@ -981,7 +981,10 @@ CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP d
   sta HELD
   sta HELD+1
   inc MRESCUED
-  tya                  \ her picture is from before: again, in the same place of the list
+  lda HLEVEL
+  cmp #16
+  bne not             \ ordinary caves build the list after STEP-RESULT
+  tya                  \ Olmec has drawn up the list already
   tax
   lda SHOWN
   pha
