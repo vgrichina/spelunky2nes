@@ -323,8 +323,13 @@ CODE AVAMPIRE \ the creature in slot X. A = 0: done
   cpx MHOLDS
   bne free
   jsr ACARRIED
+  lda OHP,x            \ oVampire.gml:414-418
+  beq corpse
+  bmi corpse
   lda #9
-  sta APIC,x
+  bne heldpic
+corpse: lda #11
+heldpic: sta APIC,x
   lda MSTAT,x
   cmp #98
   bne joins

@@ -24,7 +24,7 @@ const specs={
     piranha:[1,0,0,8,8,0,[[0,0,8,8]]],
     deadFish:[1,0,0,8,8,0,[[0,1,8,6]]],
     jaws:[40,0,0,48,32,0,[[2,4,14,26],[0,4,14,26],[8,1,49,30],[7,1,49,30]]],                 // left, right, turning left, turning right
-    vampire:[6,2,0,12,16,51,[[2,0,14,16],[0,0,16,16],[1,0,14,15],[0,1,16,15],[0,9,16,7],[0,0,16,15],[0,2,16,13],[1,0,15,16],[0,0,15,16],[0,3,16,13],[0,0,16,16]]]
+    vampire:[6,2,0,12,16,51,[[2,0,14,16],[0,0,16,16],[1,0,14,15],[0,1,16,15],[0,9,16,7],[0,0,16,15],[0,2,16,13],[1,0,15,16],[0,0,15,16],[0,3,16,13],[0,0,16,16],[0,3,16,13]]]
         // standing, running, hanging, bat, stunned in the air, bouncing, falling, dying left, dying right, held, jumping
 };
 const LENGTH=[4,14,16,5];      // pictures of the man trap's four loops
@@ -725,7 +725,7 @@ function step(o,w){
             const c={bottom:false};
             if(o.type==='manTrap'){if(o.status===S.STUNNED&&stunOver(o,w,c))return;}
             else if(o.status===S.STUNNED){if(o.counter>0)o.counter--;else if(o.hp>0){o.status=V.IDLE;released(o,w);}}
-            if(o.type==='vampire')o.pic=o.held?9:0;      // sVampireHeldL, oVampire 3_0
+            if(o.type==='vampire')o.pic=o.held?(o.hp>0?9:11):0; // oVampire.gml:414-418
             return;
         }
         steps[o.type](o,w);
