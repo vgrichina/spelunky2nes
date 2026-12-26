@@ -20,11 +20,12 @@
 const fs = require('fs');
 const { assemble } = require('./asm');
 const args = process.argv.slice(2);
-let release = false;
+let release = false, overlay;
 const high = [], top = [], bank = [];
 while (args[0]?.startsWith('--')) {
   const a = args.shift();
   if (a === '--release') release = true;
+  else if (a === '--overlay') overlay = JSON.parse(fs.readFileSync(args.shift(), 'utf8'));
   else if (a === '--high') high.push(args.shift());
   else if (a === '--top') top.push(args.shift());
   else if (a === '--bank') bank.push(args.shift());
@@ -34,9 +35,9 @@ const [vmHex, vmFile, outFile, ...files] = args;
 const vm = fs.readFileSync(vmFile), VM = 0xF000;
 const at = /^.*# ([0-9A-F]{4})  run:/m.exec(fs.readFileSync(vmHex, 'latin1'));   // VM's EXECUTE for machine code
 const RUN = parseInt(at[1], 16);
-const ORG = 0x8000, SIZE = 0x4000, DICT = 0x7AA0;      // 8000..BFFF; the prompt's words go to PRG-RAM
-let ram = 0x320;                                       // variables: console RAM, up to 05FF
-const RAM_END = 0x600;
+const ORG = 0x8000, SIZE = 0x4000, DICT = overlay?.dictionary ?? 0x7AA0;      // 8000..BFFF; the prompt's words go to PRG-RAM
+let ram = overlay?.ram ?? 0x320;                                       // variables: console RAM, up to 05FF
+const RAM_END = overlay?.ramEnd ?? 0x600;
 
 // --- reading: every word becomes a list of steps, no addresses yet ---
 const words = [], dict = new Map();                    // the newest word of a name counts
@@ -45,6 +46,10 @@ const add = w => { w.source = source; w.hidden = hidden; words.push(w); dict.set
 const opcode = {};
 let base = 10, latest;
 const stack = [];
+for (const [name, entry] of Object.entries(overlay?.imports ?? {})) {
+  const [kind, value] = entry;
+  dict.set(name, kind === "const" ? { name, kind, value } : { name, kind, xt: value - 2 });
+}
 const constant = (name, value, isVar) => add({ kind: 'const', name, value: value & 0xFFFF, isVar });
 
 for (const file of files) {
@@ -158,8 +163,8 @@ for (const file of files) {
 if (stack.length) throw Error('numbers left over');
 
 // --- what is needed ---
-const main = dict.get('MAIN');
-if (!main) throw Error('no MAIN');
+const main = dict.get(overlay?.entry ?? 'MAIN');
+if (!main && !overlay) throw Error('no MAIN');
 const vectors = ['NMI', 'IRQ'].map(n => dict.get(n));
 const names = w => w.body.flatMap(([s]) => s.replace(/(^|\s)\\(\s.*)?$/, '').match(/[A-Za-z_]\w*\??/g) ?? []);
 const used = new Set();
@@ -167,14 +172,20 @@ const mark = w => {
   if (!w || used.has(w)) return;
   used.add(w);
   if (w.kind === 'colon') for (const s of w.steps) mark(s.w ?? (s.v?.kind && s.v));
-  if (w.kind === 'code') for (const n of names(w)) if (dict.get(n)?.kind === 'code') mark(dict.get(n));
+  if (w.kind === 'code') for (const n of names(w)) if (dict.get(n)?.kind === 'code' || overlay && dict.get(n)?.kind === 'colon') mark(dict.get(n));
 };
 [main, ...vectors].forEach(mark);
+if (overlay?.roots) for (const w of words) if (overlay.roots.includes(w.name) || w.immediate) mark(w);
+
 
 // --- writing ---
 const img = Buffer.alloc(0x8000);                      // 8000..FFFF, though only two parts are ours
 const HIGH = 0xE000 - ORG, TOP = VM - ORG + vm.length;  // and after the VM, to the vectors
 const part = [{ at: 32, end: SIZE, name: '16 KB at 8000' }, { at: HIGH, end: HIGH + 0x1000, name: '4 KB at E000' }, { at: TOP, end: 0xFFFA - ORG, name: 'the rest of the bank after the VM' }, { at: 0x4000, end: 0x6000, name: '8 KB at C000' }];
+if (overlay) {
+  part[3].at = overlay.origin - ORG;
+  part[3].end = overlay.end - ORG;
+}
 let here = 32, link = 0, now = 0;                      // the header is 32 bytes
 const goTo = n => { part[now].at = here; now = n; here = part[n].at; };
 const org = () => ORG + here;
@@ -228,20 +239,21 @@ function colonCode(w) {
   for (const [a, l] of fix) cellAt(a, labels.get(l));
   for (const [a, text] of texts) { img[a] = org(); img[a + 4] = org() >> 8; b(...Buffer.from(text, 'latin1')); }
 }
-const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.value : w?.kind === 'code' ? xtOf(w) + 2 : undefined; };
+const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.value : (w?.kind === 'code' || overlay && w?.kind === 'colon') ? xtOf(w) + 2 : undefined; };
 let interpreter = 0;
 for (const w of words) {
-  if (release && (!used.has(w) || w.kind === 'op' || w.kind === 'const')) continue;
+  if (overlay?.roots && !used.has(w) && w.kind !== 'op' && w.kind !== 'const') continue;
+  if (!overlay && release && (!used.has(w) || w.kind === 'op' || w.kind === 'const')) continue;
   if (w.hidden && w.kind === 'const') continue;
   const far = bank.includes(w.source);
   if (far && w.kind !== 'const' && !w.hidden) {
     const home = xtOf(dict.get('HOME')) + 2;
     goTo(0); w.far = org(); cell(5); b(0x20); cell(home); b(0x4C); cell(0);   // jsr HOME; jmp word
   }
-  goTo(high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);
+  goTo(overlay ? 3 : high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);
   const from = here;
   let xtAt;
-  if (!release && !w.hidden) {
+  if (!release && !w.hidden && (!overlay || overlay.headers && (!overlay.roots || w.kind === "op" || w.immediate || overlay.roots.includes(w.name)))) {
     const entry = org();
     cell(link); xtAt = org(); cell(0); b(w.name.length | (w.immediate ? 128 : 0), ...Buffer.from(w.name, 'latin1'));
     link = entry;
@@ -254,23 +266,25 @@ for (const w of words) {
   }
   if (w.far) cellAt(w.far + 6, w.xt + 2);
   if (xtAt) cellAt(xtAt, w.far ?? w.xt);
+  w.size = here - from - (xtAt ? 5 + w.name.length : 0) - 2;
   if (!used.has(w)) interpreter += here - from;
 }
 
 goTo(0);
 // The header is the first 16 system variables, as COLD copies it to SYS
 const err = dict.get('ON-ERROR') ?? dict.get('HANG');
-[ram, main.xt, DICT, link, 0, 0, 3, 8, 0, 0, 10, release ? 0 : xtOf(err)].forEach((n, i) => cellAt(ORG + 2 * i, n));
+[ram, main?.xt ?? 0, DICT, link, 0, 0, 3, 8, 0, 0, 10, release || !err ? 0 : xtOf(err)].forEach((n, i) => cellAt(ORG + 2 * i, n));
 fs.writeFileSync(outFile, img.subarray(0, here));
 fs.writeFileSync(outFile.replace(/\.img$/, '.high'), img.subarray(HIGH, part[2].at > TOP ? part[2].at : part[1].at));
 
 const bankFile = outFile.replace(/\.img$/, '.bank');
-if (part[3].at > 0x4000) fs.writeFileSync(bankFile, img.subarray(0x4000, part[3].at)); else fs.rmSync(bankFile, { force: true });
+if (part[3].at > 0x4000 || overlay) fs.writeFileSync(bankFile, img.subarray(overlay ? overlay.origin - ORG : 0x4000, part[3].at)); else fs.rmSync(bankFile, { force: true });
 
 // name=address for tests, and labels for MesenCE's debugger (.mlb, see EMULATOR.md)
 const stem = outFile.replace(/\.img$/, ''), hex = n => n.toString(16).toUpperCase().padStart(4, '0');
 const code = words.filter(w => (w.kind === 'colon' || w.kind === 'code') && w.xt), vars = words.filter(w => w.isVar);
 fs.writeFileSync(stem + '.sym', [...code.map(w => hex(w.xt + 2) + ' ' + w.name), ...words.filter(w => w.kind === 'const').map(w => hex(w.value) + ' ' + w.name)].join('\n') + '\n');
+if (overlay) fs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));
 const seen = new Set();
 const label = n => { let l = n.replace(/\W/g, c => '_' + c.charCodeAt(0).toString(16)); if (/^\d/.test(l)) l = '_' + l; while (seen.has(l)) l += '_'; seen.add(l); return l; };
 fs.writeFileSync(stem + '.mlb', [...code.map(w => `NesPrgRom:${hex(w.xt + 2 - (w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000 : 0x8000))}:${label(w.name)}:${w.name}`), ...vars.map(w => `NesInternalRam:${hex(w.value)}:${label(w.name)}:${w.name}`)].join('\n') + '\n');

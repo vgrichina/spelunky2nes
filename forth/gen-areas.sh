@@ -2,7 +2,7 @@
 # The generator of levels 5-16: build/gen-areas/gen-areas.bin, banks 32-39, and a ROM that only runs it, gen-areas.nes
 set -eu
 cd "$(dirname "$0")"
-OUT=../build/gen-areas
+OUT=${GEN_AREAS_OUT:-../build/gen-areas}
 mkdir -p "$OUT"
 node tools/hex.js vm/6502.hex "$OUT/vm.bin" F000
 # what the mines' generator has already

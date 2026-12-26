@@ -79,6 +79,19 @@
       this.fetch = null;                             // nes.js: reads the DMC's next byte
       this.setRate(48000);
     }
+    snapshot() {
+      return structuredClone(Object.fromEntries(Object.entries(this).filter(([, value]) => typeof value !== 'function')));
+    }
+    restore(state) {
+      const copy = structuredClone(state);
+      for (const key of ['p1', 'p2', 'm1', 'm2', 'noise']) {
+        Object.assign(this[key].env, copy[key].env);
+        delete copy[key].env;
+        Object.assign(this[key], copy[key]);
+        delete copy[key];
+      }
+      Object.assign(this, copy);
+    }
     setRate(hz) {
       this.rate = hz; this.perSample = CPU_HZ / hz; this.room = this.perSample; this.sum = 0;
       this.out = new Float32Array(hz >> 1); this.count = 0;

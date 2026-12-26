@@ -333,7 +333,7 @@ s = swap(s, `  const far = bank.includes(w.source);
     const home = xtOf(dict.get('HOME')) + 2;
     goTo(0); w.far = org(); cell(5); b(0x20); cell(home); b(0x4C); cell(0);   // jsr HOME; jmp word
   }
-  goTo(high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);`, `  const place = partOf(w), back = farBack.has(w);
+  goTo(overlay ? 3 : high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);`, `  const place = partOf(w), back = farBack.has(w);
   if (back || farShort.has(w)) {
     const bankNumber = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7][place - 3] | 128;
     goTo(0); w.far = org(); cell(5);
@@ -346,6 +346,7 @@ s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFi
 s = swap(s, 'w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', 'w.xt < 0xE000 ? 0xC000 - ([21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7][partOf(w) - 3]) * 0x2000');
 s = swap(s, "const seen = new Set();", "fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\\n'));\nfs.writeFileSync(stem + '.ways', code.filter(w => w.far).map(w => `${hex(w.far + 2)} ${w.name}`).join('\\n'));\nconst seen = new Set();");   // for a profile: which bank
 s = swap(s, '[main, ...vectors].forEach(mark);', `[main, ...vectors, ...${JSON.stringify(ROOTS)}.map(n => dict.get(n) ?? (() => { throw Error('no ' + n); })())].forEach(mark);`);
+s += "\nfs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));";
 if (process.env.SIZES) {                                // for a look at what fills the banks: bytes of each file, limits lifted
   s = swap(s, 'if (here >= part[now].end)', 'if (false)');
   s += `\nconst sum = {}; let old; const order = words.filter(w => w.xt && w.kind !== 'op').sort((a, b) => partOf(a) - partOf(b) || a.xt - b.xt);

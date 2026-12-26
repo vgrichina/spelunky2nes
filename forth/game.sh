@@ -5,7 +5,14 @@
 set -eu
 cd "$(dirname "$0")/.."
 AT=${AT:-HEAD}  # the commit from which the files of the others come
+DEV=
+case "${2:-}" in
+  --dev) DEV=1; export GEN_DATA=build/live/gen GEN_AREAS_DATA=build/live/gen-areas GEN_OUT=../build/live/gen GEN_AREAS_OUT=../build/live/gen-areas ;;
+  '') ;;
+  *) echo "unknown game option: $2" >&2; exit 1 ;;
+esac
 OUT=build/levels/game
+if [ "$DEV" ]; then OUT=build/live/game; fi
 SRC=$OUT/src
 mkdir -p "$SRC" "$OUT/art/window"
 sh forth/gen.sh
@@ -40,7 +47,7 @@ done
 for f in build/art/mines/window/schr*.bin build/art/mines/window/frame*.bin build/art/mines/window/rope-double.json build/art/mines/window/hud-heart.json; do cp "$f" "$OUT/art/window/"; done
 node forth/tools/hex.js "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" F000
 node "$SRC/compiler/sound-bank.js" build/sound/effects.bin "$OUT" build/sound
-node compiler/game-bank.js "$OUT/art" build/levels/forth/gen-banks.bin "$OUT" "$OUT" "$SRC"
+node compiler/game-bank.js "$OUT/art" "${GEN_DATA:-build/levels/forth}/gen-banks.bin" "$OUT" "$OUT" "$SRC"
 F="$SRC/forth/forth"
 G=forth/forth
 # the creatures' banks: forth/mobs.sh, with this state of all files and in this folder
@@ -73,6 +80,11 @@ node forth/tools/cross.js --release --bank "$OUT/fixed.fth" --bank $G/game-text.
 node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-2[34].bin 2> /dev/null) "$OUT"/items-7.bin "$OUT"/items-18.bin "$OUT"/items-19.bin "$OUT"/items-20.bin "$OUT"/items-25.bin "$OUT"/items-26.bin "$OUT"/items-27.bin "$OUT"/items-28.bin "$OUT"/items-29.bin
 node forth/tools/nes.js "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
 # the title room: banks 81-87 and CHR 152-191, which make it 1 MB of each
+if [ "$DEV" ]; then
+  GAME=$OUT OUT=build/live/title AREA_OUT=build/live/areas sh forth/title.sh
+  node tools/live-build.js "$OUT" build/live/title/title.nes
+  exit
+fi
 GAME=$OUT OUT=build/title sh forth/title.sh
 cp build/title/title.nes build/mines.nes
 node player/build.js build/mines.nes build/mines.html

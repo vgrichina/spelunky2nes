@@ -2,7 +2,7 @@
 # The generator's two banks, build/levels/forth/gen-banks.bin, and a ROM that only runs it, gen.nes
 set -eu
 cd "$(dirname "$0")"
-OUT=../build/levels/forth
+OUT=${GEN_OUT:-../build/levels/forth}
 mkdir -p "$OUT"
 node tools/hex.js vm/6502.hex "$OUT/vm.bin" F000
 node ../compiler/gen-tables.js ../build/orig ../build/art/mines/looks.json "$OUT/gen-tables.fth"

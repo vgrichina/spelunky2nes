@@ -42,6 +42,7 @@
     // For tests of RAM, cycles and the writes to the sound registers (opt.onApu); player/test/fast.js
     let fast = !!opt.fast;                                     // nes.fast = .. changes it, best between frames
     // opt.watch: addresses; opt.onExec(pc) runs before an instruction at one of them. opt.onKeys(): the byte read at 401F
+    const debugging = opt.debug;
     const watch = opt.watch ? new Uint8Array(0x10000) : null;
     if (watch) for (const a of opt.watch) watch[a] = 1;
     // opt.writes: addresses; opt.onWrite(addr, value) after the CPU wrote one of them
@@ -639,7 +640,12 @@
       busDue = 0;
       if ((dots += 2) >= due) sync();
       if (addr < 0x2000) ram[addr & 0x7FF] = value;
-      else if (addr >= 0x6000) { if (canWrite[addr >> 13]) prg[cpuMap[addr >> 13] + addr] = value; }
+      else if (addr >= 0x6000) {
+        const page = map[addr >> 13];
+        if (canWrite[addr >> 13] || (debugging?.promptRam <= addr && addr < 0xE000 && page === debugging.promptBank * 0x2000)) {
+          prg[cpuMap[addr >> 13] + addr] = value;
+        }
+      }
       else writeIo(addr, value);
       bus = value;
       tock();
@@ -1113,6 +1119,83 @@
       get cycles() { return (dots - 4) / 3 + base; },
       get state() { return { pc, a, x, y, sp, p: flags(), line, dot, v, t, fineX, ctrl, mask, exMode, inFrame, lineCount, oamAddr, sec }; },
     };
+
+    if (debugging) {
+      const memories = [ram, nes.prgRam, ciram, exram, oam, pal, sec2, objects, objectX, oldOam, spriteRows, rowSprites, rowFlags, bgPixels, bgOpaque, pairColours, pixelColours, oldPal, screen, chrReg, ...(chrRam ? [chr] : [])];
+      const physical = (address, bank) => (bank === undefined ? map[address >> 13] : bank * 0x2000) + (address & 0x1FFF);
+      const prompt = prg.subarray(debugging.promptBank * 0x2000 + (debugging.promptRam & 0x1FFF),
+        (debugging.promptBank + 1) * 0x2000);
+      nes.debug = {
+        get pc() { return pc; },
+        get stuck() { return stuck; },
+        bank(address) {
+          const page = map[address >> 13];
+          return page < romSize ? page >> 13 : (page - romSize) >> 13;
+        },
+        read(address, bank) {
+          if (address < 0x2000) return ram[address & 0x7FF];
+          if (address < 0x6000) throw Error('peek requires a RAM or PRG address');
+          return prg[physical(address, address < 0x8000 && bank !== undefined ? (romSize >> 13) + bank : bank)];
+        },
+        write(address, value, bank) {
+          if (address < 0x2000) ram[address & 0x7FF] = value;
+          else if (address >= 0x6000) prg[physical(address, address < 0x8000 && bank !== undefined ? (romSize >> 13) + bank : bank)] = value;
+          else throw Error('poke requires a RAM or PRG address');
+        },
+        enter(address, bank, returned, registers = {}) {
+          const saved = { pc, a, x, y, sp, p: flags(), bank: prgReg[3], mirror: ram[0x6CE] };
+          if (bank !== undefined) { prgReg[3] = ram[0x6CE] = bank | 128; mapPrg(); }
+          ram[0x100 | sp] = (returned - 1) >> 8;
+          ram[0x100 | (sp - 1 & 255)] = returned - 1;
+          sp = sp - 2 & 255;
+          pc = address;
+          a = registers.a ?? a;
+          x = registers.x ?? x;
+          y = registers.y ?? y;
+          return saved;
+        },
+        leave(saved) {
+          ({ pc, a, x, y, sp } = saved);
+          setFlags(saved.p);
+          ram[0x6CE] = saved.mirror;
+          prgReg[3] = saved.bank;
+          mapPrg();
+        },
+        rebase,
+        seek(address) { pc = address; },
+        snapshot() {
+          return { registers: [
+          dots, pdots, due, apuAt, base, ppuWarmUntil, busDue, runningFrame,
+          a, x, y, sp, pc, fc, fz, fi, fd, fv, fn, nmiLine, nmiBefore, nmiWant, nmiPoll, irq, irqNow, irqPoll, dma, bus, stuck, frameIrqAt, frameIrq, inhibit, strobe, pads,
+          line, dot, odd, frames, frameDone, v, t, fineX, latch, ctrl, mask, status, ppuBus, readBuffer, on, onNext, pending, vDelay, vNext, wDelay, wValue, rDelay, incNext,
+          lo, hi, pal0, pal1, tAddr, tPal, tLo, tHi, oamAddr, sec, found, evalDone, sprite0, sprites, overCount, oamByte, noVbl, anyObject, objectCount, spriteHeight, oamExposed, colourMask, palExposed, slowRead, idle,
+          prgMode, chrMode, protect1, protect2, exMode, ntMap, fillTile, fillPal, chrHigh, lastChr, irqLine, irqOn, irqPending, lineCount, inFrame, needFrame,
+          lastRead, sameReads, lastReadAt, bgFetch, ntReads, useA, exLast, exCount, exBank, mulA, mulB, fast,
+          ], memory: memories.map(bytes => bytes.slice()), prgReg: [...prgReg],
+            apu: apu.snapshot(), prompt: prompt.slice(), pad: nes.pad, padConnected: nes.padConnected, warnings: [...said] };
+        },
+        restore(state) {
+          [
+          dots, pdots, due, apuAt, base, ppuWarmUntil, busDue, runningFrame,
+          a, x, y, sp, pc, fc, fz, fi, fd, fv, fn, nmiLine, nmiBefore, nmiWant, nmiPoll, irq, irqNow, irqPoll, dma, bus, stuck, frameIrqAt, frameIrq, inhibit, strobe, pads,
+          line, dot, odd, frames, frameDone, v, t, fineX, latch, ctrl, mask, status, ppuBus, readBuffer, on, onNext, pending, vDelay, vNext, wDelay, wValue, rDelay, incNext,
+          lo, hi, pal0, pal1, tAddr, tPal, tLo, tHi, oamAddr, sec, found, evalDone, sprite0, sprites, overCount, oamByte, noVbl, anyObject, objectCount, spriteHeight, oamExposed, colourMask, palExposed, slowRead, idle,
+          prgMode, chrMode, protect1, protect2, exMode, ntMap, fillTile, fillPal, chrHigh, lastChr, irqLine, irqOn, irqPending, lineCount, inFrame, needFrame,
+          lastRead, sameReads, lastReadAt, bgFetch, ntReads, useA, exLast, exCount, exBank, mulA, mulB, fast,
+          ] = state.registers;
+          memories.forEach((bytes, i) => bytes.set(state.memory[i]));
+          prgReg.splice(0, prgReg.length, ...state.prgReg);
+          prompt.set(state.prompt);
+          apu.restore(state.apu);
+          nes.pad = state.pad;
+          nes.padConnected = state.padConnected;
+          said.clear();
+          for (const warning of state.warnings) said.add(warning);
+          mapPrg();
+          mapChr();
+        },
+      };
+    }
 
     // Deterministically exercise unspecified power-on contents. The hardware
     // guarantees a ROM mapping for the reset vector; CPU/PPU phase is independent.
