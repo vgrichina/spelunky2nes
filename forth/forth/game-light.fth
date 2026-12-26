@@ -327,6 +327,27 @@ free: lda #0
 link: sta L_LAMP_LINK,y
 full: rts
 END-CODE
+CODE GL_SETTLE \ A moving slot must finish removing its old spans before the lamp holds it.
+  cpy #0
+  beq ready
+  lda L_PENDING,y
+  bne wait
+  tya
+  asl a
+  adc L_TMP
+  tax
+  lda L_ACTIVE,x
+  cmp GX4
+  bne wait
+  lda L_ACTIVE+1,x
+  cmp GY4
+  bne wait
+  lda L_ACTIVE+2,x
+  cmp #4
+  bne wait
+ready: jmp GL_GROW
+wait: rts
+END-CODE
 CODE GL_THINGS \ flares, explosions, the ghost: two of them can move at a time
   ldx #63
 loop: ldy OTYPE,x
@@ -426,7 +447,7 @@ rest: ldx GOBJ
   lda STILL,x
   cmp #6
   bcc over
-  jsr GL_GROW
+  jsr GL_SETTLE
 over: ldx GOBJ
   jmp next
 END-CODE
