@@ -37,6 +37,7 @@ const isWater=k=>kindLiquid[k]===1;
 const DRY=Uint8Array.from(kinds,k=>k.name.endsWith('Wet')?KIND[k.name.slice(0,-3)]:0);   // what is left when the water goes
 // What is left when a cell goes: a second kind from the list of things (hiddenCell), water, or nothing.
 function behind(k,w,i){
+    if(w?.hidden?.[i]){const kind=w.hidden[i];delete w.hidden[i];return kind;}         // player/test/game-areas.js keeps them apart from the things
     const o=w?.objects.find(o=>o.type==='hiddenCell'&&!o.dead&&(o.y>>4)*w.cols+(o.x>>4)===i);
     if(o){w.remove(o);return o.extra;}
     return DRY[k]?K.water:KIND.empty;

@@ -8,6 +8,7 @@ HEX
 67A4 CONSTANT EMC      \ the emitter; row 0: none, bit 7: broken, its four cells wait for room in the ring
 67A5 CONSTANT EMR
 67A6 CONSTANT SPN      \ how many springs
+7EEE CONSTANT ASHOWN   \ 31 bytes, levels 5-8: AREA_LATE. GB_SECOND begins at 7F0D
 7F50 CONSTANT AOFF     \ area-king.fth
 6799 CONSTANT AFMEN    \ how many cavemen are still in the ice
 67A3 CONSTANT AFEPOCH  \ low byte of GRID_EPOCH when they were looked at last
@@ -938,6 +939,29 @@ CODE AREA_LATE \ behind the creatures' turn. X stays
   cmp #2
   bne warm
   jsr ACOLD
-warm: jmp AREA_AFTER
+  jmp AREA_AFTER
+warm: cmp #1           \ levels 5-8: nothing has changed and no list waits? Most steps
+  bne out
+  lda QCOUNT
+  cmp #26
+  bcs work
+  lda AQCOUNT
+  ora SCANR
+  bne work
+  lda ASEEN
+  cmp QTAIL
+  beq out
+work: ldy #30          \ the list of what is drawn, SHOWN of game-draw.fth, is ready by now and lies in 0-2F. This file and ALTAR_BREAK leave 1F-2F as they are
+keep: lda 0,y
+  sta ASHOWN,y
+  dey
+  bpl keep
+  jsr AREA_AFTER
+  ldy #30
+back: lda ASHOWN,y
+  sta 0,y
+  dey
+  bpl back
+out: rts
 END-CODE
 DECIMAL

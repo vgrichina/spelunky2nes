@@ -164,17 +164,21 @@ CODE ICE_STRIKES \ levels 9-12: rays and waves hit the hero, AREA_BEFORE of area
   ldy #$F3
   jmp IG_FAR
 END-CODE
+CODE CELLS_CHANGED \ bank 45 has changed cells: hero and things must look at the map again
+  lda $7F75            \ ACHANGED
+  beq no
+  lda #1
+  sta GRIDMOVED
+  sta IG_DIRTY
+no: rts
+END-CODE
 CODE SPURTS \ levels 5-8 and 13-15, before the things move, as their rolls follow these: spears and the blocks under the idol, AREA_BEFORE of area-cells.fth in
   lda AREA_NUMBER      \ bank 45. In levels 13-15 TR_STEP of game-smash.fth in bank 53 does that too: smash traps hurt him, the lava throws up magma, spears, smash traps move
   lsr a
   bcc no
   bne temple
   jsr ICE_STRIKES
-cells: lda $7F75       \ ACHANGED: hero and things must look at the map again
-  beq no
-  lda #1
-  sta GRIDMOVED
-  sta IG_DIRTY
+cells: jmp CELLS_CHANGED
 no: rts
 temple: jsr traps
   jmp cells
@@ -185,10 +189,16 @@ END-CODE
 CODE ICE_LAST \ levels 9-12: what he stood on melts or falls, once everything has moved. Bank 125: compiler/hero-later-bank.js
   lda AREA_NUMBER
   cmp #2
-  bne no
+  bne warm
   lda #253
   ldy #249
   jmp IG_FAR
+warm: cmp #1           \ levels 5-8: water runs out, plants fall. AREA_AFTER of area-cells.fth
+  bne no
+  lda #$AD
+  ldy #$F9
+  jsr IG_FAR
+  jmp CELLS_CHANGED
 no: rts
 END-CODE
 : STEP-WORLD

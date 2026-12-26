@@ -30,6 +30,13 @@ HEX
 67B7 CONSTANT WINSEEN  \ the view for which they were made: 4 bytes
 67BB CONSTANT ASPEARS  \ not 0: a spear is there
 67BC CONSTANT ALIST    \ slots with something that traps look for, near their rows: made once in a step, when the first trap aims
+7FDC CONSTANT ABLOCKS   \ push blocks and how the game draws them: LOOSE, BSTAT, BUNDER, BCOL, BROW of game-base.fth
+7D10 CONSTANT ABSTAT
+7D70 CONSTANT ABUNDER
+7D90 CONSTANT ABCOL
+7DB0 CONSTANT ABROW
+7ED6 CONSTANT AUSP     \ AREA_UNDER: the data stack
+7ED7 CONSTANT COVER    \ ACOVERED: the push block
 67FC CONSTANT ALISTN   \ how many; 255: not made in this step
 67AF CONSTANT WIN      \ columns and rows with traps that work: first, behind the last; then those with traps that can fall
 \ zero page of this file
@@ -359,14 +366,80 @@ back: pla
   tya
   beq no
   inc ACHANGED
-  ldy #43              \ is it empty now? What no bomb breaks is still there
-  lda (MP),y
+  jsr APLACED          \ is it empty now? What no bomb breaks is still there
   beq gone
   lda #0
 no: rts
 gone: lda #1
   rts
 kept: .byte CC CR CKIND NC NR TI COUNT BLOCKSLEFT
+END-CODE
+CODE ACOVERED \ after APLACED: MT = look of CC, CR without the push block that lies there, COVER = this, or 255; LISTP + 43 = its look. X stays
+  clc
+  lda MP               \ LOOK - KIND further
+  adc #$10
+  sta LISTP
+  lda MP+1
+  adc #9
+  sta LISTP+1
+  ldy ABLOCKS
+l: dey
+  bmi bare
+  lda ABSTAT,y
+  lsr a
+  bcs l
+  lda ABCOL,y
+  cmp CC
+  bne l
+  lda ABROW,y
+  cmp CR
+  bne l
+  lda ABUNDER,y
+  sty COVER
+  sta MT
+  rts
+bare: sty COVER
+  ldy #43
+  lda (LISTP),y
+  sta MT
+  rts
+END-CODE
+CODE ALOOK \ X = kind of the cell at MP from now on, MT = its look until now: A = its look. X stays
+  txa
+  bne some
+  lda CR               \ CAVE_LOOK of game-hero.fth
+  and #3
+  asl a
+  asl a
+  sta MT2
+  lda CC
+  and #3
+  ora MT2
+  tay
+  lda ACAVEJ,y
+  rts
+some: cpx #K_BRANCH
+  beq branch
+  lda ALOOKS,x
+  rts
+branch: ldy #42
+  lda (MP),y
+  cmp #K_TREE
+  beq right
+  lda #L_BRANCHLEFT
+  .byte $2C
+right: lda #L_BRANCHRIGHT
+  ldy MT               \ dead leaves have dead branches
+  cpy #L_DEAD
+  bcs dead
+  pha
+  lda $7EE0            \ a graveyard
+  and #2
+  cmp #2
+  pla
+  bcc out
+dead: adc #1
+out: rts
 END-CODE
 CODE AEDIT \ A = new kind of the cell, after APLACED: map, picture, the engine's ring
   cmp #0
@@ -376,35 +449,18 @@ CODE AEDIT \ A = new kind of the cell, after APLACED: map, picture, the engine's
   lda #0
 keeps: sta MT2
   tax
-  clc
-  lda MP               \ its picture: LOOK - KIND further
-  adc #$10
-  sta LISTP
-  lda MP+1
-  adc #9
-  sta LISTP+1
-  ldy #43
+  jsr ACOVERED
   lda ACLASS,x         \ a wall that loses the water behind it looks as before
   bmi drawn
-  lda (LISTP),y
-  sta MT               \ dead leaves have dead branches
-  lda ALOOKS,x
-  cpx #K_BRANCH
-  bne picture
-  ldy #42
-  lda (MP),y
-  cmp #K_TREE
-  beq right
-  lda #L_BRANCHLEFT
-  .byte $2C
-right: lda #L_BRANCHRIGHT
-  ldy MT
-  cpy #L_DEAD
-  bcc b1
-  adc #1               \ 2 on: the dead ones
-b1: ldy #43
-picture: sta (LISTP),y
-drawn: txa
+  jsr ALOOK
+  ldy COVER
+  bmi bare
+  sta ABUNDER,y        \ a push block lies there: what it hides
+  bpl drawn
+bare: ldy #43
+  sta (LISTP),y
+drawn: ldy #43
+  txa
   sta (MP),y
   ldy QTAIL
   lda CC
@@ -425,6 +481,43 @@ broken: lda #1         \ the creatures look at the ground anew in this same step
   bne done
   inc GRID_EPOCH+1
 done: rts
+END-CODE
+CODE AREA_UNDER \ X = the game's data stack: kind 6,X and look 4,X of the cell GX, GY that is to be empty. In levels 5-8 what lay behind it comes instead. X and the zero page stay
+  lda AREA_NUMBER
+  cmp #1
+  bne out
+  stx AUSP
+  ldx #14
+save: ldy place,x
+  lda 0,y
+  pha
+  dex
+  bpl save
+  lda $E6              \ GX, GY of game-base.fth
+  sta CC
+  lda $E8
+  sta CR
+  jsr APLACED
+  jsr AREA_KIND
+  cmp #0
+  beq back
+  ldx AUSP
+  sta 6,x
+  tax
+  jsr ACOVERED
+  jsr ALOOK
+  ldx AUSP
+  sta 4,x
+back: ldx #0
+b: pla
+  ldy place,x
+  sta 0,y
+  inx
+  cpx #15
+  bne b
+  ldx AUSP
+out: rts
+place: .byte 0 1 2 $10 $11 $12 $13 $14 $15 $16 $17 $18 $19 $1A $1B
 END-CODE
 CODE ASCAN \ the list is full: the whole map from its first row on
   lda #0

@@ -19,7 +19,7 @@ const BANKS = {
   41: { boxes: ['monkey'], pictures: ['monkey'], extra: ['ALADDER', 'AITEMS'], jumps: [['AMONKEY', 0x1FFD]] },
   42: { boxes: ['manTrap', 'thrown'], pictures: ['manTrap'], jumps: [['AMANTRAP', 0x1FFD]] },
   43: { boxes: ['vampire', 'thrown'], pictures: ['vampire'], extra: ['MOCT'], jumps: [['AVAMPIRE', 0x1FFD]] },
-  45: { boxes: ['frog'], pictures: [], cells: true, finds: true, jumps: [['ATHAWS', 0x1FE5], ['ACOLD', 0x1FE8], ['ACOLDNEW', 0x1FEB], ['AREA_LEVEL', 0x1FEE], ['AREA_LEFT', 0x1FF1], ['AREA_BEFORE', 0x1FF4], ['AREA_STRUCK', 0x1FF7], ['AREA_LATE', 0x1FFA], ['AREA_SPEARED', 0x1FFD]] },
+  45: { boxes: ['frog'], pictures: [], cells: true, finds: true, jumps: [['AREA_UNDER', 0x1FE2], ['ATHAWS', 0x1FE5], ['ACOLD', 0x1FE8], ['ACOLDNEW', 0x1FEB], ['AREA_LEVEL', 0x1FEE], ['AREA_LEFT', 0x1FF1], ['AREA_BEFORE', 0x1FF4], ['AREA_STRUCK', 0x1FF7], ['AREA_LATE', 0x1FFA], ['AREA_SPEARED', 0x1FFD]] },
   46: { boxes: ['yeti', 'thrown'], pictures: ['yeti', 'alien'], jumps: [['AICE', 0x1FFD]] },
   47: { boxes: ['ufo'], pictures: ['ufo', 'alienEject', 'laser', 'ufoCrash', 'psychicWave'], finds: true, extra: ['MOCT'], jumps: [['ASAUCERS', 0x1FFD]] },
   48: { boxes: ['yetiKing', 'alienBoss'], pictures: ['yetiKing', 'alienBoss'], tall: true, jumps: [['AKINGS', 0x1FFD]] },
@@ -126,6 +126,7 @@ function tables(file, number) {
     table('ACLASS', names.map((n, i) => (HOLD[names[dry[i] || i]] || 0) | (liquid[i] === 1 ? 16 : 0) | (is(i, 'tree', 'leaves', 'leavesRight', 'leavesTop') ? 32 : 0) | (is(i, 'spearTop', 'spearBottom') ? 64 : 0) | (kinds[i].flags & 1 ? 128 : 0)));
     table('ADRY', dry);
     if (finds) { const ice = require('../build/art/ice/looks.json'); table('ACAVE', Array.from({ length: 16 }, (_, i) => ice[`bgCave_${i & 3}_${i >> 2}`])); }
+    table('ACAVEJ', Array.from({ length: 16 }, (_, i) => LOOKS[`bgCave_${i & 3}_${i >> 2}`]));
     table('ALOOKS', names.map(n => LOOKS[{ water: 'sWater', waterTop: 'sWaterTop', vine: 'sVine', spikes: 'sSpikes', treeBranch: 'sTreeBranchLeft', web: 'sWeb' }[n]] ?? 0));
     // 1 what a spear trap aims at as an enemy, 2 as a thing; 8 what spears hurt, 4 and throw
     const target = Array(256).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF];

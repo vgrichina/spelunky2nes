@@ -40,6 +40,9 @@ CODE UNDER ( c r -- 0 look c r ) \ GX, GY = c, r; a push block that stands there
   sta 5,x
   sta 6,x
   sta 7,x
+  lda #$AD             \ AREA_UNDER of area-cells.fth: what lay behind it
+  ldy #$E1
+  jsr IG_FAR
   jsr BLOCK_AT
   bcc out
   lda 4,x

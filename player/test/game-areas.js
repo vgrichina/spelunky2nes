@@ -8,8 +8,8 @@
 // flags in compiler/kinds.js say, dark levels are lit, and things that the game does not know are left out.
 const fs = require('fs'), path = require('path'), Module = require('module');
 if (process.env.AREAS !== 'all') throw Error('AREAS=all is missing');
-// of the rules of the areas' creatures the reference has those of the kinds that the ROM has: KINDS of compiler/area-beasts.js. Water and plants
-// that lose their hold and what a cell leaves behind are not joined yet
+// of the rules of the areas' creatures the reference has those of the kinds that the ROM has: KINDS of compiler/area-beasts.js. The crystal skull
+// of the graveyards is not joined yet
 const load = Module._load, SRC = path.join(__dirname, '../../build/levels/game/src/reference');
 Module._load = function (name, ...rest) {
   if (/reference.area-(jungle|ice|temple)\.js$/.test(rest[0]?.filename) && fs.existsSync(path.join(SRC, name + '.js'))) return load.call(this, path.join(SRC, name + '.js'), ...rest);   // the same hero and creatures as the world has
@@ -21,7 +21,9 @@ Module._load = function (name, ...rest) {
     c.resting = resting; c.behind = (k, w, i) => k === K.smashTrap ? behind(k, w, i) : undefined;                 // only a trap that leaves its cell shows what was behind it
     c.after = w => { after?.(w); if (w.hasLava && w.level < 16) temple.lavaTakes(w);   // not on the console yet: ropes that burn, push blocks that sink
       if (w.goldDoor >= 0) { temple.goldDoor(w); if (/^The sceptre/.test(w.message)) { w.say = SAYS.fits; w.message = ''; } } };
-    { const { after } = c; c.after = w => { after(w); if (w.level > 8 && w.level < 13) cold(w); require('../../reference/area-jungle').udjat(w); }; }
+    { const { after } = c; c.after = w => { after(w); if (w.level > 8 && w.level < 13) cold(w); require('../../reference/area-jungle').udjat(w); if (w.level > 8) return;
+      const cells = w.settled ?? 0, hid = Object.keys(w.hidden ?? {}).length; jungle.after(w); if (Object.keys(w.hidden ?? {}).length < hid) saw('something behind a falling cell'); if (w.settled > cells) saw('water and plants that lose their hold', w.settled - cells); }; }
+    const smashed = c.behind; c.behind = (k, w, i) => { if (w.level > 8) return smashed?.(k, w, i); const left = jungle.behind(k, w, i); if (left) saw('something behind a cell'); return left; };
     const cold = w => {                                                     // springs, and the barrier of the alien ship
       const { objects } = w, h = w.hero, vy = objects.map(o => [o, o.vy, o.vx]), hy = h.vy, was = w.emitter, lent = objects.filter(o => o.slot === undefined && o.category !== 'creature' && !o.buried);   // things have no slot here; in view all are there
       for (const o of lent) o.slot = 99; ice.cold(w); for (const o of lent) delete o.slot;
@@ -46,9 +48,9 @@ Module._load = function (name, ...rest) {
     // an arrow trap sees the box of a creature's picture; a ray, a wave and magma never (oDetritus is not among the collisions of oArrowTrapTest)
     c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'fly'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
     // of what the temple's levels have the console knows lava, also behind a trap that rests
-    global.templeLava = (w, things) => { const hidden = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell) hidden.push({ type: 'hiddenCell', x: things[i + 1] * 16, y: things[i + 2] * 16, extra: things[i + 3] });
+    global.templeLava = (w, things) => { w.hidden = {}; if (w.level < 9) { w.cemetery = w.flags.cemetery; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell && things[i + 3]) w.hidden[things[i + 2] * w.cols + things[i + 1]] = things[i + 3]; } const hidden = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell) hidden.push({ type: 'hiddenCell', x: things[i + 1] * 16, y: things[i + 2] * 16, extra: things[i + 3] });
       const t = Object.assign(Object.create(w), { objects: hidden, flags: { cityOfGold: w.flags.cityOfGold } }); temple.setUp(t); w.mainExit = w.exit; for (const n of ['spurts', 'hasLava', 'temple', 'goldDoor']) w[n] = t[n];
-      for (const h of hidden) w.spawn('hiddenCell', h.x, h.y, { extra: h.extra, static: true }); w.traps = [];
+      if (w.level > 8) for (const h of hidden) w.spawn('hiddenCell', h.x, h.y, { extra: h.extra, static: true }); w.traps = [];
       for (let i = 0; things[i]; i += 4) if ([B.THING.smashTrap, B.THING.smashTrapLit].includes(things[i])) { const o = w.spawn(things[i] === B.THING.smashTrap ? 'smashTrap' : 'smashTrapLit', things[i + 1] * 16, things[i + 2] * 16, { extra: things[i + 3], static: true, category: 'solid' }); temple.settle(o, w); w.traps.push(o); } };
     // just before the first creature's turn the console does what the rays have broken, the ice that a yell has loosened, and rays and waves that hit him
     const { step } = c; c.step = (o, w) => { iceTurn?.(w); if (!o.dead) step(o, w); };
@@ -75,7 +77,7 @@ put('  play.place = () => { // before a step of the ROM\n', '  globalThis.before
 // the creatures
 put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", "; const mineLists = creaturePictures(JSON.parse(art('creature-states.json')), sprites); let lists = mineLists; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
 put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + (o.type === "manTrap" && o.pic === 1 && o.meal ? 3 + o.meal : o.pic) : people[o.type] ?');
-put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 8 && level < 13) coldAt(w, g.things); if (level > 12 && level < 16) templeLava(w, g.things); w.market = null; for (let i = 0; g.things[i]; i += 4) if (g.things[i] === THING.xMarket) w.market = { x: g.things[i + 1] * 16, y: g.things[i + 2] * 16 }; const makes = w.spawn; w.spawn = (t, ...a) => { if (t === "sight" && w.time && w.hasSlot && !w.hasSlot()) return { dead: true }; if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
+put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 8 && level < 13) coldAt(w, g.things); if (level > 4 && level < 9 || level > 12 && level < 16) templeLava(w, g.things); w.market = null; for (let i = 0; g.things[i]; i += 4) if (g.things[i] === THING.xMarket) w.market = { x: g.things[i + 1] * 16, y: g.things[i + 2] * 16 }; const makes = w.spawn; w.spawn = (t, ...a) => { if (t === "sight" && w.time && w.hasSlot && !w.hasSlot()) return { dead: true }; if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
 // a caveman whom a creature of ours kills while he is stunned counts when he comes to rest
 put("    play.kills().forEach(", "    if (areaNow & 1 && play.w.spearTraps) { const T = play.w.spearTraps, m = k => nes.prgRam[k - 0x6000]; if (m(0x67A8) !== T.length) bad('spear traps', m(0x67A8), T.length); const F = (play.w.falling ?? []).map(b => b.i % COLS + ',' + (b.i / COLS | 0) + ':' + b.left).sort().join(' '), G = Array.from({ length: m(IDOLFALL[0]) }, (_, i) => [m(IDOLFALL[1] + i), m(IDOLFALL[2] + i), m(IDOLFALL[3] + i)]).filter(b => b[0] && b[2] < 128).map(b => b[0] + ',' + b[1] + ':' + b[2]).sort().join(' '); if (F !== G) bad('idol blocks', G + ' raw ' + [0x67AE, 0x67A9, 0x6790, 0x6791, 0x6798, 0x67A0, 0x67A1, 0x67AC, 0x67AD, 0x7DF4].map(m), F); T.forEach((t, i) => { const got = m(0x66E8 + i) ? m(0x6718 + i) & 63 : 'gone', want = t.gone ? 'gone' : t.rest; if (got !== want) bad(`spear trap ${i} at ${t.x},${t.y}, creatures ${play.mobs().map(o => o.type + '/' + play.slot(o) + ' ' + [o.x, o.y, o.active, o.status])}, things ${thingsNow()}; ${play.items().map(o => o.type + '/' + itemSlots.get(o) + ' ' + o.x + ',' + o.y)}`, got, want); }); }\n    for (const o of play.w.objects) if (o.falls && o.status === 99) { o.falls = false; play.w.stats.kills++; play.w.stats.cavemanKills = (play.w.stats.cavemanKills ?? 0) + 1; }\n    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    for (const o of play.mobs()) if (o.active && /^magma/.test(o.type)) result.beasts[o.type] = (result.beasts[o.type] ?? 0) + 1;\n    play.kills().forEach(");
 put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'])");
@@ -94,7 +96,7 @@ put('  result.pictured[a.list] =', "  if (o.type === 'manTrap') a.at = (o.anim >
 // WALK=1: from level 5 through the exit of each level to the next, a short stay in each, with always hearts enough; 12 levels go from 5 to 15 and to a new cave
 put('STEPS = 420', 'STEPS = process.env.WALK ? 50 : 420');
 put('const leave = done', 'const leave = !!process.env.WALK || done');
-put('if (MANY && !h.dead', 'if ((MANY || process.env.WALK || process.env.SPEARS || process.env.IDOL) && !h.dead');
+put('if (MANY && !h.dead', 'if ((MANY || process.env.WALK || process.env.SPEARS || process.env.IDOL || process.env.SETTLE) && !h.dead');
 put('// The LOOK plane at the start', `const NAMES = ['mines', 'jungle', 'ice', 'temple', 'olmec'], own = f => fs.readFileSync(path.join(root, 'build/art', NAMES[areaNow], f));
 const mineRope = pages[pages.length - 1], areaRope = ropePicture(-4, 0x13, 0, -4, 0x10);
 function useArea(level) {
@@ -145,8 +147,11 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
         if (free(x, y) && free(x + 12 * d, y)) return { kind: 'scene', name: 'shot', x, y, pad: d > 0 ? 1 : 2, dash: [[d > 0 ? 1 : 2, 2], [B, 2], [0, 44], [B, 2], [0, 44]] }; } }
     else if (!o && rocks.length) { const p = near(rocks[rnd(rocks.length)]); if (p) return { kind: 'scene', name: 'arming', ...p, pad: B | DOWN, dash: [[0, 6]] }; }
   }
+  // SETTLE=2: he lays bombs down beside a trunk or a grave, and waits
+  if (process.env.SETTLE === '2' && !w.held) { const k = w.kind, spots = []; k.forEach((v, i) => { if ((v === KIND.tree || v === KIND.grave) && (!globalThis.bySpikes || bySpikes(w, i))) for (const d of [-1, 1]) { const x = (i % COLS + d) * 16 + 8, y = (i / COLS | 0) * 16 + 8; if (kindFlags[k[i + d + COLS]] & flags.solid && free(x, y)) spots.push([x, y]); } });
+    if (spots.length) { const [x, y] = spots[rnd(spots.length)]; play.arms = true; return { kind: 'scene', name: 'bomb at a trunk', x, y, pad: 0, dash: [[0, 14], [B | DOWN, 2], [0, 14], [B | DOWN, 2], [0, 80]] }; } }
   // IDOL=1: he takes the idol that lies on blocks that fall, and stays or runs
-  if (process.env.IDOL && !w.held && !w.falling) { const o = play.items().find(o => o.type === 'goldIdol' && !o.held); if (o) return { kind: 'scene', name: 'idol on blocks', x: o.x, y: o.y, pad: B | DOWN, dash: [[0, rnd(2) ? 60 : 4], [1 + rnd(2), 30], [0, 20]] }; }
+  if (process.env.IDOL && !w.held && !w.falling) { const o = play.items().find(o => o.type === 'goldIdol' && !o.held || o.type === 'crystalSkull'); if (o) return { kind: 'scene', name: 'idol on blocks', x: o.x, y: o.y, pad: B | DOWN, dash: [[0, rnd(2) ? 60 : 4], [1 + rnd(2), 30], [0, 20]] }; }
   // BEAST=type: levels that have one; he is put beside it with a whip
   if (process.env.BEAST) {
     if (w.hero.fallTimer > 15) return null;   // the console has taken the hearts of this fall already
@@ -434,7 +439,22 @@ if (process.env.SPEARS) {
       if (spots.length) { const i = spots[rnd(spots.length)]; put.x = i % COLS * 16 + 8; put.y = (i / COLS | 0) * 16 + 8; } }
     const { x, y, pad } = put; put = null;`);
 }
-if (process.env.IDOL) { put('    let g = generate(seed, level, state);', `    for (let n = 0; n < 3000 && !(generate(seed, level, state).kind.includes(KIND.trapBlock) && generate(seed, level, state).things.some((v, k) => k % 4 === 0 && v === THING.goldIdol)); n++) seed = (seed + 1) >>> 0;\n    let g = generate(seed, level, state);`); put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 40 === 5'); }
+if (process.env.SETTLE === '2') put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 130 === 5');
+if (process.env.IDOL) { if (!process.env.PLANTS) put('    let g = generate(seed, level, state);', `    for (let n = 0; n < 3000 && !(generate(seed, level, state).kind.includes(KIND.trapBlock) && generate(seed, level, state).things.some((v, k) => k % 4 === 0 && [THING.goldIdol, THING.crystalSkull].includes(v))); n++) seed = (seed + 1) >>> 0;\n    let g = generate(seed, level, state);`); put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 40 === 5'); }
+// levels 5-8: water that runs out or gets waves, and what lay behind a cell
+globalThis.LATER = { [K.water]: 'sWater', [K.waterTop]: 'sWaterTop', [K.vine]: 'sVine', [K.spikes]: 'sSpikes', [K.treeBranch]: 'sTreeBranch', [K.web]: 'sWeb' };
+put("        else if (w.kind[i] === KIND.exit) look[i] = names.sExit;", "        else if (areaNow === 1 && w.kind[i] !== before[i] && LATER[w.kind[i]]) { let n = LATER[w.kind[i]]; if (w.kind[i] === KIND.treeBranch) { const right = w.kind[i - 1] === KIND.tree; n += w.flags.cemetery ? right ? 'DeadR' : 'DeadL' : right ? 'Right' : 'Left'; } const t = blocks.find(t => !t.sprite && t.cell === i); if (t) t.under = names[n]; else look[i] = names[n]; }\n        else if (w.kind[i] === KIND.exit) look[i] = names.sExit;");
+// SETTLE=1: he is put beside water, plants and cells with something behind them; SETTLE=2: beside trunks and graves. With BOMBS=1 and LAKE=1 or PLANTS=1 (graveyards)
+if (process.env.SETTLE) put('    const { x, y, pad } = put; put = null;', `    if (rnd(5) && !scene && !toExit && Math.abs(put.x - play.w.exit.x) > 24) { const w = play.w, k = w.kind, solid = i => !!(kindFlags[k[i]] & flags.solid), free = i => !(kindFlags[k[i]] & (flags.solid | 16)), spots = [], names = [${[K.water, K.waterTop, K.tree, K.treeBranch, K.leaves, K.vine, K.vineTop]}];
+      k.forEach((v, i) => { const c = i % COLS, r = i / COLS | 0; if (r < 2 || r > w.rows - 4 || c < 2 || c > COLS - 3 || !free(i) || !free(i - COLS) || !solid(i + COLS) || names.includes(v)) return; for (const d of [-2, -1, 0, 1, 2]) for (const e of [-1, 0, 1]) { const j = i + d + e * COLS; if (process.env.SETTLE === '2' ? !e && Math.abs(d) < 2 && [${K.tree}, ${K.grave}].includes(k[j]) : w.hidden?.[j] || names.includes(k[j])) { spots.push(i); return; } } });
+      if (spots.length) { const i = spots[rnd(spots.length)]; put.x = i % COLS * 16 + 8; put.y = (i / COLS | 0) * 16 + 8; } }
+    const { x, y, pad } = put; put = null;`);
+// PLANTS=1: only graveyards
+if (process.env.PLANTS) {   // PLANTS=1; with IDOL=1 those with an idol on blocks; PLANTS=spikes: with spikes behind a grave
+  globalThis.wantedGraves = g => { if (!g.flags.cemetery) return false; const has = f => g.things.some((v, k) => k % 4 === 0 && f(v, k)); if (process.env.IDOL) return has(v => v === B.THING.goldIdol || v === B.THING.crystalSkull); return process.env.PLANTS !== 'spikes' || has((v, k) => v === B.THING.hiddenCell && g.things[k + 3] === K.spikes && g.kind[g.things[k + 2] * 42 + g.things[k + 1]] === K.grave); };
+  globalThis.bySpikes = (w, i) => process.env.PLANTS !== 'spikes' || w.hidden?.[i] === K.spikes;
+  put('    let g = generate(seed, level, state);', `    for (let n = 0; n < 30000 && !wantedGraves(generate(seed, level, state)); n++) seed = (seed + 1) >>> 0;\n    let g = generate(seed, level, state);`);
+}
 put('  const items = () => w.objects.filter', `  if (level === 16) {
     // The tall room uses a 64-pixel vertical margin. The entrance picture
     // begins at y = 400, as in oOlmec.gml's Create event.
@@ -596,6 +616,9 @@ const FAULTS = {
   onRopes: rom => swapped(rom, 41, [0xE9, 3, 0xC9, 12], 3, 0),                // monkeys find no rope: BEAST=vampire LEVEL=5, start 15, step 464
   trapMeal: rom => swapped(rom, 67, [0x29, 0x18, 0x18, 0xF0], 1, 0),          // BEAST=manTrap FEED=damsel: the picture without her
   trapKill: rom => swapped(rom, 42, [0xA9, 0x40, 0x0D, 0x37, 0x7F], 1, 0),    // FEED=shopkeeper: the kill is not counted
+  settleNever: rom => swapped(rom, 45, [0xC9, 1, 0xD0, 0x2E, 0xA5], 1, 9),   // SETTLE=1 BOMBS=1: water and plants stay
+  hiddenNever: rom => swapped(rom, 45, [0xC9, 1, 0xD0, 0x43, 0x8E], 1, 9),    // SETTLE=1 BOMBS=1: nothing comes out from behind a cell
+  listLost: rom => swapped(rom, 45, [0xA0, 30, 0xB9, 0xEE, 0x7E], 3, 0xF1),   // SETTLE=1 BOMBS=1: the list of what is drawn comes back shifted
   spearBlunt: rom => swapped(rom, 45, [0x38, 0xE9, 28, 0xC9, 4], 2, 40),       // SPEARS=1: a spear does no harm
   spearSide: rom => swapped(rom, 45, [0x69, 3, 0xC9, 7], 3, 1),                   // SPEARS=1: nobody but the hero is in line
   spearPicture: rom => { for (let b = 0; b < 256; b++) try { swapped(rom, b, [0x29, 0x7F, 0x38, 0xE9, 20], 4, 21); } catch {} }, // SPEARS=1: a picture late
