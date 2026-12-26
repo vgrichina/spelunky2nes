@@ -72,7 +72,7 @@ function wholeGame(T) {
   // the ice caves have no floor: out of the abyss he comes back to the entrance
   const home = { x: h.x, y: h.y }; let put = null, falls = 0; play.place = () => { if (!h.dead && !w.exited) heal(); if (level > 8 && level < 13 && h.y > (w.rows - 4) * 16 && h.vy > 0 && !put && !h.dead && !w.exited) { put = home; falls++; } if (!put || h.whipping || s.byte('IN') & B) return; const { x, y } = put; put = null; s.sincePut = 0; h.x = x; h.y = y; s.set('H_X', x); s.set('H_Y', y); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0); };
   const go = (x, y) => { put = { x, y }; for (let i = 0; put && i < 30; i++) steps(1); steps(1); };
-  if (PIECE === 1) { // things to lose on the way
+  if (PIECE === 1) { steps(1); // things to lose on the way, not in the middle of a step
     let bits = 0; w.bombs = 40; w.ropes = 30; for (const n of ['BOMBS', 'IG_BOMBS']) s.poke(n, 40); for (const n of ['ROPES', 'IG_ROPES']) s.poke(n, 30);
     for (const n of run.gear) { w.equipment[n] = true; bits |= 1 << GEAR.indexOf(n); } s.set('H_GEAR_LO', bits); s.set('TALKGEAR', bits); play.says.has();
   }
