@@ -5,7 +5,7 @@
 // node compiler/game-bank.js --fixed out NAME...: out/fixed.fth, the words of game.img that bank 22 calls, and out/more-*.fth with its variables
 // toolsDir has reference/hero-tables.js and forth/tools/pack-frames.js.
 //   out/data.bin   PRG banks 2 and 4-14, for forth/tools/nes.js      out/chr.bin  all tiles
-//   out/game-data.fth  numbers for forth/forth/game*.fth    out/cold-data.fth  tables for bank 21, out/start-data.fth  for bank 27
+//   out/game-data.fth  numbers for forth/forth/game*.fth    out/cold-data.fth  tables for bank 21, out/pose-data.fth  for bank 22, out/start-data.fth  for bank 27
 //      out/hero-tables.fth  places of the hero's tables
 // The bank maps are PRG and CHR below; the 4 KB CHR banks are those of the ExRAM byte.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
@@ -130,7 +130,7 @@ function addCode(out, ...mobs) {
   for (const f of mobs) fs.readFileSync(f).copy(all, (+/(\d+)\.bin$/.exec(f)[1] - 3) * K8);                  // the number is in the name
   code.copy(all, (PRG.code - 3) * K8);
   for (const bank of [PRG.sprites, PRG.sprites2]) fs.readFileSync(at('draw-5.bin')).copy(all, (bank - 3) * K8 + 0xF00);   // over the tables of the frames for the drawer of the engine
-  if (more.length > K8 - 3) throw Error('bank 22 is too full');
+  if (more.length > K8 - 6) throw Error('bank 22 is too full');
   const known = new Set(fs.readFileSync(at('fixed.fth'), 'latin1').match(/jmp \$\w+/g).map(j => parseInt(j.slice(5), 16)));
   const wrong = new Set(fs.readFileSync(at('more.sym'), 'latin1').split('\n').map(l => parseInt(l, 16)));
   for (let i = 0; i < more.length - 2; i++) if (more[i] === 0x20 || more[i] === 0x4C) {          // a call of a fixed word that has another place in game.img
@@ -138,7 +138,7 @@ function addCode(out, ...mobs) {
     if ((to >= 0x8000 && to < 0xC000 || to >= 0xE000 && to < 0xF000) && wrong.has(to) && !known.has(to)) throw Error(`bank 22 calls ${to.toString(16)}: name it in forth/game.sh (more.sym has it)`);
   }
   more.copy(all, (PRG.more - 3) * K8);
-  all.set([0x4C, address(at('more.sym'), 'MORE-WORK') & 255, address(at('more.sym'), 'MORE-WORK') >> 8], (PRG.more - 2) * K8 - 3);   // its one door, at DFFD
+  ['MORE-WORK', 'POSE'].forEach((n, i) => { const a = address(at('more.sym'), n); all.set([0x4C, a & 255, a >> 8], (PRG.more - 2) * K8 - 3 * i - 3); });   // its doors, at DFFD and DFFA
   fs.writeFileSync(at('data.bin'), all);
   fs.rmSync(at('game.bank'));                                                              // nes.js would put it at bank 30
   fs.writeFileSync(at('game.mlb'), fs.readFileSync(at('game.mlb'), 'latin1').replace(/^NesPrgRom:(3[CD][0-9A-F]{3}):/gm, (_, a) => 'NesPrgRom:' + (parseInt(a, 16) - (30 - PRG.code) * K8).toString(16).toUpperCase() + ':'), 'latin1');
@@ -226,8 +226,9 @@ function build(art, generator, sound, out, tools) {
     ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => CREATURES.some(n => things[THING[n]].object === t.object) ? 1 : itemPicture(t.id) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal.bin').subarray(0, 32)]), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'cold-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL HIDE',
     `${require('./game-areas').TABLES} CONSTANT KIND_FLAGS`,
-    ...table8('ANIM_LENGTH', lists.map(l => l.length)), ...table8('ANIM_START', starts(lists)), ...table8('ANIM_FRAMES', lists.flat()),
     ...table8('C_NEXT', lists8.map(l => l.next)), ...table8('C_MIRROR', lists8.map(l => +l.mirror)), ...table8('C_LENGTH', mobs.map(l => l.length)), ...table8('C_START', starts(mobs).map(n => n & 255)), `${high + 1} CONSTANT C_HIGH`, ...table8('C_FRAMES', mobs.flat().map(p => p[0])), ...table8('C_STEPS', mobs.flat().map(p => p[1] / 2)), ''].join('\n'));
+  fs.writeFileSync(path.join(out, 'pose-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${require('./game-areas').TABLES} CONSTANT KIND_FLAGS`,
+    ...table8('ANIM_LENGTH', lists.map(l => l.length)), ...table8('ANIM_START', starts(lists)), ...table8('ANIM_FRAMES', lists.flat()), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'more-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', ...table8('LOOT_ICONS', LOOTS.flatMap(n => [0, 256, 512, 768, 1024].map(q => table[names[n] + q]))), ...table8('KILL_FRAMES', KILLERS.map(n => n && (!sprites[n].page || GUESTS.includes(n)) ? number(sprites[n].page, sprites[n].frames[0]) : 255)), ''].join('\n'));
   console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.frames[0]} and ${hero2.frames[0]} frames of sprites in ${hero0.frames.length} and ${hero2.frames.length} bytes`);
 }

@@ -286,7 +286,7 @@ const head = hero.slice(0, hero.indexOf('CODE H_ABS')), isNear = (at, n) => (at 
 hero.slice(head.length).replace(/^(?:CODE (\S+)[^]*?^END-CODE|: (\S+)[^]*?;[ \t]*(?:\\.*)?$|(?:HEX|DECIMAL)$)\n?/gm, (t, code, colon, at) => { if (isNear(at + head.length, code)) nearText += t; else if (code || colon) isFar.push(t); else { nearText += t; isFar.push(t); } });
 write('hero-near.fth', head + nearText);
 // the equipment, the webs and his start, which are seldom called, go into bank 27
-const seldom = t => /^(CODE H_BREAK_WEB|CODE H_CLEAR|: HERO-INIT)\s/.test(t), web = isFar.filter(seldom).join(''), far = isFar.filter(t => !seldom(t)).join(''), gear = far.indexOf('CODE H_GEAR_DISARM'), rest = far.indexOf('CODE H_LADDER_INPUT');
+const seldom = t => /^(CODE H_BREAK_WEB|CODE H_CLEAR|: HERO-INIT)\s/.test(t), web = swap(isFar.filter(seldom).join(''), '  H_SCAN_BLOCKS HERO-DIRTY ;', '  0 32569 C! 0 32619 C! H_SCAN_BLOCKS HERO-DIRTY ;')   /* a new life: he does not swim (7F39) and is in no man trap (7F6B) */, far = isFar.filter(t => !seldom(t)).join(''), gear = far.indexOf('CODE H_GEAR_DISARM'), rest = far.indexOf('CODE H_LADDER_INPUT');
 if (!web || gear < 0 || rest < gear) throw Error('game-link: the equipment in hero.fth has changed');
 write('hero-far.fth', 'DECIMAL\n' + far.slice(0, gear)); write('hero-gear.fth', 'DECIMAL\n' + far.slice(gear, rest) + web); write('hero-far-2.fth', 'DECIMAL\n' + far.slice(rest));
 // his tables come to the start of the bank; six of them hold the high bytes of addresses

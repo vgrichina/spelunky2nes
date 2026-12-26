@@ -421,6 +421,14 @@ function run(seed) {
         note('fast: ' + (o.status >= 98 ? 'a body' : 'one that lives') + (axis !== 1 ? o.vx < 0 ? ', left' : ', right' : '') + (axis ? o.vy < 0 ? ', up' : ', down' : ''));
       }
     }
+    if (fast(30) === 0 && objects.length < 30) {   // two to five pellets at once: one knocks the gun out of his hands, the next may kill him in the same step
+      const can = awake.filter(o => !o.held && o.hp > 0 && !o.deadBody && ['shopkeeper', 'skeleton', 'giantSpider'].includes(o.type)), sellersFirst = can.filter(o => o.type === 'shopkeeper' && o.hasGun), from = sellersFirst.length ? sellersFirst : can, o = from[fast(Math.max(1, from.length))], side = fast(2) ? 1 : -1;
+      if (o && o.x > 48 && o.x < cols * 16 - 64) {
+        if (o.type === 'shopkeeper') { o.hp = 1 + fast(10); write(O.OHP + o.slot, o.hp); }
+        for (let k = 2 + fast(4); k--;) make('bullet', 0xE6, o.x + 8 - side * (4 + fast(24)), o.y + 4 + fast(9), side * (1536 + fast(1024)), 0);
+        note('several pellets at a ' + o.type);
+      }
+    }
     if (awake.length && rand(45) === 0) {
       const own = awake.filter(o => ['shopkeeper', 'damsel', 'giantSpider', 'caveman'].includes(o.type)), from = rand(2) && own.length ? own : awake;
       const o = from[rand(from.length)], source = [0, 0, 1, 2, 4, 4, 5, 6, 7][rand(9)], amount = [1, 2, 2, 1, 1, 4, 4 + rand(7), 99][source], fromX = o.x + 8 + rand(40) - 20, was = o.type;
@@ -474,7 +482,7 @@ function run(seed) {
       put(at.x, at.y);
     }
     if (rand(objects.filter(o => o.type === 'shopkeeper').length > 1 ? 150 : 700) === 0) {
-      const o = rand(2) && awake.filter(made).length ? awake.filter(made)[0] : h; setWord(sym['MT_SLOT'], o === h ? 255 : o.slot); command(6); world.anger(o); }
+      const o = rand(2) && awake.filter(made).length ? awake.filter(made)[0] : h; setWord(hero.H_X, h.x); setWord(hero.H_Y, h.y); setWord(sym['MT_SLOT'], o === h ? 255 : o.slot); command(6); world.anger(o); }
     if (rand(3000) === 0) { setWord(sym['MT_SLOT'], 254); command(6); note('anger: all'); for (const o of objects.filter(o => o.type === 'shopkeeper')) world.anger(o); }
     // --- the same as the items' code asks for it: whip and blast boxes, each creature once; a creature out of a jar ---
     const boxes = (op, marks, b, amount, source, fromX) => {
@@ -713,12 +721,14 @@ function run(seed) {
       compared++; const state = read(TSTATE + i); if ((state > 0 && state < 128) !== (!p.dead && !p.fired)) fail('trap ' + i, [state, p]); });
     const slots = [];
     for (let i = 0; i < 64; i++) if (read(O.OTYPE + i) && !(read(O.OFL + i) & 2)) slots.push(i);
+    let lowest = 64;   // the items' code lists new things from the highest slot down: that has to be the order in which they were made
     if (slots.length !== items.length) fail('number of items', [slots.map(i => read(O.OTYPE + i)), items]);
     for (const o of items) {
       const same = i => read(O.OTYPE + i) === ITEMS[o.type] && wide('OXL', 'OXH', i) === o.x && wide('OYL', 'OYH', i) === o.y && wide('OVXL', 'OVXH', i) === o.vx && wide('OVYL', 'OVYH', i) === o.vy && read(WIDTH + i) === 2 * o.half && read(HEIGHT + i) === o.top + o.bottom;
       const at = o.slot !== undefined ? (same(o.slot) ? o.slot : -1) : slots.findLast(i => same(i) && !items.some(p => p.slot === i)) ?? -1;
       compared += 7;
       if (at < 0) fail('item', [o, [O.OTYPE, O.OXL, O.OXH, O.OYL, O.OYH, O.OVXL, O.OVXH, O.OVYL, O.OVYH].map(a => read(a + (o.slot ?? 0)))]);
+      if (o.slot === undefined) { if (at > lowest) fail('new things in another order', items.filter(o => o.slot === undefined).map(o => o.type)); if (lowest < 64) note('several new things in a step'); lowest = at; }
       o.slot = at;
     }
     if (word(MRANDOM) !== x || word(MRANDOM + 2) !== w) fail('random numbers', [word(MRANDOM), x, word(MRANDOM + 2), w]);

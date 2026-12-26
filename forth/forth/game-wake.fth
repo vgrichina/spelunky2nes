@@ -2,9 +2,11 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-wake.fth: WAKE_THINGS for the game, in the place of that of objects.fth (compiler/game-link.js). It looks through all things of the
 \ level only when the window has come to another cell. Those near it that are not there yet go into a list of 15, and only these are looked
-\ at in the other steps. More of them: all are looked at in each step.
+\ at in the other steps. More of them: all are looked at in each step. Some levels have more things than the 64 slots: with fewer than 16
+\ free, IG_REMOVED bit 7 asks IG_GIVE_BACK of item-native.fth for more, before the blast or the step that needs them.
 HEX
 F BUFFER NEARBY        \ numbers of things
+VARIABLE WAKESUM       \ how many slots were in use when it asked for more the last time
 VARIABLE NEARN         \ how many; 16 = too many
 CODE WAKE_THINGS
   jsr SELECT_DATA
@@ -31,7 +33,17 @@ CODE WAKE_THINGS
   ldy NEARN
   cpy #$10
   beq all
-  ldy #0
+  lda $71DA            \ IG_COUNT
+  clc
+  adc $70D8            \ MCOUNT
+  cmp #48
+  bcc calm
+  cmp WAKESUM          \ once for each new number: if nothing can give a slot back, asking costs time
+  beq calm
+  sta WAKESUM
+  lda #$80
+  sta $71E6
+calm: ldy #0
 few: cpy NEARN
   bcs out
   sty WAKESTART
@@ -57,7 +69,14 @@ had: ldy WAKESTART
   iny
   bne few
 out: rts
-all: lda #1
+all: lda $71DA            \ IG_COUNT
+  clc
+  adc $70D8            \ MCOUNT
+  cmp #48
+  bcc many
+  lda #$80
+  sta $71E6
+many: lda #1
   sta WAKEVALID
   lda WALKPROBE
   sta WAKEOLDCOL
@@ -161,7 +180,11 @@ try: ldy #0            \ THIDX, THPTR: it comes to be, if it is in the window
   lda TH_TYPE
   jsr ALLOC_OBJ
   cmp #$FF
-  beq no
+  bne ok
+  lda #$C0             \ full: this one again, when IG_GIVE_BACK has made room
+  sta $71E6
+  rts
+ok:
   ldy THIDX
   lda #1
   sta CREATED,y

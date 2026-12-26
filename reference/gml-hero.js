@@ -303,8 +303,8 @@ function playerStep(h,m,pad,math=doubles,move=movePixel,equipment={},ball=null) 
         if(h.stunTimer>0)h.stunTimer--;
         if(h.stunTimer<1)h.stunned=false;
     }
-    const burns=m.extra(h.x,h.y+6,1,1,LAVA);
-    if(burns){h.hp=0;h.vx=0;h.vy=F(0.1);h.bounced=true;}                       // 467-483; he is dead at the end of this step only, 2122
+    const out=m.open&&!h.dead&&h.y>m.rows*16+16,burns=out||m.extra(h.x,h.y+6,1,1,LAVA);      // out: 491-511, he fell out of the level
+    if(burns){h.hp=0;h.vx=0;h.vy=out?0:F(0.1);h.bounced=true;}                       // 467-483; he is dead at the end of this step only, 2122
     if(equipment.jetpack&&ground(h))h.jetpackFuel=50;
     if(h.capeOpen||h.parachuteOpen)h.fallTimer=0;
     if(h.vy>0&&h.state!==CLIMBING){

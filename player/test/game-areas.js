@@ -3,7 +3,7 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 // AREAS=all node player/test/game-areas.js [levels = 22] [processes = 3] [load, or -] [number of the first level = 0]
 // player/test/game.js for levels 5 to 15: the same test, with what differs put in below: height, looks, pictures and colours of the area, the
-// generator's reference with its second state, and the way on from level to level up to 15. LEVEL=n: only levels n (and those he then comes to).
+// generator's reference with its second state, and the way on from level to level up to 15. LEVEL=n: only levels n (and those he then comes to). LAKE=1: only jungles with a lake.
 // Until the areas' own creatures and things are in the ROM the reference goes without them too: water, lava, ice and vines' leaves are what their
 // flags in compiler/kinds.js say, dark levels are lit, and things that the game does not know are left out.
 const fs = require('fs'), path = require('path'), Module = require('module');
@@ -53,8 +53,27 @@ put('edge = [names.bgCaveTop_0_0, names.bgCaveTop_1_0];', 'edge = edgeLooks();')
 put('look[i] === names.sBrickGold || look[i] === names.sBrickGoldBig', 'goldLooks().includes(look[i])');
 put("function follow(s, seed, level, g, progress) {\n", "function follow(s, seed, level, g, progress) {\n  ROWS = g.rows ?? 34; useArea(level); result.each[level] = (result.each[level] ?? 0) + 1;\n");
 put('assert.equal(compareLevel(g, m), undefined, what);', "assert.equal((level > 4 ? require('./gen-areas').compare : compareLevel)(g, m), undefined, what);");
-// the reference without water, ice and thin floors: the hero does not know them yet
-put('  const look = shownLook(g), blocks', '  w.map.cellExtra = new Proxy({}, { get: () => 0, set: () => true });\n  const look = shownLook(g), blocks');
+// levels 9-12: thin ice melts under him, and he falls out below the last row. Things in the ROM still have a floor there, and know
+// neither that a platform is 9 pixels high nor how thin the ice is: only his own reference knows. Platforms do not fall yet
+let heroMap = null, heroLow; const heroRules = require('../../build/levels/game/src/reference/hero'), heroStep = heroRules.step;
+heroRules.step = (h, m, ...rest) => { if (m === heroMap) { m.open = true; m.low = heroLow; } try { return heroStep(h, m, ...rest); } finally { m.open = false; if (m === heroMap) m.low = undefined; } };
+globalThis.heroOn = (m, low) => { heroMap = m; heroLow = low; };
+// put somewhere else he has to look at the map again, as after a teleporter (HERO-DIRTY); and he is put into lakes too
+put("s.set('H_X', x); s.set('H_Y', y);\n  };", "s.set('H_X', x); s.set('H_Y', y); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0);\n  };");
+put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();', `  const WET = KIND.water;
+  if (w.kind.includes(WET) && rnd(2)) for (let i = 0; i < 400; i++) { const x = 24 + rnd(COLS * 16 - 48), y = (1 + rnd(ROWS - 3)) * 16 + 8; if (w.kind[(y >> 4) * COLS + (x >> 4)] === WET && free(x, y)) return { kind: 'scene', name: 'lake', x, y, pad: rnd(3), dash: [] }; }
+  const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();`);
+put('  const look = shownLook(g), blocks', `  const look = shownLook(g);
+  if (level > 8 && level < 13) {
+    const I = require('../../reference/area-ice'), { KIND: K } = require('../../compiler/kinds'), thin = [], step = w.step; const low = new Uint8Array(w.kind.length); heroOn(w.map, low);
+    w.kind.forEach((k, i) => { if (k === K.thinIce || k === K.darkFall) low[i] = 9; if (k === K.thinIce) thin.push({ i, left: 60 }); }); w.thin = thin;
+    w.step = (...a) => {
+      const left = w.thin.map(t => t.left); I.wear({ hero: w.hero, map: w.map, cols: w.cols, kind: {}, thin: w.thin, falls: [] }); const r = step.apply(w, a); if (w.paused) { w.thin.forEach((t, j) => { t.left = left[j]; }); return r; }
+      w.melted = -1; for (const t of w.thin) if (w.kind[t.i] === K.thinIce && t.left > 0 && t.left < 60) look[t.i] = names.sThinIce1 + 5 - Math.floor((t.left - 1) / 10);
+      w.map.low = low; I.melt(w); w.map.low = undefined; return r;
+    };
+  }
+  const blocks`);
 put("    'MAKE-LEVEL'() {", "    'NEW-MAP'() {");
 put("function waitScreen(s, name) {\n", "function waitScreen(s, name) {\n  useArea(1);\n");
 put("  if (!from) { starts(); Object", "  if (!from) { Object");
@@ -66,7 +85,8 @@ put('  let scene = null, toExit', "  if (play.w.level > 8 && play.w.level < 13) 
 put(' unmade: 0,', ' unmade: 0, sunk: 0,'); put('levels left early as more than 16 things had been made there', 'levels left early as more than 16 things had been made there, ${all.sunk} as a creature fell out of the ice caves');
 put('s.music > 100', 's.music > 10');                                          // the walks are short
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");
-put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || 5 + i % 11, state');
+put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || (process.env.LAKE ? 5 + i % 4 : 5 + i % 11), state');
+if (process.env.LAKE) put('    if (i % 5 === 1 && level > 1) while', '    while (!generate(seed, level, state).flags.lake) seed = (seed + 1) >>> 0;\n    if (false) while');
 put('while (!generate(seed, level, state).flags.dark) seed', 'for (let n = 0; n < 300 && !generate(seed, level, state).flags.dark; n++) seed');
 put("if (level === 1) level = 2 + i % 3; while (generate(seed, level, state).flags.shop !== ", "for (let n = 0; n < 600 && generate(seed, level, state).flags.shop !== ");
 put("'Kissing'][shop]) seed", "'Kissing'][shop]; n++) seed");

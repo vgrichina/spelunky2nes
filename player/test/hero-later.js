@@ -7,11 +7,11 @@
 'use strict';
 const fs = require('fs'), path = require('path'), createNes = require('../nes'), H = require('../../reference/hero');
 const { createMap, extraOf, SOLID } = require('../../reference/hero-map'), { generate } = require('../../reference/gen');
-const { kinds, KIND, kindFlags } = require('../../compiler/kinds'), { LOW, cellFlags } = require('../../compiler/hero-later'), { thickness } = require('../../reference/area-ice');
+const { kinds, KIND, kindFlags, kindLiquid } = require('../../compiler/kinds'), { LOW, cellFlags } = require('../../compiler/hero-later'), { thickness, wear, melt } = require('../../reference/area-ice');
 const dir = path.resolve(__dirname, '../../build/hero-later'), rom = fs.readFileSync(path.join(dir, 'hero.nes'));
 const sym = Object.fromEntries(fs.readFileSync(path.join(dir, 'hero.sym'), 'utf8').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
 const [rooms = 200, seed0 = 1] = process.argv.slice(2).map(Number), { A, B, UP, DOWN, LEFT, RIGHT } = H.PAD;
-const extra = kinds.map(k => extraOf(k.object));
+const extra = kinds.map(k => extraOf(k.object) | (kindLiquid[k.id] === 1 ? 1 : 0));
 
 const RAM = { HL_OPEN: 0x7F7A, ASWIM: 0x7F39 }, addr = n => RAM[n] ?? sym[n] ?? (() => { throw Error('no ' + n); })();
 const fields = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_AY', state: 'H_STATE', previousState: 'H_PREVSTATE', facing: 'H_FACE', half: 'H_HALF', top: 'H_TOP',
@@ -41,17 +41,19 @@ function command(op, arg = 0, coef = 0) {
   for (let i = 0; get('H_TEST_DONE') === done || read(sym.H_TEST_COMMAND); i++) { n.instruction(); if (i > 400000) throw Error('no answer to ' + op); }
 }
 
+Error.stackTraceLimit = 3; const lifts = [], root = Math.sqrt; Math.sqrt = v => { const s = new Error().stack.split('\n')[2]; if (/lifted/.test(s)) lifts.push(Math.round(v)); return root(v); };   // the second try of lifted() alone takes a root
 let seed = seed0; const roll = m => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) % m; }, pick = a => a[roll(a.length)];
 function level(kind, cols, rows, open) { // kinds -> his map in the reference
   const map = createMap(cols, rows, Uint8Array.from(kind, k => kindFlags[k]), Uint8Array.from(kind, k => extra[k])), web = [];
   map.low = new Uint8Array(kind.length); map.open = open;
   kind.forEach((k, i) => {
-    if (LOW.has(kinds[k].object)) { map.low[i] = 9; if (k === KIND.thinIce && web.length < 28 && roll(2)) { const left = roll(2) ? 1 + roll(60) : pick([10, 11, 20, 21, 30, 31]); web.push([i % cols, i / cols | 0, left]); map.low[i] = thickness(left); } }
+    if (LOW.has(kinds[k].object)) { map.low[i] = 9; if (k === KIND.thinIce && web.length < 12 && roll(2)) { const left = roll(2) ? 1 + roll(60) : pick([10, 11, 20, 21, 30, 31]); web.push([i % cols, i / cols | 0, left]); map.low[i] = thickness(left); } }
     if (k === KIND.pushBlock) { map.cellFlags[i] = 0; map.blocks.push({ x: i % cols * 16, y: (i / cols | 0) * 16, w: 16, h: 16, movable: true }); }
   });
   return { kind, map, web, cols, rows };
 }
-const near = { jungle: ['water', 'water', 'waterTop', 'vine', 'vine', 'tree', 'treeBranch', 'leaves', 'leavesRight'], ice: ['ice', 'ice', 'thinIce', 'thinIce', 'darkFall', 'springTrap', 'brick'],
+const near = { jungle: ['water', 'water', 'waterTop', 'brickWet', 'vine', 'vine', 'tree', 'treeBranch', 'leaves', 'leavesRight'], ice: ['ice', 'ice', 'thinIce', 'thinIce', 'darkFall', 'springTrap', 'brick'],
+  steps: ['pushBlock', 'pushBlock', 'thinIce', 'brick', 'empty', 'empty'],
   thin: ['thinIce', 'thinIce', 'thinIce', 'pushBlock', 'pushBlock', 'darkFall', 'vine'],
   temple: ['lava', 'lavaTop', 'brick', 'ladder', 'ladderTop'], all: ['water', 'waterTop', 'lava', 'vine', 'tree', 'treeBranch', 'leaves', 'ice', 'thinIce', 'darkFall', 'springTrap', 'ladder', 'ladderTop', 'web', 'pushBlock', 'brick', 'spikes'] };
 function room() { // a random one: bodies of one kind, and single cells
@@ -59,7 +61,7 @@ function room() { // a random one: bodies of one kind, and single cells
   const box = (c, r, w, h, k) => { for (let y = r; y < Math.min(rows - 1, r + h); y++) for (let x = c; x < Math.min(cols - 1, c + w); x++) kind[y * cols + x] = k; };
   for (let i = 0; i < 40; i++) box(1 + roll(cols - 2), 1 + roll(rows - 2), 1 + roll(9), 1 + roll(roll(2) ? 2 : 7), roll(4) ? KIND[pick(names)] : roll(2) ? KIND.brick : KIND.empty);
   let blocks = 0; for (let i = 0; i < kind.length; i++) { const c = i % cols, r = i / cols | 0; if (!c || !r || c === cols - 1 || r === rows - 1 && !open) kind[i] = KIND.border; if (kind[i] === KIND.pushBlock && ++blocks > 20) kind[i] = 0; }
-  return level(kind, cols, rows, open);
+  return { ...level(kind, cols, rows, open), body: !roll(4) };
 }
 function made() { // of the generator: 5 to 15
   const number = 5 + roll(11), g = generate(1 + roll(1e6), number);
@@ -79,17 +81,36 @@ function run(l, name) {
     set('H_TEST_X', x); set('H_TEST_Y', y); command(1); command(6, gearBits(e));
     l.web.forEach((w, j) => w.forEach((v, q) => write(sym.H_WEBREC + 3 * j + q, v))); write(sym.H_WEBCOUNT, 3 * l.web.length);
     if (roll(2)) m.blocks.forEach((b, j) => { b.y += roll(roll(2) ? 7 : 16); write(sym.H_BLOCKS + 4 * j + 2, b.y & 255); write(sym.H_BLOCKS + 4 * j + 3, b.y >> 8); });   // off the grid, as falling ones are
+    const loose = m.blocks.length, put = (j, bx, by) => [bx, by].forEach((v, k) => { write(sym.H_BLOCKS + 4 * j + 2 * k, v & 255); write(sym.H_BLOCKS + 4 * j + 2 * k + 1, v >> 8 & 255); });
+    if (l.body) { // Olmec's body beside him: one block there, 16 here
+      const b = { w: 64, h: 64 }; do { b.x = Math.max(16, x - 100 + roll(140)); b.y = Math.max(16, y - 100 + roll(140)); } while (b.x < x + 9 && b.x + 64 > x - 9 && b.y < y + 9 && b.y + 64 > y - 9);
+      m.blocks.push(b); for (let j = 0; j < 16; j++) put(loose + j, b.x + j % 4 * 16, b.y + (j >> 2) * 16); write(sym.H_BLOCKCOUNT, loose + 16); see('beside Olmec');
+    }
+    write(0x7FDC, loose);
     const h = H.createHero(x, y); h.hp = 40; set('H_HP', 40); if (!roll(4)) { h.vy = roll(2560); set('H_VY', h.vy); h.fallTimer = roll(60); set('H_FALL', h.fallTimer); }
+    if (!roll(5)) { h.vx = roll(5120) - 2560; set('H_VX', h.vx); }
     if (!roll(8)) { h.stunned = true; h.stunTimer = 30; h.vx = roll(3000) - 1500; set('H_STUN', 1); set('H_STIMER', 30); set('H_VX', h.vx); }
+    // what the hero's ROM does to thin ice, by the reference's own rules; without the platforms that fall
+    const cells = Uint8Array.from(kind, k => k === KIND.darkFall ? KIND.brick : k), w = { hero: h, cols, kind: cells, map: m, falls: [], time: 0, thin: [],
+      setKind(c, r, k) { const i = r * cols + c; cells[i] = k; m.cellFlags[i] = kindFlags[k]; m.cellExtra[i] = extra[k]; m.low[i] = 0; see('melted'); } };
+    m.low = m.low.slice(); kind.forEach((k, i) => { if (k === KIND.thinIce) w.thin.push({ i, left: l.web.find(q => q[1] * cols + q[0] === i)?.[2] ?? 60 }); });
     let pad = 0, left = 0; const trace = [];
     for (let t = 0; t < 90; t++) {
       if (!left--) { left = roll(14); pad = pick([0, LEFT, RIGHT, LEFT, RIGHT, UP, DOWN]) | pick([0, 0, A, B]) | (roll(4) ? 0 : pick([UP, DOWN])); } else if (roll(3) === 0) pad ^= A;
       if (pad & UP && pad & DOWN) pad &= ~DOWN; if (pad & LEFT && pad & RIGHT) pad &= ~LEFT;
       const before = { ...h }, wet = m.extra(h.x, h.y, 1, 1, 3); let bad = [];
-      H.step(h, m, pad, e); command(2, pad); steps++;
+      if (m.open) wear(w); w.time++; if (l.body) for (const f of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) write(sym[f], 1);   // he moves in each step: HERO-DIRTY
+      lifts.length = 0; H.step(h, m, pad, e); command(2, pad); for (const d of lifts) see('lifted again, of ' + (d < 37 ? 'up to 6' : '7 to 10') + ' pixels'); steps++; if (m.open) melt(w);
+      if (m.open) {
+        const has = new Map(); for (let j = 0; j < read(sym.H_WEBCOUNT); j += 3) has.set(read(sym.H_WEBREC + j + 1) * cols + read(sym.H_WEBREC + j), read(sym.H_WEBREC + j + 2));
+        for (const q of w.thin) if ((has.get(q.i) ?? 60) !== q.left) bad.push(`ice ${q.i % cols},${q.i / cols | 0}: ${has.get(q.i)}, not ${q.left}`);
+        for (const i of new Set([...kind.keys()].filter(i => kind[i] === KIND.thinIce))) if (n.prgRam[i] !== cells[i]) bad.push(`cell ${i % cols},${i / cols | 0}: ${n.prgRam[i]}, not ${cells[i]}`);
+        for (const q of w.thin) if (q.left < 60) { const look = n.prgRam[0x910 + q.i], due = 218 - ((q.left - 1) / 10 | 0); if (cost && has.get(q.i) !== undefined && q.worn !== undefined && q.worn !== q.left && look !== due) bad.push(`picture ${look}, not ${due}`); q.worn = q.left; }
+      }
+      write(sym.QCOUNT ?? 0xF000, 0);
       for (const [k, f] of Object.entries(fields)) if ((k === 'swimming' ? +!!get(f) : get(f)) !== Number(h[k])) bad.push(`${k} ${get(f)}, not ${Number(h[k])}`);
       if (read(sym.H_FLIGHT) !== flight(h)) bad.push('flight'); if (read(sym.H_FUEL) !== (h.jetpackFuel || 0)) bad.push('fuel');
-      m.blocks.forEach((b, j) => { if ((read(sym.H_BLOCKS + 4 * j) | read(sym.H_BLOCKS + 4 * j + 1) << 8) !== b.x) bad.push('block ' + j); });
+      m.blocks.slice(0, loose).forEach((b, j) => { if ((read(sym.H_BLOCKS + 4 * j) | read(sym.H_BLOCKS + 4 * j + 1) << 8) !== b.x) bad.push('block ' + j); });
       const where = () => `${name}, part ${part}, step ${t}, ${x},${y}, gear ${Object.keys(e)}, keys ${['RIGHT', 'LEFT', 'DOWN', 'UP', , , 'B', 'A'].filter((_, b) => pad & 1 << b)}`;
       if (bad.length) {
         const c = before.x >> 4, r = before.y >> 4;
@@ -98,10 +119,21 @@ function run(l, name) {
         return false;
       }
       if (wet) see('in water or lava'); if (h.swimming) see('swims'); if (h.dead) see('dead'); if (h.stunned) see('stunned'); if (h.state === 23) see('hangs'); if (h.state === 14) see('climbs'); if (!h.stunned && !h.dead && before.state < 14 && before.state > 9 && h.y < y && h.vy === 0) see(h.x === x ? 'lifted' : 'up a step');
-      if (m.extra(h.x, h.y + 8, 1, 1, 4)) see('on ice'); if (m.blocks.some((b, j) => b.x !== map.blocks[j].x)) see('block moved');
+      if (m.extra(h.x, h.y + 8, 1, 1, 4)) see('on ice'); if (m.blocks.some((b, j) => j < loose && b.x !== map.blocks[j].x)) see('block moved');
       if (pad & A && !(before.pad & A) && wet && h.state === 15) see('strokes');
-      const f = read(sym.H_WIN_OR), k = `${l.number ? 'levels: ' : 'rooms: '}${wet ? 'water' : 'air'}${f & 64 ? ', shapes near' : ''}${read(sym.H_NEARCOUNT) === 255 ? ', over 12 blocks' : ''}`; measure(k, cost, where);
+      const f = read(sym.H_WIN_OR), k = `${l.number ? 'levels: ' : 'rooms: '}${wet ? 'water' : 'air'}${f & 64 ? ', shapes near' : ''}${l.body ? ', Olmec' : ''}${read(sym.H_NEARCOUNT) === 255 ? ', over 12 blocks' : ''}`; measure(k, cost, where);
     }
+  }
+  // put into a wall as he walks: one step, as he dies at its end
+  const walls = []; kind.forEach((k, i) => { const c = i % cols, r = i / cols | 0; if (c > 1 && c < cols - 2 && r > 1 && r < rows - 2 && map.cellFlags[i] & SOLID && !map.low[i]) walls.push(i); });
+  for (let j = 0; j < 4 && walls.length; j++) {
+    const i = walls[(j * 7919 + steps) % walls.length], x = i % cols * 16 + [8, 8, 2, 14][j], y = (i / cols | 0) * 16 + 8, side = j & 1 ? 1 : -1, m = map.clone(), h = H.createHero(x, y);
+    m.low = map.low.slice(); m.open = map.open; m.blocks.length = 0; write(sym.H_BLOCKCOUNT, 0); write(0x7FDC, 0);
+    set('H_TEST_X', x); set('H_TEST_Y', y); command(1); command(6, 0); write(sym.H_BLOCKCOUNT, 0);
+    h.hp = 40; set('H_HP', 40); h.state = 11; set('H_STATE', 11); h.facing = side; set('H_FACE', side); h.vx = side * 768; set('H_VX', h.vx);
+    const pad = side < 0 ? LEFT : RIGHT; H.step(h, m, pad, {}); command(2, pad); steps++; see(h.y < y ? 'in a wall, lifted' : 'in a wall');
+    const wrong = Object.entries(fields).filter(([k, f]) => (k === 'swimming' ? +!!get(f) : get(f)) !== Number(h[k])).map(([k, f]) => `${k} ${get(f)}, not ${Number(h[k])}`);
+    if (wrong.length) { console.log('DIFF', name, 'in a wall', x, y, side, wrong.join('; ')); return false; }
   }
   return true;
 }

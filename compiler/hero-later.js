@@ -1,7 +1,7 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // The hero of levels 5-16 out of forth/forth/hero.fth, and his own table of what a cell is.
-const { kinds, KIND } = require('./kinds'), { extraOf, WATER, LAVA, ICE, TREE, VINE, BRANCH, LEAVES } = require('../reference/hero-map');
+const { kinds, KIND, kindLiquid } = require('./kinds'), { extraOf, WATER, LAVA, ICE, TREE, VINE, BRANCH, LEAVES } = require('../reference/hero-map');
 // see the head of hero.fth
 const later = text => {
   const out = text.replace(/^[ \t]*\\ L-\[\n[^]*?^[ \t]*\\ L-\]\n/gm, '').replace(/^.*\\ L-\n/gm, '').replace(/^([ \t]*)\\ L\+ /gm, '$1');
@@ -21,17 +21,18 @@ const join = (hero, extra) => {
 // falling platforms (solid), vines (ladder), branches and leaves (top). 128: a tree (solid) or a branch (top).
 const LOW = new Set(['oThinIce', 'oDarkFall']);
 const cellFlags = Uint8Array.from(kinds, k => {
-  const e = extraOf(k.object);
+  const e = extraOf(k.object) | (kindLiquid[k.id] === 1 ? WATER : 0);       // water behind a wall too, as in reference/world.js
   return k.flags & (1 | 4 | 8 | 32) | (e & (ICE | LAVA) ? 2 : 0) | (e & (WATER | LAVA) ? 16 : 0) |
     (e & (VINE | BRANCH | LEAVES) || LOW.has(k.object) ? 64 : 0) | (e & (TREE | BRANCH) ? 128 : 0);
 });
-// 8 times the root of 0-61, right after the kinds: how far he went up a step of up to 5 (HL_LIFTED)
-const ROOTS = 128, roots = Uint8Array.from({ length: 62 }, (_, s) => Math.round(8 * Math.sqrt(s)));
-if (cellFlags.length > ROOTS) throw Error('hero-later: too many kinds');
+// 13 times the root of 0-125: how far he went up a step of up to 5 (HL_LIFTED). With 13 the division is exact for up to 10 pixels to the side
+const ROOTS = cellFlags.length, roots = Uint8Array.from({ length: 126 }, (_, s) => Math.round(13 * Math.sqrt(s)));
 const table = Buffer.alloc(ROOTS + roots.length); table.set(cellFlags); table.set(roots, ROOTS);
-module.exports = { table, later, join, cellFlags, LOW };
+module.exports = { table, ROOTS, later, join, cellFlags, LOW };
 if (require.main === module) {
   const fs = require('fs'), [, , src, extra, out, data, at] = process.argv, read = f => fs.readFileSync(f, 'latin1');   // hero.fth hero-later.fth out.fth [data.bin place]
-  fs.writeFileSync(out, `DECIMAL\n${KIND.springTrap} CONSTANT K_SPRING\n` + join(later(read(src)), read(extra)), 'latin1');
-  if (data) { const d = fs.readFileSync(data); table.copy(d, Number(at)); fs.writeFileSync(data, d); }
+  // machine code can only call names without a hyphen: the same word once more
+  const change = /^CODE CHANGE-CELL[^]*?^END-CODE\n/m.exec(read(require('path').join(__dirname, '../forth/forth/engine.fth')))[0].replace('CHANGE-CELL', 'CHANGE_CELL');
+  fs.writeFileSync(out, `DECIMAL\n${KIND.springTrap} CONSTANT K_SPRING\n${KIND.thinIce} CONSTANT K_THIN\n213 CONSTANT L_THIN\n50576 CONSTANT L_CAVE\n${change}` + join(later(read(src)), read(extra)), 'latin1');
+  if (data) { const d = fs.readFileSync(data); Buffer.from(cellFlags).copy(d, Number(at)); Buffer.from(roots).copy(d, 0x1200); fs.writeFileSync(data, d); }
 }

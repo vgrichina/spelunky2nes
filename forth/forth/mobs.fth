@@ -671,9 +671,9 @@ CODE MNEAR \ list the blocks off the grid that a move or a question of this step
   lda MXH
   sbc #0
   sta MC1
-  sec                  \ y: -31 .. 26
+  sec                  \ y: -35 .. 26. Up: 15 to go, 4 that a damsel is above her place, 16 of the block
   lda MYL
-  sbc #31
+  sbc #36
   sta MR0
   lda MYH
   sbc #0
@@ -697,7 +697,7 @@ loop: ldx MOFF-1,y
   sbc MR1
   bne next
   lda MT
-  cmp #57
+  cmp #62
   bcs next
   sty MT2
   ldy MNB
@@ -3000,10 +3000,13 @@ fate: ldy #0
   sty MFATE
   cmp #2
   beq last
-  tya
-  sta OTYPE,x
+  tya                  \ gone; $FF keeps the slot until the end of the step, see MREMOVE: what is made in a step gets lower slots one after the other
   sta OFL,x
-  jmp next
+  sta MSTAT,x
+  lda #$FF
+  sta OTYPE,x
+  sta MGONE
+  jmp k
 last: txa              \ behind all others; it steps from the next step on
   ldy MCOUNT
   sta MORDER,y

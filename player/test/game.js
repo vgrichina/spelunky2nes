@@ -403,9 +403,9 @@ const FIELDS = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_
 
 // --- the ROM ---
 const SPY = (process.env.SPY ?? '').split(',').filter(Boolean).map(a => parseInt(a, 16));   // addresses: who wrote there last
-const result = { stack: 0, kept: 0, scenes: {}, behind: 0, texts: {}, full: 0, packed: 0, looked: 0, outside: 0, selects: 0, held: 0, runs: 0, runBombs: 0, unmade: 0, calmSteps: 0, fuseSteps: 0, blastSteps: 0, lateCalm: 0, lateFuse: 0, lateBlast: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
+const result = { stack: 0, kept: 0, scenes: {}, slots: 0, back: 0, behind: 0, texts: {}, full: 0, packed: 0, looked: 0, outside: 0, selects: 0, held: 0, runs: 0, runBombs: 0, unmade: 0, calmSteps: 0, fuseSteps: 0, blastSteps: 0, lateCalm: 0, lateFuse: 0, lateBlast: 0, lateMost: 0, leftOut: 0, stuck: 0, bombs: 0, booms: 0, together: 0, ropes: 0, blown: 0, gold: 0, broken: 0, trapsBlown: 0, queue: 0, missed: 0, away: 0, values: 0, mobs: 0, awake: 0, things: 0, rests: 0, picked: 0, carried: 0, jars: 0, arrows: 0, skulls: 0, turns: 0, meetings: 0, moved: 0, crowd: 0, hurt: 0, killed: 0, crowded: 0, levels: 0, dark: 0, steps: 0, pictures: 0, moving: 0, blocks: 0, skipped: 0, screens: 0, exits: 0, deaths: 0, spiked: 0, pushed: 0, fell: 0, webs: 0, altars: 0, crushed: 0, starts: 0, places: 0, late: 0, lateInPlay: 0, lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, states: {}, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {}, checks: [] };
 const LOW = 0x100, AREA_TABLES = { size: parseInt(/^(.{4}) A_COPIED$/m.exec(fs.readFileSync(path.join(__dirname, '../../build/areas/game/area-bank.sym'), 'latin1'))[1], 16) };
-const MOST = ['stack', 'lateMost', 'queue', 'together', 'mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint8Array(61440);
+const MOST = ['stack', 'slots', 'lateMost', 'queue', 'together', 'mobs', 'crowd', 'spent', 'first', 'whole'], want = new Uint8Array(61440);
 function same(nes, what) {
   for (let i = 0; i < 61440; i++) if (want[i] !== nes.screen[i]) {
     for (const [n, px] of [['want', want], ['got', nes.screen]]) {
@@ -605,14 +605,21 @@ function follow(s, seed, level, g, progress) {
   };
   // The free slots as the ROM's things begin their step, less what the reference has made since: the last one may be taken in this very step, and one that a creature leaves comes too late for a trap.
   const slotsFree = () => Array.from({ length: 64 }, (_, i) => field('OTYPE', i)).filter(t => !t).length;
-  let freeBefore = 0, objectsBefore = 0;
-  s.acts = () => { freeBefore = slotsFree(); };
+  let freeBefore = 0, objectsBefore = 0, gone = [];
+  const gaveBack = o => o.turn !== undefined && o.source !== undefined && o.source !== 255 && !s.byte('CREATED', o.source) && !s.byte('MODE');
+  s.acts = () => { freeBefore = slotsFree(); result.slots = Math.max(result.slots, 64 - freeBefore); gone = play.items().filter(gaveBack); };   // a blast of this same step may wake it again
   play.w.hasSlot = () => play.w.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop').length < freeBefore;
   // What a blast wakes can come into the console's list behind the new explosion, if another explosion looks for creatures later in the same step: then it has its turn after it here too
-  const begins = o => { o.turn = play.turn(); if (steps) { o.age = 0; if (o.collectDelay !== undefined) o.collectDelay = 20; } };
+  const begins = o => { o.turn = play.turn(); o.home ??= o.x + ',' + o.y; if (steps) { o.age = 0; if (o.collectDelay !== undefined) o.collectDelay = 20; } };
   let listedBefore = new Set();
   play.wake = () => {
     const list = itemOrder(), id = i => i + '/' + field('OTYPE', i); let made = false; play.behind = []; fresh.clear();
+    for (const o of play.items()) if (gone.includes(o) || gaveBack(o)) {   // slots ran short, IG_GIVE_BACK of item-native.fth: only what is still in its wall, unseen and unmoved. Its life begins anew when it wakes
+      const x = o.x - s.word('LOGICX'), y = o.y - s.word('LOGICY');
+      assert(o.buried && !o.held && !o.vx && !o.vy && o.home === o.x + ',' + o.y && !(x >= -16 && x < 336 && y >= -16 && y < 256), `${here()}: ${o.type} ${o.x},${o.y} gave its slot back; buried ${o.buried}, first ${o.home}, view ${s.word('LOGICX')},${s.word('LOGICY')}`);
+      delete o.turn; result.back++;
+    }
+    gone = [];
     for (const i of list) {
       const source = field('OSOURCE', i), o = source !== 255 && play.items().find(o => o.source === source);
       if (source === 255 && typeName(field('OTYPE', i)) === 'explosion' && !listedBefore.has(id(i))) made = true;
@@ -1196,7 +1203,7 @@ else if (process.send) {
       console.log(`     late pictures in play ${all.lateInPlay}, 1 in ${(all.steps / all.lateInPlay).toFixed(0)} steps, at most ${all.lateMost} in a step (limit 3); of ${sums.levels} levels with this ROM: ${Object.entries(LIMITS).map(([k, n]) => `${{ Calm: 'without a bomb', Fuse: 'while a bomb burns', Blast: 'in an explosion' }[k]} ${sums['late' + k]} in ${sums[k + 'Steps']} steps (limit 1 in ${n}${slow.includes(k) ? ', MISSED' : ''})`).join(', ')}${judged ? '' : ', not judged below 20 levels'}; in the 12 steps after he was put somewhere ${all.late - all.lateInPlay}, 1 in ${(all.steps / (all.late - all.lateInPlay)).toFixed(0)} of all steps (limit 40); frames without a sound tick ${all.lost}${all.lost ? ' ' + Object.keys(all.silent).join('; ') : ''}; multiplier used inside the NMI ${all.stolen}; longest generation ${(all.spent / 1789.773).toFixed(0)} ms`);
       console.log(`     dearest step: first half ready after ${Math.round(all.first)} of 29,780 cycles, all of it after ${Math.round(all.whole)} of 56,200 (two pictures, less the lines under the picture); the creatures' part of a step ${Math.round(all.mobs)} at most`);
       console.log(`     the dearest: ${Object.entries(all.dearest).pop()?.join(' cycles: ')}`);
-      console.log(`     the picture was still on its way to where things wake in ${all.away} steps, all after he was put somewhere\n     push blocks put beside creatures ${all.moved} times, ${all.meetings} steps of creatures near a block off the grid; ${all.arrows} arrow traps fired, ${all.unmade} times a blast found nothing where a thing was never near him, ${all.missed} things went through a creature that was not loaded yet (only just after he was put somewhere), ${all.outside} through one that sleeps outside the picture, ${all.skulls} skeletons killed; ${all.behind} things woken by a blast and listed behind it in the same step; pictures of each kind ${JSON.stringify(all.pictured)}`);
+      console.log(`     the picture was still on its way to where things wake in ${all.away} steps, all after he was put somewhere\n     push blocks put beside creatures ${all.moved} times, ${all.meetings} steps of creatures near a block off the grid; ${all.arrows} arrow traps fired, ${all.unmade} times a blast found nothing where a thing was never near him, ${all.missed} things went through a creature that was not loaded yet (only just after he was put somewhere), ${all.outside} through one that sleeps outside the picture, ${all.skulls} skeletons killed; ${all.back} times a thing in a wall far away gave its slot back, at most ${all.slots} of the 64 slots in use as the things begin their step; ${all.behind} things woken by a blast and listed behind it in the same step; pictures of each kind ${JSON.stringify(all.pictured)}`);
       console.log(`     light would get ${Object.entries(all.pieces).map(([n, k]) => `${n} pieces in ${k} steps`).join(', ')}${LOAD ? `; with the load "${LOAD}"` : ''}`);
       console.log(`     in shops and at crates ${JSON.stringify(all.scenes)}; said ${Object.keys(all.texts).length} of the ${Says.count} texts: ${Object.keys(all.texts).join(', ')}`);
       console.log(`     tests of Select ${all.selects}, pauses with Select down ${all.held}`);

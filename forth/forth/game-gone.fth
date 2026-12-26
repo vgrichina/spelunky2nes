@@ -76,3 +76,10 @@ s: sta OANIM,x
 no: rts
 END-CODE
 DECIMAL
+HEX
+CODE ANIMATE \ the hero's picture: POSE of game-pose.fth, in bank 22
+  lda #$96
+  ldy #$F9
+  jmp IG_FAR
+END-CODE
+DECIMAL

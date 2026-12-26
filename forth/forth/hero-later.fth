@@ -13,8 +13,50 @@ HEX
 7F7D CONSTANT HL_X
 7F7E CONSTANT HL_PX       \ pixels of this step
 7F7F CONSTANT HL_PY
-C5C0 CONSTANT HL_ROOTS     \ 8 times the root of 0-61, compiler/hero-later.js
+D200 CONSTANT HL_ROOTS     \ 13 times the root of 0-125, compiler/hero-later.js
+7FDC CONSTANT LOOSE        \ the push blocks; behind them the parts of the boulder, 4, or of Olmec, 16
 DECIMAL
+10 CONSTANT K_STANDS
+12 CONSTANT K_DUCKS
+13 CONSTANT K_LOOKS
+\ --- Olmec's body: the last 16 of H_BLOCKS, row by row ---
+CODE HL_BODY \ part Y, X = 4 * Y; H_BEST = its y less his: carry set, he cannot come to it before the list is made again. X, Y stay
+  lda H_BLOCKCOUNT
+  sec
+  sbc LOOSE
+  cmp #16
+  bne near             \ the boulder
+  tya
+  sec
+  sbc LOOSE
+  cmp #5               \ 5, 6, 9 and 10 lie behind others: only the parachute's look 32 below him comes so deep
+  beq inner
+  cmp #6
+  beq inner
+  cmp #9
+  beq inner
+  cmp #10
+  bne outer
+inner: lda H_BEST
+  sec
+  sbc #17
+  cmp #16
+  bcs far
+outer: lda H_BEST           \ -64 to 56: he falls 15 in a step, and looks 32 below him
+  clc
+  adc #64
+  cmp #121
+  bcs far
+  lda H_BLOCKS,x
+  sec
+  sbc H_X
+  clc
+  adc #52              \ -52 to 36
+  cmp #89
+  rts
+near: clc
+far: rts
+END-CODE
 \ --- shapes ---
 CODE HL_NEAR \ not 0: a cell of another shape may be near him
   lda H_WIN_SAFE
@@ -48,6 +90,7 @@ column: lda H_WEBREC+1,x
   bcs next
 found:
   lda H_WEBREC+2,x
+  and #127             \ 128: he touches it in this step, HL_TOUCH
   cmp #31
   bcs whole
   cmp #21
@@ -415,7 +458,28 @@ look: lda H_X
   sta H_COL
 done: rts
 END-CODE
-CODE HL_LIFTS \ not 0: he walks where the original's lift for slopes shows, by a low cell or a block that is not on the grid
+\ --- points: flags of the cell at his x and y + A, -128 to 127 ---
+CODE HL_AT
+  ldy #0
+  cmp #0
+  bpl down
+  dey
+down: clc
+  adc H_Y
+  pha
+  tya
+  adc H_Y+1
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta H_R
+  lda H_X
+  ldy H_X+1
+  jsr PIXEL_CELL
+  ldy H_R
+  jmp H_FLAG_AT
+END-CODE
+CODE HL_LIFTS \ not 0: he walks where the original's lift for slopes shows, by a low cell, a block that is not on the grid, or inside a wall
   lda H_VX
   ora H_VX+1
   beq no
@@ -430,7 +494,14 @@ CODE HL_LIFTS \ not 0: he walks where the original's lift for slopes shows, by a
   lda H_COL
   and #4
   bne no
-  jsr HL_NEAR
+  lda H_COL
+  and #3
+  beq free
+  lda #0               \ put into a wall he is lifted 5 and cannot come down; he dies in this step
+  jsr HL_AT
+  and #1
+  bne yes
+free: jsr HL_NEAR
   bne yes
   lda H_NEARCOUNT
   beq no
@@ -459,25 +530,26 @@ CODE HL_QUOTIENT \ A = m, |pixels| in HL_F, root in HL_T: m * pixels / root * 0.
   sta $5205
   lda HL_F
   sta $5206
-  lda $5205            \ at most 36
+  lda $5205            \ at most 100
   sta $5205
-  lda #72
+  lda #117             \ 13 * 9
   sta $5206
   lda $5205
   sta H_MULL
   lda $5206
   sta H_MULH
+  lda #0
+  sta H_MULQ+1
   lda HL_T
   asl a
+  rol H_MULQ+1
   asl a
+  rol H_MULQ+1
   sta H_MULQ
-  lda #0
-  rol a
-  sta H_MULQ+1
   lda H_MULQ
   clc
   adc HL_T
-  sta H_MULQ           \ 5 roots, at most 315
+  sta H_MULQ           \ 5 roots, at most 725
   bcc small
   inc H_MULQ+1
 small: ldy #0
@@ -556,7 +628,7 @@ CODE HL_LIFTED \ characterStepEvent.gml 942-977: 5 up, to the side, down again. 
   lda HL_PX
   jsr abs
   sta HL_F
-  cmp #7
+  cmp #11
   bcs done
   sta $5205
   sta $5206
@@ -619,27 +691,6 @@ go: sta H_VX+1         \ A pixels to the side, Y down, from 5 higher
 high: jsr H_FAST_X
   jmp H_FAST_Y
 END-CODE
-\ --- points: flags of the cell at his x and y + A, -128 to 127 ---
-CODE HL_AT
-  ldy #0
-  cmp #0
-  bpl down
-  dey
-down: clc
-  adc H_Y
-  pha
-  tya
-  adc H_Y+1
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta H_R
-  lda H_X
-  ldy H_X+1
-  jsr PIXEL_CELL
-  ldy H_R
-  jmp H_FLAG_AT
-END-CODE
 CODE HL_AROUND \ with the contacts of H_COLS: what is right above and below him
   lda #0
   sta HL_COL
@@ -671,9 +722,36 @@ row: jsr H_ROW_FLAGS
   sta HL_COL
 done: rts
 END-CODE
+CODE HL_BELOW \ carry set: alive, and more than 16 below the last row
+  lda HL_OPEN
+  beq no
+  lda H_DEAD
+  bne no
+  lda H_Y
+  sec
+  sbc #17
+  sta HL_T
+  lda H_Y+1
+  sbc #0
+  asl HL_T
+  rol a
+  asl HL_T
+  rol a
+  asl HL_T
+  rol a
+  asl HL_T
+  rol a
+  bcs no
+  cmp ROWS
+  rts
+no: clc
+  rts
+END-CODE
 CODE HL_FLUIDS \ before his step: swimming, burning, the fall
   lda #0
   sta HL_LAVA
+  jsr HL_BELOW
+  bcs out
   lda H_WIN_SAFE
   beq look
   lda H_WIN_OR
@@ -694,6 +772,17 @@ look: lda #6
   sta H_VY+1
   lda #26
   sta H_VY
+  lda #1
+  sta H_BOUNCED
+  sta HL_LAVA
+  bne swim
+out: lda #0            \ oPlayer1.gml 491-501
+  sta H_HP
+  sta H_HP+1
+  sta H_VX
+  sta H_VX+1
+  sta H_VY
+  sta H_VY+1
   lda #1
   sta H_BOUNCED
   sta HL_LAVA
@@ -954,7 +1043,8 @@ CODE HL_TOPS \ A = flags of the row H_R under him, H_C0 to H_C1: branches and le
   bvc done
   lda H_C0
   jsr one
-  bne done
+  cmp #8
+  beq done
   lda H_C1
 one: ldy H_R
   jsr H_FLAG_AT
@@ -974,4 +1064,259 @@ CODE HL_ROUGH \ A = friction of what he bounces on: 0.8 on ice, else 0.3
   rts
 ice: lda #4
   rts
+END-CODE
+\ --- thin ice melts: oThinIce.gml, reference/area-ice.js wear and melt ---
+CODE HL_MARK \ cell H_C, H_R: if it is thin ice he touches it in this step
+  lda H_C
+  cmp COLS
+  bcs done
+  ldy H_R
+  cpy ROWS
+  bcs done
+  jsr H_TILEXY
+  ldy H_C
+  lda (KINDPTR),y
+  cmp #K_THIN
+  bne done
+  ldx H_WEBCOUNT
+loop: dex
+  dex
+  dex
+  bmi new
+  lda H_WEBREC,x
+  cmp H_C
+  bne loop
+  lda H_WEBREC+1,x
+  cmp H_R
+  bne loop
+  lda H_WEBREC+2,x
+  ora #128
+  sta H_WEBREC+2,x
+done: rts
+new: ldx H_WEBCOUNT
+  cpx #96
+  bcc room
+  ldx #0               \ the oldest is forgotten
+  beq put
+room: txa
+  adc #3
+  sta H_WEBCOUNT
+put: lda H_C
+  sta H_WEBREC,x
+  lda H_R
+  sta H_WEBREC+1,x
+  lda #188             \ 60 and 128
+  sta H_WEBREC+2,x
+  rts
+END-CODE
+CODE HL_TOUCH \ before his step: his picture against 17 x 3 from 1 above each cell
+  stx HL_PX
+  lda #7
+  ldy H_STUN
+  bne low
+  ldy H_STATE
+  cpy #K_DUCKS
+  bne upright
+  ldy H_VX+1           \ at a speed of 3 or more he is drawn as one who runs
+  bmi left
+  cpy #3
+  bcs wide
+  bcc low
+left: cpy #$FD
+  bcc wide
+  bne low
+  ldy H_VX
+  bne low
+  beq wide
+upright: cpy #K_STANDS
+  beq slim
+  cpy #K_LOOKS
+  bne wide
+slim: ldy #5           \ A = to the left, Y = to the right, less 1; HL_T = below him to the first row
+  lda #6
+  bne sides
+wide: ldy #6
+sides: sty HL_F
+  ldy #6
+  bne rows
+low: ldy #7
+  sty HL_F
+  ldy #13
+rows: sty HL_T
+  sec                  \ the column of x - A - 1
+  eor #255
+  clc
+  adc H_X
+  pha
+  lda H_X+1
+  adc #255
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta H_C0
+  lda H_X
+  clc
+  adc HL_F
+  pha
+  lda H_X+1
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta H_C1
+  lda H_Y
+  clc
+  adc #8
+  pha
+  lda H_Y+1
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta H_R1
+  lda H_Y
+  clc
+  adc HL_T
+  pha
+  lda H_Y+1
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta H_R
+row: lda H_R1
+  cmp H_R
+  bcc done
+  lda H_C0
+  sta H_C
+column: jsr HL_MARK
+  lda H_C
+  cmp H_C1
+  beq next
+  inc H_C
+  jmp column
+next: inc H_R
+  jmp row
+done: ldx HL_PX
+  rts
+END-CODE
+CODE HL_PUT \ A = kind, Y = look for cell H_C, H_R; carry set: done, else the queue of cells is full
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  dex
+  sta 6,x
+  sty HL_T
+  lda HL_T
+  sta 4,x
+  lda H_C
+  sta 2,x
+  lda H_R
+  sta 0,x
+  lda #0
+  sta 1,x
+  sta 3,x
+  sta 5,x
+  sta 7,x
+  jsr CHANGE_CELL
+  lda 0,x
+  inx
+  inx
+  cmp #1
+  rts
+END-CODE
+CODE HL_MELT \ after his step: 2 less for what he touched. HL_PX = place in the list
+  ldy #0
+loop: cpy H_WEBCOUNT
+  bcs done
+  lda H_WEBREC+2,y
+  bmi one
+next: iny
+  iny
+  iny
+  bne loop
+done: rts
+one: sty HL_PX
+  and #127
+  sec
+  sbc #2
+  sta HL_PY
+  lda H_WEBREC,y
+  sta H_C
+  lda H_WEBREC+1,y
+  sta H_R
+  lda HL_PY
+  beq gone
+  bmi gone
+  sta H_WEBREC+2,y
+  ldy #L_THIN+6        \ 1-10: the last of the six pictures
+  clc
+tens: dey
+  sbc #9               \ carry clear: 10
+  bcc shown
+  clc
+  bne tens
+shown: sty HL_PY
+  lda H_C
+  ldy H_R
+  jsr H_TILEXY         \ the pictures lie 910 after the kinds
+  lda KINDPTR
+  clc
+  adc #16
+  sta PTR
+  lda KINDPTR+1
+  adc #9
+  sta PTR+1
+  ldy H_C
+  lda (PTR),y
+  ldy HL_PX
+  cmp HL_PY
+  beq next
+  lda #1
+  sta H_COL_DIRTY      \ it may be lower now
+  lda #K_THIN
+  ldy HL_PY
+  jsr HL_PUT
+  ldy HL_PX
+  jmp next
+gone: lda H_C
+  and #3
+  sta HL_T
+  lda H_R
+  and #3
+  asl a
+  asl a
+  ora HL_T
+  tay
+  lda L_CAVE,y
+  tay
+  lda #0
+  jsr HL_PUT
+  ldy HL_PX
+  bcs away
+  lda #128             \ again in the next step
+  sta H_WEBREC+2,y
+  jmp next
+away: lda #1
+  sta H_DIRTY
+  sta H_COL_DIRTY
+  sta $70D9            \ the creatures look at the map again
+  lda H_WEBCOUNT       \ the last takes its place
+  sec
+  sbc #3
+  sta H_WEBCOUNT
+  stx HL_PY
+  tax
+  lda H_WEBREC,x
+  sta H_WEBREC,y
+  lda H_WEBREC+1,x
+  sta H_WEBREC+1,y
+  lda H_WEBREC+2,x
+  sta H_WEBREC+2,y
+  ldx HL_PY
+  jmp loop
 END-CODE

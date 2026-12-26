@@ -996,6 +996,11 @@ ypos:
   cmp #81
   bcs next
 append:
+  \ L+ cpy LOOSE
+  \ L+ bcc loose
+  \ L+ jsr HL_BODY
+  \ L+ bcs next
+\ L+ loose:
   txa
   ldx H_NEARCOUNT
   cpx #12
@@ -1461,9 +1466,10 @@ END-CODE
 CODE H_LOOSE \ A = 4 * block: carry clear if he can push it; X, Y stay. The last 0 or 4 are the idol's boulder: BL_ON, item-altar.fth
   lsr a
   lsr a
-  clc
-  adc $7FFF
-  cmp H_BLOCKCOUNT
+  \ L+ cmp LOOSE
+  clc                  \ L-
+  adc $7FFF            \ L-
+  cmp H_BLOCKCOUNT     \ L-
   rts
 END-CODE
 CODE H_BLOCK_CONTACTS \ nearby blocks; a push block counts also beside a wall.
@@ -4863,6 +4869,12 @@ CODE H_PRESTEP ( pad -- )
   inx
   jsr H_CLOCK
   jsr H_PREP_MAP
+  \ L+ jsr HL_NEAR
+  \ L+ beq dry
+  \ L+ lda HL_OPEN
+  \ L+ beq dry
+  \ L+ jsr HL_TOUCH
+\ L+ dry:
   lda H_INVINCIBLE
   ora H_INVINCIBLE+1
   beq stun
@@ -4914,6 +4926,10 @@ normal: lda #0
   jsr H_NORMAL
 store:
   \ L+ jsr HL_BURN
+  \ L+ lda HL_OPEN
+  \ L+ beq warm
+  \ L+ jsr HL_MELT
+\ L+ warm:
   lda H_INPUT
   sta H_PAD
   lda #0
