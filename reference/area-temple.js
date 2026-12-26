@@ -510,6 +510,7 @@ function goldBlocks(w){                             // push blocks of gold (oPus
 // ---- what the level has
 function setUp(w){
     w.spurts=[];w.burns=[];w.hasLava=false;w.goldDoor=-1;w.temple=true;
+    w.map.low??=new Uint8Array(w.kind.length);              // traps and blocks off the grid: walking he is lifted as in the original, see lifted() of gml-hero.js
     const under=new Map(w.objects.filter(o=>o.type==='hiddenCell').map(o=>[(o.y>>4)*w.cols+(o.x>>4),o.extra]));   // behind a trap at rest
     for(let i=0;i<w.kind.length;i++){
         const k=w.kind[i]===K.smashTrap&&under.get(i)||w.kind[i];

@@ -94,9 +94,16 @@ function wholeGame(T) {
   if (!w.held) { const o = play.items().find(o => ['rock', 'jar', 'skull', 'arrow', 'key', 'crate'].includes(o.type) && !o.buried && !o.vx && !o.vy && !o.cost && ![-5, 5].some(d => w.map.point(o.x + d, o.y - 4))); if (o) { go(o.x, o.y - 3); steps(8); press(DOWN | B, 2); steps(8); } }
   const line = () => `level ${String(level).padStart(2)} seed ${seed} ${flags.join(' ') || '-'}: ${play.steps()} steps equal, song ${song}${playing ? '' : ' STOPPED'} ${notes} notes, late ${(result.lateInPlay ?? 0) - lateBefore} most ${result.lateMost ?? 0}, stack 0${(0x200 - result.stack).toString(16)}, hearts ${h.hp} bombs ${w.bombs} ropes ${w.ropes} $${w.money + w.pendingMoney} ${GEAR.filter(n => w.equipment[n]).join(' ')} holds ${w.held?.type ?? '-'}${falls ? `, ${falls} times back from the abyss` : ''}`;
   const holds = w.held?.type;
-  // The smash traps of the temple do not move in the ROM yet (game-areas.js leaves them out): one over the exit would lock him in, so it is taken away on both sides, and said.
-  const door = (w.exit.y >> 4) * w.cols + (w.exit.x >> 4), locked = w.kind[door] === w.KIND.smashTrap;
-  if (locked) { w.setKind(w.exit.x >> 4, w.exit.y >> 4, w.KIND.exit); s.nes.prgRam[door] = w.KIND.exit; }
+  // A smash trap can rest over the exit: he stands where it sees him, and it leaves
+  const door = (w.exit.y >> 4) * w.cols + (w.exit.x >> 4), over = () => w.kind[door] === w.KIND.smashTrap, locked = over(), room = (x, y) => [-5, 5].every(d => [-7, 0, 7].every(e => !w.map.point(x + d, y + e)));
+  const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].flatMap(([dx, dy]) => [64, 48, 32].map(d => [w.exit.x + dx * d, w.exit.y + dy * d])).filter(([x, y]) => room(x, y) && room((x + w.exit.x + Math.sign(x - w.exit.x) * 16) >> 1, (y + w.exit.y + Math.sign(y - w.exit.y) * 16) >> 1));
+  for (let i = 0; i < 24 && over(); i++) { assert(beside.length, 'no place beside the trap over the exit'); go(...beside[i % beside.length]); for (let n = 0; n < 12 && over(); n++) steps(1); }
+  if (locked) { // it moves only while it is in the picture: he waits near, out of the row and column of each trap
+    const aside = []; for (let dx = -112; dx <= 112; dx += 8) for (let dy = -72; dy <= 72; dy += 8) if (w.traps.every(t => t.dead || Math.abs(t.x + 8 - w.exit.x - dx) > 24 && Math.abs(t.y + 8 - w.exit.y - dy) > 24) && room(w.exit.x + dx, w.exit.y + dy)) aside.push([w.exit.x + dx, w.exit.y + dy]);
+    assert(aside.length, 'no place aside of the trap'); const away = () => !w.traps.some(t => !t.dead && t.status && Math.abs(t.x + 8 - w.exit.x) < 120 && Math.abs(t.y + 8 - w.exit.y) < 120);
+    for (let i = 0; i < 40 && !away(); i++) { go(...aside[i % aside.length]); steps(2); }
+  }
+  assert(!over(), 'the smash trap over the exit does not leave');
   for (let i = 0; i < 40 && !w.exited; i++) { assert(!h.dead, `he died at the exit: ${h.x - w.exit.x},${h.y - w.exit.y} hearts ${h.hp} state ${h.state} step ${play.steps()}`); go(w.exit.x, w.exit.y); steps(3); press(UP, 6); steps(h.stunned ? 30 : 2); }
   assert(w.exited, `level ${level}: he does not get out; at ${h.x - w.exit.x},${h.y - w.exit.y} state ${h.state}`);
   for (let i = 0; i < 90 && !s.word('LOADING'); i++) s.frame();
@@ -106,7 +113,7 @@ function wholeGame(T) {
   { const { frame } = s; let k = 0; if (level % 4 === 0) s.frame = () => { frame(); if (++k % 60 === 0 && k < 1000) shot('e-scene' + String(k).padStart(3, '0')); };   // the scene between two areas
     T.tally(s, level, null, play.time, total += play.time, play); s.frame = frame; shot('e-tally'); }
   save(level + 1, { progress: JSON.parse(JSON.stringify(after)), total, seed, sum });
-  console.log(said + (locked ? '; A SMASH TRAP LAY OVER THE EXIT, taken away' : '') + `; takes ${after.carried ?? '-'}${holds && !after.carried ? ' (left ' + holds + ')' : ''}`);
+  console.log(said + (locked ? '; a smash trap lay over the exit' : '') + `; takes ${after.carried ?? '-'}${holds && !after.carried ? ' (left ' + holds + ')' : ''}`);
   finish();
   // Level 16 has a camera that goes to Olmec first, and player/test/olmec-*.js for all that moves there: here no reference, but what he brings, the clock of the steps, late pictures and the song
   function olmec() {

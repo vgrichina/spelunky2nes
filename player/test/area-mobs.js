@@ -225,7 +225,7 @@ function run(seed) {
   n.prgRam.fill(0); n.prgRam.set(kind, 0); n.prgRam.set(looksNow, 0x910); n.prgRam.set(list, THINGS - 0x6000);
   write(0xA3, cols); write(0xA4, rows); setWord(MRANDOM, x); setWord(MRANDOM + 2, w); write(AWET, 0xFF); write(ASWIM, 0xFF);
   const putBits = l => { const off = l.map(b => (b.x | b.y) & 15 ? 1 : 0); write(CROOKED, off.reduce((a, b) => a + b, 0)); for (let i = 0; i < 8; i++) write(CROOKED + 1 + i, off.slice(8 * i, 8 * i + 8).reduce((a, b, k) => a | b << k, 0)); };
-  const putBlocks = () => { const l = map.blocks; write(hero.H_BLOCKCOUNT, l.length); l.forEach((b, i) => { setWord(hero.H_BLOCKS + 4 * i, b.x); setWord(hero.H_BLOCKS + 4 * i + 2, b.y); });
+  const putBlocks = () => { const l = map.blocks; write(hero.H_BLOCKCOUNT, l.length); write(0x7FDC, l.length); l.forEach((b, i) => { setWord(hero.H_BLOCKS + 4 * i, b.x); setWord(hero.H_BLOCKS + 4 * i + 2, b.y); });
     putBits(l); };
   if (TEMPLE) {   // setUp in reference/area-temple.js, only the lava
     const under = i => list.some((t, k) => k % 4 === 0 && t === THING.hiddenCell && list[k + 1] === i % cols && list[k + 2] === (i / cols | 0) && list[k + 3] === KIND.lavaSpurt);

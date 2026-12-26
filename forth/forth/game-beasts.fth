@@ -463,13 +463,18 @@ CODE GB_OPENS \ X = data stack, stays. Does the second way out open?
   lda #GB_SAY_FITS
   sta IG_SAY
 no: rts
-crowned: lda #GB_GOLDDOOR \ not while a smash trap rests before it
+crowned: lda #GB_GOLDDOOR
+  jsr stands
+  beq seen
+  lda #GB_SMASH        \ a smash trap rests before it: it opens all the same
   jsr stands
   bne no
-  lda #GB_EXIT_TEMPLE
+  jsr covered
+  jmp opened
+seen: lda #GB_EXIT_TEMPLE
   jsr becomes
   beq no
-  ldy HELD             \ the sceptre is gone, as IG-MARK-DEAD does it; IG-CLEAN comes next in this step
+opened: ldy HELD             \ the sceptre is gone, as IG-MARK-DEAD does it; IG-CLEAN comes next in this step
   lda OSTATUS,y
   ora #$80
   sta OSTATUS,y
@@ -518,6 +523,31 @@ becomes: pha           \ A = look: the cell is an exit now. Z set: the queue of 
   lda #1
   sta GRIDMOVED
 full: rts
+covered: lda #<THINGS  \ what will show when the trap leaves
+  sta PTR
+  lda #>THINGS
+  sta PTR+1
+c: ldy #0
+  lda (PTR),y
+  beq c1
+  cmp #GB_COVERED
+  bne c0
+  ldy #3
+  lda (PTR),y
+  cmp #GB_GOLDDOOR
+  bne c0
+  lda #GB_EXIT
+  sta (PTR),y
+c1: asl EXIT2_V
+  lsr EXIT2_V
+  rts
+c0: clc
+  lda PTR
+  adc #4
+  sta PTR
+  bcc c
+  inc PTR+1
+  bne c
 stands: pha            \ Z set: the cell's kind is A
   lda EXIT2_C
   ldy EXIT2_R
@@ -861,7 +891,10 @@ two: sta IG_BEST
   dey
 done: rts
 END-CODE
-CODE GB_BLOCKWORTH \ push block IG_J breaks: gold in the City of Gold (oPushBlock.gml 1_0)
+CODE GB_BLOCKWORTH \ push block IG_J breaks: gold in the City of Gold (oPushBlock.gml 1_0), not out of a smash trap
+  lda IG_J
+  cmp LOOSE
+  bcs no
   lda GEN_FLAGS+1
   and #2
   beq no

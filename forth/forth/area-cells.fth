@@ -9,6 +9,7 @@ HEX
 7F74 CONSTANT AQHEAD
 7F75 CONSTANT ACHANGED \ cells that this file has changed in this step: hero's and items' code must hear of it
 7F76 CONSTANT AQCOUNT
+7FDC CONSTANT LOOSE     \ push blocks alone, the first of H_BLOCKS
 7F77 CONSTANT ADEADLY  \ not 0: a spear is out far enough to hurt
 \ behind the map's last cell, 42 x 42; rooms of 55 rows have none of this
 66E8 CONSTANT TCOL     \ 24 spear traps: column, row, state: bits 0-5 steps until it may again, bit 7 its spear is on the left.
@@ -1065,7 +1066,7 @@ slot: ldx ALIST-1,y
   ldy HIGH
 next: dey
   bne slot
-blocks: lda H_BLOCKCOUNT
+blocks: lda LOOSE       \ not a smash trap on its way, oMoveableSolid is not its parent
   beq all
   asl a
   asl a

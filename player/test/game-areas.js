@@ -17,7 +17,8 @@ Module._load = function (name, ...rest) {
   const [jungle, ice, temple] = ['jungle', 'ice', 'temple'].map(n => load.call(this, path.join(__dirname, `../../reference/area-${n}.js`), ...rest));
   return { install(c) {
     if (c.ice) return; const { after } = c; ice.install(c); temple.install(c);
-    for (const n of ['before', 'after', 'behind', 'idol', 'solids', 'resting', 'use', 'favor']) delete c[n];
+    const { behind, resting } = c; for (const n of ['before', 'after', 'behind', 'idol', 'solids', 'resting', 'use', 'favor']) delete c[n];
+    c.resting = resting; c.behind = (k, w, i) => k === K.smashTrap ? behind(k, w, i) : undefined;                 // only a trap that leaves its cell shows what was behind it
     c.after = w => { after?.(w); if (w.hasLava && w.level < 16) temple.lavaTakes(w);   // not on the console yet: ropes that burn, push blocks that sink
       if (w.goldDoor >= 0) { temple.goldDoor(w); if (/^The sceptre/.test(w.message)) { w.say = SAYS.fits; w.message = ''; } } };
     { const { after } = c; c.after = w => { after(w); if (w.level > 8 && w.level < 13) cold(w); require('../../reference/area-jungle').udjat(w); }; }
@@ -30,7 +31,10 @@ Module._load = function (name, ...rest) {
     // gems in walls and in Lady Xoc, and push blocks of the City of Gold: objects/oTemple.gml, oXocBlock.gml, oPushBlock.gml 1_0
     c.gems = k => ({ [K.rubyBrick]: ['rubyBig'], [K.xocDiamond]: ['diamond', 'diamond'], [K.xocSapphire]: ['sapphireBig', 'sapphireBig'], [K.xocEmerald]: ['emeraldBig', 'emeraldBig'], [K.xocRuby]: ['rubyBig', 'rubyBig'] })[k];
     c.blockGold = (p, w, queue) => { if (!w.flags?.cityOfGold) return; const off = () => w.roll(5) - w.roll(5); for (let i = 0; i < 4; i++) { const x = p.x + 8 + off(), y = p.y + 8 + off(), vx = w.roll(4) - w.roll(4); queue(i < 3 ? 'goldChunk' : 'goldNugget', x, y, vx, 2 + w.roll(3)); } };
-    c.before = w => { if (w.frozen?.length) { const iced = w.frozen.length; ice.thaw(w); for (let n = w.frozen.length; n < iced; n++) global.sprung('a caveman out of the ice'); } if (w.level < 16 && w.spurts?.length) temple.spurts(w); if (w.level > 15 || w.level > 8 && w.level < 13) return;
+    // smash traps hurt him before all other things there, and move after the spears, one after the other
+    c.before = w => { if (w.traps) temple.strikes(w); cells(w);
+      for (const o of w.traps ?? []) if (o.dead) { if (!o.told) { o.told = true; globalThis.saw('trap broken'); } } else { const was = [o.status, o.x, o.y]; temple.step(o, w); o.moved = w.time; if (o.dead) { o.told = true; globalThis.saw('trap gone in lava'); } else if (o.status !== was[0]) globalThis.saw('trap ' + (o.status === 1 ? 'goes ' + 'right down left up'.split(' ')[o.dir] : o.status ? 'in lava' : 'waits again')); } };
+    const cells = w => { if (w.frozen?.length) { const iced = w.frozen.length; ice.thaw(w); for (let n = w.frozen.length; n < iced; n++) global.sprung('a caveman out of the ice'); } if (w.level < 16 && w.spurts?.length) temple.spurts(w); if (w.level > 15 || w.level > 8 && w.level < 13) return;
       const marked = [...itemSlots].filter(([o]) => o.slot === undefined); for (const [o, n] of marked) o.slot = n; for (const o of w.objects) if (o.type === 'bomb' && !o.dead && o.slot === undefined && !itemsBefore.has(o)) { o.slot = 63; marked.push([o]); }   // thrown in this very step
       for (const o of w.objects) if (!o.dead && o.slot === undefined) { const n = wokenSlot(o); if (n !== undefined) { o.slot = n; marked.push([o]); } }   // woken in this very step
       const born = newborn(new Set(w.objects.map(o => o.slot))); w.objects.push(...born);   // out of a jar that broke in this very step: the console has it before the traps look
@@ -43,7 +47,9 @@ Module._load = function (name, ...rest) {
     c.trapBox = p => p.type === 'magma' || ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'fly'].includes(p.type) ? { x: -999, y: -999, w: 1, h: 1 } : temple.has(p.type) ? temple.picture(p) : ice.has(p.type) ? ice.picture(p) : null;
     // of what the temple's levels have the console knows lava, also behind a trap that rests
     global.templeLava = (w, things) => { const hidden = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.hiddenCell) hidden.push({ type: 'hiddenCell', x: things[i + 1] * 16, y: things[i + 2] * 16, extra: things[i + 3] });
-      const t = Object.assign(Object.create(w), { objects: hidden, flags: { cityOfGold: w.flags.cityOfGold } }); temple.setUp(t); w.mainExit = w.exit; for (const n of ['spurts', 'hasLava', 'temple', 'goldDoor']) w[n] = t[n]; };
+      const t = Object.assign(Object.create(w), { objects: hidden, flags: { cityOfGold: w.flags.cityOfGold } }); temple.setUp(t); w.mainExit = w.exit; for (const n of ['spurts', 'hasLava', 'temple', 'goldDoor']) w[n] = t[n];
+      for (const h of hidden) w.spawn('hiddenCell', h.x, h.y, { extra: h.extra, static: true }); w.traps = [];
+      for (let i = 0; things[i]; i += 4) if ([B.THING.smashTrap, B.THING.smashTrapLit].includes(things[i])) { const o = w.spawn(things[i] === B.THING.smashTrap ? 'smashTrap' : 'smashTrapLit', things[i + 1] * 16, things[i + 2] * 16, { extra: things[i + 3], static: true, category: 'solid' }); temple.settle(o, w); w.traps.push(o); } };
     // just before the first creature's turn the console does what the rays have broken, the ice that a yell has loosened, and rays and waves that hit him
     const { step } = c; c.step = (o, w) => { iceTurn?.(w); if (!o.dead) step(o, w); };
   } };
@@ -127,7 +133,7 @@ heroRules.step = (h, m, ...rest) => {
 };
 require('../../build/levels/game/src/reference/creatures').after = w => { if (w.map === heroMap) { exact(w.map, true); platforms.last(w); } };
 globalThis.heroOn = (m, low, p) => { heroMap = m; heroLow = low; platforms = p; }; globalThis.heroOff = m => exact(m, false); globalThis.fallingNow = w => lying(w.map); globalThis.freed = []; globalThis.pushedIce = globalThis.landedNow = false; globalThis.looseIce = w => lying(w.map, 'ice');
-globalThis.inOrder = w => [...looseIce(w), ...fallingNow(w)];
+globalThis.trapsOut = w => w.map.blocks.filter(b => /^smashTrap/.test(b.type) && !b.dead); globalThis.inOrder = w => [...looseIce(w), ...fallingNow(w), ...trapsOut(w)];
 // put somewhere else he has to look at the map again, as after a teleporter (HERO-DIRTY); and he is put into lakes too
 put("s.set('H_X', x); s.set('H_Y', y);\n  };", "s.set('H_X', x); s.set('H_Y', y); for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1); s.poke('H_WIN_SAFE', 0);\n  };");
 put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();', `// GUN=1: the rock or skull in his hand turns into a pistol, which has the same box; then he is put in line with a creature and shoots
@@ -242,9 +248,9 @@ put('  const look = shownLook(g), blocks', `  const look = shownLook(g);
     };
   }
   const blocks`);
-put("      for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);\n", "      for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);\n      if (areaNow === 2) { for (const o of looseIce(w)) yield one('sBlock', 0, o.x, o.y); for (const o of fallingNow(w)) yield one('sGiantTikiHead', 0, o.x, o.y); }\n");   // these pictures are sIceBlock and sDarkFall there
-put("parts = play.blocks.length + (rock ? 4 : 0);", "parts = play.blocks.length + (rock ? 4 : 0) + (areaNow === 2 ? inOrder(play.w).length : 0); if (areaNow === 2 && !play.w.paused && !play.w.exited) { if (landedNow && !s.byte('OLDNOISE')) bad('OLDNOISE', 0, 'the sound of a platform that breaks'); if (!!s.byte('PUSHED') !== pushedIce) bad('PUSHED', s.byte('PUSHED'), pushedIce); result.icePushed += pushedIce; if (s.byte('LOOSE') !== parts - fallingNow(play.w).length) bad('LOOSE', s.byte('LOOSE'), parts - fallingNow(play.w).length); };");
-put("    play.blocks.forEach(({ b }, i) => {", "    [...play.blocks, ...areaNow === 2 ? inOrder(play.w).map(b => ({ b })) : []].forEach(({ b }, i) => {");
+put("      for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);\n", "      for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);\n      if (areaNow === 2) { for (const o of looseIce(w)) yield one('sBlock', 0, o.x, o.y); for (const o of fallingNow(w)) yield one('sGiantTikiHead', 0, o.x, o.y); }\n      if (areaNow === 3) for (const o of trapsOut(w)) yield one(o.type === 'smashTrap' ? 'sGiantTikiHead' : 'sGTHHole', 0, o.x, o.y);\n");   // these pictures are sIceBlock and sDarkFall there, and sSmashTrap and sSmashTrapLit in the temple
+put("parts = play.blocks.length + (rock ? 4 : 0);", "parts = play.blocks.length + (rock ? 4 : 0) + (areaNow === 2 || areaNow === 3 ? inOrder(play.w).length : 0); if (areaNow === 2 && !play.w.paused && !play.w.exited) { if (landedNow && !s.byte('OLDNOISE')) bad('OLDNOISE', 0, 'the sound of a platform that breaks'); if (!!s.byte('PUSHED') !== pushedIce) bad('PUSHED', s.byte('PUSHED'), pushedIce); result.icePushed += pushedIce; if (s.byte('LOOSE') !== parts - fallingNow(play.w).length) bad('LOOSE', s.byte('LOOSE'), parts - fallingNow(play.w).length); };");
+put("    play.blocks.forEach(({ b }, i) => {", "    [...play.blocks, ...areaNow === 2 || areaNow === 3 ? inOrder(play.w).map(b => ({ b })) : []].forEach(({ b }, i) => {");
 put("    'MAKE-LEVEL'() {", "    'NEW-MAP'() {");
 put("    REMEMBER() { s.inside = true; s.before?.(); },", "    REMEMBER() { s.inside = true; s.before?.(); },\n    'ICE-LOOSE'() { iceRoom = 8 - nes.ram[sym.QCOUNT]; },\n    ICE_LAST() { const i = areaNow === 2 && !s.byte('PAUSED') && nes.ram[sym.QCOUNT] < 8 && s.step ? freeIce(nes.prgRam) : undefined; nes.prgRam[FREE - 0x6000] = +(i !== undefined); if (i === undefined) return; s.poke('H_C', i % COLS); s.poke('H_R', i / COLS | 0); },");
 // ICE_LAST maps the ice hero bank. Its HL_LAST doorway first runs the test's helper there.
@@ -279,7 +285,24 @@ put('  buttonTests(s, ask);\n', '');
 if (process.env.GUN) put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 50 === 5');
 if (process.env.LAVA || process.env.SPRINGS || process.env.BARRIER || process.env.FROZEN) put('++calm > 25) meet', '++calm > 12) meet');
 put('meet(s, play, rnd) && (calm = 0);', '{ const m = meet(s, play, rnd); if (m) calm = 0; if (m?.kind) { scene = put = m; if (process.env.FROZEN) dash = [...m.dash]; } }');   // a scene: he himself is put there
+if (process.env.TRAP) put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 50 === 5');
 if (process.env.FALL) { put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 60 === 5'); put('++calm > 25) meet', '++calm > 4) meet'); }
+put(" && !o.end);   // a rope is", " && !/^smashTrap|^hiddenCell$/.test(o.type) && !o.end);   // a rope is");
+put("        else if (w.kind[i] === KIND.exit) look[i] = names.sExit;", "        else if (before[i] === KIND.smashTrap && w.kind[i] !== KIND.empty) look[i] = names[{ [KIND.lavaTop]: 'sLavaTop', [KIND.lavaSpurt]: 'sLavaTop', [KIND.ladder]: 'sLadderOrange', [KIND.ladderTop]: 'sLadderTop', [KIND.goldDoor]: 'sGoldDoor', [KIND.exit]: 'sExit' }[w.kind[i]]];\n        else if (w.kind[i] === KIND.exit) look[i] = names.sExit;");
+put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();', `  // smash traps: he stands in the row or column of one, now and then with a bomb beside it. TRAP=1: nothing else. TRAP=mattock: what he holds is one, and he digs at a trap
+  if (process.env.TRAP === 'mattock' && w.traps?.length && !s.inside) {
+    const o = w.held, rocks = play.items().filter(o => ['rock', 'skull'].includes(o.type) && !o.buried && !o.held);
+    if (!o && rocks.length) { const p = near(rocks[rnd(rocks.length)]); if (p) { w.hero.hp = 99; s.set('H_HP', 99); return { kind: 'scene', name: 'arming', ...p, pad: B | DOWN, dash: [[0, 6]] }; } }
+    if (o && ['rock', 'skull'].includes(o.type)) { const n = play.slot(o); o.type = 'mattock'; s.poke('OTYPE', THING.mattock, n); }
+    if (w.held?.type === 'mattock') for (let i = 0; i < 200; i++) { const t = w.traps[rnd(w.traps.length)], d = rnd(2) ? 1 : -1, x = t.x + 8 - d * (14 + rnd(3)), y = t.y + 8; if (t.dead || !free(x, y)) continue; w.hero.hp = 99; s.set('H_HP', 99); return { kind: 'scene', name: 'digs at a trap', x, y, pad: d > 0 ? 1 : 2, dash: [[B, 2], [0, 40]] }; }
+  }
+  if (w.traps?.length && (process.env.TRAP ? process.env.TRAP !== 'mattock' : rnd(3) === 0)) for (let i = 0; i < 300; i++) {
+    const o = w.traps[rnd(w.traps.length)], d = (rnd(2) ? 1 : -1) * (20 + rnd(90)), row = rnd(3), x = o.x + 8 + (row ? d : rnd(15) - 7), y = o.y + 8 + (row ? 0 : d); if (o.dead || !free(x, y)) continue;
+    w.hero.hp = 99; s.set('H_HP', 99);
+    return { kind: 'scene', name: 'by a trap', x, y, pad: 0, dash: rnd(3) ? [[0, 60 + rnd(120)]] : [[d > 0 ? 2 : 1, 3 + rnd(12)], [0x44, 3], [0, 60 + rnd(90)]] };
+  }
+  const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();`);
+put('hearts - h.hp !== 99', 'hearts - h.hp < 99');                                 // a smash trap may strike in the same step
 put('function meet(s, play, rnd) {\n', `function over(s, play, rnd) {
   const { w } = play, { map } = w; if (w.viewY < 352) return false;
   const mobs = play.mobs().filter(o => o.active && o.y < 528 && !o.held && !['ghost', 'sight', 'bullet', 'webBall', 'giantSpider', 'giantSpiderHang'].includes(o.type) && !(o.type === 'damsel' && (o.cost || o.status === 4))), rests = play.blocks.filter(t => !(t.b.x & 15 | t.b.y & 15) && !t.b.vy && t.b.y < 528);
@@ -540,8 +563,9 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
   until(() => play.said?.says?.id === Says.ID.city, 'the City by its name', 60); console.log('PASS the City of Gold');
   const count = t => w.objects.filter(o => o.type === t && !o.dead).length, free = (c, r) => c > 0 && r > 0 && !(w.map.flags(c, r) & (flags.solid | flags.lethal)) && !/^lava/.test(Object.keys(KIND).find(n => KIND[n] === w.kind[r * COLS + c])) && !w.map.hit(c * 16, r * 16, 16, 16);
   // a bomb of his goes off at x, y, while he stands on a floor nearby
+  const seen = (x, y) => w.traps?.some(t => !t.dead && (Math.abs(t.x + 8 - x) < 20 && Math.abs(t.y + 8 - y) < 112 || Math.abs(t.y + 8 - y) < 20 && Math.abs(t.x + 8 - x) < 112));   // by a smash trap
   const blast = (x, y) => {
-    let best, least = 1e9; for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) { const d = Math.hypot(c * 16 + 8 - x, r * 16 + 8 - y); if (d > 56 && d < least && free(c, r) && !free(c, r + 1) && w.map.flags(c, r + 1) & flags.solid) { least = d; best = [c * 16 + 8, r * 16 + 8]; } }
+    let best, least = 1e9; for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) { const d = Math.hypot(c * 16 + 8 - x, r * 16 + 8 - y); if (d > 56 && d < least && !seen(c * 16 + 8, r * 16 + 8) && free(c, r) && !free(c, r + 1) && w.map.flags(c, r + 1) & flags.solid) { least = d; best = [c * 16 + 8, r * 16 + 8]; } }
     place(...best); for (let i = 0, still = 0, was; i < 300 && still < 12; i++) { const now = s.word('CAMX') * 1024 + s.word('CAMY'); still = now === was ? still + 1 : 0; was = now; s.frame(); } before(() => { w.mode = 1; s.poke('IG_MODE', 1); w.bombs = 9; s.poke('BOMBS', 9); s.poke('IG_BOMBS', 9); });
     const old = w.objects.filter(o => o.type === 'bomb'); const mine = () => w.objects.find(o => o.type === 'bomb' && !old.includes(o) && !o.held); for (let k = 0; k < 80 && !mine(); k++) { nes.pad = k % 20 < 3 ? 0x44 : 0; s.frame(); } nes.pad = 0; assert(mine(), 'a bomb'); for (let i = 0; i < 4; i++) s.frame();
     before(() => { const o = mine(), i = play.slot(o); Object.assign(o, { x, y, vx: 0, vy: 0, fuse: 2 }); [['OX', x], ['OY', y], ['OVX', 0], ['OVY', 0], ['OTIMER', 2]].forEach(([f, v]) => { s.poke(f + 'L', v & 255, i); s.poke(f + 'H', v >> 8, i); }); });

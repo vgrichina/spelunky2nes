@@ -1301,8 +1301,9 @@ blocks: lda #0
 loop: ldy GI
   cpy LOOSE
   bcc block
-  lda AREA_NUMBER
-  cmp #2
+  lda AREA_NUMBER      \ 2 or 3
+  lsr a
+  cmp #1
   bne creatures
   cpy H_BLOCKCOUNT
   bcs creatures
@@ -1339,8 +1340,17 @@ block:
   jsr DRAW_FRAME
   bcs full
   bcc next
-plate: jsr SECOND_FRAMES \ of the ice caves: the giant tiki head is sDarkFall there, compiler/art-area.js
+plate: jsr SECOND_FRAMES \ of the ice caves and the temple: the giant tiki head is sDarkFall or sSmashTrap there, the hole sSmashTrapLit, compiler/art-area.js
+  lda BFALL,y
+  lsr a
   lda #F_TIKI
+  bcc unlit
+  lda AREA_NUMBER
+  lsr a
+  lda #F_TIKI
+  bcc unlit
+  lda #F_HOLE
+unlit:
   jsr DRAW_FRAME
   jsr FIRST_FRAMES     \ keeps carry
   bcs full

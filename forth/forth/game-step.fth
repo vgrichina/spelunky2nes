@@ -165,20 +165,21 @@ CODE ICE_STRIKES \ levels 9-12: rays and waves hit the hero, AREA_BEFORE of area
   jmp IG_FAR
 END-CODE
 CODE SPURTS \ levels 5-8 and 13-15, before the things move, as their rolls follow these: spears and the blocks under the idol, AREA_BEFORE of area-cells.fth in
-  lda AREA_NUMBER      \ bank 45. In levels 13-15 the lava throws up magma before that, ASPURTS of area-spurts.fth in bank 52
+  lda AREA_NUMBER      \ bank 45. In levels 13-15 TR_STEP of game-smash.fth in bank 53 does that too: smash traps hurt him, the lava throws up magma, spears, smash traps move
   lsr a
   bcc no
-  beq cells
-  jsr lava
-cells: jsr ICE_STRIKES
-  lda $7F75            \ ACHANGED: hero and things must look at the map again
+  bne temple
+  jsr ICE_STRIKES
+cells: lda $7F75       \ ACHANGED: hero and things must look at the map again
   beq no
   lda #1
   sta GRIDMOVED
   sta IG_DIRTY
 no: rts
-lava: lda #$B4
-  ldy #$F3
+temple: jsr traps
+  jmp cells
+traps: lda #$B5
+  ldy #$FC
   jmp IG_FAR
 END-CODE
 CODE ICE_LAST \ levels 9-12: what he stood on melts or falls, once everything has moved. Bank 125: compiler/hero-later-bank.js

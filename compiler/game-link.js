@@ -178,7 +178,14 @@ hook('item-profile.fth', ['  lda OTYPE,x\n  cmp #IT_EMERALDBIG\n  bcc fail', '  
   ['  lda OHEIGHT,x\n  lsr a\n', '  cmp #IT_FROGBOMB\n  beq frog\n  cmp #IT_CROWN\n  bcs helmet\n  lda OHEIGHT,x\n  lsr a\n'], ['low: lda #254\n', 'frog: lda #252\n  bne save\nhelmet: lda #250\n  bne save\nlow: lda #254\n'],
   [/CODE IG_HEAVY_REG [^]*?END-CODE/.exec(read('forth/forth/item-profile.fth'))[0], 'CODE IG_HEAVY_REG \\ A=type, carry set for carried heavy items. Y is lost\n  ldy #11\nl: cmp heavy-1,y\n  beq yes\n  dey\n  bne l\n  clc\nyes: rts\nheavy: .byte IT_CHEST IT_CRATE IT_FLARECRATE IT_LOCKEDCHEST IT_BOMBBOX IT_DICE IT_DAMSEL IT_GOLDIDOL IT_FROGBOMB IT_LAMPITEM IT_LAMPREDITEM\nEND-CODE'],
   ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n  cmp #IT_CROWN\n  bcs last\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\nlast: beq helmet       \\ no other bits of that byte are in use\n  lda #16\n  bne high\nhelmet: lda #32\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
-hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n']);
+// Before a blast or the mattock breaks blocks: smash traps of the temple that rest in its box are none yet. TR_LIFTS of game-smash.fth
+const lifts = name => `CODE ${name}
+  lda #$B5
+  ldy #$F9
+  jmp IG_FAR
+END-CODE
+`;
+hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], [': ARMS-DIG \\', lifts('ARMS_LIFTS') + ': ARMS-DIG \\'], ['  1 ARMS-SQUARE\n', '  1 ARMS-SQUARE ARMS_LIFTS\n']);
 hook('item-altar.fth', [': KA-PUNISHES \\ oSacAltarLeft.gml:19-77. The second time it is ball and chain, which the hero does not have yet\n', ballNew + ': KA-PUNISHES \\ oSacAltarLeft.gml:19-77\n'], ['    1 = 0= IF 1 KALI_DARK C!', '    1 = IF BALL-NEW ELSE 1 KALI_DARK C!'],
   [': TELEPORT ( -- )\n', ballThere + ': TELEPORT ( -- )\n'], ['14 IG_SAY C!', '14 IG_SAY C! 10 SHAKE'], ['OR IG_SAY C! KA-AWAY', 'OR IG_SAY C! 10 SHAKE! KA-AWAY'], ['KA-MOVED 100 HEAD_TIME C!', 'KA-MOVED 100 HEAD_TIME C! IG_AREA C@ IF 1 26542 C! ELSE 100 SHAKE THEN'], ['IG_Y @ H_Y ! H_FALLING', 'IG_Y @ H_Y ! TP_BALL H_FALLING'],
   ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['DUP ITEM-GAME-DETACH KA-OUT', 'DUP ITEM_GAME_DETACH KA-OUT'],
@@ -380,7 +387,8 @@ no: iny
   inc IG_J
   bne loop
 END-CODE
-: IG-BLAST-BLOCKS
+${lifts('BLAST_LIFTS')}: IG-BLAST-BLOCKS
+  BLAST_LIFTS
 `],
   [`0 IG_J ! BEGIN IG_J C@ H_BLOCKCOUNT C@ BL_ON C@ - U< WHILE
     IG_J C@ 4 * H_BLOCKS + DUP @ BOX ! 2 + @ BOX 2 + !

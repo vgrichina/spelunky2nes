@@ -272,12 +272,13 @@ function bossCommon(base){
   const names=new Set(animations.map(a=>a.name)),keys=new Set(animations.flatMap(a=>a.frames.flatMap(f=>f.parts.map(p=>p.key))));
   return {...base,animations,global:new Map([...base.global].filter(([k])=>keys.has(k))),meta:Object.fromEntries(Object.entries(base.meta).filter(([n])=>names.has(n)))};
 }
-// Falling platforms and loose ice blocks move, so they are sprites. Two pictures that the ice caves never show give them their places,
+// Falling platforms, loose ice blocks and smash traps move, so they are sprites. Pictures that these areas never show give them their places,
 // so that the numbers of the frames stay those of the mines: the push block and the giant tiki head.
 const ICE_SOLIDS={sBlock:['sIceBlock',{'070c10':1,'002157':1,'6dcff6':2,'0072bc':2,'003471':1,ffffff:3}],sGiantTikiHead:['sDarkFall',{'0b141e':1,'11323e':1,'115393':2,'1271d3':2}]};
-function iceSolids(src,animations,global,palettes){
+const STONE={'000000':1,'272018':1,'261410':1,'493c2f':2,'70674e':2,'808080':2,ad9b68:3,ffffff:3,c00000:2,ff9519:3,fcff21:3},TEMPLE_SOLIDS={sGiantTikiHead:['sSmashTrap',STONE],sGTHHole:['sSmashTrapLit',STONE]};    // smash traps under way
+function movingSolids(src,animations,global,palettes,solids){
   return animations.map(a=>{
-    const [name,map]=ICE_SOLIDS[a.name]??[];if(!name)return a;
+    const [name,map]=solids[a.name]??[];if(!name)return a;
     const old=a.frames[0].original,{w,h}=old,from=src.sprite(name,0),original=image(w,h);blit(original,from,a.ox,a.oy);
     const p=quantize(original,palettes[2],true,map),parts=split(p,w,h,a.ox,a.oy).map(t=>{const c=canonical(t.p);global.set(c.key,c.data);return {dx:t.dx,dy:t.dy,key:c.key,attr:2|c.flip};});
     const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16)),lines=Array.from({length:bottom-top},(_,j)=>parts.filter(t=>top+j>=t.dy&&top+j<t.dy+16).length);
@@ -326,7 +327,7 @@ function areaSprites(src,base,area){
   });
   const pages=[...base.pages,...pageData],meta=Object.assign({},base.meta,...pageData.map(p=>p.meta));
   for(const a of extra)if(a.frames.some(f=>f.parts.some(p=>(p.attr&3)!==a.pal)))meta[a.name].piecePalettes=a.frames.map(f=>f.parts.map(p=>p.attr&3));
-  return {animations:[...area.number===2?iceSolids(src,common,global,spritePalettes):common,...extra],global,pages,meta,palettes:spritePalettes,extra,composites,types:Object.fromEntries(groups)};
+  return {animations:[...area.number===2||area.number===3?movingSolids(src,common,global,spritePalettes,area.number===2?ICE_SOLIDS:TEMPLE_SOLIDS):common,...extra],global,pages,meta,palettes:spritePalettes,extra,composites,types:Object.fromEntries(groups)};
 }
 
 // Frame-local packing for areas. Keep complete animations co-resident when

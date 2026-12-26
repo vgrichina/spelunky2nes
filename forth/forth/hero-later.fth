@@ -480,7 +480,7 @@ down: clc
   ldy H_R
   jmp H_FLAG_AT
 END-CODE
-CODE HL_LIFTS \ not 0: he walks where the original's lift for slopes shows, by a low cell, a block that is not on the grid, or inside a wall
+CODE HL_LIFTS \ not 0: he walks where the original's lift for slopes shows, by a low cell, a block that is not on the grid or is a trap on its way, or inside a wall
   lda H_VX
   ora H_VX+1
   beq no
@@ -515,6 +515,11 @@ free: jsr HL_NEAR
   stx HL_X
   ldy H_NEARCOUNT
 loop: ldx H_NEAR-1,y
+  txa                  \ a smash trap on its way can be in him from the side too
+  lsr a
+  lsr a
+  cmp LOOSE
+  bcs found
   lda H_BLOCKS+2,x
   and #15
   bne found

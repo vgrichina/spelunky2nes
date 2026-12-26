@@ -91,7 +91,7 @@ function page(area) {
 // for the second way out, and for things of a level that have other numbers in play
 const ways = () => {
   const { KIND } = require('./kinds').romKinds(true), exit = a => JSON.parse(read(a, 'looks.json')).sExit, ice = JSON.parse(read('ice', 'looks.json'));
-  return Object.entries({ GB_ANKH: LISTED.ankh, GB_CROWN: LISTED.crown, GB_XMARKET: LISTED.xMarket, GB_COVERED: LISTED.hiddenCell, GB_GOLDDOOR: KIND.goldDoor, GB_EXIT: KIND.exit, GB_EXIT_JUNGLE: exit('jungle'), GB_EXIT_TEMPLE: exit('temple'), GB_EXIT_ICE: exit('ice'), GB_MOAI: KIND.moaiInside, GB_THIN: KIND.thinIce, GB_SHIP: ice.bgAlienShip3, GB_ICE: ice.sThinIce1,
+  return Object.entries({ GB_ANKH: LISTED.ankh, GB_CROWN: LISTED.crown, GB_XMARKET: LISTED.xMarket, GB_COVERED: LISTED.hiddenCell, GB_GOLDDOOR: KIND.goldDoor, GB_EXIT: KIND.exit, GB_SMASH: KIND.smashTrap, GB_EXIT_JUNGLE: exit('jungle'), GB_EXIT_TEMPLE: exit('temple'), GB_EXIT_ICE: exit('ice'), GB_MOAI: KIND.moaiInside, GB_THIN: KIND.thinIce, GB_SHIP: ice.bgAlienShip3, GB_ICE: ice.sThinIce1,
     GB_SAY_FITS: require('./game-texts').ID.fits, GB_SAY_ANKH: require('./game-texts').ID.shatters }).map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('');
 };
 const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n'), hex = v => v.toString(16).toUpperCase();
