@@ -617,6 +617,18 @@ if(process.argv.includes('--directed')){
     gemWorld.spawn('diamond',gem.x,gem.y);gemWorld.remove(gem);
     for(let i=0;i<25;i++){gemWorld.step();cycles.push(command(gemNes,2));itemCycles.push(measure-trapCycles);compare(gemNes,gemWorld,'ghost diamond '+i);}
     console.log('PASS ghost diamond slot reuse, age, creation order and overlay');
+    // oDiamond inherits its initial zero velocity from oTreasure. Gravity
+    // starts on the first unsupported treasure step, including after conversion.
+    const airData=fixture(),airWorld=W.createWorld(1,4080341979,{map:airData}),airNes=fresh();
+    const flyingGem=airWorld.spawn('rubyBig',120,120,{vy:F(-2)});init(airNes,airWorld,airData);
+    command(airNes,11,0);
+    assert.equal(signed(word(airNes,'IG_TEST_RESULT')),-1,'convert airborne gem');
+    assert.equal(fieldWord(airNes,'OVYL',0),0,'new diamond starts at rest');
+    const diamond=airWorld.spawn('diamond',flyingGem.x,flyingGem.y);airWorld.remove(flyingGem);
+    airWorld.step();cycles.push(command(airNes,2));itemCycles.push(measure-trapCycles);
+    assert.equal(diamond.vy,F(0.6),'the unsupported diamond accelerates on its first step');
+    compare(airNes,airWorld,'airborne ghost diamond');
+    console.log('PASS airborne diamond starts with vy 0, then gains gravity');
 }
 if(process.argv.includes('--wake')){
     for(const drawn of [false,true]){
