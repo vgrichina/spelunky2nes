@@ -505,10 +505,10 @@ function cold(w){
         }
     }
 }
-function thaw(w){                                   // oFrozenCaveman 1_0. Nothing takes `invincible` from him again.
+function thaw(w){                                   // w.nes: at the start of the next step. oFrozenCaveman 1_0. Nothing takes `invincible` from him again.
     w.frozen=w.frozen.filter(o=>{
-        if(w.kind[(o.y>>4)*w.cols+(o.x>>4)]===K.ice)return true;
-        w.remove(o);w.spawn('caveman',o.x,o.y,{status:98,counter:200,vx:640,invincible:20});return false;
+        if(w.kind[(o.y>>4)*w.cols+(o.x>>4)]===K.ice||w.nes&&w.hasSlot&&!w.hasSlot())return true;    // w.nes: he waits for a free slot
+        w.remove(o);w.spawn('caveman',o.x,o.y,{status:98,counter:200,vx:640,invincible:20,...w.nes&&{source:255}});return false;
     });
 }
 function pictures(w){                                // cells that hang on something else: icicles, the barrier
@@ -530,9 +530,9 @@ function loosen(w){
         w.setKind(c,r,KIND.empty);addBlock(w,'iceBlock',c*16,r*16);return false;
     });
 }
-function before(w){if(!w.falls)setUp(w);if(w.nes)loosen(w);strikes(w);wear(w);if(!w.nes)springsRest(w);}
+function before(w){if(!w.falls)setUp(w);if(w.nes){thaw(w);loosen(w);}strikes(w);wear(w);if(!w.nes)springsRest(w);}
 function after(w){
-    melt(w);if(w.nes)cold(w);else springs(w);thaw(w);pictures(w);
+    melt(w);if(w.nes)cold(w);else{springs(w);thaw(w);}pictures(w);
     // Two ways out once the moai is open: the one whose cell he stands in counts.
     if(w.moaiExit){const h=w.hero,e=w.moaiExit;w.exit=(h.x>>4)===(e.x>>4)&&(h.y>>4)===(e.y>>4)?e:w.mainExit;}
     for(const o of w.objects)if(!o.dead){

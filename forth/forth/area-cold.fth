@@ -9,6 +9,8 @@ HEX
 67A5 CONSTANT EMR
 67A6 CONSTANT SPN      \ how many springs
 7F50 CONSTANT AOFF     \ area-king.fth
+6799 CONSTANT AFMEN    \ how many cavemen are still in the ice
+67A3 CONSTANT AFEPOCH  \ low byte of GRID_EPOCH when they were looked at last
 08 CONSTANT RIDX       \ 8 springs that are ready and in view: number, x - 5
 20 CONSTANT RXL
 28 CONSTANT RN
@@ -786,10 +788,128 @@ no: inx
   bcc slot
   rts
 END-CODE
+CODE ATHAW \ cavemen in the ice: when the cell goes, he is there, stunned for 200 steps. In the ice caves no other cavemen live, and those feel no blast, ray, wave or thing: MBLOW, area-ufo.fth
+  lda AFMEN
+  beq out
+  lda GRID_EPOCH       \ no cell has changed
+  cmp AFEPOCH
+  bne look
+out: rts
+look: sta AFEPOCH
+  lda #<THINGS
+  sta LISTP
+  lda #>THINGS
+  sta LISTP+1
+loop: ldy #0
+  lda (LISTP),y
+  beq out
+  cmp #T_FROZEN
+  bne next
+  iny
+  lda (LISTP),y
+  sta CC
+  iny
+  lda (LISTP),y
+  sta CR
+  jsr APLACED
+  cmp #K_ICE
+  beq next
+  ldx #63
+free: lda OTYPE,x
+  beq found
+  dex
+  bpl free
+  dec AFEPOCH          \ no room: again in the next step
+  rts
+next: clc
+  lda LISTP
+  adc #4
+  sta LISTP
+  bcc loop
+  inc LISTP+1
+  bne loop
+found:                 \ A = 0
+  .rep 24
+  sta OTYPE+I*64,x
+  .end
+  tay
+  lda #HIDDEN          \ he is no more in the list: nothing is hidden in cell 0, 0
+  sta (LISTP),y
+  tya
+  iny
+  sta (LISTP),y
+  iny
+  sta (LISTP),y
+  jsr APIXELS
+  lda GXL
+  sta OXL,x
+  lda GXL+1
+  sta OXH,x
+  lda GYL
+  sta OYL,x
+  lda GYL+1
+  sta OYH,x
+  lda #MT_CAVEMAN
+  sta OTYPE,x
+  lda #$0A
+  sta OFL,x
+  lda #3
+  sta OHP,x
+  lda #1
+  sta OFACE,x
+  lda #2
+  sta OSTATUS,x
+  sta OVXH,x           \ 2.5
+  lda #$80
+  sta OVXL,x
+  lda #$FF
+  sta OSOURCE,x
+  lda #98
+  sta MSTAT,x
+  lda #200
+  sta MTIME,x
+  txa
+  ldy MCOUNT
+  sta MORDER,y
+  inc MCOUNT
+  lda #1
+  sta MDIRTY
+  dec AFMEN
+  jmp next
+END-CODE
+CODE ATHAWS \ early in a step, a door for the game. X stays
+  txa
+  pha
+  jsr ATHAW
+  pla
+  tax
+  rts
+END-CODE
 CODE ACOLDNEW \ a new level of the ice caves, after its map: a door of its own for the game, that has other code for its cells. X stays
   txa
   pha
   jsr ACOLDS
+  lda GRID_EPOCH
+  sta AFEPOCH
+  ldx #0               \ how many cavemen are in the ice
+  lda #<THINGS
+  sta LISTP
+  lda #>THINGS
+  sta LISTP+1
+  ldy #0
+men: lda (LISTP),y
+  beq counted
+  cmp #T_FROZEN
+  bne m1
+  inx
+m1: clc
+  lda LISTP
+  adc #4
+  sta LISTP
+  bcc men
+  inc LISTP+1
+  bne men
+counted: stx AFMEN
   pla
   tax
   rts

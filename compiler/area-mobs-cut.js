@@ -32,6 +32,8 @@ if (what === 'mines') {
   edit(F + 'mobs-traps.fth', '  lda TROW,x\n  cmp TR1\n  bne t\n', '  lda TROW,x\n  sec\n  sbc TR1\n  cmp TW\n  bcs t\n');
   edit(F + 'mobs-traps.fth', '  cmp #7\n  bcs t\n', '  cmp #8\n  bcs t\n');
   edit(F + 'mobs-traps.fth', '  lda (MP),y\n  sta TB\n  lda TPT,x\n', '  lda (MP),y\n  sta TB\n  dey\n  lda (MP),y\n  cmp #102\n  bne left\n  ldy TPT,x\n  lda TCOL,y\n  bmi left\n  inc TB\nleft: lda TPT,x\n');
+  // the cavemen of levels 9-12 were in the ice: they feel neither blasts nor things, oFrozenCaveman.gml. ATHAW of area-cold.fth
+  edit(F + 'mobs-shop.fth', 'caveman: lda MSTAT,x ', 'caveman: lda AREA_NUMBER\n  cmp #2\n  bne cw\n  lda MP3\n  cmp #4\n  beq out\n  cmp #6\n  beq out\ncw: lda MSTAT,x ');
   // a bullet asks bank 67, GB_BULLET, whom it hits: carry clear nobody, X = its own slot: one of banks 40-45, all is done. DFB8: compiler/area-beasts.js
   edit(F + 'mobs-shop.fth', 'him: jsr MBOXES\n  stx MOWN\n', 'him: stx MOWN\n  lda AREA_NUMBER\n  beq mines\n  jsr $DFB8\n  bcc nobody\n  cpx MOWN\n  bne hits\n  beq done\nmines: jsr MBOXES\n');
 } else {

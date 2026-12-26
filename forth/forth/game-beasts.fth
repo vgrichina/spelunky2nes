@@ -274,12 +274,27 @@ a1: jmp GB_GONE_1
 a2: jmp GB_GONE_2
 a4: jmp GB_GONE_4
 END-CODE
-CODE GB_BEFORE \ before MOBS-NEW and MOBS-STEP: new creatures of ours into the order, before those of the mines
+CODE GB_NEWONES \ before MOBS-NEW and MOBS-STEP: new creatures of ours into the order, before those of the mines
   lda CREATURE_EPOCH
   cmp GB_EPOCH
   beq no
   lda #$A8             \ AREA_NEW
   ldy #$F3
+  jmp IG_FAR
+no: rts
+END-CODE
+CODE GB_BEFORE \ early in a step, when all cells of the last one are changed
+  jsr GB_NEWONES
+  lda AREA_NUMBER
+  cmp #2
+  bne no
+  lda $6799            \ AFMEN of area-cold.fth: cavemen in the ice
+  beq no
+  lda GRID_EPOCH
+  cmp $67A3            \ AFEPOCH
+  beq no
+  lda #$AD             \ ATHAWS
+  ldy #$E4
   jmp IG_FAR
 no: rts
 END-CODE
@@ -1172,7 +1187,7 @@ low: lda GB_SORT,y
   rts
 END-CODE
 CODE GB_FIRST \ before MOBS-STEP
-  jsr GB_BEFORE
+  jsr GB_NEWONES
   lda AREA_NUMBER
   cmp #3
   bne none
@@ -1593,16 +1608,11 @@ m: sta $67E8,y
   lda #$A8             \ AREA_INIT
   ldy #$ED
   jsr IG_FAR
-  lda #$AD             \ AREA_CELLS
+  lda #$AD             \ AREA_LEVEL of area-cold.fth: water, and in the ice caves springs, emitter and frozen cavemen. Once only: each call adds to the springs' list
   ldy #$ED
   jsr IG_FAR
   lda AREA_NUMBER
-  cmp #2
-  bne warm
-  lda #$AD             \ ACOLDNEW of area-cold.fth: where the springs are
-  ldy #$EA
-  jmp IG_FAR
-warm: cmp #3
+  cmp #3
   bne no
   lda #$B4             \ ALAVA of area-spurts.fth
   ldy #$F0

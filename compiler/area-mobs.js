@@ -19,7 +19,7 @@ const BANKS = {
   41: { boxes: ['monkey'], pictures: ['monkey'], extra: ['ALADDER', 'AITEMS'], jumps: [['AMONKEY', 0x1FFD]] },
   42: { boxes: ['manTrap', 'thrown'], pictures: ['manTrap'], jumps: [['AMANTRAP', 0x1FFD]] },
   43: { boxes: ['vampire', 'thrown'], pictures: ['vampire'], extra: ['MOCT'], jumps: [['AVAMPIRE', 0x1FFD]] },
-  45: { boxes: ['frog'], pictures: [], cells: true, finds: true, jumps: [['ACOLD', 0x1FE8], ['ACOLDNEW', 0x1FEB], ['AREA_LEVEL', 0x1FEE], ['AREA_LEFT', 0x1FF1], ['AREA_BEFORE', 0x1FF4], ['AREA_STRUCK', 0x1FF7], ['AREA_LATE', 0x1FFA], ['AREA_SPEARED', 0x1FFD]] },
+  45: { boxes: ['frog'], pictures: [], cells: true, finds: true, jumps: [['ATHAWS', 0x1FE5], ['ACOLD', 0x1FE8], ['ACOLDNEW', 0x1FEB], ['AREA_LEVEL', 0x1FEE], ['AREA_LEFT', 0x1FF1], ['AREA_BEFORE', 0x1FF4], ['AREA_STRUCK', 0x1FF7], ['AREA_LATE', 0x1FFA], ['AREA_SPEARED', 0x1FFD]] },
   46: { boxes: ['yeti', 'thrown'], pictures: ['yeti', 'alien'], jumps: [['AICE', 0x1FFD]] },
   47: { boxes: ['ufo'], pictures: ['ufo', 'alienEject', 'laser', 'ufoCrash', 'psychicWave'], finds: true, extra: ['MOCT'], jumps: [['ASAUCERS', 0x1FFD]] },
   48: { boxes: ['yetiKing', 'alienBoss'], pictures: ['yetiKing', 'alienBoss'], tall: true, jumps: [['AKINGS', 0x1FFD]] },
@@ -132,7 +132,7 @@ function tables(file, number) {
     for (const i of RUN) target[i] = 2; for (let i = 0xE0; i < 0xE4; i++) target[i] = 1; target[THING.magmaMan] = 1;
     for (const t of ['frog', 'fireFrog', 'zombie', 'monkey', 'manTrap', 'vampire']) target[THING[t]] |= ['manTrap', 'vampire'].includes(t) ? 12 : 8;
     table('ATARGET', target);
-    out.push(...Object.entries({ HIDDEN: THING.hiddenCell, MT_IDOL: THING.goldIdol, K_WATER: KIND.water, K_WATERTOP: KIND.waterTop, K_TREE: KIND.tree, K_BRANCH: KIND.treeBranch, K_TRAPBLOCK: KIND.trapBlock, MT_BAT: THING.bat, K_SPRING: KIND.springTrap, K_EMITTER: KIND.barrierEmitter, K_BARRIER: KIND.barrier,
+    out.push(...Object.entries({ HIDDEN: THING.hiddenCell, MT_IDOL: THING.goldIdol, K_WATER: KIND.water, K_WATERTOP: KIND.waterTop, K_TREE: KIND.tree, K_BRANCH: KIND.treeBranch, K_TRAPBLOCK: KIND.trapBlock, MT_BAT: THING.bat, K_SPRING: KIND.springTrap, K_EMITTER: KIND.barrierEmitter, K_BARRIER: KIND.barrier, K_ICE: KIND.ice, T_FROZEN: THING.frozenCaveman,
       L_BRANCHLEFT: LOOKS.sTreeBranchLeft, L_BRANCHRIGHT: LOOKS.sTreeBranchRight, L_DEAD: LOOKS.sLeavesDead }).map(([n, v]) => `${v} CONSTANT ${n}`));
     if (LOOKS.sTreeBranchDeadL !== LOOKS.sTreeBranchLeft + 2 || LOOKS.sTreeBranchDeadR !== LOOKS.sTreeBranchRight + 2 || LOOKS.sLeavesDeadR !== LOOKS.sLeavesDead + 1) throw Error('looks');
   }

@@ -323,6 +323,8 @@ one: jsr AFINDS
   beq one
   cmp #$E3             \ a ghost feels nothing
   beq one
+  cmp #MT_CAVEMAN      \ nor one from the ice: ATHAW of area-cold.fth
+  beq one
   cmp #MT_DAMSEL
   bne hit
   lda ADAMSEL
@@ -868,6 +870,8 @@ one: jsr AFINDS
   cmp #AT_ALIENBOSS
   beq one
   cmp #$E3             \ a ghost feels nothing
+  beq one
+  cmp #MT_CAVEMAN      \ nor one from the ice: ATHAW of area-cold.fth
   beq one
   cmp #MT_DAMSEL
   bne hit

@@ -30,7 +30,7 @@ Module._load = function (name, ...rest) {
     // gems in walls and in Lady Xoc, and push blocks of the City of Gold: objects/oTemple.gml, oXocBlock.gml, oPushBlock.gml 1_0
     c.gems = k => ({ [K.rubyBrick]: ['rubyBig'], [K.xocDiamond]: ['diamond', 'diamond'], [K.xocSapphire]: ['sapphireBig', 'sapphireBig'], [K.xocEmerald]: ['emeraldBig', 'emeraldBig'], [K.xocRuby]: ['rubyBig', 'rubyBig'] })[k];
     c.blockGold = (p, w, queue) => { if (!w.flags?.cityOfGold) return; const off = () => w.roll(5) - w.roll(5); for (let i = 0; i < 4; i++) { const x = p.x + 8 + off(), y = p.y + 8 + off(), vx = w.roll(4) - w.roll(4); queue(i < 3 ? 'goldChunk' : 'goldNugget', x, y, vx, 2 + w.roll(3)); } };
-    c.before = w => { if (w.level < 16 && w.spurts?.length) temple.spurts(w); if (w.level > 15 || w.level > 8 && w.level < 13) return;
+    c.before = w => { if (w.frozen?.length) { const iced = w.frozen.length; ice.thaw(w); for (let n = w.frozen.length; n < iced; n++) global.sprung('a caveman out of the ice'); } if (w.level < 16 && w.spurts?.length) temple.spurts(w); if (w.level > 15 || w.level > 8 && w.level < 13) return;
       const marked = [...itemSlots].filter(([o]) => o.slot === undefined); for (const [o, n] of marked) o.slot = n; for (const o of w.objects) if (o.type === 'bomb' && !o.dead && o.slot === undefined && !itemsBefore.has(o)) { o.slot = 63; marked.push([o]); }   // thrown in this very step
       for (const o of w.objects) if (!o.dead && o.slot === undefined) { const n = wokenSlot(o); if (n !== undefined) { o.slot = n; marked.push([o]); } }   // woken in this very step
       const born = newborn(new Set(w.objects.map(o => o.slot))); w.objects.push(...born);   // out of a jar that broke in this very step: the console has it before the traps look
@@ -52,9 +52,10 @@ const SAYS = require('../../compiler/game-texts').ID, K = require('../../compile
 Object.assign(global, { iceTurn: null, BEAST_TYPES: B.THING, BEAST_LISTS: beastLists, BEASTS_AT: Object.fromEntries(B.NAMES.map(n => [n, B.FIRST + listAt(n)])), BEAST_KILLS: Object.values(B.KINDS).flat().filter(b => b.killed && b.type !== 'alienEject').map(b => [b.type, extra.indexOf(b.killed)]) });
 globalThis.itemSlots = new Map(); globalThis.itemsBefore = new Set(); globalThis.IDOLFALL = [0x67A9, 0x6790, 0x6798, 0x67A0]; globalThis.SPEAR_KINDS = [K.spearTop, K.spearBottom];
 globalThis.laterSprites = B.spritesOf('jungle');
-globalThis.coldAt = w => {                                                  // where they are: ACOLDS of forth/forth/area-cold.fth
+globalThis.coldAt = (w, things) => {                                                  // where they are: ACOLDS of forth/forth/area-cold.fth
   const { KIND } = require('../../compiler/kinds'), at = w.kind.indexOf(KIND.barrierEmitter); w.springs = [];
   w.emitter = at < 0 ? null : { x: at % w.cols * 16, y: (at / w.cols | 0) * 16 }; w.kind.forEach((k, i) => { if (k === KIND.springTrap && w.springs.length < 9) w.springs.push({ i, counter: 0 }); });
+  w.frozen = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.frozenCaveman) w.frozen.push({ x: things[i + 1] * 16, y: things[i + 2] * 16 });
 }; globalThis.laterPictures = B.spritesOf;
 let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^#!.*\n/, '\n');
 const put = (from, to, times = 1) => { const n = source.split(from).length - 1; if (n !== times) throw Error(`game.js has ${n} times: ${from}`); source = source.split(from).join(to); };
@@ -68,7 +69,7 @@ put('  play.place = () => { // before a step of the ROM\n', '  globalThis.before
 // the creatures
 put(", lists = creaturePictures(JSON.parse(art('creature-states.json')), sprites);", "; const mineLists = creaturePictures(JSON.parse(art('creature-states.json')), sprites); let lists = mineLists; for (const n in BEASTS_AT) ALIVE[BEAST_TYPES[n]] = n;");
 put('  const list = people[o.type] ?', '  const list = BEASTS_AT[o.type] ? BEASTS_AT[o.type] + (o.type === "manTrap" && o.pic === 1 && o.meal ? 3 + o.meal : o.pic) : people[o.type] ?');
-put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 8 && level < 13) coldAt(w); if (level > 12 && level < 16) templeLava(w, g.things); w.market = null; for (let i = 0; g.things[i]; i += 4) if (g.things[i] === THING.xMarket) w.market = { x: g.things[i + 1] * 16, y: g.things[i + 2] * 16 }; const makes = w.spawn; w.spawn = (t, ...a) => { if (t === "sight" && w.time && w.hasSlot && !w.hasSlot()) return { dead: true }; if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
+put(', mobs = () => w.objects.filter(isMob);', ', mobs = () => w.objects.filter(isMob); w.nes = level > 4; if (level > 8 && level < 13) coldAt(w, g.things); if (level > 12 && level < 16) templeLava(w, g.things); w.market = null; for (let i = 0; g.things[i]; i += 4) if (g.things[i] === THING.xMarket) w.market = { x: g.things[i + 1] * 16, y: g.things[i + 2] * 16 }; const makes = w.spawn; w.spawn = (t, ...a) => { if (t === "sight" && w.time && w.hasSlot && !w.hasSlot()) return { dead: true }; if (w.time && ["looseRope", "goldNugget", "fireFrogBomb", "fishBone"].includes(t)) saw("made " + t); const o = makes(t, ...a), l = w.objects.at(-2); if (t === "capePickup" && l?.type === "skull" && l.x === o.x && l.y === o.y) { o.late = true; saw("made cape"); } return o; };');
 // a caveman whom a creature of ours kills while he is stunned counts when he comes to rest
 put("    play.kills().forEach(", "    if (areaNow & 1 && play.w.spearTraps) { const T = play.w.spearTraps, m = k => nes.prgRam[k - 0x6000]; if (m(0x67A8) !== T.length) bad('spear traps', m(0x67A8), T.length); const F = (play.w.falling ?? []).map(b => b.i % COLS + ',' + (b.i / COLS | 0) + ':' + b.left).sort().join(' '), G = Array.from({ length: m(IDOLFALL[0]) }, (_, i) => [m(IDOLFALL[1] + i), m(IDOLFALL[2] + i), m(IDOLFALL[3] + i)]).filter(b => b[0] && b[2] < 128).map(b => b[0] + ',' + b[1] + ':' + b[2]).sort().join(' '); if (F !== G) bad('idol blocks', G + ' raw ' + [0x67AE, 0x67A9, 0x6790, 0x6791, 0x6798, 0x67A0, 0x67A1, 0x67AC, 0x67AD, 0x7DF4].map(m), F); T.forEach((t, i) => { const got = m(0x66E8 + i) ? m(0x6718 + i) & 63 : 'gone', want = t.gone ? 'gone' : t.rest; if (got !== want) bad(`spear trap ${i} at ${t.x},${t.y}, creatures ${play.mobs().map(o => o.type + '/' + play.slot(o) + ' ' + [o.x, o.y, o.active, o.status])}, things ${thingsNow()}; ${play.items().map(o => o.type + '/' + itemSlots.get(o) + ' ' + o.x + ',' + o.y)}`, got, want); }); }\n    for (const o of play.w.objects) if (o.falls && o.status === 99) { o.falls = false; play.w.stats.kills++; play.w.stats.cavemanKills = (play.w.stats.cavemanKills ?? 0) + 1; }\n    for (const [n, i] of BEAST_KILLS) { const v = play.w.stats[n + 'Kills'] ?? 0; if (s.byte('XCOUNTS', i) !== v) bad('killed ' + n, s.byte('XCOUNTS', i), v); result.beasts[n] = (result.beasts[n] ?? 0) + play.mobs().filter(o => o.type === n && o.active).length; if (v > (s.beastKills?.[n] ?? 0)) result.beasts[n + ' killed'] = (result.beasts[n + ' killed'] ?? 0) + v - (s.beastKills?.[n] ?? 0); (s.beastKills ??= {})[n] = v; }\n    for (const o of play.mobs()) if (o.active && /^magma/.test(o.type)) result.beasts[o.type] = (result.beasts[o.type] ?? 0) + 1;\n    play.kills().forEach(");
 put("new Set(['sight', 'webBall', 'bullet'])", "new Set(['sight', 'webBall', 'bullet', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'])");
@@ -276,8 +277,8 @@ put("  if (!from) { starts(); Object", "  if (!from) { Object");
 put('  buttonTests(s, ask);\n', '');
 // Creatures and push blocks fall out of the ice caves: now and then one is put over the abyss, with FALL=1 all the time: LEVEL=9 FALL=1 SMOKE=9 ... 1 1 - n
 if (process.env.GUN) put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 50 === 5');
-if (process.env.LAVA || process.env.SPRINGS || process.env.BARRIER) put('++calm > 25) meet', '++calm > 12) meet');
-put('meet(s, play, rnd) && (calm = 0);', '{ const m = meet(s, play, rnd); if (m) calm = 0; if (m?.kind) scene = put = m; }');   // a scene: he himself is put there
+if (process.env.LAVA || process.env.SPRINGS || process.env.BARRIER || process.env.FROZEN) put('++calm > 25) meet', '++calm > 12) meet');
+put('meet(s, play, rnd) && (calm = 0);', '{ const m = meet(s, play, rnd); if (m) calm = 0; if (m?.kind) { scene = put = m; if (process.env.FROZEN) dash = [...m.dash]; } }');   // a scene: he himself is put there
 if (process.env.FALL) { put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 60 === 5'); put('++calm > 25) meet', '++calm > 4) meet'); }
 put('function meet(s, play, rnd) {\n', `function over(s, play, rnd) {
   const { w } = play, { map } = w; if (w.viewY < 352) return false;
@@ -351,7 +352,14 @@ function beforeSpear(s, play, rnd) {
   }
   return false;
 }
+// FROZEN=1 LEVEL=10: he lays a bomb beside a caveman in the ice
+function atFrozen(s, play, rnd) {
+  const { w } = play, l = w.frozen.flatMap(o => [[-1, 0], [1, 0], [0, -1], [-1, -1], [1, -1]].map(([c, r]) => [(o.x >> 4) + c, (o.y >> 4) + r])).filter(([c, r]) => c > 0 && r > 1 && w.kind[r * COLS + c] === KIND.empty && w.map.flags(c, r + 1) & 1);
+  if (!l.length) return false; const [c, r] = l[rnd(l.length)];
+  return { kind: 'scene', name: 'a bomb at a frozen caveman', x: c * 16 + 8, y: r * 16 + 8, pad: 0, dash: [[0, 4], () => { w.mode = 1; s.poke('IG_MODE', 1); w.bombs = 9; s.poke('BOMBS', 9); s.poke('IG_BOMBS', 9); return null; }, [0x44, 3], [0, 3], [rnd(2) ? 1 : 2, 20], [0, 90]] };
+}
 function meet(s, play, rnd) {
+  if (play.w.frozen?.length && process.env.FROZEN) { const r = atFrozen(s, play, rnd); if (r) return r; }
   if (areaNow & 1 && (process.env.SPEARS ? rnd(4) : !rnd(4)) && beforeSpear(s, play, rnd)) return true;
   if (play.w.emitter && process.env.BARRIER) { const r = atBarrier(s, play, rnd); if (r) return r; }
   if (play.w.springs?.length && areaNow === 2 && (process.env.SPRINGS || rnd(3) === 0)) { const r = overSpring(s, play, rnd); if (r) return r; }
