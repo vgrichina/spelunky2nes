@@ -2508,7 +2508,16 @@ near: ldx MORDER-1,y
 away: dey
   bne near
 none: rts
-all: lda #0
+all: lda H_BLOCKCOUNT
+  beq rebuild
+  cmp MUNAL
+  bne rebuild
+  cmp OFFGRID_COUNT
+  bne rebuild
+  \ Every record was and still is in MOFF, in original order. Only the
+  \ creatures' cached look needs invalidating as the body moves.
+  jmp looks
+rebuild: lda #0
   sta MUNAL
   ldy #3               \ 99 bytes
 clear:
@@ -2581,6 +2590,7 @@ END-CODE
 CODE MOBS_INIT \ a new level: after POOL-INIT and HERO-INIT
   lda #0
   sta MCOUNT
+  sta MUNAL
   sta MSPIKES
   sta MGONE
   ldy #22              \ MSQUIRT .. MKSTYLE

@@ -42,7 +42,7 @@ function regionChr(art,layout,boss){
   return {chr:out,used};
 }
 // The map again, in the module's form: one dictionary, one tile array and one index array for all appearances of the bank.
-function packMaps(boss){
+function packMaps(boss,chrBase,direct){
   const meta=boss.metadata,tiles=[],exram=[],frames=[],tables=[],placed=new Map();
   for(const a of APPEARANCES){
     const find=(x,y)=>meta.phases.find(p=>p.name===(a.moves?'body':a.sprite)&&p.xPhase===x&&p.yPhase===y),table=Buffer.alloc(PHASES*8*4);
@@ -60,12 +60,18 @@ function packMaps(boss){
   }
   const dictionary=[...new Set(exram)].sort((a,b)=>a-b);
   if(dictionary.length>16)throw Error(`${dictionary.length} pairs of palette and bank, 16 fit`);
-  const phaseBytes=PHASES*8*4,dictionaryOffset=phaseBytes*tables.length,tileOffset=dictionaryOffset+16,indexOffset=tileOffset+tiles.length,end=indexOffset+Math.ceil(tiles.length/2);
+  const phaseBytes=PHASES*8*4,dictionaryOffset=phaseBytes*tables.length,tileOffset=dictionaryOffset+(direct?0:16),indexOffset=tileOffset+tiles.length,end=indexOffset+(direct?exram.length:Math.ceil(tiles.length/2));
   if(end>BANK)throw Error(`map data is ${end-BANK} bytes too long`);
   const bank=Buffer.alloc(BANK);
-  tables.forEach((t,i)=>t.copy(bank,i*phaseBytes));Buffer.from(dictionary).copy(bank,dictionaryOffset);Buffer.from(tiles).copy(bank,tileOffset);
-  exram.forEach((e,i)=>{bank[indexOffset+(i>>1)]|=dictionary.indexOf(e)<<((i&1)*4);});
-  APPEARANCES.forEach((a,i)=>frames.push({id:a.id,name:a.name,sprite:a.sprite,prgBank:PRG,horizontalPhases:PHASES,phaseOffset:i*phaseBytes,dictionaryOffset,tileOffset,indexOffset,entries:tiles.length,chrBase:0,onlyAligned:!a.moves,...(a.rows?{rows:a.rows}:{}),referenceFile:`overlay-ref-${a.rows?3:a.id}.bin`}));
+  tables.forEach((t,i)=>t.copy(bank,i*phaseBytes));Buffer.from(tiles).copy(bank,tileOffset);
+  if(direct){
+    exram.forEach((e,i)=>{bank[indexOffset+i]=e+chrBase;});
+  }else{
+    Buffer.from(dictionary).copy(bank,dictionaryOffset);
+    exram.forEach((e,i)=>{bank[indexOffset+(i>>1)]|=dictionary.indexOf(e)<<((i&1)*4);});
+  }
+  const attributeLayout=direct?{attributeOffset:indexOffset}:{dictionaryOffset,indexOffset,chrBase};
+  APPEARANCES.forEach((a,i)=>frames.push({id:a.id,name:a.name,sprite:a.sprite,prgBank:PRG,horizontalPhases:PHASES,phaseOffset:i*phaseBytes,tileOffset,...attributeLayout,entries:tiles.length,onlyAligned:!a.moves,...(a.rows?{rows:a.rows}:{}),referenceFile:`overlay-ref-${a.rows?3:a.id}.bin`}));
   return {bank,frames,end,entries:tiles.length,dictionary};
 }
 // What each appearance must look like, straight from the source picture with the art's own colour rules.
@@ -80,13 +86,12 @@ function reference(src,a,palettes,boss){
   }
   return out;
 }
-function pack(orig,art,out){
+function pack(orig,art,out,{direct=false}={}){
   fs.mkdirSync(out,{recursive:true});
   const src=source(orig),layout=JSON.parse(fs.readFileSync(path.join(art,'area-layout.json'))),pal=fs.readFileSync(path.join(art,'pal.bin'));
   const palettes=[0,1,2,3].map(i=>[...pal.subarray(i*4,i*4+4)]),boss=phaseArt(src,palettes);
   for(const [name,data] of [['olmec.chr',boss.chr],['olmec-maps.bin',boss.map]])if(!fs.readFileSync(path.join(art,'boss',name)).equals(data))throw Error(name+' is older than the compiler: run compiler/art.js for Olmec again');
-  const {chr,used}=regionChr(art,layout,boss),maps=packMaps(boss),chrBase=layout.bossPhysicalBase4K-REGION;
-  for(const f of maps.frames)f.chrBase=chrBase;
+  const {chr,used}=regionChr(art,layout,boss),chrBase=layout.bossPhysicalBase4K-REGION,maps=packMaps(boss,chrBase,direct);
   if(maps.dictionary.some(e=>(e&63)+chrBase>63))throw Error('bank number runs into the palette');
   const region=Buffer.alloc(64*CHR);chr.copy(region);fs.readFileSync(path.join(art,'hud.bin')).copy(region,63*CHR);
   const write=(n,d)=>fs.writeFileSync(path.join(out,n),d);
@@ -98,7 +103,7 @@ function pack(orig,art,out){
   return {sizes,used};
 }
 if(require.main===module){
-  const [orig='build/orig',art='build/art/olmec',out='build/olmec']=process.argv.slice(2),{sizes}=pack(orig,art,out);
+  const [orig='build/orig',art='build/art/olmec',out='build/olmec',format]=process.argv.slice(2),{sizes}=pack(orig,art,out,{direct:format==='--direct'});
   console.log(JSON.stringify(sizes));
 }
 module.exports={pack,APPEARANCES,PRG};

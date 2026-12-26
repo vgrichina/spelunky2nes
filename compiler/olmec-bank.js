@@ -56,6 +56,33 @@ function link(game, out, title) {
   const header = body.indexOf('\\ The fixed instruction bytes'), fixed = body.indexOf('\\ Fixed entry points:'); if (header < 0 || fixed < header) fail('olmec-draw.fth has changed');
   let prep = body.slice(header, fixed);
   for (const [a, b] of [['jsr FETCH_TILE', 'jsr TALL_FETCH_TILE'], ['oldpart: jsr SELECT_DATA', 'oldpart: lda #2\n  sta MAPPER_BANK\n  sta $5116'], ['adc #$69', 'adc #$C9'], ['ora #$C0', 'ora #$D4'], ['lda $C400,y', 'lda $D800,y']]) { if (!prep.includes(a)) fail('olmec-draw.fth has no ' + a); prep = prep.replace(a, () => b); }
+  const directRows = fs.readFileSync('forth/forth/olmec-row-direct.fth', 'latin1');
+  for (const name of ['BG_ROW_POINTERS', 'BG_READ_TILE_RECORD']) {
+    const definition = new RegExp('^CODE ' + name + '\\b[^]*?^END-CODE', 'm');
+    if (!definition.test(prep) || !definition.test(directRows)) fail('no row decoder ' + name);
+    prep = prep.replace(definition, () => directRows.match(definition)[0]);
+  }
+  const decodeRow = /^  ldx #0\nfastrow:[^]*?^  stx BG_ROW_COUNT$/m;
+  const loadDictionary = '  lda BG_DICT_BASE\n  sta QADDR\n  lda BG_DICT_BASE+1\n  sta QADDR+1\n';
+  if (!decodeRow.test(prep) || !prep.includes(loadDictionary)) fail('the packed row decoder changed');
+  prep = prep.replace(decodeRow, '  jsr BG_READ_PHASE_ROW').replace(loadDictionary, '');
+  prep = prep.replace('CODE BG_BUILD_PART\n', () =>
+    directRows.slice(directRows.indexOf('CODE BG_READ_PHASE_ROW')) + '\nCODE BG_BUILD_PART\n');
+  // With the same position and phase, only a new scroll stripe can need paint.
+  const same = '  inc BG_SAME\nchanged:';
+  if (!prep.includes(same)) fail('the unchanged body check moved');
+  prep = prep.replace(same, `  inc BG_SAME
+  lda PEND
+  and #$1E
+  bne changed
+  lda #0
+  sta BG_COUNT
+  sta BG_WRITES
+  lda BG_SAVE_BANK
+  sta MAPPER_BANK
+  sta $5116
+  jmp busy
+changed:`);
   fs.writeFileSync(path.join(out, 'body-header.fth'), 'HIDE\n' + body.slice(0, header)); fs.writeFileSync(path.join(out, 'body-prep.fth'), 'HEX HIDE\n' + prep + '\nDECIMAL\n');
   const art = JSON.parse(fs.readFileSync('build/art/olmec/area-layout.json'));
   const sprites = fs.readFileSync('forth/forth/olmec-sprites.fth', 'latin1').replace(/^VARIABLE OLMEC_AT[^]*?^VARIABLE OLMEC_PIC[^\n]*\n/m,
@@ -77,8 +104,9 @@ function link(game, out, title) {
       !old.includes(` CONSTANT ${n}\n`)) out2.push(`${hex(v)} CONSTANT ${n}`);
   }
   const layout = JSON.parse(fs.readFileSync(path.join(out, 'pack/overlay-layout.json'))).frames[0];
+  if (!Number.isInteger(layout.attributeOffset)) fail('the game needs the direct ExRAM plane');
   for (const [name, value] of Object.entries({ L_TILE_BASE: 0xc000 + layout.tileOffset,
-    L_INDEX_BASE: 0xc000 + layout.indexOffset, L_DICT_BASE: 0xc000 + layout.dictionaryOffset, L_CHR_BASE: layout.chrBase })) {
+    L_ATTR_BASE: 0xc000 + layout.attributeOffset })) {
     out2.push(`${hex(value)} CONSTANT ${name}`);
   }
   const riser = process.env.OLMEC_WORSHIPPERS === '1' ? w.fixed('CREATURE_RISES') : 0;

@@ -9,7 +9,7 @@ OUT=${OLMEC_GAME_OUT:-build/olmec-game}
 mkdir -p "$OUT"
 F="$GAME/src/forth/forth"
 OLMEC_OUT="$OUT" sh forth/olmec.sh --logic-only
-node compiler/olmec-pack.js build/orig build/art/olmec "$OUT/pack"
+node compiler/olmec-pack.js build/orig build/art/olmec "$OUT/pack" --direct
 node forth/tools/tall-map.js "$OUT" --overlay
 node compiler/olmec-bank.js link "$GAME" "$OUT" "$TITLE"
 B=""; for X in tall-fixed body-header tall-render body-prep tall-sprites; do B="$B --bank $OUT/$X.fth"; done

@@ -449,6 +449,7 @@ near: cmp IG_R
   pla
   bcs apart
   sta IG_R
+  beq out                \ Nothing can shorten a blocked probe.
 apart: txa
   eor #2
   tax
