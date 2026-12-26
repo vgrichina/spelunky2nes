@@ -49,7 +49,9 @@ awake: lda #2
   lda AR2,y
   and #$F7
   sta AR2,y
-n1: ldy #98
+n1: lda #8
+  sta OLDNOISE
+  ldy #98
   lda OTYPE,x
   cmp #MT_CAVEMAN
   bne n2
@@ -130,6 +132,8 @@ inx: sec
   tay
   jsr AHITS
   bcc open
+  lda #8               \ sndHit
+  sta OLDNOISE
 gone: jmp MREMOVE
 open: jsr AHEROBOX     \ his last column - its first: 0 .. his width + 6
   clc

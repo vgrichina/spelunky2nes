@@ -694,14 +694,14 @@ CODE ARMS-TELEPORT \ TELEPORT in item-altar.fth
   ldy #$ED
   jmp IG_FAR
 END-CODE
-CODE ARMS-WAVE \ AWAVES in area-ufo.fth, 20 steps apart
+CODE ARMS-WAVE \ AWAVES in area-king.fth, 20 steps apart
   lda IG_COOL
   bne r
   lda #20
   sta IG_COOL
   lda #48              \ sndPsychic of compiler/sound-catalog.js
   sta $7DFC            \ OLDNOISE
-  lda #$AF
+  lda #$B0
   ldy #$F9
   jmp IG_FAR
 r: rts

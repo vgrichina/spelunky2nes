@@ -308,7 +308,9 @@ v: jsr ASEEN
   sta ABREAKC,y
   lda MROW
   sta ABREAKR,y
-gone: jmp MREMOVE
+gone: lda #14          \ oLaserExplode, sndSmallExplode
+  sta OLDNOISE
+  jmp MREMOVE
 waits: rts
 block: lda ABREAKB
   bne waits
@@ -341,7 +343,7 @@ last: ldx ADAMSEL
   bmi miss
 hit: jsr ABEAMED
   ldx AREC
-  jmp MREMOVE
+  jmp gone
 miss: ldx AREC
   rts
 END-CODE
@@ -546,7 +548,28 @@ nowreck: ldx AHERO
   inc MFATE
   lda #0
   rts
-lives: lda MSTAT,x
+lives: lda AYB,x       \ bit 6: he has come nearer than 160 once
+  asl a
+  bmi known
+  lda MDXL
+  ldy MDXH
+  jsr size
+  bcs known
+  sta MAX
+  lda MDYL
+  ldy MDYH
+  jsr size
+  bcs known
+  sta MAY
+  jsr MSQUARE
+  cmp #$64
+  bcs known
+  lda AYB,x
+  ora #$40
+  sta AYB,x
+  lda #45              \ sndAlien
+  sta OLDNOISE
+known: lda MSTAT,x
   beq seeks
   cmp #2
   beq blasts
@@ -564,6 +587,8 @@ lives: lda MSTAT,x
   lda MDXH
   bne aside
   inc MSTAT,x
+  lda #46              \ sndLaserCharge
+  sta OLDNOISE
 aside: lda MDYH        \ he is above it, or more than 96 below
   bmi lost
   bne lost
@@ -608,12 +633,12 @@ same: tya
 touch: jsr ATOUCH
   inc AYB,x            \ its pictures
   lda AYB,x
-  and #$7F
+  and #$3F
   ldy APIC,x
   cmp lengths-AP_UFO,y
   bcc out
   lda AYB,x
-  and #$80
+  and #$C0
   sta AYB,x
   cpy #AP_UFO
   beq out
@@ -626,11 +651,24 @@ fires: lda MSTAT,x
   cmp #2
   bne no
   lda AYB,x
-  and #$7F
+  and #$3F
   cmp #32
   bne no
+  lda #47              \ sndLaser
+  sta OLDNOISE
   jmp AFIRES
+size: cpy #0           \ A, Y: its size, carry set: 160 or more
+  beq plus
+  iny
+  bne far
+  eor #$FF
+  clc
+  adc #1
+  beq far
+plus: cmp #160
 no: rts
+far: sec
+  rts
 lengths: .byte 16 40
 END-CODE
 CODE ALANDS \ an alien instead of him, 8 left of and 12 above the place seen
@@ -1128,46 +1166,6 @@ life: tya
   rts
 gone: jmp MREMOVE
 sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
-END-CODE
-CODE AWAVES \ a door for the game: he uses the sceptre, a wave 12 before him, 2 above his middle. Carry clear: there is no room. X stays
-  txa
-  pha
-  ldy #0
-  lda H_FACE
-  bmi left
-  lda #4               \ ABORN adds 8
-  bne side
-left: dey
-  lda #$EC
-side: clc
-  adc H_X
-  sta MXL
-  tya
-  adc H_X+1
-  sta MXH
-  sec
-  lda H_Y
-  sbc #10
-  sta MYL
-  lda H_Y+1
-  sbc #0
-  sta MYH
-  lda #AT_PSYCHICWAVEP
-  ldy #AP_PSYCHICWAVEP
-  jsr ABORN
-  bcc none
-  ldy #6
-  lda H_FACE
-  bpl right
-  ldy #$FA
-  lda #0
-  sta OFACE,x
-right: tya
-  sta OVXH,x
-  sec
-none: pla
-  tax
-  rts
 END-CODE
 CODE ASAUCERS \ the creature in slot X. A = 0: done
   lda OTYPE,x

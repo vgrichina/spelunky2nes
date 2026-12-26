@@ -180,7 +180,12 @@ one: jsr AFINDS
   beq one
   cmp #$E3             \ a ghost feels nothing
   beq one
-  tya
+  lda MSTAT,x
+  cmp #98
+  beq burns
+  lda #41              \ sndFlame
+  sta OLDNOISE
+burns: tya
   pha
   lda #2
   jsr ALESS

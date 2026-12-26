@@ -274,6 +274,13 @@ graves: ldy #SAY_GRAVES
 water: lda GEN_FLAGS
   and #1
   bne lake
+  ldy #SAY_FUR            \ a yeti king's cave, an alien ship
+  bit GEN_FLAGS
+  bvs say
+  ldy #SAY_PSYCHIC
+  lda GEN_FLAGS
+  and #$20
+  bne say
   ldy #SAY_CITY
   lda GEN_FLAGS+1
   and #2

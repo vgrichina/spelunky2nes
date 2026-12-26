@@ -166,6 +166,7 @@ side: lda H_INVINCIBLE
   sta MQX
   lda #$FA
   sta H_VY+1
+  sta MOBVY            \ without a sound
   sta MQX+1
   lda #1
   sta H_STUN
@@ -396,7 +397,10 @@ h1: lda MSTAT,x
   ldy #8
 lies: lda #8
   jsr ASOLID
-  bcs gone
+  bcc m2
+  lda #20              \ sndCavemanDie
+  sta OLDNOISE
+  jmp gone
 m2: lda MSTAT,x
   cmp #98
   bcs m4
@@ -552,6 +556,11 @@ r4: lda OHP,x
   jmp slows
 still: ldy AREC       \ dead: game-beasts.fth counts him once
   lda AR2,y
+  and #16
+  bne counted
+  lda #20              \ sndCavemanDie
+  sta OLDNOISE
+counted: lda AR2,y
   ora #16
   sta AR2,y
   lda #AP_HAWKMAN+8

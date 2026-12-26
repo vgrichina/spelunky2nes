@@ -491,7 +491,7 @@ function cold(w){
     if(e){
         const b={x:e.x,y:e.y,w:16,h:16},v=w.viewX,u=w.viewY;
         if(e.broken||w.emitterOff||e.x>v-8&&e.x<v+328&&e.y>u-8&&e.y<u+248&&!w.map.point(e.x,e.y-16)||order.some(p=>p.type==='bullet'&&overlaps(box(p),b)||thing(p)&&(Math.abs(p.vx)>512||Math.abs(p.vy)>512)&&inside(p,b))){
-            e.broken=true;if(!w.ringFull?.(21)){for(let r=0;r<4;r++){const c=e.x>>4,k=w.kind[((e.y>>4)+r)*w.cols+c];if(k===KIND.barrierEmitter||k===KIND.barrier)w.setKind(c,(e.y>>4)+r,KIND.empty);}w.emitter=null;/* a part of it can be behind a brick, that stays */}
+            if(!e.broken)w.shake=Math.max(w.shake||0,10);e.broken=true;if(!w.ringFull?.(21)){for(let r=0;r<4;r++){const c=e.x>>4,k=w.kind[((e.y>>4)+r)*w.cols+c];if(k===KIND.barrierEmitter||k===KIND.barrier)w.setKind(c,(e.y>>4)+r,KIND.empty);}w.emitter=null;/* a part of it can be behind a brick, that stays */}
         }else barrierOn(w,{x:e.x+3,y:e.y+16,w:9,h:48},e.x,order);
     }
     springsRest(w);

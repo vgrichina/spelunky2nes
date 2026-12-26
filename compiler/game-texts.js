@@ -70,6 +70,8 @@ say('graves', 'THE DEAD ARE RESTLESS!', 200);
 say('lake', 'I CAN HEAR RUSHING WATER...', 200);
 say('water', 'YOU HEAR RUSHING WATER...', 200);
 say('market', 'WELCOME TO THE BLACK MARKET!', 200);
+say('fur', ['IT SMELLS LIKE WET FUR', 'IN HERE!'], 200, ['IT SMELLS LIKE WET FUR IN HERE!']);
+say('psychic', ["THERE'S A PSYCHIC", 'PRESENCE HERE!'], 200, ["THERE'S A PSYCHIC PRESENCE HERE!"]);
 
 const NAMES = ['AHKMED', 'TERRY', 'SMITHY', 'LEON', 'ALI', 'ELBERT', 'KAO', 'DUKE', 'TONY', 'GUERT', 'PANCHO', 'EARL', 'IVAN', 'OLLIE', 'SPOONY', 'BOB', 'RUDY', 'JIMBO', 'TOR', 'WILLY', 'HAMISH', 'LAZLO', 'WANG', 'HERBIE', 'ANDY', 'DONG', 'LEMMY', 'BARNEY', 'LOU', 'TARN', 'SLASH', 'BROM'];
 const WIDE = 30, ID = Object.fromEntries(list.map((t, i) => [t.name, i + 1]));
@@ -94,7 +96,7 @@ function forth(table8) {
   const constant = (n, v) => `${v} CONSTANT ${n}`, bought = [...goods, 'damsel'].map(n => PURCHASE_TEXT[n]);
   return ['\\ Made by compiler/game-texts.js', 'DECIMAL', constant('SAY_CRIMES', ID.crimes), constant('SAY_GOODS', ID.paste), constant('SAY_DAMSEL', ID.damsel), constant('SAY_WELCOME', ID.welcomeAnkh), constant('SAY_GEAR', ID['got springShoes']),
     constant('SAY_BOMBS3', ID['got bombs3']), constant('SAY_BOMBS12', ID['got bombs12']), constant('SAY_ROPES3', ID['got ropes3']), constant('SAY_PIT', ID.pit), constant('SAY_DARK', ID.dark), constant('SAY_ALTAR', ID.altar), constant('SAY_GHOST', ID.ghost), constant('SAY_CITY', ID.city), constant('SAY_SHINING', ID.shining), constant('SAY_NAMES', list.length), constant('T_PASTE', THING.paste),
-    ...['graves', 'lake', 'water', 'market'].map(n => constant('SAY_' + n.toUpperCase(), ID[n])),
+    ...['graves', 'lake', 'water', 'market', 'fur', 'psychic'].map(n => constant('SAY_' + n.toUpperCase(), ID[n])),
     ...table8('SAY_TIMES', [0, ...list.map(t => t.time)]), ...table8('SAY_LOW', at.map(a => a & 255)), ...table8('SAY_HIGH', at.map(a => a >> 8)), ...table8('SAY_BOUGHT', bought), ...table8('SAY_TEXT', bytes), ''].join('\n');
 }
 module.exports = { TEXTS: list, ID, NAMES, WIDE, GEAR: Object.keys(GEAR), PURCHASE_TEXT, WHOSES, lines, forth };

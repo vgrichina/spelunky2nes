@@ -548,7 +548,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -680,6 +680,26 @@ seed \${seed}, level \${13 + seed % 3}: \${result.steps} steps compared, \${proc
       let cry = false; until(() => { cry ||= s.byte('OLDNOISE') === 20; return o.dead; }, 'he is gone', 6); assert(cry || s.byte('OLDNOISE') === 20, 'his cry'); for (let i = 0; i < 60; i++) s.frame(); assert.equal(w.stats.kills, kills); play.end();
     }
     return void console.log(\`PASS a caveman in a wall is gone; \${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
+  // what is heard and said in a yeti king's cave and an alien ship: every step and picture as in the reference, the sounds as the original's objects play them
+  if (ankh === 'ice-sounds') {
+    const heard = new Set(), ever = new Set(), cues = [], moai = { madeMoai: true };
+    const enters = (n, flag) => { seed = n; start(9, moai, 0); assert(play.g.flags[flag], flag); const { frame } = s; s.frame = (...a) => { const r = frame(...a); heard.add(s.byte('OLDNOISE')); ever.add(s.byte('OLDNOISE')); return r; }; until(() => play.time > 2, 'steps'); };
+    const says = id => { until(() => play.said?.says?.id === id, 'its words', 80); console.log('PASS ' + Says.textOf({ id, n: 0 }, seed).map(l => l.trim()).join(' ')); };
+    const hears = (n, name, limit = 120) => { until(() => heard.has(n), name, limit); cues.push(name); };
+    const safe = () => before(() => { w.hero.invincible = 250; s.set('H_INVINCIBLE', 250); });
+    const spots = () => { const l = []; for (let r = 2; r < ROWS - 2; r++) for (let c = 2; c < COLS - 2; c++) if (floor(c, r) && room(c, r - 1)) l.push([c, r]); return l; };
+    const beside = (o, dx, dy = 0) => { const far = ([c, r]) => Math.min(...[1, -1].map(k => Math.hypot(c * 16 + 8 - (o.x + 8 + k * dx), 3 * (r * 16 + 8 - (o.y + 8 + dy))))); const [c, r] = spots().sort((a, b) => far(a) - far(b))[0]; place(c * 16 + 8, r * 16 + 8); safe(); until(() => play.slot(o) !== undefined && o.active, o.type + ' awake', 60); };
+    const all = t => play.mobs().filter(o => o.type === t && !o.dead), lone = t => all(t).sort((a, b) => (a.y - b.y) || a.x - b.x)[0];
+    const falls = o => { heard.clear(); before(() => { o.hp = 0; s.poke('OHP', 0, play.slot(o)); }); };
+    enters(6, 'yetiLair'); says(Says.ID.fur);
+    const at = w.kind.indexOf(KIND.springTrap); heard.clear(); place(at % COLS * 16 + 8, (at / COLS | 0) * 16 + 8); safe(); hears(37, 'spring'); assert(!heard.has(8), 'a spring is no blow'); for (let i = 0; i < 60; i++) s.frame();
+    const close = o => Math.min(...spots().map(([c, r]) => Math.abs(Math.abs(c * 16 - o.x) - 20) + 9 * Math.abs(r * 16 - o.y))); let o = all('yeti').sort((a, b) => close(a) - close(b))[0]; beside(o, 20); heard.clear(); for (let i = 0; i < 90 && !heard.has(8); i++) { const k = i % 30, to = w.hero.x < o.x + 8 ? 1 : 2; nes.pad = k < 3 ? to : k < 6 ? to | 0x40 : 0; s.frame(); } nes.pad = 0; hears(8, 'whip meets a yeti', 1); beside(o, 40); falls(o); hears(20, 'yeti dies');
+    o = lone('yetiKing'); heard.clear(); beside(o, 64); hears(49, 'yeti king yells', 200);
+    const under = o => Math.min(...spots().filter(([c, r]) => r * 16 > o.y + 24 && r * 16 < o.y + 80).map(([c]) => Math.abs(c * 16 - o.x))); o = all('ufo').sort((a, b) => under(a) - under(b))[0]; heard.clear(); beside(o, 0, 48); until(() => ever.has(45), 'ufo sees him', 200); cues.push('ufo sees him'); /* perhaps from afar, a while ago */ safe(); hears(46, 'its ray is charged', 400); hears(47, 'ray'); hears(14, 'ray bursts'); play.end();
+    enters(31, 'alienCraft'); says(Says.ID.psychic);
+    o = lone('alienBoss'); heard.clear(); beside(o, 48); before(() => { w.hero.invincible = 0; s.set('H_INVINCIBLE', 0); }); hears(48, 'boss sends a wave', 200); safe(); falls(o); hears(14, 'emitter bursts', 200); play.end(); assert(!ever.has(34), 'nothing crunches here');
+    return void console.log(\`PASS heard: \${cues.join(', ')}; \${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
   // a tomb lord dies on level 13 and leaves the sceptre, which he takes: every step and picture as in the reference
   if (ankh === 'tomb-lord') {

@@ -144,6 +144,11 @@ CODE ALOOSENS \ his yell: in each of its ten steps one or two rows of the 13 x 1
   sbc #29
   lsr a
   sta MI               \ row 0 .. 9, then 10 .. 12 too
+  bne r0
+  lda #49              \ sndYetiYell
+  sta OLDNOISE
+  lda #0
+r0:
   jsr row
   lda MI
   cmp #3
@@ -693,6 +698,8 @@ may: lda MSTAT,x
   cmp #$24             \ nearer than 96
   bcs touch
   jsr ASENDS
+  lda #48              \ sndPsychic
+  sta OLDNOISE
   lda #100
   sta AYA,x
 touch: bit AREC
@@ -735,6 +742,46 @@ counts: sta AYB,x
   lda #0
   rts
 lengths: .byte 80 100 180 20
+END-CODE
+CODE AWAVES \ a door for the game: he uses the sceptre, a wave 12 before him, 2 above his middle. Carry clear: there is no room. X stays
+  txa
+  pha
+  ldy #0
+  lda H_FACE
+  bmi left
+  lda #4               \ ABORN adds 8
+  bne side
+left: dey
+  lda #$EC
+side: clc
+  adc H_X
+  sta MXL
+  tya
+  adc H_X+1
+  sta MXH
+  sec
+  lda H_Y
+  sbc #10
+  sta MYL
+  lda H_Y+1
+  sbc #0
+  sta MYH
+  lda #AT_PSYCHICWAVEP
+  ldy #AQ_WAVEP        \ area-ufo.fth steps it
+  jsr ABORN
+  bcc none
+  ldy #6
+  lda H_FACE
+  bpl right
+  ldy #$FA
+  lda #0
+  sta OFACE,x
+right: tya
+  sta OVXH,x
+  sec
+none: pla
+  tax
+  rts
 END-CODE
 CODE AKINGS \ the creature in slot X. A = 0: done
   lda OTYPE,x

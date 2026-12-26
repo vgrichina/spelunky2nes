@@ -15,8 +15,8 @@ function create(play) { // step(said): once in each step that is not paused; the
     was = now; t.wares = false;
     if (time < 2) return;
     if (t.time && !--t.time) { t.id = 0; t.up = false; }
-    const { dark, market, cemetery, lake, pit, city, prayers } = play;
-    const crown = w.equipment.crown, temple = city ? ID.city : prayers && ID.altar, delayed = dark || market;
+    const { dark, market, cemetery, lake, pit, yeti, alien, city, prayers } = play;
+    const crown = w.equipment.crown, temple = yeti ? ID.fur : alien ? ID.psychic : city ? ID.city : prayers && ID.altar, delayed = dark || market;
     // oPlayer1.gml alarms 0, 1 and 4, 210 steps apart.
     const entry = {
       10: dark ? crown ? ID.shining : ID.dark : market ? ID.market : pit ? ID.pit : cemetery ? ID.graves : lake ? ID.lake : temple,

@@ -82,7 +82,7 @@ const wide1 = a => word(a) << 16 >> 16;
 const more = s => {   // what the fields of a kind say
   const type = NAMES[read(OTYPE + s)], e = read(OEXTRA + s), rec = e >> 4, k = e >> 3 & 7;
   if (type === 'monkey') { const grabs = read(MSTAT + s) === 7, b = read(AR2 + rec), at = a => read(a + rec) << 24 >> 24; return { throwWait: b & 63, up: !!(b & 64), ...grabs ? { grabX: at(AR0), grabY: at(AR1) } : { grabWait: at(AR0), vineWait: at(AR1) } }; }
-  if (type === 'ufo') { const b = read(0x67BC + s); return { shift: read(0x66E8 + s) << 24 >> 24, side: b >> 7, anim: b & 127 }; }
+  if (type === 'ufo') { const b = read(0x67BC + s); return { shift: read(0x66E8 + s) << 24 >> 24, side: b >> 7, anim: b & 63 }; }   // bit 6: he has heard it
   if (type === 'laser' || type === 'ufoCrash') return { fy: read(0x67BC + s) };
   if (type === 'alienEject') { const d = read(0x66E8 + s); return { fx: 0, fy: read(0x67BC + s), dir: d === 2 ? 99 : d, counter: 0, anim: read(MTIME + s) }; }
   if (type === 'yetiKing') { const e = read(OEXTRA + s); return { rest: read(0x66E8 + s), anim: read(0x67BC + s), hit: e >> 4 }; }

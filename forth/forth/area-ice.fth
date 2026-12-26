@@ -325,6 +325,7 @@ side: lda H_INVINCIBLE
   sta MQX
   lda #$FA
   sta H_VY+1
+  sta MOBVY            \ without a sound
   sta MQX+1
   lda #1
   sta H_STUN
@@ -402,6 +403,8 @@ lies: lda #8
   jsr ASOLID
   bcc m2
   jsr ALETGO
+  lda #20              \ sndCavemanDie
+  sta OLDNOISE
   inc MFATE
   lda #0
   rts
@@ -515,6 +518,11 @@ r3: lda OHP,x
   jsr ALETGO
   jmp slows
 still: lda AYB,x      \ dead: game-beasts.fth counts him once
+  and #8
+  bne counted
+  lda #20              \ sndCavemanDie
+  sta OLDNOISE
+counted: lda AYB,x
   ora #8
   sta AYB,x
   lda #8

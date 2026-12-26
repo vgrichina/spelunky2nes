@@ -33,8 +33,8 @@ bank 43 AVAMPIRE "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth
 bank 44 ASWIMMERS "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-fish.fth
 bank 45 "AREA_UNDER ATHAWS ACOLDNEW ACOLD AREA_LEVEL AREA_LEFT AREA_STRUCK AREA_LATE AREA_BEFORE AREA_SPEARED" "$SRC/comes.fth" "$SRC/finds.fth" forth/forth/area-cells.fth forth/forth/area-cold.fth
 bank 46 AICE "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth forth/forth/area-ice.fth
-bank 48 AKINGS "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/born.fth" forth/forth/area-king.fth
-bank 47 "AWAVES ASAUCERS" "$SRC/more.fth" "$SRC/aims.fth" "$SRC/finds.fth" forth/forth/area-more.fth "$SRC/toward.fth" forth/forth/area-ufo.fth
+bank 48 "AWAVES AKINGS" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/born.fth" forth/forth/area-king.fth
+bank 47 ASAUCERS "$SRC/more.fth" "$SRC/aims.fth" "$SRC/finds.fth" forth/forth/area-more.fth "$SRC/toward.fth" forth/forth/area-ufo.fth
 bank 50 "ARISES AHAWKMAN" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/brother.fth" forth/forth/area-hawk.fth
 bank 51 ALORDS "$SRC/more.fth" "$SRC/finds-lord.fth" forth/forth/area-more.fth "$SRC/lord.fth" forth/forth/area-lord.fth
 bank 52 "ALAVA ASPURTS AFIREHIT AMAGMAS AFIRES" "$SRC/more.fth" "$SRC/finds.fth" "$SRC/comes.fth" forth/forth/area-more.fth forth/forth/area-magma.fth forth/forth/area-spurts.fth

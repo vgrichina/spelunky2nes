@@ -325,6 +325,14 @@ whole: sta CR
 off: lda EMR
   ora #$80
   sta EMR
+  lda #14              \ sndSmallExplode
+  sta OLDNOISE
+  lda SHAKE_COUNT
+  cmp #10
+  bcs shaken
+  lda #10
+  sta SHAKE_COUNT
+shaken:
   jmp broken
 holds: jsr APIXELS     \ ASTANDS has used its place
   lda #16
@@ -464,7 +472,12 @@ no: inx
   cpx #64
   bcc each
 out: rts
-gone: lda #$FF         \ a bullet or web ends here
+gone: lda OTYPE,x
+  cmp #MT_BULLET
+  bne web
+  lda #8
+  sta OLDNOISE
+web: lda #$FF          \ a bullet or web ends here
   sta OTYPE,x
   lda #1
   sta MGONE
@@ -597,6 +610,9 @@ h1: lda #0
   sta H_VY
   lda #$F0
   sta H_VY+1
+  sta MOBVY            \ not a blow, see AFTER-CREATURES
+  lda #37              \ sndBoing
+  sta OLDNOISE
   ldy MROW         \ this one rests for 10 steps
   ldx RIDX,y
   lda #10
@@ -665,7 +681,9 @@ faced: lda OSTATUS,x
   sta OSTATUS,x
   bne rest
 wakes: jsr AAWAKE
-rest: stx MSX
+rest: lda #37
+  sta OLDNOISE
+  stx MSX
   ldy MROW
   ldx RIDX,y
   lda #10

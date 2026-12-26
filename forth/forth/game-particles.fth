@@ -395,13 +395,14 @@ CODE FX_CREATURE_HIT \ standard item, whip, projectile and blast entry. X and th
   cmp #T_GHOST
   beq ordinary
   cmp #IT_VAMPIRE
-  beq ordinary
+  beq blow
   cmp #IT_UFO
-  beq ordinary
+  beq blow
   lda OHP,x
   beq ordinary
   bmi ordinary
   sta FX_HIT_HP
+  jsr sounds
   jsr CREATURE_HIT_BODY
   php
   lda OTYPE,x
@@ -421,6 +422,15 @@ origin: lda OXL,x
   jsr FX_BLOOD
 done: plp
   rts
+blow: jsr sounds
 ordinary: jmp CREATURE_HIT_BODY
+sounds: lda $7213      \ whip, machete, mattock: sndHit. Who throws a thing hears it in game-hits.fth
+  cmp #4
+  bcs quiet
+  lda OLDNOISE
+  bne quiet
+  lda #8
+  sta OLDNOISE
+quiet: rts
 END-CODE
 DECIMAL

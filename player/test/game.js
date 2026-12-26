@@ -816,7 +816,7 @@ function follow(s, seed, level, g, progress) {
   result.levels++; result.dark += +!!g.flags.dark;
   h.hp = s.byte('LIFE'); play.bar = baseHud(h.hp, bag(s), play.w.equipment, gearLine(gearTiles(play.w, seed)), level);
   const shop = play.w.path.flat().findIndex(p => p === 4 || p === 5);
-  const says = play.says = Says.create({ w: play.w, level, dark: g.flags.dark, pit: g.flags.snakePit, cemetery: g.flags.cemetery, lake: g.flags.lake, market: g.flags.blackMarket, prayers: g.flags.sacrificePit, city: g.flags.cityOfGold, shop: { room: shop, type: SHOPS.indexOf(g.flags.shop) } });
+  const says = play.says = Says.create({ w: play.w, level, dark: g.flags.dark, pit: g.flags.snakePit, cemetery: g.flags.cemetery, lake: g.flags.lake, market: g.flags.blackMarket, prayers: g.flags.sacrificePit, yeti: g.flags.yetiLair, alien: g.flags.alienCraft, city: g.flags.cityOfGold, shop: { room: shop, type: SHOPS.indexOf(g.flags.shop) } });
   // the console's creatures, in the order of their steps; the slot is where one lies, which only the order of drawing needs
   const O = f => sym[f] - 0x6000, field = (f, i) => sym[f] < 0x2000 ? nes.ram[sym[f] + i] : nes.prgRam[O(f) + i], wide = (l, i) => s16(field(l + 'L', i) | field(l + 'H', i) << 8);
   const order = () => Array.from({ length: nes.prgRam[0x10D8] }, (_, i) => nes.prgRam[0x1030 + i]);
