@@ -98,8 +98,30 @@ CODE TALK_WARES \ carry set: a step ago he held something with a price, and hear
 no: clc
   rts
 END-CODE
-CODE TALK_GOT \ new gear, bombs, ropes; a weapon or the damsel that he has paid for
-  lda BOMBS
+CODE TALK_GOT \ purchases, or new gear, bombs and ropes
+  lda IG_BOUGHT
+  beq pickup
+  cmp #T_DAMSEL
+  bne ware
+  ldy #20
+  bne paid
+ware: sec
+  sbc #T_PASTE
+  cmp #20
+  bcs pickup
+  tay
+paid: lda SAY_BOUGHT,y
+  beq pickup
+  pha
+  lda #0
+  sta GX
+  sta GY
+  pla
+  jsr TALK
+  lda #80
+  sta TALKTIME
+  bne out
+pickup: lda BOMBS
   sec
   sbc TALKBOMBS
   ldy #SAY_BOMBS3
@@ -124,59 +146,20 @@ CODE TALK_GOT \ new gear, bombs, ropes; a weapon or the damsel that he has paid 
   eor #$FF
   and H_GEAR_HI
   and #7
-  beq arms
+  beq out
   ldy #SAY_GEAR+8
 bit: lsr a
   bcs more
   iny
   bne bit
-arms: jsr TALK_WARES
-  bcc out
-  lda HELD+1
-  bmi out
-  lda IG_THIEF         \ it has no price any more, and that not because somebody is angry: he has paid. Money may have come in the same step
-  ora IG_MURDER
-  bne out
-  ldy HELD
-  lda OTYPE,y
-  cmp #T_DAMSEL
-  bne ware
-  lda IG_LADY
-  bne out
-  ldy #20
-  bne paid
-ware: ldx OANIM,y      \ 1 a price, 2 a prize with a price
-  dex
-  cpx #2
-  ldx GSAVE
-  bcc out
-  sec
-  sbc #T_PASTE
-  cmp #20
-  bcs out
-  tay
-paid: tya
-  clc
-  adc #SAY_GOODS
-  cmp TALKNOW          \ not another thing
-  bne out
-  lda SAY_BOUGHT,y
-  beq out
-  tay
-more: tya
-  pha
-  lda #0
+more: lda #0
   sta GX
   sta GY
-  jsr TALK_WARES
-  pla
-  php
+  tya
   jsr TALK
-  plp
-  bcc out
-  lda #80              \ bought
-  sta TALKTIME
-out: lda BOMBS
+out: lda #0
+  sta IG_BOUGHT
+  lda BOMBS
   sta TALKBOMBS
   lda ROPES
   sta TALKROPES
@@ -384,8 +367,7 @@ on: lda TALKTIME
   lda #7
   sta TALKPOS
 new: jsr TALK_BEGIN
-first: stx GSAVE
-  jsr TALK_GOT
+first: jsr TALK_GOT
   lda LTIME+1
   bne all
   lda LTIME

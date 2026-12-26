@@ -769,7 +769,7 @@ function createWorld(level=1,seed=1,options={}){
         if(world.held?.cost){
             const o=world.held;used=true;
             if(o.cost>world.money){message('Not enough money',80);world.say=SAY.noMoney;drop(0,0);poor=true;}
-            else{world.money-=o.cost;world.stats.itemsBought++;acquire(o);}
+            else{world.money-=o.cost;world.stats.itemsBought++;world.purchased=o.type;acquire(o);}
         }
         if(keeper.style===6){
             const bet=1000+level*500;
@@ -970,6 +970,7 @@ function createWorld(level=1,seed=1,options={}){
         }
     }
     world.step=function(pad=0){
+        world.purchased=null;
         if(area&&C.asleep?.(world))pad&=START;
         const pressed=pad&~previousPad;previousPad=pad;
         if(pressed&START)world.paused=!world.paused;

@@ -30,6 +30,7 @@ END-CODE
 HEX
 720F CONSTANT IG_SHOP      \ room of the shop, row * 4 + column, FF: the level has none
 721B CONSTANT IG_SAY       \ what the shop said last, see SAY in reference/world.js. The game shows it and puts 0 there
+7FC2 CONSTANT IG_BOUGHT    \ type just paid for, cleared by TALK-STEP. TSLOT uses this byte between caves
 721C CONSTANT IG_BET       \ 1: he has bet
 721D CONSTANT IG_LEVEL     \ 1 .. , set by the game after ITEM-GAME-INIT
 721E CONSTANT IG_GEMWAY    \ address of ITEM_DIAMOND_SLOT for the ghost in bank 17
@@ -52,6 +53,12 @@ HEX
 70D8 CONSTANT IG_CREATURES
 7030 CONSTANT IG_CORDER
 VARIABLE SHOP_GOODS        \ 1: things with prices may be there; + 1: what SHOP_ANGER says
+CODE IG-RECORD-PURCHASE ( slot -- slot )
+  ldy 0,x
+  lda OTYPE,y
+  sta IG_BOUGHT
+  rts
+END-CODE
 \ --- weapons, see item-arms.fth, bank 28 ---
 CODE IG_UNREST \ X = slot: out of the background, if it is there. Carry clear: not possible now
   lda MAPPER_BANK

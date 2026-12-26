@@ -226,6 +226,7 @@ CODE SHOP_INIT \ of a new level, before the things are there
   pha
   lda #0
   sta IG_SAY
+  sta IG_BOUGHT
   sta IG_BET
   sta IG_COST
   sta SHOP_GOODS
@@ -694,7 +695,7 @@ END-CODE
 : SHOP-HOLDS ( -- used poor ) \ oPlayer1.gml:1630-1689
   HERO-HELD? 0= IF 0 0 EXIT THEN
   IG_HELD @ SHOP_COST DUP 0= IF 0 EXIT THEN
-  DUP SHOP-AFFORD? IF SHOP-SPEND IG_HELD @ SHOP-TAKE -1 0 EXIT THEN
+  DUP SHOP-AFFORD? IF SHOP-SPEND IG_HELD @ IG-RECORD-PURCHASE SHOP-TAKE -1 0 EXIT THEN
   DROP 1 IG_SAY C! 0 0 IG-DROP -1 -1 ;
 : SHOP_PAY ( -- f ) \ pay() of the reference: the thing in his hands, then the bet or the kiss
   SHOP-CALM? 0= IF 0 EXIT THEN

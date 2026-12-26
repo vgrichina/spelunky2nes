@@ -1,7 +1,7 @@
 'use strict';
 // For game.js: which text has to stand where the status bar is, from the state of the reference; and that the texts are the original's.
 const fs = require('fs'), path = require('path');
-const { TEXTS, ID, NAMES, GEAR, lines } = require('../../compiler/game-texts');
+const { TEXTS, ID, NAMES, GEAR, PURCHASE_TEXT, lines } = require('../../compiler/game-texts');
 
 function create(play) { // step(said): once in each step that is not paused; the text then is { id, n }
   const t = { id: 0, n: 0, time: 0, up: false, wares: false };
@@ -10,17 +10,18 @@ function create(play) { // step(said): once in each step that is not paused; the
   const keeper = () => w.objects.find(o => o.type === 'shopkeeper' && !o.dead), waits = () => { const k = keeper(); return k && [0, 5].includes(k.status); };
   const bet = 1000 + 500 * play.level, kiss = 5000 * play.level;
   t.step = (said, time) => {
-    const now = { bombs: w.bombs, ropes: w.ropes, money: w.money, gear: GEAR.filter(n => w.equipment[n]), bought: w.stats.itemsBought }, old = was, wares = t.wares, cost = t.n;
+    const now = { bombs: w.bombs, ropes: w.ropes, money: w.money, gear: GEAR.filter(n => w.equipment[n]) }, old = was, wares = t.wares, cost = t.n;
     was = now; t.wares = false;
     if (time < 2) return;
     if (t.time && !--t.time) { t.id = 0; t.up = false; }
     if (time === 10 && play.dark) say(ID.dark);
     if (time === (play.dark ? 220 : 10) && (play.pit || play.altar)) say(play.pit ? ID.pit : ID.altar);
     if (time === 3601 && play.level > 1) say(ID.ghost);
-    const got = (n, bought = wares) => { say(ID['got ' + n]); if (bought) t.time = 80; }, fresh = now.gear.find(n => !old.gear.includes(n));
-    if (now.bombs - old.bombs === 3) got('bombs3'); else if (now.bombs - old.bombs === 12) got('bombs12'); else if (now.ropes - old.ropes === 3) got('ropes3');
+    const got = n => say(ID['got ' + n]), fresh = now.gear.find(n => !old.gear.includes(n));
+    const purchase = PURCHASE_TEXT[w.purchased];
+    if (purchase) { say(purchase); t.time = 80; }
+    else if (now.bombs - old.bombs === 3) got('bombs3'); else if (now.bombs - old.bombs === 12) got('bombs12'); else if (now.ropes - old.ropes === 3) got('ropes3');
     else if (fresh) got(fresh);
-    else if (now.bought > old.bought && w.held && ID['got ' + w.held.type]) got(w.held.type);
     if (said) {
       const dice = w.objects.filter(o => o.type === 'dice' && !o.dead).reduce((a, o) => a + o.die, 0), n = said === 2 || said === 4 ? bet : said === 6 ? (wares ? cost : kiss) : said === 8 || said === 9 ? dice : 0;
       say(said >= 10 && said <= 12 && w.murderer ? ID.crimes : said, n);

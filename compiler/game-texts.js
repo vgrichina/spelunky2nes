@@ -52,6 +52,7 @@ const MORE = { bombs3: 'YOU GOT 3 MORE BOMBS!', bombs12: 'YOU GOT 12 MORE BOMBS!
 for (const n in MORE) say('got ' + n, MORE[n], 120);
 const ARMS = { webCannon: 'YOU GOT A WEB CANNON!', shotgun: 'YOU GOT A SHOTGUN!', pistol: 'YOU GOT A PISTOL!', machete: 'YOU GOT A MACHETE!', bow: 'YOU GOT THE BOW AND ARROWS!', mattock: ['YOU GOT A MATTOCK!', 'IT SEEMS A BIT RUSTY.'], teleporter: 'YOU GOT A TELEPORTER!', damsel: 'YOU MUST BE IN LOVE!' };
 for (const n in ARMS) say('got ' + n, ARMS[n], 80);
+const SUPPLIES = { bombBag: 'bombs3', bombBox: 'bombs12', ropePile: 'ropes3' };
 // as a level begins
 say('pit', ['I HEAR SNAKES...', 'I HATE SNAKES!'], 200, ['I HEAR SNAKES... I HATE SNAKES!']);
 say('dark', ["I CAN'T SEE A THING!", "I'D BETTER USE THESE FLARES!"], 200);
@@ -67,6 +68,7 @@ for (const t of list) {
   for (const l of t.lines) if (l.replace(N, '60000').replace(NAME, 'N'.repeat(long)).length > WIDE) throw Error('too long: ' + l);
 }
 if (ID.idolSold !== 25) throw Error('the numbers of IG_SAY');
+const PURCHASE_TEXT = Object.fromEntries([...goods, 'damsel'].map(name => [name, ID['got ' + (SUPPLIES[name] ?? name)] ?? 0]));
 // the lines as they stand on the screen, 30 letters each
 function lines(id, number, name) {
   return [0, 1].map(i => { const l = (list[id - 1].lines[i] ?? '').replace(N, number).replace(NAME, NAMES[name]), from = WIDE - l.length >> 1; return (' '.repeat(from) + l).padEnd(WIDE); });
@@ -75,9 +77,9 @@ function lines(id, number, name) {
 function forth(table8) {
   const bytes = [], at = [], put = s => { at.push(bytes.length); bytes.push(...Buffer.from(s, 'latin1'), 0); };
   list.forEach(t => put(t.lines.join('\x01'))); NAMES.forEach(put);
-  const constant = (n, v) => `${v} CONSTANT ${n}`, bought = [...goods, 'damsel'].map(n => ID['got ' + n] && ARMS[n] ? ID['got ' + n] : 0);
+  const constant = (n, v) => `${v} CONSTANT ${n}`, bought = [...goods, 'damsel'].map(n => PURCHASE_TEXT[n]);
   return ['\\ Made by compiler/game-texts.js', 'DECIMAL', constant('SAY_CRIMES', ID.crimes), constant('SAY_GOODS', ID.paste), constant('SAY_DAMSEL', ID.damsel), constant('SAY_WELCOME', ID.welcomeGeneral), constant('SAY_GEAR', ID['got springShoes']),
     constant('SAY_BOMBS3', ID['got bombs3']), constant('SAY_BOMBS12', ID['got bombs12']), constant('SAY_ROPES3', ID['got ropes3']), constant('SAY_PIT', ID.pit), constant('SAY_DARK', ID.dark), constant('SAY_ALTAR', ID.altar), constant('SAY_GHOST', ID.ghost), constant('SAY_NAMES', list.length), constant('T_PASTE', THING.paste),
     ...table8('SAY_TIMES', [0, ...list.map(t => t.time)]), ...table8('SAY_LOW', at.map(a => a & 255)), ...table8('SAY_HIGH', at.map(a => a >> 8)), ...table8('SAY_BOUGHT', bought), ...table8('SAY_TEXT', bytes), ''].join('\n');
 }
-module.exports = { TEXTS: list, ID, NAMES, WIDE, GEAR: Object.keys(GEAR), lines, forth };
+module.exports = { TEXTS: list, ID, NAMES, WIDE, GEAR: Object.keys(GEAR), PURCHASE_TEXT, lines, forth };
