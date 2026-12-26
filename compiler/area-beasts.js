@@ -111,7 +111,7 @@ function words(game, out) {
   const fixed = new Map(lines(path.join(game, 'game.parts')).map(l => { const [p, a, n] = l.split(' '); return [n, p === '0' ? parseInt(a, 16) : null]; }));
   const own = new Set([...text.matchAll(/^(?:CODE (\S+)|\S+ CONSTANT (\S+))/gm)].map(m => m[1] ?? m[2])), used = new Map(), bare = text.replace(/\\ .*$/gm, '');
   for (const n of bare.match(/[A-Za-z_][\w]*(?:-[A-Za-z]\w*)*/g)) if (!own.has(n) && n.length > 2 && sym.has(n)) { if (fixed.get(n) === null) fail(`${n} is not on the fixed side`); used.set(n, sym.get(n)); }
-  const table = (n, v) => { if (v.length > 255 || v.some(x => !(x >= 0 && x < 256))) fail('table ' + n); return `CODE ${n}\n${Array.from({ length: Math.ceil(v.length / 16) }, (_, i) => '  .byte ' + v.slice(16 * i, 16 * i + 16).map(x => '$' + hex(x)).join(' ')).join('\n')}\nEND-CODE\n`; };
+  const table = (n, v) => { if (v.length > (n === 'GB_SORT' ? 256 : 255) || v.some(x => !(x >= 0 && x < 256))) fail('table ' + n); return `CODE ${n}\n${Array.from({ length: Math.ceil(v.length / 16) }, (_, i) => '  .byte ' + v.slice(16 * i, 16 * i + 16).map(x => '$' + hex(x)).join(' ')).join('\n')}\nEND-CODE\n`; };
   const extra = require('../forth/tools/between-pack').extra, byType = f => Array.from({ length: 0xE0 - 85 }, (_, i) => { const b = BEASTS.find(b => THING[b.type] === 85 + i); return b ? f(b) : 0; });
   // the boxes of all pictures of types 85-DF, one after the other, for the arrow traps; the first is of those that have none. OEXTRA counts from firstPic on
   const { specs: every, firstPic } = require('./area-mobs'), boxes = [[0, 0, 1, 1]], base = Array(0xE0 - 85).fill(0);
@@ -141,7 +141,7 @@ function lavaTables(table) {
   const sort = n => n === 'damsel' ? 32 : C.has(n) ? (/^(ghost|sight)$/.test(n) ? 0 : 1) | (/^(caveman|shopkeeper)$/.test(n) ? 8 : 0) | (n === 'giantSpider' ? 16 : 0) : n && n !== 'none' && !specs[n] && (value.test(n) || J.isItem({ type: n })) ? 2 | (n === 'bomb' ? 4 : 0) | (n === 'sceptre' ? 64 : 0) : 0;
   const rows = Array.from({ length: 48 }, (_, r) => r < 34 ? 0x6000 + 42 * r : 0x6000);
   return table('GB_16', [0, 16, 32, 48]) + table('GB_ROWLO', rows.map(a => a & 255)) + table('GB_ROWHI', rows.map(a => a >> 8)) + table('GB_LIQUID', kinds.map((k, i) => liquid[i] !== 2 ? 0 : k.name === 'lava' ? 128 : 1)) +
-    table('GB_SORT', Array.from({ length: 85 + 32 }, (_, i) => sort(name(i < 85 ? i : i - 85 + 0xE0))));
+    table('GB_SORT', Array.from({ length: 256 }, (_, i) => i < 85 || i >= 0xE0 ? sort(name(i)) : 0));
 }
 const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST', 'GB_RISE', 'GB_LEAVES', 'GB_WORTH', 'GB_BLOCKWORTH', 'GB_REVIVE'];       // forth/forth/game-mobs.fth and others call them by these places
 function join(game, out, rom, mobs = 'build/area-mobs') {

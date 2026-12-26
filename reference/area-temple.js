@@ -179,7 +179,8 @@ function fly(o,w){                                  // no view, no age: it goes 
     if(w.nes&&(o.x<w.viewX-4||o.x>w.viewX+324||o.y<w.viewY-4||o.y>w.viewY+244)){w.remove(o);return;}     // as magma
     const p=seen(o),b={x:p.x-4,y:p.y-4,w:8,h:8},h=w.hero;
     if(w.map.hit(b.x,b.y,b.w,b.h)){w.remove(o);return;}
-    if(overlaps(b,heroBox(h,w))){thrown(h,o.vx,20);w.remove(o);return;}
+    // Each NES fly tests the current pose. An earlier fly may have stunned him this turn.
+    if(overlaps(b,w.nes?A.heroBox(h):heroBox(h,w))){thrown(h,o.vx,20);w.remove(o);return;}
     for(const p of struckBy(w)){
         if(p.dead||p.type==='tombLord'||!overlaps(w.nes?box(p):bodyOf(p),b)||w.nes&&p.slot===undefined&&p.source!==255)continue;
         if(p.type!=='damsel'){if(!enemy(p))continue;const dies=diesNow(p,w,2);stun(p,o.vx,-1024,20);if(dies)p.status=S.DEAD;}

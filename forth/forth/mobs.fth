@@ -2496,6 +2496,8 @@ next: dey
   bne loop
 done: rts
 END-CODE
+6899 CONSTANT M_TRAP_BYTES  \ size of temple block list, FF means no saved grid
+68A2 CONSTANT M_TRAP_STATE  \ 0 no trial, 1 new grid, 2 grid matches the last rebuild
 CODE MCHANGED \ the map is not what it was: note where blocks are, and everyone looks again
   ldy MDIRTY
   sty TDIRTY
@@ -2563,7 +2565,19 @@ near: ldx MORDER-1,y
 away: dey
   bne near
 none: rts
-all: lda H_BLOCKCOUNT
+all: lda AREA_NUMBER
+  cmp #3
+  bne ordinary
+  lda M_TRAP_STATE
+  ldy #0
+  sty M_TRAP_STATE
+  cmp #2
+  beq looks
+  cmp #1
+  beq ordinary
+  dey
+  sty M_TRAP_BYTES
+ordinary: lda H_BLOCKCOUNT
   beq rebuild
   cmp MUNAL
   bne rebuild
@@ -2574,7 +2588,7 @@ all: lda H_BLOCKCOUNT
   jmp looks
 rebuild: lda #0
   sta MUNAL
-  ldy #3               \ 99 bytes
+  ldy #3               \ 99 bytes plus padding
 clear:
   .rep 25
   sta MBLKCOL+I*4,y
@@ -2648,7 +2662,13 @@ CODE MOBS_INIT \ a new level: after POOL-INIT and HERO-INIT
   sta MUNAL
   sta MSPIKES
   sta MGONE
-  ldy #22              \ MSQUIRT .. MKSTYLE
+  ldy AREA_NUMBER
+  cpy #3
+  bne cleared
+  ldy #$FF
+  sty M_TRAP_BYTES
+  sta M_TRAP_STATE
+cleared: ldy #22              \ MSQUIRT .. MKSTYLE
 z: sta MSQUIRT,y
   dey
   bpl z

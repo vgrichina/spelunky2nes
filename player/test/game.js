@@ -370,7 +370,8 @@ function game(g, seed, level, progress = {}) {
   const gone = () => { s.shot = w.objects.filter(o => o.type === 'arrow').map(o => `${o.x},${o.y}`).join(' ') || 'none'; for (let i = w.objects.length; i--;) if (w.objects[i].type === 'arrow' || w.objects[i].type === 'skull') { result[w.objects[i].type + 's']++; w.objects.splice(i, 1); } };   // the ROM has no code yet that moves these
   const look = shownLook(g), blocks = w.map.blocks.map(b => ({ b, x: b.x, y: b.y, cell: b.y / 16 * COLS + b.x / 16 }));
   for (const t of blocks) t.under = caveLook(t.cell);
-  const inView = o => o.x > w.viewX - 20 && o.x < w.viewX + 324 && o.y > w.viewY - 20 && o.y < w.viewY + 244;
+  // Initial WAKE-OBJECTS includes the top and left boundary. Active steps use the creature clock.
+  const inView = o => o.x >= w.viewX - 20 && o.x < w.viewX + 324 && o.y >= w.viewY - 20 && o.y < w.viewY + 244;
   const inReach = o => o.x >= w.viewX - 16 && o.x < w.viewX + 336 && o.y >= w.viewY - 16 && o.y < w.viewY + 256;   // where things wake, forth/forth/objects.fth VIEW_TEST
   let painted, turns = 0;
   const show = first => {

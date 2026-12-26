@@ -17,6 +17,13 @@ HEX
 6896 CONSTANT TR_HC     \ the cell in which he stands
 6897 CONSTANT TR_HR
 6898 CONSTANT TR_COUNT   \ traps that the level has had
+689A CONSTANT TR_HERO    \ two words, hero coordinates in half pixels
+689E CONSTANT TR_VIEW    \ two words, active view's first origin minus one, in half pixels
+7018 CONSTANT TR_MEPOCH  \ after MOBS-NEW: CREATURE_EPOCH at the last adoption
+7030 CONSTANT TR_MORDER
+70D8 CONSTANT TR_MCOUNT
+68A3 CONSTANT TR_LORDS   \ matching slots for the current round of trap moves
+68B3 CONSTANT TR_NLORD   \ FF to list, FE to scan when more than 16
 00 CONSTANT TX         \ place in half pixels, words; TY = TX + 2
 02 CONSTANT TY
 04 CONSTANT TL         \ a box, first and last pixels: left, top, right, bottom
@@ -37,6 +44,7 @@ HEX
 1A CONSTANT TDX        \ in half pixels from the trap to him, words
 1C CONSTANT TDY
 1E CONSTANT TSTACK
+1F CONSTANT TLIST      \ remaining slots in TR_LORD
 CODE TR_THING \ GX = column, GX+1 = row, PTR = a thing: carry set, A = what its cell hides, or carry clear, none
   lda #<THINGS
   sta PTR
@@ -473,20 +481,11 @@ no: clc
 edge: .byte 30 32 30 32 0 $FE 0 $FE
 END-CODE
 CODE TR_FAR \ X = 0 or 2: TDX or TDY = 2 * his place - the trap's. Carry set: less than 180 either way
-  clc
-  txa
-  tay
-  lda H_X,y
-  asl a
-  sta TDX,x
-  lda H_X+1,y
-  rol a
-  sta TDX+1,x
   sec
-  lda TDX,x
+  lda TR_HERO,x
   sbc TX,x
   sta TDX,x
-  lda TDX+1,x
+  lda TR_HERO+1,x
   sbc TX+1,x
   sta TDX+1,x
   beq plus
@@ -639,12 +638,75 @@ plus: clc
   rts
 END-CODE
 CODE TR_LORD \ carry set: it touches a tomb lord. His box in reference/area-temple.js is 22 x 30 at 4 or 6, 2
+  lda TR_NLORD
+  cmp #$FF
+  bne known
+  jsr list
+known: lda TR_NLORD
+  beq no
   ldx #0
   jsr both
   ldx #2
   jsr both
-  ldx #63
-l: lda OTYPE,x
+  lda TR_NLORD
+  bmi all
+  sta TLIST
+order: dec TLIST
+  ldy TLIST
+  ldx TR_LORDS,y
+  jsr lord
+  bcs yes
+  lda TLIST
+  bne order
+no: clc
+  rts
+all: ldx #63
+slot: jsr lord
+  bcs yes
+  dex
+  bpl slot
+  clc
+yes: rts
+list: lda #0
+  sta TR_NLORD
+  lda CREATURE_EPOCH
+  cmp TR_MEPOCH
+  bne every
+  ldy TR_MCOUNT
+  beq listed
+  sty TLIST
+inorder: dec TLIST
+  ldy TLIST
+  ldx TR_MORDER,y
+  jsr add
+  bcs listed
+  lda TLIST
+  bne inorder
+listed: rts
+every: ldx #63           \ a creature made after MOBS-NEW might still be outside the order
+search: jsr add
+  bcs listed
+  dex
+  bpl search
+  rts
+add: lda OTYPE,x
+  cmp #TR_TOMBLORD
+  bne skip
+  ldy TR_NLORD
+  cpy #16
+  bcs full
+  txa
+  sta TR_LORDS,y
+  inc TR_NLORD
+  clc
+  rts
+skip: clc
+  rts
+full: lda #$FE
+  sta TR_NLORD
+  sec
+  rts
+lord: lda OTYPE,x
   cmp #TR_TOMBLORD
   bne next
   lda OSTATUS,x
@@ -677,12 +739,9 @@ left: clc
   jsr first
   bcs next
   lda #29
-  jsr last
-  bcs yes
-next: dex
-  bpl l
-  clc
-yes: rts
+  jmp last
+next: clc
+  rts
 both: lda #$FE
   jsr TR_AT
   sta TL,x
@@ -1035,24 +1094,10 @@ CODE TR_ACTIVE \ carry set: no more than 16 pixels left of or above the view, or
   ldx #0
 axis: sec
   lda TX,x
-  sbc LOGICX,x
+  sbc TR_VIEW,x
   tay
   lda TX+1,x
-  sbc LOGICX+1,x
-  sta TW
-  sec
-  tya
-  sbc LOGICX,x
-  tay
-  lda TW
-  sbc LOGICX+1,x
-  sta TW
-  tya
-  clc
-  adc #32
-  tay
-  lda TW
-  adc #0
+  sbc TR_VIEW+1,x
   bmi no
   bne some
   cpy #1
@@ -1122,7 +1167,26 @@ CODE TR_STRIKES \ touching is enough, resting or not; the lit ones do nothing. o
   lda #$FF
   sta TO
   sta TO+1
-trap: jsr TR_PLACE
+trap: ldy TN
+  lda TR_COL,y
+  bmi find
+  lda TR_DIR,y
+  bmi next
+  lda TR_HC            \ contact is at most 43 half pixels on each axis
+  sec                  \ so a winner is under 31 pixels away, even diagonally
+  sbc TR_COL,y
+  clc
+  adc #2
+  cmp #5
+  bcs next
+  lda TR_HR
+  sec
+  sbc TR_ROW,y
+  clc
+  adc #2
+  cmp #5
+  bcs next
+find: jsr TR_PLACE
   bcc next
   ldy TE
   bmi rests
@@ -1289,6 +1353,29 @@ old: lda TR_COUNT
   ldy H_Y+1
   jsr PIXEL_CELL
   sta TR_HR
+  ldx #2
+coords: lda H_X,x
+  asl a
+  sta TR_HERO,x
+  lda H_X+1,x
+  rol a
+  sta TR_HERO+1,x
+  lda LOGICX,x
+  asl a
+  sta TR_VIEW,x
+  lda LOGICX+1,x
+  rol a
+  tay
+  sec
+  lda TR_VIEW,x
+  sbc #32
+  sta TR_VIEW,x
+  tya
+  sbc #0
+  sta TR_VIEW+1,x
+  dex
+  dex
+  beq coords
   jsr TR_STRIKES
 spurts: pla
   tax
@@ -1302,10 +1389,23 @@ spurts: pla
   bne some
   rts
 some: stx TSTACK
+  lda #$FF
+  sta TR_NLORD
   lda #0
   sta TMOVED
   sta TN
-trap: jsr TR_PLACE
+trap: ldy TN
+  lda TR_COL,y
+  bmi place
+  cmp TR_HC            \ a dry trap that has never moved can only start along his row or column
+  beq place
+  lda TR_ROW,y
+  cmp TR_HR
+  beq place
+  lda TR_DIR,y
+  and #$40
+  beq next
+place: jsr TR_PLACE
   bcc next
   jsr TR_ACTIVE
   bcc next

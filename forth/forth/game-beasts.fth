@@ -1206,17 +1206,62 @@ sinking: lda #0
   sta OXF,x
   rts
 END-CODE
-CODE GB_SORTED \ A = GB_SORT of slot X
-  ldy OTYPE,x
-  cpy #85
-  bcc low
-  cpy #$E0
-  bcs high
+68B4 CONSTANT M_TRAP_BLOCKS \ 18 block records, only in temple levels
+6899 CONSTANT M_TRAP_BYTES  \ size of the last block list, FF means unknown
+68A2 CONSTANT M_TRAP_STATE
+70D9 CONSTANT MDIRTY   \ mobs.fth
+CODE GB_TRAP_GRID \ record whether the temple creature grid needs rebuilding
   lda #0
+  sta M_TRAP_STATE
+  lda MDIRTY
+  cmp #1
+  bne out
+  lda H_BLOCKCOUNT
+  cmp #19
+  bcc fit
+  lda #$FF
+  sta M_TRAP_BYTES
+out: rts
+fit: asl a
+  asl a
+  sta GB_AT
+  cmp M_TRAP_BYTES
+  bne save
+  ldx #0
+loop: cpx GB_AT
+  bcs same
+  lda H_BLOCKS,x
+  ora H_BLOCKS+2,x
+  and #15
+  bne off
+  .rep 4
+  lda H_BLOCKS+I,x
+  cmp M_TRAP_BLOCKS+I,x
+  bne save
+  .end
+  beq next
+off: lda M_TRAP_BLOCKS,x
+  ora M_TRAP_BLOCKS+2,x
+  and #15
+  beq save
+next:
+  .rep 4
+  inx
+  .end
+  bne loop
+same: lda #2
+  sta M_TRAP_STATE
   rts
-high: lda GB_SORT-$E0+85,y
-  rts
-low: lda GB_SORT,y
+save: ldx GB_AT
+  stx M_TRAP_BYTES
+  dex
+  bmi done
+copy: lda H_BLOCKS,x
+  sta M_TRAP_BLOCKS,x
+  dex
+  bpl copy
+done: lda #1
+  sta M_TRAP_STATE
   rts
 END-CODE
 CODE GB_FIRST \ before MOBS-STEP
@@ -1231,7 +1276,8 @@ CODE GB_FIRST \ before MOBS-STEP
 next: dey
   sty GB_AT
   ldx IG_CORDER,y
-  jsr GB_SORTED
+  ldy OTYPE,x
+  lda GB_SORT,y
   tay
   lsr a
   bcc on
@@ -1239,7 +1285,8 @@ next: dey
   jsr GB_BURNS
 on: ldy GB_AT
   bne next
-done: pla
+done: jsr GB_TRAP_GRID
+  pla
   tax
 none: rts
 END-CODE
@@ -1248,7 +1295,8 @@ CODE GB_LAVAS \ behind MOBS-STEP; X does not stay
   cmp #3
   bne none
   ldx #63
-next: jsr GB_SORTED
+next: ldy OTYPE,x
+  lda GB_SORT,y
   tay
   and #$22
   beq on
