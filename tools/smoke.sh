@@ -5,9 +5,9 @@
 cd "$(dirname "$0")/.." || exit 1
 o=${1:-$(date +%j%H%M)}; d=build/smoke; mkdir -p $d; rm -f $d/*.txt; s=$(date +%s)
 export SMOKE=${SMOKE:-9}   # seconds of play for each
-node player/test/game.js 1 1 - "$o" > $d/mines.txt 2>&1 & a=$!
-BOMBS=1 node player/test/game.js 1 1 - "$((o + 1))" > $d/bombs.txt 2>&1 & b=$!
-AREAS=all node player/test/game-areas.js 1 1 - "$((o + 2))" > $d/areas.txt 2>&1 & c=$!
+node player/test/game.js 6 1 - "$o" > $d/mines.txt 2>&1 & a=$!
+BOMBS=1 node player/test/game.js 6 1 - "$((o + 1))" > $d/bombs.txt 2>&1 & b=$!
+AREAS=all node player/test/game-areas.js 6 1 - "$((o + 2))" > $d/areas.txt 2>&1 & c=$!
 node tools/smoke-title.js > $d/title.txt 2>&1 & e=$!
 bad=0; for p in "mines $a" "bombs $b" "areas $c" "title $e"; do
   wait "${p#* }"; r=$?; [ $r = 0 ] || bad=1
