@@ -289,6 +289,11 @@ n16: cmp #23
 n23: cmp #14
   bne n14
   jsr CLIMBSPEED
+  ldy ANIM             \ on a rope CLIMBS of game-rare.fth has put it there
+  cpy #A_CLIMBROPE
+  beq chosen
+  cpy #A_ROPEDOWN
+  beq chosen
   ldy #A_CLIMB
   bne chosen
 n14: cmp #24

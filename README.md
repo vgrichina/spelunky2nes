@@ -1,73 +1,69 @@
 # spelunky2nes
 
-An unofficial NES mod of Spelunky Classic: a converter that reads the original game and builds an NES ROM, with caves generated on the NES itself. The goal is the whole game. It is work in progress; the mines come first.
+An unofficial NES mod of Spelunky Classic. Version 0.1 includes the complete Mines, levels 1–4. The NES generates a fresh cave for each run, with traps, shops, altars, damsels and the giant spider.
 
 | | |
 |---|---|
-| ![The title screen](docs/title.png) | ![The golden idol on its altar](docs/altar.png) |
-| ![A boulder rolls after the hero, and the shopkeeper is angry](docs/boulder.png) | ![The giant spider and its webs](docs/giant-spider.png) |
-| ![The dice house](docs/dice.png) | ![A bomb goes off](docs/explosion.png) |
-| ![The ghost](docs/ghost.png) | ![A rope, thrown upwards](docs/rope.png) |
+| ![The title room](docs/title.png) | ![Exploring the Mines](docs/play.png) |
+| ![The dice house](docs/dice.png) | ![An altar to Kali](docs/altar.png) |
+| ![A giant spider and its webs](docs/giant-spider.png) | ![A damsel in the Mines](docs/damsel.png) |
+| ![A boulder rolls toward the idol thief](docs/boulder.png) | ![A bomb explodes](docs/explosion.png) |
+| ![A rope hangs beside a golden idol](docs/rope.png) | ![The ghost approaches the hero](docs/ghost.png) |
+| ![A dark level, lit only around the hero](docs/dark.png) | |
 
-Pictures from the NES ROM, running in this project's emulator. Some scenes were set up by the tests, which also hand out hearts, bombs and money.
+Screenshots are from the NES ROM. Some scenes were set up with the development prompt.
+
+## Play
+
+Download v0.1 from the [Releases page](../../releases).
+
+- **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. You can use the keyboard or a gamepad.
+- **NES emulator.** Open the downloaded NES ROM in an emulator that supports MMC5. Use the emulator’s controller settings.
+
+Press Start (Enter in the browser) at the notice. In the title room, walk to the Mines entrance and press Up.
+
+## Controls
+
+| Action | NES | Browser keyboard |
+|---|---|---|
+| Walk | Left or Right | Left or Right arrow |
+| Run | Hold B while moving | Hold Z while moving |
+| Jump | A | X or Space |
+| Whip, use a weapon or throw | B | Z |
+| Pick up or put down | Down + B | Down + Z |
+| Throw a bomb | Select + B | Tab + Z |
+| Throw a rope | Select + A | Tab + X |
+| Switch B between whip, bomb and rope, or pay while holding shop goods | Select | Tab |
+| Climb or use a door | Up | Up arrow |
+| Crouch or climb down | Down | Down arrow |
+| Pause | Start | Enter |
+
+## Still to come
+
+The Jungle, Ice Caves, Temple and Olmec are planned for later releases. Some hero animations are still being finished. Busy scenes and explosions can briefly slow the game down.
+
+See [DESIGN.md](DESIGN.md) and [PLAN.md](PLAN.md) for development details.
+
+## Build from source
+
+You need Node.js and a copy of Spelunky Classic 1.1. Put its `Spelunky.exe` in `build/game/` and run these commands from the repository root.
+
+```sh
+node compiler/gm8.js build/game/Spelunky.exe build/orig
+node compiler/art.js build/orig build/art/mines
+for area in jungle ice temple olmec screens; do
+  node compiler/art.js build/orig "build/art/$area" "$area"
+done
+node compiler/sound.js sounds build/sound
+node compiler/music.js build sounds build/sound
+sh forth/game.sh --work
+sh tools/smoke.sh
+```
+
+Open `build/mines.html` in a browser or `build/mines.nes` in an emulator. For the live Forth prompt, build with `sh forth/game.sh --work --dev` and see [forth/LIVE.md](forth/LIVE.md).
+
+## Credits and licence
 
 Based on Spelunky, Copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. This is a modified version. It is not official, and it is not for sale. The Spelunky User License is in [COPYING.txt](COPYING.txt).
 
 Original music by George Buzinkai and Jonathan Perry. Basic platform engine of the original by Martin Piecyk.
-
-## State
-
-The mines, levels 1 to 4, can be played on the NES from the title screen on. They are nearly complete.
-
-- **Works:** a new cave each time, the hero's movement (compared with the original's own code), whip, weapons, bombs, ropes, gold, crates and chests, shops and the dice house, the damsel, altars and idols, all creatures and traps of the mines, the giant spider, boulder, ghost and shopkeeper, title, scores and sound.
-- **Being finished:** light in the dark levels, some pictures of the hero with a weapon and on a rope.
-- **Known problem:** the game slows down for a moment when a bomb burns or blows up, and when much happens at once.
-- **To come:** jungle, ice caves, temple and Olmec. Parts of them are built and tested, but cannot be played yet. See [PLAN.md](PLAN.md).
-- Tried in this project's own emulator only, not on a real console. An early test ROM is on the [releases page](https://github.com/vgrichina/spelunky2nes/releases), also as a web page that plays it in the browser. Or build it yourself, as described below.
-
-## Controls
-
-| NES | Browser player | Does |
-|---|---|---|
-| Left, Right | arrow keys | walk |
-| walk, then Down | arrow keys | run |
-| A | X or Space | jump |
-| B | Z | whip, throw; held while walking: run |
-| Down + B | Down + Z | pick up, put down |
-| Select + B | Tab + Z | bomb |
-| Select + A | Tab + X | rope |
-| Select | Tab | switch B between whip, bomb and rope |
-| Select, holding goods in a shop | Tab | pay |
-| Up | Up arrow | climb, leave through the exit |
-| Start | Enter | pause |
-
-## Try it
-
-You need Node.js, and `Spelunky.exe` version 1.1 from the free download. The reader checks its SHA-256.
-
-    node compiler/gm8.js path/to/Spelunky.exe build/orig
-    node compiler/art.js build/orig build/art/mines          # NES graphics, build/art.html
-    node reference/gen-page.js                               # build/gen.html: endless mines
-    node reference/hero-play.js                              # build/play.html: play one
-    sh forth/level.sh && node player/test/level.js           # the engine's scrolling test
-
-The caves on the NES, `build/mines.nes` and `build/mines.html`:
-
-    node compiler/sound.js sounds build/sound && node compiler/music.js build sounds build/sound
-    sh forth/game.sh
-
-## Check the build
-
-With the supplied executable and decoded data available at `build/game/` and `build/orig/`, run:
-
-    sh tools/smoke.sh                       # after a build: under 15 seconds, for work in progress
-    node tools/check.js --quick             # shorter regression suite
-    node tools/check.js                     # complete routine suite
-    node tools/check.js --copy              # test a clean copy of the Git index
-    node tools/check.js --quick sound hero   # selected tests and prerequisites
-
-Checks build in a temporary copy, preserving the working tree. The quick suite uses fewer generated seeds and skips the longer stress, RAM initialization and sound-page checks. The full routine suite compares 1,000 NES seeds per level number, measures 10,000 four-level runs, and exercises 20 generated hero runs. Logs and a final pass/fail table are written to `build/check-all/` and the terminal respectively. `tools/budget.json` defines cycle limits for sound, the real engine step, and hero motion. A test or budget failure returns exit status 1. Set `MESEN` to the MesenCE executable to run its Lua checks. When unset, those checks are listed as skipped. The sound recording comparisons require ffmpeg.
-
-## Read on
-
-Start with [DESIGN.md](DESIGN.md) and [PLAN.md](PLAN.md); the interfaces are in [CONTRACTS.md](CONTRACTS.md). The original is free at <https://spelunkyworld.com/original.html>.

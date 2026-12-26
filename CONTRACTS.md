@@ -66,7 +66,7 @@ Others ask for additions to kinds.js and things.js in their report.
 
 ## Banks of the game ROM (decided 2026-12-22)
 
-PRG, 8 KB each: 0, 1 code; 2 level data, light; 3 fixed code; 4 effects and pitch table; 5-8 sprite frames; 9, 10 generator; 11 light tables (dark levels use bank 2 like the others; unlit cells show tile $FF); 12 cave song; 13 title song; 14 still screens; 15-17 creatures; 18-20 items and hero actions; 21 the game's own rarely used code, 22 its reserve; 23-29 free; 30 prompt; 31 mirror of 3. CHR, 4 KB each: 0 status bar; 1-3 mines tiles; 4-7 notice, title, transition, game over; from 8 sprites.
+PRG, 8 KB each: 0, 1 code; 2 level data, light; 3 fixed code; 4 effects and pitch table; 5-8 sprite frames; 9, 10 generator; 11 the code of the light (dark levels use bank 2 like the others; unlit cells show tile $FF); 12 cave song; 13 title song; 14 still screens; 15-17 creatures; 18-20 items and hero actions; 21 the game's own rarely used code, 22 its reserve; 23-29 free; 30 prompt; 31 mirror of 3. CHR, 4 KB each: 0 status bar; 1-3 mines tiles; 4-7 notice, title, transition, game over; from 8 sprites.
 
 $D700 of bank 2: look of a resting thing, one byte per thing type, 0 = none. Code that switches the data bank restores it from a variable, never a fixed $82.
 
@@ -98,3 +98,5 @@ Counters of the game in RAM: $7F80-$7FDF (BOMBS $7F80, ROPES $7F81, MONEY $7F82 
 Banks since W1b: 26 = waking of things (forth/forth/item-wake.fth, worker mobs), RAM $7CC0-$7D07; 27 = the game's own overflow (worker levels), who also uses $7FD7-$7FDB. WAKE-REST is called once a step, at its end; the item test's clock stops there.
 Shops (H8d1): forth/forth/item-shop.fth in bank 26, which is full with it; RAM $720F, $721B-$721F. Bank 28 = weapons, altar, idol (H8d2, worker mobs), since bank 25 holds the hero's code of the game. Bank 29: $C000-$D7FF altar, idol, teleporter (mobs), with their jump table at $DFE8-$DFFF; $D800-$DFE7 the whip, if it needs room (hero). Doors for IG_FAR lie in page $DF.
 The later areas: banks, RAM and owners are in PLAN.md.
+
+The light of dark levels (2026-12-23, compiler/light-bank.js, forth/forth/game-light.fth): CPU RAM $05FA-$05FF (LIGHT_HIDES, LIGHT_GIVEN, L_RUNS, L_TOTAL, L_ENABLED, L_TILE_ROWS); PRG-RAM bank 2 $C500-$DC3F and $DD00-$DDBF (what is behind floors), made anew at the start of every dark level and when a level gets dark in play, so others may use it in levels that are never dark. ROM: bank 11 (code at $A000, doors $BFE8-$BFF6), bank 22 from $D000 (tables, copied into the RAM). With light on, changed cells go with the first half of a step when the light has much to send. The game's RAM of the mines ends at $7E46. Types: $F5 flare, $F6 Udjat eye, $F7 ball.

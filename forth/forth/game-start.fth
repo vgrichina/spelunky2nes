@@ -128,7 +128,8 @@ m: inx
   inx
   rts
 END-CODE
-: CARRY-IN  CARRY C@ DUP IF H_X @ H_Y @ 0 0 ITEM-GAME-SPAWN DUP -1 = IF DROP ELSE GRASP THEN 0 CARRY C! ELSE DROP THEN ;
+: CARRY-IN  CARRY C@ DUP IF H_X @ H_Y @ 0 0 IG-TRY-NEW DUP -1 = IF DROP ELSE GRASP THEN 0 CARRY C! ELSE DROP THEN
+  0 BALLS C! KALI_SEEN C@ 1 > IF BALL-NEW THEN ;   \ after what he holds, oLevel.gml:33-36: so that is listed at once
 CODE LIE-STILL \ before the first picture: things that stand on a wall are at rest
   stx XSAVE
   ldx #63

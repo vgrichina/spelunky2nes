@@ -41,13 +41,13 @@ function restLooks(names) {
 // The hero's pictures by the names that game.fth uses, A_STAND and so on; the numbers count from 0 in this order.
 const ANIMS = {
   STAND: 'sStandLeft', WHOA: 'sWhoaLeft', RUN: 'sRunLeft', LOOKRUN: 'sLookRunL', LOOK: 'sLookLeft', DUCK: 'sDuckLeft', CRAWL: 'sCrawlLeft',
-  JUMP: 'sJumpLeft', FALL: 'sFallLeft', HANG: 'sHangLeft', PUSH: 'sPushLeft', CLIMB: 'sClimbUp', FLIP: 'sDuckToHangL', STUN: 'sStunL',
+  JUMP: 'sJumpLeft', FALL: 'sFallLeft', HANG: 'sHangLeft', PUSH: 'sPushLeft', CLIMB: 'sClimbUp', CLIMBROPE: 'sClimbUp2', ROPEDOWN: 'sClimbUp3', FLIP: 'sDuckToHangL', STUN: 'sStunL',
   DEAD: 'sDieL', DIELEFT: 'sDieLL', DIERIGHT: 'sDieLR', BOUNCE: 'sDieLBounce', DROP: 'sDieLFall', EXIT: 'sPExit', ATTACK: 'sAttackLeft',
 };
 // All sprites that the game draws are frames of one bank, the hero's: those from other pages come behind his own. Their tiles need no copy, as
 // each frame says which window it needs. Returns { frames, windows: for pack-frames.js, at: 'page:frame' to number }.
 const GUESTS = ['sBlock', 'sFakeBonesLeft', 'sSkeletonCreateL', 'sSkeletonCreateR', 'sSkeletonLeft', 'sSkeletonWalkLeft', 'sWhipLeft', 'sWhipPreL', 'sSkull', 'sRock', 'sJar', 'sArrowLeft', 'sGoldChunk', 'sGoldNugget', 'sGoldBar', 'sRuby', 'sSapphire', 'sEmerald',
-  'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond', 'sBomb', 'sBombArmed', 'sRopeTop', 'sRope', 'sRopeEnd', 'sExplosion'];
+  'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond', 'sBomb', 'sBombArmed', 'sRopeTop', 'sRope', 'sRopeEnd', 'sExplosion', 'sSlashLeft', 'sMachetePreL', 'sMattockPreL', 'sMattockHitL', 'sBall', 'sChain'];
 // The second page, bank 6: wares, crates and chests, and the big creatures, each with the same code for drawing behind its frames. Of what has a picture
 // for each side the one to the right comes first.
 const GUESTS2 = ['sCrate', 'sChest', 'sChestOpen', 'sLockedChest', 'sLockedChestOpen', 'sKeyRight', 'sKeyLeft', 'sUdjatEye', 'sDice1', 'sDice2', 'sDice3', 'sDice4', 'sDice5', 'sDice6', 'sDiceRoll',
@@ -92,7 +92,7 @@ function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE) {
 
 // Things that the items' code moves: their first picture.
 const { bones, lamp, lampRed, ...ITEMS } = { ...REST, skull: 'sSkull', goldIdol: 'sGoldIdol' };
-const FLYING = { 0xE7: 'sGoldChunk', 0xE8: 'sBomb', 0xEA: 'sRopeEnd', 0xEE: 'sArrowLeft', 0xEF: 'sEmerald', 0xF0: 'sSapphire', 0xF1: 'sRuby', 0xF2: 'sDiamond', 0xF3: 'sMattockHead', 0xF4: 'sKapala', 0xF5: 'sFlare', 0xF6: 'sUdjatEye' };        // types made in play
+const FLYING = { 0xE7: 'sGoldChunk', 0xE8: 'sBomb', 0xEA: 'sRopeEnd', 0xEE: 'sArrowLeft', 0xEF: 'sEmerald', 0xF0: 'sSapphire', 0xF1: 'sRuby', 0xF2: 'sDiamond', 0xF3: 'sMattockHead', 0xF4: 'sKapala', 0xF5: 'sFlare', 0xF6: 'sUdjatEye', 0xF7: 'sBall' };        // types made in play
 const CREATURES = ['snake', 'bat', 'spiderHang', 'caveman', 'fakeBones', 'shopkeeper', 'damsel', 'giantSpiderHang'];
 // What ITEM_LOOKS of game-draw.fth says of a type: 128 its pictures are in the second page, 64 one for each side, 16 or 32 the width in which a
 // creature is turned round, 0: about its place; the low bits: 1 dice, 2 flare crate, 3 teleporter, 4 chest, 5 bow, 6 arrow, 7 flare
@@ -138,6 +138,9 @@ function addCode(out, ...mobs) {
     if ((to >= 0x8000 && to < 0xC000 || to >= 0xE000 && to < 0xF000) && wrong.has(to) && !known.has(to)) throw Error(`bank 22 calls ${to.toString(16)}: name it in forth/game.sh (more.sym has it)`);
   }
   more.copy(all, (PRG.more - 3) * K8);
+  const light = require('./light-bank'), tables = fs.readFileSync(at('light/tables.bin')), from = light.TABLES - 0xC000;
+  if (more.length > from || from + tables.length > K8 - 6) throw Error('bank 22 has no place for the tables of the light');
+  tables.copy(all, (PRG.more - 3) * K8 + from); fs.readFileSync(at('light/bank.bin')).copy(all, (PRG.lighting - 3) * K8);
   ['MORE-WORK', 'POSE'].forEach((n, i) => { const a = address(at('more.sym'), n); all.set([0x4C, a & 255, a >> 8], (PRG.more - 2) * K8 - 3 * i - 3); });   // its doors, at DFFD and DFFA
   fs.writeFileSync(at('data.bin'), all);
   fs.rmSync(at('game.bank'));                                                              // nes.js would put it at bank 30
@@ -227,8 +230,8 @@ function build(art, generator, sound, out, tools) {
     `${PRG.generator[0] | 128} CONSTANT GEN_BANK1`, `${PRG.generator[1] | 128} CONSTANT GEN_BANK2`,
     `${PRG.cave} CONSTANT CAVE-SONG`, `${PRG.title} CONSTANT TITLE-SONG`, `${CHR.sprites} CONSTANT SPRITE_TILES`, `${CHR.screens} CONSTANT SCREEN_TILES`,
     `${PRG.code | 128} CONSTANT COLD_BANK`, `${PRG.more | 128} CONSTANT MORE_BANK`, `${PRG.start | 128} CONSTANT START_BANK`, `${THING.dice} CONSTANT T_DICE`, `${THING.snake} CONSTANT T_SNAKE`, `${THING.bat} CONSTANT T_BAT`, `${THING.spiderHang} CONSTANT T_HANG`, `${THING.caveman} CONSTANT T_CAVEMAN`, `${THING.fakeBones} CONSTANT T_BONES`, `${THING.shopkeeper} CONSTANT T_SHOPKEEPER`, `${THING.damsel} CONSTANT T_DAMSEL`, `${THING.giantSpiderHang} CONSTANT T_GIANTHANG`, `${THING.giantTikiHead} CONSTANT T_TIKIHEAD`, `${THING.kaliHead} CONSTANT T_KALIHEAD`, `${THING.skull} CONSTANT T_SKULL`, ...Object.entries({ NUGGET: 'goldNugget', BAR: 'goldBar', BARS: 'goldBars', EMERALD: 'emeraldBig', SAPPHIRE: 'sapphireBig', RUBY: 'rubyBig' }).map(([n, t]) => `${THING[t]} CONSTANT T_${n}`), `${KIND.sacAltarLeft} CONSTANT K_ALTAR`, `${KIND.sacAltarRight} CONSTANT K_ALTAR2`, ...require('./game-areas').constants(),
-    `${reach.l} CONSTANT SAFE_LEFT`, `${256 - reach.r - reach.l} CONSTANT SAFE_WIDE`, `${23 + reach.u} CONSTANT SAFE_TOP`, `${215 - reach.d - 23 - reach.u} CONSTANT SAFE_HIGH`, `${number(sprites.sBlock.page, sprites.sBlock.frames[0])} CONSTANT F_BLOCK`, ...[['WHIP', 'sWhipLeft'], ['WHIPPRE', 'sWhipPreL'], ['ROPETOP', 'sRopeTop'], ['ROPE', 'sRope'], ['ROPEEND', 'sRopeEnd'], ['EXPLOSION', 'sExplosion'], ['ARMED', 'sBombArmed', 1]].map(([n, s, i = 0]) => `${number(sprites[s].page, sprites[s].frames[i])} CONSTANT F_${n}`), `${hero0.at.rope2} CONSTANT F_ROPE2`, ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`),
-    `${heart[0].tile} CONSTANT HUD_HEART_LEFT`, `${heart[1].tile} CONSTANT HUD_HEART_RIGHT`, `${bomb[0] - 4} CONSTANT MINE_BOMB_OFFSET`, ...table8('HUD_INKS', hudAttributes), ''].join('\n'));
+    `${reach.l} CONSTANT SAFE_LEFT`, `${256 - reach.r - reach.l} CONSTANT SAFE_WIDE`, `${23 + reach.u} CONSTANT SAFE_TOP`, `${215 - reach.d - 23 - reach.u} CONSTANT SAFE_HIGH`, `${number(sprites.sBlock.page, sprites.sBlock.frames[0])} CONSTANT F_BLOCK`, ...[['WHIP', 'sWhipLeft'], ['WHIPPRE', 'sWhipPreL'], ['SLASH', 'sSlashLeft'], ['MACHETEPRE', 'sMachetePreL'], ['MATTOCKPRE', 'sMattockPreL'], ['DIG', 'sMattockHitL'], ['CHAIN', 'sChain'], ['ROPETOP', 'sRopeTop'], ['ROPE', 'sRope'], ['ROPEEND', 'sRopeEnd'], ['EXPLOSION', 'sExplosion'], ['ARMED', 'sBombArmed', 1]].map(([n, s, i = 0]) => `${number(sprites[s].page, sprites[s].frames[i])} CONSTANT F_${n}`), `${hero0.at.rope2} CONSTANT F_ROPE2`, ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`),
+    `${heart[0].tile} CONSTANT HUD_HEART_LEFT`, `${heart[1].tile} CONSTANT HUD_HEART_RIGHT`, `${bomb[0] - 4} CONSTANT MINE_BOMB_OFFSET`, ''].join('\n'));
   const flash = sprites.sTeleporter.frames.map(f => hero2.at[sprites.sTeleporter.page + ':' + f]);
   fs.writeFileSync(path.join(out, 'draw-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${PRG.sprites | 128} CONSTANT FRAMES_1`, `${THING.chest} CONSTANT T_CHEST`, `${first2('sChestOpen')} CONSTANT F_CHESTOPEN`, `${first2('sDiceRoll')} CONSTANT F_DICEROLL`, `${first2('sFlareCrate')} CONSTANT F_FLARECRATE`, ...rare.map(([n, [s]]) => `${first2(s)} CONSTANT F_${n}`),
     ...table8('ITEM_FRAMES', Array.from({ length: 128 }, (_, i) => looksOf(i)[0])), ...table8('ITEM_LOOKS', Array.from({ length: 128 }, (_, i) => looksOf(i)[1])), ...table8('TELEPORTER_FRAMES', flash), ''].join('\n'));
@@ -237,7 +240,7 @@ function build(art, generator, sound, out, tools) {
   const mobs = lists8.map(l => l.frames.map(([f, n]) => [second(l) ? beast(l.page, f) : number(l.page, f), n]));
   const high = starts(mobs).findIndex(n => n > 255);                       // the lists from this one on are in the second 256 bytes of the pictures
   if (starts(mobs)[high - 1] + mobs[high - 1].length > 256 || starts(mobs).at(-1) + mobs.at(-1).length > 512) throw Error('a list of pictures goes over the end of 256');
-  fs.writeFileSync(path.join(out, 'say-data.fth'), require('./game-texts').forth(table8));
+  fs.writeFileSync(path.join(out, 'say-data.fth'), require('./game-texts').forth(table8) + ['DECIMAL', ...table8('HUD_INKS', hudAttributes), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'start-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
     ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => CREATURES.some(n => things[THING[n]].object === t.object) ? 1 : itemPicture(t.id) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal-still.bin')]), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'cold-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL HIDE',

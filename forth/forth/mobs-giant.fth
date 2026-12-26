@@ -1116,6 +1116,7 @@ survives: lda #100
   sta H_STUN
   lda #30
   sta H_INVINCIBLE
+  lda #70              \ sGhostDisappear: 14 pictures of 5 steps
   sta MTIME,x
   lda #$FC
   sta MQX+1

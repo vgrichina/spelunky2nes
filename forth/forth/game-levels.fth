@@ -78,121 +78,6 @@ END-CODE
   WHOLE-SPRITES DUP COPY-SCREEN  DUP 3 = IF 3 MORE THEN  PALETTE PLAIN-MODE
   0 TALLY-SPRITES  3 = IF 4 MORE THEN
   1E LOADMASK ! WAIT-TICK ;
-\ --- status bar: lines 8-23 of page 1. Hearts, bombs, ropes, money; seed and level ---
-CODE STATUS_TEXT \ PPU address, length, letters; tiles below 20 are the icons
-  .byte $20 $22 14 0 1 32 32 4 5 32 32 8 9 32 32 12 13
-  .byte $20 $42 27 2 3 32 32 6 7 32 32 10 11 32 32 14 15 32 32 32 32 32 32 32 32 32 32 32 32 32
-  .byte 0
-END-CODE
-CODE DIGIT \ low half of A
-  and #15
-  cmp #10
-  bcc d
-  adc #6
-d: adc #$30
-  sta $2007
-  rts
-END-CODE
-SHOW
-HIDE
-CODE STATUS
-  stx GSAVE
-  lda #$55
-  sta $5105
-  lda #$20
-  sta $2006
-  ldy #0
-  sty $2006
-  ldx #128
-clear: sta $2007       \ 20 is a space too
-  dex
-  bne clear
-  lda #$23
-  sta $2006
-  lda #$C0
-  sta $2006
-  ldy #0
-  lda AREA_NUMBER
-  bne inks
-  ldy #8
-inks: ldx #8
-palette: lda HUD_INKS,y
-  sta $2007
-  iny
-  dex
-  bne palette
-  ldy #0
-next: lda STATUS_TEXT,y
-  beq end
-  sta $2006
-  iny
-  lda STATUS_TEXT,y
-  sta $2006
-  iny
-  ldx STATUS_TEXT,y
-  iny
-l: lda STATUS_TEXT,y
-  cmp #8                 \ heart and bomb glyphs
-  bcs letter
-  lda AREA_NUMBER
-  bne icon
-  lda STATUS_TEXT,y
-  cmp #4
-  bcc heart
-  clc
-  adc #MINE_BOMB_OFFSET
-  bne letter
-heart: lda #$20          \ the mine heart is in OAM
-  bne letter
-icon: lda STATUS_TEXT,y
-letter: sta $2007
-  iny
-  dex
-  bne l
-  beq next
-end: lda #$20
-  sta $2006
-  lda #$37
-  sta $2006
-  ldx #3
-seed: lda HEAD,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  jsr DIGIT
-  lda HEAD,x
-  jsr DIGIT
-  dex
-  bpl seed
-  stx SHOWNHP          \ all numbers are new
-  stx SHOWNBOMBS
-  stx SHOWNROPES
-  stx SHOWNMONEY+2
-  stx SHOWNPAUSE
-  inx
-  stx SHOWNMODE
-  ldx GSAVE
-more: jsr SAY_CHANGES
-  lda HUDLEN
-  beq all
-  lda HUDAT+1
-  sta $2006
-  lda HUDAT
-  sta $2006
-  ldy #0
-w: lda HUDBUF,y
-  sta $2007
-  iny
-  cpy HUDLEN
-  bcc w
-  lda #0
-  sta HUDLEN
-  beq more
-all: sta $5105
-  rts
-END-CODE
-
 CODE SIZES \ of the mines, for the engine
   stx GSAVE
   lda #42
@@ -303,6 +188,9 @@ END-CODE
 CODE NEW-GAME
   ldy #$5F
   lda #0
+  sta KALI_DARK        \ the rooms of the scores and the title use DRAW-SPRITES too: DARKER must not wish for
+  sta L_ENABLED        \ another light there
+  sta BALLS            \ and in those rooms he is not chained to anything
   sta H_GEAR_LO
   sta H_GEAR_HI
   sta KILLSUM          \ and what totals.fth counts
@@ -352,8 +240,8 @@ END-CODE
   BLOCKS-REBUILD KNOWN-ONLY TRAPS-INIT \ THROTTLE_ENABLED stays 0: with 1, those far away would skip steps after a late one
   0 IN C! CAMERA  TARGETX @ CAMX !  TARGETY @ CAMY !
   ['] WAKE-OBJECTS WITH-LEVEL IG-INIT BL_ON C@ ROCKWAS C!  AREA IG_AREA C!  HFLAGS C@ 1 AND KALI_DARK C!  SHOP-IN BAG-IN SETTLE CARRY-IN
-  STATUS WAIT-TICK ['] INIT_SCREEN WITH-LEVEL  REMEMBER ANIMATE
-  SHOW-CREATURES  NEW-LEVEL  FIND-HEADS  DRAW-SPRITES
+  STATUS WAIT-TICK SCREEN-IN  REMEMBER ANIMATE
+  SHOW-CREATURES  NEW-LEVEL  FIND-HEADS  TURN_THINGS DRAW-SPRITES
   PADS PADS-CONSUME PAD C@ IN C!
   WAIT-TICK  SEND  0 LOADING !  WAIT-READY  1 ATOMIC !  COLD_BANK MOBS_HOME C! ;
 
@@ -399,7 +287,10 @@ END-CODE
   WISH @ 0= IF NEW-GAME 0 USE-AREA 0 SCORES 1 TITLES THEN ;
 
 SHOW
+: RELIGHT \ Kali has made it dark, or he is dead: black for a moment
+  0 LOADMASK ! 1 LOADING ! WAIT-TICK SCREEN-IN WAIT-TICK SEND 0 LOADING ! WAIT-READY 1 ATOMIC ! ;
 : FULFIL
+  WISH @ 6 = IF 0 WISH ! RELIGHT EXIT THEN
   WISH @ 5 = IF 0 WISH ! THE-END THEN
   WISH @ 4 = IF 0 WISH ! GAME-OVER THEN
   WISH @ 1 = 0= IF WISH @ 2 = IF CAVE-SONG ELSE AREA-SONG THEN MUSIC_START THEN  WISH @ 0 WISH ! GRANT ;

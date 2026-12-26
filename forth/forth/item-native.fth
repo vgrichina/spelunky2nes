@@ -591,7 +591,13 @@ loop: ldy IG_I
   beq loop
   lda OSTATUS,x
   bmi removed
-  txa
+  lda OFL,x              \ a shopkeeper took his shotgun up and dropped it in the same step: the new one is in its slot,
+  and #16                \ not adopted yet. It leaves this place, and IG_ADOPT puts it last
+  bne keep
+  lda OTYPE,x
+  cmp #IT_SHOTGUN
+  beq loop
+keep: txa
   ldy IG_J
   sta IG_ORDER,y
   inc IG_J

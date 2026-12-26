@@ -862,6 +862,58 @@ no: ldx MOWN
   clc
   rts
 END-CODE
+CODE MFIND_LADY \ A keeper's bullet only hits damsels among creatures. Keep creation order.
+  ldy #0
+loop: cpy MCOUNT
+  bcs none
+  ldx MORDER,y
+  iny
+  lda OTYPE,x
+  cmp #MT_DAMSEL
+  bne loop
+  sec
+  lda MC0
+  sbc OXL,x
+  sta MT
+  lda MC1
+  sbc OXH,x
+  sta MI
+  clc
+  lda MT
+  adc FX+MT_DAMSEL
+  sta MT
+  lda MI
+  adc #0
+  bne loop
+  lda FW+MT_DAMSEL
+  clc
+  adc MP4
+  sbc MT
+  bcc loop
+  sec
+  lda MR0
+  sbc OYL,x
+  sta MT
+  lda MR1
+  sbc OYH,x
+  sta MI
+  clc
+  lda MT
+  adc FY+MT_DAMSEL
+  sta MT
+  lda MI
+  adc #0
+  bne loop
+  lda FH+MT_DAMSEL
+  clc
+  adc MP5
+  sbc MT
+  bcc loop
+  sec
+  rts
+none: clc
+  rts
+END-CODE
 CODE MBULLET
   lda #$10
   jsr MLOAD
@@ -916,18 +968,14 @@ p: dec MP0,x
   jmp MAWAY
 him: jsr MBOXES
   stx MOWN
-  ldy #0
-who: jsr MFINDS
+  lda OEXTRA,x
+  bpl any
+  jsr MFIND_LADY
+  bcs hits
   bcc nobody
-  sty MSGX
-  ldy MOWN
-  lda OEXTRA,y         \ his bullets hit damsels only
-  bpl hits
-  lda OTYPE,x
-  cmp #MT_DAMSEL
-  beq hits
-  ldy MSGX             \ 1 or more
-  bne who
+any: ldy #0
+  jsr MFINDS
+  bcs hits
 nobody: ldx MOWN
   lda MCL
   ora MCR

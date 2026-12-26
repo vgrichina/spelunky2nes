@@ -261,65 +261,17 @@ add: clc
 plain: lda ITEM_FRAMES,y
   jmp PUT_SLOT
 END-CODE
-CODE MOVING \ X = slot, A = pictures of 1/30 s in all: A = which one is on; it stands still while the game does
-  sta GTMP
-  lda PAUSED
-  bne same
-  inc OFACE,x
+CODE PUT_DIE \ X = slot
   lda OFACE,x
-  cmp GTMP
-  bcc have
-  lda #0
-  sta OFACE,x
-have: rts
-same: lda OFACE,x
-  rts
-END-CODE
-CODE PUT_DIE \ X = slot: it rolls while it is faster than 2 pixels a step, then until it lies. OFACE = 0 lies, else the picture of the roll
-  lda PAUSED
-  bne show
-  lda OVXH,x
-  ldy OVXL,x
-  jsr fast
-  bcs roll
-  lda OVYH,x
-  ldy OVYL,x
-  jsr fast
-  bcs roll
-  lda OVYL,x
-  ora OVYH,x
-  bne show
-  sta OFACE,x
-show: lda OFACE,x
   bne rolls
   lda OANIM,x
   clc
   adc ITEM_FRAMES+T_DICE
   sbc #0
   jmp PUT_SLOT
-roll: inc OFACE,x
-  lda OFACE,x
-  cmp #7
-  bcc rolls
-  lda #1
-  sta OFACE,x
 rolls: clc
   adc #F_DICEROLL-1
   jmp PUT_SLOT
-fast: cmp #$80         \ carry set: more than 200 either way
-  bcs back
-  cmp #3
-  bcs out
-  cmp #2
-  bne slow2
-  cpy #1
-out: rts
-back: cmp #$FE
-  bcs slow2
-  sec
-  rts
-slow2: clc
-  rts
 END-CODE
 CODE PUT_ITEM \ X = slot of a thing
   lda OTYPE,x
@@ -345,8 +297,7 @@ nobomb: lda ITEM_LOOKS,y
   jmp PUT_DIE
 n1: cmp #2
   bne n2
-  lda #15              \ image_speed 0.2
-  jsr MOVING
+  lda OFACE,x
   ldy #0
 five: sec
   sbc #5
@@ -359,15 +310,12 @@ fives: tya
   jmp PUT_SLOT
 n2: cmp #3
   bne n3
-  lda #16
-  jsr MOVING
-  tay
+  ldy OFACE,x
   lda TELEPORTER_FRAMES,y
   jmp PUT_SLOT
 n3: cmp #7
   bne n4
-  lda #20              \ a flare: image_speed 0.3 of two pictures
-  jsr MOVING
+  lda OFACE,x          \ a flare: image_speed 0.3 of two pictures
   sta GTMP
   asl a
   adc GTMP
@@ -459,10 +407,39 @@ CODE PUT_WHIP \ behind him at first, then before him
 whip: cmp #8
   beq no
 behind: cmp #8
-which: lda #F_WHIPPRE
+which: ldy IG_ATTACK   \ 1 machete, 2 mattock
   bcs rear
-  lda #F_WHIP
-rear: sta GTMP
+  dey
+  bmi lash
+  bne digs
+  eor #$FF             \ oSlash.gml: a picture a step, and twice: 0 at H_WHIPTIMER 6 and 3
+  adc #7
+  cmp #3
+  bcc slash
+  sbc #3
+  clc
+slash: adc #F_SLASH
+  bne front
+digs: eor #$FF         \ oMattockHit.gml: two steps for a picture, in the last step it comes again
+  adc #8
+  lsr a
+  cmp #3
+  bcc hits
+  lda #0
+hits: clc
+  adc #F_DIG
+  bne front
+lash: lda #F_WHIP
+front: clc
+  bcc shown
+rear: lda #F_WHIPPRE
+  dey
+  bmi shown
+  lda #F_MACHETEPRE
+  dey
+  bmi shown
+  lda #F_MATTOCKPRE
+shown: sta GTMP
   php
   jsr HERO_AT
   plp
@@ -498,6 +475,84 @@ left: lda SPRX
 put: lda GTMP
   jmp DRAW_FRAME
 END-CODE
+CODE PUT_CHAIN \ oChain.gml: four links at the quarters of the way from the ball to him, before everything
+  ldy BALLS
+  beq none
+  lda #2               \ GX, GY: quarters, rounded
+  sta GX
+  sta GY
+  lda #0
+  sta GX+1
+  sta GY+1
+  sta FACING
+  lda #4
+link: pha
+  ldy BALLS
+  lda OXL-$80,y
+  sta TEMP
+  lda OXH-$80,y
+  sta TEMP+1
+  ldx #0
+  jsr axis
+  ldy BALLS
+  lda OYL-$80,y
+  sta TEMP
+  lda OYH-$80,y
+  sta TEMP+1
+  ldx #2
+  jsr axis
+  sec
+  lda SPRX
+  sbc CAMX
+  sta SPRX
+  lda SPRX+1
+  sbc CAMX+1
+  sta SPRX+1
+  sec
+  lda SPRY
+  sbc BASEY
+  sta SPRY
+  lda SPRY+1
+  sbc BASEY+1
+  sta SPRY+1
+  lda #F_CHAIN
+  jsr DRAW_FRAME
+  pla
+  sec
+  sbc #1
+  bne link
+none: rts
+axis: sec
+  lda H_X,x
+  sbc TEMP
+  sta SPRX,x
+  lda H_X+1,x
+  sbc TEMP+1
+  sta SPRX+1,x
+  clc
+  lda SPRX,x
+  adc GX,x
+  sta GX,x
+  sta SPRX,x
+  lda SPRX+1,x
+  adc GX+1,x
+  sta GX+1,x
+  cmp #$80
+  ror a
+  ror SPRX,x
+  cmp #$80
+  ror a
+  ror SPRX,x
+  sta SPRX+1,x
+  clc
+  lda SPRX,x
+  adc TEMP
+  sta SPRX,x
+  lda SPRX+1,x
+  adc TEMP+1
+  sta SPRX+1,x
+  rts
+END-CODE
 CODE PUT_BEAST \ X = slot of a creature, FACING is set
   lda OTYPE,x
   and #$7F
@@ -530,7 +585,12 @@ CODE PUT_HELD \ what he holds, before him
   adc #0
   eor #1
   sta OFACE,x
-put: jmp PUT_ITEM
+put: lda IG_ATTACK    \ scrUseItem.gml 165, 213: while he swings machete or mattock it is not in his hands, but turns with him (oMattock.gml 15)
+  beq show
+  lda H_WHIPPING
+  bne hidden
+show: jmp PUT_ITEM
+hidden: rts
 beast: ldy SHOWN
 l: dey
   bmi none
@@ -573,9 +633,11 @@ CODE PUT_PLACE \ A = frame; SPRX, SPRY = its SPRX in the level. Carry set when O
   jmp DRAW_FRAME
 END-CODE
 CODE PUT_EFFECTS \ the boulder, then poofs, hearts, yells of game-rare.fth. Carry set when OAM is full
+  lda LIGHT_HIDES
+  bmi small
   lda BL_ON
   bne boulder
-  lda EFF_T
+small: lda EFF_T
   ora EFF_T+1
   ora EFF_T+2
   ora EFF_T+3
@@ -760,6 +822,9 @@ heads: lda #1
 h: ldx GI
   lda HEADS_F,x
   beq n
+  lda LIGHT_HIDES
+  and headbits,x
+  bne n
   jsr SECOND_FRAMES
   lda #0
   sta FACING
@@ -787,6 +852,7 @@ n: dec GI
   bpl h
   clc
 out: rts
+headbits: .byte 1 2
 END-CODE
 CODE PUT_HUD_HEART
   lda AREA_NUMBER
@@ -817,6 +883,7 @@ out: rts
 END-CODE
 CODE DRAW-SPRITES
   stx XSAVE
+  jsr LIT_AWAY
   lda #0
   sta OAMNEXT
   sta SAFEPIECE
@@ -830,6 +897,7 @@ CODE DRAW-SPRITES
   jsr WINDOW_BEGIN
   jsr PUT_HUD_HEART
   jsr FIRST_FRAMES      \ the whip uses the area's frame table
+  jsr PUT_CHAIN
   jsr PUT_WHIP
   lda HELD+1
   bmi hero

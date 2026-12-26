@@ -7,7 +7,7 @@
 //                   --bank8 5, --bank9 28, --bank10 29, --bank11 7, there between the tables of the frames of sprites
 // node compiler/game-link.js --banks out: out/items-18.bin, -19, -20, -25, -26, -27 from what link.js wrote, with the jumps at their ends
 // The items' words get a way in that puts the caller's bank back; those of bank 21 the short one (HOME), unless items call them.
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
 
@@ -40,13 +40,13 @@ const src = first, out = second, DRAW = 0xF00, DRAW_END = 0x1C00, dir = path.joi
 const write = (f, s) => fs.writeFileSync(path.join(dir, f), s, 'latin1');
 fs.mkdirSync(dir, { recursive: true });
 // The game supplies the palette pointer and draws the mine heart in the HUD.
-const engine = swap(read('forth/forth/engine.fth'), 'pal: lda $C500,y', 'pal: lda (PTR),y');
-write('engine.fth', swap(engine, 'lda #$08       \\ HUD uses background only, including the very first visible line', 'lda #$18       \\ the HUD heart uses sprites'));
+let engine = swap(read('forth/forth/engine.fth'), 'pal: lda $C500,y', 'pal: lda (PTR),y');
+engine = swap(engine, 'lda #$08       \\ HUD uses background only, including the very first visible line', 'lda #$18       \\ the HUD heart uses sprites');
 
 // --- the parts of the items' sources ---
 const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();
 const looks = JSON.parse(fs.readFileSync(path.join(out, 'art/looks.json'), 'utf8')), name = (p, n) => `${p}_${n.toUpperCase()}`;
-const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6 };
+const RUNTIME = { SPIDER: 0xE0, GOLDCHUNK: 0xE7, BOMB: 0xE8, EXPLOSION: 0xE9, ROPETHROW: 0xEA, ROPEEND: 0xEB, ROPETOP: 0xEC, ROPE: 0xED, ARROW: 0xEE, EMERALD: 0xEF, SAPPHIRE: 0xF0, RUBY: 0xF1, DIAMOND: 0xF2, MATTOCKHEAD: 0xF3, KAPALA: 0xF4, FLARE: 0xF5, UDJATEYE: 0xF6, BALL: 0xF7 };
 write('item-types.fth', ['DECIMAL', ...Object.entries(THING).map(([n, v]) => `${v} CONSTANT ${name('IT', n)}`), ...Object.entries(KIND).map(([n, v]) => `${v} CONSTANT ${name('IK', n)}`),
   `${things.length} CONSTANT IT_THING_COUNT`, `${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK`, `${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK`,
   ...Object.entries(RUNTIME).map(([n, v]) => `${v} CONSTANT IT_${n}`),
@@ -55,6 +55,14 @@ write('kind-flags.fth', `DECIMAL\n${require('./game-areas').TABLES} CONSTANT IG_
 const flags = s => s.replace(/\$C540/g, 'IG_KIND_FLAGS');
 // Entity motion can read below the visible grid. CELL_PTR remains bounded by the visible rows.
 write('collide.fth', swap(flags(read('forth/forth/collide.fth')), '  cpy ROWS\n  bcs solid', '  cpy MOTION_ROWS\n  bcs solid'));
+{ // the light of dark levels: its bytes for the interrupt, and what sends its runs. Before the changed cells: those may have changed after the light was made. The rest is compiler/light-bank.js
+  execFileSync(process.execPath, [path.resolve(src, 'forth/tools/room-light.js'), path.resolve(dir)], { cwd: src });
+  const light = fs.readFileSync(path.join(dir, 'light-hooks.fth'), 'latin1'), put = /^CODE LIGHT_PUT\n[^]*?^END-CODE\n/m.exec(light)[0];
+  const names = [...light.matchAll(/^[0-9A-F]+ CONSTANT (\S+)\n/gm)].filter(m => new RegExp(`\\b${m[1]}\\b`).test(put)).map(m => m[0]).join('');
+  const own = Object.entries({ LIGHT_HIDES: 0x5FA, LIGHT_GIVEN: 0x5FB, L_RUNS: 0x5FC, L_TOTAL: 0x5FD, L_ENABLED: 0x5FE, L_TILE_ROWS: 0x5FF }).map(([n, a]) => `${a.toString(16)} CONSTANT ${n}\n`).join('');   // after the last variable
+  engine = swap(engine, '\nCODE NMI\n', '\nHEX\n' + own + names + put + 'CODE NMI\n');
+  write('engine.fth', swap(engine, 'norow: jsr PUT_DIRTY\n', 'norow: jsr LIGHT_PUT\n  jsr PUT_DIRTY\n'));
+}
 const itemSource = flags(read('forth/forth/items.fth'));
 const items = swap(swap(swap(itemSource, '  cmp ROWS\n  bcs solid\n  lda FIRSTPERP\n  cmp ROWS\n  bcs solid',
   '  cmp ROWS\n  bcs offscreen\n  lda FIRSTPERP\n  cmp ROWS\n  bcs offscreen'),
@@ -75,7 +83,11 @@ const move = 'CODE IG_MOVE_NATIVE \\ X = slot, A = contact bits; all of it is in
 const hook = (f, ...changes) => write(f, changes.reduce((s, [a, b]) => swap(s, a, b), read('forth/forth/' + f)));
 const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1');   // the boxes of the creatures, as MFINDS of mobs-shop.fth has them
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
-hook('item-rules.fth', ['  inc IG_COUNT\n  lda OFL,x\n  ora #16\n', '  inc IG_COUNT\n  lda #0\n  sta OFACE,x          \\ a gun or bow lies as it is made\n  lda OFL,x\n  ora #16\n'], ['0 IG_BOW ! 0 IG_ARROWS !', '0 IG_BOW !'], ['  ldx #0\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n', '  ldx #63              \\ slots are given from the highest down: in the order in which they were made\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n'], ['next: inx\n  cpx #64\n  bcc loop\n  lda IG_SCAN_KIND\n', 'next: dex\n  bpl loop\n  lda IG_SCAN_KIND\n'], ['CODE IG_RECONCILE_DIAMONDS', '\\ --- bank 27 ---\nCODE IG_RECONCILE_DIAMONDS'], [': IG-TRY-NEW ', '\\ --- bank 18 ---\n: IG-TRY-NEW '], ['CODE IG_MOVE \\', move + 'CODE IG_MOVE \\'], ['CODE IG_LOOP ', hits + 'CODE IG_LOOP '], ['  jsr IG_FAST_ITEM\n  cmp #0\n', '  jsr HIT_BEFORE\n  jsr IG_FAST_ITEM\n  jsr HIT_AFTER\n']);
+const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
+write('ball.fth', ballHis);
+hook('item-rules.fth', ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
+  ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
+  ['  inc IG_COUNT\n  lda OFL,x\n  ora #16\n', '  inc IG_COUNT\n  lda #0\n  sta OFACE,x          \\ a gun or bow lies as it is made\n  lda OFL,x\n  ora #16\n'], ['0 IG_BOW ! 0 IG_ARROWS !', '0 IG_BOW !'], ['  ldx #0\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n', '  ldx #63              \\ slots are given from the highest down: in the order in which they were made\nloop: lda OTYPE,x\n  beq next\n  lda OFL,x\n  and #1\n'], ['next: inx\n  cpx #64\n  bcc loop\n  lda IG_SCAN_KIND\n', 'next: dex\n  bpl loop\n  lda IG_SCAN_KIND\n'], ['CODE IG_RECONCILE_DIAMONDS', '\\ --- bank 27 ---\nCODE IG_RECONCILE_DIAMONDS'], [': IG-TRY-NEW ', '\\ --- bank 18 ---\n: IG-TRY-NEW '], ['CODE IG_MOVE \\', move + 'CODE IG_MOVE \\'], ['CODE IG_LOOP ', hits + 'CODE IG_LOOP '], ['  jsr IG_FAST_ITEM\n  cmp #0\n', '  jsr HIT_BEFORE\n  jsr IG_FAST_ITEM\n  jsr HIT_AFTER\n']);
 { // what is seldom needed goes into bank 27; the search for what a thing hits comes to those that call it
   const [a, b, c] = fs.readFileSync(path.join(dir, 'item-rules.fth'), 'latin1').split(/^\\ --- bank \d+ ---\n/m);
   write('item-rules.fth', a); write('item-adopt.fth', 'DECIMAL\n' + b);
@@ -89,7 +101,9 @@ hook('item-shop.fth', ['  .end\n  rts\nEND-CODE\nCODE SHOP-PRICED? ', '  .end\n 
 hook('item-profile.fth', ['CODE ITEM-GAME-DETACH', 'CODE ITEM_GAME_DETACH'],
   ['  beq cup\n', '  beq cup\n  cmp #IT_UDJATEYE\n  beq eye\n'], ['paste: lda #HG_PASTE\n', 'eye: lda #8            \\ in H_GEAR_HI, next to the kapala: it does nothing in the mines\n  bne high\npaste: lda #HG_PASTE\n']);   // machine code calls it
 hook('item-arms.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n']);
-hook('item-altar.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['DUP ITEM-GAME-DETACH KA-OUT', 'DUP ITEM_GAME_DETACH KA-OUT'],
+hook('item-altar.fth', [': KA-PUNISHES \\ oSacAltarLeft.gml:19-77. The second time it is ball and chain, which the hero does not have yet\n', ballNew + ': KA-PUNISHES \\ oSacAltarLeft.gml:19-77\n'], ['    1 = 0= IF 1 KALI_DARK C!', '    1 = IF BALL-NEW ELSE 1 KALI_DARK C!'],
+  [': TELEPORT ( -- )\n', ballThere + ': TELEPORT ( -- )\n'], ['14 IG_SAY C!', '14 IG_SAY C! 10 SHAKE'], ['KA-SAYS IG_SAY C!', 'KA-SAYS IG_SAY C! 10 SHAKE!'], ['KA-MOVED 100 HEAD_TIME C!', 'KA-MOVED 100 HEAD_TIME C! IG_AREA C@ 0= IF 100 SHAKE THEN'], ['IG_Y @ H_Y ! H_FALLING', 'IG_Y @ H_Y ! TP_BALL H_FALLING'],
+  ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['DUP ITEM-GAME-DETACH KA-OUT', 'DUP ITEM_GAME_DETACH KA-OUT'],
   // sounds, the hole that Kali's head leaves, the ghost, the key at the locked chest, idols for the count
   ['  R> IF KA-SPIDERS THEN', '  R> IF KA-SPIDERS HEADS_F 1+ C@ IF F_HOLE HEADS_F 1+ C! 33 OLDNOISE C! THEN THEN'], ['0= IF BL-MAKE BLOCKS-REBUILD', '0= IF BL-MAKE 0 BOULDERAT ! 33 OLDNOISE C! BLOCKS-REBUILD'],
   ['  jsr $DFEB            \\ ALTAR-WALL\n', '  jsr $DFEB            \\ ALTAR-WALL\n  lda #34\n  sta OLDNOISE\n'],
@@ -99,6 +113,7 @@ hook('item-altar.fth', ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_G
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
 hook('item-step.fth', ['  sta IG_ORDER-1,y\n  dec IG_END\n', '  sta IG_ORDER-1,y\n  lda #157              \\ BLAST_WAKE\n  ldy #$E1\n  jsr IG_FAR\n  dec IG_END\n'],
   ['    MOBS-BLAST-BOX BL_ON C@ IF', '    MOBS-BLAST-BOX IG_END @ IG_ADOPT IG_END ! BL_ON C@ IF'],   // what a dead shopkeeper leaves is listed before the next bomb goes off
+  ['reset: jsr IG_BLAST_BORN\n  lda #IT_EXPLOSION\n', 'reset: jsr IG_BLAST_BORN\n  lda #5           \\ oExplosion.gml 7: the picture shakes\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #IT_EXPLOSION\n'],
   ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF'],
   ['DUP IT_BRICK_GOLD_LOOK = OVER IT_BRICK_BIG_LOOK = OR IF\n    IT_BRICK_BIG_LOOK = IF', 'DUP L_GOLD C@ = OVER L_GOLD 2 + C@ = OR OVER GOLD-BIG? OR IF\n    GOLD-BIG? IF'],   // of this area
   [': IG-GOLD-BRICK\n', ': GOLD-BIG? ( look -- flag ) DUP L_GOLD 1 + C@ = SWAP L_GOLD 3 + C@ = OR ;\n: IG-GOLD-BRICK\n'],
@@ -197,7 +212,7 @@ take: ldx IG_TMP
   jmp post
 `]);
 hook('item-native.fth', ['  cmp #IT_CRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n', '  cmp #IT_CRATE\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n'],
-  ['  cmp #IT_GOLDIDOL\n  beq near\n', '  cmp #IT_GOLDIDOL\n  beq near\n  cmp #IT_KEY\n  beq near\n  cmp #IT_LOCKEDCHEST\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n']);   // what he can lift
+  ['  cmp #IT_GOLDIDOL\n  beq near\n', '  cmp #IT_BALL\n  beq loop\n  cmp #IT_GOLDIDOL\n  beq near\n  cmp #IT_KEY\n  beq near\n  cmp #IT_LOCKEDCHEST\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n']);   // what he can lift
 hook('item-actions.fth', ['  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD\n', '  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD 12 OLDNOISE C!\n'],
   // a chest that opens is no picture of the background any more; the sounds
   [': IG-OPEN-CHEST ( slot -- )\n', ': IG-OPEN-CHEST ( slot -- )\n  IG-WAKE-ITEM 23 OLDNOISE C!\n'], ['  12 IG-ROLL 0= IF IT_BOMB', '  12 IG-ROLL 0= IF 30 OLDNOISE C! IT_BOMB'], [': IG-OPEN-CRATE ( slot -- )\n', ': IG-OPEN-CRATE ( slot -- )\n  5 OLDNOISE C! IG_SHOWS\n'], [': IG-OPEN-NEAR ( -- flag )\n', fs.readFileSync('forth/forth/game-open.fth', 'latin1') + ': IG-OPEN-NEAR ( -- flag )\n'],
@@ -266,14 +281,16 @@ for (const [a, b] of [
   // push blocks move with the hero and the picture, before what is thrown
   ["o.type==='ball'));camera();\n","o.type==='ball'));camera();\n        for(const o of objects.slice())if(o.type==='pushBlock')stepObject(o);\n"],
   ["p.type!=='sight'&&(p.vx","p.type!=='sight'&&p.type!=='pushBlock'&&(p.vx"],   // objects/oArrowTrapTest.gml: a block that falls does not set it off
+  // the shaking picture: oExplosion.gml 7, oSacAltarLeft.gml 25, oEnemy.gml 222 and oDamsel.gml 393, oPlayer1.gml 1500; game.js counts it down
+  ["spawn('explosion',o.x,o.y,{static:true", "world.shake=Math.max(world.shake||0,5);spawn('explosion',o.x,o.y,{static:true"],
+  ["message('Kali punishes you!',200);", "message('Kali punishes you!',200);world.shake=Math.max(world.shake||0,10);"],
+  ['world.say=favorGift(', 'world.shake=10;world.say=favorGift('],
+  ['world.stats.idolsGrabbed++;', 'world.stats.idolsGrabbed++;if(!area)world.shake=Math.max(world.shake||0,100);'],
   ['return n=>{x=(x^(x<<7))', 'const draw=n=>{x=(x^(x<<7))'],
   ['*n/65536);};\n}', '*n/65536);};\n    draw.state=()=>[x,w];return draw;\n}'],
   ['for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);\n        collectItems();', 'for(const o of objects.slice())if(!C.has(o.type)&&o.type!=="pushBlock")stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(C.has(o.type))stepObject(o);\n        if(area)C.after?.(world);'],
   ["category:values[type]?'treasure':'item'", "category:C.has(type)?'creature':values[type]?'treasure':'item'"],   // a snake out of a jar can be hit like the others
   ["(!C.has(o.type)||o.type==='damsel'&&o.status!==4)", "(!C.has(o.type)||o.type==='damsel'&&o.status!==4)"],
-  // The console makes a thing when he comes near it. game.js puts him elsewhere while a bomb still burns: what was never near him, the blast
-  // cannot push there. game.js sets world.unmade only for the time of a fuse after that, and prints how often it happened.
-  ['!overlaps(bounds(p),b))continue;\n            o.hit.add(p.id);', '!overlaps(bounds(p),b)||world.unmade?.(p))continue;\n            o.hit.add(p.id);'],
   // a snake or spider out of a jar that a blast breaks is hit by the same picture of the blast, as in the ROM; the original's order is not known
   ["for(const p of objects.slice()){\n            if(p===o||p.dead||o.hit.has(p.id)", "const then=objects.slice().sort((a,b)=>C.has(a.type)-C.has(b.type));   // the things, then the creatures: what a dead shopkeeper leaves takes its random numbers last\n        for(const p of (function*(){yield* then;for(const q of objects.slice())if(C.has(q.type)&&!then.includes(q))yield q;})()){\n            if(p===o||p.dead||o.hit.has(p.id)"],
   // The reference counts 64 things in the whole level, the console those that are loaded: game.js says whether it has a slot.
@@ -287,7 +304,8 @@ for (const [a, b] of [
 fs.writeFileSync(path.join(src, 'reference/world.js'), world);
 
 // --- the hero: near stays what others call, and the lower half of his questions to the map ---
-const hero = flags(read('forth/forth/hero.fth')), from = hero.indexOf('CODE H_TILEXY'), to = hero.indexOf('CODE H_COLS_FAST'), near = ['H_ABS', 'H_IS_GROUND', 'H_SCAN_BLOCKS', 'H_PIXELS'];
+const hero = [['  jsr H_SNAP_TINY\n  sta H_VX\n', '  sta ORIG             \\ game-ball.fth\n  jsr H_SNAP_TINY\n  sta H_VX\n'], ['  jsr H_SNAP_TINY\n  sta H_VY\n', '  sta ORIG+2\n  jsr H_SNAP_TINY\n  sta H_VY\n'],
+  ['CODE H_INTEGRATE\n  jsr H_APPLY\n', 'CODE H_INTEGRATE\n  jsr H_APPLY\n  lda BALLS\n  beq loose\n  jsr H_LEASH\nloose:\n']].reduce((s, [a, b]) => swap(s, a, b), flags(read('forth/forth/hero.fth'))), from = hero.indexOf('CODE H_TILEXY'), to = hero.indexOf('CODE H_COLS_FAST'), near = ['H_ABS', 'H_IS_GROUND', 'H_SCAN_BLOCKS', 'H_PIXELS'];
 if (from < 0 || to < from) throw Error('game-link: hero.fth has changed');
 const isFar = [];
 let nearText = '';
@@ -340,7 +358,7 @@ s = swap(s, `  const far = bank.includes(w.source);
     if (back) { if (KEEP.has(w.name)) b(0x8D, 0xDB, 0x7F); b(0xAD, 0xCE, 6, 0x48, 0xA9, bankNumber, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51); if (KEEP.has(w.name)) b(0xAD, 0xDB, 0x7F); b(0x20); cell(0); if (KEEP.has(w.name)) { b(0x8D, 0xDB, 0x7F, 0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0xAD, 0xDB, 0x7F, 0x60); } else b(0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0x60); }
     else { b(0x20); cell(xtOf(dict.get('HOME_21')) + 2); b(0x4C); cell(0); }
   }
-  goTo(high.includes(w.source) ? 1 : top.includes(w.source) || ['COLD', 'SETUP', 'INIT_SCREEN', 'SHAKE', 'SHAKE!', 'SHAKE_TICK', 'SHAKE_Y'].includes(w.name) ? 2 : place);`);
+  goTo(high.includes(w.source) ? 1 : top.includes(w.source) || ['COLD', 'SETUP', 'INIT_SCREEN', 'PREPARE_STAGE_DIRTY', 'WAIT-READY', 'NMI-HOOK!', 'LESS', '<', 'SHAKE', 'SHAKE!', 'SHAKE_TICK', 'SHAKE_Y'].includes(w.name) ? 2 : place);`);
 s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far) img.writeUInt16LE(w.xt + 2, w.far - ORG + (back ? KEEP.has(w.name) ? 21 : 15 : 6));');
 s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < 11; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : 0), part[3 + i].at));`);
 s = swap(s, 'w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', 'w.xt < 0xE000 ? 0xC000 - ([21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7][partOf(w) - 3]) * 0x2000');

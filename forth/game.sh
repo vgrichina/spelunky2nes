@@ -18,7 +18,8 @@ mkdir -p "$SRC" "$OUT/art/window"
 sh forth/gen.sh
 export AREAS=all  # from here on the tables have the kinds and things of all areas
 FILES="forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/collide.fth forth/forth/items.fth forth/forth/hero-actions.fth forth/tools/cross.js forth/tools/asm.js forth/forth/hero.fth forth/mobs.sh forth/chr/font.chr forth/forth/sound.fth forth/forth/music.fth forth/vm/6502.hex
-  compiler/sound-bank.js compiler/sound-render.js compiler/sound-catalog.js compiler/gml-tables.js compiler/kinds.js compiler/mobs-tables.js compiler/mobs-bank.js reference/hero-tables.js reference/world.js reference/hero.js reference/gml-hero.js reference/hero-map.js reference/creatures.js forth/tools/pack-frames.js player/apu.js"
+  compiler/sound-bank.js compiler/sound-render.js compiler/sound-catalog.js compiler/gml-tables.js compiler/kinds.js compiler/mobs-tables.js compiler/mobs-bank.js reference/hero-tables.js reference/world.js reference/hero.js reference/gml-hero.js reference/hero-map.js reference/creatures.js forth/tools/pack-frames.js player/apu.js
+  forth/forth/light.fth forth/forth/light-hooks.fth forth/forth/room-light-banks.fth forth/tools/room-light.js forth/tools/behind.js"
 case "${1:-}" in
   --work | --mobs) MOBS=$(ls forth/forth/mobs*.fth) ;;
   *) MOBS=$(git ls-tree --name-only $AT forth/forth/ | grep '/mobs[^/]*\.fth$') ;;
@@ -61,16 +62,18 @@ node compiler/game-link.js "$SRC" "$OUT"
 I=$OUT/items
 # the engine and the hero fill the 16 KB at 8000; the sound player and what the game needs on the fixed side go around the VM; the steps are bank 21, what runs between levels and is seldom needed bank 27
 node "$OUT/link.js" --release --high "$F/sound.fth" --high "$F/music.fth" --high "$OUT/game-data.fth" --high $G/game-base.fth --top "$I/objects.fth" --high "$I/item-profile.fth" --high "$F/item-scan.fth" --top $G/game.fth --top "$F/mobs-call.fth" \
-  --bank "$OUT/cold-data.fth" --bank $G/game-hero.fth --bank $G/game-rules.fth --bank $G/game-anim.fth --bank $G/game-mobs.fth --bank $G/game-status.fth --bank $G/game-step.fth --bank $G/game-block.fth \
+  --bank "$OUT/cold-data.fth" --bank $G/game-hero.fth --bank $G/game-rules.fth --bank $G/game-anim.fth --bank $G/game-mobs.fth --bank $G/game-status.fth --bank $G/game-step.fth --bank $G/game-block.fth --bank $G/game-play.fth \
   --bank2 "$I/item-clock.fth" --bank2 "$I/item-motion-bank.fth" --bank2 "$I/item-types.fth" --bank2 "$I/item-projectile.fth" --bank2 "$I/item-rules.fth" --bank2 "$I/item-rules-2.fth" --bank2 "$F/item-impulse.fth" --bank2 "$I/item-dispatch.fth" \
-  --bank11 "$OUT/say-data.fth" --bank11 $G/game-say.fth --bank10 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank9 "$I/item-arms.fth" --bank9 $G/game-rare.fth --bank10 "$I/item-altar.fth" --bank10 $G/game-blast.fth --bank4 "$I/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank8 "$F/draw.fth" --bank8 "$OUT/draw-data.fth" --bank8 $G/game-draw.fth --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank6 "$I/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-area.fth --bank7 $G/game-levels.fth \
+  --bank11 "$OUT/say-data.fth" --bank11 $G/game-say.fth --bank11 $G/game-hud.fth --bank11 "$I/ball.fth" --bank10 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank9 "$I/item-arms.fth" --bank9 $G/game-rare.fth --bank10 "$I/item-altar.fth" --bank10 $G/game-blast.fth --bank4 "$I/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank8 "$F/draw.fth" --bank8 "$OUT/draw-data.fth" --bank8 $G/game-draw.fth --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank6 "$I/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-area.fth --bank7 $G/game-levels.fth \
   "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$I/lang.fth" "$I/engine.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
   "$I/item-clock.fth" "$I/item-motion.fth" "$I/item-motion-bank.fth" "$I/item-lifecycle-basic.fth" "$I/item-lifecycle.fth" \
-  "$I/hero-tables.fth" "$I/hero-near.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth "$OUT/draw-data.fth" $G/game-draw.fth \
+  "$I/hero-tables.fth" "$I/hero-near.fth" "$I/ball.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth "$OUT/draw-data.fth" $G/game-draw.fth \
   "$I/item-call.fth" "$I/item-types.fth" "$I/item-profile.fth" $G/game-gone.fth "$I/mobs-items.fth" "$I/item-projectile.fth" "$I/item-rules.fth" "$I/item-adopt.fth" "$I/item-rules-2.fth" "$I/item-start.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$I/item-native.fth" "$F/item-scan.fth" "$OUT/cold-data.fth" $G/game-hero.fth $G/game-block.fth \
   "$F/item-debris.fth" "$I/item-gear.fth" "$I/item-actions.fth" "$F/hero-actions.fth" "$I/item-loot.fth" "$I/item-shop.fth" "$I/item-step.fth" "$I/item-arms.fth" $G/game-rare.fth "$I/item-altar.fth" $G/game-blast.fth "$I/item-dispatch.fth" \
-  $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth "$OUT/say-data.fth" $G/game-say.fth $G/game-step.fth $G/game-status.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-area.fth $G/game-levels.fth $G/game.fth
+  $G/game-rules.fth $G/game-anim.fth $G/game-mobs.fth "$OUT/say-data.fth" $G/game-say.fth $G/game-step.fth $G/game-status.fth $G/game-hud.fth "$OUT/start-data.fth" $G/game-start.fth $G/game-area.fth $G/game-levels.fth $G/game-play.fth $G/game.fth
 node compiler/game-link.js --banks "$OUT"
+# bank 11: the light of dark levels, with its tables in bank 22
+node compiler/light-bank.js "$SRC" "$OUT"
 # bank 22: work for the still pictures, and the choice of the hero's picture, with the addresses of the fixed words that it calls
 node compiler/game-bank.js --fixed "$OUT" WAIT-TICK PADS DIGITS PRESSED '0=' PIXEL_CELL
 echo ": MAIN HOME MORE-WORK POSE ;" > "$OUT/more-main.fth"

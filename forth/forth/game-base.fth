@@ -483,9 +483,57 @@ give: sta GIVEN
   sta 1,x
   rts
 END-CODE
-CODE LIGHT-STEP ( pieces -- ) \ place for LIGHT_UPDATE of light.fth. The test puts a load here
-  inx
-  inx
+CODE LIGHT_DOOR \ Y = low byte of a door of compiler/light-bank.js: its bank at A000, its RAM at C000. Nothing of ours at A000-BFFF is called meanwhile
+  sty PTR
+  lda #$BF
+  sta PTR+1
+  lda MAPPER_BANK
+  pha
+  lda #2
+  sta MAPPER_BANK
+  sta $5116
+  lda #$8B
+  sta $5115
+  jsr go
+  lda #$81
+  sta $5115
+  pla
+  sta MAPPER_BANK
+  sta $5116
+  rts
+go: jmp (PTR)
+END-CODE
+CODE LIT_AWAY \ what stands in the dark is not drawn. DRAW-SPRITES calls it
+  ldy #$EE
+  lda L_ENABLED
+  bne lit
+  sta LIGHT_HIDES
+  rts
+lit: jmp LIGHT_DOOR
+END-CODE
+CODE DARK \ A = 1 if it has to be dark now, oScreen.gml:225: not when he is dead
+  lda $7FFD            \ KALI_DARK of item-altar.fth
+  and #$7F
+  beq no
+  lda H_DEAD
+  eor #1
+no: rts
+END-CODE
+CODE SCREEN-IN \ the whole picture, while the screen is off; the light first if it is dark
+  lda #0
+  sta L_ENABLED
+  sta L_RUNS
+  sta QREADY           \ the queue stays: its cells are drawn once more
+  jsr DARK
+  beq light
+  ldy #$E8
+  jmp LIGHT_DOOR
+light: lda MAPPER_BANK
+  pha
+  jsr INIT_SCREEN
+  pla
+  sta MAPPER_BANK
+  sta $5116
   rts
 END-CODE
 DECIMAL

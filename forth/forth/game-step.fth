@@ -156,5 +156,97 @@ END-CODE
     GRIDMOVED C@ IF HERO-DIRTY 1 MDIRTY C! THEN
     DIES TALK-STEP
   THEN
-  ANIMATE LAST_STEPS ;
+  CLIMBS ANIMATE LAST_STEPS ;
+CODE TURN \ X = slot: OFACE, which of its pictures is on, if it has several
+  lda OFL,x
+  and #2
+  bne have
+  lda OTYPE,x
+  and #$7F
+  cmp #IT_DICE
+  beq die
+  ldy #15              \ pictures of 1/30 s: image_speed 0.2
+  cmp #IT_FLARECRATE
+  beq many
+  iny                  \ 1
+  cmp #IT_TELEPORTER
+  beq many
+  ldy #20              \ 0.3 of two
+  cmp #IT_FLARE-$80
+  bne have
+many: sty GTMP
+  inc OFACE,x
+  lda OFACE,x
+  cmp GTMP
+  bcc have
+  lda #0
+  sta OFACE,x
+have: rts
+die: lda OVXH,x        \ it rolls while it is faster than 2 pixels a step, then until it lies. 0 lies, else the picture of the roll
+  ldy OVXL,x
+  jsr fast
+  bcs roll
+  lda OVYH,x
+  ldy OVYL,x
+  jsr fast
+  bcs roll
+  lda OVYL,x
+  ora OVYH,x
+  bne have
+  sta OFACE,x
+  rts
+roll: inc OFACE,x
+  lda OFACE,x
+  cmp #7
+  bcc have
+  lda #1
+  sta OFACE,x
+  rts
+fast: cmp #$80         \ carry set: more than 200 either way
+  bcs back
+  cmp #3
+  bcs out
+  cmp #2
+  bne slow2
+  cpy #1
+out: rts
+back: cmp #$FE
+  bcs slow2
+  sec
+  rts
+slow2: clc
+  rts
+END-CODE
+CODE TURN_THINGS \ all that are near, before those in the dark and those without room among the sprites are left out: they go on too
+  stx XSAVE
+  lda PAUSED
+  bne out
+  lda HELD+1
+  bne list
+  ldx HELD
+  jsr TURN
+list: lda #0
+  sta GI
+l: ldy GI
+  cpy SHOWN
+  bcs out
+  lda 0,y
+  and #63
+  tax
+  jsr TURN
+  inc GI
+  bne l
+out: ldx XSAVE
+  rts
+END-CODE
+CODE DARKER \ wish 6 when the light is not as it should be
+  lda WISH
+  bne done
+  jsr DARK
+  cmp L_ENABLED
+  beq done
+  lda #6
+  sta WISH
+done: rts
+END-CODE
 DECIMAL

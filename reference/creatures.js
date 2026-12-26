@@ -169,7 +169,7 @@ function touch(o,w){
         if(!h.invincible){
             H.hurt(h,99,0,0,100);
             if(h.dead)h.ghostHidden=true;
-            o.status=0;o.counter=30;w.drop(0,-1024);
+            o.status=0;o.counter=70;w.drop(0,-1024);
         }
         return;
     }

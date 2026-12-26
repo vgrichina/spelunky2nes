@@ -1,0 +1,16 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+\ game-play.fth: the parts of a step that do not look at the level's data, which SELECT_DATA of PLAY-STEP in game.fth puts in the place of this bank, 21.
+HEX
+CODE HERO_LATER ( pad -- ) \ the hero of levels 5-16 in bank 121: compiler/hero-later-bank.js
+  lda #$F9
+  ldy #$FC
+  jmp IG_FAR
+END-CODE
+: HERO-PART
+  PADS BUTTONS
+  PAUSED C@ MODE C@ 1 = OR 0= IF HEROPAD C@ AREA_NUMBER C@ IF HERO_LATER ELSE ['] HERO-STEP WITH-LEVEL THEN CAMERA THEN ;
+: REST-PART
+  PADS PAUSED C@ 0= IF SECOND-HALF THEN
+  SAY_CHANGES TURN_THINGS DARKER DRAW-SPRITES ;
+DECIMAL

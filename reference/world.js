@@ -912,16 +912,18 @@ function createWorld(level=1,seed=1,options={}){
         const speed=Math.max(Math.abs(o.vx),Math.abs(o.vy));
         const contact=moveItem(o,o.value?0:0.5);
         if(o.type==='ball'){
-            if(!contact.ground||Math.abs(h.x-o.x)>=24){
-                if(Math.abs(o.x-h.x)>=24){
-                    const d=Math.sign(h.x-o.x);
-                    if(Math.sign(h.vx)===d&&o.y>=h.y)o.vx=h.vx;
+            // oBall.gml: 24 pixels or more between his box and the ball's, as the hero's side of the chain in gml-hero.js
+            const dx=h.x-o.x,d=Math.sign(dx),gapX=Math.max(0,Math.abs(dx)-10),gapY=Math.max(0,Math.abs(h.y-o.y)-13);
+            if(gapX*gapX+gapY*gapY>=24*24){
+                if(Math.abs(dx)>=24||!contact.ground){
+                    if(!d)o.vx=0;
+                    else if(Math.sign(h.vx)===d&&o.y>=h.y)o.vx=h.vx;
                     else if(Math.sign(o.vx)===-d)o.vx=-H.math.mul(o.vx,0.5);
                     else if(!o.vx)o.vx=F(d*2);
-                }
+                }else{o.vx=H.math.mul(o.vx,0.5);if(Math.abs(o.vx)<128)o.vx=0;}
                 if(o.y-h.y>=24)o.vy=0;
-            }else o.vx=0;
-            o.gravity=F(1);return;
+            }else if(contact.ground)o.vx=0;
+            o.gravity=F(1);   // it hits creatures as any thing does: oBall.gml runs oItem's step first
         }
         if(o.type==='blood'){
             if(world.equipment.kapala&&o.age>=5&&near(o,h,8,8)){

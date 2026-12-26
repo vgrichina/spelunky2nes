@@ -280,3 +280,35 @@ END-CODE
     OVER >R IT_FLARE R@ IG-X@ R> IG-Y@ 4 IG-ROLL 4 IG-ROLL - 256 * -1 3 IG-ROLL - 256 * IG-TRY-NEW DROP
     1- DUP 0= UNTIL
   DROP IG-MARK-DEAD ;
+HEX
+CODE CLIMBS \ scripts/characterSprite.gml 185-191: his picture on a rope is another one, with Down a third: ANIM, for POSE
+  lda H_STATE
+  cmp #14
+  bne no
+  stx XSAVE
+  lda H_ROPECOUNT
+  beq ladder
+  ldx #3
+l: lda H_X,x
+  sta BOX,x
+  lda one,x
+  sta BOXSIZE,x
+  dex
+  bpl l
+  stx H_HIT
+  inc H_HIT
+  jsr H_ROPE_HIT
+  lda H_HIT
+  beq ladder
+  ldy #A_ROPEDOWN
+  lda IN
+  and #4
+  bne down
+  dey
+  bne down
+ladder: ldy #A_CLIMB
+down: sty ANIM
+  ldx XSAVE
+no: rts
+one: .byte 1 0 1 0
+END-CODE

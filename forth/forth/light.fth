@@ -75,24 +75,24 @@ no: clc
   rts
 END-CODE
 
-CODE L_BACKDROP_TILE \ A = world tile column; retain X and the paired LOOK in Y
-  sty QTMP
+CODE L_BACKDROP_TILE \ A = world tile column; keeps X, and Y, the paired LOOK. Not in TILE and QTMP: they are L_HAS_STATIC and L_OTHER2_H
+  sty L_TEST_Y
   ldy $DD80
   cpy #$E3
   bne raw
   and #7
-  sta TILE
+  sta L_TEST_X
   lda L_Y
   and #7
   asl a
   asl a
   asl a
-  ora TILE
+  ora L_TEST_X
   tay
   lda $DD00,y
-  ldy QTMP
+  ldy L_TEST_Y
   rts
-raw: ldy QTMP
+raw: ldy L_TEST_Y
   lda #$FF
   rts
 END-CODE
