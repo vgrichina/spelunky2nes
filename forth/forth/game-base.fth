@@ -60,6 +60,9 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7DE9 CONSTANT HUDAT    \ PPU address
 \ --- 7F80-7FDF: what a game has gathered; the rest is of the status bar and the count after a level ---
 7E46 CONSTANT A_FRAMES \ the banks with the two pages of sprites of the area, see game-areas.js
+7E4C CONSTANT HERO_FRAME_PAGE \ 0 = the first page, 1 = the hero's own page
+7E4D CONSTANT HERO_LAYER_BUDGET \ bit 0: allowed layers. Bit 7: offered the head last
+7E4E CONSTANT HERO_HEAD_FRAME \ Tunnel Man's current head overlay, FF when absent
 7F80 CONSTANT BOMBS
 7F81 CONSTANT ROPES
 7F82 CONSTANT MONEY    \ 3 bytes, below a million

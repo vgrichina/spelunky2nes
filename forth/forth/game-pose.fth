@@ -349,6 +349,9 @@ frame: ldy ANIM
   lda H_GEAR_LO
   and #HG_CAPE
   beq ordinary
+  lda H_FLIGHT
+  and #HF_CAPE_OPEN
+  bne ordinary
   lda CAPE_ANIMS,y
   jmp costume
 damsel: lda DAMSEL_ANIMS,y
@@ -364,6 +367,10 @@ jet: cpy #A_CLIMB
 jetleft: lda JET_ANIMS,y
 costume: tay
 ordinary:
+  lda #$FF
+  sta HERO_HEAD_FRAME
+  lda ANIM_PAGE,y
+  sta HERO_FRAME_PAGE
   lda ANIMAT+1
 wrap: cmp ANIM_LENGTH,y
   bcc fits
@@ -373,7 +380,14 @@ fits: sta ANIMAT+1
   clc
   adc ANIM_START,y
   tay
+  lda HERO_FRAME_PAGE
+  bne extra
   lda ANIM_FRAMES,y
+  jmp remembered
+extra: lda ANIM_HEAD_FRAMES,y
+  sta HERO_HEAD_FRAME
+  lda ANIM_EXTRA_FRAMES,y
+remembered:
   sta FRAMENO
   lda ANIMAT
   clc

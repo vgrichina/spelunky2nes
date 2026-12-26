@@ -6,6 +6,8 @@ const areas=[
   {area:3,frameFirst:105,frameCount:8,prg:74,chr4K:88,backgroundBase:24,banks4K:24,hud4K:127},
   {area:4,frameFirst:113,frameCount:8,prg:75,chr4K:128,backgroundBase:0,banks4K:24,hud4K:191}
 ].map(a=>({...a,region:a.chr4K>>6}));
+// Olmec uses bank 118 for his own sprites.
+const heroFrameBanks = [8, 69, 102, 110, 119];
 
 // The caller's local LOOK table uses background banks starting at zero.
 // Optional base preserves area-specific auxiliary tables in the 8 KiB bank.
@@ -39,4 +41,4 @@ function packAreaData(area,{looks,palette,kindFlags,spriteBase,frameBanks,base,l
   Buffer.from(kindFlags).copy(bank,0x540);
   return bank;
 }
-module.exports={areas,packAreaData};
+module.exports={areas,heroFrameBanks,packAreaData};

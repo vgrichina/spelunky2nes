@@ -1080,12 +1080,25 @@ heart: lda #7                 \ hardware adds one to Y
   sta OAMNEXT
 out: rts
 END-CODE
+CODE DRAW_HERO
+  lda H_GEAR_LO
+  and #HG_JET
+  ora H_FLIGHT
+  ora IG_BOW
+  ora HERO_FRAME_PAGE
+  beq first
+  jmp DRAW_HERO_EXTRA
+first: jsr HERO_AT
+  lda FRAMENO
+  jmp DRAW_FRAME
+END-CODE
 CODE DRAW-SPRITES
   stx XSAVE
   jsr LIT_AWAY
   lda #0
   sta OAMNEXT
   sta SAFEPIECE
+  sta HERO_LAYER_BUDGET
   jsr SHAKE_Y
   sec
   sbc #23
@@ -1111,9 +1124,7 @@ seen: lda AREA_NUMBER  \ in a man trap?
   beq whole
   lda $7F6B            \ AHIDDEN of area-more.fth
   bne blocks
-whole: jsr HERO_AT
-  lda FRAMENO
-  jsr DRAW_FRAME
+whole: jsr DRAW_HERO
   bcs full
 blocks: lda #0
   sta FACING
@@ -1277,6 +1288,7 @@ drawn: inc GI
   bne mob
 end: jsr PUT_LAST
   bcs full
+  jsr DRAW_TUNNEL_HEAD
   ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
   and #$1F

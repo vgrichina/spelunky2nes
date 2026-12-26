@@ -563,6 +563,8 @@ falls: ldy #4
 END-CODE
 \ --- sprites ---
 CODE TL_PICTURE \ of the man on the rope: 0.6 of a picture a step
+  lda #0
+  sta HERO_FRAME_PAGE
   ldy TL_WHO
   dey
   beq down

@@ -1,0 +1,56 @@
+\ The hero page numbers and the last, lowest-priority layer of the OAM list.
+HEX
+CODE HERO_FRAME_BANKS
+  .byte HERO_FRAME_BANK_0 HERO_FRAME_BANK_1 HERO_FRAME_BANK_2 HERO_FRAME_BANK_3 HERO_FRAME_BANK_4
+END-CODE
+CODE MAP_HERO_FRAMES
+  sta MAPPER_BANK
+  sta $5116
+  rts
+END-CODE
+CODE DRAW_HERO_EXTRA
+  ldy AREA_NUMBER
+  lda HERO_FRAME_BANKS,y
+  jsr MAP_HERO_FRAMES
+  jsr HERO_EXTRA_DRAW
+  lda A_FRAMES
+  jmp MAP_HERO_FRAMES
+END-CODE
+CODE DRAW_PRIMARY_HERO \ X/Y: native DRAW_FRAME address, identical in all drawing banks
+  stx PTR
+  sty PTR+1
+  lda MAPPER_BANK
+  pha
+  lda A_FRAMES
+  jsr MAP_HERO_FRAMES
+  lda FRAMENO
+  jsr frame
+  pla
+  jmp MAP_HERO_FRAMES  \ preserve the draw's carry
+frame: jmp (PTR)
+END-CODE
+CODE DRAW_TUNNEL_HEAD \ last in OAM, so other sprites have priority on a crowded line
+  lda HERO_LAYER_BUDGET
+  beq done
+  lda HERO_HEAD_FRAME
+  cmp #$FF
+  beq done
+  lda OAMNEXT
+  cmp #240              \ space for all four pieces without wrapping
+  bcs done
+  lda LOADING
+  bne room
+  bit READY             \ the stage must still be queued after the other sprites
+  bvc done
+room:
+  lda MAPPER_BANK
+  pha
+  ldy AREA_NUMBER
+  lda HERO_FRAME_BANKS,y
+  jsr MAP_HERO_FRAMES
+  jsr HERO_HEAD_DRAW
+  pla
+  jmp MAP_HERO_FRAMES
+done: rts
+END-CODE
+DECIMAL

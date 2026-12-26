@@ -16,8 +16,8 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict'), { fork } = require('child_process');
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
-const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables, withGuests } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
-const { VARIANTS, nameOf, TUNNEL_PALETTE } = require('../../compiler/hero-poses');
+const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables, withGuests, heroPage } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
+const { VARIANTS, nameOf, extraPoses, TUNNEL_PALETTE } = require('../../compiler/hero-poses');
 const { pack, compare: compareLevel } = require('./gen');
 const WALL_TEST = process.argv[2] === 'wall-edges';
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
@@ -37,6 +37,7 @@ const bits = (tiles, at, x) => (tiles[at] >> (7 - x) & 1) | (tiles[at + 8] >> (7
 const window = f => art('window/' + f), spriteTiles = Buffer.concat(SPRITE_TILES.map(p => window(`schr${p}.bin`)));
 const pages = PAGES.map(p => ({ frames: window(`frames${p}.bin`), ...windowTables(window, p) }));
 const heroFrames = withGuests(window, sprites).at;
+const extraFrames = heroPage(window, sprites).at;
 const heart = JSON.parse(window('hud-heart.json')), rope = JSON.parse(window('rope-double.json'));
 const ropePicture = (dy, tile, attr, dx, mask) => ({ frames: Buffer.from([1, 3, 0, 1, dy, tile, attr, dx]), banks: [255], slots: [255], masks: [mask] });
 pages.push(ropePicture(rope.dy, rope.tile, rope.attr, rope.dx, rope.mask));
@@ -248,14 +249,17 @@ function animator(state) {
     }
     const variant = state.isDamsel ? 'DAMSEL' : state.isTunnelMan ? 'TUNNEL'
       : w.equipment.jetpack ? name === 'CLIMB' && h.facing > 0 ? 'JETR' : 'JET'
-      : w.equipment.capePickup ? 'CAPE' : '';
-    const body = VARIANTS[variant]?.[name], art = sprites[body ? nameOf(variant, body) : ANIMS[name]];
+      : w.equipment.capePickup && !h.capeOpen ? 'CAPE' : '';
+    const body = VARIANTS[variant]?.[name], sprite = body ? nameOf(variant, body) : ANIMS[name], art = sprites[sprite];
     const list = art.frames;
     at %= list.length * 256;
-    const frame = list[at >> 8];
+    const phase = at >> 8, frame = list[phase];
+    const head = sprite.startsWith('sPoseTUNNEL') && sprites[sprite + 'Head'];
     if (name === 'FLIP') at &= 0xFF00;
     at += speed; fast = vx >= 512;
-    return { page: art.page, frame, packed: art.page ? heroFrames[art.page + ':' + frame] : frame };
+    const extra = +extraPoses.includes(sprite);
+    return { name, page: art.page, frame, extra, head: head && { page: head.page, frame: head.frames[phase] },
+      packed: extra ? extraFrames[art.page + ':' + frame] : art.page ? heroFrames[art.page + ':' + frame] : frame };
   };
 }
 // The creatures that the ROM has, and the picture lists by the numbers of forth/forth/game-mobs.fth
@@ -355,7 +359,19 @@ function game(g, seed, level, progress = {}) {
     // Offer frames in draw order.
     function* offered() {
       yield* inHand();
-      if (!h.ghostHidden && !h.hidden && !(s.blink & 1)) yield { page: frame.page, frame: frame.frame, flip: h.facing > 0, x: h.x, y: h.y };
+      if (!h.ghostHidden && !h.hidden && !(s.blink & 1)) {
+        const layers = s.layerBudget?.(), right = h.facing > 0, side = right ? 'Right' : 'Left';
+        if (layers && w.bowArmed && held?.type === 'bow') {
+          const bomb = !!w.bombArrowFuse;
+          yield one((bomb ? 'sBombArrow' : 'sArrow') + side, bomb ? h.time & 1 : 0, h.x + h.facing * 4, h.y + (bomb ? 2 : 1));
+        }
+        if (layers && w.equipment.jetpack && !h.whipping && ['CLIMBROPE', 'ROPEDOWN', 'EXIT'].includes(frame.name))
+          yield one('sJetpackBack', 0, h.x, h.y);
+        yield { page: frame.page, frame: frame.frame, flip: right, x: h.x, y: h.y };
+        if (layers && w.equipment.capePickup && h.capeOpen)
+          yield one(right ? 'sCapeUR' : 'sCapeUL', h.time & 1, h.x - h.facing * 4, h.y - 2);
+        if (layers && h.parachuteOpen) yield one('sParachute', 0, h.x - 8, h.y - 16);
+      }
       for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);
       const rock = head('boulder');
       if (rock && (!s.lit || s.lit(rock.x >> 3, rock.y >> 3))) yield one('sBoulderRotateR', rock.vx < 0 ? 3 - (rare.roll >> 8) : rare.roll >> 8, rock.x, rock.y);
@@ -378,6 +394,8 @@ function game(g, seed, level, progress = {}) {
         const o = head(n);
         if (o && (!s.lit || s.lit((o.x >> 4) * 2 + 1, (o.y >> 4) * 2 + 1))) yield one(o.timer === 0 ? 'sGTHHole' : name, 0, o.x, o.y);
       }
+      if (frame.head && s.headShown?.())
+        yield { ...frame.head, flip: h.facing > 0, x: h.x, y: h.y };
     }
     painted = [...offered()];
   };
@@ -449,7 +467,7 @@ function game(g, seed, level, progress = {}) {
       if (!s.leaving || s.leaving === 1) show();
       frame = choose(w, pad, s.leaving);
     } else pan();
-    s.frame = frame.packed;
+    s.frame = frame.packed; s.framePage = frame.extra;
   };
   // a rope: its top knows its end while that comes down, and how many pieces hang from it; when the end is gone the top has its turn
   function joinRopes() {
@@ -488,7 +506,7 @@ function game(g, seed, level, progress = {}) {
   const lookNow = () => { const l = look.slice(); for (const [cell, v] of s.covered) l[cell] = v; return l; };
   s.lookNow = lookNow;
   s.picture = () => { const at = { hudHeart: s.hudHeart, x: s.x, y: s.y + (s.shift?.() ?? 0) }; return { lit: s.lit, ...at, look: lookNow(), seed, level, ...s.bar, paused: w.paused, ...windowed(at, painted) }; };
-  s.frame = frame.packed;
+  s.frame = frame.packed; s.framePage = frame.extra;
   return s;
 }
 const FIELDS = { x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', ax: 'H_AX', ay: 'H_AY', state: 'H_STATE', facing: 'H_FACE', limit: 'H_LIMIT', gravity: 'H_GRAV', jumpTime: 'H_JTIME', released: 'H_RELEASED',
@@ -777,7 +795,8 @@ function follow(s, seed, level, g, progress) {
   play.wake(); play.w.objects.sort((a, b) => turnOf(a) - turnOf(b));
   play.base = play.bar.money;
   play.hudHeart = level <= 4 && !s.byte('TALKPOS');
-  play.light = s.light; play.show(true); play.paint();
+  play.light = s.light; play.layerBudget = () => s.byte('HERO_LAYER_BUDGET') & 1; play.headShown = () => s.byte('HERO_LAYER_BUDGET') & 0x80;
+  play.show(true); play.paint();
   assert(play.covered.length || !play.items().some(o => { const t = things[THING[o.type]]; return t && o.type !== 'skull' && rest[t.id] && o.turn !== undefined && !o.buried && !o.held && o.x === (o.x >> 4) * 16 + t.dx && play.w.map.point(o.x, o.y + (o.bottom ?? 8)) && !g.kind[(o.y >> 4) * COLS + (o.x >> 4)]
     && g.kind[(o.y + (o.bottom ?? 8) >> 4) * COLS + (o.x >> 4)] !== KIND.pushBlock; }), what + ': nothing lies still at the start: ' + itemOrder().map(i => `${typeName(field('OTYPE', i))}/${i} ${wide('OX', i)},${wide('OY', i)} OFL ${field('OFL', i)} OSTATUS ${field('OSTATUS', i)}`).join(', '));
   let alive = play.mobs().length, shown = play.picture(), next = null, drew = false, seen = { x: -1, y: -1 };
@@ -913,6 +932,7 @@ function follow(s, seed, level, g, progress) {
     if (inside) s.arrived ??= true; if (play.x === play.w.displayX && play.y === play.w.displayY) s.arrived = true;   // after he was put: once it stood where it has to, not when it is just near enough and a bomb throws him on
     if (!inside) if (s.arrived ?? true) bad('picture outside of what is awake', `${play.x},${play.y}`, `${play.w.viewX},${play.w.viewY}`); else result.away++;
     if (s.byte('FRAMENO') !== play.frame) bad('picture', s.byte('FRAMENO'), play.frame);
+    if (s.byte('HERO_FRAME_PAGE') !== play.framePage) bad('hero frame page', s.byte('HERO_FRAME_PAGE'), play.framePage);
     if (s.word('LTIME') !== play.time) bad('time', s.word('LTIME'), play.time);
     play.kills().forEach((n, i) => { if (s.byte('KILLS', i) !== n) bad('kills of kind ' + i, s.byte('KILLS', i), n); });
     if (!!(s.byte('BLINK') & 128) !== !!h.ghostHidden) bad('hidden by the ghost', !!(s.byte('BLINK') & 128), !!h.ghostHidden);

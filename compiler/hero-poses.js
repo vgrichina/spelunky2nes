@@ -27,6 +27,8 @@ const VARIANTS = {
 const nameOf = (variant, body) => 'sPose' + variant + body.slice(1);
 const poseNames = Object.entries(VARIANTS).flatMap(([variant, poses]) =>
   [...new Set(Object.values(poses))].map(body => nameOf(variant, body)));
+const extraPoses = ['DAMSEL', 'TUNNEL'].flatMap(variant =>
+  [...new Set(Object.values(VARIANTS[variant]))].map(body => nameOf(variant, body)));
 
 function poseSources(src) {
   const sprites = new Map(), pictures = new Map();
@@ -62,4 +64,4 @@ function poseSources(src) {
   }
   return { sprites, pictures };
 }
-module.exports = { VARIANTS, nameOf, poseNames, poseSources, TUNNEL_PALETTE };
+module.exports = { VARIANTS, nameOf, poseNames, extraPoses, poseSources, TUNNEL_PALETTE };
