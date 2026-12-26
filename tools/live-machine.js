@@ -5,6 +5,7 @@ const { createHash } = require('node:crypto');
 const { serialize, deserialize } = require('node:v8');
 const createNes = require('../player/nes');
 const { encodePng } = require('./png');
+const ref = require('./live-ref');
 
 const build = path.resolve(__dirname, '../build');
 const padBits = { A: 128, B: 64, SELECT: 32, START: 16, UP: 8, DOWN: 4, LEFT: 2, RIGHT: 1, NONE: 0 };
@@ -30,6 +31,11 @@ class Machine {
     this.constants = this.meta.constants;
     this.directory = path.join(build, 'live', 'states', safeName(name));
     this.input = [];
+    this.pendingPad = null;
+    this.trace = null;
+    this.reference = null;
+    this.difference = null;
+    this.watched = null;
     this.output = '';
     this.step = 0;
     this.running = true;
@@ -50,14 +56,16 @@ class Machine {
     this.execute('level 1 1');
   }
 
-  until(address, limit = 7000000, bank) {
+  until(address, limit = 7000000, bank, stopOnWatch = false) {
     const expires = this.nes.cycles + limit;
     let count = 0;
     while (this.debug.pc !== address || bank !== undefined && this.debug.bank(address) !== bank) {
       if (!(count++ & 255) && (this.nes.cycles > expires || this.debug.stuck)) throw Error(`CPU stopped at ${hex(this.debug.pc)} before ${hex(address)}`);
       this.nes.instruction();
+      if (stopOnWatch && this.debug.watchHit) return false;
     }
     this.debug.rebase();
+    return true;
   }
 
   read(address, width = 1, bank) {
@@ -94,19 +102,77 @@ class Machine {
     }
   }
 
+  timed(line, args) {
+    const state = this.capture();
+    try {
+      const [word, ...values] = args;
+      const name = word?.toUpperCase();
+      if (Object.hasOwn(this.words, name)) {
+        const cells = values.map(value => integer(value, -32768, 65535));
+        if (cells.length > 24) throw Error('cycles takes at most 24 stack cells');
+        return `${this.call(name, cells).cycles} cycles`;
+      }
+      if (!line) throw Error('cycles requires a game word or a Forth line');
+      const from = this.nes.cycles;
+      const result = this.forth(line);
+      if (!/(?:^|\n)(?:ok|\.\.)$/.test(result)) {
+        throw Error(`Forth rejected the line: ${result.split('\n').at(-1)}`);
+      }
+      return `${this.nes.cycles - from} cycles (includes prompt)\n${result}`;
+    } finally { this.restore(state); }
+  }
+
   tick(count = 1, pad = 0) {
     let completed = 0;
     for (; completed < count; completed++) {
-      this.nes.pad = pad;
-      this.nes.instruction();
-      this.until(this.meta.boundary);
+      const initial = this.patches.length ? this.capture() : null;
+      if (this.pendingPad === null) {
+        this.pendingPad = this.nes.pad = pad;
+        this.nes.instruction();
+      }
+      try {
+        if (!this.until(this.meta.boundary, 7000000, undefined, true)) {
+          const hit = this.debug.watchHit;
+          const overlay = this.patches.flat().find(item => item.name && item.bank === hit.bank &&
+            hit.pc >= item.address + 2 && hit.pc < item.address + item.bytes.length);
+          const word = overlay?.name ?? Object.entries(this.words).find(([, item]) => item.bank === hit.bank &&
+            hit.pc >= item.address && hit.pc < item.address + item.size)?.[0] ??
+            this.meta.creatureLabels?.[hit.bank]?.find(([address]) => address <= hit.pc)?.[1];
+          this.watched = null;
+          this.debug.watch(null);
+          this.running = false;
+          return `${hex(hit.address)} changed ${hit.before} → ${hit.after} at step ${this.step + 1}, ${word ?? 'code'} bank ${hit.bank}:${hex(hit.pc)}`;
+        }
+      } catch (error) {
+        if (initial) this.restore(initial);
+        throw error;
+      }
+      const input = this.pendingPad;
+      this.pendingPad = null;
+      this.nes.pad = 0;
       this.step++;
+      if (this.trace) this.trace.pads.push(input);
+      if (this.reference) {
+        this.reference.step(input);
+        this.difference = ref.compare(this, this.reference);
+        if (this.difference) {
+          this.running = false;
+          return this.difference;
+        }
+      }
     }
-    this.nes.pad = 0;
     return `${completed} steps, at ${this.step}`;
   }
 
+  boundary() {
+    if (this.pendingPad === null) return;
+    this.debug.watch(null);
+    try { this.tick(); }
+    finally { this.debug.watch(this.watched); }
+  }
+
   forth(line) {
+    this.boundary();
     // The console dictionary contains the language. The host supplies game addresses.
     let base = this.read(0x314, 2);
     const translated = line.split(/(S"[^"]*"|\([^)]*\)|\\.*$|\s+)/i).map(token => {
@@ -156,7 +222,11 @@ class Machine {
   }
 
   capture() {
-    return { machine: this.debug.snapshot(), step: this.step, patches: this.patches.slice() };
+    return {
+      machine: this.debug.snapshot(), step: this.step, patches: this.patches.slice(),
+      pendingPad: this.pendingPad, trace: this.trace && { ...this.trace, pads: this.trace.pads.slice() },
+      refOn: !!this.reference, difference: this.difference, watched: this.watched,
+    };
   }
 
   restore(state) {
@@ -164,6 +234,12 @@ class Machine {
     while (this.patches.length) this.undo();
     this.debug.restore(state.machine);
     this.step = state.step;
+    this.pendingPad = state.pendingPad ?? null;
+    this.trace = state.trace ?? null;
+    this.reference = state.refOn && this.trace ? ref.replay(this.trace) : null;
+    this.difference = state.difference ?? null;
+    this.watched = state.watched ?? null;
+    this.debug.watch(this.watched);
     for (const batch of state.patches) this.patch(batch);
   }
 
@@ -205,11 +281,15 @@ class Machine {
       }
       case 'level': {
         const seed = integer(first, 0, 0xFFFFFFFF), level = integer(second, 1, 16);
+        this.boundary();
         this.call('NEW-GAME');
         this.seed(seed, level);
         this.write(this.constants.WISH, 0, 2);
         this.call('GRANT', [3]);
         this.step = 0;
+        this.trace = { seed, level, pads: [] };
+        this.reference = this.reference ? ref.replay(this.trace) : null;
+        this.difference = null;
         return `seed ${seed}, level ${level}`;
       }
       case 'put': {
@@ -269,16 +349,37 @@ class Machine {
         return `loaded ${first} at step ${this.step}`;
       }
       case 'shot': return this.shot(first);
-      case 'cycles': {
-        const state = this.capture();
-        try {
-          const direct = this.words[first?.toUpperCase()];
-          if (direct && args.length === 1) return `${this.call(first.toUpperCase()).cycles} cycles`;
-          const from = this.nes.cycles;
-          const result = this.forth(line.slice(command.length).trimStart());
-          return `${this.nes.cycles - from} cycles (includes prompt)\n${result}`;
-        } finally { this.restore(state); }
+      case 'watch': {
+        const target = first === 'off' ? null : this.locate(first, second);
+        if (target && target.address >= 0x2000 && (target.address < 0x6000 || target.address >= 0x8000)) {
+          throw Error('watch requires a RAM address');
+        }
+        this.watched = target;
+        this.debug.watch(target);
+        return target ? `watching ${hex(target.address)}` : 'watch off';
       }
+      case 'ref': {
+        if (first === 'off') { this.reference = null; this.difference = null; return 'ref off'; }
+        this.boundary();
+        this.reference = ref.replay(this.trace);
+        this.difference = ref.compare(this, this.reference);
+        if (this.difference) { this.running = false; return this.difference; }
+        if (first === undefined) return `reference matches at step ${this.step}`;
+        this.running = false;
+        const result = this.tick(integer(first, 0, 600));
+        return this.difference ?? (this.pendingPad !== null ? result : `reference matches through step ${this.step}`);
+      }
+      case 'use': {
+        if (this.pendingPad !== null) throw Error('finish the watched step before replacing code');
+        return require('./live-patch').install(this, first, args.slice(1));
+      }
+      case 'undo': {
+        if (this.pendingPad !== null) throw Error('finish the watched step before undo');
+        return this.undo();
+      }
+      case 'cycles':
+        this.boundary();
+        return this.timed(line.slice(command.length).trimStart(), args);
       default: return this.forth(line);
     }
   }

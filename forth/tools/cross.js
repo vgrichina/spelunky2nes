@@ -46,9 +46,12 @@ const add = w => { w.source = source; w.hidden = hidden; words.push(w); dict.set
 const opcode = {};
 let base = 10, latest;
 const stack = [];
+const imports = new Map(), references = new Set();
 for (const [name, entry] of Object.entries(overlay?.imports ?? {})) {
   const [kind, value] = entry;
-  dict.set(name, kind === "const" ? { name, kind, value } : { name, kind, xt: value - 2 });
+  const word = kind === "const" ? { name, kind, value } : { name, kind, native: value - 2 };
+  imports.set(name, word);
+  dict.set(name, word);
 }
 const constant = (name, value, isVar) => add({ kind: 'const', name, value: value & 0xFFFF, isVar });
 
@@ -168,13 +171,15 @@ if (!main && !overlay) throw Error('no MAIN');
 const vectors = ['NMI', 'IRQ'].map(n => dict.get(n));
 const names = w => w.body.flatMap(([s]) => s.replace(/(^|\s)\\(\s.*)?$/, '').match(/[A-Za-z_]\w*\??/g) ?? []);
 const used = new Set();
-const mark = w => {
-  if (!w || used.has(w)) return;
-  used.add(w);
-  if (w.kind === 'colon') for (const s of w.steps) mark(s.w ?? (s.v?.kind && s.v));
-  if (w.kind === 'code') for (const n of names(w)) if (dict.get(n)?.kind === 'code' || overlay && dict.get(n)?.kind === 'colon') mark(dict.get(n));
+const mark = (w, result = used) => {
+  if (!w || result.has(w)) return;
+  result.add(w);
+  if (w.kind === 'colon') for (const s of w.steps) mark(s.w ?? (s.v?.kind && s.v), result);
+  if (w.kind === 'code' && w.body) for (const n of names(w)) {
+    if (dict.get(n)?.kind === 'code' || overlay && dict.get(n)?.kind === 'colon') mark(dict.get(n), result);
+  }
 };
-[main, ...vectors].forEach(mark);
+[main, ...vectors].forEach(w => mark(w));
 if (overlay?.roots) for (const w of words) if (overlay.roots.includes(w.name) || w.immediate) mark(w);
 
 
@@ -192,7 +197,11 @@ const org = () => ORG + here;
 const b = (...bytes) => { for (const n of bytes) { if (here >= part[now].end) throw Error('over ' + part[now].name); img[here++] = n & 255; } };
 const cell = n => b(n, n >> 8);
 const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);
-const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt) ?? (() => { throw Error('used before it is there: ' + w.name); })();
+const imported = w => {
+  const binding = imports.get(w.name);
+  if (binding?.kind === 'code') { references.add(w.name); return binding.native; }
+};
+const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt) ?? imported(w) ?? (() => { throw Error('used before it is there: ' + w.name); })();
 
 const slot = n => {                                    // the VM's code of an opcode, without its jmp next
   const from = (vm[0xC0 + n] | vm[0xE0 + n] << 8) - VM;
@@ -242,6 +251,7 @@ function colonCode(w) {
 const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.value : (w?.kind === 'code' || overlay && w?.kind === 'colon') ? xtOf(w) + 2 : undefined; };
 let interpreter = 0;
 for (const w of words) {
+  if (overlay?.select && w.name !== overlay.select) continue;
   if (overlay?.roots && !used.has(w) && w.kind !== 'op' && w.kind !== 'const') continue;
   if (!overlay && release && (!used.has(w) || w.kind === 'op' || w.kind === 'const')) continue;
   if (w.hidden && w.kind === 'const') continue;
@@ -284,7 +294,10 @@ if (part[3].at > 0x4000 || overlay) fs.writeFileSync(bankFile, img.subarray(over
 const stem = outFile.replace(/\.img$/, ''), hex = n => n.toString(16).toUpperCase().padStart(4, '0');
 const code = words.filter(w => (w.kind === 'colon' || w.kind === 'code') && w.xt), vars = words.filter(w => w.isVar);
 fs.writeFileSync(stem + '.sym', [...code.map(w => hex(w.xt + 2) + ' ' + w.name), ...words.filter(w => w.kind === 'const').map(w => hex(w.value) + ' ' + w.name)].join('\n') + '\n');
-if (overlay) fs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));
+if (overlay) {
+  fs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));
+  fs.writeFileSync(stem + '.refs', JSON.stringify([...references]));
+}
 const seen = new Set();
 const label = n => { let l = n.replace(/\W/g, c => '_' + c.charCodeAt(0).toString(16)); if (/^\d/.test(l)) l = '_' + l; while (seen.has(l)) l += '_'; seen.add(l); return l; };
 fs.writeFileSync(stem + '.mlb', [...code.map(w => `NesPrgRom:${hex(w.xt + 2 - (w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000 : 0x8000))}:${label(w.name)}:${w.name}`), ...vars.map(w => `NesInternalRam:${hex(w.value)}:${label(w.name)}:${w.name}`)].join('\n') + '\n');

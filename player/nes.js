@@ -43,6 +43,8 @@
     let fast = !!opt.fast;                                     // nes.fast = .. changes it, best between frames
     // opt.watch: addresses; opt.onExec(pc) runs before an instruction at one of them. opt.onKeys(): the byte read at 401F
     const debugging = opt.debug;
+    const liveRegisters = debugging ? new Uint8Array(2) : null;
+    let watched, watchHit, writerPc, writerBank;
     const watch = opt.watch ? new Uint8Array(0x10000) : null;
     if (watch) for (const a of opt.watch) watch[a] = 1;
     // opt.writes: addresses; opt.onWrite(addr, value) after the CPU wrote one of them
@@ -631,7 +633,10 @@
       return bus;
     }
     function wr(addr, value) {
-      if (dots + 3 < busDue && addr < 0x2000) {
+      const matches = watched && addr >= watched.address && addr < watched.address + watched.width &&
+        (watched.bank === undefined || watched.bank === debugBank(addr));
+      const before = matches ? debugRead(addr) : 0;
+      if (!matches && dots + 3 < busDue && addr < 0x2000) {
         ram[addr & 0x7FF] = bus = value;
         dots += 3;
         if (writes && writes[addr]) opt.onWrite(addr, value);
@@ -650,6 +655,9 @@
       bus = value;
       tock();
       if (writes && writes[addr]) opt.onWrite(addr, value);
+      if (matches && before !== debugRead(addr) && !watchHit) {
+        watchHit = { address: addr, before, after: debugRead(addr), pc: writerPc, bank: writerBank };
+      }
     }
     function runDma(addr) {
       const page = dma << 8;
@@ -690,6 +698,7 @@
           return bus & 0xE0 | bit;
         }
         if (addr === 0x4017) return bus & 0xE0;
+        if (liveRegisters && (addr === 0x401A || addr === 0x401B)) return liveRegisters[addr - 0x401A];
         if (addr === 0x401F && opt.onKeys) return opt.onKeys();
         return bus;
       }
@@ -746,7 +755,8 @@
         return;
       }
       if (addr < 0x4020) {
-        if (addr === 0x4014) dma = value;
+        if (liveRegisters && (addr === 0x401A || addr === 0x401B)) liveRegisters[addr - 0x401A] = value;
+        else if (addr === 0x4014) dma = value;
         else if (addr === 0x4016) { strobe = value & 1; if (!strobe) pads = nes.pad; }
         else if (addr <= 0x4017) {
           runApu(); apu.write(addr, value); if (opt.onApu) opt.onApu(addr, value, pc);
@@ -910,6 +920,7 @@
       if (k > 0) dots += 18 * k;
     }
     function instruction() {
+      if (watched) { writerPc = pc; writerBank = debugBank(pc); }
       if (watch && watch[pc]) opt.onExec(pc);
       if (fast) skipIdle();
       const op = next();
@@ -1120,18 +1131,22 @@
       get state() { return { pc, a, x, y, sp, p: flags(), line, dot, v, t, fineX, ctrl, mask, exMode, inFrame, lineCount, oamAddr, sec }; },
     };
 
+    const debugBank = address => {
+      const page = map[address >> 13];
+      return page < romSize ? page >> 13 : (page - romSize) >> 13;
+    };
+    const debugRead = address => address < 0x2000 ? ram[address & 0x7FF] : prg[cpuMap[address >> 13] + address];
     if (debugging) {
-      const memories = [ram, nes.prgRam, ciram, exram, oam, pal, sec2, objects, objectX, oldOam, spriteRows, rowSprites, rowFlags, bgPixels, bgOpaque, pairColours, pixelColours, oldPal, screen, chrReg, ...(chrRam ? [chr] : [])];
+      const memories = [ram, nes.prgRam, ciram, exram, oam, pal, sec2, objects, objectX, oldOam, spriteRows, rowSprites, rowFlags, bgPixels, bgOpaque, pairColours, pixelColours, oldPal, screen, chrReg, liveRegisters, ...(chrRam ? [chr] : [])];
       const physical = (address, bank) => (bank === undefined ? map[address >> 13] : bank * 0x2000) + (address & 0x1FFF);
       const prompt = prg.subarray(debugging.promptBank * 0x2000 + (debugging.promptRam & 0x1FFF),
         (debugging.promptBank + 1) * 0x2000);
       nes.debug = {
         get pc() { return pc; },
         get stuck() { return stuck; },
-        bank(address) {
-          const page = map[address >> 13];
-          return page < romSize ? page >> 13 : (page - romSize) >> 13;
-        },
+        bank: debugBank,
+        watch(target) { watched = target; watchHit = undefined; },
+        get watchHit() { return watchHit; },
         read(address, bank) {
           if (address < 0x2000) return ram[address & 0x7FF];
           if (address < 0x6000) throw Error('peek requires a RAM or PRG address');

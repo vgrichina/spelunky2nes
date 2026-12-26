@@ -345,8 +345,13 @@ s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far) img.writeUInt
 s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < 11; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : 0), part[3 + i].at));`);
 s = swap(s, 'w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', 'w.xt < 0xE000 ? 0xC000 - ([21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7][partOf(w) - 3]) * 0x2000');
 s = swap(s, "const seen = new Set();", "fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\\n'));\nfs.writeFileSync(stem + '.ways', code.filter(w => w.far).map(w => `${hex(w.far + 2)} ${w.name}`).join('\\n'));\nconst seen = new Set();");   // for a profile: which bank
-s = swap(s, '[main, ...vectors].forEach(mark);', `[main, ...vectors, ...${JSON.stringify(ROOTS)}.map(n => dict.get(n) ?? (() => { throw Error('no ' + n); })())].forEach(mark);`);
+s = swap(s, '[main, ...vectors].forEach(w => mark(w));', `[main, ...vectors, ...${JSON.stringify(ROOTS)}.map(n => dict.get(n) ?? (() => { throw Error('no ' + n); })())].forEach(w => mark(w));`);
 s += "\nfs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));";
+s += `
+const interruptWords = new Set();
+for (const w of [...vectors, dict.get('EVERY-PICTURE')]) mark(w, interruptWords);
+for (const w of code) if (/(?:sound|music)\\.fth$/.test(w.source)) interruptWords.add(w);
+fs.writeFileSync(stem + '.interrupts', JSON.stringify({ words: [...interruptWords].map(w => w.name), highEnd: ORG + part[1].at }));`;
 if (process.env.SIZES) {                                // for a look at what fills the banks: bytes of each file, limits lifted
   s = swap(s, 'if (here >= part[now].end)', 'if (false)');
   s += `\nconst sum = {}; let old; const order = words.filter(w => w.xt && w.kind !== 'op').sort((a, b) => partOf(a) - partOf(b) || a.xt - b.xt);

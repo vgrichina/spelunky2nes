@@ -35,6 +35,7 @@ function serve(name) {
   const machine = new Machine(name);
   let active = Date.now();
   let closing = false;
+  let notice;
   const server = net.createServer({ allowHalfOpen: true }, socket => {
     active = Date.now();
     socket.setEncoding('utf8');
@@ -50,8 +51,11 @@ function serve(name) {
         const line = JSON.parse(input);
         if (typeof line !== 'string') throw Error('expected a command line');
         active = Date.now();
-        const result = line === '@ready' ? 'ready' : line === '@stop' ? 'stopped' : machine.execute(line);
-        socket.end(JSON.stringify({ output: result }));
+        const internal = line === '@ready' || line === '@stop';
+        const result = internal ? (line === '@ready' ? 'ready' : 'stopped') : machine.execute(line);
+        const output = internal ? result : [notice, result].filter(Boolean).join('\n');
+        if (!internal) notice = undefined;
+        socket.end(JSON.stringify({ output }));
         if (line === '@stop') close();
       } catch (error) { socket.end(JSON.stringify({ error: error.message })); }
     });
@@ -59,7 +63,10 @@ function serve(name) {
   const timer = setInterval(() => {
     if (Date.now() - active >= idleMs) return close();
     if (machine.running) {
-      try { machine.tick(); }
+      try {
+        const result = machine.tick();
+        if (!machine.running) notice = result;
+      }
       catch (error) { machine.running = false; console.error(error.message); }
     }
   }, 1000 / 30);
@@ -117,10 +124,10 @@ async function main([command, ...args]) {
   if (command === 'start') return start(args[0] ?? 'mines');
   if (command === 'stop') return request(args[0] ?? 'mines', '@stop');
   if (command === 'list') {
-    if (!fs.existsSync(directory)) return '';
+    if (!fs.existsSync(directory)) return 'no live sessions';
     const names = fs.readdirSync(directory).filter(file => file.endsWith('.sock')).map(file => file.slice(0, -5));
     const probes = await Promise.allSettled(names.map(name => request(name, '@ready')));
-    return names.filter((_, i) => probes[i].status === 'fulfilled').join('\n');
+    return names.filter((_, i) => probes[i].status === 'fulfilled').join('\n') || 'no live sessions';
   }
   if (!command || !args.length) throw Error('live.js start [NAME] | list | stop NAME | NAME COMMAND');
   return request(command, args.join(' '));

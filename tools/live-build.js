@@ -22,6 +22,17 @@ const words = Object.fromEntries(parts.map(([name, part, address]) => [name, {
   address, bank: banks[part] ?? (address < 0xC000 ? address >> 13 & 1 : 3), size: sizes[name],
 }]));
 const constants = Object.fromEntries(Object.entries(gameSymbols).filter(([name]) => !Object.hasOwn(words, name)));
+const creatureLabels = Object.fromEntries([[15, 'mobs'], [16, 'mobs-big'], [17, 'mobs-giant'],
+  [23, 'mobs-shop'], [24, 'mobs-boulder']].map(([bank, file]) => {
+  const labels = [];
+  for (const line of fs.readFileSync(path.join(game, 'mobs', file + '.mlb'), 'latin1').split('\n')) {
+    const match = /^NesPrgRom:([\dA-F]+):[^:]+:(.+)$/.exec(line);
+    if (!match) continue;
+    const at = parseInt(match[1], 16) - promptBank * bankSize;
+    if (at >= 0 && at < bankSize) labels.push([0xC000 + at, match[2]]);
+  }
+  return [bank, labels.sort((a, b) => b[0] - a[0])];
+}));
 
 fs.writeFileSync(prompt + '.json', JSON.stringify({
   origin: 0xC000, end: promptRam, ram: promptRam, ramEnd: dictionary, dictionary, headers: true, entry: 'LIVE_POLL',
@@ -56,6 +67,12 @@ const code = assemble('live poll bridge', stub.map((line, index) => [line, index
   name => ({ POLL: residentSymbols.LIVE_POLL, PLAY: play })[name]);
 if (fixedStart + code.length >= 0xFFFA) throw Error('no room for the live prompt bridge');
 const prgBanks = rom[4] * 2;
+const patchBank = [126, 125, 124, 123].find(bank => bank < prgBanks - 1 &&
+  !rom.subarray(offset(bank, 0xC000), offset(bank, 0xC000) + bankSize).some(Boolean));
+if (patchBank === undefined) throw Error('no empty development PRG bank');
+const interrupt = JSON.parse(fs.readFileSync(path.join(game, 'game.interrupts')));
+const gateRanges = [[fixedStart + code.length + 1, 0xFFFA], [interrupt.highEnd, 0xF000]];
+const protectedWords = interrupt.words;
 for (const bank of new Set([3, 31, prgBanks - 1])) code.copy(rom, offset(bank, fixedStart));
 for (const bank of main.bank === 3 ? new Set([3, 31, prgBanks - 1]) : [main.bank]) {
   rom.writeUInt16LE(fixedStart, offset(bank, main.address + patchAt + 1));
@@ -65,6 +82,6 @@ const title = Buffer.alloc(32);
 title.write('MINES DEVELOPMENT');
 fs.writeFileSync('build/mines-dev.nes', Buffer.concat([rom, title]));
 fs.writeFileSync('build/mines-dev.json', JSON.stringify({
-  constants, words, boundary: fixedStart, afterPoll: fixedStart + 15, callable: fixedStart + code.length,
-  promptRam, promptBank, rom: require('node:crypto').createHash('sha256').update(rom).digest('hex'),
+  constants, words, creatureLabels, boundary: fixedStart, afterPoll: fixedStart + 15, callable: fixedStart + code.length,
+  promptRam, promptBank, patchBank, gateRanges, protectedWords, prgBanks, rom: require('node:crypto').createHash('sha256').update(rom).digest('hex'),
 }));
