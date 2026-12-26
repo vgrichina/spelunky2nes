@@ -714,7 +714,7 @@ function machine() {
   }
   let r = 5;
   const chance = () => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) >>> 8) % 6 ? 0 : 1 + (r >>> 16) % 30;
-  const s = { sym, spied: [], ticks: 0, begin: 0, vblank: 0, music: 0, sounds: [] };
+  const s = { sym, spied: [], ticks: 0, begin: 0, vblank: 0, music: false, musicFrames: 0, sounds: [], waitingCreatures: new Set() };
   let inNmi = false, stepStart = 0;
   const on = {
     SOUND_TICK() { s.ticks++; if (s.vblank && !s.word('LOADING')) result.nmi = Math.max(result.nmi, nes.cycles - s.vblank); },
@@ -723,6 +723,11 @@ function machine() {
     NMI() {
       inNmi = true; s.vblank = nes.cycles;
       if (s.word('LOADING')) return;
+      // Count cave music on its own channels. Pulse 1 and noise can still play effects.
+      if (s.nmi && !s.music && !s.byte('PAUSED') && !s.byte('MODE')) {
+        s.musicFrames++;
+        s.music = Boolean(nes.activeTones() & 0x1E);
+      }
       s.eye?.();                                                           // the picture before this moment is complete
       const ready = nes.ram[sym.READY];
       if (ready & 0x80) stepStart = nes.cycles;
@@ -745,6 +750,7 @@ function machine() {
     // the boulder's code calls the altar's, which keeps page 0 at 6810 for that time: in PRG-RAM bank 0, untouched, and never twice at once
     BL_AWAY() { assert(!s.keeps, 'a second altar inside the first'); s.keeps = nes.ram.slice(0, 60); result.kept++; },
     BL_HOME() { assert(s.keeps, 'nothing was kept'); assert.deepEqual(nes.prgRam.slice(0x810, 0x810 + 60), s.keeps, 'what was kept for the boulder'); s.keeps = null; },
+    'PLAY-STEP'() { s.waitingCreatures.clear(); },
     REMEMBER() { s.inside = true; s.before?.(); },                           // until SAY_CHANGES a step is under way: a scene must not write anything then
     RELIGHT() { s.relit = nes.cycles; },
     SEND() { if (s.relit && s.word('LOADING')) s.relight?.(); },
@@ -772,6 +778,19 @@ function machine() {
   // address to words, each in its bank: at C000 a word counts only while its bank is there
   const places = new Map();
   for (const [n, f] of Object.entries(on)) { const at = n === 'end' ? end : sym[n] ?? assert.fail('no word ' + n); places.set(at, [...places.get(at) ?? [], [at >= 0xC000 && at < 0xE000 && (bankOf.get(n) ?? assert.fail('no bank of ' + n)), f]]); }
+  // Capture a failed wake at the branch taken when ALLOC_OBJ_FROM returns $FF.
+  // A generated creature still waits to enter play until a retry finds a slot.
+  const wake = rom.subarray(at(sym.WAKE_THINGS), at(sym.WAKE_FAR));
+  const refused = Buffer.from([0xA9, 0xC0, 0x8D, sym.IG_REMOVED & 255, sym.IG_REMOVED >> 8, 0x60]);
+  const wakeFailed = wake.indexOf(refused);
+  if (wakeFailed >= 0) {
+    assert.equal(wakeFailed, wake.lastIndexOf(refused), 'more than one failed wake path');
+    places.set(sym.WAKE_THINGS + wakeFailed, [[false, () => {
+      if (!(s.byte('OBJECT_FLAGS') & 2)) return;
+      assert(Array.from({ length: 64 }, (_, i) => s.byte('OTYPE', i)).every(Boolean), 'wake deferred with a free slot');
+      s.waitingCreatures.add(s.byte('THIDX'));
+    }]]);
+  }
   // A caveman's look is allocated after items have had a chance to free their slots.
   const big = path.join(control || dir, 'mobs', 'mobs-big.sym');
   if (fs.existsSync(big)) {
@@ -782,7 +801,7 @@ function machine() {
     }
   }
   const video = WALL_TEST ? [0x2006, 0x2007, 0x4014, ...Array.from({ length: 1024 }, (_, i) => 0x5C00 + i)] : [];
-  const nes = s.nes = createNes(rom, { audio: false, watch: [...places.keys()], writes: [0x5205, 0x5206, ...SPY, ...video], onApu(a, v) { if ((a & 0xFF00) === 0x5000 && v & 15) s.music++; },
+  const nes = s.nes = createNes(rom, { audio: false, watch: [...places.keys()], writes: [0x5205, 0x5206, ...SPY, ...video],
     onWrite(a, v) { if (WALL_TEST && video.includes(a)) { if (inNmi) s.wallVideo?.(a, nes.state.line); return; } if (SPY.includes(a)) { const pc = nes.state?.pc ?? nes.pc, bank = nes.ram[sym.MAPPER_BANK] & 127; s.spied.push(`${a.toString(16)}=${v.toString(16)} by ${bank}:${pc.toString(16)} step ${result.steps}`); } else if (inNmi) result.stolen++; }, onExec(pc) { for (const [bank, f] of places.get(pc)) if (!bank || nes.ram[sym.MAPPER_BANK] === bank) f(); } });
   initializeRam(nes, 'random');
   const mem = a => a < 0x2000 ? nes.ram[a] : nes.prgRam[a - 0x6000];
@@ -1066,7 +1085,34 @@ function follow(s, seed, level, g, progress) {
     const pad = s.byte('IN');
     const bad = (n, got, want) => { throw Error(`${here()} pad ${pad.toString(16)}, ${s.sincePut} after he was put: ${n} is ${got}, reference ${want}; hero ${h.x},${h.y} facing ${h.facing} whip ${h.whipping ? h.whipTimer : '-'} holds ${play.w.held?.type}; blocks ${play.blocks.map((b, i) => `${b.x},${b.y}:${s.byte("BSTAT", i)}`).join(" ")}; moving ${play.items().filter(o => o.vx || o.vy).map(o => `${o.type} ${o.x},${o.y} ${o.vx},${o.vy}`).join(', ')}${s.spied.length ? '; written: ' + s.spied.slice(-12).join(', ') : ''}`); };
     const was = { hp: h.hp, sat: play.mobs().filter(o => o.active && o.type !== 'spiderHang') };
+    const objects = play.w.objects;
+    let beforeWake, deferred;
+    if (s.waitingCreatures.size) {
+      for (const source of s.waitingCreatures) if (s.byte('CREATED', source)) s.waitingCreatures.delete(source);
+      if (s.waitingCreatures.size) {
+        beforeWake = objects.slice();
+        deferred = new Set();
+        for (let i = objects.length; i--;) {
+          const o = objects[i];
+          if (!isMob(o) || !s.waitingCreatures.has(o.source)) continue;
+          o.active = false;
+          deferred.add(o);
+          objects.splice(i, 1);
+        }
+      }
+    }
     objectsBefore = play.w.objects.length; play.step(pad); steps++; result.steps++;
+    if (deferred?.size) {
+      let at = objects.length;
+      for (let i = beforeWake.length; i--;) {
+        const o = beforeWake[i];
+        if (deferred.has(o)) objects.splice(at, 0, o);
+        else {
+          const found = objects.indexOf(o);
+          if (found >= 0) at = found;
+        }
+      }
+    }
     play.crumble(s.byte('EFF_SEEN'), s.particles);
     s.particles = []; s.rubbleCalls = 0;
     if (s.byte('KAPALA_BLOOD') !== play.w.bloodLevel) bad('Kapala drops', s.byte('KAPALA_BLOOD'), play.w.bloodLevel);
@@ -1577,7 +1623,7 @@ function job(from, to) {
       break;
     }
   }
-  assert(s.music > 100, 'no music');
+  if (!SMOKE || s.musicFrames >= 8) assert(s.music, 'no music');
   result.dearest = { [result.whole]: s.dearest };
   assert.equal(nes.warnings.size, 0, [...nes.warnings].join('; '));
 }
@@ -1957,7 +2003,6 @@ else if (process.send) {
       const sums = {}; for (const p of LOAD || all.checks.length ? [own] : Object.values(known.parts)) for (const k in p) sums[k] = (sums[k] ?? 0) + p[k];
       const judged = sums.levels >= 20, slow = Object.keys(LIMITS).filter(k => sums['late' + k] * LIMITS[k] > sums[k + 'Steps']);
       // The 12 steps after he was put to a new place, where many things wake at once, have a number and a limit of their own: one in 40 of all steps.
-      if (SMOKE) all.checks = all.checks.filter(c => c !== 'no music');
       const good = SMOKE ? !all.checks.length && all.steps > 0 : !all.checks.length && (LOAD === 'late' ? all.late > 0 : !(judged && slow.length) && all.lateMost <= 3 && all.late - all.lateInPlay <= all.steps / 40) && !all.lost && !all.stolen && all.levels >= LEVELS && (LEVELS < 30 || all.exits && all.deaths > all.spiked + all.crushed && all.spiked && all.crushed && all.altars && all.pushed && all.fell && all.webs && all.meetings > 1000 && all.arrows && all.skulls && all.awake && all.hurt && all.killed && all.picked && all.carried && all.jars && all.rests && all.bombs && all.booms && all.blown && all.gold && all.broken && all.ropes && all.stuck && all.runs && all.runBombs && [3, 4, 5, 6, 7, 8, 12, 13, 16].every(n => all.effects[n])); // short runs do not meet everything
       console.log(`${good ? 'ok  ' : 'FAIL'} ${all.levels} levels (${all.dark} dark), ${all.steps} steps equal to the reference, ${all.pictures} pictures equal, ${all.moving} of them scrolling, ${all.blocks} with moving blocks (${((Date.now() - t) / 1000).toFixed(0)} s)`);
       console.log(`     steps in each state ${JSON.stringify(all.states)}; put to ${all.places} places; ${all.exits} exits, ${all.deaths} deaths (${all.spiked} on spikes, ${all.crushed} inside a wall), blocks pushed in ${all.pushed} and falling in ${all.fell} steps, ${all.webs} webs broken, ${all.altars} halves of altars fallen; ${all.screens} still screens; ${all.starts} starts with the same RAM give different caves`);

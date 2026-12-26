@@ -56,9 +56,11 @@
         if (!this.sweepDiv || this.sweepReload) { this.sweepDiv = this.sweepPeriod; this.sweepReload = false; } else this.sweepDiv--;
       }
     }
+    get muted() {
+      return !this.length || this.kind && (this.period < 8 || !this.sweepNeg && this.target() > 0x7FF);
+    }
     update() {
-      const silent = !this.length || this.kind && (this.period < 8 || !this.sweepNeg && this.target() > 0x7FF);
-      this.level = !silent && this.duty >> (7 - this.step) & 1 ? this.env.out : 0;
+      this.level = !this.muted && this.duty >> (7 - this.step) & 1 ? this.env.out : 0;
     }
     run(n) {                                         // n CPU cycles, no more than until()
       this.timer -= n;
@@ -245,6 +247,13 @@
       const b = this.h2 * (this.y2 + a - this.y1); this.y1 = a; this.y2 = b;
       this.y3 += this.low * (b - this.y3);
       if (this.count < this.out.length) this.out[this.count++] = this.y3;
+    }
+    activeTones() {
+      const audible = p => !p.muted && p.env.out && p.duty;
+      const t = this.tri;
+      return (audible(this.p1) ? 1 : 0) | (audible(this.p2) ? 2 : 0) |
+        (t.length && t.linear && t.period > 1 ? 4 : 0) |
+        (audible(this.m1) ? 8 : 0) | (audible(this.m2) ? 16 : 0);
     }
     state() {                                        // for the test: period, volume and length of each channel
       const { p1, p2, noise, tri } = this;

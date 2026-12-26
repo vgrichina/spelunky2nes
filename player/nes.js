@@ -1123,6 +1123,8 @@
         nmiWant = nmiPoll = irqNow = irqPoll = false;
       },
       soundState() { runApu(); return apu.state(); },
+      // Bits 0 through 4 are pulse 1, pulse 2, triangle and the two MMC5 pulses.
+      activeTones() { runApu(); return apu.activeTones(); },
       sound() { runApu(); return apu.take(); },
       get frames() { return frames; },
       get accesses() { return Math.floor((pdots - 4) / 3) + base; },         // in onFrame: CPU cycles done, as MesenCE counts them
