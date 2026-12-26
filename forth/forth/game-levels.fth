@@ -280,9 +280,9 @@ END-CODE
 : GRANT ( wish -- )
   START_BANK MOBS_HOME C! CURTAIN
   DUP 1 = IF
-    MUSIC_STOP 0 USE-AREA 1 BETWEEN  HLEVEL C@ F U< IF HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN  NEW-MAP  2 BETWEEN  AREA-SONG MUSIC_START
+    MUSIC_STOP 0 USE-AREA 1 BETWEEN  HLEVEL C@ F U< IF HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN  NEW-MAP  2 BETWEEN
   ELSE  DUP 2 = IF NEW-GAME NEW-CAVE THEN  NEW-MAP THEN
-  DROP VIEW ;
+  DROP AREA-SOUND VIEW ;
 : WAIT-START ( -- ) \ or a wish of a test
   FF OLDPAD C!  BEGIN WAIT-TICK PRESSED 90 AND WISH @ OR UNTIL ;
 : TITLES ( start -- ) \ the title room, with the scores behind their door, until a game begins. From the scores he comes back through their door
@@ -303,7 +303,7 @@ SHOW
   WISH @ 6 = IF 0 WISH ! RELIGHT EXIT THEN
   WISH @ 5 = IF 0 WISH ! THE-END THEN
   WISH @ 4 = IF 0 WISH ! GAME-OVER THEN
-  WISH @ 1 = 0= IF WISH @ 2 = IF CAVE-SONG ELSE AREA-SONG THEN MUSIC_START THEN  WISH @ 0 WISH ! GRANT ;
+  WISH @ 0 WISH ! GRANT ;
 \ The first seed is what RAM holds at power-on, not set by anyone on purpose, with the number of frames until START
 \ stirred in: RAM is the same every time in many emulators, the moment of the button is not.
 : START-GAME

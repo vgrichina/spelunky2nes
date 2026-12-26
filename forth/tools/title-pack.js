@@ -121,7 +121,13 @@ function join(game, out) {
   fs.readFileSync(path.join(out, 'between-tiles.bin')).copy(chr, between.CHR * K4);
   fs.readFileSync(path.join(out, 'ending-tiles.bin')).copy(chr, ending.CHR * K4);
   fs.readFileSync(path.join(out, 'ending-data.bin')).copy(data, (ending.DATA - 3) * K8);
-  for (const [n, bank] of [...Object.entries(ending.SONGS), ['effects-later', ending.EFFECTS]]) fs.readFileSync(`build/sound/${n}.bin`).copy(data, (bank - 3) * K8);
+  const { packSong } = require('../../compiler/sound-bank');
+  for (const [n, bank] of Object.entries(ending.SONGS)) {
+    packSong(fs.readFileSync(`build/sound/${n}.bin`)).copy(data, (bank - 3) * K8);
+  }
+  const effects = fs.readFileSync('build/sound/effects-later.bin');
+  if (effects.length > K8) throw Error('effects-later.bin does not fit its PRG bank');
+  effects.copy(data, (ending.EFFECTS - 3) * K8);
   // a call that leaves the bank may go only to words named in title-link.fth or to the VM
   const known = new Set(fs.readFileSync(path.join(out, 'title-link.fth'), 'latin1').match(/jmp \$\w+/g).map(j => parseInt(j.slice(5), 16)));
   for (const [name, bank, main] of [['title', CODE, 'TITLE-MAIN'], ['between', between.BANK, 'BETWEEN-MAIN'], ['scores', scores.BANK, 'SCORES-MAIN'], ['ending', ending.BANK, 'ENDING-MAIN'], ['credits', ending.CREDITS_BANK, 'CREDITS-MAIN']]) {
