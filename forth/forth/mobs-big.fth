@@ -17,10 +17,17 @@ loop: ldy OTYPE,x
   bpl loop
   clc
   rts
-found: lda #0
-  .rep 24
-  sta OTYPE+I*64,x
+found: ldy #4           \ 24 arrays of 64: six at a time, X goes once round
+clear: lda #0
+  .rep 6
+  sta OTYPE+I*256,x
   .end
+  txa
+  clc
+  adc #64
+  tax
+  dey
+  bne clear
   lda MJ
   sta OTYPE,x
   lda #1

@@ -37,9 +37,13 @@ E CONSTANT TY          \ 2 bytes
 CODE TMARKROWS \ TROWS from the traps
   lda #0
   sta TLOADED
-  .rep 16
-  sta TROWS+I
-  .end
+  ldx #3
+clear: sta TROWS,x
+  sta TROWS+4,x
+  sta TROWS+8,x
+  sta TROWS+12,x
+  dex
+  bpl clear
   ldx TCOUNT
 loop: dex
   bmi out
@@ -79,6 +83,16 @@ CODE TPIXEL \ TC = 16 * column of trap X
   asl a
   rol TC+1
   sta TC
+  rts
+END-CODE
+CODE TROWAT \ A, TY+1 = 16 * row of trap Y
+  lda #0
+  sta TY+1
+  lda TROW,y
+  .rep 4
+  asl a
+  rol TY+1
+  .end
   rts
 END-CODE
 CODE TBEAM \ measure the beam of trap TI; X stays
@@ -127,13 +141,8 @@ wall: lda TK           \ 16 * free cells, but at least 1
 wide: sta TK
   ldx TI
   jsr TPIXEL
-  lda #0
-  sta TY+1
-  lda TROW,x
-  .rep 4
-  asl a
-  rol TY+1
-  .end
+  ldy TI
+  jsr TROWAT
   sec                  \ blocks with y between here and here + 15
   sbc #7
   sta TY
@@ -525,13 +534,7 @@ CODE TARROW \ trap TI fires
   tax
   jsr TPIXEL
   ldx TSLOT
-  lda #0
-  sta TY+1
-  lda TROW,y
-  .rep 4
-  asl a
-  rol TY+1
-  .end
+  jsr TROWAT
   ora #4
   sta OYL,x
   lda TY+1
@@ -576,9 +579,10 @@ CODE TRAPS_STEP
   beq nothing
   lda #0
   sta TFROM
-  .rep 12
-  sta TMARK+I
-  .end
+  ldx #11
+clear: sta TMARK,x
+  dex
+  bpl clear
   lda #1
   sta TALL
   lda MDIRTY
