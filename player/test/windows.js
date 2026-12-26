@@ -1,17 +1,25 @@
 #!/usr/bin/env node
-// Independent comparison to the supplied legacy frame/CHR data. The ROM
-// sees only the window tables and an ordered list of picture requests.
+// Decode the legacy frames, applying the Mines colours independently.
+// The ROM sees only window tables and an ordered list of picture requests.
 const assert=require('node:assert/strict'),fs=require('fs'),path=require('path');
 const createNes=require('../nes');
 const root=path.resolve(__dirname,'../..'),dir=path.join(root,'build/engine/windows'),art=path.join(root,'build/art/mines');
 const read=(name)=>fs.readFileSync(path.join(dir,name)),rom=read('window.nes'),chr=read('window.chr'),data=read('window-data.bin');
 assert.equal(rom[5],16);
 const sym=Object.fromEntries(read('window.sym').toString().trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
-const pages=Array.from({length:4},(_,i)=>{
+const manifest=JSON.parse(fs.readFileSync(path.join(art,'sprite-pages.json')));
+const pages=manifest.map(({page:i,frames})=>{
   const s=i?'-'+i:'',load=(name,window)=>fs.readFileSync(path.join(art,window?'window':'',name+s+'.bin'));
-  return {frames:load('frames',true),old:load('frames',false),oldChr:load('schr',false),banks:load('frame-banks',true),slots:load('frame-slots',true),masks:load('frame-masks',true)};
+  const windowFrames=load('frames',true);
+  assert.equal(windowFrames[0],frames,'window frame count for page '+i);
+  return {frames:windowFrames,old:load('frames',false),oldChr:load('schr',false),banks:load('frame-banks',true),slots:load('frame-slots',true),masks:load('frame-masks',true)};
 });
 const sprites=JSON.parse(fs.readFileSync(path.join(art,'window/sprites.json'),'utf8'));
+const themes=new Map();
+for(const [name,sprite] of Object.entries(sprites)){
+  const theme=/^sBat(?:Left|Right)$/.test(name)?'bat':/^sBomb(?:Armed)?$/.test(name)?'bomb':/^sDice(?:[1-6]|Roll)$/.test(name)?'dice':null;
+  if(theme)for(const id of sprite.frames)themes.set(sprite.page+':'+id,theme);
+}
 const signed=n=>n<128?n:n-256;
 const slot=t=>(t&1)*4+(t>>6);
 function pieces(table,frame){
@@ -21,6 +29,20 @@ function pieces(table,frame){
 function named(name,x=120,y=110,flip=0){
   const s=sprites[name],frame=Array.isArray(s.frames[0])?s.frames[0][0]:s.frames[0];
   return {page:s.page,frame,x,y,flip};
+}
+function legacyPieces(p,frame,theme){
+  return pieces(p.old,frame).flatMap(([dy,t,a,dx])=>{
+    const pixels=Buffer.alloc(128);
+    for(let y=0;y<16;y++)for(let x=0;x<8;x++)
+      pixels[y*8+x]=legacyPixel(p,t,a&64?7-x:x,a&128?15-y:y);
+    const make=(ink,palette=a&3)=>({dy,dx,ink,attr:(a&32)|palette});
+    if(theme==='bat'){
+      // Separate the dark silhouette from the lit eyes and wings.
+      return [make(pixels.map(v=>v===1?1:0)),make(pixels.map(v=>v===2?1:v===3?3:0),2)].filter(p=>p.ink.some(Boolean));
+    }
+    if(theme==='bomb')return [make(pixels.map(v=>v===3?2:v))];
+    return [make(pixels,theme==='dice'?3:a&3)];
+  });
 }
 const cases=[];
 let heroFrames=0;
@@ -68,14 +90,14 @@ function candidate(test,previous){
   let occupied=test.reserve,lent=0;
   for(const [i,r] of test.list.entries()){
     if(list.length===64)break;
-    const p=pages[r.page],old=pieces(p.old,r.frame),now=pieces(p.frames,r.frame);
-    assert.equal(old.length,now.length);
+    const p=pages[r.page],old=legacyPieces(p,r.frame,themes.get(r.page+':'+r.frame)),now=pieces(p.frames,r.frame);
+    assert.equal(old.length,now.length,`piece count for page ${r.page}, frame ${r.frame}`);
     const visible=[];
     for(let j=0;j<now.length&&visible.length<64-list.length;j++){
       const [dy,t,a,dx]=now[j],before=old[j];
-      assert.equal(dy,before[0]);assert.equal(a,before[2]);assert.equal(dx,before[3]);
+      assert.equal(dy,before.dy);assert.equal(a&0x23,before.attr);assert.equal(dx,before.dx);
       const x=r.x+(r.flip?-8-signed(dx):signed(dx)),y=r.y+signed(dy);
-      if(x>=0&&x<=255&&y>=23&&y<=214)visible.push({x,y,t,a:a^(r.flip?64:0),old:before[1],p});
+      if(x>=0&&x<=255&&y>=23&&y<=214)visible.push({x,y,t,a:a^(r.flip?64:0),ink:before.ink,flip:r.flip});
     }
     if(!visible.length){accept[i]=1;continue;}
     const bank=p.banks[r.frame],mask=p.masks[r.frame];
@@ -97,7 +119,8 @@ function candidate(test,previous){
     }
     for(const sprite of visible){
       for(let y=0;y<16;y++)for(let x=0;x<8;x++){
-        assert.equal(windowPixel(banks[slot(sprite.t)],sprite.t,x,y),legacyPixel(p,sprite.old,x,y),'window tile differs from supplied legacy frame');
+        const wx=sprite.a&64?7-x:x,wy=sprite.a&128?15-y:y;
+        assert.equal(windowPixel(banks[slot(sprite.t)],sprite.t,wx,wy),sprite.ink[y*8+(sprite.flip?7-x:x)],'window tile differs from the expected artwork');
         mappedCount++;
       }
     }
@@ -128,9 +151,8 @@ function picture(list){
     const line=list.filter(s=>y>s.y&&y<=s.y+16).slice(0,8);
     for(const s of line)for(let x=Math.max(8,s.x);x<Math.min(256,s.x+8);x++){
       if(seen[x])continue;
-      let sx=x-s.x,sy=y-s.y-1;
-      if(s.a&64)sx=7-sx;if(s.a&128)sy=15-sy;
-      const p=legacyPixel(s.p,s.old,sx,sy);if(!p)continue;
+      const sx=x-s.x,sy=y-s.y-1;
+      const p=s.ink[sy*8+(s.flip?7-sx:sx)];if(!p)continue;
       seen[x]=1;const at=y*256+x;
       if(!opaque[at]||!(s.a&32))result[at]=palette[16+(s.a&3)*4+p];
     }

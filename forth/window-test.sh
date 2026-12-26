@@ -8,9 +8,10 @@ node forth/tools/test-art.js "$OUT"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),{packFrames}=require('./forth/tools/pack-frames');
 const out=process.argv[2],art='build/art/mines/window/';
-const data=Buffer.alloc(6*8192);
+const pages=JSON.parse(fs.readFileSync('build/art/mines/sprite-pages.json'));
+const data=Buffer.alloc((pages.length+2)*8192);
 fs.readFileSync(out+'/test-data.bin').copy(data);
-for(let i=0;i<4;i++){
+for(const {page:i} of pages){
   const suffix=i?'-'+i:'',load=name=>fs.readFileSync(art+name+suffix+'.bin');
   const bank=packFrames(load('frames'),{banks:load('frame-banks'),slots:load('frame-slots'),masks:load('frame-masks')});
   bank.copy(data,(i+2)*8192);
