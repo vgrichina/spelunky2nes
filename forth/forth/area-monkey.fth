@@ -67,6 +67,51 @@ yes: sec
 no: clc
 out: rts
 END-CODE
+CODE AROPES \ carry set: they touch a rope that hangs, his or another: one piece from OYL + 3 up, 8 for each count in OFRAME. X stays
+  lda $7D0D            \ H_ROPECOUNT
+  beq no
+  ldy #63
+l: lda OTYPE,y
+  cmp #$ED             \ H_ROPETYPE, H_ROPEEXTEND
+  beq rope
+  cmp #$EB
+  bne next
+rope: lda OSTATUS,y
+  bmi next
+  sec
+  lda OXL,y
+  sbc MXL
+  sta MC0
+  lda OXH,y
+  sbc MXH
+  bne next
+  lda MC0              \ 3 .. 14
+  sbc #3               \ carry is set
+  cmp #12
+  bcs next
+  lda OYL,y
+  sec
+  sbc MYL
+  sta MC0
+  lda OYH,y
+  sbc MYH
+  bne next
+  lda MC0
+  cmp #5
+  bcc next
+  lda OFRAME,y
+  beq next
+  asl a
+  asl a
+  asl a
+  adc #10
+  cmp MC0
+  bcs yes
+next: dey
+  bpl l
+no: clc
+yes: rts
+END-CODE
 CODE ASTEAL \ what he gets from it
   jsr AROLL4
   bne money
@@ -597,8 +642,10 @@ air: ldy AREC
   lda AR1,y
   bne over2
   jsr ALADDERS
+  bcs holdson
+  jsr AROPES
   bcc over2
-  lda #5
+holdson: lda #5
   sta MSTAT,x
   jmp halted
 over2: jmp over

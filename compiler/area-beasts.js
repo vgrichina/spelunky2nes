@@ -19,6 +19,7 @@ const KINDS = {
     { type: 'fireFrog', killed: 'firefrogs', first: 2, sprites: ['sFireFrogLeft', 'sFireFrogJumpL'] },
     { type: 'monkey', killed: 'monkeys', first: 0, sprites: ['sMonkeyLeft', 'sMonkeyHangL', 'sMonkeyClimbL', 'sMonkeyJumpL', 'sMonkeyWalkL'] },
     { type: 'manTrap', killed: 'mantraps', first: 0, sprites: ['sManTrapLeft', 'sManTrapEatL', 'sManTrapSleepL', 'sManTrapStunL'], more: ['sManTrapEatDamselL', 'sManTrapEatCavemanL', 'sManTrapEatShopkeeperL'] },   // more: GB_PICTURE takes them instead of the second
+    { type: 'vampire', killed: 'vampires', first: 0, sprites: ['sVampireLeft', 'sVampireRunL', 'sVampireBatHang', 'sVampireBatLeft', 'sVampireStunL', 'sVampireBounceL', 'sVampireFallL', 'sVampireDieLL', 'sVampireDieLR', 'sVampireHeldL', 'sVampireJumpL'] },
     { type: 'zombie', killed: 'zombies', first: 4, sprites: ['sZombieLeft', 'sZombieJumpL'] },
   ],
   ice: [

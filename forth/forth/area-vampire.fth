@@ -318,6 +318,8 @@ CODE AVAMPIRE \ the creature in slot X. A = 0: done
   cpx MHOLDS
   bne free
   jsr ACARRIED
+  lda #9
+  sta APIC,x
   lda MSTAT,x
   cmp #98
   bne joins
@@ -331,6 +333,7 @@ wakes: lda OHP,x
   beq joins
   bmi joins
   lda #0
+  sta APIC,x
   sta MSTAT,x
   sta MQX
   sta MQX+1
@@ -376,7 +379,9 @@ inair: lda MSTAT,x
   jmp stunned
 awake: jsr ACRUSHED
   bcc floor
-wall: jsr AENDS
+wall: lda #$FF         \ no more than smoke: nobody gets this kill
+  sta OFRAME,x
+  jsr AENDS
   lda #0
   rts
 floor: lda MCB

@@ -694,6 +694,7 @@ function step(o,w){
             const c={bottom:false};
             if(o.type==='manTrap'){if(o.status===S.STUNNED&&stunOver(o,w,c))return;}
             else if(o.status===S.STUNNED){if(o.counter>0)o.counter--;else if(o.hp>0){o.status=V.IDLE;released(o,w);}}
+            if(o.type==='vampire')o.pic=o.held?9:0;      // sVampireHeldL, oVampire 3_0
             return;
         }
         steps[o.type](o,w);
