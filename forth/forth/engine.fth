@@ -282,11 +282,8 @@ loop: lda WROW
   sta COLNT,x
   lda $C400,y
 attra: sta COLEX,x
-  inx
-  cpx #30
-  bcc topnext
-  ldx #0
-topnext: inc WROW
+  inx                 \ top and bottom share LOOK, and R30 has the same parity as RTILE
+  inc WROW
   dec ILEFT
   beq done
 bottom: lda (TABLEB),y
@@ -395,11 +392,8 @@ loop: lda WCOL
   sta ROWNT,x
   lda $C400,y
 attra: sta ROWEX,x
-  inx
-  cpx #32
-  bcc leftnext
-  ldx #0
-leftnext: inc WCOL
+  inx                 \ left and right share LOOK, and X is WCOL modulo 32
+  inc WCOL
   dec ILEFT
   beq done
 right: lda (TABLEB),y
@@ -498,11 +492,8 @@ loop: lda WROW
   sta COLNT2,x
   lda $C400,y
 attra: sta COLEX2,x
-  inx
-  cpx #30
-  bcc topnext
-  ldx #0
-topnext: inc WROW
+  inx                 \ top and bottom share LOOK, and R30 has the same parity as RTILE
+  inc WROW
   dec ILEFT
   beq done
 bottom: lda (TABLEB),y
@@ -611,11 +602,8 @@ loop: lda WCOL
   sta ROWNT2,x
   lda $C400,y
 attra: sta ROWEX2,x
-  inx
-  cpx #32
-  bcc leftnext
-  ldx #0
-leftnext: inc WCOL
+  inx                 \ left and right share LOOK, and X is WCOL modulo 32
+  inc WCOL
   dec ILEFT
   beq done
 right: lda (TABLEB),y

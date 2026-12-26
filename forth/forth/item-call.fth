@@ -305,26 +305,22 @@ CODE IG_POINT_STACK ( x y -- solid )
   sta IG_R+1
   ldx #0
 block: ldy XS
-  lda 2,y
+  lda 2,y              \ AND preserves the borrow for an exact check after a low-byte match
   sec
   sbc H_BLOCKS,x
-  sta IG_R
+  and #$F0
+  bne next
   lda 3,y
   sbc H_BLOCKS+1,x
   bne next
-  lda IG_R
-  cmp #16
-  bcs next
   lda 0,y
   sec
   sbc H_BLOCKS+2,x
-  sta IG_R
+  and #$F0
+  bne next
   lda 1,y
   sbc H_BLOCKS+3,x
-  bne next
-  lda IG_R
-  cmp #16
-  bcc hit
+  beq hit
 next: inx
   inx
   inx
