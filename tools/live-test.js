@@ -12,6 +12,15 @@ machine.directory = directory;
 try {
   const run = command => machine.execute(command);
   assert.match(run('pause'), /step 0/);
+  if (machine.meta.olmecBank !== undefined) {
+    const initial = machine.capture();
+    assert.match(run('level 2 16'), /seed 2, level 16/);
+    for (let i = 0; i < 8; i++) assert.match(run(`: DEF${i} ${i} ;`), /ok/);
+    assert.match(run(': SQ DUP * ; 12 SQ .'), /\. 144/);
+    assert.match(run('run 2'), /2 steps/);
+    assert.match(run('13 SQ .'), /\. 169/);
+    machine.restore(initial);
+  }
   assert.match(run('level 7 1'), /seed 7, level 1/);
   assert.match(run('peek HP'), /= 4$/);
   assert.match(run('1 2 + .'), /\. 3/);

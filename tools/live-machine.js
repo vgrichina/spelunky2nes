@@ -8,6 +8,8 @@ const { encodePng } = require('./png');
 const ref = require('./live-ref');
 
 const build = path.resolve(__dirname, '../build');
+// Dictionary searches and compilation can span several emulated pictures.
+const promptCycles = 600000;
 const padBits = { A: 128, B: 64, SELECT: 32, START: 16, UP: 8, DOWN: 4, LEFT: 2, RIGHT: 1, NONE: 0 };
 const aliases = { HP: 'H_HP', X: 'H_X', Y: 'H_Y', VX: 'H_VX', VY: 'H_VY', OBJ: 'OTYPE' };
 const cells = new Set(['H_HP', 'H_X', 'H_Y', 'H_VX', 'H_VY', 'WISH']);
@@ -192,10 +194,10 @@ class Machine {
     try {
       this.nes.instruction();
       if (steps) {
-        this.until(afterPoll, 150000, promptBank);
+        this.until(afterPoll, promptCycles, promptBank);
         this.until(olmec ? steps.olmec : steps.game, 150000, olmec ? olmecBank : undefined);
       } else {
-        this.until(afterPoll, 150000);
+        this.until(afterPoll, promptCycles);
         this.until(afterPoll + 7);
       }
       // Pause before the step starts, with the caller's bank and stack restored.
