@@ -540,6 +540,8 @@ ends: lda #4
   lda #IT_BONE         \ on the dry
   jsr ALOOT
   ldx AMINE
+  lda #$FF             \ nobody's kill: GB_NOBODY of game-beasts.fth
+  sta OFRAME,x
   inc MFATE
   lda #0
   rts

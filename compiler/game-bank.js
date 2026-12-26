@@ -365,7 +365,7 @@ function build(art, generator, sound, out, tools) {
     names.forEach((n, i) => { if (at[s[n].page + ':' + s[n].frames[0]] !== i) throw Error('picture ' + n + ' of ' + area); });
   }
   const flash = sprites.sTeleporter.frames.map(f => hero2.at[sprites.sTeleporter.page + ':' + f]);
-  fs.writeFileSync(path.join(out, 'draw-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${PRG.sprites | 128} CONSTANT FRAMES_1`, `${THING.chest} CONSTANT T_CHEST`, `${first2('sChestOpen')} CONSTANT F_CHESTOPEN`, `${first2('sDiceRoll')} CONSTANT F_DICEROLL`, `${left('sFireFrogArmedL', 3)} CONSTANT F_FROGBOMB`, `${first2('sFlareCrate')} CONSTANT F_FLARECRATE`, ...rare.map(([n, [s]]) => `${first2(s)} CONSTANT F_${n}`),
+  fs.writeFileSync(path.join(out, 'draw-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${PRG.sprites | 128} CONSTANT FRAMES_1`, `${THING.chest} CONSTANT T_CHEST`, `${first2('sChestOpen')} CONSTANT F_CHESTOPEN`, `${first2('sDiceRoll')} CONSTANT F_DICEROLL`, `${left('sFireFrogArmedL', 3)} CONSTANT F_FROGBOMB`, `${left('sFishBone', 1)} CONSTANT F_FISHBONE`, `${first2('sFlareCrate')} CONSTANT F_FLARECRATE`, ...rare.map(([n, [s]]) => `${first2(s)} CONSTANT F_${n}`),
     ...table8('ITEM_FRAMES', Array.from({ length: 128 }, (_, i) => looksOf(i)[0])), ...table8('ITEM_LOOKS', Array.from({ length: 128 }, (_, i) => looksOf(i)[1])), ...table8('TELEPORTER_FRAMES', flash), ''].join('\n'));
   const lists8 = creaturePictures(JSON.parse(file('creature-states.json')), sprites);
   const second = l => ['shopkeeper', 'damsel', 'bullet', 'giantSpiderHang', 'giantSpider', 'ghost'].includes(l.type), beast = (page, f) => hero2.at[page + ':' + f] ?? (() => { throw Error('not in the second page: ' + page + ':' + f); })();

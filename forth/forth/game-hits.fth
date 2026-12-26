@@ -241,6 +241,8 @@ hit: ldy MI_X
   lda OTYPE,x
   cmp #IT_ARROW
   beq arrow
+  cmp #IT_FISHBONE     \ it breaks
+  beq arrow
   lda OVXL,x
   sta ITEM_VALUE
   lda OVXH,x

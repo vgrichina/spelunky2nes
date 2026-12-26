@@ -500,6 +500,8 @@ sides: lda ITEM_LOOKS,y
   jmp SIDED
 plain: cpy #$79
   beq frog
+  cpy #$7C
+  beq bone
   cpy #IT_SCEPTRE-$80
   bcs own
   cpy #IT_LAMPITEM-$80
@@ -508,6 +510,9 @@ plain: cpy #$79
   adc OFACE,x          \ carry is set
   sbc #0
 still: jmp PUT_SLOT
+bone: jsr THIRD_FRAMES
+  lda #F_FISHBONE
+  bne still            \ always
 own: jsr THIRD_FRAMES  \ sceptre, crown and ankh: each is the first in its area's page
   lda #0
   cpy #IT_CROWN-$80
@@ -754,6 +759,25 @@ axis: sec
   sta SPRX+1,x
   rts
 END-CODE
+CODE PUT_PLACE \ A = frame; SPRX, SPRY = its SPRX in the level. Carry set when OAM is full
+  pha
+  lda SPRX
+  sec
+  sbc CAMX
+  sta SPRX
+  lda SPRX+1
+  sbc CAMX+1
+  sta SPRX+1
+  lda SPRY
+  sec
+  sbc BASEY
+  sta SPRY
+  lda SPRY+1
+  sbc BASEY+1
+  sta SPRY+1
+  pla
+  jmp DRAW_FRAME
+END-CODE
 CODE PUT_BEAST \ X = slot of a creature, FACING is set
   lda CPIC,x           \ lists 75-126 are the third page: levels 5-15
   cmp #75
@@ -773,7 +797,22 @@ there: lda FACING
   lda #16
 left: sta GPX
   lda OFRAME,x
+  ldy OTYPE,x
+  cpy #93
+  beq jaws
   jmp PUT_SLOT
+jaws: jsr PUT_SLOT     \ the mega mouth has a second picture: GB_JAWS of game-beasts.fth
+  bcs full
+  ldx #3
+l: lda $7F0D,x
+  sta SPRX,x
+  dex
+  bpl l
+  lda $7F12
+  sta FACING
+  lda $7F11
+  jmp PUT_PLACE
+full: rts
 END-CODE
 CODE PUT_HELD \ what he holds, before him
   ldx HELD
@@ -821,25 +860,6 @@ CODE SECOND_FRAMES \ those of the boulder, the heads, dollars, poofs. Keeps X, Y
   sta MAPPER_BANK
   sta $5116
 there: rts
-END-CODE
-CODE PUT_PLACE \ A = frame; SPRX, SPRY = its SPRX in the level. Carry set when OAM is full
-  pha
-  lda SPRX
-  sec
-  sbc CAMX
-  sta SPRX
-  lda SPRX+1
-  sbc CAMX+1
-  sta SPRX+1
-  lda SPRY
-  sec
-  sbc BASEY
-  sta SPRY
-  lda SPRY+1
-  sbc BASEY+1
-  sta SPRY+1
-  pla
-  jmp DRAW_FRAME
 END-CODE
 CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells of game-rare.fth; 4: rubble. Carry set when OAM is full
   sta GI

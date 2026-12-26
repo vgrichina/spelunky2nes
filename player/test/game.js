@@ -782,7 +782,7 @@ function follow(s, seed, level, g, progress) {
   let listed = new Set();                                                       // creatures loaded before the things move in this step
   s.loaded = () => { listed = new Set(order().map(i => field('OSOURCE', i))); };
   play.w.missed = p => {                                                       // see compiler/game-link.js
-    if (p.active || p.source === 255) return false;
+    if (p.active || (p.source ?? 255) === 255) return false;                   // what was made in this step is loaded
     const { viewX: x, viewY: y } = play.w, far = s.sincePut > 12;                // a thing may also fly into one that sleeps outside the picture: the console looks only at those that are loaded
     if (listed.has(p.source) || far && p.x < x + 320 && p.x + 16 > x && p.y < y + 240 && p.y + 16 > y) return false;
     result[far ? 'outside' : 'missed']++; return true;

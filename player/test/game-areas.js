@@ -61,7 +61,7 @@ put('  let steps = 0;\n  const here', `  const creature = i => { const o = creat
     if (o.type === 'magma') { o.x += 8; o.y += 8; o.status = o.counter = 0; o.life = time; o.anim = state; } else if (o.type === 'magmaMan') { if (state === 99) { o.anim = time; delete o.counter; } else o.anim = field('OEXTRA', i) >> 4; } return o; };
   let steps = 0;\n  const here`);
 put('  const creature = i => ({ type', '  const creatureOf = i => ({ type');
-put(": must[i][k] & 255 : k === 'hp'", ": ['yeti', 'hawkman', 'vampire'].includes(must[i].type) ? Math.max(0, must[i].counter) & 255 : must[i][k] & 255 : k === 'hp'");
+put(": must[i][k] & 255 : k === 'hp'", ": must[i].type === 'piranha' && must[i].status === 3 ? must[i].bite : ['yeti', 'hawkman', 'vampire'].includes(must[i].type) ? Math.max(0, must[i].counter) & 255 : must[i][k] & 255 : k === 'hp'");
 put("['skull', 'shotgun', 'goldNugget',", "['skull', 'shotgun', 'spikeShoes', 'ropePile', 'bomb', 'explosion', 'goldNugget',");
 put('  result.pictured[a.list] =', "  if (o.type === 'manTrap') a.at = (o.anim >> 1) % lists[a.list - 1].frames.length;\n  result.pictured[a.list] =");
 // WALK=1: from level 5 through the exit of each level to the next, a short stay in each, with always hearts enough; 12 levels go from 5 to 15 and to a new cave
@@ -121,10 +121,27 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
   }
   // BEAST=type: levels that have one; he is put beside it with a whip
   if (process.env.BEAST) {
+    if (w.hero.fallTimer > 15) return null;   // the console has taken the hearts of this fall already
+    w.hero.hp = 99; s.set('H_HP', 99);
+    // LIFT=bone: a rock or skull turns into a fish bone beside one that is awake; he throws it
+    if (process.env.LIFT === 'bone' && !w.held) {
+      const o = play.items().find(o => ['rock', 'skull'].includes(o.type) && !o.held && play.slot(o) !== undefined && !(s.byte('OFL', play.slot(o)) & 4)), m = play.mobs().find(m => m.type === process.env.BEAST && m.active && !m.dead), n = o && play.slot(o);
+      if (o && m) for (const d of [28, -28, 36, -36]) { const x = m.x + 8 + d, y = m.y + 12; if (!free(x, y - 4)) continue;
+        const go = () => { for (const [k, v] of Object.entries({ OTYPE: 0xFC, OXL: x & 255, OXH: x >> 8, OYL: y & 255, OYH: y >> 8, OVXL: 0, OVXH: 0, OVYL: 0, OVYH: 0, OSTATUS: 0 })) s.poke(k, v, n); Object.assign(o, { type: 'fishBone', x, y, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, static: false, safe: false }); saw('a bone'); };
+        globalThis.beforeStep = go; return { kind: 'scene', name: 'throws a bone', x, y: y - 4, pad: 0, dash: [[0, 2], [B | DOWN, 2], [0, 4], [d > 0 ? 2 : 1, 4], [B, 2], [0, 40]] }; }
+    }
     const left = !w.held && play.items().find(o => ['fireFrogBomb', 'looseRope', 'fishBone'].includes(o.type) && !o.buried && (o.fuse ?? 99) > 30 && free(o.x, o.y));
     if (left) return { kind: 'scene', name: 'takes ' + left.type, x: left.x, y: left.y, pad: B | DOWN, dash: [[0, 4], [rnd(3) ? 1 : 2, 6], [B | [0, 8, DOWN][rnd(3)], 2], [0, 40]] };
     const all = play.mobs().filter(m => m.type === process.env.BEAST && !m.dead && !m.held);
-    const lies = process.env.LIFT && !w.held && all.find(m => m.active && (m.status < 3 || m.status === 98) && !m.vy && free(m.x + 8, m.y + 8));   // LIFT=1: one is stunned, and he lifts and throws it; LIFT=wall: it is put into the floor
+    // LIFT=dry: a fish lies on the dry beside him; LIFT=life: the mega mouth has lost some of its life
+    if (['dry', 'life'].includes(process.env.LIFT)) {
+      const m = all.find(m => m.active && !fed.has(m) && play.slot(m) !== undefined), n = m && play.slot(m);
+      if (m && process.env.LIFT === 'life') { fed.add(m); const life = [21, 11, 1][rnd(3)]; globalThis.beforeStep = () => { m.hp = life; s.poke('OHP', life, n); saw('weaker'); }; return { kind: 'scene', name: 'it is weaker', x: w.hero.x, y: w.hero.y, pad: 0, dash: [[0, 2]] }; }
+      if (m && process.env.LIFT === 'dry') for (let i = 0; i < 200; i++) { const x = m.x + rnd(160) - 80 & ~7, y = m.y - rnd(120) & ~15; if (!free(x + 4, y + 8) || !free(x + 4, y + 24) || w.kind[(y + 4 >> 4) * COLS + (x + 4 >> 4)] === KIND.water || w.kind[(y + 4 >> 4) * COLS + (x + 4 >> 4)] === KIND.waterTop) continue;
+        fed.add(m); w.hero.hp = 99; s.set('H_HP', 99); const go = () => { m.x = x; m.y = y; for (const [k, v] of [['OXL', x & 255], ['OXH', x >> 8], ['OYL', y & 255], ['OYH', y >> 8]]) s.poke(k, v, n); saw('on the dry'); }; globalThis.beforeStep = go;
+        return { kind: 'scene', name: 'looks at it', x: x + 4, y: y + 8, pad: 0, dash: [[0, 60]] }; }
+    }
+    const lies = !['dry', 'life', 'bone'].includes(process.env.LIFT) && process.env.LIFT && !w.held && all.find(m => m.active && (m.status < 3 || m.status === 98) && !m.vy && free(m.x + 8, m.y + 8));   // LIFT=1: one is stunned, and he lifts and throws it; LIFT=wall: it is put into the floor
     if (lies) {
       const n = play.slot(lies); globalThis.beforeStep = () => { lies.status = 98; lies.counter = 60; lies.vx = lies.vy = 0; for (const [k, v] of [['OXF', 98], ['OTIMERL', 60], ['OVXL', 0], ['OVXH', 0], ['OVYL', 0], ['OVYH', 0]]) s.poke(k, v, n); if (process.env.LIFT === 'wall') { lies.y += 8; s.poke('OYL', lies.y & 255, n); s.poke('OYH', lies.y >> 8, n); } saw('lifts ' + lies.type); };
       return { kind: 'scene', name: 'he lifts', x: lies.x + 8, y: lies.y + 8, pad: 0, dash: [[0, 3], [DOWN, 2], [B | DOWN, 2], [0, 4], [rnd(3) ? 1 : 2, 6], [B | [0, 8, DOWN][rnd(3)], 2], [0, 40]] };
@@ -282,9 +299,11 @@ put('  play.wake = () => {\n', '  play.wake = () => {\n    if (level > 4) for (c
 put('function game(g, seed, level', 'const watched = [], fed = new WeakSet();\nconst saw = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };\nfunction game(g, seed, level');
 // TRACK=type,from: all things of that kind in each step from there on, in the ROM and in the reference
 if (process.env.TRACK) put("      if (slots.length !== all.length) bad('list of things'", "      { const [t, n] = process.env.TRACK.split(','), f = o => `${o.x},${o.y} v ${o.vx},${o.vy} safe ${o.safe}`; if (result.steps >= +n) for (const m of play.mobs()) if (m.type === process.env.BEAST && Math.abs(m.x - play.w.hero.x) < 100) console.log(result.steps, m.type, m.x, m.y, 'status', m.status, 'pic', m.pic, 'wait', m.throwWait, m.vx, m.vy, 'slot', m.slot, play.slot(m)); if (result.steps >= +n) slots.forEach((v, i) => { if (all[i]?.type === t) console.log(result.steps, 'slot', v, 'fl', field('OFL', v), 'st', field('OSTATUS', v), f(actual(v)), '| ref', f(expected(all[i])), 'static', all[i].static); }); }\n      if (slots.length !== all.length) bad('list of things'");
-put("filter(i => ['skull', 'shotgun',", "filter(i => ['skull', 'fireFrogBomb', 'looseRope', 'fishBone', 'capePickup', 'shotgun',");
+put("filter(i => ['skull', 'shotgun',", "filter(i => ['skull', 'fireFrogBomb', 'looseRope', 'fishBone', 'capePickup', 'crate', 'shotgun',");
 put("(o.type !== 'skull' || o.held)) o.turn", "(o.type !== 'skull' && !o.late || o.held)) o.turn");   // a vampire's cape comes behind its skull, both in the next step
-put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    if (['sceptre', 'crown', 'ankh'].includes(o.type)) { const p = laterPictures(NAMES[areaNow])[o.type === 'crown' ? 'sCrown' : o.type === 'ankh' ? 'sAnkh' : o.left ? 'sSceptreLeft' : 'sSceptreRight']; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
+put('  const { page, frames, mirror } = lists[a.list - 1], flip = mirror && right;', "  if (o.type === 'jaws') { const p = laterSprites[['sJawsLeft', 'sJawsLeft', 'sJawsTurnL', 'sJawsTurnR'][o.pic]], one = (p, i, flip, x) => ({ page: p.page, frame: p.frames[i], flip, x, y: o.y }), r = o.pic === 1, b = laterSprites['sJawsBody' + (o.hp >= 20 ? 1 : o.hp >= 10 ? 2 : 3) + 'L']; saw('jaws life ' + (o.hp >= 20 ? 3 : o.hp >= 10 ? 2 : 1));\n    return o.pic > 1 ? one(p, a.at, false, o.x) : [one(p, a.at, r, o.x + 16 * r), one(b, 0, r, r ? o.x : o.x + 16)]; }\n  const { page, frames, mirror } = lists[a.list - 1], flip = mirror && right;");
+put('        if (isMob(o)) yield o.picture;', '        if (isMob(o)) yield* [o.picture].flat();');
+put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fishBone') return { page: laterSprites.sFishBone.page, frame: laterSprites.sFishBone.frames[0], flip: false, x: o.x, y: o.y };\n    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    if (['sceptre', 'crown', 'ankh'].includes(o.type)) { const p = laterPictures(NAMES[areaNow])[o.type === 'crown' ? 'sCrown' : o.type === 'ankh' ? 'sAnkh' : o.left ? 'sSceptreLeft' : 'sSceptreRight']; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
 put('s.music > 100', 's.music > 10');                                          // the walks are short
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");
 put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || (process.env.LAKE ? 5 + i % 4 : 5 + i % 11), state');
@@ -391,6 +410,10 @@ const swapped = (rom, bank, code, at, to) => { const b = 16 + bank * 0x2000, i =
 const FAULTS = {
   heldBat: rom => swapped(rom, 43, [0xA9, 9, 0x9D], 1, 4),                    // BEAST=vampire LIFT=1: the picture of one that lies, in his hands
   batSmoke: rom => swapped(rom, 43, [0xA9, 0xFF, 0x9D, 0x60, 0x78, 0x20], 1, 0),            // LIFT=wall: one that ends in a wall is his kill
+  dryKill: rom => swapped(rom, 44, [0xA9, 0xFF, 0x9D, 0x60, 0x78], 1, 0),     // BEAST=piranha LIFT=dry: a fish that dries out is his kill
+  boneBreaks: rom => swapped(rom, 18, [0xC9, 0xFC, 0xF0, 0x1D], 1, 0),        // BEAST=frog LIFT=bone: a fish bone stays whole when it hits
+  jawsLife: rom => swapped(rom, 67, [0xC9, 10, 0xB0], 1, 1),                  // BEAST=jaws LIFT=life: the body of one with little life
+  jawsTurn: rom => swapped(rom, 67, [0xA9, 31, 0x18], 1, 30),                 // BEAST=jaws: a pixel beside its place while it turns
   onRopes: rom => swapped(rom, 41, [0xE9, 3, 0xC9, 12], 3, 0),                // monkeys find no rope: BEAST=vampire LEVEL=5, start 15, step 464
   trapMeal: rom => swapped(rom, 67, [0x29, 0x18, 0x18, 0xF0], 1, 0),          // BEAST=manTrap FEED=damsel: the picture without her
   trapKill: rom => swapped(rom, 42, [0xA9, 0x40, 0x0D, 0x37, 0x7F], 1, 0),    // FEED=shopkeeper: the kill is not counted

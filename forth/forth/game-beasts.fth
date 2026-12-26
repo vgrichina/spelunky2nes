@@ -16,13 +16,17 @@ E6 CONSTANT GX
 67FE CONSTANT EXIT2_R
 67FF CONSTANT EXIT2_V   \ 0 none, else the bit that it sets in GEN_STATE: 8 to the City of Gold, 2 to the market. Bit 7: still closed
 FF CONSTANT GB_NOBODY  \ in OFRAME of one that spikes or lava killed: nobody gets the kill, area-base.fth
+7F0D CONSTANT GB_SECOND \ Olmec's background in level 16 (BG_RECORD_TILES), here levels 5-8, 6 bytes: x, y, frame, side; the mega mouth's second picture
 67BC CONSTANT GB_AYB   \ AYB of area-ice.fth: bit 3 the yeti is dead, bit 2 he has been counted
 CODE GB_COUNT \ X = slot of one that is dead, A = the place of its kind in XCOUNTS: it counts, and the items' code lists what it left. X stays
   tay
   inc ITEM_EPOCH
+  cpy #GB_MEGAMOUTHS   \ its OFRAME is FF as well while it turns
+  beq counts
   lda OFRAME,x
   cmp #GB_NOBODY
   beq no
+counts:
   clc
   lda XCOUNTS,y
   adc #1
@@ -155,6 +159,63 @@ at: adc GB_START_1-75,y
   cmp #1
   rts
 END-CODE
+CODE GB_JAWS \ the mega mouth is two pictures: OFRAME, and what PUT_BEAST of game-draw.fth finds in GB_SECOND: place, frame, side. While it turns there is only the second
+  jsr GB_PICTURE_1
+  lda OYL,x
+  sta GB_SECOND+2
+  lda OYH,x
+  sta GB_SECOND+3
+  lda CPIC,x
+  sec
+  sbc #GB_MOUTHS
+  cmp #2
+  bcs turns
+  tay
+  txa
+  pha
+  lda OHP,x
+  ldx #0
+  cmp #20
+  bcs life
+  inx
+  cmp #10
+  bcs life
+  inx
+life: lda GB_BODIES,x
+  sta GB_SECOND+4
+  pla
+  tax
+  lda ways,y
+  sta GB_SECOND+5
+  lda places,y
+  jmp sums
+turns: lda OFRAME,x
+  cmp #$FF
+  beq known
+  sta GB_SECOND+4
+  lda #$FF
+  sta OFRAME,x
+known: lda #0
+  sta GB_SECOND+5
+  tay
+  lda #31
+sums: clc
+  bmi left
+  adc OXL,x
+  sta GB_SECOND
+  lda OXH,x
+  adc #0
+  jmp high
+left: adc OXL,x
+  sta GB_SECOND
+  lda OXH,x
+  adc #$FF
+high: sta GB_SECOND+1
+  cpy #1               \ carry set: it looks to the right
+  rts
+ways: .byte 0 $40
+places: .byte 40 $E8
+END-CODE
 CODE GB_PICTURE
   ldy AREA_NUMBER
   cpy #4
@@ -167,8 +228,11 @@ CODE GB_PICTURE
 a1: lda OTYPE,x
   cmp #87
   beq trap
+  cmp #93
+  beq jaws
   jmp GB_PICTURE_1
 trap: jmp GB_TRAPPIC
+jaws: jmp GB_JAWS
 a2: jmp GB_PICTURE_2
 a4: jmp GB_PICTURE_4
 END-CODE

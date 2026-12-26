@@ -13,6 +13,7 @@ const PARTS = [40, 41, 42, 43, 44, 45, 46, 47, 48, 50, 51, 52];
 // Of each kind: what forth/tools/between-pack.js calls its killed, and a sprite for each of its picture boxes in `specs`. In the order of the types in their
 // PRG bank, as the number of a picture (OEXTRA) counts through the bank: `first`, as in compiler/area-mobs.js.
 // at: its place in the slot is so far left of and above that of its sprites. killed: null for what nobody kills. turns: false if it is never turned round. begins: number of the picture it has first. fast: pictures twice as fast as in the art's list
+const BODY = ['sJawsBody1L', 'sJawsBody2L', 'sJawsBody3L'];                                      // of the mega mouth, by its life
 const KINDS = {
   jungle: [
     { type: 'frog', killed: 'frogs', first: 0, sprites: ['sFrogLeft', 'sFrogJumpL'] },
@@ -21,6 +22,9 @@ const KINDS = {
     { type: 'manTrap', killed: 'mantraps', first: 0, sprites: ['sManTrapLeft', 'sManTrapEatL', 'sManTrapSleepL', 'sManTrapStunL'], more: ['sManTrapEatDamselL', 'sManTrapEatCavemanL', 'sManTrapEatShopkeeperL'] },   // more: GB_PICTURE takes them instead of the second
     { type: 'vampire', killed: 'vampires', first: 0, sprites: ['sVampireLeft', 'sVampireRunL', 'sVampireBatHang', 'sVampireBatLeft', 'sVampireStunL', 'sVampireBounceL', 'sVampireFallL', 'sVampireDieLL', 'sVampireDieLR', 'sVampireHeldL', 'sVampireJumpL'] },
     { type: 'zombie', killed: 'zombies', first: 4, sprites: ['sZombieLeft', 'sZombieJumpL'] },
+    { type: 'piranha', killed: 'piranhas', first: 0, sprites: ['sPiranhaLeft'] },
+    { type: 'deadFish', killed: 'deadfish', first: 1, sprites: ['sDeadFishLeft'] },
+    { type: 'jaws', killed: 'megamouths', first: 2, sprites: ['sJawsLeft', 'sJawsLeft', 'sJawsTurnL', 'sJawsTurnR'], more: BODY, shift: { sJawsTurnL: -31, sJawsTurnR: -31, ...Object.fromEntries(BODY.map(n => [n, -24])) } },   // shift: so far to the left, to stay within the bounds of drawing; GB_JAWS takes it back
   ],
   ice: [
     { type: 'yeti', killed: 'yetis', first: 0, sprites: ['sYetiLeft', 'sYetiRunLeft', 'sYetiThrowL', 'sYetiStunL', 'sYetiBounceL', 'sYetiFallL', 'sYetiDieLL', 'sYetiDieLR', 'sYetiDeadL', 'sYetiHeldL', 'sYetiDHeldL'] },
@@ -46,7 +50,7 @@ const KINDS = {
 const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly'], BODIES = ['yeti', 'alienBoss', 'hawkman'];         // nothing that a trap sees; who counts when it dies, not when its body goes
 // What they leave, and what only some areas have. It stands first in the same page: PUT_ITEM of game-draw.fth takes 0 and 1 for the sceptre, 0 for ankh and crown, and one number
 // for the fire frog's bomb in every area. So the jungle's one picture of a jumping fire frog fills the second place there
-const SCEPTRE = ['sSceptreRight', 'sSceptreLeft'], LEFT = { jungle: ['sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL'], ice: ['sCrown'], temple: SCEPTRE, olmec: [...SCEPTRE, 'sFireFrogArmedL', 'sCavemanWorshipR'] };
+const SCEPTRE = ['sSceptreRight', 'sSceptreLeft'], LEFT = { jungle: ['sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL', 'sFishBone'], ice: ['sCrown'], temple: SCEPTRE, olmec: [...SCEPTRE, 'sFireFrogArmedL', 'sCavemanWorshipR'] };
 const BEASTS = Object.values(KINDS).flat(), NAMES = BEASTS.map(b => b.type);
 const OLMEC = [...KINDS.temple, ...KINDS.jungle].filter(b => ['hawkman', 'magma', 'magmaMan', 'frog', 'fireFrog'].includes(b.type));
 const kindsFor = area => area === 'olmec' ? OLMEC : KINDS[area];
@@ -75,6 +79,11 @@ function page(area) {
     const i = own.at[sprites[n].page + ':' + f], a = own.frames.readUInt16LE(1 + 2 * i); if (done.has(i)) continue; done.add(i);
     for (let k = 0; k < own.frames[a]; k++) for (const j of [1, 4]) own.frames[a + 4 * k + j] += b.at;
   }
+  for (const b of kinds) for (const n in b.shift) for (const f of new Set(sprites[n].frames)) {
+    const i = own.at[sprites[n].page + ':' + f], a = own.frames.readUInt16LE(1 + 2 * i); if (done.has(i)) continue; done.add(i);
+    for (let k = 0; k < own.frames[a]; k++) own.frames[a + 4 * k + 4] += b.shift[n];
+  }
+  if (kinds.some(b => b.shift)) { own.reach.l = own.reach.r = 0; for (let i = 0; i < own.frames[0]; i++) for (let a = own.frames.readUInt16LE(1 + 2 * i), k = 0; k < own.frames[a]; k++) for (const x of [own.frames.readInt8(a + 4 * k + 4), -own.frames.readInt8(a + 4 * k + 4) - 8]) { own.reach.l = Math.max(own.reach.l, -x); own.reach.r = Math.max(own.reach.r, x); } }
   return own;
 }
 
@@ -115,8 +124,9 @@ function words(game, out) {
   const olmecList = b => each[3].all.findIndex(l => l.type === b.type);
   const olmecStarts = table('GB_LIST_4', byType(b => olmecList(b) < 0 ? 0 : FIRST + olmecList(b) - b.first)) +
     table('GB_MARK_4', byType(b => olmecList(b) < 0 ? 0 : 128 | FIRST + olmecList(b) + (b.begins ?? 0)));
-  fs.writeFileSync(path.join(out, 'beasts-link.fth'), `\\ Made by compiler/area-beasts.js\nHEX\n${hex(THING.damsel)} CONSTANT GB_LADY\n${hex(THING.yeti)} CONSTANT GB_YETI\n${hex(THING.hawkman)} CONSTANT GB_HAWK\n${hex(killed('hawkmen'))} CONSTANT GB_HAWKS\n${hex(FIRST + lists('jungle').findIndex(l => l.type === 'manTrap'))} CONSTANT GB_MANTRAP\n${hex(killed('mantraps'))} CONSTANT GB_MANTRAPS\n${hex(killed('yetis'))} CONSTANT GB_YETIS\n${hex(killed('alienbosses'))} CONSTANT GB_BOSSES\n${ways()}${hex(fixed.get('CHANGE-CELL') ?? fail('CHANGE-CELL is not on the fixed side'))} CONSTANT CHANGE_CELL\n${[...used].map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('')}` +
+  fs.writeFileSync(path.join(out, 'beasts-link.fth'), `\\ Made by compiler/area-beasts.js\nHEX\n${hex(THING.damsel)} CONSTANT GB_LADY\n${hex(THING.yeti)} CONSTANT GB_YETI\n${hex(THING.hawkman)} CONSTANT GB_HAWK\n${hex(killed('hawkmen'))} CONSTANT GB_HAWKS\n${hex(FIRST + lists('jungle').findIndex(l => l.type === 'manTrap'))} CONSTANT GB_MANTRAP\n${hex(FIRST + lists('jungle').findIndex(l => l.type === 'jaws'))} CONSTANT GB_MOUTHS\n${hex(killed('megamouths'))} CONSTANT GB_MEGAMOUTHS\n${hex(killed('mantraps'))} CONSTANT GB_MANTRAPS\n${hex(killed('yetis'))} CONSTANT GB_YETIS\n${hex(killed('alienbosses'))} CONSTANT GB_BOSSES\n${ways()}${hex(fixed.get('CHANGE-CELL') ?? fail('CHANGE-CELL is not on the fixed side'))} CONSTANT CHANGE_CELL\n${[...used].map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('')}` +
     each.map(e => e.text).join('') +
+    table('GB_BODIES', BODY.map(n => page('jungle').at[spritesOf('jungle')[n].page + ':' + spritesOf('jungle')[n].frames[0]])) +
     lavaTables(table) + table('GB_TBASE', base) + table('GB_TRIGHT', boxes.map(([x, , w]) => x + w - 1)) + table('GB_TWIDE', boxes.map(b => b[2] - 1)) + table('GB_TTOP', boxes.map(b => b[1])) + table('GB_THIGH', boxes.map(b => b[3] - 1)) +
     table('GB_LIST', byType(b => FIRST + listOf(b) - b.first + 256 & 255)) + table('GB_MARK', byType(b => 128 | FIRST + listOf(b) + (b.begins ?? 0))) + olmecStarts + 'DECIMAL\n', 'latin1');
 }
