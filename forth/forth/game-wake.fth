@@ -90,10 +90,10 @@ many: lda #1
   sta THPTR
   lda #>THINGS
   sta THPTR+1
-loop: lda (THPTR),y
-  beq end
-  lda CREATED,x
+loop: lda CREATED,x      \ the terminator has no slot, and CREATED is clear there
   bne step0
+  lda (THPTR),y
+  beq end
   iny
   lda (THPTR),y
   sec

@@ -110,22 +110,56 @@ known: clc             \ what MBOXES of mobs-shop.fth makes of its box, the low 
   sta $7214
   lda OHEIGHT,x
   sta $7215
+  lda AREA_NUMBER
+  beq l
+  lda $7215
+  \ The common later-area box uses entry zero of the four HIT_F tables.
+  \ Bias the low-byte origin and extent once for this flying item.
+  clc
+  adc #15
+  sta GTMP
+  lda $7214
+  clc
+  adc #15
+  sta TEMP
+  lda $7210
+  clc
+  adc #4
+  sta $7211
+  lda $7212
+  clc
+  adc #16
+  sta $7213
 l: ldy FLIES           \ does one of the creatures touch it? The low bytes tell in nearly all cases; CREATURE_FIND knows
   ldx $702F,y          \ MORDER - 1
   lda OTYPE,x
   beq far
   cmp #85
   bcc t
-  cmp #$E4             \ MT_SIGHT and what follows are no creatures
-  bcs far
+  cmp #97
+  bcc common
   cmp #$E0
-  bcs mines
-  cmp #97              \ levels 5-15: 16 by 16 pixels, the first entry. Jaws, the yeti king and what follows are bigger
-  bcs near
-  cmp #93
+  bcc near
+  cmp #$E4             \ looks, webs and bullets are no creatures
+  bcs far
+  bcc mines
+common: cmp #93       \ jaws uses its own box
   beq near
+  ldy AREA_NUMBER
+  bne later
   lda #0
   beq t
+later: lda $7211
+  sec
+  sbc OXL,x
+  cmp TEMP
+  bcs far
+  lda $7213
+  sec
+  sbc OYL,x
+  cmp GTMP
+  bcc near
+  bcs far
 mines: and #$3F
 t: tay
   sec
@@ -133,11 +167,11 @@ t: tay
   sbc OXL,x
   clc
   adc HIT_FX,y
-  sta $7213
+  sta IG_R
   lda HIT_FW,y
   clc
   adc $7214
-  cmp $7213
+  cmp IG_R
   bcc far
   beq far
   sec
@@ -145,11 +179,11 @@ t: tay
   sbc OYL,x
   clc
   adc HIT_FY,y
-  sta $7213
+  sta IG_R
   lda HIT_FH,y
   clc
   adc $7215
-  cmp $7213
+  cmp IG_R
   bcc far
   bne near
 far: dec FLIES

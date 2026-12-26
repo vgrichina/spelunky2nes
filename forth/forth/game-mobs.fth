@@ -23,13 +23,12 @@ OTIMERH CONSTANT CWAIT \ steps until the next; bit 7: his death has been counted
 E5 CONSTANT T_WEBBALL
 E6 CONSTANT T_BULLET
 CODE BEFORE-CREATURES \ and what THROTTLE-STEP must know: where he is, how many steps
-  ldy #1
-f: lda H_X,y
-  sta FOCUSX,y
-  lda H_Y,y
-  sta FOCUSY,y
-  dey
-  bpl f
+  .rep 2
+  lda H_X+I
+  sta FOCUSX+I
+  lda H_Y+I
+  sta FOCUSY+I
+  .end
   inc STEPS
   bne s
   inc STEPS+1
@@ -122,13 +121,12 @@ no: ldy HELDWAS        \ the shopkeeper has taken him, and he lets go: the creat
   bpl fire
   lda #0
   sta OHOLDER,y
-fire: ldy #3
-  lda #30              \ one of them has just shot
-k: cmp MKFIRE,y
+fire: lda #30          \ one of them has just shot
+  .rep 4
+  cmp MKFIRE+I
   beq shot
-  dey
-  bpl k
-quiet: rts
+  .end
+  rts
 shot:
   lda #31
   sta OLDNOISE

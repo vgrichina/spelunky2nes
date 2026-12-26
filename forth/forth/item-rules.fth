@@ -1027,12 +1027,9 @@ CODE IG_MOVE \ X = slot, A = contact bits. Check for solid when OSTATUS says it 
   rts
 free: jsr IG_MOVE_NATIVE
   pha
-  lda DYN_NEAR_COUNT     \ the list of near push blocks lies on the bounds of OBJECT_VISIBLE: count them again
-  beq kept
   lda #0
   sta DYN_NEAR_COUNT
-  jsr IG_UPDATE_VIEW
-kept: pla
+  pla
   rts
 END-CODE
 CODE IG_TREASURE_MOTION

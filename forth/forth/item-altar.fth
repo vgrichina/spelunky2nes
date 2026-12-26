@@ -228,7 +228,17 @@ cell: lsr a
   rts
 END-CODE
 CODE KA-LEFT ( -- ) \ who does not lie there any more is forgotten
-  ldy #6
+  lda KA_BODIES
+  and KA_BODIES+2
+  and KA_BODIES+4
+  and KA_BODIES+6
+  bpl scan
+  lda KA_BODIES+1
+  ora KA_BODIES+3
+  ora KA_BODIES+5
+  ora KA_BODIES+7
+  bpl done
+scan: ldy #6
 loop: lda KA_BODIES+1,y
   bmi stays
   lda #$FF
@@ -238,7 +248,7 @@ stays: and #127
   dey
   dey
   bpl loop
-  rts
+done: rts
 END-CODE
 CODE KA-WORTH ( slot -- slot halves ) \ half as much if he is dead, and she always the same
   ldy 0,x
