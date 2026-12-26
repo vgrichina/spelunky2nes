@@ -2,6 +2,8 @@ const {image,blit,crop,scale}=require('./art-images');
 const {quantize,render,histogram,choose,capHighlights}=require('./art-colour');
 const {planar,BG,BackgroundBanks}=require('./tiles-mines');
 const {UNUSED_SPRITES}=require('./art-scope');
+const {digits}=require('./art-overrides');
+const {ordinary}=require('./mine-colours');
 const fs=require('fs');
 const path=require('path');
 const EXTRA_FONT = {
@@ -19,16 +21,20 @@ function font(src){
   }
   return glyphs;
 }
-function hud(src){
-  const glyphs=font(src),chr=Buffer.alloc(4096),icons={},excluded=[],white=BG[2];
+function hud(src,themed=false){
+  const palettes=themed?ordinary.slice(0,4):BG;
+  const glyphs=font(src),chr=Buffer.alloc(4096),icons={},excluded=[],white=palettes[2],pictures={};
   glyphs.forEach((p,i)=>planar(p).copy(chr,(i+32)*16));
   const names=['sHeart','sBombIcon','sRopeIcon','sDollarSign','sHoldItemIcon','sCompassIcon','sStickyBombIcon','sTimerIcon',...Array.from(src.sprites.keys()).filter(n=>/Icon$|Ico$/.test(n))];
   let tile=0;
   function icon(name,frame,tiles,key=name){
-    const im=src.sprite(name,frame),pal=choose(histogram([im],false),BG,false),p=quantize(im,BG[pal],false);
+    const im=src.sprite(name,frame),bomb=key==='sMineBombIcon';
+    const pal=bomb?2:choose(histogram([im],false),BG,false);
+    const p=bomb?digits('mine-bomb-icon',16,16):quantize(im,BG[pal],false);
     if(im.w!==16||im.h!==16)throw Error(`Unexpected HUD icon size: ${name}`);
     for(let y=0;y<16;y+=8)for(let x=0;x<16;x+=8){const t=Buffer.alloc(64);for(let j=0;j<8;j++)p.copy(t,j*8,(y+j)*16+x,(y+j)*16+x+8);planar(t).copy(chr,tiles[(y>>3)*2+(x>>3)]*16);}
     icons[key]={tiles,palette:pal,source:name,frame};
+    pictures[key]=p;
   }
   for(const name of new Set(names)){
     if(tile===32)tile=96;
@@ -46,10 +52,14 @@ function hud(src){
   for(const name of ['sCompassDown','sCompassLL','sCompassLR','sCompassLeft','sCompassRight','sCompassSmallDown','sCompassSmallLL','sCompassSmallLR','sCompassSmallLeft','sCompassSmallRight']){
     if(tile+4>256)throw Error('HUD CHR full');icon(name,0,[tile,tile+1,tile+2,tile+3]);tile+=4;
   }
+  if(themed){
+    if(tile+4>256)throw Error('HUD CHR full');
+    icon('sBombIcon',0,[tile,tile+1,tile+2,tile+3],'sMineBombIcon');
+  }
   const preview=image(256,48);
-  const first=['sHeart','sBombIcon','sRopeIcon','sDollarSign'];
+  const first=['sHeart',themed?'sMineBombIcon':'sBombIcon','sRopeIcon','sDollarSign'];
   function text(dst,str,x,y){for(const c of str.toUpperCase()){const p=glyphs[c.charCodeAt(0)-32];if(p)blit(dst,render(p,8,8,white,true),x,y);x+=8;}}
-  first.forEach((name,i)=>{const im=src.sprite(name),p=quantize(im,BG[icons[name].palette],false);blit(preview,render(p,16,16,BG[icons[name].palette]),i*64,8);});
+  first.forEach((name,i)=>blit(preview,render(pictures[name],16,16,palettes[icons[name].palette]),i*64,8));
   ['04','04','04','1234'].forEach((s,i)=>text(preview,s,i*64+16,16));
   text(preview,'ITEM  ROPE  BOMB  PASTE',8,32);
   return {chr,icons,glyphs,preview,text,excluded};

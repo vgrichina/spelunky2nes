@@ -8,7 +8,10 @@
 // the deep end of the return stack: game.js and game-areas.js fail if that comes below 0170. USE-AREA of forth/forth/game-area.fth loads it anew for each level.
 const fs = require('fs'), path = require('path');
 const AREAS = ['mines', 'jungle', 'ice', 'temple', 'olmec'], K8 = 0x2000, K4 = 0x1000;
-const TABLES = 0x100, BLOCK = 0xD800, CODE = 0xD880, SONGS = ['lush', 'ice', 'temple', 'boss'], SONG = 56, GEN = 32;
+const behind = require('../forth/tools/behind');
+const TABLES = 0x100, BLOCK = 0xD800, CODE = 0xD880;
+const PALETTE_VARIANTS = 0xDB00, PALETTE_END = 0xDB80, PALETTE_BYTES = 3 * 32;
+const SONGS = ['lush', 'ice', 'temple', 'boss'], SONG = 56, GEN = 32;
 const kinds = () => require('./kinds').romKinds().kinds;
 // [name, bytes, value for an area's looks]; the names are used by the game's Forth files as places in RAM
 const cave = n => Array.from({ length: 16 }, (_, i) => n[`bgCave_${i & 3}_${i >> 2}`] ?? fail('bgCave ' + i));
@@ -59,10 +62,17 @@ function join(game, title, out, gen) {
   const chr = (n, bytes, last) => { if (n + Math.ceil(bytes.length / K4) > last) fail('too many tiles at ' + n); if (tiles(n).subarray(0, bytes.length).some(b => b && b !== 255)) fail(`tiles ${n} are in use`); bytes.copy(tiles(n)); };
   // the code of the data banks
   const code = fs.readFileSync(path.join(out, 'area-bank.bank')).subarray(CODE - 0xC000), door = address(path.join(out, 'area-bank.sym'), 'A_DOOR');
-  if (CODE + code.length > 0xDFFD) fail('the code of the data banks is too long');
+  if (CODE + code.length > PALETTE_VARIANTS) fail('the code of the data banks overlaps the palette variants');
   const finish = (a, to) => { const b = block(game, a); b.bytes.copy(to, BLOCK - 0xC000); code.copy(to, CODE - 0xC000); to.set([0x4C, door & 255, door >> 8], K8 - 3); return b; };
   const mines = Buffer.from(at(2));
-  if (mines.subarray(BLOCK - 0xC000).some(b => b && b !== 255)) fail('bank 2 has something at D800');
+  const empty = bytes => bytes.every(b => b === 0 || b === 255);
+  const variantAt = PALETTE_VARIANTS - 0xC000;
+  const backdropAt = behind.ADDRESS - 0xC000;
+  const variants = fs.readFileSync(path.join(game, 'art/pal-levels.bin'));
+  if (!empty(mines.subarray(BLOCK - 0xC000, variantAt)) ||
+      !mines.subarray(variantAt, variantAt + PALETTE_BYTES).equals(variants) ||
+      !empty(mines.subarray(variantAt + PALETTE_BYTES, backdropAt)) ||
+      !empty(mines.subarray(backdropAt + behind.SIZE))) fail('unexpected data in bank 2 after D800');
   finish(0, at(2));
   const generator = fs.readFileSync(gen); if (generator.length !== 8 * K8) fail(gen);
   for (let i = 0; i < 8; i++) put(GEN + i, generator.subarray(i * K8, (i + 1) * K8));
@@ -91,13 +101,19 @@ function join(game, title, out, gen) {
     });
     for (const s of [...G.GUESTS, ...G.GUESTS2, ...Object.values(G.ANIMS)]) if (JSON.stringify([sprites[s].page, sprites[s].frames]) !== JSON.stringify([mine[s].page, mine[s].frames])) fail(`${s} of ${AREAS[a]} is not where the mines have it`);
     // looks, colours, what the items' code asks of a type: as in bank 2, with this area's looks
-    const from = Buffer.from(mines), data = (() => { const { rest } = block(game, a); Buffer.from(rest).copy(from, 0x1700); return packAreaData(a, { looks: file('looks.bin'), palette: file('pal.bin'), kindFlags: Buffer.from(kinds().map(k => k.flags)), spriteBase: base(a), frameBanks: [l.frameFirst, l.frameFirst + 1], base: from }); })();
+    const names = JSON.parse(file('looks.json')), looks = file('looks.bin'), palette = file('pal.bin');
+    const masks = behind.floorMasks(names, looks, bg);
+    fs.writeFileSync(path.join(game, 'art', 'behind-' + a + '.bin'), masks);
+    const from = Buffer.from(mines), data = (() => { const { rest } = block(game, a); Buffer.from(rest).copy(from, 0x1700); return packAreaData(a, { looks, palette, kindFlags: Buffer.from(kinds().map(k => k.flags)), spriteBase: base(a), frameBanks: [l.frameFirst, l.frameFirst + 1], base: from }); })();
     mines.copy(data, 0x600, 0x600, 0x1700);
+    // Later areas reuse their own palette in all three variant slots.
+    for (let i = 0; i < PALETTE_BYTES; i += 32) palette.copy(data, variantAt + i);
+    behind.packBehind(names, data, masks).copy(data, backdropAt);
     finish(a, data); put(l.prg, data);
     layouts.push(`${AREAS[a]}: ${bg.length >> 10} + ${windows.length * 8} KB of tiles`);
   }
   fs.writeFileSync(path.join(out, 'areas.nes'), rom);
   console.log(`areas: ${code.length} bytes of code in each data bank; ${layouts.join(', ')}`);
 }
-module.exports = { AREAS, TABLES, places, constants, block, base };
+module.exports = { AREAS, TABLES, PALETTE_VARIANTS, PALETTE_END, PALETTE_BYTES, places, constants, block, base };
 if (require.main === module) { const [what, ...args] = process.argv.slice(2); ({ bank, join })[what](...args); }

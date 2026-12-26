@@ -9,7 +9,7 @@ const {windows,planWindows,tileFor,slotFor,pairFor}=require('./art-windows');
 const {overlayRope}=require('./art-ropes');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 function verify(root,out){
-  const src=source(root),bg=background(src),sp=sprites(src),stream=streamBanks(sp),w=windows(sp,stream),rope=overlayRope(src,bg),dir=path.join(out,'window');
+  const src=source(root),bg=background(src,true),sp=sprites(src,true),stream=streamBanks(sp),w=windows(sp,stream),rope=overlayRope(src,bg),dir=path.join(out,'window');
   const file=n=>fs.readFileSync(path.join(dir,n)),json=n=>JSON.parse(file(n)),suffix=i=>i?'-'+i:'';
   const layout=json('sprite-window-layout.json'),colors=json('sprites.json'),alternates=json('frame-alternates.json');
   assert.deepEqual(colors,sp.meta);assert.deepEqual(layout,w.layout);assert.deepEqual(json('sprite-window-inventory.json'),w.inventory);
@@ -93,7 +93,7 @@ function verify(root,out){
   const mixed=exercise(common,1000);console.log('Mixed-state stress',JSON.stringify(mixed));assert.equal(mixed.failed,0);
   const crowded=exercise([...common,['sRope'],['sEmeraldBig','sRubyBig','sSapphireBig'],['sBombsGet','sRopeGet','sItemGet'],['sExplosion']],1000);
   console.log('Crowded artificial stress (includes both rare creatures, ghost, explosion and words)',JSON.stringify(crowded));
-  const {createGenerator,loadData}=require('../reference/gen'),{things}=require('./things'),gen=createGenerator(loadData(root,bg.names));
+  const {createGenerator,loadData}=require('../reference/gen'),{things}=require('./things').romThings(false),gen=createGenerator(loadData(root,bg.names));
   const rest=new Set(JSON.parse(fs.readFileSync(path.join(out,'rest-sprites.json'))).entries.map(e=>e.type));
   const movement={snake:['sSnakeWalkL'],bat:['sBatHang','sBatLeft'],spiderHang:['sSpiderHang','sSpider','sSpiderFlip'],giantSpiderHang:['sGiantSpiderHang','sGiantSpider','sGiantSpiderSquirt'],caveman:['sCavemanLeft','sCavemanRunLeft','sCavemanStunL'],fakeBones:['sFakeBonesLeft','sSkeletonCreateL','sSkeletonWalkLeft'],scarab:['sScarab'],shopkeeper:['sShopLeft','sShopRunLeft','sShopThrowL'],damsel:['sDamselLeft','sDamselRunL','sDamselStunL']};
   const sourceName=new Map(things.filter(t=>t.object).map(t=>[t.id,/^\/\/ sprite (\S+)/.exec(fs.readFileSync(path.join(root,'objects',t.object+'.gml'),'utf8'))?.[1]]));

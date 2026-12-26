@@ -39,6 +39,9 @@ if (first === '--banks') {
 const src = first, out = second, DRAW = 0xF00, DRAW_END = 0x1C00, dir = path.join(out, 'items'), read = f => fs.readFileSync(path.join(src, f), 'latin1');
 const write = (f, s) => fs.writeFileSync(path.join(dir, f), s, 'latin1');
 fs.mkdirSync(dir, { recursive: true });
+// The game supplies the palette pointer and draws the mine heart in the HUD.
+const engine = swap(read('forth/forth/engine.fth'), 'pal: lda $C500,y', 'pal: lda (PTR),y');
+write('engine.fth', swap(engine, 'lda #$08       \\ HUD uses background only, including the very first visible line', 'lda #$18       \\ the HUD heart uses sprites'));
 
 // --- the parts of the items' sources ---
 const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();

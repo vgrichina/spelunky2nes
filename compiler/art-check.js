@@ -2,7 +2,8 @@ const assert=require('assert/strict');
 const fs=require('fs');
 const path=require('path');
 const {source}=require('./art-images');
-const {background}=require('./tiles-mines');
+const {background,BG}=require('./tiles-mines');
+const {variants}=require('./mine-colours');
 const {sprites}=require('./sprites-mines');
 const {hud,screens}=require('./art-screens');
 const {rgbOf}=require('./art-colour');
@@ -12,7 +13,12 @@ const {tables,litAt}=require('./art-lighting');
 const {creatureStates,expected:creatureStatus}=require('./art-creatures');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 function verify(root,out){
-  const src=source(root),bg=background(src),sp=sprites(src),file=n=>fs.readFileSync(path.join(out,n));
+  const src=source(root),bg=background(src,true),sp=sprites(src,true),legacy=sprites(src),file=n=>fs.readFileSync(path.join(out,n));
+  const legacyByName=new Map(legacy.animations.map(a=>[a.name,a]));
+  assert.deepEqual(file('pal-levels.bin'),variants);
+  const ghostVariants=Buffer.from(variants);
+  for(let i=27;i<ghostVariants.length;i+=32){assert.equal(ghostVariants[i],0x37);ghostVariants[i]=0x30;}
+  assert.deepEqual(file('pal-levels-ghost.bin'),ghostVariants);
   const looks=file('looks.bin'),chr=file('chr.bin');assert.equal(looks.length,1280);assert.equal(chr.length%4096,0);assert.equal(file('pal.bin').length,32);
   for(const l of bg.looks.filter(Boolean)){const bank=looks[1024+l.id]&63,pal=looks[1024+l.id]>>6;assert.equal(pal,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){const q=(y>>3)*2+(x>>3),tile=looks[q*256+l.id];assert.equal(pixel(chr,bank*4096+tile*16,x%8,y%8),l.p[y*16+x]);}}
   const darkPal=file('dark-pal.bin'),darkLooks=file('dark-looks.bin');
@@ -43,10 +49,10 @@ function verify(root,out){
   for(const e of rest.entries){assert.equal(e.page,sp.meta[e.sprite].page);assert.equal(e.frame,sp.meta[e.sprite].frames[0]);if(e.type!==null){assert.equal(rest.table[e.type],e.page);assert.equal(rest.table[256+e.type],e.frame);}}
   for(const e of rest.fitting){assert(e.bounds[0]>=0&&e.bounds[1]>=0&&e.bounds[2]<16&&e.bounds[3]<16);assert.equal(rest.table[e.type],255);}
   console.log('Verified 256 lit/unlit ExRAM forms, three light positions, matching ladder rungs and all mandatory resting sprites.');
-  for(const [name,pal,body] of [['sRuby',3,2],['sRubyBig',3,2],['sSapphire',3,1],['sSapphireBig',3,1]]){
+  for(const [name,pal,body] of [['sRuby',0,2],['sRubyBig',0,2],['sSapphire',2,1],['sSapphireBig',2,1]]){
     const l=bg.looks[bg.names[name]];assert.equal(l.pal,pal);assert(l.p.includes(body),name);
   }
-  for(const [name,pal,body,color] of [['sRuby',3,1,6],['sRubyBig',3,1,6],['sSapphire',1,1,2],['sSapphireBig',1,1,2],['sEmerald',1,2,9],['sEmeraldBig',1,2,9]]){
+  for(const [name,pal,body,color] of [['sRuby',3,1,22],['sRubyBig',3,1,22],['sSapphire',1,1,3],['sSapphireBig',1,1,3],['sEmerald',1,2,9],['sEmeraldBig',1,2,9]]){
     const a=sp.animations.find(a=>a.name===name);assert.equal(a.pal,pal);assert(a.frames[0].p.includes(body),name);assert.equal(sp.palettes[pal][body],color);
   }
   // Small gameplay-critical sprites need their highlights even on black.
@@ -95,11 +101,12 @@ function verify(root,out){
       timingCount++;
     }
     for(let i=0;i<a.frames.length;i++){
-      const f=a.frames[i],id=meta.frames[i];assert(id<fr[0]);const off=fr.readUInt16LE(1+2*id),n=fr[off];assert.equal(n,f.parts.length);
+      const f=a.frames[i],old=legacyByName.get(a.name).frames[i],id=meta.frames[i];assert(id<fr[0]);
+      const off=fr.readUInt16LE(1+2*id),n=fr[off];assert.equal(n,old.parts.length);
       const result=Buffer.alloc(f.p.length),lines=new Map();
       for(let j=0;j<n;j++){
         const k=off+1+j*4,dy=fr.readInt8(k),dx=fr.readInt8(k+3),tile=fr[k+1],attr=fr[k+2],base=(tile&1)*4096+(tile&254)*16;
-        assert.equal(attr&3,a.pal);
+        assert.equal(attr,old.parts[j].attr);
         for(let y=0;y<16;y++){
           lines.set(y+dy,(lines.get(y+dy)||0)+1);
           for(let x=0;x<8;x++){
@@ -109,10 +116,11 @@ function verify(root,out){
           }
         }
       }
-      assert.deepEqual(result,f.p,`${a.name}-${i}`);const max=Math.max(0,...lines.values());assert.equal(max,f.max);maxAll=Math.max(maxAll,max);if(a.group==='hero'){assert(max<=2);maxHero=Math.max(maxHero,max);}
-      const bankFrame=bankFrames[a.name][i];assert.equal(bankFrame.length,n);assert(new Set(bankFrame.map(t=>t[1])).size<=1);
+      assert.deepEqual(result,old.p,`legacy ${a.name}-${i}`);const max=Math.max(0,...lines.values());assert.equal(max,old.max);maxAll=Math.max(maxAll,f.max);if(a.group==='hero'){assert(max<=2);maxHero=Math.max(maxHero,max);}
+      const bankFrame=bankFrames[a.name][i];assert.equal(bankFrame.length,f.parts.length);assert(new Set(bankFrame.map(t=>t[1])).size<=1);
       const streamed=Buffer.alloc(f.p.length);
-      for(const [dy,bank,pair,attr,dx] of bankFrame){
+      for(const [j,[dy,bank,pair,attr,dx]] of bankFrame.entries()){
+        assert.equal(attr,f.parts[j].attr);
         assert(bank>=0&&bank*1024<physical.length&&pair>=0&&pair<32);bankCoverage[bank].add(pair);
         for(let y=0;y<16;y++)for(let x=0;x<8;x++){
           const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(physical,bank*1024+pair*32+(py>>3)*16,px,py%8);
@@ -149,7 +157,13 @@ function verify(root,out){
   const offsets=[[0,0],[-1,1],[0,2],[0,0],[-1,1],[0,1]];
   run.frames.forEach((f,i)=>{const [dx,dy]=offsets[i];for(let y=0;y<9;y++)for(let x=0;x<16;x++){const X=x+dx;if(X>=0&&X<16)assert.equal(f.p[(y+dy)*16+X],stand[y*16+x],`Run head frame ${i}`);}});
   console.log('147 hero overrides present; all six running heads match the standing head at their bob offsets.');
-  const h=hud(src),screenData=screens(src,bg,sp,h),hudChr=file('hud.bin');assert.equal(hudChr.length,4096);assert.deepEqual(hudChr,h.chr);
+  const h=hud(src,true),screenData=screens(src,background(src),sp,h),hudChr=file('hud.bin');assert.equal(hudChr.length,4096);assert.deepEqual(hudChr,h.chr);
+  const sharedHud=hud(src).chr, additional=h.icons.sMineBombIcon.tiles;
+  for(const tile of additional)assert(sharedHud.subarray(tile*16,tile*16+16).every(b=>b===0));
+  const originalHud=Buffer.from(hudChr);
+  for(const tile of additional)originalHud.fill(0,tile*16,tile*16+16);
+  assert.deepEqual(originalHud,sharedHud,'only the new mine bomb tiles change the shared HUD pack');
+
   for(const l of bg.excluded)for(let p=0;p<5;p++)assert.equal(looks[p*256+l.id],0);
   for(const a of sp.excluded.filter(a=>a.first===undefined))assert(!diskMeta[a.name]);
   const scope=JSON.parse(file('mine-inventory.json'));
@@ -163,7 +177,7 @@ function verify(root,out){
     const chr=file(name+'.chr'),nam=file(name+'.nam'),ex=file(name+'.exram');assert.equal(nam.length,960);assert.equal(ex.length,960);
     for(let y=0;y<240;y++)for(let x=0;x<256;x++){
       const i=(y>>3)*32+(x>>3),bank=ex[i]&63,pal=ex[i]>>6;assert(bank*4096<chr.length);
-      const v=pixel(chr,bank*4096+nam[i]*16,x%8,y%8),rgb=rgbOf(bg.palettes[pal][v]);
+      const v=pixel(chr,bank*4096+nam[i]*16,x%8,y%8),rgb=rgbOf(BG[pal][v]);
       assert.deepEqual(rgb,Array.from(sc.preview.data.subarray((y*256+x)*4,(y*256+x)*4+3)));
     }
   }

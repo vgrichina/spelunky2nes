@@ -397,9 +397,6 @@ CODE BAR \ the icons of the status bar and what is empty: STATUS_TEXT in game-le
   .byte 32 32 32 32 32 32 32 32 32 32 32 32 32 32 32
   .byte 32 2 3 32 32 6 7 32 32 10 11 32 32 14 15
 END-CODE
-CODE INKS
-  .byte $EE $AA $66 $66 $AA $AA $AA $AA
-END-CODE
 CODE TALK_PUT \ A = a letter at GX, which goes on
   bit GI
   bpl c
@@ -585,7 +582,20 @@ back: inc TALKPOS
   pha
   ldy #14
 i: lda BAR,x
-  sta HUDBUF,y
+  cmp #8                 \ heart and bomb glyphs
+  bcs letter
+  lda AREA_NUMBER
+  bne icon
+  lda BAR,x
+  cmp #4
+  bcc heart
+  clc
+  adc #MINE_BOMB_OFFSET
+  bne letter
+heart: lda #$20          \ the mine heart is in OAM
+  bne letter
+icon: lda BAR,x
+letter: sta HUDBUF,y
   dex
   dey
   bpl i
@@ -618,8 +628,13 @@ o: adc #$30
   iny
   rts
 last: ldx #7
-k: lda INKS,x
+  ldy #7
+  lda AREA_NUMBER
+  bne k
+  ldy #15
+k: lda HUD_INKS,y
   sta HUDBUF,x
+  dey
   dex
   bpl k
   stx SHOWNHP          \ all numbers are new

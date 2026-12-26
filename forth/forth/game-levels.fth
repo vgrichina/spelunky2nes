@@ -80,7 +80,6 @@ END-CODE
   1E LOADMASK ! WAIT-TICK ;
 \ --- status bar: lines 8-23 of page 1. Hearts, bombs, ropes, money; seed and level ---
 CODE STATUS_TEXT \ PPU address, length, letters; tiles below 20 are the icons
-  .byte $23 $C0 8 $EE $AA $66 $66 $AA $AA $AA $AA
   .byte $20 $22 14 0 1 32 32 4 5 32 32 8 9 32 32 12 13
   .byte $20 $42 27 2 3 32 32 6 7 32 32 10 11 32 32 14 15 32 32 32 32 32 32 32 32 32 32 32 32 32
   .byte 0
@@ -108,6 +107,21 @@ CODE STATUS
 clear: sta $2007       \ 20 is a space too
   dex
   bne clear
+  lda #$23
+  sta $2006
+  lda #$C0
+  sta $2006
+  ldy #0
+  lda AREA_NUMBER
+  bne inks
+  ldy #8
+inks: ldx #8
+palette: lda HUD_INKS,y
+  sta $2007
+  iny
+  dex
+  bne palette
+  ldy #0
 next: lda STATUS_TEXT,y
   beq end
   sta $2006
@@ -118,7 +132,20 @@ next: lda STATUS_TEXT,y
   ldx STATUS_TEXT,y
   iny
 l: lda STATUS_TEXT,y
-  sta $2007
+  cmp #8                 \ heart and bomb glyphs
+  bcs letter
+  lda AREA_NUMBER
+  bne icon
+  lda STATUS_TEXT,y
+  cmp #4
+  bcc heart
+  clc
+  adc #MINE_BOMB_OFFSET
+  bne letter
+heart: lda #$20          \ the mine heart is in OAM
+  bne letter
+icon: lda STATUS_TEXT,y
+letter: sta $2007
   iny
   dex
   bne l
@@ -295,10 +322,31 @@ l: sta BOMBS,y
   sta IG_ARROWS+1
   rts
 END-CODE
+CODE PICK-PALETTE \ PTR points to 32 bytes in the level's data bank during SETUP
+  lda HFLAGS
+  lsr a
+  bcs dark
+  ldy HFLAGS+1
+  bne shop
+  and #4
+  bne altar
+  ldy #$C5
+  lda #0
+  beq save
+dark: lda #$40
+  bne extra
+altar: lda #$20
+  bne extra
+shop: lda #0
+extra: ldy #$DB
+save: sta PTR
+  sty PTR+1
+  rts
+END-CODE
 : VIEW \ a finished level comes on the screen, with the hero in front of the entrance
   START_BANK MOBS_HOME C! \ words that map other banks come back to this one
   CURTAIN USE-LEVEL
-  SIZES 3 AREA-WORK 1 AREA-WORK  ['] SETUP WITH-LEVEL 2 AREA-WORK NMI-ON  SIZES 3 AREA-WORK
+  SIZES 3 AREA-WORK 1 AREA-WORK  PICK-PALETTE ['] SETUP WITH-LEVEL 2 AREA-WORK NMI-ON  SIZES 3 AREA-WORK
   H_GEAR_LO @ START-CELL HERO-INIT  H_GEAR_LO !  LIFE C@ H_HP !  BLOCKS-START ALTAR-START
   POOL-INIT MOBS-INIT HERO-GEAR-SYNC
   BLOCKS-REBUILD KNOWN-ONLY TRAPS-INIT \ THROTTLE_ENABLED stays 0: with 1, those far away would skip steps after a late one
@@ -360,7 +408,7 @@ SHOW
 : START-GAME
   POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  0 USE-AREA  0 HFLAGS C!
   0 HUDGO C!  0 TSHOWN C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!
-  1 LOADING !   ['] SETUP WITH-LEVEL NMI-ON
+  1 LOADING !   C500 PTR ! ['] SETUP WITH-LEVEL NMI-ON
   0 PICTURE  NEW-GAME  1 SCORES  WAIT-START \ the notice comes first: the licence asks for it
   WISH @ 0= IF TICKS C@ HEAD 1+ C! THEN \ this moment counts too: the title room ends on every second frame only
   0 TITLES ;

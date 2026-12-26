@@ -84,7 +84,19 @@ CODE LIGHT_LOAD_TABLES
   ldx #16
   lda #$8B
   jsr L_COPY_TABLES        \ radius 1..12 rings, original C900..CCFF addresses
-  pla
+  lda DATA_BANK
+  jsr RAM_ALIAS
+  lda $DD80
+  sta L_BACKDROP_READY
+  cmp #$E3
+  bne tables_done
+  lda #$DD
+  sta PTR+1
+  sta DEST+1
+  ldx #2
+  lda DATA_BANK
+  jsr L_COPY_TABLES        \ backdrop tile and attribute pages at DD00
+tables_done: pla
   jsr RAM_ALIAS
   ldx XS
 done: rts

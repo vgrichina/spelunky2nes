@@ -29,7 +29,7 @@ if(!baseline){
     if(name==='L_TOTAL'||name==='L_RUNS')return 'VARIABLE '+name;
     return (name==='L_STATIC_ROWS'?0xD800:0xD594+a-0x6594).toString(16).toUpperCase()+' CONSTANT '+name;
   });
-  hooks=once(hooks,'VARIABLE L_ENABLED','VARIABLE L_ENABLED\nVARIABLE L_TILE_ROWS');
+  hooks=once(hooks,'VARIABLE L_ENABLED','VARIABLE L_ENABLED\nVARIABLE L_TILE_ROWS\nVARIABLE L_BACKDROP_READY');
   const dimensions=`CODE L_DIMENSIONS
   lda COLS
   cmp #42
@@ -65,6 +65,8 @@ END-CODE
   for(const name of ['LIGHT_UPDATE','LIGHT_RESET']){
     light=word(light,name,s=>once(once(s,'  lda #$8B\n  sta MAPPER_BANK\n  sta $5116\n',''),'  jsr SELECT_DATA\n',''));
   }
+  light=word(light,'L_BACKDROP_TILE',s=>once(s,'ldy $DD80','ldy L_BACKDROP_READY'));
+  engine=word(engine,'BACKDROP_TILE',s=>once(s,'lda $DD80','lda L_BACKDROP_READY'));
   // All calls are made within the bank-2 mainline batch.
   light=light.replace(/  lda COLS\n  cmp #42\n  bne (\w+)\n  lda ROWS\n  cmp #34\n  bne \1/g,(_,label)=>'  jsr L_DIMENSIONS\n  bcc '+label);
   for(const op of ['cmp','lda']){
@@ -136,17 +138,7 @@ tail:
 }
 // Preserve the existing lighting hooks in the real renderer, with both
 // normal and second strip paths.
-engine=word(engine,'FETCH_TILE',s=>once(s,'tile: sta TILE','tile: jsr LIGHT_TILE\n  sta TILE'));
-for(const name of ['LOAD_COL','LOAD_ROW','LOAD_COL2','LOAD_ROW2']){
-  const col=name.startsWith('LOAD_COL');
-  engine=word(engine,name,s=>{
-    const loop=col?'loop: lda WROW':'loop: lda WCOL';
-    s=once(s,loop,'  jsr LIGHT_'+(col?'COL':'ROW')+'_MASK\n'+loop);
-    s=once(s,'lda (TABLEA),y','lda (TABLEA),y\n  ora L_STRIP,x');
-    return once(s,'lda (TABLEB),y','lda (TABLEB),y\n  ora L_STRIP,x');
-  });
-}
-engine=once(engine,'norow: jsr PUT_DIRTY','norow: jsr PUT_DIRTY\n  jsr LIGHT_PUT');
+engine = require('./behind').withLightMask(engine);
 let early='';
 if(!baseline)engine=word(engine,'RAM_ALIAS',s=>{early=s+'\n';return '';});
 const start=engine.indexOf('CODE MOD30');

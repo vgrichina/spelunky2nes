@@ -34,7 +34,7 @@ put('STEPS = 420', 'STEPS = process.env.WALK ? 50 : 420');
 put('const leave = done', 'const leave = !!process.env.WALK || done');
 put('if (MANY && !h.dead', 'if ((MANY || process.env.WALK) && !h.dead');
 put('// The LOOK plane at the start', `const NAMES = ['mines', 'jungle', 'ice', 'temple', 'olmec'], own = f => fs.readFileSync(path.join(root, 'build/art', NAMES[areaNow], f));
-const ropePiece = pages[pages.length - 1];
+const mineRope = pages[pages.length - 1], areaRope = ropePicture(-4, 0x13, 0, -4, 0x10);
 function useArea(level) {
   const a = level > 15 ? 4 : level - 1 >> 2;
   if (a === areaNow) return;
@@ -42,8 +42,9 @@ function useArea(level) {
   const file = f => a ? own(f) : art(f), windows = fs.readdirSync(a ? path.join(root, 'build/art', NAMES[a], 'window') : path.join(dir, 'art/window')).filter(f => /^schr(-\\d+)?\\.bin$/.test(f)).sort((x, y) => (+/\\d+/.exec(x) || 0) - (+/\\d+/.exec(y) || 0));
   names = JSON.parse(file('looks.json')); rest = restLooks(names); table = file('looks.bin'); pal = file('pal.bin'); chr = file('chr.bin');
   spriteTiles = Buffer.concat(windows.map(window));
-  pages = [...PAGES.map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), ropePiece];
+  pages = [...PAGES.map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];
+  behind = process.env.E30_CONTROL ? Buffer.alloc(256) : art('behind-' + a + '.bin'); backdrop = cavePattern(names);
 }
 // the edges above walls, by objects/oSolid.gml: all that is named bgCaveTop in the area's generator
 const edgeLooks = () => Object.keys(names).filter(n => [/^bgCaveTop_/, /^bgCaveTop[24]_/, /^bgCaveTop3_/, /^bgCaveTop[24]_/, /^bgCaveTop4_/][areaNow].test(n)).map(n => names[n]);
@@ -111,7 +112,7 @@ const FAULTS = {
 };
 const word = (rom, file, name, banks) => { const at = parseInt(fs.readFileSync(path.join(__dirname, '../..', file), 'latin1').split('\n').find(l => l.slice(5) === name), 16); for (const b of banks) { if (!(at >= 0xC000)) throw Error('no ' + name); rom[16 + b * 0x2000 + at - 0xC000] = 0x60; } };
 global.plantFault = rom => { if (process.env.FAULT) FAULTS[process.env.FAULT](rom); };
-put("const rom = fs.readFileSync(path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");
+put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");
 put('if (level === 4) { s.kept', 'if (false) { s.kept');
 put("      for (const c of all.checks) console.log('     ' + c);", "      console.log('     levels: ' + JSON.stringify(all.each) + (process.env.SPECIAL ? '; special: ' + Object.keys(all.special).join(', ') : ''));\n      for (const c of all.checks) console.log('     ' + c);");
 put("'late-parts.json'", "'late-parts-areas.json'");

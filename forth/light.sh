@@ -49,24 +49,7 @@ if(offset>8192)throw Error('light tables exceed bank 11: '+offset);
 fs.writeFileSync(out+'/light-bank.bin',bank);
 if (process.argv[3] === '--bank') process.exit(0);
 let engine = fs.readFileSync('forth/engine.fth', 'utf8');
-function replaceOnce(s, old, next) {
-  if (s.split(old).length !== 2) throw Error('engine interface changed: ' + old);
-  return s.replace(old, next);
-}
-const fetch = /CODE FETCH_TILE[\s\S]*?END-CODE/;
-engine = engine.replace(fetch, s => replaceOnce(s, 'tile: sta TILE', 'tile: jsr LIGHT_TILE\n  sta TILE'));
-for (const name of ['LOAD_COL','LOAD_ROW','LOAD_COL2','LOAD_ROW2']) {
-  const pattern = new RegExp('CODE '+name+' \\\\[\\s\\S]*?END-CODE');
-  if (!pattern.test(engine)) throw Error('missing strip ' + name);
-  engine = engine.replace(pattern, s => {
-    const col = name.startsWith('LOAD_COL');
-    const loop = col ? 'loop: lda WROW' : 'loop: lda WCOL';
-    s = replaceOnce(s, loop, '  jsr LIGHT_' + (col ? 'COL' : 'ROW') + '_MASK\n' + loop);
-    s = replaceOnce(s, 'lda (TABLEA),y', 'lda (TABLEA),y\n  ora L_STRIP,x');
-    return replaceOnce(s, 'lda (TABLEB),y', 'lda (TABLEB),y\n  ora L_STRIP,x');
-  });
-}
-engine = replaceOnce(engine, 'norow: jsr PUT_DIRTY', 'norow: jsr PUT_DIRTY\n  jsr LIGHT_PUT');
+engine = require('./tools/behind').withLightMask(engine);
 const firstCode=engine.indexOf('CODE MOD30');
 fs.writeFileSync(out+'/engine-header.fth', engine.slice(0,firstCode));
 fs.writeFileSync(out+'/engine-light.fth', 'HEX\n'+engine.slice(firstCode));

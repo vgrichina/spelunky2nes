@@ -156,16 +156,6 @@ write('light-hooks.fth',hooks);write('light.fth',light);
 
 // The existing light-strip interface, with the height-aware light variant.
 let engine=read(engineFile);
-engine=word(engine,'FETCH_TILE',s=>once(s,'tile: sta TILE','tile: jsr LIGHT_TILE\n  sta TILE'));
-for(const name of ['LOAD_COL','LOAD_ROW','LOAD_COL2','LOAD_ROW2']){
-  const col=name.startsWith('LOAD_COL');
-  engine=word(engine,name,s=>{
-    const loop=col?'loop: lda WROW':'loop: lda WCOL';
-    s=once(s,loop,'  jsr LIGHT_'+(col?'COL':'ROW')+'_MASK\n'+loop);
-    s=once(s,'lda (TABLEA),y','lda (TABLEA),y\n  ora L_STRIP,x');
-    return once(s,'lda (TABLEB),y','lda (TABLEB),y\n  ora L_STRIP,x');
-  });
-}
-engine=once(engine,'norow: jsr PUT_DIRTY','norow: jsr PUT_DIRTY\n  jsr LIGHT_PUT');
+engine = require('./behind').withLightMask(engine);
 const start=engine.indexOf('CODE MOD30');
 write('engine-header.fth',engine.slice(0,start));write('engine-light.fth','HEX\n'+engine.slice(start));

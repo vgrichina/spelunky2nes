@@ -1,9 +1,10 @@
 const fs=require('fs');
 const path=require('path');
 const {source}=require('./art-images');
-const {background}=require('./tiles-mines');
+const {background,BG}=require('./tiles-mines');
 const {page,backgroundHtml,spriteHtml,backdropReviews,generatorReviews,contrastReviews,a7Reviews,a8Reviews,thinReviews}=require('./art-preview');
-const {sprites,GHOST_PALETTE}=require('./sprites-mines');
+const {sprites,SPR}=require('./sprites-mines');
+const {variants,ghostColours}=require('./mine-colours');
 const {streamBanks}=require('./art-banks');
 const {hud,screens}=require('./art-screens');
 const {tag}=require('./art-preview');
@@ -22,19 +23,21 @@ function writeSharedReview(){
 }
 function build(root,out){
   fs.mkdirSync(out,{recursive:true});
-  const src=source(root), bg=background(src), sp=sprites(src), bank=streamBanks(sp), h=hud(src), sc=screens(src,bg,sp,h), scope=inventory(src,bg,sp,h,bank),rest=restSprites(src,sp);
+  const src=source(root), bg=background(src,true), sp=sprites(src,true), bank=streamBanks(sp), h=hud(src,true);
+  const sc=screens(src,background(src),sp,h), scope=inventory(src,bg,sp,h,bank),rest=restSprites(src,sp);
   const write=(name,data)=>fs.writeFileSync(path.join(out,name),data);
   const json=(name,data)=>write(name,JSON.stringify(data,null,2)+'\n');
   write('chr.bin',bg.chr);write('looks.bin',bg.bins);json('looks.json',bg.names);
   const lookRates={sLamp:{rate:0.5,source:'objects/oLamp.gml:4'},sLampRed:{rate:0.5,source:'objects/oLampRed.gml:4'},sFlareCrate:{rate:0.2,source:'objects/oFlareCrate.gml:9'},sArrowTrapLeftLit:{rate:1,source:'objects/oArrowTrapLeftLit.gml:1; parent has no image_speed assignment',estimated:true},sArrowTrapRightLit:{rate:1,source:'objects/oArrowTrapRightLit.gml:1; parent has no image_speed assignment',estimated:true}};
   json('look-timing.json',Object.fromEntries(Object.entries(lookRates).map(([name,t])=>{const count=src.sprites.get(name).n,ids=Array.from({length:count},(_,i)=>bg.names[i?name+'_'+i:name]);if(ids.some(id=>id===undefined))throw Error('Missing look phase '+name);return [name,{...t,steps:stepsFor(count,{rate:t.rate,loop:true}).map(([i,d])=>[ids[i],d])}];})));
   const pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]);write('pal.bin',pal);
+  write('pal-still.bin',Buffer.from([...BG.flat(),...SPR.flat()]));
+  write('pal-levels.bin',variants);
   const lighting=tables(bg,pal),darkPal=lighting.darkPal;write('dark-pal.bin',darkPal);
   write('dark-form.bin',lighting.unlit);write('dark-lit-form.bin',lighting.lit);write('dark-tile.bin',lighting.blackTile);json('lighting.json',lighting.metadata);
   write('rest-sprites.bin',rest.table);json('rest-sprites.json',{entries:rest.entries,fitting:rest.fitting,rule:rest.rule});
-  const ghostPal=Buffer.from(pal),darkGhostPal=Buffer.from(darkPal);
-  ghostPal.set(GHOST_PALETTE,24);darkGhostPal.set(GHOST_PALETTE,24);
-  write('pal-ghost.bin',ghostPal);write('dark-pal-ghost.bin',darkGhostPal);
+  write('pal-ghost.bin',ghostColours(pal));write('dark-pal-ghost.bin',ghostColours(darkPal));
+  write('pal-levels-ghost.bin',ghostColours(variants));
   json('palette-variants.json',{register:0x3f1b,normal:0x37,ghost:0x30,normalFiles:['pal.bin','dark-pal.bin'],ghostFiles:['pal-ghost.bin','dark-pal-ghost.bin'],rule:'While a ghost exists, write $30 to $3F1B during vblank; restore $37 when the last ghost leaves. Sprite palette 2 is shared.'});
   write('dark-looks.bin',lighting.darkLooks);
   sp.pages.forEach((p,i)=>{const suffix=i?'-'+i:'';write('schr'+suffix+'.bin',p.chr);write('frames'+suffix+'.bin',p.frames);write('anims'+suffix+'.bin',p.anims);});

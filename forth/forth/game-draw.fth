@@ -788,6 +788,33 @@ n: dec GI
   clc
 out: rts
 END-CODE
+CODE PUT_HUD_HEART
+  lda AREA_NUMBER
+  ora TALKPOS
+  bne out
+  lda MOBS_HOME         \ DRAW-SPRITES is also called from the title bank
+  cmp #COLD_BANK
+  beq heart
+  cmp #START_BANK
+  bne out
+heart: lda #7                 \ hardware adds one to Y
+  sta OAM
+  sta OAM+4
+  lda #HUD_HEART_LEFT
+  sta OAM+1
+  lda #HUD_HEART_RIGHT
+  sta OAM+5
+  lda #3
+  sta OAM+2
+  sta OAM+6
+  lda #16
+  sta OAM+3
+  lda #24
+  sta OAM+7
+  lda #8
+  sta OAMNEXT
+out: rts
+END-CODE
 CODE DRAW-SPRITES
   stx XSAVE
   lda #0
@@ -801,12 +828,14 @@ CODE DRAW-SPRITES
   sbc #0
   sta BASEY+1
   jsr WINDOW_BEGIN
+  jsr PUT_HUD_HEART
+  jsr FIRST_FRAMES      \ the whip uses the area's frame table
   jsr PUT_WHIP
   lda HELD+1
   bmi hero
   jsr PUT_HELD
-hero: jsr FIRST_FRAMES
-  lda BLINK        \ the ghost hides the hero with bit 7, bit 0 is the current blink phase
+  jsr FIRST_FRAMES      \ held objects can select the second table
+hero: lda BLINK        \ the ghost hides the hero with bit 7, bit 0 is the current blink phase
   bmi blocks
   and #1
   bne blocks

@@ -9,7 +9,7 @@ const out = process.argv[2],overlay=process.argv.includes('--overlay');
 if (!out) throw Error('usage: node forth/tools/tall-map.js OUTPUT_DIRECTORY');
 const source = fs.readFileSync(path.join(root, 'forth/engine.fth'), 'utf8');
 const names = [
-  'FETCH_TILE', 'LOAD_COL', 'LOAD_ROW', 'LOAD_COL2', 'LOAD_ROW2',
+  'BACKDROP_TILE', 'FETCH_TILE', 'LOAD_COL', 'LOAD_ROW', 'LOAD_COL2', 'LOAD_ROW2',
   'STREAM', 'CHANGE-CELL', 'PREPARE_DIRTY',
   'PREPARE_STAGE_DIRTY', 'INIT_SCREEN'
 ];
@@ -36,6 +36,7 @@ const words = names.map(name => {
   if (!match) throw Error('tall map: missing ' + name);
   let body = match[0].replace('CODE ' + name, 'CODE ' + renamed.get(name))
     .replace(callPattern, (_, op, target) => op + ' ' + renamed.get(target));
+  if (overlay && name === 'BACKDROP_TILE') body = body.replace('$C400', '$D800');
   if (/^(FETCH_TILE|LOAD_COL2?|LOAD_ROW2?)$/.test(name)) {
     if (!body.includes('adc #$69') || !body.includes('lda (PTR),y'))
       throw Error('tall map: LOOK access changed in ' + name);
@@ -97,13 +98,28 @@ read_cell: ldy #0
   sta QLOOK
   lda #0
   sta QINDEX`)
-      .replace('  jsr TALL_FETCH_TILE','  jsr BG_OCCLUDED\n  bcs skip')
-      .replace('  dec ROWLEFT','next_cell: dec ROWLEFT')
-      .replace('  lda TILE\n  sta DIRTY+2,x\n  lda EXBYTE','  ldy QINDEX\n  lda QADDR,y\n  sta DIRTY+2,x\n  lda QLOOK');
+      .replace('  jsr TALL_FETCH_TILE', `  jsr BG_OCCLUDED
+  bcs skip
+  ldy QINDEX
+  lda QADDR,y
+  cmp #$FF
+  bne lit_quarter
+  lda $DD80
+  cmp #$E3
+  bne plain_ff
+  jsr TALL_BACKDROP_TILE
+  sta TILE
+  jmp prepared_quarter
+plain_ff: lda #$FF
+lit_quarter: sta TILE
+  lda QLOOK
+  sta EXBYTE
+prepared_quarter:`)
+      .replace('  dec ROWLEFT','next_cell: dec ROWLEFT');
   }
   return body;
 });
-// Cache all five active LOOK planes before initializing the combined room.
+// Cache the active LOOK planes and backdrop packet before initializing the combined room.
 // D400..D8FF lies in the unused tail of the 55-row map's RAM bank.
 const cache = `CODE TALL_CACHE_LOOKS
   stx XS
@@ -124,6 +140,14 @@ byte: lda (DEST),y
   inc PTR+1
   dex
   bne page
+  lda #$DD
+  sta PTR+1
+  ldy #0
+backdrop: lda $DD00,y
+  jsr TALL_WRITE
+  iny
+  cpy #129
+  bne backdrop
   ldx XS
   rts
 END-CODE`;

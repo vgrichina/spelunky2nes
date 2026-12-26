@@ -33,11 +33,11 @@ mkdir -p "$SRC/reference"
 echo "module.exports = require('../../../../../reference/gen');" > "$SRC/reference/gen.js"
 echo "module.exports = require('../../../../../compiler/things');" > "$SRC/compiler/things.js"
 # one state of the art for the ROM and its test, as the art may be built again meanwhile
-for f in looks.json looks.bin pal.bin chr.bin hud.bin hud.json sprites.json \
+for f in looks.json looks.bin pal.bin pal-still.bin pal-levels.bin chr.bin hud.bin hud.json sprites.json \
   notice.chr notice.nam notice.exram title.chr title.nam title.exram transition.chr transition.nam transition.exram gameover.chr gameover.nam gameover.exram creature-states.json; do
   cp "build/art/mines/$f" "$OUT/art/"
 done
-for f in build/art/mines/window/schr*.bin build/art/mines/window/frame*.bin; do cp "$f" "$OUT/art/window/"; done
+for f in build/art/mines/window/schr*.bin build/art/mines/window/frame*.bin build/art/mines/window/rope-double.json build/art/mines/window/hud-heart.json; do cp "$f" "$OUT/art/window/"; done
 node forth/tools/hex.js "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" F000
 node "$SRC/compiler/sound-bank.js" build/sound/effects.bin "$OUT" build/sound
 node compiler/game-bank.js "$OUT/art" build/levels/forth/gen-banks.bin "$OUT" "$OUT" "$SRC"
@@ -57,7 +57,7 @@ node "$OUT/link.js" --release --high "$F/sound.fth" --high "$F/music.fth" --high
   --bank "$OUT/cold-data.fth" --bank $G/game-hero.fth --bank $G/game-rules.fth --bank $G/game-anim.fth --bank $G/game-mobs.fth --bank $G/game-status.fth --bank $G/game-step.fth --bank $G/game-block.fth \
   --bank2 "$I/item-clock.fth" --bank2 "$I/item-motion-bank.fth" --bank2 "$I/item-types.fth" --bank2 "$I/item-projectile.fth" --bank2 "$I/item-rules.fth" --bank2 "$I/item-rules-2.fth" --bank2 "$F/item-impulse.fth" --bank2 "$I/item-dispatch.fth" \
   --bank11 "$OUT/say-data.fth" --bank11 $G/game-say.fth --bank10 "$I/item-loot.fth" --bank3 "$I/item-step.fth" --bank3 "$F/hero-actions.fth" --bank9 "$I/item-arms.fth" --bank9 $G/game-rare.fth --bank10 "$I/item-altar.fth" --bank10 $G/game-blast.fth --bank4 "$I/item-native.fth" --bank4 "$I/item-actions.fth" --bank4 "$F/item-debris.fth" --bank8 "$F/draw.fth" --bank8 "$OUT/draw-data.fth" --bank8 $G/game-draw.fth --bank5 "$I/hero-far.fth" --bank5 "$I/hero-far-2.fth" --bank6 "$F/item-wake.fth" --bank6 "$I/item-shop.fth" --bank7 "$I/hero-gear.fth" --bank7 "$I/item-adopt.fth" --bank7 "$I/item-start.fth" --bank7 "$I/item-gear.fth" --bank7 "$OUT/start-data.fth" --bank7 $G/game-start.fth --bank7 $G/game-area.fth --bank7 $G/game-levels.fth \
-  "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$I/lang.fth" "$F/engine.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
+  "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" "$OUT/game.img" "$F/core.fth" "$I/lang.fth" "$I/engine.fth" "$I/kind-flags.fth" "$I/collide.fth" "$I/objects.fth" "$F/draw.fth" \
   "$I/item-clock.fth" "$I/item-motion.fth" "$I/item-motion-bank.fth" "$I/item-lifecycle-basic.fth" "$I/item-lifecycle.fth" \
   "$I/hero-tables.fth" "$I/hero-near.fth" "$I/hero-far.fth" "$I/hero-gear.fth" "$I/hero-far-2.fth" "$F/sound.fth" "$F/music.fth" "$F/mobs-call.fth" "$OUT/game-data.fth" $G/game-base.fth "$OUT/draw-data.fth" $G/game-draw.fth \
   "$I/item-call.fth" "$I/item-types.fth" "$I/item-profile.fth" $G/game-gone.fth "$I/mobs-items.fth" "$I/item-projectile.fth" "$I/item-rules.fth" "$I/item-adopt.fth" "$I/item-rules-2.fth" "$I/item-start.fth" "$F/item-wake.fth" "$F/item-impulse.fth" "$I/item-native.fth" "$F/item-scan.fth" "$OUT/cold-data.fth" $G/game-hero.fth $G/game-block.fth \

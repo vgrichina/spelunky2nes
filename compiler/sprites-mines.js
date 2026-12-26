@@ -4,6 +4,8 @@ const {digits}=require('./art-overrides');
 const {UNUSED_SPRITES,MINE_THING_LIMIT}=require('./art-scope');
 const {timingFor}=require('./art-timing');
 const {gem}=require('./art-gems');
+const {blit}=require('./art-images');
+const {ordinary}=require('./mine-colours');
 const SPR=[ [15,7,39,55], [15,2,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const GHOST_PALETTE=[15,15,45,48];
@@ -166,7 +168,41 @@ function encodePage(page,global,types,actionMap,index){
   anims.forEach((a,i)=>{const off=1+6*i;ahead.set([a.type,a.action,a.steps.length/2,Number(a.loop)],off);ahead.writeUInt16LE(at,off+4);at+=a.steps.length;meta[a.name].states[a.state].animation=i;if(a.state==='default')meta[a.name].animation=i;});
   return {chr:encodePairs(keys,global),frames:Buffer.concat([fhead,...frames]),anims:Buffer.concat([ahead,...anims.map(a=>a.steps)]),meta,pairs:keys.length,frameCount:frames.length};
 }
-function sprites(src){
+// Keep the review's OAM geometry when the bat uses a second palette.
+function paintMines(gathered,palettes){
+  for(const a of gathered.animations){
+    const bat=/^sBat(?:Left|Right)$/.test(a.name),bomb=a.group==='bomb',dice=/^sDice(?:[1-6]|Roll)$/.test(a.name);
+    if(bat)a.flex=true;
+    if(dice)a.pal=3;
+    for(const f of a.frames){
+      const {w,h}=f.original;
+      if(bat||bomb){
+        const source=f.p;
+        const parts=split(source,w,h,a.ox,a.oy).flatMap(part=>bat?[
+          {...part,p:part.p.map(n=>n===1?1:0),pal:a.pal},
+          {...part,p:part.p.map(n=>n===2?1:n===3?3:0),pal:2}
+        ]:[{...part,p:part.p.map(n=>n===3?2:n),pal:a.pal}]);
+        f.parts=parts.filter(part=>part.p.some(Boolean)).map(part=>{
+          const t=canonical(part.p);gathered.global.set(t.key,t.data);
+          return {dx:part.dx,dy:part.dy,key:t.key,attr:part.pal|t.flip};
+        });
+        f.p=source.map(n=>n===2&&bat?1:n===3&&bomb?2:n);
+        f.lines=f.lines.map((_,i)=>f.parts.filter(t=>f.top+i>=t.dy&&f.top+i<t.dy+16).length);
+        f.max=Math.max(0,...f.lines);
+        f.rendered=bat
+          ?blit(render(source.map(n=>n===1?1:0),w,h,palettes[a.pal],true),
+                render(source.map(n=>n===2?1:n===3?3:0),w,h,palettes[2],true),0,0)
+          :render(f.p,w,h,palettes[a.pal],true);
+      }else{
+        if(dice)f.parts=f.parts.map(part=>({...part,attr:(part.attr&~3)|3}));
+        f.rendered=render(f.p,w,h,a.group==='ghost'?GHOST_PALETTE:palettes[a.pal],true);
+      }
+    }
+  }
+  const used=new Set(gathered.animations.flatMap(a=>a.frames.flatMap(f=>f.parts.map(p=>p.key))));
+  for(const key of gathered.global.keys())if(!used.has(key))gathered.global.delete(key);
+}
+function sprites(src,themed=false){
   const gathered=gather(src),pages=pack(gathered),types=new Map(),actionMap=new Map();
   let next=128;let thing={};try{thing=Object.fromEntries(Object.entries(require('./things').THING).filter(([,id])=>id<MINE_THING_LIMIT));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}
   const heroActions={sStandLeft:0,sRunLeft:1,sJumpLeft:2,sFallLeft:3,sClimbUp:4,sDieL:5};
@@ -189,6 +225,17 @@ function sprites(src){
     actionMap.set(a.name+'@'+t.name,action);
   }
   const encoded=pages.map((p,i)=>encodePage(p,gathered.global,types,actionMap,i));
-  return {...gathered,pages:encoded,meta:Object.assign({},...encoded.map(p=>p.meta)),palettes:SPR};
+  const meta=Object.assign({},...encoded.map(p=>p.meta));
+  const palettes=themed?ordinary.slice(4):SPR;
+  if(themed){
+    // The legacy pages retain the shared frame IDs. The window pack carries
+    // the new pieces without running out of indices in the first legacy page.
+    paintMines(gathered,palettes);
+    for(const a of gathered.animations){
+      meta[a.name]={...meta[a.name],palette:a.pal,scanlines:a.frames.map(f=>({top:f.top,counts:f.lines,max:f.max}))};
+    }
+  }
+  const hudHeart = themed ? ['left', 'right'].map(side => digits('mine-heart-' + side, 8, 16)) : undefined;
+  return {...gathered,pages:encoded,meta,palettes,hudHeart};
 }
 module.exports={sprites,gather,SPR,HERO,HERO_MAP,GHOST_PALETTE,split,canonical,pack,encodePage};

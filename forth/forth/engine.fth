@@ -137,6 +137,31 @@ loop: cmp #30
   bcs loop
 done: rts
 END-CODE
+CODE BACKDROP_TILE \ marker FF -> A tile, EXBYTE palette/bank; X and the paired LOOK in Y stay
+  lda $DD80
+  cmp #$E3
+  bne raw
+  sty QTMP
+  lda WCOL
+  and #7
+  sta TILE
+  lda WROW
+  and #7
+  asl a
+  asl a
+  asl a
+  ora TILE
+  tay
+  lda $DD40,y
+  sta EXBYTE
+  lda $DD00,y
+  ldy QTMP
+  rts
+raw: lda $C400,y
+  sta EXBYTE
+  lda #$FF
+  rts
+END-CODE
 CODE FETCH_TILE \ WCOL,WROW in 8px tiles -> TILE,EXBYTE
   lda WCOL
   lsr a
@@ -184,7 +209,10 @@ bottom: lda WCOL
   lda $C300,y
   jmp tile
 bl: lda $C200,y
-tile: sta TILE
+tile: cmp #$FF
+  bne ready
+  jsr BACKDROP_TILE
+ready: sta TILE
   rts
 blank: lda #0
   sta TILE
@@ -244,15 +272,15 @@ loop: lda WROW
   ldy #0
   lda (PTR),y
   tay
-  lda $C400,y
-  sta EXBYTE
   lda WROW
   and #1
   bne bottom
   lda (TABLEA),y
+  cmp #$FF
+  beq behinda
   sta COLNT,x
-  lda EXBYTE
-  sta COLEX,x
+  lda $C400,y
+attra: sta COLEX,x
   inx
   cpx #30
   bcc topnext
@@ -261,9 +289,11 @@ topnext: inc WROW
   dec ILEFT
   beq done
 bottom: lda (TABLEB),y
+  cmp #$FF
+  beq behindb
   sta COLNT,x
-  lda EXBYTE
-  sta COLEX,x
+  lda $C400,y
+attrb: sta COLEX,x
   inx
   cpx #30
   bcc botnext
@@ -294,6 +324,14 @@ done: lda PEND
   ora #2
   sta PEND
   rts
+behinda: jsr BACKDROP_TILE
+  sta COLNT,x
+  lda EXBYTE
+  jmp attra
+behindb: jsr BACKDROP_TILE
+  sta COLNT,x
+  lda EXBYTE
+  jmp attrb
 END-CODE
 CODE LOAD_ROW \ A = world tile row
   sta WROW
@@ -347,15 +385,15 @@ loop: lda WCOL
   ldy #0
   lda (PTR),y
   tay
-  lda $C400,y
-  sta EXBYTE
   lda WCOL
   and #1
   bne right
   lda (TABLEA),y
+  cmp #$FF
+  beq behinda
   sta ROWNT,x
-  lda EXBYTE
-  sta ROWEX,x
+  lda $C400,y
+attra: sta ROWEX,x
   inx
   cpx #32
   bcc leftnext
@@ -364,9 +402,11 @@ leftnext: inc WCOL
   dec ILEFT
   beq done
 right: lda (TABLEB),y
+  cmp #$FF
+  beq behindb
   sta ROWNT,x
-  lda EXBYTE
-  sta ROWEX,x
+  lda $C400,y
+attrb: sta ROWEX,x
   inx
   cpx #32
   bcc rightnext
@@ -391,6 +431,14 @@ done: lda PEND
   ora #4
   sta PEND
   rts
+behinda: jsr BACKDROP_TILE
+  sta ROWNT,x
+  lda EXBYTE
+  jmp attra
+behindb: jsr BACKDROP_TILE
+  sta ROWNT,x
+  lda EXBYTE
+  jmp attrb
 END-CODE
 
 CODE LOAD_COL2 \ A = world tile column
@@ -440,15 +488,15 @@ loop: lda WROW
   ldy #0
   lda (PTR),y
   tay
-  lda $C400,y
-  sta EXBYTE
   lda WROW
   and #1
   bne bottom
   lda (TABLEA),y
+  cmp #$FF
+  beq behinda
   sta COLNT2,x
-  lda EXBYTE
-  sta COLEX2,x
+  lda $C400,y
+attra: sta COLEX2,x
   inx
   cpx #30
   bcc topnext
@@ -457,9 +505,11 @@ topnext: inc WROW
   dec ILEFT
   beq done
 bottom: lda (TABLEB),y
+  cmp #$FF
+  beq behindb
   sta COLNT2,x
-  lda EXBYTE
-  sta COLEX2,x
+  lda $C400,y
+attrb: sta COLEX2,x
   inx
   cpx #30
   bcc botnext
@@ -490,6 +540,14 @@ done: lda PEND
   ora #8
   sta PEND
   rts
+behinda: jsr BACKDROP_TILE
+  sta COLNT2,x
+  lda EXBYTE
+  jmp attra
+behindb: jsr BACKDROP_TILE
+  sta COLNT2,x
+  lda EXBYTE
+  jmp attrb
 END-CODE
 CODE LOAD_ROW2 \ A = world tile row
   sta WROW
@@ -543,15 +601,15 @@ loop: lda WCOL
   ldy #0
   lda (PTR),y
   tay
-  lda $C400,y
-  sta EXBYTE
   lda WCOL
   and #1
   bne right
   lda (TABLEA),y
+  cmp #$FF
+  beq behinda
   sta ROWNT2,x
-  lda EXBYTE
-  sta ROWEX2,x
+  lda $C400,y
+attra: sta ROWEX2,x
   inx
   cpx #32
   bcc leftnext
@@ -560,9 +618,11 @@ leftnext: inc WCOL
   dec ILEFT
   beq done
 right: lda (TABLEB),y
+  cmp #$FF
+  beq behindb
   sta ROWNT2,x
-  lda EXBYTE
-  sta ROWEX2,x
+  lda $C400,y
+attrb: sta ROWEX2,x
   inx
   cpx #32
   bcc rightnext
@@ -587,6 +647,14 @@ done: lda PEND
   ora #16
   sta PEND
   rts
+behinda: jsr BACKDROP_TILE
+  sta ROWNT2,x
+  lda EXBYTE
+  jmp attra
+behindb: jsr BACKDROP_TILE
+  sta ROWNT2,x
+  lda EXBYTE
+  jmp attrb
 END-CODE
 
 CODE PUT_COL_NT

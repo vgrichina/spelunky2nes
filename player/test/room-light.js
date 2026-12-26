@@ -9,11 +9,29 @@ const {shakeProbe}=require('./shake-probe');
 const rows=Number(process.argv.find(v=>/^\d+$/.test(v))||42);
 const legacy=process.argv.includes('--baseline');
 const shaking=process.argv.includes('--shake');
+const behind=process.argv.includes('--behind');
+assert(!behind || !legacy, 'the backdrop packet lives in the banked light workspace');
 assert([34,38,42].includes(rows)&&(!legacy||rows===34));
 const mode=legacy?'legacy':'banked',dir='build/engine/room-light/';
 const read=f=>fs.readFileSync(dir+f);
 const rom=read(mode+'/light.nes'),chr=read('test.chr'),data=read('test-data.bin');
 const sym=Object.fromEntries(read(mode+'/light.sym').toString().trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
+// Give one quarter of a common fixture LOOK a repeating backdrop. The
+// expected colour below selects a backdrop LOOK directly from its world cell.
+const wallLook = 1;
+const wallPattern = (x,y) => 2 + ((x >> 1) & 3) + 4 * ((y >> 1) & 3);
+const packet = Buffer.alloc(129);
+if (behind) {
+  for (let y=0;y<8;y++) for (let x=0;x<8;x++) {
+    const l=wallPattern(x,y), q=2*(y&1)+(x&1);
+    packet[y*8+x]=data[q*256+l];
+    packet[64+y*8+x]=data[0x400+l];
+  }
+  packet[128]=0xE3;
+  const area=16+2*8192;
+  packet.copy(rom,area+0x1D00);
+  rom[area+wallLook]=0xFF;
+}
 const cols=42,tileRows=rows*2,cells=rows*cols,maxY=rows*16-(rows===34?208:207);
 const radii2=[-1,1,4,9,16,20,25,36,42,49];
 const staticCovers=(x,y,l)=>l.radius>0&&(x-l.x)**2+(y-l.y)**2<=l.radius*l.radius;
@@ -188,7 +206,7 @@ const guardRanges=legacy?[[0x6800,0x690f],[0x7190,0x7dff]]:
   [[0x6000+cells,0x690f],[0x6910+cells,0x7dff]];
 const guardAddresses=guardRanges.flatMap(([lo,hi])=>Array.from({length:hi-lo+1},(_,i)=>lo+i));
 const guardSet=new Set(guardAddresses),sentinel=a=>(a*73+17)&255;
-const workGuard=legacy?[]:[[0x0d00,0x1593],[0x180b,0x18a3],[0x1c40,0x1fff]].flatMap(([lo,hi])=>Array.from({length:hi-lo+1},(_,i)=>lo+i));
+const workGuard=legacy?[]:[[0x0d00,0x1593],[0x180b,0x18a3],[0x1c40,behind?0x1cff:0x1fff],...(behind?[[0x1d80,0x1fff]]:[])].flatMap(([lo,hi])=>Array.from({length:hi-lo+1},(_,i)=>lo+i));
 const mem=name=>{
   const a=sym[name];
   if(a>=0xc000&&a<0xe000)return [n.prgRam,2*8192+a-0xc000];
@@ -213,11 +231,12 @@ for(const [name,entry] of [['put','LIGHT_PUT'],['update','LIGHT_UPDATE'],['strea
   }
 }
 const irqEnds=new Set(['NMI','IRQ'].map(k=>Math.min(...Object.values(sym).filter(v=>v>sym[k]&&v>=0x8000))-3));
-let collecting=false,high=true,address=0,increment=1,bankedInterrupts=0;
-n=createNes(rom,{powerOnSeed:92,watch:[...new Set([...audit.watch,...shake.watch,...markers.keys(),sym.RL_BOOT])],
+let collecting=false,high=true,address=0,increment=1,bankedInterrupts=0,backdropReveals=0;
+n=createNes(rom,{powerOnSeed:92,watch:[...new Set([...audit.watch,...shake.watch,...markers.keys(),sym.RL_BOOT,...(behind?[sym.L_BACKDROP_TILE]:[])])],
   writes:[...audit.writes,0x5113,0x5116,...guardAddresses],
   onExec(pc){
     audit.exec(n,pc);
+    if(behind && pc===sym.L_BACKDROP_TILE)backdropReveals++;
     shake.exec(pc);
     if(pc===sym.RL_BOOT){set('L_ROOM_ROWS',rows);boot=true;}
     if(pc===sym.NMI||pc===sym.IRQ){interruptStart=n.cycles-7;if(bankC===2)bankedInterrupts++;}
@@ -287,9 +306,13 @@ function compareMask(state){
   const lamps=readBlock('L_LAMPS',48);
   for(const [i,l] of state.lamps.entries())assert.equal(lamps[i*3+2],l.radius,'static radius');
 }
+function visibleLook(x,y){
+  const l=look[(y>>1)*cols+(x>>1)];
+  return behind && l===wallLook && !(x&1) && !(y&1) ? wallPattern(x,y) : l;
+}
 function tileAt(x,y,l){
   if(x>=84||y>=tileRows)return 0;
-  return l?data[256*((y&1)*2+(x&1))+look[(y>>1)*cols+(x>>1)]]:255;
+  return l?data[256*((y&1)*2+(x&1))+visibleLook(x,y)]:255;
 }
 function colour(bank,tile,x,y,pal){
   const a=bank*4096+tile*16+y,p=(chr[a]>>(7-x)&1)|((chr[a+8]>>(7-x)&1)<<1);
@@ -301,11 +324,11 @@ function compare(state){
   for(let y=0;y<240;y++)for(let x=0;x<256;x++){
     let want=data[0x500];
     if(y>=24&&y<231&&x>=8){
-      const wx=x+cx,wy=y+cy+offset-24,tx=wx>>3,ty=wy>>3,l=look[(ty>>1)*cols+(tx>>1)],e=data[0x400+l];
+      const wx=x+cx,wy=y+cy+offset-24,tx=wx>>3,ty=wy>>3,l=visibleLook(tx,ty),e=data[0x400+l];
       if(!state||lit[ty*84+tx])want=colour(e&63,tileAt(tx,ty,true),wx&7,wy&7,e>>6);
     }
     const got=n.screen[y*256+x];
-    if(want!==got)assert.fail(JSON.stringify({mode,rows,picture:checked,cx,cy,shake:offset,x,y,want,got,state:state&&{active:state.active,lamps:state.lamps,busy:state.busy}}));
+    if(want!==got)assert.fail(JSON.stringify({mode,rows,behind,picture:checked,cx,cy,shake:offset,x,y,want,got,state:state&&{active:state.active,lamps:state.lamps,busy:state.busy}}));
   }
   checked++;guard();
 }
@@ -314,7 +337,12 @@ function rebuild(wanted,lamps,x,y){
   const state=model(wanted,lamps);compareMask(state);compare(state);
   if(!legacy){
     const ram=n.prgRam.subarray(2*8192,3*8192),light=read('light-data.bin').subarray(8*8192);
-    assert.deepEqual(ram.slice(0,0x500),Uint8Array.from(data.subarray(0,0x500)),'LOOK cache');
+    const expected=Uint8Array.from(data.subarray(0,0x500));
+    if(behind) {
+      expected[wallLook]=0xFF;
+      assert.deepEqual(ram.slice(0x1D00,0x1D80),Uint8Array.from(packet.subarray(0,128)),'backdrop packet cache');
+    }
+    assert.deepEqual(ram.slice(0,0x500),expected,'LOOK cache');
     assert.deepEqual(ram.slice(0x500,0x800),Uint8Array.from(light.subarray(0,0x300)),'ring directory');
     assert.deepEqual(ram.slice(0x900,0xd00),Uint8Array.from(light.subarray(0x900,0xd00)),'ring data');
   }
@@ -422,4 +450,5 @@ const raster=audit.summary();
 const maxPiece=Math.max(...pieces);
 
 const totalCycles={max:Math.max(...totalTiming),mean:Math.round(totalTiming.reduce((a,b)=>a+b,0)/totalTiming.length*100)/100};
-console.log(JSON.stringify({mode,rows,...(shaking?{shake:shake.summary()}:{}),pictures:checked,pixels:checked*61440,steps,changes,maxWrites,edits,sourceChanges,protectedBytes:guardAddresses.length,workGuardBytes:workGuard.length,bankedInterrupts,totalCycles,maxPiece,cycles,maxNmi:raster.maxNmi,maxPpu:raster.maxPpu,latePpu:raster.latePpu,invalidEx:raster.invalidEx}));
+if(behind)assert(backdropReveals>0,'a lighting update revealed a marked quarter');
+console.log(JSON.stringify({mode,rows,...(behind?{backdropReveals}:{}),...(shaking?{shake:shake.summary()}:{}),pictures:checked,pixels:checked*61440,steps,changes,maxWrites,edits,sourceChanges,protectedBytes:guardAddresses.length,workGuardBytes:workGuard.length,bankedInterrupts,totalCycles,maxPiece,cycles,maxNmi:raster.maxNmi,maxPpu:raster.maxPpu,latePpu:raster.latePpu,invalidEx:raster.invalidEx}));

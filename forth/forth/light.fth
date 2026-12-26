@@ -75,6 +75,28 @@ no: clc
   rts
 END-CODE
 
+CODE L_BACKDROP_TILE \ A = world tile column; retain X and the paired LOOK in Y
+  sty QTMP
+  ldy $DD80
+  cpy #$E3
+  bne raw
+  and #7
+  sta TILE
+  lda L_Y
+  and #7
+  asl a
+  asl a
+  asl a
+  ora TILE
+  tay
+  lda $DD00,y
+  ldy QTMP
+  rts
+raw: ldy QTMP
+  lda #$FF
+  rts
+END-CODE
+
 CODE L_QUEUE
   sta L_KIND
   ldy L_Y
@@ -107,16 +129,20 @@ CODE L_QUEUE
   and #1
   bne tr
   lda $C500,y
-  jmp value
+  jmp lit_tile
 tr: lda $C600,y
-  jmp value
+  jmp lit_tile
 bottom:
   lda L_X
   and #1
   bne br
   lda $C700,y
-  jmp value
+  jmp lit_tile
 br: lda $C800,y
+lit_tile: cmp #$FF
+  bne value
+  lda L_X
+  jsr L_BACKDROP_TILE
 value:
   sta LQ_VALUE,x
   inc L_WORK_TOTAL
@@ -403,7 +429,11 @@ light:
   lda (LP),y
   tay
   lda (TABLEB),y
-  sta LQ_VALUE,x
+  cmp #$FF
+  bne right1
+  lda L_RUN_START
+  jsr L_BACKDROP_TILE
+right1: sta LQ_VALUE,x
   inx
   inc L_TMP
   inc L_RUN_START
@@ -417,10 +447,20 @@ pair:
   lda (LP),y
   tay
   lda (TABLEA),y
-  sta LQ_VALUE,x
+  cmp #$FF
+  bne left1
+  lda L_RUN_START
+  jsr L_BACKDROP_TILE
+left1: sta LQ_VALUE,x
   inx
   lda (TABLEB),y
-  sta LQ_VALUE,x
+  cmp #$FF
+  bne right2
+  lda L_RUN_START
+  clc
+  adc #1
+  jsr L_BACKDROP_TILE
+right2: sta LQ_VALUE,x
   inx
   inc L_TMP
   inc L_RUN_START
@@ -434,7 +474,11 @@ last:
   lda (LP),y
   tay
   lda (TABLEA),y
-  sta LQ_VALUE,x
+  cmp #$FF
+  bne left2
+  lda L_RUN_START
+  jsr L_BACKDROP_TILE
+left2: sta LQ_VALUE,x
   inx
   inc L_RUN_START
 finished:
@@ -468,8 +512,12 @@ single:
   tay
   bcs singleright
   lda (TABLEA),y
-  jmp singlevalue
+  jmp singlelit
 singleright: lda (TABLEB),y
+singlelit: cmp #$FF
+  bne singlevalue
+  lda L_RUN_START
+  jsr L_BACKDROP_TILE
 singlevalue:
   ldx L_WORK_TOTAL
   sta LQ_VALUE,x

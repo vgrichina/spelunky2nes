@@ -1,5 +1,7 @@
 const {image,blit,crop} = require('./art-images');
 const {digits} = require('./art-overrides');
+const {artIndices,ordinary} = require('./mine-colours');
+const mineProps = require('../overrides/mine-props.json');
 const {unusedLook} = require('./art-scope');
 const {gem} = require('./art-gems');
 const {histogram,choose,quantize,render} = require('./art-colour');
@@ -36,7 +38,8 @@ class BackgroundBanks {
   }
   bytes(){return Buffer.concat(this.banks.map(b=>{const data=Buffer.alloc(4096);b.tiles.forEach((t,i)=>t.copy(data,i*16));return data;}));}
 }
-function background(src){
+function background(src, themed=false){
+  const palettes=themed?ordinary.slice(0,4):BG;
   // Every mine CHR bank reserves the last tile as an all-zero light mask.
   const looks=[], names={}, bins=Buffer.alloc(1280), banks=new BackgroundBanks(255), excluded=[];
   function add(name, original, forced, map, override){
@@ -44,13 +47,14 @@ function background(src){
     const reason=unusedLook(name);
     if(reason){excluded.push({name,id:looks.length,reason});looks.length++;return;}
     const pal=forced ?? choose(histogram([original],false),BG,false);
-    const p=override || quantize(original,BG[pal],false,map), {bank,ids}=banks.add(p), id=looks.length;
-    names[name]=id; ids.forEach((t,i)=>bins[i*256+id]=t); bins[1024+id]=pal<<6|bank;
-    looks.push({name,id,original,p,pal,rendered:render(p,16,16,BG[pal]),bank,ids});
+    const p=override ?? (themed ? artIndices(name) : undefined) ?? quantize(original,BG[pal],false,map), {bank,ids}=banks.add(p), id=looks.length;
+    names[name]=id; ids.forEach((t,i)=>bins[i*256+id]=t); const display = (themed ? mineProps[name] : undefined) ?? pal;
+    bins[1024+id]=display<<6|bank;
+    looks.push({name,id,original,p,pal:display,rendered:render(p,16,16,palettes[display]),bank,ids});
   }
   add('blank',image(16,16),0);
   const backdrop=src.background('bgCave');
-  const pattern=digits('bgCave-5',64,64);
+  const pattern=digits(themed?'mine-wall':'bgCave-5',64,64);
   for(let y=0;y<4;y++) for(let x=0;x<4;x++) {
     const indices=Buffer.alloc(256);for(let j=0;j<16;j++) pattern.copy(indices,j*16,(y*16+j)*64+x*16,(y*16+j)*64+x*16+16);
     add(`bgCave_${x}_${y}`,crop(backdrop,x*16,y*16,16,16),3,undefined,indices);
@@ -77,6 +81,6 @@ function background(src){
   // The flare crate blinks at rest; add its remaining phases after the older stable IDs.
   for(let i=1;i<src.sprites.get('sFlareCrate').n;i++)add('sFlareCrate_'+i,crop(src.sprite('sFlareCrate',i),0,0,16,16));
   for(const [name,id] of Object.entries(names)) if(name.startsWith('s')) names[name.slice(1)]=id;
-  return {looks,names,bins,banks,chr:banks.bytes(),palettes:BG,excluded};
+  return {looks,names,bins,banks,chr:banks.bytes(),palettes,excluded};
 }
 module.exports={background,BG,planar,BackgroundBanks};

@@ -37,7 +37,12 @@ function doubleRope(sp){
 function windows(sp,stream,base=BASE,sparse=false){
   const fixedKeys=new Map(),double=doubleRope(sp);
   function add(key,p){if(!fixedKeys.has(key))fixedKeys.set(key,{index:fixedKeys.size,p});}
-  for(const a of sp.animations)if(FIXED_GROUPS.has(a.group)||FIXED_NAMES.has(a.name)){
+  // Slot 1 stays mapped throughout the HUD and the playfield.
+  const heart=sp.hudHeart?.map((p,i)=>{
+    const key=p.toString('latin1');add(key,p);
+    return {x:16+i*8,y:7,attr:3,tile:tileFor(1,fixedKeys.get(key).index)};
+  });
+  for(const a of sp.animations)if(!a.flex&&(FIXED_GROUPS.has(a.group)||FIXED_NAMES.has(a.name))){
     for(const f of a.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
     if(a.name==='sRopeEnd')add(double.key,double.p);
   }
@@ -68,13 +73,15 @@ function windows(sp,stream,base=BASE,sparse=false){
   const pages=sp.pages.map(p=>Array(p.frames[0]).fill(null));
   const names=sp.animations.map(a=>({name:a.name,group:a.group,frames:a.frames.length,page:sp.meta[a.name].page,pairs:new Set(a.frames.flatMap(f=>f.parts.map(p=>p.key))).size,maxPieces:Math.max(...a.frames.map(f=>f.parts.length)),maxScanline:Math.max(...a.frames.map(f=>f.max)),fixedFrames:0}));
   for(const [ai,a] of sp.animations.entries())for(const [i,f] of a.frames.entries()){
-    const m=sp.meta[a.name],id=m.frames[i],records=pages[m.page],hero=a.group==='hero',isFixed=!hero&&f.parts.every(p=>fixedKeys.has(p.key));
+    const m=sp.meta[a.name],id=m.frames[i],records=pages[m.page],hero=a.group==='hero',isFixed=!hero&&!a.flex&&f.parts.every(p=>fixedKeys.has(p.key));
     if(isFixed)names[ai].fixedFrames++;
     const streamed=stream.frames[a.name][i],primary=streamed.length?physical.get(streamed[0][1]):255;
     const choices=streamed.length?[{bank:primary,pairs:streamed.map(t=>t[2])},...stream.alternates[a.name][i].map(t=>({bank:physical.get(t.bank),pairs:t.pairs}))]:[];
     if(streamed.length)for(const b of shared)if(f.parts.every(p=>b.keys.has(p.key)))choices.push({bank:b.bank,pairs:f.parts.map(p=>b.keys.get(p.key))});
+    const signature=JSON.stringify(f.parts);
     if(records[id]){
-      if(records[id].hero!==hero||records[id].fixed!==isFixed)throw Error(`Conflicting shared frame ${m.page}:${id}`);
+      if(records[id].hero!==hero||records[id].fixed!==isFixed||records[id].signature!==signature)
+        throw Error(`Conflicting shared frame ${m.page}:${id} (${a.name})`);
       continue;
     }
     let mask=0;const slot=hero?0:WINDOW,record=Buffer.alloc(1+f.parts.length*4);record[0]=f.parts.length;
@@ -84,7 +91,7 @@ function windows(sp,stream,base=BASE,sparse=false){
       else tile=tileFor(slot,streamed[j][2]);
       record.set([part.dy&255,tile,part.attr,part.dx&255],1+4*j);
     });
-    records[id]={record,hero,fixed:isFixed,bank:isFixed?255:primary,slot:isFixed?255:slot,mask,choices};
+    records[id]={record,hero,fixed:isFixed,bank:isFixed?255:primary,slot:isFixed?255:slot,mask,choices,signature};
   }
   for(const page of pages)for(const [i,p] of page.entries())if(!p){
     if(!sparse)throw Error('Unmapped source frame');
@@ -96,7 +103,7 @@ function windows(sp,stream,base=BASE,sparse=false){
     a.frames.forEach(f=>f.parts.forEach(p=>g.keys.add(p.key)));g.frames+=a.frames.length;g.fixedFrames+=names[i].fixedFrames;g.maxPieces=Math.max(g.maxPieces,names[i].maxPieces);g.maxScanline=Math.max(g.maxScanline,names[i].maxScanline);g.animations.push(a.name);
   }
   const inventory={uniquePairs:sp.global.size,groups:Object.fromEntries(Object.entries(groups).map(([n,{keys,...g}])=>[n,{pairs:keys.size,...g}])),animations:names};
-  return {pages,bytes,rope,inventory,layout:{mode:3,spriteBase1K:base,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
+  return {pages,bytes,rope,heart,inventory,layout:{mode:3,spriteBase1K:base,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
 }
 function writeWindows(out,w,sp){
   fs.mkdirSync(out,{recursive:true});
@@ -110,6 +117,7 @@ function writeWindows(out,w,sp){
   });
   writeJson(out,'sprites.json',sp.meta);writeJson(out,'sprite-window-layout.json',w.layout);writeJson(out,'sprite-window-inventory.json',w.inventory);
   writeJson(out,'frame-alternates.json',w.pages.map(p=>p.map(r=>r.choices)));writeJson(out,'rope-double.json',w.rope);
+  if(w.heart)writeJson(out,'hud-heart.json',w.heart);
 }
 
 // Select bank contents before building OAM. Use the fixed pictures whenever
