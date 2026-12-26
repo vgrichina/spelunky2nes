@@ -65,6 +65,9 @@ function fixedSpriteTiles(sp){
       for(const f of a.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
     }
   }
+  // The two most frequent fishbone tilts use the last two fixed pairs in Jungle.
+  const bone=sp.animations.find(a=>a.name==='sFishBoneTilt');
+  if(bone)for(const f of bone.frames.slice(0,2))for(const part of f.parts)add(part.key,sp.global.get(part.key));
   if(fixedKeys.size>FIXED*32)throw Error(`Fixed sprite windows need ${fixedKeys.size} pairs`);
   return {fixedKeys,double,heart};
 }

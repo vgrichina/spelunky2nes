@@ -7,6 +7,7 @@
 // Until the areas' own creatures and things are in the ROM the reference goes without them too: water, lava, ice and vines' leaves are what their
 // flags in compiler/kinds.js say, dark levels are lit, and things that the game does not know are left out.
 const fs = require('fs'), path = require('path'), Module = require('module');
+const { bonePose } = require('../../compiler/jungle-pictures');
 if (process.env.AREAS !== 'all') throw Error('AREAS=all is missing');
 // of the rules of the areas' creatures the reference has those of the kinds that the ROM has: KINDS of compiler/area-beasts.js
 const load = Module._load, SRC = path.join(__dirname, '../../build/levels/game/src/reference');
@@ -115,8 +116,8 @@ function useArea(level, flags) {
   const file = f => a ? own(f) : art(f);
   const chunks = a ? JSON.parse(own('area-layout.json')).spriteBytes / 8192 : SPRITE_TILES.length;
   const windows = Array.from({ length: chunks }, (_, i) => \`schr\${i ? '-' + i : ''}.bin\`);
-  if (a === 1 || a === 3) for (const n of a === 1 ? ['sBubble', 'sDrip', 'sBone'] : ['sBone']) sprites[n] = laterSprites[n];
-  if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark'))));   // the ice caves alone have these
+  if (a === 1 || a === 3) for (const n of a === 1 ? ['sBubble', 'sDrip', 'sBone', 'sFrogFlameTrail'] : ['sBone']) sprites[n] = laterSprites[n];
+  if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark') || require('../../compiler/particles').ICE_FX.includes(n))));   // the ice caves alone have these
   city = golden ? file('city-xoc.bin') : null;
   hud = art(a === 3 && !golden ? 'hud-temple.bin' : 'hud.bin');
   names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file(golden ? 'city-looks.bin' : 'looks.bin'); pal = file(golden ? 'city-pal.bin' : 'pal.bin'); chr = file('chr.bin');
@@ -444,7 +445,7 @@ put('  const { page, frames, mirror } = lists[a.list - 1], flip = mirror && righ
 put('      for (const o of paintOrder) {', '      for (const o of paintOrder) {\n        if (afterCreatures && rope(o)) { yield* movingIce(); afterCreatures = false; }');
 put("      if (held?.cost > 0) yield one('sSmallCollect'", "      if (afterCreatures) yield* movingIce();\n      if (held?.cost > 0) yield one('sSmallCollect'");
 put('        if (isMob(o)) yield o.picture;', '        if (isMob(o)) yield* [o.picture].flat();');
-put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fishBone') return { page: laterSprites.sFishBone.page, frame: laterSprites.sFishBone.frames[0], flip: false, x: o.x, y: o.y };\n    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    if (o.skull) { const p = laterSprites.sCrystalSkull; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    if (['sceptre', 'crown', 'ankh'].includes(o.type)) { const p = laterPictures(NAMES[areaNow])[o.type === 'crown' ? 'sCrown' : o.type === 'ankh' ? 'sAnkh' : o.left ? 'sSceptreLeft' : 'sSceptreRight']; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
+put("    const plain = itemPicture(typeId(o.type))", "    if (o.type === 'fishBone') { const { tilt, flip } = bonePose(o.vx, o.vy); const p = tilt < 0 ? laterSprites.sFishBone : laterSprites.sFishBoneTilt; return { page: p.page, frame: p.frames[Math.max(0, tilt)], flip, x: o.x, y: o.y }; }\n    if (o.type === 'fireFrogBomb') { const p = laterSprites.sFireFrogArmedL; return { page: p.page, frame: p.frames[(o.fuse >> 1) % 3], flip: false, x: o.x, y: o.y }; }\n    if (o.skull) { const p = laterSprites.sCrystalSkull; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    if (['sceptre', 'crown', 'ankh'].includes(o.type)) { const p = laterPictures(NAMES[areaNow])[o.type === 'crown' ? 'sCrown' : o.type === 'ankh' ? 'sAnkh' : o.left ? 'sSceptreLeft' : 'sSceptreRight']; return { page: p.page, frame: p.frames[0], flip: false, x: o.x, y: o.y }; }\n    const plain = itemPicture(typeId(o.type))");
 put('    s.set(\'WISH\', 3);\n  };\n  // Select', "    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);\n    s.set('WISH', 3);\n  };\n  // Select");
 put('level = 1 + i % 4, state', 'level = Number(process.env.LEVEL || process.env.WALK && 5) || (process.env.LAKE ? 5 + i % 4 : 5 + i % 11), state');
 if (process.env.BEAST) { put("    if ((i % 5 === 1 || FOCUS === 'dark') && level > 1) while", "    while (!generate(seed, level, state).things.some((t, k) => !(k & 3) && t === THING[process.env.BEAST]) || THING[process.env.FEED] && !generate(seed, level, state).things.some((t, k) => !(k & 3) && t === THING[process.env.FEED])) seed = (seed + 1) >>> 0;\n    if (false) while"); put('i % 80 === (play.g.flags.shop ? 0 : 40)', 'i % 45 === 5'); }

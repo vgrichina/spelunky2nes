@@ -431,6 +431,76 @@ rolls: clc
   adc #F_DICEROLL-1
   jmp PUT_SLOT
 END-CODE
+CODE FISHBONE_POSE \ X = bone slot, A = frame out. PUT_SLOT sets the position.
+  lda #0
+  sta FACING
+  lda OVXL,x
+  ora OVXH,x
+  beq rightflat
+  lda OVYL,x
+  ora OVYH,x
+  beq flat
+  lda OVXL,x
+  ldy OVXH,x
+  jsr absolute
+  sta SPRX
+  sty SPRX+1
+  lda OVYL,x
+  ldy OVYH,x
+  jsr absolute
+  sta SPRY
+  sty SPRY+1
+  tya
+  lsr a
+  tay
+  lda SPRY
+  ror a
+  cpy SPRX+1
+  bcc shallow
+  bne steep
+  cmp SPRX
+  bcs steep
+shallow: lsr SPRX+1
+  ror SPRX
+  lda SPRY+1
+  cmp SPRX+1
+  bcc flat
+  bne rise
+  lda SPRY
+  cmp SPRX
+  bcc flat
+rise: lda #F_FISHBONE_TILT
+  bne side
+steep: lda #F_FISHBONE_TILT+1
+side: ldy OVXH,x
+  bpl done
+  ldy #$40
+  sty FACING
+  ldy OVYH,x
+  bmi done
+  clc
+  adc #3
+done: rts
+flat: lda OVXH,x
+  bpl rightflat
+  lda #F_FISHBONE_TILT+2
+  rts
+rightflat: lda #F_FISHBONE
+  rts
+absolute: cpy #128
+  bcc done
+  eor #$FF
+  clc
+  adc #1
+  sta GTMP
+  tya
+  eor #$FF
+  adc #0
+  tay
+  lda GTMP
+  rts
+END-CODE
+
 CODE PUT_ITEM \ X = slot of a thing
   lda OTYPE,x
   and #$7F
@@ -524,8 +594,8 @@ idol: lda AREA_NUMBER  \ in a graveyard it is the crystal skull
 gold: lda ITEM_FRAMES,y
   jmp PUT_SLOT
 bone: jsr THIRD_FRAMES
-  lda #F_FISHBONE
-  bne still            \ always
+  jsr FISHBONE_POSE
+  jmp PUT_SLOT
 own: jsr THIRD_FRAMES  \ sceptre, crown and ankh: each is the first in its area's page
   lda #0
   cpy #IT_CROWN-$80
@@ -584,6 +654,7 @@ which: beq dark
 dark: lda ITEM_FRAMES+$68
   jmp PUT_SLOT
 END-CODE
+
 CODE HERO_AT \ his place and side
   lda H_X
   sec
@@ -1315,7 +1386,7 @@ at: pha
   sta FACING
   pla
   jmp PUT_PLACE
-poofs: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 5
+poofs: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 5 6 6 7 7 8 8 8
 particle: lda EFF_A,x
   cpy #16
   bcc dust
@@ -1413,6 +1484,8 @@ details: cpy #25
   cpy #28
   bcc bones
   beq stillpuff
+  cpy #31
+  beq ice
   jsr side
 stillpuff: ldx GI
   ldy EFF_A,x
@@ -1420,6 +1493,44 @@ stillpuff: ldx GI
   clc
   adc #F_POOF
   jmp put
+ice: lda EFF_XH,x      \ ICE_FX of compiler/particles.js
+  .rep 4
+  lsr a
+  .end
+  tay
+  cpy #4
+  beq frogflame
+  lda EFF_A,x
+  cpy #2
+  bcc slow
+  asl a
+  cpy #3
+  bne slow
+  jsr east             \ two a step to the middle of the boss
+  lda EFF_A,x
+slow: tax
+  lda poofs,x
+  clc
+  adc icefirst,y
+  tay
+  lda icefx,y
+  jmp third
+icefirst: .byte 0 5 14 22
+icefx: .byte F_ICE0 F_ICE1 F_ICE2 F_ICE3 F_ICE4 F_ICE5 F_ICE6 F_ICE7 F_ICE8 F_ICE9 F_ICE10 F_ICE11 F_ICE12 F_ICE13
+  .byte F_ICE14 F_ICE15 F_ICE16 F_ICE17 F_ICE18 F_ICE19 F_ICE20 F_ICE21 F_ICE22 F_ICE23 F_ICE24 F_ICE25 F_ICE26 F_ICE27
+frogflame: lda EFF_A,x
+  lsr a
+  lsr a
+  tax
+  lda frogrise,x
+  jsr up
+  txa
+  jsr east
+  txa
+  clc
+  adc #F_FROG_FLAME
+  jmp third
+frogrise: .byte FROG_FLAME_Y0 FROG_FLAME_Y1 FROG_FLAME_Y2 FROG_FLAME_Y3 FROG_FLAME_Y4
 bubble: jsr up
   ldx GI
   lda EFF_A,x

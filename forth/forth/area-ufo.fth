@@ -319,6 +319,9 @@ v: jsr ASEEN
   sta ABREAKR,y
 gone: lda #14          \ oLaserExplode, sndSmallExplode
   sta OLDNOISE
+  lda #35
+  ldy #0
+  jsr AFX_AT
   jmp MREMOVE
 waits: rts
 block: lda ABREAKB
@@ -352,7 +355,7 @@ last: ldx ADAMSEL
   bmi miss
 hit: jsr ABEAMED
   ldx AREC
-  jmp gone
+  bpl gone             \ an actor slot is 0 to 63
 miss: ldx AREC
   rts
 END-CODE
@@ -363,6 +366,9 @@ CODE ABURSTS \ an explosion 8 right of and below MXL, MYL. X stays
   rts
 END-CODE
 CODE AWRECK \ the wreck in slot X
+  lda #37              \ flames
+  ldy #0
+  jsr AFX_AT
   jsr AFLIES
   lda OVYH,x
   cmp #6

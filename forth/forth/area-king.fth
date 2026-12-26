@@ -700,6 +700,9 @@ may: lda MSTAT,x
   jsr ASENDS
   lda #48              \ sndPsychic
   sta OLDNOISE
+  lda #36              \ oPsychicCreate
+  ldy #16
+  jsr AFX_AT
   lda #100
   sta AYA,x
 touch: bit AREC

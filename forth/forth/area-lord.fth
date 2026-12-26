@@ -134,6 +134,9 @@ inx: sec
   bcc open
   lda #8               \ sndHit
   sta OLDNOISE
+  lda #34              \ oSmokePuff
+  ldy #0
+  jsr AFX_AT
 gone: jmp MREMOVE
 open: jsr AHEROBOX     \ his last column - its first: 0 .. his width + 6
   clc

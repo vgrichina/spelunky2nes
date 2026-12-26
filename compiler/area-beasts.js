@@ -75,7 +75,7 @@ const read = (area, f) => fs.readFileSync(path.join('build/art', area, /^(schr|f
 // the page of an area: as withGuests of compiler/game-bank.js gives it, nothing where an area has none yet
 function pictureNames(area) {
   const kinds = kindsFor(area) ?? [];
-  const extra = area === 'jungle' ? ['sManTrapEatTunnelL', ...BODY_RIGHT, ...Object.values(JUNGLE_FX).map(([name]) => name)] : area === 'temple' ? ['sBone'] : [];   // the tomb lord's
+  const extra = area === 'jungle' ? ['sManTrapEatTunnelL', 'sFishBoneTilt', 'sFrogFlameTrail', ...BODY_RIGHT, ...Object.values(JUNGLE_FX).map(([name]) => name)] : area === 'temple' ? ['sBone'] : area === 'ice' ? require('./particles').ICE_FX : [];   // the tomb lord's
   const regular = kinds.flatMap(b => [...b.sprites, ...b.more ?? []]).filter(n => !extra.includes(n));
   return [...new Set([...LEFT[area] ?? [], ...regular, ...extra])];
 }
@@ -172,7 +172,7 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   patchEffects('AFX_BRIDGE', [45], [0xA8, 0x8A, 0x48, 0x98, 0xAA, 0xA9, 0xFB, 0xA0, 0xBD,
     0x20, ...lo(far), 0x68, 0xAA, 0x60]);
   // Actor effects leave X as the slot. The cold bank computes the point.
-  patchEffects('AFX_AT', [40, 41, 43, 44, 51], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
+  patchEffects('AFX_AT', [40, 41, 43, 44, 45, 47, 48, 51], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
     0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)]);
   patchEffects('AFX_DROPS', [45], [0x85, sym.get('GTMP'), 0xA9, 0xFB, 0xA0, 0xAE, 0x4C, ...lo(far)]);
   const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail(`bank 67 is too full: ${code.length} of ${room}`); code.copy(all);

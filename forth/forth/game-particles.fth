@@ -33,9 +33,7 @@ find: lda EFF_T,y
   bne find
   pla
   rts
-free: pla
-  jsr FX_STORE
-  jmp seen
+free: jmp red
 drops: ldy #7          \ a free slot, else that of a cosmetic effect, else that of anything but blood
 f: lda EFF_T,y
   beq red
@@ -205,7 +203,49 @@ CODE FX_AREA_KIND \ 26 two bones, 32 those of the mega mouth, 33 a fire frog's b
   beq jaws
   cmp #33
   beq bomb
+  bcs others
 one: jmp FX_NEW
+others: cmp #35
+  bcc puff
+  beq flash
+  cmp #37
+  beq burns
+  lda #$F2             \ 36: from 30 to the left of the boss's middle to it
+  jsr FX_SHIFT_X
+  lda #127
+  bne one
+puff: lda #28          \ 34: smoke at the place of a creature, not at its middle
+  bne one
+flash: lda #95         \ 35: where a ray ends
+  bne one
+burns: ldy DOLLARTIME  \ 37, asked for in each step: every third one a flame at x + 0-15, y + 0-15, oUFOCrash.gml
+  lda third,y
+  beq quiet
+  lda LTIME
+  asl a
+  asl a
+  asl a
+  eor LTIME
+  eor FX_ORIGIN+2
+  pha
+  and #15
+  jsr FX_SHIFT_X
+  pla
+  pha
+  .rep 4
+  lsr a
+  .end
+  clc
+  adc FX_ORIGIN+2
+  sta FX_ORIGIN+2
+  bcc high
+  inc FX_ORIGIN+3
+high: pla
+  and #$20
+  ora #31
+  bne one
+quiet: rts
+third: .byte 1 0 0 1 0 0 1 0 0 0
 jaws: lda #8           \ scatter from the body, around x+24, y+16
   jsr FX_SHIFT_X
 bones: lda #26
@@ -216,7 +256,12 @@ bomb: lda #$F8         \ FX_AREA_ACTOR has gone to the middle of a creature
   jsr FX_SHIFT_X
   lda #3               \ oFireFrogBomb.gml 15
   jsr FX_DROPS
-  lda #21              \ one warm spark, lowest priority for the four slots
+  lda AREA_NUMBER
+  cmp #1
+  bne spark
+  lda #159             \ effect 31, variant 4: flame and its trail
+  bne one
+spark: lda #21         \ the fire frog outside the jungle keeps its spark
   bne one
 END-CODE
 
@@ -241,6 +286,9 @@ CODE FX_AREA_ACTOR \ X = actor slot, FX_ORIGIN holds kind and vertical offset on
   lda FX_ORIGIN
   pha
   ldy FX_ORIGIN+1
+  cmp #34
+  lda #0
+  bcs small            \ at its place
   lda AREA_NUMBER      \ the tomb lord is twice as wide
   cmp #3
   lda #8

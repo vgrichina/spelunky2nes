@@ -269,13 +269,20 @@ rn: dex
   cpx #3
   bne r
   beq dollar
-particle: tay
+particle: cmp #31
+  bne kind
+  lda EFF_XH,x         \ ICE_FX of compiler/particles.js
+  .rep 4
+  lsr a
+  .end
+  adc #31
+kind: tay
   inc EFF_A,x
   lda EFF_A,x
   cmp fxLife-14,y
   bcc stays
   bcs gone
-fxLife: .byte 16 16 16 16 24 24 12 6 6 6 12 8 16 16 16 16 16
+fxLife: .byte 16 16 16 16 24 24 12 6 6 6 12 8 16 16 16 16 16 13 23 10 15 FROG_FLAME_LIFE
 dollar: inc DOLLARTIME       \ cimg of objects/oItem.gml
   lda DOLLARTIME
   cmp #10

@@ -445,6 +445,12 @@ function areaSprites(src,base,area){
       extra.push(gather(m,name,originals.map(im=>crop(im,x,y,w,h)),0,0));list.push({sprite:name,dx:x-m.ox,dy:y-m.oy});
     }composites[m.name]={origin:[m.ox,m.oy],parts:list};
   }
+  if(area.number===1){
+    const {bonePictures,flamePictures}=require('./jungle-pictures');
+    const bone=src.sprites.get('sFishBone');
+    extra.push(gather(bone,'sFishBoneTilt',bonePictures(src.sprite('sFishBone')),bone.ox,bone.oy));
+    extra.push(gather({name:'sFireFrog'},'sFrogFlameTrail',flamePictures(src),4,4));
+  }
   if(area.number===4){const a=jewel(src);extra.push(gather({name:a.name},a.name,[a.original],0,0));}
   const extraPages=pack({animations:extra}),pageData=extraPages.map((p,i)=>{
     const actionMap=new Map(p.animations.map(a=>[a.name,[...types.keys()].filter(n=>types.get(n)===types.get(a.name)).indexOf(a.name)]));
@@ -465,7 +471,7 @@ function compactBanks(sp,fixedKeys,stayTogether=[]){
     for(const k of keys)if(!best.map.has(k)){best.map.set(k,best.keys.length);best.keys.push(k);}
     if(best.keys.length>32)throw Error('Area frame exceeds one 1KB window');return best;
   }
-  const together=sp.animations.filter(a=>stayTogether.includes(a.name)).flatMap(a=>a.frames);
+  const together=sp.animations.filter(a=>stayTogether.includes(a.name)).flatMap(a=>a.frames.filter(f=>!fixedKeys||!isFixedFrame(a,f,fixedKeys)));
   if(together.length){
     const keys=new Set(together.flatMap(f=>f.parts.map(p=>p.key)));
     if(keys.size>32)throw Error('Resident sprites exceed one CHR window: '+stayTogether.join(', '));
@@ -686,7 +692,7 @@ function buildArea(root,out,name){
     const ordered=installed.animations.map(animation=>({animation,pairs:new Set(animation.frames.flatMap(f=>f.parts.map(p=>p.key))).size}));
     ordered.sort((a,b)=>b.pairs-a.pairs);
     // The mouth's head or turn uses one window. Its body and the smaller fish share the other.
-    const lake=name==='jungle'?['sPiranhaLeft','sDeadFishLeft','sFishBone','sJawsBody1L','sJawsBody2L','sJawsBody3L']:[];
+    const lake=name==='jungle'?['sPiranhaLeft','sDeadFishLeft','sFishBone','sFishBoneTilt','sJawsBody1L','sJawsBody2L','sJawsBody3L']:[];
     installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixedSpriteTiles(installed).fixedKeys,lake);
   }
   const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(installed,installedStream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);

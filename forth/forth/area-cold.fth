@@ -482,6 +482,9 @@ gone: lda OTYPE,x
   bne web
   lda #8
   sta OLDNOISE
+  lda #34              \ oSmokePuff
+  ldy #0
+  jsr AFX_AT
 web: lda #$FF          \ a bullet or web ends here
   sta OTYPE,x
   lda #1

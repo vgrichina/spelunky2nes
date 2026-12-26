@@ -319,9 +319,12 @@ const POOF = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5], LASTS = { poof: 1
 const effect = (kind, x, y, way = 0) => { const i = [3, 2, 1, 0].find(i => !rare.effects[i]); if (i !== undefined) rare.effects[i] = { kind, x, y, way, age: 0 }; result.scenes['a ' + kind] = (result.scenes['a ' + kind] ?? 0) + 1; };
 // rubble, in the four places behind them: out of a cell that breaks one big piece and two small ones, compiler/rubble.js. Each falls until it is in a wall.
 const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), debris = rubbleOf.kinds(KIND);
-const { SPRITE: PARTICLES, FX, life: particleLife, bloodUp } = require('../../compiler/particles');
+const { SPRITE: PARTICLES, FX, ICE_FX, life: particleLife, bloodUp } = require('../../compiler/particles');
 const bloodDrop = e => e && (e.kind === FX.bloodLeft || e.kind === FX.bloodRight);
-function particlePose({kind, x, y, age}) {
+const { flameRise } = require('../../compiler/jungle-pictures');
+const extendedEffect = i => i === 4 ? 'sFrogFlameTrail' : ICE_FX[i];
+const iceAt = e => e.kind === FX.ice ? e.drops - 1 : 0, lifeOf = e => particleLife[e.kind - FX.dustLeft + iceAt(e)];
+function particlePose({kind, x, y, age, drops}) {
   const side = kind & 1 ? 1 : -1, phase = age >> 2;
   if (kind < FX.dustLeft) return [RUBBLE[kind - 6], 0, x, y];
   if (kind < FX.bloodLeft) return ['sPoof', POOF[age], x + side * (4 + POOF[age]), y];
@@ -333,6 +336,8 @@ function particlePose({kind, x, y, age}) {
   if (kind === FX.bubble) return ['sBubble', [1, 2, 7][phase], x, y - age];
   if (kind === FX.drip) return ['sDrip', 0, x, y + age * 2];
   if (kind === FX.boneLeft || kind === FX.boneRight) return ['sBone', [0, 2, 4, 2][(age >> 1) & 3], x + side * (age >> 1), y - bloodUp[age >> 1]];
+  if (kind === FX.ice && drops === 5) return ['sFrogFlameTrail', phase, x + phase, y - flameRise[phase]];
+  if (kind === FX.ice) return [ICE_FX[drops - 1], Math.floor(age * (drops === 3 ? 0.8 : 0.4) + 1e-9), x + (drops === 4 ? 2 * age : 0), y];
   if (kind >= FX.smoke) return ['sPoof', POOF[age], x + (kind === FX.smoke ? 0 : side * age), y];
   return [PARTICLES, 4 + phase, x, y];
 }
@@ -512,7 +517,7 @@ function game(g, seed, level, progress = {}) {
     }
     if (i !== undefined) {
       rare.effects[i] = particle;
-      result.scenes['particle ' + particle.kind] = (result.scenes['particle ' + particle.kind] ?? 0) + 1;
+      const n = particle.kind === FX.ice ? extendedEffect(particle.drops - 1) : 'particle ' + particle.kind; result.scenes[n] = (result.scenes[n] ?? 0) + 1;
     }
   };
   s.crumble = (seen, particles) => { // the console says whether it has the time for rubble, bit 0. If not, it waits; 15 steps at most
@@ -520,7 +525,7 @@ function game(g, seed, level, progress = {}) {
     rare.seen = seen; if (!rare.ran) return; rare.ran = false;             // not in a pause
     if (seen & 1) {
       rare.wait = 0;
-      rare.effects = rare.effects.map(e => !e || !(e.kind >= 0) || (e.kind < FX.dustLeft ? falls(w, e) : ++e.age < particleLife[e.kind - FX.dustLeft]) ? e : null);
+      rare.effects = rare.effects.map(e => !e || !(e.kind >= 0) || (e.kind < FX.dustLeft ? falls(w, e) : ++e.age < lifeOf(e)) ? e : null);
       scene('steps with debris');
     }
     else if (live()) {
