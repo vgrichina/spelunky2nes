@@ -148,7 +148,10 @@ hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free
   const bodyInside = '  sta IG_TMP\n  lda IG_LEVEL\n  cmp #16\n  bne inside_blocks\n  jsr OL_ITEM_INSIDE\n  bcs yes\n  lda IG_TMP\n  beq no\ninside_blocks: ldx #0\nblock: ldy #0';
   const middle = '  sta IG_TMP\n  ldy #0\nblock: lda OXL,x';
   const bodyMiddle = '  sta IG_TMP\n  lda IG_LEVEL\n  cmp #16\n  bne middle_blocks\n  jsr OL_ITEM_POINT\n  bcs yes\n  lda IG_TMP\n  beq no\nmiddle_blocks: ldy #0\nblock: lda OXL,x';
-  const motion = swap(swap(swap(move, ordinary, body), inside, bodyInside), middle, bodyMiddle);
+  let motion = swap(swap(swap(move, ordinary, body), inside, bodyInside), middle, bodyMiddle);
+  motion = swap(motion, ': IG_SUNK ( -- ) \\ IG_CONTACT = 255: it is free, or else what it touches after its step\n',
+    ': IG_SUNK ( -- ) \\ IG_CONTACT = 255: it is free, or else what it touches after its step\n' +
+    '  IG_LEVEL C@ 16 = IF OL-ENCLOSED? IF IG-SPEEDS OL-ENCLOSED-DONE EXIT THEN THEN\n');
   write('item-wake.fth', 'DECIMAL\nCODE IG_SPAN ' + motion +
     '\nHEX\nCODE IG_LOOK_HOME\n  lda #$93\n  ldy #$ED\n  jmp IG_FAR\nEND-CODE\nDECIMAL\n');
 }
@@ -269,8 +272,34 @@ END-CODE
   ['    MOBS-BLAST-BOX BL_ON C@ IF', '    MOBS-BLAST-BOX IG_END @ IG_ADOPT IG_END ! BL_ON C@ IF'],   // what a dead shopkeeper leaves is listed before the next bomb goes off
   ['reset: jsr IG_BLAST_BORN\n  lda #IT_EXPLOSION\n', 'reset: jsr IG_BLAST_BORN\n  lda #5           \\ oExplosion.gml 7: the picture shakes\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #IT_EXPLOSION\n'],
   ['DUP IG-TYPE@ IG-REST-LOOK IF', 'DUP LIES-RIGHT IF'],
-  ['DUP IT_BRICK_GOLD_LOOK = OVER IT_BRICK_BIG_LOOK = OR IF\n    IT_BRICK_BIG_LOOK = IF', 'DUP L_GOLD C@ = OVER L_GOLD 2 + C@ = OR OVER GOLD-BIG? OR IF\n    GOLD-BIG? IF'],   // of this area
-  [': IG-GOLD-BRICK\n', ': GOLD-BIG? ( look -- flag ) DUP L_GOLD 1 + C@ = SWAP L_GOLD 3 + C@ = OR ;\n: IG-GOLD-BRICK\n'],
+  [`: IG-GOLD-BRICK
+  IG_SIDE C@ DUP IT_BRICK_GOLD_LOOK = OVER IT_BRICK_BIG_LOOK = OR IF
+    IT_BRICK_BIG_LOOK = IF IG_BRICK_BIG ELSE IG_BRICK_SMALL THEN
+    IG-QUEUE-BRICK-FAST IG-FLUSH-DEBRIS
+  ELSE DROP THEN ;`, `CODE IG-GOLD-LOOK ( -- flag )
+  lda IG_SIDE
+  cmp L_GOLD+1
+  beq big
+  cmp L_GOLD+3
+  beq big
+  cmp L_GOLD
+  beq small
+  cmp L_GOLD+2
+  bne empty
+small: jsr IG_BRICK_SMALL
+  jmp found
+big: jsr IG_BRICK_BIG
+found: lda #255
+  bne result
+empty: lda #0
+result: dex
+  dex
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+: IG-GOLD-BRICK
+  IG-GOLD-LOOK IF IG-QUEUE-BRICK-FAST IG-FLUSH-DEBRIS THEN ;`],
   [': IG-CHANGE ( c r -- ok ) >R >R 0 0 R> R> IG-EDIT\n  DUP IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;\n', ''],   // game-block.fth has the game's
   [': IG-BLAST-BLOCKS\n', `CODE BLOCK_WORTH \\ GB_BLOCKWORTH: push block IG_J breaks
   lda #$C3

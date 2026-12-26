@@ -422,7 +422,7 @@ put('  const items = () => w.objects.filter', `  if (level === 16) {
   const items = () => w.objects.filter`);
 put('if (!s.leaving) s.speed = Math.min(16, 4 +', 'if (!s.leaving) s.speed = level === 16 ? 8 : Math.min(16, 4 +');
 put('    SEND_STAGE() { if (stepStart)', "    SEND_STAGE() { if (s.byte('HLEVEL') === 16) s.shakes?.(); if (stepStart)");
-put('  if (h.dead && !play.w.exited || !leave ||', '  if (s.smoked || h.dead && !play.w.exited || !leave ||');
+put('  if (h.dead && !play.w.exited || !leave ||', '  if ((play.w.level === 16 && s.smoked) || h.dead && !play.w.exited || !leave ||');
 // Level 16: LOOK of rows 42-48 lies at 737C, and both maps are whole in PRG-RAM bank 2, where the picture comes from. It must hold what bank 0 has
 put("s.fresh = nes.prgRam.slice(0, 0x2000);", "s.fresh = nes.prgRam.slice(0, 0x2000); s.fresh2 = nes.prgRam.slice(0x4000, 0x6000);");
 put('assert.equal(m[0x910 + i], look[i]', 'assert.equal((level === 16 ? s.fresh2 : m)[0x910 + i], look[i]');
@@ -612,8 +612,13 @@ function roomFixture(rom) {
     if (!(address >= 0xc000 && address < 0xdffd)) throw Error('no room word ' + name);
     return 16 + 91 * 0x2000 + address - 0xc000;
   };
-  for (const name of ['L-FIGHT-INIT', 'L-BOSS-STEP', 'L-BODY', 'OLMEC-PUSH']) rom[at(name)] = 0x60;
+  for (const name of ['L-FIGHT-INIT', 'L-BOSS-STEP', 'L-BODY', 'OLMEC-PUSH', 'OLMEC-CLOCK']) rom[at(name)] = 0x60;
   rom.set([0xca, 0xca, 0xa9, 0, 0x95, 0, 0x95, 1, 0x60], at('OLMEC-ASLEEP?')); // 0 on the Forth stack
+  const parts = fs.readFileSync(path.join(__dirname, '../../build/levels/game/game.parts'), 'latin1');
+  const wakes = /^9 ([\dA-F]+) WAKES$/m.exec(parts);
+  if (!wakes) throw Error('no wake table in bank 27');
+  const start = 16 + 27 * 0x2000 + parseInt(wakes[1], 16) - 0xc000;
+  for (const name of ['cavemanWorship', 'hawkmanWorship']) rom[start + B.THING[name]] = 0;
 }
 global.plantFault = rom => {
   if (!process.env.LEVEL || process.env.LEVEL === '16') roomFixture(rom);   // a mixed run reaches level 16 too

@@ -40,28 +40,18 @@ CODE BG_READ_TILE_RECORD \ A streamed column touching an otherwise still body.
   rts
 END-CODE
 CODE BG_READ_PHASE_ROW
-  lda BG_COLS_LEFT
-  cmp #9
-  bne clipped
   lda BG_COL
   and #31
-  cmp #24
-  bcs clipped
-  ora BG_ROW_LO
   tax
-  ldy #0
-  \ Full rows inside a nametable have nine consecutive physical addresses.
-  .rep 9
+  clc
+  adc BG_COLS_LEFT
+  cmp #33
+  bcs clipped
   txa
-  sta BG_RECORDS+I
-  lda (PTR),y
-  sta BG_RECORD_TILES+I
-  lda (DEST),y
-  sta BG_RECORD_ATTRS+I
-  inx
-  iny
-  .end
-  sty BG_ROW_COUNT
+  ora BG_ROW_LO
+  jsr BG_FAST_ROW
+  lda #0
+  sta BG_ROW_COUNT     \ the contiguous run is already in the programs
   rts
 clipped: ldy #0
 next: tya

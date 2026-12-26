@@ -129,3 +129,63 @@ done: rts
 apart: clc
   rts
 END-CODE
+CODE OL-ENCLOSED? ( -- f ) \ every face and its adjacent pixel lie inside Olmec
+  stx XS
+  jsr OL_ITEM_BODY
+  bcc no
+  sty IG_TMP+1
+  ldx IG_SLOT
+  jsr ITEM_BOX
+  ldy IG_TMP+1
+  ldx #0
+axis: lda BOX,x
+  sec
+  sbc H_BLOCKS,y
+  sta TEMP
+  lda BOX+1,x
+  sbc H_BLOCKS+1,y
+  bne no
+  lda TEMP
+  beq no
+  clc
+  adc BOXSIZE,x
+  bcs no
+  cmp #64
+  bcs no
+  iny
+  iny
+  inx
+  inx
+  cpx #4
+  bcc axis
+  lda #7
+  sta IG_CONTACT
+  lda #0
+  sta IG_CONTACT+1
+  lda #1
+  bne result
+no: lda #0
+result: ldx XS
+  dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+CODE OL-ENCLOSED-DONE ( -- ) \ the centre test in IG-LIFT is already known
+  stx XS
+  ldx IG_SLOT
+  lda OVXL,x
+  ora OVXH,x
+  ora OVYL,x
+  ora OVYH,x
+  ora OEXTRA,x
+  bne done
+  lda OSTATUS,x
+  and #237
+  ora #32
+  sta OSTATUS,x
+done: ldx XS
+  rts
+END-CODE

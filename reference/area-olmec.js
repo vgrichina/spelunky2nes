@@ -189,7 +189,13 @@ function after(w){                                  // object 559: after bats, s
 }
 // While he wakes the view is his and the hero cannot move.
 function camera(w){
-    if(!his(w)||!w.asleep||!w.awaited)return false;
+    if(!his(w))return false;
+    if(!w.awaited){
+        if(!w.objects.some(o=>o.type==='olmec'))return false;
+        // oOlmec.gml, Create: the first frame before the camera starts tracking.
+        w.viewX=w.displayX=0;w.viewY=w.displayY=400;return true;
+    }
+    if(!w.asleep)return false;
     w.displayX=w.viewX+Math.min(32,w.viewX);w.displayY=w.viewY+24;return true;
 }
 const asleep=w=>his(w)&&(!w.awaited||w.asleep);

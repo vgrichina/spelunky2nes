@@ -85,6 +85,10 @@ change: jsr cave
   jmp CELL_CHANGE
 thing: cmp L_BLOCKS
   bcc none
+  cmp L_BLOCKS_LAST   \ only the looks of things resting on the background
+  bcc search
+  bne none
+search:
   ldy #63              \ something that lies there
 t: lda OTYPE,y
   beq n

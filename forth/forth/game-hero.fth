@@ -322,12 +322,18 @@ CODE UNREST \ a block moved: all look again whether they lie on something. Keeps
   txa
   pha
   ldx #31
+  lda AREA_NUMBER
+  cmp #4
+  bne l
+  ldx LOOSE            \ Olmec's records do not use BSTAT.
+  beq clear
+  dex
 l: lda BSTAT,x
   and #5
   sta BSTAT,x
   dex
   bpl l
-  pla
+clear: pla
   tax
   lda #1
   sta GRIDMOVED

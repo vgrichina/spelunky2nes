@@ -6,10 +6,13 @@
 //   olmec-bank.js room GAME OUT        OUT/olmec-room.fth: bank 90's door, for bank 91
 //   olmec-bank.js join OUT AREAS.nes   both banks into the ROM
 const fs = require('fs'), path = require('path');
+const { assemble } = require('../forth/tools/asm');
 const K8 = 0x2000, TALL = 90, GAME = 91, SPRITES = 118, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
+const FAST_ROW = 0xDB00;
 const fail = s => { throw Error('olmec-bank: ' + s); }, hex = n => n.toString(16).toUpperCase();
 const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n');
 const symbols = f => new Map(lines(f).map(l => [l.slice(5), parseInt(l, 16)]));
+const word = (source, name) => (new RegExp('^CODE ' + name + '\\b[^]*?^END-CODE', 'm').exec(source) ?? fail('no ' + name))[0];
 // words of the game: where they lie, or their way in, which finds the bank itself
 function words(game) {
   const parts = new Map(lines(path.join(game, 'game.parts')).map(l => { const [p, a, n] = l.split(' '); return [n, { part: +p, at: parseInt(a, 16) }]; })), ways = new Map(lines(path.join(game, 'game.ways')).map(l => [l.split(' ')[1], parseInt(l, 16)]));
@@ -29,7 +32,6 @@ function fixed(_src, out) {
   const body = fs.readFileSync('forth/forth/olmec-draw.fth', 'latin1');
   const calls = fs.readFileSync('forth/forth/olmec-call.fth', 'latin1');
   const sprites = fs.readFileSync('forth/forth/game-olmec-sprite-entry.fth', 'latin1');
-  const word = (source, name) => (new RegExp('^CODE ' + name + '\\b[^]*?^END-CODE', 'm').exec(source) ?? fail('no ' + name))[0];
   const hook = 'bottomdone: lda READY';
   if (!engine.includes(hook)) fail('engine bottom IRQ has changed');
   const constants = body.slice(body.indexOf('HEX'), body.indexOf('CODE BG_OCCLUDED'));
@@ -67,6 +69,7 @@ function link(game, out, title) {
   if (!decodeRow.test(prep) || !prep.includes(loadDictionary)) fail('the packed row decoder changed');
   prep = prep.replace(decodeRow, '  jsr BG_READ_PHASE_ROW').replace(loadDictionary, '');
   prep = prep.replace('CODE BG_BUILD_PART\n', () =>
+    `${hex(FAST_ROW)} CONSTANT BG_FAST_ROW\n` +
     directRows.slice(directRows.indexOf('CODE BG_READ_PHASE_ROW')) + '\nCODE BG_BUILD_PART\n');
   // With the same position and phase, only a new scroll stripe can need paint.
   const same = '  inc BG_SAME\nchanged:';
@@ -92,11 +95,11 @@ changed:`);
   if (worshipFrames('sCavemanWorshipR').length !== 9) fail('the worship animation has changed');
   const sprites = fs.readFileSync('forth/forth/olmec-sprites.fth', 'latin1').replace(/^VARIABLE OLMEC_AT[^]*?^VARIABLE OLMEC_PIC[^\n]*\n/m,
     `7210 CONSTANT OLMEC_AT\n7212 CONSTANT OLMEC_AT2\n${hex(gameSymbols.get('OLMEC_SPRITE_INDEX'))} CONSTANT OLMEC_N\n`)
-    .replace('OLMEC_AT2+2', '$7215').replace('  jsr WINDOW_RESERVE', '  ora WINDOW_USED\n  sta WINDOW_USED')
+    .replace('  lda OLMEC_AT2+2\n', '  lda $7215\n  and #1\n').replace('  jsr WINDOW_RESERVE', '  ora WINDOW_USED\n  sta WINDOW_USED')
     .replaceAll('WINDOW_DRAW_FRAME', 'L_DRAW_FRAME');
   fs.writeFileSync(path.join(out, 'tall-sprites.fth'), ['HEX',
     `${hex(w.fixed('OLMEC_IN_TALL'))} CONSTANT OLMEC_IN_TALL`, `${hex(w.native('DRAW_FRAME'))} CONSTANT L_DRAW_FRAME`,
-    `${hex(w.native('PUT_SLOT'))} CONSTANT L_PUT_SLOT`, `${+fauna} CONSTANT L_SHOW_WORSHIP`,
+    `${hex(w.native('PUT_SLOT'))} CONSTANT L_PUT_SLOT`,
     `${hex(art.prgFrameBankStart + 2 | 0x80)} CONSTANT L_WORSHIP_PAGE`,
     `${hex(worshipFrames('sHawkLeft')[0])} CONSTANT L_HAWK_WORSHIP`,
     'CODE L_WORSHIP_FRAMES\n  .byte ' + worshipFrames('sCavemanWorshipR').join(' ') + '\nEND-CODE',
@@ -149,7 +152,16 @@ function join(out, file) {
     }
   }
   put(88, fs.readFileSync(path.join(out, 'olmec-88.bin')));
-  put(89, fs.readFileSync(path.join(out, 'pack/overlay-map-89.bin')));
+  const layout = JSON.parse(fs.readFileSync(path.join(out, 'pack/overlay-layout.json')));
+  const map = fs.readFileSync(path.join(out, 'pack/overlay-map-89.bin'));
+  const tallSymbols = symbols(path.join(out, 'tall.sym'));
+  const fast = word(fs.readFileSync('forth/forth/olmec-row-fast.fth', 'latin1'), 'BG_FAST_ROW')
+    .trimEnd().split('\n').slice(1, -1).map((line, i) => [line, i + 2]);
+  const program = assemble('BG_FAST_ROW', fast, FAST_ROW, name => tallSymbols.get(name));
+  const atFast = FAST_ROW - 0xc000;
+  if (layout.sizes.mapBytes > atFast || atFast + program.length > K8) fail('fast rows do not fit after the phase maps');
+  Buffer.from(program).copy(map, atFast);
+  put(89, map);
   const spriteArt = 'build/art/olmec/';
   const area = JSON.parse(fs.readFileSync(spriteArt + 'area-layout.json'));
   const framePage = name => fs.readFileSync(path.join(spriteArt, 'window', `${name}-${area.sharedFramePages}.bin`));
@@ -159,7 +171,6 @@ function join(out, file) {
   const gameDir = process.env.GAME || 'build/levels/game';
   fs.readFileSync(path.join(gameDir, 'draw-5.bin')).copy(sprites, 0xF00);
   put(SPRITES, sprites);
-  const layout = JSON.parse(fs.readFileSync(path.join(out, 'pack/overlay-layout.json')));
   const art = fs.readFileSync(path.join(out, 'pack/olmec-area.chr')), chr = 16 + 128 * K8;
   for (const [bank, use] of Object.entries(layout.chrBanks)) {
     if (use !== 'olmec') continue;
@@ -168,7 +179,7 @@ function join(out, file) {
     art.copy(rom, at, (bank - 128) * 4096, (bank - 127) * 4096);
   }
   const tall = fs.readFileSync(path.join(out, 'tall.bank')), game = fs.readFileSync(path.join(out, 'olmec-game.bank'));
-  put(TALL, tall, symbols(path.join(out, 'tall.sym')).get('OLMEC_SPRITES'));
+  put(TALL, tall, tallSymbols.get('OLMEC_SPRITES'));
   put(GAME, game, symbols(path.join(out, 'olmec-game.sym')).get('OLMEC-GAME'));
   fs.writeFileSync(file, rom); console.log(`level 16: bank ${TALL} ${tall.length} bytes, bank ${GAME} ${game.length} bytes`);
 }

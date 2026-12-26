@@ -147,7 +147,7 @@ END-CODE
   BEGIN OLMEC_HEAR OLMEC_A DUP WHILE DUP 29 = SACTIVE C@ 29 = AND IF DROP ELSE EFFECT THEN REPEAT DROP
   OLMEC_ASK OLMEC_A 7210 C@ DUP IF SHAKE ELSE DROP THEN ;
 : OLMEC-LOOK ( -- x y jewel picture other ) \ where to draw him; picture 0 .. 11; other: not the picture of the last time
-  OLMEC_LOOK 7210 @ 7212 @ 7215 C@ 7214 C@ OLMEC_A ;
+  OLMEC_LOOK 7210 @ 7212 @ 7215 C@ 1 AND 7214 C@ OLMEC_A ;
 : OLMEC-CAMERA ( -- x y ) OLMEC_CAMERA 7210 @ 7212 @ ; \ while all are asleep
 : OLMEC-CELL ( -- kind look column row flag ) \ the next cell to draw, for 3 TALL-CALL; not more than 2 a step
   OLMEC_CELLASK 7210 C@ 7211 C@ 7212 C@ 7213 C@ OLMEC_A ;

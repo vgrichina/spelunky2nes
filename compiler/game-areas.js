@@ -21,11 +21,12 @@ const pair = (n, name) => [n[name] ?? 0, n[name + 'Big'] ?? 0];
 const FIELDS = [
   ['IG_KIND_FLAGS', () => kinds().length, () => kinds().map(k => k.flags)],
   ['L_CAVE', () => 16, cave],
-  ['L_BLOCKS', () => 1, (n, a) => [a ? 0 : n.sBrick]],                     // below it nothing lies that could have an edge under it
+  ['L_BLOCKS', () => 1, (n, a, rest) => [a === 4 ? Math.min(...rest, n.sDice1) : a ? 0 : n.sBrick]],
   ['L_LEDGE', () => 4, (n, a) => [[range(n, 'bgCaveTop', 2), NONE], [[range(n, 'bgCaveTop2', 5), range(n, 'bgCaveTop4', 2)]].flat(), [range(n, 'bgCaveTop3', 2), NONE],
     [range(n, 'bgCaveTop4', 2), range(n, 'bgCaveTop2', 5)], [range(n, 'bgCaveTop4', 2), NONE]][a].flat()],   // the edges above walls, two ranges
   ['L_PUSHBLOCK', () => 1, n => [n.sBlock]], ['L_WEB', () => 1, n => [n.sWeb]], ['L_CHEST', () => 1, n => [n.sChest]], ['L_LAMPS', () => 2, n => [n.sLamp, n.sLampRed]],
   ['L_GOLD', () => 4, (n, a) => [['sBrickGold', 'sBrickGold'], ['sLushGold', 'sTempleGold'], ['sDarkGold', 'sDarkGold'], ['sTempleGold', 'sLushGold'], ['sTempleGold', 'sTempleGold']][a].flatMap(p => pair(n, p))],   // small and big, twice
+  ['L_BLOCKS_LAST', () => 1, (n, a, rest) => [a === 4 ? Math.max(...rest, n.sDice1 + 5) : 255]],
 ];
 function fail(s) { throw Error('game-areas: ' + s); }
 function places() { let at = TABLES; const all = {}; for (const [n, size] of FIELDS) { all[n] = at; at += size(); } if (at > 0x170) fail('the tables are too long'); return { all, size: at - TABLES }; }
@@ -33,8 +34,8 @@ function places() { let at = TABLES; const all = {}; for (const [n, size] of FIE
 const constants = () => Object.entries(places().all).filter(([n]) => n !== 'IG_KIND_FLAGS').map(([n, a]) => `${a} CONSTANT ${n}`);
 const looksOf = (game, a) => JSON.parse(fs.readFileSync(a ? `build/art/${AREAS[a]}/looks.json` : path.join(game, 'art/looks.json')));
 function block(game, a) {
-  const { areas } = require('../forth/tools/area-data'), n = looksOf(game, a), l = areas[a], rest = require('./game-bank').restLooks(n, a);
-  const copied = FIELDS.flatMap(([name, size, value]) => { const v = value(n, a); if (v.length !== size() || v.some(b => !Number.isInteger(b) || b < 0 || b > 255)) fail(`${name} of ${AREAS[a]}: ${v}`); return v; });
+  const { areas } = require('../forth/tools/area-data'), n = looksOf(game, a), l = areas[a], rest = require('./game-bank').restLooks(n, a), used = [...rest].filter(Boolean);
+  const copied = FIELDS.flatMap(([name, size, value]) => { const v = value(n, a, used); if (v.length !== size() || v.some(b => !Number.isInteger(b) || b < 0 || b > 255)) fail(`${name} of ${AREAS[a]}: ${v}`); return v; });
   const out = Buffer.alloc(CODE - BLOCK);
   out.set(copied);
   // frame bank, number, sprite base, region, first HUD bank

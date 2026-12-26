@@ -3,8 +3,9 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial NES mod. Not for sale. Terms in COPYING.txt.
 // node player/test/olmec-parity.js [seeds = 20] [first seed = 1] [step limit = 5000]
-// ROUTE=1 LATER=0 selects the seed 4 victory replay with extra starting supplies.
-// FAUNA=1 checks a bounded sample on a ROM built with OLMEC_WORSHIPPERS=1.
+// ROUTE=1 LATER=0 selects the older seed 4 replay on an OLMEC_WORSHIPPERS=0 build.
+// Use ROUTE=1 node player/test/game-progression.js for the replay with worshippers.
+// FAUNA=1 checks a bounded sample on a ROM with worshippers enabled.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
@@ -26,7 +27,7 @@ if (skipLater) {
       module._compile(strip(source, 'if(k===K.lavaSpurt){const time=100+w.roll(201);w.spurts.push({i,time,left:time});}'), file);
     } else if (file === olmecPath) {
       let source = fs.readFileSync(file, 'utf8');
-      // The shipped game has no worshipper wake hook yet. Keep the props in their original positions.
+      // Keep the props still when checking the opt-out build.
       source = strip(source, "for(const q of all('hawkmanWorship')){w.spawn('hawkman',q.x,q.y,{status:A.S.STUNNED,hp:1,vx:-768,vy:-1280,counter:300});w.remove(q);}");
       source = strip(source, "for(const q of all('cavemanWorship')){w.spawn('caveman',q.x,q.y,{facing:1,status:2});w.remove(q);}");
       source = strip(source, "['bat','spider','snake','frog','fireFrog']", "['bat','spider','snake','bat','spider']");
@@ -58,7 +59,8 @@ const symbols = file => Object.fromEntries(fs.readFileSync(file, 'latin1').trim(
   .map(line => [line.slice(5), parseInt(line, 16)]));
 const game = symbols('build/title/game.sym');
 const room = symbols('build/olmec-game/olmec-game.sym');
-assert(!fauna || !skipLater && room.L_RISER, 'FAUNA=1 needs an OLMEC_WORSHIPPERS=1 ROM and the full reference');
+assert(!fauna || !skipLater && room.L_RISER, 'FAUNA=1 needs worshippers enabled in the ROM and the full reference');
+assert(!skipLater || !room.L_RISER, 'LATER=0 needs a ROM built with OLMEC_WORSHIPPERS=0');
 const actor = symbols('build/olmec-game/olmec.sym');
 const rom = fs.readFileSync('build/title/title.nes');
 if (skipLater) {

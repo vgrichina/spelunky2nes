@@ -2461,12 +2461,63 @@ CODE MAROUND \ A = high, Y = low byte of a block's x or y: MC0 .. MC1 = cells -2
 ok: sta MC0
   rts
 END-CODE
+CODE M_BODY_LOOKS \ X = first body record. Only actors near the moving body need to look again.
+  sec
+  lda H_BLOCKS,x
+  sbc #96
+  sta MC0
+  lda H_BLOCKS+1,x
+  sbc #0
+  sta MC1
+  sec
+  lda H_BLOCKS+2,x
+  sbc #96
+  sta MR0
+  lda H_BLOCKS+3,x
+  sbc #0
+  sta MR1
+  ldy MCOUNT
+  beq done
+loop: ldx MORDER-1,y
+  lda OXL,x
+  cmp MC0
+  lda OXH,x
+  sbc MC1
+  bne next
+  lda OYL,x
+  cmp MR0
+  lda OYH,x
+  sbc MR1
+  bne next
+  lda OSTATUS,x
+  ora #2
+  sta OSTATUS,x
+next: dey
+  bne loop
+done: rts
+END-CODE
 CODE MCHANGED \ the map is not what it was: note where blocks are, and everyone looks again
   ldy MDIRTY
   sty TDIRTY
   lda #0
   sta MDIRTY
-  cpy #$80             \ only the boulder has moved: the marks stay if all its four blocks are off the grid, as before. They are in the list
+  cpy #$40
+  bne boulder
+  ldy MUNAL
+  cpy #16
+  bcc all
+  lda $7FDC
+  asl a
+  asl a
+  cmp MOFF-16,y
+  bne all
+  tax
+  lda H_BLOCKS,x
+  ora H_BLOCKS+2,x
+  and #15
+  beq all
+  jmp M_BODY_LOOKS
+boulder: cpy #$80             \ only the boulder has moved: the marks stay if all its four blocks are off the grid, as before. They are in the list
   bne all
   ldy MUNAL
   cpy #4

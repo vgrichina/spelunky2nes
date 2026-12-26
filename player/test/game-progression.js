@@ -11,10 +11,6 @@ const createNes = require('../nes');
 const dir = process.argv[2] ?? 'build/title';
 const powerSeed = Number(process.argv[3] ?? 1);
 const screenshots = process.argv[4];
-const route = process.env.ROUTE === '1' ? require('./olmec-route') : null;
-const fullCredits = !route || process.env.FULL_CREDITS === '1';
-const roomPictures = new Map([[150, 'room-start'], [2180, 'pit']]);
-if (route) roomPictures.set(route.pads.length - 12, 'door');
 let awakePicture = false;
 let checkedRoom = false;
 assert(Number.isInteger(powerSeed) && powerSeed >= 1 && powerSeed <= 0xffffffff, 'invalid power seed');
@@ -33,8 +29,14 @@ const bossFile = path.join(olmecDir, 'olmec.sym');
 const boss = fs.existsSync(bossFile) ? Object.fromEntries(fs.readFileSync(bossFile, 'latin1')
   .trim().split('\n').map(line => [line.slice(5), parseInt(line, 16)])) : null;
 const roomFile = path.join(olmecDir, 'olmec-game.sym');
-const roomStep = fs.existsSync(roomFile) ?
-  parseInt(fs.readFileSync(roomFile, 'latin1').split('\n').find(line => line.slice(5) === 'L-STEP'), 16) : 0;
+const room = fs.existsSync(roomFile) ? Object.fromEntries(fs.readFileSync(roomFile, 'latin1')
+  .trim().split('\n').map(line => [line.slice(5), parseInt(line, 16)])) : {};
+const roomStep = room['L-STEP'] ?? 0;
+const route = process.env.ROUTE === '1' ?
+  (room.L_RISER ? require('./olmec-worship-route') : require('./olmec-route')) : null;
+const fullCredits = !route || process.env.FULL_CREDITS === '1';
+const roomPictures = new Map([[150, 'room-start'], [route && room.L_RISER ? 1935 : 2180, 'pit']]);
+if (route) roomPictures.set(route.pads.length - 12, 'door');
 const BANK = { notice: 0x9b, title: 0xd7, scores: 0xd5, ending: 0xd6, credits: 0xbe };
 const PAD = { right: 1, left: 2, up: 8, start: 16, b: 64 };
 const wishes = [], scenes = new Set(), pages = new Set();
@@ -43,17 +45,17 @@ let steps = 0, stepStart = 0, doorFrame, doorStep, doorHp, routePad = 0, lastLat
 let worst = 0, worstStep = 0, longest = 0, longestStep = 0;
 const timing = { calm: [0, 0], slam: [0, 0], fuse: [0, 0], blast: [0, 0] };
 const rom = fs.readFileSync(path.join(dir, 'title.nes'));
-if (route) {
+if (route) assert(boss && roomStep, 'build the release ROM with Olmec');
+if (route && !room.L_RISER) {
   const { THING } = require('../../compiler/things');
-  assert(boss && roomStep, 'build the release ROM with Olmec');
-  // As in LATER=0, the test uses the two native creatures until fauna lands.
+  // The opt-out route was recorded with the LATER=0 creature substitutions.
   const at = 16 + 88 * 0x2000 + boss.OLKINDS - 0xc000;
   assert.deepEqual([...rom.subarray(at + 3, at + 5)], [THING.frog, THING.fireFrog]);
   rom.set([THING.bat, 0xe0], at + 3);
 }
 
 const nes = createNes(rom, {
-  fast: true,
+  fast: true, audio: false,
   powerOnSeed: Math.imul(powerSeed, 0x9e3779b9) >>> 0,
   ppuPhase: (powerSeed - 1) % 3,
   watch: [game['WAIT-START'], game['PLAY-STEP'], title['TL-DRAW'], ending['EN-DRAW'], credits['CR-DRAW'], roomStep,

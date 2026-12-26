@@ -848,8 +848,22 @@ END-CODE
 CODE AMAGMAS \ level 16: all men, then all magma, but not what comes out of a man in this step. X stays
   txa
   pha
-  lda MCOUNT
-  beq out
+  ldy MCOUNT
+  beq finished
+  lda MGONE
+  bne any
+find: ldx MORDER-1,y
+  lda OTYPE,x
+  cmp #AT_MAGMA
+  beq any
+  cmp #AT_MAGMAMAN
+  beq any
+  dey
+  bne find
+finished: pla
+  tax
+  rts
+any: lda MCOUNT
   pha
   jsr MCOMES
   lda #0

@@ -21,6 +21,7 @@ B90E CONSTANT OLSLAMMED
 B90F CONSTANT OLCARRIES
 B910 CONSTANT OLPIC    \ 0 stone .. 3 free
 B911 CONSTANT OLFLAGS  \ bit 0 all asleep, 1 the hero is crushed, 2 he lives, 3 start the boss song, 4 he has just died
+                       \ bit 6 cavemen hold the first kneeling picture, 7 worshippers still kneel
 B912 CONSTANT OLMOVED  \ not 0: H_BLOCKS has changed since the last OLMEC-PUSH
 B913 CONSTANT OLVIEW   \ x of the view while all are asleep; y is 400
 B915 CONSTANT OLKX     \ what whole pixels left of the hero's ride, signed, 1/256
@@ -476,15 +477,70 @@ loop: sbc #4
   bne loop
 done: rts
 END-CODE
-CODE OLMAPNEW \ the hero and the creatures look at the map and the blocks again
+CODE OL_HERO_DIRTY
   lda #1
-  sta MDIRTY
   sta H_DIRTY
   sta H_NEAR_DIRTY
   sta H_COL_DIRTY
   lda #0
   sta H_WIN_SAFE
   rts
+END-CODE
+CODE OLMAPNEW \ the map or the list of blocks has changed
+  lda #1
+  sta MDIRTY
+  jmp OL_HERO_DIRTY
+END-CODE
+CODE OL_BODY_DIRTY \ only the last sixteen block records moved
+  lda MDIRTY
+  bne done
+  lda #$40
+  sta MDIRTY
+done: rts
+END-CODE
+CODE OL_HERO_AXIS \ signed body origin minus the hero's cached origin: carry if all four blocks miss
+  cmp #0
+  beq right
+  cmp #$FF
+  bne far
+  lda T0
+  cmp #128
+  bcc far
+  clc
+  rts
+right: lda T0
+  cmp #81
+  rts
+far: sec
+  rts
+END-CODE
+CODE OL_BODY_NEAR_HERO \ keep the hero's cache if neither rectangle can appear in his nearby list
+  lda H_NEAR_DIRTY
+  bne dirty
+  .rep 2
+  lda H_BLOCKS+I*2,y
+  sec
+  sbc H_NEAR_X+I*2
+  sta T0
+  lda H_BLOCKS+1+I*2,y
+  sbc H_NEAR_X+1+I*2
+  jsr OL_HERO_AXIS
+  bcs again
+  .end
+  bcc dirty
+again:
+  .rep 2
+  lda OLX+I*2
+  sec
+  sbc H_NEAR_X+I*2
+  sta T0
+  lda OLX+1+I*2
+  sbc H_NEAR_X+1+I*2
+  jsr OL_HERO_AXIS
+  bcs out
+  .end
+dirty: jmp OL_HERO_DIRTY
+out: rts
 END-CODE
 CODE OLBODYX \ the next column: 16 more
   clc
@@ -542,7 +598,8 @@ CODE OLBODY \ his 16 blocks, if he is not where they are
   cmp H_BLOCKS+3,y
   bne moved
   rts
-moved: lda OLX
+moved: jsr OL_BODY_NEAR_HERO
+  lda OLX
   .rep 4
   sta H_BLOCKS+I*16,y
   .end
@@ -570,7 +627,7 @@ moved: lda OLX
   jsr OLBODYY
   lda #1
   sta OLMOVED
-  jmp OLMAPNEW
+  jmp OL_BODY_DIRTY
 END-CODE
 
 \ --- small helps
@@ -2216,6 +2273,11 @@ rings: lda OLNEXT
   lda OLPIC
   cmp #1
   bne r1
+  lda OLFLAGS           \ oOlmec.gml 2_1: the hawkman falls, the cavemen hold their first picture
+  bpl hawk
+  ora #$40
+  sta OLFLAGS
+hawk:
   lda #OLT_HAWKW
   ldy #OLT_HAWK
   jmp OLWORSHIP
@@ -2245,7 +2307,10 @@ later: cmp #5
 awake: lda #100
   sta OLCOUNT
 r1: rts
-cavemen: lda #OLT_CAVEW
+cavemen: lda OLFLAGS
+  and #$3F
+  sta OLFLAGS
+  lda #OLT_CAVEW
   ldy #OLT_CAVE
   jmp OLWORSHIP
 END-CODE
@@ -2647,7 +2712,7 @@ plain: rts
 END-CODE
 
 \ --- what the game asks
-CODE OLLOOK \ 7210 .. 7213 = where he is drawn, 7214 = his picture, 7215 = 1: his jewel shows. A = 1: this is another picture than the last
+CODE OLLOOK \ 7210 .. 7213 = where he is drawn, 7214 = his picture, 7215: jewel and worshipper flags. A = 1: a new picture
   lda #0
   sta OA0
   sta OA1
@@ -2708,7 +2773,11 @@ shows: sty OA4
   sbc OLY+1
   bcc new
 jewel: inc OA5
-new: lda OA4
+new: lda OLFLAGS
+  and #$C0
+  ora OA5
+  sta OA5
+  lda OA4
   cmp OLSEEN+4
   sta OLSEEN+4
   beq old
@@ -2849,7 +2918,12 @@ CODE OLHOOK \ A = 0, 2, 4: OLMAKE, OLGOLD, OLWAKE = 7210
   sta OLMAKE,y
   lda OA1
   sta OLMAKE+1,y
-  rts
+  cpy #4
+  bne done
+  lda OLFLAGS
+  ora #$80
+  sta OLFLAGS
+done: rts
 END-CODE
 CODE OLINIT \ 7210 .. 7213 = x, y: a new level 16
   lda OLSP             \ the caller's data stack: the door keeps it in the same page
