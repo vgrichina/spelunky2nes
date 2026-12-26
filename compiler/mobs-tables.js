@@ -86,7 +86,7 @@ table('MCODD2', factors.map(f => f[2]));
 // map
 table('MROWLO', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS - COLS - 1 & 255));
 table('MROWHI', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS - COLS - 1 >> 8));
-for (let b = 0; b < 8; b++) table('MS' + b, kinds.map(k => k.flags & 1 ? 1 << b : 0));   // solid kinds, as bit b
+table('MSOLID', kinds.map(k => k.flags & 1 ? 255 : 0));
 table('MLETHAL', kinds.map(k => k.flags & 16));
 table('MSIXTEEN', [0, 16, 32, 48]);
 table('MBIT', [1, 2, 4, 8, 16, 32, 64, 128]);
@@ -134,13 +134,15 @@ if (BANK === 24) {   // the boulder asks for single cells
   table('RKKIND', Array.from({ length: 256 }, (_, k) => kindFlags[k] || 0));
   table('RKROWL', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS & 255)); table('RKROWH', Array.from({ length: ROWS }, (_, r) => 0x6000 + r * COLS >> 8));
 }
-const consts = { MNXLO: WIDE ? 36 : BANK > 15 ? 28 : 25, MNXW: WIDE ? 82 : BANK > 15 ? 56 : 45,   // 16: a caveman that a bullet hit flies 10 a step
+// MLEAST, MMOST: how far MMOVE goes to the left or up and to the right in one piece. The cells that a creature knows begin 16 before that of its place,
+// a box in bank 17 begins 4 before it; and MNEAR lists blocks off the grid only MNXLO - 16 to the left and MNXW - MNXLO - 15 to the right
+const consts = { MLEAST: BANK === 16 || BANK === 17 ? 244 : 241, MMOST: BANK === 16 ? 12 : 16, MNXLO: WIDE ? 36 : BANK > 15 ? 28 : 25, MNXW: WIDE ? 82 : BANK > 15 ? 56 : 45,   // 16: a caveman that a bullet hit flies 10 a step
   MROUGH: WIDE ? 96 : 64, MT_GIANTHANG: THING.giantSpiderHang, MT_SHOPKEEPER: THING.shopkeeper, MT_DAMSEL: THING.damsel,
   MT_EMERALD: THING.emeraldBig, MT_SAPPHIRE: THING.sapphireBig, MT_RUBY: THING.rubyBig, MT_EMERALD2: THING.emeraldBigCenter, MT_SAPPHIRE2: THING.sapphireBigCenter, MT_RUBY2: THING.rubyBigCenter,
   MT_DIAMOND: 0xF2, MT_PASTE: THING.paste, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, K_WEB: KIND.web,
   MT_SNAKE: THING.snake, MT_BAT: THING.bat, MT_HANG: THING.spiderHang, MT_CAVEMAN: THING.caveman, MT_BONES: THING.fakeBones, MT_SKULL: THING.skull,
   K_ARROWLEFT: KIND.arrowLeft, K_ARROWRIGHT: KIND.arrowRight };
-const FILES = { 16: ['', '-big', '-traps'], 17: ['', '-big', '-drop', '-giant'] }[BANK];
+const FILES = !process.argv[3] ? null : { 15: [''], 16: ['', '-big', '-traps'], 17: ['', '-big', '-drop', '-giant'], 23: ['', '-big', '-drop', '-shop'] }[BANK];
 if (FILES) {   // These banks are nearly full: here the tables share bytes, one word MTABLES at the start of the bank, and the names are addresses in it
   const text = FILES.map(n => fs.readFileSync(path.join(__dirname, `../forth/forth/mobs${n}.fth`), 'latin1')).join('\n');
   const used = made.filter(([n]) => new RegExp(`\\b${n}\\b`).test(text));
@@ -154,6 +156,7 @@ if (FILES) {   // These banks are nearly full: here the tables share bytes, one 
     parts = [...parts.filter((_, n) => n !== i && n !== j), both];
   }
   const all = parts.join(''), bytes = Array.from(all, c => c.charCodeAt(0)), was = sizes.reduce((a, b) => a + b, 0);
+  if (BANK === 23) fs.writeFileSync(path.join(path.dirname(process.argv[2]), 'mobs-boxes.fth'), ['DECIMAL', ...out].join('\n') + '\n');   // as words of their own, for compiler/game-link.js
   out.length = 0;
   out.push('DECIMAL', 'CODE MTABLES');
   for (let i = 0; i < bytes.length; i += 16) out.push('  .byte ' + bytes.slice(i, i + 16).join(' '));

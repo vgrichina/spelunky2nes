@@ -8,10 +8,10 @@ SRC=$OUT/src
 mkdir -p "$SRC"
 for f in core lang engine collide objects hero; do git show "HEAD:./forth/forth/$f.fth" > "$SRC/$f.fth.new"; mv "$SRC/$f.fth.new" "$SRC/$f.fth"; done
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
-node compiler/mobs-tables.js "$OUT/mobs-tables.fth"
+node compiler/mobs-tables.js "$OUT/mobs-tables.fth" 15
 # only the addresses of the hero's variables, from the file as it lies here: the test steps the hero of the reference as it lies here
 { echo HEX; grep -E '^[0-9A-F]+ CONSTANT H_' forth/forth/hero.fth; } > "$OUT/hero-names.fth"
-echo ": MAIN HOME MOBS_INIT MOBS_NEW MOBS_STEP ;" > "$OUT/mobs-main.fth"
+echo ": MAIN HOME MOBS_INIT MOBS_NEW MOBS_STEP MTABLES ;" > "$OUT/mobs-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/mobs-tables.fth" --bank forth/forth/mobs.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" "$OUT/mobs-tables.fth" forth/forth/mobs.fth "$OUT/mobs-main.fth"
 rm -f "$OUT"/mobs-1[67].bin "$OUT/mobs-23.bin" "$OUT/mobs-24.bin"
@@ -42,7 +42,7 @@ sed 's/jsr MSTEPS/jsr MMOVE/' "$OUT/mobs-help-23.fth" > "$OUT/mobs-help-23.fth.n
 { echo HEX; sed -n "/^CODE MLOSE /,/^END-CODE/p" "$OUT/mobs-drop-23.fth"; } > "$OUT/mobs-lose.fth"   # for bank 24
 without "$OUT/mobs-drop-23.fth" MROLLW MLOSE
 node compiler/mobs-tables.js "$OUT/mobs-tables-23.fth" 23
-echo ": MAIN HOME MOBS_ONE MOBS_HIT MOBS_FIND MBODIES MANGER ;" > "$OUT/mobs-main.fth"
+echo ": MAIN HOME MOBS_ONE MOBS_HIT MOBS_FIND MBODIES MANGER MTABLES ;" > "$OUT/mobs-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/mobs-tables-23.fth" --bank "$OUT/mobs-base-23.fth" --bank "$OUT/mobs-help-23.fth" --bank "$OUT/mobs-drop-23.fth" --bank forth/forth/mobs-shop.fth \
   forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-shop.img" "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" \
   "$OUT/mobs-tables-23.fth" "$OUT/mobs-base-23.fth" "$OUT/mobs-help-23.fth" "$OUT/mobs-drop-23.fth" forth/forth/mobs-shop.fth "$OUT/mobs-main.fth"

@@ -56,6 +56,7 @@ F CONSTANT MBOX
 2F CONSTANT MSGY
 30 CONSTANT MBI
 32 CONSTANT MQX
+32 CONSTANT MREST      \ only in MMOVE: pixels still to go after this piece
 36 CONSTANT MC0
 37 CONSTANT MC1
 38 CONSTANT MR0
@@ -391,95 +392,111 @@ CODE MLOOK \ read the 16 cells
   ldy #0
   lda (MP),y
   tax
-  lda MS7,x
+  lda MSOLID,x
+  and #$80
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS6,x
+  lda MSOLID,x
+  and #$40
   ora MW0
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS5,x
+  lda MSOLID,x
+  and #$20
   ora MW0
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS4,x
+  lda MSOLID,x
+  and #$10
   ora MW0
   sta MW0
   ldy #42
   lda (MP),y
   tax
-  lda MS3,x
+  lda MSOLID,x
+  and #$8
   ora MW0
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS2,x
+  lda MSOLID,x
+  and #$4
   ora MW0
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS1,x
+  lda MSOLID,x
+  and #$2
   ora MW0
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS0,x
+  lda MSOLID,x
+  and #$1
   ora MW0
   sta MW0
   ldy #84
   lda (MP),y
   tax
-  lda MS7,x
+  lda MSOLID,x
+  and #$80
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS6,x
+  lda MSOLID,x
+  and #$40
   ora MW1
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS5,x
+  lda MSOLID,x
+  and #$20
   ora MW1
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS4,x
+  lda MSOLID,x
+  and #$10
   ora MW1
   sta MW1
   ldy #126
   lda (MP),y
   tax
-  lda MS3,x
+  lda MSOLID,x
+  and #$8
   ora MW1
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS2,x
+  lda MSOLID,x
+  and #$4
   ora MW1
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS1,x
+  lda MSOLID,x
+  and #$2
   ora MW1
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS0,x
+  lda MSOLID,x
+  and #$1
   ora MW1
   sta MW1
   jmp MSEEN
@@ -498,25 +515,29 @@ CODE MLOOKR
   ldy #3
   lda (MP),y
   tax
-  lda MS4,x
+  lda MSOLID,x
+  and #$10
   ora MW0
   sta MW0
   ldy #45
   lda (MP),y
   tax
-  lda MS0,x
+  lda MSOLID,x
+  and #$1
   ora MW0
   sta MW0
   ldy #87
   lda (MP),y
   tax
-  lda MS4,x
+  lda MSOLID,x
+  and #$10
   ora MW1
   sta MW1
   ldy #129
   lda (MP),y
   tax
-  lda MS0,x
+  lda MSOLID,x
+  and #$1
   ora MW1
   sta MW1
   jmp MSEEN
@@ -534,25 +555,29 @@ CODE MLOOKL
   ldy #0
   lda (MP),y
   tax
-  lda MS7,x
+  lda MSOLID,x
+  and #$80
   ora MW0
   sta MW0
   ldy #42
   lda (MP),y
   tax
-  lda MS3,x
+  lda MSOLID,x
+  and #$8
   ora MW0
   sta MW0
   ldy #84
   lda (MP),y
   tax
-  lda MS7,x
+  lda MSOLID,x
+  and #$80
   ora MW1
   sta MW1
   ldy #126
   lda (MP),y
   tax
-  lda MS3,x
+  lda MSOLID,x
+  and #$8
   ora MW1
   sta MW1
   jmp MSEEN
@@ -566,25 +591,29 @@ CODE MLOOKD
   ldy #126
   lda (MP),y
   tax
-  lda MS3,x
+  lda MSOLID,x
+  and #$8
   ora MW1
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS2,x
+  lda MSOLID,x
+  and #$4
   ora MW1
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS1,x
+  lda MSOLID,x
+  and #$2
   ora MW1
   sta MW1
   iny
   lda (MP),y
   tax
-  lda MS0,x
+  lda MSOLID,x
+  and #$1
   ora MW1
   sta MW1
   jmp MSEEN
@@ -598,25 +627,29 @@ CODE MLOOKU
   ldy #0
   lda (MP),y
   tax
-  lda MS7,x
+  lda MSOLID,x
+  and #$80
   ora MW0
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS6,x
+  lda MSOLID,x
+  and #$40
   ora MW0
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS5,x
+  lda MSOLID,x
+  and #$20
   ora MW0
   sta MW0
   iny
   lda (MP),y
   tax
-  lda MS4,x
+  lda MSOLID,x
+  and #$10
   ora MW0
   sta MW0
   jmp MSEEN
@@ -956,7 +989,9 @@ CODE MBESIDE \ MB from the rows of the body
   sta MB
   rts
 END-CODE
-CODE MMOVE
+CODE MMOVE \ first x, then y. A long way in pieces, MMOST to the right, MLEAST to the left and up, 10 down: farther it does not see walls and blocks
+  lda #0
+  sta MREST
   ldy MFY
   lda MW0
   and MRB0,y
@@ -981,6 +1016,8 @@ gox: ldy MNB
 gox2: ldy MFX
   cmp #0
   bmi left
+  cmp #MMOST+1
+  bcs cutx
   sta MD
   lda MB
   and MRM,y
@@ -1008,7 +1045,13 @@ r1: and #15
   bcc xdone
   jsr MLOOKR
   jmp crossed
-left: eor #$FF
+cutx: jsr cut
+  jmp gox2
+morex: jsr more
+  jmp gox
+left: cmp #MLEAST
+  bcc cutx
+  eor #$FF
   clc
   adc #1
   sta MD
@@ -1038,7 +1081,9 @@ l1: and #15
   bcs xdone
   jsr MLOOKL
 crossed: jsr MBESIDE
-xdone: ldy MFX
+xdone: lda MREST
+  bne morex
+  ldy MFX
   lda MW0
   and MCM,y
   sta MV0
@@ -1051,13 +1096,15 @@ xdone: ldy MFX
 near: jmp ydone
 under: ora OVYL,x
   beq near
-  ldy MFY              \ on the floor already: nothing to work out
+under2: ldy MFY              \ on the floor already: nothing to work out
   lda MV0
   and MRD0,y
   bne near
   lda MV1
   and MRD1,y
   bne near
+  lda MREST
+  bne morey
   ldy OVYL,x
   beq wholed
   lda OVYH,x
@@ -1069,7 +1116,9 @@ god: ldy MNB
   beq god2
   jsr MCLIPY
   beq near
-god2: sta MD
+god2: cmp #11
+  bcs cutd
+  sta MD
   ldy MFY
   lda MDD,y
   cmp MD
@@ -1094,6 +1143,15 @@ d1: and #15
   bcc moved
   jsr MLOOKD
   jmp crossy
+cutd: sbc #10            \ carry is set
+  sta MREST
+  lda #10
+  bne god2
+cutu: jsr cut
+  jmp gou2
+morey: jsr more
+  bmi gou
+  jmp god
 up: ldy MFY
   lda MV0
   and MRU0,y
@@ -1101,6 +1159,8 @@ up: ldy MFY
   lda MV1
   and MRU1,y
   bne ydone
+  lda MREST
+  bne morey
   ldy OVYL,x
   beq wholeu
   lda OVYH,x
@@ -1112,7 +1172,9 @@ gou: ldy MNB
   beq gou2
   jsr MCLIPY
   beq ydone
-gou2: eor #$FF
+gou2: cmp #MLEAST
+  bcc cutu
+  eor #$FF
   clc
   adc #1
   sta MD
@@ -1147,6 +1209,11 @@ crossy:  ldy MFX
   and MCM,y
   sta MV1
 moved: jsr MBESIDE
+  lda MREST
+  beq ydone
+  lda OVYH,x
+  bmi up
+  jmp under2
 ydone: ldy MFX
   lda MB
   and MLM,y
@@ -1173,6 +1240,23 @@ ydone: ldy MFX
   bne lean
   rts
 lean: jmp MLEAN
+cut: cmp #$80          \ A = pixels to go, signed -> a piece of it, MREST = what is left
+  bcs neg
+  sbc #MMOST-1         \ carry is clear
+  ldy #MMOST
+  bne set
+neg: sbc #MLEAST
+  ldy #MLEAST
+set: sta MREST
+  tya
+  rts
+more: lda MUNAL        \ the next piece: which blocks are near there
+  beq m
+  jsr MNEAR
+m: ldy #0
+  lda MREST            \ its flags stay
+  sty MREST
+  rts
 END-CODE
 CODE MSTEPS \ MMOVE, twice for one that was left out in the step before
   lda MTWICE

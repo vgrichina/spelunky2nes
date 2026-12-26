@@ -101,7 +101,7 @@ CODE TBEAM \ measure the beam of trap TI; X stays
 goright: iny
   lda (MP),y
   tax
-  lda MS0,x
+  lda MSOLID,x
   bne wall
   inc TK
   lda TK
@@ -111,7 +111,7 @@ goright: iny
 goleft: dey
   lda (MP),y
   tax
-  lda MS0,x
+  lda MSOLID,x
   bne wall
   inc TK
   lda TK

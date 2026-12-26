@@ -2,8 +2,7 @@
 'use strict';
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 // What the banks of levels 5-16 take from the mines' Forth files; for forth/areas-mobs.sh. No file of the mines is changed.
-//   area-mobs-cut.js mines dir            dir is a copy of the project's sources: eight tables of solid kinds, one for each bit,
-//                                         do not fit with the kinds of all areas; one table and an AND do
+//   area-mobs-cut.js mines dir            dir is a copy of the project's sources: forth/mobs.sh there takes the shared words from the copy, not from git
 //   area-mobs-cut.js words dir ours out   dir as before, ours = forth/forth: the shared words for bank 40, and the calling words
 const fs = require('fs'), path = require('path'), [, , what, dir, ours, out] = process.argv;
 const read = f => fs.readFileSync(f, 'latin1'), write = (f, s) => fs.writeFileSync(f, s, 'latin1');
@@ -13,9 +12,6 @@ const word = (s, name) => { const m = find(name).exec(s); if (!m) throw Error('n
 const without = (s, names) => names.reduce((t, n) => swap(t, find(n), '', n), s);
 if (what === 'mines') {
   const edit = (f, a, b) => write(path.join(dir, f), swap(read(path.join(dir, f)), a, b));
-  edit('forth/forth/mobs.fth', /  lda MS([0-7]),x\n/g, (_, n) => `  lda MSOLID,x\n  and #$${(1 << n).toString(16)}\n`);
-  edit('forth/forth/mobs-traps.fth', /lda MS0,x/g, 'lda MSOLID,x');
-  edit('compiler/mobs-tables.js', /^.*table\('MS' \+ .*$/m, "table('MSOLID', kinds.map(k => k.flags & 1 ? 255 : 0));");
   edit('forth/mobs.sh', /^for f in core lang.*done$/m, 'for f in core lang engine collide objects hero; do cp "forth/forth/$f.fth" "$SRC/$f.fth"; done');
 } else {
   const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth'), shop = f('mobs-shop.fth');

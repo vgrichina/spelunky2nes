@@ -261,6 +261,8 @@ function run(seed) {
 
   let pad = 0, hold = 0, shove = 0, shoved = null, shoveBy = 1, deadFor = 0;
   let parked = null;
+  let quick = seed * 2654435761 >>> 0 || 1;       // numbers of its own, so that all the rest stays as it was
+  const fast = n => { quick ^= quick << 13; quick ^= quick >>> 17; quick ^= quick << 5; quick >>>= 0; return quick % n; };
   for (let t = 0; t < STEPS; t++) {
     // --- hero, view, blocks, map: both sides get them ---
     if (!hold--) {
@@ -409,6 +411,16 @@ function run(seed) {
     // --- blows, new creatures, questions: the words for the items' code ---
     if (rand(50) === 0) world.inShop = !world.inShop;
     const awake = objects.filter(o => made(o) && o.active);
+    // 14 to 27 pixels a step, left, right, up and down, whole ones and parts: pellets give their speed to a body and to one that outlives them, and it passes one or two columns at once
+    if (fast(10) === 0) {
+      const can = awake.filter(o => !o.held && (o.status >= 98 || ['caveman', 'shopkeeper', 'giantSpider'].includes(o.type) || o.type === 'damsel' && o.status !== 4)), bodies = can.filter(o => o.status >= 98), from = bodies.length && fast(4) ? bodies : can, o = from[fast(Math.max(1, from.length))];
+      if (o) {
+        const speed = () => (fast(2) ? 1 : -1) * ((14 + fast(14)) * 256 + (fast(2) ? 0 : fast(256))), axis = fast(3);
+        if (axis !== 1) o.vx = speed(); if (axis !== 0) o.vy = speed();
+        for (const [k, v] of [['OVXL', o.vx], ['OVYL', o.vy]]) { write(O[k] + o.slot, v & 255); write(O[k] + 64 + o.slot, v >> 8 & 255); }
+        note('fast: ' + (o.status >= 98 ? 'a body' : 'one that lives') + (axis !== 1 ? o.vx < 0 ? ', left' : ', right' : '') + (axis ? o.vy < 0 ? ', up' : ', down' : ''));
+      }
+    }
     if (awake.length && rand(45) === 0) {
       const own = awake.filter(o => ['shopkeeper', 'damsel', 'giantSpider', 'caveman'].includes(o.type)), from = rand(2) && own.length ? own : awake;
       const o = from[rand(from.length)], source = [0, 0, 1, 2, 4, 4, 5, 6, 7][rand(9)], amount = [1, 2, 2, 1, 1, 4, 4 + rand(7), 99][source], fromX = o.x + 8 + rand(40) - 20, was = o.type;
@@ -518,6 +530,16 @@ function run(seed) {
       if (o.slot < 64 && o.x > 16 && o.y > 16 && o.x < cols * 16 - 16) { for (let i = 0; i < 24; i++) write(O.OTYPE + i * 64 + o.slot, 0); items.push(o); write(O.OTYPE + o.slot, ITEMS[o.type]); write(O.OFL + o.slot, 1); write(WIDTH + o.slot, 8); write(HEIGHT + o.slot, 8);
         seller.hasGun = false; write(GUN, read(GUN) & ~(1 << (read(EXTRA + seller.slot) >> 4 & 3))); note('gun put on the ground'); }
     }
+    if (seller && seller.status === 2 && !seller.held && seller.active && items.filter(o => o.type === 'shotgun').length < 2 && fast(25) === 0) {   // two or three under him, in any slots: he takes the oldest
+      for (let k = 2 + fast(2); k--;) {
+        const o = { type: 'shotgun', x: seller.x + 8 + fast(24) - 12, y: seller.y + 8 + fast(20) - 10, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, slot: fast(64), rests: !fast(2) };   // rests: a part of the background
+        for (let i = 0; i < 64 && read(O.OTYPE + o.slot); i++) o.slot = o.slot + 1 & 63;
+        if (read(O.OTYPE + o.slot) || o.x < 17 || o.y < 17 || o.x > cols * 16 - 17) continue;
+        for (let i = 0; i < 24; i++) write(O.OTYPE + i * 64 + o.slot, 0); items.push(o); write(O.OTYPE + o.slot, ITEMS[o.type]); write(O.OFL + o.slot, o.rests ? 5 : 1); write(WIDTH + o.slot, 8); write(HEIGHT + o.slot, 8);
+      }
+      seller.hasGun = false; write(GUN, read(GUN) & ~(1 << (read(EXTRA + seller.slot) >> 4 & 3))); note('several guns under him');
+    }
+    const order = items.filter(o => o.slot !== undefined && !o.fallen); write(0x71DA, order.length); order.forEach((o, i) => write(0x7190 + i, o.slot));   // IG_COUNT, IG_ORDER
     const haunt = objects.find(o => o.type === 'ghost');
     if (haunt && rand(60) === 0) {   // a gem on its way
       const o = { type: ['emeraldBig', 'sapphireBig', 'rubyBig'][rand(3)], x: haunt.x + rand(60) - 20, y: haunt.y + rand(60) - 20, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, slot: 0 };
@@ -630,7 +652,8 @@ function run(seed) {
       if (target) { C.hit(target, world, 1, 'projectile', o.x); o.vx = H.math.mul(o.vx, 0.3); note('thrown ' + o.type + ' hits ' + target.type); }
     }
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
-    for (let i = items.length - 1; i >= 0; i--) if (items[i].dead) { note(items[i].type === 'shotgun' ? 'shotgun picked up' : 'gems turned into diamonds'); items.splice(i, 1); }
+    let taken = -1;
+    for (let i = items.length - 1; i >= 0; i--) if (items[i].dead) { if (items[i].rests) taken = items[i].slot; note(items[i].type === 'shotgun' ? 'shotgun picked up' : 'gems turned into diamonds'); items.splice(i, 1); }
     if (h.hp < oldHero.hp) note('hero hurt');
     if (!FAR && !EARLY) command(2);
     if (EARLY) {   // the new ones are in the order before the things and the traps move
@@ -658,6 +681,10 @@ function run(seed) {
     cost('a step, all', stepCost);
     if (!active) cost('a step, none awake', stepCost);
 
+    if (taken >= 0) {   // it is still there, marked for IG-CLEAN of the items' code, which wipes the cell and frees the slot
+      if (read(O.OTYPE + taken) !== THING.shotgun || !(read(O.OFL + taken) & 4) || !(read(O.OSTATUS + taken) & 128) || !read(0x71E6)) fail('a gun that lay still', [taken, read(O.OTYPE + taken), read(O.OFL + taken), read(O.OSTATUS + taken)]);
+      write(O.OTYPE + taken, 0); write(O.OFL + taken, 0); note('a gun that lay still taken');
+    }
     // --- the same? ---
     got = Array.from({ length: read(MCOUNT) }, (_, i) => creature(read(MORDER + i)));
     const known = new Set(got.map(o => o.source));

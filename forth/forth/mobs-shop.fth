@@ -59,9 +59,8 @@ CODE MKNUM \ Y = number of the shopkeeper in slot X, A = his bit
   lsr a
   and #3
   tay
-  lda bits,y
+  lda MBIT,y
   rts
-bits: .byte 1 2 4 8
 END-CODE
 \ --- the shopkeeper's end ---
 CODE MDISARM \ the shotgun falls out of his hands
@@ -1147,10 +1146,23 @@ f: dec H_FALL
 out: rts
 side: jmp MAWAY        \ grabs or hurts him
 END-CODE
-CODE MGETGUN \ a shotgun that he touches is his again
+CODE MGETGUN \ a shotgun that he touches is his again: the oldest one, by the items' list. One that fell in this step is not in it yet, so all slots come after it
   stx MOWN
-  ldx #63
-loop: lda OTYPE,x
+  ldy #$FF
+  sty MQX
+next: inc MQX
+  ldy MQX
+  ldx $7190,y          \ IG_ORDER
+  cpy $71DA            \ IG_COUNT
+  bcc test
+  tya
+  sbc $71DA
+  tax
+  cpx #64
+  bcs out
+test: lda OSTATUS,x    \ bit 7: one that lay still and was taken in this step
+  bmi next
+  lda OTYPE,x
   cmp #MT_SHOTGUN
   bne next             \ carry is set. Its middle: x - 2 .. x + 17, y - 3 .. y + 19
   lda OXL,x
@@ -1158,12 +1170,10 @@ loop: lda OTYPE,x
   tay
   lda OXH,x
   sbc MXH
-  sta MT
-  iny
-  bne n1
-  inc MT
-n1: lda MT
+  cpy #$FF             \ -1 .. 17: the one that is less than 0
+  adc #0
   bne next
+  iny
   cpy #19
   bcs next             \ carry is clear: one less
   lda OYL,x
@@ -1171,20 +1181,23 @@ n1: lda MT
   tay
   lda OYH,x
   sbc MYH
-  sta MT
+  cpy #$FC             \ -4 .. 18
+  adc #0
+  bne next
   tya
   clc
   adc #4
-  tay
-  lda MT
-  adc #0
-  bne next
-  cpy #23
+  cmp #23
   bcs next
-  lda #0
-  sta OTYPE,x
+  lda OFL,x
+  and #4               \ it lies still as a part of the background: IG-CLEAN takes it out of there and frees its slot
+  beq free
+  lda #$80
+  sta OSTATUS,x
+  bne gone
+free: sta OTYPE,x
   sta OFL,x
-  inc $71E6            \ IG_REMOVED: its slot must leave the items' list before something else gets it, see GUN-BACK of game-step.fth
+gone: inc $71E6            \ IG_REMOVED: its slot must leave the items' list before something else gets it, see GUN-BACK of game-step.fth
   cpx MHOLDS
   bne mine
   lda #$FF
@@ -1194,9 +1207,6 @@ mine: ldx MOWN
   jsr MKNUM
   ora MKGUN
   sta MKGUN
-  rts
-next: dex
-  bpl loop
 out: ldx MOWN
   rts
 END-CODE
@@ -1219,7 +1229,7 @@ angry: lda #20
   sec
   sbc #1
   sta MKFIRE,y
-  jmp jumps
+  bcs j1               \ always
 ready: clc             \ -23 .. 39
   lda MDYL
   adc #23
@@ -1365,11 +1375,11 @@ n4: cmp #1
 n1: cmp #3
   beq thrown
   jsr MATTACKS
-  jmp after
+a1: jmp after
 thrown: dec MTIME,x
   bne a1
-  dec MSTAT,x
-a1: jmp after
+  dec MSTAT,x          \ 3, now 2
+  bne a1
 waits: jsr MKAIM
   lda #4
   ldy MTHIEF
@@ -1384,7 +1394,7 @@ waits: jsr MKAIM
   beq a1
   lda #5
 w: sta MSTAT,x
-  jmp after
+  bne a1
 follows: jsr MTURN
   lda #10
   jsr MKTURNS
