@@ -6,7 +6,7 @@ const {timingFor}=require('./art-timing');
 const {gem}=require('./art-gems');
 const {blit}=require('./art-images');
 const {ordinary}=require('./mine-colours');
-const {poseNames,poseSources}=require('./hero-poses');
+const {poseNames,poseSources,TUNNEL_PALETTE}=require('./hero-poses');
 const SPR=[ [15,7,39,55], [15,2,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const GHOST_PALETTE=[15,15,45,48];
@@ -47,10 +47,17 @@ const CREATURE_MAPS={
 const BOMB_ARROW_MAP={...CREATURE_MAPS.arrow,'131515':1,'201f1e':1,'404040':2,'800000':1,'c00000':1,'ff4040':2,'ff8080':3,'ffc0c0':3};
 const BULLET_MAP={'000000':1,'202020':2,'404040':2,'808080':3,'c0c0c0':3};
 const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':2,'ffd8b5':3,'e3a688':3,'ffffff':3,'4b4b4b':1,'737373':2,'000000':1,'404040':1,'131313':1,'ed1c24':1};
-const TUNNEL_MAP={...HERO_MAP,'202020':1,'404040':2,'4b4b4b':2,'808080':3,'001035':1,'002681':2,'0059a1':2,'68adec':3,'632f1d':2};
+// Flatten the checkerboard in the hair, with one ink each for hair and
+// the outline, overalls, and skin and buckle. Keep the source silhouette.
+const TUNNEL_MAP={
+  '131313':1,'202020':1,'404040':1,'4b4b4b':1,'737373':1,'808080':1,
+  '120a08':1,'261410':1,'001035':1,
+  '002681':2,'0059a1':2,'68adec':2,
+  '632f1d':3,'8e5925':3,'c87a2c':3,'ffd8b5':3,'ffffff':3,
+};
 const PACK_MAP={...HERO_MAP,'002157':1,'003471':2,'0072bc':2,'00aeef':3,'6dcff6':3,'808080':2,'c0c0c0':3};
 const POSE_COLOURS={
-  DAMSEL: [3,CREATURE_MAPS.damsel], TUNNEL: [2,TUNNEL_MAP],
+  DAMSEL: [3,CREATURE_MAPS.damsel], TUNNEL: [0,TUNNEL_MAP,TUNNEL_PALETTE],
   JET: [0,PACK_MAP], JETR: [0,PACK_MAP], CAPE: [0,{...HERO_MAP,fcff21:2}],
 };
 function narrow(p,w,h){
@@ -110,9 +117,10 @@ function gather(src){
       const colors=gem(name,true);
       const poseColours=POSE_COLOURS[m.variant];
       const pal=colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
+      const inks=poseColours?.[2]??SPR[pal];
       for(let i=0;i<count;i++){
         const map=colors?.map??poseColours?.[1]??(group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
-        const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,SPR[pal],true,map);
+        const original=originals[i];let p=digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
         if(group==='hero'&&!m.variant)clipped+=narrow(p,m.w,m.h);
         const parts=split(p,m.w,m.h,m.ox,m.oy).map(part=>{
           const t=canonical(part.p);global.set(t.key,t.data);
@@ -121,7 +129,7 @@ function gather(src){
         const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16));
         const lines=Array.from({length:bottom-top},(_,j)=>parts.filter(t=>top+j>=t.dy&&top+j<t.dy+16).length),max=Math.max(0,...lines);
         if(group==='hero'&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
-        frames.push({original,p,rendered:render(p,m.w,m.h,group==='ghost'?GHOST_PALETTE:SPR[pal],true),parts,lines,top,max});
+        frames.push({original,p,rendered:render(p,m.w,m.h,group==='ghost'?GHOST_PALETTE:inks,true),parts,lines,top,max});
       }
       const timing=timingFor(m.timing??name,count);
       animations.push({name,group,pal,frames,ox:m.ox,oy:m.oy,duration:timing[0].steps[0][1],loop:timing[0].loop,timing,variant:m.variant});
@@ -204,7 +212,7 @@ function paintMines(gathered,palettes){
           :render(f.p,w,h,palettes[a.pal],true);
       }else{
         if(dice)f.parts=f.parts.map(part=>({...part,attr:(part.attr&~3)|3}));
-        f.rendered=render(f.p,w,h,a.group==='ghost'?GHOST_PALETTE:palettes[a.pal],true);
+        f.rendered=render(f.p,w,h,POSE_COLOURS[a.variant]?.[2]??(a.group==='ghost'?GHOST_PALETTE:palettes[a.pal]),true);
       }
     }
   }

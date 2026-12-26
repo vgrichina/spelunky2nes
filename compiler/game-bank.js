@@ -183,6 +183,7 @@ const LOOTS = ['sGoldChunk', 'sEmerald', 'sSapphire', 'sRuby', 'sGoldNugget', 's
 const KILLERS = ['sBatLeft', 'sSnakeLeft', 'sSpider', 'sSkeletonLeft', 'sCavemanLeft', 'sGiantSpiderDisp', '', ''];                  // no name, or not in the hero's page: a number only
 function build(art, generator, sound, out, tools) {
   const { hudAttributes } = require('./mine-colours');
+  const { TUNNEL_PALETTE } = require('./hero-poses');
   const file = f => fs.readFileSync(path.join(art, /^(schr|frame)/.test(f) ? 'window' : '', f)), data = Buffer.alloc(12 * K8);      // bank 2, then 4 to 14
   const put = (bank, at, bytes) => {
     if (at + bytes.length > K8) throw Error(`bank ${bank} is too full`);
@@ -275,6 +276,7 @@ function build(art, generator, sound, out, tools) {
   if (starts(mobs)[high - 1] + mobs[high - 1].length > 256 || starts(mobs).at(-1) + mobs.at(-1).length > 512) throw Error('a list of pictures goes over the end of 256');
   fs.writeFileSync(path.join(out, 'say-data.fth'), require('./game-texts').forth(table8) + ['DECIMAL', ...table8('HUD_INKS', hudAttributes), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'start-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
+    ...table8('TUNNEL_INKS', TUNNEL_PALETTE.slice(1)),
     ...table8('REST_LOOKS', [...rest.subarray(0, things.length)]), ...table8('WAKES', things.map(t => [...CREATURES, ...require('./area-beasts').NAMES].some(n => things[THING[n]]?.object === t.object) ? 1 : itemPicture(t.id) ? 2 : 0)), ...table8('LEVEL_COLOURS', [...file('pal-still.bin')]), ''].join('\n'));
   fs.writeFileSync(path.join(out, 'cold-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL HIDE',
     `${require('./game-areas').TABLES} CONSTANT KIND_FLAGS`,

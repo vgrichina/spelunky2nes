@@ -2,6 +2,9 @@
 // at the offsets in characterDrawEvent.gml and oCape.gml.
 const { image, blit } = require('./art-images');
 
+// Opaque inks in sprite palette 0 when the Tunnel Man is selected.
+const TUNNEL_PALETTE = [0x0F, 0x00, 0x11, 0x27];
+
 const VARIANTS = {
   DAMSEL: {
     STAND: 'sDamselLeft', RUN: 'sDamselRunL', LOOKRUN: 'sDamselRunL',
@@ -59,4 +62,4 @@ function poseSources(src) {
   }
   return { sprites, pictures };
 }
-module.exports = { VARIANTS, nameOf, poseNames, poseSources };
+module.exports = { VARIANTS, nameOf, poseNames, poseSources, TUNNEL_PALETTE };

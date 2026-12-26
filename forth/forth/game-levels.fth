@@ -243,6 +243,28 @@ save: sta PTR
   sty PTR+1
   rts
 END-CODE
+CODE HERO-COLOURS \ after SETUP, while rendering is off
+  lda HHERO
+  cmp #2
+  bne done
+  lda #$3F
+  sta $2006
+  lda #$11
+  sta $2006
+  ldy #0
+ink: lda TUNNEL_INKS,y
+  sta $2007
+  iny
+  cpy #3
+  bne ink
+  lda #$3F
+  sta $2006
+  lda #0
+  sta $2006
+  sta $2006
+  sta $2006
+done: rts
+END-CODE
 CODE BEASTS_INIT \ levels 5-15: compiler/area-beasts.js
   lda AREA_NUMBER
   beq no
@@ -256,7 +278,7 @@ END-CODE
 : VIEW \ a finished level comes on the screen, with the hero in front of the entrance
   START_BANK MOBS_HOME C! \ words that map other banks come back to this one
   CURTAIN USE-LEVEL
-  SIZES 3 AREA-WORK 1 AREA-WORK  PICK-PALETTE ['] SETUP WITH-LEVEL 2 AREA-WORK NMI-ON  SIZES 3 AREA-WORK
+  SIZES 3 AREA-WORK 1 AREA-WORK  PICK-PALETTE ['] SETUP WITH-LEVEL HERO-COLOURS 2 AREA-WORK NMI-ON  SIZES 3 AREA-WORK
   H_GEAR_LO @ START-CELL HERO-INIT  H_GEAR_LO !  LIFE C@ H_HP !  BLOCKS-START ALTAR-START
   POOL-INIT MOBS-INIT BEASTS_INIT HERO-GEAR-SYNC
   BLOCKS-REBUILD KNOWN-ONLY TRAPS-INIT \ THROTTLE_ENABLED stays 0: with 1, those far away would skip steps after a late one

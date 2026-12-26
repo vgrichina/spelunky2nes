@@ -17,7 +17,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert/stric
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
 const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables, withGuests } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
-const { VARIANTS, nameOf } = require('../../compiler/hero-poses');
+const { VARIANTS, nameOf, TUNNEL_PALETTE } = require('../../compiler/hero-poses');
 const { pack, compare: compareLevel } = require('./gen');
 const WALL_TEST = process.argv[2] === 'wall-edges';
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
@@ -651,7 +651,8 @@ function follow(s, seed, level, g, progress) {
   assert.equal(compareLevel(g, m), undefined, what);
   assert.equal(s.byte('H_ROPECOUNT'), 0, 'ropes at the start of a level');
   const variant = g.flags.dark ? 2 : SHOPS.indexOf(g.flags.shop) > 0 ? 0 : g.flags.altar ? 1 : -1;
-  const colours = level <= 4 && variant >= 0 ? levelVariants.subarray(variant * 32, (variant + 1) * 32) : pal;
+  const colours = Buffer.from(level <= 4 && variant >= 0 ? levelVariants.subarray(variant * 32, (variant + 1) * 32) : pal);
+  if (g.state.isTunnelMan) colours.set(TUNNEL_PALETTE.slice(1), 17);
   result.levels++; result.dark += +!!g.flags.dark;
   h.hp = s.byte('LIFE'); play.bar = { hp: h.hp, ...bag(s), says: [null, null, null, null, null] };
   const shop = play.w.path.flat().findIndex(p => p === 4 || p === 5);
