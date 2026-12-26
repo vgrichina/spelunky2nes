@@ -707,7 +707,7 @@ function follow(s, seed, level, g, progress) {
 }
 function gainedNow(s) { return s.byte('GAINED') | s.byte('GAINED', 1) << 8 | s.byte('GAINED', 2) << 16; }
 function bag(s) { return { bombs: s.byte('BOMBS'), ropes: s.byte('ROPES'), money: s.byte('MONEY') | s.byte('MONEY', 1) << 8 | s.byte('MONEY', 2) << 16 }; }
-const put3 = (s, n, v) => { [v, v >> 8, v >> 16].forEach((b, i) => s.poke(n, b, i)); if (n === 'MONEY') s.set('TALKMONEY', v & 65535); };   // the last: not as if he had paid it
+const put3 = (s, n, v) => [v, v >> 8, v >> 16].forEach((b, i) => s.poke(n, b, i));
 // The count after the level that has just ended: with other loot and money that the test puts there, after a look at the true ones
 function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: what is there
   const { nes } = s, room = between(), at = n => nes.prgRam[room.at(n) - 0x6000], made = gainedNow(s);
@@ -876,7 +876,8 @@ function playLevel(s, play, rnd, leave) {
     if (!s.film && (put.waits = (put.waits ?? 0) + 1) < 90 && play.items().some(o => (o.vx || o.vy) && !o.held && o.x > play.w.viewX - 24 && o.x < play.w.viewX + 344 && o.y > play.w.viewY - 24 && o.y < play.w.viewY + 264)) return;
     const { x, y, pad } = put; put = null; result.places++; s.sincePut = 0;
     if (pad) nes.pad = pad;
-    if (scene) { const n = scene.name; result.scenes[n] = (result.scenes[n] ?? 0) + 1; if (scene.rich !== undefined) { const v = [1200, 20000, 300000, 65500][scene.rich]; put3(s, 'MONEY', v); s.set('IG_MONEY', v & 65535); s.set('IG_MONEY_HI', v >> 16); play.w.money = v; } dash = scene.dash.slice(); scene = null; }
+    if (scene) { const n = scene.name; result.scenes[n] = (result.scenes[n] ?? 0) + 1; if (scene.rich !== undefined) { const v = [1200, 20000, 300000, 65500][scene.rich]; put3(s, 'MONEY', v); s.set('IG_MONEY', v & 65535); s.set('IG_MONEY_HI', v >> 16); play.w.money = v; if (result.scenes[n] % 2) { play.w.pendingMoney = 20000; s.set('IG_PENDING', 20000); s.poke('IG_PENDING_HI', 0); play.w.collectCounter = 0; s.poke('IG_COLLECT_COUNTER', 0); } } dash = scene.dash.slice();   // and every second time money is still on its way to him
+      scene = null; }
     if (play.w.held && isMob(play.w.held)) play.w.held.picture = null;      // she is far away from the picture in this one step
     s.film?.put(x, y); h.x = x; h.y = y; s.set('H_X', x); s.set('H_Y', y);
   };
@@ -1022,7 +1023,7 @@ function job(from, to) {
         for (let k = 0; k < 90 && !s.word('LOADING'); k++) s.frame();
         const hp = h.hp; play.end();
         assert.equal(play.leaving, 32, 'steps through the exit');
-        assert.equal(s.byte('LIFE'), hp - play.w.rescued, 'hearts before the kiss');
+        assert.equal(s.byte('LIFE'), hp, 'hearts before the kiss');
         const counted = tally(s, level, rnd, play.time, total += play.time, play), { carried } = play.w; s.kept = { thiefLevel: play.w.state.thiefLevel, murderer: play.w.state.murderer };
         if (level === 4) { s.kept = undefined; untilShown(s); break; }        // level 5 and further: game-areas.js
         if (level === 15) { level = 1; play = enter(s, undefined, 1, undefined, carried); assert.notEqual(play.seed, seed); seed = play.seed; g = play.g; }

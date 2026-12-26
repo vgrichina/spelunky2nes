@@ -195,7 +195,7 @@ test('idol sale on smooth shop floor and delivery at exit',()=>{
 test('damsel enters door on contact and adds one life at transition',()=>{
     const w=fresh();at(w,w.exit.x,w.exit.y);const d=w.spawn('damsel',w.hero.x,w.hero.y,{held:true});w.held=d;
     w.step();assert.equal(w.rescued,1);assert.equal(w.hero.hp,4);assert.equal(w.held,null);assert.equal(d.status,4);
-    assert.equal(w.exited,false);w.step(UP);assert.equal(w.exited,true);assert.equal(w.hero.hp,5);assert.equal(w.score.damsels,1);
+    assert.equal(w.exited,false);w.step(UP);assert.equal(w.exited,true);assert.equal(w.hero.hp,4);assert.equal(w.state.hp,5);assert.equal(w.score.damsels,1);
     const next=W.createWorld(2,123,{fixture:true,state:w.state});assert.equal(next.hero.hp,5);assert.equal(next.score.damsels,1);
 });
 test('money waits, counts by hundreds, and gold veins drop treasure',()=>{

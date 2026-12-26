@@ -156,7 +156,7 @@ test('damsel runs into wall and turns, carried rescue',()=>{
     const w=fresh(),o=w.spawn('damsel',140,152,{status:1,facing:1,vx:0});
     w.setKind(9,9,KIND.brick);w.step();assert.equal(o.facing,-1);
     w.held=o;o.held=true;at(w,w.exit.x,w.exit.y);w.step(H.PAD.UP);
-    assert.equal(w.rescued,1);assert.equal(w.hero.hp,5);
+    assert.equal(w.rescued,1);assert.equal(w.hero.hp,4);assert.equal(w.state.hp,5);
 });
 test('view sleeping and waking',()=>{
     const w=fresh(),o=w.spawn('snake',480,144,{vx:0});

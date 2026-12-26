@@ -10,7 +10,6 @@ HEX
 7DEF CONSTANT TALKN     \ its number, 2 bytes
 7DF1 CONSTANT TALKBOMBS \ a step ago
 7DF2 CONSTANT TALKROPES
-7FC2 CONSTANT TALKMONEY \ a step ago, low 2 bytes
 7FC5 CONSTANT TALKGEAR  \ a step ago, 2 bytes; the count between the levels has them too
 \ zero page: GX the column, GY the line, GI bit 7 = letters go into HUDBUF, GPX the first column of the piece
 CODE TALK \ A = number of a text, GX, GY = what stands in it: from now on
@@ -135,21 +134,22 @@ arms: jsr TALK_WARES
   bcc out
   lda HELD+1
   bmi out
-  sec                  \ paid just now
-  lda TALKMONEY
-  sbc MONEY
-  tay
-  lda TALKMONEY+1
-  sbc MONEY+1
-  cmp TALKN+1
-  bne out
-  cpy TALKN
+  lda IG_THIEF         \ it has no price any more, and that not because somebody is angry: he has paid. Money may have come in the same step
+  ora IG_MURDER
   bne out
   ldy HELD
   lda OTYPE,y
-  ldy #20
   cmp #T_DAMSEL
-  beq paid
+  bne ware
+  lda IG_LADY
+  bne out
+  ldy #20
+  bne paid
+ware: ldx OANIM,y      \ 1 a price, 2 a prize with a price
+  dex
+  cpx #2
+  ldx GSAVE
+  bcc out
   sec
   sbc #T_PASTE
   cmp #20
@@ -176,11 +176,7 @@ more: tya
   bcc out
   lda #80              \ bought
   sta TALKTIME
-out: lda MONEY
-  sta TALKMONEY
-  lda MONEY+1
-  sta TALKMONEY+1
-  lda BOMBS
+out: lda BOMBS
   sta TALKBOMBS
   lda ROPES
   sta TALKROPES
@@ -388,7 +384,8 @@ on: lda TALKTIME
   lda #7
   sta TALKPOS
 new: jsr TALK_BEGIN
-first: jsr TALK_GOT
+first: stx GSAVE
+  jsr TALK_GOT
   lda LTIME+1
   bne all
   lda LTIME

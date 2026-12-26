@@ -871,13 +871,6 @@ CODE LEAVE-WITH \ through the exit: all money counts at once, and light things c
   lda #$9C             \ IDOL_OUT
   ldy #$E1
   jsr IG_FAR
-  lda H_HP             \ a heart for each damsel
-  clc
-  adc MRESCUED
-  cmp #100
-  bcc few
-  lda #99
-few: sta H_HP
   ldy HELD
   lda HELD+1
   bmi no

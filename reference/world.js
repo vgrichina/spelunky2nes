@@ -175,7 +175,8 @@ function createWorld(level=1,seed=1,options={}){
         world.pendingMoney-=amount;world.money+=amount;world.xmoney+=amount;world.stats.moneyCollected+=amount;
         if(all)world.collectCounter=0;
     }
-    function progressState(){return {...world.state,money:world.money,bombs:world.bombs,ropes:world.ropes,hp:h.hp,
+    function progressState(){return {...world.state,money:world.money,bombs:world.bombs,ropes:world.ropes,
+        hp:world.exited?Math.min(99,h.hp+world.rescued):h.hp,   // her heart comes in the room between, oDamselKiss.gml:35; at the exit it is commented out, oPlayer1.gml:1057
         equipment:{...world.equipment},stats:{...world.stats},favor:world.favor,kaliGift:world.kaliGift,kaliPunish:world.kaliPunish,
         bloodLevel:world.bloodLevel,thiefLevel:world.thiefLevel,murderer:world.murderer,carried:world.carried||null,
         elapsed:(progress.elapsed||0)+world.time,arrows:world.arrows};}
@@ -1014,7 +1015,6 @@ function createWorld(level=1,seed=1,options={}){
                     }else drop(0,0);
                 }
                 creditMoney(true);world.xmoney-=world.idolOut;   // with UP in the first step there the idol is money at once and does not count for the level: oPlayer1.gml 1042-1053, before 2222
-                h.hp=Math.min(99,h.hp+world.rescued);
                 if(world.thiefLevel>0)world.thiefLevel--;
                 h.x=world.exit.x;h.y=world.exit.y;world.exited=true;world.state=progressState();
             }

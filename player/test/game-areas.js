@@ -57,8 +57,6 @@ put('assert.equal(compareLevel(g, m), undefined, what);', "assert.equal((level >
 put('  const look = shownLook(g), blocks', '  w.map.cellExtra = new Proxy({}, { get: () => 0, set: () => true });\n  const look = shownLook(g), blocks');
 put("    'MAKE-LEVEL'() {", "    'NEW-MAP'() {");
 put("function waitScreen(s, name) {\n", "function waitScreen(s, name) {\n  useArea(1);\n");
-// Known, in the mines too: he gets the heart for a damsel twice, at the exit (game-mobs.fth, BAG_OUT and on) and with the kiss. Take this line out when that is mended.
-put("assert.equal(s.byte('LIFE'), hp - play.w.rescued, 'hearts before the kiss');", "assert([hp, hp - play.w.rescued].includes(s.byte('LIFE')), 'hearts before the kiss');");
 put("  if (!from) { starts(); Object", "  if (!from) { Object");
 put('  buttonTests(s, ask);\n', '');
 // Known: the last row of the ice caves is open in the original (reference/area-ice.js, map.open), which comes with their creatures. The ROM lets creatures fall
