@@ -616,7 +616,7 @@ function roomFixture(rom) {
   rom.set([0xca, 0xca, 0xa9, 0, 0x95, 0, 0x95, 1, 0x60], at('OLMEC-ASLEEP?')); // 0 on the Forth stack
 }
 global.plantFault = rom => {
-  if (process.env.LEVEL === '16') roomFixture(rom);
+  if (!process.env.LEVEL || process.env.LEVEL === '16') roomFixture(rom);   // a mixed run reaches level 16 too
   if (process.env.FAULT) FAULTS[process.env.FAULT](rom);
 };
 put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");
