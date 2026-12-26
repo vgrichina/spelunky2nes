@@ -333,7 +333,7 @@ function betweenReview(before,after,global,text){
 }
 function packFrontSprites(src,base,out,physicalBase4K,text){
   const moving=references(src,ACTORS),tally=references(src,['oTransition']),global=new Map(),old=new Map(base.animations.map(a=>[a.name,a]));
-  for(const a of base.animations)if(a.group==='hero'||a.group==='whip')if(!moving.has(a.name))moving.set(a.name,['Title controls: existing mine actor']);
+  for(const a of base.animations)if(a.group==='hero'&&!a.variant||a.group==='whip')if(!moving.has(a.name))moving.set(a.name,['Title controls: existing mine actor']);
   const animations=[];
   for(const name of new Set([...moving.keys(),...tally.keys()])){
     const count=moving.has(name)?src.sprites.get(name).n:1,prior=old.get(name);let a;
