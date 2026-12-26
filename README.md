@@ -4,10 +4,12 @@ An unofficial NES mod of Spelunky Classic: a converter that reads the original g
 
 | | |
 |---|---|
-| ![The whip](docs/whip.png) | ![A rope](docs/rope.png) |
-| ![A bomb](docs/bomb.png) | ![Ladders and a snake](docs/snake.png) |
+| ![The title screen](docs/title.png) | ![The golden idol on its altar](docs/altar.png) |
+| ![A boulder rolls after the hero, and the shopkeeper is angry](docs/boulder.png) | ![The giant spider and its webs](docs/giant-spider.png) |
+| ![The dice house](docs/dice.png) | ![A bomb goes off](docs/explosion.png) |
+| ![The ghost](docs/ghost.png) | ![A rope, thrown upwards](docs/rope.png) |
 
-Pictures from the NES ROM, running in this project's browser player.
+Pictures from the NES ROM, running in this project's emulator. Some scenes were set up by the tests, which also hand out hearts, bombs and money.
 
 Based on Spelunky, Copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. This is a modified version. It is not official, and it is not for sale. The Spelunky User License is in [COPYING.txt](COPYING.txt).
 
@@ -15,12 +17,12 @@ Original music by George Buzinkai and Jonathan Perry. Basic platform engine of t
 
 ## State
 
-The mines, levels 1 to 4, can be played on the NES, but are not complete.
+The mines, levels 1 to 4, can be played on the NES from the title screen on. They are nearly complete.
 
-- **Works:** a new cave each time, the hero's movement (compared with the original's own code), whip, picking up and throwing, bombs, ropes, gold, small creatures, arrow traps, push blocks, sounds and two songs.
-- **Built, not in play yet:** shops, weapons, light in dark levels, the giant spider, shopkeeper, damsel, ghost and boulder.
-- **Known problem:** the game slows down while a bomb burns or blows up.
-- **To come:** jungle, ice caves, temple, Olmec, title and ending. See [PLAN.md](PLAN.md).
+- **Works:** a new cave each time, the hero's movement (compared with the original's own code), whip, weapons, bombs, ropes, gold, crates and chests, shops and the dice house, the damsel, altars and idols, all creatures and traps of the mines, the giant spider, boulder, ghost and shopkeeper, title, scores and sound.
+- **Being finished:** light in the dark levels, some pictures of the hero with a weapon and on a rope.
+- **Known problem:** the game slows down for a moment when a bomb burns or blows up, and when much happens at once.
+- **To come:** jungle, ice caves, temple and Olmec. Parts of them are built and tested, but cannot be played yet. See [PLAN.md](PLAN.md).
 - Tried in emulators only, not on a real console. There is no ROM to download yet; build it as described below.
 
 ## Controls
@@ -35,6 +37,8 @@ The mines, levels 1 to 4, can be played on the NES, but are not complete.
 | Select + B | Tab + Z | bomb |
 | Select + A | Tab + X | rope |
 | Select | Tab | switch B between whip, bomb and rope |
+| Select, holding goods in a shop | Tab | pay |
+| Up | Up arrow | climb, leave through the exit |
 | Start | Enter | pause |
 
 ## Try it
