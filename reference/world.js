@@ -12,6 +12,7 @@ const {A,B,SELECT,START,UP,DOWN}=H.PAD;
 const F=H.math.scalar, pixels=v=>Math.round(v/256);
 const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
 const near=(a,b,x,y=x)=>Math.abs(a.x-b.x)<=x&&Math.abs(a.y-b.y)<=y;
+const TREASURE=new Set(['goldBar','goldBars','goldChunk','goldNugget','emerald','emeraldBig','sapphire','sapphireBig','ruby','rubyBig','diamond']);
 const values={goldBar:500,goldBars:1000,goldNugget:500,goldChunk:100,
     emerald:200,sapphire:400,ruby:400,emeraldBig:800,sapphireBig:1200,rubyBig:1600,diamond:5000};
 const supplies={bombBag:['bombs',3],bombBox:['bombs',12],ropePile:['ropes',3]};
@@ -951,7 +952,7 @@ function createWorld(level=1,seed=1,options={}){
             if(Math.abs(o.vx)>F(2)||Math.abs(o.vy)>F(2)){o.die=1+roll(6);if(world.bet)o.rolling=true;}
             else if(o.rolling&&!o.vy&&contact.ground){if(o.rolled)anger(o,SAY.thief);o.rolled=true;o.rolling=false;}   // oDice.gml:225-239
         }
-        if(speed>F(2)&&!o.dead&&!o.held){
+        if(speed>F(2)&&!o.dead&&!o.held&&!TREASURE.has(o.type)){          // oItem.gml 311; oTreasure.gml has nothing of that
             for(const p of objects)if(p!==o&&!p.dead&&C.has(p.type)&&p.category==='creature'&&
                 !(p.type==='damsel'&&p.status===99&&o.type!=='jar'&&o.type!=='skull')&&overlaps(bounds(o),bounds(p))){
                 C.hit(p,world,1,'projectile',o.x,o);o.vx=Math.round(o.vx*0.3);

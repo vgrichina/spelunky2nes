@@ -40,7 +40,21 @@ vertical: lda OVYH,y
 no: rts
 up: cmp #$FE
   bcs no
-fast: lda OXL,y        \ to tell later whether it was inside: HIT_AFTER
+fast: lda OTYPE,y      \ gold and gems hurt nobody: oTreasure.gml has nothing of that, oItem.gml 311 has. The idol is an item
+  cmp #IT_GOLDBAR
+  bcc item
+  cmp #IT_RUBYBIG+1
+  bcc no
+  cmp #IT_EMERALD
+  bcc others
+  cmp #IT_DIAMOND+1
+  bcc no
+  bcs item
+others: cmp #IT_GOLDCHUNK
+  beq no
+  cmp #IT_GOLDNUGGET
+  beq no
+item: lda OXL,y        \ to tell later whether it was inside: HIT_AFTER
   sta FLEWX
   lda OYL,y
   sta FLEWY

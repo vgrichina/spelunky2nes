@@ -548,7 +548,7 @@ put('w.broke = rare.broke = []; w.step(pad);', 'if (w.moaiExit) w.exit = (h.x >>
 put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 : ");   // the view hurries to him
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
-put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds|treasure)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
@@ -680,6 +680,19 @@ seed \${seed}, level \${13 + seed % 3}: \${result.steps} steps compared, \${proc
       let cry = false; until(() => { cry ||= s.byte('OLDNOISE') === 20; return o.dead; }, 'he is gone', 6); assert(cry || s.byte('OLDNOISE') === 20, 'his cry'); for (let i = 0; i < 60; i++) s.frame(); assert.equal(w.stats.kills, kills); play.end();
     }
     return void console.log(\`PASS a caveman in a wall is gone; \${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
+  }
+  // gold and gems fall through creatures, the idol and a rock hurt them
+  if (ankh === 'treasure') {
+    const types = { diamond: 242, goldChunk: 231, rubyBig: 19, goldIdol: 23, rock: 9 };
+    for (const [type, number] of Object.entries(types)) {
+      let o; for (seed = 1; seed < 20 && !o; seed++) if (Array.from(generate(seed, 2, {}).things).some((t, i) => i % 4 === 0 && t === THING.caveman)) { start(2, {}, 9, 'rock'); o = play.mobs().find(o => o.type === 'caveman' && !o.held && room(o.x + 8 >> 4, o.y - 12 >> 4)); if (!o) play.end(); }
+      assert(o, 'a caveman'); until(() => play.time > 2, 'steps'); const spots = []; for (let r = 1; r < ROWS - 1; r++) for (let c = 1; c < COLS - 1; c++) if (floor(c, r)) spots.push([c * 16 + 8, r * 16 + 8]); const far = ([x, y]) => Math.abs(Math.hypot(x - o.x - 8, 2 * (y - o.y - 8)) - 56); place(...spots.sort((a, b) => far(a) - far(b))[0]); before(() => { w.hero.invincible = 250; s.set('H_INVINCIBLE', 250); });
+      until(() => play.slot(o) !== undefined && o.active, 'he is awake', 60); const t = w.held; assert.equal(t?.type, 'rock'); nes.pad = 0x40; until(() => !w.held, 'thrown', 12); nes.pad = 0;
+      let hp, heard = 0, met = 0; before(() => { const i = play.slot(t); hp = o.hp; Object.assign(t, { type, x: o.x + 8, y: o.y - 6, vx: 0, vy: 700, .../rock|Idol/.test(type) ? {} : { value: 5000 } }); s.poke('OTYPE', number, i); [['OX', o.x + 8], ['OY', o.y - 6], ['OVX', 0], ['OVY', 700]].forEach(([f, v]) => { s.poke(f + 'L', v & 255, i); s.poke(f + 'H', v >> 8, i); }); });
+      for (let i = 0; i < 24; i++) { s.frame(); heard |= s.byte('OLDNOISE') === 8; met |= Math.abs(t.x - o.x - 8) < 8 && Math.abs(t.y - o.y - 8) < 8; } play.end();
+      const hurts = /goldIdol|rock/.test(type); assert(met, type + ' never met him'); assert.equal(o.hp < hp, hurts, type + ': lives ' + hp + ' to ' + o.hp); assert.equal(!!heard, hurts, type + ': the sound'); console.log('PASS ' + type + (hurts ? ' hurts a caveman' : ' falls through a caveman, without a sound'));
+    }
+    return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
   // what is heard and said in a yeti king's cave and an alien ship: every step and picture as in the reference, the sounds as the original's objects play them
   if (ankh === 'ice-sounds') {
