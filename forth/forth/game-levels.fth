@@ -213,6 +213,7 @@ CODE NEW-GAME
   sta SAVESUM
   sta SAVESUM+1
   sta SHORTCUT
+  sta HHERO            \ the title can enter credits before the first cave
 l: sta BOMBS,y
   dey
   bpl l

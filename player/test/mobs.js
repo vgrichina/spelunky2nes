@@ -538,7 +538,16 @@ function run(seed) {
       note('unpaid thing in the shop');
     }
     write(COSTS, world.held?.cost ? world.inShop ? 0x81 : 1 : 0);
-    { let mask = 0; if (world.held?.cost && world.inShop) for (const o of objects) if (o.type === 'shopkeeper' && made(o) && o.style !== 6) mask |= 1 << (read(EXTRA + o.slot) >> 3 & 7); write(0x7206, mask); }   // MKSHOP: here he is in the shop of all of them
+    let shopMask = 0;
+    if (world.held?.cost && world.inShop) {
+      for (const o of objects) {
+        if (o.type !== 'shopkeeper' || o.dead) continue;
+        // MOBS-INIT assigns the shop number in the creation record before the keeper wakes.
+        const extra = made(o) ? read(EXTRA + o.slot) : read(THINGS + 4 * o.source + 3);
+        if ((extra & 7) !== 6) shopMask |= 1 << (extra >> 3 & 7);
+      }
+    }
+    write(0x7206, shopMask);
     if (seller && seller.status === 2 && !seller.held && seller.active && !guns.length && rand(40) === 0) {   // his gun lies on the ground near him
       const o = { type: 'shotgun', x: seller.x + 8 + rand(50) - 25, y: seller.y + 8 + rand(50) - 25, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, slot: 0 };
       while (o.slot < 64 && read(O.OTYPE + o.slot)) o.slot++;

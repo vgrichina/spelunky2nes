@@ -722,7 +722,7 @@ function machine() {
     'SCREEN-IN'() { for (let i = 0x4500; i < 0x5C40; i++) nes.prgRam[i] = Math.imul(i + nes.cycles, 0x9E3779B1) >>> 24; },
     NMI() {
       inNmi = true; s.vblank = nes.cycles;
-      if (s.word('LOADING')) return;
+      if (s.word('LOADING')) { stepStart = 0; return; }
       // Count cave music on its own channels. Pulse 1 and noise can still play effects.
       if (s.nmi && !s.music && !s.byte('PAUSED') && !s.byte('MODE')) {
         s.musicFrames++;
@@ -755,7 +755,7 @@ function machine() {
     RELIGHT() { s.relit = nes.cycles; },
     SEND() { if (s.relit && s.word('LOADING')) s.relight?.(); },
     SEND_STAGE() { if (stepStart) result.first = Math.max(result.first, nes.cycles - stepStart); },
-    SEND_COMMIT() { if (stepStart) result.whole = Math.max(result.whole, nes.cycles - stepStart); s.sent?.(); },
+    SEND_COMMIT() { if (stepStart) result.whole = Math.max(result.whole, nes.cycles - stepStart); stepStart = 0; s.sent?.(); },
     'BEFORE-CREATURES'() { s.mobsAt = nes.cycles; },
     'ALTAR-CHANGE'() { if (s.mobsAt) result.mobs = Math.max(result.mobs, nes.cycles - s.mobsAt); s.mobsAt = 0; }, // waking, rules and pictures of the creatures
     'ITEM-GAME-ACTIONS'() { s.acts?.(); },

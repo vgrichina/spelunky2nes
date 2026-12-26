@@ -543,11 +543,14 @@ n6: ldy AP0+3
 blast: lda AP0         \ 5 away from it, and up by 6
   cmp OXL,x
   lda AP0+1
-  sbc OXH,x
-  lda #5
-  bcc right
+  sbc OXH,x           \ signed positions: an alien may be to the left of x = 0
+  bvc sign
+  eor #$80
+sign: bmi right
   lda #$FB
-right: sta OVXH,x
+  bne push
+right: lda #5
+push: sta OVXH,x
   lda #0
   sta OVXL,x
   lda #$FA
