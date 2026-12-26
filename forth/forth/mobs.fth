@@ -387,118 +387,64 @@ CODE MCORNER \ MP = cell (c-1, r-1)
   sta MP+1
   rts
 END-CODE
-CODE MLOOK \ read the 16 cells
+CODE MLOOK \ shift the solid bits of four rows into the two cached bytes
   jsr MCORNER
   ldy #0
+  .rep 3
   lda (MP),y
   tax
   lda MSOLID,x
-  and #$80
-  sta MW0
+  asl a
+  rol MW0
   iny
+  .end
   lda (MP),y
   tax
   lda MSOLID,x
-  and #$40
-  ora MW0
-  sta MW0
-  iny
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  and #$20
-  ora MW0
-  sta MW0
-  iny
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  and #$10
-  ora MW0
-  sta MW0
+  asl a
+  rol MW0
   ldy #42
+  .rep 3
   lda (MP),y
   tax
   lda MSOLID,x
-  and #$8
-  ora MW0
-  sta MW0
+  asl a
+  rol MW0
   iny
+  .end
   lda (MP),y
   tax
   lda MSOLID,x
-  and #$4
-  ora MW0
-  sta MW0
-  iny
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  and #$2
-  ora MW0
-  sta MW0
-  iny
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  and #$1
-  ora MW0
-  sta MW0
+  asl a
+  rol MW0
   ldy #84
+  .rep 3
   lda (MP),y
   tax
   lda MSOLID,x
-  and #$80
-  sta MW1
+  asl a
+  rol MW1
   iny
+  .end
   lda (MP),y
   tax
   lda MSOLID,x
-  and #$40
-  ora MW1
-  sta MW1
-  iny
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  and #$20
-  ora MW1
-  sta MW1
-  iny
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  and #$10
-  ora MW1
-  sta MW1
+  asl a
+  rol MW1
   ldy #126
+  .rep 3
   lda (MP),y
   tax
   lda MSOLID,x
-  and #$8
-  ora MW1
-  sta MW1
+  asl a
+  rol MW1
   iny
+  .end
   lda (MP),y
   tax
   lda MSOLID,x
-  and #$4
-  ora MW1
-  sta MW1
-  iny
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  and #$2
-  ora MW1
-  sta MW1
-  iny
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  and #$1
-  ora MW1
-  sta MW1
+  asl a
+  rol MW1
   jmp MSEEN
 END-CODE
 \ The origin has gone into the next cell: 12 of the 16 are known, read 4
@@ -660,45 +606,53 @@ CODE MNEAR \ list the blocks off the grid that a move or a question of this step
   sta MNB
   ldy MUNAL
 loop: ldx MOFF-1,y
-  sty MT2
-  sec                  \ reject distant blocks before preparing a collision box
-  lda H_BLOCKS,x
-  sbc MXL
-  tay
+  lda H_BLOCKS,x       \ compare the low byte to supply the borrow into the high byte
+  cmp MXL
   lda H_BLOCKS+1,x
   sbc MXH
   beq right
   cmp #$FF
   bne next
-  cpy #256-MNXLO
+  sec
+  lda H_BLOCKS,x
+  sbc MXL
+  cmp #256-MNXLO
   bcc next
   bcs testy
-right: cpy #MNXW-MNXLO
+right: sec
+  lda H_BLOCKS,x
+  sbc MXL
+  cmp #MNXW-MNXLO
   bcs next
-testy: sec             \ block's y minus ours: -35 .. 26
-  lda H_BLOCKS+2,x
-  sbc MYL
-  tay
+testy: lda H_BLOCKS+2,x
+  cmp MYL
   lda H_BLOCKS+3,x
   sbc MYH
   beq below
   cmp #$FF
   bne next
-  cpy #221
+  sec
+  lda H_BLOCKS+2,x
+  sbc MYL
+  cmp #221
   bcc next
   bcs near
-below: cpy #MNYHI
+below: sec
+  lda H_BLOCKS+2,x
+  sbc MYL
+  cmp #MNYHI
   bcs next
-near: ldy MNB
+near: sty MT2
+  ldy MNB
   cpy #12
-  bcs next
+  bcs full
   lda H_BLOCKS,x
   sta MNBX,y
   lda H_BLOCKS+2,x
   sta MNBY,y
   inc MNB
-next: ldy MT2
-  dey
+full: ldy MT2
+next: dey
   bne loop
   lda MNB
   beq done

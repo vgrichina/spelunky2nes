@@ -78,11 +78,12 @@ CODE AWIDER \ A = gravity, Y = where the middle of the picture is: lava, spikes,
   lda AWET
   and #2
   beq spikes
-  lda AHERO            \ the cell at (x+8, y+14)
+  lda AHERO            \ a hawkman has already read this cell when looking for lava above
+  bmi known
   ldy #14
   jsr AKIND
   tay
-  lda ALIQ,y
+lava: lda ALIQ,y
   bmi burns            \ below its surface
   and #2
   beq spikes
@@ -144,6 +145,10 @@ water: lda AWET
   lda #51
   sta AGRAV
 dry: rts
+known: and #$7F
+  sta AHERO
+  ldy MC1
+  jmp lava
 END-CODE
 CODE ACOMMON \ A = gravity, for a picture 16 wide
   ldy #8

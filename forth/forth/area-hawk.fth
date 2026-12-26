@@ -68,6 +68,33 @@ no: clc
 yes: sec
   rts
 END-CODE
+CODE AHAWK_LAVA \ A = middle. Carry set if covered; MC1 is the kind at (middle, y+14)
+  sta AHERO
+  ldy #15
+  jsr AKIND
+  sta MC1
+  ldy MCOL
+  iny
+  lda (MP),y
+  tay
+  lda MYL
+  and #15
+  cmp #1
+  bne above
+  sty MC1              \ y+14 is one row earlier than y+15 only here
+above: lda ALIQ,y
+  bmi yes
+  and #2
+  beq no
+  lda MYL
+  and #15
+  cmp #1
+  bne yes
+no: clc
+  rts
+yes: sec
+  rts
+END-CODE
 CODE AHAWKAT \ hawkTouch: he lands on it, or is thrown over its head
   lda MSTAT,x
   cmp #98
@@ -303,8 +330,15 @@ free: jsr AFARTURN
   beq joins
   lda MBOX
   jsr MLOAD
-  jsr sinks
-  bcc now
+  lda AWET
+  and #2
+  beq now
+  jsr middle
+  jsr AHAWK_LAVA
+  bcs gone
+  lda AHERO
+  ora #$80
+  bne hasmid
 gone: jsr ALETGO
   jsr AENDS
   lda #0
@@ -329,7 +363,7 @@ middle: lda #8         \ of his pictures, some are 24 wide
 broad: lda #12
 narrow: rts
 now: jsr middle
-  tay
+hasmid: tay
   lda OHP,x
   sta MSGX             \ see below: he dies here
   lda #154

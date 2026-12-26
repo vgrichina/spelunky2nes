@@ -10,17 +10,21 @@ HEX
 \ --- new things ---
 CODE MALLOC \ A = type: X = a free slot, cleared; carry clear if there is none
   sta MJ
-  ldx #63
-loop: ldy OTYPE,x
+  ldx #62
+loop: ldy OTYPE+1,x
+  beq upper
+  ldy OTYPE,x
   beq found
+  dex
   dex
   bpl loop
   clc
   rts
-found: ldy #4           \ 24 arrays of 64: six at a time, X goes once round
+upper: inx
+found: ldy #2           \ 24 arrays of 64: the even fields, then the odd fields
 clear: lda #0
-  .rep 6
-  sta OTYPE+I*256,x
+  .rep 12
+  sta OTYPE+I*128,x
   .end
   txa
   clc
@@ -28,6 +32,8 @@ clear: lda #0
   tax
   dey
   bne clear
+  eor #$80
+  tax
   lda MJ
   sta OTYPE,x
   lda #1
@@ -746,44 +752,46 @@ yes: sec
   rts
 END-CODE
 CODE MBEAM \ MOLD = left end, MD = how far it came: carry set if the hero is in the beam
-  sec                  \ hero's x - left end + half: 1 .. width + 2 * half - 1
+  sec
   lda H_X
   sbc MOLD
   tay
   lda H_X+1
   sbc MOLD+1
-  sta MT
+  beq right
+  cmp #$FF
+  bne no
   tya
   clc
   adc H_HALF
-  tay
-  lda MT
-  adc #0
-  bne no
-  cpy #1
   bcc no
-  lda H_HALF
-  asl a
+  beq no
+  bne vertical
+right: lda H_HALF
+  bne wide
+  cpy #0
+  beq no
+wide: clc
   adc #4
   adc MD
   sta MT
   cpy MT
   bcs no
-  sec                  \ his y - y: -1 .. 9 + top
+vertical: sec
   lda H_Y
   sbc MYL
   tay
   lda H_Y+1
   sbc MYH
-  sta MT
-  iny
-  bne n
-  inc MT
-n: lda MT
+  beq below
+  cmp #$FF
   bne no
-  lda H_TOP
+  cpy #$FF
+  beq yes
+  bne no
+below: lda H_TOP
   clc
-  adc #11
+  adc #10
   sta MT
   cpy MT
   bcc yes
@@ -798,6 +806,7 @@ CODE MSIGHT
   lda MXH
   sta MOLD+1
   jsr MOLDER
+  php                  \ its birth and the clock stay put during this turn
   bcc flies
   lda #10              \ too old, for it slept outside the view: gone, unless the hero is within the longest beam
   sta MD
@@ -811,7 +820,7 @@ CODE MSIGHT
   sbc #0
   sta MOLD+1
 longest: jsr MBEAM
-  bcc gone
+  bcc expired
   lda MXL
   sta MOLD
   lda MXH
@@ -838,15 +847,18 @@ beam: sec
 right: sta MD
   jsr MBEAM
   bcc unseen
+  plp
   jsr MALERT
 gone: inc MFATE
   rts
-unseen: lda MD
+unseen: plp
+  bcs gone
+  lda MD
   cmp #10
   bcc gone
-  jsr MOLDER
-  bcs gone
   rts
+expired: plp
+  jmp gone
 END-CODE
 
 \ --- bones ---

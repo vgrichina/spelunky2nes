@@ -78,6 +78,7 @@ Items on the NES (worker hero): forth/forth/item-*.fth, forth/item-game.sh, play
 
 Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 - $7000-$718F, behind the LOOK plane of 42 rows, belongs to play while a level runs: creatures and traps $7000-$7105, at $70DA-$70DD the random numbers of play (x, w), set by the game after the generator's draws; $7106-$7168 loose blocks per column and row (56 rows); $716A-$718F blocks off the grid (38). Generators write here too: nothing survives a generation. $6800-$68FF is KIND of rows 48-54 in level 16.
+- Levels 13–15 use $6899–$68FB for smash-trap scratch and the creature-grid snapshot. $6899 is its saved size, $689A–$68A1 hold the doubled hero and view coordinates, $68A2 holds grid validity, $68A3–$68B3 hold the tomb-lord list and its count, and $68B4–$68FB hold the 18 saved block records. In level 16 the same region holds KIND.
 - Zero page $00-$3B is scratch during MOBS-STEP: it is the deep end of the data stack, so the caller is at most 34 cells deep.
 - For creatures OWIDTH/OHEIGHT hold cached cells, OXF the status, OTIMERL the counter, OFL bit 0 active, bit 3 known, OFACE 1 right, 0 left.
 - Types: $E0 jumping spider; $E1-$E6 giant spider, skeleton, ghost, sight, web ball, bullet.

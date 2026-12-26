@@ -54,14 +54,16 @@ CODE MOBS-STEP \ the loop is in bank 15. For a creature of another bank it comes
   lda #$8F
   jsr MOBS_BANK
   jsr $DFFD
-back: beq done
-other: jsr MOBS_BANK   \ and that one may name the next, for the same creature
+  beq done
+other: sta $06CE       \ change banks in the creature loop, mirror before mapper as in MOBS_BANK
+  sta $5116
   jsr $DFFD
   bne other
   lda #$8F
-  jsr MOBS_BANK
+  sta $06CE
+  sta $5116
   jsr $DFF7
-  jmp back
+  bne other
 done: lda $702E         \ MFLY, MGONE: stunned ones that fly hit others, and the slots of those shot in this step
   ora $7025
   beq home
