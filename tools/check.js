@@ -210,6 +210,7 @@ function jobs(quick, cwd, mesen) {
   add('title-build',[sh('forth/title.sh')],
     {deps:['game-build','gen-areas-build','sound-build',...areaArt],locks:['gen-areas-build'],timeout:120});
   add('title',[js('player/test/title.js',...(quick?['cold']:[]))],{deps:['title-build'],requires:['build/title/title.nes'],metric:m(/(\d+) comparisons/,'comparisons'),timeout:quick?40:300});
+  add('title-ram',[js('player/test/title-ram.js',...(quick?[2,5,11]:[]))],{deps:['title-build'],requires:['build/title/title.nes','build/title/title.sym','build/title/game.sym'],metric:m(/(\d+) compared pixels/,'pixels'),timeout:90});
   add('between',[js('player/test/between.js',...(quick?['kinds']:[]))],{deps:['title-build'],requires:['build/title/title.nes','build/levels/game/items/item-types.fth'],metric:m(/(\d+) comparisons/,'comparisons'),timeout:quick?40:240});
   add('scores',[js('player/test/scores.js',...(quick?['cold']:[]))],{deps:['title-build'],requires:['build/title/title.nes'],metric:m(/(\d+) comparisons/,'comparisons'),timeout:quick?40:240});
   add('power',[js('player/test/power.js','build/mines.nes',quick?3:200,quick?9:1)],{deps:['game-build'],requires:['build/mines.nes','build/levels/game/game.sym'],metric:m(/\bpower:\s*(\d+)/,'starts'),timeout:quick?40:480});
