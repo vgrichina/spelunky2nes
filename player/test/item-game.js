@@ -348,7 +348,7 @@ function edges(){
     console.log(faults?'FAIL':'PASS','blasts at the left and upper edge: 84 cases,',faults,`wrong (${things} in the things themselves),`,boxes.size,'boxes,',cut,'of them cut; things hit',JSON.stringify(hits),first);
     if(faults)process.exitCode=1;
 }
-function run(label,data,seed,level,setup,pads){const w=W.createWorld(level,seed,{map:data});for(const o of w.objects)o.ofLevel=true;setup?.(w);const n=fresh();init(n,w,data);const start=cycles.length;
+function run(label,data,seed,level,setup,pads,afterInit){const w=W.createWorld(level,seed,{map:data});for(const o of w.objects)o.ofLevel=true;setup?.(w);const n=fresh();init(n,w,data);afterInit?.(n,w);const start=cycles.length;
     for(let i=0;i<pads.length;i++){const p=pads[i],blasting=w.objects.some(o=>o.type==='explosion');w.step(p);try{
         const measured=command(n,2,p);cycles.push(measured);itemCycles.push(measured-trapCycles);
         if((blasting||w.objects.some(o=>o.type==='explosion'))&&measured>blastWorst){blastWorst=measured;blastWhere=`${label}:${i}`;}
@@ -366,6 +366,15 @@ function run(label,data,seed,level,setup,pads){const w=W.createWorld(level,seed,
     console.log('PASS',label,pads.length,'mean',Math.round(sample.reduce((a,b)=>a+b,0)/sample.length),'worst',Math.max(...sample),'last ten max',Math.max(...tail),'item-only worst',Math.max(...itemCycles.slice(start)));return n;
 }
 const hold=(n,p=0)=>Array(n).fill(p);
+function spawnDiamonds(n,w,count){
+    const {x,y}=w.hero;
+    put(n,'IG_TEST_X',x);put(n,'IG_TEST_Y',y);
+    for(let i=0;i<count;i++){
+        w.spawn('diamond',x,y);
+        command(n,4,runtime.diamond);
+        assert.ok(word(n,'IG_TEST_RESULT')<64,'spawn registered diamond');
+    }
+}
 
 // Each grant runs a complete original blast turn. The faults below alter the actual cartridge.
 function blastOrder(){
@@ -501,8 +510,8 @@ if(process.argv.includes('--directed')){
         w.map.blocks.push({x:103,y:128,w:16,h:16,movable:true});w.spawn('rock',80,136,{vx:F(4)});w.spawn('rock',111,112);
     },hold(50));
     run('gem delay and money',fixture(),123,1,w=>{
-        for(const type of ['emerald','ruby','sapphire','goldBar','goldBars','goldNugget','diamond'])w.spawn(type,40,152);
-    },hold(260));
+        for(const type of ['emerald','ruby','sapphire','goldBar','goldBars','goldNugget'])w.spawn(type,40,152);
+    },hold(260),(n,w)=>spawnDiamonds(n,w,1));
     run('chest contents',fixture(),123,1,w=>w.spawn('chest',50,152),[UP|B,...hold(150)]);
     for(const seed of [1,4,7,9,81])run('chest outcome '+seed,fixture(),seed,1,w=>w.spawn('chest',50,152),[UP|B,...hold(60)]);
     run('heavy chest throw',fixture(),123,1,w=>w.spawn('chest',48,152),[DOWN|B,0,B,...hold(60)]);
@@ -531,7 +540,7 @@ if(process.argv.includes('--directed')){
     },[UP|B,...hold(30)]);
     assert.equal(waitingLoot(full).length,0,'deferred crate loot eventually appeared');
     for(const seed of [312,81,101,88,55,15,178,31,66,20,40,33,48,63,161,50,22,6,1,3])run('crate outcome '+seed,fixture(),seed,1,w=>w.spawn('crate',48,152),[UP|B,...hold(15)]);
-    run('money beyond 65535',fixture(),123,1,w=>{for(let i=0;i<20;i++)w.spawn('diamond',40,152);},hold(1150));
+    run('money beyond 65535',fixture(),123,1,null,hold(1150),(n,w)=>spawnDiamonds(n,w,20));
     run('area-scaled treasure',fixture(),123,5,w=>w.spawn('goldNugget',40,152),hold(50));
     const gold=fixture(),looks=require('../../build/art/mines/looks.json');gold.objects=[];
     for(let r=7;r<=9;r++)for(let c=7;c<=8;c++){

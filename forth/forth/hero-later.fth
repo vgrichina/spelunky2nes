@@ -529,6 +529,7 @@ loop: ldx H_NEAR-1,y
   cmp LOOSE
   bcs found
   lda H_BLOCKS+2,x
+  ora H_BLOCKS,x
   and #15
   bne found
   dey
