@@ -2,7 +2,10 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-cold.fth: what a step needs only now and then. KEEP_LIST is in bank 27, the other words in bank 124. The doors are in compiler/game-link.js.
 HEX
-CODE KEEP_LIST \ for DARKER: the list of what is drawn, with its order and facing. RESTORE-SPRITES takes it back
+CODE KEEP_LIST \ for DARKER: the list of what is drawn, with its order and facing. RESTORE-SPRITES takes it back.
+  ldy HLEVEL            \ BL_KEPT is rows 49 and 50 of the map in level 16, which has neither darkness nor the page of START
+  cpy #$10
+  beq done
   ldy SHOWN
   sty BL_KEPT+48
   beq done

@@ -6,12 +6,14 @@
 // ROUTE=1 LATER=0 selects the older seed 4 replay on an OLMEC_WORSHIPPERS=0 build.
 // Use ROUTE=1 node player/test/game-progression.js for the replay with worshippers.
 // FAUNA=1 checks a bounded sample on a ROM with worshippers enabled.
+// FALL=1 with FAUNA=1 PICTURES=1: he falls 10 pixels a step beside Olmec, who moves in the picture.
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
 const createNes = require('../nes');
 const skipLater = process.env.LATER === '0';
 const fauna = process.env.FAUNA === '1';
+const falling = process.env.FALL === '1';
 const worldPath = require.resolve('../../build/levels/game/src/reference/world');
 if (skipLater) {
   const templePath = require.resolve('../../reference/area-temple');
@@ -124,7 +126,7 @@ function play(seed) {
   // still in the room's unallocated thing list when the first blast reaches it.
   world.hasSlot = () => world.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop').length < freeBefore;
   world.olmecSlots = () => usedAtBalls + expectedBirths.length + world.objects.filter(o => o.type === 'yellowBall' && !o.dead).length;
-  let pendingBody, displayedBody, pendingNativeBody, displayedNativeBody;
+  let pendingBody, displayedBody, pendingNativeBody, displayedNativeBody, sent = false;
   let marks = [], worstParts = [], moving = [];
   const traceLoot = Number(process.env.TRACE_LOOT);
   const traceCreatures = Number(process.env.TRACE_CREATURES);
@@ -220,7 +222,10 @@ function play(seed) {
             bossX: val(actor.OLX, 2), bossY: val(actor.OLY, 2) });
         }
       }
-      if (pc === game.BG_NMI && val(room.BG_STATE) === 2 && val(game.READY) === 0) {
+      // Every commit shows a new view and shake. BG_STATE is 2 only if his body has changed: standing still
+      // it stays 0, and also if BG_ARM has refused him, which then shows as wrong pixels.
+      if (pc === game.BG_NMI && sent && val(room.BG_STATE) !== 1 && val(game.READY) === 0) {
+        sent = false;
         displayedBody = pendingBody;
         displayedNativeBody = pendingNativeBody;
       }
@@ -230,6 +235,7 @@ function play(seed) {
       if (!started || val(game.MAPPER_BANK) !== (pc === game.SAY_CHANGES ? 0x95 : 0xdb)) return;
       if (pc === game.SAY_CHANGES && steps < limit) compare();
       if (pc === game.SEND_COMMIT && began) {
+        sent = true;
         const boss = world.olmec;
         const shake = val(game.SHAKE_DELTA) << 24 >> 24;
         pendingBody = boss && !boss.dead ? { x: boss.x & ~1, y: boss.y, pic: boss.pic, state: boss.status,
@@ -248,6 +254,7 @@ function play(seed) {
         result.late[group] += missed;
         if (missed) result.lateSteps[group]++;
         result.longest = Math.max(result.longest, missed);
+        if (falling) countFall(missed, nes.cycles - began);
         if (steps === traceTiming) {
           console.log(JSON.stringify({ seed, steps, frames, cycles: nes.cycles - began, missed, marks, moving }));
         }
@@ -303,7 +310,41 @@ function play(seed) {
       }
     }
   }
+  // He is held high beside Olmec, on both sides in turn, until the picture has come to him and Olmec moves. Then he falls,
+  // straight, to the right or to the left. ROM and reference are set alike, before the step.
+  const fall = falling ? { falls: 0, fast: 0, fastBodyMoves: 0, fastBodySideways: 0, fastBothSideways: 0, refused: 0, longest: 0, worst: 0, late: 0, outside: 0 } : null;
+  const hold = { time: 0, drop: 0, bossY: 0 };
+  let seenView;
+  function dropHim() {
+    const h = world.hero, boss = world.olmec;
+    if (!world.awaited || world.asleep || h.dead || !boss || boss.dead) return 0;
+    const moves = boss.y !== hold.bossY;
+    hold.bossY = boss.y;
+    if (hold.drop) { hold.drop--; return [0, PAD.RIGHT, PAD.LEFT][fall.falls % 3]; }
+    if (hold.time++ > 25 && moves) { hold.time = 0; hold.drop = 34; fall.falls++; return 0; }
+    h.x = fall.falls & 1 ? Math.max(24, boss.x - 14) : Math.min(640, boss.x + 78);
+    h.y = Math.max(40, boss.y - 190);
+    h.vx = h.vy = 0; h.hp = 9;
+    set(game.H_X, h.x, 2); set(game.H_Y, h.y, 2); set(game.H_VX, 0, 2); set(game.H_VY, 0, 2); set(game.H_HP, 9);
+    return 0;
+  }
+  function countFall(missed, cycles) {
+    const view = { x: val(game.CAMX, 2), y: val(game.CAMY, 2), bx: val(actor.OLX, 2), by: val(actor.OLY, 2) }, old = seenView;
+    seenView = view;
+    const visible = view.bx + 64 > view.x && view.bx < view.x + 256 && view.by + 64 > view.y && view.by < view.y + 207;
+    if (!old || !world.awaited || world.asleep || world.hero.dead || !visible) return;
+    if (val(room.BG_STATE) !== 1 && !val(room.BG_SAME)) fall.refused++;
+    if (Math.abs(view.y - old.y) < 9) return;
+    const y = val(game.H_Y, 2) - view.y, sideways = view.bx >> 1 !== old.bx >> 1;
+    fall.fast++; fall.late += missed > 0;
+    if (hold.drop && (y < 0 || y > 207)) fall.outside++;
+    if (sideways || view.by !== old.by) fall.fastBodyMoves++;
+    if (sideways) fall.fastBodySideways++;
+    if (sideways && view.x !== old.x) fall.fastBothSideways++;
+    fall.longest = Math.max(fall.longest, missed); fall.worst = Math.max(fall.worst, Math.round(cycles));
+  }
   function input() {
+    if (falling) return dropHim();
     if (!world.awaited || world.asleep || world.hero.dead || world.exited) return 0;
     if (route) return route.pads[steps] ?? 0;
     const h = world.hero, boss = world.olmec, end = world.exit;
@@ -439,7 +480,7 @@ function play(seed) {
     frame();
     if (failed && process.env.FIRST_MISMATCH === '1') break;
   }
-  return { ...result, steps, frames, endWish, worst, worstParts, warnings: [...nes.warnings], ...(fauna ? { faunaSeen } : {}) };
+  return { ...result, steps, frames, endWish, worst, worstParts, warnings: [...nes.warnings], ...(falling ? { fall } : {}), ...(fauna ? { faunaSeen } : {}) };
 }
 
 let failures = 0;
@@ -447,7 +488,8 @@ for (let i = 0; i < count; i++) {
   const result = play(first + i);
   console.log(JSON.stringify(result));
   const finished = fauna ? result.steps === limit && result.faunaSeen.hawkman && result.faunaSeen.caveman && result.faunaSeen.timers : result.exited;
-  if (!finished || (route && result.endWish !== 5) || result.longest > 3 || result.warnings.length ||
+  if (!finished || (route && result.endWish !== 5) || result.longest > 3 ||
+      falling && (!result.fall.fastBodySideways || !result.fall.fastBothSideways || result.fall.refused || result.fall.outside) || result.warnings.length ||
       Object.keys(result.first).length) failures++;
 }
 process.exitCode = failures > 0 ? 1 : 0;
