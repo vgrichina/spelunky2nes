@@ -44,7 +44,7 @@ const old=`  const far = bank.includes(w.source);
     const home = xtOf(dict.get('HOME')) + 2;
     goTo(0); w.far = org(); cell(5); b(0x20); cell(home); b(0x4C); cell(0);   // jsr HOME; jmp word
   }
-  goTo(high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);`;
+  goTo(overlay ? 3 : high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);`;
 const neu=`  const placement=partOf(w);
   if(placement>=3&&farTargets.has(w)&&w.kind!=='const'&&!w.hidden){
     goTo(0);w.far=org();cell(5);
