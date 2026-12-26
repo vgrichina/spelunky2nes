@@ -21,6 +21,8 @@ const { pack, compare: compareLevel } = require('./gen');
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
 const LEVELS = Number(process.argv[2] ?? 36), JOBS = Number(process.argv[3] ?? 3), LOAD = (process.argv[4] ?? '').replace('-', ''), FROM = Number(process.argv[5] ?? 0), COLS = 42, ROWS = 34, STEPS = 420, MANY = !!process.env.BOMBS;
 
+const SMOKE = Number(process.env.SMOKE) || 0;   // tools/smoke.sh: so many seconds, then the result so far
+
 // --- the picture as it should be ---
 const names = JSON.parse(art('looks.json')), rest = restLooks(names), sprites = JSON.parse(art('sprites.json')), icons = JSON.parse(art('hud.json')).icons;
 const table = art('looks.bin'), pal = art('pal.bin');
@@ -857,6 +859,7 @@ function beside(play, rnd) { // where a bomb he throws meets a creature
   return { kind: 'stick', x: o.x + 8 - 24 * d, y: o.y + 8, pad: 0x40 | (d < 0 ? 2 : 1) };
 }
 function buttonTests(s, ask) {
+  if (SMOKE) return;
   const { nes } = s, S = 0x20, A = 0x80, B = 0x40, START = 0x10, now = () => [s.byte('IG_MODE'), s.byte('IG_BOMBS'), s.byte('IG_ROPES')];
   s.poke('LIFE', 35); s.poke('WANTED', 0); s.calm = true; ask(7, 1, {});
   let play = enter(s, 7, 1, generate(7, 1));
@@ -939,6 +942,7 @@ function playLevel(s, play, rnd, leave) {
     s.film?.put(x, y); h.x = x; h.y = y; s.set('H_X', x); s.set('H_Y', y);
   };
   for (let i = 0; i < (s.film ? 300 : polite ? 6 * STEPS : 2 * STEPS); i++) {
+    if (SMOKE && process.uptime() > SMOKE) { s.smoked = true; break; }
     if (play.items().filter(o => o.source === undefined || o.source === 255).length > 16 || Array.from({ length: 64 }, (_, k) => s.byte('OTYPE', k)).filter(Boolean).length > 52) { result.packed++; break; }   // more bombs, ropes and gold than a game brings together: the next level
     if (polite && !put) { look = 0; web = null; if (!dash.length && !play.w.paused && i > 9 && i % 8 === 0 && (scene = put = scenesOf(play, rnd, s) ?? null)) { nes.pad = 0; if (scene.carry && leave) toExit = true; } else if (dash.length) { if (typeof dash[0] === 'function') { put = dash.shift()() ?? null; if (put?.kind === 'scene') scene = put; nes.pad = 0; } else { nes.pad = dash[0][0]; if (!--dash[0][1]) dash.shift(); } } else nes.pad = 0;
       s.frame(); if (play.w.exited || play.died || toExit && !dash.length && !put && play.w.held) break; continue; }
@@ -1062,7 +1066,7 @@ function job(from, to) {
   const s = machine(), { nes, sym } = s;
   let r = 77 + from;
   const rnd = n => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) >>> 8) % n;
-  for (let i = 0; i < 20 + from; i++) s.frame();
+  for (let i = 0; i < 20 + (SMOKE ? from % 40 : from); i++) s.frame();
   drawScreen('notice', want); same(nes, 'notice'); result.screens++;
   result.lost = 0;
   const ask = (seed, level, state) => {
@@ -1092,6 +1096,7 @@ function job(from, to) {
     for (;;) {
       const leave = done % 2 === 0 || done + 1 >= to;
       playLevel(s, play, rnd, leave); done++;
+      if (s.smoked) { done = to; break; }
       const h = play.w.hero;
       if (play.w.exited) { // over the picture to the next level; after the last one a new cave
         for (let k = 0; k < 90 && !s.word('LOADING'); k++) s.frame();
@@ -1311,7 +1316,8 @@ else if (process.send) {
       const sums = {}; for (const p of LOAD || all.checks.length ? [own] : Object.values(known.parts)) for (const k in p) sums[k] = (sums[k] ?? 0) + p[k];
       const judged = sums.levels >= 20, slow = Object.keys(LIMITS).filter(k => sums['late' + k] * LIMITS[k] > sums[k + 'Steps']);
       // The 12 steps after he was put to a new place, where many things wake at once, have a number and a limit of their own: one in 40 of all steps.
-      const good = !all.checks.length && (LOAD === 'late' ? all.late > 0 : !(judged && slow.length) && all.lateMost <= 3 && all.late - all.lateInPlay <= all.steps / 40) && !all.lost && !all.stolen && all.levels >= LEVELS && (LEVELS < 30 || all.exits && all.deaths > all.spiked + all.crushed && all.spiked && all.crushed && all.altars && all.pushed && all.fell && all.webs && all.meetings > 1000 && all.arrows && all.skulls && all.awake && all.hurt && all.killed && all.picked && all.carried && all.jars && all.rests && all.bombs && all.booms && all.blown && all.gold && all.broken && all.ropes && all.stuck && all.runs && all.runBombs && [3, 4, 5, 6, 7, 8, 12, 13, 16].every(n => all.effects[n])); // short runs do not meet everything
+      if (SMOKE) all.checks = all.checks.filter(c => c !== 'no music');
+      const good = SMOKE ? !all.checks.length && all.steps > 0 : !all.checks.length && (LOAD === 'late' ? all.late > 0 : !(judged && slow.length) && all.lateMost <= 3 && all.late - all.lateInPlay <= all.steps / 40) && !all.lost && !all.stolen && all.levels >= LEVELS && (LEVELS < 30 || all.exits && all.deaths > all.spiked + all.crushed && all.spiked && all.crushed && all.altars && all.pushed && all.fell && all.webs && all.meetings > 1000 && all.arrows && all.skulls && all.awake && all.hurt && all.killed && all.picked && all.carried && all.jars && all.rests && all.bombs && all.booms && all.blown && all.gold && all.broken && all.ropes && all.stuck && all.runs && all.runBombs && [3, 4, 5, 6, 7, 8, 12, 13, 16].every(n => all.effects[n])); // short runs do not meet everything
       console.log(`${good ? 'ok  ' : 'FAIL'} ${all.levels} levels (${all.dark} dark), ${all.steps} steps equal to the reference, ${all.pictures} pictures equal, ${all.moving} of them scrolling, ${all.blocks} with moving blocks (${((Date.now() - t) / 1000).toFixed(0)} s)`);
       console.log(`     steps in each state ${JSON.stringify(all.states)}; put to ${all.places} places; ${all.exits} exits, ${all.deaths} deaths (${all.spiked} on spikes, ${all.crushed} inside a wall), blocks pushed in ${all.pushed} and falling in ${all.fell} steps, ${all.webs} webs broken, ${all.altars} halves of altars fallen; ${all.screens} still screens; ${all.starts} starts with the same RAM give different caves`);
       console.log(`     creatures: ${all.values} values equal, ${all.awake} steps of awake ones, ${all.crowd} at once at most; hero hurt ${all.hurt} times, ${all.killed} creatures killed; ${all.crowded} pictures with more than 8 sprites on a line, ${all.leftOut} sprites left out for want of a window, ${all.full} pictures that filled all 64 sprite pieces, ${all.packed} levels left early as more than 16 things had been made there`);

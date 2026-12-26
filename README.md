@@ -60,6 +60,7 @@ The caves on the NES, `build/mines.nes` and `build/mines.html`:
 
 With the supplied executable and decoded data available at `build/game/` and `build/orig/`, run:
 
+    sh tools/smoke.sh                       # after a build: under 15 seconds, for work in progress
     node tools/check.js --quick             # shorter regression suite
     node tools/check.js                     # complete routine suite
     node tools/check.js --copy              # test a clean copy of the Git index
