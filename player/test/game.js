@@ -846,7 +846,7 @@ function follow(s, seed, level, g, progress) {
   const attached = o => { if (!o.attachedId) return -1; const p = play.w.objects.find(p => p.id === o.attachedId && !p.dead); return p ? play.slot(p) : 254; };
   const fresh = new Set();                                                 // listed after its place in the step had gone by: the console looks whether it is in a wall when its own first step comes, the next one
   const expected = o => o.type === 'ropeTop' ? { type: 'rope', x: o.x, y: o.y + 8 * o.count, count: o.count, vx: 0, vy: 0, held: false } : ({ ...(o.type === 'ropeEnd' ? { count: o.count } : o.type === 'explosion' ? { frame: o.frame, cursor: o.terrainCursor || 0, wait: o.blastWait || 0 } : o.type === 'bomb' ? { fuse: o.fuse ?? 0, sticky: !!o.sticky, attached: attached(o) } : {}), type: o.type, x: o.x, y: o.y, vx: o.vx || 0, vy: o.vy || 0, held: !!o.held, age: o.age & 65535, ...(o.type === 'explosion' ? {} : { safe: o.safe || 0 }), buried: !!o.buried || fresh.has(o), stuck: !!o.stuck,
-    ...(o.type === 'chest' ? { open: !!o.open } : o.type === 'dice' ? { face: o.die, rolls: +!!o.rolled + 2 * !!o.rolling } : {}), ...(o.type === 'bow' ? { empty: !o.new } : {}), ...(THING[o.type] >= THING.paste && THING[o.type] <= THING.paraPickup ? { price: o.prize ? o.cost ? 2 : 3 : o.cost ? 1 : 0 } : {}) });
+    ...(o.type === 'chest' ? { open: !!o.open } : o.type === 'dice' ? { face: o.die, rolls: +!!o.rolled + 2 * !!o.rolling } : {}), ...(o.type === 'bow' ? { empty: !o.new } : {}), ...(o.type === 'ankh' || THING[o.type] >= THING.paste && THING[o.type] <= THING.paraPickup ? { price: o.prize ? o.cost ? 2 : 3 : o.cost ? 1 : 0 } : {}) });
   const actual = i => ({ count: field('OFRAME', i), frame: field('OFRAME', i), cursor: field('OTIMERL', i), wait: field('OANIM', i), fuse: wide('OTIMER', i), sticky: !!(field('OFL', i) & 64), attached: field('OANIM', i) - 1, type: typeName(field('OTYPE', i)), x: wide('OX', i), y: wide('OY', i), vx: wide('OVX', i), vy: wide('OVY', i), held: !!field('OHOLDER', i), age: field('OFL', i) & 16 ? s.word('H_TIME') - (field('OXF', i) | field('OYF', i) << 8) & 65535 : 0, safe: field('OEXTRA', i),
     open: field('OFRAME', i) === 1, face: field('OANIM', i), rolls: field('OFRAME', i), price: field('OANIM', i), empty: field('OFRAME', i) === 1, buried: !!(field('OFL', i) & 32), stuck: typeName(field('OTYPE', i)) === 'arrow' && !!field('OFRAME', i) });
   const waiting = () => { // loot that has no slot yet
@@ -1045,6 +1045,7 @@ function follow(s, seed, level, g, progress) {
       if (JSON.stringify(got) !== JSON.stringify(must)) bad('what is said', JSON.stringify(got), JSON.stringify(must) + ', ' + JSON.stringify(must && Says.textOf(must, seed)));
       if (must) result.texts[Says.name(must.id)] = 1;
     }
+    if (!!(s.byte('H_GEAR_HI') & 16) !== !!play.w.equipment.ankh) bad('ankh', s.byte('H_GEAR_HI'), play.w.equipment.ankh);
     for (const n of ['bombs', 'ropes']) if (bagNow[n] !== play.w[n]) bad(n + ` (items ${s.byte(n === 'bombs' ? 'IG_BOMBS' : 'IG_ROPES')}, held ${s.word('HELD')}, say ${play.w.say}, money ${play.w.money}, bought ${play.w.stats.itemsBought}, IG_COST ${mem(0x7209)})`, bagNow[n], play.w[n]);
     if (s.byte('IG_MODE') !== play.w.mode) bad('mode of B', s.byte('IG_MODE'), play.w.mode);
     if (!s.film && steps % 37 === 0) s.enrich(steps, play);
@@ -1061,7 +1062,11 @@ function follow(s, seed, level, g, progress) {
     if (s.byte('XCOUNTS', 1) !== (play.w.stats.idols ?? 0)) bad('count of idols', s.byte('XCOUNTS', 1), play.w.stats.idols ?? 0);
     if (s.byte('XCOUNTS', 2) !== (play.w.stats.skulls ?? 0)) bad('count of crystal skulls', s.byte('XCOUNTS', 2), play.w.stats.skulls ?? 0);
     if (!play.leaving || play.leaving === 1) {
-      const slots = itemOrder(), all = present();
+      const slots = itemOrder(), fresh = slots.filter(i => !itemOrderHas(i)), last = present().slice(-fresh.length || undefined);
+      // the console lists what creatures left by slot, not by age: when several bullets hit a shopkeeper in one step, his shotgun gets a slot behind the gold, as the bullets were still in the others
+      if (fresh.length > 1 && last.some((o, i) => o.type !== typeName(field('OTYPE', fresh[i])))) { const rest = last.slice(), got = fresh.map(i => { const a = actual(i), k = rest.findIndex(o => ['type', 'x', 'y', 'vx', 'vy'].every(n => a[n] === expected(o)[n])); return k < 0 ? null : rest.splice(k, 1)[0]; });
+        if (got.every(Boolean)) { const at = last.map(o => [play.w.objects.indexOf(o), o.turn]); got.forEach((o, i) => { play.w.objects[at[i][0]] = o; o.turn = at[i][1]; }); result.scenes['left in another order'] = (result.scenes['left in another order'] ?? 0) + 1; } }
+      const all = present();
       const list = l => l.map(o => `${o.type} ${o.x},${o.y}`).join(', ');
       if (slots.length !== all.length) bad('list of things', list(slots.map(actual)), list(all));
       slots.forEach((slot, i) => { const got = actual(slot), want = expected(all[i]); for (const k in want) { result.values++; if (got[k] !== want[k]) bad(`${k} of ${want.type} ${i} (slot ${slot}, OFL ${field('OFL', slot)}, OSTATUS ${field('OSTATUS', slot)}) at ${want.x},${want.y}`, got[k], want[k]); } });
@@ -1260,8 +1265,8 @@ function scenesOf(play, rnd, s) {
   const outside = () => { for (let i = 0; i < 400; i++) { const x = 24 + rnd(COLS * 16 - 48), y = (1 + rnd(ROWS - 3)) * 16 + 8; if (free(x, y) && !w.map.hit(x - 5, y - 8, 10, 16, 2) && w.map.point(x, y + 9) && !w.shopAt(x, y)) return { x, y, pad: 0 }; } };
   const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();
   if (mobs.filter(o => o.type === 'shopkeeper').length > 1) result.scenes['with two shopkeepers'] = (result.scenes['with two shopkeepers'] ?? 0) + 1;
-  const keeper = mobs.find(o => o.type === 'shopkeeper' && o.hp > 0), lady = mobs.find(o => o.type === 'damsel' && o.hp > 0 && !o.held);
-  const goods = items.filter(o => THING[o.type] >= THING.paste && THING[o.type] <= THING.paraPickup), priced = goods.filter(o => o.cost), dice = items.filter(o => o.type === 'dice'), bodies = mobs.filter(o => o.status >= 98 && o.active && !o.held && o.type !== 'damsel'), boxes = items.filter(o => o.type === 'crate'), chests = items.filter(o => o.type === 'chest' && !o.open);
+  const keeper = pickOf(mobs.filter(o => o.type === 'shopkeeper' && o.hp > 0)), lady = mobs.find(o => o.type === 'damsel' && o.hp > 0 && !o.held);
+  const goods = items.filter(o => o.type === 'ankh' || THING[o.type] >= THING.paste && THING[o.type] <= THING.paraPickup), priced = goods.filter(o => o.cost), dice = items.filter(o => o.type === 'dice'), bodies = mobs.filter(o => o.status >= 98 && o.active && !o.held && o.type !== 'damsel'), boxes = items.filter(o => o.type === 'crate'), chests = items.filter(o => o.type === 'chest' && !o.open);
   const put = (name, o, pad, then = [], more = {}) => { const p = o && near(at(o), more.dx); if (!p) return; const real = { kind: 'scene', name, ...p, pad, dash: then, ...more };
     if (isMob(o) ? o.active : o.turn !== undefined) return real;
     for (const d of [48, -48, 32, -32, 64, -64, 24, -24]) if (free(p.x + d, p.y)) return { kind: 'scene', name: 'visit', x: p.x + d, y: p.y, pad: 0, dash: [[0, 14], () => real] }; };   // it has to wake first: in play nobody gets to a thing that sleeps

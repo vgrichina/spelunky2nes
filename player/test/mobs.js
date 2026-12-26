@@ -33,7 +33,7 @@ const PLACED = new Set([THING.snake, THING.bat, THING.spiderHang, THING.caveman,
 const ITEMS = { arrow: bank.MT_ARROW ?? 0xEE, skull: THING.skull, rock: THING.rock, jar: THING.jar,
   emeraldBig: THING.emeraldBig, sapphireBig: THING.sapphireBig, rubyBig: THING.rubyBig, paste: THING.paste, diamond: 0xF2, goldNugget: THING.goldNugget, shotgun: THING.shotgun };
 const HOLDS = 0x71D8, SQUIRT = 0x71F0, RESTX = 0x71F2, HITG = 0x7AC2, FORSALE = 0x71F7, RESCUED = 0x71F8, EXITX = 0x71F9, WEBS = 0x71FD,
-  HITD = 0x7AC3, HITS = 0x7AC4, TURN = 0x7AC8, FIRE = 0x7ACC, GUN = 0x7204, ANGRY = 0x7205, THIEF = 0x7207, MURDER = 0x7208, COSTS = 0x7209, PRICES = 0x720A, GIVEN = 0x7210;
+  HITD = 0x7AC3, HITS = 0x7AC4, TURN = 0x7ED8, FIRE = 0x7C98, GUN = 0x7204, ANGRY = 0x7205, THIEF = 0x7207, MURDER = 0x7208, COSTS = 0x7209, PRICES = 0x720A, GIVEN = 0x7210;
 
 // arrowTrap() is inside createWorld() of reference/world.js: taken from its text
 const worldText = fs.readFileSync(path.join(__dirname, '../../reference/world.js'), 'utf8');
@@ -124,8 +124,8 @@ function more(s) {
   if (type === 'sight') return { counter: 0, age: clock - (read(TIMERL + s) | read(EXTRA + s) << 8) & 65535 };
   if (type === 'giantSpider') return { squirt: word(SQUIRT), hit: read(HITG) };
   if (type === 'shopkeeper') {
-    const k = read(EXTRA + s) >> 4 & 3;
-    return { bounced: !!(read(EXTRA + s) & 128), style: read(EXTRA + s) & 15, turn: read(TURN + k), firing: read(FIRE + k), hasGun: !!(read(GUN) >> k & 1), angered: !!(read(ANGRY) >> k & 1), hit: read(HITS + k) };
+    const k = read(EXTRA + s) >> 3 & 7;
+    return { bounced: !!(read(EXTRA + s) & 128), style: read(EXTRA + s) & 7, turn: read(TURN + k), firing: read(FIRE + k), hasGun: !!(read(GUN) >> k & 1), angered: !!(read(ANGRY) >> k & 1), hit: read(HITS + k) };
   }
   if (type === 'bullet') return { age: read(O.MTIME + s), counter: 0, enemyRound: !!(read(EXTRA + s) & 128) };
   if (type === 'damsel') return { hit: read(HITD), forSale: !!read(FORSALE), bounced: !!(read(EXTRA + s) & 128), hp: read(O.OHP + s) << 24 >> 24 };
@@ -133,7 +133,7 @@ function more(s) {
   return {};
 }
 const moreOf = o => o.type === 'giantSpider' ? { squirt: o.squirt, hit: o.hit } : o.type === 'damsel' ? { bounced: o.bounced, hit: o.hit, forSale: !!o.forSale, hp: Math.max(-128, o.hp) } : o.type === 'bullet' ? { age: Math.min(o.age, 128), enemyRound: !!o.enemyRound }
-  : o.type === 'shopkeeper' ? { bounced: o.bounced, style: o.style, turn: o.turn, firing: o.firing, hasGun: o.hasGun, angered: !!o.angered, hit: o.hit, hp: Math.max(-128, o.hp) } : o.type === 'ghost' ? { rx: o.rx, ry: o.ry } : o.type === 'caveman' ? { sight: o.sight || 0, bounced: o.bounced, counter: o.counter & 255, hp: Math.max(-128, o.hp) } : o.type === 'sight' ? { age: o.age } : {};
+  : o.type === 'shopkeeper' ? { bounced: o.bounced, style: o.style > 7 ? 0 : o.style, turn: o.turn, firing: o.firing, hasGun: o.hasGun, angered: !!o.angered, hit: o.hit, hp: Math.max(-128, o.hp) } : o.type === 'ghost' ? { rx: o.rx, ry: o.ry } : o.type === 'caveman' ? { sight: o.sight || 0, bounced: o.bounced, counter: o.counter & 255, hp: Math.max(-128, o.hp) } : o.type === 'sight' ? { age: o.age } : {};
 const plain = o => ({ type: o.type, x: o.x, y: o.y, vx: o.vx, vy: o.vy, status: o.status, counter: o.counter, facing: o.facing, hp: Math.max(-128, o.hp), active: o.active || !o.age && (o.type === 'bullet' || o.type === 'webBall'), source: o.source, ...moreOf(o) });
 
 const HERO = { facing: 'H_FACE', x: 'H_X', y: 'H_Y', vx: 'H_VX', vy: 'H_VY', state: 'H_STATE', half: 'H_HALF', top: 'H_TOP', time: 'H_TIME', hp: 'H_HP', stunTimer: 'H_STIMER',
@@ -199,9 +199,9 @@ function run(seed) {
   if (seed % 2) for (let i = 0; i < data.things.length && data.things[i]; i += 4) if (data.things[i] === THING.snake) {   // every other level gets more of them
     const k = rand(6);
     if (k < 2 && cavemen < 8) { data.things[i] = THING.caveman; cavemen++; } else if (k === 2) data.things[i] = THING.fakeBones;
-    else {   // one giant spider and one damsel at most, and one shopkeeper, or in some levels up to four
+    else {   // one giant spider and one damsel at most, and one shopkeeper, or in some levels up to eight, as in the black market
       const t = [THING.shopkeeper, THING.giantSpiderHang, THING.damsel][k - 3];
-      if (data.things.filter((v, j) => j % 4 === 0 && v === t).length < (t === THING.shopkeeper ? 1 + seed % 16 % 5 : 1)) { data.things[i] = t; data.things[i + 3] = t === THING.damsel ? rand(2) : t === THING.shopkeeper ? rand(9) : 0; }
+      if (data.things.filter((v, j) => j % 4 === 0 && v === t).length < (t === THING.shopkeeper ? seed % 32 === 5 ? 8 : 1 + seed % 16 % 5 : 1)) { data.things[i] = t; data.things[i + 3] = t === THING.damsel ? rand(2) : t === THING.shopkeeper ? rand(10) : 0; }
     }
   }
   for (let i = 0; i < data.things.length && data.things[i]; i += 4) if (PLACED.has(data.things[i])) {
@@ -532,11 +532,12 @@ function run(seed) {
       note('unpaid thing in the shop');
     }
     write(COSTS, world.held?.cost ? world.inShop ? 0x81 : 1 : 0);
+    { let mask = 0; if (world.held?.cost && world.inShop) for (const o of objects) if (o.type === 'shopkeeper' && made(o) && o.style !== 6) mask |= 1 << (read(EXTRA + o.slot) >> 3 & 7); write(0x7206, mask); }   // MKSHOP: here he is in the shop of all of them
     if (seller && seller.status === 2 && !seller.held && seller.active && !guns.length && rand(40) === 0) {   // his gun lies on the ground near him
       const o = { type: 'shotgun', x: seller.x + 8 + rand(50) - 25, y: seller.y + 8 + rand(50) - 25, vx: 0, vy: 0, half: 4, top: 4, bottom: 4, slot: 0 };
       while (o.slot < 64 && read(O.OTYPE + o.slot)) o.slot++;
       if (o.slot < 64 && o.x > 16 && o.y > 16 && o.x < cols * 16 - 16) { for (let i = 0; i < 24; i++) write(O.OTYPE + i * 64 + o.slot, 0); items.push(o); write(O.OTYPE + o.slot, ITEMS[o.type]); write(O.OFL + o.slot, 1); write(WIDTH + o.slot, 8); write(HEIGHT + o.slot, 8);
-        seller.hasGun = false; write(GUN, read(GUN) & ~(1 << (read(EXTRA + seller.slot) >> 4 & 3))); note('gun put on the ground'); }
+        seller.hasGun = false; write(GUN, read(GUN) & ~(1 << (read(EXTRA + seller.slot) >> 3 & 7))); note('gun put on the ground'); }
     }
     if (seller && seller.status === 2 && !seller.held && seller.active && items.filter(o => o.type === 'shotgun').length < 2 && fast(25) === 0) {   // two or three under him, in any slots: he takes the oldest
       for (let k = 2 + fast(2); k--;) {
@@ -545,7 +546,7 @@ function run(seed) {
         if (read(O.OTYPE + o.slot) || o.x < 17 || o.y < 17 || o.x > cols * 16 - 17) continue;
         for (let i = 0; i < 24; i++) write(O.OTYPE + i * 64 + o.slot, 0); items.push(o); write(O.OTYPE + o.slot, ITEMS[o.type]); write(O.OFL + o.slot, o.rests ? 5 : 1); write(WIDTH + o.slot, 8); write(HEIGHT + o.slot, 8);
       }
-      seller.hasGun = false; write(GUN, read(GUN) & ~(1 << (read(EXTRA + seller.slot) >> 4 & 3))); note('several guns under him');
+      seller.hasGun = false; write(GUN, read(GUN) & ~(1 << (read(EXTRA + seller.slot) >> 3 & 7))); note('several guns under him');
     }
     const order = items.filter(o => o.slot !== undefined && !o.fallen); write(0x71DA, order.length); order.forEach((o, i) => write(0x7190 + i, o.slot));   // IG_COUNT, IG_ORDER
     const haunt = objects.find(o => o.type === 'ghost');
@@ -701,7 +702,7 @@ function run(seed) {
       else {
         const alert = o.type === 'caveman' && o.status === 2;
         if (JSON.stringify({ ...plain(o), ...alert && { status: 0 }, ...o.type === 'damsel' && { forSale: o.extra === 1 }, ...o.type === 'shopkeeper' && { status: o.extra === 8 ? 4 : 0, angered: false } }) !== sleeping.get(o.source)) fail('not made in the console', plain(o));
-        if (alert !== !!(read(THINGS + 4 * o.source + 3) & 64)) fail('alarm before it is made', plain(o));
+        if (o.type === 'shopkeeper' ? (o.extra === 8) !== !!(read(THINGS + 4 * o.source + 3) & 64) : alert !== !!(read(THINGS + 4 * o.source + 3) & 64)) fail('alarm before it is made', plain(o));
         if (alert) note('steps with an alarmed caveman not made yet');
       }
     }

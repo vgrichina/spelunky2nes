@@ -7,7 +7,7 @@
 const fs = require('fs'), path = require('path');
 const SHARED = [   // on purpose: [why, 'NAME NAME', ...]
   ['two names of the same, one for each bank or author', 'SYS VP', 'MAPPER_BANK SOUND_BANK_SHADOW', 'HELD IG_HELD', 'HELD MHOLDS', 'IG_HELD MHOLDS', 'IG_CORDER MORDER', 'IG_CREATURES MCOUNT', 'MDIRTY IG_MDIRTY', 'MRANDOM IG_RANDOM',
-    'IG_TRAP_COUNT TCOUNT', 'IG_TRAP_COL TCOL', 'IG_TRAP_ROW TROW', 'IG_TRAP_STATE TSTATE', 'IG_LADY MFORSALE', 'IG_KEEPERS MKALL', 'IG_ANGRY MKANGRY', 'IG_THIEF MTHIEF', 'IG_MURDER MMURDER', 'IG_COST MCOST', 'IG_VOID MVOID',
+    'IG_TRAP_COUNT TCOUNT', 'IG_TRAP_COL TCOL', 'IG_TRAP_ROW TROW', 'IG_TRAP_STATE TSTATE', 'IG_LADY MFORSALE', 'IG_KEEPERS MKALL', 'IG_KEPT MKSHOP', 'IG_ANGRY MKANGRY', 'IG_THIEF MTHIEF', 'IG_MURDER MMURDER', 'IG_COST MCOST', 'IG_VOID MVOID',
     'IG_GEMWAY MGEMWAY', 'OBJECTS OTYPE', 'HEND KA_EXIT', 'SOLID_SOURCE_COUNT H_BLOCKCOUNT', 'SOLID_SOURCE H_BLOCKS', 'DEFILED KA_DEFILED', 'ALTARCOL KA_COL', 'ALTARROW KA_ROW', 'ALTARFALL KA_FALL', 'DYN_GRID RKBINS', 'DYN_GRID_VALID RKVALID',
     'GRID_EPOCH RKEPOCH', 'OFFGRID_COUNT RKCOUNT', 'OFFGRID_BITS MCROOKED', 'BLINK MG_BLINK'],
   ['fields of a slot that creatures use in another way than things', 'OTIMERL MTIME', 'OTIMERH CWAIT', 'OANIM CPIC', 'OXF MSTAT', 'OYF CAT', 'OWIDTH MWIN0', 'OHEIGHT MWIN1'],
@@ -15,6 +15,7 @@ const SHARED = [   // on purpose: [why, 'NAME NAME', ...]
   ['four tables of 64 behind each other, one loop over them in area-king.fth', 'OVXL OVXH', 'OVXL OVYL', 'OVXL OVYH'],
   ['scratch of the engine and of collide.fth, never at the same time', 'BOX2 DYN_NEAR_BITS', 'ORIG DYN_MIN', 'ORIG EDGE', 'DYN_MIN EDGE', 'END_EDGE DYN_MAX', 'DYN_MAX CELL', 'DYN_MAX LASTCELL'],
   ['IG-INIT sets both to 0', 'IG_PREV IG_DEBRIS_BUDGET', 'IG_REMOVED IG_DEBRIS_HEAD', 'IG_TREASURES IG_DEBRIS_TAIL', 'IG_DIRTY IG_AREA'],
+  ['level 16 has no shopkeeper, the others no Olmec', 'BG_TILE_BASE MKTURN', 'BG_INDEX_BASE MKTURN', 'BG_DICT_BASE MKTURN', 'BG_CHR_BASE MKTURN', 'BG_PHASE_SHIFT MKTURN'],
   ['one between the levels, the other in play', 'TSLOT IG_BOUGHT'],
 ];
 const [game, areas] = process.argv.slice(2), at = f => path.join(game, f);

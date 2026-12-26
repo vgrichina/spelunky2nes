@@ -162,13 +162,21 @@ next: sec
   dec IG_R
 right: inc IG_SIDE
   bne room
-here: ldy #0
+here: lda IG_SIDE        \ row * 4 + column
+  lsr a
+  lsr a
+  tay
+  lda IG_ROOMS,y
+  sta IG_R
   lda IG_SIDE
-  cmp IG_SHOP
-  beq yes
-  tya
-  jmp ARMS_PUSH
-yes: lda #1
+  and #3
+  tay
+bit_: lsr IG_R
+  dey
+  bpl bit_
+  lda #0
+  rol a
+  iny                    \ 0
   jmp ARMS_PUSH
 END-CODE
 CODE ARMS-STOP ( slot -- ) \ a web ball: five steps later it is a web

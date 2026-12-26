@@ -50,15 +50,14 @@ free: lda #0
   beq first
 again: ldx MSX
   lda MT
-  adc #15              \ carry is set
+  adc #7               \ carry is set
   sta MT
 first: lda MT
   lsr a
   lsr a
   lsr a
-  lsr a
   tay
-  cpy #3               \ the last one: there is no other
+  cpy #7               \ the last one: there is no other
   bcs taken
   lda MKMADE
   eor #$FF
@@ -72,7 +71,7 @@ loop: ldx MORDER-1,y
   cmp #MT_SHOPKEEPER
   bne next
   lda OEXTRA,x
-  and #$30
+  and #$38
   cmp MT
   beq again
 next: dey
@@ -81,7 +80,6 @@ taken: ldx MSX
   lda MT
   ora #1               \ kind of shop
   sta OEXTRA,x
-  lsr a
   lsr a
   lsr a
   lsr a
@@ -327,8 +325,7 @@ dead: lda OEXTRA,x     \ his number
   lsr a
   lsr a
   lsr a
-  lsr a
-  and #3
+  and #7
   tay
   lda MBIT,y
   and MKGUN

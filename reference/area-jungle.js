@@ -689,6 +689,16 @@ function udjat(w){
     const d=Math.min(255,Math.max(4,Math.floor(Math.hypot(dx,dy))));
     if(!w.eyeTime||d<w.eyeTime)w.eyeTime=d;
 }
+// His door: whatever takes the wall before it away, it shows and is a way out (oXMarket is an oExit behind the solids); who leaves there
+// comes to the black market, oPlayer1.gml 1150. Two ways out: the one whose cell he stands in counts, as with the gold door.
+function marketDoor(w){
+    const m=w.market;if(!m)return;
+    const c=m.x>>4,r=m.y>>4;
+    if(!w.marketExit&&w.kind[r*w.cols+c]===KIND.empty){w.setKind(c,r,KIND.exit);w.mainExit=w.exit;w.marketExit={x:m.x+8,y:m.y+8};}
+    if(!w.marketExit)return;
+    const h=w.hero,on=(h.x>>4)===c&&(h.y>>4)===r;
+    w.exit=on?w.marketExit:w.mainExit;(w.state??={}).genBlackMarket=on;
+}
 function revive(w,place=w.entrance){
     const h=w.hero;
     if(h.hp>0||!w.equipment.ankh)return false;
@@ -758,4 +768,4 @@ function install(c=C){
 }
 // What the other areas use too.
 const parts={swimOn,toward,box,active,move,fall,aim,canStomp,stomped,bite,plainTouch,tumble,slow,drag,carried,released,kill,along,within,apart,near,itemBox,bodyBox,isWater,lava,middle,tall};
-module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,graveGhost,install,revive,udjat,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,struck,K,S,V,P,J};
+module.exports={parts,has,init,step,hit,touch,before,after,behind,idol,graveGhost,install,revive,udjat,marketDoor,common,water,swims,vineAt,picture,heroBox,specs,isItem,holds,leaks,spearAt,struck,K,S,V,P,J};

@@ -40,7 +40,9 @@ const GOODS = { paste: 'BOMB PASTE', bombBox: 'A BOX OF 12 BOMBS', bombBag: 'A B
 const goods = Object.keys(GOODS).sort((a, b) => THING[a] - THING[b]);
 goods.forEach((n, i) => { if (THING[n] !== THING.paste + i) throw Error('goods of compiler/things.js have changed: ' + n); say(n, [`${GOODS[n]} FOR $${N}.`, 'PRESS SELECT TO PURCHASE.'], 200); });
 say('damsel', ["I'LL LET YOU HAVE HER FOR", `$${N}! PRESS SELECT.`], 200, [`I'LL LET YOU HAVE HER FOR $${N}!`, 'PRESS SELECT TO PURCHASE.']);
-// in the order of the generator's numbers of the shops
+say('ankh', [`AN ANKH FOR $${N}.`, 'PRESS SELECT TO PURCHASE.'], 200);
+// in the order of the generator's numbers of the shops; before them the one with the ankh, whose number is 0 in the game
+say('welcomeAnkh', 'I HAVE SOMETHING SPECIAL...', 200);
 for (const [n, line, was] of [['General', 'SUPPLY SHOP!'], ['Bomb', 'BOMB SHOP!'], ['Weapon', 'ARMORY!'], ['Rare', 'SPECIALTY SHOP!'], ['Clothing', 'CLOTHING SHOP!'],
   ['Craps', `DICE HOUSE! SELECT: BET $${N}`, ['DICE HOUSE!', `PRESS SELECT TO BET $${N}.`]], ['Kissing', `KISSING PARLOR! SELECT: $${N}`, ['KISSING PARLOR!', `$${N} A KISS. PRESS SELECT.`]]])
   say('welcome' + n, [`WELCOME TO ${NAME}'S`, line], 200, [`WELCOME TO ${NAME}'S ${was ? was[0] : line}`, ...(was ? was.slice(1) : [])]);
@@ -90,7 +92,7 @@ function forth(table8) {
   const bytes = [], at = [], put = s => { at.push(bytes.length); bytes.push(...Buffer.from(s, 'latin1'), 0); };
   list.forEach(t => put(t.lines.join('\x01'))); [...NAMES, ...WHOSES].forEach(put);
   const constant = (n, v) => `${v} CONSTANT ${n}`, bought = [...goods, 'damsel'].map(n => PURCHASE_TEXT[n]);
-  return ['\\ Made by compiler/game-texts.js', 'DECIMAL', constant('SAY_CRIMES', ID.crimes), constant('SAY_GOODS', ID.paste), constant('SAY_DAMSEL', ID.damsel), constant('SAY_WELCOME', ID.welcomeGeneral), constant('SAY_GEAR', ID['got springShoes']),
+  return ['\\ Made by compiler/game-texts.js', 'DECIMAL', constant('SAY_CRIMES', ID.crimes), constant('SAY_GOODS', ID.paste), constant('SAY_DAMSEL', ID.damsel), constant('SAY_WELCOME', ID.welcomeAnkh), constant('SAY_GEAR', ID['got springShoes']),
     constant('SAY_BOMBS3', ID['got bombs3']), constant('SAY_BOMBS12', ID['got bombs12']), constant('SAY_ROPES3', ID['got ropes3']), constant('SAY_PIT', ID.pit), constant('SAY_DARK', ID.dark), constant('SAY_ALTAR', ID.altar), constant('SAY_GHOST', ID.ghost), constant('SAY_CITY', ID.city), constant('SAY_SHINING', ID.shining), constant('SAY_NAMES', list.length), constant('T_PASTE', THING.paste),
     ...['graves', 'lake', 'water', 'market'].map(n => constant('SAY_' + n.toUpperCase(), ID[n])),
     ...table8('SAY_TIMES', [0, ...list.map(t => t.time)]), ...table8('SAY_LOW', at.map(a => a & 255)), ...table8('SAY_HIGH', at.map(a => a >> 8)), ...table8('SAY_BOUGHT', bought), ...table8('SAY_TEXT', bytes), ''].join('\n');

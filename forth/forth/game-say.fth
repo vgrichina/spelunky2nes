@@ -6,7 +6,7 @@ HEX
 7DEB CONSTANT TALKNOW   \ number of the text, 0 none
 7DEC CONSTANT TALKTIME  \ steps that it still stands
 7DED CONSTANT TALKPOS   \ 0 the status bar is there, 1-5 this piece of the text comes next, 6 it stands, 7-B the status bar comes back
-7DEE CONSTANT TALKMET   \ the shopkeeper has said welcome
+7DEE CONSTANT TALKMET   \ who has said welcome, a bit for each shopkeeper
 7DEF CONSTANT TALKN     \ low two bytes of its number
 7E45 CONSTANT TALKN_HI  \ third byte
 7DF1 CONSTANT TALKBOMBS \ a step ago
@@ -87,16 +87,24 @@ l: lda GX
   bne k
   rts
 END-CODE
-CODE TALK_KEEPER \ A = what the shopkeeper does, FF if there is none
-  ldy #63
-l: lda OTYPE,y
+CODE TALK_WAITS \ carry set: a shopkeeper who is awake waits or goes after him
+  ldy IG_CREATURES
+l: dey
+  bmi no
+  ldx IG_CORDER,y
+  lda OTYPE,x
   cmp #T_SHOPKEEPER
-  beq is
-  dey
-  bpl l
-  lda #$FF
+  bne l
+  lda OFL,x
+  lsr a
+  bcc l
+  lda OXF,x
+  beq yes
+  cmp #5
+  bne l
+yes: sec
   rts
-is: lda OXF,y
+no: clc
   rts
 END-CODE
 CODE TALK_WARES \ carry set: a step ago he held something with a price, and heard it
@@ -378,60 +386,91 @@ CODE TALK_GOODS \ he holds something with a price, and the shopkeeper waits or g
   ora GY
   ora GX
   beq out
-  jsr TALK_KEEPER
-  cmp #0
-  beq price
-  cmp #5
-  bne out
-price: ldy HELD
+  stx GSAVE
+  jsr TALK_WAITS
+  ldx GSAVE
+  bcc out
+  ldy HELD
   lda OTYPE,y
   cmp #T_DAMSEL
   beq she
+  cmp #IT_ANKH
+  beq ankh
   sec
   sbc #T_PASTE-SAY_GOODS
   jmp TALK_NUMBER
 she: lda #SAY_DAMSEL
   jmp TALK_NUMBER
+ankh: lda #SAY_DAMSEL+1
+  jmp TALK_NUMBER
 out: rts
 END-CODE
-CODE TALK_WELCOME \ he is in the shop for the first time: objects/oShopkeeper.gml, welcomed
-  lda TALKMET
-  ora IG_THIEF
+CODE TALK_WELCOME \ he is in a shop for the first time: objects/oShopkeeper.gml, welcomed
+  stx GSAVE
+  lda IG_THIEF
   ora IG_MURDER
   bne out
-  ldy #3
-c: lda H_X
-  cmp xl-1,y
+  lda H_X
+  sta GX
   lda H_X+1
-  sbc xh-1,y
-  bcs column
-  dey
-  bne c
-column: sty GX
-  ldy #3
-r: lda H_Y
-  cmp yl-1,y
+  jsr column
+  sta GTMP
+  lda H_Y
+  sta GX
   lda H_Y+1
-  sbc yh-1,y
-  bcs row
-  dey
-  bne r
-row: tya
+  jsr row
   asl a
   asl a
-  ora GX
-  cmp IG_SHOP
-  bne out
-  jsr TALK_KEEPER
-  cmp #0
-  bne out
-  inc TALKMET
+  ora GTMP
+  sta GI
+  ldy IG_CREATURES
+k: dey
+  bmi out
+  ldx IG_CORDER,y
+  lda OTYPE,x
+  cmp #T_SHOPKEEPER
+  bne k
+  lda OFL,x
+  lsr a
+  bcc k
+  lda OXF,x
+  bne k
+  sty GPX
+  lda OXL,x
+  sta GX
+  lda OXH,x
+  jsr column
+  sta GTMP
+  lda OYL,x
+  sta GX
+  lda OYH,x
+  jsr row
+  asl a
+  asl a
+  ora GTMP
+  cmp GI
+  bne n
+  lda OEXTRA,x         \ his number and the kind of his shop
+  lsr a
+  lsr a
+  lsr a
+  and #7
+  tay
+  lda bits,y
+  bit TALKMET
+  bne n
+  ora TALKMET
+  sta TALKMET
+  lda OEXTRA,x
+  and #7
+  pha
   lda #0
   sta GX
   sta GY
   sta GX+1
-  ldy HFLAGS+1
-  cpy #6
+  pla
+  pha
+  cmp #6
   bcc say
   beq dice
   lda #1
@@ -440,15 +479,45 @@ row: tya
 dice: lda #$E8
   ldy #3
   jsr TALK_TIMES
-say: lda HFLAGS+1
+say: pla
   clc
-  adc #SAY_WELCOME-1
-  jmp TALK_NUMBER
-out: rts
-xl: .byte 176 80 240    \ rooms are 160 x 128, 16 from the edge
+  adc #SAY_WELCOME
+  jsr TALK_NUMBER
+n: ldy GPX
+  jmp k
+out: ldx GSAVE
+  rts
+column: ldy #3         \ GX, A = x: A = its column of rooms: they are 160 x 128, 16 from the edge
+c: pha
+  lda GX
+  cmp xl-1,y
+  pla
+  pha
+  sbc xh-1,y
+  pla
+  bcs c2
+  dey
+  bne c
+c2: tya
+  rts
+row: ldy #3
+r: pha
+  lda GX
+  cmp yl-1,y
+  pla
+  pha
+  sbc yh-1,y
+  pla
+  bcs c2
+  dey
+  bne r
+  tya
+  rts
+xl: .byte 176 80 240
 xh: .byte 0 1 1
 yl: .byte 144 16 144
 yh: .byte 0 1 1
+bits: .byte 1 2 4 8 16 32 64 128
 END-CODE
 CODE TALK-STEP
   lda LTIME+1

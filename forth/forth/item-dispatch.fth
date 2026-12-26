@@ -88,6 +88,7 @@ done: lda IG_HELD+1      \ nothing in his hands, nothing to pay
   bpl held
   lda #0
   sta IG_COST
+  sta IG_KEPT
 held: rts
 END-CODE
 CODE IG-STEP ( pad -- )

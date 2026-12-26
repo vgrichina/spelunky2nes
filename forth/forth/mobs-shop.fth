@@ -56,8 +56,7 @@ CODE MKNUM \ Y = number of the shopkeeper in slot X, A = his bit
   lsr a
   lsr a
   lsr a
-  lsr a
-  and #3
+  and #7
   tay
   lda MBIT,y
   rts
@@ -165,13 +164,13 @@ made: dey
   jsr one
   ldy MI
   bpl made
-unmade: ldy #3
+unmade: ldy #7
 u: sty MI
   tya
   ora #$40
   tax                  \ more than 63: not made, and his number
   tya
-  jsr MKNUM+7
+  jsr MKNUM+6
   bit MKMADE
   bne u1
   and MKALL
@@ -182,6 +181,7 @@ u: sty MI
   sty MAY
   ldy MI
   lda MKFIRE,y         \ and row
+  and #$7F
   jsr cells
   sta MSGX
   sty MSGY
@@ -287,7 +287,7 @@ fours: .byte 0 1 4
 rage: cpx #64
   bcc live
   txa
-  jsr MKNUM+7
+  jsr MKNUM+6
   bne his
 live: lda OHP,x
   beq no
@@ -1401,11 +1401,8 @@ waits: jsr MKAIM
   bne w
   ldy MMURDER
   bne w
-  lda MCOST
-  bpl a1
-  lda OEXTRA,x
-  and #15
-  cmp #6
+  jsr MKNUM
+  and MKSHOP           \ in this one's shop, and it is not the dice house
   beq a1
   lda #5
 w: sta MSTAT,x

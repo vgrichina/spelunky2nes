@@ -611,11 +611,21 @@ adopt:
   lda OTYPE,x            \ its price, or the face of a die: see item-shop.fth
   cmp #IT_DICE
   bcc no_price
-  cmp #IT_PARAPICKUP+1
+  cmp #IT_ANKH
+  beq dear
+  cmp #IT_PARAPICKUP+1   \ nugget and flare crate have none
   bcs no_price
-  lda OEXTRA,x
+dear: lda OEXTRA,x
   beq no_price
-  sta OANIM,x
+  bit IG_VOID            \ a shopkeeper was angry before it woke
+  bpl priced
+  ldy OTYPE,x
+  cpy #IT_DICE
+  beq priced
+  and #2                 \ the prize stays one
+  beq priced
+  lda #3
+priced: sta OANIM,x
   lda #1
   sta SHOP_GOODS
 no_price:

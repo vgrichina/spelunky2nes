@@ -157,7 +157,7 @@ function createWorld(level=1,seed=1,options={}){
             {extra:data.things[i+3],category:t.category,static:t.category==='decoration',...(skull?{skull:true,worth:15000*(area+1)}:{})});
         const o=objects[objects.length-1];
         if((t.category==='treasure'||t.category==='item')&&map.point(o.x,o.y))o.buried=true;
-        if(o.extra===1&&(prices[o.type]||o.type==='damsel')){o.cost=o.type==='damsel'?3*kissPrice():stockPrice(o.type);o.forSale=true;}
+        if(o.extra===1&&(prices[o.type]||o.type==='damsel'||o.type==='ankh')){o.cost=o.type==='ankh'?50000:o.type==='damsel'?3*kissPrice():stockPrice(o.type);o.forSale=true;}
         if(o.extra===2&&t.category==='item'&&prices[o.type]){o.prize=true;o.cost=prices[o.type];o.forSale=false;}
     }
     world.changes.length=0;
@@ -776,7 +776,8 @@ function createWorld(level=1,seed=1,options={}){
             if(o.cost>world.money){message('Not enough money',80);world.say=SAY.noMoney;drop(0,0);poor=true;}
             else{world.money-=o.cost;world.stats.itemsBought++;world.purchased=o.type;acquire(o);}
         }
-        if(keeper.style===6){
+        const room=roomAt(h.x,h.y);   // oPlayer1.gml:1690: in the black market the shop on the path 5, else the first shopkeeper's
+        if(world.flags.blackMarket?world.path[room>>2][room&3]===5:objects.find(p=>p.type==='shopkeeper').style===6){
             const bet=1000+level*500;
             if(!world.bet&&world.money>=bet){world.money-=bet;world.bet=bet;world.stats.diceGamesPlayed++;world.say=SAY.bet;message('Bet $'+bet+' — roll both dice',200);}
             else{world.say=world.bet?SAY.oneBet:SAY.needBet;message(world.bet?'Roll both dice first':'Need $'+bet+' to bet',200);}

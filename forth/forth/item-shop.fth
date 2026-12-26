@@ -2,47 +2,48 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ item-shop.fth: bank 26: shops as in reference/world.js: prices, paying, theft, dice, the kiss, the damsel for sale, and picking up creatures.
 \ Others come in through the doors at the end of the bank, see IG_SHOP_CALL in item-call.fth and build/hero/H8d-ABI.md.
-\ The price of a thing (types paste .. paraPickup) is a number in OANIM: 0 none, 1 for sale, 2 prize of the dice game, 3 that prize without its price.
+\ The price of a thing (types paste .. paraPickup, the ankh) is a number in OANIM: 0 none, 1 for sale, 2 prize of the dice game, 3 that prize without its price.
 \ Dice: OANIM = the face, OFRAME bit 0 rolled, bit 1 rolling.
 DECIMAL
-VARIABLE SHOP_SP           \ stack pointer; + 1: place in an order
 VARIABLE SHOP_BEST         \ slot, + 1: its distance; or number and sum of the dice
-CODE SHOP_IN \ IG_R = x, IG_SPEED = y: carry set if that is in the shop. X stays, A and Y are lost
-  lda IG_SHOP
-  and #3
-  tay
-  lda IG_R
-  cmp xl,y
+HEX
+7CA2 CONSTANT SHOP_ROOM    \ the room that was asked about last, row * 4 + column; + 1: bit of its column
+7FC7 CONSTANT SHOP_STYLE   \ 6 he can bet here, 7 he can pay for a kiss; in SHOP_AFTER his room. The count between the levels has it too
+DECIMAL
+CODE SHOP_IN \ IG_R = x, IG_SPEED = y: SHOP_ROOM, and carry set if it is a shop: shopAt() of the reference. X stays, A and Y are lost
+  ldy #3
+col: lda IG_R
+  cmp xl-1,y
   lda IG_R+1
-  sbc xh,y
-  bcc no
-  lda IG_R
-  cmp xl+1,y
-  lda IG_R+1
-  sbc xh+1,y
-  bcs out
-  lda IG_SHOP
-  lsr a
-  lsr a
-  tay
-  lda IG_SPEED
-  cmp yl,y
+  sbc xh-1,y
+  bcs c
+  dey
+  bne col
+c: sty SHOP_ROOM
+  lda bits,y
+  sta SHOP_ROOM+1
+  ldy #3
+row: lda IG_SPEED
+  cmp yl-1,y
   lda IG_SPEED+1
-  sbc yh,y
-  bcc no
-  lda IG_SPEED
-  cmp yl+1,y
-  lda IG_SPEED+1
-  sbc yh+1,y
-  bcs out
-  sec
-no: rts
-out: clc
+  sbc yh-1,y
+  bcs r
+  dey
+  bne row
+r: tya
+  asl a
+  asl a
+  ora SHOP_ROOM
+  sta SHOP_ROOM
+  lda IG_ROOMS,y
+  and SHOP_ROOM+1
+  cmp #1
   rts
-xl: .byte 0 176 80 240 255
-xh: .byte 0 0 1 1 127
-yl: .byte 0 144 16 144 255
-yh: .byte 0 0 1 1 127
+xl: .byte 176 80 240
+xh: .byte 0 1 1
+yl: .byte 144 16 144
+yh: .byte 0 1 1
+bits: .byte 1 2 4 8
 END-CODE
 CODE SHOP_SLOT_IN \ X = slot
   lda OXL,x
@@ -76,8 +77,7 @@ loop: cpy IG_CREATURES
 none: clc
 found: rts               \ the comparison has set the carry
 END-CODE
-CODE SHOP_KEEPER \ carry set, X = slot of the first shopkeeper who lives, IG_KSTYLE = kind of his shop
-  ldy #0                 \ there is a second one only when nothing is for sale: he is the nearest too
+CODE SHOP_KEEPER \ Y = 0: carry set, X = slot of the first shopkeeper who lives; with Y as it comes back: the next one
 next: lda #IT_SHOPKEEPER
   jsr SHOP_FIND+2
   bcc none
@@ -85,10 +85,19 @@ next: lda #IT_SHOPKEEPER
   lda OHP,x
   beq next
   bmi next
-  lda OEXTRA,x
-  and #15
-  sta IG_KSTYLE
 none: rts
+END-CODE
+CODE SHOP_SORT \ A = type: carry set if it is among what the shops sell. A, X, Y stay
+  cmp #IT_ANKH
+  beq yes
+  cmp #IT_PASTE
+  bcc no
+  cmp #IT_PARAPICKUP+1
+  bcs other
+  sec
+yes: rts
+other: clc
+no: rts
 END-CODE
 CODE SHOP_PRICED \ Y = slot: A, and the flag Z, not 0 if it has a price. X stays
   lda OTYPE,y
@@ -96,10 +105,8 @@ CODE SHOP_PRICED \ Y = slot: A, and the flag Z, not 0 if it has a price. X stays
   bne thing
   lda IG_LADY
   rts
-thing: cmp #IT_PASTE
+thing: jsr SHOP_SORT
   bcc none
-  cmp #IT_PARAPICKUP+1
-  bcs none
   lda OANIM,y
   cmp #3
   beq none
@@ -120,10 +127,8 @@ loop: cpy IG_COUNT
   ldx IG_ORDER,y
   iny
   lda OTYPE,x
-  cmp #IT_PASTE
+  jsr SHOP_SORT
   bcc loop
-  cmp #IT_PARAPICKUP+1
-  bcs loop
   lda OANIM,x
   cmp #2
   bcs prize
@@ -158,68 +163,6 @@ CODE SHOP-ANGER ( say|who -- ) \ who in the high byte
   inx
   jmp SHOP_ANGER
 END-CODE
-CODE SHOP_INIT \ of a new level, before the things are there
-  txa
-  pha
-  lda #0
-  sta IG_SAY
-  sta IG_BOUGHT
-  sta IG_BET
-  sta IG_COST
-  sta SHOP_GOODS
-  lda #1
-  sta IG_LEVEL
-  lda #<ITEM_DIAMOND_SLOT
-  sta IG_GEMWAY
-  lda #>ITEM_DIAMOND_SLOT
-  sta IG_GEMWAY+1
-  lda #255
-  sta IG_SHOP
-  lda #<THINGS
-  sta H_PTR
-  lda #>THINGS
-  sta H_PTR+1
-  ldx #160
-loop: ldy #0
-  lda (H_PTR),y
-  beq done
-  cmp #IT_SHOPKEEPER
-  beq him
-next: lda H_PTR
-  clc
-  adc #4
-  sta H_PTR
-  bcc more
-  inc H_PTR+1
-more: dex
-  bne loop
-done: pla
-  tax
-  rts
-him: ldy #3
-  lda (H_PTR),y
-  cmp #8                 \ he guards the exit
-  beq next
-  dey
-  lda (H_PTR),y          \ rows 1-8, 9-16, 17-24, 25-
-  ldx #0
-row: cmp #9
-  bcc rows
-  sbc #8
-  inx
-  bne row
-rows: txa
-  asl a
-  asl a
-  sta IG_SHOP
-  dey
-  lda (H_PTR),y          \ columns 1-10, 11-20, 21-30, 31-
-col: cmp #11
-  bcc done
-  sbc #10
-  inc IG_SHOP
-  bne col
-END-CODE
 CODE SHOP_BEFORE \ oPlayer1.gml:812-830: he stands outside with something unpaid. X = stack pointer
   lda IG_HELD+1
   bmi out
@@ -240,7 +183,8 @@ END-CODE
 CODE SHOP_AFTER \ oItem.gml:58-80, oDice.gml:25-32: what is outside is no longer for sale; then MCOST for the shopkeeper
   stx SHOP_SP
   lda IG_VOID
-  beq angry
+  lsr a
+  bcc angry
   lda SHOP_GOODS
   beq angry
   jsr SHOP_CLEAR
@@ -264,7 +208,7 @@ loop: cpy IG_COUNT
   bcc loop
   cmp #IT_PARAPICKUP+1
   bcs bomb
-  lda OSTATUS,x
+ware: lda OSTATUS,x
   and #$85               \ removed, out of view, at rest
   bne loop
   lda OTYPE,x
@@ -291,12 +235,15 @@ mind: txa
   jsr SHOP_ANGER
 next: ldy SHOP_SP+1
   jmp loop
-bomb: cmp #IT_BOMB
+bomb: cmp #IT_ANKH
+  beq ware
+  cmp #IT_BOMB
   bne loop
   sta SHOP_BEST
   bne loop
 cost: lda #0
   sta IG_COST
+  sta IG_KEPT
   lda IG_HELD+1
   bmi out
   ldy IG_HELD
@@ -305,14 +252,34 @@ cost: lda #0
   inc IG_COST
   jsr SHOP_HERO_IN
   bcc out
-  jsr SHOP_KEEPER
+  lda SHOP_ROOM
+  sta SHOP_STYLE
+  ldy #0                 \ who lives, is in the same shop and does not keep the dice, goes after him
+keep: jsr SHOP_KEEPER
   bcc out
+  lda OEXTRA,x
+  and #7
+  cmp #6
+  beq keep
+  sty SHOP_BEST+1
   jsr SHOP_SLOT_IN
-  bcc out
-  lda #$81
-  sta IG_COST
+  lda SHOP_ROOM
+  cmp SHOP_STYLE
+  bne kept
+  lda OEXTRA,x
+  lsr a
+  lsr a
+  lsr a
+  and #7
+  tay
+  lda bits,y
+  ora IG_KEPT
+  sta IG_KEPT
+kept: ldy SHOP_BEST+1
+  bne keep
 out: ldx SHOP_SP
   rts
+bits: .byte 1 2 4 8 16 32 64 128
 END-CODE
 \ --- distances between boxes, as closeBox of reference/creatures.js ---
 CODE SHOP_DELTA \ Y = 0 or 2: A = distance of BOX and BOX2 in x or y, at most 255. X stays
@@ -456,11 +423,17 @@ CODE SHOP_END \ last of all in a step, when the creatures have moved too: shopRu
   ora IG_LADY
   beq priced
   lda IG_VOID
+  and #1
   ora IG_THIEF
   ora IG_MURDER
   beq priced
   jsr SHOP_CLEAR
-priced: lda IG_ANGRY
+priced: lda IG_VOID      \ once only, oShopkeeper.gml:396-403: a prize that comes later keeps its price. Bit 7: what wakes later has none
+  beq whole
+  lda #$80
+  sta IG_VOID
+whole:
+  lda IG_ANGRY
   cmp IG_KEEPERS
   beq bet
   lda SHOP_BEST
@@ -514,13 +487,15 @@ next: ldy SHOP_SP+1
   bne loop
 bet: lda IG_BET          \ oShopkeeper.gml:213-277
   beq out
-  jsr SHOP_KEEPER
+  ldy #0
+house: jsr SHOP_KEEPER
   bcc out
-  lda IG_KSTYLE
+  lda OEXTRA,x
+  and #7
   cmp #6
-  bne out
+  bne house
   lda OXF,x
-  bne out
+  bne house
   sta SHOP_BEST
   sta SHOP_BEST+1
   tay
@@ -601,6 +576,7 @@ END-CODE
 : SHOP_COST ( slot -- price-lo price-hi ) \ 0: none. scrInitItemPrices and scrShopItemsGen
   DUP SHOP-PRICED? 0= IF DROP 0 0 EXIT THEN
   DUP IG-TYPE@ IT_DAMSEL = IF DROP IG_LEVEL C@ 15000 UM* EXIT THEN
+  DUP IG-TYPE@ IT_ANKH = IF DROP 50000 0 EXIT THEN   \ oAnkh.gml: in every level
   DUP OANIM + C@ 1 = IG_LEVEL C@ 2 > AND IF IG_LEVEL C@ 8 + 10 * ELSE 100 THEN
   SWAP IG-TYPE@ IT_PASTE - ['] SHOP-PRICES 2 + + C@ UM* ;
 : SHOP-SUPPLY ( slot n addr -- ) DUP @ ROT + 99 MIN SWAP ! IG-MARK-DEAD ;
@@ -624,8 +600,15 @@ CODE SHOP-CALM? ( -- f ) \ he can pay: in the shop, not wanted, and the shopkeep
   bne no
   jsr SHOP_HERO_IN
   bcc no
+  ldy #0
   jsr SHOP_KEEPER
   bcc no
+  lda #6                 \ oPlayer1.gml:1690: does he keep the dice?
+  ldy SHOP_ROOM
+  cpy SHOP_DICE
+  beq kind
+  lda SHOP_DICE+1
+kind: sta SHOP_STYLE
   lda #255
   bne save
 no: lda #0
@@ -689,8 +672,8 @@ END-CODE
 : SHOP_PAY ( -- f ) \ pay() of the reference: the thing in his hands, then the bet or the kiss
   SHOP-CALM? 0= IF 0 EXIT THEN
   SHOP-HOLDS
-  IG_KSTYLE C@ 6 = IF 2DROP SHOP-BET IG_SAY C! -1 EXIT THEN
-  IG_KSTYLE C@ 7 = IF SHOP-KISS DROP -1 EXIT THEN
+  SHOP_STYLE C@ 6 = IF 2DROP SHOP-BET IG_SAY C! -1 EXIT THEN
+  SHOP_STYLE C@ 7 = IF SHOP-KISS DROP -1 EXIT THEN
   DROP ;
 \ --- the dice ---
 : SHOP_DIE \ oDice.gml:225-239, after a die has moved
@@ -709,10 +692,8 @@ loop: cpy IG_COUNT
   ldx IG_ORDER,y
   iny
   lda OTYPE,x
-  cmp #IT_PASTE
+  jsr SHOP_SORT
   bcc loop
-  cmp #IT_PARAPICKUP+1
-  bcs loop
   lda OSTATUS,x
   bmi loop
   lda OANIM,x

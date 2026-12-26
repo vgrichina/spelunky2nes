@@ -1235,11 +1235,13 @@ CODE PUT_DOLLAR \ X = slot: over what has a price. Carry set when OAM is full
   cmp #1
   beq show
   bne no
-goods: cmp #IT_PASTE
+goods: cmp #IT_ANKH
+  beq price
+  cmp #IT_PASTE
   bcc no
   cmp #IT_PARAPICKUP+1
   bcs no
-  ldy OANIM,x          \ 1 a price, 2 a prize with a price
+price: ldy OANIM,x         \ 1 a price, 2 a prize with a price
   beq no
   cpy #3
   bcs no

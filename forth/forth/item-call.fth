@@ -28,15 +28,17 @@ door: lda #$DF
 END-CODE
 \ --- the shop, see item-shop.fth and mobs.fth ---
 HEX
-720F CONSTANT IG_SHOP      \ room of the shop, row * 4 + column, FF: the level has none
+720F CONSTANT IG_SHOP      \ room of the last shop in the list, row * 4 + column, FF: the level has none
 721B CONSTANT IG_SAY       \ what the shop said last, see SAY in reference/world.js. The game shows it and puts 0 there
 7FC2 CONSTANT IG_BOUGHT    \ type just paid for, cleared by TALK-STEP. TSLOT uses this byte between caves
 721C CONSTANT IG_BET       \ 1: he has bet
 721D CONSTANT IG_LEVEL     \ 1 .. , set by the game after ITEM-GAME-INIT
 721E CONSTANT IG_GEMWAY    \ address of ITEM_DIAMOND_SLOT for the ghost in bank 17
 7202 CONSTANT IG_KEEPERS  \ of mobs.fth: MKALL, one bit for each shopkeeper of the level
-7205 CONSTANT IG_ANGRY     \ MKANGRY, one bit for each, MKSTYLE, MTHIEF, MMURDER, MCOST, MVOID, MFORSALE, MCOUNT, MORDER
-7206 CONSTANT IG_KSTYLE
+7205 CONSTANT IG_ANGRY     \ MKANGRY, one bit for each, MKSHOP, MTHIEF, MMURDER, MCOST, MVOID, MFORSALE, MCOUNT, MORDER
+7206 CONSTANT IG_KEPT     \ MKSHOP: one bit for each shopkeeper in whose shop he holds something unpaid, but not for the dice house
+7ACC CONSTANT IG_ROOMS     \ which rooms are shops: a byte for each row, a bit for each column
+7CA0 CONSTANT SHOP_DICE    \ room of the dice house, FF: none; + 1: 7 if she is there for kisses. Behind MKFIRE of mobs.fth
 7207 CONSTANT IG_THIEF
 7208 CONSTANT IG_MURDER
 7209 CONSTANT IG_COST
@@ -52,6 +54,7 @@ HEX
 7FFF CONSTANT BL_ON        \ 4: the last four of H_BLOCKS are the idol's boulder, which nobody pushes and which does not fall as they do; or 0. See item-altar.fth
 70D8 CONSTANT IG_CREATURES
 7030 CONSTANT IG_CORDER
+VARIABLE SHOP_SP           \ stack pointer; + 1: place in an order
 VARIABLE SHOP_GOODS        \ 1: things with prices may be there; + 1: what SHOP_ANGER says
 CODE IG-RECORD-PURCHASE ( slot -- slot )
   ldy 0,x
@@ -153,8 +156,9 @@ CODE ITEM-PRICE ( slot -- price-lo price-hi ) \ of a thing or the damsel, 0 = no
   jmp IG_SHOP_CALL
 END-CODE
 CODE SHOP-INIT
-  ldy #$DE
-  jmp IG_SHOP_CALL
+  ldy #$FC
+  lda #$9B
+  jmp IG_FAR
 END-CODE
 CODE ARMS-USE ( -- ) \ B is pressed, a weapon is in his hands
   ldy #$F9

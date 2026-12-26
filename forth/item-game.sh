@@ -24,7 +24,7 @@ let types='DECIMAL\n';for(const [name,n] of Object.entries(THING))types+=`${n} C
 types+=`${things.length} CONSTANT IT_THING_COUNT\n`;
 const looks=JSON.parse(fs.readFileSync('build/art/mines/looks.json','utf8'));
 types+=`${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK\n${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK\n`;
-types+='HEX\nE0 CONSTANT IT_SPIDER\nE7 CONSTANT IT_GOLDCHUNK\nE8 CONSTANT IT_BOMB\nE9 CONSTANT IT_EXPLOSION\nEA CONSTANT IT_ROPETHROW\nEB CONSTANT IT_ROPEEND\nEC CONSTANT IT_ROPETOP\nED CONSTANT IT_ROPE\nEE CONSTANT IT_ARROW\nEF CONSTANT IT_EMERALD\nF0 CONSTANT IT_SAPPHIRE\nF1 CONSTANT IT_RUBY\nF2 CONSTANT IT_DIAMOND\nF3 CONSTANT IT_MATTOCKHEAD\nF4 CONSTANT IT_KAPALA\nDECIMAL\n';
+types+='HEX\nE0 CONSTANT IT_SPIDER\nE7 CONSTANT IT_GOLDCHUNK\nE8 CONSTANT IT_BOMB\nE9 CONSTANT IT_EXPLOSION\nEA CONSTANT IT_ROPETHROW\nEB CONSTANT IT_ROPEEND\nEC CONSTANT IT_ROPETOP\nED CONSTANT IT_ROPE\nEE CONSTANT IT_ARROW\nEF CONSTANT IT_EMERALD\nF0 CONSTANT IT_SAPPHIRE\nF1 CONSTANT IT_RUBY\nF2 CONSTANT IT_DIAMOND\nF3 CONSTANT IT_MATTOCKHEAD\nF4 CONSTANT IT_KAPALA\n5E CONSTANT IT_ANKH\n7203 CONSTANT MKMADE\n7ED8 CONSTANT MKTURN\n7C98 CONSTANT MKFIRE\nDECIMAL\n';
 types+=`CODE IG_CANONICAL\n  cmp #${things.length}\n  bcs done\n  tay\n  lda aliases,y\ndone: rts\naliases: .byte ${things.map(t=>things.find(u=>u.object===t.object).id).join(' ')}\nEND-CODE\n`;
 fs.writeFileSync(p+'/item-types.fth',types);
 // The shared linker currently emits one switchable bank. Create a release-only
@@ -127,14 +127,14 @@ for(const [vector,name] of [[0x1ffa,'IG_ROPE_CELL'],[0x1ffd,'IG-FLUSH-DEBRIS']])
 fs.writeFileSync(p+'/item-game-20.bin',bank20);fs.unlinkSync(p+'/item-game.bank3');
 console.log('Item bank 20:',third.length,'of',K8);
 // bank 26: a door for every word that others jump to
-const far=fs.readFileSync(p+'/item-game.bank5'),bank26=Buffer.alloc(K8),doors=['IG_LOOK','IG_SUNK','SHOP_AFTER','SHOP_BEFORE','SHOP_END','SHOP_PAY','SHOP_DIE','SHOP_WALL','SHOP_PICK',null,'SHOP_INIT','SHOP_COST','SHOP_STEAL','SHOP_SETTLE','SHOP-ANGER'];
+const far=fs.readFileSync(p+'/item-game.bank5'),bank26=Buffer.alloc(K8),doors=['IG_LOOK','IG_SUNK','SHOP_AFTER','SHOP_BEFORE','SHOP_END','SHOP_PAY','SHOP_DIE','SHOP_WALL','SHOP_PICK',null,null,'SHOP_COST','SHOP_STEAL','SHOP_SETTLE','SHOP-ANGER'];
 if(far.length>0x1ffd-3*(doors.length-1))throw Error('Item bank 26 overflow: '+far.length);
 far.copy(bank26);
 doors.forEach((name,i)=>{if(!name)return;const a=sym[name];if(!(a>=0xc000&&a<0xe000))throw Error(name);bank26.set([0x4c,a&255,a>>8],0x1ffd-3*i);});
 fs.writeFileSync(p+'/item-game-26.bin',bank26);fs.unlinkSync(p+'/item-game.bank5');
 console.log('Item bank 26:',far.length,'of',0x1ffd-3*(doors.length-1));
-const gear=fs.readFileSync(p+'/item-game.bank6'),bank27=Buffer.alloc(K8);if(gear.length>K8)throw Error('Item bank 27 overflow: '+gear.length);
-gear.copy(bank27);fs.unlinkSync(p+'/item-game.bank6');
+const gear=fs.readFileSync(p+'/item-game.bank6'),bank27=Buffer.alloc(K8);if(gear.length>0x1FFD)throw Error('Item bank 27 overflow: '+gear.length);
+gear.copy(bank27);bank27.set([0x4C,sym.SHOP_INIT&255,sym.SHOP_INIT>>8],0x1FFD);fs.unlinkSync(p+'/item-game.bank6');
 console.log('Item bank 27:',gear.length,'of',K8);
 const arms=fs.readFileSync(p+'/item-game.bank7'),bank28=Buffer.alloc(K8),armsDoors=['ARMS_STEP','ARMS_USE','BOW_FIRE','ARMS-BUSY'];
 if(arms.length>0x1ffd-3*(armsDoors.length-1))throw Error('Item bank 28 overflow: '+arms.length);

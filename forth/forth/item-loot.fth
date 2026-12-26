@@ -88,7 +88,8 @@ supply: lda OANIM,x        \ with a price they are not his, until the shopkeeper
   cmp #3
   beq free
   lda IG_VOID
-  bne free
+  lsr a
+  bcs free
   jmp loop
 free: lda IG_X+1,y
   bmi first

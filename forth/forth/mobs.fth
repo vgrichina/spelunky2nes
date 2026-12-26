@@ -89,8 +89,8 @@ OWIDTH CONSTANT MWIN0
 OHEIGHT CONSTANT MWIN1 \ OFACE: 1 right, 0 left
 
 \ OEXTRA of a caveman: bits 0-2 steps until he looks out again, bit 6 lies still, bit 7 has bounced.
-\ OEXTRA of a shopkeeper: bits 0-3 kind of his shop, 1-9, bits 4 and 5 his number, bits 6 and 7 as above. Two such, each with
-\ his number: MOBS_INIT puts both into the fourth byte of the thing.
+\ OEXTRA of a shopkeeper: bits 0-2 kind of his shop, 1-7, 0 the one with the ankh; bits 3-5 his number, bits 6 and 7 as above.
+\ MOBS_INIT puts both into the fourth byte of the thing, and there bit 6: he guards the exit.
 \ Fourth byte of a thing: bit 7 it has been made, bit 6 a caveman that attacks from the start
 E0 CONSTANT MT_SPIDER  \ not among the things of a level
 E1 CONSTANT MT_GIANT
@@ -105,12 +105,12 @@ EE CONSTANT MT_ARROW
 71F0 CONSTANT MSQUIRT  \ giant spider: steps until it may spit again, 2 bytes
 71F2 CONSTANT MRESTX   \ ghost: parts of a pixel
 71F3 CONSTANT MRESTY
-\ 7AC2-7ACF, between the level's head and the hero: in arrays of four bytes, one per shopkeeper, by his number
+\ In arrays of eight bytes, one per shopkeeper, by his number: the black market has seven of them, and a guard at its exit makes eight
 7AC2 CONSTANT MHITG    \ steps until a whip hurts again: giant spider, damsel, shopkeepers
 7AC3 CONSTANT MHITD
 7AC4 CONSTANT MHITS
-7AC8 CONSTANT MKTURN   \ shopkeeper: steps until he may turn, and shoot, again. Before he is made: his column and row in the level
-7ACC CONSTANT MKFIRE
+7ED8 CONSTANT MKTURN   \ shopkeeper: steps until he may turn, and shoot, again. Before he is made: his column and row in the level, row with bit 7
+7C98 CONSTANT MKFIRE
 71F7 CONSTANT MFORSALE \ not 0: the damsel is for sale. The items' code takes it away
 71F8 CONSTANT MRESCUED \ counts damsels at the exit
 71F9 CONSTANT MEXITX   \ middle of the exit, 2 bytes each, set after MOBS-INIT. FFFF: no exit
@@ -118,12 +118,12 @@ EE CONSTANT MT_ARROW
 71FD CONSTANT MWEBS    \ how many cells have become webs in this step, and their columns and rows: to be drawn by the game
 71FE CONSTANT MWEBCOL  \ 2
 7200 CONSTANT MWEBROW  \ 2
-\ Bit n belongs to shopkeeper n. After a theft a level has two, the one in the shop and the guard at the exit.
+\ Bit n belongs to shopkeeper n. After a theft there is one more, the guard at the exit.
 7202 CONSTANT MKALL    \ those of the level
 7203 CONSTANT MKMADE   \ those that the engine has made
 7204 CONSTANT MKGUN    \ he has his shotgun
 7205 CONSTANT MKANGRY  \ he has been angry once. 0: nobody has
-7206 CONSTANT MKSTYLE  \ kind of shop of the one whom the items' code found last, see SHOP_KEEPER; 0: none
+7206 CONSTANT MKSHOP   \ set by the items' code with MCOST: the one who will follow him, as he holds something unpaid in his shop, or 0
 7207 CONSTANT MTHIEF   \ kept from level to level by the game: how much he is wanted, and that he has killed a shopkeeper
 7208 CONSTANT MMURDER
 7209 CONSTANT MCOST    \ set by the items' code: 0, or 1 what the hero holds is not paid, or $81 and he is in the shopkeeper's shop: sameShop()
@@ -2315,17 +2315,16 @@ nodamsel: cmp #MT_SHOPKEEPER
   tya
   and #$3F
   sta OEXTRA,x
-  and #15
-  cmp #8               \ this one walks about
-  bne n8
+  tya
+  and #$40             \ this one walks about
+  beq n8
   lda #4
   sta MSTAT,x
 n8: tya
   lsr a
   lsr a
   lsr a
-  lsr a
-  and #3
+  and #7
   tay
   lda kbit,y
   ora MKMADE
@@ -2386,7 +2385,7 @@ put: ldx MSX
   sta MORDER,y
   inc MCOUNT
   rts
-kbit: .byte 1 2 4 8
+kbit: .byte 1 2 4 8 16 32 64 128
 END-CODE
 CODE MNEW \ find what WAKE-OBJECTS has made: a creature's flags are then 3
   ldx #56
@@ -2668,12 +2667,13 @@ CODE MOBS_INIT \ a new level: after POOL-INIT and HERO-INIT
   ldy #$FF
   sty M_TRAP_BYTES
   sta M_TRAP_STATE
-cleared: ldy #22              \ MSQUIRT .. MKSTYLE
+cleared: ldy #22              \ MSQUIRT .. MKSHOP
 z: sta MSQUIRT,y
   dey
   bpl z
-  ldy #13
+  ldy #9
 z2: sta MHITG,y
+  sta MKFIRE-2,y       \ the two before it are set by SHOP_INIT, later
   dey
   bpl z2
   sta MCOST
@@ -2702,12 +2702,12 @@ find: ldy #0
   beq giant
   cmp #MT_SHOPKEEPER
   bne f0
-  lda MKALL            \ the next number; more than four would share the last one
+  lda MKALL            \ the next number; more than eight would share the last one
   ldy #0
 nth: lsr a
   bcc number
   iny
-  cpy #3
+  cpy #7
   bcc nth
 number: lda kbit,y
   ora MKALL
@@ -2718,13 +2718,18 @@ number: lda kbit,y
   asl a
   asl a
   asl a
-  asl a
   sta MT
   ldy #3
   lda (MP),y
   and #15
-  bne style
+  bne given
   lda #1
+given: cmp #8
+  bcc style
+  eor #9               \ 8: the guard, $40; 9: the ankh, 0
+  lsr a
+  ror a
+  lsr a
 style: ora MT
   sta (MP),y
   txa
@@ -2735,6 +2740,7 @@ style: ora MT
   sta MKTURN,x
   iny
   lda (MP),y
+  ora #$80
   sta MKFIRE,x
   pla
   tax
@@ -2751,7 +2757,7 @@ f: inc MC0
 none: rts
 giant: jsr sleeper
   jmp f0
-kbit: .byte 1 2 4 8
+kbit: .byte 1 2 4 8 16 32 64 128
 sleeper: stx MSAVE
   ldx #63
 slot: ldy OTYPE,x
@@ -2903,7 +2909,7 @@ begin: stx MSAVE
   sta MFLY
   sta MWEBS
   sta MTWICE
-  ldx #5
+  ldx #9
 hits: lda MHITG,x
   beq h
   dec MHITG,x

@@ -43,7 +43,7 @@ const NAMES = Object.fromEntries(Object.entries(CODE).map(([t, n]) => [n, t])), 
 const SIZES = { rock: [4, 4, 4], jar: [4, 6, 6], crate: [6, 0, 8], bombBag: [6, 2, 6], arrow: [4, 4, 4], goldBar: [4, 4, 4], looseRope: [4, 4, 4], skull: [4, 4, 4] };
 const [OTYPE, OFL, OXL, OXH, OYL, OYH, OVXL, OVXH, OVYL, OVYH, , MTIME, , OHP, OFACE, , , , MSTAT, , WIDTH, HEIGHT, OEXTRA, OSOURCE] = Array.from({ length: 25 }, (_, i) => 0x74A0 + 64 * i);
 const MORDER = 0x7030, MCOUNT = 0x70D8, MDIRTY = 0x70D9, MRANDOM = 0x70DA, LOGICX = 0xBD, LOGICY = 0xBF, THINGS = 0x7220, MSPIKES = 0x70DF, CROOKED = 0x6906,
-  HOLDS = 0x71D8, HITD = 0x7AC3, HITS = 0x7AC4, TURN = 0x7AC8, FIRE = 0x7ACC, GUN = 0x7204, ANGRY = 0x7205, FORSALE = 0x71F7, EXITX = 0x71F9, THIEF = 0x7207,
+  HOLDS = 0x71D8, HITD = 0x7AC3, HITS = 0x7AC4, TURN = 0x7ED8, FIRE = 0x7C98, GUN = 0x7204, ANGRY = 0x7205, FORSALE = 0x71F7, EXITX = 0x71F9, THIEF = 0x7207,
   AR0 = 0x7F3B, AR1 = 0x7F4B, AR2 = 0x7F5B, AHIDDEN = 0x7F6B, BOMBS = 0x71D4, ROPES = 0x71D6, MONEY = 0x71E0, MONEYHI = 0x71DC,
   GIVEN = 0x7210, AWET = 0x7F38, ASWIM = 0x7F39, AREA_NUMBER = 0x7E7D;
 
@@ -80,7 +80,7 @@ const wide = (l, s) => signed(read(l + s) | read(l + 64 + s) << 8), put = (l, s,
 let clock = 0;
 const wide1 = a => word(a) << 16 >> 16;
 const more = s => {   // what the fields of a kind say
-  const type = NAMES[read(OTYPE + s)], e = read(OEXTRA + s), rec = e >> 4, k = e >> 4 & 3;
+  const type = NAMES[read(OTYPE + s)], e = read(OEXTRA + s), rec = e >> 4, k = e >> 3 & 7;
   if (type === 'monkey') { const grabs = read(MSTAT + s) === 7, b = read(AR2 + rec), at = a => read(a + rec) << 24 >> 24; return { throwWait: b & 63, up: !!(b & 64), ...grabs ? { grabX: at(AR0), grabY: at(AR1) } : { grabWait: at(AR0), vineWait: at(AR1) } }; }
   if (type === 'ufo') { const b = read(0x67BC + s); return { shift: read(0x66E8 + s) << 24 >> 24, side: b >> 7, anim: b & 127 }; }
   if (type === 'laser' || type === 'ufoCrash') return { fy: read(0x67BC + s) };
@@ -99,7 +99,7 @@ const more = s => {   // what the fields of a kind say
   if (type === 'jaws') return { anim: read(AR0 + rec), low: !!(read(AR2 + rec) & 1), dirX: wide1(0x7F6D), dirY: wide1(0x7F6F) };
   if (type === 'caveman') return { sight: e & 7, bounced: !!(e & 128) };
   if (type === 'sight') return { counter: 0, age: clock - (read(MTIME + s) | e << 8) & 65535 };
-  if (type === 'shopkeeper') return { bounced: !!(e & 128), style: e & 15, turn: read(TURN + k), firing: read(FIRE + k), hasGun: !!(read(GUN) >> k & 1), hit: read(HITS + k) };
+  if (type === 'shopkeeper') return { bounced: !!(e & 128), style: e & 7, turn: read(TURN + k), firing: read(FIRE + k), hasGun: !!(read(GUN) >> k & 1), hit: read(HITS + k) };
   if (type === 'bullet') return { age: read(MTIME + s), counter: 0, enemyRound: !!(e & 128) };
   if (type === 'damsel') return { hit: read(HITD), bounced: !!(e & 128) };
   return {};

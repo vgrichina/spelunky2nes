@@ -5,9 +5,9 @@ const { TEXTS, ID, NAMES, GEAR, PURCHASE_TEXT, WHOSES, lines } = require('../../
 
 function create(play) { // step(said): once in each step that is not paused; the text then is { id, n }
   const t = { id: 0, n: 0, time: 0, up: false, wares: false };
-  let was, welcomed = false;
+  let was; const welcomed = new Set();
   const { w } = play, say = (id, n = 0) => { Object.assign(t, { id, n, up: true, time: TEXTS[id - 1].time }); };
-  const keeper = () => w.objects.find(o => o.type === 'shopkeeper' && !o.dead), waits = () => { const k = keeper(); return k && [0, 5].includes(k.status); };
+  const keepers = () => w.objects.filter(o => o.type === 'shopkeeper' && !o.dead && o.active), waits = () => keepers().some(k => [0, 5].includes(k.status));
   const bet = 1000 + 500 * play.level, kiss = 5000 * play.level;
   t.step = (heard, time) => {
     const said = heard & 127;                                               // bit 7: his own sacrifice
@@ -37,8 +37,8 @@ function create(play) { // step(said): once in each step that is not paused; the
       say(said >= 10 && said <= 12 && w.murderer ? ID.crimes : said, n);
     }
     if (w.held?.cost && waits()) { say(w.held.type === 'damsel' ? ID.damsel : ID[w.held.type], w.held.cost); t.wares = true; }
-    const room = ((w.hero.x - 16) / 160 | 0) + 4 * ((w.hero.y - 16) / 128 | 0);
-    if (!welcomed && !w.thiefLevel && !w.murderer && room === play.shop.room && keeper()?.status === 0) { welcomed = true; say(ID.welcomeGeneral + play.shop.type - 1, play.shop.type === 6 ? bet : play.shop.type === 7 ? kiss : 0); }
+    // each of the black market's says it when he comes into his room
+    if (!w.thiefLevel && !w.murderer) for (const k of keepers()) if (!welcomed.has(k) && k.status === 0 && w.sameShop(w.hero, k)) { welcomed.add(k); say(k.style > 7 ? ID.welcomeAnkh : ID.welcomeGeneral + k.style - 1, k.style === 6 ? bet : k.style === 7 ? kiss : 0); }
   };
   t.has = () => { if (was) was.gear = GEAR.filter(n => w.equipment[n]); };   // given by the test: nothing to say
   t.now = () => t.up ? { id: t.id, n: t.n } : null;

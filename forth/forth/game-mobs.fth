@@ -121,12 +121,15 @@ no: ldy HELDWAS        \ the shopkeeper has taken him, and he lets go: the creat
   bpl fire
   lda #0
   sta OHOLDER,y
-fire: lda #30          \ one of them has just shot
-  .rep 4
-  cmp MKFIRE+I
+fire: ldy IG_KEEPERS         \ one of them has just shot. In level 16 there is none, and H_BLOCKS may reach there
+  beq quiet
+  ldy #7
+  lda #30
+k: cmp MKFIRE,y
   beq shot
-  .end
-  rts
+  dey
+  bpl k
+quiet: rts
 shot:
   lda #31
   sta OLDNOISE

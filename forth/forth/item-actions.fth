@@ -1,5 +1,98 @@
 \ H8a2 item actions and loot rules, bank 20.
 DECIMAL
+CODE SHOP_INIT \ of item-shop.fth: bank 26 is full; of a new level, before the things are there
+  txa
+  pha
+  lda #0
+  sta IG_SAY
+  sta IG_BOUGHT
+  sta IG_BET
+  sta IG_COST
+  sta IG_KEPT
+  sta SHOP_GOODS
+  sta SHOP_DICE+1
+  .rep 4
+  sta IG_ROOMS+I
+  .end
+  lda #1
+  sta IG_LEVEL
+  lda #<ITEM_DIAMOND_SLOT
+  sta IG_GEMWAY
+  lda #>ITEM_DIAMOND_SLOT
+  sta IG_GEMWAY+1
+  lda #255
+  sta IG_SHOP
+  sta SHOP_DICE
+  lda #<THINGS
+  sta H_PTR
+  lda #>THINGS
+  sta H_PTR+1
+  ldx #160
+loop: ldy #0
+  lda (H_PTR),y
+  beq done
+  cmp #IT_SHOPKEEPER
+  beq him
+next: lda H_PTR
+  clc
+  adc #4
+  sta H_PTR
+  bcc more
+  inc H_PTR+1
+more: dex
+  bne loop
+done: pla
+  tax
+  rts
+him: ldy #3
+  lda (H_PTR),y          \ MOBS_INIT was here: bits 0-2 his shop, bit 6 he guards the exit
+  asl a
+  bmi next
+  lsr a
+  and #7
+  pha
+  stx SHOP_SP
+  dey
+  lda (H_PTR),y          \ rows 1-8, 9-16, 17-24, 25-
+  sec
+  sbc #1
+  lsr a
+  lsr a
+  lsr a
+  cmp #4
+  bcc r4
+  lda #3
+r4: tax
+  dey
+  lda (H_PTR),y          \ columns 1-10, 11-20, 21-30, 31-
+  ldy #0
+col: cmp #11
+  bcc c4
+  sbc #10
+  iny
+  cpy #3
+  bcc col
+c4: lda bits,y
+  ora IG_ROOMS,x
+  sta IG_ROOMS,x
+  sty IG_SHOP
+  txa
+  asl a
+  asl a
+  ora IG_SHOP
+  sta IG_SHOP
+  tax
+  pla
+  cmp #6
+  bne kiss
+  stx SHOP_DICE
+kiss: cmp #7
+  bne been
+  sta SHOP_DICE+1
+been: ldx SHOP_SP
+  jmp next
+bits: .byte 1 2 4 8
+END-CODE
 CODE IG-SET-GEAR ( type -- )
   lda 0,x
   jsr IG_GEAR_MASK
