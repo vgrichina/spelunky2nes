@@ -88,24 +88,24 @@ size: ldy #0
   sty OFFSET
   lda SPRX+1
   ora SPRY+1
-  bne slow
+  bne clipped
   lda SPRX
   sec
   sbc #SAFE_LEFT
   cmp #SAFE_WIDE
-  bcs slow
+  bcs clipped
   lda SPRY
   sec
   sbc #SAFE_TOP
   cmp #SAFE_HIGH
-  bcs slow
+  bcs clipped
   lda FACING
-  bne slow
+  bne clipped
   lda PIECES
   asl a
   asl a
   adc OAMNEXT
-  bcs slow
+  bcs clipped
   ldx OAMNEXT
   sta OAMNEXT
   ldy #1
@@ -136,7 +136,6 @@ finish: lda WINDOW_PENDING
   beq done
   jmp WINDOW_FINISH
 done: rts
-slow: jmp clipped
 clipped: ldy OFFSET       \ DRAW_FRAME enters this loop with SAFEPIECE clear
   ldx #0
   lda (FRAMEPTR),y
@@ -2252,10 +2251,13 @@ full: php
   jsr FINISH_LAYERS
   plp
   bcs ready
+  lda EFF_SEEN
+  and #2               \ the impact pass has no work without an offer
+  beq hideTail
   lda #8               \ impacts come after the scanline and window admission
   jsr DRAW_COLD_EFFECTS
   bcs ready
-  ldx OAMNEXT
+hideTail: ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
   and #$1F
   beq many

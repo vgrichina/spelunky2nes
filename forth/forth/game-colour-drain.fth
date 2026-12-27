@@ -16,7 +16,6 @@ budget:
   cmp #2
   bcs done
   lda #0
-  sta COLOUR_SCRATCH+33
   sta COLOUR_SCRATCH+23
   lda #$FF
   sta COLOUR_SCRATCH+30
@@ -53,13 +52,27 @@ job:
   lda COLOUR_HI,x
   sta FRAMEPTR+1
   beq job
-  ldy #0
+  lda COLOUR_SCRATCH+17
+  .rep 5
+  lsr a
+  .end
+  tay
+  lda (FRAMEPTR),y      \ first record in this group of 32 frame IDs
+  tax
+  lda FRAMEPTR
+  clc
+  adc #8
+  sta FRAMEPTR
+  bcc records
+  inc FRAMEPTR+1
+records:
+  txa
+  tay
 seek:
   lda (FRAMEPTR),y
-  cmp #$FF
-  beq job
   cmp COLOUR_SCRATCH+17
   beq entry
+  bcs job
   iny
   iny
   iny
@@ -144,7 +157,6 @@ xCoord:
   lda COLOUR_SCRATCH+24
   sta COLOUR_SCRATCH+1,x
   lda COLOUR_SCRATCH+25
-  ora #$10
   sta COLOUR_SCRATCH+2,x
   lda COLOUR_SCRATCH+26
   sta COLOUR_SCRATCH+3,x
@@ -191,19 +203,17 @@ colourWindow:
   ldx #0
 usedSlot:
   lda OAM+1,x
-  and #1
-  asl a
-  asl a
-  sta TEMP
-  lda OAM+1,x
-  .rep 6
   lsr a
-  .end
-  ora TEMP
-  tay
-  lda slotBits,y
+  bcc nextSlot          \ only slots 5-7 can be lent
+  and #$60
+  beq nextSlot
+  cmp #$60
+  bne used
+  lda #$80
+used:
   ora COLOUR_SCRATCH+28
   sta COLOUR_SCRATCH+28
+nextSlot:
   inx
   inx
   inx
@@ -257,77 +267,50 @@ available:
   tay
   ldx OAMNEXT
   sta OAMNEXT
-  lda COLOUR_SCRATCH+2
-  and #$E3
-  ora #4
-  sta COLOUR_SCRATCH+2
 shift:
+  .rep 4                \ both ends are complete sprites
   dey
   dex
   lda OAM,x
   sta OAM,y
+  .end
   cpx COLOUR_SCRATCH+16
   bne shift
   txa
   tay
   ldx #0
 overlay:
+  .rep 4
   lda COLOUR_SCRATCH,x
   sta OAM,y
   iny
   inx
+  .end
   cpx COLOUR_SCRATCH+23
   bne overlay
-  sty COLOUR_SCRATCH+16
-  inc COLOUR_SCRATCH+33
-inserted:
-  rts
-
-\ Existing marks travelled with their pieces. Register their final offsets
-\ and merge the creature marks into the same scanline admission.
-finish:
-  lda COLOUR_SCRATCH+33
-  beq done
-  jsr BLINK_BEGIN
-  ldx #0
-marks:
-  lda OAM+2,x
-  and #$1C
-  cmp #4
-  beq markActor
-  cmp #8
-  bne next
-  lda #BLINK_BACKGROUND
-  bne boundary
-markActor:
+  sty COLOUR_SCRATCH+17
+  \ A single offer keeps its start offset. A group with several keeps its count.
+  ldy #1
+moveMark:
+  lda BLINK_GROUPS,y
+  and #3
+  cmp #1
+  bne nextMark
+  lda BLINK_GROUPS,y
+  cmp COLOUR_SCRATCH+16
+  bcc nextMark
+  clc
+  adc COLOUR_SCRATCH+23
+  sta BLINK_GROUPS,y
+nextMark:
+  dey
+  bpl moveMark
+  ldx COLOUR_SCRATCH+16
+  ldy COLOUR_SCRATCH+17
   lda #BLINK_ACTOR
-boundary:
-  pha
-  txa
-  tay
-endSpan:
-  iny
-  iny
-  iny
-  iny
-  cpy OAMNEXT
-  beq register
-  lda OAM+2,y
-  and #$10
-  bne endSpan
-register:
-  pla
   jsr BLINK_MARK
-  tya
-  tax
-  jmp more
-next:
-  inx
-  inx
-  inx
-  inx
-more:
-  cpx OAMNEXT
-  bne marks
+  sty COLOUR_SCRATCH+16
+inserted:
+finish:
 done:
   rts

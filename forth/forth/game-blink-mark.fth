@@ -24,7 +24,14 @@ seeded:
   ora #1
   bne remember
 another:
-  ora #2
+  and #2
+  beq second
+  lda BLINK_GROUPS,y
+  clc
+  adc #4
+  bne remember
+second:
+  lda #7                \ multiple offers: (count - 1) * 4 + 3
 remember:
   sta BLINK_GROUPS,y
   tya

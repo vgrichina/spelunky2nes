@@ -62,7 +62,7 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7E46 CONSTANT A_FRAMES \ the banks with the two pages of sprites of the area, see game-areas.js
 0610 CONSTANT COLOUR_SCRATCH \ collision and object-search scratch after movement has finished
 \ Byte 34 is the missed-picture count when admitting colours. Byte 35 is Olmec's stage clock.
-7E48 CONSTANT BLINK_GROUPS \ first offset and presence bits for each fix-up class
+7E48 CONSTANT BLINK_GROUPS \ one offer: offset | 1. Many: (count - 1) * 4 + 3
 2 CONSTANT BLINK_ACTOR
 3 CONSTANT BLINK_BACKGROUND
 7E4C CONSTANT HERO_FRAME_PAGE \ 0 = the first page, 1 = the hero's own page

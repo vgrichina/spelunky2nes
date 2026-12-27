@@ -78,12 +78,15 @@ function install(rom, game, pages, areas) {
     if (frames.size > 85) throw Error('too many creature colour offers in PRG bank ' + number);
     const target = at(number), index = next;
     staging.copy(target, 0x1E00);
-    next += frames.size * 3 + 1;
+    // Eight byte offsets index the sorted records in groups of 32 frame IDs.
+    const records = index + 8;
+    next = records + frames.size * 3 + 1;
     if (next > bank.length) throw Error('creature colour frame index exceeds bank');
     bank[LO - base + number] = (base + index) & 255;
     bank[HI - base + number] = (base + index) >> 8;
-    let entry = index;
-    for (const [id, offer] of frames) {
+    let bucket = 0, entry = records;
+    for (const [id, offer] of [...frames].sort(([a], [b]) => a - b)) {
+      while (bucket <= (id >> 5)) bank[index + bucket++] = entry - records;
       const key = offer.toString('latin1');
       if (!shared.has(key)) {
         if (next + offer.length > bank.length) throw Error('creature colour frames exceed bank');
@@ -96,6 +99,7 @@ function install(rom, game, pages, areas) {
       entry += 3;
       target[0x1D00 + id] |= 0x20;
     }
+    while (bucket < 8) bank[index + bucket++] = entry - records;
     bank[entry] = 255;
   }
 }

@@ -223,30 +223,18 @@ group:
   tax
   jmp trySpan
 rotation:
+  lda BLINK_GROUPS,y
+  lsr a
+  lsr a                 \ bit 1 supplies the carry for count - 1 + 1
+  adc #0
+  sta SPRY
   tya
   asl a
   asl a
   clc
   adc #4
   sta SPRX
-  lda #0
-  sta SPRY
-  tax
-inventory:
-  lda OAM+2,x
-  and #$1C
-  cmp SPRX
-  bne inventoryNext
-  inc SPRY
-inventoryNext:
-  inx
-  inx
-  inx
-  inx
-  cpx OAMNEXT
-  bne inventory
   lda SPRY
-  beq finished
   cmp #3
   bcs modulus
   lda H_TIME
@@ -605,6 +593,8 @@ reject:
 \ sparse count at each sprite start instead. Ignore
 \ existing overflow on scanlines to which this group contributes nothing.
 exact:
+  lda #$FF
+  sta GPX               \ the most recent row checked for this offer
   ldx #0
 line:
   stx GI
@@ -616,6 +606,9 @@ line:
   bcc advance
   cmp GY+1
   bcs advance
+  cmp GPX
+  beq advance
+  sta GPX
   sta TEMP
   ldx GX
 overlap:
