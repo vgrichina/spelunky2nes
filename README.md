@@ -1,6 +1,13 @@
 # spelunky2nes
 
-An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 0.4 includes the complete Mines (levels 1–4), the Jungle (levels 5–8), the Ice Caves (levels 9–12) and the Temple (levels 13–15). Olmec, the ending and the credits can already be played too.
+An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 1.0 has the whole game: the Mines (levels 1–4), the Jungle (levels 5–8), the Ice Caves (levels 9–12), the Temple (levels 13–15), Olmec’s room (level 16), the ending and the credits.
+
+## Olmec and the ending
+
+| | |
+|---|---|
+| ![Olmec asleep in his room](docs/olmec-asleep.png) | ![Olmec awake](docs/olmec-awake.png) |
+| ![Down the pit on a rope](docs/olmec-pit.png) | ![The ride home in the credits](docs/credits.png) |
 
 ## The Temple
 
@@ -58,11 +65,11 @@ An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for ea
 | ![The ghost approaches the hero](docs/ghost.png) | ![A dark level, lit only around the hero](docs/dark.png) |
 | ![The practice course teaches the whip](docs/tutorial.png) | |
 
-Screenshots are from the NES ROM. Scenes were set up by choosing the cave and the hero’s place.
+Screenshots are from the NES ROM. Most scenes were set up by choosing the cave and the hero’s place. Those of Olmec’s room and the credits come from an automated run through the game.
 
 ## Play
 
-Download v0.4 from the [Releases page](../../releases).
+Download v1.0 from the [Releases page](../../releases).
 
 - **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. You can use the keyboard or a gamepad.
 - **NES emulator.** Open the downloaded NES ROM in an emulator that supports MMC5. Use the emulator’s controller settings.
@@ -87,9 +94,13 @@ Press Start (Enter in the browser) at the notice. In the title room, walk to the
 | On the pause page: a new cave | Select | Tab |
 | On the pause page: give up (die), or quit to the title | Hold Select + B, or Select + A, for a second | Hold Tab + Z, or Tab + X |
 
-## Still to come
+## Known limits
 
-Some small details of Olmec’s room are still missing. Bombs near many creatures can slow the game down, and so can busy scenes in the Temple, the yeti king’s lair and Olmec’s room. The game has been tested only in this project’s own emulator, not on a real console.
+- The game slows down in busy moments: bombs near many creatures, crowded Temple levels, the yeti king’s lair and Olmec’s room.
+- When many things share a line, some of them flicker or are partly cut off. Some small effects are left out when the screen is busy.
+- You see less of the cave at once than in the original, and a few traps differ slightly in timing.
+- The game over picture is fixed, the ending picture is cropped, and there is no file with lifetime statistics.
+- The game has been tested only in this project’s own emulator, not on a real console.
 
 See [DESIGN.md](DESIGN.md) and [PLAN.md](PLAN.md) for development details.
 
