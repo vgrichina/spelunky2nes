@@ -864,7 +864,7 @@ DECIMAL
   IG-MARK-DEAD 1 IG_ARROWS +! ;
 : ARMS-WAY ( slot 0|128 -- ) \ BOX2, SIZE2 for x or y: where a bullet, 2 x 2, is and comes to in this step
   DUP IF 2 ELSE 0 THEN BOX2 + >R +
-  DUP OXL ARMS-W@ 1- SWAP OVXL ARMS-W@ IG-PIXELS
+  DUP OXL ARMS-W@ 1- SWAP OVXL ARMS-W@ IG_PIXELS
   DUP 0< IF SWAP OVER + SWAP THEN
   H_ABS 2 + OVER 0< IF + 0 SWAP THEN \ BOX_TOUCH takes no negative places
   R@ 4 + ! R> ! ;
@@ -1012,8 +1012,12 @@ across:
   lda IG_R
   cmp IG_SIDE
   bcs near
+  lda #$9A
+  ldy #$E1
+  jsr IG_FAR           \ a brick contact comes before the jar or skull
+  bcs far
   lda IG_BEST
-  jmp found
+  bpl found
 far: ldy ARMS_AT+2
   jmp loop
 web: lda OVXL,x

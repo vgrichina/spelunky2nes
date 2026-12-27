@@ -899,5 +899,109 @@ END-CODE
   IG_SLOT @ IG-VY! IG_SLOT @ IG-VX! ;
 : IG_SUNK ( -- ) \ IG_CONTACT = 255: it is free, or else what it touches after its step
   IG-WITHIN? IF
-    IG-VXY DUP IF IG-PIXELS THEN SWAP DUP IF IG-PIXELS THEN SWAP
+    IG-VXY DUP IF IG_PIXELS THEN SWAP DUP IF IG_PIXELS THEN SWAP
     IG-OUT IF IG-SPEEDS THEN IG-LIFT THEN ;
+
+\ --- bullet contact at $DFE2, called from item-arms.fth ---
+HEX
+CODE BULLET_FIRST \ carry set if the 2x2 endpoint of bullet IG_BEST touches an early brick
+  txa
+  pha
+  ldx IG_TMP            \ ARMS-FLYING saved the data stack before its scan
+  lda #0
+  sta IG_COL
+  ldy IG_BEST
+  jsr axis
+  lda #2
+  sta IG_COL
+  lda IG_BEST
+  ora #$80
+  tay
+  jsr axis
+  lda IG_X0
+  ldy IG_X0+1
+  jsr cells
+  sta IG_COL
+  sty IG_COL+1
+  lda IG_X1
+  ldy IG_X1+1
+  jsr cells
+  sta IG_ROW
+  sty IG_ROW+1
+row: lda IG_COL
+  sta IG_R
+cell: ldy IG_ROW
+  jsr CELL_PTR
+  bcc next
+  ldy #0
+  lda (PTR),y
+  cmp #IK_BRICK
+  bne shop
+  lda IG_LEVEL
+  cmp #9
+  bcc brick
+  cmp #13
+  bcs brick
+  lda $7EE0            \ HFLAGS2: a ship wall shares IK_BRICK but follows a jar
+  and #$20
+  bne next
+  beq brick
+shop: cmp #IK_SHOPBRICK
+  beq brick
+  cmp #IK_BRICKWET
+  beq brick
+  cmp #IK_RUBYBRICK
+  beq brick
+next: lda IG_R
+  cmp IG_COL+1
+  beq row_end
+  lda IG_COL+1
+  sta IG_R
+  jmp cell
+row_end: lda IG_ROW
+  cmp IG_ROW+1
+  beq clear
+  lda IG_ROW+1
+  sta IG_ROW
+  jmp row
+brick: sec
+  bcs result
+clear: clc
+result: pla
+  tax
+  rts
+cells: pha              \ inclusive first and last cell of [centre - 1, centre]
+  jsr PIXEL_CELL
+  tay
+  pla
+  and #$F
+  bne one
+  tya
+  sec
+  sbc #1
+  rts
+one: tya
+  rts
+axis: sty IG_ROW        \ Y = slot for x, slot + $80 for y
+  dex
+  dex
+  lda OVXL,y
+  sta 0,x
+  lda OVXH,y
+  sta 1,x
+  jsr IG_PIXELS
+  ldy IG_ROW
+  clc
+  lda 0,x
+  adc OXL,y
+  pha
+  lda 1,x
+  adc OXH,y
+  ldx IG_COL
+  sta IG_X0+1,x
+  pla
+  sta IG_X0,x
+  ldx IG_TMP
+  rts
+END-CODE
+DECIMAL

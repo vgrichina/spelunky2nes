@@ -36,6 +36,8 @@ const blades={machete:{steps:11,back:[8,-8,7,9],front:[[-10,-20,17,8],[-7,-19,22
     mattock:{steps:12,back:[8,-8,11,12],front:[[8,-6,11,12],[8,-5,11,12],[8,-4,11,12]],at:n=>(n>>1)%3}};
 // Not an oItem, or gone before a web ball could touch it.
 const noWebStop=new Set(['explosion','rope','ropeEnd','ropeTop','ropeThrow','pushBlock','arrowTrap','blood','ball','boulder']);
+// These brick kinds resolve the solid hit before oJar and oSkull meet the bullet.
+const bulletBricks=new Set([KIND.brick,KIND.shopBrick,KIND.brickWet,KIND.rubyBrick]);
 const collectible=o=>!o.cost&&(o.value>0||supplies[o.type]);
 // Lift of what he carries over the middle of the hero: oItem.gml:82-95, oDice.gml:39-48; light things hang 2 lower.
 const lift=o=>o.type==='jar'||o.type==='skull'?0:!o.heavy?-2:o.type==='dice'?2:['goldIdol','lampItem','lampRedItem','damsel'].includes(o.type)?0:4;
@@ -632,6 +634,12 @@ function createWorld(level=1,seed=1,options={}){
     }
     // What the weapons' things touch, before they move in this step.
     function flights(){
+        const brick=(c,r)=>{
+            if(c<0||c>=cols||r<0||r>=rows)return false;
+            const k=kind[r*cols+c];
+            // Ship masonry shares the regular brick kind and can come after a jar.
+            return bulletBricks.has(k)&&!(k===KIND.brick&&world.flags.alienCraft);
+        };
         if(world.held?.type==='bow'&&!h.dead&&!h.stunned){
             // oPlayer1.gml:2242-2257: one arrow a step, and only if the nearest one lies still.
             const near_=objects.filter(o=>o.type==='arrow'&&!o.dead),b={x:h.x-8,y:h.y-8,w:17,h:17};
@@ -645,6 +653,9 @@ function createWorld(level=1,seed=1,options={}){
             if(o.type==='bullet'){
                 // oJar 4_669, oSkull 4_669: they break and the bullet flies on.
                 const b=bounds(o),dx=H.math.clockPixels(o.vx,world.time),dy=H.math.clockPixels(o.vy,world.time);
+                const left=(b.x+dx)>>4,right=(b.x+dx+b.w-1)>>4;
+                const top=(b.y+dy)>>4,bottom=(b.y+dy+b.h-1)>>4;
+                if(brick(left,top)||brick(right,top)||brick(left,bottom)||brick(right,bottom))continue;
                 const way={x:b.x+Math.min(0,dx),y:b.y+Math.min(0,dy),w:b.w+Math.abs(dx),h:b.h+Math.abs(dy)};
                 for(const p of objects.slice())if(!p.dead&&(p.type==='jar'||p.type==='skull')&&overlaps(bounds(p),way)){
                     if(p.type==='jar')breakJar(p);else remove(p);

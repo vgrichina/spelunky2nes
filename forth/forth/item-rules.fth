@@ -1115,7 +1115,7 @@ done: rts
 END-CODE
 \ Identical treasure motions in one unchanged map share an exact result.
 \ This matters when a chest or gold brick releases overlapping pieces.
-CODE IG-PIXELS ( velocity -- pixels of this step )
+CODE IG_PIXELS ( velocity -- pixels of this step )
   lda 0,x
   ldy 1,x
   jsr ITEM_PIXELS
