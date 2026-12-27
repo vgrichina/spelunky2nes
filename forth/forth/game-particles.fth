@@ -170,6 +170,55 @@ add: clc
   rts
 END-CODE
 
+CODE FX-JAR ( slot -- ) \ oJar.gml:15-24,234-239. Smoke, then three brown shards.
+  ldy 0,x
+  inx
+  inx
+  lda GIVEN
+  beq done
+  lda SPARE
+  cmp #7               \ leave more room than for a single ordinary particle
+  bcc done
+  lda LATE
+  cmp LASTLATE
+  bne done
+  lda EFF_SEEN
+  ora #2
+  sta EFF_SEEN
+  lda EFF_ANY
+  bne origin
+  lda EFF_SEEN         \ there is no other picture waiting; show this birth picture
+  ora #1
+  sta EFF_SEEN
+origin:
+  lda OXL,y
+  sta FX_ORIGIN
+  lda OXH,y
+  sta FX_ORIGIN+1
+  lda OYL,y
+  sta FX_ORIGIN+2
+  lda OYH,y
+  sta FX_ORIGIN+3
+  lda #$3C             \ kind 28, variant 1: sSmokePuff
+  jsr FX_EMIT
+  lda #254
+  jsr FX_SHIFT_X
+  lda FX_ORIGIN+2
+  sec
+  sbc #2
+  sta FX_ORIGIN+2
+  bcs shards
+  dec FX_ORIGIN+3
+shards:
+  lda #$5C             \ variants 2-4: sRubbleSmall, left, right, middle
+  jsr FX_EMIT
+  lda #$7C
+  jsr FX_EMIT
+  lda #$9C
+  jmp FX_EMIT
+done: rts
+END-CODE
+
 CODE FX_BLOOD \ break up the directions without using the game's random stream
   lda LTIME
   and #1

@@ -218,6 +218,7 @@ function checkOptionalLines(p, offered, layer) {
   const add = top => { for (let y = top; y < top + 16; y++) lines[y]++; };
   if (p.hudHeart) { add(7); add(7); }
   for (const sprite of offered) {
+    if (sprite.layer === 'jar') continue;
     if (layer !== 'side' && sprite.layer === 'side') continue;
     for (const top of spriteLines(p, sprite).slice(0, sprite.oamPieces)) add(top);
   }
@@ -359,9 +360,12 @@ const effect = (kind, x, y, way = 0) => { const i = [3, 2, 1, 0].find(i => !rare
 const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), debris = rubbleOf.kinds(KIND);
 const { SPRITE: PARTICLES, FX, ICE_FX, life: particleLife, bloodUp } = require('../../compiler/particles');
 const bloodDrop = e => e && (e.kind === FX.bloodLeft || e.kind === FX.bloodRight);
+const jarBurst = e => e?.kind === FX.smoke && e.drops > 1;
 const { flameRise } = require('../../compiler/jungle-pictures');
 const extendedEffect = i => i < 4 ? ICE_FX[i] : ['sFrogFlameTrail', 'sFlameTrail', 'sBurn'][i - 4];
-const iceAt = e => e.kind === FX.ice ? e.drops - 1 : 0, lifeOf = e => particleLife[e.kind - FX.dustLeft + iceAt(e)];
+const iceAt = e => e.kind === FX.ice ? e.drops - 1 : 0;
+const lifeOf = e => e.kind === FX.smoke && e.drops > 1
+  ? (e.drops === 2 ? 20 : 9) : particleLife[e.kind - FX.dustLeft + iceAt(e)];
 function particlePose({kind, x, y, age, drops}) {
   const side = kind & 1 ? 1 : -1, phase = age >> 2;
   if (kind < FX.dustLeft) return [RUBBLE[kind - 6], 0, x, y];
@@ -374,6 +378,8 @@ function particlePose({kind, x, y, age, drops}) {
   if (kind === FX.bubble) return ['sBubble', [1, 2, 7][phase], x, y - age];
   if (kind === FX.drip) return ['sDrip', 0, x, y + age * 2];
   if (kind === FX.boneLeft || kind === FX.boneRight) return ['sBone', [0, 2, 4, 2][(age >> 1) & 3], x + side * (age >> 1), y - bloodUp[age >> 1]];
+  if (kind === FX.smoke && drops === 2) return ['sSmokePuff', Math.floor(age * 2 / 5), x, y - Math.floor(age / 10)];
+  if (kind === FX.smoke && drops > 2) return ['sRubbleSmall', 0, x + [-2, 2, 0][drops - 3] * age, y + Math.floor(3 * age * (age - 1) / 10)];
   if (kind === FX.ice && drops === 5) return ['sFrogFlameTrail', phase, x + phase, y - flameRise[phase]];
   if (kind === FX.ice && drops > 5) return [extendedEffect(drops - 1), Math.floor(age * (drops === 6 ? 2 : 4) / 5), x, y - (drops === 7 ? age : 0)];
   if (kind === FX.ice) return [ICE_FX[drops - 1], Math.floor(age * (drops === 3 ? 0.8 : 0.4) + 1e-9), x + (drops === 4 ? 2 * age : 0), y];
@@ -536,7 +542,7 @@ function game(g, seed, level, progress = {}) {
         const o = head(n);
         if (o && (!s.lit || s.lit((o.x >> 4) * 2 + 1, (o.y >> 4) * 2 + 1))) yield one(o.timer === 0 ? 'sGTHHole' : name, 0, o.x, o.y);
       }
-      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0) yield one(...particlePose(e));
+      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0 && !jarBurst(e)) yield one(...particlePose(e));
       const back = !h.whipping && (h.state === 14 || frame.name === 'EXIT');
       if (visible && offers & 8 && !back) {
         if (w.equipment.jetpack) yield wear('JET_SIDE', 0, right);
@@ -545,6 +551,9 @@ function game(g, seed, level, progress = {}) {
           else if (h.vx) yield wear('CAPE_RUN', (h.time & 255) % 5, right);
           else yield wear('CAPE_DOWN', 0, right);
         }
+      }
+      if (rare.seen & 1) for (const e of rare.effects.slice(4).reverse()) if (jarBurst(e)) {
+        yield { ...one(...particlePose(e)), layer: 'jar' };
       }
     }
     return painted = [...offered()];
@@ -1894,6 +1903,38 @@ function expectFile() {
   console.log(`${levels} levels, ${result.steps} steps, ${result.exits} exits, ${result.deaths} deaths, ${result.places} places`);
 }
 const STATE = [['H_X', 2], ['H_Y', 2], ['H_VX', 2], ['H_VY', 2], ['H_STATE', 1], ['H_HP', 1], ['FRAMENO', 1], ['CAMX', 2], ['CAMY', 2], ['MODE', 1], ['MRANDOM', 2]];
+// A quiet pot at (216, 122), with room for every particle.
+function jarOutcome() {
+  const s = machine(), seed = 722001, level = 1, state = {};
+  s.calm = true;
+  for (let i = 0; i < 40; i++) s.frame();
+  [seed, seed >>> 8, seed >>> 16, seed >>> 24, level, pack(state), 0]
+    .forEach((v, i) => { s.nes.prgRam[0x1AA0 + i] = v; });
+  s.poke('LIFE', 50);
+  s.poke('WANTED', 0);
+  for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0);
+  s.set('KALI_FAVOR', 0);
+  s.set('WISH', 3);
+  const play = enter(s, seed, level, generate(seed, level, state));
+  play.place = () => {
+    play.place = null;
+    Object.assign(play.w.hero, {x: 198, y: 120});
+    s.set('H_X', 198);
+    s.set('H_Y', 120);
+    for (const n of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(n, 1);
+    s.poke('H_WIN_SAFE', 0);
+  };
+  for (let i = 0; i < 60 && play.steps() < 12; i++) s.frame();
+  const now = play.steps();
+  s.nes.pad = 0x40;
+  for (let i = 0; i < 10 && play.steps() === now; i++) s.frame();
+  s.nes.pad = 0;
+  for (let i = 0; i < 48; i++) s.frame();
+  assert.equal(result.jars, 1);
+  assert.equal(result.scenes['particle 28'], 4);
+  play.end();
+  console.log(`ok   ${result.steps} steps and ${result.pictures} pictures, one jar and four particles`);
+}
 // Deterministic outcome checks for the altar and the two-keeper encounters.
 function altarOutcomes() {
   function start(seed, level, state = {}) {
@@ -2186,6 +2227,7 @@ function wallEdges() {
     edits, skipped: result.skipped, late: result.late, nmiVideoWrites: video, lastVideoLine: last }));
 }
 if (WALL_TEST) wallEdges();
+else if (process.argv[2] === 'jar-outcome') jarOutcome();
 else if (process.argv[2] === 'altar-outcomes') altarOutcomes();
 else if (process.argv[2] === 'gun-twice') gunTwice();
 else if (process.argv[2] === 'gem-order') gemOrder();

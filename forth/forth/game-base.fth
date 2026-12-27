@@ -163,7 +163,7 @@ D7 CONSTANT TITLE_BANK \ 87, see title.fth
 05F3 CONSTANT FX_SWAM \ ASWIM at the start of this step
 05F8 CONSTANT FX_HIT_HP \ before the creature's hit
 05F4 CONSTANT FX_ORIGIN \ four bytes: centre of a new particle in world pixels
-7CBC CONSTANT EFF_SEEN \ bit 0: rubble falls and is drawn, as the last step had time to spare; bit 7: some came in this step
+7CBC CONSTANT EFF_SEEN \ bit 0: low-priority pictures draw; bit 1: a jar burst to offer last; bit 7: some came in this step
 7CBD CONSTANT EFF_ANY  \ 0 = none of these pictures, 80 = only rubble that waits, 1 = something to draw
 7CBE CONSTANT EFF_WAIT \ how many steps it has waited
 7E44 CONSTANT ROCKWAS   \ BL_ON a step ago

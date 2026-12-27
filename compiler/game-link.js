@@ -18,6 +18,7 @@ const COLD_STEP_DOORS = [
   [0x1FF1, 'FLARES-OUT'], [0x1FF4, 'IG_SPEEDS_ORDINARY'], [0x1FF7, 'GOES_OUT'], [0x1FFA, 'BLOCK_OUT'],
 ];
 const COLD_GAME = [
+  [0x1FA9, 'FX-JAR'],
   // Level transitions and loot transactions use the existing C000 cold calls.
   [0x1FAC, 'FX_LANDS'], [0x1FAF, 'FX_SPILL'], [0x1FB2, 'FX_ROPE_FIRE'], [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'FX_CELL'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD6, 'IG-VALUE'],
   [0x1FD9, 'FX_FLARE'], [0x1FDC, 'IMPALED'], [0x1FDF, 'SQUASHED'], [0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_SWIM_FRAME'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
@@ -641,7 +642,7 @@ runpost: dex
 `]);
 hook('item-native.fth', ['  cmp #IT_CRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n', '  cmp #IT_CRATE\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n'],
   ['  cmp #IT_GOLDIDOL\n  beq near\n', '  cmp #IT_BALL\n  beq loop\n  cmp #IT_GOLDIDOL\n  beq near\n  cmp #IT_KEY\n  beq near\n  cmp #IT_LOCKEDCHEST\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n']);   // what he can lift
-hook('item-actions.fth', ['  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD\n', '  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD 12 OLDNOISE C!\n'],
+hook('item-actions.fth', ['  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD\n', '  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP FX-JAR\n  DUP IG-MARK-DEAD 12 OLDNOISE C!\n'],
   // a chest that opens is no picture of the background any more; the sounds
   [': IG-OPEN-CHEST ( slot -- )\n', ': IG-OPEN-CHEST ( slot -- )\n  IG-WAKE-ITEM 23 OLDNOISE C!\n'], ['  12 IG-ROLL 0= IF IT_BOMB', '  12 IG-ROLL 0= IF 30 OLDNOISE C! IT_BOMB'], [': IG-OPEN-CRATE ( slot -- )\n', ': IG-OPEN-CRATE ( slot -- )\n  5 OLDNOISE C! IG_SHOWS\n'], [': IG-OPEN-NEAR ( -- flag )\n', fs.readFileSync('forth/forth/game-open.fth', 'latin1') + ': IG-OPEN-NEAR ( -- flag )\n'],
   ['  DUP IG-TYPE@ IT_CHEST = IF', '  DUP IG-TYPE@ IT_FLARECRATE = IF IG_SHOWS IG-OPEN-FLARES -1 EXIT THEN\n  DUP IG-TYPE@ IT_CHEST = IF'], [': IG-SCATTER-SLOT', `CODE IG_SHOWS ( slot -- slot ) \\ RARE_SHOW: a poof

@@ -270,7 +270,27 @@ rn: dex
   bne r
   beq dollar
 particle: cmp #31
+  beq variant
+  cmp #28
   bne kind
+  ldy EFF_XH,x
+  cpy #$10
+  bcc kind
+  inc EFF_A,x
+  lda EFF_A,x
+  cpy #$20
+  bcs shard
+  cmp #20
+  bcc jarstays
+  bcs gone
+shard: cmp #9
+  bcc jarstays
+  bcs gone
+jarstays: lda EFF_SEEN
+  ora #2
+  sta EFF_SEEN
+  bne stays
+variant:
   lda EFF_XH,x         \ ICE_FX of compiler/particles.js
   .rep 4
   lsr a

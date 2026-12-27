@@ -1291,14 +1291,31 @@ in: lda DOLLARTIME
 have: tya
   jmp DRAW_FRAME
 END-CODE
-CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells of game-rare.fth; 4: low-priority particles; 80-82 PUT_SIGNS. Carry set when OAM is full
+CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells; 4: most particles; 8: jar burst; 80-82 PUT_SIGNS. Carry set when OAM is full
   bpl effects
   jmp PUT_SIGNS
-effects: sta GI
+effects: ldy #0
+  cmp #8
+  bne start
+  iny
+  lda #7               \ offer the smoke before its shards
+start: sty GPX
+  sta GI
   jsr SECOND_FRAMES
 one: ldx GI
   ldy EFF_T,x
   beq next
+  cpy #28
+  bne ordinary
+  lda EFF_XH,x
+  cmp #$10
+  bcc ordinary
+  lda GPX
+  bne point
+  beq next
+ordinary: lda GPX
+  bne next
+point:
   lda EFF_XL,x         \ kept 8 too far to the right: see RARE_SHOW
   sec
   sbc #8
@@ -1355,12 +1372,20 @@ tens: tya
   lda #F_YELL
 put: jsr at
 result: bcs out
-next: inc GI
+next: lda GPX
+  bne earlier
+  inc GI
   lda GI
   and #3
   bne one
   clc
 out: rts
+earlier: dec GI
+  lda GI
+  cmp #4
+  bcs one
+  clc
+  rts
 east: clc
   adc SPRX
   sta SPRX
@@ -1483,7 +1508,7 @@ details: cpy #25
   beq drip
   cpy #28
   bcc bones
-  beq stillpuff
+  beq smoke
   cpy #31
   beq ice
   jsr side
@@ -1493,6 +1518,46 @@ stillpuff: ldx GI
   clc
   adc #F_POOF
   jmp put
+smoke: ldy EFF_XH,x
+  cpy #$10
+  bcc stillpuff
+  cpy #$20
+  bcs jarshard
+  tay
+  cpy #10
+  bcc jarframe
+  lda #1
+  jsr up
+jarframe:
+  jsr FIRST_FRAMES
+  lda jarphase,y
+  clc
+  adc #F_JAR_SMOKE
+  jsr at
+  php
+  jsr SECOND_FRAMES
+  plp
+  jmp result
+jarphase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7
+jarshard: tax
+  lda jarfall,x
+  clc
+  adc SPRY
+  sta SPRY
+  bcc shardx
+  inc SPRY+1
+shardx: txa
+  asl a
+  cpy #$30
+  bcc shardleft
+  cpy #$40
+  bcs shardart
+  jsr east
+  jmp shardart
+shardleft: jsr back
+shardart: lda #F_RUBBLE+1
+  jmp put
+jarfall: .byte 0 0 0 1 3 6 9 12 16 \ floor(0.6 * age * (age - 1) / 2)
 ice: lda EFF_XH,x      \ ICE_FX of compiler/particles.js
   .rep 4
   lsr a
@@ -2074,6 +2139,16 @@ end: lda #$FB
 last: jsr KING_DRAW_END
   bcs full
   jsr DRAW_TUNNEL_HEAD
+  lda EFF_SEEN         \ a jar burst never takes a line from an accent or a creature fix-up
+  and #3
+  cmp #3
+  bne tail
+  ldx OAMNEXT
+  beq ready
+  lda #8
+  jsr DRAW_COLD_EFFECTS
+  bcs ready
+tail:
   ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
   and #$1F
