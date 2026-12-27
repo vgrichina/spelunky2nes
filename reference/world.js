@@ -515,8 +515,6 @@ function createWorld(level=1,seed=1,options={}){
         if((pad&SELECT)&&(pressed&A)){useRope(pad);return;}
         if((pad&SELECT)&&((pressed&B)||world.bowArmed&&(pressed&SELECT)&&(pad&B))){useBomb(pad);return;}
         if(!(pressed&B))return;
-        if(world.mode===1){useBomb(pad);return;}
-        if(world.mode===2){useRope(pad);return;}
         if(pad&UP){
             const o=objects.find(o=>!o.dead&&near(o,h,12)&&((o.type==='chest'&&!o.open)||o.type==='crate'||o.type==='flareCrate'));
             if(o){
@@ -526,6 +524,8 @@ function createWorld(level=1,seed=1,options={}){
                 return;
             }
         }
+        if(world.mode===1){useBomb(pad);return;}
+        if(world.mode===2){useRope(pad);return;}
         if(pad&DOWN){
             if(world.held){useHeld(pad);return;}
             const candidates=objects.filter(o=>!o.dead&&!o.held&&o.category!=='decoration'&&

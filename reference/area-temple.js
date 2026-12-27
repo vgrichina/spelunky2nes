@@ -235,6 +235,21 @@ function burnsUp(o,w,go){                           // creatures.js: dead, and n
 const heavyThing=o=>!o.dead&&!o.held&&!o.buried&&!o.attachedId&&(o.value>0||A.isItem(o)||o.type==='goldIdol'||o.type==='damsel');
 const nearView=(o,w)=>o.x>=w.viewX-16&&o.x<w.viewX+336&&o.y>=w.viewY-16&&o.y<w.viewY+256;
 const sinks=o=>{o.sunk=(o.sunk||0)+1;if(o.sunk>=10){o.sunk-=20;o.y++;}};     // 0.05 a step: o.y is the rounded place, o.sunk the rest in twentieths
+// IG_LOOK wakes resting items around a batch of terrain edits. A single
+// edited column only wakes items that overlap it horizontally.
+function terrainWokeItem(w,o,width){
+    if(!w.changes?.length)return false;
+    let left=w.cols,right=0,top=w.rows,bottom=0;
+    for(const i of w.changes){
+        const c=i%w.cols,r=Math.floor(i/w.cols);
+        left=Math.min(left,c);right=Math.max(right,c);
+        top=Math.min(top,r);bottom=Math.max(bottom,r);
+    }
+    if(w.changes.length>=26||right-left>=13||bottom-top>=13)return true;
+    if(o.y<(top-1)*16||o.y>=(bottom+2)*16+1)return false;
+    if(left===right)return o.x+width/2>left*16&&o.x-width/2<(right+1)*16;
+    return o.x>=(left-1)*16&&o.x<(right+2)*16;
+}
 function lavaTakes(w){                              // after their own steps: oItem 213-240, oTreasure 90-100, oJar, oSkull, oDice, oDamsel 128
     for(const o of w.objects){
         if(o.type==='pushBlock'&&!o.dead){
@@ -251,7 +266,7 @@ function lavaTakes(w){                              // after their own steps: oI
         if(w.nes){                                  // one point, a bomb bursts in its next step
             if(!lava(w,o.x,o.y+3))continue;
             const b=o.w?box(o):{x:o.x-o.half,y:o.y-o.top,w:2*o.half,h:o.top+o.bottom};
-            if(!o.vx&&!o.vy&&w.map.hit(b.x,b.y+b.h,b.w,1,SOLID,o))continue;     // what lies still on the lava's floor since the level began stays there
+            if(!o.vx&&!o.vy&&w.map.hit(b.x,b.y+b.h,b.w,1,SOLID,o)&&!terrainWokeItem(w,o,b.w))continue; // the ROM skips items that are still at rest
             o.vx=o.vy=0;if(w.time%20===0)o.y++;
         }else if(inLava(w,o.x-3,o.y-3,7,7)){o.vx=o.vy=0;sinks(o);}
         if(o.type!=='sceptre'&&lava(w,o.x,o.y-5)){if(o.type==='bomb'&&w.nes){if(o.fuse!==undefined)o.fuse=1;}else if(o.type==='bomb')w.detonate(o);else w.remove(o);}
