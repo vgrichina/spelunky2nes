@@ -9,6 +9,7 @@
 // The items' words get a way in that puts the caller's bank back; those of bank 21 the short one (HOME), unless items call them.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const liveBridge = require('../tools/live-bridge');
+const { withBallAndChain } = require('./hero-later');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
@@ -640,7 +641,7 @@ runpost: dex
   sta 1,x
   jsr IG_POST_NATIVE
 `]);
-hook('item-native.fth', ['  cmp #IT_CRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n', '  cmp #IT_CRATE\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n  cmp #IT_CHEST\n  bne loop\n'],
+hook('item-native.fth', ['other: iny\n  cmp #IT_CRATE\n  bne loop\n', 'other: iny\n  cmp #IT_CRATE\n  beq near\n  iny\n  cmp #IT_FLARECRATE\n  bne loop\n'],
   ['  cmp #IT_GOLDIDOL\n  beq near\n', '  cmp #IT_BALL\n  beq loop\n  cmp #IT_GOLDIDOL\n  beq near\n  cmp #IT_KEY\n  beq near\n  cmp #IT_LOCKEDCHEST\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n']);   // what he can lift
 hook('item-actions.fth', ['  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD\n', '  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP FX-JAR\n  DUP IG-MARK-DEAD 12 OLDNOISE C!\n'],
   // a chest that opens is no picture of the background any more; the sounds
@@ -739,9 +740,8 @@ for (const [a, b] of [
 fs.writeFileSync(path.join(src, 'reference/world.js'), world);
 
 // --- the hero: near stays what others call, and the lower half of his questions to the map ---
-const hero = [['  jsr H_SNAP_TINY\n  sta H_VX\n', '  sta ORIG             \\ game-ball.fth\n  jsr H_SNAP_TINY\n  sta H_VX\n'], ['  jsr H_SNAP_TINY\n  sta H_VY\n', '  sta ORIG+2\n  jsr H_SNAP_TINY\n  sta H_VY\n'],
-  ['  dec H_FUEL\n', '  dec H_FUEL\n  jsr FX_JET\n'],
-  ['CODE H_INTEGRATE\n  jsr H_APPLY\n', 'CODE H_INTEGRATE\n  jsr H_APPLY\n  lda BALLS\n  beq loose\n  jsr BALL_LEASH\nloose:\n']].reduce((s, [a, b]) => swap(s, a, b), flags(read('forth/forth/hero.fth'))), from = hero.indexOf('CODE H_TILEXY'), to = hero.indexOf('CODE H_COLS_FAST'), near = ['H_ABS', 'H_IS_GROUND', 'H_SCAN_BLOCKS', 'H_PIXELS'];
+const hero = swap(withBallAndChain(flags(read('forth/forth/hero.fth'))), '  dec H_FUEL\n', '  dec H_FUEL\n  jsr FX_JET\n');
+const from = hero.indexOf('CODE H_TILEXY'), to = hero.indexOf('CODE H_COLS_FAST'), near = ['H_ABS', 'H_IS_GROUND', 'H_SCAN_BLOCKS', 'H_PIXELS'];
 if (from < 0 || to < from) throw Error('game-link: hero.fth has changed');
 const isFar = [];
 let nearText = '';

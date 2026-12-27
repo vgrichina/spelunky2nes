@@ -22,7 +22,7 @@ const hex = v => v.toString(16).toUpperCase(), lines = f => fs.readFileSync(f, '
 function words(game, out) {
   const read = f => fs.readFileSync(f, 'latin1'), source = read('forth/forth/hero.fth');
   if (source !== read(path.join(game, 'src/forth/forth/hero.fth'))) fail("the game was made with another hero.fth");
-  let text = L.join(L.later(source), read('forth/forth/hero-later.fth'));
+  let text = L.withBallAndChain(L.join(L.later(source), read('forth/forth/hero-later.fth')));
   const swap = (from, to) => { if (text.split(from).length !== 2) fail('the source has changed: ' + from); text = text.replace(from, to); };
   swap('$C540', '$' + hex(CELLS)); swap(/^D200 CONSTANT HL_ROOTS/m.exec(text)?.[0] ?? '?', `${hex(CELLS + L.ROOTS)} CONSTANT HL_ROOTS`);
   swap(MIND.map(n => `  jsr ${n}\n`).join(''), '  jsr H_MIND\n');

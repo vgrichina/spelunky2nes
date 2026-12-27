@@ -9,7 +9,8 @@ node player/test/game.js 6 1 - "$o" > $d/mines.txt 2>&1 & a=$!
 BOMBS=1 node player/test/game.js 6 1 - "$((o + 1))" > $d/bombs.txt 2>&1 & b=$!
 AREAS=all node player/test/game-areas.js 6 1 - "$((o + 2))" > $d/areas.txt 2>&1 & c=$!
 node tools/smoke-title.js > $d/title.txt 2>&1 & e=$!
-bad=0; for p in "mines $a" "bombs $b" "areas $c" "title $e"; do
+node player/test/rope-pads.js > $d/ropes.txt 2>&1 & ropes=$!
+bad=0; for p in "mines $a" "bombs $b" "areas $c" "title $e" "ropes $ropes"; do
   wait "${p#* }"; r=$?; [ $r = 0 ] || bad=1
   echo "${p% *} $([ $r = 0 ] && echo ok || echo "FAIL (exit $r)"): $(grep -E '^(ok|FAIL)|seed [0-9]+ level|Error' "$d/${p% *}.txt" | head -2 | cut -c1-200)"
 done

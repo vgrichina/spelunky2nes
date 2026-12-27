@@ -149,10 +149,10 @@ This is the heart of the port. It runs on the NES, behind the walk between level
 - So the game behaves as in the original; the player just sees 2 blocks less to each side. Creatures can wake unseen, up to 2 blocks out.
 - **Speed is no problem.** The engine scrolls 8 px per frame on both axes [B], so 16 px a step. The hero moves at most 10.
 
-### Background: anything at rest is a tile
+### Background and resting items
 
-- Terrain, ladders, spikes, webs, altars, signs, doors and **all resting treasure, crates, chests, jars and shop goods** are background tiles. They cost no sprites.
-- When one is touched, blasted or loses its floor, its cell is cleared and it becomes a sprite object. When it rests again on a clean cell, it goes back.
+- Terrain, ladders, spikes, webs, altars, signs and doors are background tiles. Eligible treasure, items and shop goods can use tiles at rest. Loose crates and chests use sprites in every area.
+- When a tiled item is touched, blasted or loses its floor, its tile is cleared and it becomes a sprite. It can use a tile again when it rests on a clean cell.
 - This is the main answer to the limit of 8 sprites a line. It also matches the original's own static treasure.
 - **Changes** go through a queue of cells, at most 32 per frame [E]. A blast grows from 25x24 to 48x43 px over its 10 pictures [R], so it breaks at most 16 blocks (64 cells). With the edges of their neighbours that takes about 3-6 frames, under the explosion sprites.
 

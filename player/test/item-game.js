@@ -512,11 +512,11 @@ if(process.argv.includes('--directed')){
     run('gem delay and money',fixture(),123,1,w=>{
         for(const type of ['emerald','ruby','sapphire','goldBar','goldBars','goldNugget'])w.spawn(type,40,152);
     },hold(260),(n,w)=>spawnDiamonds(n,w,1));
-    run('chest contents',fixture(),123,1,w=>w.spawn('chest',50,152),[UP|B,...hold(150)]);
-    for(const seed of [1,4,7,9,81])run('chest outcome '+seed,fixture(),seed,1,w=>w.spawn('chest',50,152),[UP|B,...hold(60)]);
+    run('chest contents',fixture(),123,1,w=>w.spawn('chest',44,152),[UP|B,...hold(150)]);
+    for(const seed of [1,4,7,9,81])run('chest outcome '+seed,fixture(),seed,1,w=>w.spawn('chest',44,152),[UP|B,...hold(60)]);
     run('heavy chest throw',fixture(),123,1,w=>w.spawn('chest',48,152),[DOWN|B,0,B,...hold(60)]);
     for(const type of gearKeys.filter(t=>t!=='kapala'))run('free gear '+type,fixture(),123,1,w=>w.spawn(type,40,152),[DOWN|B,0,...hold(8,A),...hold(16)]);
-    run('spring shoes from crate',fixture(),123,1,w=>w.spawn('crate',48,152,{extra:THING.springShoes}),[UP|B,0,DOWN|B,0,...hold(25,A),...hold(20)]);
+    run('spring shoes from crate',fixture(),123,1,w=>w.spawn('crate',44,152,{extra:THING.springShoes}),[UP|B,0,DOWN|B,0,...hold(25,A),...hold(20)]);
     run('jetpack replaces cape',fixture(),123,1,w=>{w.equipment.capePickup=true;w.spawn('jetpack',40,152);},[DOWN|B,0,A,0,...hold(25,A),...hold(30)]);
     run('cape replaces jetpack',fixture(),123,1,w=>{w.equipment.jetpack=true;w.spawn('capePickup',40,152);},[DOWN|B,0,A,0,A,...hold(40)]);
     run('duplicate free gloves',fixture(),123,1,w=>{w.spawn('gloves',40,152);w.spawn('gloves',40,152);},[DOWN|B,0,DOWN|B,...hold(10)]);
@@ -531,15 +531,15 @@ if(process.argv.includes('--directed')){
     for(const paste of [true,false]){const walled=fixture();walled.kind[9*walled.cols+12]=KIND.brick;   // let go with its middle in a wall: it stays there
         run('bomb inside a wall, paste '+paste,walled,123,1,w=>w.spawn('bomb',207,152,{fuse:120,safe:10,sticky:paste}),hold(130));}
     run('paste held bomb ignition and throw',fixture(),123,1,w=>{w.equipment.paste=true;w.spawn('bomb',44,152);},[DOWN|B,0,B,0,B,...hold(130)]);
-    run('crate explicit supply',fixture(),123,1,w=>w.spawn('crate',48,152,{extra:THING.bombBox}),[UP|B,...hold(50)]);
-    run('crate random contents',fixture(),123,1,w=>w.spawn('crate',48,152),[UP|B,...hold(50)]);
+    run('crate explicit supply',fixture(),123,1,w=>w.spawn('crate',44,152,{extra:THING.bombBox}),[UP|B,...hold(50)]);
+    run('crate random contents',fixture(),123,1,w=>w.spawn('crate',44,152),[UP|B,...hold(50)]);
     const full=run('full pool crate waits',fixture(),123,1,w=>{
         for(let i=0;i<60;i++)w.spawn('rock',500,400);
         for(let i=0;i<3;i++)w.spawn('goldBar',40,156);
-        w.spawn('crate',48,152,{extra:THING.bombBox});
+        w.spawn('crate',44,152,{extra:THING.bombBox});
     },[UP|B,...hold(30)]);
     assert.equal(waitingLoot(full).length,0,'deferred crate loot eventually appeared');
-    for(const seed of [312,81,101,88,55,15,178,31,66,20,40,33,48,63,161,50,22,6,1,3])run('crate outcome '+seed,fixture(),seed,1,w=>w.spawn('crate',48,152),[UP|B,...hold(15)]);
+    for(const seed of [312,81,101,88,55,15,178,31,66,20,40,33,48,63,161,50,22,6,1,3])run('crate outcome '+seed,fixture(),seed,1,w=>w.spawn('crate',44,152),[UP|B,...hold(15)]);
     run('money beyond 65535',fixture(),123,1,null,hold(1150),(n,w)=>spawnDiamonds(n,w,20));
     run('area-scaled treasure',fixture(),123,5,w=>w.spawn('goldNugget',40,152),hold(50));
     const gold=fixture(),looks=require('../../build/art/mines/looks.json');gold.objects=[];

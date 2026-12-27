@@ -2159,6 +2159,19 @@ function blockTraps() {
     until(() => !play.place, 'he is put there');
     s.nes.pad = d > 0 ? 1 : 2; until(() => block.y > r * 16 || trap.fired, 'the block falls'); s.nes.pad = 0;
     assert(block.y > r * 16, 'it must be the block');
+    // gameStepEvent.gml:243-254 adds gravity first and stops on the first blocked pixel.
+    const fullFall = [1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7, 8];
+    const expected = seed === 21 ? [...fullFall.slice(0, 6), 1, 0, 0, 0, 0, 0] :
+      seed === 834 ? [...fullFall.slice(0, 11), 4] : fullFall;
+    let last = r * 16, thuds = 0;
+    for (let i = 0; i < expected.length; i++) {
+      assert.equal(block.y - last, expected[i], `seed ${seed}: fall step ${i + 1}`);
+      last = block.y;
+      if (s.byte('OLDNOISE') === 11) thuds++;
+      const step = play.steps();
+      until(() => play.steps() > step, 'one fall step');
+    }
+    assert.equal(thuds, seed === 1150 ? 0 : 1, `seed ${seed}: landing thud`);
     until(() => trap.fired, 'the trap fires');
     for (let i = 0; i < 40; i++) s.frame();
     play.end();

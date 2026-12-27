@@ -423,10 +423,12 @@ function createWorld(level=1,seed=1,options={}){
         if(pad&DOWN){vy=F(3);if(H.ground(h))vx=Math.round(vx*0.1);}
         spawn('bomb',h.x,h.y,{vx,vy,fuse:120,safe:10,sticky:!!world.equipment.paste});world.bombs--;
     }
-    function deployRope(o){
+    function deployRope(o,dropped=false){
         const grid=Math.round(o.x/16)*16;
-        let x=grid+(o.x<=grid?8:-8);
-        if(map.point(x,o.y))x=grid+(o.x<=grid?-8:8);
+        // oRopeThrow.gml:16-29 tries the side of the snap line where it was thrown.
+        const side=(dropped?o.x>grid:o.launchX<grid)?-8:8;
+        let x=grid+side;
+        if(map.point(x,o.y))x=grid-side;
         if(map.point(x,o.y)){remove(o);return;}
         o.x=x;o.vx=o.vy=0;o.type='ropeEnd';o.count=0;
         spawn('ropeTop',x,o.y,{static:true});
@@ -434,8 +436,8 @@ function createWorld(level=1,seed=1,options={}){
     function useRope(pad){
         if(world.ropes<1||h.whipping||!freeSlot())return;
         if(!(pad&DOWN)&&map.point(h.x,h.y-9))return;
-        const o=spawn('ropeThrow',h.x+(pad&DOWN?h.facing*16:0),h.y,{vy:F(-12)});
-        if(pad&DOWN){deployRope(o);if(o.dead)return;}
+        const o=spawn('ropeThrow',h.x+(pad&DOWN?h.facing*16:0),h.y,{vy:F(-12),launchX:h.x});
+        if(pad&DOWN){deployRope(o,true);if(o.dead)return;}
         world.ropes--;
     }
     function useHeld(pad){
@@ -516,7 +518,10 @@ function createWorld(level=1,seed=1,options={}){
         if((pad&SELECT)&&((pressed&B)||world.bowArmed&&(pressed&SELECT)&&(pad&B))){useBomb(pad);return;}
         if(!(pressed&B))return;
         if(pad&UP){
-            const o=objects.find(o=>!o.dead&&near(o,h,12)&&((o.type==='chest'&&!o.open)||o.type==='crate'||o.type==='flareCrate'));
+            // The hero's centre must touch the box sprite. oPlayer1.gml:832,883,922 checks these in order.
+            const touches=(type,left,right,top)=>objects.find(o=>o.type===type&&!o.dead&&!o.open&&
+                h.x>=o.x-left&&h.x<o.x+right&&h.y>=o.y-top&&h.y<o.y+8);
+            const o=touches('chest',6,6,0)||touches('crate',5,7,2)||touches('flareCrate',7,7,6);
             if(o){
                 if(o.type==='chest')openChest(o);
                 else if(o.type==='flareCrate'){for(let i=0;i<3;i++)spawnLoot('flare',o.x,o.y,roll(4)-roll(4),-1-roll(3));remove(o);}
@@ -924,9 +929,14 @@ function createWorld(level=1,seed=1,options={}){
             return;
         }
         if(o.type==='pushBlock'){
-            if(area&&C.floats?.(o,world))return;
-            const fall=H.gap(map,o.x,o.y,16,16,'y',Math.max(1,pixels(o.vy)),SOLID,o).distance;
-            o.y+=fall;o.vy=fall?Math.min(F(8),o.vy+F(0.6)):0;
+            if(area&&C.floats?.(o,world)){o.fallFrames=0;return;}
+            // gameStepEvent.gml:235-255 adds 0.6 before the one-pixel loop.
+            const frames=Math.min(14,(o.fallFrames||0)+1), speed=Math.min(80,6*frames);
+            const travel=Math.ceil(speed/10);
+            const fall=H.gap(map,o.x,o.y,16,16,'y',travel,SOLID,o).distance;
+            o.y+=fall;
+            o.fallFrames=fall===travel?frames:0;
+            o.vy=o.fallFrames?F(speed/10):0;
             return;
         }
         const speed=Math.max(Math.abs(o.vx),Math.abs(o.vy));

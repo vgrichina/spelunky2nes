@@ -8,6 +8,20 @@ const later = text => {
   if (/\\ L[-+]/.test(out.replace(/^.*`.*$/gm, ''))) throw Error('hero-later: a mark is left');
   return out;
 };
+// Both game builds use the leash after friction and before moving. Keep the
+// original low velocity bytes for H_LEASH when H_SNAP_TINY clears them.
+function withBallAndChain(text) {
+  const edits = [
+    ['  jsr H_SNAP_TINY\n  sta H_VX\n', '  sta ORIG\n  jsr H_SNAP_TINY\n  sta H_VX\n'],
+    ['  jsr H_SNAP_TINY\n  sta H_VY\n', '  sta ORIG+2\n  jsr H_SNAP_TINY\n  sta H_VY\n'],
+    ['CODE H_INTEGRATE\n  jsr H_APPLY\n', 'CODE H_INTEGRATE\n  jsr H_APPLY\n  lda BALLS\n  beq loose\n  jsr BALL_LEASH\nloose:\n'],
+  ];
+  for (const [before, after] of edits) {
+    if (text.split(before).length !== 2) throw Error('hero: ball-and-chain hook changed: ' + before.trim());
+    text = text.replace(before, after);
+  }
+  return text;
+}
 // The words of hero-later.fth, each before the first that calls it: the assembler knows no words that come later.
 const join = (hero, extra) => {
   const words = new Map(), head = extra.replace(/^CODE (\S+)[^]*?^END-CODE\n/gm, (t, name) => { words.set(name, t); return ''; });
@@ -29,7 +43,7 @@ const cellFlags = Uint8Array.from(kinds, k => {
 // 13 times the root of 0-125: how far he went up a step of up to 5 (HL_LIFTED). With 13 the division is exact for up to 10 pixels to the side
 const ROOTS = cellFlags.length, roots = Uint8Array.from({ length: 126 }, (_, s) => Math.round(13 * Math.sqrt(s)));
 const table = Buffer.alloc(ROOTS + roots.length); table.set(cellFlags); table.set(roots, ROOTS);
-module.exports = { table, ROOTS, later, join, cellFlags, LOW };
+module.exports = { table, ROOTS, later, withBallAndChain, join, cellFlags, LOW };
 if (require.main === module) {
   const fs = require('fs'), [, , src, extra, out, data, at] = process.argv, read = f => fs.readFileSync(f, 'latin1');   // hero.fth hero-later.fth out.fth [data.bin place]
   // machine code can only call names without a hyphen: the same word once more

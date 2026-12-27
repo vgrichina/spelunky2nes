@@ -2156,8 +2156,11 @@ CODE MSPIDER
   lda #51              \ 0.2
   jsr MFALL
   jsr MCENTRE
-  bcc alive
-  inc MFATE
+  bcs dies
+  lda OHP,x            \ oSpider.gml:65, including damage from a tomb lord's fly
+  beq dies
+  bpl alive
+dies: inc MFATE
   rts
 alive: lda MCR
   beq nr
@@ -2522,15 +2525,23 @@ ordinary: lda H_BLOCKCOUNT
   bne rebuild
   cmp OFFGRID_COUNT
   bne rebuild
+  \ Removing a block can leave the same count of off-grid records.
+  tay
+  dey
+  tya
+  asl a
+  asl a
+  cmp MOFF,y            \ the last offset proves that all records were off-grid
+  bne rebuild
   \ Every record was and still is in MOFF, in original order. Only the
   \ creatures' cached look needs invalidating as the body moves.
   jmp looks
 rebuild: lda #0
   sta MUNAL
-  ldy #3               \ 99 bytes plus padding
+  ldy #4               \ 99 bytes plus padding, in five passes
 clear:
-  .rep 25
-  sta MBLKCOL+I*4,y
+  .rep 20
+  sta MBLKCOL+I*5,y
   .end
   dey
   bpl clear

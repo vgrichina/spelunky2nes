@@ -256,48 +256,6 @@ result: ldx IG_TMP
   sty 1,x
   rts
 END-CODE
-\ X=slot, Y=exclusive vertical distance, A=1 if near the hero.
-CODE IG_NEAR_CANDIDATE
-  sty IG_R+1
-  lda OXL,x
-  sec
-  sbc H_X
-  sta IG_R
-  lda OXH,x
-  sbc H_X+1
-  beq xpos
-  cmp #$FF
-  bne no
-  lda #0
-  sec
-  sbc IG_R
-  bcc xbound
-  bcs no
-xpos: lda IG_R
-xbound: cmp #13
-  bcs no
-  lda OYL,x
-  sec
-  sbc H_Y
-  sta IG_R
-  lda OYH,x
-  sbc H_Y+1
-  beq ypos
-  cmp #$FF
-  bne no
-  lda #0
-  sec
-  sbc IG_R
-  bcc ybound
-  bcs no
-ypos: lda IG_R
-ybound: cmp IG_R+1
-  bcs no
-  lda #1
-  rts
-no: lda #0
-  rts
-END-CODE
 CODE IG-PICK-BOUNDS \ exclusive upper edges of the pickup rectangle
   lda H_X
   sec
@@ -423,30 +381,74 @@ result: ldx IG_TMP
   rts
 END-CODE
 CODE IG-FIND-OPEN ( -- slot|-1 )
+  \ oPlayer1.gml:832,883,922. Test the hero's point against the sprite masks.
   stx IG_TMP
   lda #0
   sta IG_J
+  lda #3
+  sta IG_BEST
+  lda #$FF
+  sta IG_BEST+1
 loop: ldy IG_J
   cpy IG_COUNT
-  bcs none
+  bcs done
   inc IG_J
   ldx IG_ORDER,y
   lda OSTATUS,x
   bmi loop
+  ldy #0
   lda OTYPE,x
-  cmp #IT_CRATE
-  beq near
   cmp #IT_CHEST
-  bne loop
+  bne other
   lda OFRAME,x
   bne loop
-near: ldy #13
-  jsr IG_NEAR_CANDIDATE
-  beq loop
-  txa
+  beq near
+other: iny
+  cmp #IT_CRATE
+  bne loop
+near: cpy IG_BEST
+  bcs loop
+  lda H_X
+  sec
+  sbc OXL,x
+  sta IG_R
+  lda H_X+1
+  sbc OXH,x
+  pha
+  lda IG_R
+  clc
+  adc left,y
+  sta IG_R
+  pla
+  adc #0
+  bne loop
+  lda IG_R
+  cmp width,y
+  bcs loop
+  lda H_Y
+  sec
+  sbc OYL,x
+  sta IG_R
+  lda H_Y+1
+  sbc OYH,x
+  pha
+  lda IG_R
+  clc
+  adc top,y
+  sta IG_R
+  pla
+  adc #0
+  bne loop
+  lda IG_R
+  cmp height,y
+  bcs loop
+  stx IG_BEST+1
+  sty IG_BEST
+  bne loop             \ a chest takes priority over either kind of crate
+done: lda IG_BEST+1
   ldy #0
-  beq result
-none: lda #$FF
+  cmp #$FF
+  bne result
   tay
 result: ldx IG_TMP
   dex
@@ -454,6 +456,10 @@ result: ldx IG_TMP
   sta 0,x
   sty 1,x
   rts
+left: .byte 6 5 7
+width: .byte 12 12 14
+top: .byte 0 2 6
+height: .byte 8 10 14
 END-CODE
 \ Slots run short (IG_REMOVED bit 7, game-wake.fth). A gem or a thing that is still buried in a wall far away has not changed since it was
 \ made: it gives its slot back, and wakes anew like all that the picture has not been near: when he comes, or a blast.

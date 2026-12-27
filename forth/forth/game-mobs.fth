@@ -33,8 +33,6 @@ CODE BEFORE-CREATURES \ and what THROTTLE-STEP must know: where he is, how many 
   bne s
   inc STEPS+1
 s:
-  lda #0
-  sta OLDNOISE
   lda H_HP
   sta MOBHP
   lda H_VY+1

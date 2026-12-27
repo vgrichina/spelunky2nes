@@ -581,6 +581,76 @@ put("if (!s.leaving) s.speed = ", "if (!s.leaving) s.speed = s.blink > 30 ? 16 :
 put("      blast(cells, before);\n", "      blast(cells, before); if (s.reborn > 1) look[s.reborn] = names.bgAlienShip3; s.reborn = false;\n");
 put("      pan();\n      if (w.exited && !s.leaving)", "      pan(); if (s.reborn) s.blink = 60;\n      if (w.exited && !s.leaving)");
 put("else if (process.argv[2] === 'gun-twice') gunTwice();", "else if (process.argv[2] === 'gun-twice') gunTwice();\nelse if (/^(ankh|eye|idol|skull|sceptre|lava|doors|market|tomb-lord|walled|ice-sounds|blows|burns|second-door|treasure|shops)$/.test(process.argv[2])) cityOfGold(process.argv[2]);\nelse if (process.argv[2] === 'city-of-gold') cityOfGold();");
+// AREAS=all node player/test/game-areas.js ball-and-chain
+put("else if (process.argv[2] === 'altar-outcomes') altarOutcomes();", "else if (process.argv[2] === 'ball-and-chain') ballAndChain();\nelse if (process.argv[2] === 'altar-outcomes') altarOutcomes();");
+put("function altarOutcomes() {\n", `function ballAndChain() {
+  const seed = 1, { STATE } = require('../../reference/hero');
+  for (const level of [5, 9, 13]) for (const direction of [-1, 1]) {
+    const s = machine(), { nes } = s, state = {};
+    s.calm = true;
+    for (let i = 0; i < 40; i++) s.frame();
+    [seed, 0, 0, 0, level, 0, 0].forEach((value, i) => { nes.prgRam[0x1AA0 + i] = value; });
+    nes.prgRam[0x1EE2] = require('./gen-areas').pack2(state);
+    s.poke('WANTED', 0);
+    s.poke('KALI_GIFT', 0);
+    s.poke('DEFILED', 2);
+    s.poke('KALI_SEEN', 2);
+    s.set('KALI_FAVOR', 0);
+    s.set('WISH', 3);
+    s.frame();
+    s.poke('LIFE', 50);
+    const play = enter(s, seed, level, generate(seed, level, state)), { map, hero, entrance } = play.w;
+    const label = 'level ' + level + ' ' + (direction > 0 ? 'right' : 'left');
+    for (let i = 0; i < 60 && play.steps() < 3; i++) s.frame();
+    assert.equal(play.steps(), 3, label + ' finishes entering the cave');
+    const ball = play.w.objects.find(o => o.type === 'ball'), slot = s.byte('BALLS') & 127;
+    assert(ball && s.byte('BALLS'), label + ' starts chained');
+    const floor = [];
+    for (let row = 1; row < map.rows - 1; row++) for (let col = 3; col < COLS - 3; col++) {
+      const x = col * 16 + 8, y = (row + 1) * 16;
+      if (map.hit(x - 44, y - 16, 89, 16, flags.solid | flags.ladder | flags.web | flags.lethal)) continue;
+      if ([-40, -24, -8, 8, 24, 40].every(dx => map.point(x + dx, y))) floor.push({ x, y });
+    }
+    const distance = p => Math.abs(p.x - entrance.x) + Math.abs(p.y - entrance.y);
+    floor.sort((a, b) => distance(a) - distance(b));
+    assert(floor.length, label + ' has a clear floor');
+    const { x, y } = floor[0];
+    const start = x + 32 * direction;
+    play.place = () => {
+      play.place = null;
+      s.sincePut = 0;
+      const vx = direction * 768;
+      Object.assign(hero, { x: start, y: y - 8, vx, vy: 0, state: STATE.RUNNING, facing: direction, invincible: 20 });
+      s.poke('H_INVINCIBLE', 20);
+      for (const [name, value] of [['H_X', start], ['H_Y', y - 8], ['H_VX', vx], ['H_VY', 0]]) s.set(name, value);
+      s.poke('H_STATE', STATE.RUNNING);
+      s.poke('H_FACE', direction);
+      for (const field of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) s.poke(field, 1);
+      Object.assign(ball, { x, y: y - 5, vx: 0, vy: 0 });
+      [x, x >> 8, y - 5, (y - 5) >> 8, 0, 0, 0, 0].forEach((value, i) => {
+        s.poke(['OXL', 'OXH', 'OYL', 'OYH', 'OVXL', 'OVXH', 'OVYL', 'OVYH'][i], value, slot);
+      });
+    };
+    const step = () => {
+      const at = play.steps();
+      for (let i = 0; i < 30 && play.steps() === at; i++) s.frame();
+      assert.equal(play.steps(), at + 1, label + ' advances one step');
+    };
+    nes.pad = direction > 0 ? 1 : 2;
+    step();
+    assert.equal(play.place, null, label + ' stages both positions');
+    const taut = hero.x;
+    assert(Math.sign(taut - start) === direction && Math.abs(taut - x) >= 34, label + ' walks until the chain is taut');
+    assert.equal(ball.x, x, label + ' leaves the ball in place until the next step');
+    step();
+    assert.equal(hero.x, taut, label + ' stays at the end of the chain');
+    assert.equal(hero.vx, 0, label + ' loses horizontal velocity');
+    play.end();
+    console.log('PASS ball and chain ' + label + ' at x=' + taut);
+  }
+}
+function altarOutcomes() {
+`);
 put('g.udjatEye && gear.EYE', 'g.udjatEye && (w.udjatBlink ? gear.BLINK : gear.EYE)');
 // AREAS=all node player/test/game-areas.js ankh: he takes it, dies, comes to himself in the moai, takes the Hedjet there and leaves by its door; and dies in a level without a moai
 put("function altarOutcomes() {\n", `function cityOfGold(ankh) {

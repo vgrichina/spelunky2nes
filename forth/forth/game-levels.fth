@@ -206,6 +206,7 @@ CODE NEW-GAME
   sta KALI_DARK        \ the rooms of the scores and the title use DRAW-SPRITES too: DARKER must not wish for
   sta L_ENABLED        \ another light there
   sta BALLS            \ and in those rooms he is not chained to anything
+  sta DEFILED          \ a new game starts with no altars destroyed
   sta H_GEAR_LO
   sta H_GEAR_HI
   sta HUD_RELICS

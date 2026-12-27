@@ -1226,7 +1226,7 @@ done: ldx IG_NEW_SLOT
   lda #0
   rts
 END-CODE
-CODE IG_FAST_ITEM \ A: 0 handled, 1 static event, 2 jar break, 3 rock hit, 4 detonate, 5 deploy
+CODE IG_FAST_ITEM \ A: event number, or 0 when handled; bit 7 asks IG_LOOP to stick an arrow
   ldx IG_SLOT          \ IG_LOOP saved the Forth stack in IG_NEW_SLOT
   lda OSTATUS,x
   bmi handled
@@ -1552,27 +1552,41 @@ arrow: lda IG_CONTACT
   lda #6
   jsr IG_FAST_SPEED
   beq arrowhurt
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  lda #1
-  sta OFRAME,x
-  sta H_ARROWS
-arrowhurt: lda OEXTRA,x
-  bne handled
+  lda #$80             \ stick only after the creature hit has used the rebound
+  bne arrowhero
+arrowhurt: lda #0
+arrowhero: pha
+  lda OEXTRA,x
+  bne endarrow
   jsr IG_ROCK_NEAR
-  beq handled
+  beq endarrow
   lda #3
   jsr IG_FAST_SPEED
-  beq handled
-  lda #6
+  beq endarrow
+  pla
+  ora #6
   bne result
+endarrow: pla
+  jmp result
 special: lda #1
   bne result
 handled: lda #0
 result: ldx IG_NEW_SLOT
+  rts
+END-CODE
+CODE IG_STICK_ARROW \ A has bit 7 set; return the event without it. Keeps X
+  pha
+  ldy IG_SLOT
+  lda #0
+  sta OVXL,y
+  sta OVXH,y
+  sta OVYL,y
+  sta OVYH,y
+  lda #1
+  sta OFRAME,y
+  sta H_ARROWS
+  pla
+  and #$7F
   rts
 END-CODE
 CODE IG_LOOP \ all slots in creation order; new objects wait until next step.
@@ -1607,7 +1621,10 @@ tick: inc IG_END+1
   jsr IG_FAST_ITEM
   cmp #0
   beq next
-  dex
+  bpl event
+  jsr IG_STICK_ARROW
+  beq next
+event: dex
   dex
   sta 0,x
   lda #0

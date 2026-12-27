@@ -339,8 +339,8 @@ clear: pla
   .byte 0
   .end
 END-CODE
-CODE FALLPX \ round(speed / 256), at least 1, for the speeds 0, 154, 308 .. 2002, 2048
-  .byte 1 1 1 2 2 3 4 4 5 5 6 7 7 8 8
+CODE FALLPX \ gameStepEvent.gml:243-250: add 0.6 before moving, in whole steps up to the new speed
+  .byte 1 2 2 3 3 4 5 5 6 6 7 8 8 8 8
 END-CODE
 CODE UNDER_SOLID \ A = row; carry set if a solid cell of that row is under block X
   sta GTMP
@@ -368,6 +368,7 @@ CODE BLOCK_FALL \ X = 4 * block GI. GPX = pixels it falls in this step
   tay
   lda FALLPX,y
   sta GPX
+  sta GX                \ requested travel, before clipping against obstacles
   lda H_BLOCKS+2,x
   ldy H_BLOCKS+3,x
   jsr PIXEL_CELL
@@ -483,6 +484,7 @@ CODE MOVE-BLOCKS
   lda #0
   sta GI
   sta PUSHED
+  sta OLDNOISE
   ldy LOOSE            \ first all that he pushed, as one of them may have carried an earlier one
   beq loop
   dey
@@ -568,12 +570,16 @@ dry: jsr BLOCK_FALL
   ldy GI
   lda GPX
   beq lies
+  cmp GX
+  php
   clc
   adc H_BLOCKS+2,x
   sta H_BLOCKS+2,x
   bcc nocarry
   inc H_BLOCKS+3,x
 nocarry: jsr UNREST
+  plp
+  bcc land
   lda BFALL,y
   cmp #14
   bcs fallen
@@ -584,10 +590,14 @@ next: inc GI
 end: ldx XSAVE
   rts
 lies: lda GMOVE
-  bne nolie
+  bne land
   lda BSTAT,y
   ora #2
   sta BSTAT,y
+land: lda BFALL,y
+  beq fallen
+  lda #11
+  sta OLDNOISE
 nolie: lda #0
 fallen: sta BFALL,y
   lda GMOVE            \ how it should be seen: 1 sprite

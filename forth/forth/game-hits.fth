@@ -62,7 +62,7 @@ item: lda OXL,y        \ to tell later whether it was inside: HIT_AFTER
   sta FLIES
   rts
 END-CODE
-CODE HIT_AFTER \ A = what IG_FAST_ITEM says, passed on with its zero flag; 0 if an arrow ends here. Keeps X
+CODE HIT_AFTER \ Pass on IG_FAST_ITEM's result, with Z and N set; return 0 if an arrow is consumed. Keeps X
   ldy FLIES
   beq out
   cmp #1               \ an explosion or a rope; 4 a bomb goes off
