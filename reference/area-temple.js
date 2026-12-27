@@ -669,7 +669,7 @@ function install(c=C){
     if(c.temple)return c;
     const old={...c};c.temple=true;
     const nativeStep=(o,w)=>{
-        if(w.nes&&w.level>=13&&w.level<=15&&!o.held&&active(o,w)&&(o.type==='caveman'||o.type==='shopkeeper')){
+        if(w.nes&&w.spears?.length&&!o.held&&active(o,w)&&(o.type==='caveman'||o.type==='shopkeeper')){
             const hp=o.hp;
             A.parts.spearsHit(o,w,true);
             if(hp>0&&o.hp<=0){

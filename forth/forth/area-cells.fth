@@ -918,12 +918,7 @@ CODE AREA_STRUCK \ X = slot of one of ours before its step, if ADEADLY is set: 2
   lda ATARGET,y
   and #8
   beq out
-  cpy #85
-  bcs box
-  lda AREA_NUMBER      \ the mines creatures in the temple
-  cmp #3
-  bne out
-box: clc
+  clc
   lda OXL,x
   adc #2
   sta PX

@@ -11,7 +11,8 @@ const MADE = { alien: 0xC0, alienEject: 0xC1, laser: 0xC2, ufoCrash: 0xC3, psych
 const liquid = kindLiquid || require('./kinds').kindLiquid;
 const COLS = 42, ROWS = 55;
 // [x offset, y offset, width, height] of the boxes that meet walls, and those of the pictures, that meet the hero: `specs` in reference/area-*.js
-const specs = { ...require('../reference/area-jungle').specs, ...require('../reference/area-ice').specs, ...require('../reference/area-temple').specs };
+const iceRules = require('../reference/area-ice');
+const specs = { ...require('../reference/area-jungle').specs, ...iceRules.specs, ...require('../reference/area-temple').specs };
 const FIRST = LISTED.crystalSkull + 1, LAST = 0xDF;             // every creature of ours has a type in between; $C0-$DF are those that no level's list has
 const BANKS = {
   40: { boxes: ['frog'], pictures: ['frog', 'fireFrog', 'zombie'], common: true,
@@ -127,6 +128,9 @@ function tables(file, number) {
     table('ADRY', dry);
     if (finds) {
       const ice = require('../build/art/ice/looks.json');
+      const made = { 0xE0:'spider', 0xE1:'giantSpider', 0xE2:'skeleton', 0xE8:'bomb', 0xEE:'arrow',
+        0xF3:'mattockHead', 0xF5:'flare', 0xF7:'ball' };
+      table('ASPRING_RANK', Array.from({ length: 256 }, (_, i) => iceRules.springRank(made[i] ?? NAME(i))));
       table('ACAVE', Array.from({ length: 16 }, (_, i) => ice[`bgCave_${i & 3}_${i >> 2}`]));
       table('ASPRING_LOOKS', [ice.sSpringTrap, ice.sSpringTrap, ...Array.from({ length: 8 }, (_, i) => ice['sSpringFrame' + (8 - i)]), ice.sSpringTrap]);
     }

@@ -7,6 +7,7 @@
 const H=require('./hero'),C=require('./creatures'),A=require('./area-jungle');
 const {SOLID,WEB,overlaps}=require('./hero-map');
 const {KIND}=require('../compiler/kinds');
+const {things,THING}=require('../compiler/things').romThings(true);
 const {box,active,move,fall,canStomp,bite,tumble,slow,carried,released,toward,within,apart,itemBox,bodyBox}=A.parts;
 const F=H.math.scalar,mul=H.math.mul,S=A.S;
 const id=name=>KIND[name]??-1;
@@ -417,6 +418,23 @@ function sink(o,w){                                 // it takes the hero with it
 }
 const broken=(o,w)=>{if(w.map.hit(o.x,o.y,16,9,SOLID,o))w.remove(o);else o.vy=Math.min(2816,o.vy+256);};   // oDarkFall 4_126; 10 is his limit, and the game adds 1 before it moves him
 
+// The source runner orders spring contacts by the rider's actual object number.
+const SPRING_OBJECTS = `
+    oCaveman oBat oSpider oSpiderHang oRock oBomb oArrow oChest
+    oPiranha oFishBone oUFO oGoldIdol oManTrap oSmashTrap oBombBag oSnake
+    oFrog oDamsel oOlmec oYeti oHawkman oCrate oFlare oJar
+    oAlien oAlienEject oSkeleton oFakeBones oAlienBoss oSkull oShopkeeper oShotgun
+    oRopePile oMachete oPistol oBombBox oPaste oParaPickup oSpringShoes oBasketball
+    oCompass oMattock oSpectacles oJetpack oCapePickup oZombie oDeadFish oGloves
+    oGiantSpiderHang oGiantSpider oMattockHead oWebCannon oBow oScarab oDice oTombLord
+    oMonkey oLockedChest oKey oAnkh oSceptre oCrown oMitt oTeleporter
+    oSpikeShoes oYetiKing oFireFrog oCrystalSkull oJaws oSmashTrapLit oVampire oFlareCrate
+`.trim().split(/\s+/);
+const SPRING_RANK = new Map(SPRING_OBJECTS.map((name,rank)=>[name,rank]));
+const SPRING_MADE = {spider:'oSpider',giantSpider:'oGiantSpider',skeleton:'oSkeleton',alien:'oAlien',alienEject:'oAlienEject',bomb:'oBomb',arrow:'oArrow',mattockHead:'oMattockHead',flare:'oFlare',ball:'oBasketball',fishBone:'oFishBone'};
+const springRank = name=>SPRING_RANK.get(SPRING_MADE[name]??things[THING[name]]?.object)??255;
+const SPRING_LIMIT = 20;
+
 // ---- cells: thin ice, falling platforms, springs, frozen cavemen. Heights below 16 are in map.low.
 const thickness=n=>n>30?9:n>20?7:n>10?6:5;          // sThinIce1 to 6; the picture is 6 - (n-1)/10
 function setUp(w){
@@ -427,7 +445,7 @@ function setUp(w){
         const k=w.kind[i];
         if(k===K.thinIce){w.thin.push({i,left:60});w.map.low[i]=9;}
         else if(k===K.darkFall)w.map.low[i]=9;
-        else if(k===K.springTrap)w.springs.push({i,counter:0});
+        else if(k===K.springTrap&&(!w.nes||w.springs.length<SPRING_LIMIT))w.springs.push({i,counter:0});
         else if(k===K.barrierEmitter){const x=(i%w.cols)*16,y=((i/w.cols)|0)*16;if(w.nes)w.emitter={x,y};else w.spawn('barrierEmitter',x,y);}
     }
     for(const o of w.objects)if(o.type==='frozenCaveman'&&!o.dead)w.frozen.push(o);
@@ -484,10 +502,9 @@ function springs(w){
         if(i){i.y-=24;i.vy=-2048;if(i.type==='damsel')i.vx+=i.facing<0?-256:256;s.counter=10;}
     }
 }
-// w.nes: the emitter with its barrier, and the springs, in one place behind the creatures' turn; not objects but cells. Whoever touches a spring flies, not only the first
-// one found: so nothing depends on their order. Things at the barrier in the order of their slots.
+// In the NES game the barrier and springs act after creature motion. The barrier uses slot order. A spring chooses one rider.
 function cold(w){
-    const e=w.emitter,h=w.hero,order=w.objects.filter(p=>!p.dead&&loaded(p,w)).sort((a,b)=>a.slot-b.slot),inside=(p,b)=>overlaps(p.type==='damsel'?bodyBox(p):itemBox(p),b);
+    const e=w.emitter,h=w.hero,riders=w.objects.filter(p=>!p.dead&&loaded(p,w)),order=riders.slice().sort((a,b)=>a.slot-b.slot),inside=(p,b)=>overlaps(p.type==='damsel'?bodyBox(p):itemBox(p),b);
     if(e){
         const b={x:e.x,y:e.y,w:16,h:16},v=w.viewX,u=w.viewY;
         if(e.broken||w.emitterOff||e.x>v-8&&e.x<v+328&&e.y>u-8&&e.y<u+248&&!w.map.point(e.x,e.y-16)||order.some(p=>p.type==='bullet'&&overlaps(box(p),b)||thing(p)&&(Math.abs(p.vx)>512||Math.abs(p.vy)>512)&&inside(p,b))){
@@ -498,11 +515,18 @@ function cold(w){
     for(const s of w.springs){
         if(s.counter||s.waits||s.x===undefined||!(s.x>w.viewX-16&&s.x<w.viewX+320&&s.y>w.viewY-16&&s.y<w.viewY+240))continue;      // out of view it rests
         const pad={x:s.x,y:s.y+12,w:16,h:4},on=(b,x)=>Math.abs(x-s.x)<6&&overlaps(b,pad);
-        if(h.state<=13&&on(A.heroBox(h),h.x-8)){h.y-=16;h.vy=-4096;s.counter=10;}
-        for(const p of order){
-            if(enemy(p)&&p.type!=='ufo'&&p.type!=='bat'&&on(bodyOf(p,w),p.x)){p.y-=16;p.vy=-2048;p.vx+=p.facing<0?-256:256;s.counter=10;}
-            else if(thing(p)&&!p.held&&on(p.type==='damsel'?bodyBox(p):itemBox(p),p.x-8)){p.y-=24;p.vy=-2048;p.static=false;if(p.type==='damsel')p.vx+=p.facing<0?-256:256;s.counter=10;}
+        if(h.state<=13&&on(A.heroBox(h),h.x-8)){h.y-=16;h.vy=-4096;s.counter=10;continue;}
+        let rider, rank=256, isEnemy=false;
+        for(const p of riders){
+            const mob=enemy(p)&&p.type!=='ufo'&&p.type!=='bat'&&on(bodyOf(p,w),p.x);
+            if(!mob&&!(thing(p)&&!p.held&&on(p.type==='damsel'?bodyBox(p):itemBox(p),p.x-8)))continue;
+            const priority=springRank(p.type);
+            if(priority<rank){rider=p;rank=priority;isEnemy=mob;}
         }
+        if(!rider)continue;
+        rider.y-=isEnemy?16:24;rider.vy=-2048;s.counter=10;
+        if(isEnemy||rider.type==='damsel')rider.vx+=rider.facing<0?-256:256;
+        if(!isEnemy)rider.static=false;
     }
 }
 function thaw(w){                                   // w.nes: at the start of the next step. oFrozenCaveman 1_0. Nothing takes `invincible` from him again.
@@ -635,4 +659,4 @@ function install(c=C){
     c.touch=(o,w)=>has(o.type)?touch(o,w):old.touch(o,w);
     return c;
 }
-module.exports={parts:{bodyOf,enemy,rounded,glide,seen,addBlock,struckBy,beamed,thing},has,init,step,hit,touch,before,after,solids,install,revive,picture,specs,thickness,yell,setUp,wear,melt,springs,cold,loosen,thaw,strikes,waveBox,sink,broken,iceBlock,K,Y,R,U,E};
+module.exports={parts:{bodyOf,enemy,rounded,glide,seen,addBlock,struckBy,beamed,thing},has,init,step,hit,touch,before,after,solids,install,revive,picture,specs,thickness,yell,setUp,wear,melt,springs,cold,loosen,thaw,strikes,springRank,SPRING_LIMIT,waveBox,sink,broken,iceBlock,K,Y,R,U,E};

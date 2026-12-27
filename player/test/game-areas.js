@@ -63,8 +63,9 @@ Object.assign(global, { iceTurn: null, BEAST_TYPES: B.THING, BEAST_LISTS: beastL
 globalThis.itemSlots = new Map(); globalThis.itemsBefore = new Set(); globalThis.IDOLFALL = [0x67A9, 0x6790, 0x6798, 0x67A0]; globalThis.SPEAR_KINDS = [K.spearTop, K.spearBottom];
 globalThis.laterSprites = B.spritesOf('jungle');
 globalThis.coldAt = (w, things) => {                                                  // where they are: ACOLDS of forth/forth/area-cold.fth
-  const { KIND } = require('../../compiler/kinds'), at = w.kind.indexOf(KIND.barrierEmitter); w.springs = [];
-  w.emitter = at < 0 ? null : { x: at % w.cols * 16, y: (at / w.cols | 0) * 16 }; w.kind.forEach((k, i) => { if (k === KIND.springTrap && w.springs.length < 9) w.springs.push({ i, counter: 0 }); });
+  const { KIND } = require('../../compiler/kinds'), { SPRING_LIMIT } = require('../../reference/area-ice');
+  const at = w.kind.indexOf(KIND.barrierEmitter); w.springs = [];
+  w.emitter = at < 0 ? null : { x: at % w.cols * 16, y: (at / w.cols | 0) * 16 }; w.kind.forEach((k, i) => { if (k === KIND.springTrap && w.springs.length < SPRING_LIMIT) w.springs.push({ i, counter: 0 }); });
   w.frozen = []; for (let i = 0; things[i]; i += 4) if (things[i] === B.THING.frozenCaveman) w.frozen.push({ x: things[i + 1] * 16, y: things[i + 2] * 16 });
 }; globalThis.laterPictures = B.spritesOf;
 let source = fs.readFileSync(path.join(__dirname, 'game.js'), 'utf8').replace(/^#!.*\n/, '\n');

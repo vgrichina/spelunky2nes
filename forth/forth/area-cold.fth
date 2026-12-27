@@ -2,17 +2,21 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ area-cold.fth: bank 45, behind area-cells.fth: AREA_LEVEL, AREA_LATE are the doors of its AREA_CELLS, AREA_AFTER; the game calls ACOLDNEW, ACOLD. Springs, and the barrier with its emitter, levels 9-12. cold() in reference/area-ice.js.
 HEX
-6790 CONSTANT SPC      \ 9 springs, the first from above (11 of 13,612 levels have more, those stay still): column (0: gone), row. The places of the blocks under the idol, that these levels do not have
-679A CONSTANT SPR
-7F52 CONSTANT SPT      \ steps until it throws again; $7F51 is the hero's. In the ice $7F3B-$7F5A are no records, but $7F5B-$7F6A lose bits when one is hit
+14 CONSTANT SPRING_LIMIT  \ the Ice Caves can use the Temple's block snapshot RAM
+6899 CONSTANT SPC      \ SPRING_LIMIT columns (0: gone)
+68AD CONSTANT SPR      \ rows
+68C1 CONSTANT SPT      \ steps to rest
+68D5 CONSTANT RIDX     \ ready springs, by index into SPC
+68E9 CONSTANT RXL      \ x - 5 of each ready spring
+684C CONSTANT RIDER    \ the best overlapping slot for each ready spring, or FF
+6800 CONSTANT SP_MIN   \ first visible spring column and row, at offsets 0 and 2
+6804 CONSTANT SP_MAX   \ exclusive ends
 67A4 CONSTANT EMC      \ the emitter; row 0: none, bit 7: broken, its four cells wait for room in the ring
 67A5 CONSTANT EMR
 67A6 CONSTANT SPN      \ how many springs
 7F50 CONSTANT AOFF     \ area-king.fth
 6799 CONSTANT AFMEN    \ how many cavemen are still in the ice
 67A3 CONSTANT AFEPOCH  \ low byte of GRID_EPOCH when they were looked at last
-08 CONSTANT RIDX       \ 8 springs that are ready and in view: number, x - 5
-20 CONSTANT RXL
 28 CONSTANT RN
 2C CONSTANT TXL        \ his left edge or his place
 2D CONSTANT TXH
@@ -22,6 +26,8 @@ HEX
 3B CONSTANT TH
 36 CONSTANT GXL        \ what he is measured with: place, size
 38 CONSTANT GYL
+7190 CONSTANT IG_ORDER  \ items in creation order
+71DA CONSTANT IG_COUNT
 2A CONSTANT GW          \ $34 is AHERO
 35 CONSTANT GH
 CODE ACLASSOF \ A = 0 nothing, 1 creature, 2 thing, 3 damsel, 4 bullet or web, of slot X. Y = its type
@@ -249,12 +255,14 @@ next: iny
   bcc row
   rts
 spring: ldx SPN
-  cpx #9
+  cpx #SPRING_LIMIT
   bcs next
   tya
   sta SPC,x
   lda CR
   sta SPR,x
+  lda #0
+  sta SPT,x
   inc SPN
   bne next
 END-CODE
@@ -555,6 +563,8 @@ none: clc
 maybe: sty MROW
   sta MT               \ x - 5 + MT = TXL: the high bytes too?
   ldx RIDX,y
+  lda SPT,x
+  bne other
   lda SPC,x
   lsr a
   lsr a
@@ -626,7 +636,7 @@ h1: lda #0
   sta SPT,x
 out: rts
 END-CODE
-CODE ATHROWN \ the one in slot X, MCOL = 1 creature, 2 thing, 3 damsel, near spring MROW: if it is low enough it flies. Carry set: not at this height. X stays
+CODE ASPRING_BOX \ X = rider, MCOL = its class; carry set if it overlaps the spring vertically
   lda MCOL
   cmp #1
   bne thing
@@ -653,18 +663,24 @@ c1: tay
   clc
   adc #1
   sta TH
-  lda #16
-  bne test
+  jmp AOVERY
 thing: cpx MHOLDS
   beq out
   lda MCOL
   jsr ABOXED
-  lda #24
-test: pha
-  jsr AOVERY
-  pla
-  bcc wrong
-  sta MT2
+  jmp AOVERY
+out: clc
+  rts
+END-CODE
+CODE ATHROWN \ X = the chosen rider, MROW = index of its spring in RIDX
+  jsr ACLASSOF
+  sta MCOL
+  cmp #1
+  bne item
+  lda #16
+  bne shift
+item: lda #24
+shift: sta MT2
   sec
   lda OYL,x
   sbc MT2
@@ -696,9 +712,6 @@ rest: lda #37
   lda #10
   sta SPT,x
   ldx MSX
-out: clc
-  rts
-wrong: sec
   rts
 END-CODE
 CODE AITSX \ TXL = x of the one in slot X, MCOL = its class; things: 8 to the right
@@ -720,24 +733,79 @@ left: rts
   .byte 0
   .end
 END-CODE
+CODE AEARLIER_RIDER \ equal source type: carry clear if X came before the rider in entry Y
+  stx MT2
+  lda RIDER,y
+  sta MT
+  ldy #0
+  lda MCOL
+  cmp #2
+  bne creature
+item: cpy IG_COUNT
+  bcs keep
+  lda IG_ORDER,y
+  cmp MT
+  beq keep
+  cmp MT2
+  beq replace
+  iny
+  bne item
+creature: cpy MCOUNT
+  bcs keep
+  lda MORDER,y
+  cmp MT
+  beq keep
+  cmp MT2
+  beq replace
+  iny
+  bne creature
+keep: sec
+  rts
+replace: clc
+  rts
+END-CODE
 CODE ASPRINGS
   lda #0
   sta RN
   sta TI
   lda SPN
-  bne each
+  bne limits
   rts
+limits: ldx #2
+axis: lda LOGICX+1,x
+  .rep 4
+  asl a
+  .end
+  sta SP_MIN,x
+  lda LOGICX,x
+  .rep 4
+  lsr a
+  .end
+  ora SP_MIN,x
+  sta SP_MIN,x
+  lda LOGICX,x
+  and #15
+  cmp #1               \ a fractional scroll brings in another spring column or row
+  lda SP_MIN,x
+  adc span,x
+  sta SP_MAX,x
+  dex
+  dex
+  bpl axis
 each: ldx TI
   lda SPC,x
   beq next
+  cmp SP_MIN
+  bcc next
+  cmp SP_MAX
+  bcs next
   sta CC
   lda SPR,x
-  sta CR
-  jsr APIXELS
-  lda #16
-  jsr AWITHIN
-  bcs next             \ out of view it rests
-  ldx TI
+  cmp SP_MIN+2
+  bcc next
+  cmp SP_MAX+2
+  bcs next
+  sta CR               \ out of view it rests
   lda SPT,x
   beq zero
   dec SPT,x
@@ -759,16 +827,20 @@ still: ldx #4
   lda #0
   sta SPC,x
   beq next
-stands: jsr APIXELS
-  ldx TI
+stands: ldx TI
   lda SPT,x
   bne next
   ldy RN
-  cpy #8
-  bcs next
-  stx RIDX,y
+  txa
+  sta RIDX,y
+  lda #$FF
+  sta RIDER,y
+  lda SPC,x
+  asl a
+  asl a
+  asl a
+  asl a
   sec
-  lda GXL
   sbc #5
   sta RXL,y
   inc RN
@@ -788,7 +860,7 @@ slot: lda OTYPE,x
   ldy RN               \ in the columns of a ready spring at all? Low bytes only; a thing's place is 8 further right
 quick: lda OXL,x
   sec
-  sbc $1F,y            \ RXL - 1
+  sbc RXL-1,y
   cmp #19
   bcc maybe
   dey
@@ -809,13 +881,48 @@ more: tya
   tay
   jsr ANEARS
   bcc no
-  jsr ATHROWN
+  jsr ASPRING_BOX
+  ldy MROW
+  bcc more
+  lda RIDER,y
+  bmi save
+  tax
+  lda OTYPE,x
+  tay
+  lda ASPRING_RANK,y
+  sta MT
+  ldx MSX
+  lda OTYPE,x
+  tay
+  lda ASPRING_RANK,y
+  cmp MT
+  beq equal
   ldy MROW
   bcs more
+  bcc save
+equal: ldy MROW
+  jsr AEARLIER_RIDER
+  ldy MROW
+  bcs more
+save: txa
+  sta RIDER,y
+  bpl more
 no: inx
   cpx #64
   bcc slot
-  rts
+  lda RN
+launch: tay
+  dey
+  bmi done
+  ldx RIDER,y
+  bmi next_rider
+  sty MROW
+  jsr ATHROWN
+  ldy MROW
+next_rider: tya
+  bpl launch
+done: rts
+span: .byte 20 0 15
 END-CODE
 CODE ATHAW \ cavemen in the ice: when the cell goes, he is there, stunned for 200 steps. In the ice caves no other cavemen live, and those feel no blast, ray, wave or thing: MBLOW, area-ufo.fth
   lda AFMEN
