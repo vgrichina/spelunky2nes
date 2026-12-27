@@ -375,8 +375,34 @@ function ending() {
   }
   console.log(`ending: 24 endings, ${steps} steps; steps with`, seen);
 }
+const PORT_CREDITS = [
+  [16, 16, 'SPELUNKY2NES', true],
+  [16, 32, 'UNOFFICIAL NES PORT', false],
+  [16, 48, 'SPELUNKY2NES.BERRRY.APP', false],
+  [16, 64, 'NOT FOR SALE', false],
+];
+
+function portCredits(t, what, skip) {
+  const ground = t.ground;
+  let age = 0;
+  for (; age < 450 && !t.event; age++) {
+    const where = `${what} + ${age}`;
+    check(where + ' port page', age < 239 ? 7 : 0, t.page);
+    check(where + ' port text', age < 239 ? PORT_CREDITS : [], t.texts());
+    check(where + ' ground', ground + Math.min(age, 278), t.ground);
+    const status = age < 279 ? 1 : 2;
+    check(where + ' camel status', status, t.camel?.status);
+    check(where + ' caravan status', t.night ? null : status, t.caravan?.status ?? null);
+    t.step(age === 20 ? skip : 0);
+  }
+  check(what + ' port return', t.night ? 'title' : 'scores', t.event);
+  if (skip) check(what + ' port skip after the fade', 32, age);
+  else check(what + ' port returned after departure', true, age > 279);
+}
+
 function credits() {
   const seen = {}, count = k => { seen[k] = (seen[k] || 0) + 1; }; let steps = 0;
+  const portRuns = [];
   for (let k = 0; k < 12; k++) {
     const night = k % 2 === 1, rnd = mulberry(500 + k), two = twoRolls(k + 40), o = lastRoom(night ? 'rCredits1' : 'rCredits2', { damsels: k % 3 }, two.theirs), t = createCredits({ night, roll: two.ours }), bad0 = bad; let pad = 0;
     for (let n = 1; n <= 3000 && !t.event && bad === bad0; n++) {
@@ -386,6 +412,16 @@ function credits() {
       const call = o.a.R.call; if (n === 1) o.a.R.call = (f, S, O, a) => f === 'keyboard_check_pressed' ? (o.a.R.enter ? 1 : 0) : call(f, S, O, a);
       o.log.music.length = o.log.texts.length = 0; o.a.step(); t.step(pad);
       const one = n => o.all(n)[0], e = one(night ? 'oCredits1' : 'oCredits2'), c = one('oCamel'), v = one('oCaravan'), beast = i => i ? [near(i.x), i.image_index] : null, our = i => i && [near(i.x - i.part / 100), i.image];
+      // Alarm 8 in oCredits1 and oCredits2 stops the scenery and sends the camel away.
+      // The NES starts its port page on that step, after the last shared frame.
+      if (c?.status === 2) {
+        check(what + ' first port page', [7, PORT_CREDITS], [t.page, t.texts()]);
+        if (k < 4) {
+          portRuns.push(k);
+          portCredits(t, what, [0, 0, PAD.B, PAD.START][k]);
+        }
+        break;
+      }
       check(what + ' camel', beast(c), our(t.camel)); check(what + ' caravan', beast(v), our(t.caravan));
       check(what + ' plants', [...o.all('oShrubScroll'), ...o.all('oPalmTreeScroll')].filter(i => i.x < 256).map(i => [i.x, i.y]).sort((a, b) => a[0] - b[0] || a[1] - b[1]), t.plants.map(i => [i.x, i.y]).sort((a, b) => a[0] - b[0] || a[1] - b[1]));
       check(what + ' ground', one('oDesertTopScroll').x % 16, t.ground % 16);
@@ -397,6 +433,7 @@ function credits() {
       count(night ? 'night' : 'day'); if (t.page) count('page ' + t.page); if (t.plants.length) count(t.plants.length + ' plants'); if (t.event) count('over');
     }
   }
+  check('day and night port runs', [0, 1, 2, 3], portRuns);
   console.log(`credits: 12, ${steps} steps; steps with`, seen);
 }
 const parts = { opening, doors, hero: heroes, bests, scores, climb, between, ending, credits };
