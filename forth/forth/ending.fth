@@ -1720,7 +1720,18 @@ f2: txa
   tax
   dey
   bpl f
-  bmi hide
+  ldx EN_OI             \ class 3 background fix-up, behind the shadows and flames
+  cpx #EN_CRATER_LIMIT
+  bcs hide
+  ldy #0
+dot: lda EN_CRATER_OAM,y
+  sta OAM,x
+  inx
+  iny
+  cpy #EN_CRATER_BYTES
+  bne dot
+  stx EN_OI
+  jmp hide
 burns: jsr EN_FIRES
 hide: jmp EN_HIDE
 places: .byte $8C $96 $A0 $AA $B4 $BE
@@ -2020,6 +2031,8 @@ room:
   lda EN_SCENE
   cmp #1
   bne desert
+  lda #$30
+  sta TL_PAL+21        \ the crater's white dots
   lda #50              \ he comes, the first flame
   sta EN_ALARMS
   lda #10

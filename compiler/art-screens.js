@@ -84,7 +84,7 @@ function encodeScreen(im,style,palettes=BG,tileStyle){
     const quadrantPalettes=[pal,pal,pal,pal];
     if(tileStyle)for(let q=0;q<4;q++){
       const X=q%2*8,Y=(q>>1)*8,tile=crop(cell,X,Y,8,8),tileChoice=tileStyle(tile,x*2+q%2,y*2+(q>>1));
-      const tp=tileChoice?.pal??choose(histogram([tile],false),palettes,false),indices=quantize(tile,palettes[tp],false,tileChoice?.map);
+      const tp=tileChoice?.pal??choose(histogram([tile],false),palettes,false),indices=tileChoice?.indices??quantize(tile,palettes[tp],false,tileChoice?.map);
       quadrantPalettes[q]=tp;
       for(let row=0;row<8;row++)indices.copy(p,(Y+row)*16+X,row*8,row*8+8);
     }

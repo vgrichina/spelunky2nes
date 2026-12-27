@@ -311,6 +311,14 @@ levels: .byte 0 0 1 1 2 2 2 3 3 4 4
 END-CODE
 CODE EN_TILES \ all sprites are in one set of 8 KB
   ldy HHERO
+  lda #LN_BANK
+  cmp #ENDING_BANK
+  bne art
+  lda EN_SCENE
+  cmp #1
+  bne art
+  ldy #0                 \ the volcano shadows, flames and sky dots share one set
+art:
   lda EN_ART_BANKS,y
   sta EN_ART_BANK
   lda EN_CHR_HIGH,y

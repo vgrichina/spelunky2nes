@@ -4,6 +4,7 @@ const fs=require('fs'),path=require('path');
 const {source,image,blit,crop,scale}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {background,BG}=require('./tiles-mines');
+const {quantize}=require('./art-colour');
 const {sprites}=require('./sprites-mines');
 const {hud,screens,encodeScreen,fill}=require('./art-screens');
 const {areas}=require('./art-area-config');
@@ -136,14 +137,43 @@ function buildScreens(root,out){
   const skyMap={'3d84d1':1,'649cdb':2,'88b4e3':2,'a0c2e9':2,'c8dcf2':3,'ffffff':3};
   const sky=Object.keys(skyMap),flame=['ff4200','eca613','fcff21'],mountain=['21100a','361a10','632f1d','784512'];
   const brownMap={'21100a':0,'361a10':0,'632f1d':1,'784512':1};
-  function volcanoStyle(cell){
+  // Intermediate bands from the Clouds and rock trial. Each tile starts on
+  // an even coordinate, so the checker phase is continuous across tiles.
+  const skyBands={'649cdb':[1,2,3],'88b4e3':[2,3,1],'a0c2e9':[2,3,2],'c8dcf2':[2,3,3]};
+  const skyOrder=[[0,2],[3,1]];
+  const craterDots=[];
+  function ditherSky(cell,pal,map){
+    const indices=quantize(cell,volcanoPal[pal],false,map);
+    for(let i=0;i<indices.length;i++){
+      const ink=cell.data.subarray(i*4,i*4+3).toString('hex'),band=skyBands[ink];
+      // In seam cells ink 1 is brown, and the lightest cloud stays white.
+      if(!band||pal===1&&ink==='649cdb')continue;
+      const [low,high,coverage]=band;
+      indices[i]=skyOrder[(i>>3)&1][i&1]<coverage?high:low;
+    }
+    return {pal,indices};
+  }
+  function volcanoStyle(cell,x,y){
     const hasSky=has(cell,sky),hasMountain=has(cell,mountain),hasLava=has(cell,flame);
-    if(hasLava&&hasSky)return {pal:3,map:{...brownMap,...Object.fromEntries(sky.map(k=>[k,3])),'ff4200':2,'eca613':2,'fcff21':2}};
+    if(hasLava&&hasSky){
+      // Use the sky-and-rock palette where just a few pixels are lava.
+      if(hasLava<=12)return ditherSky(cell,1,{...skyMap,...brownMap,'3d84d1':2,'ff4200':1,'eca613':1,'fcff21':1});
+      // In the lava palette the sky has only blue. Give the missing white
+      // dots the same phase as the tiles around them.
+      const rows=Array(8).fill(0);
+      for(let i=0;i<64;i++){
+        const ink=cell.data.subarray(i*4,i*4+3).toString('hex'),band=skyBands[ink];
+        if(band&&band[1]===3&&skyOrder[(i>>3)&1][i&1]<band[2])rows[i>>3]|=128>>(i&7);
+      }
+      if(rows.some(Boolean))craterDots.push({x:x*8,y:y*8,rows});
+      return {pal:3,map:{...brownMap,...Object.fromEntries(sky.map(k=>[k,3])),'ff4200':2,'eca613':2,'fcff21':2}};
+    }
     if(hasLava||hasMountain&&!hasSky)return {pal:2,map:{...brownMap,'ff4200':2,'eca613':3,'fcff21':3}};
-    if(hasMountain)return {pal:1,map:{...skyMap,'3d84d1':2,...brownMap}};
-    return {pal:0,map:skyMap};
+    if(hasMountain)return ditherSky(cell,1,{...skyMap,'3d84d1':2,...brownMap});
+    return ditherSky(cell,0,skyMap);
   }
   add('ending2',end2,encodeScreen(end2,undefined,volcanoPal,volcanoStyle),volcanoPal);
+  fs.writeFileSync(path.join(out,'ending2-dots.json'),JSON.stringify(craterDots)+'\n');
   const end3=panel(src,'rEnd3',32,skip),desertPal=[[15,7,23,55],[15,7,39,55],[15,7,23,41],[15,7,41,55]];
   const sandMap={'fbd562':3,'ab9b41':2},green=['406618','8dc63f','29420f','00200e','558620','003818'];
   const hillMap={'632f1d':1,'8f551b':2},plants={'406618':3,'8dc63f':3,'29420f':0,'00200e':0,'558620':3,'003818':0,'261410':1,'632f1d':1,'8e5925':2,'401f13':1,'160c0a':1,'000000':0};

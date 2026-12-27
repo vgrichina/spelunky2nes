@@ -126,6 +126,14 @@ function build(game, out) {
     return { ...variant, bytes, at };
   });
   const { frames, starts, count: pieces, bytes, at } = variants[0], t = temple(), l = letters(game);
+  const craterDots = JSON.parse(fs.readFileSync(path.join(ART, 'ending2-dots.json')));
+  if (variants[0].pairs.length + craterDots.length > 256 || craterDots.length >= 64) throw Error('no room for the crater sprites');
+  const craterOam = craterDots.flatMap(({ x, y, rows }) => {
+    const tile = Buffer.alloc(32);
+    tile.set(rows);                           // ink 1 in the top half of an 8x16 sprite
+    const index = variants[0].pairs.push(tile) - 1;
+    return [y - 1, (index & 127) << 1 | index >> 7, 1, x];
+  });
   const table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + [...a.slice(16 * i, 16 * i + 16)].join(' ')), 'END-CODE'];
   const strip = cells => [...cells.map(c => c[0]), ...cells.map(c => c[1])], cells = (a, r) => Array.from({ length: a.cols }, (_, c) => a.at(c, r));
   const types = fs.readFileSync(path.join(game, 'items/item-types.fth'), 'latin1'), type = n => +(new RegExp(`^(\\d+) CONSTANT ${n}$`, 'm').exec(types) ?? (() => { throw Error('no ' + n); })())[1];
@@ -150,10 +158,12 @@ function build(game, out) {
   put('EN_NIGHTPAL', [...NIGHTPAL, ...json.paletteSets.tunnel].flat());
   put('EN_CREDITS', text);
   put('EN_WORDS', [...[[8, 2, 4, 'FINAL SCORE:'], [12, 5, 4, 'TIME:'], [13, 6, 4, 'KILLS:'], [14, 7, 4, 'SAVES:'], [14, 8, 4, 'YOU SHALL BE REMEMBERED'], [15, 8, 11, 'AS A HERO.']].flatMap(([line, status, col, t]) => [line, status, col, ...(status < 8 ? [0x77, 0xE0] : [0x3F, 0]), t.length, ...Buffer.from(t)]), 255]);
+  put('EN_CRATER_OAM', craterOam);
   put('EN_PICTURES', at);
   put('EN_PIECES', bytes);
   for (const [name, bank] of [['ending', BANK], ['credits', CREDITS_BANK]]) fs.writeFileSync(path.join(out, name + '-data.fth'), ['\\ Made by forth/tools/ending-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT ENDING_BANK`, `${CREDITS_BANK | 128} CONSTANT CREDITS_BANK`, `${bank | 128} CONSTANT LN_BANK`, `${SONGS.victory} CONSTANT VICTORY_SONG`, `${SONGS.credits} CONSTANT CREDITS_SONG`, '240 CONSTANT EN_EMPTY',
     `${FONT - 128} CONSTANT EN_FONT`, `${BIG - 128} CONSTANT EN_BIG`, `${FIRST} CONSTANT EN_FIRST`, `${3 << 6 | LAVA - 128} CONSTANT EN_LAVA`, `${NIGHT} CONSTANT EN_NIGHTFONT`, `${FRAME} CONSTANT EN_FRAME`, `${t.chest.col & 31} CONSTANT EN_CHESTAT`, `${t.chest.row} CONSTANT EN_CHESTY`,
+    `${craterOam.length} CONSTANT EN_CRATER_BYTES`, `${-craterOam.length & 255} CONSTANT EN_CRATER_LIMIT`,
     `${CHAIN_DRAW} CONSTANT EN_CURSED_DRAW`, ...Object.entries(place).map(([n, v]) => `${n.endsWith('_EX') ? v : 0xA000 + v} CONSTANT ${n}`), ...SPRITES.map(([n]) => `${starts[n]} CONSTANT ${n}`),
     ...table('EN_ART_BANKS', HERO_DATA.map(n => n | 128)), ...table('EN_CHR_HIGH', HERO_CHR.map(n => n >> 6)), ...table('EN_CHR_LOW', HERO_CHR.map(n => (n & 63) * 4)),
     ...table('EN_HANDS', [...between.HANDS.flatMap(([n]) => [type(n), starts[n]]), 0]),         ...table('EN_YOUMADEIT', [...'YOU MADE IT!'].map(c => c === ' ' ? 255 : l.index.y[c] * 4)), ...table('EN_SPELUNKY', [...'SPELUNKY'].map(c => l.index.y[c] * 4)), ...table('EN_SPELUNKYN', [...'SPELUNKY'].map(c => l.index.n[c] * 4)),

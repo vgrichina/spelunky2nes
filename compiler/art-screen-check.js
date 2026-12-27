@@ -32,12 +32,14 @@ function check(root,out){
   assert.equal(room.heroStart.x,room.rope.x);assert(room.heroStart.y>=room.rope.top&&room.heroStart.y<=room.rope.bottom);
   // Verify the actual source-colour boundaries, including the opaque
   // volcano backdrop and the hill behind each plant.
-  function checkColours(name,sourceColours,allowed){
+  function checkColours(name,sourceColours,allowed,byPalette={}){
     const original=decodePng(file(name+'-source.png')),nes=decodePng(file(name+'.png')),expected=allowed.map(c=>Buffer.from(rgbOf(c)).toString('hex'));
+    const attrs=file(name+'.exram'),alts=Object.fromEntries(Object.entries(byPalette).map(([pal,inks])=>[pal,inks.map(c=>Buffer.from(rgbOf(c)).toString('hex'))]));
     let count=0;
     for(let i=0;i<original.data.length;i+=4){
       if(!sourceColours.includes(original.data.subarray(i,i+3).toString('hex')))continue;
-      assert(expected.includes(nes.data.subarray(i,i+3).toString('hex')),name+' colour boundary at pixel '+i/4);count++;
+      const tile=(i>>13)*32+(i>>5&31),inks=alts[attrs[tile]>>6]??expected;
+      assert(inks.includes(nes.data.subarray(i,i+3).toString('hex')),name+' colour boundary at pixel '+i/4);count++;
     }
     assert(count>0,name+' source colours absent');return count;
   }
@@ -45,7 +47,13 @@ function check(root,out){
   assert.deepEqual([...volcano.subarray(8,12)],[0x07,0x17,0x16,0x27]);
   assert.equal(volcano[7],0x30);assert.equal(volcano[6],0x21);assert.equal(volcano[15],0x21);
   const mountainPixels=checkColours('ending2',['21100a','361a10','632f1d','784512'],[0x07,0x17]);
-  const skyPixels=checkColours('ending2',['3d84d1','649cdb','88b4e3','a0c2e9'],[0x11,0x21]);
+  const skyPixels=checkColours('ending2',['3d84d1','649cdb'],[0x11,0x21])
+    +checkColours('ending2',['88b4e3','a0c2e9','c8dcf2'],[0x21,0x30]);
+  checkColours('ending2',['ffffff'],[0x30]);
+  // Only the sparse lava in palette 1 uses brown. Other lava retains
+  // its existing shades, including crater tiles that need dot sprites.
+  checkColours('ending2',['ff4200'],[0x16,0x27],{1:[0x17]});
+  checkColours('ending2',['eca613','fcff21'],[0x27],{1:[0x17]});
   const hillPixels=checkColours('ending3',['632f1d','8f551b'],[0x07,0x17]);
   checkColours('ending3',['000000'],[0x0f]);
   const sandPixels=checkColours('ending3',['fbd562','ab9b41'],[0x27,0x37]);

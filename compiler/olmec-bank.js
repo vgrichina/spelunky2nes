@@ -8,6 +8,7 @@
 const fs = require('fs'), path = require('path');
 const { assemble } = require('../forth/tools/asm');
 const { olmecSprites } = require('../forth/tools/olmec-sprites');
+const { olmecVines } = require('./olmec-vines');
 const { olmecEffects, olmecThings } = require('../forth/tools/olmec-effects');
 const K8 = 0x2000, TALL = 90, GAME = 91, EFFECTS = 93, SPRITES = 118, FREE = 0x5E5, SCRATCH = 0x5F8;    // FREE: Olmec's RAM begins here; the game's variables must end below
 const FAST_ROW = 0xDB00;
@@ -94,6 +95,9 @@ function link(game, out, title) {
 changed:`);
   fs.writeFileSync(path.join(out, 'body-header.fth'), 'HIDE\n' + body.slice(0, header)); fs.writeFileSync(path.join(out, 'body-prep.fth'), 'HEX HIDE\n' + prep + '\nDECIMAL\n');
   const art = JSON.parse(fs.readFileSync('build/art/olmec/area-layout.json'));
+  const vineArt = olmecVines(JSON.parse(fs.readFileSync('build/art/olmec/window/sprite-window-layout.json')));
+  fs.writeFileSync(path.join(out, 'vine-chr.bin'), vineArt.chr);
+  fs.writeFileSync(path.join(out, 'vines.json'), JSON.stringify({ spriteClass: 3, page: vineArt.page, pairs: vineArt.pairs, poseStarts: vineArt.starts }));
   const fauna = process.env.OLMEC_WORSHIPPERS !== '0';
   const { page, spritesOf } = require('./area-beasts');
   const { at } = page('olmec'), worshipArt = spritesOf('olmec');
@@ -110,8 +114,10 @@ changed:`);
     `${hex(worshipFrames('sHawkLeft')[0])} CONSTANT L_HAWK_WORSHIP`,
     'CODE L_WORSHIP_FRAMES\n  .byte ' + worshipFrames('sCavemanWorshipR').join(' ') + '\nEND-CODE',
     `${hex(0x80 | SPRITES)} CONSTANT L_SPRITE_PAGE`, 'D6 CONSTANT WINDOW_USED',
+    '5FA CONSTANT VINE_RESTORE_SLOT', '5FB CONSTANT VINE_RESTORE_BANK',
     '666 CONSTANT BASEY', 'CODE OLMEC_BALL\n  ldy #11\n  jmp OLMEC_IN_TALL\nEND-CODE',
-    sprites, fs.readFileSync('forth/forth/game-olmec-sprite-page.fth', 'latin1')].join('\n'));
+    sprites, fs.readFileSync('forth/forth/game-olmec-sprite-page.fth', 'latin1'),
+    vineArt.source, fs.readFileSync('forth/forth/game-olmec-vines.fth', 'latin1')].join('\n'));
   fs.writeFileSync(path.join(out, 'effects-code.fth'), [
     `HEX ${hex(w.fixed('RAM_ALIAS'))} CONSTANT RAM_ALIAS`,
     ...['PUT_ITEM', 'PUT_BEAST', 'PUT_ROPE', 'FIRST_FRAMES', 'AT_SLOT'].map(n => `${hex(w.native(n))} CONSTANT L_${n}`),
@@ -119,7 +125,7 @@ changed:`);
     fs.readFileSync('forth/forth/game-olmec-effects.fth', 'latin1'),
     fs.readFileSync('forth/forth/game-olmec-things.fth', 'latin1')].join('\n'));
   fs.writeFileSync(path.join(out, 'effects-main.fth'), ': MAIN HOME OLMEC_EFFECTS OLMEC_THINGS ;\n');
-  fs.writeFileSync(path.join(out, 'tall-main.fth'), ': MAIN HOME TALL_DISPATCH BG_RESET_IMPL BG_BEGIN_IMPL BG_PART_IMPL BG_ARM_IMPL OLMEC_SPRITES ;\n');
+  fs.writeFileSync(path.join(out, 'tall-main.fth'), ': MAIN HOME TALL_DISPATCH BG_RESET_IMPL BG_BEGIN_IMPL BG_PART_IMPL BG_ARM_IMPL OLMEC_SPRITES OLMEC_VINES ;\n');
   let linker = fs.readFileSync('forth/tools/cross.js', 'utf8');            // a bank at A000 in the place of the one at C000
   for (const [a, b] of [["require('./asm')", `require(${JSON.stringify(path.resolve('forth/tools/asm'))})`], ['const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);'], ['const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + (now === 3 ? 0x2000 : 0));']]) { if (!linker.includes(a)) fail('cross.js has no ' + a); linker = linker.replace(a, () => b); }
   fs.writeFileSync(path.join(out, 'link-a000.js'), linker);
@@ -135,7 +141,8 @@ changed:`);
     out2.push(`${hex(value)} CONSTANT ${name}`);
   }
   const riser = fauna ? w.fixed('CREATURE_RISES') : 0;
-  out2.push(`${hex(w.fixed('CREATURE_MAKE'))} CONSTANT L_MAKER`, `${hex(riser)} CONSTANT L_RISER`,
+  out2.push(`${hex(w.fixed('WAIT-SPARE'))} CONSTANT L_WAIT_SPARE`,
+    `${hex(w.fixed('CREATURE_MAKE'))} CONSTANT L_MAKER`, `${hex(riser)} CONSTANT L_RISER`,
     `${hex(w.fixed('OLMEC_GOLD_DROP'))} CONSTANT L_GOLD_DROP`);
   const calls = fs.readFileSync('forth/forth/olmec-call.fth', 'latin1');
   fs.writeFileSync(path.join(out, 'olmec-ops.fth'), calls.replace(/^CODE OLMEC_DOOR\b[^]*?^END-CODE\n/m, ''));
@@ -150,7 +157,7 @@ changed:`);
 }
 function room(game, out) {
   const s = symbols(path.join(out, 'tall.sym')); fs.appendFileSync(path.join(out, 'olmec-link.fth'), `HEX\n${hex(s.get('TALL_DISPATCH') ?? fail('no TALL_DISPATCH'))} CONSTANT TALL_DISPATCH\nDECIMAL\n`);
-  const wrappers = ['BG_RESET_IMPL', 'BG_BEGIN_IMPL', 'BG_PART_IMPL', 'BG_ARM_IMPL'].map(name =>
+  const wrappers = ['BG_RESET_IMPL', 'BG_BEGIN_IMPL', 'BG_PART_IMPL', 'BG_ARM_IMPL', 'OLMEC_VINES'].map(name =>
     `CODE ${name.replace('_IMPL', '')}\n  lda #TALL_BANK\n  sta $5115\n  jsr $${hex(s.get(name) ?? fail('no ' + name))}\n  jmp L_ROM\nEND-CODE`);
   fs.writeFileSync(path.join(out, 'olmec-overlay.fth'), ['HEX', ...wrappers, 'DECIMAL', ''].join('\n'));
 }
@@ -201,6 +208,11 @@ function join(out, file) {
     if (rom.subarray(at, at + 4096).some(byte => byte !== 0)) fail('Olmec CHR bank ' + bank + ' is already in use');
     art.copy(rom, at, (bank - 128) * 4096, (bank - 127) * 4096);
   }
+  const { page } = JSON.parse(fs.readFileSync(path.join(out, 'vines.json')));
+  const vineOffset = chr + (area.physicalBase4K * 4 + area.windowBankBase1K + page) * 1024;
+  const vineChr = fs.readFileSync(path.join(out, 'vine-chr.bin'));
+  if (rom.subarray(vineOffset, vineOffset + 1024).some(Boolean)) fail('Olmec vine CHR padding is already in use');
+  vineChr.copy(rom, vineOffset);
   const tall = fs.readFileSync(path.join(out, 'tall.bank')), game = fs.readFileSync(path.join(out, 'olmec-game.bank'));
   put(TALL, tall, tallSymbols.get('OLMEC_SPRITES'));
   const effects = fs.readFileSync(path.join(out, 'effects.bank')), fx = symbols(path.join(out, 'effects.sym'));
