@@ -1310,14 +1310,10 @@ effects: ldy #0
   and #3
   cmp #3
   bne noJar
-  ldx OAMNEXT
-  beq jarFull
   iny
-  lda #7               \ offer the smoke before its shards
+  lda #7               \ the caller has checked for full OAM; zero here can be empty
   bne start
 noJar: clc
-  rts
-jarFull: sec
   rts
 start: sty GPX
   sta GI

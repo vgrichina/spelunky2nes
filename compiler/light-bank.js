@@ -73,7 +73,7 @@ change('  ldx L_CUR_SLOT\n  lda #0\n  sta L_PENDING,x\n  sta L_SCAN_DY\n', '  ld
 // The pattern behind floors: GL_TABLES brings it, with its mark, to where the level has it.
 change('ldy L_BACKDROP_READY', 'ldy $DD80');
 // The bank is full: words that call nothing in it run from RAM, in holes between the tables.
-const HOLES = { GL_WAY: 0xC600, GL_DROP: 0xC660, GL_FREE: 0xC700, GL_ADD: 0xC748, L_BACKDROP_TILE: 0xC780, GL_GROW: 0xCC74, GL_TEMPLE: 0xD400, GL_SMASH_LIGHT: 0xD4A0 }, inRam = [];
+const HOLES = { GL_SLOT_COVER: 0xC520, GL_WAY: 0xC600, GL_DROP: 0xC660, GL_FREE: 0xC700, GL_ADD: 0xC748, L_BACKDROP_TILE: 0xC780, GL_GROW: 0xCC74, GL_TEMPLE: 0xD400, GL_SMASH_LIGHT: 0xD4A0 }, inRam = [];
 for (const n of Object.keys(HOLES)) { const w = words(body).find(w => w.name === n); if (!w) throw Error('no ' + n); inRam.push(w); change(w.text, ''); }
 const made = new Set([...body.matchAll(/^(?:CODE|[0-9A-F]+ CONSTANT) (\S+)/gm)].map(m => m[1]));
 const numbers = [...own0].filter(([n]) => !made.has(n)), names = new Set((body + inRam.map(w => w.body).join('')).replace(/\\ .*$/gm, '').match(/[A-Za-z_]\w*/g));

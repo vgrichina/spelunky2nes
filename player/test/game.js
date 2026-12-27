@@ -907,8 +907,9 @@ function machine() {
     }
   }
   const video = WALL_TEST ? [0x2006, 0x2007, 0x4014, ...Array.from({ length: 1024 }, (_, i) => 0x5C00 + i)] : [];
-  const nes = s.nes = createNes(rom, { audio: false, watch: [...places.keys()], writes: [0x5205, 0x5206, ...SPY, ...video],
-    onWrite(a, v) { if (WALL_TEST && video.includes(a)) { if (inNmi) s.wallVideo?.(a, nes.state.line); return; } if (SPY.includes(a)) { const pc = nes.state?.pc ?? nes.pc, bank = nes.ram[sym.MAPPER_BANK] & 127; s.spied.push(`${a.toString(16)}=${v.toString(16)} by ${bank}:${pc.toString(16)} step ${result.steps}`); } else if (inNmi) result.stolen++; }, onExec(pc) { for (const [bank, f] of places.get(pc)) if (!bank || nes.ram[sym.MAPPER_BANK] === bank) f(); } });
+  const lightCull = process.env.LIGHT_CHECK ? require('./light-cull')(rom, path.join(control || dir, 'light/light.sym'), sym) : null;
+  const nes = s.nes = createNes(rom, { audio: false, debug: !!lightCull, watch: [...new Set([...places.keys(), ...lightCull?.watch ?? []])], writes: [0x5205, 0x5206, ...SPY, ...video],
+    onWrite(a, v) { if (WALL_TEST && video.includes(a)) { if (inNmi) s.wallVideo?.(a, nes.state.line); return; } if (SPY.includes(a)) { const pc = nes.state?.pc ?? nes.pc, bank = nes.ram[sym.MAPPER_BANK] & 127; s.spied.push(`${a.toString(16)}=${v.toString(16)} by ${bank}:${pc.toString(16)} step ${result.steps}`); } else if (inNmi) result.stolen++; }, onExec(pc) { lightCull?.observe(nes, pc); for (const [bank, f] of places.get(pc) ?? []) if (!bank || nes.ram[sym.MAPPER_BANK] === bank) f(); } });
   initializeRam(nes, 'random');
   const mem = a => a < 0x2000 ? nes.ram[a] : nes.prgRam[a - 0x6000];
   // the tiles that are lit: compiler/light-bank.js has them in the RAM of the light, the lamps as bits and three moving circles as spans of rows

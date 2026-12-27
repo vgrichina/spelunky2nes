@@ -865,11 +865,73 @@ CODE GL_COVER \ GX4, GY4: carry set if it is lit there
 dark: clc
 lit: rts
 END-CODE
+CODE GL_SLOT_COVER \ the tile at an ordinary slot's centre, with a one-tile cache for this draw
+  lda OFL,x
+  and #2
+  lsr a
+  sta GX4              \ a creature's corner is one tile from its centre
+  lda OXH,x
+  and #3
+  tay
+  lda OXL,x
+  .rep 3
+  lsr a
+  .end
+  ora upper,y
+  clc
+  adc GX4
+  bmi wrapped
+  cmp #84
+  bcs dark
+  sta GHALF
+  lda OYH,x
+  and #3
+  tay
+  lda OYL,x
+  .rep 3
+  lsr a
+  .end
+  ora upper,y
+  clc
+  adc GX4
+  and #127
+  cmp L_TILE_ROWS
+  bcs dark
+  sta GY4
+  cmp L_Y
+  bne fresh
+  lda GHALF
+  cmp L_X
+  beq cached
+fresh: lda GHALF
+  sta L_X
+  lda GY4
+  sta L_Y
+  jsr L_STATIC_COVER
+  bcs remember
+  jsr L_MOVING_COVER
+remember: lda #0
+  rol a
+  sta GTYPE
+cached: lda GTYPE
+  lsr a
+  rts
+dark: clc
+  rts
+wrapped: jsr GL_AT     \ carry from a wrapped centre X also goes into Y
+  jsr GL_COVER
+  lda #$FF
+  sta L_X
+  rts
+upper: .byte 0 32 64 96
+END-CODE
 CODE LIT_SEEN \ door: what is in the dark leaves the list of the pictures; LIGHT_HIDES: 1 idol's head, 2 Kali's, 80 boulder
   stx GSX
   lda #0
   sta GSEEN
   sta GOUT
+  lda #$FF
+  sta L_X
 loop: ldy GSEEN
   cpy SHOWN
   bcs others
@@ -883,8 +945,7 @@ loop: ldy GSEEN
 loose: ldy OTYPE,x
   lda LTYPE,y
   bne keep
-  jsr GL_AT
-  jsr GL_COVER
+  jsr GL_SLOT_COVER
   bcc next
 keep: ldx GSEEN
   ldy GOUT
