@@ -18,6 +18,9 @@ CODE OL_ITEM_SCAN
   sbc LOOSE
   cmp #16
   bne ordinary
+  lda SOLIDS_COUNT
+  cmp H_BLOCKCOUNT
+  bne ordinary
   lda LOOSE
   asl a
   asl a
@@ -39,17 +42,14 @@ CODE OL_ITEM_SCAN
   tya
   sbc DYN_MIN+3
   bcc loose
-ordinary: ldx #0
-  ldy #0
-  jsr axis_bounds
-  jsr DYN_CLEAR_NEAR
+ordinary: jsr prepare
   jmp DYN_SCAN_BOUNDED
 loose: cpx #0
   bne bounds
   jmp clear
 bounds: ldy DYN_MIN+3
   cpy DYN_MAX+3
-  bne ordinary
+  bne loose_only
   \ Round out the vertical strip so neighbouring items share an empty result.
   lda DYN_MIN+2
   and #$F0
@@ -84,8 +84,8 @@ block:
   cmp DYN_LEFT
   bcc next
   cmp DYN_RECORD
-  bcc ordinary
-  beq ordinary
+  bcc loose_only
+  beq loose_only
 next: cpx #0
   bne block
   sty OL_SCAN_PAGE
@@ -102,6 +102,16 @@ next: cpx #0
 clear: lda #0
   sta DYN_NEAR_COUNT
   rts
+\ This strip excludes the body, whose 16 records follow the loose prefix.
+loose_only: jsr prepare
+  lda LOOSE
+  sta DYN_LEFT
+  ldx #0
+  jmp DYN_SCAN_RANGE
+prepare: ldx #0
+  ldy #0
+  jsr axis_bounds
+  jmp DYN_CLEAR_NEAR
 \ The per-axis arithmetic of DYN_BOUNDS, including its clamp at the top.
 axis_bounds: lda DYN_DX,y
   bmi negative

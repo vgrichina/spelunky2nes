@@ -643,27 +643,7 @@ CODE DYN_CLEAR_NEAR
   .end
   rts
 END-CODE
-CODE DYN_SCAN_BOUNDED \ exact candidate scan after DYN_BOUNDS; A nonzero for a confirmed grid bin
-  cmp #0
-  beq scanall
-  ldy DYN_MIN+3
-  cpy DYN_MAX+3
-  bne scanall
-  ldx DYN_PAGE_FIRST,y
-  cpx #255
-  beq done
-  lda DYN_PAGE_LAST,y
-  sec
-  sbc DYN_PAGE_FIRST,y
-  lsr a
-  lsr a
-  clc
-  adc #1
-  sta DYN_LEFT
-  bne loop
-scanall: lda SOLIDS_COUNT
-  sta DYN_LEFT
-  ldx #0
+CODE DYN_SCAN_RANGE \ X is the first record offset, DYN_LEFT is the nonzero count.
 loop: lda SOLID_SOURCE,x
   cmp DYN_MIN
   lda SOLID_SOURCE+1,x
@@ -711,7 +691,31 @@ next: txa
   tax
   dec DYN_LEFT
   bne loop
-done: lda DYN_NEAR_COUNT
+  lda DYN_NEAR_COUNT
+  rts
+END-CODE
+CODE DYN_SCAN_BOUNDED \ exact candidate scan after DYN_BOUNDS; A nonzero for a confirmed grid bin
+  cmp #0
+  beq scanall
+  ldy DYN_MIN+3
+  cpy DYN_MAX+3
+  bne scanall
+  ldx DYN_PAGE_FIRST,y
+  cpx #255
+  beq empty
+  lda DYN_PAGE_LAST,y
+  sec
+  sbc DYN_PAGE_FIRST,y
+  lsr a
+  lsr a
+  clc
+  adc #1
+  jmp count
+scanall: ldx #0
+  lda SOLIDS_COUNT
+count: sta DYN_LEFT
+  jmp DYN_SCAN_RANGE
+empty: lda DYN_NEAR_COUNT
   rts
 END-CODE
 CODE DYN_NEAR_BOX \ BOX, BOXSIZE and DYN_DX/DY -> A = near count; BOX unchanged.
