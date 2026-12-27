@@ -12,6 +12,7 @@ const liveBridge = require('../tools/live-bridge');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
+  [0x1FD3, 'FX_ICE_DRIP'],
   [0x1FD6, 'GONE_BODY'], [0x1FD9, 'FIND-HEADS'], [0x1FDC, 'PRACTICE_ROUTE'], [0x1FDF, 'AT_EXIT'],
   [0x1FE2, 'CLEAR-RAM'], [0x1FE5, 'NEW-GAME'], [0x1FE8, 'SIZES'], [0x1FEB, 'RUBBLE'], [0x1FEE, 'IG-BRICK-VALUES'],
   [0x1FF1, 'FLARES-OUT'], [0x1FF4, 'IG_SPEEDS_ORDINARY'], [0x1FF7, 'GOES_OUT'], [0x1FFA, 'BLOCK_OUT'],
@@ -76,6 +77,120 @@ const write = (f, s) => fs.writeFileSync(path.join(dir, f), s, 'latin1');
 fs.mkdirSync(dir, { recursive: true });
 // The game supplies the palette pointer and draws the mine heart in the HUD.
 let engine = swap(read('forth/forth/engine.fth'), 'pal: lda $C500,y', 'pal: lda (PTR),y');
+engine = swap(engine, 'CODE PREPARE_DIRTY', `HEX
+05E9 CONSTANT REST_RASTER
+68C0 CONSTANT REST_TILE_COL
+68C1 CONSTANT REST_TILE_ROW
+68C2 CONSTANT REST_TILE_IDS
+68C6 CONSTANT REST_TILE_ATTR
+68C7 CONSTANT REST_TILE_READY
+68C8 CONSTANT REST_TILE_SLOT
+68C9 CONSTANT REST_TILE_CANDIDATE
+68CA CONSTANT REST_LIST_INDEX
+68CB CONSTANT REST_CACHE_WARM
+68CC CONSTANT REST_LOOK_PTR
+68CE CONSTANT REST_TILE_TYPE
+68D0 CONSTANT REST_UNDER
+CODE PREPARE_DIRTY`);
+engine = swap(engine, '  lda QCOUNT\n  beq done', '  lda QCOUNT\n  bne work\n  lda REST_RASTER\n  cmp #2\n  beq work\n  jmp done\nwork:');
+engine = swap(engine, '  and #$0A\n  beq cell\ntwocells: lda #2\n  sta ROWLEFT\ncell:', `  and #$0A
+  beq restore
+twocells: lda #2
+  sta ROWLEFT
+restore: lda REST_RASTER
+  cmp #2
+  beq departing
+  cmp #1
+  bne ordinary
+  \\ $68CB belongs to the temple's trap table outside an active mine overlay.
+  lda #0
+  sta REST_CACHE_WARM
+ordinary:
+  jmp cell
+departing:
+  lda #0
+  sta REST_RASTER
+  lda REST_LOOK_PTR
+  sta PTR
+  lda REST_LOOK_PTR+1
+  sta PTR+1
+  ldy #0
+  lda (PTR),y
+  cmp REST_UNDER+16
+  bne fresh
+  lda REST_CACHE_WARM
+  bne cached
+${Array.from({ length: 16 }, (_, i) => `  lda REST_UNDER+${i}\n  sta DIRTY+${i}`).join('\n')}
+cached: lda #16
+  sta QREADY
+  jmp next
+fresh:
+  lda REST_TILE_COL
+  sta QX
+  lda REST_TILE_ROW
+  and #$FE
+  sta QY
+  jmp first
+cell:`);
+engine = swap(engine, '  dec QCOUNT\n  lda #0\n  sta QINDEX', '  dec QCOUNT\nfirst: lda #0\n  sta QINDEX');
+engine = swap(engine, '  lda EXBYTE\n  sta DIRTY+3,x\n  inx', `  lda EXBYTE
+  sta DIRTY+3,x
+  lda REST_RASTER
+  cmp #1
+  bne ground
+  lda WROW
+  ora #1
+  cmp REST_TILE_ROW
+  bne ground
+  lda WCOL
+  and #$FE
+  cmp REST_TILE_COL
+  bne ground
+  lda REST_TILE_READY
+  bne paint
+  lda QINDEX
+  asl a
+  asl a
+  tay
+  lda DIRTY,x
+  sta REST_UNDER,y
+  lda DIRTY+1,x
+  sta REST_UNDER+1,y
+  lda DIRTY+2,x
+  sta REST_UNDER+2,y
+  lda DIRTY+3,x
+  sta REST_UNDER+3,y
+  lda QINDEX
+  cmp #3
+  bne paint
+  lda #1
+  sta REST_TILE_READY
+paint: ldy QINDEX
+  lda REST_TILE_IDS,y
+  sta DIRTY+2,x
+  lda REST_TILE_ATTR
+  sta DIRTY+3,x
+ground: inx`);
+engine = swap(engine, '  bne loop\n  dec ROWLEFT\n  beq done\n  lda QCOUNT\n  bne cell', '  beq next\n  jmp loop\nnext: dec ROWLEFT\n  beq done\n  lda QCOUNT\n  bne more\n  jmp done\nmore: jmp cell');
+const restDirty = /^CODE PREPARE_DIRTY\n([^]*?)^END-CODE/m.exec(engine);
+if (!restDirty) throw Error('game-link: no dirty preparation for the gameplay renderer');
+const fetchTile = /^CODE FETCH_TILE[^\n]*\n([^]*?)^END-CODE/m.exec(engine);
+if (!fetchTile) throw Error('game-link: no tile reader for the gameplay renderer');
+write('rest-dirty.asm', restDirty[1] + '\nFETCH_TILE:\n' + fetchTile[1]);
+engine = swap(engine, restDirty[0], `CODE PREPARE_DIRTY
+  lda QCOUNT
+  ora REST_RASTER
+  bne work
+  sta QREADY
+  rts
+work:
+  lda #$B7
+  sta $5115
+  jsr $A000
+  lda #$81
+  sta $5115
+  rts
+END-CODE`);
 engine = swap(engine, 'lda #$08       \\ HUD uses background only, including the very first visible line', 'lda #$18       \\ the HUD heart uses sprites');
 
 // --- the parts of the items' sources ---

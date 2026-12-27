@@ -23,23 +23,23 @@ CODE LIGHT-STEP ( pieces -- ) \ the light, if the level is dark, then the new ro
 lit: jmp LIGHT_DOOR
 END-CODE
 CODE LIT-COMMIT
-  lda QCOUNT
-  bne work
-  sta QREADY
-  rts
-work: ldy #$F4
   lda L_ENABLED
-  bne lit
-  jmp PREPARE_DIRTY
-lit: lda L_RUNS         \ one vblank does not hold much light and changed cells too: then they go with the first half of the next step
+  beq normal
+  lda QCOUNT
+  beq empty
+  lda L_RUNS         \ one vblank does not hold much light and changed cells too: then they go with the first half of the next step
   asl a
   adc L_TOTAL
   cmp #16
-  bcc few
+  bcs defer
+  ldy #$F4
+  jmp LIGHT_DOOR
+defer:
   lda #0
+empty:
   sta QREADY
   rts
-few: jmp LIGHT_DOOR
+normal: jmp PREPARE_DIRTY
 END-CODE
 : PLAY-STEP
   HERO-PART

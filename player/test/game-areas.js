@@ -117,9 +117,9 @@ function useArea(level, flags) {
   const chunks = a ? JSON.parse(own('area-layout.json')).spriteBytes / 8192 : SPRITE_TILES.length;
   const windows = Array.from({ length: chunks }, (_, i) => \`schr\${i ? '-' + i : ''}.bin\`);
   if (a === 1 || a === 3) for (const n of a === 1 ? ['sBubble', 'sDrip', 'sBone', 'sFrogFlameTrail'] : ['sBone', 'sBurn', 'sFlameTrail']) sprites[n] = laterSprites[n];
-  if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark') || require('../../compiler/particles').ICE_FX.includes(n))));   // the ice caves alone have these
+  if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark') || n === 'sDrip' || require('../../compiler/particles').ICE_FX.includes(n))));   // the ice caves alone have these
   city = golden ? file('city-xoc.bin') : null;
-  hud = art(a === 3 && !golden ? 'hud-temple.bin' : 'hud.bin');
+  hud = art(a && !golden ? 'hud-later.bin' : 'hud.bin');
   names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file(golden ? 'city-looks.bin' : 'looks.bin'); pal = file(golden ? 'city-pal.bin' : 'pal.bin'); chr = file('chr.bin');
   lavaCrest = a === 3 ? file('lava-crest.chr') : undefined;
   spriteTiles = Buffer.concat(windows.map(window));

@@ -23,7 +23,7 @@ function writeSharedReview(){
 }
 function build(root,out){
   fs.mkdirSync(out,{recursive:true});
-  const src=source(root), bg=background(src,true), sp=sprites(src,true), bank=streamBanks(sp), h=hud(src,true);
+  const src=source(root), bg=background(src,true), sp=sprites(src,true,false,false,0,bg.looks[bg.names.sBlock]), bank=streamBanks(sp), h=hud(src,true);
   const sc=screens(src,background(src),sp,h), scope=inventory(src,bg,sp,h,bank),rest=restSprites(src,sp);
   const write=(name,data)=>fs.writeFileSync(path.join(out,name),data);
   const json=(name,data)=>write(name,JSON.stringify(data,null,2)+'\n');

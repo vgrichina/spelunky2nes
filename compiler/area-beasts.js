@@ -75,7 +75,7 @@ const read = (area, f) => fs.readFileSync(path.join('build/art', area, /^(schr|f
 // the page of an area: as withGuests of compiler/game-bank.js gives it, nothing where an area has none yet
 function pictureNames(area) {
   const kinds = kindsFor(area) ?? [];
-  const extra = area === 'jungle' ? ['sManTrapEatTunnelL', 'sFishBoneTilt', 'sFrogFlameTrail', ...BODY_RIGHT, ...Object.values(JUNGLE_FX).map(([name]) => name)] : area === 'temple' ? ['sBone', 'sBurn', 'sFlameTrail'] : area === 'ice' ? require('./particles').ICE_FX : [];   // the tomb lord's
+  const extra = area === 'jungle' ? ['sManTrapEatTunnelL', 'sFishBoneTilt', 'sFrogFlameTrail', ...BODY_RIGHT, ...Object.values(JUNGLE_FX).map(([name]) => name)] : area === 'temple' ? ['sBone', 'sBurn', 'sFlameTrail'] : area === 'ice' ? [...require('./particles').ICE_FX, 'sDrip'] : [];   // the tomb lord's
   const regular = kinds.flatMap(b => [...b.sprites, ...b.more ?? []]).filter(n => !extra.includes(n));
   return [...new Set([...LEFT[area] ?? [], ...regular, ...extra])];
 }

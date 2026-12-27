@@ -433,10 +433,17 @@ wet: lda ASWIM
 effects: jsr FX_HERO
   jmp pose
 bubbles: lda LTIME
-  and #7
+  and #3
   bne pose
   lda AREA_NUMBER
-  cmp #1
+  cmp #2
+  bne swim
+  jsr FX_ICE_DRIP
+  jmp pose
+swim: cmp #1
+  bne pose
+  lda LTIME
+  and #7
   bne pose
   lda GIVEN
   beq pose

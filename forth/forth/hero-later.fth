@@ -532,14 +532,32 @@ loop: ldx H_NEAR-1,y
   ora H_BLOCKS,x
   and #15
   bne found
-  dey
-  bne loop
-  ldx HL_X
+  jmp overlap
 no: lda #0
   rts
 found: ldx HL_X
 yes: lda #1
   rts
+overlap: lda H_BLOCKS+2,x
+  eor #8               \ both aligned: a block in his row can still overlap his body
+  cmp H_Y
+  bne next
+  lda H_X              \ nearby coordinates differ by less than a page
+  sec
+  sbc H_BLOCKS,x
+  clc
+  adc H_HALF
+  beq next
+  sta HL_T
+  lda H_HALF
+  asl a
+  adc #15
+  cmp HL_T
+  bcs found
+next: dey
+  bne loop
+  ldx HL_X
+  jmp no
 END-CODE
 CODE HL_QUOTIENT \ A = m, |pixels| in HL_F, root in HL_T: m * pixels / root * 0.9, rounded -> A
   sta $5205

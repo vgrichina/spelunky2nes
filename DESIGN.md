@@ -159,7 +159,19 @@ This is the heart of the port. It runs on the NES, behind the walk between level
 ### Colour
 
 - Only 117 of 804 sprites use 3 colours or fewer; the hero uses 13 [M]. Plain bricks, jungle and ice blocks already have exactly 3.
-- **Background palettes, per area:** terrain; terrain with gold; wood, metal and stone things; backdrop and shops. The converter chooses the colours.
+- **Background palettes** in the later areas. Each slot lists four NES colours in hexadecimal. The Mines use the ordinary and special-room rows in [mine-palettes.json](overrides/mine-palettes.json).
+
+  | Area | BG0 | BG1 | BG2 | BG3 |
+  |---|---|---|---|---|
+  | Jungle | `0F 08 19 2A` | `0F 08 27 38` | `0F 07 2D 3D` | `0F 01 16 37` |
+  | Ice Caves | `0F 01 11 31` | `0F 01 27 38` | `0F 07 2D 3D` | `0F 14 16 37` |
+  | Temple | `0F 07 2D 37` | `0F 2D 27 38` | `0F 01 2D 3D` | `0F 27 16 37` |
+  | City of Gold | `0F 17 11 30` | `0F 07 17 38` | `0F 17 19 38` | `0F 01 16 37` |
+  | Olmec | `0F 07 2D 37` | `0F 17 28 38` | `0F 07 2D 3D` | `0F 01 16 37` |
+
+  Jungle earth uses olive `$08` in the caves and between levels. The transition ledges add lighter olive `$18`, and the playable Jungle uses greens `$19` and `$2A` for grass and leaves. Embedded ore in the Jungle, Ice Caves and Temple uses the local earth ink in BG1 with warm `$27` and pale `$38` gold. The Temple's rim is orange, and the Jungle and Ice Caves use black for the rim shadows.
+
+  Wood and most props formerly sharing BG1 use BG2 in the Jungle and Ice Caves and BG0 in the Temple. Ladders, doors and the Moai keep their existing rows, and the City keeps its own palette and its existing prop colours.
 - **Sprite palettes:** hero; two for the area's creatures; gold, items and fire.
 - **The hero, the damsel, the shopkeeper and the HUD are drawn by hand** from the start. Automatic reduction gives a first version of everything else, and hand-made files replace it where it looks poor (`overrides/`).
 - **Volume:** 7,550 different 8x8 tiles in all sprites, counting mirrored ones once [M]. That is 118 KB of 1 MB, before dropping endings and title art.
@@ -167,7 +179,7 @@ This is the heart of the port. It runs on the NES, behind the walk between level
 ### Dark levels
 
 - The original darkens everything outside circles of light: 96 px around the hero shrinking to 32, 96 around flares, 32 around torches [R].
-- NES: one background palette is all black. Each cell outside the light gets that palette, a write of one byte per cell. Sprites outside the light are not drawn.
+- NES: lit cells keep their usual palettes. An unlit cell uses the reserved black tile, and sprites outside the light are hidden.
 - The edge is in 8 px steps, not smooth. That should look right for this machine.
 
 ### Olmec
@@ -307,6 +319,7 @@ Decided 2026-12-22: mines first; publish in full. Running: B held, and walk then
 | smooth edge of light in dark levels | colours are per 8x8 cell |
 | the 8 px at the left edge of the playfield are black, 248 px remain | the per-cell colour table holds 32 columns, a scrolled picture needs 33 |
 | 1 changed cell a frame gets drawn (a big blast appears over several frames) | time in vblank; to be measured in E3 and improved if it shows |
+| a resting sprite can become background after its quarters have appeared underneath it. When the object moves or loses support, the sprite returns in the first changed picture. Up to one picture may still show the old tiles while the ordinary dirty queue removes them | the queue can send 16 quarters together. The ladder jar and the grid-aligned hanging spider fit in one picture. The spider uses plain grey in its four quarters, where the backdrop lines may disappear. New installations wait for a quiet queue and steady lighting. Dark edges stay sprites |
 | a blast checks up to four terrain candidates per turn. When blasts overlap, one takes a full turn per game step, longest wait first, and the others hold their pictures | on 56 fixed steps with several blasts, 4,679,880 → 4,112,967 cycles and 73 → 54 late pictures. In the 32 ordinary overlap states, 11 → 15 meet the 56,200-cycle budget. All 104 fixed single-blast steps keep the original turn and get faster |
 | a blast's reach grows in three stages instead of ten; at most 4 pieces of rubble are there at a time, one big and two small ones of a wall. They come where the original's do, but always at one of four places in the cell, wait up to 15 steps while the picture has no time for them, and go through push blocks and water; a push block that breaks makes none | the same |
 | while a bomb burns or explodes a step now and then takes 50 ms instead of 33 | about 1 such step in 38 in a hard test with several bombs at once; spreading the blast's hits over three steps was tried, left the original and gained nothing |
@@ -334,7 +347,7 @@ Decided 2026-12-22: mines first; publish in full. Running: B held, and walk then
 | Olmec's room sometimes needs three or more pictures for a logic step, including calm play | in the seed 4 replay, 446 of 2,493 calm steps are late and no step misses more than three pictures. Rebuilding the body overlay and updating creatures and loose gold share the two-picture budget. Each logic step still runs in order |
 | Olmec's worshippers kneel and rise by default. `OLMEC_WORSHIPPERS=0` builds the room without them | their rise restores a scene from the original. The seed 4 comparison used for the decision had 553 late calm steps out of 1,767 with worshippers and 290 out of 2,078 without them, about 15 and 7 percent slower than ideal. The default build now has 454 late calm steps out of 1,767 |
 | prices in a shop: on a line with more than 8 sprites the prices behind the nearest one flicker | the NES draws 8 sprites on a line; the farther prices take turns, so each is seen |
-| magma in levels 13–15 can leave a flame trail every other step if the last commit left nine spare pieces and an effect slot is free. A saucer’s ray leaves no trail | there are four slots shared with blood, smoke and flashes. The Ice Caves ray bank also has too little room for the emitter |
-| no drops of water fall from ice | the same four places; the ice caves' page of pictures also lacks the drop |
+| magma in levels 13–15 can leave a flame trail every other step if the last commit left nine spare pieces and an effect slot is free. A saucer’s ray leaves no trail | there are four slots shared with blood, smoke and flashes. The ray bank has three bytes free. At one birth per step and seven steps per trail sprite, a single ray can occupy seven places in Classic |
+| a water drop can fall from ice in the Ice Caves while a cosmetic slot and nine spare pieces are available | every fourth step checks one visible cell for an ice edge, a thin ice sheet or an ice lip. This approximates Classic's independent timers without drawing from the cave's random stream |
 | before the alien boss's wave one small picture runs to his middle, the original has six; smoke uses the picture of the poof | the same four places |
 | on European (PAL) consoles the game runs a sixth slower; emulators run it at full speed | those consoles draw 50 pictures a second, not 60; to be improved if somebody needs it |

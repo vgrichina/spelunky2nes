@@ -4,6 +4,9 @@ const {artIndices,ordinary} = require('./mine-colours');
 const mineProps = require('../overrides/mine-props.json');
 const {unusedLook} = require('./art-scope');
 const {gem} = require('./art-gems');
+const {itemTile} = require('./art-item-colours');
+const {things,THING} = require('./things');
+const alignedItems={sJar:'jar',sParaPickup:'paraPickup'};
 const {WALL_PALETTE,wallPicture,wallCell,foliage} = require('./art-wall');
 const {histogram,choose,quantize,render} = require('./art-colour');
 // Palette 2 pairs a brown shadow with gray rungs and stone; palette 3 supplies the blue backdrop and red accents.
@@ -47,9 +50,10 @@ function background(src, themed=false){
     if(looks.length>=256) throw Error('LOOK table full');
     const reason=unusedLook(name);
     if(reason){excluded.push({name,id:looks.length,reason});looks.length++;return;}
-    const pal=forced ?? choose(histogram([original],false),BG,false);
-    const p=override ?? (themed ? artIndices(name) : undefined) ?? quantize(original,BG[pal],false,map), {bank,ids}=banks.add(p), id=looks.length;
-    names[name]=id; ids.forEach((t,i)=>bins[i*256+id]=t); const display = (themed ? mineProps[name] : undefined) ?? pal;
+    const item=themed ? itemTile(name,original,0,palettes) : undefined;
+    const pal=item?.pal ?? forced ?? choose(histogram([original],false),BG,false);
+    const p=item?.p ?? override ?? (themed ? artIndices(name) : undefined) ?? quantize(original,BG[pal],false,map), {bank,ids}=banks.add(p), id=looks.length;
+    names[name]=id; ids.forEach((t,i)=>bins[i*256+id]=t); const display = item?.pal ?? (themed ? mineProps[name] : undefined) ?? pal;
     bins[1024+id]=display<<6|bank;
     looks.push({name,id,original,p,pal:display,rendered:render(p,16,16,palettes[display]),bank,ids});
   }
@@ -75,7 +79,10 @@ function background(src, themed=false){
   for(const name of new Set(namesToRead)){
     const meta=src.sprites.get(name);if(!meta) throw Error(`Missing ${name}`);
     const im=src.sprite(name);
-    const fixed=im.w===16&&im.h===16?im:blit(image(16,16),im,Math.floor((16-im.w)/2),Math.max(0,16-im.h));
+    const aligned=things[THING[alignedItems[name]]];
+    const x=aligned?aligned.dx-meta.ox:Math.floor((16-im.w)/2);
+    const y=aligned?aligned.dy-meta.oy:Math.max(0,16-im.h);
+    const fixed=im.w===16&&im.h===16&&!x&&!y?im:blit(image(16,16),im,x,y);
     const forced=/^s(?:Entrance|Exit|Block|Ladder|LadderTop)$/.test(name)?2:/^sCrate(?:Tile|Open)?$/.test(name)?1:/^s(Brick(?!Gold)|Cave|Block)/.test(name)?0:/^s(BrickGold|Gold(?!Egg))/.test(name)?1:undefined;
     const brickRamp=name==='sBlock'?{'272018':0,'493c2f':1,'70674e':2,'ad9b68':3}:/^sCrate(?:Tile|Open)?$/.test(name)?{'2c1613':0,'7b5443':1,'b7875c':2,'e4c072':3}:/^sGoldIdol(?:Tile)?$/.test(name)?{'261410':1,'632f1d':1,'c87a2c':3,'ff9519':2,'fff568':3,'fcff21':3,'ffffff':3}:/^s(?:Entrance|Exit)$/.test(name)?{'070c10':0,'151e28':1,'34465b':2,'47617e':3}:name==='sLadderTop'?{'261410':0,'632f1d':1,'8e5925':2,'404040':2,'808080':2,'c0c0c0':3,'ffffff':3}:name==='sLadder'?{'404040':2,'808080':2,'c0c0c0':3,'ffffff':3}:forced===0?{'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3}:undefined;
     const colors=gem(name,false);

@@ -4,7 +4,7 @@
 // lacks what never comes to him. So each picture is looked up by its name. The damsel, who may be carried in, brings her tiles along;
 // the rest (see NEVER) stays empty.
 const G = require('./game-bank');
-const NEVER = /^s(FakeBones|Skeleton|Shop(?!ping)|GiantSpider|Ghost|Boulder|GiantTikiHead|KaliHead|GTHHole|Scarab)/, WINDOWS = 4, WINDOW = 1024;
+const NEVER = /^s(FakeBones|Skeleton|Shop(?!ping)|GiantSpider|Ghost|Boulder|GiantTikiHead|KaliHead|GTHHole|Scarab)|^s(?:CrateOpen|LockedChestOpen|GoldBars?Draw)$/, WINDOWS = 4, WINDOW = 1024;
 // mines, own: { file: name => bytes, sprites: sprites.json }; old: the mines' two pages of withGuests, or pages as they are in the mines' art, { frames, page }; first: the first unused window after the area art
 function pages(mines, own, old, first, spare = []) {
   const position = w => spare[w]?.bank ?? first + w - spare.length;

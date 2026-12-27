@@ -4,7 +4,7 @@ const {source,image,blit,crop,scale,pngData}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {BG,BackgroundBanks,planar,background}=require('./tiles-mines');
 const {goldLook}=require('./art-gold');
-const {sprites,SPR,split,canonical,pack,encodePage}=require('./sprites-mines');
+const {sprites,SPR,ICE_SPR,TEMPLE_SPR,split,canonical,pack,encodePage}=require('./sprites-mines');
 const {histogram,choose,quantize,render,capHighlights}=require('./art-colour');
 const {stepsFor}=require('./art-timing');
 const {hud}=require('./art-screens');
@@ -21,8 +21,7 @@ const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes}=require('./
 const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
 const write=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),value);
-const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
-const TEMPLE_SPR=[SPR[0],[15,SPR[1][1],0x24,SPR[1][3]],[15,15,0x2d,0x30],SPR[3]];
+const {itemTile,ICE_BLOCK,BLOCK}=require('./art-item-colours');
 const TEMPLE_WALL_PALETTE=2;
 const TEMPLE_WALL=[15,0x01,0x2d,0x3d];
 const TEMPLE_LAVA=[15,0x27,0x16,0x37];
@@ -103,13 +102,22 @@ function areaBackground(src,base,area){
     if(l.name.startsWith('bg')&&!(l.name.startsWith('bgCave_')&&area.number<3)&&!area.backgrounds.some(n=>l.name.startsWith(n+'_')))continue;
     if(/Tile(?:_\d+)?$/.test(l.name))continue;
     if(reserveUnplaced(l.name))continue;
-    if(area.number===2&&l.name==='sIceBlock'){
-      const ice={'070c10':0,'002157':1,'003471':1,'0072bc':2,'6dcff6':2,ffffff:3};
-      add(l.name,l.original,0,quantize(l.original,palettes[0],false,ice));continue;
+    if(ice&&l.name==='sBlock'){
+      const original=src.sprite('sIceBlock');
+      // Keep the push block's LOOK number separate from ordinary ice terrain.
+      add(l.name,original,0,quantize(original,palettes[0],false,ICE_BLOCK),{distinct:true});continue;
+    }
+    if(temple&&l.name==='sBlock'){
+      add(l.name,l.original,0,quantize(l.original,palettes[0],false,BLOCK));continue;
+    }
+    if(ice&&l.name==='sIceBlock'){
+      add(l.name,l.original,0,quantize(l.original,palettes[0],false,ICE_BLOCK));continue;
     }
     if((area.number===2||area.number===3)&&/^s(?:Entrance|Exit)$/.test(l.name)){
       add(l.name,l.original,2,quantize(l.original,palettes[2],false,DOOR_INK));continue;
     }
+    const item=itemTile(l.name,l.original,area.number,palettes);
+    if(item){add(l.name,l.original,item.pal,item.p);continue;}
     const green=foliage(l.name,l.original,palettes,area.number);
     const pal=l.pal===0&&area.ramp.join(',')!==BG[0].join(',')?1:l.pal;
     const pixels=area.number===2&&l.name.startsWith('bgCave_')?quietDashes(l.p,3):l.p;
@@ -404,14 +412,15 @@ function colourPieces(original,ox,oy,pal,group,global,spritePalettes,area){
 }
 function bossCommon(base){
   const absent=new Set(['scarab','shopkeeper','damsel','giantSpiderHang','ghost','boulder']);
-  const props=new Set(['sGiantTikiHead','sKaliHead1','sKaliHead2','sKaliHead3','sGTHHole','sScarabDisp','sGiantSpiderDisp']);
+  // Olmec never uses the editor-only open props or the tally's gold art.
+  const props=new Set(['sCrateOpen','sLockedChestOpen','sGoldBarDraw','sGoldBarsDraw','sGiantTikiHead','sKaliHead1','sKaliHead2','sKaliHead3','sGTHHole','sScarabDisp','sGiantSpiderDisp']);
   const animations=base.animations.filter(a=>!absent.has(a.group)&&!props.has(a.name)&&(a.group!=='skeleton'||['sSkull','sBone','sBonesLeft'].includes(a.name)));
   const names=new Set(animations.map(a=>a.name)),keys=new Set(animations.flatMap(a=>a.frames.flatMap(f=>f.parts.map(p=>p.key))));
   return {...base,animations,global:new Map([...base.global].filter(([k])=>keys.has(k))),meta:Object.fromEntries(Object.entries(base.meta).filter(([n])=>names.has(n)))};
 }
 // Falling platforms, loose ice blocks and smash traps move, so they are sprites. Pictures that these areas never show give them their places,
 // so that the numbers of the frames stay those of the mines: the push block and the giant tiki head.
-const ICE_SOLIDS={sBlock:['sIceBlock',{'070c10':1,'002157':1,'6dcff6':2,'0072bc':2,'003471':1,ffffff:3}],sGiantTikiHead:['sDarkFall',{'0b141e':1,'11323e':1,'115393':2,'1271d3':2}]};
+const ICE_SOLIDS={sGiantTikiHead:['sDarkFall',{'0b141e':1,'11323e':1,'115393':2,'1271d3':2}]};
 const STONE={'000000':1,'272018':1,'261410':1,'493c2f':2,'70674e':2,'808080':2,ad9b68:3,ffffff:3,'404040':1,897158:3,c0c0c0:3,c00000:2,ff9519:3,fcff21:3},TEMPLE_SOLIDS={sGiantTikiHead:['sSmashTrap',STONE],sGTHHole:['sSmashTrapLit',STONE],sBoulderRotateR:[['sCeilingTrap'],['sDoor',16],['sDoor',0],['sCeilingTrapS',,2]]};
 {const [ceiling,low,up,half]=TEMPLE_SOLIDS.sBoulderRotateR;Object.assign(TEMPLE_SOLIDS,{sBoulder:[ceiling],sBoulderRotateL:[half,up,low,ceiling]});}    // the same numbers    // smash traps under way; the ceiling, the lower and the upper half of a door, the ceiling with its teeth half out
 function movingSolids(src,animations,global,palettes,solids){
@@ -447,7 +456,7 @@ function areaSprites(src,base,area){
   const global=new Map(base.global);
   const common=base.animations.map(a=>{
     if(area.number===3&&a.pal===1)return {...a,frames:a.frames.map(f=>templeGreen(a,f,global))};
-    if((area.number===2||area.number===3)&&a.pal===2&&a.group!=='heroHead')
+    if((area.number===2||area.number===3)&&a.pal===2&&a.group!=='heroHead'&&a.name!=='sBlock')
       return {...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))};
     return a;
   });
@@ -731,7 +740,7 @@ function lavaCrest(bg){
 
 function buildArea(root,out,name){
   const area=areas[name];if(!area)throw Error('Unknown area '+name);
-  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src,false,name==='ice',name==='ice'||name==='temple'),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp,area.number),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
+  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),bg=areaBackground(src,baseBG,area),baseSP=sprites(src,false,name==='ice',name==='ice'||name==='temple',area.number,bg.looks[bg.names.sBlock]),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp,area.number),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
   if(bg.city){
     write(out,'lava-crest.chr',lavaCrest(bg));
@@ -753,19 +762,17 @@ function buildArea(root,out,name){
   const used=boss?new Set(['sOlmecJewel','sYellowBall','sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sPsychicCreate','sYellowTrail',...require('./area-beasts').pictureNames('olmec')]):null;
   const installed=boss?{...sp,animations:sp.animations.filter(a=>!sp.extra.includes(a)||used.has(a.name))}:sp;
   let installedStream=stream;
-  if(name==='ice'){
-    // Standing, running, stunned, falling and held Yetis share the same
-    // window. Leave their throw animation to the ordinary stream pack.
-    const yetis=installed.animations.filter(a=>/^sYeti(?!King|Throw)/.test(a.name)).map(a=>a.name);
-    installedStream=compactBanks(installed,undefined,yetis);
-  }
-  if(boss||name==='jungle'){
+  if(boss||name==='jungle'||name==='ice'){
     // Each fixed picture already has its tiles. Pack the larger moving animations first.
     const ordered=installed.animations.map(animation=>({animation,pairs:new Set(animation.frames.flatMap(f=>f.parts.map(p=>p.key))).size}));
     ordered.sort((a,b)=>b.pairs-a.pairs);
     // The mouth's head or turn uses one window. Its body and the smaller fish share the other.
     const lake=name==='jungle'?['sPiranhaLeft','sDeadFishLeft','sFishBone','sFishBoneTilt','sJawsBody1L','sJawsBody2L','sJawsBody3L']:[];
-    installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixedSpriteTiles(installed).fixedKeys,lake);
+    // In Ice the ordinary Yeti poses share one window. Keep the fixed
+    // copies available to the priority pass when other windows are lent.
+    const yetis=name==='ice'?installed.animations.filter(a=>/^sYeti(?!King|Throw)/.test(a.name)).map(a=>a.name):[];
+    const fixed=name==='ice'?undefined:fixedSpriteTiles(installed).fixedKeys;
+    installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixed,[...lake,...yetis]);
   }
   const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(installed,installedStream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
   const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0;

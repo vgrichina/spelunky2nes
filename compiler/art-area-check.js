@@ -6,7 +6,6 @@ const {areas}=require('./art-area-config');
 const {PALETTES:CITY_PALETTES}=require('./art-city');
 const {wallPicture}=require('./art-wall');
 const {sprites}=require('./sprites-mines');
-const {source}=require('./art-images');
 const {rgbOf}=require('./art-colour');
 const {basicHeadPixels}=require('./art-check');
 const {pictureNames}=require('./area-beasts');
@@ -14,7 +13,7 @@ const {slotFor,pairFor,tileFor}=require('./art-windows');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name)).map(f=>path.join(e.name,f)):[e.name]);}
 function check(root,out,name){
-  const repeat=path.join(path.dirname(out),'repeat-P2-'+name),{bg,sp,window,used,boss}=buildArea(root,repeat,name);
+  const repeat=path.join(path.dirname(out),'repeat-P2-'+name),{src,bg,sp,window,used,boss}=buildArea(root,repeat,name);
   for(const n of files(repeat))assert(fs.readFileSync(path.join(repeat,n)).equals(fs.readFileSync(path.join(out,n))),n+' deterministic output');
   const file=n=>fs.readFileSync(path.join(out,n)),looks=file('looks.bin'),chr=file('chr.bin'),pal=file('pal.bin');
   assert.equal(looks.length,1280);assert.equal(pal.length,32);assert(used<=24*4096,`${name} exceeds CHR allocation`);
@@ -42,6 +41,18 @@ function check(root,out,name){
   if(name==='ice'){
     assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
     assert.deepEqual([...pal.subarray(12,16)],[0x0f,0x14,0x16,0x37]);
+    const wall=bg.looks[bg.names.sIceBlock], block=bg.looks[bg.names.sBlock];
+    const frame=sp.animations.find(a=>a.name==='sBlock').frames[0];
+    assert.notEqual(block.id,wall.id);
+    assert.equal(block.pal,0);
+    assert.deepEqual(block.p,wall.p,'push block keeps the ordinary ice stripe pattern');
+    assert.equal(frame.parts.length,2);
+    assert(frame.parts.every(p=>(p.attr&3)===2),'ice block uses S2');
+    for(let i=0;i<256;i++){
+      assert.equal(frame.p[i]===3,wall.p[i]===3,'ice stripe '+i);
+      if(frame.p[i]===1)assert((i&15)>=14||i>=13*16,'ice shadow on the lower or right bevel');
+    }
+    assert(frame.p.includes(2),'ice body uses $21');
     for(let i=0;i<3;i++){
       const beam=bg.looks[bg.names['sBarrier_0_'+i]];
       assert.equal(beam.pal,3);assert(beam.p.includes(1));assert(!beam.p.includes(2));
@@ -106,7 +117,10 @@ function check(root,out,name){
       const map=layout.initialBanks.slice();if(p.banks[id]!==255)map[p.slots[id]]=p.banks[id];
       decode(p.win,wa,physical,t=>map[slotFor(t)]*1024+pairFor(t)*32);frames++;
       for(const alt of alts[m.page][id]){decode(p.win,wa,physical,t=>alt.bank*1024+pairFor(t)*32,alt);alternates++;}
-      if(a.frames[i].original.w<=16)assert(f.max<=2);
+      if(a.frames[i].original.w<=16){
+        const limit=/^s(?:Block|Jetpack(?:Right|Left))$/.test(a.name)?4:2;
+        assert(f.max<=limit,a.name+' OAM per scanline');
+      }
     }
   }
   if(name==='temple'||name==='olmec'){
@@ -125,12 +139,11 @@ function check(root,out,name){
     }
   }
   const forms=file('look-forms.bin');assert.equal(forms.length,bg.forms.length*5);assert.deepEqual(forms,Buffer.from(bg.forms.flat()));for(const form of bg.forms)assert(form[4]%64*4096<chr.length);
-  const base=sprites(source(root)),layoutData=JSON.parse(file('area-layout.json'));
-  const warmKeepers=new Set(['ice','temple'].includes(name)?base.animations.filter(a=>a.group==='shopkeeper').map(a=>a.name):[]);
+  const base=sprites(src,false,name==='ice',name==='ice'||name==='temple',areas[name].number,bg.looks[bg.names.sBlock]);
+  const layoutData=JSON.parse(file('area-layout.json'));
   for(const [n,m] of Object.entries(base.meta)){
     if(!sp.meta[n]&&name==='olmec'){assert(layoutData.omittedCommon.includes(n));continue;}
-    const expected=warmKeepers.has(n)?{...m,palette:0}:m;
-    assert.deepEqual(sp.meta[n],expected,`${n}: common sprite ID and appearance changed`);
+    assert.deepEqual(sp.meta[n],m,`${n}: common sprite ID and appearance changed`);
   }
   assert.equal(layoutData.prgFrameBankCount,8);assert(sp.pages.length<=8);
   if(bg.city){

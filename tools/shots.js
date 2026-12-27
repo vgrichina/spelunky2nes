@@ -17,26 +17,26 @@ const { KEYS } = require('./readme-shots');
 // Some close-ups use temporary invincibility while the actors take their pose.
 const SCENES = [
   ['title',               0, 0, 0, null,       null,       ['title', 'LEFT:64', 12]],
-  ['tutorial',            0, 0, 0, null,       null,       ['practice', 90]],
+  ['tutorial',            0, 0, 0, null,       null,       ['practice', [264,168], 66, 'B:16']],
   ['play',                1, 5, 0, null,       null,       ['LEFT:30', 'LEFT+B:8']],
   ['dice',                2, 22, 0, [360,120], [264,16],   [60]],
   ['altar',               4, 22, 0, [536,120], [376,16],   [60]],
   ['giant-spider',        3, 46, 0, [344,120], [212,16],   ['LEFT:26', 72]],
   ['damsel',              4, 3, 0, [200,424],  [104,304],  [50]],
-  ['boulder',             1, 13, 0, [584,120], [384,16],   [20, 'DOWN:10', 'DOWN+B:6', 'LEFT:60', 184]],
+  ['boulder',             1, 13, 0, [584,120], [384,16],   [20, 'DOWN:10', 'DOWN+B:6', 'LEFT:14', 178, 'LEFT:52']],
   ['explosion',           1, 5, 0, [328,248],  [168,128],  [20, 'LEFT:3', 'SELECT+B:4', 244]],
   ['ghost',               4, 14, 0, [488,504], [328,337],  [20, { LTIME: [4490,2] }, 200]],
   ['dark',                2, 3, 0, [536,120],  [408,16],   [60]],
   ['jungle',              8, 1, 0, [488,472],  [384,337],  [40]],
   ['monkey',              6, 4, 0, [392,520],  [264,337],  [170]],
-  ['mantrap',             6, 1, 0, [312,472],  [152,337],  [40]],
+  ['mantrap',             6, 1, 0, [216,472],  [112,337],  [24, 'RIGHT+A:16'], { guard: true }],
   ['spears',              8, 1, 0, [360,216],  [264,96],   [62], { life: 16 }],
   ['kali',                6, 5, 0, [520,488],  [380,337],  [60]],
   ['lake',                8, 16, 0, [216,616], [56,465],   [65], { guard: true }],
   ['idol',                5, 4, 0, [408,40],   [248,0],    [20, 'DOWN:12', 'DOWN+B:8', 'LEFT+B:12']],
   ['graveyard',           8, 3, 0, [280,344],  [127,224],  [40]],
   ['skull',               5, 22, 0, [232,440], [79,337],   [75]],
-  ['dark-graveyard',      5, 86, 0, null,      null,       [30]],
+  ['dark-graveyard',      5, 86, 0, [232,104], [104,0],    [58]],
   ['market',              7, 1, 3, [424,248],  [264,128],  [60], { life: 16, money: 60000 }],
   ['tunnel-man',          4, 0x12345678, 0, null, null,    ['between', 350]],
   ['shop',                6, 3, 0, [120,248],  [0,128],    [60], { guard: true }],
@@ -45,13 +45,13 @@ const SCENES = [
   ['ice-alien-ship',      10, 6, 4, [424,232],  [328,112], [56], { guard: true }],
   ['ice-alien-boss',      10, 6, 4, [568,216],  [416,96],  [56], { guard: true }],
   ['ice-moai',            10, 6, 0, [216,200],  [120,80],  [55], { guard: true }],
-  ['ice-frozen-caveman',   9, 19, 0, [104,72],  [0,0],     [50], { guard: true }],
+  ['ice-frozen-caveman',   9, 19, 0, [136,72],  [24,0],    [48], { guard: true }],
   ['ice-springs',         10, 1, 0, [408,104],  [280,0],   [42, [376,104], 43], { guard: true }],
   ['ice-spikes',          11, 10, 4, [360,376], [264,256], [40], { guard: true }],
   ['ice-shop',            10, 11, 0, [104,248], [0,128],   [70], { guard: true }],
   ['ice-ufo',              9, 19, 0, [472,72],  [376,0],   [54], { guard: true }],
   ['ice-damsel',          12, 19, 4, [488,392], [328,272], [30], { guard: true }],
-  ['temple-play',         14, 2, 0, [200,248],  [104,128], [134], { guard: true }],
+  ['temple-play',         14, 2, 0, [232,296],  [136,160], [34], { guard: true }],
   ['temple-hawkman',      13, 2, 0, [168,248],  [72,128],  [76, [168,248], 12], { guard: true }],
   ['temple-tomb-lord',    13, 3, 0, [248,120],  [152,16],  [134], { guard: true }],
   ['temple-smash-trap',   13, 3, 0, [312,72],   [216,0],   [134], { guard: true }],
@@ -113,6 +113,18 @@ function shoot(rom, sym, scene, file) {
       wait(1);
     }
   };
+  // STATUS and SAY_CHANGES write these tiles to the HUD nametable on page 1.
+  // After speech, the icons can return several frames before the numbers.
+  const hudReady = () => [
+    [0x44, 2, read('H_HP', 2)],
+    [0x48, 2, read('BOMBS')],
+    [0x4c, 2, read('ROPES')],
+    [0x50, 6, read('MONEY', 3)],
+  ].every(([cell, width, value]) => {
+    const digits = String(value).padEnd(width, ' ');
+    const tiles = nes.vram.subarray(0x400 + cell, 0x400 + cell + width);
+    return digits.length === width && tiles.every((tile, i) => tile === digits.charCodeAt(i));
+  });
   const put = ([x, y], view) => {
     live.execute(`put ${x} ${y}`);
     if (view) {
@@ -186,6 +198,8 @@ function shoot(rom, sym, scene, file) {
       wait(Number(frames), keys.split('+').reduce((pad, key) => pad | KEYS[key], 0));
     }
   }
+  // The title and tally have their own layout. Practice uses this row for the lesson.
+  if (level && name !== 'tunnel-man') untilFrame(hudReady, 'complete HUD', 90);
   if (nes.warnings.size) throw Error([...nes.warnings].join(', '));
   const hp = read('H_HP', 2);
   if (name !== 'title' && name !== 'tunnel-man' && (read('H_DEAD') || hp < 1 || hp > 99 || read('HLEVEL') !== level)) {

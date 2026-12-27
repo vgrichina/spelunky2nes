@@ -13,7 +13,7 @@ const { assemble } = require('../forth/tools/asm');
 const CITY_BANK = 92, CITY_ENTRY = 0xDDA0, CITY_FIRST = 0xDD81;
 const CITY_TILES = 0xDE80, CITY_ATTR = 0xDF00;
 const CITY_MARK = 0xE4;
-const TEMPLE_HUD = 126, SHARED_HUD = 127;
+const CITY_HUD = 126;
 const firstHud1K = bank => (bank & 63) * 4;
 const TABLES = 0x100, BLOCK = 0xD800, CODE = 0xD880;
 const PALETTE_VARIANTS = 0xDB00, PALETTE_END = 0xDB80, PALETTE_BYTES = 3 * 32;
@@ -46,7 +46,7 @@ function block(game, a) {
   const out = Buffer.alloc(CODE - BLOCK);
   out.set(copied);
   // frame bank, number, sprite base, region, first HUD bank
-  out.set([l.frameFirst | 128, a, base(a), l.region, firstHud1K(a === 3 ? TEMPLE_HUD : l.hud4K)], 0x70);
+  out.set([l.frameFirst | 128, a, base(a), l.region, firstHud1K(l.hud4K)], 0x70);
   return { bytes: out, rest };
 }
 const base = a => a ? JSON.parse(fs.readFileSync(`build/art/${AREAS[a]}/area-layout.json`)).windowBankBase1K : 32;
@@ -63,7 +63,7 @@ function bank(game, title, out) {
 
 function cityBank(game, temple, file, base4K, names, masks) {
   const data = Buffer.from(temple), looks = file('city-looks.bin');
-  data[BLOCK - 0xC000 + 0x74] = firstHud1K(SHARED_HUD);
+  data[BLOCK - 0xC000 + 0x74] = firstHud1K(CITY_HUD);
   const palette = file('city-pal.bin'), xoc = file('city-xoc.bin');
   if (looks.length !== 1280 || palette.length !== 32 || xoc.length !== 241 || xoc[0] > 226) fail('invalid City art tables');
   looks.copy(data, 0, 0, 0x400);
@@ -107,9 +107,12 @@ function join(game, title, out, gen) {
   const variantAt = PALETTE_VARIANTS - 0xC000;
   const backdropAt = behind.ADDRESS - 0xC000;
   const variants = fs.readFileSync(path.join(game, 'art/pal-levels.bin'));
+  const policyAt=PALETTE_END-0xC000;
   if (!empty(mines.subarray(BLOCK - 0xC000, variantAt)) ||
       !mines.subarray(variantAt, variantAt + PALETTE_BYTES).equals(variants) ||
-      !empty(mines.subarray(variantAt + PALETTE_BYTES, backdropAt)) ||
+      !empty(mines.subarray(variantAt + PALETTE_BYTES, policyAt)) ||
+      !mines.subarray(policyAt,policyAt+128).equals(G.shopTiles(0)) ||
+      !empty(mines.subarray(policyAt+128,backdropAt)) ||
       !empty(mines.subarray(backdropAt + behind.SIZE))) fail('unexpected data in bank 2 after D800');
   finish(0, at(2));
   const generator = fs.readFileSync(gen); if (generator.length !== 8 * K8) fail(gen);
@@ -144,18 +147,6 @@ function join(game, title, out, gen) {
       const alternate = file('lava-crest.chr'), crest = 3 * 64 + l.chr4K % 64;
       if (alternate.length !== bg.length) fail('wrong size for the Temple lava CHR');
       chr(crest, Buffer.concat([alternate, rope]), 256);
-      // The normal Temple grey row uses navy for the wall. Its background
-      // bomb icon needs neutral grey where the shared HUD uses dark brown.
-      const hud = Buffer.from(tiles(0).subarray(0, K4));
-      const bomb = JSON.parse(minesFile('hud.json')).icons.sBombIcon.tiles;
-      for (const tile of bomb) for (let y = 0; y < 8; y++) {
-        const lo = tile * 16 + y, hi = lo + 8;
-        const shadow = hud[lo] & ~hud[hi];
-        hud[lo] ^= shadow;
-        hud[hi] |= shadow;
-      }
-      chr(TEMPLE_HUD, hud, SHARED_HUD);
-      fs.writeFileSync(path.join(game, 'art', 'hud-temple.bin'), hud);
     }
     // the two pages of sprites that the game draws, with the numbers of the mines, then the pages with the area's own
     const sprites = JSON.parse(file('sprites.json'));
@@ -191,11 +182,26 @@ function join(game, title, out, gen) {
     mines.copy(data, 0x600, 0x600, 0x1700);
     // Later areas reuse their own palette in all three variant slots.
     for (let i = 0; i < PALETTE_BYTES; i += 32) palette.copy(data, variantAt + i);
+    G.shopTiles(a).copy(data,policyAt);
     behind.packBehind(names, data, masks).copy(data, backdropAt);
     finish(a, data); put(l.prg, data);
     if (a === 3) put(CITY_BANK, cityBank(game,data,file,l.backgroundBase,names,masks));
     layouts.push(`${AREAS[a]}: ${bg.length >> 10} + ${olmec ? olmec.chr.length / 1024 : windows.length * 8} KB of tiles`);
   }
+  // City BG2 uses brown, green and gold. Keep its bomb with those inks.
+  const hud = Buffer.from(tiles(0).subarray(0, K4));
+  chr(CITY_HUD, hud, areas[3].hud4K);
+  // BG2 ink 2 is grey in ordinary later areas. Move the bomb's warm
+  // shadow there and keep its light grey highlight. Mines use their own icon.
+  const bomb = JSON.parse(minesFile('hud.json')).icons.sBombIcon.tiles;
+  for (const tile of bomb) for (let y = 0; y < 8; y++) {
+    const lo = tile * 16 + y, hi = lo + 8;
+    const shadow = hud[lo] & ~hud[hi];
+    hud[lo] ^= shadow;
+    hud[hi] |= shadow;
+  }
+  for (const bank of new Set(areas.map(a => a.hud4K))) hud.copy(tiles(bank));
+  fs.writeFileSync(path.join(game, 'art', 'hud-later.bin'), hud);
   fs.writeFileSync(path.join(out, 'areas.nes'), rom);
   console.log(`areas: ${code.length} bytes of code in each data bank; ${layouts.join(', ')}`);
 }

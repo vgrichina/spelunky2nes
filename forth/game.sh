@@ -83,7 +83,8 @@ node forth/tools/cross.js --release --bank "$OUT/fixed.fth" --bank $G/game-text.
   "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/collide.fth" "$F/objects.fth" "$F/draw.fth" "$OUT/hero-tables.fth" "$F/hero.fth" "$F/sound.fth" "$F/music.fth" "$OUT/more-call.fth" \
   "$OUT/game-data.fth" "$OUT/more-base.fth" "$OUT/fixed.fth" $G/game-text.fth $G/game-tally.fth "$OUT/pose-data.fth" $G/game-pose.fth "$OUT/more-main.fth"
 node compiler/game-bank.js --code "$OUT" "$M"/mobs-1[5-7].bin $(ls "$M"/mobs-2[34].bin 2> /dev/null) "$OUT"/items-7.bin "$OUT"/items-18.bin "$OUT"/items-19.bin "$OUT"/items-20.bin "$OUT"/items-25.bin "$OUT"/items-26.bin "$OUT"/items-27.bin "$OUT"/items-28.bin "$OUT"/items-29.bin
-node forth/tools/nes.js "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
+node forth/tools/nes.js --prg 1024 "$OUT/game.nes" "$OUT/vm.bin" "$OUT/game.img" "$OUT/chr.bin" "$OUT/data.bin"
+node compiler/rest-raster.js "$OUT" "$OUT/game.nes"
 # the title room: banks 81-87 and CHR 152-191, which make it 1 MB of each
 if [ "$DEV" ]; then
   GAME=$OUT OUT=build/live/title AREA_OUT=build/live/areas OLMEC_GAME_OUT=build/live/olmec sh forth/title.sh

@@ -7,9 +7,10 @@ const {sprites}=require('./sprites-mines');
 const {streamBanks}=require('./art-banks');
 const {windows,planWindows,tileFor,slotFor,pairFor}=require('./art-windows');
 const {overlayRope}=require('./art-ropes');
+const {basicHeadPixels}=require('./art-check');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 function verify(root,out){
-  const src=source(root),bg=background(src,true),sp=sprites(src,true),stream=streamBanks(sp),w=windows(sp,stream),rope=overlayRope(src,bg),dir=path.join(out,'window');
+  const src=source(root),bg=background(src,true),sp=sprites(src,true,false,false,0,bg.looks[bg.names.sBlock]),stream=streamBanks(sp),w=windows(sp,stream),rope=overlayRope(src,bg),dir=path.join(out,'window');
   const file=n=>fs.readFileSync(path.join(dir,n)),json=n=>JSON.parse(file(n)),suffix=i=>i?'-'+i:'';
   const layout=json('sprite-window-layout.json'),colors=json('sprites.json'),alternates=json('frame-alternates.json');
   assert.deepEqual(colors,sp.meta);assert.deepEqual(layout,w.layout);assert.deepEqual(json('sprite-window-inventory.json'),w.inventory);
@@ -36,8 +37,10 @@ function verify(root,out){
     const mask=page.masks[id],bank=page.banks[id],slot=page.slots[id],mapping=layout.initialBanks.slice();
     if(a.group==='hero'){assert.equal(slot,0);assert.equal(mask,0);heroCount++;}else if(bank===255){assert.equal(slot,255);staticCount++;}else assert.equal(slot,layout.flexSlots[0]);
     if(bank!==255){assert(bank<layout.bankCount);mapping[slot]=bank;}
+    const head=a.variant==='BASIC_HEAD';
+    const expected=head?basicHeadPixels(f.original):f.p;
     function draw(map,alternative,altSlot){
-      const pixels=Buffer.alloc(f.p.length);
+      const pixels=Buffer.alloc(expected.length);
       for(let j=0;j<n;j++){
         const b=at+1+j*4,dy=page.frames.readInt8(b),dx=page.frames.readInt8(b+3),tile=alternative?tileFor(altSlot,alternative.pairs[j]):page.frames[b+1],attr=page.frames[b+2];
         assert.equal(attr,f.parts[j].attr);assert.equal(dx,f.parts[j].dx);assert.equal(dy,f.parts[j].dy);
@@ -45,10 +48,10 @@ function verify(root,out){
         if(!alternative&&page.banks[id]===255)assert(mask&(1<<slotFor(tile)));
         for(let y=0;y<16;y++)for(let x=0;x<8;x++){
           const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(physical,base+(py>>3)*16,px,py%8),X=dx+a.ox+x,Y=dy+a.oy+y;
-          if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);pixels[Y*f.original.w+X]=v;}
+          if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);pixels[Y*f.original.w+X]=head?((attr&3)<<2)|v:v;}
         }
       }
-      assert.deepEqual(pixels,f.p,`${a.name}-${i}`);
+      assert.deepEqual(pixels,expected,`${a.name}-${i}`);
     }
     draw(mapping);checked++;
     for(const alt of alternates[m.page][id]){

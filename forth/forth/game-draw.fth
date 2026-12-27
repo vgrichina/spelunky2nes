@@ -1510,12 +1510,13 @@ ice: lda EFF_XH,x      \ ICE_FX of compiler/particles.js
   jsr east             \ two a step to the middle of the boss
   lda EFF_A,x
 slow: tax
-  lda poofs,x
+  lda icephase,x
   clc
   adc icefirst,y
   tay
   lda icefx,y
   jmp third
+icephase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7 8 8 8  \ cold frames at floor(age * 0.4)
 icefirst: .byte 0 5 14 22
 icefx: .byte F_ICE0 F_ICE1 F_ICE2 F_ICE3 F_ICE4 F_ICE5 F_ICE6 F_ICE7 F_ICE8 F_ICE9 F_ICE10 F_ICE11 F_ICE12 F_ICE13
   .byte F_ICE14 F_ICE15 F_ICE16 F_ICE17 F_ICE18 F_ICE19 F_ICE20 F_ICE21 F_ICE22 F_ICE23 F_ICE24 F_ICE25 F_ICE26 F_ICE27
@@ -1562,8 +1563,13 @@ drip: asl a
   sta SPRY
   bcc falling
   inc SPRY+1
-falling: lda #F_DRIP
+falling: lda AREA_NUMBER
+  cmp #2
+  beq colddrip
+  lda #F_DRIP
   bne third
+colddrip: lda #F_ICE_DRIP
+  jmp third
 bones: lsr a
   tax
   lda arc,x

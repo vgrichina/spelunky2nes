@@ -150,6 +150,13 @@ function drawGround(p, out, colours, from, to) {
     const e = table[1024 + l], t = (e & 63) * 4096 + table[q * 256 + l] * 16 + (wy & 7);
     if (p.lit && !p.lit(wx >> 3, wy >> 3)) out.fill(colours[0], at, at + n);       // in the dark
     else for (let i = 0; i < n; i++) { const b = bits(groundChr, t, (wx & 7) + i); out[at + i] = colours[b && (e >> 6) * 4 + b]; }
+    const raster = p.raster;
+    if (raster && wx >> 4 === raster.col && wy >> 4 === raster.row) {
+      for (let i = 0; i < n; i++) {
+        const dot = raster.ink[(wy & 15) * 16 + ((wx + i) & 15)];
+        if (dot >= 0) out[at+i] = colours[dot];
+      }
+    }
     x += n;
   }
 }
@@ -159,7 +166,7 @@ function pictureRenderer(colours) {
   let last, lastLook, crowded = false;
   return p => {
     if (!last || hudFields.some(key => p[key] !== last[key])) drawHud(p, colours, out);
-    const moved = !last || last.x !== p.x || last.y !== p.y || last.groundChr !== p.groundChr || !!p.lit || !!last.lit;   // in the dark all of it, each time
+    const moved = !last || last.x !== p.x || last.y !== p.y || last.groundChr !== p.groundChr || p.raster !== last.raster || !!p.lit || !!last.lit;
     let changed = moved;
     if (moved) drawGround(p, out, colours, 24, 231);
     // The look plane is a snapshot. Only redraw the visible rows of changed cells.
@@ -415,7 +422,7 @@ function game(g, seed, level, progress = {}) {
     s.lit = s.light?.();
     const lit = o => !s.lit || GLOWS.includes(o.type) || o.type === 'scarab' || ['rope', 'ropeTop', 'ropeEnd', 'ropeThrow'].includes(o.type) || at(o), at = o => { const d = !isMob(o) ? 0 : o.type === 'ghost' ? 16 : 8; return s.lit(o.x + d >> 3, o.y + d >> 3); };
     const rope = o => o.type === 'ropeEnd' || o.type === 'ropeTop';
-    const seen = picks.filter(o => o.held || lit(o));                        // what is in the dark leaves the list first
+    const seen = picks.filter(o => o !== s.restHidden && (o.held || lit(o)));   // remove an installed background actor before allocating windows and OAM
     // Both directions use the same cut for a pair of steps. Held creatures
     // count in the slot list and are offered by inHand() before either pass.
     let start = 0;
@@ -507,6 +514,7 @@ function game(g, seed, level, progress = {}) {
     return { page: p.page, frame: p.frames[at], flip: flip && o.type === 'arrow', x: o.x, y: o.y }; };
   rare = { area: level - 1 >> 2, effects: Array(8).fill(null), wait: 0, dollar: 0, roll: 0 };
   const s = { w, look, mobs, items, show, paint, lying: () => new Set(), covered: [], wake() {}, wakeBehind() {}, turn: () => turns++, random: () => w.roll.state(), slot: () => 0, blocks, leaving: 0, pushed: 0, fell: 0, webs: 0, altars: 0, bombs: 0, booms: 0, ropes: 0, blown: 0, gold: 0, broken: 0, x: w.displayX, y: w.displayY }, choose = animator(g.state);
+  s.itemSprite = itemSprite;
   let frame = choose(w, 0);
   const scene = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };
   s.effects = () => rare.effects;
@@ -660,7 +668,7 @@ function game(g, seed, level, progress = {}) {
   };
   const lookNow = () => { const l = look.slice(); for (const [cell, v] of s.covered) l[cell] = v; return l; };
   s.lookNow = lookNow;
-  s.picture = () => { const at = { hudHeart: s.hudHeart, x: s.x, y: s.y + (s.shift?.() ?? 0) }; return { lit: s.lit, ...at, look: lookNow(), seed, level, ...s.bar, paused: w.paused, ...windowed(at, painted) }; };
+  s.picture = () => { const at = { hudHeart: s.hudHeart, x: s.x, y: s.y + (s.shift?.() ?? 0) }; return { lit: s.lit, raster: s.restRaster, ...at, look: lookNow(), seed, level, ...s.bar, paused: w.paused, ...windowed(at, painted) }; };
   s.frame = frame.packed; s.framePage = frame.extra;
   return s;
 }
@@ -1037,12 +1045,66 @@ function follow(s, seed, level, g, progress) {
   Object.assign(play, { seed, level, g, steps: () => steps, shift: () => s.byte('SHAKE_DELTA') << 24 >> 24 });   // how far the picture shakes is the engine's, how long is ours
   s.shakes = () => { if (play.w.shake) { play.w.shake--; result.scenes['shaking steps'] = (result.scenes['shaking steps'] ?? 0) + 1; } };
   const drawPicture = pictureRenderer(colours);
+  let publishedRaster;
+  const restPicture = () => {
+    play.restHidden = undefined;
+    play.restRaster = undefined;
+    if (level > 4 || sym.REST_RASTER === undefined || s.byte('REST_RASTER') === 0) return;
+    assert.equal(s.byte('REST_RASTER'), 1, `${here()}: background return was not prepared`);
+    assert(!g.flags.dark && !s.byte('L_ENABLED'), `${here()}: resting picture in darkness`);
+    const slot = s.byte('REST_TILE_SLOT'), x = wide('OX',slot), y = wide('OY',slot);
+    const col = x >> 4, row = y >> 4, cell = row * COLS + col;
+    assert.equal(s.byte('REST_TILE_COL'), col*2, `${here()}: wrong resting column`);
+    assert.equal(s.byte('REST_TILE_ROW'), row*2+1, `${here()}: wrong resting row`);
+    assert.equal(s.byte('REST_TILE_READY'), 1, `${here()}: incomplete resting picture`);
+    const jar = field('OTYPE',slot) === THING.jar;
+    const type = jar ? 'jar' : 'spiderHang';
+    const actor = (jar ? play.items() : play.mobs()).find(o => o.type === type && o.x === x && o.y === y && !o.dead && !o.held && !o.buried && !o.vx && !o.vy);
+    assert(actor, `${here()}: no resting ${type} at ${x},${y}`);
+    const look = play.lookNow()[cell];
+    assert.equal(play.w.kind[cell], jar ? KIND.ladder : KIND.empty);
+    if (jar) {
+      assert.equal(look, names.sLadder);
+      assert.equal(x & 15, 8);
+      assert.equal(y & 15, 10);
+    } else {
+      assert.equal(field('OTYPE',slot), THING.spiderHang);
+      assert(backdrop.includes(look));
+      assert.equal((x | y) & 15, 0);
+    }
+    const sameActor = publishedRaster && publishedRaster.actor === actor && publishedRaster.col === col && publishedRaster.row === row;
+    if (sameActor) {
+      result.scenes[`resting ${type} as tiles`] = (result.scenes[`resting ${type} as tiles`] ?? 0) + 1;
+      play.restHidden = actor;
+      play.restRaster = publishedRaster;
+      return;
+    }
+    assert(!s.byte('BOOMS') && !s.word('WISH') && !s.byte('ROPESEEN'), `${here()}: new background during a blast, rope or relight`);
+    result.scenes[`installing ${type}`] = (result.scenes[`installing ${type}`] ?? 0) + 1;
+    const pose = jar ? play.itemSprite(actor, false) : actor.picture;
+    const pixels = dotsOf(pose.page, pose.frame, pose.flip);
+    const ink = new Int8Array(256).fill(jar ? -1 : 0);
+    const palette = jar ? table[1024 + look] >> 6 : 2;
+    const offered = [0, 1, 2, 3].map(i => i ? 4*palette+i : 0);
+    const distance = (a,b) => [0,8,16].reduce((n,shift) => n + ((createNes.PALETTE[a] >> shift & 255) - (createNes.PALETTE[b] >> shift & 255)) ** 2,0);
+    for (let i = 0; i < pixels.length; i += 6) {
+      const ax = (x & 15) + pixels[i], ay = (y & 15) + pixels[i+1], source = pixels[i+2];
+      assert(ax >= 0 && ax < 16 && ay >= 0 && ay < 16, `${here()}: rest graphic extends past one cell`);
+      const colour = colours[source];
+      let dot = offered.find(p => colours[p] === colour);
+      if (jar) assert.notEqual(dot, undefined, `${here()}: jar ink has no exact background equivalent`);
+      else if (dot === undefined) dot = offered.slice(1).reduce((a,b) => distance(colour,colours[a]) <= distance(colour,colours[b]) ? a : b);
+      ink[ay*16+ax] = dot;
+    }
+    play.restRaster = { actor, col, row, ink, palette };
+  };
   s.relight = () => {
     queued.fill(0); unseen.fill(0);                                             // the lamps outside of the picture begin again, as in a new level
     // oScreen.gml:225-269 removes darkness on death. Offer the same poses under the new light,
     // including sprites formerly hidden by the light mask. The first bright frame still compares every dot.
+    publishedRaster = play.restRaster = play.restHidden = undefined;
     const offered = play.paint(false);
-    if (shown) shown = { ...shown, ...windowed(shown, offered), lit: play.lit };
+    if (shown) shown = { ...shown, ...windowed(shown, offered), lit: play.lit, raster: undefined };
   };
   s.eye = () => {
     if (s.relit && !s.blackSeen) { s.blackSeen = true; return; }                  // the last black one
@@ -1102,7 +1164,7 @@ function follow(s, seed, level, g, progress) {
       if (shown) shown = { ...shown, ...play.bar, paused: play.shownPause === null ? null : !!play.shownPause };
       if (next) next = { ...next, ...play.bar, paused: play.shownPause === null ? null : !!play.shownPause };
     }
-    if (ready & 0x80 && next) { shown = nes.ram[sym.QCOUNT] ? null : next; next = null; }
+    if (ready & 0x80 && next) { publishedRaster = next.raster; shown = nes.ram[sym.QCOUNT] ? null : next; next = null; }
   };
   s.before = () => play.place?.();
   s.sent = () => {
@@ -1112,6 +1174,7 @@ function follow(s, seed, level, g, progress) {
     play.hudHeart = level <= 4 && !s.byte('TALKPOS');
     for (const particle of s.particles) play.addParticle(particle); // a flare emits during TURN_THINGS
     s.particles = [];
+    restPicture();
     play.paint();
     next = { ...play.picture(), paused: play.shownPause === null ? null : !!play.shownPause, step: steps };
   };
@@ -1412,6 +1475,17 @@ function buttonTests(s, ask) {
 const SCENES = { rope: 'ropes climbed', crate: 'crates opened', chest: 'chests opened', goods: 'goods taken', bet: 'bets', dice: 'dice thrown', kiss: 'kisses asked', lady: 'damsels taken', out: 'taken outside', keeper: 'keeper attacked', body: 'bodies taken', flares: 'flare crates opened', key: 'keys taken', unlock: 'keys at the locked chest', idol: 'idols taken', giant: 'giant spiders woken', altar: 'bodies to the altar', fell: 'creatures whipped at an altar', defile: 'altars bombed', arms: 'machetes and mattocks swung' };
 // what the test itself puts in his bag: never 3 or 12 more at once, also not after he has thrown one, as the game tells of those as found (TALK_GOT)
 const supply = (has, n) => { while ([3, 4, 12, 13].includes(n - has)) n++; return n; };
+function keepUnseenSuppliesPriced(s, play) {
+  if ((!play.w.thiefLevel && !play.w.murderer) || s.byte('IG_VOID')) return;
+  for (const o of play.items()) {
+    if ((o.extra !== 1 && o.extra !== 2) || o.held || o.buried || play.slot(o) !== undefined) continue;
+    if (!['bombBag', 'bombBox', 'ropePile'].includes(o.type)) continue;
+    // Stock and dice prizes still have a price before their first native shop turn.
+    o.cost = 1;
+    o.forSale = o.extra === 1;
+    result.priced++;
+  }
+}
 function scenesOf(play, rnd, s) {
   const w = play.w, h = w.hero, S = 0x20, B = 0x40, DOWN = 4, shopCell = o => w.shopAt?.(o.x, o.y), pickOf = l => l[rnd(l.length)];
   const free = (x, y) => !w.map.hit(x - 5, y - 8, 10, 16, 1), near = (o, dx = 0) => { for (const d of [dx, 0, 3, -3, 6, -6, 9, -9]) for (const e of [0, -4, 4, -8]) if (free(o.x + d, o.y + e)) return { x: o.x + d, y: o.y + e }; };
@@ -1481,8 +1555,7 @@ function playLevel(s, play, rnd, leave) {
     if (!s.film && (put.waits = (put.waits ?? 0) + 1) < 90 && play.items().some(o => (o.vx || o.vy) && !o.held && o.x > play.w.viewX - 24 && o.x < play.w.viewX + 344 && o.y > play.w.viewY - 24 && o.y < play.w.viewY + 264)) return;
     const { x, y, pad } = put; put = null; result.places++; s.sincePut = 0;
     if (pad) nes.pad = pad;
-    // A wanted thief: goods lose their price in their own step, near the picture (oItem.gml:58-68). What has no slot yet gets it in this step and still has its price when things are collected.
-    if ((play.w.thiefLevel || play.w.murderer) && !s.byte('IG_VOID')) for (const o of play.items()) if (o.extra === 1 && ['bombBag', 'bombBox', 'ropePile'].includes(o.type) && !o.held && !o.buried && play.slot(o) === undefined) { o.cost = 1; o.forSale = true; result.priced++; }
+    keepUnseenSuppliesPriced(s, play);
     if (scene) { const n = scene.name; result.scenes[n] = (result.scenes[n] ?? 0) + 1; if (scene.rich !== undefined) { const v = [1200, 20000, 300000, 65500][scene.rich]; put3(s, 'MONEY', v); s.set('IG_MONEY', v & 65535); s.set('IG_MONEY_HI', v >> 16); play.w.money = v; if (result.scenes[n] % 2) { play.w.pendingMoney = 20000; s.set('IG_PENDING', 20000); s.poke('IG_PENDING_HI', 0); play.w.collectCounter = 0; s.poke('IG_COLLECT_COUNTER', 0); } } dash = scene.dash.slice();   // and every second time money is still on its way to him
       scene = null; }
     if (play.w.held && isMob(play.w.held)) play.w.held.picture = null;      // she is far away from the picture in this one step

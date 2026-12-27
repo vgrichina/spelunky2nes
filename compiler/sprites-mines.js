@@ -1,5 +1,5 @@
 const {histogram,choose,quantize,render,ROPE_RAMP}=require('./art-colour');
-const {planar}=require('./tiles-mines');
+const {planar,background}=require('./tiles-mines');
 const {digits}=require('./art-overrides');
 const {UNUSED_SPRITES,MINE_THING_LIMIT}=require('./art-scope');
 const {timingFor}=require('./art-timing');
@@ -7,10 +7,13 @@ const {gem}=require('./art-gems');
 const {WALL_SPRITES,wallSprite} = require('./art-wall');
 const {image,blit}=require('./art-images');
 const {ordinary}=require('./mine-colours');
+const {itemColour,blockLayers}=require('./art-item-colours');
 const {poseNames,heroHeads,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD,DAMSEL_PALETTE}=require('./hero-poses');
 const { SPRITE, pictures } = require('./particles');
 const SPR=[ [15,7,39,55], [15,1,9,42], [15,15,45,55], [15,6,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
+const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
+const TEMPLE_SPR=[SPR[0],[15,SPR[1][1],0x24,SPR[1][3]],[15,15,0x2d,0x30],SPR[3]];
 const GHOST_PALETTE=[15,15,45,48];
 // The original's compact edge pointers fit one 8x16 OAM piece.
 const COMPASS_ARROWS={DOWN:'sCompassSmallDown',LEFT:'sCompassSmallLeft',DOWN_LEFT:'sCompassSmallLL'};
@@ -123,7 +126,7 @@ function canonical(p){
   }
   variants.sort((a,b)=>Buffer.compare(a.data,b.data));return variants[0];
 }
-function gather(src,ice=false,warmShop=ice){
+function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,matchItems=false){
   const animations=[],global=new Map(),seen=new Set(),order=[],excluded=[];let clipped=0;
   const poses=poseSources(src);
   for(const [group,selection,forced] of [...GROUPS,['hero',poseNames,0],['heroHead',heroHeads,2],['compassArrow',Object.values(COMPASS_ARROWS),3]]){
@@ -137,19 +140,27 @@ function gather(src,ice=false,warmShop=ice){
       if(count<m.n)excluded.push({name,first:count,frames:m.n-count,reason:name==='sScarabDisp'?'Transition displays oSprite with image_speed=0 (oSprite.gml:5, oTransition.gml:97,178)':'Shop marker cimg is 0–9 (oItem.gml:460–462, oDamsel.gml:477–479); oSmallCollect is never created in active code'});
       const originals=Array.from({length:count},(_,i)=>poses.pictures.get(name)?.(i)??src.sprite(name,i));
       const block=name==='sBlock',crate=/^sCrate(?:Open)?$/.test(name);
-      const colors=gem(name,true);
+      const colors=gem(name,true),item=matchItems?itemColour(name,originals,area,itemPalettes):undefined;
       const head=group==='heroHead',basicHead=m.variant==='BASIC_HEAD';
       const poseColours=m.variant==='TUNNEL_HEAD'?[2,tunnelHeadMap(ice?1:2),ice?TUNNEL_ICE_HEAD:TUNNEL_HEAD]:POSE_COLOURS[m.variant];
       const wall=WALL_SPRITES.test(name),warmKeeper=warmShop&&group==='shopkeeper';
-      const pal=wall?1:colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate||warmKeeper?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
-      const inks=poseColours?.[2]??SPR[pal];
+      const pal=wall?1:item?.pal??colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate||warmKeeper?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
+      const inks=item?.inks??poseColours?.[2]??SPR[pal];
       for(let i=0;i<count;i++){
         const map=colors?.map??poseColours?.[1]??(warmKeeper?WARM_SHOPKEEPER_MAP:group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
-        const original=originals[i];
-        const p=wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
+        const original=block&&blockLook?blockLook.original:originals[i];
+        const p=item?quantize(original,inks,true,item.map):wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
         if(m.variant==='BASIC')for(const [,indices] of basicAccents(original,ice))indices.forEach((v,i)=>{if(v)p[i]=0;});
         if((group==='hero'&&(!m.variant||m.w>16)||head)&&!basicHead)clipped+=narrow(p,m.w,m.h);
-        const layers=basicHead?basicAccents(original,ice):[[pal,p,group==='ghost'?GHOST_PALETTE:inks]];
+        const layers=basicHead?basicAccents(original,ice):block&&blockLook?blockLayers(blockLook.p,area,itemPalettes):
+          [[pal,p,group==='ghost'?GHOST_PALETTE:item?itemPalettes[pal]:inks]];
+        if(item?.glint){
+          const glint=maskedSprite(original,item.glint);
+          glint.forEach((ink,i)=>{if(ink)p[i]=0;});
+          layers.push([2,glint,itemPalettes[2]]);
+        }
+        const indices=(block&&blockLook)||(layers.length>1&&!basicHead)
+          ? Buffer.from(p).map((_,i)=>layers.reduce((ink,[,q])=>q[i]||ink,0)) : p;
         const parts=layers.flatMap(([palette,indices])=>split(indices,m.w,m.h,m.ox,m.oy,head).map(part=>{
           const t=canonical(part.p);global.set(t.key,t.data);
           return {dx:part.dx,dy:part.dy,key:t.key,attr:palette|t.flip};
@@ -160,7 +171,7 @@ function gather(src,ice=false,warmShop=ice){
         if((group==='hero'||head)&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
         const rendered=image(m.w,m.h);
         for(const [,indices,palette] of layers)blit(rendered,render(indices,m.w,m.h,palette,true),0,0);
-        frames.push({original,p,rendered,parts,lines,top,max});
+        frames.push({original,p:indices,rendered,parts,lines,top,max,multi:layers.length>1});
       }
       const timing=timingFor(m.timing??name,count);
       animations.push({name,group,pal,frames,ox:m.ox,oy:m.oy,duration:timing[0].steps[0][1],loop:timing[0].loop,timing,variant:m.variant});
@@ -253,15 +264,17 @@ function paintMines(gathered,palettes){
           :render(f.p,w,h,palettes[a.pal],true);
       }else{
         if(dice)f.parts=f.parts.map(part=>({...part,attr:(part.attr&~3)|3}));
-        if(a.variant!=='BASIC_HEAD')f.rendered=render(f.p,w,h,a.variant==='TUNNEL_HEAD'?TUNNEL_HEAD:POSE_COLOURS[a.variant]?.[2]??(a.group==='ghost'?GHOST_PALETTE:palettes[a.pal]),true);
+        if(a.variant!=='BASIC_HEAD'&&!f.multi)f.rendered=render(f.p,w,h,a.variant==='TUNNEL_HEAD'?TUNNEL_HEAD:POSE_COLOURS[a.variant]?.[2]??(a.group==='ghost'?GHOST_PALETTE:palettes[a.pal]),true);
       }
     }
   }
   const used=new Set(gathered.animations.flatMap(a=>a.frames.flatMap(f=>f.parts.map(p=>p.key))));
   for(const key of gathered.global.keys())if(!used.has(key))gathered.global.delete(key);
 }
-function sprites(src,themed=false,ice=false,warmShop=ice){
-  const gathered=gather(src,ice,warmShop),pages=pack(gathered),types=new Map(),actionMap=new Map();
+function sprites(src,themed=false,ice=false,warmShop=ice,area=0,blockLook){
+  if(themed&&!blockLook){const bg=background(src,true);blockLook=bg.looks[bg.names.sBlock];}
+  const itemPalettes=themed?ordinary.slice(4):area===2?ICE_SPR:area===3?TEMPLE_SPR:SPR;
+  const gathered=gather(src,ice,warmShop,area,itemPalettes,blockLook,themed||area!==0||!!blockLook),pages=pack(gathered),types=new Map(),actionMap=new Map();
   let next=128;let thing={};try{thing=Object.fromEntries(Object.entries(require('./things').THING).filter(([,id])=>id<MINE_THING_LIMIT));}catch(e){if(e.code!=='MODULE_NOT_FOUND')throw e;}
   const heroActions={sStandLeft:0,sRunLeft:1,sJumpLeft:2,sFallLeft:3,sClimbUp:4,sDieL:5};
   const aliases={sGlove:'gloves',sCape:'capePickup',sMacheteRight:'machete',sMacheteLeft:'machete',sMattockRight:'mattock',sMattockLeft:'mattock',sPistolRight:'pistol',sPistolLeft:'pistol',sWebCannonR:'webCannon',sWebCannonL:'webCannon',sJetpackRight:'jetpack',sJetpackLeft:'jetpack',sBowRight:'bow',sBowLeft:'bow',sShotgunRight:'shotgun',sShotgunLeft:'shotgun',sKeyRight:'key',sKeyLeft:'key'};
@@ -296,4 +309,4 @@ function sprites(src,themed=false,ice=false,warmShop=ice){
   const hudHeart = themed ? ['left', 'right'].map(side => digits('mine-heart-' + side, 8, 16)) : undefined;
   return {...gathered,pages:encoded,meta,palettes,hudHeart};
 }
-module.exports={sprites,gather,SPR,HERO,HERO_MAP,GHOST_PALETTE,COMPASS_ARROWS,split,canonical,pack,encodePage};
+module.exports={sprites,gather,SPR,ICE_SPR,TEMPLE_SPR,HERO,HERO_MAP,GHOST_PALETTE,COMPASS_ARROWS,split,canonical,pack,encodePage};

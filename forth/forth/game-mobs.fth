@@ -223,7 +223,12 @@ odd: cmp #1
   bmi no
   lda OHOLDER,x
   bne no
-  inc ITEM_EPOCH       \ the skull of a skeleton: the items' code looks for new ones only then
+  ldy OSOURCE,x
+  iny
+  beq made
+  jsr OBJECT_VISIBLE   \ a blast can wake a level item outside the ordinary logic window
+  beq no
+made: inc ITEM_EPOCH   \ the skull of a skeleton: the items' code looks for new ones only then
   jmp known
 arrow:
   lda OVXH,x

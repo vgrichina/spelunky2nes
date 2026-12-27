@@ -16,6 +16,7 @@ const SHARED = [   // on purpose: [why, 'NAME NAME', ...]
   ['scratch of the engine and of collide.fth, never at the same time', 'BOX2 DYN_NEAR_BITS', 'ORIG DYN_MIN', 'ORIG EDGE', 'DYN_MIN EDGE', 'END_EDGE DYN_MAX', 'DYN_MAX CELL', 'DYN_MAX LASTCELL'],
   ['IG-INIT sets both to 0', 'IG_PREV IG_DEBRIS_BUDGET', 'IG_REMOVED IG_DEBRIS_HEAD', 'IG_TREASURES IG_DEBRIS_TAIL', 'IG_DIRTY IG_AREA'],
   ['level 16 has no shopkeeper, the others no Olmec', 'BG_TILE_BASE MKTURN'],
+  ['mine raster state and the Olmec call pointer are used in disjoint levels', 'REST_RASTER OLMEC_CALL_TARGET'],
   ['one between the levels, the other in play', 'TSLOT IG_BOUGHT'],
 ];
 const [game, areas] = process.argv.slice(2), at = f => path.join(game, f);
@@ -25,7 +26,7 @@ for (const f of symbols) for (const l of fs.readFileSync(f, 'latin1').trim().spl
   const a = parseInt(l, 16), key = `${a} ${l.slice(5)}`;
   if (ram(a)) places.set(key, { a, name: l.slice(5), files: [...places.get(key)?.files ?? [], path.basename(f)] });
 }
-const inPlay = f => f.endsWith('.fth') && !/test|demo|title|scores|credits|ending|between|totals/.test(f);
+const inPlay = f => /^rest-(dirty|raster)\.asm$/.test(f) || f.endsWith('.fth') && !/test|demo|title|scores|credits|ending|between|totals/.test(f);
 const sources = [at('src/forth/forth'), at('items'), at('mobs'), game, 'forth/forth'].flatMap(d => fs.readdirSync(d).filter(inPlay).map(f => path.join(d, f)));
 const text = sources.map(f => fs.readFileSync(f, 'latin1').replace(/(^|\s)\\ .*$/gm, '').replace(/\( [^)]*\)/g, '')).join('\n'), length = new Map();
 const uses = (name, n) => length.set(name, Math.max(length.get(name) ?? 0, n));

@@ -3,9 +3,9 @@ const fs=require('fs');
 const path=require('path');
 const {source}=require('./art-images');
 const {background,BG}=require('./tiles-mines');
-const {variants}=require('./mine-colours');
+const {ordinary,variants}=require('./mine-colours');
 const {WALL_SPRITES}=require('./art-wall');
-const {sprites}=require('./sprites-mines');
+const {gather,sprites}=require('./sprites-mines');
 const {hud,screens}=require('./art-screens');
 const {rgbOf}=require('./art-colour');
 const {selectBanks}=require('./art-banks');
@@ -31,7 +31,9 @@ function basicHeadPixels(original,ice=false){
   return out;
 }
 function verify(root,out){
-  const src=source(root),bg=background(src,true),sp=sprites(src,true),legacy=sprites(src),file=n=>fs.readFileSync(path.join(out,n));
+  const src=source(root),bg=background(src,true),block=bg.looks[bg.names.sBlock];
+  const sp=sprites(src,true,false,false,0,block),legacy=gather(src,false,false,0,ordinary.slice(4),block,true);
+  const file=n=>fs.readFileSync(path.join(out,n));
   const legacyByName=new Map(legacy.animations.map(a=>[a.name,a]));
   assert.deepEqual(file('pal-levels.bin'),variants);
   const ghostVariants=Buffer.from(variants);

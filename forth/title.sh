@@ -38,4 +38,5 @@ GAME="$GAME" TITLE="$OUT" AREAS_OUT="$AREAS_OUT" sh forth/olmec-bank.sh # level 
 GAME="$GAME" ROM="$AREAS_OUT/areas.nes" OUT="${AREA_OUT:+$AREA_OUT/beasts}" MOBS="${AREA_OUT:+$AREA_OUT/mobs}" sh forth/area-beasts.sh
 # their hero: banks 121, 122 and 125
 GAME="$GAME" ROM="$AREAS_OUT/areas.nes" sh forth/hero-later-bank.sh
+node compiler/rest-raster.js "$GAME" "$AREAS_OUT/areas.nes"
 cp "$AREAS_OUT/areas.nes" "$OUT/title.nes"

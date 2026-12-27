@@ -30,7 +30,8 @@ function hud(src,themed=false){
   function icon(name,frame,tiles,key=name){
     const im=src.sprite(name,frame),bomb=key==='sMineBombIcon';
     const pal=bomb?2:choose(histogram([im],false),BG,false);
-    const p=bomb?digits('mine-bomb-icon',16,16):quantize(im,BG[pal],false);
+    const handDrawn=bomb?'mine-bomb-icon':name==='sRopeIcon'?'hud-rope-icon':null;
+    const p=handDrawn?digits(handDrawn,16,16):quantize(im,BG[pal],false);
     if(im.w!==16||im.h!==16)throw Error(`Unexpected HUD icon size: ${name}`);
     for(let y=0;y<16;y+=8)for(let x=0;x<16;x+=8){const t=Buffer.alloc(64);for(let j=0;j<8;j++)p.copy(t,j*8,(y+j)*16+x,(y+j)*16+x+8);planar(t).copy(chr,tiles[(y>>3)*2+(x>>3)]*16);}
     icons[key]={tiles,palette:pal,source:name,frame};

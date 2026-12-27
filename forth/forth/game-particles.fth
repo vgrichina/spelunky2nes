@@ -114,7 +114,12 @@ CODE FX_NEW \ A = cosmetic kind. A late frame can leave plenty of wait before th
   lda AREA_NUMBER       \ bubble, drip and bone frames live on the Jungle page, bones on the Temple's too
   cmp #1
   beq jungle
-  cmp #3
+  cmp #2
+  bne temple
+  cpy #25
+  beq emit
+  rts
+temple: cmp #3
   bne done
   cpy #26
   bcs emit
@@ -893,6 +898,107 @@ CODE FX_CENTRE \ A = cell coordinate, returns A/Y = low/high of its centre
   .end
   ora #8
   rts
+END-CODE
+
+CODE FX_ICE_DRIP \ one visible cell every four steps. Walk across columns before advancing a row.
+  lda GIVEN
+  beq done
+  lda SPARE
+  cmp #9
+  bcc done
+  lda CAMX+1
+  sta PTR
+  lda CAMX
+  .rep 4
+  lsr PTR
+  ror a
+  .end
+  sta FX_ORIGIN
+  lda LTIME
+  lsr a
+  lsr a
+  and #15
+  clc
+  adc FX_ORIGIN
+  sta FX_ORIGIN
+  lda BASEY+1
+  sta PTR
+  lda BASEY
+  .rep 4
+  lsr PTR
+  ror a
+  .end
+  sta FX_ORIGIN+2
+  lda LTIME+1
+  and #3
+  asl a
+  asl a
+  sta PTR
+  lda LTIME
+  .rep 6
+  lsr a
+  .end
+  ora PTR
+  cmp #14
+  bcs done
+  clc
+  adc FX_ORIGIN+2
+  sta FX_ORIGIN+2
+  tay
+  lda FX_ORIGIN
+  jsr CELL_PTR
+  bcc done
+  ldy #0
+  lda (PTR),y
+  cmp #IK_ICEBOTTOM
+  beq lip
+  cmp #IK_THINICE
+  beq thin
+  cmp #IK_ICE
+  bne done
+  ldy FX_ORIGIN+2
+  iny
+  lda FX_ORIGIN
+  jsr CELL_PTR
+  bcc done
+  ldy #0
+  lda (PTR),y
+  bne done
+  lda #15
+  bne place
+lip: lda #4
+  bne place
+thin: lda #9
+place: pha
+  lda FX_ORIGIN+2
+  jsr origin
+  sty FX_ORIGIN+3
+  sta FX_ORIGIN+2
+  pla
+  ora FX_ORIGIN+2
+  sta FX_ORIGIN+2
+  lda FX_ORIGIN
+  jsr origin
+  sty FX_ORIGIN+1
+  sta FX_ORIGIN
+  txa
+  pha
+  ldx #25
+  jsr FX_AREA
+  pla
+  tax
+  rts
+origin: pha
+  .rep 4
+  lsr a
+  .end
+  tay
+  pla
+  .rep 4
+  asl a
+  .end
+  rts
+done: rts
 END-CODE
 
 CODE FX_CELL \ FX_ORIGIN = cosmetic kind, the breaking cell is IG_COL, IG_ROW. Called by RUBBLE in bank 124

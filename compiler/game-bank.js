@@ -32,17 +32,20 @@ const REST = {
   gloves: 'sGlove', mitt: 'sMitt', capePickup: 'sCape', spikeShoes: 'sSpikeShoes', compass: 'sCompass', mattock: 'sMattockRight',
   jetpack: 'sJetpackRight', teleporter: 'sTeleporter', paraPickup: 'sParaPickup', flareCrate: 'sFlareCrate',
 };
+const {restPolicy,SPRITE,SHOP_TILE}=require('./art-item-policy');
 const MOVES = ['sDice1', 'sFlareCrate', 'sTeleporter'];                              // not these: they have several pictures
-// Outside the Jungle the emerald needs a sprite to keep its green ink.
+const restByObject=Object.fromEntries(Object.entries(REST).map(([n,look])=>[things[THING[n]].object,look]));
 function restLooks(names, area = 0) {
-  const byObject = Object.fromEntries(Object.entries(REST).map(([n, look]) => [things[THING[n]].object, look])), out = new Uint8Array(256);
+  const byObject=restByObject, out=new Uint8Array(256);
   for (const t of things) if (byObject[t.object]) {
     const look = names[byObject[t.object]];
     if (!look) throw Error(`no look ${byObject[t.object]} for ${t.name}`);
-    if (!MOVES.includes(byObject[t.object]) && (area === 1 || byObject[t.object] !== REST.emeraldBig)) out[t.id] = look;
+    if (!MOVES.includes(byObject[t.object]) && restPolicy(byObject[t.object],area)!==SPRITE) out[t.id] = look;
   }
   return out;
 }
+
+const shopTiles=area=>Buffer.from(Array.from({length:128},(_,id)=>Number(restPolicy(restByObject[things[id]?.object],area)===SHOP_TILE)));
 
 // The hero's pictures by the names that game.fth uses, A_STAND and so on; the numbers count from 0 in this order.
 const ANIMS = {
@@ -294,6 +297,7 @@ function build(art, generator, sound, out, tools) {
   if (variants.length !== PALETTE_BYTES || data.subarray(variantAt, PALETTE_END - 0xC000).some(Boolean))
     throw Error('invalid or overlapping mine palette variants');
   level(variantAt, variants);
+  level(PALETTE_END-0xC000,shopTiles(0));
   const songs = fs.readFileSync(path.join(sound, 'sound-data.bin')), list = JSON.parse(fs.readFileSync(path.join(sound, 'sound-banks.json')));
   const songBank = n => songs.subarray((n - 3) * K8, (n - 2) * K8);
   put(PRG.effects, 0, songBank(4));
@@ -387,7 +391,7 @@ function build(art, generator, sound, out, tools) {
       [...magmaTrail, ...ropeFire].some(v => !(v >= 0 && v < 256))) throw Error('magma trail and rope fire frames');
   const iceArt = later.spritesOf('ice'), iceAt = later.page('ice').at, iceFx = require('./particles').ICE_FX.flatMap(n => iceArt[n].frames.map(f => iceAt[iceArt[n].page + ':' + f]));
   if (iceFx.length !== 28 || iceFx.some(v => !(v >= 0 && v < 256))) throw Error('small pictures of the ice');
-  fs.writeFileSync(path.join(out, 'draw-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${PRG.sprites | 128} CONSTANT FRAMES_1`, `${THING.chest} CONSTANT T_CHEST`, `${THING.yetiKing} CONSTANT T_YETI_KING`, `${first2('sChestOpen')} CONSTANT F_CHESTOPEN`, `${first2('sDiceRoll')} CONSTANT F_DICEROLL`, `${left('sFireFrogArmedL', 3)} CONSTANT F_FROGBOMB`, `${left('sFishBone', 1)} CONSTANT F_FISHBONE`, `${left('sFishBoneTilt', 5)} CONSTANT F_FISHBONE_TILT`, `${left('sFrogFlameTrail', flameRise.length)} CONSTANT F_FROG_FLAME`, `${flameRise.length * 4} CONSTANT FROG_FLAME_LIFE`, `${flameRise.map((y, i) => `${y} CONSTANT FROG_FLAME_Y${i}`).join('\n')}`, ...Object.entries(later.JUNGLE_FX).map(([n, [name, i]]) => at3[theirs[name].page + ':' + theirs[name].frames[i]] + ' CONSTANT F_' + n), ...iceFx.map((v, i) => `${v} CONSTANT F_ICE${i}`), ...magmaTrail.map((v, i) => `${v} CONSTANT F_MAGMA_TRAIL${i}`), ...ropeFire.map((v, i) => `${v} CONSTANT F_ROPE_FIRE${i}`), `${bonesOf('temple') - bonesOf('jungle') & 255} CONSTANT BONES_3`, `${left('sCrystalSkull', 1)} CONSTANT F_CRYSTALSKULL`, `${spears('jungle')} CONSTANT F_SPEARS_1`, `${spears('temple')} CONSTANT F_SPEARS_3`, `${first2('sFlareCrate')} CONSTANT F_FLARECRATE`, ...rare.map(([n, [s]]) => `${first2(s)} CONSTANT F_${n}`),
+  fs.writeFileSync(path.join(out, 'draw-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', `${PRG.sprites | 128} CONSTANT FRAMES_1`, `${THING.chest} CONSTANT T_CHEST`, `${THING.yetiKing} CONSTANT T_YETI_KING`, `${first2('sChestOpen')} CONSTANT F_CHESTOPEN`, `${first2('sDiceRoll')} CONSTANT F_DICEROLL`, `${left('sFireFrogArmedL', 3)} CONSTANT F_FROGBOMB`, `${left('sFishBone', 1)} CONSTANT F_FISHBONE`, `${left('sFishBoneTilt', 5)} CONSTANT F_FISHBONE_TILT`, `${left('sFrogFlameTrail', flameRise.length)} CONSTANT F_FROG_FLAME`, `${flameRise.length * 4} CONSTANT FROG_FLAME_LIFE`, `${flameRise.map((y, i) => `${y} CONSTANT FROG_FLAME_Y${i}`).join('\n')}`, ...Object.entries(later.JUNGLE_FX).map(([n, [name, i]]) => at3[theirs[name].page + ':' + theirs[name].frames[i]] + ' CONSTANT F_' + n), ...iceFx.map((v, i) => `${v} CONSTANT F_ICE${i}`), `${iceAt[iceArt.sDrip.page + ':' + iceArt.sDrip.frames[0]]} CONSTANT F_ICE_DRIP`, ...magmaTrail.map((v, i) => `${v} CONSTANT F_MAGMA_TRAIL${i}`), ...ropeFire.map((v, i) => `${v} CONSTANT F_ROPE_FIRE${i}`), `${bonesOf('temple') - bonesOf('jungle') & 255} CONSTANT BONES_3`, `${left('sCrystalSkull', 1)} CONSTANT F_CRYSTALSKULL`, `${spears('jungle')} CONSTANT F_SPEARS_1`, `${spears('temple')} CONSTANT F_SPEARS_3`, `${first2('sFlareCrate')} CONSTANT F_FLARECRATE`, ...rare.map(([n, [s]]) => `${first2(s)} CONSTANT F_${n}`),
     ...table8('ITEM_FRAMES', Array.from({ length: 128 }, (_, i) => looksOf(i)[0])), ...table8('ITEM_LOOKS', Array.from({ length: 128 }, (_, i) => looksOf(i)[1])), ...table8('TELEPORTER_FRAMES', flash), ''].join('\n'));
   const lists8 = creaturePictures(JSON.parse(file('creature-states.json')), sprites);
   const second = l => ['shopkeeper', 'damsel', 'bullet', 'giantSpiderHang', 'giantSpider', 'ghost'].includes(l.type), beast = (page, f) => hero2.at[page + ':' + f] ?? (() => { throw Error('not in the second page: ' + page + ':' + f); })();
@@ -411,5 +415,5 @@ function build(art, generator, sound, out, tools) {
   fs.writeFileSync(path.join(out, 'more-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', ...table8('LOOT_ICONS', LOOTS.flatMap(n => [0, 256, 512, 768, 1024].map(q => table[names[n] + q]))), ...table8('KILL_FRAMES', KILLERS.map(n => n && (!sprites[n].page || GUESTS.includes(n)) ? number(sprites[n].page, sprites[n].frames[0]) : 255)), ''].join('\n'));
   console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.frames[0]} and ${hero2.frames[0]} frames of sprites in ${hero0.frames.length} and ${hero2.frames.length} bytes`);
 }
-module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, ONLY_ICE, heroPage, HERO_DRAW_ORIGIN, windowTables, SPRITE_TILES, GUESTS, GUESTS2, ANIMS, PAGES, itemPicture, restLooks, REST, PRG, CHR, SCREENS };
+module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, ONLY_ICE, heroPage, HERO_DRAW_ORIGIN, windowTables, SPRITE_TILES, GUESTS, GUESTS2, ANIMS, PAGES, itemPicture, restLooks, shopTiles, REST, PRG, CHR, SCREENS };
 if (require.main === module) { if (process.argv[2] === '--code') addCode(...process.argv.slice(3)); else if (process.argv[2] === '--fixed') fixedWords(...process.argv.slice(3)); else build(...process.argv.slice(2)); }

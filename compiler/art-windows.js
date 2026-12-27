@@ -7,7 +7,7 @@ const tileFor=(slot,pair)=>(slot&3)*64+pair*2+(slot>>2);
 const slotFor=tile=>(tile&1)*4+(tile>>6);
 const pairFor=tile=>(tile&62)>>1;
 const FIXED_GROUPS=new Set(['snake','bat','spiderHang','caveman','skeleton','scarab','bomb','rope','whip','arrow','rubble']);
-const FIXED_NAMES=new Set('sBlock sRock sJar sCrate sCrateOpen sChest sChestOpen sLockedChest sLockedChestOpen sKeyLeft sKeyRight sShotgunLeft sShotgunRight sPistolLeft sPistolRight sGoldIdol sGoldChunk sGoldNugget sGoldBar sGoldBars sRuby sRubyBig sSapphire sSapphireBig sEmerald sEmeraldBig sDiamond sBombsGet sRopeGet sBigCollect sBullet sItemGet sYellHelp'.split(' '));
+const FIXED_NAMES=new Set('sBlock sRock sJar sCrate sChest sChestOpen sLockedChest sKeyLeft sKeyRight sShotgunLeft sShotgunRight sGoldIdol sGoldChunk sGoldNugget sGoldBar sGoldBars sRuby sRubyBig sSapphire sSapphireBig sEmerald sEmeraldBig sDiamond sBombsGet sRopeGet sBigCollect sBullet sItemGet sYellHelp'.split(' '));
 const REST_NAMES=new Set('sBowRight sCape sBombBox sTeleporter sGiantTikiHead sKaliHead1 sKaliHead2 sKaliHead3'.split(' '));
 const FIXED=6,WINDOW=7,BASE=32;
 // The last five physical banks fit in the existing 128 KB ROM allocation.

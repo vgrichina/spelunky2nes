@@ -438,7 +438,11 @@ CODE LIES-RIGHT ( slot -- flag ) \ is it where the background picture of its cel
   ldy 0,x
   stx GSAVE
   ldx OTYPE,y
-  lda $D700,x          \ a picture
+  lda $DB80,x          \ background picture only in rows of priced goods
+  beq tile
+  lda OANIM,y
+  beq no
+tile: lda $D700,x     \ a picture
   beq no
   cmp L_CHEST         \ an open one has none
   bne side
@@ -548,6 +552,7 @@ CODE SCREEN-IN \ the whole picture, while the screen is off; the light first if 
   lda #0
   sta L_ENABLED
   sta L_RUNS
+  sta REST_RASTER
   sta QREADY           \ the queue stays: its cells are drawn once more
   jsr DARK
   beq light
