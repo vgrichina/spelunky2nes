@@ -141,13 +141,6 @@ function areaBackground(src,base,area){
         const n=name+(i?'_'+i:'')+(w*h>1?'_'+x+'_'+y:'');
         const cell=crop(im,x*16,y*16,16,16),pal=preferred??choose(histogram([cell],false),palettes,false),p=i===0&&first?first:map?quantize(cell,palettes[pal],false,map):undefined;
         if(p&&area.number>=3&&/^sTemple(?!Gold)/.test(name))capHighlights(p,16,16,25);
-        if(temple&&name==='sLavaTop'){
-          // Gold glints along the crest and orange light fading into the red.
-          for(let i=0;i<p.length;i++){
-            const x=i&15,y=i>>4;
-            if(p[i]===3&&(x+y)%3!==0||p[i]===2&&y<9&&(x+y*3)%4===0)p[i]=1;
-          }
-        }
         ids.push(i>0?phase(n,cell,pal,p):add(n,cell,pal,p));
       }
       if(i===0){names[name]=ids[0];grids.push({cols:w,rows:h,looks:ids});}else grids.push({cols:w,rows:h,forms:ids});
@@ -210,8 +203,9 @@ function areaBackground(src,base,area){
       // Reuse the temple's charcoal and grey for the frame, cream for the plate.
       preferred=0;map={'000000':0,'070c10':0,'151e28':0,'2c1613':0,'34465b':2,'47617e':2,
         c87a2c:1,ff9519:3,fcff21:3,ffffff:3};
-    }else if(area.number===3&&/^sLava(?:Top)?$/.test(name)){
-      preferred=3;map={ff4200:2,ff9519:1,fcff21:3};
+    }else if(area.number>=3&&/^sLava(?:Top)?$/.test(name)){
+      // Olmec uses the Temple wall's navy in place of the amber.
+      preferred=3;map={ff4200:2,ff9519:temple?1:2,fcff21:3};
     }else if(area.number===3&&/^sLush(?:Up2?|Down)$/.test(name)){
       // These are blades of grass on Lush stone, even in the Temple.
       preferred=1;map={'000000':0,'182808':0,'261410':0,'406618':0,'8dc63f':3,
@@ -725,17 +719,32 @@ function reviewArea(src,bg,sp,rest,areaName,out,boss){
 
 // Mirror the playfield CHR at the same ExRAM bank offsets in region 3.
 function lavaCrest(bg){
-  const crest=bg.looks[bg.names.sLavaTop], [a,b,c,d,attr]=bg.forms[bg.formNames.sLavaTop_5], phase=[a,b,c,d], bank=attr&63;
-  if((attr>>6)!==crest.pal)throw Error('Animated lava changes palette');
-  const otherTiles=new Set(bg.looks.filter(l=>l&&l.id!==crest.id&&l.bank===crest.bank).flatMap(l=>l.ids));
-  bg.city.tiles.forEach((tile,i)=>{if((bg.city.attrs[i]&63)===crest.bank)otherTiles.add(tile);});
-  const chr=Buffer.from(bg.chr);
-  for(const [i,tile] of crest.ids.entries()){
-    const to=crest.bank*4096+tile*16, from=bank*4096+phase[i]*16;
-    const pixels=bg.chr.subarray(from,from+16);
+  const id=bg.names.sLavaTop, [a,b,c,d,attr]=bg.forms[bg.formNames.sLavaTop_5], phase=[a,b,c,d], bank=attr&63;
+  const chr=Buffer.from(bg.chr), changes=new Map(), otherTiles=new Set();
+  const offset=(attr,tile)=>(attr&63)*4096+tile*16;
+  for(const table of [bg.bins,bg.city.lookup]){
+    const crestAttr=table[1024+id], city=table===bg.city.lookup;
+    if((attr>>6)!==(crestAttr>>6))throw Error('Animated lava changes palette');
+    for(let q=0;q<4;q++){
+      const to=offset(crestAttr,table[q*256+id]), from=offset(bank,phase[q]);
+      const pixels=Buffer.from(bg.chr.subarray(from,from+16));
+      if(city)for(let y=0;y<8;y++){
+        // Keep index 3 intact and move index 1 to 2.
+        const low=pixels[y], high=pixels[y+8];
+        pixels[y]=low&high;
+        pixels[y+8]=low|high;
+      }
+      if(changes.has(to)&&!changes.get(to).equals(pixels))throw Error('Animated lava shares a changing tile');
+      changes.set(to,pixels);
+    }
+    for(const l of bg.looks)if(l&&l.id!==id){
+      for(let q=0;q<4;q++)otherTiles.add(offset(table[1024+l.id],table[q*256+l.id]));
+    }
+  }
+  bg.city.tiles.forEach((tile,i)=>otherTiles.add(offset(bg.city.attrs[i],tile)));
+  for(const [to,pixels] of changes){
     if(pixels.equals(bg.chr.subarray(to,to+16)))continue;
-    if(otherTiles.has(tile)||crest.ids.indexOf(tile)!==crest.ids.lastIndexOf(tile))
-      throw Error('Animated lava shares a changing tile');
+    if(otherTiles.has(to))throw Error('Animated lava shares a non-lava tile');
     pixels.copy(chr,to);
   }
   if(chr.equals(bg.chr))throw Error('Animated lava is unchanged');
