@@ -884,7 +884,7 @@ left: sta GPX
   ldy OTYPE,x
   cpy #93
   beq jaws
-  jmp PUT_SLOT
+  jmp KING_DRAW_SLOT
 jaws: jsr PUT_SLOT     \ the mega mouth has a second picture: GB_JAWS of game-beasts.fth
   bcs full
   ldx #3
@@ -1822,7 +1822,7 @@ block:
   and #64
   bne plate
   lda #F_BLOCK
-  jsr DRAW_FRAME
+  jsr KING_ICE_BLOCK
   bcs full
   bcc next
 plate: jsr SECOND_FRAMES \ of the ice caves and the temple: the giant tiki head is sDarkFall or sSmashTrap there, the hole sSmashTrapLit, compiler/art-area.js
@@ -1925,7 +1925,7 @@ compass: lda #$FB
   jsr $AFEE            \ PUT_COMPASS, with the drawing code still mapped at C000
   lda #$81
   sta $5115
-scene: jsr DRAW_OLMEC
+scene: jsr KING_DRAW_BEGIN
   jsr FIRST_FRAMES      \ the whip uses the area's frame table
   ldy BALLS
   beq whip
@@ -2081,7 +2081,7 @@ end: lda #$FB
   lda #4
   jsr DRAW_COLD_EFFECTS
   bcs full
-last: jsr DRAW_OLMEC_EFFECTS
+last: jsr KING_DRAW_END
   bcs full
   ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once

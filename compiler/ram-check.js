@@ -26,7 +26,7 @@ for (const f of symbols) for (const l of fs.readFileSync(f, 'latin1').trim().spl
   const a = parseInt(l, 16), key = `${a} ${l.slice(5)}`;
   if (ram(a)) places.set(key, { a, name: l.slice(5), files: [...places.get(key)?.files ?? [], path.basename(f)] });
 }
-const inPlay = f => /^rest-(dirty|raster)\.asm$/.test(f) || f.endsWith('.fth') && !/test|demo|title|scores|credits|ending|between|totals/.test(f);
+const inPlay = f => /^(rest-(dirty|raster)|king-sprites)\.asm$/.test(f) || f.endsWith('.fth') && !/test|demo|title|scores|credits|ending|between|totals/.test(f);
 const sources = [at('src/forth/forth'), at('items'), at('mobs'), game, 'forth/forth'].flatMap(d => fs.readdirSync(d).filter(inPlay).map(f => path.join(d, f)));
 const text = sources.map(f => fs.readFileSync(f, 'latin1').replace(/(^|\s)\\ .*$/gm, '').replace(/\( [^)]*\)/g, '')).join('\n'), length = new Map();
 const uses = (name, n) => length.set(name, Math.max(length.get(name) ?? 0, n));

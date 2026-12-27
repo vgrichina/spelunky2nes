@@ -7,6 +7,7 @@ const { assemble } = require('../forth/tools/asm');
 const { THING } = require('./things');
 const { KIND } = require('./kinds');
 const { PALETTE } = require('../player/nes');
+const { kingOrder } = require('./king-order');
 
 const CODE_BANK = 55;
 const CHR_BANK = 56;
@@ -129,9 +130,32 @@ const source = fs.readFileSync(path.join(__dirname,'../forth/forth/rest-raster.a
 const bytes = assemble('rest-raster.asm',source.split('\n').map((line,i)=>[line,i+1]),0xd000,name=>sym.get(name));
 const dirty = fs.readFileSync(path.join(game, 'items/rest-dirty.asm'), 'latin1');
 const prepare = assemble('rest-dirty.asm',dirty.split('\n').map((line,i)=>[line,i+1]),0xa000,name=>sym.get(name));
-if (prepare.length > 0x1000 || bytes.length > 0x0ffd) throw Error('rest raster code overflow');
+const kingSource = kingOrder(fs.readFileSync(path.join(__dirname,'../forth/forth/king-sprites.asm'),'utf8'));
+const king = assemble('king-sprites.asm',kingSource.split('\n').map((line,i)=>[line,i+1]),0xa800,name=>sym.get(name));
+if (prepare.length > 0x800 || king.length > 0x800 || bytes.length > 0x0ffd) throw Error('rest raster or ice sprite code overflow');
 code.set(prepare);
+code.set(king,0x800);
 code.set(bytes,0x1000);
 code.set([0x4c,0x00,0xd0],0x1ffd);
+// The fixed ice bridges precede their frame-page and high-bank targets in
+// the Forth link. Resolve their operands without adding a bank switch.
+for (const [name, opcode, marker, target] of [
+  ['KING_DRAW_SLOT', 0x4c, 0xf1, 'PUT_SLOT'],
+  ['KING_DRAW_BEGIN', 0x4c, 0xf2, 'DRAW_OLMEC'],
+  ['KING_DRAW_END', 0x20, 0xf3, 'DRAW_OLMEC_EFFECTS'],
+  ['KING_DRAW_SLOT', 0x20, 0xf4, 'PUT_SLOT'],
+  ['KING_ICE_BLOCK', 0x4c, 0xf5, 'DRAW_FRAME'],
+]) {
+  const from = sym.get(name), to = sym.get(target);
+  if (!(from >= 0x8000 && from < 0xa000)) throw Error(name + ' must stay in the fixed bank below A000');
+  if (!Number.isInteger(to)) throw Error('ice draw bridge target missing for ' + target);
+  const next = sym.get({ KING_DRAW_SLOT:'KING_ICE_BLOCK', KING_ICE_BLOCK:'KING_DRAW_BEGIN',
+    KING_DRAW_BEGIN:'KING_ORDER_OAM', KING_DRAW_END:'PREPARE_DIRTY' }[name]);
+  const body = prg(0).subarray(from - 0x8000, next - 0x8000);
+  const transfer = Buffer.from([opcode, marker, 0xff]);
+  const operand = body.indexOf(transfer);
+  if (operand < 0 || operand !== body.lastIndexOf(transfer)) throw Error('ice draw bridge operand is ambiguous for ' + name);
+  body.writeUInt16LE(to, operand + 1);
+}
 fs.writeFileSync(file,rom);
 fs.writeFileSync(path.join(game,'rest-raster.json'),JSON.stringify({ bank:CHR_BANK, ladder, attribute:targetAttr, jar:entries, spider })+'\n');

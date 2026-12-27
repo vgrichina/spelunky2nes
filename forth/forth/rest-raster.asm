@@ -16,6 +16,9 @@ release:
   bne done
   lda #2
   sta REST_RASTER
+  lda PAUSED
+  beq done
+  jsr restore_paused
 done:
   pla
   tax
@@ -171,6 +174,31 @@ repeat:
   bne repeat
   sty REST_LIST_INDEX
   sec
+  rts
+
+restore_paused:
+  \ No new sprite list was built. Restore the actor removed from the last draw.
+  lda REST_TILE_READY
+  beq retained
+  ldx REST_TILE_SLOT
+  jsr listed
+  bcs retained
+  ldy SHOWN
+  cpy #14
+  bcs retained
+make_room:
+  cpy REST_LIST_INDEX
+  bcc put_back
+  beq put_back
+  dey
+  lda 0,y
+  sta 1,y
+  jmp make_room
+put_back:
+  lda REST_TILE_SLOT
+  sta 0,y
+  inc SHOWN
+retained:
   rts
 
 resting:

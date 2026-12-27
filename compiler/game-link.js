@@ -91,6 +91,12 @@ engine = swap(engine, 'CODE PREPARE_DIRTY', `HEX
 68CC CONSTANT REST_LOOK_PTR
 68CE CONSTANT REST_TILE_TYPE
 68D0 CONSTANT REST_UNDER
+68E8 CONSTANT KING_ITEMS
+68F0 CONSTANT KING_GROUPS
+68F8 CONSTANT KING_GROUPS_USED
+68F9 CONSTANT KING_WAIST
+68FA CONSTANT KING_MASK
+68FB CONSTANT KING_TEMP
 CODE PREPARE_DIRTY`);
 engine = swap(engine, '  lda QCOUNT\n  beq done', '  lda QCOUNT\n  bne work\n  lda REST_RASTER\n  cmp #2\n  beq work\n  jmp done\nwork:');
 engine = swap(engine, '  and #$0A\n  beq cell\ntwocells: lda #2\n  sta ROWLEFT\ncell:', `  and #$0A
@@ -177,7 +183,32 @@ if (!restDirty) throw Error('game-link: no dirty preparation for the gameplay re
 const fetchTile = /^CODE FETCH_TILE[^\n]*\n([^]*?)^END-CODE/m.exec(engine);
 if (!fetchTile) throw Error('game-link: no tile reader for the gameplay renderer');
 write('rest-dirty.asm', restDirty[1] + '\nFETCH_TILE:\n' + fetchTile[1]);
-engine = swap(engine, restDirty[0], `CODE PREPARE_DIRTY
+const iceArt = name => fs.readFileSync(path.join('build/art/ice/window', name));
+const iceBlock = JSON.parse(iceArt('sprites.json')).sBlock;
+const blockPage = iceBlock.page ? '-' + iceBlock.page : '';
+const blockFrames = iceArt('frames' + blockPage + '.bin');
+const blockFrame = iceBlock.frames[0];
+const blockAt = blockFrames.readUInt16LE(1 + 2 * blockFrame);
+const blockCount = blockFrames[blockAt];
+const blockMask = iceArt('frame-masks' + blockPage + '.bin')[blockFrame] & 0x60;
+const fixedBlock = iceArt('frame-banks' + blockPage + '.bin')[blockFrame] === 255;
+const blockPieces = Array.from({length: blockCount}, (_, i) => [...blockFrames.subarray(blockAt + 1 + i * 4, blockAt + 5 + i * 4)]);
+const blockStores = (offset, first = 0, step = 1) => blockPieces
+  .map((_, i) => i >= first && (i - first) % step === 0 ? `  sta OAM+${4 * i + offset},x` : '')
+  .filter(Boolean).join('\n');
+const blockCode = blockPieces.flatMap(([, tile, attr], i) => [
+  `  lda #${tile}\n  sta OAM+${4 * i + 1},x`, `  lda #${attr}\n  sta OAM+${4 * i + 2},x`
+]).join('\n');
+const kingCalls = fs.readFileSync('forth/forth/king-sprite-calls.fth', 'latin1').replace(
+  /CODE KING_ICE_BLOCK[^]*?END-CODE/, code => (blockCount === 2 || blockCount === 4) && fixedBlock &&
+    blockPieces.every(([y,,,x], i) => y === 0 && x === (i & 1) * 8)
+    ? code.replace('BLOCK_MASK', String(blockMask)).replace('BLOCK_ART', blockCode)
+      .replace('BLOCK_TOP', blockStores(0)).replace('BLOCK_LEFT', blockStores(3, 0, 2))
+      .replace('BLOCK_RIGHT', blockStores(3, 1, 2)).replace('BLOCK_LIMIT', String(256 - 4 * blockCount))
+      .replace('BLOCK_SIZE', String(4 * blockCount))
+    : 'CODE KING_ICE_BLOCK\n  jmp $FFF5\nEND-CODE');
+engine = swap(engine, restDirty[0], `${kingCalls}
+CODE PREPARE_DIRTY
   lda QCOUNT
   ora REST_RASTER
   bne work
@@ -241,8 +272,8 @@ const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n
 const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
 write('ball.fth', ballHis);
 hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free\n  lda IG_LEVEL\n  cmp #16\n  bne sunk\n  lda #$93\n  ldy #$F3\n  jsr IG_FAR\n  bcc sunk\n  lda #7\n  rts\nsunk: ldx IG_NEW_SLOT\n  lda #$9A"], ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDOL\n  beq middle\n  cmp #IT_FISHBONE\n  bcs lightly\n  cmp #IT_LAMPITEM\n  bcs middle\nlightly:\n'], ['  cpy #IT_GOLDIDOL\n  beq heldy\n', '  cpy #IT_GOLDIDOL\n  beq heldy\n  cpy #IT_FISHBONE\n  bcs lower4\n  cpy #IT_LAMPITEM\n  bcs heldy\nlower4:\n'], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
-  // Burial follows the terrain. Moving blocks still collide with the item during motion.
-  ['CODE IG_BURIED_CHECK \\ X slot, A=nonzero while still enclosed\n  txa\n', 'CODE IG_BURIED_CHECK \\ X slot, A=nonzero while still enclosed\n  lda H_BLOCKCOUNT\n  pha\n  lda #0\n  sta H_BLOCKCOUNT\n  txa\n'], ['  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n', '  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  pla\n  sta H_BLOCKCOUNT\n  tya\n  beq free\n'],
+  // Moving smash traps, ceilings and doors are still terrain for burial.
+  ['  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n', '  ldy H_BLOCKCOUNT\n  lda IG_LEVEL\n  cmp #13\n  bcc terrain\n  cmp #16\n  bcs terrain\n  ldy LOOSE\nterrain: jsr IG_POINT_FROM\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n'],
   ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
   // the fire frog's bomb goes off when its timer is at 0 and lies as a bomb that burns
   ['  jmp timercheck\narrowtimer:\n  cmp #IT_ARROW\n', '  jmp timercheck\narrowtimer:\n  cmp #IT_FROGBOMB\n  bne arrowfuse\n  lda #$FB\n  ldy #$B7            \\ FX_BOMB_WATER\n  jsr IG_FAR\n  jmp timercheck\narrowfuse: cmp #IT_ARROW\n'],
@@ -733,6 +764,7 @@ if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
 ROOTS.push('GONE_BODY');          // native doorway from game-gone.fth
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
+ROOTS.push('DRAW_OLMEC', 'DRAW_OLMEC_EFFECTS');   // linked into the fixed ice sprite bridges at packaging
 ROOTS.push('FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');

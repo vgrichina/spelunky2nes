@@ -288,7 +288,8 @@ CODE IG_FLUSH_NATIVE
   lda #$92
   jmp IG_BANK
 END-CODE
-CODE IG_POINT_STACK ( x y -- solid )
+CODE IG_POINT_FROM ( x y -- solid ) \ Y: first block to check after terrain
+  sty IG_R+1
   stx XS
   lda MAPPER_BANK
   pha
@@ -304,11 +305,18 @@ CODE IG_POINT_STACK ( x y -- solid )
   lda IG_R
   jsr SOLID_AT
   bne hit
+  ldy IG_R+1
+  cpy H_BLOCKCOUNT
+  bcs clear
   lda H_BLOCKCOUNT
-  beq clear
+  sec
+  sbc IG_R+1
   sta IG_R+1
+  tya
+  asl a
+  asl a
+  tax
   ldy XS
-  ldx #0
 block: lda 2,y         \ AND preserves the borrow for an exact check after a low-byte match
   sec
   sbc H_BLOCKS,x
@@ -345,6 +353,10 @@ result: sta IG_R
   lda #0
   sta 1,x
   rts
+END-CODE
+CODE IG_POINT_STACK ( x y -- solid )
+  ldy #0
+  jmp IG_POINT_FROM
 END-CODE
 : IG-POINT IG_POINT_STACK ;
 CODE IG-ROUND-PIXELS ( velocity -- pixels )
