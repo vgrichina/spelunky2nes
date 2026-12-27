@@ -3,7 +3,7 @@ const areas=[
   {area:0,frameFirst:5,frameCount:4,prg:2,chr4K:0,backgroundBase:1,banks4K:32,hud4K:0},
   {area:1,frameFirst:64,frameCount:8,prg:72,chr4K:32,backgroundBase:32,banks4K:24,hud4K:0},
   {area:2,frameFirst:97,frameCount:8,prg:73,chr4K:64,backgroundBase:0,banks4K:24,hud4K:127},
-  {area:3,frameFirst:105,frameCount:8,prg:74,chr4K:88,backgroundBase:24,banks4K:24,hud4K:127},
+  {area:3,frameFirst:105,frameCount:8,prg:74,chr4K:88,backgroundBase:24,banks4K:24,hud4K:125},
   {area:4,frameFirst:113,frameCount:8,prg:75,chr4K:128,backgroundBase:0,banks4K:24,hud4K:191}
 ].map(a=>({...a,region:a.chr4K>>6}));
 // Olmec uses bank 118 for his own sprites.

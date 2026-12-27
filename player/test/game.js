@@ -395,13 +395,22 @@ function game(g, seed, level, progress = {}) {
   const inReach = o => o.x >= w.viewX - 16 && o.x < w.viewX + 336 && o.y >= w.viewY - 16 && o.y < w.viewY + 256;   // where things wake, forth/forth/objects.fth VIEW_TEST
   let painted, turns = 0;
   const show = first => {
-    let awake = mobs().filter(o => first ? inView(o) : isAwake(o) || o.type === 'giantSpiderHang'), lying = lain = s.lying(), thing = items().filter(o => !o.held && !o.buried && !lying.has(o) && (first || o.source === undefined || o.source === 255 || o.turn !== undefined || inReach(o)));   // put far away he may leave the picture behind for some steps: what it then passes sleeps; not in play, see follow()
+    const awake = mobs().filter(o => first ? inView(o) : isAwake(o) || o.type === 'giantSpiderHang');
+    const lying = lain = s.lying(), room = s.itemWakeHasRoom?.(first) ?? true;
+    // After a jump in the test, the camera may still be catching up to the wake window.
+    const thing = items().filter(o => !o.held && !o.buried && !lying.has(o) &&
+      (o.source === undefined || o.source === 255 || o.turn !== undefined || room && (first || inReach(o))));
     for (const o of awake) o.picture = pictures(o, first);
     for (const o of thing) { if (o.type === 'arrow' && o.vx) o.right = o.vx > 0; o.picture = true; }
     const rope = o => o.type === 'ropeEnd' || o.type === 'ropeTop', far = o => o.type === 'explosion' ? 24 : 8;
     awake.push(...thing.filter(o => o.x >= s.x - far(o) && o.x < s.x + 256 + far(o) && (rope(o) || o.y >= s.y - far(o) && o.y < s.y + (o.type === 'explosion' ? 280 : 256))));  // what the picture can show
-    const at = new Map(awake.map(o => [o, s.slot(o)]));
-    picks = awake.sort((a, b) => (at.get(a) - at.get(b)) * (w.hero.time & 1 ? 1 : -1)).filter(o => o.picture).slice(0, 48);
+    const ascending = !!(w.hero.time & 1);
+    // Waiting objects still offer pictures, after the objects with a slot.
+    const at = new Map(awake.map(o => {
+      const slot = s.slot(o);
+      return [o, slot === undefined ? 64 : ascending ? slot : 63 - slot];
+    }));
+    picks = awake.sort((a, b) => at.get(a) - at.get(b)).filter(o => o.picture).slice(0, 48);
   };
   // things with several pictures: each counts its own steps. Flare crate image_speed 0.2, teleporter and rolling dice 1
   let picks = [], hand = null, lain = new Set();
@@ -943,6 +952,8 @@ function follow(s, seed, level, g, progress) {
   // The free slots as the ROM's things begin their step, less what the reference has made since: the last one may be taken in this very step, and one that a creature leaves comes too late for a trap.
   const slotsFree = () => Array.from({ length: 64 }, (_, i) => field('OTYPE', i)).filter(t => !t).length;
   let freeBefore = 0, objectsBefore = 0, gone = [];
+  // A full pool may leave an authored item waiting even inside the wake window.
+  play.itemWakeHasRoom = first => (first ? slotsFree() : freeBefore) > 0;
   const sightRoom = [];
   s.lookout = slot => sightRoom.push({ x: wide('OX', slot), y: wide('OY', slot), room: slotsFree() > 0 });
   const gaveBack = o => o.turn !== undefined && o.source !== undefined && o.source !== 255 && !s.byte('CREATED', o.source) && s.byte('MODE') !== 1 && !s.word('LOADING');   // also while his body lies there: the level goes on

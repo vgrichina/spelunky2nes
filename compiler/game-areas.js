@@ -190,18 +190,26 @@ function join(game, title, out, gen) {
   }
   // City BG2 uses brown, green and gold. Keep its bomb with those inks.
   const hud = Buffer.from(tiles(0).subarray(0, K4));
-  chr(CITY_HUD, hud, areas[3].hud4K);
-  // BG2 ink 2 is grey in ordinary later areas. Move the bomb's warm
-  // shadow there and keep its light grey highlight. Mines use their own icon.
-  const bomb = JSON.parse(minesFile('hud.json')).icons.sBombIcon.tiles;
-  for (const tile of bomb) for (let y = 0; y < 8; y++) {
-    const lo = tile * 16 + y, hi = lo + 8;
-    const shadow = hud[lo] & ~hud[hi];
-    hud[lo] ^= shadow;
-    hud[hi] |= shadow;
-  }
+  chr(CITY_HUD, hud, CITY_HUD + 1);
+  const { icons } = JSON.parse(minesFile('hud.json'));
+  const greyShadow = (graphics, tiles) => {
+    for (const tile of tiles) for (let y = 0; y < 8; y++) {
+      const lo = tile * 16 + y, hi = lo + 8;
+      const shadow = graphics[lo] & ~graphics[hi];
+      graphics[lo] ^= shadow;
+      graphics[hi] |= shadow;
+    }
+  };
+  // BG2 ink 2 is grey in ordinary later areas.
+  greyShadow(hud, icons.sBombIcon.tiles);
   for (const bank of new Set(areas.map(a => a.hud4K))) hud.copy(tiles(bank));
   fs.writeFileSync(path.join(game, 'art', 'hud-later.bin'), hud);
+
+  // The ordinary Temple has blue in BG2 ink 1. Use greys for its sticky bomb.
+  const templeHud = Buffer.from(hud);
+  greyShadow(templeHud, icons.sStickyBombIcon.tiles);
+  templeHud.copy(tiles(areas[3].hud4K));
+  fs.writeFileSync(path.join(game, 'art', 'hud-temple.bin'), templeHud);
   fs.writeFileSync(path.join(out, 'areas.nes'), rom);
   console.log(`areas: ${code.length} bytes of code in each data bank; ${layouts.join(', ')}`);
 }
