@@ -225,6 +225,10 @@ function jobs(quick, cwd, mesen) {
     {deps:['game-build'],requires:['build/mines.html','build/title/game.sym','build/olmec-game/olmec-game.sym','build/levels/forth/gen.nes'],
       metric:m(/(\d+) level choices/,'level choices'),timeout:15});
 
+  add('page-places',[js('player/test/page-levels.js','--places')],
+    {deps:['game-build'],requires:['build/mines.html','build/title/game.sym','build/olmec-game/olmec-game.sym','build/levels/forth/gen.nes'],
+      metric:m(/(\d+) named seed variants/,'seed variants'),timeout:60});
+
   add('gml-oracle',[js('reference/gml-oracle.js')],{requires:orig});
   for (const part of [1,2]) add(`hero-oracle-${part}`,[js('player/test/hero-oracle.js',`${part}/2`)],
     {deps:['gml-oracle'],metric:m(/PASS part [\d/]+, .* (\d+) steps/,'steps compared'),fullOnly:true,timeout:300});

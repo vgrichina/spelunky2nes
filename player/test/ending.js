@@ -3,10 +3,11 @@
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // The ending (forth/forth/ending.fth) and the credits (credits.fth) in OUT/title.nes against createEnding and createCredits of reference/front.js,
 // every step of them, and their pictures against the art.
-//   node player/test/ending.js [whole | keys | night | picture] [SEED]    each part takes about a minute or less; without a name all of them
+//   node player/test/ending.js [whole | keys | night | port | picture] [SEED]    each part takes about a minute or less; without a name all of them
 'use strict';
 const fs = require('fs'), path = require('path'), assert = require('assert/strict'), createNes = require('../nes');
 const { createEnding, createCredits, CREDITS, PAD } = require('../../reference/front'), pack = require('../../forth/tools/ending-pack');
+const { assertPortPage, PORT_PAGE } = require('./credits-text');
 const root = path.join(__dirname, '../..'), OUT = path.resolve(root, process.env.OUT || 'build/title'), rom = fs.readFileSync(OUT + '/title.nes');
 const read = f => new Map(fs.readFileSync(`${OUT}/${f}.sym`, 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
 const syms = { ending: read('ending'), credits: read('credits') }, game = read('game');
@@ -186,6 +187,38 @@ const parts = {
   },
   keys() { const rnd = roller(seedOf(2)), m = machine(); for (let i = 0; i < 16; i++) { const p = mash(rnd, [4, 12, 30, 60][i % 4]); run(m, base(rnd), (r, k) => k > 900 ? k & 1 ? PAD.B : 0 : p(), { night: rnd(2) > 0 }); } },
   night() { const rnd = roller(seedOf(3)), m = machine(); run(m, base(rnd), (r, k, part) => part === 'the ending' ? k % 9 === 8 ? PAD.B : 0 : 0, { night: true }); },
+  port() {
+    for (const rescued of [0, 1]) for (const button of [0, rescued ? PAD.B : PAD.START]) {
+      const m = machine({ audio: false }), g = { ...base(roller(7)), saved: 0, rescued };
+      const durations = new Map();
+      run(m, g, (r, k, part) => {
+        if (part === 'the ending') return k % 9 === 8 ? PAD.B : 0;
+        assert.equal(m.byte('EN_HER'), rescued, 'the day credits inherit the rescue');
+        if (!r.page) return 0;
+        const count = (durations.get(r.page) ?? 0) + 1;
+        durations.set(r.page, count);
+        if (r.page === PORT_PAGE && count === 18) assertPortPage(m.nes, rom, false);
+        return r.page === 1 && count >= 18 ? button : 0;
+      }, { free: true });
+      if (button) {
+        assert.deepEqual([...durations.keys()], [1]);
+        assert(durations.get(1) < 60, 'the button cut short the credits');
+      } else {
+        assert.deepEqual([...durations.keys()], [1, 2, 3, 4, 5, 6, PORT_PAGE]);
+        // The clear alarm ticks once on the step where the page is scheduled.
+        assert.deepEqual([...durations.values()], [139, 139, 139, 139, 239, 239, 239]);
+      }
+
+      const banks = new Set();
+      for (let i = 0; !banks.has(0xd7); i++) {
+        assert(i < 900, 'the day credits return to the title');
+        m.nes.pad = i % 16 < 8 ? PAD.UP : 0;
+        m.frame();
+        banks.add(m.nes.ram[0x6ce]);
+      }
+      assert(banks.has(0xd5), 'the score room is shown on the way back');
+    }
+  },
   picture() { // the art, the texts and the sprites where they belong
     const m = machine(), { decodePng } = require('../../compiler/art-png'), ART = path.join(root, 'build/art/screens/'), g = { ...base(roller(7)), money: 12345, killed: 30, saved: 1 }, temple = pack.temple(), pics = pack.pictures(), font = pack.letters(path.join(root, process.env.GAME || 'build/levels/game'));
     // before a step is drawn the screen still has the one before, so that is what everything is compared with

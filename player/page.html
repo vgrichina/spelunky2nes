@@ -1,70 +1,135 @@
 <!DOCTYPE html>
 <html lang="en">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width">
-<title>NES player</title>
-<style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
-  body { display: flex; flex-direction: column; align-items: center; background: #15171a; color: #c9ccd1; font: 14px/1.5 -apple-system, system-ui, sans-serif; }
-  #room { flex: 1; min-height: 240px; width: 100%; display: flex; align-items: center; justify-content: center; background: #000; overflow: hidden; }
-  #tv { position: relative; line-height: 0; }
-  canvas { image-rendering: pixelated; background: #000; }
-  /* The TV: soft edges, dark lines between the picture's lines, corners a bit darker */
-  .tv canvas { image-rendering: auto; filter: blur(calc(var(--dot) * .22)) saturate(1.1) brightness(1.12); }
-  .tv #glass { position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(ellipse at center, #0000 62%, #0006 100%),
-      repeating-linear-gradient(#0000 0, #0000 calc(var(--dot) * .55), #0005 calc(var(--dot) * .8), #0000 var(--dot)); }
-  #word { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 1em;
-    background: #000a; color: #fff; font-size: 16px; line-height: 1.5; }
-  #word:empty { display: none; }
-  .bar { width: 100%; padding: 8px 16px 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; justify-content: center; }
-  kbd { font: 12px/1 ui-monospace, Menlo, monospace; padding: 2px 5px; border: 1px solid #555a62; border-radius: 4px; background: #24272c; color: #eceef1; }
-  button, select, .file { font: inherit; color: #eceef1; background: #2b2f35; border: 1px solid #555a62; border-radius: 6px; padding: 2px 10px; cursor: pointer; }
-  button:hover, select:hover, .file:hover { background: #3a3f47; }
-  :focus-visible, .file:focus-within { outline: 2px solid #7db4ff; outline-offset: 1px; }
-  canvas:focus-visible { outline: none; }
-  .file input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-  #stats { font-variant-numeric: tabular-nums; color: #9298a1; min-width: 27em; text-align: center; }
-  #warn { color: #ffb86b; }
-  #warn:empty { display: none; }
-</style>
-<div id="room"><div id="tv" class="tv"><canvas id="screen" tabindex="-1" aria-label="Game screen" width="256" height="240"></canvas><div id="glass"></div><div id="word"></div></div></div>
-<div class="bar">
-  <span><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move</span>
-  <span><kbd>X</kbd> or <kbd>Space</kbd> A</span>
-  <span><kbd>Z</kbd> or left <kbd>Shift</kbd> B</span>
-  <span><kbd>Enter</kbd> Start</span>
-  <span>right <kbd>Shift</kbd> or <kbd>Tab</kbd> Select</span>
-</div>
-<div class="bar">
-  <button id="reset">Reset</button>
-  <button id="full">Full screen</button>
-  <select id="levels" aria-label="Go to level" aria-keyshortcuts="Escape" title="Esc focuses this menu" hidden>
-    <option value="" disabled selected>Go to level</option>
-    <optgroup label="Mines">
-      <option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option><option value="4">Level 4</option>
-    </optgroup>
-    <optgroup label="Jungle">
-      <option value="5">Level 5</option><option value="6">Level 6</option><option value="7">Level 7</option><option value="8">Level 8</option>
-    </optgroup>
-    <optgroup label="Ice Caves">
-      <option value="9">Level 9</option><option value="10">Level 10</option><option value="11">Level 11</option><option value="12">Level 12</option>
-    </optgroup>
-    <optgroup label="Temple">
-      <option value="13">Level 13</option><option value="14">Level 14</option><option value="15">Level 15</option>
-    </optgroup>
-    <optgroup label="Olmec">
-      <option value="16">Level 16</option>
-    </optgroup>
-  </select>
-  <label><input type="checkbox" id="filter" checked> TV filter</label>
-  <label class="file">Open another .nes<input type="file" id="file" accept=".nes"></label>
-  <span id="stats"></span>
-  <span id="warn" role="status"></span>
-</div>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#140c08">
+<title>spelunky2nes: unofficial NES mod of Spelunky Classic</title>
+<style>/*FONTS*/
+/*STYLE*/</style>
+<main id="stage">
+  <header class="name">
+    <h1>spelunky<b>2</b>nes</h1>
+    <p>An unofficial mod of Spelunky Classic for the NES. Free, not for sale.</p>
+  </header>
+  <div id="room"><div id="tv" class="tv"><canvas id="screen" tabindex="-1" aria-label="Game screen" width="256" height="240"></canvas><div id="glass"></div><div id="word"></div></div></div>
+  <div id="pad" role="group" aria-label="Game controller">
+    <div id="dpad" role="group" aria-label="Direction pad">
+      <button type="button" tabindex="-1" id="up" aria-label="Up"></button>
+      <button type="button" tabindex="-1" id="left" aria-label="Left"></button>
+      <button type="button" tabindex="-1" id="right" aria-label="Right"></button>
+      <button type="button" tabindex="-1" id="down" aria-label="Down"></button>
+    </div>
+    <div id="ab">
+      <button type="button" tabindex="-1" id="b" aria-label="B, whip">B</button>
+      <button type="button" tabindex="-1" id="a" aria-label="A, jump">A</button>
+    </div>
+    <div id="ss">
+      <button type="button" tabindex="-1" id="select">Select</button>
+      <button type="button" tabindex="-1" id="start">Start</button>
+    </div>
+  </div>
+  <div id="dock">
+    <button type="button" id="levels" aria-haspopup="dialog" aria-controls="level-panel" aria-expanded="false" aria-keyshortcuts="Escape" hidden>Go to level</button>
+    <button type="button" id="reset">Reset</button>
+    <button type="button" id="full">Full screen</button>
+    <label class="tool">TV filter<input type="checkbox" id="filter" checked><i></i></label>
+    <span id="warn" role="status"></span>
+  </div>
+  <nav id="links" aria-label="Get the game">
+    <a class="link" id="remix" href="/remix" hidden><span>Remix on Berrry<small>Make your own version</small></span></a>
+    <a class="link" id="github" href="https://github.com/vgrichina/spelunky2nes"><span>GitHub<small>Source and download</small></span></a>
+  </nav>
+  <details id="keys">
+    <summary>Keys</summary>
+    <dl>
+      <dt><kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Move</dd>
+      <dt><kbd>X</kbd> <kbd>Space</kbd></dt><dd>A, jump</dd>
+      <dt><kbd>Z</kbd> <kbd>left Shift</kbd></dt><dd>B, whip</dd>
+      <dt><kbd>Tab</kbd> <kbd>right Shift</kbd></dt><dd>Select</dd>
+      <dt><kbd>Enter</kbd></dt><dd>Start</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Go to level</dd>
+    </dl>
+  </details>
+  <details id="more">
+    <summary>More</summary>
+    <div>
+      <label class="file">Open another .nes<input type="file" id="file" accept=".nes"></label>
+      <span id="stats"></span>
+    </div>
+  </details>
+</main>
+<footer id="notice">
+  <p>spelunky2nes/*VERSION*/, an unofficial, modified version (mod) of Spelunky Classic for the NES. Not for sale.</p>
+  <p>Based on Spelunky, Copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. <a href="/*LICENCE*/">Spelunky User License</a></p>
+</footer>
+<dialog id="level-panel" aria-labelledby="level-title" aria-describedby="level-description">
+  <header class="level-header">
+    <div>
+      <h2 id="level-title">Go to level</h2>
+      <p id="level-description">Practice starts keep your records intact.</p>
+    </div>
+    <button type="button" id="level-close" aria-label="Close level menu">Close</button>
+  </header>
+  <div class="level-body">
+    <section class="level-section" aria-labelledby="level-numbers-title">
+      <h3 id="level-numbers-title">Levels</h3>
+      <div class="level-group">
+        <h4>Mines</h4>
+        <div class="level-options">
+          <button type="button" class="level-number" data-level="1" aria-label="Mines, level 1">1</button>
+          <button type="button" class="level-number" data-level="2" aria-label="Mines, level 2">2</button>
+          <button type="button" class="level-number" data-level="3" aria-label="Mines, level 3">3</button>
+          <button type="button" class="level-number" data-level="4" aria-label="Mines, level 4">4</button>
+        </div>
+      </div>
+      <div class="level-group">
+        <h4>Jungle</h4>
+        <div class="level-options">
+          <button type="button" class="level-number" data-level="5" aria-label="Jungle, level 5">5</button>
+          <button type="button" class="level-number" data-level="6" aria-label="Jungle, level 6">6</button>
+          <button type="button" class="level-number" data-level="7" aria-label="Jungle, level 7">7</button>
+          <button type="button" class="level-number" data-level="8" aria-label="Jungle, level 8">8</button>
+        </div>
+      </div>
+      <div class="level-group">
+        <h4>Ice Caves</h4>
+        <div class="level-options">
+          <button type="button" class="level-number" data-level="9" aria-label="Ice Caves, level 9">9</button>
+          <button type="button" class="level-number" data-level="10" aria-label="Ice Caves, level 10">10</button>
+          <button type="button" class="level-number" data-level="11" aria-label="Ice Caves, level 11">11</button>
+          <button type="button" class="level-number" data-level="12" aria-label="Ice Caves, level 12">12</button>
+        </div>
+      </div>
+      <div class="level-group">
+        <h4>Temple</h4>
+        <div class="level-options">
+          <button type="button" class="level-number" data-level="13" aria-label="Temple, level 13">13</button>
+          <button type="button" class="level-number" data-level="14" aria-label="Temple, level 14">14</button>
+          <button type="button" class="level-number" data-level="15" aria-label="Temple, level 15">15</button>
+        </div>
+      </div>
+      <div class="level-group">
+        <h4>Olmec</h4>
+        <div class="level-options">
+          <button type="button" class="level-number" data-level="16" aria-label="Olmec, level 16">16</button>
+        </div>
+      </div>
+    </section>
+    <section class="level-section" id="level-specials" aria-labelledby="level-specials-title" hidden>
+      <h3 id="level-specials-title">Special places</h3>
+/*PLACE_BUTTONS*/
+    </section>
+  </div>
+  <footer class="level-footer" id="level-replay" hidden>
+    <span id="level-current">Choose a level to enable replay.</span>
+    <div class="level-replay-actions">
+      <button type="button" id="level-same" disabled>Same cave again</button>
+      <button type="button" id="level-random" disabled>New random cave</button>
+    </div>
+  </footer>
+</dialog>
 <script>/*NES*/</script>
-<script>const ROM = { name: '/*NAME*/', data: '/*ROM*/', levels: /*LEVELS*/, batteryFrom: /*BATTERY_FROM*/ };</script>
+<script>const ROM = { name: '/*NAME*/', data: '/*ROM*/', levels: /*LEVELS*/, places: /*PLACES*/, batteryFrom: /*BATTERY_FROM*/ };</script>
 <script>/*PAGE*/</script>
+<script>/*TOUCH*/</script>
 </html>

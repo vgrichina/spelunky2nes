@@ -192,7 +192,11 @@ function touch(o,w){
             w.drop(h.vx,h.vy);
         }else if(o.type!=='shopkeeper'||w.map.point(o.x+8,o.y-4)){
             // Only caveman and giant spider throw him up, and only from above; the others leave his vertical speed as it is.
-            H.hurt(h,o.type==='giantSpider'?2:1,h.x<o.x?-6:6,h.y<o.y&&(o.type==='caveman'||o.type==='giantSpider')?-6:null);
+            const vx=h.x<o.x?-6:6,vy=h.y<o.y&&(o.type==='caveman'||o.type==='giantSpider')?-6:null;
+            // oEnemy 4_271 and oCaveman 4_271 push first and take a heart only if life is positive.
+            if(h.hp<=0&&contactRank.has(o.type)){
+                h.invincible=30;h.vx=F(vx);if(vy!==null)h.vy=F(vy);
+            }else H.hurt(h,o.type==='giantSpider'?2:1,vx,vy);
         }
     }
 }

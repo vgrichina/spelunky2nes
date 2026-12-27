@@ -7,6 +7,7 @@
 // anywhere, with DICE=n for other pads. SEED=n selects the first cave and PICTURES=0 skips saving walkthrough PNGs.
 // The fixture supplies equipment, health and a qualifying save. It places the hero at things and doors, and Olmec in the lava.
 const fs = require('fs'), path = require('path'), { serialize, deserialize } = require('v8'), assert = require('assert/strict');
+const { PORT_PAGE } = require('./credits-text');
 const root = path.join(__dirname, '../..'), NAMES = ['one', 'two', 'three', 'special', 'damsel', 'tunnel'], name = process.argv[2];
 const chosenSeed = process.env.SEED === undefined ? undefined : Number(process.env.SEED);
 if (chosenSeed !== undefined) assert(Number.isInteger(chosenSeed) && chosenSeed >= 1 && chosenSeed <= 0xffffffff, 'invalid SEED');
@@ -183,9 +184,9 @@ function wholeGame(T) {
     until('the credits', () => { watch(); return bank(0xBE); }, 6000, i => bank(0xD6) && at(en.EN_SCENE) === 2 && at(en.EN_STATUS) >= 7 && i % 40 >= 38 ? B : 0);
     let page = -1, since = 0; const pages = new Set();
     until('the scores', () => { hear(); if (bank(0xBE)) { const p = at(cr.CR_PAGE); if (p !== page) { page = p; since = 0; pages.add(p); } if (++since === 150) shot(`e-credits${p}`); } return bank(0xD5); }, 9000);
-    assert.equal(pages.size, 7, 'all seven pages precede Scores');
+    assert.deepEqual([...pages], [0, 1, 2, 3, 4, 5, 6, PORT_PAGE], 'all credits pages precede Scores');
     for (let i = 0; i < 90; i++) { s.frame(); hear(); } shot('f-scores');
-    const now = best(), said = `ending scenes ${[...scenes].map(([n, k]) => n + ': ' + k).join(', ')} pictures, ${pages.size} pages of credits, songs ${[...songs].join(' ')}, scores ${JSON.stringify(before)} -> ${JSON.stringify(now)}; money ${t.money}, kills ${t.kills}, saved ${t.saved}`;
+    const now = best(), said = `ending scenes ${[...scenes].map(([n, k]) => n + ': ' + k).join(', ')} pictures, ${pages.size - 1} pages of credits, songs ${[...songs].join(' ')}, scores ${JSON.stringify(before)} -> ${JSON.stringify(now)}; money ${t.money}, kills ${t.kills}, saved ${t.saved}`;
     until('the title', () => bank(0xD7), 900, i => i % 16 < 8 ? UP : 0); for (let i = 0; i < 60; i++) s.frame(); shot('g-title');
     const old = T.seedNow(nes); T.throughTitle(s); until('a new game', () => !s.word('LOADING') && s.byte('HLEVEL') === 1 && s.word('H_TIME') > 0, 600); shot('h-new');
     const fresh = { hp: s.byte('LIFE'), bombs: s.byte('BOMBS'), ropes: s.byte('ROPES'), money: T.bag(s).money, gear: s.word('H_GEAR_LO'), who: s.byte('HHERO'), favor: s.word('KALI_FAVOR'), wanted: s.byte('WANTED'), kills: s.word('KILLSUM'), saved: s.word('SAVESUM') };

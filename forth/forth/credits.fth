@@ -202,7 +202,7 @@ a2: ldy #2
   bcc a3
   inc CR_NEXT
   ldy CR_NEXT
-  cpy #7
+  cpy #8
   bcs leaves
   sty CR_PAGE
   lda long-1,y
@@ -280,7 +280,7 @@ caravan: lda CR_ON+1
   sta CR_FADEOUT
 out: ldx TL_X
   rts
-long: .byte 140 140 140 140 240 240
+long: .byte 140 140 140 140 240 240 240
 END-CODE
 CODE EN_SPLITS \ by day the hills from line 112 on, by day and by night the sand from 188 on at places of their own
   lda EN_NIGHT

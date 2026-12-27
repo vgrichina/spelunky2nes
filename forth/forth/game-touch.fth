@@ -194,15 +194,21 @@ least: lda #$80
 store: sta OHP,x
   rts
 side: lda H_DEAD
-  beq hurt
+  beq life
   lda CONTACT_KIND
   cmp #2
   bne out
-  lda H_INVINCIBLE
+  beq knock
+life: lda H_HP+1
+  bmi knock
+  ora H_HP
+  bne hurt             \ only a hero with life left loses a heart
+knock: lda H_INVINCIBLE
   ora H_INVINCIBLE+1
   bne out
   lda #30
   sta H_INVINCIBLE
+  sta BLINK           \ oEnemy and oCaveman start the blink even at zero hearts
   lda #0
   sta H_VX
   lda #6
@@ -210,12 +216,12 @@ side: lda H_DEAD
   bpl corpse
   lda #$FA
 corpse: sta H_VX+1
-  rts
+  jmp lift
 hurt: lda #$8F
   ldy #$F0           \ MHURT in bank 15; its carry says who got the first bite
   jsr IG_FAR
   bcc out
-  lda CONTACT_KIND
+lift: lda CONTACT_KIND
   cmp #1
   bne out
   lda CONTACT_DY

@@ -6,6 +6,7 @@ CODE CLEAR-RAM \ all but the stacks and what COLD has set; no interrupt runs yet
   ldx #0
   txa
   sta WEB_LEVEL        \ power-on RAM cannot request a cave
+  sta GEN_STATE
 page: sta $0200,x
   sta $0400,x
   sta $0500,x
@@ -328,7 +329,7 @@ END-CODE
   WAIT-TICK  SEND  0 LOADING !  WAIT-READY  1 ATOMIC !  COLD_BANK MOBS_HOME C! ;
 
 \ --- wishes ---
-CODE NEW-SEED \ steps by a constant and stirs in the time
+CODE NEW_SEED \ steps by a constant and stirs in the time
   clc
   lda HEAD
   adc #$B1
@@ -348,16 +349,42 @@ CODE NEW-SEED \ steps by a constant and stirs in the time
   sta HEAD+3
   rts
 END-CODE
-: NEW-CAVE  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 GEN_STATE C!  0 WANTED C!  0 DEFILED C!  0 KALI_FAVOR !  0 KALI_GIFT C!  0 KALI_SEEN C!  ;
-CODE SHORTCUT-LEVEL ( level -- )
-  lda 0,x
+CODE NEW-CAVE
+  lda WEB_LEVEL        \ a boot request already supplied HEAD and GEN_STATE
+  beq normal
+  cmp #$60
+  bcs normal
+  lda #WEB_PRACTICE
+  sta WEB_LEVEL
+  bne reset
+normal: jsr NEW_SEED
+  lda #0
+  sta GEN_STATE
+reset: lda #1
   sta HLEVEL
+  lsr a
+  sta HSTATE
+  sta WANTED
+  sta DEFILED
+  sta KALI_FAVOR
+  sta KALI_FAVOR+1
+  sta KALI_GIFT
+  sta KALI_SEEN
+  rts
+END-CODE
+CODE SHORTCUT-LEVEL ( level or tutorial -- )
+  lda 0,x
   inx
   inx
+  cmp #WEB_TUTORIAL
+  beq practice
+  sta HLEVEL
   lda #1
   sta SHORTCUT
   lda #3
-  sta WISH
+  bne wish
+practice: lda #9
+wish: sta WISH
   lda #0
   sta WISH+1
   rts
@@ -381,14 +408,14 @@ END-CODE
   ELSE DUP 9 = IF NEW-GAME NEW-CAVE PRACTICE-MAP
     ELSE DUP 2 = IF NEW-GAME NEW-CAVE THEN NEW-MAP THEN THEN
   DROP AREA-SOUND VIEW ;
-CODE WEB-REQUEST ( -- level | 0 ) \ bits 0-4: level, bits 5-6: hero
+CODE WEB-REQUEST ( -- destination | 0 ) \ bits 0-4: level or tutorial, bits 5-6: hero
   ldy #0
   lda WEB_LEVEL
   cmp #$60
   bcs done
   and #$1F
   beq done
-  cmp #$11
+  cmp #WEB_TUTORIAL+1
   bcs done
   tay
   lda WEB_LEVEL
@@ -396,8 +423,6 @@ CODE WEB-REQUEST ( -- level | 0 ) \ bits 0-4: level, bits 5-6: hero
   lsr a
   .end
   sta HHERO
-  lda #WEB_PRACTICE
-  sta WEB_LEVEL
 done:
   dex
   dex
@@ -421,7 +446,10 @@ END-CODE
 : WEB-RECORDS
   WEB_LEVEL C@ WEB_PRACTICE = IF 1 SCORES THEN ;
 CODE TITLE_START_EVENT ( event -- event handled )
-  lda 0,x
+  dex
+  dex
+  ldy #0
+  lda 2,x
   cmp #9
   beq practice
   cmp #1
@@ -432,14 +460,8 @@ CODE TITLE_START_EVENT ( event -- event handled )
   bne wish
 practice: lda #9
 wish: sta WISH
-  dex
-  dex
-  lda #1
-  bne put
-no: dex
-  dex
-  lda #0
-put: sta 0,x
+  iny
+no: sty 0,x
   lda #0
   sta 1,x
   rts

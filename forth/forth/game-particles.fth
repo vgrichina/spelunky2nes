@@ -1423,3 +1423,54 @@ sounds: lda $7213      \ whip, machete, mattock: sndHit. Who throws a thing hear
 quiet: rts
 END-CODE
 DECIMAL
+
+CODE FX_ITEMS_GET ( slot -- slot ) \ oItemsGet: the item's position before it is removed
+  ldy #3
+find: lda EFF_T,y
+  beq free
+  dey
+  bpl find
+  rts
+free: stx GPX
+  lda 0,x
+  tax
+  lda OTYPE,x
+  cmp #IT_ROPEPILE
+  beq rope
+  cmp #IT_BOMBBAG
+  beq bombs
+  cmp #IT_BOMBBOX
+  beq bombs
+  lda #6
+  bne kind
+bombs: lda #7
+  bne kind
+rope: lda #8
+kind: sta EFF_T,y
+  cmp #8
+  beq taller
+  lda #14
+  bne height
+taller: lda #15
+height: sta GTMP
+  lda OYL,x
+  sec
+  sbc GTMP
+  sta EFF_YL,y
+  lda OYH,x
+  sbc #0
+  sta EFF_YH,y
+  lda OXL,x
+  clc
+  adc #8
+  sta EFF_XL,y
+  lda OXH,x
+  adc #0
+  sta EFF_XH,y
+  lda #0
+  sta EFF_A,y
+  lda #1
+  sta EFF_ANY
+  ldx GPX
+  rts
+END-CODE

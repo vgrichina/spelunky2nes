@@ -1300,11 +1300,18 @@ in: lda DOLLARTIME
 have: tya
   jmp DRAW_FRAME
 END-CODE
-CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells; 4: most particles; 8: impacts; 80-82 PUT_SIGNS. Carry set when OAM is full
+CODE EFFECTS_FROM \ A = 12: late effects; 80-82: PUT_SIGNS. Carry set when OAM is full
   bpl effects
   jmp PUT_SIGNS
-effects: ldy #0
-  cmp #8
+effects: cmp #12
+  beq late
+  ldy #0
+  cmp #16
+  bne impacts
+  ldy #2
+  lda #0
+  beq start
+impacts: cmp #8
   bne start
   lda EFF_SEEN
   and #3
@@ -1315,13 +1322,42 @@ effects: ldy #0
   bne start
 noJar: clc
   rts
+late: lda EFF_ANY
+  beq lastImpact
+  bmi rubbleOnly
+  lda #16
+  jsr effects
+  bcs finish
+  lda #0
+  jsr effects
+  bcs finish
+rubbleOnly: lda EFF_SEEN
+  lsr a
+  bcc lastImpact
+  lda #4
+  jsr effects
+  bcs finish
+lastImpact: lda #8
+  jmp effects
+finish: rts
 start: sty GPX
   sta GI
   jsr SECOND_FRAMES
 one: ldx GI
   ldy EFF_T,x
   beq next
-  cpy #32
+  cpx #4
+  bcs lowKind
+  cpy #6
+  bcc highOrdinary
+  lda GPX
+  cmp #2
+  beq point
+  bne next
+highOrdinary: lda GPX
+  beq point
+  bne next
+lowKind: cpy #32
   bcs sceneDue
   cpy #28
   bne ordinary
@@ -1351,8 +1387,10 @@ point:
   sta SPRX+2
   lda EFF_YH,x
   sta SPRX+3
-  cpy #6
+  cpx #4
   bcs piece
+  cpy #6
+  bcs icon
   lda EFF_A,x
   cpy #4
   beq heart
@@ -1377,6 +1415,25 @@ heart: jsr up
   clc
   adc #F_HEART
   bne put
+icon: lda EFF_A,x
+  lsr a
+  lsr a
+  jsr up
+  tya
+  sec
+  sbc #6
+  asl a
+  tay
+  ldx GI
+  lda EFF_A,x
+  tax
+  lda pickupPhase,x
+  beq iconFrame
+  iny
+iconFrame: lda PICKUP_FRAMES,y
+  jmp firstput
+pickupPhase: .byte 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1
+             .byte 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1
 piece: cpy #14
   bcc rubble
   jmp particle
@@ -1396,7 +1453,8 @@ tens: tya
 put: jsr at
 result: bcs out
 next: lda GPX
-  bne earlier
+  cmp #1
+  beq earlier
   inc GI
   lda GI
   and #3
@@ -1754,14 +1812,11 @@ third: pha
 bubbles: .byte F_BUBBLE0 F_BUBBLE1 F_BUBBLE2
 bone: .byte F_BONE0 F_BONE1 F_BONE2 F_BONE1
 END-CODE
-CODE PUT_EFFECTS \ the boulder, then small pictures. Carry set when OAM is full
+CODE PUT_BOULDER \ carry set when OAM is full
   lda LIGHT_HIDES
-  bmi small
+  bmi nothing
   lda BL_ON
   bne boulder
-small: lda EFF_ANY
-  beq nothing
-  bpl some
 nothing: clc
   rts
 \ SPRX+2 is SPRY
@@ -1780,11 +1835,7 @@ right: clc
   adc #F_BOULDER
   ldy #0
   sty FACING
-  jsr PUT_PLACE
-  bcs full
-some: lda #0
-  jmp DRAW_COLD_EFFECTS
-full: rts
+  jmp PUT_PLACE
 END-CODE
 CODE PUT_SPEARS \ of the traps in levels 5-8 and 13-15, see area-cells.fth: columns at 66E8, rows, states. Carry set when OAM is full
   lda AREA_NUMBER
@@ -2111,7 +2162,7 @@ blocks: jsr KING_CREATURES_FIRST
   bcs creatures
   jsr PUT_BLOCK_SPRITES
   bcs full
-creatures: jsr PUT_EFFECTS
+creatures: jsr PUT_BOULDER
   bcs far
   jsr FIRST_FRAMES
   lda BOOMS   \ explosions first, ropes last
@@ -2234,23 +2285,17 @@ end: lda #$FB
   bcs full
   jsr PUT_LAST
   bcs full
-  lda EFF_SEEN         \ rubble gives way to all else: a line shows only eight
-  lsr a
-  bcc last
-  lda EFF_ANY
-  beq last
-  lda #4
-  jsr DRAW_COLD_EFFECTS
-  bcs full
-last: jsr KING_DRAW_END
+  jsr KING_DRAW_END
 full: php
   jsr FINISH_LAYERS
   plp
   bcs ready
+  lda EFF_ANY
+  bne drawEffects
   lda EFF_SEEN
-  and #2               \ the impact pass has no work without an offer
+  and #2
   beq hideTail
-  lda #8               \ impacts come after the scanline and window admission
+drawEffects: lda #12               \ acquisition icons lead the effects after actor and colour admission
   jsr DRAW_COLD_EFFECTS
   bcs ready
 hideTail: ldx OAMNEXT

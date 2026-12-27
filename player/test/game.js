@@ -266,7 +266,7 @@ function windowed(p, offered) {
   if (colours.colourSlot !== undefined) windows[colours.colourSlot] = -1;
   sprites = checkOptionalLines(p, sprites);
   // The late particle draw reuses whichever windows and OAM slots are left.
-  if (late >= 0 && count > 0) for (let i = late; i < offered.length && count < 64; i++) offer(offered[i]);
+  if (late >= 0) for (let i = late; i < offered.length && count < 64; i++) offer(offered[i]);
   return { sprites, leftOut, full: count >= 64 };
 }
 function drawSprites(p, out, colours) {
@@ -366,7 +366,8 @@ const people = { // which list, by objects/oShopkeeper.gml and oDamsel.gml
 };
 // small pictures that nothing touches, four at most at a time, the last free place is taken first: poofs for 15 steps, hearts for 30, a cry for help for 40
 let rare = null;
-const POOF = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5], LASTS = { poof: 15, heart: 30, yell: 40 };
+const POOF = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5], LASTS = { poof: 15, heart: 30, yell: 40, gear: 40, bombs: 40, ropes: 40 };
+const PICKUP_PICTURES = { gear: 'sItemGet', bombs: 'sBombsGet', ropes: 'sRopeGet' };
 const effect = (kind, x, y, way = 0) => { const i = [3, 2, 1, 0].find(i => !rare.effects[i]); if (i !== undefined) rare.effects[i] = { kind, x, y, way, age: 0 }; result.scenes['a ' + kind] = (result.scenes['a ' + kind] ?? 0) + 1; };
 // rubble, in the four places behind them: out of a cell that breaks one big piece and two small ones, compiler/rubble.js. Each falls until it is in a wall.
 const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), debris = rubbleOf.kinds(KIND);
@@ -439,6 +440,8 @@ function game(g, seed, level, progress = {}) {
   const list = [], from = [];
   for (let i = 0; g.things[i]; i += 4) if (ALIVE[g.things[i]] || itemPicture(g.things[i]) || [...HEADS, 'crown', 'ankh', 'crystalSkull'].includes(things[g.things[i]]?.name)) { list.push(...g.things.subarray(i, i + 4)); from.push(i / 4); }
   const w = createWorld(level, seed, { map: { ...g, things: Uint8Array.from([...list, 0]) }, progress, pad: 0x20, managedBlood: true }), mobs = () => w.objects.filter(isMob); w.blood = (o, n, lands) => { if (n === 1 && !lands && o.hp < -12) return; w.bled = (w.bled ?? 0) + n; (w.bleeds ??= []).push(o.type + ' ' + n); };
+  w.poof = (x, y, way) => effect('poof', x, y, way);
+  w.itemsGet = (kind, x, y) => effect(kind, x, y);
   const items = () => w.objects.filter(o => !isMob(o) && o.type !== 'pushBlock' && o.type !== 'arrowTrap' && o.type !== 'rope' && o.type !== 'boulder' && !HEADS.includes(o.type) && !o.end);   // a rope is one thing in the console: its end while it comes down, then its top
   w.objects.filter(o => o.type !== 'pushBlock' && o.type !== 'arrowTrap').slice(0, from.length).forEach((o, i) => { o.source = from[i]; });
   const gone = () => { s.shot = w.objects.filter(o => o.type === 'arrow').map(o => `${o.x},${o.y}`).join(' ') || 'none'; for (let i = w.objects.length; i--;) if (w.objects[i].type === 'arrow' || w.objects[i].type === 'skull') { result[w.objects[i].type + 's']++; w.objects.splice(i, 1); } };   // the ROM has no code yet that moves these
@@ -534,12 +537,6 @@ function game(g, seed, level, progress = {}) {
       for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);
       const rock = head('boulder');
       if (rock && (!s.lit || s.lit(rock.x >> 3, rock.y >> 3))) yield one('sBoulderRotateR', rock.vx < 0 ? 3 - (rare.roll >> 8) : rare.roll >> 8, rock.x, rock.y);
-      for (const e of rare.effects) if (e) {
-        if (e.kind >= 0) continue;                                          // rubble, last of all
-        if (e.kind === 'poof') yield one('sPoof', POOF[e.age], e.x + e.way * POOF[e.age], e.y);
-        else if (e.kind === 'heart') yield one('sSmoochHeart', e.age & 1, e.x, e.y - e.age);
-        else yield one('sYellHelp', 0, e.x, e.y - Math.floor(e.age / 10));
-      }
       for (const o of paintOrder) {
         if (isMob(o)) yield o.picture;
         else {
@@ -560,7 +557,6 @@ function game(g, seed, level, progress = {}) {
         const o = head(n);
         if (o && (!s.lit || s.lit((o.x >> 4) * 2 + 1, (o.y >> 4) * 2 + 1))) yield one(o.timer === 0 ? 'sGTHHole' : name, 0, o.x, o.y);
       }
-      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0 && !lastParticle(e)) yield one(...particlePose(e));
       const back = !h.whipping && (h.state === 14 || frame.name === 'EXIT');
       if (visible && offers & 8 && !back) {
         if (w.equipment.jetpack) yield wear('JET_SIDE', 0, right);
@@ -570,8 +566,18 @@ function game(g, seed, level, progress = {}) {
           else yield wear('CAPE_DOWN', 0, right);
         }
       }
+      const late = (...pose) => ({ ...one(...pose), layer: 'lateParticle' });
+      for (const e of rare.effects.slice(0, 4)) if (e && PICKUP_PICTURES[e.kind]) {
+        yield late(PICKUP_PICTURES[e.kind], Math.floor(e.age * 4 / 5) & 1, e.x, e.y - (e.age >> 2));
+      }
+      for (const e of rare.effects.slice(0, 4)) if (e) {
+        if (e.kind === 'poof') yield late('sPoof', POOF[e.age], e.x + e.way * POOF[e.age], e.y);
+        else if (e.kind === 'heart') yield late('sSmoochHeart', e.age & 1, e.x, e.y - e.age);
+        else if (e.kind === 'yell') yield late('sYellHelp', 0, e.x, e.y - Math.floor(e.age / 10));
+      }
+      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0 && !lastParticle(e)) yield late(...particlePose(e));
       if (rare.seen & 1) for (const e of rare.effects.slice(4).reverse()) if (lastParticle(e) && e.age >= 0 && (e.kind < SCENE_FX.leaf || rare.spare >= 6)) {
-        yield { ...one(...particlePose(e)), layer: 'lateParticle' };
+        yield late(...particlePose(e));
       }
     }
     return painted = [...offered()];
@@ -659,7 +665,7 @@ function game(g, seed, level, progress = {}) {
     const pan = () => { s.x += clamp(w.displayX - s.x, -s.speed, s.speed); s.y += clamp(w.displayY - s.y, -s.speed, s.speed); };
     const before = w.kind.slice(), cells = w.changes;
     s.moved = false; rare = s.rare;
-    const boxes = items().filter(o => ['crate', 'flareCrate', 'lockedChest'].includes(o.type)), stopped = w.paused !== !!(pad & 16 && !(s.padWas & 16)); s.padWas = pad;
+    const stopped = w.paused !== !!(pad & 16 && !(s.padWas & 16)); s.padWas = pad;
     if (!stopped) {
       rare.ran = true; rare.effects = rare.effects.map(e => e && (e.kind >= 0 || ++e.age < LASTS[e.kind]) ? e : null); rare.dollar = (rare.dollar + 1) % 10;
       const rock = w.objects.find(o => o.type === 'boulder'); if (rock) rare.roll = rare.roll + (Math.abs(rock.vx) * 51 >> 8) & 1023;
@@ -669,12 +675,6 @@ function game(g, seed, level, progress = {}) {
       const place = o => isMob(o) ? 1e9 : o.type === "arrowTrap" ? -1 : o.turn ?? 1e8;                      // things in the order in which the console got to know them, then the creatures
       if (!stopped && alive && level > 1 && level !== 16 && s.time >= 4500 && !w.ghostExists) { w.spawn('ghost', h.x > COLS * 8 ? w.viewX + 328 : w.viewX - 32, w.viewY + 120, { active: true }); w.ghostExists = true; }   // as spawnGhost() of world.js, whose own clock the test does not put on
       w.objects.sort((a, b) => place(a) - place(b)); const had = w.held, jars = items().filter(o => o.type === 'jar').length; const bombs = w.bombs, ropes = w.ropes; w.broke = rare.broke = []; w.step(pad); s.bombs += w.bombs < bombs; result.runBombs += w.bombs < bombs && pad & 4 && Math.abs(w.hero.vx) >= 1024; s.ropes += w.ropes < ropes; joinRopes(); result.picked += !had && !!w.held; result.jars += Math.max(0, jars - items().filter(o => o.type === 'jar').length);
-      for (const o of boxes) if (o.dead) {
-        // The chest can move before the key reaches it. Its final position
-        // is the origin of both poofs, as in oLockedChest.gml.
-        if (o.type === 'lockedChest') { effect('poof', o.x, o.y, -1); effect('poof', o.x, o.y, 1); }
-        else if ((pad & 0x48) === 0x48) effect('poof', o.x, o.y);
-      }
       for (const o of items()) if (o.source === undefined && (o.type !== 'skull' || o.held)) o.turn ??= turns++;
       for (const o of items()) if (o.source === undefined) o.turn ??= turns++;        // the console lists the skull of a skeleton in the next step
       s.wakeBehind();

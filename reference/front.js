@@ -436,8 +436,9 @@ const CREDITS = [
   [[16, 16, 'BETA TESTING BY', 1], ...['ANNABELLE K.', 'BENZIDO', 'CHUTUP', 'CORPUS', 'GENERALVALTER', 'GUERT', 'GRAHAM GORING', 'HAOWAN', 'HIDEOUS', 'INANE'].map((n, i) => [16, 24 + 8 * i, n]),
     ...['INCREPARE', 'KAO', 'MARK JOHNS', 'MELLY', 'PAUL ERES', 'SUPER JOE', 'TANTAN', 'TEAM QUIGGAN', 'TERRY', 'XION', 'ZAPHOS'].map((n, i) => [128, 24 + 8 * i, n])],
   [[16, 16, 'THANKS FOR PLAYING!', 1], [32, 32, 'SEE YOU NEXT ADVENTURE!']],
+  [[16, 16, 'SPELUNKY2NES', 1], [16, 32, 'UNOFFICIAL NES PORT'], [16, 48, 'SPELUNKY2NES.BERRRY.APP'], [16, 64, 'NOT FOR SALE']],
 ].map(p => p.map(([x, y, t, yellow]) => [x, y, t, !!yellow]));
-const STAY = 160, LONG = [140, 140, 140, 140, 240, 240];
+const STAY = 160, LONG = [140, 140, 140, 140, 240, 240, 240];
 // A hundredth of a pixel a step is counted: x - part / 100
 function createCredits(options = {}) {
   const o = { night: false, roll: n => Math.floor(Math.random() * n), most: { shrub: Infinity, palm: Infinity }, ...options }; // most: how many of a plant at a time, for the NES
@@ -461,7 +462,7 @@ function createCredits(options = {}) {
       alarm.column = 16;
     }
     if (due('page')) {
-      if (next < 7) { r.page = next; alarm.clear = LONG[next - 1]; alarm.page = LONG[next - 1] + 39; next++; }
+      if (next <= CREDITS.length) { r.page = next; alarm.clear = LONG[next - 1]; alarm.page = LONG[next - 1] + 39; next++; }
       else { scrolling = false; r.camel.status = 2; if (r.caravan) r.caravan.status = 2; }
     }
     if (due('clear')) r.page = 0;

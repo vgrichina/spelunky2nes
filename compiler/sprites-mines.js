@@ -141,6 +141,9 @@ function canonical(p){
   }
   variants.sort((a,b)=>Buffer.compare(a.data,b.data));return variants[0];
 }
+const PICKUP_ICON = /^s(?:Bombs|Rope|Item)Get$/;
+const PICKUP_WARM = { '000000': 1, ffff40: 2 };
+
 function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,matchItems=false){
   const animations=[],global=new Map(),seen=new Set(),order=[],excluded=[];let clipped=0;
   const poses=poseSources(src);
@@ -166,7 +169,8 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
       for(let i=0;i<count;i++){
         const map=colors?.map??poseColours?.[1]??(warmKeeper?WARM_SHOPKEEPER_MAP:group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=block&&blockLook?blockLook.original:originals[i];
-        const p=cape?maskedSprite(original,WORN_CAPE):item?quantize(original,inks,true,item.map):wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
+        const warmIcon = i === 0 && PICKUP_ICON.test(name);
+        const p=warmIcon?maskedSprite(original,PICKUP_WARM):cape?maskedSprite(original,WORN_CAPE):item?quantize(original,inks,true,item.map):wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
         const formerDamsel=group==='damsel'?Buffer.from(p):null;
         if(formerDamsel)damselBody(original,p);
         if(m.variant==='DAMSEL'||m.variant==='DAMSEL_HEAD')for(const i of damselOutline(original).rim)p[i]=0;
@@ -179,7 +183,7 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
         }
         if(head&&!basicHead)clipped+=narrow(p,m.w,m.h);
         const layers=jet?wornJet(original,ice,itemPalettes):basicHead?basicAccents(original,ice,m.ox,m.oy):block&&blockLook?blockLayers(blockLook.p,area,itemPalettes):
-          [[pal,p,group==='ghost'?GHOST_PALETTE:item?itemPalettes[pal]:inks]];
+          [[warmIcon?0:pal,p,warmIcon?itemPalettes[0]:group==='ghost'?GHOST_PALETTE:item?itemPalettes[pal]:inks]];
         if(item?.glint){
           const glint=maskedSprite(original,item.glint);
           glint.forEach((ink,i)=>{if(ink)p[i]=0;});

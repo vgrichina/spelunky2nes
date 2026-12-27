@@ -75,7 +75,12 @@ fades: ldy #74
   sta OLDNOISE
   rts
 END-CODE
-CODE RARE_SHOW \ X = slot, stays: a poof out of a crate, two out of the locked chest, a heart or a cry for help over the damsel
+CODE RARE_SHOW \ keep the bank 28 entry at $DFEE
+  lda #$FC
+  ldy #$B1             \ RARE_SHOW_BODY in bank 124
+  jmp IG_FAR
+END-CODE
+CODE RARE_SHOW_BODY \ X = slot, stays: a poof out of a crate, two out of the locked chest, a heart or a cry for help over the damsel
   ldy #8
   sty GPX
   ldy #0
@@ -372,7 +377,7 @@ ghost: lda LTIME       \ two and a half minutes in a level: objects/oGame.gml
   jmp IG_FAR
 out: ldx XSAVE
   rts
-life: .byte 15 15 15 30 40
+life: .byte 15 15 15 30 40 40 40 40
 falls: .byte 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 10 10 11 11 12 13
 END-CODE
 CODE KEY_FITS \ does the key in his hands touch a locked chest? Then KEY-WORK of game-open.fth

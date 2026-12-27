@@ -8,7 +8,7 @@ const code = ['apu.js', 'nes.js', 'page.js'].map(f => fs.readFileSync(path.join(
 function open(data, localStorage, batteryFrom) { // one visit to the page
   const thing = () => new Proxy(function () {}, { get: (t, k) => k in t && k !== 'name' ? t[k] : k === Symbol.toPrimitive ? () => 1 : t[k] = thing(), set: (t, k, v) => (t[k] = v, true), apply: () => thing(), construct: () => thing() });
   let next = null, now = 0;
-  const canvas = { style: {}, getContext: () => ({ createImageData: () => ({ data: { buffer: new ArrayBuffer(256 * 240 * 4) } }), putImageData() {} }) }, nodes = { screen: canvas };
+  const canvas = { style: {}, getContext: () => ({ createImageData: () => ({ data: { buffer: new ArrayBuffer(256 * 240 * 4) } }), putImageData() {} }) }, nodes = { screen: canvas, 'level-panel': { open: false, querySelector() { return null; } } };
   const world = { console, performance: { now: () => 0 }, navigator: {}, atob, btoa, ROM: { name: 'x.nes', data: Buffer.from(data).toString('base64'), batteryFrom }, addEventListener() {}, ResizeObserver: class { observe() {} },
     requestAnimationFrame: f => { next = f; }, document: { hidden: false, addEventListener() {}, getElementById: id => nodes[id] ??= thing() } };
   if (typeof localStorage === 'function') Object.defineProperty(world, 'localStorage', { get: localStorage }); else world.localStorage = localStorage;

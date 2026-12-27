@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const createNes = require('../nes');
+const destinations = require('../level-places').flatMap(([, places]) => places);
 const { dirname, resolve } = require('node:path');
 
 const root = resolve(__dirname, '../..');
@@ -41,11 +42,12 @@ const snapshot = nes => {
 };
 
 function open(localStorage = storage, script = pageScript) {
-  let next, now = 0, nes, active, seed = 4;
+  let next, now = 0, nes, active, seed = 4, generated;
   const seen = new Set(), steps = [], events = new Map(), nodes = new Map();
   const places = new Map([
     [game['WAIT-START'], [0x9B, 'notice']], [title['TL-DRAW'], [0xD7, 'title']],
-    [game['NEW-MAP'], [0x9B, 'map']],
+    [game['NEW-MAP'], [0x9B, 'map']], [game.VIEW, [0x9B, 'view']],
+    [game['NEXT-RANDOM'], [0x9B, 'next-random']],
     [scores['SC-DRAW'], [0xD5, 'scores']],
     [ending['EN-DRAW'], [0xD6, 'ending']], [credits['CR-DRAW'], [0xBE, 'credits']],
     [olmec['L-STEP'], [0xDB, 'olmec']],
@@ -55,15 +57,39 @@ function open(localStorage = storage, script = pageScript) {
     addEventListener() {},
     get activeElement() { return active; },
     getElementById(id) {
-      if (!nodes.has(id)) nodes.set(id, {
-        value: '', style: { setProperty() {} }, classList: { toggle(_name, on) { this.on = on; } },
-        focus() { active = this; events.get('focusin')?.({ target: this }); },
-        blur() { if (active === this) active = null; },
-        closest(selector) {
-          const tag = { levels: 'select', reset: 'button', full: 'button', file: 'input', filter: 'input' }[id];
-          return selector.split(', ').includes(tag) ? this : null;
-        },
-      });
+      if (!nodes.has(id)) {
+        const dataset = id.startsWith('number-') ? { level: id.slice(7) } : id.startsWith('place-') ? { place: id.slice(6) } : {};
+        const attrs = new Map();
+        const button = !!(dataset.level || dataset.place || /^(levels|reset|full|level-(close|same|random))$/.test(id));
+        nodes.set(id, {
+          dataset, open: false, value: '', style: { setProperty() {} }, classList: { toggle(_name, on) { this.on = on; } },
+          setAttribute(k, v) { attrs.set(k, v); }, removeAttribute(k) { attrs.delete(k); }, getAttribute(k) { return attrs.get(k); },
+          showModal() { this.open = true; }, close() { this.open = false; },
+          querySelector(selector) {
+            if (selector === '[aria-current]') return [...nodes.values()].find(n => n.getAttribute('aria-current'));
+            if (selector === '[data-level]') return node('number-1');
+            const m = /\[data-(level|place)="([^"]+)"\]/.exec(selector);
+            return m ? node((m[1] === 'level' ? 'number-' : 'place-') + m[2]) : null;
+          },
+          querySelectorAll() { return Array.from({ length: 16 }, (_, i) => node('number-' + (i + 1))); },
+          getBoundingClientRect() {
+            const i = Number(dataset.level) - 1;
+            return { left: i % 4 * 50, top: Math.floor(i / 4) * 50, width: 44, height: 44 };
+          },
+          focus() { active = this; events.get('focusin')?.({ target: this }); },
+          blur() { if (active === this) active = null; },
+          click() {
+            if (this.disabled) return;
+            if (dataset.level || dataset.place) node('level-panel').onclick({ target: this });
+            else this.onclick?.({ target: this });
+          },
+          closest(selector) {
+            if (selector === '[data-level], [data-place]') return dataset.level || dataset.place ? this : null;
+            const tag = button ? 'button' : { file: 'input', filter: 'input' }[id];
+            return selector.split(', ').includes(tag) ? this : null;
+          },
+        });
+      }
       return nodes.get(id);
     },
   };
@@ -81,9 +107,14 @@ function open(localStorage = storage, script = pageScript) {
     createNes: Object.assign((data, options) => {
       seen.clear();
       steps.length = 0;
+      generated = null;
       nes = createNes(data, { ...options, fast: true, watch: [game['PLAY-STEP'], ...places.keys()], onExec(pc) {
         const [mapped, name] = places.get(pc) ?? [];
-        if (bank(nes) === mapped) seen.add(name);
+        if (bank(nes) === mapped) {
+          seen.add(name);
+          // The later generator has returned. NEXT-RANDOM reuses four LOOK bytes in Olmec.
+          if (name === 'next-random' || name === 'view' && !generated) generated = Buffer.from(nes.prgRam);
+        }
         if ((pc === game['PLAY-STEP'] || name === 'olmec' && bank(nes) === mapped) &&
             read(nes, game.WEB_LEVEL) === game.WEB_PRACTICE && steps.length < 3) steps.push(snapshot(nes));
       } });
@@ -101,11 +132,15 @@ function open(localStorage = storage, script = pageScript) {
     return consumed;
   };
   return {
-    get nes() { return nes; }, seen, steps, node, key,
+    get nes() { return nes; }, get generated() { return generated; }, get active() { return active; },
+    seen, steps, node, key, nextRandom(n) { seed = n; },
     run, until(check, message, frames = 300) {
       for (let i = 0; !check(); i++) { assert(i < frames, message); run(); }
     },
-    choose(level) { node('levels').value = String(level); node('levels').onchange(); },
+    menu() { node('levels').click(); },
+    choose(level) { this.menu(); node('number-' + level).click(); },
+    place(id) { this.menu(); node('place-' + id).click(); },
+    retry(which) { this.menu(); node('level-' + which).click(); },
     async load(data) {
       const target = node('file');
       target.files = [{ name: 'other.nes', arrayBuffer: async () => data }];
@@ -115,11 +150,12 @@ function open(localStorage = storage, script = pageScript) {
 }
 
 async function main() {
-  const menu = html.match(/<select id="levels"[\s\S]*?<\/select>/)[0];
-  assert.deepEqual([...menu.matchAll(/optgroup label="([^"]+)"/g)].map(m => m[1]),
+  const menu = html.match(/<dialog id="level-panel"[\s\S]*?<\/dialog>/)[0];
+  assert.deepEqual([...menu.matchAll(/class="level-group">\s*<h4>([^<]+)<\/h4>/g)].map(m => m[1]),
     ['Mines', 'Jungle', 'Ice Caves', 'Temple', 'Olmec']);
-  assert.deepEqual([...menu.matchAll(/option value="(\d+)"/g)].map(m => +m[1]),
+  assert.deepEqual([...menu.matchAll(/data-level="(\d+)"/g)].map(m => +m[1]),
     Array.from({ length: 16 }, (_, i) => i + 1));
+  assert.deepEqual([...menu.matchAll(/data-place="([^"]+)"/g)].map(m => m[1]), destinations.map(d => d.id));
 
   const page = open();
   const b = name => read(page.nes, game[name]);
@@ -174,7 +210,12 @@ async function main() {
   let compared = 0;
   let previousSeed;
   const choose = level => {
-    page.choose(level);
+    if (level === 4) {
+      page.menu();
+      page.node('number-4').focus();
+      assert(page.key('Enter'), 'Enter starts the focused choice');
+      assert.equal(page.active, page.node('screen'));
+    } else page.choose(level);
     page.until(() => page.seen.has('map'), 'the release ROM starts to generate level ' + level);
     const seed = Buffer.from(page.nes.prgRam.subarray(game.HEAD - 0x6000, game.HEAD - 0x6000 + 4)).readUInt32LE();
     assert.notEqual(seed, previousSeed, 'the shortcut seeds a new cave');
@@ -187,16 +228,29 @@ async function main() {
     }
     if (level === 4) {
       bootTitle();
-      assert(page.key('Escape'), 'Escape focuses the level menu');
-      assert.equal(page.key('ArrowDown'), false, 'arrow keys belong to the native menu');
-      assert.equal(page.key('Enter'), false, 'Enter belongs to the native menu');
+      assert(page.key('Escape'), 'Escape opens the level menu');
+      assert(page.node('level-panel').open);
+      const frame = page.nes.frames;
+      page.node('number-1').focus();
+      assert(page.key('ArrowDown'), 'an arrow key stays in the menu');
+      assert.equal(page.active, page.node('number-5'));
+      assert.equal(page.key('KeyX'), false, 'a game key is ignored while the menu is open');
+      page.run();
+      page.run();
+      assert.equal(page.nes.frames, frame, 'opening the menu pauses the cartridge');
+      assert.equal(page.nes.pad, 0);
+      assert(page.key('Escape'), 'Escape closes the menu');
+      assert.equal(page.active, page.node('screen'));
+      page.run();
+      assert(page.nes.frames > frame, 'closing resumes the cartridge');
     }
     if (level === 14) put('HHERO', 1);
     if (level === 15) put('HHERO', 2);
     if (level === 16) put('HHERO', 0);
     const hero = b('HHERO');
     choose(level);
-    assert.equal(page.node('levels').value, '', 'the same option can be selected again');
+    assert.equal(page.node('level-panel').open, false, 'a choice closes the panel');
+    assert.equal(page.node('number-' + level).getAttribute('aria-current'), 'true');
     assert.equal(b('WEB_LEVEL'), game.WEB_PRACTICE);
     assert.equal(b('HLEVEL'), level);
     assert.equal(b('HHERO'), hero);
@@ -263,7 +317,19 @@ async function main() {
   choose(1);
   assert.deepEqual(battery(page.nes), pristine);
   assert.equal(batteryWrites, 1);
+  const waitForMap = () => {
+    page.until(() => page.generated, 'replay generated a map');
+    return page.generated.subarray(0, 0x1aa4);
+  };
+  const first = waitForMap();
+  const seed = previousSeed;
+  page.retry('same');
+  assert.deepEqual(waitForMap(), first, 'same cave restores seed, tiles and things');
+  page.retry('random');
+  assert.notDeepEqual(waitForMap(), first, 'new cave replaces tiles and things');
+  assert.notEqual(page.generated.readUInt32LE(game.HEAD - 0x6000), seed);
   page.node('reset').onclick();
+  assert(page.node('level-same').disabled, 'reset clears the active choice');
   assert.deepEqual(battery(page.nes), pristine);
 
   await page.load(otherRom);
@@ -281,4 +347,97 @@ async function main() {
   console.log(`16 level choices, startup, title, live play and game over, Olmec and credits, battery and TV filter; ${compared} live-prompt steps compared`);
 }
 
-main().catch(error => { console.error(error); process.exitCode = 1; });
+
+function specialPlaces() {
+  const { generate } = require('../../reference/gen');
+  const mines = require('./gen');
+  const areas = require('./gen-areas');
+  const { practiceMap } = require('../../compiler/tutorial');
+  const object = (g, pattern) => g.objects.some(o => pattern.test(o.o));
+  const hasFeature = {
+    dark: g => g.flags.dark,
+    'snake-pit': g => g.flags.snakePit,
+    shop: g => g.flags.shop && g.flags.shop !== 'Craps' && object(g, /^oShopkeeper$/),
+    'dice-shop': g => g.flags.shop === 'Craps' && object(g, /^oShopkeeper$/),
+    altar: g => g.flags.altar && object(g, /^oAltar/),
+    'giant-spider': g => g.flags.giantSpider && object(g, /^oGiantSpider/),
+    'black-market': g => g.flags.blackMarket && object(g, /^oAnkh$/),
+    graveyard: g => g.flags.cemetery && !g.flags.dark,
+    'dark-graveyard': g => g.flags.cemetery && g.flags.dark,
+    lake: g => g.flags.lake && object(g, /^oWaterSwim$/),
+    'yeti-king': g => g.flags.yetiLair && object(g, /^oYetiKing$/),
+    'alien-ship': g => g.flags.alienCraft && object(g, /^oAlienShip/),
+    'alien-boss': g => g.flags.alienCraft && object(g, /^oAlienBoss$/),
+    moai: g => g.flags.moai && object(g, /^oMoaiInside$/),
+    'city-of-gold': g => g.flags.cityOfGold && g.tiles.some(t => t.bg === 'bgLadyXoc'),
+    'tomb-lord': g => object(g, /^oTombLord$/),
+    'sacrifice-pit': g => g.flags.sacrificePit && object(g, /^oSacAltarLeft$/),
+    olmec: g => object(g, /^oOlmec$/),
+  };
+  const page = open();
+  const pristine = battery(page.nes);
+  const play = () => page.until(() => page.steps.length, 'started play from the menu', 550);
+  const b = n => read(page.nes, game[n]);
+  const visibleSeed = () => page.generated.readUInt32LE(game.HEAD - 0x6000);
+  const realMap = () => page.generated.subarray(0, game.HEAD - 0x6000);
+  const checkStart = (g, expected) => {
+    play();
+    assert.equal(b('WEB_LEVEL'), game.WEB_PRACTICE);
+    assert.equal(b('HLEVEL'), expected);
+    const hero = page.steps[0].hero.slice(0, 2).map(([lo, hi]) => lo + 256 * hi);
+    assert.deepEqual(hero, [g.start.col * 16 + 8, g.start.row * 16 + 8], 'normal entrance');
+    assert.equal(b('H_HP'), 4);
+    assert.equal(b('BOMBS'), expected ? 4 : 0);
+    assert.equal(b('ROPES'), expected ? 4 : 2);
+    assert.deepEqual([...page.nes.prgRam.subarray(game.MONEY - 0x6000, game.MONEY - 0x6000 + 3)], [0, 0, 0]);
+    assert.equal(batteryWrites, 0);
+    assert.deepEqual(battery(page.nes), pristine);
+    assert.equal(page.nes.warnings.size, 0);
+  };
+  let variants = 0;
+  for (const place of destinations.filter(d => d.caves)) {
+    for (const [i, [level, seed]] of place.caves.entries()) {
+      const state = {
+        madeMarketEntrance: !!(place.state & 1), genBlackMarket: !!(place.state & 2),
+        madeMoai: !!(place.state & 4), cityOfGold: !!(place.state & 8),
+      };
+      const g = generate(seed, level, state);
+      const label = place.id + ', level ' + level + ' seed ' + seed;
+      assert(hasFeature[place.id](g), label + ' has the named feature');
+      page.nextRandom(i);
+      page.place(place.id);
+      page.until(() => page.generated, label + ' generated', 550);
+      assert.equal(visibleSeed(), seed, label + ' preserved the seed');
+      assert.equal((level <= 4 ? mines : areas).compare(g, page.generated), undefined, label);
+      checkStart(g, level);
+      variants++;
+    }
+    console.log(place.id + ' ' + place.caves.map(([level, seed]) => level + '/' + seed).join(' '));
+    if (place.id === 'black-market') {
+      const first = realMap(), seed = visibleSeed();
+      page.retry('same');
+      page.until(() => page.generated, 'replayed the black market');
+      assert.equal(visibleSeed(), seed);
+      assert.deepEqual(realMap(), first, 'market retry preserves terrain and stock');
+      page.retry('random');
+      page.until(() => page.generated, 'generated another black market');
+      assert.notEqual(visibleSeed(), seed, 'named retry chose a different verified seed');
+      assert.notDeepEqual(realMap(), first, 'named retry gives different terrain or stock');
+      assert.equal(page.generated[game.GEN_FLAGS - 0x6000] & 4, 4, 'named retry is still a black market');
+    }
+  }
+
+  const tutorial = practiceMap();
+  page.place('tutorial');
+  page.until(() => page.generated, 'entered the tutorial');
+  assert.deepEqual([...page.generated.subarray(0, tutorial.kind.length)], [...tutorial.kind]);
+  checkStart(tutorial, 0);
+  assert(page.node('level-random').disabled, 'the fixed practice room has no random variant');
+  page.retry('same');
+  page.until(() => page.generated, 'restarted the tutorial');
+  checkStart(tutorial, 0);
+  console.log(variants + ' named seed variants matched the reference and started at the entrance, plus the fixed tutorial');
+}
+
+Promise.resolve().then(() => process.argv.includes('--places') ? specialPlaces() : main())
+  .catch(error => { console.error(error); process.exitCode = 1; });

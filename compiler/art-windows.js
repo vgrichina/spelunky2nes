@@ -10,6 +10,8 @@ const slotFor=tile=>(tile&1)*4+(tile>>6);
 const pairFor=tile=>(tile&62)>>1;
 const FIXED_GROUPS=new Set(['snake','bat','spiderHang','caveman','skeleton','scarab','bomb','rope','whip','arrow','rubble']);
 const FIXED_NAMES=new Set('sBlock sRock sJar sCrate sChest sChestOpen sLockedChest sKeyLeft sKeyRight sShotgunLeft sShotgunRight sGoldIdol sGoldChunk sGoldNugget sGoldBar sGoldBars sRuby sRubyBig sSapphire sSapphireBig sEmerald sEmeraldBig sDiamond sBombsGet sRopeGet sBigCollect sBullet sItemGet sYellHelp'.split(' '));
+const PICKUP_ICON=/^s(?:Bombs|Rope|Item)Get$/;
+const residentFrames=a=>PICKUP_ICON.test(a.name)?a.frames.slice(1):a.frames;
 const REST_NAMES=new Set('sBowRight sCape sBombBox sTeleporter sGiantTikiHead sKaliHead1 sKaliHead2 sKaliHead3'.split(' '));
 const FIXED=6,WINDOW=7,BASE=32;
 // The last five physical banks fit in the existing 128 KB ROM allocation.
@@ -51,7 +53,7 @@ function fixedSpriteTiles(sp){
   for(const a of sp.animations)if(sp.fixedFirst?.includes(a.name))
     for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
   for(const a of sp.animations)if(!a.flex&&(FIXED_GROUPS.has(a.group)||FIXED_NAMES.has(a.name))){
-    for(const f of a.frames)for(const part of f.parts)add(part.key,sp.global.get(part.key));
+    for(const f of residentFrames(a))for(const part of f.parts)add(part.key,sp.global.get(part.key));
     if(a.name==='sRopeEnd')add(double.key,double.p);
   }
   // The resting sprites of large props and off-centre shop goods must also
@@ -87,7 +89,7 @@ function windows(sp,stream,base=BASE,sparse=false){
   const fixed=Buffer.alloc(FIXED*1024);for(const {index,p} of fixedKeys.values())pairBytes(p).copy(fixed,index*32);
   const start=stream.frames.sStandLeft[0][0][1],order=[start,...stream.banks.filter(b=>b.id!==start).map(b=>b.id)],physical=new Map();
   const anims=new Map(sp.animations.map(a=>[a.name,a])),shared=SHARED.filter(names=>names.every(n=>anims.has(n))).map((names,i)=>{
-    const keys=new Map();for(const n of names)for(const f of anims.get(n).frames)for(const p of f.parts)if(!keys.has(p.key))keys.set(p.key,keys.size);
+    const keys=new Map();for(const n of names)for(const f of residentFrames(anims.get(n)))for(const p of f.parts)if(!keys.has(p.key))keys.set(p.key,keys.size);
     if(keys.size>32)throw Error('Shared sprite bank exceeds 32 pairs: '+names.join(', '));
     return {bank:FIXED+order.length+i,names,keys};
   });

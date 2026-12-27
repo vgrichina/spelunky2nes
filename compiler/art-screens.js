@@ -99,7 +99,14 @@ function encodeScreen(im,style,palettes=BG,tileStyle){
 }
 function screens(src,bg,sp,h){
   const notice=fill(image(256,240));
-  ['BASED ON SPELUNKY','(C) 2008, 2009','DEREK YU AND MOSSMOUTH, LLC.','','UNOFFICIAL NES MOD.','NOT FOR SALE.','','ORIGINAL MUSIC:','GEORGE BUZINKAI','JONATHAN PERRY','','PRESS START'].forEach((s,i)=>center(notice,h,s,32+i*14));
+  const noticeBlocks=[
+    [24,['BASED ON SPELUNKY','(C) 2008, 2009','DEREK YU AND MOSSMOUTH, LLC.']],
+    [72,['UNOFFICIAL NES MOD.','NOT FOR SALE.']],
+    [106,['ORIGINAL MUSIC:','GEORGE BUZINKAI','JONATHAN PERRY']],
+    [156,['SPELUNKY2NES','NES PORT','SPELUNKY2NES.BERRRY.APP']],
+    [206,['PRESS START']],
+  ];
+  for(const [top,lines] of noticeBlocks)lines.forEach((s,i)=>center(notice,h,s,top+i*14));
   const title=fill(image(256,240));
   blit(title,src.sprite('sTitleBG'),32,48);blit(title,src.sprite('sTitle'),64,80);
   center(title,h,'UNOFFICIAL NES MOD',144);center(title,h,'PRESS START',176);center(title,h,'NOT FOR SALE',208);

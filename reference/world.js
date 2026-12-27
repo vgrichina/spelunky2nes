@@ -274,6 +274,7 @@ function createWorld(level=1,seed=1,options={}){
         // oPlayer1.gml:883-917: ordered conditional draws.
         const type=o.extra&&things[o.extra]?things[o.extra].object.slice(1).replace(/^./,x=>x.toLowerCase()):
             crateOdds.find(([n])=>roll(n)===0)?.[1]||'bombBag';
+        world.poof?.(o.x,o.y,0);
         queueLoot(type,o.x,o.y);remove(o);
     }
     function breakSkull(o,side){
@@ -399,6 +400,7 @@ function createWorld(level=1,seed=1,options={}){
     }
     function unlockChest(o){
         if(o.type!=='lockedChest'||world.held?.type!=='key')return;
+        world.poof?.(o.x,o.y,-1);world.poof?.(o.x,o.y,1);
         remove(world.held);remove(o);scatter('udjatEye',o);message('Locked chest opened',100);
     }
     function drop(vx,vy){
@@ -535,7 +537,7 @@ function createWorld(level=1,seed=1,options={}){
             const o=touches('chest',6,6,0)||touches('crate',5,7,2)||touches('flareCrate',7,7,6);
             if(o){
                 if(o.type==='chest')openChest(o);
-                else if(o.type==='flareCrate'){for(let i=0;i<3;i++)spawnLoot('flare',o.x,o.y,roll(4)-roll(4),-1-roll(3));remove(o);}
+                else if(o.type==='flareCrate'){world.poof?.(o.x,o.y,0);for(let i=0;i<3;i++)spawnLoot('flare',o.x,o.y,roll(4)-roll(4),-1-roll(3));remove(o);}
                 else openCrate(o);
                 return;
             }
@@ -790,10 +792,16 @@ function createWorld(level=1,seed=1,options={}){
             for(const p of objects){p.cost=0;p.forSale=false;}
         }
     }
+    function takeSupply(o){
+        const [name,n]=supplies[o.type];
+        world[name]=Math.min(99,world[name]+n);
+        world.itemsGet?.(name,o.x,o.y-(name==='ropes'?15:14));
+        remove(o);
+    }
     function acquire(o){
         if(o.type==='damsel'&&o.cost>0)world.stats.damselsBought=(world.stats.damselsBought||0)+1;
         o.cost=0;o.forSale=false;
-        if(supplies[o.type]){const [name,n]=supplies[o.type];world[name]=Math.min(99,world[name]+n);remove(o);}
+        if(supplies[o.type])takeSupply(o);
         else if(gearTypes.has(o.type)){
             const replaced=o.type==='jetpack'?'capePickup':o.type==='capePickup'?'jetpack':null;
             if(replaced&&world.equipment[replaced]){
@@ -802,6 +810,7 @@ function createWorld(level=1,seed=1,options={}){
             }
             world.equipment[o.type]=true;
             if(o.type==='jetpack'&&H.ground(h))h.jetpackFuel=50;
+            world.itemsGet?.('gear',o.x,o.y-14);
             message('Got '+o.type.replace(/([A-Z])/g,' $1').toLowerCase());remove(o);
         }
     }
@@ -1022,7 +1031,7 @@ function createWorld(level=1,seed=1,options={}){
         if(gem&&!gem.collectDelay){collectMoney(gem.value+Math.ceil(gem.value/4)*area,gem.type);remove(gem);}
         for(const type of Object.keys(supplies)){
             const o=candidates.find(p=>p.type===type);
-            if(o){const [name,n]=supplies[type];world[name]=Math.min(99,world[name]+n);remove(o);}
+            if(o)takeSupply(o);
         }
     }
     world.step=function(pad=0){

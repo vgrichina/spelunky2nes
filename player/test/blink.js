@@ -17,10 +17,10 @@ const nes = createNes(file('title.nes'), { audio: false, fast: true, powerOnSeed
 const live = Object.assign(Object.create(Machine.prototype), { nes, debug: nes.debug });
 live.until(sym['WAIT-START'], 12000000, sym.START_BANK & 127);
 const checkpoint = nes.debug.snapshot();
-function native(name, registers = {}) {
+function native(name, registers = {}, bank) {
   assert(Number.isInteger(sym[name]), name);
   const end = 0x4fff;
-  const saved = live.debug.enter(sym[name], undefined, end, registers);
+  const saved = live.debug.enter(sym[name], bank, end, registers);
   try {
     live.until(end, 200000);
     return nes.state;
@@ -28,6 +28,19 @@ function native(name, registers = {}) {
     live.debug.leave(saved);
   }
 }
+// The final impact pass can run before any visible sprite has claimed OAM.
+for (const [area, name, dark] of [[1, 'Jungle', 0], [2, 'Ice', 0], [3, 'Temple', 0], [0, 'Dark Mines', 1]]) {
+  nes.debug.restore(checkpoint);
+  live.write(sym.AREA_NUMBER, area);
+  live.write(sym.L_ENABLED, dark);
+  live.write(sym.EFF_SEEN, 3);
+  for (let slot = 0; slot < 8; slot++) live.write(sym.EFF_T + slot, 0);
+  live.write(sym.OAMNEXT, 0);
+  const { p } = native('DRAW_COLD_EFFECTS', { a: 8 }, 5);
+  assert.equal(p & 1, 0, name + ' empty OAM still needs its tail hidden');
+  assert.equal(live.read(sym.OAMNEXT), 0);
+}
+
 const whole = (count, at) => Array(count).fill(at);
 const offer = (priority, ...tops) => ({ priority, tops });
 

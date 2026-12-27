@@ -68,3 +68,22 @@ function checkOrder([name, level, [x, y], airborne, creatures, sameType], revers
 for (const trial of trials) for (const reverse of [false, true]) checkOrder(trial, reverse);
 assert.deepEqual(failures, []);
 console.log(`PASS ${2 * trials.length} simultaneous contacts in the ROM and the reference`);
+
+// oEnemy 4_271 starts both timers even when no heart can be taken.
+live.execute('level 1755154826 4');
+live.execute('put 349 24');
+live.write(c.H_STATE, STATE.RUNNING, 2);
+live.write(c.H_HP, 0, 2);
+live.write(c.H_DEAD, 0);
+live.write(c.H_INVINCIBLE, 0, 2);
+live.write(c.BLINK, 0);
+live.write(c.CONTACT_HEAD, 0);
+live.write(0x7210, 342, 2);
+live.write(0x7212, 24, 2);
+const bat = live.call('CREATURE_MAKE', [], { a: c.IT_BAT }).x;
+assert(bat < 64, 'no bat slot for the zero-life contact');
+live.call('CONTACT_QUEUE', [], { x: bat });
+live.call('CONTACT_FLUSH');
+assert.deepEqual([live.read(c.H_HP, 2), live.read(c.H_INVINCIBLE, 2), live.read(c.BLINK)],
+  [0, 30, 30], 'zero-life contact must start the blink without taking a heart');
+console.log('PASS zero-life contact starts the blink');

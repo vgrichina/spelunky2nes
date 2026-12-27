@@ -5,9 +5,11 @@ const canvas = $('screen'), context = canvas.getContext('2d', { alpha: false });
 const image = context.createImageData(256, 240), pixels = new Uint32Array(image.data.buffer);
 const COLOURS = createNes.PALETTE.map(c => 0xFF000000 | c >> 16 | c & 0xFF00 | (c & 0xFF) << 16);   // canvas wants red first
 const FRAME = 1000 / 60.0988;                    // an NES frame in ms
+const TITLE = document.title;
 let nes = null, rom = null;
-const levelsMenu = $('levels');
-let levelStart = null;
+const levelsMenu = $('levels'), panel = $('level-panel');
+const places = new Map((ROM.places ?? []).map(place => [place.id, place]));
+let levelStart = null, lastChoice = null;
 
 // ---- its battery: the scores and tunnels (forth/forth/save.fth) stay in the browser, for each ROM its own. Without a store, or without
 // room in it, everything goes on as with an empty battery
@@ -61,9 +63,12 @@ function start(name, data, levels, records) {
     nes = createNes(data, { rate: audio ? audio.sampleRate : 48000, warn(text) { console.warn(text); $('warn').textContent = text; } });
     insert(data, records);
     rom = { name, data, levels };
-    levelStart = null;
+    levelStart = lastChoice = null;
+    closeMenu(false);
     levelsMenu.hidden = !levels;
-    document.title = name.replace(/(-release)?\.nes$/, '') + ' (NES)';
+    $('level-specials').hidden = $('level-replay').hidden = !levels?.tutorial;
+    updateChoice();
+    document.title = data === bundled ? TITLE : name.replace(/(-release)?\.nes$/, '') + ' (NES)';
     say(document.hidden ? 'Paused' : '');
   } catch (e) { $('warn').textContent = name + ': ' + e.message; }
 }
@@ -78,26 +83,80 @@ $('file').onchange = async e => {
   }
   e.target.value = ''; e.target.blur();
 };
-levelsMenu.onchange = () => {
-  const level = Number(levelsMenu.value);
-  levelsMenu.value = '';
-  if (!rom?.levels || !Number.isInteger(level) || level < 1 || level > 16) return;
-  const hero = levelStart?.hero ?? nes.prgRam[rom.levels.hero];
-  const seed = crypto.getRandomValues(new Uint8Array(4));
-  // Reboot the cartridge so a skip can leave any room or screen. The new ROM
-  // instance loads the saved battery, then opens its mailbox at the notice.
-  start(rom.name, rom.data, rom.levels, slot ? kept : undefined);
-  levelStart = { level, hero: hero <= 2 ? hero : 0, seed };
+function choiceButton() {
+  if (!lastChoice) return null;
+  const selector = lastChoice.id ? '[data-place="' + lastChoice.id + '"]' : '[data-level="' + lastChoice.level + '"]';
+  return panel.querySelector(selector);
+}
+function updateChoice() {
+  panel.querySelector('[aria-current]')?.removeAttribute('aria-current');
+  choiceButton()?.setAttribute('aria-current', 'true');
+  $('level-current').textContent = lastChoice?.name ?? 'Choose a level to enable replay.';
+  $('level-same').disabled = !lastChoice;
+  $('level-random').disabled = !lastChoice || !!lastChoice.tutorial;
+}
+function clearMenuInput() {
   clearKeys();
-  head = filled = 0; playing = false;
+  nes.pad = 0;
+  head = filled = owed = 0;
+  playing = false;
+}
+function openMenu() {
+  if (!rom?.levels || panel.open) return;
+  clearMenuInput();
+  panel.showModal();
+  levelsMenu.setAttribute('aria-expanded', 'true');
+  (choiceButton() ?? panel.querySelector('[data-level]')).focus();
+}
+function closeMenu(focusGame = true) {
+  if (!panel.open) return;
+  panel.close();
+  levelsMenu.setAttribute('aria-expanded', 'false');
+  clearMenuInput();
+  if (focusGame) canvas.focus();
+}
+const randomWord = () => crypto.getRandomValues(new Uint32Array(1))[0];
+function startChoice(choice, retry = '') {
+  if (!rom?.levels || !choice || choice.id && !rom.levels.tutorial) return;
+  const previous = retry && lastChoice;
+  let level = choice.level, seed = 0;
+  if (retry === 'same') {
+    ({ level, seed } = previous);
+  } else if (choice.caves) {
+    const caves = previous ? choice.caves.filter(([l, s]) => l !== previous.level || s !== previous.seed) : choice.caves;
+    [level, seed] = caves[randomWord() % caves.length];
+  } else if (!choice.tutorial) {
+    seed = randomWord();
+    if (previous && seed === previous.seed) seed = (seed + 1) >>> 0;
+  }
+  const hero = previous ? previous.hero : (levelStart?.hero ?? nes.prgRam[rom.levels.hero]);
+  // The notice in the new cartridge instance opens the request mailbox.
+  start(rom.name, rom.data, rom.levels, slot ? kept : undefined);
+  lastChoice = levelStart = { ...choice, level, seed, hero: hero <= 2 ? hero : 0 };
+  updateChoice();
+  clearMenuInput();
   canvas.focus();
   sound();
+}
+levelsMenu.onclick = openMenu;
+$('level-close').onclick = () => closeMenu();
+$('level-same').onclick = () => startChoice(lastChoice, 'same');
+$('level-random').onclick = () => { if (lastChoice && !lastChoice.tutorial) startChoice(lastChoice, 'random'); };
+panel.oncancel = e => { e.preventDefault(); closeMenu(); };
+panel.onclick = e => {
+  if (e.target === panel) { closeMenu(); return; }
+  const button = e.target.closest('[data-level], [data-place]');
+  if (!button) return;
+  const level = Number(button.dataset.level);
+  if (Number.isInteger(level) && level >= 1 && level <= 16) startChoice({ level, name: 'Level ' + level });
+  else startChoice(places.get(button.dataset.place));
 };
 function sendLevel() {
-  const { request, ready, practice, wish, seed } = rom.levels;
+  const { request, ready, practice, wish, seed, state, tutorial } = rom.levels;
   if (nes.prgRam[request] === ready) {
-    nes.prgRam.set(levelStart.seed, seed);
-    nes.prgRam[request] = levelStart.level | levelStart.hero << 5;
+    if (state !== undefined) nes.prgRam[state] = levelStart.state ?? 0;
+    for (let i = 0; i < 4; i++) nes.prgRam[seed + i] = levelStart.seed >>> (8 * i);
+    nes.prgRam[request] = (levelStart.tutorial ? tutorial : levelStart.level) | levelStart.hero << 5;
     nes.ram[wish] = 3;
   } else if (nes.prgRam[request] === practice) {
     levelStart = null;
@@ -108,16 +167,42 @@ function sendLevel() {
 const A = 0x80, B = 0x40, SELECT = 0x20, START = 0x10, UP = 8, DOWN = 4, LEFT = 2, RIGHT = 1;
 const KEYS = { KeyX: A, Space: A, KeyZ: B, ShiftLeft: B, Enter: START, ShiftRight: SELECT, Tab: SELECT, ArrowUp: UP, ArrowDown: DOWN, ArrowLeft: LEFT, ArrowRight: RIGHT };
 const down = new Set();
-let tapped = 0, lastX = 0, lastY = 0;
-function clearKeys() { down.clear(); tapped = 0; }
-const control = target => target?.closest?.('button, input, select');
+let tapped = 0, touched = 0, lastX = 0, lastY = 0;   // touched: the buttons under fingers (touch.js)
+function clearKeys() { down.clear(); tapped = touched = 0; }
+const control = target => target?.closest?.('button, input, select, a, summary');
+const MENU_ARROWS = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+function moveMenuFocus(dx, dy) {
+  const active = document.activeElement;
+  const center = button => {
+    const r = button.getBoundingClientRect();
+    return [r.left + r.width / 2, r.top + r.height / 2];
+  };
+  const [x, y] = center(active);
+  let next, best = Infinity;
+  for (const button of panel.querySelectorAll('button:not(:disabled)')) {
+    if (button.closest('[hidden]')) continue;
+    const [bx, by] = center(button);
+    const forward = (bx - x) * dx + (by - y) * dy;
+    const across = (bx - x) * dy - (by - y) * dx;
+    const score = forward ** 2 + 4 * across ** 2;
+    if (forward > 1 && score < best) { next = button; best = score; }
+  }
+  next?.focus();
+}
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || control(e.target)) return;
-  if (e.code === 'Escape' && !levelsMenu.hidden) {
-    e.preventDefault();
-    levelsMenu.focus();
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (panel.open) {
+    if (e.code === 'Escape') { e.preventDefault(); closeMenu(); }
+    else if (MENU_ARROWS[e.code]) { e.preventDefault(); moveMenuFocus(...MENU_ARROWS[e.code]); }
+    else if (e.code === 'Enter') { e.preventDefault(); if (!e.repeat) document.activeElement.click(); }
     return;
   }
+  if (e.code === 'Escape' && !levelsMenu.hidden) {
+    e.preventDefault();
+    if (!e.repeat) openMenu();
+    return;
+  }
+  if (control(e.target)) return;
   const k = KEYS[e.code];
   if (!k || e.code === 'Tab' && (e.shiftKey || document.activeElement !== canvas)) return;
   e.preventDefault();
@@ -133,7 +218,9 @@ addEventListener('keyup', e => {
 });
 addEventListener('blur', clearKeys);
 addEventListener('focusin', e => { if (control(e.target)) clearKeys(); });
-addEventListener('click', e => { if (e.target.closest('button, label')) document.activeElement.blur(); });
+addEventListener('click', e => {
+  if (!panel.open && e.target.closest('button, label') && document.activeElement !== canvas) document.activeElement?.blur();
+});
 
 function gamepad() {
   let bits = 0;
@@ -149,7 +236,7 @@ function gamepad() {
   return bits;
 }
 function buttons() {
-  let bits = tapped | gamepad();
+  let bits = tapped | touched | gamepad();
   tapped = 0;
   for (const code of down) bits |= KEYS[code];
   if ((bits & 3) === 3) bits &= ~3 | lastX;      // a real controller cannot do both: the newer key counts
@@ -192,7 +279,7 @@ function hear() {
 let before = 0, owed = 0, busy = 0, made = 0, shown = 0, since = 0, worst = 0;
 function tick(now) {
   requestAnimationFrame(tick);
-  if (document.hidden || !nes) { before = now; since = 0; return; }
+  if (document.hidden || panel.open || !nes) { before = now; since = 0; return; }
   owed = Math.min(owed + now - before, 5 * FRAME); before = now;         // after a long stop: no hurry
   let any = false;
   while (owed > FRAME / 8) {                     // a display of 60 Hz gets one frame each time, not 0 and 2
@@ -214,7 +301,7 @@ function tick(now) {
   else if (now - since >= 1000) {
     const s = (now - since) / 1000;
     window.stats = { game: made / s, shown: shown / s, ms: busy / made, worst };
-    $('stats').textContent = `${(made / s).toFixed(1)} frames a second, ${(shown / s).toFixed(1)} shown, ${(busy / made).toFixed(1)} ms each` + (audio ? '' : ', sound starts at the first key');
+    $('stats').textContent = `${(made / s).toFixed(1)} frames a second, ${(shown / s).toFixed(1)} shown, ${(busy / made).toFixed(1)} ms each` + (audio ? '' : ', sound starts at the first key or touch');
     since = now; made = shown = busy = worst = 0;
   }
 }
@@ -243,8 +330,10 @@ filter.onchange = () => {
 };
 $('full').onclick = () => {
   if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
-  else ($('room').requestFullscreen || $('room').webkitRequestFullscreen).call($('room'));
+  else enlarge.call($('stage'));
 };
+const enlarge = $('stage').requestFullscreen || $('stage').webkitRequestFullscreen;
+$('full').hidden = !enlarge;                     // an iPhone has none
 
 const bundled = Uint8Array.from(atob(ROM.data), c => c.charCodeAt(0));
 start(ROM.name, bundled, ROM.levels);

@@ -3,10 +3,12 @@
 // Play the production ROM from power-on back to the title with exit placements.
 // node player/test/game-progression.js [ROM and symbols directory] [power seed] [screenshots directory]
 // ROUTE=1 plays the seed 4 fight. ROUTE=rescue also supplies a damsel at the end of the fight.
+// FULL_CREDITS=1 plays every credits page on a recorded route.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const createNes = require('../nes');
+const { assertPortPage, PORT_PAGE } = require('./credits-text');
 
 const dir = process.argv[2] ?? 'build/title';
 const powerSeed = Number(process.argv[3] ?? 1);
@@ -518,6 +520,12 @@ until('credits text', () => fullCredits ? pages.size >= 4 : pages.has(1), 5000);
 if (route) console.log(`credits started at frame ${creditsFrame}, first credit shown at frame ${frame}`);
 for (let i = 0; i < 8; i++) tick();
 picture('credits');
+if (fullCredits) {
+  until('port credits text', () => read(game.MAPPER_BANK) === BANK.credits &&
+    read(credits.CR_PAGE) === PORT_PAGE && !read(credits.CR_ROWS) && !read(credits.TL_ROWGO), 2500);
+  assertPortPage(nes, rom, false);
+  picture('port-credits');
+}
 let scoreFrames = 0;
 until('title after the credits', () => returnFrame !== undefined, 6500, () => {
   if (!fullCredits && read(game.MAPPER_BANK) === BANK.credits) return PAD.b;
@@ -530,7 +538,7 @@ if (whole) {
     Array.from({ length: 15 }, (_, i) => i + 1), 'all cave doors requested the next level in order');
   assert(scoreFrames > 90, 'saw the scores room after the credits');
 }
-if (route && fullCredits) assert.equal(pages.size, 7, 'all credits pages played');
+if (fullCredits) assert.deepEqual([...pages], [0, 1, 2, 3, 4, 5, 6, PORT_PAGE], 'all credits pages played in order');
 assert.equal(read(game.BESTS + 9, 2), playsBefore + 1, 'one completed game is saved');
 assert.equal(read(game.BESTS + 13, 2), winsBefore + 1, 'one win is saved');
 if (rescue) assert.equal(read(game.BESTS + 7, 2), 1, 'the rescue is saved exactly once');

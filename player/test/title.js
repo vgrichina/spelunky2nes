@@ -2,10 +2,11 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 // Unofficial mod, not for sale. Terms: COPYING.txt.
 // The title room of OUT/title.nes (forth/title.sh) against reference/front.js, every step of it, and its picture against the art.
-//   node player/test/title.js [doors | random | picture]    each part takes less than a minute; without a name all of them
+//   node player/test/title.js [notice | nightCredits | doors | random | cold | picture]
 'use strict';
 const fs = require('fs'), assert = require('assert/strict'), createNes = require('../nes');
 const { createTitle, PAD, STATE, TITLE } = require('../../reference/front'), pack = require('../../forth/tools/title-pack');
+const { assertPortPage, PORT_PAGE } = require('./credits-text');
 const OUT = process.env.OUT || 'build/title', rom = fs.readFileSync(OUT + '/title.nes');
 const read = f => new Map(fs.readFileSync(`${OUT}/${f}.sym`, 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
 const own = read('title'), game = read('game'), at = n => own.get(n) ?? game.get(n) ?? assert.fail('no ' + n);
@@ -13,11 +14,15 @@ const EVENTS = [null, 'start', 'scores', 'shortcut5', 'shortcut9', 'shortcut13',
 let compared = 0, steps = 0, frames = 0, lag = 0;
 
 // pads(ref, k) -> buttons of the next step. until(ref) -> stop. seen: shared counts of what happened
-function run({ tunnels = 0, pads, until, most = 5000, fast = true, seed = 71, look }) {
+function run({ tunnels = 0, pads, until, most = 5000, fast = true, seed = 71, look, creditsPad }) {
   let r = null, k = 0, before = null, done = null, start = 0, bad = null, last = 0, depth = 0;
-  const nes = createNes(rom, { powerOnSeed: seed, fast, audio: false, watch: [at('TITLE-MAIN'), at('TL-DRAW'), at('TL-LEAVE')], onExec(pc) {
+  const creditDraw = creditsPad && read('credits').get('CR-DRAW');
+  const titleEvents = [at('TITLE-MAIN'), at('TL-DRAW'), at('TL-LEAVE')];
+  const watch = creditDraw ? [...titleEvents, creditDraw] : titleEvents;
+  const nes = createNes(rom, { powerOnSeed: seed, fast, audio: false, watch, onExec(pc) {
+    if (pc === creditDraw && nes.ram[0x6CE] === at('CREDITS_BANK')) { nes.pad = creditsPad(nes); return; }
     if (pc === at('TITLE-MAIN') && nes.ram[0x6CE] === (pack.CODE | 128)) depth = nes.state.x;
-    if (done || bad || nes.ram[0x6CE] !== (pack.CODE | 128)) return;    // other banks have code there too
+    if (done || bad || nes.ram[0x6CE] !== (pack.CODE | 128) || !titleEvents.includes(pc)) return;
     try {
       if (pc === at('TITLE-MAIN')) {
         r = createTitle({ tunnel1: tunnels & 1 ? 0 : 100001, tunnel2: tunnels & 2 ? 0 : 200001, start, roll: () => 0 });
@@ -39,7 +44,9 @@ function run({ tunnels = 0, pads, until, most = 5000, fast = true, seed = 71, lo
   } });
   const seen = run.seen;
   for (let i = 0; !depth && !bad; i++) { assert(i < 200, 'no title room after the notice'); nes.pad = i & 16 ? PAD.START : 0; nes.frame(); }
-  for (let f = 0; f < most * 2 + 200 && !done && !bad; f++) { if (nes.ram[0x6CE] === 0xD5) nes.pad = f % 16 < 8 ? PAD.UP : 0; nes.frame();   // the room of the scores is tested by scores.js: out again
+  for (let f = 0; f < most * 2 + 200 && !done && !bad; f++) {
+    if (nes.ram[0x6CE] === 0xD5) nes.pad = f % 16 < 8 ? PAD.UP : 0;  // out of the scores again
+    nes.frame();
     frames++; }
   if (bad) throw bad;
   assert.equal(nes.warnings.size, 0, [...nes.warnings].join());
@@ -80,6 +87,67 @@ function way(target) {
   };
 }
 const parts = {
+  notice() {
+    let ready = false;
+    const nes = createNes(rom, { powerOnSeed: 71, audio: false, fast: false,
+      watch: [at('WAIT-START')], onExec() { if (nes.ram[0x6CE] === at('START_BANK')) ready = true; } });
+    for (let i = 0; !ready; i++) { assert(i < 200, 'the notice appeared'); nes.frame(); }
+    nes.frame();
+    const want = new Uint8Array(256 * 240);
+    const chr = 16 + 1024 * 1024;
+    const lines = [
+      [24, 'BASED ON SPELUNKY'], [38, '(C) 2008, 2009'], [52, 'DEREK YU AND MOSSMOUTH, LLC.'],
+      [72, 'UNOFFICIAL NES MOD.'], [86, 'NOT FOR SALE.'],
+      [106, 'ORIGINAL MUSIC:'], [120, 'GEORGE BUZINKAI'], [134, 'JONATHAN PERRY'],
+      [156, 'SPELUNKY2NES'], [170, 'NES PORT'], [184, 'SPELUNKY2NES.BERRRY.APP'], [206, 'PRESS START'],
+    ];
+    for (const [top, line] of lines) {
+      const left = (256 - line.length * 8) / 2;
+      assert(left >= 8 && top >= 8 && top + 8 <= 224, `safe notice position for ${line}`);
+      for (const [i, c] of [...line].entries()) {
+        const glyph = chr + c.charCodeAt(0) * 16;
+        let ink = 0;
+        for (let y = 0; y < 8; y++) {
+          const bits = rom[glyph + y] | rom[glyph + 8 + y];
+          ink |= bits;
+          for (let x = 0; x < 8; x++) want[(top + y) * 256 + left + i * 8 + x] = bits >> (7 - x) & 1;
+        }
+        assert.equal(Boolean(ink), c !== ' ', `notice glyph for ${c}`);
+      }
+    }
+    const black = nes.screen[0];
+    for (let p = 0; p < want.length; p++) assert.equal(Number(nes.screen[p] !== black), want[p], `notice pixel ${p % 256},${p >> 8}`);
+    compared += want.length;
+    for (let i = 0; nes.ram[0x6CE] !== (pack.CODE | 128); i++) {
+      assert(i < 180, 'Start left the notice for the title room');
+      nes.pad = i % 16 >= 8 ? PAD.START : 0;
+      nes.frame();
+    }
+  },
+  nightCredits() {
+    const credits = read('credits');
+    for (const rescued of [false, true]) for (const pad of [0, rescued ? PAD.B : PAD.START]) {
+      const pages = new Set();
+      const target = pad ? 1 : PORT_PAGE;
+      let shown = 0;
+      const { done } = run({ pads: way('credits'), until: () => shown >= 18, creditsPad(nes) {
+        const byte = n => nes.prgRam[credits.get(n) - 0x6000];
+        const page = byte('CR_PAGE');
+        if (page === 1 && !pages.has(page)) nes.prgRam[credits.get('EN_HER') - 0x6000] = Number(rescued);
+        pages.add(page);
+        if (page === target && ++shown === 18) {
+          assert.equal(byte('EN_NIGHT'), 1);
+          assert.equal(byte('EN_HER'), Number(rescued));
+          if (page === PORT_PAGE) assertPortPage(nes, rom, true);
+        }
+        return shown >= 18 ? pad : 0;
+      } });
+      assert.equal(done, 'until', 'returned from the night credits to the title');
+      assert.deepEqual([...pages], pad ? [0, 1] : [0, 1, 2, 3, 4, 5, 6, PORT_PAGE]);
+      if (pad) assert(shown < 60, 'the button cut short the credits');
+      else assert.equal(shown, 239, 'the port page played until its clear alarm');
+    }
+  },
   doors() {
     for (const [tunnels, target] of [[0, 'start'], [0, 'practice'], [1, 'shortcut5'], [2, 'shortcut5'], [2, 'shortcut9'], [3, 'shortcut13']]) assert.equal(run({ tunnels, pads: way(target), most: 1200 }).done, target);
     // out of the scores, away and back; up the rope; then the opening again, cut short by START
