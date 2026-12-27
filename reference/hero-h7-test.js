@@ -117,6 +117,20 @@ test('ghost turns a touched large gem into a fresh diamond',()=>{
     const diamond=w.objects.find(o=>o.type==='diamond');assert.ok(diamond);assert.ok(gem.dead);
     assert.equal(diamond.value,5000);assert.equal(diamond.age,0);assert.equal(diamond.collectDelay,20);
 });
+test('boulder gold precedes a diamond from the same step',()=>{
+    const w=fresh();at(w);
+    const cell=9*w.cols+8;w.setKind(8,9,KIND.brick);w.goldCells[cell]=1;
+    w.spawn('boulder',112,144,{vx:F(4.5),bounced:true});
+    const gem=w.spawn('sapphireBig',90,148);
+    w.spawn('ghost',80,144);
+
+    w.step();
+    assert.equal(w.kind[cell],KIND.empty);
+    assert.ok(gem.dead);
+    const loot=w.objects.filter(o=>['goldChunk','diamond'].includes(o.type));
+    assert.deepEqual(loot.map(o=>o.type),['goldChunk','goldChunk','diamond']);
+    assert.deepEqual([loot[2].x,loot[2].y],[90,148]);
+});
 test('spectacles reveal buried items; compass points offscreen',()=>{
     const w=fresh();at(w);w.setKind(4,9,KIND.brick);w.spawn('rock',72,152,{buried:true});
     const meta=Object.fromEntries(['sRock','sCompassRight'].map(name=>[name,{w:16,h:16,ox:8,oy:8,n:1}]));
