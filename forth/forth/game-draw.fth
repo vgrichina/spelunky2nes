@@ -1301,7 +1301,7 @@ in: lda DOLLARTIME
 have: tya
   jmp DRAW_FRAME
 END-CODE
-CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells; 4: most particles; 8: jar burst; 80-82 PUT_SIGNS. Carry set when OAM is full
+CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells; 4: most particles; 8: impacts; 80-82 PUT_SIGNS. Carry set when OAM is full
   bpl effects
   jmp PUT_SIGNS
 effects: ldy #0
@@ -1550,17 +1550,21 @@ smoke: ldy EFF_XH,x
   lda #1
   jsr up
 jarframe:
-  jsr FIRST_FRAMES
   lda jarphase,y
   clc
   adc #F_JAR_SMOKE
+firstput: pha
+  jsr FIRST_FRAMES
+  pla
   jsr at
   php
   jsr SECOND_FRAMES
   plp
   jmp result
 jarphase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7
-jarshard: tax
+jarshard: cpy #$50
+  bcs skullbone
+  tax
   lda jarfall,x
   clc
   adc SPRY
@@ -1576,9 +1580,24 @@ shardx: txa
   jsr east
   jmp shardart
 shardleft: jsr back
-shardart: lda #F_RUBBLE+1
+shardart: lda #F_RUBBLE+3  \ the same outline with the pot's amber in its two highlight pixels
   jmp put
 jarfall: .byte 0 0 0 1 3 6 9 12 16 \ floor(0.6 * age * (age - 1) / 2)
+skullbone: tax
+  lda bonelift,x
+  jsr up
+  txa
+  cpy #$60
+  bcs boneright
+  jsr back
+  jmp boneframe
+boneright: jsr east
+boneframe: lda bonephase,x
+  clc
+  adc #F_SKULL_BONE
+  jmp firstput
+bonelift: .byte 0 2 3 4 4 4 3 1 0
+bonephase: .byte 0 0 0 0 1 1 1 2 2
 ice: lda EFF_XH,x      \ ICE_FX of compiler/particles.js
   .rep 4
   lsr a
@@ -2175,7 +2194,7 @@ full: php
   jsr FINISH_LAYERS
   plp
   bcs ready
-  lda #8               \ jars come after the scanline and window admission
+  lda #8               \ impacts come after the scanline and window admission
   jsr DRAW_COLD_EFFECTS
   bcs ready
   ldx OAMNEXT

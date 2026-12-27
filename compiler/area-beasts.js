@@ -197,6 +197,7 @@ function forks(rom, OTYPE, AREA, SWITCH, FAR) {
   const far = (n, at, word) => put(n, at, [0xA9, BANK | 128, 0xA0, 0xFC - 3 * DOORS.indexOf(word), 0x4C, ...lo(FAR)]);   // see compiler/area-mobs-cut.js
   far(23, 0x1FB8, 'GB_BULLET'); far(16, 0x1FF0, 'GB_TRAP');
   fork(0x1FD4, 0x1FFA, [0xAD, ...lo(AREA), 0xF0, 5]);                                        // lda AREA_NUMBER, beq
+  put(23, 0x1FE1, [0xA9, 0xFB, 0xA0, 0xA5, 0x4C, ...lo(FAR)]);                            // FX_IMPACT
 }
 module.exports = { BANK, FIRST, JUNGLE_FX, KINDS, NAMES, THING, lists, pictureNames, page, spritesOf };
 if (require.main === module) { const [what, ...args] = process.argv.slice(2); ({ words, join })[what](...args); }

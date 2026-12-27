@@ -170,18 +170,16 @@ add: clc
   rts
 END-CODE
 
-CODE FX-JAR ( slot -- ) \ oJar.gml:15-24,234-239. Smoke, then three brown shards.
-  ldy 0,x
-  inx
-  inx
+CODE FX_BREAK \ Y = actor slot; A = jar 0, skull 1 or bullet 2. X stays.
+  pha
   lda GIVEN
-  beq done
+  beq quiet
   lda SPARE
   cmp #7               \ leave more room than for a single ordinary particle
-  bcc done
+  bcc quiet
   lda LATE
   cmp LASTLATE
-  bne done
+  bne quiet
   lda EFF_SEEN
   ora #2
   sta EFF_SEEN
@@ -201,22 +199,52 @@ origin:
   sta FX_ORIGIN+3
   lda #$3C             \ kind 28, variant 1: sSmokePuff
   jsr FX_EMIT
+  pla
+  cmp #2
+  beq done
+  pha
   lda #254
   jsr FX_SHIFT_X
   lda FX_ORIGIN+2
   sec
   sbc #2
   sta FX_ORIGIN+2
-  bcs shards
+  bcs pieces
   dec FX_ORIGIN+3
-shards:
+pieces: pla
+  bne bones
   lda #$5C             \ variants 2-4: sRubbleSmall, left, right, middle
   jsr FX_EMIT
   lda #$7C
   jsr FX_EMIT
   lda #$9C
   jmp FX_EMIT
+bones: lda #$BC        \ variants 5 and 6: skull pieces moving left and right
+  jsr FX_EMIT
+  lda #$DC
+  jmp FX_EMIT
+quiet: pla
 done: rts
+END-CODE
+
+CODE FX-JAR ( slot -- ) \ oJar.gml:15-24,234-239. Smoke, then three brown shards.
+  ldy 0,x
+  inx
+  inx
+  lda #0
+  jmp FX_BREAK
+END-CODE
+
+CODE FX_IMPACT \ X = the skull being removed, or the bullet hitting a solid.
+  txa
+  tay
+  lda OTYPE,x
+  cmp #T_SKULL
+  beq skull
+  lda #2               \ oBullet.gml:103-106
+  bne emit
+skull: lda #1          \ oSkull.gml:14-28
+emit: jmp FX_BREAK
 END-CODE
 
 CODE FX_BLOOD \ break up the directions without using the game's random stream

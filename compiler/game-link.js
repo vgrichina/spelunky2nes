@@ -19,6 +19,7 @@ const COLD_STEP_DOORS = [
   [0x1FF1, 'FLARES-OUT'], [0x1FF4, 'IG_SPEEDS_ORDINARY'], [0x1FF7, 'GOES_OUT'], [0x1FFA, 'BLOCK_OUT'],
 ];
 const COLD_GAME = [
+  [0x1FA6, 'FX_IMPACT'],
   [0x1FA9, 'FX-JAR'],
   // Level transitions and loot transactions use the existing C000 cold calls.
   [0x1FAC, 'FX_LANDS'], [0x1FAF, 'FX_SPILL'], [0x1FB2, 'FX_ROPE_FIRE'], [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'FX_CELL'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD6, 'IG-VALUE'],
@@ -277,6 +278,7 @@ hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free
   // Moving smash traps, ceilings and doors are still terrain for burial.
   ['  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n', '  ldy H_BLOCKCOUNT\n  lda IG_LEVEL\n  cmp #13\n  bcc terrain\n  cmp #16\n  bcs terrain\n  ldy LOOSE\nterrain: jsr IG_POINT_FROM\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n'],
   ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
+  ['  sta IG_REMOVED\n  lda OTYPE,x\n  cmp #IT_BOMB\n', '  sta IG_REMOVED\n  lda OTYPE,x\n  cmp #IT_SKULL\n  bne bomb\n  lda #$FB\n  ldy #$A5             \\ FX_IMPACT in bank 123\n  jsr IG_FAR\n  jmp classification\nbomb: cmp #IT_BOMB\n'],
   // the fire frog's bomb goes off when its timer is at 0 and lies as a bomb that burns
   ['  jmp timercheck\narrowtimer:\n  cmp #IT_ARROW\n', '  jmp timercheck\narrowtimer:\n  cmp #IT_FROGBOMB\n  bne arrowfuse\n  lda #$FB\n  ldy #$B7            \\ FX_BOMB_WATER\n  jsr IG_FAR\n  jmp timercheck\narrowfuse: cmp #IT_ARROW\n'],
   ['  cmp #IT_BOMB\n  bne viewtest\n', '  cmp #IT_FROGBOMB\n  beq lying\n  cmp #IT_BOMB\n  bne viewtest\n'], ['  bne handled\n  lda OSTATUS,x\n  and #16\n', '  bne handled\nlying: lda OSTATUS,x\n  and #16\n'],
@@ -767,7 +769,7 @@ ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
 ROOTS.push('GONE_BODY');          // native doorway from game-gone.fth
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
 ROOTS.push('DRAW_OLMEC', 'DRAW_OLMEC_EFFECTS');   // linked into the fixed ice sprite bridges at packaging
-ROOTS.push('BLINK_MARK', 'FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
+ROOTS.push('BLINK_MARK', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);

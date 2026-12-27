@@ -257,16 +257,16 @@ function windowed(p, offered) {
     }
     count += visible;
   };
-  const jars = offered.findIndex(sprite => sprite.layer === 'jar');
-  const ordinary = jars < 0 ? offered.length : jars;
+  const impacts = offered.findIndex(sprite => sprite.layer === 'impact');
+  const ordinary = impacts < 0 ? offered.length : impacts;
   // PUT_PIECE stops the traversal on the 64th accepted piece, even mid-frame.
   for (let i = 0; i < ordinary && count < 64; i++) offer(offered[i]);
   const colours = insertColours(p, sprites, count, occupied, colourArt.byFrame, spriteRows);
   count = colours.count;
   if (colours.colourSlot !== undefined) windows[colours.colourSlot] = -1;
   sprites = checkOptionalLines(p, sprites);
-  // The late jar draw reuses whichever windows and OAM slots are left.
-  if (jars >= 0 && count > 0) for (let i = jars; i < offered.length && count < 64; i++) offer(offered[i]);
+  // The late impact draw reuses whichever windows and OAM slots are left.
+  if (impacts >= 0 && count > 0) for (let i = impacts; i < offered.length && count < 64; i++) offer(offered[i]);
   return { sprites, leftOut, full: count >= 64 };
 }
 function drawSprites(p, out, colours) {
@@ -372,7 +372,7 @@ const effect = (kind, x, y, way = 0) => { const i = [3, 2, 1, 0].find(i => !rare
 const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), debris = rubbleOf.kinds(KIND);
 const { SPRITE: PARTICLES, FX, ICE_FX, life: particleLife, bloodUp } = require('../../compiler/particles');
 const bloodDrop = e => e && (e.kind === FX.bloodLeft || e.kind === FX.bloodRight);
-const jarBurst = e => e?.kind === FX.smoke && e.drops > 1;
+const impact = e => e?.kind === FX.smoke && e.drops > 1;
 const { flameRise } = require('../../compiler/jungle-pictures');
 const extendedEffect = i => i < 4 ? ICE_FX[i] : ['sFrogFlameTrail', 'sFlameTrail', 'sBurn'][i - 4];
 const iceAt = e => e.kind === FX.ice ? e.drops - 1 : 0;
@@ -391,7 +391,9 @@ function particlePose({kind, x, y, age, drops}) {
   if (kind === FX.drip) return ['sDrip', 0, x, y + age * 2];
   if (kind === FX.boneLeft || kind === FX.boneRight) return ['sBone', [0, 2, 4, 2][(age >> 1) & 3], x + side * (age >> 1), y - bloodUp[age >> 1]];
   if (kind === FX.smoke && drops === 2) return ['sSmokePuff', Math.floor(age * 2 / 5), x, y - Math.floor(age / 10)];
-  if (kind === FX.smoke && drops > 2) return ['sRubbleSmall', 0, x + [-2, 2, 0][drops - 3] * age, y + Math.floor(3 * age * (age - 1) / 10)];
+  if (kind === FX.smoke && drops >= 6) return ['sBone', Math.floor(age * 3 / 10), x + (drops === 6 ? -age : age),
+    y - Math.max(0, Math.round(2 * age - 3 * age * (age - 1) / 10))];
+  if (kind === FX.smoke && drops > 2) return ['sRubbleTanSmall', 0, x + [-2, 2, 0][drops - 3] * age, y + Math.floor(3 * age * (age - 1) / 10)];
   if (kind === FX.ice && drops === 5) return ['sFrogFlameTrail', phase, x + phase, y - flameRise[phase]];
   if (kind === FX.ice && drops > 5) return [extendedEffect(drops - 1), Math.floor(age * (drops === 6 ? 2 : 4) / 5), x, y - (drops === 7 ? age : 0)];
   if (kind === FX.ice) return [ICE_FX[drops - 1], Math.floor(age * (drops === 3 ? 0.8 : 0.4) + 1e-9), x + (drops === 4 ? 2 * age : 0), y];
@@ -554,7 +556,7 @@ function game(g, seed, level, progress = {}) {
         const o = head(n);
         if (o && (!s.lit || s.lit((o.x >> 4) * 2 + 1, (o.y >> 4) * 2 + 1))) yield one(o.timer === 0 ? 'sGTHHole' : name, 0, o.x, o.y);
       }
-      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0 && !jarBurst(e)) yield one(...particlePose(e));
+      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0 && !impact(e)) yield one(...particlePose(e));
       const back = !h.whipping && (h.state === 14 || frame.name === 'EXIT');
       if (visible && offers & 8 && !back) {
         if (w.equipment.jetpack) yield wear('JET_SIDE', 0, right);
@@ -564,8 +566,8 @@ function game(g, seed, level, progress = {}) {
           else yield wear('CAPE_DOWN', 0, right);
         }
       }
-      if (rare.seen & 1) for (const e of rare.effects.slice(4).reverse()) if (jarBurst(e)) {
-        yield { ...one(...particlePose(e)), layer: 'jar' };
+      if (rare.seen & 1) for (const e of rare.effects.slice(4).reverse()) if (impact(e)) {
+        yield { ...one(...particlePose(e)), layer: 'impact' };
       }
     }
     return painted = [...offered()];
