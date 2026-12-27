@@ -1135,7 +1135,13 @@ yes: sec
 no: clc
   rts
 END-CODE
+CODE GB_FIRE \ X stays. The effect pool decides whether there is room.
+  lda #$FC
+  ldy #$C9              \ FX_LAVA_ACTOR in bank 124
+  jmp IG_FAR
+END-CODE
 CODE GB_LAVA_BODY \ keep a body without adding a kill, oDamsel 3_0 and oEnemy 3_0. X stays
+  jsr GB_FIRE
   lda #0
   sta OVXL,x
   sta OVXH,x
@@ -1152,15 +1158,14 @@ END-CODE
 CODE GB_BURNS \ A = GB_SORT of the enemy in slot X. X stays
   sta GB_WHAT
   and #$10
-  bne giant
-  lda #8
-  sta GB_DX
-  lda #14
-  bne feet
-giant: lda #16
-  sta GB_DX
+  beq narrow
+  ldy #16
   lda #30
-feet: jsr GB_WET
+  bne feet
+narrow: ldy #8
+  lda #14
+feet: sty GB_DX
+  jsr GB_WET
   bcc out
   jsr GB_NEAR
   bcc out
@@ -1175,7 +1180,8 @@ feet: jsr GB_WET
   lda #0               \ he is dead and sinks
   sta OHP,x
   jmp GB_LAVA_BODY
-under: lda #$FF        \ as MREMOVE
+under: jsr GB_FIRE
+  lda #$FF             \ as MREMOVE
   sta OTYPE,x
   lda #0
   sta OFL,x
@@ -1425,6 +1431,7 @@ out: rts
 bomb: lda OTIMERL,x    \ one that is lit bursts in its next step
   ora OTIMERH,x
   beq out
+  jsr GB_FIRE
   lda #1
   sta OTIMERL,x
   lda #0

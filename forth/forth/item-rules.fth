@@ -1409,6 +1409,8 @@ motion:
   lda IG_TYPE
   cmp #IT_JAR
   beq savemove
+  cmp #IT_SKULL
+  beq savemove
   cmp #IT_ARROW
   beq savemove
   cmp #IT_BOMB
@@ -1514,10 +1516,15 @@ collision:
   lda IG_TYPE
   cmp #IT_ARROW
   beq arrow
+  cmp #IT_SKULL
+  beq fragile
   cmp #IT_JAR
   bne rock
-  lda IG_CONTACT
+fragile: lda IG_CONTACT
   beq handled
+  ldy IG_TYPE
+  cpy #IT_SKULL
+  beq breakjar
   lda #3
   jsr IG_FAST_SPEED
   beq handled
@@ -1574,8 +1581,7 @@ handled: lda #0
 result: ldx IG_NEW_SLOT
   rts
 END-CODE
-CODE IG_STICK_ARROW \ A has bit 7 set; return the event without it. Keeps X
-  pha
+CODE IG_STICK_ARROW \ The surviving arrow stops at the wall. Keeps X.
   ldy IG_SLOT
   lda #0
   sta OVXL,y
@@ -1585,8 +1591,6 @@ CODE IG_STICK_ARROW \ A has bit 7 set; return the event without it. Keeps X
   lda #1
   sta OFRAME,y
   sta H_ARROWS
-  pla
-  and #$7F
   rts
 END-CODE
 CODE IG_LOOP \ all slots in creation order; new objects wait until next step.
@@ -1622,7 +1626,10 @@ tick: inc IG_END+1
   cmp #0
   beq next
   bpl event
+  pha
   jsr IG_STICK_ARROW
+  pla
+  and #$7F
   beq next
 event: dex
   dex

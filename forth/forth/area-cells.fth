@@ -485,7 +485,9 @@ drawn: ldy #43
   sta (MP),y
   lda CKIND
   cmp #K_BRANCH
-  beq looseLeaf
+  bcc queued
+  cmp #K_LEAVES_TOP+1
+  bcc looseLeaf
   cmp #K_WATER
   beq wasWet
   cmp #K_WATERTOP
@@ -494,9 +496,11 @@ wasWet: cpx #K_WATER
   beq queued
   cpx #K_WATERTOP
   beq queued
-  lda #25
+  lda #33
   bne effects
-looseLeaf: lda #18
+looseLeaf: cpx CKIND
+  beq queued
+  lda #32
 effects: pha
   lda CC
   jsr TIMES16

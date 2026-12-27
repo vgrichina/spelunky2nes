@@ -1326,14 +1326,21 @@ start: sty GPX
 one: ldx GI
   ldy EFF_T,x
   beq next
+  cpy #32
+  bcs sceneDue
   cpy #28
   bne ordinary
   lda EFF_XH,x
   cmp #$10
   bcc ordinary
+lastfx:
   lda GPX
   bne point
   beq next
+sceneDue: lda SPARE
+  cmp #6                \ leave a margin for blink6 colour admission
+  bcs lastfx
+  bcc next
 ordinary: lda GPX
   bne next
 point:
@@ -1434,6 +1441,10 @@ at: pha
   jmp PUT_PLACE
 poofs: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 5 6 6 7 7 8 8 8
 particle: lda EFF_A,x
+  cpy #32
+  bcc common
+  jmp scene
+common:
   cpy #16
   bcc dust
   cpy #18
@@ -1561,7 +1572,7 @@ firstput: pha
   jsr SECOND_FRAMES
   plp
   jmp result
-jarphase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7
+jarphase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7 8 8 8  \ the burn has a ninth, transparent frame
 jarshard: cpy #$50
   bcs skullbone
   tax
@@ -1598,6 +1609,53 @@ boneframe: lda bonephase,x
   jmp firstput
 bonelift: .byte 0 2 3 4 4 4 3 1 0
 bonephase: .byte 0 0 0 0 1 1 1 2 2
+scene: cpy #34
+  bcs lavafx
+  cpy #33
+  bcc sceneLeaf
+  tax
+  lda jarfall,x
+  jsr down
+  lda #F_DRIP
+  jmp third
+sceneLeaf: tax
+  lsr a
+  jsr down
+  txa
+  lsr a
+  lsr a
+  ldy GI
+  pha
+  lda EFF_XL,y
+  lsr a
+  pla
+  bcs lefteffect
+  jsr east
+  jmp leafart
+lefteffect: jsr back
+leafart: lda leafframe,x
+  jmp third
+leafframe: .byte F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF2 F_LEAF2 F_LEAF2 F_LEAF2 F_LEAF2
+lavafx: beq lavaburn
+  tax
+  lda bonelift,x
+  jsr up
+  lda #F_LAVA_FLAME
+  jmp firstput
+lavaburn: cmp #$FF
+  bne burnPhase
+  jmp next
+burnPhase: tay
+  lda jarphase,y
+  clc
+  adc #F_LAVA_BURN
+  jmp firstput
+down: clc
+  adc SPRY
+  sta SPRY
+  bcc downs
+  inc SPRY+1
+downs: rts
 ice: lda EFF_XH,x      \ ICE_FX of compiler/particles.js
   .rep 4
   lsr a

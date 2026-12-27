@@ -3,6 +3,9 @@
 entry:
   txa
   pha
+  lda MODE
+  cmp #1
+  beq release
   lda WISH
   ora L_ENABLED
   bne release
@@ -17,8 +20,12 @@ release:
   lda #2
   sta REST_RASTER
   lda PAUSED
-  beq done
-  jsr restore_paused
+  bne frozen
+  lda MODE
+  cmp #1
+  bne done
+frozen:
+  jsr restore_sprite
 done:
   pla
   tax
@@ -176,8 +183,8 @@ repeat:
   sec
   rts
 
-restore_paused:
-  \ No new sprite list was built. Restore the actor removed from the last draw.
+restore_sprite:
+  \ A pause or exit can reuse a sprite list with the actor removed.
   lda REST_TILE_READY
   beq retained
   ldx REST_TILE_SLOT

@@ -139,7 +139,7 @@ function tables(file, number) {
     for (const t of ['frog', 'fireFrog', 'zombie', 'monkey', 'manTrap', 'vampire', 'hawkman', 'caveman', 'shopkeeper', 'tombLord']) target[THING[t]] |= ['manTrap', 'vampire', 'hawkman', 'caveman', 'shopkeeper'].includes(t) ? 12 : 8;
     table('ATARGET', target);
     out.push(...Object.entries({ HIDDEN: THING.hiddenCell, MT_IDOL: THING.goldIdol, K_WATER: KIND.water, K_WATERTOP: KIND.waterTop, K_TREE: KIND.tree, K_BRANCH: KIND.treeBranch, K_TRAPBLOCK: KIND.trapBlock, MT_BAT: THING.bat, K_SPRING: KIND.springTrap, K_EMITTER: KIND.barrierEmitter, K_BARRIER: KIND.barrier, K_ICE: KIND.ice, T_FROZEN: THING.frozenCaveman,
-      L_BRANCHLEFT: LOOKS.sTreeBranchLeft, L_BRANCHRIGHT: LOOKS.sTreeBranchRight, L_DEAD: LOOKS.sLeavesDead }).map(([n, v]) => `${v} CONSTANT ${n}`));
+      K_LEAVES_TOP: KIND.leavesTop, L_BRANCHLEFT: LOOKS.sTreeBranchLeft, L_BRANCHRIGHT: LOOKS.sTreeBranchRight, L_DEAD: LOOKS.sLeavesDead }).map(([n, v]) => `${v} CONSTANT ${n}`));
     if (LOOKS.sTreeBranchDeadL !== LOOKS.sTreeBranchLeft + 2 || LOOKS.sTreeBranchDeadR !== LOOKS.sTreeBranchRight + 2 || LOOKS.sLeavesDeadR !== LOOKS.sLeavesDead + 1) throw Error('looks');
   }
   if (pictures.includes('magma')) table('ALIMIT', Array.from({ length: 240 }, (_, y) => { let x = 0; while ((x + 1) ** 2 + y * y < 240 ** 2) x++; return x; }));   // spurts in reference/area-temple.js: how far to the side, by the distance up or down

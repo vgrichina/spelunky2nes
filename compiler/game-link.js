@@ -13,6 +13,8 @@ const { withBallAndChain } = require('./hero-later');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
+  [0x1FB5, 'FX_HERO_BURN'], [0x1FB8, 'IG_STICK_ARROW'], [0x1FBB, 'IG-TERRAIN-BREAK'], [0x1FBE, 'FX_SCENE'],
+  [0x1FC4, 'FX_CELL'], [0x1FC7, 'FX_MANTRAP'], [0x1FCA, 'FX_LAVA_ACTOR'], [0x1FCD, 'FX_MANTRAP_END'],
   [0x1FD3, 'FX_ICE_DRIP'],
   [0x1FD6, 'GONE_BODY'], [0x1FD9, 'FIND-HEADS'], [0x1FDC, 'PRACTICE_ROUTE'], [0x1FDF, 'AT_EXIT'],
   [0x1FE2, 'CLEAR-RAM'], [0x1FE5, 'NEW-GAME'], [0x1FE8, 'SIZES'], [0x1FEB, 'RUBBLE'], [0x1FEE, 'IG-BRICK-VALUES'],
@@ -22,7 +24,7 @@ const COLD_GAME = [
   [0x1FA6, 'FX_IMPACT'],
   [0x1FA9, 'FX-JAR'],
   // Level transitions and loot transactions use the existing C000 cold calls.
-  [0x1FAC, 'FX_LANDS'], [0x1FAF, 'FX_SPILL'], [0x1FB2, 'FX_ROPE_FIRE'], [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'FX_CELL'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD6, 'IG-VALUE'],
+  [0x1FAC, 'FX_LANDS'], [0x1FAF, 'FX_SPILL'], [0x1FB2, 'FX_ROPE_FIRE'], [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD6, 'IG-VALUE'],
   [0x1FD9, 'FX_FLARE'], [0x1FDC, 'IMPALED'], [0x1FDF, 'SQUASHED'], [0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_SWIM_FRAME'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
   COLD_DRAW = [[0x0FE8, 'PUT_SIGNS'], [0x0FEB, 'PUT_SPEARS'], [0x0FEE, 'PUT_COMPASS'], [0x0FF1, 'JET_ORIGIN'], [0x0FF4, 'H_LEASH'], [0x0FF7, 'BALL_PULLS'], [0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
@@ -274,7 +276,7 @@ const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1'); 
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
 write('ball.fth', ballHis);
-hook('item-rules.fth', ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free\n  lda IG_LEVEL\n  cmp #16\n  bne sunk\n  lda #$93\n  ldy #$F3\n  jsr IG_FAR\n  bcc sunk\n  lda #7\n  rts\nsunk: ldx IG_NEW_SLOT\n  lda #$9A"], ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDOL\n  beq middle\n  cmp #IT_FISHBONE\n  bcs lightly\n  cmp #IT_LAMPITEM\n  bcs middle\nlightly:\n'], ['  cpy #IT_GOLDIDOL\n  beq heldy\n', '  cpy #IT_GOLDIDOL\n  beq heldy\n  cpy #IT_FISHBONE\n  bcs lower4\n  cpy #IT_LAMPITEM\n  bcs heldy\nlower4:\n'], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
+hook('item-rules.fth', ["  pha\n  jsr IG_STICK_ARROW\n  pla\n", "  pha\n  lda #$FC\n  ldy #$B7             \\ IG_STICK_ARROW\n  jsr IG_FAR\n  pla\n"], ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free\n  lda IG_LEVEL\n  cmp #16\n  bne sunk\n  lda #$93\n  ldy #$F3\n  jsr IG_FAR\n  bcc sunk\n  lda #7\n  rts\nsunk: ldx IG_NEW_SLOT\n  lda #$9A"], ['  cmp #IT_GOLDIDOL\n  beq middle\n', '  cmp #IT_GOLDIDOL\n  beq middle\n  cmp #IT_FISHBONE\n  bcs lightly\n  cmp #IT_LAMPITEM\n  bcs middle\nlightly:\n'], ['  cpy #IT_GOLDIDOL\n  beq heldy\n', '  cpy #IT_GOLDIDOL\n  beq heldy\n  cpy #IT_FISHBONE\n  bcs lower4\n  cpy #IT_LAMPITEM\n  bcs heldy\nlower4:\n'], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
   // Moving smash traps, ceilings and doors are still terrain for burial.
   ['  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n', '  ldy H_BLOCKCOUNT\n  lda IG_LEVEL\n  cmp #13\n  bcc terrain\n  cmp #16\n  bcs terrain\n  ldy LOOSE\nterrain: jsr IG_POINT_FROM\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n'],
   ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
@@ -405,7 +407,7 @@ DECIMAL
   ['shop: lda IG_SHOP\n  bmi none\n', 'shop: ldy IG_HELD\n  bmi goods\n  lda OTYPE,y\n  cmp #IT_KEY\n  bne goods\n  lda #$9C             \\ KEY_FITS\n  ldy #$E7\n  jsr IG_FAR\n  lda IG_REMOVED\n  beq goods\n  dex\n  dex\n  lda #0\n  sta 1,x\n  lda #11\n  sta 0,x\n  jsr KA_BANK19\ngoods: lda IG_SHOP\n  bmi none\n']);
 hook('item-loot.fth', ['  IG_BEST @ IG-MARK-DEAD ;', '  IG_BEST @ DUP COUNT-LOOT IG-MARK-DEAD ;']);
 const { rubbleOf } = require('./rubble'), rows = a => Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + a.slice(16 * i, 16 * i + 16).join(' ')).join('\n');
-hook('item-step.fth', [': IG-POST-STEP\n  IG_TREASURES C@ IF', ': IG-POST-STEP ( collect -- )\n  IF'], [': IG-BREAK-CELL ', `CODE RUBBLE \\ out of the cell that breaks, one big piece and two small ones, as many as find a place: objects/oBrick.gml 1_0. game-rare.fth lets them fall
+hook('item-step.fth', [": IG-SPECIAL-TICK ( .. reason -- )", "CODE IG-BREAK-FRAGILE ( slot -- )\n  lda #$FC\n  ldy #$BA             \\ IG-TERRAIN-BREAK\n  jmp IG_FAR\nEND-CODE\n: IG-SPECIAL-TICK ( .. reason -- )"], ["DROP IG_SLOT @ IG-TERRAIN-BREAK EXIT THEN", "DROP IG_SLOT @ IG-BREAK-FRAGILE EXIT THEN"], ['    IG-SKULL-ROLLS IG-MARK-DEAD\n', '    IG-SKULL-ROLLS IG-MARK-DEAD 12 OLDNOISE C!\n'], [': IG-POST-STEP\n  IG_TREASURES C@ IF', ': IG-POST-STEP ( collect -- )\n  IF'], [': IG-BREAK-CELL ', `CODE RUBBLE \\ out of the cell that breaks, one big piece and two small ones, as many as find a place: objects/oBrick.gml 1_0. game-rare.fth lets them fall
   ldy IG_SCAN_KIND
   lda of,y
   beq fx
@@ -419,24 +421,25 @@ have: sta IG_R
   ldx #7
 find: lda EFF_T,x
   beq free
+  cmp #32
+  bcs free
 next: dex
   cpx #3
   bne find
 done: ldx IG_TMP
 none: rts
 fx: cpy #${KIND.treeBranch}
-  beq leaf
+  bcc none
+  cpy #${KIND.leavesTop + 1}
+  bcc leaf
   cpy #${KIND.water}
   beq drip
   cpy #${KIND.waterTop}
   bne none
-drip: lda #25
+drip: lda #33
   bne cell
-leaf: lda #18
-cell: sta FX_ORIGIN
-  lda #$FB
-  ldy #$C6             \\ FX_CELL in bank 123
-  jmp IG_FAR
+leaf: lda #32
+cell: jmp FX_CELL
 free: sta EFF_A,x
   lda EFF_ANY
   bne known
@@ -766,10 +769,11 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 const ROOTS = ['OL_CONTACT_PIXELS', 'IG_SPEEDS_ORDINARY', 'OL_SCALE_CONTACT', 'OL_CONTACT_NEAR', 'OL_ITEM_SPEEDS', 'IDOL_OUT', 'KEEP_LIST', 'GOES_OUT', 'BLOCK_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
 if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
+ROOTS.push('IG_STICK_ARROW', 'IG-TERRAIN-BREAK');   // cold item doors
 ROOTS.push('GONE_BODY');          // native doorway from game-gone.fth
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
 ROOTS.push('DRAW_OLMEC', 'DRAW_OLMEC_EFFECTS');   // linked into the fixed ice sprite bridges at packaging
-ROOTS.push('BLINK_MARK', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
+ROOTS.push('BLINK_MARK', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_SCENE', 'FX_MANTRAP', 'FX_MANTRAP_END', 'FX_HERO_BURN', 'FX_LAVA_ACTOR', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
@@ -791,7 +795,8 @@ s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far)
 const coldIn7 = new Set(['GHOST_GEMS_INIT', 'GHOST_GEMS', 'GHOST_CELL', 'GHOST_RECORD', 'GHOST_CENTRE', 'GHOST_GEM_HEIGHT', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG_CREDIT']);   // keep these out of banks 25 and 18
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
 const coldStep = new Map(${JSON.stringify(COLD_STEP_DOORS.map(([at, n]) => [n, (at - 1) & 255]))});
-const partOf = w => coldStep.has(w.name) ? 16 : coldDraw.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
+const stepPrivate = new Set(['IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_CENTRE', 'FX_MANTRAP_LEAF']);
+const partOf = w => coldStep.has(w.name) || stepPrivate.has(w.name) ? 16 : coldDraw.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const sameMapping = (from, to) => from === to || from === 15 && to === 10;
 const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'H_POINT_REG', 'H_MUL_CORE', 'CELLFLAGS', 'BLOCK_CELL', 'CAVE_LOOK', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
 const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);

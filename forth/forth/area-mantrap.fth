@@ -25,7 +25,12 @@ CODE ATRAPWAITS \ stands for 20 + roll(31)
   sta MTIME,x
   rts
 END-CODE
+CODE AFX_MANTRAP \ no effect in the creature test; its doorway is filled by compiler/area-beasts.js
+  rts
+  .byte 0 0 0 0 0 0
+END-CODE
 CODE ASPITS \ it is gone, and if it has eaten a living shopkeeper he comes out in its slot, made last
+  jsr AFX_MANTRAP
   ldy AREC
   lda AR2,y
   and #2

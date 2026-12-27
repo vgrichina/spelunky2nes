@@ -55,7 +55,8 @@ const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly
 const SPEARS = ['sSpearsLeft', 'sSpearsRight'];                                                  // PUT_SPEARS of game-draw.fth: an empty picture, five to the left, five to the right
 // One piece per effect. Use the supplied Bubble, Drip and Bone art.
 const JUNGLE_FX = { BUBBLE0: ['sBubble', 1], BUBBLE1: ['sBubble', 2], BUBBLE2: ['sBubble', 7],
-  DRIP: ['sDrip', 0], BONE0: ['sBone', 0], BONE1: ['sBone', 2], BONE2: ['sBone', 4] };
+  DRIP: ['sDrip', 0], BONE0: ['sBone', 0], BONE1: ['sBone', 2], BONE2: ['sBone', 4],
+  LEAF0: ['sLeaf', 0], LEAF1: ['sLeaf', 1], LEAF2: ['sLeaf', 2] };
 const SCEPTRE = ['sSceptreRight', 'sSceptreLeft'], LEFT = { jungle: ['sAnkh', 'sFireFrogJumpL', 'sFireFrogArmedL', 'sFishBone', 'sCrystalSkull', ...SPEARS], ice: ['sCrown'], temple: [...SCEPTRE, ...SPEARS], olmec: [...SCEPTRE, 'sFireFrogArmedL', 'sCavemanWorshipR'] };
 const BEASTS = Object.values(KINDS).flat(), NAMES = BEASTS.map(b => b.type);
 const OLMEC = [...KINDS.temple, ...KINDS.jungle].filter(b => ['hawkman', 'magma', 'magmaMan', 'frog', 'fireFrog', 'psychicWaveP'].includes(b.type));
@@ -171,8 +172,9 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   // A quenched fire frog reuses its slot. Mark it as the new creature now.
   patchBridge('AFROG_MARK', [40], [0xA9, BANK | 128, 0xA0, 0xED, 0x4C, ...lo(far)]);  // GB_WOKEN
   // Cell effects have a point already. Preserve the cell code's X.
-  patchBridge('AFX_BRIDGE', [45], [0xA8, 0x8A, 0x48, 0x98, 0xAA, 0xA9, 0xFB, 0xA0, 0xBD,
+  patchBridge('AFX_BRIDGE', [45], [0xA8, 0x8A, 0x48, 0x98, 0xAA, 0xA9, 0xFC, 0xA0, 0xBD,
     0x20, ...lo(far), 0x68, 0xAA, 0x60]);
+  patchBridge('AFX_MANTRAP', [42], [0xA9, 0xFC, 0xA0, 0xCC, 0x4C, ...lo(far)]);
   // Actor effects leave X as the slot. The cold bank computes the point.
   patchBridge('AFX_AT', [40, 41, 43, 44, 45, 47, 48, 51, 52], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
     0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)]);

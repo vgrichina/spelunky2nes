@@ -274,6 +274,15 @@ function createWorld(level=1,seed=1,options={}){
             crateOdds.find(([n])=>roll(n)===0)?.[1]||'bombBag';
         queueLoot(type,o.x,o.y);remove(o);
     }
+    function breakSkull(o,side){
+        // oSkull.gml:14-28 and oBone.gml:7-10. The loop rolls its limit again after each piece.
+        for(let i=0;i<1+roll(2);i++){
+            roll(4);roll(4);roll(2);roll(6);
+            roll(3);if(!side)roll(3);
+            roll(4);
+        }
+        remove(o);
+    }
     function breakJar(o){
         if(o.dead)return;
         // oJar.gml:241-247, the no-rubble rolls.
@@ -940,6 +949,7 @@ function createWorld(level=1,seed=1,options={}){
             return;
         }
         const speed=Math.max(Math.abs(o.vx),Math.abs(o.vy));
+        const {vx,vy}=o;
         const contact=moveItem(o,o.value?0:0.5);
         if(o.type==='ball'){
             // oBall.gml: 24 pixels or more between his box and the ball's, as the hero's side of the chain in gml-hero.js
@@ -983,6 +993,8 @@ function createWorld(level=1,seed=1,options={}){
                 break;
             }
         }
+        // oSkull.gml:62-95. An upward ceiling hit literally tests yVel < 2.
+        if(o.type==='skull'&&(contact.top&&vy<-F(0.6)||contact.side&&Math.abs(vx)>F(2)||contact.ground&&vy>F(3)-F(0.6)))breakSkull(o,contact.side);
         if(o.type==='jar'&&speed>F(3)&&(contact.side||contact.top||contact.ground))breakJar(o);
         if(o.type==='arrow'&&contact.side&&speed>F(6)){o.vx=o.vy=0;o.stuck=true;o.static=true;(map.arrows||=[]).push(o);}
         if(!o.safe&&near(o,h,9,8)&&((o.type==='arrow'&&speed>F(3))||(o.type==='rock'&&speed>F(4)))){

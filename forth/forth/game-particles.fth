@@ -28,6 +28,8 @@ CODE FX_EMIT \ A = kind, FX_ORIGIN = x,y. X stays. Drop the effect if the four s
   ldy #7
 find: lda EFF_T,y
   beq free
+  cmp #32
+  bcs free
   dey
   cpy #3
   bne find
@@ -37,6 +39,8 @@ free: jmp red
 drops: ldy #7          \ a free slot, else that of a cosmetic effect, else that of anything but blood
 f: lda EFF_T,y
   beq red
+  cmp #32
+  bcs red
   dey
   cpy #3
   bne f
@@ -395,7 +399,7 @@ CODE FX_ROPE_FIRE \ X = rope slot, at its newly exposed end
   jmp FX_NEW
 END-CODE
 
-CODE FX_AREA \ X = kind at the point supplied by the area cell code
+CODE FX_AREA \ X = kind at the point supplied by the ice cell scan.
   txa
   jmp FX_AREA_KIND
 END-CODE
@@ -775,12 +779,204 @@ sparkle:
 rise: .byte 8 5 3 3 5 8 8 8   \ 8 minus the height of the drawn drop, see EFFECTS_FROM
 END-CODE
 
+\ The extra last-priority kinds live in bank 124. They keep the four existing
+\ slots, and can always be replaced by the existing blood allocator.
+CODE FX_SCENE_PART \ A = kind 32-35. Add a fixed spread to FX_ORIGIN.
+  pha
+  ldy #4                \ older effects take slots from the other end
+find: lda EFF_T,y
+  beq free
+  iny
+  cpy #8
+  bne find
+  pla
+  rts
+free: pla
+  sta EFF_T,y
+  cmp #34
+  beq burn
+  lda #0
+  beq age
+burn: lda #$FF         \ the source first offers a burn on the step after contact
+age: sta EFF_A,y
+  lda FX_ORIGIN
+  clc
+  adc spread-4,y        \ includes the eight-pixel storage offset
+  sta EFF_XL,y
+  lda FX_ORIGIN+1
+  adc #0
+  sta EFF_XH,y
+  lda FX_ORIGIN+2
+  sta EFF_YL,y
+  lda FX_ORIGIN+3
+  sta EFF_YH,y
+  lda EFF_ANY
+  bne queued
+  lda #$80
+  sta EFF_ANY
+  lda EFF_A,y
+  bmi done
+  lda EFF_SEEN
+  ora #1
+  sta EFF_SEEN
+queued: lda EFF_A,y
+  bmi done
+  lda EFF_SEEN
+  ora #$82
+  sta EFF_SEEN
+done: rts
+spread: .byte 14 3 12 8
+END-CODE
+
+CODE FX_SCENE_SEND \ A = kind, X stays. Ask only when the last step had time to spare.
+  tay
+  lda GIVEN
+  beq no
+  lda SPARE
+  cmp #7
+  bcc no
+  lda LATE
+  cmp LASTLATE
+  bne no
+  tya
+  jmp FX_SCENE_PART
+no: rts
+END-CODE
+
+CODE FX_SCENE \ X = leaf or drip at a Jungle cell. Water destruction creates three drips.
+  lda AREA_NUMBER
+  cmp #1
+  bne no
+  cpx #33
+  beq drip
+  lda GEN_FLAGS        \ dead foliage has no loose leaves
+  and #2
+  bne no
+  beq pair
+drip: txa
+  jsr FX_SCENE_SEND
+pair: txa
+  jsr FX_SCENE_SEND
+  txa
+  jmp FX_SCENE_SEND
+no: rts
+END-CODE
+
+CODE FX_CELL_CENTRE \ A = a tile coordinate; A, Y = pixel centre
+  pha
+  .rep 4
+  lsr a
+  .end
+  tay
+  pla
+  .rep 4
+  asl a
+  .end
+  ora #8
+  rts
+END-CODE
+CODE FX_CELL \ A = kind, IG_COL and IG_ROW of a cell destroyed by a blast. X stays.
+  pha
+  lda IG_COL
+  jsr FX_CELL_CENTRE
+  sta FX_ORIGIN
+  sty FX_ORIGIN+1
+  lda IG_ROW
+  jsr FX_CELL_CENTRE
+  sta FX_ORIGIN+2
+  sty FX_ORIGIN+3
+  txa
+  tay
+  pla
+  tax
+  tya
+  pha
+  jsr FX_SCENE
+  pla
+  tax
+  rts
+END-CODE
+
+CODE FX_SCENE_POINT \ A = x offset from the actor, at its current y.
+  clc
+  adc OXL,x
+  sta FX_ORIGIN
+  lda OXH,x
+  adc #0
+  sta FX_ORIGIN+1
+  lda OYL,x
+  sta FX_ORIGIN+2
+  lda OYH,x
+  sta FX_ORIGIN+3
+  rts
+END-CODE
+CODE FX_MANTRAP_LEAF \ A leaf at the centre of the mantrap. X stays.
+  lda #8
+  jsr FX_SCENE_POINT
+  lda #32
+  jmp FX_SCENE_SEND
+END-CODE
+CODE FX_MANTRAP \ oManTrap.gml 261 and 283: a single leaf from a whip-family hit.
+  lda $7213
+  cmp #3
+  bcc FX_MANTRAP_LEAF
+  rts
+END-CODE
+CODE FX_MANTRAP_END \ oManTrap.gml 65, 72 and 153: removal, including releasing a keeper.
+  jsr FX_MANTRAP_LEAF
+  lda #32
+  jsr FX_SCENE_SEND
+  lda #32
+  jmp FX_SCENE_SEND
+END-CODE
+CODE FX_HERO_BURN \ Lethal contact can also change the camera and HUD in this step.
+  lda OLDHP
+  beq done
+  bmi done
+  lda SPARE
+  cmp #13
+  bcc done
+  lda #34
+  jmp FX_SCENE_SEND
+done: rts
+END-CODE
+CODE FX_LAVA_ACTOR \ Existing sinking and detonation paths, oDamsel 122-141, oEnemy 118-135, oItem 225-237.
+  lda OTYPE,x
+  cmp #IT_BOMB
+  beq bomb
+  lda OTIMERH,x         \ GB_LAVA_BODY marks the first contact
+  bmi done
+  lda #8
+  ldy OTYPE,x
+  cpy #T_DAMSEL
+  bne point
+  lda #0
+point: jsr FX_SCENE_POINT
+  lda #34
+  jmp FX_SCENE_SEND
+bomb: lda #0
+  jsr FX_SCENE_POINT
+  lda #35
+  jsr FX_SCENE_SEND
+  lda #35
+  jmp FX_SCENE_SEND
+done: rts
+END-CODE
+
 CODE FX_HERO \ after movement and hits. The fall-damage branch sets FX_DUST.
   ldy #3
 origin: lda H_X,y
   sta FX_ORIGIN,y
   dey
   bpl origin
+  lda $7F79            \ HL_LAVA, only lava contact and only on the first lethal step
+  and #3
+  cmp #2
+  bne fall
+  lda #$FC
+  ldy #$B4             \ FX_HERO_BURN uses the existing cold-bank doorway
+  jsr IG_FAR
+fall:
   lda FX_DUST
   beq hurt
   lda #0
@@ -1078,21 +1274,6 @@ origin: pha
 done: rts
 END-CODE
 
-CODE FX_CELL \ FX_ORIGIN = cosmetic kind, the breaking cell is IG_COL, IG_ROW. Called by RUBBLE in bank 124
-  lda FX_ORIGIN
-  pha
-  lda IG_COL
-  jsr FX_CENTRE
-  sta FX_ORIGIN
-  sty FX_ORIGIN+1
-  lda IG_ROW
-  jsr FX_CENTRE
-  sta FX_ORIGIN+2
-  sty FX_ORIGIN+3
-  pla
-  jmp FX_NEW
-END-CODE
-
 CODE FX_GIFT \ the first equipment gift, above the right half of the altar
   lda ALTARCOL
   clc
@@ -1185,7 +1366,7 @@ CODE FX_CREATURE_HIT \ standard item, whip, projectile and blast entry. X and th
   cmp #IT_VAMPIRE
   beq blow
   cmp #IT_MANTRAP      \ oManTrap.gml 4_576: only a leaf
-  beq blow
+  beq plant
   cmp #IT_TOMBLORD     \ `bloodless` too
   beq blow
   lda $7213            \ nor does a blast shed blood, only the death after it: oExplosion.gml 4_358
@@ -1218,6 +1399,18 @@ n2: tya
   jsr FX_BLOOD
 done: plp
   rts
+plant: lda OHP,x
+  sta FX_HIT_HP
+  jsr sounds
+  jsr CREATURE_HIT_BODY
+  php
+  lda OHP,x
+  cmp FX_HIT_HP
+  beq done
+  lda #$FC
+  ldy #$C6             \ FX_MANTRAP
+  jsr IG_FAR
+  jmp done
 blow: jsr sounds
 ordinary: jmp CREATURE_HIT_BODY
 sounds: lda $7213      \ whip, machete, mattock: sndHit. Who throws a thing hears it in game-hits.fth

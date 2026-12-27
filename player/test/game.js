@@ -257,16 +257,16 @@ function windowed(p, offered) {
     }
     count += visible;
   };
-  const impacts = offered.findIndex(sprite => sprite.layer === 'impact');
-  const ordinary = impacts < 0 ? offered.length : impacts;
+  const late = offered.findIndex(sprite => sprite.layer === 'lateParticle');
+  const ordinary = late < 0 ? offered.length : late;
   // PUT_PIECE stops the traversal on the 64th accepted piece, even mid-frame.
   for (let i = 0; i < ordinary && count < 64; i++) offer(offered[i]);
   const colours = insertColours(p, sprites, count, occupied, colourArt.byFrame, spriteRows);
   count = colours.count;
   if (colours.colourSlot !== undefined) windows[colours.colourSlot] = -1;
   sprites = checkOptionalLines(p, sprites);
-  // The late impact draw reuses whichever windows and OAM slots are left.
-  if (impacts >= 0 && count > 0) for (let i = impacts; i < offered.length && count < 64; i++) offer(offered[i]);
+  // The late particle draw reuses whichever windows and OAM slots are left.
+  if (late >= 0 && count > 0) for (let i = late; i < offered.length && count < 64; i++) offer(offered[i]);
   return { sprites, leftOut, full: count >= 64 };
 }
 function drawSprites(p, out, colours) {
@@ -370,16 +370,20 @@ const POOF = [0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5], LASTS = { poof: 1
 const effect = (kind, x, y, way = 0) => { const i = [3, 2, 1, 0].find(i => !rare.effects[i]); if (i !== undefined) rare.effects[i] = { kind, x, y, way, age: 0 }; result.scenes['a ' + kind] = (result.scenes['a ' + kind] ?? 0) + 1; };
 // rubble, in the four places behind them: out of a cell that breaks one big piece and two small ones, compiler/rubble.js. Each falls until it is in a wall.
 const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/rubble'), debris = rubbleOf.kinds(KIND);
-const { SPRITE: PARTICLES, FX, ICE_FX, life: particleLife, bloodUp } = require('../../compiler/particles');
+const { SPRITE: PARTICLES, FX, ICE_FX, life: particleLife, bloodUp, SCENE_FX, sceneLife, sceneSpread } = require('../../compiler/particles');
 const bloodDrop = e => e && (e.kind === FX.bloodLeft || e.kind === FX.bloodRight);
-const impact = e => e?.kind === FX.smoke && e.drops > 1;
+const lastParticle = e => e?.kind >= SCENE_FX.leaf || (e?.kind === FX.smoke && e.drops > 1);
 const { flameRise } = require('../../compiler/jungle-pictures');
 const extendedEffect = i => i < 4 ? ICE_FX[i] : ['sFrogFlameTrail', 'sFlameTrail', 'sBurn'][i - 4];
 const iceAt = e => e.kind === FX.ice ? e.drops - 1 : 0;
 const lifeOf = e => e.kind === FX.smoke && e.drops > 1
-  ? (e.drops === 2 ? 20 : 9) : particleLife[e.kind - FX.dustLeft + iceAt(e)];
+  ? (e.drops === 2 ? 20 : 9) : (e.kind >= SCENE_FX.leaf ? sceneLife[e.kind - SCENE_FX.leaf] : particleLife[e.kind - FX.dustLeft + iceAt(e)]);
 function particlePose({kind, x, y, age, drops}) {
   const side = kind & 1 ? 1 : -1, phase = age >> 2;
+  if (kind === SCENE_FX.leaf) return ['sLeaf', Math.floor(age / 5), x + (x & 1 ? -phase : phase), y + (age >> 1)];
+  if (kind === SCENE_FX.drip) return ['sDrip', 0, x, y + Math.floor(3 * age * (age - 1) / 10)];
+  if (kind === SCENE_FX.burn) return ['sBurn', Math.floor(age * 2 / 5), x, y];
+  if (kind === SCENE_FX.flame) return ['sFlame', 0, x, y - Math.max(0, Math.round(2 * age - 3 * age * (age - 1) / 10))];
   if (kind < FX.dustLeft) return [RUBBLE[kind - 6], 0, x, y];
   if (kind < FX.bloodLeft) return ['sPoof', POOF[age], x + side * (4 + POOF[age]), y];
   if (kind < FX.leaf) return [PARTICLES, age >> 3, x + side * (age >> 1), y - bloodUp[age >> 1]];
@@ -402,7 +406,7 @@ function particlePose({kind, x, y, age, drops}) {
 }
 const rubble = (c, r, kind) => {
   let piece = debris[kind] === 255 ? rubbleOf.wall[rare.area] : debris[kind];
-  for (let i = 7, n = 3; piece && n && i > 3; i--) if (!rare.effects[i]) { rare.effects[i] = { kind: piece, x: c * 16 + DX[i - 4], y: r * 16 + DY[i - 4], age: 0 }; piece |= 1; n--; result.scenes['a piece of rubble'] = (result.scenes['a piece of rubble'] ?? 0) + 1; }
+  for (let i = 7, n = 3; piece && n && i > 3; i--) if (!rare.effects[i] || rare.effects[i].kind >= SCENE_FX.leaf) { rare.effects[i] = { kind: piece, x: c * 16 + DX[i - 4], y: r * 16 + DY[i - 4], age: 0 }; piece |= 1; n--; result.scenes['a piece of rubble'] = (result.scenes['a piece of rubble'] ?? 0) + 1; }
 };
 const falls = (w, e) => { const was = e.y, age = e.age++; e.y += FALLS[age]; return age < FALLS.length - 1 && !((!age || was >> 4 !== e.y >> 4) && (e.x >> 4 >= w.cols || e.y >> 4 >= w.rows || w.map.flags(e.x >> 4, e.y >> 4) & 1)); };
 function pictures(o, first) { // which list, how long each: as creature-states.json says, a picture for each step
@@ -556,7 +560,7 @@ function game(g, seed, level, progress = {}) {
         const o = head(n);
         if (o && (!s.lit || s.lit((o.x >> 4) * 2 + 1, (o.y >> 4) * 2 + 1))) yield one(o.timer === 0 ? 'sGTHHole' : name, 0, o.x, o.y);
       }
-      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0 && !impact(e)) yield one(...particlePose(e));
+      if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0 && !lastParticle(e)) yield one(...particlePose(e));
       const back = !h.whipping && (h.state === 14 || frame.name === 'EXIT');
       if (visible && offers & 8 && !back) {
         if (w.equipment.jetpack) yield wear('JET_SIDE', 0, right);
@@ -566,8 +570,8 @@ function game(g, seed, level, progress = {}) {
           else yield wear('CAPE_DOWN', 0, right);
         }
       }
-      if (rare.seen & 1) for (const e of rare.effects.slice(4).reverse()) if (impact(e)) {
-        yield { ...one(...particlePose(e)), layer: 'impact' };
+      if (rare.seen & 1) for (const e of rare.effects.slice(4).reverse()) if (lastParticle(e) && e.age >= 0 && (e.kind < SCENE_FX.leaf || rare.spare >= 6)) {
+        yield { ...one(...particlePose(e)), layer: 'lateParticle' };
       }
     }
     return painted = [...offered()];
@@ -593,20 +597,21 @@ function game(g, seed, level, progress = {}) {
   const scene = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };
   s.effects = () => rare.effects;
   s.addParticle = particle => {
-    const slots = [7, 6, 5, 4];
-    const i = slots.find(i => !rare.effects[i]) ??
+    const slots = particle.kind >= SCENE_FX.leaf ? [4, 5, 6, 7] : [7, 6, 5, 4];
+    const i = slots.find(i => !rare.effects[i] || (particle.kind < SCENE_FX.leaf && rare.effects[i].kind >= SCENE_FX.leaf)) ??
       (bloodDrop(particle) ? slots.find(i => rare.effects[i].kind >= FX.exhaust) ?? slots.find(i => !bloodDrop(rare.effects[i])) : undefined);
     if (i === undefined && bloodDrop(particle)) {                          // four of blood: the youngest carries it too, 16 at most
       const e = slots.map(i => rare.effects[i]).reduce((p, q) => q.age <= p.age ? q : p); if (e.drops + particle.drops <= 16) e.drops += particle.drops; scene('blood on blood');
     }
     if (i !== undefined) {
+      if (particle.kind >= SCENE_FX.leaf) particle.x += sceneSpread[i - 4];
       rare.effects[i] = particle;
       const n = particle.kind === FX.ice ? extendedEffect(particle.drops - 1) : 'particle ' + particle.kind; result.scenes[n] = (result.scenes[n] ?? 0) + 1;
     }
   };
-  s.crumble = (seen, particles) => { // the console says whether it has the time for rubble, bit 0. If not, it waits; 15 steps at most
+  s.crumble = (seen, particles, spare) => { // the console says whether it has the time for rubble, bit 0. If not, it waits; 15 steps at most
     const live = () => rare.effects.slice(4).some(e => e), scene = n => { result.scenes[n] = (result.scenes[n] ?? 0) + 1; };
-    rare.seen = seen; if (!rare.ran) return; rare.ran = false;             // not in a pause
+    rare.seen = seen; rare.spare = spare; if (!rare.ran) return; rare.ran = false;             // not in a pause
     if (seen & 1) {
       rare.wait = 0;
       rare.effects = rare.effects.map(e => !e || !(e.kind >= 0) || (e.kind < FX.dustLeft ? falls(w, e) : ++e.age < lifeOf(e)) ? e : null);
@@ -862,6 +867,10 @@ function machine() {
     FX_EMIT() { const k = nes.state.a & 31; if ((k === FX.bloodLeft || k === FX.bloodRight) && !s.hisBlood) s.spilt = (s.spilt ?? 0) + (nes.state.a >> 5) + 1;
       if (s.particles) s.particles.push({ ordinal: s.rubbleCalls, kind: nes.state.a & 31, drops: (nes.state.a >> 5) + 1,
       x: s.word('FX_ORIGIN'), y: s.byte('FX_ORIGIN', 2) | s.byte('FX_ORIGIN', 3) << 8, age: 0 }); },
+    FX_SCENE_PART() {
+      if (s.particles) s.particles.push({ ordinal: s.rubbleCalls, kind: nes.state.a, drops: 1,
+        x: s.word('FX_ORIGIN'), y: s.byte('FX_ORIGIN', 2) | s.byte('FX_ORIGIN', 3) << 8, age: nes.state.a === SCENE_FX.burn ? -1 : 0 });
+    },
     SAY_CHANGES() { s.step?.(); s.inside = false; },
     EFFECT() { const n = nes.ram[nes.state?.x ?? nes.x ?? 0]; result.effects[n] = (result.effects[n] ?? 0) + 1; },
     end() { inNmi = false; },
@@ -1300,7 +1309,7 @@ function follow(s, seed, level, g, progress) {
         }
       }
     }
-    play.crumble(s.byte('EFF_SEEN'), s.particles);
+    play.crumble(s.byte('EFF_SEEN'), s.particles, s.byte('SPARE'));
     s.particles = []; s.rubbleCalls = 0;
     if (s.sent) for (const i of [4, 5, 6, 7]) { const e = play.effects()[i]; if (bloodDrop(e) && s.byte('EFF_T', i) === e.kind && (s.byte('EFF_XH', i) >> 4) + 1 !== e.drops) bad(`drops in slot ${i}`, (s.byte('EFF_XH', i) >> 4) + 1, e.drops); else if (bloodDrop(e) && e.drops > 1) result.scenes['several drops in one picture'] = (result.scenes['several drops in one picture'] ?? 0) + 1; }
     { // the drops that the creatures shed against those of the reference: the pictures may tell a step or two later

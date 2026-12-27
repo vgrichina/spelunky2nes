@@ -269,7 +269,9 @@ rn: dex
   cpx #3
   bne r
   beq dollar
-particle: cmp #31
+particle: cmp #32
+  bcs scene
+  cmp #31
   beq variant
   cmp #28
   bne kind
@@ -303,6 +305,13 @@ kind: tay
   bcc stays
   bcs gone
 fxLife: .byte 16 16 16 16 24 24 12 6 6 6 12 8 16 16 16 16 16 13 23 10 15 FROG_FLAME_LIFE 13 12
+scene: tay
+  inc EFF_A,x
+  lda EFF_A,x
+  cmp sceneLife-32,y
+  bcc jarstays
+  bcs gone
+sceneLife: .byte 15 8 23 9
 dollar: inc DOLLARTIME       \ cimg of objects/oItem.gml
   lda DOLLARTIME
   cmp #10

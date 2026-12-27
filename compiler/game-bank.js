@@ -56,7 +56,7 @@ const ANIMS = {
 // All sprites that the game draws are frames of one bank, the hero's: those from other pages come behind his own. Their tiles need no copy, as
 // each frame says which window it needs. Returns { frames, windows: for pack-frames.js, at: 'page:frame' to number }.
 const GUESTS = ['sBlock', 'sFakeBonesLeft', 'sSkeletonCreateL', 'sSkeletonCreateR', 'sSkeletonLeft', 'sSkeletonWalkLeft', 'sWhipLeft', 'sWhipPreL', 'sSkull', 'sRock', 'sJar', 'sArrowLeft', 'sGoldChunk', 'sGoldNugget', 'sGoldBar', 'sRuby', 'sSapphire', 'sEmerald',
-  'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond', 'sBomb', 'sBombArmed', 'sRopeTop', 'sRope', 'sRopeEnd', 'sExplosion', 'sSlashLeft', 'sMachetePreL', 'sMattockPreL', 'sMattockHitL', 'sBall', 'sChain', ...poseNames.filter(n => !extraPoses.includes(n)), 'sSmokePuff', 'sBone'];
+  'sGoldBars', 'sEmeraldBig', 'sSapphireBig', 'sRubyBig', 'sDiamond', 'sBomb', 'sBombArmed', 'sRopeTop', 'sRope', 'sRopeEnd', 'sExplosion', 'sSlashLeft', 'sMachetePreL', 'sMattockPreL', 'sMattockHitL', 'sBall', 'sChain', ...poseNames.filter(n => !extraPoses.includes(n)), 'sSmokePuff', 'sBone', 'sBurn', 'sFlame'];
 // The second page, bank 6: wares, crates and chests, and the big creatures, each with the same code for drawing behind its frames. Of what has a picture
 // for each side the one to the right comes first.
 const { PICTURES: RUBBLE } = require('./rubble');
@@ -425,7 +425,8 @@ function build(art, generator, sound, out, tools) {
     if (ids.some((f, i) => f !== ids[0] + i)) throw Error('pictures of ' + name);
     return ids[0];
   };
-  const impactData = [`${impactFrames('sSmokePuff')} CONSTANT F_JAR_SMOKE`, `${impactFrames('sBone')} CONSTANT F_SKULL_BONE`];
+  const impactData = [`${impactFrames('sSmokePuff')} CONSTANT F_JAR_SMOKE`, `${impactFrames('sBone')} CONSTANT F_SKULL_BONE`,
+    `${impactFrames('sBurn')} CONSTANT F_LAVA_BURN`, `${impactFrames('sFlame')} CONSTANT F_LAVA_FLAME`];
   RUBBLE.forEach((s, i) => { if (hero2.at[ONLY_ICE[s] ? s : sprites[s].page + ':' + sprites[s].frames[0]] !== first2('sRubble') + i) throw Error('pictures of rubble'); });
   for (const [n, [s, k]] of rare) for (let i = 0; i < k; i++) if (n === 'KALI' ? first2('sKaliHead' + (i + 1)) !== first2(s) + i : [...new Set(sprites[s].frames)].map(f => hero2.at[sprites[s].page + ':' + f])[i] !== first2(s) + i) throw Error('pictures of ' + n);
   if ([1, 2, 3, 4, 5].some(i => first2('sDice' + (i + 1)) !== first2('sDice1') + i)) throw Error('dice');
