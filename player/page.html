@@ -30,9 +30,14 @@
   </div>
   <div id="dock">
     <button type="button" id="levels" aria-haspopup="dialog" aria-controls="level-panel" aria-expanded="false" aria-keyshortcuts="Escape" hidden>Go to level</button>
+    <button type="button" id="record" aria-keyshortcuts="R" hidden>
+      <span id="record-dot" aria-hidden="true" hidden></span><span id="record-label">Record</span>
+      <span id="record-time" aria-hidden="true" hidden>0:00</span>
+    </button>
     <button type="button" id="reset">Reset</button>
     <button type="button" id="full">Full screen</button>
     <label class="tool">TV filter<input type="checkbox" id="filter" checked><i></i></label>
+    <span id="record-status" role="status"></span>
     <span id="warn" role="status"></span>
   </div>
   <nav id="links" aria-label="Get the game">
@@ -48,6 +53,7 @@
       <dt><kbd>Tab</kbd> <kbd>right Shift</kbd></dt><dd>Select</dd>
       <dt><kbd>Enter</kbd></dt><dd>Start</dd>
       <dt><kbd>Esc</kbd></dt><dd>Go to level</dd>
+      <dt id="record-key" hidden><kbd>R</kbd></dt><dd id="record-key-label" hidden>Record or stop</dd>
     </dl>
   </details>
   <details id="more">
@@ -56,8 +62,22 @@
       <label class="tool" id="lake-option" hidden>Darker lake (trial)<input type="checkbox" id="darker-lake" autocomplete="off"><i aria-hidden="true"></i></label>
       <label class="file">Open another .nes<input type="file" id="file" accept=".nes"></label>
       <span id="stats"></span>
+      <p id="record-unavailable" hidden></p>
     </div>
   </details>
+  <dialog id="record-preview" aria-labelledby="record-title" aria-describedby="record-note">
+    <header>
+      <h2 id="record-title">Your recording</h2>
+      <button type="button" id="record-close" aria-label="Close recording preview">Close</button>
+    </header>
+    <video id="record-video" controls playsinline preload="metadata" aria-label="Recording preview"></video>
+    <p id="record-note" role="status"></p>
+    <div class="record-actions">
+      <a id="record-save" class="file" download>Save video</a>
+      <button type="button" id="record-share" hidden>Share</button>
+      <button type="button" id="record-discard">Discard</button>
+    </div>
+  </dialog>
 </main>
 <footer id="notice">
   <p>spelunky2nes/*VERSION*/, an unofficial, modified version (mod) of Spelunky Classic for the NES. Not for sale.</p>

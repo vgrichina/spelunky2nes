@@ -47,7 +47,7 @@ const buttons = placeGroups.map(([group, entries]) => `      <div class="place-g
 ${entries.map(place => `          <button type="button" class="place-button" data-place="${place.id}"><span class="place-name">${escapeText(place.name)}</span><span class="place-hint">${escapeText(place.hint)}</span></button>`).join('\n')}
         </div>
       </div>`).join('\n');
-const parts = { PLACES: JSON.stringify(places), PLACE_BUTTONS: buttons, NES: source('apu.js') + source('nes.js'), PAGE: source('page.js'), NAME: path.basename(rom).replace(/[^\w.-]/g, '_'), ROM: data.toString('base64'), LEVELS: JSON.stringify(levels), BATTERY_FROM: JSON.stringify(batteryFrom), LAKE_TRIAL: JSON.stringify(lakeTrial) };
+const parts = { PLACES: JSON.stringify(places), PLACE_BUTTONS: buttons, NES: source('apu.js') + source('nes.js'), PAGE: source('record.js') + source('page.js'), NAME: path.basename(rom).replace(/[^\w.-]/g, '_'), ROM: data.toString('base64'), LEVELS: JSON.stringify(levels), BATTERY_FROM: JSON.stringify(batteryFrom), LAKE_TRIAL: JSON.stringify(lakeTrial) };
 const version = process.env.PAGE_VERSION ?? '', licence = process.env.LICENCE_URL ?? 'https://github.com/vgrichina/spelunky2nes/blob/main/COPYING.txt';
 if (!/^[\w.-]*$/.test(version) || !/^[\w.:/#?=%~-]+$/.test(licence)) throw Error('PAGE_VERSION or LICENCE_URL has a sign that cannot be in it');
 // Subsets of two fonts under the SIL Open Font License 1.1 (player/fonts/OFL-*.txt); the page loads nothing from elsewhere

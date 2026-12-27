@@ -4,7 +4,7 @@
 // player/page.js keeps the cartridge's battery in the browser: the page's script runs here with a stand-in for the browser.   node player/test/page-battery.js [rom.nes]
 'use strict';
 const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert/strict'), player = path.join(__dirname, '..');
-const code = ['apu.js', 'nes.js', 'page.js'].map(f => fs.readFileSync(path.join(player, f), 'utf8')).join('\n');
+const code = ['apu.js', 'nes.js', 'record.js', 'page.js'].map(f => fs.readFileSync(path.join(player, f), 'utf8')).join('\n');
 function open(data, localStorage, batteryFrom) { // one visit to the page
   const thing = () => new Proxy(function () {}, { get: (t, k) => k in t && k !== 'name' ? t[k] : k === Symbol.toPrimitive ? () => 1 : t[k] = thing(), set: (t, k, v) => (t[k] = v, true), apply: () => thing(), construct: () => thing() });
   let next = null, now = 0;

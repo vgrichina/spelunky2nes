@@ -210,7 +210,7 @@ function moveMenuFocus(dx, dy) {
   next?.focus();
 }
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || recording.previewOpen) return;
   if (panel.open) {
     if (e.code === 'Escape') { e.preventDefault(); closeMenu(); }
     else if (MENU_ARROWS[e.code]) { e.preventDefault(); moveMenuFocus(...MENU_ARROWS[e.code]); }
@@ -223,6 +223,11 @@ addEventListener('keydown', e => {
     return;
   }
   if (control(e.target)) return;
+  if (e.code === 'KeyR' && recording.available) {
+    e.preventDefault();
+    if (!e.repeat) recording.toggle();
+    return;
+  }
   const k = KEYS[e.code];
   if (!k || e.code === 'Tab' && (e.shiftKey || document.activeElement !== canvas)) return;
   e.preventDefault();
@@ -239,7 +244,7 @@ addEventListener('keyup', e => {
 addEventListener('blur', clearKeys);
 addEventListener('focusin', e => { if (control(e.target)) clearKeys(); });
 addEventListener('click', e => {
-  if (!panel.open && !e.target.closest('#lake-option') && e.target.closest('button, label') && document.activeElement !== canvas) document.activeElement?.blur();
+  if (!panel.open && !recording.previewOpen && !e.target.closest('#lake-option') && e.target.closest('button, label') && document.activeElement !== canvas) document.activeElement?.blur();
 });
 
 function gamepad() {
@@ -271,7 +276,7 @@ const ring = new Float32Array(16384);
 let head = 0, filled = 0, playing = false;
 const GOAL = 2600;                               // samples kept, 55 ms
 function sound() {
-  if (audio) { if (audio.state !== 'running') audio.resume(); return; }
+  if (audio) return audio.state !== 'running' ? audio.resume().catch(() => {}) : undefined;
   const Context = window.AudioContext || window.webkitAudioContext;
   if (!Context) return;
   audio = new Context({ latencyHint: 'interactive' });
@@ -284,9 +289,12 @@ function sound() {
       out[i] = ring[head]; head = head + 1 & ring.length - 1; filled--;
     }
   };
-  node.connect(audio.destination);
-  audio.resume();
+  // The recording taps the processor before the speaker gain or tab mute.
+  const speaker = audio.createGain();
+  node.connect(speaker);
+  speaker.connect(audio.destination);
   if (nes) nes.setRate(audio.sampleRate);
+  return audio.resume().catch(() => {});
 }
 function hear() {
   const s = nes.sound();
@@ -296,10 +304,10 @@ function hear() {
 }
 
 // ---- time. The clock says how many frames are due, whatever the display's rate is
-let before = 0, owed = 0, busy = 0, made = 0, shown = 0, since = 0, worst = 0;
+let before = 0, owed = 0, busy = 0, made = 0, shown = 0, since = 0, worst = 0, captureBusy = 0;
 function tick(now) {
   requestAnimationFrame(tick);
-  if (document.hidden || panel.open || !nes) { before = now; since = 0; return; }
+  if (document.hidden || panel.open || recording.previewOpen || !nes) { before = now; since = 0; return; }
   owed = Math.min(owed + now - before, 5 * FRAME); before = now;         // after a long stop: no hurry
   let any = false;
   while (owed > FRAME / 8) {                     // a display of 60 Hz gets one frame each time, not 0 and 2
@@ -317,13 +325,14 @@ function tick(now) {
     const s = nes.screen;
     for (let i = 0; i < s.length; i++) pixels[i] = COLOURS[s[i]];
     context.putImageData(image, 0, 0); shown++;
+    captureBusy += recording.frame();
   }
-  if (!since) { since = now; made = shown = busy = worst = 0; }
+  if (!since) { since = now; made = shown = busy = worst = captureBusy = 0; }
   else if (now - since >= 1000) {
     const s = (now - since) / 1000;
-    window.stats = { game: made / s, shown: shown / s, ms: busy / made, worst };
+    window.stats = { game: made / s, shown: shown / s, ms: busy / made, worst, captureMs: captureBusy / shown };
     $('stats').textContent = `${(made / s).toFixed(1)} frames a second, ${(shown / s).toFixed(1)} shown, ${(busy / made).toFixed(1)} ms each` + (audio ? '' : ', sound starts at the first key or touch');
-    since = now; made = shown = busy = worst = 0;
+    since = now; made = shown = busy = worst = captureBusy = 0;
   }
 }
 document.addEventListener('visibilitychange', () => {
@@ -356,6 +365,11 @@ $('full').onclick = () => {
 const enlarge = $('stage').requestFullscreen || $('stage').webkitRequestFullscreen;
 $('full').hidden = !enlarge;                     // an iPhone has none
 
+const recording = createPageRecorder({
+  canvas, colours: COLOURS, screen: () => nes.screen, filtered: () => filter.checked,
+  getAudio() { const ready = sound(); return { audio, output: node, ready }; },
+  menuOpen: () => panel.open || !nes, freeze: clearMenuInput,
+});
 const bundled = Uint8Array.from(atob(ROM.data), c => c.charCodeAt(0));
 start(ROM.name, bundled, ROM.levels);
 requestAnimationFrame(t => { before = t; tick(t); });

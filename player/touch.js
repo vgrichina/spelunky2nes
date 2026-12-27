@@ -69,6 +69,7 @@
   addEventListener('pagehide', releaseTouch);
   document.addEventListener('visibilitychange', releaseTouch);
   $('level-panel').addEventListener('focusin', releaseTouch);
+  $('record-preview').addEventListener('focusin', releaseTouch);
 
   // The rest of the page
   $('keys').open = !matchMedia('(pointer: coarse)').matches;
