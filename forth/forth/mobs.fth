@@ -1289,26 +1289,25 @@ speed: lda OVYH,x
   bne deadly
   lda OVYL,x
   beq alive
-deadly: stx MSX
-  jsr MCELL
-  lda MFX              \ cell of (x+8, y+16)
+deadly: jsr MCORNER
+  ldy #85              \ cell of (x+8, y+16)
+  lda MFX
   and #8
   beq d0
-  inc MCOL
-d0: ldy MROW
-  lda MROWLO,y
-  sta MP
-  lda MROWHI,y
-  sta MP+1
-  lda MCOL
-  clc
-  adc #85
+  iny
+d0: lda (MP),y
   tay
-  lda (MP),y
-  tax
-  lda MLETHAL,x
-  ldx MSX
-  cmp #1               \ carry set unless 0
+  lda MLETHAL,y
+  beq alive
+  lda OHP,x
+  beq spiked
+  bmi spiked
+  lda OTYPE,x
+  cmp #MT_SHOPKEEPER   \ oShopkeeper counts his death without reading countsAsKill
+  beq spiked
+  sec
+  ror OTIMERH,x        \ CWAIT bit 7: nobody's kill, oEnemy 3_0
+spiked: sec
   rts
 alive: clc
   rts

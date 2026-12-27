@@ -99,8 +99,8 @@ const hop=(o,w,lo,hi,center=8)=>{
 const BLEEDS={snake:3,bat:3,spider:3,spiderHang:3,giantSpider:4,giantSpiderHang:4};      // scrCreateBlood in the death of each; a skeleton is bloodless
 function die(o,w){
     if(o.dead||o.deadBody)return;
-    if(o.type==='damsel'){w.stats.damselsKilled++;w.stats.kills++;}
-    else if(o.type!=='scarab'&&o.type!=='fakeBones'&&o.category==='creature'){
+    if(o.type==='damsel'){w.stats.damselsKilled++;w.stats.damselsKilledTotal++;w.stats.kills++;}
+    else if(!o.noKill&&o.type!=='scarab'&&o.type!=='fakeBones'&&o.category==='creature'){
         w.stats.kills++;const name=o.type==='giantSpiderHang'?'giantSpider':o.type==='spiderHang'?'spider':o.type;
         w.stats[name+'Kills']=(w.stats[name+'Kills']||0)+1;
     }
@@ -148,7 +148,7 @@ function hit(o,w,amount,source='whip',fromX=w.hero.x){
             // oDamsel:402-450. The shopkeeper minds a machete only when she is dead, oDamsel:102.
             if(source!=='machete'&&(o.status===2||o.status===99))return;
             o.hit=10;
-            if(source==='machete'){o.hp-=amount;w.blood(o,1);if(o.hp<=0){die(o,w);if(o.cost>0)w.anger(o);}}
+            if(source==='machete'){o.hp-=amount;w.blood(o,1);if(o.hp<=0&&o.cost>0)w.anger(o);}
             else{o.vy=-512;if(o.forSale)w.anger(o);}
             return;
         }
@@ -161,7 +161,7 @@ function hit(o,w,amount,source='whip',fromX=w.hero.x){
     }
     o.hp-=amount;
     if(amount>0&&!['scarab','skeleton','webBall','bullet'].includes(o.type)&&(source!=='stomp'||w.equipment.spikeShoes))w.blood(o,1);     // under his feet only with spike shoes, oEnemy.gml 4_271
-    if(o.hp<=0)die(o,w);
+    if(o.hp<=0&&o.type!=='damsel')die(o,w);
 }
 function touch(o,w){
     const h=w.hero;
@@ -269,10 +269,24 @@ function step(o,w){
     const cx=o.x+(o.type==='damsel'?0:giant(o)?16:8),cy=o.y+(o.type==='damsel'?0:giant(o)?24:8);
     const caveman=o.type==='caveman';
     if(caveman&&m.point(cx,o.y+(o.status>=98?12:8))){w.blood(o,3);w.remove(o);return;}     // oCaveman.gml 54-72: he is gone, and nobody's kill
-    if(!caveman&&m.point(cx,cy)||m.point(cx,cy+8,LETHAL)&&o.vy>F(2)){
-        o.hp=0;die(o,w);return;
+    if(o.type==='damsel'&&!o.invincible&&m.point(cx,cy)){
+        if(o.hp>0)die(o,w);
+        w.blood(o,3);w.remove(o);return;
     }
-    if(o.hp<=0&&!o.deadBody&&!o.spearDeath){die(o,w);return;}
+    if(o.type==='damsel'&&!o.invincible&&m.point(cx,cy+6,LETHAL)&&o.vy>F(2)){
+        // oDamsel 3_0: spikes record a lifetime loss, with no kill in this run.
+        if(o.hp>0){o.hp=0;w.stats.damselsKilledTotal++;}
+        o.status=99;o.deadBody=true;
+        return;
+    }
+    if(o.type!=='damsel'){
+        const spiked=m.point(cx,cy+8,LETHAL)&&o.vy>F(2);
+        if(spiked||!caveman&&m.point(cx,cy)){
+            if(spiked&&o.hp>0&&o.type!=='shopkeeper')o.noKill=true;              // oEnemy 3_0, oShopkeeper does not read countsAsKill
+            o.hp=0;die(o,w);return;
+        }
+    }
+    if(o.type!=='damsel'&&o.hp<=0&&!o.deadBody&&!o.spearDeath){die(o,w);return;}
     if(o.status<98)o.landed=false;
     if(o.status>=98){
         bounce(o,c);
@@ -379,7 +393,11 @@ function step(o,w){
         else if(o.status===1){turn(o,c);o.vx=o.facing*384;}
         else if(o.status===2){
             bounce(o,c);
-            if(c.bottom||m.hit(o.x-4,o.y-6,8,14,WEB)){if(o.hp<=0)o.status=99;else if(--o.counter<=0)o.status=1;}
+            // oDamsel 3_0: a lethal blow counts at solid or web contact while thrown.
+            if(c.bottom||m.hit(o.x-4,o.y-6,8,14,WEB)){
+                if(o.hp<=0){die(o,w);o.status=99;}
+                else if(--o.counter<=0)o.status=1;
+            }
         }else if(o.status===5||o.status===6){
             o.vx=0;aim(o,h,0);
             if(o.status===6&&--o.counter<=0)o.status=5;

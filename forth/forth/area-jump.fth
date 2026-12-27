@@ -51,6 +51,10 @@ CODE ASTILL \ no speed; A = 0
   sta OVYH,x
   rts
 END-CODE
+CODE AFROG_MARK \ compiler/area-beasts.js links GB_WOKEN here; the creature test has no picture lists
+  rts
+  .byte 0 0 0 0 0 0
+END-CODE
 CODE AQUENCH \ a fire frog in water: the same slot becomes a frog, made last. One that dies in this step leaves its bomb too
   jsr MROLL
   asl a
@@ -92,7 +96,7 @@ whole: pla
   lda #2
   sta OSTATUS,x
   sta MFATE
-  rts
+  jmp AFROG_MARK       \ an item can kill it before its next picture
 END-CODE
 CODE AHOPPER
   lda #0

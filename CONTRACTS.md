@@ -83,6 +83,7 @@ Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 - Zero page $00-$3B is scratch during MOBS-STEP: it is the deep end of the data stack, so the caller is at most 34 cells deep.
 - For creatures OWIDTH/OHEIGHT hold cached cells, OXF the status, OTIMERL the counter, OFL bit 0 active, bit 3 known, OFACE 1 right, 0 left.
 - A shopkeeper uses OFL bit 6 to record that his death loot has been handled. Slot allocation clears the bit.
+- In levels 2–15, one free object slot is marked OTYPE $80 with clear OFL and no order entry. The first ghost releases the reservation to the allocator when it is summoned.
 - Types: $E0 jumping spider; $E1-$E6 giant spider, skeleton, ghost, sight, web ball, bullet.
 - MDIRTY is set to 1 after every change of a cell or push block.
 - Light, while a level of the mines runs: its bitmap of static lamps (old light for 34 rows, test ROM only; the game's must keep off it) in $6EA4-$718F, its queues and scratch in $6594-$67FF.

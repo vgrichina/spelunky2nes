@@ -715,6 +715,20 @@ CODE AROOM \ carry clear: 33 x 33 pixels free beside its mouth. A = -32 or 16
   ldy #0
   jmp ARECT
 END-CODE
+CODE AJAWBOX \ A = left offset, MAX = width, Y stays. AR2 low bits: right, expanded.
+  sty MT
+  ldy AREC
+  lda AR2,y
+  and #3
+  tay
+  lda widths,y
+  sta MAX
+  lda starts,y
+  ldy MT
+  rts
+widths: .byte 48 48 64 64
+starts: .byte 0 $D0 0 $D0
+END-CODE
 CODE ASWAM \ move() with its box, pixel by pixel; the speed is 0 afterwards
   lda OVXH,x
   ldy OVXL,x
@@ -725,19 +739,19 @@ CODE ASWAM \ move() with its box, pixel by pixel; the speed is 0 afterwards
 fx: jsr MPIXELS
   beq ty
 gx: sta AMINE
-lx: lda #1
-  sta MAX
-  lda #27
+lx: lda #27
   sta MAY
-  jsr bodyx            \ the column before or behind its body
+  jsr AJAWBOX          \ the column before or behind its body
   bit AMINE
   bmi l
   clc
-  adc #64
+  adc MAX
   jmp r
 l: sec
   sbc #1
-r: ldy #5
+r: ldy #1
+  sty MAX
+  ldy #5
   jsr ARECT
   bcs ty
   bit AMINE
@@ -763,15 +777,13 @@ ty: lda OVYH,x
 fy: jsr MPIXELS
   beq over
 gy: sta AMINE
-ly: lda #64
-  sta MAX
-  lda #1
+ly: lda #1
   sta MAY
   ldy #32
   bit AMINE
   bpl d
   ldy #$FF
-d: jsr bodyx
+d: jsr AJAWBOX
   jsr ARECT
   bcs over
   bit AMINE
@@ -797,15 +809,6 @@ over: lda MXL
   lda MYH
   sta OYH,x
   jmp AHALT
-bodyx: sty MT         \ A = where its body begins; Y stays
-  ldy AREC
-  lda AR2,y
-  ldy MT
-  lsr a
-  lda #0
-  bcc r3
-  lda #$D0
-r3: rts
 END-CODE
 CODE AJAWS \ the mega mouth in slot X. A = 0: done
   jsr ASPLIT
@@ -881,18 +884,11 @@ edgel: lda #16
 rests: lda #0
   sta OVXL,x
   sta OVXH,x
-  lda #64              \ it sinks to the ground
-  sta MAX
-  lda #1
+  lda #1              \ it sinks to the ground
   sta MAY
   jsr APLACE
-  ldy AREC
-  lda AR2,y
-  lsr a
-  lda #0
-  bcc b0
-  lda #$D0
-b0: ldy #33
+  jsr AJAWBOX
+  ldy #33
   jsr ARECT
   bcs sunk
   inc OYL,x
@@ -1005,6 +1001,7 @@ body: ldy AREC         \ where its body is follows the picture, but not while it
   lda AR2,y
   and #$FE
   ora MT
+  ora #2               \ oJaws.gml expands the box after the step's movement
   sta AR2,y
 faces: lda ADIRX+1
   asl a

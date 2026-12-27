@@ -109,6 +109,12 @@ deadly: jsr MCORNER    \ X is kept in MSX; cell (c + 1, r + 1)
   lda (MP),y
   tay
   lda MLETHAL,y
+  beq alive
+  lda OHP,x
+  beq dead
+  bmi dead
+  sec
+  ror OTIMERH,x        \ his ordinary death leaves loot but spikes take away the kill
   bne dead
 alive: clc
   rts
@@ -598,6 +604,8 @@ out: rts
 END-CODE
 
 \ --- damsel: her origin is her middle ---
+7F8E CONSTANT KILLS     \ per-kind tally, as in game-base.fth
+7DFC CONSTANT OLDNOISE
 CODE MINWEB \ carry set: a web touches the box (x-4, y-6, 8, 14)
   stx MSX
   jsr MCELL
@@ -731,15 +739,15 @@ here: lda #$10
   jsr MMOVE
   lda #154
   jsr MFALL
-  lda MW0              \ solid at her middle, or deadly 8 lower and faster than 2
+  lda MW0              \ solid at her middle, or deadly 6 lower and faster than 2
   and #$04
-  bne dies
+  bne crushed
   lda MNB
   beq speed
   lda #0
   tay
   jsr MPOINT
-  bcs dies
+  bcs crushed
 speed: lda OVYH,x
   bmi alive
   cmp #2
@@ -750,20 +758,34 @@ speed: lda OVYH,x
 deadly: jsr MCORNER
   ldy #43
   lda MYL
-  and #8
-  beq r
+  and #15
+  cmp #10
+  bcc r
   ldy #85
 r: lda (MP),y
   tay
   lda MLETHAL,y
   beq alive
-dies: lda OHP,x
-  beq was
-  bmi was
+  lda OTIMERH,x        \ spikes are a lifetime loss in Classic, without a kill on the tally
+  ora #$80
+  sta OTIMERH,x
   lda #99
   sta MSTAT,x
-was: lda #0
+  lda OHP,x
+  bmi out2
+  lda #0
   sta OHP,x
+  rts
+crushed: lda OHP,x      \ a living damsel inside a solid counts and is removed
+  beq remove
+  bmi remove
+  lda KILLS+6
+  cmp #$FF
+  beq remove
+  inc KILLS+6
+remove: lda #21
+  sta OLDNOISE
+  inc MFATE
   rts
 alive: lda MSTAT,x
   cmp #98

@@ -150,7 +150,10 @@ test('scarab and damsel weapon exceptions',()=>{
     w=fresh();o=w.spawn('scarab',120,136);w.detonate(w.spawn('bomb',120,136));w.step();assert.ok(o.dead);
     w=fresh();const d=w.spawn('damsel',120,152,{status:1});
     w.damage(d,1);assert.equal(d.hp,4);at(w,120,150,H.STATE.FALLING);C.touch(d,w);assert.equal(d.hp,4);
-    w.detonate(w.spawn('bomb',120,152));w.step();assert.equal(d.status,99);
+    w.detonate(w.spawn('bomb',120,152));w.step();
+    assert.equal(d.status,2);assert.equal(w.stats.kills,0);
+    for(let i=0;i<80&&d.status===2;i++)w.step();
+    assert.equal(d.status,99);assert.equal(w.stats.kills,1);
 });
 test('damsel runs into wall and turns, carried rescue',()=>{
     const w=fresh(),o=w.spawn('damsel',140,152,{status:1,facing:1,vx:0});
@@ -182,6 +185,49 @@ test('whip on a dead shopkeeper: he hops and stays dead',()=>{
     assert.equal(o.status,99);
     const p=fresh(),live=p.spawn('shopkeeper',112,144,{status:98,counter:9});p.damage(live,1,'whip');assert.equal(live.status,2);
 });
+test('a shot damsel counts only after contact',()=>{
+    for(const web of [false,true]){
+        const w=fresh(),o=w.spawn('damsel',112,112,{status:5});at(w,40,152);
+        w.damage(o,4,'bullet');o.vy=F(-6);
+        tick(w,4);
+        assert.equal(o.status,2);
+        assert.deepEqual([w.stats.kills,w.stats.damselsKilled,w.stats.damselsKilledTotal],[0,0,0]);
+        if(web)w.setKind(o.x>>4,o.y>>4,KIND.web);
+        for(let i=0;i<80&&o.status===2;i++)w.step();
+        assert.equal(o.status,99);
+        assert.deepEqual([w.stats.kills,w.stats.damselsKilled,w.stats.damselsKilledTotal],[1,1,1]);
+        w.damage(o,4,'bullet');o.vy=F(-6);tick(w,80);
+        assert.equal(o.status,99);
+        assert.deepEqual([w.stats.kills,w.stats.damselsKilled,w.stats.damselsKilledTotal],[1,1,1]);
+    }
+});
+test('spikes and lava lose a damsel without a kill',()=>{
+    const w=fresh(),o=w.spawn('damsel',112,93,{vy:F(3)});at(w,40,152);
+    w.setKind(7,6,KIND.spikes);
+    tick(w,1);
+    assert.equal(o.status,99);assert.equal(o.hp,0);
+    tick(w,20);
+    assert.deepEqual([w.stats.kills,w.stats.damselsKilled,w.stats.damselsKilledTotal],[0,0,1]);
+    const t=fresh(13),p=t.spawn('damsel',112,93);at(t,40,152);
+    t.setKind(7,6,KIND.lava);require('./area-temple').lavaTakes(t);
+    assert.equal(p.status,99);assert.equal(p.hp,0);
+    require('./area-temple').lavaTakes(t);
+    assert.deepEqual([t.stats.kills,t.stats.damselsKilled,t.stats.damselsKilledTotal],[0,0,1]);
+});
+test('spikes give neither a snake kill nor a run kill',()=>{
+    const w=fresh(),o=w.spawn('snake',104,80,{vx:0,vy:F(3)});at(w,40,152);
+    w.setKind(7,6,KIND.spikes);w.step();
+    assert.ok(o.dead);assert.equal(w.stats.kills,0);assert.equal(w.stats.snakeKills??0,0);
+});
+test('crushing credits only a living damsel and removes her',()=>{
+    for(const hp of [4,0]){
+        const w=fresh(),o=w.spawn('damsel',112,104,{hp,status:hp?5:2});at(w,40,152);
+        w.setKind(7,6,KIND.brick);w.step();
+        assert.ok(o.dead);
+        const count=Number(hp>0);
+        assert.deepEqual([w.stats.kills,w.stats.damselsKilled,w.stats.damselsKilledTotal],[count,count,count]);
+    }
+});
 test('dead damsel hit again never runs',()=>{
     for(const source of ['projectile','bullet','bomb']){
         const w=fresh(),o=w.spawn('damsel',112,152,{status:99,hp:0,deadBody:true,vx:0,vy:0});at(w,40,152);
@@ -205,7 +251,8 @@ test('machete: the shopkeeper is angry when she is dead',()=>{
     const o=w.spawn('damsel',112,152,{status:5,vx:0,vy:0,forSale:true,cost:15000});
     w.damage(o,2,'machete');assert.equal(o.hp,2);assert.equal(o.vy,0);assert.equal(o.status,5);assert.ok(!k.angered);
     w.damage(o,2,'machete');assert.equal(o.hp,2);
-    o.hit=0;w.damage(o,2,'machete');assert.equal(o.status,99);assert.ok(k.angered);assert.equal(k.status,2);assert.equal(o.cost,0);
+    o.hit=0;w.damage(o,2,'machete');assert.equal(o.hp,0);assert.equal(o.status,5);
+    assert.equal(w.stats.kills,0);assert.ok(k.angered);assert.equal(k.status,2);assert.equal(o.cost,0);
 });
 test('web ball in flight: neither whip nor blast',()=>{
     const w=fresh(),o=w.spawn('webBall',120,120,{vx:0,vy:0,counter:50});

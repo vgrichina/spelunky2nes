@@ -97,7 +97,7 @@ function createWorld(level=1,seed=1,options={}){
         rescued:0,bet:0,ghostExists:false,ghostWarning:false,KIND,path:data.path||[],roll,exited:false,viewX:0,viewY:0,changes:[],equipment:{...progress.equipment,...options.equipment},fixture:!!options.fixture,flags:{...data.flags},state:data.state,tiles:data.tiles||[],goldCells,
         pendingMoney:0,collectCounter:0,xmoney:0,favor:progress.favor??0,kaliGift:progress.kaliGift??0,kaliPunish:progress.kaliPunish??0,defiled:progress.kaliPunish??0,bloodLevel:progress.bloodLevel??0,
         arrows:progress.arrows??0,weaponCooldown:0,bowArmed:false,bowStrength:0,bombArrowFuse:0,
-        stats:{itemsBought:0,itemsStolen:0,diceGamesPlayed:0,diceGamesWon:0,diceGamesLost:0,kissesBought:0,kills:0,damselsSaved:0,damselsKilled:0,idolsGrabbed:0,idolsConverted:0,moneyCollected:0,sacrifices:0,...progress.stats},message:'',messageTimer:0,say:0};
+        stats:{itemsBought:0,itemsStolen:0,diceGamesPlayed:0,diceGamesWon:0,diceGamesLost:0,kissesBought:0,kills:0,damselsSaved:0,damselsKilled:0,damselsKilledTotal:0,idolsGrabbed:0,idolsConverted:0,moneyCollected:0,sacrifices:0,...progress.stats},message:'',messageTimer:0,say:0};
     Object.defineProperty(world,'waitingLoot',{get:()=>debris.map(entry=>entry.slice())});
     function spawn(type,x,y,props={}){
         const heavy=['goldIdol','chest','lockedChest','crate','flareCrate','damsel','ball','lampItem','lampRedItem'].includes(type);

@@ -420,7 +420,20 @@ CODE SHOP_END \ last of all in a step, when the creatures have moved too: shopRu
   stx SHOP_SP
   lda #0
   sta IG_AGE_PHASE
-  lda SHOP_GOODS
+  lda IG_VOID
+  bne goods
+  lda ROWS
+  cmp #38               \ the ice caves let a shopkeeper fall out of the room
+  bne goods
+  lda MKMADE
+  cmp IG_KEEPERS
+  bne goods             \ a keeper who has yet to wake still counts
+  ldy #0
+  jsr SHOP_KEEPER
+  ldx SHOP_SP
+  bcs goods
+  inc IG_VOID
+goods: lda SHOP_GOODS
   ora IG_LADY
   beq priced
   lda IG_VOID

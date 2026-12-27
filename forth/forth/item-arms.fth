@@ -422,6 +422,20 @@ CODE ARMS-CELL ( pixel -- cell )
   sta 1,x
   rts
 END-CODE
+CODE ARMS-BACKDROP ( -- look ) \ empty cave at IG_COL, IG_ROW, as in CAVE_LOOK
+  lda IG_COL
+  and #3
+  sta IG_R
+  lda IG_ROW
+  and #3
+  asl a
+  asl a
+  ora IG_R
+  tay
+  lda L_CAVE,y
+  ldy #0
+  jmp ARMS_PUSH
+END-CODE
 : ARMS-WEBS ( mode -- ) \ is a web in the cells of BOX2: 1 in ARMS_AT. Mode 3: destroy them, as oSlash does. An edit writes over BOX2
   ARMS_AT 1+ C! 0 ARMS_AT C!
   BOX2 2 + @ DUP ARMS-CELL IG_ROW ! SIZE2 2 + @ + 1- ARMS-CELL >R
@@ -431,7 +445,7 @@ END-CODE
     BEGIN IG-CELL 32 AND IF
         1 ARMS_AT C!
         ARMS_AT 1+ C@ 3 = IF
-          0 0 IG_COL @ IG_ROW @ IG-EDIT IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN THEN THEN
+          0 ARMS-BACKDROP IG_COL @ IG_ROW @ IG-EDIT IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN THEN THEN
       IG_COL @ OVER < WHILE 1 IG_COL +! REPEAT
     IG_ROW @ R@ < WHILE 1 IG_ROW +! REPEAT
   R> DROP DROP DROP ;

@@ -504,7 +504,7 @@ dies: lda MGO          \ was dead before
   cmp #MT_CAVEMAN
   beq body
   cmp #MT_DAMSEL
-  beq body
+  beq out              \ oDamsel: a lethal hit counts when she hits the floor or web
   cmp #MT_SHOPKEEPER
   bne s
   jmp MKDIES

@@ -66,7 +66,20 @@ CODE GHOST_RECORD \ Y = source number. THPTR = its record. X stays.
 END-CODE
 
 CODE GHOST_GEMS_INIT
-  txa
+  lda HLEVEL
+  cmp #2
+  bcc gems
+  cmp #$10
+  bcs gems
+  ldy #$3F
+slot: lda OTYPE,y        \ MOBS-INIT has already placed the giant spiders
+  beq reserve
+  dey
+  bpl slot
+  bmi gems
+reserve: lda #GHOST_RESERVED
+  sta OTYPE,y
+gems: txa
   pha
   lda #3
   sta $5115

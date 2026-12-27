@@ -1135,6 +1135,20 @@ yes: sec
 no: clc
   rts
 END-CODE
+CODE GB_LAVA_BODY \ keep a body without adding a kill, oDamsel 3_0 and oEnemy 3_0. X stays
+  lda #0
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYH,x
+  lda #26
+  sta OVYL,x
+  lda #99
+  sta OXF,x
+  lda OTIMERH,x        \ CWAIT bit 7 marks a body that need not be counted again
+  ora #$80
+  sta OTIMERH,x
+  rts
+END-CODE
 CODE GB_BURNS \ A = GB_SORT of the enemy in slot X. X stays
   sta GB_WHAT
   and #$10
@@ -1160,17 +1174,7 @@ feet: jsr GB_WET
   bcs under
   lda #0               \ he is dead and sinks
   sta OHP,x
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYH,x
-  lda #26
-  sta OVYL,x
-  lda #99
-  sta OXF,x
-  lda OTIMERH,x        \ CWAIT: he has been counted, COUNT_BODY of game-mobs.fth
-  ora #$80
-  sta OTIMERH,x
-  rts
+  jmp GB_LAVA_BODY
 under: lda #$FF        \ as MREMOVE
   sta OTYPE,x
   lda #0
@@ -1433,15 +1437,7 @@ lady: lda #6
   bmi sinking
   lda #0
   sta OHP,x
-sinking: lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYH,x
-  lda #26
-  sta OVYL,x
-  lda #99
-  sta OXF,x
-  rts
+sinking: jmp GB_LAVA_BODY
 END-CODE
 68B4 CONSTANT M_TRAP_BLOCKS \ 18 block records, only in temple levels
 6899 CONSTANT M_TRAP_BYTES  \ size of the last block list, FF means unknown

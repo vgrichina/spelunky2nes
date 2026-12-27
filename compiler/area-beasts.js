@@ -157,7 +157,7 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   for (const n of PARTS) put(n, fs.readFileSync(path.join(mobs, `area-${n}.bin`)));
   const game45 = parseInt(/^([0-9A-F]{4}) AGAME$/m.exec(fs.readFileSync(path.join(mobs, 'area-45.sym'), 'latin1'))[1], 16) - 0xC000, far = sym.get('IG_FAR'), stub = [0xA9, 0x9D, 0xA0, 0xF6, 0x20, far & 255, far >> 8, 0xA9, 1, 0x60];
   if (bytes.readUIntBE(16 + 45 * K8 + game45, 3) !== 0xA90060) fail('no AGAME in bank 45'); bytes.set(stub, 16 + 45 * K8 + game45);
-  const patchEffects = (name, banks, stub) => {
+  const patchBridge = (name, banks, stub) => {
     for (const n of banks) {
       const symbol = lines(path.join(mobs, 'area-' + n + '.sym')).find(l => l.endsWith(' ' + name));
       if (!symbol) fail('no ' + name + ' in bank ' + n);
@@ -168,13 +168,15 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
     }
   };
   const lo = v => [v & 255, v >> 8], origin = sym.get('FX_ORIGIN');
+  // A quenched fire frog reuses its slot. Mark it as the new creature now.
+  patchBridge('AFROG_MARK', [40], [0xA9, BANK | 128, 0xA0, 0xED, 0x4C, ...lo(far)]);  // GB_WOKEN
   // Cell effects have a point already. Preserve the cell code's X.
-  patchEffects('AFX_BRIDGE', [45], [0xA8, 0x8A, 0x48, 0x98, 0xAA, 0xA9, 0xFB, 0xA0, 0xBD,
+  patchBridge('AFX_BRIDGE', [45], [0xA8, 0x8A, 0x48, 0x98, 0xAA, 0xA9, 0xFB, 0xA0, 0xBD,
     0x20, ...lo(far), 0x68, 0xAA, 0x60]);
   // Actor effects leave X as the slot. The cold bank computes the point.
-  patchEffects('AFX_AT', [40, 41, 43, 44, 45, 47, 48, 51, 52], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
+  patchBridge('AFX_AT', [40, 41, 43, 44, 45, 47, 48, 51, 52], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
     0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)]);
-  patchEffects('AFX_DROPS', [45], [0x85, sym.get('GTMP'), 0xA9, 0xFB, 0xA0, 0xAE, 0x4C, ...lo(far)]);
+  patchBridge('AFX_DROPS', [45], [0x85, sym.get('GTMP'), 0xA9, 0xFB, 0xA0, 0xAE, 0x4C, ...lo(far)]);
   const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail(`bank 67 is too full: ${code.length} of ${room}`); code.copy(all);
   DOORS.forEach((n, i) => { const a = sym.get(n) ?? fail('no ' + n); all.set([0x4C, a & 255, a >> 8], 0x1FFD - 3 * i); });
   put(BANK, all); forks(bytes, sym.get('OTYPE'), sym.get('AREA_NUMBER'), sym.get('MOBS_BANK'), sym.get('IG_FAR')); fs.writeFileSync(rom, bytes);

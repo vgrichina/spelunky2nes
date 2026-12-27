@@ -54,7 +54,9 @@ known: lda kind-1,y
   cpy #3               \ its skull, or what a giant spider leaves: if the whip did it, the items' code moves it in this very step
   bne add
 loot: inc ITEM_EPOCH
-add: clc
+add: lda OTIMERH,x    \ CWAIT bit 7: the spikes killed it
+  bmi full
+  clc
   lda KILLS,y
   adc #1
   bcs full

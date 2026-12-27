@@ -650,7 +650,7 @@ function game(g, seed, level, progress = {}) {
     }
   }
   const lamps = w.objects.filter(o => o.type === 'lamp' || o.type === 'lampRed');   // they hang there until the ceiling goes
-  s.speed = 4; s.time = 0; s.blink = 0; s.rare = rare; s.padWas = 0; s.kills = () => ['bat', 'snake', 'spider', 'skeleton', 'caveman', 'giantSpider'].map(n => w.stats[n + 'Kills'] ?? 0);
+  s.speed = 4; s.time = 0; s.blink = 0; s.rare = rare; s.padWas = 0; s.kills = () => [...['bat', 'snake', 'spider', 'skeleton', 'caveman', 'giantSpider'].map(n => w.stats[n + 'Kills'] ?? 0), w.stats.damselsKilled, w.stats.shopkeeperKills ?? 0];
   let viewY = w.viewY, seen = w.hero;                                       // where he was when the camera looked: leaving moves him
   Object.defineProperty(w, 'viewY', { get: () => viewY, set(v) { viewY = v; seen = { x: w.hero.x, y: w.hero.y }; } });
   const inHand = advance => { // the whip, and what he holds
@@ -929,8 +929,8 @@ function follow(s, seed, level, g, progress) {
     return out;
   };
   // a thing far away is asleep: for the console its life begins when it wakes, which only a gem feels, as it cannot be taken for 20 steps
-  let listed = new Set();                                                       // creatures loaded before the things move in this step
-  s.loaded = () => { listed = new Set(order().map(i => field('OSOURCE', i))); };
+  let listed = new Map();                                                       // creatures loaded before the things move in this step
+  s.loaded = () => { listed = new Map(order().map(i => [field('OSOURCE', i), i])); };
   play.w.missed = p => {                                                       // see compiler/game-link.js
     if (p.active || (p.source ?? 255) === 255) return false;                   // what was made in this step is loaded
     const { viewX: x, viewY: y } = play.w, far = s.sincePut > 12;                // a thing may also fly into one that sleeps outside the picture: the console looks only at those that are loaded

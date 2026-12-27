@@ -341,7 +341,7 @@ l: sta KILLSUM,y
 END-CODE
 SHOW
 : SV-ENDS ( won -- )
-  DUP 0= IF ADD-KILLS THEN  \ ENDING-MAIN already counted the last level before drawing the totals
+  DUP 0= IF ADD-KILLS ADD-SAVES THEN  \ ENDING-MAIN already counted the last level before drawing the totals
   SV_MONEY SV_TWO
   IF SV_SECONDS SV_FAST BESTS D + ELSE BESTS B + THEN SV_MORE BESTS 9 + SV_MORE
   SV_OVER SV-SAVE ;

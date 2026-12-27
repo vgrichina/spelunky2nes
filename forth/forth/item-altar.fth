@@ -430,7 +430,22 @@ DECIMAL
   6 IG_I ! BEGIN
     224 IG_X @ IG_Y @ 4 IG-ROLL 4 IG-ROLL - 256 * -1 3 IG-ROLL - 256 * MOBS-ITEM-SPAWN DROP
     IG_I @ 1- DUP IG_I ! 0= UNTIL ;
+HEX
+CODE KA_UNRESERVE
+  ldy #$3F
+slot: lda OTYPE,y
+  cmp #GHOST_RESERVED
+  beq release
+  dey
+  bpl slot
+  rts
+release: lda #0
+  sta OTYPE,y
+  rts
+END-CODE
+DECIMAL
 : KA-GHOST \ beside the picture of the original, half way up
+  KA_UNRESERVE
   227 H_X @ COLS C@ 8 * > IF 328 ELSE -32 THEN LOGICX @ + LOGICY @ 120 + 0 0 MOBS-ITEM-SPAWN DROP ;
 : KA-PUNISHES \ oSacAltarLeft.gml:19-77. The second time it is ball and chain, which the hero does not have yet
   -32 KALI_FAVOR +! 14 IG_SAY C!

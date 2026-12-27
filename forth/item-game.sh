@@ -73,10 +73,12 @@ if ! grep -Eq '(VARIABLE|CONSTANT) ITEM_EPOCH([[:space:]]|$)' "$SRC/objects.fth"
 fi
 node - "$SRC" <<'SPLIT'
 const fs=require('fs'),p=process.argv[2],{kindFlags}=require('./compiler/kinds').romKinds();
+const looks=JSON.parse(fs.readFileSync('build/art/mines/looks.json','utf8'));
+const cave=Array.from({length:16},(_,i)=>looks[`bgCave_${i&3}_${i>>2}`]);
 // The engine's arithmetic has grown. The standalone places it in the
 // calling item bank, with the same flags table in fixed ROM. The game can
 // use the engine worker's separately linked motion bank.
-fs.writeFileSync(p+'/item-kind-flags.fth','DECIMAL\nCODE IG_KIND_FLAGS\n  .byte '+Array.from(kindFlags).join(' ')+'\nEND-CODE\n');
+fs.writeFileSync(p+'/item-kind-flags.fth','DECIMAL\nCODE IG_KIND_FLAGS\n  .byte '+Array.from(kindFlags).join(' ')+'\nEND-CODE\nCODE L_CAVE\n  .byte '+cave.join(' ')+'\nEND-CODE\n');
 for(const f of ['collide','items'])fs.writeFileSync(p+'/'+f+'.fth',fs.readFileSync(p+'/'+f+'.fth','utf8').replace(/\$C540/g,'IG_KIND_FLAGS'));
 const s=fs.readFileSync(p+'/items.fth','utf8'),i=s.indexOf('\\ Lifecycle primitives'),j=s.indexOf('CODE ITEM_BOX'),m=s.indexOf('CODE ITEM_MOTION');
 if(i<0||j<0||j>=i)throw Error('items module split marker missing');

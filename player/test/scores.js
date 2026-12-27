@@ -149,7 +149,7 @@ const parts = {
       if (games === 300) return;
       if (games % 8 === 0) { Object.assign(b, someBests(roll)); m.setBests(b); }
       const win = !roll(3), g = { money: roll(4) ? roll(400000) : b.money, minutes: roll(5) ? roll(30) : roll(900), part: roll(2000), sum: roll(5) ? roll(200) : roll(3) ? Math.max(0, b.kills - 200 + roll(3)) : 65000, more: Array.from({ length: 24 }, () => roll(8)), saves: roll(16), last: roll(3), usedShortcut: !roll(4) };
-      const kills = g.sum + g.more.reduce((a, v) => a + v, 0), damsels = g.saves + (win ? g.last : 0);
+      const kills = g.sum + g.more.reduce((a, v) => a + v, 0), damsels = g.saves + g.last;
       const n = updateBests(b, { money: g.money, time: (g.minutes * 2000 + g.part) * 30, kills, damsels, usedShortcut: g.usedShortcut }, win);
       m.put('TUNNELS', roll(4) | roll(200000) << 8, 4); m.nes.ram[x] = win ? 3 : 2; m.put('MONEY', g.money, 3); m.put('GMIN', g.minutes, 2); m.put(at('GMIN') + 2, g.part, 2); m.put('KILLSUM', win ? kills : g.sum, 2); m.put('SAVESUM', win ? damsels : g.saves, 2); m.put('SHORTCUT', +g.usedShortcut, 1); m.put('NEWS', 0, 1);
       for (let i = 0; i < 8; i++) m.put(at('KILLS') + i, g.more[i], 1); for (let i = 0; i < 16; i++) m.put(0x7E13 + i, g.more[8 + i], 1); m.put(0x71F8, g.last, 1);

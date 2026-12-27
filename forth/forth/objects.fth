@@ -1,6 +1,7 @@
 \ Live objects are 24 arrays of 64 bytes, one per field. X selects a slot.
 \ Flag bit 0 = awake; bit 1 = creature. Status bit 0 = rest.
 HEX
+80 CONSTANT GHOST_RESERVED  \ an occupied slot with no flags or list entry
 EA CONSTANT FRAMEPTR
 EC CONSTANT SPRX
 EE CONSTANT SPRY

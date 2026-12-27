@@ -245,7 +245,7 @@ function lavaTakes(w){                              // after their own steps: oI
         }
         if(!heavyThing(o)||!nearView(o,w))continue;
         if(o.type==='damsel'){
-            if(!o.invincible&&lava(w,o.x,o.y+6)){if(o.hp>0){o.hp=0;w.stats.damselsKilled++;}o.status=S.DEAD;o.deadBody=true;o.vx=0;o.vy=26;}
+            if(!o.invincible&&lava(w,o.x,o.y+6)){if(o.hp>0){o.hp=0;w.stats.damselsKilledTotal++;}o.status=S.DEAD;o.deadBody=true;o.vx=0;o.vy=26;}
             continue;
         }
         if(w.nes){                                  // one point, a bomb bursts in its next step
