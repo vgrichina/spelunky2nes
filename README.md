@@ -1,6 +1,20 @@
 # spelunky2nes
 
-An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 0.3 includes the complete Mines (levels 1–4), the Jungle (levels 5–8) and the Ice Caves (levels 9–12). The Temple and Olmec can already be played as a preview.
+An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 0.4 includes the complete Mines (levels 1–4), the Jungle (levels 5–8), the Ice Caves (levels 9–12) and the Temple (levels 13–15). Olmec, the ending and the credits can already be played too.
+
+## The Temple
+
+| | |
+|---|---|
+| ![Lady Xoc in the City of Gold](docs/temple-city-of-gold.png) | ![A hawkman on the ledge above the lava](docs/temple-play.png) |
+| ![The sacrifice pit and its lava](docs/temple-lava.png) | ![A tomb lord comes closer](docs/temple-tomb-lord.png) |
+| ![Two hawkmen above the hero](docs/temple-hawkman.png) | ![A smash trap in the shaft](docs/temple-smash-trap.png) |
+| ![A tall spear trap](docs/temple-spear-trap.png) | ![The golden idol under the crushing ceiling](docs/temple-idol.png) |
+| ![Kali’s altar in the Temple](docs/temple-altar.png) | ![A bomb shop between the bricks](docs/temple-shop.png) |
+
+- **Creatures.** Hawkmen who throw you, tomb lords with their flies, and magma men from the lava.
+- **Traps.** Smash traps, spear traps, lava, and a ceiling that comes down when you take the idol.
+- **Special levels.** The sacrifice pit and the City of Gold.
 
 ## The Ice Caves
 
@@ -42,17 +56,18 @@ An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for ea
 | ![A giant spider and its webs](docs/giant-spider.png) | ![A damsel in the Mines](docs/damsel.png) |
 | ![A boulder rolls toward the idol thief](docs/boulder.png) | ![A bomb explodes](docs/explosion.png) |
 | ![The ghost approaches the hero](docs/ghost.png) | ![A dark level, lit only around the hero](docs/dark.png) |
+| ![The practice course teaches the whip](docs/tutorial.png) | |
 
 Screenshots are from the NES ROM. Scenes were set up by choosing the cave and the hero’s place.
 
 ## Play
 
-Download v0.3 from the [Releases page](../../releases).
+Download v0.4 from the [Releases page](../../releases).
 
 - **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. You can use the keyboard or a gamepad.
 - **NES emulator.** Open the downloaded NES ROM in an emulator that supports MMC5. Use the emulator’s controller settings.
 
-Press Start (Enter in the browser) at the notice. In the title room, walk to the Mines entrance and press Up.
+Press Start (Enter in the browser) at the notice. In the title room, walk to the Mines entrance and press Up. A new player’s first Start leads through a short practice course, which stays open behind the Practice door. The browser version has a menu that goes straight to any level.
 
 ## Controls
 
@@ -74,7 +89,7 @@ Press Start (Enter in the browser) at the notice. In the title room, walk to the
 
 ## Still to come
 
-The Temple and Olmec are in the ROM, but some of their details are still missing. Bombs near many creatures can slow the game down, and so can busy scenes in the Temple, the yeti king’s lair and Olmec’s room. The game has been tested only in this project’s own emulator, not on a real console.
+Some small details of Olmec’s room are still missing. Bombs near many creatures can slow the game down, and so can busy scenes in the Temple, the yeti king’s lair and Olmec’s room. The game has been tested only in this project’s own emulator, not on a real console.
 
 See [DESIGN.md](DESIGN.md) and [PLAN.md](PLAN.md) for development details.
 

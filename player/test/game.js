@@ -192,7 +192,7 @@ function pictureRenderer(colours) {
     // The heart reserves two of the 64 OAM entries, even below the HUD.
     if (changed || p.hudHeart !== last.hudHeart || sprites.length !== last.sprites.length || sprites.some((sprite, i) => {
       const old = last.sprites[i];
-      return sprite.x !== old.x || sprite.y !== old.y || sprite.page !== old.page || sprite.frame !== old.frame || sprite.flip !== old.flip;
+      return sprite.x !== old.x || sprite.y !== old.y || sprite.page !== old.page || sprite.frame !== old.frame || sprite.flip !== old.flip || sprite.oamPieces !== old.oamPieces;
     })) {
       out.set(ground, 6144);
       crowded = drawSprites(p, out, colours);
@@ -217,12 +217,11 @@ function checkOptionalLines(p, offered, layer) {
   const lines = new Uint8Array(256);
   const add = top => { for (let y = top; y < top + 16; y++) lines[y]++; };
   if (p.hudHeart) { add(7); add(7); }
-  let count = p.hudHeart ? 2 : 0;
   for (const sprite of offered) {
     if (layer !== 'side' && sprite.layer === 'side') continue;
-    for (const top of spriteLines(p, sprite)) if (count++ < 64) add(top);
+    for (const top of spriteLines(p, sprite).slice(0, sprite.oamPieces)) add(top);
   }
-  const crowded = candidates.some(sprite => spriteLines(p, sprite).some(top => {
+  const crowded = candidates.some(sprite => spriteLines(p, sprite).slice(0, sprite.oamPieces).some(top => {
     for (let y = top; y < top + 16; y++) if (lines[y] > 8) return true;
     return false;
   }));
@@ -247,7 +246,9 @@ function windowed(p, offered) {
       if (slot === undefined) { leftOut++; continue; }
       windows[slot] = bank;
     }
-    sprites.push(sprite);
+    // Hiding an accent later keeps its occupied OAM entries. A frame
+    // cut short here cannot gain pieces when that accent is hidden.
+    sprites.push({ ...sprite, oamPieces: Math.min(visible, 64 - count) });
     count += visible;
     // PUT_PIECE stops the traversal on the 64th accepted piece, even mid-frame.
     if (count >= 64) break;
@@ -257,11 +258,16 @@ function windowed(p, offered) {
 }
 function drawSprites(p, out, colours) {
   // a line shows the first eight pieces that are on it, wherever they are from left to right
-  const lines = new Uint8Array(256), hidden = new Set(); let used = p.hudHeart ? 2 : 0;     // the console has 64 pieces: what comes after them is not to be seen
-  p.sprites.forEach(({ page, frame, flip, x, y }, n) => pieces(page, frame).forEach(([dy, , , dx], piece) => {
-    const top = y - p.y + 23 + signed(dy), left = x - p.x + (flip ? -8 - signed(dx) : signed(dx));
-    if (top >= 23 && top < 215 && left >= 0 && left < 256 && ++used) for (let k = 0; k < 16; k++) if (used > 64 || ++lines[top + 1 + k] > 8) hidden.add(`${n} ${piece} ${k}`);
-  }));
+  const lines = new Uint8Array(256), hidden = new Set();
+  p.sprites.forEach(({ page, frame, flip, x, y, oamPieces }, n) => {
+    let remaining = oamPieces;
+    pieces(page, frame).forEach(([dy, , , dx], piece) => {
+      const top = y - p.y + 23 + signed(dy), left = x - p.x + (flip ? -8 - signed(dx) : signed(dx));
+      if (top < 23 || top >= 215 || left < 0 || left >= 256) return;
+      const accepted = remaining-- > 0;
+      for (let k = 0; k < 16; k++) if (!accepted || ++lines[top + 1 + k] > 8) hidden.add(`${n} ${piece} ${k}`);
+    });
+  });
   for (let n = p.sprites.length - 1; n >= 0; n--) {
     const { page, frame, flip, x, y } = p.sprites[n], d = dotsOf(page, frame, flip), sx = x - p.x, sy = y - p.y + 23;
     for (let i = 0; i < d.length; i += 6) {
