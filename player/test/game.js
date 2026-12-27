@@ -1644,13 +1644,24 @@ function scenesOf(play, rnd, s) {
     () => { const r = w.map.ropes.filter(r => !r.dead && !r.object?.dead && (!w.objects.some(o => o.type === 'ball') || free(r.x + 2, r.y + 4))).at(-4); return r && { x: r.x + 2, y: r.y + 4, pad: 8 }; }, [8, 14], [0, 6], [DOWN, 16], [8, 10], [9, 3], [0, 12]] }; });
   return list.length ? pickOf(list)() : undefined;
 }
-function playLevel(s, play, rnd, leave) {
+function playLevel(s, play, rnd, leave, frameLimit) {
   const { nes, sym } = s, pick = placesOf(play.g, rnd, play.mobs, play.items), h = play.w.hero;
   const polite = !s.film && (!!play.g.flags.shop && result.levels % 4 > 0 || FOCUS === 'altar' && !!play.g.flags.altar);   // one scene after the other, no blows in between
   let scene = null, toExit = false, arm = false, dash = [], calm = 0, hold = 0, age = 0, put = null, web = null, mash = 0, look = 0, still = 0;
-  const paste = !s.film && result.levels % 4 === 1; play.w.equipment = { paste, ...process.env.BLOOD && { spikeShoes: true, kapala: true } }; s.set('H_GEAR_LO', (paste ? 128 : 0) | (process.env.BLOOD ? 4 : 0)); if (process.env.BLOOD) s.set('H_GEAR_HI', 4); s.set('TALKGEAR', (paste ? 128 : 0) | (process.env.BLOOD ? 4 : 0)); if (process.env.BLOOD) nes.prgRam[s.sym.TALKGEAR - 0x6000 + 1] = 4; play.says.has();   // bombs that stick
-  nes.prgRam[0x10DF] = process.env.BLOOD ? 4 : 0;   // MSPIKES, the creatures' copy of the spike shoes, which H_GEAR_LO has just lost
+  const paste = !s.film && result.levels % 4 === 1;
+  let setGear = true;
   play.place = () => { // before a step of the ROM
+    // Keep the gear of an entrance step whose sprites have yet to be published.
+    if (setGear) {
+      setGear = false;
+      const blood = !!process.env.BLOOD;
+      play.w.equipment = { paste, ...blood && { spikeShoes: true, kapala: true } };
+      const gear = (paste ? 128 : 0) | (blood ? 0x404 : 0);
+      s.set('H_GEAR_LO', gear);
+      s.set('TALKGEAR', gear);
+      nes.prgRam[0x10DF] = blood ? 4 : 0;   // MSPIKES, the creatures' copy of the spike shoes
+      play.says.has();
+    }
     if (play.w.level > 1 && !s.film && result.levels % 4 === 3 && !play.w.exited && !h.dead) for (const [at, to] of [[60, 3560], [3660, 4470]]) if (play.time === at) { play.time = to; s.set('LTIME', to); }   // what comes when he takes long: only the clock of the level, as speeds count with the other
     if (process.env.BLOOD && !h.dead && !play.w.exited && h.hp < 9) { h.hp = 50; s.set('H_HP', 50); }
     if (MANY && !h.dead && !play.w.exited && h.hp < 30 && !h.invincible) { h.hp = 90; s.set('H_HP', 90); }
@@ -1671,7 +1682,8 @@ function playLevel(s, play, rnd, leave) {
       Object.assign(ball, { x, y, vx: 0, vy: 0 }); ['OXL', 'OXH', 'OYL', 'OYH', 'OVXL', 'OVXH', 'OVYL', 'OVYH'].forEach((n, i) => s.poke(n, [x, x >> 8, y, y >> 8][i] ?? 0, at)); s.poke('OSTATUS', 2, at); }   // as the teleporter does
     s.set('H_X', x); s.set('H_Y', y);
   };
-  for (let i = 0; i < (s.film ? 300 : polite ? 6 * STEPS : 2 * STEPS); i++) {
+  const frames = frameLimit ?? (s.film ? 300 : polite ? 6 * STEPS : 2 * STEPS);
+  for (let i = 0; i < frames; i++) {
     if (SMOKE && process.uptime() > SMOKE) { s.smoked = true; break; }
     if (play.w.paused) { if (++still > 40) { nes.pad = still & 4 ? 0 : 0x10; s.frame(); continue; } } else if (still) { if (still > 40) nes.pad = 0; still = 0; }   // START again after 20 steps: else he may stand there for hundreds
     if (play.items().filter(o => o.source === undefined || o.source === 255).length > 16 || Array.from({ length: 64 }, (_, k) => s.byte('OTYPE', k)).filter(Boolean).length > 52) { result.packed++; break; }   // more bombs, ropes and gold than a game brings together: the next level
@@ -2271,7 +2283,40 @@ function wallEdges() {
   console.log(JSON.stringify({ pictures: result.pictures - first, steps: result.steps, scrolling: result.moving,
     edits, skipped: result.skipped, late: result.late, nmiVideoWrites: video, lastVideoLine: last }));
 }
+// Enter a cave with a compass. The first step draws before the harness installs its gear fixture.
+function compassEntry() {
+  const seed = 3319579783, level = 3, state = { thiefLevel: 1 };
+  const s = machine(), { nes } = s;
+  s.calm = true;
+  for (let i = 0; i < 40; i++) s.frame();
+  [seed, seed >>> 8, seed >>> 16, seed >>> 24, level, pack(state), 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; });
+  s.poke('LIFE', 4);
+  s.poke('WANTED', state.thiefLevel);
+  for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0);
+  s.set('KALI_FAVOR', 0);
+  s.set('WISH', 3);
+  for (let i = 0; !s.word('LOADING'); i++) { assert(i < 120, 'the cave starts to load'); s.frame(); }
+  for (let i = 0; i < 8; i++) s.frame();
+  s.set('H_GEAR_LO', 0x100); s.set('TALKGEAR', 0x100);
+  const play = enter(s, seed, level, generate(seed, level, state));
+  assert(play.w.equipment.compass, 'the entrance carries a compass');
+  const compare = s.eye, arrowPixel = 215 * 256 + 44;
+  let arrow = false, gone = false;
+  s.eye = () => {
+    compare();
+    if (nes.screen[arrowPixel] === 0x16) arrow = true;
+    else if (arrow) gone = true;
+  };
+  const idle = n => n === PADS.length ? PADS.indexOf(0) : n - 1;
+  playLevel(s, play, idle, false, 12);
+  assert(arrow && gone, 'the first compass arrow is shown, then cleared');
+  assert(!(s.byte('H_GEAR_HI') & 1) && !play.w.equipment.compass, 'both sides cleared the compass');
+  play.end();
+  console.log('PASS compass entry: shown and cleared, ' + result.pictures + ' pictures equal to the reference');
+}
+
 if (WALL_TEST) wallEdges();
+else if (process.argv[2] === 'compass-entry') compassEntry();
 else if (process.argv[2] === 'jar-outcome') jarOutcome();
 else if (process.argv[2] === 'altar-outcomes') altarOutcomes();
 else if (process.argv[2] === 'gun-twice') gunTwice();
