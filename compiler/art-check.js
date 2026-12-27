@@ -157,8 +157,10 @@ function verify(root,out){
         }
       }
       assert.deepEqual(streamed,expected??f.p,`bank frame ${a.name}-${i}`);
+      // The Damsel is drawn without her dark outer outline; exactly those pixels are clear.
+      const rim=a.group==='hero'&&a.name.startsWith('sPoseDAMSEL')?require('./art-damsel').damselOutline(f.original).rim:null;
       if(a.group==='hero')for(let k=0;k<streamed.length;k++){
-        if(f.original.data[k*4+3]>=128)assert(streamed[k],'opaque source pixel '+a.name+'-'+i+': '+k);
+        if(f.original.data[k*4+3]>=128)assert.equal(!!streamed[k],!rim?.has(k),'opaque source pixel '+a.name+'-'+i+': '+k);
       }
       for(const alt of alternates[a.name][i]){
         assert.equal(alt.pairs.length,bankFrame.length);assert(alt.bank>=0&&alt.bank*1024<physical.length);
@@ -171,6 +173,11 @@ function verify(root,out){
       }
       checked++;
     }
+  }
+  // Every bank may hold the Damsel's eye dot, which is drawn as a sprite of its own. Only that exact picture counts.
+  const eye=require('./art-damsel').DAMSEL_EYE_PATTERN;assert.equal(eye.length,128);
+  for(const b of bankUsage.banks)for(let pair=0;pair<b.pairs;pair++){
+    const at=b.id*1024+pair*32;if(eye.every((v,i)=>pixel(physical,at+(i>>6)*16,i&7,(i>>3)&7)===v))bankCoverage[b.id].add(pair);
   }
   for(const b of bankUsage.banks)assert.equal(bankCoverage[b.id].size,b.pairs,`unused pair in physical bank ${b.id}`);
   const time=(name,state='default')=>sp.meta[name].states[state].steps.map(s=>s[1]);
