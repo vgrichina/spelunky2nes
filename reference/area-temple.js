@@ -608,7 +608,11 @@ function after(w){
 // ---- the interface
 const steps={hawkman,tombLord,fly,magma,magmaMan,psychicWaveP:waveP,smashTrap:smash,smashTrapLit:smash,ceilingTrap:ceiling,stoneDoor:door,stoneDoorLow:door};
 const touches={hawkman:hawkTouch,tombLord:lordTouch};
-function touch(o,w){if(!o.dead)touches[o.type]?.(o,w);}
+function touch(o,w){
+    if(o.dead)return;
+    touches[o.type]?.(o,w);
+    if(o.type==='hawkman'&&plays(o,o.fast?2:1,2)&&o.pic===2){o.status=Y.IDLE;o.pic=0;}
+}
 function step(o,w){
     if(o.moved===w.time)return;                     // magma just thrown up has had its first step
     const creature=o.category==='creature';
@@ -618,10 +622,12 @@ function step(o,w){
     if(w.nes&&o.active&&!o.held&&(o.type==='hawkman'||o.type==='tombLord'))A.parts.spearsHit(o,w,o.type==='hawkman');
     if(o.twice)o.twice(o,w);                        // see area-jungle.js
     if(w.hasLava&&creature&&o.type!=='magmaMan'&&active(o,w)&&drowned(o,w))return;
-    steps[o.type](o,w);if(!o.dead)touch(o,w);
+    steps[o.type](o,w);
     if(o.dead)return;
-    if(o.type==='hawkman'){if(plays(o,o.fast?2:1,2)&&o.pic===2){o.status=Y.IDLE;o.pic=0;}}
-    else if(o.type==='tombLord'&&plays(o,o.status===R.ATTACK?2:1,4)){
+    if(o.type==='hawkman'&&w.contacts&&o.status<S.STUNNED&&meets(o,w.hero,w)&&Math.abs(w.hero.x-o.x-8)<=8)w.contacts.push(o);
+    else touch(o,w);
+    if(o.dead)return;
+    if(o.type==='tombLord'&&plays(o,o.status===R.ATTACK?2:1,4)){
         const p=o.pic&3;
         if(p===2){o.facing=-o.facing;o.status=R.WALK;}
         if(p===3){o.status=R.IDLE;o.counter=30;}

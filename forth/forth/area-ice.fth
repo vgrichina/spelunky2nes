@@ -335,6 +335,48 @@ bites: jmp ABITE
 beside: .byte 16 0
 flung: .byte $FA 6
 END-CODE
+CODE AYETI_ANIMATE
+  lda AYA,x            \ his pictures: when he has thrown the hero he stands again
+  and #15
+  clc
+  adc #1
+  ldy APIC,x
+  cmp lengths-AP_YETI,y
+  bcc counts
+  sbc lengths-AP_YETI,y
+  cpy #AP_YETI+2
+  bne counts
+  pha
+  lda #0
+  sta MSTAT,x
+  sta APIC,x
+  pla
+counts: sta MT
+  lda AYA,x
+  and #$F0
+  ora MT
+  sta AYA,x
+  lda #0
+  rts
+lengths: .byte 2 8 14 10 2 2 2 2 2 10 2
+END-CODE
+CODE AYETI_RESTORE
+  jsr APLACE
+  lda AYB,x
+  lsr a
+  lda #0
+  bcc load
+  lda #16
+load: jsr MLOAD
+  jsr AYETIAT
+  jmp AYETI_ANIMATE
+END-CODE
+CODE AYETI_OFFER
+  jmp AYETI_RESTORE
+  .rep 4
+  .byte 0
+  .end
+END-CODE
 CODE AYETI \ the yeti in slot X. A = 0: done
   lda AYB,x
   lsr a
@@ -579,31 +621,19 @@ held: cpx MHOLDS
 h2: iny
 h3: tya
   sta APIC,x
-touches: jsr AYETIAT
-  lda AYA,x            \ his pictures: when he has thrown the hero he stands again
-  and #15
-  clc
-  adc #1
-  ldy APIC,x
-  cmp lengths-AP_YETI,y
-  bcc counts
-  sbc lengths-AP_YETI,y
-  cpy #AP_YETI+2
-  bne counts
-  pha
-  lda #0
-  sta MSTAT,x
-  sta APIC,x
-  pla
-counts: sta MT
-  lda AYA,x
-  and #$F0
-  ora MT
-  sta AYA,x
+touches: lda MSTAT,x
+  cmp #98
+  bcs animate
+  jsr AMEETS
+  bcc animate
+  lda MDXL
+  cmp #17
+  bcs animate
+  jsr AYETI_OFFER
   lda #0
   rts
+animate: jmp AYETI_ANIMATE
 ways: .byte $FE 1
-lengths: .byte 2 8 14 10 2 2 2 2 2 10 2
 END-CODE
 CODE AICE \ the creature in slot X. A = 0: done
   lda OTYPE,x

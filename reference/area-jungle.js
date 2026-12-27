@@ -728,7 +728,11 @@ function revive(w,place=w.entrance){
 const steps={frog:hopper,fireFrog:hopper,zombie:hopper,monkey,manTrap,piranha:fish,deadFish:fish,jaws,vampire};
 const LAND=new Set(['frog','fireFrog','zombie','monkey','manTrap','vampire']);          // those that spears hurt
 const touches={monkey:monkeyTouch,manTrap:manTrapTouch,vampire:vampireTouch};
-function touch(o,w){if(!o.dead)(touches[o.type]||plainTouch)(o,w);}
+function touch(o,w){
+    if(o.dead)return;
+    (touches[o.type]||plainTouch)(o,w);
+    if(o.type==='manTrap')manTrapAnim(o);
+}
 function step(o,w){
     // w.nes: how the 6502 version differs, to compare the two: one window for all, pictures stand still outside it, who is carried is always awake, and
     // things and prey are looked for in every fourth step only; a caveman bitten to death lies dead at once, not after his next step.
@@ -746,12 +750,14 @@ function step(o,w){
         }
         steps[o.type](o,w);
         if(!o.dead){
+            const trap=o.type==='manTrap',monkey=o.type==='monkey',human=trap||o.type==='vampire';
             if(w.contacts&&C.contactRank.has(o.type)){
-                if(meets(o,w.hero)&&Math.abs(w.hero.x-o.x-8)<=12)w.contacts.push(o);
+                if(meets(o,w.hero)&&Math.abs(w.hero.x-o.x-8)<=(human?8:monkey?4:12)&&(!monkey||o.status!==S.GRAB))w.contacts.push(o);
+                else if(trap||monkey)touch(o,w);
             }else touch(o,w);
         }
-    }
-    if(!o.dead&&(o.active||!w.nes))if(o.type==='manTrap')manTrapAnim(o);else if(o.type==='jaws')jawsAnim(o);
+    }else if(!o.dead&&!w.nes&&o.type==='manTrap')manTrapAnim(o);
+    if(!o.dead&&(o.active||!w.nes)&&o.type==='jaws')jawsAnim(o);
 }
 // amount: 1 whip, 2 machete or mattock, 30 bomb. by: the thing that hit, for its speed.
 function hit(o,w,amount,source='whip',fromX=w.hero.x,by=null){

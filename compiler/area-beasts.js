@@ -183,6 +183,13 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
     { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-shop', old: [0x18, 0x60] });
   patchBridge('CCONTACT', [16], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-big' });
   patchBridge('CCONTACT', [17], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant', optional: true });
+  const areaContact = (bank, offer, immediate) => patchBridge(offer, [bank], contact,
+    { old: [0x4C, ...lo(mobSymbols(bank, immediate))] });
+  areaContact(42, 'ATRAP_OFFER', 'ATRAP_RESTORE');
+  areaContact(41, 'AMONKEY_OFFER', 'AMONKEY_RESTORE');
+  areaContact(46, 'AYETI_OFFER', 'AYETI_RESTORE');
+  areaContact(50, 'AHAWK_OFFER', 'AHAWK_RESTORE');
+  areaContact(43, 'AVAMPIRE_OFFER', 'AVAMPIRE_RESTORE');
   patchBridge('AHOPPER_CONTACT', [40],
     [0x20, ...lo(mobSymbols(40, 'AMEETS')), 0x90, contact.length, ...contact, 0x60],
     { old: [0x4C, ...lo(mobSymbols(40, 'ATOUCH'))] });

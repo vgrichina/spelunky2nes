@@ -6,6 +6,7 @@ DRAW_BOUNDS CONSTANT CONTACT_HEAD   \ slot + 1, zero when empty; second byte is 
 13 CONSTANT CONTACT_DY
 14 CONSTANT CONTACT_KIND
 15 CONSTANT CONTACT_DAMAGE
+E1 CONSTANT CONTACT_GIANT
 E2 CONSTANT CONTACT_SKELETON
 E3 CONSTANT CONTACT_GHOST
 
@@ -64,15 +65,23 @@ rank: tay
   lda ranks,y
   rts
 \ Rank by original object number. Index by the ROM's stored type.
-ranks: .byte $FF 5 2 4 $FF 1 $FF 8       \ $00-$07: snake, bat, hanging spider, caveman, keeper
+ranks: .byte $FF 6 2 4 14 1 $FF 11       \ $00-$07: snake, bat, hanging spider, hanging giant, caveman, keeper
   .rep 77
   .byte $FF
   .end
-  .byte 10 $FF $FF 6 11                  \ $55-$59: zombie, frog, fire frog
-  .rep 134
+  .byte 13 18 5 7 17 16                  \ $55-$5A: zombie, vampire, man trap, frog, fire frog, monkey
+  .rep 5
   .byte $FF
   .end
-  .byte 3 $FF 7 9                        \ $E0-$E3: spider, skeleton, ghost
+  .byte 8                              \ yeti
+  .rep 6
+  .byte $FF
+  .end
+  .byte 9                              \ hawkman
+  .rep 120
+  .byte $FF
+  .end
+  .byte 3 15 10 12                        \ $E0-$E3: spider, giant spider, skeleton, ghost
   .rep 28
   .byte $FF
   .end
@@ -96,6 +105,20 @@ next: ldx CONTACT_HEAD
   beq keeper
   cmp #CONTACT_GHOST
   beq ghost
+  cmp #IT_MANTRAP
+  beq mantrap
+  cmp #IT_MONKEY
+  beq monkey
+  cmp #IT_YETI
+  beq yeti
+  cmp #IT_HAWKMAN
+  beq hawkman
+  cmp #IT_VAMPIRE
+  beq vampire
+  cmp #CONTACT_GIANT
+  beq giant
+  cmp #IT_GIANTSPIDERHANG
+  beq giant
   lda CONTACT_HEAD+1
   beq apply
   \ Only the zombie and fire frog reach this recheck after a keeper throw.
@@ -106,6 +129,11 @@ next: ldx CONTACT_HEAD
   bcc next
 apply: jsr contact
   jmp next
+giant: jsr giant_contact
+  jmp next
+done: pla
+  tax
+  rts
 keeper: lda H_STUN
   bne next
   lda #$98
@@ -115,7 +143,8 @@ keeper: lda H_STUN
   ldy #$B4           \ MKTOUCH: test the current overlap before hitting or throwing
   jsr IG_FAR
   lda H_STUN
-  sta CONTACT_HEAD+1
+  beq next
+  jsr after_throw
   jmp next
 ghost: jsr place
   lda #$91
@@ -126,15 +155,137 @@ ghost: jsr place
   ldy #$F0           \ MGHOST_HIT
   jsr IG_FAR
   jmp next
+mantrap: lda #$AA
+  bne area_contact
+monkey: lda #$A9
+  bne area_contact
+yeti: lda #$AE
+  bne area_contact
+hawkman: lda #$B2
+  bne area_contact
+vampire: lda #$AB
+area_contact: ldy #$F9  \ the species' contact entry at $DFFA
+  jsr IG_FAR
+  jmp next
 place:
   .rep 4
   lda OXL+I*64,x
   sta I
   .end
   rts
-done: pla
-  tax
+after_throw: lda #0
+  sta CONTACT_HEAD
+  ldy #0
+look: cpy IG_CREATURES
+  bcs looked
+  ldx IG_CORDER,y
+  lda OFL,x
+  and #1
+  beq skip
+  lda OTYPE,x
+  cmp #CONTACT_GHOST
+  bne hopper
+  lda OXF,x
+  bne near
+  beq skip
+hopper: cmp #CONTACT_GIANT
+  beq alive_hopper
+  cmp #IT_GIANTSPIDERHANG
+  beq alive_hopper
+  cmp #IT_ZOMBIE
+  beq alive_hopper
+  cmp #IT_MONKEY
+  beq alive_hopper
+  cmp #IT_VAMPIRE
+  beq alive_hopper
+  cmp #IT_FIREFROG
+  bne skip
+alive_hopper: lda OHP,x
+  beq skip
+  bmi skip
+near: sec
+  lda H_X
+  sbc OXL,x
+  sta CONTACT_DX
+  lda H_X+1
+  sbc OXH,x
+  sta CONTACT_SIDE
+  lda CONTACT_DX
+  clc
+  adc #32
+  cmp #65
+  bcs skip
+  \ Either half of the signed window must agree in the high byte.
+  lda CONTACT_DX
+  bmi left
+  lda CONTACT_SIDE
+  beq offer
+  bne skip
+left: lda CONTACT_SIDE
+  cmp #$FF
+  bne skip
+offer: tya
+  pha
+  jsr CONTACT_QUEUE
+  pla
+  tay
+skip: iny
+  bne look
+looked: lda #1
+  sta CONTACT_HEAD+1
   rts
+giant_contact: jsr place
+  lda #$91
+  ldy #$F3           \ MGIANT_MEETS
+  jsr IG_FAR
+  bcs giant_air
+  rts
+giant_air: lda H_STATE
+  cmp #15
+  beq giant_height
+  cmp #16
+  bne giant_side
+giant_height: lda CONTACT_DY
+  bmi giant_stomp
+  bne giant_side
+  lda OTYPE,x
+  cmp #IT_GIANTSPIDERHANG
+  bne giant_side
+  lda $12            \ MDYL after MGIANT_MEETS
+  cmp #16
+  bcc giant_stomp
+giant_side: lda OTYPE,x
+  cmp #CONTACT_GIANT
+  bne giant_bite
+  lda H_INVINCIBLE
+  ora H_INVINCIBLE+1
+  bne giant_done
+  lda H_HP
+  bne giant_hp
+  dec H_HP+1
+giant_hp: dec H_HP    \ the jumping giant takes two, the hanger only one
+giant_bite: lda #$8F
+  ldy #$F0
+  jsr IG_FAR
+  bcc giant_done
+  lda OTYPE,x
+  cmp #CONTACT_GIANT
+  bne giant_done
+  clc
+  lda $12
+  adc #16
+  lda CONTACT_DY
+  adc #0
+  bpl giant_done
+  lda #$FA
+  sta H_VY+1
+  lda #0
+  sta H_VY
+giant_done: rts
+giant_stomp: lda #$8F
+  ldy #$ED
+  jsr IG_FAR
+  jmp loot_stomp
 contact: sec
   lda H_X
   sbc OXL,x
@@ -196,7 +347,7 @@ stomp: lda #$8F
   beq area
   lda OTYPE,x
   cmp #CONTACT_SKELETON
-  beq skeleton
+  beq loot_stomp
   lda OHP,x
   sec
   sbc CONTACT_DAMAGE
@@ -210,7 +361,7 @@ gone: lda #0
   sta OTYPE,x
   sta $7025          \ MGONE; the existing sweep will release the slot
 out: rts
-skeleton: lda CONTACT_DAMAGE
+loot_stomp: lda CONTACT_DAMAGE
   sta $7212
   lda #3
   sta $7213
@@ -218,7 +369,7 @@ skeleton: lda CONTACT_DAMAGE
   sta $7210
   lda H_X+1
   sta $7211
-  jmp CREATURE_HIT   \ a slain skeleton leaves its skull through the usual hit path
+  jmp CREATURE_HIT_BODY   \ keep loot on the damage path and effects on the stomp path
 human: lda OSTATUS,x
   and #$BF
   sta OSTATUS,x

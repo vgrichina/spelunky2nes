@@ -18,6 +18,22 @@ HEX
 71D8 CONSTANT MHOLDS
 7025 CONSTANT MGONE
 702E CONSTANT MFLY
+CODE ACONTACT_RANDOM_IN
+  ldy #3
+copy: lda MRANDOM,y
+  sta MRX,y
+  dey
+  bpl copy
+  rts
+END-CODE
+CODE ACONTACT_RANDOM_OUT
+  ldy #3
+copy: lda MRX,y
+  sta MRANDOM,y
+  dey
+  bpl copy
+  rts
+END-CODE
 CODE ASPLIT
   lda APIC,x
   lsr a

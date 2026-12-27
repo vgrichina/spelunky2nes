@@ -300,6 +300,51 @@ above: bpl some
 none: lda #0
 some: rts
 END-CODE
+CODE AHAWK_ANIMATE
+  ldy AREC             \ his pictures: when he has thrown the hero he stands again
+  lda AR2,y
+  and #4
+  cmp #4               \ two steps at once if he has run
+  lda AR0,y
+  adc #1
+  ldy APIC,x
+  cmp lengths-AP_HAWKMAN,y
+  bcc counts
+  sbc lengths-AP_HAWKMAN,y
+  cpy #AP_HAWKMAN+2
+  bne counts
+  pha
+  lda #0
+  sta MSTAT,x
+  lda #AP_HAWKMAN
+  sta APIC,x
+  pla
+counts: ldy AREC
+  sta AR0,y
+  jsr AJOIN
+  lda #0
+  rts
+lengths: .byte 2 8 14 10 2 2 2 2 2 10 2
+END-CODE
+CODE AHAWK_RESTORE
+  jsr ASPLIT
+  jsr APLACE
+  ldy AREC
+  lda AR2,y
+  lsr a
+  lda #0
+  bcc load
+  lda #16
+load: jsr MLOAD
+  jsr AHAWKAT
+  jmp AHAWK_ANIMATE
+END-CODE
+CODE AHAWK_OFFER
+  jmp AHAWK_RESTORE
+  .rep 4
+  .byte 0
+  .end
+END-CODE
 CODE AHAWKMAN \ the hawkman in slot X, or a look that has met the hero: see compiler/area-mobs-cut.js. A = 0: done
   lda OTYPE,x
   cmp #AT_HAWKMAN
@@ -613,31 +658,19 @@ held: cpx MHOLDS
 h2: iny
 h3: tya
   sta APIC,x
-touches: jsr AHAWKAT
-  ldy AREC             \ his pictures: when he has thrown the hero he stands again
-  lda AR2,y
-  and #4
-  cmp #4               \ two steps at once if he has run
-  lda AR0,y
-  adc #1
-  ldy APIC,x
-  cmp lengths-AP_HAWKMAN,y
-  bcc counts
-  sbc lengths-AP_HAWKMAN,y
-  cpy #AP_HAWKMAN+2
-  bne counts
-  pha
-  lda #0
-  sta MSTAT,x
-  lda #AP_HAWKMAN
-  sta APIC,x
-  pla
-counts: ldy AREC
-  sta AR0,y
+touches: lda MSTAT,x
+  cmp #98
+  bcs animate
+  jsr AMEETS
+  bcc animate
+  lda MDXL
+  cmp #17
+  bcs animate
   jsr AJOIN
+  jsr AHAWK_OFFER
   lda #0
   rts
+animate: jmp AHAWK_ANIMATE
 ways: .byte $FE 1
-lengths: .byte 2 8 14 10 2 2 2 2 2 10 2
 END-CODE
 DECIMAL

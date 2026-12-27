@@ -479,6 +479,93 @@ CODE ASITS \ its place is his place and AR0, AR1; it looks where he does. In the
   sta OSTATUS,x
   rts
 END-CODE
+CODE AMONKEY_HERO
+  jsr AMEETS
+  bcc tout
+  lda MSTAT,x
+  cmp #7
+  beq tout
+  lda MDXL             \ at most 4 from its middle
+  cmp #4
+  bcc tout
+  cmp #13
+  bcs tout
+  lda #2
+  jsr ASTOMPED
+  bcc side
+  jsr MSTOMP
+  dec OHP,x
+  lda #8               \ oMonkey.gml:398
+  sta OLDNOISE
+tout: rts
+side: lda H_INVINCIBLE
+  ora H_INVINCIBLE+1
+  bne tout
+  ldy AREC
+  lda AR0,y
+  bne tout
+  lda MDXL             \ x - his, y - his
+  eor #$FF
+  clc
+  adc #1
+  sta AR0,y
+  lda MDYL
+  bmi highest
+  cmp #6
+  bcs s6
+  lda #6
+s6: cmp #11
+  bcc s10
+  lda #10
+s10: eor #$FF
+  clc
+  adc #1
+  bne sety
+highest: lda #$FA
+sety: sta AR1,y
+  jsr AHALT
+  lda #7
+  sta MSTAT,x
+  jsr ASITS
+  lda #41
+  jsr MROLLN
+  clc
+  adc #40
+  sta MTIME,x
+  rts
+END-CODE
+CODE AMONKEY_ITEMS
+  ldy AREC
+  lda AR2,y
+  and #63
+  bne joins
+  lda MSTAT,x
+  cmp #7
+  beq joins
+  jsr ATHROWS
+joins: jsr AJOIN
+  lda #0
+  rts
+END-CODE
+CODE AMONKEY_RESTORE
+  jsr ASPLIT
+  jsr APLACE
+  lda #0
+  jsr MLOAD
+  jsr AMONKEY_HERO
+  jmp AMONKEY_ITEMS
+END-CODE
+CODE AMONKEY_OFFER
+  jmp AMONKEY_RESTORE
+  .rep 4
+  .byte 0
+  .end
+END-CODE
+CODE AMONKEY_LATE
+  jsr ACONTACT_RANDOM_IN
+  jsr AMONKEY_RESTORE
+  jmp ACONTACT_RANDOM_OUT
+END-CODE
 CODE AMONKEY \ the creature in slot X. A = 0: done
   jsr ASPLIT
   jsr ATURN
@@ -635,15 +722,21 @@ down: ldy #0
   ldy #4
 shows: tya
   sta APIC,x
-  jsr touch
-  ldy AREC
-  lda AR2,y
-  and #63
-  bne joins
+  jsr AMEETS
+  bcc items
+  lda MDXL
+  sec
+  sbc #4
+  cmp #9
+  bcs items
   lda MSTAT,x
   cmp #7
-  beq joins
-  jsr ATHROWS
+  beq items
+  jsr AJOIN
+  jsr AMONKEY_OFFER
+  lda #0
+  rts
+items: jmp AMONKEY_ITEMS
 joins: jsr AJOIN
   lda #0
   rts
@@ -803,58 +896,5 @@ a2: lda MCB
   lda #3
   jsr AFORWARD
   jmp over
-touch: jsr AMEETS
-  bcc tout
-  lda MSTAT,x
-  cmp #7
-  beq tout
-  lda MDXL             \ at most 4 from its middle
-  cmp #4
-  bcc tout
-  cmp #13
-  bcs tout
-  lda #2
-  jsr ASTOMPED
-  bcc side
-  jsr MSTOMP
-  dec OHP,x
-  lda #8               \ oMonkey.gml:398
-  sta OLDNOISE
-tout: rts
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne tout
-  ldy AREC
-  lda AR0,y
-  bne tout
-  lda MDXL             \ x - his, y - his
-  eor #$FF
-  clc
-  adc #1
-  sta AR0,y
-  lda MDYL
-  bmi highest
-  cmp #6
-  bcs s6
-  lda #6
-s6: cmp #11
-  bcc s10
-  lda #10
-s10: eor #$FF
-  clc
-  adc #1
-  bne sety
-highest: lda #$FA
-sety: sta AR1,y
-  jsr AHALT
-  lda #7
-  sta MSTAT,x
-  jsr ASITS
-  lda #41
-  jsr MROLLN
-  clc
-  adc #40
-  sta MTIME,x
-  rts
 END-CODE
 DECIMAL

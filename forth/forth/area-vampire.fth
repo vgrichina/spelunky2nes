@@ -318,6 +318,53 @@ right: lda #1
 set: sta OFACE,x
 same: rts
 END-CODE
+CODE AVAMPIRE_HERO
+  lda MSTAT,x
+  cmp #98
+  bcs out
+  jsr AMEETS
+  bcc out
+  lda MDXL             \ at most 8 from its middle
+  bmi out
+  cmp #17
+  bcs out
+  lda #5
+  jsr ASTOMPED
+  bcc side
+  jsr ASTOMP_CREDIT
+  lda MT
+  jsr ALESS
+  jsr ATHROWN
+  lda #60
+  sta MTIME,x
+  rts
+side: lda H_INVINCIBLE
+  ora H_INVINCIBLE+1
+  bne out
+  jsr ABITE
+  lda MDYH             \ from above he is thrown up too
+  bpl drinks
+  lda #0
+  sta H_VY
+  lda #$FA
+  sta H_VY+1
+drinks: jsr ABLEEDS
+  bcc out
+  inc OHP,x
+out: rts
+END-CODE
+CODE AVAMPIRE_RESTORE
+  jsr ASPLIT
+  jsr APLACE
+  jsr AVAMPIRE_HERO
+  jmp AJOIN
+END-CODE
+CODE AVAMPIRE_OFFER
+  jmp AVAMPIRE_RESTORE
+  .rep 4
+  .byte 0
+  .end
+END-CODE
 CODE AVAMPIRE \ the creature in slot X. A = 0: done
   jsr ASPLIT
   cpx MHOLDS
@@ -717,33 +764,13 @@ over: jsr slows
 setpic: sta APIC,x
   jsr AMEETS
   bcc all
-  lda MDXL             \ at most 8 from its middle
-  bmi all
+  lda MDXL
   cmp #17
   bcs all
-  lda #5
-  jsr ASTOMPED
-  bcc side
-  jsr ASTOMP_CREDIT
-  lda MT
-  jsr ALESS
-  jsr ATHROWN
-  lda #60
-  sta MTIME,x
-  bne all
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne all
-  jsr ABITE
-  lda MDYH             \ from above he is thrown up too
-  bpl drinks
+  jsr AJOIN
+  jsr AVAMPIRE_OFFER
   lda #0
-  sta H_VY
-  lda #$FA
-  sta H_VY+1
-drinks: jsr ABLEEDS
-  bcc all
-  inc OHP,x
+  rts
 all: jsr AJOIN
   lda #0
   rts

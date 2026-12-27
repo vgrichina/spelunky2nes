@@ -31,10 +31,38 @@ if (what === 'mines') {
     edit(F + 'mobs-giant.fth', find('MLADY_SPEAR'), match =>
       match.replace('END-CODE', '  .rep 5\n  .byte 0\n  .end\nEND-CODE'));
     const giants = read(path.join(dir, F + 'mobs-giant.fth'));
+    const giantMeets = `CODE MGIANT_NEAR
+  sta MBOX
+  jsr MOVERLAP
+  bcc out
+  lda MDXL
+  cmp #33
+  bcs out
+  sec
+  rts
+out: clc
+  rts
+END-CODE
+CODE MGIANT_MEETS
+  lda OTYPE,x
+  cmp #MT_GIANT
+  bne hangs
+  jsr MLOWER
+  lda #0
+  beq box
+hangs: lda #$30
+box: sta MBOX
+  jsr MDIST
+  lda MBOX
+  jmp MGIANT_NEAR
+END-CODE
+`;
+    edit(F + 'mobs-giant.fth', find('MGTOUCH'), bridge('MGCONTACT') + giantMeets +
+      'CODE MGTOUCH\n  tya\n  .rep 4\n  asl a\n  .end\n  jsr MGIANT_NEAR\n  bcc out\n  jmp MGCONTACT\nout: rts\nEND-CODE\n');
     const ghostMeets = 'CODE MGHOST_MEETS\n  jsr MDIST\n  lda #$40\n  sta MBOX\n  jmp MOVERLAP\nEND-CODE\n';
-    edit(F + 'mobs-giant.fth', find('MGHOST'), bridge('MGCONTACT') + ghostMeets + word(giants, 'MGHOST')
+    edit(F + 'mobs-giant.fth', find('MGHOST'), ghostMeets + word(giants, 'MGHOST')
       .replace('jmp MGHOST_HIT', 'jmp MGCONTACT'));
-    edit('forth/mobs.sh', 'MOBS_ONE MOBS_MAKE MTABLES', 'MOBS_ONE MOBS_MAKE MGHOST_MEETS MTABLES');
+    edit('forth/mobs.sh', 'MOBS_ONE MOBS_MAKE MTABLES', 'MOBS_ONE MOBS_MAKE MGHOST_MEETS MGIANT_MEETS MTABLES');
     const shop = read(path.join(dir, F + 'mobs-shop.fth'));
     edit(F + 'mobs-shop.fth', find('MKTOUCH'), bridge('MKCONTACT') + word(shop, 'MKTOUCH')
       .replace('jmp MBLOW', 'jmp MOBS_HIT').replace('jmp MAWAY', 'jmp $DFE8'));

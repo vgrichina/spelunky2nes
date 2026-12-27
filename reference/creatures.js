@@ -195,23 +195,34 @@ function touch(o,w){
             // Only caveman and giant spider throw him up, and only from above; the others leave his vertical speed as it is.
             const vx=h.x<o.x?-6:6,vy=h.y<o.y&&(o.type==='caveman'||o.type==='giantSpider')?-6:null;
             // oEnemy 4_271 and oCaveman 4_271 push first and take a heart only if life is positive.
-            if(h.hp<=0&&o.type!=='shopkeeper'&&contactRank.has(o.type)){
+            if(h.hp<=0&&o.type!=='shopkeeper'&&!wide&&contactRank.has(o.type)){
                 h.invincible=30;h.vx=F(vx);if(vy!==null)h.vy=F(vy);
             }else H.hurt(h,o.type==='giantSpider'?2:1,vx,vy);
         }
     }
 }
 // Original object order for the ordinary contacts that can land in the same pass.
-const contactRank=new Map(['caveman','bat','spider','spiderHang','snake','frog','skeleton','shopkeeper','ghost','zombie','fireFrog'].map((type,i)=>[type,i]));
+const contactRank=new Map(['caveman','bat','spider','spiderHang','manTrap','snake','frog','yeti','hawkman','skeleton','shopkeeper','ghost','zombie','giantSpiderHang','giantSpider','monkey','fireFrog','vampire'].map((type,i)=>[type,i]));
 function offerContact(o,w){
     if(!w.contacts || !contactRank.has(o.type)){module.exports.touch(o,w);return;}
     const h=w.hero;
-    if(!o.dead&&!h.dead&&o.status<98&&overlaps(box(o),box(h))&&(o.type==='ghost'||Math.abs(h.x-o.x-8)<=(o.type==='caveman'||o.type==='shopkeeper'?8:12)))w.contacts.push(o);
+    const wide=giant(o),reach=wide?16:o.type==='caveman'||o.type==='shopkeeper'?8:12;
+    if(!o.dead&&!h.dead&&o.status<98&&overlaps(box(o),box(h))&&(o.type==='ghost'||Math.abs(h.x-o.x-(wide?16:8))<=reach))w.contacts.push(o);
 }
 function resolveContacts(w){
     const hits=w.contacts;
     hits.sort((a,b)=>contactRank.get(a.type)-contactRank.get(b.type));
-    for(const o of hits)module.exports.touch(o,w);
+    const h=w.hero;
+    for(let i=0;i<hits.length;i++){
+        const o=hits[i],x=h.x,y=h.y;
+        module.exports.touch(o,w);
+        if(o.type==='shopkeeper'&&(h.x!==x||h.y!==y)){
+            // The runner tests later pairs where the keeper put the hero.
+            const later=w.objects.filter(p=>!p.dead&&(p.type==='ghost'?p.status!==0:
+                p.active&&p.hp>0&&(p.type==='zombie'||p.type==='fireFrog'||giant(p)||p.type==='vampire'||p.type==='monkey'&&Math.abs(h.x-p.x)<=32)));
+            hits.splice(i+1,hits.length,...later.sort((a,b)=>contactRank.get(a.type)-contactRank.get(b.type)));
+        }
+    }
     w.contacts=null;
 }
 function sight(o,w){

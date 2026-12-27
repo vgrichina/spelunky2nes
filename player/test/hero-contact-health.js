@@ -73,11 +73,12 @@ for (const hp of [1, 2]) {
   check(finish(), [hp - 1, +(hp === 1), 30, 1536], `${hp} HP, queued + queued`);
 
   ready(hp);
+  // Frog 554 runs before vampire 915, whose event checks invulnerability.
   const next = place('FROG', 218, 112, 0, 20);
-  place('VAMPIRE', 210, 112, 0, 20);
-  check(stepToFlush(), [next], `${hp} HP, frog queued with vampire`);
-  check(['H_HP', 'H_INVINCIBLE'].map(read), [hp - 1, 30], `${hp} HP, vampire hit before flush`);
-  check(finish(), [hp - 1, +(hp === 1), 30, 1536], `${hp} HP, queued + direct`);
+  const vampire = place('VAMPIRE', 210, 112, 0, 20);
+  check(stepToFlush(), [next, vampire], `${hp} HP, frog then vampire queued`);
+  check(['H_HP', 'H_INVINCIBLE'].map(read), [hp, 0], `${hp} HP, before either hit`);
+  check(finish(), [hp - 1, +(hp === 1), 30, -1536], `${hp} HP, frog wins against vampire`);
 
   ready(hp);
   const trapFrog = place('FROG', 216, 112, 0, 20);

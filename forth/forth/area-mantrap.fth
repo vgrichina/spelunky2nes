@@ -395,6 +395,124 @@ below: .byte 15 7 15
 reach: .byte 29 27 27
 above: .byte 0 $F8 1
 END-CODE
+CODE ATRAP_FINISH \ hero contact, then prey and animation
+  jsr AMEETS
+  bcc prey
+  lda MDXL             \ at most 8 from its middle
+  bmi prey
+  cmp #17
+  bcs prey
+  lda MSPIKES
+  bne feet
+  lda MSTAT,x
+  cmp #97
+  bne side
+feet: lda H_STUN
+  bne side
+  lda #5
+  jsr ASTOMPED
+  bcc side
+  jsr ASTOMP_CREDIT
+  lda MT
+  jsr ALESS
+  jsr ATHROWN
+  lda #200
+  jsr stunned
+  jmp anim
+prey: jsr APREY
+  jmp anim
+side: lda AHIDDEN
+  ora H_INVINCIBLE
+  ora H_INVINCIBLE+1
+  bne prey
+  lda MSTAT,x
+  cmp #97
+  bcs prey
+  lda MDXL             \ he is eaten
+  cmp #9
+  lda #0
+  rol a
+  jsr AEATS
+  lda #<9999
+  sta H_INVINCIBLE
+  lda #>9999
+  sta H_INVINCIBLE+1
+  lda #1
+  sta AHIDDEN
+  sta H_BOUNCED
+  sta H_DEAD
+  lda #0
+  sta H_BOUNCED+1
+  sta H_DEAD+1
+  sta H_HP
+  sta H_HP+1
+  ldy OFACE,x
+  lda ways,y
+  sta MQX
+  lda #$FC
+  sta MQX+1
+  jsr MLOSE
+anim: ldy AREC
+  lda AR1,y
+  clc
+  adc #1
+  ldy APIC,x
+  cmp lengths-AP_MANTRAP,y
+  bcc counts
+  sbc lengths-AP_MANTRAP,y
+  ldy AREC
+  sta AR1,y
+  lda MSTAT,x
+  cmp #97
+  bne a1
+  dec MSTAT,x          \ it falls asleep
+  lda #AP_MANTRAP+2
+  sta APIC,x
+  bne joins
+a1: lda APIC,x
+  cmp #AP_MANTRAP+2
+  bne joins
+  lda #98              \ and wakes, stunned for 400 steps
+  sta MSTAT,x
+  sta MFLY
+  inc APIC,x
+  lda #144
+  jsr stunned
+  ora #4
+  sta AR2,y
+joins: jsr AJOIN
+  lda #0
+  rts
+counts: ldy AREC
+  sta AR1,y
+  jsr AJOIN
+  lda #0
+  rts
+stunned: sta MTIME,x
+  ldy AREC
+  lda AR2,y
+  and #$FB
+  sta AR2,y
+  rts
+lengths: .byte 8 28 32 10
+ways: .byte $FE 2
+END-CODE
+CODE ATRAP_RESTORE
+  jsr ASPLIT
+  jsr APLACE
+  jmp ATRAP_FINISH
+END-CODE
+CODE ATRAP_OFFER
+  jmp ATRAP_RESTORE
+  .rep 4
+  .byte 0
+  .end
+END-CODE
+CODE ATRAP_LATE
+  jsr ACONTACT_RANDOM_IN
+  jsr ATRAP_RESTORE
+  jmp ACONTACT_RANDOM_OUT
+END-CODE
 CODE AMANTRAP \ the creature in slot X. A = 0: done
   jsr ASPLIT
   cpx MHOLDS
@@ -610,104 +728,14 @@ rolls: lda #100
   jsr ATRAPWAITS
 r3: jmp settles
 touches: jsr AMEETS
-  bcc prey
-  lda MDXL             \ at most 8 from its middle
-  bmi prey
+  bcc finish
+  lda MDXL
   cmp #17
-  bcs prey
-  lda MSPIKES
-  bne feet
-  lda MSTAT,x
-  cmp #97
-  bne side
-feet: lda H_STUN
-  bne side
-  lda #5
-  jsr ASTOMPED
-  bcc side
-  jsr ASTOMP_CREDIT
-  lda MT
-  jsr ALESS
-  jsr ATHROWN
-  lda #200
-  jsr stunned
-  jmp anim
-prey: jsr APREY
-  jmp anim
-side: lda AHIDDEN
-  ora H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne prey
-  lda MSTAT,x
-  cmp #97
-  bcs prey
-  lda MDXL             \ he is eaten
-  cmp #9
-  lda #0
-  rol a
-  jsr AEATS
-  lda #<9999
-  sta H_INVINCIBLE
-  lda #>9999
-  sta H_INVINCIBLE+1
-  lda #1
-  sta AHIDDEN
-  sta H_BOUNCED
-  sta H_DEAD
-  lda #0
-  sta H_BOUNCED+1
-  sta H_DEAD+1
-  sta H_HP
-  sta H_HP+1
-  ldy OFACE,x
-  lda ways,y
-  sta MQX
-  lda #$FC
-  sta MQX+1
-  jsr MLOSE
-anim: ldy AREC
-  lda AR1,y
-  clc
-  adc #1
-  ldy APIC,x
-  cmp lengths-AP_MANTRAP,y
-  bcc counts
-  sbc lengths-AP_MANTRAP,y
-  ldy AREC
-  sta AR1,y
-  lda MSTAT,x
-  cmp #97
-  bne a1
-  dec MSTAT,x          \ it falls asleep
-  lda #AP_MANTRAP+2
-  sta APIC,x
-  bne joins
-a1: lda APIC,x
-  cmp #AP_MANTRAP+2
-  bne joins
-  lda #98              \ and wakes, stunned for 400 steps
-  sta MSTAT,x
-  sta MFLY
-  inc APIC,x
-  lda #144
-  jsr stunned
-  ora #4
-  sta AR2,y
-joins: jsr AJOIN
-  lda #0
-  rts
-counts: ldy AREC
-  sta AR1,y
+  bcs finish
   jsr AJOIN
+  jsr ATRAP_OFFER
   lda #0
   rts
-stunned: sta MTIME,x
-  ldy AREC
-  lda AR2,y
-  and #$FB
-  sta AR2,y
-  rts
-lengths: .byte 8 28 32 10
-ways: .byte $FE 2
+finish: jmp ATRAP_FINISH
 END-CODE
 DECIMAL

@@ -589,7 +589,13 @@ function plain(o,w){                                // oEnemy 4_271, for the UFO
     if(!meets(o,h)||Math.abs(h.x-o.x-8)>12)return;
     if(canStomp(o,h,8))A.parts.stomped(o,w);else if(!h.invincible)bite(o,h);
 }
-function touch(o,w){if(!o.dead&&o.category==='creature')(touches[o.type]||plain)(o,w);}
+function yetiAnimate(o){
+    if(plays(o,1,2)&&o.pic===2){o.status=Y.IDLE;o.pic=0;}
+}
+function touch(o,w){
+    if(!o.dead&&o.category==='creature')(touches[o.type]||plain)(o,w);
+    if(!o.dead&&o.type==='yeti')yetiAnimate(o);
+}
 function step(o,w){
     if(BLOCK.has(o.type))return;
     if(o.type==='yeti'&&o.hit>0&&!(w.nes&&!o.held&&!active(o,w)))o.hit--;      // w.nes: outside the view it stands still altogether
@@ -597,9 +603,15 @@ function step(o,w){
     o.active=o.type==='yetiKing'||o.type==='alienBoss'?(w.nes?active(o,w):active(o,w,36,0)):!w.nes&&o.category==='effect'||active(o,w);
     if(o.active&&o.twice)o.twice(o,w);              // see area-jungle.js
     const on=o.active||w.nes&&o.held;
-    if(on){steps[o.type](o,w);if(!o.dead)touch(o,w);}
+    if(on){
+        steps[o.type](o,w);
+        if(!o.dead){
+            if(o.type==='yeti'&&w.contacts&&o.status<S.STUNNED&&meets(o,w.hero)&&Math.abs(w.hero.x-o.x-8)<=8)w.contacts.push(o);
+            else touch(o,w);
+        }
+    }
     if(o.dead||w.nes&&!on)return;
-    if(o.type==='yeti'){if(plays(o,1,2)&&o.pic===2){o.status=Y.IDLE;o.pic=0;}}
+    if(o.type==='yeti'){if(!on)yetiAnimate(o);}
     else if(o.type==='yetiKing'){
         if(plays(o,o.status===R.ATTACK?2:1,4)){
             const p=o.pic&3;

@@ -11,7 +11,7 @@ const code = fs.readFileSync(path.join(dir, name + '.bank')), sym = fs.readFileS
 const JUMPS = {
   15: [['MSTOMP', 0x1FEE], ['MHURT', 0x1FF1], ['MOBS_NEW', 0x1FF4], ['MOBS_STEP', 0x1FF7, 3], ['MOBS_INIT', 0x1FFA], ['MOBS_STEP', 0x1FFD]],
   16: [['TRAPS_INIT', 0x1FF7], ['TRAPS_STEP', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
-  17: [...(/^.{4} MGHOST_MEETS$/m.test(sym) ? [['MGHOST_MEETS', 0x1FF7]] : []), ['MOBS_MAKE', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
+  17: [...(/^.{4} MGIANT_MEETS$/m.test(sym) ? [['MGIANT_MEETS', 0x1FF4]] : []), ...(/^.{4} MGHOST_MEETS$/m.test(sym) ? [['MGHOST_MEETS', 0x1FF7]] : []), ['MOBS_MAKE', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   23: [['MKTOUCH', 0x1FB5], ['MANGER', 0x1FF1], ['MBODIES', 0x1FF4], ['MOBS_HIT', 0x1FF7], ['MOBS_FIND', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   24: [['MGHOST_HIT', 0x1FF1], ['MKCONTACT_LOAD', 0x1FF4], ['BOULDER_MOVE', 0x1FF7], ['BOULDER_BIRTH', 0x1FFA], ['MOBS_ONE', 0x1FFD]] }[number];
 const STUBS = { 16: 0x1FF0, 23: 0x1FAC }, room = STUBS[number] ?? JUMPS[0][1];   // forks() of compiler/area-beasts.js writes from here on when the game is joined
