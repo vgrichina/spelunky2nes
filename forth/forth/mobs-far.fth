@@ -109,6 +109,31 @@ out: rts
 free: clc
   rts
 END-CODE
+CODE MKCONTACT_LOAD \ set up the keeper's box and terrain again after all creatures have moved
+  lda OXL,x
+  sta MXL
+  lda OXH,x
+  sta MXH
+  lda OYL,x
+  sta MYL
+  lda OYH,x
+  sta MYH
+  lda MXL
+  and #15
+  sta MFX
+  lda MYL
+  and #15
+  sta MFY
+  lda MWIN0,x         \ the keeper's move has cached the grid around its new origin
+  sta MW0
+  lda #0
+  sta MBOX
+  sta MNB
+  lda MUNAL
+  beq dist
+  jsr MNEAR
+dist: jmp MDIST
+END-CODE
 CODE MOBS_ONE \ the creature in slot X, a bullet or the shopkeeper. A = 0: done
   lda OTYPE,x
   cmp #MT_BULLET

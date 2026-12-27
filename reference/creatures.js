@@ -194,18 +194,18 @@ function touch(o,w){
             // Only caveman and giant spider throw him up, and only from above; the others leave his vertical speed as it is.
             const vx=h.x<o.x?-6:6,vy=h.y<o.y&&(o.type==='caveman'||o.type==='giantSpider')?-6:null;
             // oEnemy 4_271 and oCaveman 4_271 push first and take a heart only if life is positive.
-            if(h.hp<=0&&contactRank.has(o.type)){
+            if(h.hp<=0&&o.type!=='shopkeeper'&&contactRank.has(o.type)){
                 h.invincible=30;h.vx=F(vx);if(vy!==null)h.vy=F(vy);
             }else H.hurt(h,o.type==='giantSpider'?2:1,vx,vy);
         }
     }
 }
 // Original object order for the ordinary contacts that can land in the same pass.
-const contactRank=new Map(['caveman','bat','spider','spiderHang','snake','frog','zombie','fireFrog'].map((type,i)=>[type,i]));
+const contactRank=new Map(['caveman','bat','spider','spiderHang','snake','frog','shopkeeper','zombie','fireFrog'].map((type,i)=>[type,i]));
 function offerContact(o,w){
     if(!w.contacts || !contactRank.has(o.type)){module.exports.touch(o,w);return;}
     const h=w.hero;
-    if(!o.dead&&!h.dead&&o.status<98&&overlaps(box(o),box(h))&&Math.abs(h.x-o.x-8)<=(o.type==='caveman'?8:12))w.contacts.push(o);
+    if(!o.dead&&!h.dead&&o.status<98&&overlaps(box(o),box(h))&&Math.abs(h.x-o.x-8)<=(o.type==='caveman'||o.type==='shopkeeper'?8:12))w.contacts.push(o);
 }
 function resolveContacts(w){
     const hits=w.contacts;

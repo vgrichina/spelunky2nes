@@ -7,7 +7,7 @@ const { STATE } = require('../../reference/hero');
 
 const live = new Machine('creature-order'), c = live.constants;
 const types = { snake: c.IT_SNAKE, bat: c.IT_BAT, caveman: c.IT_CAVEMAN,
-  spider: 0xE0, frog: c.IT_FROG, zombie: c.IT_ZOMBIE };
+  spider: 0xE0, frog: c.IT_FROG, zombie: c.IT_ZOMBIE, shopkeeper: c.IT_SHOPKEEPER };
 const here = [40, 120];
 const trials = [
   // Bat 352 precedes snake 552. Caveman 325 precedes spider 366.
@@ -16,6 +16,7 @@ const trials = [
   ['caveman and spider stomp', 1, [40, 112], true, [['spider', 36, 115, 2, 20], ['caveman', 32, 115, 2, 20]]],
   // Frog 554 precedes zombie 744.
   ['frog and zombie', 5, [216, 120], false, [['zombie', 218, 112, 0, 20], ['frog', 208, 112, 0, 20]]],
+  ['bat and keeper', 3, [104, 504], false, [['shopkeeper', 92, 495, 2, 20], ['bat', 105, 489, 0, 0]]],
   ['two bats', 1, here, false, [['bat', 32, 114, 0, 0], ['bat', 42, 114, 0, 0]], true],
 ];
 const failures = [];
@@ -26,10 +27,11 @@ function check(actual, expected, label) {
 
 function checkOrder([name, level, [x, y], airborne, creatures, sameType], reverse) {
   const label = name + (reverse ? ', reverse creation' : ', listed creation');
-  const world = createWorld(level, 1), h = world.hero;
+  const seed = name === 'bat and keeper' ? 2973488219 : 1;
+  const world = createWorld(level, seed), h = world.hero;
   const state = airborne ? STATE.FALLING : STATE.RUNNING;
   const vy = airborne ? 512 : 0, fallTimer = airborne ? 32 : 0;
-  live.execute(`level 1 ${level}`);
+  live.execute(`level ${seed} ${level}`);
   live.execute(`put ${x} ${y}`);
   live.write(c.H_STATE, state, 2);
   live.write(c.H_VY, vy, 2);
@@ -52,7 +54,12 @@ function checkOrder([name, level, [x, y], airborne, creatures, sameType], revers
 
   live.execute('pad NONE 1');
   world.step();
-  const knockback = sameType && reverse ? -1536 : 1536;
+  const knockback = name === 'bat and keeper' || sameType && reverse ? -1536 : 1536;
+  if (name === 'bat and keeper') {
+    const keeper = placed.get('shopkeeper');
+    check([live.read(c.H_X, 2), live.read(c.H_Y, 2), live.read(c.OXF + keeper.slot)], [x, y, 2], 'ROM position, ' + label);
+    check([h.x, h.y, keeper.creature.status], [x, y, 2], 'reference position, ' + label);
+  }
   const expected = airborne ? [4, 0, -1198, 0, 0] : [3, knockback, 0, 0, 30];
   check(['H_HP', 'H_VX', 'H_VY', 'H_STUN', 'H_INVINCIBLE'].map(n => live.read(c[n], 2) << 16 >> 16), expected, 'ROM ' + label);
   check([h.hp, h.vx, h.vy, +h.stunned, h.invincible], expected, 'reference ' + label);

@@ -28,6 +28,10 @@ if (what === 'mines') {
     edit('forth/mobs.sh', /^(node forth\/tools\/cross.js --release --bank .*mobs\.img.*\n.*)$/m,
       match => match.replaceAll('forth/forth/mobs.fth', 'forth/forth/mobs-order.fth'));
     edit('forth/mobs.sh', 'MOBS_NEW MOBS_STEP MTABLES', 'MOBS_NEW MOBS_STEP MSTOMP MHURT MTABLES');
+    const shop = read(path.join(dir, F + 'mobs-shop.fth'));
+    edit(F + 'mobs-shop.fth', find('MKTOUCH'), bridge('MKCONTACT') + word(shop, 'MKTOUCH')
+      .replace('jmp MBLOW', 'jmp MOBS_HIT').replace('jmp MAWAY', 'jmp $DFE8'));
+    edit(F + 'mobs-shop.fth', '  jmp MKTOUCH\nbeside:', '  jmp MKCONTACT\nbeside:');
     const humans = read(path.join(dir, F + 'mobs-big.fth'));
     edit(F + 'mobs-big.fth', find('MHUMAN'), bridge('CCONTACT') + word(humans, 'MHUMAN').replace(/  lda H_STATE\n[^]*?END-CODE/m,
       '  jmp CCONTACT\nfar: rts\nEND-CODE'));

@@ -8,7 +8,15 @@ DRAW_BOUNDS CONSTANT CONTACT_HEAD   \ slot + 1, zero when empty; second byte is 
 15 CONSTANT CONTACT_DAMAGE
 
 CODE CONTACT_QUEUE \ X = slot. REST_COL links creature slots, which have no resting tile.
-  txa
+  lda OTYPE,x
+  cmp #IT_SHOPKEEPER
+  bne queue
+  lda CONTACT_SIDE   \ MDXH from the keeper's motion
+  bne away
+  lda CONTACT_DX
+  cmp #17
+  bcs away
+queue: txa
   pha
   lda CONTACT_HEAD
   beq first
@@ -49,8 +57,8 @@ link: pla
   tax
   tya
   sta REST_COL,x
-  rts
-rank: ldy #8
+away: rts
+rank: ldy #9
 next: cmp types-1,y
   beq found
   dey
@@ -59,7 +67,7 @@ next: cmp types-1,y
 found: tya
   rts
 \ Lower original object number first. The engine's stored type is different.
-types: .byte IT_CAVEMAN IT_BAT $E0 IT_SPIDERHANG IT_SNAKE IT_FROG IT_ZOMBIE IT_FIREFROG
+types: .byte IT_CAVEMAN IT_BAT $E0 IT_SPIDERHANG IT_SNAKE IT_FROG IT_SHOPKEEPER IT_ZOMBIE IT_FIREFROG
 END-CODE
 
 CODE CONTACT_FLUSH
@@ -74,7 +82,16 @@ next: ldx CONTACT_HEAD
   beq next
   cmp #$FF
   beq next
+  cmp #IT_SHOPKEEPER
+  beq keeper
   jsr contact
+  jmp next
+keeper: lda #$98
+  ldy #$F3           \ MKCONTACT_LOAD: refresh the motion bank's scratch from the slot
+  jsr IG_FAR
+  lda #$97
+  ldy #$B4           \ MKTOUCH: test the current overlap before hitting or throwing
+  jsr IG_FAR
   jmp next
 done: pla
   tax
