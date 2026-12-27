@@ -8,6 +8,9 @@ const FRAME = 1000 / 60.0988;                    // an NES frame in ms
 const TITLE = document.title;
 let nes = null, rom = null;
 const levelsMenu = $('levels'), panel = $('level-panel');
+const lakeOption = $('lake-option'), darkerLake = $('darker-lake');
+let lakeShade, lakeActive = false;
+darkerLake.checked = false;
 const places = new Map((ROM.places ?? []).map(place => [place.id, place]));
 let levelStart = null, lastChoice = null;
 
@@ -66,12 +69,29 @@ function start(name, data, levels, records) {
     levelStart = lastChoice = null;
     closeMenu(false);
     levelsMenu.hidden = !levels;
+    lakeActive = false;
+    lakeOption.hidden = !(levels && ROM.lakeTrial);
+    if (lakeOption.hidden) darkerLake.checked = false;
     $('level-specials').hidden = $('level-replay').hidden = !levels?.tutorial;
     updateChoice();
     document.title = data === bundled ? TITLE : name.replace(/(-release)?\.nes$/, '') + ' (NES)';
     say(document.hidden ? 'Paused' : '');
   } catch (e) { $('warn').textContent = name + ': ' + e.message; }
 }
+function updateLakeShade() {
+  const trial = ROM.lakeTrial;
+  // Only the tall, 42-row Jungle lake gets the trial colours.
+  const active = !lakeOption.hidden && darkerLake.checked &&
+    nes.prgRam[trial.area] === 1 && nes.ram[trial.rows] === 42;
+  if (active === lakeActive) return;
+  if (active && !lakeShade) {
+    lakeShade = new Uint8Array(trial.chrSize);
+    for (const [at, rows] of trial.tiles) lakeShade.set(rows, at);
+  }
+  nes.setBackgroundShade(active ? lakeShade : null);
+  lakeActive = active;
+}
+darkerLake.onchange = updateLakeShade;
 const say = text => { $('word').textContent = text; };
 $('reset').onclick = () => { if (rom) start(rom.name, rom.data, rom.levels); };
 $('file').onchange = async e => {
@@ -219,7 +239,7 @@ addEventListener('keyup', e => {
 addEventListener('blur', clearKeys);
 addEventListener('focusin', e => { if (control(e.target)) clearKeys(); });
 addEventListener('click', e => {
-  if (!panel.open && e.target.closest('button, label') && document.activeElement !== canvas) document.activeElement?.blur();
+  if (!panel.open && !e.target.closest('#lake-option') && e.target.closest('button, label') && document.activeElement !== canvas) document.activeElement?.blur();
 });
 
 function gamepad() {
@@ -285,6 +305,7 @@ function tick(now) {
   while (owed > FRAME / 8) {                     // a display of 60 Hz gets one frame each time, not 0 and 2
     const t = performance.now();
     nes.pad = levelStart ? 0 : buttons();
+    updateLakeShade();
     nes.frame();
     if (levelStart) sendLevel();
     hear();

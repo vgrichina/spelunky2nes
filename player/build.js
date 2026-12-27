@@ -9,7 +9,7 @@ const root = path.resolve(__dirname, '..');
 const rom = path.resolve(process.argv[2] ?? root + '/build/engine/forth/hello.nes'), out = path.resolve(process.argv[3] ?? root + '/build/nes.html');
 const data = fs.readFileSync(rom), source = f => fs.readFileSync(path.join(__dirname, f), 'utf8');
 require('./nes.js')(data);                                     // throws if it is no ROM for this player
-let levels = null;
+let levels = null, lakeTrial = null;
 if (process.argv[4]) {
   const sym = new Map(fs.readFileSync(process.argv[4], 'latin1').trim().split('\n')
     .map(line => [line.slice(5), parseInt(line, 16)]));
@@ -25,6 +25,7 @@ if (process.argv[4]) {
       const state = sym.get('GEN_STATE') - 0x6000, tutorial = sym.get('WEB_TUTORIAL');
       if (!(state >= 0 && state < 0x2000 && tutorial > 16 && tutorial < 32)) throw Error('incomplete web destination symbols');
       Object.assign(levels, { state, tutorial });
+      lakeTrial = require('./lake-trial')(data, sym);
     }
   }
 }
@@ -46,7 +47,7 @@ const buttons = placeGroups.map(([group, entries]) => `      <div class="place-g
 ${entries.map(place => `          <button type="button" class="place-button" data-place="${place.id}"><span class="place-name">${escapeText(place.name)}</span><span class="place-hint">${escapeText(place.hint)}</span></button>`).join('\n')}
         </div>
       </div>`).join('\n');
-const parts = { PLACES: JSON.stringify(places), PLACE_BUTTONS: buttons, NES: source('apu.js') + source('nes.js'), PAGE: source('page.js'), NAME: path.basename(rom).replace(/[^\w.-]/g, '_'), ROM: data.toString('base64'), LEVELS: JSON.stringify(levels), BATTERY_FROM: JSON.stringify(batteryFrom) };
+const parts = { PLACES: JSON.stringify(places), PLACE_BUTTONS: buttons, NES: source('apu.js') + source('nes.js'), PAGE: source('page.js'), NAME: path.basename(rom).replace(/[^\w.-]/g, '_'), ROM: data.toString('base64'), LEVELS: JSON.stringify(levels), BATTERY_FROM: JSON.stringify(batteryFrom), LAKE_TRIAL: JSON.stringify(lakeTrial) };
 const version = process.env.PAGE_VERSION ?? '', licence = process.env.LICENCE_URL ?? 'https://github.com/vgrichina/spelunky2nes/blob/main/COPYING.txt';
 if (!/^[\w.-]*$/.test(version) || !/^[\w.:/#?=%~-]+$/.test(licence)) throw Error('PAGE_VERSION or LICENCE_URL has a sign that cannot be in it');
 // Subsets of two fonts under the SIL Open Font License 1.1 (player/fonts/OFL-*.txt); the page loads nothing from elsewhere
@@ -56,5 +57,5 @@ const fonts = '/* Grenze: Copyright 2019 The Grenze Project Authors. Alegreya Sa
     `@font-face { font-family: '${family}'; font-weight: ${weight}; src: url(data:font/woff2;base64,${fs.readFileSync(path.join(__dirname, 'fonts', file + '.woff2'), 'base64')}) format('woff2'); }`).join('\n');
 Object.assign(parts, { FONTS: fonts, STYLE: source('page.css'), TOUCH: source('touch.js'), VERSION: version && ' ' + version, LICENCE: licence });
 if (/<\/script/i.test(parts.NES + parts.PAGE + parts.TOUCH)) throw Error('a script holds "</script"');
-fs.writeFileSync(out, source('page.html').replace(/\/\*(NES|PAGE|NAME|ROM|LEVELS|PLACES|PLACE_BUTTONS|BATTERY_FROM|FONTS|STYLE|TOUCH|VERSION|LICENCE)\*\//g, (_, k) => parts[k]));
+fs.writeFileSync(out, source('page.html').replace(/\/\*(NES|PAGE|NAME|ROM|LEVELS|PLACES|PLACE_BUTTONS|BATTERY_FROM|LAKE_TRIAL|FONTS|STYLE|TOUCH|VERSION|LICENCE)\*\//g, (_, k) => parts[k]));
 console.log(`${out}: ${(fs.statSync(out).size / 1024).toFixed(0)} KB, with ${rom} of ${fs.statSync(rom).mtime.toLocaleString()}`);
