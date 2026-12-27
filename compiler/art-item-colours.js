@@ -2,7 +2,11 @@
 const {histogram,error,quantize}=require('./art-colour');
 
 const WARM=[15,7,0x27,0x37];
-const WARM_ITEMS=/^s(?:Jar|RopePile|SpringShoes|SpikeShoes|Key(?:Left|Right)|Spectacles|(?:Locked)?Chest(?:Open)?|Crate(?:Open|Tile)?|BombBag|ParaPickup|Paste|Mitt|Mattock(?:Left|Right|Pre[LR]|Hit[LR])|Bow(?:Left|Right)|Cape|Gold(?:Bar|Bars|Chunk|Nugget|BarDraw|BarsDraw))$/;
+const WARM_ITEMS=/^s(?:Jar|RopePile|SpringShoes|SpikeShoes|Key(?:Left|Right)|Spectacles|(?:Locked)?Chest(?:Open)?|Crate(?:Open|Tile)?|BombBag|ParaPickup|Paste|Mitt|Mattock(?:Left|Right|Pre[LR]|Hit[LR])|Bow(?:Left|Right)|Cape|Gold(?:BarDraw|BarsDraw))$/;
+const GOLD=/^sGold(?:Bar|Bars|Chunk|Nugget)$/;
+// Share the masks of the amber rim and yellow core between tile and OAM.
+const GOLD_INKS={'261410':0,'4e3924':0,'632f1d':0,'7e5c3a':2,'8e5925':2,aa2400:2,
+  c87a2c:2,ff9519:2,fcff21:3,fff568:3,ffffff:3};
 const METAL=/^s(?:Rock|Pistol(?:Left|Right)|Shotgun(?:Left|Right)|Machete(?:Left|Right)|WebCannon[RL]|Glove)$/;
 const JAR={'261410':1,'4e3924':2,'7e5c3a':2,'000000':1,b18456:3,'2d2115':1};
 const CRATE={'2c1613':1,'7b5443':1,b7875c:2,e4c072:3};
@@ -27,6 +31,7 @@ function warmMap(name) {
 }
 
 function itemColour(name, originals, area, palettes) {
+  if (GOLD.test(name)) return {pal:3,inks:palettes[3],map:GOLD_INKS};
   if (/^sSapphire(?:Big)?$/.test(name))
     return {pal:1,inks:palettes[1],map:GEM_BLUE,glint:GEM_GLINT};
   if (name==='sLampRedItem') return {pal:3,inks:palettes[3],map:RED_LAMP};
@@ -52,6 +57,7 @@ function itemColour(name, originals, area, palettes) {
 }
 
 function itemTile(name, original, area, palettes) {
+  if (GOLD.test(name)) return {pal:1,p:quantize(original,palettes[1],false,GOLD_INKS)};
   if (name==='sJar' && area) {
     const pal=area>=3?0:2;
     const map={...JAR,'000000':0,'4e3924':1};

@@ -953,7 +953,8 @@ function roomFixture(rom) {
   for (const name of ['cavemanWorship', 'hawkmanWorship']) rom[start + B.THING[name]] = 0;
 }
 global.plantFault = rom => {
-  if (process.argv[2] !== 'ankh') roomFixture(rom);   // every run can reach level 16, also one that starts at 15; the scene ankh meets Olmec himself
+  // The tall-map comparison disables the boss. The whole game and ankh scene run the full fight.
+  if (!globalThis.wholeGame && process.argv[2] !== 'ankh') roomFixture(rom);
   if (process.env.FAULT) FAULTS[process.env.FAULT](rom);
 };
 put("const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')), at", "const rom = fs.readFileSync(control ? path.join(control, 'mines.nes') : path.join(root, 'build/mines.nes')); global.plantFault(rom); const at");
