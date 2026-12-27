@@ -3,7 +3,7 @@ const path=require('path');
 const {image,blit,scale}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {BG,planar}=require('./tiles-mines');
-const {quantize,render,choose,histogram}=require('./art-colour');
+const {quantize,render,error,histogram,rgbOf}=require('./art-colour');
 const {tag}=require('./art-preview');
 const GOLD={'242100':0,'493e00':1,'6a5300':1,'967900':1,'d3a900':2,'ffe600':3,'ffff00':3,'ffffff':3,'400000':1,'800000':1,'c00000':1,'ff4040':2,'ff8080':3,'ffc0c0':3,'000000':0};
 const START=['sOlmecStart1','sOlmecStart2','sOlmecStart3'];
@@ -20,8 +20,35 @@ function jewel(src){
   }
   return {name:'sOlmecJewel',original:im,dx:x0,dy:y0};
 }
+// The ink identifies the material even where a shaded gold is close to the
+// stone palette. Only tiles crossing the crack can trade one material for the
+// other. Score the emitted colours against each pixel's own material ramp,
+// so using the wrong ramp cannot improve on the intended shade.
+function wakingCell(cell,palettes){
+  let gold=0,stone=0;
+  for(let i=0;i<cell.data.length;i+=4){
+    if(cell.data[i+3]<128)continue;
+    const ink=cell.data.subarray(i,i+3).toString('hex');
+    if(ink==='000000')continue;
+    if(Object.hasOwn(GOLD,ink))gold++;else stone++;
+  }
+  if(!stone&&gold)return {pal:1,indices:quantize(cell,palettes[1],false,GOLD)};
+  if(!gold)return {pal:2,indices:quantize(cell,palettes[2],false)};
+  const rows=[1,2].map(pal=>({pal,indices:quantize(cell,palettes[pal],false,pal===1?GOLD:undefined),cost:0}));
+  for(let i=0;i<rows[0].indices.length;i++){
+    const data=cell.data.subarray(i*4,i*4+4);
+    if(data[3]<128)continue;
+    const ink=data.subarray(0,3).toString('hex');
+    const own=rows[Object.hasOwn(GOLD,ink)?0:1];
+    const [r,g,b]=rgbOf(palettes[own.pal][own.indices[i]]);
+    const aim=histogram([{data:Buffer.from([r,g,b,255])}],false);
+    for(const row of rows)row.cost+=error(aim,[palettes[row.pal][row.indices[i]]],false);
+  }
+  const best=rows[0].cost<rows[1].cost||rows[0].cost===rows[1].cost&&gold>stone?rows[0]:rows[1];
+  return {...best,mixed:{gold,stone,pal:best.pal,errors:rows.map(row=>row.cost)}};
+}
 function phaseArt(src,palettes=BG){
-  const tiles=[],records=[],phases=[],map=new Map(),body=src.sprite('sOlmec'),accent=jewel(src),bodyIndices=quantize(body,palettes[1],false,GOLD);
+  const tiles=[],records=[],phases=[],mixedStartCells=[],map=new Map(),body=src.sprite('sOlmec'),accent=jewel(src),bodyIndices=quantize(body,palettes[1],false,GOLD);
   for(let y=0;y<accent.original.h;y++)for(let x=0;x<accent.original.w;x++)if(accent.original.data[(y*accent.original.w+x)*4+3]>=128)bodyIndices[(accent.dy+y)*body.w+accent.dx+x]=1;
   function tile(p){const bytes=planar(p),k=bytes.toString('hex');if(!map.has(k)){map.set(k,tiles.length);tiles.push(bytes);}const n=map.get(k);return [n%255,Math.floor(n/255)];}
   function phase(name,im,p,dx,dy,pal){
@@ -30,7 +57,10 @@ function phaseArt(src,palettes=BG){
       const cell=Buffer.alloc(64),sourceCell=image(8,8);for(let Y=0;Y<8;Y++)for(let X=0;X<8;X++){
         const sx=x*8+X-dx,sy=y*8+Y-dy;if(sx>=0&&sy>=0&&sx<im.w&&sy<im.h){const i=sy*im.w+sx;if(p)cell[Y*8+X]=p[i];im.data.copy(sourceCell.data,(Y*8+X)*4,i*4,i*4+4);}
       }
-      const localPal=pal??([1,2][choose(histogram([sourceCell],false),[palettes[1],palettes[2]],false)]),indices=p?cell:quantize(sourceCell,palettes[localPal],false),[id,bank]=tile(indices);
+      const selected=p?{pal,indices:cell}:wakingCell(sourceCell,palettes);
+      const {pal:localPal,indices,mixed}=selected;
+      if(mixed)mixedStartCells.push({name,x,y,...mixed});
+      const [id,bank]=tile(indices);
       records.push(id,(localPal<<6)|bank);blit(preview,render(indices,8,8,palettes[localPal]),x*8,y*8);
     }
     phases.push({name,xPhase:dx,yPhase:dy,cols,rows,offset:at,length:records.length-at});return preview;
@@ -52,7 +82,7 @@ function phaseArt(src,palettes=BG){
   if(dictionary.length>16)throw Error('Boss map palette-bank dictionary overflow');
   const packed=Buffer.alloc(16+entries+Math.ceil(entries/2));packed.set(dictionary);
   for(let i=0;i<entries;i++){packed[16+i]=records[2*i];packed[16+entries+(i>>1)]|=dictionary.indexOf(records[2*i+1])<<((i&1)*4);}
-  return {chr,map:Buffer.from(records),packed,review,bodyIndices,bodyWidth:body.w,bodyHeight:body.h,metadata:{source:'sOlmec/sOlmecStart1/2/3/sOlmecSlam supplied images',bodyPhases:32,movingMapBytes:movingLength,movingTiles,tiles:tiles.length,chrBytes:chr.length,packedMap:{bytes:packed.length,entries,dictionaryBytes:16,tileOffset:16,exramIndexOffset:16+entries,rule:'Two ExRAM dictionary indices per byte, low nibble first; phase raw offsets and lengths divided by two give tile entry offsets and lengths.'},phases,accent:{sprite:accent.name,dx:accent.dx,dy:accent.dy},rule:'Map contains tile and (palette<<6|local 4KB bank) for each cell. Add phase CHR physical base in the current ExRAM region. Restore underlying map cells when the figure moves. Edge tiles include black in the uncovered portion; sprite jewel retains red accents.'}};
+  return {chr,map:Buffer.from(records),packed,review,bodyIndices,bodyWidth:body.w,bodyHeight:body.h,metadata:{source:'sOlmec/sOlmecStart1/2/3/sOlmecSlam supplied images',bodyPhases:32,movingMapBytes:movingLength,movingTiles,tiles:tiles.length,chrBytes:chr.length,packedMap:{bytes:packed.length,entries,dictionaryBytes:16,tileOffset:16,exramIndexOffset:16+entries,rule:'Two ExRAM dictionary indices per byte, low nibble first; phase raw offsets and lengths divided by two give tile entry offsets and lengths.'},phases,mixedStartCells,accent:{sprite:accent.name,dx:accent.dx,dy:accent.dy},rule:'Map contains tile and (palette<<6|local 4KB bank) for each cell. Add phase CHR physical base in the current ExRAM region. Restore underlying map cells when the figure moves. Edge tiles include black in the uncovered portion; sprite jewel retains red accents.'}};
 }
 // Decode the emitted tile map and CHR, rather than re-quantizing a still.
 function renderBossPhase(boss,xPhase,yPhase,palettes){
@@ -80,4 +110,4 @@ function writeBoss(out,boss){
   fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'olmec.chr'),boss.chr);fs.writeFileSync(path.join(out,'olmec-maps.bin'),boss.map);fs.writeFileSync(path.join(out,'olmec-maps-packed.bin'),boss.packed);fs.writeFileSync(path.join(out,'olmec-phases.json'),JSON.stringify(boss.metadata,null,2)+'\n');fs.writeFileSync(path.join(out,'olmec-phase-review.png'),encodePng(scale(boss.review,2)));
   return '<h2>Large background figure: 32 sub-tile phases</h2><p>Source at left, packed gold body with separate red jewel sprite at right. Three offsets from the 8 vertical × 4 horizontal phase grid. Edge cells restore the underlying map as the figure moves.</p>'+tag(boss.review,1)+tag(boss.review,2);
 }
-module.exports={jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes};
+module.exports={jewel,phaseArt,wakingCell,writeBoss,renderBossPhase,compareBossPalettes};

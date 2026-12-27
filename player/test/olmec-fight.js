@@ -290,6 +290,8 @@ function pictureFights(rom, quiet = false) {
 function pictures(rom, seed, limit, quiet = false) {
   const { source } = require('../../compiler/art-images'), { background } = require('../../compiler/tiles-mines'), { areaBackground } = require('../../compiler/art-area'), { areas } = require('../../compiler/art-area-config');
   const { encodePng } = require('../../tools/png'), art = 'build/art/olmec/', PACK = dir + '/pack/', pal = fs.readFileSync(art + 'pal.bin'), hud = fs.readFileSync(art + 'hud.bin'), src = source('build/orig');
+  const jewelRow = JSON.parse(fs.readFileSync(art + 'sprites.json')).sOlmecJewel.palette;
+  const jewelInks = [...pal.subarray(16 + 4 * jewelRow + 1, 16 + 4 * (jewelRow + 1))];
   const layout = JSON.parse(fs.readFileSync(PACK + 'overlay-layout.json')), bodies = layout.frames.slice(0, 4).map(f => fs.readFileSync(PACK + f.referenceFile));   // olmec-art.js checks these against the source pictures
   const cells = areaBackground(src, background(src), areas.olmec).looks.map(l => l && Uint8Array.from(l.p, p => pal[p ? l.pal * 4 + p : 0]));
   const WIDE = COLS * 16, HIGH = ROWS * 16, linear = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4, rgb = Array.from(createNes.PALETTE, v => [v >> 16 & 255, v >> 8 & 255, v & 255]);
@@ -297,10 +299,10 @@ function pictures(rom, seed, limit, quiet = false) {
     const l = c.map(linear), k = [[0.4122214708, 0.5363325363, 0.0514459929], [0.2119034982, 0.6806995451, 0.1073969566], [0.0883024619, 0.2817188376, 0.6299787005]].map(m => Math.cbrt(m[0] * l[0] + m[1] * l[1] + m[2] * l[2]));
     return [[0.2104542553, 0.793617785, -0.0040720468], [1.9779984951, -2.428592205, 0.4505937099], [0.0259040371, 0.7827717662, -0.8086757660]].map(m => m[0] * k[0] + m[1] * k[1] + m[2] * k[2]);
   };
-  const far = (c, n) => { const p = oklab(c), q = oklab(rgb[n]); return (p[0] - q[0]) ** 2 + 1.5 * ((p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2); }, near = (c, of) => of.reduce((a, n) => far(c, n) < far(c, a) ? n : a), RED = [6, 0x28, 0x38];
+  const far = (c, n) => { const p = oklab(c), q = oklab(rgb[n]); return (p[0] - q[0]) ** 2 + 1.5 * ((p[1] - q[1]) ** 2 + (p[2] - q[2]) ** 2); }, near = (c, of) => of.reduce((a, n) => far(c, n) < far(c, a) ? n : a);
   const picture = (name, i = 0) => { const im = src.sprite(name, i); return { w: im.w, h: im.h, at: (x, y) => { const k = (y * im.w + x) * 4; return im.data[k + 3] < 128 ? null : [...im.data.subarray(k, k + 3)]; } }; };
   const body = picture('sOlmec'), jewel = new Uint8Array(80), ballOf = [0, 1].map(i => { const im = picture('sYellowBall', i), out = new Uint8Array(256); for (let k = 0; k < 256; k++) if (im.at(k & 15, k >> 4)) out[k] = 0x38; return out; });      // one yellow in the original; the art took its light colour
-  for (let k = 0; k < 80; k++) { const c = body.at(28 + k % 8, 11 + (k >> 3)); if (c && (c[0] > 40 && c[0] > 1.6 * c[1] && c[0] > 1.6 * c[2] || Math.min(...c) > 180)) jewel[k] = near(c, RED); }
+  for (let k = 0; k < 80; k++) { const c = body.at(28 + k % 8, 11 + (k >> 3)); if (c && (c[0] > 40 && c[0] > 1.6 * c[1] && c[0] > 1.6 * c[2] || Math.min(...c) > 180)) jewel[k] = near(c, jewelInks); }
   const room = new Uint8Array(WIDE * HIGH), want = new Uint8Array(61440), paint = (c, r, look) => { for (let y = 0; y < 16; y++) room.set(cells[look].subarray(y * 16, y * 16 + 16), (r * 16 + y) * WIDE + c * 16); };
   const fight = createFight(seed), lookNow = fight.w.look.slice(); for (let i = 0; i < CELLS; i++) paint(i % COLS, i / COLS | 0, lookNow[i]);
   const st = { pictures: 0, him: 0, jewel: 0, balls: 0, waitingSeen: 0, waited: 0, most: 0, cells: 0, slow: 0, longest: 0, refused: 0, lavaSteps: 0 }, slow = []; let box, on = false, due = [], stage = [], ballsNext = [], balls = [], last, sum = { n: 0, c: 0, max: 0, over: 0 }, t0 = 0, waitFrom = 0, half = 0; let busy = 0; const loads = [], halves = [0, 0];

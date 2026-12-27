@@ -31,20 +31,23 @@ const near=(a,colours)=>colours.reduce((best,n)=>far(a,n)<far(a,best)?n:best);
 const GOLD={'000000':0x0f,'242100':0x0f,'493e00':0x17,'6a5300':0x17,'967900':0x17,'400000':0x17,'800000':0x17,c00000:0x17,d3a900:0x28,ff4040:0x28,ffe600:0x38,ffff00:0x38,ffffff:0x38,ff8080:0x38,ffc0c0:0x38};
 const pixel=(im,x,y)=>{const i=(y*im.w+x)*4;return im.data[i+3]<128?null:[...im.data.subarray(i,i+3)];};
 const free=src.sprite('sOlmec'),isRed=c=>c&&c[0]>40&&c[0]>1.6*c[1]&&c[0]>1.6*c[2];
-const J={x:28,y:11,w:8,h:10},JEWEL=[0x06,0x28,0x38],jewel=new Uint8Array(J.w*J.h);
+const J={x:28,y:11,w:8,h:10},JEWEL=(row=>[...pal.subarray(16+4*row+1,16+4*(row+1))])(json(art+'sprites.json').sOlmecJewel.palette),jewel=new Uint8Array(J.w*J.h);
 for(let y=0;y<64;y++)for(let x=0;x<64;x++)if(isRed(pixel(free,x,y)))assert(x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h,'a red pixel outside the jewel');
 for(let y=0;y<J.h;y++)for(let x=0;x<J.w;x++){const c=pixel(free,J.x+x,J.y+y);if(isRed(c)||c&&Math.min(...c)>180)jewel[y*J.w+x]=near(c,JEWEL);}
 const bodies=['sOlmecStart1','sOlmecStart2','sOlmecStart3','sOlmec'].map((name,id)=>{
   const im=src.sprite(name),out=new Uint8Array(4096).fill(0x0f),ramps=[1,2].map(p=>[...pal.subarray(p*4,p*4+4)]);
   for(let r=0;r<64;r+=8)for(let c=0;c<64;c+=8){
-    let ramp;
-    if(id<3){                                        // stone and gold may not share 8x8 pixels: the ramp with the smaller error
-      const cost=ramps.map(p=>{let s=0;for(let i=0;i<64;i++){const v=pixel(im,c+(i&7),r+(i>>3))||[0,0,0];s+=Math.min(...p.map(n=>far(v,n)));}return s;});
-      ramp=ramps[cost[1]<cost[0]?1:0];
-    }
+    const pixels=Array.from({length:64},(_,i)=>pixel(im,c+(i&7),r+(i>>3)));
+    const inks=pixels.map(v=>v&&Buffer.from(v).toString('hex'));
+    const gold=inks.filter(k=>k&&k!=='000000'&&Object.hasOwn(GOLD,k)).length;
+    const stone=inks.filter(k=>k&&k!=='000000'&&!Object.hasOwn(GOLD,k)).length;
+    const output=ramps.map((ramp,j)=>pixels.map((v,i)=>v?(j===0?GOLD[inks[i]]??near(v,ramp):near(v,ramp)):0x0f));
+    const native=inks.map((k,i)=>output[k&&Object.hasOwn(GOLD,k)?0:1][i]);
+    const cost=output.map(row=>row.reduce((sum,ink,i)=>sum+(pixels[i]?far(rgb[native[i]],ink):0),0));
+    const row=!gold?1:!stone?0:cost[1]<cost[0]||cost[1]===cost[0]&&stone>=gold?1:0;
     for(let i=0;i<64;i++){
-      const x=c+(i&7),y=r+(i>>3),v=pixel(im,x,y);if(!v)continue;
-      out[y*64+x]=ramp?near(v,ramp):GOLD[Buffer.from(v).toString('hex')]??assert.fail('unknown colour '+v);
+      const x=c+(i&7),y=r+(i>>3),v=pixels[i];if(!v)continue;
+      out[y*64+x]=id<3?output[row][i]:GOLD[inks[i]]??assert.fail('unknown colour '+v);
       if(id===3&&x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h&&jewel[(y-J.y)*J.w+x-J.x])out[y*64+x]=0x17;   // under the jewel
     }
   }
