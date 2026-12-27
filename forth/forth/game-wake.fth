@@ -150,29 +150,27 @@ page: inc THPTR+1
 try: ldy #0            \ THIDX, THPTR: it comes to be, if it is in the window
   lda (THPTR),y
   sta TH_TYPE
-  tay
-  lda $D600,y
+  tax
+  lda $D600,x
   sta OBJECT_FLAGS
   lda #16               \ Convert a cell to pixels. Interrupts leave the multiplier alone.
   sta $5206
   ldy #1
   lda (THPTR),y
   sta $5205
-  ldy TH_TYPE
   lda $5205
   clc
-  adc $D400,y
+  adc $D400,x
   sta POINTX
   lda $5206
   adc #0
   sta POINTX+1
-  ldy #2
+  iny
   lda (THPTR),y
   sta $5205
-  ldy TH_TYPE
   lda $5205
   clc
-  adc $D500,y
+  adc $D500,x
   sta POINTY
   lda $5206
   adc #0

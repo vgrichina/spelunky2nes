@@ -50,10 +50,11 @@ if (what === 'mines') {
   write(path.join(out, 'more.fth'), word(f('mobs-big.fth'), 'MTHIRD') + word(f('mobs-drop.fth'), 'MLOSE') + word(mobs, 'MFEET') + ['MHERE', 'MREMOVE'].map(n => word(shop, n)).join(''));
   write(path.join(out, 'aims.fth'), word(mobs, 'MDIRECTION'));    // vampire and fishes
   write(path.join(out, 'slow.fth'), word(f('mobs-big.fth'), 'MSLOW'));   // yeti
-  const finds = swap(swap(word(shop, 'MFINDS'), 'MFINDS', 'AFINDS'), /  lda OTYPE,x\n[^]*?t: sty MT2\n  tay\n/,
-    // most are far away: first by the widest of all boxes, before looking for its own. Carry is set at right:
-    '  sec\n  lda MC0\n  sbc OXL,x\n  sta MT\n  lda MC1\n  sbc OXH,x\n  beq right\n  cmp #$FF\n  bne loop\n  lda MT\n  cmp #AB_LEFT\n  bcc loop\n  bcs near\nright: lda MT\n  sbc #AB_RIGHT\n  bcc near\n  cmp MP4\n  bcs loop\nnear: ' +
+  let finds = swap(swap(word(shop, 'MFINDS'), 'MFINDS', 'AFINDS'), /  lda OTYPE,x\n[^]*?t: sty MT2\n  tay\n/,
+    // Most creatures are too far away. Preserve the full difference for the exact box.
+    '  sec\n  lda MC0\n  sbc OXL,x\n  sta MT\n  lda MC1\n  sbc OXH,x\n  beq right\n  cmp #$FF\n  bne loop\n  sta MI\n  lda MT\n  cmp #AB_LEFT\n  bcc loop\n  bcs near\nright: sta MI\n  lda MT\n  sbc #AB_RIGHT\n  bcc near\n  cmp MP4\n  bcs loop\nnear: ' +
     'sty MT2\n  lda OTYPE,x\n  tay\n  lda ABOX,y           \\ 0: gone in this step, or no creature\n  beq no\n  bpl t\n  jsr ALOWER\nt: tay\n');
+  finds = swap(finds, '  sec\n  lda MC0\n  sbc OXL,x\n  sta MT\n  lda MC1\n  sbc OXH,x\n  sta MI\n', '');
   const common = read(path.join(ours, 'area-common.fth')), at = common.indexOf('CODE AREA_NEW ');
   const boxes = word(common, 'ALOWER') + swap(word(shop, 'MBOXES'), '  sbc #5\n', '  sbc #7\n');
   write(path.join(out, 'finds.fth'), boxes + finds);

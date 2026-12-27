@@ -211,27 +211,7 @@ END-CODE
 CODE VIEW_TEST \ OBJECT_FLAGS, POINTX/Y -> A nonzero if inside logic view
   lda OBJECT_FLAGS
   and #2
-  beq item
-  lda #20
-  sta MARGIN
-  lda #$58          \ 320+20+4 = 344
-  sta LIMITX
-  lda #1
-  sta LIMITX+1
-  lda #8            \ 240+20+4 = 264
-  sta LIMITY
-  lda #1
-  bne bounds
-item: lda #16
-  sta MARGIN
-  lda #$60          \ 320+32 = 352
-  sta LIMITX
-  lda #1
-  sta LIMITX+1
-  lda #$10          \ 240+32 = 272
-  sta LIMITY
-  lda #1
-bounds: sta LIMITY+1
+  tay
   lda POINTX
   sec
   sbc LOGICX
@@ -241,15 +221,15 @@ bounds: sta LIMITY+1
   sta VIEWX+1
   lda VIEWX
   clc
-  adc MARGIN
+  adc margins,y
   sta VIEWX
   lda VIEWX+1
   adc #0
-  cmp LIMITX+1
+  cmp #1
   bcc y
   bne far
   lda VIEWX
-  cmp LIMITX
+  cmp limitsx,y
   bcs far
 y: lda POINTY
   sec
@@ -260,20 +240,23 @@ y: lda POINTY
   sta VIEWY+1
   lda VIEWY
   clc
-  adc MARGIN
+  adc margins,y
   sta VIEWY
   lda VIEWY+1
   adc #0
-  cmp LIMITY+1
+  cmp #1
   bcc near
   bne far
   lda VIEWY
-  cmp LIMITY
+  cmp limitsy,y
   bcs far
 near: lda #1
   rts
 far: lda #0
   rts
+margins: .byte 16 0 20
+limitsx: .byte $60 0 $58
+limitsy: .byte $10 0 $08
 END-CODE
 CODE VIEW_BOUNDS \ computed once per logic step; bounds are half-open and clamped to 0
   ldx #0
