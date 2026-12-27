@@ -767,7 +767,7 @@ ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
 ROOTS.push('GONE_BODY');          // native doorway from game-gone.fth
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
 ROOTS.push('DRAW_OLMEC', 'DRAW_OLMEC_EFFECTS');   // linked into the fixed ice sprite bridges at packaging
-ROOTS.push('FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
+ROOTS.push('BLINK_MARK', 'FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
@@ -783,9 +783,7 @@ s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...${JSON.str
 })]`);
 s = swap(s, 'const org = () => ORG + here;', 'const moved = () => Math.max(0, now - 3) * 0x4000 + (now === 15 ? 0x2000 : 0);\nconst org = () => ORG + here - moved();');
 s = swap(s, 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + moved());');
-s = swap(s, '  const from = here;\n  let xtAt;', `  // Keep the repeated drawing branches off the page boundary after moving the cold code.
-  if (w.name === 'PUT_EFFECTS') for (let i = 0; i < 35; i++) b(0);
-  const from = here;
+s = swap(s, '  const from = here;\n  let xtAt;', `  const from = here;
   let xtAt;`);
 s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT', 'TALK_WARES']);
 const coldIn7 = new Set(['GHOST_GEMS_INIT', 'GHOST_GEMS', 'GHOST_CELL', 'GHOST_RECORD', 'GHOST_CENTRE', 'GHOST_GEM_HEIGHT', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'IG_CREDIT']);   // keep these out of banks 25 and 18

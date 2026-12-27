@@ -11,6 +11,8 @@ const {hud}=require('./art-screens');
 const {tables}=require('./art-lighting');
 const {generatedScene}=require('./art-lighting');
 const {windows,writeWindows,fixedSpriteTiles,isFixedFrame}=require('./art-windows');
+const {heroBundles,damselEyeKey}=require('./art-banks');
+const {PIRANHA_GREY}=require('./creature-colour-fixups');
 const {overlayRope,ropeReview}=require('./art-ropes');
 const {creatureStates}=require('./art-creatures');
 const {page,tag,palettes}=require('./art-preview');
@@ -426,7 +428,7 @@ function alienEye(original,ox,oy){
 
 function colourPieces(original,ox,oy,pal,group,global,spritePalettes,area){
   const fireMap=/^area-Magma/.test(group)?{'bf3000':1,'ff4200':2,'ff9519':2,'fcff21':3,'fff568':3,'ffffff':3}:undefined;
-  let inks=fireMap;
+  let inks=group==='area-Piranha'?PIRANHA_GREY:fireMap;
   if(area===2&&group==='area-YetiKing')inks=KING_ICE;
   if(area===3&&group==='area-TombLord')inks=TOMB_SHADOW;
   if(area===3&&group==='area-Hawk')inks=HAWK_INK;
@@ -546,7 +548,7 @@ function areaSprites(src,base,area){
   const family=n=>/^s(FireFrog|Frog|Monkey|ManTrap|Piranha|DeadFish|Jaws|MegaMouth|Zombie|Vampire|Ankh|TikiTorch|YetiKing|Yeti|UFO|AlienBoss|Alien|Laser|Psychic|Barrier|Hawk|TombLord|MagmaMan|Magma|OlmecDebris|Spears|LavaSpray)/.exec(n)?.[1]??'effect';
   function gather(m,name,originals,ox,oy){
     const familyName=family(m.name),group='area-'+familyName;
-    const pal=m.name==='sOlmecJewel'?3:/Frog|Monkey|Worship/.test(familyName)?/Frog/.test(familyName)&&familyName!=='FireFrog'?1:familyName==='FireFrog'?3:0:/ManTrap|Hawk/.test(familyName)?3:/Alien|Piranha|Laser/.test(familyName)?1:/Magma/.test(familyName)?0:/Lava|FireFrog/.test(familyName)?3:/Yeti|Vampire|Zombie|Psychic|Spears/.test(familyName)?2:choose(histogram(originals,true),spritePalettes,true);
+    const pal=m.name==='sOlmecJewel'?3:/Frog|Monkey|Worship/.test(familyName)?/Frog/.test(familyName)&&familyName!=='FireFrog'?1:familyName==='FireFrog'?3:0:/ManTrap|Hawk/.test(familyName)?3:/Alien|Laser/.test(familyName)?1:/Magma/.test(familyName)?0:/Lava|FireFrog/.test(familyName)?3:/Piranha|Yeti|Vampire|Zombie|Psychic|Spears/.test(familyName)?2:choose(histogram(originals,true),spritePalettes,true);
     const wave=area.number===3&&m.name==='sPsychicWaveP';
     const frames=originals.map(original=>{
       // White frames still use the bandage row. Colour frames use the purple
@@ -612,7 +614,7 @@ function compactBanks(sp,fixedKeys,stayTogether=[]){
     const bank=insert(keys);
     for(const f of together)refs.set(f,bank);
   }
-  for(const bundle of require('./art-banks').heroBundles(sp)){
+  for(const bundle of heroBundles(sp)){
     const bank=insert(new Set(bundle.flatMap(f=>f.parts.map(p=>p.key))));
     for(const f of bundle)refs.set(f,bank);
   }
@@ -626,7 +628,7 @@ function compactBanks(sp,fixedKeys,stayTogether=[]){
   const bytes=Buffer.alloc(banks.length*1024),frames={},alternates={};
   for(const b of banks)for(const [i,k] of b.keys.entries()){const p=sp.global.get(k),at=b.id*1024+i*32;planar(p.subarray(0,64)).copy(bytes,at);planar(p.subarray(64)).copy(bytes,at+16);}
   for(const a of sp.animations){frames[a.name]=a.frames.map(f=>{const b=refs.get(f);return b?f.parts.map(t=>[t.dy,b.id,b.map.get(t.key),t.attr,t.dx]):[];});alternates[a.name]=a.frames.map(f=>refs.has(f)?banks.filter(b=>b!==refs.get(f)&&f.parts.every(t=>b.map.has(t.key))).map(b=>({bank:b.id,pairs:f.parts.map(t=>b.map.get(t.key))})):[]);}
-  return {bytes,frames,alternates,banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length}))};
+  return {bytes,frames,alternates,damselEyePairs:banks.map(b=>b.map.get(damselEyeKey)??null),banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length}))};
 }
 
 function areaHud(src,ramp){

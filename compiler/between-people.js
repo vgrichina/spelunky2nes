@@ -2,6 +2,7 @@
 const fs = require('fs'), path = require('path');
 const { split, canonical } = require('./sprites-mines');
 const { planar } = require('./tiles-mines');
+const { damselOutline, damselEyes, hairNear } = require('./art-damsel');
 
 const palettes = [[15, 0x07, 0x17, 0x27], [15, 0x2D, 0x37, 0x0F],
   [15, 0x01, 0x11, 0x21], [15, 0x06, 0x16, 0x38]];
@@ -43,8 +44,12 @@ function writePeople(src, out) {
         const at = 4 * (y * original.w + Math.floor(x * original.w / w));
         original.data.copy(im.data, 4 * (y * w + x), at, at + 4);
       }
+      const dark = roles === damsel || roles === endingDamsel ? damselOutline(im) : null;
+      const eyes = new Set(dark ? damselEyes(im, dark.inside) : []);
       const inks = Buffer.alloc(w * m.h).map((_, j) => {
-        if (im.data[4 * j + 3] < 128) return 0;
+        if (im.data[4 * j + 3] < 128 || dark?.rim.has(j)) return 0;
+        if (eyes.has(j)) return roles === endingDamsel ? 1 : 7;
+        if (dark?.inside.has(j)) return hairNear(im,j) ? 15 : roles === endingDamsel ? 3 : 6;
         const colour = im.data.subarray(4 * j, 4 * j + 3).toString('hex');
         // The transition's neutral row reserves its third ink for dark hair.
         const ink = roles === walkingTunnel && tunnelOutline.has(colour) ? 7 : roles[colour] === 7 ? 6 : roles[colour] ?? 0;

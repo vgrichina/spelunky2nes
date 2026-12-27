@@ -17,7 +17,7 @@ const { VARIANTS, nameOf, poseNames, extraPoses } = require('./hero-poses');
 const { COMPASS_ARROWS } = require('./sprites-mines');
 const { heroFrameBanks, damselFrameBanks } = require('../forth/tools/area-data');
 const { assemble } = require('../forth/tools/asm');
-const HERO_DRAW_ORIGIN = 0xDE00, HERO_CULL_ORIGIN = 0xCB00;
+const HERO_DRAW_ORIGIN = 0xDE00, BLINK_LOCAL = 0xCB00, BLINK_ORIGIN = 0xD000, BLINK_MARK_ORIGIN = 0xD500, BLINK_BANK = 24;
 const SPRITE_TILES = Array.from({ length: 12 }, (_, i) => i ? '-' + i : '');
 const SCREENS = ['notice', 'title', 'transition', 'gameover'];
 
@@ -133,7 +133,7 @@ function withGuests(file, sprites, guests = GUESTS, placements = {}, aliases = {
   let next = head.length;
   for (const [i, bytes] of records.entries()) {
     const key = bytes.toString('latin1');
-    if (second || !offsets.has(key)) {
+    if (!offsets.has(key)) {
       offsets.set(key, next);
       bodies.push(bytes);
       next += bytes.length;
@@ -316,10 +316,17 @@ function addCode(out, ...mobs) {
   for (const bank of [PRG.sprites, PRG.sprites2]) fs.readFileSync(at('draw-5.bin')).copy(all, (bank - 3) * K8 + 0xF00);   // over the tables of the frames for the drawer of the engine
   const hero = fs.readFileSync(at('hero-frames.bin'));
   fs.readFileSync(at('draw-5.bin')).copy(hero, 0xF00);
-  for (const [source, origin, limit] of [['game-hero-layers', HERO_DRAW_ORIGIN, 0xE000], ['game-hero-accent', HERO_CULL_ORIGIN, 0xCC00]]) {
-    const native = assembleHeroLayers(out, source, origin, limit);
-    fs.writeFileSync(at(source + '.bin'), native);
-    native.copy(hero, origin - 0xC000);
+  const layers = assembleHeroLayers(out, 'game-hero-layers', HERO_DRAW_ORIGIN, 0xE000);
+  fs.writeFileSync(at('game-hero-layers.bin'), layers);
+  layers.copy(hero, HERO_DRAW_ORIGIN - 0xC000);
+  const marker = assembleHeroLayers(out, 'game-blink-mark', BLINK_LOCAL, 0xCC00);
+  fs.writeFileSync(at('game-blink-mark.bin'), marker);
+  marker.copy(hero, BLINK_LOCAL - 0xC000);
+  for (const [source, origin, end] of [['game-blink', BLINK_ORIGIN, BLINK_MARK_ORIGIN], ['game-blink-mark', BLINK_MARK_ORIGIN, 0xDFF0]]) {
+    const blink = assembleHeroLayers(out, source, origin, end);
+    const bank = (BLINK_BANK - 3) * K8 + origin - 0xC000;
+    if (all.subarray(bank, bank + blink.length).some(Boolean)) throw Error('blink scheduler overlaps the boulder bank');
+    blink.copy(all, bank);
   }
   hero.copy(all, (heroFrameBanks[0] - 3) * K8);
   if (more.length > K8 - 6) throw Error('bank 22 is too full');
@@ -406,7 +413,7 @@ function build(art, generator, sound, out, tools) {
   put(PRG.sprites, 0, packFrames(hero0.frames, hero0.windows)); put(PRG.sprites2, 0, packFrames(hero2.frames, hero2.windows));
   const [aliases] = heroAliases();
   const extra = heroPage(file, sprites, false, aliases), damsel = heroPage(file, sprites, true, aliases);
-  fs.writeFileSync(path.join(out, 'hero-frames.bin'), packFrames(extra.frames, { ...extra.windows, recordLimit: HERO_CULL_ORIGIN - 0xC000 }));
+  fs.writeFileSync(path.join(out, 'hero-frames.bin'), packFrames(extra.frames, { ...extra.windows, recordLimit: BLINK_LOCAL - 0xC000 }));
   fs.writeFileSync(path.join(out, 'hero-layer-frames.json'), JSON.stringify(heroLayerFrames(sprites, extra)));
   const first2 = n => hero2.at[sprites[n].page + ':' + sprites[n].frames[0]], reach = Object.fromEntries('lrud'.split('').map(k => [k, Math.max(hero0.reach[k], hero2.reach[k], extra.reach[k], damsel.reach[k], BIG[k])]));
   for (const [r, l, n = 1] of [['sKeyRight', 'sKeyLeft'], ['sWebCannonR', 'sWebCannonL'], ['sShotgunRight', 'sShotgunLeft'], ['sPistolRight', 'sPistolLeft'], ['sMacheteRight', 'sMacheteLeft'], ['sMattockRight', 'sMattockLeft'], ['sBowRight', 'sBowLeft', 4]])
@@ -451,7 +458,7 @@ function build(art, generator, sound, out, tools) {
     `${PRG.cave} CONSTANT CAVE-SONG`, `${PRG.title} CONSTANT TITLE-SONG`, `${CHR.sprites} CONSTANT SPRITE_TILES`, `${CHR.screens} CONSTANT SCREEN_TILES`,
     `${PRG.code | 128} CONSTANT COLD_BANK`, `${PRG.more | 128} CONSTANT MORE_BANK`, `${PRG.start | 128} CONSTANT START_BANK`, `${THING.dice} CONSTANT T_DICE`, `${THING.snake} CONSTANT T_SNAKE`, `${THING.bat} CONSTANT T_BAT`, `${THING.spiderHang} CONSTANT T_HANG`, `${THING.caveman} CONSTANT T_CAVEMAN`, `${THING.fakeBones} CONSTANT T_BONES`, `${THING.shopkeeper} CONSTANT T_SHOPKEEPER`, `${THING.damsel} CONSTANT T_DAMSEL`, `${THING.giantSpiderHang} CONSTANT T_GIANTHANG`, `${THING.giantTikiHead} CONSTANT T_TIKIHEAD`, `${THING.kaliHead} CONSTANT T_KALIHEAD`, `${THING.skull} CONSTANT T_SKULL`, ...Object.entries({ NUGGET: 'goldNugget', BAR: 'goldBar', BARS: 'goldBars', EMERALD: 'emeraldBig', SAPPHIRE: 'sapphireBig', RUBY: 'rubyBig' }).map(([n, t]) => `${THING[t]} CONSTANT T_${n}`), `${KIND.sacAltarLeft} CONSTANT K_ALTAR`, `${KIND.sacAltarRight} CONSTANT K_ALTAR2`, ...require('./game-areas').constants(),
     `${reach.l} CONSTANT SAFE_LEFT`, `${256 - reach.r - reach.l} CONSTANT SAFE_WIDE`, `${23 + reach.u} CONSTANT SAFE_TOP`, `${215 - reach.d - 23 - reach.u} CONSTANT SAFE_HIGH`, `${number(sprites.sBlock.page, sprites.sBlock.frames[0])} CONSTANT F_BLOCK`, ...[['WHIP', 'sWhipLeft'], ['WHIPPRE', 'sWhipPreL'], ['SLASH', 'sSlashLeft'], ['MACHETEPRE', 'sMachetePreL'], ['MATTOCKPRE', 'sMattockPreL'], ['DIG', 'sMattockHitL'], ['CHAIN', 'sChain'], ['ROPETOP', 'sRopeTop'], ['ROPE', 'sRope'], ['ROPEEND', 'sRopeEnd'], ['EXPLOSION', 'sExplosion'], ['ARMED', 'sBombArmed', 1]].map(([n, s, i = 0]) => `${number(sprites[s].page, sprites[s].frames[i])} CONSTANT F_${n}`), `${hero0.at.rope2} CONSTANT F_ROPE2`, ...Object.keys(ANIMS).map((n, i) => `${i} CONSTANT A_${n}`),
-    `${HERO_DRAW_ORIGIN} CONSTANT HERO_EXTRA_DRAW`, `${HERO_CULL_ORIGIN} CONSTANT HERO_ACCENT_CULL`, `${HERO_CULL_ORIGIN + 3} CONSTANT HERO_FRONT_CULL`, `${HERO_DRAW_ORIGIN + 3} CONSTANT HERO_HEAD_DRAW`,
+    `${HERO_DRAW_ORIGIN} CONSTANT HERO_EXTRA_DRAW`, `${BLINK_ORIGIN} CONSTANT BLINK_END_NATIVE`, `${BLINK_MARK_ORIGIN} CONSTANT BLINK_MARK_NATIVE`, `${BLINK_LOCAL} CONSTANT BLINK_MARK_LOCAL`, `${HERO_DRAW_ORIGIN + 3} CONSTANT HERO_HEAD_DRAW`,
     ...heroFrameBanks.map((n, i) => `${n | 128} CONSTANT HERO_FRAME_BANK_${i}`),
     ...damselFrameBanks.map((n, i) => `${n | 128} CONSTANT DAMSEL_FRAME_BANK_${i}`),
     `${heart[0].tile} CONSTANT HUD_HEART_LEFT`, `${heart[1].tile} CONSTANT HUD_HEART_RIGHT`, `${bomb[0] - 4} CONSTANT MINE_BOMB_OFFSET`, ''].join('\n'));
@@ -499,5 +506,5 @@ function build(art, generator, sound, out, tools) {
   fs.writeFileSync(path.join(out, 'more-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', ...table8('LOOT_ICONS', LOOTS.flatMap(n => [0, 256, 512, 768, 1024].map(q => table[names[n] + q]))), ...table8('KILL_FRAMES', KILLERS.map(n => n && (!sprites[n].page || GUESTS.includes(n)) ? number(sprites[n].page, sprites[n].frames[0]) : 255)), ''].join('\n'));
   console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.frames[0]} and ${hero2.frames[0]} frames of sprites in ${hero0.frames.length} and ${hero2.frames.length} bytes`);
 }
-module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, ropeFrame, ONLY_ICE, heroPage, heroAliases, alignHeroPage, HERO_DRAW_ORIGIN, windowTables, SPRITE_TILES, GUESTS, GUESTS2, HERO_CULL_ORIGIN, ANIMS, PAGES, itemPicture, restLooks, shopTiles, REST, PRG, CHR, SCREENS };
+module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, ropeFrame, ONLY_ICE, heroPage, heroAliases, alignHeroPage, HERO_DRAW_ORIGIN, windowTables, SPRITE_TILES, GUESTS, GUESTS2, BLINK_LOCAL, ANIMS, PAGES, itemPicture, restLooks, shopTiles, REST, PRG, CHR, SCREENS };
 if (require.main === module) { if (process.argv[2] === '--code') addCode(...process.argv.slice(3)); else if (process.argv[2] === '--fixed') fixedWords(...process.argv.slice(3)); else build(...process.argv.slice(2)); }

@@ -47,6 +47,9 @@ for f in looks.json looks.bin pal.bin pal-still.bin pal-levels.bin chr.bin hud.b
   cp "build/art/mines/$f" "$OUT/art/"
 done
 for f in build/art/mines/window/schr*.bin build/art/mines/window/frame*.bin build/art/mines/window/rope-double.json build/art/mines/window/hud-heart.json; do cp "$f" "$OUT/art/window/"; done
+for f in sprite-colour-fixups.json colour-fixups.chr; do
+  cp "build/art/mines/window/$f" "$OUT/art/window/$f"
+done
 node forth/tools/hex.js "$SRC/forth/vm/6502.hex" "$OUT/vm.bin" F000
 node "$SRC/compiler/sound-bank.js" build/sound/effects.bin "$OUT" build/sound
 node compiler/game-bank.js "$OUT/art" "${GEN_DATA:-build/levels/forth}/gen-banks.bin" "$OUT" "$OUT" "$SRC"

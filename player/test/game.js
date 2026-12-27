@@ -15,6 +15,8 @@
 // To reach spikes, blocks, webs, creatures, long falls and exits often, the test puts the hero there in both.
 const fs = require('fs'), path = require('path'), assert = require('assert/strict'), { fork } = require('child_process');
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
+const { ACTOR, blinkOrder } = require('./blink-order');
+const { colourPictures, insertColours } = require('./blink-colour');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
 const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, SPRITE_TILES, windowTables, withGuests, heroPage, heroAliases } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
 const { COMPASS_ARROWS } = require('../../compiler/sprites-mines');
@@ -48,6 +50,9 @@ const damselFrames = heroPage(window, sprites, true, mineAliases).at;
 const heart = JSON.parse(window('hud-heart.json')), rope = JSON.parse(window('rope-double.json'));
 const ropePicture = (dy, tile, attr, dx, mask) => ({ frames: Buffer.from([1, 3, 0, 1, dy, tile, attr, dx]), banks: [255], slots: [255], masks: [mask] });
 pages.push(ropePicture(rope.dy, rope.tile, rope.attr, rope.dx, rope.mask));
+let ropePageId = pages.length - 1;
+const mineColours = colourPictures(window, pages);
+let colourArt = mineColours;
 const pieces = (page, n) => { const f = pages[page].frames, at = f.readUInt16LE(1 + 2 * n); return Array.from({ length: f[at] }, (_, i) => [...f.subarray(at + 1 + 4 * i, at + 5 + 4 * i)]); };
 // Back-to-front dots: x, y, colour, piece top, piece left, original OAM piece index.
 const dots = new Map(), dotsOf = (page, n, flip) => {
@@ -59,7 +64,7 @@ const dots = new Map(), dotsOf = (page, n, flip) => {
     const [dy, tile, a, dx] = frame[piece];
     const attr = flip ? a ^ 64 : a, left = flip ? -8 - signed(dx) : signed(dx);
     for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) {
-      const v = attr & 128 ? 15 - y : y, p = bits(spriteTiles, (pages[page].banks[n] === 255 ? (tile & 1) * 4 + (tile >> 6) : pages[page].banks[n]) * 1024 + (tile & 62) * 16 + v + (v & 8), attr & 64 ? 7 - x : x);
+      const v = attr & 128 ? 15 - y : y, p = bits(pages[page].pixels ?? spriteTiles, (pages[page].banks[n] === 255 ? (tile & 1) * 4 + (tile >> 6) : pages[page].banks[n]) * 1024 + (tile & 62) * 16 + v + (v & 8), attr & 64 ? 7 - x : x);
       if (p) out.push(left + x, signed(dy) + y, 16 + (attr & 3) * 4 + p, signed(dy), left, piece);
     }
   }
@@ -204,58 +209,65 @@ function pictureRenderer(colours) {
     return out;
   };
 }
-function spriteLines(p, sprite) {
+function spriteRows(p, sprite) {
   const { page, frame, flip, x, y } = sprite;
-  return pieces(page, frame).flatMap(([dy, , , dx]) => {
+  return pieces(page, frame).flatMap(([dy, tile, , dx]) => {
     const top = y - p.y + 23 + signed(dy), left = x - p.x + (flip ? -8 - signed(dx) : signed(dx));
-    return top >= 23 && top < 215 && left >= 0 && left < 256 ? [top] : [];
+    return top >= 23 && top < 215 && left >= 0 && left < 256 ? [{ top, tile }] : [];
   });
 }
-function checkOptionalLines(p, offered, layer) {
-  const candidates = offered.filter(sprite => sprite.layer === layer);
-  if (!candidates.length) return offered;
-  const lines = new Uint8Array(256);
-  const add = top => { for (let y = top; y < top + 16; y++) lines[y]++; };
-  if (p.hudHeart) { add(7); add(7); }
-  for (const sprite of offered) {
-    if (sprite.layer === 'jar') continue;
-    if (layer !== 'side' && sprite.layer === 'side') continue;
-    for (const top of spriteLines(p, sprite).slice(0, sprite.oamPieces)) add(top);
+const spriteLines = (p, sprite) => spriteRows(p, sprite).map(row => row.top);
+function checkOptionalLines(p, sprites) {
+  if (!sprites.some(sprite => sprite.layer)) return sprites;
+  const whole = p.hudHeart ? [7, 7] : [], offers = [];
+  for (const sprite of sprites) {
+    const tops = spriteLines(p, sprite).slice(0, sprite.oamPieces);
+    if (sprite.layer) offers.push({ sprite, tops, priority: ACTOR });
+    else whole.push(...tops);
   }
-  const crowded = candidates.some(sprite => spriteLines(p, sprite).slice(0, sprite.oamPieces).some(top => {
-    for (let y = top; y < top + 16; y++) if (lines[y] > 8) return true;
-    return false;
-  }));
-  return crowded ? offered.filter(sprite => sprite.layer !== layer) : offered;
+  const admitted = blinkOrder(whole, offers, p.turn);
+  return sprites.filter(sprite => !sprite.layer || offers.some(offer => offer.sprite === sprite && admitted.has(offer)));
 }
 // The tiles of the sprites are in eight windows of 1 KB: 0 is the hero's, 1-6 have what is seen often, 7 what is rare. If more than one rare picture is
 // there, it borrows window 6, then 5, if nothing yet needs what is in it; else the picture is left out. See build/art/A9-ABI.md
 function windowed(p, offered) {
-  const windows = [null, , , , , null, null, null], used = new Set(), sprites = [];
-  let count = p.hudHeart ? 2 : 0, leftOut = 0;
-  for (const sprite of offered) {
+  const windows = [null, , , , , null, null, null], used = new Set(), occupied = new Set();
+  let sprites = [], count = p.hudHeart ? 2 : 0, leftOut = 0;
+  const offer = sprite => {
     const { page, frame } = sprite;
-    if (sprite.layer === 'accent' && count >= 56) continue;
-    const visible = spriteLines(p, sprite).length;
-    if (!visible) continue;
+    if (sprite.layer === 'accent' && count >= 56) return;
+    const rows = spriteRows(p, sprite), visible = rows.length;
+    let streamedSlot;
+    if (!visible) return;
     const bank = pages[page].banks[frame], mask = pages[page].masks[frame];
     if (bank === 255) {
-      if ([5, 6].some(w => mask >> w & 1 && windows[w] !== null)) { leftOut++; continue; }
+      if ([5, 6].some(w => mask >> w & 1 && windows[w] !== null)) { leftOut++; return; }
       for (const w of [5, 6]) if (mask >> w & 1) used.add(w);
     } else {
       const slot = (pages[page].slots[frame] ? [7, 6, 5] : [0]).find(w => windows[w] === bank || windows[w] === null && !used.has(w));
-      if (slot === undefined) { leftOut++; continue; }
+      if (slot === undefined) { leftOut++; return; }
       windows[slot] = bank;
+      streamedSlot = slot;
     }
     // Hiding an accent later keeps its occupied OAM entries. A frame
     // cut short here cannot gain pieces when that accent is hidden.
     sprites.push({ ...sprite, oamPieces: Math.min(visible, 64 - count) });
+    if (colourArt.byFrame.size) for (const { tile } of rows.slice(0, 64 - count)) {
+      occupied.add(streamedSlot ?? ((tile & 1) * 4 + (tile >> 6)));
+    }
     count += visible;
-    // PUT_PIECE stops the traversal on the 64th accepted piece, even mid-frame.
-    if (count >= 64) break;
-  }
-  const shown = ['front', 'accent', 'side'].reduce((offered, layer) => checkOptionalLines(p, offered, layer), sprites);
-  return { sprites: shown, leftOut, full: count >= 64 };
+  };
+  const jars = offered.findIndex(sprite => sprite.layer === 'jar');
+  const ordinary = jars < 0 ? offered.length : jars;
+  // PUT_PIECE stops the traversal on the 64th accepted piece, even mid-frame.
+  for (let i = 0; i < ordinary && count < 64; i++) offer(offered[i]);
+  const colours = insertColours(p, sprites, count, occupied, colourArt.byFrame, spriteRows);
+  count = colours.count;
+  if (colours.colourSlot !== undefined) windows[colours.colourSlot] = -1;
+  sprites = checkOptionalLines(p, sprites);
+  // The late jar draw reuses whichever windows and OAM slots are left.
+  if (jars >= 0 && count > 0) for (let i = jars; i < offered.length && count < 64; i++) offer(offered[i]);
+  return { sprites, leftOut, full: count >= 64 };
 }
 function drawSprites(p, out, colours) {
   // a line shows the first eight pieces that are on it, wherever they are from left to right
@@ -511,7 +523,7 @@ function game(g, seed, level, progress = {}) {
         if (offers & 4) yield wear('JET_BACK');
         if (frame.head) yield { ...frame.head, layer: 'accent', flip: right, x: h.x, y: h.y };
         yield { page: frame.page, frame: frame.frame, flip: right, x: h.x, y: h.y };
-        if (layers && h.parachuteOpen) yield one('sParachute', 0, h.x - 8, h.y - 16);
+        if (layers && h.parachuteOpen) yield { ...one('sParachute', 0, h.x - 8, h.y - 16), layer: 'parachute' };
       }
       for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);
       const rock = head('boulder');
@@ -562,7 +574,7 @@ function game(g, seed, level, progress = {}) {
     const n = o.count, list = [], one = (name, y) => { const p = sprites[name]; list.push({ page: p.page, frame: p.frames[0], flip: false, x: o.x, y }); }, y = o.type === 'ropeEnd' ? o.y : o.y + 8 * n;
     if (o.type === 'ropeEnd') one('sRopeEnd', y);
     if (n & 1) one('sRope', y);
-    for (let k = n & ~1; k; k -= 2) list.push({ page: pages.length - 1, frame: 0, flip: false, x: o.x, y: y - 8 * (n - k) - 8 });
+    for (let k = n & ~1; k; k -= 2) list.push({ page: ropePageId, frame: 0, flip: false, x: o.x, y: y - 8 * (n - k) - 8 });
     one('sRopeTop', y - 8 * n);
     return list;
   };
@@ -728,7 +740,7 @@ function game(g, seed, level, progress = {}) {
   };
   const lookNow = () => { const l = look.slice(); for (const [cell, v] of s.covered) l[cell] = v; return l; };
   s.lookNow = lookNow;
-  s.picture = () => { const at = { hudHeart: s.hudHeart, x: s.x, y: s.y + (s.shift?.() ?? 0) }; return { lit: s.lit, raster: s.restRaster, ...at, look: lookNow(), seed, level, ...s.bar, paused: w.paused, ...windowed(at, painted) }; };
+  s.picture = () => { const at = { hudHeart: s.hudHeart, colours: s.colours, turn: w.hero.time, x: s.x, y: s.y + (s.shift?.() ?? 0) }; return { lit: s.lit, raster: s.restRaster, ...at, look: lookNow(), seed, level, ...s.bar, paused: w.paused, ...windowed(at, painted) }; };
   s.frame = frame.packed; s.framePage = frame.extra;
   return s;
 }
@@ -1095,6 +1107,8 @@ function follow(s, seed, level, g, progress) {
   play.base = play.bar.money;
   play.hudHeart = level <= 4 && !s.byte('TALKPOS');
   play.light = s.light; play.layerBudget = () => s.byte('HERO_LAYER_BUDGET');
+  const coloursHaveTime = () => s.byte('COLOUR_SCRATCH', 34) < 2;
+  play.colours = coloursHaveTime(); // VIEW has already drawn the first sprite list.
   play.show(true); play.paint();
   assert(play.covered.length || !play.items().some(o => { const t = things[THING[o.type]]; return t && o.type !== 'skull' && rest[t.id] && o.turn !== undefined && !o.buried && !o.held && o.x === (o.x >> 4) * 16 + t.dx && play.w.map.point(o.x, o.y + (o.bottom ?? 8)) && !g.kind[(o.y >> 4) * COLS + (o.x >> 4)]
     && g.kind[(o.y + (o.bottom ?? 8) >> 4) * COLS + (o.x >> 4)] !== KIND.pushBlock; }), what + ': nothing lies still at the start: ' + itemOrder().map(i => `${typeName(field('OTYPE', i))}/${i} ${wide('OX', i)},${wide('OY', i)} OFL ${field('OFL', i)} OSTATUS ${field('OSTATUS', i)}`).join(', '));
@@ -1166,7 +1180,12 @@ function follow(s, seed, level, g, progress) {
     // including sprites formerly hidden by the light mask. The first bright frame still compares every dot.
     publishedRaster = play.restRaster = play.restHidden = undefined;
     const offered = play.paint(false);
-    if (shown) shown = { ...shown, ...windowed(shown, offered), lit: play.lit, raster: undefined };
+    if (shown) {
+      // RELIGHT drew and admitted the fix-ups again. The previous stage's
+      // colour budget only applied to the old lighting.
+      const relit = { ...shown, colours: coloursHaveTime(), lit: play.lit, raster: undefined };
+      shown = { ...relit, ...windowed(relit, offered) };
+    }
   };
   s.eye = () => {
     if (s.relit && !s.blackSeen) { s.blackSeen = true; return; }                  // the last black one
@@ -1234,6 +1253,8 @@ function follow(s, seed, level, g, progress) {
     drew = false;
     // SAY_CHANGES prepares the HUD before DRAW-SPRITES seals this OAM list.
     play.hudHeart = level <= 4 && !s.byte('TALKPOS');
+    // Timing supplies the budget. The reference still chooses every admitted span.
+    play.colours = coloursHaveTime();
     for (const particle of s.particles) play.addParticle(particle); // a flare emits during TURN_THINGS
     s.particles = [];
     restPicture();

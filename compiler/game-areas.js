@@ -9,6 +9,7 @@
 const fs = require('fs'), path = require('path');
 const AREAS = ['mines', 'jungle', 'ice', 'temple', 'olmec'], K8 = 0x2000, K4 = 0x1000;
 const behind = require('../forth/tools/behind');
+const colour = require('./blink-colour');
 const { assemble } = require('../forth/tools/asm');
 const CITY_BANK = 92, CITY_ENTRY = 0xDDA0, CITY_FIRST = 0xDD81;
 const CITY_TILES = 0xDE80, CITY_ATTR = 0xDF00;
@@ -151,18 +152,21 @@ function join(game, title, out, gen) {
   const minesFile = f => fs.readFileSync(path.join(game, 'art', /^(schr|frame|rope-double)/.test(f) ? 'window' : '', f));
   const draw = fs.readFileSync(path.join(game, 'draw-5.bin'));
   const layers = fs.readFileSync(path.join(game, 'game-hero-layers.bin'));
-  const accents = fs.readFileSync(path.join(game, 'game-hero-accent.bin'));
   const aliases = G.heroAliases();
+  const marker = fs.readFileSync(path.join(game, 'game-blink-mark.bin'));
   const mineHero = G.heroPage(minesFile, mine, false, aliases[0]), mineDamsel = G.heroPage(minesFile, mine, true, aliases[0]);
   const heroFrames = (hero, spriteBase, supplemental = []) => {
-    const packed = packFrames(hero.frames, { ...hero.windows, base: spriteBase, supplemental, recordLimit: G.HERO_CULL_ORIGIN - 0xC000 });
+    const packed = packFrames(hero.frames, { ...hero.windows, base: spriteBase, supplemental, recordLimit: G.BLINK_LOCAL - 0xC000 });
     draw.copy(packed, 0xF00);
-    accents.copy(packed, G.HERO_CULL_ORIGIN - 0xC000);
+    marker.copy(packed, G.BLINK_LOCAL - 0xC000);
     layers.copy(packed, G.HERO_DRAW_ORIGIN - 0xC000);
     return packed;
   };
   put(damselFrameBanks[0], heroFrames(mineDamsel, base(0)));
   const layouts = [], minesReach = [undefined, G.GUESTS2].map(g => G.withGuests(minesFile, mine, g));
+  const colourPages = new Map(), mineColour = colour.read(path.join(game, 'art', 'window'));
+  const colourArt = [mineColour];
+  minesReach.forEach((p, i) => colourPages.set(5 + i, colour.records(p, mineColour, i === 0)));
   for (let a = 1; a < 5; a++) {
     const art = `build/art/${AREAS[a]}`, l = areas[a], layout = JSON.parse(fs.readFileSync(`${art}/area-layout.json`));
     const file = f => fs.readFileSync(path.join(art, /^(schr|frame|rope-double)/.test(f) ? 'window' : '', f));
@@ -216,7 +220,10 @@ function join(game, title, out, gen) {
       put(bank, heroFrames(placeWindows(numbered), base(a), guestWindows));
     }
     const pages = olmec ? olmec.pages.map(placeWindows) : [G.withGuests(file, sprites), G.withGuests(file, sprites, G.GUESTS2)];
+    const creatureColour = colour.read(path.join(art, 'window'));
+    colourArt.push(creatureColour);
     pages.forEach((p, i) => {
+      colourPages.set(l.frameFirst + i, colour.records(p, creatureColour, i === 0, p.colourOrigins, mineColour));
       const key = olmec ? 'at' : 'named';
       if (JSON.stringify(p[key]) !== JSON.stringify(minesReach[i][key])) fail(`page ${i} of ${AREAS[a]} has other numbers than in the mines`);
       for (const k of 'lrud') if (p.reach[k] > Math.max(minesReach[0].reach[k], minesReach[1].reach[k])) fail(`a picture of ${AREAS[a]} is bigger than those of the mines`);
@@ -226,6 +233,7 @@ function join(game, title, out, gen) {
     });
     const own = require('./area-beasts').page(AREAS[a]);                     // the third page: this area's creatures
     if (own) {
+      colourPages.set(l.frameFirst + 2, colour.records(own, creatureColour, false));
       for (const k of 'lrud') if (own.reach[k] > Math.max(minesReach[0].reach[k], minesReach[1].reach[k], G.BIG[k])) fail(`a creature of ${AREAS[a]} is bigger than those of the mines and than BIG`);
       const bytes = packFrames(own.frames, { ...placeWindows(own).windows, base: base(a), supplemental: guestWindows });
       draw.copy(bytes, 0xF00); put(l.frameFirst + 2, bytes);
@@ -272,6 +280,7 @@ function join(game, title, out, gen) {
   greyShadow(templeHud, icons.sStickyBombIcon.tiles);
   templeHud.copy(tiles(areas[3].hud4K));
   fs.writeFileSync(path.join(game, 'art', 'hud-temple.bin'), templeHud);
+  colour.install(rom, game, colourPages, areas.map((area, i) => ({ ...area, label: AREAS[i], colour: colourArt[i] })));
   fs.writeFileSync(path.join(out, 'areas.nes'), rom);
   console.log(`areas: ${code.length} bytes of code in each data bank; ${layouts.join(', ')}`);
 }

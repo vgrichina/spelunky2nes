@@ -1,4 +1,6 @@
 const {planar}=require('./tiles-mines');
+const {DAMSEL_EYE_PATTERN}=require('./art-damsel');
+const damselEyeKey=DAMSEL_EYE_PATTERN.toString('latin1');
 // 1 KB physical sprite banks. Each frame is wholly resident in one bank.
 // Map up to eight physical banks to slots in $5120-$5127 before drawing OAM.
 // OAM tile = (slot&3)*64 + pair*2 + (slot>>2).
@@ -16,7 +18,10 @@ function heroBundles(sp) {
       bundles.set(key,bundle);
     }
   }
-  return [...bundles.values()];
+  if (!bundles.size) return [];
+  sp.global.set(damselEyeKey,DAMSEL_EYE_PATTERN);
+  const eyes={parts:[{key:damselEyeKey}]};
+  return [...bundles.values()].map(bundle=>[eyes,...bundle]);
 }
 function streamBanks(sp){
   const banks=[],refs=new Map();
@@ -109,7 +114,7 @@ function streamBanks(sp){
     const ids=new Set(names.flatMap(n=>frames[n][0].map(f=>f[1])));
     return {names,banks:[...ids].sort((a,b)=>a-b),count:ids.size};
   });
-  return {bytes,frames,alternates,usage,examples,roles,mergedBanks,banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length})),storedPairs:banks.reduce((n,b)=>n+b.keys.length,0)};
+  return {bytes,frames,alternates,usage,examples,roles,mergedBanks,damselEyePairs:banks.map(b=>b.map.get(damselEyeKey)??null),banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length})),storedPairs:banks.reduce((n,b)=>n+b.keys.length,0)};
 }
 // Cover as many remaining frame requests as possible per bank. Every candidate
 // contains the complete frame, so selecting a bank never requires splitting it.
@@ -125,4 +130,4 @@ function selectBanks(requests,frames,alternates){
   }
   return selected;
 }
-module.exports={streamBanks,selectBanks,heroBundles};
+module.exports={streamBanks,selectBanks,heroBundles,damselEyeKey};

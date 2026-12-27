@@ -10,6 +10,7 @@ const {ordinary}=require('./mine-colours');
 const {itemColour,blockLayers}=require('./art-item-colours');
 const {WORN,wearName,poseNames,heroHeads,basicBodies,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD,DAMSEL_PALETTE}=require('./hero-poses');
 const { SPRITE, pictures } = require('./particles');
+const {damselBody,damselOutline}=require('./art-damsel');
 const SPR=[ [15,7,39,55], [15,1,9,42], [15,15,45,55], [15,0x16,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
@@ -166,8 +167,12 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
         const map=colors?.map??poseColours?.[1]??(warmKeeper?WARM_SHOPKEEPER_MAP:group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=block&&blockLook?blockLook.original:originals[i];
         const p=cape?maskedSprite(original,WORN_CAPE):item?quantize(original,inks,true,item.map):wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
+        const formerDamsel=group==='damsel'?Buffer.from(p):null;
+        if(formerDamsel)damselBody(original,p);
+        if(m.variant==='DAMSEL'||m.variant==='DAMSEL_HEAD')for(const i of damselOutline(original).rim)p[i]=0;
         if(group==='hero'){
-          for(let i=0;i<p.length;i++)if(!p[i]&&original.data[4*i+3]>=128){
+          const rim=m.variant==='DAMSEL'?damselOutline(original).rim:null;
+          for(let i=0;i<p.length;i++)if(!p[i]&&original.data[4*i+3]>=128&&!rim?.has(i)){
             const key=original.data.subarray(4*i,4*i+3).toString('hex');
             p[i]=map[key]||1;
           }
@@ -182,7 +187,11 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
         }
         const indices=(block&&blockLook)||(layers.length>1&&!basicHead)
           ? Buffer.from(p).map((_,i)=>layers.reduce((ink,[,q])=>q[i]||ink,0)) : p;
-        const parts=layers.flatMap(([palette,indices])=>split(indices,m.w,m.h,m.ox,m.oy,head).map(part=>{
+        const parts=layers.flatMap(([palette,indices])=>split(formerDamsel??indices,m.w,m.h,m.ox,m.oy,head).map(part=>{
+          if(formerDamsel)for(let i=0;i<128;i++){
+            const x=part.dx+m.ox+(i&7),y=part.dy+m.oy+(i>>3);
+            part.p[i]=x>=0&&x<m.w&&y>=0&&y<m.h?indices[y*m.w+x]:0;
+          }
           const t=canonical(part.p);global.set(t.key,t.data);
           return {dx:part.dx,dy:part.dy,key:t.key,attr:palette|t.flip};
         }));

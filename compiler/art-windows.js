@@ -1,6 +1,8 @@
 const fs=require('fs');
 const path=require('path');
 const {planar}=require('./tiles-mines');
+const {damselEyes}=require('./art-damsel');
+const {BLINK_ACTOR,compileColourFixups}=require('./creature-colour-fixups');
 // MMC5 mode 3, 8x16 OAM: bit 0 selects a pattern table, bits 6-7 a
 // 1 KB bank within it, and bits 1-5 select one of 32 sprite pairs.
 const tileFor=(slot,pair)=>(slot&3)*64+pair*2+(slot>>2);
@@ -96,10 +98,22 @@ function windows(sp,stream,base=BASE,sparse=false){
   order.forEach((id,i)=>{const bank=i===0?0:i+FIXED;physical.set(id,bank);stream.bytes.copy(bytes,bank*1024,id*1024,(id+1)*1024);});
   for(const b of shared)for(const [key,pair] of b.keys)pairBytes(sp.global.get(key)).copy(bytes,b.bank*1024+pair*32);
   if(base+bytes.length/1024>256)throw Error('Sprite bank number needs $5130 high bits');
+  const fixupTiles=Object.fromEntries(order.flatMap(id=>{
+    const pair=stream.damselEyePairs[id];
+    return pair===null?[]:[[base+physical.get(id),tileFor(0,pair)]];
+  }));
+  const {frames:fixups,chr:fixupChr}=compileColourFixups(sp.animations,sp.meta);
   const pages=sp.pages.map(p=>Array(p.frames[0]).fill(null));
   const names=sp.animations.map(a=>({name:a.name,group:a.group,frames:a.frames.length,page:sp.meta[a.name].page,pairs:new Set(a.frames.flatMap(f=>f.parts.map(p=>p.key))).size,maxPieces:Math.max(...a.frames.map(f=>f.parts.length)),maxScanline:Math.max(...a.frames.map(f=>f.max)),fixedFrames:0}));
   for(const [ai,a] of sp.animations.entries())for(const [i,f] of a.frames.entries()){
     const m=sp.meta[a.name],id=m.frames[i],records=pages[m.page],hero=heroWindow(a,f),isFixed=isFixedFrame(a,f,fixedKeys);
+    if(a.group==='damsel'){
+      const [eye]=damselEyes(f.original);
+      if(eye!==undefined){
+        const dx=eye%f.original.w-a.ox-2,dy=Math.floor(eye/f.original.w)-a.oy-7;
+        fixups[m.page+':'+id]=[{class:BLINK_ACTOR,part:'eyes',window:0,palette:2,dx,dy}];
+      }
+    }
     if(isFixed)names[ai].fixedFrames++;
     const streamed=stream.frames[a.name][i],primary=streamed.length?physical.get(streamed[0][1]):255;
     const choices=streamed.length?[{bank:primary,pairs:streamed.map(t=>t[2])},...stream.alternates[a.name][i].map(t=>({bank:physical.get(t.bank),pairs:t.pairs}))]:[];
@@ -129,7 +143,7 @@ function windows(sp,stream,base=BASE,sparse=false){
     a.frames.forEach(f=>f.parts.forEach(p=>g.keys.add(p.key)));g.frames+=a.frames.length;g.fixedFrames+=names[i].fixedFrames;g.maxPieces=Math.max(g.maxPieces,names[i].maxPieces);g.maxScanline=Math.max(g.maxScanline,names[i].maxScanline);g.animations.push(a.name);
   }
   const inventory={uniquePairs:sp.global.size,groups:Object.fromEntries(Object.entries(groups).map(([n,{keys,...g}])=>[n,{pairs:keys.size,...g}])),animations:names};
-  return {pages,bytes,rope,heart,inventory,layout:{mode:3,spriteBase1K:base,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
+  return {pages,bytes,rope,heart,inventory,fixups,fixupTiles,fixupChr,layout:{mode:3,spriteBase1K:base,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
 }
 function writeWindows(out,w,sp){
   fs.mkdirSync(out,{recursive:true});
@@ -144,6 +158,8 @@ function writeWindows(out,w,sp){
   writeJson(out,'sprites.json',sp.meta);writeJson(out,'sprite-window-layout.json',w.layout);writeJson(out,'sprite-window-inventory.json',w.inventory);
   writeJson(out,'frame-alternates.json',w.pages.map(p=>p.map(r=>r.choices)));writeJson(out,'rope-double.json',w.rope);
   if(w.heart)writeJson(out,'hud-heart.json',w.heart);
+  writeJson(out,'sprite-colour-fixups.json',{frames:w.fixups,residentEyeTiles:w.fixupTiles});
+  file('colour-fixups.chr',w.fixupChr);
 }
 
 // Select bank contents before building OAM. Use the fixed pictures whenever

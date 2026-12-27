@@ -76,14 +76,33 @@ CODE DRAW_PRIMARY_HERO \ X/Y: native DRAW_FRAME address, identical in all drawin
   jmp MAP_HERO_FRAMES  \ preserve the draw's carry
 frame: jmp (PTR)
 END-CODE
-CODE DRAW_TUNNEL_HEAD \ finish optional gear and cull crowded front accents
-  lda HERO_LAYER_BUDGET
-  beq done
+CODE BLINK_BEGIN
+  lda #0
+  sta BLINK_GROUPS
+  sta BLINK_GROUPS+1
+  rts
+END-CODE
+CODE BLINK_MARK \ A = class, X and Y = first and past-last byte offsets
+  sta TEMP
   lda MAPPER_BANK
   pha
+  lda #$98
+  jsr MAP_HERO_FRAMES
+  lda TEMP
+  jsr BLINK_END_NATIVE
+  pla
+  jmp MAP_HERO_FRAMES
+END-CODE
+CODE BLINK_END
+  lda #0
+  jmp BLINK_MARK
+END-CODE
+CODE DRAW_TUNNEL_HEAD \ offer optional side equipment
+  lda HERO_LAYER_BUDGET
+  beq done
   jsr HERO_COSTUME_BANK
   jsr HERO_HEAD_DRAW
-  pla
+  lda A_FRAMES
   jmp MAP_HERO_FRAMES
 done: rts
 END-CODE

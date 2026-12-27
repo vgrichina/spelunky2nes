@@ -40,9 +40,19 @@ visible: cpy FRAME_DATA
   lda #0
   sta SAFEPIECE
   lda $DD00,y
+  and #$60
+  beq record
+  cmp #$40
+  beq prep
+  lda #>colourBody
+  pha
+  lda #<colourBody
+  pha
+  jmp $DE00
+colourBody: lda $DD00,y
   and #$40
   beq record
-  jsr WINDOW_PREP
+prep: jsr WINDOW_PREP
 record: lda FACING
   beq raw
   lda $DC00,y
@@ -1297,8 +1307,19 @@ CODE EFFECTS_FROM \ A = 0: poofs, hearts, yells; 4: most particles; 8: jar burst
 effects: ldy #0
   cmp #8
   bne start
+  lda EFF_SEEN
+  and #3
+  cmp #3
+  bne noJar
+  ldx OAMNEXT
+  beq jarFull
   iny
   lda #7               \ offer the smoke before its shards
+  bne start
+noJar: clc
+  rts
+jarFull: sec
+  rts
 start: sty GPX
   sta GI
   jsr SECOND_FRAMES
@@ -1950,12 +1971,25 @@ find: dey
 done: clc
   rts
 END-CODE
+CODE FINISH_LAYERS
+  jsr DRAW_TUNNEL_HEAD
+  lda COLOUR_SCRATCH+32
+  beq offered
+  lda #$DE
+  sta $5115
+  jsr $A000
+  lda #$81
+  sta $5115
+offered: jmp BLINK_END
+END-CODE
 CODE DRAW-SPRITES
   stx XSAVE
   lda IG_SHOP
   bpl shop
   jsr LIT_AWAY
-begin: lda #0
+begin: jsr BLINK_BEGIN
+  sta COLOUR_SCRATCH+32
+  sta COLOUR_SCRATCH+34
   sta OAMNEXT
   sta SAFEPIECE
   sta HERO_LAYER_BUDGET
@@ -2137,18 +2171,13 @@ end: lda #$FB
   jsr DRAW_COLD_EFFECTS
   bcs full
 last: jsr KING_DRAW_END
-  bcs full
-  jsr DRAW_TUNNEL_HEAD
-  lda EFF_SEEN         \ a jar burst never takes a line from an accent or a creature fix-up
-  and #3
-  cmp #3
-  bne tail
-  ldx OAMNEXT
-  beq ready
-  lda #8
+full: php
+  jsr FINISH_LAYERS
+  plp
+  bcs ready
+  lda #8               \ jars come after the scanline and window admission
   jsr DRAW_COLD_EFFECTS
   bcs ready
-tail:
   ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
   and #$1F
@@ -2168,7 +2197,6 @@ shop: lda #$81
   lda #$82
   jsr DRAW_COLD_EFFECTS
   jmp begin
-full: jsr DRAW_TUNNEL_HEAD
 ready: lda #1
   sta OAMREADY
   ldx XSAVE

@@ -8,6 +8,7 @@ const {SPR,split,canonical}=require('./sprites-mines');
 const {TUNNEL_HEAD:TUNNEL_ROW}=require('./hero-poses');
 const {planar}=require('./tiles-mines');
 const {compactBanks}=require('./art-area');
+const {damselOutline,damselEyes,hairNear}=require('./art-damsel');
 const {stepsFor}=require('./art-timing');
 const {tag}=require('./art-preview');
 const {fill}=require('./art-screens');
@@ -221,8 +222,15 @@ function betweenAnimation(a,global){
     else if(cape)layers[0]=quantize(original,BETWEEN_SPR[0],true,BROWN);
     else if(damsel){
       const skin=quantize(original,BETWEEN_SPR[0],true,BROWN),dress=quantize(original,BETWEEN_SPR[3],true,DRESS);
+      const {rim,inside}=damselOutline(original);
+      const eyes=new Set(damselEyes(original,inside));
       for(let i=0;i<skin.length;i++){
-        if(!skin[i])continue;
+        if(!skin[i]||rim.has(i))continue;
+        if(eyes.has(i)){layers[0][i]=1;continue;}
+        if(inside.has(i)){
+          if(hairNear(original,i))layers[3][i]=3;else layers[0][i]=3;
+          continue;
+        }
         const colour=sourceHex(original,i);
         if(YELLOW_HAIR.has(colour))layers[3][i]=3;
         else if(RED_DRESS.has(colour))layers[3][i]=dress[i];

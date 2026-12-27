@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const { damselOutline } = require('../../compiler/art-damsel');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -28,7 +29,7 @@ const previews = [
   ['Climbing with cape', 'CLIMB', 2, 'CAPE_BACK'], ['Climbing with jetpack', 'CLIMB', 2, 'JET_BACK'],
 ];
 const counts = { bodyFrames: 0, opaquePixels: 0, hairPixels: 0, backShades: 0, facings: 0, visibleAccents: 0,
-  crowdedFallbacks: 0, captures: 0 };
+  crowdedFallbacks: 0, captures: 0, outlinePixels: 0 };
 const { source } = require(path.join(root, 'compiler/art-images'));
 const artSource = source(path.join(root, 'build/orig'));
 const strip = image(1068, 98 + areas.length * 3 * 131);
@@ -93,8 +94,15 @@ function art(area) {
     }
     const cover = inks(body), accents = inks(head);
     const damsel = name.startsWith('sPoseDAMSEL'), back = /^sTunnel(?:Climb(?:2|3)?|Exit)$/.test(originalName);
+    const rim = damsel ? damselOutline(original).rim : new Set();
     for (let i = 0; i < w * h; i++) if (data[i * 4 + 3] >= 128) {
-      assert(cover.has(i), name + ' phase ' + phase + ' has a hole at ' + i % w + ',' + Math.floor(i / w));
+      const at = name + ' phase ' + phase + ' at ' + i % w + ',' + Math.floor(i / w);
+      if (rim.has(i)) {
+        assert(!cover.has(i) && !accents.has(i), 'opaque Damsel outline in ' + at);
+        counts.outlinePixels++;
+        continue;
+      }
+      assert(cover.has(i), 'hole in ' + at);
       counts.opaquePixels++;
       const color = data.readUIntBE(i * 4, 3);
       if (damsel && (color === 0xfcff21 || color === 0xfff568)) {
@@ -144,9 +152,9 @@ for (const [areaIndex, [area, scene]] of areas.entries()) {
     const nes = live.nes = createNes(rom, {
       audio: false, fast: true, powerOnSeed: 1, ppuPhase: 0,
       debug: { promptBank: 0, promptRam: 0xe000 },
-      watch: [sym['DRAW-SPRITES'], sym.DRAW_HERO, sym.HERO_ACCENT_CULL],
+      watch: [sym['DRAW-SPRITES'], sym.DRAW_HERO, sym.FINISH_LAYERS],
       onExec(pc) {
-        if (!setup || (live.debug.bank(pc) !== 5 && live.debug.bank(pc) !== (get('A_FRAMES') & 127) && pc !== sym.HERO_ACCENT_CULL)) return;
+        if (!setup || (live.debug.bank(pc) !== 5 && live.debug.bank(pc) !== (get('A_FRAMES') & 127) && pc !== sym.FINISH_LAYERS)) return;
         if (pc === sym['DRAW-SPRITES']) {
           set('BLINK', 0);
           for (const n of ['SHOWN', 'LOOSE', 'H_BLOCKCOUNT', 'EFF_SEEN', 'EFF_ANY', 'BOOMS', 'ROPESEEN', 'BALLS', 'H_WHIPTIMER']) set(n, 0);
@@ -170,7 +178,7 @@ for (const [areaIndex, [area, scene]] of areas.entries()) {
           set('ANIM', sym['A_' + animation]);
           set('H_WHIPPING', 0, 2);
           placement = [(worldX - get('CAMX', 2)) << 16 >> 16, (worldY - get('BASEY', 2)) << 16 >> 16];
-        } else if (pc === sym.HERO_ACCENT_CULL && inject) {
+        } else if (pc === sym.FINISH_LAYERS && inject) {
           // Seven independent 8x16 sprites sharing the hero's lines. Their
           // far-right X keeps them outside the hero crop.
           let at = get('OAMNEXT');
@@ -236,7 +244,7 @@ for (const [areaIndex, [area, scene]] of areas.entries()) {
         const same = (a, b) => a.every((v, i) => v === b[i]);
         const rows = [];
         const oam = capture ? nes.oam : nes.ram.subarray(sym.OAM, sym.OAM + 256);
-        for (let i = 0; i < 256; i += 4) if (oam[i] < 240) rows.push([...oam.subarray(i, i + 4)]);
+        for (let i = 0; i < 256; i += 4) if (oam[i] < 240) rows.push([oam[i], oam[i + 1], oam[i + 2] & 0xe3, oam[i + 3]]);
         const firstBody = rows.findIndex(row => same(row, expectedBody[0]));
         if (firstBody < 0) {
           if (process.env.WHO_DEBUG) console.error({ label, placement, expectedBody, rows, selectors });

@@ -3,11 +3,6 @@
   jmp hero
   jmp head
 head:
-  jsr HERO_FRONT_CULL
-  bit HERO_LAYER_BUDGET
-  bpl gear
-  jsr HERO_ACCENT_CULL
-gear:
   lda HERO_LAYER_BUDGET
   and #1
   beq done
@@ -15,20 +10,27 @@ gear:
   beq done
   cmp #224
   bcs done
-  sta HERO_ACCENT_OAM
   lda HERO_LAYER_BUDGET
   ora #8
   sta HERO_LAYER_BUDGET
-  jsr sideJet
-  jsr sideCape
+  jsr backPose
+  bcs done
+  lda H_GEAR_LO
+  and #HG_JET
+  beq cape
   lda OAMNEXT
-  sta HERO_ACCENT_OAM+1
-  jsr HERO_ACCENT_CULL
-  bcc done
-  lda HERO_ACCENT_OAM
-  sta OAMNEXT
-  clc
-  rts
+  pha
+  jsr sideJet
+  pla
+  jsr markA
+cape:
+  lda H_GEAR_LO
+  and #HG_CAPE
+  beq done
+  lda OAMNEXT
+  pha
+  jsr sideCape
+  jmp mark
 hero:
   lda MOBS_HOME
   cmp #COLD_BANK
@@ -54,24 +56,37 @@ game:
   lda #1
   sta HERO_LAYER_BUDGET
   jsr arrow
+  jsr backPose
+  bcc heroBody
+  lda H_GEAR_LO
+  and #HG_CAPE
+  beq jet
   lda OAMNEXT
-  cmp #20
-  bcs backGear
-  asl a
-  asl a
-  ora HERO_LAYER_BUDGET
-  sta HERO_LAYER_BUDGET
-backGear:
+  pha
   jsr backCape
+  pla
+  jsr markA
+jet:
+  lda H_GEAR_LO
+  and #HG_JET
+  beq heroBody
+  lda OAMNEXT
+  pha
   jsr backJet
+  pla
+  jsr markA
+heroBody:
   jsr body
   bcs done
   lda H_FLIGHT
   and #HF_PARA_OPEN
   beq done
   jsr origin
+  lda OAMNEXT
+  pha
   lda #LAYER_PARA
-  jmp DRAW_FRAME
+  jsr DRAW_FRAME
+  jmp mark
 done: rts
 body:
   jsr accent
@@ -89,21 +104,23 @@ accent:
   lda OAMNEXT
   cmp #224             \ keep room for the complete body when OAM is nearly full
   bcs none
-  sta HERO_ACCENT_OAM
   lda HERO_HEAD_FRAME
   cmp #$FF
   beq none
+  lda OAMNEXT
+  pha
   jsr HERO_AT
   lda HERO_HEAD_FRAME
   jsr DRAW_FRAME
-  lda OAMNEXT
-  cmp HERO_ACCENT_OAM
-  beq none
-  sta HERO_ACCENT_OAM+1
-  lda HERO_LAYER_BUDGET
-  ora #$80
-  sta HERO_LAYER_BUDGET
-none: rts
+mark:
+  pla
+markA:
+  tax
+  ldy OAMNEXT
+  lda #BLINK_ACTOR
+  jmp BLINK_MARK_LOCAL
+none: clc
+  rts
 
 \ Lower OAM slots draw in front. Front gear leaves room for the back pose.
 arrow:
@@ -150,11 +167,6 @@ side: clc
 back: sec
   rts
 backJet:
-  lda H_GEAR_LO
-  and #HG_JET
-  beq absent
-  jsr backPose
-  bcc absent
   lda OAMNEXT
   cmp #12               \ two earlier pieces, four for the pack, two for a back pose
   bcs absent
@@ -165,11 +177,6 @@ backJet:
   lda #LAYER_JET_BACK
   jmp DRAW_FRAME
 backCape:
-  lda H_GEAR_LO
-  and #HG_CAPE
-  beq absent
-  jsr backPose
-  bcc absent
   lda OAMNEXT
   cmp #20               \ four earlier pieces, two for the cape, two for a back pose
   bcs absent
@@ -180,22 +187,12 @@ backCape:
   lda #LAYER_CAPE_BACK
   jmp DRAW_FRAME
 sideJet:
-  lda H_GEAR_LO
-  and #HG_JET
-  beq absent
-  jsr backPose
-  bcs absent
   jsr HERO_AT
   lda #LAYER_JET_SIDE
 wear: jmp DRAW_FRAME
 absent: clc
   rts
 sideCape:
-  lda H_GEAR_LO
-  and #HG_CAPE
-  beq absent
-  jsr backPose
-  bcs absent
   jsr HERO_AT
   lda H_FLIGHT
   and #HF_CAPE_OPEN

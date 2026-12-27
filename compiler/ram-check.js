@@ -14,6 +14,8 @@ const SHARED = [   // on purpose: [why, 'NAME NAME', ...]
   ['parts of a longer one', 'H_GEAR_LO H_GEAR_HI'],
   ['four tables of 64 behind each other, one loop over them in area-king.fth', 'OVXL OVXH', 'OVXL OVYL', 'OVXL OVYH'],
   ['scratch of the engine and of collide.fth, never at the same time', 'BOX2 DYN_NEAR_BITS', 'ORIG DYN_MIN', 'ORIG EDGE', 'DYN_MIN EDGE', 'END_EDGE DYN_MAX', 'DYN_MAX CELL', 'DYN_MAX LASTCELL'],
+  ['collision and object-search scratch is available while offering sprite colours',
+    ...'AX DELTA ORIG DYN_MIN EDGE END_EDGE DYN_MAX CELL LASTCELL FIRSTPERP LASTPERP PERP DIRECTION HIT ACTUAL DYN_INDEX DYN_BIT DYN_RECORD DYN_LEFT DYN_NEAR_COUNT OBJECT_TYPE OBJECT_FLAGS POINTX POINTY VIEWX VIEWY'.split(' ').map(n => 'COLOUR_SCRATCH ' + n)],
   ['IG-INIT sets both to 0', 'IG_PREV IG_DEBRIS_BUDGET', 'IG_REMOVED IG_DEBRIS_HEAD', 'IG_TREASURES IG_DEBRIS_TAIL', 'IG_DIRTY IG_AREA'],
   ['level 16 has no shopkeeper, the others no Olmec', 'BG_TILE_BASE MKTURN'],
   ['mine raster state and the Olmec call pointer are used in disjoint levels', 'REST_RASTER OLMEC_CALL_TARGET'],

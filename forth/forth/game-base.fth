@@ -60,9 +60,13 @@ VARIABLE HEROPAD       \ IN without A and B while SELECT is down: they then thro
 7DE9 CONSTANT HUDAT    \ PPU address
 \ --- 7F80-7FDF: what a game has gathered; the rest is of the status bar and the count after a level ---
 7E46 CONSTANT A_FRAMES \ the banks with the two pages of sprites of the area, see game-areas.js
-7E48 CONSTANT HERO_ACCENT_OAM \ first and past-last OAM offsets of the optional accents
+0610 CONSTANT COLOUR_SCRATCH \ collision and object-search scratch after movement has finished
+\ Byte 34 is the missed-picture count when admitting colours. Byte 35 is Olmec's stage clock.
+7E48 CONSTANT BLINK_GROUPS \ first offset and presence bits for each fix-up class
+2 CONSTANT BLINK_ACTOR
+3 CONSTANT BLINK_BACKGROUND
 7E4C CONSTANT HERO_FRAME_PAGE \ 0 = the first page, 1 = the hero's own page
-7E4D CONSTANT HERO_LAYER_BUDGET \ bit 0: allowed gear. Bit 7: staged accents
+7E4D CONSTANT HERO_LAYER_BUDGET \ bits 0–3: offered equipment
 7E4E CONSTANT HERO_HEAD_FRAME \ current hero accent frame, FF when absent
 7F80 CONSTANT BOMBS
 7F81 CONSTANT ROPES
