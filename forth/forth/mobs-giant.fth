@@ -726,6 +726,10 @@ CODE MATEXIT \ carry set: she is at the exit, from 8 before its middle to 7 afte
 no: clc
   rts
 END-CODE
+CODE MLADY_SPEAR \ the game linker installs the area call
+  clc
+  rts
+END-CODE
 CODE MDAMSEL
   lda MSTAT,x
   cmp #4
@@ -748,13 +752,8 @@ here: lda #$10
   tay
   jsr MPOINT
   bcs crushed
-speed: lda OVYH,x
+speed: jsr fastfall
   bmi alive
-  cmp #2
-  bcc alive
-  bne deadly
-  lda OVYL,x
-  beq alive
 deadly: jsr MCORNER
   ldy #43
   lda MYL
@@ -779,10 +778,7 @@ r: lda (MP),y
 crushed: lda OHP,x      \ a living damsel inside a solid counts and is removed
   beq remove
   bmi remove
-  lda KILLS+6
-  cmp #$FF
-  beq remove
-  inc KILLS+6
+  jsr tally
 remove: lda #21
   sta OLDNOISE
   inc MFATE
@@ -790,9 +786,15 @@ remove: lda #21
 alive: lda MSTAT,x
   cmp #98
   bcc lives
+  jsr MLADY_SPEAR
+  bcs landing
   jmp MSTUNNED
 lives: cmp #2
-  beq thrown
+  bne free
+  jsr MLADY_SPEAR
+  bcs landing
+  bcc thrown
+free:
   lda OHP,x            \ a dead one hit once more would walk, but not leave
   beq stays
   bmi stays
@@ -800,19 +802,16 @@ lives: cmp #2
   bcs leaves
   jsr MATEXIT2
   bcs second
-stays: lda OVYH,x      \ falls faster than 2
+stays: jsr MLADY_SPEAR  \ the exit takes precedence over spears, oDamsel.gml 57-83
+  bcs landing
+  jsr fastfall
   bmi state
-  cmp #2
-  bcc state
-  bne falls
-  lda OVYL,x
-  beq state
 falls: lda #2
   sta MSTAT,x
   lda #120
   sta MTIME,x
 thrown: jsr MBOUNCE
-  lda MCB
+landing: lda MCB
   bne counts
   jsr MINWEB
   bcc out2
@@ -829,16 +828,22 @@ lies: lda #99
   lda OTIMERH,x        \ spikes or lava already marked the body
   bmi out2
   lda OFL,x
-  and #$40
-  bne out2
-  lda #$40             \ count the landing before another hit can change the pose
-  ora OFL,x
+  asl a                \ test bit 6, then recover the flags before setting it
+  bmi out2
+  ror a
+  ora #$40             \ count the landing before another hit can change the pose
   sta OFL,x
-  lda KILLS+6
-  cmp #$FF
+tally: ldy KILLS+6
+  iny
   beq out2
-  inc KILLS+6
+  sty KILLS+6
 out2: rts
+fastfall: lda OVYL,x    \ N clear when vy is greater than 2
+  cmp #1
+  lda OVYH,x
+  bmi tested
+  sbc #2
+tested: rts
 second: ldy #0          \ the middle of that cell
   lda MEXIT2
   jsr middle
@@ -1304,7 +1309,7 @@ s: sta MSTAT,x
   sta MQX
   sta MQX+1
   jmp MLOSE
-out: rts
+out: jmp MLADY_SPEAR
 END-CODE
 CODE MOBS_MAKE \ for the items' code: A = type, MP0 .. MP3 = place: X = slot of the new creature, FF if there is none
   pha

@@ -984,7 +984,7 @@ left: sbc #0
   lda #5
 time: sta MTIME,x
   cpy #85
-  bcc native
+  bcc throws
   lda APIC,x
   lsr a
   lsr a
@@ -994,24 +994,6 @@ time: sta MTIME,x
   lda $7F5B,y          \ AR2: clear the fast pose bit
   and #$FB
   sta $7F5B,y
-  lda OTYPE,x
-  cmp #AT_HAWKMAN
-  bne throws
-  lda OHP,x
-  cmp #3
-  bcs throws
-  lda $7F5B,y          \ a fatal spear hit is nobody's kill
-  ora #32
-  sta $7F5B,y
-  bne throws
-native: cpy #MT_CAVEMAN
-  bne throws
-  lda OHP,x
-  cmp #3
-  bcs throws
-  lda OEXTRA,x         \ the caveman still cries, but it is nobody's kill
-  ora #$20
-  sta OEXTRA,x
 throws:
   lda #0
   sta OVXL,x
@@ -1037,14 +1019,251 @@ bleeds: ldy OTYPE,x
   jsr AFX_DROPS
 dry: lda #8             \ sndHit, oEnemy.gml 155 and 163
   sta OLDNOISE
-  lda #$FF             \ nobody gets this kill, if it is one: game-beasts.fth
-  sta OFRAME,x
-  lda OSTATUS,x        \ its step is not left out now
-  ora #2
+  lda OSTATUS,x        \ remember the spear after the victim recovers (oEnemy.gml 148, 162)
+  ora #$42             \ clear the motion cache, too
   sta OSTATUS,x
   lda #2
   jmp ALESS
 END-CODE
+CODE AREA_LADY_SPEAR  \ After motion, before the damsel's state event. Carry if struck.
+  lda AREA_NUMBER
+  lsr a
+  bcc none0
+  lda ASPEARS
+  beq none0
+  lda OTYPE,x
+  cmp #MT_DAMSEL
+  bne none0
+  lda MSTAT,x
+  cmp #4
+  beq none0
+  cmp #2
+  bne scans
+  cpx MHOLDS
+  bne floor
+  jsr heldfloor
+  bcs scans
+  bcc none0
+floor: lda MCB
+  bne scans
+none0: clc
+  rts
+heldfloor: sec           \ endpoints of isCollisionBottom(1), x-4 to x+3 at y+8
+  lda OXL,x
+  sbc #4
+  sta MXL
+  lda OXH,x
+  sbc #0
+  sta MXH
+  lda OYL,x
+  sta MYL
+  lda OYH,x
+  sta MYH
+  lda #0
+  ldy #8
+  jsr solid
+  bcs yes
+  lda #7
+  ldy #8
+  jsr solid
+  bcs yes
+  lda MUNAL
+  beq nofloor
+  jsr MNEAR
+  lda #0
+  ldy #8
+  jsr MPOINT
+  bcs yes
+  lda #7
+  ldy #8
+  jmp MPOINT
+solid: jsr AKIND
+  tay
+  lda MSOLID,y
+  and #2
+  bne yes
+nofloor: clc
+  rts
+yes: sec
+  rts
+scans: stx TI
+  lda #0
+  sta BLOCKSLEFT         \ any spear overlapping the small collision box
+  lda #4
+  sta TY+1              \ nearest squared distance, initially 1024
+  lda #0
+  sta TY
+  ldx #0
+loop: cpx TCOUNT
+  bcs ready
+  lda TSTATE,x
+  and #63
+  cmp #20
+  bcc next
+  sta COUNT
+  lda TCOL,x
+  beq next
+  ldy TSTATE,x
+  bmi left
+  clc
+  adc #1
+  bne axes
+left: sec
+  sbc #1
+axes:
+  jsr TIMES16
+  sty TX+1
+  ldy TI
+  sec
+  sbc OXL,y
+  sta PX
+  lda TX+1
+  sbc OXH,y
+  sta TX+1
+  lda PX
+  clc
+  adc #32
+  cmp #64
+  bcs next
+  lda PX
+  clc
+  adc #32
+  lda TX+1
+  adc #0
+  bne next
+  lda TROW,x
+  jsr TIMES16
+  sty TX+1
+  ldy TI
+  sec
+  sbc OYL,y
+  sta PX+1
+  lda TX+1
+  sbc OYH,y
+  sta TX+1
+  lda PX+1
+  clc
+  adc #32
+  cmp #64
+  bcs next
+  lda PX+1
+  clc
+  adc #32
+  lda TX+1
+  adc #0
+  bne next
+  lda PX+1              \ spear y - damsel y: [-17,3] puts the sprite in her box
+  clc
+  adc #17
+  cmp #21
+  bcs distance
+  lda #50
+  sec
+  sbc COUNT
+  tay
+  lda REACH,y
+  beq distance
+  sta TX
+  lda PX
+  ldy TSTATE,x
+  bpl narrow
+  clc
+  adc #16
+  sec
+  sbc TX
+narrow: clc
+  adc #3
+  cmp #7
+  bcc overlap
+  bpl distance
+  clc
+  adc TX
+  beq distance
+  bmi distance
+overlap: inc BLOCKSLEFT
+distance: lda PX
+  jsr square
+  lda $5205
+  sta PY
+  lda $5206
+  sta PY+1
+  lda PX+1
+  jsr square
+  clc
+  lda $5205
+  adc PY
+  sta PY
+  lda $5206
+  adc PY+1
+  sta PY+1
+  cmp TY+1
+  bcc closer
+  bne next
+  lda PY
+  cmp TY
+  bcc closer
+  bne next
+  lda COUNT
+  cmp HIGH             \ the older spear was made first
+  bcs next
+closer: lda COUNT
+  sta HIGH
+  lda PY
+  sta TY
+  lda PY+1
+  sta TY+1
+  lda #4
+  bit PX
+  bmi side
+  lda #$FC
+side: sta SIDES
+next: inx
+  bne loop
+
+ready: ldx TI
+  lda BLOCKSLEFT
+  beq miss
+  lda HIGH
+  cmp #23              \ age 19 through 27 inclusive, oDamsel.gml 172-193
+  bcc miss
+  cmp #32
+  bcs miss
+  cpx MHOLDS
+  bne free
+  lda #$FF
+  sta MHOLDS
+  sta MHOLDS+1
+free: lda #0
+  sta OVXL,x
+  sta OVYL,x
+  lda SIDES
+  sta OVXH,x
+  lda #$FA
+  sta OVYH,x
+  lda #120
+  sta MTIME,x
+  lda #2
+  sta MSTAT,x
+  sta MFLY
+  jsr ALESS
+  lda #$81
+  jsr AFX_DROPS
+  lda #8
+  sta OLDNOISE
+  sec
+  rts
+miss: clc
+  rts
+square: bpl multiply
+  eor #$FF
+  clc
+  adc #1
+multiply:
+  sta $5205
+  sta $5206
+  rts
+END-CODE
+
 CODE AREA_SPEARED \ after the spear test, return the bank that takes this creature's turn
   jsr AREA_STRUCK
   lda OTYPE,x

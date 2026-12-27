@@ -435,6 +435,9 @@ dies: ldy AREC
   lda AR2,y
   and #2
   beq d1
+  lda OSTATUS,x
+  and #$40
+  bne d1
   lda OFRAME,x         \ his slot is not empty then: this kill is counted by GB_AFTER. FF: spikes or lava did it
   cmp #$FF
   beq d1
@@ -622,7 +625,7 @@ feet: lda H_STUN
   lda #5
   jsr ASTOMPED
   bcc side
-  jsr MSTOMP
+  jsr ASTOMP_CREDIT
   lda MT
   jsr ALESS
   jsr ATHROWN

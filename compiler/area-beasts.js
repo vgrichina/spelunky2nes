@@ -179,11 +179,15 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   patchBridge('MCONTACT', [15], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs' });
   patchBridge('MGCONTACT', [17], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant' });
   patchBridge('MKCONTACT', [23], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-shop' });
+  patchBridge('MCV_BLOW', [23], [0xA9, 0xFC, 0xA0, 0xA8, 0x4C, ...lo(far)],
+    { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-shop', old: [0x18, 0x60] });
   patchBridge('CCONTACT', [16], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-big' });
   patchBridge('CCONTACT', [17], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant', optional: true });
   patchBridge('AHOPPER_CONTACT', [40],
     [0x20, ...lo(mobSymbols(40, 'AMEETS')), 0x90, contact.length, ...contact, 0x60],
     { old: [0x4C, ...lo(mobSymbols(40, 'ATOUCH'))] });
+  patchBridge('MLADY_SPEAR', [17], [0xA9, 0xA9, 0xA0, 0xF6, 0x4C, ...lo(far)],
+    { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant', old: [0x18, 0x60] });
   // A quenched fire frog reuses its slot. Mark it as the new creature now.
   patchBridge('AFROG_MARK', [40], [0xA9, BANK | 128, 0xA0, 0xED, 0x4C, ...lo(far)]);  // GB_WOKEN
   // Cell effects have a point already. Preserve the cell code's X.
@@ -193,16 +197,21 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   // Actor effects leave X as the slot. The cold bank computes the point.
   patchBridge('AFX_AT', [40, 41, 43, 44, 45, 47, 48, 51, 52], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
     0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)]);
-  patchBridge('AFX_DROPS', [45], [0x85, sym.get('GTMP'), 0xA9, 0xFB, 0xA0, 0xAE, 0x4C, ...lo(far)]);
+  patchBridge('AFX_DROPS', [41, 45], [0x85, sym.get('GTMP'), 0xA9, 0xFB, 0xA0, 0xAE, 0x4C, ...lo(far)]);
   const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail(`bank 67 is too full: ${code.length} of ${room}`); code.copy(all);
   DOORS.forEach((n, i) => { const a = sym.get(n) ?? fail('no ' + n); all.set([0x4C, a & 255, a >> 8], 0x1FFD - 3 * i); });
-  put(BANK, all); forks(bytes, sym.get('OTYPE'), sym.get('AREA_NUMBER'), sym.get('MOBS_BANK'), sym.get('IG_FAR')); fs.writeFileSync(rom, bytes);
+  put(BANK, all);
+  const shop = new Map(lines(path.join(game, 'mobs/mobs-shop.sym')).map(l => [l.slice(5), parseInt(l, 16)]));
+  for (const word of ['MCOMES', 'MHERE', 'MKDIES']) if (!shop.has(word)) fail('no ' + word + ' in bank 23');
+  const pay = [0x20, ...lo(shop.get('MCOMES')), 0x20, ...lo(shop.get('MHERE')), 0x4C, ...lo(shop.get('MKDIES'))];
+  forks(bytes, sym.get('OTYPE'), sym.get('AREA_NUMBER'), sym.get('MOBS_BANK'), far, pay);
+  fs.writeFileSync(rom, bytes);
   console.log(`bank ${BANK}, creatures of levels 5-15 in the game: ${code.length} of ${room} bytes`);
 }
 // CREATURE_HIT and CREATURE_FIND of the fixed side go into bank 23. What is for bank 40 goes on there: a few bytes at the same place in both banks,
 // so that the code after the change of banks is the other bank's. Nothing of this is on the fixed side.
 // The first place in each bank is also the limit of its code: STUBS of compiler/area-mobs.js (40, 52) and compiler/mobs-bank.js (16, 23).
-function forks(rom, OTYPE, AREA, SWITCH, FAR) {
+function forks(rom, OTYPE, AREA, SWITCH, FAR, pay) {
   const lo = v => [v & 255, v >> 8], bank = n => rom.subarray(16 + n * K8, 16 + (n + 1) * K8);
   const put = (n, at, code) => { const to = bank(n).subarray(at, at + code.length); if (to.some(b => b)) fail(`bank ${n} is in use at ${hex(at)}`); to.set(code); };
   const fork = (at, door, test, from = 23, to = 40) => {                                     // test: its last branches go to the end of the stub, 5 bytes behind it
@@ -212,6 +221,7 @@ function forks(rom, OTYPE, AREA, SWITCH, FAR) {
   fork(0x1FC0, 0x1FF7, [0xBD, ...lo(OTYPE), 0xC9, THING.magmaMan, 0xD0, 5], 40, 52);         // lda OTYPE,x, cmp #, bne: a blow to a magma man
   fork(0x1FC0, 0x1FF7, [0xBD, ...lo(OTYPE), 0xC9, 85, 0x90, 9, 0xC9, 0xE0, 0xB0, 5]);        // lda OTYPE,x, cmp #85, bcc, cmp #$E0, bcs
   const far = (n, at, word) => put(n, at, [0xA9, BANK | 128, 0xA0, 0xFC - 3 * DOORS.indexOf(word), 0x4C, ...lo(FAR)]);   // see compiler/area-mobs-cut.js
+  put(23, 0x1FAC, pay);                                                                     // FX_LAVA_KEEPER
   far(23, 0x1FB8, 'GB_BULLET'); far(16, 0x1FF0, 'GB_TRAP');
   fork(0x1FD4, 0x1FFA, [0xAD, ...lo(AREA), 0xF0, 5]);                                        // lda AREA_NUMBER, beq
   put(23, 0x1FE1, [0xA9, 0xFB, 0xA0, 0xA5, 0x4C, ...lo(FAR)]);                            // FX_IMPACT

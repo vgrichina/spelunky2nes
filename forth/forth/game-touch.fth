@@ -219,7 +219,10 @@ skeleton: lda CONTACT_DAMAGE
   lda H_X+1
   sta $7211
   jmp CREATURE_HIT   \ a slain skeleton leaves its skull through the usual hit path
-human: lda #98
+human: lda OSTATUS,x
+  and #$BF
+  sta OSTATUS,x
+  lda #98
   sta OXF,x
   lda #200
   sta OTIMERL,x

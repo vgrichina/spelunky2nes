@@ -19,21 +19,11 @@ FD CONSTANT GI        \ of game-base.fth
 FF CONSTANT GB_NOBODY  \ in OFRAME of one that spikes or lava killed: nobody gets the kill, area-base.fth
 7F0D CONSTANT GB_SECOND \ Olmec's background in level 16 (BG_RECORD_TILES), here levels 5-8, 6 bytes: x, y, frame, side; the mega mouth's second picture
 67BC CONSTANT GB_AYB   \ AYB of area-ice.fth: bit 3 the yeti is dead, bit 2 he has been counted
-CODE GB_COUNT \ X = slot of one that is dead, A = the place of its kind in XCOUNTS: it counts, and the items' code lists what it left. X stays
-  tay
-  inc ITEM_EPOCH
-  cpy #GB_MEGAMOUTHS   \ its OFRAME is FF as well while it turns
-  beq counts
-  lda OFRAME,x
-  cmp #GB_NOBODY
-  beq no
-counts:
-  clc
-  lda XCOUNTS,y
-  adc #1
-  bcs no
-  sta XCOUNTS,y
-no: rts
+CODE GB_COUNT \ X = creature slot, A = kind index in XCOUNTS. Most counts come through here once on death.
+  sta GTMP
+  lda #$FC
+  ldy #$AB
+  jmp IG_FAR
 END-CODE
 CODE GB_BLEEDS \ A = $80 + drops of blood, + $40 from the middle of a wide one: FX_SPILL in bank 123. X stays
   sta GTMP
@@ -104,7 +94,7 @@ CODE GB_PICTURE_A \ X = slot of a creature that is awake, type 85 to DF: its lis
   beq yeti
   cpy #GB_HAWK
   bne others
-  jsr GB_RECORD       \ his record, AR2 of area-more.fth: bit 4 dead, bit 5 counted, or nobody's kill
+  jsr GB_RECORD       \ his record, AR2 of area-more.fth: bit 4 dead, bit 5 counted, or killed by the floor
   lda $7F5B,y
   and #48
   eor #16
@@ -1177,7 +1167,13 @@ feet: sty GB_DX
   lda #$FF
   jsr GB_WET
   bcs under
-  lda #0               \ he is dead and sinks
+  lda OXF,x
+  asl a                \ standing, walking or attacking: oShopkeeper.gml 120
+  bmi sinks
+  lda #$FC
+  ldy #$AE
+  jsr IG_FAR
+sinks: lda #0          \ he is dead and sinks
   sta OHP,x
   jmp GB_LAVA_BODY
 under: jsr GB_FIRE

@@ -13,6 +13,7 @@ const { withBallAndChain } = require('./hero-later');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
+  [0x1FA9, 'FX_CAVE_BLOW'], [0x1FAC, 'FX_COUNT_BEAST'], [0x1FAF, 'FX_LAVA_KEEPER'],
   [0x1FB2, 'RARE_SHOW_BODY'],
   [0x1FB5, 'FX_HERO_BURN'], [0x1FB8, 'IG_STICK_ARROW'], [0x1FBB, 'IG-TERRAIN-BREAK'], [0x1FBE, 'FX_SCENE'], [0x1FC1, 'CONTACT_QUEUE'],
   [0x1FC4, 'FX_CELL'], [0x1FC7, 'FX_MANTRAP'], [0x1FCA, 'FX_LAVA_ACTOR'], [0x1FCD, 'FX_MANTRAP_END'], [0x1FD0, 'CONTACT_FLUSH'],
@@ -786,7 +787,7 @@ ROOTS.push('CONTACT_QUEUE', 'CONTACT_FLUSH');
 ROOTS.push('GONE_BODY');          // native doorway from game-gone.fth
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
 ROOTS.push('DRAW_OLMEC', 'DRAW_OLMEC_EFFECTS');   // linked into the fixed ice sprite bridges at packaging
-ROOTS.push('BLINK_MARK', 'RARE_SHOW_BODY', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_SCENE', 'FX_MANTRAP', 'FX_MANTRAP_END', 'FX_HERO_BURN', 'FX_ITEMS_GET', 'FX_LAVA_ACTOR', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
+ROOTS.push('BLINK_MARK', 'RARE_SHOW_BODY', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_CAVE_BLOW', 'FX_COUNT_BEAST', 'FX_LAVA_KEEPER', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_SCENE', 'FX_MANTRAP', 'FX_MANTRAP_END', 'FX_HERO_BURN', 'FX_ITEMS_GET', 'FX_LAVA_ACTOR', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);

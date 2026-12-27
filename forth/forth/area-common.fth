@@ -518,7 +518,11 @@ yeti: ldy AP0+3
   cpy #4
   bne usual
   jmp thing
-usual: jsr ALESSBY
+usual: ldy AP0+3
+  cpy #3
+  bcs lessby
+  jsr credit
+lessby: jsr ALESSBY
   lda OTYPE,x
   cmp #AT_JAWS
   bne n6
@@ -603,7 +607,10 @@ blade: ldy MSTAT,x     \ one that lies feels nothing, but a machete cuts the vam
   lda AP0+3
   cmp #1
   bne out
-feels: cmp #AT_MANTRAP \ the trap feels it twice
+feels: pha
+  jsr credit
+  pla
+  cmp #AT_MANTRAP \ the trap feels it twice
   bne once
   lda AP0+3
   cmp #1
@@ -666,6 +673,10 @@ thing: lda AP0+4       \ 0.3 of its speed
   lda ABODY
   bpl out
 third: jmp MTHIRD
+credit: lda OSTATUS,x   \ the accepted melee event owns any later kill
+  and #$BF
+  sta OSTATUS,x
+  rts
 END-CODE
 CODE AREA_FIND \ MOBS_FIND, for all creatures of the later levels
   sty MT2

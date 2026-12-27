@@ -110,7 +110,7 @@ CODE AHAWKAT \ hawkTouch: he lands on it, or is thrown over its head
   lda #5
   jsr ASTOMPED
   bcc side
-  jsr MSTOMP
+  jsr ASTOMP_CREDIT
   lda MT
   jsr ALESS
   jsr ATHROWN

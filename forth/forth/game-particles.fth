@@ -436,6 +436,57 @@ CODE FX_MIDDLE \ X = slot, A = how far its middle is right of and below its plac
   rts
 END-CODE
 
+CODE FX_CAVE_BLOW \ bank 23 MBLOW has already checked the ice immunity. Carry set for an accepted hit.
+  lda OXF,x
+  cmp #98
+  bcc stun
+  lda $7213             \ MP3: a machete, bullet or blast can hit a stunned caveman
+  cmp #1
+  beq stun
+  cmp #5
+  beq stun
+  cmp #6
+  bne miss
+stun: lda #98
+  sta OXF,x
+  sta $702E             \ MFLY
+  ldy #200
+  lda $7213
+  cmp #4
+  bcs other
+  lda OSTATUS,x
+  and #$BF
+  sta OSTATUS,x
+  bcc time
+other: cmp #5
+  bne time
+  ldy #20
+time: tya
+  sta OTIMERL,x
+  sec
+  rts
+miss: clc
+  rts
+END-CODE
+CODE FX_COUNT_BEAST \ X = dead creature, GTMP = its kill column. C000 caller: game-beasts.fth.
+  ldy GTMP
+  inc ITEM_EPOCH
+  lda OSTATUS,x
+  and #$40
+  bne no
+  lda OFRAME,x
+  cmp #$FF             \ the terrain's kill; the mega mouth can also use that frame while turning
+  bne counts
+  cpy #COUNT_MEGAMOUTHS
+  bne no
+counts:
+  clc
+  lda XCOUNTS,y
+  adc #1
+  bcs no
+  sta XCOUNTS,y
+no: rts
+END-CODE
 CODE FX_SPILL \ GTMP = the list of pictures that the creature had which has just left slot X, or $80 + drops, + $40 from the middle of a wide one. X stays
   lda MODE             \ on the way out nobody dies
   lsr a
@@ -1295,6 +1346,23 @@ CODE FX_GIFT \ the first equipment gift, above the right half of the altar
   jmp FX_NEW
 END-CODE
 
+CODE FX_LAVA_KEEPER \ shallow lava caught a keeper outside STUNNED. Pay once before marking the sinking body.
+  lda OTYPE,x
+  cmp #T_SHOPKEEPER
+  bne done
+  lda #0
+  sta OVXL,x
+  sta OVXH,x
+  lda #$97
+  ldy #$AB
+  jsr IG_FAR           \ MCOMES, MHERE, MKDIES in bank 23
+  ldy #3
+save: lda $1C,y        \ MRX of mobs.fth, after the drops and disarm
+  sta MRANDOM,y
+  dey
+  bpl save
+done: rts
+END-CODE
 CODE FX_BOMB_WATER \ X = armed fire frog bomb. OANIM bit 7 latches its last water contact.
   lda AREA_NUMBER
   cmp #1

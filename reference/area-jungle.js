@@ -580,6 +580,18 @@ function spearAt(w,b,x,y){                          // touched by one, and the n
 }
 // w.nes: the one that it touches must be out itself, before the creature's step, and only one that is awake.
 const struck=(o,w)=>w.spears?.find(s=>!s.dead&&deadly(s,w)&&spearMeets(s,w,{x:o.x+2,y:o.y+2,w:13,h:13}));
+// The damsel uses a smaller box and a longer window than an oEnemy.
+function damselSpear(o,w,onFloor){
+    if(o.invincible||o.status===4||o.status===2&&!onFloor||!w.spears?.length)return false;
+    const box={x:o.x-3,y:o.y-3,w:7,h:7};
+    if(!w.spears.some(s=>!s.dead&&spearMeets(s,w,box)))return false;
+    const s=closest({objects:w.spears},{x:o.x,y:o.y},()=>true), age=spearAge(s,w);
+    if(age<19||age>=28)return false;
+    const vx=s.x<o.x?1024:-1024;
+    if(o.held)w.drop(vx,-1536);
+    Object.assign(o,{hp:Math.max(-128,o.hp-2),status:2,counter:120,vx,vy:-1536});
+    w.blood(o,1);return true;
+}
 function spearsHit(o,w,big){
     const s=w.nes?struck(o,w):spearAt(w,{x:o.x+2,y:o.y+2,w:13,h:13},o.x,o.y);
     if(!s)return;
@@ -757,16 +769,16 @@ function hit(o,w,amount,source='whip',fromX=w.hero.x,by=null){
         }else{o.hp-=amount;w.blood(o,1);}
         o.vx=by?mul(by.vx,0.3):0;return;
     }
-    o.noKill=false;
-    if(!big){o.hp-=amount;w.blood(o,1);return;}
+    if(!big){o.noKill=false;o.hp-=amount;w.blood(o,1);return;}
     if(o.status===S.STUNNED&&(o.type==='manTrap'||source!=='machete')||o.type==='vampire'&&o.status===S.DEAD&&source!=='machete')return;
+    o.noKill=false;
     o.hp-=o.type==='manTrap'&&source==='machete'?amount*2:amount;stun(fromX<o.x+8?512:-512,-768);
 }
 // The smallest hook: creatures.js answers for these types too, and world.js calls before and after (see the hand-back).
 function install(c=C){
     if(c.jungle)return c;
     const old={...c};c.jungle=true;
-    c.before=before;c.after=after;c.behind=behind;c.idol=idol;
+    c.before=before;c.after=after;c.behind=behind;c.idol=idol;c.damselSpear=damselSpear;
     c.has=t=>has(t)||old.has(t);
     c.init=(t,roll,p)=>has(t)?init(t,roll,p):old.init(t,roll,p);
     c.step=(o,w)=>has(o.type)?step(o,w):old.step(o,w);

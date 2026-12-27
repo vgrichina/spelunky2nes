@@ -574,7 +574,7 @@ touch: jsr AMEETBIG
   lda #8
   jsr ASTOMPED
   bcc side
-  jsr MSTOMP
+  jsr ASTOMP_CREDIT
   lda #27              \ a bone, and four at his end, oTombLord.gml 58 and 193: here two pictures
   ldy #0
   jsr AFX_AT

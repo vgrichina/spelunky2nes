@@ -417,6 +417,12 @@ no: clc
 yes: sec
   rts
 END-CODE
+CODE ASTOMP_CREDIT \ for enemies whose own stomp event restores kill credit
+  lda OSTATUS,x
+  and #$BF
+  sta OSTATUS,x
+  jmp MSTOMP
+END-CODE
 CODE ATHROWN \ stunned by his feet: up by 6, and away from him
   lda #98
   sta MSTAT,x

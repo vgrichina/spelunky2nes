@@ -100,7 +100,7 @@ const BLEEDS={snake:3,bat:3,spider:3,spiderHang:3,giantSpider:4,giantSpiderHang:
 function die(o,w){
     if(o.dead||o.deadBody)return;
     if(o.type==='damsel'){w.stats.damselsKilled++;w.stats.damselsKilledTotal++;w.stats.kills++;}
-    else if(!o.noKill&&o.type!=='scarab'&&o.type!=='fakeBones'&&o.category==='creature'){
+    else if((o.type==='shopkeeper'||!o.noKill)&&o.type!=='scarab'&&o.type!=='fakeBones'&&o.category==='creature'){
         w.stats.kills++;const name=o.type==='giantSpiderHang'?'giantSpider':o.type==='spiderHang'?'spider':o.type;
         w.stats[name+'Kills']=(w.stats[name+'Kills']||0)+1;
     }
@@ -154,7 +154,8 @@ function hit(o,w,amount,source='whip',fromX=w.hero.x){
         }
         o.status=2;o.counter=120;if(o.forSale)w.anger(o);
     }else if(o.type==='caveman'){
-        if(o.status>=98&&source!=='bomb'&&source!=='bullet')return;
+        if(o.status>=98&&source!=='bomb'&&source!=='bullet'&&source!=='machete')return;
+        if(melee||source==='stomp')o.noKill=false;
         o.status=98;o.counter=source==='bullet'?20:200;o.vx=F(fromX<o.x+8?2:-2);o.vy=F(melee?-3:source==='bullet'?-4:-6);
     }else if(giant(o)&&melee){
         if(o.type==='giantSpider')o.hit=10;
@@ -262,6 +263,7 @@ function step(o,w){
         if(o.type==='damsel'){o.x=h.x+4*h.facing;o.y=h.y+(low?2:0);}
         else{o.x=h.x+(h.facing<0?-12:-4);o.y=h.y-(low?10:12);}
         o.vx=o.vy=0;
+        if(o.type==='damsel')module.exports.damselSpear?.(o,w,!!m.hit(o.x-4,o.y+8,8,1));
         if(o.status===98&&o.hp>0&&--o.counter<=0){o.status=o.type==='shopkeeper'?2:0;w.drop(0,0);}
         return;
     }
@@ -304,6 +306,7 @@ function step(o,w){
         }
     }
     if(o.type!=='damsel'&&o.hp<=0&&!o.deadBody&&!o.spearDeath){die(o,w);return;}
+    let damselSpeared=o.type==='damsel'&&o.status>=98&&module.exports.damselSpear?.(o,w,c.bottom);
     if(o.status<98)o.landed=false;
     if(o.status>=98){
         bounce(o,c);
@@ -404,12 +407,13 @@ function step(o,w){
         if(door&&o.hp>0&&o.status!==2){
             w.rescueDamsel(o,door);return;
         }
+        damselSpeared ||= module.exports.damselSpear?.(o,w,c.bottom);
         if(o.vy>F(2)&&o.status!==2){o.status=2;o.counter=120;}
         if(o.status===0){if(--o.counter<=0){o.status=3;o.counter=12;}}
         else if(o.status===3){if(--o.counter<=0){o.status=0;o.counter=200;}}
         else if(o.status===1){turn(o,c);o.vx=o.facing*384;}
         else if(o.status===2){
-            bounce(o,c);
+            if(!damselSpeared)bounce(o,c);
             // oDamsel 3_0: a lethal blow counts at solid or web contact while thrown.
             if(c.bottom||m.hit(o.x-4,o.y-6,8,14,WEB)){
                 if(o.hp<=0){die(o,w);o.status=99;}
@@ -472,4 +476,4 @@ function shop(o,w,c){
     if((o.status===4||o.status===1)&&(!h.dead&&dist<64&&h.y-o.y-8<16||Math.abs(h.x-o.x-8)<4))o.status=2;
     o.vx=slow(o.vx,F(0.1),128);
 }
-module.exports={has,init,step,hit,touch,contactRank,resolveContacts,direction,boxDelta,boxDistance,closeBox};
+module.exports={has,init,step,hit,die,touch,contactRank,resolveContacts,direction,boxDelta,boxDistance,closeBox};

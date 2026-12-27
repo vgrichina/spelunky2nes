@@ -724,7 +724,7 @@ setpic: sta APIC,x
   lda #5
   jsr ASTOMPED
   bcc side
-  jsr MSTOMP
+  jsr ASTOMP_CREDIT
   lda MT
   jsr ALESS
   jsr ATHROWN

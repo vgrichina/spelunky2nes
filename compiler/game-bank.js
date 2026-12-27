@@ -460,6 +460,7 @@ function build(art, generator, sound, out, tools) {
   fs.writeFileSync(path.join(out, 'data.bin'), data);
   fs.writeFileSync(path.join(out, 'chr.bin'), chr);
   fs.writeFileSync(path.join(out, 'game-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL',
+    `${require('../forth/tools/between-pack').extra.indexOf('megamouths')} CONSTANT COUNT_MEGAMOUTHS`,
     ...['water', 'waterTop'].map(k => require('./kinds').KIND[k] + ' CONSTANT FX_' + k.toUpperCase()),
     `${PRG.level | 128} CONSTANT LEVEL-DATA`, `${PRG.screens | 128} CONSTANT SCREEN_BANK`,
     `${PRG.generator[0] | 128} CONSTANT GEN_BANK1`, `${PRG.generator[1] | 128} CONSTANT GEN_BANK2`,

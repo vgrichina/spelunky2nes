@@ -303,8 +303,8 @@ say: sta OLDNOISE
   and #$40
   beq tally
   rts
-cave: lda OEXTRA,x
-  and #$20
+cave: lda OSTATUS,x
+  and #$40
   bne no
 tally: lda KILLS,y
   clc

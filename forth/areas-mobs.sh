@@ -27,7 +27,7 @@ bank() { # number, the words that others call, files
   node compiler/area-mobs.js pack "$OUT" "$N"
 }
 bank 40 "AREA_BODIES AREA_INIT AREA_NEW AREA_MAKE AREA_HIT AREA_FIND AREA_ONE" forth/forth/area-jump.fth "$SRC/finds.fth" "$SRC/common.fth"
-bank 41 AMONKEY "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-monkey.fth
+bank 41 "AMONKEY AREA_LADY_SPEAR" "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-monkey.fth forth/forth/area-cells.fth
 bank 42 AMANTRAP "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-mantrap.fth
 bank 43 AVAMPIRE "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-vampire.fth
 bank 44 ASWIMMERS "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-fish.fth

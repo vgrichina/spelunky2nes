@@ -28,6 +28,8 @@ if (what === 'mines') {
     edit('forth/mobs.sh', /^(node forth\/tools\/cross.js --release --bank .*mobs\.img.*\n.*)$/m,
       match => match.replaceAll('forth/forth/mobs.fth', 'forth/forth/mobs-order.fth'));
     edit('forth/mobs.sh', 'MOBS_NEW MOBS_STEP MTABLES', 'MOBS_NEW MOBS_STEP MSTOMP MHURT MTABLES');
+    edit(F + 'mobs-giant.fth', find('MLADY_SPEAR'), match =>
+      match.replace('END-CODE', '  .rep 5\n  .byte 0\n  .end\nEND-CODE'));
     const giants = read(path.join(dir, F + 'mobs-giant.fth'));
     const ghostMeets = 'CODE MGHOST_MEETS\n  jsr MDIST\n  lda #$40\n  sta MBOX\n  jmp MOVERLAP\nEND-CODE\n';
     edit(F + 'mobs-giant.fth', find('MGHOST'), bridge('MGCONTACT') + ghostMeets + word(giants, 'MGHOST')
@@ -62,6 +64,13 @@ if (what === 'mines') {
   edit(F + 'mobs-traps.fth', '  lda (MP),y\n  sta TB\n  lda TPT,x\n', '  lda (MP),y\n  sta TB\n  dey\n  lda (MP),y\n  cmp #102\n  bne left\n  ldy TPT,x\n  lda TCOL,y\n  bmi left\n  inc TB\nleft: lda TPT,x\n');
   // the cavemen of levels 9-12 were in the ice: they feel neither blasts nor things, oFrozenCaveman.gml. ATHAW of area-cold.fth
   edit(F + 'mobs-shop.fth', 'caveman: lda MSTAT,x ', 'caveman: lda AREA_NUMBER\n  cmp #2\n  bne cw\n  lda MP3\n  cmp #4\n  beq out\n  cmp #6\n  beq out\ncw: lda MSTAT,x ');
+  // The hit gate and stun time travel together to bank 124. Leave the ice gate above in bank 23.
+  if (ours === 'game') {
+    edit(F + 'mobs-shop.fth', /cw: lda MSTAT,x[^]*?  jsr middle\n/,
+      'cw: jsr MCV_BLOW\n  bcc out\n  jsr middle\n');
+    edit(F + 'mobs-shop.fth', find('MBLOW'), match =>
+      "CODE MCV_BLOW\n  clc\n  rts\n  .rep 5\n  .byte 0\n  .end\nEND-CODE\n" + match);
+  }
   // a bullet asks bank 67, GB_BULLET, whom it hits: carry clear nobody, X = its own slot: one of banks 40-45, all is done. DFB8: compiler/area-beasts.js
   edit(F + 'mobs-shop.fth', 'him: jsr MBOXES\n  stx MOWN\n', 'him: stx MOWN\n  lda AREA_NUMBER\n  beq mines\n  jsr $DFB8\n  bcc nobody\n  cpx MOWN\n  bne hits\n  beq done\nmines: jsr MBOXES\n');
   // Solid contact is behind the hero and creature hit paths. DFE1 goes to FX_IMPACT.

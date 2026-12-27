@@ -223,6 +223,10 @@ function burns(o,w,go){
     const big=o.type==='giantSpider',x=o.x+(big?16:8);
     if(o.held||!lava(w,x,o.y+(big?30:14))){go(o,w);return;}
     if(o.type!=='caveman'&&o.type!=='shopkeeper'||lava(w,x,o.y-1)){w.remove(o);return;}
+    if(o.type==='shopkeeper'&&o.status<S.STUNNED){
+        o.hp=0;o.vx=0;o.vy=26;
+        C.die(o,w);                   // oShopkeeper 120 and 534: he is DEAD before the state event
+    }
     o.status=S.DEAD;o.deadBody=true;
     burnsUp(o,w,go);
 }
