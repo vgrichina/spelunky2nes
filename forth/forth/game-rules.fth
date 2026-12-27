@@ -209,8 +209,9 @@ CODE SQUASHED \ hurt(99), thrown up with speed 3
   sta H_VY+1
   rts
 END-CODE
-CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero is on it: the right and the bottom edge are outside
-  sta GX,x
+CODE AT_EXIT \ carry set when the hero is on an exit, GX is its centre and X is clobbered
+  jmp entry
+axis: sta GX,x        \ A is the cell coordinate, X selects the axis
   lda #0
   sta GX+1,x
   .rep 4
@@ -239,19 +240,26 @@ CODE EXIT_AXIS \ X = 0 or 2, A = cell. GX,x = its middle; carry set if the hero 
   rts
 no: clc
   rts
-END-CODE
-CODE AT_EXIT \ carry set: he stands in a way out, GX = its middle. X is lost
-  lda #$C3             \ the gold door or that of the black market: GB_LEAVES of game-beasts.fth
+entry: lda HLEVEL
+  bne main
+  ldx #0
+  lda #PRACTICE_BACK_COL
+  jsr axis
+  bcc main
+  ldx #2
+  lda #PRACTICE_BACK_ROW
+  jmp axis
+main: lda #$C3         \ the gold door or that of the black market: GB_LEAVES of game-beasts.fth
   ldy #$DE
   jsr IG_FAR
   bcs yes
   ldx #0
   lda HEND
-  jsr EXIT_AXIS
+  jsr axis
   bcc yes
   ldx #2
   lda HEND+1
-  jmp EXIT_AXIS
+  jmp axis
 yes: rts
 END-CODE
 CODE LEAVES? ( -- f ) \ UP while he stands in front of the exit; he then is in its middle

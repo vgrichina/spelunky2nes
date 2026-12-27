@@ -14,6 +14,15 @@ let levelStart = null;
 const RECORDS = [0x3F00, 0x3F99];                // both copies, in bank 1 of the PRG-RAM
 let slot = null, kept = '', seen = '';
 const battery = () => String.fromCharCode(...nes.prgRam.subarray(...RECORDS));
+function validSave(copy, at) {
+  if (copy.charCodeAt(at) !== 0xa5 || copy.charCodeAt(at + 1) !== 2) return false;
+  let crc = 0xffff;
+  for (let i = at + 1; i <= at + 22; i++) {
+    crc ^= copy.charCodeAt(i) << 8;
+    for (let bit = 0; bit < 8; bit++) crc = (crc & 0x8000 ? crc << 1 ^ 0x1021 : crc << 1) & 0xffff;
+  }
+  return crc === (copy.charCodeAt(at + 23) | copy.charCodeAt(at + 24) << 8);
+}
 function insert(data, records) {
   if (data !== rom?.data) {
     slot = null;
@@ -24,7 +33,16 @@ function insert(data, records) {
   }
   if (!slot) return;
   try {
-    const old = records ?? atob(localStorage.getItem(slot) || '');
+    const existing = records ?? localStorage.getItem(slot);
+    let old = records ?? atob(existing || '');
+    if (existing === null && data === bundled && ROM.batteryFrom && ROM.batteryFrom !== slot) {
+      const stored = localStorage.getItem(ROM.batteryFrom);
+      const previous = atob(stored || '');
+      if (previous.length === RECORDS[1] - RECORDS[0] && (validSave(previous, 0) || validSave(previous, 0x80))) {
+        old = previous;
+        try { localStorage.setItem(slot, stored); } catch (e) {}
+      }
+    }
     if (old.length === RECORDS[1] - RECORDS[0]) for (let i = 0; i < old.length; i++) nes.prgRam[RECORDS[0] + i] = old.charCodeAt(i);
   } catch (e) {}
   kept = seen = battery();

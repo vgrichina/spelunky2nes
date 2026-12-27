@@ -545,7 +545,12 @@ on: lda TALKTIME
   beq new
   lda #7
   sta TALKPOS
-new: jsr TALK_BEGIN
+new: lda HLEVEL
+  bne cave
+  lda #PRACTICE_BANK
+  ldy #PRACTICE_PROMPT_DOOR
+  jmp IG_FAR
+cave: jsr TALK_BEGIN
 first: jsr TALK_GOT
   lda LTIME+1
   bne all
@@ -614,9 +619,15 @@ CODE TALK_POINT \ PTR = text Y + 1
 END-CODE
 CODE TALK_LINE \ line GY of the text, from column GX on
   ldy TALKNOW
+  bmi practice
   dey
   jsr TALK_POINT
-  lda GY
+  jmp ready
+practice: lda #<PRACTICE_BUFFER
+  sta PTR
+  lda #>PRACTICE_BUFFER
+  sta PTR+1
+ready: lda GY
   sta GTMP
   ldy #0
 l: lda (PTR),y

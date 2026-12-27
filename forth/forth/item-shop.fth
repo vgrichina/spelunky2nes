@@ -385,6 +385,7 @@ find: lsr IG_Y
   sta BOX2
   sty BOX2+1
   lda MKFIRE,x
+  and #$7F               \ SHOP_INIT marks the unspawned keeper's row
   jsr cell
   sta BOX2+2
   sty BOX2+3

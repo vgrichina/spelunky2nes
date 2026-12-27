@@ -699,11 +699,31 @@ function reviewArea(src,bg,sp,rest,areaName,out,boss){
   write(out,'area-fragment.html',html);write(out,'art.html',page(html));return html;
 }
 
+// Mirror the playfield CHR at the same ExRAM bank offsets in region 3.
+function lavaCrest(bg){
+  const crest=bg.looks[bg.names.sLavaTop], [a,b,c,d,attr]=bg.forms[bg.formNames.sLavaTop_5], phase=[a,b,c,d], bank=attr&63;
+  if((attr>>6)!==crest.pal)throw Error('Animated lava changes palette');
+  const otherTiles=new Set(bg.looks.filter(l=>l&&l.id!==crest.id&&l.bank===crest.bank).flatMap(l=>l.ids));
+  bg.city.tiles.forEach((tile,i)=>{if((bg.city.attrs[i]&63)===crest.bank)otherTiles.add(tile);});
+  const chr=Buffer.from(bg.chr);
+  for(const [i,tile] of crest.ids.entries()){
+    const to=crest.bank*4096+tile*16, from=bank*4096+phase[i]*16;
+    const pixels=bg.chr.subarray(from,from+16);
+    if(pixels.equals(bg.chr.subarray(to,to+16)))continue;
+    if(otherTiles.has(tile)||crest.ids.indexOf(tile)!==crest.ids.lastIndexOf(tile))
+      throw Error('Animated lava shares a changing tile');
+    pixels.copy(chr,to);
+  }
+  if(chr.equals(bg.chr))throw Error('Animated lava is unchanged');
+  return chr;
+}
+
 function buildArea(root,out,name){
   const area=areas[name];if(!area)throw Error('Unknown area '+name);
   fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),baseSP=sprites(src,false,name==='ice',name==='ice'||name==='temple'),bg=areaBackground(src,baseBG,area),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp,area.number),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
   if(bg.city){
+    write(out,'lava-crest.chr',lavaCrest(bg));
     write(out,'city-pal.bin',Buffer.from([...CITY_PALETTES.flat(),...sp.palettes.flat()]));
     write(out,'city-looks.bin',bg.city.lookup);
     // First LOOK, 120 quadrant tiles, then their local bank and palette bytes.

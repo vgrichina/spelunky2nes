@@ -4,7 +4,7 @@
 //   node reference/front-test.js [opening | doors | hero | bests | scores | climb | between | ending | credits]
 'use strict';
 const { createArea, objects } = require('./area-oracle'), { createGame } = require('./gml-oracle');
-const { TITLE, DOORS, unlocked, titleMap, createTitle, PAD, BETWEEN, LOOT, KILLS, createTransition, SCORES, FRESH, updateBests, scoresMap, createScores, createEnding, createCredits } = require('./front');
+const { TITLE, unlocked, titleMap, createTitle, PAD, BETWEEN, LOOT, KILLS, createTransition, SCORES, FRESH, updateBests, scoresMap, createScores, createEnding, createCredits } = require('./front');
 const HERO = objects.oPlayer1.id;
 const only = process.argv[2]; let checks = 0, bad = 0;
 const check = (name, a, b) => { checks++; if (JSON.stringify(a) !== JSON.stringify(b)) { bad++; if (bad < 12) console.log(`FAIL ${name}: original ${JSON.stringify(a)}, ours ${JSON.stringify(b)}`); } };
@@ -91,8 +91,8 @@ function heroes() { // his own text in our room
     o.R.call = (n, S, O, args) => { if (n === 'room_goto') { rooms.push(args[0]); return 0; } if (n === 'stopAllMusic') { music++; return 0; } return call(n, S, O, args); };
     for (let r = 0; r < 15; r++) for (let c = 0; c < 16; c++) if (map.flags(c, r)) o.place('oBrick', c * 16, r * 16);
     for (let y = 0; y <= 160; y += 8) o.place('oRope', 208, y);
-    for (const d of DOORS) o.place(OBJECT[d], TITLE.doors[d].x, TITLE.doors[d].y);
-    const t = createTitle({ tunnel1: 0, tunnel2: 0, start: 2, doubles: true, time: options.time || 1 });
+    for (const d of Object.keys(OBJECT)) o.place(OBJECT[d], TITLE.doors[d].x, TITLE.doors[d].y);
+    const t = createTitle({ tunnel1: 0, tunnel2: 0, start: 2, practice: false, doubles: true, time: options.time || 1 });
     o.start(options.x ?? 216, options.y ?? 184); o.hero.facing = 18; t.hero.x = options.x ?? 216; t.hero.y = options.y ?? 184; t.hero.time = o.game.time;
     let n = 0, closed = 0, gone = 0, was = 0;
     walk: for (const [count, pad] of script) for (let i = 0; i < count; i++) {

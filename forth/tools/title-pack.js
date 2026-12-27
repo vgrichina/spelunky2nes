@@ -7,9 +7,10 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const { image, blit, crop, source } = require('../../compiler/art-images'), between = require('./between-pack'), scores = require('./score-pack'), ending = require('./ending-pack');
+const { forthMap } = require('../../compiler/tutorial');
 const K4 = 4096, K8 = 8192, ART = 'build/art/screens', ORIG = 'build/orig';
 const RECORDS = ['title', 'transition1', 'transition2', 'transition3', 'transition4', 'ending', 'ending2', 'ending3', 'scores', 'gameover', 'notice'];
-const FIRST = 81, CODE = 87, PAUSE = 54, CHR = { extra: 177, sprites: 178, font: 191 };
+const FIRST = 81, CODE = 87, PAUSE = 54, PRACTICE = 49, CHR = { extra: 177, sprites: 178, font: 191 };
 const list = () => JSON.parse(fs.readFileSync(path.join(ART, 'screens.json')));
 const art = (name, ext) => fs.readFileSync(path.join(ART, name + ext));
 const hex = n => n.toString(16).toUpperCase();
@@ -63,6 +64,17 @@ function pictures() {
   patch('TL_TUNNEL', trophy, 8, 14, 2, 4, r => r < 16 ? { map: gold, pal: 1 } : rock());
   const hole = image(256, 240), rope = crop(src.sprite('sRope'), 8, 0, 8, 8);
   for (const y of [0, 8]) blit(hole, rope, 212, y);
+  const practice = image(256, 240);
+  for (let y = 176; y < 192; y++) for (let x = 176; x < 192; x++) {
+    const frame = (x >= 178 && x <= 189 && y >= 177) &&
+      (y < 180 || x < 181 || x > 186 || y === 191);
+    const ink = frame ? [0xC8, 0x7A, 0x2C] : [0x26, 0x14, 0x10];
+    practice.data.set([...ink, 255], (y * 256 + x) * 4);
+  }
+  patch('TL_PRACTICE', practice, 22, 22, 2, 2, () => ({ map: WALL, pal: 0 }));
+  const label = [...Buffer.from('PRACTICE')];
+  patches.TL_PRACTICE_LABEL = [0x13, 3, label.length, 1, ...label,
+    ...label.map(() => (1 << 6) | (CHR.font - 128))];
   patch('TL_HOLE', hole, 26, 0, 2, 2, () => ({ map: WALL, pal: 0 }));
   if (tiles.length > 256) throw Error('too many tiles for the title room');
   // sprites of 8 x 16 in the last window: two of the flare, five of a spark
@@ -102,6 +114,7 @@ function link(game, out) {
   fs.writeFileSync(path.join(out, 'title-data.fth'), ['\\ Made by forth/tools/title-pack.js', 'DECIMAL', `${CODE | 128} CONSTANT TITLE_BANK`, `${25 | 128} CONSTANT HERO_BANK`, `${KIND.brick} CONSTANT K_WALL`,
     `${sprites.sFallLeft.frames[0]} CONSTANT F_FALLS`, `${CHR.sprites * 4 - 512} CONSTANT TL_SPRITES`, `${title.physicalBase4K * 4 - 512} CONSTANT TITLE_TILES`,
     ...table('TL_DOWN', sprites.sClimbUp3.frames), ...table('TL_UP', sprites.sClimbUp2.frames), ...Object.entries(patches).flatMap(([n, a]) => table(n, a)), ''].join('\n'));
+  fs.writeFileSync(path.join(out, 'practice-data.fth'), forthMap(JSON.parse(fs.readFileSync('build/art/mines/looks.json')), table));
   const extra = Buffer.alloc(2 * K4); tiles.copy(extra); fire.copy(extra, K4);   // forth/tools/score-pack.js has the block for behind them
   if (fire.length !== 14 * 16) throw Error('the block of the scores has tile CF');
   fs.writeFileSync(path.join(out, 'title-tiles.bin'), extra);
@@ -146,12 +159,18 @@ function join(game, out) {
   effects.copy(data, (ending.EFFECTS - 3) * K8);
   // a call that leaves the bank may go only to words named in title-link.fth or to the VM
   const known = new Set(fs.readFileSync(path.join(out, 'title-link.fth'), 'latin1').match(/jmp \$\w+/g).map(j => parseInt(j.slice(5), 16)));
-  for (const [name, bank, main] of [['title', CODE, 'TITLE-MAIN'], ['between', between.BANK, 'BETWEEN-MAIN'], ['scores', scores.BANK, 'SCORES-MAIN'], ['ending', ending.BANK, 'ENDING-MAIN'], ['credits', ending.CREDITS_BANK, 'CREDITS-MAIN'], ['pause', PAUSE, 'PAUSE-MAIN']]) {
+  for (const [name, bank, main] of [['title', CODE, 'TITLE-MAIN'], ['between', between.BANK, 'BETWEEN-MAIN'], ['scores', scores.BANK, 'SCORES-MAIN'], ['ending', ending.BANK, 'ENDING-MAIN'], ['credits', ending.CREDITS_BANK, 'CREDITS-MAIN'], ['pause', PAUSE, 'PAUSE-MAIN'], ['practice', PRACTICE, 'PRACTICE-MAIN']]) {
     const code = fs.readFileSync(path.join(out, name + '.bank')), sym = fs.readFileSync(path.join(out, name + '.sym'), 'latin1').split('\n');
     if (code.length > K8 - 3) throw Error(`bank ${bank} is too full`);
     code.copy(data, (bank - 3) * K8);
     const at = parseInt(sym.find(l => l.slice(5) === main), 16), own = new Set(sym.map(l => parseInt(l, 16)));
     for (let i = 0; i < code.length - 2; i++) if (code[i] === 0x20) { const to = code.readUInt16LE(i + 1); if (to >= 0x8000 && to < 0xC000 && own.has(to) && !known.has(to)) console.log(`look at ${name} ${hex(0xC000 + i)}: jsr ${hex(to)}`); }
+    if (bank === PRACTICE) {
+      if (code.length > K8 - 6) throw Error('practice bank overlaps its doors');
+      const prompt = parseInt(sym.find(l => l.slice(5) === 'PRACTICE-PROMPT'), 16);
+      if (!(prompt >= 0xc000 && prompt < 0xdffa)) throw Error('missing practice prompt entry');
+      data.set([0x4C, prompt & 255, prompt >> 8], (bank - 2) * K8 - 6);
+    }
     data.set([0x4C, at & 255, at >> 8], (bank - 2) * K8 - 3);            // its one door, at DFFD
     console.log(`bank ${bank}, ${name}: ${code.length} of ${K8} bytes`);
   }

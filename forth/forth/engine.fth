@@ -119,6 +119,7 @@ VARIABLE SPRITE_WINDOW  \ low: HUD bank (0 legacy, 3/255 windows); high: selecte
 VARIABLE WINDOW_DEFERRED \ generic drawer's first rejected slot + 1, zero if none
 64A CONSTANT GRID_EPOCH \ word, cache generation for direct terrain edits
 6CE CONSTANT MAPPER_BANK  \ shared with the sound bank shadow
+6FF CONSTANT LAVA_RESTORE \ base CHR region while the alternate Temple crest is live
 7E70 CONSTANT SPRITE_CHR_NEXT \ eight absolute 1 KB bank bytes, staged with OAM
 7E78 CONSTANT CHR_REGION       \ region and first HUD bank low byte
 7E7A CONSTANT SPRITE_BASE      \ sprite base; high byte is loan marker
@@ -1418,7 +1419,11 @@ CODE NMI
   pha
   tya
   pha
-  lda LOADING
+  lda LAVA_RESTORE
+  beq normal_chr
+  sta $5130        \ before either normal or loading sprite/HUD writes
+  lsr LAVA_RESTORE  \ the saved Temple region is 1
+normal_chr: lda LOADING
   bne loading
   bit $2002
   lda #0
@@ -1438,10 +1443,7 @@ commit: lda OAMREADY
   beq nodma
   lda SPRITE_WINDOW
   beq legacy_dma
-  .rep 8
-  lda SPRITE_CHR_NEXT+I
-  sta $5120+I
-  .end
+  jsr SPRITE_CHR_SEND
 legacy_dma:
   lda #0
   sta $2003
@@ -1487,7 +1489,7 @@ norow: jsr PUT_DIRTY
   sta IRQX
   lda #0
   sta READY
-  jmp hud
+  beq hud
 stage: jsr PUT_DIRTY
   lda READY
   and #4
@@ -1499,7 +1501,7 @@ staged2: lda READY
   jsr PUT_ROW2
 staged: lda #0
   sta READY
-  jmp hud
+  beq hud
 late: inc LATE
 hud: lda #0
   sta $5104
@@ -1523,6 +1525,17 @@ hud: lda #0
   lda #0
   sta IRQPHASE
   inc FRAMES
+  lda AREA_NUMBER
+  cmp #3
+  bne tick
+  lda FRAMES
+  and #4
+  beq tick
+  lsr a
+  lsr a
+  sta LAVA_RESTORE \ remember region 1 until the next vblank
+  ora #2           \ region 3 for extended-attribute tiles only
+  sta $5130
   jmp tick
 loading: lda #0
   sta $5204
@@ -1741,6 +1754,7 @@ preserve: lda SPRITE_WINDOW+1
   lda STARTED
   sta $2000
   lda #0
+  sta LAVA_RESTORE
   sta LOADMASK
   sta $2001
   sta $4010

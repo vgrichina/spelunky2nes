@@ -9,14 +9,14 @@ const { PAD, STATE } = H;
 // Our title room (compiler/art-screens.js): 16 x 15 cells. The original's right half lies 384 further to the right.
 const TITLE = {
   shift: 384, hole: 216, rope: { x: 214, y: -4, h: 168 },  // oRope at 592, y 0..160: box 6-9 of 16, 0-7 of 8, from y - 4
-  start: { x: 216, y: 184, facing: -1 }, fromScores: { x: 152, y: 184, facing: 1 },
-  doors: { start: { x: 64, y: 176 }, scores: { x: 144, y: 176 }, shortcut5: { x: 32, y: 128 }, shortcut9: { x: 96, y: 128 }, shortcut13: { x: 160, y: 128 } },
+  start: { x: 216, y: 184, facing: -1 }, fromScores: { x: 152, y: 184, facing: 1 }, fromPractice: { x: 184, y: 184, facing: -1 },
+  doors: { start: { x: 64, y: 176 }, scores: { x: 144, y: 176 }, practice: { x: 176, y: 176 }, shortcut5: { x: 32, y: 128 }, shortcut9: { x: 96, y: 128 }, shortcut13: { x: 160, y: 128 } },
 };
-const DOORS = ['start', 'scores', 'shortcut5', 'shortcut9', 'shortcut13'];
+const DOORS = ['start', 'scores', 'shortcut5', 'shortcut9', 'shortcut13', 'practice'];
 // oTitle.gml 31-55: the ladder leads to door 5; 9 and 13 need their own tunnels too.
 function unlocked(tunnel1, tunnel2) {
   const house = tunnel1 === 0 || tunnel2 === 0;
-  return { start: true, scores: true, shortcut5: house, shortcut9: house && tunnel2 === 0, shortcut13: house && tunnel2 === 0 && tunnel1 === 0 };
+  return { start: true, scores: true, practice: true, shortcut5: house, shortcut9: house && tunnel2 === 0, shortcut13: house && tunnel2 === 0 && tunnel1 === 0 };
 }
 function titleMap() {
   const m = createMap(16, 15), set = (c, r) => { m.cellFlags[r * 16 + c] = SOLID; };
@@ -33,19 +33,20 @@ function whip(h, pressed, pad, cry) { // world.js whip(): 12 steps; Down and att
   if (n === 5) cry('whip');
 }
 
-// options: tunnel1, tunnel2 (dollars still to pay), start 0 (the opening) 1 (he comes from the scores) 2 (at the rope),
+// options: tunnel1, tunnel2 (dollars still to pay), start 0 (the opening) 1 (from scores) 2 (the rope) 3 (from practice), practice (default true),
 //   doubles: the original's numbers instead of the 8.8 ones of the NES, roll(n) -> 0..n-1 for the sparks
 function createTitle(options = {}) {
-  const o = { tunnel1: 100001, tunnel2: 200001, start: 0, doubles: false, roll: n => Math.floor(Math.random() * n), ...options };
+  const o = { tunnel1: 100001, tunnel2: 200001, start: 0, practice: true, doubles: false, roll: n => Math.floor(Math.random() * n), ...options };
   const G = o.doubles ? D : H, u = o.doubles ? 1 : 256, F = v => o.doubles ? v : Math.round(v * 256), half = v => o.doubles ? v / 2 : Math.trunc(v / 2);
   const map = titleMap(), open = unlocked(o.tunnel1, o.tunnel2), time = { t: o.time || 1 };
+  open.practice = o.practice;
   const r = { map, open, sounds: [], music: null, event: null };
   const cry = s => r.sounds.push(s);
   function begin(start) {
     Object.assign(r, { start, time: 0, state: 0, alarm: [0, 0, 0, 0], darkness: 0, needDark: true, fade: false, flare: null, sparks: [], dummy: null, leaving: null, hero: null, exit: null, heroWait: 0 });
     r.canPause = start !== 0; r.music = null;
     if (!start) { r.darkness = 1; r.alarm[0] = 50; return; }                            // 67-74
-    const at = start === 1 ? TITLE.fromScores : TITLE.start;
+    const at = start === 1 ? TITLE.fromScores : start === 3 ? TITLE.fromPractice : TITLE.start;
     arrive(at.x, at.y, at.facing); light(188); r.music = 'title';                       // 75-92
   }
   function arrive(x, y, facing) { r.hero = G.createHero(x, y); r.hero.facing = facing; r.hero.time = time.t; r.image = 0; r.wasExit = false; }
@@ -67,9 +68,9 @@ function createTitle(options = {}) {
     else { d.sprite = 'sClimbUp3'; d.vy = 2; if (d.alarm < 1) d.alarm = 8; }
     if (d.y >= 184) { r.dummy = null; arrive(d.x, 184, -1); }
   }
-  function door(h, pad) { // oPlayer1.gml 945-1025
+  function door(h, pad, pressed) { // oPlayer1.gml 945-1025
     if (!(pad & PAD.UP) || !D.ground(h)) return;
-    const name = DOORS.find(n => { const d = TITLE.doors[n]; return r.open[n] && h.x >= d.x && h.x < d.x + 16 && h.y >= d.y && h.y < d.y + 16; });
+    const name = DOORS.find(n => { const d = TITLE.doors[n]; return r.open[n] && (n !== 'practice' || pressed & PAD.UP) && h.x >= d.x && h.x < d.x + 16 && h.y >= d.y && h.y < d.y + 16; });
     if (!name) return;
     h.x = TITLE.doors[name].x + 8; r.exit = { name, picture: 1 }; r.music = null; cry('steps');
   }
@@ -94,7 +95,7 @@ function createTitle(options = {}) {
     if (r.hero && !r.exit) {
       const h = r.hero; h.hp = 4;                                                       // 274-278
       if (h.state === STATE.CLIMBING && h.y < 32) { r.leaving = { x: h.x, y: h.y }; r.hero = null; } // 321-331
-      else { G.step(h, map, pad); if (!h.whipping) door(h, pad); if (!r.exit) whip(h, pressed, pad, cry); } // 942 before 1448: the whip begins and ends after the look at the door
+      else { G.step(h, map, pad); if (!h.whipping) door(h, pad, pressed); if (!r.exit) whip(h, pressed, pad, cry); } // 942 before 1448: the whip begins and ends after the look at the door
     } else if (r.exit && ++r.exit.picture >= EXIT_PICTURES * 2) r.event = r.exit.name;  // 2449-2626
     if (r.dummy) climb(r.dummy);
     if (r.flare) burn(r.flare);

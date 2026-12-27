@@ -287,6 +287,7 @@ function until(label, ready, limit, pad = () => routePad) {
   }
 }
 
+if (front || !route || whole) nes.prgRam.set(require('./save-record').record(), 0x3F00);
 until('notice', () => notice, 500);
 for (let i = 0; i < 6; i++) tick();
 let playsBefore, winsBefore;

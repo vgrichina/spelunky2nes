@@ -2,7 +2,7 @@
 // Makes one page that plays a ROM, for Safari or any browser, also from file://
 //   node player/build.js [rom.nes] [page.html] [game.sym]
 //   default: build/engine/forth/hello.nes to build/nes.html
-// The page embeds the supplied ROM.
+// The page embeds the supplied ROM. BATTERY_FROM can name a compatible predecessor ROM.
 const fs = require('fs'), path = require('path');
 const root = path.resolve(__dirname, '..');
 const rom = path.resolve(process.argv[2] ?? root + '/build/engine/forth/hello.nes'), out = path.resolve(process.argv[3] ?? root + '/build/nes.html');
@@ -22,7 +22,16 @@ if (process.argv[4]) {
     levels = { request, ready, practice, wish, seed, hero };
   }
 }
-const parts = { NES: source('apu.js') + source('nes.js'), PAGE: source('page.js'), NAME: path.basename(rom).replace(/[^\w.-]/g, '_'), ROM: data.toString('base64'), LEVELS: JSON.stringify(levels) };
+let batteryFrom = null;
+if (process.env.BATTERY_FROM) {
+  const previous = fs.readFileSync(process.env.BATTERY_FROM);
+  require('./nes.js')(previous);
+  if (!(data[6] & previous[6] & 2)) throw Error('battery migration requires two battery-backed cartridges');
+  let hash = 0x811C9DC5;
+  for (const byte of previous) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+  batteryFrom = 'battery ' + hash.toString(16);
+}
+const parts = { NES: source('apu.js') + source('nes.js'), PAGE: source('page.js'), NAME: path.basename(rom).replace(/[^\w.-]/g, '_'), ROM: data.toString('base64'), LEVELS: JSON.stringify(levels), BATTERY_FROM: JSON.stringify(batteryFrom) };
 if (/<\/script/i.test(parts.NES + parts.PAGE)) throw Error('a script holds "</script"');
-fs.writeFileSync(out, source('page.html').replace(/\/\*(NES|PAGE|NAME|ROM|LEVELS)\*\//g, (_, k) => parts[k]));
+fs.writeFileSync(out, source('page.html').replace(/\/\*(NES|PAGE|NAME|ROM|LEVELS|BATTERY_FROM)\*\//g, (_, k) => parts[k]));
 console.log(`${out}: ${(fs.statSync(out).size / 1024).toFixed(0)} KB, with ${rom} of ${fs.statSync(rom).mtime.toLocaleString()}`);

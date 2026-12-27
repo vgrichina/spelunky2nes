@@ -9,6 +9,13 @@ CODE CREATURE_HIT \ fixed doorway used by the creatures and the items. X and car
   jmp IG_FAR
 END-CODE
 CODE GONE \ X = slot without a creature that had a picture: it was killed
+  sta GTMP
+  lda #$FC
+  ldy #$D5
+  jmp IG_FAR
+END-CODE
+CODE GONE_BODY
+  lda GTMP
   pha
   lda H_ATTACHED_COUNT \ no bomb with paste may stick to what gets this slot next
   beq loose

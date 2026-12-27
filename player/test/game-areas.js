@@ -108,6 +108,7 @@ put('const leave = done', 'const leave = !!process.env.WALK || done');
 put('if (MANY && !h.dead', 'if ((MANY || process.env.WALK || process.env.SPEARS || process.env.IDOL || process.env.SETTLE) && !h.dead');
 put('// The LOOK plane at the start', `const NAMES = ['mines', 'jungle', 'ice', 'temple', 'olmec'], own = f => fs.readFileSync(path.join(root, 'build/art', NAMES[areaNow], f));
 const mineRope = pages[pages.length - 1], areaRope = ropePicture(-4, 0x13, 0, -4, 0x10);
+let lavaCrest;
 function useArea(level, flags) {
   const a = level > 15 ? 4 : level - 1 >> 2, golden = a === 3 && !!flags?.cityOfGold;
   if (a === areaNow && golden === !!city) return;
@@ -120,6 +121,7 @@ function useArea(level, flags) {
   city = golden ? file('city-xoc.bin') : null;
   hud = art(a === 3 && !golden ? 'hud-temple.bin' : 'hud.bin');
   names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file(golden ? 'city-looks.bin' : 'looks.bin'); pal = file(golden ? 'city-pal.bin' : 'pal.bin'); chr = file('chr.bin');
+  lavaCrest = a === 3 ? file('lava-crest.chr') : undefined;
   spriteTiles = Buffer.concat(windows.map(window));
   pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   if (a === 4) { // his art has other numbers, and the damsel comes with her tiles: compiler/olmec-pages.js, which player/test/olmec-pages.js checks
@@ -134,6 +136,8 @@ function useArea(level, flags) {
 const edgeLooks = () => Object.keys(names).filter(n => [/^bgCaveTop_/, /^bgCaveTop[24]_/, /^bgCaveTop3_/, /^bgCaveTop[24]_/, /^bgCaveTop4_/][areaNow].test(n)).map(n => names[n]);
 const goldLooks = () => ['sBrickGold', 'sLushGold', 'sDarkGold', 'sTempleGold'].flatMap(n => [names[n], names[n + 'Big']]).filter(Boolean);
 // The LOOK plane at the start`);
+// A separate background bank is visible for four pictures, even on a late game step.
+put('const picture = drawPicture(shown);', "const picture = drawPicture(lavaCrest && (s.byte('FRAMES') & 4) ? { ...shown, groundChr: lavaCrest } : shown);");
 // Lady Xoc has one attribute per 8x8 quadrant in the City.
 put('    const e = table[1024 + l], t = (e & 63) * 4096 + table[q * 256 + l] * 16 + (wy & 7);',
     '    const part = city ? (l - city[0]) * 4 + q : -1, carved = part >= 0 && part < 120;\n    const e = carved ? city[121 + part] : table[1024 + l], tile = carved ? city[1 + part] : table[q * 256 + l];\n    const t = (e & 63) * 4096 + tile * 16 + (wy & 7);');

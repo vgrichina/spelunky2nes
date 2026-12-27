@@ -135,11 +135,15 @@ function join(game, title, out, gen) {
     const windows = Array.from({ length: layout.spriteBytes / K8 }, (_, i) => `schr${i ? '-' + i : ''}.bin`), bg = file('chr.bin');
     if (layout.physicalBase4K !== l.chr4K || layout.windowBankBase1K !== base(a)) fail('layout of ' + AREAS[a]);
     const first = l.region * 64 + base(a) / 4, last = l.chr4K + l.banks4K;
-    chr(l.chr4K, bg, first); chr(l.chr4K + bg.length / K4, fs.readFileSync(`${art}/window/rope-overlay.chr`), first);
+    const rope = fs.readFileSync(`${art}/window/rope-overlay.chr`);
+    chr(l.chr4K, bg, first); chr(l.chr4K + bg.length / K4, rope, first);
     if (a !== 4) windows.forEach((f, i) => chr(first + 2 * i, file(f), last));
     if (l.hud4K && !tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) chr(l.hud4K, Buffer.from(tiles(0).subarray(0, K4)), 192);
     if (!tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) fail('letters of ' + AREAS[a]);
     if (a === 3) {
+      const alternate = file('lava-crest.chr'), crest = 3 * 64 + l.chr4K % 64;
+      if (alternate.length !== bg.length) fail('wrong size for the Temple lava CHR');
+      chr(crest, Buffer.concat([alternate, rope]), 256);
       // The normal Temple grey row uses navy for the wall. Its background
       // bomb icon needs neutral grey where the shared HUD uses dark brown.
       const hud = Buffer.from(tiles(0).subarray(0, K4));

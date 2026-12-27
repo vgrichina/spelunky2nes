@@ -141,6 +141,7 @@ function drawHud(p, pal, out) { // gear, seed on pause, and speech in pieces
   for (let y = 0; y < 24; y++) out.fill(pal[0], y * 256, y * 256 + 8);
 }
 function drawGround(p, out, colours, from, to) {
+  const groundChr = p.groundChr ?? chr;
   for (let y = from; y < to; y++) for (let x = 8; x < 256;) {
     const wx = x + p.x, wy = y - 24 + p.y, n = Math.min(8 - (wx & 7), 256 - x), at = y * 256 + x;
     const q = (wy >> 3 & 1) * 2 + (wx >> 3 & 1);
@@ -148,7 +149,7 @@ function drawGround(p, out, colours, from, to) {
     if (behind[l] & (1 << q)) l = backdrop[((wy >> 4) & 3) * 4 + ((wx >> 4) & 3)];
     const e = table[1024 + l], t = (e & 63) * 4096 + table[q * 256 + l] * 16 + (wy & 7);
     if (p.lit && !p.lit(wx >> 3, wy >> 3)) out.fill(colours[0], at, at + n);       // in the dark
-    else for (let i = 0; i < n; i++) { const b = bits(chr, t, (wx & 7) + i); out[at + i] = colours[b && (e >> 6) * 4 + b]; }
+    else for (let i = 0; i < n; i++) { const b = bits(groundChr, t, (wx & 7) + i); out[at + i] = colours[b && (e >> 6) * 4 + b]; }
     x += n;
   }
 }
@@ -158,7 +159,7 @@ function pictureRenderer(colours) {
   let last, lastLook, crowded = false;
   return p => {
     if (!last || hudFields.some(key => p[key] !== last[key])) drawHud(p, colours, out);
-    const moved = !last || last.x !== p.x || last.y !== p.y || !!p.lit || !!last.lit;   // in the dark all of it, each time
+    const moved = !last || last.x !== p.x || last.y !== p.y || last.groundChr !== p.groundChr || !!p.lit || !!last.lit;   // in the dark all of it, each time
     let changed = moved;
     if (moved) drawGround(p, out, colours, 24, 231);
     // The look plane is a snapshot. Only redraw the visible rows of changed cells.
@@ -1591,6 +1592,7 @@ function throughScores(s) {
 }
 // The same RAM at power-on, START at different moments, then SELECT: every cave is another one
 function starts() {
+  const { record } = require('./save-record');
   const caves = [];
   const keep = s => {
     for (let i = 0; !s.word('LOADING'); i++) { assert(i < 100, 'nothing starts'); s.frame(); }
@@ -1599,6 +1601,7 @@ function starts() {
   };
   for (let i = 0; i < 20; i++) {
     const s = machine();
+    s.nes.prgRam.set(record(), 0x3F00); // returning cartridges enter the procedural Mines
     for (let k = 0; k < 40 + i + (i > 9 ? 57 * (i - 9) : 0); k++) s.frame();
     s.nes.pad = 0x10; s.frame(); s.frame(); s.nes.pad = 0; s.frame();
     throughTitle(s);
@@ -1616,6 +1619,7 @@ function starts() {
 function job(from, to) {
   if (!from) { starts(); Object.assign(result, { lost: 0, stolen: 0, spent: 0, first: 0, whole: 0, effects: {}, pieces: {}, pictured: {}, dearest: {}, silent: {} }); }
   const s = machine(), { nes, sym } = s;
+  if (process.env.PAUSE) nes.prgRam.set(require('./save-record').record(), 0x3F00);
   let r = 77 + from;
   const rnd = n => ((r = (Math.imul(r, 1664525) + 1013904223) >>> 0) >>> 8) % n;
   for (let i = 0; i < 20 + (SMOKE ? from % 40 : from); i++) s.frame();

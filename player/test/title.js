@@ -9,7 +9,7 @@ const { createTitle, PAD, STATE, TITLE } = require('../../reference/front'), pac
 const OUT = process.env.OUT || 'build/title', rom = fs.readFileSync(OUT + '/title.nes');
 const read = f => new Map(fs.readFileSync(`${OUT}/${f}.sym`, 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
 const own = read('title'), game = read('game'), at = n => own.get(n) ?? game.get(n) ?? assert.fail('no ' + n);
-const EVENTS = [null, 'start', 'scores', 'shortcut5', 'shortcut9', 'shortcut13', 'credits'];
+const EVENTS = [null, 'start', 'scores', 'shortcut5', 'shortcut9', 'shortcut13', 'credits', null, null, 'practice'];
 let compared = 0, steps = 0, frames = 0, lag = 0;
 
 // pads(ref, k) -> buttons of the next step. until(ref) -> stop. seen: shared counts of what happened
@@ -81,7 +81,7 @@ function way(target) {
 }
 const parts = {
   doors() {
-    for (const [tunnels, target] of [[0, 'start'], [1, 'shortcut5'], [2, 'shortcut5'], [2, 'shortcut9'], [3, 'shortcut13']]) assert.equal(run({ tunnels, pads: way(target), most: 1200 }).done, target);
+    for (const [tunnels, target] of [[0, 'start'], [0, 'practice'], [1, 'shortcut5'], [2, 'shortcut5'], [2, 'shortcut9'], [3, 'shortcut13']]) assert.equal(run({ tunnels, pads: way(target), most: 1200 }).done, target);
     // out of the scores, away and back; up the rope; then the opening again, cut short by START
     let n = 0; const go = [way('scores'), way('credits'), way('start')], was = { ...run.seen };
     const { done } = run({ tunnels: 0, most: 3000, pads: (r, k) => (n = (run.seen.scores || 0) - (was.scores || 0) + (run.seen.credits || 0) - (was.credits || 0)) === 2 && k === 30 ? PAD.START : go[n](r, k) });
@@ -113,7 +113,7 @@ const parts = {
     for (const tunnels of [0, 1, 2, 3]) {
       const nt = [...read('.nam').subarray(0, 960)], ex = [...read('.exram').subarray(0, 960)].map(v => v & 0xC0 | (v & 63) + 25);
       const put = n => { const [lo, hi, w, h, ...t] = patches[n]; for (let i = 0; i < w * h; i++) { const c = (hi << 8 | lo) + (i / w | 0) * 32 + i % w; nt[c] = t[i]; ex[c] = t[w * h + i]; } };
-      put('TL_HOLE'); put(tunnels ? 'TL_MAN' : 'TL_NO5'); if (!(tunnels & 2)) put('TL_NO9'); if (tunnels !== 3) put('TL_NO13');
+      put('TL_HOLE'); put('TL_PRACTICE'); put('TL_PRACTICE_LABEL'); put(tunnels ? 'TL_MAN' : 'TL_NO5'); if (!(tunnels & 2)) put('TL_NO9'); if (tunnels !== 3) put('TL_NO13');
       for (const above of [false, true]) {
         let shot = null;
         const { nes } = run({ tunnels, fast: false, most: 1200, pads: (r, k) => k === 5 ? PAD.START : above ? way('shortcut5')(r, k) & ~(r.hero && r.hero.y < 144 && r.hero.x < 190 ? 255 : 0) : 0, until: (r, k) => k > (above ? 220 : 60) });

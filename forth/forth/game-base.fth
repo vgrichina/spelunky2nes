@@ -142,6 +142,8 @@ CODE HOME \ bank 21, or 27 while a level begins
 END-CODE
 : WITH-BANK ( xt bank -- ) SOUND_BANK EXECUTE HOME ;
 : WITH-LEVEL ( xt -- ) DATA_BANK C@ WITH-BANK ; \ a word that reads the level bank
+B1 CONSTANT PRACTICE_BANK \ bank 49
+F9 CONSTANT PRACTICE_PROMPT_DOOR \ address DFFA, minus one for IG_FAR
 D7 CONSTANT TITLE_BANK \ 87, see title.fth
 7E00 CONSTANT TUNNELS  \ the tunnels that are paid for: 1 the first, 2 also the second, 3 all. 3 bytes more: what he got for the next one, see between.fth
 7E10 CONSTANT XCOUNTS  \ of this level, 19: scarabs, idols, skulls and the killed of the later areas, order in forth/tools/between-pack.js
@@ -174,6 +176,9 @@ END-CODE
 7E60 CONSTANT KILLSUM
 7E62 CONSTANT SAVESUM
 7E64 CONSTANT SHORTCUT
+7E80 CONSTANT PRACTICE_FRESH \ loaded by the score bank; one if both slots were invalid
+6400 CONSTANT PRACTICE_BUFFER \ active practice prompt, after the largest allowed KIND plane
+7E81 CONSTANT PRACTICE_ZONE \ last prompt shown in the practice course
 7E83 CONSTANT WEB_LEVEL      \ boot mailbox and practice flag, in the game's unused water-palette RAM
 FF CONSTANT WEB_READY
 FE CONSTANT WEB_PRACTICE

@@ -4,8 +4,8 @@
 \ reference/front.js, player/test/title.js compares. A bank of its own, 87, compiled after the game: forth/title.sh.
 \ forth/tools/title-pack.js makes the words of the game that are called here (title-link.fth) and the pictures (title-data.fth).
 \ TITLE-MAIN ( start -- event ), door at DFFD. The caller has called CURTAIN. START_BANK is mapped again at the end.
-\   start: 0 the opening, 1 he comes out of the scores, 2 he stands at the rope
-\   event: 1 START, 2 SCORES, 3 4 5 the shortcuts to 5, 9 and 13, 6 up the rope: credits, 7 a test has set WISH
+\   start: 0 the opening, 1 he comes out of the scores, 2 at the rope, 3 from Practice
+\   event: 1 START, 2 SCORES, 3 4 5 the shortcuts to 5, 9 and 13, 6 credits, 7 WISH set, 8 tunnel man, 9 practice
 HEX
 7E00 CONSTANT TUNNELS    \ bit 0: the first tunnel is paid for, bit 1: the second
 7E5F CONSTANT NEWS       \ of the scores: seen or not, oTitle.gml ends it
@@ -32,7 +32,7 @@ HEX
 6618 CONSTANT TL_YF      \ of the man on the rope: fraction of y, then speed, 8.8
 6619 CONSTANT TL_VY
 661B CONSTANT TL_IMG     \ his picture, 8.8
-661D CONSTANT TL_OPEN    \ doors: bits 0-4 as events 1-5
+661D CONSTANT TL_OPEN    \ doors: bits 0-4 events 1-5, bit 5 tunnel man, bit 6 practice
 661E CONSTANT TL_GREET   \ the greeting is there
 661F CONSTANT TL_SEED
 6622 CONSTANT TL_WANT
@@ -329,7 +329,7 @@ no: lda #0
   rts
 END-CODE
 CODE TL_DOORS_OPEN \ oTitle.gml 31-55
-  lda #3
+  lda #$43             \ Start, Scores and Practice
   ldy TUNNELS
   beq done
   ora #4               \ one of them opens the house
@@ -366,7 +366,7 @@ l: lda H_X
   and TL_OPEN
   beq next
   cpy #5
-  bne snap
+  bcc snap
   lda NEWDOWN
   and #8
   beq next
@@ -378,15 +378,15 @@ snap: clc
   lda events-1,y
   bne give
 next: iny
-  cpy #6
+  cpy #7
   bcc l
   lda #0
 give: sta 0,x
   rts
-doorx: .byte 64 144 32 96 160 64
-doory: .byte 176 176 128 128 128 128
-bits: .byte 1 2 4 8 16 32
-events: .byte 1 2 3 4 5 8
+doorx: .byte 64 144 32 96 160 64 176
+doory: .byte 176 176 128 128 128 128 176
+bits: .byte 1 2 4 8 16 32 64
+events: .byte 1 2 3 4 5 8 9
 END-CODE
 \ --- the room as the hero's code sees it: 16 x 15 cells, as titleMap in front.js ---
 CODE TL_MAP
@@ -766,13 +766,14 @@ END-CODE
   TL_OPEN C@ 10 AND 0= IF ['] TL_NO13 2 + TL_PATCH THEN
   TL_OPEN C@ 20 AND IF ['] TL_TUNNEL 2 + TL_PATCH THEN
   ['] TL_HOLE 2 + TL_PATCH
+  ['] TL_PRACTICE 2 + TL_PATCH  ['] TL_PRACTICE_LABEL 2 + TL_PATCH
   0 TL_GREET C! 0 TL_ROWGO C! TL_ON FF TL_LEVEL C! ;
 : TL-BEGIN ( start -- )
   TL_CLEAR TICKS @ 1 OR TL_SEED !
   DUP TL_START C!  TL_MAP
   DUP IF
     TL-BLACK  1 TL_CANPAUSE C!  2 TL_WHO C!  3 TL_STATE C!
-    1 = IF 98 B8 TL-STAND 1 ELSE D8 B8 TL-STAND -1 THEN H_FACE !
+    DUP 1 = IF DROP 98 B8 TL-STAND 1 ELSE 3 = IF B8 B8 ELSE D8 B8 THEN TL-STAND -1 THEN H_FACE !
     TL-ROOM BC TL-LIGHT 1 TL_NEEDDARK C! 0 TL_DARK TITLE-SONG MUSIC_START
   ELSE
     DROP -1 H_FACE !  D8 -20 TL-STAND TL_ALLBLACK TL_TEXT 32 TL_A0 C! 1 TL_NEEDDARK C!

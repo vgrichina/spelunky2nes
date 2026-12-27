@@ -47,6 +47,7 @@ function wholeGame(T) {
 
   const { generate } = T; let level = PIECE, sum = { kills: 0, saved: 0 }, progress = {}, total = 0, seed, g;
   if (PIECE === 1) {
+    nes.prgRam.set(require('./save-record').record(), 0x3F00);
     for (let i = 0; i < 60 + run.wait; i++) s.frame(); shot('a-notice');
     nes.pad = START; s.frame(); s.frame(); nes.pad = 0; for (let i = 0; i < 3; i++) s.frame();
     const want = run.flags && special(generate); if (run.who || want !== undefined) globalThis.beforeMap = s => {   // the ROM has no way to begin with another hero or a wanted cave
