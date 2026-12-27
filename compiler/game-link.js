@@ -603,10 +603,11 @@ END-CODE
 ${lifts('BLAST_LIFTS')}: IG-BLAST-BLOCKS
   BLAST_LIFTS
 `],
+  // The block search keeps the caller's box, also when a boulder or mattock supplied it.
   [`0 IG_J ! BEGIN IG_J C@ H_BLOCKCOUNT C@ BL_ON C@ - U< WHILE
     IG_J C@ 4 * H_BLOCKS + DUP @ BOX ! 2 + @ BOX 2 + !
     16 BOXSIZE ! 16 BOXSIZE 2 + !
-    TOUCH? IF BOX`, '0 IG_J ! BEGIN BLASTED WHILE BOX'], ['IG_J C@ LEVEL-BLOCK-REMOVE ELSE IG_J C@ 1+ IG_J C! THEN', 'BLOCK_WORTH IG-BLAST-BOX IG_J C@ LEVEL-BLOCK-REMOVE'],
+    TOUCH? IF BOX`, '0 IG_J ! BEGIN BLASTED WHILE BOX'], ['IG_J C@ LEVEL-BLOCK-REMOVE ELSE IG_J C@ 1+ IG_J C! THEN', 'BLOCK_WORTH IG_J C@ LEVEL-BLOCK-REMOVE'],
   ['  stx IG_TMP\n  lda 0,x\n  tax\n  lda OTYPE,x\n  cmp #IT_BOMB\n  bne release\n', '  lda #13\n  sta OLDNOISE\n  stx IG_TMP\n  lda 0,x\n  tax\n  lda OTYPE,x\n  cmp #IT_BOMB\n  bne release\n']);
 // Cheaper: only treasure and supplies that he could take send the step on to IG-COLLECT, and one look finds the push block that a blast touches
 hook('item-dispatch.fth', ['  cmp #41\n  bcs near\n  ldx IG_TMP\n  jmp post\n', `  cmp #41
