@@ -78,6 +78,8 @@ function buildScreens(root,out){
     // The sprite palette-zero addresses mirror the universal background.
     // Use the screen's backdrop colour in all eight palette-zero slots.
     const spritePalettes=(BETWEEN_SCREENS.includes(name)?BETWEEN_PEOPLE:TUNNEL_SCREENS.includes(name)?TUNNEL_FRONT_SPR:WARM_SCREENS.includes(name)?WARM_FRONT_SPR:FRONT_SPR).map(p=>[palettes[0][0],...p.slice(1)]);
+    // The volcano uses this sprite row only for its white dots and red lava.
+    if(name==='ending2')spritePalettes[1]=[palettes[0][0],0x30,0x16,spritePalettes[1][3]];
     write('.pal',Buffer.from([...palettes.flat(),...spritePalettes.flat()]));write('.png',encodePng(encoded.preview));write('-source.png',encodePng(original));
     const compare=image(512,240);blit(compare,original,0,0);blit(compare,encoded.preview,256,0);write('-review.png',encodePng(scale(compare,2)));
     entries.push({name,physicalBase4K:bank,exramBase:bank-128,banks:count,chrHigh:2,tiles:960,sourceImage:name+'-source.png',fields,...(room?{room}:{})});bank+=count;chunks.push(encoded.chr);
@@ -141,7 +143,7 @@ function buildScreens(root,out){
   // an even coordinate, so the checker phase is continuous across tiles.
   const skyBands={'649cdb':[1,2,3],'88b4e3':[2,3,1],'a0c2e9':[2,3,2],'c8dcf2':[2,3,3]};
   const skyOrder=[[0,2],[3,1]];
-  const craterDots=[];
+  const craterFixups=[];
   function ditherSky(cell,pal,map){
     const indices=quantize(cell,volcanoPal[pal],false,map);
     for(let i=0;i<indices.length;i++){
@@ -153,28 +155,34 @@ function buildScreens(root,out){
     }
     return {pal,indices};
   }
-  function volcanoStyle(cell,x,y){
+  function volcanoStyle(cell){
     const hasSky=has(cell,sky),hasMountain=has(cell,mountain),hasLava=has(cell,flame);
     if(hasLava&&hasSky){
       // Use the sky-and-rock palette where just a few pixels are lava.
       if(hasLava<=12)return ditherSky(cell,1,{...skyMap,...brownMap,'3d84d1':2,'ff4200':1,'eca613':1,'fcff21':1});
-      // In the lava palette the sky has only blue. Give the missing white
-      // dots the same phase as the tiles around them.
-      const rows=Array(8).fill(0);
-      for(let i=0;i<64;i++){
-        const ink=cell.data.subarray(i*4,i*4+3).toString('hex'),band=skyBands[ink];
-        if(band&&band[1]===3&&skyOrder[(i>>3)&1][i&1]<band[2])rows[i>>3]|=128>>(i&7);
-      }
-      if(rows.some(Boolean))craterDots.push({x:x*8,y:y*8,rows});
+      // The sky and lava accents share one sprite when both cross this tile.
       return {pal:3,map:{...brownMap,...Object.fromEntries(sky.map(k=>[k,3])),'ff4200':2,'eca613':2,'fcff21':2}};
     }
     if(hasLava||hasMountain&&!hasSky)return {pal:2,map:{...brownMap,'ff4200':2,'eca613':3,'fcff21':3}};
     if(hasMountain)return ditherSky(cell,1,{...skyMap,'3d84d1':2,...brownMap});
     return ditherSky(cell,0,skyMap);
   }
-  add('ending2',end2,encodeScreen(end2,undefined,volcanoPal,volcanoStyle),volcanoPal);
-  fs.writeFileSync(path.join(out,'ending2-dots.json'),JSON.stringify(craterDots)+'\n');
-  const end3=panel(src,'rEnd3',32,skip),desertPal=[[15,7,23,55],[15,7,39,55],[15,7,23,41],[15,7,41,55]];
+  function craterCell(cell,x,y){
+    const choice=volcanoStyle(cell),row=volcanoPal[choice.pal];
+    const p=choice.indices??quantize(cell,row,false,choice.map),lo=Array(8).fill(0),hi=Array(8).fill(0);
+    for(let i=0;i<64;i++){
+      const ink=cell.data.subarray(i*4,i*4+3).toString('hex'),bit=128>>(i&7),band=skyBands[ink];
+      if(ink==='ff4200'&&row[p[i]]!==0x16)hi[i>>3]|=bit;
+      if(choice.pal===3&&band&&band[1]===3&&skyOrder[(i>>3)&1][i&1]<band[2])lo[i>>3]|=bit;
+    }
+    if(lo.some(Boolean)||hi.some(Boolean))craterFixups.push({x:x*8,y:y*8,lo,hi});
+    return choice;
+  }
+  add('ending2',end2,encodeScreen(end2,undefined,volcanoPal,craterCell),volcanoPal);
+  const end3=panel(src,'rEnd3',32,skip);
+  const desertBase=[[15,7,23,55],[15,7,39,55],[15,7,23,41],[15,7,41,55]];
+  // White text moves into the sand row. The hill row can now keep its cream.
+  const desertPal=[desertBase[0],[15,55,39,48],...desertBase.slice(2)],hillFixups=[];
   const sandMap={'fbd562':3,'ab9b41':2},green=['406618','8dc63f','29420f','00200e','558620','003818'];
   const hillMap={'632f1d':1,'8f551b':2},plants={'406618':3,'8dc63f':3,'29420f':0,'00200e':0,'558620':3,'003818':0,'261410':1,'632f1d':1,'8e5925':2,'401f13':1,'160c0a':1,'000000':0};
   function desertStyle(cell){
@@ -184,7 +192,34 @@ function buildScreens(root,out){
     if(sand)return {pal:1,map:{...sandMap,'632f1d':1,'8f551b':1}};
     return {pal:0,map:hillMap};
   }
-  add('ending3',end3,encodeScreen(end3,undefined,desertPal,desertStyle),desertPal);
+  function desertCell(cell,x,y){
+    const {pal,map}=desertStyle(cell),prior=desertBase[pal];
+    const painted=quantize(cell,prior,false,map).map(i=>prior[i]);
+    const want=painted.map((ink,i)=>cell.data.readUIntBE(i*4,3)===0x8f551b?0x17:ink);
+    const exact=desertPal.findIndex(row=>want.every(ink=>row.includes(ink)));
+    const repair=exact<0;
+    const selected=repair||want.every(ink=>desertPal[pal].includes(ink))?pal:exact;
+    if(repair){
+      const lo=Array(8).fill(0),hi=Array(8).fill(0);
+      for(let i=0;i<64;i++)if(want[i]!==painted[i]){
+        assert.equal(want[i],0x17);
+        lo[i>>3]|=128>>(i&7);hi[i>>3]|=128>>(i&7);
+      }
+      hillFixups.push({x:x*8,y:y*8,lo,hi});
+    }
+    const row=desertPal[selected],indices=(repair?painted:want).map(ink=>{
+      const i=row.indexOf(ink);assert(i>=0,'the ending hill would change another ink');return i;
+    });
+    return {pal:selected,indices};
+  }
+  const desert=encodeScreen(end3,undefined,desertPal,desertCell);
+  // Keep the costumes' sprite banks intact. This screen's last 1 KB is free.
+  const hillChr=(bank-128)*4+3, tail=desert.chr.subarray(3*1024,4*1024);
+  assert(tail.length===1024&&tail.every(v=>v===0),'no CHR room for the hill accents');
+  assert(desert.name.every(tile=>tile<192),'desert art uses the accent window');
+  hillFixups.forEach(({lo,hi},i)=>{tail.set(lo,i*32);tail.set(hi,i*32+8);});
+  add('ending3',end3,desert,desertPal);
+  fs.writeFileSync(path.join(out,'ending-fixups.json'),JSON.stringify({class:3,crater:craterFixups,hill:hillFixups,hillChr})+'\n');
   const scoreSource=panel(src,'rHighscores',32,skip),score=fill(image(256,240));
   blit(score,crop(scoreSource,0,0,256,32),0,0);blit(score,crop(scoreSource,0,208,256,32),0,208);
   h.text(score,'HIGH SCORES',84,40);h.text(score,'RANK   PLAYER    SCORE',32,64);

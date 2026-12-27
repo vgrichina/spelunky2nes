@@ -7,7 +7,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const { assemble } = require('./asm');
-const CHAIN_DRAW = 0xbe40;
+const FIXUP_DRAW = 0xbde0, CHAIN_DRAW = 0xbe40;
 const { image, blit, crop, source } = require('../../compiler/art-images'), { quantize, histogram, choose } = require('../../compiler/art-colour'), { BackgroundBanks, planar } = require('../../compiler/tiles-mines');
 const { CHEST_MAP } = require('../../compiler/art-front-sprites'), { CREDITS } = require('../../reference/front'), between = require('./between-pack');
 const root = path.join(__dirname, '../..'), ART = path.join(root, 'build/art/screens'), BANK = 86, CREDITS_BANK = 62, DATA = 63, CHR = 181, FONT = 183, TEMPLE = 184, BIG = 186, LAVA = 187;
@@ -126,14 +126,36 @@ function build(game, out) {
     return { ...variant, bytes, at };
   });
   const { frames, starts, count: pieces, bytes, at } = variants[0], t = temple(), l = letters(game);
-  const craterDots = JSON.parse(fs.readFileSync(path.join(ART, 'ending2-dots.json')));
-  if (variants[0].pairs.length + craterDots.length > 256 || craterDots.length >= 64) throw Error('no room for the crater sprites');
-  const craterOam = craterDots.flatMap(({ x, y, rows }) => {
+  const fixups = JSON.parse(fs.readFileSync(path.join(ART, 'ending-fixups.json')));
+  if (fixups.class !== 3) throw Error('ending accents must follow the ordinary sprites');
+  function accents(pieces, tileIndex) {
+    if (pieces.length > 8) throw Error('more than eight ending accents');
+    const oam = pieces.flatMap((piece, i) => {
+      const { x, y } = piece, index = tileIndex(piece, i);
+      if (index > 255) throw Error('no room for the ending accents');
+      return [y - 1, (index & 127) << 1 | index >> 7, 1, x];
+    });
+    while (oam.length < 32) oam.push(0xff, 0, 0, 0);
+    return oam;
+  }
+  const crater = accents(fixups.crater, ({lo,hi}) => {
     const tile = Buffer.alloc(32);
-    tile.set(rows);                           // ink 1 in the top half of an 8x16 sprite
-    const index = variants[0].pairs.push(tile) - 1;
-    return [y - 1, (index & 127) << 1 | index >> 7, 1, x];
+    tile.set(lo); tile.set(hi, 8);
+    return variants[0].pairs.push(tile) - 1;
   });
+  const hillWindow = 5;
+  for (const variant of variants) {
+    // The desert can use the hero, treasure, jetpack, dust and carried items.
+    const possible = [...variant.frames.slice(0, variant.starts.EN_HESIL), ...variant.frames.slice(variant.starts[between.HANDS[0][0]])];
+    if (possible.some(frame=>frame.some(([,p])=>(p>>5)===hillWindow))) throw Error('the desert needs the hill sprite window');
+    const jet=variant.frames[variant.starts.EN_JET];
+    for (const frame of possible) if (frame!==jet&&frame.some(([,p,attr])=>{
+      if ((attr&3)!==1) return false;
+      const bytes=variant.pairs[p];
+      return bytes.some((v,i)=>(i&8)===0&&(v&bytes[i+8])!==0);
+    })) throw Error('the desert needs the jetpack ink for another sprite');
+  }
+  const hill = accents(fixups.hill, (piece,i)=>hillWindow*32+i);
   const table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + [...a.slice(16 * i, 16 * i + 16)].join(' ')), 'END-CODE'];
   const strip = cells => [...cells.map(c => c[0]), ...cells.map(c => c[1])], cells = (a, r) => Array.from({ length: a.cols }, (_, c) => a.at(c, r));
   const types = fs.readFileSync(path.join(game, 'items/item-types.fth'), 'latin1'), type = n => +(new RegExp(`^(\\d+) CONSTANT ${n}$`, 'm').exec(types) ?? (() => { throw Error('no ' + n); })())[1];
@@ -158,13 +180,13 @@ function build(game, out) {
   put('EN_NIGHTPAL', [...NIGHTPAL, ...json.paletteSets.tunnel].flat());
   put('EN_CREDITS', text);
   put('EN_WORDS', [...[[8, 2, 4, 'FINAL SCORE:'], [12, 5, 4, 'TIME:'], [13, 6, 4, 'KILLS:'], [14, 7, 4, 'SAVES:'], [14, 8, 4, 'YOU SHALL BE REMEMBERED'], [15, 8, 11, 'AS A HERO.']].flatMap(([line, status, col, t]) => [line, status, col, ...(status < 8 ? [0x77, 0xE0] : [0x3F, 0]), t.length, ...Buffer.from(t)]), 255]);
-  put('EN_CRATER_OAM', craterOam);
+  put('EN_FIXUP_OAM', crater);
+  put('EN_HILL_OAM', hill);
   put('EN_PICTURES', at);
   put('EN_PIECES', bytes);
   for (const [name, bank] of [['ending', BANK], ['credits', CREDITS_BANK]]) fs.writeFileSync(path.join(out, name + '-data.fth'), ['\\ Made by forth/tools/ending-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT ENDING_BANK`, `${CREDITS_BANK | 128} CONSTANT CREDITS_BANK`, `${bank | 128} CONSTANT LN_BANK`, `${SONGS.victory} CONSTANT VICTORY_SONG`, `${SONGS.credits} CONSTANT CREDITS_SONG`, '240 CONSTANT EN_EMPTY',
     `${FONT - 128} CONSTANT EN_FONT`, `${BIG - 128} CONSTANT EN_BIG`, `${FIRST} CONSTANT EN_FIRST`, `${3 << 6 | LAVA - 128} CONSTANT EN_LAVA`, `${NIGHT} CONSTANT EN_NIGHTFONT`, `${FRAME} CONSTANT EN_FRAME`, `${t.chest.col & 31} CONSTANT EN_CHESTAT`, `${t.chest.row} CONSTANT EN_CHESTY`,
-    `${craterOam.length} CONSTANT EN_CRATER_BYTES`, `${-craterOam.length & 255} CONSTANT EN_CRATER_LIMIT`,
-    `${CHAIN_DRAW} CONSTANT EN_CURSED_DRAW`, ...Object.entries(place).map(([n, v]) => `${n.endsWith('_EX') ? v : 0xA000 + v} CONSTANT ${n}`), ...SPRITES.map(([n]) => `${starts[n]} CONSTANT ${n}`),
+    `${FIXUP_DRAW} CONSTANT EN_FIXUPS`, `${fixups.hillChr} CONSTANT EN_HILL_CHR`, `${0x5120+hillWindow} CONSTANT EN_HILL_WINDOW`, `${CHAIN_DRAW} CONSTANT EN_CURSED_DRAW`, ...Object.entries(place).map(([n, v]) => `${n.endsWith('_EX') ? v : 0xA000 + v} CONSTANT ${n}`), ...SPRITES.map(([n]) => `${starts[n]} CONSTANT ${n}`),
     ...table('EN_ART_BANKS', HERO_DATA.map(n => n | 128)), ...table('EN_CHR_HIGH', HERO_CHR.map(n => n >> 6)), ...table('EN_CHR_LOW', HERO_CHR.map(n => (n & 63) * 4)),
     ...table('EN_HANDS', [...between.HANDS.flatMap(([n]) => [type(n), starts[n]]), 0]),         ...table('EN_YOUMADEIT', [...'YOU MADE IT!'].map(c => c === ' ' ? 255 : l.index.y[c] * 4)), ...table('EN_SPELUNKY', [...'SPELUNKY'].map(c => l.index.y[c] * 4)), ...table('EN_SPELUNKYN', [...'SPELUNKY'].map(c => l.index.n[c] * 4)),
     `${l.index.w.$ * 4} CONSTANT EN_DOLLAR`, `${l.index.w[0] * 4} CONSTANT EN_ZERO`, ''].join('\n'));
@@ -173,7 +195,7 @@ function build(game, out) {
     variant.pairs.forEach((p, i) => p.copy(sprites, i * 32));
     fs.writeFileSync(path.join(out, 'ending-sprites-' + hero + '.bin'), sprites);
     const own = Buffer.from([...data.slice(0, place.EN_PICTURES), ...variant.at, ...variant.bytes]);
-    if (own.length > CHAIN_DRAW - 0xa000) throw Error('too much in ending bank ' + HERO_DATA[hero] + ': ' + own.length);
+    if (own.length > FIXUP_DRAW - 0xa000) throw Error('too much in ending bank ' + HERO_DATA[hero] + ': ' + own.length);
     fs.writeFileSync(path.join(out, 'ending-data-' + hero + '.bin'), own);
   }
   const stones = Buffer.alloc(8192); t.tiles.copy(stones);
@@ -184,10 +206,16 @@ function build(game, out) {
 function linkChain(out) {
   const syms = new Map(fs.readFileSync(path.join(out, 'ending.sym'), 'latin1').trim().split('\n')
     .map(line => [line.slice(5), parseInt(line, 16)]));
-  const lines = fs.readFileSync(path.join(root, 'forth/forth/ending-chain.asm'), 'latin1').split('\n');
-  const code = assemble('ending chain', lines.map((line, i) => [line, i + 1]), CHAIN_DRAW, n => syms.get(n));
-  if (CHAIN_DRAW + code.length > 0xc000) throw Error('ending chain exceeds its data bank');
-  return { code, offset: CHAIN_DRAW - 0xa000 };
+  function load(file, start) {
+    const lines = fs.readFileSync(path.join(root, 'forth/forth', file+'.asm'), 'latin1').split('\n');
+    return assemble(file, lines.map((line, i) => [line, i + 1]), start, n => syms.get(n));
+  }
+  const accents = load('ending-fixups', FIXUP_DRAW), chain = load('ending-chain', CHAIN_DRAW);
+  if (FIXUP_DRAW + accents.length > CHAIN_DRAW || CHAIN_DRAW + chain.length > 0xc000) throw Error('ending helpers exceed their data bank');
+  const code = Buffer.alloc(CHAIN_DRAW - FIXUP_DRAW + chain.length);
+  Buffer.from(accents).copy(code);
+  Buffer.from(chain).copy(code, CHAIN_DRAW - FIXUP_DRAW);
+  return { code, offset: FIXUP_DRAW - 0xa000 };
 }
 
 if (require.main === module) build(...process.argv.slice(2));

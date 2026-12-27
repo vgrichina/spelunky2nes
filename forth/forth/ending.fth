@@ -1694,7 +1694,7 @@ o2: dey
   lda EN_SCENE
   beq burns
   cmp #1
-  bne hide
+  bne accents
   ldy #9
   ldx #FLAMES+90
 f: lda EN_FAGE,y
@@ -1720,17 +1720,7 @@ f2: txa
   tax
   dey
   bpl f
-  ldx EN_OI             \ class 3 background fix-up, behind the shadows and flames
-  cpx #EN_CRATER_LIMIT
-  bcs hide
-  ldy #0
-dot: lda EN_CRATER_OAM,y
-  sta OAM,x
-  inx
-  iny
-  cpy #EN_CRATER_BYTES
-  bne dot
-  stx EN_OI
+accents: jsr EN_FIXUPS
   jmp hide
 burns: jsr EN_FIRES
 hide: jmp EN_HIDE
@@ -1923,7 +1913,7 @@ CODE EN_NUMBER ( n -- ) \ what HUDBUF has, for the value n: the score large, the
   bcc score
   lda #11
   sta EN_T
-  lda #$3F
+  lda #$7F
   sta EN_N
   jsr EN_WHITE
   ldx TL_X
@@ -1947,7 +1937,7 @@ put: sta HUDBUF,y
   jmp l
 large: lda #4
   sta EN_T
-  lda #$3A
+  lda #$7A
   sta EN_N
   jsr EN_LARGER
   ldx TL_X
@@ -2031,20 +2021,23 @@ room:
   lda EN_SCENE
   cmp #1
   bne desert
-  lda #$30
-  sta TL_PAL+21        \ the crater's white dots
   lda #50              \ he comes, the first flame
   sta EN_ALARMS
   lda #10
   sta EN_ALARMS+2
   rts
-desert: lda #50
+desert: lda #EN_HILL_CHR
+  sta EN_HILL_WINDOW
+  lda #50
   sta EN_ALARMS+2
   lda #192
   sta EN_FLOOR
-  lda #$30             \ the numbers' white, which the picture has not
-  sta TL_PAL+3
-  rts
+  lda H_GEAR_LO
+  and #HG_JET
+  bne keepjet
+  lda #$17
+  sta TL_PAL+23        \ the hill accent uses the jetpack green when it is free
+keepjet: rts
 temple: ldy #2
 s: ldx what,y
   lda is,y

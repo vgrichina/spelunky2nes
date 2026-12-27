@@ -16,7 +16,10 @@ function check(root,out){
     // starts with the lower scene's actor palettes.
     const active=BETWEEN_SCREENS.includes(name)?BETWEEN_PEOPLE:
       layout.spritePack.paletteSets?.[layout.spritePack.screenPaletteSets?.[name]??'default']??layout.spritePack.palettes;
-    for(let p=0;p<4;p++)assert.deepEqual([...pal.subarray(17+p*4,20+p*4)],active[p].slice(1),name+' sprite palette '+p);
+    for(let p=0;p<4;p++){
+      const wanted=name==='ending2'&&p===1?[0x30,0x16,active[p][3]]:active[p].slice(1);
+      assert.deepEqual([...pal.subarray(17+p*4,20+p*4)],wanted,name+' sprite palette '+p);
+    }
     for(let i=0;i<960;i++){
       const tile=nam[i],local=ex[i]&63,p=ex[i]>>6;assert(local<banks);const at=local*4096+tile*16;
       for(let y=0;y<8;y++)for(let x=0;x<8;x++){
@@ -57,6 +60,24 @@ function check(root,out){
   const hillPixels=checkColours('ending3',['632f1d','8f551b'],[0x07,0x17]);
   checkColours('ending3',['000000'],[0x0f]);
   const sandPixels=checkColours('ending3',['fbd562','ab9b41'],[0x27,0x37]);
+  const fixups=JSON.parse(file('ending-fixups.json'));
+  assert.equal(fixups.class,3);
+  for(const [name,list,srcInk,bodyInk,bits] of [
+    ['ending2',fixups.crater,0xff4200,0x16,2],['ending3',fixups.hill,0x8f551b,0x17,3]
+  ]){
+    const original=decodePng(file(name+'-source.png')), base=decodePng(file(name+'.png'));
+    const target=Buffer.from(rgbOf(bodyInk)), allowed=new Set();
+    for(const {x,y,lo,hi} of list)for(let j=0;j<8;j++)for(let k=0;k<8;k++){
+      const bit=7-k,v=(lo[j]>>bit&1)|(hi[j]>>bit&1)<<1,at=(y+j)*256+x+k;
+      if(v!==bits)continue;
+      assert.equal(original.data.readUIntBE(at*4,3),srcInk,name+' accent source at '+at);
+      allowed.add(at);
+    }
+    assert(allowed.size>0,name+' fixed accent pixels');
+    for(let i=0;i<original.data.length;i+=4)if(original.data.readUIntBE(i,3)===srcInk){
+      assert(base.data.subarray(i,i+3).equals(target)||allowed.has(i/4),name+' shade seam at '+i/4);
+    }
+  }
   console.log(`Verified ${mountainPixels} mountain, ${skyPixels} sky, ${hillPixels} hill, ${sandPixels} sand pixels retain intended shades.`);
   const spriteMeta=JSON.parse(file('front-sprites.json')),spriteChr=file('front-sprites.chr'),{sprites:allSprites,...spritePack}=spriteMeta;
   assert.deepEqual(layout.spritePack,spritePack);assert.deepEqual(layout.sprites,allSprites);
