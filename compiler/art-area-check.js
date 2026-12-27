@@ -10,7 +10,15 @@ const {rgbOf}=require('./art-colour');
 const {basicHeadPixels}=require('./art-check');
 const {pictureNames}=require('./area-beasts');
 const {slotFor,pairFor,tileFor}=require('./art-windows');
+const {damselOutline,DAMSEL_EYE_PATTERN}=require('./art-damsel');
+const {areas:areaBanks,heroFrameBanks,damselFrameBanks}=require('../forth/tools/area-data');
+const {WORN,wearName,poseNames}=require('./hero-poses');
+const {ANIMS}=require('./game-bank');
+const {ACTOR,blinkOrder}=require('../player/test/blink-order');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
+const scanlinePeak=tops=>Math.max(0,...tops.map(line=>tops.filter(top=>line>=top&&line<top+16).length));
+const jetpacks=[WORN.JET_SIDE,WORN.JET_BACK];
+const jetNames=new Set(jetpacks.map(([sprite])=>wearName(sprite)));
 function files(dir){return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?files(path.join(dir,e.name)).map(f=>path.join(e.name,f)):[e.name]);}
 function check(root,out,name){
   const repeat=path.join(path.dirname(out),'repeat-P2-'+name),{src,bg,sp,window,used,boss}=buildArea(root,repeat,name);
@@ -34,12 +42,16 @@ function check(root,out,name){
       assert(l,key+' absent');assert.equal(l.pal,bg.wallPalette);assert(l.p.some(v=>v===1),key+' lost its backdrop detail');assert(l.p.every(v=>v<=1),key+' too bright');
     }
   }
+  if(name==='ice'||name==='temple'){
+    assert.equal(bg.looks.length,255);
+    assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
+    // The table still has 256 slots. The last LOOK is free.
+    for(let i=255;i<looks.length;i+=256)assert.equal(looks[i],0,name+' unused LOOK $FF');
+  }
   if(name==='temple'){
-    assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
     for(let x=0;x<5;x++)assert(bg.looks[bg.names[`bgCaveTop2_${x}_0`]],'Missing temple jungle ledge '+x);
   }
   if(name==='ice'){
-    assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
     assert.deepEqual([...pal.subarray(0,16)],[
       0x0f,0x21,0x11,0x31, 0x0f,0x01,0x27,0x38,
       0x0f,0x07,0x2d,0x3d, 0x0f,0x14,0x16,0x37,
@@ -107,6 +119,16 @@ function check(root,out,name){
     assert.equal(p.masks[f]&0xe0,0,n+' leaves all three lendable windows free');
   }
   assert.deepEqual(physical.subarray(0,window.bytes.length),window.bytes);
+  const eyeTiles=JSON.parse(win('sprite-colour-fixups.json')).residentEyeTiles;
+  assert.deepEqual(eyeTiles,window.fixupTiles);
+  assert(Object.keys(eyeTiles).length>0,name+' resident eye tiles');
+  for(const [bank,tile] of Object.entries(eyeTiles)){
+    const offset=(Number(bank)-layout.spriteBase1K)*1024+pairFor(tile)*32;
+    assert.equal(slotFor(tile),0);
+    assert(offset>=0&&offset+DAMSEL_EYE_PATTERN.length/4<=physical.length);
+    for(const [i,ink] of DAMSEL_EYE_PATTERN.entries())
+      assert.equal(pixel(physical,offset+(i>>6)*16,i&7,(i>>3)&7),ink,`resident eyes in bank ${bank}, pixel ${i}`);
+  }
   // Olmec keeps review-only effects in the legacy pages. Their reserved
   // runtime frame IDs must be empty, while installed frames must draw fully.
   const bossPictures=boss?new Set(['sOlmecJewel','sYellowBall','sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sPsychicCreate','sYellowTrail',...pictureNames('olmec')]):null;
@@ -148,9 +170,38 @@ function check(root,out,name){
       const map=layout.initialBanks.slice();if(p.banks[id]!==255)map[p.slots[id]]=p.banks[id];
       decode(p.win,wa,physical,t=>map[slotFor(t)]*1024+pairFor(t)*32);frames++;
       for(const alt of alts[m.page][id]){decode(p.win,wa,physical,t=>alt.bank*1024+pairFor(t)*32,alt);alternates++;}
-      if(a.frames[i].original.w<=16){
+      const tops=f.parts.map(part=>part.dy);
+      assert.equal(scanlinePeak(tops),f.max,a.name+' OAM accounting');
+      assert(f.max<=8,a.name+' NES OAM per scanline');
+      if(jetNames.has(a.name)){
+        // The worn pack has separate shell and reflection masks.
+        assert.deepEqual([...new Set(f.parts.map(part=>part.attr&3))].sort(),[1,2],a.name+' palettes');
+        for(const palette of [1,2])
+          assert(scanlinePeak(f.parts.filter(part=>(part.attr&3)===palette).map(part=>part.dy))<=2,a.name+' two columns per ink layer');
+      }else if(f.original.w<=16){
         const limit=/^s(?:Block|Jetpack(?:Right|Left))$/.test(a.name)?4:2;
         assert(f.max<=limit,a.name+' OAM per scanline');
+      }
+      if(a.group==='hero'&&a.name.startsWith('sPoseDAMSEL')){
+        const {rim}=damselOutline(f.original);
+        for(const [k,ink] of f.p.entries())
+          assert.equal(!!ink,f.original.data[k*4+3]>=128&&!rim.has(k),a.name+' silhouette pixel '+k);
+      }
+    }
+  }
+  // Optional head and jetpack pieces share the scanlines of the complete body.
+  const animations=new Map(sp.animations.map(a=>[a.name,a]));
+  const topsOf=(frame,dy=0)=>frame?.parts.map(part=>32+dy+part.dy)??[];
+  for(const body of new Set([...Object.values(ANIMS),...poseNames])){
+    for(const [i,frame] of (animations.get(body)?.frames??[]).entries())for(const [jet,,dy] of jetpacks){
+      const whole=topsOf(frame);
+      const offers=[animations.get(body+'Head')?.frames[i],animations.get(wearName(jet)).frames[0]]
+        .map((part,index)=>({priority:ACTOR,tops:topsOf(part,index?dy:0)}));
+      for(const turn of [0,1]){
+        const admitted=blinkOrder(whole,offers,turn);
+        assert(scanlinePeak(whole.concat(...[...admitted].map(offer=>offer.tops)))<=8,`${body}-${i} with ${jet}, turn ${turn}`);
+        if(scanlinePeak(whole.concat(...offers.map(offer=>offer.tops)))<=8)
+          assert.equal(admitted.size,offers.length,`${body}-${i} optional pieces fit with ${jet}`);
       }
     }
   }
@@ -163,7 +214,17 @@ function check(root,out,name){
         assert(f.parts.every(p=>(p.attr&3)===(coloured?1:2)),'sceptre wave colour '+i);
       }
     }
-    for(const [n,id] of Object.entries(bg.names))if(/^sTemple(?!Gold)/.test(n))assert(bg.looks[id].p.filter(v=>v===3).length<=25,n+' highlight budget');
+    // Brick inks follow the source shades everywhere, including the highlights.
+    const stone={'000000':0,'261410':0,'272018':0,'493c2f':1,'70674e':2,ad9b68:3,'182808':1,'406618':2,c1b58e:2};
+    assert.deepEqual([...pal.subarray(0,4)],name==='temple'?[0x0f,0x07,0x2d,0x37]:[0x0f,0x07,0x18,0x3d]);
+    for(const [n,id] of Object.entries(bg.names))if(/^sTemple(?!Gold)/.test(n)){
+      const l=bg.looks[id];
+      assert.equal(l.pal,0,n+' brick palette');
+      for(const [i,ink] of l.p.entries()){
+        const source=l.original.data.subarray(i*4,i*4+3).toString('hex');
+        assert.equal(ink,stone[source],n+' brick ink '+i);
+      }
+    }
     for(const a of sp.animations.filter(a=>/^sMagma/.test(a.name))){
       assert.equal(a.pal,0,a.name+' orange fire palette');
       for(const f of a.frames)for(const part of f.parts)assert.equal(part.attr&3,0,a.name+' orange fire piece palette');
@@ -176,7 +237,16 @@ function check(root,out,name){
     if(!sp.meta[n]&&name==='olmec'){assert(layoutData.omittedCommon.includes(n));continue;}
     assert.deepEqual(sp.meta[n],m,`${n}: common sprite ID and appearance changed`);
   }
-  assert.equal(layoutData.prgFrameBankCount,8);assert(sp.pages.length<=8);
+  // Art sheets are decoded above. The linker repacks them into two common
+  // gameplay pages, the area's creatures, and two hero pages.
+  assert.equal(sp.pages.length,layoutData.sharedFramePages+layoutData.extraFramePages);
+  const area=areaBanks[areas[name].number];
+  assert.equal(layoutData.prgFrameBankCount,8);
+  assert.equal(layoutData.prgFrameBankCount,area.frameCount);
+  assert.equal(layoutData.prgFrameBankStart,area.frameFirst);
+  const runtimeBanks=[area.frameFirst,area.frameFirst+1,area.frameFirst+2,heroFrameBanks[area.area],damselFrameBanks[area.area]];
+  assert.equal(new Set(runtimeBanks).size,runtimeBanks.length,name+' distinct runtime frame banks');
+  for(const bank of runtimeBanks)assert(bank>=area.frameFirst&&bank<area.frameFirst+area.frameCount,name+' runtime frame bank '+bank);
   if(bg.city){
     const {first,tiles,attrs,preview}=bg.city;
     assert.deepEqual(file('city-xoc.bin'),Buffer.concat([Buffer.from([first]),tiles,attrs]));

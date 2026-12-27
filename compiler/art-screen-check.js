@@ -4,6 +4,7 @@ const {decodePng}=require('./art-png');
 const {rgbOf}=require('./art-colour');
 const {palettes:BETWEEN_PEOPLE}=require('./between-people');
 const {BETWEEN_SCREENS}=require('./art-front-sprites');
+const {damselOutline,damselEyes}=require('./art-damsel');
 function check(root,out){
   const repeat=path.join(path.dirname(out),'repeat-P2-screens'),{front,layers}=buildScreens(root,repeat);
   for(const name of fs.readdirSync(repeat))assert(fs.readFileSync(path.join(repeat,name)).equals(fs.readFileSync(path.join(out,name))),name+' deterministic output');
@@ -134,7 +135,34 @@ function check(root,out){
   }
   colourPixels('sDamselLeft','fcff21',0x28);
   colourPixels('sDamselLeft','c00000',0x16);
-  assert(allSprites.sDamselKissL.frames.every(f=>f.maxScanline<=3));
+  // The tally uses the split kiss scene. The dress and hair are tiles,
+  // while the front art above is decoded as a complete sprite.
+  const kiss=front.animations.find(a=>a.name==='sDamselKissL');
+  const {people,backdrops}=JSON.parse(file('between-people.json')), kissScene=people.sDamselKissScene;
+  const actorChr=file('between-people.chr');
+  assert.equal(kissScene.length,kiss.frames.length);
+  assert.equal(backdrops.length,1+kiss.frames.length);
+  for(const [i,f] of kiss.frames.entries()){
+    const {rim,inside}=damselOutline(f.original);
+    for(let k=0;k<f.original.data.length;k+=4)
+      assert.equal(f.rendered.data[k+3]>=128,f.original.data[k+3]>=128&&!rim.has(k/4),`kiss frame ${i} outline pixel ${k/4}`);
+    const parts=kissScene[i];
+    for(const [line] of parts)assert(parts.filter(([dy])=>line>=dy&&line<dy+16).length<=3,`tally kiss frame ${i} OAM per line`);
+    const face=Buffer.alloc(f.original.w*f.original.h);
+    for(const [dy,pair,attr,dx] of parts){
+      assert((attr&3)!==3&&pair*32+32<=actorChr.length,`tally kiss frame ${i} face mask`);
+      for(let y=0;y<16;y++)for(let x=0;x<8;x++){
+        const py=attr&128?15-y:y,px=attr&64?7-x:x,ink=pixel(actorChr,pair*32+(py>>3)*16,px,py%8);
+        if(!ink)continue;
+        const X=dx+kiss.ox+x,Y=dy+kiss.oy+y;
+        assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);
+        face[Y*f.original.w+X]=(attr&3)*4+ink;
+      }
+    }
+    const eyes=damselEyes(f.original,inside);
+    assert.equal(eyes.length,2,`tally kiss frame ${i} eye pair`);
+    for(const k of eyes)assert.equal(face[k],7,`tally kiss frame ${i} eye ink at ${k}`);
+  }
   for(const name of ['sBigChest','sBigChestOpen']){
     assert.equal(allSprites[name].paletteSet,'warm');assert(allSprites[name].frames.every(f=>f.pieces.every(p=>(p[2]&3)===2)),name+' one wood palette');
   }
