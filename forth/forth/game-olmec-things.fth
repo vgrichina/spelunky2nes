@@ -11,29 +11,35 @@ HEX
 DECIMAL
 
 CODE L_DRAW_GOLD
-  lda #0
-  sta GPX
-  jsr L_AT_SLOT
-  lda SPRX
+  lda OYL,x          \ clip the one piece before computing its x or touching OAM
+  sec
+  sbc BASEY
+  tay
+  lda OYH,x
+  sbc BASEY+1
+  bne out
+  cpy #25
+  bcc out
+  cpy #217
+  bcs out
+  lda OXL,x
+  sec
+  sbc CAMX
+  sta LGOLD_X
+  lda OXH,x
+  sbc CAMX+1
+  sta SPRX+1
+  lda LGOLD_X
   sec
   sbc #2
   sta LGOLD_X
   lda SPRX+1
   sbc #0
   bne out
-  lda SPRY
-  sec
-  sbc #2
-  tay
-  lda SPRY+1
-  sbc #0
-  bne out
-  cpy #23
-  bcc out
-  cpy #215
-  bcs out
   ldx OAMNEXT
   tya
+  sec
+  sbc #2
   sta OAM,x
   lda #LGOLD_TILE
   sta OAM+1,x
@@ -213,6 +219,7 @@ gold: jsr L_DRAW_GOLD
 ropes: jsr L_FIRST_FRAMES
   lda ROPESEEN
   beq done
+  sta LGOLD_X         \ the gold pass is finished, and rope draws preserve this byte
   lda #0
   sta GI
   sta FACING
@@ -229,6 +236,8 @@ rope: ldx GI
   bne next
 pull: jsr L_DRAW_ROPE
   bcs out
+  dec LGOLD_X
+  beq done
 next: inc GI
   bne rope
 done: clc

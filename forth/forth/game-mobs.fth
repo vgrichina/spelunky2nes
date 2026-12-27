@@ -298,8 +298,12 @@ CODE COUNT_BODY \ X = slot: a caveman or damsel who dies keeps the slot, so GONE
 one: lda #20
 say: sta OLDNOISE
   cpy #4
-  bne tally
-  lda OEXTRA,x
+  beq cave
+  lda OFL,x            \ MDAMSEL already counted the landing, even if she was hit again
+  and #$40
+  beq tally
+  rts
+cave: lda OEXTRA,x
   and #$20
   bne no
 tally: lda KILLS,y

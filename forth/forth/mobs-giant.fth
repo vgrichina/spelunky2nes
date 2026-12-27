@@ -826,6 +826,18 @@ counts: lda OHP,x      \ a dead one stays where she comes down
   bne rests
 lies: lda #99
   sta MSTAT,x
+  lda OTIMERH,x        \ spikes or lava already marked the body
+  bmi out2
+  lda OFL,x
+  and #$40
+  bne out2
+  lda #$40             \ count the landing before another hit can change the pose
+  ora OFL,x
+  sta OFL,x
+  lda KILLS+6
+  cmp #$FF
+  beq out2
+  inc KILLS+6
 out2: rts
 second: ldy #0          \ the middle of that cell
   lda MEXIT2
