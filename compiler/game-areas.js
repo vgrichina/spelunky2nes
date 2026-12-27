@@ -148,7 +148,7 @@ function join(game, title, out, gen) {
   for (let i = 0; i < 8; i++) put(GEN + i, generator.subarray(i * K8, (i + 1) * K8));
   SONGS.forEach((s, i) => put(SONG + i, Buffer.from(packSong(fs.readFileSync(`build/sound/${s}.bin`)))));
   const mine = JSON.parse(fs.readFileSync(path.join(game, 'art/sprites.json')));
-  const minesFile = f => fs.readFileSync(path.join(game, 'art', /^(schr|frame)/.test(f) ? 'window' : '', f));
+  const minesFile = f => fs.readFileSync(path.join(game, 'art', /^(schr|frame|rope-double)/.test(f) ? 'window' : '', f));
   const draw = fs.readFileSync(path.join(game, 'draw-5.bin'));
   const layers = fs.readFileSync(path.join(game, 'game-hero-layers.bin'));
   const accents = fs.readFileSync(path.join(game, 'game-hero-accent.bin'));
@@ -165,7 +165,7 @@ function join(game, title, out, gen) {
   const layouts = [], minesReach = [undefined, G.GUESTS2].map(g => G.withGuests(minesFile, mine, g));
   for (let a = 1; a < 5; a++) {
     const art = `build/art/${AREAS[a]}`, l = areas[a], layout = JSON.parse(fs.readFileSync(`${art}/area-layout.json`));
-    const file = f => fs.readFileSync(path.join(art, /^(schr|frame)/.test(f) ? 'window' : '', f));
+    const file = f => fs.readFileSync(path.join(art, /^(schr|frame|rope-double)/.test(f) ? 'window' : '', f));
     // tiles: the background, the piece for ropes, then the windows of the sprites
     const windows = Array.from({ length: layout.spriteBytes / K8 }, (_, i) => `schr${i ? '-' + i : ''}.bin`), bg = file('chr.bin');
     if (layout.physicalBase4K !== l.chr4K || layout.windowBankBase1K !== base(a)) fail('layout of ' + AREAS[a]);

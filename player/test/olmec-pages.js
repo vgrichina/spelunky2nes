@@ -6,7 +6,7 @@
 // places as the mines' picture of that number, except those that never come to Olmec: they are empty. The double piece
 // of rope has tiles of its own: game-areas.js sees it.
 const fs = require('fs'), path = require('path'), assert = require('node:assert/strict'), G = require('../../compiler/game-bank');
-const root = path.join(__dirname, '../..'), at = dir => f => fs.readFileSync(path.join(root, dir, /^(schr|frame)/.test(f) ? 'window' : '', f)), json = f => JSON.parse(f);
+const root = path.join(__dirname, '../..'), at = dir => f => fs.readFileSync(path.join(root, dir, /^(schr|frame|rope-double)/.test(f) ? 'window' : '', f)), json = f => JSON.parse(f);
 const mine = at('build/art/mines'), own = at('build/art/olmec'), sprites = json(mine('sprites.json'));
 const windows = dir => fs.readdirSync(path.join(root, dir, 'window')).filter(f => /^schr(-\d+)?\.bin$/.test(f)).sort((x, y) => (+/\d+/.exec(x) || 0) - (+/\d+/.exec(y) || 0)), tiles = (file, dir) => Buffer.concat(windows(dir).map(file));
 const old = [undefined, G.GUESTS2].map(g => G.withGuests(mine, sprites, g)), first = tiles(own, 'build/art/olmec').length / 1024;

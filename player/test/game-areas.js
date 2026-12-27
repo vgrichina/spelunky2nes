@@ -108,7 +108,7 @@ put('const leave = done', 'const leave = !!process.env.WALK || done');
 put('if (MANY && !h.dead', 'if ((MANY || process.env.WALK || process.env.SPEARS || process.env.IDOL || process.env.SETTLE) && !h.dead');
 put('// The LOOK plane at the start', `const NAMES = ['mines', 'jungle', 'ice', 'temple', 'olmec'], own = f => fs.readFileSync(path.join(root, 'build/art', NAMES[areaNow], f));
 const mineSprites = { ...sprites };
-const mineRope = pages[pages.length - 1], areaRope = ropePicture(-4, 0x13, 0, -4, 0x10);
+const mineRope = pages[pages.length - 1];
 let lavaCrest, iceQuarters;
 function useArea(level, flags) {
   const a = level > 15 ? 4 : level - 1 >> 2, golden = a === 3 && !!flags?.cityOfGold;
@@ -129,10 +129,12 @@ function useArea(level, flags) {
   names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file(golden ? 'city-looks.bin' : 'looks.bin'); pal = file(golden ? 'city-pal.bin' : 'pal.bin'); chr = file('chr.bin');
   lavaCrest = a === 3 ? file('lava-crest.chr') : undefined;
   iceQuarters = a === 2 ? file('ice-quarters.bin') : undefined;
+  const rope = JSON.parse(window('rope-double.json'));
+  const areaRope = ropePicture(rope.dy, rope.tile, rope.attr, rope.dx, rope.mask);
   spriteTiles = Buffer.concat(windows.map(window));
   pages = [...(a === 4 ? PAGES : frameSuffixes(localSprites)).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   if (a === 4) { // his art has other numbers, and the damsel comes with her tiles: compiler/olmec-pages.js, which player/test/olmec-pages.js checks
-    const at = dir => f => fs.readFileSync(path.join(dir, /^(schr|frame)/.test(f) ? 'window' : '', f)), mine = at(path.join(dir, 'art')), made = require('../../compiler/olmec-pages').install({ file: mine, sprites }, { file: at(path.join(root, 'build/art/olmec')), sprites: JSON.parse(own('sprites.json')) }, PAGES.map((p, page) => ({ frames: mine(\`frames\${p}.bin\`), page })), spriteTiles, JSON.parse(own('window/sprite-window-layout.json')));
+    const at = dir => f => fs.readFileSync(path.join(dir, /^(schr|frame|rope-double)/.test(f) ? 'window' : '', f)), mine = at(path.join(dir, 'art')), made = require('../../compiler/olmec-pages').install({ file: mine, sprites }, { file: at(path.join(root, 'build/art/olmec')), sprites: JSON.parse(own('sprites.json')) }, PAGES.map((p, page) => ({ frames: mine(\`frames\${p}.bin\`), page })), spriteTiles, JSON.parse(own('window/sprite-window-layout.json')));
     pages = [...made.pages.map(p => ({ frames: p.frames, ...p.windows })), { frames: window(\`frames-\${PAGES.length}.bin\`), ...windowTables(window, \`-\${PAGES.length}\`) }, areaRope];   // the last but one: THIRD_FRAMES of the game, the sceptre and the fire frog
     spriteTiles = made.chr;
   }

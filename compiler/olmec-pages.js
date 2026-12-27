@@ -36,7 +36,7 @@ function pages(mines, own, old, first, spare = []) {
     const { page = second ? null : 0 } = o;
     if (page !== null) for (let f = 0; f < n; f++) if (names.has(page + ':' + f)) keys[f] = page + ':' + f;
     for (const [key, at] of Object.entries(o.at ?? {})) keys[at] = key;
-    const list = keys.map(k => k === 'rope2' ? (() => { const i = o.at.rope2, a = o.frames.readUInt16LE(1 + 2 * i); return { bytes: o.frames.subarray(a, a + 5), banks: o.windows.banks[i], slots: o.windows.slots[i], masks: o.windows.masks[i] }; })() : one(k));
+    const list = keys.map(k => k === 'rope2' ? G.ropeFrame(own.file) : one(k));
     const head = Buffer.alloc(1 + 2 * n); head[0] = n; const parts = [head], seen = new Map(); let a = head.length;
     list.forEach((f, i) => { const k = f.bytes.toString('latin1'); if (!seen.has(k)) { seen.set(k, a); parts.push(f.bytes); a += f.bytes.length; } head.writeUInt16LE(seen.get(k), 1 + 2 * i); });
     return { frames: Buffer.concat(parts), at: o.at, reach: o.reach, windows: Object.fromEntries(['banks', 'slots', 'masks'].map(k => [k, list.map(f => f[k])])) };

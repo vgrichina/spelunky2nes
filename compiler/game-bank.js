@@ -70,14 +70,17 @@ const GUESTS2 = ['sCrate', 'sChest', 'sChestOpen', 'sLockedChest', 'sLockedChest
   'sGiantSpiderHang', 'sGiantSpiderFlip', 'sGiantSpider', 'sGiantSpiderJump', 'sGiantSpiderCrawl', 'sGiantSpiderSquirt', 'sGhostLeft', 'sGhostRight', 'sGhostTurnLeft', 'sGhostTurnRight', 'sGhostDisappear',
   'sBoulderRotateR', 'sGiantTikiHead', 'sKaliHead1', 'sKaliHead2', 'sKaliHead3', 'sGTHHole', 'sSmallCollect', 'sGoldIdol', 'sKapala', 'sLampItem', 'sLampRedItem', ...RUBBLE, PARTICLES, 'sFlareSpark', ...Object.values(COMPASS_ARROWS)];
 const ONLY_ICE = { sRubbleDark: 'sRubble', sRubbleDarkSmall: 'sRubbleSmall' };                      // pictures of one area: what the others have at their number
-const DOUBLE_ROPE = { bytes: [1, 0xFC, 0x13, 0, 0xFC], banks: 255, slots: 255, masks: 0x10 };        // two pieces of a rope in one sprite, build/art/mines/window/rope-double.json
+function ropeFrame(file) {
+  const { dy, tile, attr, dx, mask } = JSON.parse(file('rope-double.json'));
+  return { bytes: Buffer.from([1, dy, tile, attr, dx]), banks: 255, slots: 255, masks: mask };
+}
 const windowTables = (file, p) => ({ banks: file(`frame-banks${p}.bin`), slots: file(`frame-slots${p}.bin`), masks: file(`frame-masks${p}.bin`) });
 const frameRecord = (table, frame) => {
   const at = table.readUInt16LE(1 + 2 * frame);
   return table.subarray(at, at + 1 + 4 * table[at]);
 };
 const BIG = { l: 33, r: 25, u: 25, d: 31 };    // how far the biggest creatures of levels 5-15 reach, the yeti king, and up a man trap that eats: compiler/game-areas.js checks it
-function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE, placements = {}, aliases = {}) {
+function withGuests(file, sprites, guests = GUESTS, placements = {}, aliases = {}) {
   const second = guests !== GUESTS, frames = second ? Buffer.from([0]) : file('frames.bin'), n = frames[0], at = {};
   const records = Array.from({ length: n }, (_, i) => frameRecord(frames, i));
   const own = windowTables(file, ''), windows = Object.fromEntries(Object.entries(own).map(([k, t]) => [k, [...t.subarray(0, n)]]));
@@ -120,7 +123,8 @@ function withGuests(file, sprites, guests = GUESTS, rope = DOUBLE_ROPE, placemen
   }
   if (!second) {
     at.rope2 = records.length;
-    insert(at.rope2, Buffer.from(rope.bytes), rope);
+    const rope = ropeFrame(file);
+    insert(at.rope2, rope.bytes, rope);
   }
   if (records.length > 255) throw Error('too many sprites for one bank');
   const head = Buffer.alloc(1 + 2 * records.length);
@@ -200,7 +204,7 @@ function heroPage(file, sprites, damsel = false, aliases = {}) {
   if (!damsel) heads.push(...Object.values(ANIMS).filter(body => headOf(sprites, body)));
   // Equipment has the same frame numbers in both costume banks.
   const names = [...layerNames.map(([name]) => name), ...bodies, ...heads.map(body => body + 'Head')];
-  const extra = withGuests(file, sprites, names, DOUBLE_ROPE,
+  const extra = withGuests(file, sprites, names,
     Object.fromEntries(layerNames.map(([name, x, y]) => [name, [x, y]])), aliases);
   const id = (sprite, i) => extra.at[sprite.page + ':' + sprite.frames[i]];
   const bodyBanks = new Map();
@@ -341,16 +345,15 @@ const KILLERS = ['sBatLeft', 'sSnakeLeft', 'sSpider', 'sSkeletonLeft', 'sCaveman
 function build(art, generator, sound, out, tools) {
   const { hudAttributes } = require('./mine-colours');
   const { TUNNEL_PALETTE } = require('./hero-poses');
-  const file = f => fs.readFileSync(path.join(art, /^(schr|frame)/.test(f) ? 'window' : '', f)), data = Buffer.alloc(12 * K8);      // bank 2, then 4 to 14
+  const file = f => fs.readFileSync(path.join(art, /^(schr|frame|rope-double)/.test(f) ? 'window' : '', f)), data = Buffer.alloc(12 * K8);      // bank 2, then 4 to 14
   const put = (bank, at, bytes) => {
     if (at + bytes.length > K8) throw Error(`bank ${bank} is too full`);
     bytes.copy(data, (bank === 2 ? 0 : bank - 3) * K8 + at);
   };
   const windowData = f => JSON.parse(fs.readFileSync(path.join(art, 'window', f)));
-  const heart = windowData('hud-heart.json'), rope = windowData('rope-double.json');
+  const heart = windowData('hud-heart.json');
   const bomb = JSON.parse(file('hud.json')).icons.sMineBombIcon.tiles;
   if (bomb.length !== 4 || bomb.some((tile, i) => tile !== bomb[0] + i)) throw Error('invalid mine bomb HUD tiles');
-  const ropeFrame = { bytes: [1, rope.dy, rope.tile, rope.attr, rope.dx], banks: 255, slots: 255, masks: rope.mask };
   const names = JSON.parse(file('looks.json')), rest = Buffer.from(restLooks(names));
   const { KIND, kindFlags } = require('./kinds').romKinds(), { packFrames } = require(path.resolve(tools, 'forth/tools/pack-frames.js'));
   const heroFile = path.join(out, 'hero-tables.bin');
@@ -398,7 +401,7 @@ function build(art, generator, sound, out, tools) {
     tiles(bank, file(s + '.chr'), 1);
     put(PRG.screens, i * 0x800, nam); put(PRG.screens, i * 0x800 + 0x400, Buffer.from(extra));
   });
-  const sprites = JSON.parse(file('sprites.json')), hero0 = withGuests(file, sprites, GUESTS, ropeFrame), hero2 = withGuests(file, sprites, GUESTS2), number = (page, frame) => page ? hero0.at[page + ':' + frame] ?? (() => { throw Error(`page ${page} frame ${frame} is not in the hero's page`); })() : frame;
+  const sprites = JSON.parse(file('sprites.json')), hero0 = withGuests(file, sprites), hero2 = withGuests(file, sprites, GUESTS2), number = (page, frame) => page ? hero0.at[page + ':' + frame] ?? (() => { throw Error(`page ${page} frame ${frame} is not in the hero's page`); })() : frame;
   SPRITE_TILES.forEach((p, i) => tiles(CHR.sprites + 2 * i, file(`schr${p}.bin`), 2));
   put(PRG.sprites, 0, packFrames(hero0.frames, hero0.windows)); put(PRG.sprites2, 0, packFrames(hero2.frames, hero2.windows));
   const [aliases] = heroAliases();
@@ -494,5 +497,5 @@ function build(art, generator, sound, out, tools) {
   fs.writeFileSync(path.join(out, 'more-data.fth'), ['\\ Made by compiler/game-bank.js', 'DECIMAL', ...table8('LOOT_ICONS', LOOTS.flatMap(n => [0, 256, 512, 768, 1024].map(q => table[names[n] + q]))), ...table8('KILL_FRAMES', KILLERS.map(n => n && (!sprites[n].page || GUESTS.includes(n)) ? number(sprites[n].page, sprites[n].frames[0]) : 255)), ''].join('\n'));
   console.log(`${out}: ${data.length >> 10} KB of data, ${chr.length >> 10} KB of tiles, ${Object.keys(REST).length} kinds of things as background, ${hero0.frames[0]} and ${hero2.frames[0]} frames of sprites in ${hero0.frames.length} and ${hero2.frames.length} bytes`);
 }
-module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, ONLY_ICE, heroPage, heroAliases, alignHeroPage, HERO_DRAW_ORIGIN, windowTables, SPRITE_TILES, GUESTS, GUESTS2, HERO_CULL_ORIGIN, ANIMS, PAGES, itemPicture, restLooks, shopTiles, REST, PRG, CHR, SCREENS };
+module.exports = { build, BIG, LOOTS, KILLERS, creaturePictures, withGuests, ropeFrame, ONLY_ICE, heroPage, heroAliases, alignHeroPage, HERO_DRAW_ORIGIN, windowTables, SPRITE_TILES, GUESTS, GUESTS2, HERO_CULL_ORIGIN, ANIMS, PAGES, itemPicture, restLooks, shopTiles, REST, PRG, CHR, SCREENS };
 if (require.main === module) { if (process.argv[2] === '--code') addCode(...process.argv.slice(3)); else if (process.argv[2] === '--fixed') fixedWords(...process.argv.slice(3)); else build(...process.argv.slice(2)); }
