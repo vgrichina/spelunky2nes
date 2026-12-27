@@ -188,8 +188,7 @@ function advance(state,wanted,budget,view){
   for(let piece=0;piece<budget;piece++){
     if(changed.length>=47||runs>=31)break;
     let work=false;
-    if(state.busy)work=staticPiece();
-    else for(let i=0;i<3&&!work;i++){
+    for(let i=0;i<3&&!work;i++){
       const slot=state.next;
       state.next=slot===3?1:slot+1;
       work=slot===3?staticPiece():moving(slot,1);

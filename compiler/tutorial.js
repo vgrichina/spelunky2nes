@@ -20,11 +20,22 @@ function practiceMap(looks) {
   }
   const start = point('start'), back = point('back'), end = point('exit');
   const kind = new Uint8Array(COLS * rows), look = new Uint8Array(kind.length);
+  const cell = (c, r) => map[r]?.[c] === undefined ? ['border', 'minesBrick'] : cells[map[r][c]] ?? [];
+  const brick = (c, r) => cell(c, r)[1] === 'minesBrick' || cell(c, r)[0] === 'hardBrick';
   for (let r = 0; r < rows; r++) for (let c = 0; c < COLS; c++) {
-    const index = r * COLS + c, mark = map[r]?.[c];
-    const [type, picture] = mark === undefined ? ['border', 'sBrick'] : cells[mark] ?? [];
-    check(Object.hasOwn(KIND, type) && typeof picture === 'string', 'unknown cell ' + mark);
-    const name = picture.replace('{x}', c & 3).replace('{y}', r & 3);
+    const index = r * COLS + c, [type, picture] = cell(c, r);
+    check(Object.hasOwn(KIND, type) && typeof picture === 'string', 'unknown cell ' + map[r]?.[c]);
+    // scrSetupWalls.gml:22-53. The static room uses a fixed cell hash for
+    // the same two cap choices and roughly one alternate brick in ten.
+    const variation = Math.imul(index + 1, 0x9e3779b1) >>> 0;
+    let name = picture.replace('{x}', c & 3).replace('{y}', r & 3);
+    if (picture === 'minesBrick') {
+      const up = brick(c, r - 1), down = brick(c, r + 1);
+      name = up ? down ? (variation % 10 === 0 ? 'sBrick2' : 'sBrick') : 'sBrickDown' :
+        down ? 'sCaveUp' : 'sCaveUp2';
+    } else if (picture.startsWith('bgCave_{') && brick(c, r + 1)) {
+      name = variation % 3 === 0 ? 'bgCaveTop_1_0' : 'bgCaveTop_0_0';
+    }
     check(!looks || Object.hasOwn(looks, name), 'missing look ' + name);
     kind[index] = KIND[type];
     look[index] = looks?.[name] ?? 0;

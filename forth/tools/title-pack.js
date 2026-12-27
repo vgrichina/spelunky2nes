@@ -65,16 +65,21 @@ function pictures() {
   const hole = image(256, 240), rope = crop(src.sprite('sRope'), 8, 0, 8, 8);
   for (const y of [0, 8]) blit(hole, rope, 212, y);
   const practice = image(256, 240);
-  for (let y = 176; y < 192; y++) for (let x = 176; x < 192; x++) {
-    const frame = (x >= 178 && x <= 189 && y >= 177) &&
-      (y < 180 || x < 181 || x > 186 || y === 191);
-    const ink = frame ? [0xC8, 0x7A, 0x2C] : [0x26, 0x14, 0x10];
-    practice.data.set([...ink, 255], (y * 256 + x) * 4);
-  }
-  patch('TL_PRACTICE', practice, 22, 22, 2, 2, () => ({ map: WALL, pal: 0 }));
-  const label = [...Buffer.from('PRACTICE')];
-  patches.TL_PRACTICE_LABEL = [0x13, 3, label.length, 1, ...label,
-    ...label.map(() => (1 << 6) | (CHR.font - 128))];
+  blit(practice, src.sprite('sExit'), 176, 176);
+  patch('TL_PRACTICE', practice, 22, 22, 2, 2, () => ({ map: { ...ROCK, '151e28': 1 }, pal: 2 }));
+
+  // Three-pixel letters fit in the clean space between Scores and the rope.
+  const glyphs = { P: '65644', R: '65655', A: '25755', C: '34443', T: '72222', I: '72227', E: '74647' };
+  const label = image(256, 240);
+  [...'PRACTICE'].forEach((letter, i) => {
+    [...glyphs[letter]].forEach((bits, y) => {
+      for (let x = 0; x < 3; x++) if (Number(bits) & 4 >> x) {
+        const at = ((169 + y) * label.w + 176 + i * 4 + x) * 4;
+        label.data.fill(255, at, at + 4);
+      }
+    });
+  });
+  patch('TL_PRACTICE_LABEL', label, 22, 21, 4, 1, () => ({ map: { ffffff: 3 }, pal: 1 }));
   patch('TL_HOLE', hole, 26, 0, 2, 2, () => ({ map: WALL, pal: 0 }));
   if (tiles.length > 256) throw Error('too many tiles for the title room');
   // sprites of 8 x 16 in the last window: two of the flare, five of a spark

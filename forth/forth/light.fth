@@ -1300,9 +1300,7 @@ CODE L_CHUNK
   lda L_WORK_RUNS
   cmp #31
   bcs idle
-  lda L_BUSY
-  bne static
-  lda #3
+  lda #3              \ keep the moving turns while a static ring is in progress
   sta L_TEST_FLAGS
 choose:
   lda L_NEXT
@@ -1318,7 +1316,6 @@ choose:
 lamp:
   lda #1
   sta L_NEXT
-static:
   jsr L_STATIC_CHUNK
   bne used
 next:

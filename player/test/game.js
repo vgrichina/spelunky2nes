@@ -1626,14 +1626,16 @@ function job(from, to) {
   drawScreen('notice', want); same(nes, 'notice'); result.screens++;
   result.lost = 0;
   const ask = (seed, level, state) => {
-    // A pending pause page uses WISH itself and waits for a fresh START.
+    // PAUSED can still be 8 while the game redraws the cave after closing the page.
     if (s.byte('PAUSED') === 8) {
       nes.pad = 0;
-      for (let i = 0; s.word('LOADMASK') !== 0x18; i++) { assert(i < 120, 'pause page did not open'); s.frame(); }
-      for (let i = 0; i < 3; i++) s.frame();
-      nes.pad = 0x10;
-      for (let i = 0; i < 3; i++) s.frame();
-      nes.pad = 0;
+      if (s.word('WISH') === 8) {
+        for (let i = 0; s.word('LOADMASK') !== 0x18; i++) { assert(i < 120, 'pause page did not open'); s.frame(); }
+        for (let i = 0; i < 3; i++) s.frame();
+        nes.pad = 0x10;
+        for (let i = 0; i < 3; i++) s.frame();
+        nes.pad = 0;
+      }
       for (let i = 0; s.byte('PAUSED') === 8 || s.word('LOADING'); i++) { assert(i < 240, 'pause page did not close'); s.frame(); }
     }
     [seed, seed >>> 8, seed >>> 16, seed >>> 24, level, pack(state), state.isDamsel ? 1 : state.isTunnelMan ? 2 : 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; });
