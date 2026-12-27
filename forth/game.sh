@@ -95,4 +95,4 @@ GAME=$OUT OUT=build/title sh forth/title.sh
 node compiler/ram-check.js "$OUT" build/areas/game  # two names for one byte stop the build
 node tools/live-build.js --check "$OUT" build/title/title.nes build/olmec-game
 cp build/title/title.nes build/mines.nes
-node player/build.js build/mines.nes build/mines.html
+node player/build.js build/mines.nes build/mines.html build/title/game.sym

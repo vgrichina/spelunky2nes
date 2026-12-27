@@ -795,9 +795,18 @@ CODE AFIRES \ the creature in slot X. A = 0: done. In level 16 their turn comes 
   lda OTYPE,x
   cmp #AT_MAGMA
   bne man
-  jsr AFRESH
-  bne out
-  jsr AMAGMA
+  lda APIC,x
+  bmi out
+  lda $7FD1            \ SPARE: only offer a trail when the last step finished early
+  cmp #9
+  bcc move
+  lda $7F8C            \ LTIME: one opportunity every other step in the Temple
+  and #1
+  bne move
+  lda #$BF             \ oMagma creates oMagmaTrail at its position before moving
+  ldy #0
+  jsr AFX_AT
+move: jsr AMAGMA
   bcc out
   lda #2
   sta MFATE

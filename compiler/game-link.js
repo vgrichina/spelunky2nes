@@ -14,7 +14,7 @@ const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [[0x1FEB, 'RUBBLE'], [0x1FEE, 'IG-BRICK-VALUES'], [0x1FF1, 'FLARES-OUT'], [0x1FF4, 'IG_SPEEDS_ORDINARY'], [0x1FF7, 'GOES_OUT'], [0x1FFA, 'BLOCK_OUT']];
 const COLD_GAME = [
   // Level transitions and loot transactions use the existing C000 cold calls.
-  [0x1FAC, 'FX_LANDS'], [0x1FAF, 'FX_SPILL'], [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'FX_CELL'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD6, 'IG-VALUE'],
+  [0x1FAC, 'FX_LANDS'], [0x1FAF, 'FX_SPILL'], [0x1FB2, 'FX_ROPE_FIRE'], [0x1FB5, 'FX_AREA_ACTOR'], [0x1FB8, 'FX_BOMB_WATER'], [0x1FBB, 'FX_GIFT'], [0x1FBE, 'FX_AREA'], [0x1FC1, 'FX_JET'], [0x1FC4, 'IG-INIT'], [0x1FC7, 'FX_CELL'], [0x1FCA, 'BLOCKS-START'], [0x1FCD, 'LEAVE-WITH'], [0x1FD0, 'NEW-CAVE'], [0x1FD6, 'IG-VALUE'],
   [0x1FD9, 'FX_FLARE'], [0x1FDC, 'IMPALED'], [0x1FDF, 'SQUASHED'], [0x1FE2, 'CLIMBS'], [0x1FE5, 'FX_SWIM_FRAME'], [0x1FE8, 'FX_CREATURE_HIT'], [0x1FEB, 'NEW-SEED'], [0x1FF1, 'HUD_KIT'], [0x1FF4, 'HUD_SEED'], [0x1FF7, 'IG-FREE'], [0x1FFA, 'MOBS-BLAST-BOX'], [0x1FFD, 'MOBS-ITEM-SPAWN']],
   COLD_DRAW = [[0x0FE8, 'PUT_SIGNS'], [0x0FEB, 'PUT_SPEARS'], [0x0FEE, 'PUT_COMPASS'], [0x0FF1, 'JET_ORIGIN'], [0x0FF4, 'H_LEASH'], [0x0FF7, 'BALL_PULLS'], [0x0FFA, 'PUT_CHAIN'], [0x0FFD, 'EFFECTS_FROM']];
 const swap = (s, from, to) => { if (!s.includes(from)) throw Error('game-link: the source has changed: ' + from.slice(0, 80)); return s.replace(from, () => to); };
@@ -613,7 +613,7 @@ const ROOTS = ['OL_CONTACT_PIXELS', 'IG_SPEEDS_ORDINARY', 'OL_SCALE_CONTACT', 'O
 if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
-ROOTS.push('FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
+ROOTS.push('FX_CREATURE_HIT', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_AREA', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);

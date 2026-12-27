@@ -284,6 +284,7 @@ END-CODE
 
 CODE FX_AREA_ACTOR \ X = actor slot, FX_ORIGIN holds kind and vertical offset on entry
   lda FX_ORIGIN
+  bmi trail
   pha
   ldy FX_ORIGIN+1
   cmp #34
@@ -297,6 +298,19 @@ CODE FX_AREA_ACTOR \ X = actor slot, FX_ORIGIN holds kind and vertical offset on
 small: jsr FX_ACTOR_POINT
   pla
   jmp FX_AREA_KIND
+trail: lda #0
+  tay
+  jsr FX_ACTOR_POINT
+  lda #$BF
+  jmp FX_NEW
+END-CODE
+
+CODE FX_ROPE_FIRE \ X = rope slot, at its newly exposed end
+  lda #0
+  tay
+  jsr FX_ACTOR_POINT
+  lda #$DF
+  jmp FX_NEW
 END-CODE
 
 CODE FX_AREA \ X = kind at the point supplied by the area cell code

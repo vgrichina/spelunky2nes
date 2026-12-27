@@ -18,6 +18,7 @@ HIDE
 6616 CONSTANT SC_BX      \ where the block was
 6618 CONSTANT SC_LINE
 6619 CONSTANT SC_SEED
+661A CONSTANT SC_CHANGE  \ going through the Damsel's door
 66D0 CONSTANT SC_DIRTY   \ 30 lines
 
 \ --- the picture ---
@@ -135,15 +136,16 @@ put: sta KIND,y
 left: .byte $FF $FF $8F $8F $CF $8F $9F $8F $CF $8F $9F $8F $E0 $FF $FF
 right: .byte $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $0F $FF $FF
 END-CODE
-CODE SC_DOOR ( -- f ) \ his middle is in its box: he stands in it then
+CODE SC_DOOR ( -- door ) \ 1 title, 2 changing room
   dex
   dex
   ldy #0
+  sty 1,x
   lda H_X
   sec
   sbc #16
   cmp #16
-  bcs no
+  bcs change
   lda H_Y
   sec
   sbc #176
@@ -151,9 +153,28 @@ CODE SC_DOOR ( -- f ) \ his middle is in its box: he stands in it then
   bcs no
   lda #24
   sta H_X
-  dey
+  iny
+  bne no
+change: lda SC_PRIZES+3
+  cmp #3
+  bne no
+  lda NEWDOWN
+  and #8
+  beq no
+  lda H_X
+  sec
+  sbc #48
+  cmp #16
+  bcs no
+  lda H_Y
+  sec
+  sbc #144
+  cmp #16
+  bcs no
+  lda #56
+  sta H_X
+  ldy #2
 no: sty 0,x
-  sty 1,x
   rts
 END-CODE
 
@@ -188,9 +209,15 @@ l: ldy SC_PRIZES,x
 next: dex
   bpl l
   lda SC_PUSHED
-  beq out
+  beq door
   ldy #3
   ldx #4
+  jsr thing
+door: lda SC_PRIZES+3
+  cmp #3
+  bne out
+  ldy #5
+  ldx #5
   jsr thing
 out: ldx TL_X
   rts
@@ -222,8 +249,8 @@ one: tya
   inx
   iny
   rts
-rows: .byte 4 8 12 16 24
-cols: .byte 2 6 2 6 22
+rows: .byte 4 8 12 16 24 18
+cols: .byte 2 6 2 6 22 6
 END-CODE
 CODE SC_NEW \ NEW behind a number of SC_LINE
   stx TL_X
@@ -561,7 +588,14 @@ CODE SC_SHOWS ( -- mask )
   cmp #128
   bcc has
   iny
-has: lda bits,y
+has: cpy #4
+  bne regular
+  lda SC_PRIZES+3
+  cmp #3
+  bne regular
+  lda #$80
+  bne set
+regular: lda bits,y
   cpy #0
   bne set
   sta 0,x
@@ -584,16 +618,18 @@ END-CODE
 : SC-SHOWS \ lines that say something else now
   SC_SHOWS DUP SC_MASK C@ 2DUP = IF 2DROP DROP ELSE
     2DUP 40 AND SWAP 40 AND = 0= IF 1B 1B SC_MARK THEN
-    2DUP 1F AND SWAP 1F AND = 0= IF 4 14 SC_MARK THEN
+    2DUP 9F AND SWAP 9F AND = 0= IF 4 14 SC_MARK THEN
     20 AND SWAP 20 AND = 0= IF C C SC_MARK THEN
     SC_MASK C! THEN ;
 : SC-STEP
   SC_SHAKES SC-BUTTON
   SC_EXIT C@ IF
-    TL-CLOCK SC_EXIT C@ 1 + DUP SC_EXIT C! 1F > IF 1 SC_EVENT C! THEN
+    TL-CLOCK SC_EXIT C@ 1 + DUP SC_EXIT C! 1F > IF
+      SC_CHANGE C@ 2 = IF 1 TL-CHANGE -1 H_FACE ! 0 SC_EXIT C! ELSE 1 SC_EVENT C! THEN
+    THEN
   ELSE
     TL-MOVE  H_BLOCKS @ SC_BX @ = 0= IF H_BLOCKS @ SC_BX ! HERO-DIRTY THEN
-    TL-UP? DUP IF DROP SC_DOOR THEN IF TL-IN 1 SC_EXIT C! ELSE TL-WHIP THEN TL-NOISE
+    TL-UP? DUP IF DROP SC_DOOR THEN DUP SC_CHANGE C! IF TL-IN 1 SC_EXIT C! ELSE TL-WHIP THEN TL-NOISE
   THEN
   SC-SHOWS ;
 CODE SC_BLOCK \ behind the hero's sprites; all of them can go

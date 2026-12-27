@@ -31,7 +31,7 @@ function room() {
   for (let y = 0; y < 240; y += 64) for (let x = 0; x < 256; x += 64) blit(im, back, x, y);
   const inst = src.index.rooms.find(r => r.name === 'rHighscores').inst, there = (c, r) => (c = c < 12 ? c + 1 : c + 3, inst.find(i => i[0] === c * 16 && i[1] === r * 16 && /^(oBrick|oBrickSmooth|oHardBlock)$/.test(i[2]))), solid = (c, r) => r < 0 || r > 14 || !!there(c, r);
   put('sExit', SCORES.door.x, SCORES.door.y);
-  // closed doors to the bonus rooms
+  // Closed doors to the bonus rooms and the locked changing room
   SCORES.prizes.forEach(([, x, y], i) => blit(im, crop(src.background('bgTitle'), 16 * (i + 1), 0, 16, 16), x, y + 16));
   for (let r = 0; r < 15; r++) for (let c = 0; c < 16; c++) { const b = there(c, r); if (b && b[2] === 'oBrickSmooth') put('sCaveSmooth', c * 16, r * 16); else if (b && b[2] === 'oBrick') put(solid(c, r - 1) ? solid(c, r + 1) ? 'sBrick' : 'sBrickDown' : solid(c, r + 1) ? 'sCaveUp' : 'sCaveUp2', c * 16, r * 16); }
   put('sResetSign', SCORES.sign.x, SCORES.sign.y);
@@ -47,8 +47,8 @@ function build() {
   for (let r = 0; r < 30; r++) for (let c = 0; c < 32; c++) { const [t, e] = cell(im, c * 8, r * 8); nt[r * 32 + c] = number(t); ex[r * 32 + c] = e; }
   // what comes and goes, four cells each: cups of bronze, silver, gold, the button when it is down; then NEW, two cells
   const things = tiles.length, attrs = [], alone = n => blit(image(16, 16), src.sprite(n), 0, 0);
-  for (const [picture, x, y] of [[alone('sBronzeTrophy'), 0, 0], [alone('sSilverTrophy'), 0, 0], [alone('sGoldTrophy'), 0, 0], [plain, SCORES.button.x, SCORES.button.y], [alone('sNew'), 0, 0]])
-    for (const [dx, dy] of [[0, 0], [8, 0], [0, 8], [8, 8]]) { const [t, e] = cell(picture, x + dx, y + dy, picture === plain ? undefined : attrs.length < 4 ? 0 : attrs.length < 8 ? 3 : 1); tiles.push(t); attrs.push(e); }
+  for (const [picture, x, y] of [[alone('sBronzeTrophy'), 0, 0], [alone('sSilverTrophy'), 0, 0], [alone('sGoldTrophy'), 0, 0], [plain, SCORES.button.x, SCORES.button.y], [alone('sNew'), 0, 0], [alone('sExit'), 0, 0]])
+    for (const [dx, dy] of [[0, 0], [8, 0], [0, 8], [8, 8]]) { const [t, e] = cell(picture, x + dx, y + dy, picture === plain ? undefined : attrs.length < 4 ? 0 : attrs.length < 8 || attrs.length >= 20 ? 3 : 1); tiles.push(t); attrs.push(e); }
   if (tiles.length > 256) throw Error(tiles.length + ' tiles for the scores');
   const stone = alone('sBlock'), block = Buffer.concat([[0, 0], [0, 8], [8, 0], [8, 8]].map(([x, y]) => tile(stone, x, y, 2)));
   const record = Buffer.alloc(0x900), chr = Buffer.alloc(4096); nt.copy(record); ex.copy(record, 0x400); Buffer.from(PALETTES.flat()).copy(record, 0x800);
@@ -58,7 +58,7 @@ function build() {
 }
 // line, column, text, colour, when: bits 0-4 the sections of front.js, 5 with a time, 6 with the warning
 const W = 0xFF, Y = 0x7F, TEXTS = [[4, 16, 'TOP DEFILERS', Y, 1], [6, 12, 'MONEY:', W, 1], [8, 12, 'KILLS:', W, 1], [10, 12, 'SAVES:', W, 1], [12, 12, 'TIME:', W, 32], [14, 17, 'STATISTICS', Y, 1], [16, 12, 'PLAYS:', W, 1], [18, 12, 'DEATHS:', W, 1], [20, 12, 'WINS:', W, 1],
-  [27, 3, 'THIS WILL CLEAR EVERYTHING!', Y, 64], [4, 14, 'SECRET CHALLENGES', Y, 30], [6, 12, 'SUN:   0', W, 30], [8, 12, 'MOON:  0', W, 30], [10, 12, 'STARS: 0', W, 30], [12, 17, 'SUN ROOM', Y, 2], [12, 17, 'MOON ROOM', Y, 4], [12, 17, 'STARS ROOM', Y, 8], [12, 16, 'CHANGING ROOM', Y, 16], [14, 12, 'LOCKED.', W, 30]];
+  [27, 3, 'THIS WILL CLEAR EVERYTHING!', Y, 64], [4, 14, 'SECRET CHALLENGES', Y, 158], [6, 12, 'SUN:   0', W, 158], [8, 12, 'MOON:  0', W, 158], [10, 12, 'STARS: 0', W, 158], [12, 17, 'SUN ROOM', Y, 2], [12, 17, 'MOON ROOM', Y, 4], [12, 17, 'STARS ROOM', Y, 8], [12, 16, 'CHANGING ROOM', Y, 144], [14, 12, 'LOCKED.', W, 30], [14, 12, 'LADY IN RED...', W, 128]];
 function write(out) {
   const b = build(), table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + a.slice(16 * i, 16 * i + 16).join(' ')), 'END-CODE'];
   fs.writeFileSync(path.join(out, 'scores-data.fth'), ['\\ Made by forth/tools/score-pack.js', 'DECIMAL', `${BANK | 128} CONSTANT SCORES_BANK`, `${BANK | 128} CONSTANT LN_BANK`, `${25 | 128} CONSTANT HERO_BANK`, `${RECORD} CONSTANT SC_RECORD`, `${CHR * 4 - 512} CONSTANT SC_TILES4`, `${178 * 4 - 512} CONSTANT TL_SPRITES`,

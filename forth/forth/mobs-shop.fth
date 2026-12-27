@@ -95,6 +95,12 @@ END-CODE
 CODE MKDIES \ he lives no more: gold and the gun
   lda #99
   sta MSTAT,x
+  lda OFL,x
+  and #$40
+  bne paid            \ a corpse can be stunned again, but pays just once
+  ora #$40
+  ora OFL,x
+  sta OFL,x
   lda #1
   sta MMURDER
   jsr MEIGHT
@@ -119,6 +125,7 @@ n: ldx MOWN
   dec MOLD
   bne gold
   jmp MDISARM
+paid: rts
 END-CODE
 
 \ --- theft and damage: he is angry ---
@@ -1366,8 +1373,14 @@ was: rts
 whole: lda MSTAT,x
   cmp #98
   bcc lives
+  bne body
   jsr MSTUNNED
   lda MSTAT,x
+  cmp #99
+  bne stays
+  jmp MKDIES          \ if a stunned keeper dies, release his gold once he comes to rest
+body: jmp MSTUNNED
+stays: cmp #0
   bne was
   lda #2
   sta MSTAT,x

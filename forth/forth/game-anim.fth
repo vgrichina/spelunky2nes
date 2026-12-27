@@ -27,7 +27,14 @@ p0: lda H_HP
   beq whole
   ldy #10
   lda H_DEAD
+  beq wounded
+  lda $7F79            \ HL_LAVA: bit 1 is a pool, oPlayer1.gml 467-473
+  and #2
+  beq give1
+  ldy #41
   bne give1
+wounded: bit $7F79    \ the spear and crush branches have no cue
+  bmi none1
   ldy #11              \ a long fall, or what a creature did: that is said already
   lda OLDNOISE
   beq give1

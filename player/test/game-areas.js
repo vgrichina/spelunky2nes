@@ -115,7 +115,7 @@ function useArea(level, flags) {
   const file = f => a ? own(f) : art(f);
   const chunks = a ? JSON.parse(own('area-layout.json')).spriteBytes / 8192 : SPRITE_TILES.length;
   const windows = Array.from({ length: chunks }, (_, i) => \`schr\${i ? '-' + i : ''}.bin\`);
-  if (a === 1 || a === 3) for (const n of a === 1 ? ['sBubble', 'sDrip', 'sBone', 'sFrogFlameTrail'] : ['sBone']) sprites[n] = laterSprites[n];
+  if (a === 1 || a === 3) for (const n of a === 1 ? ['sBubble', 'sDrip', 'sBone', 'sFrogFlameTrail'] : ['sBone', 'sBurn', 'sFlameTrail']) sprites[n] = laterSprites[n];
   if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark') || require('../../compiler/particles').ICE_FX.includes(n))));   // the ice caves alone have these
   city = golden ? file('city-xoc.bin') : null;
   hud = art(a === 3 && !golden ? 'hud-temple.bin' : 'hud.bin');

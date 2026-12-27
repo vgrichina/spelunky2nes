@@ -94,7 +94,11 @@ on: lda IG_ATTACK
   tya
   adc #12
   tay
-his: lda sides,y
+his: cpy #10
+  bne side
+  lda IG_HELD
+  bmi held             \ the built-in mattock makes only one back swing
+side: lda sides,y
   beq held
   bmi no
   lsr a                \ 1: it comes before him, 2: behind him, 4: behind him again
@@ -109,7 +113,7 @@ his: lda sides,y
   adc #0
 came: sta IG_ATTACK+1
 held: ldy IG_HELD
-  bmi no
+  bmi builtin
   lda IG_ATTACK
   lsr a
   lda #IT_MACHETE
@@ -117,7 +121,17 @@ held: ldy IG_HELD
   lda #IT_MATTOCK
 which: cmp OTYPE,y
   bne no
-  ldy #0
+  beq yes
+builtin: lda HHERO
+  cmp #2
+  bne no
+  cmp IG_ATTACK
+  bne no
+  lda H_WHIPTIMER
+  cmp #8               \ oMattockPre has expired, oMattockHit has not appeared yet
+  beq no
+  lda #IT_MATTOCK
+yes: ldy #0
   jmp ARMS_PUSH
 no: lda #0
   tay
@@ -450,7 +464,7 @@ END-CODE
   1 ARMS-SQUARE
   H_BLOCKCOUNT C@ 9 ARMS-BANK19 H_BLOCKCOUNT C@ = IF
     IG-CELL DUP 0= IF DROP EXIT THEN 10 ARMS-BANK19 THEN
-  20 IG-ROLL 0= IF
+  20 IG-ROLL 0= HHERO C@ 2 = 0= AND IF
     IG_HELD @ IG-MARK-DEAD
     IT_MATTOCKHEAD ARMS-DIGX HY 0 -512 IG-TRY-NEW DROP THEN ;
 : ARMS-SWING
@@ -461,7 +475,7 @@ END-CODE
       ARMS_BLOWS ARMS-JARS
       ARMS-KIND 2 = IF ARMS-T 2 = IF ARMS-DIG THEN THEN
     ELSE
-      ARMS-KIND 2 = IF ARMS-T DUP 9 = SWAP 10 = OR IF      \ 10 and 9: two of them
+      ARMS-KIND 2 = IG_HELD @ 0< 0= AND IF ARMS-T DUP 9 = SWAP 10 = OR IF      \ 10 and 9: two of them
         IG_ATTACK 1+ C@ DUP 1 AND NEGATE IG_ATTACK 1+ C! ARMS_BLADE ARMS_BLOWS IG_ATTACK 1+ C! THEN THEN
       ARMS_BLADE ARMS_BLOWS
     THEN THEN ;

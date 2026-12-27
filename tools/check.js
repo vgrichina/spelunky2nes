@@ -221,6 +221,9 @@ function jobs(quick, cwd, mesen) {
     const script=`player/test/${name}.js`;
     add(name,[js(script)],{deps:['title-build'],requires:['build/title/title.nes'],fullOnly:true,timeout:name==='ending'?360:60,optionalFile:script});
   }
+  add('page-levels',[js('player/test/page-levels.js')],
+    {deps:['game-build'],requires:['build/mines.html','build/title/game.sym','build/olmec-game/olmec-game.sym','build/levels/forth/gen.nes'],
+      metric:m(/(\d+) level choices/,'level choices'),timeout:15});
 
   add('gml-oracle',[js('reference/gml-oracle.js')],{requires:orig});
   for (const part of [1,2]) add(`hero-oracle-${part}`,[js('player/test/hero-oracle.js',`${part}/2`)],

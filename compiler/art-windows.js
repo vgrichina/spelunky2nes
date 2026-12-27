@@ -54,7 +54,7 @@ function fixedSpriteTiles(sp){
   }
   // The resting sprites of large props and off-centre shop goods must also
   // remain visible with the hero and the keeper. Pin their resting poses.
-  for(const a of sp.animations)if(REST_NAMES.has(a.name))for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
+  for(const a of sp.animations)if(REST_NAMES.has(a.name)&&!sp.streamRest?.includes(a.name))for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
   for(const a of sp.animations)if(['sShopLeft','sDamselLeft','sDamselHoldL'].includes(a.name))for(const part of a.frames[0].parts)add(part.key,sp.global.get(part.key));
   // Olmec's background body needs its jewel while other sprites stream.
   // Append the accent after all ordinary fixed pairs to preserve their tiles.

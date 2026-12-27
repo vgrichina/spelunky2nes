@@ -5,6 +5,7 @@ HEX HIDE
 CODE CLEAR-RAM \ all but the stacks and what COLD has set; no interrupt runs yet
   ldx #0
   txa
+  sta WEB_LEVEL        \ power-on RAM cannot request a cave
 page: sta $0200,x
   sta $0400,x
   sta $0500,x
@@ -213,7 +214,6 @@ CODE NEW-GAME
   sta SAVESUM
   sta SAVESUM+1
   sta SHORTCUT
-  sta HHERO            \ the title can enter credits before the first cave
 l: sta BOMBS,y
   dey
   bpl l
@@ -221,7 +221,14 @@ l: sta BOMBS,y
   sta LIFE
   sta BOMBS
   sta ROPES
+  lda HHERO
+  cmp #2
+  bne clear
+  sta LIFE             \ scrClearGlobals: the Tunnel Man starts with two hearts and no bombs or ropes
   lda #0
+  sta BOMBS
+  sta ROPES
+clear: lda #0
   sta IG_ARROWS
   sta IG_ARROWS+1
   rts
@@ -339,18 +346,74 @@ CODE NEW-SEED \ steps by a constant and stirs in the time
   sta HEAD+3
   rts
 END-CODE
-: NEW-CAVE  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 GEN_STATE C!  0 HHERO C!  0 WANTED C!  0 DEFILED C!  0 KALI_FAVOR !  0 KALI_GIFT C!  0 KALI_SEEN C!  ;
+: NEW-CAVE  NEW-SEED  1 HLEVEL C!  0 HSTATE C!  0 GEN_STATE C!  0 WANTED C!  0 DEFILED C!  0 KALI_FAVOR !  0 KALI_GIFT C!  0 KALI_SEEN C!  ;
+CODE SHORTCUT-LEVEL ( level -- )
+  lda 0,x
+  sta HLEVEL
+  inx
+  inx
+  lda #1
+  sta SHORTCUT
+  lda #3
+  sta WISH
+  lda #0
+  sta WISH+1
+  rts
+END-CODE
+: START-SHORTCUT ( level -- )
+  NEW-GAME NEW-CAVE SHORTCUT-LEVEL ;
 : GRANT ( wish -- )
   START_BANK MOBS_HOME C! CURTAIN
   DUP 1 = IF
     MUSIC_STOP 0 USE-AREA 1 BETWEEN  HLEVEL C@ 10 U< IF HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN  NEW-MAP  2 BETWEEN
   ELSE  DUP 2 = IF NEW-GAME NEW-CAVE THEN  NEW-MAP THEN
   DROP AREA-SOUND VIEW ;
-: WAIT-START ( -- ) \ or a wish of a test
+CODE WEB-REQUEST ( -- level | 0 ) \ bits 0-4: level, bits 5-6: hero
+  ldy #0
+  lda WEB_LEVEL
+  cmp #$60
+  bcs done
+  and #$1F
+  beq done
+  cmp #$11
+  bcs done
+  tay
+  lda WEB_LEVEL
+  .rep 5
+  lsr a
+  .end
+  sta HHERO
+  lda #WEB_PRACTICE
+  sta WEB_LEVEL
+done:
+  dex
+  dex
+  sty 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+CODE WEB-NOTICE
+  lda #WEB_READY
+  sta WEB_LEVEL
+  rts
+END-CODE
+CODE WEB-CLOSE
+  lda #0
+  sta WEB_LEVEL
+  rts
+END-CODE
+: WAIT-START ( -- ) \ or a wish of a test or the browser
   FF OLDPAD C!  BEGIN WAIT-TICK PRESSED 90 AND WISH @ OR UNTIL ;
+: WEB-RECORDS
+  WEB_LEVEL C@ WEB_PRACTICE = IF 1 SCORES THEN ;
 : TITLES ( start -- ) \ the title room, with the scores behind their door, until a game begins. From the scores he comes back through their door
-  BEGIN 0 USE-AREA TITLE-ROOM DUP 2 = IF 0 USE-AREA 0 SCORES THEN DUP 6 = IF 0 USE-AREA 1 CREDITS THEN DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT DROP  MUSIC_STOP
-  WISH @ 0= IF 2 WISH ! THEN ;
+  WEB-RECORDS
+  BEGIN 0 USE-AREA TITLE-ROOM DUP 2 = IF 0 USE-AREA 0 SCORES THEN DUP 6 = IF 0 USE-AREA 1 CREDITS THEN DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT MUSIC_STOP
+  WISH @ IF DROP ELSE
+    WEB-RECORDS WEB-CLOSE
+    DUP 1 = IF DROP 2 WISH ! ELSE 2 - 4 * 1+ START-SHORTCUT THEN
+  THEN ;
 : GAME-OVER
   START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 0 USE-AREA 2 SCORES 3 PICTURE WAIT-START \ his score is kept before anything is shown
   WISH @ 0= IF CURTAIN NEW-GAME 0 USE-AREA 0 SCORES 1 TITLES THEN ;
@@ -395,7 +458,9 @@ SHOW
   POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  0 USE-AREA  0 HFLAGS C!
   0 HUDGO C!  0 TSHOWN C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!
   1 LOADING !   C500 PTR ! ['] SETUP WITH-LEVEL NMI-ON
-  0 PICTURE  NEW-GAME  1 SCORES  WAIT-START \ the notice comes first: the licence asks for it
+  0 PICTURE  0 HHERO C!  NEW-GAME  1 SCORES  WEB-NOTICE  WAIT-START \ the notice comes first: the licence asks for it
+  WEB-REQUEST DUP IF START-SHORTCUT EXIT THEN DROP
+  WEB-CLOSE
   WISH @ 0= IF TICKS C@ HEAD 1+ C! THEN \ this moment counts too: the title room ends on every second frame only
   0 TITLES ;
 DECIMAL

@@ -272,13 +272,16 @@ function step(o,w){
     if(!caveman&&m.point(cx,cy)||m.point(cx,cy+8,LETHAL)&&o.vy>F(2)){
         o.hp=0;die(o,w);return;
     }
-    if(o.hp<=0&&!o.deadBody){die(o,w);return;}
+    if(o.hp<=0&&!o.deadBody&&!o.spearDeath){die(o,w);return;}
     if(o.status<98)o.landed=false;
     if(o.status>=98){
         bounce(o,c);
         if(c.bottom&&!o.landed){o.landed=true;if(caveman||o.type==='shopkeeper')w.blood(o,caveman?1:3,true);}     // oCaveman.gml 187, oShopkeeper 514
         if(o.hp>0&&c.bottom&&--o.counter<=0)o.status=o.type==='shopkeeper'?2:0;
-        if(o.hp<=0&&!o.vx&&!o.vy)o.status=99;
+        if(o.hp<=0&&!o.vx&&!o.vy){
+            o.status=99;
+            if(o.spearDeath){o.spearDeath=false;die(o,w);}
+        }
         return;
     }
     if(o.type==='snake'){

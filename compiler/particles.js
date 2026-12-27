@@ -13,9 +13,9 @@ const pictures = [
   [1, '00000000 00000000 00000000 10000001 00000000 00100100 01000010 00000000'],
 ];
 const FX = { dustLeft: 14, dustRight: 15, bloodLeft: 16, bloodRight: 17, leaf: 18, leafSmall: 19, splash: 20, spark: 21, exhaust: 22, bloodSpark: 23, bubble: 24, drip: 25, boneLeft: 26, boneRight: 27, smoke: 28, giftRight: 29, giftLeft: 30, ice: 31 };
-// Kind 31 uses bits 5-7 for the four ice effects and the Jungle fire-frog flame.
+// Kind 31 uses bits 5-7 for the four ice effects, the Jungle fire-frog flame, a magma trail and rope fire.
 const ICE_FX = ['sFlameTrail', 'sBurn', 'sLaserExplode', 'sPsychicCreate'];
-const life = [16, 16, 16, 16, 24, 24, 12, 6, 6, 6, 12, 8, 16, 16, 16, 16, 16, 13, 23, 10, 15, require('./jungle-pictures').flameRise.length * 4]; // kind 14 on, then the kind 31 variants
+const life = [16, 16, 16, 16, 24, 24, 12, 6, 6, 6, 12, 8, 16, 16, 16, 16, 16, 13, 23, 10, 15, require('./jungle-pictures').flameRise.length * 4, 13, 12]; // kind 14 on, then the kind 31 variants
 const bloodUp = [0, 3, 5, 5, 3, 0, 0, 0];
 
 module.exports = { SPRITE, pictures, FX, ICE_FX, life, bloodUp };

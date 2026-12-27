@@ -297,7 +297,12 @@ CODE COUNT_BODY \ X = slot: a caveman, shopkeeper or damsel who dies keeps the s
 keeper: iny
 one: lda #20
 say: sta OLDNOISE
-  lda KILLS,y
+  cpy #4
+  bne tally
+  lda OEXTRA,x
+  and #$20
+  bne no
+tally: lda KILLS,y
   clc
   adc #1
   bcs no

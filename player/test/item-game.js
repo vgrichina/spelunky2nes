@@ -993,7 +993,7 @@ function armsRun(label,data,seed,setup,pads,options={}){
         for(;;k++){assert.ok(k<top);if(next.every((v,j)=>{const [x,r]=rngState(w.seed,w.level,k+j+1);return ((x+r)&65535)===v;}))break;}
         data={...data,rolls:k+3};
     }
-    init(n,w,data);if(options.shop){w.shopTest=true;putShop(n,w);w.shopTest=false;}
+    init(n,w,data);write(n,sym.HHERO,w.state?.isTunnelMan?2:0);if(options.shop){w.shopTest=true;putShop(n,w);w.shopTest=false;}
     write(n,sym.IG_TEST_ARMS,1);if(options.altar)putAltar(n,w);if(options.shop&&options.altar)write(n,M.shop,0);
     const all=itemObjects(w);all.forEach((o,s)=>{if(o.mock)o.slot=s;});
     if(w.held){const s=all.indexOf(w.held);put(n,'IG_HELD',s);putField(n,'OHOLDER',s,1);if(w.held.type==='bow')putField(n,'OFRAME',s,w.held.new?0:1);}
@@ -1061,6 +1061,37 @@ function armsRun(label,data,seed,setup,pads,options={}){
 }
 const WEAPONS=['machete','mattock','pistol','shotgun','webCannon','bow'];
 function give(w,type,props={}){const o=w.spawn(type,w.hero.x,w.hero.y,props);w.held=o;o.held=true;return o;}
+if(process.argv.includes('--tunnel-mattock')){
+    const tunnel=()=>({...fixture(),state:{isTunnelMan:true}});
+    for(const facing of [-1,1]){
+        const place=(w,y=152)=>{w.hero.x=200;w.hero.y=y;w.hero.facing=facing;w.hero.state=y===152?H.STATE.STANDING:H.STATE.FALLING;};
+        const x=200+16*facing,cell=9*42+(x>>4),data=tunnel();
+        data.kind[cell]=KIND.brick;
+        const mining=armsRun('built-in mattock digs '+facing,data,4,w=>place(w),[B,0,A,...hold(14)]).w;
+        assert.equal(mining.kind[cell],KIND.empty);
+        assert.equal(mining.hero.y,152,'jump is blocked during the swing');
+        assert.equal(mining.held,null);
+        assert(!mining.objects.some(o=>o.type==='mattockHead'));
+        let hp=30, firstHit;
+        armsRun('built-in mattock hits '+facing,tunnel(),4,w=>{
+            place(w);
+            const snake=w.spawn('snake',x-8,144,{hp});
+            snake.mock=true;
+        },[B,...hold(15)],{see:w=>{
+            const snake=w.objects.find(o=>o.type==='snake');
+            if(snake&&snake.hp<hp&&firstHit===undefined)firstHit=hp-snake.hp;
+        }});
+        assert.equal(firstHit,2,'the first hit does two damage');
+        const air=tunnel();
+        air.kind[6*42+(x>>4)]=KIND.brick;
+        const falling=armsRun('no swing in air '+facing,air,4,w=>place(w,104),[B,...hold(10)]).w;
+        assert.equal(falling.kind[6*42+(x>>4)],KIND.brick);
+        assert.equal(falling.attackType,undefined);
+        const carried=armsRun('carried rock takes priority '+facing,tunnel(),4,w=>{place(w);give(w,'rock');},[B,...hold(15)]).w;
+        assert.equal(carried.attackType,undefined);
+        assert(carried.objects.some(o=>o.type==='rock'&&!o.held&&Math.abs(o.x-200)>32));
+    }
+}
 if(process.argv.includes('--arms')){
     const on=(w,x,y=152,facing=1)=>Object.assign(w.hero,{x,y,vx:0,vy:0,state:H.STATE.STANDING,fallTimer:0,facing});
     const test=(label,data,setup,pads,seed=31)=>{const r=armsRun(label,data,seed,setup,pads);return r.w;};

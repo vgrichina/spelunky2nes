@@ -1220,10 +1220,16 @@ CODE TR_ROLL \ A = n: 0 to n - 1, as GB_ROLL of game-beasts.fth
   rts
 END-CODE
 CODE TR_HURT \ ten hearts
+  lda $7F79             \ set the trap-hit bit after the hero has moved
+  ora #$80
+  sta $7F79
   lda H_HP
   sec
   sbc #10
   sta H_HP
+  sta MOBHP            \ baseline for the creatures that go after the trap
+  lda H_VY+1
+  sta MOBVY
   lda H_HP+1
   sbc #0
   sta H_HP+1

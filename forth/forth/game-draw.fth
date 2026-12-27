@@ -1500,6 +1500,7 @@ ice: lda EFF_XH,x      \ ICE_FX of compiler/particles.js
   tay
   cpy #4
   beq frogflame
+  bcs trail
   lda EFF_A,x
   cpy #2
   bcc slow
@@ -1531,6 +1532,22 @@ frogflame: lda EFF_A,x
   adc #F_FROG_FLAME
   jmp third
 frogrise: .byte FROG_FLAME_Y0 FROG_FLAME_Y1 FROG_FLAME_Y2 FROG_FLAME_Y3 FROG_FLAME_Y4
+trail: cpy #5
+  beq magmatrail
+  lda EFF_A,x
+  jsr up
+  ldx GI
+  ldy EFF_A,x
+  ldx fastfx,y
+  lda ropefire,x
+  jmp third
+magmatrail: ldy EFF_A,x
+  ldx poofs,y
+  lda magmafx,x
+  jmp third
+fastfx: .byte 0 0 1 2 3 4 4 5 6 7 8 8
+magmafx: .byte F_MAGMA_TRAIL0 F_MAGMA_TRAIL1 F_MAGMA_TRAIL2 F_MAGMA_TRAIL3 F_MAGMA_TRAIL4
+ropefire: .byte F_ROPE_FIRE0 F_ROPE_FIRE1 F_ROPE_FIRE2 F_ROPE_FIRE3 F_ROPE_FIRE4 F_ROPE_FIRE5 F_ROPE_FIRE6 F_ROPE_FIRE7 F_ROPE_FIRE8
 bubble: jsr up
   ldx GI
   lda EFF_A,x

@@ -849,6 +849,9 @@ touched: lda CKIND
   sbc #20
   cmp #4
   bcs out
+  lda $7F79             \ set the trap-hit bit after the hero has moved
+  ora #$80
+  sta $7F79
   sec
   lda H_HP
   sbc #4
@@ -888,6 +891,9 @@ v: sta H_VX+1
   sta H_VY
   lda #$FA
   sta H_VY+1
+  sta $7DFE             \ MOBVY: baseline for the creatures that go after the spear
+  lda H_HP
+  sta $7DFD             \ MOBHP
   lda H_Y
   bne y1
   dec H_Y+1
@@ -908,7 +914,12 @@ CODE AREA_STRUCK \ X = slot of one of ours before its step, if ADEADLY is set: 2
   lda ATARGET,y
   and #8
   beq out
-  clc
+  cpy #85
+  bcs box
+  lda AREA_NUMBER      \ the mines creatures in the temple
+  cmp #3
+  bne out
+box: clc
   lda OXL,x
   adc #2
   sta PX
@@ -969,7 +980,12 @@ left: sbc #0
   sta MSTAT,x
   sta MFLY
   lda #200
-  sta MTIME,x
+  cpy #MT_SHOPKEEPER
+  bne time
+  lda #5
+time: sta MTIME,x
+  cpy #85
+  bcc native
   lda APIC,x
   lsr a
   lsr a
@@ -988,6 +1004,15 @@ left: sbc #0
   lda $7F5B,y          \ a fatal spear hit is nobody's kill
   ora #32
   sta $7F5B,y
+  bne throws
+native: cpy #MT_CAVEMAN
+  bne throws
+  lda OHP,x
+  cmp #3
+  bcs throws
+  lda OEXTRA,x         \ the caveman still cries, but it is nobody's kill
+  ora #$20
+  sta OEXTRA,x
 throws:
   lda #0
   sta OVXL,x
@@ -1008,6 +1033,8 @@ small: lda #$81
 bleeds: ldy OTYPE,x
   cpy #AT_VAMPIRE      \ `bloodless`
   beq dry
+  cpy #AT_TOMBLORD
+  beq dry
   jsr AFX_DROPS
 dry: lda #8             \ sndHit, oEnemy.gml 155 and 163
   sta OLDNOISE
@@ -1019,9 +1046,18 @@ dry: lda #8             \ sndHit, oEnemy.gml 155 and 163
   lda #2
   jmp ALESS
 END-CODE
-CODE AREA_SPEARED \ the game's way to one of ours while a spear is out: this, then bank 40
+CODE AREA_SPEARED \ after the spear test, return the bank that takes this creature's turn
   jsr AREA_STRUCK
+  lda OTYPE,x
+  cmp #MT_CAVEMAN
+  beq caveman
+  cmp #MT_SHOPKEEPER
+  beq keeper
   lda #$A8
+  rts
+caveman: lda #$90
+  rts
+keeper: lda #$97
   rts
 END-CODE
 CODE AINLINE \ X = 0 enemy, 1 thing, 2 block; PX, PY = its distance from the trap + 72, 0 to 144: is it the nearest of its kind so far, and in line?

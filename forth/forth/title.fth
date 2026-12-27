@@ -297,6 +297,37 @@ CODE TL_TILES \ all of the room's own; the hook changes only those for sprites
 END-CODE
 
 \ --- doors ---
+CODE TL_MASTER \\ oTitle.gml: all four original records for the Tunnel Man
+  lda BESTS
+  cmp #$40
+  lda BESTS+1
+  sbc #$0D
+  lda BESTS+2
+  sbc #3
+  bcc no
+  lda BESTS+3
+  ora BESTS+4
+  beq no
+  lda BESTS+3
+  cmp #$59
+  lda BESTS+4
+  sbc #2
+  bcs no
+  lda BESTS+6
+  bne saves
+  lda BESTS+5
+  cmp #120
+  bcc no
+saves: lda BESTS+8
+  bne yes
+  lda BESTS+7
+  cmp #8
+  bcc no
+yes: lda #$20
+  rts
+no: lda #0
+  rts
+END-CODE
 CODE TL_DOORS_OPEN \ oTitle.gml 31-55
   lda #3
   ldy TUNNELS
@@ -308,7 +339,12 @@ CODE TL_DOORS_OPEN \ oTitle.gml 31-55
   cpy #3
   bne done
   ora #16
-done: sta TL_OPEN
+done: pha
+  jsr TL_MASTER
+  sta TL_OPEN
+  pla
+  ora TL_OPEN
+  sta TL_OPEN
   rts
 END-CODE
 CODE TL_DOOR_AT ( -- event | 0 ) \ his middle is in the box of an open one
@@ -329,21 +365,28 @@ l: lda H_X
   lda bits,y
   and TL_OPEN
   beq next
+  cpy #5
+  bne snap
+  lda NEWDOWN
+  and #8
+  beq next
+snap: clc
   lda doorx,y
   adc #8               \ carry is clear: cmp has left it so
   sta H_X
   iny
-  tya
+  lda events-1,y
   bne give
 next: iny
-  cpy #5
+  cpy #6
   bcc l
   lda #0
 give: sta 0,x
   rts
-doorx: .byte 64 144 32 96 160
-doory: .byte 176 176 128 128 128
-bits: .byte 1 2 4 8 16
+doorx: .byte 64 144 32 96 160 64
+doory: .byte 176 176 128 128 128 128
+bits: .byte 1 2 4 8 16 32
+events: .byte 1 2 3 4 5 8
 END-CODE
 \ --- the room as the hero's code sees it: 16 x 15 cells, as titleMap in front.js ---
 CODE TL_MAP
@@ -721,6 +764,7 @@ END-CODE
   TL_OPEN C@ 4 AND 0= IF ['] TL_NO5 2 + TL_PATCH ELSE ['] TL_MAN 2 + TL_PATCH THEN
   TL_OPEN C@ 8 AND 0= IF ['] TL_NO9 2 + TL_PATCH THEN
   TL_OPEN C@ 10 AND 0= IF ['] TL_NO13 2 + TL_PATCH THEN
+  TL_OPEN C@ 20 AND IF ['] TL_TUNNEL 2 + TL_PATCH THEN
   ['] TL_HOLE 2 + TL_PATCH
   0 TL_GREET C! 0 TL_ROWGO C! TL_ON FF TL_LEVEL C! ;
 : TL-BEGIN ( start -- )
@@ -735,7 +779,7 @@ END-CODE
   THEN ;
 : TL-HERO
   H_STATE @ E = H_Y @ 20 < AND IF 4 TL_WHO C! 0 TL_IMG ! TL-CLOCK ELSE
-    TL-MOVE TL-UP? DUP IF DROP TL_DOOR_AT DUP IF TL-IN MUSIC_STOP 3 TL_WHO C! 1 TL_WAIT C! THEN THEN DUP TL_DOOR C! 0= IF TL-WHIP THEN TL-NOISE
+    TL-MOVE TL-UP? DUP IF DROP TL_DOOR_AT DUP IF TL-IN DUP 8 = 0= IF MUSIC_STOP THEN 3 TL_WHO C! 1 TL_WAIT C! THEN THEN DUP TL_DOOR C! 0= IF TL-WHIP THEN TL-NOISE
   THEN ;
 : TL-STEP
   TL_CANPAUSE C@ 0= TL_START C@ 0= AND NEWDOWN C@ 50 AND 0= 0= AND IF TL-CLOCK 2 TL-BEGIN ELSE
@@ -749,7 +793,9 @@ END-CODE
   TL_WHO C@ 4 = IF H_Y @ 1 - DUP H_Y ! -20 < IF 1 TL_FADING C! THEN THEN
   TL_WHO C@ 2 = IF TL-HERO ELSE
     TL-CLOCK
-    TL_WHO C@ 3 = IF TL_WAIT C@ 1 + DUP TL_WAIT C! 1F > IF TL_DOOR C@ TL_EVENT C! THEN THEN
+    TL_WHO C@ 3 = IF TL_WAIT C@ 1 + DUP TL_WAIT C! 1F > IF
+      TL_DOOR C@ DUP 8 = IF DROP 2 TL-CHANGE 1 H_FACE ! 2 TL_WHO C! ELSE TL_EVENT C! THEN
+    THEN THEN
   THEN
   TL_WHO C@ 1 = IF TL_CLIMB THEN
   TL_FLARE C@ IF TL_FVY @ X_H_PIXELS HERO_BANK WITH-BANK TL_FY @ + TL_FY ! TL_FALL THEN

@@ -596,7 +596,7 @@ function step(o,w){
     o.active=o.type==='tombLord'&&!w.nes?active(o,w,36,0):!creature||o.type==='magmaMan'||active(o,w);
     if(w.nes&&/^magma|^fly$|^psychic/.test(o.type))o.active=o.type==='magma'?active({x:o.x-8,y:o.y-8},w):active(o,w);    // there they sleep out of the view as all others do
     if(!o.active&&!(w.nes&&o.held))return;
-    if(w.nes&&o.type==='hawkman'&&o.active&&!o.held)A.parts.spearsHit(o,w,true);
+    if(w.nes&&o.active&&!o.held&&(o.type==='hawkman'||o.type==='tombLord'))A.parts.spearsHit(o,w,o.type==='hawkman');
     if(o.twice)o.twice(o,w);                        // see area-jungle.js
     if(w.hasLava&&creature&&o.type!=='magmaMan'&&active(o,w)&&drowned(o,w))return;
     steps[o.type](o,w);if(!o.dead)touch(o,w);
@@ -653,6 +653,17 @@ function install(c=C){
     Z.install(c);
     if(c.temple)return c;
     const old={...c};c.temple=true;
+    const nativeStep=(o,w)=>{
+        if(w.nes&&w.level>=13&&w.level<=15&&!o.held&&active(o,w)&&(o.type==='caveman'||o.type==='shopkeeper')){
+            const hp=o.hp;
+            A.parts.spearsHit(o,w,true);
+            if(hp>0&&o.hp<=0){
+                if(o.type==='caveman')o.deadBody=true;
+                else o.spearDeath=true;
+            }
+        }
+        old.step(o,w);
+    };
     c.solids=w=>{solids(w);old.solids(w);};
     c.before=w=>{before(w);old.before(w);};c.after=w=>{after(w);old.after(w);};
     c.floats=floats;c.behind=behind;c.resting=resting;c.idol=idol;c.use=use;c.favor=favor;
@@ -662,11 +673,11 @@ function install(c=C){
         if(has(o.type)){step(o,w);return;}
         if(o.type==='sight')wakes(o,w);
         else if(w.hasLava&&enemy(o)&&active(o,w)){
-            if(w.nes&&!A.has(o.type)&&!Z.has(o.type)){burns(o,w,old.step);return;}
+            if(w.nes&&!A.has(o.type)&&!Z.has(o.type)){burns(o,w,nativeStep);return;}
             if(drowned(o,w))return;
             if(!A.has(o.type)&&!Z.has(o.type)){burnsUp(o,w,old.step);return;}
         }
-        old.step(o,w);
+        nativeStep(o,w);
     };
     c.hit=(o,...a)=>has(o.type)?hit(o,...a):old.hit(o,...a);
     c.touch=(o,w)=>has(o.type)?touch(o,w):old.touch(o,w);

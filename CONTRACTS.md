@@ -82,6 +82,7 @@ Creatures on the NES (worker mobs; details in the head of forth/forth/mobs.fth):
 - Levels 13–15 use $6899–$68FB for smash-trap scratch and the creature-grid snapshot. $6899 is its saved size, $689A–$68A1 hold the doubled hero and view coordinates, $68A2 holds grid validity, $68A3–$68B3 hold the tomb-lord list and its count, and $68B4–$68FB hold the 18 saved block records. In level 16 the same region holds KIND.
 - Zero page $00-$3B is scratch during MOBS-STEP: it is the deep end of the data stack, so the caller is at most 34 cells deep.
 - For creatures OWIDTH/OHEIGHT hold cached cells, OXF the status, OTIMERL the counter, OFL bit 0 active, bit 3 known, OFACE 1 right, 0 left.
+- A shopkeeper uses OFL bit 6 to record that his death loot has been handled. Slot allocation clears the bit.
 - Types: $E0 jumping spider; $E1-$E6 giant spider, skeleton, ghost, sight, web ball, bullet.
 - MDIRTY is set to 1 after every change of a cell or push block.
 - Light, while a level of the mines runs: its bitmap of static lamps (old light for 34 rows, test ROM only; the game's must keep off it) in $6EA4-$718F, its queues and scratch in $6594-$67FF.
@@ -101,6 +102,8 @@ Banks since W1b: 26 = waking of things (forth/forth/item-wake.fth, worker mobs),
 Shops (H8d1): forth/forth/item-shop.fth in bank 26, which is full with it; RAM $720F, $721B-$721F. Bank 28 = weapons, altar, idol (H8d2, worker mobs), since bank 25 holds the hero's code of the game. Bank 29: $C000-$D7FF altar, idol, teleporter (mobs), with their jump table at $DFE8-$DFFF; $D800-$DFE7 the whip, if it needs room (hero). Doors for IG_FAR lie in page $DF.
 The later areas: banks, RAM and owners are in PLAN.md.
 RAM that looks free and is not: $7E46-$7E4F (the area's frame banks, Kapala, the ghost's loot, the hero's layers, $7E4F GB_EYETIME); $7ED5-$7EDF (Olmec's background; in levels 5-8 $7ED5-$7ED7 are the scratch of area-cells.fth); bit 6 of $6718-$672F (state of the jungle's spear traps; the bit: in a dark level its spear is in the light); $6860-$6898 (falling platforms in the ice caves, smash traps in levels 13-15) and $6899-$68FB (levels 13-15: the block list of the creatures' grid, M_TRAP_ in game-beasts.fth). `node compiler/ram-check.js`, part of every build, finds two names for the same byte; where it and this file differ, it is right.
+
+In dark levels the light loader copies the Temple light routines to PRG-RAM bank 2 at $D400-$D4FF. These routines load separately from the general light tables to preserve the live light state between the two ranges.
 
 The light of dark levels (2026-12-23, compiler/light-bank.js, forth/forth/game-light.fth): CPU RAM $05FA-$05FF (LIGHT_HIDES, LIGHT_GIVEN, L_RUNS, L_TOTAL, L_ENABLED, L_TILE_ROWS); PRG-RAM bank 2 $C500-$DC3F and $DD00-$DDBF (what is behind floors), made anew at the start of every dark level and when a level gets dark in play, so others may use it in levels that are never dark. ROM: bank 11 (code at $A000, doors $BFE8-$BFF6), bank 22 from $D000 (tables, copied into the RAM). With light on, changed cells go with the first half of a step when the light has much to send. The game's RAM of the mines ends at $7E46. Types: $F5 flare, $F6 Udjat eye, $F7 ball.
 

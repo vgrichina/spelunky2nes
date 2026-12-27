@@ -6,7 +6,7 @@
 HEX
 7F39 CONSTANT ASWIM        \ not 0: he swims. The creatures read it
 7F78 CONSTANT HL_COL       \ 16: water right above him, 2: he stands on ice
-7F79 CONSTANT HL_LAVA      \ 1: he burns in this step
+7F79 CONSTANT HL_LAVA      \ 1: he fell out; 2: he entered lava. Bit 7 marks a trap hit later in the step
 7F7A CONSTANT HL_OPEN      \ 1: no floor below the last row; set with the level
 7F7B CONSTANT HL_F         \ scratch: flags of the cell looked at last
 7F7C CONSTANT HL_T
@@ -789,6 +789,7 @@ look: lda #6
   sta H_VY
   lda #1
   sta H_BOUNCED
+  asl a
   sta HL_LAVA
   bne swim
 out: lda #0            \ oPlayer1.gml 491-501
@@ -824,6 +825,7 @@ END-CODE
 CODE HL_BURN \ at the end of his step
   lda HL_LAVA
   beq done
+  lda #1
   sta H_DEAD
   lda #0
   sta H_LYING

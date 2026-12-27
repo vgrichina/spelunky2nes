@@ -174,6 +174,9 @@ END-CODE
 7E60 CONSTANT KILLSUM
 7E62 CONSTANT SAVESUM
 7E64 CONSTANT SHORTCUT
+7E83 CONSTANT WEB_LEVEL      \ boot mailbox and practice flag, in the game's unused water-palette RAM
+FF CONSTANT WEB_READY
+FE CONSTANT WEB_PRACTICE
 D5 CONSTANT SCORES_BANK \ 85, see scores.fth
 : SCORES ( n -- ) ['] TITLE_DOOR SCORES_BANK WITH-BANK ; \ 0 the room of the scores, 1 the battery into RAM, 2 a lost game counts, 3 a won one
 D6 CONSTANT ENDING_BANK \ 86, see ending.fth

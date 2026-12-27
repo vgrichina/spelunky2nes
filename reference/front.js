@@ -109,7 +109,7 @@ function createTitle(options = {}) {
 
 // --- the scores: oHighscores, oButtonHighscore, oPushBlock; scrUpdateHighscores and scrResetHighscores ---
 // The original's room is 320 wide. Ours has no second wall between ledges and table, and the table is 16 narrower.
-const SCORES = { start: { x: 24, y: 184, facing: 1 }, door: { x: 16, y: 176 }, block: { x: 80, y: 192 }, button: { x: 176, y: 192 }, sign: { x: 192, y: 192, w: 48 }, warn: 112,
+const SCORES = { start: { x: 24, y: 184, facing: 1 }, door: { x: 16, y: 176 }, changingDoor: { x: 48, y: 144 }, block: { x: 80, y: 192 }, button: { x: 176, y: 192 }, sign: { x: 192, y: 192, w: 48 }, warn: 112,
   prizes: [['money', 16, 32], ['time', 48, 64], ['kills', 16, 96], ['saves', 48, 128]], reset: 20, shake: 60 };
 const FRESH = { money: 0, time: 0, kills: 0, saves: 0, plays: 0, deaths: 0, wins: 0 };
 // what a game leaves: game = { money, time (thousandths), kills, damsels, usedShortcut }. In time and prizes 0 is none; the return value says which are new
@@ -130,7 +130,7 @@ function scoresMap() {
 // options: bests (changed in place by the button), news { money: true .. }, doubles, time, roll
 function createScores(options = {}) {
   const o = { bests: { ...FRESH }, news: {}, doubles: false, time: 1, roll: n => Math.floor(Math.random() * n), ...options }, G = o.doubles ? D : H, map = scoresMap(), hero = G.createHero(SCORES.start.x, SCORES.start.y);
-  const r = { map, bests: o.bests, news: o.news, hero, exit: null, event: null, sounds: [], pushed: false, counter: 0, shake: 0, odd: false, scroll: 0, cleared: false, block: map.blocks[0] };
+  const r = { map, bests: o.bests, news: o.news, hero, exit: null, event: null, who: 0, sounds: [], pushed: false, counter: 0, shake: 0, odd: false, scroll: 0, cleared: false, block: map.blocks[0] };
   r.prizes = SCORES.prizes.map(([n]) => prize(n, o.bests[n]));                          // oHighscores 34-105
   hero.facing = 1; hero.time = o.time; let before = 0;
   const cry = s => r.sounds.push(s);
@@ -149,18 +149,25 @@ function createScores(options = {}) {
     const h = r.hero;
     if (!r.exit) {
       h.hp = 4; G.step(h, map, pad);
-      const d = SCORES.door;
-      if (!h.whipping && pad & PAD.UP && D.ground(h) && h.x >= d.x && h.x < d.x + 16 && h.y >= d.y && h.y < d.y + 16) { h.x = d.x + 8; r.exit = { name: 'title', picture: 1 }; cry('steps'); } else whip(h, pressed, pad, cry);
-    } else if (++r.exit.picture >= EXIT_PICTURES * 2) r.event = r.exit.name;
+      const at = d => h.x >= d.x && h.x < d.x + 16 && h.y >= d.y && h.y < d.y + 16;
+      if (!h.whipping && pad & PAD.UP && D.ground(h) && at(SCORES.door)) {
+        h.x = SCORES.door.x + 8; r.exit = { name: 'title', picture: 1 }; cry('steps');
+      } else if (!h.whipping && pressed & PAD.UP && D.ground(h) && r.prizes[3] === 3 && at(SCORES.changingDoor)) {
+        h.x = SCORES.changingDoor.x + 8; r.exit = { name: 'change', picture: 1 }; cry('steps');
+      } else whip(h, pressed, pad, cry);
+    } else if (++r.exit.picture >= EXIT_PICTURES * 2) {
+      if (r.exit.name === 'change') { r.exit = null; r.who ^= 1; h.facing = -1; h.state = STATE.STANDING; h.vx = 0; }
+      else r.event = r.exit.name;
+    }
     return r;
   }
   const section = () => { const y = r.hero.y; return y >= 156 ? 0 : y < 64 ? 1 : y < 96 ? 2 : y < 128 ? 3 : 4; };
-  // oHighscores 8_0, at the original's places: [x, y, text, yellow]. The bonus rooms are not there, so their doors stay closed
+  // oHighscores 8_0, at the original's places: [x, y, text, yellow]. The three bonus rooms stay closed
   function texts() {
     const out = [], say = (x, y, t, yellow = false) => out.push([x, y, t, yellow]), b = r.bests, n = section();
     if (n) {
       say(144, 32, 'SECRET CHALLENGES', true); say(128, 48, 'SUN:   0'); say(128, 64, 'MOON:  0'); say(128, 80, 'STARS: 0');
-      say(n === 4 ? 160 : 168, 96, [, 'SUN ROOM', 'MOON ROOM', 'STARS ROOM', 'CHANGING ROOM'][n], true); say(128, 112, 'LOCKED.');
+      say(n === 4 ? 160 : 168, 96, [, 'SUN ROOM', 'MOON ROOM', 'STARS ROOM', 'CHANGING ROOM'][n], true); say(128, 112, n === 4 && r.prizes[3] === 3 ? 'LADY IN RED...' : 'LOCKED.');
       return out;
     }
     say(160, 32, 'TOP DEFILERS', true); say(128, 48, 'MONEY:  ' + b.money); say(128, 64, 'KILLS:  ' + b.kills); say(128, 80, 'SAVES:  ' + b.saves);

@@ -24,6 +24,7 @@ const game = symbols('game');
 const title = symbols('title');
 const ending = symbols('ending');
 const credits = symbols('credits');
+const scores = symbols('scores');
 const olmecDir = path.join(dir, '..', 'olmec-game');
 const bossFile = path.join(olmecDir, 'olmec.sym');
 const boss = fs.existsSync(bossFile) ? Object.fromEntries(fs.readFileSync(bossFile, 'latin1')
@@ -32,18 +33,26 @@ const roomFile = path.join(olmecDir, 'olmec-game.sym');
 const room = fs.existsSync(roomFile) ? Object.fromEntries(fs.readFileSync(roomFile, 'latin1')
   .trim().split('\n').map(line => [line.slice(5), parseInt(line, 16)])) : {};
 const roomStep = room['L-STEP'] ?? 0;
+// WHOLE=spelunker|damsel|tunnel uses the real title and cave doors, with
+// placed exits in 1-15 and the recorded pads in 16. The fixture supplies the
+// seed, qualifying trophy records, and the fight's usual test inventory.
+// FRONT=1 visits each title entrance, dies from pause, and enters again.
+const whole = process.env.WHOLE;
+const front = process.env.FRONT === '1';
+const hero = ['spelunker', 'damsel', 'tunnel'].indexOf(whole);
+if (whole) assert(hero >= 0, 'WHOLE must be spelunker, damsel or tunnel');
 const rescue = process.env.ROUTE === 'rescue';
-const route = rescue || process.env.ROUTE === '1' ?
+const route = whole || rescue || process.env.ROUTE === '1' ?
   (room.L_RISER ? require('./olmec-worship-route') : require('./olmec-route')) : null;
-const fullCredits = !route || process.env.FULL_CREDITS === '1';
+const fullCredits = whole || !route || process.env.FULL_CREDITS === '1';
 const roomPictures = new Map([[150, 'room-start'], [route?.pitStep ?? 2180, 'pit']]);
 if (route) roomPictures.set(route.pads.length - 12, 'door');
 const BANK = { notice: 0x9b, title: 0xd7, scores: 0xd5, ending: 0xd6, credits: 0xbe };
-const PAD = { right: 1, left: 2, up: 8, start: 16, b: 64 };
+const PAD = { right: 1, left: 2, up: 8, start: 16, select: 32, b: 64, a: 128 };
 const wishes = [], scenes = new Set(), pages = new Set();
 let frame = 0, notice = false, gameplay = false, endingFrame, creditsFrame, returnFrame, arrival;
 let steps = 0, stepStart = 0, doorFrame, doorStep, doorHp, routePad = 0, lastLate = 0;
-let damsel, rescuedAt;
+let damsel, rescuedAt, setSeed = false, deathCheck = false;
 let worst = 0, worstStep = 0, longest = 0, longestStep = 0;
 const timing = { calm: [0, 0], slam: [0, 0], fuse: [0, 0], blast: [0, 0] };
 const rom = fs.readFileSync(path.join(dir, 'title.nes'));
@@ -57,11 +66,11 @@ if (route && !room.L_RISER) {
 }
 
 const nes = createNes(rom, {
-  fast: true, audio: false, debug: rescue,
+  fast: true, audio: false, debug: rescue || !!whole || front,
   powerOnSeed: Math.imul(powerSeed, 0x9e3779b9) >>> 0,
   ppuPhase: (powerSeed - 1) % 3,
   watch: [game['WAIT-START'], game['PLAY-STEP'], title['TL-DRAW'], ending['EN-DRAW'], credits['CR-DRAW'], roomStep,
-    ...(route ? [game.VIEW, game.SEND_COMMIT] : [])],
+    ...(route ? [game.VIEW, game.SEND_COMMIT] : []), ...(whole ? [game['NEW-MAP']] : [])],
   writes: [game.WISH, ...(route && process.env.TRACE_ROUTE ? [game.H_HP, game.H_DEAD] : [])],
   onWrite(addr, value) {
     if (addr === game.WISH && value) wishes.push({ level: read(game.HLEVEL), value, frame });
@@ -70,7 +79,12 @@ const nes = createNes(rom, {
   onExec(pc) {
     const bank = read(game.MAPPER_BANK);
     if (bank === BANK.notice && pc === game['WAIT-START']) notice = true;
-    if (route && read(game.HLEVEL) === 16) {
+    if (whole && !setSeed && bank === BANK.notice && pc === game['NEW-MAP']) {
+      assert.equal(read(game.HLEVEL), 1, 'the title selected level 1');
+      place(game.HEAD, route.seed, 4);
+      setSeed = true;
+    }
+    if (route && !deathCheck && read(game.HLEVEL) === 16) {
       if (bank === BANK.notice && pc === game.VIEW && !steps) {
         // This direct entrance has a new game's inventory and no carry from earlier caves.
         place(game.LIFE, 4, 1);
@@ -132,6 +146,7 @@ const nes = createNes(rom, {
       }
     }
     if (bank === BANK.ending && pc === ending['EN-DRAW']) {
+      if (whole) assert.equal(read(game.HHERO), hero, 'the ending has the selected hero');
       if (rescue && endingFrame === undefined) {
         assert.equal(read(game.SAVESUM, 2), 1, 'the ending adds the level 16 rescue once');
         assert.equal(read(ending.EN_HER), 1, 'the credits inherit the rescue');
@@ -140,6 +155,7 @@ const nes = createNes(rom, {
       scenes.add(read(ending.EN_SCENE));
     }
     if (bank === BANK.credits && pc === credits['CR-DRAW']) {
+      if (whole) assert.equal(read(game.HHERO), hero, 'the credits have the selected hero');
       if (rescue && creditsFrame === undefined) assert.equal(read(credits.EN_HER), 1, 'the day credits keep the rescue');
       creditsFrame ??= frame;
       pages.add(read(credits.CR_PAGE));
@@ -195,8 +211,12 @@ function place(addr, value, size = 2) {
 }
 
 function placeHero(col, row, offset) {
-  place(game.H_X, col * 16 + 8 + offset);
-  place(game.H_Y, row * 16 + 8);
+  position(col * 16 + 8 + offset, row * 16 + 8);
+}
+
+function position(x, y) {
+  place(game.H_X, x);
+  place(game.H_Y, y);
   place(game.H_VX, 0);
   place(game.H_VY, 0);
   for (const name of ['H_DIRTY', 'H_NEAR_DIRTY', 'H_COL_DIRTY']) {
@@ -209,7 +229,7 @@ function placeHero(col, row, offset) {
 
 function tick(pad = routePad) {
   const step = steps;
-  const check = route && !checkedRoom && step === 150;
+  const check = route && !deathCheck && !checkedRoom && step === 150;
   let name = screenshots && route && roomPictures.get(step);
   if (screenshots && route && step > 0 && !awakePicture && (read(boss.OLFLAGS) & 5) === 4) {
     const x = read(boss.OLX, 2) - read(game.DISPX, 2);
@@ -270,7 +290,8 @@ function until(label, ready, limit, pad = () => routePad) {
 until('notice', () => notice, 500);
 for (let i = 0; i < 6; i++) tick();
 let playsBefore, winsBefore;
-if (route) {
+if (front) { shortcutsAndDeaths(); return; }
+if (route && !whole) {
   playsBefore = read(game.BESTS + 9, 2);
   winsBefore = read(game.BESTS + 13, 2);
   place(game.HEAD, route.seed, 4);
@@ -286,6 +307,16 @@ if (route) {
 } else playAllLevels();
 
 function playAllLevels() {
+  if (whole) {
+    // Qualify at the lowest original target for each trophy.
+    if (hero === 1) place(game.BESTS + 7, 8);
+    if (hero === 2) {
+      place(game.BESTS, 200000, 3);
+      place(game.BESTS + 3, 600);
+      place(game.BESTS + 5, 120);
+      place(game.BESTS + 7, 8);
+    }
+  }
   tick(PAD.start);
   tick(PAD.start);
   tick();
@@ -293,6 +324,17 @@ function playAllLevels() {
   until('title', () => inTitle() && read(title.TL_STATE) > 0, 350);
   playsBefore = read(game.BESTS + 9, 2);
   winsBefore = read(game.BESTS + 13, 2);
+  if (whole && hero === 1) {
+    waitForTitleHero();
+    until('scores door', () => read(game.MAPPER_BANK) === BANK.scores &&
+      read(scores.SC_PRIZES + 3) === 3, 700, () => walkTo(152));
+    changeHero(1, scoresAlcove);
+    until('title from scores', () => inTitle() && read(title.TL_WHO) === 2, 700, () => walkTo(24));
+  } else if (whole && hero === 2) {
+    waitForTitleHero();
+    changeHero(2, i => upperDoor(72, i));
+    until('down from the Shortcut House', () => read(game.H_Y, 2) >= 176, 280, () => PAD.right);
+  }
   let titleReady = false;
   until('start door', () => titleReady && !inTitle(), 900, i => {
     const x = read(game.H_X, 2);
@@ -316,6 +358,24 @@ function playAllLevels() {
     assert(read(game.ROWS) >= 34, `level ${level} height`);
     if (level === 16) assert.equal(read(game.ROWS), 55, 'last room height');
 
+    if (whole) {
+      assert.equal(read(game.HHERO), hero, `selected hero at level ${level}`);
+      assert.equal(seed, route.seed);
+      if (level === 1) {
+        assert.deepEqual(['LIFE', 'BOMBS', 'ROPES'].map(name => read(game[name])),
+          hero === 2 ? [2, 0, 0] : [4, 4, 4], 'the selected hero’s starting supplies');
+      }
+      if (level === 16) {
+        if (hero === 0) checkRoomDeath();
+        until('recorded route to the final door',
+          () => doorFrame !== undefined || read(game.H_DEAD), 3 * route.pads.length + 400);
+        assert(doorFrame !== undefined, `the replay died at step ${steps}`);
+        assert.equal(doorStep, route.pads.length, 'the last recorded pad enters the door');
+        assert(doorHp > 0 && doorHp < 0x8000 && checkedRoom, 'the hero and the room passed the fight');
+        routePad = 0;
+        break;
+      }
+    }
     for (let i = 0; i < 8; i++) tick();
     if (level === 16) {
       if (boss && read(game.HEND) === 255) {
@@ -342,6 +402,106 @@ function playAllLevels() {
   }
 }
 
+function walkTo(x) {
+  const here = read(game.H_X, 2);
+  if (Math.abs(here - x) > 5) return here > x ? PAD.left : PAD.right;
+  return read(game.H_VX, 2) ? 0 : PAD.up;
+}
+
+function waitForTitleHero() {
+  until('hero in title', () => read(title.TL_WHO) === 2, 400, i => i % 16 < 8 ? PAD.start : 0);
+}
+
+function upperDoor(x, i) {
+  const here = read(game.H_X, 2);
+  const y = read(game.H_Y, 2);
+  const state = read(game.H_STATE, 2);
+  const catching = PAD.up | (state !== 14 && i % 20 < 10 ? PAD.a : 0);
+  if (y > 136) return state === 14 || Math.abs(here - 216) <= 6
+    ? catching : here < 216 ? PAD.right : PAD.left;
+  if (state === 14) return y > 112 ? PAD.up : PAD.left | (i & 1 ? PAD.a : 0);
+  if (Math.abs(here - x) > 5) return here > x ? PAD.left : PAD.right;
+  return read(game.H_VX, 2) ? 0 : i % 12 < 6 ? PAD.up : 0;
+}
+
+function scoresAlcove(i) {
+  const x = read(game.H_X, 2);
+  const y = read(game.H_Y, 2);
+  const state = read(game.H_STATE, 2);
+  if (state === 23) return i % 4 ? 0 : PAD.a;
+  if (y === 152 && state >= 10 && state <= 13) {
+    if (x < 52) return PAD.right;
+    if (x > 60) return PAD.left;
+    return read(game.H_VX, 2) ? 0 : i % 12 < 6 ? PAD.up : 0;
+  }
+  return x < 28 ? PAD.right : PAD.right | (i % 40 < 36 ? PAD.a : 0);
+}
+
+function changeHero(wanted, pads) {
+  until('changing door', () => read(game.HHERO) === wanted, 650, pads);
+  for (let i = 0; i < 8; i++) tick(0);
+  console.log(`selected hero ${wanted} at frame ${frame}`);
+}
+
+function shortcutsAndDeaths() {
+  place(game.TUNNELS, 3, 1); // All tunnels paid for on this profile.
+  const paid = nes.debug.snapshot();
+  const atTitle = () => read(game.MAPPER_BANK) === BANK.title && read(title.TL_WHO) === 2;
+  const atLevel = level => gameplay && read(game.HLEVEL) === level && read(game.MODE) === 0 &&
+    !read(game.LOADING, 2) && !read(game.WISH, 2) && read(game.H_TIME, 2) > 0;
+  for (const [level, x] of [[1, 72], [5, 40], [9, 104], [13, 168]]) {
+    nes.debug.restore(paid);
+    gameplay = false;
+    for (let i = 0; i < 4; i++) tick(PAD.start);
+    waitForTitleHero();
+    const door = level === 1 ? () => walkTo(x) : i => upperDoor(x, i);
+    until(`door to level ${level}`, () => atLevel(level), 1200, door);
+    assert.equal(read(game.SHORTCUT), Number(level > 1));
+    const seed = read(game.HEAD, 4);
+    tick(0);
+    until('pause page', () => read(game.MAPPER_BANK) === game.PAUSE_BANK, 180, i => i % 16 < 8 ? PAD.start : 0);
+    for (let i = 0; i < 20; i++) tick(0);
+    until('death from pause', () => read(game.H_DEAD) !== 0, 170, () => PAD.select | PAD.b);
+    finishDeath(level, atTitle);
+    gameplay = false;
+    until(`restart level ${level}`, () => atLevel(level), 1200, door);
+    assert.notEqual(read(game.HEAD, 4), seed, 'restart generated a new cave');
+    assert.deepEqual(['LIFE', 'BOMBS', 'ROPES'].map(name => read(game[name])), [4, 4, 4]);
+    console.log(`level ${level} opened at seed ${seed}, died, returned to scores and title, restarted at seed ${read(game.HEAD, 4)}`);
+  }
+  assert.equal(nes.warnings.size, 0, [...nes.warnings].join('; '));
+}
+
+function finishDeath(level, atTitle) {
+  const before = read(game.BESTS + 11, 2);
+  const since = wishes.length;
+  until('game over', () => wishes.slice(since).some(wish => wish.value === 4 && wish.level === level), 400, () => 0);
+  until('death recorded', () => read(game.BESTS + 11, 2) === before + 1, 400, () => 0);
+  for (let i = 0; i < 120; i++) tick(0);
+  until('title after death', atTitle, 1100, i => read(game.MAPPER_BANK) === BANK.scores
+    ? walkTo(24) : i % 24 < 12 ? PAD.start : 0);
+}
+
+function checkRoomDeath() {
+  // Branch from normal level 16 arrival, fall into the lava, then resume
+  // the winning run from the exact pre-death checkpoint.
+  const checkpoint = nes.debug.snapshot();
+  const start = frame;
+  const priorWishes = wishes.length;
+  deathCheck = true;
+  position(320, 774);
+  until('Olmec room lava death', () => read(game.H_DEAD), 130, () => 0);
+  finishDeath(16, () => read(game.MAPPER_BANK) === BANK.title && read(title.TL_WHO) === 2);
+  gameplay = false;
+  until('new game after Olmec death', () => gameplay && read(game.HLEVEL) === 1 &&
+    read(game.MODE) === 0 && !read(game.LOADING, 2), 1200, () => walkTo(72));
+  console.log('level 16 lava death returned to scores and title, restarted at level 1');
+  nes.debug.restore(checkpoint);
+  deathCheck = false;
+  frame = start;
+  wishes.length = priorWishes;
+}
+
 until('ending', () => endingFrame !== undefined, 900);
 assert(wishes.some(wish => wish.level === 16 && wish.value === 5 && wish.frame <= endingFrame),
   'the final exit must request the ending');
@@ -364,13 +524,27 @@ until('title after the credits', () => returnFrame !== undefined, 6500, () => {
   scoreFrames++;
   return scoreFrames > 90 && scoreFrames % 16 < 8 ? PAD.up : 0;
 });
+if (whole) {
+  assert.deepEqual(wishes.filter(wish => wish.value === 1 && wish.level < 16).map(wish => wish.level),
+    Array.from({ length: 15 }, (_, i) => i + 1), 'all cave doors requested the next level in order');
+  assert(scoreFrames > 90, 'saw the scores room after the credits');
+}
 if (route && fullCredits) assert.equal(pages.size, 7, 'all credits pages played');
 assert.equal(read(game.BESTS + 9, 2), playsBefore + 1, 'one completed game is saved');
 assert.equal(read(game.BESTS + 13, 2), winsBefore + 1, 'one win is saved');
+if (rescue) assert.equal(read(game.BESTS + 7, 2), 1, 'the rescue is saved exactly once');
 const saved = Buffer.from(nes.prgRam.subarray(game.BESTS - 0x6000, game.BESTS - 0x6000 + 15));
 assert([0x3F00, 0x3F80].some(offset => nes.prgRam[offset] === 0xA5 &&
   nes.prgRam[offset + 1] === 2 && saved.equals(nes.prgRam.subarray(offset + 8, offset + 23))),
 'the battery record contains the saved scores');
+if (whole) {
+  const restart = createNes(rom, { fast: true, audio: false, powerOnSeed: powerSeed + 1 });
+  restart.prgRam.set(nes.prgRam.subarray(0x3F00, 0x3F99), 0x3F00);
+  for (let i = 0; i < 170; i++) restart.frame();
+  const bests = game.BESTS - 0x6000;
+  assert(saved.equals(restart.prgRam.subarray(bests, bests + 15)), 'a cold boot loaded the exact saved scores');
+  console.log(`power cycle recovered serial record with ${playsBefore + 1} plays and ${winsBefore + 1} wins`);
+}
 assert.equal(nes.warnings.size, 0, [...nes.warnings].join('; '));
 console.log(`ending at frame ${endingFrame}, credits at frame ${creditsFrame}, pages ${[...pages].join(', ')}, title at frame ${returnFrame}, saved plays ${playsBefore + 1}, wins ${winsBefore + 1}`);
 if (route) {

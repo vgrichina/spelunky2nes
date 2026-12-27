@@ -69,7 +69,7 @@ function run({ bests = ZERO, news = {}, pads, until, look, m = machine() }) {
 }
 function compare(m, r, sounds, where) {
   const b = (n, i = 0) => m.byte(n, i), h = r.hero, s = (what, got, want) => same(what, got, want, where);
-  s('event', b('SC_EVENT'), r.event ? 1 : 0); s('door', b('SC_EXIT') > 0, !!r.exit);
+  s('event', b('SC_EVENT'), r.event ? 1 : 0); s('door', b('SC_EXIT') > 0, !!r.exit); s('hero', b('HHERO'), r.who);
   s('x', m.word('H_X'), h.x); s('y', m.word('H_Y'), h.y);
   if (!r.exit) for (const [n, v] of [['H_VX', h.vx], ['H_VY', h.vy], ['H_STATE', h.state], ['H_FACE', h.facing], ['H_WHIPPING', +!!h.whipping], ['H_WHIPTIMER', h.whipTimer || 0]]) s(n, n[2] === 'W' ? b(n) : m.word(n), v);
   s('block x', m.word('H_BLOCKS'), r.block.x); s('block y', m.word(at('H_BLOCKS') + 2), r.block.y);
@@ -77,7 +77,7 @@ function compare(m, r, sounds, where) {
   s('shift', b('SC_SCROLL') > 0, r.scroll > 0); s('shift at most 8', b('SC_SCROLL') < 9, true); s('sprites shift', b('CAMY'), 24 + b('SC_SCROLL'));
   for (let i = 0; i < 4; i++) s('cup ' + i, b('SC_PRIZES', i), r.prizes[i]);
   s('numbers', JSON.stringify(m.bests()), JSON.stringify(Object.fromEntries(ORDER.map(([n]) => [n, r.bests[n]])))); s('tunnels', b('TUNNELS') | b('TUNNELS', 3) << 8, r.cleared ? 0 : 0x101);
-  const mask = 1 << r.section() | (!r.section() && r.bests.wins ? 32 : 0) | (!r.section() && !r.pushed && r.block.x > SCORES.warn ? 64 : 0); s('texts', b('SC_MASK'), mask);
+  const mask = (r.section() === 4 && r.prizes[3] === 3 ? 128 : 1 << r.section()) | (!r.section() && r.bests.wins ? 32 : 0) | (!r.section() && !r.pushed && r.block.x > SCORES.warn ? 64 : 0); s('texts', b('SC_MASK'), mask);
   const cries = r.sounds.filter(n => n in EFFECT).map(n => EFFECT[n]); for (const c of cries) s('sound ' + c, sounds.includes(c), true); for (const c of Object.values(EFFECT)) if (!cries.includes(c)) s('no sound ' + c, sounds.includes(c), false);
 }
 function someBests(roll) { return { money: roll(3) ? roll(300000) : roll(10) * 50000, time: roll(3) ? 300 + roll(800) : 0, kills: roll(160), saves: roll(12), plays: roll(70000) % 65536, deaths: roll(900), wins: roll(3) ? 1 + roll(40) : 0 }; }
@@ -118,7 +118,7 @@ const parts = {
       places.add(r.section());
       const nt = [...art.record.subarray(0, 960)], ex = [...art.record.subarray(0x400, 0x400 + 960)]; ex[0] = ex[1];
       const say = (c, l, s, a) => [...String(s)].forEach((q, i) => { nt[l * 32 + c + i] = q.charCodeAt(0); ex[l * 32 + c + i] = a; }), thing = (n, c, l, w = 2, h = 2) => { for (let i = 0; i < w * h; i++) { const p = (l + (i / w | 0)) * 32 + c + i % w; nt[p] = art.things + n * 4 + i; ex[p] = art.attrs[n * 4 + i]; } };
-      r.prizes.forEach((p, i) => { if (p) thing(p - 1, SCORES.prizes[i][1] / 8, SCORES.prizes[i][2] / 8); }); if (r.pushed) thing(3, 22, 24);
+      r.prizes.forEach((p, i) => { if (p) thing(p - 1, SCORES.prizes[i][1] / 8, SCORES.prizes[i][2] / 8); }); if (r.pushed) thing(3, 22, 24); if (r.prizes[3] === 3) thing(5, 6, 18);
       for (const [x, y, s, yellow] of r.texts()) say(y === 216 ? 3 : x / 8 - 4, y / 8, s, yellow ? 0x7F : 0xFF);
       NEWS.forEach((n, i) => { if (r.news[n]) thing(4, 28, 6 + 2 * i, 2, 1); });
       const hx = m.word('H_X'), hy = m.word('H_Y'), shot = m.nes.screen;
@@ -151,7 +151,7 @@ const parts = {
       const win = !roll(3), g = { money: roll(4) ? roll(400000) : b.money, minutes: roll(5) ? roll(30) : roll(900), part: roll(2000), sum: roll(5) ? roll(200) : roll(3) ? Math.max(0, b.kills - 200 + roll(3)) : 65000, more: Array.from({ length: 24 }, () => roll(8)), saves: roll(16), last: roll(3), usedShortcut: !roll(4) };
       const kills = g.sum + g.more.reduce((a, v) => a + v, 0), damsels = g.saves + (win ? g.last : 0);
       const n = updateBests(b, { money: g.money, time: (g.minutes * 2000 + g.part) * 30, kills, damsels, usedShortcut: g.usedShortcut }, win);
-      m.put('TUNNELS', roll(4) | roll(200000) << 8, 4); m.nes.ram[x] = win ? 3 : 2; m.put('MONEY', g.money, 3); m.put('GMIN', g.minutes, 2); m.put(at('GMIN') + 2, g.part, 2); m.put('KILLSUM', g.sum, 2); m.put('SAVESUM', g.saves, 2); m.put('SHORTCUT', +g.usedShortcut, 1); m.put('NEWS', 0, 1);
+      m.put('TUNNELS', roll(4) | roll(200000) << 8, 4); m.nes.ram[x] = win ? 3 : 2; m.put('MONEY', g.money, 3); m.put('GMIN', g.minutes, 2); m.put(at('GMIN') + 2, g.part, 2); m.put('KILLSUM', win ? kills : g.sum, 2); m.put('SAVESUM', win ? damsels : g.saves, 2); m.put('SHORTCUT', +g.usedShortcut, 1); m.put('NEWS', 0, 1);
       for (let i = 0; i < 8; i++) m.put(at('KILLS') + i, g.more[i], 1); for (let i = 0; i < 16; i++) m.put(0x7E13 + i, g.more[8 + i], 1); m.put(0x71F8, g.last, 1);
       want = [JSON.stringify(b), NEWS.reduce((a, q, i) => a | (n[q] ? 1 << i : 0), 0)]; games++; for (const q in n) { news++; note('new ' + q); }
     };

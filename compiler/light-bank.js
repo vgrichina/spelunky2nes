@@ -6,7 +6,7 @@
 // that only its test needs. Its strips and map edits are copies of the engine's words with the masks in them, so a level
 // with light runs the engine's own code. The doors are at BFE8, three bytes each: LIT_BEGIN, LIT_STEP, LIT_SEEN, PREPARE_STAGE_DIRTY, PREPARE_DIRTY.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
-const TABLES = 0xD000, COPIED = 0xC500, END = 0xD2C0;   // in bank 22, and where they come to be in PRG-RAM bank 2
+const TABLES = 0xD000, COPIED = 0xC500, END = 0xD4F0;   // in bank 22, and where they come to be in PRG-RAM bank 2
 const DOORS = ['LIT_BEGIN', 'LIT_STEP', 'LIT_SEEN', 'PREPARE_STAGE_DIRTY', 'PREPARE_DIRTY'];
 module.exports = { TABLES, COPIED, END, DOORS };
 if (require.main !== module) return;
@@ -73,14 +73,22 @@ change('  ldx L_CUR_SLOT\n  lda #0\n  sta L_PENDING,x\n  sta L_SCAN_DY\n', '  ld
 // The pattern behind floors: GL_TABLES brings it, with its mark, to where the level has it.
 change('ldy L_BACKDROP_READY', 'ldy $DD80');
 // The bank is full: words that call nothing in it run from RAM, in holes between the tables.
-const HOLES = { GL_WAY: 0xC600, GL_DROP: 0xC660, GL_FREE: 0xC700, GL_ADD: 0xC748, L_BACKDROP_TILE: 0xC780, GL_GROW: 0xCC74 }, inRam = [];
+const HOLES = { GL_WAY: 0xC600, GL_DROP: 0xC660, GL_FREE: 0xC700, GL_ADD: 0xC748, L_BACKDROP_TILE: 0xC780, GL_GROW: 0xCC74, GL_TEMPLE: 0xD400, GL_SMASH_LIGHT: 0xD4A0 }, inRam = [];
 for (const n of Object.keys(HOLES)) { const w = words(body).find(w => w.name === n); if (!w) throw Error('no ' + n); inRam.push(w); change(w.text, ''); }
 const made = new Set([...body.matchAll(/^(?:CODE|[0-9A-F]+ CONSTANT) (\S+)/gm)].map(m => m[1]));
 const numbers = [...own0].filter(([n]) => !made.has(n)), names = new Set((body + inRam.map(w => w.body).join('')).replace(/\\ .*$/gm, '').match(/[A-Za-z_]\w*/g));
 const consts = new Map([...numbers, ...Object.entries(PLACES), ...Object.entries(HOLES)]);
 for (const n of names) if (n.length > 1 && !made.has(n) && !consts.has(n) && game.has(n)) consts.set(n, game.get(n));
 for (const [n, t] of [['IT_LAMP', 'lamp'], ['IT_LAMPRED', 'lampRed'], ['IT_FLARECRATE', 'flareCrate']]) consts.set(n, THING[t]);
-consts.set('L_SAVED_BANK', 0xD3F5).set('LIGHT_DATA', 128 | require('./game-bank').PRG.more).set('LIGHT_TABLES', TABLES).set('LIGHT_CHUNKS', Math.ceil(ram.length / 64));
+const { KIND } = require('./kinds').romKinds(true);
+const templeLooks = require('../build/art/temple/looks.json');
+for (const [name, value] of Object.entries({
+  GL_SPEAR: KIND.spearTop, GL_SMASH: KIND.smashTrap, GL_LAVA: KIND.lavaTop, GL_SPURT: KIND.lavaSpurt,
+  GL_LIT_SPEAR: templeLooks.sSpearTrapLit, GL_LIT_SMASH: templeLooks.sSmashTrapLit,
+})) consts.set(name, value);
+consts.set('L_SAVED_BANK', 0xD3F5).set('LIGHT_DATA', 128 | require('./game-bank').PRG.more)
+  .set('LIGHT_TABLES', TABLES).set('LIGHT_CHUNKS', (0xD2C0 - COPIED) / 64)
+  .set('LIGHT_CODE_SRC', TABLES + 0xD400 - COPIED).set('LIGHT_CODE_DST', 0xD400);
 for (const n of [...fixed, 'SHOW-CREATURES']) { const a = game.get(n); if (fixed.includes(n) && !(a >= 0x8000 && a < 0xA000 || a >= 0xE000)) throw Error(n + ' is not where the light can call it: ' + a?.toString(16)); }
 fs.writeFileSync(at('all.fth'), 'HEX\n' + [...consts].map(([n, v]) => v.toString(16).toUpperCase().padStart(4, '0') + ' CONSTANT ' + n + '\n').join('') + body + 'HEX\nCODE MAIN\n' + DOORS.map(n => '  jmp ' + n + '\n').join('') + 'END-CODE\n');
 const swap = (s, a, b) => { if (s.split(a).length !== 2) throw Error('cross.js has changed: ' + a); return s.replace(a, () => b); };

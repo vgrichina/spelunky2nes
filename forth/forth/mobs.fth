@@ -88,7 +88,7 @@ OTIMERL CONSTANT MTIME \ counter
 OWIDTH CONSTANT MWIN0
 OHEIGHT CONSTANT MWIN1 \ OFACE: 1 right, 0 left
 
-\ OEXTRA of a caveman: bits 0-2 steps until he looks out again, bit 6 lies still, bit 7 has bounced.
+\ OEXTRA of a caveman: bits 0-2 steps until he looks out again, bit 5 fatal spear wound, bit 6 lies still, bit 7 has bounced.
 \ OEXTRA of a shopkeeper: bits 0-2 kind of his shop, 1-7, 0 the one with the ankh; bits 3-5 his number, bits 6 and 7 as above.
 \ MOBS_INIT puts both into the fourth byte of the thing, and there bit 6: he guards the exit.
 \ Fourth byte of a thing: bit 7 it has been made, bit 6 a caveman that attacks from the start

@@ -16,6 +16,9 @@ if (what === 'mines') {
   // the game's own way to the creatures of banks 40-45: bank 15 names their bank, 45 first if a spear is out ($7F77); bodies that fly are theirs in all of levels 5-16
   const F = 'forth/forth/', types = '  lda OTYPE,x\n  cmp #85\n  bcc mines\n  cmp #$E0\n  bcs mines\n';
   edit(F + 'mobs.fth', '\nb: lda #$91\n  rts\nb23:', `\nb:${types.slice(1)}  lda $7F77\n  bne spear\n  lda #$A8\n  rts\nspear: lda #$AD\n  rts\nmines: lda #$91\n  rts\nb23:`);
+  // A native creature also takes its turn after bank 45 when a spear is out.
+  edit(F + 'mobs.fth', 'human: cpx MHOLDS\n  beq b\nb16:', 'human: cpx MHOLDS\n  beq b\n  lda $7F77\n  bne spear\nb16:');
+  edit(F + 'mobs.fth', '  cmp #MT_SHOPKEEPER\n  beq b23\n  cmp #MT_BULLET', '  cmp #MT_SHOPKEEPER\n  bne bullet\n  lda $7F77\n  bne spear\n  beq b23\nbullet: cmp #MT_BULLET');
   edit(F + 'mobs-shop.fth', /^(CODE MBODIES .*\n)  jsr MCOMES\n/m, '$1  lda AREA_NUMBER\n  beq mines\n  rts\nmines: jsr MCOMES\n');
   // a look that has met the hero goes on in bank 50: hawkmen run at him too. There AHAWKMAN takes it
   edit(F + 'mobs-big.fth', '  jsr MALERT\ngone: inc MFATE\n  rts\n', '  jsr MALERT\n  inc MFATE\n  pla\n  pla\n  lda #$B2\n  rts\ngone: inc MFATE\n  rts\n');

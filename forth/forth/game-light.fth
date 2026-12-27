@@ -12,7 +12,8 @@ D2C0 CONSTANT OBJN     \ per slot: its number among the lamps + 1
 D300 CONSTANT LASTX    \ its tile
 D340 CONSTANT LASTY
 D380 CONSTANT STILL    \ steps in it
-D3C0 CONSTANT S_KIND   \ per lamp: 0 none, 1 a thing not made yet, 2 a thing, 3 arrow trap, 4 lamp under a ceiling
+D3C0 CONSTANT S_KIND   \ per lamp: 0 none, 1 unborn thing, 2 thing, 3 terrain, 4 hanging lamp
+                      \ For terrain, S_ID is its original cell kind
 D3D0 CONSTANT S_ID
 D3E0 CONSTANT M_OBJ    \ per moving light, 1 and 2: its slot + 1
 D3E0 CONSTANT GWANT    \ lamps wait to grow or go
@@ -248,16 +249,22 @@ trap: ldx L_LAMPS,y
   pla
   tax
   cpx #4
-  bne traps
+  bne terrain
   tya
-  bne sure
+  bne there
 goes: beq gone
-traps: cpy #IK_ARROWLEFT
-  beq sure
-  cpy #IK_ARROWRIGHT
+terrain: tya
+  ldy GN
+  cmp S_ID,y
   bne goes2
 sure: cpx #3
   bne there
+  ldy GN
+  lda S_ID,y
+  cmp #GL_LAVA
+  beq there
+  cmp #GL_SPURT
+  beq there
   lda #12
   sta GPEN
 there: jsr GL_WAY
@@ -500,7 +507,11 @@ CODE GL_FIND \ all of it, then his own light
   jsr GL_FREE
   jsr GL_LAMPS
   jsr GL_THINGS
-  lda HX4
+  lda AREA_NUMBER
+  cmp #3
+  bne hero
+  jsr GL_SMASH_LIGHT
+hero: lda HX4
   lsr a
   sta L_WANTED
   lda HY4
@@ -643,7 +654,8 @@ cell: lda L_LAMP_COUNT
   beq trap
   cmp #IK_ARROWRIGHT
   bne no
-trap: ldx #3
+trap: sta GN
+  ldx #3
   ldy GX4
   lda GY4
   jsr GL_ADD
@@ -657,6 +669,109 @@ no: inc GX4
   lda GY4
   cmp L_TILE_ROWS
   bcc row
+done: lda AREA_NUMBER
+  cmp #3
+  bne out
+  jmp GL_TEMPLE
+out: rts
+END-CODE
+CODE GL_TEMPLE \ fill remaining static slots with traps first, then lava edges
+  lda #0
+  sta GPEN
+pass: lda #1
+  sta GY4
+row: lda #1
+  sta GX4
+cell: lda L_LAMP_COUNT
+  cmp #12
+  bcs done
+  ldy GX4
+  lda GY4
+  jsr GL_CELL
+  sta GN
+  ldx GPEN
+  bne pools
+  cmp #GL_SPEAR
+  beq look
+  cmp #GL_SMASH
+  bne next
+  beq look
+pools: cmp #GL_LAVA
+  beq edge
+  cmp #GL_SPURT
+  bne next
+edge: tya
+  and #1
+  beq add
+  dey
+  lda (PTR),y
+  cmp #GL_LAVA
+  beq next
+  cmp #GL_SPURT
+  beq next
+  bne add
+look: ldx GY4
+  lda L_LOOK_LO,x
+  sta PTR
+  lda L_LOOK_HI,x
+  sta PTR+1
+  lda (PTR),y
+  cmp #GL_LIT_SPEAR
+  beq add
+  cmp #GL_LIT_SMASH
+  bne next
+add: ldx #3
+  ldy GX4
+  lda GY4
+  jsr GL_ADD
+next: inc GX4
+  inc GX4
+  lda GX4
+  cmp #84
+  bcc cell
+  inc GY4
+  inc GY4
+  lda GY4
+  cmp L_TILE_ROWS
+  bcc row
+  lda GPEN
+  bne done
+  inc GPEN
+  jmp pass
+done: rts
+END-CODE
+CODE GL_SMASH_LIGHT \ a moving lit smash trap can use the second moving light once the items have chosen
+  lda M_OBJ+2
+  bne done
+  sta L_WANTED+8
+  ldx LOOSE
+each: cpx H_BLOCKCOUNT
+  bcs done
+  lda BFALL,x
+  cmp #$41
+  beq lit
+  inx
+  bne each
+lit: txa
+  asl a
+  asl a
+  tax
+  ldy H_BLOCKS+1,x
+  lda H_BLOCKS,x
+  jsr GL_QUARTER
+  clc
+  adc #2
+  lsr a
+  sta L_WANTED+6
+  ldy H_BLOCKS+3,x
+  lda H_BLOCKS+2,x
+  jsr GL_QUARTER
+  clc
+  adc #2
+  lsr a
+  sta L_WANTED+7
+  lda #4
+  sta L_WANTED+8
 done: rts
 END-CODE
 CODE GL_TABLES \ LOOK of the level, then our own tables. DIRTY is free while the picture is off
@@ -676,7 +791,21 @@ backdrop: jsr same
   sta PTR+1
   ldx #LIGHT_CHUNKS
   lda #LIGHT_DATA
+  jsr L_COPY_TABLES
+  lda AREA_NUMBER
+  cmp #3
+  bne done
+  lda #>LIGHT_CODE_SRC  \ skip the live lighting state, including the saved data stack
+  sta PTR+1
+  lda #>LIGHT_CODE_DST
+  sta DEST+1
+  lda #0
+  sta PTR
+  sta DEST
+  ldx #4
+  lda #LIGHT_DATA
   jmp L_COPY_TABLES
+done: rts
 same: sta PTR+1
   sta DEST+1
   lda #0

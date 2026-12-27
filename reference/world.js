@@ -539,11 +539,16 @@ function createWorld(level=1,seed=1,options={}){
             if(o){world.held=o;o.held=true;o.static=false;if(o.type==='goldIdol')triggerIdol(o);
                 if(o.type==='bow'&&o.new){o.new=false;world.arrows+=6;}
                 if(!o.cost&&(supplies[o.type]||gearTypes.has(o.type)))acquire(o);}
-            if(o||H.ground(h))return;                                           // in the air he swings if nothing is in his reach, oPlayer1.gml:1448, 1474
+            if(o||H.ground(h))return;                                           // in the air, a hero with a whip can swing
         }
         if(world.held){useHeld(pad);return;}
         if(!h.whipping&&h.state!==H.STATE.DUCKTOHANG){
-            h.whipping=true;h.whipTimer=13;world.whipHit=new Set();world.attackType='whip';
+            if(world.state?.isTunnelMan){
+                if(!H.ground(h))return;
+                h.whipping=true;h.whipTimer=13;h.cantJump=11;world.attackType='mattock';
+            }else{
+                h.whipping=true;h.whipTimer=13;world.whipHit=new Set();world.attackType='whip';
+            }
         }
     }
     // oPlayer1.gml:1571-1580: the nearest enemy that touches the box at his feet, if it is stunned or dead.
@@ -579,11 +584,11 @@ function createWorld(level=1,seed=1,options={}){
     function swing(){
         const type=world.attackType,mattock=type==='mattock',blade=blades[type],n=blade.steps-h.whipTimer--+1,front=n>4;   // n = 0 in the step of the press
         if(h.whipTimer<2)h.whipping=false;
-        const was=world.whipSide;
-        if(n===1||mattock&&n===2)world.whipSide=-h.facing;
+        const builtin=mattock&&world.state?.isTunnelMan&&!world.held,was=world.whipSide;
+        if(n===1||mattock&&!builtin&&n===2)world.whipSide=-h.facing;
         if(n===5||n===(mattock?11:8))world.whipSide=h.facing;
         if(n===2)world.whipFirst=was;
-        const blows=!n||n>=blade.steps||world.held?.type!==type||n===4&&!mattock?[]:mattock&&(n===2||n===3)?[world.whipFirst,world.whipSide]:[world.whipSide];
+        const blows=!n||n>=blade.steps||(!builtin&&world.held?.type!==type)||n===4&&(!mattock||builtin)?[]:mattock&&!builtin&&(n===2||n===3)?[world.whipFirst,world.whipSide]:[world.whipSide];
         for(const side of blows){
             let [x,y,w,ht]=front?blade.front[blade.at(n-5)]:blade.back;
             if(side<0)x=-x-w;
@@ -609,7 +614,7 @@ function createWorld(level=1,seed=1,options={}){
         if(hit.movable||area&&(hit.id||hit.ownerId)&&hit.type!=='olmec')remove(objects.find(o=>o.id===hit.ownerId)||hit);else if(area&&C.resting?.(world,hit))remove(objects.find(o=>o.x===hit.c*16&&o.y===hit.r*16&&/^smashTrap/.test(o.type)));
         else if(map.flags(x>>4,y>>4)&BREAKABLE)breakCell(x>>4,y>>4);
         else return;
-        if(roll(20)===0){remove(world.held);if(freeSlot())spawnLoot('mattockHead',x,h.y,0,-2);}
+        if(roll(20)===0&&!world.state?.isTunnelMan){remove(world.held);if(freeSlot())spawnLoot('mattockHead',x,h.y,0,-2);}
     }
     // What the weapons' things touch, before they move in this step.
     function flights(){

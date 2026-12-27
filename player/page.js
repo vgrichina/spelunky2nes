@@ -6,68 +6,115 @@ const image = context.createImageData(256, 240), pixels = new Uint32Array(image.
 const COLOURS = createNes.PALETTE.map(c => 0xFF000000 | c >> 16 | c & 0xFF00 | (c & 0xFF) << 16);   // canvas wants red first
 const FRAME = 1000 / 60.0988;                    // an NES frame in ms
 let nes = null, rom = null;
+const levelsMenu = $('levels');
+let levelStart = null;
 
 // ---- its battery: the scores and tunnels (forth/forth/save.fth) stay in the browser, for each ROM its own. Without a store, or without
 // room in it, everything goes on as with an empty battery
 const RECORDS = [0x3F00, 0x3F99];                // both copies, in bank 1 of the PRG-RAM
 let slot = null, kept = '', seen = '';
 const battery = () => String.fromCharCode(...nes.prgRam.subarray(...RECORDS));
-function insert(data) {
-  slot = null;
-  if (!(data[6] & 2)) return;                    // the header says that there is none
-  let h = 0x811C9DC5; for (const b of data) h = Math.imul(h ^ b, 0x01000193) >>> 0;
-  slot = 'battery ' + h.toString(16);
+function insert(data, records) {
+  if (data !== rom?.data) {
+    slot = null;
+    if (data[6] & 2) {
+      let h = 0x811C9DC5; for (const b of data) h = Math.imul(h ^ b, 0x01000193) >>> 0;
+      slot = 'battery ' + h.toString(16);
+    }
+  }
+  if (!slot) return;
   try {
-    const old = atob(localStorage.getItem(slot) || '');
+    const old = records ?? atob(localStorage.getItem(slot) || '');
     if (old.length === RECORDS[1] - RECORDS[0]) for (let i = 0; i < old.length; i++) nes.prgRam[RECORDS[0] + i] = old.charCodeAt(i);
   } catch (e) {}
   kept = seen = battery();
 }
 function keep() {                                // each time a picture is shown: what has changed and then stays is kept
-  if (!slot) return;
+  if (!slot || levelStart || rom.levels && nes.prgRam[rom.levels.request] === rom.levels.practice) return;
   const now = battery();
   if (now !== kept && now === seen) { kept = now; try { localStorage.setItem(slot, btoa(now)); } catch (e) {} }
   seen = now;
 }
 
 // ---- the cartridge
-function start(name, data) {
+function start(name, data, levels, records) {
   $('warn').textContent = '';
   try {
     nes = createNes(data, { rate: audio ? audio.sampleRate : 48000, warn(text) { console.warn(text); $('warn').textContent = text; } });
-    insert(data);
-    rom = { name, data };
+    insert(data, records);
+    rom = { name, data, levels };
+    levelStart = null;
+    levelsMenu.hidden = !levels;
     document.title = name.replace(/(-release)?\.nes$/, '') + ' (NES)';
     say(document.hidden ? 'Paused' : '');
   } catch (e) { $('warn').textContent = name + ': ' + e.message; }
 }
 const say = text => { $('word').textContent = text; };
-$('reset').onclick = () => { if (rom) start(rom.name, rom.data); };
+$('reset').onclick = () => { if (rom) start(rom.name, rom.data, rom.levels); };
 $('file').onchange = async e => {
   const f = e.target.files[0];
-  if (f) start(f.name, new Uint8Array(await f.arrayBuffer()));
+  if (f) {
+    const data = new Uint8Array(await f.arrayBuffer());
+    const same = ROM.levels && data.length === bundled.length && data.every((byte, i) => byte === bundled[i]);
+    start(f.name, data, same ? ROM.levels : null);
+  }
   e.target.value = ''; e.target.blur();
 };
+levelsMenu.onchange = () => {
+  const level = Number(levelsMenu.value);
+  levelsMenu.value = '';
+  if (!rom?.levels || !Number.isInteger(level) || level < 1 || level > 16) return;
+  const hero = levelStart?.hero ?? nes.prgRam[rom.levels.hero];
+  const seed = crypto.getRandomValues(new Uint8Array(4));
+  // Reboot the cartridge so a skip can leave any room or screen. The new ROM
+  // instance loads the saved battery, then opens its mailbox at the notice.
+  start(rom.name, rom.data, rom.levels, slot ? kept : undefined);
+  levelStart = { level, hero: hero <= 2 ? hero : 0, seed };
+  clearKeys();
+  head = filled = 0; playing = false;
+  canvas.focus();
+  sound();
+};
+function sendLevel() {
+  const { request, ready, practice, wish, seed } = rom.levels;
+  if (nes.prgRam[request] === ready) {
+    nes.prgRam.set(levelStart.seed, seed);
+    nes.prgRam[request] = levelStart.level | levelStart.hero << 5;
+    nes.ram[wish] = 3;
+  } else if (nes.prgRam[request] === practice) {
+    levelStart = null;
+  }
+}
 
 // ---- the controller. A key that went down and up between two frames counts for one frame
 const A = 0x80, B = 0x40, SELECT = 0x20, START = 0x10, UP = 8, DOWN = 4, LEFT = 2, RIGHT = 1;
 const KEYS = { KeyX: A, Space: A, KeyZ: B, ShiftLeft: B, Enter: START, ShiftRight: SELECT, Tab: SELECT, ArrowUp: UP, ArrowDown: DOWN, ArrowLeft: LEFT, ArrowRight: RIGHT };
 const down = new Set();
 let tapped = 0, lastX = 0, lastY = 0;
+function clearKeys() { down.clear(); tapped = 0; }
+const control = target => target?.closest?.('button, input, select');
 addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || control(e.target)) return;
+  if (e.code === 'Escape' && !levelsMenu.hidden) {
+    e.preventDefault();
+    levelsMenu.focus();
+    return;
+  }
   const k = KEYS[e.code];
-  if (!k || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!k || e.code === 'Tab' && (e.shiftKey || document.activeElement !== canvas)) return;
   e.preventDefault();
   if (e.repeat) return;
+  if (document.activeElement !== canvas) canvas.focus();
   sound();
   down.add(e.code); tapped |= k;
   if (k & 3) lastX = k; if (k & 12) lastY = k;
 });
 addEventListener('keyup', e => {
-  if (KEYS[e.code]) { down.delete(e.code); e.preventDefault(); }
-  if (e.key === 'Meta') down.clear();            // macOS sends no keyup for keys let go while Cmd is down
+  if (down.delete(e.code)) e.preventDefault();
+  if (e.key === 'Meta') clearKeys();             // macOS sends no keyup for keys let go while Cmd is down
 });
-addEventListener('blur', () => down.clear());
+addEventListener('blur', clearKeys);
+addEventListener('focusin', e => { if (control(e.target)) clearKeys(); });
 addEventListener('click', e => { if (e.target.closest('button, label')) document.activeElement.blur(); });
 
 function gamepad() {
@@ -132,7 +179,10 @@ function tick(now) {
   let any = false;
   while (owed > FRAME / 8) {                     // a display of 60 Hz gets one frame each time, not 0 and 2
     const t = performance.now();
-    nes.pad = buttons(); nes.frame(); hear();
+    nes.pad = levelStart ? 0 : buttons();
+    nes.frame();
+    if (levelStart) sendLevel();
+    hear();
     const ms = performance.now() - t;
     busy += ms; worst = Math.max(worst, ms); made++; owed -= FRAME; any = true;
   }
@@ -151,7 +201,7 @@ function tick(now) {
   }
 }
 document.addEventListener('visibilitychange', () => {
-  down.clear();
+  clearKeys();
   say(document.hidden ? 'Paused' : '');
   if (audio) { if (document.hidden) audio.suspend(); else audio.resume(); }
   head = filled = 0; playing = false; owed = 0;
@@ -165,11 +215,19 @@ function fit() {
   $('tv').style.setProperty('--dot', k / dpr + 'px');
 }
 new ResizeObserver(fit).observe($('room'));
-$('filter').onchange = e => $('tv').classList.toggle('tv', e.target.checked);
+const FILTER = 'tv filter';
+const filter = $('filter');
+try { filter.checked = localStorage.getItem(FILTER) !== 'off'; } catch (e) { filter.checked = true; }
+$('tv').classList.toggle('tv', filter.checked);
+filter.onchange = () => {
+  $('tv').classList.toggle('tv', filter.checked);
+  try { localStorage.setItem(FILTER, filter.checked ? 'on' : 'off'); } catch (e) {}
+};
 $('full').onclick = () => {
   if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
   else ($('room').requestFullscreen || $('room').webkitRequestFullscreen).call($('room'));
 };
 
-start(ROM.name, Uint8Array.from(atob(ROM.data), c => c.charCodeAt(0)));
+const bundled = Uint8Array.from(atob(ROM.data), c => c.charCodeAt(0));
+start(ROM.name, bundled, ROM.levels);
 requestAnimationFrame(t => { before = t; tick(t); });

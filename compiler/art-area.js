@@ -21,7 +21,7 @@ const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
 const write=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),value);
 const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
-const TEMPLE_SPR=[SPR[0],SPR[1],[15,15,0x2d,0x30],SPR[3]];
+const TEMPLE_SPR=[SPR[0],[15,SPR[1][1],0x24,SPR[1][3]],[15,15,0x2d,0x30],SPR[3]];
 const TEMPLE_WALL_PALETTE=2;
 const TEMPLE_WALL=[15,0x01,0x2d,0x3d];
 const TEMPLE_LAVA=[15,0x27,0x16,0x37];
@@ -305,7 +305,9 @@ function sectionParts(im,ox,oy,start,end,pal,alignEnd){
 }
 const KING_ICE={'001035':1,'002681':1,'0059a1':2,'68adec':2,'9ddaf7':3,ffffff:3};
 const TOMB_SHADOW={'000000':1,'202020':1,'261410':1,'404040':2};
-const HAWK_SKIN={'8e5925':2,e3a688:2,ffd8b5:3,ffffff:3};
+const HAWK_INK={'000000':1,'261410':1,'400000':1,'632f1d':1,'800000':1,'808080':2,'8e5925':2,ca0000:1,e3a688:3,ff4040:2,ffd8b5:3,ffffff:3};
+const WAVE_INK={'800080':1,c000c0:2,ff40ff:2,ff80ff:2,ffc0ff:2};
+const isColoured=im=>im.data.some((v,i)=>i%4===0&&im.data[i+3]>=128&&v!==im.data[i+1]);
 
 function eyeInk(data,at){
   if(data[at+3]<128)return 0;
@@ -335,7 +337,8 @@ function colourPieces(original,ox,oy,pal,group,global,spritePalettes,area){
   let inks=fireMap;
   if(area===2&&group==='area-YetiKing')inks=KING_ICE;
   if(area===3&&group==='area-TombLord')inks=TOMB_SHADOW;
-  if(area===3&&group==='area-Hawk')inks=HAWK_SKIN;
+  if(area===3&&group==='area-Hawk')inks=HAWK_INK;
+  if(area===3&&group==='area-Psychic'&&pal===1)inks=WAVE_INK;
   let pieces,cut=0;
   const whole=hues(original);
   if(group==='area-UFO'){
@@ -412,13 +415,38 @@ function movingSolids(src,animations,global,palettes,solids){
     return {...a,frames:[...frames,...a.frames.slice(frames.length)]};
   });
 }
+// Keep the common frame numbers. Only the Temple's window tiles need a
+// substitute for medium green now that its sprite palette holds purple.
+function templeGreen(a,f,global){
+  if(a.pal!==1||f.parts.some(t=>(t.attr&3)!==1)||!f.p.includes(2))return f;
+  const {w,h}=f.original;
+  const p=f.p.map((ink,i)=>ink===2?((i%w+Math.floor(i/w))&1?1:3):ink);
+  const parts=f.parts.map(({dx,dy})=>{
+    const pixels=Buffer.alloc(128).map((_,i)=>{
+      const x=dx+a.ox+(i&7),y=dy+a.oy+(i>>3);
+      return x>=0&&x<w&&y>=0&&y<h?p[y*w+x]:0;
+    });
+    const c=canonical(pixels);global.set(c.key,c.data);
+    return {dx,dy,key:c.key,attr:1|c.flip};
+  });
+  return {...f,p,parts,legacyPixels:f.p,legacyParts:f.parts,rendered:render(p,w,h,TEMPLE_SPR[1],true)};
+}
 function areaSprites(src,base,area){
   const spritePalettes=area.number===2?ICE_SPR:area.number===3?TEMPLE_SPR:SPR;
-  const common=area.number===2||area.number===3?base.animations.map(a=>a.pal===2&&a.group!=='heroHead'?{...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))}:a):base.animations;
+  const global=new Map(base.global);
+  const common=base.animations.map(a=>{
+    if(area.number===3&&a.pal===1)return {...a,frames:a.frames.map(f=>templeGreen(a,f,global))};
+    if((area.number===2||area.number===3)&&a.pal===2&&a.group!=='heroHead')
+      return {...a,frames:a.frames.map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,spritePalettes[2],true)}))};
+    return a;
+  });
   // In the Temple a damsel can share a room with Hawkmen and two independently
   // animated Tomb Lords. Keep her resting pictures out of the lendable windows.
   const fixedFirst=area.number===3?['sDamselLeft','sDamselHoldL']:undefined;
-  const extra=[],global=new Map(base.global),types=new Map(),usedTypes=new Set(Object.values(base.meta).map(m=>m.type));
+  // The Temple's green shade reductions use a few more fixed pairs. These
+  // two loose pickups can use the stream; shop goods still use the tile map.
+  const streamRest=area.number===3?['sBombBox','sCape']:undefined;
+  const extra=[],types=new Map(),usedTypes=new Set(Object.values(base.meta).map(m=>m.type));
   const selected=src.index.sprites.filter(m=>area.sprites.test(m.name)&&!base.meta[m.name]),rates=readSpriteRates(src,new Set(selected.map(m=>m.name))),composites={};
   let next=160;
   const groups=new Map();
@@ -426,7 +454,15 @@ function areaSprites(src,base,area){
   function gather(m,name,originals,ox,oy){
     const familyName=family(m.name),group='area-'+familyName;
     const pal=m.name==='sOlmecJewel'?3:/Frog|Monkey|Worship/.test(familyName)?/Frog/.test(familyName)&&familyName!=='FireFrog'?1:familyName==='FireFrog'?3:0:/ManTrap|Hawk/.test(familyName)?3:/Alien|Piranha|Laser/.test(familyName)?1:/Magma/.test(familyName)?0:/Lava|FireFrog/.test(familyName)?3:/Yeti|Vampire|Zombie|Psychic|Spears/.test(familyName)?2:choose(histogram(originals,true),spritePalettes,true);
-    const frames=originals.map(original=>{const f=colourPieces(original,ox,oy,pal,group,global,spritePalettes,area.number);if(original.w<=16&&f.max>2)throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);return f;});
+    const wave=area.number===3&&m.name==='sPsychicWaveP';
+    const frames=originals.map(original=>{
+      // White frames still use the bandage row. Colour frames use the purple
+      // ink without adding any pieces or changing how long a frame lasts.
+      const palette=wave&&isColoured(original)?1:pal;
+      const f=colourPieces(original,ox,oy,palette,group,global,spritePalettes,area.number);
+      if(original.w<=16&&f.max>2)throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);
+      return f;
+    });
     const candidates=rates.get(m.name)??[],nonzero=candidates.filter(r=>r.rate>0),distinct=new Set(nonzero.map(r=>r.rate)),fallback=area.rates.find(([pattern])=>pattern.test(m.name)),rate=originals.length===1?0:nonzero[0]?.rate??fallback?.[1]??0.5;
     const rule={name:'default',rate,loop:rate>0,source:originals.length===1?'Static supplied source image':nonzero[0]?.source??'Representative frame rate; source has no explicit numeric assignment',estimated:originals.length>1&&distinct.size!==1};
     const timing=[{...rule,steps:stepsFor(originals.length,rule)}];
@@ -463,7 +499,7 @@ function areaSprites(src,base,area){
   });
   const pages=[...base.pages,...pageData],meta=Object.assign({},base.meta,...pageData.map(p=>p.meta));
   for(const a of extra)if(a.frames.some(f=>f.parts.some(p=>(p.attr&3)!==a.pal)))meta[a.name].piecePalettes=a.frames.map(f=>f.parts.map(p=>p.attr&3));
-  return {fixedFirst,animations:[...area.number===2||area.number===3?movingSolids(src,common,global,spritePalettes,area.number===2?ICE_SOLIDS:TEMPLE_SOLIDS):common,...extra],global,pages,meta,palettes:spritePalettes,extra,composites,types:Object.fromEntries(groups)};
+  return {fixedFirst,streamRest,animations:[...area.number===2||area.number===3?movingSolids(src,common,global,spritePalettes,area.number===2?ICE_SOLIDS:TEMPLE_SOLIDS):common,...extra],global,pages,meta,palettes:spritePalettes,extra,composites,types:Object.fromEntries(groups)};
 }
 
 // Frame-local packing for areas. Keep complete animations co-resident when

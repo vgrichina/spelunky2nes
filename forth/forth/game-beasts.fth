@@ -1358,12 +1358,19 @@ lit: lda #$86
   rts
 dry: lda OANIM,x
   beq out
-  dec OANIM,x
-  lda OANIM,x
-  cmp #$80
-  bne out
+  cmp #$81
+  bne count
   lda #$88
   sta OANIM,x
+  lda SPARE
+  cmp #9
+  bcc piece
+  jsr piece
+  lda #$FB
+  ldy #$B1             \ FX_ROPE_FIRE
+  jmp IG_FAR
+count: dec OANIM,x
+  rts
 piece: dec OFRAME,x
   sec
   lda OYL,x

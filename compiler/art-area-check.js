@@ -85,18 +85,18 @@ function check(root,out,name){
       assert.equal(p.win[wa],installed?f.parts.length:0,a.name+' window piece count');
       if(!f.replaced)assert.equal(p.legacy[la],f.parts.length,a.name+' legacy piece count');
       const head=a.variant==='BASIC_HEAD',expected=head?basicHeadPixels(f.original,name==='ice'):f.p;
-      function decode(records,at,bitmaps,baseFor,alt){
+      function decode(records,at,bitmaps,baseFor,alt,expectedPixels=expected,expectedParts=f.parts){
         const result=Buffer.alloc(f.p.length);
         for(let j=0;j<records[at];j++){
           const b=at+1+4*j,dy=records.readInt8(b),dx=records.readInt8(b+3),tile=alt?tileFor(7,alt.pairs[j]):records[b+1],attr=records[b+2],base=baseFor(tile);
-          assert.equal(attr,f.parts[j].attr);
+          assert.equal(attr,expectedParts[j].attr);
           for(let y=0;y<16;y++)for(let x=0;x<8;x++){
             const py=attr&128?15-y:y,px=attr&64?7-x:x,v=pixel(bitmaps,base+(py>>3)*16,px,py%8),X=dx+a.ox+x,Y=dy+a.oy+y;
             if(v){assert(X>=0&&X<f.original.w&&Y>=0&&Y<f.original.h);result[Y*f.original.w+X]=head?((attr&3)<<2)|v:v;}
           }
-        }assert.deepEqual(result,expected,a.name+'-'+i);
+        }assert.deepEqual(result,expectedPixels,a.name+'-'+i);
       }
-      if(!f.replaced)decode(p.legacy,la,p.chr,t=>(t&1)*4096+(t&254)*16);   // ICE_SOLIDS and TEMPLE_SOLIDS of art-area.js: only the windows have them
+      if(!f.replaced)decode(p.legacy,la,p.chr,t=>(t&1)*4096+(t&254)*16,undefined,f.legacyPixels,f.legacyParts);   // ICE_SOLIDS and TEMPLE_SOLIDS of art-area.js: only the windows have them
       if(!installed){
         assert.deepEqual([p.banks[id],p.slots[id],p.masks[id]],[255,255,0],a.name+' omitted window');
         assert.deepEqual(alts[m.page][id],[],a.name+' omitted alternatives');
@@ -110,6 +110,14 @@ function check(root,out,name){
     }
   }
   if(name==='temple'||name==='olmec'){
+    if(name==='temple'){
+      const wave=sp.animations.find(a=>a.name==='sPsychicWaveP');
+      assert.equal(pal[22],0x24,'purple sceptre wave ink');
+      for(const [i,f] of wave.frames.entries()){
+        const coloured=f.original.data.some((v,j)=>j%4===0&&f.original.data[j+3]>=128&&v!==f.original.data[j+1]);
+        assert(f.parts.every(p=>(p.attr&3)===(coloured?1:2)),'sceptre wave colour '+i);
+      }
+    }
     for(const [n,id] of Object.entries(bg.names))if(/^sTemple(?!Gold)/.test(n))assert(bg.looks[id].p.filter(v=>v===3).length<=25,n+' highlight budget');
     for(const a of sp.animations.filter(a=>/^sMagma/.test(a.name))){
       assert.equal(a.pal,0,a.name+' orange fire palette');
@@ -163,7 +171,7 @@ function check(root,out,name){
       }
     }
   }
-  const expected=base.palettes.map(p=>p.slice());if(name==='ice')expected[2]=[15,15,0x21,0x30];if(name==='temple')expected[2]=[15,15,0x2d,0x30];
+  const expected=base.palettes.map(p=>p.slice());if(name==='ice')expected[2]=[15,15,0x21,0x30];if(name==='temple'){expected[1][2]=0x24;expected[2]=[15,15,0x2d,0x30];}
   assert.deepEqual(pal.subarray(16),Buffer.from(expected.flat()));
   const water=bg.timings.sWaterTop,lava=bg.timings.sLavaTop;if(water)assert(new Set(water.steps.map(x=>x[0])).size>1);if(lava)assert(lava.steps.length>=7);
   console.log(`Verified ${bg.looks.length} LOOKs, ${frames} source frames through both formats, ${legacyOnly} legacy-only frames, ${alternates} alternatives, ${states} timing records; ${files(repeat).length} files byte-identical. Common sprite IDs preserved; area palette matches specification.`);

@@ -55,6 +55,12 @@ function pictures() {
   for (const [n, x] of [[5, 32], [9, 96], [13, 160]]) patch('TL_NO' + n, wall, (x - 16) / 8, 14, 6, 4, rock);   // door and sign: 16 more on both sides, 16 above
   const { backgroundPack: pack } = list(), man = pack.assets.find(a => a.name === 'title-tunnel-man').frames[0], cells = [...art('front-background-maps', '.bin').subarray(man.offset, man.offset + 8)];
   patches.TL_MAN = [8, 2, 2, 2, ...cells.filter((_, i) => !(i & 1)), ...cells.filter((_, i) => i & 1).map(v => v & 0xC0 | (v & 63) + pack.exramBase)];   // 64,128, between two doors
+  const trophy = image(256, 240);
+  blit(trophy, wall, 0, 0);
+  blit(trophy, src.sprite('sMultiGold'), 64, 112);
+  blit(trophy, src.sprite('sExit'), 64, 128);
+  const gold = { ...ROCK, '261410': 0, '7e5c3a': 1, ff9519: 2, fff568: 3, ffffff: 3 };
+  patch('TL_TUNNEL', trophy, 8, 14, 2, 4, r => r < 16 ? { map: gold, pal: 1 } : rock());
   const hole = image(256, 240), rope = crop(src.sprite('sRope'), 8, 0, 8, 8);
   for (const y of [0, 8]) blit(hole, rope, 212, y);
   patch('TL_HOLE', hole, 26, 0, 2, 2, () => ({ map: WALL, pal: 0 }));

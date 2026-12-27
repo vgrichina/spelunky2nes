@@ -322,7 +322,7 @@ const { PICTURES: RUBBLE, rubbleOf, DX, DY, FALLS } = require('../../compiler/ru
 const { SPRITE: PARTICLES, FX, ICE_FX, life: particleLife, bloodUp } = require('../../compiler/particles');
 const bloodDrop = e => e && (e.kind === FX.bloodLeft || e.kind === FX.bloodRight);
 const { flameRise } = require('../../compiler/jungle-pictures');
-const extendedEffect = i => i === 4 ? 'sFrogFlameTrail' : ICE_FX[i];
+const extendedEffect = i => i < 4 ? ICE_FX[i] : ['sFrogFlameTrail', 'sFlameTrail', 'sBurn'][i - 4];
 const iceAt = e => e.kind === FX.ice ? e.drops - 1 : 0, lifeOf = e => particleLife[e.kind - FX.dustLeft + iceAt(e)];
 function particlePose({kind, x, y, age, drops}) {
   const side = kind & 1 ? 1 : -1, phase = age >> 2;
@@ -337,6 +337,7 @@ function particlePose({kind, x, y, age, drops}) {
   if (kind === FX.drip) return ['sDrip', 0, x, y + age * 2];
   if (kind === FX.boneLeft || kind === FX.boneRight) return ['sBone', [0, 2, 4, 2][(age >> 1) & 3], x + side * (age >> 1), y - bloodUp[age >> 1]];
   if (kind === FX.ice && drops === 5) return ['sFrogFlameTrail', phase, x + phase, y - flameRise[phase]];
+  if (kind === FX.ice && drops > 5) return [extendedEffect(drops - 1), Math.floor(age * (drops === 6 ? 2 : 4) / 5), x, y - (drops === 7 ? age : 0)];
   if (kind === FX.ice) return [ICE_FX[drops - 1], Math.floor(age * (drops === 3 ? 0.8 : 0.4) + 1e-9), x + (drops === 4 ? 2 * age : 0), y];
   if (kind >= FX.smoke) return ['sPoof', POOF[age], x + (kind === FX.smoke ? 0 : side * age), y];
   return [PARTICLES, 4 + phase, x, y];
@@ -973,6 +974,20 @@ function follow(s, seed, level, g, progress) {
   const wrong = new Uint16Array(84 * 68), unseen = new Uint16Array(84 * 68), queued = new Uint16Array(84 * 68), LAMPS = [THING.lamp, THING.lampRed], lamps = [], born = new Map();
   for (let i = 0; g.things[i]; i += 4) if (LAMPS.includes(g.things[i])) lamps.push([g.things[i + 1], g.things[i + 2]]);
   const firstLights = lamps.length + play.items().filter(o => o.type === 'flareCrate').length;
+  const templeSources = [];
+  if (level >= 13 && level <= 15) {
+    const lavaEdge = k => k === KIND.lavaTop || k === KIND.lavaSpurt;
+    let admitted = firstLights + g.kind.filter(k => k === KIND.arrowLeft || k === KIND.arrowRight).length;
+    const trap = (k, i) => k === KIND.spearTop && g.look[i] === names.sSpearTrapLit || k === KIND.smashTrap && g.look[i] === names.sSmashTrapLit;
+    const edge = (k, i) => lavaEdge(k) && (!(i % COLS & 1) || !lavaEdge(g.kind[i - 1]));
+    for (const [pick, penalty] of [[trap, 48], [edge, 0]]) {
+      for (let i = 0; i < g.kind.length && admitted < 12; i++) {
+        if (!pick(g.kind[i], i)) continue;
+        admitted++;
+        templeSources.push([i, penalty]);
+      }
+    }
+  }
   const lightState = () => { const at = (a, n) => [...nes.prgRam.slice(a - 0x8000, a - 0x8000 + n)]; return `wanted ${at(0xD704, 9)}, active ${at(0xD70D, 9)}, pending ${at(0xD716, 3)}, settled ${at(0xD719, 3)}, things ${at(0xD3E0, 3)}, lamps ${at(0xD722, 1)}: ${at(0xD6B4, 48)}, to ${at(0xD6E4, 16)}, kinds ${at(0xD3C0, 16)}, of ${at(0xD3D0, 16)}`; };
   s.checkLight = () => {
     if (!s.lit) { wrong.fill(0); queued.fill(0); unseen.fill(0); return; }
@@ -980,6 +995,14 @@ function follow(s, seed, level, g, progress) {
     let near = 1e9; const nearest = (x, y, half, more = 0) => { const dx = Math.max(0, Math.abs(x - h.x) - half), dy = Math.max(0, Math.abs(y - h.y) - half); near = Math.min(near, Math.hypot(dx, dy) + more); };
     for (const [c, r] of lamps) if (w.kind[(r - 1) * COLS + c] !== KIND.empty) { add(c * 16 + 8, r * 16 + 8, 84, 104); nearest(c * 16 + 8, r * 16 + 8, 8); }
     let traps = 0; for (let i = 0; i < COLS * ROWS; i++) if ((w.kind[i] === KIND.arrowLeft || w.kind[i] === KIND.arrowRight)) { const x = i % COLS * 16 + 8, y = (i / COLS | 0) * 16 + 8; traps++; add(x, y, firstLights + traps > 12 || g.kind[i] !== w.kind[i] ? 0 : 20, 44); if (firstLights + traps <= 12) nearest(x, y, 8, 48); }
+    // oScreen.gml 286–301: 32-pixel lights around these traps and the lava. Lamps and arrows have first use of the static slots.
+    for (const [i, penalty] of templeSources) {
+      if (w.kind[i] !== g.kind[i]) continue;
+      const x = i % COLS * 16 + 8, y = (i / COLS | 0) * 16 + 8;
+      add(x, y, 20, 44);
+      nearest(x, y, 8, penalty);
+    }
+    for (const trap of w.traps ?? []) if (trap.type === 'smashTrapLit' && !trap.dead && !trap.rests) add(trap.x + 8, trap.y + 8, 0, 44);
     const moves = play.w.objects.filter(o => !o.dead && GLOWS.includes(o.type) && o !== w.held), full = firstLights + traps + moves.length > 12 || moves.length > 2;
     for (const o of moves) { const d = o.type === 'ghost' ? 16 : 0, up = o.type === 'lampItem' ? 4 : 0, was = born.get(o), n = was && was[0] === o.x >> 3 && was[1] === o.y >> 3 ? was[2] + (given > 0) : !was && o.type === 'flareCrate' && steps < 2 ? 99 : 0; born.set(o, [o.x >> 3, o.y >> 3, n]);
       add(o.x + d, o.y + d - up, full ? 0 : /^(flare|lamp)/.test(o.type) && n > 60 ? 84 : 20, o.type === 'ghost' ? 72 : 110);
@@ -1288,7 +1311,16 @@ function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: 
 }
 // START shows the page, or while he dies, goes out or fights Olmec a picture that stands still: then SELECT, let go, makes a new cave
 function newCave(s) {
-  for (let i = 0; s.byte('PAUSED') !== 1 && !(s.byte('PAUSED') && s.word('LOADMASK') === 0x18); i++) { assert(i < 40, 'no pause'); s.frame(); }
+  let start = false;
+  for (let i = 0; s.byte('PAUSED') !== 1 && !(s.byte('PAUSED') && s.word('LOADMASK') === 0x18); i++) {
+    assert(i < 40, 'no pause before the restart');
+    // A START at the end of the last run may already have closed the page.
+    // Leave a page that is still loading alone and press once play resumes.
+    if (s.byte('PAUSED') || s.word('LOADING') || s.word('WISH')) start = false;
+    else if (!(s.byte('IN') & 0x10)) start = true;
+    s.nes.pad = start ? 0x10 : 0;
+    s.frame();
+  }
   s.nes.pad = 0; s.frame(); s.frame(); s.frame(); s.nes.pad = 0x20; for (let i = 0; i < 3; i++) s.frame(); s.nes.pad = 0;
 }
 function untilShown(s) { for (let i = 0; s.word('LOADING') || s.word('WISH'); i++) { assert(i < 400, 'no level appears'); s.frame(); } }
@@ -1521,10 +1553,24 @@ function enter(s, seed, level, g, carried) {
   s.before = () => {
     if (!s.fresh || ++times < 2) return;
     s.before = null;
-    play = follow(s, seed ?? seedNow(s.nes), level, g ?? generate(seedNow(s.nes), level, {}), { carried, ...kept }); result.carried += !!carried;
+    const actualSeed = seed ?? seedNow(s.nes);
+    play = follow(s, actualSeed, level, g ?? generate(actualSeed, level, kept ?? {}), { carried, ...kept });
+    result.carried += !!carried;
     s.before();
   };
   for (let i = 0; !play; i++) { assert(i < 500, `no level appears after ${s.lastAt}: PAUSED ${s.byte('PAUSED')} LOADING ${s.word('LOADING')} WISH ${s.word('WISH')} TICKS ${s.byte('TICKS')} DEADLINE ${s.nes.ram[s.sym.LATE]}`); s.frame(); }
+  return play;
+}
+// A new cave keeps the character chosen at the changing door, but no items.
+function enterAfterRestart(s, previous) {
+  const { isDamsel, isTunnelMan } = previous.g.state;
+  s.kept = { isDamsel, isTunnelMan };
+  const play = enter(s, undefined, 1);
+  assert.notEqual(play.seed, previous.seed);
+  assert.equal(s.byte('HHERO'), isDamsel ? 1 : isTunnelMan ? 2 : 0);
+  const hp = isTunnelMan ? 2 : 4, supplies = isTunnelMan ? 0 : 4;
+  assert.equal(play.w.hero.hp, hp);
+  assert.deepEqual(play.bar, baseHud(hp, { bombs: supplies, ropes: supplies, money: 0 }, {}, Array(8).fill(32), 1));
   return play;
 }
 const seedNow = nes => (nes.prgRam[0x1AA0] | nes.prgRam[0x1AA1] << 8 | nes.prgRam[0x1AA2] << 16 | nes.prgRam[0x1AA3] << 24) >>> 0;
@@ -1646,16 +1692,15 @@ function job(from, to) {
         s.deaths = (s.deaths || 0) + 1; s.rich = Math.max(s.rich || 0, kept(0x7F82, 3));
         assert.deepEqual([kept(0x7E5B, 2), kept(0x7E59, 2), kept(0x7E50, 3)], [s.deaths, s.deaths + (s.endings ?? 0), s.rich], 'deaths, plays, most money in the scores');
         nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; throughScores(s);
-        play = enter(s, undefined, 1); assert.notEqual(play.seed, seed); assert.equal(play.w.hero.hp, 4); total = 0; assert.deepEqual(play.bar, baseHud(4, { bombs: 4, ropes: 4, money: 0 }, {}, Array(8).fill(32), 1));
+        play = enterAfterRestart(s, play); total = 0;
         for (let k = 0; k < 20; k++) s.frame();
       }
       if (done % 3 === 0) { // SELECT: a new cave
-        const old = play.seed;
         nes.pad = 0; s.frame(); s.frame(); s.frame();
         if (!play.w.paused) { nes.pad = 0x10; s.frame(); s.frame(); for (let k = 0; k < 6 && !s.byte('PAUSED'); k++) s.frame(); nes.pad = 0;   // the pad is read three times in a step: a late one may miss a press of two pictures
           s.frame(); s.frame(); }
         newCave(s); play.end();
-        play = enter(s, undefined, 1); assert.notEqual(play.seed, old); total = 0; assert.deepEqual(play.bar, baseHud(4, { bombs: 4, ropes: 4, money: 0 }, {}, Array(8).fill(32), 1));
+        play = enterAfterRestart(s, play); total = 0;
         for (let k = 0; k < 20; k++) s.frame();
       }
       play.end();
