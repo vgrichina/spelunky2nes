@@ -674,19 +674,22 @@ function wakes(o,w){
 // Kali's thanks for a stunned one, half of it for a dead one (`favor` in 0_0).
 const FAVOR={hawkman:6,manTrap:2,yeti:4,caveman:2,shopkeeper:12};
 const favor=o=>FAVOR[o.type]||1;
+function nativeSpear(o,w){
+    if(w.nes&&w.spears?.length&&!o.held&&active(o,w)&&(o.type==='caveman'||o.type==='shopkeeper')){
+        const hp=o.hp;
+        A.parts.spearsHit(o,w,true);
+        if(hp>0&&o.hp<=0){
+            if(o.type==='caveman')o.deadBody=true;
+            else o.spearDeath=true;
+        }
+    }
+}
 function install(c=C){
     Z.install(c);
     if(c.temple)return c;
     const old={...c};c.temple=true;
     const nativeStep=(o,w)=>{
-        if(w.nes&&w.spears?.length&&!o.held&&active(o,w)&&(o.type==='caveman'||o.type==='shopkeeper')){
-            const hp=o.hp;
-            A.parts.spearsHit(o,w,true);
-            if(hp>0&&o.hp<=0){
-                if(o.type==='caveman')o.deadBody=true;
-                else o.spearDeath=true;
-            }
-        }
+        nativeSpear(o,w);
         old.step(o,w);
     };
     c.solids=w=>{solids(w);old.solids(w);};
@@ -708,4 +711,4 @@ function install(c=C){
     c.touch=(o,w)=>has(o.type)?touch(o,w):old.touch(o,w);
     return c;
 }
-module.exports={settle,lift,heroBox,has,init,step,hit,touch,before,after,behind,solids,idol,use,favor,install,picture,specs,setUp,strikes,spurts,lavaTakes,ropesBurn,goldDoor,wakes,inLava,seen,K,Y,R,DROP,WAIT,SUNK};
+module.exports={settle,lift,heroBox,has,init,step,hit,touch,before,after,behind,solids,idol,use,favor,install,picture,specs,setUp,strikes,spurts,lavaTakes,ropesBurn,goldDoor,wakes,nativeSpear,inLava,seen,K,Y,R,DROP,WAIT,SUNK};

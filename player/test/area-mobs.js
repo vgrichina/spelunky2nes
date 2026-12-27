@@ -232,7 +232,7 @@ function run(seed) {
     const under = i => list.some((t, k) => k % 4 === 0 && t === THING.hiddenCell && list[k + 1] === i % cols && list[k + 2] === (i / cols | 0) && list[k + 3] === KIND.lavaSpurt);
     world.spurts = []; kind.forEach((k, i) => { if (k === KIND.lavaSpurt || k === KIND.smashTrap && under(i)) { const time = 100 + roll(201); world.spurts.push({ i, time, left: time }); } }); note('cells that spurt', world.spurts.length);
   }
-  if (ICE) { world.springs = []; kind.forEach((k, i) => { if (k === KIND.springTrap) world.springs.push({ i, counter: 0 }); if (k === KIND.barrierEmitter) world.emitter = { x: i % cols * 16, y: (i / cols | 0) * 16 }; }); world.ringFull = n => world.ring >= n;
+  if (ICE) { world.springs = []; kind.forEach((k, i) => { if (k === KIND.springTrap && world.springs.length < I.SPRING_LIMIT) world.springs.push({ i, counter: 0 }); if (k === KIND.barrierEmitter) world.emitter = { x: i % cols * 16, y: (i / cols | 0) * 16 }; }); world.ringFull = n => world.ring >= n;
     world.paintSprings = () => {
       for (const { i, counter } of world.springs) {
         if (kind[i] !== KIND.springTrap) continue;
@@ -424,7 +424,7 @@ function run(seed) {
     if (FAR) { write(0x645, t & 255); setWord(sym.FOCUSX, h.x); setWord(sym.FOCUSY, h.y); if (rand(90) === 0) write(0x97, read(0x97) + 1); command(7); slowed = read(sym.THROTTLE) > 0; if (slowed) note('steps with the throttle on'); }
     clock = world.time;
     const crooked = map.blocks.some(b => (b.x | b.y) & 15), inView = o => o.x > world.viewX - 20 && o.x < world.viewX + 324 && o.y > world.viewY - 20 && o.y < world.viewY + 244;
-    const LAND = [...HOPPERS, 'monkey', ...BIG];
+    const LAND = [...HOPPERS, 'monkey', ...BIG, 'caveman', 'shopkeeper'];
     const turn = o => {   // ARATE in area-common.fth: 0 not in this step, 1 as usual, 2 its waiting counts twice
       if (LAND.includes(o.type) && !o.held && inView(o) && J.struck(o, world)) { note('struck by a spear: ' + o.type); return 1; }
       if (TEMPLE && !X.has(o.type) && !(o.type === 'caveman' && !o.held && o.status === 0 && !o.vx && !o.vy)) return 1;   // MRATE of mobs-big.fth has the mines' creatures
@@ -446,6 +446,7 @@ function run(seed) {
       if (k !== 1) note('far: ' + (k ? 'two steps, ' : 'left out, ') + o.type);
       if (!k) { o.active = true; continue; }
       o.twice = k < 2 ? null : o => { if (o.type === 'monkey' && o.status === 3 || ['manTrap', 'yeti', 'alien', 'hawkman'].includes(o.type) && o.status === 1) J.parts.move(o, world); else if (['piranha', 'deadFish'].includes(o.type) && !o.status) J.parts.swimOn(o, world); else if (o.counter > 1 && o.type !== 'vampire') o.counter--; };
+      X.nativeSpear(o, world);
       C.step(o, world);
       if (o.active) creatureSteps++;
       if (o.type === 'manTrap' && o.ate) note(o.dead ? 'shopkeeper out of a man trap' : 'man trap with a shopkeeper'); if (o.dead) note(o.type + (objects.at(-1).type === 'frog' && o.type === 'fireFrog' && objects.at(-1).age === 0 && objects.at(-1).x === was.x ? ' into a frog' : ' gone'));
@@ -468,7 +469,15 @@ function run(seed) {
       if (got !== looksNow[i]) fail('spring picture', [i % cols, i / cols | 0, got, looksNow[i]]);
       compared++;
     }
-    if (ICE) { const is = Array.from({ length: read(0x67A6) }, (_, i) => read(0x6790 + i) && [read(0x679A + i) * cols + read(0x6790 + i), read(0x7F52 + i)].join()).filter(v => v), should = world.springs.map(s => [s.i, s.counter].join()), e = read(0x67A5); compared += is.length + 1; if (is.join(" ") !== should.join(" ") || !e !== !world.emitter || !!(e & 128) !== !!world.emitter?.broken) fail("springs, emitter", [is, should, e, world.emitter]); }
+    if (ICE) {
+      const { SPN, SPC, SPR, SPT, EMR } = banks[45];
+      const is = Array.from({ length: read(SPN) }, (_, i) =>
+        read(SPC + i) && [read(SPR + i) * cols + read(SPC + i), read(SPT + i)].join()).filter(Boolean);
+      const should = world.springs.map(s => [s.i, s.counter].join()), e = read(EMR);
+      compared += is.length + 1;
+      if (is.join(" ") !== should.join(" ") || !e !== !world.emitter || !!(e & 128) !== !!world.emitter?.broken)
+        fail("springs, emitter", [is, should, e, world.emitter]);
+    }
     if (TEMPLE) { const R = n.prgRam.subarray(0x7000), is = world.spurts.map((s, i) => [R[i] + cols * R[64 + i], R[128 + i] + 100, R[192 + i] + 256 * R[256 + i]].join()), should = world.spurts.map(s => [s.i, s.time, s.left].join()); compared += 3 * is.length; const bad = is.findIndex((v, i) => v !== should[i] && [KIND.lavaSpurt, KIND.smashTrap].includes(kind[world.spurts[i].i])); if (R[320] !== is.length || bad >= 0) fail('the lava that spurts', [is[bad], should[bad]]); }
     steps++; mostActive = Math.max(mostActive, objects.filter(o => o.active).length); const up = objects.filter(o => o.active).length; cost('a step, all', stepCost); cost('a step, all but ours', stepCost - inOurs); if (up) cost(`a step, ${String(up).padStart(2)} awake`, stepCost); if (stepCost > 14400) note('steps over 14,400 cycles');
     if (read(QCOUNT) !== (world.ring & 255)) fail('the ring of cells', [read(QCOUNT), world.ring]); write(QCOUNT, 0);   // the engine has drawn them

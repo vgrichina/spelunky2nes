@@ -8,8 +8,14 @@ function worldOfItems(){
     const file=require.resolve('../../reference/world'),Module=require('node:module'),m=new Module(file,module),line="C.has(p.type)&&p.category==='creature'&&";
     const s=fs.readFileSync(file,'utf8');assert.equal(s.split(line).length,2);
     // Creatures move after things, as in the game (compiler/game-link.js does the same): who drops the damsel when a thing hits him leaves her where she was.
-    const all='for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);\n        collectItems();';assert.equal(s.split(all).length,2);
-    const parts='for(const o of objects.slice())if(!o.mock)stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(o.mock)stepObject(o);';
+    const all='for(const o of objects.slice())stepObject(o);C.resolveContacts(world);if(area)C.after?.(world);\n        collectItems();';
+    assert.equal(s.split(all).length,2,'find the world step before ordering the item test');
+    const parts=[
+        'for(const o of objects.slice())if(!o.mock)stepObject(o);',
+        'collectItems();',
+        'for(const o of objects.slice())if(o.mock)stepObject(o);',
+        'C.resolveContacts(world);if(area)C.after?.(world);',
+    ].join('\n        ');
     m.filename=file;m.paths=module.paths;m._compile(s.replace(line,'!p.mock&&'+line).replace(all,parts)
         .replace('return n=>{x=(x^(x<<7))','const draw=n=>{x=(x^(x<<7))')
         .replace('*n/65536);};\n}','*n/65536);};\n    draw.state=()=>[x,w];return draw;\n}'),file);return m.exports;

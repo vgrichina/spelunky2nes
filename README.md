@@ -1,6 +1,6 @@
 # spelunky2nes
 
-An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 1.0 has the whole game: the Mines (levels 1–4), the Jungle (levels 5–8), the Ice Caves (levels 9–12), the Temple (levels 13–15), Olmec’s room (level 16), the ending and the credits.
+An unofficial NES mod of Spelunky Classic. The NES generates a fresh cave for each run. Version 1.1 includes the Mines (levels 1–4), the Jungle (levels 5–8), the Ice Caves (levels 9–12), the Temple (levels 13–15), Olmec’s room (level 16), the ending and the credits.
 
 ## Olmec and the ending
 
@@ -69,12 +69,14 @@ Screenshots are from the NES ROM. Most scenes were set up by choosing the cave a
 
 ## Play
 
-Download v1.0 from the [Releases page](../../releases).
+Download v1.1 from the [Releases page](../../releases).
 
-- **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. You can use the keyboard or a gamepad.
+- **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. Use the keyboard, a gamepad or the touch controls.
 - **NES emulator.** Open the downloaded NES ROM in an emulator that supports MMC5. Use the emulator’s controller settings.
 
-Press Start (Enter in the browser) at the notice. In the title room, walk to the Mines entrance and press Up. A new player’s first Start leads through a short practice course, which stays open behind the Practice door. The browser version has a menu that goes straight to any level.
+Press Start (Enter in the browser) at the notice. In the title room, walk to the Mines entrance and press Up. A new player’s first Start leads through a short practice course, which stays open behind the Practice door. In the browser, **Go to level** opens all 16 levels and 19 named places, including the Black Market and the tutorial. You can replay the same cave or pick a new one.
+
+Under **More**, **Darker lake (trial)** changes the look of the lake floor. It is off by default.
 
 ## Controls
 
@@ -96,11 +98,12 @@ Press Start (Enter in the browser) at the notice. In the title room, walk to the
 
 ## Known limits
 
-- The game slows down in busy moments: bombs near many creatures, crowded Temple levels, the yeti king’s lair and Olmec’s room.
-- When many things share a line, some of them flicker or are partly cut off. Some small effects are left out when the screen is busy.
-- You see less of the cave at once than in the original, and a few traps differ slightly in timing.
-- The game over picture is fixed, the ending picture is cropped, and there is no file with lifetime statistics.
-- The game has been tested only in this project’s own emulator, not on a real console.
+- Olmec’s room and some crowded caves slow down, especially during explosions.
+- On crowded lines, sprites can flicker or be partly hidden. Some small effects can disappear.
+- The view is narrower than in Classic, and some traps act at slightly different times.
+- Cavemen and shopkeepers can count as dead a little early. The shopkeeper’s gold can appear early too.
+- The game-over picture is fixed, the ending is cropped, and the game saves only a few records.
+- These checks used the project’s own emulator. The release is untested on a real NES.
 
 See [DESIGN.md](DESIGN.md) and [PLAN.md](PLAN.md) for development details.
 

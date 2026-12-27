@@ -537,10 +537,12 @@ away: jmp MREMOVE
 body: lda #99
   sta MSTAT,x
 out: rts
-caveman: lda MSTAT,x   \ a stunned one feels blasts and bullets only
+caveman: lda MSTAT,x   \ keep the standalone hit gate in step with FX_CAVE_BLOW
   cmp #98
   bcc cv
   lda MP3
+  cmp #1               \ oCaveman.gml 4_576: a machete can cut a stunned one
+  beq cv
   cmp #5
   beq cv
   cmp #6
