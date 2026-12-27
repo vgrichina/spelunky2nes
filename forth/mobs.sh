@@ -50,10 +50,11 @@ node forth/tools/cross.js --release --bank "$OUT/mobs-tables-23.fth" --bank "$OU
   "$OUT/mobs-tables-23.fth" "$OUT/mobs-base-23.fth" "$OUT/mobs-help-23.fth" "$OUT/mobs-drop-23.fth" forth/forth/mobs-shop.fth "$OUT/mobs-main.fth"
 node compiler/mobs-bank.js "$OUT" 23
 # bank 24: the boulder, and rare ends of what bank 23 does
+{ echo HEX; sed -n "/ CONSTANT MG_BLINK /p; /^CODE MGHOST_HIT /,/^END-CODE/p" forth/forth/mobs-giant.fth; } > "$OUT/mobs-ghost-hit.fth"
 node compiler/mobs-tables.js "$OUT/mobs-tables-24.fth" 24
-echo ": MAIN HOME BOULDER_BIRTH BOULDER_MOVE MKCONTACT_LOAD MOBS_ONE ;" > "$OUT/mobs-main.fth"
-node forth/tools/cross.js --release --bank "$OUT/mobs-tables-24.fth" --bank "$OUT/mobs-base.fth" --bank forth/forth/mobs-boulder.fth --bank "$OUT/mobs-lose.fth" --bank forth/forth/mobs-far.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-boulder.img" \
-  "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" "$OUT/mobs-tables-24.fth" "$OUT/mobs-base.fth" forth/forth/mobs-boulder.fth "$OUT/mobs-lose.fth" forth/forth/mobs-far.fth "$OUT/mobs-main.fth"
+echo ": MAIN HOME BOULDER_BIRTH BOULDER_MOVE MKCONTACT_LOAD MGHOST_HIT MOBS_ONE ;" > "$OUT/mobs-main.fth"
+node forth/tools/cross.js --release --bank "$OUT/mobs-tables-24.fth" --bank "$OUT/mobs-base.fth" --bank forth/forth/mobs-boulder.fth --bank "$OUT/mobs-lose.fth" --bank "$OUT/mobs-ghost-hit.fth" --bank forth/forth/mobs-far.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-boulder.img" \
+  "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" "$OUT/mobs-tables-24.fth" "$OUT/mobs-base.fth" forth/forth/mobs-boulder.fth "$OUT/mobs-lose.fth" "$OUT/mobs-ghost-hit.fth" forth/forth/mobs-far.fth "$OUT/mobs-main.fth"
 node compiler/mobs-bank.js "$OUT" 24
 node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-test.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" forth/forth/mobs-call.fth forth/forth/mobs-items.fth forth/forth/mobs-rock.fth forth/forth/mobs-test.fth

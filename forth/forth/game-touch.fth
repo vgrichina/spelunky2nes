@@ -6,6 +6,8 @@ DRAW_BOUNDS CONSTANT CONTACT_HEAD   \ slot + 1, zero when empty; second byte is 
 13 CONSTANT CONTACT_DY
 14 CONSTANT CONTACT_KIND
 15 CONSTANT CONTACT_DAMAGE
+E2 CONSTANT CONTACT_SKELETON
+E3 CONSTANT CONTACT_GHOST
 
 CODE CONTACT_QUEUE \ X = slot. REST_COL links creature slots, which have no resting tile.
   lda OTYPE,x
@@ -58,21 +60,29 @@ link: pla
   tya
   sta REST_COL,x
 away: rts
-rank: ldy #9
-next: cmp types-1,y
-  beq found
-  dey
-  bne next
-  ldy #$FF
-found: tya
+rank: tay
+  lda ranks,y
   rts
-\ Lower original object number first. The engine's stored type is different.
-types: .byte IT_CAVEMAN IT_BAT $E0 IT_SPIDERHANG IT_SNAKE IT_FROG IT_SHOPKEEPER IT_ZOMBIE IT_FIREFROG
+\ Rank by original object number. Index by the ROM's stored type.
+ranks: .byte $FF 5 2 4 $FF 1 $FF 8       \ $00-$07: snake, bat, hanging spider, caveman, keeper
+  .rep 77
+  .byte $FF
+  .end
+  .byte 10 $FF $FF 6 11                  \ $55-$59: zombie, frog, fire frog
+  .rep 134
+  .byte $FF
+  .end
+  .byte 3 $FF 7 9                        \ $E0-$E3: spider, skeleton, ghost
+  .rep 28
+  .byte $FF
+  .end
 END-CODE
 
 CODE CONTACT_FLUSH
   txa
   pha
+  lda #0
+  sta CONTACT_HEAD+1  \ now that the list is sorted, this byte records a keeper's throw
 next: ldx CONTACT_HEAD
   beq done
   dex
@@ -84,15 +94,44 @@ next: ldx CONTACT_HEAD
   beq next
   cmp #IT_SHOPKEEPER
   beq keeper
-  jsr contact
+  cmp #CONTACT_GHOST
+  beq ghost
+  lda CONTACT_HEAD+1
+  beq apply
+  \ Only the zombie and fire frog reach this recheck after a keeper throw.
+  jsr place
+  lda #$A8
+  ldy #$E3            \ AMEETS compares the hopper's picture to the hero's current box
+  jsr IG_FAR
+  bcc next
+apply: jsr contact
   jmp next
-keeper: lda #$98
+keeper: lda H_STUN
+  bne next
+  lda #$98
   ldy #$F3           \ MKCONTACT_LOAD: refresh the motion bank's scratch from the slot
   jsr IG_FAR
   lda #$97
   ldy #$B4           \ MKTOUCH: test the current overlap before hitting or throwing
   jsr IG_FAR
+  lda H_STUN
+  sta CONTACT_HEAD+1
   jmp next
+ghost: jsr place
+  lda #$91
+  ldy #$F6           \ MGHOST_MEETS: test the current hero box in the ghost's native bank
+  jsr IG_FAR
+  bcc next
+  lda #$98
+  ldy #$F0           \ MGHOST_HIT
+  jsr IG_FAR
+  jmp next
+place:
+  .rep 4
+  lda OXL+I*64,x
+  sta I
+  .end
+  rts
 done: pla
   tax
   rts
@@ -155,6 +194,9 @@ stomp: lda #$8F
   beq human
   cmp #2
   beq area
+  lda OTYPE,x
+  cmp #CONTACT_SKELETON
+  beq skeleton
   lda OHP,x
   sec
   sbc CONTACT_DAMAGE
@@ -168,6 +210,15 @@ gone: lda #0
   sta OTYPE,x
   sta $7025          \ MGONE; the existing sweep will release the slot
 out: rts
+skeleton: lda CONTACT_DAMAGE
+  sta $7212
+  lda #3
+  sta $7213
+  lda H_X
+  sta $7210
+  lda H_X+1
+  sta $7211
+  jmp CREATURE_HIT   \ a slain skeleton leaves its skull through the usual hit path
 human: lda #98
   sta OXF,x
   lda #200

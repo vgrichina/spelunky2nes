@@ -201,11 +201,11 @@ function touch(o,w){
     }
 }
 // Original object order for the ordinary contacts that can land in the same pass.
-const contactRank=new Map(['caveman','bat','spider','spiderHang','snake','frog','shopkeeper','zombie','fireFrog'].map((type,i)=>[type,i]));
+const contactRank=new Map(['caveman','bat','spider','spiderHang','snake','frog','skeleton','shopkeeper','ghost','zombie','fireFrog'].map((type,i)=>[type,i]));
 function offerContact(o,w){
     if(!w.contacts || !contactRank.has(o.type)){module.exports.touch(o,w);return;}
     const h=w.hero;
-    if(!o.dead&&!h.dead&&o.status<98&&overlaps(box(o),box(h))&&Math.abs(h.x-o.x-8)<=(o.type==='caveman'||o.type==='shopkeeper'?8:12))w.contacts.push(o);
+    if(!o.dead&&!h.dead&&o.status<98&&overlaps(box(o),box(h))&&(o.type==='ghost'||Math.abs(h.x-o.x-8)<=(o.type==='caveman'||o.type==='shopkeeper'?8:12)))w.contacts.push(o);
 }
 function resolveContacts(w){
     const hits=w.contacts;
@@ -235,7 +235,7 @@ function step(o,w){
         for(const p of w.objects.slice())if(!p.dead&&['emeraldBig','sapphireBig','rubyBig'].includes(p.type)&&overlaps(box(o),box(p))){
             w.spawn('diamond',p.x,p.y).touched=w.time;w.remove(p);
         }
-        touch(o,w);return;
+        offerContact(o,w);return;
     }
     const margin=giant(o)?32:20,far=giant(o)?0:4;
     o.active=o.x>w.viewX-margin&&o.x<w.viewX+320+far&&o.y>w.viewY-margin&&o.y<w.viewY+240+far;

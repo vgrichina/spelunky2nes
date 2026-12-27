@@ -177,6 +177,7 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   };
   const contact = [0xA9, 0xFC, 0xA0, 0xC0, 0x4C, ...lo(far)];
   patchBridge('MCONTACT', [15], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs' });
+  patchBridge('MGCONTACT', [17], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant' });
   patchBridge('MKCONTACT', [23], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-shop' });
   patchBridge('CCONTACT', [16], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-big' });
   patchBridge('CCONTACT', [17], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant', optional: true });

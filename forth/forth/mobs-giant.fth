@@ -926,7 +926,6 @@ rests: jmp MLANDS
 END-CODE
 
 \ --- ghost ---
-7FD4 CONSTANT MG_BLINK  \ BLINK in game-base.fth: bit 7 hides a hero the ghost killed
 CODE MGREEDY \ large gems that it touches become diamonds
   stx MOWN
   ldx #63
@@ -987,6 +986,46 @@ next: dex
   lda MGEMWAY+1
   bne way              \ the game also checks the ghost slot for sleeping gems
   rts
+END-CODE
+7FD4 CONSTANT MG_BLINK  \ BLINK in game-base.fth: bit 7 hides a hero the ghost killed
+CODE MGHOST_HIT \ the ghost has touched the hero
+  lda H_INVINCIBLE
+  ora H_INVINCIBLE+1
+  bne out
+  sta MSTAT,x          \ his end: 99 lives, stunned for 100
+  sta H_VX
+  sta H_VX+1
+  sta H_VY
+  sta H_VY+1
+  sta H_STIMER+1
+  sta H_STUN+1
+  sta MQX
+  sec
+  lda H_HP
+  sbc #99
+  sta H_HP
+  lda H_HP+1
+  sbc #0
+  sta H_HP+1
+  bmi dead
+  ora H_HP
+  bne survives         \ he had 100 or more
+dead: lda #1
+  sta H_DEAD
+  lda #$80
+  sta MG_BLINK
+survives: lda #100
+  sta H_STIMER
+  lda #1
+  sta H_STUN
+  lda #30
+  sta H_INVINCIBLE
+  lda #70              \ sGhostDisappear: 14 pictures of 5 steps
+  sta MTIME,x
+  lda #$FC
+  sta MQX+1
+  jmp MLOSE
+out: rts
 END-CODE
 CODE MGHOST
   lda #$0B             \ awake wherever it is: it moves, and traps see that
@@ -1180,42 +1219,7 @@ face: tya
   sta MBOX
   jsr MOVERLAP
   bcc out
-  lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne out
-  sta MSTAT,x          \ his end: 99 lives, stunned for 100
-  sta H_VX
-  sta H_VX+1
-  sta H_VY
-  sta H_VY+1
-  sta H_STIMER+1
-  sta H_STUN+1
-  sta MQX
-  sec
-  lda H_HP
-  sbc #99
-  sta H_HP
-  lda H_HP+1
-  sbc #0
-  sta H_HP+1
-  bmi dead
-  ora H_HP
-  bne survives         \ he had 100 or more
-dead: lda #1
-  sta H_DEAD
-  lda #$80
-  sta MG_BLINK
-survives: lda #100
-  sta H_STIMER
-  lda #1
-  sta H_STUN
-  lda #30
-  sta H_INVINCIBLE
-  lda #70              \ sGhostDisappear: 14 pictures of 5 steps
-  sta MTIME,x
-  lda #$FC
-  sta MQX+1
-  jmp MLOSE
+  jmp MGHOST_HIT
 out: rts
 END-CODE
 

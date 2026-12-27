@@ -16,7 +16,7 @@ const specs = { ...require('../reference/area-jungle').specs, ...iceRules.specs,
 const FIRST = LISTED.crystalSkull + 1, LAST = 0xDF;             // every creature of ours has a type in between; $C0-$DF are those that no level's list has
 const BANKS = {
   40: { boxes: ['frog'], pictures: ['frog', 'fireFrog', 'zombie'], common: true,
-    jumps: [['AREA_BODIES', 0x1FEB], ['AREA_INIT', 0x1FEE], ['AREA_MAKE', 0x1FF1], ['AREA_NEW', 0x1FF4], ['AREA_HIT', 0x1FF7], ['AREA_FIND', 0x1FFA], ['AREA_ONE', 0x1FFD]] },
+    jumps: [['AMEETS', 0x1FE4], ['AREA_BODIES', 0x1FEB], ['AREA_INIT', 0x1FEE], ['AREA_MAKE', 0x1FF1], ['AREA_NEW', 0x1FF4], ['AREA_HIT', 0x1FF7], ['AREA_FIND', 0x1FFA], ['AREA_ONE', 0x1FFD]] },
   41: { boxes: ['monkey'], pictures: ['monkey'], extra: ['ALADDER', 'AITEMS'], jumps: [['AMONKEY', 0x1FFD]] },
   42: { boxes: ['manTrap', 'thrown'], pictures: ['manTrap'], jumps: [['AMANTRAP', 0x1FFD]] },
   43: { boxes: ['vampire', 'thrown'], pictures: ['vampire'], extra: ['MOCT'], jumps: [['AVAMPIRE', 0x1FFD]] },
