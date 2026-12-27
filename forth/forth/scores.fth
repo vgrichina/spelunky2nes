@@ -65,6 +65,7 @@ h: lda SC_HOOK,y
   jmp LN_COPIES
 END-CODE
 CODE SC_COLOURS \ at once: the screen is off, and he comes into a room with light
+  jsr TL_TUNNEL_BODY
   lda #$3F
   sta $2006
   ldy #0

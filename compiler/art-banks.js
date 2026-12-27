@@ -2,6 +2,22 @@ const {planar}=require('./tiles-mines');
 // 1 KB physical sprite banks. Each frame is wholly resident in one bank.
 // Map up to eight physical banks to slots in $5120-$5127 before drawing OAM.
 // OAM tile = (slot&3)*64 + pair*2 + (slot>>2).
+// Each nonempty accent shares slot 0 with its complete body. Body records
+// reused by multiple poses have one bank, including all associated accents.
+function heroBundles(sp) {
+  const animations=new Map(sp.animations.map(a=>[a.name,a])), bundles=new Map();
+  for(const body of sp.animations) {
+    if(body.group!=='hero'||!sp.meta?.[body.name])continue;
+    const head=animations.get(body.name+'Head'), meta=sp.meta[body.name];
+    for(const [phase,frame] of body.frames.entries()) {
+      const key=meta.page+':'+meta.frames[phase], bundle=bundles.get(key)??[];
+      bundle.push(frame);
+      if(head?.frames[phase].parts.length)bundle.push(head.frames[phase]);
+      bundles.set(key,bundle);
+    }
+  }
+  return [...bundles.values()];
+}
 function streamBanks(sp){
   const banks=[],refs=new Map();
   const roles=[
@@ -27,10 +43,8 @@ function streamBanks(sp){
     role.bank=bank.id;role.animations=sp.animations.filter(a=>a.frames.every(f=>refs.get(f)===bank)).map(a=>a.name);
   }
   const reserved=banks.length;
-  for(const a of sp.animations)for(const f of a.frames){
-    if(refs.has(f))continue;
-    const keys=keysFor(f);
-    const role=a.group==='hero'?'hero':/^(items|decor|explosion|boulder)$/.test(a.group)?'item/effect':'creature';
+  function offer(frames,role){
+    const keys=new Set(frames.flatMap(f=>f.parts.map(p=>p.key)));
     let best,score=Infinity;
     for(const b of banks){
       const missing=[...keys].filter(k=>!b.map.has(k)).length;
@@ -40,7 +54,11 @@ function streamBanks(sp){
       if(b.keys.length+missing<=32&&missing<score){score=missing;best=b;}
     }
     if(!best)best=makeBank(role);
-    insert(best,keys);refs.set(f,best);
+    insert(best,keys);for(const f of frames)refs.set(f,best);
+  }
+  for(const bundle of heroBundles(sp))offer(bundle,'hero');
+  for(const a of sp.animations)for(const f of a.frames){
+    if(!refs.has(f))offer([f],/^(items|decor|explosion|boulder)$/.test(a.group)?'item/effect':'creature');
   }
   // Co-resident variants pair rare creature states, so a mixed scene can share
   // one slot even when neither frame belongs to the common walking bank.
@@ -107,4 +125,4 @@ function selectBanks(requests,frames,alternates){
   }
   return selected;
 }
-module.exports={streamBanks,selectBanks};
+module.exports={streamBanks,selectBanks,heroBundles};

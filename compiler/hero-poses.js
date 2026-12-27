@@ -1,12 +1,10 @@
 // Alternate player sprites from characterSprite.gml, and worn equipment
 // at the offsets in characterDrawEvent.gml and oCape.gml.
-const { image, blit } = require('./art-images');
-
 // Opaque inks in sprite palette 0 when the Tunnel Man is selected.
-const TUNNEL_PALETTE = [0x0F, 0x01, 0x17, 0x11];
+const TUNNEL_PALETTE = [0x0F, 0x0F, 0x17, 0x11];
 const TUNNEL_HEAD = [0x0F, 0x0F, 0x2D, 0x37];
 const TUNNEL_ICE_HEAD = [0x0F, 0x2D, 0x21, 0x30];
-const DAMSEL_PALETTE = [0x0F, 0x06, 0x16, 0x27];
+const DAMSEL_PALETTE = [0x0F, 0x06, 0x28, 0x38];
 
 const VARIANTS = {
   DAMSEL: {
@@ -25,22 +23,24 @@ const VARIANTS = {
     WHOA: 'sTunnelWhoaL', LOOKRUN: 'sTunnelLookRunL', CLIMBROPE: 'sTunnelClimb2', ROPEDOWN: 'sTunnelClimb3', FLIP: 'sTunnelHangL',
     DIELEFT: 'sTunnelDieLL', DIERIGHT: 'sTunnelDieLR', BOUNCE: 'sTunnelLBounce', DROP: 'sTunnelLFall',
   },
-  BASIC: { STAND: 'sStandLeft', RUN: 'sRunLeft' },
-  JET: {
-    STAND: 'sStandLeft', LOOK: 'sLookLeft', CLIMB: 'sClimbUp',
-  },
-  JETR: { CLIMB: 'sClimbUp' },
-  CAPE: {
-    STAND: 'sStandLeft', LOOK: 'sLookLeft', CLIMB: 'sClimbUp',
-  },
 };
+// Source offsets from oCape.gml and characterDrawEvent.gml. Each side-facing
+// source frame has an exact horizontal mirror, including its origin.
+const WORN = {
+  CAPE_DOWN: ['sCapeDL', 4, -2], CAPE_RUN: ['sCapeLeft', 4, -2],
+  CAPE_OPEN: ['sCapeUL', 4, -2], CAPE_BACK: ['sCapeBack', 0, 4],
+  JET_SIDE: ['sJetpackLeft', 4, -1], JET_BACK: ['sJetpackBack', 0, 0],
+};
+const wearName = source => 'sWear' + source.slice(1);
 const nameOf = (variant, body) => 'sPose' + variant + body.slice(1);
 const poseNames = Object.entries(VARIANTS).flatMap(([variant, poses]) =>
   [...new Set(Object.values(poses))].map(body => nameOf(variant, body)));
-const extraPoses = ['DAMSEL', 'TUNNEL', 'BASIC'].flatMap(variant =>
+const extraPoses = ['DAMSEL', 'TUNNEL'].flatMap(variant =>
   [...new Set(Object.values(VARIANTS[variant]))].map(body => nameOf(variant, body)));
-const heroHeads = ['TUNNEL', 'DAMSEL', 'BASIC'].flatMap(variant =>
+const basicBodies = 'sStandLeft sWhoaLeft sRunLeft sLookRunL sLookLeft sDuckLeft sCrawlLeft sJumpLeft sFallLeft sHangLeft sPushLeft sClimbUp sClimbUp2 sClimbUp3 sDuckToHangL sStunL sDieL sDieLL sDieLR sDieLBounce sDieLFall sPExit sAttackLeft'.split(' ');
+const heroHeads = ['TUNNEL', 'DAMSEL'].flatMap(variant =>
   [...new Set(Object.values(VARIANTS[variant]))].map(body => nameOf(variant, body) + 'Head'));
+heroHeads.push(...basicBodies.map(body => body + 'Head'));
 const poseTiming = {
   ATTACK: 'sAttackLeft', PUSH: 'sPushLeft', EXIT: 'sPExit', CRAWL: 'sCrawlLeft', STUN: 'sStunL',
   WHOA: 'sWhoaLeft', LOOKRUN: 'sLookRunL', CLIMBROPE: 'sClimbUp2', ROPEDOWN: 'sClimbUp3',
@@ -50,40 +50,27 @@ function poseSources(src) {
   const sprites = new Map(), pictures = new Map();
   for (const [variant, poses] of Object.entries(VARIANTS)) for (const body of new Set(Object.values(poses))) {
     const name = nameOf(variant, body), base = src.sprites.get(body);
-    const jet = variant === 'JET' || variant === 'JETR';
-    const back = body === 'sClimbUp' && (jet || variant === 'CAPE');
-    const gear = jet ? back ? 'sJetpackBack' : 'sJetpackLeft' : variant === 'CAPE' ? back ? 'sCapeBack' : 'sCapeDL' : null;
-    const extra = gear && src.sprites.get(gear);
-    const x = back ? 0 : 4, y = jet ? back ? 0 : -1 : back ? 4 : -2;
-    const left = Math.min(-base.ox, extra ? x - extra.ox : 0);
-    const top = Math.min(-base.oy, extra ? y - extra.oy : 0);
-    const right = Math.max(base.w - base.ox, extra ? x - extra.ox + extra.w : 0);
-    const bottom = Math.max(base.h - base.oy, extra ? y - extra.oy + extra.h : 0);
     const pose = Object.keys(poses).find(key => poses[key] === body);
     const timing = poseTiming[pose] ?? (/RunL$/.test(body) ? 'sRunLeft' : /Climb$/.test(body) ? 'sClimbUp' : body);
-    const dims = { ...base, name, ox: -left, oy: -top, w: right - left, h: bottom - top, variant, timing };
+    const dims = { ...base, name, variant, timing };
     sprites.set(name, dims);
-    if (variant === 'TUNNEL' || variant === 'DAMSEL' || variant === 'BASIC') {
+    if (variant === 'TUNNEL' || variant === 'DAMSEL') {
       const head = name + 'Head';
       sprites.set(head, { ...dims, name: head, variant: variant + '_HEAD' });
       pictures.set(head, i => src.sprite(body, i));
     }
-    pictures.set(name, i => {
-      const player = src.sprite(body, i);
-      if (!extra) return player;
-      const out = image(dims.w, dims.h), source = src.sprite(gear, 0);
-      const layer = variant === 'JETR' ? image(source.w, source.h) : source;
-      // The original back of the jetpack keeps its orientation when the body turns.
-      if (layer !== source) for (let y = 0; y < source.h; y++) for (let x = 0; x < source.w; x++) {
-        const at = (y * source.w + x) * 4;
-        source.data.copy(layer.data, (y * source.w + source.w - 1 - x) * 4, at, at + 4);
-      }
-      if (!back) blit(out, layer, x - extra.ox - left, y - extra.oy - top);
-      blit(out, player, -base.ox - left, -base.oy - top);
-      if (back) blit(out, layer, x - extra.ox - left, y - extra.oy - top);
-      return out;
-    });
+    pictures.set(name, i => src.sprite(body, i));
+  }
+  for (const [body] of Object.values(WORN)) {
+    const name = wearName(body);
+    sprites.set(name, { ...src.sprites.get(body), name, timing: body });
+    pictures.set(name, i => src.sprite(body, i));
+  }
+  for (const body of basicBodies) {
+    const name = body + 'Head';
+    sprites.set(name, { ...src.sprites.get(body), name, variant: 'BASIC_HEAD', timing: body });
+    pictures.set(name, i => src.sprite(body, i));
   }
   return { sprites, pictures };
 }
-module.exports = { VARIANTS, nameOf, poseNames, extraPoses, heroHeads, poseSources, TUNNEL_PALETTE, TUNNEL_HEAD, TUNNEL_ICE_HEAD, DAMSEL_PALETTE };
+module.exports = { VARIANTS, WORN, wearName, nameOf, poseNames, extraPoses, heroHeads, basicBodies, poseSources, TUNNEL_PALETTE, TUNNEL_HEAD, TUNNEL_ICE_HEAD, DAMSEL_PALETTE };

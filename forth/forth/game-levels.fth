@@ -288,9 +288,9 @@ damsel:
   sta $2006
   lda #$06
   sta $2007
-  lda #$16
+  lda #$28
   sta $2007
-  lda #$27
+  lda #$38
   sta $2007
 leave:
   lda #$3F

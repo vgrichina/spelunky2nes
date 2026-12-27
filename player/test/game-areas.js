@@ -107,6 +107,7 @@ put('STEPS = 420', 'STEPS = process.env.WALK ? 50 : 420');
 put('const leave = done', 'const leave = !!process.env.WALK || done');
 put('if (MANY && !h.dead', 'if ((MANY || process.env.WALK || process.env.SPEARS || process.env.IDOL || process.env.SETTLE) && !h.dead');
 put('// The LOOK plane at the start', `const NAMES = ['mines', 'jungle', 'ice', 'temple', 'olmec'], own = f => fs.readFileSync(path.join(root, 'build/art', NAMES[areaNow], f));
+const mineSprites = { ...sprites };
 const mineRope = pages[pages.length - 1], areaRope = ropePicture(-4, 0x13, 0, -4, 0x10);
 let lavaCrest;
 function useArea(level, flags) {
@@ -116,14 +117,19 @@ function useArea(level, flags) {
   const file = f => a ? own(f) : art(f);
   const chunks = a ? JSON.parse(own('area-layout.json')).spriteBytes / 8192 : SPRITE_TILES.length;
   const windows = Array.from({ length: chunks }, (_, i) => \`schr\${i ? '-' + i : ''}.bin\`);
+  // An area can add frame pages; restore the Mines' art on every switch.
+  for (const name of Object.keys(sprites)) if (!(name in mineSprites)) delete sprites[name];
+  Object.assign(sprites, mineSprites);
   if (a === 1 || a === 3) for (const n of a === 1 ? ['sBubble', 'sDrip', 'sBone', 'sFrogFlameTrail'] : ['sBone', 'sBurn', 'sFlameTrail']) sprites[n] = laterSprites[n];
   if (a === 2) Object.assign(sprites, Object.fromEntries(Object.entries(JSON.parse(own('sprites.json'))).filter(([n]) => n.startsWith('sRubbleDark') || n === 'sDrip' || require('../../compiler/particles').ICE_FX.includes(n))));   // the ice caves alone have these
+  const localSprites = a && a < 4 ? JSON.parse(own('sprites.json')) : mineSprites;
+  paintedSprite = name => localSprites[name] ?? sprites[name];
   city = golden ? file('city-xoc.bin') : null;
   hud = art(!a || golden ? 'hud.bin' : a === 3 ? 'hud-temple.bin' : 'hud-later.bin');
   names = JSON.parse(file('looks.json')); rest = restLooks(names, a); table = file(golden ? 'city-looks.bin' : 'looks.bin'); pal = file(golden ? 'city-pal.bin' : 'pal.bin'); chr = file('chr.bin');
   lavaCrest = a === 3 ? file('lava-crest.chr') : undefined;
   spriteTiles = Buffer.concat(windows.map(window));
-  pages = [...PAGES.concat(a > 0 && a < 4 ? ['-' + PAGES.length, '-' + (PAGES.length + 1)] : []).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
+  pages = [...(a === 4 ? PAGES : frameSuffixes(localSprites)).map(p => ({ frames: window(\`frames\${p}.bin\`), ...windowTables(window, p) })), a ? areaRope : mineRope];
   if (a === 4) { // his art has other numbers, and the damsel comes with her tiles: compiler/olmec-pages.js, which player/test/olmec-pages.js checks
     const at = dir => f => fs.readFileSync(path.join(dir, /^(schr|frame)/.test(f) ? 'window' : '', f)), mine = at(path.join(dir, 'art')), made = require('../../compiler/olmec-pages').install({ file: mine, sprites }, { file: at(path.join(root, 'build/art/olmec')), sprites: JSON.parse(own('sprites.json')) }, PAGES.map((p, page) => ({ frames: mine(\`frames\${p}.bin\`), page })), spriteTiles, JSON.parse(own('window/sprite-window-layout.json')));
     pages = [...made.pages.map(p => ({ frames: p.frames, ...p.windows })), { frames: window(\`frames-\${PAGES.length}.bin\`), ...windowTables(window, \`-\${PAGES.length}\`) }, areaRope];   // the last but one: THIRD_FRAMES of the game, the sceptre and the fire frog

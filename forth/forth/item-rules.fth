@@ -427,14 +427,10 @@ room:
   ldy OTYPE,x
   cpy #IT_GOLDIDOL
   beq inwall
-  ldy IG_AGE_PHASE     \ during play a block may have moved over sleeping treasure
+  ldy IG_AGE_PHASE     \ during play a solid may have moved over a sleeping item
   beq clear
   ldy H_BLOCKCOUNT
-  beq clear
-  lda OTYPE,x
-  jsr IG_TREASURE_REG
-  lda #2
-  bcs inwall
+  bne inwall
 clear: lda #0
 inwall: sta OSTATUS,x
   lda #0

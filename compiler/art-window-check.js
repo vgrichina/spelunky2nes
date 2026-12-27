@@ -35,10 +35,11 @@ function verify(root,out){
     const m=colors[a.name],id=m.frames[i],page=pages[m.page],at=page.frames.readUInt16LE(1+2*id),n=page.frames[at];
     assert.equal(n,f.parts.length);maxParts=Math.max(maxParts,n);
     const mask=page.masks[id],bank=page.banks[id],slot=page.slots[id],mapping=layout.initialBanks.slice();
-    if(a.group==='hero'){assert.equal(slot,0);assert.equal(mask,0);heroCount++;}else if(bank===255){assert.equal(slot,255);staticCount++;}else assert.equal(slot,layout.flexSlots[0]);
+    const usesHeroSlot=a.group==='hero'||a.group==='heroHead'&&n>0;
+    if(usesHeroSlot){assert.equal(slot,0);assert.equal(mask,0);heroCount++;}else if(bank===255){assert.equal(slot,255);staticCount++;}else assert.equal(slot,layout.flexSlots[0]);
     if(bank!==255){assert(bank<layout.bankCount);mapping[slot]=bank;}
     const head=a.variant==='BASIC_HEAD';
-    const expected=head?basicHeadPixels(f.original):f.p;
+    const expected=head?basicHeadPixels(f.original,false,a.ox,a.oy):f.p;
     function draw(map,alternative,altSlot){
       const pixels=Buffer.alloc(expected.length);
       for(let j=0;j<n;j++){
@@ -55,7 +56,7 @@ function verify(root,out){
     }
     draw(mapping);checked++;
     for(const alt of alternates[m.page][id]){
-      assert(alt.bank<layout.bankCount&&alt.pairs.length===n);const map=layout.initialBanks.slice(),s=a.group==='hero'?0:7;map[s]=alt.bank;
+      assert(alt.bank<layout.bankCount&&alt.pairs.length===n);const map=layout.initialBanks.slice(),s=usesHeroSlot?0:7;map[s]=alt.bank;
       draw(map,alt,s);altChecked++;
     }
   }

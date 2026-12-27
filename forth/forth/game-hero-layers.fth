@@ -3,23 +3,45 @@
   jmp hero
   jmp head
 head:
-  lda #$81
+  jsr HERO_FRONT_CULL
+  bit HERO_LAYER_BUDGET
+  bpl gear
+  jsr HERO_ACCENT_CULL
+gear:
+  lda HERO_LAYER_BUDGET
+  and #1
+  beq done
+  lda OAMNEXT
+  beq done
+  cmp #224
+  bcs done
+  sta HERO_ACCENT_OAM
+  lda HERO_LAYER_BUDGET
+  ora #8
   sta HERO_LAYER_BUDGET
-  jsr HERO_AT
-  lda HERO_HEAD_FRAME
-  jmp DRAW_FRAME
+  jsr sideJet
+  jsr sideCape
+  lda OAMNEXT
+  sta HERO_ACCENT_OAM+1
+  jsr HERO_ACCENT_CULL
+  bcc done
+  lda HERO_ACCENT_OAM
+  sta OAMNEXT
+  clc
+  rts
 hero:
   lda MOBS_HOME
   cmp #COLD_BANK
   beq game
   cmp #START_BANK
+  beq game
   bne body
 game:
-  lda LOADING
-  bne room
-  bit READY             \ the stage is still queued, so the commit has another picture
-  bvc body
-room:
+  lda H_GEAR_LO
+  and #HG_CAPE|HG_JET
+  ora H_FLIGHT
+  ora IG_BOW
+  beq body
   lda SHOWN
   cmp #16
   bcs body
@@ -32,10 +54,18 @@ room:
   lda #1
   sta HERO_LAYER_BUDGET
   jsr arrow
-  jsr jet
+  lda OAMNEXT
+  cmp #20
+  bcs backGear
+  asl a
+  asl a
+  ora HERO_LAYER_BUDGET
+  sta HERO_LAYER_BUDGET
+backGear:
+  jsr backCape
+  jsr backJet
   jsr body
   bcs done
-  jsr cape
   lda H_FLIGHT
   and #HF_PARA_OPEN
   beq done
@@ -44,6 +74,7 @@ room:
   jmp DRAW_FRAME
 done: rts
 body:
+  jsr accent
   jsr HERO_AT
   lda HERO_FRAME_PAGE
   beq primary
@@ -54,7 +85,27 @@ primary:
   ldy #>DRAW_FRAME
   jmp DRAW_PRIMARY_HERO
 
-\ Lower OAM slots draw in front. The arrow and back of the jetpack are in front.
+accent:
+  lda OAMNEXT
+  cmp #224             \ keep room for the complete body when OAM is nearly full
+  bcs none
+  sta HERO_ACCENT_OAM
+  lda HERO_HEAD_FRAME
+  cmp #$FF
+  beq none
+  jsr HERO_AT
+  lda HERO_HEAD_FRAME
+  jsr DRAW_FRAME
+  lda OAMNEXT
+  cmp HERO_ACCENT_OAM
+  beq none
+  sta HERO_ACCENT_OAM+1
+  lda HERO_LAYER_BUDGET
+  ora #$80
+  sta HERO_LAYER_BUDGET
+none: rts
+
+\ Lower OAM slots draw in front. Front gear leaves room for the back pose.
 arrow:
   lda IG_BOW
   beq skip
@@ -85,36 +136,100 @@ flash:
   adc TEMP
 put: jmp DRAW_FRAME
 skip: rts
-jet:
-  lda H_GEAR_LO
-  and #HG_JET
-  beq skip
+backPose:
   lda H_WHIPPING
-  bne skip
+  bne side
+  lda H_STATE
+  cmp #H_CLIMB
+  beq back
   lda ANIM
   cmp #A_EXIT
-  beq pack
-  cmp #A_CLIMBROPE
-  bcc skip
-  cmp #A_ROPEDOWN+1
-  bcs skip
-pack:
+  beq back
+side: clc
+  rts
+back: sec
+  rts
+backJet:
+  lda H_GEAR_LO
+  and #HG_JET
+  beq absent
+  jsr backPose
+  bcc absent
+  lda OAMNEXT
+  cmp #12               \ two earlier pieces, four for the pack, two for a back pose
+  bcs absent
+  lda HERO_LAYER_BUDGET
+  ora #4
+  sta HERO_LAYER_BUDGET
   jsr origin
   lda #LAYER_JET_BACK
   jmp DRAW_FRAME
-cape:
-  lda H_FLIGHT
-  and #HF_CAPE_OPEN
-  beq skip
+backCape:
   lda H_GEAR_LO
   and #HG_CAPE
-  beq skip
+  beq absent
+  jsr backPose
+  bcc absent
+  lda OAMNEXT
+  cmp #20               \ four earlier pieces, two for the cape, two for a back pose
+  bcs absent
+  lda HERO_LAYER_BUDGET
+  ora #2
+  sta HERO_LAYER_BUDGET
   jsr origin
-  ldy #LAYER_CAPE_L
-  lda H_FACE+1
-  bmi flash
-  ldy #LAYER_CAPE_R
-  bne flash
+  lda #LAYER_CAPE_BACK
+  jmp DRAW_FRAME
+sideJet:
+  lda H_GEAR_LO
+  and #HG_JET
+  beq absent
+  jsr backPose
+  bcs absent
+  jsr HERO_AT
+  lda #LAYER_JET_SIDE
+wear: jmp DRAW_FRAME
+absent: clc
+  rts
+sideCape:
+  lda H_GEAR_LO
+  and #HG_CAPE
+  beq absent
+  jsr backPose
+  bcs absent
+  jsr HERO_AT
+  lda H_FLIGHT
+  and #HF_CAPE_OPEN
+  beq closed
+  ldy #LAYER_CAPE_OPEN
+  lda H_TIME
+  and #1
+  bpl phase
+closed:
+  lda H_VX
+  ora H_VX+1
+  bne running
+  lda #LAYER_CAPE_DOWN
+  bne wear
+running:
+  ldy #LAYER_CAPE_RUN
+  lda H_TIME
+  and #15
+  sta TEMP
+  lda H_TIME
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  clc
+  adc TEMP              \ 16 modulo 5 is 1
+reduce: cmp #5
+  bcc phase
+  sbc #5
+  bcs reduce
+phase: sty TEMP
+  clc
+  adc TEMP
+  bcc wear
 origin:
   jsr HERO_AT
   lda #0                \ the layer frames have their own left and right art

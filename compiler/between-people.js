@@ -3,7 +3,7 @@ const fs = require('fs'), path = require('path');
 const { split, canonical } = require('./sprites-mines');
 const { planar } = require('./tiles-mines');
 
-const palettes = [[15, 0x07, 0x17, 0x27], [15, 0x2D, 0x37, 0x30],
+const palettes = [[15, 0x07, 0x17, 0x27], [15, 0x2D, 0x37, 0x0F],
   [15, 0x01, 0x11, 0x21], [15, 0x06, 0x16, 0x38]];
 const hero = {
   '632f1d': 1, '8e5925': 1, 'c87a2c': 2, edaf38: 3,
@@ -17,12 +17,13 @@ const tunnel = {
   '261410': 1, '632f1d': 2, '8e5925': 2, '001035': 9, '002681': 9, '0059a1': 10,
   '68adec': 11, ffd8b5: 7, ffffff: 7, c0c0c0: 7,
 };
-const walkingTunnel = { ...tunnel, '131313': 9, '120a08': 1, '202020': 5, '404040': 5,
+const walkingTunnel = { ...tunnel, '131313': 9, '120a08': 1, '202020': 7, '404040': 5,
   '4b4b4b': 5, '737373': 5, '808080': 7, c87a2c: 2 };
+const tunnelOutline = new Set(['131313', '202020', '261410', '120a08']);
 const endingDamsel = { ...damsel, '131313': 1, '120a08': 13, e3a688: 3, ffd8b5: 3, ffffff: 3,
   c87a2c: 2, ff9519: 2, f69679: 2, fff568: 3, fcff21: 15 };
-const endingTunnel = { '131313': 9, '120a08': 9, '202020': 7, '404040': 7, '4b4b4b': 7, '737373': 7,
-  '632f1d': 10, '8e5925': 10, '261410': 9, c87a2c: 10,
+const endingTunnel = { '131313': 9, '120a08': 9, '202020': 9, '404040': 10, '4b4b4b': 10, '737373': 10,
+  '632f1d': 9, '8e5925': 11, '261410': 9, c87a2c: 11,
   '001035': 5, '002681': 5, '0059a1': 6, '68adec': 6, '808080': 11, ffd8b5: 11, ffffff: 11 };
 const spider = { '202020': 5, '404040': 5, '616161': 5, '808080': 6, c0c0c0: 7, c00000: 13, ff4040: 14 };
 function writePeople(src, out) {
@@ -45,7 +46,8 @@ function writePeople(src, out) {
       const inks = Buffer.alloc(w * m.h).map((_, j) => {
         if (im.data[4 * j + 3] < 128) return 0;
         const colour = im.data.subarray(4 * j, 4 * j + 3).toString('hex');
-        const ink = roles[colour] ?? 0;
+        // The transition's neutral row reserves its third ink for dark hair.
+        const ink = roles === walkingTunnel && tunnelOutline.has(colour) ? 7 : roles[colour] === 7 ? 6 : roles[colour] ?? 0;
         if (quiet && ink === 14) return 2;
         const x = j % w, outsideFace = x < 4 || x >= 12;
         if (shade && !outsideFace && (colour === 'c87a2c' || colour === 'ff9519')) return 3;

@@ -1764,16 +1764,7 @@ heart: lda #7                 \ hardware adds one to Y
 out: rts
 END-CODE
 CODE DRAW_HERO
-  lda H_GEAR_LO
-  and #HG_JET
-  ora H_FLIGHT
-  ora IG_BOW
-  ora HERO_FRAME_PAGE
-  beq first
   jmp DRAW_HERO_EXTRA
-first: jsr HERO_AT
-  lda FRAMENO
-  jmp DRAW_FRAME
 END-CODE
 CODE PUT_BLOCK_SPRITES
   ldx #0
@@ -2072,7 +2063,6 @@ end: lda #$FB
   bcs full
   jsr PUT_LAST
   bcs full
-  jsr DRAW_TUNNEL_HEAD
   lda EFF_SEEN         \ rubble gives way to all else: a line shows only eight
   lsr a
   bcc last
@@ -2083,6 +2073,7 @@ end: lda #$FB
   bcs full
 last: jsr KING_DRAW_END
   bcs full
+  jsr DRAW_TUNNEL_HEAD
   ldx OAMNEXT
 hide: txa              \ the others out of sight: one at a time to a multiple of eight, then eight at once
   and #$1F
@@ -2094,7 +2085,7 @@ hide: txa              \ the others out of sight: one at a time to a multiple of
   inx
   inx
   bne hide
-  beq full
+  beq ready
 many: jmp HIDE_OAM_TAIL
 shop: lda #$81
   jsr DRAW_COLD_EFFECTS
@@ -2102,7 +2093,8 @@ shop: lda #$81
   lda #$82
   jsr DRAW_COLD_EFFECTS
   jmp begin
-full: lda #1
+full: jsr DRAW_TUNNEL_HEAD
+ready: lda #1
   sta OAMREADY
   ldx XSAVE
   rts

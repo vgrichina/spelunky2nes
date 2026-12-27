@@ -39,8 +39,11 @@ function regionChr(art,layout,boss){
   put('olmec',boss.chr,layout.bossPhysicalBase4K);
   const chunks=layout.spriteBytes/BANK,sprites=Buffer.concat(Array.from({length:chunks},(_,i)=>read(`window/schr${i?'-'+i:''}.bin`)));
   const windows=JSON.parse(read('window/sprite-window-layout.json')).bankCount;
-  put('sprites',sprites.subarray(0,Math.ceil(windows/4)*CHR),FIRST+layout.windowBankBase1K/4);
-  return {chr:out,used};
+  const start=FIRST+layout.windowBankBase1K/4, capacity=(LAST-start+1)*CHR;
+  const body=sprites.subarray(0,windows*1024), spill=body.subarray(capacity);
+  if(spill.length>CHR)throw Error('Olmec sprite windows exceed their extra CHR bank');
+  put('sprites',sprites.subarray(0,Math.min(capacity,Math.ceil(windows/4)*CHR)),start);
+  return {chr:out,used,spill};
 }
 // The map again, in the module's form: one dictionary, one tile array and one index array for all appearances of the bank.
 function packMaps(boss,chrBase,direct){
@@ -92,9 +95,9 @@ function pack(orig,art,out,{direct=false}={}){
   const src=source(orig),layout=JSON.parse(fs.readFileSync(path.join(art,'area-layout.json'))),pal=fs.readFileSync(path.join(art,'pal.bin'));
   const palettes=[0,1,2,3].map(i=>[...pal.subarray(i*4,i*4+4)]),boss=phaseArt(src,palettes);
   for(const [name,data] of [['olmec.chr',boss.chr],['olmec-maps.bin',boss.map]])if(!fs.readFileSync(path.join(art,'boss',name)).equals(data))throw Error(name+' is older than the compiler: run compiler/art.js for Olmec again');
-  const {chr,used}=regionChr(art,layout,boss),chrBase=layout.bossPhysicalBase4K-REGION,maps=packMaps(boss,chrBase,direct);
+  const {chr,used,spill}=regionChr(art,layout,boss),chrBase=layout.bossPhysicalBase4K-REGION,maps=packMaps(boss,chrBase,direct);
   if(maps.dictionary.some(e=>(e&63)+chrBase>63))throw Error('bank number runs into the palette');
-  const region=Buffer.alloc(64*CHR);chr.copy(region);fs.readFileSync(path.join(art,'hud.bin')).copy(region,63*CHR);
+  const region=Buffer.alloc(64*CHR);chr.copy(region);spill.copy(region,(189-REGION)*CHR);fs.readFileSync(path.join(art,'hud.bin')).copy(region,63*CHR);
   const write=(n,d)=>fs.writeFileSync(path.join(out,n),d);
   write('olmec-area.chr',chr);write('overlay-region.chr',region);write(`overlay-map-${PRG}.bin`,maps.bank);
   for(const a of APPEARANCES)if(!a.rows)write(`overlay-ref-${a.id}.bin`,reference(src,a,palettes,boss));

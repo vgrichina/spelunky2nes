@@ -57,6 +57,18 @@ CODE TL_STILL \ nothing of a level is left: no speech, no bombs, nothing in his 
   sta IG_SHOP
   rts
 END-CODE
+CODE TL_TUNNEL_BODY \ the head's black outline uses the same S0 ink as in play
+  lda HHERO
+  cmp #2
+  bne done
+  lda #$0F
+  sta TL_PAL+$11
+  lda #$17
+  sta TL_PAL+$12
+  lda #$11
+  sta TL_PAL+$13
+done: rts
+END-CODE
 CODE TL_WHIPS \ 12 steps from the press on, as hero-actions.fth counts them. Down and B on the ground is no whip
   lda H_WHIPPING
   bne running

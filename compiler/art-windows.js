@@ -78,7 +78,8 @@ function fixedSpriteTiles(sp){
   if(fixedKeys.size>FIXED*32)throw Error(`Fixed sprite windows need ${fixedKeys.size} pairs`);
   return {fixedKeys,double,heart};
 }
-const isFixedFrame=(a,f,keys)=>a.group!=='hero'&&!a.flex&&f.parts.every(p=>keys.has(p.key));
+const heroWindow=(a,f)=>a.group==='hero'||a.group==='heroHead'&&f.parts.length>0;
+const isFixedFrame=(a,f,keys)=>!heroWindow(a,f)&&!a.flex&&f.parts.every(p=>keys.has(p.key));
 function windows(sp,stream,base=BASE,sparse=false){
   const {fixedKeys,double,heart}=fixedSpriteTiles(sp);
   const fixed=Buffer.alloc(FIXED*1024);for(const {index,p} of fixedKeys.values())pairBytes(p).copy(fixed,index*32);
@@ -98,7 +99,7 @@ function windows(sp,stream,base=BASE,sparse=false){
   const pages=sp.pages.map(p=>Array(p.frames[0]).fill(null));
   const names=sp.animations.map(a=>({name:a.name,group:a.group,frames:a.frames.length,page:sp.meta[a.name].page,pairs:new Set(a.frames.flatMap(f=>f.parts.map(p=>p.key))).size,maxPieces:Math.max(...a.frames.map(f=>f.parts.length)),maxScanline:Math.max(...a.frames.map(f=>f.max)),fixedFrames:0}));
   for(const [ai,a] of sp.animations.entries())for(const [i,f] of a.frames.entries()){
-    const m=sp.meta[a.name],id=m.frames[i],records=pages[m.page],hero=a.group==='hero',isFixed=isFixedFrame(a,f,fixedKeys);
+    const m=sp.meta[a.name],id=m.frames[i],records=pages[m.page],hero=heroWindow(a,f),isFixed=isFixedFrame(a,f,fixedKeys);
     if(isFixed)names[ai].fixedFrames++;
     const streamed=stream.frames[a.name][i],primary=streamed.length?physical.get(streamed[0][1]):255;
     const choices=streamed.length?[{bank:primary,pairs:streamed.map(t=>t[2])},...stream.alternates[a.name][i].map(t=>({bank:physical.get(t.bank),pairs:t.pairs}))]:[];

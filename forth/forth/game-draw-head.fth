@@ -76,20 +76,9 @@ CODE DRAW_PRIMARY_HERO \ X/Y: native DRAW_FRAME address, identical in all drawin
   jmp MAP_HERO_FRAMES  \ preserve the draw's carry
 frame: jmp (PTR)
 END-CODE
-CODE DRAW_TUNNEL_HEAD \ last in OAM, so other sprites have priority on a crowded line
+CODE DRAW_TUNNEL_HEAD \ finish optional gear and cull crowded front accents
   lda HERO_LAYER_BUDGET
   beq done
-  lda HERO_HEAD_FRAME
-  cmp #$FF
-  beq done
-  lda OAMNEXT
-  cmp #240              \ space for all four pieces without wrapping
-  bcs done
-  lda LOADING
-  bne room
-  bit READY             \ the stage must still be queued after the other sprites
-  bvc done
-room:
   lda MAPPER_BANK
   pha
   jsr HERO_COSTUME_BANK

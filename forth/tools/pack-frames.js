@@ -3,8 +3,9 @@ const fs = require('fs');
 const signed=b=>b<128?b:b-256;
 function packFrames(frames, windows) {
   const base=windows?.base??0x20;
+  const supplemental = windows?.supplemental ?? [];
   if(windows&&(!Number.isInteger(base)||base<0||base>248))throw Error("invalid sprite bank base");
-  const limit=windows?0x0c00:0x0f00;
+  const limit=windows?.recordLimit??(windows?0x0c00:0x0f00);
   if (!frames.length || frames.length > limit) throw Error('SFRM must fit before the accelerator tables');
   const count=frames[0], header=1+2*count;
   if(frames.length<header)throw Error('truncated SFRM offset table');
@@ -50,7 +51,9 @@ function packFrames(frames, windows) {
     for(let i=0;i<count;i++){
       const bankNumber=windows.banks[i],slot=windows.slots[i],mask=windows.masks[i];
       const at=bank.readUInt16LE(1+2*i),n=bank[at];
-      if(bankNumber===255?(slot!==255||(mask&~0x7e)!==0):(bankNumber>95||bankNumber+base>=255||!([0,7].includes(slot))||mask!==0))throw Error('invalid window metadata for frame '+i);
+      if(!Number.isInteger(bankNumber)||bankNumber<0||bankNumber>255)throw Error('invalid window bank for frame '+i);
+      if(!Number.isInteger(bankNumber))throw Error('missing CHR bank for frame '+i);
+      if(bankNumber===255?(slot!==255||(mask&~0x7e)!==0):((bankNumber>95&&!supplemental.includes(bankNumber))||bankNumber+base>=255||!([0,7].includes(slot))||mask!==0))throw Error('invalid window metadata for frame '+i);
       let actualMask=0;
       for(let j=0;j<n;j++){
         const tile=bank[at+2+4*j],tileSlot=(tile&1)*4+(tile>>6);

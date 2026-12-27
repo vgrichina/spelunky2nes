@@ -22,6 +22,9 @@ put('area-olmec.js', 'if(w.olmec&&!w.olmec.dead)push(w.olmec,w);', "w.probe?.('p
 put('area-olmec.js', 'c.before=w=>{if(his(w))before(w);', "c.before=w=>{if(his(w)){w.probe?.('clock');before(w);w.probe?.('clocked');}");
 put('area-olmec.js', 'if(o&&!o.dead)olmec(o,w);', "w.probe?.('step');if(o&&!o.dead)olmec(o,w);w.probe?.('stepped');");
 put('area-olmec.js', "for(const q of w.objects)if(q.type==='yellowBall'&&!q.dead)ball(q,w);", "w.probe?.('balls');for(const q of w.objects)if(q.type==='yellowBall'&&!q.dead)ball(q,w);w.probe?.('balled');");
+// Record the roll and request even when the reference cannot allocate a slot.
+put('area-olmec.js', "if(w.original||!crowded(w))w.spawn(['bat','spider','snake','frog','fireFrog'][n],q.x-8,q.y-8,{source:255});",
+  "const type=['bat','spider','snake','frog','fireFrog'][n], dice=w.roll.state(); const born=w.original||!crowded(w)?w.spawn(type,q.x-8,q.y-8,{source:255}):null;w.birthRequest(type,q.x-8,q.y-8,dice,born);");
 put('area-olmec.js', '    crash(w);\n}', "    w.probe?.('crash');crash(w);w.probe?.('crashed');\n}");
 const X = require('../../reference/area-olmec'), C = require('../../reference/creatures'), W = require('../../reference/world'), createNes = require('../nes');
 const { KIND } = require('../../compiler/kinds'), { THING } = require('../../compiler/things');
@@ -42,7 +45,7 @@ class Console {
   constructor(rom, hooks = {}) {
     this.hooks = hooks;
     const stops = ['OF_S1', 'OF_S2', 'OF_S3', 'OF_S4', 'OF_S5', 'OF_S6', 'OF_MAKE', 'OF_GOLD', 'OF_WAKE', 'OF_EFFECT', 'OF-STEP'], names_ = new Map(stops.map(s => [sym[s], s]));
-    this.n = createNes(rom, { fast: !hooks.slow, powerOnSeed: 219, ...hooks.nes, watch: [...names_.keys(), ...hooks.nes?.watch || []], onExec: pc => { hooks.nes?.onExec?.(pc); const s = names_.get(pc); if (s) this.stop(s); } });
+    this.n = createNes(rom, { fast: !hooks.slow, debug: !hooks.slow, powerOnSeed: 219, ...hooks.nes, watch: [...names_.keys(), ...hooks.nes?.watch || []], onExec: pc => { hooks.nes?.onExec?.(pc); const s = names_.get(pc); if (s) this.stop(s); } });
     for (let i = 0; i < 25; i++) this.n.frame();
     if (this.word(sym.OF_DONE) || this.n.ram[sym.MOBS_HOME] !== 0x82) throw Error('the ROM did not start');
   }
@@ -51,7 +54,12 @@ class Console {
   word(a) { return this.read(a) | this.read(a + 1) << 8; }
   signed(a) { return this.word(a) << 16 >> 16; }
   set(a, v) { this.write(a, v & 255); this.write(a + 1, v >> 8 & 255); }
-  go(op) { const d = this.word(sym.OF_DONE) + 1 & 65535; this.set(sym.OF_GO, op); for (let k = 0; this.word(sym.OF_DONE) !== d; k++) { this.n.instruction(); if (k > 3e6) throw Error('no answer ' + JSON.stringify(this.n.state)); } for (let k = 0; this.word(sym.OF_GO) || k < 200; k++) this.n.instruction(); this.stack(); }
+  go(op) { const d = this.word(sym.OF_DONE) + 1 & 65535; this.set(sym.OF_GO, op); for (let k = 0; this.word(sym.OF_DONE) !== d; k++) { this.n.instruction(); if (k > 3e6) throw Error('no answer ' + JSON.stringify(this.n.state)); }
+    for (let k = 0; this.word(sym.OF_GO) || k < 200; k++) this.n.instruction();
+    this.stack();
+    // Instruction stepping bypasses the clock rebasing normally done by frame().
+    this.n.debug?.rebase();
+  }
   // Between two commands MAIN has nothing on the data stack or one or two cells: whoever loses or leaves cells is found here.
   stack() { const x = this.n.state.x; if (x < 120 || x > 128) throw new Wrong('the data stack is at ' + x + ', not at 128'); }
   stop(s) { this.onStop?.(s); }
@@ -65,33 +73,39 @@ function createFight(seed) {
   if (made === 'walls') for (let r = 18; r < 35; r++) { block(16, r); block(17, r); block(25, r); block(26, r); }                    // 16 and 32 pixels beside him, the hero between
   if (made === 'crowd') for (let i = 0; i < 30; i++) { const q = w.spawn('snake', 32 + 16 * (i % 15), 544, {}); if (q) q.active = true; }  // they die one by one
   const fight = { w, seed, t: 0, pad: 0 }, first = { look: w.look.slice(), kind: w.kind.slice(), olmec: { ...w.objects.find(o => o.type === 'olmec') } };
-  let log, events, changed = 0;
+  let log, events, phase, changed = 0;
   const dice = () => w.roll.state();
   const others = () => w.map.blocks.filter(b => !b.dead && b.type !== 'olmec').map(b => [b.x, b.y]);
   const hero = () => ({ x: h.x, y: h.y, vx: h.vx, vy: h.vy, half: h.half, top: h.top, state: h.state, stun: h.stunned ? 1 : 0, dead: h.dead ? 1 : 0, jump: h.jumpTime });
   const him = () => { const o = w.olmec; return o && !o.dead ? { x: o.x, y: o.y, vx: o.vx, vy: o.vy, state: o.status & 255, count: o.counter, pull: o.pull, wait: o.wait, next: o.next, toggle: +o.toggle, slammed: +o.slammed, carries: +o.carries, pic: o.pic, off: +o.off, asleep: +w.asleep, kx: w.carry.x, ky: w.carry.y, view: w.asleep ? w.viewX : 0 } : null; };
   const balls = () => w.objects.filter(q => q.type === 'yellowBall' && !q.dead).map(q => [q.x, q.fx, q.y, q.fy, q.vx, q.vy]);
   const slots = () => w.objects.filter(q => !q.dead && (q.category !== 'decoration' || /Worship/.test(q.type)) && !NO_SLOT.has(q.type)).map(q => ({ code: CODES[q.type] ?? 1, awake: q.category === 'creature' && q.active ? 1 : 0, creature: q.category === 'creature' }));
+  w.olmecSlots = () => slots().length;
+  w.birthRequest = (type, fx, fy, rolled, born) => {
+    events.push({ type, fx, fy, rolled, dice: dice(), born: !!born, awake: born?.active ? 1 : 0 });
+  };
   w.probe = name => {
+    phase = name;
     // characterStepEvent chooses the pose before a creature can knock the hero sideways.
     if (name === 'clock') h.slides = Math.abs(h.vx) >= 768;
-    if (name === 'balls' && made === 'crowd') { const n = 19 + (w.time >> 2 & 1); w.objects.filter(q => !q.dead && q.category === 'creature').forEach((q, i) => { q.active = i < n; }); for (const q of w.objects) if (!q.dead && !/creature|decoration/.test(q.category) && !NO_SLOT.has(q.type)) q.dead = true; }   // and nothing else fills the slots
+    if (name === 'balls' && made === 'crowd') { const n = 19 + (w.time >> 2) % 3; w.objects.filter(q => !q.dead && q.category === 'creature').forEach((q, i) => { q.active = i < n; }); for (const q of w.objects) if (!q.dead && !/creature|decoration/.test(q.category) && !NO_SLOT.has(q.type)) q.dead = true; }   // and nothing else fills the slots
     const s = log[name] = { hero: hero(), dice: dice(), him: him(), changes: w.changes.slice(changed).map(i => [i, w.kind[i]]), time: w.time };
     changed = w.changes.length;
     if (/^(push|clock|step|balls|crash)$/.test(name)) { s.others = others(); events = s.events = []; }
     if (name === 'clock' || name === 'balls') s.slots = slots();
     if (name === 'balls' && s.slots.filter(q => q.creature && q.awake).length === 20) note('20 creatures awake');
     if (/^(stepped|balled|balls)$/.test(name)) s.balls = balls();
+    if (name === 'step') s.doorSupport = w.kind[35 * COLS + 40];
     if (name === 'stepped') s.slams = w.slams.map(q => q.slice());
     if (/ed$/.test(name)) events = null;
   };
-  const spawn = w.spawn; w.spawn = (type, x, y, p) => { const o = spawn(type, x, y, p); if (events && type !== 'yellowBall' && o) events.push({ type, x: o.x, y: o.y, fx: x, fy: y, dice: dice(), awake: o.active ? 1 : 0, creature: o.category === 'creature' }); return o; };
+  const spawn = w.spawn; w.spawn = (type, x, y, p) => { const o = spawn(type, x, y, p); if (events && phase !== 'balls' && type !== 'yellowBall' && o) events.push({ type, x: o.x, y: o.y, fx: x, fy: y, dice: dice(), awake: o.active ? 1 : 0, creature: o.category === 'creature' }); return o; };
   const breakCell = w.breakCell; w.breakCell = (c, r) => { const i = r * COLS + c, gold = w.goldCells[i], was = w.kind[i]; breakCell(c, r); if (events && gold && was !== w.kind[i]) events.push({ gold, c, r, dice: dice() }); };
   fight.first = first;
   fight.step = () => {
     const e = w.olmec, t = fight.t++;
     if (t % 10 === 0) fight.pad = [1, 2, 1, 2, 0, 4, 8][roll(7)] | (roll(3) ? 0 : 128) | (roll(3) ? 0 : 64);
-    if (made === 'crowd') {                                                          // 19 or 20 of them are awake when the balls move
+    if (made === 'crowd') {                                                          // vary around the old cap when the balls move
       const all = w.objects.filter(q => !q.dead && q.category === 'creature'); if (all.length < 24) { const q = w.spawn('snake', 32 + 16 * roll(15), 544, {}); if (q) all.push(q); }
     }
     if (made === 'walls' && e && !w.asleep && !e.dead && e.vx && t % 4 === 0) for (let k = 0; k < 40; k++) { const x = e.vx < 0 ? e.x - 5 - roll(16) : e.x + 69 + roll(16), y = e.y + 10 + roll(50); if (!w.map.hit(x - 8, y - 9, 17, 18)) { h.x = x; h.y = y; h.vx = h.vy = 0; h.fallTimer = 0; break; } }
@@ -134,7 +148,17 @@ function createPlayer(box, fight, flame) {
     for (let i = 0; i < 64; i++) { box.write(OTYPE + i, list[i]?.code ?? 0); box.write(OFL + i, list[i]?.awake ?? 0); }
     let c = 0; list.forEach((q, i) => { if (q.creature && i < 64) box.write(MORDER + c++, i); }); box.write(MCOUNT, c);
   }
-  function add(q) { for (let i = 0; i < 64; i++) if (!box.read(OTYPE + i)) { box.write(OTYPE + i, q.code); box.write(OFL + i, q.awake); const c = box.read(MCOUNT); box.write(MORDER + c, i); box.write(MCOUNT, c + 1); return; } }
+  function add(q) {
+    for (let i = 63; i >= 0; i--) if (!box.read(OTYPE + i)) {
+      box.write(OTYPE + i, q.code);
+      box.write(OFL + i, q.awake);
+      const c = box.read(MCOUNT);
+      box.write(MORDER + c, i);
+      box.write(MCOUNT, c + 1);
+      return i;
+    }
+    return 0xFF;
+  }
   function him(s) {
     const o = s.him, f = box.read(at.OLFLAGS); eq('alive', f >> 2 & 1, +!!o); if (!o) return;
     for (const [a, v] of [['OLX', o.x], ['OLY', o.y], ['OLVX', o.vx], ['OLVY', o.vy], ['OLKX', o.kx], ['OLKY', o.ky]]) eq(a, box.signed(at[a]), v);
@@ -188,7 +212,23 @@ function createPlayer(box, fight, flame) {
     } else if (s === 'OF_S6') { leave('told'); cost('all his logic', total); (costs.all ??= { list: [] }).list.push(Math.round(total)); if (box.word(sym.OF_COUNT) >= 0) told(); finish('what the game is told'); }
     else if (s === 'OF_EFFECT') sounds.push(box.read(sym.OF_COUNT));
     else if (s === 'OF_MAKE') {
-      const q = queue.shift(), a = box.n.state.a; eq('a creature', q && CODES[q.type], a); if (q) { eq('its x', box.signed(GIVEN), q.fx); eq('its y', box.signed(GIVEN + 2), q.fy); dice(q.dice); add({ code: a, awake: q.awake }); note(q.type + ' out of a ball'); } finish('a creature comes');
+      const q = queue.shift(), a = box.n.state.a;
+      eq('a creature', a, q && CODES[q.type]);
+      if (q) {
+        eq('its x', box.signed(GIVEN), q.fx);
+        eq('its y', box.signed(GIVEN + 2), q.fy);
+        sameDice(q.rolled);
+        const free = 64 - Array.from({ length: 64 }, (_, i) => box.read(OTYPE + i)).filter(Boolean).length;
+        const slot = add({ code: a, awake: q.awake });
+        eq('a place for the creature', slot !== 0xFF, q.born);
+        dice(q.dice); // species initialization belongs to the creature code
+        if (slot === 0xFF) note('ball at a full pool');
+        else {
+          note(q.type + ' out of a ball');
+          if (free === 1) note('ball used the last slot');
+        }
+      }
+      finish('a ball tries to make a creature');
       box.n.prgRam.fill(0xEE, 0x7210 - 0x6000, 0x7216 - 0x6000); for (let i = 0; i < 0x38; i++) box.n.ram[i] = 0xEE;          // it may use these
     } else if (s === 'OF_WAKE') {
       const q = queue.shift(), a = box.n.state.a, x = box.n.state.x; eq('who wakes', q && CODES[q.type], a); eq('kneeling before', box.read(OTYPE + x), q && CODES[q.type + 'Worship']); finish('one wakes'); box.write(OTYPE + x, a); dice(q.dice); note(q.type + ' wakes'); for (let i = 0; i < 0x38; i++) box.n.ram[i] = 0xEE;
@@ -288,7 +328,16 @@ function pictures(rom, seed, limit, quiet = false) {
     if (bad) { const save = Buffer.alloc(516 * 240 * 4, 255); for (let y = 0; y < 240; y++) for (let x = 0; x < 256; x++) { save.set(rgb[screen[y * 256 + x]], (y * 516 + x) * 4); save.set(rgb[want[y * 256 + x]], (y * 516 + x + 260) * 4); } fs.writeFileSync(path.join(dir, 'mismatch.png'), encodePng({ w: 516, h: 240, data: save })); throw new Wrong('picture ' + JSON.stringify({ picture: st.pictures, step: fight.t - 1, cx, cy, bx, by, id, bad, first, due: due.length, balls })); }
   }
   box = new Console(rom, { slow: true, nes: { onVblank: compare, watch: ['OLMEC-CELL-DONE', 'SEND_COMMIT', 'PUT_DIRTY', 'BG_NMI', 'SEND_STAGE', 'OF_NMI'].map(k => sym[k]), onExec(pc) {
-    if (pc === sym['OLMEC-CELL-DONE']) { const e = due.shift(); if (!e) throw new Wrong(`step ${fight.t - 1}: a cell is drawn that nobody changed, ${[0, 1, 2, 3].map(i => box.read(0x7210 + i))}`); stage.push(e); st.cells++; st.waited = Math.max(st.waited, fight.t - 1 - e.since); }
+    if (pc === sym['OLMEC-CELL-DONE']) {
+      const e = due.shift(), head = box.read(at.OLLHEAD);
+      const next = [box.read(at.OLLC + head), box.read(at.OLLR + head), box.read(at.OLLL + head)];
+      if (!e || next.join() !== [e.c, e.r, e.queuedLook].join()) {
+        throw new Wrong(`step ${fight.t - 1}: drawn cell ${next}, reference ${e ? [e.c, e.r, e.queuedLook] : 'none'}`);
+      }
+      stage.push(e);
+      st.cells++;
+      st.waited = Math.max(st.waited, fight.t - 1 - e.since);
+    }
     if (pc === sym.SEND_COMMIT) { const n = box.read(at.OLBALLS); ballsNext = Array.from({ length: n }, (_, i) => [round('OLBX', i), round('OLBY', i), box.read(at.OLTURN) >> 1 & 1]); }
     if ((pc === sym.SEND_STAGE || pc === sym.SEND_COMMIT) && on) { waitFrom = box.n.cycles; const c = Math.round(waitFrom - t0); if (c > halves[half]) halves[half] = c; half ^= 1; busy += c; } if (pc === sym.OF_NMI && waitFrom) { waitFrom = 0; t0 = box.n.cycles; }
     if (pc === sym.PUT_DIRTY) settle(); if (pc === sym.BG_NMI) { settle(); balls = ballsNext; }
@@ -297,7 +346,14 @@ function pictures(rom, seed, limit, quiet = false) {
   const view = () => { box.set(sym.OF_CX, clamp(fight.w.displayX, 416)); box.set(sym.OF_CY, clamp(fight.w.displayY, 673)); };
   view(); box.set(sym.TARGETX, box.word(sym.OF_CX)); box.set(sym.TARGETY, box.word(sym.OF_CY)); for (const [a, b] of [['CAMX', 'OF_CX'], ['CAMY', 'OF_CY']]) box.set(sym[a], box.word(sym[b])); box.go(2); box.set(sym.OF_DRAW, 1);
   while (fight.t < limit && left) {
-    const before = fight.w.kind.slice(), log = fight.step(); for (const name of Object.keys(log)) for (const [i, k] of log[name].changes) { const same = k === KIND.border && before[i] ? due.findLast(q => q.r * COLS + q.c === i)?.look ?? lookNow[i] : null; due.push({ c: i % COLS, r: i / COLS | 0, look: same ?? (k === KIND.exit ? looks.sExit : k === KIND.border ? looks.sTemple : behind(i)), since: fight.t - 1 }); }
+    const log = fight.step();
+    // The fixture imports other terrain changes for collision. Its renderer draws Olmec's edits.
+    for (const name of ['stepped', 'crashed']) for (const [i, k] of log[name].changes) {
+      const keep = k === KIND.border && log.step.doorSupport !== KIND.empty;
+      const look = keep ? due.findLast(q => q.r * COLS + q.c === i)?.look ?? lookNow[i]
+        : k === KIND.exit ? looks.sExit : k === KIND.border ? looks.sTemple : behind(i);
+      due.push({ c: i % COLS, r: i / COLS | 0, look, queuedLook: keep ? 255 : look, since: fight.t - 1 });
+    }
     st.most = Math.max(st.most, due.length); const asleep = !!box.read(at.OLFLAGS) && box.read(at.OLFLAGS) & 1; if (!fight.w.asleep) view(); t0 = box.n.cycles; busy = 0; half = 0; const f0 = word('TICKS'); player.step(log); on = true;
     const vx = fight.w.viewX + Math.min(32, fight.w.viewX);      // asleep: the original moves the view in his step and draws after it; the reference's displayX is that of the step before
     if (asleep && fight.w.asleep && (box.word(sym.OF_CX) !== vx || box.word(sym.OF_CY) !== 424)) throw new Wrong(`step ${fight.t - 1}: view ${box.word(sym.OF_CX)},${box.word(sym.OF_CY)}, reference ${vx},424`);
@@ -315,6 +371,8 @@ function pictures(rom, seed, limit, quiet = false) {
 // ---- faults planted in forth/forth/olmec.fth: the bank is built again with each, and the fights must find it. The first ones are those of reference/area-faults.js.
 function faults(part) {
   const { spawnSync } = require('child_process'), text = fs.readFileSync('forth/forth/olmec.fth', 'utf8'), tmp = path.join(dir, 'fault'), F = 'forth/forth/'; fs.mkdirSync(tmp, { recursive: true });
+  // Replant the obsolete limits at the current allocation request.
+  const birth = '  ldy WHO\n  lda OLKINDS,y';
   const list = [
     ['the door 1 cell higher', '  lda #34\n  sta CR', '  lda #33\n  sta CR'],
     ['weak speeds stay', '  cmp #231\n  bcs zero', '  cmp #255\n  bcs zero'],
@@ -351,8 +409,35 @@ function faults(part) {
     ['ball: five kinds alike', '  bcs five', '  jmp five'],
     ['ball: a frog for a fire frog', '  ldy WHO\n  lda OLKINDS,y', '  lda WHO\n  eor #1\n  tay\n  lda OLKINDS,y'],
     ['ball: turns inside of him', '  jsr OLINSIDE\n  bcs flies', '  jsr OLINSIDE'],
-    ['ball: only 21 creatures are enough', '  cmp #20\n  bcs yes', '  cmp #21\n  bcs yes'],
-    ['ball: one slot fewer', '  cmp #57\n  bcs yes', '  cmp #56\n  bcs yes'],
+    ['ball: only 21 creatures are enough', birth, `
+  lda #0
+  sta T0
+  ldy OLOCOUNT
+  beq room
+awake: ldx OLORDER-1,y
+  lda OFL,x
+  lsr a
+  bcc counted
+  inc T0
+counted: dey
+  bne awake
+  lda T0
+  cmp #21
+  bcc room
+  jmp next
+room:\n` + birth],
+    ['ball: one slot fewer', birth, `
+  ldy #63
+  ldx #0
+slot: lda OTYPE,y
+  bne used
+  inx
+  cpx #2
+  bcs room
+used: dey
+  bpl slot
+  jmp next
+room:\n` + birth],
     // of the NES alone
     ['his body: the second column 15 further', '  lda H_BLOCKS,y\n  adc #16', '  lda H_BLOCKS,y\n  adc #15'],
     ['the index: 15 of his off the grid', '  adc #16\n  sta OFFGRID_COUNT', '  adc #15\n  sta OFFGRID_COUNT'],

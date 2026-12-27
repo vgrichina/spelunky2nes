@@ -8,9 +8,9 @@ const {WALL_SPRITES,wallSprite} = require('./art-wall');
 const {image,blit}=require('./art-images');
 const {ordinary}=require('./mine-colours');
 const {itemColour,blockLayers}=require('./art-item-colours');
-const {poseNames,heroHeads,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD,DAMSEL_PALETTE}=require('./hero-poses');
+const {WORN,wearName,poseNames,heroHeads,basicBodies,poseSources,TUNNEL_PALETTE,TUNNEL_HEAD,TUNNEL_ICE_HEAD,DAMSEL_PALETTE}=require('./hero-poses');
 const { SPRITE, pictures } = require('./particles');
-const SPR=[ [15,7,39,55], [15,1,9,42], [15,15,45,55], [15,6,40,56] ];
+const SPR=[ [15,7,39,55], [15,1,9,42], [15,15,45,55], [15,0x16,40,56] ];
 // The ghost activates the white form of sprite palette 2 globally.
 const ICE_SPR=[SPR[0],SPR[1],[15,15,0x21,0x30],SPR[3]];
 const TEMPLE_SPR=[SPR[0],[15,SPR[1][1],0x24,SPR[1][3]],[15,15,0x2d,0x30],SPR[3]];
@@ -62,29 +62,43 @@ const WARM_SHOPKEEPER_MAP={
 const BOMB_ARROW_MAP={...CREATURE_MAPS.arrow,'131515':1,'201f1e':1,'404040':2,'800000':1,'c00000':1,'ff4040':2,'ff8080':3,'ffc0c0':3};
 const BULLET_MAP={'000000':1,'202020':2,'404040':2,'808080':3,'c0c0c0':3};
 const HERO_MAP={'120a08':1,'261410':1,'632f1d':1,'8e5925':2,'c87a2c':2,'edaf38':2,'ffd8b5':3,'e3a688':3,'ffffff':3,'4b4b4b':1,'737373':2,'000000':1,'404040':1,'131313':1,'ed1c24':1};
-// The body and accents are separate frames of the same animation. The
-// drawer offers the accents last, after the scene's other sprites.
+// The body keeps the full silhouette if the accent is dropped.
 // Keep the original dark outline readable when the gray layer is skipped.
-const TUNNEL_MAP={'131313':1,'120a08':1,'001035':1,'002681':1,'0059a1':3,'68adec':3,'632f1d':2,'8e5925':2,'c87a2c':2};
-const tunnelHeadMap=grey=>({'202020':grey,'404040':grey,'4b4b4b':grey,'737373':grey,
+const TUNNEL_MAP={'131313':1,'202020':1,'261410':1,'120a08':1,'001035':1,'002681':1,'0059a1':3,'68adec':3,'632f1d':2,'8e5925':2,'c87a2c':2};
+const TUNNEL_FALLBACK={...TUNNEL_MAP,'404040':1,'4b4b4b':1,'737373':2,'808080':2,ffd8b5:2,ffffff:2,ffff40:2};
+// The rear of his coveralls keeps a dark, visible ink on the cave wall.
+const TUNNEL_BACK_MAP={...TUNNEL_FALLBACK,'001035':2,'002681':3};
+const TUNNEL_BACK=/^sPoseTUNNELTunnel(?:Climb(?:2|3)?|Exit)$/;
+const tunnelHeadMap=ice=>({'404040':ice?1:2,'4b4b4b':ice?1:2,'737373':ice?1:2,
   '808080':3,'ffd8b5':3,'ffffff':3,'ffff40':3});
-const DAMSEL_MAP={...CREATURE_MAPS.damsel, c00000:2, ff4040:2, fff568:0, fcff21:3,
-  c87a2c:3, ff9519:3, f69679:3, e3a688:0, ffd8b5:0, ffffff:0, '131313':0};
-const DAMSEL_FACE={'131313':1, e3a688:3, ffd8b5:3, ffffff:3, fff568:3};
+const DAMSEL_MAP={...CREATURE_MAPS.damsel, c00000:1, ff4040:1, fff568:2, fcff21:2,
+  c87a2c:2, ff9519:2, f69679:2, e3a688:2, ffd8b5:3, ffffff:3, '131313':1};
+// The cape shares yellow with the hair in S3. S0 adds the orange and
+// dark ochre shadows while the face keeps its lighter cream.
+const DAMSEL_ACCENT={'131313':1, c87a2c:1, ff9519:2, e3a688:3, ffd8b5:3, ffffff:3};
 function maskedSprite(im,map){
   return Buffer.alloc(im.w*im.h).map((_,i)=>im.data[4*i+3]>=128 ? map[im.data.subarray(4*i,4*i+3).toString('hex')]??0 : 0);
 }
-function basicAccents(original,ice){
-  const grey=ice?1:2;
-  const lampAndBoots=maskedSprite(original,{'4b4b4b':grey,'737373':grey,ffffff:3});
-  for(let i=0;i<lampAndBoots.length;i++)if(i%original.w<4||i%original.w>=12)lampAndBoots[i]=0;
+function basicAccents(original,ice,ox,oy){
+  const dark=maskedSprite(original,{'120a08':1,'261410':1});
+  const lampAndBoots=maskedSprite(original,{'4b4b4b':ice?1:2,'737373':ice?3:2,ffffff:3});
+  for(let i=0;i<lampAndBoots.length;i++){
+    const x=i%original.w,y=Math.floor(i/original.w);
+    if(x<ox-4||x>=ox+4)lampAndBoots[i]=0;
+    else if(y>=oy+4&&dark[i])lampAndBoots[i]=dark[i];
+  }
   return [[2,lampAndBoots,ice?[15,15,0x21,0x30]:TUNNEL_HEAD],
     [3,maskedSprite(original,{ed1c24:1}),ordinary[7]]];
 }
-const PACK_MAP={...HERO_MAP,'002157':1,'003471':2,'0072bc':2,'00aeef':3,'6dcff6':3,'808080':2,'c0c0c0':3};
+const WORN_CAPE={'261410':1,'632f1d':1,c87a2c:2,fcff21:2,ffffff:3};
+const JET_REFLECTION={'00aeef':3,'6dcff6':3,c0c0c0:3,ffffff:3};
+function wornJet(original,ice,palette){
+  const metal=maskedSprite(original,ice?{...JET_REFLECTION,'00aeef':2,'6dcff6':2}:JET_REFLECTION);
+  const body=Buffer.alloc(metal.length).map((_,i)=>original.data[i*4+3]>=128&&!metal[i]?1:0);
+  return [[1,body,palette[1]],[2,metal,palette[2]]];
+}
 const POSE_COLOURS={
-  DAMSEL: [3,DAMSEL_MAP,DAMSEL_PALETTE], DAMSEL_HEAD: [0,DAMSEL_FACE,SPR[0]], TUNNEL: [0,TUNNEL_MAP,TUNNEL_PALETTE],
-  JET: [0,PACK_MAP], JETR: [0,PACK_MAP], CAPE: [0,{...HERO_MAP,fcff21:2}],
+  DAMSEL: [3,DAMSEL_MAP,DAMSEL_PALETTE], DAMSEL_HEAD: [0,DAMSEL_ACCENT,SPR[0]], TUNNEL: [0,TUNNEL_FALLBACK,TUNNEL_PALETTE],
 };
 function narrow(p,w,h){
   let changes=0;
@@ -129,7 +143,8 @@ function canonical(p){
 function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,matchItems=false){
   const animations=[],global=new Map(),seen=new Set(),order=[],excluded=[];let clipped=0;
   const poses=poseSources(src);
-  for(const [group,selection,forced] of [...GROUPS,['hero',poseNames,0],['heroHead',heroHeads,2],['compassArrow',Object.values(COMPASS_ARROWS),3]]){
+  const worn=Object.values(WORN).map(([name])=>wearName(name));
+  for(const [group,selection,forced] of [...GROUPS,['hero',poseNames,0],['heroHead',heroHeads,2],['worn',worn],['compassArrow',Object.values(COMPASS_ARROWS),3]]){
     const names=Array.isArray(selection)?selection:[...src.sprites.keys()].filter(n=>selection.test(n));
     for(const name of names){
       if(seen.has(name))continue;seen.add(name);
@@ -142,17 +157,23 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
       const block=name==='sBlock',crate=/^sCrate(?:Open)?$/.test(name);
       const colors=gem(name,true),item=matchItems?itemColour(name,originals,area,itemPalettes):undefined;
       const head=group==='heroHead',basicHead=m.variant==='BASIC_HEAD';
-      const poseColours=m.variant==='TUNNEL_HEAD'?[2,tunnelHeadMap(ice?1:2),ice?TUNNEL_ICE_HEAD:TUNNEL_HEAD]:POSE_COLOURS[m.variant];
+      const cape=name.startsWith('sWearCape'),jet=name.startsWith('sWearJet');
+      const poseColours=m.variant==='TUNNEL_HEAD'?[2,tunnelHeadMap(ice),ice?TUNNEL_ICE_HEAD:TUNNEL_HEAD]:TUNNEL_BACK.test(name)?[0,TUNNEL_BACK_MAP,TUNNEL_PALETTE]:POSE_COLOURS[m.variant];
       const wall=WALL_SPRITES.test(name),warmKeeper=warmShop&&group==='shopkeeper';
-      const pal=wall?1:item?.pal??colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate||warmKeeper?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
-      const inks=item?.inks??poseColours?.[2]??SPR[pal];
+      const pal=cape?3:jet||wall?1:item?.pal??colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate||warmKeeper?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
+      const inks=cape?itemPalettes[3]:item?.inks??poseColours?.[2]??SPR[pal];
       for(let i=0;i<count;i++){
         const map=colors?.map??poseColours?.[1]??(warmKeeper?WARM_SHOPKEEPER_MAP:group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=block&&blockLook?blockLook.original:originals[i];
-        const p=item?quantize(original,inks,true,item.map):wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
-        if(m.variant==='BASIC')for(const [,indices] of basicAccents(original,ice))indices.forEach((v,i)=>{if(v)p[i]=0;});
-        if((group==='hero'&&(!m.variant||m.w>16)||head)&&!basicHead)clipped+=narrow(p,m.w,m.h);
-        const layers=basicHead?basicAccents(original,ice):block&&blockLook?blockLayers(blockLook.p,area,itemPalettes):
+        const p=cape?maskedSprite(original,WORN_CAPE):item?quantize(original,inks,true,item.map):wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
+        if(group==='hero'){
+          for(let i=0;i<p.length;i++)if(!p[i]&&original.data[4*i+3]>=128){
+            const key=original.data.subarray(4*i,4*i+3).toString('hex');
+            p[i]=map[key]||1;
+          }
+        }
+        if(head&&!basicHead)clipped+=narrow(p,m.w,m.h);
+        const layers=jet?wornJet(original,ice,itemPalettes):basicHead?basicAccents(original,ice,m.ox,m.oy):block&&blockLook?blockLayers(blockLook.p,area,itemPalettes):
           [[pal,p,group==='ghost'?GHOST_PALETTE:item?itemPalettes[pal]:inks]];
         if(item?.glint){
           const glint=maskedSprite(original,item.glint);
@@ -168,7 +189,7 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
         if(group==='compassArrow'&&parts.length!==1)throw Error('Compass arrow exceeds one OAM piece: '+name);
         const top=Math.min(0,...parts.map(t=>t.dy)),bottom=Math.max(0,...parts.map(t=>t.dy+16));
         const lines=Array.from({length:bottom-top},(_,j)=>parts.filter(t=>top+j>=t.dy&&top+j<t.dy+16).length),max=Math.max(0,...lines);
-        if((group==='hero'||head)&&max>2)throw Error(`Hero frame ${name}-${i} exceeds two sprites per line`);
+        if((group==='hero'&&max>3||head&&max>2))throw Error(`Hero frame ${name}-${i} exceeds its sprite limit`);
         const rendered=image(m.w,m.h);
         for(const [,indices,palette] of layers)blit(rendered,render(indices,m.w,m.h,palette,true),0,0);
         frames.push({original,p:indices,rendered,parts,lines,top,max,multi:layers.length>1});
@@ -219,7 +240,7 @@ function encodePage(page,global,types,actionMap,index){
         if(t.dx < -128||t.dx>127||t.dy < -128||t.dy>127)throw Error('Sprite origin offset out of range');
         const n=lookup.get(t.key);bytes.set([t.dy&255,(n&127)<<1|n>>7,t.attr,t.dx&255],1+4*i);
       });
-      const id=frames.findIndex(b=>b.equals(bytes));ids.push(id<0?frames.length:id);if(id<0)frames.push(bytes);
+      const id=a.group==='heroHead'&&f.parts.length?-1:frames.findIndex(b=>b.equals(bytes));ids.push(id<0?frames.length:id);if(id<0)frames.push(bytes);
     }
     const type=types.get(a.name),action=actionMap.get(a.name);
     const states={};

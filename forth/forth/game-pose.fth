@@ -343,35 +343,10 @@ frame: ldy ANIM
   beq damsel
   cmp #2
   beq tunnel
-  lda H_GEAR_LO
-  and #HG_JET
-  bne jet
-  lda H_GEAR_LO
-  and #HG_CAPE
-  beq basic
-  lda H_FLIGHT
-  and #HF_CAPE_OPEN
-  bne ordinary
-  lda CAPE_ANIMS,y
-  jmp costume
-basic: lda MOBS_HOME
-  cmp #COLD_BANK
-  beq normal
-  cmp #START_BANK
-  bne ordinary
-normal: lda BASIC_ANIMS,y
-  jmp costume
+  jmp ordinary
 damsel: lda DAMSEL_ANIMS,y
   jmp costume
 tunnel: lda TUNNEL_ANIMS,y
-  jmp costume
-jet: cpy #A_CLIMB
-  bne jetleft
-  lda H_FACE+1
-  bmi jetleft
-  lda JETR_ANIMS,y
-  jmp costume
-jetleft: lda JET_ANIMS,y
 costume: tay
 ordinary:
   lda #$FF
@@ -389,6 +364,8 @@ fits: sta ANIMAT+1
   tay
   lda HERO_FRAME_PAGE
   bne extra
+  lda ANIM_PRIMARY_HEADS,y
+  sta HERO_HEAD_FRAME
   lda ANIM_FRAMES,y
   jmp remembered
 extra: lda ANIM_HEAD_FRAMES,y

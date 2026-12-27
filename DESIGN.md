@@ -176,6 +176,14 @@ This is the heart of the port. It runs on the NES, behind the walk between level
 - **The hero, the damsel, the shopkeeper and the HUD are drawn by hand** from the start. Automatic reduction gives a first version of everything else, and hand-made files replace it where it looks poor (`overrides/`).
 - **Volume:** 7,550 different 8x8 tiles in all sprites, counting mirrored ones once [M]. That is 118 KB of 1 MB, before dropping endings and title art.
 
+### When to dither (user's rules, 26 December 2026)
+
+1. An area that is one solid colour in the original stays one solid colour. Only a large background area, such as a sky, may use a pattern instead, and then the same pattern everywhere, without gaps or changes of phase at tile edges.
+2. Where the original is already dithered or shaded in steps, the NES picture may be dithered again, as smoothly as the palette allows.
+3. Where a tile lacks the colours of its neighbours, a pattern may lead gradually from one to the other.
+
+Everything else is drawn without dithering.
+
 ### Dark levels
 
 - The original darkens everything outside circles of light: 96 px around the hero shrinking to 32, 96 around flares, 32 around torches [R].

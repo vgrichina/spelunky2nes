@@ -16,9 +16,9 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict'), { fork } = require('child_process');
 const createNes = require('../nes'), { initializeRam } = require('./ram-init'), { encodePng } = require('../../tools/png');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
-const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, PAGES, SPRITE_TILES, windowTables, withGuests, heroPage } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
+const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, SPRITE_TILES, windowTables, withGuests, heroPage, heroAliases } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
 const { COMPASS_ARROWS } = require('../../compiler/sprites-mines');
-const { VARIANTS, nameOf, extraPoses, TUNNEL_PALETTE, TUNNEL_ICE_HEAD, DAMSEL_PALETTE } = require('../../compiler/hero-poses');
+const { VARIANTS, WORN, wearName, nameOf, extraPoses, TUNNEL_PALETTE, TUNNEL_ICE_HEAD, DAMSEL_PALETTE } = require('../../compiler/hero-poses');
 const { pack, compare: compareLevel } = require('./gen');
 const WALL_TEST = process.argv[2] === 'wall-edges';
 const root = path.join(__dirname, '../..'), dir = path.join(root, 'build/levels/game'), art = f => fs.readFileSync(path.join(dir, 'art', f));
@@ -37,10 +37,14 @@ const { gear, ammo, tileRole, rolePalette } = require('../../compiler/hud-gear')
 const { hudText } = require('../../compiler/mine-colours');
 const bits = (tiles, at, x) => (tiles[at] >> (7 - x) & 1) | (tiles[at + 8] >> (7 - x) & 1) * 2;
 const window = f => art('window/' + f), spriteTiles = Buffer.concat(SPRITE_TILES.map(p => window(`schr${p}.bin`)));
+const frameSuffixes = pictures => Array.from({ length: Math.max(...Object.values(pictures).map(s => s.page)) + 1 }, (_, i) => i ? '-' + i : '');
+const PAGES = frameSuffixes(sprites);
+let paintedSprite = name => sprites[name];
 const pages = PAGES.map(p => ({ frames: window(`frames${p}.bin`), ...windowTables(window, p) }));
 const heroFrames = withGuests(window, sprites).at;
-const extraFrames = heroPage(window, sprites).at;
-const damselFrames = heroPage(window, sprites, true).at;
+const [mineAliases] = heroAliases();
+const extraFrames = heroPage(window, sprites, false, mineAliases).at;
+const damselFrames = heroPage(window, sprites, true, mineAliases).at;
 const heart = JSON.parse(window('hud-heart.json')), rope = JSON.parse(window('rope-double.json'));
 const ropePicture = (dy, tile, attr, dx, mask) => ({ frames: Buffer.from([1, 3, 0, 1, dy, tile, attr, dx]), banks: [255], slots: [255], masks: [mask] });
 pages.push(ropePicture(rope.dy, rope.tile, rope.attr, rope.dx, rope.mask));
@@ -200,18 +204,39 @@ function pictureRenderer(colours) {
     return out;
   };
 }
+function spriteLines(p, sprite) {
+  const { page, frame, flip, x, y } = sprite;
+  return pieces(page, frame).flatMap(([dy, , , dx]) => {
+    const top = y - p.y + 23 + signed(dy), left = x - p.x + (flip ? -8 - signed(dx) : signed(dx));
+    return top >= 23 && top < 215 && left >= 0 && left < 256 ? [top] : [];
+  });
+}
+function checkOptionalLines(p, offered, layer) {
+  const candidates = offered.filter(sprite => sprite.layer === layer);
+  if (!candidates.length) return offered;
+  const lines = new Uint8Array(256);
+  const add = top => { for (let y = top; y < top + 16; y++) lines[y]++; };
+  if (p.hudHeart) { add(7); add(7); }
+  let count = p.hudHeart ? 2 : 0;
+  for (const sprite of offered) {
+    if (layer !== 'side' && sprite.layer === 'side') continue;
+    for (const top of spriteLines(p, sprite)) if (count++ < 64) add(top);
+  }
+  const crowded = candidates.some(sprite => spriteLines(p, sprite).some(top => {
+    for (let y = top; y < top + 16; y++) if (lines[y] > 8) return true;
+    return false;
+  }));
+  return crowded ? offered.filter(sprite => sprite.layer !== layer) : offered;
+}
 // The tiles of the sprites are in eight windows of 1 KB: 0 is the hero's, 1-6 have what is seen often, 7 what is rare. If more than one rare picture is
 // there, it borrows window 6, then 5, if nothing yet needs what is in it; else the picture is left out. See build/art/A9-ABI.md
 function windowed(p, offered) {
   const windows = [null, , , , , null, null, null], used = new Set(), sprites = [];
   let count = p.hudHeart ? 2 : 0, leftOut = 0;
   for (const sprite of offered) {
-    const { page, frame, flip, x, y } = sprite;
-    let visible = 0;
-    for (const [dy, , , dx] of pieces(page, frame)) {
-      const top = y - p.y + 23 + signed(dy), left = x - p.x + (flip ? -8 - signed(dx) : signed(dx));
-      if (top >= 23 && top < 215 && left >= 0 && left < 256) visible++;
-    }
+    const { page, frame } = sprite;
+    if (sprite.layer === 'accent' && count >= 56) continue;
+    const visible = spriteLines(p, sprite).length;
     if (!visible) continue;
     const bank = pages[page].banks[frame], mask = pages[page].masks[frame];
     if (bank === 255) {
@@ -227,7 +252,8 @@ function windowed(p, offered) {
     // PUT_PIECE stops the traversal on the 64th accepted piece, even mid-frame.
     if (count >= 64) break;
   }
-  return { sprites, leftOut, full: count >= 64 };
+  const shown = ['front', 'accent', 'side'].reduce((offered, layer) => checkOptionalLines(p, offered, layer), sprites);
+  return { sprites: shown, leftOut, full: count >= 64 };
 }
 function drawSprites(p, out, colours) {
   // a line shows the first eight pieces that are on it, wherever they are from left to right
@@ -291,18 +317,16 @@ function animator(state) {
       if (vx >= 1024) speed = 256;
       if (name === 'FLIP') { at = Math.max(0, 11 - h.duckFrames) * 205 & 0xFF00; speed = 0; } }
     }
-    const variant = state.isDamsel ? 'DAMSEL' : state.isTunnelMan ? 'TUNNEL'
-      : w.equipment.jetpack ? name === 'CLIMB' && h.facing > 0 ? 'JETR' : 'JET'
-      : w.equipment.capePickup ? h.capeOpen ? '' : 'CAPE' : 'BASIC';
+    const variant = state.isDamsel ? 'DAMSEL' : state.isTunnelMan ? 'TUNNEL' : '';
     const body = VARIANTS[variant]?.[name], sprite = body ? nameOf(variant, body) : ANIMS[name], art = sprites[sprite];
     const list = art.frames;
     at %= list.length * 256;
     const phase = at >> 8, frame = list[phase];
-    const head = sprites[sprite + 'Head'];
+    const head = paintedSprite(sprite + 'Head'), picture = paintedSprite(sprite);
     if (name === 'FLIP') at &= 0xFF00;
     at += speed; fast = vx >= 512;
     const extra = +extraPoses.includes(sprite);
-    return { name, page: art.page, frame, extra, head: head && { page: head.page, frame: head.frames[phase] },
+    return { name, page: picture.page, frame: picture.frames[phase], extra, head: head && { page: head.page, frame: head.frames[phase] },
       packed: extra ? (variant === 'DAMSEL' ? damselFrames : extraFrames)[art.page + ':' + frame] : art.page ? heroFrames[art.page + ':' + frame] : frame };
   };
 }
@@ -420,7 +444,7 @@ function game(g, seed, level, progress = {}) {
       if (o.type === 'flareCrate') o.shows = ((o.shows ?? 0) + 1) % 15; else if (o.type === 'teleporter') o.shows = ((o.shows ?? 0) + 1) % 16; else if (o.type === 'flare') o.shows = ((o.shows ?? 0) + 1) % 20; else if (LAMP_ITEMS.includes(o.type)) o.shows = ((o.shows ?? 0) + 1) % 3;
       else if (o.type === 'dice') { if (Math.abs(o.vx) > 512 || Math.abs(o.vy) > 512) o.shows = (o.shows ?? 0) % 6 + 1; else if (!o.vy) o.shows = 0; }
     };
-    const one = (name, i, x, y) => ({ page: sprites[name].page, frame: sprites[name].frames[i], flip: false, x, y });
+    const one = (name, i, x, y) => { const picture = paintedSprite(name); return { page: picture.page, frame: picture.frames[i], flip: false, x, y }; };
     const head = n => w.objects.find(o => o.type === n);
     // Every item near him goes on to its next pose, also in the dark or without room among the sprites, as in the original.
     const h = w.hero, held = w.held;
@@ -442,6 +466,10 @@ function game(g, seed, level, progress = {}) {
     const order = [...seen.slice(start), ...seen.slice(0, start)];
     const paintOrder = [...seen.filter(o => o.type === 'explosion'),
       ...order.filter(o => !o.held && o.type !== 'explosion' && !rope(o)), ...seen.filter(rope)];
+    const wear = (label, phase = 0, flip = false) => {
+      const [name, dx, dy] = WORN[label];
+      return { ...one(wearName(name), phase, h.x + (flip ? -dx : dx), h.y + dy), flip, layer: label.endsWith('_BACK') ? 'front' : 'side' };
+    };
     // Offer frames in draw order.
     function* offered() {
       if (w.equipment.compass) {
@@ -459,17 +487,18 @@ function game(g, seed, level, progress = {}) {
         }
       }
       yield* inHand(advance);
-      if (!h.ghostHidden && !h.hidden && !(s.blink & 1)) {
-        const layers = s.layerBudget?.(), right = h.facing > 0, side = right ? 'Right' : 'Left';
+      const visible = !h.ghostHidden && !h.hidden && !(s.blink & 1);
+      const offers = s.layerBudget?.() ?? 0, right = h.facing > 0, side = right ? 'Right' : 'Left';
+      if (visible) {
+        const layers = offers & 1;
         if (layers && w.bowArmed && held?.type === 'bow') {
           const bomb = !!w.bombArrowFuse;
           yield one((bomb ? 'sBombArrow' : 'sArrow') + side, bomb ? h.time & 1 : 0, h.x + h.facing * 4, h.y + (bomb ? 2 : 1));
         }
-        if (layers && w.equipment.jetpack && !h.whipping && ['CLIMBROPE', 'ROPEDOWN', 'EXIT'].includes(frame.name))
-          yield one('sJetpackBack', 0, h.x, h.y);
+        if (offers & 2) yield wear('CAPE_BACK');
+        if (offers & 4) yield wear('JET_BACK');
+        if (frame.head) yield { ...frame.head, layer: 'accent', flip: right, x: h.x, y: h.y };
         yield { page: frame.page, frame: frame.frame, flip: right, x: h.x, y: h.y };
-        if (layers && w.equipment.capePickup && h.capeOpen)
-          yield one(right ? 'sCapeUR' : 'sCapeUL', h.time & 1, h.x - h.facing * 4, h.y - 2);
         if (layers && h.parachuteOpen) yield one('sParachute', 0, h.x - 8, h.y - 16);
       }
       for (const t of blocks) if (t.sprite) yield one('sBlock', 0, t.x, t.y);
@@ -501,9 +530,16 @@ function game(g, seed, level, progress = {}) {
         const o = head(n);
         if (o && (!s.lit || s.lit((o.x >> 4) * 2 + 1, (o.y >> 4) * 2 + 1))) yield one(o.timer === 0 ? 'sGTHHole' : name, 0, o.x, o.y);
       }
-      if (frame.head && s.headShown?.())
-        yield { ...frame.head, flip: h.facing > 0, x: h.x, y: h.y };
       if (rare.seen & 1) for (const e of rare.effects) if (e?.kind >= 0) yield one(...particlePose(e));
+      const back = !h.whipping && (h.state === 14 || frame.name === 'EXIT');
+      if (visible && offers & 8 && !back) {
+        if (w.equipment.jetpack) yield wear('JET_SIDE', 0, right);
+        if (w.equipment.capePickup) {
+          if (h.capeOpen) yield wear('CAPE_OPEN', h.time & 1, right);
+          else if (h.vx) yield wear('CAPE_RUN', (h.time & 255) % 5, right);
+          else yield wear('CAPE_DOWN', 0, right);
+        }
+      }
     }
     return painted = [...offered()];
   };
@@ -1043,7 +1079,7 @@ function follow(s, seed, level, g, progress) {
   play.wake(); play.w.objects.sort((a, b) => turnOf(a) - turnOf(b));
   play.base = play.bar.money;
   play.hudHeart = level <= 4 && !s.byte('TALKPOS');
-  play.light = s.light; play.layerBudget = () => s.byte('HERO_LAYER_BUDGET') & 1; play.headShown = () => s.byte('HERO_LAYER_BUDGET') & 0x80;
+  play.light = s.light; play.layerBudget = () => s.byte('HERO_LAYER_BUDGET');
   play.show(true); play.paint();
   assert(play.covered.length || !play.items().some(o => { const t = things[THING[o.type]]; return t && o.type !== 'skull' && rest[t.id] && o.turn !== undefined && !o.buried && !o.held && o.x === (o.x >> 4) * 16 + t.dx && play.w.map.point(o.x, o.y + (o.bottom ?? 8)) && !g.kind[(o.y >> 4) * COLS + (o.x >> 4)]
     && g.kind[(o.y + (o.bottom ?? 8) >> 4) * COLS + (o.x >> 4)] !== KIND.pushBlock; }), what + ': nothing lies still at the start: ' + itemOrder().map(i => `${typeName(field('OTYPE', i))}/${i} ${wide('OX', i)},${wide('OY', i)} OFL ${field('OFL', i)} OSTATUS ${field('OSTATUS', i)}`).join(', '));

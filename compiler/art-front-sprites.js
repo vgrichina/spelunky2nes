@@ -5,6 +5,7 @@ const {image,blit,crop,scale}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {histogram,choose,quantize,render}=require('./art-colour');
 const {SPR,split,canonical}=require('./sprites-mines');
+const {TUNNEL_HEAD:TUNNEL_ROW}=require('./hero-poses');
 const {planar}=require('./tiles-mines');
 const {compactBanks}=require('./art-area');
 const {stepsFor}=require('./art-timing');
@@ -16,7 +17,7 @@ const FRONT_SPR=[SPR[0],[15,0x01,0x11,0x2a],SPR[2],[15,0x06,0x16,0x37]];
 // The title/transition/ending room has room for a skin/wood palette. The
 // original front palette stays available for the credit riders and foliage.
 const WARM_FRONT_SPR=[FRONT_SPR[0],FRONT_SPR[1],[15,0x07,0x17,0x37],FRONT_SPR[3]];
-const TUNNEL_FRONT_SPR=[FRONT_SPR[0],FRONT_SPR[1],[15,0x0f,0x17,0x37],FRONT_SPR[3]];
+const TUNNEL_FRONT_SPR=[FRONT_SPR[0],FRONT_SPR[1],TUNNEL_ROW,FRONT_SPR[3]];
 const BETWEEN_SPR=[FRONT_SPR[0],[15,0x01,0x21,0x2a],TUNNEL_FRONT_SPR[2],[15,0x06,0x16,0x28]];
 const WARM_SCREENS=['ending'];
 const TUNNEL_SCREENS=['title','ending3','scores','credits','credits1','credits2'];
@@ -46,7 +47,7 @@ function timing(name,count){
   const rule={name:'default',rate,loop,source,estimated};return [{...rule,steps:stepsFor(count,rule)}];
 }
 const BROWN={'000000':1,'261410':1,'632f1d':1,'8f551b':1,'8e5925':2,'c87a2c':2,'ff9519':2,'fff568':3,'fcff21':3,'ffffff':3,'ffd8b5':3,'e3a688':3};
-const TUNNEL_HEAD={'131313':1,'202020':1,'261410':1,'404040':2,'4b4b4b':2,'737373':2,'808080':2,'632f1d':2,'8e5925':3,'120a08':1,'ffd8b5':3,'ffffff':3,'c0c0c0':3};
+const TUNNEL_HEAD={'131313':1,'202020':1,'261410':1,'404040':2,'4b4b4b':2,'737373':2,'808080':2,'632f1d':1,'8e5925':3,'120a08':1,'ffd8b5':3,'ffffff':3,'c0c0c0':3};
 const TUNNEL_BLUE={'001035':1,'002681':1,'0059a1':2,'68adec':2,'131313':1,'202020':1,'261410':1,'404040':1,'808080':2,'632f1d':1,'8e5925':1,'120a08':1,'ffd8b5':2,'ffffff':2,'c0c0c0':2,'4b4b4b':1,'737373':1,'000000':1};
 const DRESS={'131313':1,'261410':1,'120a08':1,'400000':1,'800000':1,'800080':1,'c00000':2,'ff4040':2,'ffffff':3,'ffd8b5':3,'e3a688':3,'f69679':3,'fff568':3,'fcff21':3,'ff9519':3,'c87a2c':3};
 const HEART={'400000':1,'c00000':2,'ff0000':2,'ff4040':3};
@@ -101,7 +102,7 @@ function convert(src,name,count,global){
   });
   return {name,pal,frames,ox:m.ox,oy:m.oy,timing:timing(name,count)};
 }
-const TUNNEL_SKIN={'131313':1,'202020':1,'404040':1,'4b4b4b':1,'261410':1,'120a08':1,'632f1d':2,'8e5925':2,'737373':3,'808080':3,'c0c0c0':3,'ffd8b5':3,'ffffff':3,'ffff40':3};
+const TUNNEL_SKIN={'131313':1,'202020':1,'404040':2,'4b4b4b':1,'261410':1,'120a08':1,'632f1d':1,'8e5925':3,'737373':3,'808080':3,'c0c0c0':3,'ffd8b5':3,'ffffff':3,'ffff40':3};
 const SADDLE={'400000':1,'800000':1,'c00000':2,'ff4040':2,'ff0000':2};
 function sourceHex(im,i){return im.data.subarray(i*4,i*4+3).toString('hex');}
 function bluePixel(im,i){const at=i*4,[r,g,b,a]=im.data.subarray(at,at+4);return a>=128&&b>r*1.4&&b>g*1.05&&b>40;}

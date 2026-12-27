@@ -16,7 +16,7 @@ function check(root,out,name){
   const repeat=path.join(path.dirname(out),'repeat-P2-'+name),{src,bg,sp,window,used,boss}=buildArea(root,repeat,name);
   for(const n of files(repeat))assert(fs.readFileSync(path.join(repeat,n)).equals(fs.readFileSync(path.join(out,n))),n+' deterministic output');
   const file=n=>fs.readFileSync(path.join(out,n)),looks=file('looks.bin'),chr=file('chr.bin'),pal=file('pal.bin');
-  assert.equal(looks.length,1280);assert.equal(pal.length,32);assert(used<=24*4096,`${name} exceeds CHR allocation`);
+  assert.equal(looks.length,1280);assert.equal(pal.length,32);assert(used<=JSON.parse(file('area-layout.json')).areaBudget,`${name} exceeds CHR allocation`);
   for(const l of bg.looks.filter(Boolean)){const ex=looks[1024+l.id],bank=ex&63;assert.equal(ex>>6,l.pal);for(let y=0;y<16;y++)for(let x=0;x<16;x++){
     const tile=looks[((y>>3)*2+(x>>3))*256+l.id];assert(tile<255);assert.equal(pixel(chr,bank*4096+tile*16,x%8,y%8),l.p[y*16+x]);
   }}
@@ -95,7 +95,7 @@ function check(root,out,name){
       const installed=!bossFrames||bossFrames.has(m.page+':'+id);
       assert.equal(p.win[wa],installed?f.parts.length:0,a.name+' window piece count');
       if(!f.replaced)assert.equal(p.legacy[la],f.parts.length,a.name+' legacy piece count');
-      const head=a.variant==='BASIC_HEAD',expected=head?basicHeadPixels(f.original,name==='ice'):f.p;
+      const head=a.variant==='BASIC_HEAD',expected=head?basicHeadPixels(f.original,name==='ice',a.ox,a.oy):f.p;
       function decode(records,at,bitmaps,baseFor,alt,expectedPixels=expected,expectedParts=f.parts){
         const result=Buffer.alloc(f.p.length);
         for(let j=0;j<records[at];j++){

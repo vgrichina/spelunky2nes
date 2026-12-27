@@ -46,7 +46,7 @@ function pages(mines, own, old, first, spare = []) {
 function install(mines, own, old, tiles, layout) {
   // Pack the guest into free pairs at the end of partially filled windows,
   // then append any additional windows she needs.
-  const spare = layout.physicalBanks.filter(b => b.pairs < 32).sort((a, b) => b.pairs - a.pairs);
+  const spare = layout.physicalBanks.filter(b => b.pairs <= 24).sort((a, b) => a.pairs - b.pairs);
   const art = pages(mines, own, old, layout.bankCount, spare);
   const count = Math.max(layout.bankCount, ...art.used.map((n, w) => n ? art.position(w) + 1 : 0));
   const chr = Buffer.alloc(count * WINDOW);
