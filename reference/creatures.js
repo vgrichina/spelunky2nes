@@ -196,6 +196,19 @@ function touch(o,w){
         }
     }
 }
+// Original object order for the ordinary contacts that can land in the same pass.
+const contactRank=new Map(['caveman','bat','spider','spiderHang','snake','frog','zombie','fireFrog'].map((type,i)=>[type,i]));
+function offerContact(o,w){
+    if(!w.contacts || !contactRank.has(o.type)){module.exports.touch(o,w);return;}
+    const h=w.hero;
+    if(!o.dead&&!h.dead&&o.status<98&&overlaps(box(o),box(h))&&Math.abs(h.x-o.x-8)<=(o.type==='caveman'?8:12))w.contacts.push(o);
+}
+function resolveContacts(w){
+    const hits=w.contacts;
+    hits.sort((a,b)=>contactRank.get(a.type)-contactRank.get(b.type));
+    for(const o of hits)module.exports.touch(o,w);
+    w.contacts=null;
+}
 function sight(o,w){
     const dx=Math.sign(o.vx)*10,r=box(o);
     const gap=H.gap(w.map,r.x,r.y,r.w,r.h,'x',dx);
@@ -254,7 +267,7 @@ function step(o,w){
         if((giant(o)&&o.hp<10)||!m.point(o.x,o.y-16)||
             (closeBox(o,h,90)&&h.y>o.y&&Math.abs(h.x-o.x-center)<8)){
             w.spawn(giant(o)?'giantSpider':'spider',o.x,o.y,{hp:o.hp});w.remove(o);
-        }else touch(o,w);
+        }else offerContact(o,w);
         return;
     }
     if(o.type==='fakeBones'){
@@ -404,7 +417,7 @@ function step(o,w){
         }
         if(c.bottom&&o.status!==2&&o.status!==99)o.vy=0;
     }
-    touch(o,w);
+    offerContact(o,w);
 }
 function shop(o,w,c){
     const h=w.hero,m=w.map,roll=w.roll,dist=boxDistance(o,h);
@@ -455,4 +468,4 @@ function shop(o,w,c){
     if((o.status===4||o.status===1)&&(!h.dead&&dist<64&&h.y-o.y-8<16||Math.abs(h.x-o.x-8)<4))o.status=2;
     o.vx=slow(o.vx,F(0.1),128);
 }
-module.exports={has,init,step,hit,touch,direction,boxDelta,boxDistance,closeBox};
+module.exports={has,init,step,hit,touch,contactRank,resolveContacts,direction,boxDelta,boxDistance,closeBox};

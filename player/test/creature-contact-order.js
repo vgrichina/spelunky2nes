@@ -1,0 +1,70 @@
+'use strict';
+// Run after building the live prompt ROM.
+const assert = require('node:assert/strict');
+const { Machine } = require('../../tools/live-machine');
+const { createWorld } = require('../../reference/world');
+const { STATE } = require('../../reference/hero');
+
+const live = new Machine('creature-order'), c = live.constants;
+const types = { snake: c.IT_SNAKE, bat: c.IT_BAT, caveman: c.IT_CAVEMAN,
+  spider: 0xE0, frog: c.IT_FROG, zombie: c.IT_ZOMBIE };
+const here = [40, 120];
+const trials = [
+  // Bat 352 precedes snake 552. Caveman 325 precedes spider 366.
+  ['snake and bat', 1, here, false, [['snake', 42, 115, 0, 15], ['bat', 32, 114, 0, 0]]],
+  ['caveman and spider', 1, here, false, [['spider', 42, 115, 2, 20], ['caveman', 32, 115, 2, 20]]],
+  ['caveman and spider stomp', 1, [40, 112], true, [['spider', 36, 115, 2, 20], ['caveman', 32, 115, 2, 20]]],
+  // Frog 554 precedes zombie 744.
+  ['frog and zombie', 5, [216, 120], false, [['zombie', 218, 112, 0, 20], ['frog', 208, 112, 0, 20]]],
+  ['two bats', 1, here, false, [['bat', 32, 114, 0, 0], ['bat', 42, 114, 0, 0]], true],
+];
+const failures = [];
+function check(actual, expected, label) {
+  try { assert.deepEqual(actual, expected); }
+  catch { failures.push({ label, actual, expected }); }
+}
+
+function checkOrder([name, level, [x, y], airborne, creatures, sameType], reverse) {
+  const label = name + (reverse ? ', reverse creation' : ', listed creation');
+  const world = createWorld(level, 1), h = world.hero;
+  const state = airborne ? STATE.FALLING : STATE.RUNNING;
+  const vy = airborne ? 512 : 0, fallTimer = airborne ? 32 : 0;
+  live.execute(`level 1 ${level}`);
+  live.execute(`put ${x} ${y}`);
+  live.write(c.H_STATE, state, 2);
+  live.write(c.H_VY, vy, 2);
+  live.write(c.H_FALL, fallTimer, 2);
+  Object.assign(h, { x, y, state, vy, fallTimer });
+
+  const placed = new Map();
+  for (const [type, a, b, status, counter] of reverse ? [...creatures].reverse() : creatures) {
+    live.write(0x7210, a, 2);
+    live.write(0x7212, b, 2);
+    const slot = live.call('CREATURE_MAKE', [], { a: types[type] }).x;
+    assert(slot < 64, 'no slot for ' + type);
+    const hp = type === 'caveman' ? 3 : 1;
+    live.write(c.OHP + slot, hp);
+    live.write(c.OXF + slot, status);
+    live.write(c.OTIMERL + slot, counter);
+    for (const n of ['OVXL', 'OVXH', 'OVYL', 'OVYH']) live.write(c[n] + slot, 0);
+    placed.set(type, { slot, creature: world.spawn(type, a, b, { status, counter, hp, vx: 0, vy: 0 }) });
+  }
+
+  live.execute('pad NONE 1');
+  world.step();
+  const knockback = sameType && reverse ? -1536 : 1536;
+  const expected = airborne ? [4, 0, -1198, 0, 0] : [3, knockback, 0, 0, 30];
+  check(['H_HP', 'H_VX', 'H_VY', 'H_STUN', 'H_INVINCIBLE'].map(n => live.read(c[n], 2) << 16 >> 16), expected, 'ROM ' + label);
+  check([h.hp, h.vx, h.vy, +h.stunned, h.invincible], expected, 'reference ' + label);
+  if (airborne) {
+    const caveman = placed.get('caveman'), spider = placed.get('spider');
+    check([live.read(c.OHP + caveman.slot), live.read(c.OXF + caveman.slot), live.read(c.OTYPE + spider.slot)],
+      [0, 99, 0], 'ROM stomp victims, ' + label);
+    check([caveman.creature.hp, caveman.creature.status, spider.creature.dead],
+      [0, 99, true], 'reference stomp victims, ' + label);
+  }
+}
+
+for (const trial of trials) for (const reverse of [false, true]) checkOrder(trial, reverse);
+assert.deepEqual(failures, []);
+console.log(`PASS ${2 * trials.length} simultaneous contacts in the ROM and the reference`);

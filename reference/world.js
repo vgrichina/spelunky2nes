@@ -1051,7 +1051,8 @@ function createWorld(level=1,seed=1,options={}){
         takenOut();
         attack(pad,pressed,selected(pad,pressed));advanceBow(pad);whip();flights();creditMoney();
         goneOut();
-        if(area)C.before?.(world);chosenBlast=selectBlast();for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);
+        if(area)C.before?.(world);
+        world.contacts=[];chosenBlast=selectBlast();for(const o of objects.slice())stepObject(o);C.resolveContacts(world);if(area)C.after?.(world);
         collectItems();
         if(map.collisionRows>rows)for(const o of objects)if(!o.dead&&o.y>=rows*16&&(o.type==='pushBlock'||C.has(o.type)&&!o.held&&!['damsel','ghost','sight','bullet'].includes(o.type)))
             {remove(o);world.fallen=(world.fallen||0)+1;}                  // out of the room: gone and nobody's kill, oEnemy.gml and oPushBlock.gml 7_0; an oItem stays

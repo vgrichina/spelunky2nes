@@ -20,6 +20,18 @@ if (what === 'mines') {
   edit(F + 'mobs.fth', 'human: cpx MHOLDS\n  beq b\nb16:', 'human: cpx MHOLDS\n  beq b\n  lda $7F77\n  bne spear\nb16:');
   edit(F + 'mobs.fth', '  cmp #MT_SHOPKEEPER\n  beq b23\n  cmp #MT_BULLET', '  cmp #MT_SHOPKEEPER\n  bne bullet\n  lda $7F77\n  bne spear\n  beq b23\nbullet: cmp #MT_BULLET');
   edit(F + 'mobs-shop.fth', /^(CODE MBODIES .*\n)  jsr MCOMES\n/m, '$1  lda AREA_NUMBER\n  beq mines\n  rts\nmines: jsr MCOMES\n');
+  if (ours === 'game') {
+    const body = read(path.join(dir, F + 'mobs.fth'));
+    const bridge = name => '\nCODE ' + name + '\n  rts\n  .rep 6\n  .byte 0\n  .end\nEND-CODE\n';
+    write(path.join(dir, F + 'mobs-order.fth'), swap(body, find('MTOUCH'), bridge('MCONTACT') + word(body, 'MTOUCH').replace(/  lda H_STATE\n[^]*?END-CODE/m,
+      '  jmp MCONTACT\nfar: rts\nEND-CODE')));
+    edit('forth/mobs.sh', /^(node forth\/tools\/cross.js --release --bank .*mobs\.img.*\n.*)$/m,
+      match => match.replaceAll('forth/forth/mobs.fth', 'forth/forth/mobs-order.fth'));
+    edit('forth/mobs.sh', 'MOBS_NEW MOBS_STEP MTABLES', 'MOBS_NEW MOBS_STEP MSTOMP MHURT MTABLES');
+    const humans = read(path.join(dir, F + 'mobs-big.fth'));
+    edit(F + 'mobs-big.fth', find('MHUMAN'), bridge('CCONTACT') + word(humans, 'MHUMAN').replace(/  lda H_STATE\n[^]*?END-CODE/m,
+      '  jmp CCONTACT\nfar: rts\nEND-CODE'));
+  }
   // a look that has met the hero goes on in bank 50: hawkmen run at him too. There AHAWKMAN takes it
   edit(F + 'mobs-big.fth', '  jsr MALERT\ngone: inc MFATE\n  rts\n', '  jsr MALERT\n  inc MFATE\n  pla\n  pla\n  lda #$B2\n  rts\ngone: inc MFATE\n  rts\n');
   // an arrow trap asks bank 67, GB_TRAP, for the box of a creature of types 85-DF; there is no room for more tables in bank 16. DFF0: compiler/area-beasts.js

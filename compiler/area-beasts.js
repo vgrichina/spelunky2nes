@@ -158,17 +158,30 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   for (const n of PARTS) put(n, fs.readFileSync(path.join(mobs, `area-${n}.bin`)));
   const game45 = parseInt(/^([0-9A-F]{4}) AGAME$/m.exec(fs.readFileSync(path.join(mobs, 'area-45.sym'), 'latin1'))[1], 16) - 0xC000, far = sym.get('IG_FAR'), stub = [0xA9, 0x9D, 0xA0, 0xF6, 0x20, far & 255, far >> 8, 0xA9, 1, 0x60];
   if (bytes.readUIntBE(16 + 45 * K8 + game45, 3) !== 0xA90060) fail('no AGAME in bank 45'); bytes.set(stub, 16 + 45 * K8 + game45);
-  const patchBridge = (name, banks, stub) => {
+  const patchBridge = (name, banks, stub, { folder = mobs, fileFor = n => 'area-' + n, old = [0x60], optional = false } = {}) => {
     for (const n of banks) {
-      const symbol = lines(path.join(mobs, 'area-' + n + '.sym')).find(l => l.endsWith(' ' + name));
+      const symbol = lines(path.join(folder, fileFor(n) + '.sym')).find(l => l.endsWith(' ' + name));
+      if (!symbol && optional) continue;
       if (!symbol) fail('no ' + name + ' in bank ' + n);
       const start = 16 + n * K8 + parseInt(symbol, 16) - 0xC000;
-      if (bytes[start] !== 0x60 || bytes.subarray(start + 1, start + stub.length).some(Boolean))
+      if (old.some((v, i) => bytes[start + i] !== v) || bytes.subarray(start + old.length, start + stub.length).some(Boolean))
         fail(name + ' is in use in bank ' + n);
       bytes.set(stub, start);
     }
   };
   const lo = v => [v & 255, v >> 8], origin = sym.get('FX_ORIGIN');
+  const mobSymbols = (n, name) => {
+    const file = path.join(mobs, 'area-' + n + '.sym');
+    const line = lines(file).find(l => l.endsWith(' ' + name)) ?? fail('no ' + name);
+    return parseInt(line, 16);
+  };
+  const contact = [0xA9, 0xFC, 0xA0, 0xC0, 0x4C, ...lo(far)];
+  patchBridge('MCONTACT', [15], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs' });
+  patchBridge('CCONTACT', [16], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-big' });
+  patchBridge('CCONTACT', [17], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant', optional: true });
+  patchBridge('AHOPPER_CONTACT', [40],
+    [0x20, ...lo(mobSymbols(40, 'AMEETS')), 0x90, contact.length, ...contact, 0x60],
+    { old: [0x4C, ...lo(mobSymbols(40, 'ATOUCH'))] });
   // A quenched fire frog reuses its slot. Mark it as the new creature now.
   patchBridge('AFROG_MARK', [40], [0xA9, BANK | 128, 0xA0, 0xED, 0x4C, ...lo(far)]);  // GB_WOKEN
   // Cell effects have a point already. Preserve the cell code's X.

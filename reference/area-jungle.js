@@ -733,7 +733,11 @@ function step(o,w){
             return;
         }
         steps[o.type](o,w);
-        if(!o.dead)touch(o,w);
+        if(!o.dead){
+            if(w.contacts&&C.contactRank.has(o.type)){
+                if(meets(o,w.hero)&&Math.abs(w.hero.x-o.x-8)<=12)w.contacts.push(o);
+            }else touch(o,w);
+        }
     }
     if(!o.dead&&(o.active||!w.nes))if(o.type==='manTrap')manTrapAnim(o);else if(o.type==='jaws')jawsAnim(o);
 }

@@ -98,6 +98,12 @@ whole: pla
   sta MFATE
   jmp AFROG_MARK       \ an item can kill it before its next picture
 END-CODE
+CODE AHOPPER_CONTACT \ the game links this contact to the shared queue
+  jmp ATOUCH
+  .rep 10
+  .byte 0
+  .end
+END-CODE
 CODE AHOPPER
   lda #0
   jsr MLOAD
@@ -253,6 +259,6 @@ picture: ldy OTYPE,x
   clc
   adc #1
 down: sta APIC,x
-  jmp ATOUCH
+  jmp AHOPPER_CONTACT
 END-CODE
 DECIMAL

@@ -13,8 +13,8 @@ const { withBallAndChain } = require('./hero-later');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
-  [0x1FB5, 'FX_HERO_BURN'], [0x1FB8, 'IG_STICK_ARROW'], [0x1FBB, 'IG-TERRAIN-BREAK'], [0x1FBE, 'FX_SCENE'],
-  [0x1FC4, 'FX_CELL'], [0x1FC7, 'FX_MANTRAP'], [0x1FCA, 'FX_LAVA_ACTOR'], [0x1FCD, 'FX_MANTRAP_END'],
+  [0x1FB5, 'FX_HERO_BURN'], [0x1FB8, 'IG_STICK_ARROW'], [0x1FBB, 'IG-TERRAIN-BREAK'], [0x1FBE, 'FX_SCENE'], [0x1FC1, 'CONTACT_QUEUE'],
+  [0x1FC4, 'FX_CELL'], [0x1FC7, 'FX_MANTRAP'], [0x1FCA, 'FX_LAVA_ACTOR'], [0x1FCD, 'FX_MANTRAP_END'], [0x1FD0, 'CONTACT_FLUSH'],
   [0x1FD3, 'FX_ICE_DRIP'],
   [0x1FD6, 'GONE_BODY'], [0x1FD9, 'FIND-HEADS'], [0x1FDC, 'PRACTICE_ROUTE'], [0x1FDF, 'AT_EXIT'],
   [0x1FE2, 'CLEAR-RAM'], [0x1FE5, 'NEW-GAME'], [0x1FE8, 'SIZES'], [0x1FEB, 'RUBBLE'], [0x1FEE, 'IG-BRICK-VALUES'],
@@ -271,7 +271,9 @@ const move = 'CODE IG_MOVE_NATIVE \\ X = slot, A = contact bits; all of it is in
 // what the game must hear from the items: a thrown one that hits a creature, treasure for the count after the level, sounds; and only what lies
 // where the picture of its cell shows it becomes part of the background
 const hook = (f, ...changes) => write(f, changes.reduce((s, [a, b]) => swap(s, a, b), read('forth/forth/' + f)));
-hook('mobs-call.fth', ['CODE CREATURE_HIT ', 'CODE CREATURE_HIT_BODY ']);
+hook('mobs-call.fth', ['CODE CREATURE_HIT ', 'CODE CREATURE_HIT_BODY '],
+  ['  lda #$8F\n  jsr MOBS_BANK\n  jsr $DFFD\n  beq done', '  lda #0\n  sta CONTACT_HEAD\n  lda #$8F\n  jsr MOBS_BANK\n  jsr $DFFD\n  beq done'],
+  ['done: lda $702E', 'done: lda CONTACT_HEAD\n  beq swept\n  lda #$FC\n  jsr MOBS_BANK\n  jsr $DFD0\nswept: lda $702E']);
 const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1');   // the boxes of the creatures, as MFINDS of mobs-shop.fth has them
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
@@ -729,7 +731,7 @@ for (const [a, b] of [
   ['world.stats.idolsGrabbed++;', 'world.stats.idolsGrabbed++;if(!area)world.shake=Math.max(world.shake||0,100);'],
   ['return n=>{x=(x^(x<<7))', 'const draw=n=>{x=(x^(x<<7))'],
   ['*n/65536);};\n}', '*n/65536);};\n    draw.state=()=>[x,w];return draw;\n}'],
-  ['for(const o of objects.slice())stepObject(o);if(area)C.after?.(world);\n        collectItems();', 'for(const o of objects.slice())if(!C.has(o.type)&&o.type!=="pushBlock")stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(C.has(o.type))stepObject(o);\n        if(area)C.after?.(world);'],
+  ['for(const o of objects.slice())stepObject(o);C.resolveContacts(world);if(area)C.after?.(world);\n        collectItems();', 'for(const o of objects.slice())if(!C.has(o.type)&&o.type!=="pushBlock")stepObject(o);\n        collectItems();\n        for(const o of objects.slice())if(C.has(o.type))stepObject(o);\n        C.resolveContacts(world);if(area)C.after?.(world);'],
   ["category:values[type]?'treasure':'item'", "category:C.has(type)?'creature':values[type]?'treasure':'item'"],   // a snake out of a jar can be hit like the others
   ["(!C.has(o.type)||o.type==='damsel'&&o.status!==4)", "(!C.has(o.type)||o.type==='damsel'&&o.status!==4)"],
   // a snake or spider out of a jar that a blast breaks is hit by the same picture of the blast, as in the ROM; the original's order is not known
@@ -770,6 +772,7 @@ const ROOTS = ['OL_CONTACT_PIXELS', 'IG_SPEEDS_ORDINARY', 'OL_SCALE_CONTACT', 'O
 if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
 ROOTS.push('IG_STICK_ARROW', 'IG-TERRAIN-BREAK');   // cold item doors
+ROOTS.push('CONTACT_QUEUE', 'CONTACT_FLUSH');
 ROOTS.push('GONE_BODY');          // native doorway from game-gone.fth
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
 ROOTS.push('DRAW_OLMEC', 'DRAW_OLMEC_EFFECTS');   // linked into the fixed ice sprite bridges at packaging
