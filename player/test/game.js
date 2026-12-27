@@ -1387,6 +1387,19 @@ function newCave(s) {
   }
   s.nes.pad = 0; s.frame(); s.frame(); s.frame(); s.nes.pad = 0x20; for (let i = 0; i < 3; i++) s.frame(); s.nes.pad = 0;
 }
+function closePausePage(s) {
+  const { nes } = s;
+  nes.pad = 0;
+  // PAUSED stays at 8 until the cave has been drawn again.
+  if (s.word('WISH') === 8) {
+    for (let i = 0; s.word('LOADMASK') !== 0x18; i++) { assert(i < 120, 'pause page did not open'); s.frame(); }
+    for (let i = 0; i < 3; i++) s.frame();
+    nes.pad = 0x10;
+    for (let i = 0; i < 3; i++) s.frame();
+    nes.pad = 0;
+  }
+  for (let i = 0; s.byte('PAUSED') === 8 || s.word('LOADING'); i++) { assert(i < 240, 'pause page did not close'); s.frame(); }
+}
 function untilShown(s) { for (let i = 0; s.word('LOADING') || s.word('WISH'); i++) { assert(i < 400, 'no level appears'); s.frame(); } }
 
 // Places to put the hero: above spikes, beside push blocks and webs, high over the ground, at the exit
@@ -1590,7 +1603,8 @@ function playLevel(s, play, rnd, leave) {
   const noFloor = () => [-8, 0, 8].some(d => !play.w.map.point(play.w.exit.x + d, play.w.exit.y + 8));
   if (h.dead && !play.w.exited || !leave || noFloor()) return;   // a bomb took the ground at the exit
   for (let i = 0; i < (LOAD === 'late' ? 9 : 3); i++) s.frame();          // START may still be down; late steps take longer to see it
-  if (play.w.paused) { nes.pad = 0x10; for (let i = 0; i < (LOAD === 'late' ? 6 : 2); i++) s.frame(); nes.pad = 0; for (let i = 0; i < (LOAD === 'late' ? 6 : 0); i++) s.frame(); }
+  if (s.byte('PAUSED') === 8) closePausePage(s);
+  else if (play.w.paused) { nes.pad = 0x10; for (let i = 0; i < (LOAD === 'late' ? 6 : 2); i++) s.frame(); nes.pad = 0; for (let i = 0; i < (LOAD === 'late' ? 6 : 0); i++) s.frame(); }
   const rests = () => { for (let i = 0; i < 400 && !h.dead && !play.w.exited && (h.stunned || h.vy || h.vx || h.state === 24 || h.whipping); i++) s.frame(); };
   const goTo = (x, y) => { rests(); put = { x: play.w.exit.x + x, y: play.w.exit.y + y, waits: 90 }; for (let i = 0; i < 4 && put; i++) s.frame(); rests(); };
   // oPlayer1.gml:1029-1036: not stunned, no swing, his middle in the exit, and he runs, stands, ducks or looks up. So before and after a step that has read UP: then he has left
@@ -1699,18 +1713,7 @@ function job(from, to) {
   drawScreen('notice', want); same(nes, 'notice'); result.screens++;
   result.lost = 0;
   const ask = (seed, level, state) => {
-    // PAUSED can still be 8 while the game redraws the cave after closing the page.
-    if (s.byte('PAUSED') === 8) {
-      nes.pad = 0;
-      if (s.word('WISH') === 8) {
-        for (let i = 0; s.word('LOADMASK') !== 0x18; i++) { assert(i < 120, 'pause page did not open'); s.frame(); }
-        for (let i = 0; i < 3; i++) s.frame();
-        nes.pad = 0x10;
-        for (let i = 0; i < 3; i++) s.frame();
-        nes.pad = 0;
-      }
-      for (let i = 0; s.byte('PAUSED') === 8 || s.word('LOADING'); i++) { assert(i < 240, 'pause page did not close'); s.frame(); }
-    }
+    if (s.byte('PAUSED') === 8) closePausePage(s);
     [seed, seed >>> 8, seed >>> 16, seed >>> 24, level, pack(state), state.isDamsel ? 1 : state.isTunnelMan ? 2 : 0].forEach((v, i) => { nes.prgRam[0x1AA0 + i] = v; });
     for (const n of ['DEFILED', 'KALI_GIFT', 'KALI_SEEN']) s.poke(n, 0); s.set('KALI_FAVOR', 0);   // as NEW-CAVE does: this way into a level goes round it
     s.set('WISH', 3);
