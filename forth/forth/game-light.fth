@@ -781,8 +781,10 @@ CODE GL_TABLES \ LOOK of the level, then our own tables. DIRTY is free while the
   ldx #3
   ldy DATA_BANK
   cpy #CITY_LEVEL_BANK
+  beq quarters
+  cpy #ICE_LEVEL_BANK
   bne backdrop
-  ldx #10            \ City decoder and its quadrant tables through DF7F
+quarters: ldx #10    \ per-quadrant decoder and tables through DF7F
 backdrop: jsr same
   lda #$C0
   ldx #20

@@ -81,7 +81,7 @@ CODE L_BACKDROP_TILE \ A = world tile column; keeps X, and Y, the paired LOOK. N
   cpy #$E4
   bne normal
   ldy L_TEST_Y
-  jmp $DDA3          \ City of Gold relight, tile only
+  jmp $DDA3          \ bank-local relight, tile only
 normal: cpy #$E3
   bne raw
   and #7

@@ -5,7 +5,7 @@ const {encodePng}=require('./art-png');
 const {BG,BackgroundBanks,planar,background}=require('./tiles-mines');
 const {goldLook}=require('./art-gold');
 const {sprites,SPR,ICE_SPR,TEMPLE_SPR,split,canonical,pack,encodePage}=require('./sprites-mines');
-const {histogram,choose,quantize,render,capHighlights}=require('./art-colour');
+const {histogram,choose,quantize,render}=require('./art-colour');
 const {stepsFor}=require('./art-timing');
 const {hud}=require('./art-screens');
 const {tables}=require('./art-lighting');
@@ -17,11 +17,67 @@ const {page,tag,palettes}=require('./art-preview');
 const {areas}=require('./art-area-config');
 const {cityArt,PALETTES:CITY_PALETTES}=require('./art-city');
 const {WALL_PALETTE,COOL_TEMPLE_PROPS,wallPicture,wallCell,foliage}=require('./art-wall');
-const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes}=require('./art-boss');
+const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes,OLMEC_STONE}=require('./art-boss');
 const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
 const write=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),value);
 const {itemTile,ICE_BLOCK,BLOCK}=require('./art-item-colours');
+const ICE_FACE=/^s(?:Ice(?!Block$)|FrozenIce$)/;
+const ICE_FACE_RAMP=[0x0f,0x21,0x11,0x31];
+const ICE_FACE_INKS={'6dcff6':1,'003471':2};
+const ICE_COOL_INKS={'6dcff6':1,'6dc6f2':1,'68adec':1,'5bb5ee':1,'0072bc':2,'0059a1':2};
+const ICE_NAVY=new Set(['002157','003471','002681']);
+const ICE_BLACK=new Set(['000000','070c10']);
+
+// Match solid source inks first. An occupied quarter that needs only navy
+// can use the ore row. A cyan or white stripe keeps the ice row.
+function iceDetails(name,original,p,navyRamp){
+  const quarters=Buffer.alloc(4,255), pixels=Buffer.from(p);
+  const thin=/^sThinIce[1-6]$/.test(name);
+  for(let q=0;q<4;q++){
+    const x=(q&1)*8,y=(q>>1)*8,cell=crop(original,x,y,8,8);
+    const colours=Array.from({length:64},(_,i)=>{
+      const at=i*4;
+      return cell.data[at+3]<128?'':cell.data.subarray(at,at+3).toString('hex');
+    });
+    const visible=colours.filter(c=>c&&!ICE_BLACK.has(c));
+    const navyOnly=visible.length&&visible.every(c=>ICE_NAVY.has(c));
+    const navy=navyOnly&&choose(histogram([cell],false),[ICE_FACE_RAMP,navyRamp],false)===1;
+    if(navy)quarters[q]=1;
+    for(const [i,c] of colours.entries()){
+      const at=(y+(i>>3))*16+x+(i&7);
+      if(navy)pixels[at]=ICE_NAVY.has(c)?1:0;
+      else if(thin&&ICE_NAVY.has(c))pixels[at]=2;
+      else if(thin&&c==='ffffff')pixels[at]=3;
+      else if(ICE_COOL_INKS[c]!==undefined)pixels[at]=ICE_COOL_INKS[c];
+    }
+  }
+  return {p:pixels,quarters};
+}
+
+
+function iceBackground(name,original,pal,p){
+  if(pal!==0)return {pal,p};
+  if(ICE_FACE.test(name)){
+    // Use a solid middle blue for the source cyan. Preserve the pale stripe.
+    return {pal,p:p.map((ink,i)=>{
+      const at=i*4;
+      if(original.data[at+3]<128)return 0;
+      const colour=original.data.subarray(at,at+3).toString('hex');
+      return ICE_FACE_INKS[colour]??(ink===1?0:ink);
+    })};
+  }
+  // Navy-only walls and rock share the ore row's navy. Keep the earth
+  // silhouette and use pale gold for the smooth shop floor's trim.
+  if(p.every(ink=>ink<=1))return {pal:1,p};
+  if(name==='sDarkSmooth')return {pal:1,p:p.map(ink=>ink===3?3:Number(ink!==0))};
+  if(/^s(?:Dark|Moai)|^bgCaveTop/.test(name))return {pal:1,p:p.map(ink=>Number(ink!==0))};
+  // Keep every thin-ice pixel visible. Blocks and the resting spring
+  // keep separate highlight and bevel colours.
+  const ramp=/^s(?:Block|IceBlock|SpringTrap)$/.test(name)?[0,2,1,3]:[0,2,2,3];
+  return {pal,p:p.map(ink=>ramp[ink])};
+}
+
 const TEMPLE_WALL_PALETTE=2;
 const TEMPLE_WALL=[15,0x01,0x2d,0x3d];
 const TEMPLE_LAVA=[15,0x27,0x16,0x37];
@@ -41,9 +97,14 @@ function quietDashes(pixels, period, keepDash) {
 
 function areaBackground(src,base,area){
   const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={},reclaimed=[],excluded=[];
-  const displayPalette=pal=>pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
+  // Reuse the grey prop row for non-bricks that need either high BG0 ink.
+  // It shares $07 and $2D. The few cream prop highlights become grey $3D.
+  const propRow=(name,pal,p)=>olmec&&pal===0&&!plainBrick(name)&&p.some(v=>v>=2)?2:pal;
   const goldPalette=[15,area.goldEarth,0x27,0x38];
   const ice=area.number===2,temple=area.number===3,wallInkPalette=ice?0:WALL_PALETTE,wallPalette=temple?TEMPLE_WALL_PALETTE:wallInkPalette;
+  const olmec=area.number===4, plainBrick=name=>/^sTemple(?!Gold)/.test(name);
+  const displayPalette=pal=>ice&&pal===0?ICE_FACE_RAMP:olmec&&pal===0?OLMEC_STONE:pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
+  const sourceLooks=ice?[]:null,iceQuarters=ice?Buffer.alloc(1024,255):null;
   if(ice)palettes[3]=[BG[3][0],0x14,BG[3][2],BG[3][3]];
   if(temple) {
     palettes[wallPalette]=TEMPLE_WALL;
@@ -78,12 +139,24 @@ function areaBackground(src,base,area){
     const ore=/^sBrickGold(?:Big)?$/.test(name)&&area.number===1;
     const oreName=ore?name.replace('Brick','Lush'):name;
     ({palette:pal,pixels:p}=goldLook(oreName,ore?src.sprite(oreName):original,pal,p,palettes,area));
+    pal=propRow(name,pal,p);
+    const sourcePal=pal,sourcePixels=p;
+    if(ice)({pal,p}=iceBackground(name,original,pal,p));
     if(id===undefined){
+      let quarters;
+      if(ice&&pal===0)({p,quarters}=iceDetails(name,original,p,displayPalette(1)));
       id=options.reclaim&&reclaimed.length?reclaimed.shift():looks.length;
       if(id>=256)throw Error('Area LOOK table full for '+area.terrain+' at '+name);
       byPixels.set(key,id);const {bank,ids}=banks.add(p);
       ids.forEach((t,i)=>bins[i*256+id]=t);bins[1024+id]=pal<<6|bank;
       looks[id]={id,name,original,p,pal,bank,ids,cityPixels:templePixels!==p?templePixels:null,rendered:render(p,16,16,displayPalette(pal))};
+      if(quarters)for(const [q,ramp] of quarters.entries())if(ramp!==255){
+        iceQuarters[q*256+id]=ramp;
+        const x=(q&1)*8,y=(q>>1)*8,cell=Buffer.alloc(64);
+        for(let j=0;j<8;j++)p.copy(cell,j*8,(y+j)*16+x,(y+j)*16+x+8);
+        blit(looks[id].rendered,render(cell,8,8,displayPalette(ramp)),x,y);
+      }
+      if(sourceLooks)sourceLooks[id]={id,name,original,pal:sourcePal,p:sourcePixels};
     }
     names[name]=id;review.push({name,original,id});return id;
   }
@@ -129,6 +202,8 @@ function areaBackground(src,base,area){
   function phase(name,original,pal,p){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
     ({palette:pal,pixels:p}=goldLook(name,original,pal,p,palettes,area));
+    pal=propRow(name,pal,p);
+    if(ice)({pal,p}=iceBackground(name,original,pal,p));
     const {bank,ids}=banks.add(p),id=forms.length;
     forms.push([...ids,pal<<6|bank]);formNames[name]=id;
     review.push({name,original,form:id,rendered:render(p,16,16,displayPalette(pal)),pal,bank});return id;
@@ -140,7 +215,6 @@ function areaBackground(src,base,area){
       for(let y=0;y<h;y++)for(let x=0;x<w;x++){
         const n=name+(i?'_'+i:'')+(w*h>1?'_'+x+'_'+y:'');
         const cell=crop(im,x*16,y*16,16,16),pal=preferred??choose(histogram([cell],false),palettes,false),p=i===0&&first?first:map?quantize(cell,palettes[pal],false,map):undefined;
-        if(p&&area.number>=3&&/^sTemple(?!Gold)/.test(name))capHighlights(p,16,16,25);
         ids.push(i>0?phase(n,cell,pal,p):add(n,cell,pal,p));
       }
       if(i===0){names[name]=ids[0];grids.push({cols:w,rows:h,looks:ids});}else grids.push({cols:w,rows:h,forms:ids});
@@ -189,7 +263,10 @@ function areaBackground(src,base,area){
       preferred=1;map={'261410':0,'63461d':1,'8e7c25':2,'632f1d':1,'401f13':1,'8e5925':2,'c8ae2c':3,'fff568':3,'ffffff':3,'c87a2c':2,'ff9519':2};
     }else if(area.number===1&&/^sLush(?:Up|Down|Bottom|Left|Right|Top)/.test(name)){
       preferred=0;map={'261410':0,'63461d':1,'8e7c25':1,'c8ae2c':1,'406618':2,'8dc63f':3,'182808':0,'422e13':1,'8e5925':1};
-    }else if(/^sTemple(?!Gold)/.test(name)){preferred=area.number>=3?0:2;map={'261410':0,'272018':0,'493c2f':1,'70674e':2,'ad9b68':3};}
+    }else if(plainBrick(name)){
+      preferred=area.number>=3?0:2;map={'261410':0,'272018':0,'493c2f':1,'70674e':2,ad9b68:3};
+      if(temple||olmec)Object.assign(map,{'000000':0,'182808':1,'406618':2,c1b58e:2});
+    }
     else if(area.number===2&&/^sMoai/.test(name)){
       // The face and the chamber are made of the same blue stone.
       preferred=0;map={'000000':0,'0b141e':0,'11323e':1,'115393':2,'1271d3':2};
@@ -272,8 +349,10 @@ function areaBackground(src,base,area){
   for(const name of area.appendTiles?.split(/\s+/)??[])addTile(name);
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
   if(area.goldEarth!==undefined)palettes[1]=goldPalette;
+  if(ice)palettes[0]=ICE_FACE_RAMP;
   const city=temple?cityArt({looks,names,bins,banks}):null;
-  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,city,excluded,wallPalette};
+  if(olmec)palettes[0]=OLMEC_STONE;
+  return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,city,excluded,sourceLooks,iceQuarters,wallPalette:ice?1:wallPalette};
 }
 
 function readSpriteRates(src,names){
@@ -550,12 +629,12 @@ function compactBanks(sp,fixedKeys,stayTogether=[]){
   return {bytes,frames,alternates,banks:banks.map(b=>({id:b.id,role:b.role,pairs:b.keys.length}))};
 }
 
-function areaHud(src,bg){
+function areaHud(src,ramp){
   const h=hud(src),icons=JSON.parse(JSON.stringify(h.icons)),used=new Set([...Array.from({length:64},(_,i)=>i+32),...Object.values(icons).flatMap(i=>i.tiles)]);
-  if(bg.palettes[0].join(',')!==BG[0].join(','))for(const icon of Object.values(icons))if(icon.palette===0)icon.palette=1;
+  if(ramp.join(',')!==BG[0].join(','))for(const icon of Object.values(icons))if(icon.palette===0)icon.palette=1;
   for(const name of ['sAnkhIcon','sCrownIcon','sCrystalSkullIco','sAlienBossDisp','sYetiKingDisp'])if(src.sprites.has(name)&&src.sprites.get(name).w===16&&src.sprites.get(name).h===16){
     let at=0;while(at<253&&[0,1,2,3].some(i=>used.has(at+i)))at++;if(at>252)break;
-    const hudPalettes=[bg.palettes[0],...BG.slice(1)];
+    const hudPalettes=[ramp,...BG.slice(1)];
     const im=src.sprite(name),pal=choose(histogram([im],false),hudPalettes,false),p=quantize(im,hudPalettes[pal],false),tiles=[at,at+1,at+2,at+3];
     for(let q=0;q<4;q++){const t=Buffer.alloc(64);for(let y=0;y<8;y++)p.copy(t,y*8,((q>>1)*8+y)*16+(q%2)*8,((q>>1)*8+y)*16+(q%2)*8+8);planar(t).copy(h.chr,tiles[q]*16);used.add(tiles[q]);}
     icons[name]={tiles,palette:pal,source:name,frame:0};
@@ -753,8 +832,15 @@ function lavaCrest(bg){
 
 function buildArea(root,out,name){
   const area=areas[name];if(!area)throw Error('Unknown area '+name);
-  fs.mkdirSync(out,{recursive:true});const src=source(root),baseBG=background(src),bg=areaBackground(src,baseBG,area),baseSP=sprites(src,false,name==='ice',name==='ice'||name==='temple',area.number,bg.looks[bg.names.sBlock]),sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp),h=areaHud(src,bg),rest=areaRest(src,sp,area.number),pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
+  fs.mkdirSync(out,{recursive:true});
+  const src=source(root),baseBG=background(src),bg=areaBackground(src,baseBG,area);
+  const block=(bg.sourceLooks??bg.looks)[bg.names.sBlock];
+  const baseSP=sprites(src,false,name==='ice',name==='ice'||name==='temple',area.number,block);
+  const sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp);
+  const h=areaHud(src,name==='ice'?area.ramp:bg.palettes[0]),rest=areaRest(src,sp,area.number);
+  const pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
+  if(bg.iceQuarters)write(out,'ice-quarters.bin',bg.iceQuarters);
   if(bg.city){
     write(out,'lava-crest.chr',lavaCrest(bg));
     write(out,'city-pal.bin',Buffer.from([...CITY_PALETTES.flat(),...sp.palettes.flat()]));
@@ -787,7 +873,10 @@ function buildArea(root,out,name){
     const fixed=name==='ice'?undefined:fixedSpriteTiles(installed).fixedKeys;
     installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixed,[...lake,...yetis]);
   }
-  const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63,rope=overlayRope(src,bg,exramBase+bg.chr.length/4096),base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(installed,installedStream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
+  const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63;
+  // Keep the existing rope overlay masks and sprite fallback for ice.
+  const rope=overlayRope(src,bg.sourceLooks?{...bg,looks:bg.sourceLooks}:bg,exramBase+bg.chr.length/4096);
+  const base1K=exramBase*4+bg.chr.length/1024+4+bossBytes/1024,window=windows(installed,installedStream,base1K,!!boss),windowOut=path.join(out,'window');writeWindows(windowOut,window,sp);ropeReview(src,bg,sp,rope,windowOut);
   const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0;
   const packedSpriteBytes=Math.ceil(window.layout.bankCount/4)*4096;
   const usedBytes=bg.chr.length+4096+bossBytes+packedSpriteBytes+jungleHudBytes,areaBudget=(boss?25:24)*4096;

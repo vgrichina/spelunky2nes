@@ -1,4 +1,4 @@
-\ Bank-local City decoder, also copied to the dark-level work bank.
+\ Bank-local quadrant decoder for the City and Ice Caves, copied to the dark-level work bank.
 \ Both entry points preserve X and the LOOK in Y.
   jmp stream
   jmp relight

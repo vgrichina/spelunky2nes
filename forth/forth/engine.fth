@@ -143,7 +143,7 @@ CODE BACKDROP_TILE \ marker FF -> A tile, EXBYTE palette/bank; X and the paired 
   lda $DD80
   cmp #$E4
   bne normal
-  jmp $DDA0          \ City of Gold per-quadrant tiles
+  jmp $DDA0          \ bank-local per-quadrant tiles
 normal: cmp #$E3
   bne raw
   sty QTMP

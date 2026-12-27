@@ -1,12 +1,14 @@
 const fs=require('fs');
 const path=require('path');
-const {image,blit,scale}=require('./art-images');
+const {image,blit,scale,crop}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {BG,planar}=require('./tiles-mines');
 const {quantize,render,error,histogram,rgbOf}=require('./art-colour');
 const {tag}=require('./art-preview');
 const GOLD={'242100':0,'493e00':1,'6a5300':1,'967900':1,'d3a900':2,'ffe600':3,'ffff00':3,'ffffff':3,'400000':1,'800000':1,'c00000':1,'ff4040':2,'ff8080':3,'ffc0c0':3,'000000':0};
 const START=['sOlmecStart1','sOlmecStart2','sOlmecStart3'];
+const OLMEC_STONE=[0x0f,0x07,0x18,0x3d];
+const STONE_INKS={'493c2f':1,'70674e':2,ad9b68:3,d6cdb1:3};
 // The eye/jewel is already part of the supplied body bitmap. Extract its
 // coloured pixels as an OAM accent rather than reducing red to the gold ramp.
 function jewel(src){
@@ -24,7 +26,7 @@ function jewel(src){
 // stone palette. Only tiles crossing the crack can trade one material for the
 // other. Score the emitted colours against each pixel's own material ramp,
 // so using the wrong ramp cannot improve on the intended shade.
-function wakingCell(cell,palettes){
+function wakingMaterial(cell,palettes){
   let gold=0,stone=0;
   for(let i=0;i<cell.data.length;i+=4){
     if(cell.data[i+3]<128)continue;
@@ -47,17 +49,35 @@ function wakingCell(cell,palettes){
   const best=rows[0].cost<rows[1].cost||rows[0].cost===rows[1].cost&&gold>stone?rows[0]:rows[1];
   return {...best,mixed:{gold,stone,pal:best.pal,errors:rows.map(row=>row.cost)}};
 }
-function phaseArt(src,palettes=BG){
+function wakingCell(im,x,y,palettes){
+  const cell=crop(im,x,y,8,8),selected=wakingMaterial(cell,palettes);
+  if(selected.pal===1)return selected;
+  // Keep the Wake1 crack while changing the stone ink on its own side.
+  for(let i=0;i<64;i++){
+    if(cell.data[i*4+3]<128)continue;
+    const ink=cell.data.subarray(i*4,i*4+3).toString('hex');
+    if(ink==='261410'||ink==='272018'){
+      const X=x+(i&7),Y=y+(i>>3),at=Y*im.w+X;
+      const edge=X===0||X===im.w-1||Y===0||Y===im.h-1||
+        [-1,1,-im.w,im.w].some(d=>im.data[(at+d)*4+3]<128);
+      selected.indices[i]=edge?1:(X+Y)&1;
+    }else if(Object.hasOwn(STONE_INKS,ink))selected.indices[i]=STONE_INKS[ink];
+  }
+  return {pal:0,indices:selected.indices,mixed:selected.mixed&&{...selected.mixed,pal:0}};
+}
+function phaseArt(src,palettes=[OLMEC_STONE,...BG.slice(1)]){
   const tiles=[],records=[],phases=[],mixedStartCells=[],map=new Map(),body=src.sprite('sOlmec'),accent=jewel(src),bodyIndices=quantize(body,palettes[1],false,GOLD);
   for(let y=0;y<accent.original.h;y++)for(let x=0;x<accent.original.w;x++)if(accent.original.data[(y*accent.original.w+x)*4+3]>=128)bodyIndices[(accent.dy+y)*body.w+accent.dx+x]=1;
   function tile(p){const bytes=planar(p),k=bytes.toString('hex');if(!map.has(k)){map.set(k,tiles.length);tiles.push(bytes);}const n=map.get(k);return [n%255,Math.floor(n/255)];}
   function phase(name,im,p,dx,dy,pal){
     const cols=Math.ceil((im.w+dx)/8),rows=Math.ceil((im.h+dy)/8),at=records.length,preview=image(cols*8,rows*8);
     for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
-      const cell=Buffer.alloc(64),sourceCell=image(8,8);for(let Y=0;Y<8;Y++)for(let X=0;X<8;X++){
-        const sx=x*8+X-dx,sy=y*8+Y-dy;if(sx>=0&&sy>=0&&sx<im.w&&sy<im.h){const i=sy*im.w+sx;if(p)cell[Y*8+X]=p[i];im.data.copy(sourceCell.data,(Y*8+X)*4,i*4,i*4+4);}
+      const cell=Buffer.alloc(64);
+      if(p)for(let Y=0;Y<8;Y++)for(let X=0;X<8;X++){
+        const sx=x*8+X-dx,sy=y*8+Y-dy;
+        if(sx>=0&&sy>=0&&sx<im.w&&sy<im.h)cell[Y*8+X]=p[sy*im.w+sx];
       }
-      const selected=p?{pal,indices:cell}:wakingCell(sourceCell,palettes);
+      const selected=p?{pal,indices:cell}:wakingCell(im,x*8,y*8,palettes);
       const {pal:localPal,indices,mixed}=selected;
       if(mixed)mixedStartCells.push({name,x,y,...mixed});
       const [id,bank]=tile(indices);
@@ -110,4 +130,4 @@ function writeBoss(out,boss){
   fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'olmec.chr'),boss.chr);fs.writeFileSync(path.join(out,'olmec-maps.bin'),boss.map);fs.writeFileSync(path.join(out,'olmec-maps-packed.bin'),boss.packed);fs.writeFileSync(path.join(out,'olmec-phases.json'),JSON.stringify(boss.metadata,null,2)+'\n');fs.writeFileSync(path.join(out,'olmec-phase-review.png'),encodePng(scale(boss.review,2)));
   return '<h2>Large background figure: 32 sub-tile phases</h2><p>Source at left, packed gold body with separate red jewel sprite at right. Three offsets from the 8 vertical × 4 horizontal phase grid. Edge cells restore the underlying map as the figure moves.</p>'+tag(boss.review,1)+tag(boss.review,2);
 }
-module.exports={jewel,phaseArt,wakingCell,writeBoss,renderBossPhase,compareBossPalettes};
+module.exports={jewel,phaseArt,wakingCell,writeBoss,renderBossPhase,compareBossPalettes,OLMEC_STONE};

@@ -31,6 +31,8 @@ const near=(a,colours)=>colours.reduce((best,n)=>far(a,n)<far(a,best)?n:best);
 const GOLD={'000000':0x0f,'242100':0x0f,'493e00':0x17,'6a5300':0x17,'967900':0x17,'400000':0x17,'800000':0x17,c00000:0x17,d3a900:0x28,ff4040:0x28,ffe600:0x38,ffff00:0x38,ffffff:0x38,ff8080:0x38,ffc0c0:0x38};
 const pixel=(im,x,y)=>{const i=(y*im.w+x)*4;return im.data[i+3]<128?null:[...im.data.subarray(i,i+3)];};
 const free=src.sprite('sOlmec'),isRed=c=>c&&c[0]>40&&c[0]>1.6*c[1]&&c[0]>1.6*c[2];
+const OLIVE=[0x0f,0x07,0x18,0x3d],stoneShades={'493c2f':0x07,'70674e':0x18,ad9b68:0x3d,d6cdb1:0x3d};
+assert.deepEqual([...pal.subarray(0,4)],OLIVE,'Olmec and the bricks share BG0');
 const J={x:28,y:11,w:8,h:10},JEWEL=(row=>[...pal.subarray(16+4*row+1,16+4*(row+1))])(json(art+'sprites.json').sOlmecJewel.palette),jewel=new Uint8Array(J.w*J.h);
 for(let y=0;y<64;y++)for(let x=0;x<64;x++)if(isRed(pixel(free,x,y)))assert(x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h,'a red pixel outside the jewel');
 for(let y=0;y<J.h;y++)for(let x=0;x<J.w;x++){const c=pixel(free,J.x+x,J.y+y);if(isRed(c)||c&&Math.min(...c)>180)jewel[y*J.w+x]=near(c,JEWEL);}
@@ -47,7 +49,11 @@ const bodies=['sOlmecStart1','sOlmecStart2','sOlmecStart3','sOlmec'].map((name,i
     const row=!gold?1:!stone?0:cost[1]<cost[0]||cost[1]===cost[0]&&stone>=gold?1:0;
     for(let i=0;i<64;i++){
       const x=c+(i&7),y=r+(i>>3),v=pixels[i];if(!v)continue;
-      out[y*64+x]=id<3?output[row][i]:GOLD[inks[i]]??assert.fail('unknown colour '+v);
+      const ink=inks[i];
+      if(id<3&&row===1){
+        const outside=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].some(([a,b])=>a<0||a>=64||b<0||b>=64||pixel(im,a,b)===null);
+        out[y*64+x]=ink==='261410'||ink==='272018' ? OLIVE[outside?1:(x+y)%2] : stoneShades[ink]??OLIVE[ramps[1].indexOf(output[1][i])];
+      }else out[y*64+x]=id<3?output[row][i]:GOLD[ink]??assert.fail('unknown colour '+v);
       if(id===3&&x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h&&jewel[(y-J.y)*J.w+x-J.x])out[y*64+x]=0x17;   // under the jewel
     }
   }
@@ -58,6 +64,14 @@ const bodies=['sOlmecStart1','sOlmecStart2','sOlmecStart3','sOlmec'].map((name,i
 // ---- the room and a real fight in it
 X.install(C);
 const looks=areaBackground(src,background(src),areas.olmec).looks;
+const BRICK={'000000':0,'261410':0,'272018':0,'493c2f':1,'70674e':2,ad9b68:3,'182808':1,'406618':2,c1b58e:2};
+for(const look of looks.filter(l=>l&&/^sTemple(?:Down|Up[2-8]?)?$/.test(l.name))){
+  assert.equal(look.pal,0,look.name+' uses BG0');
+  for(let i=0;i<look.p.length;i++){
+    const rgba=look.original.data.subarray(i*4,i*4+4),key=rgba.subarray(0,3).toString('hex');
+    if(rgba[3]>=128&&Object.hasOwn(BRICK,key))assert.equal(look.p[i],BRICK[key],look.name+' ink '+key+' at pixel '+i);
+  }
+}
 const cellColours=looks.map(l=>l&&Uint8Array.from(l.p,p=>l.p&&pal[p?l.pal*4+p:0]));
 const world=W.createWorld(16,SEED,{state:{}}),firstKind=world.kind.slice(),firstLook=world.look.slice();
 const KINDNAME=Object.fromEntries(Object.entries(KIND).map(([k,v])=>[v,k]));

@@ -11,7 +11,7 @@
 //
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 const fs=require('fs'),path=require('path');
-const {source,image}=require('./art-images');
+const {source}=require('./art-images');
 const {phaseArt,wakingCell}=require('./art-boss');
 const BANK=8192,CHR=4096,FIRST=128,LAST=151,REGION=128,PRG=89,PHASES=4;
 // pic is `pic` in reference/area-olmec.js. The first three stand still at (304,496) until he is free: one phase is enough.
@@ -84,8 +84,7 @@ function reference(src,a,palettes,boss){
   if(im.w!==64||im.h!==64)throw Error(a.sprite+' is not 64x64');
   if(a.moves){boss.bodyIndices.forEach((p,i)=>{out[i]=palettes[1][p];});return out;}
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
-    const cell=image(8,8);for(let y=0;y<8;y++)im.data.copy(cell.data,y*32,((r*8+y)*64+c*8)*4,((r*8+y)*64+c*8+8)*4);
-    const {pal,indices}=wakingCell(cell,palettes);
+    const {pal,indices}=wakingCell(im,c*8,r*8,palettes);
     indices.forEach((p,i)=>{out[(r*8+(i>>3))*64+c*8+(i&7)]=palettes[pal][p];});
   }
   return out;

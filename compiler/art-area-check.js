@@ -40,7 +40,38 @@ function check(root,out,name){
   }
   if(name==='ice'){
     assert.equal(bg.looks.length,256);assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
-    assert.deepEqual([...pal.subarray(12,16)],[0x0f,0x14,0x16,0x37]);
+    assert.deepEqual([...pal.subarray(0,16)],[
+      0x0f,0x21,0x11,0x31, 0x0f,0x01,0x27,0x38,
+      0x0f,0x07,0x2d,0x3d, 0x0f,0x14,0x16,0x37,
+    ]);
+    for(const l of bg.looks.filter(Boolean))if(/^s(?:Dark|ThinIce)/.test(l.name)){
+      const before=bg.sourceLooks[l.id],oldRamp=before.pal===0?areas.ice.ramp:bg.palettes[before.pal];
+      for(const [i,ink] of before.p.entries()){
+        const colour=bg.palettes[l.pal][l.p[i]];
+        assert.equal(colour===15,ink===0,l.name+' visibility '+i);
+        if(l.name.startsWith('sDark')&&oldRamp[ink]===1)assert.equal(colour,1,l.name+' navy '+i);
+      }
+    }
+    const quarters=file('ice-quarters.bin');
+    assert.deepEqual(quarters,bg.iceQuarters);
+    assert.equal(quarters.filter(p=>p!==255).length,6);
+    const thinInks={'ffffff':3,'6dcff6':1,'0072bc':2,'003471':2,'002157':2};
+    for(let n=1;n<=6;n++){
+      const thin=bg.looks[bg.names['sThinIce'+n]];
+      for(let q=0;q<4;q++){
+        const navy=n<=3&&q>=2;
+        assert.equal(quarters[q*256+thin.id],navy?1:255);
+        for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+          const i=(y+(q>>1)*8)*16+x+(q&1)*8,at=i*4;
+          const colour=thin.original.data.subarray(at,at+3).toString('hex');
+          const ink=thin.original.data[at+3]<128?0:navy?1:thinInks[colour];
+          assert.equal(thin.p[i],ink,thin.name+' source ink '+i);
+        }
+      }
+    }
+    const ice=bg.looks[bg.names.sIce];
+    assert.equal(ice.pal,0);
+    assert.deepEqual([1,2,3].map(ink=>ice.p.filter(v=>v===ink).length),[44,144,68]);
     const wall=bg.looks[bg.names.sIceBlock], block=bg.looks[bg.names.sBlock];
     const frame=sp.animations.find(a=>a.name==='sBlock').frames[0];
     assert.notEqual(block.id,wall.id);
@@ -58,7 +89,7 @@ function check(root,out,name){
       assert.equal(beam.pal,3);assert(beam.p.includes(1));assert(!beam.p.includes(2));
     }
     const fade=bg.looks[bg.names.sBlackFadeUp],black=bg.looks[bg.names.sBlack];
-    assert.equal(fade.pal,0);assert.equal(black.pal,0);
+    assert.equal(fade.pal,1);assert.equal(black.pal,1);
     assert(fade.p.subarray(0,128).some(v=>v===1));assert(fade.p.subarray(240).every(v=>v===0));
     assert(black.p.every(v=>v===0));assert(black.original.data.every((v,i)=>v===(i%4===3?255:0)));
   }
@@ -139,7 +170,7 @@ function check(root,out,name){
     }
   }
   const forms=file('look-forms.bin');assert.equal(forms.length,bg.forms.length*5);assert.deepEqual(forms,Buffer.from(bg.forms.flat()));for(const form of bg.forms)assert(form[4]%64*4096<chr.length);
-  const base=sprites(src,false,name==='ice',name==='ice'||name==='temple',areas[name].number,bg.looks[bg.names.sBlock]);
+  const base=sprites(src,false,name==='ice',name==='ice'||name==='temple',areas[name].number,(bg.sourceLooks??bg.looks)[bg.names.sBlock]);
   const layoutData=JSON.parse(file('area-layout.json'));
   for(const [n,m] of Object.entries(base.meta)){
     if(!sp.meta[n]&&name==='olmec'){assert(layoutData.omittedCommon.includes(n));continue;}
