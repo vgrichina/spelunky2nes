@@ -4,6 +4,8 @@
 \ As reference/creatures.js: shop(), hit(), die(), disarm(). Before it come the first parts of mobs.fth and mobs-big.fth, and mobs-drop.fth.
 HEX
 31 CONSTANT MGO
+7F8E CONSTANT KILLS     \ per-kind tally, as in game-base.fth
+7DFC CONSTANT OLDNOISE
 
 CODE MCOMES \ random numbers of play into the zero page
   ldy #3
@@ -92,7 +94,7 @@ right: sta MSGX
 full: ldx MOWN
 none: rts
 END-CODE
-CODE MKDIES \ he lives no more: gold and the gun
+CODE MKDIES \ count the kill when he drops his gold, before the body can be stunned again
   lda #99
   sta MSTAT,x
   lda OFL,x
@@ -101,7 +103,15 @@ CODE MKDIES \ he lives no more: gold and the gun
   ora #$40
   ora OFL,x
   sta OFL,x
-  lda #1
+  lda OTIMERH,x        \ CWAIT bit 7: the lava already killed him
+  bmi murder
+  lda KILLS+7
+  cmp #$FF
+  beq sound
+  inc KILLS+7
+sound: lda #$14          \ CavemanDie
+  sta OLDNOISE
+murder: lda #1
   sta MMURDER
   jsr MEIGHT
   jsr MROLL4

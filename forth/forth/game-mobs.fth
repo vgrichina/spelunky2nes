@@ -280,7 +280,7 @@ in: sta 0,y
   inc SHOWN
 no: rts
 END-CODE
-CODE COUNT_BODY \ X = slot: a caveman, shopkeeper or damsel who dies keeps the slot, so GONE does not see it. Once for each
+CODE COUNT_BODY \ X = slot: a caveman or damsel who dies keeps the slot, so GONE does not see it. Once for each
   lda OXF,x
   cmp #99
   bne no
@@ -293,11 +293,8 @@ CODE COUNT_BODY \ X = slot: a caveman, shopkeeper or damsel who dies keeps the s
   cmp #T_CAVEMAN
   beq one
   ldy #6
-  cmp #T_DAMSEL
-  bne keeper
   lda #21
   bne say
-keeper: iny
 one: lda #20
 say: sta OLDNOISE
   cpy #4
@@ -495,8 +492,6 @@ CODE NEW_ONE \ X = slot of a creature that sleeps or begins in the next step. On
   lda OTYPE,x
   cmp #T_CAVEMAN       \ one may be killed in his sleep, by a blast out of sight
   beq body
-  cmp #T_SHOPKEEPER
-  beq body
   cmp #T_DAMSEL
   bne stuck
 body: jmp COUNT_BODY
@@ -669,7 +664,6 @@ dead: ldy #25
   bne have
 n3: cmp #T_SHOPKEEPER
   bne n4
-  jsr COUNT_BODY
   jsr KEEPER_LIST
   jmp have
 n4: cmp #T_DAMSEL
