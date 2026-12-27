@@ -16,8 +16,13 @@ function burst(awake,things,original){
     for(let i=0;i<9&&!o.dead;i++)X.ball(o,w);
     assert(o.dead);return [kinds()-was,rolls];
 }
-same(burst(19,0,false),[1,2],'19 awake');same(burst(20,0,false),[0,2],'20 awake');same(burst(20,0,true),[1,2],'the original');
-same(burst(3,53,false),[1,2],'8 slots free');same(burst(3,54,false),[0,2],'7 slots free');same(burst(3,54,true),[1,2],'the original');
+same(burst(19,0,false),[1,2],'19 awake');
+same(burst(20,0,false),[1,2],'20 awake');
+same(burst(20,0,true),[1,2],'20 awake in Classic');
+same(burst(3,54,false),[1,2],'seven slots free');
+same(burst(3,60,false),[1,2],'last slot free');
+same(burst(3,61,false),[0,2],'all slots occupied');
+same(burst(3,61,true),[1,2],'Classic has no slot limit');
 // Two lords, the hero before both: the second begins when the first has done.
 function lords(original){
     const w=hall([row('B'),...Array.from({length:8},()=>row('.')),row('#'),row('B')],14);w.original=original;const a=w.spawn('tombLord',64,112,{}),b=w.spawn('tombLord',112,112,{}),h=w.hero;

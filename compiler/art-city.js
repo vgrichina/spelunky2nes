@@ -20,6 +20,12 @@ function cityArt(bg) {
   // City doors, ladders and traps use the shadow and highlight of the gold
   // ramp. The grassy ruins can use the emerald ink. Wall and lava keep BG3.
   for (const l of bg.looks.filter(Boolean)) {
+    if (l.cityPixels) {
+      const { bank, ids } = bg.banks.add(l.cityPixels);
+      ids.forEach((tile, q) => { lookup[256*q+l.id] = tile; });
+      lookup[1024+l.id] = bank | 0x40;
+      continue;
+    }
     if (wallPicture(l.name.split('_')[0]) || COOL_TEMPLE_PROPS.test(l.name)) {
       lookup[1024+l.id] = l.bank | 0xc0;
       continue;

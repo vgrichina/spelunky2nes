@@ -192,6 +192,7 @@ l: sta GAINED,y
   iny
   sty BLINK
   sty TSHOWN
+  sty EFF_WAIT
   tya
   ldy #$33             \ and all behind it to EFF_YH
 x: sta XCOUNTS,y

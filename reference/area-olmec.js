@@ -143,15 +143,12 @@ function clockwork(o,w){
     }
 }
 function throwBall(w,x,y){const vy=-1024-w.roll(768),vx=512+256*w.roll(4);w.spawn('yellowBall',x,y,{vx:w.roll(2)?vx:-vx,vy});}
-// Our own rule, off beside the original (w.original), which has no limit: with 20 creatures awake, or fewer than 8 of the 64 slots free,
-// a ball bursts without a creature. The numbers are drawn all the same.
-const AWAKE=20,SPARE=8,NO_SLOT=new Set(['olmec','rope','ropeEnd','pushBlock','arrowTrap','boulder']);
+// Classic creates the creature on contact. Yellow balls have their own
+// storage on NES, so a birth only needs one free slot in the normal pool.
+const NO_SLOT=new Set(['olmec','yellowBall','rope','ropeEnd','pushBlock','arrowTrap','boulder']);
 function crowded(w){
-    let awake=0,slots=0;
-    for(const o of w.objects)if(!o.dead){if(o.category==='creature'&&o.active)awake++;if(o.category!=='decoration'&&!NO_SLOT.has(o.type))slots++;}
-    // The NES comparison can account for the generated things still waiting to enter the pool.
-    slots=w.olmecSlots?.()??slots;
-    return awake>=AWAKE||slots-1>64-SPARE;           // the ball's own slot becomes free
+    const used=w.olmecSlots?.()??w.objects.filter(o=>!o.dead&&o.category!=='decoration'&&!NO_SLOT.has(o.type)).length;
+    return used>=64;
 }
 function ball(o,w){                                 // at a wall it turns into one of five
     glide(o,o.vx,o.vy);

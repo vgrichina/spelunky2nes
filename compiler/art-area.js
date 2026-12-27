@@ -3,6 +3,7 @@ const path=require('path');
 const {source,image,blit,crop,scale,pngData}=require('./art-images');
 const {encodePng}=require('./art-png');
 const {BG,BackgroundBanks,planar,background}=require('./tiles-mines');
+const {goldLook}=require('./art-gold');
 const {sprites,SPR,split,canonical,pack,encodePage}=require('./sprites-mines');
 const {histogram,choose,quantize,render,capHighlights}=require('./art-colour');
 const {stepsFor}=require('./art-timing');
@@ -41,6 +42,8 @@ function quietDashes(pixels, period, keepDash) {
 
 function areaBackground(src,base,area){
   const palettes=[area.ramp,area.goldRamp??BG[1],...BG.slice(2)],looks=[],names={},bins=Buffer.alloc(1280),banks=new BackgroundBanks(255),byPixels=new Map(),parts={},timings={},review=[],forms=[],formNames={},reclaimed=[],excluded=[];
+  const displayPalette=pal=>pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
+  const goldPalette=[15,area.goldEarth,0x27,0x38];
   const ice=area.number===2,temple=area.number===3,wallInkPalette=ice?0:WALL_PALETTE,wallPalette=temple?TEMPLE_WALL_PALETTE:wallInkPalette;
   if(ice)palettes[3]=[BG[3][0],0x14,BG[3][2],BG[3][3]];
   if(temple) {
@@ -72,12 +75,16 @@ function areaBackground(src,base,area){
       p=p.map(v=>v===1?0:v);
     }
     const key=pal+':'+p.toString('hex')+(options.distinct?':'+name:blackWall?':black wall':'');let id=byPixels.get(key);
+    const templePixels=temple&&pal===1?p:null;
+    const ore=/^sBrickGold(?:Big)?$/.test(name)&&area.number===1;
+    const oreName=ore?name.replace('Brick','Lush'):name;
+    ({palette:pal,pixels:p}=goldLook(oreName,ore?src.sprite(oreName):original,pal,p,palettes,area));
     if(id===undefined){
       id=options.reclaim&&reclaimed.length?reclaimed.shift():looks.length;
       if(id>=256)throw Error('Area LOOK table full for '+area.terrain+' at '+name);
       byPixels.set(key,id);const {bank,ids}=banks.add(p);
       ids.forEach((t,i)=>bins[i*256+id]=t);bins[1024+id]=pal<<6|bank;
-      looks[id]={id,name,original,p,pal,bank,ids,rendered:render(p,16,16,palettes[pal])};
+      looks[id]={id,name,original,p,pal,bank,ids,cityPixels:templePixels!==p?templePixels:null,rendered:render(p,16,16,displayPalette(pal))};
     }
     names[name]=id;review.push({name,original,id});return id;
   }
@@ -113,7 +120,10 @@ function areaBackground(src,base,area){
   }
   function phase(name,original,pal,p){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
-    const {bank,ids}=banks.add(p),id=forms.length;forms.push([...ids,pal<<6|bank]);formNames[name]=id;review.push({name,original,form:id,rendered:render(p,16,16,palettes[pal]),pal,bank});return id;
+    ({palette:pal,pixels:p}=goldLook(name,original,pal,p,palettes,area));
+    const {bank,ids}=banks.add(p),id=forms.length;
+    forms.push([...ids,pal<<6|bank]);formNames[name]=id;
+    review.push({name,original,form:id,rendered:render(p,16,16,displayPalette(pal)),pal,bank});return id;
   }
   function grid(name,frames,preferred,map,first){
     const grids=[];
@@ -259,6 +269,7 @@ function areaBackground(src,base,area){
   // extras so every existing LOOK and its CHR tile positions stay stable.
   for(const name of area.appendTiles?.split(/\s+/)??[])addTile(name);
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
+  if(area.goldEarth!==undefined)palettes[1]=goldPalette;
   const city=temple?cityArt({looks,names,bins,banks}):null;
   return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,city,excluded,wallPalette};
 }

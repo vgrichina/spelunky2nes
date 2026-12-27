@@ -48,8 +48,119 @@ CODE L-WIN \ count the kill in this bank and open the door
 done: rts
 END-CODE
 
+CODE L_ROPE_WET \ rope end in slot X. Carry set in a lava cell below the surface line.
+  lda OYH,x
+  cmp #3                \ the first lava in this room begins at row 48
+  bcc dry
+  sta PTR
+  lda OYL,x
+  .rep 4
+  lsr PTR
+  ror a
+  .end
+  tay
+  clc
+  lda OXL,x
+  adc #4
+  pha
+  lda OXH,x
+  adc #0
+  sta PTR
+  pla
+  .rep 4
+  lsr PTR
+  ror a
+  .end
+  jsr CELL_PTR
+  bcc dry
+  ldy #0
+  lda (PTR),y
+  cmp #IK_LAVA
+  beq wet
+  cmp #IK_LAVATOP
+  beq surface
+  cmp #IK_LAVASPURT
+  bne dry
+surface: lda OYL,x
+  and #15
+  beq dry
+wet: sec
+  rts
+dry: clc
+  rts
+END-CODE
+
+CODE L_FRAY \ same compact rope and timer as GB_FRAYS of the Temple
+  lda OFRAME,x
+  beq out
+  jsr L_ROPE_WET
+  bcc dry
+  lda OTYPE,x
+  cmp #IT_ROPEEND
+  bne more
+  lda #IT_ROPE
+  sta OTYPE,x
+  lda #8
+  sta OSTATUS,x
+more: jsr piece
+  lda OFRAME,x
+  beq lit
+  jsr L_ROPE_WET
+  bcs more
+lit: lda #$86
+  sta OANIM,x
+  rts
+dry: lda OANIM,x
+  beq out
+  cmp #$81
+  bne count
+  lda #$88
+  sta OANIM,x
+  bne piece
+count: dec OANIM,x
+  rts
+piece: dec OFRAME,x
+  sec
+  lda OYL,x
+  sbc #8
+  sta OYL,x
+  bcs same
+  dec OYH,x
+same: lda #1
+  sta H_COL_DIRTY
+out: rts
+END-CODE
+
+CODE L_ROPES
+  lda H_ROPECOUNT
+  beq done
+  txa
+  pha
+  ldy IG_COUNT
+  beq finish
+loop: dey
+  ldx IG_ORDER,y
+  lda OTYPE,x
+  cmp #IT_ROPEEND
+  beq rope
+  cmp #IT_ROPE
+  bne next
+rope: lda OSTATUS,x
+  bmi next
+  tya
+  pha
+  jsr L_FRAY
+  pla
+  tay
+next: cpy #0
+  bne loop
+finish: pla
+  tax
+done: rts
+END-CODE
+
 : L-BOSS-STEP
-  OLMEC-STEP L-LAVA-SPURTS OLMEC-BALLS L-MAGMA-STEP OLMEC-CRASH L-CELL L-CELL
+  OLMEC-STEP L-LAVA-SPURTS OLMEC-BALLS L-MAGMA-STEP OLMEC-CRASH L_ROPES L-CELL L-CELL
   OLMEC-TOLD DUP 8 AND IF 59 MUSIC_START THEN
   16 AND IF L-WIN THEN ;
 

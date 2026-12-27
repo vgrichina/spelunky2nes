@@ -125,7 +125,7 @@ function play(seed) {
   // Use the same slot accounting as game.js. Most of the generated treasure is
   // still in the room's unallocated thing list when the first blast reaches it.
   world.hasSlot = () => world.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop').length < freeBefore;
-  world.olmecSlots = () => usedAtBalls + expectedBirths.length + world.objects.filter(o => o.type === 'yellowBall' && !o.dead).length;
+  world.olmecSlots = () => usedAtBalls + expectedBirths.length;
   let pendingBody, displayedBody, pendingNativeBody, displayedNativeBody, sent = false;
   let marks = [], worstParts = [], moving = [];
   const traceLoot = Number(process.env.TRACE_LOOT);

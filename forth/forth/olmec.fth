@@ -2508,40 +2508,6 @@ CODE OLINSIDE \ carry set: the box of 17 x 17 at BX, BY meets him
 no: clc
   rts
 END-CODE
-CODE OLCROWDED \ A = 1: 20 creatures are awake, or fewer than 8 slots free
-  lda #0
-  sta T0
-  ldy OLOCOUNT
-  beq slots
-awake: ldx OLORDER-1,y
-  lda OFL,x
-  lsr a
-  bcc next
-  inc T0
-next: dey
-  bne awake
-slots: lda T0
-  cmp #20
-  bcs yes
-  lda OLJ              \ balls that stay, this one, those behind it; this one leaves
-  clc
-  adc OLN
-  sbc #0
-  sta T0
-  ldy #63
-slot: lda OTYPE,y
-  beq free
-  inc T0
-free: dey
-  bpl slot
-  lda T0
-  cmp #57
-  bcs yes
-  lda #0
-  rts
-yes: lda #1
-  rts
-END-CODE
 CODE OLKEEPS \ ball OLI becomes ball OLJ
   ldx OLI
   ldy OLJ
@@ -2637,9 +2603,7 @@ glide: jsr OLGLIDE
   jmp kind
 five: lda #5
   jsr OLROLLN
-kind: sta WHO
-  jsr OLCROWDED
-  bne next
+kind: sta WHO         \ CREATURE_MAKE takes a real object slot. Yellow balls have their own storage.
   .rep 4
   lda BX+I
   sta OA0+I
