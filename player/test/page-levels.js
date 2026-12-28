@@ -1,5 +1,5 @@
 // Exercise the generated browser page against the release ROM.
-// node player/test/page-levels.js [--places | --lake | --live]
+// node player/test/page-levels.js [--live]   Compare matching development ROM steps if requested.
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -41,7 +41,7 @@ const snapshot = nes => {
   return { map: Buffer.from(map), hero: actors.map(name => [read(nes, game[name]), read(nes, game[name] + 1)]) };
 };
 
-function open(localStorage = storage, script = pageScript, lakeView = false) {
+function open(localStorage = storage, script = pageScript) {
   let next, now = 0, nes, active, seed = 4, generated;
   const seen = new Set(), steps = [], events = new Map(), nodes = new Map();
   const places = new Map([
@@ -85,7 +85,7 @@ function open(localStorage = storage, script = pageScript, lakeView = false) {
           },
           closest(selector) {
             if (selector === '[data-level], [data-place]') return dataset.level || dataset.place ? this : null;
-            const tag = button ? 'button' : { file: 'input', filter: 'input', 'darker-lake': 'input' }[id];
+            const tag = button ? 'button' : { file: 'input', filter: 'input' }[id];
             return selector.split(', ').includes(tag) ? this : null;
           },
         });
@@ -108,14 +108,7 @@ function open(localStorage = storage, script = pageScript, lakeView = false) {
       seen.clear();
       steps.length = 0;
       generated = null;
-      const watch = [game['PLAY-STEP'], ...places.keys()];
-      if (lakeView) watch.push(game['START-CELL']);
-      nes = createNes(data, { ...options, fast: !lakeView, debug: lakeView ? {} : undefined, watch, onExec(pc) {
-        if (lakeView && pc === game['START-CELL'] && bank(nes) === 0x9B && read(nes, game.ROWS) === 42) {
-          // Start above the lake bed to exercise its visible tiles.
-          write(nes, game.HSTART, 24);
-          write(nes, game.HSTART + 1, 37);
-        }
+      nes = createNes(data, { ...options, fast: true, watch: [game['PLAY-STEP'], ...places.keys()], onExec(pc) {
         const [mapped, name] = places.get(pc) ?? [];
         if (bank(nes) === mapped) {
           seen.add(name);
@@ -125,7 +118,7 @@ function open(localStorage = storage, script = pageScript, lakeView = false) {
         if ((pc === game['PLAY-STEP'] || name === 'olmec' && bank(nes) === mapped) &&
             read(nes, game.WEB_LEVEL) === game.WEB_PRACTICE && steps.length < 3) steps.push(snapshot(nes));
       } });
-      if (!lakeView) nes.screen = [];
+      nes.screen = [];
       return nes;
     }, { PALETTE: createNes.PALETTE }),
   };
@@ -446,79 +439,5 @@ function specialPlaces() {
   console.log(variants + ' named seed variants matched the reference and started at the entrance, plus the fixed tutorial');
 }
 
-function checkLakeTrial() {
-  const legacy = new vm.Script(scripts[1] + ';ROM.lakeTrial = null;' + scripts[2]);
-  const control = open(null, legacy, true), page = open(null, pageScript, true);
-  const check = page.node('darker-lake');
-  assert.equal(check.checked, false);
-  assert.equal(page.node('lake-option').hidden, false);
-  assert.equal(control.node('lake-option').hidden, true);
-  const embedded = Buffer.from(scripts[1].match(/data: '([^']+)'/)[1], 'base64');
-  assert.deepEqual(embedded, fs.readFileSync(resolve(root, 'build/mines.nes')));
-
-  const both = () => { control.run(); page.run(); };
-  const compare = () => {
-    for (const key of ['ram', 'prgRam', 'vram', 'exram', 'oam']) assert.deepEqual(page.nes[key], control.nes[key], key);
-    assert.deepEqual(page.nes.debug.snapshot().registers, control.nes.debug.snapshot().registers, 'machine registers and timing');
-  };
-  const picture = () => Uint16Array.from(page.nes.screen);
-  const equalPictures = () => assert.deepEqual(picture(), control.nes.screen);
-  const start = (choice, seed) => {
-    for (const p of [control, page]) {
-      p.nextRandom(seed);
-      choice === 'lake' ? p.place('lake') : p.choose(5);
-      p.until(() => p.steps.length >= 3, 'started ' + choice, 550);
-    }
-  };
-  start('lake', 0);
-  assert.equal(read(page.nes, game.ROWS), 42);
-  for (let n = 0; n < 6; n++) both();
-  compare();
-  equalPictures();
-
-  const instance = page.nes;
-  check.focus();
-  assert.equal(page.key('Space'), false, 'the focused checkbox owns Space');
-  check.checked = true;
-  check.onchange();
-  both();
-  assert.equal(page.nes, instance, 'no reset when switching on');
-  compare();
-  const on = picture(), off = control.nes.screen;
-  const changed = on.reduce((count, pixel, i) => count + (pixel !== off[i]), 0);
-  assert(changed > 0, 'the lake floor changed');
-
-  if (process.env.LAKE_CAPTURE) {
-    const capture = (name, pixels) => {
-      const { encodePng } = require('../../tools/png');
-      const data = new Uint8Array(pixels.length * 4);
-      pixels.forEach((p, i) => {
-        const c = createNes.PALETTE[p];
-        data.set([c >> 16 & 255, c >> 8 & 255, c & 255, 255], i * 4);
-      });
-      fs.writeFileSync(resolve(process.env.LAKE_CAPTURE, name + '.png'), encodePng({ w: 256, h: 240, data }));
-    };
-    capture('lake-off', off);
-    capture('lake-on', on);
-  }
-
-  check.checked = false;
-  check.onchange();
-  both();
-  assert.equal(page.nes, instance, 'no reset when switching off');
-  compare();
-  equalPictures();
-
-  // The trial can stay checked in the regular Jungle. Its pools retain their colours.
-  check.checked = true;
-  check.onchange();
-  start('regular Jungle', 1);
-  assert.equal(read(page.nes, game.ROWS), 34);
-  compare();
-  equalPictures();
-  console.log(changed + ' lake pixels changed with equal game state. Off and regular Jungle matched every pixel.');
-}
-
-Promise.resolve().then(() => process.argv.includes('--lake') ? checkLakeTrial() :
-  process.argv.includes('--places') ? specialPlaces() : main())
+Promise.resolve().then(() => process.argv.includes('--places') ? specialPlaces() : main())
   .catch(error => { console.error(error); process.exitCode = 1; });

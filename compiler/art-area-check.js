@@ -13,7 +13,7 @@ const {slotFor,pairFor,tileFor}=require('./art-windows');
 const {damselOutline,DAMSEL_EYE_PATTERN}=require('./art-damsel');
 const {areas:areaBanks,heroFrameBanks,damselFrameBanks}=require('../forth/tools/area-data');
 const {WORN,wearName,poseNames}=require('./hero-poses');
-const {ANIMS}=require('./game-bank');
+const {ANIMS,restLooks,shopTiles}=require('./game-bank');
 const {ACTOR,blinkOrder}=require('../player/test/blink-order');
 function pixel(chr,at,x,y){return ((chr[at+y]>>(7-x))&1)|(((chr[at+8+y]>>(7-x))&1)<<1);}
 const scanlinePeak=tops=>Math.max(0,...tops.map(line=>tops.filter(top=>line>=top&&line<top+16).length));
@@ -35,7 +35,16 @@ function check(root,out,name){
     assert.equal(l.pal,bg.wallPalette,n);
     assert(l.p.every(v=>v<=1),n+' too bright');
   }
-  assert.equal(pal[4*bg.wallPalette+1],pal[21],'wall and sprite inks');
+  if(name==='jungle'){
+    assert.equal(pal[4*bg.wallPalette+1],0x0c,'Jungle water and wall ink');
+    assert.equal(pal[21],0x01,'Jungle sprite ink');
+    const rest=restLooks(bg.names,1),shop=shopTiles(1);
+    assert.equal(rest[0xf0],0,'small sapphire stays in OAM at rest');
+    for(const thing of require('./things').things.filter(t=>/^o(?:SapphireBig|Jetpack|Teleporter)$/.test(t.object))){
+      assert.equal(rest[thing.id],0,thing.name+' stays in OAM at rest');
+      assert.equal(shop[thing.id],0,thing.name+' stays in OAM when priced');
+    }
+  }else assert.equal(pal[4*bg.wallPalette+1],pal[21],'wall and sprite inks');
   if(name!=='jungle'){
     for(let y=0;y<2;y++)for(let x=0;x<4;x++){
       const key=`bgExtras_${x}_${y}`,l=bg.looks[bg.names[key]];

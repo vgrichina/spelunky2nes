@@ -80,6 +80,7 @@ function iceBackground(name,original,pal,p){
   return {pal,p:p.map(ink=>ramp[ink])};
 }
 
+const JUNGLE_WATER=[BG[3][0],0x0c,...BG[3].slice(2)];
 const TEMPLE_WALL_PALETTE=2;
 const TEMPLE_WALL=[15,0x01,0x2d,0x3d];
 const TEMPLE_LAVA=[15,0x27,0x16,0x37];
@@ -103,9 +104,9 @@ function areaBackground(src,base,area){
   // It shares $07 and $2D. The few cream prop highlights become grey $3D.
   const propRow=(name,pal,p)=>olmec&&pal===0&&!plainBrick(name)&&p.some(v=>v>=2)?2:pal;
   const goldPalette=[15,area.goldEarth,0x27,0x38];
-  const ice=area.number===2,temple=area.number===3,wallInkPalette=ice?0:WALL_PALETTE,wallPalette=temple?TEMPLE_WALL_PALETTE:wallInkPalette;
+  const jungle=area.number===1,ice=area.number===2,temple=area.number===3,wallInkPalette=ice?0:WALL_PALETTE,wallPalette=temple?TEMPLE_WALL_PALETTE:wallInkPalette;
   const olmec=area.number===4, plainBrick=name=>/^sTemple(?!Gold)/.test(name);
-  const displayPalette=pal=>ice&&pal===0?ICE_FACE_RAMP:olmec&&pal===0?OLMEC_STONE:pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
+  const displayPalette=pal=>jungle&&pal===3?JUNGLE_WATER:ice&&pal===0?ICE_FACE_RAMP:olmec&&pal===0?OLMEC_STONE:pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
   const sourceLooks=ice?[]:null,iceQuarters=ice?Buffer.alloc(1024,255):null;
   if(ice)palettes[3]=[BG[3][0],0x14,BG[3][2],BG[3][3]];
   if(temple) {
@@ -351,6 +352,8 @@ function areaBackground(src,base,area){
   for(const name of area.appendTiles?.split(/\s+/)??[])addTile(name);
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
   if(area.goldEarth!==undefined)palettes[1]=goldPalette;
+  // Keep the existing tile masks. Only the final Jungle BG3 ink changes.
+  if(jungle)palettes[3]=JUNGLE_WATER;
   if(ice)palettes[0]=ICE_FACE_RAMP;
   const city=temple?cityArt({looks,names,bins,banks}):null;
   if(olmec)palettes[0]=OLMEC_STONE;
@@ -650,9 +653,10 @@ function areaRest(src,sp,area){
     const file=path.join(src.root,'objects',t.object+'.gml');if(!fs.existsSync(file))continue;
     const name=/^\/\/ sprite (\S+)/.exec(fs.readFileSync(file,'utf8'))?.[1],m=sp.meta[name];if(!m)continue;
     const {visibleBounds}=require('./art-rest'),b=visibleBounds(src,name,t.dx,t.dy),crosses=b[0]<0||b[1]<0||b[2]>=16||b[3]>=16;
-    if(!crosses&&!/Skull|Idol/.test(name)&&!(area!==1&&/^sEmerald/.test(name)))continue;
+    const jungleSprite=area===1&&/^s(?:Sapphire(?:Big)?|JetpackRight|Teleporter)$/.test(name);
+    if(!crosses&&!jungleSprite&&!/Skull|Idol/.test(name)&&!(area!==1&&/^sEmerald/.test(name)))continue;
     table[t.id]=m.page;table[256+t.id]=m.frames[0];entries.push({type:t.id,name:t.name,sprite:name,offset:[t.dx,t.dy],origin:m.origin,bounds:b,page:m.page,frame:m.frames[0]});
-  }return {table,entries,rule:'Geometry crossing a cell, emerald hue or skull/idol sharing requires OAM. $FF page means no mandatory sprite; use OAM when overlapping another look.'};
+  }return {table,entries,rule:area===1?'Jungle sapphires, jetpacks and teleporters use OAM, as do objects that cross a cell or share it. $FF page means no mandatory sprite.':'Geometry crossing a cell, emerald hue or skull/idol sharing requires OAM. $FF page means no mandatory sprite; use OAM when overlapping another look.'};
 }
 
 function roomReviews(src,bg,sp,rest,areaName,out){

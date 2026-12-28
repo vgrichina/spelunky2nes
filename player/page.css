@@ -23,7 +23,7 @@ button:active, .tool:active, .link:active, .file:active { transform: translateY(
 button:disabled { cursor: default; }
 :focus-visible, .tool:focus-within:has(:focus-visible), .file:focus-within { outline: 3px solid var(--lamp); outline-offset: 3px; }
 canvas:focus-visible { outline: none; }
-input[type=file], .tool input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+input[type=file], #filter { position: absolute; opacity: 0; width: 1px; height: 1px; }
 kbd { display: inline-block; min-width: 26px; padding: 4px 6px 5px; border-radius: 3px; background: var(--chalk); color: var(--ink); font: 700 14px/1 var(--plain); text-align: center; box-shadow: 0 2px 0 var(--ochre); }
 
 /* ---- the stage: one screenful with the game in the middle */
@@ -73,8 +73,6 @@ summary::marker { color: var(--lamp); }
 #keys dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 12px; align-items: baseline; margin: 2px 0 0; }
 #keys dt { white-space: nowrap; } #keys dd { margin: 0; line-height: 1.15; }
 #more > div { display: grid; gap: 10px; justify-items: start; }
-#lake-option { position: relative; max-width: 100%; white-space: normal; }
-#lake-option i { flex: none; }
 .file { position: relative; background: #0000; color: var(--chalk); box-shadow: inset 0 0 0 2px var(--dust); }
 .file:hover { background: #f6ead01f; }
 #stats { font-variant-numeric: tabular-nums; font-size: 16px; }

@@ -192,7 +192,7 @@
       }
     }
     // One read by the PPU as the MMC5 sees it, for step()
-    function ppuRead(addr, shade = false) {
+    function ppuRead(addr) {
       lapse(pdots);
       const nt = addr >= 0x2000 && (addr & 0x3FF) < 0x3C0 && addr < 0x3000;
       if (nt) {
@@ -209,19 +209,11 @@
         else if (exCount > 0) {
           exCount--;
           if (exCount === 2) { const e = exram[exLast]; exBank = (e & 0x3F | chrHigh << 6) << 12; return (e >> 6) * 0x55; }
-          const b = (exBank | addr & 0xFFF) & chrMask;
-          if (shade) tShade = backgroundShade[b];
-          return chr[b];
+          return chr[(exBank | addr & 0xFFF) & chrMask];
         }
       }
-      if (addr >= 0x2000) return nameTable(addr);
-      const b = chrPages()[addr >> 10] | addr & 0x3FF;
-      if (shade) tShade = backgroundShade[b];
-      return chr[b];
+      return addr >= 0x2000 ? nameTable(addr) : chr[chrPages()[addr >> 10] | addr & 0x3FF];
     }
-
-    // The trial's shade plane changes displayed background colours only. The original planes still drive opacity and sprite hits.
-    let backgroundShade = null, shadeShift = 0, tShade = 0;
 
     // ---- PPU, dot by dot
     function incY() {
@@ -238,11 +230,10 @@
 
     function fetchTile(d) {
       switch (d & 7) {
-        case 0: lo = lo & 0xFF00 | tLo; hi = hi & 0xFF00 | tHi; pal0 = pal1; pal1 = tPal;
-          shadeShift = shadeShift & 0xFF00 | tShade; break;
+        case 0: lo = lo & 0xFF00 | tLo; hi = hi & 0xFF00 | tHi; pal0 = pal1; pal1 = tPal; break;
         case 1: tAddr = ppuRead(ntAddr()) << 4 | v >> 12 | (ctrl & 0x10) << 8; break;
         case 3: tPal = ppuRead(atAddr()) >> (v >> 4 & 4 | v & 2) & 3; break;
-        case 5: tLo = ppuRead(tAddr, backgroundShade !== null); break;
+        case 5: tLo = ppuRead(tAddr); break;
         case 7: tHi = ppuRead(tAddr + 8); break;
       }
     }
@@ -274,7 +265,7 @@
         const px = d - 1;
         let bg = 0;
         if (mask & 8 && (px >= 8 || mask & 2)) bg = (lo << fineX & 0x8000) >> 15 | (hi << fineX & 0x8000) >> 14;
-        c = bg && !(shadeShift << fineX & 0x8000) ? (fineX + (px & 7) < 8 ? pal0 : pal1) << 2 | bg : 0;
+        c = bg ? (fineX + (px & 7) < 8 ? pal0 : pal1) << 2 | bg : 0;
         if (on && anyObject && mask & 0x10 && (px >= 8 || mask & 4)) {
           const s = objects[px];
           if (s) {
@@ -327,7 +318,7 @@
             else if (d === 1) { status &= 0x7F; nmiLine = false; }
             if (on) {
               bgFetch = true;
-              if (line >= 0) { evaluate(d); lo = lo << 1 & 0xFFFF; hi = (hi << 1 | 1) & 0xFFFF; shadeShift = shadeShift << 1 & 0xFFFF; }
+              if (line >= 0) { evaluate(d); lo = lo << 1 & 0xFFFF; hi = (hi << 1 | 1) & 0xFFFF; }
               if (!(d & 7)) { incX(); if (d === 256) incY(); }
               fetchTile(d);
             }
@@ -346,7 +337,7 @@
               bgFetch = true;
               if (d === 321) sec++;
               if (!(d & 7)) incX();
-              lo = lo << 1 & 0xFFFF; hi = (hi << 1 | 1) & 0xFFFF; shadeShift = shadeShift << 1 & 0xFFFF;
+              lo = lo << 1 & 0xFFFF; hi = (hi << 1 | 1) & 0xFFFF;
               fetchTile(d);
             }
           } else if (d === 337 || d === 339) {
@@ -482,15 +473,15 @@
       const name = nameTable(v), low = v >> 12;
       if (exMode === 1 && inFrame) {
         const e = exram[v & 0x3FF], b = ((e & 0x3F | chrHigh << 6) << 12 | (ctrl & 0x10) << 8 & 0xFFF | name << 4 | low) & chrMask;
-        tPal = e >> 6; tLo = chr[b]; tHi = chr[b + 8]; tShade = backgroundShade?.[b] ?? 0;
+        tPal = e >> 6; tLo = chr[b]; tHi = chr[b + 8];
       } else {
         const addr = (ctrl & 0x10) << 8 | name << 4 | low, b = chrPages()[addr >> 10] | addr & 0x3FF;
-        tPal = nameTable(atAddr()) >> (v >> 4 & 4 | v & 2) & 3; tLo = chr[b]; tHi = chr[b + 8]; tShade = backgroundShade?.[b] ?? 0;
+        tPal = nameTable(atAddr()) >> (v >> 4 & 4 | v & 2) & 3; tLo = chr[b]; tHi = chr[b + 8];
       }
     }
-    function putTile(tile, p, q, colours, shade) {
+    function putTile(tile, p, q, colours) {
       bgOpaque[tile] = p | q;
-      const row = PLANE[p & ~shade] | PLANE[q & ~shade] << 1, c = colours << 4, o = tile << 2;
+      const row = PLANE[p] | PLANE[q] << 1, c = colours << 4, o = tile << 2;
       bgPairs[o] = pairColours[c | row & 15];
       bgPairs[o + 1] = pairColours[c | row >> 4 & 15];
       bgPairs[o + 2] = pairColours[c | row >> 8 & 15];
@@ -517,7 +508,7 @@
       const backdrop = line >= 0 && draw && (mask & 8);
       if (line >= 0) {
         if (draw) updateColours();
-        if (backdrop) { putTile(0, lo >> 8, hi >> 8, pal0, shadeShift >> 8); putTile(1, lo & 255, hi & 255, pal1, shadeShift & 255); }
+        if (backdrop) { putTile(0, lo >> 8, hi >> 8, pal0); putTile(1, lo & 255, hi & 255, pal1); }
         evaluateLine();
       } else { status &= 0x7F; nmiLine = false; }
       if (begins) ntReads = 0;
@@ -530,7 +521,7 @@
         if (i === 1 && needFrame && !inFrame) { needFrame = false; inFrame = true; ntReads = 1; pickSet(); }
         tileNow();
         if (i === 0 && begins) lineStart();
-        if (backdrop && i < 31) putTile(i + 2, tLo, tHi, tPal, tShade);
+        if (backdrop && i < 31) putTile(i + 2, tLo, tHi, tPal);
         incX();
       }
       incY();
@@ -560,8 +551,8 @@
       if (inFrame) pickSet();
       if (line < 0) v = v & ~0x7BE0 | t & 0x7BE0;
       if (fast && !anyObject) { incX(); incX(); } else {
-        tileNow(); lo = tLo << 8; hi = tHi << 8; pal0 = tPal; shadeShift = tShade << 8; incX();
-        tileNow(); lo |= tLo; hi |= tHi; pal1 = tPal; shadeShift |= tShade; incX();
+        tileNow(); lo = tLo << 8; hi = tHi << 8; pal0 = tPal; incX();
+        tileNow(); lo |= tLo; hi |= tHi; pal1 = tPal; incX();
       }
       sec = 32; bgFetch = true; ntReads += 3;
       lastRead = ntAddr(); sameReads = 1;
@@ -1101,11 +1092,6 @@
 
     const nes = {
       pad: 0, padConnected: true, screen, ram, exram, vram: ciram, prgRam: prg.subarray(romSize), warnings: said, setRate: hz => apu.setRate(hz), speed: k => apu.speed(k),
-      setBackgroundShade(mask) {
-        if (mask !== null && (chrRam || mask.length !== chr.length)) throw RangeError('Background shade does not match cartridge CHR.');
-        backgroundShade = mask;
-        shadeShift = tShade = 0;
-      },
       get oam() { oamExposed = true; return oam; },
       get palette() { palExposed = true; return pal; },
       frame() {

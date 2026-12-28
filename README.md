@@ -76,8 +76,6 @@ Download v1.1 from the [Releases page](../../releases).
 
 Press Start (Enter in the browser) at the notice. In the title room, walk to the Mines entrance and press Up. A new player’s first Start leads through a short practice course, which stays open behind the Practice door. In the browser, **Go to level** opens all 16 levels and 19 named places, including the Black Market and the tutorial. You can replay the same cave or pick a new one.
 
-Under **More**, **Darker lake (trial)** changes the look of the lake floor. It is off by default.
-
 ## Controls
 
 | Action | NES | Browser keyboard |

@@ -362,7 +362,7 @@ Decided 2026-12-22: mines first; publish in full. Running: B held, and walk then
 | One small picture moves toward the alien boss before its wave. Classic shows six. Smoke uses the poof picture | These effects share the four cosmetic slots |
 | At two pictures per step, PAL timing gives 25 logic steps per second and NTSC timing gives 30. The browser player uses NTSC timing | PAL draws 50 pictures per second and NTSC draws about 60. The v1.1 cartridge’s timing is unverified on a real console |
 | Some lethal hits count sooner than in Classic | A lethally whipped caveman and an already-stunned shopkeeper hit by a lethal blast counted immediately in the ROM. The keeper also dropped his gold immediately. Classic counted after they came to rest, on turns 32 and 55 in the two fixtures. Leaving early can change the exit tally |
-| The browser’s **Darker lake (trial)** option starts off | This optional display change is under **More**. The comparison darkened 953 pixels in the Lake special place while the ROM, game state and timing matched the control |
+| Jungle water uses solid dark teal | Background palette 3 uses `$0C` for the water and the marks that share its ink. Submerged sprites keep their colours |
 
 ### What the v1.1 checks covered
 
