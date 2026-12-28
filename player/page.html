@@ -3,6 +3,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#140c08">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="spelunky2nes">
 <title>spelunky2nes: unofficial NES mod of Spelunky Classic</title>
 <style>/*FONTS*/
 /*STYLE*/</style>
@@ -31,6 +35,14 @@
     </div>
   </div>
   <div id="dock">
+    <button type="button" id="menu-open" aria-label="Menu" aria-haspopup="dialog" aria-controls="menu" aria-expanded="false">
+      <span id="menu-rec" aria-hidden="true" hidden><i></i><span id="menu-time">0:00</span></span><span>Menu</span>
+    </button>
+    <div id="hint" role="note" hidden>
+      <svg viewBox="0 0 16 26" width="16" height="26" aria-hidden="true"><path d="M8 25V3M2 9.500L8 3l6 6.500" fill="none" stroke="currentColor" stroke-width="3"/></svg>
+      <span>Swipe up for<br>full screen</span>
+      <button type="button" id="hint-close" aria-label="Dismiss the full screen hint"><svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M1 1l10 10M11 1L1 11" stroke="currentColor" stroke-width="2.500"/></svg></button>
+    </div>
     <button type="button" id="levels" aria-haspopup="dialog" aria-controls="level-panel" aria-expanded="false" aria-keyshortcuts="Escape" hidden>Go to level</button>
     <button type="button" id="record" aria-keyshortcuts="R" hidden>
       <span id="record-dot" aria-hidden="true" hidden></span><span id="record-label">Record</span>
@@ -67,6 +79,17 @@
       <p id="record-unavailable" hidden></p>
     </div>
   </details>
+  <i id="large" aria-hidden="true"></i>
+  <button type="button" id="back">Back to the game</button>
+  <dialog id="menu" aria-labelledby="menu-title">
+    <header>
+      <h2 id="menu-title">Menu</h2>
+      <button type="button" id="menu-close" aria-label="Close menu">Close</button>
+    </header>
+    <div id="menu-tools"></div>
+    <p id="menu-note" hidden></p>
+    <nav id="menu-links" aria-label="Links"><button type="button" id="about">About and licence</button></nav>
+  </dialog>
   <dialog id="record-preview" aria-labelledby="record-title" aria-describedby="record-note">
     <header>
       <h2 id="record-title">Your recording</h2>

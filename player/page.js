@@ -10,6 +10,7 @@ let nes = null, rom = null, waitingForNotice = false;
 const levelsMenu = $('levels'), panel = $('level-panel');
 const places = new Map((ROM.places ?? []).map(place => [place.id, place]));
 let levelStart = null, lastChoice = null;
+let sheetOpen = false;                           // the tools' sheet on phones held sideways (touch.js): it stops the game as the level menu does
 
 // ---- its battery: the scores and tunnels (forth/forth/save.fth) stay in the browser, for each ROM its own. Without a store, or without
 // room in it, everything goes on as with an empty battery
@@ -202,12 +203,12 @@ addEventListener('keydown', e => {
     else if (e.code === 'Enter') { e.preventDefault(); if (!e.repeat) document.activeElement.click(); }
     return;
   }
-  if (e.code === 'Escape' && !levelsMenu.hidden) {
+  if (e.code === 'Escape' && !sheetOpen && !levelsMenu.hidden) {
     e.preventDefault();
     if (!e.repeat) openMenu();
     return;
   }
-  if (control(e.target)) return;
+  if (sheetOpen || control(e.target)) return;
   if (e.code === 'KeyR' && recording.available) {
     e.preventDefault();
     if (!e.repeat) recording.toggle();
@@ -229,7 +230,7 @@ addEventListener('keyup', e => {
 addEventListener('blur', clearKeys);
 addEventListener('focusin', e => { if (control(e.target)) clearKeys(); });
 addEventListener('click', e => {
-  if (!panel.open && !recording.previewOpen && e.target.closest('button, label') && document.activeElement !== canvas) document.activeElement?.blur();
+  if (!panel.open && !sheetOpen && !recording.previewOpen && e.target.closest('button, label') && document.activeElement !== canvas) document.activeElement?.blur();
 });
 
 function gamepad() {
@@ -292,7 +293,7 @@ function hear() {
 let before = 0, owed = 0, busy = 0, made = 0, shown = 0, since = 0, worst = 0, captureBusy = 0;
 function tick(now) {
   requestAnimationFrame(tick);
-  if (document.hidden || panel.open || recording.previewOpen || !nes) { before = now; since = 0; return; }
+  if (document.hidden || panel.open || sheetOpen || recording.previewOpen || !nes) { before = now; since = 0; return; }
   owed = Math.min(owed + now - before, 5 * FRAME); before = now;         // after a long stop: no hurry
   let any = false;
   while (owed > FRAME / 8) {                     // a display of 60 Hz gets one frame each time, not 0 and 2
@@ -330,17 +331,17 @@ document.addEventListener('visibilitychange', () => {
   head = filled = 0; playing = false; owed = 0;
 });
 
-// ---- size: whole display dots for each NES dot. Fingers get the lines 8 to 231, as a television shows them, in the full width
+// ---- size: whole display dots for each NES dot. Fingers get the lines 8 to 235 (the title's notice ends on 234), in the full width
 // or height of the screen (page.css sizes the room), with the edges on whole display dots; the canvas keeps all 240 lines
-const LINES = 224, CUT = 8;
+const LINES = 228, CUT = 8;                      // upright they share the place of 224, 2 % flatter: the controls need the rest
 const byFinger = () => !!window.matchMedia?.('(pointer: coarse)').matches;
 function fit() {
   const room = $('room'), dpr = window.devicePixelRatio || 1, stage = $('stage'), tv = $('tv');
   if (byFinger()) {
     const box = room.getBoundingClientRect(), upright = window.matchMedia('(orientation: portrait)').matches;
     const snap = v => Math.round(v * dpr) / dpr;
-    const wide = Math.min(box.width, box.height * 256 / LINES), full = wide > box.width - 1;
-    const width = full ? box.width : snap(wide), height = full ? snap(wide * LINES / 256) : box.height, dot = height / LINES;
+    const shape = upright ? 8 / 7 : 256 / LINES, wide = Math.min(box.width, box.height * shape), full = wide > box.width - 1;
+    const width = full ? box.width : snap(wide), height = full ? snap(wide / shape) : box.height, dot = height / LINES;
     tv.style.width = width + 'px'; tv.style.height = height + 'px';
     canvas.style.width = width + 'px'; canvas.style.height = 240 * dot + 'px'; canvas.style.marginTop = -CUT * dot + 'px';
     tv.style.setProperty('--dot', dot + 'px');
@@ -351,7 +352,7 @@ function fit() {
     const free = high - px(stage, 'paddingTop') - height - px($('pad'), 'paddingBottom');
     stage.classList.toggle('short', upright && free < 268);
     const picture = tv.getBoundingClientRect();
-    stage.classList.toggle('thin', !upright && picture.left - px($('dock'), 'paddingLeft') < 106);   // Record under Go to level
+    stage.classList.toggle('thin', !upright && picture.left - px($('dock'), 'paddingLeft') < 106);   // little room beside it: Select stays lower
     stage.classList.toggle('over', ['dpad', 'ab', 'select'].some(id => {
       const r = $(id).getBoundingClientRect();
       return r.left < picture.right - 1 && r.right > picture.left + 1 && r.top < picture.bottom - 1 && r.bottom > picture.top + 1;
@@ -392,7 +393,7 @@ for (const change of ['fullscreenchange', 'webkitfullscreenchange']) document.ad
 const recording = createPageRecorder({
   canvas, colours: COLOURS, screen: () => nes.screen, filtered: () => filter.checked,
   getAudio() { const ready = sound(); return { audio, output: node, ready }; },
-  menuOpen: () => panel.open || !nes, freeze: clearMenuInput,
+  menuOpen: () => panel.open || sheetOpen || !nes, freeze: clearMenuInput,
 });
 const bundled = Uint8Array.from(atob(ROM.data), c => c.charCodeAt(0));
 start(ROM.name, bundled, ROM.levels);
