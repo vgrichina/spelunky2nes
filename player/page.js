@@ -330,14 +330,43 @@ document.addEventListener('visibilitychange', () => {
   head = filled = 0; playing = false; owed = 0;
 });
 
-// ---- size: whole display dots for each NES dot
+// ---- size: whole display dots for each NES dot. Fingers get the lines 8 to 231, as a television shows them, in the full width
+// or height of the screen (page.css sizes the room), with the edges on whole display dots; the canvas keeps all 240 lines
+const LINES = 224, CUT = 8;
+const byFinger = () => !!window.matchMedia?.('(pointer: coarse)').matches;
 function fit() {
-  const room = $('room'), dpr = window.devicePixelRatio || 1;
+  const room = $('room'), dpr = window.devicePixelRatio || 1, stage = $('stage'), tv = $('tv');
+  if (byFinger()) {
+    const box = room.getBoundingClientRect(), upright = window.matchMedia('(orientation: portrait)').matches;
+    const snap = v => Math.round(v * dpr) / dpr;
+    const wide = Math.min(box.width, box.height * 256 / LINES), full = wide > box.width - 1;
+    const width = full ? box.width : snap(wide), height = full ? snap(wide * LINES / 256) : box.height, dot = height / LINES;
+    tv.style.width = width + 'px'; tv.style.height = height + 'px';
+    canvas.style.width = width + 'px'; canvas.style.height = 240 * dot + 'px'; canvas.style.marginTop = -CUT * dot + 'px';
+    tv.style.setProperty('--dot', dot + 'px');
+    // Upright: too little room under the picture for the tools too? They go below the controls. The stage is as high as the
+    // screen with the browser's bars, so this holds while they come and go.
+    const px = (node, name) => parseFloat(getComputedStyle(node)[name]) || 0;
+    const high = document.fullscreenElement || document.webkitFullscreenElement ? stage.clientHeight : px(stage, 'minHeight');
+    const free = high - px(stage, 'paddingTop') - height - px($('pad'), 'paddingBottom');
+    stage.classList.toggle('short', upright && free < 268);
+    const picture = tv.getBoundingClientRect();
+    stage.classList.toggle('thin', !upright && picture.left - px($('dock'), 'paddingLeft') < 106);   // Record under Go to level
+    stage.classList.toggle('over', ['dpad', 'ab', 'select'].some(id => {
+      const r = $(id).getBoundingClientRect();
+      return r.left < picture.right - 1 && r.right > picture.left + 1 && r.top < picture.bottom - 1 && r.bottom > picture.top + 1;
+    }));
+    return;
+  }
+  tv.style.width = tv.style.height = canvas.style.marginTop = '';
+  stage.classList.remove?.('short', 'thin', 'over');
   const k = Math.max(1, Math.floor(Math.min(room.clientWidth * dpr / 256, room.clientHeight * dpr / 240)));
   canvas.style.width = 256 * k / dpr + 'px'; canvas.style.height = 240 * k / dpr + 'px';
-  $('tv').style.setProperty('--dot', k / dpr + 'px');
+  tv.style.setProperty('--dot', k / dpr + 'px');
 }
-new ResizeObserver(fit).observe($('room'));
+const sizes = new ResizeObserver(fit);
+for (const id of ['room', 'pad', 'dock']) sizes.observe($(id));   // the two bars: a notch may change sides without a new size
+addEventListener('resize', fit);
 const FILTER = 'tv filter';
 const filter = $('filter');
 try { filter.checked = localStorage.getItem(FILTER) !== 'off'; } catch (e) { filter.checked = true; }
@@ -351,7 +380,14 @@ $('full').onclick = () => {
   else enlarge.call($('stage'));
 };
 const enlarge = $('stage').requestFullscreen || $('stage').webkitRequestFullscreen;
-$('full').hidden = !enlarge;                     // an iPhone has none
+$('full').hidden = !enlarge || document.fullscreenEnabled === false;   // an iPhone has none
+// It may also end by Escape or Android's back gesture
+for (const change of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(change, () => {
+  const big = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  $('full').textContent = big ? 'Exit full screen' : 'Full screen';
+  clearKeys(); fit();
+  if (!big && byFinger()) $('stage').scrollIntoView();
+});
 
 const recording = createPageRecorder({
   canvas, colours: COLOURS, screen: () => nes.screen, filtered: () => filter.checked,

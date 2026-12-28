@@ -17,10 +17,10 @@
       return (ax > ay * cut ? dx < 0 ? LEFT : RIGHT : 0) | (ay > ax * cut ? dy < 0 ? UP : DOWN : 0);
     }
     if (zone === ab) {                           // the nearer button, or both from between them
-      const distance = id => { const m = middle($(id)); return Math.hypot(x - m.x, y - m.y) / m.half; };
+      const distance = id => { const m = middle($(id)); return Math.hypot(x - m.x, (y - m.y) * .8) / m.half; };
       const a = distance('a'), b = distance('b');
-      if (Math.min(a, b) > 2.2) return 0;
-      return Math.abs(a - b) < .45 ? A | B : a < b ? A : B;
+      if (Math.min(a, b) > 3) return 0;
+      return Math.abs(a - b) < .45 && a + b < 3.2 ? A | B : a < b ? A : B;
     }
     return ids[zone.id];
   }
@@ -71,7 +71,17 @@
   $('level-panel').addEventListener('focusin', releaseTouch);
   $('record-preview').addEventListener('focusin', releaseTouch);
 
-  // The rest of the page
+  for (const change of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(change, releaseTouch);
+
+  // The rest of the page. For fingers, Reset and the TV filter lie apart, below the controls
+  const coarse = matchMedia('(pointer: coarse)');
+  function place() {
+    if (coarse.matches) $('tools').append($('reset'), $('filter').parentNode);
+    else $('record').after($('reset'), $('full'), $('filter').parentNode);
+    fit();
+  }
+  if (coarse.matches) place();
+  coarse.addEventListener?.('change', place);
   $('keys').open = !matchMedia('(pointer: coarse)').matches;
   $('remix').hidden = !/(^|\.)berrry\.app$/.test(location.hostname);
 }
