@@ -270,7 +270,7 @@ function lavaTakes(w){                              // after their own steps: oI
         if(w.nes){                                  // one point, a bomb bursts in its next step
             if(!lava(w,o.x,o.y+3))continue;
             const b=o.w?box(o):{x:o.x-o.half,y:o.y-o.top,w:2*o.half,h:o.top+o.bottom};
-            if(!o.vx&&!o.vy&&w.map.hit(b.x,b.y+b.h,b.w,1,SOLID,o)&&!terrainWokeItem(w,o,b.w))continue; // the ROM skips items that are still at rest
+            if(!o.vx&&!o.vy&&w.map.hit(b.x,b.y+b.h,b.w,1,SOLID,o)&&!terrainWokeItem(w,o,b.w)&&o.freed!==w.time)continue; // the ROM skips items that are still at rest; one that just came out of a wall is not (oItem 3_0 sinks everything)
             o.vx=o.vy=0;if(w.time%20===0)o.y++;
         }else if(inLava(w,o.x-3,o.y-3,7,7)){o.vx=o.vy=0;sinks(o);}
         if(o.type!=='sceptre'&&lava(w,o.x,o.y-5)){if(o.type==='bomb'&&w.nes){if(o.fuse!==undefined)o.fuse=1;}else if(o.type==='bomb')w.detonate(o);else w.remove(o);}
