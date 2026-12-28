@@ -165,7 +165,7 @@ This is the heart of the port. It runs on the NES, behind the walk between level
   |---|---|---|---|---|
   | Jungle | `0F 08 19 2A` | `0F 08 27 38` | `0F 07 2D 3D` | `0F 01 16 37` |
   | Ice Caves | `0F 21 11 31` | `0F 01 27 38` | `0F 07 2D 3D` | `0F 14 16 37` |
-  | Temple | `0F 07 2D 37` | `0F 2D 27 38` | `0F 01 2D 3D` | `0F 27 16 37` |
+  | Temple | `0F 07 2D 37` | `0F 2D 27 38` | `0F 0C 2D 3D` | `0F 27 16 37` |
   | City of Gold | `0F 17 11 30` | `0F 07 17 38` | `0F 17 19 38` | `0F 01 16 37` |
   | Olmec | `0F 07 2D 37` | `0F 17 28 38` | `0F 07 2D 3D` | `0F 01 16 37` |
 

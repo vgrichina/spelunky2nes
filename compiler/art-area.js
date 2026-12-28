@@ -82,7 +82,7 @@ function iceBackground(name,original,pal,p){
 
 const JUNGLE_WATER=[BG[3][0],0x0c,...BG[3].slice(2)];
 const TEMPLE_WALL_PALETTE=2;
-const TEMPLE_WALL=[15,0x01,0x2d,0x3d];
+const TEMPLE_WALL=[15,0x0c,0x2d,0x3d];
 const TEMPLE_LAVA=[15,0x27,0x16,0x37];
 const DOOR_INK={'000000':0,'070c10':0,'151e28':2,'34465b':3,'47617e':3};
 const terrainName=/^s(?:Lush|Dark|Ice|Temple|GTemple|GoldBlock)/;

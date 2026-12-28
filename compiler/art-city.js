@@ -8,7 +8,7 @@ const PALETTES = [
   [0x0f, 0x07, 0x27, 0x38],  // Lady Xoc’s warm gold.
   [0x0f, 0x07, 0x17, 0x38],  // The Temple gold ramp.
   [0x0f, 0x17, 0x19, 0x38],  // Gold and emerald.
-  [0x0f, 0x01, 0x16, 0x37],  // The Temple wall and red ramp.
+  [0x0f, 0x01, 0x16, 0x37],  // The City wall and red ramp. The carving needs this blue.
 ];
 
 function cityArt(src, bg) {
@@ -49,7 +49,6 @@ function cityArt(src, bg) {
       const offset = (row*16+y)*width + col*16;
       picture.copy(indices,y*16,offset,offset+16);
     }
-    const {bank,ids} = bg.banks.add(indices);
     for (let q=0;q<4;q++) {
       const xx = q%2, yy = q>>1, ink = inks[(row*2+yy)*10+col*2+xx];
       const cell = Buffer.alloc(64);
@@ -58,7 +57,9 @@ function cityArt(src, bg) {
         indices.copy(cell,y*8,at,at+8);
       }
       blit(preview,render(cell,8,8,PALETTES[ink]),col*16+xx*8,row*16+yy*8);
-      tiles.push(ids[q]);
+      // Each quarter names its own bank, so it can fill a gap in any of them.
+      const {bank,ids} = bg.banks.add(Buffer.alloc(256).map((_,i)=>cell[(i>>4&7)*8+(i&7)]));
+      tiles.push(ids[0]);
       attrs.push((ink<<6)|bank);
     }
   }

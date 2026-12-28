@@ -12,7 +12,7 @@ const table={
   sSpringShoes:goods, sSpectacles:goods, sMitt:goods, sCape:goods,
   sSpikeShoes:goods, sMattockRight:goods, sParaPickup:goods,
   sBombBox:goods, sGlove:goods, sCompass:goods,
-  sJetpackRight:[SHOP_TILE,SPRITE,SHOP_TILE,SHOP_TILE,SHOP_TILE],
+  sJetpackRight:[SHOP_TILE,SPRITE,SHOP_TILE,SPRITE,SHOP_TILE],
   sRubyBig:loose, sSapphireBig:loose, sEmeraldBig:loose,
   sRock:[TILE,TILE,SPRITE,TILE,TILE], sJar:[TILE,SPRITE,SPRITE,SPRITE,SPRITE],
   sWebCannonR:goods, sShotgunRight:goods, sMacheteRight:goods, sPistolRight:goods,

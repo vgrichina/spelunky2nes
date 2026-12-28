@@ -21,6 +21,7 @@ const carvingInk = {...ink, '10171f':1};
 const eighth = (x, y) => Number(!(y & 1) && (x & 3) === (y & 3));
 const wallShades = {
   1: { '000000':0, '070c10':eighth, '10171f':eighth, '151e28':1, '1b2634':1, '2f4056':1 },  // Jungle
+  3: { '000000':0, '070c10':0, '10171f':0, '151e28':1, '1b2634':1, '2f4056':1 },  // Temple: lit edges only
 };
 const shadedPictures = /^bg(?:Cave|Temple|ExtrasLush|ExtrasTemple|Trees|Statues)$/;
 

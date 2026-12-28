@@ -44,6 +44,16 @@ function check(root,out,name){
       assert.equal(rest[thing.id],0,thing.name+' stays in OAM at rest');
       assert.equal(shop[thing.id],0,thing.name+' stays in OAM when priced');
     }
+  }else if(name==='temple'){
+    assert.equal(pal[4*bg.wallPalette+1],0x0c,'Temple wall ink');
+    assert.equal(pal[21],0x01,'Temple sprite ink');
+    // What is blue as a sprite must not lie there in the wall's teal
+    const rest=restLooks(bg.names,3),shop=shopTiles(3);
+    assert.equal(rest[0xf0],0,'small sapphire stays in OAM at rest');
+    for(const thing of require('./things').things.filter(t=>/^o(?:SapphireBig|Jetpack|Teleporter)$/.test(t.object))){
+      assert.equal(rest[thing.id],0,thing.name+' stays in OAM at rest');
+      assert.equal(shop[thing.id],0,thing.name+' stays in OAM when priced');
+    }
   }else assert.equal(pal[4*bg.wallPalette+1],pal[21],'wall and sprite inks');
   if(name!=='jungle'){
     for(let y=0;y<2;y++)for(let x=0;x<4;x++){
