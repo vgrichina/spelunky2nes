@@ -133,14 +133,14 @@ function buildScreens(root,out){
   const stone=[
     [[0x07,0x07,0x17],[0x07,0x17,0x27]],
     [[0x08,0x08,0x18],[0x08,0x18,0x19]],
-    [[0x0c,0x0c,0x1c],[0x0c,0x1c,0x11]],
+    [[0x01,0x01,0x11],[0x01,0x01,0x11]], // The levels' blue, with a lighter edge
     [areas.temple.stone.slice(1),areas.temple.stone.slice(1)],
   ];
   const door={'000000':0,'070c10':0,'151e28':0,'34465b':1,'47617e':3};
   const dark=[
     {'180c0a':0,'261410':0,'632f1d':1,'8e5925':3,'c87a2c':3},
     {'261410':0,'63461d':2,'8e7c25':3,'c8ae2c':3},
-    {'0b141e':0,'11323e':1,'115393':3,'1271d3':3},
+    {'0b141e':0,'11323e':1,'115393':1,'1271d3':3},
     TEMPLE_STONE_INKS,
   ];
   const ledge=[
