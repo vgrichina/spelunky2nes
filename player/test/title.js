@@ -30,7 +30,7 @@ function run({ tunnels = 0, pads, until, most = 5000, fast = true, seed = 71, lo
         return;
       }
       assert.equal(nes.state.x, depth + (pc === at('TL-DRAW') ? 2 : 0), 'the data stack (its pointer is X)');
-      if (before !== null) { r.step(before); steps++; compare(nes, r, `step ${k} of start ${start}, buttons ${before}`); }
+      if (before !== null) { r.step(before); steps++; compare(nes, r, `step ${k} of start ${start}, buttons ${before}`, start === 1 ? k : 0); }
       if (r.event) {
         if (seen) seen[r.event] = (seen[r.event] || 0) + 1;
         if (r.event === 'scores') start = 1; else if (r.event === 'credits') start = 0; else { done = r.event; return; }
@@ -54,7 +54,7 @@ function run({ tunnels = 0, pads, until, most = 5000, fast = true, seed = 71, lo
   return { nes, r, done };
 }
 run.seen = {};
-function compare(nes, r, where) {
+function compare(nes, r, where, scoreReturnStep) {
   const m = nes.prgRam, b = (n, i = 0) => m[at(n) - 0x6000 + i], w = n => (b(n) | b(n, 1) << 8) << 16 >> 16;
   const same = (what, got, want) => { compared++; if (got !== want) assert.fail(`${what} is ${got}, not ${want}, in ${where}`); };
   same('event', b('TL_EVENT'), Math.max(0, EVENTS.indexOf(r.event)));
@@ -62,7 +62,16 @@ function compare(nes, r, where) {
   for (let i = 0; i < 4; i++) same('alarm ' + i, b('TL_A' + i), Math.max(0, r.alarm[i]));
   same('pause', b('TL_CANPAUSE'), +r.canPause);
   same('who', b('TL_WHO'), r.exit ? 3 : r.hero ? 2 : r.leaving ? 4 : r.dummy ? 1 : 0);
-  if (r.flare) { same('flare y', w('TL_FY'), r.flare.y); same('flare speed', w('TL_FVY'), r.flare.vy); same('flare alarm', b('TL_FA'), r.flare.alarm); same('darkness', b('TL_LEVEL'), Math.min(4, r.fade ? Math.round(r.darkness * 10) >> 1 : Math.floor(r.darkness * 5))); }
+  if (r.flare) {
+    same('flare y', w('TL_FY'), r.flare.y);
+    same('flare speed', w('TL_FVY'), r.flare.vy);
+    same('flare alarm', b('TL_FA'), r.flare.alarm);
+    // The port shades the last four Scores door steps and the first three steps back.
+    const scoresExit = r.exit?.name === 'scores' && r.exit.picture >= 28;
+    const normal = Math.min(4, r.fade ? Math.round(r.darkness * 10) >> 1 : Math.floor(r.darkness * 5));
+    const shade = scoresExit ? Math.min(4, r.exit.picture - 27) : scoreReturnStep > 0 && scoreReturnStep < 3 ? 3 - scoreReturnStep : normal;
+    same('darkness', b('TL_LEVEL'), shade);
+  }
   else same('flare', b('TL_FLARE'), 0);
   same('sparks', [0, 1, 2, 3, 4, 5, 6, 7].map(i => b('TL_SA', i)).filter(a => a).map(a => a - 1).sort((x, y) => x - y).join(), r.sparks.map(s => s.age).sort((x, y) => x - y).join());
   const who = r.dummy || r.leaving;

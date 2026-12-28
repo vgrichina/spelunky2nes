@@ -24,17 +24,42 @@ CODE TL_COLOURS \ A = darkness 0-4: every step takes one row of the colour table
   sta TEMP
   ldy #31
 l: lda TL_PAL,y
-  sec
-  sbc TEMP
-  bcs on
-  lda #$0F
-on: sta TL_NOW,y
+  jsr PALETTE_SHADE
+  sta TL_NOW,y
   dey
   bpl l
   lda #1
   sta TL_PALGO
   rts
 END-CODE
+CODE TL_DARKER \ A = darkness, more than 4 is 4
+  cmp #5
+  bcc few
+  lda #4
+few: cmp TL_LEVEL
+  beq same
+  jmp TL_COLOURS
+same: rts
+END-CODE
+CODE TL_DARK ( n -- )
+  lda 0,x
+  inx
+  inx
+  jmp TL_DARKER
+END-CODE
+CODE TL_FADE_OUT ( door-step -- ) \ shade the last four steps of the existing door animation
+  lda 0,x
+  inx
+  inx
+  sec
+  sbc #27
+  bcc done
+  beq done
+  jmp TL_DARKER
+done: rts
+END-CODE
+: TL-FADE-IN  TL_LEVEL C@ DUP IF 1- TL_DARK ELSE DROP THEN ;
+: TL-FADE-TWO WAIT-TICK WAIT-TICK ;
 CODE TL_ALLBLACK
   lda #$0F
   ldy #31

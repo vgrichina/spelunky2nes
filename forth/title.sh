@@ -22,6 +22,7 @@ for P in title between scores ending credits pause practice; do
     practice) set -- $S/practice.fth ;;
     pause) set -- $S/game-text.fth $S/totals.fth $S/pause.fth ;;
   esac
+  case $1 in */screens.fth) set -- $S/fade-palette.fth "$@" ;; esac
   B=""; for X in "$F/lang.fth" "$OUT/title-link.fth" "$OUT/$P-data.fth" "$@"; do B="$B --bank $X"; done
   node forth/tools/cross.js --release $B "$GAME/src/forth/vm/6502.hex" "$GAME/vm.bin" "$OUT/$P.img" "$F/core.fth" "$F/lang.fth" "$OUT/title-link.fth" "$OUT/$P-data.fth" "$@"
 done

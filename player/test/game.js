@@ -1204,8 +1204,14 @@ function follow(s, seed, level, g, progress) {
     if (s.relit) { s.blackSeen = false; const way = nes.ram[0x5FE] ? 'black for, dark' : 'black for, dead'; result.scenes[way] = Math.max(result.scenes[way] ?? 0, Math.round((nes.cycles - s.relit) / 29780.5)); s.relit = false; }
     if (!shown) { result.skipped++; return; }
     const picture = drawPicture(shown);
-    same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; small pictures ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => ['EFF_T', 'EFF_A', 'EFF_XL', 'EFF_XH', 'EFF_YL', 'EFF_YH'].map(n => s.byte(n, i)))}, reference ${JSON.stringify(play.rare.effects)}; things ${thingsNow()}; wanted ${JSON.stringify(shown.sprites)}`, picture);
-    s.film?.picture(shown.step, picture);
+    const shade = sym.LEVEL_SHADE_AMOUNT === undefined ? 0 : s.byte('LEVEL_SHADE_AMOUNT');
+    // The renderer can reuse its undimmed picture across several NES frames.
+    const dimmed = shade ? picture.map(pixel => {
+      const colour = (pixel & 63) - shade;
+      return (pixel & ~63) | (colour < 0 ? 15 : colour);
+    }) : picture;
+    same(nes, () => `${here()} camera ${shown.x},${shown.y}; the console's list ${Array.from({ length: Math.min(48, s.byte('SHOWN')) }, (_, i) => { const n = nes.ram[i] & 63; return `${n}:${creature(n).type}@${creature(n).x},${creature(n).y}/${field('CPIC', n)}`; }).join(' ')}; BLINK ${s.byte('BLINK')}, hearts ${s.byte('H_HP')}, safe for ${s.byte('H_INVINCIBLE')}, reference ${play.w.hero.hp}, ${play.w.hero.invincible}; small pictures ${[0, 1, 2, 3, 4, 5, 6, 7].map(i => ['EFF_T', 'EFF_A', 'EFF_XL', 'EFF_XH', 'EFF_YL', 'EFF_YH'].map(n => s.byte(n, i)))}, reference ${JSON.stringify(play.rare.effects)}; things ${thingsNow()}; wanted ${JSON.stringify(shown.sprites)}`, dimmed);
+    s.film?.picture(shown.step, dimmed);
     result.moving += shown.x !== seen.x || shown.y !== seen.y; result.blocks += shown.sprites.length > 1; seen = shown;
   };
   s.nmi = ready => {

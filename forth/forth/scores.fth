@@ -20,8 +20,22 @@ HIDE
 6619 CONSTANT SC_SEED
 661A CONSTANT SC_CHANGE  \ going through the Damsel's door
 66D0 CONSTANT SC_DIRTY   \ 30 lines
+6700 CONSTANT SC_PAL     \ copy of SC_SENDPAL
 
 \ --- the picture ---
+CODE SC_SENDPAL \ runs in RAM in vblank. Y is zero on entry and return.
+  sty TL_PALGO
+  lda #$3F
+  sta $2006
+  sty $2006
+l: lda TL_NOW,y
+  sta $2007
+  iny
+  cpy #32
+  bne l
+  ldy #0
+  rts
+END-CODE
 CODE SC_HOOK \ runs at TL_NMI
   lda TL_OAM
   beq nosprites
@@ -42,7 +56,11 @@ CODE SC_HOOK \ runs at TL_NMI
 nosprites: ldy #0
   sty OAMREADY
   bit $2002
-  lda TL_ROWGO
+  lda TL_PALGO
+  beq nopal
+  jsr SC_PAL
+  beq noline
+nopal: lda TL_ROWGO
   beq noline
   jsr LN_SENDS
   ldy #0
@@ -62,23 +80,14 @@ h: lda SC_HOOK,y
   sta TL_NMI,y
   dey
   bpl h
+  ldy #SC_HOOK-SC_SENDPAL-1
+p: lda SC_SENDPAL,y
+  sta SC_PAL,y
+  dey
+  bpl p
   jmp LN_COPIES
 END-CODE
-CODE SC_COLOURS \ at once: the screen is off, and he comes into a room with light
-  jsr TL_TUNNEL_BODY
-  lda #$3F
-  sta $2006
-  ldy #0
-  sty $2006
-l: lda TL_PAL,y
-  sta $2007
-  iny
-  cpy #32
-  bne l
-  lda #0
-  sta TL_PALGO
-  rts
-END-CODE
+: SC_COLOURS ( darkness -- ) TL_TUNNEL_BODY FF TL_LEVEL C! TL_DARK ;
 CODE SC_TILES
   lda #0
   sta $5130
@@ -632,7 +641,7 @@ END-CODE
     TL-MOVE  H_BLOCKS @ SC_BX @ = 0= IF H_BLOCKS @ SC_BX ! HERO-DIRTY THEN
     TL-UP? DUP IF DROP SC_DOOR THEN DUP SC_CHANGE C! IF TL-IN 1 SC_EXIT C! ELSE TL-WHIP THEN TL-NOISE
   THEN
-  SC-SHOWS ;
+  SC-SHOWS SC_EXIT C@ IF SC_CHANGE C@ 1 = IF SC_EXIT C@ TL_FADE_OUT THEN ELSE TL-FADE-IN THEN ;
 CODE SC_BLOCK \ behind the hero's sprites; all of them can go
   stx XSAVE
   ldx OAMNEXT
@@ -665,7 +674,7 @@ SHOW
 : SC-LEAVE
   0 LOADMASK ! WAIT-TICK WAIT-TICK
   A_EVERY_PICTURE 2 - NMI-HOOK! 0 MODE C! 0 H_BLOCKCOUNT C! POOL-INIT ;
-: SCORE-ROOM
+: SCORE-ROOM ( darkness -- )
   TL_FRESH SC_CLEAR SC_COPIES 0 LOADMASK ! WAIT-TICK TL_OFF 0 OAMREADY C!
   POOL-INIT SPRITE-WINDOW-ON SC_TILES
   SC_MAP 18 B8 X_HERO_INIT START_BANK WITH-BANK TL-CLOCK  H_BLOCKS @ SC_BX !
@@ -681,8 +690,9 @@ SHOW
   SC-LEAVE ;
 : SCORES-MAIN ( n -- )
   SCORES_BANK MOBS_HOME C!
+  DUP 5 = IF DROP 3 SCORE-ROOM ELSE
   DUP 4 = IF DROP SV-SAVE ELSE
-  DUP IF 1 - DUP IF 1 - SV-ENDS ELSE DROP SV-LOAD THEN ELSE DROP SCORE-ROOM THEN THEN
+  DUP IF 1 - DUP IF 1 - SV-ENDS ELSE DROP SV-LOAD THEN ELSE DROP 0 SCORE-ROOM THEN THEN THEN
   TL_WIPE START_BANK MOBS_HOME C! ;
 : MAIN HOME SCORES-MAIN ; \ only for tools/cross.js
 DECIMAL

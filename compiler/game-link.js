@@ -13,6 +13,7 @@ const { withBallAndChain } = require('./hero-later');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
+  [0x1FA3, 'LEVEL-FADE-OUT'], [0x1FA6, 'LEVEL-PUBLISH'],
   [0x1FA9, 'FX_CAVE_BLOW'], [0x1FAC, 'FX_COUNT_BEAST'], [0x1FAF, 'FX_LAVA_KEEPER'],
   [0x1FB2, 'RARE_SHOW_BODY'],
   [0x1FB5, 'FX_HERO_BURN'], [0x1FB8, 'IG_STICK_ARROW'], [0x1FBB, 'IG-TERRAIN-BREAK'], [0x1FBE, 'FX_SCENE'], [0x1FC1, 'CONTACT_QUEUE'],
@@ -92,7 +93,27 @@ const src = first, out = second, DRAW = 0xF00, DRAW_END = 0x1C00, dir = path.joi
 const write = (f, s) => fs.writeFileSync(path.join(dir, f), s, 'latin1');
 fs.mkdirSync(dir, { recursive: true });
 // The game supplies the palette pointer and draws the mine heart in the HUD.
-let engine = swap(read('forth/forth/engine.fth'), 'pal: lda $C500,y', 'pal: lda (PTR),y');
+// Hold the level's palette in PRG-RAM bank 3 until the first vblank of VIEW.
+let engine = swap(read('forth/forth/engine.fth'), `  lda #$3F
+  sta $2006
+  lda #0
+  sta $2006
+  ldy #0
+pal: lda $C500,y
+  sta $2007
+  iny
+  cpy #32
+  bne pal`, `  lda #3
+  sta $5115
+  ldy #0
+pal: lda (PTR),y
+  sta LEVEL_PALETTE,y
+  iny
+  cpy #32
+  bne pal
+  lda #$81
+  sta $5115`);
+engine = swap(engine, 'CODE SETUP\n', 'AF20 CONSTANT LEVEL_PALETTE \\ PRG-RAM bank 3, after the ghost gem index\nCODE SETUP\n');
 engine = swap(engine, 'CODE PREPARE_DIRTY', `HEX
 05E9 CONSTANT REST_RASTER
 68C0 CONSTANT REST_TILE_COL
@@ -779,7 +800,7 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 
 // --- the linker ---
 // only their banks' doors lead to these, or bank 22
-const ROOTS = ['OL_CONTACT_PIXELS', 'IG_SPEEDS_ORDINARY', 'OL_SCALE_CONTACT', 'OL_CONTACT_NEAR', 'OL_ITEM_SPEEDS', 'IDOL_OUT', 'KEEP_LIST', 'GOES_OUT', 'BLOCK_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'BULLET_FIRST', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
+const ROOTS = ['LEVEL-FADE-OUT', 'LEVEL-PUBLISH', 'OL_CONTACT_PIXELS', 'IG_SPEEDS_ORDINARY', 'OL_SCALE_CONTACT', 'OL_CONTACT_NEAR', 'OL_ITEM_SPEEDS', 'IDOL_OUT', 'KEEP_LIST', 'GOES_OUT', 'BLOCK_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'BULLET_FIRST', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
 if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
 ROOTS.push('IG_STICK_ARROW', 'IG-TERRAIN-BREAK');   // cold item doors
@@ -810,7 +831,7 @@ const coldIn7 = new Set(['GHOST_GEMS_INIT', 'GHOST_GEMS', 'GHOST_CELL', 'GHOST_R
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
 const coldStep = new Map(${JSON.stringify(COLD_STEP_DOORS.map(([at, n]) => [n, (at - 1) & 255]))});
 const stepPrivate = new Set(['IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_CENTRE', 'FX_MANTRAP_LEAF']);
-const partOf = w => coldStep.has(w.name) || stepPrivate.has(w.name) ? 16 : coldDraw.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
+const partOf = w => w.name === 'HERO-COLOURS' ? 9 : /\\/(game-fade|fade-palette)\\.fth$/.test(w.source) || coldStep.has(w.name) || stepPrivate.has(w.name) ? 16 : coldDraw.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const sameMapping = (from, to) => from === to || from === 15 && to === 10;
 const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'H_POINT_REG', 'H_MUL_CORE', 'CELLFLAGS', 'BLOCK_CELL', 'CAVE_LOOK', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
 const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);

@@ -257,51 +257,15 @@ save: sta PTR
   sty PTR+1
   rts
 END-CODE
-CODE HERO-COLOURS \ after SETUP, while rendering is off
-  lda HHERO
-  cmp #1
-  beq damsel
-  cmp #2
-  bne done
-  lda #$3F
-  sta $2006
-  lda #$11
-  sta $2006
-  ldy #0
-ink: lda TUNNEL_INKS,y
-  sta $2007
-  iny
-  cpy #3
-  bne ink
-  lda AREA_NUMBER
-  cmp #2
-  bne leave
-  lda #$3F
-  sta $2006
-  lda #$19
-  sta $2006
-  lda #$2D
-  sta $2007          \ ice keeps the saucer's blue at $3F1A
-  bne leave
-damsel:
-  lda #$3F
-  sta $2006
-  lda #$1D
-  sta $2006
-  lda #$06
-  sta $2007
-  lda #$28
-  sta $2007
-  lda #$38
-  sta $2007
-leave:
-  lda #$3F
-  sta $2006
-  lda #0
-  sta $2006
-  sta $2006
-  sta $2006
-done: rts
+CODE EXIT-FADE
+  lda #$FC
+  ldy #$A2
+  jmp IG_FAR
+END-CODE
+CODE ENTRY-FADE ( wish -- )
+  lda #$FC
+  ldy #$A5
+  jmp IG_FAR
 END-CODE
 CODE BEASTS_INIT \ levels 5-15: compiler/area-beasts.js
   lda AREA_NUMBER
@@ -313,7 +277,7 @@ CODE BEASTS_INIT \ levels 5-15: compiler/area-beasts.js
   jmp IG_FAR
 no: rts
 END-CODE
-: VIEW \ a finished level comes on the screen, with the hero in front of the entrance
+: VIEW ( wish -- ) \ a finished level comes on the screen, with the hero in front of the entrance
   START_BANK MOBS_HOME C! \ words that map other banks come back to this one
   CURTAIN USE-LEVEL 0 REST_RASTER C!
   SIZES 3 AREA-WORK 1 AREA-WORK  PICK-PALETTE ['] SETUP WITH-LEVEL HERO-COLOURS 2 AREA-WORK NMI-ON  SIZES 3 AREA-WORK
@@ -326,7 +290,7 @@ END-CODE
   SHOW-CREATURES  NEW-LEVEL  FIND-HEADS  TURN_THINGS
   L_ENABLED C@ IF KEEP_LIST THEN DRAW-SPRITES \ only in the dark: in level 16 the map lies there
   PADS PADS-CONSUME PAD C@ IN C!
-  WAIT-TICK  SEND  0 LOADING !  WAIT-READY  1 ATOMIC !  COLD_BANK MOBS_HOME C! ;
+  ENTRY-FADE COLD_BANK MOBS_HOME C! ;
 
 \ --- wishes ---
 CODE NEW_SEED \ steps by a constant and stirs in the time
@@ -402,12 +366,12 @@ END-CODE
   PRACTICE_FRESH C@ IF 4 SCORES THEN
   MINES-FLAGS PRACTICE_LOAD_STATE ['] TITLE_DOOR PRACTICE_BANK WITH-BANK ;
 : GRANT ( wish -- )
-  START_BANK MOBS_HOME C! CURTAIN
+  START_BANK MOBS_HOME C! DUP 1 = IF EXIT-FADE THEN CURTAIN
   DUP 1 = IF
     MUSIC_STOP 0 USE-AREA 1 BETWEEN  HLEVEL C@ 10 U< IF HLEVEL C@ 1 + HLEVEL C! ELSE NEW-CAVE THEN  NEW-MAP  2 BETWEEN
   ELSE DUP 9 = IF NEW-GAME NEW-CAVE PRACTICE-MAP
     ELSE DUP 2 = IF NEW-GAME NEW-CAVE THEN NEW-MAP THEN THEN
-  DROP AREA-SOUND VIEW ;
+  AREA-SOUND VIEW ;
 CODE WEB-REQUEST ( -- destination | 0 ) \ bits 0-4: level or tutorial, bits 5-6: hero
   ldy #0
   lda WEB_LEVEL
@@ -468,7 +432,7 @@ no: sty 0,x
 END-CODE
 : TITLES ( start -- ) \ the title room, with the scores behind their door, until a game begins. From the scores he comes back through their door
   WEB-RECORDS
-  BEGIN 0 USE-AREA TITLE-ROOM DUP 2 = IF 0 USE-AREA 0 SCORES THEN DUP 6 = IF 0 USE-AREA 1 CREDITS THEN DUP 2 = OVER 6 = OR WHILE 2 = 1 AND REPEAT MUSIC_STOP
+  BEGIN 0 USE-AREA TITLE-ROOM DUP 2 = IF 0 USE-AREA 5 SCORES THEN DUP 6 = IF 0 USE-AREA 1 CREDITS THEN DUP 2 = OVER 6 = OR WHILE 2 = 4 AND REPEAT MUSIC_STOP
   WISH @ IF DROP ELSE
     WEB-RECORDS WEB-CLOSE
     TITLE_START_EVENT IF DROP ELSE 2 - 4 * 1+ START-SHORTCUT THEN
@@ -478,11 +442,11 @@ END-CODE
   1 HLEVEL C!  3 TITLES ;
 : GAME-OVER
   START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 0 USE-AREA 2 SCORES 3 PICTURE WAIT-START \ his score is kept before anything is shown
-  WISH @ 0= IF CURTAIN NEW-GAME 0 USE-AREA 0 SCORES 1 TITLES THEN ;
+  WISH @ 0= IF CURTAIN NEW-GAME 0 USE-AREA 0 SCORES 4 TITLES THEN ;
 
 : THE-END \ Olmec's exit. The game is kept before the credits run
   START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 0 USE-AREA ENDING 0 USE-AREA 3 SCORES 0 USE-AREA 0 CREDITS
-  WISH @ 0= IF NEW-GAME 0 USE-AREA 0 SCORES 1 TITLES THEN ;
+  WISH @ 0= IF NEW-GAME 0 USE-AREA 0 SCORES 4 TITLES THEN ;
 
 CODE RESTORE-SPRITES \ take the list saved by DARKER, with its order and facing intact
   lda BL_KEPT+48

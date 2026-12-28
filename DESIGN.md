@@ -363,6 +363,7 @@ Decided 2026-12-22: mines first; publish in full. Running: B held, and walk then
 | At two pictures per step, PAL timing gives 25 logic steps per second and NTSC timing gives 30. The browser player uses NTSC timing | PAL draws 50 pictures per second and NTSC draws about 60. The v1.1 cartridge’s timing is unverified on a real console |
 | Some lethal hits count sooner than in Classic | A lethally whipped caveman and an already-stunned shopkeeper hit by a lethal blast counted immediately in the ROM. The keeper also dropped his gold immediately. Classic counted after they came to rest, on turns 32 and 55 in the two fixtures. Leaving early can change the exit tally |
 | Jungle water uses solid dark teal | Background palette 3 uses `$0C` for the water and the marks that share its ink. Submerged sprites keep their colours |
+| Fades at the Scores door and between finished caves | Classic cuts between rooms. The port shades the complete picture in vblank, including the HUD and sprites. Scores keeps its existing door steps. Ordinary exits add 24–25 NTSC frames before the next cave accepts input. |
 
 ### What the v1.1 checks covered
 
