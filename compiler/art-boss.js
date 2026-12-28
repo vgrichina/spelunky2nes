@@ -6,6 +6,8 @@ const {BG,planar}=require('./tiles-mines');
 const {quantize,render,error,histogram,rgbOf}=require('./art-colour');
 const {tag}=require('./art-preview');
 const GOLD={'242100':0,'493e00':1,'6a5300':1,'967900':1,'d3a900':2,'ffe600':3,'ffff00':3,'ffffff':3,'400000':1,'800000':1,'c00000':1,'ff4040':2,'ff8080':3,'ffc0c0':3,'000000':0};
+const AWAKE_ROW=2, AWAKE_GOLD=[0x0f,0x07,0x18,0x28], BOSS_BANKS=9;
+const AWAKE_INKS={'242100':[0,1],'493e00':[1],'6a5300':[1,2],'967900':[2],'d3a900':[3],'ffe600':[3],'ffff00':[3],'ffffff':[3],'000000':[0]};
 const START=['sOlmecStart1','sOlmecStart2','sOlmecStart3'];
 const OLMEC_STONE=[0x0f,0x07,0x18,0x3d];
 const STONE_INKS={'493c2f':1,'70674e':2,ad9b68:3,d6cdb1:3};
@@ -50,7 +52,8 @@ function wakingMaterial(cell,palettes){
   return {...best,mixed:{gold,stone,pal:best.pal,errors:rows.map(row=>row.cost)}};
 }
 function wakingCell(im,x,y,palettes){
-  const cell=crop(im,x,y,8,8),selected=wakingMaterial(cell,palettes);
+  // The old grey row still guides the stone and gold split in these poses.
+  const cell=crop(im,x,y,8,8),selected=wakingMaterial(cell,[palettes[0],palettes[1],BG[2],palettes[3]]);
   if(selected.pal===1)return selected;
   // Keep the Wake1 crack while changing the stone ink on its own side.
   for(let i=0;i<64;i++){
@@ -65,8 +68,16 @@ function wakingCell(im,x,y,palettes){
   }
   return {pal:0,indices:selected.indices,mixed:selected.mixed&&{...selected.mixed,pal:0}};
 }
-function phaseArt(src,palettes=[OLMEC_STONE,...BG.slice(1)]){
-  const tiles=[],records=[],phases=[],mixedStartCells=[],map=new Map(),body=src.sprite('sOlmec'),accent=jewel(src),bodyIndices=quantize(body,palettes[1],false,GOLD);
+function phaseArt(src,palettes=[OLMEC_STONE,BG[1],AWAKE_GOLD,BG[3]]){
+  const tiles=[],records=[],phases=[],mixedStartCells=[],map=new Map(),body=src.sprite('sOlmec'),accent=jewel(src);
+  const bodyIndices=Buffer.alloc(body.w*body.h);
+  for(let y=0;y<body.h;y++)for(let x=0;x<body.w;x++){
+    const i=y*body.w+x, at=i*4;
+    if(body.data[at+3]<128)continue;
+    const ink=body.data.subarray(at,at+3).toString('hex'), look=AWAKE_INKS[ink];
+    if(look)bodyIndices[i]=look[(x+y)%look.length];
+    else if(!accent.original.data[((y-accent.dy)*accent.original.w+x-accent.dx)*4+3])throw Error('unknown awake Olmec ink '+ink);
+  }
   for(let y=0;y<accent.original.h;y++)for(let x=0;x<accent.original.w;x++)if(accent.original.data[(y*accent.original.w+x)*4+3]>=128)bodyIndices[(accent.dy+y)*body.w+accent.dx+x]=1;
   function tile(p){const bytes=planar(p),k=bytes.toString('hex');if(!map.has(k)){map.set(k,tiles.length);tiles.push(bytes);}const n=map.get(k);return [n%255,Math.floor(n/255)];}
   function phase(name,im,p,dx,dy,pal){
@@ -87,7 +98,7 @@ function phaseArt(src,palettes=[OLMEC_STONE,...BG.slice(1)]){
   }
   const review=image(144,72*3);
   for(let y=0;y<8;y++)for(let x=0;x<8;x+=2){
-    const im=phase('body',body,bodyIndices,x,y,1);
+    const im=phase('body',body,bodyIndices,x,y,AWAKE_ROW);
     if((x===0&&y===0)||(x===2&&y===3)||(x===6&&y===7)){
       const row=x===0?0:x===2?1:2;blit(review,body,x,row*72+y);blit(review,im,72,row*72);blit(review,render(quantize(accent.original,[15,6,40,56],true),accent.original.w,accent.original.h,[15,6,40,56],true),72+x+accent.dx,row*72+y+accent.dy);
     }
@@ -130,4 +141,4 @@ function writeBoss(out,boss){
   fs.mkdirSync(out,{recursive:true});fs.writeFileSync(path.join(out,'olmec.chr'),boss.chr);fs.writeFileSync(path.join(out,'olmec-maps.bin'),boss.map);fs.writeFileSync(path.join(out,'olmec-maps-packed.bin'),boss.packed);fs.writeFileSync(path.join(out,'olmec-phases.json'),JSON.stringify(boss.metadata,null,2)+'\n');fs.writeFileSync(path.join(out,'olmec-phase-review.png'),encodePng(scale(boss.review,2)));
   return '<h2>Large background figure: 32 sub-tile phases</h2><p>Source at left, packed gold body with separate red jewel sprite at right. Three offsets from the 8 vertical × 4 horizontal phase grid. Edge cells restore the underlying map as the figure moves.</p>'+tag(boss.review,1)+tag(boss.review,2);
 }
-module.exports={jewel,phaseArt,wakingCell,writeBoss,renderBossPhase,compareBossPalettes,OLMEC_STONE};
+module.exports={AWAKE_ROW,AWAKE_GOLD,BOSS_BANKS,jewel,phaseArt,wakingCell,writeBoss,renderBossPhase,compareBossPalettes,OLMEC_STONE};

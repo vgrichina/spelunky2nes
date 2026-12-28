@@ -114,6 +114,104 @@ pal: lda (PTR),y
   lda #$81
   sta $5115`);
 engine = swap(engine, 'CODE SETUP\n', 'AF20 CONSTANT LEVEL_PALETTE \\ PRG-RAM bank 3, after the ghost gem index\nCODE SETUP\n');
+// Game callers already switch rendering off in vblank before SETUP.
+engine = swap(engine, '  sta LOADMASK\n  sta $2001\n  sta $4010', '  sta LOADMASK\n  sta $4010');
+engine = swap(engine, 'CODE SPRITE_CHR_SEND', '7CBF CONSTANT XOC_INK \\ bit 0 queued, bit 7 blue is in the PPU\nCODE SPRITE_CHR_SEND');
+// Lady Xoc's eyes borrow two sprite inks, in the NMI that takes their OAM: city-ink.asm. The bank at 8000 was full, so the
+// call takes the room and the cycles of loads that were made twice, here and in the pads and the camera.
+engine = swap(engine, `  beq legacy_dma
+  jsr SPRITE_CHR_SEND
+legacy_dma:
+  lda #0
+  sta $2003
+  lda #2
+  sta $4014
+  lda #0
+  sta OAMREADY`, `  beq legacy_dma
+  lda XOC_INK
+  beq plain_chr
+  ldx MAPPER_BANK
+  lda #CITY_LEVEL_BANK
+  sta $5116
+  jsr CITY_INK_ENTRY
+  stx $5116
+plain_chr: jsr SPRITE_CHR_SEND
+legacy_dma:
+  ldx #0
+  stx $2003
+  lda #2
+  sta $4014
+  stx OAMREADY`);
+engine = swap(engine, `  and #$40
+  bne stage
+  lda ATOMIC
+  beq commit
+  lda READY
+  bpl late
+commit:`, `  asl a                \\ C = bit 7, N = bit 6
+  bmi stage
+  lda ATOMIC
+  beq commit
+  bcc late
+commit:`);
+engine = swap(engine, `hud: lda #0
+  sta $5104
+  lda #$55
+  sta $5105
+  lda SPRITE_WINDOW
+  sta $512B
+  lda #0
+  sta $2006
+  sta $2006
+  sta $2005
+  sta $2005
+  lda #$A0`, `hud: lda #0
+  sta $5104
+  sta $2006
+  sta $2006
+  sta $2005
+  sta $2005
+  sta IRQPHASE
+  lda #$55
+  sta $5105
+  lda SPRITE_WINDOW
+  sta $512B
+  lda #$A0`);
+engine = swap(engine, `  sta $5204
+  lda #0
+  sta IRQPHASE
+  inc FRAMES`, `  sta $5204
+  inc FRAMES`);
+engine = swap(engine, '  sta PAD\n  lda PAD\n', '  sta PAD\n');
+engine = swap(engine, `back: cmp #$FF
+  bne farback
+  lda TEMP
+  lda CAMSTEP
+  eor #$FF
+  clc
+  adc #1
+  cmp TEMP
+  bcc nearback
+  beq nearback
+  bcs sub
+nearback: lda TEMP
+  bne sub
+farback: lda CAMSTEP
+  eor #$FF
+  clc
+  adc #1
+sub:`, `back: tay
+  lda CAMSTEP
+  eor #$FF
+  clc
+  adc #1
+  cpy #$FF
+  bne sub
+  cmp TEMP
+  bcs sub              \\ the nearer of the target and one step
+  lda TEMP
+sub:`);
+engine = swap(engine, '  sta OAMREADY\n  sta ATOMIC', '  sta OAMREADY\n  sta XOC_INK\n  sta ATOMIC');
 engine = swap(engine, 'CODE PREPARE_DIRTY', `HEX
 05E9 CONSTANT REST_RASTER
 68C0 CONSTANT REST_TILE_COL

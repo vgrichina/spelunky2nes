@@ -6,7 +6,7 @@ const image = context.createImageData(256, 240), pixels = new Uint32Array(image.
 const COLOURS = createNes.PALETTE.map(c => 0xFF000000 | c >> 16 | c & 0xFF00 | (c & 0xFF) << 16);   // canvas wants red first
 const FRAME = 1000 / 60.0988;                    // an NES frame in ms
 const TITLE = document.title;
-let nes = null, rom = null;
+let nes = null, rom = null, waitingForNotice = false;
 const levelsMenu = $('levels'), panel = $('level-panel');
 const places = new Map((ROM.places ?? []).map(place => [place.id, place]));
 let levelStart = null, lastChoice = null;
@@ -63,6 +63,11 @@ function start(name, data, levels, records) {
     nes = createNes(data, { rate: audio ? audio.sampleRate : 48000, warn(text) { console.warn(text); $('warn').textContent = text; } });
     insert(data, records);
     rom = { name, data, levels };
+    waitingForNotice = !!levels;
+    if (waitingForNotice) {
+      pixels.fill(0xff000000);
+      context.putImageData(image, 0, 0);
+    }
     levelStart = lastChoice = null;
     closeMenu(false);
     levelsMenu.hidden = !levels;
@@ -294,6 +299,8 @@ function tick(now) {
     const t = performance.now();
     nes.pad = levelStart ? 0 : buttons();
     nes.frame();
+    // The bundled notice first enables drawing during vblank. frame() has finished that picture.
+    if (waitingForNotice && (nes.state.mask & 0x18)) waitingForNotice = false;
     if (levelStart) sendLevel();
     hear();
     const ms = performance.now() - t;
@@ -301,10 +308,12 @@ function tick(now) {
   }
   if (any) {
     keep();
-    const s = nes.screen;
-    for (let i = 0; i < s.length; i++) pixels[i] = COLOURS[s[i]];
-    context.putImageData(image, 0, 0); shown++;
-    captureBusy += recording.frame();
+    if (!waitingForNotice) {
+      const s = nes.screen;
+      for (let i = 0; i < s.length; i++) pixels[i] = COLOURS[s[i]];
+      context.putImageData(image, 0, 0); shown++;
+      captureBusy += recording.frame();
+    }
   }
   if (!since) { since = now; made = shown = busy = worst = captureBusy = 0; }
   else if (now - since >= 1000) {

@@ -86,7 +86,9 @@ heroBody:
   pha
   lda #LAYER_PARA
   jsr DRAW_FRAME
-  jmp mark
+  pla
+  jsr markA
+  clc                   \ marking leaves any carry; set would mean a full list and skip the rest
 done: rts
 body:
   jsr accent

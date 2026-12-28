@@ -110,7 +110,7 @@ put('if (MANY && !h.dead', 'if ((MANY || process.env.WALK || process.env.SPEARS 
 put('// The LOOK plane at the start', `const NAMES = ['mines', 'jungle', 'ice', 'temple', 'olmec'], own = f => fs.readFileSync(path.join(root, 'build/art', NAMES[areaNow], f));
 const mineSprites = { ...sprites };
 const mineRope = pages[PAGES.length];
-let lavaCrest, iceQuarters;
+let lavaCrest, iceQuarters, carving;
 function useArea(level, flags) {
   const a = level > 15 ? 4 : level - 1 >> 2, golden = a === 3 && !!flags?.cityOfGold;
   if (a === areaNow && golden === !!city) return;
@@ -144,15 +144,64 @@ function useArea(level, flags) {
     ropePageId = pages.length - 1;
     colourArt = colourPictures(window, pages);
   }
+  carving = null;
+  if (city) {
+    const { pieces } = JSON.parse(file('city-fixups.json')), windowInfo = JSON.parse(window('sprite-window-layout.json'));
+    const { chrHigh, windowBankBase1K } = JSON.parse(file('area-layout.json'));
+    const frames = Buffer.alloc(1 + pieces.length * 7);
+    frames[0] = pieces.length;
+    pieces.forEach(({ palette }, i) => {
+      const at = 1 + pieces.length * 2 + i * 5;
+      frames.writeUInt16LE(at, 1 + i * 2);
+      frames.set([1, 0, i * 2, palette, 0], at);
+    });
+    carving = { pieces, page: pages.length, bank: chrHigh * 256 + windowBankBase1K + windowInfo.bankCount };
+    pages.push({ frames, banks: Buffer.alloc(pieces.length), pixels: file('city-fixups.chr') });
+  }
   ALTAR = [names.sSacAltarLeft, names.sSacAltarRight];
   behind = process.env.E30_CONTROL ? Buffer.alloc(256) : art('behind-' + a + '.bin'); backdrop = cavePattern(names);
 }
 // the edges above walls, by objects/oSolid.gml: all that is named bgCaveTop in the area's generator
+const { EYE_PALETTE, EYE_INKS } = require('../../compiler/art-xoc');
+const cityEyeInks = [undefined, undefined, ...EYE_INKS];
+function carvingPicture(p, nes, g) {
+  if (!carving) return p;
+  const origin = g.tiles.find(t => t.bg === 'bgLadyXoc');
+  const found = [], seen = new Set(), lines = new Uint8Array(256);
+  let ordinaryEyeRow = false;
+  for (let i = 0; i < nes.oam.length; i += 4) {
+    const [top, tile, attr, left] = nes.oam.subarray(i, i + 4);
+    if (top >= 239) continue;
+    const slot = (tile & 1) * 4 + (tile >> 6);
+    if (nes.spriteBank(slot) === carving.bank) {
+      const frame = (tile & 62) >> 1, piece = carving.pieces[frame];
+      assert(piece && !seen.has(frame) && origin && !p.lit, 'unexpected Lady Xoc fix-up');
+      assert.equal(p.look[(origin.y / 16 + (piece.cell / 5 | 0)) * COLS + origin.x / 16 + piece.cell % 5],
+        city[0] + piece.cell, 'Lady Xoc fix-up over a changed block');
+      const x = origin.x + piece.x, y = origin.y + piece.y;
+      assert.deepEqual([top, left, attr], [y - p.y + 23, x - p.x, piece.palette], 'Lady Xoc OAM');
+      for (let row = top + 1; row <= top + 16; row++) assert(lines[row] < 8, 'Lady Xoc fix-up covers a full line');
+      seen.add(frame);
+      const spriteInks = piece.palette === EYE_PALETTE ? cityEyeInks : undefined;
+      if (spriteInks) {
+        assert(!ordinaryEyeRow, 'Lady Xoc would recolour an ordinary sprite');
+        assert.deepEqual([...nes.palette.subarray(16 + EYE_PALETTE * 4 + 2, 16 + EYE_PALETTE * 4 + 4)], EYE_INKS, 'Lady Xoc eye inks');
+      }
+      found.push({ page: carving.page, frame, x, y, flip: false, oamPieces: 1, spriteInks });
+    } else {
+      assert.equal(found.length, 0, 'ordinary sprite after Lady Xoc');
+      ordinaryEyeRow ||= (attr & 3) === EYE_PALETTE;
+    }
+    for (let row = top + 1; row <= top + 16; row++) lines[row]++;
+  }
+  result.carving = Math.max(result.carving ?? 0, found.length);
+  return found.length ? { ...p, sprites: [...p.sprites, ...found] } : p;
+}
 const edgeLooks = () => Object.keys(names).filter(n => [/^bgCaveTop_/, /^bgCaveTop[24]_/, /^bgCaveTop3_/, /^bgCaveTop[24]_/, /^bgCaveTop4_/][areaNow].test(n)).map(n => names[n]);
 const goldLooks = () => ['sBrickGold', 'sLushGold', 'sDarkGold', 'sTempleGold'].flatMap(n => [names[n], names[n + 'Big']]).filter(Boolean);
 // The LOOK plane at the start`);
 // A separate background bank is visible for four pictures, even on a late game step.
-put('const picture = drawPicture(shown);', "const picture = drawPicture(lavaCrest && (s.byte('FRAMES') & 4) ? { ...shown, groundChr: lavaCrest } : shown);");
+put('const picture = drawPicture(shown);', "const picture = drawPicture(carvingPicture(lavaCrest && (s.byte('FRAMES') & 4) ? { ...shown, groundChr: lavaCrest } : shown, nes, g));");
 // Lady Xoc and thin ice can have one attribute per 8x8 quadrant.
 put('    const e = table[1024 + l], t = (e & 63) * 4096 + table[q * 256 + l] * 16 + (wy & 7);',
     '    const part = city ? (l - city[0]) * 4 + q : -1, carved = part >= 0 && part < 120;\n    const icePal = iceQuarters?.[q * 256 + l] ?? 255, attr = table[1024 + l];\n    const e = carved ? city[121 + part] : icePal < 4 ? (icePal << 6) | (attr & 63) : attr, tile = carved ? city[1 + part] : table[q * 256 + l];\n    const t = (e & 63) * 4096 + tile * 16 + (wy & 7);');
@@ -954,6 +1003,19 @@ seed \${seed}, level \${13 + seed % 3}: \${result.steps} steps compared, \${proc
   const gems = { [KIND.xocDiamond]: 'diamond', [KIND.xocRuby]: 'rubyBig', [KIND.xocSapphire]: 'sapphireBig', [KIND.xocEmerald]: 'emeraldBig' }, near = i => [-COLS, -1, 1, COLS].map(d => i + d).find(i => free(i % COLS, i / COLS | 0));
   const xoc = w.kind.findIndex((k, i) => gems[k] && near(i)), beside = near(xoc), gem = gems[w.kind[xoc]], were = count(gem); assert(xoc > 0, 'Lady Xoc'); blast(beside % COLS * 16 + 8, (beside / COLS | 0) * 16 + 8); until(() => count(gem) >= were + 2, 'her gems', 40); for (let i = 0; i < 60; i++) s.frame(); console.log('PASS the gems of Lady Xoc');
   const side = o => near((o.y >> 4) * COLS + (o.x >> 4)), block = w.objects.find(o => o.type === 'pushBlock' && !o.dead && side(o)); if (block) { const n = count('goldNugget'); const b = side(block); blast(b % COLS * 16 + 8, (b / COLS | 0) * 16 + 8); until(() => block.dead && count('goldNugget') > n, 'gold out of a push block', 30); for (let i = 0; i < 40; i++) s.frame(); console.log('PASS a push block of gold'); } else console.log('no push block here');
+  play.end();
+  // Lady Xoc in the light, with nobody near: every one of her pairs must come, and each picture is compared with them.
+  seed = 1; start(15, { cityOfGold: true }, 0); assert(!play.g.flags.dark, 'a City with its lights on');
+  {
+    const mural = play.g.look.indexOf(city[0]), c = mural % COLS, r = mural / COLS | 0;
+    const spot = [c+5, c+6, c-1, c-2].find(x => floor(x,r+5) && room(x,r+4));
+    assert(spot !== undefined, 'ground next to the lit Lady Xoc');
+    place(spot*16+8,(r+5)*16+8);
+    result.carving = 0;
+    for (let i = 0; i < 180; i++) s.frame();
+    assert.equal(result.carving, carving.pieces.length, 'all pairs of Lady Xoc in one picture');
+    console.log('PASS Lady Xoc with all ' + result.carving + ' pairs');
+  }
   play.end();
   seed = 9; start(15, { cityOfGold: true }, 0); assert(play.g.flags.dark, 'dark City of Gold');
   const mural = play.g.look.indexOf(city[0]), c = mural % COLS, r = mural / COLS | 0;

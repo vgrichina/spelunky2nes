@@ -28,7 +28,7 @@ function words(game) {
     native: n => need(n).at,
     from21: n => { const w = need(n); return w.part === 0 || w.part === 3 ? w.at : ways.get(n) ?? fail(n + ' has no way in from bank 21'); } };
 }
-const PLAIN = ['CELL_PTR', 'LOOK_PTR', 'LIGHT-PIECES', 'MAY-WRITE', 'ADVANCE-CAMERA', 'SEND_STAGE', 'SEND_COMMIT', 'WAIT-READY', 'WAIT-SPARE',
+const PLAIN = ['CELL_PTR', 'LOOK_PTR', 'LIGHT-PIECES', 'MAY-WRITE', 'ADVANCE-CAMERA', 'SEND_STAGE', 'SEND_COMMIT', 'WAIT-READY', 'WAIT_SPARE',
   'OLMEC_DOOR', 'L_CALL', 'EFFECT', 'SHAKE', 'MUSIC_START', 'BLOCKS_REBUILD', 'GRID_DIRTY', 'CHANGE-CELL', 'CREATURE_MAKE', 'IG_FAR'];
 const FROM21 = ['BUTTONS', 'HERO_LATER', 'CAMERA', 'STEP-WORLD', 'SHOW-CREATURES', 'STEP-RESULT', 'SAY_CHANGES', 'TURN_THINGS', 'DRAW-SPRITES'];
 const TALLS = ['MOD30', 'CELL_PTR', 'LOOK_PTR', 'QUEUE_RECORD', 'PUT_COL', 'SCROLL_REGS', 'SELECT_DATA'];
@@ -141,7 +141,7 @@ changed:`);
     out2.push(`${hex(value)} CONSTANT ${name}`);
   }
   const riser = fauna ? w.fixed('CREATURE_RISES') : 0;
-  out2.push(`${hex(w.fixed('WAIT-SPARE'))} CONSTANT L_WAIT_SPARE`,
+  out2.push(`${hex(w.fixed('WAIT_SPARE'))} CONSTANT L_WAIT_SPARE`,
     `${hex(w.fixed('CREATURE_MAKE'))} CONSTANT L_MAKER`, `${hex(riser)} CONSTANT L_RISER`,
     `${hex(w.fixed('OLMEC_GOLD_DROP'))} CONSTANT L_GOLD_DROP`);
   const calls = fs.readFileSync('forth/forth/olmec-call.fth', 'latin1');

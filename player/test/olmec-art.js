@@ -36,8 +36,9 @@ assert.deepEqual([...pal.subarray(0,4)],OLIVE,'Olmec and the bricks share BG0');
 const J={x:28,y:11,w:8,h:10},JEWEL=(row=>[...pal.subarray(16+4*row+1,16+4*(row+1))])(json(art+'sprites.json').sOlmecJewel.palette),jewel=new Uint8Array(J.w*J.h);
 for(let y=0;y<64;y++)for(let x=0;x<64;x++)if(isRed(pixel(free,x,y)))assert(x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h,'a red pixel outside the jewel');
 for(let y=0;y<J.h;y++)for(let x=0;x<J.w;x++){const c=pixel(free,J.x+x,J.y+y);if(isRed(c)||c&&Math.min(...c)>180)jewel[y*J.w+x]=near(c,JEWEL);}
+const awake={'242100':[0x0f,0x07],'493e00':[0x07],'6a5300':[0x07,0x18],'967900':[0x18],'d3a900':[0x28],'ffe600':[0x28],'ffff00':[0x28],'ffffff':[0x28],'000000':[0x0f]};
 const bodies=['sOlmecStart1','sOlmecStart2','sOlmecStart3','sOlmec'].map((name,id)=>{
-  const im=src.sprite(name),out=new Uint8Array(4096).fill(0x0f),ramps=[1,2].map(p=>[...pal.subarray(p*4,p*4+4)]);
+  const im=src.sprite(name),out=new Uint8Array(4096).fill(0x0f),ramps=[[...pal.subarray(4,8)],[0x0f,0x07,0x2d,0x3d]];
   for(let r=0;r<64;r+=8)for(let c=0;c<64;c+=8){
     const pixels=Array.from({length:64},(_,i)=>pixel(im,c+(i&7),r+(i>>3)));
     const inks=pixels.map(v=>v&&Buffer.from(v).toString('hex'));
@@ -53,8 +54,9 @@ const bodies=['sOlmecStart1','sOlmecStart2','sOlmecStart3','sOlmec'].map((name,i
       if(id<3&&row===1){
         const outside=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].some(([a,b])=>a<0||a>=64||b<0||b>=64||pixel(im,a,b)===null);
         out[y*64+x]=ink==='261410'||ink==='272018' ? OLIVE[outside?1:(x+y)%2] : stoneShades[ink]??OLIVE[ramps[1].indexOf(output[1][i])];
-      }else out[y*64+x]=id<3?output[row][i]:GOLD[ink]??assert.fail('unknown colour '+v);
-      if(id===3&&x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h&&jewel[(y-J.y)*J.w+x-J.x])out[y*64+x]=0x17;   // under the jewel
+      }else if(id<3)out[y*64+x]=output[row][i];
+      else { const look=awake[ink];assert(look||Object.hasOwn(GOLD,ink),'unknown colour '+v);out[y*64+x]=look?look[(x+y)%look.length]:0x07; }
+      if(id===3&&x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h&&jewel[(y-J.y)*J.w+x-J.x])out[y*64+x]=0x07;   // under the jewel
     }
   }
   assert(read(PACK+layout.frames[id].referenceFile).equals(Buffer.from(out)),name+': the pack\'s reference file differs from the picture composed here');

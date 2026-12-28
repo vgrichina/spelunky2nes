@@ -45,26 +45,49 @@ function cover(im) {
   return pieces.sort((a, b) => b.length - a.length || b.ink - a.ink);
 }
 
+function awakePieces(im) {
+  const white = ink => ink === 0xffffff;
+  const pale = (ink, x, y) => ink === 0xffff00 || ink === 0xffe600 && (x + y) % 2 !== 0;
+  const piece = (x, y, palette, use) => {
+    const pixels = new Uint8Array(128);
+    for (let row = 0; row < 16; row++) for (let col = 0; col < 8; col++) {
+      const X = x + col, Y = y + row, at = (Y * im.w + X) * 4;
+      if (im.data[at + 3] >= 128 && use(im.data.readUIntBE(at, 3), X, Y))
+        pixels[row * 8 + col] = 3;
+    }
+    return { x, y, palette, pair: Buffer.concat([planar(pixels.subarray(0, 64)), planar(pixels.subarray(64))]) };
+  };
+  const eyes = [[16,29],[41,29]].map(([x,y]) => piece(x, y, 2, white));
+  // Keep the middle of the helmet, the nose and both cheeks. These masks
+  // use the same local coordinates in each of the 32 background phases.
+  const shine = [[24,0],[32,0],[28,25],[9,32],[47,32]].map(([x,y]) => piece(x, y, 3, pale));
+  return [[...eyes, ...shine], [...eyes.slice().reverse(), ...shine.slice().reverse()]];
+}
+
 function olmecVines(layout) {
   const art = source('build/orig');
   const page = Math.ceil(layout.bankCount / 4) * 4 - 1;
   if (page < layout.bankCount) throw Error('Olmec vines need an existing sprite CHR padding page');
   const patterns = new Map(), chr = Buffer.alloc(1024), records = [], starts = [];
-  for (let pose = 1; pose <= 3; pose++) {
+  const waking = [1, 2, 3].map(pose => {
     const im = art.sprite('sOlmecStart' + pose);
     if (im.w !== 64 || im.h !== 64) throw Error('Unexpected waking Olmec size');
-    starts.push(records.length / 3);
-    for (const { x, y, pair } of cover(im)) {
+    return cover(im).map(piece => ({ ...piece, palette: 1 }));
+  });
+  for (const pose of [...waking, ...awakePieces(art.sprite('sOlmec'))]) {
+    starts.push(records.length);
+    for (const { x, y, pair, palette } of pose) {
       const key = pair.toString('hex');
       if (!patterns.has(key)) {
-        if (patterns.size === 32) throw Error('Olmec vines exceed a sprite CHR page');
+        if (patterns.size === 32) throw Error('Olmec accents exceed a sprite CHR page');
         pair.copy(chr, patterns.size * 32);
         patterns.set(key, patterns.size);
       }
-      records.push(x, y, patterns.get(key) * 2);
+      records.push(x, y, patterns.get(key) * 2, palette);
     }
   }
-  starts.push(records.length / 3);
+  starts.push(records.length);
+  if (records.length > 255) throw Error('Olmec accent list exceeds one page');
   const byte = (name, values) => `CODE ${name}\n  .byte ${values.map(v => '$' + v.toString(16)).join(' ')}\nEND-CODE`;
   // Class 3 in BLINK-RULES.md. The figures have already been drawn when
   // these background fix-ups can request the remaining space.

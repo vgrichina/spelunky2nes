@@ -1,20 +1,19 @@
-const { digits } = require('./art-overrides');
+const { carving } = require('./art-xoc');
+const { TEMPLE_SPR } = require('./sprites-mines');
 const { image, blit } = require('./art-images');
 const { render } = require('./art-colour');
 const { COOL_TEMPLE_PROPS, wallPicture } = require('./art-wall');
 
 const PALETTES = [
-  [0x0f, 0x17, 0x11, 0x30],  // Gold trim, blue eyes and white stone.
+  [0x0f, 0x07, 0x27, 0x38],  // Lady Xoc’s warm gold.
   [0x0f, 0x07, 0x17, 0x38],  // The Temple gold ramp.
   [0x0f, 0x17, 0x19, 0x38],  // Gold and emerald.
   [0x0f, 0x01, 0x16, 0x37],  // The Temple wall and red ramp.
 ];
 
-function cityArt(bg) {
+function cityArt(src, bg) {
   const width = 80, height = 96;
-  const picture = digits('city-xoc', width, height);
-  const inks = digits('city-xoc-palette', width / 8, height / 8);
-  if (!picture || !inks) throw Error('Missing Lady Xoc City art');
+  const { picture, inks, ...fixups } = carving(src, PALETTES, TEMPLE_SPR);
   const first = bg.names.bgLadyXoc_0_0;
   const lookup = Buffer.from(bg.bins);
   // City doors, ladders and traps use the shadow and highlight of the gold
@@ -63,7 +62,7 @@ function cityArt(bg) {
       attrs.push((ink<<6)|bank);
     }
   }
-  return {first,lookup,tiles:Buffer.from(tiles),attrs:Buffer.from(attrs),preview};
+  return {first,lookup,tiles:Buffer.from(tiles),attrs:Buffer.from(attrs),preview,fixups};
 }
 
 module.exports = { PALETTES, cityArt };

@@ -282,11 +282,11 @@ function drawSprites(p, out, colours) {
     });
   });
   for (let n = p.sprites.length - 1; n >= 0; n--) {
-    const { page, frame, flip, x, y } = p.sprites[n], d = dotsOf(page, frame, flip), sx = x - p.x, sy = y - p.y + 23;
+    const { page, frame, flip, x, y, spriteInks } = p.sprites[n], d = dotsOf(page, frame, flip), sx = x - p.x, sy = y - p.y + 23;
     for (let i = 0; i < d.length; i += 6) {
       const top = sy + d[i + 3], left = sx + d[i + 4], px = sx + d[i];
       if (hidden.size && hidden.has(`${n} ${d[i + 5]} ${d[i + 1] - d[i + 3]}`)) continue;
-      if (top >= 23 && top < 215 && left >= 0 && left < 256 && px >= 8 && px < 256) out[(sy + d[i + 1] + 1) * 256 + px] = colours[d[i + 2]];
+      if (top >= 23 && top < 215 && left >= 0 && left < 256 && px >= 8 && px < 256) out[(sy + d[i + 1] + 1) * 256 + px] = spriteInks?.[d[i + 2] & 3] ?? colours[d[i + 2]];
     }
   }
   return hidden.size !== 0;

@@ -1,6 +1,6 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ Class 3 colour fix-ups: the waking stone is complete below these sprites.
+\ Creature eye fix-ups first, then waking vines or the optional awake gold.
 \ The normal sprite list and all its CHR assignments have priority.
 \ Run while the committed picture waits for NMI. NMI can take any
 \ completed prefix: keep the Y byte hidden until the other bytes are set.
@@ -123,18 +123,34 @@ prefix: sta TEMP
   cpx #64
   bcc prefix
   ldy $7214
+  cpy #3
+  bne vines
+  lda H_TIME
+  and #1
+  clc
+  adc #3
+  tay
   lda VINE_POSES,y
-  sta TEMP
-  asl a
-  clc
-  adc TEMP
   sta VINE_AT
-  lda VINE_POSES+1,y
-  sta TEMP
-  asl a
+  lda BG_SAME
+  ora BG_FORCE
+  bne eyes
+  lda LATE
+  sec
+  sbc COLOUR_SCRATCH+35
+  cmp #2              \ one frame can be spent on the moving body
+  bcs eyes
+  lda SPARE
+  cmp #4
+  bcs finish_list
+eyes: lda VINE_AT
   clc
-  adc TEMP
-  sta PIECES
+  adc #8
+  bne limit
+vines: lda VINE_POSES,y
+  sta VINE_AT
+finish_list: lda VINE_POSES+1,y
+limit: sta PIECES
 try: lda READY
   beq done
   ldy VINE_AT
@@ -185,7 +201,7 @@ take: lda READY
   ora VINE_TILE
   ldx OAMNEXT
   sta OAM+1,x
-  lda #1              \ the existing green sprite palette
+  lda VINE_PIECES+3,y
   sta OAM+2,x
   lda VINE_X
   sta OAM+3,x
@@ -206,7 +222,7 @@ selected: lda TEMP
   beq done
 next: lda VINE_AT
   clc
-  adc #3
+  adc #4
   sta VINE_AT
   cmp PIECES
   bcc try

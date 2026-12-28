@@ -1127,6 +1127,7 @@
       activeTones() { runApu(); return apu.activeTones(); },
       sound() { runApu(); return apu.take(); },
       get frames() { return frames; },
+      spriteBank(slot) { return chrReg[slot]; },
       get accesses() { return Math.floor((pdots - 4) / 3) + base; },         // in onFrame: CPU cycles done, as MesenCE counts them
       get fast() { return fast; }, set fast(f) { fast = !!f; },
       get cycles() { return (dots - 4) / 3 + base; },

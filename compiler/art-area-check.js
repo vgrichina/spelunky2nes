@@ -271,10 +271,19 @@ function check(root,out,name){
     }
   }
   if(boss){
-    assert.deepEqual([...pal.subarray(4,8)],[0x0f,0x17,0x28,0x38]);
+    assert.deepEqual([...pal.subarray(4,12)],[0x0f,0x17,0x28,0x38,0x0f,0x07,0x18,0x28]);
     assert.equal(sp.meta.sOlmecJewel.palette,3);
     const bchr=file('boss/olmec.chr'),maps=file('boss/olmec-maps.bin'),packed=file('boss/olmec-maps-packed.bin'),pm=boss.metadata.packedMap;
-    assert.equal(boss.metadata.bodyPhases,32);assert(boss.metadata.movingMapBytes<=5120);assert(bchr.length<=41472);
+    assert.equal(boss.metadata.bodyPhases,32);assert(boss.metadata.movingMapBytes<=5120);assert(bchr.length<=41472);assert(layoutData.bossBytes<=9*4096);
+    const spill=layoutData.bossSpill;
+    if(spill){
+      const first=spill.bank*4096+spill.firstTile*16;
+      assert(spill.firstTile+spill.tileCount<=255);
+      assert.equal(spill.tileCount,boss.metadata.tiles-spill.fromBank*255);
+      assert.deepEqual(chr.subarray(first,first+spill.tileCount*16),bchr.subarray(spill.fromBank*4096,spill.fromBank*4096+spill.tileCount*16));
+      for(let i=0;i<256;i++)if((looks[1024+i]&63)===spill.bank)
+        for(let q=0;q<4;q++)assert(looks[q*256+i]<spill.firstTile,'room LOOK shares boss overflow');
+    }
     assert.deepEqual(bchr,boss.chr);assert.deepEqual(maps,boss.map);assert(packed.length<=5120);assert.equal(packed.length,pm.bytes);
     for(let i=0;i<pm.entries;i++){
       assert.equal(packed[pm.tileOffset+i],maps[2*i]);
@@ -294,7 +303,7 @@ function check(root,out,name){
       }
     }
   }
-  const expected=base.palettes.map(p=>p.slice());if(name==='ice')expected[2]=[15,15,0x21,0x30];if(name==='temple'){expected[1][2]=0x24;expected[2]=[15,15,0x2d,0x30];}
+  const expected=base.palettes.map(p=>p.slice());if(name==='olmec')expected[2][3]=0x30;if(name==='ice')expected[2]=[15,15,0x21,0x30];if(name==='temple'){expected[1][2]=0x24;expected[2]=[15,15,0x2d,0x30];}
   assert.deepEqual(pal.subarray(16),Buffer.from(expected.flat()));
   const water=bg.timings.sWaterTop,lava=bg.timings.sLavaTop;if(water)assert(new Set(water.steps.map(x=>x[0])).size>1);if(lava)assert(lava.steps.length>=7);
   console.log(`Verified ${bg.looks.length} LOOKs, ${frames} source frames through both formats, ${legacyOnly} legacy-only frames, ${alternates} alternatives, ${states} timing records; ${files(repeat).length} files byte-identical. Common sprite IDs preserved; area palette matches specification.`);

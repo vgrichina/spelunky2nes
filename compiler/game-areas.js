@@ -11,7 +11,8 @@ const AREAS = ['mines', 'jungle', 'ice', 'temple', 'olmec'], K8 = 0x2000, K4 = 0
 const behind = require('../forth/tools/behind');
 const colour = require('./blink-colour');
 const { assemble } = require('../forth/tools/asm');
-const CITY_BANK = 92, CITY_ENTRY = 0xDDA0, CITY_FIRST = 0xDD81;
+const { EYE_PALETTE, EYE_INKS } = require('./art-xoc');
+const CITY_BANK = 92, CITY_ENTRY = 0xDDA0, CITY_FIRST = 0xDD81, CITY_INK_ENTRY = 0xCF80;
 const CITY_TILES = 0xDE80, CITY_ATTR = 0xDF00;
 const QUADRANT_MARK = 0xE4, QUADRANT_LOOKS = 30;
 const CITY_HUD = 126;
@@ -38,7 +39,7 @@ const FIELDS = [
 function fail(s) { throw Error('game-areas: ' + s); }
 function places() { let at = TABLES; const all = {}; for (const [n, size] of FIELDS) { all[n] = at; at += size(); } if (at > 0x170) fail('the tables are too long'); return { all, size: at - TABLES }; }
 // for out/game-data.fth, in place of numbers: HEX and DECIMAL as there
-const constants = () => Object.entries({...places().all, CITY_LEVEL_BANK: CITY_BANK | 128, ICE_LEVEL_BANK: require('../forth/tools/area-data').areas[2].prg | 128})
+const constants = () => Object.entries({...places().all, CITY_LEVEL_BANK: CITY_BANK | 128, CITY_INK_ENTRY, ICE_LEVEL_BANK: require('../forth/tools/area-data').areas[2].prg | 128})
   .filter(([n]) => n !== 'IG_KIND_FLAGS').map(([n, a]) => `${a} CONSTANT ${n}`);
 const looksOf = (game, a) => JSON.parse(fs.readFileSync(a ? `build/art/${AREAS[a]}/looks.json` : path.join(game, 'art/looks.json')));
 function block(game, a) {
@@ -62,7 +63,7 @@ function bank(game, title, out) {
   fs.writeFileSync(path.join(out, 'area-window.fth'), 'HEX\n' + word(fs.readFileSync('forth/forth/area-load.fth', 'latin1'), 'AREA-WINDOW-ON').replace('AREA-WINDOW-ON', 'A_WINDOW') + 'DECIMAL\n');
 }
 
-function cityBank(game, temple, file, base4K, names, masks) {
+function cityBank(game, temple, file, base4K, names, masks, spriteWindow) {
   const data = Buffer.from(temple), looks = file('city-looks.bin');
   data[BLOCK - 0xC000 + 0x74] = firstHud1K(CITY_HUD);
   const palette = file('city-pal.bin'), xoc = file('city-xoc.bin');
@@ -78,6 +79,41 @@ function cityBank(game, temple, file, base4K, names, masks) {
   const length = QUADRANT_LOOKS * 4;
   installQuadrantTiles(game, data, xoc[0], xoc.subarray(1, 1 + length),
     xoc.subarray(1 + length).map(attr => attr + base4K));
+  const { pieces } = JSON.parse(file('city-fixups.json'));
+  if (!pieces.length || pieces.length > 32 || pieces.some(p => p.class !== 3 || p.x < 0 || p.x > 72 || p.y < 0 || p.y > 80)) fail('invalid Lady Xoc fix-ups');
+  const at = 0xCC00, limit = 0xD000, symbols = new Map();
+  for (const l of fs.readFileSync(path.join(game,'game.sym'),'latin1').trim().split('\n')) symbols.set(l.slice(5),parseInt(l,16));
+  symbols.set('WAIT_SPARE_ADDR', symbols.get('WAIT_SPARE'));
+  symbols.set('XOC_PATH', symbols.get('HEAD') + 24);
+  symbols.set('XOC_LOOK_TOP', symbols.get('LOOK') + 18 * 42 + 3);
+  symbols.set('XOC_COUNT', pieces.length);
+  symbols.set('XOC_FIRST', CITY_FIRST);
+  symbols.set('XOC_CHR', spriteWindow);
+  symbols.set('XOC_EYES', pieces.filter(p => p.palette === EYE_PALETTE).length);
+  symbols.set('XOC_BLUE', EYE_INKS[0]);
+  symbols.set('XOC_GLINT', EYE_INKS[1]);
+  symbols.set('XOC_EYE_PALETTE', EYE_PALETTE);
+  symbols.set('XOC_ORIGINAL_BLUE', palette[16 + EYE_PALETTE * 4 + 2]);
+  symbols.set('XOC_ORIGINAL_GLINT', palette[16 + EYE_PALETTE * 4 + 3]);
+  symbols.set('XOC_REACH', Math.max(...pieces.map(p => p.y)) + 31);
+  // the most pairs on one line of each pair's span, counting it and those before it
+  const span = pieces.map((p, i) => Math.max(...Array.from({ length: 16 }, (_, k) => p.y + k)
+    .map(y => pieces.slice(0, i + 1).filter(q => q.y <= y && y < q.y + 16).length)));
+  const table = (name, field) => name + ': .byte ' + pieces.map(field).join(' ');
+  const source = [
+    fs.readFileSync('forth/forth/city-fixups.asm','latin1'),
+    table('XOC_X', p => p.x), table('XOC_Y', p => p.y), table('XOC_TILE', (_, i) => i * 2),
+    table('XOC_PAL', p => p.palette), table('XOC_LOOK', p => p.cell),
+    table('XOC_SPAN', (_, i) => span[i]),
+    table('XOC_CELL', p => (p.cell / 5 | 0) * 42 + p.cell % 5),
+  ].join('\n').split('\n').map((line,i)=>[line,i+1]);
+  const native = Buffer.from(assemble('Lady Xoc fix-ups',source,at,n=>symbols.get(n)));
+  const inks = fs.readFileSync('forth/forth/city-ink.asm','latin1').split('\n').map((line,i)=>[line,i+1]);
+  const publish = Buffer.from(assemble('Lady Xoc palette swap',inks,CITY_INK_ENTRY,n=>symbols.get(n)));
+  if (at + native.length > CITY_INK_ENTRY || CITY_INK_ENTRY + publish.length > limit ||
+      data.subarray(at-0xC000,limit-0xC000).some(Boolean)) fail('no City bank room for Lady Xoc fix-ups');
+  native.copy(data,at-0xC000);
+  publish.copy(data,CITY_INK_ENTRY-0xC000);
   return data;
 }
 
@@ -255,7 +291,14 @@ function join(game, title, out, gen) {
     behind.packBehind(names, data, masks).copy(data, backdropAt);
     if (a === 2) iceQuadrantTiles(game, data, file('ice-quarters.bin'), masks);
     finish(a, data); put(l.prg, data);
-    if (a === 3) put(CITY_BANK, cityBank(game,data,file,l.backgroundBase,names,masks));
+    if (a === 3) {
+      const window = base(a) + windowLayout.bankCount, accents = file('city-fixups.chr');
+      const physical = l.region * 256 + window, at = 16 + PRG + physical * 1024;
+      if (window > 255 || physical >= last * 4 || accents.length !== 1024 ||
+          rom.subarray(at,at+1024).some(Boolean)) fail('no sprite CHR window for Lady Xoc');
+      accents.copy(rom,at);
+      put(CITY_BANK, cityBank(game,data,file,l.backgroundBase,names,masks,window));
+    }
     layouts.push(`${AREAS[a]}: ${bg.length >> 10} + ${olmec ? olmec.chr.length / 1024 : spriteData.length / 1024} KB of tiles`);
   }
   // City BG2 uses brown, green and gold. Keep its bomb with those inks.

@@ -26,10 +26,18 @@ zero: sta 0,x
   ldx #$80             \ the data stack is empty here
   rts
 END-CODE
-CODE POWER-UP \ the reset leaves the PPU off
-  sei
-  lda #0
-  sta $5204
+CODE POWER-UP \ reset has disabled rendering; the VM enters on the region check's vblank
+  ldy #0
+  lda #$3F
+  sta $2006
+  sty $2006
+  lda #$0F
+  sta $2007
+  lda #$3F
+  sta $2006
+  sty $2006
+  sty $2006
+  sty $2006
   rts
 END-CODE
 \ No word reads $2002 while the NMI is on: in the very moment the picture ends that would swallow the NMI, and a tick of the sound with it.
@@ -89,7 +97,7 @@ CODE STILL-SPRITES ( -- ) \ the notice and game-over screens have no sprites
   jmp HIDE_OAM_TAIL
 END-CODE
 : PICTURE ( n -- )
-  WHOLE-SPRITES DUP COPY-SCREEN  DUP 3 = IF 3 MORE THEN  PALETTE PLAIN-MODE
+  WHOLE-SPRITES DUP COPY-SCREEN  DUP 3 = IF 3 MORE THEN WAIT-TICK PALETTE PLAIN-MODE
   STILL-SPRITES  3 = IF 4 MORE THEN
   1E LOADMASK ! WAIT-TICK ;
 CODE SIZES \ of the mines, for the engine

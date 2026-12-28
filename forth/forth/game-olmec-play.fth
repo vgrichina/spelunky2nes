@@ -211,11 +211,12 @@ HEX
 CODE L-VINES-WAIT
   lda $7214
   cmp #3
+  beq accents
   bcs wait
   lda $7213
   cmp #1             \ only his waking stone is at this height
   bne wait
-  lda #$FF
+accents: lda #$FF
   sta VINE_RESTORE_SLOT
   jsr OLMEC_VINES
   jsr L_WAIT_SPARE

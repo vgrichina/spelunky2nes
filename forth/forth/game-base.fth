@@ -477,7 +477,7 @@ put: ldx GSAVE
 END-CODE
 
 \ --- how much of a step is left ---
-CODE WAIT-SPARE \ WAIT-READY, and count the pieces of 1500 cycles until then
+CODE WAIT_SPARE \ WAIT-READY, and count the pieces of 1500 cycles until then
   lda #0
   sta SPARE
 n: ldy #150

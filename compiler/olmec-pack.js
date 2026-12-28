@@ -12,7 +12,7 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 const fs=require('fs'),path=require('path');
 const {source}=require('./art-images');
-const {phaseArt,wakingCell}=require('./art-boss');
+const {phaseArt,wakingCell,AWAKE_ROW}=require('./art-boss');
 const BANK=8192,CHR=4096,FIRST=128,LAST=151,REGION=128,PRG=89,PHASES=4;
 // pic is `pic` in reference/area-olmec.js. The first three stand still at (304,496) until he is free: one phase is enough.
 // The slam (sOlmecSlam) is an object with visible = 0 in the original: only a box, never a picture.
@@ -36,7 +36,7 @@ function regionChr(art,layout,boss){
   const read=n=>fs.readFileSync(path.join(art,n)),room=read('chr.bin');
   put('room',room,FIRST);
   put('rope overlay',read('window/rope-overlay.chr'),FIRST+room.length/CHR);
-  put('olmec',boss.chr,layout.bossPhysicalBase4K);
+  put('olmec',boss.chr.subarray(0,layout.bossBytes),layout.bossPhysicalBase4K);
   const chunks=layout.spriteBytes/BANK,sprites=Buffer.concat(Array.from({length:chunks},(_,i)=>read(`window/schr${i?'-'+i:''}.bin`)));
   const windows=JSON.parse(read('window/sprite-window-layout.json')).bankCount;
   const start=FIRST+layout.windowBankBase1K/4, capacity=(LAST-start+1)*CHR;
@@ -46,7 +46,7 @@ function regionChr(art,layout,boss){
   return {chr:out,used,spill};
 }
 // The map again, in the module's form: one dictionary, one tile array and one index array for all appearances of the bank.
-function packMaps(boss,chrBase,direct){
+function packMaps(boss,chrBase,direct,spill){
   const meta=boss.metadata,tiles=[],exram=[],frames=[],tables=[],placed=new Map();
   for(const a of APPEARANCES){
     const find=(x,y)=>meta.phases.find(p=>p.name===(a.moves?'body':a.sprite)&&p.xPhase===x&&p.yPhase===y),table=Buffer.alloc(PHASES*8*4);
@@ -56,7 +56,18 @@ function packMaps(boss,chrBase,direct){
       if(!p)throw Error(`${a.sprite} has no phase ${i*8/PHASES},${y}`);
       if(!placed.has(p)){
         placed.set(p,tiles.length);
-        for(let k=0;k<p.length;k+=2){tiles.push(boss.map[p.offset+k]);exram.push(boss.map[p.offset+k+1]);}
+        for(let k=0;k<p.length;k+=2){
+          let id=boss.map[p.offset+k], attr=boss.map[p.offset+k+1];
+          if(spill&&(attr&63)===spill.fromBank){
+            if(id>=spill.tileCount)throw Error('Olmec spill tile is outside room CHR');
+            id+=spill.firstTile;
+            attr=(attr&0xc0)|spill.bank;
+          }else{
+            if((attr&63)+chrBase>63)throw Error('bank number runs into the palette');
+            attr+=chrBase;
+          }
+          tiles.push(id);exram.push(attr);
+        }
       }
       const at=(y*PHASES+i)*4;table.writeUInt16LE(placed.get(p),at);table[at+2]=p.cols;table[at+3]=Math.min(p.rows,a.rows??9);
     }
@@ -69,12 +80,12 @@ function packMaps(boss,chrBase,direct){
   const bank=Buffer.alloc(BANK);
   tables.forEach((t,i)=>t.copy(bank,i*phaseBytes));Buffer.from(tiles).copy(bank,tileOffset);
   if(direct){
-    exram.forEach((e,i)=>{bank[indexOffset+i]=e+chrBase;});
+    exram.forEach((e,i)=>{bank[indexOffset+i]=e;});
   }else{
     Buffer.from(dictionary).copy(bank,dictionaryOffset);
     exram.forEach((e,i)=>{bank[indexOffset+(i>>1)]|=dictionary.indexOf(e)<<((i&1)*4);});
   }
-  const attributeLayout=direct?{attributeOffset:indexOffset}:{dictionaryOffset,indexOffset,chrBase};
+  const attributeLayout=direct?{attributeOffset:indexOffset}:{dictionaryOffset,indexOffset,chrBase:0};
   APPEARANCES.forEach((a,i)=>frames.push({id:a.id,name:a.name,sprite:a.sprite,prgBank:PRG,horizontalPhases:PHASES,phaseOffset:i*phaseBytes,tileOffset,...attributeLayout,entries:tiles.length,onlyAligned:!a.moves,...(a.rows?{rows:a.rows}:{}),referenceFile:`overlay-ref-${a.rows?3:a.id}.bin`}));
   return {bank,frames,end,entries:tiles.length,dictionary};
 }
@@ -82,7 +93,7 @@ function packMaps(boss,chrBase,direct){
 function reference(src,a,palettes,boss){
   const im=src.sprite(a.sprite),out=Buffer.alloc(4096,palettes[0][0]);
   if(im.w!==64||im.h!==64)throw Error(a.sprite+' is not 64x64');
-  if(a.moves){boss.bodyIndices.forEach((p,i)=>{out[i]=palettes[1][p];});return out;}
+  if(a.moves){boss.bodyIndices.forEach((p,i)=>{out[i]=palettes[AWAKE_ROW][p];});return out;}
   for(let r=0;r<8;r++)for(let c=0;c<8;c++){
     const {pal,indices}=wakingCell(im,c*8,r*8,palettes);
     indices.forEach((p,i)=>{out[(r*8+(i>>3))*64+c*8+(i&7)]=palettes[pal][p];});
@@ -94,14 +105,13 @@ function pack(orig,art,out,{direct=false}={}){
   const src=source(orig),layout=JSON.parse(fs.readFileSync(path.join(art,'area-layout.json'))),pal=fs.readFileSync(path.join(art,'pal.bin'));
   const palettes=[0,1,2,3].map(i=>[...pal.subarray(i*4,i*4+4)]),boss=phaseArt(src,palettes);
   for(const [name,data] of [['olmec.chr',boss.chr],['olmec-maps.bin',boss.map]])if(!fs.readFileSync(path.join(art,'boss',name)).equals(data))throw Error(name+' is older than the compiler: run compiler/art.js for Olmec again');
-  const {chr,used,spill}=regionChr(art,layout,boss),chrBase=layout.bossPhysicalBase4K-REGION,maps=packMaps(boss,chrBase,direct);
-  if(maps.dictionary.some(e=>(e&63)+chrBase>63))throw Error('bank number runs into the palette');
+  const {chr,used,spill}=regionChr(art,layout,boss),chrBase=layout.bossPhysicalBase4K-REGION,maps=packMaps(boss,chrBase,direct,layout.bossSpill);
   const region=Buffer.alloc(64*CHR);chr.copy(region);spill.copy(region,(189-REGION)*CHR);fs.readFileSync(path.join(art,'hud.bin')).copy(region,63*CHR);
   const write=(n,d)=>fs.writeFileSync(path.join(out,n),d);
   write('olmec-area.chr',chr);write('overlay-region.chr',region);write(`overlay-map-${PRG}.bin`,maps.bank);
   for(const a of APPEARANCES)if(!a.rows)write(`overlay-ref-${a.id}.bin`,reference(src,a,palettes,boss));
   const count=n=>[...used.values()].filter(v=>v===n).length;
-  const sizes={tiles:boss.metadata.tiles,movingTiles:boss.metadata.movingTiles,chrBanks:{room:count('room'),ropeOverlay:count('rope overlay'),olmec:count('olmec'),sprites:count('sprites'),free:LAST-FIRST+1-used.size},entries:maps.entries,mapBytes:maps.end,mapBytesFree:BANK-maps.end};
+  const sizes={tiles:boss.metadata.tiles,movingTiles:boss.metadata.movingTiles,...(layout.bossSpill?{spill:layout.bossSpill}:{}),chrBanks:{room:count('room'),ropeOverlay:count('rope overlay'),olmec:count('olmec'),sprites:count('sprites'),free:LAST-FIRST+1-used.size},entries:maps.entries,mapBytes:maps.end,mapBytesFree:BANK-maps.end};
   write('overlay-layout.json',JSON.stringify({region:2,frames:maps.frames,accent:{sprite:'sOlmecJewel',...boss.metadata.accent,rule:'With frames 2 and 3, and with the sunk ones as long as y+21 is above the surface. Sprite at (x & ~1)+dx, y+dy: he is drawn on even columns.'},sunk:{surface:768,rule:'Below the surface (y+64 > 768): frame 3 + (96 - (y >> 3)); from y = 768 on he is not to be seen.'},chrBanks:Object.fromEntries(used),sizes},null,2)+'\n');
   return {sizes,used};
 }

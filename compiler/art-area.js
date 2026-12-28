@@ -19,7 +19,7 @@ const {page,tag,palettes}=require('./art-preview');
 const {areas}=require('./art-area-config');
 const {cityArt,PALETTES:CITY_PALETTES}=require('./art-city');
 const {WALL_PALETTE,COOL_TEMPLE_PROPS,wallPicture,wallCell,foliage}=require('./art-wall');
-const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes,OLMEC_STONE}=require('./art-boss');
+const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes,OLMEC_STONE,AWAKE_ROW,AWAKE_GOLD,BOSS_BANKS}=require('./art-boss');
 const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
 const write=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),value);
@@ -143,6 +143,9 @@ function areaBackground(src,base,area){
     const oreName=ore?name.replace('Brick','Lush'):name;
     ({palette:pal,pixels:p}=goldLook(oreName,ore?src.sprite(oreName):original,pal,p,palettes,area));
     pal=propRow(name,pal,p);
+    // Both stone rows share black, brown and the light grey. Move the props
+    // to BG0 to keep the original gold floor and waking palette on BG1.
+    if(olmec&&pal===AWAKE_ROW)pal=0;
     const sourcePal=pal,sourcePixels=p;
     if(ice)({pal,p}=iceBackground(name,original,pal,p));
     if(id===undefined){
@@ -355,8 +358,8 @@ function areaBackground(src,base,area){
   // Keep the existing tile masks. Only the final Jungle BG3 ink changes.
   if(jungle)palettes[3]=JUNGLE_WATER;
   if(ice)palettes[0]=ICE_FACE_RAMP;
-  const city=temple?cityArt({looks,names,bins,banks}):null;
-  if(olmec)palettes[0]=OLMEC_STONE;
+  const city=temple?cityArt(src,{looks,names,bins,banks}):null;
+  if(olmec){palettes[0]=OLMEC_STONE;palettes[AWAKE_ROW]=AWAKE_GOLD;}
   return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,city,excluded,sourceLooks,iceQuarters,wallPalette:ice?1:wallPalette};
 }
 
@@ -530,7 +533,8 @@ function templeGreen(a,f,global){
   return {...f,p,parts,legacyPixels:f.p,legacyParts:f.parts,rendered:render(p,w,h,TEMPLE_SPR[1],true)};
 }
 function areaSprites(src,base,area){
-  const spritePalettes=area.number===2?ICE_SPR:area.number===3?TEMPLE_SPR:SPR;
+  const spritePalettes=area.number===2?ICE_SPR:area.number===3?TEMPLE_SPR:area.number===4?
+    [SPR[0],SPR[1],[...SPR[2].slice(0,3),0x30],SPR[3]]:SPR;
   const global=new Map(base.global);
   const common=base.animations.map(a=>{
     if(area.number===3&&a.pal===1)return {...a,frames:a.frames.map(f=>templeGreen(a,f,global))};
@@ -845,6 +849,17 @@ function buildArea(root,out,name){
   const sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp);
   const h=areaHud(src,name==='ice'?area.ramp:bg.palettes[0]),rest=areaRest(src,sp,area.number);
   const pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
+  const boss=name==='olmec'?phaseArt(src,bg.palettes):null;
+  const bossBytes=boss?Math.min(boss.chr.length,BOSS_BANKS*4096):0;
+  let bossSpill;
+  if(boss&&boss.chr.length>bossBytes){
+    const tileCount=boss.metadata.tiles-BOSS_BANKS*255;
+    const bank=bg.banks.banks.findLast(b=>b.tiles.length+tileCount<=255);
+    if(!bank)throw Error('No room CHR tail for awake Olmec');
+    const firstTile=bank.tiles.length;
+    boss.chr.copy(bg.chr,bank.id*4096+firstTile*16,bossBytes,bossBytes+tileCount*16);
+    bossSpill={bank:bank.id,firstTile,tileCount,fromBank:BOSS_BANKS};
+  }
   write(out,'chr.bin',bg.chr);write(out,'looks.bin',bg.bins);json(out,'looks.json',bg.names);json(out,'look-parts.json',bg.parts);json(out,'look-timing.json',bg.timings);write(out,'look-forms.bin',Buffer.from(bg.forms.flat()));json(out,'look-forms.json',{names:bg.formNames,format:'Five bytes per zero-based form: TL, TR, BL, BR, ExRAM. Restore the normal LOOK when a form ends.'});
   if(bg.iceQuarters)write(out,'ice-quarters.bin',bg.iceQuarters);
   if(bg.city){
@@ -853,6 +868,8 @@ function buildArea(root,out,name){
     write(out,'city-looks.bin',bg.city.lookup);
     // First LOOK, 120 quadrant tiles, then their local bank and palette bytes.
     write(out,'city-xoc.bin',Buffer.concat([Buffer.from([bg.city.first]),bg.city.tiles,bg.city.attrs]));
+    write(out,'city-fixups.chr',bg.city.fixups.chr);
+    json(out,'city-fixups.json',{pieces:bg.city.fixups.pieces});
   }
   write(out,'pal.bin',pal);write(out,'dark-pal.bin',lighting.darkPal);write(out,'dark-looks.bin',lighting.darkLooks);write(out,'dark-form.bin',lighting.unlit);write(out,'dark-lit-form.bin',lighting.lit);write(out,'dark-tile.bin',lighting.blackTile);json(out,'lighting.json',lighting.metadata);
   const ghost=Buffer.from(pal),darkGhost=Buffer.from(lighting.darkPal);ghost[27]=darkGhost[27]=48;write(out,'pal-ghost.bin',ghost);write(out,'dark-pal-ghost.bin',darkGhost);
@@ -861,7 +878,6 @@ function buildArea(root,out,name){
   json(out,'sprites.json',sp.meta);json(out,'sprite-pages.json',sp.pages.map((p,i)=>({page:i,pairs:p.pairs,frames:p.frameCount,animations:Object.keys(p.meta)})));json(out,'animation-timing.json',Object.fromEntries(Object.entries(sp.meta).map(([n,m])=>[n,m.states])));json(out,'composite-sprites.json',sp.composites);json(out,'area-types.json',{temporary:sp.types,rule:'Area-local provisional SANI type IDs, remap to new THING IDs in the integration layer; common mine types and frames are unchanged.'});
   write(out,'sprite-banks.bin',stream.bytes);json(out,'sprite-bank-frames.json',stream.frames);json(out,'sprite-bank-alternates.json',stream.alternates);json(out,'sprite-bank-usage.json',{banks:stream.banks});
   json(out,'palette-variants.json',{register:0x3f1b,normal:sp.palettes[2][3],ghost:0x30,normalFiles:['pal.bin','dark-pal.bin'],ghostFiles:['pal-ghost.bin','dark-pal-ghost.bin']});write(out,'hud-review.png',encodePng(h.preview));json(out,'creature-states.json',creatureStates(baseSP));
-  const boss=name==='olmec'?phaseArt(src,bg.palettes):null,bossBytes=boss?.chr.length??0;
   // Preserve the source frame numbers and full review. Install the boss,
   // his projectiles and the optional creatures in runtime CHR.
   const used=boss?new Set(['sOlmecJewel','sYellowBall','sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sPsychicCreate','sYellowTrail',...require('./area-beasts').pictureNames('olmec')]):null;
@@ -886,7 +902,7 @@ function buildArea(root,out,name){
   const spriteBytes=window.layout.chunkCount*8192,jungleHudBytes=area.number===1?4096:0;
   const packedSpriteBytes=Math.ceil(window.layout.bankCount/4)*4096;
   const usedBytes=bg.chr.length+4096+bossBytes+packedSpriteBytes+jungleHudBytes,areaBudget=(boss?25:24)*4096;
-  json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,bossBytes,bossPhysicalBase4K:boss?physicalBase+bg.chr.length/4096+1:null,omittedCommon:Object.keys(baseSP.meta).filter(n=>!sp.meta[n]),spriteBytes,...(jungleHudBytes?{localHudBytes:jungleHudBytes}:{}),usedBytes,areaBudget,prgFrameBankStart:[0,64,97,105,113][area.number],prgFrameBankCount:8,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:area.number===1?55:chrHigh*64+63,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, optional boss/olmec.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. '+(jungleHudBytes?'Place hud.bin at bank 55 for the additional item icons, leaving the mine HUD intact. ':'HUD uses the last 4KB bank in later regions as agreed in PLAN.md. ')+'All frame pages are local to the area, including the hero pages.'});
+  json(out,'area-layout.json',{area:name,number:area.number,physicalBase4K:physicalBase,chrHigh,exramBase,backgroundBytes:bg.chr.length,ropeOverlayBytes:4096,bossBytes,...(bossSpill?{bossSpill}:{}),bossPhysicalBase4K:boss?physicalBase+bg.chr.length/4096+1:null,omittedCommon:Object.keys(baseSP.meta).filter(n=>!sp.meta[n]),spriteBytes,...(jungleHudBytes?{localHudBytes:jungleHudBytes}:{}),usedBytes,areaBudget,prgFrameBankStart:[0,64,97,105,113][area.number],prgFrameBankCount:8,sharedFramePages:baseSP.pages.length,extraFramePages:sp.pages.length-baseSP.pages.length,windowBankBase1K:base1K,hudBank4K:area.number===1?55:chrHigh*64+63,rule:'Pack CHR in local order at physicalBase4K: chr.bin, window/rope-overlay.chr, optional boss/olmec.chr, then numeric window/schr chunks. Set $5130=chrHigh; add exramBase to ordinary LOOK bank bits and windowBankBase1K to relative sprite-bank bytes. '+(jungleHudBytes?'Place hud.bin at bank 55 for the additional item icons, leaving the mine HUD intact. ':'HUD uses the last 4KB bank in later regions as agreed in PLAN.md. ')+'All frame pages are local to the area, including the hero pages.'});
   json(out,'area-inventory.json',{area:name,sourceScripts:area.scripts.map(n=>'scripts/'+n+'.gml'),lookNames:Object.keys(bg.names).length,looks:bg.looks.length,...(bg.excluded.length?{excludedLooks:bg.excluded}:{}),newAnimations:sp.extra.map(a=>({name:a.name,frames:a.frames.length,palette:a.pal,maxPiecesPerLine:Math.max(...a.frames.map(f=>f.max))})),estimatedTiming:sp.extra.filter(a=>a.timing.some(t=>t.estimated)).map(a=>a.name),composites:Object.keys(sp.composites)});
   const html=reviewArea(src,bg,sp,rest,name,out,boss);if(boss){const extra=writeBoss(path.join(out,'boss'),boss);write(out,'area-fragment.html',html+extra);write(out,'art.html',page(html+extra));}
   console.log(`${name}: ${bg.looks.length} looks / ${bg.chr.length/4096} BG banks; ${sp.extra.length} new animations / ${sp.extra.reduce((n,a)=>n+a.frames.length,0)} frames; ${window.layout.bankCount} 1KB sprite banks; ${usedBytes/1024} KB of ${areaBudget/1024} KB allowance; ${sp.pages.length-baseSP.pages.length} additional frame pages`);
