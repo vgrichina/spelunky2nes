@@ -1,14 +1,10 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ These class 3 pieces follow the actors and effects, with the hill taking
-\ turns when the scanline is full. The jetpack keeps its green sprite ink.
+\ These class 3 pieces follow the actors and effects and take turns.
   ldy #0
   lda EN_SCENE
   cmp #1
   beq offers
-  lda H_GEAR_LO
-  and #HG_JET
-  bne out
   ldy #32
 offers:
   ldx EN_OI

@@ -58,23 +58,26 @@ function check(root,out){
   // its existing shades, including crater tiles that need dot sprites.
   checkColours('ending2',['ff4200'],[0x16,0x27],{1:[0x17]});
   checkColours('ending2',['eca613','fcff21'],[0x27],{1:[0x17]});
-  const hillPixels=checkColours('ending3',['632f1d','8f551b'],[0x07,0x17]);
+  const hillPixels=checkColours('ending3',['632f1d'],[0x07])+checkColours('ending3',['8f551b'],[0x17]);
   checkColours('ending3',['000000'],[0x0f]);
   const sandPixels=checkColours('ending3',['fbd562','ab9b41'],[0x27,0x37]);
   const fixups=JSON.parse(file('ending-fixups.json'));
   assert.equal(fixups.class,3);
   for(const [name,list,srcInk,bodyInk,bits] of [
-    ['ending2',fixups.crater,0xff4200,0x16,2],['ending3',fixups.hill,0x8f551b,0x17,3]
+    ['ending2',fixups.crater,0xff4200,0x16,2],['ending3',fixups.hill,0x00200e,0x0f,1]
   ]){
     const original=decodePng(file(name+'-source.png')), base=decodePng(file(name+'.png'));
     const target=Buffer.from(rgbOf(bodyInk)), allowed=new Set();
+    if(name==='ending3')assert(list.every(({hi})=>hi.every(v=>v===0)));
     for(const {x,y,lo,hi} of list)for(let j=0;j<8;j++)for(let k=0;k<8;k++){
       const bit=7-k,v=(lo[j]>>bit&1)|(hi[j]>>bit&1)<<1,at=(y+j)*256+x+k;
       if(v!==bits)continue;
       assert.equal(original.data.readUIntBE(at*4,3),srcInk,name+' accent source at '+at);
+      assert(!allowed.has(at),name+' overlapping accents at '+at);
       allowed.add(at);
     }
     assert(allowed.size>0,name+' fixed accent pixels');
+    if(name==='ending3')assert.equal(allowed.size,18,'three leaf shadows in each of six seam tiles');
     for(let i=0;i<original.data.length;i+=4)if(original.data.readUIntBE(i,3)===srcInk){
       assert(base.data.subarray(i,i+3).equals(target)||allowed.has(i/4),name+' shade seam at '+i/4);
     }

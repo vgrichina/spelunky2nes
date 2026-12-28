@@ -8,7 +8,7 @@ const {histogram,choose,quantize,render,rgbOf}=require('./art-colour');
 const {fill}=require('./art-screens');
 const {tag}=require('./art-preview');
 const {CHEST_MAP,TUNNEL_SKIN,TUNNEL_BLUE}=require('./art-front-sprites');
-const DAY=[[15,7,23,55],[15,7,39,55],[15,7,23,41],[15,1,33,48]];
+const DAY=[[15,7,23,55],[15,15,39,55],[15,7,23,41],[15,1,33,48]];
 const NIGHT=[[15,1,17,49],[15,1,17,49],[15,1,61,48],[15,7,23,55]];
 const DAY_MAP={'000000':0,'632f1d':1,'8f551b':2,'fbd562':3};
 const NIGHT_MAP={'000000':0,'002a88':1,'000040':1,'095084':2,'ffffff':3};
@@ -96,4 +96,4 @@ function packFrontBackgrounds(src,out,physicalBase4K,endingPalettes,title){
   console.log(`${assets.length} wide/layer assets, ${chr.length/4096} BG banks, ${offset} map bytes`);
   return {chr,metadata,images,html};
 }
-module.exports={packFrontBackgrounds};
+module.exports={packFrontBackgrounds,DAY};

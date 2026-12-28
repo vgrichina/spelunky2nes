@@ -181,8 +181,9 @@ function buildScreens(root,out){
   add('ending2',end2,encodeScreen(end2,undefined,volcanoPal,craterCell),volcanoPal);
   const end3=panel(src,'rEnd3',32,skip);
   const desertBase=[[15,7,23,55],[15,7,39,55],[15,7,23,41],[15,7,41,55]];
-  // White text moves into the sand row. The hill row can now keep its cream.
-  const desertPal=[desertBase[0],[15,55,39,48],...desertBase.slice(2)],hillFixups=[];
+  // Use dark brown as the backdrop. Solid hills, sand, text and leaves
+  // keep their inks. Only the black leaf shadows in six seam cells spill.
+  const desertPal=[[7,23,55,39],[7,15,39,48],[7,15,23,41],[7,23,41,55]],hillFixups=[];
   const sandMap={'fbd562':3,'ab9b41':2},green=['406618','8dc63f','29420f','00200e','558620','003818'];
   const hillMap={'632f1d':1,'8f551b':2},plants={'406618':3,'8dc63f':3,'29420f':0,'00200e':0,'558620':3,'003818':0,'261410':1,'632f1d':1,'8e5925':2,'401f13':1,'160c0a':1,'000000':0};
   function desertStyle(cell){
@@ -196,18 +197,18 @@ function buildScreens(root,out){
     const {pal,map}=desertStyle(cell),prior=desertBase[pal];
     const painted=quantize(cell,prior,false,map).map(i=>prior[i]);
     const want=painted.map((ink,i)=>cell.data.readUIntBE(i*4,3)===0x8f551b?0x17:ink);
-    const exact=desertPal.findIndex(row=>want.every(ink=>row.includes(ink)));
-    const repair=exact<0;
-    const selected=repair||want.every(ink=>desertPal[pal].includes(ink))?pal:exact;
-    if(repair){
+    const fits=row=>want.every(ink=>row.includes(ink));
+    let selected=fits(desertPal[pal])?pal:desertPal.findIndex(fits);
+    if(selected<0){
+      selected=3;
       const lo=Array(8).fill(0),hi=Array(8).fill(0);
-      for(let i=0;i<64;i++)if(want[i]!==painted[i]){
-        assert.equal(want[i],0x17);
-        lo[i>>3]|=128>>(i&7);hi[i>>3]|=128>>(i&7);
+      for(let i=0;i<64;i++)if(want[i]===0x0f){
+        lo[i>>3]|=128>>(i&7);
+        want[i]=0x07;
       }
       hillFixups.push({x:x*8,y:y*8,lo,hi});
     }
-    const row=desertPal[selected],indices=(repair?painted:want).map(ink=>{
+    const row=desertPal[selected],indices=want.map(ink=>{
       const i=row.indexOf(ink);assert(i>=0,'the ending hill would change another ink');return i;
     });
     return {pal:selected,indices};

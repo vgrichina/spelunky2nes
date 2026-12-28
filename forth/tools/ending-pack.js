@@ -9,6 +9,7 @@ const fs = require('fs'), path = require('path');
 const { assemble } = require('./asm');
 const FIXUP_DRAW = 0xbde0, CHAIN_DRAW = 0xbe40;
 const { image, blit, crop, source } = require('../../compiler/art-images'), { quantize, histogram, choose } = require('../../compiler/art-colour'), { BackgroundBanks, planar } = require('../../compiler/tiles-mines');
+const { DAY } = require('../../compiler/art-front-background');
 const { CHEST_MAP } = require('../../compiler/art-front-sprites'), { CREDITS } = require('../../reference/front'), between = require('./between-pack');
 const root = path.join(__dirname, '../..'), ART = path.join(root, 'build/art/screens'), BANK = 86, CREDITS_BANK = 62, DATA = 63, CHR = 181, FONT = 183, TEMPLE = 184, BIG = 186, LAVA = 187;
 const HERO_DATA = [DATA, 78, 79], HERO_CHR = [CHR, 196, 198];
@@ -90,14 +91,14 @@ function temple() {
 }
 const asset = (name, frame = 0) => { const a = png.assets.find(a => a.name === name), f = a.frames[frame]; return { cols: f.cols, rows: f.rows, at: (c, r) => { const at = f.offset + (r * f.cols + c) * 2; return [maps[at], maps[at + 1] & 0xC0 | (maps[at + 1] & 63) + png.exramBase]; } }; };
 
-// as compiler/art-front has them, but the second of the night is for its yellow letters
-const DAY = [[15, 7, 23, 55], [15, 7, 39, 55], [15, 7, 23, 41], [15, 1, 33, 48]], NIGHTPAL = [[15, 1, 17, 49], [15, 1, 17, 40], [15, 1, 61, 48], [15, 7, 23, 55]];
+// The second row of the night scene is also used by its yellow letters.
+const NIGHTPAL = [[15, 1, 17, 49], [15, 1, 17, 40], [15, 1, 61, 48], [15, 7, 23, 55]];
 
 // --- letters. colour of the letter, colour behind it. The big ones are sFont, 16 x 16 ---
-const YELLOW = 0, NIGHT = 96, FRAME = 192, BIGS = [['y', 'YOU MADE IT!SPELUNKY', 2, 0], ['w', '$0123456789', 3, 0], ['n', 'SPELUNKY', 3, 1]];
+const YELLOW = 0, NIGHT = 96, FRAME = 192, BIGS = [['y', 'YOU MADE IT!SPELUNKY', 2, 1], ['w', '$0123456789', 3, 1], ['n', 'SPELUNKY', 3, 1]];
 function letters(game) {
   const own = fs.readFileSync(path.join(game, 'chr.bin')).subarray(0, 4096), out = Buffer.alloc(4096), big = Buffer.alloc(4096), index = { y: {}, w: {}, n: {} };
-  for (let c = 0; c < 96; c++) for (const [at, ink, ground] of [[YELLOW, 2, 0], [NIGHT, 3, 1]]) for (let y = 0; y < 8; y++) {
+  for (let c = 0; c < 96; c++) for (const [at, ink, ground] of [[YELLOW, 2, 1], [NIGHT, 3, 1]]) for (let y = 0; y < 8; y++) {
     const on = own[(c + 32) * 16 + y] | own[(c + 32) * 16 + 8 + y], off = ~on & 255;
     out[(at + c) * 16 + y] = (ink & 1 ? on : 0) | (ground & 1 ? off : 0); out[(at + c) * 16 + 8 + y] = (ink & 2 ? on : 0) | (ground & 2 ? off : 0);
   }
@@ -128,12 +129,12 @@ function build(game, out) {
   const { frames, starts, count: pieces, bytes, at } = variants[0], t = temple(), l = letters(game);
   const fixups = JSON.parse(fs.readFileSync(path.join(ART, 'ending-fixups.json')));
   if (fixups.class !== 3) throw Error('ending accents must follow the ordinary sprites');
-  function accents(pieces, tileIndex) {
+  function accents(pieces, tileIndex, palette) {
     if (pieces.length > 8) throw Error('more than eight ending accents');
     const oam = pieces.flatMap((piece, i) => {
       const { x, y } = piece, index = tileIndex(piece, i);
       if (index > 255) throw Error('no room for the ending accents');
-      return [y - 1, (index & 127) << 1 | index >> 7, 1, x];
+      return [y - 1, (index & 127) << 1 | index >> 7, palette, x];
     });
     while (oam.length < 32) oam.push(0xff, 0, 0, 0);
     return oam;
@@ -142,20 +143,15 @@ function build(game, out) {
     const tile = Buffer.alloc(32);
     tile.set(lo); tile.set(hi, 8);
     return variants[0].pairs.push(tile) - 1;
-  });
+  }, 1);
   const hillWindow = 5;
   for (const variant of variants) {
     // The desert can use the hero, treasure, jetpack, dust and carried items.
     const possible = [...variant.frames.slice(0, variant.starts.EN_HESIL), ...variant.frames.slice(variant.starts[between.HANDS[0][0]])];
     if (possible.some(frame=>frame.some(([,p])=>(p>>5)===hillWindow))) throw Error('the desert needs the hill sprite window');
-    const jet=variant.frames[variant.starts.EN_JET];
-    for (const frame of possible) if (frame!==jet&&frame.some(([,p,attr])=>{
-      if ((attr&3)!==1) return false;
-      const bytes=variant.pairs[p];
-      return bytes.some((v,i)=>(i&8)===0&&(v&bytes[i+8])!==0);
-    })) throw Error('the desert needs the jetpack ink for another sprite');
   }
-  const hill = accents(fixups.hill, (piece,i)=>hillWindow*32+i);
+  if (palette('ending3')[25] !== 0x0f) throw Error('hill shadows need the black ink in sprite palette 2');
+  const hill = accents(fixups.hill, (_, i) => hillWindow * 32 + i, 2);
   const table = (n, a) => [`CODE ${n}`, ...Array.from({ length: Math.ceil(a.length / 16) }, (_, i) => '  .byte ' + [...a.slice(16 * i, 16 * i + 16)].join(' ')), 'END-CODE'];
   const strip = cells => [...cells.map(c => c[0]), ...cells.map(c => c[1])], cells = (a, r) => Array.from({ length: a.cols }, (_, c) => a.at(c, r));
   const types = fs.readFileSync(path.join(game, 'items/item-types.fth'), 'latin1'), type = n => +(new RegExp(`^(\\d+) CONSTANT ${n}$`, 'm').exec(types) ?? (() => { throw Error('no ' + n); })())[1];

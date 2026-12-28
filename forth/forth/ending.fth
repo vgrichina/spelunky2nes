@@ -1908,13 +1908,14 @@ CODE EN_NUMBER ( n -- ) \ what HUDBUF has, for the value n: the score large, the
   sty EN_M
   ldy #0
   sty HUDN
-  sty EN_LETTER
   cmp #3
   bcc score
   lda #11
   sta EN_T
-  lda #$7F
+  lda #$77
   sta EN_N
+  lda #$40             \ white letters with explicit black behind them
+  sta EN_LETTER
   jsr EN_WHITE
   ldx TL_X
 no: rts
@@ -2017,7 +2018,11 @@ room:
   sta EN_SONG
   lda EN_SCENE
   beq temple           \ (it moves on)
-  jsr EN_CORNER
+  cmp #1
+  beq corner
+  lda #EN_HILL_CHR
+  sta EN_HILL_WINDOW
+corner: jsr EN_CORNER  \ select the background last, for the start of line 0
   lda EN_SCENE
   cmp #1
   bne desert
@@ -2026,18 +2031,11 @@ room:
   lda #10
   sta EN_ALARMS+2
   rts
-desert: lda #EN_HILL_CHR
-  sta EN_HILL_WINDOW
-  lda #50
+desert: lda #50
   sta EN_ALARMS+2
   lda #192
   sta EN_FLOOR
-  lda H_GEAR_LO
-  and #HG_JET
-  bne keepjet
-  lda #$17
-  sta TL_PAL+23        \ the hill accent uses the jetpack green when it is free
-keepjet: rts
+  rts
 temple: ldy #2
 s: ldx what,y
   lda is,y
