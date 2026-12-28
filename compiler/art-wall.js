@@ -16,12 +16,37 @@ const overrides = {
 };
 const ink = { '000000':0, '070c10':0, '10171f':0, '151e28':1, '1b2634':1, '2f4056':1 };
 const carvingInk = {...ink, '10171f':1};
+// One look per source colour, by area. A pattern repeats every four pixels,
+// so it keeps its phase across tiles, cells and the pictures on the wall.
+const eighth = (x, y) => Number(!(y & 1) && (x & 3) === (y & 3));
+const wallShades = {
+  1: { '000000':0, '070c10':eighth, '10171f':eighth, '151e28':1, '1b2634':1, '2f4056':1 },  // Jungle
+};
+const shadedPictures = /^bg(?:Cave|Temple|ExtrasLush|ExtrasTemple|Trees|Statues)$/;
+
+function shadedCell(name, original, shades, drawn) {
+  const inked = (rgb, i) => typeof shades[rgb] === 'function' ? shades[rgb](i & 15, i >> 4) : shades[rgb];
+  return Buffer.alloc(256).map((_, i) => {
+    const at = i * 4, clear = original.data[at + 3] < 128;
+    // A picture on the wall lies at any phase of the wall. Continue the
+    // wall's middle shade through its clear pixels, without a black box.
+    const rgb = clear ? '070c10' : original.data.subarray(at, at + 3).toString('hex');
+    if (ink[rgb] === undefined) throw Error('Unknown back wall colour: ' + name + ' ' + rgb);
+    if (drawn) {
+      // Keep the hand-drawn lines. Kali's body stays dark inside them.
+      if (drawn[i] || !clear && (name === 'bgKaliBody' || rgb === '000000')) return drawn[i];
+      return inked('070c10', i);
+    }
+    return inked(rgb, i);
+  });
+}
 
 function wallPicture(name) {
   return wallPictures.has(name);
 }
 
-function wallCell(name, original, x, y) {
+function wallCell(name, original, x, y, area) {
+  const shades = wallShades[area];
   const rule = overrides[name];
   const pattern = rule && digits(...rule);
   if (pattern) {
@@ -30,8 +55,11 @@ function wallCell(name, original, x, y) {
       const from = (y * 16 + row) * width + x * 16;
       pattern.copy(cell, row * 16, from, from + 16);
     }
-    return cell;
+    return shades ? shadedCell(name, original, shades, cell) : cell;
   }
+  // The rooms use only the first two rows of the small wall pictures.
+  const unused = name.startsWith('bgExtras') && y > 1;
+  if (shades && !unused && shadedPictures.test(name)) return shadedCell(name, original, shades);
   const colours = /^(?:bgTiki|bgAlienShip)/.test(name) ? carvingInk : ink;
   return Buffer.alloc(256).map((_, i) => {
     const at = i * 4;
@@ -83,4 +111,4 @@ function foliage(name, original, palettes, area, fallback) {
   return null;
 }
 
-module.exports = { WALL_PALETTE, COOL_TEMPLE_PROPS, WALL_SPRITES, wallPicture, wallCell, wallSprite, foliage };
+module.exports = { WALL_PALETTE, COOL_TEMPLE_PROPS, WALL_SPRITES, wallPicture, wallCell, wallShades, wallSprite, foliage };

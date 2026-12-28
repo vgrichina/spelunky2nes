@@ -18,7 +18,7 @@ const {creatureStates}=require('./art-creatures');
 const {page,tag,palettes}=require('./art-preview');
 const {areas}=require('./art-area-config');
 const {cityArt,PALETTES:CITY_PALETTES}=require('./art-city');
-const {WALL_PALETTE,COOL_TEMPLE_PROPS,wallPicture,wallCell,foliage}=require('./art-wall');
+const {WALL_PALETTE,COOL_TEMPLE_PROPS,wallPicture,wallCell,wallShades,foliage}=require('./art-wall');
 const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes,OLMEC_STONE,AWAKE_ROW,AWAKE_GOLD,BOSS_BANKS}=require('./art-boss');
 const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
@@ -176,6 +176,10 @@ function areaBackground(src,base,area){
   // Keep the precise indices of the common brown/gold, grey and accent art.
   // The first palette serves the local terrain; ordinary brown LOOKs move
   // to the remaining brown/gold ramp. The shared sprite colours are exact.
+  const shadedWall=l=>{
+    const cell=jungle&&wallShades[1]&&/^(bg(?:Cave|Extras|KaliBody))_(\d+)_(\d+)$/.exec(l.name);
+    return cell?wallCell(cell[1],l.original,+cell[2],+cell[3],1):undefined;
+  };
   for(const l of base.looks.filter(Boolean)){
     if(l.name==='blank'){add(l.name,l.original,0,l.p);continue;}
     if(l.name.startsWith('bg')&&!(l.name.startsWith('bgCave_')&&area.number<3)&&!area.backgrounds.some(n=>l.name.startsWith(n+'_')))continue;
@@ -199,7 +203,7 @@ function areaBackground(src,base,area){
     if(item){add(l.name,l.original,item.pal,item.p);continue;}
     const green=foliage(l.name,l.original,palettes,area.number);
     const pal=l.pal===0&&area.ramp.join(',')!==BG[0].join(',')?1:l.pal;
-    const pixels=area.number===2&&l.name.startsWith('bgCave_')?quietDashes(l.p,3):l.p;
+    const pixels=area.number===2&&l.name.startsWith('bgCave_')?quietDashes(l.p,3):shadedWall(l)??l.p;
     add(l.name,l.original,green?.pal??pal,green?.p??pixels);
   }
   for(const [name,id] of Object.entries(base.names))if(!Object.hasOwn(names,name)){
@@ -233,8 +237,8 @@ function areaBackground(src,base,area){
       const n=`${name}_${x}_${y}`,cell=crop(im,x*16,y*16,16,16),wall=wallPicture(name);
       const green=foliage(n,cell,palettes,area.number);
       const pal=wall?wallInkPalette:name==='bgLadyXoc'?1:green?.pal??(/^bgCaveTop/.test(name)?0:undefined);
-      let pixels=wall?wallCell(name,cell,x,y):green?.p;
-      if(area.number===3&&/^(?:bgTemple|bgExtrasTemple)$/.test(name))pixels=quietDashes(pixels,4,name==='bgTemple'?1:0);
+      let pixels=wall?wallCell(name,cell,x,y,area.number):green?.p;
+      if(temple&&!wallShades[3]&&/^(?:bgTemple|bgExtrasTemple)$/.test(name))pixels=quietDashes(pixels,4,name==='bgTemple'?1:0);
       const id=names[n]??add(n,cell,pal,pixels,{distinct:wall&&/^bg(?:Trees|Statues)$/.test(name)});
       ids.push(id);
 
@@ -311,7 +315,7 @@ function areaBackground(src,base,area){
     const calm={'000000':0,'070c10':0,'10171f':0,'151e28':1,'1b2634':1};
     for(let y=0;y<extras.h/16;y++)for(let x=0;x<extras.w/16;x++){
       const cell=crop(extras,x*16,y*16,16,16),name=`bgExtras_${x}_${y}`;
-      ids.push(add(name,cell,wallInkPalette,wallCell('bgExtras',cell,x,y),{reclaim:true}));
+      ids.push(add(name,cell,wallInkPalette,wallCell('bgExtras',cell,x,y,area.number),{reclaim:true}));
     }
     names.bgExtras=ids[0];parts.bgExtras=[{cols:4,rows:2,looks:ids}];
     // Temple room generation can use the jungle's grassy ledges as well.
