@@ -3,6 +3,7 @@
 'use strict';
 const { source } = require('./art-images');
 const { planar } = require('./tiles-mines');
+const { GEM_RED, gemInk } = require('./art-boss');
 
 // Use the area's existing sprite green. The dark and medium source greens
 // share ink 2, while ink 3 keeps the bright leaves.
@@ -45,23 +46,37 @@ function cover(im) {
   return pieces.sort((a, b) => b.length - a.length || b.ink - a.ink);
 }
 
+const white = ink => ink === 'ffffff' ? 3 : 0;
+const pale = (ink, x, y) => ink === 'ffff00' || ink === 'ffe600' && (x + y) % 2 !== 0 ? 3 : 0;
+const red = (ink, x, y) => gemInk(ink, x, y) === GEM_RED ? 1 : 0;
+
+function piece(im, x, y, palette, use) {
+  const pixels = new Uint8Array(128);
+  for (let row = 0; row < 16; row++) for (let col = 0; col < 8; col++) {
+    const X = x + col, Y = y + row, at = (Y * im.w + X) * 4;
+    if (im.data[at + 3] >= 128) pixels[row * 8 + col] = use(im.data.toString('hex', at, at + 3), X, Y);
+  }
+  if (!pixels.some(Boolean)) throw Error(`Empty Olmec accent at ${x},${y}`);
+  return { x, y, palette, pair: Buffer.concat([planar(pixels.subarray(0, 64)), planar(pixels.subarray(64))]) };
+}
+const eye = (im, x) => piece(im, x, 29, 2, white);
+const shine = (im, places) => places.map(([x, y]) => piece(im, x, y, 3, pale));
+
 function awakePieces(im) {
-  const white = ink => ink === 0xffffff;
-  const pale = (ink, x, y) => ink === 0xffff00 || ink === 0xffe600 && (x + y) % 2 !== 0;
-  const piece = (x, y, palette, use) => {
-    const pixels = new Uint8Array(128);
-    for (let row = 0; row < 16; row++) for (let col = 0; col < 8; col++) {
-      const X = x + col, Y = y + row, at = (Y * im.w + X) * 4;
-      if (im.data[at + 3] >= 128 && use(im.data.readUIntBE(at, 3), X, Y))
-        pixels[row * 8 + col] = 3;
-    }
-    return { x, y, palette, pair: Buffer.concat([planar(pixels.subarray(0, 64)), planar(pixels.subarray(64))]) };
-  };
-  const eyes = [[16,29],[41,29]].map(([x,y]) => piece(x, y, 2, white));
+  const eyes = [16, 41].map(x => eye(im, x));
   // Keep the middle of the helmet, the nose and both cheeks. These masks
   // use the same local coordinates in each of the 32 background phases.
-  const shine = [[24,0],[32,0],[28,25],[9,32],[47,32]].map(([x,y]) => piece(x, y, 3, pale));
-  return [[...eyes, ...shine], [...eyes.slice().reverse(), ...shine.slice().reverse()]];
+  const gold = shine(im, [[24,0],[32,0],[28,25],[9,32],[47,32]]);
+  return [[...eyes, ...gold], [...eyes.slice().reverse(), ...gold.slice().reverse()]];
+}
+
+// The gold side of the waking poses: the vines keep their places, then
+// the eyes and the shine. The jewel has a sprite of its own from pose 3 on.
+function wakingPieces(im, pose) {
+  const vines = cover(im).map(p => ({ ...p, palette: 1 }));
+  if (pose === 1) return vines;
+  if (pose === 2) return [...vines, eye(im, 41), piece(im, 32, 11, 3, red), ...shine(im, [[32,0],[32,25]])];
+  return [...vines, eye(im, 16), eye(im, 41), ...shine(im, [[24,0],[32,0],[28,25],[9,32]])];
 }
 
 function olmecVines(layout) {
@@ -72,7 +87,7 @@ function olmecVines(layout) {
   const waking = [1, 2, 3].map(pose => {
     const im = art.sprite('sOlmecStart' + pose);
     if (im.w !== 64 || im.h !== 64) throw Error('Unexpected waking Olmec size');
-    return cover(im).map(piece => ({ ...piece, palette: 1 }));
+    return wakingPieces(im, pose);
   });
   for (const pose of [...waking, ...awakePieces(art.sprite('sOlmec'))]) {
     starts.push(records.length);

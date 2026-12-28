@@ -27,37 +27,36 @@ function oklab(c){                                   // Ottosson's OKLab, writte
 }
 const far=(a,n)=>{const p=oklab(a),q=oklab(rgb[n]);return (p[0]-q[0])**2+1.5*((p[1]-q[1])**2+(p[2]-q[2])**2);};
 const near=(a,colours)=>colours.reduce((best,n)=>far(a,n)<far(a,best)?n:best);
-// Source colour -> NES colour of the free Olmec, written down by hand from the picture: dark, brown, gold, light.
-const GOLD={'000000':0x0f,'242100':0x0f,'493e00':0x17,'6a5300':0x17,'967900':0x17,'400000':0x17,'800000':0x17,c00000:0x17,d3a900:0x28,ff4040:0x28,ffe600:0x38,ffff00:0x38,ffffff:0x38,ff8080:0x38,ffc0c0:0x38};
+// His jewel's six reds, by hand from the picture: d = the dark brown body under the sprite, r = the sprite's red, p = its pale colour.
+// Each has one pattern of 2 x 2 pixels, with the first at even x and y.
+const GEM={'400000':'rddd','800000':'rddr',c00000:'drrr',ff4040:'rrrr',ff8080:'prrp',ffc0c0:'pppp'},gemAt=(k,x,y)=>GEM[k]?.[(y&1)*2+(x&1)];
 const pixel=(im,x,y)=>{const i=(y*im.w+x)*4;return im.data[i+3]<128?null:[...im.data.subarray(i,i+3)];};
 const free=src.sprite('sOlmec'),isRed=c=>c&&c[0]>40&&c[0]>1.6*c[1]&&c[0]>1.6*c[2];
 const OLIVE=[0x0f,0x07,0x18,0x3d],stoneShades={'493c2f':0x07,'70674e':0x18,ad9b68:0x3d,d6cdb1:0x3d};
 assert.deepEqual([...pal.subarray(0,4)],OLIVE,'Olmec and the bricks share BG0');
 const J={x:28,y:11,w:8,h:10},JEWEL=(row=>[...pal.subarray(16+4*row+1,16+4*(row+1))])(json(art+'sprites.json').sOlmecJewel.palette),jewel=new Uint8Array(J.w*J.h);
+assert.deepEqual(JEWEL,[0x16,0x28,0x38],'the inks of the jewel');
 for(let y=0;y<64;y++)for(let x=0;x<64;x++)if(isRed(pixel(free,x,y)))assert(x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h,'a red pixel outside the jewel');
-for(let y=0;y<J.h;y++)for(let x=0;x<J.w;x++){const c=pixel(free,J.x+x,J.y+y);if(isRed(c)||c&&Math.min(...c)>180)jewel[y*J.w+x]=near(c,JEWEL);}
+for(let y=0;y<J.h;y++)for(let x=0;x<J.w;x++){const c=pixel(free,J.x+x,J.y+y);const gem=c&&gemAt(Buffer.from(c).toString('hex'),J.x+x,J.y+y);if(gem&&gem!=='d')jewel[y*J.w+x]=gem==='r'?0x16:0x38;}
+assert.deepEqual([...pal.subarray(8,12)],[0x0f,0x07,0x18,0x28],'Olmec has BG2');
 const awake={'242100':[0x0f,0x07],'493e00':[0x07],'6a5300':[0x07,0x18],'967900':[0x18],'d3a900':[0x28],'ffe600':[0x28],'ffff00':[0x28],'ffffff':[0x28],'000000':[0x0f]};
+const GREY=[0x0f,0x07,0x2d,0x3d],bright={gold:0x28,stone:0x3d};
 const bodies=['sOlmecStart1','sOlmecStart2','sOlmecStart3','sOlmec'].map((name,id)=>{
-  const im=src.sprite(name),out=new Uint8Array(4096).fill(0x0f),ramps=[[...pal.subarray(4,8)],[0x0f,0x07,0x2d,0x3d]];
+  const im=src.sprite(name),out=new Uint8Array(4096).fill(0x0f);
   for(let r=0;r<64;r+=8)for(let c=0;c<64;c+=8){
-    const pixels=Array.from({length:64},(_,i)=>pixel(im,c+(i&7),r+(i>>3)));
-    const inks=pixels.map(v=>v&&Buffer.from(v).toString('hex'));
-    const gold=inks.filter(k=>k&&k!=='000000'&&Object.hasOwn(GOLD,k)).length;
-    const stone=inks.filter(k=>k&&k!=='000000'&&!Object.hasOwn(GOLD,k)).length;
-    const output=ramps.map((ramp,j)=>pixels.map((v,i)=>v?(j===0?GOLD[inks[i]]??near(v,ramp):near(v,ramp)):0x0f));
-    const native=inks.map((k,i)=>output[k&&Object.hasOwn(GOLD,k)?0:1][i]);
-    const cost=output.map(row=>row.reduce((sum,ink,i)=>sum+(pixels[i]?far(rgb[native[i]],ink):0),0));
-    const row=!gold?1:!stone?0:cost[1]<cost[0]||cost[1]===cost[0]&&stone>=gold?1:0;
-    for(let i=0;i<64;i++){
-      const x=c+(i&7),y=r+(i>>3),v=pixels[i];if(!v)continue;
-      const ink=inks[i];
-      if(id<3&&row===1){
-        const outside=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].some(([a,b])=>a<0||a>=64||b<0||b>=64||pixel(im,a,b)===null);
-        out[y*64+x]=ink==='261410'||ink==='272018' ? OLIVE[outside?1:(x+y)%2] : stoneShades[ink]??OLIVE[ramps[1].indexOf(output[1][i])];
-      }else if(id<3)out[y*64+x]=output[row][i];
-      else { const look=awake[ink];assert(look||Object.hasOwn(GOLD,ink),'unknown colour '+v);out[y*64+x]=look?look[(x+y)%look.length]:0x07; }
-      if(id===3&&x>=J.x&&x<J.x+J.w&&y>=J.y&&y<J.y+J.h&&jewel[(y-J.y)*J.w+x-J.x])out[y*64+x]=0x07;   // under the jewel
+    const count={gold:0,stone:0},lit={gold:0,stone:0},at=[];
+    for(let y=r;y<r+8;y++)for(let x=c;x<c+8;x++){
+      const v=pixel(im,x,y);if(!v)continue;
+      const ink=Buffer.from(v).toString('hex'),gem=gemAt(ink,x,y),look=gem?[0x07]:awake[ink],material=look?'gold':'stone';
+      assert(look||id<3,'unknown colour '+v);
+      const outside=[[x-1,y],[x+1,y],[x,y-1],[x,y+1]].some(([a,b])=>a<0||a>=64||b<0||b>=64||pixel(im,a,b)===null);
+      const own=look?look[(x+y)%look.length]:ink==='261410'||ink==='272018'?OLIVE[outside?1:(x+y)%2]:stoneShades[ink]??OLIVE[GREY.indexOf(near(v,GREY))];
+      if(ink!=='000000')count[material]++;
+      if(own===bright[material]){lit[material]++;at.push(y*64+x);}else out[y*64+x]=own;
     }
+    // One row a tile: the gold's and the stone's differ in the brightest colour only.
+    const row=lit.gold!==lit.stone?lit.gold>lit.stone:count.gold>count.stone;
+    for(const i of at)out[i]=row?bright.gold:bright.stone;
   }
   assert(read(PACK+layout.frames[id].referenceFile).equals(Buffer.from(out)),name+': the pack\'s reference file differs from the picture composed here');
   return out;

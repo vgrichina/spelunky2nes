@@ -594,7 +594,7 @@ function areaSprites(src,base,area){
     extra.push(gather(bone,'sFishBoneTilt',bonePictures(src.sprite('sFishBone')),bone.ox,bone.oy));
     extra.push(gather({name:'sFireFrog'},'sFrogFlameTrail',flamePictures(src),4,4));
   }
-  if(area.number===4){const a=jewel(src);extra.push(gather({name:a.name},a.name,[a.original],0,0));}
+  if(area.number===4){const a=jewel(src);extra.push(gather({name:a.name},a.name,[a.picture],0,0));}
   const extraPages=pack({animations:extra}),pageData=extraPages.map((p,i)=>{
     const actionMap=new Map(p.animations.map(a=>[a.name,[...types.keys()].filter(n=>types.get(n)===types.get(a.name)).indexOf(a.name)]));
     return encodePage(p,global,types,actionMap,base.pages.length+i);
