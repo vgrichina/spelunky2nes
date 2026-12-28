@@ -43,6 +43,11 @@ function titleRoom(src,h){
     else if(y===144&&x<=192)blit(im,cap,x,y);
   }
   blit(im,src.sprite('sTitleBG'),32,24);blit(im,src.sprite('sTitle'),64,56);
+  // The mural's middle tone is a fixed checker: every other dot goes black. The rock at the rope keeps its own
+  for(let y=24;y<104;y++)for(let x=32;x<208;x++){
+    const i=(y*256+x)*4;
+    if((x+y)%2&&['0e141b','10171f'].includes(im.data.subarray(i,i+3).toString('hex')))im.data.fill(0,i,i+3);
+  }
   const doors=[{name:'start',x:64,y:176,sign:'sStartSign'},{name:'scores',x:144,y:176,sign:'sScoresSign'},
     {name:'shortcut5',x:32,y:128,sign:'sLevel5Sign',unlockLevel:5},{name:'shortcut9',x:96,y:128,sign:'sLevel9Sign',unlockLevel:9},{name:'shortcut13',x:160,y:128,sign:'sLevel13Sign',unlockLevel:13}];
   for(const door of doors){blit(im,src.sprite('sExit'),door.x,door.y);blit(im,src.sprite(door.sign),door.x-16,door.y-16);}
@@ -61,6 +66,7 @@ function titleRoom(src,h){
     if(countColours(cell,Object.keys(gold))>0&&Y>=24&&Y<96&&X>=32&&X<224)return {pal:1,map:{...rock,...gold,'131b24':0,'1b2634':0}};
     if(countColours(cell,Object.keys(wall))>=8||X>=208&&X<224&&Y<184&&countColours(cell,['120a08','edaf38','8e5925'])>0)return {pal:0,map:wall};
     if(doors.some(d=>X>=d.x-16&&X<d.x+32&&Y>=d.y-16&&Y<d.y+16))return {pal:2,map:{...rock,'0e141b':1,'151e28':2,'1b2634':3}};
+    if(X>=32&&X<224&&Y>=24&&Y<104)return {pal:3,map:{...rock,'0e141b':1,'10171f':1,'1b2634':2}};
     return {pal:3,map:rock};
   }
   const room={heroStart:{x:216,y:24},rope,doors:doors.map(d=>({...d,col:d.x/16,row:d.y/16})),platforms:[{left:16,right:208,y:144},{left:16,right:240,y:192}],cellSize:16};
