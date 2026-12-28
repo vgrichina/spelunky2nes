@@ -58,6 +58,8 @@
   <nav id="links" aria-label="Get the game">
     <a class="link" id="remix" href="/remix" hidden><span>Remix on Berrry<small>Make your own version</small></span></a>
     <a class="link" id="github" href="https://github.com/vgrichina/spelunky2nes"><span>GitHub<small>Source and download</small></span></a>
+    <button type="button" class="link" id="download" aria-describedby="rom-help"><span>Download ROM<small>The game as a .nes file</small></span></button>
+    <p class="rom-help" id="rom-help">For NES emulators with MMC5 (mapper 5), 1&nbsp;MB PRG + 1&nbsp;MB CHR. Unofficial mod, free, not for sale: <a href="/*LICENCE*/">licence</a>. Saves not included.</p>
   </nav>
   <details id="keys">
     <summary>Keys</summary>
@@ -175,7 +177,7 @@
   </footer>
 </dialog>
 <script>/*NES*/</script>
-<script>const ROM = { name: '/*NAME*/', data: '/*ROM*/', levels: /*LEVELS*/, places: /*PLACES*/, batteryFrom: /*BATTERY_FROM*/ };</script>
+<script>const ROM = { name: '/*NAME*/', saveAs: '/*SAVE_AS*/', data: '/*ROM*/', levels: /*LEVELS*/, places: /*PLACES*/, batteryFrom: /*BATTERY_FROM*/ };</script>
 <script>/*PAGE*/</script>
 <script>/*TOUCH*/</script>
 </html>

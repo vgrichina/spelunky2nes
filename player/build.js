@@ -54,7 +54,7 @@ const fonts = '/* Grenze: Copyright 2019 The Grenze Project Authors. Alegreya Sa
   '   Both SIL Open Font License 1.1, https://openfontlicense.org; subsets of Latin letters. */\n' +
   [['Grenze', 800, 'grenze-800'], ['Alegreya Sans', 500, 'alegreya-sans-500'], ['Alegreya Sans', 700, 'alegreya-sans-700']].map(([family, weight, file]) =>
     `@font-face { font-family: '${family}'; font-weight: ${weight}; src: url(data:font/woff2;base64,${fs.readFileSync(path.join(__dirname, 'fonts', file + '.woff2'), 'base64')}) format('woff2'); }`).join('\n');
-Object.assign(parts, { FONTS: fonts, STYLE: source('page.css'), TOUCH: source('touch.js'), VERSION: version && ' ' + version, LICENCE: licence });
+Object.assign(parts, { FONTS: fonts, STYLE: source('page.css'), TOUCH: source('touch.js'), VERSION: version && ' ' + version, LICENCE: licence, SAVE_AS: `spelunky2nes${version && '-' + version}.nes` });
 if (/<\/script/i.test(parts.NES + parts.PAGE + parts.TOUCH)) throw Error('a script holds "</script"');
-fs.writeFileSync(out, source('page.html').replace(/\/\*(NES|PAGE|NAME|ROM|LEVELS|PLACES|PLACE_BUTTONS|BATTERY_FROM|FONTS|STYLE|TOUCH|VERSION|LICENCE)\*\//g, (_, k) => parts[k]));
+fs.writeFileSync(out, source('page.html').replace(/\/\*(NES|PAGE|NAME|ROM|LEVELS|PLACES|PLACE_BUTTONS|BATTERY_FROM|FONTS|STYLE|TOUCH|VERSION|LICENCE|SAVE_AS)\*\//g, (_, k) => parts[k]));
 console.log(`${out}: ${(fs.statSync(out).size / 1024).toFixed(0)} KB, with ${rom} of ${fs.statSync(rom).mtime.toLocaleString()}`);

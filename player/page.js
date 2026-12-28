@@ -396,5 +396,14 @@ const recording = createPageRecorder({
   menuOpen: () => panel.open || sheetOpen || !nes, freeze: clearMenuInput,
 });
 const bundled = Uint8Array.from(atob(ROM.data), c => c.charCodeAt(0));
+// The page's own ROM as a file, also while another one plays. The game goes on; in the sheet it waits until that is closed
+$('download').onclick = () => {
+  const link = document.createElement('a'), url = URL.createObjectURL(new Blob([bundled], { type: 'application/octet-stream' }));
+  link.href = url;
+  if ('download' in link) link.download = ROM.saveAs; else link.target = '_blank';   // without it the file must not replace the game
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);   // an iPhone asks first and reads the file after that
+  if (!sheetOpen) canvas.focus({ preventScroll: true });
+};
 start(ROM.name, bundled, ROM.levels);
 requestAnimationFrame(t => { before = t; tick(t); });

@@ -72,6 +72,7 @@ Screenshots are from the NES ROM. Most scenes were set up by choosing the cave a
 Download v1.1 from the [Releases page](../../releases).
 
 - **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. Use the keyboard, a gamepad or the touch controls.
+- **ROM from the page.** **Download ROM** beside the game (in the Menu on a phone held sideways) saves the ROM built into the page. Your saves are not in the file.
 - **NES emulator.** Open the downloaded NES ROM in an emulator that supports MMC5. Use the emulator’s controller settings.
 
 Press Start (Enter in the browser) at the notice. In the title room, walk to the Mines entrance and press Up. A new player’s first Start leads through a short practice course, which stays open behind the Practice door. In the browser, **Go to level** opens all 16 levels and 19 named places, including the Black Market and the tutorial. You can replay the same cave or pick a new one.

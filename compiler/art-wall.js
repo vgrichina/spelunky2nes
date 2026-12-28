@@ -11,11 +11,18 @@ const wallPictures = new Set([
 ]);
 const overrides = {
   bgExtras: ['wall-cracks', 64, 32],
-  bgKaliBody: ['wall-kali-body', 64, 64],
   bgTiki: ['wall-tiki-body', 32, 64],
 };
 const ink = { '000000':0, '070c10':0, '10171f':0, '151e28':1, '1b2634':1, '2f4056':1 };
 const carvingInk = {...ink, '10171f':1};
+// The altar statue, head and body: one look per source colour. Its middle
+// shade is half dots, in one phase from the head down.
+const halfDots = (x, y) => (x + y & 1) ^ 1;
+const statueInk = { '000000':0, '070c10':0, '10171f':halfDots, '151e28':1, '1b2634':1, '2f4056':1 };
+const statuePixel = (rgb, x, y) => {
+  if (statueInk[rgb] === undefined) throw Error('Unknown statue colour: ' + rgb);
+  return typeof statueInk[rgb] === 'function' ? statueInk[rgb](x, y) : statueInk[rgb];
+};
 // One look per source colour, by area. A pattern repeats every four pixels,
 // so it keeps its phase across tiles, cells and the pictures on the wall.
 const eighth = (x, y) => Number(!(y & 1) && (x & 3) === (y & 3));
@@ -34,8 +41,8 @@ function shadedCell(name, original, shades, drawn) {
     const rgb = clear ? '070c10' : original.data.subarray(at, at + 3).toString('hex');
     if (ink[rgb] === undefined) throw Error('Unknown back wall colour: ' + name + ' ' + rgb);
     if (drawn) {
-      // Keep the hand-drawn lines. Kali's body stays dark inside them.
-      if (drawn[i] || !clear && (name === 'bgKaliBody' || rgb === '000000')) return drawn[i];
+      // Keep the hand-drawn lines.
+      if (drawn[i] || !clear && rgb === '000000') return drawn[i];
       return inked('070c10', i);
     }
     return inked(rgb, i);
@@ -48,6 +55,12 @@ function wallPicture(name) {
 
 function wallCell(name, original, x, y, area) {
   const shades = wallShades[area];
+  if (name === 'bgKaliBody') return Buffer.alloc(256).map((_, i) => {
+    const at = i * 4, px = i & 15, py = i >> 4;
+    // The wall's middle shade goes on around the statue.
+    if (original.data[at + 3] < 128) return shades ? (typeof shades['070c10'] === 'function' ? shades['070c10'](px, py) : shades['070c10']) : 0;
+    return statuePixel(original.data.subarray(at, at + 3).toString('hex'), px, py);
+  });
   const rule = overrides[name];
   const pattern = rule && digits(...rule);
   if (pattern) {
@@ -74,6 +87,8 @@ function wallCell(name, original, x, y, area) {
 function wallSprite(name, original) {
   const { w, h } = original, pattern = digits('wall-' + name, w, h);
   if (pattern) return pattern;
+  if (name.startsWith('sKaliHead')) return Buffer.alloc(w * h).map((_, i) =>
+    original.data[i * 4 + 3] >= 128 ? statuePixel(original.data.subarray(i * 4, i * 4 + 3).toString('hex'), i % w, Math.floor(i / w)) : 0);
   const colours = name === 'sGTHHole' ? { '151e28':1, '1b2634':1 } : carvingInk;
   return Buffer.alloc(w * h).map((_, i) =>
     original.data[i * 4 + 3] >= 128 ? colours[original.data.subarray(i * 4, i * 4 + 3).toString('hex')] ?? 0 : 0);

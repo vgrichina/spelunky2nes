@@ -16,6 +16,9 @@ const CITY_BANK = 92, CITY_ENTRY = 0xDDA0, CITY_FIRST = 0xDD81, CITY_INK_ENTRY =
 const CITY_TILES = 0xDE80, CITY_ATTR = 0xDF00;
 const QUADRANT_MARK = 0xE4, QUADRANT_LOOKS = 30;
 const CITY_HUD = 126;
+const altarTiles = require('./altar-tiles');
+let orig;
+const original = () => orig ??= require('./art-images').source('build/orig');
 const firstHud1K = bank => (bank & 63) * 4;
 const TABLES = 0x100, BLOCK = 0xD800, CODE = 0xD880;
 const PALETTE_VARIANTS = 0xDB00, PALETTE_END = 0xDB80, PALETTE_BYTES = 3 * 32;
@@ -215,6 +218,7 @@ function join(game, title, out, gen) {
     const windowLayout = JSON.parse(file('window/sprite-window-layout.json'));
     const spriteData = Buffer.concat(windows.map(file)).subarray(0, windowLayout.bankCount * 1024);
     if (a !== 4) chr(first, spriteData, last);
+    if (altarTiles.COPIES[a]) altarTiles.install(original(), a, tiles(0), first * 4, windowLayout.bankCount);
     if (l.hud4K && !tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) chr(l.hud4K, Buffer.from(tiles(0).subarray(0, K4)), 192);
     if (!tiles(l.hud4K).subarray(0, K4).equals(tiles(0).subarray(0, K4))) fail('letters of ' + AREAS[a]);
     if (a === 3) {

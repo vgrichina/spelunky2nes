@@ -29,11 +29,21 @@ const actors = [
   { EN_RUN: 'sDamselRunL', EN_STAND: 'sDamselLeft', EN_FALL: 'sDamselFallL', EN_STUN: 'sDamselStunL', EN_LEFTPOSE: 'sDamselLeft', EN_JUMP: 'sDamselDieLR' },
   { EN_RUN: 'sTunnelRunL', EN_STAND: 'sTunnelLeft', EN_FALL: 'sTunnelFallL', EN_STUN: 'sTunnelStunL', EN_LEFTPOSE: 'sTunnelLeft', EN_JUMP: 'sTunnelDieLR' },
 ];
+function oneShade(a, b) { // the same outline, and one pixel in another ink
+  let other = 0;
+  for (let y = 0; y < 32; y += y % 16 === 7 ? 9 : 1) {
+    if ((a[y] | a[y + 8]) !== (b[y] | b[y + 8])) return false;
+    for (let v = (a[y] ^ b[y]) | (a[y + 8] ^ b[y + 8]); v; v &= v - 1) other++;
+  }
+  return other === 1;
+}
 function pictures(hero = 0) {
   const pairs = [], frames = [], starts = {}, count = {};
   const artwork = hero ? between.sceneArt() : null;
   const pair = tile => {
-    const i = pairs.findIndex(p => p.equals(tile));
+    let i = pairs.findIndex(p => p.equals(tile));
+    // The Tunnel Man's ending is full: two of the camel's tiles differ in the shade of one pixel and share a place.
+    if (i < 0 && hero === 2) i = pairs.findIndex(p => oneShade(p, tile));
     return i < 0 ? pairs.push(tile) - 1 : i;
   };
   const add = (sprite, i, turned, actor) => {

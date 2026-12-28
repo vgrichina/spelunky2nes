@@ -7,6 +7,7 @@
   jmp BLINK_MARK_NATIVE
 
 finish:
+  jsr altarTiles
   lda OAMNEXT
   beq groups
   cmp #36
@@ -665,4 +666,48 @@ erase:
   inx
   cpx GX+1
   bne erase
+  rts
+
+\ With the wall's teal in the sprites (LEVEL_SHADE), the jetpack and the
+\ Jungle's bat have solid tiles, in copies of their banks: altar-tiles.js.
+altarTiles:
+  ldy AREA_NUMBER
+  cpy #1
+  beq tealArea
+  cpy #3
+  bne plainTiles
+tealArea:
+  lda #3
+  sta $5115
+  lda LEVEL_PALETTE+$15
+  ldx #$81
+  stx $5115
+  cmp #$0C
+  bne plainTiles
+  cpy #1
+  bne streams
+  lda #231             \ the bat's window, instead of 145
+  sta SPRITE_CHR_NEXT+1
+streams:
+  ldx #7
+stream:
+  lda SPRITE_CHR_NEXT,x
+  sec
+  cpy #1
+  beq jungleBank
+  sbc #176             \ 432 and 433
+  jmp jetBank
+jungleBank:
+  sbc #205
+jetBank:
+  cmp #2
+  bcs nextStream
+  lda SPRITE_CHR_NEXT,x
+  adc #24
+  sta SPRITE_CHR_NEXT,x
+nextStream:
+  dex
+  cpx #5
+  bcs stream
+plainTiles:
   rts

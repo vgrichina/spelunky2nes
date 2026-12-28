@@ -229,6 +229,10 @@ function jobs(quick, cwd, mesen) {
     {deps:['game-build'],requires:['build/mines.html','build/mines.nes'],
       metric:m(/(\d+) refreshes gave equal NES state/,'identical refreshes'),timeout:30});
 
+  add('page-download',[js('player/test/page-download.js')],
+    {deps:['game-build'],requires:['build/mines.html','build/mines.nes'],
+      metric:m(/(\d+) bytes saved/,'bytes'),timeout:30});
+
   add('page-places',[js('player/test/page-levels.js','--places')],
     {deps:['game-build'],requires:['build/mines.html','build/title/game.sym','build/olmec-game/olmec-game.sym','build/levels/forth/gen.nes'],
       metric:m(/(\d+) named seed variants/,'seed variants'),timeout:60});

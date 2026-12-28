@@ -210,9 +210,13 @@
   sideways.addEventListener?.('change', place);
   $('keys').open = !matchMedia('(pointer: coarse)').matches;
   $('remix').hidden = !/(^|\.)berrry\.app$/.test(location.hostname);
-  for (const id of ['github', 'remix']) {         // the sheet has its own copies, in a new tab: the game goes on here
+  for (const id of ['github', 'remix', 'download']) {   // the sheet has its own copies, in a new tab: the game goes on here
     const link = $(id).cloneNode(true);
     link.id = 'menu-' + id; link.target = '_blank'; link.rel = 'noopener';
+    link.onclick = $(id).onclick;
     $('about').before(link);
   }
+  const help = $('rom-help').cloneNode(true);
+  help.removeAttribute('id'); help.querySelector('a').target = '_blank';
+  $('menu-links').append(help);
 }

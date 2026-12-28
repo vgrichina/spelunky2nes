@@ -80,9 +80,12 @@ canvas { image-rendering: pixelated; background: #000; }
 .link small { display: block; margin-top: 5px; font: 500 16px/1 var(--plain); letter-spacing: 0; }
 .link::after { flex: none; content: ""; width: 12px; height: 12px; margin-top: 4px; border: solid; border-width: 4px 4px 0 0; transform: rotate(45deg); transition: translate .15s; }
 .link:hover::after { translate: 4px; }
-#remix, #github { color: var(--ink); text-shadow: 0 1px 0 #ffeebc8c; box-shadow: var(--raised), 0 5px 0 #2a1a0a; }
+#download { text-align: left; } #download::after { margin-top: -4px; transform: rotate(135deg); } #download:hover::after { translate: 0 4px; }
+.rom-help { grid-column: 1 / -1; font-size: 16px; line-height: 1.25; }
+.rom-help a { color: var(--lamp); text-underline-offset: 3px; margin: 0 -4px; padding: 14px 4px; }
+#remix, #github, #download { color: var(--ink); text-shadow: 0 1px 0 #ffeebc8c; box-shadow: var(--raised), 0 5px 0 #2a1a0a; }
 #remix { background: var(--rivets), linear-gradient(#ffcd6b, #f3a727 55%, #d98a14); }
-#github { background: var(--rivets), var(--horn); }
+#github, #download { background: var(--rivets), var(--horn); }
 .link:active { box-shadow: var(--pushed); }
 summary { padding: 11px 0; min-height: 44px; cursor: pointer; }
 summary::marker { color: var(--lamp); }
@@ -117,7 +120,8 @@ summary::marker { color: var(--lamp); }
   #room { order: 1; height: min(96vw, 72svh); min-height: 240px; }
   #pad { order: 2; } #dock { order: 3; } #links { order: 4; } .name { order: 5; } #keys { order: 6; } #more { order: 7; }
   #links, .name, #keys, #more { width: min(100%, 560px); padding-inline: 20px; }
-  #links { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); padding-top: 16px; }
+  #links { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: 16px; }
+  #remix:not([hidden]) ~ #download { grid-column: 1 / -1; }
   #links .link { min-height: 62px; font-size: 22px; }
   @media (max-width: 480px) { #links .link::after { display: none; } }
   .name { padding-top: 34px; padding-bottom: 14px; } #more { padding-bottom: 34px; }
@@ -336,7 +340,7 @@ summary::marker { color: var(--lamp); }
   #stage.short { --bar: 0px; }
   .short #pad { order: 2; } .short #dock { order: 3; }
   #stage:fullscreen.short { --bar: 46px; } #stage:fullscreen.short #dock { min-height: 46px; } #stage:fullscreen.short #dock { order: 2; } #stage:fullscreen.short #pad { order: 3; }
-  #links { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; padding-inline: 16px; }
+  #links { gap: 8px; padding-inline: 16px; }
   #links .link { padding-inline: 12px; font-size: clamp(19px, 5.6vw, 22px); } #links .link::after { display: none; }
 }
 @media (pointer: coarse) and (orientation: landscape) {
@@ -373,7 +377,8 @@ summary::marker { color: var(--lamp); }
   .over #pad::before, .over #pad > .seam { display: none; }
   #pad { --rim: 3px; }
   #tools { margin-top: 0; }
-  #links { grid-auto-flow: column; padding: 24px 20px 6px; } .link { min-width: 230px; }
+  #links { grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 560px); padding: 24px 20px 6px; }
+  #remix:not([hidden]) ~ #download { grid-column: 1 / -1; }
   .name { padding: 30px 20px 10px; text-align: center; } #more { padding-bottom: 30px; }
 }
 /* sideways without a full-screen button (an iPhone): the first row is far higher than the screen and the game sticks in it, so that
@@ -417,6 +422,7 @@ summary::marker { color: var(--lamp); }
 #menu-links { margin-top: 10px; padding-top: 11px; border-top: 2px dashed #c99d5e8c; }
 #menu-links .link { justify-content: center; background: var(--rivets), var(--horn); color: var(--ink); text-shadow: 0 1px 0 #ffeebc8c; box-shadow: var(--raised); }
 #menu-links .link small, #menu-links .link::after { display: none; }
+#menu-links .rom-help { min-height: 0; padding: 0; font-size: 16px; }
 @media (prefers-reduced-motion: no-preference) {
   #menu[open] { animation: rise .18s ease-out; }
   #hint svg:first-child { animation: beckon 1.3s ease-in-out 8; }

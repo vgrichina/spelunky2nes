@@ -354,6 +354,16 @@ function betweenReview(before,after,global,text){
   }
   return sheet;
 }
+// A frame in more than one colour row, such as the jetpack, from its parts.
+function layersOf(f,a,tiles){
+  const {w,h}=f.original,im=image(w,h);
+  for(const {key,attr,dx,dy} of f.parts){
+    const tile=tiles.get(key),indices=Buffer.alloc(128);
+    for(let y=0;y<16;y++)for(let x=0;x<8;x++)indices[y*8+x]=tile[(attr&128?15-y:y)*8+(attr&64?7-x:x)];
+    blit(im,render(indices,8,16,FRONT_SPR[attr&3],true),dx+a.ox,dy+a.oy);
+  }
+  return im;
+}
 function packFrontSprites(src,base,out,physicalBase4K,text){
   const moving=references(src,ACTORS),tally=references(src,['oTransition']),global=new Map(),old=new Map(base.animations.map(a=>[a.name,a]));
   for(const a of base.animations)if(a.group==='hero'&&!a.variant||a.group==='whip')if(!moving.has(a.name))moving.set(a.name,['Title controls: existing mine actor']);
@@ -362,7 +372,7 @@ function packFrontSprites(src,base,out,physicalBase4K,text){
     const count=moving.has(name)?src.sprites.get(name).n:1,prior=old.get(name);let a;
     const frontOverride=/^sDamsel/.test(name)||name==='sSmoochHeart';
     if(prior&&prior.frames.length>=count&&!frontOverride){
-      a={...prior,frames:prior.frames.slice(0,count).map(f=>({...f,rendered:render(f.p,f.original.w,f.original.h,FRONT_SPR[prior.pal],true)})),timing:moving.has(name)?prior.timing:timing(name,1)};
+      a={...prior,frames:prior.frames.slice(0,count).map(f=>({...f,rendered:f.multi?layersOf(f,prior,base.global):render(f.p,f.original.w,f.original.h,FRONT_SPR[prior.pal],true)})),timing:moving.has(name)?prior.timing:timing(name,1)};
       for(const f of a.frames)for(const t of f.parts)global.set(t.key,base.global.get(t.key));
     }else{a=convert(src,name,count,global);if(prior&&moving.has(name))a.timing=prior.timing;}
     a.source=[...(moving.get(name)??[]),...(tally.get(name)??[])];a.tally=tally.has(name);a.moving=moving.has(name);

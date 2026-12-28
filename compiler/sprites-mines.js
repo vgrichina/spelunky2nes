@@ -92,11 +92,35 @@ function basicAccents(original,ice,ox,oy){
     [3,maskedSprite(original,{ed1c24:1}),ordinary[7]]];
 }
 const WORN_CAPE={'261410':1,'632f1d':1,c87a2c:2,fcff21:2,ffffff:3};
-const JET_REFLECTION={'00aeef':3,'6dcff6':3,c0c0c0:3,ffffff:3};
-function wornJet(original,ice,palette){
-  const metal=maskedSprite(original,ice?{...JET_REFLECTION,'00aeef':2,'6dcff6':2}:JET_REFLECTION);
-  const body=Buffer.alloc(metal.length).map((_,i)=>original.data[i*4+3]>=128&&!metal[i]?1:0);
+// The jetpack, on the ground and worn: dark blues in half dots, light dots in
+// the shine, and its button and caps in the grey row. Ice has a light blue there.
+const JET_DARK=new Set(['002157','003471']),JET_SHINE=new Set(['00aeef','6dcff6']);
+const JET_METAL={'404040':2,'808080':2,c0c0c0:3,ffffff:3};
+// solid: for levels with an altar, see altar-tiles.js.
+function jetLayers(original,ice,palette,solid=false){
+  const w=original.w,body=Buffer.alloc(w*original.h),metal=Buffer.alloc(w*original.h);
+  for(let i=0;i<body.length;i++){
+    if(original.data[i*4+3]<128)continue;
+    const rgb=original.data.subarray(i*4,i*4+3).toString('hex'),x=i%w,y=Math.floor(i/w);
+    if(rgb==='000000')continue;
+    if(JET_METAL[rgb])metal[i]=JET_METAL[rgb];
+    else if(JET_SHINE.has(rgb)&&ice)metal[i]=2;
+    else if(JET_SHINE.has(rgb)&&(solid||!(y&1)&&(x&3)===(y&2)))metal[i]=3;
+    else body[i]=JET_DARK.has(rgb)&&!solid?(x+y&1)^1:1;
+  }
   return [[1,body,palette[1]],[2,metal,palette[2]]];
+}
+// The bat: its two darker shades in half dots, the lighter ones solid. The right
+// side uses the mirrored dots, so both sides share their tiles.
+const BAT_INK={'000000':0,'1b0a24':'half','22123d':'half','2b1c45':1,'482b69':1,f2f0e7:3};
+function batPixels(name,original,solid=false){
+  const w=original.w;
+  return Buffer.alloc(w*original.h).map((_,i)=>{
+    if(original.data[i*4+3]<128)return 0;
+    const rgb=original.data.subarray(i*4,i*4+3).toString('hex'),ink=BAT_INK[rgb],x=name==='sBatRight'?w-1-i%w:i%w;
+    if(ink===undefined)throw Error(`Unknown bat colour in ${name}: ${rgb}`);
+    return ink==='half'?solid?1:(x+Math.floor(i/w)&1)^1:ink;
+  });
 }
 const POSE_COLOURS={
   DAMSEL: [3,DAMSEL_MAP,DAMSEL_PALETTE], DAMSEL_HEAD: [0,DAMSEL_ACCENT,SPR[0]], TUNNEL: [0,TUNNEL_FALLBACK,TUNNEL_PALETTE],
@@ -161,7 +185,7 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
       const block=name==='sBlock',crate=/^sCrate(?:Open)?$/.test(name);
       const colors=gem(name,true),item=matchItems?itemColour(name,originals,area,itemPalettes):undefined;
       const head=group==='heroHead',basicHead=m.variant==='BASIC_HEAD';
-      const cape=name.startsWith('sWearCape'),jet=name.startsWith('sWearJet');
+      const cape=name.startsWith('sWearCape'),jet=/^s(?:WearJet|Jetpack(?:Right|Left)$)/.test(name);
       const poseColours=m.variant==='TUNNEL_HEAD'?[2,tunnelHeadMap(ice),ice?TUNNEL_ICE_HEAD:TUNNEL_HEAD]:TUNNEL_BACK.test(name)?[0,TUNNEL_BACK_MAP,TUNNEL_PALETTE]:POSE_COLOURS[m.variant];
       const wall=WALL_SPRITES.test(name),warmKeeper=warmShop&&group==='shopkeeper';
       const pal=cape?3:jet||wall?1:item?.pal??colors?.pal??poseColours?.[0]??(/^s(?:GoldIdol|CrystalSkull)$/.test(name)?(name==='sGoldIdol'?3:2):block?2:crate||warmKeeper?0:forced??choose(histogram(originals,true),SPR,true)),frames=[];
@@ -170,7 +194,7 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
         const map=colors?.map??poseColours?.[1]??(warmKeeper?WARM_SHOPKEEPER_MAP:group==='hero'?HERO_MAP:name==='sGoldIdol'?CREATURE_MAPS.idol:/^sBombArrow/.test(name)?BOMB_ARROW_MAP:name==='sBullet'?BULLET_MAP:block?{'272018':1,'493c2f':1,'70674e':2,'ad9b68':3}:crate?{'2c1613':1,'7b5443':1,'b7875c':2,'e4c072':3}:CREATURE_MAPS[group]);
         const original=block&&blockLook?blockLook.original:originals[i];
         const warmIcon = i === 0 && PICKUP_ICON.test(name);
-        const p=warmIcon?maskedSprite(original,PICKUP_WARM):cape?maskedSprite(original,WORN_CAPE):item?quantize(original,inks,true,item.map):wall?wallSprite(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
+        const p=warmIcon?maskedSprite(original,PICKUP_WARM):cape?maskedSprite(original,WORN_CAPE):item?quantize(original,inks,true,item.map):wall?wallSprite(name,original):group==='bat'?batPixels(name,original):m.variant==='TUNNEL_HEAD'||m.variant==='TUNNEL'||m.variant==='DAMSEL_HEAD'?maskedSprite(original,map):digits(`${name}-${i}`,m.w,m.h)||quantize(original,inks,true,map);
         const formerDamsel=group==='damsel'?Buffer.from(p):null;
         if(formerDamsel)damselBody(original,p);
         if(m.variant==='DAMSEL'||m.variant==='DAMSEL_HEAD')for(const i of damselOutline(original).rim)p[i]=0;
@@ -182,9 +206,9 @@ function gather(src,ice=false,warmShop=ice,area=0,itemPalettes=SPR,blockLook,mat
           }
         }
         if(head&&!basicHead)clipped+=narrow(p,m.w,m.h);
-        const layers=jet?wornJet(original,ice,itemPalettes):basicHead?basicAccents(original,ice,m.ox,m.oy):block&&blockLook?blockLayers(blockLook.p,area,itemPalettes):
+        const layers=jet?jetLayers(original,ice,itemPalettes):basicHead?basicAccents(original,ice,m.ox,m.oy):block&&blockLook?blockLayers(blockLook.p,area,itemPalettes):
           [[warmIcon?0:pal,p,warmIcon?itemPalettes[0]:group==='ghost'?GHOST_PALETTE:item?itemPalettes[pal]:inks]];
-        if(item?.glint){
+        if(item?.glint&&!jet){
           const glint=maskedSprite(original,item.glint);
           glint.forEach((ink,i)=>{if(ink)p[i]=0;});
           layers.push([2,glint,itemPalettes[2]]);
@@ -343,4 +367,4 @@ function sprites(src,themed=false,ice=false,warmShop=ice,area=0,blockLook){
   const hudHeart = themed ? ['left', 'right'].map(side => digits('mine-heart-' + side, 8, 16)) : undefined;
   return {...gathered,pages:encoded,meta,palettes,hudHeart};
 }
-module.exports={sprites,gather,SPR,ICE_SPR,TEMPLE_SPR,HERO,HERO_MAP,GHOST_PALETTE,COMPASS_ARROWS,split,canonical,pack,encodePage};
+module.exports={sprites,gather,jetLayers,batPixels,SPR,ICE_SPR,TEMPLE_SPR,HERO,HERO_MAP,GHOST_PALETTE,COMPASS_ARROWS,split,canonical,pack,encodePage};

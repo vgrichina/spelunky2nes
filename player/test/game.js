@@ -55,6 +55,15 @@ const mineColours = colourPictures(window, pages);
 let colourArt = mineColours;
 const pieces = (page, n) => { const f = pages[page].frames, at = f.readUInt16LE(1 + 2 * n); return Array.from({ length: f[at] }, (_, i) => [...f.subarray(at + 1 + 4 * i, at + 5 + 4 * i)]); };
 // Back-to-front dots: x, y, colour, piece top, piece left, original OAM piece index.
+// With the wall's teal in the sprites the jetpack and the Jungle's bat have solid tiles: compiler/altar-tiles.js.
+let solidArea = 0, solidTiles = null;
+function useSolidTiles(area) {
+  const { COPIES, solids } = require('../../compiler/altar-tiles');
+  if (!COPIES[area]) area = 0;
+  if (area === solidArea) return;
+  solidArea = area; dots.clear();
+  solidTiles = area ? solids(require('../../compiler/art-images').source(path.join(__dirname, '../../build/orig')), area) : null;
+}
 const dots = new Map(), dotsOf = (page, n, flip) => {
   const key = page + ' ' + n + flip;
   if (dots.has(key)) return dots.get(key);
@@ -63,8 +72,10 @@ const dots = new Map(), dotsOf = (page, n, flip) => {
   for (let piece = frame.length - 1; piece >= 0; piece--) {
     const [dy, tile, a, dx] = frame[piece];
     const attr = flip ? a ^ 64 : a, left = flip ? -8 - signed(dx) : signed(dx);
+    const chr = pages[page].pixels ?? spriteTiles, start = (pages[page].banks[n] === 255 ? (tile & 1) * 4 + (tile >> 6) : pages[page].banks[n]) * 1024 + (tile & 62) * 16;
+    const solid = solidTiles?.get(Buffer.from(chr.subarray(start, start + 32)).toString('hex'))?.tile;
     for (let y = 0; y < 16; y++) for (let x = 0; x < 8; x++) {
-      const v = attr & 128 ? 15 - y : y, p = bits(pages[page].pixels ?? spriteTiles, (pages[page].banks[n] === 255 ? (tile & 1) * 4 + (tile >> 6) : pages[page].banks[n]) * 1024 + (tile & 62) * 16 + v + (v & 8), attr & 64 ? 7 - x : x);
+      const v = attr & 128 ? 15 - y : y, p = bits(solid ?? chr, (solid ? 0 : start) + v + (v & 8), attr & 64 ? 7 - x : x);
       if (p) out.push(left + x, signed(dy) + y, 16 + (attr & 3) * 4 + p, signed(dy), left, piece);
     }
   }
@@ -953,6 +964,10 @@ function follow(s, seed, level, g, progress) {
   assert.equal(s.byte('H_ROPECOUNT'), 0, 'ropes at the start of a level');
   const variant = g.flags.dark ? 2 : SHOPS.indexOf(g.flags.shop) > 0 ? 0 : g.flags.altar ? 1 : -1;
   const colours = Buffer.from(level <= 4 && variant >= 0 ? levelVariants.subarray(variant * 32, (variant + 1) * 32) : pal);
+  // The statue's head is a sprite: with an altar in the level its blue is the teal of
+  // the wall. The Ice Caves and the City of Gold (brown stone at 9) have blue walls.
+  if (g.flags.altar && !(level >= 9 && level <= 12) && colours[9] !== 0x17) colours[21] = 0x0C;
+  useSolidTiles(colours[21] === 0x0C ? level - 1 >> 2 : 0);
   if (g.state.isTunnelMan) {
     colours.set(TUNNEL_PALETTE.slice(1), 17);
     if (level >= 9 && level <= 12) colours[25] = TUNNEL_ICE_HEAD[1];

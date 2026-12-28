@@ -48,7 +48,18 @@ CODE LEVEL_SHADE ( darkness -- ) \ prepare the colours, then send them during vb
   pha
   lda #3
   sta $5115
-  ldy #31
+  lda HFLAGS                 \ a level with an altar: the statue's head is a sprite and takes
+  and #8                     \ the wall's teal. The Ice Caves and the City of Gold have blue walls
+  beq wall
+  lda AREA_NUMBER
+  cmp #2
+  beq wall
+  lda LEVEL_PALETTE+9
+  cmp #$17
+  beq wall
+  lda #$0C
+  sta LEVEL_PALETTE+$15
+wall: ldy #31
 shade:
   lda LEVEL_PALETTE,y
   jsr PALETTE_SHADE
