@@ -90,11 +90,44 @@ const BLOCK_LAYERS=[
   [[2,[1,2,2,3]]],
   [[2,[1,0,2,3]],[0,[0,1,0,0]]],
   null, // Ice also uses the pixel positions to keep its lower and right bevel dark.
-  [[2,[1,0,2,0]],[0,[0,1,0,3]]],
+  [[2,[1,1,2,3]]], // One grey row, as in its resting tile.
   [[2,[1,0,2,3]],[0,[0,1,0,0]]],
 ];
 const ICE_BLOCK={'070c10':0,'002157':1,'003471':1,'0072bc':2,'6dcff6':2,ffffff:3};
 const BLOCK={'272018':0,'493c2f':1,'70674e':2,ad9b68:3};
+// The Temple's first background row is olive stone. What is grey in the
+// source, or grey as a sprite, rests in the grey row. Each source colour has
+// one ink, the same as in the sprite, with black for the sprite's dark ink.
+const GREY_STONE={'808080':2,'493c2f':2,'70674e':2,c00000:2,ad9b68:3,'897158':3,c0c0c0:3,ffffff:3,ff9519:3,fcff21:3};
+const LIT_TRAP={...GREY_STONE,c00000:0};
+const GREY_BONE={'202020':2,'404040':2,'808080':2,c0c0c0:3,ffffff:3,ffd8b5:3};
+const TEMPLE_GREY=[
+  [/^sBlock$/,{'70674e':2,ad9b68:3}],
+  [/^s(?:SmashTrap(?:Lit)?|ThwompTrap|Door)(?:_\d+)*$/,GREY_STONE],
+  [/^sArrowTrap(?:Left|Right)Lit(?:_\d+)?$/,LIT_TRAP],
+  [/^s(?:(?:Fake)?BonesLeft|Kapala)$/,GREY_BONE],
+  [/^sLamp(?:_\d+)?$/,{...GREY_BONE,'616161':2,ff9519:3,fcff21:3}],
+  [/^sUdjatEye$/,{...GREY_BONE,'632f1d':2,c87a2c:3,ff9519:3,fcff21:3}],
+  [/^sSpikesBlood$/,{'606363':2,c00000:2,ff4040:2,a7a8a8:3,ffffff:3}],
+];
+// The City keeps its earlier masks where a tile can be spared. It has golden
+// blocks, and never the later lamp and trap frames, the thwomp or the Udjat
+// Eye. Three rare looks use the new masks there, with black for dark brown.
+const cityCopy=name=>!/^s(?:Block$|Lamp_|ArrowTrap|SmashTrapLit$|SpikesBlood$|Kapala$|ThwompTrap|UdjatEye)/.test(name);
+// Metal on wood and on the rope stays out of the olive ink. The flare
+// crate's planks are brown, as in its sprite.
+const TEMPLE_WOOD=[
+  [/^sSign/,{'404040':1,'808080':3}],[/^sRopeTop$/,{'404040':1}],[/^sFlareCrate/,{'7b5443':1}],
+];
+function templeWood(name,original,p){
+  const map=TEMPLE_WOOD.find(([names])=>names.test(name))?.[1];
+  return map?p.map((ink,i)=>map[original.data.subarray(i*4,i*4+3).toString('hex')]??ink):p;
+}
+function templeGrey(name,original){
+  const map=TEMPLE_GREY.find(([names])=>names.test(name))?.[1];
+  return map&&Buffer.alloc(256).map((_,i)=>original.data[i*4+3]<128?0:
+    map[original.data.subarray(i*4,i*4+3).toString('hex')]??0);
+}
 function blockLayers(indices,area,palettes){
   if(area===2){
     const body=[0,2,2,3];
@@ -103,4 +136,4 @@ function blockLayers(indices,area,palettes){
   }
   return BLOCK_LAYERS[area].map(([pal,map])=>[pal,indices.map(i=>map[i]),palettes[pal]]);
 }
-module.exports={itemColour,itemTile,blockLayers,ICE_BLOCK,BLOCK};
+module.exports={itemColour,itemTile,blockLayers,ICE_BLOCK,BLOCK,templeGrey,templeWood,cityCopy};

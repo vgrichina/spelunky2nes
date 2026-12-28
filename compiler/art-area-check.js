@@ -54,6 +54,25 @@ function check(root,out,name){
       assert.equal(rest[thing.id],0,thing.name+' stays in OAM at rest');
       assert.equal(shop[thing.id],0,thing.name+' stays in OAM when priced');
     }
+    if(name==='temple'){
+      assert.deepEqual([...pal.subarray(0,4)],[0x0f,0x07,0x18,0x37]);
+      assert.deepEqual([...pal.subarray(4,12)],[0x0f,0x18,0x27,0x38,0x0f,0x0c,0x2d,0x3d]);
+      assert.deepEqual(CITY_PALETTES,[[0x0f,0x07,0x27,0x38],[0x0f,0x07,0x17,0x38],[0x0f,0x17,0x19,0x38],[0x0f,0x01,0x16,0x37]]);
+      // A grey thing keeps its body and light inks when it starts to move.
+      const row=[...pal.subarray(8,12)],resting={sBlock:'sBlock',sFakeBonesLeft:'sFakeBonesLeft',sBonesLeft:'sBonesLeft',
+        sKapala:'sKapala',sUdjatEye:'sUdjatEye',sLamp:'sLampItem',sSmashTrap:'sGiantTikiHead',sSmashTrapLit:'sGTHHole'};
+      for(const [n,moving] of Object.entries(resting)){
+        const l=bg.looks[bg.names[n]],f=sp.animations.find(a=>a.name===moving).frames[0],inks=new Map();
+        assert.equal(l.pal,2,n+' grey row');
+        assert(f.parts.every(p=>(p.attr&3)===2),moving+' grey sprite row');
+        const colour=(im,i)=>im.data[i*4+3]<128?'':im.data.subarray(i*4,i*4+3).toString('hex');
+        f.p.forEach((ink,i)=>{if(colour(f.original,i))inks.set(colour(f.original,i),ink===1?0:ink);});
+        l.p.forEach((ink,i)=>assert.equal(ink,colour(l.original,i)?inks.get(colour(l.original,i)):0,n+' rest and move ink '+i));
+        assert.equal(row[2],pal[16+2*4+2],n+' body colour');
+      }
+      for(const l of bg.looks.filter(Boolean))if(/^s(?:SmashTrap|Door|CeilingTrap|ArrowTrap|SpikesBlood|Lamp(?!Red))/.test(l.name))
+        assert.equal(l.pal,2,l.name+' grey row');
+    }
   }else assert.equal(pal[4*bg.wallPalette+1],pal[21],'wall and sprite inks');
   if(name!=='jungle'){
     for(let y=0;y<2;y++)for(let x=0;x<4;x++){
@@ -62,10 +81,13 @@ function check(root,out,name){
     }
   }
   if(name==='ice'||name==='temple'){
-    assert.equal(bg.looks.length,255);
+    // The Temple's skull block and closed ceiling trap have equal pixels.
+    const used=name==='temple'?254:255;
+    assert.equal(bg.looks.length,used);
+    if(name==='temple')assert.equal(bg.names.sSkullBlock,bg.names.sCeilingTrapS);
     assert.equal(bg.excluded.length,areas[name].reclaimLooks.length);
-    // The table still has 256 slots. The last LOOK is free.
-    for(let i=255;i<looks.length;i+=256)assert.equal(looks[i],0,name+' unused LOOK $FF');
+    // The table still has 256 slots. The rest are free.
+    for(let i=0;i<looks.length;i++)if(i%256>=used)assert.equal(looks[i],0,name+' unused LOOK '+i%256);
   }
   if(name==='temple'){
     for(let x=0;x<5;x++)assert(bg.looks[bg.names[`bgCaveTop2_${x}_0`]],'Missing temple jungle ledge '+x);
@@ -235,7 +257,7 @@ function check(root,out,name){
     }
     // Brick inks follow the source shades everywhere, including the highlights.
     const stone={'000000':0,'261410':0,'272018':0,'493c2f':1,'70674e':2,ad9b68:3,'182808':1,'406618':2,c1b58e:2};
-    assert.deepEqual([...pal.subarray(0,4)],name==='temple'?[0x0f,0x07,0x2d,0x37]:[0x0f,0x07,0x18,0x3d]);
+    assert.deepEqual([...pal.subarray(0,4)],name==='temple'?[0x0f,0x07,0x18,0x37]:[0x0f,0x07,0x18,0x3d]);
     for(const [n,id] of Object.entries(bg.names))if(/^sTemple(?!Gold)/.test(n)){
       const l=bg.looks[id];
       assert.equal(l.pal,0,n+' brick palette');

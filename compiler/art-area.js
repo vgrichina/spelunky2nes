@@ -16,14 +16,14 @@ const {PIRANHA_GREY}=require('./creature-colour-fixups');
 const {overlayRope,ropeReview}=require('./art-ropes');
 const {creatureStates}=require('./art-creatures');
 const {page,tag,palettes}=require('./art-preview');
-const {areas}=require('./art-area-config');
+const {areas,TEMPLE_STONE_INKS}=require('./art-area-config');
 const {cityArt,PALETTES:CITY_PALETTES}=require('./art-city');
 const {WALL_PALETTE,COOL_TEMPLE_PROPS,wallPicture,wallCell,wallShades,foliage}=require('./art-wall');
 const {jewel,phaseArt,writeBoss,renderBossPhase,compareBossPalettes,OLMEC_STONE,AWAKE_ROW,AWAKE_GOLD,BOSS_BANKS}=require('./art-boss');
 const {things,THING}=require('./things');
 const json=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),JSON.stringify(value,null,2)+'\n');
 const write=(dir,name,value)=>fs.writeFileSync(path.join(dir,name),value);
-const {itemTile,ICE_BLOCK,BLOCK}=require('./art-item-colours');
+const {itemTile,ICE_BLOCK,BLOCK,templeGrey,templeWood,cityCopy}=require('./art-item-colours');
 const ICE_FACE=/^s(?:Ice(?!Block$)|FrozenIce$)/;
 const ICE_FACE_RAMP=[0x0f,0x21,0x11,0x31];
 const ICE_FACE_INKS={'6dcff6':1,'003471':2};
@@ -106,7 +106,7 @@ function areaBackground(src,base,area){
   const goldPalette=[15,area.goldEarth,0x27,0x38];
   const jungle=area.number===1,ice=area.number===2,temple=area.number===3,wallInkPalette=ice?0:WALL_PALETTE,wallPalette=temple?TEMPLE_WALL_PALETTE:wallInkPalette;
   const olmec=area.number===4, plainBrick=name=>/^sTemple(?!Gold)/.test(name);
-  const displayPalette=pal=>(jungle||olmec)&&pal===3?TEAL_ROW:ice&&pal===0?ICE_FACE_RAMP:olmec&&pal===0?OLMEC_STONE:pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
+  const displayPalette=pal=>(jungle||olmec)&&pal===3?TEAL_ROW:ice&&pal===0?ICE_FACE_RAMP:olmec&&pal===0?OLMEC_STONE:temple&&pal===0?area.stone:pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
   const sourceLooks=ice?[]:null,iceQuarters=ice?Buffer.alloc(1024,255):null;
   if(ice)palettes[3]=[BG[3][0],0x14,BG[3][2],BG[3][3]];
   if(temple) {
@@ -138,11 +138,18 @@ function areaBackground(src,base,area){
       p=p.map(v=>v===1?0:v);
     }
     const key=pal+':'+p.toString('hex')+(options.distinct?':'+name:blackWall?':black wall':'');let id=byPixels.get(key);
-    const templePixels=temple&&pal===1?p:null;
+    let templePixels=temple&&pal===1?p:null;
     const ore=/^sBrickGold(?:Big)?$/.test(name)&&area.number===1;
     const oreName=ore?name.replace('Brick','Lush'):name;
     ({palette:pal,pixels:p}=goldLook(oreName,ore?src.sprite(oreName):original,pal,p,palettes,area));
     pal=propRow(name,pal,p);
+    const grey=temple?templeGrey(name,original):undefined;
+    if(grey){templePixels=cityCopy(name)?templePixels??p:null;pal=TEMPLE_WALL_PALETTE;p=grey;}
+    else if(temple&&pal===0){
+      const same=templePixels===p;
+      p=templeWood(name,original,p);
+      if(same)templePixels=p;
+    }
     // Both stone rows share black, brown and the light grey. Move the props
     // to BG0 to keep the original gold floor and waking palette on BG1.
     if(olmec&&pal===AWAKE_ROW)pal=0;
@@ -213,6 +220,8 @@ function areaBackground(src,base,area){
     pal=pal??choose(histogram([original],false),palettes,false);p=p??quantize(original,palettes[pal],false);
     ({palette:pal,pixels:p}=goldLook(name,original,pal,p,palettes,area));
     pal=propRow(name,pal,p);
+    const grey=temple?templeGrey(name,original):undefined;
+    if(grey){pal=TEMPLE_WALL_PALETTE;p=grey;}
     if(ice)({pal,p}=iceBackground(name,original,pal,p));
     const {bank,ids}=banks.add(p),id=forms.length;
     forms.push([...ids,pal<<6|bank]);formNames[name]=id;
@@ -275,7 +284,7 @@ function areaBackground(src,base,area){
       preferred=0;map={'261410':0,'63461d':1,'8e7c25':1,'c8ae2c':1,'406618':2,'8dc63f':3,'182808':0,'422e13':1,'8e5925':1};
     }else if(plainBrick(name)){
       preferred=area.number>=3?0:2;map={'261410':0,'272018':0,'493c2f':1,'70674e':2,ad9b68:3};
-      if(temple||olmec)Object.assign(map,{'000000':0,'182808':1,'406618':2,c1b58e:2});
+      if(temple||olmec)map=TEMPLE_STONE_INKS;
     }
     else if(area.number===2&&/^sMoai/.test(name)){
       // The face and the chamber are made of the same blue stone.
@@ -363,6 +372,7 @@ function areaBackground(src,base,area){
   if(jungle||olmec)palettes[3]=TEAL_ROW;
   if(ice)palettes[0]=ICE_FACE_RAMP;
   const city=temple?cityArt(src,{looks,names,bins,banks}):null;
+  if(temple)palettes[0]=area.stone;
   if(olmec){palettes[0]=OLMEC_STONE;palettes[AWAKE_ROW]=AWAKE_GOLD;}
   return {looks,names,bins,chr:banks.bytes(),banks,palettes,parts,timings,forms,formNames,review,city,excluded,sourceLooks,iceQuarters,wallPalette:ice?1:wallPalette};
 }
@@ -851,7 +861,7 @@ function buildArea(root,out,name){
   const block=(bg.sourceLooks??bg.looks)[bg.names.sBlock];
   const baseSP=sprites(src,false,name==='ice',name==='ice'||name==='temple',area.number,block);
   const sp=areaSprites(src,name==='olmec'?bossCommon(baseSP):baseSP,area),stream=compactBanks(sp);
-  const h=areaHud(src,name==='ice'?area.ramp:bg.palettes[0]),rest=areaRest(src,sp,area.number);
+  const h=areaHud(src,name==='ice'||name==='temple'?area.ramp:bg.palettes[0]),rest=areaRest(src,sp,area.number);
   const pal=Buffer.from([...bg.palettes.flat(),...sp.palettes.flat()]),lighting=tables(bg,pal);
   const boss=name==='olmec'?phaseArt(src,bg.palettes):null;
   const bossBytes=boss?Math.min(boss.chr.length,BOSS_BANKS*4096):0;

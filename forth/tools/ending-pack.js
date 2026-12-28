@@ -9,8 +9,8 @@ const fs = require('fs'), path = require('path');
 const { assemble } = require('./asm');
 const FIXUP_DRAW = 0xbde0, CHAIN_DRAW = 0xbe40;
 const { image, blit, crop, source } = require('../../compiler/art-images'), { quantize, histogram, choose } = require('../../compiler/art-colour'), { BackgroundBanks, planar } = require('../../compiler/tiles-mines');
-const { DAY } = require('../../compiler/art-front-background');
-const { CHEST_MAP } = require('../../compiler/art-front-sprites'), { CREDITS } = require('../../reference/front'), between = require('./between-pack');
+const { DAY } = require('../../compiler/art-front-background'), { endingStyle } = require('../../compiler/art-screen-pack');
+const { CREDITS } = require('../../reference/front'), between = require('./between-pack');
 const root = path.join(__dirname, '../..'), ART = path.join(root, 'build/art/screens'), BANK = 86, CREDITS_BANK = 62, DATA = 63, CHR = 181, FONT = 183, TEMPLE = 184, BIG = 186, LAVA = 187;
 const HERO_DATA = [DATA, 78, 79], HERO_CHR = [CHR, 196, 198];
 const SONGS = { victory: 60, credits: 61 }, EFFECTS = 96;                              // PRG banks: PLAN.md has 56-63 for the sound; no song needs 62 and 63
@@ -60,12 +60,6 @@ function pictures(hero = 0) {
 }
 
 // --- the temple: rEnd, 640 wide. oEndPlat and the closed chest are part of it ---
-const WALL = { '000000': 0, '070c10': 0, '10171f': 1, '1b2634': 2 }, CHEST = ['2c1613', '7b5443', 'b7875c', '926f51', 'e4c072'];
-const count = (cell, keys) => { let n = 0; for (let i = 0; i < cell.data.length; i += 4) if (keys.includes(cell.data.subarray(i, i + 3).toString('hex'))) n++; return n; };
-function look(cell) { // as compiler/art-screen-pack.js does it
-  if (count(cell, CHEST)) return { pal: 1, map: { ...WALL, ...CHEST_MAP, '000000': 0, '10171f': 0, '1b2634': 0 } };
-  if (count(cell, ['070c10', '10171f', '1b2634']) > 70) return { pal: 2, map: WALL };
-}
 function room(src, open) {
   const { inst } = src.index.rooms.find(r => r.name === 'rEnd'), im = image(640, 240), heads = new Map(); for (let i = 3; i < im.data.length; i += 4) im.data[i] = 255;
   for (const [, , o] of inst) if (!heads.has(o)) { const m = /^\/\/ sprite (\S+).*? depth (-?\d+)/.exec(fs.readFileSync(path.join(src.root, 'objects', o + '.gml'), 'utf8')); heads.set(o, m && src.sprites.has(m[1]) && o !== 'oPDummy' ? { sprite: m[1], depth: +m[2] } : null); }
@@ -79,7 +73,7 @@ function temple() {
   const src = source(path.join(root, 'build/orig')), pals = [0, 1, 2, 3].map(i => palette('ending').slice(4 * i, 4 * i + 4)), banks = new BackgroundBanks(255);
   const encode = im => { const out = Array.from({ length: 80 }, () => Buffer.alloc(60));
     for (let y = 0; y < 15; y++) for (let x = 0; x < 40; x++) {
-      const cell = crop(im, x * 16, y * 16, 16, 16), l = look(cell), pal = l?.pal ?? choose(histogram([cell], false), pals, false), { bank, ids } = banks.add(quantize(cell, pals[pal], false, l?.map));
+      const cell = crop(im, x * 16, y * 16, 16, 16), l = endingStyle(cell), pal = l?.pal ?? choose(histogram([cell], false), pals, false), { bank, ids } = banks.add(quantize(cell, pals[pal], false, l?.map));
       for (let q = 0; q < 4; q++) { const c = out[x * 2 + q % 2], r = y * 2 + (q >> 1); c[r] = ids[q]; c[r + 30] = pal << 6 | TEMPLE - 128 + bank; }
     } return out; };
   const shut = encode(room(src, false)), open = encode(room(src, true)), bytes = banks.bytes(); if (bytes.length > 2 * 4096) throw Error('the temple needs ' + bytes.length / 4096 + ' banks of tiles');
@@ -215,4 +209,4 @@ function linkChain(out) {
 }
 
 if (require.main === module) build(...process.argv.slice(2));
-module.exports = { linkChain, BANK, SONGS, EFFECTS, CHR, FONT, TEMPLE, BIG, LAVA, CREDITS_BANK, DATA, HERO_DATA, HERO_CHR, RECORD, FIRST, COLUMNS, SPRITES, pictures, temple, asset, letters, palette, room, look };
+module.exports = { linkChain, BANK, SONGS, EFFECTS, CHR, FONT, TEMPLE, BIG, LAVA, CREDITS_BANK, DATA, HERO_DATA, HERO_CHR, RECORD, FIRST, COLUMNS, SPRITES, pictures, temple, asset, letters, palette, room };

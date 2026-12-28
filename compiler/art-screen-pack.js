@@ -7,12 +7,27 @@ const {background,BG}=require('./tiles-mines');
 const {quantize}=require('./art-colour');
 const {sprites}=require('./sprites-mines');
 const {hud,screens,encodeScreen,fill}=require('./art-screens');
-const {areas}=require('./art-area-config');
+const {areas,TEMPLE_STONE_INKS}=require('./art-area-config');
+const {areaBackground}=require('./art-area');
 const {page,tag}=require('./art-preview');
 const assert=require('assert/strict');
 const {packFrontSprites,FRONT_SPR,WARM_FRONT_SPR,TUNNEL_FRONT_SPR,WARM_SCREENS,TUNNEL_SCREENS,BETWEEN_SCREENS,CHEST_MAP}=require('./art-front-sprites');
 const {palettes:BETWEEN_PEOPLE,writePeople}=require('./between-people');
-const {packFrontBackgrounds}=require('./art-front-background');
+const {packFrontBackgrounds,PLATFORM_MAP}=require('./art-front-background');
+
+// The room of the ending, in cells of 8 or 16 pixels. The still and the
+// moving shot (forth/tools/ending-pack.js) use the same rule.
+const STATUE={'000000':0,'070c10':0,'0e141b':0,'10171f':1,'151e28':1,'1b2634':2};
+const ENDING_ROCK={'000000':0,'180c0a':0,'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3};
+const CHEST_COLOURS=['2c1613','7b5443','b7875c','926f51','e4c072'];
+function endingStyle(cell){
+  if(countColours(cell,CHEST_COLOURS)>0)return {pal:1,map:{...STATUE,...ENDING_ROCK,...CHEST_MAP,'000000':0,'10171f':0,'151e28':0,'1b2634':0}};
+  // The bricks left of the cave are those of the Temple's levels.
+  if(countColours(cell,['261410'])>0&&countColours(cell,['493c2f','70674e','ad9b68'])>0)return {pal:0,map:TEMPLE_STONE_INKS};
+  if(countColours(cell,['261410','632f1d','8e5925'])>20)return {pal:1,map:ENDING_ROCK};
+  if(countColours(cell,Object.keys(PLATFORM_MAP))>0)return {pal:2,map:PLATFORM_MAP};
+  if(countColours(cell,Object.keys(STATUE).slice(1))>0)return {pal:2,map:STATUE};
+}
 
 // Render a still from supplied room data, using declared source sprite origins.
 function panel(src,name,left=32,skip=new Set()){
@@ -32,6 +47,25 @@ function panel(src,name,left=32,skip=new Set()){
 function countColours(cell,keys){
   let n=0;for(let i=0;i<cell.data.length;i+=4)if(keys.includes(cell.data.subarray(i,i+3).toString('hex')))n++;
   return n;
+}
+// The level completed screen of the Temple shows the bricks of its levels.
+function checkTempleStone(src,bg,original,encoded,palettes){
+  const level=areaBackground(src,bg,areas.temple),wanted=new Map(),seen=new Set();
+  for(const name of ['sTemple','sTempleUp']){
+    const l=level.looks[level.names[name]];
+    l.p.forEach((ink,i)=>wanted.set(l.original.data.subarray(i*4,i*4+3).toString('hex'),[ink,level.palettes[l.pal][ink]]));
+  }
+  for(let i=0;i<256*240;i++){
+    const x=i&255,y=i>>8,cell=(y>>3)*32+(x>>3);
+    if(x>=16&&x<240&&y>=24&&y<128||(x<16||x>=240)&&y>=168&&y<192)continue;  // the text and the two doors
+    const rgb=original.data.subarray(i*4,i*4+3).toString('hex');
+    if(!wanted.has(rgb)){assert.equal(rgb,'000000','level completed stone has an unknown colour');continue;}
+    const at=(encoded.exram[cell]&63)*4096+encoded.name[cell]*16+(y&7),bit=7-(x&7);
+    const ink=encoded.chr[at]>>bit&1|(encoded.chr[at+8]>>bit&1)<<1,row=palettes[encoded.exram[cell]>>6];
+    assert.deepEqual([ink,row[ink]],wanted.get(rgb),`level completed stone ${rgb} at ${x},${y}`);
+    seen.add(rgb);
+  }
+  for(const rgb of ['261410','272018','493c2f','70674e','ad9b68'])assert(seen.has(rgb),'level completed stone '+rgb);
 }
 // Adapt the supplied title assets to a compact two-tier NES lobby.
 // Doors and platform coordinates are published for the engine to consume.
@@ -100,20 +134,20 @@ function buildScreens(root,out){
     [[0x07,0x07,0x17],[0x07,0x17,0x27]],
     [[0x08,0x08,0x18],[0x08,0x18,0x19]],
     [[0x0c,0x0c,0x1c],[0x0c,0x1c,0x11]],
-    [[0x07,0x17,0x00],[0x07,0x17,0x37]],
+    [areas.temple.stone.slice(1),areas.temple.stone.slice(1)],
   ];
   const door={'000000':0,'070c10':0,'151e28':0,'34465b':1,'47617e':3};
   const dark=[
     {'180c0a':0,'261410':0,'632f1d':1,'8e5925':3,'c87a2c':3},
     {'261410':0,'63461d':2,'8e7c25':3,'c8ae2c':3},
     {'0b141e':0,'11323e':1,'115393':3,'1271d3':3},
-    {'261410':0,'272018':1,'493c2f':1,'70674e':3,'ad9b68':3},
+    TEMPLE_STONE_INKS,
   ];
   const ledge=[
     {'180c0a':0,'261410':0,'632f1d':1,'8e5925':2,'c87a2c':3},
     {'261410':0,'63461d':1,'8e7c25':2,'c8ae2c':2,'406618':2,'8dc63f':3},
     {'0b141e':0,'11323e':1,'115393':2,'1271d3':3},
-    {'261410':0,'272018':1,'493c2f':1,'70674e':2,'ad9b68':3},
+    TEMPLE_STONE_INKS,
   ];
   for(const [i] of areaNames.entries()){
     const original=panel(src,'rTransition'+(i+1),32,skip),art=fill(image(256,240));
@@ -125,17 +159,14 @@ function buildScreens(root,out){
     const tileStyle=(tile,x,y)=>{
       if(countColours(tile,['b8b8b8']))return {pal:3,map:{b8b8b8:3}};
       if((x<2||x>=30)&&y>=21&&y<24)return {pal:2,map:door};
-      // Temple cream is reserved for the edge of the walking ledge.
-      if(i===3)return y===24?{pal:1,map:ledge[i]}:{pal:0,map:dark[i]};
       if(y===0||y===16||y===24)return {pal:1,map:ledge[i]};
       return {pal:0,map:dark[i]};
     };
-    add('transition'+(i+1),original,encodeScreen(art,null,palettes,tileStyle),palettes,['time','loot','kills','money'].map((name,i)=>({name,col:12,row:7+i*2,width:12})));
+    const encoded=encodeScreen(art,null,palettes,tileStyle);
+    if(i===3)checkTempleStone(src,bg,art,encoded,palettes);
+    add('transition'+(i+1),original,encoded,palettes,['time','loot','kills','money'].map((name,i)=>({name,col:12,row:7+i*2,width:12})));
   }
-  const ending=panel(src,'rEnd',352,new Set(['oPDummy'])),endingPal=[areas.temple.ramp,BG[1],[15,1,0x2d,0x3d],[15,6,22,39]];
-  const wallMap={'000000':0,'070c10':0,'10171f':1,'1b2634':2};
-  const chestColours=['2c1613','7b5443','b7875c','926f51','e4c072'];
-  const endingStyle=cell=>has(cell,chestColours)>0?{pal:1,map:{...wallMap,...CHEST_MAP,'000000':0,'10171f':0,'1b2634':0}}:has(cell,['070c10','10171f','1b2634'])>70?{pal:2,map:wallMap}:undefined;
+  const ending=panel(src,'rEnd',352,new Set(['oPDummy'])),endingPal=[areas.temple.stone,BG[1],[15,0x0c,0x2d,0x3d],[15,6,22,39]];
   add('ending',ending,encodeScreen(ending,endingStyle,endingPal),endingPal);
   const end2=crop(src.sprite('sEnd2BG'),32,0,256,240);
   // This opaque still can use dark brown as its shared backdrop colour.
@@ -243,4 +274,4 @@ function buildScreens(root,out){
   console.log(`${entries.length} static screens plus front art, ${bank-152} 4KB CHR banks of 36 available`);
   return {entries,front,layers};
 }
-module.exports={buildScreens};
+module.exports={buildScreens,endingStyle};

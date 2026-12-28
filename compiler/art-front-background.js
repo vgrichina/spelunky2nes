@@ -10,6 +10,9 @@ const {tag}=require('./art-preview');
 const {CHEST_MAP,TUNNEL_SKIN,TUNNEL_BLUE}=require('./art-front-sprites');
 const DAY=[[15,7,23,55],[15,15,39,55],[15,7,23,41],[15,1,33,48]];
 const NIGHT=[[15,1,17,49],[15,1,17,49],[15,1,61,48],[15,7,23,55]];
+// The falling platform is grey stone. Its shadows stay out of the statue's teal.
+const PLATFORM_MAP={'272018':2,'30271e':2,'382e24':2,'493c2f':2,'4c4433':2,'544a39':2,'5c523e':2,
+  '5e5540':2,'665c46':2,'70674e':2,'7b6c4c':2,'8e815b':3,ad9b68:3};
 const DAY_MAP={'000000':0,'632f1d':1,'8f551b':2,'fbd562':3};
 const NIGHT_MAP={'000000':0,'002a88':1,'000040':1,'095084':2,'ffffff':3};
 function has(im,colour){for(let i=0;i<im.data.length;i+=4)if(im.data[i+3]>=128&&im.data.subarray(i,i+3).toString('hex')===colour)return true;return false;}
@@ -78,7 +81,7 @@ function packFrontBackgrounds(src,out,physicalBase4K,endingPalettes,title){
   add('sMoon',[moonOnSky],NIGHT,nightStyle,false,'rCredits1 oMoon, composed over the night sky');
   for(const name of ['sEndPlat','sBigChest','sBigChestOpen','sLava','sLavaTop','sLavaSpray']){
     const m=src.sprites.get(name),frames=Array.from({length:m.n},(_,i)=>src.sprite(name,i));
-    const style=/^sLava/.test(name)?()=>({pal:3,map:{'ff4200':2,'ff9519':3,'fcff21':3,'ffffff':3}}):/^sBigChest/.test(name)?()=>({pal:1,map:CHEST_MAP}):null;
+    const style=/^sLava/.test(name)?()=>({pal:3,map:{'ff4200':2,'ff9519':3,'fcff21':3,'ffffff':3}}):/^sBigChest/.test(name)?()=>({pal:1,map:CHEST_MAP}):()=>({pal:2,map:PLATFORM_MAP});
     add(name,frames,endingPalettes,style,true,name==='sLavaSpray'?'oPDummy.gml:34 and oLavaSpray.gml:13–27':name);
   }
   const chr=banks.bytes(),metadata={physicalBase4K,banks:chr.length/4096,exramBase:physicalBase4K-128,assets,
@@ -96,4 +99,4 @@ function packFrontBackgrounds(src,out,physicalBase4K,endingPalettes,title){
   console.log(`${assets.length} wide/layer assets, ${chr.length/4096} BG banks, ${offset} map bytes`);
   return {chr,metadata,images,html};
 }
-module.exports={packFrontBackgrounds,DAY};
+module.exports={packFrontBackgrounds,PLATFORM_MAP,DAY};

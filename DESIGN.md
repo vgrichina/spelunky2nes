@@ -165,13 +165,15 @@ This is the heart of the port. It runs on the NES, behind the walk between level
   |---|---|---|---|---|
   | Jungle | `0F 08 19 2A` | `0F 08 27 38` | `0F 07 2D 3D` | `0F 01 16 37` |
   | Ice Caves | `0F 21 11 31` | `0F 01 27 38` | `0F 07 2D 3D` | `0F 14 16 37` |
-  | Temple | `0F 07 2D 37` | `0F 2D 27 38` | `0F 0C 2D 3D` | `0F 27 16 37` |
+  | Temple | `0F 07 18 37` | `0F 18 27 38` | `0F 0C 2D 3D` | `0F 27 16 37` |
   | City of Gold | `0F 17 11 30` | `0F 07 17 38` | `0F 17 19 38` | `0F 01 16 37` |
   | Olmec | `0F 07 2D 37` | `0F 17 28 38` | `0F 07 2D 3D` | `0F 0C 16 37` |
 
   Jungle earth uses olive `$08` in the caves and between levels. The transition ledges add lighter olive `$18`, and the playable Jungle uses greens `$19` and `$2A` for grass and leaves. Embedded ore in the Jungle, Ice Caves and Temple uses the local earth ink in BG1 with warm `$27` and pale `$38` gold. The Temple's rim is orange, and the Jungle and Ice Caves use black for the rim shadows.
 
   Ice faces use solid middle blue `$21` for the source cyan. The back wall and earth keep their navy in BG1. Thin ice uses cyan and blue around its pale stripe, with BG1 navy in the lower quarters that contain only the dark edge. The smooth shop floor has pale gold trim. The last three rows keep the existing Ice Caves HUD colours.
+
+  The Temple's bricks are olive `$18` with brown shadows and cream edges, and its level completed screen uses the same row and inks. Things that are grey in the source, or grey as sprites, rest in the Temple's BG2: push blocks, smash traps, stone doors, lit arrow traps, lamps, bones, the kapala and bloody spikes. Each source colour keeps its sprite ink, with black for the darkest.
 
   Wood and most props formerly sharing BG1 use BG2 in the Jungle and Ice Caves and BG0 in the Temple. Ladders and doors keep their existing rows. The Moai uses BG1 navy. The City keeps its own palette and its existing prop colours.
 - **Sprite palettes:** hero; two for the area's creatures; gold, items and fire.
