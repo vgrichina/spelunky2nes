@@ -20,7 +20,7 @@ if (process.argv[4]) {
           ready >= 0x60 && ready <= 0xFF && practice >= 0x60 && practice <= 0xFF && ready !== practice)) {
       throw Error('incomplete web level symbols');
     }
-    levels = { request, ready, practice, wish, seed, hero };
+    levels = { request, ready, practice, wish, seed, hero, cheats: require('./cheats').addresses(sym) };
     if (sym.has('WEB_TUTORIAL')) {
       const state = sym.get('GEN_STATE') - 0x6000, tutorial = sym.get('WEB_TUTORIAL');
       if (!(state >= 0 && state < 0x2000 && tutorial > 16 && tutorial < 32)) throw Error('incomplete web destination symbols');
@@ -46,7 +46,7 @@ const buttons = placeGroups.map(([group, entries]) => `      <div class="place-g
 ${entries.map(place => `          <button type="button" class="place-button" data-place="${place.id}"><span class="place-name">${escapeText(place.name)}</span><span class="place-hint">${escapeText(place.hint)}</span></button>`).join('\n')}
         </div>
       </div>`).join('\n');
-const parts = { PLACES: JSON.stringify(places), PLACE_BUTTONS: buttons, NES: source('apu.js') + source('nes.js'), PAGE: source('record.js') + source('page.js'), NAME: path.basename(rom).replace(/[^\w.-]/g, '_'), ROM: data.toString('base64'), LEVELS: JSON.stringify(levels), BATTERY_FROM: JSON.stringify(batteryFrom) };
+const parts = { CHEATS: levels ? require('./cheats').html : '', PLACES: JSON.stringify(places), PLACE_BUTTONS: buttons, NES: source('apu.js') + source('nes.js'), PAGE: source('record.js') + source('page.js'), NAME: path.basename(rom).replace(/[^\w.-]/g, '_'), ROM: data.toString('base64'), LEVELS: JSON.stringify(levels), BATTERY_FROM: JSON.stringify(batteryFrom) };
 const version = process.env.PAGE_VERSION ?? '', licence = process.env.LICENCE_URL ?? 'https://github.com/vgrichina/spelunky2nes/blob/main/COPYING.txt';
 if (!/^[\w.-]*$/.test(version) || !/^[\w.:/#?=%~-]+$/.test(licence)) throw Error('PAGE_VERSION or LICENCE_URL has a sign that cannot be in it');
 // Subsets of two fonts under the SIL Open Font License 1.1 (player/fonts/OFL-*.txt); the page loads nothing from elsewhere
@@ -56,5 +56,5 @@ const fonts = '/* Grenze: Copyright 2019 The Grenze Project Authors. Alegreya Sa
     `@font-face { font-family: '${family}'; font-weight: ${weight}; src: url(data:font/woff2;base64,${fs.readFileSync(path.join(__dirname, 'fonts', file + '.woff2'), 'base64')}) format('woff2'); }`).join('\n');
 Object.assign(parts, { FONTS: fonts, STYLE: source('page.css'), TOUCH: source('touch.js'), VERSION: version && ' ' + version, LICENCE: licence, SAVE_AS: `spelunky2nes${version && '-' + version}.nes` });
 if (/<\/script/i.test(parts.NES + parts.PAGE + parts.TOUCH)) throw Error('a script holds "</script"');
-fs.writeFileSync(out, source('page.html').replace(/\/\*(NES|PAGE|NAME|ROM|LEVELS|PLACES|PLACE_BUTTONS|BATTERY_FROM|FONTS|STYLE|TOUCH|VERSION|LICENCE|SAVE_AS)\*\//g, (_, k) => parts[k]));
+fs.writeFileSync(out, source('page.html').replace(/\/\*(NES|PAGE|NAME|ROM|LEVELS|CHEATS|PLACES|PLACE_BUTTONS|BATTERY_FROM|FONTS|STYLE|TOUCH|VERSION|LICENCE|SAVE_AS)\*\//g, (_, k) => parts[k]));
 console.log(`${out}: ${(fs.statSync(out).size / 1024).toFixed(0)} KB, with ${rom} of ${fs.statSync(rom).mtime.toLocaleString()}`);

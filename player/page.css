@@ -30,8 +30,8 @@ button, .tool, .link, summary, .file { font: 800 20px/1 var(--cut); letter-spaci
 button, .tool, .link, .file { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 46px; padding: 0 18px 2px; border: 0; border-radius: 4px; cursor: pointer; text-decoration: none; white-space: nowrap; transition: transform .1s; }
 button:active, .tool:active, .link:active, .file:active { transform: translateY(2px); transition: none; }
 /* engraved brass plates */
-#dock button, #tools button, #menu button, #back, .tool, .file, #level-close, .level-footer button, .record-actions button, #record-close { background: var(--rivets), var(--brass); color: var(--ink); box-shadow: var(--raised); text-shadow: 0 1px 0 #ffeebc8c; }
-#dock button:active, #tools button:active, #menu button:active, #back:active, .tool:active, .file:active, #level-close:active, .level-footer button:enabled:active, .record-actions button:active, #record-close:active { box-shadow: var(--pushed); }
+#dock button, #tools button, #menu button, #back, .tool, .file, #level-close, #cheats-open, #cheats-clear, .level-footer button, .record-actions button, #record-close { background: var(--rivets), var(--brass); color: var(--ink); box-shadow: var(--raised); text-shadow: 0 1px 0 #ffeebc8c; }
+#dock button:active, #tools button:active, #menu button:active, #back:active, .tool:active, .file:active, #level-close:active, #cheats-open:active, #cheats-clear:enabled:active, .level-footer button:enabled:active, .record-actions button:active, #record-close:active { box-shadow: var(--pushed); }
 @media (hover: hover) { button:hover:enabled, .tool:hover, .link:hover, .file:hover { filter: brightness(1.09); } }
 button:disabled { cursor: default; }
 :focus-visible, .tool:focus-within:has(:focus-visible), .file:focus-within { outline: 3px solid var(--lamp); outline-offset: 3px; }
@@ -231,6 +231,17 @@ summary::marker { color: var(--lamp); }
 .place-hint { font: 500 15px/1.2 var(--plain); letter-spacing: 0; }
 #level-panel [aria-current=true] { background: linear-gradient(#ffcd6b, #f3a727 55%, #d98a14); color: var(--ink); text-shadow: 0 1px 0 #ffeebc8c; }
 #level-current { font-weight: 700; }
+.level-tools { display: flex; gap: 8px; }
+.level-body[hidden], .cheat-body[hidden] { display: none; }
+.cheat-body { min-height: 0; flex: 0 1 auto; overflow: auto; padding: 12px 18px 16px; }
+.cheat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; }
+.cheat-group { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 12px; margin-top: 10px; padding-top: 10px; border-top: 2px solid #24140a2e; }
+.cheat-group h3 { padding-top: 6px; font: 800 20px/1.05 var(--cut); }
+.cheat-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.cheat-button { min-width: 52px; min-height: 44px; padding: 5px 14px 7px; background: linear-gradient(#fdf1d6, #ecd9b1); color: var(--ink); font: 700 17px/1.1 var(--cut); }
+.cheat-button:active { box-shadow: inset 0 2px 3px #5a3c17a0; }
+#level-panel .cheat-button[aria-pressed=true] { background: linear-gradient(#ffcd6b, #f3a727 55%, #d98a14); box-shadow: inset 0 2px 3px #5a3c17a0, 0 0 0 2px var(--ink); }
+@media (max-width: 700px) { .cheat-group { display: block; } .cheat-group h3 { padding: 0 0 7px; } .cheat-body { padding-inline: 12px; } .cheat-top { display: block; } }
 .level-replay-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .level-footer button:disabled { background: #0003; color: #cbb68f; text-shadow: none; box-shadow: inset 0 1px 2px #000a, 0 1px 0 #ffffff1f; }
 @media (max-width: 1050px) { .place-options { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

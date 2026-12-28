@@ -107,9 +107,35 @@ function clearMenuInput() {
   head = filled = owed = 0;
   playing = false;
 }
+// ---- cheats: what he has at the start of a level that is chosen in the menu. cheats.js has the list
+const cheats = new Set();
+const cheatsOf = kind => [...cheats].filter(id => id.startsWith(kind + ':')).map(id => Number(id.slice(kind.length + 1)));
+function showCheats(on) {
+  $('cheats').hidden = !on;
+  $('level-choices').hidden = on;
+  $('cheats-open').setAttribute('aria-expanded', String(on));
+  for (const button of panel.querySelectorAll('[data-cheat]')) button.setAttribute('aria-pressed', String(cheats.has(button.dataset.cheat)));
+  $('cheats-open').textContent = on ? 'Levels' : cheats.size ? `Cheats (${cheats.size})` : 'Cheats';
+  $('cheats-clear').disabled = !cheats.size;
+}
+function toggleCheat(id) {
+  if (cheats.delete(id)) return;
+  const kind = id.split(':')[0];
+  if (kind !== 'gear') for (const n of cheatsOf(kind)) cheats.delete(`${kind}:${n}`);   // one amount, one thing in his hands
+  if (id === 'gear:3') cheats.delete('gear:4');      // the cape and the jetpack are both on his back
+  if (id === 'gear:4') cheats.delete('gear:3');
+  cheats.add(id);
+}
+function applyCheats(at) {
+  const gear = cheatsOf('gear').reduce((all, bit) => all | 1 << bit, 0), [hold] = cheatsOf('hold');
+  for (const kind of ['life', 'bombs', 'ropes']) for (const n of cheatsOf(kind)) nes.prgRam[at[kind]] = n;
+  if (gear) { nes.prgRam[at.gearLow] = gear & 255; nes.prgRam[at.gearHigh] = gear >> 8; }
+  if (hold) { nes.prgRam[at.hold] = hold; nes.prgRam[at.arrows] = 99; }
+}
 function openMenu() {
   if (!rom?.levels || panel.open) return;
   clearMenuInput();
+  showCheats(false);
   panel.showModal();
   levelsMenu.setAttribute('aria-expanded', 'true');
   (choiceButton() ?? panel.querySelector('[data-level]')).focus();
@@ -146,11 +172,15 @@ function startChoice(choice, retry = '') {
 }
 levelsMenu.onclick = openMenu;
 $('level-close').onclick = () => closeMenu();
+$('cheats-open').onclick = () => showCheats($('cheats').hidden);
+$('cheats-clear').onclick = () => { cheats.clear(); showCheats(true); $('cheats-open').focus(); };
 $('level-same').onclick = () => startChoice(lastChoice, 'same');
 $('level-random').onclick = () => { if (lastChoice && !lastChoice.tutorial) startChoice(lastChoice, 'random'); };
 panel.oncancel = e => { e.preventDefault(); closeMenu(); };
 panel.onclick = e => {
   if (e.target === panel) { closeMenu(); return; }
+  const cheat = e.target.closest('[data-cheat]');
+  if (cheat) { toggleCheat(cheat.dataset.cheat); showCheats(true); return; }
   const button = e.target.closest('[data-level], [data-place]');
   if (!button) return;
   const level = Number(button.dataset.level);
@@ -165,6 +195,8 @@ function sendLevel() {
     nes.prgRam[request] = (levelStart.tutorial ? tutorial : levelStart.level) | levelStart.hero << 5;
     nes.ram[wish] = 3;
   } else if (nes.prgRam[request] === practice) {
+    // NEW-GAME has cleared his things, and the level is not made yet
+    if (!levelStart.tutorial) applyCheats(rom.levels.cheats);
     levelStart = null;
   }
 }

@@ -116,9 +116,19 @@
       <h2 id="level-title">Go to level</h2>
       <p id="level-description">Practice starts keep your records intact.</p>
     </div>
-    <button type="button" id="level-close" aria-label="Close level menu">Close</button>
+    <div class="level-tools">
+      <button type="button" id="cheats-open" aria-controls="cheats" aria-expanded="false">Cheats</button>
+      <button type="button" id="level-close" aria-label="Close level menu">Close</button>
+    </div>
   </header>
-  <div class="level-body">
+  <div class="cheat-body" id="cheats" hidden>
+    <div class="cheat-top">
+      <p>Choose what he has, then pick a level. The cheats stay on until you clear them. The tutorial has its own kit.</p>
+      <button type="button" id="cheats-clear" disabled>Clear cheats</button>
+    </div>
+/*CHEATS*/
+  </div>
+  <div class="level-body" id="level-choices">
     <section class="level-section" aria-labelledby="level-numbers-title">
       <h3 id="level-numbers-title">Levels</h3>
       <div class="level-group">

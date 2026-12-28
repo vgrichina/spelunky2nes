@@ -72,6 +72,7 @@ Screenshots are from the NES ROM. Most scenes were set up by choosing the cave a
 Download v1.1 from the [Releases page](../../releases).
 
 - **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. Use the keyboard, a gamepad or the touch controls.
+- **Cheats.** In the page's **Go to level** menu, **Cheats** sets his hearts, bombs, ropes, worn gear and the thing in his hands for the level you pick next. They stay on until you clear them, and practice starts keep your records intact.
 - **ROM from the page.** **Download ROM** beside the game (in the Menu on a phone held sideways) saves the ROM built into the page. Your saves are not in the file.
 - **NES emulator.** Open the downloaded NES ROM in an emulator that supports MMC5. Use the emulator’s controller settings.
 

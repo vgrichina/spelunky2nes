@@ -51,6 +51,7 @@ function open({ formats = [mp4, webm], fail = [], audioLocked = false, canShare 
       focus() { focus = this; dispatch('focusin'); }, blur() { focus = null; },
       setAttribute() {}, removeAttribute(key) { delete this[key]; }, addEventListener() {},
       querySelector(q) { return q === '[data-level]' ? node('level-one') : null; },
+      querySelectorAll() { return []; },
       showModal() { this.open = true; }, close() { this.open = false; },
       closest(selectors) { return /(^|, )button($|, )/.test(selectors) && id.startsWith('record-') ? this : null; },
       pause() { this.paused = true; }, load() { this.loaded = true; },
@@ -58,7 +59,7 @@ function open({ formats = [mp4, webm], fail = [], audioLocked = false, canShare 
     if (id === 'screen') Object.assign(element, domCanvas());
     if (id === 'level-one') {
       element.dataset.level = '1';
-      element.closest = () => element;
+      element.closest = selectors => selectors.includes('[data-level]') ? element : null;
     }
     nodes.set(id, element);
     return element;

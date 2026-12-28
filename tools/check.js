@@ -233,6 +233,10 @@ function jobs(quick, cwd, mesen) {
     {deps:['game-build'],requires:['build/mines.html','build/mines.nes'],
       metric:m(/(\d+) bytes saved/,'bytes'),timeout:30});
 
+  add('page-cheats',[js('player/test/page-cheats.js')],
+    {deps:['game-build'],requires:['build/mines.html','build/mines.nes','build/title/game.sym'],
+      metric:m(/(\d+) starts with a thing/,'starts with a thing'),timeout:90});
+
   add('page-places',[js('player/test/page-levels.js','--places')],
     {deps:['game-build'],requires:['build/mines.html','build/title/game.sym','build/olmec-game/olmec-game.sym','build/levels/forth/gen.nes'],
       metric:m(/(\d+) named seed variants/,'seed variants'),timeout:60});
