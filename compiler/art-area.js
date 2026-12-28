@@ -80,7 +80,7 @@ function iceBackground(name,original,pal,p){
   return {pal,p:p.map(ink=>ramp[ink])};
 }
 
-const JUNGLE_WATER=[BG[3][0],0x0c,...BG[3].slice(2)];
+const TEAL_ROW=[BG[3][0],0x0c,...BG[3].slice(2)];
 const TEMPLE_WALL_PALETTE=2;
 const TEMPLE_WALL=[15,0x0c,0x2d,0x3d];
 const TEMPLE_LAVA=[15,0x27,0x16,0x37];
@@ -106,7 +106,7 @@ function areaBackground(src,base,area){
   const goldPalette=[15,area.goldEarth,0x27,0x38];
   const jungle=area.number===1,ice=area.number===2,temple=area.number===3,wallInkPalette=ice?0:WALL_PALETTE,wallPalette=temple?TEMPLE_WALL_PALETTE:wallInkPalette;
   const olmec=area.number===4, plainBrick=name=>/^sTemple(?!Gold)/.test(name);
-  const displayPalette=pal=>jungle&&pal===3?JUNGLE_WATER:ice&&pal===0?ICE_FACE_RAMP:olmec&&pal===0?OLMEC_STONE:pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
+  const displayPalette=pal=>(jungle||olmec)&&pal===3?TEAL_ROW:ice&&pal===0?ICE_FACE_RAMP:olmec&&pal===0?OLMEC_STONE:pal===1&&area.goldEarth!==undefined?goldPalette:palettes[pal];
   const sourceLooks=ice?[]:null,iceQuarters=ice?Buffer.alloc(1024,255):null;
   if(ice)palettes[3]=[BG[3][0],0x14,BG[3][2],BG[3][3]];
   if(temple) {
@@ -360,7 +360,7 @@ function areaBackground(src,base,area){
   for(const [name,id] of Object.entries(names))if(name.startsWith('s'))names[name.slice(1)]=id;
   if(area.goldEarth!==undefined)palettes[1]=goldPalette;
   // Keep the existing tile masks. Only the final Jungle BG3 ink changes.
-  if(jungle)palettes[3]=JUNGLE_WATER;
+  if(jungle||olmec)palettes[3]=TEAL_ROW;
   if(ice)palettes[0]=ICE_FACE_RAMP;
   const city=temple?cityArt(src,{looks,names,bins,banks}):null;
   if(olmec){palettes[0]=OLMEC_STONE;palettes[AWAKE_ROW]=AWAKE_GOLD;}

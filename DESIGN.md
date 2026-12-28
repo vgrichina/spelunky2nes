@@ -167,7 +167,7 @@ This is the heart of the port. It runs on the NES, behind the walk between level
   | Ice Caves | `0F 21 11 31` | `0F 01 27 38` | `0F 07 2D 3D` | `0F 14 16 37` |
   | Temple | `0F 07 2D 37` | `0F 2D 27 38` | `0F 0C 2D 3D` | `0F 27 16 37` |
   | City of Gold | `0F 17 11 30` | `0F 07 17 38` | `0F 17 19 38` | `0F 01 16 37` |
-  | Olmec | `0F 07 2D 37` | `0F 17 28 38` | `0F 07 2D 3D` | `0F 01 16 37` |
+  | Olmec | `0F 07 2D 37` | `0F 17 28 38` | `0F 07 2D 3D` | `0F 0C 16 37` |
 
   Jungle earth uses olive `$08` in the caves and between levels. The transition ledges add lighter olive `$18`, and the playable Jungle uses greens `$19` and `$2A` for grass and leaves. Embedded ore in the Jungle, Ice Caves and Temple uses the local earth ink in BG1 with warm `$27` and pale `$38` gold. The Temple's rim is orange, and the Jungle and Ice Caves use black for the rim shadows.
 
