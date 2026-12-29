@@ -1672,13 +1672,13 @@ L11:
   beq L17
 L13:
   lda MT2
-  bne L19
+  bne L53
   lda #1
   sta OFACE,x
-L19:
 L17:
   lda MT2
   beq L28
+L53:
   lda MW0
   and MT
   and #15
@@ -1711,10 +1711,10 @@ L32:
   jsr MROLL
   cmp #2
   bcc L37
-  bne L0
+  bne L36
   lda MR
   cmp #144
-  bcs L0
+  bcs L36
 L37:
   lda #31
   jsr MROLLN
@@ -1724,7 +1724,8 @@ L37:
   lda #0
   sta MSTAT,x
   sta OVXH,x
-  beq L0
+L36:
+  jmp MMEET
 L3:
   lda MTIME,x
   beq L45
@@ -1737,7 +1738,6 @@ L45:
   lda #0
   rol a
   sta OFACE,x
-L0:
   jmp MMEET
 \ end stitched
 END-CODE
@@ -1887,227 +1887,27 @@ signy: bit MSGY
   sta OVYH,x
 out: rts
 END-CODE
-CODE MBAT
-  lda #$10
-  jsr MLOAD
-  lda MSTAT,x
-  bne flying
-  jsr MCENTRE          \ hangs, speed 0
-  bcs dies
-  jsr MDIST
-  lda H_DEAD
-  bne hangs
-  jsr MCEILING
-  beq wakes
-  lda MDYH             \ hero lower than y + 16
-  bne hangs
-  lda MDYL
-  cmp #17
-  bcc hangs
+CODE MWITHIN \ A = r, up to 160: carry clear: the hero is less than r from our middle; needs MDIST
+  sta MD
   jsr MAIM8
-  bcs hangs
-  jsr MSQUARE          \ nearer than 90
-  cmp #$1F
-  bcc wakes
-  bne hangs
+  bcc on               \ on into the next word
+  rts
+on:
+END-CODE
+CODE MNEARER \ carry clear: MAX * MAX + MAY * MAY < MD * MD; needs both below 160
+  jsr MSQUARE
+  sta MT2
+  lda MD
+  sta $5205
+  sta $5206
   lda MT
-  cmp #$A4
-  bcs hangs
-wakes: inc MSTAT,x
-hangs: jmp MTOUCH
-dies: inc MFATE
-  rts
-flying: jsr MSTEPS
-  jsr MCENTRE
-  bcs dies
-  jsr MDIST
-  lda H_DEAD
-  bne home
-  jsr MAIM8
-  bcs home
-  jsr MSQUARE          \ nearer than 160
-  cmp #$64
-  bcs home
-  lda MAX
-  ora MAY
-  bne aim
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  jmp walls
-aim: jsr MDIRECTION
-walls: lda MSGX        \ a wall in the way: along it
-  bmi wl
-  lda MAX
-  beq ceil
-  lda MCR
-  jmp w
-wl: lda MCL
-w: beq ceil
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  lda #1
-  bit MSGY
-  bpl w2
-  lda #$FF
-w2: sta OVYH,x
-ceil: lda MSGY
-  bmi cu
-  lda MAY
-  beq face
-  lda MCB
-  jmp c
-cu: lda MCT
-c: beq face
-  lda MDXH             \ and the hero more than 8 from x
-  beq dp
-  lda MDXL
-  cmp #$F8
-  bcs face
-  bcc cg
-dp: lda MDXL
-  cmp #9
-  bcc face
-cg: lda #0
-  sta OVYL,x
-  sta OVYH,x
-  sta OVXL,x
-  lda #1
-  bit MSGX
-  bpl c2
-  lda #$FF
-c2: sta OVXH,x
-face: lda MSGX
-  asl a
-  lda #1
-  bcc f
-  lda #0
-f: sta OFACE,x
-  jmp MTOUCH
-home: lda #0           \ up, and hang there
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  jsr MCEILING
-  beq rise
-  lda #0
-  sta MSTAT,x
-  sta OVYH,x
-  jmp MTOUCH
-rise: lda #$FF
-  sta OVYH,x
-  jmp MTOUCH
-END-CODE
-
-\ --- spider ---
-CODE MHANG \ hangs until the hero is under it. Then the same slot becomes a spider, made last
-  lda #$20
-  jsr MLOAD
-  ldy #$44             \ inside something at (x+8, y+4)
-  lda MFX
-  and #8
-  beq c
-  ldy #$22
-c: sty MT
-  lda MFY
-  and #15
-  cmp #12
-  bcs low
-  lda MW0
-  and #$0F
-  jmp in
-low: lda MW1
-  and #$F0
-in: and MT
-  bne dies
-  lda MNB
-  beq free
-  lda #8
-  ldy #4
-  jsr MPOINT
-  bcs dies
-free: lda MW0              \ the cell above
-  and #$40
-  bne hero
-  lda MNB
-  beq drops
-  lda #0
-  ldy #$F0
-  jsr MPOINT
-  bcc drops
-hero: jsr MDIST
-  lda MDXH             \ x + 1 .. x + 15
-  bne stays
-  ldy MDXL
-  beq stays
-  cpy #16
-  bcs stays
-  lda MDYH             \ under it, and the gap to his top less than 90
-  bne stays
-  lda MDYL
-  beq stays
-  sec
-  sbc H_TOP
-  bcc drops
-  cmp #101
-  bcs stays
-drops: lda #MT_SPIDER
-  sta OTYPE,x
-  lda #$0A
-  sta OFL,x
-  lda #$FF
-  sta OSOURCE,x
-  lda #1
-  sta OFACE,x
-  lda #0
-  sta MSTAT,x
-  sta MTIME,x
-  lda #2
-  sta MFATE
-  rts
-dies: inc MFATE
-  rts
-stays: lda #$30        \ its own box, only for the touch
-  sta MBOX
-  jmp MTOUCH
-END-CODE
-CODE MHOP \ towards the hero, 2.5 wide; up 2 to 5
-  lda MDXH             \ left of x + 8?
-  bmi left
-  bne right
-  lda MDXL
-  cmp #8
-  bcs right
-left: lda #0
-  sta OFACE,x
-  lda #$80
-  sta OVXL,x
-  lda #$FD
-  sta OVXH,x
-  bne up
-right: lda #1
-  sta OFACE,x
-  lda #$80
-  sta OVXL,x
-  lda #2
-  sta OVXH,x
-up: jsr MROLL          \ roll(4): the top two bits
-  asl a
-  rol a
-  rol a
-  and #3
-  eor #$FF             \ -(2 + n) = ~n - 1
-  sec
-  sbc #1
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
+  cmp $5205
+  lda MT2
+  sbc $5206
   rts
 END-CODE
-CODE MFAR? \ carry set: 90 or more between the two boxes
+CODE MREACHES \ A = r, up to 160: carry clear: less than r between the spider's box and the hero's; needs MDIST
+  sta MD
   lda #0
   sta MAX
   sta MAY
@@ -2154,19 +1954,212 @@ ym: cmp #$FF
   bcc sum
   sta MAY
 sum: lda MAX
-  cmp #90
-  bcs out
+  cmp MD
+  bcs far
   lda MAY
-  cmp #90
-  bcs out
-  jsr MSQUARE
-  cmp #$1F
-  bcc out
-  bne far
-  lda MT
-  cmp #$A4
-out: rts
+  cmp MD
+  bcs far
+  jmp MNEARER
 far: sec
+  rts
+END-CODE
+CODE MBAT
+  lda #$10
+  jsr MLOAD
+  lda MSTAT,x
+  beq still            \ it hangs, speed 0
+  jsr MSTEPS
+still: jsr MCENTRE
+  bcs dies
+  jsr MDIST
+\ stitched: the bat
+\ from forth/stitch/bat.fth by forth/stitch/port.js: change it there
+  lda MSTAT,x
+  beq L3
+  lda H_DEAD
+  bne L7
+  lda #160
+  jsr MWITHIN
+  bcs L7
+  lda MAX
+  ora MAY
+  bne L9
+  sta OVXH,x
+  sta OVXL,x
+  sta OVYH,x
+  sta OVYL,x
+  beq L12
+L9:
+  jsr MDIRECTION
+L12:
+  lda MSGX
+  beq L51
+  lda MCL
+  bne L16
+  lda MSGX
+  bne L15
+L51:
+  lda MAX
+  beq L15
+  lda MCR
+  beq L15
+L16:
+  lda #0
+  sta OVXH,x
+  sta OVXL,x
+  lda MSGY
+  ora #1
+  sta OVYH,x
+  lda #0
+  sta OVYL,x
+L15:
+  lda MSGY
+  beq L52
+  lda MCT
+  bne L23
+  lda MSGY
+  bne L22
+L52:
+  lda MAY
+  beq L22
+  lda MCB
+  beq L22
+L23:
+  lda MDXL
+  clc
+  adc #8
+  cmp #17
+  bcc L26
+  lda MSGX
+  ora #1
+  sta OVXH,x
+  lda #0
+  sta OVXL,x
+  sta OVYH,x
+  sta OVYL,x
+L26:
+L22:
+  lda MSGX
+  clc
+  adc #1
+  sta OFACE,x
+  jmp MTOUCH
+L7:
+  lda #0
+  sta OVXH,x
+  sta OVXL,x
+  jsr MCEILING
+  beq L36
+  lda #0
+  sta MSTAT,x
+  sta OVYH,x
+  sta OVYL,x
+  jmp MTOUCH
+L36:
+  lda #255
+  sta OVYH,x
+  lda #0
+  sta OVYL,x
+  beq L0
+L3:
+  lda H_DEAD
+  bne L47
+  jsr MCEILING
+  beq L48
+  lda MDYH
+  bne L47
+  lda MDYL
+  cmp #17
+  bcc L47
+  lda #90
+  jsr MWITHIN
+  bcs L47
+L48:
+  inc MSTAT,x
+L47:
+L0:
+  jmp MTOUCH
+\ end stitched
+dies: inc MFATE
+  rts
+END-CODE
+
+\ --- spider ---
+CODE MBECOME \ A = kind: the same slot is another creature now, made last
+  sta OTYPE,x
+  lda #$0A
+  sta OFL,x
+  lda #$FF
+  sta OSOURCE,x
+  lda #1
+  sta OFACE,x
+  lda #0
+  sta MSTAT,x
+  sta MTIME,x
+  lda #2
+  sta MFATE
+  rts
+END-CODE
+CODE MHANG \ hangs until the hero is under it. Then the same slot becomes a spider, made last
+  lda #$20
+  jsr MLOAD
+  ldy #$44             \ inside something at (x+8, y+4)
+  lda MFX
+  and #8
+  beq c
+  ldy #$22
+c: sty MT
+  lda MFY
+  and #15
+  cmp #12
+  bcs low
+  lda MW0
+  and #$0F
+  jmp in
+low: lda MW1
+  and #$F0
+in: and MT
+  bne dies
+  lda MNB
+  beq free
+  lda #8
+  ldy #4
+  jsr MPOINT
+  bcs dies
+free: jsr MDIST
+  lda #$30             \ its own box, only for the touch
+  sta MBOX
+\ stitched: the hanging spider
+\ from forth/stitch/spider.fth by forth/stitch/port.js: change it there
+  lda MW0
+  and #64
+  bne L8
+  ldy #240
+  jsr MPOINT
+  bcc L7
+L8:
+  lda MDXH
+  bne L6
+  lda MDXL
+  beq L6
+  cmp #16
+  bcs L6
+  lda MDYH
+  bne L6
+  lda MDYL
+  beq L6
+  lda H_TOP
+  clc
+  adc #100
+  cmp MDYL
+  bcc L6
+L7:
+  lda #224
+  jmp MBECOME
+L6:
+  jmp MTOUCH
+\ end stitched
+dies: inc MFATE
   rts
 END-CODE
 CODE MSPIDER
@@ -2179,77 +2172,116 @@ CODE MSPIDER
   bcs dies
   lda OHP,x            \ oSpider.gml:65, including damage from a tomb lord's fly
   beq dies
-  bpl alive
-dies: inc MFATE
-  rts
-alive: lda MCR
-  beq nr
-  lda #0
-  sta OVXL,x
+  bmi dies
+  jsr MDIST
+\ stitched: the spider
+\ from forth/stitch/spider.fth by forth/stitch/port.js: change it there
+  lda MCR
+  beq L4
   lda #1
   sta OVXH,x
-nr: lda MCL
-  beq nl
   lda #0
   sta OVXL,x
-  lda #$FF
+L4:
+  lda MCL
+  beq L7
+  lda #255
   sta OVXH,x
-nl: jsr MDIST
+  lda #0
+  sta OVXL,x
+L7:
   lda MSTAT,x
-  beq idle
+  beq L10
   cmp #2
-  beq recover
-  jsr MFAR?            \ bouncing
-  bcc hunts
+  bne L12
+  lda MCB
+  beq L15
   lda #0
-  sta MSTAT,x
-  beq top
-hunts: lda MCB
-  beq top
-  jsr MHOP
-  jsr MROLL
-  cmp #$40
-  bcs top
-  lda #0
-  sta MSTAT,x
-  sta OVXL,x
   sta OVXH,x
-  sta OVYL,x
+  sta OVXL,x
+L15:
+  dec MTIME,x
+  bne L38
+  lda #1
+  sta MSTAT,x
+  lda MCB
+  beq L38
+  jsr L24
+  jmp L38
+L12:
+  lda #90
+  jsr MREACHES
+  bcs L28
+  lda MCB
+  beq L38
+  jsr L24
+  jsr MROLL
+  cmp #64
+  bcs L38
+  lda #0
+  sta MSTAT,x
+  sta OVXH,x
+  sta OVXL,x
   sta OVYH,x
-  beq top
-idle: jsr MROLL        \ 5 + roll(16)
-  lsr a
-  lsr a
-  lsr a
-  lsr a
+  sta OVYL,x
+  beq L38
+L28:
+  lda #0
+  sta MSTAT,x
+  beq L38
+L10:
+  lda #16
+  jsr MROLLN
   clc
   adc #5
   sta MTIME,x
   lda #2
   sta MSTAT,x
-  bne top
-recover: lda MCB
-  beq count
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-count: dec MTIME,x
-  bne top
-  lda #1
-  sta MSTAT,x
-  lda MCB
-  beq top
-  jsr MHOP
-top: lda MCT
-  beq touch
-  lda #0
-  sta OVYL,x
+L38:
+  lda MCT
+  beq L44
   lda #1
   sta OVYH,x
-touch: jmp MTOUCH
+  lda #0
+  sta OVYL,x
+L44:
+  jmp MTOUCH
+L24:
+  lda MDXL
+  sec
+  sbc #8
+  lda MDXH
+  sbc #0
+  bmi L48
+  lda #1
+  sta OFACE,x
+  lda #2
+  bne L5001
+L48:
+  lda #0
+  sta OFACE,x
+  lda #253
+L5001:
+  sta OVXH,x
+  lda #128
+  sta OVXL,x
+  jsr MROLL
+  asl a
+  rol a
+  rol a
+  and #3
+  eor #255
+  clc
+  adc #255
+  sta OVYH,x
+  lda #0
+  sta OVYL,x
+  rts
+\ end stitched
+dies: inc MFATE
+  rts
 END-CODE
 
-\ --- all of them ---
 CODE MADOPT \ X = slot of a new thing of the kind creature: first values, and its place in the order
   lda OFL,x
   ora #8

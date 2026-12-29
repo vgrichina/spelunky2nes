@@ -23,6 +23,9 @@ GBC: cpl | inc a
 INLINE TOPBIT A-A     \ ( n -- 0 or 1 ) its highest bit
 NES: asl a | lda #0 | rol a
 GBC: rlca | and 1
+INLINE TOP2BITS A-A   \ ( n -- 0..3 ) its two highest bits
+NES: asl a | rol a | rol a | and #3
+GBC: rlca | rlca | and 3
 INLINE SIDE A-A       \ ( 0 or 1 -- -1 or 1 ) a step the way it looks
 NES: asl a | adc #255
 GBC: add a,a | dec a

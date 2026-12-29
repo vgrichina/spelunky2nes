@@ -14,16 +14,18 @@ function parse(source) {
   const inline = new Map();
   source = source.replace(/^INLINE (\S+) (\S+)-(\S*).*\nNES: (.*)\nGBC: (.*)$/gm, (_, name, args, res, nes, gbc) => { inline.set(name, { args, res, nes: nes.split('|').map(s => s.trim()), gbc: gbc.split('|').map(s => s.trim()) }); return ''; });
   const tokens = source.split('\n').flatMap(l => l.replace(/(^|\s)\\(\s.*)?$/, '').replace(/(^|\s)\(\s[^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean));
-  const words = new Map(), names = new Map(), fields = []; let at = 0;
+  const words = new Map(), names = new Map(), fields = [], called = new Set(); let at = 0;
   for (let t; (t = tokens[at++]) !== undefined;) {
     if (t === ':') { const name = tokens[at++], body = []; while ((t = tokens[at++]) !== ';') { if (t === undefined) throw Error('no ; in ' + name); body.push(t); } words.set(name, body); }
     else if (/^[BW](FIELD|VAR)$/.test(t)) {
       const name = tokens[at++], k = t.endsWith('VAR') ? 'v' : 'f', leaf = t[0] === 'B' ? [{ k, name }] : [{ k, name: name + '_L' }, { k, name: name + '_H' }];
       names.set(name, { ref: leaf }); if (k === 'f') fields.push(...leaf.map(l => l.name));
     } else if (t === 'PRIM') { const name = tokens[at++], sig = tokens[at++]; names.set(name, { prim: name, args: sig.split('-')[0], out: sig.split('-')[1] }); }   // PRIM SOLID? WW-B
+    else if (t === 'PAIR') { const name = tokens[at++]; names.set(name, { ref: [tokens[at++], tokens[at++]].flatMap(n => names.get(n)?.ref ?? (() => { throw Error('PAIR of an unknown ' + n); })()) }); }   // two bytes as a word
+    else if (t === 'CALLED') called.add(tokens[at++]);
     else throw Error('unexpected ' + t);
   }
-  return { words, names, fields, inline };
+  return { words, names, fields, inline, called };
 }
 
 // A small number that IF leaves for THEN takes one byte; if the ELSE side then leaves a word, all is compiled again with that one wide.
@@ -31,8 +33,9 @@ function compile(source, entry, target, how = {}) {
   for (const wideAt = new Set(); ;) try { return translate(source, entry, target, how, wideAt); } catch (e) { if (e.wideAt === undefined || wideAt.has(e.wideAt)) throw e; wideAt.add(e.wideAt); }
 }
 function translate(source, entry, target, { better = true, end = null, temps: bytesFor = null }, wideAt) {
-  const { words, names, fields, inline } = parse(source), out = [], marks = new Map();
-  let elses = 0, stack = [], temps = 0, labels = 0, live = true, L = null, A = new Set(), zero = null, flags = false;
+  const { words, names, fields, inline, called } = parse(source), out = [], marks = new Map();
+  const subs = new Map(); let elses = 0, stack = [], temps = 0, labels = 0, live = true, L = null, A = new Set(), zero = null, flags = false;
+  const isT = l => l && (l.k === 't' || l.k === 's');
   const gb = target === 'gbc', fail = s => { throw Error(s); };
   const emit = (text, leaf, rw) => { zero = null; out.push({ text, leaf, rw }); };
   const temp = () => ({ k: 't', name: ++temps }), label = () => 'L' + ++labels;
@@ -93,7 +96,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
   const loop = to => { A = new Set(); L = null; flags = false; marks.set(to, { A, L }); emit(to + ':'); };
 
   // --- values ---
-  const same = (a, b) => key(a) === key(b), kids = t => t.args ?? (t.b ? [t.a, t.b] : [t.a]), reads = (t, k) => t.leaf ? t.leaf.some(l => key(l) === k) : kids(t).some(x => reads(x, k));
+  const same = (a, b) => key(a) === key(b), kids = t => t.o === 'ask' ? [] : t.args ?? (t.b ? [t.a, t.b] : [t.a]), reads = (t, k) => t.o === 'ask' ? true : t.leaf ? t.leaf.some(l => key(l) === k) : kids(t).some(x => reads(x, k));
   const byte = t => t.leaf ? t.leaf[0] : fromByte(t);
   const fromByte = t => { if (wide(t)) return bytes(t)[0]; const d = temp(); genA(t); st(d); return d; };
   const wide = t => t.leaf ? t.leaf.length > 1 && t.n === undefined : t.w || false;
@@ -122,6 +125,13 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     if (WBIN[t.o]) { const d = [temp(), temp()]; sum(t, d); return d; }
     return [fromByte(t), C(0)];
   };
+  const invoke = (n, args) => {                                          // a routine in assembly: arguments into P0, P1 .., or A and Y
+    args = args.map(x => reads(x, null) ? keep(x) : x); let p = 0, inA = null, inY = null;
+    args.forEach((x, i) => { const k = n.args[i]; if (k === 'A') inA = x; else if (k === 'Y') { if (gb || !x.leaf) fail(n.prim + ': Y takes a number or a byte in memory, on the NES'); inY = x.leaf[0]; } else settle(x, k === 'W' ? [{ k: 'v', name: 'P' + p++ }, { k: 'v', name: 'P' + p++ }] : [{ k: 'v', name: 'P' + p++ }]); });
+    if (inA) genA(inA); if (inY) emit('ldy @', inY, 'r');
+    emit((gb ? 'call ' : 'jsr ') + n.prim.replace(/\W/g, '_')); A = new Set(); L = null; flags = false;
+  };
+  const ask = t => { invoke(t.n, t.args); return { T: 'nz', C: gb ? 'lt' : 'ge', N: gb ? 'ge' : 'lt' }[t.n.out]; };   // on the Game Boy lt means carry set, on the NES carry clear
   const paste = (p, args, no) => {                                       // an INLINE word; no: where its F goes when it is false
     let first = null; const v = args.map((x, i) => {
       switch (p.args[i]) { case 'A': first = x; return null; case 'B': return [prep(byte(x))]; case 'W': return bytes(x); case 'N': if (!(x.n > 0 && x.n < 128)) fail('a number from 1 to 127 is needed'); return [C(x.n)]; default: return x.ref; }
@@ -149,6 +159,9 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     if (BIN[t.o]) {
       let { a, b } = t; const o = BIN[t.o];
       if (COMMUTES.has(o) && (!b.leaf && a.leaf || a.leaf && isC(a.leaf[0]))) [a, b] = [b, a];
+      if (better && o === 'sub' && a.leaf && isC(a.leaf[0]) && !(b.leaf && isC(b.leaf[0]))) {   // 9 - n = 10 + not n
+        genA(b); if (gb) { emit('cpl'); A = new Set(); flags = false; } else op('xor', C(255)); if (a.leaf[0].v !== 255) op('add', C(a.leaf[0].v + 1)); return;
+      }
       const r = prep(byte(b)); genA(a); op(o, r); return;
     }
     if (wide(t)) return ld(bytes(t)[0]);
@@ -157,7 +170,8 @@ function translate(source, entry, target, { better = true, end = null, temps: by
   };
   const branch = (t, to, when) => {                                      // go there if the truth of t is `when`
     const z = when ? 'z' : 'nz', nz = when ? 'nz' : 'z', lt = when ? 'lt' : 'ge';
-    if (t.o === 'inline') { const no = when ? label() : to; const c = paste(t.p, t.args, no); jump(when ? c : { lt: 'ge', ge: 'lt', z: 'nz', nz: 'z' }[c], to); if (when) place(no); }
+    if (t.o === 'ask') { const c = ask(t); jump(when ? c : { lt: 'ge', ge: 'lt', nz: 'z' }[c], to); }
+    else if (t.o === 'inline') { const no = when ? label() : to; const c = paste(t.p, t.args, no); jump(when ? c : { lt: 'ge', ge: 'lt', z: 'nz', nz: 'z' }[c], to); if (when) place(no); }
     else if (t.o === '&&' || t.o === '||') {
       if ((t.o === '&&') !== when) { branch(t.a, to, when); branch(t.b, to, when); } else { const skip = label(); branch(t.a, skip, !when); branch(t.b, to, when); place(skip); }
     } else if (t.o === '0=') branch(t.a, to, !when);
@@ -215,14 +229,18 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       if (!live && !['ELSE', 'THEN', 'REPEAT', 'UNTIL'].includes(t)) fail(`code after EXIT in ${name}: ${t}`);
       if (n?.ref) stack.push({ ref: n.ref });
       else if (n?.prim) {
-        const args = [...n.args].map(() => pop()).reverse(); let p = 0; const inA = n.args === 'A' ? args.pop() : null;
-        flush(); args.forEach((x, i) => { const d = n.args[i] === 'W' ? [{ k: 'v', name: 'P' + p++ }, { k: 'v', name: 'P' + p++ }] : [{ k: 'v', name: 'P' + p++ }]; settle(x, d); }); if (inA) genA(inA);
-        emit((gb ? 'call ' : 'jsr ') + n.prim.replace(/\W/g, '_')); A = new Set(); L = null; flags = false;
+        const args = [...n.args].map(() => pop()).reverse();
+        if (/[TCN]/.test(n.out)) { stack.push({ o: 'ask', n, args }); continue; }                            // a question is asked where its answer is needed
+        if (better) stack = stack.map(x => x.ref || x.leaf?.every(l => isC(l) || isT(l)) ? x : keep(x)); else flush();   // it may change variables and fields, not numbers and temporaries
+        invoke(n, args);
         if (n.out) { const d = temp(); st(d); stack.push({ leaf: [d] }); }
       } else if (inline.has(t)) {
         const p = inline.get(t), args = [...p.args].map(() => pop()).reverse(); [...p.args].forEach((k, i) => { if (k === 'R' && args[i].ref?.length !== 2) fail(t + ' needs a word field'); });
         const at = p.args.indexOf('R'); if (at >= 0) stack = stack.map(x => !x.ref && args[at].ref.some(l => reads(x, key(l))) ? keep(x) : x);
         if (p.res === 'F') stack.push({ o: 'inline', p, args }); else { paste(p, args); if (p.res) { const d = temp(); st(d); stack.push({ leaf: [d] }); } }
+      } else if (called.has(t)) {
+        if (stack.length) fail(t + ' is CALLED: the stack must be empty there'); if (!subs.has(t)) subs.set(t, label());
+        emit((gb ? 'call ' : 'jsr ') + subs.get(t)); A = new Set(); L = null; flags = false;
       } else if (words.has(t)) run(t, depth + 1);
       else if (t === '@' || t === 'C@') { const r = pop().ref ?? fail(t + ' needs a field or variable in ' + name); stack.push({ leaf: t === '@' ? r : [r[0]] }); }
       else if (t === '!' || t === 'C!') {
@@ -233,7 +251,10 @@ function translate(source, entry, target, { better = true, end = null, temps: by
         else if (v.leaf && d.length === 1) copy(v.leaf[0], d[0]);
         else if (v.leaf && d.some((l, i) => i === 0 && v.leaf[1] && same(l, v.leaf[1]))) settle(keep(v), d);
         else settle(v, d);
-      } else if (BIN[t]) stack.push({ o: t, ...pair() });
+      } else if (BIN[t]) {
+        const p = pair(), [x, y] = [p.a.n, p.b.n];                        // two numbers are worked out here
+        stack.push(better && x !== undefined && y !== undefined ? num({ 'C+': x + y, 'C-': x - y, CAND: x & y, COR: x | y, CXOR: x ^ y }[t] & 255) : { o: t, ...p });
+      }
       else if (WBIN[t]) { const p = pair(); stack.push(p.a.n !== undefined && p.b.n !== undefined && t !== 'OR' ? num(t === '+' ? p.a.n + p.b.n : t === '-' ? p.a.n - p.b.n : p.a.n & p.b.n) : { o: t, w: true, ...p }); }
       else if (['C=', 'CU<', '=', 'U<', '&&', '||'].includes(t)) stack.push({ o: t, ...pair() });
       else if (t === '0=' || t === '0<') stack.push({ o: t, a: pop() });
@@ -260,10 +281,13 @@ function translate(source, entry, target, { better = true, end = null, temps: by
   };
   run(entry);
   if (stack.length) fail('numbers left over by ' + entry);
-  emit(end ?? (gb ? 'ret' : 'rts'));
+  const back = gb ? 'ret' : 'rts'; emit(end ?? back);
+  for (const [name, l] of subs) {                                        // the words that are CALLED, behind the rest; they may call others
+    A = new Set(); L = null; flags = false; live = true; emit(l + ':'); run(name); if (stack.length) fail('numbers left over by ' + name); emit(back);
+  }
 
   // --- places for the temporaries: nothing is kept that nobody reads; then registers b c d e, or bytes of page zero ---
-  const isT = l => l && (l.k === 't' || l.k === 's'), read = new Set(out.filter(x => isT(x.leaf) && x.rw !== 'w').map(x => key(x.leaf)));
+  const read = new Set(out.filter(x => isT(x.leaf) && x.rw !== 'w').map(x => key(x.leaf)));
   let code = out.filter(x => !(isT(x.leaf) && x.rw === 'w' && !read.has(key(x.leaf))));
   if (better) for (let before = -1; before !== code.length;) {            // what is written and not read on any way from there; then loads for nothing
     before = code.length; const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : [])), need = code.map(() => new Set());
@@ -285,15 +309,50 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : []));          // a jump to a jump goes to the end of the way
     for (const x of code) for (let n = 0; n < 9; n++) { const m = /^(jmp|jr) (\w+)$/.exec(x.text), k = m && at.has(m[2]) && code.findIndex((y, i) => i > at.get(m[2]) && !y.text.endsWith(':')); if (!k || k < 0 || !/^(jmp|jp|jr) \w+$/.test(code[k].text)) break; x.text = code[k].text; }
   }
+  if (better) {
+    const goes = x => /^(?:jmp|jr) (L\d+)$/.exec(x.text)?.[1], leaves = x => /^(jmp|jp|jr \w+$|rts|ret$)/.test(x.text), alike = (a, b) => a.text === b.text && (!a.leaf ? !b.leaf : !!b.leaf && !isT(a.leaf) && same(a.leaf, b.leaf));
+    const spot = l => code.findIndex(x => x.text === l + ':'), next = k => { while (code[k]?.text.endsWith(':')) k++; return k; };
+    for (let i = 0, extra = 0; i < code.length; i++) {                    // two ways to one place that end alike: the first goes into the other sooner. It costs no time
+      const to = goes(code[i]); if (!to || i && code[i - 1].text.endsWith(':')) continue;
+      const at = code.findIndex(x => x.text === to + ':'), ways = code.flatMap((x, j) => j !== i && goes(x) === to ? [j - 1] : []); if (at < 0) continue;
+      let q = at - 1; while (code[q]?.text.endsWith(':')) q--; if (q >= 0 && !leaves(code[q])) ways.push(q);
+      let most = 0, where = -1;
+      for (const way of ways) {
+        let n = 0, k = way, place = -1;
+        for (; ;) { while (code[k]?.text.endsWith(':')) k--; const x = code[i - 1 - n]; if (k < 0 || !x || k <= i && k > i - 1 - n || x.text.endsWith(':') || leaves(x) || !alike(x, code[k])) break; n++; place = k--; }
+        if (n > most && !(place < i && way >= i - n)) { most = n; where = place; }
+      }
+      if (!most) continue;
+      const mark = { text: 'L' + (5000 + ++extra) + ':' }, jump = { text: code[i].text.replace(to, mark.text.slice(0, -1)) };
+      code[i] = jump; code.splice(where, 0, mark); const j = code.indexOf(jump); code.splice(j - most, most); i = -1;
+    }
+    for (const x of code) { const to = goes(x); if (to && code[next(spot(to))]?.text === back) x.text = back; }                // a jump to the way back
+    for (let i = 0; i < code.length; i++) {                              // a test of a byte that has just been tested: its answer is known there
+      const m = /^(?:beq|bne|jr z,|jr nz,) ?(L\d+)$/.exec(code[i].text), zero = /^(beq|jr z,)/.test(code[i].text); let k = i - 1; if (gb && code[k]?.text === 'or a') k--;
+      const load = code[k]; if (!m || !load || !/^(lda @|ldh a,\[@\])$/.test(load.text)) continue;
+      let j = next(spot(m[1])); if (!code[j] || !alike(code[j], load)) continue; j++; if (gb && code[j]?.text === 'or a') j++;
+      const n = /^(?:beq|bne|jr z,|jr nz,) ?(L\d+)$/.exec(code[j]?.text), is = /^(beq|jr z,)/.test(code[j]?.text); if (!n) continue;
+      let to = n[1]; if (zero !== is) { to = label(); code.splice(j + 1, 0, { text: to + ':' }); }
+      const x = code[j < i && zero !== is ? i + 1 : i]; x.text = x.text.replace(m[1], to);
+    }
+    for (let i = 0; i + 1 < code.length; i++) {                          // a call and then the way back: go there instead
+      const m = /^(?:jsr|call) (\w+)$/.exec(code[i].text); let k = i + 1; while (code[k]?.text.endsWith(':')) k++;
+      if (m && code[k]?.text === back) { code[i] = { text: (gb ? 'jp ' : 'jmp ') + m[1] }; if (k === i + 1) code.splice(k, 1); }
+    }
+    for (let gone = true; gone;) {                                       // labels that nothing uses, and what no way leads to
+      const used = new Set(code.map(x => /^(?:jmp|jsr|jp|jr|call|b\w\w) (?:\w+,)?(L\d+)$/.exec(x.text)?.[1])), n = code.length;
+      code = code.filter(x => !/^L\d+:$/.test(x.text) || used.has(x.text.slice(0, -1))); code = code.filter((x, i) => !i || x.text.endsWith(':') || !leaves(code[i - 1])); gone = code.length < n;
+    }
+  }
   if (better && !gb) {
-    const prune = () => { const used = new Set(code.map(x => /^(?:jmp|b\w\w) (L\d+)$/.exec(x.text)?.[1])); code = code.filter(x => !/^L\d+:$/.test(x.text) || used.has(x.text.slice(0, -1))); };
+    const prune = () => { const used = new Set(code.map(x => /^(?:jmp|jsr|b\w\w) (L\d+)$/.exec(x.text)?.[1])); code = code.filter(x => !/^L\d+:$/.test(x.text) || used.has(x.text.slice(0, -1))); };
     const far = (i, j) => code.slice(Math.min(i, j), Math.max(i, j)).reduce((n, x) => n + (x.text.endsWith(':') ? 0 : /^b\w\w /.test(x.text) || x.leaf?.k === 'c' ? 2 : x.leaf?.k === 'f' || /^j/.test(x.text) ? 3 : x.leaf ? 2 : 1), 0) > 110;
     const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : []));          // a branch to a jump too, if it is near
     for (const x of code) for (let n = 0; n < 9; n++) { const m = /^(b(?:eq|ne|cc|cs|mi|pl)) (L\d+)$/.exec(x.text), i = m && at.get(m[2]), j = m && code.slice(i).find(y => !y.text.endsWith(':')), to = j && /^jmp (L\d+)$/.exec(j.text); if (!to || to[1] === m[2] || !at.has(to[1]) || far(code.indexOf(x), at.get(to[1]))) break; x.text = m[1] + ' ' + to[1]; }
     prune();
     const inA = /^(lda|and|ora|eor|adc|sbc|asl|lsr|rol|ror)\b/;              // after bne has not gone, A is 0 already
     code = code.filter((x, i) => { let k = i - 1; if (x.text !== 'lda @' || !isC(x.leaf) || x.leaf.v || !/^bne /.test(code[k]?.text)) return true; for (k--; code[k]?.text === 'sta @'; k--); return !inA.test(code[k]?.text ?? ''); });
-    const known = i => { let k = i - 1; while (code[k]?.text.endsWith(':')) k--; const i0 = k; while (code[k]?.text === 'sta @') k--; return code[k]?.text === 'lda @' && isC(code[k].leaf) ? (code[k].leaf.v ? 'bne ' : 'beq ') : /^bne /.test(code[k]?.text) && k < i0 ? 'beq ' : null; };
+    const known = i => { let k = i - 1; const i0 = k; while (code[k]?.text === 'sta @') k--; return code[k]?.text === 'lda @' && isC(code[k].leaf) ? (code[k].leaf.v ? 'bne ' : 'beq ') : /^bne /.test(code[k]?.text) && k < i0 ? 'beq ' : null; };
     const tail = end && code.findLastIndex(x => x.text === end);              // the way out: one for all that are near, reached by a branch
     if (tail > 0) for (let i = tail - 1; i >= 0; i--) {
       if (code[i].text !== end || !known(i) || far(i, tail)) continue;
