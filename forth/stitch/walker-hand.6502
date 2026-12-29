@@ -1,0 +1,148 @@
+  lda VY,x
+  clc
+  adc #6
+  cmp #97
+  bcc slow
+  lda #96
+slow:
+  sta VY,x
+  clc
+  adc Y_L,x
+  sta Y_L,x
+  bcc same
+  inc Y_H,x
+same:
+  clc
+  adc #128
+  sta P2
+  lda Y_H,x
+  adc #0
+  sta P3
+  lda X_L,x
+  sta P0
+  lda X_H,x
+  sta P1
+  jsr SOLID_
+  cmp #0
+  beq air
+  lda Y_L,x
+  and #128
+  sta Y_L,x
+  lda #0
+  sta VY,x
+air:
+  lda STATE,x
+  beq wait
+  cmp #1
+  beq walk
+  dec TIMER,x
+  bne touch
+  lda #1
+  sta STATE,x
+  lda #60
+  sta TIMER,x
+  bne touch
+wait:
+  dec TIMER,x
+  bne touch
+  lda #1
+  sta STATE,x
+  lda RANDOM
+  and #31
+  clc
+  adc #30
+  sta TIMER,x
+  lda RANDOM
+  bpl touch
+  lda FACING,x
+  eor #1
+  sta FACING,x
+  jmp touch
+walk:
+  lda FACING,x
+  bne left
+  lda X_L,x
+  clc
+  adc #12
+  sta X_L,x
+  bcc right
+  inc X_H,x
+  clc
+right:
+  adc #96
+  sta P0
+  lda X_H,x
+  adc #0
+  sta P1
+  jmp ahead
+left:
+  lda X_L,x
+  sec
+  sbc #12
+  sta X_L,x
+  bcs near
+  dec X_H,x
+  sec
+near:
+  sbc #96
+  sta P0
+  lda X_H,x
+  sbc #0
+  sta P1
+ahead:
+  lda Y_L,x
+  sta P2
+  lda Y_H,x
+  sta P3
+  jsr SOLID_
+  cmp #0
+  beq clear
+  lda FACING,x
+  eor #1
+  sta FACING,x
+clear:
+  dec TIMER,x
+  bne touch
+  lda #0
+  sta STATE,x
+  lda #40
+  sta TIMER,x
+touch:
+  lda X_L,x
+  sec
+  sbc HEROX_L
+  sta T0
+  lda X_H,x
+  sbc HEROX_H
+  sta T1
+  lda T0
+  clc
+  adc #80
+  sta T0
+  lda T1
+  adc #0
+  bne out
+  lda T0
+  cmp #160
+  bcs out
+  lda Y_L,x
+  sec
+  sbc HEROY_L
+  sta T0
+  lda Y_H,x
+  sbc HEROY_H
+  sta T1
+  lda T0
+  clc
+  adc #80
+  sta T0
+  lda T1
+  adc #0
+  bne out
+  lda T0
+  cmp #160
+  bcs out
+  lda #1
+  sta HURT
+out:
+  rts

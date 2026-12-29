@@ -1,0 +1,154 @@
+; fields: 0 STATE 1 TIMER 2 FACING 3 X_L 4 X_H 5 Y_L 6 Y_H 7 VY
+  ld l,7
+  ld a,[hl]
+  add a,6
+  cp 97
+  jr c,slow
+  ld a,96
+slow:
+  ld [hl],a
+  ld l,5
+  add a,[hl]
+  ld [hl+],a
+  jr nc,same
+  inc [hl]
+same:
+  add a,128
+  ldh [P2],a
+  ld a,[hl]
+  adc a,0
+  ldh [P3],a
+  ld l,3
+  ld a,[hl+]
+  ldh [P0],a
+  ld a,[hl]
+  ldh [P1],a
+  call SOLID_
+  or a
+  jr z,air
+  ld l,5
+  ld a,[hl]
+  and 128
+  ld [hl],a
+  ld l,7
+  ld [hl],0
+air:
+  ld l,0
+  ld a,[hl+]
+  or a
+  jr z,wait
+  dec a
+  jr z,walk
+  dec [hl]
+  jr nz,touch
+  ld [hl],60
+  dec l
+  ld [hl],1
+  jr touch
+wait:
+  dec [hl]
+  jr nz,touch
+  ldh a,[RANDOM]
+  ld b,a
+  and 31
+  add a,30
+  ld [hl-],a
+  ld [hl],1
+  bit 7,b
+  jr z,touch
+  ld l,2
+  ld a,[hl]
+  xor 1
+  ld [hl],a
+  jr touch
+walk:
+  inc l
+  ld a,[hl+]
+  or a
+  jr nz,left
+  ld a,[hl]
+  add a,12
+  ld [hl+],a
+  jr nc,right
+  inc [hl]
+right:
+  add a,96
+  ldh [P0],a
+  ld a,[hl+]
+  adc a,0
+  jr ahead
+left:
+  ld a,[hl]
+  sub 12
+  ld [hl+],a
+  jr nc,near
+  dec [hl]
+near:
+  sub 96
+  ldh [P0],a
+  ld a,[hl+]
+  sbc a,0
+ahead:
+  ldh [P1],a
+  ld a,[hl+]
+  ldh [P2],a
+  ld a,[hl]
+  ldh [P3],a
+  call SOLID_
+  or a
+  jr z,clear
+  ld l,2
+  ld a,[hl]
+  xor 1
+  ld [hl],a
+clear:
+  ld l,1
+  dec [hl]
+  jr nz,touch
+  ld [hl],40
+  dec l
+  ld [hl],0
+touch:
+  ld l,3
+  ldh a,[HEROX_L]
+  ld b,a
+  ldh a,[HEROX_H]
+  ld c,a
+  ld a,[hl+]
+  sub b
+  ld b,a
+  ld a,[hl+]
+  sbc a,c
+  ld c,a
+  ld a,b
+  add a,80
+  ld b,a
+  ld a,c
+  adc a,0
+  jr nz,out
+  ld a,b
+  cp 160
+  jr nc,out
+  ldh a,[HEROY_L]
+  ld b,a
+  ldh a,[HEROY_H]
+  ld c,a
+  ld a,[hl+]
+  sub b
+  ld b,a
+  ld a,[hl]
+  sbc a,c
+  ld c,a
+  ld a,b
+  add a,80
+  ld b,a
+  ld a,c
+  adc a,0
+  jr nz,out
+  ld a,b
+  cp 160
+  jr nc,out
+  ld a,1
+  ldh [HURT],a
+out:
+  ret

@@ -291,6 +291,12 @@ player/     browser player
 build/      everything generated (ignored by git)
 ```
 
+### Trial: shared Forth for the NES and the Game Boy Color
+
+`forth/stitch/` compiles one Forth source for both processors and removes the data stack while compiling. A trial creature
+takes 1.3 times as long as hand-written code on both; the limit set beforehand was 1.5. The released game does not use it.
+See `forth/stitch/README.md`.
+
 ## 11. Milestones
 
 Each ends with something to look at and a test that can fail.
