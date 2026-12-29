@@ -285,9 +285,27 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : []));          // a jump to a jump goes to the end of the way
     for (const x of code) for (let n = 0; n < 9; n++) { const m = /^(jmp|jr) (\w+)$/.exec(x.text), k = m && at.has(m[2]) && code.findIndex((y, i) => i > at.get(m[2]) && !y.text.endsWith(':')); if (!k || k < 0 || !/^(jmp|jp|jr) \w+$/.test(code[k].text)) break; x.text = code[k].text; }
   }
+  if (better && !gb) {
+    const prune = () => { const used = new Set(code.map(x => /^(?:jmp|b\w\w) (L\d+)$/.exec(x.text)?.[1])); code = code.filter(x => !/^L\d+:$/.test(x.text) || used.has(x.text.slice(0, -1))); };
+    const far = (i, j) => code.slice(Math.min(i, j), Math.max(i, j)).reduce((n, x) => n + (x.text.endsWith(':') ? 0 : /^b\w\w /.test(x.text) || x.leaf?.k === 'c' ? 2 : x.leaf?.k === 'f' || /^j/.test(x.text) ? 3 : x.leaf ? 2 : 1), 0) > 110;
+    const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : []));          // a branch to a jump too, if it is near
+    for (const x of code) for (let n = 0; n < 9; n++) { const m = /^(b(?:eq|ne|cc|cs|mi|pl)) (L\d+)$/.exec(x.text), i = m && at.get(m[2]), j = m && code.slice(i).find(y => !y.text.endsWith(':')), to = j && /^jmp (L\d+)$/.exec(j.text); if (!to || to[1] === m[2] || !at.has(to[1]) || far(code.indexOf(x), at.get(to[1]))) break; x.text = m[1] + ' ' + to[1]; }
+    prune();
+    const inA = /^(lda|and|ora|eor|adc|sbc|asl|lsr|rol|ror)\b/;              // after bne has not gone, A is 0 already
+    code = code.filter((x, i) => { let k = i - 1; if (x.text !== 'lda @' || !isC(x.leaf) || x.leaf.v || !/^bne /.test(code[k]?.text)) return true; for (k--; code[k]?.text === 'sta @'; k--); return !inA.test(code[k]?.text ?? ''); });
+    const known = i => { let k = i - 1; while (code[k]?.text.endsWith(':')) k--; const i0 = k; while (code[k]?.text === 'sta @') k--; return code[k]?.text === 'lda @' && isC(code[k].leaf) ? (code[k].leaf.v ? 'bne ' : 'beq ') : /^bne /.test(code[k]?.text) && k < i0 ? 'beq ' : null; };
+    const tail = end && code.findLastIndex(x => x.text === end);              // the way out: one for all that are near, reached by a branch
+    if (tail > 0) for (let i = tail - 1; i >= 0; i--) {
+      if (code[i].text !== end || !known(i) || far(i, tail)) continue;
+      code.splice(code.findLastIndex(x => x.text === end), 0, { text: 'L0:' }); code[i] = { text: known(i) + 'L0' }; break;
+    }
+    if (code.some(x => x.text === 'L0:')) { const out0 = new Set(); code.forEach((x, i) => { for (let k = i; code[k]?.text.endsWith(':'); k++) if (code[k + 1]?.text.endsWith(' L0')) out0.add(x.text.slice(0, -1)); }); for (const x of code) { const m = /^(b\w\w) (L\d+)$/.exec(x.text); if (m && out0.has(m[2]) && !far(code.indexOf(x), code.findIndex(y => y.text === 'L0:'))) x.text = m[1] + ' L0'; } prune(); }
+  }
   if (better && !gb) code.forEach((x, i) => {                             // a jmp after a known number: a branch is a byte shorter
     let k = i - 1; while (code[k]?.text === 'sta @') k--;
-    if (/^jmp L\d+$/.test(x.text) && code[k]?.text === 'lda @' && isC(code[k].leaf)) x.text = (code[k].leaf.v ? 'bne' : 'beq') + x.text.slice(3);
+    if (!/^jmp L\d+$/.test(x.text)) return;
+    if (code[k]?.text === 'lda @' && isC(code[k].leaf)) x.text = (code[k].leaf.v ? 'bne' : 'beq') + x.text.slice(3);
+    else if (/^bne /.test(code[k]?.text)) x.text = 'beq' + x.text.slice(3);
   });
   for (let i = 0; i + 1 < code.length; i++) { const m = /^(?:jmp|jr) (\w+)$/.exec(code[i].text); if (m && code[i + 1].text === m[1] + ':') code.splice(i--, 1); }
   const last = new Map(); code.forEach((x, i) => { if (x.leaf?.k === 't') last.set(x.leaf.name, i); });

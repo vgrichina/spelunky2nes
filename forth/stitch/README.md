@@ -7,8 +7,8 @@ Compiles creature rules for both processors. First user: the snake (`snake.fth`)
 
 | Layer | File | What is in it |
 |---|---|---|
-| 1. Arithmetic and memory, one short assembly text per processor | `words.fth` | `CMIN CMAX CLAMP CABS CNEGATE TOPBIT SIDE NEAR? +C! -C!` |
-| 2. What a creature can ask and do, one file per console | `world-nes.fth` (Game Boy: to be written) | `STATUS TIMER FACING ROLL BELOW 1-IN-100? BUMPED? LOOK-DOWN FLOOR-LEFT? FLOOR-RIGHT? WALL-LEFT? WALL-RIGHT? X-SPEED!` |
+| 1. Arithmetic and memory, one short assembly text per processor | `words.fth` | `CMIN CMAX CLAMP CABS CNEGATE TOPBIT SIDE YES COLUMN NEAR? +C! -C!` |
+| 2. What a creature can ask and do, one file per console | `world-nes.fth`; the Game Boy's `world-gbc.fth` is in that project | `STATUS TIMER FACING ROLL BELOW 1-IN-100? BUMPED? LOOK-DOWN FLOOR-LEFT? FLOOR-RIGHT? WALL-LEFT? WALL-RIGHT? X-SPEED! STAND` |
 | 3. The rules, shared | `snake.fth` | `SNAKE` |
 
 Movement, collision and touching the hero stay in assembly on each console.
@@ -56,8 +56,8 @@ from `sim.js` and `now.js`, not from an emulator.
 
 ## Limits
 
-- One trial creature was measured by `test.js`, and the snake in the game: 932 cycles a step on average, 927 to 929 by hand;
-  its rules make the bank 6 bytes longer. Other creatures may differ.
+- One trial creature was measured by `test.js`, and the snake in the game: about 936 cycles a step on average, 927 to 929
+  by hand without the rule for a snake that is shut in. With that rule the bank is 5 bytes longer than by hand. Other creatures may differ.
 - An expression can still need more registers than the Game Boy has, and then stops with an error. The improved compiler met
   none in 4000 random programs, the first one about one in six.
 - NES: page crossings are not counted. Everything is pasted, so a large word used twice is there twice.

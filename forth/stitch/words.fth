@@ -24,8 +24,14 @@ INLINE TOPBIT A-A     \ ( n -- 0 or 1 ) its highest bit
 NES: asl a | lda #0 | rol a
 GBC: rlca | and 1
 INLINE SIDE A-A       \ ( 0 or 1 -- -1 or 1 ) a step the way it looks
-NES: asl a | sec | sbc #1
+NES: asl a | adc #255
 GBC: add a,a | dec a
+INLINE YES A-A        \ ( n -- 0 or 1 ) is it something? For a field that must be 0 or 1
+NES: cmp #1 | lda #0 | rol a
+GBC: add a,255 | ld a,0 | adc a,0
+INLINE COLUMN A-A     \ ( place in the cell, 0 to 15 -- mask ) the column left of it in the 4 by 4 cells round a creature
+NES: cmp #1 | lda #136 | bcc 1 | lsr a | 1:
+GBC: or a | ld a,136 | jr z,1 | ld a,68 | 1:
 
 \ --- memory ---
 INLINE +C! AR-        \ ( byte wfield -- ) add a byte to a word

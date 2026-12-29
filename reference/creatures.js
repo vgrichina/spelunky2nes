@@ -337,6 +337,7 @@ function step(o,w){
             if(!m.point(o.x+(o.facing<0?-1:16),o.y+16))o.facing=-o.facing;
             const l=!m.point(o.x-1,o.y+16)||m.point(o.x-1,o.y),
                 r=!m.point(o.x+16,o.y+16)||m.point(o.x+16,o.y);
+            if(l&&r)o.facing=m.point(o.x-1,o.y)?1:-1;     // oSnake.gml: shut in, he stands and looks one way
             o.vx=l&&r?0:o.facing*256;
             if(roll(100)===0){o.status=0;o.counter=20+roll(31);o.vx=0;}
         }

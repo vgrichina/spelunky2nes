@@ -11,9 +11,10 @@ PRIM MROLL -A   PRIM MROLLN A-A
 : BELOW  ( n -- 0..n-1 ) MROLLN ;
 : 1-IN-100? ( -- f ) MROLL DUP 2 CU< SWAP 2 C= MR C@ $90 CU< && || ;   \ a 16-bit number under 656
 : BUMPED? ( -- f ) MCL C@ MCR C@ COR ;                                  \ a wall stopped it
-: LOOK-DOWN ( -- ) MFX C@ IF $44 ELSE $88 THEN MT C!  MT C@ MW1 C@ CAND $F0 CAND MT2 C! ;   \ before the next four
+: LOOK-DOWN ( -- ) MFX C@ COLUMN MT C!  MT C@ MW1 C@ CAND $F0 CAND MT2 C! ;   \ before the next four
 : FLOOR-LEFT?  MT2 C@ ;                \ at x-1, y+16
 : FLOOR-RIGHT? MW1 C@ $20 CAND ;       \ at x+16, y+16
 : WALL-LEFT?   MW0 C@ MT C@ CAND $0F CAND ;
 : WALL-RIGHT?  MW0 C@ 2 CAND ;
 : X-SPEED! ( signed -- ) OVXH C!  0 OVXL C! ;                         \ whole pixels a step
+: STAND    ( -- ) 0 OVXH C! ;                                         \ only after X-SPEED! in the same step

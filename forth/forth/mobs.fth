@@ -1613,105 +1613,6 @@ END-CODE
 
 \ === bank 15 only ===
 \ --- snake ---
-\ stitched: SNAKE_RULES
-CODE SNAKE_RULES \ from forth/stitch/snake.fth by forth/stitch/port.js: change it there
-  lda MSTAT,x
-  beq L3
-  lda MCL
-  ora MCR
-  beq L7
-  lda OFACE,x
-  eor #1
-  sta OFACE,x
-L7:
-  lda MFX
-  beq L11
-  lda #68
-  bne L12
-L11:
-  lda #136
-L12:
-  sta MT
-  and MW1
-  and #240
-  sta MT2
-  lda OFACE,x
-  beq L14
-  lda MW1
-  and #32
-  bne L16
-  lda #0
-  sta OFACE,x
-L16:
-  jmp L18
-L14:
-  lda MT2
-  bne L20
-  lda #1
-  sta OFACE,x
-L20:
-L18:
-  lda MT2
-  beq L29
-  lda MW0
-  and MT
-  and #15
-  beq L28
-L29:
-  lda MW1
-  and #32
-  beq L30
-  lda MW0
-  and #2
-  beq L28
-L30:
-  lda #0
-  beq L31
-L28:
-  lda OFACE,x
-  asl a
-  sec
-  sbc #1
-L31:
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-  jsr MROLL
-  cmp #2
-  bcc L36
-  bne L35
-  lda MR
-  cmp #144
-  bcs L35
-L36:
-  lda #31
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
-  lda #0
-  sta MSTAT,x
-  sta OVXH,x
-  sta OVXL,x
-L35:
-  jmp MMEET
-L3:
-  lda MTIME,x
-  beq L44
-  dec MTIME,x
-  jmp MMEET
-L44:
-  inc MSTAT,x
-  jsr MROLL
-  asl a
-  lda #0
-  rol a
-  sta OFACE,x
-L47:
-L41:
-  jmp MMEET
-END-CODE
-\ end stitched
 CODE MSNAKE
   lda #0
   jsr MLOAD
@@ -1725,7 +1626,7 @@ CODE MSNAKE
   bcs dies
   lda MNB
   bne feet
-  jmp fly
+  beq fly
 falls: lda #154        \ 0.6
   jsr MFALL
   jsr MCENTRE
@@ -1740,7 +1641,105 @@ quick: lda MCB
   lda #0
   sta OVYL,x
   sta OVYH,x
-fly: jmp SNAKE_RULES
+fly:
+\ stitched: the snake
+\ from forth/stitch/snake.fth by forth/stitch/port.js: change it there
+  lda MSTAT,x
+  beq L3
+  lda MCL
+  ora MCR
+  beq L7
+  lda OFACE,x
+  eor #1
+  sta OFACE,x
+L7:
+  lda MFX
+  cmp #1
+  lda #136
+  bcc L11
+  lsr a
+L11:
+  sta MT
+  and MW1
+  and #240
+  sta MT2
+  lda OFACE,x
+  beq L13
+  lda MW1
+  and #32
+  bne L17
+  sta OFACE,x
+  beq L17
+L13:
+  lda MT2
+  bne L19
+  lda #1
+  sta OFACE,x
+L19:
+L17:
+  lda MT2
+  beq L28
+  lda MW0
+  and MT
+  and #15
+  beq L27
+L28:
+  lda MW1
+  and #32
+  beq L29
+  lda MW0
+  and #2
+  beq L27
+L29:
+  lda MW0
+  and MT
+  and #15
+  cmp #1
+  lda #0
+  rol a
+  sta OFACE,x
+  lda #0
+  beq L32
+L27:
+  lda OFACE,x
+  asl a
+  adc #255
+L32:
+  sta OVXH,x
+  lda #0
+  sta OVXL,x
+  jsr MROLL
+  cmp #2
+  bcc L37
+  bne L0
+  lda MR
+  cmp #144
+  bcs L0
+L37:
+  lda #31
+  jsr MROLLN
+  clc
+  adc #20
+  sta MTIME,x
+  lda #0
+  sta MSTAT,x
+  sta OVXH,x
+  beq L0
+L3:
+  lda MTIME,x
+  beq L45
+  dec MTIME,x
+  jmp MMEET
+L45:
+  inc MSTAT,x
+  jsr MROLL
+  asl a
+  lda #0
+  rol a
+  sta OFACE,x
+L0:
+  jmp MMEET
+\ end stitched
 END-CODE
 
 \ --- bat ---
