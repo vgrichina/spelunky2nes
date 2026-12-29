@@ -1,4 +1,4 @@
-\ The same creature as walker.fth with the words of prims.fth: it falls, waits, walks, turns at walls and hurts what it touches.
+\ The same creature as walker.fth with the words of words.fth: it falls, waits, walks, turns at walls and hurts what it touches.
 \ Positions are in 1/16 of a pixel. SOLID? is a building block in assembly: is there a wall at x, y?
 BFIELD STATE  BFIELD TIMER  BFIELD FACING  WFIELD X  WFIELD Y  BFIELD VY
 WVAR HEROX  WVAR HEROY  BVAR RANDOM  BVAR HURT

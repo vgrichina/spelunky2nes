@@ -1613,6 +1613,105 @@ END-CODE
 
 \ === bank 15 only ===
 \ --- snake ---
+\ stitched: SNAKE_RULES
+CODE SNAKE_RULES \ from forth/stitch/snake.fth by forth/stitch/port.js: change it there
+  lda MSTAT,x
+  beq L3
+  lda MCL
+  ora MCR
+  beq L7
+  lda OFACE,x
+  eor #1
+  sta OFACE,x
+L7:
+  lda MFX
+  beq L11
+  lda #68
+  bne L12
+L11:
+  lda #136
+L12:
+  sta MT
+  and MW1
+  and #240
+  sta MT2
+  lda OFACE,x
+  beq L14
+  lda MW1
+  and #32
+  bne L16
+  lda #0
+  sta OFACE,x
+L16:
+  jmp L18
+L14:
+  lda MT2
+  bne L20
+  lda #1
+  sta OFACE,x
+L20:
+L18:
+  lda MT2
+  beq L29
+  lda MW0
+  and MT
+  and #15
+  beq L28
+L29:
+  lda MW1
+  and #32
+  beq L30
+  lda MW0
+  and #2
+  beq L28
+L30:
+  lda #0
+  beq L31
+L28:
+  lda OFACE,x
+  asl a
+  sec
+  sbc #1
+L31:
+  sta OVXH,x
+  lda #0
+  sta OVXL,x
+  jsr MROLL
+  cmp #2
+  bcc L36
+  bne L35
+  lda MR
+  cmp #144
+  bcs L35
+L36:
+  lda #31
+  jsr MROLLN
+  clc
+  adc #20
+  sta MTIME,x
+  lda #0
+  sta MSTAT,x
+  sta OVXH,x
+  sta OVXL,x
+L35:
+  jmp MMEET
+L3:
+  lda MTIME,x
+  beq L44
+  dec MTIME,x
+  jmp MMEET
+L44:
+  inc MSTAT,x
+  jsr MROLL
+  asl a
+  lda #0
+  rol a
+  sta OFACE,x
+L47:
+L41:
+  jmp MMEET
+END-CODE
+\ end stitched
 CODE MSNAKE
   lda #0
   jsr MLOAD
@@ -1641,85 +1740,7 @@ quick: lda MCB
   lda #0
   sta OVYL,x
   sta OVYH,x
-fly: lda MSTAT,x
-  bne walk
-  lda MTIME,x
-  beq start
-  dec MTIME,x
-  jmp touch
-start: inc MSTAT,x
-  jsr MROLL
-  asl a
-  lda #0
-  rol a
-  sta OFACE,x
-  jmp touch
-walk: lda MCL
-  ora MCR
-  beq edge
-  lda OFACE,x
-  eor #1
-  sta OFACE,x
-edge: ldy #$44         \ mask of the column at x-1
-  lda MFX              \ box 0, so this is the place in the cell
-  bne l
-  ldy #$88
-l: sty MT
-  tya
-  and MW1
-  and #$F0
-  sta MT2              \ floor on the left
-  lda OFACE,x
-  beq toleft
-  lda MW1
-  and #$20
-  bne turned
-  sta OFACE,x
-  beq turned
-toleft: lda MT2
-  bne turned
-  lda #1
-  sta OFACE,x
-turned: lda MT2        \ stands between two edges or walls: stop
-  beq leftshut
-  lda MW0
-  and MT
-  and #$0F
-  beq go
-leftshut: lda MW1
-  and #$20
-  beq stop
-  lda MW0
-  and #$02
-  bne stop
-go: lda OFACE,x        \ 1 or -1
-  asl a
-  sec
-  sbc #1
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-  beq chance
-stop: lda #0
-  sta OVXL,x
-  sta OVXH,x
-chance: jsr MROLL      \ roll(100) = 0 below 656
-  cmp #2
-  bcc rest
-  bne touch
-  lda MR
-  cmp #$90
-  bcs touch
-rest: lda #31
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
-  lda #0
-  sta MSTAT,x
-  sta OVXL,x
-  sta OVXH,x
-touch: jmp MMEET
+fly: jmp SNAKE_RULES
 END-CODE
 
 \ --- bat ---

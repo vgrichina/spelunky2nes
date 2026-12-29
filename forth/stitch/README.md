@@ -1,6 +1,20 @@
 # stitch: one Forth source for the NES and the Game Boy Color
 
-A trial compiler, not used by the released game: nothing in the normal build reads this folder.
+Compiles creature rules for both processors. First user: the snake (`snake.fth`), whose NES code `port.js` writes into
+`forth/forth/mobs.fth`. The normal build reads that result, not this folder.
+
+## The dictionary
+
+| Layer | File | What is in it |
+|---|---|---|
+| 1. Arithmetic and memory, one short assembly text per processor | `words.fth` | `CMIN CMAX CLAMP CABS CNEGATE TOPBIT SIDE NEAR? +C! -C!` |
+| 2. What a creature can ask and do, one file per console | `world-nes.fth` (Game Boy: to be written) | `STATUS TIMER FACING ROLL BELOW 1-IN-100? BUMPED? LOOK-DOWN FLOOR-LEFT? FLOOR-RIGHT? WALL-LEFT? WALL-RIGHT? X-SPEED!` |
+| 3. The rules, shared | `snake.fth` | `SNAKE` |
+
+Movement, collision and touching the hero stay in assembly on each console.
+
+After changing a rule: `node forth/stitch/port.js --write`, then `sh forth/mobs.sh`, then `node player/test/mobs.js`.
+Without `--write`, `port.js` only checks that `mobs.fth` is up to date.
 
 Words are pasted into their callers. The data stack exists only while compiling: each entry is a number, a field or an
 unfinished expression, and code is written where the value is used. So `STATE C@ 0= IF` becomes `lda STATE,x` and `bne`.
@@ -14,8 +28,7 @@ unfinished expression, and code is written where the value is used. So `STATE C@
 - `IF ELSE THEN BEGIN UNTIL WHILE REPEAT EXIT`. `&&` and `||` skip the second test when the first decides.
 - Fields and variables have no address at run time: `@` and `!` must directly follow a name.
 
-- `INLINE name arguments-result`: a small word in assembly, pasted in place, with one text per processor. See `prims.fth`:
-  `CMIN CMAX CLAMP CABS +C! -C! NEAR?`.
+- `INLINE name arguments-result`: a small word in assembly, pasted in place, with one text per processor. See `words.fth`.
 
 ## Compilers compared
 
@@ -25,7 +38,7 @@ unfinished expression, and code is written where the value is used. So `STATE C@
   accumulator after THEN, removes dead code, and uses HRAM when the Game Boy runs out of registers.
 
 The creature falls, waits, walks, turns at walls and touches the hero: `walker.fth` in plain Forth, `walker-prims.fth` with the
-words of `prims.fth`. Cycles are averages over random states (Game Boy: machine cycles), without the wall lookup itself.
+words of `words.fth`. Cycles are averages over random states (Game Boy: machine cycles), without the wall lookup itself.
 
 | | NES cycles | bytes | to by hand | Game Boy cycles | bytes | to by hand |
 |---|---|---|---|---|---|---|
@@ -43,7 +56,8 @@ from `sim.js` and `now.js`, not from an emulator.
 
 ## Limits
 
-- One creature was measured. Others may differ.
+- One trial creature was measured by `test.js`, and the snake in the game: 932 cycles a step on average, 927 to 929 by hand;
+  its rules make the bank 6 bytes longer. Other creatures may differ.
 - An expression can still need more registers than the Game Boy has, and then stops with an error. The improved compiler met
   none in 4000 random programs, the first one about one in six.
 - NES: page crossings are not counted. Everything is pasted, so a large word used twice is there twice.

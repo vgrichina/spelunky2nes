@@ -162,6 +162,7 @@ function jobs(quick, cwd, mesen) {
   add('windows',[sh('forth/window-test.sh'),js('player/test/windows.js')],{deps:['art'],locks:buildLock,metric:m(/pixels:\s*(\d+)/,'pixels'),timeout:90});
   add('items',[sh('forth/items.sh'),js('player/test/items.js')],{locks:buildLock,timeout:90,metric:m(/(\d+) motion steps/,'motion steps')});
   add('mobs-build',[verify('mobs-build')],{deps:['art'],locks:buildLock,timeout:70});
+  add('stitch-port',[js('forth/stitch/port.js')],{timeout:30});
   add('mobs-rows',[js('player/test/mobs-rows.js')],{deps:['mobs-build'],requires:['build/mobs/mobs.nes','build/mobs/mobs-test.sym','build/mobs/hero-names.fth'],metric:m(/(\d+) places of the block/,'positions'),timeout:60});
   add('item-game',[sh('forth/item-game.sh'),env({H8_STEPS:'300',H8_OFFSET:'0'},js('player/test/item-game.js','--directed','--random',quick?2:8))],
     {deps:['art','mobs-build'],budgetKey:'items-worst',metric:m(/"itemOnlyWorst":(\d+)/,'item cycles'),timeout:120});

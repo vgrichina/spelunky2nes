@@ -295,7 +295,8 @@ build/      everything generated (ignored by git)
 
 `forth/stitch/` compiles one Forth source for both processors and removes the data stack while compiling. A trial creature
 with small assembly words pasted in takes 1.06 times as long as hand-written code on the NES and 1.13 times on the Game
-Boy; the limit set beforehand was 1.5. The released game does not use it.
+Boy; the limit set beforehand was 1.5. The snake's rules are the first to use it: 932 cycles a step on average instead of
+929, and every value equal to the reference. Movement and collision stay in assembly. The Game Boy has no creatures yet.
 See `forth/stitch/README.md`.
 
 ## 11. Milestones

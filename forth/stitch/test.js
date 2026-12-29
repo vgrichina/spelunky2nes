@@ -7,7 +7,7 @@ const { compile } = require('./compiler'), sim = require('./sim'), { assemble } 
 const file = f => fs.readFileSync(path.join(__dirname, f), 'utf8'), N = Number(process.argv[2] ?? 200000);
 let seed = Number(process.argv[3] ?? 12345); const rnd = n => { seed = Math.imul(seed ^ seed >>> 15, 0x2C1B3C6D) + 0x9E3779B9 | 0; let x = seed ^ seed >>> 13; x = Math.imul(x, 0x297A2D39); return ((x ^ x >>> 16) >>> 0) % n; };
 const hand = f => file(f).split('\n').map(l => l.replace(/;.*/, '').trim()).filter(Boolean);
-const source = file('walker.fth'), prims = file('prims.fth'), quick = prims + file('walker-prims.fth'), order = compile(source, 'WALKER', 'nes').fields;
+const source = file('walker.fth'), prims = file('words.fth'), quick = prims + file('walker-prims.fth'), order = compile(source, 'WALKER', 'nes').fields;
 const wall = (x, y) => (Math.imul(x >> 8, 73) + Math.imul(y >> 8, 151) & 7) < 3;
 
 function model(s, v, calls) {
@@ -48,11 +48,16 @@ for (const r of routines) {
   assert.equal(real, r.size, `${r.target} ${r.name}: size`);
   const all = r.lines.filter(l => !l.endsWith(':')).length; assert.equal(r.ran.size, all, `${r.target} ${r.name}: ${all - r.ran.size} instructions never ran`);
 }
+// Numbers whose low byte is 0 are not 0
+for (const target of ['nes', 'gbc']) for (const better of [false, true]) for (const [e, want] of [['10752 0=', 0], ['0 0=', 1], ['10752', 1], ['256 0= 0=', 1], ['10752 A2 @ =', 1], ['A2 @ 10752 AND 0=', 0], ['10752 0<', 0], ['32768 0<', 1]]) {
+  const c = compile(`BFIELD A1 WFIELD A2\n: T ${e} IF 1 A1 C! THEN ;`, 'T', target, { better }), f = { A1: 0, A2_L: 0, A2_H: 42 };
+  sim[target](sim.relax(c.lines, target), { f, v: {}, order: c.fields }, {}); assert.equal(f.A1, want, `${target} better ${better}: ${e}\n${c.text}`);
+}
 // Random words: expressions, IF ELSE, stores and loops, against the same thing in JavaScript.
 let programs = 0; const tooBig = { nes: 0, gbc: 0, nesFirst: 0, gbcFirst: 0 };
 for (let i = 0; i < Math.max(300, N / 50); i++) {
   const B = ['A1', 'B1', 'V1'], W = ['A2', 'B2', 'V2'], pick = a => a[rnd(a.length)];
-  const eb = d => { if (!d || !rnd(4)) { if (rnd(3)) { const n = pick(B); return [n + ' C@', m => m[n]]; } const v = rnd(256); return ['' + v, () => v]; } if (!rnd(6)) { const a = eb(d - 1); if (rnd(2)) return [a[0] + ' CABS', m => Math.abs(a[1](m) << 24 >> 24)]; const b = eb(d - 1), c = eb(0); return [`${a[0]} ${b[0]} ${c[0]} CLAMP`, m => Math.min(Math.max(a[1](m), b[1](m)), c[1](m))]; } const [o, f] = pick([['C+', (a, b) => a + b & 255], ['C-', (a, b) => a - b & 255], ['CAND', (a, b) => a & b], ['COR', (a, b) => a | b], ['CXOR', (a, b) => a ^ b], ['CMIN', Math.min], ['CMAX', Math.max]]), a = eb(d - 1), b = eb(d - 1); return [`${a[0]} ${b[0]} ${o}`, m => f(a[1](m), b[1](m))]; };
+  const eb = d => { if (!d || !rnd(4)) { if (rnd(3)) { const n = pick(B); return [n + ' C@', m => m[n]]; } const v = rnd(256); return ['' + v, () => v]; } if (!rnd(6)) { const a = eb(d - 1); if (rnd(2)) return pick([[a[0] + ' CABS', m => Math.abs(a[1](m) << 24 >> 24)], [a[0] + ' CNEGATE', m => -a[1](m) & 255], [a[0] + ' TOPBIT', m => a[1](m) >> 7], [a[0] + ' SIDE', m => 2 * a[1](m) - 1 & 255]]); const b = eb(d - 1), c = eb(0); return [`${a[0]} ${b[0]} ${c[0]} CLAMP`, m => Math.min(Math.max(a[1](m), b[1](m)), c[1](m))]; } const [o, f] = pick([['C+', (a, b) => a + b & 255], ['C-', (a, b) => a - b & 255], ['CAND', (a, b) => a & b], ['COR', (a, b) => a | b], ['CXOR', (a, b) => a ^ b], ['CMIN', Math.min], ['CMAX', Math.max]]), a = eb(d - 1), b = eb(d - 1); return [`${a[0]} ${b[0]} ${o}`, m => f(a[1](m), b[1](m))]; };
   const ew = d => { if (!d || !rnd(4)) { if (rnd(3)) { const n = pick(W); return [n + ' @', m => m[n]]; } if (rnd(2)) { const x = eb(0); return [x[0] + ' C>S', m => x[1](m) << 24 >> 24 & 65535]; } const v = rnd(65536); return ['' + v, () => v]; } const [o, f] = pick([['+', (a, b) => a + b & 65535], ['-', (a, b) => a - b & 65535], ['AND', (a, b) => a & b], ['OR', (a, b) => a | b]]), a = ew(d - 1), b = ew(d - 1); return [`${a[0]} ${b[0]} ${o}`, m => f(a[1](m), b[1](m))]; };
   const ef = d => { if (d && !rnd(3)) { const a = ef(d - 1), b = ef(d - 1), and = rnd(2); return [`${a[0]} ${b[0]} ${and ? '&&' : '||'}`, m => and ? a[1](m) && b[1](m) : a[1](m) || b[1](m)]; } const w = rnd(2), a = w ? ew(1) : eb(1), b = w ? ew(1) : eb(1); if (w && !rnd(3)) { const k = 1 + rnd(127); return [`${a[0]} ${b[0]} ${k} NEAR?`, m => (a[1](m) - b[1](m) + k & 65535) < 2 * k]; } switch (rnd(4)) { case 0: return [`${a[0]} ${b[0]} ${w ? 'U<' : 'CU<'}`, m => a[1](m) < b[1](m)]; case 1: return [`${a[0]} ${b[0]} ${w ? '=' : 'C='}`, m => a[1](m) === b[1](m)]; case 2: return [`${a[0]} 0=`, m => !a[1](m)]; default: return w ? [`${pick(W)} @ 0<`.replace(/^(\S+)/, n => (a.n = n)), m => m[a.n] > 32767] : [`${(a.n = pick(B))} C@ 0<`, m => m[a.n] > 127]; } };
   const line = d => { if (!rnd(5)) { const n = pick(['A2', 'B2']), e = eb(2), up = rnd(2); return [`${e[0]} ${n} ${up ? '+C!' : '-C!'}`, m => { m[n] = m[n] + (up ? 1 : -1) * e[1](m) & 65535; }]; } const w = rnd(2), n = pick(w ? W : B), k = rnd(d ? 6 : 2), e = w ? ew(2) : eb(2), put = w ? '!' : 'C!'; if (k < 2) return [`${e[0]} ${n} ${put}`, m => { m[n] = e[1](m); }]; const f = ef(1), a = line(d - 1), b = line(d - 1), e2 = w ? ew(1) : eb(1);

@@ -3,7 +3,8 @@
 // exists only while compiling: an entry is a tree (a number, a field, a sum ..) and code is written where a value is used.
 // See README.md beside this file for the language. compile(source, word, 'nes' | 'gbc') gives { lines, text, fields }.
 // A last argument { better: false } leaves out the later improvements, to compare: numbers on the right of a comparison, carries
-// into a high byte by a branch, results that stay in the accumulator after THEN, dead code, and the Game Boy's spare registers in HRAM.
+// into a high byte by a branch, results that stay in the accumulator after THEN, dead code, and the Game Boy's spare registers in HRAM. { end: 'jmp X' } goes on at X instead of returning; { temps: [..] } names the
+// NES bytes for unfinished values.
 const isC = l => l.k === 'c', C = v => ({ k: 'c', v: v & 255 }), key = l => l.k + ':' + (l.k === 'c' ? l.v : l.name);
 const num = v => ({ leaf: [C(v), C(v >> 8)], n: v & 0xFFFF });
 const BIN = { 'C+': 'add', 'C-': 'sub', CAND: 'and', COR: 'or', CXOR: 'xor' }, WBIN = { '+': ['add', 'adc'], '-': ['sub', 'sbc'], AND: ['and', 'and'], OR: ['or', 'or'] };
@@ -25,9 +26,13 @@ function parse(source) {
   return { words, names, fields, inline };
 }
 
-function compile(source, entry, target, { better = true } = {}) {
+// A small number that IF leaves for THEN takes one byte; if the ELSE side then leaves a word, all is compiled again with that one wide.
+function compile(source, entry, target, how = {}) {
+  for (const wideAt = new Set(); ;) try { return translate(source, entry, target, how, wideAt); } catch (e) { if (e.wideAt === undefined || wideAt.has(e.wideAt)) throw e; wideAt.add(e.wideAt); }
+}
+function translate(source, entry, target, { better = true, end = null, temps: bytesFor = null }, wideAt) {
   const { words, names, fields, inline } = parse(source), out = [], marks = new Map();
-  let stack = [], temps = 0, labels = 0, live = true, L = null, A = new Set(), zero = null, flags = false;
+  let elses = 0, stack = [], temps = 0, labels = 0, live = true, L = null, A = new Set(), zero = null, flags = false;
   const gb = target === 'gbc', fail = s => { throw Error(s); };
   const emit = (text, leaf, rw) => { zero = null; out.push({ text, leaf, rw }); };
   const temp = () => ({ k: 't', name: ++temps }), label = () => 'L' + ++labels;
@@ -125,7 +130,7 @@ function compile(source, entry, target, { better = true } = {}) {
     if (first) genA(first);
     for (const s of p[target]) {
       const m = /@(\d)([LH]?)|(?<=[ ,])t(?=$|,)/.exec(s), leaf = !m ? null : m[1] ? v[m[1] - 1][m[2] === 'H' ? 1 : 0] : t;
-      if (s === 'lt') { last = 'lt'; continue; }
+      if (/^(lt|ge|z|nz)$/.test(s)) { last = s; continue; }
       if (s.startsWith('at ')) { if (leaf.k === 'f') setL(leaf); continue; }
       if (s.endsWith(':')) { if (from.has(s) && from.get(s) !== L) L = null; A = new Set(); emit(own.get(s) + ':'); continue; }
       const j = /^(b\w\w|jr \w+,) ?(\w+)$/.exec(s);
@@ -152,7 +157,7 @@ function compile(source, entry, target, { better = true } = {}) {
   };
   const branch = (t, to, when) => {                                      // go there if the truth of t is `when`
     const z = when ? 'z' : 'nz', nz = when ? 'nz' : 'z', lt = when ? 'lt' : 'ge';
-    if (t.o === 'inline') { const no = when ? label() : to; paste(t.p, t.args, no); jump(lt, to); if (when) place(no); }
+    if (t.o === 'inline') { const no = when ? label() : to; const c = paste(t.p, t.args, no); jump(when ? c : { lt: 'ge', ge: 'lt', z: 'nz', nz: 'z' }[c], to); if (when) place(no); }
     else if (t.o === '&&' || t.o === '||') {
       if ((t.o === '&&') !== when) { branch(t.a, to, when); branch(t.b, to, when); } else { const skip = label(); branch(t.a, skip, !when); branch(t.b, to, when); place(skip); }
     } else if (t.o === '0=') branch(t.a, to, !when);
@@ -167,11 +172,11 @@ function compile(source, entry, target, { better = true } = {}) {
       ld(a[0]); op('cmp', b[0]); jump('nz', when ? skip : to); ld(a[1]); op('cmp', b[1]); jump(z, to); place(skip);
     } else if (t.o === 'U<') { const a = bytes(t.a), b = bytes(t.b).map(prep); ld(a[0]); op('cmp', b[0]); ld(a[1], true); op('sbc', b[1]); jump(lt, to); }
     else if (t.o === '0<') {
-      if (wide(t.a)) ld(bytes(t.a)[1]); else genA(t.a);
+      if (wide(t.a) || t.a.n > 255) ld(bytes(t.a)[1]); else genA(t.a);
       if (!gb && !flags) op('cmp', C(0));
       jump(when ? 'neg' : 'pos', to);
     } else {
-      const x = t.o === 'nz' ? t.a : t;
+      let x = t.o === 'nz' ? t.a : t; if (x.n !== undefined) x = num(x.n & 65535 ? 1 : 0);   // a number of 256 or more is true too when its low byte is 0
       if (wide(x)) { const v = bytes(x); const r = prep(v[1]); ld(v[0]); op('or', r); }
       else if (!(x.leaf && zero === key(x.leaf[0]))) { genA(x); if (!flags) { if (gb) emit('or a'); else op('cmp', C(0)); flags = true; } }
       jump(nz, to);
@@ -210,8 +215,8 @@ function compile(source, entry, target, { better = true } = {}) {
       if (!live && !['ELSE', 'THEN', 'REPEAT', 'UNTIL'].includes(t)) fail(`code after EXIT in ${name}: ${t}`);
       if (n?.ref) stack.push({ ref: n.ref });
       else if (n?.prim) {
-        const args = [...n.args].map(() => pop()).reverse(); let p = 0;
-        flush(); args.forEach((x, i) => { const d = n.args[i] === 'W' ? [{ k: 'v', name: 'P' + p++ }, { k: 'v', name: 'P' + p++ }] : [{ k: 'v', name: 'P' + p++ }]; settle(x, d); });
+        const args = [...n.args].map(() => pop()).reverse(); let p = 0; const inA = n.args === 'A' ? args.pop() : null;
+        flush(); args.forEach((x, i) => { const d = n.args[i] === 'W' ? [{ k: 'v', name: 'P' + p++ }, { k: 'v', name: 'P' + p++ }] : [{ k: 'v', name: 'P' + p++ }]; settle(x, d); }); if (inA) genA(inA);
         emit((gb ? 'call ' : 'jsr ') + n.prim.replace(/\W/g, '_')); A = new Set(); L = null; flags = false;
         if (n.out) { const d = temp(); st(d); stack.push({ leaf: [d] }); }
       } else if (inline.has(t)) {
@@ -238,9 +243,9 @@ function compile(source, entry, target, { better = true } = {}) {
       else if (t === 'SWAP') { const { a, b } = pair(); stack.push(b, a); }
       else if (t === 'OVER') { let { a, b } = pair(); if (!a.leaf) { a = keep(a); } stack.push(a, b, a); }
       else if (t === 'IF') { const to = label(); split(pop(), to); ctl.push({ to, saved: [...stack] }); }
-      else if (t === 'ELSE') { const c = ctl.pop(), over = label(); let kept = null; if (live) { flush(); kept = stack; jump(null, over); } ctl.push({ to: over, saved: kept, both: true }); stack = [...c.saved]; live = false; place(c.to); }
+      else if (t === 'ELSE') { const c = ctl.pop(), over = label(); const id = ++elses; let kept = null; if (live) { if (better && !wideAt.has(id)) stack = stack.map(x => x.n !== undefined && x.n < 256 ? { leaf: [x.leaf[0]] } : x); flush(); kept = stack; jump(null, over); } ctl.push({ to: over, saved: kept, both: true, id }); stack = [...c.saved]; live = false; place(c.to); }
       else if (t === 'THEN') { const c = ctl.pop(); if (c.both && !c.saved) { place(c.to); } 
-        else if (c.both || !live || equal(stack, c.saved)) { if (c.both || !live) meet(c.saved); place(c.to); }
+        else if (c.both || !live || equal(stack, c.saved)) { if (c.both && better && live && c.saved?.length === stack.length && !wideAt.has(c.id) && stack.some((x, i) => c.saved[i].leaf.length === 1 && (x.n > 255 || wide(x)))) throw Object.assign(Error('wide'), { wideAt: c.id }); if (c.both || !live) meet(c.saved); place(c.to); }
         else { const over = label(); if (better) fit(c.saved); flush(); const kept = stack; jump(null, over); stack = c.saved; live = false; place(c.to); meet(kept); place(over); } }
       else if (t === 'BEGIN') { flush(); const to = label(); loop(to); ctl.push({ to, saved: [...stack] }); }
       else if (t === 'UNTIL') { const c = ctl.pop(); again(pop(), c.to); if (shape(c.saved) !== shape(stack)) fail('a loop changes the stack in ' + name); }
@@ -255,18 +260,18 @@ function compile(source, entry, target, { better = true } = {}) {
   };
   run(entry);
   if (stack.length) fail('numbers left over by ' + entry);
-  emit(gb ? 'ret' : 'rts');
+  emit(end ?? (gb ? 'ret' : 'rts'));
 
   // --- places for the temporaries: nothing is kept that nobody reads; then registers b c d e, or bytes of page zero ---
   const isT = l => l && (l.k === 't' || l.k === 's'), read = new Set(out.filter(x => isT(x.leaf) && x.rw !== 'w').map(x => key(x.leaf)));
   let code = out.filter(x => !(isT(x.leaf) && x.rw === 'w' && !read.has(key(x.leaf))));
   if (better) for (let before = -1; before !== code.length;) {            // what is written and not read on any way from there; then loads for nothing
     before = code.length; const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : [])), need = code.map(() => new Set());
-    const target = x => /^(?:jmp|jr|b(?:eq|ne|cc|cs|mi|pl)) (?:\w+,)?(\w+)$/.exec(x.text)?.[1], always = x => /^(jmp|jr \w+$|rts|ret)/.test(x.text);
+    const target = x => /^(?:jmp|jr|b(?:eq|ne|cc|cs|mi|pl)) (?:\w+,)?(\w+)$/.exec(x.text)?.[1], always = x => /^(jmp|jp|jr \w+$|rts|ret)/.test(x.text);
     for (let change = true; change;) {
       change = false;
       for (let i = code.length - 1; i >= 0; i--) {
-        const x = code[i], s = new Set(always(x) ? [] : need[i + 1] ?? []), to = target(x); if (to) for (const k of need[at.get(to)]) s.add(k);
+        const x = code[i], s = new Set(always(x) ? [] : need[i + 1] ?? []), to = target(x); if (to && at.has(to)) for (const k of need[at.get(to)]) s.add(k);
         if (isT(x.leaf)) { if (x.rw === 'w') s.delete(key(x.leaf)); else s.add(key(x.leaf)); }
         if (s.size !== need[i].size) { need[i] = s; change = true; }
       }
@@ -275,9 +280,18 @@ function compile(source, entry, target, { better = true } = {}) {
     const load = x => x && /^(lda |ld a,|ldh a,|xor a$)/.test(x.text); code = code.filter((x, i) => !(load(x) && load(code[i + 1])));
     code = code.filter((x, i) => { const to = /^(?:jmp|jr) (\w+)$/.exec(x.text)?.[1]; for (let k = i + 1; to && code[k]?.text.endsWith(':'); k++) if (code[k].text === to + ':') return false; return true; });
   }
+  if (better) {
+    code = code.filter((x, i) => !(/^(cmp|cp) /.test(x.text) && i > 1 && /^(b(eq|ne|cc|cs)|jr \w+,)/.test(code[i - 1].text) && code[i - 2].text === x.text && (!x.leaf || same(x.leaf, code[i - 2].leaf))));   // the same comparison again
+    const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : []));          // a jump to a jump goes to the end of the way
+    for (const x of code) for (let n = 0; n < 9; n++) { const m = /^(jmp|jr) (\w+)$/.exec(x.text), k = m && at.has(m[2]) && code.findIndex((y, i) => i > at.get(m[2]) && !y.text.endsWith(':')); if (!k || k < 0 || !/^(jmp|jp|jr) \w+$/.test(code[k].text)) break; x.text = code[k].text; }
+  }
+  if (better && !gb) code.forEach((x, i) => {                             // a jmp after a known number: a branch is a byte shorter
+    let k = i - 1; while (code[k]?.text === 'sta @') k--;
+    if (/^jmp L\d+$/.test(x.text) && code[k]?.text === 'lda @' && isC(code[k].leaf)) x.text = (code[k].leaf.v ? 'bne' : 'beq') + x.text.slice(3);
+  });
   for (let i = 0; i + 1 < code.length; i++) { const m = /^(?:jmp|jr) (\w+)$/.exec(code[i].text); if (m && code[i + 1].text === m[1] + ':') code.splice(i--, 1); }
   const last = new Map(); code.forEach((x, i) => { if (x.leaf?.k === 't') last.set(x.leaf.name, i); });
-  const free = gb ? ['b', 'c', 'd', 'e'] : Array.from({ length: 16 }, (_, i) => 'T' + i), home = new Map(); let most = 0, spilled = 0;
+  const free = gb ? ['b', 'c', 'd', 'e'] : bytesFor ? [...bytesFor] : Array.from({ length: 16 }, (_, i) => 'T' + i), home = new Map(); let most = 0, spilled = 0;
   const fixed = new Set(code.filter(x => x.leaf?.k === 't' && !/^(ld @,a|ld a,@)$/.test(x.text)).map(x => x.leaf.name));   // used by arithmetic: only a register will do
   code.forEach((x, i) => {
     if (x.leaf?.k !== 't') return; const n = x.leaf.name;

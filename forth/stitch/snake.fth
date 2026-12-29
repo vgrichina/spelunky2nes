@@ -1,0 +1,14 @@
+\ The snake's rules, for both consoles: oSnake.gml, reference/creatures.js. It has moved already; what it touches comes after.
+\ STATUS: 0 lies, 1 creeps.
+: SNAKE-LIES   TIMER C@ IF  TIMER C@ 1 C- TIMER C!  ELSE  STATUS C@ 1 C+ STATUS C!  ROLL TOPBIT FACING C!  THEN ;
+: SNAKE-TURNS  \ at a wall, then at an edge
+  BUMPED? IF  FACING C@ 1 CXOR FACING C!  THEN
+  LOOK-DOWN
+  FACING C@ IF  FLOOR-RIGHT? 0= IF 0 FACING C! THEN  ELSE  FLOOR-LEFT? 0= IF 1 FACING C! THEN  THEN ;
+: LEFT-SHUT?   FLOOR-LEFT? 0=  WALL-LEFT? || ;
+: RIGHT-SHUT?  FLOOR-RIGHT? 0=  WALL-RIGHT? || ;
+: SNAKE-CREEPS
+  SNAKE-TURNS
+  LEFT-SHUT? RIGHT-SHUT? && IF 0 ELSE FACING C@ SIDE THEN X-SPEED!
+  1-IN-100? IF  31 BELOW 20 C+ TIMER C!  0 STATUS C!  0 X-SPEED!  THEN ;
+: SNAKE  STATUS C@ IF SNAKE-CREEPS ELSE SNAKE-LIES THEN ;

@@ -59,6 +59,10 @@ const cost = (name, c) => { const p = costs[name] ??= { count: 0, sum: 0, max: 0
 let who = '', began = 0, looked = false, slowly = false, stepBegan = 0, stepCost = 0, now = 0;
 const banks = [0, bank, big, giant, shop, boulder], bankOf = { 0x8F: 1, 0x90: 2, 0x91: 3, 0x97: 4, 0x98: 5 };
 const slowPlaces = banks.map(b => b && new Set([b.MLEAN, b.MPOINT]));
+// MOBS-STEP changes banks by itself too: its "sta $06CE", with the bank in A. Missed, another bank's code at the same address counts as this one's
+const image = fs.readFileSync(path.join(dir, 'mobs-test.img')), switches = new Set([sym.MOBS_BANK]);
+for (let a = sym['MOBS-STEP'] - 0x8000, end = image.indexOf(Buffer.from([0xAD, 0x2E, 0x70]), a); a < end; a++) if (image[a] === 0x8D && image[a + 1] === 0xCE && image[a + 2] === 0x06) switches.add(0x8000 + a);
+if (switches.size !== 3) throw Error('bank changes in MOBS-STEP: ' + (switches.size - 1));
 const turns = new Map();   // slot -> the random numbers it found, and whether the engine was asked about it
 let latest = -1;
 const closeTurn = () => { if (latest >= 0) turns.get(latest).after = read(O.OTYPE + latest) ? creature(latest) : null; latest = -1; };   // others may change it later in the step
@@ -71,10 +75,10 @@ function ends() {
   else { cost(who + (slowly ? ', block off the grid' : looked ? ', new cell' : ', same cell'), c); cost(who + ', all', c); cost('creature, all', c); }
   who = '';
 }
-const n = createNes(rom, { fast: true, watch: [...calls.keys(), ...returns, ...banks.slice(1).flatMap(b => [b.MSEEN, b.MLEAN, b.MPOINT]), bank.MOBS_STEP, bank.MRATE, sym.CREATURE_RATE, 0xDFFA, 0xDFFD, sym.MOBS_BANK], onExec(pc) {
+const n = createNes(rom, { fast: true, watch: [...calls.keys(), ...returns, ...banks.slice(1).flatMap(b => [b.MSEEN, b.MLEAN, b.MPOINT]), bank.MOBS_STEP, bank.MRATE, sym.CREATURE_RATE, 0xDFFA, 0xDFFD, ...switches], onExec(pc) {
   if (pc === sym.CREATURE_RATE) turn().asked = true;
   else if (pc === bank.MRATE && now === 1) { if (FAR) turn(); }
-  else if (pc === sym.MOBS_BANK) {   // from the call to the way back, some 30 cycles more than the work
+  else if (switches.has(pc)) {   // from the call to the way back, some 30 cycles more than the work
     if (now > 1 && !(now === 4 && n.state.a === 0x98)) ends();   // bank 24 ends what 23 began: one creature
     now = bankOf[n.state.a] || 0;
     if (!now && stepBegan) { stepCost = n.cycles - stepBegan; stepBegan = 0; }
