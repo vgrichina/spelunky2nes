@@ -22,7 +22,7 @@ function basicHeadPixels(original,ice=false,ox=8,oy=8){
     if(original.data[at+3]<128)continue;
     const color=original.data.readUIntBE(at,3);
     const x=i%original.w,y=Math.floor(i/original.w);
-    if(color===0xed1c24)out[i]=(3<<2)|1;
+    if(color===0xed1c24||color===0xff0000)out[i]=(3<<2)|1;
     else if(x>=ox-4&&x<ox+4){
       if(y>=oy+4&&(color===0x120a08||color===0x261410))out[i]=(2<<2)|1;
       else if(color===0xffffff)out[i]=(2<<2)|3;

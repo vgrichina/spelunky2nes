@@ -17,8 +17,9 @@ const gateway = [
   'lda $401B', 'pha', 'lda $401A', 'plp', 'rts',
 ].map((line, i) => [line, i + 1]);
 
-function install(machine, file, requested) {
-  if (path.extname(file ?? '') !== '.fth' || !requested.length) throw Error('use FILE.fth WORD...');
+// marker ':' or 'FAST:' compiles the words that way, whatever the file says
+function install(machine, file, requested, marker) {
+  if (path.extname(file ?? '') !== '.fth' || !requested.length) throw Error('use | fast | slow FILE.fth WORD...');
   const names = [...new Set(requested.map(name => name.toUpperCase()))];
   const { words, constants, meta } = machine;
   for (const name of names) {
@@ -28,6 +29,16 @@ function install(machine, file, requested) {
   }
   const directory = fs.mkdtempSync(path.join(build, 'live', 'compile-'));
   const config = path.join(directory, 'overlay.json');
+  if (marker) {
+    let text = fs.readFileSync(file, 'latin1');
+    for (const name of names) {
+      const start = new RegExp(`^(FAST:|:)(?=\\s+${name.replace(/\W/g, '\\$&')}\\s)`, 'mi');
+      if (!start.test(text)) throw Error(`${file} has no colon word ${name}`);
+      text = text.replace(start, marker);
+    }
+    file = path.join(directory, 'words.fth');
+    fs.writeFileSync(file, text, 'latin1');
+  }
   const image = path.join(directory, 'word.img');
   const bytes = path.join(directory, 'word.bank');
   const references = path.join(directory, 'word.refs');
@@ -78,7 +89,7 @@ function install(machine, file, requested) {
     const end = origin < 0xC000 ? 0xC000 : origin < 0xE000 ? 0xE000 : 0xFFFA;
     fs.writeFileSync(config, JSON.stringify({ origin, end, select: name, imports: symbols }));
     const result = spawnSync(process.execPath, ['forth/tools/cross.js', '--release', '--overlay', config, 'forth/vm/6502.hex',
-      'build/live/game/vm.bin', image, 'forth/forth/core.fth', file], { encoding: 'utf8', timeout: 2000 });
+      'build/live/game/vm.bin', image, 'forth/forth/core.fth', 'forth/forth/lang.fth', file], { encoding: 'utf8', timeout: 2000 });
     if (result.status !== 0) throw Error(result.stderr?.match(/^Error: (.*)$/m)?.[1] ?? result.error?.message ?? result.stderr?.trim() ?? 'cross compiler failed');
     const binary = fs.readFileSync(bytes);
     if (binary.length < 3 || binary.readUInt16LE() !== 5) throw Error(`${file} does not define ${name}`);

@@ -446,7 +446,50 @@ function alienEye(original,ox,oy){
   return {dx:left-ox,dy:top-oy,pixels};
 }
 
+// The two inks that LEVEL_SHADE of game-fade.fth puts in the palette of a graveyard.
+const ZOMBIE_INKS=[0x1C,0x06];
+// A zombie is two layers: its teal skin is one sprite wide and lies on red clothes
+// and pale cloth. Black stays open. The few teal pixels beside that column (the
+// stretched hand and a foot) are pale, so that a line has three pieces, not four.
+const ZOMBIE_HEAD=9;
+function zombieLayers(original,ox,oy){
+  const {w,h,data}=original,skin=[],cloth=Buffer.alloc(w*h);
+  for(let i=0;i<w*h;i++){
+    if(data[i*4+3]<128)continue;
+    const [r,g,b]=data.subarray(i*4,i*4+3);
+    if(r<24&&g<24&&b<24)continue;
+    if(r>150&&g>90)cloth[i]=3;else if(g>r)skin.push(i);else cloth[i]=1;
+  }
+  const inside=(i,left)=>i%w>=left&&i%w<left+8;
+  let left=0,most=-1;
+  for(let x=0;x<=w-8;x++){const n=skin.filter(i=>inside(i,x)).length;if(n>most){most=n;left=x;}}
+  const teal=Buffer.alloc(w*h);
+  for(const i of skin)if(inside(i,left))teal[i]=1;else if(i>=ZOMBIE_HEAD*w)cloth[i]=3;
+  const layer=(mask,pal,x0,x1)=>{
+    const pieces=[];
+    for(let x=x0;x<x1;x+=8){
+      const p=Buffer.alloc(128);
+      for(let y=0;y<16;y++)for(let c=0;c<8&&x+c<w;c++)p[y*8+c]=mask[y*w+x+c];
+      if(p.some(Boolean))pieces.push({dx:x-ox,dy:-oy,pal,pixels:p});
+    }
+    return pieces;
+  };
+  return [...layer(teal,1,left,left+8),...layer(cloth,3,0,w)];
+}
+
 function colourPieces(original,ox,oy,pal,group,global,spritePalettes,area){
+  if(group==='area-Zombie'){
+    const p=Buffer.alloc(original.w*original.h),rendered=image(original.w,original.h);
+    const colours=spritePalettes.map((row,i)=>i===1?[row[0],ZOMBIE_INKS[0],row[2],row[3]]:i===3?[row[0],ZOMBIE_INKS[1],row[2],row[3]]:row);
+    const parts=zombieLayers(original,ox,oy).map(t=>{
+      const c=canonical(t.pixels);global.set(c.key,c.data);
+      for(let i=0;i<128;i++)if(t.pixels[i]){const X=t.dx+ox+(i&7);p[(i>>3)*original.w+X]=t.pixels[i];}
+      blit(rendered,render(t.pixels,8,16,colours[t.pal],true),t.dx+ox,t.dy+oy);
+      return {dx:t.dx,dy:t.dy,key:c.key,attr:t.pal|c.flip};
+    });
+    const top=Math.min(0,-oy),lines=Array.from({length:16},()=>parts.length);
+    return {original,p,parts,rendered,top,lines,max:parts.length};
+  }
   const fireMap=/^area-Magma/.test(group)?{'bf3000':1,'ff4200':2,'ff9519':2,'fcff21':3,'fff568':3,'ffffff':3}:undefined;
   let inks=group==='area-Piranha'?PIRANHA_GREY:fireMap;
   if(area===2&&group==='area-YetiKing')inks=KING_ICE;
@@ -576,7 +619,7 @@ function areaSprites(src,base,area){
       // ink without adding any pieces or changing how long a frame lasts.
       const palette=wave&&isColoured(original)?1:pal;
       const f=colourPieces(original,ox,oy,palette,group,global,spritePalettes,area.number);
-      if(original.w<=16&&f.max>2)throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);
+      if(original.w<=16&&f.max>(familyName==='Zombie'?3:2))throw Error('Small creature exceeds 2 OAM pieces on a line: '+name);
       return f;
     });
     const candidates=rates.get(m.name)??[],nonzero=candidates.filter(r=>r.rate>0),distinct=new Set(nonzero.map(r=>r.rate)),fallback=area.rates.find(([pattern])=>pattern.test(m.name)),rate=originals.length===1?0:nonzero[0]?.rate??fallback?.[1]??0.5;
@@ -620,7 +663,7 @@ function areaSprites(src,base,area){
 
 // Frame-local packing for areas. Keep complete animations co-resident when
 // possible, then pack whole pictures in the smallest additional banks.
-function compactBanks(sp,fixedKeys,stayTogether=[]){
+function compactBanks(sp,fixedKeys,stayTogether=[],others=[]){
   const banks=[],refs=new Map();
   function insert(keys){
     let best,score=33;for(const b of banks){const missing=[...keys].filter(k=>!b.map.has(k)).length;if(b.keys.length+missing<=32&&missing<score){best=b;score=missing;}}
@@ -628,17 +671,20 @@ function compactBanks(sp,fixedKeys,stayTogether=[]){
     for(const k of keys)if(!best.map.has(k)){best.map.set(k,best.keys.length);best.keys.push(k);}
     if(best.keys.length>32)throw Error('Area frame exceeds one 1KB window');return best;
   }
-  const together=sp.animations.filter(a=>stayTogether.includes(a.name)).flatMap(a=>a.frames.filter(f=>!fixedKeys||!isFixedFrame(a,f,fixedKeys)));
-  if(together.length){
+  function place(group){
+    const together=sp.animations.filter(a=>group.includes(a.name)).flatMap(a=>a.frames.filter(f=>!fixedKeys||!isFixedFrame(a,f,fixedKeys)));
+    if(!together.length)return;
     const keys=new Set(together.flatMap(f=>f.parts.map(p=>p.key)));
-    if(keys.size>32)throw Error('Resident sprites exceed one CHR window: '+stayTogether.join(', '));
+    if(keys.size>32)throw Error('Resident sprites exceed one CHR window: '+group.join(', '));
     const bank=insert(keys);
     for(const f of together)refs.set(f,bank);
   }
+  place(stayTogether);
   for(const bundle of heroBundles(sp)){
     const bank=insert(new Set(bundle.flatMap(f=>f.parts.map(p=>p.key))));
     for(const f of bundle)refs.set(f,bank);
   }
+  place(others);           // after the heroes, whose windows all begin with the same tile of eyes
   for(const a of sp.animations){
     const moving=a.frames.filter(f=>!refs.has(f)&&(!fixedKeys||!isFixedFrame(a,f,fixedKeys)));
     if(!moving.length)continue;
@@ -903,11 +949,13 @@ function buildArea(root,out,name){
     ordered.sort((a,b)=>b.pairs-a.pairs);
     // The mouth's head or turn uses one window. Its body and the smaller fish share the other.
     const lake=name==='jungle'?['sPiranhaLeft','sDeadFishLeft','sFishBone','sFishBoneTilt','sJawsBody1L','sJawsBody2L','sJawsBody3L']:[];
+    // Several zombies walk about together: one window shows them all.
+    const zombies=name==='jungle'?installed.animations.filter(a=>/^sZombie/.test(a.name)).map(a=>a.name):[];
     // In Ice the ordinary Yeti poses share one window. Keep the fixed
     // copies available to the priority pass when other windows are lent.
     const yetis=name==='ice'?installed.animations.filter(a=>/^sYeti(?!King|Throw)/.test(a.name)).map(a=>a.name):[];
     const fixed=name==='ice'?undefined:fixedSpriteTiles(installed).fixedKeys;
-    installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixed,[...lake,...yetis]);
+    installedStream=compactBanks({...installed,animations:ordered.map(a=>a.animation)},fixed,[...lake,...yetis],zombies);
   }
   const physicalBase=[0,32,64,88,128][area.number],chrHigh=physicalBase>>6,exramBase=physicalBase&63;
   // Keep the existing rope overlay masks and sprite fallback for ice.

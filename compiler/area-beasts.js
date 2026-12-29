@@ -158,12 +158,13 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   for (const n of PARTS) put(n, fs.readFileSync(path.join(mobs, `area-${n}.bin`)));
   const game45 = parseInt(/^([0-9A-F]{4}) AGAME$/m.exec(fs.readFileSync(path.join(mobs, 'area-45.sym'), 'latin1'))[1], 16) - 0xC000, far = sym.get('IG_FAR'), stub = [0xA9, 0x9D, 0xA0, 0xF6, 0x20, far & 255, far >> 8, 0xA9, 1, 0x60];
   if (bytes.readUIntBE(16 + 45 * K8 + game45, 3) !== 0xA90060) fail('no AGAME in bank 45'); bytes.set(stub, 16 + 45 * K8 + game45);
-  const patchBridge = (name, banks, stub, { folder = mobs, fileFor = n => 'area-' + n, old = [0x60], optional = false } = {}) => {
+  const patchBridge = (name, banks, stub, { folder = mobs, fileFor = n => 'area-' + n, old = [0x60], optional = false, within = 0 } = {}) => {
     for (const n of banks) {
       const symbol = lines(path.join(folder, fileFor(n) + '.sym')).find(l => l.endsWith(' ' + name));
       if (!symbol && optional) continue;
       if (!symbol) fail('no ' + name + ' in bank ' + n);
-      const start = 16 + n * K8 + parseInt(symbol, 16) - 0xC000;
+      let start = 16 + n * K8 + parseInt(symbol, 16) - 0xC000;
+      if (within) { const i = bytes.subarray(start, start + within).indexOf(Buffer.from(old)); if (i < 0) fail('no place in ' + name + ' of bank ' + n); start += i; }   // the place lies inside the word
       if (old.some((v, i) => bytes[start + i] !== v) || bytes.subarray(start + old.length, start + stub.length).some(Boolean))
         fail(name + ' is in use in bank ' + n);
       bytes.set(stub, start);
@@ -183,6 +184,11 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
     { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-shop', old: [0x18, 0x60] });
   patchBridge('CCONTACT', [16], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-big' });
   patchBridge('CCONTACT', [17], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant', optional: true });
+  // What dies on spikes makes them red: FX_BLOODY.
+  const BLOODY = [0x38, 0x60, 0, 0, 0, 0, 0], bloody = [0xA9, 0xFC, 0xA0, 0x9F, 0x4C, ...lo(far)];
+  for (const [n, file] of [[15, 'mobs'], [16, 'mobs-big'], [17, 'mobs-giant'], [23, 'mobs-shop'], [24, 'mobs-boulder']])
+    patchBridge('MCENTRE', [n], bloody, { folder: path.join(game, 'mobs'), fileFor: () => file, old: BLOODY, optional: true, within: 90 });
+  patchBridge('MBLOODY', [17], bloody, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant', old: [0x38, 0x60] });
   const areaContact = (bank, offer, immediate) => patchBridge(offer, [bank], contact,
     { old: [0x4C, ...lo(mobSymbols(bank, immediate))] });
   areaContact(42, 'ATRAP_OFFER', 'ATRAP_RESTORE');
@@ -202,8 +208,8 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
     0x20, ...lo(far), 0x68, 0xAA, 0x60]);
   patchBridge('AFX_MANTRAP', [42], [0xA9, 0xFC, 0xA0, 0xCC, 0x4C, ...lo(far)]);
   // Actor effects leave X as the slot. The cold bank computes the point.
-  patchBridge('AFX_AT', [40, 41, 43, 44, 45, 47, 48, 51, 52], [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
-    0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)]);
+  patchBridge('AFX_AT', PARTS, [0x8D, ...lo(origin), 0x8C, ...lo(origin + 1),
+    0xA9, 0xFB, 0xA0, 0xB4, 0x4C, ...lo(far)], { optional: true });
   patchBridge('AFX_DROPS', [41, 45], [0x85, sym.get('GTMP'), 0xA9, 0xFB, 0xA0, 0xAE, 0x4C, ...lo(far)]);
   const code = fs.readFileSync(path.join(out, 'beasts.bank')), all = Buffer.alloc(K8), room = K8 - 3 * DOORS.length; if (code.length > room) fail(`bank 67 is too full: ${code.length} of ${room}`); code.copy(all);
   DOORS.forEach((n, i) => { const a = sym.get(n) ?? fail('no ' + n); all.set([0x4C, a & 255, a >> 8], 0x1FFD - 3 * i); });

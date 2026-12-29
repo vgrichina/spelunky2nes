@@ -6,6 +6,12 @@
 // --bank: those files' words and headers go to a bank of their own at C000, in out.bank, which nes.js
 //   puts at bank 30. Each named word also gets 8 bytes at 8000 that map that bank and jump to it, so any
 //   word can call it. A word that does EXECUTE there, or looks names up, needs HOME after it (core.fth)
+// --threaded file.fth: the colon words of that file stay lists of addresses, which the VM runs: small and slow (forth/PLAN.md)
+// --direct: only with a VM that takes a cell below 8000 as machine code to call, see directVM() in forth/stitch/vm.js. --inline: the same, and
+//   numbers before a PRIM that wants bytes (B) lie in the list behind it, not on the stack. Trials for forth/PLAN.md
+// FAST: name .. ; is compiled by forth/stitch instead, into close to what one writes by hand: only bytes, words and flags of
+//   forth/stitch/README.md, nothing left on the stack. FAST-WORDS file names what such words can use. In a CODE word the line
+//   .fast NAME file.fth jmp THERE    puts the word NAME of forth/stitch/file.fth there, which goes on at THERE
 // Grown from forth-os's tools/cross.js and forth/stitch.fth: a colon word becomes the VM's
 // own code for each opcode, pasted one after another; a call is jsr. Also CODE words, by asm.js.
 //
@@ -22,6 +28,8 @@ const { assemble } = require('./asm');
 const args = process.argv.slice(2);
 let release = false, overlay;
 const high = [], top = [], bank = [];
+const threaded = [], dialect = new Map();
+let direct = false, numbers = false;
 while (args[0]?.startsWith('--')) {
   const a = args.shift();
   if (a === '--release') release = true;
@@ -29,6 +37,8 @@ while (args[0]?.startsWith('--')) {
   else if (a === '--high') high.push(args.shift());
   else if (a === '--top') top.push(args.shift());
   else if (a === '--bank') bank.push(args.shift());
+  else if (a === '--threaded') threaded.push(args.shift());
+  else if (a === '--direct' || a === '--inline') { direct = true; numbers ||= a === '--inline'; }
   else throw Error('unknown option ' + a);
 }
 const [vmHex, vmFile, outFile, ...files] = args;
@@ -53,10 +63,27 @@ for (const [name, entry] of Object.entries(overlay?.imports ?? {})) {
   imports.set(name, word);
   dict.set(name, word);
 }
+// forth/stitch: the text of a word for the assembler
+const stitched = (files, own, entry, end, open = false) => {
+  const folder = require('path').join(__dirname, '../stitch'), { compile } = require(folder + '/compiler');
+  const text = [...files.map(f => fs.readFileSync(folder + '/' + f, 'utf8')), own].join('\n');
+  const made = compile(text, entry, 'nes', { end, open, temps: dict.has('T0') || !dict.has('MSX') ? undefined : ['MSX', 'MP', 'MP+1'] }), known = n => imports.has(n) || dict.has(n), lines = made.text.trimEnd().split('\n')
+    .map(l => l.replace(/\b(\w+)_([LH])\b/g, (all, n, half) => known(all) || !known(n) ? all : half === 'L' ? n : n + '+1'));   // a cell that has one name
+  // Without creature and calls, X stays the data stack: arguments, results and what is kept meanwhile lie there, not in page zero
+  if (open && !dict.has('Q0') && !lines.some(l => /,x$|^\s*(jsr|jmp) [^L]|\b(tax|tay|tsx|inx|dex|ldx)\b/.test(l))) {
+    const { args: n, results: m } = made, cells = Math.max(n, m), kept = [...new Set(made.text.match(/\b(T\d+|S\d+[LH])\b/g) ?? [])], down = 2 * (cells - n) + kept.length, step = (k, w) => Array(k).fill('  ' + w);
+    const put = lines.map(l => l.endsWith(':') ? l : l.replace(/\b(?:Q(\d+)|(T\d+|S\d+[LH]))\b/, (all, q, t) => (t ? kept.indexOf(t) : kept.length + 2 * (cells - 1 - (q >> 1)) + (q & 1)) + ',x'));
+    if (put.at(-1).trim() === 'rts') return Object.assign([...step(down, 'dex'), ...put.slice(0, -1).map(l => l.trim() === 'rts' ? '  jmp L0end' : l), 'L0end:', ...step(kept.length + 2 * (cells - m), 'inx'), '  rts'], { args: 0, results: 0, whole: true });
+  }
+  for (const l of lines) { const m = /\b([STQ]\d+[LH]?)\b/.exec(l); if (m && !l.endsWith(':') && !dict.has(m[1])) throw Error(`${entry} needs a byte in page zero for a value: .. CONSTANT ${m[1]}`); }
+  return Object.assign(lines, { args: made.args, results: made.results });
+};
+const VOCABULARY = ['words.fth', 'world-nes.fth'];     // what every fast word can use
 const constant = (name, value, isVar) => add({ kind: 'const', name, value: value & 0xFFFF, isVar });
 
 for (const file of files) {
   source = file; hidden = false;
+  let fast = '', fastFiles = VOCABULARY;
   const lines = fs.readFileSync(file, 'latin1').split('\n');
   let row = 0, rest = '';
   const fail = s => { throw Error(`${file}:${row}: ${s}`); };
@@ -88,6 +115,7 @@ for (const file of files) {
     }
   };
   const number = t => {
+    if (/^-?\$[0-9A-Fa-f]+$/.test(t)) return (t[0] === '-' ? -1 : 1) * parseInt(t.replace(/^-?\$/, ''), 16);   // $ is hex in any base
     if (!/^-?[0-9A-Fa-f]+$/.test(t)) return;
     const digits = t.replace('-', '');
     if (base === 10 && /[A-Fa-f]/.test(digits)) return;
@@ -95,6 +123,28 @@ for (const file of files) {
   };
   const find = t => dict.get(t) ?? dict.get(t.toUpperCase());
 
+  // What a creature has and asks, forth/DIALECT.md, for words that keep their stack: THIS is the creature's number, a field is an array.
+  // The address of an array and a routine's own name stay what they are for CODE words.
+  const small = (name, lines) => { const w = add({ kind: 'code', name: 'FORTH_' + name.replace(/\W/g, '_'), body: lines.map(l => [l, row]), file }); return { t: 'call', w }; };
+  const table = n => { if (find(n)?.kind !== 'const') fail(`${n} needs its address first: .. CONSTANT ${n}`); return n; };
+  const field = name => { table(name); return small(name, ['dex', 'dex', 'clc', 'lda THIS', `adc #<${name}`, 'sta 0,x', `lda #>${name}`, 'adc #0', 'sta 1,x', 'rts']); };
+  const wide = name => {
+    const [l, h] = [table(name + '_L'), table(name + '_H')], change = (n, op, first) => small(name + n, ['ldy THIS', ...first ? [first] : [], 'lda 0,x', op && `${op} ${l},y`, `sta ${l},y`, 'lda 1,x', op && `${op} ${h},y`, `sta ${h},y`, 'inx', 'inx', 'rts'].filter(Boolean));
+    return { '@': small(name + '_GET', ['dex', 'dex', 'ldy THIS', `lda ${l},y`, 'sta 0,x', `lda ${h},y`, 'sta 1,x', 'rts']), '!': change('_PUT'), '+!': change('_ADD', 'adc', 'clc'),
+      '-!': small(name + '_TAKE', ['ldy THIS', 'sec', `lda ${l},y`, 'sbc 0,x', `sta ${l},y`, `lda ${h},y`, 'sbc 1,x', `sta ${h},y`, 'inx', 'inx', 'rts']) };
+  };
+  const routine = (name, sig) => {                       // from the stack to where the routine wants it, and its answer back
+    const [args, out] = sig.split('-'), n = args.length, body = []; let p = 0;
+    [...args].forEach((k, i) => { const at = 2 * (n - 1 - i); if (k === 'W' || k === 'B') for (const h of k === 'W' ? [0, 1] : [0]) body.push(`lda ${at + h},x`, `sta P${p++}`); if (k === 'Y') body.push(`ldy ${at},x`); });
+    body.push('txa', 'pha', ...args.includes('A') ? [`lda ${2 * (n - 1 - args.indexOf('A'))},x`] : [], ...find('THIS') ? ['ldx THIS'] : [], 'jsr ' + name.replace(/\W/g, '_'));
+    const flag = { T: 'beq no', C: 'bcc no', N: 'bcs no' }[out];
+    if (flag) body.push(flag, 'ldy #$FF', 'bne got', 'no: ldy #0', 'got:'); else if (out) body.push('tay');
+    body.push('pla', 'tax'); for (let k = n - (out ? 1 : 0); k > 0; k--) body.push('inx', 'inx'); if (out && !n) body.push('dex', 'dex');
+    if (out) body.push('sty 0,x', ...flag ? [] : ['ldy #0'], 'sty 1,x');
+    const word = small(name, [...body, 'rts']);
+    if (numbers && n && !out && /^B+$/.test(args)) word.w.inline = small(name + '_N', [...[...args].flatMap((_, i) => [i ? 'iny' : 'ldy #0', 'lda ($F0),y', 'sta P' + i]), 'lda $F0', 'clc', `adc #${n + 1 & ~1}`, 'sta $F0', 'bcc same', 'inc $F1', 'same: txa', 'pha', ...find('THIS') ? ['ldx THIS'] : [], 'jsr ' + name.replace(/\W/g, '_'), 'pla', 'tax', 'rts']).w, word.w.takes = n;
+    return word;
+  };
   const colon = () => {
     const name = next(), steps = [], ctl = [];
     let labels = 0;
@@ -127,6 +177,8 @@ for (const file of files) {
     for (let t; (t = word()) !== ';';) {
       if (t === null) fail('no ; in ' + name);
       if (Object.hasOwn(control, t)) { control[t](); continue; }
+      const d = dialect.get(t) ?? dialect.get(t.toUpperCase());
+      if (d) { const s = d.t ? d : d[t = word()]; if (!s) fail(`${t} cannot follow a word field`); steps.push({ ...s }); continue; }
       const x = find(t);
       if (x) { call(x); continue; }
       const n = number(t);
@@ -135,18 +187,53 @@ for (const file of files) {
     }
     if (ctl.length) fail('unbalanced control flow in ' + name);
     steps.push({ t: 'exit' });
+    if (numbers && threaded.includes(file)) for (let i = 0; i < steps.length; i++) {
+      const n = steps[i].w?.takes; if (!n || i < n) continue;
+      const given = steps.slice(i - n, i); if (!given.every(s => s.t === 'lit' && s.v >= 0 && s.v < 256)) continue;
+      steps.splice(i - n, n + 1, { t: 'call', w: steps[i].w.inline, given: given.map(s => s.v) }); i -= n;
+    }
     latest = add(w);
   };
 
   for (let t; (t = word()) !== null;) {
+    if (/^([BW](VAR|FIELD)|PRIM|PAIR|CALLED|VARIABLE)$/.test(t)) fast += `${t} ${rest.trim().split(/\s+/).slice(0, { PAIR: 3, PRIM: 2 }[t] ?? 1).join(' ')}\n`;   // FAST words know them too
     if (t === ':') colon();
     else if (t === 'CODE') {
       const name = next(), body = [];
-      while (row < lines.length && lines[row].trim() !== 'END-CODE') body.push([lines[row], ++row]);
+      while (row < lines.length && lines[row].trim() !== 'END-CODE') {
+        const m = /^\s*\.fast\s+(\S+)\s+(\S+)\s+(.*)$/.exec(lines[row++].replace(/\s\\\s.*$/, ''));
+        if (m) for (const l of stitched([...VOCABULARY, m[2]], '', m[1], m[3].trim())) body.push([l, row]);
+        else body.push([lines[row - 1], row]);
+      }
       if (row >= lines.length) fail('no END-CODE'); row++;
       rest = '';
       latest = add({ kind: 'code', name, body, file });
+    } else if (t === 'FAST-WORDS') fastFiles = [...fastFiles, next()];
+    else if (t === 'FAST:') {
+      const name = next(), from = row, body = [];
+      if (dict.get(name)?.kind === 'colon' && dict.get(name).source.endsWith('words.fth')) fail(name + ' is in the dictionary already');
+      for (let w; (w = word()) !== ';';) { if (w === null) fail('no ; in ' + name); body.push(/^[0-9A-Fa-f]+$/.test(w) && !find(w) && !dialect.has(w) ? '' + number(w) : w); }
+      const vocabulary = fastFiles.map(f => fs.readFileSync(require('path').join(__dirname, '../stitch', f), 'utf8')).join('\n');
+      body.forEach((w, i) => {                         // names of other files: how they are used says what they are
+        const x = find(w); if (x?.kind !== 'const' || new RegExp(`(VAR|FIELD|VARIABLE|PAIR|PRIM) ${w.replace(/\W/g, '\\$&')}(\\s|$)`, 'm').test(fast) || new RegExp(`^(: |INLINE |.*\\b[BW](VAR|FIELD) |.*\\bPRIM )${w.replace(/\W/g, '\\$&')}(\\s|$)`, 'm').test(vocabulary)) return;   // the words of forth/stitch come first
+        const then = body[i + 1], how = /^C[@!]$/.test(then) ? 'BVAR' : /^([@!]|[+-]!)$/.test(then) ? 'WVAR' : '';
+        if (how) fast += `${how} ${w}\n`; else body[i] = '' + x.value;
+      });
+      fast += `: ${name} ${body.join(' ')} ;\n`;
+      const lines = stitched(fastFiles, fast, name, 'rts', true), { args: n, results: m, whole } = lines, own = whole ? name : name.replace(/\W/g, '_');
+      latest = add({ kind: 'code', name: own, body: lines.map(l => [l, from]), file });
+      const touch = !whole && lines.some(l => /,x$|^\s*j(sr|mp) [^L]/.test(l)) && find('THIS');   // from colon words: arguments and results on the stack, and X is the creature
+      if (touch || n || m) dialect.set(name, small(name, [...Array.from({ length: 2 * n }, (_, i) => [`lda ${2 * (n - 1 - (i >> 1)) + (i & 1)},x`, 'sta Q' + i]).flat(), ...touch ? ['txa', 'pha', 'ldx THIS'] : [], 'jsr ' + own, ...touch ? ['pla', 'tax'] : [],
+        ...Array(2 * Math.abs(n - m)).fill(n > m ? 'inx' : 'dex'), ...Array.from({ length: 2 * m }, (_, i) => ['lda Q' + i, `sta ${2 * (m - 1 - (i >> 1)) + (i & 1)},x`]).flat(), 'rts']));
+      else { dialect.delete(name); dict.set(name, latest); }
     } else if (t === 'OPCODES') for (let n = 0; (t = word()) !== 'END-OPCODES'; n++) { opcode[t] = n; add({ kind: 'op', name: t, value: n }); }
+    else if (t === 'INLINE') { rest = ''; row += 2; }       // texts for forth/stitch; the colon definition is beside it
+    else if (t === 'CALLED') next();                       // every word is called here
+    else if (/^[BW]VAR$/.test(t)) { const name = next(); if (!find(name)) { constant(name, ram, true); ram += t === 'WVAR' ? 2 : 1; } }   // a place that has this name already, or a new one
+    else if (t === 'PAIR') { const name = next(), l = find(next()), h = find(next()); if (h?.value !== l?.value + 1) fail(name + ': the two bytes must lie one after the other'); constant(name, l.value, l.isVar); }
+    else if (t === 'BFIELD') { const name = next(); dialect.set(name, field(name)); }
+    else if (t === 'WFIELD') { const name = next(); dialect.set(name, wide(name)); }
+    else if (t === 'PRIM') { const name = next(); dialect.set(name, routine(name, next())); }
     else if (t === 'IMMEDIATE') latest.immediate = true;
     else if (t === 'HIDE' || t === 'SHOW') hidden = t === 'HIDE';
     else if (t === 'HEX') base = 16;
@@ -249,6 +336,29 @@ function colonCode(w) {
   for (const [a, text] of texts) { img[a] = org(); img[a + 4] = org() >> 8; b(...Buffer.from(text, 'latin1')); }
 }
 const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.value : (w?.kind === 'code' || overlay && w?.kind === 'colon') ? xtOf(w) + 2 : undefined; };
+// A threaded word: a way in for machine code, then the list. Its address in other lists is w.list
+function threadedCode(w) {
+  const labels = new Map(), fix = [], texts = [];
+  if (w.native) { const at = here; b(0xCA, 0xCA, 0xA9, 0, 0x95, 0, 0xA9, 0, 0x95, 1, 0x4C); cell(RUN); img[at + 3] = org(); img[at + 7] = org() >> 8; }
+  w.list = org();
+  const to = l => { fix.push([org(), l]); cell(0); }, of = x => x === w ? w.list : x.list ?? xtOf(x);
+  for (const s of w.steps) {
+    if (s.t === 'label') labels.set(s.l, org());
+    else if (s.t === 'exit') cell(opcode.EXIT);
+    else if (s.t === 'br') { cell(opcode.BRANCH); to(s.l); }
+    else if (s.t === '0br') { cell(opcode['0BRANCH']); to(s.l); }
+    else if (s.t === 'op') cell(s.n);
+    else if (s.t === 'call') { cell(direct && s.w !== w && s.w.list === undefined && xtOf(s.w) >= 0x80FE ? xtOf(s.w) + 2 & 0x7FFF : of(s.w)); if (s.given) b(...s.given, ...s.given.length & 1 ? [0] : []); }
+    else { cell(opcode.LIT); if (s.v.text !== undefined) texts.push([org(), s.v.text]); cell(typeof s.v === 'number' ? s.v : s.v.kind ? of(s.v) : 0); }
+  }
+  for (const [a, l] of fix) cellAt(a, labels.get(l));
+  for (const [a, text] of texts) { cellAt(a, org()); b(...Buffer.from(text, 'latin1')); }
+}
+const isThreaded = w => w.kind === 'colon' && threaded.includes(w.source);
+if (main) main.native = true;
+// Machine code calls it if a word that is not threaded does, or if it is a root
+if (threaded.length) for (const w of words) for (const s of w.steps ?? []) { const x = s.w ?? s.v; if (!isThreaded(w) && x?.kind) x.native = true; }
+if (threaded.length) for (const w of words) if (w.kind === 'code' && w.body) for (const n of names(w)) if (dict.get(n)) dict.get(n).native = true;
 let interpreter = 0;
 for (const w of words) {
   if (overlay?.select && w.name !== overlay.select) continue;
@@ -272,7 +382,7 @@ for (const w of words) {
   if (w.kind === 'const') { cell(1); cell(w.value); cell(0); }
   else if (w.kind !== 'op') {
     cell(5);
-    if (w.kind === 'code') b(...assemble(`${w.file} ${w.name}`, w.body, org(), lookup)); else colonCode(w);
+    if (w.kind === 'code') b(...assemble(`${w.file} ${w.name}`, w.body, org(), lookup)); else if (isThreaded(w)) threadedCode(w); else colonCode(w);
   }
   if (w.far) cellAt(w.far + 6, w.xt + 2);
   if (xtAt) cellAt(xtAt, w.far ?? w.xt);

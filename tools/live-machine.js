@@ -390,9 +390,9 @@ class Machine {
         const result = this.tick(integer(first, 0, 600));
         return this.difference ?? (this.pendingPad !== null ? result : `reference matches through step ${this.step}`);
       }
-      case 'use': {
+      case 'fast': case 'slow': case 'use': {
         if (this.pendingPad !== null) throw Error('finish the watched step before replacing code');
-        return require('./live-patch').install(this, first, args.slice(1));
+        return require('./live-patch').install(this, first, args.slice(1), { fast: 'FAST:', slow: ':' }[command]);
       }
       case 'undo': {
         if (this.pendingPad !== null) throw Error('finish the watched step before undo');

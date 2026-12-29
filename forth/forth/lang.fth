@@ -23,6 +23,10 @@
 \ --- basics ---
 : 0=      0 = ;
 : 0<      32768 AND 0= 0= ;
+: 0<>     0= 0= ;
+: XOR     OVER OVER OR >R AND R> SWAP - ;
+: INVERT  -1 SWAP - ;
+: C>S     ( byte -- n ) DUP 128 AND IF 65280 OR THEN ;   \ with its sign
 CODE LESS \ ( a b -- a b ) the N flag says a < b, signed
   lda 2,x
   cmp 0,x

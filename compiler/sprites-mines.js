@@ -89,7 +89,7 @@ function basicAccents(original,ice,ox,oy){
     else if(y>=oy+4&&dark[i])lampAndBoots[i]=dark[i];
   }
   return [[2,lampAndBoots,ice?[15,15,0x21,0x30]:TUNNEL_HEAD],
-    [3,maskedSprite(original,{ed1c24:1}),ordinary[7]]];
+    [3,maskedSprite(original,{ed1c24:1,ff0000:1}),ordinary[7]]];
 }
 const WORN_CAPE={'261410':1,'632f1d':1,c87a2c:2,fcff21:2,ffffff:3};
 // The jetpack, on the ground and worn: dark blues in half dots, light dots in

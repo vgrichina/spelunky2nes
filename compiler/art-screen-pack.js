@@ -217,10 +217,10 @@ function buildScreens(root,out){
   }
   add('ending2',end2,encodeScreen(end2,undefined,volcanoPal,craterCell),volcanoPal);
   const end3=panel(src,'rEnd3',32,skip);
-  const desertBase=[[15,7,23,55],[15,7,39,55],[15,7,23,41],[15,7,41,55]];
+  const desertBase=[[15,7,23,56],[15,7,40,56],[15,7,23,41],[15,7,41,56]];
   // Use dark brown as the backdrop. Solid hills, sand, text and leaves
   // keep their inks. Only the black leaf shadows in six seam cells spill.
-  const desertPal=[[7,23,55,39],[7,15,39,48],[7,15,23,41],[7,23,41,55]],hillFixups=[];
+  const desertPal=[[7,23,56,40],[7,15,39,48],[7,15,23,41],[7,23,41,56]],hillFixups=[];
   const sandMap={'fbd562':3,'ab9b41':2},green=['406618','8dc63f','29420f','00200e','558620','003818'];
   const hillMap={'632f1d':1,'8f551b':2},plants={'406618':3,'8dc63f':3,'29420f':0,'00200e':0,'558620':3,'003818':0,'261410':1,'632f1d':1,'8e5925':2,'401f13':1,'160c0a':1,'000000':0};
   function desertStyle(cell){

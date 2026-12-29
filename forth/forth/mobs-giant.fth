@@ -80,6 +80,21 @@ rest: lda MGO
   sta OVXL,x
   rts
 END-CODE
+CODE MFASTFALL \ N clear when vy is greater than 2
+  lda OVYL,x
+  cmp #1
+  lda OVYH,x
+  bmi tested
+  sbc #2
+tested: rts
+END-CODE
+CODE MBLOODY \ X = the damsel or a giant spider that has met spikes: they get red, unless he has no blood. X stays, carry set. Patched by compiler/area-beasts.js
+  sec
+  rts
+  .rep 5
+  .byte 0
+  .end
+END-CODE
 CODE MGMIDDLE \ carry set: solid at (x+16, y+24), or deadly 8 lower and faster than 2
   lda MFY
   and #8
@@ -97,25 +112,20 @@ off: lda MNB
   ldy #8
   jsr MPOINT
   bcs dead
-speed: lda OVYH,x
+speed: jsr MFASTFALL
   bmi alive
-  cmp #2
-  bcc alive
-  bne deadly
-  lda OVYL,x
-  beq alive
-deadly: jsr MCORNER    \ X is kept in MSX; cell (c + 1, r + 1)
+  jsr MCORNER          \ X is kept in MSX; cell (c + 1, r + 1)
   ldy #86
   lda (MP),y
   tay
   lda MLETHAL,y
   beq alive
   lda OHP,x
-  beq dead
-  bmi dead
+  beq spiked
+  bmi spiked
   sec
   ror OTIMERH,x        \ his ordinary death leaves loot but spikes take away the kill
-  bne dead
+spiked: jmp MBLOODY
 alive: clc
   rts
 dead: sec
@@ -672,9 +682,8 @@ CODE MATEXIT2 \ carry set: she is in the cell of the black market's open door. X
   sta MT
   lda MYL
   ldy MEXIT2+1
-  jsr same
+  jsr same             \ the carry is set if equal
   bne no
-  sec
   rts
 no: clc
   rts
@@ -752,7 +761,7 @@ here: lda #$10
   tay
   jsr MPOINT
   bcs crushed
-speed: jsr fastfall
+speed: jsr MFASTFALL
   bmi alive
 deadly: jsr MCORNER
   ldy #43
@@ -765,6 +774,7 @@ r: lda (MP),y
   tay
   lda MLETHAL,y
   beq alive
+  jsr MBLOODY
   lda OTIMERH,x        \ spikes are a lifetime loss in Classic, without a kill on the tally
   ora #$80
   sta OTIMERH,x
@@ -804,7 +814,7 @@ free:
   bcs second
 stays: jsr MLADY_SPEAR  \ the exit takes precedence over spears, oDamsel.gml 57-83
   bcs landing
-  jsr fastfall
+  jsr MFASTFALL
   bmi state
 falls: lda #2
   sta MSTAT,x
@@ -838,12 +848,6 @@ tally: ldy KILLS+6
   beq out2
   sty KILLS+6
 out2: rts
-fastfall: lda OVYL,x    \ N clear when vy is greater than 2
-  cmp #1
-  lda OVYH,x
-  bmi tested
-  sbc #2
-tested: rts
 second: ldy #0          \ the middle of that cell
   lda MEXIT2
   jsr middle

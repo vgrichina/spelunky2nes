@@ -8,7 +8,7 @@ const {histogram,choose,quantize,render,rgbOf}=require('./art-colour');
 const {fill}=require('./art-screens');
 const {tag}=require('./art-preview');
 const {CHEST_MAP,TUNNEL_SKIN,TUNNEL_BLUE}=require('./art-front-sprites');
-const DAY=[[15,7,23,55],[15,15,39,55],[15,7,23,41],[15,1,33,48]];
+const DAY=[[15,7,23,56],[15,15,40,56],[15,7,23,41],[15,1,33,48]];
 const NIGHT=[[15,1,17,49],[15,1,17,49],[15,1,61,48],[15,7,23,55]];
 // The falling platform is grey stone. Its shadows stay out of the statue's teal.
 const PLATFORM_MAP={'272018':2,'30271e':2,'382e24':2,'493c2f':2,'4c4433':2,'544a39':2,'5c523e':2,

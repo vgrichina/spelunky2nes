@@ -368,10 +368,148 @@ CODE FX_ACTOR_POINT \ X = actor slot, A and Y = x and y offsets
   rts
 END-CODE
 
+CODE FX_REDDEN \ A = column, Y = row: spikes there show blood for the rest of the level. They stay the same kind. Carry set: they were spikes. X stays
+  sta CELLX
+  sty CELLY
+  jsr CELL_PTR
+  bcc no
+  jsr LOOK_PTR
+  ldy #0
+  lda (PTR),y
+  sec
+  sbc L_SPIKES
+  beq clean
+  cmp #1               \ red before?
+  beq red
+  clc
+  rts
+clean: lda L_SPIKES    \ the carry is set
+  adc #0               \ the next look, sSpikesBlood
+  sta (PTR),y
+  lda QCOUNT
+  cmp #32              \ no room: the cell gets its new look when it next comes into view
+  bcs red
+  lda CELLX
+  jsr QUEUE_RECORD
+red: sec
+no: rts
+END-CODE
+CODE FX_BLOODY \ X = a creature or the damsel, just deep and fast enough in spikes: oEnemy.gml 173, oDamsel.gml 147. X stays, carry set
+  ldy #4
+dry: lda OTYPE,x        \ `bloodless`
+  cmp none,y
+  beq out
+  dey
+  bpl dry
+  lda PTR
+  pha
+  lda PTR+1
+  pha
+  ldy #0               \ the point that has met them: x+8, y+16
+  lda OTYPE,x
+  cmp #T_GIANT         \ x+16, y+16
+  bne n
+  iny
+n: cmp #T_DAMSEL       \ x, y+6
+  bne m
+  ldy #2
+m: tya
+  pha
+  lda down,y
+  clc
+  adc 2
+  pha
+  lda 3
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta CELLY
+  pla
+  tay
+  lda right,y
+  clc
+  adc 0                \ MXL and MYL of mobs.fth
+  pha
+  lda 1
+  adc #0
+  tay
+  pla
+  jsr PIXEL_CELL
+  ldy CELLY
+  jsr FX_REDDEN
+  pla
+  sta PTR+1
+  pla
+  sta PTR
+out: sec
+  rts
+none: .byte T_SKELETON IT_VAMPIRE IT_TOMBLORD IT_SCARAB IT_DEADFISH
+right: .byte 8 $10 0
+down: .byte $10 $10 6
+END-CODE
+CODE FX_HERO_RED \ the hero dies on spikes, or falls into them dead: oPlayer1.gml 1961-1982. X stays
+  lda H_VY+1
+  bmi out
+  ora H_VY
+  beq out
+  lda H_STUN
+  bne deep
+  lda H_FALL+1
+  bne deep
+  lda H_FALL
+  cmp #5
+  bcc out
+deep: txa
+  pha
+  ldx #5               \ x-4 .. x+3, y-4 .. y+7: first those under his middle
+point: lda down,x
+  ldy #0
+  cmp #$80
+  bcc below
+  dey
+below: clc
+  adc H_Y
+  pha
+  tya
+  adc H_Y+1
+  tay
+  pla
+  jsr PIXEL_CELL
+  sta CELLY
+  lda right,x
+  ldy #0
+  cmp #$80
+  bcc plus
+  dey
+plus: clc
+  adc H_X
+  pha
+  tya
+  adc H_X+1
+  tay
+  pla
+  jsr PIXEL_CELL
+  ldy CELLY
+  jsr FX_REDDEN
+  bcs done
+  dex
+  bpl point
+done: pla
+  tax
+out: rts
+right: .byte 3 $FC 0 3 $FC 0
+down: .byte $FC $FC $FC 7 7 7
+END-CODE
 CODE FX_AREA_ACTOR \ X = actor slot, FX_ORIGIN holds kind and vertical offset on entry
   lda FX_ORIGIN
   bmi trail
-  pha
+  cmp #16              \ the flag of what is lethal: AWIDER of area-base.fth has met spikes
+  bne effect
+  lda #$FC             \ FX_BLOODY in bank 124
+  ldy #$9F
+  jmp IG_FAR
+effect: pha
   ldy FX_ORIGIN+1
   cmp #34
   lda #0
@@ -700,7 +838,12 @@ CODE FX_KAPALA \ oBlood.gml (alarm 2), oPlayer1.gml (collision with blood)
   bit MSPIKES
   bpl calm
   jsr FX_STOMPED
-calm:
+calm: lda H_DEAD
+  beq lives
+  lda #$FC             \ FX_HERO_RED in bank 124
+  ldy #$9C
+  jsr IG_FAR
+lives:
   lda H_GEAR_HI
   and #HG_KAPALA
   beq done

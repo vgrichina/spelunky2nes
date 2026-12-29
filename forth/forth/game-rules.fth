@@ -122,6 +122,9 @@ yes: lda #1
 no: rts
 END-CODE
 CODE IMPALED \ hurt(99) and he lies still
+  lda #$FC             \ FX_HERO_RED in bank 124
+  ldy #$9C
+  jsr IG_FAR
   lda H_HP
   sec
   sbc #99

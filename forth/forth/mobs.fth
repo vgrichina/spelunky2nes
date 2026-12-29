@@ -52,6 +52,8 @@ F CONSTANT MBOX
 2B CONSTANT MSAVE
 2C CONSTANT MAX        \ bat: distances and their signs
 2D CONSTANT MAY
+2C CONSTANT MABX       \ the same two for forth/stitch, where MAX is a word
+2D CONSTANT MABY
 2E CONSTANT MSGX
 2F CONSTANT MSGY
 30 CONSTANT MBI
@@ -1280,16 +1282,14 @@ blocks: lda #8
 END-CODE
 CODE MCENTRE \ the same, or something deadly at (x+8, y+16) and faster than 2 pixels
   jsr MCRUSHED
-  bcc speed
-  rts
-speed: lda OVYH,x
+  bcs out
+  lda OVYL,x           \ more than 2.0
+  cmp #1
+  lda OVYH,x
   bmi alive
-  cmp #2
+  sbc #2
   bcc alive
-  bne deadly
-  lda OVYL,x
-  beq alive
-deadly: jsr MCORNER
+  jsr MCORNER
   ldy #85              \ cell of (x+8, y+16)
   lda MFX
   and #8
@@ -1307,10 +1307,13 @@ d0: lda (MP),y
   beq spiked
   sec
   ror OTIMERH,x        \ CWAIT bit 7: nobody's kill, oEnemy 3_0
-spiked: sec
+spiked: sec            \ compiler/area-beasts.js puts the way to FX_BLOODY here: spikes get red, unless he has no blood
   rts
+  .rep 5
+  .byte 0
+  .end
 alive: clc
-  rts
+out: rts
 END-CODE
 
 \ --- the hero ---
@@ -1614,132 +1617,7 @@ END-CODE
 \ === bank 15 only ===
 \ --- snake ---
 CODE MSNAKE
-  lda #0
-  jsr MLOAD
-  jsr MSTEPS
-  lda MCB              \ the usual: stands, and goes on standing
-  beq falls
-  lda OVYL,x
-  ora OVYH,x
-  bne falls
-  jsr MCRUSHED
-  bcs dies
-  lda MNB
-  bne feet
-  beq fly
-falls: lda #154        \ 0.6
-  jsr MFALL
-  jsr MCENTRE
-  bcc alive
-dies: inc MFATE
-  rts
-alive: lda MNB
-  beq quick
-feet: jsr MFEET
-quick: lda MCB
-  beq fly
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-fly:
-\ stitched: the snake
-\ from forth/stitch/snake.fth by forth/stitch/port.js: change it there
-  lda MSTAT,x
-  beq L3
-  lda MCL
-  ora MCR
-  beq L7
-  lda OFACE,x
-  eor #1
-  sta OFACE,x
-L7:
-  lda MFX
-  cmp #1
-  lda #136
-  bcc L11
-  lsr a
-L11:
-  sta MT
-  and MW1
-  and #240
-  sta MT2
-  lda OFACE,x
-  beq L13
-  lda MW1
-  and #32
-  bne L17
-  sta OFACE,x
-  beq L17
-L13:
-  lda MT2
-  bne L53
-  lda #1
-  sta OFACE,x
-L17:
-  lda MT2
-  beq L28
-L53:
-  lda MW0
-  and MT
-  and #15
-  beq L27
-L28:
-  lda MW1
-  and #32
-  beq L29
-  lda MW0
-  and #2
-  beq L27
-L29:
-  lda MW0
-  and MT
-  and #15
-  cmp #1
-  lda #0
-  rol a
-  sta OFACE,x
-  lda #0
-  beq L32
-L27:
-  lda OFACE,x
-  asl a
-  adc #255
-L32:
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-  jsr MROLL
-  cmp #2
-  bcc L37
-  bne L36
-  lda MR
-  cmp #144
-  bcs L36
-L37:
-  lda #31
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
-  lda #0
-  sta MSTAT,x
-  sta OVXH,x
-L36:
-  jmp MMEET
-L3:
-  lda MTIME,x
-  beq L45
-  dec MTIME,x
-  jmp MMEET
-L45:
-  inc MSTAT,x
-  jsr MROLL
-  asl a
-  lda #0
-  rol a
-  sta OFACE,x
-  jmp MMEET
-\ end stitched
+  .fast SNAKE snake.fth rts
 END-CODE
 
 \ --- bat ---
@@ -1964,124 +1842,7 @@ far: sec
   rts
 END-CODE
 CODE MBAT
-  lda #$10
-  jsr MLOAD
-  lda MSTAT,x
-  beq still            \ it hangs, speed 0
-  jsr MSTEPS
-still: jsr MCENTRE
-  bcs dies
-  jsr MDIST
-\ stitched: the bat
-\ from forth/stitch/bat.fth by forth/stitch/port.js: change it there
-  lda MSTAT,x
-  beq L3
-  lda H_DEAD
-  bne L7
-  lda #160
-  jsr MWITHIN
-  bcs L7
-  lda MAX
-  ora MAY
-  bne L9
-  sta OVXH,x
-  sta OVXL,x
-  sta OVYH,x
-  sta OVYL,x
-  beq L12
-L9:
-  jsr MDIRECTION
-L12:
-  lda MSGX
-  beq L51
-  lda MCL
-  bne L16
-  lda MSGX
-  bne L15
-L51:
-  lda MAX
-  beq L15
-  lda MCR
-  beq L15
-L16:
-  lda #0
-  sta OVXH,x
-  sta OVXL,x
-  lda MSGY
-  ora #1
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-L15:
-  lda MSGY
-  beq L52
-  lda MCT
-  bne L23
-  lda MSGY
-  bne L22
-L52:
-  lda MAY
-  beq L22
-  lda MCB
-  beq L22
-L23:
-  lda MDXL
-  clc
-  adc #8
-  cmp #17
-  bcc L26
-  lda MSGX
-  ora #1
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-  sta OVYH,x
-  sta OVYL,x
-L26:
-L22:
-  lda MSGX
-  clc
-  adc #1
-  sta OFACE,x
-  jmp MTOUCH
-L7:
-  lda #0
-  sta OVXH,x
-  sta OVXL,x
-  jsr MCEILING
-  beq L36
-  lda #0
-  sta MSTAT,x
-  sta OVYH,x
-  sta OVYL,x
-  jmp MTOUCH
-L36:
-  lda #255
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-  beq L0
-L3:
-  lda H_DEAD
-  bne L47
-  jsr MCEILING
-  beq L48
-  lda MDYH
-  bne L47
-  lda MDYL
-  cmp #17
-  bcc L47
-  lda #90
-  jsr MWITHIN
-  bcs L47
-L48:
-  inc MSTAT,x
-L47:
-L0:
-  jmp MTOUCH
-\ end stitched
-dies: inc MFATE
-  rts
+  .fast BAT bat.fth rts
 END-CODE
 
 \ --- spider ---
@@ -2101,185 +1862,10 @@ CODE MBECOME \ A = kind: the same slot is another creature now, made last
   rts
 END-CODE
 CODE MHANG \ hangs until the hero is under it. Then the same slot becomes a spider, made last
-  lda #$20
-  jsr MLOAD
-  ldy #$44             \ inside something at (x+8, y+4)
-  lda MFX
-  and #8
-  beq c
-  ldy #$22
-c: sty MT
-  lda MFY
-  and #15
-  cmp #12
-  bcs low
-  lda MW0
-  and #$0F
-  jmp in
-low: lda MW1
-  and #$F0
-in: and MT
-  bne dies
-  lda MNB
-  beq free
-  lda #8
-  ldy #4
-  jsr MPOINT
-  bcs dies
-free: jsr MDIST
-  lda #$30             \ its own box, only for the touch
-  sta MBOX
-\ stitched: the hanging spider
-\ from forth/stitch/spider.fth by forth/stitch/port.js: change it there
-  lda MW0
-  and #64
-  bne L8
-  ldy #240
-  jsr MPOINT
-  bcc L7
-L8:
-  lda MDXH
-  bne L6
-  lda MDXL
-  beq L6
-  cmp #16
-  bcs L6
-  lda MDYH
-  bne L6
-  lda MDYL
-  beq L6
-  lda H_TOP
-  clc
-  adc #100
-  cmp MDYL
-  bcc L6
-L7:
-  lda #224
-  jmp MBECOME
-L6:
-  jmp MTOUCH
-\ end stitched
-dies: inc MFATE
-  rts
+  .fast SPIDER-HANGS spider.fth rts
 END-CODE
 CODE MSPIDER
-  lda #$20
-  jsr MLOAD
-  jsr MMOVE
-  lda #51              \ 0.2
-  jsr MFALL
-  jsr MCENTRE
-  bcs dies
-  lda OHP,x            \ oSpider.gml:65, including damage from a tomb lord's fly
-  beq dies
-  bmi dies
-  jsr MDIST
-\ stitched: the spider
-\ from forth/stitch/spider.fth by forth/stitch/port.js: change it there
-  lda MCR
-  beq L4
-  lda #1
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-L4:
-  lda MCL
-  beq L7
-  lda #255
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-L7:
-  lda MSTAT,x
-  beq L10
-  cmp #2
-  bne L12
-  lda MCB
-  beq L15
-  lda #0
-  sta OVXH,x
-  sta OVXL,x
-L15:
-  dec MTIME,x
-  bne L38
-  lda #1
-  sta MSTAT,x
-  lda MCB
-  beq L38
-  jsr L24
-  jmp L38
-L12:
-  lda #90
-  jsr MREACHES
-  bcs L28
-  lda MCB
-  beq L38
-  jsr L24
-  jsr MROLL
-  cmp #64
-  bcs L38
-  lda #0
-  sta MSTAT,x
-  sta OVXH,x
-  sta OVXL,x
-  sta OVYH,x
-  sta OVYL,x
-  beq L38
-L28:
-  lda #0
-  sta MSTAT,x
-  beq L38
-L10:
-  lda #16
-  jsr MROLLN
-  clc
-  adc #5
-  sta MTIME,x
-  lda #2
-  sta MSTAT,x
-L38:
-  lda MCT
-  beq L44
-  lda #1
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-L44:
-  jmp MTOUCH
-L24:
-  lda MDXL
-  sec
-  sbc #8
-  lda MDXH
-  sbc #0
-  bmi L48
-  lda #1
-  sta OFACE,x
-  lda #2
-  bne L5001
-L48:
-  lda #0
-  sta OFACE,x
-  lda #253
-L5001:
-  sta OVXH,x
-  lda #128
-  sta OVXL,x
-  jsr MROLL
-  asl a
-  rol a
-  rol a
-  and #3
-  eor #255
-  clc
-  adc #255
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-  rts
-\ end stitched
-dies: inc MFATE
-  rts
+  .fast SPIDER spider.fth rts
 END-CODE
 
 CODE MADOPT \ X = slot of a new thing of the kind creature: first values, and its place in the order

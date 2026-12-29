@@ -24,6 +24,10 @@ const PACK_GLINT={...Object.fromEntries(Object.keys(PACK_BLUE).map(rgb=>[rgb,0])
 const RED_LAMP={'000000':0,'202020':1,'404040':1,'616161':1,'808080':3,c0c0c0:3,c00000:1,ff4040:1};
 const ICE_ROCK={'404040':1,'808080':2,c0c0c0:3,ffffff:3,'4e3924':1,'272b2b':1};
 
+// Blood on spikes takes the row that has red: tips red, what stays clean cream. The Temple and Olmec's room have no spikes.
+const BLOODY_SPIKES={'261410':0,'400000':0,'4e3924':0,'606363':0,'800000':2,c00000:2,ff4040:2,a7a8a8:3,ffffff:3};
+// Mines with a shop have the blue of its glass in place of the cream, so there the clean part is red too.
+const BLOODY_MINES={...BLOODY_SPIKES,a7a8a8:0,ffffff:2};
 function warmMap(name) {
   if (name==='sJar') return JAR;
   if (/^sCrate/.test(name)) return CRATE;
@@ -79,6 +83,7 @@ function itemTile(name, original, area, palettes) {
     const map={...RED_LAMP,'202020':0,'404040':0,'616161':2,c00000:2,ff4040:2};
     return {pal:3,p:quantize(original,palettes[3],false,map)};
   }
+  if (name==='sSpikesBlood' && area<3) return {pal:3,p:quantize(original,palettes[3],false,area?BLOODY_SPIKES:BLOODY_MINES)};
   if (name==='sGlove') return {pal:2,p:quantize(original,palettes[2],false)};
   if (!METAL.test(name)) return;
   const p=quantize(original,[15,15,palettes[2][2],palettes[2][3]],true,SILVER);

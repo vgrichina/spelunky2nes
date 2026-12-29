@@ -2,7 +2,7 @@ const fs=require('fs');
 const path=require('path');
 const {planar}=require('./tiles-mines');
 const {damselEyes}=require('./art-damsel');
-const {BLINK_ACTOR,compileColourFixups}=require('./creature-colour-fixups');
+const {BLINK_ACTOR,NOSE_PATTERN,residentRed,compileColourFixups}=require('./creature-colour-fixups');
 // MMC5 mode 3, 8x16 OAM: bit 0 selects a pattern table, bits 6-7 a
 // 1 KB bank within it, and bits 1-5 select one of 32 sprite pairs.
 const tileFor=(slot,pair)=>(slot&3)*64+pair*2+(slot>>2);
@@ -79,13 +79,24 @@ function fixedSpriteTiles(sp){
   // The two most frequent fishbone tilts use the last two fixed pairs in Jungle.
   const bone=sp.animations.find(a=>a.name==='sFishBoneTilt');
   if(bone)for(const f of bone.frames.slice(0,2))for(const part of f.parts)add(part.key,sp.global.get(part.key));
+  // The keeper's red nose needs a tile that is always mapped, so not in slots 5-7, and all other tiles
+  // must stay where they are. It takes the first tile of the scarab, which the ROM never shows; that
+  // tile goes to the end. In the full Jungle set this picture of the scarab is streamed instead.
+  let nose;
+  if(sp.animations.some(a=>a.name==='sShopLeft')){
+    const key=sp.animations.find(a=>a.name==='sScarab').frames[0].parts[0].key,{index,p}=fixedKeys.get(key),slot=1+(index>>5);
+    if(slot>4)throw Error('The nose needs a slot that is never lent');
+    const last=fixedKeys.size;fixedKeys.delete(key);fixedKeys.set(NOSE_PATTERN.toString('latin1'),{index,p:NOSE_PATTERN});
+    if(last<FIXED*32)fixedKeys.set(key,{index:last,p});
+    nose={slot,tile:tileFor(slot,index&31)};
+  }
   if(fixedKeys.size>FIXED*32)throw Error(`Fixed sprite windows need ${fixedKeys.size} pairs`);
-  return {fixedKeys,double,heart};
+  return {fixedKeys,double,heart,nose};
 }
 const heroWindow=(a,f)=>a.group==='hero'||a.group==='heroHead'&&f.parts.length>0;
 const isFixedFrame=(a,f,keys)=>!heroWindow(a,f)&&!a.flex&&f.parts.every(p=>keys.has(p.key));
 function windows(sp,stream,base=BASE,sparse=false){
-  const {fixedKeys,double,heart}=fixedSpriteTiles(sp);
+  const {fixedKeys,double,heart,nose}=fixedSpriteTiles(sp);
   const fixed=Buffer.alloc(FIXED*1024);for(const {index,p} of fixedKeys.values())pairBytes(p).copy(fixed,index*32);
   const start=stream.frames.sStandLeft[0][0][1],order=[start,...stream.banks.filter(b=>b.id!==start).map(b=>b.id)],physical=new Map();
   const anims=new Map(sp.animations.map(a=>[a.name,a])),shared=SHARED.filter(names=>names.every(n=>anims.has(n))).map((names,i)=>{
@@ -116,6 +127,8 @@ function windows(sp,stream,base=BASE,sparse=false){
         fixups[m.page+':'+id]=[{class:BLINK_ACTOR,part:'eyes',window:0,palette:2,dx,dy}];
       }
     }
+    const red=residentRed(a.name,f.original);
+    if(red)fixups[m.page+':'+id]=[{class:BLINK_ACTOR,part:red.part,window:red.part==='nose'?nose.slot:0,palette:3,dx:red.x-a.ox,dy:red.y-a.oy,...(red.part==='nose'?{tile:nose.tile}:{})}];
     if(isFixed)names[ai].fixedFrames++;
     const streamed=stream.frames[a.name][i],primary=streamed.length?physical.get(streamed[0][1]):255;
     const choices=streamed.length?[{bank:primary,pairs:streamed.map(t=>t[2])},...stream.alternates[a.name][i].map(t=>({bank:physical.get(t.bank),pairs:t.pairs}))]:[];
@@ -145,7 +158,7 @@ function windows(sp,stream,base=BASE,sparse=false){
     a.frames.forEach(f=>f.parts.forEach(p=>g.keys.add(p.key)));g.frames+=a.frames.length;g.fixedFrames+=names[i].fixedFrames;g.maxPieces=Math.max(g.maxPieces,names[i].maxPieces);g.maxScanline=Math.max(g.maxScanline,names[i].maxScanline);g.animations.push(a.name);
   }
   const inventory={uniquePairs:sp.global.size,groups:Object.fromEntries(Object.entries(groups).map(([n,{keys,...g}])=>[n,{pairs:keys.size,...g}])),animations:names};
-  return {pages,bytes,rope,heart,inventory,fixups,fixupTiles,fixupChr,layout:{mode:3,spriteBase1K:base,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
+  return {pages,bytes,rope,heart,inventory,fixups,fixupTiles,nose,fixupChr,layout:{mode:3,spriteBase1K:base,initialBanks:[0,1,2,3,4,5,6,7],heroSlot:0,fixedSlots:[1,2,3,4,5,6],flexSlots:[7],fixedPairs:fixedKeys.size,bankCount:bytes.length/1024,chunkCount:Math.ceil(bytes.length/8192),physicalBanks:[...Array.from({length:FIXED},(_,i)=>({bank:i+1,kind:'fixed',pairs:Math.max(0,Math.min(32,fixedKeys.size-32*i))})),...stream.banks.map(b=>({bank:physical.get(b.id),kind:b.role,pairs:b.pairs})),...shared.map(b=>({bank:b.bank,kind:'shared',pairs:b.keys.size,animations:b.names}))].sort((a,b)=>a.bank-b.bank)}};
 }
 function writeWindows(out,w,sp){
   fs.mkdirSync(out,{recursive:true});
@@ -160,7 +173,7 @@ function writeWindows(out,w,sp){
   writeJson(out,'sprites.json',sp.meta);writeJson(out,'sprite-window-layout.json',w.layout);writeJson(out,'sprite-window-inventory.json',w.inventory);
   writeJson(out,'frame-alternates.json',w.pages.map(p=>p.map(r=>r.choices)));writeJson(out,'rope-double.json',w.rope);
   if(w.heart)writeJson(out,'hud-heart.json',w.heart);
-  writeJson(out,'sprite-colour-fixups.json',{frames:w.fixups,residentEyeTiles:w.fixupTiles});
+  writeJson(out,'sprite-colour-fixups.json',{frames:w.fixups,residentEyeTiles:w.fixupTiles,...(w.nose===undefined?{}:{residentNose:[w.layout.spriteBase1K+w.nose.slot,w.nose.tile]})});
   file('colour-fixups.chr',w.fixupChr);
 }
 

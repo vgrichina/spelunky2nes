@@ -9,7 +9,8 @@ function colourPictures(file, pages, mapping, imported) {
   try { dots = file('colour-fixups.chr'); }
   catch (e) { if (e.code !== 'ENOENT') throw e; dots = Buffer.alloc(0); }
   const eyes = Buffer.alloc(1024);
-  eyes[7] = 0x24;
+  eyes[7] = 0x24;                 // pair 0: the eyes
+  eyes[32 + 16 + 7] = 0x18;       // pair 1: the keeper's nose, in the lowest row
   const ready = [[], []];
   const byFrame = new Map();
   for (const [page, { frames }] of pages.entries()) for (let id = 0; id < frames[0]; id++) {
@@ -18,9 +19,9 @@ function colourPictures(file, pages, mapping, imported) {
     const offers = source.frames[origin];
     if (!offers?.length) continue;
     byFrame.set(page + ':' + id, offers.map(offer => {
-      const resident = offer.window === 0;
+      const resident = offer.window < 5;
       const list = ready[Number(resident)], frame = list.length;
-      const pieces = resident ? [[offer.dy, 0, offer.palette, offer.dx]] :
+      const pieces = resident ? [[offer.dy, offer.window ? 2 : 0, offer.palette, offer.dx]] :
         offer.parts.map(p => [p.dy, p.pair * 2, p.attr, p.dx]);
       list.push(Buffer.from([pieces.length, ...pieces.flat()]));
       return { page: pages.length + Number(resident) + 2 * Math.floor(frame / 255),

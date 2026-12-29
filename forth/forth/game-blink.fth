@@ -682,6 +682,7 @@ tealArea:
   lda LEVEL_PALETTE+$15
   ldx #$81
   stx $5115
+  and #$EF             \ $0C with an altar, $1C in a graveyard
   cmp #$0C
   bne plainTiles
   cpy #1

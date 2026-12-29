@@ -60,7 +60,7 @@ function check(root,out){
   checkColours('ending2',['eca613','fcff21'],[0x27],{1:[0x17]});
   const hillPixels=checkColours('ending3',['632f1d'],[0x07])+checkColours('ending3',['8f551b'],[0x17]);
   checkColours('ending3',['000000'],[0x0f]);
-  const sandPixels=checkColours('ending3',['fbd562','ab9b41'],[0x27,0x37]);
+  const sandPixels=checkColours('ending3',['fbd562','ab9b41'],[0x28,0x38]);
   const fixups=JSON.parse(file('ending-fixups.json'));
   assert.equal(fixups.class,3);
   for(const [name,list,srcInk,bodyInk,bits] of [

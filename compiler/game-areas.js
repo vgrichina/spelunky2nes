@@ -38,6 +38,7 @@ const FIELDS = [
   ['L_PUSHBLOCK', () => 1, n => [n.sBlock]], ['L_WEB', () => 1, n => [n.sWeb]], ['L_CHEST', () => 1, n => [n.sChest]], ['L_LAMPS', () => 2, n => [n.sLamp, n.sLampRed]],
   ['L_GOLD', () => 4, (n, a) => [['sBrickGold', 'sBrickGold'], ['sLushGold', 'sTempleGold'], ['sDarkGold', 'sDarkGold'], ['sTempleGold', 'sLushGold'], ['sTempleGold', 'sTempleGold']][a].flatMap(p => pair(n, p))],   // small and big, twice
   ['L_BLOCKS_LAST', () => 1, (n, a, rest) => [a === 4 ? Math.max(...rest, n.sDice1 + 5) : 255]],
+  ['L_SPIKES', () => 1, n => { if (n.sSpikesBlood !== n.sSpikes + 1) fail('red spikes do not follow the spikes'); return [n.sSpikes]; }],   // FX_BLOODY
 ];
 function fail(s) { throw Error('game-areas: ' + s); }
 function places() { let at = TABLES; const all = {}; for (const [n, size] of FIELDS) { all[n] = at; at += size(); } if (at > 0x170) fail('the tables are too long'); return { all, size: at - TABLES }; }

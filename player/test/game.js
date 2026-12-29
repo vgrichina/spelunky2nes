@@ -458,6 +458,7 @@ function game(g, seed, level, progress = {}) {
   const gone = () => { s.shot = w.objects.filter(o => o.type === 'arrow').map(o => `${o.x},${o.y}`).join(' ') || 'none'; for (let i = w.objects.length; i--;) if (w.objects[i].type === 'arrow' || w.objects[i].type === 'skull') { result[w.objects[i].type + 's']++; w.objects.splice(i, 1); } };   // the ROM has no code yet that moves these
   const look = shownLook(g), blocks = w.map.blocks.map(b => ({ b, x: b.x, y: b.y, cell: b.y / 16 * COLS + b.x / 16 }));
   for (const t of blocks) t.under = caveLook(t.cell);
+  const redden = require('./bloody-spikes').watch(w, cell => { if (look[cell] === names.sSpikes) { look[cell] = names.sSpikesBlood; result.scenes['bloody spikes'] = (result.scenes['bloody spikes'] ?? 0) + 1; } });
   // Initial WAKE-OBJECTS includes the top and left boundary. Active steps use the creature clock.
   const inView = o => o.x >= w.viewX - 20 && o.x < w.viewX + 324 && o.y >= w.viewY - 20 && o.y < w.viewY + 244;
   const inReach = o => o.x >= w.viewX - 16 && o.x < w.viewX + 336 && o.y >= w.viewY - 16 && o.y < w.viewY + 256;   // where things wake, forth/forth/objects.fth VIEW_TEST
@@ -692,6 +693,7 @@ function game(g, seed, level, progress = {}) {
       w.objects.sort((a, b) => place(a) - place(b));
       for (const o of items()) if (o.type === 'explosion' && !o.counted) { o.counted = true; s.booms++; }
     }
+    redden();                                                                   // in the step that moved his body, as for a living hero
     if (!w.paused) {
       s.time += alive;
       for (const o of w.objects) if ((o.type === 'arrow' || o.type === 'skull') && !o.counted) { o.counted = true; if (o.source === undefined) result[o.type + 's']++; }
@@ -966,8 +968,10 @@ function follow(s, seed, level, g, progress) {
   const colours = Buffer.from(level <= 4 && variant >= 0 ? levelVariants.subarray(variant * 32, (variant + 1) * 32) : pal);
   // The statue's head is a sprite: with an altar in the level its blue is the teal of
   // the wall. The Ice Caves and the City of Gold (brown stone at 9) have blue walls.
+  // A graveyard has the teal skin and the dark red clothes of the zombies.
+  if (level >= 5 && level <= 8 && g.flags.cemetery) { colours[21] = 0x1C; colours[29] = 0x06; }
   if (g.flags.altar && !(level >= 9 && level <= 12) && colours[9] !== 0x17) colours[21] = 0x0C;
-  useSolidTiles(colours[21] === 0x0C ? level - 1 >> 2 : 0);
+  useSolidTiles(colours[21] === 0x0C || colours[21] === 0x1C ? level - 1 >> 2 : 0);
   if (g.state.isTunnelMan) {
     colours.set(TUNNEL_PALETTE.slice(1), 17);
     if (level >= 9 && level <= 12) colours[25] = TUNNEL_ICE_HEAD[1];

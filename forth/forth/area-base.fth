@@ -126,6 +126,7 @@ fast: lda MYL
   tay
   lda MLETHAL,y
   beq water
+  jsr AFX_AT           \ A = 16, the flag of spikes, no particle: FX_BLOODY, they get red
   lda OHP,x
   beq speared
   bmi speared

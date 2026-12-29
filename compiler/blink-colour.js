@@ -2,12 +2,14 @@
 const fs = require('fs'), path = require('path');
 const { assemble } = require('../forth/tools/asm');
 const { DAMSEL_EYE_PATTERN } = require('./art-damsel');
+const { NOSE_PATTERN } = require('./creature-colour-fixups');
 const { planar } = require('./tiles-mines');
 const BANK = 94, K8 = 8192, K1 = 1024;
 const CHR = [240, 241, 450, 451, 690];
 const LO = 0xA800, HI = 0xA880, CHR_TABLE = 0xA900;
 const base = 0xA000;
-const eyesPair = Buffer.concat([planar(DAMSEL_EYE_PATTERN.subarray(0, 64)), planar(DAMSEL_EYE_PATTERN.subarray(64))]);
+const pair = p => Buffer.concat([planar(p.subarray(0, 64)), planar(p.subarray(64))]);
+const eyesPair = pair(DAMSEL_EYE_PATTERN), nosePair = pair(NOSE_PATTERN);
 
 function read(dir) {
   const file = path.join(dir, 'sprite-colour-fixups.json'), tiles = path.join(dir, 'colour-fixups.chr');
@@ -33,6 +35,7 @@ function records(page, metadata, primary, origins, imported) {
         if (eyes.length !== 1) throw Error('resident eyes differ between hero windows');
         return [1, 0, fix.dy, eyes[0], fix.palette, fix.dx];
       }
+      if (fix.window > 0 && fix.window < 5) return [1, 0, fix.dy, fix.tile, fix.palette, fix.dx];
       if (fix.bank !== 0 || fix.parts.length > 4) throw Error('creature colour frame exceeds its native offer');
       return [fix.parts.length, 1, ...fix.parts.flatMap(p => [p.dy, p.pair * 2, p.attr, p.dx])];
     });
@@ -49,6 +52,10 @@ function install(rom, game, pages, areas) {
       if (!rom.subarray(start, start + eyesPair.length).equals(eyesPair))
         throw Error(`Resident eyes in ${label} CHR bank ${physical}, tile ${tile} do not match the sprite art. Regenerate that area's art.`);
     }
+  }
+  for (const { label, region, colour } of areas) if (colour.residentNose) {
+    const [bank, tile] = colour.residentNose, start = chr + (region * 256 + bank) * K1 + (tile & 62) * 16;
+    if (!rom.subarray(start, start + nosePair.length).equals(nosePair)) throw Error(`The keeper's nose is not in the sprite art of ${label}.`);
   }
   const symbols = Object.fromEntries(fs.readFileSync(path.join(game, 'game.sym'), 'latin1').trim().split('\n')
     .map(row => [row.slice(5), parseInt(row, 16)]));

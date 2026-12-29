@@ -61,6 +61,12 @@ node tools/live.js mine undo
 calling conventions. Use named references for relocatable calls. NMI and IRQ
 code, inlined words, and MAIN cannot be replaced. Saves include installed code.
 
+`fast FILE.fth WORD...` and `slow FILE.fth WORD...` compile the same colon
+definition as `FAST:` or as `:` and replace the word; compare with `cycles WORD`.
+The word must keep its stack effect. In today's dev build the new code must fit
+into the place of the old one: there is no room left for the way into the patch
+bank. `slow` cannot use words that the release leaves out, such as `0<>`.
+
 ## Find a differing step and time a word
 
 ```sh

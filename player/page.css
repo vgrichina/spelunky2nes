@@ -187,8 +187,10 @@ summary::marker { color: var(--lamp); }
   #ss .cast { background: #000; opacity: .45; transform: translateY(5px); }
   #ss .on .cap { transform: translateY(0); } #ss .on .cap::after { opacity: 1; } #ss .on .cast { transform: none; }
 
+  /* a lamp behind the ring while a direction is held */
+  #cross::before { content: ""; position: absolute; inset: calc(-1 * var(--rim)); border-radius: 50%; box-shadow: 0 0 16px 6px #f59a1cb3, 0 0 5px 1px #ffb52ecc; opacity: var(--in); will-change: opacity; transition: opacity .16s ease-out; }
   /* down at once, up with a little spring */
-  #dpad .on ~ #cross .cast, #dpad .on ~ #cross .face, #dpad .on ~ #cross .shade, #pad .on .cap, #pad .on .cap::before, #pad .on .cap::after, #pad .on .cast { transition: none; }
+  #dpad .on ~ #cross::before, #dpad .on ~ #cross .cast, #dpad .on ~ #cross .face, #dpad .on ~ #cross .shade, #pad .on .cap, #pad .on .cap::before, #pad .on .cap::after, #pad .on .cast { transition: none; }
 }
 /* full screen: the game, and the touch controls if there are any */
 #stage:fullscreen { display: grid; width: 100%; height: 100%; min-height: 0; overflow: hidden; background: var(--night); }
@@ -325,7 +327,7 @@ summary::marker { color: var(--lamp); }
   #select::before { inset: -10px -10px -6px calc(-1 * var(--left)); }
   /* over the picture: smoked glass with a thin rim, so that the game shows through; only the signs stay whole */
   .over #dpad { background: #1c130d59; box-shadow: inset 0 0 0 1px #e9d3a466; }
-  .over .ring, .over .cast, .over .wall, .over .cap::before { display: none; }
+  .over .ring, .over .cast, .over .wall, .over .cap::before, .over #cross::before { display: none; }
   .over #cross .face { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath fill='%231c130d' fill-opacity='.5' stroke='%23e9d3a4' stroke-opacity='.6' d='M39.5 3.5H60.5Q66.2 3.5 66.2 9.3V30.8Q66.2 33.8 69.2 33.8H90.8Q96.5 33.8 96.5 39.5V60.5Q96.5 66.2 90.8 66.2H69.2Q66.2 66.2 66.2 69.2V90.8Q66.2 96.5 60.5 96.5H39.5Q33.8 96.5 33.8 90.8V69.2Q33.8 66.2 30.8 66.2H9.3Q3.5 66.2 3.5 60.5V39.5Q3.5 33.8 9.3 33.8H30.8Q33.8 33.8 33.8 30.8V9.3Q33.8 3.5 39.5 3.5Z'/%3E%3Cpath fill='%23fff0cc' d='M50 9L56.5 18.500H43.500ZM50 91L43.500 81.500H56.500ZM9 50L18.500 43.500V56.500ZM91 50L81.500 56.500V43.500Z'/%3E%3C/svg%3E"); }
   .over #ab .cap, .over #ss .cap { inset: 0; color: #fff0cc; text-shadow: 0 0 3px #000, 0 1px 1px #000; background: linear-gradient(#4a392aa0, #1c130d99 50%); box-shadow: inset 0 0 0 1.5px #e9d3a499; }
   .over .cap::after { z-index: -1; background: #c4740b80 !important; } .over #cross .shade::before { background: radial-gradient(circle, #e08a1399 10%, #0000 45%); }
@@ -346,6 +348,10 @@ summary::marker { color: var(--lamp); }
     --bar: 52px; --rest: calc(100svh - 87.5vw - env(safe-area-inset-top) - var(--bar)); }
   #room, #stage:fullscreen #room { height: auto; min-height: 0; aspect-ratio: 8 / 7; }
   #dock { order: 2; flex-wrap: nowrap; gap: 8px; min-height: 52px; padding: 0 10px; }
+  /* the words keep clear of the screws; a narrow phone gives them less room, and so do the recorder's longer words */
+  #dock > button, #dock #levels { padding-inline: clamp(10px, (100vw - 243px) / 6, 20px); }
+  #dock:has(#record:is([data-state=starting], [data-state=recording], [data-state=stopping], [data-state=preview])) > button:not(#record) { padding-inline: clamp(10px, (100vw - 307px) / 4, 20px); }
+  #dock > #record:is([data-state=starting], [data-state=recording], [data-state=stopping], [data-state=preview]) { padding-inline: 10px; }
   /* a nearly square screen has no room for the controls: they reach up into the picture as far as they must */
   #pad { order: 3; z-index: 1; height: max(var(--rest), var(--cross) + 64px + var(--foot)); margin-top: min(0px, var(--rest) - var(--cross) - 64px - var(--foot)); }
   #stage.short { --bar: 0px; }

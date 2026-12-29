@@ -84,8 +84,10 @@ END-CODE
     THEN
     R> BASE @ UM* DROP + >R  STEP
   REPEAT DROP DROP R> -1 ;
+: HNUMBER ( a u -- n f ) \ $ is hex in any base
+  OVER C@ 36 = IF STEP BASE @ >R 16 BASE ! UNUMBER R> BASE ! ELSE UNUMBER THEN ;
 : NUMBER  ( a u -- n f )
-  OVER C@ 45 = IF STEP UNUMBER SWAP 0 SWAP - SWAP ELSE UNUMBER THEN ;
+  OVER C@ 45 = IF STEP HNUMBER SWAP 0 SWAP - SWAP ELSE HNUMBER THEN ;
 
 \ --- compiling ---
 : ERROR-HOOK ( a u -- ) 'ERR @ EXECUTE ;   \ does not return

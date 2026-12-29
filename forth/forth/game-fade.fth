@@ -48,7 +48,17 @@ CODE LEVEL_SHADE ( darkness -- ) \ prepare the colours, then send them during vb
   pha
   lda #3
   sta $5115
-  lda HFLAGS                 \ a level with an altar: the statue's head is a sprite and takes
+  lda AREA_NUMBER            \ a graveyard: teal skin and dark red clothes for the zombies,
+  cmp #1                     \ ZOMBIE_INKS of compiler/art-area.js
+  bne statue
+  lda $7EE0                  \ HFLAGS2 of gen-areas.fth
+  and #2
+  beq statue
+  lda #$1C
+  sta LEVEL_PALETTE+$15
+  lda #$06
+  sta LEVEL_PALETTE+$1D
+statue: lda HFLAGS         \ a level with an altar: the statue's head is a sprite and takes
   and #8                     \ the wall's teal. The Ice Caves and the City of Gold have blue walls
   beq wall
   lda AREA_NUMBER

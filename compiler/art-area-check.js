@@ -11,6 +11,7 @@ const {basicHeadPixels}=require('./art-check');
 const {pictureNames}=require('./area-beasts');
 const {slotFor,pairFor,tileFor}=require('./art-windows');
 const {damselOutline,DAMSEL_EYE_PATTERN}=require('./art-damsel');
+const {NOSE_PATTERN}=require('./creature-colour-fixups');
 const {areas:areaBanks,heroFrameBanks,damselFrameBanks}=require('../forth/tools/area-data');
 const {WORN,wearName,poseNames}=require('./hero-poses');
 const {ANIMS,restLooks,shopTiles}=require('./game-bank');
@@ -170,6 +171,19 @@ function check(root,out,name){
     for(const [i,ink] of DAMSEL_EYE_PATTERN.entries())
       assert.equal(pixel(physical,offset+(i>>6)*16,i&7,(i>>3)&7),ink,`resident eyes in bank ${bank}, pixel ${i}`);
   }
+  const nose=JSON.parse(win('sprite-colour-fixups.json')).residentNose;
+  assert.equal(nose===undefined,name==='olmec','a red nose wherever there is a keeper');
+  if(nose){
+    const [bank,tile]=nose,slot=slotFor(tile),offset=(bank-layout.spriteBase1K)*1024+pairFor(tile)*32;
+    assert(slot>0&&slot<5&&bank===layout.spriteBase1K+slot,'the nose is in a slot that is never lent');
+    for(const [i,ink] of NOSE_PATTERN.entries())assert.equal(pixel(physical,offset+(i>>6)*16,i&7,(i>>3)&7),ink,'nose, pixel '+i);
+    // both dots must be exactly where the original has red, in every picture of him
+    for(const a of sp.animations.filter(a=>/^sShop/.test(a.name)))for(const [i,f] of a.frames.entries()){
+      const {w,data}=f.original,[fix]=window.fixups[sp.meta[a.name].page+':'+sp.meta[a.name].frames[i]],dots=[];
+      for(const [j,ink] of NOSE_PATTERN.entries())if(ink)dots.push((fix.dy+a.oy+(j>>3))*w+fix.dx+a.ox+(j&7));
+      assert.deepEqual(dots,[...Array(data.length/4).keys()].filter(j=>data[j*4+3]>=128&&data[j*4]>170&&data[j*4+1]<70&&data[j*4+2]<70),a.name+' '+i+' nose');
+    }
+  }
   // Olmec keeps review-only effects in the legacy pages. Their reserved
   // runtime frame IDs must be empty, while installed frames must draw fully.
   const bossPictures=boss?new Set(['sOlmecJewel','sYellowBall','sOlmecDebris','sOlmecDebris2','sOlmecDebris3','sPsychicCreate','sYellowTrail',...pictureNames('olmec')]):null;
@@ -220,7 +234,12 @@ function check(root,out,name){
         for(const palette of [1,2])
           assert(scanlinePeak(f.parts.filter(part=>(part.attr&3)===palette).map(part=>part.dy))<=2,a.name+' two columns per ink layer');
       }else if(f.original.w<=16){
-        const limit=/^s(?:Block|Jetpack(?:Right|Left))$/.test(a.name)?4:2;
+        const zombie=/^sZombie/.test(a.name);
+        if(zombie){ // the approved layers: teal skin one sprite wide, red and pale cloth two
+          const wide=palette=>scanlinePeak(f.parts.filter(part=>(part.attr&3)===palette).map(part=>part.dy));
+          assert.deepEqual([wide(0),wide(1),wide(2),wide(3)],[0,1,0,2],a.name+' layers');
+        }
+        const limit=zombie?3:/^s(?:Block|Jetpack(?:Right|Left))$/.test(a.name)?4:2;
         assert(f.max<=limit,a.name+' OAM per scanline');
       }
       if(a.group==='hero'&&a.name.startsWith('sPoseDAMSEL')){
