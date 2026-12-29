@@ -2,12 +2,16 @@
 // Forth to 6502 and to the Game Boy's processor from one source. Words are pasted into their callers and the data stack
 // exists only while compiling: an entry is a tree (a number, a field, a sum ..) and code is written where a value is used.
 // See README.md beside this file for the language. compile(source, word, 'nes' | 'gbc') gives { lines, text, fields }.
+// A last argument { better: false } leaves out the later improvements, to compare: numbers on the right of a comparison, carries
+// into a high byte by a branch, results that stay in the accumulator after THEN, dead code, and the Game Boy's spare registers in HRAM.
 const isC = l => l.k === 'c', C = v => ({ k: 'c', v: v & 255 }), key = l => l.k + ':' + (l.k === 'c' ? l.v : l.name);
 const num = v => ({ leaf: [C(v), C(v >> 8)], n: v & 0xFFFF });
 const BIN = { 'C+': 'add', 'C-': 'sub', CAND: 'and', COR: 'or', CXOR: 'xor' }, WBIN = { '+': ['add', 'adc'], '-': ['sub', 'sbc'], AND: ['and', 'and'], OR: ['or', 'or'] };
 const COMMUTES = new Set(['add', 'and', 'or', 'xor']);
 
 function parse(source) {
+  const inline = new Map();
+  source = source.replace(/^INLINE (\S+) (\S+)-(\S*).*\nNES: (.*)\nGBC: (.*)$/gm, (_, name, args, res, nes, gbc) => { inline.set(name, { args, res, nes: nes.split('|').map(s => s.trim()), gbc: gbc.split('|').map(s => s.trim()) }); return ''; });
   const tokens = source.split('\n').flatMap(l => l.replace(/(^|\s)\\(\s.*)?$/, '').replace(/(^|\s)\(\s[^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean));
   const words = new Map(), names = new Map(), fields = []; let at = 0;
   for (let t; (t = tokens[at++]) !== undefined;) {
@@ -18,11 +22,11 @@ function parse(source) {
     } else if (t === 'PRIM') { const name = tokens[at++], sig = tokens[at++]; names.set(name, { prim: name, args: sig.split('-')[0], out: sig.split('-')[1] }); }   // PRIM SOLID? WW-B
     else throw Error('unexpected ' + t);
   }
-  return { words, names, fields };
+  return { words, names, fields, inline };
 }
 
-function compile(source, entry, target) {
-  const { words, names, fields } = parse(source), out = [], marks = new Map();
+function compile(source, entry, target, { better = true } = {}) {
+  const { words, names, fields, inline } = parse(source), out = [], marks = new Map();
   let stack = [], temps = 0, labels = 0, live = true, L = null, A = new Set(), zero = null, flags = false;
   const gb = target === 'gbc', fail = s => { throw Error(s); };
   const emit = (text, leaf, rw) => { zero = null; out.push({ text, leaf, rw }); };
@@ -84,7 +88,7 @@ function compile(source, entry, target) {
   const loop = to => { A = new Set(); L = null; flags = false; marks.set(to, { A, L }); emit(to + ':'); };
 
   // --- values ---
-  const same = (a, b) => key(a) === key(b), reads = (t, k) => t.leaf ? t.leaf.some(l => key(l) === k) : reads(t.a, k) || !!t.b && reads(t.b, k);
+  const same = (a, b) => key(a) === key(b), kids = t => t.args ?? (t.b ? [t.a, t.b] : [t.a]), reads = (t, k) => t.leaf ? t.leaf.some(l => key(l) === k) : kids(t).some(x => reads(x, k));
   const byte = t => t.leaf ? t.leaf[0] : fromByte(t);
   const fromByte = t => { if (wide(t)) return bytes(t)[0]; const d = temp(); genA(t); st(d); return d; };
   const wide = t => t.leaf ? t.leaf.length > 1 && t.n === undefined : t.w || false;
@@ -92,9 +96,13 @@ function compile(source, entry, target) {
     const [f, g] = WBIN[t.o]; let a = [...bytes(t.a)], b = [...bytes(t.b)];
     if (COMMUTES.has(f) && isC(a[0]) && isC(a[1])) [a, b] = [b, a];
     b = b.map(prep);
+    if (better && f === 'add' && same(b[1], d[1]) && isC(a[1]) && !a[1].v) [a, b] = [b, a];
     if (f === 'and' || f === 'or') { [0, 1].forEach(i => isC(b[i]) && b[i].v === (f === 'and' ? 255 : 0) ? copy(a[i], d[i]) : f === 'and' && isC(b[i]) && !b[i].v ? put(d[i], 0) : (ld(a[i]), op(f, b[i]), st(d[i]))); return; }
     if (isC(b[0]) && !b[0].v) { copy(a[0], d[0]); ld(a[1]); op(f, b[1]); st(d[1]); return; }
     ld(a[0]); op(f, b[0]); st(d[0]);
+    if (better && (f === 'add' || f === 'sub') && isC(b[1]) && !b[1].v && same(a[1], d[1]) && !isC(a[1]) && (!gb || d[1].k === 'f')) {
+      const l = label(); if (gb) setL(d[1]); jump(f === 'add' ? (gb ? 'ge' : 'lt') : (gb ? 'ge' : 'ge'), l); step(d[1], f === 'add'); place(l); return;
+    }
     if (f === 'add' && isC(a[1])) [a[1], b[1]] = [b[1], a[1]];
     ld(a[1], true); op(g, b[1]); st(d[1]);
   };
@@ -109,6 +117,28 @@ function compile(source, entry, target) {
     if (WBIN[t.o]) { const d = [temp(), temp()]; sum(t, d); return d; }
     return [fromByte(t), C(0)];
   };
+  const paste = (p, args, no) => {                                       // an INLINE word; no: where its F goes when it is false
+    let first = null; const v = args.map((x, i) => {
+      switch (p.args[i]) { case 'A': first = x; return null; case 'B': return [prep(byte(x))]; case 'W': return bytes(x); case 'N': if (!(x.n > 0 && x.n < 128)) fail('a number from 1 to 127 is needed'); return [C(x.n)]; default: return x.ref; }
+    }), t = temp(), own = new Map(), from = new Map(); let last = null;
+    v.forEach((x, i) => { if (p.args[i] === 'W' && !(i === 0)) v[i] = x.map(prep); });
+    if (first) genA(first);
+    for (const s of p[target]) {
+      const m = /@(\d)([LH]?)|(?<=[ ,])t(?=$|,)/.exec(s), leaf = !m ? null : m[1] ? v[m[1] - 1][m[2] === 'H' ? 1 : 0] : t;
+      if (s === 'lt') { last = 'lt'; continue; }
+      if (s.startsWith('at ')) { if (leaf.k === 'f') setL(leaf); continue; }
+      if (s.endsWith(':')) { if (from.has(s) && from.get(s) !== L) L = null; A = new Set(); emit(own.get(s) + ':'); continue; }
+      const j = /^(b\w\w|jr \w+,) ?(\w+)$/.exec(s);
+      if (j && j[2] === 'no') { jump({ bcs: 'ge', 'jr nc,': 'ge' }[j[1]] ?? fail('jump to no: ' + s), no); continue; }
+      if (j) { const l = j[2] + ':'; if (!own.has(l)) own.set(l, label()); from.set(l, L); emit(j[1] + (gb ? '' : ' ') + own.get(l)); continue; }
+      if (leaf && /^(lda |ld a,)/.test(s)) { ld(leaf, true); continue; }
+      if (leaf && /^(sta |ld .*,a$)/.test(s)) { st(leaf); continue; }
+      const rw = /^(inc|dec)/.test(s) ? 'rw' : 'r';
+      if (gb && leaf?.k === 'f') { setL(leaf); emit(s.replace(m[0], '[hl]')); } else if (gb && leaf && (leaf.k === 'v' || leaf.k === 's')) fail('a field is needed: ' + s); else emit(leaf ? s.replace(m[0], '@') : s, leaf, leaf && rw);
+      if (rw === 'rw' && leaf) A.delete(key(leaf)); else if (!/^(cmp|cp|bit)/.test(s)) A = new Set();
+    }
+    flags = false; return last;
+  };
   const genA = t => {
     if (t.leaf) return ld(t.leaf[0]);
     if (BIN[t.o]) {
@@ -122,14 +152,16 @@ function compile(source, entry, target) {
   };
   const branch = (t, to, when) => {                                      // go there if the truth of t is `when`
     const z = when ? 'z' : 'nz', nz = when ? 'nz' : 'z', lt = when ? 'lt' : 'ge';
-    if (t.o === '&&' || t.o === '||') {
+    if (t.o === 'inline') { const no = when ? label() : to; paste(t.p, t.args, no); jump(lt, to); if (when) place(no); }
+    else if (t.o === '&&' || t.o === '||') {
       if ((t.o === '&&') !== when) { branch(t.a, to, when); branch(t.b, to, when); } else { const skip = label(); branch(t.a, skip, !when); branch(t.b, to, when); place(skip); }
     } else if (t.o === '0=') branch(t.a, to, !when);
     else if (t.o === 'C=') {
       let { a, b } = t; if (a.leaf && isC(a.leaf[0])) [a, b] = [b, a];
       if (b.leaf && isC(b.leaf[0]) && !b.leaf[0].v) return branch({ o: 'nz', a }, to, !when);
       const r = prep(byte(b)); genA(a); op('cmp', r); jump(z, to);
-    } else if (t.o === 'CU<') { const r = prep(byte(t.b)); genA(t.a); op('cmp', r); jump(lt, to); }
+    } else if (better && t.o === 'CU<' && t.a.leaf && isC(t.a.leaf[0]) && t.a.leaf[0].v < 255 && !(t.b.leaf && isC(t.b.leaf[0]))) branch({ o: 'CU<', a: t.b, b: num(t.a.leaf[0].v + 1) }, to, !when);
+    else if (t.o === 'CU<') { const r = prep(byte(t.b)); genA(t.a); op('cmp', r); jump(lt, to); }
     else if (t.o === '=') {
       const a = bytes(t.a), b = bytes(t.b).map(prep), skip = label();
       ld(a[0]); op('cmp', b[0]); jump('nz', when ? skip : to); ld(a[1]); op('cmp', b[1]); jump(z, to); place(skip);
@@ -158,7 +190,7 @@ function compile(source, entry, target) {
     for (const i of todo) settle(stack[i], d[i]);
     stack = d.map(leaf => ({ leaf }));
   };
-  const usesPlace = t => t.leaf ? t.leaf.some(l => l.k === 's') : usesPlace(t.a) || !!t.b && usesPlace(t.b);
+  const usesPlace = t => t.leaf ? t.leaf.some(l => l.k === 's') : kids(t).some(usesPlace);
   const split = (t, to) => { stack = stack.map(x => x.leaf || x.ref ? x : keep(x)); branch(t, to, false); };   // IF: what is on the stack may stay where it is
   const again = (t, to) => { if (stack.length && usesPlace(t)) t = keep(t); flush(); branch(t, to, false); };   // UNTIL: the start of the loop wants it in its places
   const equal = (a, b) => a.length === b.length && a.every((x, i) => x === b[i] || x.leaf && b[i].leaf && x.leaf.length === b[i].leaf.length && x.leaf.every((l, k) => same(l, b[i].leaf[k])));
@@ -182,6 +214,10 @@ function compile(source, entry, target) {
         flush(); args.forEach((x, i) => { const d = n.args[i] === 'W' ? [{ k: 'v', name: 'P' + p++ }, { k: 'v', name: 'P' + p++ }] : [{ k: 'v', name: 'P' + p++ }]; settle(x, d); });
         emit((gb ? 'call ' : 'jsr ') + n.prim.replace(/\W/g, '_')); A = new Set(); L = null; flags = false;
         if (n.out) { const d = temp(); st(d); stack.push({ leaf: [d] }); }
+      } else if (inline.has(t)) {
+        const p = inline.get(t), args = [...p.args].map(() => pop()).reverse(); [...p.args].forEach((k, i) => { if (k === 'R' && args[i].ref?.length !== 2) fail(t + ' needs a word field'); });
+        const at = p.args.indexOf('R'); if (at >= 0) stack = stack.map(x => !x.ref && args[at].ref.some(l => reads(x, key(l))) ? keep(x) : x);
+        if (p.res === 'F') stack.push({ o: 'inline', p, args }); else { paste(p, args); if (p.res) { const d = temp(); st(d); stack.push({ leaf: [d] }); } }
       } else if (words.has(t)) run(t, depth + 1);
       else if (t === '@' || t === 'C@') { const r = pop().ref ?? fail(t + ' needs a field or variable in ' + name); stack.push({ leaf: t === '@' ? r : [r[0]] }); }
       else if (t === '!' || t === 'C!') {
@@ -205,7 +241,7 @@ function compile(source, entry, target) {
       else if (t === 'ELSE') { const c = ctl.pop(), over = label(); let kept = null; if (live) { flush(); kept = stack; jump(null, over); } ctl.push({ to: over, saved: kept, both: true }); stack = [...c.saved]; live = false; place(c.to); }
       else if (t === 'THEN') { const c = ctl.pop(); if (c.both && !c.saved) { place(c.to); } 
         else if (c.both || !live || equal(stack, c.saved)) { if (c.both || !live) meet(c.saved); place(c.to); }
-        else { const over = label(); flush(); const kept = stack; jump(null, over); stack = c.saved; live = false; place(c.to); meet(kept); place(over); } }
+        else { const over = label(); if (better) fit(c.saved); flush(); const kept = stack; jump(null, over); stack = c.saved; live = false; place(c.to); meet(kept); place(over); } }
       else if (t === 'BEGIN') { flush(); const to = label(); loop(to); ctl.push({ to, saved: [...stack] }); }
       else if (t === 'UNTIL') { const c = ctl.pop(); again(pop(), c.to); if (shape(c.saved) !== shape(stack)) fail('a loop changes the stack in ' + name); }
       else if (t === 'WHILE') { const c = ctl.pop(), to = label(); split(pop(), to); ctl.push({ to, saved: [...stack] }, c); }
@@ -224,16 +260,36 @@ function compile(source, entry, target) {
   // --- places for the temporaries: nothing is kept that nobody reads; then registers b c d e, or bytes of page zero ---
   const isT = l => l && (l.k === 't' || l.k === 's'), read = new Set(out.filter(x => isT(x.leaf) && x.rw !== 'w').map(x => key(x.leaf)));
   let code = out.filter(x => !(isT(x.leaf) && x.rw === 'w' && !read.has(key(x.leaf))));
+  if (better) for (let before = -1; before !== code.length;) {            // what is written and not read on any way from there; then loads for nothing
+    before = code.length; const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : [])), need = code.map(() => new Set());
+    const target = x => /^(?:jmp|jr|b(?:eq|ne|cc|cs|mi|pl)) (?:\w+,)?(\w+)$/.exec(x.text)?.[1], always = x => /^(jmp|jr \w+$|rts|ret)/.test(x.text);
+    for (let change = true; change;) {
+      change = false;
+      for (let i = code.length - 1; i >= 0; i--) {
+        const x = code[i], s = new Set(always(x) ? [] : need[i + 1] ?? []), to = target(x); if (to) for (const k of need[at.get(to)]) s.add(k);
+        if (isT(x.leaf)) { if (x.rw === 'w') s.delete(key(x.leaf)); else s.add(key(x.leaf)); }
+        if (s.size !== need[i].size) { need[i] = s; change = true; }
+      }
+    }
+    code = code.filter((x, i) => !(isT(x.leaf) && x.rw === 'w' && !need[i + 1].has(key(x.leaf))));
+    const load = x => x && /^(lda |ld a,|ldh a,|xor a$)/.test(x.text); code = code.filter((x, i) => !(load(x) && load(code[i + 1])));
+    code = code.filter((x, i) => { const to = /^(?:jmp|jr) (\w+)$/.exec(x.text)?.[1]; for (let k = i + 1; to && code[k]?.text.endsWith(':'); k++) if (code[k].text === to + ':') return false; return true; });
+  }
   for (let i = 0; i + 1 < code.length; i++) { const m = /^(?:jmp|jr) (\w+)$/.exec(code[i].text); if (m && code[i + 1].text === m[1] + ':') code.splice(i--, 1); }
   const last = new Map(); code.forEach((x, i) => { if (x.leaf?.k === 't') last.set(x.leaf.name, i); });
-  const free = gb ? ['b', 'c', 'd', 'e'] : Array.from({ length: 16 }, (_, i) => 'T' + i), home = new Map(); let most = 0;
+  const free = gb ? ['b', 'c', 'd', 'e'] : Array.from({ length: 16 }, (_, i) => 'T' + i), home = new Map(); let most = 0, spilled = 0;
+  const fixed = new Set(code.filter(x => x.leaf?.k === 't' && !/^(ld @,a|ld a,@)$/.test(x.text)).map(x => x.leaf.name));   // used by arithmetic: only a register will do
   code.forEach((x, i) => {
     if (x.leaf?.k !== 't') return; const n = x.leaf.name;
-    if (!home.has(n)) { if (!free.length) fail(`${entry} needs more registers than there are`); home.set(n, free.shift()); most = Math.max(most, home.size && [...home.keys()].filter(m => last.get(m) >= i).length); }
-    if (last.get(n) === i) { free.unshift(home.get(n)); }
+    if (!home.has(n)) { if (gb && better && !free.length) {
+        const live = [n, ...home.keys()].filter(m => !fixed.has(m) && last.get(m) >= i && !home.get(m)?.startsWith('[')).sort((a, b) => last.get(b) - last.get(a))[0];
+        if (live !== undefined && spilled < 16) { if (live !== n) free.unshift(home.get(live)); home.set(live, `[U${spilled++}]`); }
+      }
+      if (home.has(n)) return; if (!free.length) fail(`${entry} needs more registers than there are`); home.set(n, free.shift()); most = Math.max(most, home.size && [...home.keys()].filter(m => last.get(m) >= i).length); }
+    if (last.get(n) === i && !home.get(n).startsWith('[')) { free.unshift(home.get(n)); }
   });
   const show = l => l.k === 'c' ? (gb ? '' : '#') + l.v : l.k === 't' ? home.get(l.name) : l.k === 'f' ? l.name + ',x' : l.name;
-  const lines = code.map(x => x.leaf ? x.text.replace('@', show(x.leaf)) : x.text);
+  const lines = code.map(x => x.leaf ? x.text.replace('@', show(x.leaf)) : x.text).map(l => /^ld .*\[U/.test(l) ? 'ldh' + l.slice(2) : l);
   return { lines, fields, temporaries: most, text: lines.map(l => l.endsWith(':') ? l : '  ' + l).join('\n') + '\n' };
 }
 module.exports = { compile, parse };

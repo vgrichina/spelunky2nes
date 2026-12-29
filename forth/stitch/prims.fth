@@ -1,0 +1,25 @@
+\ Small words in assembly, pasted in place. INLINE name arguments-result, then the text for each processor.
+\ Arguments: A in the accumulator, B a byte, W a word (@2L @2H), R a field to change, N a number known when compiling.
+\ Result: A in the accumulator, F a truth value (`lt` at the end; a jump to `no` before it), nothing.
+\ t: a temporary byte. 1 2: labels here. `at @2H`: Game Boy, point HL there now, so that both ways agree about it.
+INLINE CMIN AB-A      \ ( a b -- the smaller )
+NES: cmp @2 | bcc 1 | lda @2 | 1:
+GBC: cp @2 | jr c,1 | ld a,@2 | 1:
+INLINE CMAX AB-A      \ ( a b -- the larger )
+NES: cmp @2 | bcs 1 | lda @2 | 1:
+GBC: cp @2 | jr nc,1 | ld a,@2 | 1:
+INLINE CLAMP ABB-A    \ ( n low high -- n between them )
+NES: cmp @2 | bcs 1 | lda @2 | 1: | cmp @3 | bcc 2 | lda @3 | 2:
+GBC: cp @2 | jr nc,1 | ld a,@2 | 1: | cp @3 | jr c,2 | ld a,@3 | 2:
+INLINE CABS A-A       \ ( signed -- without its sign )
+NES: cmp #128 | bcc 1 | eor #255 | adc #0 | 1:
+GBC: bit 7,a | jr z,1 | cpl | inc a | 1:
+INLINE +C! AR-        \ ( byte wfield -- ) add a byte to a word
+NES: clc | adc @2L | sta @2L | bcc 1 | inc @2H | 1:
+GBC: add a,@2L | ld @2L,a | at @2H | jr nc,1 | inc @2H | 1:
+INLINE -C! BR-        \ ( byte wfield -- ) take a byte from a word
+NES: lda @2L | sec | sbc @1 | sta @2L | bcs 1 | dec @2H | 1:
+GBC: ld a,@2L | sub @1 | ld @2L,a | at @2H | jr nc,1 | dec @2H | 1:
+INLINE NEAR? WWN-F    \ ( a b r -- f ) is a from b - r up to b + r - 1? r: 1 to 127. High byte 0 or -1, then the low one
+NES: lda @1L | sec | sbc @2L | sta t | lda @1H | sbc @2H | clc | adc #1 | cmp #2 | bcs no | lsr a | lda t | bcs 1 | eor #255 | 1: | cmp @3 | lt
+GBC: ld a,@1L | sub @2L | ld t,a | ld a,@1H | sbc a,@2H | inc a | cp 2 | jr nc,no | or a | ld a,t | jr nz,1 | cpl | 1: | cp @3 | lt

@@ -14,22 +14,37 @@ unfinished expression, and code is written where the value is used. So `STATE C@
 - `IF ELSE THEN BEGIN UNTIL WHILE REPEAT EXIT`. `&&` and `||` skip the second test when the first decides.
 - Fields and variables have no address at run time: `@` and `!` must directly follow a name.
 
-## Result
+- `INLINE name arguments-result`: a small word in assembly, pasted in place, with one text per processor. See `prims.fth`:
+  `CMIN CMAX CLAMP CABS +C! -C! NEAR?`.
 
-`walker.fth` falls, waits, walks, turns at walls and touches the hero. Cycles are the processor's own (Game Boy: machine
-cycles), averaged over random states, with the wall lookup itself not counted.
+## Compilers compared
 
-| | compiled | by hand | time | size |
-|---|---|---|---|---|
-| NES | 257 cycles, 359 bytes | 198 cycles, 312 bytes | 1.30x | 1.15x |
-| Game Boy | 192 cycles, 288 bytes | 145 cycles, 220 bytes | 1.33x | 1.31x |
+- **released**: `tools/cross.js`, which the game uses (NES only). It pastes whole opcodes and keeps the stack (`now.js` runs it).
+- **first**: `compile(.., { better: false })`. No stack at run time.
+- **improved**: the default. Also turns comparisons round, carries into a high byte with a branch, keeps results in the
+  accumulator after THEN, removes dead code, and uses HRAM when the Game Boy runs out of registers.
 
-`node forth/stitch/test.js [steps] [seed]` compares all four with a plain model, checks that every instruction ran, checks
-sizes with the real assemblers, and tries random programs. The cycle counts come from `sim.js`, not from an emulator.
+The creature falls, waits, walks, turns at walls and touches the hero: `walker.fth` in plain Forth, `walker-prims.fth` with the
+words of `prims.fth`. Cycles are averages over random states (Game Boy: machine cycles), without the wall lookup itself.
+
+| | NES cycles | bytes | to by hand | Game Boy cycles | bytes | to by hand |
+|---|---|---|---|---|---|---|
+| released | 2239 | 1327 | 11.8x | - | - | - |
+| first | 257 | 359 | 1.36x | 192 | 288 | 1.34x |
+| improved | 234 | 338 | 1.24x | 183 | 277 | 1.28x |
+| first or improved, with prims | 200 | 315 | 1.06x | 162 | 256 | 1.13x |
+| by hand | 189 | 306 | 1 | 143 | 218 | 1 |
+
+With the prims both compilers write the same instructions for this creature. "By hand" uses the same `NEAR?` trick.
+
+`node forth/stitch/test.js [steps] [seed]` compares them all with a plain model, checks that every instruction ran (not for the
+released compiler), checks sizes with the real assemblers, and tries random programs with both compilers. The cycle counts come
+from `sim.js` and `now.js`, not from an emulator.
 
 ## Limits
 
-- Game Boy: only B C D E hold unfinished values. An expression that needs more stops with an error; this happened to
-  about one in five of the random programs, which are denser than game code. Spilling to HRAM is the fix.
+- One creature was measured. Others may differ.
+- An expression can still need more registers than the Game Boy has, and then stops with an error. The improved compiler met
+  none in 4000 random programs, the first one about one in six.
 - NES: page crossings are not counted. Everything is pasted, so a large word used twice is there twice.
-- No comparison with the present `tools/cross.js` was measured.
+- The released compiler was given 16-bit cells and fields whose address is worked out each time, its usual way of writing.

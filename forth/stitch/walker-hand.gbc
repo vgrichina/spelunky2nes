@@ -119,15 +119,15 @@ touch:
   ld b,a
   ld a,[hl+]
   sbc a,c
-  ld c,a
+  inc a
+  cp 2
+  jr nc,out
+  or a
   ld a,b
-  add a,80
-  ld b,a
-  ld a,c
-  adc a,0
-  jr nz,out
-  ld a,b
-  cp 160
+  jr nz,afterX
+  cpl
+afterX:
+  cp 80
   jr nc,out
   ldh a,[HEROY_L]
   ld b,a
@@ -138,15 +138,15 @@ touch:
   ld b,a
   ld a,[hl]
   sbc a,c
-  ld c,a
+  inc a
+  cp 2
+  jr nc,out
+  or a
   ld a,b
-  add a,80
-  ld b,a
-  ld a,c
-  adc a,0
-  jr nz,out
-  ld a,b
-  cp 160
+  jr nz,afterY
+  cpl
+afterY:
+  cp 80
   jr nc,out
   ld a,1
   ldh [HURT],a

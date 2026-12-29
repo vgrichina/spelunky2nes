@@ -114,16 +114,16 @@ touch:
   sta T0
   lda X_H,x
   sbc HEROX_H
-  sta T1
-  lda T0
   clc
-  adc #80
-  sta T0
-  lda T1
-  adc #0
-  bne out
+  adc #1
+  cmp #2
+  bcs out
+  lsr a
   lda T0
-  cmp #160
+  bcs afterX
+  eor #255
+afterX:
+  cmp #80
   bcs out
   lda Y_L,x
   sec
@@ -131,16 +131,16 @@ touch:
   sta T0
   lda Y_H,x
   sbc HEROY_H
-  sta T1
-  lda T0
   clc
-  adc #80
-  sta T0
-  lda T1
-  adc #0
-  bne out
+  adc #1
+  cmp #2
+  bcs out
+  lsr a
   lda T0
-  cmp #160
+  bcs afterY
+  eor #255
+afterY:
+  cmp #80
   bcs out
   lda #1
   sta HURT
