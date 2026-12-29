@@ -32,7 +32,7 @@ function machine(ram) {
 }
 // from power-on into the room, by the title room's door: TITLE-MAIN is told that it has ended with event 2
 function enter(m) {
-  let into = false; m.hook = pc => { if (pc === at('SCORES-MAIN') && m.nes.ram[m.nes.state.x] === 0) { into = true; m.depth = m.nes.state.x; } };
+  let into = false; m.hook = pc => { if (pc === at('SCORES-MAIN') && [0, 5].includes(m.nes.ram[m.nes.state.x])) { /* 5: with the title room's fade */ into = true; m.depth = m.nes.state.x; } };
   const { nes } = m;
   for (let i = 0, room = false; !into; i++) {   // START through the notice only: in the title room it begins a game
     room ||= nes.ram[0x6CE] === 0xD7;

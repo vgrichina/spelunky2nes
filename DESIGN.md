@@ -367,6 +367,14 @@ Decided 2026-12-22: mines first; publish in full. Running: B held, and walk then
 | Jungle water uses solid dark teal | Background palette 3 uses `$0C` for the water and the marks that share its ink. Submerged sprites keep their colours |
 | Fades at the Scores door and between finished caves | Classic cuts between rooms. The port shades the complete picture in vblank, including the HUD and sprites. Scores keeps its existing door steps. Ordinary exits add 24–25 NTSC frames before the next cave accepts input. |
 
+### What the v1.2 checks covered
+
+- **Result.** The full check on `c4142ef3` ran 118 tests: 114 passed and 4 failed. 11 MesenCE tests were skipped because the emulator was not set up.
+- **Scores.** One failure was the test’s own. The scores room now opens with a fade, at another start number, and the test waited for the old one. With that corrected, 254,329 comparisons have no differences.
+- **Speed.** `game`, `game-2` and `game-areas` missed their speed limits, as they did for v1.1. Late pictures in play came to 1 in 7 steps, 1 in 7 and 1 in 5 (v1.1: 1 in 7, 1 in 9 and 1 in 6). All their steps equal the reference.
+- **One picture differs.** `game-areas`, seed 3428989595, level 15, step 158: the Damsel’s two eye dots are missing for one picture. The queue of colour fix-ups lies at the unused end of OAM. An explosion that found no sprite window had already written over it, and `WINDOW_FINISH` gives back the room but not the queue. The code is the same in v1.1. It is not repaired.
+- **Altar statue.** Its head is drawn last. When creatures have taken the shared sprite windows, it is left out.
+
 ### What the v1.1 checks covered
 
 - **Contact order.** Ordinary queued contacts follow Classic’s object type order, then creation order. The bat and shopkeeper checks cover both creation orders, as do the directed skeleton, ghost, hopper, giant spider, man trap, monkey, yeti, hawkman and vampire cases. After a keeper’s throw, later contacts recheck overlap and can find a creature newly in reach. A contact at zero hearts can still knock the hero back and make him blink. The directed check leaves his health at zero. Terrain and projectile hazards have separate handlers. The fixtures cover selected overlaps.

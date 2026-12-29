@@ -69,7 +69,7 @@ Screenshots are from the NES ROM. Most scenes were set up by choosing the cave a
 
 ## Play
 
-Download v1.1 from the [Releases page](../../releases).
+Download v1.2 from the [Releases page](../../releases).
 
 - **Browser.** Open the downloaded HTML file in a browser. The game is built into the page and runs offline. Use the keyboard, a gamepad or the touch controls.
 - **Cheats.** In the page's **Go to level** menu, **Cheats** sets his hearts, bombs, ropes, worn gear and the thing in his hands for the level you pick next. They stay on until you clear them, and practice starts keep your records intact.
@@ -100,6 +100,7 @@ Press Start (Enter in the browser) at the notice. In the title room, walk to the
 
 - Olmec’s room and some crowded caves slow down, especially during explosions.
 - On crowded lines, sprites can flicker or be partly hidden. Some small effects can disappear.
+- The head of an altar statue can vanish while several creatures are in view. The Damsel’s eyes can lose their dots for a picture during explosions.
 - The view is narrower than in Classic, and some traps act at slightly different times.
 - Cavemen and shopkeepers can count as dead a little early. The shopkeeper’s gold can appear early too.
 - The game-over picture is fixed, the ending is cropped, and the game saves only a few records.
