@@ -1360,7 +1360,7 @@ chases: lda H_DEAD
   sta MSTAT,x
 out: rts
 END-CODE
-CODE MSHOPKEEPER
+CODE MKSTANDS \ MSTAND, and he falls no faster than 8
   jsr MSTAND
   php
   lda OVYH,x           \ falls no faster than 8
@@ -1372,77 +1372,9 @@ CODE MSHOPKEEPER
   lda #0
   sta OVYL,x
 v: plp
-  bcc whole
-  lda OHP,x
-  pha
-  lda #0
-  sta OHP,x
-  pla
-  beq was
-  bmi was
-  jmp MKDIES
-was: rts
-whole: lda MSTAT,x
-  cmp #98
-  bcc lives
-  bne body
-  jsr MSTUNNED
-  lda MSTAT,x
-  cmp #99
-  bne stays
-  jmp MKDIES          \ if a stunned keeper dies, release his gold once he comes to rest
-body: jmp MSTUNNED
-stays: cmp #0
-  bne was
-  lda #2
-  sta MSTAT,x
   rts
-lives: jsr MLANDS
-  jsr MDIST
-  ldy #0
-  jsr MGAPS
-  bcc g
-  lda #$FF
-  sta MAX
-  sta MAY
-g: lda MSTAT,x
-  beq waits
-  cmp #5
-  beq follows
-  cmp #4
-  bne n4
-  jmp pauses
-n4: cmp #1
-  bne n1
-  jmp paces
-n1: cmp #3
-  beq thrown
-  jsr MATTACKS
-a1: jmp after
-thrown: dec MTIME,x
-  bne a1
-  dec MSTAT,x          \ 3, now 2
-  bne a1
-waits: jsr MKAIM
-  lda #4
-  ldy MTHIEF
-  bne w
-  ldy MMURDER
-  bne w
-  jsr MKNUM
-  and MKSHOP           \ in this one's shop, and it is not the dice house
-  beq a1
-  lda #5
-w: sta MSTAT,x
-  bne a1
-follows: jsr MTURN
-  lda #10
-  jsr MKTURNS
-  lda MDYH
-  bmi stop
-  lda #12
-  jsr MWITHIN
-  bcs stop
+END-CODE
+CODE MKFOLLOWS
   lda #32              \ 24 times the distance, at most 3
   jsr MWITHIN
   bcc full
@@ -1479,68 +1411,22 @@ rooted: lda MGO
   jmp go
 full: lda #0
   ldy #3
-go: jsr MSPEED
-  jmp cost
-stop: jsr MHALT
-cost: lda MCOST
-  bne a2
-  sta MSTAT,x
-a2: jmp after
-pauses: lda MCB
-  beq p
-  lda MTIME,x
-  beq p
-  dec MTIME,x
-p: lda MTIME,x
-  bne a2
-  jsr MROLL
-  asl a
-  lda #0
-  rol a
-  sta OFACE,x
-  lda #1
-  sta MSTAT,x
-  bne after
-paces: jsr MTURN
-  jsr beside
-  bcs floor
-  jsr MKPACES
-floor: lda #$80
-  ldy #1
-  jsr MSPEED
-  lda #100
-  jsr MROLLN
-  bne after
-  jsr MKPACES
-  jsr MHALT
-after: lda MSTAT,x
-  cmp #4
-  beq calm
-  cmp #1
-  bne ends
-calm: lda H_DEAD
-  bne near
-  lda MDYH             \ not lower than 23
-  bmi b
-  bne near
-  lda MDYL
-  cmp #24
-  bcs near
-b: lda #64
-  jsr MWITHIN
-  bcs attack
-near: lda MDXH         \ 5 .. 11
-  bne ends
-  lda MDXL
-  sec
-  sbc #5
-  cmp #7
-  bcs ends
-attack: lda #2
-  sta MSTAT,x
-ends: jsr MSLOW
-  jmp MKTOUCH
-beside: lda OFACE,x    \ carry set: solid at the pixel before his feet, at his head's height
+go: jmp MSPEED
+END-CODE
+CODE MKNEAR \ carry set: near. The bat's MWITHIN in mobs.fth answers the other way round
+  jmp MWITHIN
+END-CODE
+CODE MKGAPS \ MGAPS, and a gap over 255 is 255
+  ldy #0
+  jsr MGAPS
+  bcc g
+  lda #$FF
+  sta MAX
+  sta MAY
+g: rts
+END-CODE
+CODE MKBESIDE
+  lda OFACE,x          \ carry set: solid at the pixel before his feet, at his head's height
   beq left
   lda MW0
   and #2
@@ -1559,6 +1445,9 @@ off: ldy #0
   jmp MPOINT
 yes: sec
   rts
+END-CODE
+CODE MSHOPKEEPER \ the rule: forth/stitch/keeper.fth
+  .fast KEEPER keeper.fth rts
 END-CODE
 CODE MOBS_ONE \ the creature in slot X. A = 0: done
   lda OTYPE,x
