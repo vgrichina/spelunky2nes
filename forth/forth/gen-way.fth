@@ -29,7 +29,7 @@ r: jsr AIM
   sta (KB),y
   lda CC
   sta (LB),y
-  jsr ROLL           \ gold in it? The look stays all the same
+  jsr RANDOM           \ gold in it? The look stays all the same
   lda COL
   beq all
   cmp #41
@@ -175,7 +175,7 @@ c: jsr AIM
   ldy #SELF
   lda #Q_lush
   sta (KB),y
-  jsr ROLL
+  jsr RANDOM
   inc COL
   lda COL
   cmp #43
@@ -202,16 +202,8 @@ END-CODE
     BEGIN DUP STARTX C@ = WHILE DROP 0 3 RAND REPEAT
     7 OVER 0 ROOMAT C!  8 OVER 1 ROOMAT C!  8 OVER 2 ROOMAT C!  9 OVER 3 ROOMAT C!
     80 MARK2  1 IDOL C!  1 DAMSEL C! THEN ;
-: TEMPLE-PATH \ MAKE-PATH of gen.fth, with the pit, and with Lady Xoc's room in the City of Gold
-  0 3 RAND DUP STARTX C! PX C!  1 HERE-ROOM C!  0 3 RAND PIT-ROOMS DROP
-  BEGIN PY C@ 4 U< WHILE
-    PX C@ 0 = IF 3 5 ELSE PX C@ 3 = IF 5 7 ELSE 1 5 THEN THEN RAND PN C!
-    PN C@ 5 = 0 = IF PN C@ 3 - 2 U< IF 1 ELSE -1 THEN SIDEWAYS THEN
-    PN C@ 5 = IF
-      PY C@ 3 U< IF 2 HERE-ROOM C!  PY C@ 1 + PY C!  3 HERE-ROOM C!
-      ELSE PX C@ ENDX C!  4 PY C! THEN
-    ELSE 1 HERE-ROOM C! THEN
-  REPEAT
+: TEMPLE-PATH \ MAKE-PATH of gen-rules.fth, with the pit, and with Lady Xoc's room in the City of Gold
+  0 3 RAND DUP STARTX C! PX C!  1 HERE-ROOM C!  0 3 RAND PIT-ROOMS DROP  WAY-DOWN
   HFLAGS3 C@ IF 6 0 3 RAND 2 ROOMAT C! THEN ;
 : OLMEC-WAY \ O2: planned as in every level, but for the numbers of its rooms and the rolls it is all in vain
   MAKE-PATH  HSTATE2 C@ 8 AND IF 6 0 3 RAND 2 ROOMAT C! THEN  MAKE-SHOP ;

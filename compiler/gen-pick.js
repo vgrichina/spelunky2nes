@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 // node compiler/gen-pick.js from.fth out.fth [--constants regexp] WORD...
-// Copies the named definitions out of a Forth file as they stand, in the order of that file: what the areas'
-// generator (forth/forth/gen-areas.fth) shares with the mines' (gen.fth), so that nothing is written twice.
+// Copies the named definitions out of a file as they stand, in the order of that file: what the areas'
+// generator shares with the mines' tables, and Olmec's with the areas', so that nothing is written twice.
 const fs = require('fs');
 const [from, out, ...rest] = process.argv.slice(2);
 const pattern = rest[0] === '--constants' ? new RegExp(rest.splice(0, 2)[1]) : null, want = new Set(rest), got = [];

@@ -3,7 +3,7 @@
 \ quirks listed at its head. MKT = 1 means the yeti lair here: the second set of rooms.
 \ Q_dark, Q_darkB (nothing breaks it), Q_darkS (of a shop), Q_ice: 80-83.
 HEX
-CA CONSTANT YKING    \ the lair has its king
+6FF2 CONSTANT YKING  \ the lair has its king
 AD CONSTANT BARRED   \ the level has its barrier
 
 \ --- bank 35: rooms, scrRoomGen3 and scrRoomGenYeti. The plan of each is made in bank 34, gen-plan.fth ---
@@ -22,7 +22,7 @@ rare: ldx SAVEX
 more: ldy CELLNR
   lda BUF,y
   beq next
-  cmp #FAST
+  cmp #FIRST_RARE
   bcs rare
   tay
   lda jl,y
@@ -56,7 +56,7 @@ half: ldy #O_half
   bcs next
 icy: lda #Q_ice
   ldx #L_sIce
-  jsr SOLIDPUT
+  jsr SOLIDX
   ldy #O_frozen
   jsr CHANCE
   bcs a2
@@ -73,7 +73,7 @@ icy: lda #Q_ice
 a2: jmp next
 fall: lda #Q_darkFall
   ldx #L_sDarkFall
-solid: jsr SOLIDPUT
+solid: jsr SOLIDX
   jmp next
 wall: ldy #SELF
   lda (KB),y
@@ -99,7 +99,7 @@ third: ldy #O_Y317
   bcs a2
 spikes: lda #Q_spikes
   ldx #L_sSpikes
-soft: jsr SOFTPUT
+soft: jsr SOFTX
   jmp next
 push: ldy #O_push
   jsr CHANCE
@@ -159,22 +159,22 @@ CODE EMITTER \ with it the level's only barrier, three cells down
   stx SAVEX
   lda #Q_barrierEmitter
   ldx #L_sBarrierEmitter
-  jsr SOFTPUT
+  jsr SOFTX
   lda BARRED
   bne out
   inc BARRED
   jsr DOWN
   lda #Q_barrier
   ldx #L_sBarrier_0_0
-  jsr SOFTPUT
+  jsr SOFTX
   jsr DOWN
   lda #Q_barrier
   ldx #L_sBarrier_0_1
-  jsr SOFTPUT
+  jsr SOFTX
   jsr DOWN
   lda #Q_barrier
   ldx #L_sBarrier_0_2
-  jsr SOFTPUT
+  jsr SOFTX
 out: ldx SAVEX
   rts
 END-CODE
@@ -190,7 +190,7 @@ go: stx SAVEX
   jsr AIM
   lda #Q_moai
   ldx #L_sMoai2
-  jsr SOLIDPUT
+  jsr SOLIDX
   inc COL
   jsr AIM
   ldx #L_moaiRight
@@ -223,32 +223,31 @@ c: lda MOAI_NUMBER,x
   ldx SAVEX
   rts
 edge: lda #Q_moai    \ 4 cells high, so near the exit behind it
-  jsr SOLIDPUT
+  jsr SOLIDX
   ldy #SELF
   lda (MB),y
   ora #1
   sta (MB),y
   rts
 END-CODE
-: RARE     ( code -- )
-  COL C@ CC C!  ROW C@ CR C!  FURNITURE
-  DUP C_l_ = IF DAMSEL C@ IF T_lampRed ELSE T_lamp THEN 0 THING! THEN
-  DUP C_u_ = IF T_dice 1 6 RAND THING! THEN
-  DUP C_I = IF 1 0 AT-CELL T_goldIdol 0 THING! 0 IDOLMARKS THEN
-  DUP C_x_ = IF SACRIFICE THEN
-  DUP C_front3 = IF L_sAlienFront3 Q_ship SOLID! THEN
-  DUP C_E = IF O_G453 ODDS? IF P_SHIPB ELSE P_SHIPA THEN PICTURE THEN
-  DUP C_G = IF P_SHIP2 PICTURE THEN
-  DUP C_C = IF L_sAlienFront Q_ship 0 0 BLOCK L_sAlienFront Q_ship 0 1 BLOCK L_sAlienFront2 Q_ship 0 2 BLOCK THEN
-  DUP C_t_ = IF EMITTER THEN
-  DUP C_X = IF T_alienBoss GIANT THEN
-  DUP C_T = IF DARK! T_shipJetpack 0 THING! THEN
-  DUP C_M = IF MOAI THEN
-  DUP C_Y = IF 1 YKING C! T_yetiKing GIANT THEN
-  C_y_ = IF YETI THEN
-  0 0 AT-CELL ;
+: RARE \ what LETTER stands for
+  FURNITURE
+  C_l_ IS? IF DAMSEL C@ IF T_lampRed ELSE T_lamp THEN 0 THING! EXIT THEN
+  C_u_ IS? IF T_dice 1 6 RAND THING! EXIT THEN
+  C_I IS? IF 1 0 AT-CELL T_goldIdol 0 THING! 0 IDOLMARKS EXIT THEN
+  C_x_ IS? IF SACRIFICE EXIT THEN
+  C_front3 IS? IF L_sAlienFront3 Q_ship SOLID! EXIT THEN
+  C_E IS? IF O_G453 ODDS? IF P_SHIPB ELSE P_SHIPA THEN PICTURE EXIT THEN
+  C_G IS? IF P_SHIP2 PICTURE EXIT THEN
+  C_C IS? IF L_sAlienFront Q_ship 0 0 BLOCK L_sAlienFront Q_ship 0 1 BLOCK L_sAlienFront2 Q_ship 0 2 BLOCK EXIT THEN
+  C_t_ IS? IF EMITTER EXIT THEN
+  C_X IS? IF T_alienBoss GIANT EXIT THEN
+  C_T IS? IF DARK! T_shipJetpack 0 THING! EXIT THEN
+  C_M IS? IF MOAI EXIT THEN
+  C_Y IS? IF 1 YKING C! T_yetiKing GIANT EXIT THEN
+  C_y_ IS? IF YETI THEN ;
 : PHASE-FILL
-  OPENROOM BEGIN FILL DUP FF = 0 = WHILE RARE REPEAT DROP
+  OPENROOM  BEGIN FILL DUP LETTER C!  FF = 0 = WHILE  CENTRE RARE  0 0 AT-CELL  REPEAT
   LASTROOM? 0 = IF ANOTHER THEN ;
 
 \ --- bank 38: inhabitants, scrEntityGen 338-377 ---
@@ -272,12 +271,12 @@ free: ldy #IN100
   bcc put
   ldy #ABVL
   lda (KB),y
-  sta T2
+  sta TW
   ldy #ABVR
   and (KB),y
   bmi both
   lda (KB),y
-  ora T2
+  ora TW
   bpl open
   jsr UP2
   bpl open
@@ -293,20 +292,20 @@ put: jmp PUTABOVE
 out: rts
 END-CODE
 CODE FARFROM \ X, Y = a door: carry clear if within 64 pixels, the outermost ones counted
-  stx T2
+  stx TW
   sty T
   sec
   lda COL
-  sbc T2
+  sbc TW
   jsr abs
   bcs far
-  sta T2
+  sta TW
   sec
   lda ROW
   sbc T
   jsr abs
   bcs far
-  adc T2
+  adc TW
   cmp #8             \ 4 and 4 is far enough
 far: rts
 abs: bpl a1
@@ -405,7 +404,7 @@ quiet: ldy #ABV
   jsr UP
   lda #Q_springTrap
   ldx #L_sSpringTrap
-  jsr SOFTPUT
+  jsr SOFTX
   jsr DOWN
   jmp treasure
 yeti: ldy #O_E370
@@ -453,7 +452,7 @@ CODE DARKWALL
   cmp #Q_ice
   bcs out
   lda #0
-  sta T2             \ is one above?
+  sta TW             \ is one above?
   lda ROW
   beq above
   ldy #ABV
@@ -461,7 +460,7 @@ CODE DARKWALL
   bpl bare
   cmp #Q_ice
   bcc above
-bare: inc T2
+bare: inc TW
   lda #L_sDarkUp
   ldy #SELF
   sta (LB),y
@@ -481,7 +480,7 @@ above: lda ROW
   cmp #Q_ice
   bcc out
 open: lda #L_sDarkDown
-  ldy T2
+  ldy TW
   beq a2
   lda #L_sDarkUp2
 a2: ldy #SELF
@@ -522,8 +521,8 @@ CODE ICEWALL
   jsr DOWN
   lda #Q_iceBottom
   ldx #L_sIceBottom2
-  jsr SOFTPUT
-  jsr ROLL           \ when it will drip
+  jsr SOFTX
+  jsr RANDOM           \ when it will drip
   jsr UP
 set: ldy #SELF
   lda (LB),y
@@ -532,11 +531,11 @@ set: ldy #SELF
   lda PN
   sta (LB),y
 out: rts
-none: sta T2         \ A = A / 2, and bit 7 if there is no ice
+none: sta TW         \ A = A / 2, and bit 7 if there is no ice
   lda (KB),y
   eor #Q_ice
   cmp #1
-  lda T2
+  lda TW
   ror a
   rts
 END-CODE

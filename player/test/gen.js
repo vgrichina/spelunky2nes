@@ -29,7 +29,7 @@ function machine() {
     for (let i = 0; nes.ram[sym.TESTOP]; i++) { if (i > 600) throw Error('it does not come back'); nes.frame(); }
     const after = others(), odd = before.findIndex((b, i) => b !== after[i]);
     if (odd >= 0) throw Error(`it wrote to RAM that is not its own: byte ${odd} of the list, ${before[odd]} became ${after[odd]}`);
-    return { m, phases: [1, 2, 3].map(i => clock[i] - clock[i - 1]), cycles: Math.round(clock[3] - clock[0]) };
+    return { m, phases: [1, 2, 3].map(i => clock[i] - clock[i - 1]), cycles: Math.round(clock[3] - clock[0]), ram: nes.ram };
   };
 }
 function compare(g, m) {

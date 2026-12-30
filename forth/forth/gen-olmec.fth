@@ -136,7 +136,7 @@ next: inc COL
 END-CODE
 CODE LAYOUT \ the template of the room at COL, ROW into BUF
   lda #6
-  jsr ROLLN
+  jsr BELOW
   ldy ROW
   cpy #AIRROWS
   bcs a0
@@ -161,7 +161,7 @@ p: ldx CELLNR
   cmp #4
   bne next
   lda #8             \ O1: two of the eight are empty
-  jsr ROLLN
+  jsr BELOW
   sta T
   asl a
   asl a
@@ -316,17 +316,15 @@ CODE STONEPUT \ oTemple with gold or a gem in it. In the City of Gold there are 
   beq a1
   ldx #L_sGTemple
 a1: jsr SET
-  jsr ROLL
+  jsr RANDOM
   lda CITY
   bne out
-  lda R+1
   ldy #GOLD
-  jsr BELOW
+  jsr WINS
   ldx #L_sTempleGold
   bcc look
-  lda R+1
   ldy #GOLDBIG
-  jsr BELOW
+  jsr WINS
   ldx #L_sTempleGoldBig
   bcc look
   ldy #O_gem0
@@ -340,7 +338,7 @@ l: jsr CHANCE
   jsr CHANCE
   bcs out
   lda #19
-  jsr ROLLN
+  jsr BELOW
   tay
   lda BURIED,y
   jmp BURY_THING
@@ -355,7 +353,7 @@ CODE LAVAPUT
   lda #K_lava
   ldx #L_sLava
   jsr SET
-  jmp ROLL           \ when it first spurts
+  jmp RANDOM           \ when it first spurts
 END-CODE
 CODE DEEPPUT
   lda #K_solidLava
@@ -369,7 +367,7 @@ CODE BORDERPUT
   ldx #L_sGTemple
 a1: lda #K_border
   jsr SET
-  jmp ROLL           \ gold in it? The look stays all the same
+  jmp RANDOM           \ gold in it? The look stays all the same
 END-CODE
 CODE FILLCELL \ scrRoomGen5: 1 a wall, 2 maybe one, T treasure. No cell has anything in it yet
   ldy CELLNR
@@ -422,7 +420,7 @@ CODE TEMPLEWALL
   jsr STONE?
   bcs out
   lda #0
-  sta T2
+  sta TW
   lda ROW
   cmp #54
   bcs a2
@@ -430,7 +428,7 @@ CODE TEMPLEWALL
   lda (KB),y
   jsr STONE?
   bcc a2
-  inc T2             \ 1: none below
+  inc TW             \ 1: none below
 a2: lda ROW
   beq above
   ldy #ABV
@@ -452,24 +450,24 @@ noplant: ldy #RIGHT
   jsr STONE?
   bcc a3
   lda #2
-  ora T2
-  sta T2
+  ora TW
+  sta TW
 a3: ldy #LEFT
   lda (KB),y
   jsr STONE?
   bcc a4
   lda #4
-  ora T2
-  sta T2
+  ora TW
+  sta TW
 a4: lda CITY
   asl a
   asl a
   asl a
-  ora T2
+  ora TW
   tay
   lda TEMPLE_UP,y
   bne set
-above: lda T2
+above: lda TW
   beq out
   ldy CITY
   lda TEMPLE_DOWN,y
@@ -507,7 +505,7 @@ CODE PUSHES \ blocks on temple walls can be pushed. O3: the block that was there
   lda #K_pushBlock
   sta (KB),y
   ldx #12
-l: jsr ROLL
+l: jsr RANDOM
   dex
   bne l
 out: rts
@@ -560,17 +558,17 @@ CODE SPECKS \ scrInitLevel 250-303: 20 pictures of 2x2 cells, behind all else
   lda #20
   sta CELLNR
 l: lda #2
-  jsr ROLLN
+  jsr BELOW
   asl a
   asl a
   sta VEC
   lda #42
-  jsr ROLLN
+  jsr BELOW
   clc
   adc #1
   sta COL
   lda #33
-  jsr ROLLN
+  jsr BELOW
   clc
   adc #1
   sta ROW
@@ -679,7 +677,7 @@ a1: lda ACTORS,y
   ldy #>STONES_AT
   jsr EACHRUN
   lda #2
-  jsr ROLLN
+  jsr BELOW
   sta LIST+OLMECEXTRA
   lda #<LAVAPUT
   sta VEC

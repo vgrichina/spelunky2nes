@@ -9,18 +9,15 @@ node tools/hex.js vm/6502.hex "$OUT/vm.bin" F000
 node ../compiler/gen-tables.js ../build/orig ../build/art/mines/looks.json "$OUT/mines.fth"
 node ../compiler/gen-pick.js "$OUT/mines.fth" "$OUT/lists.fth" CHAIN_ODDS CHAIN_THING IN_ALCOVE IN_TUNNEL IN_OPEN \
   PRIZE_ODDS PRIZE PRIZES BURIED GOODS IDOL_ROWS IDOL_UP IDOL_LEFT IDOL_WIDE
-node ../compiler/gen-pick.js forth/gen.fth "$OUT/head.fth" --constants '^(HEAD |7AA0 |[0-9A-F]{2} CONSTANT )'
-node ../compiler/gen-pick.js forth/gen.fth "$OUT/rolls.fth" ROLL BELOW ROLLN RAND FLAG
-node ../compiler/gen-pick.js forth/gen.fth "$OUT/words.fth" 'ODDS?' AT-CELL THING! 'PRIZE?' GOOD SHOPLOOK FIRSTITEM NEXTITEM 'HAVE?' GUARD \
-  ROOMAT HERE-ROOM 'IN?' 'FREE?' GO SIDEWAYS MAKE-PATH 'SIDE?' 'SHOP?' SHOPS PLACE-SHOP MAKE-SHOP \
-  BOMBS WEAPONS CLOTHES RARITIES SUPPLIES OFFER SHOP-ITEM
+# Colon words are lists of addresses for the VM: 12% smaller than jsr lists, 6 to 7 frames more per level
 part() { # name area words
   echo ": MAIN HOME $3 ;" > "$OUT/$1-main.fth"
-  FILES="$OUT/$2.fth $OUT/lists.fth $OUT/head.fth $OUT/rolls.fth forth/gen-areas.fth $OUT/words.fth"
+  FILES="$OUT/$2.fth $OUT/lists.fth forth/gen-base.fth forth/gen-areas.fth forth/gen-rules.fth"
   [ "$2" = way ] || [ "$2" = plan ] || FILES="$FILES forth/gen-shared.fth"
+  case "$2" in jungle | temple) FILES="$FILES forth/gen-plants.fth" ;; esac
   FILES="$FILES forth/gen-$2.fth"
   BANKS=""
-  for f in $FILES; do BANKS="$BANKS --bank $f"; done
+  for f in $FILES; do BANKS="$BANKS --bank $f --threaded $f"; done
   node tools/cross.js --release $BANKS vm/6502.hex "$OUT/vm.bin" "$OUT/$1.img" forth/core.fth $FILES "$OUT/$1-main.fth"
 }
 for a in way plan jungle ice temple; do node ../compiler/gen-areas-tables.js ../build/orig ../build/art $a "$OUT/$a.fth"; done
@@ -35,11 +32,11 @@ part temple-life temple PHASE-LIFE
 # level 16 has a small generator of its own, behind the ice's inhabitants
 node ../compiler/gen-olmec-tables.js ../build/orig ../build/art "$OUT/olmec.fth"
 node ../compiler/gen-pick.js "$OUT/lists.fth" "$OUT/olmec-lists.fth" BURIED
-node ../compiler/gen-pick.js forth/gen-areas.fth "$OUT/olmec-start.fth" --constants '^[0-9A-F]+ CONSTANT ' CHANCE SEEDED PUTAT PUT
+node ../compiler/gen-pick.js forth/gen-areas.fth "$OUT/olmec-start.fth" --constants '^[0-9A-F]+ CONSTANT ' SEEDED
 node ../compiler/gen-areas-bank.js --pad "$OUT" ice-life PHASE-LIFE "$OUT/olmec-pad.fth"
 echo ": MAIN HOME PAD PHASE-38 ;" > "$OUT/olmec-main.fth"
-BANKS="" FILES="$OUT/olmec-pad.fth $OUT/olmec.fth $OUT/olmec-lists.fth $OUT/head.fth $OUT/rolls.fth $OUT/olmec-start.fth forth/gen-olmec.fth"
-for f in $FILES; do BANKS="$BANKS --bank $f"; done
+BANKS="" FILES="$OUT/olmec-pad.fth $OUT/olmec.fth $OUT/olmec-lists.fth forth/gen-base.fth $OUT/olmec-start.fth forth/gen-olmec.fth"
+for f in $FILES; do BANKS="$BANKS --bank $f --threaded $f"; done
 node tools/cross.js --release $BANKS vm/6502.hex "$OUT/vm.bin" "$OUT/olmec.img" forth/core.fth $FILES "$OUT/olmec-main.fth"
 node ../compiler/gen-areas-bank.js "$OUT" 32:way:PHASE-WAY 33:jungle-fill:PHASE-FILL 34:plan:PHASE-PLAN 37:jungle-life:PHASE-LIFE \
   35:ice-fill:PHASE-FILL 38:ice-life:PHASE-LIFE 38+:olmec:PHASE-38 36:temple-fill:PHASE-FILL 39:temple-life:PHASE-LIFE

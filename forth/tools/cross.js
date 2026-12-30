@@ -220,7 +220,9 @@ for (const file of files) {
         if (how) fast += `${how} ${w}\n`; else body[i] = '' + x.value;
       });
       fast += `: ${name} ${body.join(' ')} ;\n`;
-      const lines = stitched(fastFiles, fast, name, 'rts', true), { args: n, results: m, whole } = lines, own = whole ? name : name.replace(/\W/g, '_');
+      const declared = new Set((vocabulary + '\n' + fast).split('\n').flatMap(l => l.match(/(?<=(?:^|\s)(?::|INLINE|PRIM|[BW](?:VAR|FIELD)|PAIR|VARIABLE) )\S+/g) ?? []));
+      const numbers = new Set(fastFiles.length > VOCABULARY.length ? [...vocabulary.replace(/(^|\s)\\ .*/g, '').matchAll(/^: \S+ ([^]*?) ;/gm)].flatMap(m => m[1].split(/\s+/)).filter(w => dict.get(w)?.kind === 'const' && !declared.has(w)) : []);   // and the constants that a vocabulary's words name
+      const lines = stitched(fastFiles, [...[...numbers].map(w => `: ${w} ${dict.get(w).value} ;`), fast].join('\n'), name, 'rts', true), { args: n, results: m, whole } = lines, own = whole ? name : name.replace(/\W/g, '_');
       latest = add({ kind: 'code', name: own, body: lines.map(l => [l, from]), file });
       const touch = !whole && lines.some(l => /,x$|^\s*j(sr|mp) [^L]/.test(l)) && find('THIS');   // from colon words: arguments and results on the stack, and X is the creature
       if (touch || n || m) dialect.set(name, small(name, [...Array.from({ length: 2 * n }, (_, i) => [`lda ${2 * (n - 1 - (i >> 1)) + (i & 1)},x`, 'sta Q' + i]).flat(), ...touch ? ['txa', 'pha', 'ldx THIS'] : [], 'jsr ' + own, ...touch ? ['pla', 'tax'] : [],

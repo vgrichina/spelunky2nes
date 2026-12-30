@@ -3,12 +3,12 @@
 \ for the next one. A rule (AREA plan of compiler/gen-areas-tables.js) is a set of templates, the lowest number and
 \ how many there are; 0 is no roll.
 HEX
-CA CONSTANT YKING    \ the lair has its king: set in bank 35
+6FF2 CONSTANT YKING  \ the lair has its king: set in bank 35
 A7 CONSTANT ASET     \ 0 jungle, 1 market, 2 ice, 3 yeti lair, 4 temple
 BC CONSTANT SETNR
 BD CONSTANT NR
-CODE SPREAD \ TL cells from SRCP to BUF+X, in rows of T2; SRCP moves on. A byte: how many less 1, and a code
-  lda T2
+CODE SPREAD \ TL cells from SRCP to BUF+X, in rows of TW; SRCP moves on. A byte: how many less 1, and a code
+  lda TW
   sta PN
 l: jsr byte
   tay
@@ -28,7 +28,7 @@ r: sta BUF,x
   dec PN
   bne same
   pha                \ the next row
-  lda T2
+  lda TW
   sta PN
   eor #$FF
   sec
@@ -55,7 +55,7 @@ CODE WHOLE \ the 80 cells of a room
   lda #80
   sta TL
   lda #10
-  sta T2
+  sta TW
   ldx #0
   jmp SPREAD
 END-CODE
@@ -103,13 +103,13 @@ l: lda BUF,x
   jsr CHANCE
   bcs often
   lda #RARE5N
-  jsr ROLLN
+  jsr BELOW
   clc
   adc #MARK5N
   bne have
 often: ldy TK
   lda PATCH_COUNT,y
-  jsr ROLLN
+  jsr BELOW
 have: ldy TK
   clc
   adc PATCH_FIRST,y
@@ -119,7 +119,7 @@ have: ldy TK
   lda ROOMS+PATCH_HIGH,x
   sta SRCP+1
   lda PATCH_WIDE,y
-  sta T2
+  sta TW
   lda PATCH_CELLS,y
   sta TL
   ldx CELLNR
@@ -141,7 +141,7 @@ CODE RULE \ A = rule: SETNR and NR, and NR in A
   sta NR
   lda RULES+2,y
   beq out
-  jsr ROLLN
+  jsr BELOW
   clc
   adc NR
   sta NR

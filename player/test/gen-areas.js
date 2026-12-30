@@ -36,7 +36,7 @@ function machine(rom = stem, image = fs.readFileSync(rom + '.nes')) {
     for (let i = 0; nes.ram[sym.TESTOP]; i++) { if (i > 900) throw Error('it does not come back'); nes.frame(); }
     const after = others(), odd = before.findIndex((b, i) => b !== after[i]);
     if (odd >= 0) throw Error(`it wrote to RAM that is not its own: byte ${odd} of the list, ${before[odd]} became ${after[odd]}`);
-    return { m, cycles: Math.round(clock[1] - clock[0]) };
+    return { m, cycles: Math.round(clock[1] - clock[0]), ram: nes.ram };
   };
 }
 function compare(g, m) {

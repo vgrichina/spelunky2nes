@@ -38,13 +38,15 @@ table('SHOPSIGN', ['General', 'General', 'Bomb', 'Weapon', 'Rare', 'Clothing', '
 // Odds: k in n is won when the random word is below k * 65536 / n, rounded up. No product needed.
 const odds = [];
 const chance = (name, n, k = 1) => { constant(name, odds.length); odds.push(Math.ceil(k * 65536 / n)); };
-for (const n of [2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 20, 25, 40, 50, 60, 80, 100, 120, 140, 800, 1200]) chance('IN' + n, n);
+for (const n of [2, 3, 4, 5, 6, 8, 9, 10, 12, 15, 20, 25, 40, 50, 60, 80, 100, 800]) chance('IN' + n, n);
 chance('GOLD', 100, 19); chance('GOLDBIG', 100, 29); chance('TWO_THIRDS', 3, 2);
 chance('DARKNESS', data.probs.probDarkLevel); chance('PITS', data.probs.probSnakePit);
 for (const [name, f] of [['BONES_ALCOVE', l => 40 - 2 * l], ['BONES_TUNNEL', l => 80 - l], ['BONES_OPEN', l => 140 - 2 * l]]) {
   constant(name, odds.length - 1 | 128);                         // bit 7: add the level, 1-4
   for (let l = 1; l <= 4; l++) odds.push(Math.ceil(65536 / f(l)));
 }
+for (const n of [100, 120, 140, 1200]) chance('GEM' + n, n);         // one after the other, as INSIDE of gen-rules.fth counts
+table('WALL_LOOK', ['sBrick', 'sBrickGold', 'sBrickGoldBig'].map(look)); table('WALL_ODDS', ['GEM100']);
 table('ODDS_LOW', odds.map(o => o & 255)); table('ODDS_HIGH', odds.map(o => o >> 8));
 
 // What a block may carry (scrTreasureGen): odds and thing, in the original's order

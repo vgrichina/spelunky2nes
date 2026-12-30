@@ -1,7 +1,7 @@
 \ gen-areas.fth: the level generator for levels 5-16, what all areas share. Same levels as reference/gen.js,
 \ byte for byte. Banks 32-39, one job each, entered through DFFD; the door for the game is DFFA in bank 32,
 \ see gen-areas-demo.fth and compiler/gen-areas-bank.js. The mines have a generator of their own, gen.fth;
-\ the words the two share are copied out of it by compiler/gen-pick.js. Tables: compiler/gen-areas-tables.js.
+\ gen-base.fth and gen-rules.fth are for both. Tables: compiler/gen-areas-tables.js.
 \ GML line numbers and names (scrEntityGen ...) are of Spelunky, (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \
 \ While a level is made, its cells lie in three planes 44 wide with two rows above, so that columns -1 and 42
@@ -22,7 +22,6 @@ HEX
 7EE1 CONSTANT HFLAGS3
 7EE2 CONSTANT HSTATE2
 7EE3 CONSTANT HROWS
-7EE4 CONSTANT PATH5
 6058 CONSTANT KPLANE
 6858 CONSTANT LPLANE
 7058 CONSTANT MPLANE
@@ -31,6 +30,10 @@ HEX
 7A50 CONSTANT BUF     \ template of a room, before there are many things
 77BC CONSTANT STUB  \ 7790 is a row below the map
 785C CONSTANT GLIST
+7A98 CONSTANT LISTEND
+2A CONSTANT THINGCOLS
+6FF2 CONSTANT GENM     \ the first two of these are the ice's and the temple's as well
+6FF3 CONSTANT MCH
 6FD0 CONSTANT WX
 6FD1 CONSTANT WBLK
 6FD2 CONSTANT RBLK
@@ -73,14 +76,12 @@ A8 CONSTANT E1
 AC CONSTANT LAKE
 AD CONSTANT CEM
 AE CONSTANT MKT
-AF CONSTANT ABOVE
-B0 CONSTANT SK
-B9 CONSTANT BOFF
-BF CONSTANT WTYPE
-C4 CONSTANT MCH
+6FF5 CONSTANT ABOVE
+6FF6 CONSTANT SK
+6FF8 CONSTANT KEPTX    \ X of GIVEN
+6FF7 CONSTANT LETTER   \ of the template
 C8 CONSTANT W0
 C9 CONSTANT W1
-CA CONSTANT GENM
 CB CONSTANT FP
 \ from KB, LB or MB, which point 89 bytes before the cell
 59 CONSTANT SELF
@@ -92,41 +93,10 @@ CB CONSTANT FP
 1 CONSTANT ABV2
 85 CONSTANT BLW
 B1 CONSTANT BLW2
+86 CONSTANT BLWR
+23 CONSTANT ROWSTEP   \ from the last cell of a row of a room to the first of the next
 
 \ --- the part that lies in PRG-RAM: changes of the bank at C000, and bank 1 of the RAM behind it ---
-CODE CHANCE \ as in gen.fth, but in one piece: a third of all the time goes into rolls
-  lda RX+1
-  lsr a
-  lda RX
-  ror a
-  eor RX+1
-  sta RX+1
-  ror a
-  eor RX
-  sta RX
-  eor RX+1
-  sta RX+1
-  clc
-  lda RW
-  adc #$87
-  sta RW
-  lda RW+1
-  adc #$64
-  sta RW+1
-  clc
-  lda RX
-  adc RW
-  sta R
-  lda RX+1
-  adc RW+1
-  sta R+1
-  cmp ODDS_HIGH,y
-  bcc yes
-  bne yes
-  lda R
-  cmp ODDS_LOW,y
-yes: rts
-END-CODE
 CODE STUBCODE
 s: jmp run-s+STUB
   jmp flush-s+STUB
@@ -282,6 +252,11 @@ CODE SHIFT \ A = cells ahead
   inc LB+1
   inc MB+1
 out: rts
+END-CODE
+CODE STEP \ one cell to the right
+  inc COL
+  lda #1
+  jmp SHIFT
 END-CODE
 CODE DOWN
   inc ROW
@@ -447,8 +422,36 @@ CODE EACHSOME \ as EACH with class 0, but only blocks of the list that have the 
   lda #0
   jmp EACH+7
 END-CODE
+CODE GIVEN ( xt n -- ) \ to VEC and A, and X is kept for later
+  clc
+  lda 2,x
+  adc #2
+  sta VEC
+  lda 3,x
+  adc #0
+  sta VEC+1
+  lda 0,x
+  inx
+  inx
+  inx
+  inx
+  stx KEPTX
+  rts
+END-CODE
+CODE EACH-OF ( xt class -- ) \ it is called for each cell with that class
+  jsr GIVEN
+  jsr EACH
+  ldx KEPTX
+  rts
+END-CODE
+CODE EACH-MARKED ( xt mark -- ) \ for each solid in those blocks of the list
+  jsr GIVEN
+  jsr EACHSOME
+  ldx KEPTX
+  rts
+END-CODE
 CODE SEEK \ A = class, at COL, ROW: carry set if there is one. X stays. If Y = 1 it is gone then
-  sty T2
+  sty TW
   tay
   lda BITS,y
   sta SMASK
@@ -495,7 +498,7 @@ skip: inc RBLK
   beq b
 none: clc
   bcc end
-found: lda T2
+found: lda TW
   beq a2
   stx RIDX
   jsr GONE
@@ -514,13 +517,21 @@ a3: ldx WASX
 END-CODE
 
 \ --- cells ---
-CODE SOLIDPUT \ A = number, X = look; here
+CODE SETCELL \ TK = number, P0 = look
+  ldy #SELF
+  lda TK
+  sta (KB),y
+  lda P0
+  sta (LB),y
+  rts
+END-CODE
+CODE SOLIDPUT \ A = number, P0 = look; here
   sta TK
   lda #0
   jsr ENTRY
   ldy #SELF
   lda (KB),y
-  beq set
+  beq SETCELL
   cmp #Q_water
   bne more
   ldy TK             \ water behind it: most kinds say so themselves
@@ -531,14 +542,9 @@ more: ldy #SELF
   lda (MB),y
   ora #2
   sta (MB),y
-set: ldy #SELF
-  lda TK
-  sta (KB),y
-  txa
-  sta (LB),y
-  rts
+set: jmp SETCELL
 END-CODE
-CODE SOFTPUT \ A = number, X = look; here, behind a solid or a soft that comes first
+CODE SOFTPUT \ A = number, P0 = look; here, behind a solid or a soft that comes first
   sta TK
   jsr ENTRY
   lda TK
@@ -551,13 +557,13 @@ CODE SOFTPUT \ A = number, X = look; here, behind a solid or a soft that comes f
   sta (MB),y
 a1: ldy #SELF
   lda (KB),y
-  beq set
+  beq SETCELL
   bmi more
   cmp #Q_water
   bne a2
   ldy TK
   cpy #Q_web
-  beq set
+  beq SETCELL
 a2: tay
   lda RANK,y
   ldy TK
@@ -565,70 +571,33 @@ a2: tay
   beq more
   bcc more
   jsr more
-set: ldy #SELF
-  lda TK
-  sta (KB),y
-  txa
-  sta (LB),y
-  rts
+  jmp SETCELL
 more: ldy #SELF
   lda (MB),y
   ora #2
   sta (MB),y
   rts
 END-CODE
-CODE WEBUP \ on the cell above
-  jsr UP
-  lda #Q_web
-  ldx #L_sWeb
-  jsr SOFTPUT
-  jmp DOWN
+CODE SOLIDX \ the same two with the look in X, for assembly
+  stx P0
+  jmp SOLIDPUT
+END-CODE
+CODE SOFTX
+  stx P0
+  jmp SOFTPUT
+END-CODE
+CODE BREAKS \ zero flag: the solid block here is one that nothing breaks
+  ldy #SELF
+  lda (KB),y
+  tay
+  cpy #Q_rubyB
+  beq out
+  lda DRY,y
+  cmp #K_border
+out: rts
 END-CODE
 
 \ --- things ---
-CODE PUTAT \ A = type, Y = row. EXTRA is 0 again; X stays. Nothing outside the map
-  cpy HROWS
-  bcs no
-  sty T
-  ldy COL
-  cpy #42
-  bcs no
-  ldy LISTP+1
-  cpy #$7A
-  bcc go
-  ldy LISTP
-  cpy #$98
-  bcs no             \ the list is full
-go: ldy #0
-  sta (LISTP),y
-  iny
-  lda COL
-  sta (LISTP),y
-  iny
-  lda T
-  sta (LISTP),y
-  iny
-  lda EXTRA
-  sta (LISTP),y
-  clc
-  lda LISTP
-  adc #4
-  sta LISTP
-  bcc no
-  inc LISTP+1
-no: lda #0
-  sta EXTRA
-  rts
-END-CODE
-CODE PUT
-  ldy ROW
-  jmp PUTAT
-END-CODE
-CODE PUTABOVE
-  ldy ROW
-  dey
-  jmp PUTAT
-END-CODE
 CODE BEAST \ A = type, Y = SELF, ABV or BLW: a creature there
   pha
   lda (MB),y
@@ -646,69 +615,15 @@ END-CODE
 CODE FACING \ EXTRA = 0 left, 1 right
   pha
   lda #2
-  jsr ROLLN
+  jsr BELOW
   sta EXTRA
   pla
   rts
 END-CODE
 
-\ --- walls with gold or a gem in them: create events of oLush, oTemple, oDark ---
-CODE WALLPUT \ A = number, Y = 0 or 3: the first or second sort of wall
-  sty WTYPE
-  ldx WALL_LOOK,y
-  jsr SOLIDPUT
-  jsr ROLL
-  ldy #GOLD
-  jsr BELOW
-  bcc gold
-  lda R+1
-  ldy #GOLDBIG
-  jsr BELOW
-  bcc big
-  lda ROW
-  cmp BOTTOM
-  bcs out
-  ldy WTYPE
-  lda WALL_ODDS,y
-  tay
-  jsr CHANCE
-  lda #T_sapphireBigCenter
-  bcc gem
-  iny
-  jsr CHANCE
-  lda #T_emeraldBigCenter
-  bcc gem
-  iny
-  jsr CHANCE
-  lda #T_rubyBigCenter
-  bcc gem
-  iny
-  jsr CHANCE
-  bcs out
-  lda #19
-  jsr ROLLN
-  tay
-  lda BURIED,y
-  jmp PUT
-gem: pha
-  ldy #SELF
-  lda (MB),y
-  ora #4
-  sta (MB),y
-  pla
-  jmp PUT
-big: ldy WTYPE
-  lda WALL_LOOK+2,y
-  bne set
-gold: ldy WTYPE
-  lda WALL_LOOK+1,y
-set: ldy #SELF
-  sta (LB),y
-out: rts
-END-CODE
 
 \ --- pictures ---
-CODE PIC \ Y = picture, its corner here: where no kind is and nothing nearer hangs. Uses TK TL T2 PN
+CODE PIC \ Y = picture, its corner here: where no kind is and nothing nearer hangs. Uses TK TL TW PN
   lda COL
   sta WASC
   lda ROW
@@ -716,7 +631,7 @@ CODE PIC \ Y = picture, its corner here: where no kind is and nothing nearer han
   lda PICS,y
   sta TL
   lda PICS+1,y
-  sta T2
+  sta TW
   lda PICS+2,y
   sta PN
   iny
@@ -746,7 +661,7 @@ skip: iny
   dec TK
   bne c
 next: jsr DOWN
-  dec T2
+  dec TW
   bne r
   lda WASC
   sta COL
@@ -774,6 +689,8 @@ z: sta $00A0,y
   sta SHOPSET
   sta BROKEN
   sta IDOLS
+  sta GENM
+  sta MCH
   sta TOPEND
   sta HFLAGS2
   sta HFLAGS3
@@ -797,30 +714,7 @@ m: sta MASKS,y
   sta DOORC
   sta DOORR
   sta MOAIR
-  lda HLEVEL
-  sta LEVEL
-  sta $5205
-  lda #$37           \ x = low word ^ level * 9E37
-  sta $5206
-  lda $5205
-  eor HEAD
-  sta RX
-  lda $5206
-  sta T
-  lda #$9E
-  sta $5206
-  clc
-  lda $5205
-  adc T
-  eor HEAD+1
-  sta RX+1
-  ora RX
-  bne a1
-  inc RX
-a1: lda HEAD+2
-  sta RW
-  lda HEAD+3
-  sta RW+1
+  jsr SEED
   lda #<GLIST
   sta LISTP
   lda #>GLIST
@@ -927,59 +821,6 @@ yes: sec
 END-CODE
 
 \ --- rooms ---
-CODE OPENROOM \ before the first cell of room RMX, RMY
-  lda RMX
-  asl a
-  asl a
-  adc RMX
-  asl a
-  sta COL
-  adc #10
-  sta COLEND
-  lda RMY
-  asl a
-  asl a
-  asl a
-  adc #1
-  sta ROW
-  lda #$FF
-  sta CELLNR
-  jsr AIM
-  lda RMY
-  asl a
-  asl a
-  ora RMX
-  tay
-  cmp #16
-  bcs fifth
-  lda PATH,y
-  sta PTYPE
-  rts
-fifth: lda PATH5-16,y
-  sta PTYPE
-  rts
-END-CODE
-CODE NEXTCELL \ carry set: the room is done
-  inc CELLNR
-  lda CELLNR
-  cmp #80
-  bcs out
-  lda COL
-  cmp COLEND
-  bcs row
-  inc COL
-  lda #1
-  jsr SHIFT
-  clc
-out: rts
-row: sbc #9
-  sta COL
-  inc ROW
-  lda #35
-  jsr SHIFT
-  clc
-  rts
-END-CODE
 
 \ --- the last part of a level ---
 CODE COVERUP \ A = look of a plant for offset Y: only where nothing is
@@ -1046,7 +887,7 @@ l: ldy #SPECKODDS
   lda #14
 a1: sta VEC
   lda #2
-  jsr ROLLN
+  jsr BELOW
   cmp #0
   beq a2
   lda #7
@@ -1054,12 +895,12 @@ a2: clc
   adc VEC
   sta VEC
   lda #42
-  jsr ROLLN
+  jsr BELOW
   clc
   adc #1
   sta COL
   lda #33
-  jsr ROLLN
+  jsr BELOW
   clc
   adc #1
   sta ROW
@@ -1076,80 +917,6 @@ a2: clc
   jsr AIM
   ldy #P_KALI
   jsr PIC
-out: ldx SAVEX
-  rts
-END-CODE
-CODE FLARES \ a dark level starts with a box of them
-  lda DARK
-  beq out
-  lda HSTART
-  sta COL
-  lda HSTART+1
-  sta ROW
-  jsr AIM
-  ldy #LEFT
-  lda (KB),y
-  bpl left
-  ldy #RIGHT
-  lda (KB),y
-  bmi put
-  inc COL
-  bne put
-left: dec COL
-put: lda #T_flareCrate
-  jmp PUT
-out: rts
-END-CODE
-CODE SIFT \ the list without treasure in what nothing breaks
-  stx SAVEX
-  lda LISTP
-  sta VEC
-  lda LISTP+1
-  sta VEC+1
-  lda #<GLIST
-  sta SRCP
-  sta LISTP
-  lda #>GLIST
-  sta SRCP+1
-  sta LISTP+1
-l: lda SRCP
-  cmp VEC
-  bne go
-  lda SRCP+1
-  cmp VEC+1
-  beq out
-go: ldy #3
-  lda (SRCP),y
-  sta EXTRA
-  dey
-  lda (SRCP),y
-  sta ROW
-  dey
-  lda (SRCP),y
-  sta COL
-  dey
-  lda (SRCP),y
-  tax
-  lda TREASURE,x
-  beq keep
-  jsr AIM
-  ldy #SELF
-  lda (KB),y
-  tay
-  cpy #Q_rubyB
-  beq drop
-  lda DRY,y
-  cmp #K_border
-  beq drop
-keep: txa
-  jsr PUT
-drop: clc
-  lda SRCP
-  adc #4
-  sta SRCP
-  bcc l
-  inc SRCP+1
-  bne l
 out: ldx SAVEX
   rts
 END-CODE
@@ -1304,17 +1071,17 @@ k: lda WBUF,x
   rol T
   lda WBUF+1,x
   asl a
-  rol T2
+  rol TW
   asl a
-  rol T2
-  lda T2
+  rol TW
+  lda TW
   and #3
   asl a
   asl a
-  sta T2
+  sta TW
   lda T
   and #3
-  ora T2
+  ora TW
   sta TL             \ the new one
   ldy TK
   bne have

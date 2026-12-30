@@ -156,9 +156,9 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     emit((gb ? 'call ' : 'jsr ') + n.prim.replace(/\W/g, '_')); A = new Set(); L = null; flags = false;
   };
   const ask = t => { invoke(t.q, t.args); return { T: 'nz', C: gb ? 'lt' : 'ge', N: gb ? 'ge' : 'lt' }[t.q.out]; };   // on the Game Boy lt means carry set, on the NES carry clear
-  const paste = (p, args, no) => {                                       // an INLINE word; no: where its F goes when it is false
+  const paste = (p, args, no) => {                                       // an INLINE word; no: where its F goes when it is false. a and b: as A and B, but of a cell they take the low byte, as C! does
     let first = null; const v = args.map((x, i) => {
-      switch (p.args[i]) { case 'A': first = x; return null; case 'B': return [prep(byte(x))]; case 'W': return bytes(x); case 'N': if (!(x.n > 0 && x.n < 128)) fail('a number from 1 to 127 is needed'); return [C(x.n)]; default: return x.ref; }
+      switch (p.args[i].toUpperCase()) { case 'A': first = x; return null; case 'B': return [prep(byte(x))]; case 'W': return bytes(x); case 'N': if (!(x.n > 0 && x.n < 128)) fail('a number from 1 to 127 is needed'); return [C(x.n)]; default: return x.ref; }
     }), t = temp(), own = new Map(), from = new Map(); let last = null;
     v.forEach((x, i) => { if (p.args[i] === 'W' && !(i === 0)) v[i] = x.map(prep); });
     if (first) genA(first);
@@ -170,8 +170,8 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       const j = /^(b\w\w|jr \w+,) ?(\w+)$/.exec(s);
       if (j && j[2] === 'no') { jump({ bcs: 'ge', 'jr nc,': 'ge' }[j[1]] ?? fail('jump to no: ' + s), no); continue; }
       if (j) { const l = j[2] + ':'; if (!own.has(l)) own.set(l, label()); from.set(l, L); emit(j[1] + (gb ? '' : ' ') + own.get(l)); continue; }
-      if (leaf && /^(lda |ld a,)/.test(s)) { ld(leaf, true); continue; }
-      if (leaf && /^(sta |ld .*,a$)/.test(s)) { st(leaf); continue; }
+      if (leaf && /^(lda |ld a,)[^,]*$/.test(s)) { ld(leaf, true); continue; }                  // not `lda @2,y`: a place in a table
+      if (leaf && /^(sta [^,]*$|ld .*,a$)/.test(s)) { st(leaf); continue; }
       const rw = /^(inc|dec)/.test(s) ? 'rw' : 'r';
       if (gb && leaf?.k === 'f') { setL(leaf); emit(s.replace(m[0], '[hl]')); } else if (gb && leaf && (leaf.k === 'v' || leaf.k === 's')) fail('a field is needed: ' + s); else emit(leaf ? s.replace(m[0], '@') : s, leaf, leaf && rw);
       if (rw === 'rw' && leaf) A.delete(key(leaf)); else if (!/^(cmp|cp|bit)/.test(s)) A = new Set();
@@ -267,7 +267,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
         invoke(n, args);
         if (n.out) { const d = temp(); st(d); stack.push({ leaf: [d] }); }
       } else if (inline.has(t) && !((t === '+!' || t === '-!') && !small(stack.at(-2) ?? fail('stack empty in ' + name)))) {
-        const p = inline.get(t), args = [...p.args].map(() => pop()).reverse(); [...p.args].forEach((k, i) => { if (k === 'R' && args[i].ref?.length !== 2) fail(t + ' needs a word field'); if (k === 'A' || k === 'B') { if (t === 'YES' && isFlag(args[i])) { const x = args[i]; args[i] = x.o === '0=' && x.a.o === '0=' && small(x.a.a) ? x.a.a : low(x); return; } if (!small(args[i])) fail(`${t} takes bytes here, in ${name}: 255 AND makes one`); args[i] = low(args[i]); } });
+        const p = inline.get(t), args = [...p.args].map(() => pop()).reverse(); [...p.args].forEach((k, i) => { if (k === 'R' && args[i].ref?.length !== 2) fail(t + ' needs a word field'); if (k === 'a' || k === 'b') args[i] = low(args[i]); if (k === 'A' || k === 'B') { if (t === 'YES' && isFlag(args[i])) { const x = args[i]; args[i] = x.o === '0=' && x.a.o === '0=' && small(x.a.a) ? x.a.a : low(x); return; } if (!small(args[i])) fail(`${t} takes bytes here, in ${name}: 255 AND makes one`); args[i] = low(args[i]); } });
         const at = p.args.indexOf('R'); if (at >= 0) stack = stack.map(x => !x.ref && args[at].ref.some(l => reads(x, key(l))) ? keep(x) : x);
         if (p.res === 'F') stack.push({ o: 'inline', p, args }); else { paste(p, args); if (p.res) { const d = temp(); st(d); stack.push({ leaf: [d] }); } }
       } else if (called.has(t)) {

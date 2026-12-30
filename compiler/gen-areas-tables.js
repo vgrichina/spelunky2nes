@@ -27,7 +27,7 @@ const ALL = {
     looks: `sLush sLushUp sLushUp2 sLushDown sLushSmooth sTemple sTempleDown sEntrance sExit sLadder sLadderTop sVine sVineSource sVineBottom sSpikes sWeb sIceBlock
       sWater sTreeTrunk sTreeTop sTreeTopDead sTreeBranchLeft sTreeBranchRight sTreeBranchDeadL sTreeBranchDeadR sLeaves sLeavesRight sLeavesDead sLeavesDeadR
       sSkullBlock sSpearTrap1 sSpearTrap2 sSpearTrapLit sGraveAsh sSacAltarLeft sSacAltarRight`,
-    codes: '0127w,3.vGtrLHs49BT', rare: 'bKkilWQqxICuDpAJ+z', names: { '.': 'wall', '+': 'ice', ',': 'pool' },
+    codes: '0127w,3.vGtrLHs49BTb', rare: 'KkilWQqxICuDpAJ+z', names: { '.': 'wall', '+': 'ice', ',': 'pool' },
     sets: [['jungle', ['start', 'end', 'landing', 'drop', 'side', 'main', 'shopL', 'shopR', 'lakeBottom', 'lakeTop', 'mouth']],
       ['market', ['start', 'end', 'landing', 'drop', 'main', 'ankh', 'shopL', 'shopR']]],
     marks: '568V', walls: [['oLush', 'sLush', 13], ['oTemple', 'sTemple', 14]],
@@ -268,7 +268,7 @@ const MARKCODE = 56, coder = ({ codes, rare, marks }, map = {}) => c => {
   return m < 0 ? i : MARKCODE + m;
 };
 [...AREAS.codes + AREAS.rare].forEach((c, i) => constant('C_' + (AREAS.names[c] ?? (/[a-z]/.test(c) ? c + '_' : c)), i));
-constant('FAST', AREAS.codes.length);
+constant('FIRST_RARE', AREAS.codes.length);
 if (PLAN) {
   const pack = t => { const l = []; for (let i = 0; i < t.length;) { let n = 1; while (n < 8 && t[i + n] === t[i]) n++; l.push(Math.min(t[i], 31) | n - 1 << 5, ...t[i] > 30 ? [t[i]] : []); i += n; } return l; };
   const once = new Map(), body = [];                           // the same cells are there only once

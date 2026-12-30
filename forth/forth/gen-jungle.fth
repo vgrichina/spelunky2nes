@@ -1,585 +1,153 @@
 \ gen-jungle.fth: levels 5-8 with lake, graveyard and black market. After gen-areas.fth, which has the map
-\ of the RAM, and gen-shared.fth. The way is in gen-way.fth, the templates are in gen-plan.fth. Same order of rolls as reference/gen-jungle.js; J1-J7 are the quirks listed at its head.
+\ of the RAM, gen-rules.fth, gen-shared.fth and gen-plants.fth. The way is in gen-way.fth, the templates are in gen-plan.fth.
+\ Same order of rolls as reference/gen-jungle.js; J1-J7 are the quirks listed at its head. O_ and a line of the GML are odds.
 \ Q_lush, Q_lushB (nothing breaks it), Q_lushS (of a shop), Q_temple, Q_templeB, Q_tree: 80-85.
-HEX
+FAST-WORDS ../forth/gen-words.fth
+FAST-WORDS ../forth/gen-area-words.fth
+
 \ --- bank 33: rooms, scrRoomGen2 and scrRoomGenMarket. The plan of each is made in bank 34, gen-plan.fth ---
-CODE FILL ( -- code ) \ on to the next cell that has something rare, FF at the end
-  stx SAVEX
-next: jsr NEXTCELL
-  bcc more
-  lda #$FF
-rare: ldx SAVEX
-  dex
-  dex
-  sta 0,x
-  lda #0
-  sta 1,x
-  rts
-more: ldy CELLNR
-  lda BUF,y
-  beq next
-  cmp #FAST
-  bcs rare
-  tay
-  lda jl,y
-  sta VEC
-  lda jh,y
-  sta VEC+1
-  jmp (VEC)
-jl: .byte <next <one <two <seven <water <pool <three <wall <behind <ladder <temple <either <vine <top <spikes <push <door <trap <tree
-jh: .byte >next >one >two >seven >water >pool >three >wall >behind >ladder >temple >either >vine >top >spikes >push >door >trap >tree
-two: ldy #O_two
-  jsr CHANCE
-  bcs next
-one: ldy #SELF
-  lda (KB),y
-  bmi next
-lush: lda #Q_lush
-lush2: ldy #0
-  jsr WALLPUT
-  jmp next
-seven: ldy #O_seven
-  jsr CHANCE
-  bcs next
-spikes: lda #Q_spikes
-  ldx #L_sSpikes
-soft: jsr SOFTPUT
-  jmp next
-pool: jsr wet
-  ldy #O_J388
-  jsr CHANCE
-  bcc lush
-  bcs next
-behind: jsr wet
-  jmp lush
-three: ldy #SELF
-  lda (KB),y
-  bmi next
-  ldy #O_three
-  jsr CHANCE
-  bcs lush
-water: jsr wet
-  jmp next
-wall: ldy #SELF
-  lda (KB),y
-  bmi next
-  lda #Q_lushS
-  bne lush2
-vine: lda #Q_vine
-  ldx #L_sVine
-  bne soft
-ladder: lda #Q_ladder
-  ldx #L_sLadder
-  bne soft
-top: lda #Q_ladderTop
-  ldx #L_sLadderTop
-  bne soft
-either: ldy #SELF
-  lda (KB),y
-  bmi next
-  ldy #O_J341
-  jsr CHANCE
-  bcs lush
-  bcc stone
-temple: ldy #SELF
-  lda (KB),y
-  bmi next
-stone: ldy WBLK       \ for EACHSOME
-  lda MASKS,y
-  ora #2
-  sta MASKS,y
-  lda #Q_temple
-  sta TEMPLES
-  ldy #3
-  jsr WALLPUT
-  jmp next
-push: lda #Q_pushBlock
-  ldx #L_sPushBlock
-  bne solid
-trap: lda #Q_trapBlock
-  ldx #L_sSkullBlock
-solid: jsr SOLIDPUT
-  jmp next
-tree: jsr TREE
-  jmp next
-wet: lda #Q_water
-  ldx #L_sWater
-  jmp SOFTPUT
-door: jsr DOWN       \ first the block below; nothing breaks the one below the exit
-  lda #Q_lush
-  ldx DOORK
-  cpx #Q_entrance
-  beq b
-  lda #Q_lushB
-b: ldy #0
-  jsr WALLPUT
-  jsr UP
-  ldy #0
-  ldx #L_sEntrance
-  lda DOORK
-  cmp #Q_entrance
-  beq in
-  ldy #4
-  ldx #L_sExit
-in: lda COL
-  sta HSTART,y
-  lda ROW
-  sta HSTART+1,y
-  lda RMX
-  sta HSTART+2,y
-  lda RMY
-  sta HSTART+3,y
-  lda DOORK
-  jmp soft
-END-CODE
-CODE JAWS
-  stx SAVEX
-  lda #Q_water
-  ldx #L_sWater
-  jsr SOFTPUT
-  ldy #BLW           \ 26 pixels high
-  lda (MB),y
-  ora #8
-  sta (MB),y
-  ldy #SELF
-  lda #T_jaws
-  jsr BEAST
-  ldx SAVEX
-  rts
-END-CODE
-: RARE     ( code -- )
-  COL C@ CC C!  ROW C@ CR C!  FURNITURE
-  DUP C_b_ = IF L_sLushSmooth Q_shopSmooth SOLID! THEN
-  DUP C_l_ = IF DAMSEL C@ IF MKT C@ IF T_lamp ELSE T_lampRed THEN ELSE T_lamp THEN 0 THING! THEN
-  DUP C_u_ = OVER C_z_ = + IF T_dice 1 6 RAND THING! THEN
-  DUP C_A = IF T_ankh 1 THING! THEN
-  DUP C_J = IF JAWS THEN
-  DUP C_p_ = IF J492A J492Z RAND DROP T_fakeBones 0 THING! THEN
-  DUP C_I = IF 1 0 AT-CELL T_goldIdol 0 THING! 0 IDOLMARKS THEN
-  DUP C_C = IF 1 0 AT-CELL T_crystalSkull 0 THING! 0 IDOLMARKS THEN
-  C_x_ = IF SACRIFICE THEN
-  0 0 AT-CELL ;
+FAST: LUSH   Q_lush 0 WALL ;
+FAST: WATER  L_sWater Q_water SOFTPUT ;
+FAST: STONE \ EACH-MARKED finds it by the mark of its block in the list
+  WBLK C@ MASKS OF 2 OR WBLK C@ MASKS OF!  Q_temple TEMPLES C!  Q_temple 3 WALL ;
+FAST: SPIKES L_sSpikes Q_spikes SOFTPUT ;
+PRIM LUSH -  PRIM WATER -  PRIM STONE -  PRIM SPIKES -
+FAST: DOOR \ first the block below; nothing breaks the one below the exit
+  DOWN  DOORK C@ Q_entrance = IF Q_lush ELSE Q_lushB THEN 0 WALL  UP  DOORK C@ Q_entrance = DOORWAY ;
+FAST: COMMON \ the letters that most cells have
+  C_1 LETTER? IF SELF OPEN? IF LUSH THEN EXIT THEN
+  C_w_ LETTER? IF WATER EXIT THEN
+  C_2 LETTER? IF O_two CHANCE IF SELF OPEN? IF LUSH THEN THEN EXIT THEN
+  C_L LETTER? IF L_sVine Q_vine SOFTPUT EXIT THEN
+  C_3 LETTER? IF SELF OPEN? IF O_three CHANCE IF WATER ELSE LUSH THEN THEN EXIT THEN
+  C_7 LETTER? IF O_seven CHANCE IF SPIKES THEN EXIT THEN
+  C_pool LETTER? IF WATER O_J388 CHANCE IF LUSH THEN EXIT THEN
+  C_wall LETTER? IF SELF OPEN? IF Q_lushS 0 WALL THEN EXIT THEN
+  C_b_ LETTER? IF L_sLushSmooth Q_shopSmooth SOLIDPUT EXIT THEN
+  C_v_ LETTER? IF WATER LUSH EXIT THEN
+  C_t_ LETTER? IF SELF OPEN? IF STONE THEN EXIT THEN
+  C_r_ LETTER? IF SELF OPEN? IF O_J341 CHANCE IF STONE ELSE LUSH THEN THEN EXIT THEN
+  C_G LETTER? IF L_sLadder Q_ladder SOFTPUT EXIT THEN
+  C_H LETTER? IF L_sLadderTop Q_ladderTop SOFTPUT EXIT THEN
+  C_s_ LETTER? IF SPIKES EXIT THEN
+  C_4 LETTER? IF L_sPushBlock Q_pushBlock SOLIDPUT EXIT THEN
+  C_B LETTER? IF L_sSkullBlock Q_trapBlock SOLIDPUT EXIT THEN
+  C_T LETTER? IF TREE EXIT THEN
+  DOOR ;
+FAST: FILL ( -- f ) NEXT-RARE ;
+FAST: JAWS   WATER  8 BLW MARK  T_jaws SELF BEAST ;                 \ 26 pixels high
+: RELIC      ( type -- ) 1 0 AT-CELL 0 THING!  0 IDOLMARKS ;
+: RARE \ what LETTER stands for
+  FURNITURE
+  C_l_ IS? IF DAMSEL C@ MKT C@ 0 = AND IF T_lampRed ELSE T_lamp THEN 0 THING! EXIT THEN
+  C_u_ IS? C_z_ IS? OR IF T_dice 1 6 RAND THING! EXIT THEN
+  C_A IS? IF T_ankh 1 THING! EXIT THEN
+  C_J IS? IF JAWS EXIT THEN
+  C_p_ IS? IF J492A J492Z RAND DROP T_fakeBones 0 THING! EXIT THEN
+  C_I IS? IF T_goldIdol RELIC EXIT THEN
+  C_C IS? IF T_crystalSkull RELIC EXIT THEN
+  C_x_ IS? IF SACRIFICE THEN ;
 : PHASE-FILL
-  OPENROOM BEGIN FILL DUP FF = 0 = WHILE RARE REPEAT DROP
+  OPENROOM  BEGIN FILL WHILE  CENTRE RARE  0 0 AT-CELL  REPEAT
   LASTROOM? IF PRUNE-ALL ELSE ANOTHER THEN ;
 
 \ --- bank 37: inhabitants, scrInitLevel 186-226 and scrEntityGen 173-337 ---
-CODE FATE
-  lda HSTATE
-  and #6
-  bne light
-  ldy #DARKNESS
-  jsr CHANCE
-  bcs light
-  lda HSTATE
-  ora #2
-  sta HSTATE
-  lda MKT
-  bne light
-  inc DARK
-light: lda #MARKETCHANCE
-  sta MCH
-  lda HSTATE2
-  lsr a
-  bcs made
-  ldy #O_I189
-  lda LEVEL
-  cmp #6
-  bcc roll
-  ldy #O_I190
-  cmp #7
-  bcc roll
-  bne made
-  beq yes
-roll: jsr CHANCE
-  bcs made
-yes: inc GENM
-made: sec            \ which odds of bones
-  lda LEVEL
-  sbc #5
-  ldy CEM
-  beq a1
-  ora #4
-a1: sta BOFF
-  rts
-END-CODE
-CODE GRAVE
-  ldy #SELF
-  lda (KB),y
-  cmp #Q_temple
-  bcs out
-  ldy #ABV
-  lda (KB),y
-  bmi out
-  beq a1
-  cmp #Q_exit+1
-  bcc out
-a1: ldy #O_E184
-  jsr CHANCE
-  bcs out
-  jsr SEAM?
-  bcs out
-  ldy #SELF
-  lda (MB),y
-  and #4
-  sta SK             \ a gem in the block below?
-  jsr UP
-  lda #5
-  jsr ROLLN
-  tax
-  lda GRAVE_LOOK,x
-  tax
-  lda #Q_grave
-  jsr SOLIDPUT
-  ldy #O_E188
-  jsr CHANCE
-  bcs poor
-  ldy #SELF
-  lda #L_sGraveAsh
-  sta (LB),y
-  lda #T_shotgunCenter
-  bne put            \ J1
-poor: lda SK
-  bne out
-  ldy #O_E198
-  jsr CHANCE
-  lda #T_goldNugget
-  bcc put
-  ldy #O_E199
-  jsr CHANCE
-  lda #T_sapphireBigCenter
-  bcc put
-  ldy #O_E200
-  jsr CHANCE
-  lda #T_emeraldBigCenter
-  bcc put
-  ldy #O_E201
-  jsr CHANCE
-  lda #T_rubyBigCenter
-  bcs out
-put: inc ROW
-  jmp PUT
-out: rts
-END-CODE
-CODE DENIZENS \ all that one solid can bring
-  ldy #O_E210
-  jsr CHANCE
-  bcs a1
-  lda ROW            \ all of it would be above the map
-  bmi a1
-  ldy #ABV
-  lda (KB),y
-  bmi a1
-  dec ROW
-  jsr UP
-  ldy #P_TREES
-  jsr PIC
-  inc ROW
-  inc ROW
-  jsr AIM
-a1: jsr INSHOP
-  bcc a2
-  rts
-a2: ldy #SELF
-  lda (KB),y
-  sta SK
-  ldy #ABV
-  lda (KB),y
-  sta ABOVE
-  bpl nogate         \ the way into the market: y > 32, something above, not made yet
-  lda ROW
-  bmi nogate
-  cmp #3
-  bcc nogate
-  lda GENM
-  beq nogate
-  lda HSTATE2
-  lsr a
-  bcs nogate
-  lda ABOVE
-  cmp #Q_tree
-  beq less
-  cmp #Q_lushB
-  beq less
-  cmp #Q_templeB
-  beq less
-  lda SK
-  cmp #Q_sacAltarLeft
-  beq less
-  cmp #Q_sacAltarRight
-  beq less
-  lda GENM           \ 1 the chance is MCH, 2 it is below zero: that always wins
-  lsr a
-  bcc below
-  lda MCH
-  jsr ROLLN
-  cmp #0
-  beq gate
-less: lda MCH        \ J3
-  beq zero
-  dec MCH
-  jmp treasure
-zero: lda #2
-  sta GENM
-  jmp treasure
-below: jsr ROLL
-gate: lda HSTATE2
-  ora #1
-  sta HSTATE2
-  lda HFLAGS2
-  ora #8
-  sta HFLAGS2
-  ldy SK             \ nothing breaks the block below it
-  cpy #Q_tree
-  bcs a3
-  lda #Q_lushB
-  cpy #Q_temple
-  bcc a4
-  lda #Q_templeB
-a4: ldy #SELF
-  sta (KB),y
-  sta SK
-  lda (MB),y
-  bpl a3
-  ora #2             \ a border has no wet kind: its water goes to the list
-  sta (MB),y
-a3: dec ROW
-  lda COL
-  sta DOORC
-  lda ROW
-  sta DOORR
-  lda #T_xMarket
-  jsr PUT
-  jsr NEARDOOR
-  inc ROW
-  jsr AIM
-  jmp treasure
-nogate: lda SK       \ a spear trap or a torch?
-  cmp #Q_tree
-  beq treasure
-  cmp #Q_sacAltarLeft
-  beq beasts
-  cmp #Q_sacAltarRight
-  beq beasts
-  lda ROW
-  beq treasure
-  lda ABOVE
-  bmi treasure
-  jsr UP2
-  bmi treasure
-  ldy #ABV
-  lda (MB),y
-  and #8
-  bne treasure
-  ldy #LEFT
-  lda (KB),y
-  ldy #RIGHT
-  and (KB),y
-  bmi treasure
-  ldy #BLW
-  lda (KB),y
-  bpl treasure
-  lda COL
-  cmp DOORC
-  bne a5
-  lda ROW
-  cmp DOORR
-  beq treasure
-a5: jsr AWAY
-  bcc treasure
-  lda DARK
-  beq a6
-  lda ROW
-  bmi a7
-  ldy #ABV2
-  lda (MB),y
-  bmi a6
-a7: ldy #O_E235
-  jsr CHANCE
-  bcs a6
-  ldy ROW
-  dey
-  dey
-  lda #T_tikiTorch
-  jsr PUTAT
-  jmp treasure
-a6: ldy #O_E239
-  jsr CHANCE
-  bcs treasure
-  jsr SEAM?
-  bcs treasure
-  jsr SPEARS
-treasure: lda SK
-  cmp #Q_sacAltarLeft
-  beq beasts
-  cmp #Q_sacAltarRight
-  beq beasts
-  jsr TREASURES
-beasts: ldy COL       \ none in the first room, nor on the floor below it
-  lda ROOMCOL,y
-  cmp STARTX
-  bne a8
-  ldy ROW
-  iny
-  iny
-  cpy #12
-  bcc out
-a8: lda ROW          \ y < H - 64
-  bmi a9
-  clc
-  adc #4
-  cmp HROWS
-  bcs up
-a9: ldy #BLW
-  lda (KB),y
-  bmi up
-  ldy #BLW2
-  lda (KB),y
-  bmi up
-  lda (MB),y
-  ldy #BLW
-  ora (MB),y
-  bmi up
-  lda DARK
-  beq bat
-  ldy #O_E271
-  jsr CHANCE
-  bcs bat
-  lda #21
-  jsr ROLLN
-  clc
-  adc #10
-  sta EXTRA
-  lda #T_scarab
-  bne under
-bat: ldy #O_E272
-  lda CEM
-  beq a10
-  ldy #O_E272C
-a10: jsr CHANCE
-  bcs up
-  lda #T_bat
-under: ldy #BLW
-  jsr BEAST
-up: lda ROW
-  bmi out
-  cmp #2
-  bcc out
-  ldy #ABV
-  lda (KB),y
-  bpl a11
-out: rts
-a11: lda CEM
-  bne dead
-  lda (MB),y
-  bmi wet
-  ldy #O_E289
-  jsr CHANCE
-  bcs a12
-  lda MKT            \ none beside the shopkeepers
-  beq a13
-  lda ROW
-  and #7
-  beq a12
-a13: lda #T_manTrap
-  bne above
-a12: ldy #O_E290
-  jsr CHANCE
-  lda #T_caveman
-  bcc above
-  ldy #O_E291
-  jsr CHANCE
-  lda #T_fireFrog
-  bcc faced
-  ldy #O_E292
-  jsr CHANCE
-  bcs out
-  lda #T_frog
-faced: jsr FACING
-above: ldy #ABV
-  jmp BEAST
-wet: ldy #O_E294
-  jsr CHANCE
-  lda #T_fireFrog
-  bcc faced
-  ldy #O_E295
-  jsr CHANCE
-  bcs out
-  lda #T_frog
-  bne faced
-dead: ldy #O_E282
-  jsr CHANCE
-  lda #T_zombie
-  bcc faced
-  ldy #O_E283
-  jsr CHANCE
-  bcs out
-  lda #T_vampire
-  bne above
-END-CODE
-CODE MONKEY
-  ldy #O_E323
-  jsr CHANCE
-  bcs out
-  lda #T_monkey
-  jsr FACING
-  jmp PUT
-out: rts
-END-CODE
-CODE FISH
-  ldy #SELF
-  lda (KB),y
-  bmi out
-  ldy #O_E330
-  jsr CHANCE
-  bcs out
-  lda #T_deadFish
-  ldy CEM
-  bne put
-  ldy #O_piranha
-  jsr CHANCE
-  bcs a1
-  inc EXTRA
-a1: lda #T_piranha
-put: jmp PUT
-out: rts
-END-CODE
-CODE INHABIT
-  stx SAVEX
-  jsr DOORMARKS
-  lda CEM
-  beq a1
-  lda #<GRAVE
-  sta VEC
-  lda #>GRAVE
-  sta VEC+1
-  lda #0
-  jsr EACH
-a1: lda #<DENIZENS
-  sta VEC
-  lda #>DENIZENS
-  sta VEC+1
-  lda #0
-  jsr EACH
-  lda #<MONKEY
-  sta VEC
-  lda #>MONKEY
-  sta VEC+1
-  lda #Q_vine
-  jsr EACH
-  lda WATERS
-  beq a2
-  lda #<FISH
-  sta VEC
-  lda #>FISH
-  sta VEC+1
-  lda #Q_water
-  jsr EACH
-a2: ldx SAVEX
-  rts
-END-CODE
+FAST: MARKET-HERE? ( -- f ) \ is the way into the black market in this level? In the third at the latest
+  HSTATE2 C@ 1 AND IF 0 EXIT THEN
+  LEVEL C@ 5 = IF O_I189 CHANCE EXIT THEN
+  LEVEL C@ 6 = IF O_I190 CHANCE EXIT THEN
+  LEVEL C@ 7 = ;
+FAST: FATE
+  HSTATE C@ 6 AND 0= IF DARKNESS CHANCE IF
+    HSTATE C@ 2 OR HSTATE C!  MKT C@ 0= IF 1 DARK C! THEN THEN THEN
+  MARKETCHANCE MCH C!  MARKET-HERE? IF 1 GENM C! THEN
+  LEVEL C@ 5 - CEM C@ IF 4 OR THEN BOFF C! ;                       \ which odds of bones
+
+FAST: GOOD-IN-GRAVE ( type -- ) ROW C@ 1+ ROW C!  PUT ;
+FAST: GRAVE \ a gravestone on this block, and what lies in the block
+  SELF KIND Q_temple U< 0= ABV SOLID? OR IF EXIT THEN
+  ABV KIND 1- 255 AND Q_exit U< IF EXIT THEN                        \ a door
+  O_E184 CHANCE 0= IF EXIT THEN
+  SEAM IF EXIT THEN
+  SELF MARKS 4 AND SK C!                                            \ a gem in the block?
+  UP  5 BELOW GRAVE_LOOK OF Q_grave SOLIDPUT
+  O_E188 CHANCE IF L_sGraveAsh SELF LOOK!  T_shotgunCenter GOOD-IN-GRAVE EXIT THEN   \ J1
+  SK C@ IF EXIT THEN
+  O_E198 CHANCE IF T_goldNugget GOOD-IN-GRAVE EXIT THEN
+  O_E199 CHANCE IF T_sapphireBigCenter GOOD-IN-GRAVE EXIT THEN
+  O_E200 CHANCE IF T_emeraldBigCenter GOOD-IN-GRAVE EXIT THEN
+  O_E201 CHANCE IF T_rubyBigCenter GOOD-IN-GRAVE THEN ;
+
+\ One solid block, SK, with ABOVE over it, in four parts
+FAST: BIG-TREES \ a picture on the wall above
+  O_E210 CHANCE IF 0 UPPER? ABV SOLID? OR 0= IF
+    ROW C@ 2 - ROW C! AIM  P_TREES PIC  ROW C@ 2 + ROW C! AIM THEN THEN ;
+FAST: ALTAR? ( -- f ) SK C@ DUP Q_sacAltarLeft = SWAP Q_sacAltarRight = OR ;
+FAST: MARKET-DOOR \ nothing breaks the block below it
+  HSTATE2 C@ 1 OR HSTATE2 C!  HFLAGS2 C@ 8 OR HFLAGS2 C!
+  SK C@ Q_tree U< IF
+    SK C@ Q_temple U< IF Q_lushB ELSE Q_templeB THEN SK C!  SK C@ SELF KIND!
+    SELF WET? IF 2 SELF MARK THEN THEN                              \ a border has no wet kind: its water goes to the list
+  ROW C@ 1- ROW C!  COL C@ DOORC C!  ROW C@ DOORR C!
+  T_xMarket PUT  NEARDOOR  ROW C@ 1+ ROW C!  AIM ;
+FAST: UNDERGROUND? ( -- f ) \ y > 32, something above, and the way is not made yet
+  3 UPPER? 0=  127 ABOVE C@ U< AND  GENM C@ 0<> AND  HSTATE2 C@ 1 AND 0= AND ;
+FAST: UNFIT? ( -- f ) ABOVE C@ DUP Q_tree = OVER Q_lushB = OR SWAP Q_templeB = OR ALTAR? OR ;
+FAST: MARKET-WAY \ GENM = 1: 1 in MCH. 2: that would be below zero, which always wins
+  UNFIT? 0= IF
+    GENM C@ 1 = IF MCH C@ BELOW 0= ELSE RANDOM -1 THEN IF MARKET-DOOR EXIT THEN THEN
+  MCH C@ IF MCH C@ 1- MCH C! ELSE 2 GENM C! THEN ;                  \ J3
+FAST: ON-DOOR? ( -- f ) COL C@ DOORC C@ =  ROW C@ DOORR C@ = AND ;
+FAST: TORCH? ( -- f ) \ in the dark, not in water
+  DARK C@ 0= IF 0 EXIT THEN
+  0 UPPER? 0= IF ABV2 WET? IF 0 EXIT THEN THEN
+  O_E235 CHANCE ;
+FAST: POINTED \ a torch, or this block becomes a spear trap
+  SK C@ Q_tree = ALTAR? OR  ROW C@ 0= OR  127 ABOVE C@ U< OR IF EXIT THEN
+  ROOF?  ABV MARKS 8 AND 0<> OR  LEFT SOLID? RIGHT SOLID? AND OR  BLW OPEN? OR IF EXIT THEN
+  ON-DOOR? IF EXIT THEN
+  AWAY 0= IF EXIT THEN
+  TORCH? IF ROW C@ 2 - ROW C!  T_tikiTorch PUT  ROW C@ 2 + ROW C!  EXIT THEN
+  O_E239 CHANCE IF SEAM 0= IF SPEARS THEN THEN ;
+FAST: HANGING \ below the block
+  ROW C@ 4 + 255 AND HROWS C@ U< 0= IF EXIT THEN
+  BLW SOLID? BLW2 SOLID? OR IF EXIT THEN
+  BLW WET? BLW2 WET? OR IF EXIT THEN
+  DARK C@ IF O_E271 CHANCE IF 21 BELOW 10 + EXTRA C!  T_scarab BLW BEAST EXIT THEN THEN
+  CEM C@ IF O_E272C ELSE O_E272 THEN CHANCE IF T_bat BLW BEAST THEN ;
+FAST: FACED  ( type -- ) FACING ABV BEAST ;
+FAST: STANDING \ on the block
+  2 UPPER? ABV SOLID? OR IF EXIT THEN
+  CEM C@ IF
+    O_E282 CHANCE IF T_zombie FACED EXIT THEN
+    O_E283 CHANCE IF T_vampire ABV BEAST THEN EXIT THEN
+  ABV WET? IF
+    O_E294 CHANCE IF T_fireFrog FACED EXIT THEN
+    O_E295 CHANCE IF T_frog FACED THEN EXIT THEN
+  O_E289 CHANCE IF MKT C@ 0<> ROW C@ 7 AND 0= AND 0= IF T_manTrap ABV BEAST EXIT THEN THEN   \ none beside the shopkeepers
+  O_E290 CHANCE IF T_caveman ABV BEAST EXIT THEN
+  O_E291 CHANCE IF T_fireFrog FACED EXIT THEN
+  O_E292 CHANCE IF T_frog FACED THEN ;
+PRIM MARKET-WAY -  PRIM POINTED -  PRIM HANGING -  PRIM STANDING -
+FAST: DENIZENS
+  BIG-TREES  INSHOP IF EXIT THEN
+  SELF KIND SK C!  ABV KIND ABOVE C!
+  UNDERGROUND? IF MARKET-WAY ELSE POINTED THEN
+  ALTAR? 0= IF TREASURES THEN
+  COL C@ ROOMCOL OF STARTX C@ =  10 UPPER? AND IF EXIT THEN         \ none in the first room, nor on the floor below it
+  HANGING STANDING ;
+FAST: MONKEY O_E323 CHANCE IF FACING T_monkey PUT THEN ;
+FAST: FISH
+  SELF SOLID? IF EXIT THEN
+  O_E330 CHANCE IF
+    CEM C@ IF T_deadFish PUT EXIT THEN
+    O_piranha CHANCE IF 1 EXTRA C! THEN  T_piranha PUT THEN ;
+: INHABIT
+  DOORMARKS  CEM C@ IF ['] GRAVE 0 EACH-OF THEN  ['] DENIZENS 0 EACH-OF  ['] MONKEY Q_vine EACH-OF
+  WATERS C@ IF ['] FISH Q_water EACH-OF THEN ;
 
 \ --- the same bank: scrSetupWalls and the end ---
+HEX
 CODE SHADE \ A = which look of water, at offset Y
   asl a
   asl a
@@ -592,55 +160,8 @@ CODE SHADE \ A = which look of water, at offset Y
   sta (MB),y
   rts
 END-CODE
-CODE WATERLOOK
-  ldy #BLW
-  lda (KB),y
-  bpl a1
-  lda (MB),y
-  eor #$80
-a1: and #$80
-  sta T2             \ 80: rock below, and dry
-  ldy #ABV
-  lda (MB),y
-  bmi wet
-  lda (KB),y
-  bmi roof
-  lda ROW
-  cmp TOPS
-  bcs a2
-  sta TOPS
-a2: cmp TOPEND
-  bcc a3
-  sta TOPEND
-a3: lda #1             \ the surface
-  ldy #SELF
-  jmp SHADE
-wet: lda T2
-  bpl out
-  ldy #ABV2
-  lda (MB),y
-  bpl roof
-  ldy #O_W378
-  jsr CHANCE
-  bcs roof
-  lda #7
-  ldy #SELF
-  jsr SHADE
-  lda #6
-  ldy #ABV
-  jmp SHADE
-roof: lda T2
-  bpl out
-  lda #4
-  jsr ROLLN
-  clc
-  adc #2
-  ldy #SELF
-  jmp SHADE
-out: rts
-END-CODE
-CODE LADDER? \ is a vine or ladder at offset Y, ROW + A? carry set
-  sta T2
+CODE CLIMBABLE \ is a vine or ladder at offset Y, ROW + A? carry set
+  sta TW
   lda (KB),y
   cmp #Q_vine
   beq yes
@@ -652,7 +173,7 @@ CODE LADDER? \ is a vine or ladder at offset Y, ROW + A? carry set
   clc
   lda ROW
   pha
-  adc T2
+  adc TW
   sta ROW
   lda #Q_vine
   ldy #0
@@ -667,65 +188,22 @@ a1: pla
 no: clc
 yes: rts
 END-CODE
-CODE VINELOOK
-  ldy #SELF
-  lda (KB),y
-  cmp #Q_vine
-  bne out
-  ldy #ABV
-  lda #$FF
-  jsr LADDER?
-  lda #L_sVineSource
-  bcc set
-  ldy #BLW
-  lda #1
-  jsr LADDER?
-  lda #L_sVineBottom
-  bcs out
-set: ldy #SELF
-  sta (LB),y
-out: rts
-END-CODE
-CODE WALLS
-  stx SAVEX
-  lda #<LUSHWALL
-  sta VEC
-  lda #>LUSHWALL
-  sta VEC+1
-  lda #0
-  jsr EACH
-  lda TEMPLES
-  beq a1
-  lda #<TEMPLEWALL
-  sta VEC
-  lda #>TEMPLEWALL
-  sta VEC+1
-  lda #2             \ those that have temple walls
-  jsr EACHSOME
-a1: lda WATERS
-  beq a2
-  lda #<WATERLOOK
-  sta VEC
-  lda #>WATERLOOK
-  sta VEC+1
-  lda #Q_water
-  jsr EACH
-a2: lda #<VINELOOK
-  sta VEC
-  lda #>VINELOOK
-  sta VEC+1
-  lda #Q_vine
-  jsr EACH
-  lda #<BRANCHLOOK
-  sta VEC
-  lda #>BRANCHLOOK
-  sta VEC+1
-  lda #Q_treeBranch
-  jsr EACH
-  jsr TWIGS
-  jsr TOPROWS
-  ldx SAVEX
-  rts
-END-CODE
-: PHASE-LIFE FATE INHABIT FLARES WALLS SPECKS GUARD SIFT KINDS SHARED REPORT PLACED ;
 DECIMAL
+FAST: SURFACE \ TOPROWS wants to know the first and last row that has some
+  ROW C@ TOPS C@ U< IF ROW C@ TOPS C! THEN
+  ROW C@ TOPEND C@ U< 0= IF ROW C@ TOPEND C! THEN
+  1 SELF SHADE ;
+FAST: WATERLOOK
+  ABV WET? 0= ABV SOLID? 0= AND IF SURFACE EXIT THEN
+  BLW SOLID? BLW WET? 0= AND 0= IF EXIT THEN                        \ only on the ground
+  ABV WET? IF ABV2 WET? IF O_W378 CHANCE IF 7 SELF SHADE  6 ABV SHADE EXIT THEN THEN THEN
+  4 BELOW 2 + SELF SHADE ;
+FAST: VINELOOK \ its two ends
+  SELF KIND Q_vine = 0= IF EXIT THEN
+  255 ABV CLIMBABLE 0= IF L_sVineSource SELF LOOK! EXIT THEN
+  1 BLW CLIMBABLE 0= IF L_sVineBottom SELF LOOK! THEN ;
+: WALLS
+  ['] LUSHWALL 0 EACH-OF  TEMPLES C@ IF ['] TEMPLEWALL 2 EACH-MARKED THEN
+  WATERS C@ IF ['] WATERLOOK Q_water EACH-OF THEN
+  ['] VINELOOK Q_vine EACH-OF  ['] BRANCHLOOK Q_treeBranch EACH-OF  TWIGS TOPROWS ;
+: PHASE-LIFE FATE INHABIT FLARES WALLS SPECKS GUARD SIFT KINDS SHARED REPORT PLACED ;

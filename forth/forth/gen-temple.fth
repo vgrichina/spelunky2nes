@@ -6,8 +6,8 @@
 \ trees, 4 for blocks, 8 for stone doors. Other marks: 40 a tomb lord's lower right part, 20 gold bars above, or on
 \ spikes: a statue behind them.
 HEX
-CA CONSTANT DOORLESS \ 1: the golden door is still to come
-C4 CONSTANT DOORODDS
+6FF2 CONSTANT DOORLESS \ 1: the golden door is still to come
+6FF3 CONSTANT DOORODDS
 AE CONSTANT LORD     \ 1: a tomb lord may come
 
 \ --- bank 36: rooms, scrRoomGen4. The plan of each is made in bank 34, gen-plan.fth ---
@@ -27,8 +27,8 @@ CODE STONEPUT \ A = number: oTemple. In the City of Gold there are no gems in it
   jmp WALLPUT
 city: pla
   ldx #L_sGTemple
-  jsr SOLIDPUT
-  jmp ROLL
+  jsr SOLIDX
+  jmp RANDOM
 END-CODE
 CODE BLOCKLOOK \ X = look of blocks
   ldx #L_sPushBlock
@@ -53,7 +53,7 @@ rare: ldx SAVEX
 more: ldy CELLNR
   lda BUF,y
   beq next
-  cmp #FAST
+  cmp #FIRST_RARE
   bcs rare
   tay
   lda jl,y
@@ -84,7 +84,7 @@ half: jsr CHANCE
   jsr SORT
   jsr BLOCKLOOK
   lda #Q_block
-solid: jsr SOLIDPUT
+solid: jsr SOLIDX
   jmp next
 three: ldy #SELF
   lda (KB),y
@@ -114,12 +114,12 @@ lush: lda #2
   jmp next
 lava: lda #Q_water
   ldx #L_sLava
-  jsr SOFTPUT
-  jsr ROLL           \ when it first spurts
+  jsr SOFTX
+  jsr RANDOM           \ when it first spurts
   jmp next
 ladder: lda #Q_ladder
   ldx #L_sLadder
-soft: jsr SOFTPUT
+soft: jsr SOFTX
   jmp next
 top: lda #Q_ladderTop
   ldx #L_sLadderTop
@@ -136,7 +136,7 @@ push: ldy #O_T341
   jsr BLOCKLOOK
   lda #Q_pushBlock
   bne solid
-trap: jsr ROLL
+trap: jsr RANDOM
   lda #Q_trapBlock
   ldx #L_sSkullBlock
   bne solid
@@ -220,7 +220,7 @@ c: jsr AIM
   ldy TRIES
   ldx XOC_LOOK,y
   lda XOC_NUMBER,y
-  jsr SOLIDPUT
+  jsr SOLIDX
   inc COL
   inc TRIES
   lda TRIES
@@ -245,23 +245,22 @@ END-CODE
   O_T366 ODDS? IF T_rubyBig 0 THING! EXIT THEN
   O_T367 ODDS? IF T_sapphireBig 0 THING! EXIT THEN
   O_T368 ODDS? IF T_emeraldBig 0 THING! EXIT THEN BARS ;
-: RARE     ( code -- )
-  COL C@ CC C!  ROW C@ CR C!  FURNITURE
-  DUP C_l_ = IF T_lamp 0 THING! THEN
-  DUP C_p_ = IF T_lampRed 0 THING! THEN
-  DUP C_u_ = IF T_dice 1 6 RAND THING! THEN
-  DUP C_c_ = IF O_T361 ODDS? IF T_chest ELSE T_crate THEN 0 THING! THEN
-  DUP C_t_ = IF LOOT THEN
-  DUP C_x_ = IF SACRIFICE THEN
-  DUP C_X = IF LADY-XOC THEN
-  DUP C_I = IF 1 0 AT-CELL T_goldIdol 0 THING! 0 IDOLMARKS THEN
-  DUP C_both = IF T_damsel 0 THING! 1 0 AT-CELL T_goldIdolMiddle 0 THING! IDOL_MIDDLE IDOLMARKS THEN
-  DUP C_C = IF L_sPushBlock Q_ceilingTrap SOLID! THEN
-  DUP C_door = IF STONEDOOR THEN
-  C_lord = IF T_tombLord GIANT LORDMARKS THEN
-  0 0 AT-CELL ;
+: RARE \ what LETTER stands for
+  C_t_ IS? IF LOOT EXIT THEN                                   \ first: a level can have a hundred
+  FURNITURE
+  C_l_ IS? IF T_lamp 0 THING! EXIT THEN
+  C_p_ IS? IF T_lampRed 0 THING! EXIT THEN
+  C_u_ IS? IF T_dice 1 6 RAND THING! EXIT THEN
+  C_c_ IS? IF O_T361 ODDS? IF T_chest ELSE T_crate THEN 0 THING! EXIT THEN
+  C_x_ IS? IF SACRIFICE EXIT THEN
+  C_X IS? IF LADY-XOC EXIT THEN
+  C_I IS? IF 1 0 AT-CELL T_goldIdol 0 THING! 0 IDOLMARKS EXIT THEN
+  C_both IS? IF T_damsel 0 THING! 1 0 AT-CELL T_goldIdolMiddle 0 THING! IDOL_MIDDLE IDOLMARKS EXIT THEN
+  C_C IS? IF L_sPushBlock Q_ceilingTrap SOLID! EXIT THEN
+  C_door IS? IF STONEDOOR EXIT THEN
+  C_lord IS? IF T_tombLord GIANT LORDMARKS THEN ;
 : PHASE-FILL
-  OPENROOM BEGIN FILL DUP FF = 0 = WHILE RARE REPEAT DROP
+  OPENROOM  BEGIN FILL DUP LETTER C!  FF = 0 = WHILE  CENTRE RARE  0 0 AT-CELL  REPEAT
   LASTROOM? IF PRUNE-ALL ELSE ANOTHER THEN ;
 
 \ --- bank 39: inhabitants, scrInitLevel 194-226 and scrEntityGen 380-519 ---
@@ -295,6 +294,12 @@ a1: lda LEVEL
   sta DOORODDS
 out: rts
 END-CODE
+CODE STONES? \ A = number: carry clear if oTemple
+  sec
+  sbc #Q_temple
+  cmp #STONES
+  rts
+END-CODE
 CODE GOLDEN \ the golden door, on the block here. Nothing breaks that
   lda #0
   sta DOORLESS
@@ -321,10 +326,10 @@ set: cmp #$80        \ a stone door stays
 up: jsr UP
   lda #Q_goldDoor
   ldx #L_sGoldDoor
-  jsr SOFTPUT
+  jsr SOFTX
   jmp DOWN
 END-CODE
-CODE FALLBACK \ T2: none has won, so the first that has air above
+CODE FALLBACK \ TW: none has won, so the first that has air above
   lda DOORLESS
   beq out
   lda ROW
@@ -392,7 +397,7 @@ a2: ldy #SELF
   cmp #3
   bcc spear
   lda DOORODDS
-  jsr ROLLN
+  jsr BELOW
   cmp #0
   beq gate
   dec DOORODDS
@@ -423,7 +428,7 @@ spear: lda SK
   ldy #BLW
   lda (KB),y
   bpl scarab
-  jsr SEAM?
+  jsr SEAM
   bcs scarab
   ldy #O_E420
   jsr CHANCE
@@ -458,7 +463,7 @@ scarab: lda DARK
   jsr CHANCE
   bcs beasts
   lda #21
-  jsr ROLLN
+  jsr BELOW
   clc
   adc #10
   sta EXTRA
@@ -522,9 +527,9 @@ caveman: ldy #O_E465
   beq a3
   ldx #L_sSmashTrapLit
 a3: lda #Q_smashTrap
-  jsr SOLIDPUT
+  jsr SOLIDX
   lda #4             \ which way it will go
-  jsr ROLLN
+  jsr BELOW
   sta EXTRA
   lda #T_smashTrap
   ldy DARK
@@ -749,7 +754,7 @@ CODE PUSHES \ blocks on temple walls and not beside lava, T6: a surface is no la
   bcs out
   ldy #BLW
   lda (KB),y
-  jsr STONE?
+  jsr STONES?
   bcs out
   ldy #LEFT
   jsr lava
