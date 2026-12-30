@@ -176,7 +176,7 @@ CODE TITLE_DOOR
   jmp $DFFD
 END-CODE
 : TITLE-ROOM ( start -- event ) ['] TITLE_DOOR TITLE_BANK WITH-BANK ;
-: BETWEEN ( n -- ) ['] TITLE_DOOR BETWEEN_BANK WITH-BANK ; \ 1 the room after a level, 2 what happens there: its door is at the same place
+: BETWEEN ( n -- ) ['] TITLE_DOOR BETWEEN_BANK WITH-BANK ; \ 1 the room after a level, alive in the interrupt from then on, 2 until he goes on: its door is at the same place
 7E50 CONSTANT BESTS    \ what the battery keeps, 15 bytes, see save.fth; then the sums of this game: killed, saved, whether it began at a shortcut
 7E60 CONSTANT KILLSUM
 7E62 CONSTANT SAVESUM

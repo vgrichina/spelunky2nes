@@ -24,15 +24,18 @@ Test: `node player/test/title.js doors | random | cold | picture`. Every step is
 
 `forth/forth/between.fth`, PRG bank 80 ($D0 at $5116), 7.6 of 8 KB. Its rules are `createTransition` in `reference/front.js`, checked against the GML of oTransition, oPDummy, oDamselKiss and oTunnelMan. `forth/title.sh` builds it together with the title room; `forth/forth/screens.fth` is what both use, `forth/forth/game-text.fth` (numbers, times) is also in bank 22.
 
-`BETWEEN ( n -- )` in game-base.fth, after CURTAIN: `1` shows the room, still empty, for the level that HLEVEL names; then the game changes HLEVEL and makes the next level (one second); `2` is all that happens until the player goes on. MONEY, LIFE, TUNNELS and GIVENS may have changed then. The room is silent, as in the original.
+`BETWEEN ( n -- )` in game-base.fth, after CURTAIN: `1` shows the room for the level that HLEVEL names. From then on the room lives in the interrupt (`BT-TURNS`, a step every second picture), while the game changes HLEVEL and makes the next level; `2` waits until the player goes on. If he presses before the level is there, the room stands still until it is. MONEY, LIFE, TUNNELS and GIVENS may have changed then. The room is silent, as in the original.
 
 | Place | What |
 |---|---|
 | CHR 179-180 | all sprites of the room in one set of 8 KB, made by `forth/tools/between-pack.js` from art's front-sprites |
-| RAM 6600-680F | as in the title room. The generator uses 6600-66B5: meanwhile they are kept at 7D10-7D9F (the blocks' RAM, which BLOCKS-START sets) |
+| RAM 7AD0-7B9F, 7BA8-7BF6, 7C08-7C67, 7D10-7DB2 | the room's own (`between-ram.fth`): the hero's and the blocks' in a level, where no generator writes. What he wears, 7BA0-7BA5, stays |
+| Zero page 22-37 | data stack of the steps and the digits. PTR, DEST, XS, PAD and F0-F5 belong to the generator: `BT_ASIDE` and `BT_BACK` keep them |
 | RAM 7E00 (bank 0) | TUNNELS: how many are paid for, 0-3. The bits are those that the title room reads |
 | RAM 7E01-7E03 | GIVENS: 0 he has not come yet, else dollars for the next tunnel + 1 |
 | RAM 7E10-7E22 | XCOUNTS, of the level: scarabs, idols, skulls and the 16 kinds of killed without a place in KILLS. Order: `extra` in between-pack.js |
+
+What runs in the interrupt must not touch the multiplier nor the generator's RAM. It puts $5115 back to $81, and $5116 to what the shadow at 06CE says. The generators read nothing that the room changes. Test for all this: `node player/test/between-gen.js`: levels made under the room against levels made without it.
 
 TUNNELS and GIVENS are kept in the battery, see below. Test: `node player/test/between.js walk | man | kinds | picture`: every step against the reference, then still pictures: art pixel by pixel, letters, sprites.
 

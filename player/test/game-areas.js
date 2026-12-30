@@ -1081,11 +1081,11 @@ const FAULTS = {
   colour: rom => { for (const b of [72, 73, 74]) rom[16 + b * 0x2000 + 0x505] ^= 1; },
   height: rom => word(rom, 'build/areas/game/area-bank.sym', 'A_HEIGHT', [72, 73, 74]),
   rests: rom => word(rom, 'build/areas/game/area-bank.sym', 'A_RESTING', [72, 73, 74]),
-  map: rom => word(rom, 'build/title/between.sym', 'BT_MAP', [80]),
+  map: rom => swapped(rom, 80, [0xC9, 37, 0x90, 2, 0xA0, 0xE4], 1, 0xFF),      // the room between the levels wipes the end of a high map
   // level 16: with LEVEL=16, the last with LEVEL=15
   sync: rom => word(rom, 'build/olmec-game/olmec-game.sym', 'L_SYNC', [91]),
   bottom: rom => word(rom, 'build/olmec-game/olmec-game.sym', 'L_BOTTOM', [91]),
-  tallkeep: rom => word(rom, 'build/title/between.sym', 'BT_TALLKEEP', [80]),
+  tallkeep: rom => swapped(rom, 80, [0xC9, 55, 0xF0], 1, 0xFF),
 };
 const word = (rom, file, name, banks) => { const at = parseInt(fs.readFileSync(path.join(__dirname, '../..', file), 'latin1').split('\n').find(l => l.slice(5) === name), 16); for (const b of banks) { if (!(at >= 0xC000)) throw Error('no ' + name); rom[16 + b * 0x2000 + at - 0xC000] = 0x60; } };
 function roomFixture(rom) {

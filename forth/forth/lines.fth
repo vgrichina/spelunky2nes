@@ -4,11 +4,6 @@
 \ and the scores (scores.fth). Compiled into the bank of each, LN_BANK. Their hook at TL_NMI is not longer than 70 bytes (hex) then.
 HEX
 HIDE
-662F CONSTANT LN_RECORD  \ its bank
-6630 CONSTANT LN_PLACE   \ high byte of its place there
-67B0 CONSTANT LN_SENDS   \ copy of LN_SEND
-67E8 CONSTANT LN_GETS    \ copy of LN_GET
-
 CODE LN_SEND \ runs at LN_SENDS: TL_ROW to the line whose place BT_TO has written into it; X is lost
   ldy #2
   sty $5104

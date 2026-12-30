@@ -15,10 +15,11 @@ const types = new Map([...fs.readFileSync(GAME + '/items/item-types.fth', 'latin
 let compared = 0, steps = 0, rooms = 0, frames = 0, late = 0; const events = {}, making = [0, 0];
 const roller = s => n => (s = s * 1103515245 + 12345 & 0x7FFFFFFF, (s >> 12) % n);
 
-function machine() {
-  const m = { nes: null, room: null, bad: null }, bank = pack.BANK | 128;
-  const nes = m.nes = createNes(rom, { powerOnSeed: 5, fast: true, watch: ['BETWEEN-MAIN', 'BT-DRAW', 'BT-LEAVE'].map(at), onExec(pc) {
-    if (nes.ram[0x6CE] !== bank || m.bad || !m.room) return;               // other banks have code there too
+function machine(more = { watch: [], onExec() {} }) {   // more: what else to look at, for between-gen.js
+  const m = { nes: null, room: null, bad: null }, bank = pack.BANK | 128, mine = ['BETWEEN-MAIN', 'BT-DRAW', 'BT-LEAVE'].map(at);
+  const nes = m.nes = createNes(rom, { powerOnSeed: 5, fast: true, writes: more.writes, onWrite: more.onWrite, watch: mine.concat(more.watch), onExec(pc) {
+    more.onExec(pc, m);
+    if (!mine.includes(pc) || nes.ram[0x6CE] !== bank || m.bad || !m.room) return;               // other banks have code there too
     try { m.room.exec(pc, nes.state.x); } catch (e) { m.bad = e; }
   } });
   m.byte = (n, i = 0) => { const a = (typeof n === 'number' ? n : at(n)) + i; return a < 0x800 ? nes.ram[a] : nes.prgRam[a - 0x6000]; };
@@ -47,14 +48,14 @@ function run(m, g, pads, { until } = {}) {
       m.put('GMIN', Math.floor(g.before / 2000), 2); m.put(at('GMIN') + 2, g.before % 2000, 2);
       m.poke('TUNNELS', g.stage); m.put(at('TUNNELS') + 1, g.given, 3); m.poke('H_GEAR_LO', g.gear ?? 0); m.poke('CARRY', g.carry ?? 0);
       [...LOOT, ...KILLS].forEach((kind, i) => { const f = pack.from[i], v = g[kind] || 0; if (kind === 'xdamsels') m.poke(MRESCUED, v); else if (f & 0x80) m.poke(0x7E10 + (f & 127), v); else m.poke(at('KILLS') + f, v); });
-      return;
-    }
-    if (pc === at('BETWEEN-MAIN')) {
-      assert.equal(n, 2); making[0]++; making[1] = Math.max(making[1], frames - shown);
       r = createTransition({ ...g, area, tunnel1, tunnel2, xtime: g.steps * 30, time: (g.steps + g.before) * 30 }); return;
     }
+    if (pc === at('BETWEEN-MAIN')) {
+      assert.equal(n, 2); making[0]++; making[1] = Math.max(making[1], frames - shown); return;
+    }
     if (!r) return;
-    assert.equal(x, depth + 2, 'the data stack (its pointer is X)');         // the number has been taken
+    // The game's own data stack, from which the number has been taken; the steps come in the interrupt and have one of their own
+    assert.equal(x, pc === at('BT-LEAVE') || !k ? depth + 2 : at('BT_STACK'), 'the data stack (its pointer is X)');
     if (before !== null) { r.step(before); steps++; compare(m, r, g, `step ${k}, buttons ${before}, of ${JSON.stringify(g)}`); }
     if (r.event) { assert.equal(pc, at('BT-LEAVE'), 'he goes on'); done = 'next'; events.next = (events.next || 0) + 1; assert.equal(m.byte('LIFE'), Math.min(99, g.life + r.life), 'hearts'); m.room = null; return; }
     assert.equal(pc, at('BT-DRAW'), `the room ends after step ${k}`);

@@ -1,20 +1,10 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ screens.fth: what the title room (title.fth), the scores (scores.fth) and the walk between the levels (between.fth) have in common: a picture of the
-\ banks 81-84 on the screen, its colours, the steps. Compiled into the bank of each. RAM 6640-66CF, 6740-680F, 660C and 6621 here.
+\ banks 81-84 on the screen, its colours, the steps. Compiled into the bank of each,
+\ behind their RAM: screens-ram.fth, or between-ram.fth.
 HEX
 HIDE
-660C CONSTANT TL_LEVEL   \ darkness on the screen, 0 none - 4 black
-6621 CONSTANT TL_LAST    \ tick in which the step began
-6640 CONSTANT TL_OAM     \ for the interrupt: sprites, colours, a line
-6641 CONSTANT TL_PALGO
-6642 CONSTANT TL_ROWGO
-6643 CONSTANT TL_X
-6650 CONSTANT TL_PAL     \ as in the picture
-6670 CONSTANT TL_NOW     \ darkened
-6690 CONSTANT TL_ROW     \ a line of the picture: 32 letters, 32 ExRAM bytes
-6740 CONSTANT TL_NMI     \ up to 680F: a copy of the picture's hook, as its bank is not there in every NMI
-
 CODE TL_COLOURS \ A = darkness 0-4: every step takes one row of the colour table off
   sta TL_LEVEL
   asl a

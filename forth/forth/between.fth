@@ -5,56 +5,16 @@
 \ createTransition in reference/front.js, player/test/between.js compares. A bank of its own, 80, compiled after the game: forth/title.sh.
 \ forth/tools/between-pack.js makes the pictures (between-data.fth).
 \ BETWEEN-MAIN ( n -- ), door at DFFD. The caller has called CURTAIN. START_BANK is mapped again at the end.
-\   1 shows the room of the level HLEVEL that is done, still empty: the next level can be made meanwhile
-\   2 all that happens there, until the player goes on. MONEY, LIFE, TUNNELS and GIVENS may have changed then
+\   1 shows the room of the level HLEVEL that is done. From then on the interrupt keeps it alive (BT-TURNS), while the next level is made
+\   2 waits until the player goes on. MONEY, LIFE, TUNNELS and GIVENS may have changed then: no generator reads them
 HEX
 HIDE
 7E00 CONSTANT TUNNELS    \ how many are paid for: bit 0 the way to 5, bit 1 the way to 9, both the way to 13
 7E01 CONSTANT GIVENS     \ for the next one: 0 he has not come yet, else dollars given + 1; 3 bytes
 7D90 CONSTANT XBASE
-6600 CONSTANT BT_PHASE   \ drawLoot + 2: 0 the level, 1 its time, 2 loot, 3 kills, 4 all
-6601 CONSTANT BT_EVENT   \ 1 he goes on, 2 a test has set WISH
-6602 CONSTANT BT_ALOOT   \ alarms: steps to go, 0 = off
-6603 CONSTANT BT_APHASE
-6604 CONSTANT BT_AWALK
-6605 CONSTANT BT_HEART   \ steps for which it is there
-6606 CONSTANT BT_HURRY
-6607 CONSTANT BT_SPRITE  \ 0 runs, 1 stands, 2 goes through the door, 3 is not there
-6608 CONSTANT BT_IMAGE
-6609 CONSTANT BT_X
-660A CONSTANT BT_STOPPED
-660B CONSTANT BT_DAMSEL  \ 0 none, 1 waits, 2 kisses, 3 has kissed
-660D CONSTANT BT_DIMAGE  \ in halves
-660E CONSTANT BT_TALK    \ of the tunnel man: FF he is not there, 0 waits, 1 greets, 2 asks, 3 some, 4 nothing, 5 all
-660F CONSTANT BT_WAIT
-6610 CONSTANT BT_HELD
-6611 CONSTANT BT_WAY     \ 1 up, FF down
-6612 CONSTANT BT_DONATE  \ 3 bytes each
-6615 CONSTANT BT_OWED
-6618 CONSTANT BT_COUNTED
-661B CONSTANT BT_KIND    \ the one that is counted: 0-14 loot, 15-38 kills
-661C CONSTANT BT_LEVEL
-661D CONSTANT BT_DIRTY   \ lines to be written: time, loot, kills, money, then 25-28
-661E CONSTANT BT_PAGE    \ of loot, of kills: five kinds have room
-6620 CONSTANT BT_PAGETIME
-6622 CONSTANT BT_N       \ kinds so far, of loot, of kills
-6624 CONSTANT BT_ICON    \ kinds that show: 5 of loot, 5 killed; FF none
-662E CONSTANT BT_HEARTY
-6631 CONSTANT BT_NUMBER  \ 3
-6634 CONSTANT BT_HOLD    \ picture of what he holds, FF nothing
-6635 CONSTANT BT_CAPE
-6636 CONSTANT BT_PX
-6637 CONSTANT BT_PY
-6638 CONSTANT BT_S       \ 5 for BT_LIST and BT_DRAW
-663D CONSTANT BT_COL
-663E CONSTANT BT_DAMS_FRAME
-7D10 CONSTANT BT_KEPT   \ 90 bytes, only while the next level is made: BSTAT and what follows it, which BLOCKS-START sets
-7C80 CONSTANT BT_ROWS   \ 24, behind BT_LEFT in H_BLOCKS
-66D0 CONSTANT BT_LEFT    \ 39 kinds: still to be counted
-6710 CONSTANT BT_SHOWN   \ and counted
 
 \ --- the picture ---
-CODE BT_DAMS_BACK \ A = backdrop pose. Called during vblank when this bank is mapped.
+CODE BT_DAMS_BACK \ A = backdrop pose. Called during vblank.
   asl a
   asl a
   tay
@@ -75,59 +35,6 @@ CODE BT_DAMS_BACK \ A = backdrop pose. Called during vblank when this bank is ma
   lda BT_DAMS_TILES+3,y
   sta $2007
   rts
-END-CODE
-CODE BT_HOOK \ runs at TL_NMI
-  lda TL_OAM
-  beq nosprites
-  lda #0
-  sta TL_OAM
-  sta $2003
-  lda #2
-  sta $4014
-nosprites: lda #0
-  sta OAMREADY
-  bit $2002
-  lda TL_PALGO
-  beq nocolours
-  lda #$3F
-  sta $2006
-  lda #0
-  sta $2006
-  sta TL_PALGO
-  tax
-colour: lda TL_NOW,x
-  sta $2007
-  inx
-  cpx #32
-  bne colour
-  beq scroll
-nocolours: lda TL_ROWGO
-  beq damsel
-  jsr LN_SENDS
-  bne scroll
-damsel: lda BT_DAMS_FRAME
-  beq done
-  ldx MAPPER_BANK
-  cpx #BETWEEN_BANK
-  bne done
-  jsr BT_DAMS_BACK
-scroll: lda #$3F
-  sta $2006
-  lda #0
-  sta $2006
-  sta $2006
-  sta $2006
-  sta $2005
-  sta $2005
-done: jmp A_EVERY_PICTURE
-END-CODE
-CODE BT_COPIES
-  ldy #$6F
-h: lda BT_HOOK,y
-  sta TL_NMI,y
-  dey
-  bpl h
-  jmp LN_COPIES
 END-CODE
 CODE BT_TILES ( area -- ) \ all sprites are in one set of 8 KB
   ldy HHERO
@@ -1229,120 +1136,147 @@ light:
   lda #3
   jmp TL_COLOURS
 END-CODE
-CODE BT_SLEEP \ the generator uses 6600-66B5: what is there goes to the blocks' RAM, and the interrupt only counts and plays
-  lda #0
-  sta NMIHOOK+1
-  lda #<A_SOUND_TICK
-  sta NMIHOOK
-  lda #>A_SOUND_TICK
-  sta NMIHOOK+1
-  ldy #$8F
-l: lda BT_PHASE,y
-  sta BT_KEPT,y
-  dey
-  cpy #$FF
-  bne l
-  ldy #$66             \ the generator of levels 5-16 uses 6600-67FF
-m: lda BT_LEFT,y
-  sta H_BLOCKS,y
-  dey
-  bpl m
-  rts
-END-CODE
-CODE BT_TALLKEEP \ level 16's KIND goes on to 6905: 6600-68FF wait in PRG-RAM bank 2, where they belong too (game-olmec.fth)
-  ldy GEN_ROWS
-  cpy #55
-  bne e
-  ldy #2
-  sty $5115
+CODE BT_WIPE \ 6600-680F: the light's and others' in the levels, who take it as empty. But a map of more than 36 rows ends at 66E3, level 16's at 6905
+  lda GEN_ROWS
+  cmp #55
+  beq e
   ldy #0
-l:
-  lda $6600,y
-  sta $A600,y
-  lda $6700,y
-  sta $A700,y
-  lda $6800,y
-  sta $A800,y
+  cmp #37
+  bcc few
+  ldy #$E4
+few: lda #0
+l: sta $6600,y
   iny
   bne l
-  ldy #$81
-  sty $5115
-e: rts
-END-CODE
-CODE BT_WAKE \ and a map of more than 36 rows, which ends at 66E3 at most, goes to the blocks' RAM meanwhile
-  jsr BT_TALLKEEP
-  ldy #$23
-k: lda $66C0,y
-  sta BT_ROWS,y
-  dey
-  bpl k
-  ldy #$2F
-n: lda $6690,y
-  sta BT_KEPT+$90,y
+m: sta $6700,y
+  iny
+  bne m
+  ldy #15
+n: sta $6800,y
   dey
   bpl n
-  ldy #$8F
-l: lda BT_PHASE,y
-  pha
-  lda BT_KEPT,y
-  sta BT_PHASE,y
-  pla
-  sta BT_KEPT,y
-  dey
-  cpy #$FF
-  bne l
-  ldy #$66
-m: lda H_BLOCKS,y
-  sta BT_LEFT,y
-  dey
-  bpl m
-  jsr BT_COPIES
-  lda #0
-  sta TL_OAM
-  sta TL_PALGO
-  sta TL_ROWGO
-  sta NMIHOOK+1
-  lda #<TL_NMI
-  sta NMIHOOK
-  lda #>TL_NMI
-  sta NMIHOOK+1
-  rts
-END-CODE
-CODE BT_MAP \ these rows come back
-  lda GEN_ROWS
-  cmp #37
-  bcc e
-  cmp #55
-  bne some
-  ldy #2
-  sty $5115
-  ldy #0
-t:
-  lda $A600,y
-  sta $6600,y
-  lda $A700,y
-  sta $6700,y
-  lda $A800,y
-  sta $6800,y
-  iny
-  bne t
-  ldy #$81
-  sty $5115
-  rts
-some: ldy #$BF
-l: lda BT_KEPT,y
-  sta $6600,y
-  dey
-  cpy #$FF
-  bne l
-  ldy #$23
-k: lda BT_ROWS,y
-  sta $66C0,y
-  dey
-  bpl k
 e: rts
 END-CODE
-: BT-SHOW \ the room, and nobody in it
+: BT-DRAW  0 BT_DRAW BT-WRITE ;
+: BT-STEP
+  X_TAKE_PAD COLD_BANK WITH-BANK TL_EDGES
+  BT_STEP
+  WISH @ IF 2 BT_EVENT C! THEN
+  BT_EVENT C@ 0= IF BT-DRAW THEN ;
+CODE BT_SHARED \ zero page that the generators use too
+  .byte PTR PTR+1 DEST DEST+1 XS PAD $F0 $F1 $F2 $F3 $F4 $F5
+END-CODE
+CODE BT_ASIDE \ the interrupted program's zero page, bank and data stack make room
+  inc BT_BUSY
+  ldy #11
+l: ldx BT_SHARED,y
+  lda 0,x
+  sta BT_KEPT,y
+  dey
+  bpl l
+  lda MOBS_HOME
+  sta BT_HOME
+  lda #BETWEEN_BANK
+  sta MOBS_HOME
+  lda BT_PAD
+  sta PAD
+  ldx #BT_STACK
+  rts
+END-CODE
+CODE BT_BACK \ and come back
+  lda PAD
+  sta BT_PAD
+  lda BT_HOME
+  sta MOBS_HOME
+  ldy #11
+l: ldx BT_SHARED,y
+  lda BT_KEPT,y
+  sta 0,x
+  dey
+  bpl l
+  lda BT_EVENT         \ not 0: that was the last step
+  sta BT_BUSY
+  rts
+END-CODE
+: BT-TURNS \ called at the end of the interrupt: one of the two pictures of a step. If it takes longer than a picture, the next follows at once.
+  BT_ASIDE             \ an interrupt that comes meanwhile only shows and plays
+  BEGIN
+    TICKS C@ BT_BEGAN C! PADS
+    BT_SECOND C@ IF 0 BT_SECOND C! 1 BT_DRAW BT-WRITE ELSE 1 BT_SECOND C! BT-STEP THEN
+  BT_EVENT C@ TICKS C@ BT_BEGAN C@ = OR UNTIL
+  BT_BACK ;
+CODE BT_CALL
+  jmp (BT_LIVES)
+END-CODE
+CODE BT_HOOK \ runs at TL_NMI
+  lda TL_OAM
+  beq nosprites
+  lda #0
+  sta TL_OAM
+  sta $2003
+  lda #2
+  sta $4014
+nosprites: lda #0
+  sta OAMREADY
+  bit $2002
+  lda TL_PALGO
+  beq nocolours
+  lda #$3F
+  sta $2006
+  lda #0
+  sta $2006
+  sta TL_PALGO
+  tax
+colour: lda TL_NOW,x
+  sta $2007
+  inx
+  cpx #32
+  bne colour
+  beq scroll
+nocolours: lda TL_ROWGO
+  beq damsel
+  jsr LN_SENDS
+  bne scroll
+damsel: lda BT_DAMS_FRAME
+  beq done
+  lda #BETWEEN_BANK    \ any bank can be there now
+  sta $5116
+  lda BT_DAMS_FRAME
+  jsr BT_DAMS_BACK
+  lda MAPPER_BANK
+  sta $5116
+scroll: lda #$3F
+  sta $2006
+  lda #0
+  sta $2006
+  sta $2006
+  sta $2006
+  sta $2005
+  sta $2005
+done: jsr A_EVERY_PICTURE
+  lda BT_BUSY
+  bne out
+  lda MAPPER_BANK
+  pha
+  lda #BETWEEN_BANK
+  sta MAPPER_BANK
+  sta $5116
+  jsr BT_CALL
+  pla
+  sta MAPPER_BANK
+  sta $5116
+out: rts
+END-CODE
+CODE BT_COPIES
+  ldy #$90
+h: lda BT_HOOK-1,y
+  sta TL_NMI-1,y
+  dey
+  bne h
+  jmp LN_COPIES
+END-CODE
+: BT-SHOW \ the room; then he comes in
+  1 BT_BUSY C! ['] BT-TURNS 2 + BT_LIVES !
   BT_CLEAR CLOCK ADD-KILLS ADD-SAVES BT_COUNTS HLEVEL C@ BT_LEVEL C! BT_MANCOMES BT_HOLDS
   8 BT_X C! A BT_ALOOT C! 1E BT_APHASE C! 3 BT_SPRITE C! BT_LEFT B + C@ IF 1 BT_DAMSEL C! THEN
   BT_LISTS
@@ -1352,23 +1286,17 @@ END-CODE
   E LN_ROW S"             " 12 FF LN_TEXT LN_NOW
   0 BEGIN DUP BT-LINE LN_NOW 1 + DUP 4 = UNTIL DROP
   BT_LIGHT 0 BT_DRAW TL_ON
-  TL-FADE-TWO TL-FADE-IN TL-FADE-TWO TL-FADE-IN TL-FADE-TWO TL-FADE-IN TL-FADE-TWO BT_SLEEP ;
+  TL-FADE-TWO TL-FADE-IN TL-FADE-TWO TL-FADE-IN TL-FADE-TWO TL-FADE-IN TL-FADE-TWO
+  0 BT_SPRITE C! FF IN C! PADS TL_EDGES PAD C@ BT_PAD C!
+  BT-DRAW 1 BT_SECOND C! 0 BT_BUSY C! ;
 SHOW
-: BT-DRAW  0 BT_DRAW BT-WRITE LN_HALF 1 BT_DRAW BT-WRITE ;
 : BT-GO
-  BT_WAKE
-  0 BT_SPRITE C!
-  FF IN C! PADS TL_EDGES TICKS C@ TL_LAST C!
-  BEGIN
-    BT-DRAW TL_REST
-    X_TAKE_PAD COLD_BANK WITH-BANK TL_EDGES
-    BT_STEP
-    WISH @ IF 2 BT_EVENT C! THEN
-  BT_EVENT C@ UNTIL
+  BEGIN BT_EVENT C@ UNTIL
+  BT_PAD C@ PAD C!     \ what is held now is not pressed anew in the next level
   BT_DAMSEL C@ BT_EVENT C@ 1 = AND IF LIFE C@ 1 + 63 MIN LIFE C! THEN ;
 : BT-LEAVE
   1 TL_DARK TL-FADE-TWO 2 TL_DARK TL-FADE-TWO 3 TL_DARK TL-FADE-TWO 4 TL_DARK
-  0 LOADMASK ! WAIT-TICK WAIT-TICK A_EVERY_PICTURE 2 - NMI-HOOK! TL_WIPE BT_MAP ;
+  0 LOADMASK ! WAIT-TICK WAIT-TICK A_EVERY_PICTURE 2 - NMI-HOOK! BT_WIPE ;
 : BETWEEN-MAIN ( n -- )
   BETWEEN_BANK MOBS_HOME C!
   1 = IF BT-SHOW ELSE BT-GO BT-LEAVE THEN
