@@ -66,6 +66,9 @@ go: sta MGO
   tya
   sta OVXH,x
   jsr MMOVE
+  lda MUNAL            \ the next piece: which blocks are near there
+  beq piece
+  jsr MNEAR
   jmp piece
 rest: lda MGO
   sta OVXH,x
