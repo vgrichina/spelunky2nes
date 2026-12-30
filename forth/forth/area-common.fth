@@ -57,16 +57,15 @@ CODE AFIRST \ X = slot of a new one of ours: the values that do not depend on wh
   cpy #AT_ALIEN
   beq ices
   cpy #AT_UFO
-  beq ices
+  beq ufo
   cpy #AT_YETIKING
   beq king
   cpy #AT_ALIENBOSS
   beq boss
   cpy #AT_YETI
   bne n0
-ices: cpy #AT_UFO
-  bne ices0
-  lda OFACE,x          \ 1: to the left
+  beq ices
+ufo: lda OFACE,x          \ 1: to the left
   lsr a
   ror a
   sta AYB,x
@@ -77,7 +76,7 @@ ices: cpy #AT_UFO
   rts
 king: lda #4           \ to the right
   sta APIC,x
-  bne ices0
+  bne ices
 boss: lda #100         \ to the left, and no wave for 100 steps
   sta AYA,x
   lda #0
@@ -85,10 +84,10 @@ boss: lda #100         \ to the left, and no wave for 100 steps
   jsr fast
   dec OFACE,x
   rts
-ices0: lda #0
+ices: lda #0
   sta AYA,x
   sta AYB,x
-  beq speeds
+  beq fast
 n0: cpy #AT_PIRANHA
   bne n1
   lda OFACE,x          \ of this one 1 is left
@@ -119,10 +118,6 @@ mouth: lda #0          \ to the left, always
   lda #$FF
   sta $7F6E
   bne small
-speeds: jsr fast
-  rts
-big: jsr fast
-  jmp small
 fast: lda #2           \ 2.5 to the right
   sta OVXH,x
   lda #128
@@ -131,6 +126,7 @@ fast: lda #2           \ 2.5 to the right
   adc #0               \ 1
   sta OFACE,x
   rts
+big: jsr fast
 small: ldy #15         \ a record for what the arrays have no place for; if all are in use, the first one twice
 free: lda $7F5B,y      \ AR2 of area-more.fth
   beq found
@@ -516,8 +512,7 @@ kings: jsr AKINGHIT
 thing2: jmp thing
 yeti: ldy AP0+3
   cpy #4
-  bne usual
-  jmp thing
+  beq thing2
 usual: ldy AP0+3
   cpy #3
   bcs lessby

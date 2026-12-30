@@ -1,8 +1,8 @@
 # stitch: one Forth source for the NES and the Game Boy Color
 
-Compiles creature rules for both processors: the snake, the bat, the spider that hangs and jumps, and the caveman. `tools/cross.js` calls it
-while building, for words that start with `FAST:` and for a line `.fast WORD file.fth jmp THERE` in a CODE word, as in
-`forth/forth/mobs.fth`. No generated code is kept.
+Compiles creature rules for both processors: the snake, the bat, the spider that hangs and jumps, the caveman, the skeleton, frog and zombie. `tools/cross.js`
+calls it while building, for a line `.fast WORD file.fth rts` in a CODE word, as in `forth/forth/mobs.fth`, and for words that start
+with `FAST:`, see `forth/DIALECT.md`. No generated code is kept.
 
 ## The dictionary
 
@@ -10,7 +10,7 @@ while building, for words that start with `FAST:` and for a line `.fast WORD fil
 |---|---|---|
 | 1. Arithmetic and memory, one short assembly text per processor | `words.fth` | `MIN MAX CLAMP CABS TOPBIT SIDE YES COLUMN NEAR? TOP2BITS +! -!`, each with its meaning in plain Forth |
 | 2. What a creature can ask and do, one file per console | `world-nes.fth`; the Game Boy's `world-gbc.fth` is in that project | `STATUS TIMER FACING ROLL BELOW 1-IN-100? BUMPED? LOOK-DOWN FLOOR-LEFT? FLOOR-RIGHT? WALL-LEFT? WALL-RIGHT? X-SPEED! STAND`; whole tasks `LOOK-AROUND MOVES FALLS STUCK? SQUASHED? MEETS-BLOCKS FIND-HERO TOUCH-HERO`; for bat and spiders `Y-SPEED! CEILING? ON-FLOOR? HERO-WITHIN? HERO-NEAR? FLY-TO-HERO BECOMES` and more |
-| 3. The rules, shared | `snake.fth bat.fth spider.fth caveman.fth` | `SNAKE BAT SPIDER-HANGS SPIDER CAVEMAN`, each a whole step |
+| 3. The rules, shared | `snake.fth bat.fth spider.fth caveman.fth skeleton.fth hopper.fth alien.fth yeti.fth mantrap.fth` | `SNAKE BAT SPIDER-HANGS SPIDER CAVEMAN BONES SKELETON HOPPER ALIEN YETI MAN-TRAP`, each a whole step |
 
 Movement, collision, distances, the way to the hero and touching him stay in assembly on each console: the rules decide, the
 routines measure and act.

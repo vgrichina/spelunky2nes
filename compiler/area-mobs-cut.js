@@ -69,9 +69,8 @@ END-CODE
     edit(F + 'mobs-shop.fth', '  jmp MKTOUCH\nbeside:', '  jmp MKCONTACT\nbeside:');
     const humans = read(path.join(dir, F + 'mobs-big.fth'));
     // Skeletons use the same overlap and reach as the small Mines animals.
-    edit(F + 'mobs-big.fth', find('MSKELETON'), word(humans, 'MSKELETON').replace(
-      /  jsr MTOUCH\n[^]*?END-CODE/m,
-      '  jsr MOVERLAP\n  bcc out\n  lda MDXL\n  clc\n  adc #4\n  cmp #25\n  bcs out\n  jmp CCONTACT\nout: rts\nEND-CODE'));
+    edit(F + 'mobs-big.fth', find('MRATTLES'),
+      'CODE MRATTLES\n  jsr MOVERLAP\n  bcc out\n  lda MDXL\n  clc\n  adc #4\n  cmp #25\n  bcs out\n  jmp CCONTACT\nout: rts\nEND-CODE\n');
     edit(F + 'mobs-big.fth', find('MHUMAN'), bridge('CCONTACT') + word(humans, 'MHUMAN').replace(/  lda H_STATE\n[^]*?END-CODE/m,
       '  jmp CCONTACT\nfar: rts\nEND-CODE'));
   }
@@ -131,7 +130,7 @@ END-CODE
   write(path.join(out, 'comes.fth'), ['MCOMES', 'MGOES', 'MSWEEP'].map(n => word(shop, n)).join(''));   // bank 52
   write(path.join(out, 'born.fth'), word(read(path.join(ours, 'area-ufo.fth')), 'ABORN'));   // bank 48
   write(path.join(out, 'toward.fth'), ['AAIM', 'ATOWARDS'].map(n => word(read(path.join(ours, 'area-fish.fth')), n)).join(''));   // bank 47
-  write(path.join(out, 'brother.fth'), ['AICEWAITS', 'ASIDES', 'AGOES', 'AFARTURN', 'ALETGO'].map(n => word(read(path.join(ours, 'area-ice.fth')), n)).join(''));   // bank 50: the hawkman has them of the yeti
+  write(path.join(out, 'brother.fth'), ['AICEWAITS', 'ASIDES', 'AGOES', 'AFARTURN', 'ALETGO'].map(n => word(read(path.join(ours, 'area-ice.fth')), n)).join(''));   // banks 42 and 50: man trap and hawkman have them of the yeti
   const parts = (f, ...names) => names.map(n => word(read(path.join(ours, f)), n)).join('');   // bank 51: the tomb lord has them of the kings, of ray and UFO, and of the hawkman
   write(path.join(out, 'lord.fth'), 'HEX\n' + parts('area-king.fth', 'ABIGGAPS', 'AOUT', 'ATALL', 'AMEETBIG', 'ABITEUP', 'ALOOK4') + parts('area-ufo.fth', 'ABORN', 'ASEEN', 'APUT', 'AFLIES', 'AHITS', 'ASEARCH').replace(/^  sta AY[AB],x\n(?=[^]*?CODE ASEEN)/gm, '').replace(/AYB/g, 'MTIME') + parts('area-hawk.fth', 'ADROWNS') + 'DECIMAL\n');
   // the test ROM has four commands more, 15: LAVA-SPURTS, 14: LAVA-INIT, 13: MAGMA-STEP, 12: CREATURE_RISES. MT_SLOT = slot, and what comes out; the type lies in 7210

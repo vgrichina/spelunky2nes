@@ -691,7 +691,8 @@ stands: lda #0
   jmp s1
 goes: lda #3
   sta MSTAT,x
-s1: jsr ANEAR64
+s1: lda #16            \ 64 pixels
+  jsr ACLOSER
   bcs over
   lda #1
   sta MSTAT,x
@@ -837,7 +838,8 @@ c2: lda H_Y            \ he is below it and near
   bcc over3
   ora MT
   beq over3
-  jsr ANEAR64
+  lda #16
+  jsr ACLOSER
   bcs over3
   lda #30
   jsr jumpsoff

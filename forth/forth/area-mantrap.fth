@@ -15,16 +15,6 @@ CODE ATRAPBOX \ A = 16 * the number of its box
   lda #16
 high: rts
 END-CODE
-CODE ATRAPWAITS \ stands for 20 + roll(31)
-  lda #0
-  sta MSTAT,x
-  lda #31
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
-  rts
-END-CODE
 CODE AFX_MANTRAP \ no effect in the creature test; its doorway is filled by compiler/area-beasts.js
   rts
   .byte 0 0 0 0 0 0
@@ -136,7 +126,7 @@ over: lda AR2,y
 wakes: lda OHP,x
   beq no
   bmi no
-  jsr ATRAPWAITS
+  jsr APAUSES
   lda MSGX
   beq no
   jsr APLACE           \ out of the wall: the cells of where he carries it
@@ -513,43 +503,8 @@ CODE ATRAP_LATE
   jsr ATRAP_RESTORE
   jmp ACONTACT_RANDOM_OUT
 END-CODE
-CODE AMANTRAP \ the creature in slot X. A = 0: done
-  jsr ASPLIT
-  cpx MHOLDS
-  bne free
-  jsr ACARRIED
-  jsr ATRAPBOX
-  sta MBOX
-  lda MSTAT,x
-  cmp #98
-  bne h1
-  lda #1
-  jsr ASTUNOVER
-  bcs gone
-h1: jsr AJOIN
-  lda #0
-  rts
-free: jsr ATURN
-  pha
-  jsr ATRAPBOX
-  jsr MLOAD
-  pla
-  jsr turns
-  beq h1
-  ldy #8
-  lda APIC,x
-  cmp #AP_MANTRAP+1    \ this picture is 32 wide
-  bne w16
-  ldy #16
-w16: lda #154
-  jsr AWIDER
-  jsr AMOVE
-  lda AGRAV
-  jsr MFALL
-  lda OHP,x
-  beq dies
-  bpl lives
-dies: ldy AREC
+CODE ATRAPDIES \ who was in it comes out
+  ldy AREC
   lda AR2,y
   and #2
   beq d1
@@ -562,180 +517,14 @@ dies: ldy AREC
   lda #$40
   ora AFLUNG
   sta AFLUNG
-d1: jsr ASPITS
+d1: jmp ASPITS
+END-CODE
+CODE ATRAP \ the rule: forth/stitch/mantrap.fth
+  .fast MAN-TRAP mantrap.fth rts
+END-CODE
+CODE AMANTRAP \ the creature in slot X. A = 0: done
+  jsr ATRAP
   lda #0
   rts
-gone: lda #0
-  rts
-lives: lda MSTAT,x
-  cmp #98
-  beq stun
-  ldy MCB
-  beq m1
-  ldy #0
-  tya
-  sta OVYL,x
-  sta OVYH,x
-  lda MSTAT,x
-m1: cmp #1
-  bcc stands
-  bne settles
-  jmp walks
-turns: cmp #2          \ A of ATURN. 2: walks one step more now, or waits one less
-  bne t9
-  lda MSTAT,x
-  beq t8
-  cmp #1
-  bne t7
-  jsr AMOVE
-t7: lda #1
-  rts
-t8: lda MTIME,x
-  cmp #2
-  bcc t7
-  dec MTIME,x
-  bcs t7
-t9: cmp #0
-  bne t7
-  lda MSTAT,x          \ 0: left out if it stands or walks
-  cmp #2
-  bcs t7
-  lda #0
-  rts
-stun: lda #AP_MANTRAP+3
-  sta APIC,x
-  sta MFLY
-  lda MCB
-  beq tumbles
-  lda #0
-  jsr ASTUNOVER
-  bcs gone
-  lda MSTAT,x
-  cmp #98
-  bne settles
-tumbles: jsr ATUMBLE
-  lda #16
-  sta MBOX
-  jsr AAGAIN
-settles: lda MCB
-  beq s1
-  jsr ADRAG
-s1: jsr AINWALL
-  bcc s2
-  lda OYL,x            \ out of the ground
-  sec
-  sbc #2
-  sta OYL,x
-  bcs s3
-  dec OYH,x
-s3: jsr APLACE
-  lda #2
-  ora OSTATUS,x
-  sta OSTATUS,x
-s2: lda MSTAT,x
-  cmp #96
-  bcs touch
-  lda #AP_MANTRAP
-  sta APIC,x
-touch: jmp touches
-stands: lda MTIME,x
-  beq goes
-  dec MTIME,x
-  bne settles
-goes: jsr MROLL
-  asl a
-  lda #0
-  rol a
-  sta OFACE,x
-  inc MSTAT,x
-  bne settles
-walks: lda MCL
-  ora MCR
-  beq w0
-  jsr AFLIP
-w0: lda MNB
-  beq w1
-  lda MW0              \ blocks off the grid: into the cells at its four corners
-  sta MR0
-  lda MW1
-  sta MR1
-  jsr MFEET
-w1: lda MXL            \ the column of x - 1
-  and #15
-  beq c0
-  lda #$44
-  bne c1
-c0: lda #$88
-c1: sta MT
-  ldy #0               \ MSGX: bit 0 floor to the left, bit 1 wall there; MSGY the same to the right
-  and MW1
-  and #$F0
-  beq l1
-  iny
-l1: lda MT
-  and MW0
-  and #$0F
-  beq l2
-  iny
-  iny
-l2: sty MSGX
-  ldy #0
-  lda MW1
-  and #$20
-  beq r1
-  iny
-r1: lda MW0
-  and #2
-  beq r2
-  iny
-  iny
-r2: sty MSGY
-  lda MNB
-  beq r4
-  lda MR0
-  sta MW0
-  lda MR1
-  sta MW1
-r4: lda OFACE,x
-  bne toright
-  lda MSGX
-  bne turned
-  beq turns1
-toright: lda MSGY
-  bne turned
-turns1: jsr AFLIP
-turned: ldy MSGX
-  dey
-  beq moves            \ floor and no wall: it can go there
-  ldy MSGY
-  dey
-  beq moves
-  lda MSGX             \ neither to the left nor to the right
-  lsr a
-  sta OFACE,x
-  lda #0
-  sta OVXH,x
-  sta OVXL,x
-  beq rolls
-moves: lda #1
-  jsr AFORWARD
-rolls: lda #100
-  jsr MROLLN
-  cmp #0
-  bne r3
-  sta OVXL,x
-  sta OVXH,x
-  jsr ATRAPWAITS
-r3: jmp settles
-touches: jsr AMEETS
-  bcc finish
-  lda MDXL
-  cmp #17
-  bcs finish
-  jsr AJOIN
-  jsr ATRAP_OFFER
-  lda #0
-  rts
-finish: jmp ATRAP_FINISH
 END-CODE
 DECIMAL

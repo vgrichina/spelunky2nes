@@ -570,6 +570,14 @@ sety: sta MAY
 far: sec
   rts
 END-CODE
+CODE ACLOSER \ A = square of a distance / 256: carry clear if there are fewer pixels between the two pictures. 16 is 64 pixels, 9 is 48
+  sta MC0
+  jsr AGAPS
+  bcs far
+  jsr MSQUARE
+  cmp MC0
+far: rts
+END-CODE
 CODE AMEETS \ carry set, the pictures overlap and his x is at most 12 from our middle
   sec                  \ most are far away: that is seen here, and MDXL .. MDYH are made only for the others
   lda H_X

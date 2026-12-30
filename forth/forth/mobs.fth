@@ -1846,21 +1846,6 @@ CODE MBAT
 END-CODE
 
 \ --- spider ---
-CODE MBECOME \ A = kind: the same slot is another creature now, made last
-  sta OTYPE,x
-  lda #$0A
-  sta OFL,x
-  lda #$FF
-  sta OSOURCE,x
-  lda #1
-  sta OFACE,x
-  lda #0
-  sta MSTAT,x
-  sta MTIME,x
-  lda #2
-  sta MFATE
-  rts
-END-CODE
 CODE MHANG \ hangs until the hero is under it. Then the same slot becomes a spider, made last
   .fast SPIDER-HANGS spider.fth rts
 END-CODE

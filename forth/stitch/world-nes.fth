@@ -7,7 +7,7 @@ BFIELD OVYL  BFIELD OVYH
 BVAR MCT  BVAR MCB  BVAR MDXL  BVAR MDXH  BVAR MDYL  BVAR MDYH  BVAR MABX  BVAR MABY  BVAR MSGX  BVAR MSGY  BVAR H_DEAD  BVAR H_TOP
 PAIR MDX MDXL MDXH      \ the hero's place less the creature's, by MDIST, which has run too for bat and spiders
 PRIM MROLL -A   PRIM MROLLN A-A   PRIM MCEILING -T   PRIM MPOINT AY-C
-PRIM MWITHIN A-N   PRIM MREACHES A-N   PRIM MDIRECTION -   PRIM MBECOME A-   PRIM MTOUCH -
+PRIM MWITHIN A-N   PRIM MREACHES A-N   PRIM MDIRECTION -  BFIELD OTYPE  BFIELD OFL  BFIELD OSOURCE   PRIM MTOUCH -
 
 : STATUS MSTAT ;    \ what it is doing
 : TIMER  MTIME ;    \ steps
@@ -40,6 +40,7 @@ PRIM MLOAD A-   PRIM MSTEPS -   PRIM MMOVE -   PRIM MFALL A-   PRIM MCENTRE -C  
 : FIND-HERO    MDIST ;
 : DIES         MFATE C@ 1 + MFATE C! ;                                \ gone after this step
 : HAS-LIVES?   ( -- f ) LIVES C@ 0<>  LIVES C@ C>S 0< 0= AND ;
+: TICK         ( -- f ) TIMER C@ 1 - TIMER C!  TIMER C@ 0= ;          \ counts a step: it was the last one
 : TIME-LEFT?   ( -- f ) TIMER C@ 0<>  TIMER C@ C>S 0< 0= AND ;
 : MIDDLE       ( -- mask ) MFX C@ 15 AND 8 U< IF $44 ELSE $22 THEN ;         \ the column of x+8, for MW0 and MW1
 
@@ -54,9 +55,54 @@ PRIM MLOAD A-   PRIM MSTEPS -   PRIM MMOVE -   PRIM MFALL A-   PRIM MCENTRE -C  
 : WALL-AT-RIGHT?  MCR C@ 0<> ;
 : CEILING? ( -- f ) MCEILING ;                                        \ solid at x+8, y-1
 : HELD?    ( -- f ) MW0 C@ $40 AND  0 -16 MPOINT OR ;                \ solid at x, y-16
-: A-SPIDER $E0 ;
-: BECOMES    ( kind -- ) MBECOME ;                                    \ another creature from the next step on, the last in the order
+: A-SPIDER   $E0 ;
+: A-SKELETON $E2 ;
+: A-ZOMBIE   85 ;  : A-FIRE-FROG 89 ;
+: BECOMES    ( kind -- ) 0 STATUS C!  OTYPE C!  $0A OFL C!  $FF OSOURCE C!  2 MFATE C! ;   \ another creature from the next step on, the last in the order
 : TOUCH-HERO MTOUCH ;
+
+\ --- caveman and skeleton, bank 16: mobs-big.fth ---
+BFIELD OEXTRA  BFIELD OSTATUS  BVAR MB
+PRIM MSTAND -C  PRIM MSTILL -T  PRIM MLANDS -  PRIM MTURN -  PRIM MSPEED YA-  PRIM MREACH -C
+: KILLED-MOVING?  ( -- f ) MSTAND ;                                   \ moves and falls by 0.6 a step: into something solid, or on spikes
+: MOVING?         ( -- f ) MSTILL ;                                   \ it has a speed
+: TURNS-AT-WALL   MTURN ;
+: GOES            ( pixels 256ths -- ) MSPEED ;                       \ a step, the way it looks
+: HERO-IN-REACH?  ( -- f ) MREACH ;                                   \ finds him too
+: UNCHANGED?      ( -- f ) OSTATUS C@ 2 AND 0= ;                      \ the cells round it, since it last looked
+
+\ --- levels 5 to 16, banks 40 to 52: area-base.fth ---
+BFIELD APIC  BVAR AGRAV  BVAR AWET  BVAR ASWIM  BVAR OLDNOISE
+PRIM ACOMMON A-  PRIM AMOVE -  PRIM ACRUSHED -C  PRIM ASWIMS A-C  PRIM ACLOSER A-N  PRIM ADX -  PRIM AROLL4 -A
+: FEELS         ( gravity -- ) ACOMMON ;                              \ lava and spikes take its lives; in water it is lighter
+: SINKS         AGRAV C@ FALLS ;                                      \ with the weight that FEELS found
+: WALL-MOVES    AMOVE ;                                               \ MOVES, for the boxes of these levels
+: CRUSHED?      ( -- f ) ACRUSHED ;                                   \ solid at x+8, y+8
+: IN-WATER?     ( x and y of its middle -- f ) AWET C@ 1 AND 0<>  SWAP ASWIMS AND ;
+: HERO-SWIMS?   ( -- f ) ASWIM C@ 0<> ;
+: HERO-CLOSER?  ( n -- f ) ACLOSER ;                                  \ n: square of the pixels between the pictures, / 256
+: FACES-HERO    ( he may be far away ) ADX  MDXH C@ TOPBIT 1 XOR FACING C! ;
+PRIM ATOUCH -  PRIM ASOLID AY-C  PRIM AFARTURN -T  PRIM ASIDES -  PRIM AFORWARD A-  PRIM AFLIP -
+: MEETS-HERO    ATOUCH ;                                              \ he lands on it, or is bitten
+: SOLID-AT?     ( x y -- f ) ASOLID ;                                 \ of the pixel that far from it
+: FAR-ONES-TURN? ( -- f ) AFARTURN ;                                  \ in a late step those far away take turns
+: LOOKS-ASIDE   ASIDES ;                                              \ before the next one. The same bits: MSGX left, MSGY right
+: AHEAD         ( -- bits ) FACING C@ IF MSGY C@ ELSE MSGX C@ THEN ;   \ 1 floor, 2 a wall
+: WALKS-ON      ( pixels a step -- ) AFORWARD ;                       \ the way it looks
+: TURNS-ROUND   AFLIP ;
+PRIM AUNHELD -T  PRIM AGOES -  PRIM AICEWAITS -
+: FREE?         AUNHELD ;                                             \ not in the hero's hands
+: SOUND!        ( n -- ) OLDNOISE C! ;
+: QUIET?        ( -- f ) OLDNOISE C@ 0= ;                             \ a blow in this step is heard first
+
+\ --- alien and man trap: to and fro. STATUS: 0 stands, 1 walks ---
+: STANDS        TIMER C@ IF  TICK 0= IF EXIT THEN  THEN  AGOES ;
+: WAY-LEFT?     MSGX C@ 1 = ;                                         \ floor there, and no wall
+: WAY-RIGHT?    MSGY C@ 1 = ;
+: PACES         \ turns at an edge, waits where there is no way, and once in 100 steps
+  LOOKS-ASIDE  AHEAD 0= IF TURNS-ROUND THEN
+  WAY-LEFT? WAY-RIGHT? OR IF  1 WALKS-ON  ELSE  MSGX C@ 2 AND YES FACING C!  0 X-SPEED!  THEN
+  100 BELOW 0= IF AICEWAITS THEN ;
 
 \ --- where the hero is ---
 : HERO-DEAD?      H_DEAD C@ 0<> ;

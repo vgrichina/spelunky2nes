@@ -291,32 +291,20 @@ slides: jsr MTHIRD
   sta OEXTRA,x
   rts
 END-CODE
-CODE MREACH \ of a small one: MDIST; carry set if the hero is near enough for a touch
-  sec
-  lda H_X
-  sbc MXL
-  sta MDXL
+CODE MREACH \ of a small one: MDIST; carry set if the hero is near enough for a touch, up to 32 to a side
+  jsr MDIST
+  lda MDXL
+  clc
+  adc #32
   tay
-  lda H_X+1
-  sbc MXH
-  sta MDXH
-  beq right
-  cmp #$FF
+  lda MDXH
+  adc #0
   bne far
-  cpy #$E0
-  bcs near
-far: clc
-  rts
-right: cpy #32
+  cpy #64
   bcs far
-near: sec
-  lda H_Y
-  sbc MYL
-  sta MDYL
-  lda H_Y+1
-  sbc MYH
-  sta MDYH
   sec
+  rts
+far: clc
   rts
 END-CODE
 
@@ -718,80 +706,9 @@ expired: plp
   jmp gone
 END-CODE
 
-\ --- bones ---
-CODE MBONES \ until the hero is near
-  lda MSTAT,x
-  bne wakes
-  jsr MDIST
-  lda MDYH
-  bne lies
-  ldy MDYL             \ 1 .. 15
-  dey
-  cpy #15
-  bcs lies
-  lda MDXL             \ -55 .. 71
-  clc
-  adc #55
-  tay
-  lda MDXH
-  adc #0
-  bne lies
-  cpy #127
-  bcs lies
-  inc MSTAT,x
-  lda #20
-  sta MTIME,x
-wakes: dec MTIME,x
-  bne lies
-  jsr MDIST
-  ldy #0               \ left of x + 8?
-  lda MDXH
-  bmi face
-  bne r
-  lda MDXL
-  cmp #8
-  bcc face
-r: iny
-face: tya
-  sta OFACE,x
-  lda #MT_SKELETON
-  sta OTYPE,x
-  lda #$0A
-  sta OFL,x
-  lda #$FF
-  sta OSOURCE,x
-  lda #20
-  sta MTIME,x
-  lda #0
-  sta MSTAT,x
-  sta OEXTRA,x
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  lda #2
-  sta MFATE
-  rts
-lies: lda OEXTRA,x     \ on the floor, and nothing around has changed
-  beq falls
-  lda OSTATUS,x
-  and #2
-  bne falls
-  rts
-falls: lda #$10
-  jsr MLOAD
-  jsr MMOVE
-  lda #51
-  jsr MFALL
-  jsr MLANDS
-  lda OVXL,x           \ a bullet can push them, then they do not stop
-  ora OVXH,x
-  beq still
-  lda #0
-  beq rests
-still: lda MCB
-rests: sta OEXTRA,x
-  rts
+\ --- bones and skeleton. Their rules: forth/stitch/skeleton.fth ---
+CODE MBONES
+  .fast BONES skeleton.fth rts
 END-CODE
 CODE MSTRIP \ A = column's offset: carry set if a near block off the grid covers it beside the body
   clc
@@ -818,57 +735,15 @@ no: clc
 yes: sec
   rts
 END-CODE
-CODE MSKELETON
-  jsr MSTAND
-  bcs dead
-  lda OHP,x            \ a ray or a wave takes lives and no more: he dies here
-  beq dead
-  bpl whole
-dead: inc MFATE
-  jmp MSKULL
-whole: jsr MLANDS
-  lda MSTAT,x
-  bne walks
-  dec MTIME,x
-  bne touch
-  inc MSTAT,x
-  bne touch
-walks: lda MCL
-  ora MCR
-  beq goes
-  ldy #$44             \ shut in on both sides, at x - 2 and x + 17: no turn
-  lda MFX
-  cmp #2
-  bcs l
-  ldy #$88
-l: tya
-  and MB
-  bne lefthit
-  lda #$FE
-  jsr MSTRIP
-  bcc turns
-lefthit: ldy #$22
-  lda MFX
-  cmp #15
-  bcc r
-  ldy #$11
-r: tya
-  and MB
-  bne goes
-  lda #17
-  jsr MSTRIP
-  bcs goes
-turns: jsr MTURN
-goes: lda #0
-  ldy #1
-  jsr MSPEED
-touch: jsr MREACH
-  bcc out
+CODE MRATTLES \ it meets the hero: stomped or struck, it falls apart. compiler/area-mobs-cut.js has another one
   jsr MTOUCH
   lda MFATE
   beq out
   jmp MSKULL
 out: rts
+END-CODE
+CODE MSKELETON
+  .fast SKELETON skeleton.fth rts
 END-CODE
 CODE MOBS_ONE \ the creature in slot X. A = 0: done
   jsr one

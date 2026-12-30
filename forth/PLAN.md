@@ -121,8 +121,9 @@ because the extra cost is per spider.
 
 ## 5. Stage 2: whole steps as rules
 
-The caveman, snake, bat and both spiders are now whole `FAST:` rules: move, decide, touch. Their `CODE` words are one `.fast` line each.
-Cycles a step: mean / worst, `player/test/mobs.js 3 1`, the same turns before and after. Lines are without empty lines and comments.
+The caveman, snake, bat, both spiders, the skeleton and its bones are now whole rules: move, decide, touch. A rule is a colon word in
+`forth/stitch`; its `CODE` word is one `.fast` line, which compiles it as `FAST:` would (`forth/DIALECT.md`).
+Cycles a step: mean / worst, `player/test/mobs.js 3 1`, the same turns before and after; from the frog on `player/test/area-mobs.js 8 1`, alien and yeti with `ice` behind it. Lines are without empty lines and comments.
 
 | | cycles before | after | bytes before | after | lines before: assembly + Forth | after: Forth |
 |---|---|---|---|---|---|---|
@@ -131,6 +132,13 @@ Cycles a step: mean / worst, `player/test/mobs.js 3 1`, the same turns before an
 | Bat | 935 / 2251 | 937 / 2255 | 245 | 239 | 11 + 10 | 11 |
 | Spider, hangs | 389 / 1157 | 394 / 1163 | 116 | 115 | 31 + 16 for both | 22 for both |
 | Spider, jumps | 1209 / 2448 | 1208 / 2447 | 248 | 239 | 14 | |
+| Bones | 282 / 1085 | 287 / 1105 | 164 | 179 | 77 + 0 | 21 for both |
+| Skeleton | 1053 / 1814 | 1087 / 1835 | 113 | 123 | 52 + 0 | |
+| Frog, fire frog | 1215 / 3597 | 1224 / 3598 | 358 for all three | 355 | 158 + 0 | 26 for all three |
+| Zombie | 1276 / 3214 | 1287 / 3238 | | | | |
+| Alien | 752 / 4520 | 753 / 4525 | 172 | 175 | 77 + 0 | 7, and 8 shared |
+| Yeti | 1021 / 5257 | 1062 / 5338 | 613 | 671 | 258 + 0 | 55 |
+| Man trap | 575 / 5609 | 585 / 5642 | 510 | 371, and 195 in copies of the yeti's words | 235 + 0 | 26, and the same 8 |
 
 The hanging spider is 5 cycles slower (1.3%, with `2 1 far` 1.7%): three bytes less for the question whether something solid is in it. No rule is more than that slower.
 

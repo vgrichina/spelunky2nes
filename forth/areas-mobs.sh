@@ -28,7 +28,7 @@ bank() { # number, the words that others call, files
 }
 bank 40 "AREA_BODIES AREA_INIT AREA_NEW AREA_MAKE AREA_HIT AREA_FIND AREA_ONE" forth/forth/area-jump.fth "$SRC/finds.fth" "$SRC/common.fth"
 bank 41 "AMONKEY AREA_LADY_SPEAR AMONKEY_LATE" "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-monkey.fth forth/forth/area-cells.fth
-bank 42 "AMANTRAP ATRAP_LATE" "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-mantrap.fth
+bank 42 "AMANTRAP ATRAP_LATE" "$SRC/more.fth" forth/forth/area-more.fth "$SRC/brother.fth" forth/forth/area-mantrap.fth
 bank 43 "AVAMPIRE AVAMPIRE_RESTORE" "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-vampire.fth
 bank 44 ASWIMMERS "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-fish.fth
 bank 45 "AREA_UNDER ATHAWS ACOLDNEW ACOLD AREA_LEVEL AREA_LEFT AREA_STRUCK AREA_LATE AREA_BEFORE AREA_SPEARED" "$SRC/comes.fth" "$SRC/finds.fth" forth/forth/area-cells.fth forth/forth/area-cold.fth

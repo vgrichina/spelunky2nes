@@ -127,7 +127,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     const [f, g] = WBIN[t.o]; let a = [...bytes(t.a)], b = [...bytes(t.b)];
     if (COMMUTES.has(f) && isC(a[0]) && isC(a[1])) [a, b] = [b, a];
     b = b.map(prep);
-    if (better && f === 'add' && same(b[1], d[1]) && isC(a[1]) && !a[1].v) [a, b] = [b, a];
+    if (better && f === 'add' && same(b[1], d[1]) && isC(a[1]) && !a[1].v) [a, b] = [b, a.map(prep)];
     if (f === 'and' || f === 'or') { [0, 1].forEach(i => isC(b[i]) && b[i].v === (f === 'and' ? 255 : 0) ? copy(a[i], d[i]) : f === 'and' && isC(b[i]) && !b[i].v ? put(d[i], 0) : (ld(a[i]), op(f, b[i]), st(d[i]))); return; }
     if (isC(b[0]) && !b[0].v) { copy(a[0], d[0]); ld(a[1]); op(f, b[1]); st(d[1]); return; }
     ld(a[0]); op(f, b[0]); st(d[0]);
@@ -408,6 +408,8 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     for (let i = 0; i < code.length; i++) {
       const m = way(code[i]); if (!m) continue;
       const to = code.findIndex(x => x.text === m[2] + ':');
+      const over = to === i + 2 && /^jmp (L\d+)$/.exec(code[i + 1].text)?.[1];                                    // over a jmp: the assembler makes that itself where it is needed
+      if (over) { code[i].text = turned[m[1]] + ' ' + over; code.splice(i + 1, 1); i = -1; continue; }
       if (way(code[i + 1])?.[1] === turned[m[1]] && to === i + 2) { code.splice(i, 1); i--; continue; }          // over a branch that always goes: only that one
       if (/^and @$/.test(code[i - 1]?.text) && code[i - 1].leaf.k === 'c' && code[i - 1].leaf.v === 64 && /^b(eq|ne)$/.test(m[1]) && /^lda /.test(after(i + 1)) && /^lda /.test(after(to))) {   // bit 6 alone, and A is not wanted after
         code[i - 1] = { text: 'asl a' }; code[i].text = (m[1] === 'beq' ? 'bpl ' : 'bmi ') + m[2]; continue;

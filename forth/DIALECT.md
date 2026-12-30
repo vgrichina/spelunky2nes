@@ -7,8 +7,24 @@ results. `node forth/stitch/test.js` checks this with random programs.
 |---|---|---|
 | `: NAME .. ;` in a file given with `--threaded` | a list of addresses for the VM, as at the prompt | 52 |
 | `: NAME .. ;` | machine code that keeps the stack (`tools/cross.js`) | 9 |
-| `FAST: NAME .. ;` | machine code without a stack (`forth/stitch`) | 1.05 to 1.25, called from other Forth 1.15 |
+| `: NAME .. ;` in `forth/stitch/*.fth`, taken by a line `.fast NAME file.fth rts` | machine code without a stack | 1.00 to 1.15 |
+| `FAST: NAME .. ;` | the same, for a word that stands between others | 1.05 to 1.25, called from other Forth 1.15 |
 | `CODE NAME .. END-CODE` | assembly, one text per console | 1 |
+
+### How a rule gets into the game
+
+The creatures' rules are ordinary colon definitions in `forth/stitch`: `skeleton.fth` has `: SKELETON .. ;`. No line there says `FAST:`,
+as the same file is also for the Game Boy. The bank's own file takes a rule in with one line in a `CODE` word:
+
+    CODE MSKELETON
+      .fast SKELETON skeleton.fth rts
+    END-CODE
+
+`tools/cross.js` puts the machine code of `SKELETON` there, with all words it uses pasted in; what follows the file name is the way out,
+`rts` or `jmp THERE`. The rule may use `words.fth`, `world-nes.fth` and its own file.
+
+`FAST:` in front of a definition does the same for a word in any other file. The game's files have none yet: the compiler's tests
+use it, and `fast NAME` at the live prompt turns a running `:` word into one. "FAST" below means both ways.
 
 ## Values
 
@@ -37,16 +53,16 @@ results. `node forth/stitch/test.js` checks this with random programs.
 | `BVAR NAME`, `WVAR NAME` | a byte or cell in memory: the place with that name, or a new one |
 | `PAIR NAME LO HI` | two bytes next to each other as a cell |
 | `PRIM NAME args-result` | a routine in assembly. `W B`: to P0, P1 ..; `A`: accumulator; `Y`: register Y. Result: `A` or `B` a byte, `T C N` a truth value |
-| `CALLED NAME` | FAST: do not paste this word, call it |
+| `CALLED NAME` | FAST does not paste this word, it calls it |
 
 A `PRIM` that gives a truth value is a question. FAST may skip it when the answer cannot matter, so it must change nothing that
 is used after a false answer.
 
-## Only outside FAST:
+## Only outside FAST
 
 `>R R> R@ FOR NEXT AGAIN * UM* < > EXECUTE ['] S" COMPILE RECURSE`, addresses that are worked out (`@` and `!` must follow a
 name), and `MIN MAX CLAMP CABS ..` on values over 255. Each is an error while compiling, not a wrong result.
-A FAST word pastes in the words it uses. It may take up to 4 cells from the stack and leave some. It may use the words of `stitch/words.fth`,
+A `FAST:` word pastes in the words it uses. It may take up to 4 cells from the stack and leave some. It may use the words of `stitch/words.fth`,
 `stitch/world-nes.fth`, files named with `FAST-WORDS file`, and FAST words before it in the same file.
 
 A FAST word may use names of other files: one followed by `C@` or `C!` is a byte, by `@ ! +! -!` a cell, else its number counts. Names of

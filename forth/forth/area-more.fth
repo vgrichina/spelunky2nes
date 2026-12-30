@@ -112,18 +112,25 @@ CODE AFACES \ A = where its middle is: OFACE = 0 if the hero is to the left of i
   sta OFACE,x
   rts
 END-CODE
+CODE AUNHELD \ Z clear: not in the hero's hands
+  cpx MHOLDS
+  rts
+END-CODE
+CODE APAUSES \ stands for 20 + roll(31)
+  lda #0
+  sta MSTAT,x
+  lda #31
+  jsr MROLLN
+  clc
+  adc #20
+  sta MTIME,x
+  rts
+END-CODE
 CODE AFLIP
   lda OFACE,x
   eor #1
   sta OFACE,x
   rts
-END-CODE
-CODE ANEAR64 \ carry clear: the pictures are less than 64 apart
-  jsr AGAPS
-  bcs far
-  jsr MSQUARE
-  cmp #$10
-far: rts
 END-CODE
 CODE AUPWARD \ up by A pixels a step
   eor #$FF
