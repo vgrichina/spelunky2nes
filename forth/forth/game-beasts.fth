@@ -1546,8 +1546,10 @@ next: ldy OTYPE,x
   bne on
   lda OSTATUS,x        \ removed, a part of the background, at rest
   and #$99
+  beq moves
+  cmp #$11             \ but not one that came to rest in this step: oTreasure.gml 97-100
   bne on
-  tya
+moves: tya
   and #4
   beq awake
   lda OANIM,x          \ a bomb that sticks

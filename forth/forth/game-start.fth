@@ -151,6 +151,8 @@ l: lda OTYPE,x
   lda OFL,x
   and #$DF
   sta OFL,x
+  cpy #49              \ Y = kind of its cell: in lava nothing rests, GB_LAVAS of game-beasts.fth takes it
+  bcs n
   lda OSTATUS,x
   and #2                 \ contact has to be checked before it can rest
   bne n
@@ -162,12 +164,9 @@ l: lda OTYPE,x
   ldy OYH,x
   lda ITEM_OFFSET+1
   bpl p
-  bcs p
   dey
-p: lda ITEM_OFFSET+1
-  bpl q
-  bcc q
-  clc
+p: bcc q
+  iny
 q: lda GTMP
   clc
   adc OHEIGHT,x

@@ -1,7 +1,10 @@
 \ Bank 20 native item scans.
 HEX
-CODE IG-NEXT-REST ( -- slot|-1 )
+CODE IG-NEXT-REST ( -- slot|-1 ) \ not in the step in which it came to rest: lava looks at it first, GB_LAVAS of game-beasts.fth
   stx IG_TMP
+  ldy IG_REST_TODO
+  dey
+  beq later
   ldy #0
 loop: cpy IG_COUNT
   bcs none
@@ -12,9 +15,11 @@ loop: cpy IG_COUNT
   beq found
   iny
   bne loop
+later: inc IG_REST_TODO
+  bne wait
 none: lda #0
   sta IG_REST_TODO
-  lda #$FF
+wait: lda #$FF
   tay
   bne result
 found: lda OSTATUS,x

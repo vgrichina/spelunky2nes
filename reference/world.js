@@ -238,7 +238,6 @@ function createWorld(level=1,seed=1,options={}){
         // oItem.gml:155-210, oTreasure.gml:38-82. Partly in a wall or in the floor (let go while he ducks, or a push block came):
         // it does not move there, but comes out of it by a pixel a step. The original does this to things that only touch, too.
         if(map.hit(b.x,b.y,b.w,b.h,SOLID,o)&&!map.point(o.x,o.y)){
-            o.freed=world.time;                                             // not at rest: lava takes it, area-temple.js
             const left=map.hit(b.x-1,b.y,1,b.h,SOLID,o),right=map.hit(b.x+b.w,b.y,1,b.h,SOLID,o);
             if(ground&&Math.abs(o.vy)<256&&map.hit(b.x,b.y+b.h-1,b.w,1,SOLID,o))o.y--;
             if(!!left!==!!right)o.x+=left?1:-1;
