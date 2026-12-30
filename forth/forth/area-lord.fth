@@ -7,6 +7,7 @@
 \ Fly: its place is its middle, MTIME = 256ths of y, OVXH = whole pixels. In the order, but nobody finds it: no box in ABOX.
 \ On level 13 he leaves the sceptre, type $FD: ASCEPTRE.
 HEX
+FAST-WORDS giants.fth
 CODE AFLYHITS \ the fly in slot MSGY meets the creature in slot X: 2 lives, and thrown up, stunned
   lda OTYPE,x
   cmp #AT_MAGMAMAN
@@ -256,15 +257,8 @@ right: adc OXL,x
   sta OXH,x
   jmp AFLIES
 END-CODE
-CODE ASPITS \ the lord in slot X, pictures 7 to 12, ten steps: a fly each, that takes its first step at once. X stays
-  ldy AREC
-  lda AR1,y
-  sec
-  sbc #28
-  cmp #21
-  bcc spits
-  rts
-spits:   lda #5          \ how much lower
+CODE ASPITS \ the lord in slot X, a fly, that takes its first step at once. X stays
+  lda #5          \ how much lower
   jsr MROLLN
   sta MI
   jsr MROLL            \ up or down: 128 - roll(768)
@@ -406,247 +400,19 @@ c2: lda #0             \ it points to the right at once, not only after its firs
   ldx AMINE
 no: rts
 END-CODE
-CODE ALORD \ the tomb lord in slot X. A = 0: done
-  jsr ASPLIT
-  lda #0
-  jsr MLOAD
-  lda AWET
-  and #2
-  beq dry
-  lda #16
-  jsr ADROWNS
-  bcc dry
-  jsr ALAVABELOW
-  bcs dry
-  lda #$FF             \ lava has closed over him: nobody's
-  sta OFRAME,x
-  bne gone
-dry: jsr ATALL
-  jsr AMOVE
-  lda AGRAV
-  jsr MFALL
-  lda #16
-  tay
-  jsr ASOLID
-  bcs dies
-  lda OHP,x
-  beq dies
-  bpl lives
-dies: lda #26
-  ldy #14
-  jsr AFX_AT
-  jsr ASCEPTRE
-  lda MSTAT,x
-  cmp #3
-  bne gone
-  jsr ASPITS           \ his turn goes on
-gone: jsr AENDS
-  lda #0
-  rts
-lives: lda MCB
-  beq a1
-  lda MSTAT,x
-  cmp #98
-  beq a1
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-a1: ldy AREC
-  lda AR0,y
-  beq a2
-  sec
-  sbc #1
-  sta AR0,y
-a2: lda AR2,y
-  and #31
-  beq a3
-  lda AR2,y
-  sec
-  sbc #1
-  sta AR2,y
-a3: lda MSTAT,x
-  beq stands
-  cmp #1
-  beq walk
-  cmp #98              \ magma has stunned him: that does not last
-  bne s0
-  lda #1
-  sta MSTAT,x
-  bne acts
-s0: pha
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  pla
-  cmp #3
-  bne acts
-  ldy AREC
-  lda #100
-  sta AR0,y
-  jsr ASPITS
-acts: jmp stays
-walk: jmp walks
-stands: lda MTIME,x
-  beq s1
-  dec MTIME,x
-  bne acts
-s1: inc MSTAT,x
-  bne acts
-walks: lda MTIME,x
-  beq w1
-  dec MTIME,x
-w1: jsr ADX
-  jsr ADY
-  lda MDXL             \ MI = 1: he is before him, 0: neither, $FF: behind him
-  sec
-  sbc #16
-  tay
-  lda MDXH
-  sbc #0
-  bmi neg
-  bne pos
-  cpy #0
-  beq w2
-pos: lda #1
-  bne w2
-neg: lda #$FF
-w2: ldy OFACE,x
-  bne right
-  eor #$FF
-  clc
-  adc #1
-  sta MI
-  lda MCL
-  jmp wall
-right: sta MI
-  lda MCR
-wall: bne turns
-  lda MI
-  bpl ahead
-  lda MTIME,x
-  bne goes
-  lda MDYH             \ 17 .. 47
-  bne goes
-  lda MDYL
-  sec
-  sbc #17
-  cmp #31
-  bcs goes
-turns: lda #2
-  sta MSTAT,x
-  jsr ALOOK4
-  lda #30
-  sta MTIME,x
-  bne stays
-ahead: beq goes
-  ldy AREC
-  lda AR0,y
-  bne goes
-  clc                  \ -15 .. 47
-  lda MDYL
-  adc #15
-  tay
-  lda MDYH
-  adc #0
-  bne goes
-  cpy #63
-  bcs goes
-  jsr ALORDWAITS
-  bcs goes
-  lda #3
-  sta MSTAT,x
-  jsr ALOOK4
-  ldy AREC
-  lda #$FF
-  sta AR1,y
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  beq stays
-goes: lda #1
-  jsr AFORWARD
-stays: jsr AOUT
-  lda MSTAT,x
-  cmp #2
-  bcs touch
-  jsr ALOOK4
-touch: jsr AMEETBIG
-  bcc pics
-  lda MDXH             \ at most 16 from his middle
-  bne pics
-  lda MDXL
-  cmp #33
-  bcs pics
-  lda #8
-  jsr ASTOMPED
-  bcc side
-  jsr ASTOMP_CREDIT
-  lda #27              \ a bone, and four at his end, oTombLord.gml 58 and 193: here two pictures
-  ldy #0
-  jsr AFX_AT
-  lda MT
-  jsr ALESS
-  jmp pics
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne pics
-  lda H_HP+1           \ 2 lives, a dead man none
-  bmi bites
-  ora H_HP
-  beq bites
-  jsr ABITEUP
-  lda H_HP             \ and the second one
-  bne h1
-  dec H_HP+1
-h1: dec H_HP
-  bne pics
-  lda #1
-  sta H_DEAD
-  bne pics
-bites: jsr ABITEUP
-pics: ldy AREC
-  lda MSTAT,x
-  cmp #3
-  lda #0
-  adc #1               \ twice as fast while he spits
-  adc AR1,y
-  sta AR1,y
-  sta MT
-  lda APIC,x
-  and #3
-  tay
-  lda MT
-  cmp lengths,y
-  bcc over
-  sbc lengths,y
-  sta MT
-  tya
-  ldy AREC
-  pha
-  lda MT
-  sta AR1,y
-  pla
-  cmp #2
-  bcc over
-  bne spat
-  jsr AFLIP
-  lda #1
-  sta MSTAT,x
-  bne over
-spat: lda #0
-  sta MSTAT,x
-  lda #30
-  sta MTIME,x
-over: jsr AJOIN
-  lda #0
-  rts
-lengths: .byte 16 24 28 56
+CODE ALORDTIMES \ how long his pictures stay
+  .byte 16 24 28 56
+END-CODE
+CODE ALORD \ the rule: forth/stitch/lord.fth
+  .fast TOMB-LORD lord.fth rts
 END-CODE
 CODE ALORDS \ the creature in slot X. A = 0: done
   lda OTYPE,x
   cmp #AT_TOMBLORD
   bne fly
-  jmp ALORD
+  jsr ALORD
+  lda #0
+  rts
 fly: jsr AFLYGOES
   jsr AFLYBITES
   lda #0

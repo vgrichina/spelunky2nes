@@ -6,6 +6,7 @@
 \ Boss of the aliens: MSTAT 0 sits, 99 dead; pictures: sits, hurt, dying, dead.
 \ Both: AYA = steps until he may yell, or send a wave, again; AYB = steps of the pictures
 HEX
+FAST-WORDS giants.fth
 7F46 CONSTANT ALOOSEN  \ cells of ice that a yell has loosened and that wait, up to 4: the game makes blocks of them that fall, and takes them off this list
 7F47 CONSTANT ALOOSEC  \ their columns
 7F4B CONSTANT ALOOSER  \ their rows
@@ -322,7 +323,7 @@ left: sta MT
   sta APIC,x
   rts
 END-CODE
-CODE AKINGDIES
+CODE AKINGDROPS \ four gems, ropes or spike shoes. X stays
   lda #4
   sta MI
 loop: lda #12
@@ -350,223 +351,23 @@ is: sty MJ
   jsr ATHROWS
   dec MI
   bne loop
-  lda MSTAT,x          \ his yell goes on: thin ice still suffers, the walls no more
-  cmp #3
-  bne out
-  lda AYB,x
-  sec
-  sbc #28
-  cmp #21
-  bcs out
-  lda #1
-  sta AYELL
-out: inc MFATE
-  lda #0
   rts
 END-CODE
-CODE AKING \ the yeti king in slot X. A = 0: done
-  lda #0
-  jsr MLOAD
-  jsr ATALL
-  jsr AMOVE
-  lda AGRAV
-  jsr MFALL
-  lda #16
-  tay
-  jsr ASOLID
-  bcs dies
-  lda OHP,x
-  beq dies
-  bpl lives
-dies: jmp AKINGDIES
-lives: lda MCB
-  beq a1
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-a1: lda AYA,x
-  beq a2
-  dec AYA,x
-a2: lda APIC,x
-  cmp #$10
-  bcc a3
-  sbc #$10
-  sta APIC,x
-a3: lda MSTAT,x
-  beq stands
-  cmp #1
-  beq walk
-  pha
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  pla
-  cmp #2
-  beq acts
-  lda #100
-  sta AYA,x
-  lda AYB,x            \ ten steps of his pictures: 28 .. 48
-  sec
-  sbc #28
-  cmp #21
-  bcs acts
-  jsr ALOOSENS
-acts: jmp stays
-walk: jmp walks
-stands: lda MTIME,x
-  beq s1
-  dec MTIME,x
-  bne acts
-s1: inc MSTAT,x
-  bne acts
-walks: lda MTIME,x
-  beq w1
-  dec MTIME,x
-w1: jsr ADX
-  jsr ADY
-  lda MDXL             \ MI = 1: he is before him, 0: neither, $FF: behind him
-  sec
-  sbc #16
-  tay
-  lda MDXH
-  sbc #0
-  bmi neg
-  bne pos
-  cpy #0
-  beq w2
-pos: lda #1
-  bne w2
-neg: lda #$FF
-w2: ldy OFACE,x
-  bne right
-  eor #$FF
-  clc
-  adc #1
-  sta MI
-  lda MCL
-  jmp wall
-right: sta MI
-  lda MCR
-wall: bne turns
-  lda MI
-  bpl ahead
-  lda MTIME,x
-  bne goes
-  lda MDYH             \ 17 .. 47
-  bne goes
-  lda MDYL
-  sec
-  sbc #17
-  cmp #31
-  bcs goes
-turns: lda #2
-  sta MSTAT,x
-  jsr ALOOK4
-  lda #30
-  sta MTIME,x
-  bne stays
-ahead: beq goes
-  lda AYA,x
-  bne goes
-  clc                  \ -15 .. 47
-  lda MDYL
-  adc #15
-  tay
-  lda MDYH
-  adc #0
-  bne goes
-  cpy #63
-  bcs goes
-  lda #3
-  sta MSTAT,x
-  jsr ALOOK4
-  lda #$FF
-  sta AYB,x
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  beq stays
-goes: lda #1
-  jsr AFORWARD
-stays: jsr AOUT
-  lda MSTAT,x
-  cmp #2
-  bcs touch
-  jsr ALOOK4
-touch: lda APIC,x      \ the number of his picture alone
+CODE AKINGMEETS \ AMEETBIG with the number of his picture alone
+  lda APIC,x
   pha
   and #15
   sta APIC,x
   jsr AMEETBIG
   pla
   sta APIC,x
-  bcc pics
-  lda MDXH             \ at most 16 from his middle
-  bne pics
-  lda MDXL
-  cmp #33
-  bcs pics
-  lda #8
-  jsr ASTOMPED
-  bcc side
-  lda H_FALL           \ (fall + 15) / 16, and MSTOMP makes 1 + fall / 16
-  ora H_FALL+1
-  beq soft
-  lda H_FALL
-  bne d1
-  dec H_FALL+1
-d1: dec H_FALL
-  jsr MSTOMP
-  lda MT
-  jsr ALESS
-  jmp pics
-soft: jsr MSTOMP
-  jmp pics
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne pics
-  lda H_HP+1           \ 2 lives, a dead man none
-  bmi bites
-  ora H_HP
-  beq bites
-  jsr ABITEUP
-  lda H_HP             \ and the second one
-  bne h1
-  dec H_HP+1
-h1: dec H_HP
-  bne pics
-  lda #1
-  sta H_DEAD
-  bne pics
-bites: jsr ABITEUP
-pics: lda MSTAT,x
-  cmp #3
-  lda #0
-  adc #1               \ twice as fast while he yells
-  adc AYB,x
-  sta AYB,x
-  lda APIC,x
-  and #3
-  tay
-  lda AYB,x
-  cmp lengths,y
-  bcc over
-  sbc lengths,y
-  sta AYB,x
-  cpy #2
-  bcc over
-  bne yelled
-  jsr AFLIP
-  lda #1
-  sta MSTAT,x
-  bne over
-yelled: lda #0
-  sta MSTAT,x
-  lda #30
-  sta MTIME,x
-over: lda #0
   rts
-lengths: .byte 4 32 20 52
+END-CODE
+CODE AKINGTIMES \ how long his pictures stay
+  .byte 4 32 20 52
+END-CODE
+CODE AKING \ the rule: forth/stitch/king.fth
+  .fast YETI-KING king.fth rts
 END-CODE
 \ --- the boss of the aliens ---
 CODE ABOSSDIES
@@ -790,7 +591,9 @@ CODE AKINGS \ the creature in slot X. A = 0: done
   lda OTYPE,x
   cmp #AT_YETIKING
   bne n1
-  jmp AKING
+  jsr AKING
+  lda #0
+  rts
 n1: jmp ABOSS
 END-CODE
 DECIMAL
