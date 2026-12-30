@@ -217,6 +217,14 @@ CODE AREA_NEW \ before the creatures' turn, if CREATURE_EPOCH has changed. The m
   ldx MSAVE
   rts
 END-CODE
+CODE AJOINS \ X = slot of one made in play: into the order, and WOKEN of game-mobs.fth has to look for it: it may be killed before it has a picture
+  txa
+  ldy MCOUNT
+  sta MORDER,y
+  inc MCOUNT
+  inc AUNMARKED
+  rts
+END-CODE
 CODE AREA_MAKE \ A = type, 7210 .. 7213 = x, y: X = slot of a new creature, without speed, FF if there is none
   pha
   jsr MCOMES
@@ -246,10 +254,7 @@ knows: lda AP0
   sta OYL,x
   lda AP0+3
   sta OYH,x
-  txa
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
+  jsr AJOINS
   jmp MGOES
 END-CODE
 CODE ALESSBY \ a blow of 7212, a bullet's 4
@@ -287,10 +292,7 @@ none: jsr MCOMES
   sta OVYH,x
   lda #0
   sta AYB,x
-  txa
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
+  jsr AJOINS
 full: jsr MROLL        \ which way he will drift
   asl a
   lda #0

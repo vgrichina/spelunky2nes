@@ -699,6 +699,7 @@ CODE ALANDS \ an alien instead of him, 8 left of and 12 above the place seen
   lda #128
   sta OVXL,x
   asl a                \ OHP and OFACE are 1 already
+  inc AUNMARKED
 no: ldx AMINE
   lda #$FF             \ no kill: game-beasts.fth
   sta OFRAME,x

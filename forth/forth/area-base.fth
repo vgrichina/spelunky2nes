@@ -7,6 +7,7 @@
 \ are asked before the move; the hero's box is that of his picture, and a creature's too; in water a body falls slower.
 HEX
 \ Between steps: 7F38-7F7F of PRG-RAM bank 0, build/fauna/RAM.md
+7FD6 CONSTANT AUNMARKED \ OLDEPOCH of game-base.fth: changed, WOKEN of game-mobs.fth looks at the next step's start for creatures without a mark
 7F38 CONSTANT AWET     \ what the level has: bit 0 water, bit 1 lava. Without them nobody looks for them
 7F6C CONSTANT ABODY    \ slot of the moving body during AREA_BODIES, FF outside: then a blow is a thing's
 7210 CONSTANT AP0      \ what the words for others are given, 6 bytes, as MP0 .. MP5
