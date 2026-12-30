@@ -113,7 +113,7 @@ END-CODE
   write(path.join(out, 'base.fth'), base);
   // banks 41 and 42: those of the mines that monkey, man trap and vampire use
   write(path.join(out, 'more.fth'), word(f('mobs-big.fth'), 'MTHIRD') + word(f('mobs-drop.fth'), 'MLOSE') + word(mobs, 'MFEET') + ['MHERE', 'MREMOVE'].map(n => word(shop, n)).join(''));
-  write(path.join(out, 'aims.fth'), word(mobs, 'MDIRECTION'));    // vampire and fishes
+  write(path.join(out, 'aims.fth'), word(mobs, 'MDIRECTION') + word(mobs, 'MNEARER'));    // vampire and fishes; how near only the vampire
   write(path.join(out, 'slow.fth'), word(f('mobs-big.fth'), 'MSLOW'));   // yeti
   let finds = swap(swap(word(shop, 'MFINDS'), 'MFINDS', 'AFINDS'), /  lda OTYPE,x\n[^]*?t: sty MT2\n  tay\n/,
     // Most creatures are too far away. Preserve the full difference for the exact box.

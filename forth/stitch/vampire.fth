@@ -1,16 +1,17 @@
-\ The vampire's rules: oVampire.gml, `vampire` in reference/area-jungle.js. Bank 43, area-vampire.fth, with brothers.fth.
+\ The vampire's rules: oVampire.gml, `vampire` in reference/area-jungle.js. Bank 43, area-vampire.fth, with brothers.fth and bat.fth.
 \ STATUS: 0 stands, 1 walks, 2 runs at him, 4 in the air, 5 leaps, 6 hangs, 7 flies, 98 stunned, 99 dead.
 \ APIC: 0 stands, 1 runs, 2 hangs, 3 flies, 4 to 8 falls, 9 and 11 carried, 10 in the air. Marks in AR2: 1 it has been thrown, 2 has touched the floor since.
-RFIELD AR2  BFIELD OFRAME  PAIR OVX OVXL OVXH  WVAR H_VY  WVAR H_INVINCIBLE  PAIR MDY MDYL MDYH
-PRIM ASPLIT -  PRIM AJOIN -  PRIM AENDS -  PRIM ATURN -A  PRIM APAUSES -  PRIM ADY -  PRIM ADEATH -  PRIM AFLIES -  PRIM AWITHIN96 -N  PRIM AWITHIN90 -N  PRIM AWATERAT AY-C  PRIM AAHEAD AY-C
+RFIELD AR2  BFIELD OFRAME  PAIR OVX OVXL OVXH  PAIR OVY OVYL OVYH  WVAR H_VY  WVAR H_INVINCIBLE  PAIR MDY MDYL MDYH
+PRIM ASPLIT -  PRIM AJOIN -  PRIM AENDS -  PRIM ATURN -A  PRIM APAUSES -  PRIM ADY -  PRIM ADEATH -  PRIM AWITHIN A-N  PRIM AWATERAT AY-C  PRIM AAHEAD AY-C
 PRIM AFX_AT AY-  PRIM AVAMPIRE_OFFER -  PRIM ASTOMPED A-C  PRIM ASTOMP_CREDIT -  PRIM ALESS A-  PRIM ATHROWN -  PRIM ABITE -  PRIM ABLEEDS -C  PRIM MLOSE -  WVAR MQX
 : ITS-BOX        ( -- 16 times it ) AR2 C@ 1 AND IF 16 ELSE 0 THEN ;  \ lower once it has been thrown
 : RESTS          0 X-SPEED! APAUSES ;
 : SWIMS?         ( -- f ) 8 IN-WATER? ;
-: WATER-BELOW?   ( -- f ) AWET C@ 1 AND 0<>  8 24 AWATERAT AND ;
+: WATER-BELOW?   ( -- f ) 8 24 AWATERAT ;
 : UP-IN-SMOKE    255 OFRAME C!  AENDS  20 SOUND!  28 8 AFX_AT ;       \ 255: nobody gets this kill
 : AHEAD-OF-IT?   ( x y -- f ) AAHEAD ;                               \ solid? x as when it looks to the right
-: NEAR-HIM?      ( -- f ) AWITHIN96 ;
+: NEAR-HIM?      ( -- f ) 96 AWITHIN ;
+: HE-IS-PREY?    ( -- f ) H_DEAD C@ ASWIM C@ OR 0= ;
 
 : WALL-BESIDE?   ( -- f ) -1 0 SOLID-AT?  16 0 SOLID-AT? OR ;
 : STANDS
@@ -41,10 +42,26 @@ PRIM AFX_AT AY-  PRIM AVAMPIRE_OFFER -  PRIM ASTOMPED A-C  PRIM ASTOMP_CREDIT - 
 : LEAPS          ON-FLOOR? IF 0-TO-3 3 + AUPWARD ELSE 4 STATUS C! THEN ;
 : DROPS          7 STATUS C!  QUIET? IF 17 SOUND! THEN ;              \ a sound only when it drops from a hang
 : HANGS          \ until its ceiling is gone, or he is more than 16 below and nearer than 90
-  AHALT  H_DEAD C@ ASWIM C@ OR IF EXIT THEN
+  AHALT  HE-IS-PREY? 0= IF EXIT THEN
   8 -1 SOLID-AT? IF
-    ADY  MDYH C@ C>S 0< IF EXIT THEN  MDY @ 17 U< IF EXIT THEN  AWITHIN90 0= IF EXIT THEN
+    ADY  MDYH C@ C>S 0< IF EXIT THEN  MDY @ 17 U< IF EXIT THEN  90 AWITHIN 0= IF EXIT THEN
   THEN  DROPS ;
+\ It flies as the bat does, twice as fast
+: WAY-TO-HIM     \ MABX, MABY: how far from its middle to his; MSGX, MSGY: 255 if that is to the left or up
+  HERO-RIGHT? IF  MDXL C@ 8 - MABX C!  0 MSGX C!  ELSE  8 MDXL C@ - MABX C!  255 MSGX C!  THEN
+  MDY @ 8 - 0< IF  8 MDYL C@ - MABY C!  255 MSGY C!  ELSE  MDYL C@ 8 - MABY C!  0 MSGY C!  THEN ;
+: TWICE-AS-FAST  OVX @ DUP + OVX !  OVY @ DUP + OVY ! ;
+: SINKS-DOWN?    ( -- f ) OVYH C@ C>S 0< 0=  STEADY? 0= AND ;
+: FLIES-AT-HIM
+  WAY-TO-HIM  MABX C@ MABY C@ OR IF MDIRECTION ELSE 1 X-SPEED! THEN  ALONG-WALLS
+  SINKS-DOWN? 8 16 AWATERAT AND IF  AHALT  -1 Y-SPEED!  THEN           \ not down into water, and out of it only up
+  0 12 AWATERAT  MDYH C@ C>S 0< 0= AND IF AHALT ELSE TWICE-AS-FAST THEN ;
+: GOES-HOME
+  8 -1 SOLID-AT? IF 6 STATUS C! EXIT THEN  HE-IS-PREY? IF 2 ELSE 1 THEN AUPWARD ;
+: FLIES
+  AHALT  HE-IS-PREY? 160 AWITHIN AND IF FLIES-AT-HIM ELSE GOES-HOME THEN
+  HE-IS-PREY? IF  8 AFACES  ON-FLOOR? 0 0 AWATERAT OR IF 0 STATUS C! THEN  THEN ;
+
 : TUMBLES
   ATUMBLE  HAS-LIVES? 0= STILL? AND IF 99 STATUS C! THEN  APLACE ;
 : LIES-STUNNED
@@ -57,7 +74,7 @@ PRIM AFX_AT AY-  PRIM AVAMPIRE_OFFER -  PRIM ASTOMPED A-C  PRIM ASTOMP_CREDIT - 
   STATUS C@ 98 = IF  TIMER C@ IF  WAITS-ON  ELSE  HAS-LIVES? IF  0 SHOWS  0 STATUS C!  0 MQX !  MLOSE  THEN  THEN  THEN  AJOIN ;
 
 : ACTS
-  STATUS C@ 6 = IF HANGS EXIT THEN    STATUS C@ 7 = IF AFLIES EXIT THEN
+  STATUS C@ 6 = IF HANGS EXIT THEN    STATUS C@ 7 = IF FLIES EXIT THEN
   STATUS C@ 0= IF STANDS EXIT THEN    STATUS C@ 1 = IF WALKS EXIT THEN
   STATUS C@ 2 = IF RUNS EXIT THEN     STATUS C@ 5 = IF LEAPS ELSE RECOVERS THEN ;
 : SHOWS-HOW
@@ -69,7 +86,7 @@ PRIM AFX_AT AY-  PRIM AVAMPIRE_OFFER -  PRIM ASTOMPED A-C  PRIM ASTOMP_CREDIT - 
   ATURN 0= IF  STATUS C@ 6 = IF AJOIN EXIT THEN  THEN                 \ who hangs far from him waits; its counting twice changes nothing
   ITS-BOX LOOK-AROUND  51 FEELS  STATUS C@ 98 = IF 154 AGRAV C! THEN   \ stunned it falls as others do
   WALL-MOVES  IN-AIR? 0= IF SINKS THEN
-  LIES? IF  8 12 SOLID-AT? IF UP-IN-SMOKE EXIT THEN  ELSE  CRUSHED? IF UP-IN-SMOKE EXIT THEN  THEN
+  CRUSHED-ALIVE? CRUSHED-LYING? OR IF UP-IN-SMOKE EXIT THEN
   STATUS C@ 98 = IF LIES-STUNNED ELSE
     LANDS  STATUS C@ 99 = HAS-LIVES? 0= OR IF ADEATH EXIT THEN  ACTS
   THEN

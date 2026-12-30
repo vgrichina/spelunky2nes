@@ -47,29 +47,7 @@ right: sta OVXH,x
   ldx AMINE
 full: rts
 END-CODE
-CODE ADROWNS \ carry set: the line above his picture is in lava. A = its middle
-  ldy #15              \ one row more: y - 1 may be above the map
-  jsr AKIND
-  lda MCOL
-  clc
-  adc #1               \ the cell above the one AKIND looks at
-  tay
-  lda (MP),y
-  tay
-  lda ALIQ,y
-  bmi yes
-  and #2
-  beq no
-  lda MYL              \ the surface begins one line lower
-  and #15
-  cmp #1
-  bne yes
-no: clc
-  rts
-yes: sec
-  rts
-END-CODE
-CODE AHAWK_LAVA \ A = middle. Carry set if covered; MC1 is the kind at (middle, y+14)
+CODE ADROWNS \ A = middle. Carry set if covered; MC1 is the kind at (middle, y+14)
   sta AHERO
   ldy #15
   jsr AKIND
@@ -96,86 +74,8 @@ no: clc
 yes: sec
   rts
 END-CODE
-CODE AHAWKAT \ hawkTouch: he lands on it, or is thrown over its head
-  lda MSTAT,x
-  cmp #98
-  bcs out
-  jsr AMEETS
-  bcc out
-  lda MDXL             \ at most 8 from its middle
-  bmi out
-  cmp #17
-  bcs out
-  lda H_STUN
-  bne side
-  lda #5
-  jsr ASTOMPED
-  bcc side
-  jsr ASTOMP_CREDIT
-  lda MT
-  jsr ALESS
-  jsr ATHROWN
-  lda #200
-  sta MTIME,x
-  ldy AREC
-  lda AR2,y
-  and #$FB
-  sta AR2,y
-out: rts
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne out
-  lda #8
-  ldy #$FC
-  jsr ASOLID
-  bcs bites            \ no room to throw him
-  lda MSTAT,x
-  cmp #3
-  beq out
-  lda #3
-  sta MSTAT,x
-  lda #2
-  sta APIC,x
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta H_VX
-  sta H_VY
-  sta H_BOUNCED
-  sta H_BOUNCED+1
-  sta H_STUN+1
-  sta H_WALLHURT+1
-  lda MDXL
-  cmp #9
-  lda #0
-  rol a
-  sta OFACE,x
-  tay
-  clc
-  lda OXL,x
-  adc beside,y
-  sta H_X
-  lda OXH,x
-  adc #0
-  sta H_X+1
-  lda OYL,x
-  sta H_Y
-  lda OYH,x
-  sta H_Y+1
-  lda flung,y
-  sta H_VX+1
-  sta MQX
-  lda #$FA
-  sta H_VY+1
-  sta MOBVY            \ without a sound
-  sta MQX+1
-  lda #1
-  sta H_STUN
-  sta H_WALLHURT
-  jmp MLOSE
-bites: jmp ABITE
-beside: .byte 16 0
-flung: .byte $FA 6
+CODE AHAWK_TOUCH
+  .fast HAWKMAN-TOUCH hawkman.fth rts
 END-CODE
 CODE ARISES \ X = slot of a hawkman just made: he has knelt before Olmec, and is thrown off, stunned for 300 steps. X stays
   lda APIC,x
@@ -335,7 +235,7 @@ CODE AHAWK_RESTORE
   bcc load
   lda #16
 load: jsr MLOAD
-  jsr AHAWKAT
+  jsr AHAWK_TOUCH
   jmp AHAWK_ANIMATE
 END-CODE
 CODE AHAWK_OFFER
