@@ -17,7 +17,7 @@ const COMMUTES = new Set(['add', 'and', 'or', 'xor']);
 
 function parse(source) {
   const inline = new Map();
-  source = source.replace(/^INLINE (\S+) (\S+)-(\S*).*\nNES: (.*)\nGBC: (.*)$/gm, (_, name, args, res, nes, gbc) => { inline.set(name, { args, res, nes: nes.split('|').map(s => s.trim()), gbc: gbc.split('|').map(s => s.trim()) }); return ''; });
+  source = source.replace(/^INLINE (\S+) (\S*)-(\S*).*\nNES: (.*)\nGBC: (.*)$/gm, (_, name, args, res, nes, gbc) => { inline.set(name, { args, res, nes: nes.split('|').map(s => s.trim()), gbc: gbc.split('|').map(s => s.trim()) }); return ''; });
   const tokens = source.split('\n').flatMap(l => l.replace(/(^|\s)\\(\s.*)?$/, '').replace(/(^|\s)\(\s[^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean));
   const words = new Map(), names = new Map(), fields = [], called = new Set(); let at = 0, base = 10;
   const number = t => { const m = /^(-?)(\$?)([0-9A-Fa-f]+)$/.exec(t), b = m?.[2] ? 16 : base; return m && (b === 16 || !/[A-F]/i.test(m[3])) ? (m[1] ? -1 : 1) * parseInt(m[3], b) & 65535 : undefined; };
@@ -174,7 +174,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       if (s.startsWith('at ')) { if (leaf.k === 'f') setL(leaf); continue; }
       if (s.endsWith(':')) { if (from.has(s) && from.get(s) !== L) L = null; A = new Set(); emit(own.get(s) + ':'); continue; }
       const j = /^(b\w\w|jr \w+,) ?(\w+)$/.exec(s);
-      if (j && j[2] === 'no') { jump({ bcs: 'ge', 'jr nc,': 'ge' }[j[1]] ?? fail('jump to no: ' + s), no); continue; }
+      if (j && j[2] === 'no') { jump({ bcs: 'ge', bcc: 'lt', bne: 'nz', beq: 'z', 'jr nc,': 'ge' }[j[1]] ?? fail('jump to no: ' + s), no); continue; }
       if (j) { const l = j[2] + ':'; if (!own.has(l)) own.set(l, label()); from.set(l, L); emit(j[1] + (gb ? '' : ' ') + own.get(l)); continue; }
       if (leaf && /^(lda |ld a,)[^,]*$/.test(s)) { ld(leaf, true); continue; }                  // not `lda @2,y`: a place in a table
       if (leaf && /^(sta [^,]*$|ld .*,a$)/.test(s)) { st(leaf); continue; }
