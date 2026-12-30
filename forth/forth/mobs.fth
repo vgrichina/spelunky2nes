@@ -44,8 +44,7 @@ F CONSTANT MBOX
 20 CONSTANT MR
 22 CONSTANT MVX0       \ corner of the wake window
 24 CONSTANT MVY0
-26 CONSTANT MRI        \ place in MORDER: read, write, end
-27 CONSTANT MWI
+26 CONSTANT MRI        \ place in MORDER: the next one, end
 28 CONSTANT MN0
 29 CONSTANT MFATE      \ 0 stays, 1 gone, 2 goes to the end of the order
 2A CONSTANT MNB         \ blocks off the grid that are near, and the number of the box
@@ -2531,7 +2530,6 @@ same: lda MCOUNT
   sta MN0
   lda #0
   sta MRI
-  sta MWI
   sta MNB
   sta MFATE
 next: ldy MRI
@@ -2587,11 +2585,7 @@ keep: lda MSTAT,x
   cmp #MT_DAMSEL
   bne k
 flies: sta MFLY
-k: txa
-  ldy MWI
-  sta MORDER,y
-  inc MWI
-  jmp next
+k: jmp next
 special: cmp #MT_SIGHT
   beq far
   cmp #MT_GHOST
@@ -2683,23 +2677,19 @@ fate: ldy #0
   sta OTYPE,x
   sta MGONE
   jmp k
-last: txa              \ behind all others; it steps from the next step on
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
-  jmp next
-end: ldy MN0           \ close the gap
-move: cpy MCOUNT
-  bcs closed
+last: ldy MRI          \ behind all others, which move up at once: a search in this step finds each of them once. It steps from the next step on
+up: cpy MCOUNT
+  bcs behind
   lda MORDER,y
-  ldx MWI
-  sta MORDER,x
-  inc MWI
+  sta MORDER-1,y
   iny
-  bne move
-closed: lda MWI
-  sta MCOUNT
-  ldx #3
+  bne up
+behind: txa
+  sta MORDER-1,y
+  dec MRI
+  dec MN0
+  jmp next
+end: ldx #3
 w: lda MRX,x
   sta MRANDOM,x
   dex
