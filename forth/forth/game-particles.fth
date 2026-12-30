@@ -2,6 +2,13 @@
 HEX
 51 CONSTANT FX_FLIES     \ 81, list of sYetiDieLL and sHawkDieLL, the next is ..DieLR: compiler/area-beasts.js checks it
 70DF CONSTANT MSPIKES   \ of mobs.fth: not 0, he wears spike shoes; bit 7: MSTOMP has just put the slot of a creature there
+FX_ORIGIN 1 + CONSTANT FX_LOWER
+FX_ORIGIN 2 + CONSTANT FX_DOWN
+7213 CONSTANT HIT_BY   \ what hits a creature: 0 whip, 1 machete, 2 mattock, 3 stomp, 4 thing, 5 bullet, 6 blast. MP3 of mobs.fth
+7F79 CONSTANT FX_IN_LAVA \ HL_LAVA of hero-later.fth: 2, he has entered lava
+05F9 CONSTANT FX_KIND   \ the kind that a word has to make
+DECIMAL
+FAST-WORDS particles.fth
 CODE FX_STORE \ A = kind, Y = reserved slot, FX_ORIGIN = x,y
   sta EFF_T,y
   lda #0
@@ -173,82 +180,59 @@ add: clc
   sta FX_ORIGIN+1
   rts
 END-CODE
-
-CODE FX_BREAK \ Y = actor slot; A = jar 0, skull 1 or bullet 2. X stays.
-  pha
-  lda GIVEN
-  beq quiet
-  lda SPARE
-  cmp #7               \ leave more room than for a single ordinary particle
-  bcc quiet
-  lda LATE
-  cmp LASTLATE
-  bne quiet
-  lda EFF_SEEN
-  ora #2
-  sta EFF_SEEN
-  lda EFF_ANY
-  bne origin
-  lda EFF_SEEN         \ there is no other picture waiting; show this birth picture
-  ora #1
-  sta EFF_SEEN
-origin:
-  lda OXL,y
-  sta FX_ORIGIN
-  lda OXH,y
-  sta FX_ORIGIN+1
-  lda OYL,y
-  sta FX_ORIGIN+2
-  lda OYH,y
-  sta FX_ORIGIN+3
-  lda #$3C             \ kind 28, variant 1: sSmokePuff
-  jsr FX_EMIT
-  pla
-  cmp #2
-  beq done
-  pha
-  lda #254
-  jsr FX_SHIFT_X
-  lda FX_ORIGIN+2
+CODE FX_SINK \ A = how much lower
+  clc
+  adc FX_DOWN
+  sta FX_DOWN
+  bcc same
+  inc FX_DOWN+1
+same: rts
+END-CODE
+CODE FX_RAISE \ A = how much higher the next particle begins
+  eor #$FF
   sec
-  sbc #2
-  sta FX_ORIGIN+2
-  bcs pieces
-  dec FX_ORIGIN+3
-pieces: pla
-  bne bones
-  lda #$5C             \ variants 2-4: sRubbleSmall, left, right, middle
-  jsr FX_EMIT
-  lda #$7C
-  jsr FX_EMIT
-  lda #$9C
-  jmp FX_EMIT
-bones: lda #$BC        \ variants 5 and 6: skull pieces moving left and right
-  jsr FX_EMIT
-  lda #$DC
-  jmp FX_EMIT
-quiet: pla
-done: rts
+  adc FX_DOWN
+  sta FX_DOWN
+  bcs same
+  dec FX_DOWN+1
+same: rts
+END-CODE
+FAST: FX_AT_HIM  H_X @ FX_ORIGIN !  H_Y @ FX_DOWN ! ;
+CODE FX_ACTOR_POINT \ X = slot, A and Y = x and y offsets. X stays
+  .fast POINT particles.fth rts
+END-CODE
+FAST: FX_AT_IT 0 0 AT ;
+CODE FX_ICON \ FX_KIND: one of the four small pictures, if there is a free place. X stays. Bank 124 calls it too, through a door that takes A and Y
+  ldy #3
+find: lda EFF_T,y
+  beq free
+  dey
+  bpl find
+  rts
+free: lda #1
+  sta EFF_ANY
+  lda FX_KIND
+  jmp FX_STORE
 END-CODE
 
-CODE FX-JAR ( slot -- ) \ oJar.gml:15-24,234-239. Smoke, then three brown shards.
-  ldy 0,x
+FAST: FX_IMPACT \ X = a jar or skull that breaks, or a bullet that meets a solid: oJar.gml:15-24,234-239, oSkull.gml:14-28, oBullet.gml:103-106
+  7 ROOM? IF                                                 \ more room than for a single ordinary particle
+    EFF_SEEN C@ 2 OR EFF_SEEN C!
+    EFF_ANY C@ 0= IF EFF_SEEN C@ 1 OR EFF_SEEN C! THEN       \ there is no other picture waiting: show this birth picture
+    FX_AT_IT  $3C FX_EMIT                                      \ kind 28, variant 1: sSmokePuff
+    -2 FX_SHIFT_X  2 FX_RAISE
+    IT_JAR IT? IF  $5C FX_EMIT  $7C FX_EMIT  $9C FX_EMIT THEN \ variants 2-4: sRubbleSmall, left, right, middle
+    T_SKULL IT? IF  $BC FX_EMIT  $DC FX_EMIT THEN             \ variants 5 and 6: skull pieces moving left and right
+  THEN ;
+CODE FX-JAR ( slot -- )
+  stx GPX
+  lda 0,x
+  tax
+  jsr FX_IMPACT
+  ldx GPX
   inx
   inx
-  lda #0
-  jmp FX_BREAK
-END-CODE
-
-CODE FX_IMPACT \ X = the skull being removed, or the bullet hitting a solid.
-  txa
-  tay
-  lda OTYPE,x
-  cmp #T_SKULL
-  beq skull
-  lda #2               \ oBullet.gml:103-106
-  bne emit
-skull: lda #1          \ oSkull.gml:14-28
-emit: jmp FX_BREAK
+  rts
 END-CODE
 
 CODE FX_BLOOD \ break up the directions without using the game's random stream
@@ -282,91 +266,28 @@ side: sec
   rts
 END-CODE
 
-CODE FX_AREA_KIND \ 26 two bones, 32 those of the mega mouth, 33 a fire frog's bomb goes off. The blood of the dead: FX_SPILL
-  cmp #26
-  beq bones
-  cmp #32
-  beq jaws
-  cmp #33
-  beq bomb
-  bcs others
-one: jmp FX_NEW
-others: cmp #35
-  bcc puff
-  beq flash
-  cmp #37
-  beq burns
-  lda #$F2             \ 36: from 30 to the left of the boss's middle to it
-  jsr FX_SHIFT_X
-  lda #127
-  bne one
-puff: lda #28          \ 34: smoke at the place of a creature, not at its middle
-  bne one
-flash: lda #95         \ 35: where a ray ends
-  bne one
-burns: ldy DOLLARTIME  \ 37, asked for in each step: every third one a flame at x + 0-15, y + 0-15, oUFOCrash.gml
-  lda third,y
-  beq quiet
-  lda LTIME
-  asl a
-  asl a
-  asl a
-  eor LTIME
-  eor FX_ORIGIN+2
-  pha
-  and #15
-  jsr FX_SHIFT_X
-  pla
-  pha
-  .rep 4
-  lsr a
-  .end
-  clc
-  adc FX_ORIGIN+2
-  sta FX_ORIGIN+2
-  bcc high
-  inc FX_ORIGIN+3
-high: pla
-  and #$20
-  ora #31
-  bne one
-quiet: rts
-third: .byte 1 0 0 1 0 0 1 0 0 0
-jaws: lda #8           \ scatter from the body, around x+24, y+16
-  jsr FX_SHIFT_X
-bones: lda #26
-  jsr FX_NEW
-  lda #27
-  bne one
-bomb: lda #$F8         \ FX_AREA_ACTOR has gone to the middle of a creature
-  jsr FX_SHIFT_X
-  lda #3               \ oFireFrogBomb.gml 15
-  jsr FX_DROPS
-  lda AREA_NUMBER
-  cmp #1
-  bne spark
-  lda #159             \ effect 31, variant 4: flame and its trail
-  bne one
-spark: lda #21         \ the fire frog outside the jungle keeps its spark
-  bne one
+CODE FX_FLAMES \ by DOLLARTIME
+  .byte 1 0 0 1 0 0 1 0 0 0
 END-CODE
-
-CODE FX_ACTOR_POINT \ X = actor slot, A and Y = x and y offsets
-  clc
-  adc OXL,x
-  sta FX_ORIGIN
-  lda OXH,x
-  adc #0
-  sta FX_ORIGIN+1
-  tya
-  clc
-  adc OYL,x
-  sta FX_ORIGIN+2
-  lda OYH,x
-  adc #0
-  sta FX_ORIGIN+3
-  rts
-END-CODE
+FAST: BURNS \ asked for in each step: every third one a flame at x + 0-15, y + 0-15, oUFOCrash.gml
+  DOLLARTIME C@ FX_FLAMES OF IF
+    LTIME C@ 8* LTIME C@ XOR  FX_DOWN C@ XOR  FX_KIND C!
+    FX_KIND C@ 15 AND FX_SHIFT_X  FX_KIND C@ NIBBLE FX_SINK
+    FX_KIND C@ 32 AND 31 OR FX_NEW
+  THEN ;
+FAST: BOMB-GOES \ a fire frog's; FX_AREA_ACTOR has gone to the middle of a creature
+  -8 FX_SHIFT_X  3 FX_DROPS                                  \ oFireFrogBomb.gml 15
+  AREA_NUMBER C@ 1 = IF 159 FX_NEW ELSE 21 FX_NEW THEN ;     \ effect 31, variant 4: flame and its trail; outside the jungle a spark
+FAST: BY-KIND \ FX_KIND: some are not particles but what a creature asks for. The blood of the dead: FX_SPILL
+  FX_KIND C@ 32 = IF 8 FX_SHIFT_X 26 FX_KIND C! THEN         \ those of the mega mouth, from around x+24, y+16
+  FX_KIND C@ 26 = IF 26 FX_NEW 27 FX_NEW EXIT THEN           \ two bones
+  FX_KIND C@ 33 = IF BOMB-GOES EXIT THEN
+  FX_KIND C@ 34 U< IF FX_KIND C@ FX_NEW EXIT THEN
+  FX_KIND C@ 34 = IF 28 FX_NEW EXIT THEN                     \ smoke at the place of a creature, not at its middle
+  FX_KIND C@ 35 = IF 95 FX_NEW EXIT THEN                     \ where a ray ends
+  FX_KIND C@ 37 = IF BURNS EXIT THEN
+  -14 FX_SHIFT_X 127 FX_NEW ;                                \ 36: from 30 to the left of the boss's middle to it
+FAST: FX_AREA ( kind in X ) IN-X FX_KIND C! BY-KIND ;        \ at the point that the scan of the ice cells found
 
 CODE FX_REDDEN \ A = column, Y = row: spikes there show blood for the rest of the level. They stay the same kind. Carry set: they were spikes. X stays
   sta CELLX
@@ -501,46 +422,15 @@ out: rts
 right: .byte 3 $FC 0 3 $FC 0
 down: .byte $FC $FC $FC 7 7 7
 END-CODE
-CODE FX_AREA_ACTOR \ X = actor slot, FX_ORIGIN holds kind and vertical offset on entry
-  lda FX_ORIGIN
-  bmi trail
-  cmp #16              \ the flag of what is lethal: AWIDER of area-base.fth has met spikes
-  bne effect
-  lda #$FC             \ FX_BLOODY in bank 124
-  ldy #$9F
-  jmp IG_FAR
-effect: pha
-  ldy FX_ORIGIN+1
-  cmp #34
-  lda #0
-  bcs small            \ at its place
-  lda AREA_NUMBER      \ the tomb lord is twice as wide
-  cmp #3
-  lda #8
-  bcc small
-  asl a
-small: jsr FX_ACTOR_POINT
-  pla
-  jmp FX_AREA_KIND
-trail: lda #0
-  tay
-  jsr FX_ACTOR_POINT
-  lda #$BF
-  jmp FX_NEW
-END-CODE
-
-CODE FX_ROPE_FIRE \ X = rope slot, at its newly exposed end
-  lda #0
-  tay
-  jsr FX_ACTOR_POINT
-  lda #$DF
-  jmp FX_NEW
-END-CODE
-
-CODE FX_AREA \ X = kind at the point supplied by the ice cell scan.
-  txa
-  jmp FX_AREA_KIND
-END-CODE
+FAST: FX_AREA_ACTOR \ X = slot; FX_ORIGIN and FX_LOWER hold a kind and how far down, on entry
+  FX_ORIGIN C@ 128 AND IF FX_AT_IT 191 FX_NEW EXIT THEN        \ a trail
+  FX_ORIGIN C@ 16 = IF $FC $9F DOOR EXIT THEN               \ FX_BLOODY: AWIDER of area-base.fth has met spikes
+  FX_ORIGIN C@ FX_KIND C!  FX_LOWER C@ FX_ORIGIN C!
+  0 FX_ORIGIN C@ AT
+  FX_KIND C@ 34 U< IF  8 FX_SHIFT_X                          \ in its middle; the others at its place
+    AREA_NUMBER C@ 3 U< 0= IF 8 FX_SHIFT_X THEN THEN         \ the tomb lord is twice as wide
+  BY-KIND ;
+FAST: FX_ROPE_FIRE FX_AT_IT 223 FX_NEW ;                       \ X = rope, at its newly exposed end
 
 CODE FX_JET \ called only after a frame of thrust spent fuel
   lda #$FB
@@ -554,24 +444,12 @@ CODE FX_JET \ called only after a frame of thrust spent fuel
 quiet: rts
 END-CODE
 
-CODE FX_MIDDLE \ X = slot, A = how far its middle is right of and below its place: FX_ORIGIN. A, X stay
+CODE FX_BLEED \ A drops from Y right of and below the place of X. X stays
   pha
-  clc
-  adc OXL,x
-  sta FX_ORIGIN
-  lda OXH,x
-  adc #0
-  sta FX_ORIGIN+1
+  tya
+  jsr FX_ACTOR_POINT
   pla
-  pha
-  clc
-  adc OYL,x
-  sta FX_ORIGIN+2
-  lda OYH,x
-  adc #0
-  sta FX_ORIGIN+3
-  pla
-  rts
+  jmp FX_DROPS
 END-CODE
 
 CODE FX_CAVE_BLOW \ bank 23 MBLOW has already checked the ice immunity. Carry set for an accepted hit.
@@ -625,240 +503,39 @@ counts:
   sta XCOUNTS,y
 no: rts
 END-CODE
-CODE FX_SPILL \ GTMP = the list of pictures that the creature had which has just left slot X, or $80 + drops, + $40 from the middle of a wide one. X stays
-  lda MODE             \ on the way out nobody dies
-  lsr a
-  bcs no
-  lda GTMP
-  bmi told
-  tay
-  lda OFL,x            \ GONE of game-gone.fth: a thing's price
-  and #16
-  bne no
-  lda #3               \ objects/oSnake.gml, oBat, oSpider, oCaveman 58, oShopkeeper 84, oDamsel 111: 3; oGiantSpider 93: 4
-  cpy #18
-  bcc small
-  cpy #25
-  bcc bones
-  cpy #32              \ taken away: no death
-  beq no
-  cpy #56              \ she leaves by the door
-  beq no
-  cpy #45              \ her place is her middle
-  bcc small
-  cpy #60
-  bcc lady
-  cpy #62
-  bcc small
-  beq bullet
-  cpy #64
-  bcc no
-  cpy #70
-  bcs no
-  lda #4
-  ldy #16
-  bne put
-bones: lda MSPIKES     \ a skeleton has none under his spikes either
-  bpl no
-  lda #1
-  sta MSPIKES
-no: rts
-bullet: lda OSTATUS,x  \ whom it hit, and what that one had left: MBULLET of mobs-shop.fth
-  beq no
-  cmp #T_BONES
-  beq no
-  cmp #T_SKELETON
-  beq no
-  lda OHP,x
-  bpl one
-  cmp #$F4
-  bcc no
-one: lda #1
-lady: ldy #0
-  beq put
-small: ldy #8
-put: pha
-  tya
-drip: jsr FX_MIDDLE
-  pla
-  jmp FX_DROPS
-told: and #$0F
-  pha
-  bit GTMP
-  bvs wide
-  lda #8
-  bne drip
-wide: lda #16
-  bne drip
-END-CODE
+FAST: FX_SPILL \ GTMP = the list of pictures that the creature had which has just left slot X, or $80 + drops, + $40 from the middle of a wide one. X stays
+  MODE C@ 1 AND IF EXIT THEN                                 \ on the way out nobody dies
+  GTMP C@ 128 AND IF
+    GTMP C@ 64 AND IF GTMP C@ 15 AND 16 FX_BLEED ELSE GTMP C@ 15 AND 8 FX_BLEED THEN EXIT THEN
+  OFL C@ 16 AND IF EXIT THEN                                 \ GONE of game-gone.fth: a thing's price
+  GTMP C@ 18 7 MANY? IF MSPIKES C@ 128 AND IF 1 MSPIKES C! THEN EXIT THEN   \ a skeleton has none under his spikes either
+  GTMP C@ 32 =  GTMP C@ 56 = OR IF EXIT THEN                 \ taken away, or she leaves by the door: no death
+  GTMP C@ 45 15 MANY? IF 3 0 FX_BLEED EXIT THEN              \ oDamsel 111. Her place is her middle
+  GTMP C@ 62 U< IF 3 8 FX_BLEED EXIT THEN                    \ objects/oSnake.gml, oBat, oSpider, oCaveman 58, oShopkeeper 84
+  GTMP C@ 62 = IF KILLED? IF 1 0 FX_BLEED THEN EXIT THEN
+  GTMP C@ 64 6 MANY? IF 4 16 FX_BLEED THEN ;                 \ oGiantSpider 93
 
-CODE FX_LANDS \ GTMP = the new list of slot X, CPIC the old one: blood where a stunned man first comes down, oCaveman.gml 190, oShopkeeper 517, oYeti 199, oHawkman 201. Both stay
-  lda GTMP
-  pha
-  tay
-  lda CPIC,x
-  cpy #12
-  bcc no
-  cpy #16
-  bcc man
-  cpy #25              \ killed at one blow he comes down as a body
-  bcc no
-  cpy #29
-  bcc man
-  cpy #37
-  bcc no
-  cpy #41
-  bcc keeper
-  cpy #43
-  beq keeper
-  cpy #75
-  bcc no
-  cmp #FX_FLIES
-  beq flew
-  cmp #FX_FLIES+1
-  bne no
-flew: cpy #FX_FLIES
-  beq no
-  cpy #FX_FLIES+1
-  beq no
-  cpy #FX_FLIES+3      \ held
-  bcs no
-  lda OTYPE,x
-  cmp #IT_YETI
-  beq one
-  cmp #IT_HAWKMAN
-  beq one
-no: pla
-  sta GTMP
-  rts
-keeper: cmp #41
-  beq three
-  cmp #42
-  bne no
-three: lda #$83
-  bne drip
-man: cmp #9
-  bcc no
-  cmp #12
-  bcc one
-  cmp #16
-  beq one
-  cmp #17
-  bne no
-one: lda #$81
-drip: sta GTMP
-  jsr FX_SPILL
-  jmp no
-END-CODE
+FAST: FX_LANDS \ GTMP = the new list of slot X, CPIC the old one: blood where a stunned man first comes down, oCaveman.gml 190, oShopkeeper 517, oYeti 199, oHawkman 201. Both stay
+  MODE C@ 1 AND IF EXIT THEN
+  GTMP C@ 12 4 MANY?  GTMP C@ 25 4 MANY? OR IF               \ killed at one blow he comes down as a body
+    CPIC C@ 9 3 MANY?  CPIC C@ 16 2 MANY? OR IF 1 8 FX_BLEED THEN EXIT THEN
+  GTMP C@ 37 4 MANY?  GTMP C@ 43 = OR IF  CPIC C@ 41 2 MANY? IF 3 8 FX_BLEED THEN EXIT THEN
+  CPIC C@ FX_FLIES 2 MANY?  GTMP C@ 75 6 MANY? GTMP C@ FX_FLIES 2 + = OR  AND IF   \ after that he is held
+    IT_YETI IT? IT_HAWKMAN IT? OR IF 1 8 FX_BLEED THEN THEN ;
+FAST: FX_STOMPED \ he has landed with spike shoes on the creature in slot MSPIKES - $80, see MSTOMP: a drop under his feet. X stays
+  KEEP-X  MSPIKES C@ 63 AND LOOK-AT  1 MSPIKES C!
+  T_SKELETON IT?  IT_VAMPIRE IT? OR  IT_MONKEY IT? OR  IT_TOMBLORD IT? OR 0= IF  FX_AT_HIM  8 FX_SINK  FX_BLOOD THEN
+  SAME-X ;
+FAST: FX_DRINK
+  KAPALA_BLOOD C@ 1+ KAPALA_BLOOD C!
+  KAPALA_BLOOD C@ 9 U< 0= IF
+    H_HP @ 99 U< IF 1 H_HP +! THEN  FX_HIT_HP C@ 1+ FX_HIT_HP C!   \ same limit as a kiss in the shops
+    FX_AT_HIM  8 FX_RAISE  4 FX_KIND C! FX_ICON
+    0 KAPALA_BLOOD C!
+  THEN
+  KAPALA_BLOOD C@ CUP! ;
 
-CODE FX_STOMPED \ he has landed with spike shoes on the creature in slot MSPIKES - $80, see MSTOMP: a drop under his feet. X stays
-  txa
-  pha
-  lda MSPIKES
-  and #$3F
-  tax
-  lda #1
-  sta MSPIKES
-  lda OTYPE,x
-  cmp #T_SKELETON
-  beq none
-  cmp #IT_VAMPIRE
-  beq none
-  cmp #IT_MONKEY
-  beq none
-  cmp #IT_TOMBLORD
-  beq none
-  lda H_X
-  sta FX_ORIGIN
-  lda H_X+1
-  sta FX_ORIGIN+1
-  lda H_Y
-  clc
-  adc #8
-  sta FX_ORIGIN+2
-  lda H_Y+1
-  adc #0
-  sta FX_ORIGIN+3
-  jsr FX_BLOOD
-none: pla
-  tax
-  rts
-END-CODE
-
-CODE FX_DRINK
-  inc KAPALA_BLOOD
-  lda KAPALA_BLOOD
-  cmp #9
-  bcc fill
-  lda H_HP+1
-  bne heart
-  lda H_HP
-  cmp #99               \ same limit as a kiss in the shops
-  bcs heart
-  inc H_HP
-heart: inc FX_HIT_HP
-  ldy #3
-find: lda EFF_T,y
-  beq show
-  dey
-  bpl find
-  bmi empty
-show: lda H_X
-  sta FX_ORIGIN
-  lda H_X+1
-  sta FX_ORIGIN+1
-  lda H_Y
-  sec
-  sbc #8
-  sta FX_ORIGIN+2
-  lda H_Y+1
-  sbc #0
-  sta FX_ORIGIN+3
-  lda #4
-  jsr FX_STORE
-  lda #1
-  sta EFF_ANY
-empty: lda #0
-  sta KAPALA_BLOOD
-  beq icon
-fill: adc #1
-  lsr a
-  asl a
-  asl a
-  asl a
-  asl a
-icon: eor HUD_RELICS
-  and #$70
-  eor HUD_RELICS
-  sta HUD_RELICS
-  rts
-END-CODE
-
-CODE FX_KAPALA \ oBlood.gml (alarm 2), oPlayer1.gml (collision with blood)
-  bit MSPIKES
-  bpl calm
-  jsr FX_STOMPED
-calm: lda H_DEAD
-  beq lives
-  lda #$FC             \ FX_HERO_RED in bank 124
-  ldy #$9C
-  jsr IG_FAR
-lives:
-  lda H_GEAR_HI
-  and #HG_KAPALA
-  beq done
-  lda EFF_ANY
-  beq done
-  lda MODE
-  ora H_DEAD
-  bne done
-  lda H_HP+1
-  bmi done
-  ora H_HP
-  bne start
-done: rts
-start: lda #0
-  sta FX_HIT_HP          \ the hit hook uses this only during its own call
+CODE FX_CATCHES \ every drop of blood that has flown for five steps and touches him: he drinks it. X stays
   txa
   pha
   ldx #7
@@ -939,16 +616,7 @@ next: dex
   bcs scan
   pla
   tax
-  lda FX_HIT_HP
-  beq quiet
-  dex
-  dex
-  lda #22              \ kiss cue, compiler/sound-catalog.js
-  sta 0,x
-  lda #0
-  sta 1,x
-  jmp EFFECT
-quiet: rts
+  rts
 sparkle:
   \ Replace the drop in place with the pickup spark, at its drawn coordinates.
   lda FX_ORIGIN+1
@@ -972,6 +640,14 @@ sparkle:
   rts
 rise: .byte 8 5 3 3 5 8 8 8   \ 8 minus the height of the drawn drop, see EFFECTS_FROM
 END-CODE
+FAST: FX_KAPALA \ oBlood.gml (alarm 2), oPlayer1.gml (collision with blood)
+  MSPIKES C@ 128 AND IF FX_STOMPED THEN
+  H_DEAD C@ IF $FC $9C DOOR THEN                            \ FX_HERO_RED
+  H_GEAR_HI C@ HG_KAPALA AND 0= IF EXIT THEN
+  EFF_ANY C@ 0<>  MODE C@ H_DEAD C@ OR 0= AND  H_HP @ 0< 0= AND  H_HP @ 0<> AND IF
+    0 FX_HIT_HP C!  FX_CATCHES                               \ the hit hook uses this only during its own call
+    FX_HIT_HP C@ IF 22 CUE THEN                              \ kiss cue, compiler/sound-catalog.js
+  THEN ;
 
 \ The extra last-priority kinds live in bank 124. They keep the four existing
 \ slots, and can always be replaced by the existing blood allocator.
@@ -1022,69 +698,21 @@ done: rts
 spread: .byte 14 3 12 8
 END-CODE
 
-CODE FX_SCENE_SEND \ A = kind, X stays. Ask only when the last step had time to spare.
-  tay
-  lda GIVEN
-  beq no
-  lda SPARE
-  cmp #7
-  bcc no
-  lda LATE
-  cmp LASTLATE
-  bne no
-  tya
-  jmp FX_SCENE_PART
-no: rts
-END-CODE
+FAST: FX_SCENE_SEND ( kind in A ) \ X stays. Ask only when the last step had time to spare.
+  TOLD  7 ROOM? IF FX_KIND C@ FX_SCENE_PART THEN ;
+FAST: FX_SCENE \ X = leaf or drip at a Jungle cell. Water destruction creates three drips.
+  AREA_NUMBER C@ 1 = IF
+    IN-X 33 = IF  33 FX_SCENE_SEND 33 FX_SCENE_SEND 33 FX_SCENE_SEND
+    ELSE GEN_FLAGS C@ 2 AND 0= IF IN-X FX_SCENE_SEND IN-X FX_SCENE_SEND THEN THEN   \ dead foliage has no loose leaves
+  THEN ;
 
-CODE FX_SCENE \ X = leaf or drip at a Jungle cell. Water destruction creates three drips.
-  lda AREA_NUMBER
-  cmp #1
-  bne no
-  cpx #33
-  beq drip
-  lda GEN_FLAGS        \ dead foliage has no loose leaves
-  and #2
-  bne no
-  beq pair
-drip: txa
-  jsr FX_SCENE_SEND
-pair: txa
-  jsr FX_SCENE_SEND
-  txa
-  jmp FX_SCENE_SEND
-no: rts
-END-CODE
-
-CODE FX_CELL_CENTRE \ A = a tile coordinate; A, Y = pixel centre
-  pha
-  .rep 4
-  lsr a
-  .end
-  tay
-  pla
-  .rep 4
-  asl a
-  .end
-  ora #8
-  rts
-END-CODE
+FAST: FX_CELL_MIDDLE IG_COL C@ FX_ORIGIN CENTRE!  IG_ROW C@ FX_DOWN CENTRE! ;
 CODE FX_CELL \ A = kind, IG_COL and IG_ROW of a cell destroyed by a blast. X stays.
-  pha
-  lda IG_COL
-  jsr FX_CELL_CENTRE
-  sta FX_ORIGIN
-  sty FX_ORIGIN+1
-  lda IG_ROW
-  jsr FX_CELL_CENTRE
-  sta FX_ORIGIN+2
-  sty FX_ORIGIN+3
+  sta FX_KIND
   txa
-  tay
-  pla
-  tax
-  tya
   pha
+  ldx FX_KIND
+  jsr FX_CELL_MIDDLE
   jsr FX_SCENE
   pla
   tax
@@ -1092,168 +720,49 @@ CODE FX_CELL \ A = kind, IG_COL and IG_ROW of a cell destroyed by a blast. X sta
 END-CODE
 
 CODE FX_SCENE_POINT \ A = x offset from the actor, at its current y.
-  clc
-  adc OXL,x
-  sta FX_ORIGIN
-  lda OXH,x
-  adc #0
-  sta FX_ORIGIN+1
-  lda OYL,x
-  sta FX_ORIGIN+2
-  lda OYH,x
-  sta FX_ORIGIN+3
-  rts
+  ldy #0
+  .fast POINT particles.fth rts
 END-CODE
-CODE FX_MANTRAP_LEAF \ A leaf at the centre of the mantrap. X stays.
-  lda #8
-  jsr FX_SCENE_POINT
-  lda #32
-  jmp FX_SCENE_SEND
-END-CODE
-CODE FX_MANTRAP \ oManTrap.gml 261 and 283: a single leaf from a whip-family hit.
-  lda $7213
-  cmp #3
-  bcc FX_MANTRAP_LEAF
-  rts
-END-CODE
-CODE FX_MANTRAP_END \ oManTrap.gml 65, 72 and 153: removal, including releasing a keeper.
-  jsr FX_MANTRAP_LEAF
-  lda #32
-  jsr FX_SCENE_SEND
-  lda #32
-  jmp FX_SCENE_SEND
-END-CODE
-CODE FX_HERO_BURN \ Lethal contact can also change the camera and HUD in this step.
-  lda OLDHP
-  beq done
-  bmi done
-  lda SPARE
-  cmp #13
-  bcc done
-  lda #34
-  jmp FX_SCENE_SEND
-done: rts
-END-CODE
-CODE FX_LAVA_ACTOR \ Existing sinking and detonation paths, oDamsel 122-141, oEnemy 118-135, oItem 225-237.
-  lda OTYPE,x
-  cmp #IT_BOMB
-  beq bomb
-  lda OTIMERH,x         \ GB_LAVA_BODY marks the first contact
-  bmi done
-  lda #8
-  ldy OTYPE,x
-  cpy #T_DAMSEL
-  bne point
-  lda #0
-point: jsr FX_SCENE_POINT
-  lda #34
-  jmp FX_SCENE_SEND
-bomb: lda #0
-  jsr FX_SCENE_POINT
-  lda #35
-  jsr FX_SCENE_SEND
-  lda #35
-  jmp FX_SCENE_SEND
-done: rts
-END-CODE
+FAST: LEAF 32 FX_SCENE_SEND ;
+FAST: FX_MANTRAP \ oManTrap.gml 261 and 283: a single leaf from a whip-family hit.
+  HIT_BY C@ 3 U< IF 8 FX_SCENE_POINT LEAF THEN ;
+FAST: FX_MANTRAP_END 8 FX_SCENE_POINT LEAF LEAF LEAF ;      \ oManTrap.gml 65, 72 and 153: removal, including releasing a keeper.
+FAST: FX_HERO_BURN \ Lethal contact can also change the camera and HUD in this step.
+  OLDHP C@ 0<>  OLDHP C@ 128 U< AND  SPARE C@ 13 U< 0= AND IF 34 FX_SCENE_SEND THEN ;
+FAST: FX_LAVA_ACTOR \ Existing sinking and detonation paths, oDamsel 122-141, oEnemy 118-135, oItem 225-237.
+  IT_BOMB IT? IF 0 FX_SCENE_POINT 35 FX_SCENE_SEND 35 FX_SCENE_SEND EXIT THEN
+  OTIMERH C@ 128 AND 0= IF                                   \ GB_LAVA_BODY marks the first contact
+    T_DAMSEL IT? IF 0 FX_SCENE_POINT ELSE 8 FX_SCENE_POINT THEN  34 FX_SCENE_SEND
+  THEN ;
 
-CODE FX_HERO \ after movement and hits. The fall-damage branch sets FX_DUST.
-  ldy #3
-origin: lda H_X,y
-  sta FX_ORIGIN,y
-  dey
-  bpl origin
-  lda $7F79            \ HL_LAVA, only lava contact and only on the first lethal step
-  and #3
-  cmp #2
-  bne fall
-  lda #$FC
-  ldy #$B4             \ FX_HERO_BURN uses the existing cold-bank doorway
-  jsr IG_FAR
-fall:
-  lda FX_DUST
-  beq hurt
-  lda #0
-  sta FX_DUST
-  lda FX_ORIGIN+2
-  clc
-  adc #6
-  sta FX_ORIGIN+2
-  bcc dust
-  inc FX_ORIGIN+3
-dust: lda #14
-  jsr FX_EMIT
-  lda #15
-  jsr FX_EMIT
-  lda H_DEAD
-  beq water
-  lda H_Y
-  sta FX_ORIGIN+2
-  lda H_Y+1
-  sta FX_ORIGIN+3
-hurt: lda OLDHP
-  sec
-  sbc H_HP
-  beq water
-  cmp #99                \ skip the large damage sentinel used by spikes and the ghost
-  bcs water
-  jsr FX_BLOOD
-water: lda AREA_NUMBER
-  beq no
-  lda ASWIM
-  beq no
-  lda FX_SWAM
-  bne no
-  lda H_Y
-  sec
-  sbc #8
-  sta FX_ORIGIN+2
-  lda H_Y+1
-  sbc #0
-  sta FX_ORIGIN+3
-  lda #20
-  jsr FX_EMIT
-  dex
-  dex
-  lda #40              \ oPlayer1.gml:449-455, even with all particle slots full
-  sta 0,x
-  lda #0
-  sta 1,x
-  jmp EFFECT
-no: rts
-END-CODE
+FAST: BLEEDS OLDHP C@ H_HP C@ = 0=  OLDHP C@ H_HP C@ - 255 AND 99 U< AND IF FX_BLOOD THEN ;   \ not at the large damage of spikes and the ghost
+FAST: FX_HERO \ after movement and hits. The fall-damage branch sets FX_DUST.
+  FX_AT_HIM
+  FX_IN_LAVA C@ 3 AND 2 = IF $FC $B4 DOOR THEN                 \ FX_HERO_BURN, only on the first lethal step
+  FX_DUST C@ IF
+    0 FX_DUST C!  6 FX_SINK  14 FX_EMIT 15 FX_EMIT
+    H_DEAD C@ IF FX_AT_HIM BLEEDS THEN
+  ELSE BLEEDS THEN
+  AREA_NUMBER C@ 0<> ASWIM C@ 0<> AND FX_SWAM C@ 0= AND IF   \ into the water
+    FX_AT_HIM  8 FX_RAISE  20 FX_EMIT
+    40 CUE                                                   \ oPlayer1.gml:449-455, even with all particle slots full
+  THEN ;
 
-CODE FX_FLARE \ called by TURN for a nearby or held flare, after pickups
-  lda LTIME
-  ora LTIME+1
-  beq out
-  lda OFACE,x
-  lsr a
-  bcs out
-  ldy #7
-find: lda EFF_T,y
-  cmp #21
-  beq out
-  dey
-  cpy #3
-  bne find
-  lda OXL,x
-  sta FX_ORIGIN
-  lda OXH,x
-  sta FX_ORIGIN+1
-  lda OYL,x
-  sec
-  sbc #3
-  sta FX_ORIGIN+2
-  lda OYH,x
-  sbc #0
-  sta FX_ORIGIN+3
-  lda #21
-  jmp FX_EMIT
-out: rts
-END-CODE
-
-CODE FX_WATER_AT \ FX_ORIGIN = point, returns Z set for water. X stays.
+FAST: FX_FLARE \ called by TURN for a nearby or held flare, after pickups
+  LTIME @ IF  OFACE C@ 1 AND 0= IF  21 FLYING? 0= IF  FX_AT_IT  3 FX_RAISE  21 FX_EMIT  THEN THEN THEN ;
+CODE FX_WET \ carry set: the cell at FX_ORIGIN, FX_DOWN is water. X and PTR stay
+  lda PTR
+  pha
+  lda PTR+1
+  pha
+  lda FX_DOWN+1
+  sta PTR
+  lda FX_DOWN
+  .rep 4
+  lsr PTR
+  ror a
+  .end
+  tay
   lda FX_ORIGIN+1
   sta PTR
   lda FX_ORIGIN
@@ -1261,111 +770,50 @@ CODE FX_WATER_AT \ FX_ORIGIN = point, returns Z set for water. X stays.
   lsr PTR
   ror a
   .end
-  pha
-  lda FX_ORIGIN+3
-  sta PTR
-  lda FX_ORIGIN+2
-  .rep 4
-  lsr PTR
-  ror a
-  .end
-  tay
-  pla
   jsr CELL_PTR
-  bcc no
   ldy #0
+  bcc out
   lda (PTR),y
-  cmp #FX_WATER
-  beq done
-  cmp #FX_WATERTOP
-done: rts
-no: lda #1
-  rts
+  tay
+out: pla
+  sta PTR+1
+  pla
+  sta PTR
+  cpy #FX_WATER
+  beq wet
+  cpy #FX_WATERTOP
+  beq wet
+  clc
+wet: rts               \ equal: the carry is set
 END-CODE
 
-CODE FX_SWIM_FRAME \ once per eight steps, alternate the hero and visible swimmers
-  lda LTIME
-  and #8
-  bne fish
-  lda ASWIM
-  beq done
-  lda H_DEAD
-  bne done
-  lda H_X
-  sta FX_ORIGIN
-  lda H_X+1
-  sta FX_ORIGIN+1
-  lda H_Y
-  sec
-  sbc #4
-  sta FX_ORIGIN+2
-  lda H_Y+1
-  sbc #0
-  sta FX_ORIGIN+3
-  lda #24
-  jmp FX_NEW
-fish: txa
-  pha
-  lda LTIME
-  and #16
-  bne boss
-  lda #IT_PIRANHA
-  bne find
-boss: lda #IT_JAWS
-find: sta FX_ORIGIN
+CODE FX_SWIMMER \ A = type: X = the first one that is drawn and in the water. Carry clear: none
+  sta FX_KIND
   ldy #0
 loop: cpy SHOWN
-  bcs back
+  bcs none
   lda 0,y
   iny
   and #63
   tax
   lda OTYPE,x
-  cmp FX_ORIGIN
+  cmp FX_KIND
   bne loop
   lda OFL,x
   lsr a
   bcc loop
-  lda OTYPE,x
-  cmp #IT_JAWS
-  beq mouth
-  lda #8
-  tay
-  jsr FX_ACTOR_POINT
-  jsr FX_WATER_AT
-  bne back
-  lda #0
-  tay
-  jsr FX_ACTOR_POINT
-  jmp make
-mouth: lda #8
-  ldy #16
-  jsr FX_ACTOR_POINT
-  jsr FX_WATER_AT
-  bne back
-  lda #0
-  ldy #16
-  jsr FX_ACTOR_POINT
-make: lda #24
-  jsr FX_NEW
-back: pla
-  tax
-done: rts
-END-CODE
-
-CODE FX_CENTRE \ A = cell coordinate, returns A/Y = low/high of its centre
-  pha
-  .rep 4
-  lsr a
-  .end
-  tay
-  pla
-  .rep 4
-  asl a
-  .end
-  ora #8
+  rts
+none: clc
   rts
 END-CODE
+FAST: BUBBLE 24 FX_NEW ;
+FAST: FX_SWIM_FRAME \ once per eight steps, alternate the hero and visible swimmers
+  LTIME C@ 8 AND 0= IF
+    ASWIM C@ 0<> H_DEAD C@ 0= AND IF  FX_AT_HIM  4 FX_RAISE  BUBBLE THEN EXIT THEN
+  KEEP-X
+  LTIME C@ 16 AND IF  IT_JAWS FX_SWIMMER IF  8 16 AT FX_WET IF -8 FX_SHIFT_X BUBBLE THEN THEN
+  ELSE IT_PIRANHA FX_SWIMMER IF  8 8 AT FX_WET IF FX_AT_IT BUBBLE THEN THEN THEN
+  SAME-X ;
 
 CODE FX_ICE_DRIP \ one visible cell every four steps. Walk across columns before advancing a row.
   lda GIVEN
@@ -1468,26 +916,8 @@ origin: pha
 done: rts
 END-CODE
 
-CODE FX_GIFT \ the first equipment gift, above the right half of the altar
-  lda ALTARCOL
-  clc
-  adc #1
-  jsr FX_CENTRE
-  sec
-  sbc #8
-  sta FX_ORIGIN
-  tya
-  sbc #0
-  sta FX_ORIGIN+1
-  lda IG_Y
-  sta FX_ORIGIN+2
-  lda IG_Y+1
-  sta FX_ORIGIN+3
-  lda #30
-  jsr FX_NEW
-  lda #29
-  jmp FX_NEW
-END-CODE
+FAST: FX_GIFT \ the first equipment gift, above the right half of the altar
+  ALTARCOL C@ FX_ORIGIN CENTRE!  8 FX_SHIFT_X  FX_DOWN ALTAR-Y!  30 FX_NEW 29 FX_NEW ;
 
 CODE FX_LAVA_KEEPER \ shallow lava caught a keeper outside STUNNED. Pay once before marking the sinking body.
   lda OTYPE,x
@@ -1506,65 +936,12 @@ save: lda $1C,y        \ MRX of mobs.fth, after the drops and disarm
   bpl save
 done: rts
 END-CODE
-CODE FX_BOMB_WATER \ X = armed fire frog bomb. OANIM bit 7 latches its last water contact.
-  lda AREA_NUMBER
-  cmp #1
-  bne quiet
-  lda PTR
-  pha
-  lda PTR+1
-  pha
-  lda OXH,x
-  sta FX_ORIGIN
-  lda OXL,x
-  .rep 4
-  lsr FX_ORIGIN
-  ror a
-  .end
-  pha
-  lda OYH,x
-  sta FX_ORIGIN
-  lda OYL,x
-  .rep 4
-  lsr FX_ORIGIN
-  ror a
-  .end
-  tay
-  pla
-  jsr CELL_PTR
-  ldy #0
-  bcc kind
-  lda (PTR),y
-  tay
-kind: pla
-  sta PTR+1
-  pla
-  sta PTR
-  cpy #FX_WATER
-  beq wet
-  cpy #FX_WATERTOP
-  beq wet
-  lda OANIM,x
-  and #$7F
-  sta OANIM,x
-quiet: rts
-wet: lda OANIM,x
-  bmi quiet
-  ora #$80
-  sta OANIM,x
-  lda #40
-  sta OLDNOISE
-  lda OXL,x
-  sta FX_ORIGIN
-  lda OXH,x
-  sta FX_ORIGIN+1
-  lda OYL,x
-  sta FX_ORIGIN+2
-  lda OYH,x
-  sta FX_ORIGIN+3
-  lda #20
-  jmp FX_NEW
-END-CODE
+FAST: FX_BOMB_WATER \ X = armed fire frog bomb. OANIM bit 7 latches its last water contact.
+  AREA_NUMBER C@ 1 = IF
+    FX_AT_IT  FX_WET IF
+      OANIM C@ 128 AND 0= IF  OANIM C@ 128 OR OANIM C!  40 OLDNOISE C!  20 FX_NEW THEN
+    ELSE OANIM C@ 127 AND OANIM C! THEN
+  THEN ;
 
 CODE FX_CREATURE_HIT \ standard item, whip, projectile and blast entry. X and the hit's carry stay.
   lda OTYPE,x
@@ -1606,7 +983,7 @@ n1: cmp #T_GIANT
   bne n2
   ldy #16
 n2: tya
-  jsr FX_MIDDLE
+  jsr FX_ACTOR_POINT
   jsr FX_BLOOD
 done: plp
   rts
@@ -1633,55 +1010,10 @@ sounds: lda $7213      \ whip, machete, mattock: sndHit. Who throws a thing hear
   sta OLDNOISE
 quiet: rts
 END-CODE
-DECIMAL
 
-CODE FX_ITEMS_GET ( slot -- slot ) \ oItemsGet: the item's position before it is removed
-  ldy #3
-find: lda EFF_T,y
-  beq free
-  dey
-  bpl find
-  rts
-free: stx GPX
-  lda 0,x
-  tax
-  lda OTYPE,x
-  cmp #IT_ROPEPILE
-  beq rope
-  cmp #IT_BOMBBAG
-  beq bombs
-  cmp #IT_BOMBBOX
-  beq bombs
-  lda #6
-  bne kind
-bombs: lda #7
-  bne kind
-rope: lda #8
-kind: sta EFF_T,y
-  cmp #8
-  beq taller
-  lda #14
-  bne height
-taller: lda #15
-height: sta GTMP
-  lda OYL,x
-  sec
-  sbc GTMP
-  sta EFF_YL,y
-  lda OYH,x
-  sbc #0
-  sta EFF_YH,y
-  lda OXL,x
-  clc
-  adc #8
-  sta EFF_XL,y
-  lda OXH,x
-  adc #0
-  sta EFF_XH,y
-  lda #0
-  sta EFF_A,y
-  lda #1
-  sta EFF_ANY
-  ldx GPX
-  rts
-END-CODE
+FAST: FX_ITEMS_GET ( slot -- slot ) \ oItemsGet: the item's position before it is removed
+  FROM-STACK  0 FX_SCENE_POINT  14 FX_DOWN -!  6 FX_KIND C!
+  IT_BOMBBAG IT? IT_BOMBBOX IT? OR IF 7 FX_KIND C! THEN
+  IT_ROPEPILE IT? IF 1 FX_DOWN -! 8 FX_KIND C! THEN
+  $FB $D2 DOOR                                               \ FX_ICON in bank 123
+  BACK ;

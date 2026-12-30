@@ -49,6 +49,12 @@ GBC: add a,@2L | ld @2L,a | at @2H | jr nc,1 | inc @2H | 1:
 INLINE -! BR-         \ ( byte wfield -- ) take a byte from a word
 NES: lda @2L | sec | sbc @1 | sta @2L | bcs 1 | dec @2H | 1:
 GBC: ld a,@2L | sub @1 | ld @2L,a | at @2H | jr nc,1 | dec @2H | 1:
+INLINE OF aV-A        \ ( n table -- byte ) the n-th byte of a table, or of an array in memory
+NES: tay | lda @2,y
+GBC: -
+INLINE OF! abV-       \ ( byte n array -- )
+NES: ldy @2 | sta @3,y
+GBC: -
 
 \ --- places ---
 : NEAR?    ( a b r -- f ) >R - R@ + R> DUP + U< ;               \ is a from b - r up to b + r - 1? r: 1 to 127

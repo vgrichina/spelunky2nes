@@ -157,6 +157,7 @@ D7 CONSTANT TITLE_BANK \ 87, see title.fth
 7E27 CONSTANT HEADS_R
 7E29 CONSTANT BOULDERAT \ the boulder's picture, 8.8
 7E2B CONSTANT DOLLARTIME \ 0-9, for the dollars at what has a price
+E2 CONSTANT T_SKELETON
 7E2C CONSTANT EFF_T    \ four small pictures and four low-priority particles, see game-rare.fth: kind, 0 = none; their steps; places
 7E34 CONSTANT EFF_A
 7CA4 CONSTANT EFF_XL   \ behind H_BLOCKS, which so has room for 39 blocks; 32 and the boulder's 4 are the most

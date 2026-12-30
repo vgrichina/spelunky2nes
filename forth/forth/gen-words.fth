@@ -26,12 +26,6 @@ NES: ldy @1 | lda (KB),y | asl a | ge
 GBC: -
 : OPEN?    ( place -- f ) SOLID? 0= ;
 
-INLINE OF aV-A        \ ( n table -- byte ) the n-th byte of a table, or of an array in memory
-NES: tay | lda @2,y
-GBC: -
-INLINE OF! abV-       \ ( byte n array -- )
-NES: ldy @2 | sta @3,y
-GBC: -
 INLINE ITEM b-A       \ ( n -- byte ) of the thing NEXTITEM has found: 0 type, 1 column, 2 row
 NES: ldy @1 | lda (SRCP),y
 GBC: -
