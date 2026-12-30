@@ -1,7 +1,7 @@
 # hurt: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 75
-  1  7F  D4  09  3D  0D   # 239 Hz, 25%, 15; noise 13, 13
-  1  7E  F9  0A  3D  0E   # 147 Hz, 25%, 14; noise 14, 13
-  1  BF  07  0E  30  00   # 72 Hz, 50%, 15
-  1  30  00  0E  3A  0F   # noise 15, 10
+  1  7D  D4  09  3B  0D   # 239 Hz, 25%, 13; noise 13, 13
+  1  7C  F9  0A  3B  0E   # 147 Hz, 25%, 12; noise 14, 13
+  1  BD  07  0E  30  00   # 72 Hz, 50%, 13
+  1  30  00  0E  38  0F   # noise 15, 10

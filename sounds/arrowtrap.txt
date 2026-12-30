@@ -1,12 +1,12 @@
 # arrowtrap: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 65
-  1  30  00  08  39  01   # noise 1, 9
-  1  30  00  08  3F  03   # noise 3, 15
-  2  30  00  08  3F  05   # noise 5, 15
-  1  30  00  08  3F  06   # noise 6, 15
-  1  30  00  08  3F  08   # noise 8, 15
-  1  30  00  08  3F  0A   # noise 10, 15
-  1  30  00  08  3E  0B   # noise 11, 14
-  1  30  00  08  3B  0C   # noise 12, 11
-  1  30  00  08  3C  0E   # noise 14, 12
+  1  30  00  08  37  01   # noise 1, 9
+  1  30  00  08  3B  03   # noise 3, 15
+  2  30  00  08  3B  05   # noise 5, 15
+  1  30  00  08  3B  06   # noise 6, 15
+  1  30  00  08  3B  08   # noise 8, 15
+  1  30  00  08  3B  0A   # noise 10, 15
+  1  30  00  08  3A  0B   # noise 11, 14
+  1  30  00  08  38  0C   # noise 12, 11
+  1  30  00  08  39  0E   # noise 14, 12

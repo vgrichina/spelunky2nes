@@ -1,5 +1,5 @@
 # climb1: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 10
-  1  7C  4A  08  30  00   # 1491 Hz, 25%, 12
-  1  74  5F  08  30  00   # 1165 Hz, 25%, 4
+  1  78  4A  08  30  00   # 1491 Hz, 25%, 8
+  1  73  5F  08  30  00   # 1165 Hz, 25%, 3

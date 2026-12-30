@@ -1,5 +1,5 @@
 # land: after the original's recording. First made by sounds/fit.js; edit freely.
 # frames  $4000  $4002  $4003  $400C  $400E
 priority 15
-  1  30  00  08  3F  09   # noise 9, 15
-  1  7A  8E  0A  3E  0E   # 171 Hz, 25%, 10; noise 14, 14
+  1  30  00  08  3C  09   # noise 9, 15
+  1  78  8E  0A  3B  0E   # 171 Hz, 25%, 8; noise 14, 14

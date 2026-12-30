@@ -5,9 +5,9 @@ tempo 120
 loop 0
 kick tri
 # pulse2: the tune. mmc1: the chords off the beat, the low tune of bars 8-15. mmc2: echoes, a low third voice. tri: bass, and thump of the kick
-voice pulse2 duty 50 loud 9
-voice mmc1   duty 50 loud 7
-voice mmc2   duty 50 loud 5
+voice pulse2 duty 50 loud 8
+voice mmc1   duty 50 loud 6
+voice mmc2   duty 50 loud 4
 voice tri    duty 50 loud 15
 echo pulse2 mmc2 3 0.37 2
 echo mmc1 pulse2 3 0.37
