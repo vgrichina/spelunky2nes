@@ -573,7 +573,8 @@ drip: lda #33
   bne cell
 leaf: lda #32
 cell: jmp FX_CELL
-free: sta EFF_A,x
+free: lda #0               \\ also where a leaf or a drip was
+  sta EFF_A,x
   lda EFF_ANY
   bne known
   lda #$80             \\ drawn from the first step on that has the time
