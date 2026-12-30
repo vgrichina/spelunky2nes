@@ -16,7 +16,16 @@ END-CODE
 CODE LAVA_SPURTS \ level 16 calls it itself, between OLMEC-STEP and OLMEC-BALLS
   lda $06CE
   pha
-  lda #$B4
+  lda MDIRTY           \ magma takes its first step at once: it must know where the blocks are now
+  beq known
+  txa
+  pha
+  lda #$8F
+  jsr MOBS_BANK
+  jsr $DFEB            \ MCHANGED
+  pla
+  tax
+known: lda #$B4
   jsr MOBS_BANK
   jsr $DFF4
   pla
