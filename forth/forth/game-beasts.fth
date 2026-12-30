@@ -744,43 +744,7 @@ looks: .byte GB_SHIP GB_ICE GB_EXIT_ICE
 END-CODE
 CODE GB_ROLL \ A = n: A = 0 to n - 1, as IG_ROLL_REG, which is in another bank. X and Y stay
   sta $5205
-  lda IG_RANDOM+1
-  lsr a
-  lda IG_RANDOM
-  ror a
-  eor IG_RANDOM+1
-  sta IG_RANDOM+1
-  ror a
-  eor IG_RANDOM
-  sta IG_RANDOM
-  eor IG_RANDOM+1
-  sta IG_RANDOM+1
-  clc
-  lda IG_RANDOM+2
-  adc #$87
-  sta IG_RANDOM+2
-  lda IG_RANDOM+3
-  adc #$64
-  sta IG_RANDOM+3
-  clc
-  lda IG_RANDOM
-  adc IG_RANDOM+2
-  sta IG_R
-  lda IG_RANDOM+1
-  adc IG_RANDOM+3
-  sta IG_R+1
-  lda IG_R
-  sta $5206
-  lda $5206
-  sta IG_R
-  lda IG_R+1
-  sta $5206
-  clc
-  lda $5205
-  adc IG_R
-  lda $5206
-  adc #0
-  rts
+  .fast ROLLED random.fth rts
 END-CODE
 CODE GB_QUEUE \ loot that comes out as soon as there is a slot: A = type, IG_LOOT = x, IG_AGE = y, IG_BEST = speeds. X stays
   tay

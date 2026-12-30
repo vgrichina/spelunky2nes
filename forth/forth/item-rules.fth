@@ -27,6 +27,8 @@ DECIMAL
 44 CONSTANT IG_Y1
 46 CONSTANT IG_BLAST_BIT
 48 CONSTANT IG_R
+48 CONSTANT Q0          \ where a FAST word that is called leaves its answer; the items' are all pasted into walks
+49 CONSTANT Q1
 50 CONSTANT IG_LOOT
 52 CONSTANT IG_AGE
 54 CONSTANT IG_SIDE
@@ -173,102 +175,19 @@ END-CODE
 : IG-ABS H_ABS ;
 : IG-BOX2! ( x y w h -- ) SIZE2 2 + ! SIZE2 ! BOX2 2 + ! BOX2 ! ;
 : IG-POINT-AT? ( slot -- f ) DUP IG-X@ SWAP IG-Y@ IG-POINT ;
-CODE IG_RANDOM_NEXT \ shared xorshift16 + Weyl; preserves X and Y
-  lda IG_RANDOM+1
-  lsr a
-  lda IG_RANDOM
-  ror a
-  eor IG_RANDOM+1
-  sta IG_RANDOM+1
-  ror a
-  eor IG_RANDOM
-  sta IG_RANDOM
-  eor IG_RANDOM+1
-  sta IG_RANDOM+1
-  clc
-  lda IG_RANDOM+2
-  adc #$87
-  sta IG_RANDOM+2
-  lda IG_RANDOM+3
-  adc #$64
-  sta IG_RANDOM+3
-  rts
+CODE IG_RANDOM_NEXT \ IG_R and A = low and high byte of the next number. X and Y stay
+  .fast RANDOM-NUMBER random.fth rts
 END-CODE
-CODE IG_ROLL_REG \ A=n (1..255), A=result, preserves X and Y
+CODE IG_ROLL_REG \ A=n (1..255), A=0..n-1. X and Y stay
   sta $5205
   jsr IG_RANDOM_NEXT
-  clc
-  lda IG_RANDOM
-  adc IG_RANDOM+2
-  sta IG_R
-  lda IG_RANDOM+1
-  adc IG_RANDOM+3
-  sta IG_R+1
-  lda IG_R
-  sta $5206
-  lda $5206
-  sta IG_R
-  lda IG_R+1
-  sta $5206
-  clc
-  lda $5205
-  adc IG_R
-  lda $5206
-  adc #0
-  rts
+  .fast SHARED random.fth rts
 END-CODE
-CODE IG-ROLL ( n -- r ) \ shared unsigned multiply-high
+CODE IG-ROLL ( n -- r ) \ the same for colon words: n is a byte
   lda 0,x
-  sta $5205
-  jsr IG_RANDOM_NEXT
-  clc
-  lda IG_RANDOM
-  adc IG_RANDOM+2
-  sta IG_R
-  lda IG_RANDOM+1
-  adc IG_RANDOM+3
-  sta IG_R+1
-  sta IG_TMP+1
-  lda IG_R
-  sta IG_TMP
-  sta $5206
-  lda $5206
-  sta IG_R
-  lda IG_R+1
-  sta $5206
-  clc
-  lda $5205
-  adc IG_R
-  sta IG_CONTACT
-  lda $5206
-  adc #0
-  ldy 1,x
-  bne wide
+  jsr IG_ROLL_REG
   sta 0,x
   lda #0
-  sta 1,x
-  rts
-wide: sta IG_CONTACT+1
-  sty $5205
-  lda IG_TMP
-  sta $5206
-  clc
-  lda $5205
-  adc IG_CONTACT
-  lda $5206
-  adc IG_CONTACT+1
-  sta IG_CONTACT+1
-  lda #0
-  adc #0
-  sta IG_CONTACT
-  lda IG_TMP+1
-  sta $5206
-  clc
-  lda $5205
-  adc IG_CONTACT+1
-  sta 0,x
-  lda $5206
-  adc IG_CONTACT
   sta 1,x
   rts
 END-CODE

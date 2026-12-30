@@ -8,7 +8,7 @@ const fs = require('fs'), path = require('path'), K8 = 0x2000, BANK = 53, DOORS 
 const fail = s => { throw Error('area-traps: ' + s); }, hex = v => v.toString(16).toUpperCase(), lines = f => fs.readFileSync(f, 'latin1').trim().split('\n');
 function words(game, out) {
   const { THING } = require('./things').romThings(true), { KIND, kinds } = require('./kinds').romKinds(true), { kindLiquid } = require('./kinds'), looks = JSON.parse(fs.readFileSync('build/art/temple/looks.json'));
-  const source = fs.readFileSync('forth/forth/game-smash.fth', 'latin1'), bare = source.replace(/\\ .*$/gm, '');
+  const source = fs.readFileSync('forth/forth/game-smash.fth', 'latin1'), bare = (source + [...source.matchAll(/^ *\.fast \S+ (\S+)/gm)].map(m => fs.readFileSync('forth/stitch/' + m[1], 'latin1')).join('\n')).replace(/\\ .*$/gm, '');
   const sym = new Map(lines(path.join(game, 'game.sym')).map(l => [l.slice(5), parseInt(l, 16)])), fixed = new Map(lines(path.join(game, 'game.parts')).map(l => { const [p, a, n] = l.split(' '); return [n, p === '0' ? parseInt(a, 16) : null]; }));
   const own = new Set([...bare.matchAll(/^(?:CODE (\S+)|\S+ CONSTANT (\S+))/gm)].map(m => m[1] ?? m[2]));
   // what a level may have behind a trap, and how that looks: roomGen of the temple, reference/gen.js. All else shows the cave

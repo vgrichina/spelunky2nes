@@ -333,76 +333,26 @@ hit: lda $70D8          \ one that dies leaves the order, and the next takes its
   jmp next
 over: jmp MI_BACK
 END-CODE
-CODE ARMS-NEXT ( -- slot|-1 ) \ the next thing that touches BOX2, SIZE2, after IG-COARSE-BOX and 0 in IG_J. ARMS_AT + 1: 0 jars, 1 skulls too, 2 all that stop a web
-  stx IG_TMP
-loop: ldy IG_J
-  cpy IG_COUNT
-  bcs none
-  inc IG_J
-  ldx IG_ORDER,y
-  lda OSTATUS,x
-  bmi loop
-  lda OTYPE,x
-  beq loop
-  ldy ARMS_AT+1
-  cpy #2
-  bcs any
-  cmp #IT_JAR
-  beq near
-  dey
-  bmi loop
-  cmp #IT_SKULL
-  bne loop
-near: jsr IG_BOX_CANDIDATE
-  cmp #0
-  beq loop
-  txa
-  ldy #0
-  beq result
-any: sta IG_R
-  lda OXL,x
-  cmp IG_X0
-  lda OXH,x
-  sbc IG_X0+1
-  bcc loop
-  lda OXL,x
-  cmp IG_Y0
-  lda OXH,x
-  sbc IG_Y0+1
-  bcs loop
-  lda IG_R
-  cmp #IT_EXPLOSION
-  bcc item
-  cmp #IT_ARROW
-  beq item
-  cmp #IT_MATTOCKHEAD    \ and the kapala
-  bcc loop
-item: lda OHOLDER,x
-  bne loop
-  lda OFL,x
-  and #2
-  bne loop
-  lda OTYPE,x          \ what hangs or stands there does not stop it
-  cmp #IT_BONES
-  beq loop
-  cmp #IT_GIANTTIKIHEAD
-  bcc real
-  cmp #IT_SIGN+1
-  bcc loop
-real: jsr IG_TREASURE_REG
-  bcs loop
-  bcc near
-none: lda #$FF
-  tay
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
-END-CODE
+ARMS_AT 1 + CONSTANT ARMS_WHAT
+FAST-WORDS item-walk.fth
+FAST: STOPS-WEB? ( -- f ) \ is it something loose, and of no worth?
+  OTYPE C@ IT_EXPLOSION U<  IT_ARROW IT? OR  OTYPE C@ IT_MATTOCKHEAD U< 0= OR      \ from there on, and the kapala
+  OHOLDER C@ OFL C@ 2 AND OR 0= AND  IT_BONES IT? 0= AND
+  OTYPE C@ IT_GIANTTIKIHEAD U<  IT_SIGN OTYPE C@ U< OR  AND                         \ between them is what hangs or stands there
+  TREASURE? 0= AND ;
+FAST: STOPPER \ by ARMS_WHAT: 0 jars, 1 skulls too, 2 all that stop a web
+  BEGIN IG_COUNT C@ MORE? WHILE TAKE
+    $80 MARKED? 0= IF  OTYPE C@ IF
+      ARMS_WHAT C@ 2 U< IF
+        IT_JAR IT?  IT_SKULL IT? ARMS_WHAT C@ 0<> AND  OR IF  TOUCHES? IF EXIT THEN  THEN
+      ELSE
+        OX @ IG_X0 @ IG_Y0 @ WITHIN? IF  STOPS-WEB? IF  TOUCHES? IF EXIT THEN  THEN THEN
+      THEN
+    THEN THEN
+  REPEAT NOTHING ;
+FAST: ARMS-NEXT ( -- slot|-1 ) WALK STOPPER GIVE ;           \ the next one that touches BOX2, SIZE2, after ARMS-SCAN
 DECIMAL
-: ARMS-SCAN ( what -- ) ARMS_AT 1+ C! IG-COARSE-BOX 0 IG_J ! ;
+: ARMS-SCAN ( what -- ) ARMS_WHAT C! IG-COARSE-BOX 0 IG_J ! ;
 : ARMS-JARS  0 ARMS-SCAN BEGIN ARMS-NEXT DUP -1 = 0= WHILE IG-BREAK-JAR REPEAT DROP ;
 CODE ARMS-BANK19 ( .. reason -- ) \ IG-SPECIAL-TICK in item-step.fth
   lda #$93
@@ -444,7 +394,7 @@ END-CODE
     OVER IG_COL !
     BEGIN IG-CELL 32 AND IF
         1 ARMS_AT C!
-        ARMS_AT 1+ C@ 3 = IF
+        ARMS_WHAT C@ 3 = IF
           0 ARMS-BACKDROP IG_COL @ IG_ROW @ IG-EDIT IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN THEN THEN
       IG_COL @ OVER < WHILE 1 IG_COL +! REPEAT
     IG_ROW @ R@ < WHILE 1 IG_ROW +! REPEAT
@@ -683,31 +633,8 @@ make: sta MI_PLACE
 full: ldx MI_BY
   txs
   jmp MI_BACK
-r16: lda IG_RANDOM+1    \ IG_RANDOM_NEXT of bank 18: IG_R and A = the low and high byte
-  lsr a
-  lda IG_RANDOM
-  ror a
-  eor IG_RANDOM+1
-  sta IG_RANDOM+1
-  ror a
-  eor IG_RANDOM
-  sta IG_RANDOM
-  eor IG_RANDOM+1
-  sta IG_RANDOM+1
-  clc
-  lda IG_RANDOM+2
-  adc #$87
-  sta IG_RANDOM+2
-  lda IG_RANDOM+3
-  adc #$64
-  sta IG_RANDOM+3
-  clc
-  lda IG_RANDOM
-  adc IG_RANDOM+2
-  sta IG_R
-  lda IG_RANDOM+1
-  adc IG_RANDOM+3
-  rts
+r16:
+  .fast RANDOM-NUMBER random.fth rts
 END-CODE
 DECIMAL
 : ARMS-GUN ( type -- ) \ scrUseItem.gml
@@ -752,33 +679,15 @@ END-CODE
   H_WHIPPING @ IF DROP EXIT THEN
   DUP 2 = IF 20 H_CANTJUMP ! THEN ARMS-START ;
 HEX
-CODE ARMS-NEAREST ( -- slot|-1 ) \ of the arrows, if one of them touches the box: oPlayer1.gml:2242-2257
-  stx IG_TMP
-  lda #0
-  sta IG_SIDE          \ one touches him
-  sta IG_J
-  lda #$FF
-  sta IG_BEST
-  sta IG_DISTANCE
-  sta IG_DISTANCE+1
-loop: ldy IG_J
-  cpy IG_COUNT
-  bcs over
-  inc IG_J
-  ldx IG_ORDER,y
-  lda OTYPE,x
-  cmp #IT_ARROW
-  bne loop
-  lda OSTATUS,x
-  bmi loop
-  lda OXL,x            \ those 40 away are never the nearest
+CODE ARMS_FAR \ carry set: 40 or more away from him, across or down. Else IG_X = the square of the distance
+  lda OXL,x
   sec
   sbc H_X
   sta IG_R
   lda OXH,x
   sbc H_X+1
   jsr square
-  bcs loop
+  bcs far
   sta IG_X
   sty IG_X+1
   lda OYL,x
@@ -788,54 +697,12 @@ loop: ldy IG_J
   lda OYH,x
   sbc H_Y+1
   jsr square
-  bcs loop
+  bcs far
   adc IG_X
   sta IG_X
   tya
   adc IG_X+1
   sta IG_X+1
-  lda IG_X
-  cmp IG_DISTANCE
-  lda IG_X+1
-  sbc IG_DISTANCE+1
-  bcs touch
-  stx IG_BEST
-  lda IG_X
-  sta IG_DISTANCE
-  lda IG_X+1
-  sta IG_DISTANCE+1
-touch: jsr IG_BOX_CANDIDATE
-  ora IG_SIDE
-  sta IG_SIDE
-  jmp loop
-over: ldy #0
-  lda IG_SIDE
-  beq none
-  ldx IG_BEST
-  bmi none
-  lda OFRAME,x         \ stuck
-  bne none
-  lda OVXH,x
-  beq calm
-  cmp #$FF
-  bne none
-  lda OVXL,x
-  beq none
-calm: lda OVYH,x
-  beq lies
-  cmp #$FF
-  bne none
-  lda OVYL,x
-  beq none
-lies: txa
-  jmp result
-none: lda #$FF
-  tay
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
   rts
 square: beq plus        \ high byte in A, low in IG_R: carry clear, A, Y = the square. Carry set: too far
   cmp #$FF
@@ -857,6 +724,21 @@ low: cmp #40
 far: sec
   rts
 END-CODE
+PRIM ARMS_FAR -C  WVAR IG_DISTANCE  WVAR IG_X  BVAR IG_BEST  BVAR IG_SIDE
+FAST: CALM? ( -- f ) \ less than a pixel a step either way
+  OVXH C@ 0=  OVXH C@ 255 =  OVXL C@ 0<> AND  OR  OVYH C@ 0=  OVYH C@ 255 =  OVYL C@ 0<> AND  OR  AND ;
+FAST: NEAREST
+  0 IG_SIDE C!  0 IG_J C!  255 IG_BEST C!  -1 IG_DISTANCE !
+  BEGIN IG_COUNT C@ MORE? WHILE TAKE
+    IT_ARROW IT? IF  $80 MARKED? 0= IF  ARMS_FAR 0= IF
+      IG_X @ IG_DISTANCE @ U< IF  ITS-SLOT IG_BEST C!  IG_X @ IG_DISTANCE !  THEN
+      IG_BOX_CANDIDATE IG_SIDE C@ OR IG_SIDE C!
+    THEN THEN THEN
+  REPEAT
+  IG_SIDE C@ IF  IG_BEST C@ 255 = 0= IF  IG_BEST C@ LOOK-AT
+    OFRAME C@ 0= IF  CALM? IF EXIT THEN THEN   \ it does not stick, nor fly
+  THEN THEN NOTHING ;
+FAST: ARMS-NEAREST ( -- slot|-1 ) WALK NEAREST GIVE ;        \ of the arrows, if one of them touches the box: oPlayer1.gml:2242-2257
 DECIMAL
 : ARMS-ARROWS
   HX 8 - HY 8 - 17 ARMS-SQUARE IG-COARSE-BOX

@@ -31,6 +31,7 @@ fs.writeFileSync(p+'/item-types.fth',types);
 // variant with the three item banks and the private hero bank, with restoring calls.
 let s=fs.readFileSync('forth/tools/cross.js','utf8');
 function change(from,to){if(!s.includes(from))throw Error('item linker: compiler changed: '+from.slice(0,70));s=s.replace(from,to);}
+s=s.replaceAll("__dirname, '../stitch'",JSON.stringify(process.cwd()+'/forth/stitch'));   // .fast and FAST:
 change("require('./asm')","require(process.cwd()+'/forth/tools/asm')");
 change('const high = [], top = [], bank = [];','const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [];');
 change("else if (a === '--bank') bank.push(args.shift());","else if (a === '--bank') bank.push(args.shift()); else if(a==='--bank2') bank2.push(args.shift()); else if(a==='--bank3') bank3.push(args.shift()); else if(a==='--bank4') bank4.push(args.shift()); else if(a==='--bank5') bank5.push(args.shift()); else if(a==='--bank6') bank6.push(args.shift()); else if(a==='--bank7') bank7.push(args.shift()); else if(a==='--bank8') bank8.push(args.shift());");

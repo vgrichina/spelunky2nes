@@ -98,71 +98,19 @@ save: sta OVXH,x
   rts
 END-CODE
 \ Find the next hit in creation order. BOX2/SIZE2 are the blast frame.
-CODE IG-NEXT-BLAST ( -- slot|-1 )
-  stx IG_TMP
-loop: ldy IG_J
-  cpy IG_LOOT
-  bcs none
-  inc IG_J
-  ldx IG_ORDER,y
-  cpx IG_SLOT
-  beq loop
-  lda OTYPE,x
-  beq loop
-  cmp #IT_EXPLOSION
-  beq loop
-  cmp #IT_ARROW
-  beq arrow
-  jsr IG_TREASURE_REG    \ oExplosion.gml has no event for treasure: it stays where it is
-  bcs loop
-  lda OSTATUS,x
-  and #$88
-  bne loop
-  beq hitmask
-arrow: lda OSTATUS,x
-  bmi loop
-hitmask:
-  lda OHP,x
-  and IG_BLAST_BIT
-  bne loop
-  jsr IG_BOX_CANDIDATE
-  cmp #0
-  beq loop
-  lda OHP,x
-  ora IG_BLAST_BIT
-  sta OHP,x
-  lda OTYPE,x
-  cmp #IT_SNAKE
-  beq loop
-  cmp #IT_SPIDER
-  beq loop
-  cmp #IT_ARROW
-  beq resultslot
-  cmp #IT_SKULL
-  beq resultslot
-  cmp #IT_JAR
-  beq resultslot
-  cmp #IT_BOMB
-  beq resultslot
-  cpx IG_HELD
-  beq resultslot
-  lda OFL,x
-  and #4
-  bne resultslot
-  lda OSTATUS,x
-  and #238              \ wake it, keeping the mark for a centre in solid
-  sta OSTATUS,x
-  jsr IG_BLAST_IMPULSE_REG
-  jmp loop
-resultslot: txa
-  ldy #0
-  beq result
-none: lda #$FF
-  tay
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
-END-CODE
+FAST-WORDS item-walk.fth
+PRIM IG_BLAST_IMPULSE_REG -
+FAST: HAS-RULE? ( -- f ) \ for a blast: IG-BLAST-OTHER. The others only fly
+  IT_ARROW IT?  IT_SKULL IT? OR  IT_JAR IT? OR  IT_BOMB IT? OR  IG_HELD C@ IS? OR  OFL C@ 4 AND 0<> OR ;
+FAST: LOOSE? ( -- f ) \ treasure stays where it is: oExplosion.gml has no event for it
+  OTYPE C@ 0<>  IT_EXPLOSION IT? 0= AND  IT_ARROW IT? TREASURE? 0= OR  AND  $80 MARKED? 0= AND  $08 MARKED? 0= IT_ARROW IT? OR  AND ;
+FAST: BLASTED
+  BEGIN IG_LOOT C@ MORE? WHILE TAKE
+    IG_SLOT C@ IS? 0= IF  LOOSE? IF  OHP C@ IG_BLAST_BIT C@ AND 0= IF  TOUCHES? IF
+      OHP C@ IG_BLAST_BIT C@ OR OHP C!                       \ each blast hits once
+      IT_SNAKE IT? IT_SPIDER IT? OR 0= IF
+        HAS-RULE? IF EXIT THEN
+        OSTATUS C@ 238 AND OSTATUS C!  IG_BLAST_IMPULSE_REG  \ wakes, and keeps the mark for a centre in solid
+    THEN THEN THEN THEN THEN
+  REPEAT NOTHING ;
+FAST: IG-NEXT-BLAST ( -- slot|-1 ) WALK BLASTED GIVE ;

@@ -1179,46 +1179,6 @@ rows: cmp #2           \ 1 to 543 = 21F
 no: clc
   rts
 END-CODE
-CODE TR_ROLL \ A = n: 0 to n - 1, as GB_ROLL of game-beasts.fth
-  sta $5205
-  lda IG_RANDOM+1
-  lsr a
-  lda IG_RANDOM
-  ror a
-  eor IG_RANDOM+1
-  sta IG_RANDOM+1
-  ror a
-  eor IG_RANDOM
-  sta IG_RANDOM
-  eor IG_RANDOM+1
-  sta IG_RANDOM+1
-  clc
-  lda IG_RANDOM+2
-  adc #$87
-  sta IG_RANDOM+2
-  lda IG_RANDOM+3
-  adc #$64
-  sta IG_RANDOM+3
-  clc
-  lda IG_RANDOM
-  adc IG_RANDOM+2
-  sta IG_R
-  lda IG_RANDOM+1
-  adc IG_RANDOM+3
-  sta IG_R+1
-  lda IG_R
-  sta $5206
-  lda $5206
-  sta IG_R
-  lda IG_R+1
-  sta $5206
-  clc
-  lda $5205
-  adc IG_R
-  lda $5206
-  adc #0
-  rts
-END-CODE
 CODE TR_HURT \ ten hearts
   lda $7F79             \ set the trap-hit bit after the hero has moved
   ora #$80
@@ -1335,8 +1295,8 @@ next: inc TN
   lda TMOVED
   beq done
   lda #3
-  jsr TR_ROLL
-  clc
+  sta $5205
+  .fast ROLLED random.fth clc
   adc #4
   ldy TO+2
   beq right

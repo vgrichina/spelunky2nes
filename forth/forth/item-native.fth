@@ -229,38 +229,12 @@ low: sta IG_X0+1,x
   ldx IG_TMP
   rts
 END-CODE
-CODE IG-NEXT-WHIP ( -- slot|-1 )
-  stx IG_TMP
-loop: ldy IG_J
-  cpy IG_COUNT
-  bcs none
-  inc IG_J
-  ldx IG_ORDER,y
-  lda OTYPE,x
-  beq loop
-  cmp #IT_EXPLOSION
-  beq loop
-  lda OSTATUS,x
-  and #$C8
-  bne loop
-  jsr IG_BOX_CANDIDATE
-  cmp #0
-  beq loop
-  lda OSTATUS,x
-  ora #$40
-  sta OSTATUS,x
-  txa
-  ldy #0
-  beq result
-none: lda #$FF
-  tay
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
-END-CODE
+FAST-WORDS item-walk.fth
+FAST: WHIPPED \ each only once in a blow
+  BEGIN IG_COUNT C@ MORE? WHILE TAKE
+    OTYPE C@ IF  IT_EXPLOSION IT? 0= IF  $C8 MARKED? 0= IF  TOUCHES? IF  $40 MARK EXIT  THEN THEN THEN THEN
+  REPEAT NOTHING ;
+FAST: IG-NEXT-WHIP ( -- slot|-1 ) WALK WHIPPED GIVE ;
 CODE IG-PICK-BOUNDS \ exclusive upper edges of the pickup rectangle
   lda H_X
   sec
@@ -298,93 +272,22 @@ ymin: sta IG_X1+1
   sta IG_Y1+1
   rts
 END-CODE
-CODE IG-NEXT-PICK ( -- slot|-1 )
-  stx IG_TMP
-loop: ldy IG_J
-  cpy IG_COUNT
-  bcs none
-  inc IG_J
-  ldx IG_ORDER,y
-  lda OSTATUS,x
-  and #$88
-  bne loop
-  lda OHOLDER,x
-  bne loop
-  lda OXH,x
-  cmp IG_X0+1
-  bcc loop
-  bne xupper
-  lda OXL,x
-  cmp IG_X0
-  bcc loop
-xupper: lda OXH,x
-  cmp IG_Y0+1
-  bcc ylower
-  bne loop
-  lda OXL,x
-  cmp IG_Y0
-  bcs loop
-ylower: lda OYH,x
-  cmp IG_X1+1
-  bcc loop
-  bne yupper
-  lda OYL,x
-  cmp IG_X1
-  bcc loop
-yupper: lda OYH,x
-  cmp IG_Y1+1
-  bcc classify
-  bne loop
-  lda OYL,x
-  cmp IG_Y1
-  bcs loop
-classify:
-  lda OTYPE,x
-  cmp #IT_ROCK
-  beq near
-  cmp #IT_JAR
-  beq near
-  cmp #IT_SKULL
-  beq near
-  cmp #IT_BOMB
-  beq near
-  cmp #IT_ARROW
-  bne other
-  lda OFRAME,x
-  bne loop
-  beq near
-other:
-  cmp #IT_CRATE
-  beq near
-  cmp #IT_CHEST
-  beq near
-  cmp #IT_GOLDIDOL
-  beq near
-  cmp #IT_MATTOCKHEAD    \ and the kapala
-  bcs near
-  cmp #IT_DICE
-  bcc loop
-  cmp #IT_PARAPICKUP+1
-  bcs loop
-  jsr IG_SUPPLY_REG
-  bcc near
-  lda OANIM,x            \ supplies only while they have a price
-  beq loop
-  cmp #3
-  beq loop
-near:
-  txa
-  ldy #0
-  beq result
-none: lda #$FF
-  tay
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
-END-CODE
+FAST: BY-HIM? ( -- f ) \ in the rectangle of IG-PICK-BOUNDS
+  OX @ IG_X0 @ IG_Y0 @ WITHIN?  OY @ IG_X1 @ IG_Y1 @ WITHIN? AND ;
+FAST: PICKED
+  BEGIN IG_COUNT C@ MORE? WHILE TAKE
+    $88 MARKED? 0= IF  OHOLDER C@ 0= IF  BY-HIM? IF
+      IT_ROCK IT? IF EXIT THEN  IT_JAR IT? IF EXIT THEN  IT_SKULL IT? IF EXIT THEN  IT_BOMB IT? IF EXIT THEN
+      IT_CRATE IT? IF EXIT THEN  IT_CHEST IT? IF EXIT THEN  IT_GOLDIDOL IT? IF EXIT THEN
+      IT_ARROW IT? IF  OFRAME C@ 0= IF EXIT THEN  THEN      \ not one that sticks in a wall
+      OTYPE C@ IT_MATTOCKHEAD U< 0= IF EXIT THEN            \ and the kapala
+      OTYPE C@ IT_DICE U< 0= IF  IT_PARAPICKUP OTYPE C@ U< 0= IF
+        OTYPE C@ IG_SUPPLY_REG 0= IF EXIT THEN
+        OANIM C@ IF  OANIM C@ 3 = 0= IF EXIT THEN  THEN     \ supplies only while they have a price
+      THEN THEN
+    THEN THEN THEN
+  REPEAT NOTHING ;
+FAST: IG-NEXT-PICK ( -- slot|-1 ) WALK PICKED GIVE ;
 CODE IG-FIND-OPEN ( -- slot|-1 )
   \ oPlayer1.gml:832,883,922. Test the hero's point against the sprite masks.
   stx IG_TMP

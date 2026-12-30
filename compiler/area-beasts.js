@@ -116,7 +116,7 @@ function words(game, out) {
   fs.writeFileSync(path.join(out, 'beasts.fth'), text, 'latin1');
   const sym = new Map(lines(path.join(game, 'game.sym')).map(l => [l.slice(5), parseInt(l, 16)]));
   const fixed = new Map(lines(path.join(game, 'game.parts')).map(l => { const [p, a, n] = l.split(' '); return [n, p === '0' ? parseInt(a, 16) : null]; }));
-  const own = new Set([...text.matchAll(/^(?:CODE (\S+)|\S+ CONSTANT (\S+))/gm)].map(m => m[1] ?? m[2])), used = new Map(), bare = text.replace(/\\ .*$/gm, '');
+  const own = new Set([...text.matchAll(/^(?:CODE (\S+)|\S+ CONSTANT (\S+))/gm)].map(m => m[1] ?? m[2])), used = new Map(), bare = (text + [...text.matchAll(/^ *\.fast \S+ (\S+)/gm)].map(m => fs.readFileSync('forth/stitch/' + m[1], 'latin1')).join('\n')).replace(/\\ .*$/gm, '');
   for (const n of bare.match(/[A-Za-z_][\w]*(?:-[A-Za-z]\w*)*/g)) if (!own.has(n) && n.length > 2 && sym.has(n)) { if (fixed.get(n) === null) fail(`${n} is not on the fixed side`); used.set(n, sym.get(n)); }
   const table = (n, v) => { if (v.length > (n === 'GB_SORT' ? 256 : 255) || v.some(x => !(x >= 0 && x < 256))) fail('table ' + n); return `CODE ${n}\n${Array.from({ length: Math.ceil(v.length / 16) }, (_, i) => '  .byte ' + v.slice(16 * i, 16 * i + 16).map(x => '$' + hex(x)).join(' ')).join('\n')}\nEND-CODE\n`; };
   const extra = require('../forth/tools/between-pack').extra, byType = f => Array.from({ length: 0xE0 - 85 }, (_, i) => { const b = BEASTS.find(b => THING[b.type] === 85 + i); return b ? f(b) : 0; });

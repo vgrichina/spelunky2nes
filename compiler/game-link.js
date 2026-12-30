@@ -781,7 +781,7 @@ runpost: dex
   jsr IG_POST_NATIVE
 `]);
 hook('item-native.fth', ['other: iny\n  cmp #IT_CRATE\n  bne loop\n', 'other: iny\n  cmp #IT_CRATE\n  beq near\n  iny\n  cmp #IT_FLARECRATE\n  bne loop\n'],
-  ['  cmp #IT_GOLDIDOL\n  beq near\n', '  cmp #IT_BALL\n  beq loop\n  cmp #IT_GOLDIDOL\n  beq near\n  cmp #IT_KEY\n  beq near\n  cmp #IT_LOCKEDCHEST\n  beq near\n  cmp #IT_FLARECRATE\n  beq near\n']);   // what he can lift
+  ['BY-HIM? IF\n', 'BY-HIM? IT_BALL IT? 0= AND IF\n'], ['  IT_GOLDIDOL IT? IF EXIT THEN\n', '  IT_GOLDIDOL IT? IF EXIT THEN\n      IT_KEY IT? IF EXIT THEN  IT_LOCKEDCHEST IT? IF EXIT THEN  IT_FLARECRATE IT? IF EXIT THEN\n']);   // what he can lift
 hook('item-actions.fth', ['IG-SET-GEAR IG-MARK-DEAD ;', 'IG-SET-GEAR ITEMS_GET ;'], ['  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP IG-MARK-DEAD\n', '  DUP IG-ALIVE? 0= IF DROP EXIT THEN\n  DUP FX-JAR\n  DUP IG-MARK-DEAD 12 OLDNOISE C!\n'],
   // a chest that opens is no picture of the background any more; the sounds
   [': IG-OPEN-CHEST ( slot -- )\n', ': IG-OPEN-CHEST ( slot -- )\n  IG-WAKE-ITEM 23 OLDNOISE C!\n'], ['  12 IG-ROLL 0= IF IT_BOMB', '  12 IG-ROLL 0= IF 30 OLDNOISE C! IT_BOMB'], [': IG-OPEN-CRATE ( slot -- )\n', ': IG-OPEN-CRATE ( slot -- )\n  5 OLDNOISE C! IG_SHOWS\n'], [': IG-OPEN-NEAR ( -- flag )\n', fs.readFileSync('forth/forth/game-open.fth', 'latin1') + ': IG-OPEN-NEAR ( -- flag )\n'],
@@ -912,6 +912,7 @@ ROOTS.push('BLINK_MARK', 'RARE_SHOW_BODY', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_B
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
+for (let i = 0; i < 2; i++) s = swap(s, "__dirname, '../stitch'", JSON.stringify(path.resolve('forth/stitch')));   // .fast and FAST: in the items' files
 s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [], bank9 = [], bank10 = [], bank11 = [];');
 s = swap(s, "else if (a === '--bank') bank.push(args.shift());", "else if (a === '--bank') bank.push(args.shift());\n  else if (a === '--bank2') bank2.push(args.shift());\n  else if (a === '--bank3') bank3.push(args.shift());\n  else if (a === '--bank4') bank4.push(args.shift());\n  else if (a === '--bank5') bank5.push(args.shift());\n  else if (a === '--bank6') bank6.push(args.shift());\n  else if (a === '--bank7') bank7.push(args.shift());\n  else if (a === '--bank8') bank8.push(args.shift());\n  else if (a === '--bank9') bank9.push(args.shift());\n  else if (a === '--bank10') bank10.push(args.shift());\n  else if (a === '--bank11') bank11.push(args.shift());");
 s = swap(s, 'const img = Buffer.alloc(0x8000);', 'const img = Buffer.alloc(0x3C000);');
