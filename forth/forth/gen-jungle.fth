@@ -36,7 +36,6 @@ FAST: COMMON \ the letters that most cells have
   DOOR ;
 FAST: FILL ( -- f ) NEXT-RARE ;
 FAST: JAWS   WATER  8 BLW MARK  T_jaws SELF BEAST ;                 \ 26 pixels high
-: RELIC      ( type -- ) 1 0 AT-CELL 0 THING!  0 IDOLMARKS ;
 : RARE \ what LETTER stands for
   FURNITURE
   C_l_ IS? IF DAMSEL C@ MKT C@ 0 = AND IF T_lampRed ELSE T_lamp THEN 0 THING! EXIT THEN
@@ -58,8 +57,7 @@ FAST: MARKET-HERE? ( -- f ) \ is the way into the black market in this level? In
   LEVEL C@ 6 = IF O_I190 CHANCE EXIT THEN
   LEVEL C@ 7 = ;
 FAST: FATE
-  HSTATE C@ 6 AND 0= IF DARKNESS CHANCE IF
-    HSTATE C@ 2 OR HSTATE C!  MKT C@ 0= IF 1 DARK C! THEN THEN THEN
+  NIGHT  MKT C@ IF 0 DARK C! THEN
   MARKETCHANCE MCH C!  MARKET-HERE? IF 1 GENM C! THEN
   LEVEL C@ 5 - CEM C@ IF 4 OR THEN BOFF C! ;                       \ which odds of bones
 
@@ -82,7 +80,6 @@ FAST: GRAVE \ a gravestone on this block, and what lies in the block
 FAST: BIG-TREES \ a picture on the wall above
   O_E210 CHANCE IF 0 UPPER? ABV SOLID? OR 0= IF
     ROW C@ 2 - ROW C! AIM  P_TREES PIC  ROW C@ 2 + ROW C! AIM THEN THEN ;
-FAST: ALTAR? ( -- f ) SK C@ DUP Q_sacAltarLeft = SWAP Q_sacAltarRight = OR ;
 FAST: MARKET-DOOR \ nothing breaks the block below it
   HSTATE2 C@ 1 OR HSTATE2 C!  HFLAGS2 C@ 8 OR HFLAGS2 C!
   SK C@ Q_tree U< IF
@@ -92,7 +89,7 @@ FAST: MARKET-DOOR \ nothing breaks the block below it
   T_xMarket PUT  NEARDOOR  ROW C@ 1+ ROW C!  AIM ;
 FAST: UNDERGROUND? ( -- f ) \ y > 32, something above, and the way is not made yet
   3 UPPER? 0=  127 ABOVE C@ U< AND  GENM C@ 0<> AND  HSTATE2 C@ 1 AND 0= AND ;
-FAST: UNFIT? ( -- f ) ABOVE C@ DUP Q_tree = OVER Q_lushB = OR SWAP Q_templeB = OR ALTAR? OR ;
+FAST: UNFIT? ( -- f ) ABOVE C@ DUP Q_tree = OVER Q_lushB = OR SWAP Q_templeB = OR SK C@ ALTAR? OR ;
 FAST: MARKET-WAY \ GENM = 1: 1 in MCH. 2: that would be below zero, which always wins
   UNFIT? 0= IF
     GENM C@ 1 = IF MCH C@ BELOW 0= ELSE RANDOM -1 THEN IF MARKET-DOOR EXIT THEN THEN
@@ -103,17 +100,15 @@ FAST: TORCH? ( -- f ) \ in the dark, not in water
   0 UPPER? 0= IF ABV2 WET? IF 0 EXIT THEN THEN
   O_E235 CHANCE ;
 FAST: POINTED \ a torch, or this block becomes a spear trap
-  SK C@ Q_tree = ALTAR? OR  ROW C@ 0= OR  127 ABOVE C@ U< OR IF EXIT THEN
+  SK C@ Q_tree = SK C@ ALTAR? OR  ROW C@ 0= OR  127 ABOVE C@ U< OR IF EXIT THEN
   ROOF?  ABV MARKS 8 AND 0<> OR  LEFT SOLID? RIGHT SOLID? AND OR  BLW OPEN? OR IF EXIT THEN
   ON-DOOR? IF EXIT THEN
-  AWAY 0= IF EXIT THEN
+  AWAY? 0= IF EXIT THEN
   TORCH? IF ROW C@ 2 - ROW C!  T_tikiTorch PUT  ROW C@ 2 + ROW C!  EXIT THEN
   O_E239 CHANCE IF SEAM 0= IF SPEARS THEN THEN ;
 FAST: HANGING \ below the block
-  ROW C@ 4 + 255 AND HROWS C@ U< 0= IF EXIT THEN
-  BLW SOLID? BLW2 SOLID? OR IF EXIT THEN
-  BLW WET? BLW2 WET? OR IF EXIT THEN
-  DARK C@ IF O_E271 CHANCE IF 21 BELOW 10 + EXTRA C!  T_scarab BLW BEAST EXIT THEN THEN
+  ROOM-BELOW? 0= IF EXIT THEN
+  DARK C@ IF O_E271 CHANCE IF SCARAB EXIT THEN THEN
   CEM C@ IF O_E272C ELSE O_E272 THEN CHANCE IF T_bat BLW BEAST THEN ;
 FAST: FACED  ( type -- ) FACING ABV BEAST ;
 FAST: STANDING \ on the block
@@ -133,7 +128,7 @@ FAST: DENIZENS
   BIG-TREES  INSHOP IF EXIT THEN
   SELF KIND SK C!  ABV KIND ABOVE C!
   UNDERGROUND? IF MARKET-WAY ELSE POINTED THEN
-  ALTAR? 0= IF TREASURES THEN
+  SK C@ ALTAR? 0= IF TREASURES THEN
   COL C@ ROOMCOL OF STARTX C@ =  10 UPPER? AND IF EXIT THEN         \ none in the first room, nor on the floor below it
   HANGING STANDING ;
 FAST: MONKEY O_E323 CHANCE IF FACING T_monkey PUT THEN ;
@@ -148,51 +143,15 @@ FAST: FISH
 
 \ --- the same bank: scrSetupWalls and the end ---
 HEX
-CODE SHADE \ A = which look of water, at offset Y
-  asl a
-  asl a
-  asl a
-  asl a
-  sta T
-  lda (MB),y
-  and #$8F
-  ora T
-  sta (MB),y
-  rts
-END-CODE
-CODE CLIMBABLE \ is a vine or ladder at offset Y, ROW + A? carry set
-  sta TW
-  lda (KB),y
-  cmp #Q_vine
-  beq yes
-  cmp #Q_ladder
-  beq yes
-  lda (MB),y
-  and #2
-  beq no
-  clc
-  lda ROW
-  pha
-  adc TW
-  sta ROW
-  lda #Q_vine
-  ldy #0
-  jsr SEEK
-  bcs a1
-  lda #Q_ladder
-  ldy #0
-  jsr SEEK
-a1: pla
-  sta ROW
-  rts
-no: clc
-yes: rts
-END-CODE
+FAST: LADDER? ( place -- f ) KIND DUP Q_vine = SWAP Q_ladder = OR ;
+FAST: BEHIND? ( -- f ) Q_vine 0 SEEK IF -1 ELSE Q_ladder 0 SEEK THEN ;            \ one here, behind something else?
+FAST: HANGS?  ( -- f ) \ is there one above?
+  ABV LADDER? IF -1 EXIT THEN  ABV MARKS 2 AND 0= IF 0 EXIT THEN
+  ROW C@ 1- ROW C!  BEHIND?  ROW C@ 1+ ROW C! ;
+FAST: GOES-ON? ( -- f ) \ and below?
+  BLW LADDER? IF -1 EXIT THEN  BLW MARKS 2 AND 0= IF 0 EXIT THEN
+  ROW C@ 1+ ROW C!  BEHIND?  ROW C@ 1- ROW C! ;
 DECIMAL
-FAST: SURFACE \ TOPROWS wants to know the first and last row that has some
-  ROW C@ TOPS C@ U< IF ROW C@ TOPS C! THEN
-  ROW C@ TOPEND C@ U< 0= IF ROW C@ TOPEND C! THEN
-  1 SELF SHADE ;
 FAST: WATERLOOK
   ABV WET? 0= ABV SOLID? 0= AND IF SURFACE EXIT THEN
   BLW SOLID? BLW WET? 0= AND 0= IF EXIT THEN                        \ only on the ground
@@ -200,8 +159,8 @@ FAST: WATERLOOK
   4 BELOW 2 + SELF SHADE ;
 FAST: VINELOOK \ its two ends
   SELF KIND Q_vine = 0= IF EXIT THEN
-  255 ABV CLIMBABLE 0= IF L_sVineSource SELF LOOK! EXIT THEN
-  1 BLW CLIMBABLE 0= IF L_sVineBottom SELF LOOK! THEN ;
+  HANGS? 0= IF L_sVineSource SELF LOOK! EXIT THEN
+  GOES-ON? 0= IF L_sVineBottom SELF LOOK! THEN ;
 : WALLS
   ['] LUSHWALL 0 EACH-OF  TEMPLES C@ IF ['] TEMPLEWALL 2 EACH-MARKED THEN
   WATERS C@ IF ['] WATERLOOK Q_water EACH-OF THEN

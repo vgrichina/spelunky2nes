@@ -50,6 +50,7 @@ use it, and `fast NAME` at the live prompt turns a running `:` word into one. "F
 | Declaration | Meaning |
 |---|---|
 | `BFIELD NAME`, `WFIELD NAME` | a byte or cell of creature number `THIS`. NES: arrays, `NAME` or `NAME_L` and `NAME_H` are constants |
+| `RFIELD NAME` | a byte of the creature's record, levels 5 to 16. NES: an array by `AREC`, the number of the record; Game Boy: the same as `BFIELD` |
 | `BVAR NAME`, `WVAR NAME` | a byte or cell in memory: the place with that name, or a new one |
 | `PAIR NAME LO HI` | two bytes next to each other as a cell |
 | `PRIM NAME args-result` | a routine in assembly. `W B`: to P0, P1 ..; `A`: accumulator; `Y`: register Y. Result: `A` or `B` a byte, `T C N` a truth value |
@@ -64,6 +65,7 @@ is used after a false answer.
 name), and `MIN MAX CLAMP CABS ..` on values over 255. Each is an error while compiling, not a wrong result.
 A `FAST:` word pastes in the words it uses. It may take up to 4 cells from the stack and leave some. It may use the words of `stitch/words.fth`,
 `stitch/world-nes.fth`, files named with `FAST-WORDS file`, and FAST words before it in the same file.
+A `.fast` line knows the same files: `area-ice.fth` and `area-hawk.fth` name `brothers.fth`, which their two rules share.
 
 A FAST word may use names of other files: one followed by `C@` or `C!` is a byte, by `@ ! +! -!` a cell, else its number counts. Names of
 the files above come first. Without creature fields and calls it keeps its values on the data stack, so it needs no page zero.

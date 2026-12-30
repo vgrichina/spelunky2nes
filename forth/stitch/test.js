@@ -99,8 +99,8 @@ for (let i = 0; i < Math.max(300, N / 50); i++) {
   plainPrograms.push(text.slice(prims.length + questions.length));
   const start = { A1: rnd(256), B1: rnd(256), V1: rnd(256), A2: rnd(65536), B2: rnd(65536), V2: rnd(65536) }, m = { ...start }; asked.length = 0; for (let k = 0; k < loops; k++) for (const p of parts) { p[1](m); later[1](m); } const wanted = asked.splice(0).join(); plainStates.push([start, { ...m }]);
   for (const target of ['nes', 'gbc']) for (const better of [false, true]) {
-    let c; try { c = compile(text, 'T', target, { better }); } catch (e) { if (!/registers/.test(e.message)) throw Error(e.message + '\n' + text); tooBig[target + (better ? '' : 'First')]++; continue; }
-    const f = { A1: start.A1, B1: start.B1, A2_L: start.A2 & 255, A2_H: start.A2 >> 8, B2_L: start.B2 & 255, B2_H: start.B2 >> 8 }, v = { V1: start.V1, V2_L: start.V2 & 255, V2_H: start.V2 >> 8 }, mem = { f, v, order: c.fields };
+    let c; try { c = compile(start.A1 & 1 ? text.replace('BFIELD B1', 'RFIELD B1') : text, 'T', target, { better }); } catch (e) { if (!/registers/.test(e.message)) throw Error(e.message + '\n' + text); tooBig[target + (better ? '' : 'First')]++; continue; }
+    const f = { A1: start.A1, B1: start.B1, A2_L: start.A2 & 255, A2_H: start.A2 >> 8, B2_L: start.B2 & 255, B2_H: start.B2 >> 8 }, v = { AREC: 7, V1: start.V1, V2_L: start.V2 & 255, V2_H: start.V2 >> 8 }, mem = { f, v, order: c.fields };
     asked.length = 0; sim[target](sim.relax(c.lines, target), mem, routes); if (!mixed) strict++; if (!mixed) assert.equal(asked.join(), wanted, `${target} better ${better}: questions\n${text.slice(prims.length)}\n${JSON.stringify(start)}\n${c.text}`); const got = { A1: f.A1, B1: f.B1, V1: v.V1, A2: f.A2_L | f.A2_H << 8, B2: f.B2_L | f.B2_H << 8, V2: v.V2_L | v.V2_H << 8 };
     assert.deepEqual(got, m, `${target} better ${better}\n${text.slice(prims.length)}\n${JSON.stringify(start)}\n${c.text}`); programs++;
   }

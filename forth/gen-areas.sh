@@ -32,10 +32,11 @@ part temple-life temple PHASE-LIFE
 # level 16 has a small generator of its own, behind the ice's inhabitants
 node ../compiler/gen-olmec-tables.js ../build/orig ../build/art "$OUT/olmec.fth"
 node ../compiler/gen-pick.js "$OUT/lists.fth" "$OUT/olmec-lists.fth" BURIED
-node ../compiler/gen-pick.js forth/gen-areas.fth "$OUT/olmec-start.fth" --constants '^[0-9A-F]+ CONSTANT ' SEEDED
+node ../compiler/gen-pick.js forth/gen-areas.fth "$OUT/olmec-start.fth" --constants '^[0-9A-F]+ CONSTANT ' SEEDED COVERUP
+node ../compiler/gen-pick.js forth/gen-rules.fth "$OUT/olmec-rubble.fth" RUBBLE
 node ../compiler/gen-areas-bank.js --pad "$OUT" ice-life PHASE-LIFE "$OUT/olmec-pad.fth"
 echo ": MAIN HOME PAD PHASE-38 ;" > "$OUT/olmec-main.fth"
-BANKS="" FILES="$OUT/olmec-pad.fth $OUT/olmec.fth $OUT/olmec-lists.fth forth/gen-base.fth $OUT/olmec-start.fth forth/gen-olmec.fth"
+BANKS="" FILES="$OUT/olmec-pad.fth $OUT/olmec.fth $OUT/olmec-lists.fth forth/gen-base.fth $OUT/olmec-start.fth $OUT/olmec-rubble.fth forth/gen-olmec.fth"
 for f in $FILES; do BANKS="$BANKS --bank $f --threaded $f"; done
 node tools/cross.js --release $BANKS vm/6502.hex "$OUT/vm.bin" "$OUT/olmec.img" forth/core.fth $FILES "$OUT/olmec-main.fth"
 node ../compiler/gen-areas-bank.js "$OUT" 32:way:PHASE-WAY 33:jungle-fill:PHASE-FILL 34:plan:PHASE-PLAN 37:jungle-life:PHASE-LIFE \

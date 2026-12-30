@@ -3,7 +3,6 @@
 PRIM ASPLIT -  PRIM AJOIN -  PRIM ACARRIED -  PRIM APLACE -  PRIM AAGAIN -  PRIM ATRAPBOX -A  PRIM AWIDER AY-  PRIM ASTUNOVER A-C  PRIM ATRAPDIES -
 PRIM ATUMBLE -  PRIM ADRAG -  PRIM AINWALL -C  PRIM AMEETS -C  PRIM ATRAP_OFFER -  PRIM ATRAP_FINISH -  BVAR MFLY  BFIELD OYL  BFIELD OYH  PAIR OY OYL OYH
 : STUNNED?       STATUS C@ 98 = ;
-: SHOWS          ( picture -- ) APIC C! ;
 : ENDS-STUN?     ( held -- f ) ASTUNOVER ;                            \ it wakes when its time is over. True: it has spat out who was in it, and is gone
 : CARRIED        ACARRIED  ATRAPBOX MBOX C!  STUNNED? IF  1 ENDS-STUN? IF EXIT THEN  THEN  AJOIN ;
 : FEELS-WIDE     APIC C@ 1 = IF 154 16 AWIDER ELSE 154 8 AWIDER THEN ;   \ this picture is 32 wide

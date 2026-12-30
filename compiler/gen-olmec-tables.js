@@ -18,7 +18,7 @@ for (const n of ['sTemple', 'sTempleGold', 'sTempleGoldBig', 'sBlock', 'sLava', 
 for (const n of ['sGTemple', 'sGoldBlock']) constant('L_' + n, golden(n));
 const T = [n => look('sTemple' + n), n => golden('sGTemple' + n)];
 table('TEMPLE_UP', T.flatMap(f => ['', 2, 4, 8, 3, 7, 5, 6].map(n => f('Up' + n))));   // 1 none below, 2 none right, 4 none left
-table('TEMPLE_DOWN', T.map(f => f('Down'))); table('COVER', [0, 1].map(n => look(`bgCaveTop4_${n}_0`)));
+table('TEMPLE_DOWN', T.map(f => f('Down'))); table('COVER_TEMPLE', [0, 1].map(n => look(`bgCaveTop4_${n}_0`)));
 table('CAVE', [0, 1].flatMap(r => [0, 1].map(c => look(`bgTemple_${c}_${r}`))));
 table('SPECK', [0, 2].flatMap(s => [0, 1].flatMap(r => [0, 1].map(c => look(`bgExtras_${s + c}_${r}`)))));
 
@@ -69,14 +69,15 @@ for (const [c, r] of cells('oLava')) must(r > Math.max(...at.map(q => q[1])) + 9
 
 must(![...used].some(c => c.endsWith(',45')), 'row 45 is not empty');   // where BANKNOW lies
 
-// ---- templates: a byte a cell
+// ---- templates: a byte for each run of equal cells, its cell in bits 0-2, how many more in bits 3-7
 const code = c => { const i = '012T6'.indexOf(c); must(i >= 0, 'no code for ' + c); return i; };
 const all = [];
 for (const [set, l] of [['air', 51], ['ground', 63]]) {
   equal(O[R][l], [[1, 6]], 'the rooms'); constant('T_' + set, all.length / 80);
   for (let i = 1; i <= 6; i++) { must(rooms[set][i].length === 1 && rooms[set][i][0].length === 80, set + i); all.push(...[...rooms[set][i][0]].map(code)); }
 }
-for (let i = 0; i < all.length / 80; i++) lines.push(`CODE ROOM${i}`, ...[0, 1, 2, 3].map(j => '  .byte ' + all.slice(80 * i + 20 * j, 80 * i + 20 * j + 20).join(' ')), 'END-CODE');
+const pack = t => { const l = []; for (let i = 0; i < t.length;) { let n = 1; while (n < 32 && t[i + n] === t[i]) n++; l.push(t[i] | n - 1 << 3); i += n; } return l; };
+for (let i = 0; i < all.length / 80; i++) table('ROOM' + i, pack(all.slice(80 * i, 80 * i + 80)));
 table('ROOMLOW', [...Array(12).keys()].map(i => '<ROOM' + i)); table('ROOMHIGH', [...Array(12).keys()].map(i => '>ROOM' + i));
 equal(O[R][108], [[1, 8]], 'the patches');
 table('PATCH', [...Array(8).keys()].flatMap(i => { const p = patches[6][i + 1] ?? '0'.repeat(15); must(!p.includes('6'), 'a patch in a patch'); return [...p].map(code); }));   // O1

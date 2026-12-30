@@ -41,6 +41,7 @@ PRIM MLOAD A-   PRIM MSTEPS -   PRIM MMOVE -   PRIM MFALL A-   PRIM MCENTRE -C  
 : DIES         MFATE C@ 1 + MFATE C! ;                                \ gone after this step
 : HAS-LIVES?   ( -- f ) LIVES C@ 0<>  LIVES C@ C>S 0< 0= AND ;
 : TICK         ( -- f ) TIMER C@ 1 - TIMER C!  TIMER C@ 0= ;          \ counts a step: it was the last one
+: WAITS-ON     TIMER C@ 1- TIMER C! ;                                \ the same without a question
 : TIME-LEFT?   ( -- f ) TIMER C@ 0<>  TIMER C@ C>S 0< 0= AND ;
 : MIDDLE       ( -- mask ) MFX C@ 15 AND 8 U< IF $44 ELSE $22 THEN ;         \ the column of x+8, for MW0 and MW1
 
@@ -90,8 +91,11 @@ PRIM ATOUCH -  PRIM ASOLID AY-C  PRIM AFARTURN -T  PRIM ASIDES -  PRIM AFORWARD 
 : AHEAD         ( -- bits ) FACING C@ IF MSGY C@ ELSE MSGX C@ THEN ;   \ 1 floor, 2 a wall
 : WALKS-ON      ( pixels a step -- ) AFORWARD ;                       \ the way it looks
 : TURNS-ROUND   AFLIP ;
+: REBOUNDS       WALL-AT-RIGHT? IF -1 X-SPEED! THEN  WALL-AT-LEFT? IF 1 X-SPEED! THEN ;   \ frogs, zombies and the monkey
+PRIM AHALT -  PRIM AFACES A-  PRIM AUPWARD A-
 PRIM AUNHELD -T  PRIM AGOES -  PRIM AICEWAITS -
 : FREE?         AUNHELD ;                                             \ not in the hero's hands
+: SHOWS         ( picture -- ) APIC C! ;
 : SOUND!        ( n -- ) OLDNOISE C! ;
 : QUIET?        ( -- f ) OLDNOISE C@ 0= ;                             \ a blow in this step is heard first
 

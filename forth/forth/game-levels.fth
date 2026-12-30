@@ -190,7 +190,7 @@ next: clc
   inc DEST+1
   bne l
 end: ldx GSAVE
-  rts
+  jmp LEVEL_INKS       \ the statue's head is seen in the first picture
 END-CODE
 CODE NEW-LEVEL
   ldy #23              \ GAINED, LTIME, KILLS, LOOT

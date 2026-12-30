@@ -3,7 +3,8 @@
 \ It keeps no list of what was made: the room file, the border and the rooms can be gone through again in the same order.
 \ The cells have their numbers of kinds.js from the start. No two things share a cell, compiler/gen-olmec-tables.js asserts it.
 \ RAM, all free again afterwards: zero page 90-CC, 6000-73FF two planes 44 wide with one row above, 7400-77BB, the stub
-\ and the 14 bytes at 7EE0 as in gen-areas.fth. RAM bank 1 is not used. From gen-areas.fth: CHANCE SEEDED PUT PUTAT.
+\ and the 14 bytes at 7EE0 as in gen-areas.fth. RAM bank 1 is not used. From gen-areas.fth: SEEDED COVERUP, and RUBBLE.
+FAST-WORDS ../forth/gen-words.fth
 HEX
 \ --- where the finished level goes: the only place that knows it, see PLACED ---
 6000 CONSTANT TOKIND
@@ -13,20 +14,32 @@ HEX
 602C CONSTANT KCELLS   \ LOOK is A00 further
 7400 CONSTANT BUF
 7450 CONSTANT LIST
+7450 CONSTANT LISTTOP
+75A8 CONSTANT LISTFULL \ LIST + 4 * MAXTHINGS
 AE CONSTANT CITY
 A5 CONSTANT CELLNR
 A6 CONSTANT RUNLEFT
-A7 CONSTANT STEPC
-A8 CONSTANT STEPR
-AF CONSTANT ROOMNR
-C4 CONSTANT FILLING    \ 1: the rooms' templates are being laid out
+AC CONSTANT ROOMNR
+A4 CONSTANT SRCPH
+A7 CONSTANT FILLING    \ 1: the rooms' templates are being laid out
+A8 CONSTANT BOTTOM
+HSTART 2 + CONSTANT STARTRX
+HSTART 3 + CONSTANT STARTRY
+HEND 2 + CONSTANT ENDRX
+HEND 3 + CONSTANT ENDRY
+LIST OLMECEXTRA + CONSTANT OLMECSIDE
+LIST ACTORBYTES + CONSTANT LISTSTART
 \ from KB or LB, which point 45 bytes before the cell
 2D CONSTANT SELF
 2C CONSTANT LEFT
 2E CONSTANT RIGHT
 1 CONSTANT ABV
 59 CONSTANT BLW
+DECIMAL
+BVAR ROOMS_AT  BVAR ROOMLOW  BVAR ROOMHIGH  BVAR PATCH  BVAR GEMS  BVAR PRIZES_T  BVAR SPECK  BVAR DOORS  BVAR ACTORS  BVAR LIST
+BVAR CAVE  PRIM COVERUP AY-  PRIM RUBBLE -
 
+HEX
 CODE ROWLO
   .rep 55
   .byte <KCELLS-45+I*44
@@ -51,560 +64,134 @@ CODE AIM \ point at COL, ROW. X stays
   sta LB+1
   rts
 END-CODE
-CODE SET \ A = kind, X = look
-  ldy #SELF
-  sta (KB),y
-  txa
-  sta (LB),y
-  rts
-END-CODE
-CODE STONE? \ A = kind: carry clear if oTemple
-  cmp #K_brick
-  beq yes
-  cmp #K_border
-  beq yes
-  sec
-  rts
-yes: clc
-  rts
-END-CODE
-
-\ --- what goes through the cells: VEC gets each of them, with COL, ROW, KB, LB set. It may use X ---
-CODE VISIT
-  jmp (VEC)
-END-CODE
-CODE EACHRUN \ A, Y = address of runs, in the order of the room file
-  sta SRCP
-  sty SRCP+1
-r: ldy #4
-  lda (SRCP),y
-  beq out
-  sta RUNLEFT
-  dey
-  lda (SRCP),y
-  sta STEPR
-  dey
-  lda (SRCP),y
-  sta STEPC
-  dey
-  lda (SRCP),y
-  sta ROW
-  dey
-  lda (SRCP),y
-  sta COL
-c: jsr AIM
-  jsr VISIT
-  clc
-  lda COL
-  adc STEPC
-  sta COL
-  clc
-  lda ROW
-  adc STEPR
-  sta ROW
-  dec RUNLEFT
-  bne c
-  clc
-  lda SRCP
-  adc #5
-  sta SRCP
-  bcc r
-  inc SRCP+1
-  bne r
-out: rts
-END-CODE
-CODE EACHBORDER \ column by column; the 43rd has one block. No floor
-  lda #0
-  sta COL
-c: lda #0
-  sta ROW
-r: jsr AIM
-  jsr VISIT
-  lda COL
-  beq more
-  cmp #41
-  bne next
-more: inc ROW
-  lda ROW
-  cmp #55
-  bcc r
-next: inc COL
-  lda COL
-  cmp #43
-  bcc c
-  rts
-END-CODE
-CODE LAYOUT \ the template of the room at COL, ROW into BUF
-  lda #6
-  jsr BELOW
-  ldy ROW
-  cpy #AIRROWS
-  bcs a0
-  adc #T_air         \ carry is clear
-  bcc a1
-a0: clc
-  adc #T_ground
-a1: tay
-  lda ROOMLOW,y
-  sta SRCP
-  lda ROOMHIGH,y
-  sta SRCP+1
-  ldy #79
-l: lda (SRCP),y
-  sta BUF,y
-  dey
-  bpl l
-  lda #0
-  sta CELLNR
-p: ldx CELLNR
-  lda BUF,x
-  cmp #4
-  bne next
-  lda #8             \ O1: two of the eight are empty
-  jsr BELOW
-  sta T
-  asl a
-  asl a
-  asl a
-  asl a
-  sec
-  sbc T
-  tay
-  lda #3
-  sta TL
-r: lda #5
-  sta TK
-c: lda PATCH,y
-  sta BUF,x
-  iny
-  inx
-  dec TK
-  bne c
-  txa
-  clc
-  adc #5
-  tax
-  dec TL
-  bne r
-next: inc CELLNR
-  lda CELLNR
-  cmp #80
-  bcc p
-  rts
-END-CODE
-CODE EACHROOM \ cell by cell, in the order of the marks in the room file
-  lda #0
-  sta ROOMNR
-m: lda ROOMNR
-  asl a
-  tay
-  lda ROOMS_AT,y
-  sta COL
-  lda ROOMS_AT+1,y
-  sta ROW
-  lda FILLING
-  beq a1
-  jsr LAYOUT
-a1: lda #0
-  sta CELLNR
-r: jsr AIM
-  lda #10
-  sta RUNLEFT
-c: jsr VISIT
-  inc CELLNR
+CODE STEP \ one cell to the right
   inc COL
   inc KB
   inc LB
-  bne a2
+  bne out
   inc KB+1
   inc LB+1
-a2: dec RUNLEFT
-  bne c
-  sec
-  lda COL
-  sbc #10
-  sta COL
-  inc ROW
-  lda CELLNR
-  cmp #80
-  bcc r
-  inc ROOMNR
-  lda ROOMNR
-  cmp #ROOMCOUNT
-  bcc m
+out: rts
+END-CODE
+CODE SOLIDPUT \ A = kind, P0 = look
+  ldy #SELF
+  sta (KB),y
+  lda P0
+  sta (LB),y
   rts
 END-CODE
+DECIMAL
+
+\ --- what goes through the cells: VEC gets each of them, with COL, ROW, KB, LB set ---
+CODE VISIT
+  jmp (VEC)
+END-CODE
+PRIM VISIT -
+FAST: RUNS \ from SRCP on, in the order of the room file: column, row, step in both, how many
+  BEGIN 4 ITEM RUNLEFT C!  RUNLEFT C@ WHILE
+    0 ITEM COL C!  1 ITEM ROW C!
+    BEGIN  AIM VISIT  COL C@ 2 ITEM + COL C!  ROW C@ 3 ITEM + ROW C!  RUNLEFT C@ 1- RUNLEFT C!  RUNLEFT C@ 0= UNTIL
+    SRCP @ 5 + SRCP !
+  REPEAT ;
+FAST: SIDES \ the border, column by column; the 43rd has one block. No floor
+  0 COL C! BEGIN
+    0 ROW C! BEGIN  AIM VISIT  ROW C@ 1+ ROW C!
+      COL C@ 0= COL C@ 41 = OR IF ROW C@ 55 = ELSE -1 THEN UNTIL
+    COL C@ 1+ COL C!  COL C@ 43 = UNTIL ;
+FAST: SMALLER \ a patch of 5x3 cells into BUF, O1: two of the eight are empty
+  8 BELOW TK C!  TK C@ DUP + DUP + DUP + DUP + TK C@ - TK C!  CELLNR C@ TL C!
+  3 TW C! BEGIN
+    5 PN C! BEGIN  TK C@ PATCH OF TL C@ BUF OF!  TK C@ 1+ TK C!  TL C@ 1+ TL C!  PN C@ 1- PN C!  PN C@ 0= UNTIL
+    TL C@ 5 + TL C!  TW C@ 1- TW C!  TW C@ 0= UNTIL ;
+FAST: LAYOUT \ the template of the room at COL, ROW into BUF
+  6 BELOW TK C!  ROW C@ AIRROWS U< 0= IF TK C@ T_ground + TK C! THEN
+  TK C@ ROOMLOW OF SRCP C!  TK C@ ROOMHIGH OF SRCPH C!
+  0 TL C! BEGIN  0 ITEM TK C!  SRCP @ 1+ SRCP !                        \ a run: which cell, 8 * how many more
+    BEGIN  TK C@ 7 AND TL C@ BUF OF!  TL C@ 1+ TL C!  TK C@ 8 U< 0= WHILE TK C@ 8 - TK C! REPEAT  TL C@ 80 = UNTIL
+  0 CELLNR C! BEGIN  CELLNR C@ BUF OF 4 = IF SMALLER THEN  CELLNR C@ 1+ CELLNR C!  CELLNR C@ 80 = UNTIL ;
+FAST: ROOMS \ cell by cell, in the order of the marks in the room file
+  0 ROOMNR C! BEGIN
+    ROOMNR C@ ROOMS_AT OF COL C!  ROOMNR C@ 1+ ROOMS_AT OF ROW C!
+    FILLING C@ IF LAYOUT THEN
+    0 CELLNR C! BEGIN
+      AIM  10 RUNLEFT C!
+      BEGIN  VISIT  CELLNR C@ 1+ CELLNR C!  STEP  RUNLEFT C@ 1- RUNLEFT C!  RUNLEFT C@ 0= UNTIL
+      COL C@ 10 - COL C!  ROW C@ 1+ ROW C!  CELLNR C@ 80 = UNTIL
+    ROOMNR C@ 2 + ROOMNR C!  ROOMNR C@ ROOMCOUNT DUP + = UNTIL ;
+: CALLS      ( xt -- ) 2 + VEC ! ;
+: EACH-RUN   ( xt runs -- ) 2 + SRCP !  CALLS RUNS ;
+: EACH-SIDE  ( xt -- ) CALLS SIDES ;
+: EACH-ROOM  ( xt -- ) CALLS ROOMS ;
 
 \ --- create events ---
-CODE MAKE_PRIZE_ROOM \ evict the latest buried thing and keep the remaining records in order
-  lda #<LIST+MAXTHINGS*4-4
-  sta MB
-  lda #>LIST+MAXTHINGS*4-4
-  sta MB+1
-scan: ldy #3
-  lda (MB),y
-  bmi found
-  lda MB+1
-  cmp #>LIST
-  bne older
-  lda MB
-  cmp #<LIST
-  beq full
-older: lda MB
-  sec
-  sbc #4
-  sta MB
-  bcs scan
-  dec MB+1
-  bcc scan
-found: lda #<LIST+MAXTHINGS*4-4
-  sta LISTP
-  lda #>LIST+MAXTHINGS*4-4
-  sta LISTP+1
-shift: lda MB+1
-  cmp LISTP+1
-  bne copy
-  lda MB
-  cmp LISTP
-  beq room
-copy:
-  .rep 4
-  ldy #I+4
-  lda (MB),y
-  ldy #I
-  sta (MB),y
-  .end
-  lda MB
-  clc
-  adc #4
-  sta MB
-  bcc shift
-  inc MB+1
-  bcs shift
-room: sec
-  rts
-full: clc
-  rts
-END-CODE
-CODE OLMEC_PUT
-  ldy LISTP+1
-  cpy #>LIST+MAXTHINGS*4
-  bcc go
-  ldy LISTP
-  cpy #<LIST+MAXTHINGS*4
-  bcc go
-  ldy EXTRA
-  bmi no
-  pha
-  jsr MAKE_PRIZE_ROOM
-  pla
-  bcc no
-go: jmp PUT
-no: lda #0
-  sta EXTRA
-  rts
-END-CODE
-CODE BURY_THING
-  ldy #$80           \ scratch flag in the extra byte, removed by PLACED
-  sty EXTRA
-  jmp OLMEC_PUT
-END-CODE
-CODE STONEPUT \ oTemple with gold or a gem in it. In the City of Gold there are none
-  lda #K_brick
-  ldx #L_sTemple
-  ldy CITY
-  beq a1
-  ldx #L_sGTemple
-a1: jsr SET
-  jsr RANDOM
-  lda CITY
-  bne out
-  ldy #GOLD
-  jsr WINS
-  ldx #L_sTempleGold
-  bcc look
-  ldy #GOLDBIG
-  jsr WINS
-  ldx #L_sTempleGoldBig
-  bcc look
-  ldy #O_gem0
-  ldx #0
-l: jsr CHANCE
-  bcc gem
-  iny
-  inx
-  cpx #3
-  bcc l
-  jsr CHANCE
-  bcs out
-  lda #19
-  jsr BELOW
-  tay
-  lda BURIED,y
-  jmp BURY_THING
-gem: lda GEMS,x
-  jmp BURY_THING
-look: ldy #SELF
-  txa
-  sta (LB),y
-out: rts
-END-CODE
-CODE LAVAPUT
-  lda #K_lava
-  ldx #L_sLava
-  jsr SET
-  jmp RANDOM           \ when it first spurts
-END-CODE
-CODE DEEPPUT
-  lda #K_solidLava
-  ldx #L_sLava
-  jmp SET
-END-CODE
-CODE BORDERPUT
-  ldx #L_sTemple
-  lda CITY
-  beq a1
-  ldx #L_sGTemple
-a1: lda #K_border
-  jsr SET
-  jmp RANDOM           \ gold in it? The look stays all the same
-END-CODE
-CODE FILLCELL \ scrRoomGen5: 1 a wall, 2 maybe one, T treasure. No cell has anything in it yet
-  ldy CELLNR
-  lda BUF,y
-  beq out
-  ldy #O_142
-  cmp #2
-  bcc half
-  bne prize
-  ldy #O_148
-  jsr CHANCE
-  bcs out
-  ldy #O_150
-half: jsr CHANCE
-  bcs stone
-  lda #K_block
-  ldx #L_sBlock
-  ldy CITY
-  beq a1
-  ldx #L_sGoldBlock
-a1: jmp SET
-stone: jmp STONEPUT
-prize: ldy #O_179
-  ldx #0
-l: jsr CHANCE
-  bcc got
-  iny
-  inx
-  cpx #6
-  bcc l
-  bcs half           \ Y = the odds of 185
-got: lda PRIZES_T,x
-  jmp OLMEC_PUT
-out: rts
-END-CODE
+FAST: EVICTED? ( -- f ) \ the latest buried thing goes; the others move down and keep their order
+  LISTFULL SRCP !
+  BEGIN  SRCP @ LISTTOP = IF 0 EXIT THEN  SRCP @ 4 - SRCP !  127 3 ITEM U< UNTIL
+  LISTFULL 4 - LISTP !
+  BEGIN SRCP @ LISTP @ = 0= WHILE
+    4 ITEM 0 ITEM!  5 ITEM 1 ITEM!  6 ITEM 2 ITEM!  7 ITEM 3 ITEM!  SRCP @ 4 + SRCP ! REPEAT -1 ;
+FAST: ADD \ the thing WHAT. If the list is full, a buried one has no place, another takes that of the latest buried one
+  LISTP @ LISTFULL U< 0= IF
+    127 EXTRA C@ U< IF 0 ELSE EVICTED? THEN 0= IF 0 EXTRA C! EXIT THEN THEN
+  WHAT C@ PUT ;
+PRIM ADD -
+FAST: BURY      ( type -- ) WHAT C!  128 EXTRA C!  ADD ;              \ the mark in the extra byte lasts until PLACED
+FAST: GOLDCITY? ( -- f ) CITY C@ ;
+FAST: TEMPLELOOK ( -- look ) GOLDCITY? IF L_sGTemple ELSE L_sTemple THEN ;
+FAST: STONEPUT \ oTemple with gold or a gem in it. In the City of Gold there are none
+  TEMPLELOOK K_brick SOLIDPUT  RANDOM
+  GOLDCITY? IF EXIT THEN
+  GOLD WINS IF L_sTempleGold SELF LOOK! EXIT THEN
+  GOLDBIG WINS IF L_sTempleGoldBig SELF LOOK! EXIT THEN
+  O_gem0 CHANCE IF T_sapphireBigCenter BURY EXIT THEN
+  O_gem1 CHANCE IF T_emeraldBigCenter BURY EXIT THEN
+  O_gem2 CHANCE IF T_rubyBigCenter BURY EXIT THEN
+  O_gem3 CHANCE IF 19 BELOW BURIED OF BURY THEN ;
+PRIM STONEPUT -
+FAST: LAVAPUT   L_sLava K_lava SOLIDPUT  RANDOM ;                     \ RANDOM: when it first spurts
+FAST: DEEPPUT   L_sLava K_solidLava SOLIDPUT ;
+FAST: BORDERPUT TEMPLELOOK K_border SOLIDPUT  RANDOM ;                \ RANDOM: gold in it? The look stays all the same
+FAST: MASONRY   ODDS C@ CHANCE IF GOLDCITY? IF L_sGoldBlock ELSE L_sBlock THEN K_block SOLIDPUT ELSE STONEPUT THEN ;
+PRIM MASONRY -
+FAST: PRIZES \ 0 is the first of the six
+  O_179 ODDS C! BEGIN
+    ODDS C@ CHANCE IF ODDS C@ O_179 - PRIZES_T OF WHAT C! ADD EXIT THEN
+    ODDS C@ 1+ ODDS C!  ODDS C@ O_185 = UNTIL
+  MASONRY ;
+FAST: FILLCELL \ scrRoomGen5: 1 a wall, 2 maybe one, 3 treasure. No cell has anything in it yet
+  CELLNR C@ BUF OF TK C!  TK C@ 0= IF EXIT THEN
+  TK C@ 3 = IF PRIZES EXIT THEN
+  TK C@ 2 = IF O_148 CHANCE 0= IF EXIT THEN O_150 ELSE O_142 THEN ODDS C!  MASONRY ;
 
 \ --- scrSetupWalls ---
-CODE COVERUP \ A = look of a plant, above: only where nothing is
-  tax
-  ldy #ABV
-  lda (KB),y
-  bne out
-  txa
-  sta (LB),y
-out: rts
-END-CODE
-CODE TEMPLEWALL
-  ldy #SELF
-  lda (KB),y
-  jsr STONE?
-  bcs out
-  lda #0
-  sta TW
-  lda ROW
-  cmp #54
-  bcs a2
-  ldy #BLW
-  lda (KB),y
-  jsr STONE?
-  bcc a2
-  inc TW             \ 1: none below
-a2: lda ROW
-  beq above
-  ldy #ABV
-  lda (KB),y
-  jsr STONE?
-  bcc above
-  ldy #O_W250
-  jsr CHANCE
-  ldx #0
-  bcc plant
-  ldy #O_W251
-  jsr CHANCE
-  bcs noplant
-  inx
-plant: lda COVER,x
-  jsr COVERUP
-noplant: ldy #RIGHT
-  lda (KB),y
-  jsr STONE?
-  bcc a3
-  lda #2
-  ora TW
-  sta TW
-a3: ldy #LEFT
-  lda (KB),y
-  jsr STONE?
-  bcc a4
-  lda #4
-  ora TW
-  sta TW
-a4: lda CITY
-  asl a
-  asl a
-  asl a
-  ora TW
-  tay
-  lda TEMPLE_UP,y
-  bne set
-above: lda TW
-  beq out
-  ldy CITY
-  lda TEMPLE_DOWN,y
-set: ldy #SELF
-  sta (LB),y
-out: rts
-END-CODE
-CODE LAVALOOK \ T7: lava below a surface has a surface too
-  ldy #ABV
-  lda (KB),y
-  cmp #K_lava
-  beq out
-  ldy #O_W413
-  jsr CHANCE
-  lda #K_lavaTop
-  bcs a1
-  lda #K_lavaSpurt
-a1: ldx #L_sLavaTop
-  jmp SET
-out: rts
-END-CODE
-CODE PUSHES \ blocks on temple walls can be pushed. O3: the block that was there falls to rubble
-  ldy #SELF
-  lda (KB),y
-  cmp #K_block
-  bne out
-  ldy #BLW
-  lda (KB),y
-  jsr STONE?
-  bcs out
-  ldy #O_W466
-  jsr CHANCE
-  bcs out
-  ldy #SELF
-  lda #K_pushBlock
-  sta (KB),y
-  ldx #12
-l: jsr RANDOM
-  dex
-  bne l
-out: rts
-END-CODE
-CODE LAVATOPS \ scrCheckWaterTop: the surface runs on to both sides
-  lda #LAVAROW
-  sta ROW
-  lda #0
-  sta COL
-r: jsr AIM
-  ldy #SELF+1
-a0: jsr one
-  iny
-  cpy #SELF+41
-  bne a0
-  ldy #SELF+40
-b: jsr two
-  dey
-  cpy #SELF
-  bne b
-  inc ROW
-  lda ROW
-  cmp #LAVAEND
-  bcc r
-  rts
-one: lda (KB),y
-  cmp #K_lava
-  bne out
-  dey
-  lda (KB),y
-  iny
-  bne test
-two: lda (KB),y
-  cmp #K_lava
-  bne out
-  iny
-  lda (KB),y
-  dey
-test: cmp #K_lavaTop
-  beq top
-  cmp #K_lavaSpurt
-  bne out
-top: lda #K_lavaTop
-  sta (KB),y
-  lda #L_sLavaTop
-  sta (LB),y
-out: rts
-END-CODE
-CODE SPECKS \ scrInitLevel 250-303: 20 pictures of 2x2 cells, behind all else
-  lda #20
-  sta CELLNR
-l: lda #2
-  jsr BELOW
-  asl a
-  asl a
-  sta VEC
-  lda #42
-  jsr BELOW
-  clc
-  adc #1
-  sta COL
-  lda #33
-  jsr BELOW
-  clc
-  adc #1
-  sta ROW
-  jsr AIM
-  ldx VEC
-  ldy #SELF
-  jsr two
-  ldy #SELF+44
-  jsr two
-  dec CELLNR
-  bne l
-  rts
-two: jsr one
-  iny
-one: lda (KB),y
-  bne skip
-  lda (LB),y
-  cmp COVER
-  beq skip
-  cmp COVER+1
-  beq skip
-  lda SPECK,x
-  sta (LB),y
-skip: inx
-  rts
-END-CODE
+FAST: MASONRY?  ( place -- f ) KIND 1- 255 AND 2 U< ;                  \ oTemple: K_brick or K_border
+FAST: COVERED?  ( -- f ) ROW C@ 0= ABV MASONRY? OR ;
+FAST: STONEPLANT TEMPLEPLANT ;
+FAST: TEMPLEWALL SELF MASONRY? IF TEMPLELOOKS THEN ;
+FAST: LAVALOOK \ T7: lava below a surface has a surface too
+  ABV KIND K_lava = 0= IF O_W413 CHANCE IF K_lavaSpurt ELSE K_lavaTop THEN TK C!  L_sLavaTop TK C@ SOLIDPUT THEN ;
+FAST: PUSHES \ blocks on temple walls can be pushed. O3: the block that was there falls to rubble
+  SELF KIND K_block = BLW MASONRY? AND IF O_W466 CHANCE IF K_pushBlock SELF KIND!  RUBBLE THEN THEN ;
+FAST: SPILL     ( place -- ) \ is there a surface beside this lava?
+  KIND DUP K_lavaTop = SWAP K_lavaSpurt = OR  SELF KIND K_lava = AND IF L_sLavaTop K_lavaTop SOLIDPUT THEN ;
+FAST: LAVATOPS \ scrCheckWaterTop: the surface runs on to both sides
+  LAVAROW ROW C! BEGIN
+    1 COL C!  AIM  BEGIN LEFT SPILL STEP COL C@ 41 = UNTIL
+    BEGIN COL C@ 1- COL C!  AIM RIGHT SPILL COL C@ 1 = UNTIL
+    ROW C@ 1+ ROW C!  ROW C@ LAVAEND = UNTIL ;
+FAST: DAUB \ the next part of a picture at offset SPOT, behind all else
+  SPOT C@ KIND 0= IF
+    SPOT C@ LOOK TK C!  TK C@ 0 COVER_TEMPLE OF = TK C@ 1 COVER_TEMPLE OF = OR 0= IF PN C@ SPECK OF SPOT C@ LOOK! THEN THEN
+  PN C@ 1+ PN C! ;
+PRIM DAUB -
+FAST: SPECKS \ scrInitLevel 250-303: 20 pictures of 2x2 cells
+  20 CELLNR C! BEGIN
+    2 BELOW DUP + DUP + PN C!  42 BELOW 1+ COL C!  33 BELOW 1+ ROW C!  AIM
+    SELF SPOT C! DAUB  RIGHT SPOT C! DAUB  BLW SPOT C! DAUB  BLW 1+ SPOT C! DAUB
+    CELLNR C@ 1- CELLNR C!  CELLNR C@ 0= UNTIL ;
 
 \ --- from beginning to end ---
-CODE OPENING \ empty cells before the wall; then what stands in the room file, O4, and the border
-  stx SAVEX
-  lda HSTATE2
-  and #8
-  beq a0
-  inc CITY
-a0: lda #55
-  sta HROWS
+CODE EMPTY
   ldy #0
   tya
 z:
@@ -613,124 +200,32 @@ z:
   .end
   iny
   bne z
-  sty COL
-  sty ROW
-w: jsr AIM
-  lda ROW
-  and #1
-  asl a
-  tax
-  ldy #SELF
-w1: lda CAVE,x
-  sta (LB),y
-  iny
-  lda CAVE+1,x
-  sta (LB),y
-  iny
-  cpy #SELF+42
-  bcc w1
-  inc ROW
-  lda ROW
-  cmp #55
-  bcc w
-  lda #0
-  sta VEC
-d0: ldy VEC
-  lda DOORS,y
-  sta COL
-  lda DOORS+1,y
-  sta ROW
-  lda DOORS+3,y
-  tax
-  lda DOORS+2,y
-  pha
-  jsr AIM
-  pla
-  jsr SET
-  lda VEC
-  clc
-  adc #4
-  sta VEC
-  cmp #8
-  bcc d0
-  ldy #ACTORBYTES-1
-a1: lda ACTORS,y
-  sta LIST,y
-  dey
-  bpl a1
-  lda #<LIST+ACTORBYTES
-  sta LISTP
-  lda #>LIST+ACTORBYTES
-  sta LISTP+1
-  lda #<DEEPPUT
-  sta VEC
-  lda #>DEEPPUT
-  sta VEC+1
-  lda #<DEEP_AT
-  ldy #>DEEP_AT
-  jsr EACHRUN
-  lda #<STONEPUT
-  sta VEC
-  lda #>STONEPUT
-  sta VEC+1
-  lda #<STONES_AT
-  ldy #>STONES_AT
-  jsr EACHRUN
-  lda #2
-  jsr BELOW
-  sta LIST+OLMECEXTRA
-  lda #<LAVAPUT
-  sta VEC
-  lda #>LAVAPUT
-  sta VEC+1
-  lda #<LAVAS_AT
-  ldy #>LAVAS_AT
-  jsr EACHRUN
-  lda #<BORDERPUT
-  sta VEC
-  lda #>BORDERPUT
-  sta VEC+1
-  jsr EACHBORDER
-  ldx SAVEX
   rts
 END-CODE
-CODE ALLROOMS \ and the walls after them
-  stx SAVEX
-  lda #1
-  sta FILLING
-  lda #<FILLCELL
-  sta VEC
-  lda #>FILLCELL
-  sta VEC+1
-  jsr EACHROOM
-  dec FILLING
-  lda #<TEMPLEWALL
-  sta VEC
-  lda #>TEMPLEWALL
-  sta VEC+1
-  lda #<STONES_AT
-  ldy #>STONES_AT
-  jsr EACHRUN
-  jsr EACHBORDER
-  jsr EACHROOM
-  lda #<LAVALOOK
-  sta VEC
-  lda #>LAVALOOK
-  sta VEC+1
-  lda #<LAVAS_AT
-  ldy #>LAVAS_AT
-  jsr EACHRUN
-  lda #<PUSHES
-  sta VEC
-  lda #>PUSHES
-  sta VEC+1
-  jsr EACHROOM
-  jsr SPECKS
-  jsr LAVATOPS
-  ldx SAVEX
-  rts
-END-CODE
+FAST: WALLPAPER \ the plain wall repeats every 2 rows and columns
+  0 COL C!  0 ROW C! BEGIN
+    AIM  ROW C@ 1 AND DUP + TK C!  SELF SPOT C!
+    BEGIN  TK C@ CAVE OF SPOT C@ LOOK!  TK C@ 1 XOR TK C!  SPOT C@ 1+ SPOT C!  SPOT C@ SELF 42 + = UNTIL
+    ROW C@ 1+ ROW C!  ROW C@ 55 = UNTIL ;
+FAST: DOORWAYS \ each has column, row, kind and look
+  0 PN C! BEGIN
+    PN C@ DOORS OF COL C!  PN C@ 1+ DOORS OF ROW C!  AIM  PN C@ 3 + DOORS OF PN C@ 2 + DOORS OF SOLIDPUT
+    PN C@ 4 + PN C!  PN C@ 8 = UNTIL ;
+FAST: CAST \ who is there from the start, Olmec too
+  0 TK C! BEGIN TK C@ ACTORS OF TK C@ LIST OF!  TK C@ 1+ TK C!  TK C@ ACTORBYTES = UNTIL  LISTSTART LISTP ! ;
+: OPENING \ what stands in the room file, O4, and the border
+  HSTATE2 C@ 8 AND IF 1 CITY C! THEN  55 HROWS C!
+  EMPTY WALLPAPER DOORWAYS CAST
+  ['] DEEPPUT ['] DEEP_AT EACH-RUN  ['] STONEPUT ['] STONES_AT EACH-RUN
+  0 1 RAND OLMECSIDE C!
+  ['] LAVAPUT ['] LAVAS_AT EACH-RUN  ['] BORDERPUT EACH-SIDE ;
+: ALLROOMS \ and the walls after them
+  54 BOTTOM C!  1 FILLING C!  ['] FILLCELL EACH-ROOM  0 FILLING C!
+  ['] TEMPLEWALL ['] STONES_AT EACH-RUN  ['] TEMPLEWALL EACH-SIDE  ['] TEMPLEWALL EACH-ROOM
+  ['] LAVALOOK ['] LAVAS_AT EACH-RUN  ['] PUSHES EACH-ROOM  SPECKS LAVATOPS ;
+HEX
 CODE NARROW \ a plane from SRCP to VEC, from 44 to 42 columns. It goes down
+  stx SAVEX
   ldx #55
 r: ldy #0
 c: lda (SRCP),y
@@ -752,82 +247,24 @@ a1: lda VEC
   inc VEC+1
 a2: dex
   bne r
-  rts
-END-CODE
-CODE PLACED \ head and level to where the contract wants them. KIND first, then LOOK, then the things: each is over the next
-  stx SAVEX
-  ldy #3
-h: lda DOORS,y       \ column and row
-  sta HSTART,y
-  lda DOORS+4,y
-  sta HEND,y
-  lda #0
-  sta (LISTP),y
-  dey
-  bpl h
-  lda STARTX
-  sta HSTART+2
-  lda ENDX
-  sta HEND+2
-  lda #0
-  sta HSTART+3
-  lda #3
-  sta HEND+3
-  lda #<KCELLS
-  sta SRCP
-  lda #>KCELLS
-  sta SRCP+1
-  lda #<TOKIND
-  sta VEC
-  lda #>TOKIND
-  sta VEC+1
-  jsr NARROW
-  lda #<KCELLS+$A00
-  sta SRCP
-  lda #>KCELLS+$A00
-  sta SRCP+1
-  lda #<TOLOOK
-  sta VEC
-  lda #>TOLOOK
-  sta VEC+1
-  jsr NARROW
-  lda #<LIST
-  sta SRCP
-  lda #>LIST
-  sta SRCP+1
-  lda #<TOTHINGS
-  sta VEC
-  lda #>TOTHINGS
-  sta VEC+1
-  ldy #0
-t: lda (SRCP),y
-  beq endlist
-  .rep 3
-  sta (VEC),y
-  iny
-  lda (SRCP),y
-  .end
-  and #$7F
-  sta (VEC),y
-  iny
-  bne t
-  inc SRCP+1
-  inc VEC+1
-  bne t
-endlist:
-  .rep 4
-  sta (VEC),y
-  iny
-  .end
   ldx SAVEX
   rts
 END-CODE
+DECIMAL
+PRIM NARROW -
+FAST: PLANES \ KIND first, then LOOK, then the things: each is over the next
+  LISTP @ SRCP !  0 0 ITEM!  0 1 ITEM!  0 2 ITEM!  0 3 ITEM!           \ the list ends with a type 0
+  KCELLS SRCP !  TOKIND VEC !  NARROW  KCELLS $A00 + SRCP !  TOLOOK VEC !  NARROW
+  LISTTOP SRCP !  TOTHINGS LISTP !
+  BEGIN  0 ITEM PN C!  1 ITEM COL C!  2 ITEM ROW C!  3 ITEM 127 AND EXTRA C!  PN C@ PUT  SRCP @ 4 + SRCP !  PN C@ 0= UNTIL ;
+FAST: PLACED \ head and level to where the contract wants them
+  0 DOORS OF HSTART C!  1 DOORS OF HSTARTROW C!  STARTX C@ STARTRX C!  0 STARTRY C!
+  4 DOORS OF HEND C!  5 DOORS OF HENDROW C!  ENDX C@ ENDRX C!  3 ENDRY C! ;
 : OLMEC \ the first time up to the border, the second time from the rooms on. Between them bank 32 finds the way
   PHASEN C@ 1 = IF SEEDED OPENING EXIT THEN
   0 BANKNOW C! \ a cell between rooms and lava, where never anything is
-  ALLROOMS PLACED ;
+  ALLROOMS PLACED PLANES ;
 CODE GOICE
   jmp ICELIFE
 END-CODE
-: PHASE-38 HLEVEL C@ 10 = IF OLMEC ELSE GOICE THEN ;
-DECIMAL
+: PHASE-38 HLEVEL C@ 16 = IF OLMEC ELSE GOICE THEN ;

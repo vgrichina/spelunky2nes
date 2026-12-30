@@ -137,8 +137,11 @@ Cycles a step: mean / worst, `player/test/mobs.js 3 1`, the same turns before an
 | Frog, fire frog | 1215 / 3597 | 1224 / 3598 | 358 for all three | 355 | 158 + 0 | 26 for all three |
 | Zombie | 1276 / 3214 | 1287 / 3238 | | | | |
 | Alien | 752 / 4520 | 753 / 4525 | 172 | 175 | 77 + 0 | 7, and 8 shared |
-| Yeti | 1021 / 5257 | 1062 / 5338 | 613 | 671 | 258 + 0 | 55 |
+| Yeti | 1021 / 5257 | 1062 / 5338 | 613 | 671 | 258 + 0 | 57, 24 of them now shared with the hawkman |
 | Man trap | 575 / 5609 | 585 / 5642 | 510 | 371, and 195 in copies of the yeti's words | 235 + 0 | 26, and the same 8 |
+| Monkey | 854 / 6971 | 848 / 6843 | 1244 | 1396 | 537 + 0 | 86, and 50 of assembly |
+| Hawkman, `8 1 temple olmec` | 1065 / 6370 | 1100 / 6427 | 813 | 887 | 328 + 0 | 42, and 24 shared with the yeti |
+| Vampire | 739 / 4434 | 758 / 4491 | 8144 (all of bank 43) | 8186 | 516 + 0 | 78, and 45 of assembly |
 
 The hanging spider is 5 cycles slower (1.3%, with `2 1 far` 1.7%): three bytes less for the question whether something solid is in it. No rule is more than that slower.
 

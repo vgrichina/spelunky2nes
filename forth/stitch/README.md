@@ -10,7 +10,7 @@ with `FAST:`, see `forth/DIALECT.md`. No generated code is kept.
 |---|---|---|
 | 1. Arithmetic and memory, one short assembly text per processor | `words.fth` | `MIN MAX CLAMP CABS TOPBIT SIDE YES COLUMN NEAR? TOP2BITS +! -!`, each with its meaning in plain Forth |
 | 2. What a creature can ask and do, one file per console | `world-nes.fth`; the Game Boy's `world-gbc.fth` is in that project | `STATUS TIMER FACING ROLL BELOW 1-IN-100? BUMPED? LOOK-DOWN FLOOR-LEFT? FLOOR-RIGHT? WALL-LEFT? WALL-RIGHT? X-SPEED! STAND`; whole tasks `LOOK-AROUND MOVES FALLS STUCK? SQUASHED? MEETS-BLOCKS FIND-HERO TOUCH-HERO`; for bat and spiders `Y-SPEED! CEILING? ON-FLOOR? HERO-WITHIN? HERO-NEAR? FLY-TO-HERO BECOMES` and more |
-| 3. The rules, shared | `snake.fth bat.fth spider.fth caveman.fth skeleton.fth hopper.fth alien.fth yeti.fth mantrap.fth` | `SNAKE BAT SPIDER-HANGS SPIDER CAVEMAN BONES SKELETON HOPPER ALIEN YETI MAN-TRAP`, each a whole step |
+| 3. The rules, shared | `snake.fth bat.fth spider.fth caveman.fth skeleton.fth hopper.fth alien.fth yeti.fth mantrap.fth monkey.fth hawkman.fth vampire.fth`, and `brothers.fth` for yeti, hawkman and vampire | `SNAKE BAT SPIDER-HANGS SPIDER CAVEMAN BONES SKELETON HOPPER ALIEN YETI MAN-TRAP MONKEY MONKEY-TOUCH HAWKMAN VAMPIRE VAMPIRE-TOUCH`, each a whole step |
 
 Movement, collision, distances, the way to the hero and touching him stay in assembly on each console: the rules decide, the
 routines measure and act.

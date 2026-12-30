@@ -37,7 +37,7 @@ HEX
 7DB0 CONSTANT ABROW
 7ED6 CONSTANT AUSP     \ AREA_UNDER: the data stack
 7ED7 CONSTANT COVER    \ ACOVERED: the push block
-7EDA CONSTANT AHIDDEN  \ first hidden record or the list end; Olmec alone uses BG_INDEX_BASE here
+7F16 CONSTANT AHIDDEN  \ first hidden record or the list end; Olmec alone uses BG_RECORD_ATTRS here. Not 7ED8-7EDF: MKTURN of eight shopkeepers
 67FC CONSTANT ALISTN   \ how many; 255: not made in this step
 67AF CONSTANT WIN      \ columns and rows with traps that work: first, behind the last; then those with traps that can fall
 \ zero page of this file

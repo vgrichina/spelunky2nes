@@ -95,7 +95,7 @@ FAST: IDOL-OR-NOT \ a room beside the way: 10 is the idol's
   1 10 ONE-OF  TEMPLATE C@ 10 = IF 1 IDOL C! THEN ;
 FAST: CHOOSE \ which template: scrRoomGen
   OPENROOM  K_exit DOORK C!
-  RMY C@ IF RMY C@ DUP + DUP + RMX C@ + PATH_ABOVE OF ELSE 255 THEN TYPE_ABOVE C!
+  TYPEABOVE TYPE_ABOVE C!
   RMY C@ 0= RMX C@ STARTX C@ = AND IF
     K_entrance DOORK C!  0 ROOMSET C!  PTYPE C@ 2 = IF 5 ELSE 1 THEN 4 ONE-OF EXIT THEN
   RMY C@ 3 = RMX C@ ENDX C@ = AND IF
@@ -226,18 +226,6 @@ FAST: COMMON \ the letters that most cells have
 FAST: FILL ( -- f ) NEXT-RARE ;
 
 \ --- the rare letters ---
-CODE SOLID! ( look kind -- )
-  ldy #SELF
-  lda 0,x
-  sta (KB),y
-  lda 2,x
-  sta (LB),y
-  inx
-  inx
-  inx
-  inx
-  rts
-END-CODE
 CODE PICTURE ( look w h stride -- ) \ w x h cells behind everything; stride: its width in the art
   stx SAVEX
   lda 6,x
@@ -324,8 +312,7 @@ FAST: EYE? ( -- f ) \ does this level have the Udjat eye? Never the first, the f
   LEVEL C@ 3 = IF IN2 CHANCE EXIT THEN
   LEVEL C@ 1 = 0= ;
 FAST: FATE
-  LEVEL C@ 1 = 0= HSTATE C@ 6 AND 0= AND IF
-    DARKNESS CHANCE IF 1 DARK C!  HSTATE C@ 2 OR HSTATE C! THEN THEN
+  LEVEL C@ 1 = 0= IF NIGHT THEN
   HSTATE C@ 1 AND 0= IF EYE? IF 1 UDJAT C! THEN THEN
   IN6 CHANCE IF 1 GENSPIDER C! THEN
   LEVEL C@ BOFF C!  8 CHESTODDS C!  0 CHEST C! ;
@@ -369,6 +356,7 @@ FAST: ALCOVE \ closed on three sides
     CHESTODDS C@ 1- CHESTODDS C! EXIT THEN
   IN_ALCOVE CHAIN ;
 PRIM ALCOVE -
+FAST: TUNNEL  IN10 CHANCE IF WEBUP ELSE IN_TUNNEL CHAIN THEN ;      \ closed on both sides
 FAST: TREASURES  SELF MARKS 1 AND 0= BARE-ABOVE? AND IF HOARD THEN ;
 PRIM TREASURES -
 FAST: HANGING \ below the block: PUT puts it there
@@ -394,11 +382,6 @@ FAST: INHABIT
 PRIM INHABIT -
 
 \ --- arrow traps, scrEntityGen ---
-FAST: NEAR-START? ( -- f ) \ within 48 pixels of the entrance, or 144 in its row
-  COL C@ HSTART C@ - 255 AND CABS TK C!  ROW C@ HSTARTROW C@ - 255 AND CABS TL C!
-  TL C@ 0= IF TK C@ 9 U< EXIT THEN
-  TL C@ 3 U< IF TK C@ 3 U< EXIT THEN
-  TL C@ 3 = TK C@ 0= AND ;
 FAST: TRAP
   SELF KIND K_block = 0= IF EXIT THEN
   IN4 CHANCE 0= IF EXIT THEN

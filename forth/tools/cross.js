@@ -202,7 +202,7 @@ for (const file of files) {
       const name = next(), body = [];
       while (row < lines.length && lines[row].trim() !== 'END-CODE') {
         const m = /^\s*\.fast\s+(\S+)\s+(\S+)\s+(.*)$/.exec(lines[row++].replace(/\s\\\s.*$/, ''));
-        if (m) for (const l of stitched([...VOCABULARY, m[2]], '', m[1], m[3].trim())) body.push([l, row]);
+        if (m) for (const l of stitched([...fastFiles, m[2]], '', m[1], m[3].trim())) body.push([l, row]);
         else body.push([lines[row - 1], row]);
       }
       if (row >= lines.length) fail('no END-CODE'); row++;

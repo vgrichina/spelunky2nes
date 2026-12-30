@@ -40,13 +40,14 @@ FAST: PRUNE \ a branch right below leaves falls off before one sees it: scrSetup
   CEM C@ 0= IF BROKEN C@ 1+ BROKEN C! THEN
   SELF KIND Q_treeBranch = IF
     SELF WET? IF Q_water SELF KIND!
-    ELSE 0 SELF KIND!  ROW C@ 3 AND DUP + DUP + COL C@ 3 AND + CAVE OF SELF LOOK! THEN THEN
+    ELSE 0 SELF KIND!  ROW C@ CAVELOOK SELF LOOK! THEN THEN
   GONE ;
 : PRUNE-ALL  ['] PRUNE Q_treeBranch EACH-OF ;
 
 \ --- treasure and walls of jungle and temple ---
 FAST: WEBUP  UP L_sWeb Q_web SOFTPUT DOWN ;
 FAST: ALCOVE  IN5 CHANCE IF WEBUP ELSE IN_ALCOVE CHAIN THEN ;                     \ closed on three sides
+FAST: TUNNEL  IN10 CHANCE IF WEBUP ELSE IN_TUNNEL CHAIN THEN ;                    \ closed on both sides
 FAST: TREASURES \ on the solid here, unless there are a solid, spikes or a door above
   SELF MARKS 1 AND ABV SOLID? OR IF EXIT THEN
   ABV KIND Q_spikes = IF EXIT THEN
@@ -62,10 +63,26 @@ FAST: SPEARS \ the block becomes a spear trap, two cells high
   SK C@ Q_grave = IF RUBBLE THEN
   DOWN ;
 FAST: LUSH?  ( place -- f ) KIND Q_lush - 255 AND LUSHES U< ;
-FAST: STONE? ( place -- f ) KIND Q_temple - 255 AND STONES U< ;
 FAST: FAKE?  ( place -- f ) KIND DUP Q_stoneDoor = SWAP Q_stoneDoorLow = OR ;     \ a stone door behind a false wall, oTempleFake
 FAST: MASONRY? ( place -- f ) DUP STONE? SWAP FAKE? OR ;
-FAST: GOLDCITY? ( -- f ) HFLAGS3 C@ 2 AND ;
+HEX
+CODE SHADE \ A = which look of water, at offset Y
+  asl a
+  asl a
+  asl a
+  asl a
+  sta T
+  lda (MB),y
+  and #$8F
+  ora T
+  sta (MB),y
+  rts
+END-CODE
+DECIMAL
+FAST: SURFACE \ of water. TOPROWS wants to know the first and last row that has some
+  ROW C@ TOPS C@ U< IF ROW C@ TOPS C! THEN
+  ROW C@ TOPEND C@ U< 0= IF ROW C@ TOPEND C! THEN
+  1 SELF SHADE ;
 FAST: TREETOP
   SELF KIND Q_tree =  ABV KIND Q_tree = 0= AND IF CEM C@ IF L_sTreeTopDead ELSE L_sTreeTop THEN SELF LOOK! THEN ;
 FAST: LUSHWALL \ and the tops of trees
@@ -82,20 +99,8 @@ FAST: LUSHWALL \ and the tops of trees
 FAST: COVERED? ( -- f ) \ is there more of the wall above? PN = 1 for a false wall
   ROW C@ 0= IF -1 EXIT THEN
   PN C@ IF ABV MASONRY? ELSE ABV STONE? BLW FAKE? OR THEN ;                       \ J5
-FAST: STONEPLANT \ on false walls plants grow in the City of Gold only
-  PN C@ GOLDCITY? 0= AND IF EXIT THEN
-  O_W250 CHANCE IF 0 COVER_TEMPLE OF ABV COVERUP EXIT THEN
-  O_W251 CHANCE IF 1 COVER_TEMPLE OF ABV COVERUP THEN ;
-FAST: STONELOOK
-  0 ODDS C!                                                                       \ 1 none below, 2 on the right, 4 on the left
-  ROW C@ BOTTOM C@ U< IF BLW MASONRY? 0= IF 1 ODDS C! THEN THEN
-  COVERED? IF
-    ODDS C@ IF GOLDCITY? IF 1 ELSE 0 THEN TEMPLE_DOWN OF SELF LOOK! THEN EXIT THEN
-  STONEPLANT
-  RIGHT MASONRY? 0= IF ODDS C@ 2 OR ODDS C! THEN
-  LEFT MASONRY? 0= IF ODDS C@ 4 OR ODDS C! THEN
-  GOLDCITY? IF ODDS C@ 8 OR ODDS C! THEN
-  ODDS C@ TEMPLE_UP OF SELF LOOK! ;
+FAST: STONEPLANT  PN C@ GOLDCITY? 0= AND 0= IF TEMPLEPLANT THEN ;               \ on false walls plants grow in the City of Gold only
+FAST: STONELOOK   TEMPLELOOKS ;
 FAST: TEMPLEWALL  SELF STONE? IF 0 PN C!  STONELOOK THEN ;
 FAST: BRANCHLOOK \ a branch on the left of its tree
   SELF KIND Q_treeBranch =  RIGHT KIND Q_tree = AND IF

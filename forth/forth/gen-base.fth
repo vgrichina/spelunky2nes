@@ -74,6 +74,15 @@ FFE2 CONSTANT Q2   FFE3 CONSTANT Q3   FFE6 CONSTANT S1L   FFE7 CONSTANT S1H
 FFE8 CONSTANT T2   FFE9 CONSTANT T3
 T0 CONSTANT THIS      \ colon words may call routines that change X, see forth/tools/cross.js
 
+\ Scratch bytes under the names they have in a rule. No routine that the rule calls changes them.
+TK CONSTANT LINK      \ of a chain
+TL CONSTANT WHAT      \ type of a thing
+TW CONSTANT ODDS
+TL CONSTANT GEMODDS
+TL CONSTANT SPOT      \ number of a room
+TW CONSTANT FOUND
+TW CONSTANT WALLTYPE  \ 0 or 3, of WALL_LOOK
+
 \ --- random numbers, CONTRACTS.md ---
 CODE RANDOM \ A, R = the next 16-bit number; X and Y stay
   lda RX+1           \ x ^= x << 7, high byte
@@ -103,18 +112,17 @@ CODE RANDOM \ A, R = the next 16-bit number; X and Y stay
   sta R+1
   rts
 END-CODE
-CODE WINS \ Y = odds: carry clear if R wins
-  lda R+1
-  cmp ODDS_HIGH,y
-  bcc yes
-  bne yes            \ carry is set: no
-  lda R
-  cmp ODDS_LOW,y
-yes: rts
-END-CODE
 CODE CHANCE \ Y = odds: a new number, carry clear if it wins
   jsr RANDOM
-  jmp WINS
+  cmp ODDS_HIGH,y    \ WINS comes in here, with A = R+1
+  bne out
+  lda R
+  cmp ODDS_LOW,y
+out: rts
+END-CODE
+CODE WINS \ Y = odds: carry clear if R wins
+  lda R+1
+  jmp CHANCE+3
 END-CODE
 CODE BELOW \ A = n, 0-255: a random number from 0 to n-1
   sta $5205

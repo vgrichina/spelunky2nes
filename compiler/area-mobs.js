@@ -149,7 +149,7 @@ function tables(file, number) {
   if (pictures.includes('magma')) table('ALIMIT', Array.from({ length: 240 }, (_, y) => { let x = 0; while ((x + 1) ** 2 + y * y < 240 ** 2) x++; return x; }));   // spurts in reference/area-temple.js: how far to the side, by the distance up or down
   // how far AMOVE goes in one piece to the right and down: 12 and 10; those 32 high or wide know no second row or column there. And how far MNEAR looks for blocks
   const consts = { ...pictures.includes('magma') && { HIDDEN: THING.hiddenCell, K_LAVASPURT: KIND.lavaSpurt, K_SMASH: KIND.smashTrap }, MNXLO: 28, MNXW: tall ? 74 : 56, MNYHI: tall ? 45 : 27, AMOST: tall ? 1 : 12, ADROP: tall ? 1 : 10, AT_YETIKING: THING.yetiKing, AT_TOMBLORD: THING.tombLord, AT_FLY: THING.fly, AT_MAGMA: THING.magma, AT_MAGMAMAN: THING.magmaMan, AT_ALIENBOSS: THING.alienBoss, AT_PSYCHICWAVE: THING.psychicWave, AT_PSYCHICWAVEP: THING.psychicWaveP, MT_FAKEBONES: THING.fakeBones, AQ_WAVE: firstPic.psychicWave, K_ICE: KIND.ice, MT_SPIKESHOES: THING.spikeShoes, MT_SAPPHIRE: THING.sapphireBig, MT_EMERALD: THING.emeraldBig, MT_RUBY: THING.rubyBig, MT_ROPEPILE: THING.ropePile, AT_FIRST: FIRST, AT_LAST: LAST, AT_FROG: THING.frog, AT_FIREFROG: THING.fireFrog, AT_ZOMBIE: THING.zombie, AT_MONKEY: THING.monkey, AT_MANTRAP: THING.manTrap,
-    AT_VAMPIRE: THING.vampire, AT_PIRANHA: THING.piranha, AT_DEADFISH: THING.deadFish, AT_YETI: THING.yeti, AT_ALIEN: THING.alien, AT_UFO: THING.ufo, AT_ALIENEJECT: THING.alienEject, AT_LASER: THING.laser, AT_WRECK: THING.ufoCrash, AQ_ALIEN: firstPic.alien, AQ_WAVEP: firstPic.psychicWaveP, AP_BOSS: firstPic.alienBoss, AT_JAWS: THING.jaws, AT_HAWKMAN: THING.hawkman, MT_SKULL: THING.skull, MT_CAVEMAN: THING.caveman, MT_DAMSEL: THING.damsel, MT_GOLDIDOL: THING.goldIdol, MT_SHOPKEEPER: THING.shopkeeper, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, MT_CRATE: THING.crate, MT_CAPE: THING.capePickup,
+    AT_VAMPIRE: THING.vampire, AT_PIRANHA: THING.piranha, AT_DEADFISH: THING.deadFish, AT_YETI: THING.yeti, AT_ALIEN: THING.alien, AT_UFO: THING.ufo, AT_ALIENEJECT: THING.alienEject, AT_LASER: THING.laser, AT_WRECK: THING.ufoCrash, AQ_ALIEN: firstPic.alien, AQ_WAVEP: firstPic.psychicWaveP, AQ_MAGMAMAN: firstPic.magmaMan, AP_BOSS: firstPic.alienBoss, AT_JAWS: THING.jaws, AT_HAWKMAN: THING.hawkman, MT_SKULL: THING.skull, MT_CAVEMAN: THING.caveman, MT_DAMSEL: THING.damsel, MT_GOLDIDOL: THING.goldIdol, MT_SHOPKEEPER: THING.shopkeeper, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, MT_CRATE: THING.crate, MT_CAPE: THING.capePickup,
     ...Object.fromEntries(Object.entries(firstPic).filter(([t]) => pictures.includes(t)).map(([t, n]) => ['AP_' + t.toUpperCase(), n])) };
   fs.writeFileSync(file, ['\\ made by compiler/area-mobs.js', 'DECIMAL', ...Object.entries(consts).map(([n, v]) => `${v} CONSTANT ${n}`), ...out].join('\n') + '\n');
   console.log(`bank ${number}: ${size} bytes of tables`);
@@ -176,6 +176,10 @@ function data(dir, minesFile, file) {   // banks 2, 4 .. 24 as compiler/mobs-ban
   all.set(Uint8Array.from({ length: 256 }, (_, k) => kindFlags[k] || 0), 0x540);
   things.forEach((t, i) => { if (t.object) { all[0x1400 + i] = t.dx; all[0x1500 + i] = t.dy; all[0x1600 + i] = t.category === 'creature' ? 2 : 0; } });
   for (const n of Object.keys(BANKS)) fs.readFileSync(path.join(dir, `area-${n}.bin`)).copy(all, (n - 3) * K8);
+  const at = (sym, word) => parseInt(new RegExp(`^([0-9A-F]{4}) ${word}$`, 'm').exec(fs.readFileSync(sym, 'latin1'))[1], 16);
+  const lady = (17 - 3) * K8 + at(path.join(path.dirname(minesFile), 'mobs-giant.sym'), 'MLADY_SPEAR') - 0xC000, call = at(path.join(dir, 'area-mobs.sym'), 'IG_FAR');
+  if (all[lady] !== 0x18 || all[lady + 1] !== 0x60) throw Error('MLADY_SPEAR is not where bank 17 has it');
+  all.set([0xA9, 0xA9, 0xA0, 0xF6, 0x4C, call & 255, call >> 8], lady);   // as compiler/area-beasts.js does in the game
   fs.writeFileSync(file, all);
 }
 module.exports = { specs, firstPic };

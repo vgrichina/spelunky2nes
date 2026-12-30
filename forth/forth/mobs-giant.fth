@@ -704,35 +704,26 @@ CODE MATEXIT \ carry set: she is at the exit, from 8 before its middle to 7 afte
   tay
   lda MXH
   sbc MEXITX+1
-  sta MT
-  tya
-  clc
-  adc #8
-  tay
-  lda MT
-  adc #0
-  bne no
-  cpy #16
-  bcs no
-  sec
-  lda MYL
+  jsr near
+  bcc no
+  lda MYL              \ carry is set
   sbc MEXITY
   tay
   lda MYH
   sbc MEXITY+1
-  sta MT
+near: sta MT           \ carry set: from -8 to 7. A = high byte, Y = low byte
   tya
   clc
   adc #8
   tay
   lda MT
   adc #0
-  bne no
+  bne far
   cpy #16
-  bcs no
+  bcs far
   sec
-  rts
-no: clc
+no: rts
+far: clc
   rts
 END-CODE
 CODE MLADY_SPEAR \ the game linker installs the area call

@@ -3,6 +3,7 @@
 \ area-ice.fth: `yeti` and `alien` in reference/area-ice.js. Bank 46, behind area-more.fth.
 \ MSTAT: 0 stands, 1 walks, 3 throws the hero, 98 stunned, 99 dead
 HEX
+FAST-WORDS brothers.fth
 CODE AICEWAITS \ stops, and stands for a while
   lda #0
   sta OVXL,x

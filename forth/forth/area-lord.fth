@@ -65,9 +65,15 @@ kills: iny
 n2: tya
   sta MSTAT,x
   sta MFLY
-  lda #20
+  lda OTYPE,x
+  cmp #AT_MAGMAMAN
+  bne time
+  lda APIC,x           \ a dying one goes on dying: his pictures count there, oMagmaMan.gml:42-48
+  cmp #AQ_MAGMAMAN+2
+  beq burning
+time: lda #20
   sta MTIME,x
-  rts
+burning: rts
 lady: cpx MHOLDS
   bne l1
   lda #0

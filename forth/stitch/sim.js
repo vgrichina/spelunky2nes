@@ -6,19 +6,20 @@ const nesCost = (op, arg) => {
   if (!arg) return op === 'rts' ? [6, 1] : op === 'pha' ? [3, 1] : op === 'pla' ? [4, 1] : [2, 1];
   if (op === 'jsr') return [6, 3]; if (op === 'jmp') return [3, 3]; if (op[0] === 'b' && op !== 'bit') return [2, 2];
   if (arg === 'a') return [2, 1]; if (arg[0] === '#') return [2, 2];
-  const x = arg.endsWith(',x'), rmw = op === 'inc' || op === 'dec';
+  const x = /,[xy]$/.test(arg), rmw = op === 'inc' || op === 'dec';
   return x ? [rmw ? 7 : op === 'sta' ? 5 : 4, 3] : [rmw ? 5 : 3, 2];
 };
 function nes(lines, m, prims, count) {
   const at = new Map(lines.flatMap((l, i) => l.endsWith(':') ? [[l.slice(0, -1), i]] : [])), calls = []; let a = 0, y = 0, c = 0, z = 0, n = 0, pc = 0, cycles = 0;
-  const get = s => { if (s[0] === '#') return +s.slice(1) & 255; const f = s.endsWith(',x'), k = f ? s.slice(0, -2) : s, r = (f ? m.f : m.v)[k]; if (r === undefined) throw Error('read of ' + s); return r; };
-  const set = (s, v) => { if (s.endsWith(',x')) m.f[s.slice(0, -2)] = v; else m.v[s] = v; }, nz = v => { z = +(v === 0); n = v >> 7; return v; };
+  const field = s => { if (s.endsWith(',y') && y !== m.v.AREC) throw Error('Y is not AREC: ' + s); return /,[xy]$/.test(s); };
+  const get = s => { if (s[0] === '#') return +s.slice(1) & 255; const f = field(s), k = f ? s.slice(0, -2) : s, r = (f ? m.f : m.v)[k]; if (r === undefined) throw Error('read of ' + s); return r; };
+  const set = (s, v) => { if (field(s)) m.f[s.slice(0, -2)] = v; else m.v[s] = v; }, nz = v => { z = +(v === 0); n = v >> 7; return v; };
   for (let guard = 0; guard++ < 1e5;) {
     const l = lines[pc++]; if (l.endsWith(':')) continue;
     const [op, arg] = l.split(' '); cycles += nesCost(op, arg)[0]; count?.set(pc - 1, 1);
     const go = f => { if (f) { cycles++; pc = at.get(arg); if (pc === undefined) throw Error('no label ' + arg); } };
     const add = v => { const s = a + v + c; c = +(s > 255); a = nz(s & 255); };
-    const go2 = name => { const v = prims[name](m.v, a, y, m.f); a = v & 255; cycles += 6; if (v & ASKED) { c = v >> 9 & 1; nz(a); } else { c = 1; z = n = 1; } };   // a routine outside; its answer may be a flag
+    const go2 = name => { const v = prims[name](m.v, a, y, m.f); a = v & 255; y = 99; cycles += 6; if (v & ASKED) { c = v >> 9 & 1; nz(a); } else { c = 1; z = n = 1; } };   // a routine outside; its answer may be a flag
     switch (op) {
       case 'lda': a = nz(get(arg)); break; case 'sta': set(arg, a); break; case 'ldy': y = nz(get(arg)); break; case 'clc': c = 0; break; case 'sec': c = 1; break;
       case 'adc': add(get(arg)); break; case 'sbc': add(get(arg) ^ 255); break; case 'and': a = nz(a & get(arg)); break; case 'ora': a = nz(a | get(arg)); break; case 'eor': a = nz(a ^ get(arg)); break;

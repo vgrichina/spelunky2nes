@@ -25,6 +25,11 @@ for (const [word, where, more = 0] of JUMPS) {
   if (at < 0xC000 || at >= 0xE000) throw Error(word + ' is not in the bank');
   bank.set([0x4C, at & 255, at >> 8], where);
 }
+if (number === 23 && !shopPayout) {   // in the test ROMs, where nothing is joined: what forks() of compiler/area-beasts.js puts there
+  const place = word => { const at = parseInt(new RegExp(`^([0-9A-F]{4}) ${word}$`, 'm').exec(sym)[1], 16); return [at & 255, at >> 8]; };
+  bank.set([0x20, ...place('MBOXES'), 0x4C, ...place('MFIND_LADY')], 0x1FB8);   // GB_BULLET: a keeper's bullet, there is no other
+  bank.set([0x60], 0x1FE1);                                                     // FX_IMPACT: only a picture
+}
 fs.writeFileSync(path.join(dir, `mobs-${number}.bin`), bank);
 
 const level = Buffer.alloc(K8);   // what WAKE-OBJECTS reads of bank 2, CONTRACTS.md

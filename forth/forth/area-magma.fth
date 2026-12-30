@@ -651,10 +651,13 @@ h1: lda #16
 dies: lda MSTAT,x
   cmp #99
   beq d2
-  lda AREC             \ his pictures go on counting there
-  sta MTIME,x
   lda #99
   sta MSTAT,x
+  lda APIC,x
+  cmp #AP_MAGMAMAN+2
+  beq d2               \ a fly has struck him as he died
+  lda AREC             \ his pictures go on counting there
+  sta MTIME,x
 d2: jsr AHALT
   lda #AP_MAGMAMAN+2
   sta APIC,x
@@ -758,8 +761,8 @@ burns: lda #0
   jsr ABOMBS
   lda #0
   jsr ASEAR
-  lda MSTAT,x
-  cmp #99
+  lda APIC,x
+  cmp #AP_MAGMAMAN+2
   bne counts
   inc MTIME,x
   lda MTIME,x

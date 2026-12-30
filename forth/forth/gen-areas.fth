@@ -26,7 +26,9 @@ HEX
 6858 CONSTANT LPLANE
 7058 CONSTANT MPLANE
 67BC CONSTANT WBUF    \ 32 entries on their way to bank 1
+67BD CONSTANT WBUF1   \ the second bytes
 6F90 CONSTANT RBUF    \ 32 entries from there
+6F91 CONSTANT RBUF1
 7A50 CONSTANT BUF     \ template of a room, before there are many things
 77BC CONSTANT STUB  \ 7790 is a row below the map
 785C CONSTANT GLIST
@@ -338,6 +340,12 @@ CODE GONE \ entry RIDX of block RBLK
   sta WBUF+1,x
 a1: jmp STUB+9
 END-CODE
+CODE FLUSH \ the entries in WBUF, to their block of the list
+  jmp STUB+3
+END-CODE
+CODE FETCH \ block RBLK of the list to RBUF
+  jmp STUB+6
+END-CODE
 CODE VISIT
   jmp (VEC)
 END-CODE
@@ -578,14 +586,6 @@ more: ldy #SELF
   sta (MB),y
   rts
 END-CODE
-CODE SOLIDX \ the same two with the look in X, for assembly
-  stx P0
-  jmp SOLIDPUT
-END-CODE
-CODE SOFTX
-  stx P0
-  jmp SOFTPUT
-END-CODE
 CODE BREAKS \ zero flag: the solid block here is one that nothing breaks
   ldy #SELF
   lda (KB),y
@@ -612,18 +612,11 @@ CODE BEAST \ A = type, Y = SELF, ABV or BLW: a creature there
   jmp PUTAT
 here: jmp PUT
 END-CODE
-CODE FACING \ EXTRA = 0 left, 1 right
-  pha
-  lda #2
-  jsr BELOW
-  sta EXTRA
-  pla
-  rts
-END-CODE
 
 
 \ --- pictures ---
 CODE PIC \ Y = picture, its corner here: where no kind is and nothing nearer hangs. Uses TK TL TW PN
+  stx SAVEX
   lda COL
   sta WASC
   lda ROW
@@ -667,6 +660,7 @@ next: jsr DOWN
   sta COL
   lda WASR
   sta ROW
+  ldx SAVEX
   jmp AIM
 above: txa
   clc
@@ -749,42 +743,15 @@ r: lda ROW
   asl a
   ora AOFF
   tax
-  lda CAVE+0,x
-  ldy #SELF+0
-w0: sta (LB),y
+  ldy #SELF
+c4:
+  .rep 4
+  lda CAVE+I,x
+  sta (LB),y
   iny
-  iny
-  iny
-  iny
+  .end
   cpy #SELF+42
-  bcc w0
-  lda CAVE+1,x
-  ldy #SELF+1
-w1: sta (LB),y
-  iny
-  iny
-  iny
-  iny
-  cpy #SELF+42
-  bcc w1
-  lda CAVE+2,x
-  ldy #SELF+2
-w2: sta (LB),y
-  iny
-  iny
-  iny
-  iny
-  cpy #SELF+42
-  bcc w2
-  lda CAVE+3,x
-  ldy #SELF+3
-w3: sta (LB),y
-  iny
-  iny
-  iny
-  iny
-  cpy #SELF+42
-  bcc w3
+  bcc c4
   jsr DOWN
   lda ROW
   cmp HROWS
@@ -799,28 +766,6 @@ CODE ROOMROW \ 4 times the row of rooms of ROW + 2 (scrGetRoomY)
   .byte 0 0 0 0 0 0 0 0 0 0 0 4 4 4 4 4 4 4 4 8 8 8 8 8 8 8 8 12 12 12 12 12 12 12 12
   .byte 16 16 16 16 16 16 16 16 16 16
 END-CODE
-CODE INSHOP \ carry set if this cell is in a shop
-  ldy ROW
-  iny
-  iny
-  lda ROOMROW,y
-  cmp #16
-  bcs no
-  ldy COL
-  adc ROOMCOL,y
-  tay
-  lda PATH,y
-  cmp #4
-  beq yes
-  cmp #5
-  beq yes
-no: clc
-  rts
-yes: sec
-  rts
-END-CODE
-
-\ --- rooms ---
 
 \ --- the last part of a level ---
 CODE COVERUP \ A = look of a plant for offset Y: only where nothing is
@@ -876,50 +821,6 @@ end: rts
 no: clc
   rts
 END-CODE
-CODE SPECKS \ scrInitLevel 250-303: 20 pictures of 2x2 cells
-  stx SAVEX
-  lda #20
-  sta CELLNR
-l: ldy #SPECKODDS
-  jsr CHANCE
-  lda #0
-  bcs a1
-  lda #14
-a1: sta VEC
-  lda #2
-  jsr BELOW
-  cmp #0
-  beq a2
-  lda #7
-a2: clc
-  adc VEC
-  sta VEC
-  lda #42
-  jsr BELOW
-  clc
-  adc #1
-  sta COL
-  lda #33
-  jsr BELOW
-  clc
-  adc #1
-  sta ROW
-  jsr AIM
-  ldy VEC
-  jsr PIC
-  dec CELLNR
-  bne l
-  lda KALIR          \ two cells of this one look like bare wall
-  bmi out
-  sta ROW
-  lda KALIC
-  sta COL
-  jsr AIM
-  ldy #P_KALI
-  jsr PIC
-out: ldx SAVEX
-  rts
-END-CODE
 CODE KINDS \ from Q_ numbers to those of kinds.js; water gets its look
   stx SAVEX
   lda #0
@@ -966,288 +867,5 @@ wet: lda WET,x
 calm: lda #K_waterTop
 wave: sta (KB),y
   bne next
-END-CODE
-CODE SHARED \ what else is in a cell goes to the end of the list: hiddenCell. After KINDS
-  stx SAVEX
-  ldy #43            \ in which rows are such cells?
-  lda #0
-  sta TIDX
-z: sta MASKS,y
-  dey
-  bpl z
-  sta ROW
-  sta COL
-  jsr AIM
-r: ldy #SELF+41
-c: lda (MB),y
-  and #2
-  bne has
-c2: dey
-  cpy #SELF
-  bcs c
-  jsr DOWN
-  lda ROW
-  cmp HROWS
-  bcc r
-  lda TIDX
-  bne some
-  ldx SAVEX
-  rts
-has: ldx ROW
-  sta MASKS+2,x
-  sta TIDX
-  bne c2
-some: lda #0
-  sta TIDX
-  sta VEC            \ first all entries of such cells to WBUF
-  jsr STUB+3
-  lda #0
-  sta RBLK
-b: jsr STUB+6
-  ldx #0
-l: lda RBLK
-  cmp WBLK
-  bne a1
-  cpx WX
-  beq all
-a1: lda RBUF,x
-  and RBUF+1,x
-  cmp #$C0
-  bcs next
-  lda RBUF+1,x
-  and #$3F
-  tay
-  lda MASKS,y
-  beq next
-  dey
-  dey
-  sty ROW
-  lda RBUF,x
-  and #$3F
-  sta COL
-  jsr AIM
-  ldy #SELF
-  lda (MB),y
-  and #2
-  beq next
-  ldy VEC
-  cpy #64
-  bcs next
-  lda RBUF,x
-  sta WBUF,y
-  iny
-  lda RBUF+1,x
-  sta WBUF,y
-  iny
-  sty VEC
-next: inx
-  inx
-  cpx #64
-  bne l
-  inc RBLK
-  lda RBLK
-  cmp WBLK
-  bcc b
-  beq b
-all: lda TIDX         \ the one at TIDX joins those before it in its cell
-  cmp VEC
-  bcs out
-  lda #0
-  sta TK             \ TK = the one seen so far, FF a solid, 0 none
-  tax
-k: lda WBUF,x
-  ldy TIDX
-  eor WBUF,y
-  and #$3F
-  bne other
-  lda WBUF+1,x
-  eor WBUF+1,y
-  and #$3F
-  bne other
-  lda WBUF,x         \ class
-  asl a
-  rol T
-  asl a
-  rol T
-  lda WBUF+1,x
-  asl a
-  rol TW
-  asl a
-  rol TW
-  lda TW
-  and #3
-  asl a
-  asl a
-  sta TW
-  lda T
-  and #3
-  ora TW
-  sta TL             \ the new one
-  ldy TK
-  bne have
-  jsr seen
-  jmp other
-have: bmi lose       \ a solid wins
-  cmp #0
-  beq win
-  tay
-  lda RANK,y
-  ldy TK
-  cmp RANK,y
-  bcs lose
-win: ldy TK
-  jsr seen
-  sty TL             \ the old one is the hidden one
-lose: cpx TIDX
-  bne other
-  jsr hide
-other: inx
-  inx
-  cpx TIDX
-  bcc k
-  beq k
-  inc TIDX
-  inc TIDX
-  bne all
-out: ldx SAVEX
-  rts
-seen: lda TL
-  bne a2
-  lda #$FF
-a2: sta TK
-  rts
-hide: ldy TL
-  beq no             \ a solid in a solid: never seen
-  lda WBUF,x
-  and #$3F
-  cmp #42
-  bcs no
-  sta COL
-  lda WBUF+1,x
-  and #$3F
-  sbc #1             \ carry is clear
-  sta ROW
-  bmi no
-  jsr AIM
-  ldy TL
-  lda DRY,y
-  cpy #Q_water
-  bne a3
-  ldy #SELF
-  lda (KB),y         \ water behind water or behind a wet kind is known
-  sec
-  sbc #K_water
-  cmp #WETKINDS
-  bcc no
-  lda (MB),y
-  and #$70
-  cmp #$10
-  beq a4
-  lda #K_water
-  bne a3
-a4: lda (MB),y
-  and #SPURT
-  beq a5
-  lda #K_lavaSpurt
-  bne a3
-a5: lda #K_waterTop
-a3: sta EXTRA
-  ldy #SELF
-  cmp (KB),y
-  beq same
-  lda #T_hiddenCell
-  jmp PUT
-same: lda #0
-  sta EXTRA
-no: rts
-END-CODE
-CODE PLACED \ the finished level to where the contract wants it
-  stx SAVEX
-  ldy #3
-  lda #0
-z: sta (LISTP),y
-  dey
-  bpl z
-  lda #<KPLANE       \ KIND: from 44 to 42 columns, down
-  sta SRCP
-  lda #>KPLANE
-  sta SRCP+1
-  lda #0
-  sta VEC
-  lda #$60
-  sta VEC+1
-  ldx HROWS
-k: ldy #41
-k1: lda (SRCP),y
-  sta (VEC),y
-  dey
-  bpl k1
-  clc
-  lda SRCP
-  adc #44
-  sta SRCP
-  bcc a1
-  inc SRCP+1
-  clc
-a1: lda VEC
-  adc #42
-  sta VEC
-  bcc a2
-  inc VEC+1
-a2: dex
-  bne k
-  sec                \ LOOK: up, so the last row first
-  lda HROWS
-  sbc #1
-  tax
-  sta $5205
-  lda #44
-  sta $5206
-  clc
-  lda $5205
-  adc #<LPLANE
-  sta SRCP
-  lda $5206
-  adc #>LPLANE
-  sta SRCP+1
-  stx $5205
-  lda #42
-  sta $5206
-  clc
-  lda $5205
-  adc #$10
-  sta VEC
-  lda $5206
-  adc #$69
-  sta VEC+1
-l: ldy #41
-l1: lda (SRCP),y
-  sta (VEC),y
-  dey
-  bpl l1
-  sec
-  lda SRCP
-  sbc #44
-  sta SRCP
-  bcs a3
-  dec SRCP+1
-  sec
-a3: lda VEC
-  sbc #42
-  sta VEC
-  bcs a4
-  dec VEC+1
-a4: dex
-  bpl l
-  ldy #0             \ the list
-t:
-  .rep 3
-  lda GLIST+I*256,y
-  sta $7220+I*256,y
-  .end
-  iny
-  bne t
-  ldx SAVEX
-  rts
 END-CODE
 DECIMAL

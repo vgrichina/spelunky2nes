@@ -1,189 +1,47 @@
 \ gen-way.fth: how a level of 5-16 begins: its size, its border and the way through it, for all areas (scrInitLevel
 \ 78-166, scrLevelGen). In bank 32, with tables of its own (AREA way of compiler/gen-areas-tables.js): the numbers
 \ 80 and 81, a wall and one that nothing breaks, are the same in all areas.
-HEX
-CODE BORDER \ in the order of the original, column by column; the 43rd has two blocks. The ice has no floor
-  stx SAVEX
-  ldx AREANR
-  lda BORDERLOOK,x
-  sta CC
-  lda HFLAGS3
-  and #2
-  beq dim
-  lda BORDERLOOK+4   \ City of Gold
-  sta CC
-dim: lda BOTTOM
-  cpx #1
-  bne floor
-  lda #0
-floor: sta CR
-  lda #0
-  sta COL
-c: lda #0
-  sta ROW
-r: jsr AIM
-  lda #0
-  jsr ENTRY
-  ldy #SELF
-  lda #Q_lushB
-  sta (KB),y
-  lda CC
-  sta (LB),y
-  jsr RANDOM           \ gold in it? The look stays all the same
-  lda COL
-  beq all
-  cmp #41
-  beq all
-  lda ROW
-  bne next
-  lda CR
-  beq next
-  bne to
-all: lda ROW
-  cmp BOTTOM
-  beq next
-  adc #1             \ carry is clear
-to: sta ROW
-  bne r
-next: inc COL
-  lda COL
-  cmp #43
-  bne c
-  ldx SAVEX
-  rts
-END-CODE
-CODE SIZED \ which area, and its height. A lake? That is the first roll of a level
-  lda LEVEL
-  sec
-  sbc #5
-  lsr a
-  lsr a
-  sta AREANR
-  asl a
-  asl a
-  asl a
-  asl a
-  sta AOFF
-  ldy #38
-  lda AREANR
-  cmp #1
-  beq dry
-  ldy #34
-  bcs dry
-  lda HSTATE2
-  and #2
-  bne dry
-  ldy #LAKES
-  jsr CHANCE
-  ldy #34
-  bcs dry
-  inc LAKE
-  lda #1
-  sta HFLAGS2
-  ldy #42
-dry: sty HROWS
-  dey
-  sty BOTTOM
-  rts
-END-CODE
-CODE MARKET? ( -- f )
-  dex
-  dex
-  sec
-  lda HSTATE
-  and #8
-  bne no
-  lda HSTATE2
-  and #2
-  beq no
-  clc
-no: jmp FLAG
-END-CODE
-CODE MARKET-WAY
-  ldy #15
-l: lda MARKETWAY,y
-  sta PATH,y
-  dey
-  bpl l
-  lda #0
-  sta STARTX
-  lda #3
-  sta ENDX
-  inc MKT
-  lda HSTATE
-  ora #8
-  sta HSTATE
-  lda HFLAGS2
-  ora #4
-  sta HFLAGS2
-  rts
-END-CODE
-CODE SHORES \ under the last row of rooms: the lake's upper and lower half
-  ldy #3
-l: lda #8
-  sta PATH+12,y
-  lda #7
-  sta PATH5,y
-  dey
-  bpl l
-  rts
-END-CODE
+FAST-WORDS ../forth/gen-words.fth
+FAST-WORDS ../forth/gen-area-words.fth
+BVAR BORDERLOOK  BVAR MARKETWAY  BVAR VOIDLOOK
+FAST: MARK2  ( mark -- ) HFLAGS2 C@ OR HFLAGS2 C! ;
+FAST: EDGE   AIM  CC C@ Q_lushB SOLIDPUT  RANDOM ;                    \ RANDOM: gold in it? The look stays all the same
+PRIM EDGE -
+FAST: BORDER \ in the order of the original, column by column; the 43rd has two blocks. The ice has no floor
+  HFLAGS3 C@ 2 AND IF 4 ELSE AREANR C@ THEN BORDERLOOK OF CC C!     \ 4: City of Gold
+  0 COL C! BEGIN
+    0 ROW C!  EDGE
+    COL C@ 0= COL C@ 41 = OR IF
+      BEGIN ROW C@ 1+ ROW C!  EDGE  ROW C@ BOTTOM C@ = UNTIL
+    ELSE AREANR C@ 1 = 0= IF BOTTOM C@ ROW C!  EDGE THEN THEN
+    COL C@ 1+ COL C!  COL C@ 43 = UNTIL ;
+FAST: AREA   ( -- n ) LEVEL C@ 9 U< IF 0 ELSE LEVEL C@ 13 U< IF 1 ELSE 2 THEN THEN ;
+FAST: LAKE?  ( -- f ) AREANR C@ 0= HSTATE2 C@ 2 AND 0= AND IF LAKES CHANCE ELSE 0 THEN ;
+FAST: SIZED \ which area, and its height. A lake? That is the first roll of a level
+  AREA AREANR C!  AREANR C@ DUP + DUP + DUP + DUP + AOFF C!
+  AREANR C@ 1 = IF 38 ELSE LAKE? IF 1 LAKE C!  1 HFLAGS2 C!  42 ELSE 34 THEN THEN HROWS C!
+  HROWS C@ 1- BOTTOM C! ;
+: MARKET?    ( -- f ) HSTATE C@ 8 AND 0 =  HSTATE2 C@ 2 AND  AND ;
+FAST: MARKET-WAY
+  0 TK C! BEGIN TK C@ MARKETWAY OF TK C@ PATH OF!  TK C@ 1+ TK C!  TK C@ 16 = UNTIL
+  0 STARTX C!  3 ENDX C!  1 MKT C!  HSTATE C@ 8 OR HSTATE C!  4 MARK2 ;
+: SHORES \ under the last row of rooms: the lake's upper and lower half
+  4 BEGIN 1 -  8 OVER PATH 12 + + C!  7 OVER PATH5 + C!  DUP 0 = UNTIL DROP ;
 : LAKE-ROOMS
   SHORES
   0 3 RAND BEGIN DUP ENDX C@ = WHILE DROP 0 3 RAND REPEAT  9 SWAP PATH5 + C! ;
-CODE GRAVEYARD?
-  ldy #CEMETERIES
-  jsr CHANCE
-  bcs no
-  inc CEM
-  lda HFLAGS2
-  ora #2
-  sta HFLAGS2
-no: rts
-END-CODE
-CODE ABYSS \ the ice: its side walls go on below the map, a row of blocks lies at y = 640, the last two rows are black
-  stx SAVEX
-  lda #36
-  sta ROW
-  lda #0
-  sta COL
-  jsr AIM
-  ldx #0
-r: ldy #SELF
-c: lda VOIDLOOK,x
-  sta (LB),y
-  iny
-  cpy #SELF+42
-  bne c
-  jsr DOWN
-  ldx #1
-  lda ROW
-  cmp #38
-  bcc r
-  inc BOTTOM
-  ldx SAVEX
-  rts
-END-CODE
-CODE DEEPROW
-  lda #40
-  sta ROW
-  lda #0
-  sta COL
-c: jsr AIM
-  lda #0
-  jsr ENTRY
-  ldy #SELF
-  lda #Q_lush
-  sta (KB),y
-  jsr RANDOM
-  inc COL
-  lda COL
-  cmp #43
-  bne c
-  dec BOTTOM
-  rts
-END-CODE
-: MARK2    ( mark -- ) HFLAGS2 C@ OR HFLAGS2 C! ;
+FAST: GRAVEYARD?  CEMETERIES CHANCE IF 1 CEM C!  2 MARK2 THEN ;
+FAST: ABYSS \ the ice: its side walls go on below the map, a row of blocks lies at y = 640, the last two rows are black
+  36 ROW C! BEGIN
+    0 COL C!  AIM
+    BEGIN  ROW C@ 36 - VOIDLOOK OF SELF LOOK!  STEP  COL C@ 42 = UNTIL
+    ROW C@ 1+ ROW C!  ROW C@ 38 = UNTIL
+  38 BOTTOM C! ;
+FAST: DEEPROW
+  40 ROW C!  0 COL C!
+  BEGIN  AIM  0 ENTRY  Q_lush SELF KIND!  RANDOM  COL C@ 1+ COL C!  COL C@ 43 = UNTIL
+  37 BOTTOM C! ;
+HEX
 : MOAI?    ( -- f ) \ I1
   LEVEL C@ 9 = IF O_L215 ODDS? EXIT THEN
   LEVEL C@ A = IF O_L216 ODDS? EXIT THEN

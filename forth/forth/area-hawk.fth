@@ -1,10 +1,11 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ area-hawk.fth: `hawkman` in reference/area-temple.js, the yeti's brother. Bank 50, behind area-more.fth and what it shares with area-ice.fth.
+\ area-hawk.fth: `hawkman` in reference/area-temple.js, the yeti's brother. Its rule: forth/stitch/hawkman.fth. Bank 50, behind area-more.fth and what it shares with area-ice.fth.
 \ MSTAT: 0 stands, 1 walks, 2 runs at the hero, 3 throws him, 98 stunned, 99 dead
 \ His record: AR0 steps of his pictures, AR1 steps until his next look, AR2 bit 0 has been thrown, bit 1 has touched the floor since, bit 2 his pictures run twice as fast,
 \ bit 4 dead, bit 5 counted, or nobody's kill
 HEX
+FAST-WORDS brothers.fth
 CODE AHLOOKS \ his look flies along the row every sixth step
   ldy AREC
   lda AR1,y
@@ -300,7 +301,7 @@ above: bpl some
 none: lda #0
 some: rts
 END-CODE
-CODE AHAWK_ANIMATE
+CODE AHAWK_ANIMATE \ the last thing in its step
   ldy AREC             \ his pictures: when he has thrown the hero he stands again
   lda AR2,y
   and #4
@@ -321,9 +322,7 @@ CODE AHAWK_ANIMATE
   pla
 counts: ldy AREC
   sta AR0,y
-  jsr AJOIN
-  lda #0
-  rts
+  jmp AJOIN
 lengths: .byte 2 8 14 10 2 2 2 2 2 10 2
 END-CODE
 CODE AHAWK_RESTORE
@@ -345,332 +344,17 @@ CODE AHAWK_OFFER
   .byte 0
   .end
 END-CODE
+CODE AHAWK_STEP
+  .fast HAWKMAN hawkman.fth rts
+END-CODE
 CODE AHAWKMAN \ the hawkman in slot X, or a look that has met the hero: see compiler/area-mobs-cut.js. A = 0: done
   lda OTYPE,x
   cmp #AT_HAWKMAN
   beq hawk
   jsr AWAKES
-  lda #0
+  jmp done
+hawk: jsr AHAWK_STEP
+done: lda #0
   rts
-hawk:
-  jsr ASPLIT
-  ldy AREC
-  lda AR2,y
-  lsr a
-  lda #0
-  bcc high
-  lda #16
-high: sta MBOX
-  cpx MHOLDS
-  bne free
-  jsr APLACE
-  jsr sinks
-  bcs gone
-  jsr ACARRIED
-  jsr APLACE
-  lda MBOX
-  jsr MLOAD
-  jmp now
-free: jsr AFARTURN
-  cmp #0
-  beq joins
-  lda MBOX
-  jsr MLOAD
-  lda AWET
-  and #2
-  beq now
-  jsr middle
-  jsr AHAWK_LAVA
-  bcs gone
-  lda AHERO
-  ora #$80
-  bne hasmid
-gone: jsr ALETGO
-  lda #32              \ a picture that GONE of game-gone.fth does not count: no blood
-  sta OANIM,x
-  jsr AENDS
-  lda #0
-  rts
-joins: jsr AJOIN
-  lda #0
-  rts
-sinks: lda AWET        \ carry set: lava has closed over him
-  and #2
-  clc
-  beq narrow
-  jsr middle
-  jmp ADROWNS
-middle: lda #8         \ of his pictures, some are 24 wide
-  ldy APIC,x
-  cpy #AP_HAWKMAN+2
-  bcc narrow
-  cpy #AP_HAWKMAN+4
-  bcc broad
-  cpy #AP_HAWKMAN+8
-  bcc narrow
-broad: lda #12
-narrow: rts
-now: jsr middle
-hasmid: tay
-  lda OHP,x
-  sta MSGX             \ see below: he dies here
-  lda #154
-  jsr AWIDER
-  lda AGRAV            \ spikes and lava: no weight. On spikes he is dead at once
-  bne unhurt
-  lda OVYL,x
-  cmp #51
-  bne nokill
-  lda MSGX
-  beq unhurt
-  bmi unhurt
-  lda #99
-  sta MSTAT,x
-nokill: ldy AREC       \ nobody's
-  lda AR2,y
-  ora #32
-  sta AR2,y
-unhurt: jsr AMOVE
-  cpx MHOLDS
-  beq h1
-  lda AGRAV
-  jsr MFALL
-h1: lda MSTAT,x
-  cmp #98
-  ldy #12              \ who lies is crushed at another place
-  bcs lies
-  cpx MHOLDS
-  beq m2
-  ldy #8
-lies: lda #8
-  jsr ASOLID
-  bcc m2
-  lda #20              \ sndCavemanDie
-  sta OLDNOISE
-  jmp gone
-m2: lda MSTAT,x
-  cmp #98
-  bcs m4
-  lda OHP,x
-  beq dead
-  bpl m4
-dead: lda #99
-  sta MSTAT,x
-m4: lda MSTAT,x
-  cmp #98
-  beq m1
-  ldy MCB
-  beq m1
-  ldy #0
-  tya
-  sta OVYL,x
-  sta OVYH,x
-  lda MSTAT,x
-m1: tay
-  beq stands
-  cpy #2
-  bcc walk
-  beq runs
-  cpy #98
-  bcs lying
-  jmp slows            \ he throws
-walk: jmp walks
-lying: beq stun
-  jmp still
-runs: ldy AREC
-  lda AR2,y
-  ora #4
-  sta AR2,y
-  jsr turned
-  lda #3
-  jsr AFORWARD
-  lda MCB
-  beq ru
-  lda #0
-  ldy #$F0
-  jsr ASOLID
-  bcs ru
-  lda #6
-  jsr AUPWARD
-ru: jmp slows
-stands: lda MCB
-  beq s1
-  jsr ASIDES
-  lda MSGX
-  ora MSGY
-  and #2
-  beq s1
-  lda #6               \ a wall beside him: he jumps
-  jsr AUPWARD
-  lda #1
-  jsr AFORWARD
-  sec
-  lda MTIME,x
-  sbc #10
-  sta MTIME,x
-s1: lda OVYH,x
-  bpl s2
-  lda MCT
-  beq s2
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-s2: lda MTIME,x
-  beq goes
-  cmp #246             \ below 0 after a jump
-  bcs goes
-  lda MCB
-  beq looks
-  dec MTIME,x
-  bne looks
-goes: lda #0
-  sta MTIME,x
-  jsr AGOES
-looks: jsr AHLOOKS
-  jmp slows
-walks: jsr turned
-  lda #128             \ 1.5
-  sta OVXL,x
-  ldy OFACE,x
-  lda ways,y
-  sta OVXH,x
-  jsr ASIDES
-  ldy OFACE,x
-  lda MSGX,y
-  lsr a
-  bcs w1
-  jsr AICEWAITS        \ an edge, also in the air
-w1: lda #100
-  jsr MROLLN
-  cmp #0
-  bne looks
-  jsr AICEWAITS
-  jmp looks
-turned: lda MCL
-  ora MCR
-  beq w0
-  jmp AFLIP
-w0: rts
-stun: ldy #AP_HAWKMAN+3 \ his picture: he lies stunned, falls, or slides
-  lda OVXL,x
-  ora OVXH,x
-  beq p1
-  ldy #AP_HAWKMAN+6
-  bne p2
-p1: lda OHP,x
-  beq p0
-  bpl p4
-p0: ldy #AP_HAWKMAN+7
-p2: sty MT
-  ldy AREC
-  lda AR2,y
-  ldy MT
-  and #2
-  beq p4
-  ldy #AP_HAWKMAN+4
-  lda OVYH,x
-  bmi p4
-  iny
-p4: tya
-  sta APIC,x
-  lda MCB
-  beq r1
-  ldy AREC
-  lda AR2,y
-  ora #2
-  sta AR2,y
-  bne r2
-r1: cpx MHOLDS
-  bne tumbles
-r2: lda MTIME,x
-  beq r3
-  dec MTIME,x
-  jmp tumbles
-r3: ldy AREC
-  lda AR2,y
-  and #8               \ 256 more: only for one of Olmec's worshippers, see ARISES
-  beq r4
-  eor AR2,y
-  sta AR2,y
-  dec MTIME,x
-  jmp tumbles
-r4: lda OHP,x
-  beq tumbles
-  bmi tumbles
-  lda #0
-  sta MSTAT,x
-  jsr ALETGO
-  jmp slows
-still: ldy AREC       \ dead: game-beasts.fth counts him once
-  lda AR2,y
-  and #16
-  bne counted
-  lda #20              \ sndCavemanDie
-  sta OLDNOISE
-counted: lda AR2,y
-  ora #16
-  sta AR2,y
-  lda #AP_HAWKMAN+8
-  sta APIC,x
-  lda OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
-  beq tumbles
-  lda #98
-  sta MSTAT,x
-tumbles: jsr ATUMBLE
-  lda OHP,x
-  beq t1
-  bpl t2
-t1: lda OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
-  bne t2
-  lda #99
-  sta MSTAT,x
-t2: lda #16
-  sta MBOX
-  jsr AAGAIN
-slows: jsr MSLOW
-  lda MSTAT,x
-  cmp #98
-  beq flies
-  bcs held
-  cmp #3
-  beq held
-  lda OVXL,x
-  ora OVXH,x
-  beq l1
-  lda #1
-l1: clc
-  adc #AP_HAWKMAN
-  sta APIC,x
-  bpl held
-flies: sta MFLY
-held: cpx MHOLDS
-  bne touches
-  ldy #AP_HAWKMAN+9
-  lda OHP,x
-  beq h2
-  bpl h3
-h2: iny
-h3: tya
-  sta APIC,x
-touches: lda MSTAT,x
-  cmp #98
-  bcs animate
-  jsr AMEETS
-  bcc animate
-  lda MDXL
-  cmp #17
-  bcs animate
-  jsr AJOIN
-  jsr AHAWK_OFFER
-  lda #0
-  rts
-animate: jmp AHAWK_ANIMATE
-ways: .byte $FE 1
 END-CODE
 DECIMAL

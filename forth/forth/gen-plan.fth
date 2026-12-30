@@ -2,12 +2,17 @@
 \ it. In bank 34, with the templates of all areas; the bank of the area makes the room out of BUF and comes back here
 \ for the next one. A rule (AREA plan of compiler/gen-areas-tables.js) is a set of templates, the lowest number and
 \ how many there are; 0 is no roll.
+FAST-WORDS ../forth/gen-words.fth
 HEX
-6FF2 CONSTANT YKING  \ the lair has its king: set in bank 35
 A7 CONSTANT ASET     \ 0 jungle, 1 market, 2 ice, 3 yeti lair, 4 temple
 BC CONSTANT SETNR
 BD CONSTANT NR
-CODE SPREAD \ TL cells from SRCP to BUF+X, in rows of TW; SRCP moves on. A byte: how many less 1, and a code
+GENM CONSTANT YKING  \ the lair has its king: set in bank 35
+BVAR PATCH_COUNT  BVAR RULES  BVAR TYPERULES  BVAR BITS
+CODE SPREAD \ TL cells from SRCP to BUF+Y, in rows of TW; SRCP moves on. A byte: how many less 1, and a code
+  stx SAVEX
+  tya
+  tax
   lda TW
   sta PN
 l: jsr byte
@@ -43,7 +48,8 @@ same: dec TL
   dec T
   bpl r
   bmi l
-out: rts
+out: ldx SAVEX
+  rts
 byte: ldy #0
   lda (SRCP),y
   inc SRCP
@@ -56,7 +62,7 @@ CODE WHOLE \ the 80 cells of a room
   sta TL
   lda #10
   sta TW
-  ldx #0
+  ldy #0
   jmp SPREAD
 END-CODE
 CODE UNPACK \ template NR of SETNR. Carry set if it has two versions: the first is there now
@@ -81,382 +87,102 @@ one: sta SRCP+1
 single: clc
   rts
 END-CODE
-CODE PATCHES \ 5, 6, 8 and one more mark become smaller templates, maybe over cells yet to be looked at
-  ldx #0
-l: lda BUF,x
-  cmp #MARKCODE
-  bcc next
-  stx CELLNR
-  and #3
-  sta TK
-  lda ASET
-  asl a
-  asl a
-  ora TK
-  tay
-  sty TK
-  cmp #8
-  bcs often
-  and #3             \ 5 has rare ones in the jungle, they come after the others
-  bne often
-  ldy #O_rare5
-  jsr CHANCE
-  bcs often
-  lda #RARE5N
-  jsr BELOW
-  clc
-  adc #MARK5N
-  bne have
-often: ldy TK
-  lda PATCH_COUNT,y
-  jsr BELOW
-have: ldy TK
+CODE PATCH \ A = which one of mark TK, from cell CELLNR on
+  ldy TK
   clc
   adc PATCH_FIRST,y
-  tax
-  lda ROOMS+PATCH_LOW,x
+  tay
+  lda ROOMS+PATCH_LOW,y
   sta SRCP
-  lda ROOMS+PATCH_HIGH,x
+  lda ROOMS+PATCH_HIGH,y
   sta SRCP+1
+  ldy TK
   lda PATCH_WIDE,y
   sta TW
   lda PATCH_CELLS,y
   sta TL
-  ldx CELLNR
-  jsr SPREAD
-  ldx CELLNR
-next: inx
-  cpx #80
-  bcc l
-  rts
+  ldy CELLNR
+  jmp SPREAD
 END-CODE
-CODE RULE \ A = rule: SETNR and NR, and NR in A
-  sta T
-  asl a
-  adc T
-  tay
-  lda RULES,y
-  sta SETNR
-  lda RULES+1,y
-  sta NR
-  lda RULES+2,y
-  beq out
-  jsr BELOW
-  clc
-  adc NR
-  sta NR
-out: lda NR
-  rts
-END-CODE
-CODE TAKESHOP \ A = k: the first kind from k on that the market has not yet; the last one free is a general store, J4
-  tax
-  stx T
-l: ldy #0
-  lda SHOPSET
-  and bits,x
-  bne taken
-  lda SHOPSET
-  ora bits,x
-  sta SHOPSET
-  stx SHOPT
-  iny
-taken: inx
-  cpx #6
-  bcc a1
-  ldx #1
-a1: cpx T
-  beq last
-  dey
-  bne l
-  beq out
-last: lda #1
-  sta SHOPT
-out: rts
-bits: .byte 0 1 2 4 8 16
-END-CODE
-CODE CHOOSE
-  lda AREANR
-  asl a
-  ora MKT
-  sta ASET
-  lda #$FF
-  sta ABOVE
-  ldy RMY
-  beq a1
-  lda RMX            \ of the room above
-  jsr four
-  lda PATH-4,y
-  sta ABOVE
-a1: lda #Q_exit
-  sta DOORK
-  lda RMY
-  bne noentry
-  lda RMX
-  cmp STARTX
-  bne noentry
-  lda #Q_entrance
-  sta DOORK
-  ldy PTYPE
-  cpy #2
-  beq a2
-  clc
-a2: lda ASET         \ two rules for each: 2 the way goes down from here, or not
-  rol a
-  eor #1
-  adc #R_start
-  jmp RULE
-noentry: lda RMY
-  cmp #3
-  bne inner
-  lda RMX
-  cmp ENDX
-  bne inner
-  lda LAKE
-  beq a3
-  lda #R_lakeend
-  jmp RULE
-a3: ldy ABOVE        \ two for each: 2 the way comes from above, or not
-  cpy #2
-  beq a4
-  clc
-a4: lda ASET
-  rol a
-  eor #1
-  adc #R_end
-  jmp RULE
-inner: ldx PTYPE
-  ldy ASET
-  beq jungle
-  dey
-  beq market
-  dey
-  beq ice
-  dey
-  bne temple
-  jmp yeti
-temple: cpx #4
-  beq tl
-  cpx #5
-  beq tr
-  cpx #2
-  bcs plain
-  txa
-  bne tmain
-  ldy #O_NOSIDE
-  jsr CHANCE
-  bcc tmain
-  lda HFLAGS3        \ in the City of Gold neither altar nor idol
-  and #2
-  bne city
-  lda ALTAR
-  bne t1
-  ldy #O_T75
-  jsr CHANCE
-  bcs t1
-  inc ALTAR
-  lda #R_taltar
-  bne r2
-t1: lda #R_tsideless
-  ldy IDOL
-  bne r2
-  lda #R_tside
-  jsr RULE
-  cmp #12
-  bne t2
-  inc IDOL
-t2: rts
-city: lda #R_tcityside
-  jsr RULE
-  cmp #12
-  bne t2
-  lda #15
-  sta NR
-  rts
-tmain: lda HFLAGS3
-  and #2
-  beq t3
-  lda #R_tcitymain
-  bne r2
-t3: lda #R_tmain
-  bne r2
-tl: lda #R_tshopL    \ two rules: no damsel for sale if the level has one
-  bne t4
-tr: lda #R_tshopR
-t4: ldy DAMSEL
-  bne r2
-  clc
-  adc #1
-r2: jmp RULE
-jungle: txa
-  bne plain
-  ldy #O_J79
-  jsr CHANCE
-  bcs plain
-  lda ALTAR
-  bne a5
-  ldy #O_J81
-  jsr CHANCE
-  bcs a5
-  inc ALTAR
-  lda #R_jaltar
-  jmp RULE
-a5: lda #R_jsideless
-  ldy IDOL
-  bne r
-  lda #R_jside
-a6: jsr RULE
-  cmp #9
-  bne out
-  inc IDOL
-out: rts
-r: jmp RULE
-market: cpx #4
-  bne m5
-  ldx RMX
-  cpx #3
-  beq ankh
-  lda #R_mshop
-  jsr RULE
-  jsr TAKESHOP
-  lda #0
-  sta NR
-  rts
-ankh: lda #9
-  sta SHOPT
-  lda #R_mankh
-  jmp RULE
-m5: cpx #5
-  bne plain
-  inx
-  stx SHOPT
-  bne plain
-ice: txa
-  bne a8
-  ldy #O_G68
-  jsr CHANCE
-  bcs a8
-  lda ALTAR
-  bne a7
-  ldy #O_G70
-  jsr CHANCE
-  bcs a7
-  inc ALTAR
-  lda #R_ialtar
-  jmp RULE
-a7: lda #R_isideless
-  ldy IDOL
-  bne r
-  lda #R_iside
-  bne a6
-a8: ldx PTYPE
-  cpx #3
-  bcs plain
-  ldy #O_G104
-  jsr CHANCE
-  bcs plain
-  lda #R_imain
-  jmp RULE
-plain: lda ASET      \ by the sort of room: 80 one more if the way does not come from above
-  asl a
-  asl a
-  adc ASET
-  asl a
-  adc PTYPE
-  tay
-  lda TYPERULES,y
-  bpl r
-  and #$7F
-  ldy ABOVE
-  cpy #2
-  beq a9
-  clc
-  adc #1
-a9: jmp RULE
-yeti: txa
-  bne y1
-  ldy #O_Y80
-  jsr CHANCE
-  bcs y1
-  lda #R_yside
-  ldy RMY
-  cpy #3
-  beq y0
-  ldy IDOL
-  beq a9
-y0: lda #R_ysideless
-  bne a9
-y1: ldx PTYPE
-  cpx #2
-  bcs plain
-  lda #R_ycalm
-  ldy YKING
-  bne a9
-  lda #R_ymain
-  jsr RULE
-  lda RMY            \ I5
-  beq y9
-  cmp #3
-  beq king
-  cmp #1
-  beq y2
-  ldy #O_Y107
-  jsr CHANCE
-  bcc king
-y2: ldy #O_Y108
-  jsr CHANCE
-  bcs y9
-king: lda #10
-  sta NR
-y9: rts
-four: sta T
-  tya
-  asl a
-  asl a
-  adc T
-  tay
-  rts
-END-CODE
-CODE PHASE-PLAN
-  stx SAVEX
-  jsr OPENROOM
-  jsr CHOOSE
-  lda ASET
-  cmp #1
-  beq noshop
-  \ the numbers 1-5 share the plain shop, 6 and 7 have rooms of their own
-  lda PTYPE
-  and #$FE
-  cmp #4
-  bne noshop
-  lda NR
-  sta SHOPT
-  sta HSHOP
-  cmp #7
-  bne a1
-  sta DAMSEL
-a1: sec
-  sbc #5
-  bcs a3
-  lda #0
-a3: sta NR
-noshop: jsr UNPACK
-  bcc one
-  lda ASET           \ two versions: in the jungle the sides of a graveyard have the first
-  bne roll
-  lda PTYPE
-  bne roll
-  lda SETNR
-  cmp #S_side
-  bne roll
-  lda CEM
-  bne one
-  beq second
-roll: ldy #O_version
-  jsr CHANCE
-  bcc one
-second: jsr WHOLE
-one: jsr PATCHES
-  ldx SAVEX
-  rts
-END-CODE
+PRIM WHOLE -  PRIM UNPACK -C  PRIM PATCH A-
 DECIMAL
+FAST: PATCHES \ 5, 6, 8 and one more mark become smaller templates, maybe over cells yet to be looked at
+  0 CELLNR C! BEGIN
+    CELLNR C@ BUF OF MARKCODE U< 0= IF
+      ASET C@ DUP + DUP + CELLNR C@ BUF OF 3 AND + TK C!
+      TK C@ 0= TK C@ 4 = OR IF O_rare5 CHANCE ELSE 0 THEN         \ 5 has rare ones in the jungle, they come after the others
+      IF RARE5N BELOW MARK5N + ELSE TK C@ PATCH_COUNT OF BELOW THEN PATCH THEN
+    CELLNR C@ 1+ CELLNR C!  CELLNR C@ 80 = UNTIL ;
+FAST: ROLL   \ NR becomes one of the templates of rule TK
+  TK C@ DUP DUP + + TK C!  TK C@ RULES OF SETNR C!  TK C@ 1+ RULES OF NR C!
+  TK C@ 2 + RULES OF TK C!  TK C@ IF TK C@ BELOW NR C@ + NR C! THEN ;
+PRIM ROLL -
+FAST: RULE   ( rule -- ) TK C!  ROLL ;
+FAST: PLAIN  \ by the sort of room: 128 one more if the way does not come from above
+  ASET C@ DUP DUP + DUP + + DUP + PTYPE C@ + TYPERULES OF
+  DUP 128 U< 0= IF 127 AND  ABOVE C@ 2 = 0= IF 1+ THEN THEN  RULE ;
+FAST: LOOK-AROUND
+  AREANR C@ DUP + MKT C@ OR ASET C!  TYPEABOVE ABOVE C!  Q_exit DOORK C! ;
+FAST: START? ( -- f ) RMY C@ 0= RMX C@ STARTX C@ = AND ;
+FAST: END?   ( -- f ) RMY C@ 3 = RMX C@ ENDX C@ = AND ;
+: OF-AREA    ( f rule -- rule ) \ each area has two of these, one next to the other: f chooses the first
+  ASET C@ DUP + + SWAP 0 = IF 1 + THEN ;
+: CITY?      ( -- f ) HFLAGS3 C@ 2 AND ;                             \ is this the City of Gold?
+: ALTAR?     ( odds -- f ) ALTAR C@ IF DROP 0 EXIT THEN  ODDS? DUP IF 1 ALTAR C! THEN ;     \ one in a level
+: IDOLROOM   ( rule n -- ) SWAP RULE  NR C@ = IF 1 IDOL C! THEN ;    \ template n has the idol
+: JUNGLE
+  PTYPE C@ IF PLAIN EXIT THEN
+  O_J79 ODDS? 0 = IF PLAIN EXIT THEN
+  O_J81 ALTAR? IF R_jaltar RULE EXIT THEN
+  IDOL C@ IF R_jsideless RULE ELSE R_jside 9 IDOLROOM THEN ;
+FAST: TAKESHOP \ from kind NR on the first that the market has not yet; the last one free is a general store, J4
+  NR C@ TK C!
+  BEGIN
+    TK C@ BITS OF SHOPSET C@ AND 0= DUP IF
+      TK C@ BITS OF SHOPSET C@ OR SHOPSET C!  TK C@ SHOPT C! THEN
+    TK C@ 1+ TK C!  TK C@ 6 = IF 1 TK C! THEN
+    TK C@ NR C@ = IF DROP 1 SHOPT C! -1 THEN
+  UNTIL ;
+: MARKET
+  PTYPE C@ 4 = 0 = IF PTYPE C@ 5 = IF 6 SHOPT C! THEN PLAIN EXIT THEN
+  RMX C@ 3 = IF 9 SHOPT C! R_mankh RULE EXIT THEN
+  R_mshop RULE TAKESHOP 0 NR C! ;
+: ICE
+  PTYPE C@ 0 = IF O_G68 ODDS? IF
+    O_G70 ALTAR? IF R_ialtar RULE EXIT THEN
+    IDOL C@ IF R_isideless RULE ELSE R_iside 9 IDOLROOM THEN EXIT THEN THEN
+  PTYPE C@ 3 U< IF O_G104 ODDS? IF R_imain RULE EXIT THEN THEN
+  PLAIN ;
+: KING?      ( -- f ) \ I5
+  RMY C@ 0 = IF 0 EXIT THEN  RMY C@ 3 = IF -1 EXIT THEN
+  RMY C@ 2 = IF O_Y107 ODDS? IF -1 EXIT THEN THEN  O_Y108 ODDS? ;
+: YETIS
+  PTYPE C@ 0 = IF O_Y80 ODDS? IF
+    RMY C@ 3 = IDOL C@ OR IF R_ysideless ELSE R_yside THEN RULE EXIT THEN THEN
+  PTYPE C@ 2 U< 0 = IF PLAIN EXIT THEN
+  YKING C@ IF R_ycalm RULE ELSE R_ymain RULE  KING? IF 10 NR C! THEN THEN ;
+: TEMPLE
+  PTYPE C@ 4 = IF R_tshopL DAMSEL C@ 0 = - RULE EXIT THEN            \ two rules: no damsel for sale if the level has one
+  PTYPE C@ 5 = IF R_tshopR DAMSEL C@ 0 = - RULE EXIT THEN
+  PTYPE C@ 2 U< 0 = IF PLAIN EXIT THEN
+  PTYPE C@ 0 = IF O_NOSIDE ODDS? 0 = IF
+    CITY? IF R_tcityside RULE  NR C@ 12 = IF 15 NR C! THEN EXIT THEN \ neither altar nor idol
+    O_T75 ALTAR? IF R_taltar RULE EXIT THEN
+    IDOL C@ IF R_tsideless RULE ELSE R_tside 12 IDOLROOM THEN EXIT THEN THEN
+  CITY? IF R_tcitymain ELSE R_tmain THEN RULE ;
+: CHOOSE
+  LOOK-AROUND
+  START? IF Q_entrance DOORK C!  PTYPE C@ 2 = R_start OF-AREA RULE EXIT THEN  \ does the way go down from here?
+  END? IF LAKE C@ IF R_lakeend ELSE ABOVE C@ 2 = R_end OF-AREA THEN RULE EXIT THEN
+  ASET C@ 0 = IF JUNGLE EXIT THEN
+  ASET C@ 1 = IF MARKET EXIT THEN
+  ASET C@ 2 = IF ICE EXIT THEN
+  ASET C@ 3 = IF YETIS ELSE TEMPLE THEN ;
+FAST: SHOPROOM \ the numbers 1-5 share the plain shop, 6 and 7 have rooms of their own. The market has done this already
+  ASET C@ 1 = PTYPE C@ 4 - 255 AND 2 U< 0= OR IF EXIT THEN
+  NR C@ SHOPT C!  NR C@ HSHOP C!  NR C@ 7 = IF 1 DAMSEL C! THEN
+  NR C@ 5 U< IF 0 ELSE NR C@ 5 - THEN NR C! ;
+FAST: SECOND? ( -- f ) \ of two versions. In the jungle the sides of a graveyard have the first, the others the second
+  ASET C@ PTYPE C@ OR 0= SETNR C@ S_side = AND IF CEM C@ 0= ELSE O_version CHANCE 0= THEN ;
+FAST: MAKE-ROOM  SHOPROOM  UNPACK IF SECOND? IF WHOLE THEN THEN  PATCHES ;
+: PHASE-PLAN OPENROOM CHOOSE MAKE-ROOM ;

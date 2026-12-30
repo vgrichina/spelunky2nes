@@ -6,14 +6,6 @@ HEX
 PATH 4 - CONSTANT PATH_ABOVE
 PATH5 10 - CONSTANT PATH_FIFTH  \ rooms 16-19
 DECIMAL
-\ Scratch bytes under the names they have in a rule. No routine that the rule calls changes them.
-TK CONSTANT LINK      \ of a chain
-TL CONSTANT WHAT      \ type of a thing
-TW CONSTANT ODDS
-TL CONSTANT GEMODDS
-TL CONSTANT SPOT      \ number of a room
-TW CONSTANT FOUND
-TW CONSTANT WALLTYPE  \ 0 or 3, of WALL_LOOK
 
 \ --- rooms ---
 FAST: OPENROOM \ before the first cell of room RMX, RMY
@@ -104,35 +96,9 @@ FAST: GUARD \ after a theft or murder
   HEND C@ COL C!  HENDROW C@ ROW C!  8 EXTRA C!  T_shopkeeper PUT ;
 
 \ --- the end ---
-CODE TAKE \ the next thing of the old list: TK = type, COL, ROW, EXTRA. Carry set: there is none
-  lda SRCP
-  cmp VEC
-  bne go
-  lda SRCP+1
-  cmp VEC+1
-  beq out
-go: ldy #3
-  lda (SRCP),y
-  sta EXTRA
-  dey
-  lda (SRCP),y
-  sta ROW
-  dey
-  lda (SRCP),y
-  sta COL
-  dey
-  lda (SRCP),y
-  sta TK
-  clc
-  lda SRCP
-  adc #4
-  sta SRCP
-  bcc out
-  inc SRCP+1
-  clc
-out: rts
-END-CODE
-PRIM TAKE -N
+FAST: TAKE ( -- f ) \ the next thing of the old list, if there is one: TK = type, COL, ROW, EXTRA
+  SRCP @ VEC @ = IF 0 EXIT THEN
+  0 ITEM TK C!  1 ITEM COL C!  2 ITEM ROW C!  3 ITEM EXTRA C!  SRCP @ 4 + SRCP !  -1 ;
 FAST: SIFT \ the list without what is outside, and without treasure in what nothing breaks
   LISTP @ VEC !  GLIST LISTP !  GLIST SRCP !
   BEGIN TAKE WHILE
@@ -156,6 +122,16 @@ CODE AT-CELL ( dx dy -- ) \ from the cell CC, CR
   inx
   inx
   jmp AIM
+END-CODE
+CODE SOLID! ( look number -- )
+  lda 2,x
+  sta P0
+  lda 0,x
+  inx
+  inx
+  inx
+  inx
+  jmp SOLIDPUT
 END-CODE
 CODE THING! ( type extra -- )
   lda 0,x

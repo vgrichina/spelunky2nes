@@ -24,8 +24,8 @@ function parse(source) {
   for (let t; (t = tokens[at++]) !== undefined;) {
     if (t === ':') { const name = tokens[at++], body = []; while ((t = tokens[at++]) !== ';') { if (t === undefined) throw Error('no ; in ' + name); { const n = names.has(t) || words.has(t) ? undefined : number(t); if (SHORT[t]) body.push(...SHORT[t].split(' ')); else body.push(n === undefined ? t : '' + n); } } words.set(name, body); }
     else if (t === 'HEX' || t === 'DECIMAL') base = t === 'HEX' ? 16 : 10;
-    else if (/^([BW](FIELD|VAR)|VARIABLE)$/.test(t)) {
-      const name = tokens[at++], k = t.endsWith('FIELD') ? 'f' : 'v', leaf = t[0] === 'B' ? [{ k, name }] : [{ k, name: name + '_L' }, { k, name: name + '_H' }];
+    else if (/^([BW](FIELD|VAR)|RFIELD|VARIABLE)$/.test(t)) {
+      const name = tokens[at++], k = t === 'RFIELD' ? 'r' : t.endsWith('FIELD') ? 'f' : 'v', leaf = /^[BR]/.test(t) ? [{ k, name }] : [{ k, name: name + '_L' }, { k, name: name + '_H' }];
       words.delete(name); if (inline.has(name) || SHORT[name] || /^(MIN|MAX|DUP|DROP|SWAP|OVER|AND|OR|XOR)$/.test(name)) throw Error(name + ' is a word already');
       names.set(name, { ref: leaf }); if (k === 'f') fields.push(...leaf.map(l => l.name));
     } else if (t === 'PRIM') { const name = tokens[at++], sig = tokens[at++]; names.set(name, { prim: name, args: sig.split('-')[0], out: sig.split('-')[1] }); }   // PRIM SOLID? WW-B
@@ -38,6 +38,7 @@ function parse(source) {
 
 // A small number that IF leaves for THEN takes one byte; if the ELSE side then leaves a word, all is compiled again with that one wide.
 function compile(source, entry, target, how = {}) {
+  if (target === 'gbc') source = source.replace(/\bRFIELD\b/g, 'BFIELD');
   if (how.open && how.args === undefined) for (let args = 0; ; args++) try { return compile(source, entry, target, { ...how, args }); } catch (e) { if (!/^stack empty/.test(e.message) || args === 4) throw e; }
   for (const wideAt = new Set(); ;) try { return translate(source, entry, target, how, wideAt); } catch (e) { if (e.wideAt === undefined || wideAt.has(e.wideAt)) throw e; wideAt.add(e.wideAt); }
 }
@@ -46,7 +47,12 @@ function translate(source, entry, target, { better = true, end = null, temps: by
   const subs = new Map(); let elses = 0, stack = [], temps = 0, labels = 0, live = true, L = null, A = new Set(), zero = null, flags = false;
   const isT = l => l && (l.k === 't' || l.k === 's');
   const gb = target === 'gbc', fail = s => { throw Error(s); };
-  const emit = (text, leaf, rw) => { zero = null; out.push({ text, leaf, rw }); };
+  let Y = false;                                                         // NES: Y holds AREC, the number of the creature's record, for its RFIELDs
+  const emit = (text, leaf, rw) => {
+    zero = null;
+    if (leaf?.k === 'r') { if (/^(ldy|inc|dec)/.test(text)) fail('no ' + text + ' with an RFIELD'); if (!Y) out.push({ text: 'ldy @', leaf: { k: 'v', name: 'AREC' }, rw: 'r' }); Y = true; } else if (/^(jsr|ldy)|:$/.test(text)) Y = false;
+    out.push({ text, leaf, rw });
+  };
   const temp = () => ({ k: 't', name: ++temps }), label = () => 'L' + ++labels;
 
   // --- the two processors: load, operate, store on one byte; A is what the accumulator holds ---
@@ -75,7 +81,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     if (o !== 'cmp') { A = new Set(); flags = true; } else flags = false;
   };
   const st = leaf => {
-    if (gb) { if (leaf.k === 'f') { setL(leaf); emit('ld [hl],a'); } else emit(leaf.k === 't' ? 'ld @,a' : 'ldh [@],a', leaf, 'w'); } else emit('sta @', leaf, 'w');
+    if (gb) { if (leaf.k === 'f') { setL(leaf); emit('ld [hl],a'); } else emit(leaf.k === 't' ? 'ld @,a' : 'ldh [@],a', leaf, 'w'); } else { emit('sta @', leaf, 'w'); if (leaf.k === 'r') flags = false; }
     A.add(key(leaf));
   };
   const put = (leaf, v) => {                                             // a number into a byte
@@ -279,7 +285,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
         let d = pop().ref ?? fail(t + ' needs a field or variable in ' + name), v = pop(); if (t !== 'C!' && d.length < 2) fail(`${t} on a byte in ${name}`);
         if (t === 'C!') { d = [d[0]]; v = low(v); } else if (t !== '!') v = make(t[0], { leaf: d }, v);
         stack = stack.map(x => x.leaf || x.o ? (d.some(l => reads(x, key(l))) ? keep(x) : x) : x);
-        const by1 = v.o && BIN[v.o] && d.length === 1 && (d[0].k === 'f' || !gb) && v.a.leaf && same(v.a.leaf[0], d[0]) && v.b.n === 1 ? v.o : null;
+        const by1 = v.o && BIN[v.o] && d.length === 1 && d[0].k !== 'r' && (d[0].k === 'f' || !gb) && v.a.leaf && same(v.a.leaf[0], d[0]) && v.b.n === 1 ? v.o : null;
         if (by1 === 'C+' || by1 === 'C-') step(d[0], by1 === 'C+');
         else if (v.leaf && d.length === 1) copy(v.leaf[0], d[0]);
         else if (v.leaf && d.some((l, i) => i === 0 && v.leaf[1] && same(l, v.leaf[1]))) settle(keep(v), d);
@@ -380,7 +386,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
   }
   if (better && !gb) {
     const prune = () => { const used = new Set(code.map(x => /^(?:jmp|jsr|b\w\w) (L\d+)$/.exec(x.text)?.[1])); code = code.filter(x => !/^L\d+:$/.test(x.text) || used.has(x.text.slice(0, -1))); };
-    const far = (i, j) => code.slice(Math.min(i, j), Math.max(i, j)).reduce((n, x) => n + (x.text.endsWith(':') ? 0 : /^b\w\w /.test(x.text) || x.leaf?.k === 'c' ? 2 : x.leaf?.k === 'f' || /^j/.test(x.text) ? 3 : x.leaf ? 2 : 1), 0) > 110;
+    const far = (i, j) => code.slice(Math.min(i, j), Math.max(i, j)).reduce((n, x) => n + (x.text.endsWith(':') ? 0 : /^b\w\w /.test(x.text) || x.leaf?.k === 'c' ? 2 : /^[fr]$/.test(x.leaf?.k) || /^j/.test(x.text) ? 3 : x.leaf ? 2 : 1), 0) > 110;
     const at = new Map(code.flatMap((x, i) => x.text.endsWith(':') ? [[x.text.slice(0, -1), i]] : []));          // a branch to a jump too, if it is near
     for (const x of code) for (let n = 0; n < 9; n++) { const m = /^(b(?:eq|ne|cc|cs|mi|pl)) (L\d+)$/.exec(x.text), i = m && at.get(m[2]), j = m && code.slice(i).find(y => !y.text.endsWith(':')), to = j && /^jmp (L\d+)$/.exec(j.text); if (!to || to[1] === m[2] || !at.has(to[1]) || far(code.indexOf(x), at.get(to[1]))) break; x.text = m[1] + ' ' + to[1]; }
     prune();
@@ -445,7 +451,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       if (home.has(n)) return; if (!free.length) fail(`${entry} needs more registers than there are`); home.set(n, free.shift()); peak = Math.max(peak, home.size && [...home.keys()].filter(m => last.get(m) >= i).length); }
     if (last.get(n) === i && !home.get(n).startsWith('[')) { free.unshift(home.get(n)); }
   });
-  const show = l => l.k === 'c' ? (gb ? '' : '#') + l.v : l.k === 't' ? home.get(l.name) : l.k === 'f' ? l.name + ',x' : l.name;
+  const show = l => l.k === 'c' ? (gb ? '' : '#') + l.v : l.k === 't' ? home.get(l.name) : l.k === 'f' ? l.name + ',x' : l.k === 'r' ? l.name + ',y' : l.name;
   const lines = code.map(x => x.leaf ? x.text.replace('@', show(x.leaf)) : x.text).map(l => /^ld .*\[U/.test(l) ? 'ldh' + l.slice(2) : l);
   return { lines, fields, temporaries: peak, args: given, results, text: lines.map(l => l.endsWith(':') ? l : '  ' + l).join('\n') + '\n' };
 }
