@@ -1379,31 +1379,21 @@ CODE MKFOLLOWS
   jsr MWITHIN
   bcc full
   jsr MSQUARE
-  sta MT2              \ its root: take off 1, 3, 5
+  sta MT2              \ its root in Y: take off 1, 3, 5
   ldy #0
-  sty MGO
-root: lda MGO
+root: tya
   asl a
   sta MC0
-  sec
-  lda MT
+  lda MT               \ carry is clear: one more goes off
   sbc MC0
   sta MT
   lda MT2
   sbc #0
   sta MT2
   bcc rooted
-  lda MT
-  sbc #1
-  sta MT
-  lda MT2
-  sbc #0
-  sta MT2
-  bcc rooted
-  inc MGO
+  iny
   bne root
-rooted: lda MGO
-  sta $5205
+rooted: sty $5205
   lda #24
   sta $5206
   lda $5205

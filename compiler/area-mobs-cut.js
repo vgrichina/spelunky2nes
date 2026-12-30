@@ -67,7 +67,7 @@ END-CODE
     const shop = read(path.join(dir, F + 'mobs-shop.fth'));
     edit(F + 'mobs-shop.fth', find('MKTOUCH'), bridge('MKCONTACT') + word(shop, 'MKTOUCH')
       .replace('jmp MBLOW', 'jmp MOBS_HIT').replace('jmp MAWAY', 'jmp $DFE8'));
-    edit(F + 'mobs-shop.fth', '  jmp MKTOUCH\nbeside:', '  jmp MKCONTACT\nbeside:');
+    edit('forth/stitch/keeper.fth', /MKTOUCH/g, 'MKCONTACT');   // his rule
     const humans = read(path.join(dir, F + 'mobs-big.fth'));
     // Skeletons use the same overlap and reach as the small Mines animals.
     edit(F + 'mobs-big.fth', find('MRATTLES'),

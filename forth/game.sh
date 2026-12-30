@@ -36,6 +36,7 @@ for f in $FILES $MOBS $ITEMS; do
     *) git show "$AT:./$f" > "$SRC/$f" ;;
   esac
 done
+rm -rf "$SRC/forth/stitch" && cp -R forth/stitch "$SRC/forth/"   # the cut changes a rule in this copy
 node compiler/area-mobs-cut.js mines "$SRC" game
 # the rules that the test compares with: the same state as all the rest
 mkdir -p "$SRC/reference"
@@ -59,7 +60,7 @@ G=forth/forth
 M=$OUT/mobs
 mkdir -p "$M"
 sed -e '/^cd /d' -e "s#^OUT=.*#OUT=$M#" -e "s#git show \"HEAD:./forth/forth/#cat \"$F/#" -e "s#\([ \"]\)forth/forth/#\1$F/#g" -e "s#\([ \"]\)forth/vm/#\1$SRC/forth/vm/#g" \
-  -e "s#\([ \"]\)compiler/#\1$SRC/compiler/#g" "$SRC/forth/mobs.sh" > "$M/make.sh"
+  -e "s#forth/tools/cross\.js#$SRC/forth/tools/cross.js#g" -e "s#\([ \"]\)compiler/#\1$SRC/compiler/#g" "$SRC/forth/mobs.sh" > "$M/make.sh"
 grep -v '^#' "$M/make.sh" | grep -q 'git \|"HEAD' && { echo "forth/mobs.sh has changed: see its use in forth/game.sh"; exit 1; }
 sh "$M/make.sh"
 node compiler/game-link.js "$SRC" "$OUT"
