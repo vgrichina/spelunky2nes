@@ -1148,7 +1148,7 @@ function follow(s, seed, level, g, progress) {
   let queuedSticky;
   s.sticky = () => { queuedSticky = !!play.w.equipment.paste; };
   const stop = play.stop = () => { s.particles = null; s.eye = s.nmi = s.before = s.sent = s.step = s.acts = s.lookout = s.sticky = s.relight = null; };
-  play.light = s.light; s.relit = false; s.paged = undefined;
+  play.light = s.light; s.relit = s.blackSeen = false; s.paged = undefined;
   Object.assign(play, { seed, level, g, steps: () => steps, shift: () => s.byte('SHAKE_DELTA') << 24 >> 24 });   // how far the picture shakes is the engine's, how long is ours
   s.shakes = () => { if (play.w.shake) { play.w.shake--; result.scenes['shaking steps'] = (result.scenes['shaking steps'] ?? 0) + 1; } };
   const drawPicture = pictureRenderer(colours);

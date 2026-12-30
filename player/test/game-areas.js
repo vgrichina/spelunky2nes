@@ -92,6 +92,8 @@ put("objectsBefore = play.w.objects.length; play.step(pad);", "objectsBefore = p
 put('a = o.anim ??= {', 'a = o.film ??= {');                                 // in area-ice.js `anim` is the creature's own
 // two of them keep the count of their pictures where the others count their steps; what a creature leaves behind is new to the items' code in the next step
 put("vy: wide('OVY', i), status: field('OXF', i), counter: field('OTIMERL', i),", "vy: wide('OVY', i), status: field('OXF', i), counter: ['alienEject', 'psychicWave', 'fly'].includes(ALIVE[field('OTYPE', i)]) ? 0 : ALIVE[field('OTYPE', i)] === 'psychicWaveP' ? Math.max(0, 5 - field('OTIMERL', i)) : field('OTIMERL', i),");
+// a creature is seen if the light is on its middle: that is where magma's place is, the others' is their corner
+put("o.type === 'ghost' ? 16 : 8; return s.lit", "o.type === 'ghost' ? 16 : o.type === 'magma' ? 0 : 8; return s.lit");
 // magma: its slot is 8 left of and above its place; it and the men keep more in the fields of the others
 put('  let steps = 0;\n  const here', `  const creature = i => { const o = creatureOf(i), time = o.counter, state = field('OXF', i); if (/^magma/.test(o.type)) o.hp &= 255; if (/^psychicWave/.test(o.type)) { o.status = 0; o.hp = 1; }   // 256ths of its place
     if (o.type === 'magma') { o.x += 8; o.y += 8; o.status = o.counter = 0; o.life = time; o.anim = state; } else if (o.type === 'magmaMan') { if (state === 99) { o.anim = time; delete o.counter; } else o.anim = field('OEXTRA', i) >> 4; } return o; };
@@ -207,6 +209,8 @@ put('    const e = table[1024 + l], t = (e & 63) * 4096 + table[q * 256 + l] * 1
     '    const part = city ? (l - city[0]) * 4 + q : -1, carved = part >= 0 && part < 120;\n    const icePal = iceQuarters?.[q * 256 + l] ?? 255, attr = table[1024 + l];\n    const e = carved ? city[121 + part] : icePal < 4 ? (icePal << 6) | (attr & 63) : attr, tile = carved ? city[1 + part] : table[q * 256 + l];\n    const t = (e & 63) * 4096 + tile * 16 + (wy & 7);');
 
 put('edge = [names.bgCaveTop_0_0, names.bgCaveTop_1_0];', 'edge = edgeLooks();');
+// a trap that leaves its cell breaks nothing: what hangs there stays (oSmashTrap.gml deletes no tile, oExplosion.gml 114-122 does)
+put('if (altar || !(kindFlags[before[i]] & flags.solid)) continue;', 'if (altar || !(kindFlags[before[i]] & flags.solid) || before[i] === KIND.smashTrap && trapsOut(w).some(t => Math.abs(t.x - i % COLS * 16) < 16 && Math.abs(t.y - (i / COLS | 0) * 16) < 16)) continue;');
 put('look[i] === names.sBrickGold || look[i] === names.sBrickGoldBig', 'goldLooks().includes(look[i])');
 put("function follow(s, seed, level, g, progress) {\n", "function follow(s, seed, level, g, progress) {\n  ROWS = g.rows ?? 34; useArea(level, g.flags); result.each[level] = (result.each[level] ?? 0) + 1;\n");
 put('assert.equal(compareLevel(g, m), undefined, what);', "assert.equal((level > 4 ? require('./gen-areas').compare : compareLevel)(g, m), undefined, what);");
