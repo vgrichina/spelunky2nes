@@ -1512,11 +1512,14 @@ function closePausePage(s) {
   nes.pad = 0;
   // PAUSED stays at 8 until the cave has been drawn again.
   if (s.word('WISH') === 8) {
-    for (let i = 0; s.word('LOADMASK') !== 0x18; i++) { assert(i < 120, 'pause page did not open'); s.frame(); }
-    for (let i = 0; i < 3; i++) s.frame();
-    nes.pad = 0x10;
-    for (let i = 0; i < 3; i++) s.frame();
-    nes.pad = 0;
+    // A START at the end of the run may have closed the page a moment ago: then its wish goes, and play resumes below.
+    for (let i = 0; s.word('LOADMASK') !== 0x18 && s.word('WISH') === 8; i++) { assert(i < 120, 'pause page did not open'); s.frame(); }
+    if (s.word('WISH') === 8) {
+      for (let i = 0; i < 3; i++) s.frame();
+      nes.pad = 0x10;
+      for (let i = 0; i < 3; i++) s.frame();
+      nes.pad = 0;
+    }
   }
   for (let i = 0; s.byte('PAUSED') === 8 || s.word('LOADING'); i++) { assert(i < 240, 'pause page did not close'); s.frame(); }
 }
