@@ -398,7 +398,7 @@ function run(seed) {
     if (world.held && --letGo <= 0) { const o = world.held; world.drop(rand(2000) - 1000, rand(1500) - 1000); setWord(HOLDS, 0xFFFF); put(OVXL, o.slot, o.vx); put(OVYL, o.slot, o.vy); write(0x7720 + o.slot, 2); note('thrown: ' + o.type); }
     if (!world.held && !h.dead && !FAR && rand(20) === 0) { const o = any(made.filter(o => o.active && !o.dead && o.status >= 98 && o.type !== 'damsel' && o.type !== 'magmaMan')); if (o) { world.held = o; o.held = true; letGo = rand(260) + 1; setWord(HOLDS, o.slot); note('carried: ' + o.type); } }
     if (rand(200) === 0) { world.money = rand(1500); world.ropes = rand(3); world.bombs = rand(3); purse(); }
-    if (rand(80) === 0) { C.idol(world); write(AIDOL, 1); note('idol taken'); }
+    if (rand(80) === 0) { (TEMPLE && !kind.includes(KIND.ceilingTrap) ? require('../../reference/area-temple') : C).idol(world); write(AIDOL, 1); note('idol taken'); }
     if (!QUIET && rand(60) === 0) {   // what stands in cells goes, or what holds it
       const l = spots.filter(i => plants.includes(kinds[kind[i]].name) || kindLiquid[kind[i]] === 1 || /spear/.test(kinds[kind[i]].name)), at = l[rand(l.length || 1)];
       if (at) for (let k = 1 + rand(4); k > 0; k--) { const i = at + [0, cols, 1, -1, -cols][rand(5)]; if (kind[i] !== KIND.border && i > cols && i < kind.length - cols && i % cols > 0 && i % cols < cols - 1) { kind[i] = KIND.empty; looksNow[i] = 0; map.cellFlags[i] = map.cellExtra[i] = 0; write(0x6000 + i, 0); write(0x6910 + i, 0); ringed(i); write(MDIRTY, 1); } }
