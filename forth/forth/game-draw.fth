@@ -52,7 +52,39 @@ visible: cpy FRAME_DATA
 colourBody: lda $DD00,y
   and #$40
   beq record
-prep: jsr WINDOW_PREP
+prep: lda COLOUR_SCRATCH+32
+  beq take
+  \ A red nose or eyes wait at the end of OAM. A picture that WINDOW_FINISH takes
+  \ back would have written over them, so leave out one without a window now.
+  bit WINDOW_LENT
+  bpl take
+  lda $CD00,y
+  beq take
+  lda $CC00,y
+  cmp #$FF
+  beq take
+  cmp SPRITE_CHR_NEXT+7
+  beq take
+  bit WINDOW_LENT
+  bvs six
+  bit WINDOW_USED
+  bvc take
+  bvs five
+six: cmp SPRITE_CHR_NEXT+6
+  beq take
+five: lda WINDOW_LENT
+  and #$20
+  bne lent5
+  lda WINDOW_USED
+  and #$20
+  beq take
+  bne nowindow
+lent5: lda $CC00,y
+  cmp SPRITE_CHR_NEXT+5
+  beq take
+nowindow: clc
+  rts
+take: jsr WINDOW_PREP
 record: lda FACING
   beq raw
   lda $DC00,y
@@ -1945,33 +1977,6 @@ n: dec GI
 out: rts
 headbits: .byte 1 2
 END-CODE
-CODE PUT_HUD_HEART
-  lda AREA_NUMBER
-  ora TALKPOS
-  bne out
-  lda MOBS_HOME         \ DRAW-SPRITES is also called from the title bank
-  cmp #COLD_BANK
-  beq heart
-  cmp #START_BANK
-  bne out
-heart: lda #7                 \ hardware adds one to Y
-  sta OAM
-  sta OAM+4
-  lda #HUD_HEART_LEFT
-  sta OAM+1
-  lda #HUD_HEART_RIGHT
-  sta OAM+5
-  lda #3
-  sta OAM+2
-  sta OAM+6
-  lda #16
-  sta OAM+3
-  lda #24
-  sta OAM+7
-  lda #8
-  sta OAMNEXT
-out: rts
-END-CODE
 CODE DRAW_HERO
   jmp DRAW_HERO_EXTRA
 END-CODE
@@ -2124,7 +2129,11 @@ begin: jsr BLINK_BEGIN
   sbc #0
   sta BASEY+1
   jsr WINDOW_BEGIN
-  jsr PUT_HUD_HEART
+  lda #$DE
+  sta $5115
+  jsr $BF80            \ game-hud-heart.fth
+  lda #$81
+  sta $5115
   lda H_GEAR_HI
   and #HG_COMPASS
   beq scene

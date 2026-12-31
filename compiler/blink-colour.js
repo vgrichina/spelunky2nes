@@ -6,7 +6,7 @@ const { NOSE_PATTERN } = require('./creature-colour-fixups');
 const { planar } = require('./tiles-mines');
 const BANK = 94, K8 = 8192, K1 = 1024;
 const CHR = [240, 241, 450, 451, 690];
-const LO = 0xA800, HI = 0xA880, CHR_TABLE = 0xA900;
+const LO = 0xA800, HI = 0xA880, CHR_TABLE = 0xA900, HEART = 0xBF80;
 const base = 0xA000;
 const pair = p => Buffer.concat([planar(p.subarray(0, 64)), planar(p.subarray(64))]);
 const eyesPair = pair(DAMSEL_EYE_PATTERN), nosePair = pair(NOSE_PATTERN);
@@ -68,6 +68,8 @@ function install(rom, game, pages, areas) {
   const bank = at(BANK);
   if (bank.some(b => b && b !== 255)) throw Error('creature colour PRG is already in use');
   native.copy(bank);
+  const heart = compile('game-hud-heart', HEART);
+  if (heart.length > base + K8 - HEART) throw Error('the heart does not fit in PRG bank ' + BANK);
   CHR.forEach((physical, i) => {
     const area = areas[i];
     bank[CHR_TABLE - base + i] = physical - area.region * 256;
@@ -109,5 +111,7 @@ function install(rom, game, pages, areas) {
     while (bucket < 8) bank[index + bucket++] = entry - records;
     bank[entry] = 255;
   }
+  if (next > HEART - base) throw Error('creature colour frames reach the heart');
+  heart.copy(bank, HEART - base);
 }
 module.exports = { read, records, install };
