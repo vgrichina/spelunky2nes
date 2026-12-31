@@ -1432,67 +1432,7 @@ safetest:
   lda #1
   sta IG_REST_TODO
 collision:
-  lda IG_TYPE
-  cmp #IT_ARROW
-  beq arrow
-  cmp #IT_SKULL
-  beq fragile
-  cmp #IT_JAR
-  bne rock
-fragile: lda IG_CONTACT
-  beq handled
-  ldy IG_TYPE
-  cpy #IT_SKULL
-  beq breakjar
-  lda #3
-  jsr IG_FAST_SPEED
-  beq handled
-breakjar: lda #2
-  bne result
-rock: cmp #IT_DICE
-  bne stone
-  lda OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
-  bne die8
-  lda OFRAME,x
-  and #2
-  beq handled
-die8: lda #8
-  bne result
-stone: cmp #IT_ROCK
-  bne handled
-  lda OEXTRA,x
-  bne handled
-  jsr IG_ROCK_NEAR
-  beq handled
-  lda #4
-  jsr IG_FAST_SPEED
-  beq handled
-rockhit: lda #3
-  bne result
-arrow: lda IG_CONTACT
-  and #4
-  beq arrowhurt
-  lda #6
-  jsr IG_FAST_SPEED
-  beq arrowhurt
-  lda #$80             \ stick only after the creature hit has used the rebound
-  bne arrowhero
-arrowhurt: lda #0
-arrowhero: pha
-  lda OEXTRA,x
-  bne endarrow
-  jsr IG_ROCK_NEAR
-  beq endarrow
-  lda #3
-  jsr IG_FAST_SPEED
-  beq endarrow
-  pla
-  ora #6
-  bne result
-endarrow: pla
+  .fast ITEM-HITS item-hits.fth lda IG_SPEED
   jmp result
 special: lda #1
   bne result

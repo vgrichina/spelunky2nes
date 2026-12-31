@@ -64,6 +64,7 @@ for (const [name, entry] of Object.entries(overlay?.imports ?? {})) {
   dict.set(name, word);
 }
 // forth/stitch: the text of a word for the assembler
+const ruleFile = f => fs.readFileSync(require('path').join(__dirname, '../stitch', f), 'utf8');
 const stitched = (files, own, entry, end, open = false) => {
   const folder = require('path').join(__dirname, '../stitch'), { compile } = require(folder + '/compiler');
   const text = [...files.map(f => fs.readFileSync(folder + '/' + f, 'utf8')), own].join('\n');
@@ -195,6 +196,14 @@ for (const file of files) {
     latest = add(w);
   };
 
+  // the constants of this file that a rule of forth/stitch names without declaring them, as IT_ARROW
+  const constantsOf = files => {
+    const text = files.map(ruleFile).join('\n').replace(/(^|\s)\\ .*/g, '');
+    const declared = new Set(text.match(/(?<=(?:^|\s)(?::|INLINE|PRIM|[BW](?:VAR|FIELD)|PAIR|VARIABLE)\s+)\S+/g) ?? []);
+    const names = new Set([...text.matchAll(/^: \S+\s([^]*?)\s;/gm)].flatMap(m => m[1].split(/\s+/)));
+    return [...names].filter(w => /^[A-Z]+_\w+$/.test(w) && !declared.has(w) && dict.get(w)?.kind === 'const' && !dict.get(w).isVar).map(w => `: ${w} ${dict.get(w).value} ;`).join('\n');
+  };
+
   for (let t; (t = word()) !== null;) {
     if (/^([BW](VAR|FIELD)|PRIM|PAIR|CALLED|VARIABLE)$/.test(t)) fast += `${t} ${rest.trim().split(/\s+/).slice(0, { PAIR: 3, PRIM: 2 }[t] ?? 1).join(' ')}\n`;   // FAST words know them too
     if (t === ':') colon();
@@ -202,7 +211,7 @@ for (const file of files) {
       const name = next(), body = [];
       while (row < lines.length && lines[row].trim() !== 'END-CODE') {
         const m = /^\s*\.fast\s+(\S+)\s+(\S+)\s+(.*)$/.exec(lines[row++].replace(/\s\\\s.*$/, ''));
-        if (m) for (const l of stitched([...fastFiles, m[2]], '', m[1], m[3].trim())) body.push([l, row]);
+        if (m) for (const l of stitched([...fastFiles, m[2]], constantsOf([...fastFiles, m[2]]), m[1], m[3].trim())) body.push([l, row]);
         else body.push([lines[row - 1], row]);
       }
       if (row >= lines.length) fail('no END-CODE'); row++;
@@ -213,7 +222,7 @@ for (const file of files) {
       const name = next(), from = row, body = [];
       if (dict.get(name)?.kind === 'colon' && dict.get(name).source.endsWith('words.fth')) fail(name + ' is in the dictionary already');
       for (let w; (w = word()) !== ';';) { if (w === null) fail('no ; in ' + name); body.push(/^[0-9A-Fa-f]+$/.test(w) && !find(w) && !dialect.has(w) ? '' + number(w) : w); }
-      const vocabulary = fastFiles.map(f => fs.readFileSync(require('path').join(__dirname, '../stitch', f), 'utf8')).join('\n');
+      const vocabulary = fastFiles.map(ruleFile).join('\n');
       body.forEach((w, i) => {                         // names of other files: how they are used says what they are
         const x = find(w); if (x?.kind !== 'const' || new RegExp(`(VAR|FIELD|VARIABLE|PAIR|PRIM) ${w.replace(/\W/g, '\\$&')}(\\s|$)`, 'm').test(fast) || new RegExp(`^(: |INLINE |.*\\b[BW](VAR|FIELD) |.*\\bPRIM )${w.replace(/\W/g, '\\$&')}(\\s|$)`, 'm').test(vocabulary)) return;   // the words of forth/stitch come first
         const then = body[i + 1], how = /^C[@!]$/.test(then) ? 'BVAR' : /^([@!]|[+-]!)$/.test(then) ? 'WVAR' : '';
