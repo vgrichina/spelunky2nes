@@ -139,7 +139,8 @@ function tables(file, number) {
     // 1 what a spear trap aims at as an enemy, 2 as a thing; 8 what spears hurt, 4 and throw
     const target = Array(256).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF];
     things.forEach((t, i) => { if (t.category === 'item') RUN.push(i); else if (t.category === 'creature' && NAME(i) !== 'damsel') target[i] = 1; });
-    for (const i of RUN) target[i] = 2; for (let i = 0xE0; i < 0xE4; i++) target[i] = 1; target[THING.magmaMan] = 1;
+    for (const i of RUN) target[i] = 2; for (let i = 0xE0; i < 0xE3; i++) target[i] = 1;   // not E3, the ghost: oGhost.gml is no oEnemy
+    target[THING.magmaMan] = 1;
     for (const t of ['frog', 'fireFrog', 'zombie', 'monkey', 'manTrap', 'vampire', 'hawkman', 'caveman', 'shopkeeper', 'tombLord']) target[THING[t]] |= ['manTrap', 'vampire', 'hawkman', 'caveman', 'shopkeeper'].includes(t) ? 12 : 8;
     table('ATARGET', target);
     out.push(...Object.entries({ HIDDEN: THING.hiddenCell, MT_IDOL: THING.goldIdol, K_WATER: KIND.water, K_WATERTOP: KIND.waterTop, K_TREE: KIND.tree, K_BRANCH: KIND.treeBranch, K_TRAPBLOCK: KIND.trapBlock, MT_BAT: THING.bat, K_SPRING: KIND.springTrap, K_EMITTER: KIND.barrierEmitter, K_BARRIER: KIND.barrier, K_ICE: KIND.ice, T_FROZEN: THING.frozenCaveman,

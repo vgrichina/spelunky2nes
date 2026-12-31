@@ -552,7 +552,7 @@ const isTrap=k=>solidKind(k,'spearTop')||solidKind(k,'spearBottom');
 const line=(dy,dx,r=64)=>Math.abs(dy)<4&&Math.abs(dx)<r;                // with |dy|<4 the round range of 64 is |dx|<64
 function aims(t,w){
     const h=w.hero,own=(p,dx,dy)=>line(p.y-t.y-dy,p.x-t.x-dx);
-    const enemy=closest(w,t,p=>(p.category==='creature'&&p.type!=='damsel')),block=closest(w,t,p=>p.type==='pushBlock'||p.type==='iceBlock'),item=closest(w,t,isItem);
+    const enemy=closest(w,t,p=>p.category==='creature'&&p.type!=='damsel'&&p.type!=='ghost'),block=closest(w,t,p=>p.type==='pushBlock'||p.type==='iceBlock'),item=closest(w,t,isItem);
     const e=enemy&&own(enemy,0,0),b=block&&own(block,0,0),i=item&&own(item,8,8),me=line(h.y-t.y-8,h.x-t.x-8);
     if(me&&h.x<t.x||e&&enemy.x<t.x||b&&block.x<t.x||i&&item.x<t.x+8)return -1;
     if(me&&h.x>t.x+8||e&&enemy.x>t.x||b&&block.x>t.x||i&&item.x>t.x+8)return 1;
