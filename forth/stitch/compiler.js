@@ -216,6 +216,9 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       const a = bytes(t.a), b = bytes(t.b).map(prep), skip = label();
       ld(a[0]); op('cmp', b[0]); jump('nz', when ? skip : to); ld(a[1]); op('cmp', b[1]); jump(z, to); place(skip);
     } else if (t.o === 'neg') { genA(t.a); if (!gb && !flags) op('cmp', C(0)); jump(when ? 'neg' : 'pos', to); }
+    else if (better && !gb && t.o === 'U<' && t.b.n < 256 && wide(t.a)) {      // below a small number: the high byte is worked out last, and must be 0
+      const a = bytes(t.a), skip = label(); ld(a[1]); if (!flags) op('cmp', C(0)); jump('nz', when ? skip : to); ld(a[0]); op('cmp', C(t.b.n)); jump(lt, to); place(skip);
+    }
     else if (t.o === 'U<') { const a = bytes(t.a), b = bytes(t.b).map(prep); ld(a[0]); op('cmp', b[0]); ld(a[1], true); op('sbc', b[1]); jump(lt, to); }
     else if (t.o === '0<') {
       ld(bytes(t.a)[1]);

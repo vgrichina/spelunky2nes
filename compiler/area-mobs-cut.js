@@ -94,7 +94,7 @@ END-CODE
   edit(F + 'mobs-shop.fth', 'caveman: lda MSTAT,x ', 'caveman: lda AREA_NUMBER\n  cmp #2\n  bne cw\n  lda MP3\n  cmp #4\n  beq out\n  cmp #6\n  beq out\ncw: lda MSTAT,x ');
   // The hit gate and stun time travel together to bank 124. Leave the ice gate above in bank 23.
   if (ours === 'game') {
-    edit(F + 'mobs-shop.fth', /cw: lda MSTAT,x[^]*?  jsr middle\n/,
+    edit(F + 'mobs-shop.fth', /cw: lda MSTAT,x[^]*?  jsr lies\n/,
       'cw: jsr MCV_BLOW\n  bcc out\n  jsr middle\n');
     edit(F + 'mobs-shop.fth', find('MBLOW'), match =>
       "CODE MCV_BLOW\n  clc\n  rts\n  .rep 5\n  .byte 0\n  .end\nEND-CODE\n" + match);

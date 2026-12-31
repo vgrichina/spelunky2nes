@@ -98,17 +98,15 @@ CODE MKDIES \ count the kill when he drops his gold, before the body can be stun
   lda #99
   sta MSTAT,x
   lda OFL,x
-  and #$40
-  bne paid            \ a corpse can be stunned again, but pays just once
   ora #$40
-  ora OFL,x
+  cmp OFL,x
+  beq paid            \ a corpse can be stunned again, but pays just once
   sta OFL,x
   lda OTIMERH,x        \ CWAIT bit 7: the lava already killed him
   bmi murder
-  lda KILLS+7
-  cmp #$FF
-  beq sound
-  inc KILLS+7
+  inc KILLS+7          \ up to 255
+  bne sound
+  dec KILLS+7
 sound: lda #$14          \ CavemanDie
   sta OLDNOISE
 murder: lda #1
@@ -312,14 +310,12 @@ live: lda OHP,x
   jsr MKNUM
 his: bit MKANGRY
   bne no
+  pha
   cpx #64
   bcs wanted
-  pha
   lda #2
   sta MSTAT,x
-  pla
-wanted: pha
-  lda MTHIEF
+wanted: lda MTHIEF
   cmp #1
   adc #2
   sta MTHIEF
@@ -548,14 +544,9 @@ caveman: lda MSTAT,x   \ keep the standalone hit gate in step with FX_CAVE_BLOW
   cmp #6
   bne out
 cv: jsr stuns
-  ldy #200
-  lda MP3
-  cmp #5
-  bne ct
-  ldy #20
-ct: tya
-  sta MTIME,x
-  jsr middle
+  ldy MP3
+  lda #200
+  jsr lies
   lda #2
   bcs cx
   lda #$FE
@@ -594,10 +585,7 @@ sold: lda MFORSALE
   tay
   jmp MANGER
 dup: lda #$FE
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-  rts
+  jmp upward
 dthrown: lda #2
   sta MSTAT,x
   sta MFLY
@@ -614,11 +602,10 @@ keeper: lda MP3
   lda #10
   sta MHITS,y
   ldy #1               \ away from x < his x
-  lda MT
-  ora MT2
-  beq kl
   lda MT2
-  bpl kr
+  bmi kl
+  ora MT
+  bne kr
 kl: ldy #$FF
 kr: tya
   sta OVXH,x
@@ -646,17 +633,17 @@ kblow: cmp #4
 kstun: jsr rises
   jsr stuns
   lda #5
-  cpy #5
-  bne kt
-  lda #20
-kt: sta MTIME,x
-  jsr middle
+  jsr lies
   bcs kpush
   dec OVXH,x
   bcc kgun
 kpush: inc OVXH,x
 kgun: jsr MDISARM
   jmp hurts
+lies: cpy #5           \ A steps long, but 20 by what is number 5. Then the side
+  bne l1
+  lda #20
+l1: sta MTIME,x
 middle: lda MT         \ carry set: the blow comes from the left of his middle: from < x + 8, so x - from > -8
   clc
   adc #7
@@ -671,7 +658,7 @@ stuns: lda #98
   rts
 rises: ldy MP3         \ A = 0 after it
   lda up,y
-  sta OVYH,x
+upward: sta OVYH,x
   lda #0
   sta OVYL,x
   rts
@@ -747,7 +734,7 @@ over: jsr MSWEEP
 fast: lda OTYPE,x      \ what MBOXES would make of his box: his place + width - 1 - FX, and the same for y
   and #$3F
   tay
-  clc
+  clc                  \ in two steps: the damsel's FX is more than her FW
   lda OXL,x
   adc FW,y
   sta MC0
@@ -873,12 +860,10 @@ n1: sec
   bcc no
   dex
   dex
-  bpl axis
+  bpl axis              \ carry is set
+  .byte $24
+no: clc
   ldx MOWN
-  sec
-  rts
-no: ldx MOWN
-  clc
   rts
 END-CODE
 CODE MFIND_LADY \ A keeper's bullet only hits damsels among creatures. Keep creation order.
@@ -1247,118 +1232,48 @@ mine: ldx MOWN
 out: ldx MOWN
   rts
 END-CODE
-CODE MATTACKS
-  jsr MKNUM
-  bit MKANGRY
-  bne angry
-  jsr MKRAGES
-angry: lda #20
-  jsr MKTURNS
-  jsr MTURN
-  lda #0
-  ldy #3
-  jsr MSPEED
-  jsr MKNUM
-  bit MKGUN
-  beq nogun
-  lda MKFIRE,y
-  beq ready
-  sec
-  sbc #1
-  sta MKFIRE,y
-  bcs j1               \ always
-ready: clc             \ -23 .. 39
-  lda MDYL
-  adc #23
-  tay
-  lda MDYH
-  adc #0
-  bne j1
-  cpy #63
-  bcs j1
-  lda MDXH             \ in front of him
-  bmi isleft
-  bne isright
-  lda MDXL
-  cmp #8
-  beq j1
-  bcs isright
-isleft: lda OFACE,x
-  beq shoot
-  bne j1
-isright: lda OFACE,x
-  beq j1
-shoot: lda #96
-  jsr MWITHIN
-  bcc j1
-  jsr MSHOOTS
-j1: jmp jumps
-nogun: jsr MGETGUN
-jumps: lda MCB
-  beq flies
-  lda MCT
-  bne chases
-  lda MDYH             \ the hero is below and nearer than 64: no jump
-  bmi go
-  ora MDYL
-  beq go
-  clc
-  lda MDXL
-  adc #55
-  tay
-  lda MDXH
-  adc #0
-  bne go
-  cpy #127
-  bcc chases
-go: ldy OFACE,x
+CODE MKAHEAD \ A = 0 beside him, 16 below that. Carry set: solid there, on the side he looks to
+  sta MGO
+  ldy OFACE,x
+  asl a                \ is it 0? A is not wanted any more
+  bne low
   lda MW0
   and row0,y
-  bne jump
-  lda offs,y
-  ldy #0
-  jsr MPOINT
-  bcs jump
-  lda MDYH             \ a gap, and he is not lower than 16
-  bmi gap
-  bne chases
-  lda MDYL
-  cmp #17
-  bcs chases
-gap: ldy OFACE,x
-  lda MW1
+  bpl cells            \ always
+low: lda MW1
   and row1,y
-  bne chases
+cells: bne yes
   lda offs,y
-  ldy #16
-  jsr MPOINT
-  bcs chases
-jump: jsr MROLL
-  lda #$F9             \ up 7, or 8
-  bit MR+1
-  bpl u
-  lda #$F8
-u: sta OVYH,x
-  lda #0
-  sta OVYL,x
-  beq chases
+  ldy MGO
+  jmp MPOINT
+yes: sec
+  rts
 row0: .byte 8 1
 row1: .byte $80 $10
 offs: .byte $F0 32
-flies: lda MDYH
-  bmi chases
-  bne fast
-  lda MDYL
-  cmp #9
-  bcc chases
-fast: lda #$80
-  ldy #1
-  jsr MSPEED
-chases: lda H_DEAD
-  beq out
-  lda #1
-  sta MSTAT,x
-out: rts
+END-CODE
+CODE MKFRONT \ carry set: the hero is on the side he looks to, not just at his own place
+  lda OFACE,x
+  eor #1
+  lsr a                \ carry clear if he looks right: one more goes off
+  lda MDXL
+  sbc #8
+  lda MDXH
+  sbc #0
+  asl a                \ carry set: the hero is to his left
+  lda OFACE,x
+  adc #0               \ 1 if one of the two is so, not both
+  lsr a
+  rts
+END-CODE
+CODE MKREADY \ carry clear: he may fire. Carry set: it counts down
+  jsr MKNUM
+  lda MKFIRE,y
+  cmp #1
+  bcc yes
+  sbc #1
+  sta MKFIRE,y         \ carry is set
+yes: rts
 END-CODE
 CODE MKSTANDS \ MSTAND, and he falls no faster than 8
   jsr MSTAND
