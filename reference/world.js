@@ -35,6 +35,8 @@ const weaponTypes=new Set(['machete','mattock','pistol','shotgun','webCannon','b
 const blades={machete:{steps:11,back:[8,-8,7,9],front:[[-10,-20,17,8],[-7,-19,22,8],[10,-16,9,20]],at:n=>n%3},
     mattock:{steps:12,back:[8,-8,11,12],front:[[8,-6,11,12],[8,-5,11,12],[8,-4,11,12]],at:n=>(n>>1)%3}};
 // Not an oItem, or gone before a web ball could touch it.
+// oArrowTrapTest.gml asks for oMoveableSolid (push and ice blocks) and oBoulder. These are oMovingSolid only, and a look has no parent.
+const noTrigger=new Set(['sight','stoneDoor','stoneDoorLow','ceilingTrap','smashTrap','smashTrapLit']);
 const noWebStop=new Set(['explosion','rope','ropeEnd','ropeTop','ropeThrow','pushBlock','arrowTrap','blood','ball','boulder']);
 // These brick kinds resolve the solid hit before oJar and oSkull meet the bullet.
 const bulletBricks=new Set([KIND.brick,KIND.shopBrick,KIND.brickWet,KIND.rubyBrick]);
@@ -677,7 +679,7 @@ function createWorld(level=1,seed=1,options={}){
         const x=o.x+(o.facing>0?16:-1),y=o.y+8;
         const gap=H.gap(map,x,y,1,1,'x',o.facing*95).distance+1;
         const beam={x:o.facing>0?x:x-gap+1,y:o.y,w:gap,h:16};
-        const trigger=[h,...objects].some(p=>p!==o&&!p.dead&&p.type!=='sight'&&(p.vx||p.vy)&&overlaps(bounds(p),beam));
+        const trigger=[h,...objects].some(p=>p!==o&&!p.dead&&!noTrigger.has(p.type)&&(p.vx||p.vy)&&overlaps(bounds(p),beam));
         if(trigger){
             o.fired=true;if(freeSlot())spawn('arrow',o.x+(o.facing>0?18:-2),o.y+4,{vx:F(o.facing*8)});
         }

@@ -84,6 +84,14 @@ test('arrow trap ignores an enemy sight particle',()=>{
     w.spawn('sight',trap.x-20,trap.y,{vx:H.math.scalar(10)});
     w.step();assert.equal(trap.fired,false);
 });
+test('arrow trap ignores a falling stone door, but not a rock',()=>{
+    for(const type of ['stoneDoorLow','rock']){
+        const w=fresh(),trap=w.objects.find(o=>o.type==='arrowTrap');
+        for(const o of w.objects.slice())if(o!==trap)w.remove(o);
+        w.spawn(type,trap.x-20,trap.y+4,{vy:H.math.scalar(1),ox:0,oy:0,w:16,h:16});
+        w.step();assert.equal(trap.fired,type==='rock');
+    }
+});
 test('spikes require descent',()=>{
     const w=fresh();at(w,19*16+8,13*16-7);w.hero.state=H.STATE.FALLING;
     w.hero.vy=H.math.scalar(6);w.hero.fallTimer=7;
