@@ -824,45 +824,14 @@ n: dex
   ldx XSAVE
 no: rts
 END-CODE
-CODE AFTER-ACTIONS \ sounds: the whip comes down, he picks up, he throws
-  ldy H_WHIPTIMER      \ where one comes before him: whip 7, machete 6 and 3, mattock 7 and 1
-  lda IG_ATTACK
-  lsr a
-  bcs machete
-  beq seven
-  cpy #1
-  beq down
-seven: cpy #7
-  beq down
-  bne hand
-machete: cpy #6
-  beq down
-  cpy #3
-  bne hand
-down: ldy #3
-  bne say
-hand: ldy #4           \ a bomb or a rope less
-  lda IG_BOMBS
-  cmp BOMBS
-  bcc say
-  lda IG_ROPES
-  cmp ROPES
-  bcc say
-  lda HELD
-  cmp HELDWAS
-  beq no
-  sta HELDWAS
-  ldy #5
-  cmp #$FF
-  bne say
-  lda H_STUN
-  ora H_DEAD
+CODE CUES \ A = effect, if the step has none yet
+  ldy OLDNOISE
   bne no
-  dey
-say: lda OLDNOISE
-  bne no
-  sty OLDNOISE
+  sta OLDNOISE
 no: rts
+END-CODE
+CODE AFTER-ACTIONS \ sounds: the whip comes down, he picks up, he throws
+  .fast ACTION-SOUNDS actions.fth rts   \ the rule: forth/stitch/actions.fth
 END-CODE
 CODE BAG_OUT \ for the status bar and the count. what has come in counts for the level
   lda IG_BOMBS
