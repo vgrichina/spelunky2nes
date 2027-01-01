@@ -1360,8 +1360,7 @@ image: lda #0
 one: sta EN_IMAGE
   rts
 END-CODE
-CODE EN_DESERTSTEP
-  stx TL_X
+CODE EN_DESERTALARMS
   ldy #0
   jsr EN_DUE
   bcc a1
@@ -1398,44 +1397,25 @@ a2: ldy #2
   sta EN_POSE
   lda #55              \ pfall
   jsr EN_CRY
-a3: ldy #3
-  jsr EN_DUE
-  bcc a4
+a3: ldy #3              \ the others: what there is to see goes on by one
+each: jsr EN_DUE
+  bcc later
   inc EN_STATUS
-  lda #50
-  sta EN_ALARMS+5
-a4: ldy #4
-  jsr EN_DUE
-  bcc a5
-  inc EN_STATUS
-  lda #50
-  sta EN_ALARMS+3
+  ldx follows-3,y      \ the alarm that it sets
+  beq alone
+  lda waits-3,y
+  sta EN_ALARMS,x
+alone: cpy #9
+  beq treasure
+  cpy #4
+  bne later
   lda #VICTORY_SONG
   sta EN_SONG
-a5: ldy #5
-  jsr EN_DUE
-  bcc a6
-  inc EN_STATUS
-a6: ldy #6
-  jsr EN_DUE
-  bcc a7
-  inc EN_STATUS
-  lda #10
-  sta EN_ALARMS+7
-a7: ldy #7
-  jsr EN_DUE
-  bcc a8
-  inc EN_STATUS
-  lda #10
-  sta EN_ALARMS+8
-a8: ldy #8
-  jsr EN_DUE
-  bcc a9
-  inc EN_STATUS
-a9: ldy #9
-  jsr EN_DUE
-  bcc things
-  inc EN_STATUS
+later: iny
+  cpy #10
+  bcc each
+  rts
+treasure:
   lda #33              \ thump
   jsr EN_CRY
   clc                  \ the treasure: 50000
@@ -1450,45 +1430,19 @@ a9: ldy #9
 c: lda #<50000
   ldy #>50000
   jsr EN_COUNTBY
-  lda #50
-  sta EN_ALARMS+6
-things: lda EN_GOLDON
-  beq man
-  jsr EN_GOLDSTEP
-man: lda EN_MANON
-  beq keys
-  jsr EN_DESERTMAN
-keys: jsr EN_KEYS
-  beq count
-  lda EN_STATUS
-  cmp #7
-  bne last
-  jsr EN_COUNTUP
-  bcc fades
-  jsr EN_ALLCOUNTED
-  jmp count
-fades: lda #1
-  sta EN_FADING
-  bne count
-last: cmp #8
-  bne count
-  lda #3
-  sta EN_NEXT
-count: lda EN_STATUS
-  cmp #3
-  bcc fade
-  jsr EN_COUNTUP
-  bcs some
-  lda EN_STATUS
-  cmp #3
-  bne fade
-  lda EN_BONUS
-  bne fade
+  rts
+follows: .byte 5 3 0 7 8 0 6
+waits: .byte 50 50 0 10 10 0 50
+gold: .byte 0 128 0 0 $E0 $FF 0 0 0 0
+END-CODE
+CODE EN_BONUSSOON
   inc EN_BONUS
   lda #50
   sta EN_ALARMS+9
-  bne fade
-some: lda EN_LEFT+2
+  rts
+END-CODE
+CODE EN_COUNTMORE
+  lda EN_LEFT+2
   bne thousand
   lda EN_LEFT          \ more than 1000: that many, more than 100: that many, else all
   cmp #<1001
@@ -1507,32 +1461,25 @@ hundred: lda #100
   beq by
 thousand: lda #<1000
   ldy #>1000
-by: jsr EN_COUNTBY
-fade: lda EN_FADING
-  beq poofs
-  lda EN_FADE
-  cmp #11
-  bcs black
-  inc EN_FADE
-  bne poofs
-black: lda #8
-  sta EN_STATUS
-poofs: jsr EN_POOFSTEP
-  ldy EN_STATUS        \ lines that belong to it
-  cpy EN_SHOWN
-  beq out
-  sty EN_SHOWN
+by: jmp EN_COUNTBY
+END-CODE
+CODE EN_NEWLINES \ lines that belong to the status
+  ldy EN_STATUS
   lda EN_DIRTY
   ora low,y
   sta EN_DIRTY
   lda EN_DIRTY+1
   ora high,y
   sta EN_DIRTY+1
-out: ldx TL_X
   rts
-gold: .byte 0 128 0 0 $E0 $FF 0 0 0 0
 low: .byte 0 $0C $40 $80 0 0 0 0 0
 high: .byte 0 0 0 1 0 4 8 $10 0
+END-CODE
+CODE EN_DESERTSTEP
+  stx TL_X
+  jsr EN_DESERTALARMS
+  .fast DESERT-STEP desert.fth ldx TL_X   \ the rule: forth/stitch/desert.fth
+  rts
 END-CODE
 
 \ --- sprites ---
