@@ -13,6 +13,7 @@ const { withBallAndChain } = require('./hero-later');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
+  [0x1F8E, 'CAMERA_MOVES'],   // once a step; bank 21 is full
   [0x1F91, 'MOBS-BLAST-BOX'],   // only when something explodes; bank 123 is full
   [0x1F94, 'NOISE'],   // once a step; bank 21 is full
   [0x1F97, 'SHOP_INIT'],
@@ -905,7 +906,7 @@ ROOTS.push('CONTACT_QUEUE', 'CONTACT_FLUSH');
 ROOTS.push('GONE_BODY');          // native doorway from game-gone.fth
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
 ROOTS.push('DRAW_OLMEC', 'DRAW_OLMEC_EFFECTS');   // linked into the fixed ice sprite bridges at packaging
-ROOTS.push('BLINK_MARK', 'RARE_SHOW_BODY', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_BLOODY', 'FX_HERO_RED', 'FX_CAVE_BLOW', 'FX_COUNT_BEAST', 'FX_LAVA_KEEPER', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_SCENE', 'FX_MANTRAP', 'FX_MANTRAP_END', 'FX_HERO_BURN', 'FX_ITEMS_GET', 'FX_LAVA_ACTOR', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
+ROOTS.push('CAMERA_MOVES', 'BLINK_MARK', 'RARE_SHOW_BODY', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_BLOODY', 'FX_HERO_RED', 'FX_CAVE_BLOW', 'FX_COUNT_BEAST', 'FX_LAVA_KEEPER', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_SCENE', 'FX_MANTRAP', 'FX_MANTRAP_END', 'FX_HERO_BURN', 'FX_ITEMS_GET', 'FX_LAVA_ACTOR', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
 let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
 s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
@@ -928,7 +929,7 @@ s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far)
 const coldIn7 = new Set(['GHOST_GEMS_INIT', 'GHOST_GEMS', 'GHOST_CELL', 'GHOST_RECORD', 'GHOST_CENTRE', 'GHOST_GEM_HEIGHT', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'H_LANDS_HARD', 'IG_CREDIT']);   // keep these out of banks 25 and 18
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
 const coldStep = new Map(${JSON.stringify(COLD_STEP_DOORS.map(([at, n]) => [n, (at - 1) & 255]))});
-const stepPrivate = new Set(['SPEEDS_SCALE', 'SPEEDS_FALL', 'X_HALF', 'X_SLOWS', 'Y_HALF', 'Y_FIFTHS', 'BLOW_COUNTS', 'BLOW_MISSES', 'REDDEN_UNDER', 'PUFF_OUT', 'TALLY', 'SOUNDS', 'IN_AIR', 'FX_REDDEN', 'IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'SCENE_ROOM', 'SCENE_PUT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_MIDDLE', 'LEAF', 'SHOP_THING', 'SHOP_ONWARD', 'SHOP_QUARTER', 'SHOP_STOREY', 'SHOP_OPENS', 'DRIP_CELL', 'DRIP_UNDER', 'DRIP_FALLS', 'FX_SPIKED', 'FX_REDDENS', 'COUNT_ONE', 'EXIT_AXIS', 'EXIT_ROW', 'EXIT_COLUMN', 'SECOND_DOOR', 'HE_LEAVES', 'HE_STAYS']);
+const stepPrivate = new Set(['CAM_LOW', 'CAM_HIGH', 'CAM_OFFSET', 'CAM_SLACK', 'CAM_AXIS', 'BIGGER', 'LOOK_AROUND', 'SPEEDS_SCALE', 'SPEEDS_FALL', 'X_HALF', 'X_SLOWS', 'Y_HALF', 'Y_FIFTHS', 'BLOW_COUNTS', 'BLOW_MISSES', 'REDDEN_UNDER', 'PUFF_OUT', 'TALLY', 'SOUNDS', 'IN_AIR', 'FX_REDDEN', 'IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'SCENE_ROOM', 'SCENE_PUT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_MIDDLE', 'LEAF', 'SHOP_THING', 'SHOP_ONWARD', 'SHOP_QUARTER', 'SHOP_STOREY', 'SHOP_OPENS', 'DRIP_CELL', 'DRIP_UNDER', 'DRIP_FALLS', 'FX_SPIKED', 'FX_REDDENS', 'COUNT_ONE', 'EXIT_AXIS', 'EXIT_ROW', 'EXIT_COLUMN', 'SECOND_DOOR', 'HE_LEAVES', 'HE_STAYS']);
 const coldPrivate = new Set(['HUNDREDS', 'FX_BUBBLES', 'LOOT_GEMS', 'ON_ROPE', 'KIT_PUT', 'KIT_WORN', 'KIT_ROLL']);   // helpers of words in bank 123, called only there: no doors
 const drawPrivate = new Set(['COMPASS_AIMS', 'COMPASS_DRAWS']);   // the same at A000 of bank 123
 const partOf = w => w.name === 'HERO-COLOURS' ? 9 : /\\/(game-fade|fade-palette)\\.fth$/.test(w.source) || coldStep.has(w.name) || stepPrivate.has(w.name) ? 16 : coldDraw.has(w.name) || drawPrivate.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || coldPrivate.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;

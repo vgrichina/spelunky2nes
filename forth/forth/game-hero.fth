@@ -210,7 +210,7 @@ set: sta LOGICY
   rts
 END-CODE
 SHOW
-CODE CAMERA \ the picture may move 4 pixels a step faster than the hero: at the edges the place jumps by 32
+CODE CAMERA_MOVES \ the picture may move 4 pixels a step faster than the hero: at the edges the place jumps by 32
   stx XSAVE
   jsr LOOK_AROUND
   ldx #0
@@ -248,6 +248,11 @@ ok: ldy BLINK          \ revived by the ankh: the view goes to him at once in th
   lda #16
 slow: sta CAMSTEP
   rts
+END-CODE
+CODE CAMERA \ in bank 124 with all it needs
+  lda #$FC
+  ldy #$8D
+  jmp IG_FAR
 END-CODE
 
 HIDE
