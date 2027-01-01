@@ -376,103 +376,8 @@ VARIABLE GB_LEFT       \ the first column and row where things wake
 VARIABLE GB_TOP
 8 BUFFER GB_COL
 8 BUFFER GB_ROW
-CODE IG_GIVE_BACK
-  lda #0
-  sta IG_REMOVED
-  sta GB_BLASTS
-  lda BL_ON              \ the boulder may open any wall
-  beq calm
-  rts
-calm: tay
-find: cpy IG_COUNT
-  bcs found
-  ldx IG_ORDER,y
-  lda OTYPE,x
-  cmp #IT_EXPLOSION
-  bne f1
-  jsr cells
-  ldx GB_BLASTS
-  cpx #8
-  bcs out
-  sta GB_ROW,x
-  lda IG_R+1
-  sta GB_COL,x
-  inc GB_BLASTS
-f1: iny
-  bne find
-found: lda LOGICX        \ as in WAKE_THINGS, whose own window may be that of a blast just now
-  ldy LOGICX+1
-  jsr PIXEL_CELL
-  sec
-  sbc #3
-  sta GB_LEFT
-  lda LOGICY
-  ldy LOGICY+1
-  jsr PIXEL_CELL
-  sec
-  sbc #3
-  sta GB_TOP
-  ldy #0
-loop: cpy IG_COUNT
-  bcs out
-  ldx IG_ORDER,y
-  lda OFL,x
-  and #$26             \ buried, no creature, no part of the background
-  cmp #$20
-  bne next
-  lda OSTATUS,x        \ at rest, and nothing has changed beside it
-  and #$83
-  cmp #1
-  bne next
-  lda OEXTRA,x
-  ora OVXL,x           \ a blast has pushed it, but its wall still stands
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
-  bne next
-  lda OSOURCE,x
-  cmp #160
-  bcs next
-  jsr cells
-  sec
-  sbc GB_TOP           \ out of the window, or it would come again at once
-  cmp #20
-  bcs far
-  lda IG_R+1
-  sec
-  sbc GB_LEFT
-  cmp #25
-  bcc next
-far: ldx GB_BLASTS
-near: dex
-  bmi gives
-  lda IG_R             \ and more than 3 cells from what may open its wall just now
-  sec
-  sbc GB_ROW,x
-  clc
-  adc #3
-  cmp #7
-  bcs near
-  lda IG_R+1
-  sec
-  sbc GB_COL,x
-  clc
-  adc #3
-  cmp #7
-  bcs near
-  bcc next
-gives: ldx IG_ORDER,y
-  lda OSTATUS,x
-  ora #$80
-  sta OSTATUS,x
-  lda OSOURCE,x
-  tax
-  lda #0
-  sta CREATED,x
-next: iny
-  bne loop
-out: rts
-cells: lda OXL,x        \ X = slot. IG_R+1 = column, A and IG_R = row
+CODE GB_CELL            \ X = slot. IG_R+1 = column, A and IG_R = row
+  lda OXL,x
   sta IG_R
   lda OXH,x
   .rep 4
@@ -488,6 +393,78 @@ cells: lda OXL,x        \ X = slot. IG_R+1 = column, A and IG_R = row
   rol a
   .end
   sta IG_R
+  rts
+END-CODE
+CODE GB_NOTE
+  ldy GB_BLASTS
+  cpy #8
+  bcs full
+  jsr GB_CELL
+  sta GB_ROW,y
+  lda IG_R+1
+  sta GB_COL,y
+  inc GB_BLASTS
+  sec
+  rts
+full: clc
+  rts
+END-CODE
+CODE GB_WINDOW          \ as in WAKE_THINGS, whose own window may be that of a blast just now
+  lda LOGICX
+  ldy LOGICX+1
+  jsr PIXEL_CELL
+  sec
+  sbc #3
+  sta GB_LEFT
+  lda LOGICY
+  ldy LOGICY+1
+  jsr PIXEL_CELL
+  sec
+  sbc #3
+  sta GB_TOP
+  rts
+END-CODE
+CODE GB_AWAY
+  jsr GB_CELL
+  sec
+  sbc GB_TOP           \ out of the window, or it would come again at once
+  cmp #20
+  bcs far
+  lda IG_R+1
+  sec
+  sbc GB_LEFT
+  cmp #25
+  bcc out
+far: ldy GB_BLASTS
+near: dey
+  bmi yes
+  lda IG_R             \ and more than 3 cells from what may open its wall just now
+  sec
+  sbc GB_ROW,y
+  clc
+  adc #3
+  cmp #7
+  bcs near
+  lda IG_R+1
+  sec
+  sbc GB_COL,y
+  clc
+  adc #3
+  cmp #7
+  bcs near
+out: rts
+yes: sec
+  rts
+END-CODE
+CODE GB_FORGET
+  ldy OSOURCE,x
+  lda #0
+  sta CREATED,y
+  rts
+END-CODE
+CODE IG_GIVE_BACK
+  .fast GIVE-BACK item-giveback.fth lda #0
+  sta IG_J             \ IG-NEXT-REMOVED begins
   rts
 END-CODE
 \ Compact the creation order in place and return each slot to free.
