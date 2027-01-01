@@ -881,73 +881,38 @@ FAST: FX_BOMB_WATER \ X = armed fire frog bomb. OANIM bit 7 latches its last wat
     ELSE OANIM C@ 127 AND OANIM C! THEN
   THEN ;
 
-CODE FX_CREATURE_HIT \ standard item, whip, projectile and blast entry. X and the hit's carry stay.
-  lda OTYPE,x
-  cmp #T_BONES
-  beq ordinary
-  cmp #T_SKELETON
-  beq ordinary
-  cmp #T_GHOST
-  beq ordinary
-  cmp #IT_VAMPIRE
-  beq blow
-  cmp #IT_MANTRAP      \ oManTrap.gml 4_576: only a leaf
-  beq plant
-  cmp #IT_TOMBLORD     \ `bloodless` too
-  beq blow
-  lda $7213            \ nor does a blast shed blood, only the death after it: oExplosion.gml 4_358
-  cmp #6
-  beq blow
-  lda OHP,x            \ a dead body bleeds as well when it loses more
-  sta FX_HIT_HP
-  jsr sounds
+FAST: FX_BLEEDS \ after a hit: blood, if he has lost some or is gone
+  OTYPE C@ 0<> IF
+    OHP C@ FX_HIT_HP C@ = IF EXIT THEN
+    OHP C@ C>S 0< IF  OHP C@ 244 U< IF EXIT THEN THEN THEN   \ a dead body has only so much, `bloodLeft`
+  T_DAMSEL IT? IF 0 0 AT FX_BLOOD EXIT THEN
+  T_GIANT IT? IF 16 16 AT FX_BLOOD EXIT THEN
+  8 8 AT FX_BLOOD ;
+FAST: FX_LOSES_LEAF  OHP C@ FX_HIT_HP C@ = 0= IF $FC $C6 DOOR THEN ;   \ FX_MANTRAP
+CODE HIT_BLOOD
   jsr CREATURE_HIT_BODY
   php
-  lda OTYPE,x
-  beq origin
-  lda OHP,x
-  cmp FX_HIT_HP
-  beq done
-  tay
-  bpl origin
-  cpy #$F4              \ a dead body has only so much, `bloodLeft`
-  bcc done
-origin: lda OTYPE,x
-  ldy #8
-  cmp #T_DAMSEL
-  bne n1
-  ldy #0
-n1: cmp #T_GIANT
-  bne n2
-  ldy #16
-n2: tya
-  jsr FX_ACTOR_POINT
-  jsr FX_BLOOD
-done: plp
+  jsr FX_BLEEDS
+  plp
   rts
-plant: lda OHP,x
-  sta FX_HIT_HP
-  jsr sounds
+END-CODE
+CODE HIT_LEAF
   jsr CREATURE_HIT_BODY
   php
-  lda OHP,x
-  cmp FX_HIT_HP
-  beq done
-  lda #$FC
-  ldy #$C6             \ FX_MANTRAP
-  jsr IG_FAR
-  jmp done
-blow: jsr sounds
-ordinary: jmp CREATURE_HIT_BODY
-sounds: lda $7213      \ whip, machete, mattock: sndHit. Who throws a thing hears it in game-hits.fth
-  cmp #4
-  bcs quiet
-  lda OLDNOISE
-  bne quiet
-  lda #8
-  sta OLDNOISE
-quiet: rts
+  jsr FX_LOSES_LEAF
+  plp
+  rts
 END-CODE
+FAST: FX_CREATURE_HIT \ standard item, whip, projectile and blast entry. X and the hit's carry stay.
+  T_BONES IT? IF CREATURE_HIT_BODY EXIT THEN
+  T_SKELETON IT? IF CREATURE_HIT_BODY EXIT THEN
+  T_GHOST IT? IF CREATURE_HIT_BODY EXIT THEN
+  HIT_BY C@ 4 U< IF  OLDNOISE C@ 0= IF 8 OLDNOISE C! THEN THEN   \ whip, machete, mattock, stomp: sndHit. Who throws a thing hears it in game-hits.fth
+  IT_VAMPIRE IT? IF CREATURE_HIT_BODY EXIT THEN
+  IT_TOMBLORD IT? IF CREATURE_HIT_BODY EXIT THEN             \ `bloodless` too
+  IT_MANTRAP IT? IF  OHP C@ FX_HIT_HP C!  HIT_LEAF EXIT THEN \ oManTrap.gml 4_576: only a leaf
+  HIT_BY C@ 6 = IF CREATURE_HIT_BODY EXIT THEN               \ nor does a blast shed blood, only the death after it: oExplosion.gml 4_358
+  OHP C@ FX_HIT_HP C!  HIT_BLOOD ;                           \ a dead body bleeds as well when it loses more
 
 FAST: FX_ITEMS_GET ( slot -- slot ) \ oItemsGet: the item's position before it is removed
   FROM-STACK  0 FX_SCENE_POINT  14 FX_DOWN -!  6 FX_KIND C!

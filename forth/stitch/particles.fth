@@ -1,6 +1,7 @@
 \ The words of forth/forth/game-particles.fth. X is the creature or thing; FX_ORIGIN and FX_DOWN say where the next particle begins, in pixels of the level.
 \ EFF_T has four small pictures, places 0-3, and four particles, 4-7: their kinds, 0 = free.
 WVAR FX_ORIGIN  WVAR FX_DOWN  WVAR H_X  WVAR H_Y  WVAR H_HP
+BVAR OLDNOISE  BVAR HIT_BY  BVAR FX_HIT_HP  
 BVAR EFF_SEEN  BVAR EFF_ANY  BVAR GIVEN  BVAR SPARE  BVAR LATE  BVAR LASTLATE  BVAR AREA_NUMBER  BVAR FX_KIND  BVAR FX_FLAMES  BVAR KAPALA_BLOOD  BVAR HUD_RELICS  BVAR FX_IN_LAVA  BVAR GEN_FLAGS  BVAR IG_COL  BVAR IG_ROW
 BFIELD OTYPE  BFIELD OSTATUS  BFIELD OFL  BFIELD OHP  BFIELD OFACE  BFIELD OTIMERH  BFIELD CPIC  BFIELD OANIM
 INLINE POINTS -          \ A and Y = how far right of and below its place: FX_ORIGIN, FX_DOWN
@@ -52,6 +53,7 @@ GBC: -
 INLINE DOOR BB-          \ ( bank n -- ) the door at DF00 + n + 1 of a cold bank
 NES: lda @1 | ldy @2 | jsr IG_FAR
 GBC: -
+PRIM CREATURE_HIT_BODY -  PRIM HIT_BLOOD -  PRIM HIT_LEAF -      \ the hit itself; X stays, its carry is the answer
 PRIM FX_ACTOR_POINT AY-  PRIM FX_SCENE_POINT A-  PRIM FX_EMIT A-  PRIM FX_NEW A-  PRIM FX_ICON -  PRIM FX_BLOOD -  PRIM FX_DROPS A-
 PRIM FX_RAISE A-  PRIM FX_SINK A-  PRIM FX_AT_HIM -  PRIM FX_BLEED AY-  PRIM FX_SCENE_SEND A-  PRIM FX_WET -C  PRIM FX_AT_IT -  PRIM FX_SWIMMER A-C  PRIM FX_STOMPED -  PRIM FX_CATCHES -  PRIM FX_SCENE_PART A-  PRIM FX_SHIFT_X A-
 : IT?        ( type -- f ) OTYPE C@ = ;

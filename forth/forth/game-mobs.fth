@@ -15,8 +15,6 @@ HEX HIDE
 7AFD CONSTANT H_HP_HI
 7AD7 CONSTANT H_VY_HI
 E0 CONSTANT T_SPIDER   \ MT_ in mobs.fth
-E1 CONSTANT T_GIANT
-E3 CONSTANT T_GHOST
 E4 CONSTANT T_SIGHT
 EE CONSTANT T_ARROW
 OANIM CONSTANT CPIC    \ picture list 1-74, with bit 7 awake but not seen yet, 0 none; mobs.fth does not use these four fields
