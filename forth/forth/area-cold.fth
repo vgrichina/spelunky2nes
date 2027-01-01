@@ -896,6 +896,9 @@ next_rider: tya
 done: rts
 span: .byte 20 0 15
 END-CODE
+CODE THAWED \ X = slot of a caveman who comes out of the ice
+  .fast THAWS thaw.fth rts   \ the rule: forth/stitch/thaw.fth
+END-CODE
 CODE ATHAW \ cavemen in the ice: when the cell goes, he is there, stunned for 200 steps. In the ice caves no other cavemen live, and those feel no blast, ray, wave or thing: MBLOW, area-ufo.fth
   lda AFMEN
   beq out
@@ -957,25 +960,7 @@ found:                 \ A = 0
   sta OYL,x
   lda GYL+1
   sta OYH,x
-  lda #MT_CAVEMAN
-  sta OTYPE,x
-  lda #$0A
-  sta OFL,x
-  lda #3
-  sta OHP,x
-  lda #1
-  sta OFACE,x
-  lda #2
-  sta OSTATUS,x
-  sta OVXH,x           \ 2.5
-  lda #$80
-  sta OVXL,x
-  lda #$FF
-  sta OSOURCE,x
-  lda #98
-  sta MSTAT,x
-  lda #200
-  sta MTIME,x
+  jsr THAWED
   txa
   ldy MCOUNT
   sta MORDER,y
