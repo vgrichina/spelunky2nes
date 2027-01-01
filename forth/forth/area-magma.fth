@@ -258,8 +258,8 @@ next: pla
 last: ldx AMINE
   rts
 END-CODE
-CODE AMAGMA \ the magma in slot X. If it goes, then by MREMOVE; as a man it stays in its slot: carry set
-  sec                  \ gone if its middle is more than 4 out of the view
+CODE MAGMA_FAR \ carry set: its middle is more than 4 out of the view
+  sec
   lda MXL
   sbc LOGICX
   tay
@@ -292,15 +292,11 @@ inx: sec
   adc #0
   bne far
   cpy #249
-  bcs far
-  lda MTIME,x
-  bne lives
-far: jmp gone
-lives: dec MTIME,x
-  jsr ASPLIT
-  lda #0
-  jsr MLOAD
-  jsr AMOVE
+  rts
+far: sec
+  rts
+END-CODE
+CODE MAGMA_SINKS \ after AMOVE: carry set, 4 over its middle is lava
   lda AWET
   and #2
   beq dry
@@ -317,21 +313,27 @@ lives: dec MTIME,x
   adc #4
   and #15
   bne far
-dry: lda OVYH,x
+dry: clc
+  rts
+far: sec
+  rts
+END-CODE
+CODE MAGMA_FALLS \ each has its own weight, up to a speed of 6
+  lda OVYH,x
   bmi falls
   cmp #6
-  bcs ceil
+  bcs no
 falls: ldy AREC
   clc
   lda OVYL,x
   adc weight-1,y
   sta OVYL,x
-  bcc ceil
+  bcc no
   inc OVYH,x
-ceil: lda MCT
-  beq side
-  lda OVYH,x
-  bpl side
+no: rts
+weight: .byte 26 51 77 102 128 154
+END-CODE
+CODE MAGMA_BOUNCES \ off a ceiling
   sec                  \ -vy * 4 / 5
   lda #0
   sbc OVYL,x
@@ -348,9 +350,9 @@ ceil: lda MCT
   sta OVYL,x
   lda MQX+1
   sta OVYH,x
-side: lda MCL
-  ora MCR
-  beq floor
+  rts
+END-CODE
+CODE MAGMA_TURNS \ off a wall, at half the speed
   lda OVXH,x
   ldy OVXL,x
   jsr AHALF
@@ -358,61 +360,16 @@ side: lda MCL
   sta OVXL,x
   lda MQX+1
   sta OVXH,x
-floor: lda MCB
-  beq burns
-  jsr AHALT
-  lda #AP_MAGMA+1
-  sta APIC,x
-burns: lda #8
-  jsr ASCORCH
-  jsr AFRAME
-  jsr AWETCELL
-  bcs gone
-  lda #8
-  jsr ASEAR
-  jsr AJOIN
-  lda MSTAT,x          \ its pictures
-  clc
-  adc #3
-  sta MSTAT,x
-  lda APIC,x
-  and #15
-  cmp #AP_MAGMA+1
-  lda MSTAT,x
-  bcs lies
-  cmp #40
-  bcc is
-  sbc #40
-  sta MSTAT,x
-is: clc
   rts
-gone: jsr MREMOVE
-  clc
+END-CODE
+CODE MAGMA_STEP \ the rule: forth/stitch/magma.fth
+  .fast MAGMA magma.fth rts
+END-CODE
+CODE AMAGMA \ the magma in slot X. If it goes, then by MREMOVE; as a man it stays in its slot: carry set
+  jsr MAGMA_STEP
+  lda MT
+  lsr a
   rts
-lies: cmp #70
-  bcc is
-  lda #0               \ a man, asleep until his turn, and the last one in the order
-  sta MSTAT,x
-  sta MTIME,x
-  sta OVYL,x
-  sta OVYH,x
-  lda #2
-  sta OVXH,x
-  sta OSTATUS,x
-  lda #128
-  sta OVXL,x
-  lda #1
-  sta OFACE,x
-  lda #AT_MAGMAMAN
-  sta OTYPE,x
-  lda #AP_MAGMAMAN
-  sta APIC,x
-  lda OFL,x
-  and #$FE
-  sta OFL,x
-  sec
-  rts
-weight: .byte 26 51 77 102 128 154
 END-CODE
 CODE AERUPTS \ A = its lives: magma where MXL .. MYH is. X = its slot, carry clear: no room, X stays. AMINE = X before
   pha
