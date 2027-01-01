@@ -422,28 +422,36 @@ put: sty N0
   jmp l
 out: rts
 END-CODE
-CODE TALK_WRITE \ a piece for the NMI, which may write 24 letters in a step. HUDLEN is 0
-  stx GSAVE
-  ldy TALKPOS
-  bne talking
-  jmp HUD_EXTRAS
-talking: lda PAUSED
-  lsr a
-  bcc p
-  cpy #7
-  bcs p
-  ldy #7               \ the status bar says PAUSED
-  sty TALKPOS
-p: cpy #6
-  bcc text
-  bne back
+CODE PIECE_GOES \ Y = its place, 0 to 3: 15 letters of HUDBUF for the NMI
+  lda places,y
+  sta HUDAT
+  lda #$20
+  sta HUDAT+1
+  lda #15
+  sta HUDLEN
   ldx GSAVE
   rts
-text: inc TALKPOS
-  lda #$5A             \ colours of its two lines
-  dey
-  beq colours
-  dey
+places: .byte $21 $30 $41 $50
+END-CODE
+CODE INKS_GO \ the colours of both lines, in HUDBUF
+  lda #$C0
+  sta HUDAT
+  lda #$23
+  sta HUDAT+1
+  lda #8
+  sta HUDLEN
+  ldx GSAVE
+  rts
+END-CODE
+CODE BAR_INKS \ A = the same colours everywhere
+  ldx #7
+c: sta HUDBUF,x
+  dex
+  bpl c
+  jmp INKS_GO
+END-CODE
+CODE TEXT_PIECE \ A = piece of the message, 0 to 3
+  tay
   tya
   lsr a
   sta GY
@@ -471,33 +479,10 @@ b: sta HUDBUF,x
   jsr TALK_LINE
   pla
   tay
-at: lda places,y
-  sta HUDAT
-  lda #$20
-  sta HUDAT+1
-  lda #15
-  sta HUDLEN
-  ldx GSAVE
-  rts
-colours: ldx #7
-c: sta HUDBUF,x
-  dex
-  bpl c
-ink: lda #$C0
-  sta HUDAT
-  lda #$23
-  sta HUDAT+1
-  lda #8
-  sta HUDLEN
-  ldx GSAVE
-  rts
-back: inc TALKPOS
-  tya
-  sec
-  sbc #7
+  jmp PIECE_GOES
+END-CODE
+CODE BAR_PIECE \ A = piece of the status bar, 0 to 3
   tay
-  cpy #4
-  beq last
   lda ends,y
   tax
   tya
@@ -523,8 +508,11 @@ letter: sta HUDBUF,y
   bpl i
   pla
   tay
-  jmp at
-last: ldx #7
+  jmp PIECE_GOES
+ends: .byte 14 29 44 29
+END-CODE
+CODE BAR_RETURNS
+  ldx #7
   ldy #7
   lda AREA_NUMBER
   bne k
@@ -543,8 +531,11 @@ k: lda HUD_INKS,y
   stx SHOWNMODE
   stx TALKPOS
   jsr HUD_CLEAR
-  jmp ink
-places: .byte $21 $30 $41 $50
-ends: .byte 14 29 44 29
+  jmp INKS_GO
+END-CODE
+CODE TALK_WRITE \ a piece for the NMI, which may write 24 letters in a step. HUDLEN is 0
+  stx GSAVE
+  .fast WRITES-ON writes.fth ldx GSAVE   \ the rule: forth/stitch/writes.fth
+  rts
 END-CODE
 DECIMAL
