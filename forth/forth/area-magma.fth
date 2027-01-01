@@ -625,14 +625,8 @@ third: lda #3
   adc #2
   rts
 END-CODE
-CODE AMAGMAMAN \ the magma man in slot X; carry set: he is gone
-  jsr ASPLIT
-  lda OHP,x
-  beq h1
-  dec OHP,x
-h1: lda #16
-  jsr MLOAD
-  lda OVXL,x           \ what he touches now, before he moves
+CODE MAN_LOOKS \ what he touches now, before he moves
+  lda OVXL,x
   pha
   lda OVXH,x
   pha
@@ -642,97 +636,9 @@ h1: lda #16
   sta OVXH,x
   pla
   sta OVXL,x
-  lda OHP,x
-  beq dies
-  lda #8
-  tay
-  jsr ASOLID
-  bcc stays
-dies: lda MSTAT,x
-  cmp #99
-  beq d2
-  lda #99
-  sta MSTAT,x
-  lda APIC,x
-  cmp #AP_MAGMAMAN+2
-  beq d2               \ a fly has struck him as he died
-  lda AREC             \ his pictures go on counting there
-  sta MTIME,x
-d2: jsr AHALT
-  lda #AP_MAGMAMAN+2
-  sta APIC,x
-stays: lda MCB
-  bne stands
-  lda #200             \ no floor under him: magma again
-  jsr ASPAWNS
-  lda MSTAT,x
-  bne ends
-  lda MTIME,x
-  bne ends
-  jsr splits
-ends: jsr MREMOVE
-  sec
   rts
-splits: lda #6         \ on the edge of a floor he becomes two
-  jsr MROLLN
-  cmp #0
-  bne no
-  jsr APLACE
-  lda OHP,x
-  jsr ASPAWNS
-  sec
-  rts
-no: clc
-  rts
-stands: lda MSTAT,x
-  beq idle
-  cmp #1
-  bne moves
-  lda MCL
-  ora MCR
-  beq w1
-  jsr AFLIP
-w1: ldy OFACE,x
-  lda speeds,y
-  sta OVXH,x
-  lda #128
-  sta OVXL,x
-  lda edges,y
-  ldy #16
-  jsr ASOLID
-  bcs w2
-  jsr rests
-w2: lda #100
-  jsr MROLLN
-  cmp #0
-  bne moves
-  jsr rests
-  jmp moves
-rests: lda #31
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
-  lda #0
-  sta MSTAT,x
-  sta OVXL,x
-  sta OVXH,x
-  rts
-idle: lda MTIME,x
-  beq walks
-  dec MTIME,x
-  bne moves
-walks: jsr MROLL
-  asl a
-  lda #0
-  rol a
-  sta OFACE,x
-  inc MSTAT,x
-  jsr splits
-  bcs ends
-moves: jsr AMOVE
-  jsr AINWALL
-  bcc free
+END-CODE
+CODE MAN_LIFTED \ out of a wall
   lda #2
   ora OSTATUS,x
   sta OSTATUS,x
@@ -745,46 +651,29 @@ moves: jsr AMOVE
   sbc #0
   sta OYH,x
   sta MYH
-free: lda MSTAT,x
-  cmp #98
-  bcs burns
-  lda OVXL,x
-  ora OVXH,x
-  beq p1
-  lda #1
-p1: clc
-  adc #AP_MAGMAMAN
-  sta APIC,x
-burns: lda #0
-  jsr ASCORCH
-  jsr AFRAME
-  jsr ABOMBS
-  lda #0
-  jsr ASEAR
-  lda APIC,x
-  cmp #AP_MAGMAMAN+2
-  bne counts
-  inc MTIME,x
-  lda MTIME,x
-  cmp #26
-  bcs ends2
-  clc
   rts
-ends2: jmp ends
-counts: ldy AREC
-  iny
-  tya
-  ldy APIC,x
-  cmp lengths-AP_MAGMAMAN,y
-  bcc c1
-  sbc lengths-AP_MAGMAMAN,y
-c1: sta AREC
-  jsr AJOIN
-  clc
+END-CODE
+CODE MAN_SPLITS \ carry set: he threw up magma with his own lives
+  lda #6
+  jsr MROLLN
+  cmp #0
+  bne no
+  jsr APLACE
+  lda OHP,x
+  jsr ASPAWNS
+  sec
   rts
-speeds: .byte $FE 1
-edges: .byte $FF 16
-lengths: .byte 8 12
+no: clc
+  rts
+END-CODE
+CODE MAN_STEP \ the rule: forth/stitch/magmaman.fth
+  .fast MAGMA-MAN magmaman.fth rts
+END-CODE
+CODE AMAGMAMAN \ the magma man in slot X; carry set: he is gone
+  jsr MAN_STEP
+  lda MT
+  lsr a
+  rts
 END-CODE
 CODE AFRESH \ not 0: the magma in slot X came out of the lava in this step and has had its turn: area-spurts.fth takes the bit away again
   lda APIC,x
