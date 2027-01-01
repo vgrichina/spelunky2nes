@@ -127,83 +127,39 @@ END-CODE
 CODE H_LEASH \ between his speeds and his move
   .fast LEASH leash.fth rts   \ the rule: forth/stitch/leash.fth
 END-CODE
-CODE BALL_PULLS \ X = slot, ORIG+1: it lies on something. It follows him
+ORIG 1 + CONSTANT BALL_RESTS
+CELL CONSTANT BALL_GAPX
+LASTCELL CONSTANT BALL_GAPY
+LASTPERP CONSTANT BALL_SIGN
+BOX2 CONSTANT BALL_TOXL
+BOX2 1 + CONSTANT BALL_TOXH
+BOX2 2 + CONSTANT BALL_TOYL
+BOX2 3 + CONSTANT BALL_TOYH
+OVXL CONSTANT BALL_VXL
+OVXH CONSTANT BALL_VXH
+OVYL CONSTANT BALL_VYL
+OVYH CONSTANT BALL_VYH
+H_VX CONSTANT H_VXL
+CODE BALL_APART \ X = slot. Carry: see BALL_FAR
   txa
   tay
-  jsr BALL_FAR
-  bcs far
-  lda ORIG+1
-  beq done
-still: lda #0
-  sta OVXL,x
-  sta OVXH,x
-done: rts
-far: lda ORIG+1
-  beq pull
-  lda CELL
-  cmp #$18
-  bcs pull
-  jsr half
-  lda OVXH,x
-  bne keep
-  lda OVXL,x
-  bpl slow             \ below 0.5
-keep: lda LASTPERP
-  bpl up
-  jsr turn
-  jmp up
-slow: jsr still
-  jmp up
-pull: lda BOX2
-  ora BOX2+1
-  bne to
-  jsr still
-  jmp up
-to: lda BOX2+2
-  ora BOX2+3
-  beq level
-  lda BOX2+3           \ the ball is above him
-  bpl own
-level: lda H_VX
-  ora H_VX+1
-  beq own
-  lda H_VX+1
-  eor BOX2+1
-  bmi own
-  lda H_VX
-  sta OVXL,x
-  lda H_VX+1
-  sta OVXH,x
-  jmp up
-own: lda OVXL,x
-  ora OVXH,x
-  beq kick
-  lda OVXH,x
-  eor BOX2+1
-  bpl up
-  jsr half
-  lda LASTPERP
-  bmi up
-  jsr turn
-  jmp up
-kick: lda #2
-  ldy BOX2+1
-  bpl k
-  lda #$FE
-k: sta OVXH,x
-up: lda LASTCELL
-  cmp #$18
-  bcc out
-  lda BOX2+3
-  bpl out
+  jmp BALL_FAR
+END-CODE
+CODE BALL_TURNS \ its speed across, the other way
+  sec
   lda #0
-  sta OVYL,x
-  sta OVYH,x
-out: rts
-half: lda OVXH,x       \ half of its size; LASTPERP: its sign
+  sbc OVXL,x
+  sta OVXL,x
+  lda #0
+  sbc OVXH,x
+  sta OVXH,x
+  rts
+END-CODE
+CODE BALL_HALVES \ half of the size of its speed across; BALL_SIGN: its sign
+  lda OVXH,x
   sta LASTPERP
   bpl plus
-  jsr turn
+  jsr BALL_TURNS
 plus: lda OVXL,x
   clc
   adc #1
@@ -213,14 +169,9 @@ plus: lda OVXL,x
 h: lsr OVXH,x
   ror OVXL,x
   rts
-turn: sec
-  lda #0
-  sbc OVXL,x
-  sta OVXL,x
-  lda #0
-  sbc OVXH,x
-  sta OVXH,x
-  rts
+END-CODE
+CODE BALL_PULLS \ X = slot, ORIG+1: it lies on something. It follows him
+  .fast BALL-FOLLOWS ball.fth rts   \ the rule: forth/stitch/ball.fth
 END-CODE
 \ --- behind IG_MOVE ---
 CODE BALL_STEP \ X = slot
