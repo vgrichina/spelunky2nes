@@ -281,28 +281,9 @@ clean: lda L_SPIKES    \ the carry is set
 red: sec
 no: rts
 END-CODE
-CODE FX_BLOODY \ X = a creature or the damsel, just deep and fast enough in spikes: oEnemy.gml 173, oDamsel.gml 147. X stays, carry set
-  ldy #4
-dry: lda OTYPE,x        \ `bloodless`
-  cmp none,y
-  beq out
-  dey
-  bpl dry
-  lda PTR
+CODE FX_SPIKED \ A and Y = x and y offsets in him: the spikes there get red. MXL and MYL of mobs.fth are his place. X and PTR stay
   pha
-  lda PTR+1
-  pha
-  ldy #0               \ the point that has met them: x+8, y+16
-  lda OTYPE,x
-  cmp #T_GIANT         \ x+16, y+16
-  bne n
-  iny
-n: cmp #T_DAMSEL       \ x, y+6
-  bne m
-  ldy #2
-m: tya
-  pha
-  lda down,y
+  tya
   clc
   adc 2
   pha
@@ -313,27 +294,35 @@ m: tya
   jsr PIXEL_CELL
   sta CELLY
   pla
-  tay
-  lda right,y
   clc
-  adc 0                \ MXL and MYL of mobs.fth
+  adc 0
   pha
   lda 1
   adc #0
   tay
   pla
   jsr PIXEL_CELL
+  sta CELLX
+  lda PTR
+  pha
+  lda PTR+1
+  pha
+  lda CELLX
   ldy CELLY
   jsr FX_REDDEN
   pla
   sta PTR+1
   pla
   sta PTR
-out: sec
   rts
-none: .byte T_SKELETON IT_VAMPIRE IT_TOMBLORD IT_SCARAB IT_DEADFISH
-right: .byte 8 $10 0
-down: .byte $10 $10 6
+END-CODE
+CODE FX_REDDENS
+  .fast REDDENS blood.fth rts   \ the rule: forth/stitch/blood.fth
+END-CODE
+CODE FX_BLOODY \ X = a creature or the damsel, just deep and fast enough in spikes. X stays, carry set
+  jsr FX_REDDENS
+  sec
+  rts
 END-CODE
 CODE REDDEN_UNDER \ the spikes round his feet. X stays
   txa
@@ -422,24 +411,17 @@ END-CODE
 CODE FX_CAVE_BLOW \ bank 23 MBLOW has already checked the ice immunity. Carry set for an accepted hit.
   .fast CAVE-BLOW caveblow.fth rts   \ the rule: forth/stitch/caveblow.fth
 END-CODE
-CODE FX_COUNT_BEAST \ X = dead creature, GTMP = its kill column. C000 caller: game-beasts.fth.
+CODE COUNT_ONE \ GTMP = the column, 255 at most. X stays
   ldy GTMP
-  inc ITEM_EPOCH
-  lda OSTATUS,x
-  and #$40
-  bne no
-  lda OFRAME,x
-  cmp #$FF             \ the terrain's kill; the mega mouth can also use that frame while turning
-  bne counts
-  cpy #COUNT_MEGAMOUTHS
-  bne no
-counts:
-  clc
   lda XCOUNTS,y
+  clc
   adc #1
   bcs no
   sta XCOUNTS,y
 no: rts
+END-CODE
+CODE FX_COUNT_BEAST \ X = dead creature, GTMP = its kill column. C000 caller: game-beasts.fth. X stays
+  .fast COUNTS-HIM blood.fth rts   \ the rule: forth/stitch/blood.fth
 END-CODE
 FAST: FX_SPILL \ GTMP = the list of pictures that the creature had which has just left slot X, or $80 + drops, + $40 from the middle of a wide one. X stays
   MODE C@ 1 AND IF EXIT THEN                                 \ on the way out nobody dies
