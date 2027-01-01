@@ -141,27 +141,10 @@ loop: ldy IG_J
   bne give
 more: inc IG_J
   ldx IG_CORDER,y
-  lda OXF,x
-  ldy OTYPE,x
-  cpy #IT_DAMSEL
-  beq lady
-  cmp #98
-  bcc loop
-  lda #8
-  bne at
-lady: cmp #2
-  beq her
-  cmp #99
-  bne loop
-her: lda #0
-at: sta IG_R           \ his middle is so much to the right of his place, and his feet 8 more under it
   cpx IG_HELD
   beq loop
-  lda OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
-  bne loop
+  .fast LIES? item-lies.fth lda IG_R     \ his middle is so much to the right of his place, and his feet 8 more under it
+  bmi loop
   lda IG_R
   clc
   adc OXL,x
