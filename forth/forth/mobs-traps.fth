@@ -111,26 +111,20 @@ CODE TBEAM \ measure the beam of trap TI; X stays
   adc #43
   tay
   lda TCOL,x
-  bpl goleft
-goright: iny
-  lda (MP),y
+  sta TU               \ bit 7: to the right
+go: iny
+  bit TU
+  bmi on
+  dey
+  dey
+on: lda (MP),y
   tax
   lda MSOLID,x
   bne wall
   inc TK
   lda TK
   cmp #6
-  bcc goright
-  bcs wall
-goleft: dey
-  lda (MP),y
-  tax
-  lda MSOLID,x
-  bne wall
-  inc TK
-  lda TK
-  cmp #6
-  bcc goleft
+  bcc go
 wall: lda TK           \ 16 * free cells, but at least 1
   asl a
   asl a
@@ -400,22 +394,16 @@ item: jsr TITEM
 out: rts
 END-CODE
 CODE TROCKFAR \ X = trap, only the boulder has moved. Carry set: not near this row, now or a step ago, when it was at most 8 higher or lower
-  lda TROW,x
-  .rep 4
-  lsr a
-  .end
-  sta TC+1
-  lda TROW,x
-  .rep 4
-  asl a
-  .end
+  txa
+  tay
+  jsr TROWAT
   sta TC
   sec
   lda $7FF6
   sbc TC
   tay
   lda $7FF7
-  sbc TC+1
+  sbc TY+1
   beq below
   cmp #$FF
   bne far
@@ -543,25 +531,22 @@ CODE TARROW \ trap TI fires
   sta OYH,x
   lda TCOL,y
   bpl left
-  lda #8
-  sta OVXH,x
-  lda TC
+  lda #8               \ its speed, and how far from the trap it starts
+  ldy #18
+  bne off
+left: lda #$F8
+  ldy #$FE
+off: sta OVXH,x
+  tya
   clc
-  adc #18
+  adc TC
   sta OXL,x
   lda TC+1
   adc #0
   sta OXH,x
-  jmp made
-left: lda #$F8
-  sta OVXH,x
-  lda TC
-  sec
-  sbc #2
-  sta OXL,x
-  lda TC+1
-  sbc #0
-  sta OXH,x
+  cpy #$80
+  bcc made
+  dec OXH,x
 made: jsr TMARKROWS    \ the traps after this one see the arrow already
   lda TI
   pha
@@ -575,10 +560,11 @@ made: jsr TMARKROWS    \ the traps after this one see the arrow already
   rts
 full: jmp TMARKROWS
 END-CODE
-CODE TRAPS_STEP
-  stx MSAVE
-  lda TCOUNT
-  beq nothing
+CODE TSEE \ the rows from A, Y down TK lines: which traps see what is there?
+  jsr TSPAN
+  jmp TTEST
+END-CODE
+CODE AT_CLEAR \ no trap has seen anything yet. Z clear: the map or a trap has changed
   lda #0
   sta TFROM
   ldx #11
@@ -589,24 +575,20 @@ clear: sta TMARK,x
   sta TALL
   lda MDIRTY
   ora TDIRTY
-  beq same
-  ldy #0
-  sty TDIRTY
-  jsr TCHANGED
-same: jsr TMARKROWS
-  lda TLOADED
-  beq nothing
-  lda H_DEAD
-  bne things
+  inx                  \ 0
+  stx TDIRTY
+  tay
+  rts
+END-CODE
+CODE AT_MOVES \ Z clear: he moves
   lda H_VX
   ora H_VX+1
   ora H_VY
   ora H_VY+1
-  bne moves
-things: jmp slots
-nothing: ldx MSAVE
   rts
-moves: lda H_HALF
+END-CODE
+CODE AT_HERO
+  lda H_HALF
   asl a
   sec
   sbc #1
@@ -634,11 +616,12 @@ n1: dec TB
   adc #7
   sta TK
   lda TU
-  jsr TSPAN
-  jsr TTEST
-slots: ldx $7FDC        \ LOOSE
+  jmp TSEE
+END-CODE
+CODE AT_BLOCKS
+  ldx $7FDC        \ LOOSE
 block: dex             \ push blocks that fall, collision with oMoveableSolid. $7D30: BFALL, how long it has been falling
-  bmi rock
+  bmi out
   lda $7D30,x
   beq block
   txa
@@ -658,18 +641,20 @@ block: dex             \ push blocks that fall, collision with oMoveableSolid. $
   sta TK
   lda H_BLOCKS+2,x
   ldy H_BLOCKS+3,x
-  jsr TSPAN
-  jsr TTEST
+  jsr TSEE
   pla
   tax
   bpl block
-rock: lda $7FFF         \ the boulder too, if it moves: objects/oArrowTrapTest.gml, collision with oBoulder. Its place and speed: BL_STATE of item-altar.fth
-  beq rest
+out: rts
+END-CODE
+CODE AT_BOULDER
+  lda $7FFF         \ the boulder too, if it moves: objects/oArrowTrapTest.gml, collision with oBoulder. Its place and speed: BL_STATE of item-altar.fth
+  beq out
   lda $7FF8
   ora $7FF9
   ora $7FFA
   ora $7FFB
-  beq rest
+  beq out
   lda #27
   sta TBW
   lda $7FF4
@@ -689,9 +674,11 @@ rock: lda $7FFF         \ the boulder too, if it moves: objects/oArrowTrapTest.g
   lda #31
   sta TK
   lda TU
-  jsr TSPAN
-  jsr TTEST
-rest: ldx #63
+  jmp TSEE
+out: rts
+END-CODE
+CODE AT_THINGS
+  ldx #63
 two: lda OFL,x
   ora OFL-1,x
   and TALL
@@ -712,7 +699,10 @@ two: lda OFL,x
 none: dex
   dex
   bpl two
-fire: ldy #0
+  rts
+END-CODE
+CODE AT_SHOOT
+  ldy #0
 each: cpy TCOUNT
   bcs done
   lda TMARK,y
@@ -724,8 +714,15 @@ each: cpy TCOUNT
   ldy TI
 no: iny
   bne each
-done: ldx MSAVE
+done: rts
+END-CODE
+CODE TRAPS_STEP
+  stx MSAVE
+  jsr go
+  ldx MSAVE
   rts
+go:
+  .fast ARROW-TRAPS arrow-traps.fth rts
 END-CODE
 CODE TRAPS_INIT \ after the level is made: its traps, and what of its things concerns them and the cavemen
   stx MSAVE
