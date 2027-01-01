@@ -630,6 +630,21 @@ new: sec
   jmp PAID
 no: rts
 END-CODE
+CODE LIGHT_THING \ carry set: thing X is one that he can take to the next level. X stays
+  ldy #light_end-light
+  lda OTYPE,x
+l: cmp light-1,y
+  beq yes              \ carry is set
+  dey
+  bne l
+  clc
+yes: rts
+light: .byte IT_ROCK IT_JAR T_SKULL T_ARROW IT_MACHETE IT_MATTOCK IT_PISTOL IT_WEBCANNON IT_TELEPORTER IT_SHOTGUN IT_BOW IT_KEY IT_MATTOCKHEAD IT_FLARE IT_SCEPTRE
+light_end:
+END-CODE
+CODE TAKES_ALONG
+  .fast LEAVES-WITH leavewith.fth rts   \ the rule: forth/stitch/leavewith.fth
+END-CODE
 CODE LEAVE-WITH \ through the exit: all money counts at once, and light things come along
   clc
   .rep 2
@@ -656,34 +671,12 @@ CODE LEAVE-WITH \ through the exit: all money counts at once, and light things c
   lda #$FF
   sta HELD
   sta HELD+1
-  lda #0
-  sta OHOLDER,y
-  lda OTYPE,y
-  cmp #IT_BOMB
-  beq bomb
   stx XSAVE
-  ldx #light_end-light
-l: cmp light-1,x
-  beq take
-  dex
-  bne l
+  tya
+  tax
+  jsr TAKES_ALONG
   ldx XSAVE
 no: rts
-take: ldx XSAVE
-  sta CARRY
-  bne away
-bomb: lda OTIMERL,y    \ one that does not burn goes back into his bag
-  ora OTIMERH,y
-  bne no
-  lda BOMBS
-  cmp #99
-  bcs away
-  inc BOMBS
-away: lda #0
-  sta OTYPE,y
-  rts
-light: .byte IT_ROCK IT_JAR T_SKULL T_ARROW IT_MACHETE IT_MATTOCK IT_PISTOL IT_WEBCANNON IT_TELEPORTER IT_SHOTGUN IT_BOW IT_KEY IT_MATTOCKHEAD IT_FLARE IT_SCEPTRE
-light_end:
 END-CODE
 CODE HER_DOOR \ carry set: he is at an exit, GX is its middle. X = what he holds
   jsr AT_EXIT
