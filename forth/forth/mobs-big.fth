@@ -414,14 +414,10 @@ stomp: jsr MSTOMP
   bcc vx
   lda #$FE
 vx: sta OVXH,x
-  lda OHP,x
-  sec
-  sbc MT
-  sta OHP,x
+  jsr MLESS
   beq dies
   bpl far
-dies: lda #99
-  sta MSTAT,x
+dies: inc MSTAT,x     \ 99
 far: rts
 side: jsr MHURT
   bcc far

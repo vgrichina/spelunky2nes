@@ -1376,15 +1376,14 @@ down: jsr MFIFTH
   sta H_VY
   lda #$FA
   sbc MQX+1
-  sta H_VY+1
-  jmp damage
+  jmp up
 rising: lda MQX
   sta H_VY
   lda MQX+1
   clc
   adc #$FA
-  sta H_VY+1
-damage: lda H_FALL     \ 1 + fall / 16
+up: sta H_VY+1
+  lda H_FALL     \ 1 + fall / 16
   lsr a
   lsr a
   lsr a
@@ -1493,6 +1492,16 @@ CODE MOVERLAP \ carry set: the box touches that of the living hero; needs MDIST
 far: clc
   rts
 END-CODE
+CODE MLESS \ OHP - MT after a stomp, no lower than -128; carry set: none below 0
+  lda OHP,x
+  sec
+  sbc MT
+  bcs lives            \ no lower than -128, as ALESS
+  bmi lives
+  lda #$80
+lives: sta OHP,x
+  rts
+END-CODE
 CODE MTOUCH \ touch() for snake, bat, spiders and skeleton; needs MDIST
   jsr MOVERLAP
   bcc far
@@ -1511,10 +1520,7 @@ air: lda MDYL
   cmp #8
   bcs side
 stomp: jsr MSTOMP
-  lda OHP,x
-  sec
-  sbc MT
-  sta OHP,x
+  jsr MLESS
   beq kill
   bcs far
 kill: lda #1

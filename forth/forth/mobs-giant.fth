@@ -167,7 +167,10 @@ stomp: jsr MSTOMP
   lda OHP,x
   sec
   sbc MT
-  sta OHP,x
+  bcs lives            \ no lower than -128, as ALESS
+  bmi lives
+  lda #$80
+lives: sta OHP,x
   beq dies
   bpl far
 dies: lda #16
