@@ -444,49 +444,14 @@ l: sta SC_EVENT,y
   sta SC_SEED
   rts
 END-CODE
-CODE SC_GIVE \ the cups, oHighscores.gml 34-105
-  stx TL_X
+BESTS 5 + CONSTANT BEST_KILLS
+BESTS 6 + CONSTANT BEST_KILLS_HI
+BESTS 7 + CONSTANT BEST_SAVES
+BESTS 8 + CONSTANT BEST_SAVES_HI
+SC_PRIZES 2 + CONSTANT CUP_KILLS
+SC_PRIZES 3 + CONSTANT CUP_SAVES
+CODE CUP_MONEY
   ldx #0
-  ldy #0
-  jsr money
-  inx
-  ldy #0               \ the time: 600 seconds are gold, 720 silver, below 960 bronze
-  lda BESTS+3
-  ora BESTS+4
-  beq t
-  jsr time
-t: tya
-  sta SC_PRIZES+1
-  ldy #0
-  lda BESTS+6          \ killed: 80 100 120
-  bne three
-  lda BESTS+5
-  cmp #80
-  bcc k
-  iny
-  cmp #100
-  bcc k
-  iny
-  cmp #120
-  bcc k
-three: ldy #3
-k: sty SC_PRIZES+2
-  ldy #0
-  lda BESTS+8          \ saved: 4 6 8
-  bne all
-  lda BESTS+7
-  cmp #4
-  bcc s
-  iny
-  cmp #6
-  bcc s
-  iny
-  cmp #8
-  bcc s
-all: ldy #3
-s: sty SC_PRIZES+3
-  ldx TL_X
-  rts
 money: lda BESTS       \ 50000 = C350, 100000 = 186A0, 200000 = 30D40
   cmp lows,x
   lda BESTS+1
@@ -499,6 +464,15 @@ money: lda BESTS       \ 50000 = C350, 100000 = 186A0, 200000 = 30D40
   bne money
 m: stx SC_PRIZES
   rts
+lows: .byte $50 $A0 $40
+mids: .byte $C3 $86 $0D
+highs: .byte 0 1 3
+END-CODE
+CODE CUP_TIME \ 600 seconds are gold, 720 silver, below 960 bronze
+  ldy #0
+  lda BESTS+3
+  ora BESTS+4
+  beq u
 time: lda BESTS+3
   cmp ltimes,y
   lda BESTS+4
@@ -507,12 +481,19 @@ time: lda BESTS+3
   iny
   cpy #3
   bne time
-u: rts
-lows: .byte $50 $A0 $40
-mids: .byte $C3 $86 $0D
-highs: .byte 0 1 3
+u: sty SC_PRIZES+1
+  rts
 ltimes: .byte $C0 $D1 $59
 htimes: .byte 3 2 2
+END-CODE
+CODE SC_CUPS
+  .fast CUPS cups.fth rts   \ the rule: forth/stitch/cups.fth
+END-CODE
+CODE SC_GIVE \ the cups, oHighscores.gml 34-105
+  stx TL_X
+  jsr SC_CUPS
+  ldx TL_X
+  rts
 END-CODE
 CODE SC_SHAKES \ oHighscores 3_0: every second step 1-8 lines up
   ldy #0
