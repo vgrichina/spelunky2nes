@@ -1,0 +1,21 @@
+\ The barrier of the aliens' ship and its emitter: bank 45, area-cold.fth. EMR: row of the emitter, 0 none, bit 7: it has burst.
+BVAR EMR  BVAR AOFF  BVAR SHAKE_COUNT  WVAR H_HP  WVAR H_INVINCIBLE
+PRIM BARRIER_PLACE -  PRIM BARRIER_HOLDS -C  PRIM BARRIER_STRUCK -C  PRIM BARRIER_AT_HIM -C
+PRIM BARRIER_THROWS_HIM -  PRIM BARRIER_THINGS -  PRIM BARRIER_CLEARS -
+CALLED BURSTS
+: BURSTS         \ its cells go at once, or later, when there is room for them
+  EMR C@ 128 OR EMR C!  14 SOUND!
+  SHAKE_COUNT C@ 10 U< IF 10 SHAKE_COUNT C! THEN  BARRIER_CLEARS ;
+: BURNS-HIM      \ one life, a dead man none
+  BARRIER_THROWS_HIM
+  H_HP @ 1- 0< IF EXIT THEN
+  H_HP @ 1- H_HP !  H_HP @ 0= IF 1 H_DEAD C! THEN ;
+: BARRIER
+  EMR C@ 0= IF EXIT THEN
+  EMR C@ C>S 0< IF BARRIER_CLEARS EXIT THEN
+  BARRIER_PLACE
+  AOFF C@ IF BURSTS EXIT THEN                                          \ their boss is dead
+  BARRIER_HOLDS 0= IF BURSTS EXIT THEN
+  BARRIER_STRUCK IF BURSTS EXIT THEN
+  H_INVINCIBLE @ 0= IF  BARRIER_AT_HIM IF BURNS-HIM THEN  THEN
+  BARRIER_THINGS ;

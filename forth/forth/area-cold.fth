@@ -315,38 +315,24 @@ CODE ACLEAR_CELL \ remove the cell and restore the cave pattern at its coordinat
   sta (LISTP),y
   rts
 END-CODE
-CODE ABARRIER \ the emitter and what is below it
+CODE BARRIER_PLACE \ of the emitter
   lda EMR
-  bne there
-  rts
-there: bpl whole
-  jmp broken
-whole: sta CR
+  sta CR
   lda EMC
   sta CC
   jsr APLACED
-  jsr APIXELS
-  lda AOFF
-  bne off
+  jmp APIXELS
+END-CODE
+CODE BARRIER_HOLDS \ carry set: too far from him to matter, or it still stands on something
   lda #8
   jsr AWITHIN
-  bcs holds
+  bcs out
   ldx #0
-  jsr ASTANDS
-  bcs holds
-off: lda EMR
-  ora #$80
-  sta EMR
-  lda #14              \ sndSmallExplode
-  sta OLDNOISE
-  lda SHAKE_COUNT
-  cmp #10
-  bcs shaken
-  lda #10
-  sta SHAKE_COUNT
-shaken:
-  jmp broken
-holds: jsr APIXELS     \ ASTANDS has used its place
+  jmp ASTANDS
+out: rts
+END-CODE
+CODE BARRIER_STRUCK \ carry set: a bullet or something fast hits the emitter. Else RN = how many are near, and the box is that of the barrier
+  jsr APIXELS     \ ASTANDS has used its place
   lda #16
   sta GW
   sta GH
@@ -392,7 +378,7 @@ near2: jsr ACLASSOF
   bcc next
 strikes: jsr AOVERY
   bcc next
-  bcs off
+  rts
 hits: lda OTYPE,x
   cmp #MT_BULLET
   beq strikes
@@ -425,14 +411,17 @@ o2: lda #9
   sta GW
   lda #48
   sta GH
-  lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne things
+  clc
+  rts
+END-CODE
+CODE BARRIER_AT_HIM \ carry set: he is in it
   jsr AHIS
   jsr AOVERX
-  bcc things
-  jsr AOVERY
-  bcc things
+  bcc out
+  jmp AOVERY
+out: rts
+END-CODE
+CODE BARRIER_THROWS_HIM
   sec                  \ to the side of the emitter where he is
   lda GXL
   sbc #3
@@ -456,15 +445,10 @@ bites: sta H_VX+1
   sta H_VY+1
   lda #30
   sta H_INVINCIBLE
-  lda H_HP+1
-  bmi things
-  ora H_HP
-  beq things
-  dec H_HP
-  bne things
-  lda #1
-  sta H_DEAD
-things: lda RN
+  rts
+END-CODE
+CODE BARRIER_THINGS \ it throws things and creatures; a bullet or web ends here
+  lda RN
   beq out
   ldx #0
 each: jsr ACLASSOF
@@ -525,9 +509,11 @@ t1: lda #3             \ always to the left
   sta MHOLDS
   sta MHOLDS+1
 t2: rts
-broken: lda QCOUNT     \ four cells at once, when there is room
+END-CODE
+CODE BARRIER_CLEARS
+  lda QCOUNT     \ four cells at once, when there is room
   cmp #21
-  bcs out
+  bcs full
   lda EMR
   and #$7F
   sta CR
@@ -546,7 +532,10 @@ stays: inc CR
   bne clears
   lda #0
   sta EMR
-  rts
+full: rts
+END-CODE
+CODE ABARRIER \ the emitter and what is below it. The rule: forth/stitch/barrier.fth
+  .fast BARRIER barrier.fth rts
 END-CODE
 CODE ANEARS \ TXL = x of the one in slot X (X stays): carry set, less than 6 from a ready spring: MROW = which one of the list, GYL = its y + 12. Y = RN, or MROW to look for the next: two can stand in one column
   dey
