@@ -1209,76 +1209,7 @@ held: lda OFL,x
   bne handled
 carry: cpx IG_HELD
   bne visible
-  lda H_FACE+1
-  bmi heldleft
-  lda H_X
-  clc
-  adc #4
-  sta OXL,x
-  lda H_X+1
-  adc #0
-  jmp heldx
-heldleft:
-  lda H_X
-  sec
-  sbc #4
-  sta OXL,x
-  lda H_X+1
-  sbc #0
-heldx: sta OXH,x
-  lda IG_TYPE            \ light things 2 below his middle, jars and skulls at it, dice 2 above it, others 4
-  cmp #IT_DICE
-  beq die
-  cmp #IT_JAR
-  beq middle
-  cmp #IT_SKULL
-  beq middle
-  cmp #IT_GOLDIDOL
-  beq middle
-  jsr IG_HEAVY_REG
-  lda #2
-  bcc duck
-  lda #252
-  bne duck
-middle: lda #0
-  beq duck
-die: lda #254
-duck:                    \ 2 lower while he ducks and is slower than 2, jars and skulls 4
-  ldy H_STATE
-  cpy #12
-  bne heldy
-  ldy H_VX+1
-  cpy #2
-  bcc low
-  cpy #255
-  beq low
-  cpy #254
-  bne heldy
-  ldy H_VX
-  beq heldy
-low: clc
-  adc #2
-  cmp #2
-  bne heldy
-  ldy IG_TYPE
-  cpy #IT_GOLDIDOL
-  beq heldy
-  asl a
-heldy: ldy H_Y+1
-  cmp #128
-  bcc lower
-  dey
-lower: clc
-  adc H_Y
-  sta OYL,x
-  tya
-  adc #0
-  sta OYH,x
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
+  .fast CARRIED item-carry.fth lda #0
   jmp handled
 visible: lda IG_TYPE
   cmp #IT_ROPETHROW
