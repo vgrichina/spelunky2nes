@@ -3538,115 +3538,12 @@ fallback:
   lda H_HIT
 hit: rts
 END-CODE
-CODE H_HANG_INPUT
-  lda H_COL
-  and #4
-  bne count
-  lda H_HANG
-  bne count
-  lda H_Y+1
-  bne ground
-  lda H_Y
-  cmp #17
-  bcc count
-ground: lda H_STATE
-  sec
-  sbc #10
-  cmp #4
-  bcc count
-  jsr H_HANG_DIR
-  lda H_DIR
-  beq arrow
-  \ L+ jsr HL_TREE
-  \ L+ bcs ledge
-  lda #1
-  sta H_TEST_MASK
-  lda H_GEAR_LO
-  and #HG_GLOVES
-  beq ordinaryledge
-  lda H_VY+1
-  bmi ordinaryledge
-  ora H_VY
-  bne ledge
-ordinaryledge:
-  lda #0
-  ldy #9
-  jsr H_POINT_REG
-  bne arrow
-  lda H_DIR
-  ldy #247
-  jsr H_POINT_REG
-  bne arrow
-ledge:
-  jsr H_LEDGE_TWO
-  beq arrow
-  jsr H_SNAP_Y
-  jsr H_HANG_ON
-arrow: jsr H_ARROW_HANG
-count:
-  lda H_HANG
-  beq check
-  dec H_HANG
-check:
-  lda H_STATE
-  cmp #23
-  bne done
-  jsr H_GEAR_DISARM
-  lda H_JP
-  beq side
-  lda H_INPUT
-  and #4
-  bne drop
-  lda H_FACE+1
-  bmi leftface
-  lda H_INPUT
-  and #2
-  bne depart
-  jmp jump
-leftface:
-  lda H_INPUT
-  and #1
-  bne depart
-jump:
-  lda #15
-  sta H_STATE
-  lda H_AY+1
-  sec
-  sbc #4
-  sta H_AY+1
-  lda H_FACE+1
-  bmi jumpr
-  lda H_X
-  sec
-  sbc #2
-  sta H_X
-  bcs timer
-  dec H_X+1
-  jmp timer
-jumpr:
-  lda H_X
-  clc
-  adc #2
-  sta H_X
-  bcc timer
-  inc H_X+1
-timer: lda #3
-  sta H_HANG
-  jmp side
-depart: lda #3
-  bne fall
-drop: lda H_GEAR_LO
-  and #HG_GLOVES
-  beq barehands
-  lda #10
-  bne fall
-barehands: lda #5
-fall:
-  sta H_HANG
-  lda #16
-  sta H_STATE
-  dec H_AY+1
-side:
+CODE H_IN_TREE \ carry set: a tree to hold on to, only for the later hero
+  \ L+ jmp HL_TREE
+  clc \ L-
+  rts \ L-
+END-CODE
+CODE H_HELD \ carry set: what he holds is still there
   \ The hang reaches one pixel past the usual collision face.
   stx XS
   jsr H_BODY
@@ -3703,24 +3600,24 @@ line: lda #1
   jsr H_COLUMN_FLAGS
   \ L+ jsr HL_SOLID
   and #1
-  bne done
+  bne held
   lda H_NEARCOUNT
   cmp #255
   beq general
   jsr H_SWEEP_MOVABLE
-  bne done
+  bne held
   beq lost
 general: jsr H_QUERY
   ldx XS
   lda H_HIT
-  bne done
-lost:
-  lda #16
-  sta H_STATE
-  dec H_AY+1
-  lda #4
-  sta H_HANG
-done: rts
+  bne held
+lost: clc
+  rts
+held: sec
+  rts
+END-CODE
+CODE H_HANG_INPUT \ the rule: forth/stitch/hanging.fth
+  .fast HANGING hanging.fth rts
 END-CODE
 CODE H_ALIGNED_HIT \ carry clear if the hero is within 3 pixels of ladder centre.
   lda H_HITX
