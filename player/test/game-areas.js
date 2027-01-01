@@ -20,6 +20,13 @@ Module._load = function (name, ...rest) {
     c.resting = resting; c.behind = (k, w, i) => k === K.smashTrap ? behind(k, w, i) : undefined;                 // only a trap that leaves its cell shows what was behind it
     c.after = w => { after?.(w); if (w.hasLava && w.level < 16) { temple.lavaTakes(w); temple.ropesBurn(w); }
       if (w.goldDoor >= 0) { temple.goldDoor(w); if (/^The sceptre/.test(w.message)) { w.say = SAYS.fits; w.message = ''; } } };
+    // a look wakes all hawkmen near him; the console only those it has loaded, and just after he was put somewhere one may not be: world.missed of game.js
+    { const { step } = c; c.step = (o, w) => {
+      if (o.type !== 'sight') return step(o, w);
+      const asleep = w.objects.filter(p => p.type === 'hawkman' && !p.dead && p.status < 2).map(p => [p, p.status]);
+      step(o, w);
+      for (const [p, status] of asleep) if (p.status === 2 && w.missed?.(p)) p.status = status;
+    }; }
     { const { after } = c; c.after = w => { after(w); if (w.level > 8 && w.level < 13) cold(w); require('../../reference/area-jungle').udjat(w); if (w.level > 8) return; if (w.idolTaken === w.time) jungle.graveGhost(w);   // after the creatures, like the ghost of an altar
      
       const cells = w.settled ?? 0, hid = Object.keys(w.hidden ?? {}).length; jungle.after(w); if (Object.keys(w.hidden ?? {}).length < hid) saw('something behind a falling cell'); if (w.settled > cells) saw('water and plants that lose their hold', w.settled - cells); }; }
