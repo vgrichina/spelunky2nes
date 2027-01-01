@@ -3625,199 +3625,38 @@ CODE H_P9 \ solid point at dx=A, dy=9.
   ldy #9
   jmp H_POINT_REG
 END-CODE
-CODE H_FRICTION
-  lda #3
-  sta H_XF
-  lda #6
-  sta H_YF
-  lda H_STATE
-  cmp #14
-  bne run
-  lda #3
-  sta H_YF
-  jmp ground
-run:
-  lda H_RUN
-  beq duck
-  jsr H_IS_GROUND
-  bcs duck
-  lda H_RUNHELD+1
-  bne direction
-  lda H_RUNHELD
-  cmp #10
-  bcc duck
-direction:
-  lda H_INPUT
-  and #3
-  beq duck
-  and #2
-  beq accelerateR
-  lda H_VX
-  sec
-  sbc #26
-  sta H_VX
-  bcs fast
-  dec H_VX+1
-  jmp fast
-accelerateR:
-  lda H_VX
-  clc
-  adc #26
-  sta H_VX
-  bcc fast
-  inc H_VX+1
-fast: lda #6
-  sta H_LIMIT+1
-  lda #0
-  sta H_LIMIT
-  lda #5
-  sta H_XF
-  jmp web
-duck:
-  lda H_STATE
-  cmp #12
-  bne air
+CODE H_SPEED \ A = whole pixels he moves sideways in a step
   jsr H_ABSVX
-  cpy #2
-  bcc ducklimit
-  lda H_INPUT          \ down to run: characterStepEvent.gml 708-719
-  and #3
-  bne direction
+  tya
+  rts
+END-CODE
+CODE H_SLOWS \ ducking: 0.6 of his speed, and none below half a pixel
   lda #4
   jsr H_MULVX
   cpy #128
-  bcs duckstop
+  bcs stop
   cpy #0
-  bne duckstore
+  bne store
   cmp #128
-  bcs duckstore
-duckstop: lda #0
+  bcs store
+stop: lda #0
   tay
-duckstore: sta H_VX
+store: sta H_VX
   sty H_VX+1
-ducklimit:
-  lda #0
-  sta H_XF
-  sta H_LIMIT
-  lda #3
-  sta H_LIMIT+1
-  jmp web
-air:
-  lda H_STATE
-  sec
-  sbc #15
-  cmp #2
-  bcs web
-  lda #4
-  sta H_XF
-web:
+  rts
+END-CODE
+CODE H_IN_WEB \ not 0: in a web; in the later levels water sets H_YF too
   jsr H_CENTER_FLAGS \ L-
   \ L+ jsr HL_FLUID
   and #32
-  beq ground
-  lda #0
-  sta H_XF
-  sta H_YF
-  sta H_FALL
-  sta H_FALL+1
-ground:
+  rts
+END-CODE
+CODE H_SLIPS \ on ice, later levels only
   \ L+ jsr HL_SLIP
-  lda H_STATE
-  sec
-  sbc #10
-  cmp #4
-  bcs flip
-  lda H_STATE
-  cmp #11
-  bne pushzero
-  \ Left bit is pad 2 but contact 1; tests are distinct below.
-  lda H_INPUT
-  and #2
-  beq pushR
-  lda H_COL
-  and #1
-  bne pushinc
-pushR:
-  lda H_INPUT
-  and #1
-  beq pushzero
-  lda H_COL
-  and #2
-  beq pushzero
-pushinc: inc H_PUSH
-  jmp walklimit
-pushzero:
-  lda #0
-  sta H_PUSH
-  sta H_PUSH+1
-walklimit:
-  lda H_JUMP
-  ora H_RUN
-  bne fliptest
-  lda H_INPUT
-  and #4
-  bne fliptest
-  lda #0
-  sta H_LIMIT
-  lda #3
-  sta H_LIMIT+1
-fliptest:
-  lda H_STATE
-  cmp #12
-  bne flip
-  jsr H_ABSVX
-  cpy #3
-  bcs flip
-  lda H_FACE+1
-  bmi fl
-  lda H_INPUT
-  and #1
-  jmp directionok
-fl: lda H_INPUT
-  and #2
-directionok:
-  beq flip
-  lda #0
-  jsr H_P9
-  beq flip
-  lda H_FACE
-  jsr H_P9
-  bne flip
-  lda #24
-  sta H_STATE
-  lda #11
-  sta H_DUCKFRAMES
-flip:
-  lda H_STATE
-  cmp #24
-  bne clamp
-  lda H_PREVX
-  sta H_X
-  lda H_PREVX+1
-  sta H_X+1
-  lda H_PREVY
-  sta H_Y
-  lda H_PREVY+1
-  sta H_Y+1
-  lda #0
-  .rep 8
-  sta H_VX+I
-  .end
-  sta H_GRAV
-  sta H_GRAV+1
-clamp:
-  lda H_FLIGHT
-  and #3
-  beq pushclamp
-  lda #2
-  sta H_YF
-pushclamp:
-  lda H_PUSH
-  cmp #101
-  bcc done
-  lda #100
-  sta H_PUSH
-done: rts
+  rts
+END-CODE
+CODE H_FRICTION \ the rule: forth/stitch/friction.fth
+  .fast FRICTION friction.fth rts
 END-CODE
 CODE H_CLAMP_REG \ signed A,Y against positive H_N
   sty H_MULSIGN

@@ -1,0 +1,36 @@
+\ How the hero speeds up and what slows him: running, ducking, webs and water, pushing; the flip over an edge. hero.fth
+\ H_XF, H_YF: numbers of the factors his speed is multiplied by; H_LIMIT: the highest speed, in 256ths of a pixel.
+BVAR H_STATE  BVAR H_INPUT  BVAR H_COL  BVAR H_RUN  BVAR H_JUMP  BVAR H_XF  BVAR H_YF  BVAR H_FLIGHT  BVAR H_DUCKFRAMES
+WVAR H_X  WVAR H_Y  WVAR H_PREVX  WVAR H_PREVY  WVAR H_VX  WVAR H_LIMIT  WVAR H_RUNHELD  WVAR H_FALL  WVAR H_PUSH  WVAR H_FACE  WVAR H_GRAV
+PRIM H_IS_GROUND -N  PRIM H_IS_AIR -N  PRIM H_SPEED -B  PRIM H_SLOWS -  PRIM H_IN_WEB -T  PRIM H_SLIPS -  PRIM H_P9 A-T  PRIM H_STOP_NATIVE -
+CALLED SPEEDS-UP
+: SPEEDS-UP
+  H_INPUT C@ 2 AND IF 26 H_VX -! ELSE 26 H_VX +! THEN  1536 H_LIMIT !  5 H_XF C! ;
+: PACE           \ he runs once the button was held for 10 steps
+  H_RUN C@ IF  H_IS_GROUND IF  H_RUNHELD @ 10 U< 0= IF  H_INPUT C@ 3 AND IF SPEEDS-UP EXIT THEN  THEN  THEN  THEN
+  H_STATE C@ 12 = IF
+    H_SPEED 2 U< 0= IF  H_INPUT C@ 3 AND IF SPEEDS-UP EXIT THEN  H_SLOWS  THEN
+    0 H_XF C!  768 H_LIMIT ! EXIT
+  THEN
+  H_IS_AIR IF 4 H_XF C! THEN ;
+: WEBS           H_IN_WEB IF 0 H_XF C!  0 H_YF C!  0 H_FALL ! THEN ;
+: PUSHES         \ for how many steps he walks against something
+  H_STATE C@ 11 = IF
+    H_INPUT C@ 2 AND IF  H_COL C@ 1 AND IF H_PUSH C@ 1+ H_PUSH C! EXIT THEN  THEN
+    H_INPUT C@ 1 AND IF  H_COL C@ 2 AND IF H_PUSH C@ 1+ H_PUSH C! EXIT THEN  THEN
+  THEN  0 H_PUSH ! ;
+: WALK-LIMIT
+  H_JUMP C@ IF EXIT THEN  H_RUN C@ IF EXIT THEN  H_INPUT C@ 4 AND 0= IF 768 H_LIMIT ! THEN ;
+: FLIPS          \ ducks at an edge and goes on: ground below his middle, none ahead
+  H_STATE C@ 12 = 0= IF EXIT THEN  H_SPEED 3 U< 0= IF EXIT THEN
+  H_FACE @ 0< IF  H_INPUT C@ 2 AND 0= IF EXIT THEN  ELSE  H_INPUT C@ 1 AND 0= IF EXIT THEN  THEN
+  0 H_P9 0= IF EXIT THEN  H_FACE C@ H_P9 IF EXIT THEN
+  24 H_STATE C!  11 H_DUCKFRAMES C! ;
+: FRICTION
+  3 H_XF C!  6 H_YF C!
+  H_STATE C@ 14 = IF 3 H_YF C! ELSE PACE WEBS THEN
+  H_SLIPS
+  H_IS_GROUND IF PUSHES WALK-LIMIT FLIPS THEN
+  H_STATE C@ 24 = IF  H_PREVX @ H_X !  H_PREVY @ H_Y !  H_STOP_NATIVE  0 H_GRAV !  THEN
+  H_FLIGHT C@ 3 AND IF 2 H_YF C! THEN
+  H_PUSH C@ 101 U< 0= IF 100 H_PUSH C! THEN ;
