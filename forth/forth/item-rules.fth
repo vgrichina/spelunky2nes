@@ -469,45 +469,10 @@ CODE IG_ADOPT
   lda #0
   sta IG_SCAN_KIND
   ldx #0
-loop: lda OTYPE,x
+loop:
+  .fast LISTED item-listed.fth lda IG_SPEED
   beq next
-  lda OFL,x
-  and #1
-  beq next
-  lda OFL,x
-  and #18
-  bne next
-  lda OTYPE,x
-  jsr IG_CANONICAL
-  cmp #IT_ARROW
-  bne normal
-  lda OANIM,x
-  cmp #1
-  bne adopt
-  sta IG_SCAN_KIND
-  bne next
-normal:
-  cmp #IT_ROCK
-  bcc next
-  cmp #IT_RUBYBIG+1
-  bcc adopt
-  cmp #IT_SKULL
-  beq adopt
-  cmp #IT_GOLDIDOL
-  beq adopt
-  cmp #IT_DICE
-  bcc nugget
-  cmp #IT_PARAPICKUP+1
-  bcc adopt
-nugget: cmp #IT_GOLDNUGGET
-  beq adopt
-  cmp #IT_FLARECRATE
-  beq adopt
-  cmp #IT_GOLDCHUNK
-  bcc next               \ and no diamond: one without the mark is listed already, see below
-  cmp #IT_DIAMOND
-  bcs next
-adopt: lda OSOURCE,x
+  lda OSOURCE,x
   cmp #255
   beq made
   bit IG_SCAN_KIND
