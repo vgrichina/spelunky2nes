@@ -329,6 +329,7 @@ function step(o,w){
             o.status=99;
             if(o.spearDeath){o.spearDeath=false;die(o,w);}
         }
+        if(o.type==='shopkeeper'&&o.status>=98)disarm(o,w);     // oShopkeeper.gml 566: also after a whip has met one without lives
         return;
     }
     if(o.type==='snake'){

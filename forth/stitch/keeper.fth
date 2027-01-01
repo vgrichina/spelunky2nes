@@ -1,7 +1,7 @@
 \ The shopkeeper's rules: oShopkeeper.gml, reference/creatures.js. Bank 23, mobs-shop.fth.
 \ STATUS: 0 waits, 1 walks, 2 attacks, 3 has been thrown off, 4 pauses, 5 follows a customer, 98 lies stunned, 99 dead.
 PAIR MDY MDYL MDYH  BVAR MTHIEF  BVAR MMURDER  BVAR MKSHOP  BVAR MCOST
-PRIM MKSTANDS -C  PRIM MKDIES -  PRIM MSTUNNED -  PRIM MKGAPS -  PRIM MKNEAR A-C  PRIM MKAIM -  PRIM MKNUM -A  PRIM MKTURNS A-  PRIM MKPACES -
+PRIM MKSTANDS -C  PRIM MKDIES -  PRIM MDISARM -  PRIM MSTUNNED -  PRIM MKGAPS -  PRIM MKNEAR A-C  PRIM MKAIM -  PRIM MKNUM -A  PRIM MKTURNS A-  PRIM MKPACES -
 PRIM MHALT -  PRIM MKFOLLOWS -  PRIM MKBESIDE -C  PRIM MSLOW -  PRIM MKTOUCH -
 : NEAR-HIM?      ( n -- f ) MKNEAR ;                                 \ less than n between his box and the hero's
 : WANTED?        ( -- f ) MTHIEF C@ MMURDER C@ OR 0<> ;
@@ -43,9 +43,9 @@ PRIM MKRAGES A-  PRIM MKREADY -N  PRIM MKAHEAD A-C  PRIM MKFRONT -C  PRIM MSHOOT
   STATUS C@ 4 = IF PAUSES EXIT THEN  STATUS C@ 1 = IF PACES EXIT THEN
   STATUS C@ 3 = IF  TICK IF 2 STATUS C! THEN  ELSE  ATTACKS  THEN ;
 : LIES
-  STATUS C@ 98 = 0= IF MSTUNNED EXIT THEN
   MSTUNNED  STATUS C@ 99 = IF MKDIES EXIT THEN                        \ dead, once he comes to rest: then his gold is free
-  STATUS C@ 0= IF 2 STATUS C! THEN ;
+  STATUS C@ 0= IF 2 STATUS C! EXIT THEN
+  MDISARM ;                                                           \ nobody who lies keeps his gun
 : KEEPER
   MKSTANDS IF  HAS-LIVES? IF 0 LIVES C! MKDIES ELSE 0 LIVES C! THEN  EXIT THEN
   STATUS C@ 98 U< 0= IF LIES EXIT THEN

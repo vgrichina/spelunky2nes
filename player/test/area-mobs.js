@@ -463,6 +463,9 @@ function run(seed) {
     }
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
     if (h.hp === oldHero.hp - 3) note('hero hit by a ray'); if (h.hp < oldHero.hp) note('hero hurt'); if (h.vy <= -1536 && oldHero.vy > 0) note('stomped');
+    // what the creatures have just made lies in slots too, from the highest free one down: the barrier and the springs of this step find it. The console has not made its step yet
+    { const free = []; for (let i = 64; i--;) if (!read(OTYPE + i)) free.push(i);
+      items.filter(o => !o.dead).forEach((o, k) => { if (o.type !== 'blast') { o.source = 255; o.slot = free[k] ?? 0; } }); }   // a blast is no thing: nothing throws it
     if (!TEMPLE) C.after(world);   // water and plants change in levels 5-12 only, AREA_LATE of area-cold.fth
     for (let i = objects.length - 1; i >= 0; i--) if (objects[i].dead) objects.splice(i, 1);
     command(17);

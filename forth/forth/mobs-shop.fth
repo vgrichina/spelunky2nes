@@ -132,8 +132,7 @@ gold: jsr MROLL3
 n: ldx MOWN
   dec MOLD
   bne gold
-  jmp MDISARM
-paid: rts
+paid: jmp MDISARM
 END-CODE
 
 \ --- theft and damage: he is angry ---
