@@ -271,6 +271,11 @@ const main = dict.get(overlay?.entry ?? 'MAIN');
 if (!main && !overlay) throw Error('no MAIN');
 const vectors = ['NMI', 'IRQ'].map(n => dict.get(n));
 const names = w => w.body.flatMap(([s]) => s.replace(/(^|\s)\\(\s.*)?$/, '').match(/[A-Za-z_]\w*\??/g) ?? []);
+// assembly cannot write a hyphen in a name: CHANGE_CELL there is the CODE word CHANGE-CELL, if nothing is called CHANGE_CELL
+for (const w of words) if (w.kind === 'code' && w.body) for (const n of names(w)) {
+  const t = !dict.has(n) && n.includes('_') && dict.get(n.replace(/_/g, '-'));
+  if (t?.kind === 'code') dict.set(n, t);
+}
 const used = new Set();
 const mark = (w, result = used) => {
   if (!w || result.has(w)) return;

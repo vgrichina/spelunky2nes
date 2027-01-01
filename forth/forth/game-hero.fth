@@ -409,7 +409,7 @@ END-CODE
 CODE BLOCK_FLOATS \ carry: on lava it floats: GB_FLOATS of game-beasts.fth
   jsr BLOCK_AT4
   lda #$C3
-  ldy #$D2
+  ldy #$D5
   jsr IG_FAR
   ldx GI
   rts

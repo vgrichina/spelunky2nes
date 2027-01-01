@@ -102,6 +102,7 @@ const ways = () => {
   return Object.entries({ GB_ANKH: LISTED.ankh, GB_CROWN: LISTED.crown, GB_XMARKET: LISTED.xMarket, GB_COVERED: LISTED.hiddenCell, GB_GOLDDOOR: KIND.goldDoor, GB_EXIT: KIND.exit, GB_SMASH: KIND.smashTrap, GB_EXIT_JUNGLE: exit('jungle'), GB_EXIT_TEMPLE: exit('temple'), GB_EXIT_ICE: exit('ice'), GB_MOAI: KIND.moaiInside, GB_THIN: KIND.thinIce, GB_SHIP: ice.bgAlienShip3, GB_ICE: ice.sThinIce1,
     GB_SAY_FITS: require('./game-texts').ID.fits, GB_SAY_ANKH: require('./game-texts').ID.shatters }).map(([n, v]) => `${hex(v)} CONSTANT ${n}\n`).join('');
 };
+const revive = out => fs.writeFileSync(path.join(out, 'revive-data.fth'), 'HEX\n' + ways().split('\n').filter(l => / GB_(MOAI|THIN|EXIT|SHIP|ICE|EXIT_ICE|SAY_ANKH)$/.test(l)).map(l => l.replace(' GB_', ' RV_') + '\n').join('') + 'DECIMAL\n');   // for game-revive.fth
 const lines = f => fs.readFileSync(f, 'latin1').trim().split('\n'), hex = v => v.toString(16).toUpperCase();
 function words(game, out) {
   // the words with _A in their names are made for each area, with tables of its own: an area's pictures and lists begin at 0 again
@@ -151,7 +152,7 @@ function lavaTables(table) {
   return table('GB_16', [0, 16, 32, 48]) + table('GB_ROWLO', rows.map(a => a & 255)) + table('GB_ROWHI', rows.map(a => a >> 8)) + table('GB_LIQUID', kinds.map((k, i) => liquid[i] !== 2 ? 0 : k.name === 'lava' ? 128 : 1)) +
     table('GB_SORT', Array.from({ length: 256 }, (_, i) => i < 85 || i >= 0xE0 ? sort(name(i)) : 0));
 }
-const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST', 'GB_RISE', 'GB_LEAVES', 'GB_WORTH', 'GB_BLOCKWORTH', 'GB_REVIVE', 'GB_FLOATS'];       // forth/forth/game-mobs.fth and others call them by these places
+const DOORS = ['GB_PICTURE', 'GB_AFTER', 'GB_BEFORE', 'GB_INIT', 'GB_GONE', 'GB_WOKEN', 'GB_BULLET', 'GB_TRAP', 'GB_FIRST', 'GB_RISE', 'GB_LEAVES', 'GB_WORTH', 'GB_BLOCKWORTH', 'GB_FLOATS'];       // forth/forth/game-mobs.fth and others call them by these places
 function join(game, out, rom, mobs = 'build/area-mobs') {
   const bytes = fs.readFileSync(rom), sym = new Map([...lines(path.join(game, 'game.sym')), ...lines(path.join(out, 'beasts.sym'))].map(l => [l.slice(5), parseInt(l, 16)]));
   const put = (n, b) => { const to = bytes.subarray(16 + n * K8, 16 + (n + 1) * K8); if (to.some(x => x && x !== 255)) fail(`bank ${n} is in use`); if (b.length !== K8) fail(`bank ${n}: ${b.length} bytes`); b.copy(to); };
@@ -243,4 +244,4 @@ function forks(rom, OTYPE, AREA, SWITCH, FAR, pay) {
   put(23, 0x1FE8, [0xA9, 0x98, 0xA0, 0xFC, 0x4C, ...lo(FAR)]);                            // MKTOUCH to MKSIDE
 }
 module.exports = { BANK, FIRST, JUNGLE_FX, KINDS, NAMES, THING, lists, pictureNames, page, spritesOf };
-if (require.main === module) { const [what, ...args] = process.argv.slice(2); ({ words, join })[what](...args); }
+if (require.main === module) { const [what, ...args] = process.argv.slice(2); ({ words, join, revive })[what](...args); }

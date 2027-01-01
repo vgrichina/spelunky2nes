@@ -118,13 +118,13 @@ out: lda #$FC          \ GOES_OUT
   jmp IG_FAR
 done: rts
 END-CODE
-CODE DIES \ his body still falls for two seconds; with the ankh he goes on, GB_REVIVE of game-beasts.fth
+CODE DIES \ his body still falls for two seconds; with the ankh he goes on, GB_REVIVE of game-revive.fth
   lda MODE
   bne no
   lda H_DEAD
   beq no
-  lda #$C3
-  ldy #$D5
+  lda #$FC
+  ldy #$84
   jsr IG_FAR
   bcs no
   lda #2
