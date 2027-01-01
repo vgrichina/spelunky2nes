@@ -224,72 +224,30 @@ END-CODE
 : SECOND-HALF
   MODE C@ 1 = IF STEP-RESULT ELSE STEP-WORLD STEP-RESULT SHOW-CREATURES THEN ;
 HEX
-CODE TURN \ X = slot: OFACE, which of its pictures is on, if it has several
-  lda OFL,x
-  and #2
-  bne have
-  lda OTYPE,x
-  and #$7F
-  cmp #IT_DICE
-  beq die
-  ldy #15              \ pictures of 1/30 s: image_speed 0.2
-  cmp #IT_FLARECRATE
-  beq many
-  iny                  \ 1
-  cmp #IT_TELEPORTER
-  beq many
-  cmp #IT_FLARE-$80
-  beq flare
-  ldy #3               \ lamps that have fallen: no image_speed, so 1
-  cmp #IT_FISHBONE-$80 \ the last four have a side or one picture
-  bcs have
-  cmp #IT_LAMPITEM-$80
-  bcc have
-many: sty GTMP
-  inc OFACE,x
-  lda OFACE,x
-  cmp GTMP
-  bcc have
-  lda #0
-  sta OFACE,x
-have: rts
-flare: jsr FX_FLARE
-  ldy #20              \ 0.3 of two
-  bne many
-die: lda OVXH,x        \ it rolls while it is faster than 2 pixels a step, then until it lies. 0 lies, else the picture of the roll
+CODE TURN_ROLLS \ carry set: more than 200 either way, sideways or up and down
+  lda OVXH,x
   ldy OVXL,x
   jsr fast
-  bcs roll
+  bcs out
   lda OVYH,x
   ldy OVYL,x
-  jsr fast
-  bcs roll
-  lda OVYL,x
-  ora OVYH,x
-  bne have
-  sta OFACE,x
-  rts
-roll: inc OFACE,x
-  lda OFACE,x
-  cmp #7
-  bcc have
-  lda #1
-  sta OFACE,x
-  rts
-fast: cmp #$80         \ carry set: more than 200 either way
+fast: cmp #$80
   bcs back
   cmp #3
   bcs out
   cmp #2
-  bne slow2
+  bne slow
   cpy #1
 out: rts
 back: cmp #$FE
-  bcs slow2
+  bcs slow
   sec
   rts
-slow2: clc
+slow: clc
   rts
+END-CODE
+CODE TURN \ X = slot: OFACE, which of its pictures is on, if it has several
+  .fast THING-TURNS thing-turn.fth rts   \ the rule: forth/stitch/thing-turn.fth
 END-CODE
 CODE TURN_THINGS \ all that are near, before those in the dark and those without room among the sprites are left out: they go on too
   stx XSAVE
