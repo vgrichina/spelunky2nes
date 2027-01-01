@@ -255,36 +255,10 @@ in: sta 0,y
   inc SHOWN
 no: rts
 END-CODE
+KILLS 4 + CONSTANT MEN_DEAD
+KILLS 6 + CONSTANT LADIES_DEAD
 CODE COUNT_BODY \ X = slot: a caveman or damsel who dies keeps the slot, so GONE does not see it. Once for each
-  lda OXF,x
-  cmp #99
-  bne no
-  lda CWAIT,x
-  bmi no
-  ora #$80
-  sta CWAIT,x
-  lda OTYPE,x
-  cmp #T_CAVEMAN
-  beq cave
-  lda #21
-  sta OLDNOISE
-  ldy #6
-  lda OFL,x            \ MDAMSEL already counted the landing, even if she was hit again
-  and #$40
-  beq tally
-  rts
-cave: lda #20
-  sta OLDNOISE
-  ldy #4
-  lda OSTATUS,x
-  and #$40
-  bne no
-tally: lda KILLS,y
-  clc
-  adc #1
-  bcs no
-  sta KILLS,y
-no: rts
+  .fast BODY-COUNTS bodies.fth rts   \ the rule: forth/stitch/bodies.fth
 END-CODE
 CODE IN_HAND \ X = slot: Z set if he holds it
   cpx HELD
@@ -340,26 +314,9 @@ CODE LADY_LIST \ the same for the damsel, objects/oDamsel.gml
   rts
 END-CODE
 CODE LADY_SAYS \ Y = her new pictures, CPIC,x the old ones. Keeps X, Y
-  lda #28
-  cpy #56
-  beq say
-  lda #21
-  cpy #54
-  beq say
-  cpy #55
-  beq say
-  cpy #48              \ thrown, or hit
-  bcc no
-  cpy #54
-  bcs no
-  lda CPIC,x
-  cmp #48
-  bcc yes
-  cmp #54
-  bcc no
-yes: lda #21
-say: sta OLDNOISE
-no: rts
+  sty GTMP
+  .fast LADY-CRIES bodies.fth ldy GTMP   \ the rule: forth/stitch/bodies.fth
+  rts
 END-CODE
 CODE LETS_LOOSE \ X = slot: whatever sticks in this one
   txa
