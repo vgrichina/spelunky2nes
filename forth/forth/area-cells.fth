@@ -370,6 +370,25 @@ CODE AQUEUE_CELL \ enqueue CC (A, bit 7 for a new kind) and CR
   inc QCOUNT
   rts
 END-CODE
+CODE CELL_FX \ A = effect, in the middle of the cell CC, CR
+  pha
+  lda CC
+  jsr TIMES16
+  ora #8
+  sta FX_ORIGIN
+  sty FX_ORIGIN+1
+  lda CR
+  jsr TIMES16
+  ora #8
+  sta FX_ORIGIN+2
+  sty FX_ORIGIN+3
+  pla
+  jsr AFX_BRIDGE
+  rts
+END-CODE
+CODE CELL_SHEDS
+  .fast SHEDS sheds.fth rts   \ the rule: forth/stitch/sheds.fth
+END-CODE
 CODE AEDIT \ A = new kind of the cell, after APLACED: map, picture, the engine's ring
   cmp #0
   bne keeps
@@ -391,38 +410,9 @@ bare: ldy #43
 drawn: ldy #43
   txa
   sta (MP),y
-  lda CKIND
-  cmp #K_BRANCH
-  bcc queued
-  cmp #K_LEAVES_TOP+1
-  bcc looseLeaf
-  cmp #K_WATER
-  beq wasWet
-  cmp #K_WATERTOP
-  bne queued
-wasWet: cpx #K_WATER
-  beq queued
-  cpx #K_WATERTOP
-  beq queued
-  lda #33
-  bne effects
-looseLeaf: cpx CKIND
-  beq queued
-  lda #32
-effects: pha
+  stx MT2
+  jsr CELL_SHEDS
   lda CC
-  jsr TIMES16
-  ora #8
-  sta FX_ORIGIN
-  sty FX_ORIGIN+1
-  lda CR
-  jsr TIMES16
-  ora #8
-  sta FX_ORIGIN+2
-  sty FX_ORIGIN+3
-  pla
-  jsr AFX_BRIDGE
-queued: lda CC
   ora #$80
   jsr AQUEUE_CELL
   inc ACHANGED
