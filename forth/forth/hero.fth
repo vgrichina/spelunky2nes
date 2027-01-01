@@ -4620,43 +4620,7 @@ CODE H_FALL_DAMAGE_NATIVE \ the rule: forth/stitch/fall-damage.fth
   .fast FALL-DAMAGE fall-damage.fth rts
 END-CODE
 : H_FALL-DAMAGE H_FALL_DAMAGE_NATIVE ;
-CODE H_STUN_STATE
-  lda #10
-  sta H_STATE
-  lda H_BOUNCED
-  beq gravity
-  inc H_VY+1
-  jmp contacts
-gravity:
-  lda H_VY
-  clc
-  adc #154
-  sta H_VY
-  bcc contacts
-  inc H_VY+1
-contacts:
-  jsr H_COLS
-  lda H_COL
-  and #4
-  beq side
-  lda H_VY+1
-  bpl side
-  lda #4
-  jsr H_MULVY
-  sta H_VY
-  sty H_VY+1
-  lda #0
-  sec
-  sbc H_VY
-  sta H_VY
-  lda #0
-  sbc H_VY+1
-  sta H_VY+1
-side:
-  lda H_COL
-  and #3
-  beq bottom
-  lda #2
+CODE H_BOUNCES_X \ A = how much of his speed is left, the other way
   jsr H_MULVX
   sta H_VX
   sty H_VX+1
@@ -4667,33 +4631,9 @@ side:
   lda #0
   sbc H_VX+1
   sta H_VX+1
-bottom:
-  lda H_COL
-  and #40
-  bne ground
-  lda H_Y              \ his feet anywhere in the top cell of a ladder
-  clc
-  adc #8
-  and #15
-  beq clamp
-  jsr H_BODY
-  jsr H_COARSE_BODY
-  lda H_R1
-  sta H_R
-  jsr H_ROW_FLAGS
-  \ L+ jsr HL_TOPS
-  and #8
-  beq clamp
-ground:
-  lda H_VY+1
-  bmi stop_y
-  cmp #1
-  bcc stop_y
-  bne bounce_y
-  lda H_VY
-  beq stop_y
-bounce_y:
-  lda #2
+  rts
+END-CODE
+CODE H_BOUNCES_Y \ A = how much of his speed is left, the other way
   jsr H_MULVY
   sta H_VY
   sty H_VY+1
@@ -4704,27 +4644,36 @@ bounce_y:
   lda #0
   sbc H_VY+1
   sta H_VY+1
-  jmp friction
-stop_y:
-  lda #0
-  sta H_VY
-  sta H_VY+1
-friction:
-  jsr H_VX_TINY
-  bcs slow
-  lda #0
-  sta H_VX
-  sta H_VX+1
-  jmp bounced
-slow:
+  rts
+END-CODE
+CODE H_ON_LADDER_TOP \ carry set: what is below his feet carries him
+  lda H_Y              \ his feet anywhere in the top cell of a ladder
+  clc
+  adc #8
+  and #15
+  beq none
+  jsr H_BODY
+  jsr H_COARSE_BODY
+  lda H_R1
+  sta H_R
+  jsr H_ROW_FLAGS
+  \ L+ jsr HL_TOPS
+  and #8
+  beq none
+  sec
+  rts
+none: clc
+  rts
+END-CODE
+CODE H_SLIDES
   lda #1 \ L-
   \ L+ jsr HL_ROUGH
   jsr H_MULVX
   sta H_VX
   sty H_VX+1
-bounced: lda #1
-  sta H_BOUNCED
-clamp:
+  rts
+END-CODE
+CODE H_LIMITS \ 10 at most, each way
   lda #0
   sta H_LIMIT
   sta H_N
@@ -4742,6 +4691,9 @@ clamp:
   sta H_VY
   sty H_VY+1
   rts
+END-CODE
+CODE H_STUN_STATE \ the rule: forth/stitch/stunned.fth
+  .fast STUNNED-STEP stunned.fth rts
 END-CODE
 CODE H_STUN_MOVE
   jsr H_STUN_STATE
