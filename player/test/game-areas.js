@@ -789,7 +789,9 @@ put("function altarOutcomes() {\n", `function cityOfGold(ankh) {
     before(() => { w.thiefLevel = 3; s.poke('IG_THIEF', 3); }); place(m.x + 8, m.y + 8); for (let k = 0; k < 20; k++) s.frame(); leave(); s.poke('WANTED', w.thiefLevel);
     onward(6, {}); assert(play.g.flags.blackMarket, 'the black market'); const keepers = () => w.objects.filter(o => o.type === 'shopkeeper' && !o.dead); until(() => play.time > 2, 'steps'); assert.equal(keepers().length, 8);
     for (const k of keepers()) { place(k.x + 8, k.y + 8); for (let n = 0; n < 24; n++) s.frame(); } console.log('PASS wanted: the guard at the exit is the eighth shopkeeper, all of them met');
-    place(w.exit.x, w.exit.y); until(() => { if (w.hero.stunned || w.hero.whipping) place(w.exit.x, w.exit.y); return !w.hero.stunned && w.hero.x >> 4 === w.exit.x >> 4; }, 'steady', 200); leave(); onward(7, {}); assert(!play.g.flags.blackMarket && w.level === 8); until(() => play.time > 20, 'steps'); console.log('PASS from the market to level 8');
+    place(w.exit.x, w.exit.y); until(() => { if (w.hero.stunned || w.hero.whipping) place(w.exit.x, w.exit.y); return !w.hero.stunned && w.hero.x >> 4 === w.exit.x >> 4; }, 'steady', 200);
+    for (let n = 0; n < 12 && !w.exited; n++) { place(w.exit.x, w.exit.y); nes.pad = 8; for (let k = 0; k < 10 && !w.exited; k++) s.frame(); nes.pad = 0; }   // the guard may throw him off the door
+    leave(); onward(7, {}); assert(!play.g.flags.blackMarket && w.level === 8); until(() => play.time > 20, 'steps'); console.log('PASS from the market to level 8');
     play.end(); return void console.log(\`\${result.steps} steps compared, \${process.uptime().toFixed(1)} s\`);
   }
   // AREAS=all [SHOP=dark or monkey] node player/test/game-areas.js shops: he walks around shops in dark levels, whose lamps light all prices; a monkey throws goods, oMonkey.gml 377-403.
