@@ -374,73 +374,43 @@ profile: lda OTYPE,x
   bne shapes
 static: lda #8
   sta OSTATUS,x
-  lda #8
-  bne size
-shapes:
-  cmp #IT_PASTE
-  bcc loot
-  cmp #IT_PARAPICKUP+1
-  bcs loot
-  tay                  \ goods: setCollisionBounds of each object
-  lda tall-IT_PASTE,y
-  sta OHEIGHT,x
-  lda wide-IT_PASTE,y
-  bne width
-loot: cmp #IT_JAR
-  beq jar
-  cmp #IT_GOLDCHUNK
-  beq small
-  cmp #IT_EMERALD
-  beq small
-  cmp #IT_SAPPHIRE
-  beq small
-  cmp #IT_RUBY
-  beq small
-  cmp #IT_CHEST
-  beq chest
-  cmp #IT_DICE
-  beq chest
-  cmp #IT_CRATE
-  beq crate
-  cmp #IT_FLARECRATE
-  beq chest
-  cmp #IT_GOLDBARS
-  beq bars
-  cmp #IT_LOCKEDCHEST
-  beq locked
-  cmp #IT_EXPLOSION
+  lda OTYPE,x
+shapes: cmp #IT_EXPLOSION
   beq explosion
-  lda #8
-  bne size
-jar: lda #12
-  sta OHEIGHT,x
-  lda #8
-  bne width
-crate: lda OEXTRA,x
+  cmp #IT_CRATE
+  bne known
+  lda OEXTRA,x
   sta OANIM,x
   lda #0
   sta OEXTRA,x
-chest: lda #8
+  lda #IT_CRATE
+known: cmp #IT_FLARECRATE+1
+  bcc low
+  sbc #175               \ gold chunk, 231, follows the flare crate, 55
+low: tay
+  lda shape-IT_ROCK,y
+  pha
+  and #15
+  sta OWIDTH,x
+  pla
+  .rep 4
+  lsr a
+  .end
+  clc
+  adc #1
   sta OHEIGHT,x
-  lda #12
-  bne width
-bars: lda #16
-  sta OHEIGHT,x
-  lda #14
-  bne width
-locked: lda #10
-  sta OHEIGHT,x
-  lda #12
-  bne width
-small: lda #4
-  bne size
+  rts
 explosion: jsr IG_BLAST_BORN
   lda #24
-size: sta OHEIGHT,x
-width: sta OWIDTH,x
+  sta OHEIGHT,x
+  sta OWIDTH,x
   rts
-tall: .byte 8 10 8 8 8 8 8 8 10 12 12 14 14 12 12 12 12 13 8 12
-wide: .byte 12 12 12 8 8 8 8 8 12 12 12 12 12 12 12 12 8 10 8 12
+\ setCollisionBounds of each object, rock to flare crate, then gold chunk to ankh: 16 * (height - 1) + width
+shape: .byte 120 184 124 124 156 120 120 254 120 120 120 120 120 120 120 120
+  .byte 120 120 120 120 124 124 156 124 120 120 120 120 120 156 188 188
+  .byte 220 220 188 188 188 184 202 120 188 120 120 120 120 120 124 52
+  .byte 120 120 120 120 120 120 120 52 52 52 120 120 120 120 120 154
+  .byte 120 188 120 120 120 120 220 216
 END-CODE
 CODE IG-REGISTER ( slot -- )
   stx IG_TMP
