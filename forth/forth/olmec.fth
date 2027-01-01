@@ -2065,6 +2065,27 @@ CODE OLNEXTS \ A = the next event, in Y steps
   sty OLWAIT
   rts
 END-CODE
+CODE OLHAWKS \ oOlmec.gml 2_1: the hawkmen fall
+  lda #OLT_HAWKW
+  ldy #OLT_HAWK
+  jmp OLWORSHIP
+END-CODE
+CODE OLCAVES
+  lda #OLT_CAVEW
+  ldy #OLT_CAVE
+  jmp OLWORSHIP
+END-CODE
+CODE OLVIEWS \ the worshippers follow the scripted view until the hero can move
+  ldy OLWAKE+1
+  beq none
+  lda #0
+  sta LOGICX
+  sta LOGICX+1
+none: rts
+END-CODE
+CODE OLRINGS \ his clock has run out
+  .fast RINGS olmec-clock.fth rts   \ the rule: forth/stitch/olmec-clock.fth
+END-CODE
 CODE OLCLOCK
   lda H_STUN
   sta OLLIES
@@ -2092,7 +2113,7 @@ is: lda OLWAIT
   beq crushed
   dec OLWAIT
   bne crushed
-  jsr rings
+  jsr OLRINGS
 crushed: lda H_DEAD
   beq done
   .rep 4
@@ -2111,61 +2132,6 @@ crushed: lda H_DEAD
   ora #2
   sta OLFLAGS
 done: rts
-rings: lda OLNEXT
-  cmp #4
-  beq starts
-  bcs later
-  sta OLPIC            \ 1 .. 3: the stone falls off
-  tax
-  inx
-  txa
-  ldy #50
-  jsr OLNEXTS
-  lda #33
-  jsr OLSOUND
-  lda OLPIC
-  cmp #1
-  bne r1
-  lda OLFLAGS           \ oOlmec.gml 2_1: the hawkman falls, the cavemen hold their first picture
-  bpl hawk
-  ora #$40
-  sta OLFLAGS
-hawk:
-  lda #OLT_HAWKW
-  ldy #OLT_HAWK
-  jmp OLWORSHIP
-starts: lda #1
-  sta OLTOGGLE
-  sta OLSTATE
-  lda #6
-  ldy #20
-  jsr OLNEXTS
-  lda #50
-  jsr OLSOUND
-  lda #36
-  jmp OLSOUND
-later: cmp #5
-  bne cavemen
-  lda OLFLAGS
-  and #$FC
-  ora #8
-  sta OLFLAGS
-  lda #0
-  sta OLVIEW
-  sta OLSTATE
-  ldy OLWAKE+1         \ the worshippers follow the scripted view until the hero can move
-  beq awake
-  sta LOGICX
-  sta LOGICX+1
-awake: lda #100
-  sta OLCOUNT
-r1: rts
-cavemen: lda OLFLAGS
-  and #$3F
-  sta OLFLAGS
-  lda #OLT_CAVEW
-  ldy #OLT_CAVE
-  jmp OLWORSHIP
 END-CODE
 
 \ --- after him: the balls
