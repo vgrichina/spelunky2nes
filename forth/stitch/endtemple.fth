@@ -1,0 +1,44 @@
+\ A step of the ending's temple: he runs to the chest, it opens, the lava lifts him. ending.fth, bank 86
+BVAR EN_ALARMS  BVAR EN_ALARM1  BVAR EN_ALARM3  BVAR EN_ALARM4
+BVAR EN_STATE   \ 2 he runs and waits, 3 the chest has been open for a while, 4 it burns
+BVAR EN_POSE  BVAR EN_IMAGE  BVAR EN_NEXT  BVAR EN_TIMER  BVAR EN_SHAKE  BVAR EN_ODD  BVAR EN_VIEWY
+BVAR EN_LAVAON  BVAR EN_GOLDON  BVAR EN_ACC  BVAR EN_SPRAYY
+PRIM EN_DUE Y-C        \ does this alarm end now?
+PRIM EN_ROLL A-A
+PRIM EN_CHESTOPENS -   \ and the treasure jumps out. Alarm 2 in 20 steps
+PRIM EN_MANMOVES -     \ the platform lifts him
+PRIM EN_RUNSON -C      \ 2 pixels on. Or is he at the chest?
+PRIM EN_NEWBURN -
+PRIM EN_PLATFORM -     \ it moves, and where its top is
+PRIM EN_KEYS -T        \ B or START?
+PRIM EN_SCROLLS -
+PRIM EN_GOLDSTEP -  PRIM EN_LAVASTEP -  PRIM EN_POOFSTEP -
+: HE-ACTS
+  EN_STATE C@ 2 = IF
+    EN_POSE C@ EN_RUN = IF  EN_RUNSON IF  0 EN_IMAGE C!  EN_STAND EN_POSE C!  20 EN_ALARMS C!  THEN THEN  EXIT
+  THEN
+  EN_STATE C@ 3 = IF  50 EN_ALARM3 C!  4 EN_STATE C!  EXIT  THEN
+  EN_NEWBURN ;
+: END-TEMPLE
+  0 EN_DUE IF  100 EN_ALARM1 C!  THEN
+  1 EN_DUE IF  EN_CHESTOPENS  THEN
+  2 EN_DUE IF  3 EN_STATE C!  THEN
+  3 EN_DUE IF  1 EN_LAVAON C!  1 EN_SHAKE C!  222 EN_SPRAYY C!  10 EN_ALARM4 C!  THEN
+  4 EN_DUE IF  1 EN_ACC C!  THEN
+  5 EN_DUE IF  1 EN_NEXT C!  THEN
+  EN_MANMOVES HE-ACTS EN_PLATFORM
+  EN_TIMER C@ 51 U< IF  EN_TIMER C@ 1+ EN_TIMER C!  THEN
+  EN_TIMER C@ 51 U< 0= IF  EN_KEYS IF  2 EN_NEXT C!  THEN THEN
+  EN_SHAKE C@ IF                                 \ every other step
+    EN_ODD C@ 1 XOR EN_ODD C!
+    EN_ODD C@ IF  0 EN_VIEWY C!  ELSE  8 EN_ROLL 1+ EN_VIEWY C!  THEN
+  THEN
+  EN_SCROLLS
+  EN_GOLDON C@ IF  EN_GOLDSTEP  THEN
+  EN_LAVAON C@ IF  EN_LAVASTEP  THEN
+  EN_POOFSTEP
+  EN_POSE C@ EN_RUN = IF
+    EN_IMAGE C@ 1+ EN_IMAGE C!
+    EN_IMAGE C@ 6 U< 0= IF  0 EN_IMAGE C!  THEN
+  THEN ;
+CALLED HE-ACTS

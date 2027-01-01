@@ -287,9 +287,7 @@ plus: ldy #0
   cmp #26
   bcs more
   tya
-  sta EN_O+6,x
-  sta EN_O+7,x
-  rts
+  beq both             \ always
 more: lda EN_T         \ 3 * that + 5, or + 4 for the way to the left
   asl a
   sta EN_T+2
@@ -327,16 +325,15 @@ l: sec                 \ / 10
 done: lda EN_O+7,x
   bmi left
   tya
-  sta EN_O+6,x
-  lda #0
-  sta EN_O+7,x
-  rts
+  ldy #0
+  beq both
 left: tya
   eor #$FF
   clc
   adc #1
-  sta EN_O+6,x
-  lda #$FF
+  ldy #$FF
+both: sta EN_O+6,x
+  tya
   sta EN_O+7,x
   rts
 END-CODE
@@ -407,15 +404,9 @@ soft: lda EN_O+9,x
   bcs up
   lda EN_O+8,x
   beq stops
-up: lsr EN_O+9,x       \ half of it back
-  ror EN_O+8,x
-  sec
-  lda #0
-  sbc EN_O+8,x
-  sta EN_O+8,x
-  lda #0
-  sbc EN_O+9,x
-  sta EN_O+9,x
+up: ldx #GOLD+2        \ half of it back: the same for y
+  jsr EN_NEGHALF
+  ldx #GOLD
   jmp slower
 stops: lda #0
   sta EN_O+8,x
@@ -552,16 +543,7 @@ l: lda (PTR),y
   bpl l
   jmp EN_BACK
 END-CODE
-CODE EN_TEMPLESTEP
-  stx TL_X
-  ldy #0
-  jsr EN_DUE
-  bcc a1
-  lda #100
-  sta EN_ALARMS+1
-a1: ldy #1
-  jsr EN_DUE
-  bcc a2
+CODE EN_CHESTOPENS
   lda #6               \ the chest opens
   sta EN_OPEN
   lda #1
@@ -577,65 +559,30 @@ g: lda start,y
   jsr EN_CRY
   lda #20
   sta EN_ALARMS+2
-a2: ldy #2
-  jsr EN_DUE
-  bcc a3
-  lda #3
-  sta EN_STATE
-a3: ldy #3
-  jsr EN_DUE
-  bcc a4
-  lda #1
-  sta EN_LAVAON
-  sta EN_SHAKE
-  lda #222
-  sta EN_O+SPRAY+4
-  lda #10
-  sta EN_ALARMS+4
-a4: ldy #4
-  jsr EN_DUE
-  bcc a5
-  lda #1
-  sta EN_ACC
-a5: ldy #5
-  jsr EN_DUE
-  bcc man
-  lda #1
-  sta EN_NEXT
-man: ldx #MAN          \ the platform lifts him, he runs in whole pixels
-  jsr EN_MOVE
-  lda EN_STATE
-  cmp #2
-  bne lava
-  lda EN_POSE
-  cmp #EN_RUN
-  bne plat
+  rts
+start: .byte 0 $10 2 0 $90 0 0 $FD 0 $FC
+END-CODE
+CODE EN_MANMOVES
+  ldx #MAN
+  jmp EN_MOVE
+END-CODE
+CODE EN_RUNSON \ he runs in whole pixels. Carry set: he is at the chest
+  clc
   lda EN_O+MAN+2
   beq runs
   lda EN_O+MAN+1
   cmp #<456
-  bcc runs
-  lda #0
-  sta EN_IMAGE
-  lda #EN_STAND
-  sta EN_POSE
-  lda #20
-  sta EN_ALARMS
-  bne plat
-runs: clc
-  lda EN_O+MAN+1
+  bcs there
+runs: lda EN_O+MAN+1
   adc #2
   sta EN_O+MAN+1
-  bcc plat
+  bcc there
   inc EN_O+MAN+2
-  bcs plat
-lava: cmp #3
-  bne burns
-  lda #50
-  sta EN_ALARMS+3
-  inc EN_STATE
-  bne plat
-burns: lda #81
+  clc
+there: rts
+END-CODE
+CODE EN_NEWBURN
+  lda #81
   jsr EN_ROLL
   pha
   lda EN_BURNN
@@ -644,53 +591,35 @@ burns: lda #81
   pla
   sta EN_BURNS,y
   inc EN_BURNN
-  bpl plat
+  bpl out
   lda EN_BURNN         \ stays above 32
   and #$7F
   ora #$20
   sta EN_BURNN
-plat: ldx #PLAT
+out: rts
+END-CODE
+CODE EN_PLATFORM \ it moves, and where its top is
+  ldx #PLAT
   jsr EN_MOVE
   ldx #PLAT+3
   jsr EN_ROUND
   sta EN_FLOOR
   lda EN_RH
   sta EN_FLOOR+1
-  lda EN_TIMER
-  cmp #51
-  bcs ready
-  inc EN_TIMER
-  lda EN_TIMER
-  cmp #51
-  bcc shake
-ready: jsr EN_KEYS
-  beq shake
-  lda #2
-  sta EN_NEXT
-shake: lda EN_SHAKE
-  beq view
-  lda EN_ODD
-  eor #1
-  sta EN_ODD
-  bne still
-  lda #8
-  jsr EN_ROLL
-  clc
-  adc #1
-  bne set
-still: lda #0
-set: sta EN_VIEWY
-view: lda EN_VIEW+1
+  rts
+END-CODE
+CODE EN_SCROLLS
+  lda EN_VIEW+1
   beq moves
   lda EN_VIEW
   cmp #<352
-  beq gold
+  beq out
 moves: inc EN_VIEW
   bne m
   inc EN_VIEW+1
 m: lda EN_VIEW         \ a new column at the right, behind the black edge at the left
   and #7
-  bne gold
+  bne out
   lda EN_VIEW+1
   sta EN_T
   lda EN_VIEW
@@ -701,29 +630,25 @@ m: lda EN_VIEW         \ a new column at the right, behind the black edge at the
   clc
   adc #32
   cmp #76
-  bcs gold
+  bcs out
   jsr EN_COLUMN
   lda #1
   sta EN_COLGO
-gold: lda EN_GOLDON
-  beq fountain
-  jsr EN_GOLDSTEP
-fountain: lda EN_LAVAON
-  beq others
-  jsr EN_LAVASTEP
-others: jsr EN_POOFSTEP
-  lda EN_POSE
-  cmp #EN_RUN
-  bne out
-  inc EN_IMAGE
-  lda EN_IMAGE
-  cmp #6
-  bcc out
-  lda #0
-  sta EN_IMAGE
-out: ldx TL_X
+out: rts
+END-CODE
+EN_ALARMS 1 + CONSTANT EN_ALARM1
+EN_ALARMS 2 + CONSTANT EN_ALARM2
+EN_ALARMS 3 + CONSTANT EN_ALARM3
+EN_ALARMS 4 + CONSTANT EN_ALARM4
+EN_O SPRAY + 4 + CONSTANT EN_SPRAYY
+CODE EN_TEMPLERULE
+  .fast END-TEMPLE endtemple.fth rts   \ the rule: forth/stitch/endtemple.fth
+END-CODE
+CODE EN_TEMPLESTEP
+  stx TL_X
+  jsr EN_TEMPLERULE
+  ldx TL_X
   rts
-start: .byte 0 $10 2 0 $90 0 0 $FD 0 $FC
 END-CODE
 
 \ --- its picture. The platform and the fountain are lines of it, the things on them are drawn as far from their places as it is ---
@@ -1169,8 +1094,6 @@ next: txa
   bpl l
   rts
 END-CODE
-EN_ALARMS 1 + CONSTANT EN_ALARM1
-EN_ALARMS 2 + CONSTANT EN_ALARM2
 CODE EN_VOLCANOSTEP
   stx TL_X
   .fast VOLCANO-STEP volcano.fth ldx TL_X   \ the rule: forth/stitch/volcano.fth
@@ -1191,10 +1114,7 @@ CODE EN_COUNTUP \ EN_LEFT = what is still to be counted; carry: something is
   sta EN_LEFT+2
   ora EN_LEFT
   ora EN_LEFT+1
-  beq none
-  sec
-  rts
-none: clc
+  cmp #1
   rts
 END-CODE
 CODE EN_COUNTBY \ A and Y, the high byte, to EN_COUNT, and its lines anew
