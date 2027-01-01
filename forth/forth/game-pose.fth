@@ -167,177 +167,49 @@ mine: lda GTMP
 one: lda #$FF
   jmp SPEED8
 END-CODE
-CODE POSE
-  stx XSAVE
-  lda MODE
-  cmp #1
-  bne lives
-  lda #A_EXIT
-  sta ANIM
-  lda #$80
-  sta ANIMSPEED
-  lda #0
-  sta ANIMSPEED+1
-  jmp frame
-lives: lda H_DEAD
-  ora H_STUN
-  beq moves
-  lda #102             \ 0.4
-  sta ANIMSPEED
-  lda #0
-  sta ANIMSPEED+1
+GY 1 + CONSTANT GY_HIGH
+ANIMAT 1 + CONSTANT AT_HIGH
+CODE SPEED_ACROSS \ GY = the size of his speed along x
   lda H_VX
-  ora H_VX+1
-  bne flies
-  ldy #A_STUN
-  lda H_DEAD
-  beq set1
-  ldy #A_DEAD
-set1: sty ANIM
-  jmp frame
-flies: lda H_BOUNCED
-  beq first
-  ldy #A_BOUNCE
-  lda H_VY+1
-  bmi set1
-  ldy #A_DROP
-  bne set1
-first: ldy #A_DIELEFT
-  lda H_VX+1
-  bmi set1
-  ldy #A_DIERIGHT
-  bne set1
-moves: lda H_VX
   ldy H_VX+1
   jsr SIZE16
-  sta GY+1             \ GY = speed along x
+  sta GY+1
   lda TEMP
   sta GY
-  ldy ANIM
-  lda H_STATE
-  cmp #10
-  bne n10
+  rts
+END-CODE
+CODE AT_EDGE \ as WHOA?, keeps the high byte of GY
   lda GY+1
   pha
-  jsr WHOA?            \ uses GY, keeps the carry in the next four lines
+  jsr WHOA?
   pla
   sta GY+1
-  ldy #A_STAND
-  bcc chosen1
-  lda #154             \ 0.6
-  jsr SPEED8
-  ldy #A_WHOA
-chosen1: jmp chosen
-n10: cmp #11
-  bne n11
-  jsr RUNSPEED
-  ldy #A_RUN
-  lda IN
-  and #8
-  beq chosen1
-  ldy #A_LOOKRUN
-  bne chosen1
-n11: cmp #12
-  bne n12
-  lda WASFAST          \ in a run with Down, scripts/characterStepEvent.gml 699-727: the speed it had
-  beq crawls
-  lda IN
-  and #3
-  beq crawls
-  lda ANIMSPEED
-  ora ANIMSPEED+1
-  bne ducks
-  inc ANIMSPEED+1      \ after the whip: 1
-  bne ducks
-crawls: lda #205       \ 0.8
-  jsr SPEED8
-ducks: ldy #A_DUCK
-  lda GY
-  ora GY+1
-  beq chosen1
-  ldy #A_CRAWL
-  lda GY+1
-  cmp #3
-  bcc chosen1
-  ldy #A_RUN
-  bne chosen1
-n12: cmp #13
-  bne n13
-  jsr RUNSPEED
-  ldy #A_LOOK
-  lda GY
-  ora GY+1
-  beq chosen1
-  ldy #A_LOOKRUN
-  bne chosen1
-n13: cmp #15
-  bne n15
-  ldy #A_JUMP
-  bne chosen
-n15: cmp #16
-  bne n16
-  cmp PREV1
-  bne chosen
-  cmp PREV2
-  bne chosen
-  ldy #A_FALL
-  bne chosen
-n16: cmp #23
-  bne n23
-  ldy #A_HANG
-  bne chosen
-n23: cmp #14
-  bne n14
-  jsr CLIMBSPEED
-  ldy ANIM             \ on a rope CLIMBS of game-rare.fth has put it there
-  cpy #A_CLIMBROPE
-  beq chosen
-  cpy #A_ROPEDOWN
-  beq chosen
-  ldy #A_CLIMB
-  bne chosen
-n14: cmp #24
-  bne chosen
-  ldy #A_FLIP
-chosen: sty ANIM
-  lda PREV1
-  sta PREV2
-  lda H_STATE
-  sta PREV1
-  cmp #14
-  beq nopush
-  cmp #24
-  beq flip
-  lda H_PUSH+1
-  bne push
-  lda H_PUSH
-  cmp #21
-  bcc nopush
-push: lda #A_PUSH
-  sta ANIM
-nopush: lda H_WHIPTIMER \ his arm is out in the last step too, though he is free again
-  beq hands
-  lda #A_ATTACK        \ a picture a step
-  sta ANIM
+  rts
+END-CODE
+CODE POSE_FLIPS \ from duck to hang: 0.8 pictures a step from its start
   lda #11
   sec
-  sbc H_WHIPTIMER
-  bcs late
-  lda #0               \ the first picture of whip and mattock stays for two steps
-late: sta ANIMAT+1
+  sbc H_DUCKFRAMES
+  bcs f1
+  lda #0
+f1: sta $5205
+  lda #205
+  sta $5206
+  lda $5206
+  sta ANIMAT+1
   lda #0
   sta ANIMAT
   sta ANIMSPEED
   sta ANIMSPEED+1
-  beq frame
-hands: lda GY+1       \ 4 pixels a step or more: a picture a step
-  cmp #4
-  bcc frame
-  lda #0
-  sta ANIMSPEED
-  lda #1
-  sta ANIMSPEED+1
-frame: ldy ANIM
+  rts
+END-CODE
+CODE CHOOSE_POSE
+  .fast POSES pose.fth rts   \ the rule: forth/stitch/pose.fth
+END-CODE
+CODE POSE
+  stx XSAVE
+  jsr CHOOSE_POSE
+  ldy ANIM
   lda HHERO
   cmp #1
   beq damsel
@@ -393,21 +265,6 @@ fast: iny
 slow: sty WASFAST
   ldx XSAVE
   rts
-flip: lda #11          \ from duck to hang: 0.8 pictures a step from its start
-  sec
-  sbc H_DUCKFRAMES
-  bcs f1
-  lda #0
-f1: sta $5205
-  lda #205
-  sta $5206
-  lda $5206
-  sta ANIMAT+1
-  lda #0
-  sta ANIMAT
-  sta ANIMSPEED
-  sta ANIMSPEED+1
-  beq frame
 END-CODE
 SHOW
 DECIMAL
