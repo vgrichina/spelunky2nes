@@ -1227,30 +1227,24 @@ CODE HL_PUT \ A = kind, Y = look for cell H_C, H_R; carry set: done, else the qu
   cmp #1
   rts
 END-CODE
-CODE HL_MELT \ after his step: 2 less for what he touched. HL_PX = place in the list
-  ldy #0
-loop: cpy H_WEBCOUNT
-  bcs done
-  lda H_WEBREC+2,y
-  bmi one
-next: iny
-  iny
-  iny
-  bne loop
-done: rts
-one: sty HL_PX
-  and #127
-  sec
-  sbc #2
-  sta HL_PY
+CODE HL_ICE \ record HL_PX: cell H_C, H_R, and HL_PY, what is left
+  ldy HL_PX
   lda H_WEBREC,y
   sta H_C
   lda H_WEBREC+1,y
   sta H_R
+  lda H_WEBREC+2,y
+  sta HL_PY
+  rts
+END-CODE
+CODE HL_ICE_TIME \ HL_PY is left of record HL_PX
+  ldy HL_PX
   lda HL_PY
-  beq gone
-  bmi gone
   sta H_WEBREC+2,y
+  rts
+END-CODE
+CODE HL_ICE_LOOKS \ HL_PY, what is left, becomes the number of its picture; not 0: the cell shows another
+  lda HL_PY
   ldy #L_THIN+6        \ 1-10: the last of the six pictures
   clc
 tens: dey
@@ -1271,17 +1265,22 @@ shown: sty HL_PY
   sta PTR+1
   ldy H_C
   lda (PTR),y
-  ldy HL_PX
   cmp HL_PY
-  beq next
+  beq same
+  lda #1
+  rts
+same: lda #0
+  rts
+END-CODE
+CODE HL_ICE_THIN \ the cell shows picture HL_PY
   lda #1
   sta H_COL_DIRTY      \ it may be lower now
   lda #K_THIN
   ldy HL_PY
-  jsr HL_PUT
-  ldy HL_PX
-  jmp next
-gone: lda H_C
+  jmp HL_PUT
+END-CODE
+CODE HL_ICE_GONE \ an empty cell of the cave; carry set: done
+  lda H_C
   and #3
   sta HL_T
   lda H_R
@@ -1294,12 +1293,10 @@ gone: lda H_C
   tay
   lda #0
   jsr HL_PUT
+  rts
+END-CODE
+CODE HL_ICE_LAST \ record HL_PX goes, the last takes its place
   ldy HL_PX
-  bcs away
-  lda #128             \ again in the next step
-  sta H_WEBREC+2,y
-  jmp next
-away: jsr HL_EMPTIED    \ the ice that rested on this cell can fall on the next step
   lda H_WEBCOUNT       \ the last takes its place
   sec
   sbc #3
@@ -1313,7 +1310,10 @@ away: jsr HL_EMPTIED    \ the ice that rested on this cell can fall on the next 
   lda H_WEBREC+2,x
   sta H_WEBREC+2,y
   ldx HL_PY
-  jmp loop
+  rts
+END-CODE
+CODE HL_MELT \ after his step; the rule: forth/stitch/melt.fth
+  .fast MELT melt.fth rts
 END-CODE
 \ --- Falling platform geometry and motion ---
 \ One that falls is a block of H_BLOCKS behind the LOOSE ones, 16 x 9, its speed in BFALL. Before that it is a cell, with a record here while he
