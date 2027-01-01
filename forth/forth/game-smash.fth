@@ -1093,8 +1093,8 @@ CODE TR_DEEPEN \ A = those steps
   sta BUNDER,y
   rts
 END-CODE
-CODE TR_LOWER \ block TE goes down a pixel
-  lda TE
+CODE TR_SINK \ block Y a pixel down
+  tya
   asl a
   asl a
   tax
@@ -1103,6 +1103,10 @@ CODE TR_LOWER \ block TE goes down a pixel
   inc H_BLOCKS+3,x
 h: inc TMOVED
   rts
+END-CODE
+CODE TR_LOWER \ block TE goes down a pixel
+  ldy TE
+  jmp TR_SINK
 END-CODE
 CODE TR_DROWNED \ carry set: lava in the line above block TE
   lda TE
@@ -1596,52 +1600,36 @@ CODE TR_BELOW \ A = how far below its top, Y = first column, X = last one, of bl
   sta TB+1
   jmp TR_HITS
 END-CODE
-CODE TR_SINK \ block Y a pixel down
-  tya
-  asl a
-  asl a
-  tax
-  inc H_BLOCKS+2,x
-  bne h
-  inc H_BLOCKS+3,x
-h: inc TMOVED
-  rts
-END-CODE
-CODE TR_ROOF \ TE is a piece of the ceiling: a pixel in four steps, until a pixel is left; the last one too, as it is a cell then
-  ldy TE
-  lda BUNDER,y
-  beq go
-  sec
-  sbc #1
-  sta BUNDER,y
-  rts
-go: lda #3
-  sta BUNDER,y
-  jsr TR_SINK
+CODE TR_STANDS \ Z clear: something is a pixel below block TE
   ldy #8
   ldx #8
   lda #17
-  jsr TR_BELOW
-  beq on
+  jmp TR_BELOW
+END-CODE
+CODE TR_JAMMED \ this piece of the ceiling has come down
   ldy TE
   lda #$A0
   sta BCOL,y
+  rts
+END-CODE
+CODE TR_MORE \ Z clear: block TE is more than a pixel above the grid
   lda TE
   asl a
   asl a
   tay
   lda H_BLOCKS+2,y
   and #15
-  cmp #15
-  bne on
-  ldy TE
-  jsr TR_SINK
+  eor #15
+  rts
+END-CODE
+CODE TR_SEALS \ carry set: block TE is a cell of the ceiling now
   lda #K_CEILING
   sta GY+1
   lda #L_CEILING
-  jsr TR_LANDS
-  bcs on
-  lda TE               \ something has filled the cell: back
+  jmp TR_LANDS
+END-CODE
+CODE TR_RISES \ something has filled the cell: a pixel back
+  lda TE
   asl a
   asl a
   tay
@@ -1652,7 +1640,10 @@ go: lda #3
   lda H_BLOCKS+3,y
   sbc #0
   sta H_BLOCKS+3,y
-on: rts
+  rts
+END-CODE
+CODE TR_ROOF \ the rule: forth/stitch/trap-roof.fth
+  .fast ROOF trap-roof.fth rts
 END-CODE
 CODE TR_HEAD \ his head is just under door TE, whose columns he is in: he is pushed down, or, carry set, stops it
   lda TE
