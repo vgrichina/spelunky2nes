@@ -39,7 +39,21 @@ out: jsr AENDS
   ldy #$FF
   sty MHOLDS
   sty MHOLDS+1
-free: lda #0
+free: inx              \ a bomb that stuck to the trap does not stick to him: 255 is nobody, IG_FOLLOW_ONE of item-profile.fth
+  stx MT
+  dex
+  ldy #63
+stuck: lda OANIM,y
+  cmp MT
+  bne apart
+  lda OTYPE,y
+  cmp #$E8             \ IT_BOMB
+  bne apart
+  lda #$FF
+  sta OANIM,y
+apart: dey
+  bpl stuck
+  lda #0
   sta MT               \ a number that no other one in the level has: also none that sleeps yet, which
   stx MSX              \ is one with his gun that was never made
   beq first
