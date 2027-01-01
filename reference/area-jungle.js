@@ -385,7 +385,7 @@ function fish(o,w){
                 p.status=2;
                 if(!o.bite){
                     p.hp--;o.bite=10;w.blood(o,1);
-                    if(w.nes&&p.type==='caveman'&&p.hp<=0){p.status=99;p.deadBody=true;w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;}
+                    if(w.nes&&p.type==='caveman'&&p.hp<=0){p.status=99;p.deadBody=true;if(!p.noKill){w.stats.kills++;w.stats.cavemanKills=(w.stats.cavemanKills||0)+1;}}   // countsAsKill, oCaveman.gml:211
                 }
             }
         }
