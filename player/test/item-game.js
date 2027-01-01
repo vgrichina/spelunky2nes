@@ -5,7 +5,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 // What things do to a creature they hit is the creatures' code (mobs-items.fth, tested by player/test/mobs.js and in the game).
 // This ROM has only its search, so for the shop's creatures the reference leaves the blow out too.
 function worldOfItems(){
-    const file=require.resolve('../../reference/world'),Module=require('node:module'),m=new Module(file,module),line="C.has(p.type)&&p.category==='creature'&&";
+    const file=require.resolve('../../reference/world'),Module=require('node:module'),m=new Module(file,module),line="C.has(p.type)&&C.foe(p)&&";
     const s=fs.readFileSync(file,'utf8');assert.equal(s.split(line).length,2);
     // Creatures move after things, as in the game (compiler/game-link.js does the same): who drops the damsel when a thing hits him leaves her where she was.
     const all='for(const o of objects.slice())stepObject(o);C.resolveContacts(world);if(area)C.after?.(world);\n        collectItems();';

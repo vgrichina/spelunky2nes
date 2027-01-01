@@ -364,7 +364,9 @@ loop: cpy MCOUNT
   cmp #MT_SIGHT        \ looks, webs and bullets are no creatures, and those that have just died are $FF
   bcs loop
   and #$3F
-t: sty MT2
+t: cmp #MT_BONES        \ nor are bones that wait: oFakeBones.gml
+  beq loop
+  sty MT2
   tay
   sec
   lda MC0
@@ -384,8 +386,7 @@ t: sty MT2
   clc
   adc MP4
   sbc MT               \ carry is clear: one less
-  bcc no
-  sec
+  bcc no               \ carry is set
   lda MR0
   sbc OYL,x
   sta MT
@@ -404,8 +405,7 @@ t: sty MT2
   adc MP5
   sbc MT               \ carry is clear: one less
   bcc no
-  ldy MT2
-  sec
+  ldy MT2              \ carry is set
   rts
 no: ldy MT2
   bne loop
@@ -829,13 +829,11 @@ him: jsr MBOXES
   lda OEXTRA,x
   bpl any
   jsr MFIND_LADY
-  bcs hits
-  bcc nobody
+  jmp found
 any: ldy #0
   jsr MFINDS
-  bcs hits
-nobody: ldx MOWN
-  clc
+found: bcs hits
+nobody: ldx MOWN        \ carry is clear
   rts
 hits: lda MXL
   sta MP0

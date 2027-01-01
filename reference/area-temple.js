@@ -510,12 +510,11 @@ function use(o,w,pad,ducks){                        // scrUseItem 276-328. True:
 }
 const mul5=v=>Math.round(v*0.4);
 const WAVE=[1,2,3,5,5,6];                           // half its size, picture by picture; from the 6th to the 24th 6, then 7
-const foe=p=>enemy(p)&&p.type!=='fakeBones';      // oFakeBones.gml: its parent is no oEnemy
 function waveP(o,w){
     if(o.counter>0){o.counter--;glide(o,o.vx,0);}
     else{
         const p=seen(o);let best=null,least=Infinity;
-        for(const q of w.objects)if(foe(q)&&loaded(q,w)){const d=(q.x-p.x)**2+(q.y-p.y)**2;if(d<least){least=d;best=q;}}
+        for(const q of w.objects)if(enemy(q)&&loaded(q,w)){const d=(q.x-p.x)**2+(q.y-p.y)**2;if(d<least){least=d;best=q;}}
         if(best){const [x,y]=toward(w,best.x+8-p.x,best.y+8-p.y);o.vx=2*x;o.vy=2*y;}    // w.nes: halved where it is more than 175 away
         else if(o.grown===5)o.vx=o.vx<0?-512:512;    // nobody is there: on as before
         glide(o,o.vx,o.vy);
@@ -524,7 +523,7 @@ function waveP(o,w){
     for(const q of struckBy(w)){
         if(q.dead||!loaded(q,w)||!overlaps(w.nes?box(q):bodyOf(q),b))continue;
         if(q.type==='damsel'){if(!q.invincible)beamed(q,w);w.remove(o);return;}
-        if(foe(q)&&q.type!=='alienBoss'&&!q.invincible)beamed(q,w);
+        if(enemy(q)&&q.type!=='alienBoss'&&!q.invincible)beamed(q,w);
     }
     if(++o.grown>=100)w.remove(o);
 }

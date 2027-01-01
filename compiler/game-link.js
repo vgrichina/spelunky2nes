@@ -874,7 +874,7 @@ for (const [a, b] of [
   // on its way after game.js has put the hero elsewhere, or outside the picture: game.js answers world.missed only for these cases, and prints how often.
   ["overlaps(bounds(o),bounds(p))){\n                C.hit(p,world,1,'projectile'", "overlaps(bounds(o),bounds(p))&&!world.missed?.(p)){\n                C.hit(p,world,1,'projectile'"],
   // the same for a bomb with paste
-  ["p.category==='creature'&&overlaps(bounds(o),bounds(p)));\n                if(target){o.attachedId", "p.category==='creature'&&overlaps(bounds(o),bounds(p))&&!world.missed?.(p));\n                if(target){o.attachedId"],
+  ["C.foe(p)&&overlaps(bounds(o),bounds(p)));\n                if(target){o.attachedId", "C.foe(p)&&overlaps(bounds(o),bounds(p))&&!world.missed?.(p));\n                if(target){o.attachedId"],
 ]) world = swap(world, a, b);
 fs.writeFileSync(path.join(src, 'reference/world.js'), world);
 

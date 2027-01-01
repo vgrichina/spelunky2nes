@@ -100,6 +100,7 @@ function tables(file, number) {
     if (list.some(b => b[0] > 6 || b[1] > 16)) throw Error('a box begins too far right or low for AFINDS');
     out.push(`${256 - Math.max(...list.map(b => 6 - b[0]))} CONSTANT AB_LEFT`, `${Math.max(0, ...list.map(b => b[2] - 1 - (6 - b[0])))} CONSTANT AB_RIGHT`);   // how far AFINDS looks
     if (number === 51 && place[THING.fly]) throw Error('the tomb lord search skips flies without a hitbox');
+    place[THING.fakeBones] = 0;   // nothing finds them: oFakeBones.gml is no oEnemy
     table('ABOX', place);
     table('FX', [0, ...list.map(b => 6 - b[0])]); table('FY', [0, ...list.map(b => 16 - b[1])]); table('FW', [0, ...list.map(b => b[2] - 1)]); table('FH', [0, ...list.map(b => b[3] - 1)]);
     if (finds) table('ABREAKS', kinds.map(k => k.flags & 2));
@@ -138,7 +139,7 @@ function tables(file, number) {
     table('ALOOKS', names.map(n => LOOKS[{ water: 'sWater', waterTop: 'sWaterTop', vine: 'sVine', spikes: 'sSpikes', treeBranch: 'sTreeBranchLeft', web: 'sWeb' }[n]] ?? 0));
     // 1 what a spear trap aims at as an enemy, 2 as a thing; 8 what spears hurt, 4 and throw
     const target = Array(256).fill(0), RUN = [0xE8, 0xEE, 0xF3, 0xF4, 0xF5, 0xF6, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF];
-    things.forEach((t, i) => { if (t.category === 'item') RUN.push(i); else if (t.category === 'creature' && NAME(i) !== 'damsel') target[i] = 1; });
+    things.forEach((t, i) => { if (t.category === 'item') RUN.push(i); else if (t.category === 'creature' && !['damsel', 'fakeBones'].includes(NAME(i))) target[i] = 1; });
     for (const i of RUN) target[i] = 2; for (let i = 0xE0; i < 0xE3; i++) target[i] = 1;   // not E3, the ghost: oGhost.gml is no oEnemy
     target[THING.magmaMan] = 1;
     for (const t of ['frog', 'fireFrog', 'zombie', 'monkey', 'manTrap', 'vampire', 'hawkman', 'caveman', 'shopkeeper', 'tombLord']) target[THING[t]] |= ['manTrap', 'vampire', 'hawkman', 'caveman', 'shopkeeper'].includes(t) ? 12 : 8;

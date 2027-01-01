@@ -13,6 +13,8 @@ const specs={
 };
 const giant=o=>o.type==='giantSpider'||o.type==='giantSpiderHang';
 const ordinary=o=>o.type==='snake'||o.type==='bat'||o.type==='spider'||o.type==='spiderHang'||o.type==='skeleton';
+// What a thrown thing, a body, a bullet, the teleporter or his hands can meet: oEnemy and the damsel. oFakeBones.gml: its parent is no oEnemy.
+const foe=p=>p.category==='creature'&&p.type!=='fakeBones';
 const has=type=>Object.hasOwn(specs,type);
 function box(o){return {x:o.x+(o.ox??-o.half),y:o.y+(o.oy??-o.top),
     w:o.w??2*o.half,h:o.h??o.top+(o.bottom??8)};}
@@ -260,7 +262,7 @@ function step(o,w){
         const after=box(o),sweep={x:Math.min(before.x,after.x),y:Math.min(before.y,after.y),w:before.w+Math.abs(after.x-before.x),h:before.h+Math.abs(after.y-before.y)};
         if(o.type==='bullet'&&overlaps(sweep,box(h))){H.hurt(h,4,Math.sign(o.vx)*6,-4,20);w.remove(o);}
         else if(o.type==='bullet'){
-            const target=w.objects.find(p=>p.id!==o.owner&&p!==o&&!p.dead&&p.category==='creature'&&(!o.enemyRound||p.type==='damsel')&&overlaps(box(p),sweep));
+            const target=w.objects.find(p=>p.id!==o.owner&&p!==o&&!p.dead&&foe(p)&&(!o.enemyRound||p.type==='damsel')&&overlaps(box(p),sweep));
             if(target){module.exports.hit(target,w,4,'bullet',o.x,o);if(!['yetiKing','tombLord'].includes(target.type)){target.vx=target.type==='damsel'?H.math.mul(o.vx,0.3):o.vx;target.vy=F(target.type==='damsel'?-6:-4);}w.remove(o);}  // the two big ones: half its speed and up by 2, oBullet.gml 4_358
             else if(c.left||c.right||c.bottom||c.top||o.age>100)w.remove(o);
         }else if(c.left||c.right||c.bottom||c.top||--o.counter<=0){
@@ -488,4 +490,4 @@ function shop(o,w,c){
     if((o.status===4||o.status===1)&&(!h.dead&&dist<64&&h.y-o.y-8<16||Math.abs(h.x-o.x-8)<4))o.status=2;
     o.vx=slow(o.vx,F(0.1),128);
 }
-module.exports={has,init,step,hit,die,touch,contactRank,resolveContacts,direction,boxDelta,boxDistance,closeBox};
+module.exports={has,foe,init,step,hit,die,touch,contactRank,resolveContacts,direction,boxDelta,boxDistance,closeBox};

@@ -38,7 +38,7 @@ const meets=(o,h)=>overlaps(picture(o),A.heroBox(h));
 const bodyOf=(p,w)=>w?.nes?box(p):           // w.nes: rays, wrecks and waves meet the box that a whip or bullet meets
     has(p.type)?picture(p):A.has(p.type)?A.picture(p):p.type in {caveman:1,damsel:1,shopkeeper:1}?bodyBox(p):box(p);
 const loaded=(p,w)=>!w.nes||p.slot!==undefined||p.source===255;          // w.nes: those far away are not there yet
-const enemy=p=>!p.dead&&p.category==='creature'&&p.type!=='damsel'&&p.type!=='ghost';
+const enemy=p=>!p.dead&&p.category==='creature'&&p.type!=='damsel'&&p.type!=='ghost'&&p.type!=='fakeBones';   // oEnemy; oFakeBones.gml: its parent is none
 // Places with a fraction: o.x, o.y are whole, o.fx, o.fy the rest in 1/256. The original rounds to the even pixel at a half.
 const rounded=(v,f)=>v+(f>128||f===128&&(v&1)?1:0);
 function glide(o,vx,vy){o.fx+=vx;o.x+=o.fx>>8;o.fx&=255;o.fy+=vy;o.y+=o.fy>>8;o.fy&=255;}

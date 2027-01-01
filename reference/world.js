@@ -486,7 +486,7 @@ function createWorld(level=1,seed=1,options={}){
             for(let i=0;i<3&&y>16&&map.hit(x-4,y-4,9,9);i++)y-=16;
             h.x=x;h.y=y;h.state=H.STATE.FALLING;
             for(const p of objects)if(p.type==='ball'){p.x=x;p.y=y;}
-            const target=objects.find(p=>!p.dead&&p.category==='creature'&&!['ghost','damsel','sight','bullet','webBall'].includes(p.type)&&overlaps(bounds(p),bounds(h)));   // oEnemy: she is none
+            const target=objects.find(p=>!p.dead&&C.foe(p)&&!['ghost','damsel','sight','bullet','webBall'].includes(p.type)&&overlaps(bounds(p),bounds(h)));   // oEnemy: she is none
             if(target){C.hit(target,world,99,'teleport',h.x);remove(target);}return;
         }
         if(world.weaponCooldown)return;
@@ -574,7 +574,7 @@ function createWorld(level=1,seed=1,options={}){
     // oPlayer1.gml:1571-1580: the nearest enemy that touches the box at his feet, if it is stunned or dead.
     function nearBody(far){
         const b={x:h.x-8,y:h.y,w:17,h:9};let best;
-        for(const o of objects)if(!o.dead&&o.category==='creature'&&o.type!=='damsel'&&overlaps(bounds(o),b)&&(!best||far(o)<far(best)))best=o;
+        for(const o of objects)if(!o.dead&&C.foe(o)&&o.type!=='damsel'&&overlaps(bounds(o),b)&&(!best||far(o)<far(best)))best=o;
         return best?.status>=98?best:undefined;
     }
     function whip(){
@@ -998,7 +998,7 @@ function createWorld(level=1,seed=1,options={}){
             // oItem:166–203,270–306; oBomb end step follows the attached enemy.
             if(contact.side||contact.top||contact.ground)o.vx=o.vy=0;
             if(speed>F(2)){
-                const target=objects.find(p=>!p.dead&&p.category==='creature'&&overlaps(bounds(o),bounds(p)));
+                const target=objects.find(p=>!p.dead&&C.foe(p)&&overlaps(bounds(o),bounds(p)));
                 if(target){o.attachedId=target.id;o.attachX=o.x-target.x;o.attachY=o.y-target.y;o.vx=o.vy=0;}
             }
             return;
@@ -1008,7 +1008,7 @@ function createWorld(level=1,seed=1,options={}){
             else if(o.rolling&&!o.vy&&contact.ground){if(o.rolled)anger(o,SAY.thief);o.rolled=true;o.rolling=false;}   // oDice.gml:225-239
         }
         if(speed>F(2)&&!o.dead&&!o.held&&!TREASURE.has(o.type)){          // oItem.gml 311; oTreasure.gml has nothing of that
-            for(const p of objects)if(p!==o&&!p.dead&&C.has(p.type)&&p.category==='creature'&&
+            for(const p of objects)if(p!==o&&!p.dead&&C.has(p.type)&&C.foe(p)&&
                 !(p.type==='damsel'&&p.status===99&&o.type!=='jar'&&o.type!=='skull')&&overlaps(bounds(o),bounds(p))){
                 C.hit(p,world,1,'projectile',o.x,o);o.vx=Math.round(o.vx*0.3);
                 if(o.type==='arrow'||o.type==='fishBone'){if(o.fuse!==undefined)detonate(o);else remove(o);return;}
@@ -1069,7 +1069,7 @@ function createWorld(level=1,seed=1,options={}){
             {remove(o);world.fallen=(world.fallen||0)+1;}                  // out of the room: gone and nobody's kill, oEnemy.gml and oPushBlock.gml 7_0; an oItem stays
         for(const o of objects)if(!o.dead&&!o.held&&(o.status===98||o.type==='damsel'&&o.status===2)&&Math.max(Math.abs(o.vx),Math.abs(o.vy))>F(2)){
             // Like thrown items, a flying body can only hit a creature the console has brought into play.
-            const target=objects.find(p=>p!==o&&!p.dead&&p.category==='creature'&&p.status<98&&overlaps(bounds(o),bounds(p))&&!world.missed?.(p));
+            const target=objects.find(p=>p!==o&&!p.dead&&C.foe(p)&&p.status<98&&overlaps(bounds(o),bounds(p))&&!world.missed?.(p));
             if(target){C.hit(target,world,1,'projectile',o.x,o);o.vx=H.math.mul(o.vx,0.3);}
         }
         for(const o of objects)if(o.attachedId){

@@ -470,7 +470,7 @@ function run(seed) {
     if (rand(12) === 0) {
       const o = awake[rand(Math.max(1, awake.length))] || h, b = { x: Math.max(0, o.x + rand(60) - 30), y: Math.max(0, o.y + rand(60) - 30), w: 1 + rand(60), h: 1 + rand(40) };
       give(b.x, b.x >> 8, b.y, b.y >> 8, b.w, b.h); command(4);
-      const got = Array.from({ length: read(sym['MT_SLOT']) }, (_, i) => read(sym['MT_LIST'] + i)).join(), want = objects.filter(p => made(p) && p.category === 'creature' && overlaps({ x: p.x + p.ox, y: p.y + p.oy, w: p.w, h: p.h }, b)).map(p => p.slot).join();
+      const got = Array.from({ length: read(sym['MT_SLOT']) }, (_, i) => read(sym['MT_LIST'] + i)).join(), want = objects.filter(p => made(p) && C.foe(p) && overlaps({ x: p.x + p.ox, y: p.y + p.oy, w: p.w, h: p.h }, b)).map(p => p.slot).join();
       if (got !== want) throw Error(`seed ${seed} step ${t}: found ${got}, not ${want}`);
       compared++; note('word: find ' + (want ? 'some' : 'none'));
     }
@@ -485,7 +485,7 @@ function run(seed) {
         const x = px + (axis === 'x' ? d : 0) - o.ox - (o.w >> 1), y = py + (axis === 'y' ? d : 0) - o.oy - (o.h >> 1); if (x < 0 || y < 0) continue;
         put(x, y);
         const cx = Math.max(0, b.x), cy = Math.max(0, b.y), cut = { x: cx, y: cy, w: b.x + w - cx, h: b.y + h - cy };
-        const want = objects.filter(q => made(q) && q.category === 'creature' && overlaps({ x: q.x + q.ox, y: q.y + q.oy, w: q.w, h: q.h }, b)).map(q => q.slot).join();
+        const want = objects.filter(q => made(q) && C.foe(q) && overlaps({ x: q.x + q.ox, y: q.y + q.oy, w: q.w, h: q.h }, b)).map(q => q.slot).join();
         for (const [name, box] of [['cut', cut], ['whole', b]]) { const got = list(box); if (got !== want) throw Error(`seed ${seed} step ${t}: ${name} blast box at ${px},${py}, ${w} wide, ${o.type} at ${x},${y}: found ${got}, not ${want}`); }
         compared++; note('blast at the edge: ' + o.type + (d < 0 ? ' before it, ' : ' behind it, ') + (want.split(',').includes(String(o.slot)) ? 'hit' : 'missed'));
       }
@@ -499,7 +499,7 @@ function run(seed) {
       [b.x, b.y].forEach((v, i) => setWord(0x608 + 2 * i, v)); [b.w, b.h].forEach((v, i) => setWord(0x60C + 2 * i, v));
       const kept = n.ram.slice(0, 0x3C).join(), from = n.cycles; command(op); cost('box of whip or blast, all', n.cycles - from);
       if (n.ram.slice(0, 0x3C).join() !== kept) throw Error('the items\' numbers are lost');
-      for (const o of objects.slice()) if (made(o) && o.category === 'creature' && !marks.has(o.id) && overlaps({ x: o.x + o.ox, y: o.y + o.oy, w: o.w, h: o.h }, b)) {
+      for (const o of objects.slice()) if (made(o) && C.foe(o) && !marks.has(o.id) && overlaps({ x: o.x + o.ox, y: o.y + o.oy, w: o.w, h: o.h }, b)) {
         marks.add(o.id); C.hit(o, world, source === 'bomb' && o.type === 'damsel' ? 100 : amount, source, fromX); note('box: ' + source + ' hits ' + o.type);
         if (source === 'bomb' && world.held === o) { world.held = null; o.held = false; note('box: blown out of his hands'); }
       } else if (made(o) && marks.has(o.id)) note('box: not twice');
@@ -675,7 +675,7 @@ function run(seed) {
       if (o.type === 'spider' && o.vy < -400 && was.vy >= -400) note('spider hops');
     }
     for (const o of objects) if (!o.dead && !o.held && (o.status === 98 || o.type === 'damsel' && o.status === 2) && Math.max(Math.abs(o.vx), Math.abs(o.vy)) > 512) {   // world.step() of reference/world.js
-      const target = objects.find(p => p !== o && !p.dead && p.category === 'creature' && p.status < 98 && overlaps({ x: p.x + p.ox, y: p.y + p.oy, w: p.w, h: p.h }, { x: o.x + o.ox, y: o.y + o.oy, w: o.w, h: o.h }));
+      const target = objects.find(p => p !== o && !p.dead && C.foe(p) && p.status < 98 && overlaps({ x: p.x + p.ox, y: p.y + p.oy, w: p.w, h: p.h }, { x: o.x + o.ox, y: o.y + o.oy, w: o.w, h: o.h }));
       if (target && unmade(target)) { note('run ended: a body hits one that the console has not made yet'); return; }
       if (target) { C.hit(target, world, 1, 'projectile', o.x); o.vx = H.math.mul(o.vx, 0.3); note('thrown ' + o.type + ' hits ' + target.type); }
     }
