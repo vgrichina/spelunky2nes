@@ -54,14 +54,16 @@ block: jsr BLOCK_AT
   sta 4,x
 out: rts
 END-CODE
-CODE LEDGE? ( c r -- c r kind look c r-1 1 | c r 0 ) \ the edge of a wall hangs in the cell above it and goes with it
+CELL CONSTANT LEDGE_LOOK
+LASTCELL CONSTANT LEDGE_AT
+CODE LEDGE_ABOVE \ ( c r -- c r ) carry: a solid cell with one above it: GX, GY, and LEDGE_LOOK = the look there
   lda 2,x
   sta GX
   ldy 0,x
-  beq none
+  beq no
   jsr CELLFLAGS
   lsr a
-  bcc none
+  bcc no
   ldy 0,x
   dey
   sty GY
@@ -70,55 +72,15 @@ CODE LEDGE? ( c r -- c r kind look c r-1 1 | c r 0 ) \ the edge of a wall hangs 
   jsr LOOK_PTR
   ldy #0
   lda (PTR),y
-  jsr edge
-  bcs change
-  cmp L_PUSHBLOCK
-  bne thing
-  jsr BLOCK_AT
-  bcc none
-  lda BUNDER,y
-  jsr edge
-  bcc none
-  jsr cave
-  sta BUNDER,y
-none: dex
-  dex
-  lda #0
-  sta 0,x
-  sta 1,x
+  sta LEDGE_LOOK
+  sec
   rts
-change: jsr cave
-  jmp CELL_CHANGE
-thing: cmp L_BLOCKS
-  bcc none
-  cmp L_BLOCKS_LAST   \ only the looks of things resting on the background
-  bcc search
-  bne none
-search:
-  ldy #63              \ something that lies there
-t: lda OTYPE,y
-  beq n
-  lda OFL,y
-  and #4
-  beq n
-  lda REST_COL,y
-  and #63
-  cmp GX
-  bne n
-  lda REST_ROW,y
-  and #63
-  cmp GY
-  bne n
-  lda REST_OLDLOOK,y
-  jsr edge
-  bcc none
-  jsr cave
-  sta REST_OLDLOOK,y
-  jmp none
-n: dey
-  bpl t
-  bmi none
-edge: cmp L_LEDGE       \ two ranges, first and last
+no: clc
+  rts
+END-CODE
+CODE LEDGE_EDGE \ carry: LEDGE_LOOK is an edge. Two ranges, first and last
+  lda LEDGE_LOOK
+  cmp L_LEDGE       \ two ranges, first and last
   bcc e2
   cmp L_LEDGE+1
   bcc e1
@@ -132,16 +94,71 @@ e1: sec
   rts
 e0: clc
 e: rts
-cave: tya
-  pha
+END-CODE
+CODE LEDGE_CAVE \ A = look of the empty cave at GX, GY
   lda GX
   ldy GY
-  jsr CAVE_LOOK
-  sta GTMP
-  pla
-  tay
-  lda GTMP
+  jmp CAVE_LOOK
+END-CODE
+CODE LEDGE_CHANGES
+  jsr LEDGE_CAVE
+  jmp CELL_CHANGE
+END-CODE
+CODE LEDGE_NONE
+  dex
+  dex
+  lda #0
+  sta 0,x
+  sta 1,x
   rts
+END-CODE
+CODE BLOCK_UNDER \ carry: a push block is there, LEDGE_LOOK = what it covers
+  jsr BLOCK_AT
+  bcc no
+  sty LEDGE_AT
+  lda BUNDER,y
+  sta LEDGE_LOOK
+no: rts
+END-CODE
+CODE BLOCK_BARE
+  jsr LEDGE_CAVE
+  ldy LEDGE_AT
+  sta BUNDER,y
+  rts
+END-CODE
+CODE THING_UNDER \ carry: a thing lies there, LEDGE_LOOK = what it covers
+  ldy #63
+t: lda OTYPE,y
+  beq n
+  lda OFL,y
+  and #4
+  beq n
+  lda REST_COL,y
+  and #63
+  cmp GX
+  bne n
+  lda REST_ROW,y
+  and #63
+  cmp GY
+  bne n
+  sty LEDGE_AT
+  lda REST_OLDLOOK,y
+  sta LEDGE_LOOK
+  sec
+  rts
+n: dey
+  bpl t
+  clc
+  rts
+END-CODE
+CODE THING_BARE
+  jsr LEDGE_CAVE
+  ldy LEDGE_AT
+  sta REST_OLDLOOK,y
+  rts
+END-CODE
+CODE LEDGE? ( c r -- c r kind look c r-1 1 | c r 0 ) \ the edge of a wall hangs in the cell above it and goes with it
+  .fast LEDGE-GOES ledge.fth rts   \ the rule: forth/stitch/ledge.fth
 END-CODE
 CODE ALTAR-HIT? ( c r -- c r f ) \ half of the altar: then f = 1
   lda 2,x
