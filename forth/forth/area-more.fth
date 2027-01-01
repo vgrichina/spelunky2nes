@@ -190,75 +190,64 @@ rows0: .byte $F0 $0F 0 0
 rows1: .byte 0 0 $F0 $0F
 END-CODE
 CODE AHALF \ MQX = -(A : Y) / 2, rounded away from 0, as mul(v, 0.5)
-  cmp #0
-  bmi neg
   sta MQX+1
-  iny
-  bne p
-  inc MQX+1
-p: tya
-  lsr MQX+1
-  ror a
-  sta MQX
-  sec
-  lda #0
-  sbc MQX
-  sta MQX
-  lda #0
-  sbc MQX+1
-  sta MQX+1
-  rts
-neg: sta MQX+1
   sty MQX
-  sec                  \ (1 - v) / 2
-  lda #1
+  asl a
+  lda #0
+  rol a                \ 1 - v if v is less than 0, else -v
+  sec
   sbc MQX
   sta MQX
   lda #0
   sbc MQX+1
-  lsr a
-  ror MQX
+  cmp #$80             \ and half of that, downwards
+  ror a
   sta MQX+1
+  ror MQX
   rts
 END-CODE
 CODE ADRAG \ vx * 0.3, below 0.1 nothing
-  lda OVXH,x
-  beq small
-  cmp #$FF
-  bne third
+  clc
   lda OVXL,x
-  cmp #$E7             \ -25 .. -1
-  bcc third
-  bcs none
-small: lda OVXL,x
-  cmp #26
+  adc #25              \ -25 .. 25
+  tay
+  lda OVXH,x
+  adc #0
+  bne third
+  cpy #51
   bcs third
-none: lda #0
-  sta OVXL,x
+  sta OVXL,x           \ A = 0
   sta OVXH,x
   rts
 third: jmp MTHIRD
 END-CODE
-CODE ATUMBLE \ thrown or stunned, after AMOVE; from now on its box is the lower one
+CODE ALOWBOX \ from now on its box is the lower one
   ldy AREC
   lda AR2,y
   ora #1
   sta AR2,y
-  lda MCR
-  beq nr
+  rts
+END-CODE
+CODE AX_LESS
   lda OXL,x
   bne d
   dec OXH,x
 d: dec OXL,x
-  jmp side
-nr: lda MCL
-  beq middle
+  rts
+END-CODE
+CODE AX_MORE
   inc OXL,x
-  bne side
+  bne i
   inc OXH,x
-side: lda #2
-  ora OSTATUS,x
-  sta OSTATUS,x
+i: rts
+END-CODE
+CODE AY_MORE
+  inc OYL,x
+  bne i
+  inc OYH,x
+i: rts
+END-CODE
+CODE AHALF_X \ back at half the speed
   lda OVXH,x
   ldy OVXL,x
   jsr AHALF
@@ -266,40 +255,20 @@ side: lda #2
   sta OVXL,x
   lda MQX+1
   sta OVXH,x
-middle: lda MCB
-  bne lands
-  lda MCT
-  beq out
-  inc OYL,x
-  bne i
-  inc OYH,x
-i: lda #2
-  ora OSTATUS,x
-  sta OSTATUS,x
-out: rts
-lands: lda OVYH,x
-  ldy OVYL,x
-  cmp #0
-  beq still            \ less than 1
-  bmi rises
-  cmp #1
-  bne back
-  cpy #0
-  beq drags            \ 1 stays
-back: jsr AHALF
-  lda MQX
-  sta OVYL,x
-  lda MQX+1
-  sta OVYH,x
-  jmp drags
-rises: cmp #$FF
-  bne drags
-  cpy #0
-  beq drags            \ and so does -1
-still: lda #0
-  sta OVYL,x
-  sta OVYH,x
-drags: jmp ADRAG
+  rts
+END-CODE
+CODE AHALF_Y
+  txa                  \ each y field is $80 after its x field
+  ora #$80
+  tax
+  jsr AHALF_X
+  txa
+  and #$7F
+  tax
+  rts
+END-CODE
+CODE ATUMBLE \ thrown or stunned, after AMOVE; from now on its box is the lower one
+  .fast BODY-TUMBLES tumble.fth rts   \ the rule: forth/stitch/tumble.fth
 END-CODE
 CODE APLACE
   lda OXL,x

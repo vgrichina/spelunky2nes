@@ -352,16 +352,6 @@ CODE MAGMA_BOUNCES \ off a ceiling
   sta OVYH,x
   rts
 END-CODE
-CODE MAGMA_TURNS \ off a wall, at half the speed
-  lda OVXH,x
-  ldy OVXL,x
-  jsr AHALF
-  lda MQX
-  sta OVXL,x
-  lda MQX+1
-  sta OVXH,x
-  rts
-END-CODE
 CODE MAGMA_STEP \ the rule: forth/stitch/magma.fth
   .fast MAGMA magma.fth rts
 END-CODE
