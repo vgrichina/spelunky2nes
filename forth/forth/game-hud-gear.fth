@@ -292,78 +292,31 @@ no: lda #0
   rts
 END-CODE
 
-CODE HUD_GEAR_STEP
-  lda PAUSED
-  lsr a
-  bcc playing
-  lda HUD_KEYS+1
-  cmp #$80
-  bne seed
-  rts
-seed: jsr HUD_SEED
-  jmp row
-playing: lda H_GEAR_LO
-  sta N0
-  lda H_GEAR_HI
-  and #15
-  sta N0+1
-  lda HUD_RELICS
-  sta N0+2
-  ldy #0
-  lda HELD+1
-  bne keys
+N0 CONSTANT WORN0  N0 1 + CONSTANT WORN1  N0 2 + CONSTANT WORN2
+HUD_KEYS CONSTANT KEYS0  HUD_KEYS 1 + CONSTANT KEYS1  HUD_KEYS 2 + CONSTANT KEYS2  HUD_KEYS 3 + CONSTANT KEYS3
+HELD 1 + CONSTANT HELD_NONE
+IG_ARROWS CONSTANT IG_ARROWS_L  IG_ARROWS 1 + CONSTANT IG_ARROWS_H
+CODE HELD_TYPE \ A = type of the thing in his hand
   ldy HELD
   lda OTYPE,y
-  ldy #0
-  cmp #IT_BOW
-  bne keys
-  lda IG_ARROWS+1
-  bne full
-  lda IG_ARROWS
-  cmp #10
-  bcc bow
-full: lda #10
-bow: tay
-  lda HUD_AMMO,y
+  rts
+END-CODE
+CODE AMMO_TILE \ A = arrows, 0-10: A = their tile
   tay
-keys: sty GTMP
-  cpy HUD_KEYS+3
-  bne changed
-  ldx #2
-k: lda N0,x
-  cmp HUD_KEYS,x
-  bne changed
-  dex
-  bpl k
-  lda HUD_ROLL_N
-  cmp #2
-  bcc done
-  lda LTIME
-  sec
-  sbc HUD_ROLL_AT
-  cmp #30
-  bcc done
-  lda LTIME
-  sta HUD_ROLL_AT
-  inc HUD_ROLL
-  lda HUD_ROLL
-  cmp HUD_ROLL_N
-  bcc rotate
-  lda #0
-  sta HUD_ROLL
-rotate: lda #$FF
-  sta HUD_KEYS+1
-changed: jsr HUD_KIT
-row: lda #<HUD_GEAR_CELLS
+  lda HUD_AMMO,y
+  rts
+END-CODE
+CODE GEAR_ROW
+  lda #<HUD_GEAR_CELLS
   sta PTR
   lda #>HUD_GEAR_CELLS
   sta PTR+1
   lda #$37
   sta GPX
   ldy #8
-  jsr HUD_DIFF
-  lda HUDLEN
-  bne done
+  jmp HUD_DIFF
+END-CODE
+CODE GEAR_INKS
   jsr HUD_TINT
   lda #<HUD_GEAR_INK
   sta PTR
@@ -374,23 +327,10 @@ row: lda #<HUD_GEAR_CELLS
   lda #$23
   sta HUDAT+1
   ldy #3
-  jsr HUD_DIFF
-  lda HUDLEN
-  bne done
-  lda PAUSED
-  lsr a
-  bcc kit
-  lda #$80
-  sta HUD_KEYS+1
-  rts
-kit: ldx #2
-s: lda N0,x
-  sta HUD_KEYS,x
-  dex
-  bpl s
-  lda GTMP
-  sta HUD_KEYS+3
-done: rts
+  jmp HUD_DIFF
+END-CODE
+CODE HUD_GEAR_STEP
+  .fast GEAR-STEP gearstep.fth rts   \ the rule: forth/stitch/gearstep.fth
 END-CODE
 
 CODE HUD_EXTRAS
