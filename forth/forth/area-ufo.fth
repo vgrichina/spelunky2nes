@@ -225,50 +225,7 @@ c: lda MXL,y
   rts
 END-CODE
 CODE ABEAMED \ a ray or wave meets X: 3 lives, and up
-  lda OTYPE,x
-  cmp #AT_MAGMAMAN
-  bne signed
-  sec                  \ his lives have no sign
-  lda OHP,x
-  sbc #3
-  bcs m1
-  lda #0
-m1: sta OHP,x
-  jmp up
-signed: lda #3
-  jsr ALESS
-  beq fallen
-  bpl up
-fallen: lda AREA_NUMBER
-  cmp #4               \ Olmec's summoned spiders otherwise keep moving with negative lives
-  bne up
-  lda OTYPE,x
-  cmp #MT_SPIDER
-  bne up
-  jmp MREMOVE
-up: lda #0
-  sta OVXL,x
-  sta OVYL,x
-  lda #$FF
-  sta OVXH,x
-  lda #$FA
-  sta OVYH,x
-  lda OTYPE,x
-  cmp #MT_CAVEMAN
-  bne n1
-  lda OHP,x
-  beq kills
-  bpl n1
-kills: lda MSTAT,x
-  cmp #98
-  bcs n1
-  lda #99              \ the mines' code does not ask for his lives
-  sta MSTAT,x
-n1: lda OFL,x
-  lsr a
-  bcs out
-  inc TDIRTY           \ as in AREA_HIT
-out: rts
+  .fast BEAMED beamed.fth rts   \ the rule: forth/stitch/beamed.fth
 END-CODE
 CODE ARAY \ the ray in slot X
   jsr AFLIES
