@@ -800,75 +800,72 @@ less: rol MT
   ldy MT
   lda MOCT,y
   tay
-have: lda MGO
-  bne steep
-  lda MUXL,y
+have: lda MGO          \ the fields of y are those of x + $80: X + $80 = the other axis
+  beq flat
+  txa
+  ora #$80             \ steep: the larger part goes to y
+  tax
+flat: lda MUXL,y
   sta OVXL,x
   lda MUXH,y
   sta OVXH,x
+  txa
+  eor #$80
+  tax
   lda MUYL,y
-  sta OVYL,x
-  lda MUYH,y
-  sta OVYH,x
-  jmp signs
-steep: lda MUYL,y
   sta OVXL,x
   lda MUYH,y
   sta OVXH,x
-  lda MUXL,y
-  sta OVYL,x
-  lda MUXH,y
-  sta OVYH,x
-signs: bit MSGX
+  txa
+  and #$7F
+  tax
+  bit MSGX
   bpl sy
-  sec
+  jsr back
+sy: txa
+  ora #$80
+  tax
+  bit MSGY
+  bpl down
+  jsr back
+down: ldy #1
+  jsr moves
+  sta MYH
+  lda MT
+  sta MYL
+  txa
+  and #$7F
+  tax
+  ldy #0
+  jsr moves
+  sta MXH
+  lda MT
+  sta MXL
+  rts
+back: sec              \ the other way
   lda #0
   sbc OVXL,x
   sta OVXL,x
   lda #0
   sbc OVXH,x
   sta OVXH,x
-sy: bit MSGY
-  bpl moves
-  sec
-  lda #0
-  sbc OVYL,x
-  sta OVYL,x
-  lda #0
-  sbc OVYH,x
-  sta OVYH,x
-moves: ldy #0
+  rts
+moves: lda #0          \ Y = 0: across, 1: down. Its new place in MT and A
+  sta MT2
   lda OVXH,x
-  bpl px
-  dey
-px: clc
-  lda MRESTX
+  bpl ahead
+  dec MT2
+ahead: clc
+  lda MRESTX,y
   adc OVXL,x
-  sta MRESTX
-  lda MXL
+  sta MRESTX,y
+  lda OXL,x
   adc OVXH,x
-  sta MXL
   sta OXL,x
-  tya
-  adc MXH
-  sta MXH
+  sta MT
+  lda OXH,x
+  adc MT2
   sta OXH,x
-  ldy #0
-  lda OVYH,x
-  bpl py
-  dey
-py: clc
-  lda MRESTY
-  adc OVYL,x
-  sta MRESTY
-  lda MYL
-  adc OVYH,x
-  sta MYL
-  sta OYL,x
-  tya
-  adc MYH
-  sta MYH
-  sta OYH,x
   rts
 gap: pha               \ A, Y = a distance: 8 less, and without its sign, which goes to MT2
   tya
