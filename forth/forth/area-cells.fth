@@ -1691,6 +1691,16 @@ gone: lda #0
 END-CODE
 
 \ --- the idol ---
+CODE ATHUMP \ a thump, and the picture shakes for 10 steps at least
+  lda #33
+  sta OLDNOISE
+  lda SHAKE_COUNT
+  cmp #10
+  bcs long
+  lda #10
+  sta SHAKE_COUNT
+long: rts
+END-CODE
 CODE AFALL \ the blocks whose time has come
   ldx #0
 loop: cpx FCOUNT
@@ -1716,13 +1726,7 @@ now: lda QCOUNT
   bne kept
   jsr AREA_KIND
   jsr AEDIT
-  lda #33              \ oTrapBlock.gml:17-20, the timed collapse
-  sta OLDNOISE
-  lda SHAKE_COUNT
-  cmp #10
-  bcs kept
-  lda #10
-  sta SHAKE_COUNT
+  jsr ATHUMP           \ oTrapBlock.gml:17-20, the timed collapse
 kept: ldx TI
 next: inx
   bne loop
@@ -1816,7 +1820,11 @@ row: cpx FCOUNT
   lda FROW,x
   sta CR
   stx TI
-  jsr ADISTANCE
+  lda AREA_NUMBER      \ in the temple each one thumps, however far it is: oPlayer1.gml 1538-1549
+  cmp #3
+  bne near
+  jsr ATHUMP
+near: jsr ADISTANCE
   bcs keeps
   lda AREA_NUMBER      \ in the temple all at once
   cmp #3
