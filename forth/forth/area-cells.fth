@@ -218,99 +218,6 @@ none: ldy CKIND
   lda #K_WATER
 dry: rts
 END-CODE
-CODE ARULE \ after APLACED: carry set, the cell does not stay: A = its new kind
-  ldy CKIND
-  lda ACLASS,y
-  and #$10
-  beq plant
-  lda CR
-  cmp #32
-  bcs full
-  ldx #1
-leak: ldy OFFSET,x     \ to the left, to the right, below: water or something solid, or it runs out
-  lda (MP),y
-  tay
-  lda ACLASS,y
-  and #$10
-  bne holds
-  jsr ASTANDS
-  bcc runs
-holds: inx
-  cpx #3
-  bne n3
-  inx
-n3: cpx #5
-  bne leak
-full: lda CKIND
-  cmp #K_WATER
-  bne plant
-  ldy #42              \ waves
-  lda (MP),y
-  cmp #K_WATERTOP
-  beq waves
-  ldy #44
-  lda (MP),y
-  cmp #K_WATERTOP
-  beq waves
-  ldy #1
-  lda (MP),y
-  tay
-  lda ACLASS,y
-  and #$10
-  bne stays
-  ldx #0
-  jsr ASTANDS
-  bcs stays
-waves: lda #K_WATERTOP
-  sec
-  rts
-runs: ldy CKIND
-  lda ADRY,y
-  sec
-  rts
-plant: ldy CKIND
-  lda ACLASS,y
-  and #15
-  beq stays
-  cmp #2
-  beq branch
-  bcs leaves
-  ldx #4               \ tree or grave: something below
-  jsr ASTANDS
-  bcs stays
-goes: jsr AREA_KIND
-  sec
-  rts
-branch: ldy #42
-  lda (MP),y
-  cmp #K_TREE
-  beq stays
-  ldy #44
-  lda (MP),y
-  cmp #K_TREE
-  bne goes
-stays: clc
-  rts
-leaves: sta MD         \ 3 held on the right, 4 on the left, 5 on both sides
-  cmp #4
-  beq left
-  ldy #44
-  jsr leafy
-  beq goes
-left: lda MD
-  cmp #3
-  beq stays
-  ldy #42
-  jsr leafy
-  beq goes
-  clc
-  rts
-leafy: lda (MP),y
-  tay
-  lda ACLASS,y
-  and #$20
-  rts
-END-CODE
 CODE AREA_LEFT \ 7210, 7211 = column, row of a cell that is about to go: A = the kind that is left, Y = its picture. X stays
   txa
   pha
@@ -586,13 +493,73 @@ in: tay
   inc AQCOUNT
   rts
 END-CODE
-CODE ACHECK \ CC, CR: does it stay? If not, it and later those around it
-  jsr APLACED
-  jsr ARULE
-  bcc stays
+CODE ASIDE \ A = number of a cell next to it: carry set, it is solid or a push block fills it
+  tax
+  jmp ASTANDS
+END-CODE
+CODE AHOLDS \ the same, and water holds too
+  tax
+  ldy OFFSET,x
+  lda (MP),y
+  tay
+  lda ACLASS,y
+  and #$10
+  bne yes
+  jmp ASTANDS
+yes: sec
+  rts
+END-CODE
+CODE ATOPAT \ A = a place from MP: carry set, the surface of water
+  tay
+  lda (MP),y
+  cmp #K_WATERTOP
+  beq yes
+  clc
+yes: rts
+END-CODE
+CODE ATREEAT \ carry set: a tree
+  tay
+  lda (MP),y
+  cmp #K_TREE
+  beq yes
+  clc
+yes: rts
+END-CODE
+CODE ACLASSAT \ A = the class of what is at place A
+  tay
+  lda (MP),y
+  tay
+  lda ACLASS,y
+  rts
+END-CODE
+CODE AKINDCLASS \ A = the class of kind A
+  tay
+  lda ACLASS,y
+  rts
+END-CODE
+CODE ADRYOF \ A = what is left of kind A without its water
+  tay
+  lda ADRY,y
+  rts
+END-CODE
+CODE AISWATER \ carry set: the cell is water, not its surface
+  lda CKIND
+  cmp #K_WATER
+  beq yes
+  clc
+yes: rts
+END-CODE
+CODE ABECOMES \ the cell becomes A, and later those around it are asked
   jsr AEDIT
   jmp APUSH
-stays: rts
+END-CODE
+CODE AWAVETOP \ it becomes the surface
+  lda #K_WATERTOP
+  jmp ABECOMES
+END-CODE
+CODE ACHECK \ CC, CR: does it stay? If not, it and later those around it
+  jsr APLACED
+  .fast SETTLES cell-rule.fth rts   \ the rule: forth/stitch/cell-rule.fth
 END-CODE
 CODE AFALLEN \ the ice caves have no floor below the last row: who is there is gone, and it is nobody's kill
   txa
