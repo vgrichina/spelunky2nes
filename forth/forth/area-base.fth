@@ -131,17 +131,18 @@ fast: lda MYL
   lda OHP,x
   beq speared
   bmi speared
-  lda #0
-  sta OHP,x
-  lda #$FF             \ nobody gets this kill: game-beasts.fth
-  sta OFRAME,x
+  lda #51
+  bne still
 speared: lda #51
   bne stops
-still: pha             \ in lava
+still: pha             \ it dies, and nobody gets this kill: game-beasts.fth
   lda #0
   sta OHP,x
   lda #$FF
   sta OFRAME,x
+  lda OSTATUS,x        \ one that is stunned dies later, and has other pictures till then
+  ora #$40
+  sta OSTATUS,x
   pla
 stops: sta OVYL,x
   lda #0
