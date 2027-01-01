@@ -23,6 +23,7 @@ function worldOfItems(){
 const createNes=require('../nes'),W=worldOfItems(),H=require('../../reference/hero'),C=require('../../reference/creatures');
 const gen_=require('../../reference/gen'),{generate}=gen_,{THING,things}=require('../../compiler/things'),{KIND,kindFlags}=require('../../compiler/kinds');
 const dir=path.resolve(__dirname,'../../build/hero/item-game');
+if(!process.argv.slice(2).some(a=>a.startsWith('--'))){console.error('item-game.js: name a section, such as --directed, --random 2, --shop, --wake, --sunk, --blocks, --edges; without one nothing is tested');process.exit(2);}
 const rom=fs.readFileSync(path.join(dir,'item-game.nes'));
 const sym=Object.fromEntries(fs.readFileSync(path.join(dir,'item-game.sym'),'utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));
 const profiling=process.argv.includes('--profile')||process.argv.includes('--profile-load')||process.argv.includes('--profile-gold')||process.argv.includes('--profile-money'),dearest=[];
