@@ -438,42 +438,8 @@ no: pla
   ldx AHERO
   rts
 END-CODE
-CODE ADRIFTS \ A = how far, 64 or 32: to and fro; a wall turns it
-  sta MD
-  lda #0
-  sta OVXL,x
-  lda AYB,x
-  bmi left
-  lda #1
-  sta OVXH,x
-  inc AYA,x
-  lda AYA,x
-  bmi walls
-  cmp MD
-  bcc walls
-  jsr turn
-  lda MDXH             \ he is on that side: from 0 again
-  bmi walls
-  ora MDXL
-  beq walls
-  jsr zero
-  jmp walls
-left: lda #$FF
-  sta OVXH,x
-  dec AYA,x
-  lda AYA,x
-  bpl walls
-  clc
-  adc MD
-  beq far
-  bpl walls
-far: jsr turn
-  lda MDXH
-  bpl walls
-  jsr zero
-walls: lda MCL
-  beq nol
-  lda #13              \ the wall on the other side, seen from one pixel on
+CODE AWALLED \ carry set: a wall on his right too, seen from one pixel on
+  lda #13
   ldy #2
   jsr ASOLID
   ror AREC
@@ -481,27 +447,28 @@ walls: lda MCL
   ldy #13
   jsr ASOLID
   ror AREC
+  lda AREC
+  and #$C0
+  cmp #1
+  rts
+END-CODE
+CODE AAWAKE1 \ a wall has moved him: he is no longer where he was
+  lda OSTATUS,x
+  ora #2
+  sta OSTATUS,x
+  rts
+END-CODE
+CODE ARIGHT1 \ one pixel to the right
   inc OXL,x
   bne x1
   inc OXH,x
 x1: inc MXL
   bne x2
   inc MXH
-x2: jsr again
-  lda AYB,x
-  and #$7F
-  sta AYB,x
-  lda #0
-  sec
-  sbc MD
-  sta AYA,x
-  lda AREC
-  and #$C0
-  bne right
-  rts
-nol: lda MCR
-  beq out
-right: lda OXL,x
+x2: jmp AAWAKE1
+END-CODE
+CODE ALEFT1 \ one pixel to the left
+  lda OXL,x
   bne x3
   dec OXH,x
 x3: dec OXL,x
@@ -509,25 +476,7 @@ x3: dec OXL,x
   bne x4
   dec MXH
 x4: dec MXL
-  lda AYB,x
-  ora #$80
-  sta AYB,x
-  lda MD
-  sta AYA,x
-again: lda OSTATUS,x
-  ora #2
-  sta OSTATUS,x
-out: rts
-turn: lda AYB,x
-  eor #$80
-  sta AYB,x
-  rts
-zero: lda MD
-  cmp #32
-  bne out
-  lda #0
-  sta AYA,x
-  rts
+  jmp AAWAKE1
 END-CODE
 CODE UFO_FIRES \ the ray, in the 32nd step of its second picture, which it has only while it fires
   lda AYB,x
@@ -599,8 +548,12 @@ no: rts
 far: sec
   rts
 END-CODE
+CODE UFO_RULE
+  .fast UFO ufo.fth rts   \ the rule: forth/stitch/ufo.fth. It has a shared word behind it, so it must end in rts
+END-CODE
 CODE AUFO \ the UFO in slot X. A = 0: done. The rule: forth/stitch/ufo.fth
-  .fast UFO ufo.fth lda #0
+  jsr UFO_RULE
+  lda #0
   rts
 END-CODE
 CODE AMIDDLE \ MXL .. MYH = its place, rounded, to the even pixel at a half; MSTAT, OHP = 256ths
