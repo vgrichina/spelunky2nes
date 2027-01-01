@@ -553,6 +553,8 @@ END-CODE
   IG_STRENGTH @ 3072 < IF 51 IG_STRENGTH +! 0 IG_BOW 1+ C! THEN ;
 : ARMS-SHOTGUN? IG_TYPE @ IT_SHOTGUN = ;
 HEX
+H_VX CONSTANT SHOT_VX_L  H_VX 1 + CONSTANT SHOT_VX_H  H_FACE 1 + CONSTANT SHOT_LEFT
+IG_TMP CONSTANT SHOT_N  IG_R CONSTANT SHOT_V_L  IG_R 1 + CONSTANT SHOT_V_H
 CODE ARMS-SHOOT ( n -- ) \ n bullets, or a web ball, out of the weapon IG_TYPE. All rolls first, for none of them hangs on what is made; the speeds wait on the return stack
   lda 0,x
   sta MI_PLACE
@@ -577,37 +579,10 @@ second: iny
   cpx #$AB
   bcc third
 last: iny
-third: sty IG_TMP
-  lda H_FACE+1
-  bmi left
-  ldy H_VX
-  lda H_VX+1
-  jmp add
-left: sec
-  lda #0
-  sbc H_VX
-  tay
-  lda #0
-  sbc H_VX+1
-add: clc
-  adc IG_TMP
-  bmi least
-  cmp #6
-  bcs faced
-least: lda #6          \ 6 pixels a step at least
-  ldy #0
-faced: bit H_FACE+1
-  bpl push
-  sta IG_TMP
-  sty IG_TMP+1
-  sec
-  lda #0
-  sbc IG_TMP+1
-  tay
-  lda #0
-  sbc IG_TMP
-push: pha
-  tya
+third: sty SHOT_N
+  .fast SHOT-SPEED shotspeed.fth lda SHOT_V_H   \ the rule: forth/stitch/shotspeed.fth
+  pha
+  lda SHOT_V_L
   pha
   lda IG_TYPE
   cmp #IT_SHOTGUN
