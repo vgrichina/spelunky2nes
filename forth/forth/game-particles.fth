@@ -571,24 +571,28 @@ FAST: FX_KAPALA \ oBlood.gml (alarm 2), oPlayer1.gml (collision with blood)
 
 \ The extra last-priority kinds live in bank 124. They keep the four existing
 \ slots, and can always be replaced by the existing blood allocator.
-CODE FX_SCENE_PART \ A = kind 32-35. Add a fixed spread to FX_ORIGIN.
-  pha
+CODE SCENE_ROOM \ carry set: one of the four particles is free. X stays
   ldy #4                \ older effects take slots from the other end
 find: lda EFF_T,y
   beq free
   iny
   cpy #8
   bne find
-  pla
+  clc
   rts
-free: pla
+free: sec
+  rts
+END-CODE
+CODE SCENE_PUT \ A = its age, FX_KIND 32-35: it begins in the first free place, at FX_ORIGIN and a fixed spread. X stays
+  pha
+  ldy #3
+find: iny
+  lda EFF_T,y
+  bne find
+  lda FX_KIND
   sta EFF_T,y
-  cmp #34
-  beq burn
-  lda #0
-  beq age
-burn: lda #$FF         \ the source first offers a burn on the step after contact
-age: sta EFF_A,y
+  pla
+  sta EFF_A,y
   lda FX_ORIGIN
   clc
   adc spread-4,y        \ includes the eight-pixel storage offset
@@ -600,24 +604,17 @@ age: sta EFF_A,y
   sta EFF_YL,y
   lda FX_ORIGIN+3
   sta EFF_YH,y
-  lda EFF_ANY
-  bne queued
-  lda #$80
-  sta EFF_ANY
-  lda EFF_A,y
-  bmi done
-  lda EFF_SEEN
-  ora #1
-  sta EFF_SEEN
-queued: lda EFF_A,y
-  bmi done
-  lda EFF_SEEN
-  ora #$82
-  sta EFF_SEEN
-done: rts
+  rts
 spread: .byte 14 3 12 8
 END-CODE
 
+FAST: FX_SCENE_PART ( kind in A ) \ a leaf, a drop, a flame or smoke at FX_ORIGIN. player/test/game.js looks at A here
+  TOLD  SCENE_ROOM 0= IF EXIT THEN
+  FX_KIND C@ 34 = IF  255 SCENE_PUT                            \ the source first offers a burn on the step after contact
+    EFF_ANY C@ 0= IF 128 EFF_ANY C! THEN  EXIT  THEN
+  0 SCENE_PUT
+  EFF_ANY C@ 0= IF  128 EFF_ANY C!  EFF_SEEN C@ 1 OR EFF_SEEN C!  THEN
+  EFF_SEEN C@ 130 OR EFF_SEEN C! ;
 FAST: FX_SCENE_SEND ( kind in A ) \ X stays. Ask only when the last step had time to spare.
   TOLD  7 ROOM? IF FX_KIND C@ FX_SCENE_PART THEN ;
 FAST: FX_SCENE \ X = leaf or drip at a Jungle cell. Water destruction creates three drips.
