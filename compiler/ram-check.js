@@ -11,7 +11,7 @@ const SHARED = [   // on purpose: [why, 'NAME NAME', ...]
     'IG_GEMWAY MGEMWAY', 'OBJECTS OTYPE', 'HEND KA_EXIT', 'SOLID_SOURCE_COUNT H_BLOCKCOUNT', 'SOLID_SOURCE H_BLOCKS', 'DEFILED KA_DEFILED', 'ALTARCOL KA_COL', 'ALTARROW KA_ROW', 'ALTARFALL KA_FALL', 'DYN_GRID RKBINS', 'DYN_GRID_VALID RKVALID',
     'GRID_EPOCH RKEPOCH', 'OFFGRID_COUNT RKCOUNT', 'OFFGRID_BITS MCROOKED', 'BLINK MG_BLINK'],
   ['fields of a slot that creatures use in another way than things', 'OTIMERL MTIME', 'OTIMERH CWAIT', 'OANIM CPIC', 'OXF MSTAT', 'OYF CAT', 'OWIDTH MWIN0', 'OHEIGHT MWIN1'],
-  ['parts of a longer one', 'H_GEAR_LO H_GEAR_HI'],
+  ['parts of a longer one', 'H_GEAR_LO H_GEAR_HI', 'KALI_FAVOR FAVOUR_LO', 'KALI_FAVOR FAVOUR_HI'],
   ['hero contacts finish before the sprite list is drawn', 'CONTACT_HEAD DRAW_BOUNDS'],
   ['four tables of 64 behind each other, one loop over them in area-king.fth', 'OVXL OVXH', 'OVXL OVYL', 'OVXL OVYH'],
   ['scratch of the engine and of collide.fth, never at the same time', 'BOX2 DYN_NEAR_BITS', 'ORIG DYN_MIN', 'ORIG EDGE', 'DYN_MIN EDGE', 'END_EDGE DYN_MAX', 'DYN_MAX CELL', 'DYN_MAX LASTCELL'],

@@ -383,22 +383,44 @@ DECIMAL
 : KA-LIFE ( -- 23 )
   KALI_GIFT C@ 1+ KALI_GIFT C!
   5 IG-ROLL 4 + H_HP @ + 99 MIN H_HP ! 23 ;
+KALI_FAVOR CONSTANT FAVOUR_LO  KALI_FAVOR 1 + CONSTANT FAVOUR_HI
+IG_BOMBS CONSTANT ALTAR_BOMBS  IG_BOMBS 1 + CONSTANT ALTAR_BOMBS_HI
+CODE KA_OWES \ carry clear: the favour is less than 32 for each gift
+  lda KALI_GIFT
+  lsr a
+  lsr a
+  lsr a
+  sta IG_TMP
+  lda KALI_GIFT
+  asl a
+  asl a
+  asl a
+  asl a
+  asl a
+  eor #$FF
+  sec
+  adc FAVOUR_LO        \ the carry of favour - 32 * gifts
+  lda FAVOUR_HI
+  sbc IG_TMP
+  rts
+END-CODE
+CODE KA_FAVOUR
+  .fast FAVOUR-SAYS favour.fth rts   \ the rule: forth/stitch/favour.fth
+END-CODE
+CODE KA_DECIDES ( -- say )
+  jsr KA_FAVOUR
+  dex
+  dex
+  lda IG_TMP
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
 : KA-SAYS ( -- say ) \ scrGetFavorMsg.gml
-  KALI_FAVOR @
-  DUP -15 < IF DROP 15 EXIT THEN
-  DUP 0< IF DROP 16 EXIT THEN
-  DUP 0= IF DROP 17 EXIT THEN
-  DUP 63 > IF
-    KALI_GIFT C@ 2 > IF KALI_GIFT C@ 32 * < IF 24 EXIT THEN KA-LIFE EXIT THEN
-    DROP IG_BOMBS @ 79 > IF KA-LIFE EXIT THEN
-    3 KALI_GIFT C! 99 IG_BOMBS ! 22 EXIT THEN
-  DUP 31 > IF DROP
-    KALI_GIFT C@ 1 > IF 21 EXIT THEN
-    2 KALI_GIFT C! IT_KAPALA KA-GIVES EXIT THEN
-  15 > IF
-    KALI_GIFT C@ IF 19 EXIT THEN
-    1 KALI_GIFT C! 8 IG-ROLL KA-GIFT KA-GIVES EXIT THEN
-  18 ;
+  KA_DECIDES
+  DUP 23 = IF DROP KA-LIFE EXIT THEN
+  DUP 20 = IF DROP KALI_GIFT C@ 2 = IF IT_KAPALA ELSE 8 IG-ROLL KA-GIFT THEN KA-GIVES THEN ;
 : KA-SACRIFICES
   0 IG_J C!
   BEGIN KA-NEXT DUP -1 = 0= WHILE
