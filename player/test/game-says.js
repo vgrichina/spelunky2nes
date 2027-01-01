@@ -38,7 +38,9 @@ function create(play) { // step(said): once in each step that is not paused; the
     }
     if (w.held?.cost && waits()) { say(w.held.type === 'damsel' ? ID.damsel : ID[w.held.type], w.held.cost); t.wares = true; }
     // each of the black market's says it when he comes into his room
-    if (!w.thiefLevel && !w.murderer) for (const k of keepers()) if (!welcomed.has(k) && k.status === 0 && w.sameShop(w.hero, k)) { welcomed.add(k); say(k.style > 7 ? ID.welcomeAnkh : ID.welcomeGeneral + k.style - 1, k.style === 6 ? bet : k.style === 7 ? kiss : 0); }
+    // the room alone counts, even if the keeper is no longer in his shop: oShopkeeper.gml 180
+    const part = (v, size) => Math.max(0, Math.min(3, Math.floor((v - 16) / size))), room = o => part(o.y, 128) * 4 + part(o.x, 160);
+    if (!w.thiefLevel && !w.murderer) for (const k of keepers()) if (!welcomed.has(k) && k.status === 0 && room(w.hero) === room(k)) { welcomed.add(k); say(k.style > 7 ? ID.welcomeAnkh : ID.welcomeGeneral + k.style - 1, k.style === 6 ? bet : k.style === 7 ? kiss : 0); }
   };
   t.has = () => { if (was) was.gear = GEAR.filter(n => w.equipment[n]); };   // given by the test: nothing to say
   t.now = () => t.up ? { id: t.id, n: t.n } : null;
