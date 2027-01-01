@@ -193,34 +193,27 @@ CODE SHOP_MINDS \ X = slot of what a shopkeeper minds
   jmp SHOP_ANGER
 END-CODE
 FAST-WORDS item-walk.fth
-CODE SHOP_AFTER \ oItem.gml:58-80, oDice.gml:25-32: what is outside is no longer for sale; then MCOST for the shopkeeper
-  stx SHOP_SP
-  .fast OUTSIDE item-outside.fth jmp cost
-cost: lda #0
-  sta IG_COST
-  sta IG_KEPT
-  lda IG_HELD+1
-  bmi out
+CODE SHOP_HELD_PRICED
   ldy IG_HELD
   jsr SHOP_PRICED
-  beq out
-  inc IG_COST
-  jsr SHOP_HERO_IN
-  bcc out
-  lda SHOP_ROOM
-  sta SHOP_STYLE
-  ldy #0                 \ who lives, is in the same shop and does not keep the dice, goes after him
-keep: jsr SHOP_KEEPER
-  bcc out
-  lda OEXTRA,x
-  and #7
-  cmp #6
-  beq keep
+  beq no
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE SHOP_NEXT
+  ldy SHOP_BEST+1
+  jsr SHOP_KEEPER
   sty SHOP_BEST+1
+  rts
+END-CODE
+CODE SHOP_HIS_ROOM
   jsr SHOP_SLOT_IN
   lda SHOP_ROOM
-  cmp SHOP_STYLE
-  bne kept
+  rts
+END-CODE
+CODE SHOP_FOLLOWS
   lda OEXTRA,x
   lsr a
   lsr a
@@ -230,11 +223,15 @@ keep: jsr SHOP_KEEPER
   lda bits,y
   ora IG_KEPT
   sta IG_KEPT
-kept: ldy SHOP_BEST+1
-  bne keep
-out: ldx SHOP_SP
   rts
 bits: .byte 1 2 4 8 16 32 64 128
+END-CODE
+CODE SHOP_AFTER \ oItem.gml:58-80, oDice.gml:25-32: what is outside is no longer for sale; then MCOST for the shopkeeper
+  stx SHOP_SP
+  .fast OUTSIDE item-outside.fth jmp cost
+cost:
+  .fast IN-HIS-HANDS item-cost.fth ldx SHOP_SP
+  rts
 END-CODE
 \ --- distances between boxes, as closeBox of reference/creatures.js ---
 CODE SHOP_DELTA \ Y = 0 or 2: A = distance of BOX and BOX2 in x or y, at most 255. X stays
