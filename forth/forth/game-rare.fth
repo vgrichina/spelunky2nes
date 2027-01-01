@@ -113,6 +113,48 @@ END-CODE
 CODE RARE_SHOW_BODY \ X = slot, stays: a poof out of a crate, two out of the locked chest, a heart or a cry for help over the damsel
   .fast OVERHEAD overhead.fth rts   \ the rule: forth/stitch/overhead.fth
 END-CODE
+CODE BOULDER_TURNS
+  lda BL_STATE+4       \ image_speed of the boulder is a fifth of its speed
+  ldy BL_STATE+5
+  bpl fast
+  sec
+  lda #0
+  sbc BL_STATE+4
+  pha
+  lda #0
+  sbc BL_STATE+5
+  tay
+  pla
+fast: sta $5205
+  lda #51
+  sta $5206
+  lda $5206
+  sty $5205
+  clc
+  adc $5205
+  pha
+  lda $5206
+  adc #0
+  tay
+  pla
+  clc
+  adc BOULDERAT
+  sta BOULDERAT
+  tya
+  adc BOULDERAT+1
+  and #3
+  sta BOULDERAT+1
+  rts
+END-CODE
+CODE GHOST_COMES
+  ldx XSAVE
+  lda #$9D             \ GHOST-COMES in item-altar.fth
+  ldy #$E7
+  jmp IG_FAR
+END-CODE
+CODE RARE_TIMES
+  .fast RARE-TIMES rare.fth rts   \ the rule: forth/stitch/rare.fth
+END-CODE
 CODE RARE_STEP \ once a step, before the hero moves; not in a pause
   stx XSAVE
   lda ASWIM
@@ -290,65 +332,8 @@ scene: tay
   bcc jarstays
   bcs gone
 sceneLife: .byte 15 8 23 9
-dollar: inc DOLLARTIME       \ cimg of objects/oItem.gml
-  lda DOLLARTIME
-  cmp #10
-  bcc d
-  lda #0
-  sta DOLLARTIME
-d: lda BL_ON
-  beq ghost
-  lda BL_STATE+4       \ image_speed of the boulder is a fifth of its speed
-  ldy BL_STATE+5
-  bpl fast
-  sec
-  lda #0
-  sbc BL_STATE+4
-  pha
-  lda #0
-  sbc BL_STATE+5
-  tay
-  pla
-fast: sta $5205
-  lda #51
-  sta $5206
-  lda $5206
-  sty $5205
-  clc
-  adc $5205
-  pha
-  lda $5206
-  adc #0
-  tay
-  pla
-  clc
-  adc BOULDERAT
-  sta BOULDERAT
-  tya
-  adc BOULDERAT+1
-  and #3
-  sta BOULDERAT+1
-ghost: lda LTIME       \ two and a half minutes in a level: objects/oGame.gml
-  cmp #$95
-  bne out
-  lda LTIME+1
-  cmp #$11
-  bne out
-  lda MODE
-  bne out
-  lda HLEVEL
-  cmp #2
-  bcc out
-  cmp #16              \ not to Olmec
-  beq out
-  lda H_GEAR_HI        \ nor to who wears the Hedjet
-  and #32
-  bne out
+dollar: jsr RARE_TIMES
   ldx XSAVE
-  lda #$9D             \ GHOST-COMES in item-altar.fth
-  ldy #$E7
-  jmp IG_FAR
-out: ldx XSAVE
   rts
 life: .byte 15 15 15 30 40 40 40 40
 falls: .byte 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 10 10 11 11 12 13
