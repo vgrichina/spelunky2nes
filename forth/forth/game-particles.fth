@@ -108,45 +108,8 @@ active: lda EFF_SEEN
   rts
 END-CODE
 
-CODE FX_NEW \ A = cosmetic kind. A late frame can leave plenty of wait before the following vblank.
-  tay
-  lda GIVEN             \ LIGHT-PIECES clears this when the previous frame missed its deadline
-  beq done
-  lda SPARE
-  cmp #5
-  bcc done
-  lda LATE
-  cmp LASTLATE
-  bne done
-  cpy #24
-  bcc common
-  cpy #28
-  bcs emit
-  lda AREA_NUMBER       \ bubble, drip and bone frames live on the Jungle page, bones on the Temple's too
-  cmp #1
-  beq jungle
-  cmp #2
-  bne temple
-  cpy #25
-  beq emit
-  rts
-temple: cmp #3
-  bne done
-  cpy #26
-  bcs emit
-  rts
-jungle:
-  cpy #24
-  beq bubbles
-  bne emit
-common: cpy #18
-  bne emit
-  lda GEN_FLAGS
-  and #2               \ dead cemetery branches have no leaves
-  bne done
-emit: tya
-  jmp FX_EMIT
-bubbles: txa            \ leave at least two places for other effects
+CODE FX_BUBBLES \ carry set: two are there, the other places are for other effects. X stays
+  txa
   pha
   ldx #2
   ldy #7
@@ -154,17 +117,20 @@ count: lda EFF_T,y
   cmp #24
   bne next
   dex
-  beq capped
+  beq two
 next: dey
   cpy #3
   bne count
-  pla
+  clc
+  bcc out
+two: sec
+out: pla
   tax
-  lda #24
-  jmp FX_EMIT
-capped: pla
-  tax
-done: rts
+  rts
+END-CODE
+CODE FX_NEW \ A = cosmetic kind. A late frame can leave plenty of wait before the following vblank.
+  sta FX_KIND
+  .fast MAKES fxnew.fth rts   \ the rule: forth/stitch/fxnew.fth
 END-CODE
 
 CODE FX_SHIFT_X \ A = signed offset of the next particle from FX_ORIGIN
