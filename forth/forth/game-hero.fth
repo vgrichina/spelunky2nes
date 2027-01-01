@@ -345,6 +345,103 @@ no: dey
   bpl l
 out: rts
 END-CODE
+GTMP CONSTANT BLOCK_SHOWN
+CODE BLOCK_AT4 \ X = 4 * GI, for H_BLOCKS
+  lda GI
+  asl a
+  asl a
+  tax
+  rts
+END-CODE
+CODE BLOCK_IN_VIEW \ X = GI. Carry: it is near the window. GMOVE: he has pushed it
+  jsr BLOCK_AT4
+  ldy GI
+  lda #0
+  sta GMOVE
+  lda H_BLOCKS,x
+  cmp BOLDX,y
+  beq still
+  sta BOLDX,y
+  lda #1
+  sta GMOVE
+still: lda H_BLOCKS,x  \ only near the window: x - 16 to x + 336, y - 16 to y + 256
+  sec
+  sbc LOGICX
+  sta TEMP
+  lda H_BLOCKS+1,x
+  sbc LOGICX+1
+  sta GTMP
+  lda TEMP
+  clc
+  adc #16
+  tay
+  lda GTMP
+  adc #0
+  beq inx1
+  cmp #1
+  bne no
+  cpy #$60
+  bcs no
+inx1: lda H_BLOCKS+2,x
+  sec
+  sbc LOGICY
+  sta TEMP
+  lda H_BLOCKS+3,x
+  sbc LOGICY+1
+  sta GTMP
+  lda TEMP
+  clc
+  adc #16
+  tay
+  lda GTMP
+  adc #0
+  beq iny1
+  cmp #1
+  bne no
+  cpy #$10
+  bcs no
+iny1: sec
+  bcs out
+no: clc
+out: ldx GI
+  rts
+END-CODE
+CODE BLOCK_FLOATS \ carry: on lava it floats: GB_FLOATS of game-beasts.fth
+  jsr BLOCK_AT4
+  lda #$C3
+  ldy #$D2
+  jsr IG_FAR
+  ldx GI
+  rts
+END-CODE
+CODE BLOCK_FALLS
+  jsr BLOCK_AT4
+  jsr BLOCK_FALL
+  ldx GI
+  rts
+END-CODE
+CODE BLOCK_LOWER
+  jsr BLOCK_AT4
+  lda GPX
+  clc
+  adc H_BLOCKS+2,x
+  sta H_BLOCKS+2,x
+  bcc nocarry
+  inc H_BLOCKS+3,x
+nocarry: ldx GI
+  jmp UNREST
+END-CODE
+CODE BLOCK_OFFGRID \ not 0: it lies between the cells
+  jsr BLOCK_AT4
+  lda H_BLOCKS,x
+  ora H_BLOCKS+2,x
+  ldx GI
+  and #15
+  rts
+END-CODE
+CODE BLOCK_ONE \ X = GI
+  .fast BLOCK-STEPS pushblock.fth rts   \ the rule: forth/stitch/pushblock.fth
+END-CODE
 CODE MOVE-BLOCKS
   stx XSAVE
   jsr ROCK_UNDER
@@ -378,113 +475,12 @@ n: cpy LOOSE
   and #2
   bne rests
   sty GI
-  tya
-  asl a
-  asl a
-  tax
-  lda #0
-  sta GMOVE
-  lda H_BLOCKS,x
-  cmp BOLDX,y
-  beq still
-  sta BOLDX,y
-  lda #1
-  sta GMOVE
-still: lda H_BLOCKS,x  \ only near the window: x - 16 to x + 336, y - 16 to y + 256
-  sec
-  sbc LOGICX
-  sta TEMP
-  lda H_BLOCKS+1,x
-  sbc LOGICX+1
-  sta GTMP
-  lda TEMP
-  clc
-  adc #16
-  tay
-  lda GTMP
-  adc #0
-  beq inx1
-  cmp #1
-  bne next
-  cpy #$60
-  bcs next
-inx1: lda H_BLOCKS+2,x
-  sec
-  sbc LOGICY
-  sta TEMP
-  lda H_BLOCKS+3,x
-  sbc LOGICY+1
-  sta GTMP
-  lda TEMP
-  clc
-  adc #16
-  tay
-  lda GTMP
-  adc #0
-  beq iny1
-  cmp #1
-  bne next
-  cpy #$10
-  bcs next
-iny1: lda AREA_NUMBER   \ on lava it floats: GB_FLOATS of game-beasts.fth
-  cmp #3
-  bcc dry
-  lda #$C3
-  ldy #$D2
-  jsr IG_FAR
-  bcs nolie
-dry: jsr BLOCK_FALL
-  ldy GI
-  lda GPX
-  beq lies
-  cmp GX
-  php
-  clc
-  adc H_BLOCKS+2,x
-  sta H_BLOCKS+2,x
-  bcc nocarry
-  inc H_BLOCKS+3,x
-nocarry: jsr UNREST
-  plp
-  bcc land
-  lda BFALL,y
-  cmp #14
-  bcs fallen
-  adc #1
-  bcc fallen
-next: inc GI
+  ldx GI
+  jsr BLOCK_ONE
+  inc GI
   jmp loop
 end: ldx XSAVE
   rts
-lies: lda GMOVE
-  bne land
-  lda BSTAT,y
-  ora #2
-  sta BSTAT,y
-land: lda BFALL,y
-  beq fallen
-  lda #11
-  sta OLDNOISE
-nolie: lda #0
-fallen: sta BFALL,y
-  lda GMOVE            \ how it should be seen: 1 sprite
-  bne show
-  lda H_BLOCKS,x
-  ora H_BLOCKS+2,x
-  and #15
-  beq show
-  lda #1
-show: sta GTMP
-  lda BSTAT,y
-  and #3
-  sta BSTAT,y
-  eor GTMP
-  lsr a
-  bcc next
-  lda BSTAT,y
-  ora #4
-  sta BSTAT,y
-  bne next
 END-CODE
 CODE CELL_CHANGE \ A = look, GX, GY -> kind look col row 1
   sta GTMP
