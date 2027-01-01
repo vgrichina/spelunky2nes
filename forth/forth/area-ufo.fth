@@ -322,27 +322,7 @@ CODE ABURSTS \ an explosion 8 right of and below MXL, MYL. X stays
   ldx AREC
   rts
 END-CODE
-CODE AWRECK \ the wreck in slot X
-  lda #37              \ flames
-  ldy #0
-  jsr AFX_AT
-  jsr AFLIES
-  lda OVYH,x
-  cmp #6
-  bcs v
-  lda OVYL,x
-  adc #154
-  sta OVYL,x
-  bcc v
-  inc OVYH,x
-v: jsr ASEEN
-  lda #0
-  ldy #4
-  jsr APUT
-  lda #14
-  ldy #9
-  jsr AHITS
-  bcs bursts
+CODE WRECK_MEETS \ carry set: a creature is in the wreck's way, not a damsel or a ghost. X stays
   stx AREC
   lda #15
   ldy #10
@@ -354,14 +334,12 @@ one: jsr AFINDS
   beq one
   cmp #$E3
   beq one
-  ldx AREC
-bursts: lda #0
-  tay
-  jsr APUT
-  jsr ABURSTS
-  jmp MREMOVE
+  sec
 miss: ldx AREC
   rts
+END-CODE
+CODE AWRECK \ the wreck in slot X
+  .fast WRECK wreck.fth rts   \ the rule: forth/stitch/wreck.fth
 END-CODE
 CODE AFIRES \ a ray from the UFO in slot X, and its first step
   stx AHERO
