@@ -311,7 +311,23 @@ contact: sec
   inc CONTACT_KIND
   bne air
 ignored: rts
-animal: cmp #IT_ZOMBIE
+animal: cmp #CONTACT_SKELETON
+  bne beast
+  lda CONTACT_DX       \ a yeti may have thrown him since it was queued: do the boxes still touch? x from -2 to 18
+  clc
+  adc #2
+  cmp #21
+  bcs ignored
+  tya                  \ y from -7 to 15 + H_TOP
+  clc
+  adc #7
+  sec
+  sbc H_TOP
+  bcc air
+  cmp #23
+  bcs ignored
+  bcc air
+beast: cmp #IT_ZOMBIE
   bcc air
   cmp #$E0
   bcs air
