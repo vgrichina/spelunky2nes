@@ -407,52 +407,53 @@ CODE FISH_HUNGRY \ carry set: MQX = its quarry, and that one swims
   plp
 no: rts
 END-CODE
-CODE FISH_EATS \ a pixel to its quarry, and a bite when it is near
-  lda MTIME,x
-  sta AHERO
+CODE PREY_CHASED \ a pixel to its quarry; carry set: it did
   jsr AEATEN
   lda MQX              \ AMOVE keeps the rest of a long way there
   pha
   jsr ASWIMTO
   pla
   sta MQX
-  bcs e1
-  jsr AWAITS
-e1: jsr AEATEN         \ from its new place
-  bcs full
+  rts
+END-CODE
+CODE PREY_NEAR \ carry set: nearer than 4 from its new place
+  jsr AEATEN
+  bcs no
   lda MAX
   cmp #4
-  bcs full
+  bcs no
   lda MAY
   cmp #4
-  bcs full
+  bcs no
   jsr MSQUARE
   lda MT
   cmp #16
-  bcs full
+  bcs no
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE PREY_STOPS
   ldy MQX
   lda #2
   sta MSTAT,y
-  lda AHERO
-  bne full
+  rts
+END-CODE
+CODE PREY_BITTEN \ a caveman dies here and now; the shopkeeper's own code sees that he is dead
+  ldy MQX
   lda OHP,y
   sec
   sbc #1
   sta OHP,y
-  beq bitten
+  beq dead
   bpl alive
-bitten: lda OTYPE,y      \ a caveman dies here and now; the shopkeeper's own code sees that he is dead
+dead: lda OTYPE,y
   cmp #MT_CAVEMAN
   bne alive
   lda #99
   sta MSTAT,y
-alive:
-  lda MSTAT,x
-  cmp #3
-  bne full
-  lda #10
-  sta MTIME,x
-full: rts
+alive: rts
 END-CODE
 CODE FISH_DRIES \ on the dry only a bone is left
   lda #IT_BONE         \ on the dry
