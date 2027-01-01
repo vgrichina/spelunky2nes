@@ -163,6 +163,7 @@ function ball(o,w){                                 // at a wall it turns into o
 }
 // ---- the interface
 function setUp(w){
+    w.map.low??=new Uint8Array(w.kind.length);              // walking he is lifted here too, characterStepEvent.gml 942-977: lifted() of gml-hero.js
     w.slams=[];w.carry={x:0,y:0};w.olmec=w.objects.find(o=>o.type==='olmec')||null;w.awaited=true;w.asleep=!!w.olmec;w.edge=64;
     const o=w.olmec;
     if(o){o.category='solid';if(!w.map.blocks.includes(o))w.map.blocks.push(o);if(o.status===START1){w.viewX=0;w.viewY=400;}else w.asleep=false;}
