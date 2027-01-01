@@ -164,7 +164,7 @@ function jobs(quick, cwd, mesen) {
   add('mobs-build',[verify('mobs-build')],{deps:['art'],locks:buildLock,timeout:70});
   add('stitch',[js('forth/stitch/test.js',500,1)],{timeout:300});
   add('mobs-rows',[js('player/test/mobs-rows.js')],{deps:['mobs-build'],requires:['build/mobs/mobs.nes','build/mobs/mobs-test.sym','build/mobs/hero-names.fth'],metric:m(/(\d+) places of the block/,'positions'),timeout:60});
-  add('item-game',[sh('forth/item-game.sh'),env({H8_STEPS:'300',H8_OFFSET:'0'},js('player/test/item-game.js','--directed','--random',quick?2:8))],
+  add('item-game',[sh('forth/item-game.sh'),env({H8_STEPS:'300',H8_OFFSET:'0'},js('player/test/item-game.js','--directed','--shop','--random',quick?2:8))],
     {deps:['art','mobs-build'],budgetKey:'items-worst',metric:m(/"itemOnlyWorst":(\d+)/,'item cycles'),timeout:120});
   add('mobs',[js('player/test/mobs.js',quick?10:100,1)],{deps:['mobs-build'],budgetKey:'creature',metric:m(/^\s*creature, all\s+(\d+)/m,'mean cycles'),timeout:quick?60:180});
   add('h7',[js('reference/hero-h7-test.js')],{deps:['art'],metric:m(/(\d+) H7 checks passed/,'checks')});
