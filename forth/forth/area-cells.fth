@@ -1647,7 +1647,11 @@ watched: lda TCOL,x
   jsr AREA_KIND
   jsr AEDIT
   ldx TI
-  jsr gone            \ the unsupported trap has just been removed
+  lda TSTATE,x         \ the unsupported trap has just been removed. Its spear had its turn before: it goes in the next step
+  and #63
+  cmp #20
+  bcs next
+  jsr gone
 next: inx
   cpx TCOUNT
   bcc loop
