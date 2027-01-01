@@ -444,37 +444,17 @@ CODE FX_BLEED \ A drops from Y right of and below the place of X. X stays
   jmp FX_DROPS
 END-CODE
 
-CODE FX_CAVE_BLOW \ bank 23 MBLOW has already checked the ice immunity. Carry set for an accepted hit.
-  lda OXF,x
-  cmp #98
-  bcc stun
-  lda $7213             \ MP3: a machete, bullet or blast can hit a stunned caveman
-  cmp #1
-  beq stun
-  cmp #5
-  beq stun
-  cmp #6
-  bne miss
-stun: lda #98
-  sta OXF,x
-  sta $702E             \ MFLY
-  ldy #200
-  lda $7213
-  cmp #4
-  bcs other
-  lda OSTATUS,x
-  and #$BF
-  sta OSTATUS,x
-  bcc time
-other: cmp #5
-  bne time
-  ldy #20
-time: tya
-  sta OTIMERL,x
+$702E CONSTANT HIT_FLY  \ MFLY of mobs.fth
+CODE BLOW_COUNTS \ the answer of FX_CAVE_BLOW: yes
   sec
   rts
-miss: clc
+END-CODE
+CODE BLOW_MISSES \ and no
+  clc
   rts
+END-CODE
+CODE FX_CAVE_BLOW \ bank 23 MBLOW has already checked the ice immunity. Carry set for an accepted hit.
+  .fast CAVE-BLOW caveblow.fth rts   \ the rule: forth/stitch/caveblow.fth
 END-CODE
 CODE FX_COUNT_BEAST \ X = dead creature, GTMP = its kill column. C000 caller: game-beasts.fth.
   ldy GTMP
