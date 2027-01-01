@@ -11,6 +11,9 @@
 \ 57, 58 kisses, 59 dead; caveman: 60 held, 61 held dead; 62 bullet, 63 web ball;
 \ giant spider: 64 hangs, 65 turns over, 66 sits, 67 in the air, 68 creeps, 69 spits; ghost: 70 to the left, 71 to the right, 72, 73 turns there, 74 goes.
 HEX HIDE
+71D9 CONSTANT HELD_HI  \ high bytes, for the rules
+7AFD CONSTANT H_HP_HI
+7AD7 CONSTANT H_VY_HI
 E0 CONSTANT T_SPIDER   \ MT_ in mobs.fth
 E1 CONSTANT T_GIANT
 E3 CONSTANT T_GHOST
@@ -50,12 +53,11 @@ CODE WOKEN \ creatures made in this step get a mark at once: one may be killed b
   ldx #63
 l: lda CPIC,x
   bne n
-  lda OTYPE,x
-  beq n
   lda OFL,x
   and #2
   beq n
   lda OTYPE,x
+  beq n
   cmp #T_SIGHT
   beq n
   cmp #85
@@ -82,43 +84,20 @@ no: rts
 type: .byte T_SNAKE T_BAT T_CAVEMAN T_BONES T_SKELETON T_SHOPKEEPER T_DAMSEL T_BULLET T_WEBBALL T_GIANTHANG T_GIANT T_GHOST
 mark: .byte $86 $81 $83 $89 $92 $95 $A0 $AE $BE $BF $C0 $C1 $C7
 END-CODE
-CODE AFTER-CREATURES \ hurt, or jumped on one: he then flies up with speed 6
-  ldy #9
-  sec
-  lda MOBHP
-  sbc H_HP
-  beq whole
-  cmp #99              \ the ghost, or a thing that hit him (ITEM-GAME-MOTION): he does not blink
-  bcs say
-  jsr blinks
-  jmp say
-whole: lda AREA_NUMBER \ creatures of levels 5-15 bite a dead one too: he loses nothing, but blinks
-  beq alive
-  lda H_HP+1           \ the whole number: traps take a dead one far below -128
-  bmi body
-  ora H_HP
-  bne alive
-body: lda BLINK        \ whom the ghost has hidden stays hidden
-  bmi alive
-  jsr blinks
-alive: dey
-  lda H_VY+1
-  bpl no
-  cmp #$FC
-  bcs no
-  cmp MOBVY
+CODE HEARD \ A = effect; the flame cue already explains a hit from magma
+  ldy OLDNOISE
+  cpy #41
   beq no
-say: lda OLDNOISE      \ the flame cue already explains a hit from magma
-  cmp #41
-  beq no
-  sty OLDNOISE
-no: ldy HELDWAS        \ the shopkeeper has taken him, and he lets go: the creatures' code does not say so to the thing
-  bmi fire
-  lda HELD+1
-  bpl fire
+  sta OLDNOISE
+no: rts
+END-CODE
+CODE LETS_GO \ the creatures' code does not tell the thing that he has let go. Runs on into KEEPER_SHOT
+  ldy HELDWAS
   lda #0
   sta OHOLDER,y
-fire: ldy IG_KEEPERS         \ one of them has just shot. In level 16 there is none, and H_BLOCKS may reach there
+END-CODE
+CODE KEEPER_SHOT \ one of them has just shot. In level 16 there is none, and H_BLOCKS may reach there
+  ldy IG_KEEPERS
   beq quiet
   ldy #7
   lda #30
@@ -127,15 +106,12 @@ k: cmp MKFIRE,y
   dey
   bpl k
 quiet: rts
-shot:
-  lda #31
+shot: lda #31
   sta OLDNOISE
   rts
-blinks: lda H_INVINCIBLE \ who touches him sets 30 and lets him blink; a bullet does neither
-  cmp #30
-  bne b
-  sta BLINK
-b: rts
+END-CODE
+CODE AFTER-CREATURES \ hurt, or jumped on one
+  .fast AFTERMATH aftermath.fth rts   \ the rule: forth/stitch/aftermath.fth
 END-CODE
 CODE ONE_BIG \ an explosion, or a rope with all its pieces: X = slot, keeps it
   ldy #24
@@ -289,22 +265,20 @@ CODE COUNT_BODY \ X = slot: a caveman or damsel who dies keeps the slot, so GONE
   bmi no
   ora #$80
   sta CWAIT,x
-  ldy #4
   lda OTYPE,x
   cmp #T_CAVEMAN
-  beq one
-  ldy #6
-  lda #21
-  bne say
-one: lda #20
-say: sta OLDNOISE
-  cpy #4
   beq cave
+  lda #21
+  sta OLDNOISE
+  ldy #6
   lda OFL,x            \ MDAMSEL already counted the landing, even if she was hit again
   and #$40
   beq tally
   rts
-cave: lda OSTATUS,x
+cave: lda #20
+  sta OLDNOISE
+  ldy #4
+  lda OSTATUS,x
   and #$40
   bne no
 tally: lda KILLS,y
