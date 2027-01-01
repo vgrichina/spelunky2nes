@@ -535,6 +535,7 @@ hangs: beq rare
 rare: lda #$9C         \ RARE_LIST in game-rare.fth
   ldy #$F0
   jsr IG_FAR
+  ldy GTMP             \ RARE_PICTURE
   jmp have
 n6: ldy #62
   cmp #T_BULLET

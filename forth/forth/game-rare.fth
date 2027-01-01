@@ -3,77 +3,9 @@
 \ game-rare.fth: what is seldom seen: pictures of the giant spider and the ghost, poofs, hearts, yells, rubble, the boulder's turning. In bank 28, behind the
 \ weapons. Its doors are RARE_LIST, RARE_SHOW, RARE_STEP and IDOL_OUT; game-draw.fth draws what these keep at HEADS_F ff.
 HEX
-CODE RARE_LIST \ X = slot of a giant spider or a ghost: Y = the picture list, by objects/oGiantSpider.gml and oGhost.gml. X stays
-  lda OTYPE,x
-  ldy #64
-  cmp #T_GIANTHANG
-  beq have
-  cmp #$E3
-  beq ghost
-  lda CPIC,x
-  and #$7F
-  sta GTMP
-  lda OXF,x
-  ldy #69              \ it spits
-  cmp #5
-  beq have
-  dey                  \ creeps
-  cmp #3
-  beq have
-  cmp #1
-  bne calm
-  dey                  \ in the air; the steps in which it leaves the ground or stands show it sitting
-  lda OVYL,x
-  bne have
-  lda OVYH,x
-  beq idle
-  bpl have
-  lda #18
-  sta OLDNOISE
-  bne idle
-calm: lda GTMP
-  beq flip
-  cmp #64
-  beq drop
-  cmp #65
-  beq flip
-idle: ldy #66
-have: rts
-drop: lda #19
-  sta OLDNOISE
-flip: ldy #65
-  rts
-ghost: lda OXF,x
-  beq fades
-  lda CPIC,x
-  bpl old
-  lda #29
-  sta OLDNOISE
-  lda CPIC,x
-old: and #$7F
-  tay
-  cpy #72              \ it turns
-  beq have
-  cpy #73
-  beq have
-  cpy #70
-  bne right
-  lda OFACE,x
-  beq have
-  ldy #73
-  rts
-right: ldy #71
-  lda OFACE,x
-  bne have
-  iny
-  rts
-fades: ldy #74
-  tya
-  cmp CPIC,x
-  beq have
-  lda #29
-  sta OLDNOISE
-  rts
+GTMP CONSTANT RARE_PICTURE
+CODE RARE_LIST \ X = slot of a giant spider or a ghost: RARE_PICTURE = the picture list, by objects/oGiantSpider.gml and oGhost.gml. X stays
+  .fast RARE-LIST rarelist.fth rts   \ the rule: forth/stitch/rarelist.fth
 END-CODE
 CODE RARE_SHOW \ keep the bank 28 entry at $DFEE
   lda #$FC

@@ -10,6 +10,10 @@ CODE ARMS_PUSH \ A, Y = low and high byte
   sty 1,x
   rts
 END-CODE
+CODE ARMS_BYTE \ A = a byte
+  ldy #0
+  jmp ARMS_PUSH
+END-CODE
 CODE HX ( -- x )
   lda H_X
   ldy H_X+1
@@ -24,21 +28,17 @@ CODE ARMS-TYPE ( -- type|0 ) \ of what he holds
   ldy IG_HELD
   bmi none
   lda OTYPE,y
-  ldy #0
-  jmp ARMS_PUSH
+  jmp ARMS_BYTE
 none: lda #0
-  tay
-  jmp ARMS_PUSH
+  jmp ARMS_BYTE
 END-CODE
 CODE ARMS-KIND ( -- n ) \ 1 machete, 2 mattock
   lda IG_ATTACK
-  ldy #0
-  jmp ARMS_PUSH
+  jmp ARMS_BYTE
 END-CODE
 CODE ARMS-T ( -- n ) \ steps of the swing that are left, 11 .. 0
   lda H_WHIPTIMER
-  ldy #0
-  jmp ARMS_PUSH
+  jmp ARMS_BYTE
 END-CODE
 CODE ARMS-FACED ( n -- n ) \ to where he looks
   lda H_FACE+1
@@ -131,11 +131,9 @@ builtin: lda HHERO
   cmp #8               \ oMattockPre has expired, oMattockHit has not appeared yet
   beq no
   lda #IT_MATTOCK
-yes: ldy #0
-  jmp ARMS_PUSH
+yes: jmp ARMS_BYTE
 no: lda #0
-  tay
-  jmp ARMS_PUSH
+  beq yes
 sides: .byte $FF 1 0 0 0 0 0 1 0 0 4 2 $FF     \ by H_WHIPTIMER: the mattock
   .byte $FF 0 0 1 0 0 1 $FF 0 0 2 $FF          \ and the machete, FF: no blade now
 END-CODE
@@ -383,8 +381,7 @@ CODE ARMS-BACKDROP ( -- look ) \ empty cave at IG_COL, IG_ROW, as in CAVE_LOOK
   ora IG_R
   tay
   lda L_CAVE,y
-  ldy #0
-  jmp ARMS_PUSH
+  jmp ARMS_BYTE
 END-CODE
 : ARMS-WEBS ( mode -- ) \ is a web in the cells of BOX2: 1 in ARMS_AT. Mode 3: destroy them, as oSlash does. An edit writes over BOX2
   ARMS_AT 1+ C! 0 ARMS_AT C!
