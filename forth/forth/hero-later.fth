@@ -504,8 +504,8 @@ CODE HL_LIFTS \ not 0: he walks where the original's lift for slopes shows, by a
   bne yes
   lda H_Y
   and #15
-  cmp #9               \ the feet are a row below his centre: they alone may be in the wall beside him
-  bcs yes
+  cmp #8               \ not standing on the grid: his body or his feet may be in the wall beside him
+  bne yes
 free: jsr HL_NEAR
   bne yes
   lda H_NEARCOUNT
