@@ -404,38 +404,15 @@ CODE SHOP_ALL_MIND \ a burning bomb: terrorist
   jmp SHOP_ANGER
 END-CODE
 FAST-WORDS item-walk.fth
+CODE SHOP_LIVES
+  ldy #0
+  jmp SHOP_KEEPER
+END-CODE
 CODE SHOP_END \ last of all in a step, when the creatures have moved too: shopRules() of the reference
   stx SHOP_SP
   lda #0
   sta IG_AGE_PHASE
-  lda IG_VOID
-  bne goods
-  lda ROWS
-  cmp #38               \ the ice caves let a shopkeeper fall out of the room
-  bne goods
-  lda MKMADE
-  cmp IG_KEEPERS
-  bne goods             \ a keeper who has yet to wake still counts
-  ldy #0
-  jsr SHOP_KEEPER
-  ldx SHOP_SP
-  bcs goods
-  inc IG_VOID
-goods: lda SHOP_GOODS
-  ora IG_LADY
-  beq priced
-  lda IG_VOID
-  and #1
-  ora IG_THIEF
-  ora IG_MURDER
-  beq priced
-  jsr SHOP_CLEAR
-priced: lda IG_VOID      \ once only, oShopkeeper.gml:396-403: a prize that comes later keeps its price. Bit 7: what wakes later has none
-  beq whole
-  lda #$80
-  sta IG_VOID
-whole:
-  lda IG_ANGRY
+  .fast STILL-SELLS item-void.fth lda IG_ANGRY
   cmp IG_KEEPERS
   beq bet
   lda SHOP_BEST
