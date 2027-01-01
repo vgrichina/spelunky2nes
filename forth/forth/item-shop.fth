@@ -180,67 +180,22 @@ CODE SHOP_BEFORE \ oPlayer1.gml:812-830: he stands outside with something unpaid
   jmp $DFD9              \ SHOP_STEAL
 out: rts
 END-CODE
-CODE SHOP_AFTER \ oItem.gml:58-80, oDice.gml:25-32: what is outside is no longer for sale; then MCOST for the shopkeeper
-  stx SHOP_SP
-  lda IG_VOID
-  lsr a
-  bcc angry
-  lda SHOP_GOODS
-  beq angry
-  jsr SHOP_CLEAR
-angry: lda IG_ANGRY
-  cmp IG_KEEPERS         \ all of them
-  beq cost
-  ldy #0
-  sty SHOP_BEST          \ is there a bomb? SHOP_END asks
-  lda IG_LADY            \ the damsel for sale is an oItem too
-  beq loop
-  lda #IT_DAMSEL
-  jsr SHOP_FIND
-  ldy #0
-  bcs look
-loop: cpy IG_COUNT
-  bcs cost
-  ldx IG_ORDER,y
-  iny
-  lda OTYPE,x
-  cmp #IT_DICE
-  bcc loop
-  cmp #IT_PARAPICKUP+1
-  bcs bomb
-ware: lda OSTATUS,x
-  and #$85               \ removed, out of view, at rest
-  bne loop
-  lda OTYPE,x
-  cmp #IT_DICE
-  beq look
-  lda OANIM,x
-  cmp #1
-  bne loop
-look: sty SHOP_SP+1
-  jsr SHOP_SLOT_IN
-  bcs next
+CODE SHOP_SEEN \ X = slot: carry set if it is in view. X stays
   jsr IG_UPDATE_VIEW
   jsr OBJECT_VISIBLE
-  cmp #0
-  beq next
-  lda OTYPE,x
-  cmp #IT_PASTE          \ dice and the damsel are below
-  bcc mind
-  lda #0
-  sta OANIM,x
-mind: txa
+  cmp #1
+  rts
+END-CODE
+CODE SHOP_MINDS \ X = slot of what a shopkeeper minds
+  txa
   tay
   lda #10
-  jsr SHOP_ANGER
-next: ldy SHOP_SP+1
-  jmp loop
-bomb: cmp #IT_ANKH
-  beq ware
-  cmp #IT_BOMB
-  bne loop
-  sta SHOP_BEST
-  bne loop
+  jmp SHOP_ANGER
+END-CODE
+FAST-WORDS item-walk.fth
+CODE SHOP_AFTER \ oItem.gml:58-80, oDice.gml:25-32: what is outside is no longer for sale; then MCOST for the shopkeeper
+  stx SHOP_SP
+  .fast OUTSIDE item-outside.fth jmp cost
 cost: lda #0
   sta IG_COST
   sta IG_KEPT
