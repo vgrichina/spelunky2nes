@@ -1,0 +1,29 @@
+\ A blow against one of the three big ones. BLOW_ANSWER: 0 nothing more, 1 the rest is as with any other, 2 only the thing's speed
+\ BLOW_KIND: 0 and 3 whip, 4 a thing, 5 a bullet, 6 a blast, others blades. area-common.fth, BIG_HIT
+\ One of them has a wait of its own after a blow (STILL_FEELS), the other two keep it in their picture
+BVAR BLOW_KIND  BVAR BLOW_ANSWER  BFIELD APIC
+PRIM STILL_FEELS -T  PRIM FEELS_FOR A-  PRIM HIT_UPPER -N  PRIM SHOT_PUSHES -  PRIM ALESSBY -
+: ANSWER  ( n -- ) BLOW_ANSWER C! ;
+: LORD?   ( -- f ) OTYPE C@ AT_TOMBLORD = ;
+: BOSS-HIT
+  BLOW_KIND C@ 4 = 0= IF 1 ANSWER EXIT THEN
+  2 ANSWER
+  STATUS C@ 99 = IF EXIT THEN
+  APIC C@ AP_BOSS1 = IF EXIT THEN
+  ALESSBY  AP_BOSS1 APIC C! ;
+CALLED BOSS-HIT
+: BIG-HIT
+  OTYPE C@ AT_ALIENBOSS = IF BOSS-HIT EXIT THEN
+  0 ANSWER
+  BLOW_KIND C@ 5 = IF ALESSBY SHOT_PUSHES EXIT THEN
+  BLOW_KIND C@ 6 = IF 1 ANSWER EXIT THEN
+  BLOW_KIND C@ 4 = IF
+    LORD? 0= IF 1 ANSWER EXIT THEN
+    2 ANSWER  STILL_FEELS IF EXIT THEN  148 FEELS_FOR  ALESSBY EXIT
+  THEN
+  LORD? IF  STILL_FEELS IF EXIT THEN  ELSE  APIC C@ 16 U< 0= IF EXIT THEN  THEN
+  HIT_UPPER 0= IF EXIT THEN
+  LORD? IF 138 FEELS_FOR ALESSBY EXIT THEN
+  APIC C@ 160 OR APIC C!
+  BLOW_KIND C@ 0= IF EXIT THEN  BLOW_KIND C@ 3 = IF EXIT THEN    \ the whip does not hurt this one
+  ALESSBY ;

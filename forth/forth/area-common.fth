@@ -303,6 +303,30 @@ out: jsr MGOES
   tax
   jmp MREMOVE
 END-CODE
+CODE UP_BY \ A = its speed upwards, whole pixels. A = 0 afterwards, Y stays
+  sta OVYH,x
+  lda #0
+  sta OVYL,x
+  rts
+END-CODE
+CODE FROM_LEFT \ carry set: the blow came from left of its middle, it goes to the right
+  clc
+  lda OXL,x
+  adc #7
+  tay
+  lda OXH,x
+  adc #0
+  cpy AP0
+  sbc AP0+1
+  rts
+END-CODE
+CODE ITS_SPEED \ the speed of what hit it
+  lda AP0+4
+  sta OVXL,x
+  lda AP0+5
+  sta OVXH,x
+  rts
+END-CODE
 CODE AYETIHIT \ carry set: the rest is as with any other
   ldy AP0+3
   cpy #6
@@ -317,9 +341,7 @@ CODE AYETIHIT \ carry set: the rest is as with any other
   ora #$A0
   sta AYA,x
   lda #$FE             \ the whip only pushes it
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
+  jsr UP_BY
   sta OVXL,x
   tya
   beq whip
@@ -333,14 +355,7 @@ CODE AYETIHIT \ carry set: the rest is as with any other
   bne side
 whip: ldy #1
 side: sty MT
-  clc                  \ from left of its middle: to the right
-  lda OXL,x
-  adc #7
-  tay
-  lda OXH,x
-  adc #0
-  cpy AP0
-  sbc AP0+1
+  jsr FROM_LEFT
   lda MT
   bcs away
   eor #$FF
@@ -353,10 +368,8 @@ thing: lda MSTAT,x
   beq rest             \ who lies stunned loses nothing: see AREA_HIT
   jsr ALESSBY
   jsr stuns
-  lda #0
-  sta OVYL,x
   lda #$FA
-  sta OVYH,x
+  jsr UP_BY
 rest: sec
   rts
 bullet: lda MSTAT,x
@@ -373,72 +386,43 @@ s2: sta MTIME,x
   sta MFLY
   rts
 END-CODE
-CODE AKINGHIT \ yeti king, tomb lord and boss of the aliens. Carry set: the rest is as with any other
-  ldy AP0+3
-  cmp #AT_ALIENBOSS
-  beq boss
-  cpy #5
-  beq bullet
-  cpy #6
-  beq rest
-  cpy #4
-  bne blow
-  cmp #AT_TOMBLORD
-  bne rest
-  jsr feeling          \ a thing: not again within 20 steps
-  bne feels
-  lda #$80+20
-  sta $7F5B,y
-  jsr ALESSBY
-feels: ldy #$FF        \ only its speed then
-  clc
-  rts
-feeling: lda APIC,x    \ the tomb lord's record: not 0, he still feels the last one
+AP0 3 + CONSTANT BLOW_KIND
+31 CONSTANT BLOW_ANSWER \ MGO, which a blow to the Mines' creatures changes too: blow.fth
+AP_BOSS 1 + CONSTANT AP_BOSS1
+CODE RECORD_OF \ Y = the number of its record
+  lda APIC,x
   lsr a
   lsr a
   lsr a
   lsr a
   tay
+  rts
+END-CODE
+CODE STILL_FEELS \ X = the tomb lord: not 0, he still feels the last blow. Y = his record
+  jsr RECORD_OF
   lda $7F5B,y
   and #31
   rts
-blow: cmp #AT_TOMBLORD \ whip or blade: once in 10 steps, and only at his upper part
-  bne king
-  jsr feeling
-  bne none
-  beq below
-king: lda APIC,x
-  cmp #$10
-  bcs none
-below:  sec                  \ hero's y - his: below 12
+END-CODE
+CODE FEELS_FOR \ A = $80 + steps
+  pha
+  jsr STILL_FEELS
+  pla
+  sta $7F5B,y
+  rts
+END-CODE
+CODE HIT_UPPER \ carry clear: the hero's y is less than 12 below his
+  sec
   lda H_Y
   sbc OYL,x
   tay
   lda H_Y+1
   sbc OYH,x
-  bmi upper
-  bne none
+  bne far              \ above him the carry is clear already
   cpy #12
-  bcs none
-upper: lda OTYPE,x
-  cmp #AT_TOMBLORD
-  bne k2
-  jsr feeling
-  lda #$80+10
-  sta $7F5B,y
-  bne hurts
-k2: lda APIC,x
-  ora #$A0
-  sta APIC,x
-  ldy AP0+3            \ the whip does not hurt the king
-  beq none
-  cpy #3
-  beq none
-hurts: jsr ALESSBY
-none: ldy #0
-  clc
-  rts
-bullet: jsr ALESSBY    \ half its speed, rounded away from 0, and up by 2
+far: rts
+END-CODE
+CODE SHOT_PUSHES \ half the bullet's speed, rounded away from 0, and up by 2
   lda AP0+4
   ldy AP0+5
   bmi neg
@@ -452,26 +436,11 @@ neg: sta OVXL,x
   ror a
   sta OVXH,x
   ror OVXL,x
-  lda #0
-  sta OVYL,x
   lda #$FE
-  sta OVYH,x
-  bne none
-boss: cpy #4
-  bne rest
-  lda MSTAT,x          \ a thing: not again while it still hurts, nor when he is dead
-  cmp #99
-  beq feels
-  lda APIC,x
-  cmp #AP_BOSS+1
-  beq feels
-  jsr ALESSBY
-  lda #AP_BOSS+1
-  sta APIC,x
-  jmp feels
-rest: ldy #0
-  sec
-  rts
+  jmp UP_BY
+END-CODE
+CODE BIG_HIT \ yeti king, tomb lord and boss of the aliens
+  .fast BIG-HIT bighit.fth rts   \ the rule: forth/stitch/bighit.fth
 END-CODE
 CODE AREA_HIT \ X = slot, 7210, 7211 = x from where, 7212 = how hard, 7213 = by what, see CREATURE_HIT; 7214, 7215 = speed sideways of a thing or bullet. X stays
 \ One that it kills goes in its own next step
@@ -506,10 +475,11 @@ noufo: cmp #AT_YETIKING
   jsr AYETIHIT
   bcs yeti
   rts
-kings: jsr AKINGHIT
+kings: jsr BIG_HIT
+  lda BLOW_ANSWER
+  lsr a
   bcs usual
-  iny
-  beq thing2
+  bne thing2
   rts
 thing2: jmp thing
 yeti: ldy AP0+3
@@ -535,10 +505,7 @@ n6: ldy AP0+3
   cpy #6
   beq blast
   bcs out
-  lda AP0+4            \ a bullet: its own speed, and up by 4
-  sta OVXL,x
-  lda AP0+5
-  sta OVXH,x
+  jsr ITS_SPEED        \ a bullet: and up by 4
   lda #$FC
   bne up
 blast: lda AP0         \ 5 away from it, and up by 6
@@ -555,9 +522,7 @@ push: sta OVXH,x
   lda #0
   sta OVXL,x
   lda #$FA
-up: sta OVYH,x
-  lda #0
-  sta OVYL,x
+up: jmp UP_BY
 out: rts
 big: ldy AP0+3         \ whip, blade or thing: these are thrown by it, stunned
   cpy #5
@@ -573,18 +538,11 @@ big: ldy AP0+3         \ whip, blade or thing: these are thrown by it, stunned
   sta MFLY
   lda #20
   sta MTIME,x
-  jsr number
+  jsr RECORD_OF
   lda $7F5B,y
   and #$F7
   sta $7F5B,y
 usual1: jmp usual
-number: lda APIC,x     \ of its record
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  rts
 hands:
   cpy #4
   bne blade
@@ -621,14 +579,7 @@ twice: jsr stuns
   sta OVYH,x
   lda #0
   sta OVXL,x
-  clc                  \ from left of its middle: to the right
-  lda OXL,x
-  adc #7
-  tay
-  lda OXH,x
-  adc #0
-  cpy AP0
-  sbc AP0+1
+  jsr FROM_LEFT
   lda #2
   bcs away
   lda #$FE
@@ -646,7 +597,7 @@ stuns: jsr ALESS
 long: sta MTIME,x
   lda #0
   sta OVYL,x
-  jsr number
+  jsr RECORD_OF
   lda OTYPE,x          \ what only throws the hawkman leaves him as fast as he was
   cmp #AT_HAWKMAN
   bne less
@@ -660,10 +611,7 @@ less: lda $7F5B,y      \ AR2: no 256 more
   and #$F3
 puts: sta $7F5B,y
   rts
-thing: lda AP0+4       \ 0.3 of its speed
-  sta OVXL,x
-  lda AP0+5
-  sta OVXH,x
+thing: jsr ITS_SPEED   \ 0.3 of it
   ldy OTYPE,x
   cpy #AT_YETI         \ those of the ice take over the whole speed of a body that flies into them
   bcc third
