@@ -39,7 +39,7 @@ const HOLDS = 0x71D8, SQUIRT = 0x71F0, RESTX = 0x71F2, HITG = 0x7AC2, FORSALE = 
 const worldText = fs.readFileSync(path.join(__dirname, '../../reference/world.js'), 'utf8');
 const cut = (from, to) => { const a = worldText.indexOf(from), b = worldText.indexOf(to, a); if (a < 0 || b < 0) throw Error('world.js: ' + from); return worldText.slice(a, b + to.length); };
 const makeTraps = new Function('H', 'overlaps', 'F', 'h', 'map', 'objects', 'spawn',
-  'const freeSlot = () => objects.length < 64;' + cut('function bounds(o){', '\n}\n') + cut('    function arrowTrap(o){', '\n    }\n') + 'return arrowTrap;');
+  cut('const noTrigger=', ';') + '\n' + 'const freeSlot = () => objects.length < 64;' + cut('function bounds(o){', '\n}\n') + cut('    function arrowTrap(o){', '\n    }\n') + 'return arrowTrap;');
 // and moveBoulder(), with the walls and push blocks taken away by the test
 const { SOLID, BREAKABLE } = require('../../reference/hero-map');
 const makeBoulder = new Function('H', 'overlaps', 'F', 'h', 'map', 'world', 'SOLID', 'BREAKABLE', 'remove', 'breakCell',
