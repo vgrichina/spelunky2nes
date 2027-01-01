@@ -51,26 +51,8 @@ none: dex
 END-CODE
 
 \ --- spikes, walls and the way out ---
-CODE SPIKES? ( -- f ) \ falls into spikes
-  dex
-  dex
-  lda #0
-  sta 0,x
-  sta 1,x
-  lda H_DEAD
-  bne no
-  lda H_VY+1
-  bmi no
-  ora H_VY
-  beq no
-  lda H_STUN
-  bne look
-  lda H_FALL+1
-  bne look
-  lda H_FALL
-  cmp #5
-  bcc no
-look: lda H_X          \ x-4 .. x+3, y-4 .. y+7
+CODE SPIKES_UNDER \ 1 for SPIKES? if there are any in his box
+  lda H_X          \ x-4 .. x+3, y-4 .. y+7
   sec
   sbc #4
   ldy H_X+1
@@ -120,6 +102,14 @@ row: lda GX
 yes: lda #1
   sta 0,x
 no: rts
+END-CODE
+CODE SPIKES? ( -- f ) \ falls into spikes
+  dex
+  dex
+  lda #0
+  sta 0,x
+  sta 1,x
+  .fast IMPALES impale.fth rts   \ the rule: forth/stitch/impale.fth
 END-CODE
 CODE IMPALED \ hurt(99) and he lies still
   lda #$FC             \ FX_HERO_RED in bank 124
