@@ -59,7 +59,7 @@ FAST: SPEARS \ the block becomes a spear trap, two cells high
   UP  SELF KIND WHAT C!
   DARK C@ IF L_sSpearTrapLit ELSE L_sSpearTrap1 THEN Q_spearTop SOLIDPUT
   GONE                                                                            \ the block
-  WHAT C@ Q_spikes = IF Q_spikes 1 SEEK DROP THEN                                 \ J7: spikes on it go
+  WHAT C@ Q_spikes = IF Q_spikes 1 SEEK IF THEN THEN                               \ J7: spikes on it go
   SK C@ Q_grave = IF RUBBLE THEN
   DOWN ;
 FAST: LUSH?  ( place -- f ) KIND Q_lush - 255 AND LUSHES U< ;
