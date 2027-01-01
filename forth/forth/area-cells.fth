@@ -988,30 +988,15 @@ CODE AREA_STRUCK \ X = slot of one of ours before its step, if ADEADLY is set: 2
 \ The rule: forth/stitch/struck.fth
   .fast STRUCK struck.fth rts
 END-CODE
-CODE AREA_LADY_SPEAR  \ After motion, before the damsel's state event. Carry if struck.
-  lda AREA_NUMBER
-  lsr a
-  bcc none0
-  lda ASPEARS
-  beq none0
-  lda OTYPE,x
-  cmp #MT_DAMSEL
-  bne none0
-  lda MSTAT,x
-  cmp #4
-  beq none0
-  cmp #2
-  bne scans
+CODE LADY_HELD \ carry set: he holds the damsel in slot X
+  sec
   cpx MHOLDS
-  bne floor
-  jsr heldfloor
-  bcs scans
-  bcc none0
-floor: lda MCB
-  bne scans
-none0: clc
-  rts
-heldfloor: sec           \ endpoints of isCollisionBottom(1), x-4 to x+3 at y+8
+  beq held
+  clc
+held: rts
+END-CODE
+CODE HER_FLOOR \ carry set: there is ground under her in his hands. X stays
+  sec           \ endpoints of isCollisionBottom(1), x-4 to x+3 at y+8
   lda OXL,x
   sbc #4
   sta MXL
@@ -1049,7 +1034,9 @@ nofloor: clc
   rts
 yes: sec
   rts
-scans: stx TI
+END-CODE
+CODE SPEARS_NEAR \ X = damsel, stays. BLOCKSLEFT = how many spears touch her; of the nearest: HIGH = steps left, SIDES = her way
+  stx TI
   lda #0
   sta BLOCKSLEFT         \ any spear overlapping the small collision box
   lda #4
@@ -1184,38 +1171,6 @@ next: inx
   bne loop
 
 ready: ldx TI
-  lda BLOCKSLEFT
-  beq miss
-  lda HIGH
-  cmp #23              \ age 19 through 27 inclusive, oDamsel.gml 172-193
-  bcc miss
-  cmp #32
-  bcs miss
-  cpx MHOLDS
-  bne free
-  lda #$FF
-  sta MHOLDS
-  sta MHOLDS+1
-free: lda #0
-  sta OVXL,x
-  sta OVYL,x
-  lda SIDES
-  sta OVXH,x
-  lda #$FA
-  sta OVYH,x
-  lda #120
-  sta MTIME,x
-  lda #2
-  sta MSTAT,x
-  sta MFLY
-  jsr ALESS
-  lda #$81
-  jsr AFX_DROPS
-  lda #8
-  sta OLDNOISE
-  sec
-  rts
-miss: clc
   rts
 square: bpl multiply
   eor #$FF
@@ -1225,6 +1180,25 @@ multiply:
   sta $5205
   sta $5206
   rts
+END-CODE
+CODE LETS_HER_GO
+  cpx MHOLDS
+  bne free
+  lda #$FF
+  sta MHOLDS
+  sta MHOLDS+1
+free: rts
+END-CODE
+CODE SHE_IS_HIT
+  sec
+  rts
+END-CODE
+CODE SHE_IS_SAFE
+  clc
+  rts
+END-CODE
+CODE AREA_LADY_SPEAR  \ After motion, before the damsel's state event. Carry if struck.
+  .fast LADY-SPEARED ladyspear.fth rts   \ the rule: forth/stitch/ladyspear.fth
 END-CODE
 
 CODE AREA_SPEARED \ after the spear test, return the bank that takes this creature's turn
