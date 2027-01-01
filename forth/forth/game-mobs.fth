@@ -380,6 +380,9 @@ END-CODE
 CODE MAN_LIST \ X = slot of a caveman: GTMP is his picture list
   .fast MAN-LOOK manlook.fth rts   \ the rule: forth/stitch/manlook.fth
 END-CODE
+CODE SMALL_LIST \ X = slot of a snake, a bat, bones or a skeleton: GTMP is its picture list
+  .fast SMALL-LOOK smalllook.fth rts   \ the rule: forth/stitch/smalllook.fth
+END-CODE
 CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list for DRAW-SPRITES
   lda OFL,x
   and #2
@@ -407,55 +410,21 @@ awake: lda OTYPE,x
   bcc put
   rts
 old: cmp #T_SNAKE
-  bne n1
-  ldy #1
-  lda OVXL,x
-  ora OVXH,x
-  beq have
-  iny
-  bne have
-n1: cmp #T_BAT
-  bne n2
-  ldy #3
-  lda OXF,x
-  beq have
-  iny
-  lda OFACE,x
-  beq have
-  iny
-  bne have
-n2: cmp #T_CAVEMAN
-  beq caveman
+  beq small
+  cmp #T_BAT
+  beq small
   cmp #T_BONES
-  beq bones
+  beq small
   cmp #T_SKELETON
-  beq skeleton
+  beq small
+  cmp #T_CAVEMAN
+  beq caveman
   cmp #T_SIGHT
   bne n3
 nothing: rts
-bones: ldy #18
-  lda OXF,x
-  beq have
-  iny
-side: lda OFACE,x
-  beq have
-  iny
-  bne have
-skeleton: ldy #24
-  lda OXF,x
-  bne have
-  ldy CPIC,x
-  cpy #21
-  beq have
-  cpy #22
-  beq have
-  ldy #21
-  lda CPIC,x           \ he has just come to be, in the bones' place or another
-  bmi side
-  cmp #21
-  bcc side
-  ldy #23
-  bne have
+small: jsr SMALL_LIST
+  ldy GTMP
+  jmp have
 caveman: jsr COUNT_BODY
   jsr MAN_LIST
   ldy GTMP
