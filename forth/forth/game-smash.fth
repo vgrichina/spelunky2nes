@@ -997,76 +997,55 @@ CODE TR_SINKS \ lava has it
   rts
 depth: .byte 20 30 20 10
 END-CODE
-CODE TR_ATTACK
+CODE TR_ALONG \ TA half pixels the way A
+  tay
+  and #1
+  asl a
+  tax
+  tya
+  and #2
+  beq on
+  sec
+  lda #0
+  sbc TA
+  jmp TR_GO
+on: lda TA
+  jmp TR_GO
+END-CODE
+CODE TR_KEEP
   ldx #3
 o: lda TX,x
   sta TO,x
   dex
   bpl o
+  rts
+END-CODE
+CODE TR_AGAINST
   lda TS
   and #3
   ldy #0
-  jsr TR_WALL
-  sta TK
+  jmp TR_WALL
+END-CODE
+CODE TR_INSIDE
   lda TS
-  and #16
-  bne move
-  lda TV
-  cmp #8
-  bcs move
-  inc TV
-move: lda TS
-  and #1
-  asl a
-  tax
-  lda TS
-  and #2
-  beq on
-  sec
-  lda #0
-  sbc TV
-  jmp go
-on: lda TV
-go: jsr TR_GO
-  lda TK
-  beq lord
-  lda TS               \ something was in its way: back, a pixel, or three
-  ora #16
-  sta TS
   and #3
   ldy #1
-  jsr TR_WALL
-  beq one
-  lda #6
-  bne back
-one: lda #2
-back: sta TA
-  lda TS
-  and #1
-  asl a
-  tax
-  lda TS
-  and #2
-  bne b
-  sec
-  lda #0
-  sbc TA
+  jmp TR_WALL
+END-CODE
+CODE TR_BACK \ A half pixels against its way
   sta TA
-b: lda TA
-  jsr TR_GO
-lord: jsr TR_LORD
-  bcc none
   lda TS
-  ora #16
-  sta TS
-none: lda TS
-  and #16
-  beq done
-  lda #0
-  sta TV
-  lda TK
-  bne done
-  jsr swap             \ struck, and before this step it stood free on all sides: it waits again
+  eor #2
+  jmp TR_ALONG
+END-CODE
+CODE TR_ONWARD
+  lda TV
+  sta TA
+  lda TS
+  jmp TR_ALONG
+END-CODE
+CODE TR_WASFREE \ Z clear: yes
+  jsr swap
   lda #3
 side: pha
   ldy #0
@@ -1076,19 +1055,13 @@ side: pha
   sec
   sbc #1
   bpl side
-  lda TS
-  and #3
-  sta TS
-  ldy TE
-  lda #50
-  sta BUNDER,y
-  bne free
+  jsr swap
+  lda #1
+  rts
 near: pla
-free: jsr swap
-done: jsr TR_LAVA
-  bcc dry
-  jmp TR_SINKS
-dry: jmp TR_STORE
+  jsr swap
+  lda #0
+  rts
 swap: ldx #3
 s: lda TX,x
   ldy TO,x
@@ -1097,6 +1070,18 @@ s: lda TX,x
   dex
   bpl s
   rts
+END-CODE
+CODE TR_RESTS
+  ldy TE
+  lda #50
+  sta BUNDER,y
+  rts
+END-CODE
+CODE TR_ATTACK
+  .fast STRIKE trap-strike.fth jsr TR_LAVA
+  bcc dry
+  jmp TR_SINKS
+dry: jmp TR_STORE
 END-CODE
 CODE TR_SUNK \ a pixel in 20 steps, until there is lava at its top
   ldy TE
