@@ -702,21 +702,8 @@ none: lda MTIME,x      \ nobody is there: on as before
 r: sta OVXH,x
 on: rts
 END-CODE
-CODE AWAVE \ the boss's wave in slot X: towards the hero, 2 a step; it hurts all others that it meets, and a damsel ends it. And the sceptre's: AHISWAY
-  jsr AMIDDLE
-  lda OTYPE,x
-  cmp #AT_PSYCHICWAVEP
-  bne boss
-  jsr AHISWAY
-  jmp goes
-boss: jsr ADX
-  jsr ADY
-  lda #0
-  tay
-  jsr AAIM
-  jsr ATOWARDS
-  jsr ATWICE
-goes: clc              \ 256ths of x and y: MSTAT, OHP; the game's pictures have OTIMERH and OYF
+CODE WAVE_MOVES \ 256ths of x and y: MSTAT, OHP; the game's pictures have OTIMERH and OYF
+  clc
   lda MSTAT,x
   adc OVXL,x
   sta MSTAT,x
@@ -742,26 +729,11 @@ q: adc OYL,x
   tya
   adc OYH,x
   sta OYH,x
-  lda OTYPE,x
-  cmp #AT_PSYCHICWAVEP
-  beq keeps            \ that one keeps its speed for the time when nobody is left
-  jsr AHALT
-keeps: jsr AMIDDLE
-  lda MTIME,x          \ half its size, 4 steps each
-  lsr a
-  lsr a
+  rts
+END-CODE
+CODE WAVE_BOX \ A = number of its size: MXL .. MYH = the corner of its box, MT = half its side
   tay
-  lda OTYPE,x
-  cmp #AT_PSYCHICWAVEP
-  bne size
-  cpy #16              \ it is small again longer: the boss's last picture is its 25th
-  bcc size
-  ldy #15
-  lda MTIME,x
-  cmp #96
-  bcc size
-  iny
-size: lda sizes,y
+  lda sizes,y
   sta MT
   sec
   lda MXL
@@ -775,7 +747,11 @@ qa: sec
   sta MYL
   bcs qb
   dec MYH
-qb: lda MT
+qb: rts
+sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
+END-CODE
+CODE WAVE_HITS \ it hurts all in its box. Carry set: a damsel too, she is the last. X stays
+  lda MT
   asl a
   tay
   stx AREC
@@ -808,23 +784,17 @@ hit: tya
   tay
   jmp one
 last: ldx MFX
-  bmi on
+  bmi none
   jsr ABEAMED
   ldx AREC
-  jmp MREMOVE
-on: ldx AREC
-  inc MTIME,x
-  ldy #68
-  lda OTYPE,x
-  cmp #AT_PSYCHICWAVEP
-  bne life
-  ldy #100
-life: tya
-  cmp MTIME,x
-  beq gone
+  sec
   rts
-gone: jmp MREMOVE
-sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
+none: ldx AREC
+  clc
+  rts
+END-CODE
+CODE AWAVE \ the boss's wave in slot X: towards the hero, 2 a step; it hurts all others that it meets, and a damsel ends it. And the sceptre's: AHISWAY
+  .fast WAVE wave.fth rts   \ the rule: forth/stitch/wave.fth
 END-CODE
 CODE ASAUCERS \ the creature in slot X. A = 0: done
   lda OTYPE,x
