@@ -233,29 +233,19 @@ stays: and #127
   bpl loop
 done: rts
 END-CODE
+IG_R CONSTANT WORTH_WHO  IG_R 1 + CONSTANT WORTH_STATE
+CODE KA_VALUES
+  .fast BODY-WORTH bodyworth.fth rts   \ the rule: forth/stitch/bodyworth.fth
+END-CODE
 CODE KA-WORTH ( slot -- slot halves ) \ half as much if he is dead, and she always the same
   ldy 0,x
   lda OTYPE,y
-  cmp #IT_DAMSEL
-  bne man
-  lda #16
-  bne save
-man: cmp #IT_SHOPKEEPER
-  bne cave
-  lda #24
-  bne dead
-cave: cmp #IT_CAVEMAN
-  bne other
-  lda #4
-  bne dead
-other: lda #2
-dead: sta IG_R
+  sta IG_R
   lda OXF,y
-  cmp #99
-  lda IG_R
-  bcc save
-  lsr a
-save: ldy #0
+  sta IG_R+1
+  jsr KA_VALUES
+  lda IG_TMP
+  ldy #0
   jmp KA_PUSH
 END-CODE
 CODE KA-OUT ( slot -- )
