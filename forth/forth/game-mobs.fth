@@ -299,7 +299,8 @@ CODE FALLS_UP
   lda OVYH,x
   bmi have
   iny
-have: rts
+have: sty GTMP       \ for lists.fth
+  rts
 END-CODE
 CODE FALLS_SIDE
   iny
@@ -307,7 +308,8 @@ CODE FALLS_SIDE
   lda OVXH,x
   bmi have
   iny
-have: rts
+have: sty GTMP       \ for lists.fth
+  rts
 END-CODE
 CODE FALLS_BY \ X = slot. OEXTRA says whether he has bounced
   lda OEXTRA,x
@@ -332,117 +334,11 @@ side: jsr FALLS_SIDE
   rts
 END-CODE
 CODE KEEPER_LIST \ X = slot of the shopkeeper: Y = the pictures for what he does, objects/oShopkeeper.gml
-  jsr IN_HAND
-  bne free
-  ldy #35
-  lda OHP,x
-  beq dead
-  bmi dead
-  rts
-dead: iny
-  rts
-free: lda OXF,x
-  cmp #99
-  bne n1
-  ldy #39
-  jsr LIES_BY
-  bcs have
-  ldy #43
-have: rts
-n1: cmp #98
-  bne n2
-  lda OVYL,x           \ on the ground
-  ora OVYH,x
-  beq ground
-  ldy #39
-  jmp FALLS_BY
-ground: ldy #37        \ image_speed stays that of the attack
-  lda CPIC,x
-  cmp #31
-  beq have
-  cmp #44
-  beq have
-  cmp #37
-  beq have
-  iny
-  rts
-n2: cmp #3
-  bne n3
-  ldy CPIC,x
-  cpy #33
-  beq have
-  cpy #34
-  beq have
-  ldy #34
-  lda CPIC,x
-  cmp #31
-  beq have
-  cmp #44
-  beq have
-  dey
-  rts
-n3: cmp #2
-  bne calm
-  ldy #31
-  lda OVXL,x
-  ora OVXH,x
-  bne have
-  ldy #44
-  rts
-calm: ldy #30
-  lda OVXL,x
-  ora OVXH,x
-  bne have
-  ldy #32
+  .fast KEEPER-LOOKS lists.fth ldy GTMP   \ the rule: forth/stitch/lists.fth
   rts
 END-CODE
 CODE LADY_LIST \ the same for the damsel, objects/oDamsel.gml
-  lda OXF,x
-  cmp #4
-  bne in
-  ldy #56
-  rts
-in: jsr IN_HAND
-  bne free
-  ldy #45
-  rts
-free: lda OXF,x
-  cmp #99
-  bne n1
-  ldy #50
-  jsr LIES_BY
-  bcs have
-  ldy #59
-have: rts
-n1: cmp #2
-  bne n2
-  lda OVXL,x
-  ora OVXH,x
-  beq still
-  ldy #50
-  jmp FALLS_BY
-still: ldy #48         \ image_speed stays that of the run
-  lda CPIC,x
-  cmp #47
-  beq have
-  cmp #48
-  beq have
-  iny
-  rts
-n2: ldy #47
-  cmp #1
-  beq have
-  ldy #54
-  cmp #3
-  beq side
-  ldy #57
-  cmp #6
-  beq side
-  ldy #46
-  rts
-side: lda OFACE,x
-  beq have
-  iny
+  .fast LADY-LOOKS lists.fth ldy GTMP   \ the rule: forth/stitch/lists.fth
   rts
 END-CODE
 CODE LADY_SAYS \ Y = her new pictures, CPIC,x the old ones. Keeps X, Y
