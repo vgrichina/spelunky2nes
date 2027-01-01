@@ -255,42 +255,27 @@ main: lda #$C3         \ the gold door or that of the black market: GB_LEAVES of
   jmp axis
 yes: rts
 END-CODE
+CODE EXIT_HERE \ carry set: he is in front of an exit, GX is its middle
+  stx XSAVE
+  jsr AT_EXIT
+  ldx XSAVE
+  rts
+END-CODE
+CODE IN_ITS_MIDDLE \ he is put there, and LEAVES? answers yes
+  inc 0,x
+  ldy #3
+l: lda GX,y
+  sta H_X,y
+  dey
+  bpl l
+  rts
+END-CODE
 CODE LEAVES? ( -- f ) \ UP while he stands in front of the exit; he then is in its middle
   dex
   dex
   lda #0
   sta 0,x
   sta 1,x
-  lda H_DEAD
-  ora H_STUN
-  ora H_WHIPPING
-  bne no
-  lda IN
-  and #8
-  beq no
-  jsr H_IS_GROUND
-  bcs no
-  stx XSAVE
-  jsr AT_EXIT
-  bcc no2
-  ldx #3
-l: lda GX,x
-  sta H_X,x
-  dex
-  bpl l
-  ldx XSAVE
-  inc 0,x
-  lda #0
-  sta ANIMAT
-  sta ANIMAT+1
-  lda #1
-  sta MODE
-  lda #32              \ 16 pictures, half a picture a step
-  sta MODETIME
-  rts
-no2: ldx XSAVE
-no: lda #0
-  sta IDOLOUT
-  rts
+  .fast LEAVES-NOW leaves.fth rts   \ the rule: forth/stitch/leaves.fth
 END-CODE
 DECIMAL

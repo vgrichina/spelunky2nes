@@ -363,33 +363,8 @@ yes: lda #21
 say: sta OLDNOISE
 no: rts
 END-CODE
-CODE NEW_ONE \ X = slot of a creature that sleeps or begins in the next step. One that hung became a spider, bones a skeleton: a bomb with paste falls off
-  lda OTYPE,x
-  cmp #T_CAVEMAN       \ one may be killed in his sleep, by a blast out of sight
-  beq body
-  cmp #T_DAMSEL
-  bne stuck
-body: jmp COUNT_BODY
-no: rts
-stuck: lda H_ATTACHED_COUNT
-  beq no
-  ldy OTYPE,x          \ by the picture it still has
-  lda CPIC,x
-  cpy #T_SPIDER
-  bne bones
-  cmp #6
-  beq off
-bones: cpy #T_GIANT
-  bne small
-  cmp #64
-  beq off
-small: cpy #T_SKELETON
-  bne no
-  cmp #18
-  bcc no
-  cmp #21
-  bcs no
-off: txa
+CODE LETS_LOOSE \ X = slot: whatever sticks in this one
+  txa
   pha
   ldx #GPX             \ as a data stack
   sta 0,x
@@ -397,6 +372,9 @@ off: txa
   pla
   tax
   rts
+END-CODE
+CODE NEW_ONE \ X = slot of a creature that sleeps or begins in the next step. One that hung became a spider, bones a skeleton: a bomb with paste falls off
+  .fast NEW-ONE newone.fth rts   \ the rule: forth/stitch/newone.fth
 END-CODE
 CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list for DRAW-SPRITES
   lda OFL,x
