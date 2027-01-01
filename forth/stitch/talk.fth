@@ -1,0 +1,15 @@
+\ The messages, once a step: the old one goes, a new one may come. Bank 7, game-say.fth.
+WVAR LTIME  BVAR HLEVEL  BVAR IG_SAY  BVAR IG_SHOP  BVAR TALKTIME  BVAR TALKPOS  BVAR TALKNOW
+PRIM TALK_PRACTICE -  PRIM TALK_BEGIN -  PRIM TALK_GOT -  PRIM TALK_RELICS -  PRIM TALK_SAID -  PRIM TALK_GOODS -  PRIM TALK_WELCOME -
+: RUNS-OUT
+  TALKTIME C@ IF  TALKTIME C@ 1- TALKTIME C!  TALKTIME C@ 0= IF
+    0 TALKNOW C!  TALKPOS C@ IF  7 TALKPOS C!  THEN                  \ the status bar comes back
+  THEN THEN ;
+: TALKS
+  LTIME @ 2 U< IF                                \ what he brings along is not new
+    0 IG_SAY C!  TALK_GOT  0 TALKTIME C!  0 TALKPOS C!  0 TALKNOW C!  EXIT  THEN
+  RUNS-OUT
+  HLEVEL C@ 0= IF  TALK_PRACTICE EXIT  THEN
+  TALK_BEGIN  TALK_GOT  TALK_RELICS  TALK_SAID
+  IG_SHOP C@ C>S 0< 0= IF  TALK_GOODS TALK_WELCOME  THEN
+  TALKPOS C@ 0= IF  TALKTIME C@ IF  1 TALKPOS C!  THEN THEN ;       \ after a pause

@@ -401,43 +401,13 @@ yl: .byte 144 16 144
 yh: .byte 0 1 1
 bits: .byte 1 2 4 8 16 32 64 128
 END-CODE
-CODE TALK-STEP
-  lda LTIME+1
-  bne on
-  lda LTIME
-  cmp #2
-  bcs on
-  lda #0
-  sta IG_SAY
-  jmp first
-on: lda TALKTIME
-  beq new
-  dec TALKTIME
-  bne new
-  lda #0
-  sta TALKNOW
-  lda TALKPOS
-  beq new
-  lda #7
-  sta TALKPOS
-new: lda HLEVEL
-  bne cave
+CODE TALK_PRACTICE
   lda #PRACTICE_BANK
   ldy #PRACTICE_PROMPT_DOOR
   jmp IG_FAR
-cave: jsr TALK_BEGIN
-first: jsr TALK_GOT
-  lda LTIME+1
-  bne all
-  lda LTIME
-  cmp #2
-  bcs all
-  lda #0               \ what he brings along is not new
-  sta TALKTIME
-  sta TALKPOS
-  sta TALKNOW
-  rts
-all: lda H_GEAR_HI       \ ankh 16 and Hedjet 32: their icons are bits 1 and 2
+END-CODE
+CODE TALK_RELICS \ ankh 16 and Hedjet 32: their icons are bits 1 and 2
+  lda H_GEAR_HI
   lsr a
   lsr a
   lsr a
@@ -445,18 +415,10 @@ all: lda H_GEAR_HI       \ ankh 16 and Hedjet 32: their icons are bits 1 and 2
   and #6
   eor HUD_RELICS
   sta HUD_RELICS
-  jsr TALK_SAID
-  lda IG_SHOP
-  bmi end
-  jsr TALK_GOODS
-  jsr TALK_WELCOME
-end: lda TALKPOS
-  bne out
-  lda TALKTIME
-  beq out
-  lda #1               \ after a pause
-  sta TALKPOS
-out: rts
+  rts
+END-CODE
+CODE TALK-STEP
+  .fast TALKS talk.fth rts   \ the rule: forth/stitch/talk.fth
 END-CODE
 
 CODE BAR \ the icons of the status bar and what is empty: STATUS_TEXT in game-hud.fth
