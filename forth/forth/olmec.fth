@@ -2257,27 +2257,32 @@ born: lda #12
   sta OLFX_YH,y
   rts
 END-CODE
-CODE OLBALLSTEP
-  lda OLBALLS
-  bne some
-  rts
-some: sta OLN
-  jsr OLALLNEAR
-  lda #0
-  sta OLI
-  sta OLJ
-loop: lda #0
-  sta DY
-  sta SELF
+CODE OLPUFFS \ every fourth step of its life
   ldx OLI
   lda OLTURN
   sec
   sbc OLFX_BIRTH,x
   and #3
-  bne glide
-  jsr OLTRAIL
-glide: jsr OLGLIDE
-  jsr OLSEE
+  bne none
+  jmp OLTRAIL
+none: rts
+END-CODE
+CODE OLFORTH \ by its speed; BX, BY = where it is now
+  lda #0
+  sta DY
+  sta SELF
+  ldx OLI
+  jsr OLGLIDE
+  jmp OLSEE
+END-CODE
+CODE OLBACK
+  lda #$FF
+  sta DY
+  ldx OLI
+  jsr OLGLIDE
+  jmp OLSEE
+END-CODE
+CODE OLBWALL \ Z clear: its box of 17 x 17 is in something solid
   .rep 4
   lda BX+I
   sta QX+I
@@ -2285,26 +2290,18 @@ glide: jsr OLGLIDE
   lda #16
   sta QW
   sta QH
-  jsr OLHIT
-  beq flies
-  jsr OLINSIDE
-  bcs flies
-  lda #$FF
-  sta DY
-  ldx OLI
-  jsr OLGLIDE
-  jsr OLSEE
-  jsr OLROLL2
-  bcs five
+  jmp OLHIT
+END-CODE
+CODE OLROLL4 \ A = 0 .. 3
   jsr OLROLL
   asl a
   rol a
   rol a
   and #3
-  jmp kind
-five: lda #5
-  jsr OLROLLN
-kind: sta WHO         \ CREATURE_MAKE takes a real object slot. Yellow balls have their own storage.
+  rts
+END-CODE
+CODE OLHATCH \ A = which. CREATURE_MAKE takes a real object slot. Yellow balls have their own storage.
+  sta WHO
   .rep 4
   lda BX+I
   sta OA0+I
@@ -2312,28 +2309,24 @@ kind: sta WHO         \ CREATURE_MAKE takes a real object slot. Yellow balls hav
   ldy WHO
   lda OLKINDS,y
   ldy #0
-  jsr OLFAR
-  jsr OLALLNEAR
-  jmp next
-flies: ldx OLI
+  jmp OLFAR
+END-CODE
+CODE OLBFALLS \ 0.15 more, up to 6
+  ldx OLI
   lda OLBVYH,x
   bmi pull
   cmp #6
-  bcs keeps
+  bcs none
 pull: clc
   lda OLBVYL,x
   adc #38
   sta OLBVYL,x
-  bcc keeps
+  bcc none
   inc OLBVYH,x
-keeps: jsr OLKEEPS
-next: inc OLI
-  dec OLN
-  beq done
-  jmp loop
-done: lda OLJ
-  sta OLBALLS
-  rts
+none: rts
+END-CODE
+CODE OLBALLSTEP
+  .fast BALLS olmec-ball.fth rts   \ the rule: forth/stitch/olmec-ball.fth
 END-CODE
 
 \ --- last: what the slams break
