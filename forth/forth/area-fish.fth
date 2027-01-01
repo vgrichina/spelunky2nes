@@ -810,81 +810,62 @@ over: lda MXL
   sta OYH,x
   jmp AHALT
 END-CODE
-CODE AJAWS \ the mega mouth in slot X. A = 0: done
-  jsr ASPLIT
-  lda #8               \ out of the water it dies slowly
-  ldy #16
-  jsr AKIND
-  tay
-  lda ALIQ,y
-  lsr a
-  bcs wet
-  lda OHP,x
-  cmp #$80
-  beq wet
-  dec OHP,x
-wet: lda OHP,x
-  beq dies
-  bpl lives
-dies: jmp ends
-lives: lda #0
-  sta OVYL,x
-  sta OVYH,x
-  ldy ASWIM            \ AHERO: he swims and lives
-  beq p
-  ldy H_DEAD
-  bne p
+CODE JAWS_BACK \ straight on, to the side it looked to
+  lda #0           \ straight on, to the side it looked to
+  sta MSTAT,x
+  sta ADIRY
+  sta ADIRY+1
+  sta ADIRX
+  lda ADIRX+1
+  bmi b1
   lda #1
-p: sta AHERO
-  lda MSTAT,x
-  beq idle
-  cmp #2
-  bcc attack
-  beq waits
-  jmp body             \ it turns: only the pictures go on
-waits: lda MTIME,x
-  beq goes
-  dec MTIME,x
-  jmp body
-goes: jsr back
-  jmp body
-attack: lda AHERO
-  bne hunts
-  jsr back
-  jmp body
-hunts: jmp hunt
-idle: lda ADIRX+1
-  bmi left
-  lda #18
-  ldy #16
-  jsr AFREE
-  bcs edger
-  lda #2
-  sta OVXH,x
-  bne swim
-edger: lda #$E0
-  jsr AROOM
-  bcs rests
-  jsr toleft
-  jmp rests
-left: lda #$FE
-  ldy #16
-  jsr AFREE
-  bcs edgel
+  bne b2
+b1: lda #$FF
+b2: sta ADIRX+1
+  rts
+END-CODE
+CODE JAWS_TURNS \ A = way, Y = picture
+  sta ADIRX+1
+  tya
+  sta APIC,x
+  lda #3
+  sta MSTAT,x
+  lda #0
+  sta ADIRX
+  sta ADIRY
+  sta ADIRY+1
+  ldy AREC
+  sta AR0,y
+  rts
+END-CODE
+CODE JAWS_LEFT
+  sec
+  lda OXL,x
+  sbc #48
+  sta OXL,x
+  sta MXL
+  bcs tl
+  dec OXH,x
+  dec MXH
+tl: lda #$FF
+  ldy #AP_JAWS+2
+  jmp JAWS_TURNS
+END-CODE
+CODE JAWS_RIGHT
+  lda #1
+  ldy #AP_JAWS+3
+  jmp JAWS_TURNS
+END-CODE
+CODE JAWS_NOSE \ carry clear: free before its mouth
+  lda #1
+  sta MAX
+  sta MAY
   lda #$FE
-  sta OVXH,x
-swim: lda #0
-  sta OVXL,x
-  jsr ASWAM
-  jmp rests
-edgel: lda #16
-  jsr AROOM
-  bcs rests
-  jsr toright
-rests: lda #0
-  sta OVXL,x
-  sta OVXH,x
-  lda #1              \ it sinks to the ground
+  ldy #16
+  jmp ARECT
+END-CODE
+CODE JAWS_SINKS \ to the ground
+  lda #1
   sta MAY
   jsr APLACE
   jsr AJAWBOX
@@ -894,17 +875,9 @@ rests: lda #0
   inc OYL,x
   bne sunk
   inc OYH,x
-sunk: jsr APLACE
-  lda AHERO
-  beq b9
-  lda #1
-  sta MSTAT,x
-b9: jmp body
-hunt: jsr ADX
-  jsr ADY
-  lda APIC,x
-  cmp #AP_JAWS+2
-  bcs aimed            \ while it turns it keeps its way
+sunk: jmp APLACE
+END-CODE
+CODE JAWS_AIMS \ ADIRX, ADIRY = its way to him
   lda OVXL,x           \ a blow's speed: nothing uses it, but it stays
   pha
   lda OVXH,x
@@ -928,33 +901,10 @@ way: lda OVXL,x
   lda #0
   sta OVYL,x
   sta OVYH,x
-aimed: lda MDXH        \ his x < x + 8
-  bmi isleft
-  bne isright
-  lda MDXL
-  cmp #8
-  bcs isright
-isleft: lda APIC,x
-  cmp #AP_JAWS+1
-  bne ahead
-  lda #$E0
-  jsr AROOM
-  bcs ahead
-  jsr toleft
-  jmp body
-isright: lda APIC,x
-  cmp #AP_JAWS
-  bne ahead
-  lda #1
-  sta MAX
-  sta MAY
-  lda #$FE
-  ldy #16
-  jsr ARECT
-  bcs ahead
-  jsr toright
-  jmp body
-ahead: lda ADIRY
+  rts
+END-CODE
+CODE JAWS_CHASES \ three times as fast, if the next pixel is free water
+  lda ADIRY
   asl a
   lda ADIRY+1
   adc #0
@@ -964,7 +914,7 @@ ahead: lda ADIRY
   lda ADIRX+1
   adc #0
   jsr AFREE
-  bcs body
+  bcs stays
   lda ADIRX            \ three times that
   asl a
   sta MT
@@ -991,8 +941,11 @@ ahead: lda ADIRY
   lda MT2
   adc ADIRY+1
   sta OVYH,x
-  jsr ASWAM
-body: ldy AREC         \ where its body is follows the picture, but not while it turns
+  jmp ASWAM
+stays: rts
+END-CODE
+CODE JAWS_SHAPES
+  ldy AREC         \ where its body is follows the picture, but not while it turns
   lda APIC,x
   cmp #AP_JAWS+2
   bcs faces
@@ -1009,18 +962,11 @@ faces: lda ADIRX+1
   bcc f1
   lda #0
 f1: sta OFACE,x
-  jsr ATOUCH
-  ldy AREC             \ six pictures, two steps each
-  lda AR0,y
-  clc
-  adc #1
-  cmp #12
-  bcc anim
-  lda #0
-  sta AR0,y
+  rts
+END-CODE
+CODE JAWS_TURNED \ the turn is over
   lda APIC,x
   cmp #AP_JAWS+2
-  bcc joins
   beq toside
   clc                  \ turned to the right: its mouth is at the other end
   lda OXL,x
@@ -1036,49 +982,10 @@ turned: sta APIC,x
   sta MSTAT,x
   lda #40
   sta MTIME,x
-joins: jsr AJOIN
-  lda #0
   rts
-anim: sta AR0,y
-  jmp joins
-back: lda #0           \ straight on, to the side it looked to
-  sta MSTAT,x
-  sta ADIRY
-  sta ADIRY+1
-  sta ADIRX
-  lda ADIRX+1
-  bmi b1
-  lda #1
-  bne b2
-b1: lda #$FF
-b2: sta ADIRX+1
-  rts
-toleft: sec
-  lda OXL,x
-  sbc #48
-  sta OXL,x
-  sta MXL
-  bcs tl
-  dec OXH,x
-  dec MXH
-tl: lda #$FF
-  ldy #AP_JAWS+2
-  bne turns
-toright: lda #1
-  ldy #AP_JAWS+3
-turns: sta ADIRX+1
-  tya
-  sta APIC,x
-  lda #3
-  sta MSTAT,x
-  lda #0
-  sta ADIRX
-  sta ADIRY
-  sta ADIRY+1
-  ldy AREC
-  sta AR0,y
-  rts
-ends: lda #32         \ oJaws.gml:56-59, bones. Its blood: GB_SPILL
+END-CODE
+CODE JAWS_CRATES
+  lda #32         \ oJaws.gml:56-59, bones. Its blood: GB_SPILL
   ldy #16
   jsr AFX_AT
   jsr AENDS            \ four crates
@@ -1120,6 +1027,14 @@ c2: clc
 c3: ldx AMINE
 full: dec AGRAV
   bne crate
+  lda #0
+  rts
+END-CODE
+CODE JAWS_STEP \ the rule: forth/stitch/jaws.fth
+  .fast JAWS jaws.fth rts
+END-CODE
+CODE AJAWS \ the mega mouth in slot X. A = 0: done
+  jsr JAWS_STEP
   lda #0
   rts
 END-CODE

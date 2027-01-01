@@ -1,0 +1,28 @@
+\ The mega mouth's rules: oJaws.gml, `jaws` in reference/area-jungle.js. Bank 44, area-fish.fth.
+\ STATUS: 0 swims to and fro, 1 hunts him, 2 pauses after a turn, 3 turns. APIC - AP_JAWS: 0 left, 1 right, 2 and 3 turning there. AR0: steps of its picture.
+RFIELD AR0  WVAR ADIRX  BVAR AHERO
+PRIM ASPLIT -  PRIM AJOIN -  PRIM ADX -  PRIM ADY -  PRIM ATOUCH -  PRIM ASWAM -  PRIM AWATERY AY-C  PRIM AFREE AY-N  PRIM AROOM A-N
+PRIM JAWS_BACK -  PRIM JAWS_LEFT -  PRIM JAWS_RIGHT -  PRIM JAWS_NOSE -N  PRIM JAWS_SINKS -  PRIM JAWS_AIMS -  PRIM JAWS_CHASES -
+PRIM JAWS_SHAPES -  PRIM JAWS_TURNED -  PRIM JAWS_CRATES -
+: PREY?        ( -- f ) AHERO C@ ;                                   \ he swims and lives
+: LOOKS?       ( n -- f ) AP_JAWS + APIC C@ = ;
+: TURNING?     ( -- f ) APIC C@ AP_JAWS 2 + U< 0= ;
+: DRIES        8 16 AWATERY 0= IF  LIVES C@ 128 = 0= IF  LIVES C@ 1- LIVES C!  THEN  THEN ;   \ out of the water it dies slowly
+: SEES-PREY    0 AHERO C!  ASWIM C@ IF  H_DEAD C@ 0= IF  1 AHERO C!  THEN  THEN ;
+: TO-LEFT      -2 16 AFREE IF  -2 X-SPEED! ASWAM  ELSE  16 AROOM IF JAWS_RIGHT THEN  THEN ;
+: TO-RIGHT     18 16 AFREE IF  2 X-SPEED! ASWAM  ELSE  -32 AROOM IF JAWS_LEFT THEN  THEN ;
+: ROAMS        ADIRX @ 0< IF TO-LEFT ELSE TO-RIGHT THEN  0 X-SPEED!  JAWS_SINKS  PREY? IF 1 STATUS C! THEN ;
+: HUNTS
+  PREY? 0= IF  JAWS_BACK EXIT  THEN
+  ADX ADY  TURNING? 0= IF JAWS_AIMS THEN                              \ while it turns it keeps its way
+  MDX @ 8 - 0< IF  1 LOOKS? IF  -32 AROOM IF  JAWS_LEFT EXIT  THEN  THEN
+  ELSE  0 LOOKS? IF  JAWS_NOSE IF  JAWS_RIGHT EXIT  THEN  THEN  THEN
+  JAWS_CHASES ;
+: PAUSES       TIMER C@ IF WAITS-ON ELSE JAWS_BACK THEN ;
+: PICTURES     \ six, two steps each
+  AR0 C@ 1+ AR0 C!  AR0 C@ 12 U< IF EXIT THEN  0 AR0 C!  TURNING? IF JAWS_TURNED THEN ;
+: JAWS
+  ASPLIT  DRIES  HAS-LIVES? 0= IF  JAWS_CRATES EXIT  THEN
+  0 Y-SPEED!  SEES-PREY
+  STATUS C@ 0= IF  ROAMS  ELSE  STATUS C@ 1 = IF  HUNTS  ELSE  STATUS C@ 2 = IF  PAUSES  THEN THEN THEN
+  JAWS_SHAPES  ATOUCH  PICTURES  AJOIN ;
