@@ -80,52 +80,10 @@ no: clc
 places: .byte 160 224
 ends: .byte 12 8
 END-CODE
+EN_ALARMS 1 + CONSTANT CR_ALARM1
+EN_ALARMS 2 + CONSTANT CR_ALARM2
 CODE EN_CROOM \ oCredits2, oCredits1: step
-  lda CR_ON
-  beq nobutton
-  lda IN
-  and #$40
-  bne leave
-  lda NEWDOWN
-  and #$10
-  beq still
-leave: lda #1
-  sta CR_FADEOUT
-still: lda CR_BEGUN
-  bne nobutton
-  lda CR_XH
-  bne nobutton
-  lda CR_X
-  cmp #161
-  bcs nobutton
-  lda #1
-  sta EN_ALARMS+1
-  sta CR_BEGUN
-  sta CR_SCROLL
-  lda #20
-  sta EN_ALARMS+2
-nobutton: lda CR_FADEIN
-  beq out
-  lda CR_DARK
-  bmi light
-  dec CR_DARK
-  rts
-light: lda #0
-  sta CR_FADEIN
-  lda #20
-  sta EN_ALARMS
-  rts
-out: lda CR_FADEOUT
-  beq no
-  lda CR_DARK
-  bmi more
-  cmp #10
-  bcs end
-more: inc CR_DARK
-no: rts
-end: lda #4
-  sta EN_NEXT
-  rts
+  .fast CREDIT-ROOM croom.fth rts   \ the rule: forth/stitch/croom.fth
 END-CODE
 CODE EN_GROWS \ a plant at the left edge, if there are not too many for the sprites: one palm and three shrubs by day, two and four by night
   lda #8
@@ -171,8 +129,6 @@ x: sta CR_PX,x
 out: rts
 most: .byte 3 1 4 2
 END-CODE
-EN_ALARMS 1 + CONSTANT CR_ALARM1
-EN_ALARMS 2 + CONSTANT CR_ALARM2
 EN_ALARMS 3 + CONSTANT CR_ALARM3
 CR_ON 1 + CONSTANT CR_ON2
 CR_X 1 + CONSTANT CR_X2
