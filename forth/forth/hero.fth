@@ -3092,67 +3092,7 @@ CODE H_GEAR_SPRING
   rts
 END-CODE
 CODE H_GEAR_FALL \ Carry set if the parachute opened and reset the fall.
-  lda H_GEAR_LO
-  and #HG_JET
-  beq canopy
-  jsr H_IS_GROUND
-  bcs canopy
-  lda #50
-  sta H_FUEL
-canopy: lda H_FLIGHT
-  and #3
-  beq falling
-  lda #0
-  sta H_FALL
-  sta H_FALL+1
-falling: lda H_VY+1
-  bmi close
-  ora H_VY
-  beq close
-  lda H_STATE
-  cmp #14
-  beq close
-  lda H_GEAR_LO
-  and #HG_PARA
-  beq no
-  lda H_STUN
-  bne no
-  lda H_FALL+1
-  bne clearance
-  lda H_FALL
-  cmp #14
-  bcc no
-clearance:
-  lda #1
-  sta H_TEST_MASK
-  lda #0
-  ldy #32
-  jsr H_POINT_REG
-  bne no
-  lda H_FALL+1
-  bne clearimpact
-  lda H_FALL
-  cmp #16
-  bcc open
-clearimpact: lda #0
-  sta H_WALLHURT
-  sta H_WALLHURT+1
-open:
-  lda H_GEAR_LO
-  and #223
-  sta H_GEAR_LO
-  lda H_FLIGHT
-  ora #HF_PARA_OPEN
-  sta H_FLIGHT
-  lda #0
-  sta H_FALL
-  sta H_FALL+1
-  sec
-  rts
-close: lda H_FLIGHT
-  and #253
-  sta H_FLIGHT
-no: clc
+  .fast GEAR-FALLS gearfall.fth lsr H_N   \ the rule: forth/stitch/gearfall.fth
   rts
 END-CODE
 CODE HERO-GEAR-SYNC \ MSPIKES is nonzero for spike-shoe stomps.
