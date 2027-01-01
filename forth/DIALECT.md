@@ -54,7 +54,7 @@ use it, and `fast NAME` at the live prompt turns a running `:` word into one. "F
 | `BVAR NAME`, `WVAR NAME` | a byte or cell in memory: the place with that name, or a new one |
 | `PAIR NAME LO HI` | two bytes next to each other as a cell |
 | `PRIM NAME args-result` | a routine in assembly. `W B`: to P0, P1 ..; `A`: accumulator; `Y`: register Y. Result: `A` or `B` a byte, `T C N` a truth value |
-| `CALLED NAME` | FAST does not paste this word, it calls it |
+| `CALLED NAME` | FAST does not paste this word, it calls it. A rule with such words must end in `rts` or `jmp` |
 
 A `PRIM` that gives a truth value is a question. FAST may skip it when the answer cannot matter, so it must change nothing that
 is used after a false answer.

@@ -69,6 +69,8 @@ const questions = Object.entries(QUESTIONS).map(([n, [sig]]) => `PRIM ${n} ${sig
 // Things that a creature needs, one by one: a word that is CALLED, a PAIR, an argument in Y, numbers worked out here, and what is left of them
 for (const target of ['nes', 'gbc']) {
   const go = (text, f, v = {}, p = {}, how = {}) => { const c = compile(prims + text, 'T', target, how), m = { f, v, order: c.fields }; c.lines = sim.relax(c.lines, target); m.cycles = sim[target](c.lines, m, p); m.lines = c.lines; return m; };
+  { const { compile } = require('./compiler'), text = 'BFIELD A1\n: INNER 1 A1 C! ;\nCALLED INNER\n: T INNER ;';           // what comes behind such a rule is the CALLED word
+    assert.throws(() => compile(text, 'T', 'nes', { end: 'lda #0' }), /must end in rts or a jump/); for (const end of ['rts', 'jmp THERE']) compile(text, 'T', 'nes', { end }); }
   const twice = 'BFIELD A1 BFIELD B1\n: INNER B1 C@ 1 + B1 C! ;\nCALLED INNER\n: MORE A1 C@ 3 + A1 C! INNER ;\nCALLED MORE\n: T MORE B1 C@ 9 U< IF MORE THEN INNER ;';
   for (const b of [1, 20]) for (const better of [false, true]) { const { f } = go(twice, { A1: 5, B1: b }, {}, {}, { better }); assert.deepEqual(f, b === 1 ? { A1: 11, B1: 4 } : { A1: 8, B1: 22 }, `${target}: CALLED`); }
   assert.throws(() => go('BFIELD A1\n: MORE 1 A1 C! ;\nCALLED MORE\n: T A1 C@ MORE A1 C! ;', { A1: 1 }), /stack must be empty/); assert.throws(() => go('PAIR X Y Z\n: T ;', {}), /unknown/);

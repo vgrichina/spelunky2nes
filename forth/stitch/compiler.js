@@ -325,6 +325,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
   if (open) { stack = stack.map((x, i) => x.ref ? fail('a field without @ is left over by ' + entry) : x.leaf && x.leaf.every(l => l.k !== 'v') || x.leaf && x.leaf.length > 1 && x.leaf.every((l, k) => same(l, Q(i)[k])) ? x : keep(x)); stack.forEach((x, i) => settle(x, Q(i))); stack = []; }
   if (stack.length) fail('numbers left over by ' + entry);
   const back = gb ? 'ret' : 'rts'; emit(end ?? back);
+  if (subs.size && !/^(rts|ret|jmp|jp)\b/.test(end ?? back)) fail(`${entry} has words that are CALLED behind it, so it must end in ${back} or a jump, not: ${end}`);
   for (const [name, l] of subs) {                                        // the words that are CALLED, behind the rest; they may call others
     A = new Set(); L = null; flags = false; live = true; emit(l + ':'); run(name); if (stack.length) fail('numbers left over by ' + name); emit(back);
   }
