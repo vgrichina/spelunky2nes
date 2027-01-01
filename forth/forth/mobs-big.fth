@@ -316,27 +316,7 @@ CODE MSTILL \ Z set: it has no speed
   rts
 END-CODE
 CODE MSTUNNED \ lies or flies stunned: comes to on the floor, state 0; a dead one stays, state 99
-  jsr MBOUNCE
-  lda OHP,x
-  beq body
-  bmi body
-  lda MCB
-  beq out
-  dec MTIME,x
-  bne out
-  lda #0
-  sta MSTAT,x
-out: rts
-body: jsr MSTILL
-  bne out
-  lda #99
-  sta MSTAT,x
-  lda MCB
-  beq out
-  lda OEXTRA,x
-  ora #$40
-  sta OEXTRA,x
-  rts
+  .fast STUN-PASSES stunrest.fth rts   \ the rule: forth/stitch/stunrest.fth
 END-CODE
 \ === bank 16 only ===
 \ --- caveman ---
