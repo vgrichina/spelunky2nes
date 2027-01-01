@@ -5,6 +5,12 @@
 \ ORIG and ORIG + 2: low bytes of his speeds before those below 0.1 became 0, from H_APPLY.
 HEX
 7E65 CONSTANT BALLS    \ 80 + slot of the ball, 0: there is none. 7E45 belongs to game-say.fth
+608 CONSTANT FARX      \ BOX2: from the ball to him, 2 bytes each way
+609 CONSTANT FARXH
+60B CONSTANT FARYH
+614 CONSTANT ORIG_Y
+7AD5 CONSTANT H_VXH
+7AD7 CONSTANT H_VYH
 CODE BALL_FAR \ Y = slot of the ball: BOX2, BOX2+2 = from it to him, CELL, LASTCELL = their sizes, FF at most. Carry: 24 pixels or more are between the two
   sec
   lda H_X
@@ -75,64 +81,14 @@ out: rts
 plus: lda FIRSTPERP
   rts
 END-CODE
-CODE H_LEASH \ between his speeds and his move
+CODE CHAIN_TAUT \ carry: see BALL_FAR
   lda BALLS
-  bne on
-  rts
-on: and #$7F
+  and #$7F
   tay
-  jsr BALL_FAR
-  bcs pulls
-  rts
-pulls: lda CELL
-  cmp #$19
-  bcc side
-  jsr vx
-  beq side
-  eor BOX2+1
-  bmi side
-  lda #0
-  sta H_VX
-  sta H_VX+1
-  sta ORIG
-side: lda LASTCELL
-  cmp #$19
-  bcc done
-  jsr vy
-  beq done
-  sta FIRSTPERP
-  eor BOX2+3
-  bmi done
-  lda FIRSTPERP
-  bmi stopy            \ he jumps, and the ball is below him
-  lda #0
-  sta H_FALL
-  sta H_FALL+1
-  lda BOX2
-  ora BOX2+1
-  beq stopy
-  lda BOX2+1
-  asl a
-  lda #1               \ he holds against it
-  bcc key
-  lda #2
-key: and H_INPUT
-  bne stopy
-  lda H_VX
-  ora H_VX+1
-  bne swings
-  lda ORIG
-  bne stopy
-  lda #1
-  ldy BOX2+1
-  bmi start
-  lda #$FF
-start: sta H_VX+1
-stopy: lda #0
-  sta H_VY
-  sta H_VY+1
-done: rts
-swings: lda H_VX+1      \ a quarter of it, the other way
+  jmp BALL_FAR
+END-CODE
+CODE BALL_SWINGS
+  lda H_VX+1      \ a quarter of it, the other way
   sta LASTPERP
   bpl right
   jsr turn
@@ -145,11 +101,11 @@ right: jsr half
   bcs back
   lda #0
   sta H_VX
-  beq stopy
+  beq out
 back: lda LASTPERP
-  bmi stopy
-  jsr turn
-  jmp stopy
+  bmi out
+  jmp turn
+out: rts
 half: lda H_VX
   clc
   adc #1
@@ -167,22 +123,9 @@ turn: sec
   sbc H_VX+1
   sta H_VX+1
   rts
-vx: lda H_VX
-  ora H_VX+1
-  bne realx
-  lda ORIG
-  rts
-realx: lda H_VX+1
-  ora #1
-  rts
-vy: lda H_VY
-  ora H_VY+1
-  bne realy
-  lda ORIG+2
-  rts
-realy: lda H_VY+1
-  ora #1
-  rts
+END-CODE
+CODE H_LEASH \ between his speeds and his move
+  .fast LEASH leash.fth rts   \ the rule: forth/stitch/leash.fth
 END-CODE
 CODE BALL_PULLS \ X = slot, ORIG+1: it lies on something. It follows him
   txa
