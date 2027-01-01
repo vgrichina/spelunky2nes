@@ -685,49 +685,23 @@ away: lda #0
 light: .byte IT_ROCK IT_JAR T_SKULL T_ARROW IT_MACHETE IT_MATTOCK IT_PISTOL IT_WEBCANNON IT_TELEPORTER IT_SHOTGUN IT_BOW IT_KEY IT_MATTOCKHEAD IT_FLARE IT_SCEPTRE
 light_end:
 END-CODE
-CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP does it for one that walks
-  ldy HELD
-  lda HELD+1
-  bmi no
-  lda OTYPE,y
-  cmp #T_DAMSEL
-  bne no
-  lda OHP,y
-  beq no
-  bmi no
-  lda H_DEAD
-  bne no
-  stx XSAVE
+CODE HER_DOOR \ carry set: he is at an exit, GX is its middle. X = what he holds
   jsr AT_EXIT
-  bcc not
-  ldy HELD
+  ldx HELD
+  rts
+END-CODE
+CODE HER_PLACE \ she stands in the middle of the exit
   lda GX
-  sta OXL,y
+  sta OXL,x
   lda GX+1
-  sta OXH,y
+  sta OXH,x
   lda GX+2
-  sta OYL,y
+  sta OYL,x
   lda GX+3
-  sta OYH,y
-  lda #0
-  sta OVXL,y
-  sta OVXH,y
-  sta OVYL,y
-  sta OVYH,y
-  sta OHOLDER,y
-  lda #4
-  sta OXF,y
-  lda #16
-  sta OTIMERL,y
-  lda #$FF
-  sta HELD
-  sta HELD+1
-  inc MRESCUED
-  lda HLEVEL
-  cmp #16
-  bne not             \ ordinary caves build the list after STEP-RESULT
-  tya                  \ Olmec has drawn up the list already
-  tax
+  sta OYH,x
+  rts
+END-CODE
+CODE HER_PICTURE \ Olmec has drawn up the list already: her new picture in the old one's place
   lda SHOWN
   pha
   jsr ONE_CREATURE
@@ -735,19 +709,30 @@ CODE HER_OUT \ he carries a living damsel to the exit: she is saved. MOBS-STEP d
   tay
   cmp SHOWN
   sta SHOWN
-  beq not
+  beq out
   lda 0,y
   sta TEMP
   stx GTMP
 find: dey
-  bmi not
+  bmi out
   lda 0,y
   and #$7F
   cmp GTMP
   bne find
   lda TEMP
   sta 0,y
-not: ldx XSAVE
+out: rts
+END-CODE
+CODE HER_RULE
+  .fast HER-OUT herout.fth rts   \ the rule: forth/stitch/herout.fth
+END-CODE
+CODE HER_OUT \ he carries a living damsel to the exit: she is saved
+  lda HELD+1
+  bmi no
+  stx XSAVE
+  ldx HELD
+  jsr HER_RULE
+  ldx XSAVE
 no: rts
 END-CODE
 CODE GONE_HERE \ A = CPIC of a slot X without a creature: GONE, and for those of levels 5-15 GB_GONE of game-beasts.fth
