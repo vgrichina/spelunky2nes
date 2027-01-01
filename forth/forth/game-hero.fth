@@ -374,15 +374,19 @@ CODE BLOCK_FALL \ X = 4 * block GI. GPX = pixels it falls in this step
   jsr PIXEL_CELL
   tay
   iny
+  tya                  \ off the grid it reaches into this row: in lava it may have sunk beside a wall
+  jsr UNDER_SOLID
+  bcs stays
   lda H_BLOCKS+2,x
   and #15
-  beq even
+  beq blocks
   eor #$FF             \ 16 - it
   sec
   adc #16
   cmp GPX
   bcs blocks
   pha
+  ldy GTMP
   iny
   tya
   jsr UNDER_SOLID
@@ -390,10 +394,7 @@ CODE BLOCK_FALL \ X = 4 * block GI. GPX = pixels it falls in this step
   bcc blocks
   sta GPX
   bcs blocks
-even: tya
-  jsr UNDER_SOLID
-  bcc blocks
-  lda #0
+stays: lda #0
   sta GPX
   rts
 blocks: ldy #0         \ other blocks
