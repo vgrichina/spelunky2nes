@@ -426,7 +426,11 @@ put('  const items = play.items().filter(o => !o.buried && !o.held), mobs = play
     return { kind: 'scene', name: 'by a trap', first() { w.hero.hp = 99; s.set('H_HP', 99); }, x, y, pad: 0, dash: rnd(3) ? [[0, 60 + rnd(120)]] : [[d > 0 ? 2 : 1, 3 + rnd(12)], [0x44, 3], [0, 60 + rnd(90)]] };
   }
   const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();`);
-put('hearts - h.hp !== 99', 'hearts - h.hp < 99');                                 // a smash trap may strike in the same step
+// A creature's touch starts the blink (oEnemy.gml 4_271), and a wall or trap that kills him later in the same step leaves it running.
+{ const C = require('../../build/levels/game/src/reference/creatures'), { touch } = C;
+  C.touch = (o, w, ...rest) => { const h = w.hero, safe = h.invincible, r = touch(o, w, ...rest); if (!safe && h.invincible === 30 && o.type !== 'ghost') w.touchedAt = w.time; return r; }; }
+put('const pan = () => {', 'w.touchedAt = -1; const pan = () => {');
+put('hearts - h.hp !== 99', '(hearts - h.hp < 99 || w.touchedAt >= 0)');                                 // a smash trap may strike in the same step
 put('function meet(s, play, rnd) {\n', `function over(s, play, rnd) {
   const { w } = play, { map } = w; if (w.viewY < 352) return false;
   const mobs = play.mobs().filter(o => o.active && o.y < 528 && !o.held && !['ghost', 'sight', 'bullet', 'webBall', 'giantSpider', 'giantSpiderHang'].includes(o.type) && !(o.type === 'damsel' && (o.cost || o.status === 4))), rests = play.blocks.filter(t => !(t.b.x & 15 | t.b.y & 15) && !t.b.vy && t.b.y < 528);
