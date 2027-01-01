@@ -11,6 +11,7 @@ HEX
 7E45 CONSTANT TALKN_HI  \ third byte
 7DF1 CONSTANT TALKBOMBS \ a step ago
 7DF2 CONSTANT TALKROPES
+7EE1 CONSTANT GEN_FLAGS2   \ the second byte of GEN_FLAGS
 7FC5 CONSTANT TALKGEAR  \ a step ago, 2 bytes; the count between the levels has them too
 \ zero page: GX the column, GY the line, GI bit 7 = letters go into HUDBUF, GPX the first column of the piece
 CODE TALK_NUMBER \ A = text, GX, GY, GX+1 = its three-byte number
@@ -178,127 +179,14 @@ out: lda #0
   sta TALKGEAR+1
   rts
 END-CODE
-CODE TALK_DUE \ Carry set: Y = text. Alarms 0, 1 and 4 of oPlayer1.gml.
-  lda LTIME+1
-  bne late
-  ldy LTIME
-  cpy #10
-  beq first
-  cpy #220
-  beq second
-  clc
-  rts
-second: lda HFLAGS
-  and #1
-  bne follow
-  lda GEN_FLAGS
-  and #4
-  bne follow
-  lda GEN_FLAGS           \ a lit cemetery can announce both the graves and the water
-  and #3
-  cmp #3
-  beq lake
-  bne cityPit
-late: cmp #1
-  bne ghost
-  lda LTIME
-  cmp #$AE                \ 430: two earlier messages have had their turn
-  bne out
-  lda HFLAGS
-  and #1
-  bne third
-  lda GEN_FLAGS
-  and #4
-  beq out
-  bne cityPit
-third: lda GEN_FLAGS
-  and #3
-  cmp #3
-  bne cityPit
-  ldy #SAY_WATER
-  bne say
-ghost: cmp #$0E           \ two minutes: 3601 steps
-  bne out
-  lda LTIME
-  cmp #$11
-  bne out
-  lda HLEVEL
-  cmp #2
-  bcc out
-  cmp #16
-  beq out
-  lda H_GEAR_HI
-  and #32
-  bne out
-  ldy #SAY_GHOST
-  bne say
-first: lda HFLAGS
-  and #1
-  beq lit
-  ldy #SAY_SHINING
-  lda H_GEAR_HI
-  and #32
-  bne say
-  ldy #SAY_DARK
-  bne say
-lit: ldy #SAY_MARKET
-  lda GEN_FLAGS
-  and #4
-  bne say
-  jsr snakes
-  bcs say
-  jmp graves
-follow: jsr snakes
-  bcs say
-  lda HFLAGS
-  and #1
-  beq water
-graves: ldy #SAY_GRAVES
-  lda GEN_FLAGS
-  and #2
-  bne say
-water: lda GEN_FLAGS
-  and #1
-  bne lake
-  ldy #SAY_FUR            \ a yeti king's cave, an alien ship
-  bit GEN_FLAGS
-  bvs say
-  ldy #SAY_PSYCHIC
-  lda GEN_FLAGS
-  and #$20
-  bne say
-  ldy #SAY_CITY
-  lda GEN_FLAGS+1
-  and #2
-  bne say
-  beq pit
-lake: ldy #SAY_LAKE
-  bne say
-cityPit: lda GEN_FLAGS+1
-  and #2
-  beq out
-pit: ldy #SAY_ALTAR
-  lda GEN_FLAGS
-  bpl out
-say: sec
-  rts
-out: clc
-  rts
-snakes: ldy #SAY_PIT
-  lda HFLAGS
-  lsr a
-  lsr a
-  rts
+CODE TALK_HINT \ A = text
+  ldy #0
+  sty GX
+  sty GY
+  jmp TALK
 END-CODE
 CODE TALK_BEGIN
-  jsr TALK_DUE
-  bcc out
-  lda #0
-  sta GX
-  sta GY
-  tya
-  jmp TALK
-out: rts
+  .fast HINTS hints.fth rts   \ the rule: forth/stitch/hints.fth
 END-CODE
 CODE TALK_SAID \ what the items' code has noted in IG_SAY
   lda IG_SAY
