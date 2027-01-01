@@ -188,51 +188,9 @@ END-CODE
 CODE TALK_BEGIN
   .fast HINTS hints.fth rts   \ the rule: forth/stitch/hints.fth
 END-CODE
-CODE TALK_SAID \ what the items' code has noted in IG_SAY
-  lda IG_SAY
-  beq out
-  ldy #0
-  sty GY
-  sty GX+1
-  sty IG_SAY
-  asl a                \ bit 7: his own sacrifice, the damsel
-  bcc theirs
-  iny
-theirs: sty GX
-  lsr a
-  pha
-  ldy #0
-  cmp #2
-  beq bet
-  cmp #4
-  beq bet
-  cmp #6
-  beq kiss
-  cmp #8
-  beq dice
-  cmp #9
-  beq dice
-  cmp #10
-  bcc say
-  cmp #13
-  bcs say
-  lda IG_MURDER
-  beq say
-  pla
-  lda #SAY_CRIMES
-  jmp TALK
-bet: lda #$E8
-  ldy #3
-  jsr TALK_TIMES
-  jmp say
-kiss: lda GX            \ bit 7 was set: too poor for what he held, so it is the damsel's price
-  beq one
-  lda #2
-one: clc
-  adc #1
-price: jsr TALK_KISS
-  jmp say
-dice: ldy #63
+GX 1 + CONSTANT GX1
+CODE DICE_SUM \ GX = GX + what the dice show
+  ldy #63
 d: lda OTYPE,y
   cmp #T_DICE
   bne n
@@ -242,9 +200,10 @@ d: lda OTYPE,y
   sta GX
 n: dey
   bpl d
-say: pla
-  jmp TALK_NUMBER
-out: rts
+  rts
+END-CODE
+CODE TALK_SAID \ what the items' code has noted in IG_SAY
+  .fast SAID-WHAT said.fth rts   \ the rule: forth/stitch/said.fth
 END-CODE
 CODE TALK_GOODS \ he holds something with a price, and the shopkeeper waits or goes after him
   lda HELD+1
