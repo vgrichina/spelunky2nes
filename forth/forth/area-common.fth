@@ -241,10 +241,7 @@ is: lda #$0B
   bcs knows
   cmp #AT_HAWKMAN
   beq knows
-  jsr MROLL            \ which way it looks first
-  asl a
-  lda #0
-  rol a
+  jsr MCOIN            \ which way it looks first
   sta OFACE,x
 knows: lda AP0
   sta OXL,x
@@ -293,10 +290,7 @@ none: jsr MCOMES
   lda #0
   sta AYB,x
   jsr AJOINS
-full: jsr MROLL        \ which way he will drift
-  asl a
-  lda #0
-  rol a
+full: jsr MCOIN        \ which way he will drift
   sta AYA,x
 out: jsr MGOES
   pla
@@ -397,179 +391,27 @@ END-CODE
 CODE BIG_HIT \ yeti king, tomb lord and boss of the aliens
   .fast BIG-HIT bighit.fth rts   \ the rule: forth/stitch/bighit.fth
 END-CODE
-CODE AREA_HIT \ X = slot, 7210, 7211 = x from where, 7212 = how hard, 7213 = by what, see CREATURE_HIT; 7214, 7215 = speed sideways of a thing or bullet. X stays
-\ One that it kills goes in its own next step
-  lda OFL,x
-  lsr a
-  bcs wakes
-  inc TDIRTY           \ asleep, and now it may have a speed: the traps look again
-wakes: lda #2
-  ora OSTATUS,x
-  sta OSTATUS,x
-  lda OTYPE,x
-  cmp #AT_VAMPIRE
-  beq big
-  cmp #AT_MANTRAP
-  beq big
-  cmp #AT_HAWKMAN
-  beq big
-  cmp #AT_UFO
-  bne noufo
-  ldy AP0+3
-  cpy #4
-  bne usual
-  jmp AUFOHIT
-noufo: cmp #AT_YETIKING
-  beq kings
-  cmp #AT_TOMBLORD
-  beq kings
-  cmp #AT_ALIENBOSS
-  beq kings
-  cmp #AT_YETI
-  bne usual
-  jsr YETI_HIT
-  lda BLOW_ANSWER
-  lsr a
-  bcs yeti
+AP0 2 + CONSTANT BLOW_HARD
+CODE RECORD_KEEPS \ A = the bits of AR2 that stay in its record
+  pha
+  jsr RECORD_OF
+  pla
+  and $7F5B,y
+  sta $7F5B,y
   rts
-kings: jsr BIG_HIT
-  lda BLOW_ANSWER
-  lsr a
-  bcs usual
-  bne thing2
-  rts
-thing2: jmp thing
-yeti: ldy AP0+3
-  cpy #4
-  beq thing2
-usual: ldy AP0+3
-  cpy #3
-  bcs lessby
-  jsr credit
-lessby: jsr ALESSBY
-  lda OTYPE,x
-  cmp #AT_JAWS
-  bne n6
-  lda AP0+3            \ no mega mouth survives a blast
-  cmp #6
-  bne n6
-  lda #0
-  sta OHP,x
-n6: ldy AP0+3
-  cpy #4
-  bcc out
-  beq thing
-  cpy #6
-  beq blast
-  bcs out
-  jsr ITS_SPEED        \ a bullet: and up by 4
-  lda #$FC
-  bne up
-blast: lda AP0         \ 5 away from it, and up by 6
+END-CODE
+CODE BLAST_FROM_LEFT \ carry set: the blast is to the left of it. Signed positions: an alien may be to the left of x = 0
+  lda AP0
   cmp OXL,x
   lda AP0+1
-  sbc OXH,x           \ signed positions: an alien may be to the left of x = 0
+  sbc OXH,x
   bvc sign
   eor #$80
-sign: bmi right
-  lda #$FB
-  bne push
-right: lda #5
-push: sta OVXH,x
-  lda #0
-  sta OVXL,x
-  lda #$FA
-up: jmp UP_BY
-out: rts
-big: ldy AP0+3         \ whip, blade or thing: these are thrown by it, stunned
-  cpy #5
-  bcc hands
-  bne usual1
-  cmp #AT_HAWKMAN      \ and he by a bullet, for 20 steps
-  bne usual1
-  lda MSTAT,x
-  cmp #99
-  beq usual1
-  lda #20
-  jsr LIES_FOR
-  jsr RECORD_OF
-  lda $7F5B,y
-  and #$F7
-  sta $7F5B,y
-usual1: jmp usual
-hands:
-  cpy #4
-  bne blade
-  lda MSTAT,x
-  cmp #98
-  beq thing
-  lda AP0+2
-  jsr stuns
-  lda #$FA
-  sta OVYH,x
-  bne thing
-blade: ldy MSTAT,x     \ one that lies feels nothing, but a machete cuts the vampire
-  cpy #98
-  bcc feels
-  cmp #AT_MANTRAP
-  beq out
-  lda AP0+3
-  cmp #1
-  bne out
-feels: pha
-  jsr credit
-  pla
-  cmp #AT_MANTRAP \ the trap feels it twice
-  bne once
-  lda AP0+3
-  cmp #1
-  bne once
-  lda AP0+2
-  asl a
-  bne twice
-once: lda AP0+2
-twice: jsr stuns
-  lda #$FD
-  sta OVYH,x
-  lda #0
-  sta OVXL,x
-  lda #2
-  sta OVXH,x
-  jmp THROWN_AWAY
-stuns: jsr ALESS
-  lda #200
-  ldy OTYPE,x
-  cpy #AT_VAMPIRE
-  bne long
-  lda #60
-long: jsr LIES_FOR
-  lda #0
-  sta OVYL,x
-  jsr RECORD_OF
-  lda OTYPE,x          \ what only throws the hawkman leaves him as fast as he was
-  cmp #AT_HAWKMAN
-  bne less
-  lda AP0+3
-  cmp #4
-  bne less
-  lda $7F5B,y
-  and #$F7
-  bne puts
-less: lda $7F5B,y      \ AR2: no 256 more
-  and #$F3
-puts: sta $7F5B,y
+sign: asl a
   rts
-thing: jsr ITS_SPEED   \ 0.3 of it
-  ldy OTYPE,x
-  cpy #AT_YETI         \ those of the ice take over the whole speed of a body that flies into them
-  bcc third
-  lda ABODY
-  bpl out
-third: jmp MTHIRD
-credit: lda OSTATUS,x   \ the accepted melee event owns any later kill
-  and #$BF
-  sta OSTATUS,x
-  rts
+END-CODE
+CODE AREA_HIT \ X = slot, 7210, 7211 = x from where, 7212 = how hard, 7213 = by what, see CREATURE_HIT; 7214, 7215 = speed sideways of a thing or bullet. X stays
+  .fast AREA-HIT areahit.fth rts   \ the rule: forth/stitch/areahit.fth
 END-CODE
 CODE AREA_FIND \ MOBS_FIND, for all creatures of the later levels
   sty MT2

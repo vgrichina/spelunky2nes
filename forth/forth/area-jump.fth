@@ -55,11 +55,15 @@ CODE AFROG_MARK \ compiler/area-beasts.js links GB_WOKEN here; the creature test
   rts
   .byte 0 0 0 0 0 0
 END-CODE
-CODE AQUENCH \ a fire frog in water: the same slot becomes a frog, made last. One that dies in this step leaves its bomb too
+CODE MCOIN \ A = 0 or 1, by the top bit of a roll; X and Y stay
   jsr MROLL
   asl a
   lda #0
   rol a
+  rts
+END-CODE
+CODE AQUENCH \ a fire frog in water: the same slot becomes a frog, made last. One that dies in this step leaves its bomb too
+  jsr MCOIN
   sta OFACE,x
   ldy #0               \ MXL, MXH, MYL, MYH
 keep: lda MXL,y
