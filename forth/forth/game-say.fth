@@ -108,76 +108,29 @@ yes: sec
 no: clc
   rts
 END-CODE
-CODE TALK_GOT \ purchases, or new gear, bombs and ropes
-  lda IG_BOUGHT
-  beq pickup
-  cmp #T_DAMSEL
-  bne ware
-  ldy #20
-  bne paid
-ware: sec
-  sbc #T_PASTE
-  cmp #20
-  bcs pickup
+TALKGEAR 1 + CONSTANT TALKGEAR_HI
+SAY_GEAR 8 + CONSTANT SAY_GEAR2
+CODE TALK_PLAIN \ A = text, no number
+  ldy #0
+  sty GX
+  sty GY
+  jmp TALK
+END-CODE
+CODE TALK_WARE \ A = number of the thing: A = its text, 0 none
   tay
-paid: lda SAY_BOUGHT,y
-  beq pickup
-  pha
-  lda #0
-  sta GX
-  sta GY
-  pla
-  jsr TALK
-  lda #80
-  sta TALKTIME
-  bne out
-pickup: lda BOMBS
-  sec
-  sbc TALKBOMBS
-  ldy #SAY_BOMBS3
-  cmp #3
-  beq more
-  ldy #SAY_BOMBS12
-  cmp #12
-  beq more
-  lda ROPES
-  sec
-  sbc TALKROPES
-  ldy #SAY_ROPES3
-  cmp #3
-  beq more
-  lda TALKGEAR
-  eor #$FF
-  and H_GEAR_LO
-  ldy #SAY_GEAR
-  cmp #0
-  bne bit
-  lda TALKGEAR+1
-  eor #$FF
-  and H_GEAR_HI
-  and #$3F
-  beq out
-  ldy #SAY_GEAR+8
-bit: lsr a
-  bcs more
-  iny
-  bne bit
-more: lda #0
-  sta GX
-  sta GY
-  tya
-  jsr TALK
-out: lda #0
-  sta IG_BOUGHT
-  lda BOMBS
-  sta TALKBOMBS
-  lda ROPES
-  sta TALKROPES
-  lda H_GEAR_LO
-  sta TALKGEAR
-  lda H_GEAR_HI
-  sta TALKGEAR+1
+  lda SAY_BOUGHT,y
   rts
+END-CODE
+CODE TALK_FIRST \ A = the lowest bit set in A, which is not 0
+  ldy #$FF
+l: iny
+  lsr a
+  bcc l
+  tya
+  rts
+END-CODE
+CODE TALK_GOT \ purchases, or new gear, bombs and ropes
+  .fast GOT-WHAT got.fth rts   \ the rule: forth/stitch/got.fth
 END-CODE
 CODE TALK_HINT \ A = text
   ldy #0
