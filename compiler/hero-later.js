@@ -22,10 +22,16 @@ function withBallAndChain(text) {
   }
   return text;
 }
+const bare = t => t.replace(/\\ .*$/gm, '').replace(/[ \t]+$/gm, '');
+// The names that the rule of a word uses (.fast), without the words that the rule itself defines.
+const ruled = t => t.replace(/^\s*\.fast \S+ (\S+).*$/gm, (m, f) => {
+  const rule = bare(require('fs').readFileSync(require('path').join(__dirname, '../forth/stitch', f), 'latin1')), own = new Set([...rule.matchAll(/^: (\S+)/gm)].map(x => x[1]));
+  return rule.split(/\s+/).filter(x => !own.has(x)).join(' ');
+});
 // The words of hero-later.fth, each before the first that calls it: the assembler knows no words that come later.
 const join = (hero, extra) => {
   const words = new Map(), head = extra.replace(/^CODE (\S+)[^]*?^END-CODE\n/gm, (t, name) => { words.set(name, t); return ''; });
-  const calls = t => (t.replace(/\\ .*$/gm, '').match(/\bHL_\w+/g) || []).filter(n => words.has(n));
+  const calls = t => (ruled(bare(t)).match(/\bHL_\w+/g) || []).filter(n => words.has(n));
   const take = n => { const t = words.get(n); words.delete(n); return t ? calls(t.replace(/^CODE \S+/, '')).map(take).join('') + t : ''; };
   const text = head + hero.replace(/^CODE \S+[^]*?^END-CODE\n/gm, t => { const own = calls(t).map(take).join(''); return own + t; });
   const ice = take('HL_ICEBLOCK');
@@ -43,7 +49,7 @@ const cellFlags = Uint8Array.from(kinds, k => {
 // 13 times the root of 0-125: how far he went up a step of up to 5 (HL_LIFTED). With 13 the division is exact for up to 10 pixels to the side
 const ROOTS = cellFlags.length, roots = Uint8Array.from({ length: 126 }, (_, s) => Math.round(13 * Math.sqrt(s)));
 const table = Buffer.alloc(ROOTS + roots.length); table.set(cellFlags); table.set(roots, ROOTS);
-module.exports = { table, ROOTS, later, withBallAndChain, join, cellFlags, LOW };
+module.exports = { bare, ruled, table, ROOTS, later, withBallAndChain, join, cellFlags, LOW };
 if (require.main === module) {
   const fs = require('fs'), [, , src, extra, out, data, at] = process.argv, read = f => fs.readFileSync(f, 'latin1');   // hero.fth hero-later.fth out.fth [data.bin place]
   // machine code can only call names without a hyphen: the same word once more

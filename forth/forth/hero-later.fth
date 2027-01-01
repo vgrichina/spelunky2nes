@@ -480,42 +480,7 @@ down: clc
   ldy H_R
   jmp H_FLAG_AT
 END-CODE
-CODE HL_LIFTS \ not 0: he walks where the original's lift for slopes shows, by a low cell, a block that is not on the grid or is a trap on its way, or inside a wall
-  lda H_VX
-  ora H_VX+1
-  beq no
-  lda H_STUN
-  ora H_DEAD
-  bne no
-  lda H_STATE
-  sec
-  sbc #10
-  cmp #4
-  bcs no
-  lda H_COL
-  and #4
-  bne no
-  lda H_COL
-  and #3
-  beq free
-  lda #7               \ feet inside a full cell need the slope lift too
-  jsr HL_AT
-  and #1
-  bne yes
-  lda H_Y
-  and #15
-  cmp #8               \ not standing on the grid: his body or his feet may be in the wall beside him
-  bne yes
-free: jsr HL_NEAR
-  bne yes
-  lda H_NEARCOUNT
-  beq no
-  cmp #255
-  beq yes
-  lda H_Y
-  and #15
-  cmp #8
-  bne yes
+CODE HL_BLOCK_BY_HIM \ HL_T: 1, a block near him is off the grid, still to be tested, or in his body
   stx HL_X
   ldy H_NEARCOUNT
 loop: ldx H_NEAR-1,y
@@ -528,13 +493,7 @@ loop: ldx H_NEAR-1,y
   ora H_BLOCKS,x
   and #15
   bne found
-  jmp overlap
-no: lda #0
-  rts
-found: ldx HL_X
-yes: lda #1
-  rts
-overlap: lda H_BLOCKS+2,x
+  lda H_BLOCKS+2,x
   eor #8               \ both aligned: a block in his row can still overlap his body
   cmp H_Y
   bne next
@@ -552,8 +511,16 @@ overlap: lda H_BLOCKS+2,x
   bcs found
 next: dey
   bne loop
+  lda #0
+  beq store
+found: lda #1
+store: sta HL_T
   ldx HL_X
-  jmp no
+  rts
+END-CODE
+CODE HL_LIFTS \ not 0: he walks where the lift for slopes shows; the rule: forth/stitch/lifts.fth
+  .fast LIFTS lifts.fth lda HL_T
+  rts
 END-CODE
 CODE HL_QUOTIENT \ A = m, |pixels| in HL_F, root in HL_T: m * pixels / root * 0.9, rounded -> A
   sta $5205

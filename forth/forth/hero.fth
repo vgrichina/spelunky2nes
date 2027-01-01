@@ -2768,6 +2768,13 @@ pos: clc
 yes: rts
 no: rts
 END-CODE
+CODE H_IS_GROUND \ carry clear for ground state
+  lda H_STATE
+  sec
+  sbc #10
+  cmp #4
+  rts
+END-CODE
 CODE H_MOVE \ H_POINTLADDER = down flag
   \ L+ jsr HL_LIFTS
   \ L+ beq flat
@@ -2901,13 +2908,6 @@ done: ldx XS
 END-CODE
 
 \ characterStepEvent.gml:133-177, button acceleration.
-CODE H_IS_GROUND \ carry clear for ground state
-  lda H_STATE
-  sec
-  sbc #10
-  cmp #4
-  rts
-END-CODE
 CODE H_IS_AIR \ carry clear for jump/fall
   lda H_STATE
   sec
