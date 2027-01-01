@@ -1017,45 +1017,12 @@ compute:
   sta IG_CONTACT
   rts
 END-CODE
+FAST-WORDS item-kind.fth
 CODE IG_FAST_TREASURE \ No held, rope, weapon or bomb event dispatch.
-  lda OEXTRA,x
-  beq buried
-  dec OEXTRA,x
-buried: lda OFL,x
-  and #32
-  beq visible
-  jsr IG_BURIED_CHECK
-  bne done
-visible: jsr OBJECT_VISIBLE
-  bne move
-  lda OEXTRA,x
-  bne done
-  lda OSTATUS,x
-  ora #4
-  sta OSTATUS,x
-  bne done
-move:
-  jsr IG_TREASURE_MOTION
-  and #1
-  beq done
-  lda OSTATUS,x
-  and #2
-  ora OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
-  ora OEXTRA,x
-  bne done
-  lda OSTATUS,x
-  ora #17
-  sta OSTATUS,x
-  lda #1
-  sta IG_REST_TODO
-done: ldx IG_NEW_SLOT
+  .fast TREASURE-STEP item-treasure.fth ldx IG_NEW_SLOT
   lda #0
   rts
 END-CODE
-FAST-WORDS item-kind.fth
 CODE IG_CARRY \ X = the item in his hands. Keeps X
   .fast CARRIED item-carry.fth rts
 END-CODE
