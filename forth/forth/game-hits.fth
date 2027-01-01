@@ -15,6 +15,24 @@ CODE HIT_BEFORE \ IG_SLOT is about to move: FLIES = 1 if fast. Keeps X
   ldx IG_NEW_SLOT      \ IG_LOOP keeps the data stack there
   rts
 END-CODE
+IG_SIDE 1 + CONSTANT IG_SIDE_HI
+CODE THING_SLOWS \ X = a thing, stays: 0.3 of its speed across
+  lda OVXL,x
+  sta ITEM_VALUE
+  lda OVXH,x
+  sta ITEM_VALUE+1
+  lda #3
+  ldy #$0A
+  jsr ITEM_SCALE
+  ldx IG_SLOT
+  sta OVXL,x
+  tya
+  sta OVXH,x
+  rts
+END-CODE
+CODE THING_HITS
+  .fast THING-HITS thinghits.fth rts   \ the rule: forth/stitch/thinghits.fth
+END-CODE
 CODE HIT_AFTER \ Pass on IG_FAST_ITEM's result, with Z and N set; return 0 if an arrow is consumed. Keeps X
   ldy FLIES
   beq out
@@ -203,30 +221,11 @@ hit: ldy MI_X
   jsr MI_BACK
   lda #8
   sta OLDNOISE
-  lda #$FF             \ IG_TREASURE_MOTION may no longer copy this one
-  sta IG_SIDE+1
-  lda OTYPE,x
-  cmp #IT_ARROW
-  beq arrow
-  cmp #IT_FISHBONE     \ it breaks
-  beq arrow
-  lda OVXL,x
-  sta ITEM_VALUE
-  lda OVXH,x
-  sta ITEM_VALUE+1
-  lda #3
-  ldy #$0A
-  jsr ITEM_SCALE
-  ldx IG_SLOT
-  sta OVXL,x
-  tya
-  sta OVXH,x
+  jsr THING_HITS
+  lda GTMP
+  beq gone
   jmp over
-arrow: lda OSTATUS,x
-  ora #$80
-  sta OSTATUS,x
-  lda #1
-  sta IG_REMOVED
+gone:
   pla
   tax
   pla
