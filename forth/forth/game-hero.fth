@@ -44,104 +44,18 @@ END-CODE
 CODE CAM_SLACK
   .byte 32 0 24 0
 END-CODE
+H_X CONSTANT CAM_AT_L  H_X 1 + CONSTANT CAM_AT_H
+LOGICX CONSTANT CAM_WINDOW_L  LOGICX 1 + CONSTANT CAM_WINDOW_H
+TARGETX CONSTANT CAM_PICTURE_L  TARGETX 1 + CONSTANT CAM_PICTURE_H
+MAXLX CONSTANT CAM_LAST_L  MAXLX 1 + CONSTANT CAM_LAST_H
+MAXX CONSTANT CAM_MOST_L  MAXX 1 + CONSTANT CAM_MOST_H
+GX CONSTANT CAM_MIDDLE  GY CONSTANT CAM_NEAR  GY 1 + CONSTANT CAM_FAR
 CODE CAM_AXIS \ X = axis, Y = margins. LOGICX keeps the 320x240 window, TARGETX the picture within it.
-  lda H_X,x
-  sec
-  sbc LOGICX,x
-  sta TEMP
-  lda H_X+1,x
-  sbc LOGICX+1,x
-  bmi low
-  bne high
-  lda TEMP
-  cmp CAM_LOW,y
-  bcc low
-  cmp CAM_HIGH,y
-  beq keep
-  bcc keep
-high: lda H_X,x
-  sec
-  sbc CAM_HIGH,y
-  sta LOGICX,x
-  lda H_X+1,x
-  sbc #0
-  sta LOGICX+1,x
-  bpl most
-low: lda H_X,x
-  sec
-  sbc CAM_LOW,y
-  sta LOGICX,x
-  lda H_X+1,x
-  sbc #0
-  sta LOGICX+1,x
-  bpl most
-  lda #0
-  sta LOGICX,x
-  sta LOGICX+1,x
-  beq keep
-most: lda MAXLX,x
-  cmp LOGICX,x
-  lda MAXLX+1,x
-  sbc LOGICX+1,x
-  bcs keep
-  lda MAXLX,x
-  sta LOGICX,x
-  lda MAXLX+1,x
-  sta LOGICX+1,x
-keep: lda H_X,x        \ where the hero would be in the middle
-  sec
-  sbc CAM_OFFSET,x
-  sta GX
-  lda H_X+1,x
-  sbc #0
-  sta GX+1
-  lda LOGICX,x         \ usual place: the middle of the window
-  clc
-  adc CAM_SLACK,x
-  sta TARGETX,x
-  lda LOGICX+1,x
-  adc #0
-  sta TARGETX+1,x
-  lda LOGICX,x
-  ora LOGICX+1,x
-  bne notfirst
-  lda GX+1             \ at the start of the level from 0 to there
-  bmi zero
-  bne done
-  lda GX
-  cmp TARGETX,x
-  bcs done
-  bcc middle
-zero: lda #0
-  sta TARGETX,x
-  sta TARGETX+1,x
-  rts
-notfirst: lda LOGICX,x
-  cmp MAXLX,x
-  bne done
-  lda LOGICX+1,x
-  cmp MAXLX+1,x
-  bne done
-  lda TARGETX,x        \ at its end from there to MAXX
-  cmp GX
-  lda TARGETX+1,x
-  sbc GX+1
-  bcs done
-  lda GX
-  cmp MAXX,x
-  lda GX+1
-  sbc MAXX+1,x
-  bcc middle
-  lda MAXX,x
-  sta TARGETX,x
-  lda MAXX+1,x
-  sta TARGETX+1,x
-  rts
-middle: lda GX
-  sta TARGETX,x
-  lda GX+1
-  sta TARGETX+1,x
-done: rts
+  lda CAM_LOW,y
+  sta CAM_NEAR
+  lda CAM_HIGH,y
+  sta CAM_FAR
+  .fast CAMERA-AXIS camera.fth rts   \ the rule: forth/stitch/camera.fth
 END-CODE
 CODE BIGGER \ A = signed difference; GTMP = max(GTMP, its size)
   bpl plus
