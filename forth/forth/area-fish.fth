@@ -365,40 +365,8 @@ y1: lda #0
   tay
   jmp AAIM
 END-CODE
-CODE AFISH \ the piranha or dead fish in slot X. A = 0: done
-  jsr ATURN
-  pha
-  lsr a
-  bcs now              \ 1: as usual
-  lda MSTAT,x
-  lsr a
-  bcs now              \ on a hunt
-  pla
-  bne two
-  rts
-two: pha
-now: lda #0
-  jsr MLOAD
-  pla
-  cmp #2
-  bne once
-  lda MSTAT,x          \ two steps in one
-  beq swims
-  cmp #2
-  bne once
-  lda MTIME,x
-  cmp #2
-  bcc once
-  dec MTIME,x
-  bne once
-swims: jsr ASWIMSON
-once: lda OHP,x
-  beq dies
-  bpl lives
-dies: inc MFATE
+CODE FISH_SEES \ AHERO, not 0: he swims nearer than 90. AAIM looks at him
   lda #0
-  rts
-lives: lda #0
   sta AHERO            \ not 0: he swims nearer than 90
   lda ASWIM
   beq noprey
@@ -427,65 +395,19 @@ m: tay
   cmp #$A4
   bcs noprey
 prey: inc AHERO
-noprey: lda MSTAT,x
-  beq idle
-  cmp #2
-  bcc attack
-  beq waits
-  jmp enemy
-waits: lda MTIME,x
-  beq goes
-  dec MTIME,x
-  jmp ends
-goes: sta MSTAT,x
-  jsr MROLL
-  asl a
-  lda #0               \ upper half: left
-  rol a
-  eor #1
-  sta OFACE,x
-  jmp ends
-attack: lda AHERO
-  beq gives
-  lda H_DEAD
-  bne gives
-  jsr ASWIMTO
-  jmp ends
-gives: jsr AWAITS
-  jmp ends
-idle: jsr ASWIMSON
-  lda AHERO
-  beq id2
-  lda OTYPE,x
-  cmp #AT_DEADFISH
-  beq id1
-  lda H_DEAD
-  bne id2
-id1: lda #1
-  sta MSTAT,x
-id2: lda OTYPE,x
-  cmp #AT_PIRANHA
-  bne ends
+noprey: rts
+END-CODE
+CODE FISH_HUNGRY \ carry set: MQX = its quarry, and that one swims
   jsr AQUARRY
-  bcc ends
+  bcc no
   ldy MQX
   jsr ATHEM
-  jsr back
-  bcc ends
-  lda #3
-  sta MSTAT,x
-  lda #0
-  sta MTIME,x
-  jmp ends
-enemy: lda MTIME,x     \ steps until it may bite again
-  beq e0
-  dec MTIME,x
-e0: jsr AQUARRY
-  bcc gives
-  ldy MQX
-  jsr ATHEM
-  jsr back
-  bcc gives
+  php                  \ our own place again
+  jsr APLACE
+  plp
+no: rts
+END-CODE
+CODE FISH_EATS \ a pixel to its quarry, and a bite when it is near
   lda MTIME,x
   sta AHERO
   jsr AEATEN
@@ -497,22 +419,22 @@ e0: jsr AQUARRY
   bcs e1
   jsr AWAITS
 e1: jsr AEATEN         \ from its new place
-  bcs ends
+  bcs full
   lda MAX
   cmp #4
-  bcs ends
+  bcs full
   lda MAY
   cmp #4
-  bcs ends
+  bcs full
   jsr MSQUARE
   lda MT
   cmp #16
-  bcs ends
+  bcs full
   ldy MQX
   lda #2
   sta MSTAT,y
   lda AHERO
-  bne ends
+  bne full
   lda OHP,y
   sec
   sbc #1
@@ -527,16 +449,12 @@ bitten: lda OTYPE,y      \ a caveman dies here and now; the shopkeeper's own cod
 alive:
   lda MSTAT,x
   cmp #3
-  bne ends
+  bne full
   lda #10
   sta MTIME,x
-ends: lda #4
-  tay
-  jsr AKIND
-  tay
-  lda ALIQ,y
-  lsr a
-  bcs wet
+full: rts
+END-CODE
+CODE FISH_DRIES \ on the dry only a bone is left
   lda #IT_BONE         \ on the dry
   jsr ALOOT
   ldx AMINE
@@ -545,14 +463,40 @@ ends: lda #4
   lda #32              \ taken away: no death, no blood
   sta OANIM,x
   inc MFATE
-  lda #0
   rts
-wet: jsr ATOUCH
-  lda #0
+END-CODE
+CODE FISH_STEP \ the rule: forth/stitch/fish.fth
+  .fast FISH fish.fth rts
+END-CODE
+CODE AFISH \ the piranha or dead fish in slot X. A = 0: done
+  jsr ATURN
+  pha
+  lsr a
+  bcs now              \ 1: as usual
+  lda MSTAT,x
+  lsr a
+  bcs now              \ on a hunt
+  pla
+  bne two
   rts
-back: php              \ our own place again
-  jsr APLACE
-  plp
+two: pha
+now: lda #0
+  jsr MLOAD
+  pla
+  cmp #2
+  bne once
+  lda MSTAT,x          \ two steps in one
+  beq swims
+  cmp #2
+  bne once
+  lda MTIME,x
+  cmp #2
+  bcc once
+  dec MTIME,x
+  bne once
+swims: jsr ASWIMSON
+once: jsr FISH_STEP
+  lda #0
   rts
 END-CODE
 
