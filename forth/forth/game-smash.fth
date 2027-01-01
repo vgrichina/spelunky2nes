@@ -1083,15 +1083,17 @@ CODE TR_ATTACK
   jmp TR_SINKS
 dry: jmp TR_STORE
 END-CODE
-CODE TR_SUNK \ a pixel in 20 steps, until there is lava at its top
+CODE TR_DEPTH \ A = steps since block TE went down a pixel
   ldy TE
   lda BUNDER,y
-  clc
-  adc #1
-  cmp #30
-  bcc deep
-  sbc #20
-  pha
+  rts
+END-CODE
+CODE TR_DEEPEN \ A = those steps
+  ldy TE
+  sta BUNDER,y
+  rts
+END-CODE
+CODE TR_LOWER \ block TE goes down a pixel
   lda TE
   asl a
   asl a
@@ -1100,9 +1102,10 @@ CODE TR_SUNK \ a pixel in 20 steps, until there is lava at its top
   bne h
   inc H_BLOCKS+3,x
 h: inc TMOVED
-  pla
-deep: sta BUNDER,y
-  tya
+  rts
+END-CODE
+CODE TR_DROWNED \ carry set: lava in the line above block TE
+  lda TE
   asl a
   asl a
   tax
@@ -1126,13 +1129,21 @@ t: jsr PIXEL_CELL
   tay
   lda TR_LIQUID,y
   beq no
-  bmi gone
-  lda TW
+  bmi yes
+  lda TW               \ the surface begins one line lower
   and #15
   beq no
-gone: ldy TE
+yes: sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE TR_GONE \ block TE is no more
+  ldy TE
   jmp TR_REMOVE
-no: rts
+END-CODE
+CODE TR_SUNK \ the rule: forth/stitch/trap-sunk.fth
+  .fast SUNK trap-sunk.fth rts
 END-CODE
 CODE TR_ACTIVE \ carry set: no more than 16 pixels left of or above the view, or behind it
   ldx #2
