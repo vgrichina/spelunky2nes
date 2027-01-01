@@ -27,58 +27,22 @@ HIDE
 6571 CONSTANT CR_PX      \ low, 17
 6582 CONSTANT CR_PXH
 
+CODE WALK_PLACES \ 1 more than where they stand
+  .byte 161 225
+END-CODE
+CODE WALK_ENDS
+  .byte 12 8
+END-CODE
+CODE WALK_GONE
+  sec
+  rts
+END-CODE
+CODE WALK_ON
+  clc
+  rts
+END-CODE
 CODE EN_WALK \ X = 0 the camel, 1 the caravan. Carry: it has gone
-  lda CR_STATUS,x
-  beq comes
-  cmp #1
-  beq stays
-  lda #2
-  bne left
-comes: lda CR_XH,x
-  bne one
-  lda CR_X,x           \ to 160 and 224
-  sec
-  sbc #1
-  cmp places,x
-  beq there
-  bcs one
-there: inc CR_STATUS,x
-one: lda #1
-left: sta EN_N
-  sec
-  lda CR_X,x
-  sbc EN_N
-  sta CR_X,x
-  bcs image
-  dec CR_XH,x
-  jmp image
-stays: inc CR_PART,x   \ 0.01 a step
-  lda CR_PART,x
-  cmp #100
-  bcc image
-  lda #0
-  sta CR_PART,x
-  beq one
-image: inc CR_IMAGE,x
-  lda CR_IMAGE,x
-  cmp ends,x
-  bcc i
-  lda #0
-  sta CR_IMAGE,x
-i: lda CR_XH,x
-  bpl no
-  lda CR_X,x
-  cmp #$C0
-  bcc gone
-  bne no
-  lda CR_PART,x
-  beq no
-gone: sec
-  rts
-no: clc
-  rts
-places: .byte 160 224
-ends: .byte 12 8
+  .fast EN-WALKS walk.fth rts   \ the rule: forth/stitch/walk.fth
 END-CODE
 EN_ALARMS 1 + CONSTANT CR_ALARM1
 EN_ALARMS 2 + CONSTANT CR_ALARM2
