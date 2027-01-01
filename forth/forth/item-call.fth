@@ -204,7 +204,14 @@ CODE ITEM-GAME-MOTION \ after TRAPS-STEP
   jsr IG_BANK
   jsr $DFF7
   pla
-  jmp IG_BANK
+  jsr IG_BANK
+  lda H_HP             \ an arrow, a rock or a blast has hurt him: no blink, oPlayer1.gml 1783-1895
+  cmp $7DFD            \ MOBHP
+  beq no
+  clc
+  adc #99              \ AFTER-CREATURES then sees a loss of 99 or more
+  sta $7DFD
+no: rts
 END-CODE
 CODE ITEM-ROPE-CELL ( col row -- mask )
   lda MAPPER_BANK

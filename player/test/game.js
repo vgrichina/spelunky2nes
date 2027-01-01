@@ -18,6 +18,10 @@ const createNes = require('../nes'), { initializeRam } = require('./ram-init'), 
 const { ACTOR, blinkOrder } = require('./blink-order');
 const { colourPictures, insertColours } = require('./blink-colour');
 const Says = require('./game-says'), { generate, SHOPS } = require('../../reference/gen'), { createWorld } = require('../../build/levels/game/src/reference/world');
+// An arrow, a rock or a blast hurts him without a blink: objects/oPlayer1.gml 1783-1832 and 1885-1895. Only these call hurt so.
+let byThing = false;
+{ const H = require('../../build/levels/game/src/reference/hero'), { hurt } = H;
+  H.hurt = (h, damage, vx, vy, stun) => { const r = hurt(h, damage, vx, vy, stun); if (r && (damage === 2 && vy === -4 && stun === 20 || damage === 10 && vy === -6 && stun === 100)) byThing = true; return r; }; }
 const { restLooks, itemPicture, ANIMS, creaturePictures, LOOTS, KILLERS, GUESTS, SPRITE_TILES, windowTables, withGuests, heroPage, heroAliases } = require('../../compiler/game-bank'), { THING, things } = require('../../compiler/things'), { KIND, kindFlags, flags } = require('../../compiler/kinds');
 const { COMPASS_ARROWS } = require('../../compiler/sprites-mines');
 const { VARIANTS, WORN, wearName, nameOf, extraPoses, TUNNEL_PALETTE, TUNNEL_ICE_HEAD, DAMSEL_PALETTE } = require('../../compiler/hero-poses');
@@ -699,7 +703,8 @@ function game(g, seed, level, progress = {}) {
     if (!w.paused) {
       s.time += alive;
       for (const o of w.objects) if ((o.type === 'arrow' || o.type === 'skull') && !o.counted) { o.counted = true; if (o.source === undefined) result[o.type + 's']++; }
-      s.blink = h.invincible === 30 && (safe !== 30 || hearts > h.hp) && hearts - h.hp !== 99 && !(thrown > h.wallHurt && hearts - h.hp === 99 + thrown - h.wallHurt) ? 30 : Math.max(0, s.blink - 1);   // a creature hurt him: objects/oEnemy.gml 371; 99 is a wall or spikes alone, and one more when he was thrown against a wall in the same step
+      s.blink = h.invincible === 30 && !byThing && (safe !== 30 || hearts > h.hp) && hearts - h.hp !== 99 && !(thrown > h.wallHurt && hearts - h.hp === 99 + thrown - h.wallHurt) ? 30 : Math.max(0, s.blink - 1);   // a creature hurt him: objects/oEnemy.gml 371; 99 is a wall or spikes alone, and one more when he was thrown against a wall in the same step
+      byThing = false;
       if (!s.leaving) s.speed = Math.min(16, 4 + Math.max(Math.abs(signed(seen.x - x)), Math.abs(signed(seen.y - y)))); // the camera's
       pan();
       if (w.exited && !s.leaving) { s.leaving = 1; h.x = w.exit.x; h.y = w.exit.y; }

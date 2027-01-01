@@ -88,8 +88,8 @@ CODE AFTER-CREATURES \ hurt, or jumped on one: he then flies up with speed 6
   lda MOBHP
   sbc H_HP
   beq whole
-  cmp #99              \ the ghost: he does not blink
-  beq say
+  cmp #99              \ the ghost, or a thing that hit him (ITEM-GAME-MOTION): he does not blink
+  bcs say
   jsr blinks
   jmp say
 whole: lda AREA_NUMBER \ creatures of levels 5-15 bite a dead one too: he loses nothing, but blinks
