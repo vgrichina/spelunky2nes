@@ -420,7 +420,9 @@ const rubble = (c, r, kind) => {
   let piece = debris[kind] === 255 ? rubbleOf.wall[rare.area] : debris[kind];
   for (let i = 7, n = 3; piece && n && i > 3; i--) if (!rare.effects[i] || rare.effects[i].kind >= SCENE_FX.leaf) { rare.effects[i] = { kind: piece, x: c * 16 + DX[i - 4], y: r * 16 + DY[i - 4], age: 0 }; piece |= 1; n--; result.scenes['a piece of rubble'] = (result.scenes['a piece of rubble'] ?? 0) + 1; }
 };
-const falls = (w, e) => { const was = e.y, age = e.age++; e.y += FALLS[age]; return age < FALLS.length - 1 && !((!age || was >> 4 !== e.y >> 4) && (e.x >> 4 >= w.cols || e.y >> 4 >= w.rows || w.map.flags(e.x >> 4, e.y >> 4) & 1)); };
+// Rubble moves in its step event, and an explosion breaks walls in a collision event, oExplosion.gml 4_126: what breaks in this step still stops it
+const wasWall = (c, r) => (rare.broke ?? []).some(([bc, br, kind]) => bc === c && br === r && kindFlags[kind] & 1) ? 1 : 0;
+const falls = (w, e) => { const was = e.y, age = e.age++; e.y += FALLS[age]; return age < FALLS.length - 1 && !((!age || was >> 4 !== e.y >> 4) && (e.x >> 4 >= w.cols || e.y >> 4 >= w.rows || (w.map.flags(e.x >> 4, e.y >> 4) | wasWall(e.x >> 4, e.y >> 4)) & 1)); };
 function pictures(o, first) { // which list, how long each: as creature-states.json says, a picture for each step
   if (o.type === 'sight') return null;
   const still = first || !o.vx, a = o.anim ??= { list: 0, at: 0, wait: 0 }, right = o.facing > 0 && !first, was = a.list;
