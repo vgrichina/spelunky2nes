@@ -146,45 +146,17 @@ put: sta KIND,y
 left: .byte $FF $FF $8F $8F $CF $8F $9F $8F $CF $8F $9F $8F $E0 $FF $FF
 right: .byte $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $0F $FF $FF
 END-CODE
+SC_PRIZES 3 + CONSTANT PRIZE_ALL
+BESTS 0D + CONSTANT BEST_TIME0  BESTS 0E + CONSTANT BEST_TIME1
 CODE SC_DOOR ( -- door ) \ 1 title, 2 changing room
+  stx TL_X
+  .fast ROOM-DOOR scroom.fth ldx TL_X   \ the rule: forth/stitch/scroom.fth
   dex
   dex
-  ldy #0
-  sty 1,x
-  lda H_X
-  sec
-  sbc #16
-  cmp #16
-  bcs change
-  lda H_Y
-  sec
-  sbc #176
-  cmp #16
-  bcs no
-  lda #24
-  sta H_X
-  iny
-  bne no
-change: lda SC_PRIZES+3
-  cmp #3
-  bne no
-  lda NEWDOWN
-  and #8
-  beq no
-  lda H_X
-  sec
-  sbc #48
-  cmp #16
-  bcs no
-  lda H_Y
-  sec
-  sbc #144
-  cmp #16
-  bcs no
-  lda #56
-  sta H_X
-  ldy #2
-no: sty 0,x
+  lda GTMP
+  sta 0,x
+  lda #0
+  sta 1,x
   rts
 END-CODE
 
@@ -561,50 +533,15 @@ END-CODE
   THEN
   IF SC_PRESSED IF SV_NONE SV-SAVE 3C SC_SHAKE C! 21 EFFECT 4 14 SC_MARK THEN THEN ;
 CODE SC_SHOWS ( -- mask )
+  stx TL_X
+  .fast ROOM-SHOWS scroom.fth ldx TL_X   \ the rule: forth/stitch/scroom.fth
   dex
   dex
+  lda GTMP
+  sta 0,x
   lda #0
   sta 1,x
-  ldy #0
-  lda H_Y
-  cmp #156
-  bcs has
-  iny
-  cmp #64
-  bcc has
-  iny
-  cmp #96
-  bcc has
-  iny
-  cmp #128
-  bcc has
-  iny
-has: cpy #4
-  bne regular
-  lda SC_PRIZES+3
-  cmp #3
-  bne regular
-  lda #$80
-  bne set
-regular: lda bits,y
-  cpy #0
-  bne set
-  sta 0,x
-  lda BESTS+$0D        \ won once: there is a time
-  ora BESTS+$0E
-  beq w
-  lda #$21
-  sta 0,x
-w: lda SC_PUSHED
-  bne out
-  lda H_BLOCKS
-  cmp #113
-  bcc out
-  lda 0,x
-  ora #$40
-set: sta 0,x
-out: rts
-bits: .byte 1 2 4 8 16
+  rts
 END-CODE
 : SC-SHOWS \ lines that say something else now
   SC_SHOWS DUP SC_MASK C@ 2DUP = IF 2DROP DROP ELSE
