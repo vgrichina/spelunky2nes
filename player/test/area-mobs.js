@@ -371,7 +371,7 @@ function run(seed) {
       if (ICE && rand(2)) {   // an alien thrown out, from it: also beside and above him, and with a half pixel
         const o = objects.at(-1), s = o.slot, by = rand(2), x = by ? Math.max(20, h.x + rand(30) - 15) : px + 8, y = by ? Math.max(20, h.y + 10 - rand(50)) : py + 8, fy = [0, 128, rand(256), 127 + rand(3)][rand(4)], dir = rand(3);
         Object.assign(o, C.init('alienEject', () => 0), { type: 'alienEject', x, y, vx: 0, vy: -1536 + 128 * rand(12), fx: 0, fy, dir: dir < 2 ? dir : 99 });
-        write(OTYPE + s, CODE.alienEject); write(OFL + s, 10); write(OEXTRA + s, sym.AP_ALIENEJECT ?? 2); write(MSTAT + s, 0); write(MTIME + s, 0); write(0x66E8 + s, dir); write(0x67BC + s, fy); put(OXL, s, x); put(OYL, s, y); put(OVXL, s, 0); put(OVYL, s, o.vy); note('made: alienEject');
+        write(OTYPE + s, CODE.alienEject); write(OFL + s, 10); write(OEXTRA + s, require('../../compiler/area-mobs').firstPic.alienEject); write(MSTAT + s, 0); write(MTIME + s, 0); write(0x66E8 + s, dir); write(0x67BC + s, fy); put(OXL, s, x); put(OYL, s, y); put(OVXL, s, 0); put(OVYL, s, o.vy); note('made: alienEject');
       }
     }
     if (rand(100) === 0 && !objects.some(o => ['caveman', 'shopkeeper'].includes(o.type) && (o.active || SHOPS && o.type === 'shopkeeper'))) { for (let i = 0; i < 64; i++) if (!read(OTYPE + i)) { write(OTYPE + i, THING.rock); write(OXH + i, 127); fillers.push(i); } full = true; }   // no free slot in this step

@@ -31,10 +31,10 @@ const KINDS = {
     { type: 'yeti', killed: 'yetis', first: 0, sprites: ['sYetiLeft', 'sYetiRunLeft', 'sYetiThrowL', 'sYetiStunL', 'sYetiBounceL', 'sYetiFallL', 'sYetiDieLL', 'sYetiDieLR', 'sYetiDeadL', 'sYetiHeldL', 'sYetiDHeldL'] },
     { type: 'alien', killed: 'aliens', first: 11, sprites: ['sAlien'] },
     { type: 'ufo', killed: 'ufos', first: 0, turns: false, sprites: ['sUFO', 'sUFOBlast'] },
-    { type: 'alienEject', killed: 'aliens', first: 2, turns: false, sprites: ['sAlienEject', 'sAlienDeploy', 'sAlienParachute'] },
-    { type: 'laser', killed: null, first: 5, turns: false, sprites: ['sLaser'] },
-    { type: 'ufoCrash', killed: null, first: 6, turns: false, sprites: ['sUFOCrash'] },
-    { type: 'psychicWave', killed: null, first: 7, turns: false, sprites: ['sPsychicWave'] },
+    { type: 'alienEject', killed: 'aliens', first: 12, turns: false, sprites: ['sAlienEject', 'sAlienDeploy', 'sAlienParachute'] },
+    { type: 'laser', killed: null, first: 2, turns: false, sprites: ['sLaser'] },
+    { type: 'ufoCrash', killed: null, first: 3, turns: false, sprites: ['sUFOCrash'] },
+    { type: 'psychicWave', killed: null, first: 4, turns: false, sprites: ['sPsychicWave'] },
     { type: 'yetiKing', killed: 'yetikings', first: 0, begins: 4, turns: false, fast: ['sYetiKingYellL', 'sYetiKingYellR'],
       sprites: ['sYetiKingLeft', 'sYetiKingWalkL', 'sYetiKingTurnR', 'sYetiKingYellL', 'sYetiKingRight', 'sYetiKingWalkR', 'sYetiKingTurnL', 'sYetiKingYellR'] },
     { type: 'alienBoss', killed: 'alienbosses', first: 8, turns: false, sprites: ['sAlienBoss', 'sAlienBossHurt', 'sAlienBossDie', 'sAlienBossDead'], times: { sAlienBossHurt: [4, 2, 2, 2, 2] } },
@@ -46,7 +46,7 @@ const KINDS = {
     { type: 'tombLord', killed: 'tomblords', first: 0, begins: 0, turns: false, fast: ['sTombLordAttackL', 'sTombLordAttackR'],
       sprites: ['sTombLordLeft', 'sTombLordWalkL', 'sTombLordTurnR', 'sTombLordAttackL', 'sTombLordRight', 'sTombLordWalkR', 'sTombLordTurnL', 'sTombLordAttackR'] },
     { type: 'fly', killed: null, first: 8, sprites: ['sFlyLeft'] },
-    { type: 'psychicWaveP', killed: null, first: 8, turns: false, sprites: ['sPsychicWaveP'] },
+    { type: 'psychicWaveP', killed: null, first: 5, turns: false, sprites: ['sPsychicWaveP'] },
   ],
 };
 const EFFECTS = ['alienEject', 'laser', 'ufoCrash', 'psychicWave', 'magma', 'fly', 'psychicWaveP'], BODIES = ['yeti', 'alienBoss', 'hawkman'], BLEEDS = { frog: 2, monkey: 2, manTrap: 1, zombie: 1, piranha: 2, jaws: 7, yeti: 2, alien: 2, yetiKing: 6, hawkman: 2 };   // GB_SPILL: 1, 3, 4 drops, + 4 a wide one         // nothing that a trap sees; who counts when it dies, not when its body goes

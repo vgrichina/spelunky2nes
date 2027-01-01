@@ -526,7 +526,12 @@ CODE AKINGS \ the creature in slot X. A = 0: done
   jsr AKING
   lda #0
   rts
-n1: jsr ABOSS
+n1: cmp #AT_ALIENBOSS
+  bne n2
+  jsr ABOSS
+  lda #0
+  rts
+n2: jsr AFALLER
   lda #0
   rts
 END-CODE

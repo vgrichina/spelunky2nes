@@ -33,7 +33,7 @@ bank 43 "AVAMPIRE AVAMPIRE_RESTORE" "$SRC/more.fth" "$SRC/slow.fth" "$SRC/aims.f
 bank 44 ASWIMMERS "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-fish.fth
 bank 45 "AREA_UNDER ATHAWS ACOLDNEW ACOLD AREA_LEVEL AREA_LEFT AREA_STRUCK AREA_LATE AREA_BEFORE AREA_SPEARED" "$SRC/comes.fth" "$SRC/finds.fth" forth/forth/area-cells.fth forth/forth/area-cold.fth
 bank 46 "AICE AYETI_RESTORE" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth forth/forth/area-ice.fth
-bank 48 "AWAVES AKINGS" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/born.fth" forth/forth/area-king.fth
+bank 48 "AWAVES AKINGS" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/born.fth" forth/forth/area-eject.fth forth/forth/area-king.fth
 bank 47 ASAUCERS "$SRC/more.fth" "$SRC/aims.fth" "$SRC/finds.fth" forth/forth/area-more.fth "$SRC/toward.fth" forth/forth/area-ufo.fth
 bank 50 "ARISES AHAWKMAN AHAWK_RESTORE" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/brother.fth" forth/forth/area-hawk.fth
 bank 51 ALORDS "$SRC/more.fth" "$SRC/finds-lord.fth" forth/forth/area-more.fth "$SRC/lord.fth" forth/forth/area-lord.fth

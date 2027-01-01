@@ -131,7 +131,7 @@ END-CODE
   write(path.join(out, 'common.fth'), without(common.slice(0, at), ['ALOWER']) + word(f('mobs-big.fth'), 'MTHIRD') + ['MCOMES', 'MGOES', 'MSWEEP', 'MREMOVE'].map(n => word(shop, n)).join('') +
     swap(swap(word(mobs, 'MNEW'), /MNEW/g, 'ANEW'), /MADOPT/g, 'AADOPT') + common.slice(at));
   write(path.join(out, 'comes.fth'), ['MCOMES', 'MGOES', 'MSWEEP'].map(n => word(shop, n)).join(''));   // bank 52
-  write(path.join(out, 'born.fth'), word(read(path.join(ours, 'area-ufo.fth')), 'ABORN'));   // bank 48
+  write(path.join(out, 'born.fth'), 'HEX\n' + ['ABORN', 'ASEEN', 'APUT', 'AFLIES', 'AHITS'].map(n => word(read(path.join(ours, 'area-ufo.fth')), n)).join(''));   // bank 48
   write(path.join(out, 'toward.fth'), ['AAIM', 'ATOWARDS'].map(n => word(read(path.join(ours, 'area-fish.fth')), n)).join(''));   // bank 47
   write(path.join(out, 'brother.fth'), ['AICEWAITS', 'ASIDES', 'AGOES', 'AFARTURN', 'ALETGO'].map(n => word(read(path.join(ours, 'area-ice.fth')), n)).join(''));   // banks 42 and 50: man trap and hawkman have them of the yeti
   const parts = (f, ...names) => names.map(n => word(read(path.join(ours, f)), n)).join('');   // bank 51: the tomb lord has them of the kings, of ray and UFO, and of the hawkman
