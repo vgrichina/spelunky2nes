@@ -391,29 +391,8 @@ CODE MGIANTHANGS
 END-CODE
 
 \ --- web ball ---
-CODE MWEBFLIES
-  lda #$20
-  jsr MLOAD
-  jsr MMOVE
-  lda #51
-  jsr MFALL
-  lda OVYH,x           \ at most 6
-  bmi slow
-  cmp #6
-  bcc slow
-  lda #6
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-slow: lda MCL
-  ora MCR
-  ora MCT
-  ora MCB
-  bne lands
-  dec MTIME,x
-  beq lands
-  rts
-lands: inc MFATE
+CODE WEB_LANDS
+  inc MFATE
   lda MW0              \ in a wall there is no web
   and #$04
   bne out
@@ -438,14 +417,13 @@ c: ldy #0
   cmp #$66
   bcs deep
   pha
-  lda MP
-  clc
+  lda MP              \ the carry is clear
   adc #$10
   sta MP
   pla
   adc #$09
   sta MP+1
-  lda #0
+  tya                 \ 0
   sta (MP),y
 deep: inc H_DIRTY
   inc $064A            \ GRID_EPOCH
@@ -460,6 +438,9 @@ e: ldy MWEBS
   sta MWEBROW,y
   inc MWEBS
 out: rts
+END-CODE
+CODE MWEBFLIES
+  .fast WEB-FLIES web.fth rts   \ the rule: forth/stitch/web.fth
 END-CODE
 
 \ --- damsel: her origin is her middle ---
@@ -779,9 +760,7 @@ swap: inc MGO
   ldy MR1
   sta MR1
   sty MC1
-divide: ldy #8
-  lda #0
-  sta MT
+divide: ldy #8         \ eight bits go into MT, nothing of the old ones stays
 bit: asl MR0
   rol MR1
   sec
