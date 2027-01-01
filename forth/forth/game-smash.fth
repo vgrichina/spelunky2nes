@@ -1909,6 +1909,31 @@ next: inc TE
   bne one
 done: rts
 END-CODE
+CODE TR_FLOODED \ Z clear: lava behind trap TN
+  ldy TN
+  lda TR_DIR,y
+  and #$40
+  rts
+END-CODE
+CODE TR_LOOSE \ trap TN is a block now, if it was none. Carry set: done, TE its block, the last, and TS its state
+  ldy TN
+  lda TR_COL,y
+  bmi off
+  ldx TSTACK
+  jsr TR_LIFT
+  bcc no
+  inc TMOVED
+off: ldy H_BLOCKCOUNT
+  dey
+  sty TE
+  lda BCOL,y
+  sta TS
+  sec
+no: rts
+END-CODE
+CODE TR_TURN
+  .fast TRAP-TURN trap-turn.fth rts
+END-CODE
 CODE TR_STEP \ X = data stack, stays: what they do to him, the lava that spurts (bank 52), spears (bank 45), then the traps before all other things
   txa
   pha
@@ -1991,41 +2016,7 @@ trap: ldy TN
   lda TR_DIR,y
   and #$40
   beq next
-place: jsr TR_PLACE
-  bcc next
-  jsr TR_ACTIVE
-  bcc next
-  lda TE
-  bpl block
-  jsr TR_IDLE
-  ldy TN
-  lda TR_DIR,y         \ lava behind it: it falls in
-  and #$40
-  beq next
-  lda TR_COL,y
-  bmi off
-  ldx TSTACK
-  jsr TR_LIFT
-  bcc next
-  inc TMOVED
-off: ldy H_BLOCKCOUNT
-  dey
-  sty TE
-  lda BCOL,y
-  sta TS
-  jsr TR_SINKS
-  jmp next
-block: lda TS
-  and #8
-  beq dry
-  jsr TR_SUNK
-  jmp next
-dry: lda TS
-  and #4
-  bne attack
-  jsr TR_IDLE
-  jmp next
-attack: jsr TR_ATTACK
+place: jsr TR_TURN
 next: inc TN
   lda TN
   cmp TR_COUNT
