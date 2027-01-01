@@ -1981,6 +1981,28 @@ down: lda #5
   sta OLCOUNT
 no: rts
 END-CODE
+CODE OL_FLASHES \ the flash in his middle
+  lda #15
+  sta OLFX_FLASH
+  clc
+  lda OLX
+  adc #32
+  sta OLFX_FLASH_X
+  lda OLX+1
+  adc #0
+  sta OLFX_FLASH_X+1
+  clc
+  lda OLY
+  adc #16
+  sta OLFX_FLASH_Y
+  lda OLY+1
+  adc #0
+  sta OLFX_FLASH_Y+1
+  rts
+END-CODE
+CODE OLACTS \ what he does, by OLSTATE. LOW: he stands on something
+  .fast ACTS olmec-acts.fth rts   \ the rule: forth/stitch/olmec-acts.fth
+END-CODE
 CODE OLSTEP
   lda OLFLAGS
   and #4
@@ -2067,7 +2089,7 @@ lives: lda #0
   sta LOW
 knows: lda LOW
   sta OLSTANDS
-  jsr acts
+  jsr OLACTS
   lda OLFREE
   bne out
   jsr OLTOP
@@ -2094,132 +2116,6 @@ t3: jsr OLIN
 out: jsr OLBODY
   lda #0
   rts
-acts: lda OLSTATE
-  bpl awake
-  cmp #$FE
-  beq waits
-  lda OLVIEW           \ -1: the view goes to him
-  cmp #176
-  bcs there
-  adc #2
-  sta OLVIEW
-  jmp OLFALLS
-there: lda #100
-  sta OLWAIT
-  lda #1
-  sta OLNEXT
-  lda #$FE
-  sta OLSTATE
-waits: jmp OLFALLS
-awake: bne notidle
-  lda OLCOUNT
-  beq jumps
-  dec OLCOUNT
-  bne rests
-jumps: lda #1
-  sta OLSTATE
-rests: lda #1
-  sta OLTOGGLE
-  jmp OLFALLS
-notidle: cmp #2
-  bcs notbounce
-  lda LOW
-  beq leaves
-  lda #0
-  sta OLVY
-  lda #$FC
-  sta OLVY+1
-  rts
-leaves: lda #10
-  sta OLCOUNT
-  lda #2
-  sta OLSTATE
-  lda #50
-  jmp OLSOUND
-notbounce: bne notrecover
-  jmp OLRECOVER
-notrecover: cmp #4
-  bne notdrown
-  jsr OLSTOPX
-  sta OLVY+1
-  sta OLPULL
-  lda #26
-  sta OLVY
-  lda #10
-  jsr OLSHAKES
-  lda #41
-  jmp OLSOUND
-notdrown: cmp #5
-  bne notprepare
-  lda OLCOUNT
-  beq comes
-  dec OLCOUNT
-  rts
-comes: sta OLVY
-  sta OLSLAMMED
-  lda #5
-  sta OLVY+1
-  lda #51
-  sta OLPULL
-  lda #6
-  sta OLSTATE
-  rts
-notprepare: cmp #6
-  bne creates
-  lda #0
-  sta OLCARRIES
-  lda LOW
-  bne lands
-  rts
-lands: lda OLSLAMMED
-  bne ends
-  inc OLSLAMMED
-  lda #5
-  jsr OLSHAKES
-  lda #64
-  jmp OLSLAMIT
-ends: ldy #0
-  jsr OLROLL2
-  bcc rest
-  lda OLFLAGS
-  and #3
-  bne rest
-  ldy #7
-rest: sty OLSTATE
-  jsr OLSTOPS
-  lda #60
-  sta OLCOUNT
-  lda OLFLAGS
-  and #3
-  beq done
-  lda #50
-  sta OLWAIT
-  lda #5
-  sta OLNEXT
-done: rts
-creates: lda #15
-  sta OLFX_FLASH
-  clc
-  lda OLX
-  adc #32
-  sta OLFX_FLASH_X
-  lda OLX+1
-  adc #0
-  sta OLFX_FLASH_X+1
-  clc
-  lda OLY
-  adc #16
-  sta OLFX_FLASH_Y
-  lda OLY+1
-  adc #0
-  sta OLFX_FLASH_Y+1
-  jsr OLTHROW
-  jsr OLTHROW
-  jsr OLTHROW
-  lda #0
-  sta OLSTATE
-  lda #48
-  jmp OLSOUND
 END-CODE
 
 \ --- calls to the game: the bank at A000 is the game's again meanwhile, 00-3B may change
