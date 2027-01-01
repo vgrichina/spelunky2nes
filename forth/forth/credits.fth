@@ -171,75 +171,15 @@ x: sta CR_PX,x
 out: rts
 most: .byte 3 1 4 2
 END-CODE
-CODE EN_CREDITSTEP
-  stx TL_X
-  ldy #0
-  jsr EN_DUE
-  bcc a1
-  lda #$40             \ 320, 384
-  sta CR_X
-  lda #$80
-  sta CR_X+1
-  lda #1
-  sta CR_ON
-  sta CR_XH
-  sta CR_XH+1
-  lda EN_NIGHT
-  eor #1
-  sta CR_ON+1
-a1: ldy #1
-  jsr EN_DUE
-  bcc a2
-  lda CR_SCROLL
-  beq a2
-  lda #1
-  sta CR_MOVES
-  jsr EN_GROWS
-  lda #16
-  sta EN_ALARMS+1
-a2: ldy #2
-  jsr EN_DUE
-  bcc a3
-  inc CR_NEXT
-  ldy CR_NEXT
-  cpy #8
-  bcs leaves
-  sty CR_PAGE
-  lda long-1,y
-  sta EN_ALARMS+3
-  lda #2
-  sta CR_ROWS
-  bne a3
-leaves: lda #0
-  sta CR_SCROLL
-  lda #2
-  sta CR_STATUS
-  sta CR_STATUS+1
-a3: ldy #3
-  jsr EN_DUE
-  bcc hills
-  lda #0
-  sta CR_PAGE
-  lda #40              \ and the next page: this alarm has had its turn in this step
-  sta EN_ALARMS+2
-  lda #2
-  sta CR_ROWS
-hills: lda EN_NIGHT
-  beq day
-  jsr EN_CROOM
-  jmp ground
-day: lda CR_ON
-  beq ground
-  inc CR_HILLS
-  lda CR_HILLS
-  cmp #50
-  bcc ground
-  lda #0
-  sta CR_HILLS
-  inc CR_HILLS+1
-ground: lda CR_SCROLL
-  and CR_MOVES
-  beq camel
+EN_ALARMS 1 + CONSTANT CR_ALARM1
+EN_ALARMS 2 + CONSTANT CR_ALARM2
+EN_ALARMS 3 + CONSTANT CR_ALARM3
+CR_ON 1 + CONSTANT CR_ON2
+CR_X 1 + CONSTANT CR_X2
+CR_XH 1 + CONSTANT CR_XH2
+CR_STATUS 1 + CONSTANT CR_STATUS2
+CR_HILLS 1 + CONSTANT CR_HILLS2
+CODE GROUND_MOVES \ and the plants with it
   inc CR_GROUND
   ldx #16
 p: lda CR_PLANT,x
@@ -252,35 +192,24 @@ p: lda CR_PLANT,x
   sta CR_PLANT,x
 next: dex
   bpl p
-camel: lda CR_ON
-  beq room
-  ldx #0
-  lda CR_STATUS
-  sta EN_K
-  jsr EN_WALK
-  bcc on
-  lda EN_NIGHT
-  beq on
-  sta CR_FADEOUT
-on: lda EN_K
-  bne room
-  lda CR_STATUS
-  beq room
-  lda #CREDITS_SONG
-  sta EN_SONG
-room: lda EN_NIGHT
-  bne caravan
-  jsr EN_CROOM
-caravan: lda CR_ON+1
-  beq out
-  ldx #1
-  jsr EN_WALK
-  bcc out
-  lda #1
-  sta CR_FADEOUT
-out: ldx TL_X
   rts
-long: .byte 140 140 140 140 240 240 240
+END-CODE
+CODE CAMEL_WALKS
+  ldx #0
+  jmp EN_WALK
+END-CODE
+CODE CARAVAN_WALKS
+  ldx #1
+  jmp EN_WALK
+END-CODE
+CODE CREDIT_STEP
+  .fast CREDIT-STEP credit.fth rts   \ the rule: forth/stitch/credit.fth
+END-CODE
+CODE EN_CREDITSTEP
+  stx TL_X
+  jsr CREDIT_STEP
+  ldx TL_X
+  rts
 END-CODE
 CODE EN_SPLITS \ by day the hills from line 112 on, by day and by night the sand from 188 on at places of their own
   lda EN_NIGHT
