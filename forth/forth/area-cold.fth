@@ -447,6 +447,17 @@ bites: sta H_VX+1
   sta H_INVINCIBLE
   rts
 END-CODE
+CODE BARRIER_FREES \ he lets go of slot X, if he holds it
+  cpx MHOLDS
+  bne no
+  lda #$FF
+  sta MHOLDS
+  sta MHOLDS+1
+no: rts
+END-CODE
+CODE BARRIER_FLINGS \ the thing or creature in slot X
+  .fast FLINGS flings.fth rts   \ the rule: forth/stitch/flings.fth
+END-CODE
 CODE BARRIER_THINGS \ it throws things and creatures; a bullet or web ends here
   lda RN
   beq out
@@ -463,7 +474,7 @@ p: pla
   bcc no
   cmp #4
   beq gone
-  jsr thrown
+  jsr BARRIER_FLINGS
 no: inx
   cpx #64
   bcc each
@@ -481,34 +492,6 @@ web: lda #$FF          \ a bullet or web ends here
   lda #1
   sta MGONE
   bne no
-thrown: lda OTYPE,x
-  cmp #$E8             \ a bomb
-  bne t1
-  lda #5
-  jsr MROLLN
-  clc
-  adc #4
-  sta MTIME,x
-  lda #0
-  sta OTIMERH,x
-t1: lda #3             \ always to the left
-  jsr MROLLN
-  eor #$FF
-  sec
-  sbc #3
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-  sta OVYL,x
-  lda #$FE
-  sta OVYH,x
-  jsr AAWAKE
-  cpx MHOLDS
-  bne t2
-  lda #$FF
-  sta MHOLDS
-  sta MHOLDS+1
-t2: rts
 END-CODE
 CODE BARRIER_CLEARS
   lda QCOUNT     \ four cells at once, when there is room
