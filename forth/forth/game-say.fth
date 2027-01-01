@@ -199,6 +199,19 @@ ankh: lda #SAY_DAMSEL+1
   jmp TALK_NUMBER
 out: rts
 END-CODE
+CODE KEEPER_BIT \ A = OEXTRA, his number and the kind of his shop: A = the bit of his number
+  lsr a
+  lsr a
+  lsr a
+  and #7
+  tay
+  lda bits,y
+  rts
+bits: .byte 1 2 4 8 16 32 64 128
+END-CODE
+CODE KEEPER_GREETS \ X = he. X stays
+  .fast GREETS greet.fth rts   \ the rule: forth/stitch/greet.fth
+END-CODE
 CODE TALK_WELCOME \ he is in a shop for the first time: objects/oShopkeeper.gml, welcomed
   stx GSAVE
   lda IG_THIEF
@@ -244,39 +257,7 @@ k: dey
   ora GTMP
   cmp GI
   bne n
-  lda OEXTRA,x         \ his number and the kind of his shop
-  lsr a
-  lsr a
-  lsr a
-  and #7
-  tay
-  lda bits,y
-  bit TALKMET
-  bne n
-  ora TALKMET
-  sta TALKMET
-  lda OEXTRA,x
-  and #7
-  pha
-  lda #0
-  sta GX
-  sta GY
-  sta GX+1
-  pla
-  pha
-  cmp #6
-  bcc say
-  beq dice
-  lda #1
-  jsr TALK_KISS
-  jmp say
-dice: lda #$E8
-  ldy #3
-  jsr TALK_TIMES
-say: pla
-  clc
-  adc #SAY_WELCOME
-  jsr TALK_NUMBER
+  jsr KEEPER_GREETS
 n: ldy GPX
   jmp k
 out: ldx GSAVE
@@ -311,7 +292,6 @@ xl: .byte 176 80 240
 xh: .byte 0 1 1
 yl: .byte 144 16 144
 yh: .byte 0 1 1
-bits: .byte 1 2 4 8 16 32 64 128
 END-CODE
 CODE TALK_PRACTICE
   lda #PRACTICE_BANK
