@@ -4606,90 +4606,18 @@ CODE H_NORMAL
   jsr H_FRICTION
   jmp H_INTEGRATE
 END-CODE
-CODE H_FALL_DAMAGE_NATIVE
-  lda H_GEAR_LO
-  and #48
-  ora H_FLIGHT
-  beq ordinary
-  jsr H_GEAR_FALL
-  bcs done
-ordinary:
-  lda H_VY+1
-  bmi land
-  ora H_VY
-  beq land
-  lda H_STATE
-  cmp #14
-  beq land
-  inc H_FALL
-  bne impact
-  inc H_FALL+1
-impact: lda H_WALLHURT
-  ora H_WALLHURT+1
-  beq done
-  lda H_FALL+1
-  bne clearimpact
-  lda H_FALL
-  cmp #17
-  bcc done
-clearimpact: lda #0
-  sta H_WALLHURT
-  sta H_WALLHURT+1
-  rts
-land:
+CODE H_LANDS_HARD \ carry set: he stands, and not on a spring
   jsr H_IS_GROUND
-  bcs clear
+  bcs soft
   \ L+ jsr HL_SPRUNG
-  \ L+ bcs clear
-  lda H_FALL+1
-  bne ten
-  lda H_FALL
-  cmp #17
-  bcc clear
-  cmp #33
-  bcc one
-  cmp #49
-  bcc two
-ten: lda #10
-  bne damage
-two: lda #2
-  bne damage
-one: lda #1
-damage:
-  sta H_N
-  inc FX_DUST
-  lda H_HP
+  \ L+ bcs soft
   sec
-  sbc H_N
-  sta H_HP
-  lda H_HP+1
-  sbc #0
-  sta H_HP+1
-  bmi dead
-  ora H_HP
-  bne alive
-dead: lda #1
-  sta H_DEAD
-alive:
-  lda #1
-  sta H_STUN
-  sta H_BOUNCED
-  lda H_STIMER
-  clc
-  adc #60
-  sta H_STIMER
-  bcc velocity
-  inc H_STIMER+1
-velocity:
-  lda #0
-  sta H_VY
-  lda #$FD
-  sta H_VY+1
-clear:
-  lda #0
-  sta H_FALL
-  sta H_FALL+1
-done: rts
+  rts
+soft: clc
+  rts
+END-CODE
+CODE H_FALL_DAMAGE_NATIVE \ the rule: forth/stitch/fall-damage.fth
+  .fast FALL-DAMAGE fall-damage.fth rts
 END-CODE
 : H_FALL-DAMAGE H_FALL_DAMAGE_NATIVE ;
 CODE H_STUN_STATE

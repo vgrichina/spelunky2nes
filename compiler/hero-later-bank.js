@@ -15,7 +15,8 @@ const FAR = ['H_FALL_DAMAGE_NATIVE', 'H_FLIP_MOVE', 'H_MIND', 'H_WINDOW_REFILL',
 const DOORS = [['HERO-STEP'], FAR, ICE], far = n => [1, 2].find(b => DOORS[b].includes(n));
 const MIND = ['H_SAVE_PREV', 'H_AXES', 'H_LADDER_INPUT', 'H_LAND', 'H_JUMP_INPUT_NATIVE', 'H_HANG_INPUT', 'H_DUCK_INPUT', 'H_FRICTION'];
 const WORD = /^CODE (\S+)[^]*?^END-CODE.*\n/gm, fail = s => { throw Error('hero-later-bank: ' + s); };
-const bare = t => t.replace(/\\ .*$/gm, '').replace(/[ \t]+$/gm, ''), body = t => bare(t).replace(/^CODE \S+/, '').replace(/^END-CODE/m, ''), names = t => t.match(/[A-Za-z_]\w*(?:-[A-Za-z]\w*)*/g) || [];
+const bare = t => t.replace(/\\ .*$/gm, '').replace(/[ \t]+$/gm, ''), ruled = t => t.replace(/^\s*\.fast (\S+) (\S+)/gm, (m, w, f) => `${m}\n${bare(fs.readFileSync(path.join('forth/stitch', f), 'latin1'))}`),   // with the names of its rule
+  body = t => ruled(bare(t)).replace(/^CODE \S+/, '').replace(/^END-CODE/m, ''), names = t => t.match(/[A-Za-z_]\w*(?:-[A-Za-z]\w*)*/g) || [];
 const wordsOf = t => new Map([...t.matchAll(WORD)].map(m => [m[1], m[0]]));
 const hex = v => v.toString(16).toUpperCase(), lines = f => fs.readFileSync(f, 'latin1').trim().split('\n');
 
