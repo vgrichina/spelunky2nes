@@ -10,6 +10,7 @@ CODE ICE-BREAKS \ only in levels 9-12: elsewhere the same places are records of 
   lda $7F3B            \ ABREAKN of area-ufo.fth
   ora $7F44
   beq none
+  stx $7DFF            \ BL_SP of item-altar.fth: where ALTAR_BREAK and ALTAR_DROP find the data stack
   txa
   pha
 loop: ldy $7F3B

@@ -358,6 +358,7 @@ save: ldy kept,x
   dex
   bpl save
   ldx ADSP
+  stx $7DFF            \ BL_SP of item-altar.fth: where ALTAR_BREAK finds the data stack
   jsr AGAME
   tay
   ldx #0
