@@ -158,9 +158,8 @@ END-CODE
 CODE TALK_SAID \ what the items' code has noted in IG_SAY
   .fast SAID-WHAT said.fth rts   \ the rule: forth/stitch/said.fth
 END-CODE
-CODE TALK_GOODS \ he holds something with a price, and the shopkeeper waits or goes after him
-  lda HELD+1
-  bmi out
+SAY_DAMSEL 1 + CONSTANT SAY_ANKH
+CODE GOODS_PRICE \ GX, GY, GX+1 = the price of what he holds; Z clear: it has one. X stays
   dex
   dex
   sta 1,x
@@ -179,25 +178,12 @@ CODE TALK_GOODS \ he holds something with a price, and the shopkeeper waits or g
   .end
   ora GY
   ora GX
-  beq out
+  rts
+END-CODE
+CODE TALK_GOODS \ he holds something with a price, and the shopkeeper waits or goes after him
   stx GSAVE
-  jsr TALK_WAITS
-  ldx GSAVE
-  bcc out
-  ldy HELD
-  lda OTYPE,y
-  cmp #T_DAMSEL
-  beq she
-  cmp #IT_ANKH
-  beq ankh
-  sec
-  sbc #T_PASTE-SAY_GOODS
-  jmp TALK_NUMBER
-she: lda #SAY_DAMSEL
-  jmp TALK_NUMBER
-ankh: lda #SAY_DAMSEL+1
-  jmp TALK_NUMBER
-out: rts
+  .fast WARES goods.fth ldx GSAVE   \ the rule: forth/stitch/goods.fth
+  rts
 END-CODE
 CODE KEEPER_BIT \ A = OEXTRA, his number and the kind of his shop: A = the bit of his number
   lsr a
