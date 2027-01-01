@@ -911,7 +911,7 @@ CODE AFX_DROPS \ A = $80 + drops of blood out of the creature in slot X, which s
   .byte 0
   .end
 END-CODE
-CODE AREA_STRUCK \ X = slot of one of ours before its step, if ADEADLY is set: 2 lives if it touches a spear that is out. X stays
+CODE SPEAR_MEETS \ carry set: it touches a spear that is out, TX = the x of that
   cpx MHOLDS
   beq out
   lda OTYPE,x
@@ -958,7 +958,8 @@ loop: cpx TCOUNT
 next: inx
   bne loop
 none: ldx TI
-out: rts
+out: clc
+  rts
 hit: lda TCOL,x        \ the spear's x: beside the trap
   ldy TSTATE,x
   clc
@@ -969,23 +970,20 @@ left: sbc #0
   sta TX
   sty TX+1
   ldx TI
+  sec
+  rts
+END-CODE
+CODE SPEAR_STUNS \ carry set: one of those that can lie stunned
   ldy OTYPE,x
   lda ATARGET,y
   and #4
-  beq small
-  lda OHP,x
-  beq out
-  bmi out
-  lda #98
-  sta MSTAT,x
-  sta MFLY
-  lda #200
-  cpy #MT_SHOPKEEPER
-  bne time
-  lda #5
-time: sta MTIME,x
+  cmp #4
+  rts
+END-CODE
+CODE SPEAR_THROWS \ up and away from the spear
+  ldy OTYPE,x
   cpy #85
-  bcc throws
+  bcc flies
   lda APIC,x
   lsr a
   lsr a
@@ -995,8 +993,7 @@ time: sta MTIME,x
   lda $7F5B,y          \ AR2: clear the fast pose bit
   and #$FB
   sta $7F5B,y
-throws:
-  lda #0
+flies: lda #0
   sta OVXL,x
   sta OVYL,x
   lda #$FA
@@ -1009,22 +1006,20 @@ throws:
   bcc away
   lda #$FC
 away: sta OVXH,x
-  lda #$82
-  bne bleeds
-small: lda #$81
-bleeds: ldy OTYPE,x
+  rts
+END-CODE
+CODE SPEAR_BLEEDS \ A = how many drops
+  ldy OTYPE,x
   cpy #AT_VAMPIRE      \ `bloodless`
   beq dry
   cpy #AT_TOMBLORD
   beq dry
-  jsr AFX_DROPS
-dry: lda #8             \ sndHit, oEnemy.gml 155 and 163
-  sta OLDNOISE
-  lda OSTATUS,x        \ remember the spear after the victim recovers (oEnemy.gml 148, 162)
-  ora #$42             \ clear the motion cache, too
-  sta OSTATUS,x
-  lda #2
-  jmp ALESS
+  jmp AFX_DROPS
+dry: rts
+END-CODE
+CODE AREA_STRUCK \ X = slot of one of ours before its step, if ADEADLY is set: 2 lives if it touches a spear that is out. X stays
+\ The rule: forth/stitch/struck.fth
+  .fast STRUCK struck.fth rts
 END-CODE
 CODE AREA_LADY_SPEAR  \ After motion, before the damsel's state event. Carry if struck.
   lda AREA_NUMBER
