@@ -2,7 +2,7 @@
 \ STATUS: 0 seeks his height, 1 flies to and fro over him, 2 fires. AYB: bits 0-5 steps of its pictures, 6 he was near once, 7 to the left
 \ AYA: how far he has gone from his middle, signed. MD: how far he may
 BFIELD AYB  BFIELD AYA  BVAR MD  PAIR MDY MDYL MDYH
-PRIM ADY -  PRIM AWALLED -C  PRIM ARIGHT1 -  PRIM ALEFT1 -  PRIM UFO_NOTICES -  PRIM UFO_FIRES -  PRIM UFO_CRASHES -
+PRIM ADY -  PRIM AWALLED -C  PRIM ARIGHT1 -  PRIM ALEFT1 -  PRIM UFO_NEAR -C  PRIM UFO_FIRES -  PRIM UFO_CRASHES -
 : TURNS         AYB C@ 128 XOR AYB C! ;
 : FROM-ZERO     MD C@ 32 = IF 0 AYA C! THEN ;                \ while he seeks: the hero is on that side
 : TO-THE-RIGHT
@@ -41,10 +41,13 @@ CALLED DRIFTS
   APIC C@ AP_UFO = 0= IF  AYB C@ 63 AND 40 U< IF EXIT THEN
     STATUS C@ 1- STATUS C!  APIC C@ 1- APIC C!  THEN
   AYB C@ 192 AND AYB C! ;
+: NOTICES       \ a sound when he comes nearer than 160 for the first time
+  AYB C@ 64 AND IF EXIT THEN
+  UFO_NEAR IF  AYB C@ 64 OR AYB C!  45 SOUND!  THEN ;          \ sndAlien
 : UFO
   0 LOOK-AROUND  WALL-MOVES  ADX ADY
   HAS-LIVES? 0= IF  UFO_FIRES  UFO_CRASHES EXIT  THEN        \ who dies still fires
-  UFO_NOTICES
+  NOTICES
   STATUS C@ 0= IF  HERO-SWIMS? 0= IF  HERO-DEAD? 0= IF SEEKS THEN  THEN
   ELSE  STATUS C@ 2 = IF BLASTS ELSE HOVERS THEN  THEN
   MEETS-HERO  PICTURES ;

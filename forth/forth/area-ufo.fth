@@ -448,10 +448,7 @@ nowreck: ldx AHERO
   inc MFATE
   rts
 END-CODE
-CODE UFO_NOTICES \ a sound when he comes nearer than 160 for the first time
-  lda AYB,x       \ bit 6: he has come nearer than 160 once
-  asl a
-  bmi no
+CODE UFO_NEAR \ carry set: he is nearer than 160. MDX, MDY = the way to him
   lda MDXL
   ldy MDXH
   jsr size
@@ -465,11 +462,10 @@ CODE UFO_NOTICES \ a sound when he comes nearer than 160 for the first time
   jsr MSQUARE
   cmp #$64
   bcs no
-  lda AYB,x
-  ora #$40
-  sta AYB,x
-  lda #45              \ sndAlien
-  sta OLDNOISE         \ and through the next lines, which change nothing now
+  sec
+  rts
+no: clc
+  rts
 size: cpy #0           \ A, Y: its size, carry set: 160 or more
   beq plus
   iny
@@ -479,7 +475,7 @@ size: cpy #0           \ A, Y: its size, carry set: 160 or more
   adc #1
   beq far
 plus: cmp #160
-no: rts
+  rts
 far: sec
   rts
 END-CODE
