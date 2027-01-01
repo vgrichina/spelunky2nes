@@ -199,8 +199,7 @@ once: jsr MHURT
   sta H_VY
   rts
 END-CODE
-CODE MGHOP \ towards the hero, up A + roll(4)
-  sta MJUMP
+CODE GIANT_LOOKS \ towards the hero. Needs MDIST
   ldy #1
   lda MDXH             \ left of x + 16?
   bmi left
@@ -211,6 +210,11 @@ CODE MGHOP \ towards the hero, up A + roll(4)
 left: dey
 right: tya
   sta OFACE,x
+  rts
+END-CODE
+CODE MGHOP \ towards the hero, up A + roll(4)
+  sta MJUMP
+  jsr GIANT_LOOKS
   lda #$80
   ldy #2
   jsr MSPEED
@@ -307,83 +311,32 @@ CODE MWEBOUT \ a web ball flies from its middle
 full: ldx MOWN
   rts
 END-CODE
-CODE MGIANTSTEP
-  jsr MLOWER
+CODE MSTOPS
   lda #0
-  jsr MLOAD
-  jsr MGMOVE
-  lda #77              \ 0.3
-  jsr MFALL
-  jsr MRAISE
-  jsr MGMIDDLE
-  bcc alive
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYL,x
+  sta OVYH,x
+  rts
+END-CODE
+CODE GIANT_DIES
   lda #16
   sta MAX
   lda #8
   sta MAY
   jmp MGIANTDIES
-alive: lda MCR
-  beq nr
-  lda #0
-  sta OVXL,x
-  lda #1
-  sta OVXH,x
-nr: lda MCL
-  beq nl
-  lda #0
-  sta OVXL,x
-  lda #$FF
-  sta OVXH,x
-nl: jsr MDIST
-  lda MCT              \ between floor and ceiling: it crawls
-  beq open
-  lda MCB
-  beq open
-  lda MSTAT,x
-  cmp #3
-  beq open
-  lda #3
-  sta MSTAT,x
-  ldy #1
-  lda MDXH
-  bmi left
-  bne face
-  lda MDXL
-  cmp #16
-  bcs face
-left: dey
-face: tya
-  sta OFACE,x
-  lda #0
-  ldy #1
-  jsr MSPEED
-open: lda MSQUIRT
-  ora MSQUIRT+1
-  beq state
-  lda MSQUIRT
-  bne d
-  dec MSQUIRT+1
-d: dec MSQUIRT
-state: lda MSTAT,x
-  beq idle
-  cmp #1
-  beq bounces
-  cmp #2
-  beq recovers
-  cmp #3
-  beq crawls
-  dec MTIME,x          \ 5: spits when the time has come
-  beq spit
-  bpl top1
-spit: lda MSQUIRT
-  ora MSQUIRT+1
-  bne top1
-  jsr MWEBOUT
-  jsr MSPITS
-  lda #0
-  sta MSTAT,x
-top1: jmp top
-idle: jsr MROLL        \ 5 + roll(16)
+END-CODE
+CODE GIANT_SEES \ carry set: less than 120 between it and the hero. Needs MDIST
+  ldy #0
+  jsr MGAPS
+  lda #120
+  bcc near
+  clc
+  rts
+near: jmp MWITHIN
+END-CODE
+CODE GIANT_RESTS \ 5 + roll(16) steps
+  jsr MROLL
   lsr a
   lsr a
   lsr a
@@ -391,77 +344,10 @@ idle: jsr MROLL        \ 5 + roll(16)
   clc
   adc #5
   sta MTIME,x
-  ldy #2
-  lda MSQUIRT
-  ora MSQUIRT+1
-  bne s
-  ldy #5
-s: tya
-  sta MSTAT,x
-  bne top1
-recovers: lda MCB
-  beq count
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-count: dec MTIME,x
-  bne top1
-  lda #1
-  sta MSTAT,x
-  lda MCB
-  beq top1
-  lda #2
-  jsr MGHOP
-  jmp top
-bounces: ldy #0
-  jsr MGAPS
-  bcs lost
-  lda #120
-  jsr MWITHIN
-  bcs hunts
-lost: lda #0
-  sta MSTAT,x
-  beq top1
-hunts: lda MCB
-  beq top1
-  lda #3
-  jsr MGHOP
-  jsr MROLL4
-  bne top1
-  sta MSTAT,x
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  beq top1
-crawls: lda MCT
-  beq stands
-  lda MCB
-  beq stands
-  ldy #$FF
-  lda MCR
-  bne turn
-  lda MCL
-  beq top
-  ldy #1
-turn: tya
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-  beq top
-stands: lda #0
-  sta MSTAT,x
-top: lda MCT
-  beq touch
-  lda #0
-  sta OVYL,x
-  lda #1
-  sta OVYH,x
-touch: lda #8
-  sta MAY
-  lda #1
-  ldy #0
-  jmp MGTOUCH
+  rts
+END-CODE
+CODE MGIANTSTEP
+  .fast GIANT giant.fth rts
 END-CODE
 CODE MGIANTHANGS \ until the hero is under it, or it was hurt. Then the same slot becomes a giant spider, made last
   lda #0
@@ -733,14 +619,6 @@ far: clc
 END-CODE
 CODE MLADY_SPEAR \ the game linker installs the area call
   clc
-  rts
-END-CODE
-CODE MSTOPS
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
   rts
 END-CODE
 CODE MBECOMES \ Y = its state, A = for how many steps
