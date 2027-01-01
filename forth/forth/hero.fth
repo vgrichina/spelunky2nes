@@ -3406,102 +3406,29 @@ CODE H_AX_WITH_VX \ coefficient in A
   sta H_AX+1
   rts
 END-CODE
-CODE H_JUMP_INPUT_NATIVE
-  lda H_GEAR_LO
-  and #24
-  bne flight
-plain:
-  lda H_JP
-  beq clock
-checkweb:
+CODE H_PUSHES_OFF \ carry set: he is in a web, which breaks, or he swims
   jsr H_CENTER_FLAGS
   and #32
   beq notweb
   jsr H_BREAK_WEB
-\ L+ stroke:
-  lda H_AY+1
-  sec
-  sbc #4
-  sta H_AY+1
-  lda H_VY+1
-  sec
-  sbc #3
-  sta H_VY+1
-  lda #2
-  jsr H_AX_WITH_VX
-  lda #15
-  sta H_STATE
-  jmp reset
-flight: jsr H_GEAR_ARM
-  lda H_JP
-  bne checkweb
-  jsr H_GEAR_JUMP
-  cmp #2
-  beq looking
-  jmp clock
+yes: sec
+  rts
 notweb:
   \ L+ lda HL_COL
   \ L+ and #16
-  \ L+ bne stroke
-  lda H_GEAR_LO
-  and #24
-  beq ground
-  jsr H_GEAR_JUMP
-  cmp #2
-  beq looking
-  cmp #1
-  beq clock
-ground:
-  jsr H_IS_GROUND
-  bcs clock
-  lda H_FALL
-  ora H_FALL+1
-  bne clock
-  lda H_AY+1
-  sec
-  sbc #4
-  sta H_AY+1
+  \ L+ bne yes
+  clc
+  rts
+END-CODE
+CODE H_SPRINTS \ carry set: faster than 3
   jsr H_ABSVX
   cpy #3
-  bcc half
-  bne twice
-  cmp #0
-  beq half
-twice: lda #7
-  bne jumpmul
-half: lda #2
-jumpmul: jsr H_AX_WITH_VX
-  lda H_GEAR_LO
-  and #HG_SPRING
-  beq sprung
-  jsr H_GEAR_SPRING
-sprung:
-  lda #0
-  sta H_PUSH
-  sta H_PUSH+1
-  lda #16
-  sta H_STATE
-reset: lda #0
-  sta H_RELEASED
-  sta H_RELEASED+1
-  sta H_JTIME
-  sta H_JTIME+1
-clock:
-  lda H_JTIME
-  cmp #10
-  bcs released
-  inc H_JTIME
-released:
-  lda H_JUMP
-  bne check_release
-  lda #1
-  sta H_RELEASED
-check_release:
-  lda H_RELEASED
-  beq gravity
-  lda #10
-  sta H_JTIME
-gravity:
+  bcc done
+  bne done
+  cmp #1
+done: rts
+END-CODE
+CODE H_WEIGHS \ gravity by the steps since he jumped
   ldy H_JTIME
   lda H_STATE
   cmp #23              \ no gravity in the first step after a hang: characterStepEvent.gml 380, 411-536
@@ -3511,30 +3438,10 @@ weight: lda H_GRAV_LO,y
   sta H_GRAV
   lda H_GRAV_HI,y
   sta H_GRAV+1
-looking:
-  lda H_INPUT
-  and #8
-  beq notup
-  jsr H_IS_GROUND
-  bcs done
-  lda H_COL
-  and #64
-  bne done
-  lda H_VX
-  ora H_VX+1
-  ora H_AX
-  ora H_AX+1
-  bne done
-  lda #13
-  sta H_STATE
   rts
-notup:
-  lda H_STATE
-  cmp #13
-  bne done
-  lda #10
-  sta H_STATE
-done: rts
+END-CODE
+CODE H_JUMP_INPUT_NATIVE \ the rule: forth/stitch/jumping.fth
+  .fast JUMPING jumping.fth rts
 END-CODE
 : H_JUMP-INPUT H_JUMP_INPUT_NATIVE ;
 CODE H_SNAP_Y \ to 8; from the middle between two lines to a multiple of 16, as move_snap
