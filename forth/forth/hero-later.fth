@@ -812,45 +812,17 @@ CODE HL_BURN \ at the end of his step
   sta H_LYING
 done: rts
 END-CODE
-CODE HL_FLUID \ A = flags of the cell he is in; water sets H_YF
+CODE HL_FLUID \ A = flags of the cell he is in, as far as lava goes; water sets H_YF
   lda H_WIN_SAFE
   beq look
   lda H_WIN_OR
   and #48
-  beq air
-look: lda #0
-  jsr HL_AT
-  sta HL_F
-  and #32
-  bne done
-  lda HL_F
-  and #16
-  beq air
-  lda H_FLIGHT
-  and #254
-  sta H_FLIGHT
-  lda H_STATE
-  cmp #16
-  bne up
-  lda H_VY+1
-  bmi up
-  ora H_VY
-  beq up
-  lda #2               \ 0.5
-  bne friction
-up: lda #247
-  jsr HL_AT
-  and #16
-  beq top
-  lda #8               \ 0.9, see HL_MULY
-  bne friction
-top: lda #6
-friction: sta H_YF
-  lda #0
+  bne look
+  sta ASWIM            \ nothing wet near him
   rts
-air: lda #0
-  sta ASWIM
-done: rts
+look:
+  .fast IN-FLUID fluid.fth lda HL_F   \ the rule: forth/stitch/fluid.fth
+  rts
 END-CODE
 CODE HL_SLIP
   lda HL_COL
