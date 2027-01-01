@@ -49,32 +49,22 @@ EN_ALARMS 2 + CONSTANT CR_ALARM2
 CODE EN_CROOM \ oCredits2, oCredits1: step
   .fast CREDIT-ROOM croom.fth rts   \ the rule: forth/stitch/croom.fth
 END-CODE
-CODE EN_GROWS \ a plant at the left edge, if there are not too many for the sprites: one palm and three shrubs by day, two and four by night
-  lda #8
-  jsr EN_ROLL
-  ldy #1
-  cmp #0
-  beq kind
-  lda #12
-  jsr EN_ROLL
-  cmp #0
-  bne out
-  iny
-kind: sty EN_K
-  lda EN_NIGHT
-  asl a
-  adc EN_K
-  tax
-  lda most-1,x
+CODE CR_GROWN \ A = a number; carry set: there are as many plants of the kind EN_K
   sta EN_N
   ldx #16
 count: lda CR_PLANT,x
   cmp EN_K
   bne other
   dec EN_N
-  beq out
+  beq full
 other: dex
   bpl count
+  clc
+  rts
+full: sec
+  rts
+END-CODE
+CODE CR_PUTS \ one more, if a place is free
   ldx #16
 f: lda CR_PLANT,x
   beq free
@@ -83,6 +73,7 @@ f: lda CR_PLANT,x
   rts
 free: lda EN_K
   sta CR_PLANT,x
+  tay
   lda #$F0             \ -16, -32
   cpy #1
   beq x
@@ -90,8 +81,10 @@ free: lda EN_K
 x: sta CR_PX,x
   lda #$FF
   sta CR_PXH,x
-out: rts
-most: .byte 3 1 4 2
+  rts
+END-CODE
+CODE EN_GROWS \ a plant at the left edge, if there are not too many for the sprites: one palm and three shrubs by day, two and four by night
+  .fast GROWS-NOW grows.fth rts   \ the rule: forth/stitch/grows.fth
 END-CODE
 EN_ALARMS 3 + CONSTANT CR_ALARM3
 CR_ON 1 + CONSTANT CR_ON2
