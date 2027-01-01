@@ -1471,7 +1471,8 @@ function tally(s, level, rnd, time, total, play) { // for game.lua without rnd: 
   v.loot.forEach((n, i) => s.poke('LOOT', n, i)); put3(s, 'GAINED', v.gained); put3(s, 'MONEY', v.money);
   const more = XKINDS.map((_, i) => !rnd ? nes.prgRam[0x1E10 + i] : rnd(6) ? 0 : 1 + rnd(9)), saved = nes.prgRam[0x11F8], hearts = s.byte('LIFE'); if (rnd) more.forEach((n, i) => { nes.prgRam[0x1E10 + i] = n; });
   if (play) assert.equal(saved, play.w.rescued, 'damsels saved');
-  for (let i = 0; i < 260 && !(s.word('LOADMASK') === 30 && s.word('LOADING') && nes.ram[0x6CE] === 0xD0 && at('BT_SPRITE') === 0); i++) s.frame();
+  let there = false;                                                         // the room has begun; while he walks in, the next level's generator has its own banks mapped
+  for (let i = 0; i < 260 && !(there && s.word('LOADMASK') === 30 && s.word('LOADING') && at('BT_SPRITE') === 0); i++) { s.frame(); there ||= nes.ram[0x6CE] === 0xD0; }
   assert.equal(at('BT_SPRITE'), 0, 'he does not walk');
   const hurry = rnd?.(2);
   let n = 0;
