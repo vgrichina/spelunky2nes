@@ -1,0 +1,34 @@
+\ The room after a level: oTransition.gml and oTunnelMan.gml. Bank 80, between.fth.
+BVAR BT_PHASE  BVAR BT_HURRY  BVAR BT_APHASE  BVAR BT_DAMSEL  BVAR BT_DIMAGE  BVAR BT_HEART  BVAR BT_HEARTY
+BVAR BT_TALK  BVAR BT_EVENT  BVAR NEWDOWN
+PRIM BT_TICK Y-C       \ clock Y: 0 the next picture, 1 the next phase, 2 he walks, 3 the heart goes. Has it run out?
+PRIM BT_PICTURE -  PRIM BT_TOPHASE A-  PRIM BT_WALKS -  PRIM BT_WALK -  PRIM BT_KEYS -  PRIM BT_TALKS -  PRIM BT_IMAGES -  PRIM BT_PAGES -
+PRIM BT_SOUND A-  PRIM BT_MARK A-
+PRIM BT_LESS A-C  PRIM BT_COPY A-  PRIM BT_HUNDRED -  PRIM BT_ADD A-  PRIM BT_MIN A-  PRIM BT_UP -  PRIM BT_DOWN -
+: NEXT-PHASE
+  BT_PHASE C@ 1+ BT_TOPHASE
+  BT_PHASE C@ 2 U< IF  BT_HURRY C@ IF 1 ELSE 30 THEN BT_APHASE C!  THEN ;
+: KISS          \ the damsel, in one picture of hers
+  BT_DAMSEL C@ 2 = IF  BT_DIMAGE C@ 14 = IF  30 BT_HEART C!  176 BT_HEARTY C!  $16 BT_SOUND  THEN THEN ;
+: ROOM-STEP
+  0 BT_TICK IF BT_PICTURE THEN
+  3 BT_TICK IF THEN
+  1 BT_TICK IF NEXT-PHASE THEN
+  2 BT_TICK IF BT_WALKS THEN
+  BT_WALK  BT_KEYS  KISS
+  BT_HEART C@ IF  BT_HEARTY C@ 1- BT_HEARTY C!  THEN          \ it rises
+  BT_TALKS  BT_IMAGES  BT_PAGES ;
+: DONE?         ( -- f ) BT_PHASE C@ 4 = ;
+: PRESSES       \ on, when all is shown and counted and nobody has a question; else everything faster
+  DONE? IF  $41 BT_LESS IF  BT_TALK C@ 3 U< 0= IF  1 BT_EVENT C! EXIT  THEN THEN THEN
+  1 BT_HURRY C! ;
+: AMOUNT        \ what he gives the tunnel man
+  NEWDOWN C@ 12 AND IF  BT_HUNDRED  NEWDOWN C@ 8 AND IF BT_UP ELSE BT_DOWN THEN  THEN ;
+: COUNTS        \ the money, up to what he has
+  $41 BT_LESS IF EXIT THEN
+  BT_HURRY C@ IF  $14 BT_COPY  ELSE  BT_HUNDRED  $64 BT_ADD  $14 BT_MIN  THEN
+  8 BT_MARK ;
+: ROOM-KEYS
+  NEWDOWN C@ $50 AND IF PRESSES THEN
+  BT_TALK C@ $80 AND 0= IF AMOUNT THEN
+  DONE? IF COUNTS THEN ;

@@ -445,55 +445,7 @@ CODE BT_DOWN
   jmp BT_MARK
 END-CODE
 CODE BT_KEYS \ oTransition, step
-  lda NEWDOWN
-  and #$50
-  beq nobutton
-  lda BT_PHASE
-  cmp #4
-  bne hurry
-  lda #$41
-  jsr BT_LESS
-  bcc hurry
-  lda BT_TALK          \ 3, 4, 5, or FF
-  cmp #3
-  bcc hurry
-  lda #1
-  sta BT_EVENT
-  bne nobutton
-hurry: lda #1
-  sta BT_HURRY
-nobutton: lda BT_TALK
-  bmi money
-  lda NEWDOWN
-  and #$0C
-  beq money
-  pha
-  jsr BT_HUNDRED
-  pla
-  and #8
-  beq down
-  jsr BT_UP
-  jmp money
-down: jsr BT_DOWN
-money: lda BT_PHASE
-  cmp #4
-  bne out
-  lda #$41
-  jsr BT_LESS
-  bcs out
-  lda BT_HURRY
-  bne all
-  jsr BT_HUNDRED
-  lda #$64
-  jsr BT_ADD
-  lda #$14
-  jsr BT_MIN
-  jmp mark
-all: lda #$14
-  jsr BT_COPY
-mark: lda #8
-  jmp BT_MARK
-out: rts
+  .fast ROOM-KEYS room.fth rts   \ the rule: forth/stitch/room.fth
 END-CODE
 CODE BT_PAYS
   lda BT_DONATE
@@ -627,50 +579,7 @@ kiss: lda BT_DIMAGE
 out: rts
 END-CODE
 CODE BT_STEP
-  ldy #0
-  jsr BT_TICK
-  bcc noloot
-  jsr BT_PICTURE
-noloot: ldy #3         \ the heart goes
-  jsr BT_TICK
-  ldy #1
-  jsr BT_TICK
-  bcc nophase
-  lda BT_PHASE
-  adc #0               \ carry is set
-  jsr BT_TOPHASE
-  lda BT_PHASE
-  cmp #2
-  bcs nophase
-  ldy #30
-  lda BT_HURRY
-  beq put
-  ldy #1
-put: sty BT_APHASE
-nophase: ldy #2
-  jsr BT_TICK
-  bcc nowalk
-  jsr BT_WALKS
-nowalk: jsr BT_WALK
-  jsr BT_KEYS
-  lda BT_DAMSEL
-  cmp #2
-  bne nokiss
-  lda BT_DIMAGE
-  cmp #14
-  bne nokiss
-  lda #30
-  sta BT_HEART
-  lda #176
-  sta BT_HEARTY
-  lda #$16
-  jsr BT_SOUND
-nokiss: lda BT_HEART
-  beq noheart
-  dec BT_HEARTY
-noheart: jsr BT_TALKS
-  jsr BT_IMAGES
-  jmp BT_PAGES
+  .fast ROOM-STEP room.fth rts   \ the rule: forth/stitch/room.fth
 END-CODE
 
 \ --- letters: FF cream ---
