@@ -529,16 +529,17 @@ zero: lda MD
   sta AYA,x
   rts
 END-CODE
-CODE AUFO \ the UFO in slot X. A = 0: done
-  lda #0
-  jsr MLOAD
-  jsr AMOVE
-  jsr ADX
-  jsr ADY
-  lda OHP,x
-  beq dies
-  bpl lives
-dies: jsr fires        \ who dies still fires
+CODE UFO_FIRES \ the ray, in the 32nd step of its second picture, which it has only while it fires
+  lda AYB,x
+  and #$3F
+  cmp #32
+  bne no
+  lda #47              \ sndLaser
+  sta OLDNOISE
+  jmp AFIRES
+no: rts
+END-CODE
+CODE UFO_CRASHES \ the wreck instead of it
   stx AHERO
   lda #$FF             \ its own wreck does not meet it
   sta OTYPE,x
@@ -561,117 +562,30 @@ m2: lda #AT_WRECK
   jsr AWRECK
 nowreck: ldx AHERO
   inc MFATE
-  lda #0
   rts
-lives: lda AYB,x       \ bit 6: he has come nearer than 160 once
+END-CODE
+CODE UFO_NOTICES \ a sound when he comes nearer than 160 for the first time
+  lda AYB,x       \ bit 6: he has come nearer than 160 once
   asl a
-  bmi known
+  bmi no
   lda MDXL
   ldy MDXH
   jsr size
-  bcs known
+  bcs no
   sta MAX
   lda MDYL
   ldy MDYH
   jsr size
-  bcs known
+  bcs no
   sta MAY
   jsr MSQUARE
   cmp #$64
-  bcs known
+  bcs no
   lda AYB,x
   ora #$40
   sta AYB,x
   lda #45              \ sndAlien
-  sta OLDNOISE
-known: lda MSTAT,x
-  beq seeks
-  cmp #2
-  beq blasts
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-  lda #64
-  jsr ADRIFTS
-  jsr ADX              \ it may have moved
-  lda MDXL             \ 1 .. 15: over him
-  sec
-  sbc #1
-  cmp #15
-  bcs aside
-  lda MDXH
-  bne aside
-  inc MSTAT,x
-  lda #46              \ sndLaserCharge
-  sta OLDNOISE
-aside: lda MDYH        \ he is above it, or more than 96 below
-  bmi lost
-  bne lost
-  lda MDYL
-  cmp #97
-  bcc touch
-lost: lda #0
-  sta MSTAT,x
-  beq touch
-blasts: lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  lda #AP_UFO+1
-  sta APIC,x
-  jsr fires
-  jmp touch
-seeks: lda ASWIM
-  ora H_DEAD
-  bne touch
-  lda MDYH             \ his y - its y < 48: up
-  bmi up
-  bne down
-  lda MDYL
-  cmp #48
-  bcs down
-up: ldy #$FE
-  lda #2
-  bne ways
-down: ldy #2
-  lda #$FE
-ways: cmp OVYH,x
-  bne same
-  inc MSTAT,x
-same: tya
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-  lda #32
-  jsr ADRIFTS
-touch: jsr ATOUCH
-  inc AYB,x            \ its pictures
-  lda AYB,x
-  and #$3F
-  ldy APIC,x
-  cmp lengths-AP_UFO,y
-  bcc out
-  lda AYB,x
-  and #$C0
-  sta AYB,x
-  cpy #AP_UFO
-  beq out
-  lda #1
-  sta MSTAT,x
-  dec APIC,x
-out: lda #0
-  rts
-fires: lda MSTAT,x
-  cmp #2
-  bne no
-  lda AYB,x
-  and #$3F
-  cmp #32
-  bne no
-  lda #47              \ sndLaser
-  sta OLDNOISE
-  jmp AFIRES
+  sta OLDNOISE         \ and through the next lines, which change nothing now
 size: cpy #0           \ A, Y: its size, carry set: 160 or more
   beq plus
   iny
@@ -684,7 +598,10 @@ plus: cmp #160
 no: rts
 far: sec
   rts
-lengths: .byte 16 40
+END-CODE
+CODE AUFO \ the UFO in slot X. A = 0: done. The rule: forth/stitch/ufo.fth
+  .fast UFO ufo.fth lda #0
+  rts
 END-CODE
 CODE ALANDS \ an alien instead of him, 8 left of and 12 above the place seen
   lda #$F0
