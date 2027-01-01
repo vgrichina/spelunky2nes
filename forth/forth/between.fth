@@ -653,91 +653,16 @@ next: inx
 done:
   rts
 END-CODE
+CODE HE_PUTS \ A = picture; GTMP = the next place in OAM
+  ldx GTMP
+  jsr BT_PUT
+  stx GTMP
+  rts
+END-CODE
 CODE BT_HERO \ X = place in OAM
-  lda #184
-  sta BT_PY
-  lda BT_X
-  sta BT_PX
-  ldy BT_SPRITE
-  cpy #2
-  bcc walks
-  bne gone
-  lda H_GEAR_LO        \ through the door: they are on his back
-  and #HG_JET
-  beq nojet
-  lda #BT_JETBACK
-  jsr BT_PUT
-nojet: lda H_GEAR_LO
-  and #HG_CAPE
-  beq nocape
-  lda #188
-  sta BT_PY
-  lda #BT_CAPEBACK
-  jsr BT_PUT
-  lda #184
-  sta BT_PY
-nocape: lda #BT_EXIT
-  clc
-  adc BT_IMAGE
-  jmp BT_PUT
-gone: rts
-walks: lda BT_HOLD
-  bmi nothing
-  lda BT_X
-  adc #4               \ carry is clear
-  sta BT_PX
-  lda #186
-  sta BT_PY
-  lda BT_HOLD
-  jsr BT_PUT
-  lda BT_X
-  sta BT_PX
-  lda #184
-  sta BT_PY
-nothing: lda #BT_STAND
-  ldy BT_TALK
-  bmi stand
-  lda #BT_STAND_QUIET
-stand:
-  ldy BT_SPRITE
-  bne he
-  cmp #BT_STAND_QUIET
-  beq quiet
-  lda #BT_RUN
-  bne stride
-quiet: lda #BT_RUN_QUIET
-stride:
-  clc
-  adc BT_IMAGE
-he: jsr BT_PUT
-  lda BT_DAMSEL
-  beq equipment
-  lda BT_TALK
-  bpl gone
-equipment:
-  sec
-  lda BT_X
-  sbc #4
-  sta BT_PX
-  lda H_GEAR_LO
-  and #HG_JET
-  beq nojet2
-  lda #183
-  sta BT_PY
-  lda #BT_JET
-  jsr BT_PUT
-nojet2: lda H_GEAR_LO
-  and #HG_CAPE
-  beq gone
-  lda #182
-  sta BT_PY
-  lda #BT_CAPEDOWN
-  ldy BT_SPRITE
-  bne cape
-  lda #BT_CAPES
-  clc
-  adc BT_CAPE
-cape: jmp BT_PUT
+  stx GTMP
+  .fast HERO-SHOWN bthero.fth ldx GTMP   \ the rule: forth/stitch/bthero.fth
+  rts
 END-CODE
 CODE BT_DRAW ( turn -- ) \ in every other picture the counted ones the other way round: too many on a line flicker
   lda 0,x

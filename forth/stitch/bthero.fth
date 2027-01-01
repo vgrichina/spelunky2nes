@@ -1,0 +1,34 @@
+\ The hero in the room behind a level, picture over picture, the nearest first: between.fth, bank 80.
+BVAR BT_PX  BVAR BT_PY  BVAR BT_X  BVAR BT_SPRITE  BVAR BT_IMAGE  BVAR BT_HOLD  BVAR BT_TALK  BVAR BT_DAMSEL  BVAR BT_CAPE
+BVAR H_GEAR_LO
+PRIM HE_PUTS A-                                  \ picture A at BT_PX, BT_PY
+: JET?    ( -- f ) H_GEAR_LO C@ HG_JET AND ;
+: CAPE?   ( -- f ) H_GEAR_LO C@ HG_CAPE AND ;
+: QUIET-NOW?  ( -- f ) BT_TALK C@ $80 AND 0= ;    \ he listens
+: HIS-BACK     \ through the door: what he wears is on his back
+  JET? IF  BT_JETBACK HE_PUTS  THEN
+  CAPE? IF  188 BT_PY C!  BT_CAPEBACK HE_PUTS  184 BT_PY C!  THEN
+  BT_IMAGE C@ BT_EXIT + HE_PUTS ;
+: HIMSELF      \ BT_SPRITE 0 runs, 1 stands
+  BT_SPRITE C@ IF
+    QUIET-NOW? IF  BT_STAND_QUIET HE_PUTS  ELSE  BT_STAND HE_PUTS  THEN
+  ELSE
+    QUIET-NOW? IF  BT_IMAGE C@ BT_RUN_QUIET + HE_PUTS  ELSE  BT_IMAGE C@ BT_RUN + HE_PUTS  THEN
+  THEN ;
+: WORN-IN-FRONT
+  BT_X C@ 4 - BT_PX C!
+  JET? IF  183 BT_PY C!  BT_JET HE_PUTS  THEN
+  CAPE? IF  182 BT_PY C!
+    BT_SPRITE C@ IF  BT_CAPEDOWN HE_PUTS  ELSE  BT_CAPE C@ BT_CAPES + HE_PUTS  THEN
+  THEN ;
+: HERO-SHOWN
+  BT_X C@ BT_PX C!  184 BT_PY C!
+  BT_SPRITE C@ 2 = IF  HIS-BACK EXIT  THEN
+  BT_SPRITE C@ 2 U< 0= IF EXIT THEN              \ gone
+  BT_HOLD C@ $80 AND 0= IF
+    BT_X C@ 4 + BT_PX C!  186 BT_PY C!  BT_HOLD C@ HE_PUTS
+    BT_X C@ BT_PX C!  184 BT_PY C!
+  THEN
+  HIMSELF
+  BT_DAMSEL C@ IF  QUIET-NOW? IF EXIT THEN  THEN
+  WORN-IN-FRONT ;
