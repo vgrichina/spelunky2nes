@@ -77,56 +77,14 @@ send: stx HUDLEN
   rts
 END-CODE
 
-CODE HUD_CASH
-  lda IG_COLLECT_COUNTER
-  bne count
-  lda HUD_AMOUNT
-  ora HUD_AMOUNT+1
-  ora HUD_AMOUNT+2
-  beq quiet
-  lda #0
-  sta GX
-  sta GY
-  sta GX+1
-  beq new
-quiet: rts
-count: lda IG_PENDING_HI+1
-  bne max
-  lda IG_PENDING_HI
-  cmp #$0F
-  bcc value
-  bne max
-  lda IG_PENDING+1
-  cmp #$42
-  bcc value
-  bne max
-  lda IG_PENDING
-  cmp #$40
-  bcc value
-max: lda #$3F
-  sta GX
-  lda #$42
-  sta GY
-  lda #$0F
-  sta GX+1
-  bne compare
-value: lda IG_PENDING
-  sta GX
-  lda IG_PENDING+1
-  sta GY
-  lda IG_PENDING_HI
-  sta GX+1
-compare: lda GX
-  cmp HUD_AMOUNT
-  bne new
-  lda GY
-  cmp HUD_AMOUNT+1
-  bne new
-  lda GX+1
-  cmp HUD_AMOUNT+2
-  bne new
-  rts
-new: lda #$20
+GX 1 + CONSTANT CASH2
+HUD_AMOUNT CONSTANT HUD_SUM0  HUD_AMOUNT 1 + CONSTANT HUD_SUM1  HUD_AMOUNT 2 + CONSTANT HUD_SUM2
+IG_PENDING CONSTANT PENDING0  IG_PENDING 1 + CONSTANT PENDING1  IG_PENDING_HI CONSTANT PENDING2
+IG_PENDING CONSTANT IG_PENDING_L  IG_PENDING 1 + CONSTANT IG_PENDING_H
+IG_PENDING_HI CONSTANT IG_PENDING_HI_L  IG_PENDING_HI 1 + CONSTANT IG_PENDING_HI_H
+HUDBUF 1 + CONSTANT HUDBUF1
+CODE CASH_DRAWS \ GX, GY, CASH2 = the number, 0 is blank: the first cells that differ go out
+  lda #$20
   ldy #6
 blank: sta HUDBUF,y
   dey
@@ -155,61 +113,22 @@ diff: lda #<HUD_CASH_CELLS
   sta GPX
   ldy #7
   jsr HUD_DIFF
-  lda HUDLEN
-  beq balanced
-  lda HUD_AMOUNT+2
-  ora #$80
-  sta HUD_AMOUNT+2
-  rts
-balanced: lda GX
-  sta HUD_AMOUNT
-  lda GY
-  sta HUD_AMOUNT+1
-  lda GX+1
-  sta HUD_AMOUNT+2
   rts
 END-CODE
+CODE HUD_CASH
+  .fast HUD-CASH hudcash.fth rts   \ the rule: forth/stitch/hudcash.fth
+END-CODE
 
-CODE HUD_BOMB \ the two halves of the 16x16 icon may go on separate steps
-  lda H_GEAR_LO
-  and #HG_PASTE
-  beq compare
-  lda #3
-compare: eor HUD_PASTE
-  beq done
-  lsr a
-  lda #1
-  ldy #0
-  bcs top
-  asl a
-  ldy #2
-top: eor HUD_PASTE
-  sta HUD_PASTE
-  lda #$26
-  cpy #0
-  beq at
-  lda #$46
-at: sta HUDAT
-  lda H_GEAR_LO
-  bmi sticky
-  lda #4
-  ldx AREA_NUMBER
-  bne normal
-  clc
-  adc #MINE_BOMB_OFFSET
-normal: sty GPX
-  clc
-  adc GPX
-  sta HUDBUF
-  adc #1
-  bne send
-sticky: lda HUD_STICKY,y
+CODE BOMB_STICKS \ A = 0 upper row, 2 lower row of the sticky bomb
+  tay
+  lda HUD_STICKY,y
   sta HUDBUF
   lda HUD_STICKY+1,y
-send: sta HUDBUF+1
-  lda #2
-  sta HUDLEN
-done: rts
+  sta HUDBUF+1
+  rts
+END-CODE
+CODE HUD_BOMB \ the two halves of the 16x16 icon may go on separate steps
+  .fast HUD-BOMB hudcash.fth rts   \ the rule: forth/stitch/hudcash.fth
 END-CODE
 
 CODE HUD_SEED \ in bank 123, as HUD_KIT: COLD_GAME in compiler/game-link.js. Eight hexadecimal digits with the high end of the seed first
