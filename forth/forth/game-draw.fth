@@ -404,63 +404,32 @@ up: lda SPRY
   dec SPRY+1
 out: rts
 END-CODE
-CODE SIDED \ X = slot, Y = type: a picture for each side, OFACE 1 = it lies as he held it when he looked to the left
-  lda OFL,x
-  and #16
-  bne known
-  sta OFACE,x          \ a shotgun that has just dropped lies as it is made
-known: lda OFACE,x
-  beq right
+7FE4 CONSTANT IG_STRENGTH_L   \ IG_STRENGTH of item-call.fth, which is loaded later
+7FE5 CONSTANT IG_STRENGTH_H
+CODE NOT_BOW \ Y = type; not 0: no bow
   lda ITEM_LOOKS,y
   and #7
-  cmp #5
-  beq bow
-  lda ITEM_FRAMES,y
-  clc
-  adc #1
-  jmp PUT_SLOT
-bow: lda #4
-  sta GTMP
-  bne drawn
-right: sta GTMP
-  lda ITEM_LOOKS,y
-  and #7
-  cmp #5
-  bne plain
-drawn: cpx HELD        \ the bow bends in his hands only: objects/oPlayer1.gml, bowStrength
-  bne slack
+  eor #5
+  rts
+END-CODE
+CODE IN_HANDS \ X = a bow; not 0: he holds it and has drawn it. The last shot's strength is still there
+  cpx HELD
+  bne no
   lda HELD+1
-  bne slack
-  lda IG_BOW           \ the last shot's strength is still there
-  beq slack
-  lda IG_STRENGTH+1
-  cmp #10
-  bcs three
-  cmp #7
-  bcs two
-  cmp #6
-  bne less
-  lda IG_STRENGTH
-  bne two
-less: lda IG_STRENGTH+1
-  cmp #3
-  bcs one
-  cmp #2
-  bne slack
-  lda IG_STRENGTH
-  bne one
-slack: lda #0
-  beq add
-three: lda #3
-  bne add
-two: lda #2
-  bne add
-one: lda #1
-add: clc
-  adc GTMP
+  bne no
+  lda IG_BOW
+  rts
+no: lda #0
+  rts
+END-CODE
+CODE SIDES_LOOK
+  .fast SIDED-LOOK sided.fth rts   \ the rule: forth/stitch/sided.fth
+END-CODE
+CODE SIDED \ X = slot, Y = type: a picture for each side
+  jsr SIDES_LOOK
+  lda GTMP
+  clc
   adc ITEM_FRAMES,y
-  jmp PUT_SLOT
-plain: lda ITEM_FRAMES,y
   jmp PUT_SLOT
 END-CODE
 CODE PUT_DIE \ X = slot
