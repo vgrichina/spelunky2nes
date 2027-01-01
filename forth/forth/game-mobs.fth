@@ -97,9 +97,10 @@ CODE AFTER-CREATURES \ hurt, or jumped on one: he then flies up with speed 6
   beq say
 whole: lda AREA_NUMBER \ creatures of levels 5-15 bite a dead one too: he loses nothing, but blinks
   beq alive
-  lda H_HP
-  beq body
-  bpl alive
+  lda H_HP+1           \ the whole number: traps take a dead one far below -128
+  bmi body
+  ora H_HP
+  bne alive
 body: lda H_INVINCIBLE
   cmp #30
   bne alive
