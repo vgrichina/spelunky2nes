@@ -44,6 +44,9 @@ HEX
 10 CONSTANT TK         \ something is on its side
 11 CONSTANT TMOVED
 12 CONSTANT TO         \ the old place
+14 CONSTANT TO_LEFT    \ in TR_STRIKES: he is not right of the nearest one's middle
+15 CONSTANT TO_DIR     \ and the way that one goes
+E7 CONSTANT GXROW
 16 CONSTANT TA
 17 CONSTANT TC0
 18 CONSTANT TC1
@@ -1215,6 +1218,25 @@ dies: lda #1
   sta H_DEAD
 lives: rts
 END-CODE
+CODE TR_THIRD \ A = 0, 1 or 2 by chance
+  lda #3
+  sta $5205
+  .fast ROLLED random.fth rts
+END-CODE
+CODE TR_FLIES \ A, Y = his speed in whole pixels: to the side, up or down
+  sta H_VX+1
+  sty H_VY+1
+  lda #0
+  sta H_VX
+  sta H_VY
+  rts
+END-CODE
+CODE TR_LETGO \ he drops what he holds
+  lda #$FF
+  sta HELD
+  sta HELD+1
+  rts
+END-CODE
 CODE TR_STRIKES \ touching is enough, resting or not; the lit ones do nothing. oPlayer1.gml 1920-1945
   lda #0
   sta TMOVED           \ here: touched
@@ -1307,32 +1329,7 @@ next: inc TN
   lda TN
   cmp TR_COUNT
   bcc trap
-  lda TMOVED
-  beq done
-  lda #3
-  sta $5205
-  .fast ROLLED random.fth clc
-  adc #4
-  ldy TO+2
-  beq right
-  eor #$FF
-  clc
-  adc #1
-right: sta H_VX+1
-  ldx #$FA
-  lda TO+3
-  cmp #1
-  bne up
-  ldx #4
-up: stx H_VY+1
-  lda #0
-  sta H_VX
-  sta H_VY
-  jsr TR_HURT
-  lda #$FF
-  sta HELD
-  sta HELD+1
-done: rts
+  .fast BLOW trap-blow.fth rts
 square: lda TDX+1,x    \ carry clear: A, Y = TDX,x squared, if it is less than 100
   bpl s
   lda #0
@@ -1450,21 +1447,9 @@ CODE TR_DOORAT \ A = column: carry set if the door there is whole. GX, GX+1 = it
   jmp TR_KIND
 no: rts
 END-CODE
-CODE TR_OPEN \ A = column of a door, X = data stack, stays: its two cells become wall, that looks as before, and two blocks
-  jsr TR_DOORAT
-  bcc no
-  inc GX+1
-  jsr half
-  bcc no
-  lda #$40
-  sta BCOL,y
-  dec GX+1
-  jsr half
-  bcc no
-  lda #$41
-  sta BCOL,y
-no: rts
-half: lda #K_BRICK
+CODE TR_BRICKED \ the cell GX, GX+1 is a block now, a wall that looks as before, half A of a door. Carry clear: no room
+  pha
+  lda #K_BRICK
   sta GY+1
   lda GX
   ldy GX+1
@@ -1473,7 +1458,9 @@ half: lda #K_BRICK
   ldy #0
   lda (PTR),y
   jsr TR_FREE
+  pla
   bcc h
+  sta BCOL,y
   lda #$45
   sta BFALL,y
   lda #1
@@ -1481,6 +1468,10 @@ half: lda #K_BRICK
   lda #$FF
   sta BROW,y
 h: rts
+END-CODE
+CODE TR_OPEN \ A = column of a door, X = data stack, stays: its two cells become wall, that looks as before, and two blocks
+  sta TA
+  .fast OPENS trap-open.fth rts
 END-CODE
 CODE TR_ABOVE \ A = column: carry set if the ceiling is still there, six rows above the idol
   sta GX
