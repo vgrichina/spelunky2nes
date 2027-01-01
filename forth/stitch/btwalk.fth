@@ -1,0 +1,17 @@
+\ He walks through the room behind a level: oPDummy. between.fth, bank 80.
+BVAR BT_STOPPED  BVAR BT_SPRITE  BVAR BT_DAMSEL  BVAR BT_X  BVAR BT_AWALK  BVAR BT_TALK
+PRIM BT_TOTALK A-  PRIM BT_SOUND A-
+: STANDS-STILL   1 BT_STOPPED C!  1 BT_SPRITE C! ;
+CALLED STANDS-STILL
+: WALKS-OUT
+  BT_STOPPED C@ IF EXIT THEN
+  BT_SPRITE C@ 3 = IF EXIT THEN
+  BT_DAMSEL C@ 1 = IF  BT_X C@ 138 - 255 AND 16 U< IF          \ she waits for him
+    2 BT_DAMSEL C!  30 BT_AWALK C!  STANDS-STILL EXIT
+  THEN THEN
+  BT_TALK C@ 0= IF  BT_X C@ 58 - 255 AND 16 U< IF              \ the sum
+    1 BT_TOTALK  STANDS-STILL EXIT
+  THEN THEN
+  BT_X C@ 248 U< IF  BT_X C@ 2 + BT_X C! EXIT  THEN
+  BT_SPRITE C@ 2 = IF EXIT THEN
+  2 BT_SPRITE C!  $1C BT_SOUND ;                 \ steps: he is through the door

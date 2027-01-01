@@ -371,50 +371,7 @@ CODE BT_WALKS
 no: rts
 END-CODE
 CODE BT_WALK \ oPDummy
-  lda BT_STOPPED
-  bne out
-  lda BT_SPRITE
-  cmp #3
-  beq out
-  lda BT_DAMSEL
-  cmp #1
-  bne man
-  lda BT_X
-  sec
-  sbc #138
-  cmp #16
-  bcs man
-  lda #2
-  sta BT_DAMSEL
-  lda #30
-  sta BT_AWALK
-  bne stop
-man: lda BT_TALK
-  bne go
-  lda BT_X
-  sec
-  sbc #58
-  cmp #16
-  bcs go
-  lda #1
-  jsr BT_TOTALK
-stop: lda #1
-  sta BT_STOPPED
-  sta BT_SPRITE
-out: rts
-go: lda BT_X
-  cmp #248
-  bcs door
-  adc #2
-  sta BT_X
-  rts
-door: lda BT_SPRITE
-  cmp #2
-  beq out
-  lda #2
-  sta BT_SPRITE
-  lda #$1C             \ steps
-  jmp BT_SOUND
+  .fast WALKS-OUT btwalk.fth rts   \ the rule: forth/stitch/btwalk.fth
 END-CODE
 CODE BT_NUM \ A and Y, the high byte
   sta BT_NUMBER
