@@ -715,62 +715,26 @@ END-CODE
       IG_HELD @ IG-WAKE-ITEM DROP IG_AGE @ IG_HELD @ IG-BIRTH! -1 IG_HELD !
     THEN
   THEN ;
-CODE IG-VALUE ( type -- value )
-  lda 0,x
-  cmp #IT_GOLDCHUNK
-  bne nugget
-  lda #100
-  ldy #0
-  beq save
-nugget: cmp #IT_GOLDNUGGET
-  beq fivehundred
-  cmp #IT_GOLDBAR
-  bne bars
-fivehundred: lda #<500
-  ldy #>500
-  bne save
-bars: cmp #IT_GOLDBARS
-  bne emerald
-  lda #<1000
-  ldy #>1000
-  bne save
-emerald: cmp #IT_EMERALDBIG
-  bne sapphire
-  lda #<800
-  ldy #>800
-  bne save
-sapphire: cmp #IT_SAPPHIREBIG
-  bne ruby
-  lda #<1200
-  ldy #>1200
-  bne save
-ruby: cmp #IT_RUBYBIG
-  bne smallgem
-  lda #<1600
-  ldy #>1600
-  bne save
-smallgem: cmp #IT_EMERALD
-  bne bluegem
-  lda #200
-  ldy #0
-  beq save
-bluegem: cmp #IT_SAPPHIRE
-  beq fourhundred
-  cmp #IT_RUBY
-  bne diamond
-fourhundred: lda #<400
-  ldy #>400
-  bne save
-diamond: cmp #IT_DIAMOND
-  bne zero
-  lda #<5000
-  ldy #>5000
-  bne save
-zero: lda #0
+0 CONSTANT IG_GEM     \ 0,x: the type on the data stack, for the rule
+CODE HUNDREDS \ A = how many: the top of the data stack becomes 100 times that
   tay
-save: sta 0,x
-  sty 1,x
-  rts
+  lda #0
+  sta 0,x
+  sta 1,x
+  cpy #0
+  beq done
+more: lda 0,x
+  clc
+  adc #100
+  sta 0,x
+  bcc same
+  inc 1,x
+same: dey
+  bne more
+done: rts
+END-CODE
+CODE IG-VALUE ( type -- value )
+  .fast WORTH worth.fth rts   \ the rule: forth/stitch/worth.fth
 END-CODE
 CODE IG_CREDIT
   lda IG_COLLECT_COUNTER
