@@ -1054,7 +1054,7 @@ function follow(s, seed, level, g, progress) {
   s.lookout = slot => sightRoom.push({ x: wide('OX', slot), y: wide('OY', slot), room: slotsFree() > 0 });
   const gaveBack = o => o.turn !== undefined && o.source !== undefined && o.source !== 255 && !s.byte('CREATED', o.source) && s.byte('MODE') !== 1 && !s.word('LOADING');   // also while his body lies there: the level goes on
   s.acts = () => { sightRoom.length = 0; freeBefore = slotsFree(); result.slots = Math.max(result.slots, 64 - freeBefore); gone = play.items().filter(gaveBack); };   // a blast of this same step may wake it again
-  play.w.hasSlot = () => play.w.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop').length < freeBefore;
+  play.w.hasSlot = () => play.w.objects.slice(objectsBefore).filter(o => o.type !== 'rope' && o.type !== 'ropeTop' && o.type !== 'spears').length < freeBefore;   // a spear is an age in its trap's table, TROW of area-cells.fth
   // what a creature makes in its own step finds no slot either when all 64 are in use: a shopkeeper's bullets, looks, magma. MALLOC of mobs-big.fth
   const makeOne = play.w.spawn, BRIEF = new Set(['sight', 'bullet', 'webBall', 'alien', 'alienEject', 'laser', 'ufoCrash', 'psychicWave', 'psychicWaveP', 'magma', 'fly']);
   play.w.spawn = (type, x, y, props) => {
