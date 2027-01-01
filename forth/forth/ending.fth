@@ -1636,15 +1636,7 @@ high: .byte 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 2 2 2 2 2 2 2 2
 which: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7 8 8 8
 END-CODE
 CODE EN_DRAW ( turn -- )
-  lda 0,x
-  sta EN_NT
-  inx
-  inx
-  stx TL_X
-  lda #0
-  sta TL_OAM
-  sta EN_OI
-  jsr EN_DATA
+  jsr EN_FRESH
   lda EN_SCENE
   cmp #1
   bne his
@@ -1863,11 +1855,7 @@ CODE EN_YOUMADE \ YOU MADE IT! on lines 4 and 5
   lda #12
   sta EN_M
   lda #4
-  sta EN_T
-  lda #$7A
-  sta EN_N
-  jsr EN_LARGER
-  ldx TL_X
+  jsr EN_LARGE
   pla
   sta EN_LINE
 no: rts
@@ -1937,11 +1925,7 @@ dollar: lda #EN_DOLLAR
 put: sta HUDBUF,y
   jmp l
 large: lda #4
-  sta EN_T
-  lda #$7A
-  sta EN_N
-  jsr EN_LARGER
-  ldx TL_X
+  jsr EN_LARGE
   rts
 END-CODE
 : EN-BOX ( line -- ) \ of the picture, with the words that are on it by now: the original's menu stays hidden, oEnd3.gml:13-16

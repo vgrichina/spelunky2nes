@@ -192,15 +192,7 @@ next: rts
 high: .byte 144 128
 END-CODE
 CODE EN_CROWD ( turn -- ) \ camel, caravan, plants: too many for a line, so in every other picture the other way round
-  lda 0,x
-  sta EN_NT
-  inx
-  inx
-  stx TL_X
-  lda #0
-  sta TL_OAM
-  sta EN_OI
-  jsr EN_DATA
+  jsr EN_FRESH
   ldx EN_NT
   jsr EN_ANIMAL
   ldx #16              \ plants in the middle: with more than 16 on a line it is they who lose
@@ -401,11 +393,7 @@ CODE EN_TITLE ( line -- ) \ SPELUNKY, on lines 2 and 3 of the first page
   lda #8
   sta EN_M
   lda #2
-  sta EN_T
-  lda #$7A
-  sta EN_N
-  jsr EN_LARGER
-  ldx TL_X
+  jsr EN_LARGE
 no: rts
 low: .byte <EN_SPELUNKY <EN_SPELUNKYN
 high: .byte >EN_SPELUNKY >EN_SPELUNKYN

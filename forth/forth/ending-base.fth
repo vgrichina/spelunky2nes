@@ -157,6 +157,18 @@ CODE EN_BACK
   sta $5115
   rts
 END-CODE
+CODE EN_FRESH \ ( nametable -- ) a new picture, no sprites yet
+  lda 0,x
+  sta EN_NT
+  inx
+  inx
+  stx TL_X
+  lda #0
+  sta TL_OAM
+  sta EN_OI
+  jsr EN_DATA
+  rts
+END-CODE
 CODE EN_CLEAR \ but not what stays
   lda #0
   tay
@@ -361,6 +373,14 @@ next: inx
   iny
   cpy EN_M
   bne l
+  rts
+END-CODE
+CODE EN_LARGE \ A = EN_T: large letters. X = data stack again
+  sta EN_T
+  lda #$7A
+  sta EN_N
+  jsr EN_LARGER
+  ldx TL_X
   rts
 END-CODE
 CODE EN_CORNER \ the screen is off: those first tiles have the bank and the colours of the picture's first
