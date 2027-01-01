@@ -416,6 +416,38 @@ cell: pha                 \ A, Y = coordinate in pixels
   .end
   rts
 END-CODE
+CODE SHOP_BOMB_NEAR \ X = bomb: carry set if it is nearer than 96 to a shopkeeper, dead, alive or yet to wake
+  jsr IG_PROFILE_OFFSET
+  jsr ITEM_BOX
+  ldy #0                 \ is one of them near, dead or alive? Then all mind
+keeper: lda #IT_SHOPKEEPER
+  jsr SHOP_FIND+2
+  bcc unmade
+  sty SHOP_BEST+1
+  lda #2
+  sta IG_X
+  lda #0
+  sta IG_X+1
+  sta IG_Y
+  sta IG_Y+1
+  lda #12
+  sta IG_VX
+  lda #16
+  sta IG_VY
+  jsr SHOP_BOX2
+  lda #36
+  jsr SHOP_NEAR
+  ldy SHOP_BEST+1
+  iny
+  bcc keeper
+  rts
+unmade: jmp SHOP_UNMADE_NEAR
+END-CODE
+CODE SHOP_ALL_MIND \ a burning bomb: terrorist
+  lda #12
+  ldy #$FE
+  jmp SHOP_ANGER
+END-CODE
 FAST-WORDS item-walk.fth
 CODE SHOP_END \ last of all in a step, when the creatures have moved too: shopRules() of the reference
   stx SHOP_SP
@@ -453,53 +485,8 @@ whole:
   beq bet
   lda SHOP_BEST
   beq bet
-  ldy #0                 \ oBomb.gml:50-62: a burning bomb in the shop, nearer than 96 to him
-loop: cpy IG_COUNT
-  bcs bet
-  ldx IG_ORDER,y
-  iny
-  lda OTYPE,x
-  cmp #IT_BOMB
-  bne loop
-  lda OSTATUS,x
-  bmi loop
-  lda OTIMERL,x
-  ora OTIMERH,x
-  beq loop
-  sty SHOP_SP+1
-  jsr SHOP_SLOT_IN
-  bcc next
-  jsr IG_PROFILE_OFFSET
-  jsr ITEM_BOX
-  ldy #0                 \ is one of them near, dead or alive? Then all mind
-keeper: lda #IT_SHOPKEEPER
-  jsr SHOP_FIND+2
-  bcc unmade
-  sty SHOP_BEST+1
-  lda #2
-  sta IG_X
-  lda #0
-  sta IG_X+1
-  sta IG_Y
-  sta IG_Y+1
-  lda #12
-  sta IG_VX
-  lda #16
-  sta IG_VY
-  jsr SHOP_BOX2
-  lda #36
-  jsr SHOP_NEAR
-  ldy SHOP_BEST+1
-  iny
-  bcc keeper
-anger: lda #12
-  ldy #$FE
-  jsr SHOP_ANGER
+  .fast BOMB-WATCH item-bomb.fth lda IG_BET
   jmp bet
-unmade: jsr SHOP_UNMADE_NEAR
-  bcs anger
-next: ldy SHOP_SP+1
-  bne loop
 bet: lda IG_BET          \ oShopkeeper.gml:213-277
   beq out
   ldy #0
