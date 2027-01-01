@@ -1,26 +1,12 @@
 \ Treasure and supply pickup. Reject distant origins before touching geometry
 \ and test solidity only when the candidate would change the selection.
 DECIMAL
-CODE IG-COLLECT-SCAN
-  stx IG_J+1
-  lda #255
-  sta IG_BEST
-  sta IG_BEST+1
-  sta IG_X
-  sta IG_X+1
-  sta IG_Y
-  sta IG_Y+1
-  sta IG_VX
-  sta IG_VX+1
-  sta IG_DISTANCE
-  lda #127
-  sta IG_DISTANCE+1
-  lda #0
-  sta IG_J
-loop: ldy IG_J
+FAST-WORDS item-walk.fth
+CODE COLLECT_NEXT \ carry set: X = the next item whose place is in his coarse box
+  ldy IG_J
   cpy IG_COUNT
   bcc candidate
-  ldx IG_J+1
+  clc
   rts
 candidate:
   inc IG_J
@@ -29,116 +15,80 @@ candidate:
   sec
   sbc IG_X0
   cmp #41
-  bcs loop
+  bcs COLLECT_NEXT
   lda OSTATUS,x
-  bmi loop
+  bmi COLLECT_NEXT
   lda OHOLDER,x
-  bne loop
+  bne COLLECT_NEXT
   lda OXH,x
   cmp IG_X0+1
-  bcc loop
+  bcc COLLECT_NEXT
   bne xupper
   lda OXL,x
   cmp IG_X0
-  bcc loop
+  bcc COLLECT_NEXT
 xupper: lda OXH,x
   cmp IG_Y0+1
   bcc ylower
-  bne loop
+  bne COLLECT_NEXT
   lda OXL,x
   cmp IG_Y0
-  bcs loop
+  bcs COLLECT_NEXT
 ylower: lda OYH,x
   cmp IG_X1+1
-  bcc loop
+  bcc COLLECT_NEXT
   bne yupper
   lda OYL,x
   cmp IG_X1
-  bcc loop
+  bcc COLLECT_NEXT
 yupper: lda OYH,x
   cmp IG_Y1+1
-  bcc classify
-  bne loop
+  bcc near
+  bne COLLECT_NEXT
   lda OYL,x
   cmp IG_Y1
-  bcs loop
-classify:
-  lda OFL,x
-  and #32
-  beq type
-  lda OSTATUS,x
-  and #1
-  bne loop
-type: lda OTYPE,x
-  jsr IG_TREASURE_REG
-  bcs gem
-  lda OTYPE,x
-  ldy #0
-  cmp #IT_BOMBBAG
-  beq supply
-  ldy #2
-  cmp #IT_BOMBBOX
-  beq supply
-  ldy #4
-  cmp #IT_ROPEPILE
-  beq supply
-  jmp loop
-supply: lda OANIM,x        \ with a price they are not his, until the shopkeeper is angry
-  beq free
-  cmp #3
-  beq free
-  lda IG_VOID
-  lsr a
-  bcs free
-  jmp loop
-free: lda IG_X+1,y
-  bmi first
-  jmp loop
-first: sty IG_SIDE
-  jmp overlap
-gem: lda #255
-  sta IG_SIDE
+  bcs COLLECT_NEXT
+near: sec
+  rts
+END-CODE
+CODE COLLECT_FARTHER \ IG_SPEED = how far item X is from him; carry set: not nearer than IG_DISTANCE
   lda OXL,x
   sec
   sbc H_X
-  bpl xpos
-  eor #255
-  clc
-  adc #1
-xpos: sta $5205
-  sta $5206
-  lda $5205
+  jsr square
   sta IG_R
   lda $5206
   sta IG_R+1
   lda OYL,x
   sec
   sbc H_Y
-  bpl ypos
-  eor #255
-  clc
-  adc #1
-ypos: sta $5205
-  sta $5206
-  lda $5205
+  jsr square
   clc
   adc IG_R
   sta IG_SPEED
   lda $5206
   adc IG_R+1
   sta IG_SPEED+1
-  cmp IG_DISTANCE+1
-  bcc overlap
-  bne reject
   lda IG_SPEED
   cmp IG_DISTANCE
-  bcc overlap
-reject: jmp loop
-overlap: stx IG_SLOT
+  lda IG_SPEED+1
+  sbc IG_DISTANCE+1
+  rts
+square: bpl positive   \ A = the low byte, $5206 the high one
+  eor #255
+  clc
+  adc #1
+positive: sta $5205
+  sta $5206
+  lda $5205
+  rts
+END-CODE
+CODE COLLECT_MISSES \ carry clear: his box touches that of item X, and its middle is in no wall. X stays
+  stx IG_SLOT
   jsr IG_PROFILE_OFFSET
   jsr ITEM_BOX
   jsr BOX_TOUCH
-  beq reject
+  beq no
   ldy IG_SLOT
   ldx IG_J+1
   .rep 4
@@ -154,24 +104,28 @@ overlap: stx IG_SLOT
   sta 1,x
   jsr IG_POINT_STACK
   lda 0,x
-  bne reject
-  lda IG_SIDE
-  bmi nearest
-  tay
-  lda IG_SLOT
-  sta IG_X,y
-  lda #0
-  sta IG_X+1,y
-  jmp loop
-nearest: lda IG_SLOT
+  cmp #1               \ 0: free
+  bcc out
+no: sec
+out: ldx IG_SLOT
+  rts
+END-CODE
+CODE IG-COLLECT-SCAN
+  stx IG_J+1
+  lda #255
   sta IG_BEST
-  lda #0
   sta IG_BEST+1
-  lda IG_SPEED
   sta IG_DISTANCE
-  lda IG_SPEED+1
+  ldx #5               \ IG_X, IG_Y, IG_VX: no supplies yet
+none: sta IG_X,x
+  dex
+  bpl none
+  inx
+  stx IG_J
+  lda #127
   sta IG_DISTANCE+1
-  jmp loop
+  .fast COLLECTS item-collect.fth ldx IG_J+1
+  rts
 END-CODE
 : IG-COLLECT-GEM
   IG_BEST @ -1 = IF EXIT THEN
