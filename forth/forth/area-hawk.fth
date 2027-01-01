@@ -102,45 +102,29 @@ CODE ARISES \ X = slot of a hawkman just made: he has knelt before Olmec, and is
   sta OVYH,x
   rts
 END-CODE
-CODE AWAKES \ a look has met the hero: all hawkmen whose picture is less than 100 from his run at him. X stays
-  txa                  \ not into MSAVE: the whole step keeps the stack pointer there
-  pha
-  ldy MCOUNT
-loop: dey
-  bmi out
-  sty MJ
-  ldx MORDER,y
-  lda OTYPE,x
-  cmp #AT_HAWKMAN
-  bne next
-  lda MSTAT,x
-  cmp #98
-  bcs next
-  jsr APLACE
+CODE AHAWK_NEAR \ MXL .. MYH = his place, MP2 = his picture: carry clear if that is less than 100 from his run at the hero. X stays
   jsr ADX
   jsr ADY
   jsr AHEROBOX
-  lda APIC,x
-  and #15
-  tay
+  ldy MP2
   lda MDXH
   beq right
   cmp #$FF
-  bne next
+  bne far
   lda MDXL
-  bpl next
+  bpl far
   ldy AHERO            \ he is to the left: his right edge - ours
   clc
   adc AHR,y
   sta MAX
-  jsr picture
+  ldy MP2
   lda MAX
   sec
   sbc APX,y
   jsr below
   jmp setx
 right: lda MDXL
-  bmi next
+  bmi far
   sec
   sbc APW,y
   sec
@@ -152,19 +136,19 @@ right: lda MDXL
   sbc AHW,y
   jsr above
 setx: sta MAX
-  jsr picture
+  ldy MP2
   lda MDYH
   beq under
   cmp #$FF
-  bne next
+  bne far
   lda MDYL
-  bpl next
+  bpl far
   sec
   sbc APY,y
   jsr below
   jmp sety
 under: lda MDYL
-  bmi next
+  bmi far
   sec
   sbc APH,y
   sec
@@ -177,20 +161,12 @@ sety: sta MAY
   jsr MSQUARE
   cmp #$27
   bcc wakes
-  bne next
+  bne far
   lda MT
   cmp #$10
-  bcs next
-wakes: lda #2
-  sta MSTAT,x
-next: ldy MJ
-  jmp loop
-out: pla
-  tax
   rts
-picture: lda APIC,x
-  and #15
-  tay
+wakes: rts
+far: sec
   rts
 below: bpl none        \ how far below 0
   eor #$FF
@@ -200,6 +176,71 @@ below: bpl none        \ how far below 0
 above: bpl some
 none: lda #0
 some: rts
+END-CODE
+CODE AWAKES \ a look has met the hero: all hawkmen whose picture is less than 100 from his run at him, also those not made yet. X stays
+  txa                  \ not into MSAVE: the whole step keeps the stack pointer there
+  pha
+  ldy MCOUNT
+loop: dey
+  bmi list
+  sty MJ
+  ldx MORDER,y
+  lda OTYPE,x
+  cmp #AT_HAWKMAN
+  bne next
+  lda MSTAT,x
+  cmp #98
+  bcs next
+  jsr APLACE
+  lda APIC,x
+  and #15
+  sta MP2
+  jsr AHAWK_NEAR
+  bcs next
+  lda #2
+  sta MSTAT,x
+next: ldy MJ
+  jmp loop
+list: lda #<THINGS     \ type, column, row, extra: 128 made, 64 alerted
+  sta MP
+  lda #>THINGS
+  sta MP+1
+one: ldy #0
+  lda (MP),y
+  beq out
+  cmp #AT_HAWKMAN
+  bne step
+  ldy #3
+  lda (MP),y
+  bmi step
+  dey
+  lda (MP),y
+  jsr TIMES16
+  sta MYL
+  sty MYH
+  ldy #1
+  lda (MP),y
+  jsr TIMES16
+  sta MXL
+  sty MXH
+  lda #AP_HAWKMAN
+  sta MP2
+  jsr AHAWK_NEAR
+  bcs step
+  ldy #3
+  lda (MP),y
+  ora #64
+  sta (MP),y
+step: clc
+  lda MP
+  adc #4
+  sta MP
+  bcc one
+  inc MP+1
+  bne one
+out: pla
+  tax
+  rts
 END-CODE
 CODE AHAWK_ANIMATE \ the last thing in its step
   ldy AREC             \ his pictures: when he has thrown the hero he stands again

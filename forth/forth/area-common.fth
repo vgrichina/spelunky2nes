@@ -77,12 +77,10 @@ ufo: lda OFACE,x          \ 1: to the left
 king: lda #4           \ to the right
   sta APIC,x
   bne ices
-boss: lda #100         \ to the left, and no wave for 100 steps
-  sta AYA,x
-  lda #0
-  sta AYB,x
-  jsr fast
+boss: jsr ices         \ to the left, and no wave for 100 steps
   dec OFACE,x
+  lda #100
+  sta AYA,x
   rts
 ices: lda #0
   sta AYA,x
@@ -120,7 +118,11 @@ mouth: lda #0          \ to the left, always
   bne small
 fast: lda #2           \ 2.5 to the right
   sta OVXH,x
-  lda #128
+  ldy OFACE,x          \ still the extra byte of the level's list: 64, AWAKES has alerted him before he was made
+  cpy #64
+  bcc calm
+  sta MSTAT,x
+calm: lda #128
   sta OVXL,x
   asl a
   adc #0               \ 1
@@ -195,16 +197,15 @@ CODE AADOPT \ X = slot of a new thing of the kind creature: if it is ours, its f
   lda OSOURCE,x
   sta MT
   ldy MCOUNT
-loop: tya
   beq put
-  ldx MORDER-1,y
+loop: ldx MORDER-1,y
   lda OSOURCE,x
   cmp MT
   bcc put
   txa
   sta MORDER,y
   dey
-  jmp loop
+  bne loop
 put: ldx MSX
   txa
   sta MORDER,y
