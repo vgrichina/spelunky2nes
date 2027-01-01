@@ -1770,7 +1770,7 @@ no: clc
 stops: sec
   rts
 END-CODE
-CODE TR_GATE \ TE is a door, TN = 1: with its upper half, the block after it. A pixel faster in each step, up to 6; through walls, until it stands on something
+CODE DOOR_FASTER
   ldy TE
   lda BUNDER,y
   cmp #6
@@ -1778,25 +1778,26 @@ CODE TR_GATE \ TE is a door, TN = 1: with its upper half, the block after it. A 
   adc #1
   sta BUNDER,y
 fast: sta TV
-more: lda #16
+  rts
+END-CODE
+CODE DOOR_STANDS
+  lda #16
   ldy #0
   ldx #15
-  jsr TR_BELOW
-  bne lands
-  lda TV
-  beq shows
-  jsr TR_HEAD
-  bcs shows
-  dec TV
+  jmp TR_BELOW
+END-CODE
+CODE DOOR_DOWN
   ldy TE
   jsr TR_SINK
   lda TN
-  beq more
+  beq one
   ldy TE
   iny
-  jsr TR_SINK
-  jmp more
-lands: ldy TE
+  jmp TR_SINK
+one: rts
+END-CODE
+CODE DOOR_LANDS \ carry set: done
+  ldy TE
   lda BCOL,y
   ora #$80
   sta BCOL,y
@@ -1812,17 +1813,15 @@ lands: ldy TE
 lower: lda #K_STONEDOORLOW
   sta GY+1
   lda #L_DOORLOW
-  jsr TR_LANDS
-  bcc shows
-  rts
-lone: jsr upper
-  bcc shows
-  rts
+  jmp TR_LANDS
+lone:
 upper: lda #K_STONEDOOR
   sta GY+1
   lda #L_DOOR
   jmp TR_LANDS
-shows: jsr middle      \ neither half shows while its middle is in a wall
+END-CODE
+CODE DOOR_SHOWS
+  jsr middle      \ neither half shows while its middle is in a wall
   lda TN
   beq end
   inc TE
@@ -1866,6 +1865,9 @@ middle: lda TE
   lda #$45
 seen: sta BFALL,y
   rts
+END-CODE
+CODE TR_GATE \ TE is a door, TN = 1: with its upper half, the block after it. A pixel faster in each step, up to 6; through walls, until it stands on something
+  .fast DOOR-FALLS door-falls.fth rts
 END-CODE
 CODE TR_ROOM \ ceiling and doors
   lda LOOSE
