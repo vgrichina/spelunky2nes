@@ -181,17 +181,20 @@ CODE AEATS \ A = 1: to the right
   sta AR2,y
   rts
 END-CODE
-CODE APREY \ every fourth step: a caveman, a damsel or a shopkeeper that touches it is eaten, in this order
-  lda MSTAT,x
-  cmp #97
-  bcs out
+CODE PREY_TURN \ carry set: it looks for prey in this step, every fourth
   stx AMINE
   txa
   eor H_TIME
   and #3
-  bne out
+  bne no
   lda MCOUNT
-  beq out
+  beq no
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE PREY_FOUND \ carry set: MSGX = a caveman, a damsel or a shopkeeper that touches it, in this order; MSGY = which of them
   lda #255
   sta MSGY             \ the best kind so far
   ldy #0
@@ -213,8 +216,11 @@ next: ldy MR0
   bcc loop
   ldx AMINE
   lda MSGY
-  bpl eats
-out: rts
+  bpl found
+  clc
+  rts
+found: sec
+  rts
 prey: cpy MSGY
   bcs next
   sty MR1
@@ -285,7 +291,17 @@ prey: cpy MSGY
 nope: ldx MSX
   jmp next
 best: ldx AMINE
-eats: ldx MSGX
+  sec
+  rts
+right: .byte 14 5 13   \ pictures of the three: x + w - 1, y + h - 1, w + 15, y
+below: .byte 15 7 15
+reach: .byte 29 27 27
+above: .byte 0 $F8 1
+END-CODE
+CODE PREY_EATEN \ it turns to its prey and eats; the picture of who is GONE in game-gone.fth does not count
+  ldx MSGX
+  lda #32
+  sta OANIM,x
   lda OXL,x            \ its x > ours
   sta MT
   lda OXH,x
@@ -298,25 +314,21 @@ eats: ldx MSGX
   lda #0
   bcs left
   lda #1
-left: jsr AEATS
-  ldx MSGY
-  lda meals,x
-  ora AR2,y
-  sta AR2,y
+left: jmp AEATS
+END-CODE
+CODE PREY_LIVES \ carry set: it was alive
+  ldy MSGX
+  lda OHP,y
+  beq no
+  bmi no
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE PREY_DISARM \ a shopkeeper's gun flies out of it
   ldx MSGX
-  lda #32              \ a picture that GONE of game-gone.fth does not count
-  sta OANIM,x
-  ldy MSGY
-  cpy #2
-  bne plain
-  lda OHP,x
-  beq dead
-  bmi dead
-  ldy AREC
-  lda AR2,y
-  ora #2
-  sta AR2,y
-dead: lda OEXTRA,x     \ his number
+  lda OEXTRA,x     \ his number
   lsr a
   lsr a
   lsr a
@@ -324,7 +336,7 @@ dead: lda OEXTRA,x     \ his number
   tay
   lda MBIT,y
   and MKGUN
-  beq plain
+  beq none
   eor MKGUN
   sta MKGUN
   lda #3
@@ -357,17 +369,22 @@ full: ldx MR0
   lda #2
   sta MSGY
   jsr MHERE
+none: ldx AMINE
+  rts
+END-CODE
+CODE PREY_GONE
   ldx MSGX
-plain: jsr MREMOVE
-  ldy MSGY             \ was that the last shopkeeper alive? Then nothing has a price any more
-  cpy #2
-  bne kept
+  jsr MREMOVE
+  ldx AMINE
+  rts
+END-CODE
+CODE PREY_LAST \ carry set: that was the last shopkeeper alive
   lda MKMADE
   cmp MKALL
-  bne kept             \ one has never been near
+  bne more             \ one has never been near
   ldy MCOUNT
 keepers: dey
-  bmi void
+  bmi none
   ldx MORDER,y
   lda OTYPE,x
   cmp #MT_SHOPKEEPER
@@ -375,15 +392,15 @@ keepers: dey
   lda OHP,x
   beq keepers
   bmi keepers
-  bpl kept
-void: inc MVOID
-kept: ldx AMINE
+more: ldx AMINE
+  clc
   rts
-meals: .byte 16 8 24
-right: .byte 14 5 13   \ pictures of the three: x + w - 1, y + h - 1, w + 15, y
-below: .byte 15 7 15
-reach: .byte 29 27 27
-above: .byte 0 $F8 1
+none: ldx AMINE
+  sec
+  rts
+END-CODE
+CODE APREY \ the rule: forth/stitch/prey.fth
+  .fast EATS-PREY prey.fth rts
 END-CODE
 CODE ATRAP_FINISH \ hero contact, then prey and animation
   jsr AMEETS
