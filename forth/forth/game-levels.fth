@@ -478,24 +478,7 @@ SHOW
   DUP 4 = IF DROP 0 WISH ! MUSIC_STOP NEW-GAME 0 USE-AREA 0 TITLES EXIT THEN
   2 = IF 2 ELSE 6 THEN WISH !  COLD_BANK MOBS_HOME C! ;
 CODE PRACTICE_ROUTE
-  lda HLEVEL
-  bne done
-  lda WISH
-  cmp #4
-  beq title
-  cmp #1
-  bne done
-  lda H_X
-  cmp #<PRACTICE_BACK_X
-  bne mines
-  lda H_X+1
-  cmp #>PRACTICE_BACK_X
-  beq title
-mines: lda #2
-  bne wish
-title: lda #10
-wish: sta WISH
-done: rts
+  .fast ROUTES route.fth rts   \ the rule: forth/stitch/route.fth
 END-CODE
 : FULFIL
   WISH @ 8 = IF PAUSE-PAGE THEN

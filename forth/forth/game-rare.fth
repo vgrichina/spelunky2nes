@@ -80,38 +80,8 @@ CODE RARE_SHOW \ keep the bank 28 entry at $DFEE
   ldy #$B1             \ RARE_SHOW_BODY in bank 124
   jmp IG_FAR
 END-CODE
-CODE RARE_SHOW_BODY \ X = slot, stays: a poof out of a crate, two out of the locked chest, a heart or a cry for help over the damsel
-  ldy #8
-  sty GPX
-  ldy #0
-  sty GI
-  iny                  \ poofs: 1 stays, 2, 3 to the sides; hearts are 4, a yell 5
-  lda OTYPE,x
-  cmp #T_DAMSEL
-  beq lady
-  cmp #IT_LOCKEDCHEST
-  bne put
-  iny
-  jsr put
-  ldy #3
-  bne put
-lady: lda CPIC,x
-  and #$7F
-  ldy #16
-  cmp #56
-  bcc yell
-  beq no
-  cmp #57
-  bne east
-  ldy #0
-east: sty GPX
-  lda #8
-  sta GI
-  ldy #4
-  bne put
-yell: sty GI
-  ldy #5
-put: sty GTMP
+CODE PUFF_OUT \ A = kind, X = slot, stays; a place may be free for it
+  sta GTMP
   ldy #3
 f: lda EFF_T,y
   beq free
@@ -139,6 +109,9 @@ free: lda GTMP
   sbc #0
   sta EFF_YH,y
   rts
+END-CODE
+CODE RARE_SHOW_BODY \ X = slot, stays: a poof out of a crate, two out of the locked chest, a heart or a cry for help over the damsel
+  .fast OVERHEAD overhead.fth rts   \ the rule: forth/stitch/overhead.fth
 END-CODE
 CODE RARE_STEP \ once a step, before the hero moves; not in a pause
   stx XSAVE

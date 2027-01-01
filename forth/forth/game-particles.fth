@@ -369,19 +369,8 @@ none: .byte T_SKELETON IT_VAMPIRE IT_TOMBLORD IT_SCARAB IT_DEADFISH
 right: .byte 8 $10 0
 down: .byte $10 $10 6
 END-CODE
-CODE FX_HERO_RED \ the hero dies on spikes, or falls into them dead: oPlayer1.gml 1961-1982. X stays
-  lda H_VY+1
-  bmi out
-  ora H_VY
-  beq out
-  lda H_STUN
-  bne deep
-  lda H_FALL+1
-  bne deep
-  lda H_FALL
-  cmp #5
-  bcc out
-deep: txa
+CODE REDDEN_UNDER \ the spikes round his feet. X stays
+  txa
   pha
   ldx #5               \ x-4 .. x+3, y-4 .. y+7: first those under his middle
 point: lda down,x
@@ -418,9 +407,12 @@ plus: clc
   bpl point
 done: pla
   tax
-out: rts
+  rts
 right: .byte 3 $FC 0 3 $FC 0
 down: .byte $FC $FC $FC 7 7 7
+END-CODE
+CODE FX_HERO_RED \ the hero dies on spikes, or falls into them dead: oPlayer1.gml 1961-1982. X stays
+  .fast REDDENS red.fth rts   \ the rule: forth/stitch/red.fth
 END-CODE
 FAST: FX_AREA_ACTOR \ X = slot; FX_ORIGIN and FX_LOWER hold a kind and how far down, on entry
   FX_ORIGIN C@ 128 AND IF FX_AT_IT 191 FX_NEW EXIT THEN        \ a trail
