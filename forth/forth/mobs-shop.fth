@@ -667,25 +667,21 @@ END-CODE
 CODE MSWEEP \ the order without those that are gone
   lda MGONE
   beq out
-  lda #0
-  sta MGONE
-  sta MT
-  tay
+  ldy #0
+  sty MGONE
+  sty MT
 loop: cpy MCOUNT
   bcs done
   ldx MORDER,y
   iny
-  lda OTYPE,x
-  cmp #$FF
-  beq gone
+  inc OTYPE,x          \ $FF: gone, the slot is free now
+  beq loop
+  dec OTYPE,x
   txa
   ldx MT
   sta MORDER,x
   inc MT
   bne loop
-gone: lda #0
-  sta OTYPE,x
-  beq loop
 done: lda MT
   sta MCOUNT
 out: rts

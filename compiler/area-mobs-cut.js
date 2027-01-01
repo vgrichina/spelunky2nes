@@ -19,7 +19,7 @@ if (what === 'mines') {
   // A native creature also takes its turn after bank 45 when a spear is out.
   edit(F + 'mobs.fth', 'human: cpx MHOLDS\n  beq b\nb16:', 'human: cpx MHOLDS\n  beq b\n  lda $7F77\n  bne spear\nb16:');
   edit(F + 'mobs.fth', '  cmp #MT_SHOPKEEPER\n  beq b23\n  cmp #MT_BULLET', '  cmp #MT_SHOPKEEPER\n  bne bullet\n  lda $7F77\n  bne spear\n  beq b23\nbullet: cmp #MT_BULLET');
-  edit(F + 'mobs-shop.fth', /^(CODE MBODIES .*\n)  jsr MCOMES\n/m, '$1  lda AREA_NUMBER\n  beq mines\n  rts\nmines: jsr MCOMES\n');
+  edit(F + 'mobs-shop.fth', /^(CODE MBODIES .*\n)  jsr MCOMES\n/m, '$1  lda AREA_NUMBER\n  beq mines\n  cmp #4              \\ GB_AFTER puts the order right in levels 5-15, nobody in 16\n  bne elsewhere\n  jmp MSWEEP\nelsewhere: rts\nmines: jsr MCOMES\n');
   // room for the call of AREA_LADY_SPEAR: compiler/area-beasts.js puts it there in the game, compiler/area-mobs.js in the test ROM
   edit(F + 'mobs-giant.fth', find('MLADY_SPEAR'), match =>
     match.replace('END-CODE', '  .rep 5\n  .byte 0\n  .end\nEND-CODE'));
