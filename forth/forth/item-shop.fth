@@ -416,6 +416,7 @@ cell: pha                 \ A, Y = coordinate in pixels
   .end
   rts
 END-CODE
+FAST-WORDS item-walk.fth
 CODE SHOP_END \ last of all in a step, when the creatures have moved too: shopRules() of the reference
   stx SHOP_SP
   lda #0
@@ -510,26 +511,7 @@ house: jsr SHOP_KEEPER
   bne house
   lda OXF,x
   bne house
-  sta SHOP_BEST
-  sta SHOP_BEST+1
-  tay
-dice: cpy IG_COUNT
-  bcs thrown
-  ldx IG_ORDER,y
-  iny
-  lda OTYPE,x
-  cmp #IT_DICE
-  bne dice
-  lda OFRAME,x
-  lsr a
-  bcc out
-  inc SHOP_BEST
-  lda OANIM,x
-  clc
-  adc SHOP_BEST+1
-  sta SHOP_BEST+1
-  bne dice
-thrown: lda SHOP_BEST
+  .fast DICE-SHOW item-dice.fth lda SHOP_BEST
   cmp #2
   bne out
   ldx SHOP_SP
