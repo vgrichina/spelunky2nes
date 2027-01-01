@@ -841,11 +841,7 @@ gem: sec               \ its middle: 1 to 15 right of the ghost's origin, 3 abov
   jsr way
   jmp next
 way: jmp (MGEMWAY)     \ X stays, the bank comes back
-alone: lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
+alone: jsr MSTOPS
   lda #MT_DIAMOND
   sta OTYPE,x
   lda #1
@@ -897,62 +893,30 @@ survives: lda #100
   jmp MLOSE
 out: rts
 END-CODE
-CODE MGHOST
-  lda #$0B             \ awake wherever it is: it moves, and traps see that
-  sta OFL,x
-  lda MSTAT,x
-  bne hunts
-  dec MTIME,x          \ has caught him, fades
-  bne out0
-  inc MFATE
-out0: rts
-hunts: sec             \ MC0, MC1 = |hero's x - x - 8|, MSGX its sign; MR0, MR1, MSGY the same for y
+CODE GHOST_FLIES \ a step of speed 1 towards the hero, in one of the directions of MUXL ..
+  sec                  \ MC0, MC1 = |hero's x - x - 8|, MSGX its sign; MR0, MR1, MSGY the same for y
   lda H_X
   sbc MXL
   tay
   lda H_X+1
   sbc MXH
-  pha
-  tya
-  sec
-  sbc #8
-  sta MC0
-  pla
-  sbc #0
+  jsr gap
+  sty MC0
+  sta MC1
+  lda MT2
   sta MSGX
-  sta MC1
-  bpl vert
   sec
-  lda #0
-  sbc MC0
-  sta MC0
-  lda #0
-  sbc MC1
-  sta MC1
-vert: sec
   lda H_Y
   sbc MYL
   tay
   lda H_Y+1
   sbc MYH
-  pha
-  tya
-  sec
-  sbc #8
-  sta MR0
-  pla
-  sbc #0
+  jsr gap
+  sty MR0
+  sta MR1
+  lda MT2
   sta MSGY
-  sta MR1
-  bpl which
-  sec
   lda #0
-  sbc MR0
-  sta MR0
-  lda #0
-  sbc MR1
-  sta MR1
-which: lda #0
   sta MGO
   ldy #0
   sec                  \ the larger one to MC0, MC1
@@ -969,8 +933,7 @@ which: lda #0
   beq still
   ldy #16              \ equal
   bne have
-still: jsr MSTOPS
-  jmp moved
+still: jmp MSTOPS
 swap: inc MGO
   lda MC0
   ldy MR0
@@ -1070,24 +1033,38 @@ py: clc
   adc MYH
   sta MYH
   sta OYH,x
-moved: jsr MDIST
-  ldy #1
-  lda MDXH
-  bmi left
-  bne face
-  lda MDXL
-  cmp #8
-  bcs face
-left: dey
-face: tya
-  sta OFACE,x
-  jsr MGREEDY
+  rts
+gap: pha               \ A, Y = a distance: 8 less, and without its sign, which goes to MT2
+  tya
+  sec
+  sbc #8
+  tay
+  pla
+  sbc #0
+  sta MT2
+  bpl ok
+  sta MT
+  tya
+  eor #$FF
+  clc
+  adc #1
+  tay
+  lda MT
+  eor #$FF
+  adc #0
+ok: rts
+END-CODE
+CODE MGHOST_MEETS \ carry set: it touches him
+  jsr MDIST
   lda #$40
   sta MBOX
-  jsr MOVERLAP
-  bcc out
+  jmp MOVERLAP
+END-CODE
+CODE GHOST_CATCHES
   jmp MGHOST_HIT
-out: rts
+END-CODE
+CODE MGHOST
+  .fast GHOST ghost.fth rts
 END-CODE
 
 \ --- carried ---
@@ -1148,11 +1125,7 @@ x2: clc
   lda OSTATUS,x
   ora #2
   sta OSTATUS,x
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
+  jsr MSTOPS
   lda MSTAT,x
   cmp #98
   bne out

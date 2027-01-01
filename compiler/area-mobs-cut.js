@@ -60,9 +60,7 @@ END-CODE
 `;
     edit(F + 'mobs-giant.fth', find('MGTOUCH'), bridge('MGCONTACT') + giantMeets +
       'CODE MGTOUCH\n  tya\n  .rep 4\n  asl a\n  .end\n  jsr MGIANT_NEAR\n  bcc out\n  jmp MGCONTACT\nout: rts\nEND-CODE\n');
-    const ghostMeets = 'CODE MGHOST_MEETS\n  jsr MDIST\n  lda #$40\n  sta MBOX\n  jmp MOVERLAP\nEND-CODE\n';
-    edit(F + 'mobs-giant.fth', find('MGHOST'), ghostMeets + word(giants, 'MGHOST')
-      .replace('jmp MGHOST_HIT', 'jmp MGCONTACT'));
+    edit(F + 'mobs-giant.fth', '  jmp MGHOST_HIT\n', '  jmp MGCONTACT\n');
     edit('forth/mobs.sh', 'MOBS_ONE MOBS_MAKE MTABLES', 'MOBS_ONE MOBS_MAKE MGHOST_MEETS MGIANT_MEETS MTABLES');
     const shop = read(path.join(dir, F + 'mobs-shop.fth'));
     edit(F + 'mobs-shop.fth', find('MKTOUCH'), bridge('MKCONTACT') + word(shop, 'MKTOUCH')
