@@ -675,7 +675,7 @@ function game(g, seed, level, progress = {}) {
     }
   };
   s.step = pad => {
-    const { hero: h } = w, x = h.x, y = h.y, alive = !w.exited && !h.dead, safe = h.invincible, hearts = h.hp;
+    const { hero: h } = w, x = h.x, y = h.y, alive = !w.exited && !h.dead, safe = h.invincible, hearts = h.hp, thrown = h.wallHurt;
     const pan = () => { s.x += clamp(w.displayX - s.x, -s.speed, s.speed); s.y += clamp(w.displayY - s.y, -s.speed, s.speed); };
     const before = w.kind.slice(), cells = w.changes;
     s.moved = false; rare = s.rare;
@@ -699,7 +699,7 @@ function game(g, seed, level, progress = {}) {
     if (!w.paused) {
       s.time += alive;
       for (const o of w.objects) if ((o.type === 'arrow' || o.type === 'skull') && !o.counted) { o.counted = true; if (o.source === undefined) result[o.type + 's']++; }
-      s.blink = h.invincible === 30 && (safe !== 30 || hearts > h.hp) && hearts - h.hp !== 99 ? 30 : Math.max(0, s.blink - 1);   // a creature hurt him: objects/oEnemy.gml 371; 99 is a wall or spikes alone
+      s.blink = h.invincible === 30 && (safe !== 30 || hearts > h.hp) && hearts - h.hp !== 99 && !(thrown > h.wallHurt && hearts - h.hp === 99 + thrown - h.wallHurt) ? 30 : Math.max(0, s.blink - 1);   // a creature hurt him: objects/oEnemy.gml 371; 99 is a wall or spikes alone, and one more when he was thrown against a wall in the same step
       if (!s.leaving) s.speed = Math.min(16, 4 + Math.max(Math.abs(signed(seen.x - x)), Math.abs(signed(seen.y - y)))); // the camera's
       pan();
       if (w.exited && !s.leaving) { s.leaving = 1; h.x = w.exit.x; h.y = w.exit.y; }
