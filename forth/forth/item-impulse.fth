@@ -57,6 +57,9 @@ CODE IG-BLAST-BOMB ( slot -- )
   sta OTIMERL,x
   lda #0
   sta OTIMERH,x
+  lda OSTATUS,x        \ one that slept out of sight burns from now on: DOZES in item-rest.fth
+  and #$FB
+  sta OSTATUS,x
   ldy IG_SLOT
   lda OYL,x
   cmp OYL,y
