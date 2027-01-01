@@ -479,58 +479,7 @@ say: jsr BT_TOTALK
   jmp BT_WALKS
 END-CODE
 CODE BT_TALKS \ oTunnelMan
-  lda BT_TALK
-  bmi out
-  lda NEWDOWN
-  and #$40
-  beq asks
-  ldy BT_TALK
-  dey
-  bne two
-  lda #2
-  jsr BT_TOTALK
-  bne asks
-two: dey
-  bne asks
-  jsr BT_PAYS
-asks: lda BT_TALK
-  cmp #2
-  bne out
-  ldy #0
-  lda IN
-  and #$0C
-  beq way
-  iny
-  and #8
-  bne way
-  ldy #$FF
-way: cpy BT_WAY
-  beq same
-  sty BT_WAY
-  lda #0
-  sta BT_WAIT
-  sta BT_HELD
-same: tya
-  beq out
-  inc BT_HELD
-  bne held
-  dec BT_HELD
-held: lda BT_WAIT
-  cmp #20
-  bcs fast
-  inc BT_WAIT
-out: rts
-fast: jsr BT_HUNDRED
-  lda BT_HELD
-  cmp #101
-  bcc by
-  lda #$E8             \ 1000
-  ldy #3
-  jsr BT_NUM
-by: lda BT_WAY
-  bmi down
-  jmp BT_UP
-down: jmp BT_DOWN
+  .fast ROOM-TALKS room.fth rts   \ the rule: forth/stitch/room.fth
 END-CODE
 CODE BT_IMAGES \ the next pictures
   inc BT_CAPE
