@@ -1455,36 +1455,21 @@ half: lda #K_BRICK
   sta BROW,y
 h: rts
 END-CODE
-CODE TR_TAKEN \ he has taken the idol: if there is still something of the ceiling it comes down, and the doors nearest to 64 before him and 64 after him. X = data stack, stays
-  lda TR_IDOLC
-  bpl room
-none: rts              \ then the blocks under the idol fall, AFALLS of area-cells.fth
-shake: cmp SHAKE_COUNT
-  bcc none
-  sta SHAKE_COUNT
-  rts
-room:
-  lda #0
-  sta TN
-  sta TK
-cell: clc
-  lda TR_IDOLC
-  adc TN
-  sec
-  sbc #3
+CODE TR_ABOVE \ A = column: carry set if the ceiling is still there, six rows above the idol
   sta GX
   lda TR_IDOLR
   sec
   sbc #6
   sta GX+1
   lda #K_CEILING
-  jsr TR_KIND
-  bcc next
+  jmp TR_KIND
+END-CODE
+CODE TR_COMES \ that cell becomes a block that falls; carry clear: no room for one
   lda #K_NOTHING
   sta GY+1
   jsr TR_CAVE
   jsr TR_FREE
-  bcc next
+  bcc no
   lda #$20
   sta BCOL,y
   lda #$42
@@ -1493,19 +1478,15 @@ cell: clc
   sta BUNDER,y
   lda #$FF
   sta BROW,y
-  inc TK
-next: inc TN
-  lda TN
-  cmp #6
-  bcc cell
-  lda TK
-  beq none
-  lda #0
-  sta AIDOL
-  lda #3
-  sta TR_DOWN
-  lda #20
-  jsr shake
+no: rts
+END-CODE
+CODE TR_QUAKE \ the picture shakes for A steps, or as long as it does already
+  cmp SHAKE_COUNT
+  bcc no
+  sta SHAKE_COUNT
+no: rts
+END-CODE
+CODE TR_SIDE \ TA, TW = his x - 16 * column of the idol + 71
   lda TR_IDOLC   \ which doors? He - 16 * column + 71: 0 or more the right one, less than 128 the left one
   sta $5205
   lda #16
@@ -1524,27 +1505,10 @@ next: inc TN
   lda TW
   adc #0
   sta TW
-  bmi left
-  bne right
-  lda TA
-  bmi right
-  jsr left
-right: clc             \ if the nearer one is broken both are the other
-  lda TR_IDOLC
-  adc #3
-  jsr TR_DOORAT
-  bcs opens
-left: sec
-  lda TR_IDOLC
-  sbc #4
-  jsr TR_DOORAT
-  bcs opens
-  clc
-  lda TR_IDOLC
-  adc #3
-  sta GX
-opens: lda GX
-  jmp TR_OPEN
+  rts
+END-CODE
+CODE TR_TAKEN \ he has taken the idol: if there is still something of the ceiling it comes down, and the doors nearest to 64 before him and 64 after him. X = data stack, stays
+  .fast TAKEN trap-taken.fth rts   \ the rule: forth/stitch/trap-taken.fth
 END-CODE
 CODE TR_LANDS \ block TE lies on the grid, on something: a cell again, of kind GY+1, that looks like A. Carry clear: it is not on the grid, and stays as it is
   sta TA
