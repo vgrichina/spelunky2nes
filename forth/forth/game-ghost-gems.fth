@@ -1,6 +1,6 @@
 \ oRubyBig, oEmeraldBig and oSapphireBig, collision with oGhost.
 \ Index the generator's big gems by cell. A source is consumed when its diamond is queued,
-\ including if no object slot is free until a later step. Bank 7, with PRG-RAM bank 3 at A000.
+\ including if no object slot is free until a later step. Bank 124, with PRG-RAM bank 3 at A000.
 HEX
 7E4B CONSTANT GHOST_LOOT_WAITING
 A000 CONSTANT GG_CELLS   \ 55 rows of 64, up to ADBF. Heads and links are source number + 1.

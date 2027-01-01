@@ -13,6 +13,7 @@ const { withBallAndChain } = require('./hero-later');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
+  [0x1F88, 'GHOST_GEMS_INIT'], [0x1F8B, 'GHOST_GEMS'],   // bank 7 is full
   [0x1F8E, 'CAMERA_MOVES'],   // once a step; bank 21 is full
   [0x1F91, 'MOBS-BLAST-BOX'],   // only when something explodes; bank 123 is full
   [0x1F94, 'NOISE'],   // once a step; bank 21 is full
@@ -926,10 +927,10 @@ s = swap(s, 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const ce
 s = swap(s, '  const from = here;\n  let xtAt;', `  const from = here;
   let xtAt;`);
 s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT']);
-const coldIn7 = new Set(['GHOST_GEMS_INIT', 'GHOST_GEMS', 'GHOST_CELL', 'GHOST_RECORD', 'GHOST_CENTRE', 'GHOST_GEM_HEIGHT', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'H_LANDS_HARD', 'IG_CREDIT']);   // keep these out of banks 25 and 18
+const coldIn7 = new Set(['H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'H_LANDS_HARD', 'IG_CREDIT']);   // keep these out of banks 25 and 18
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
 const coldStep = new Map(${JSON.stringify(COLD_STEP_DOORS.map(([at, n]) => [n, (at - 1) & 255]))});
-const stepPrivate = new Set(['CAM_LOW', 'CAM_HIGH', 'CAM_OFFSET', 'CAM_SLACK', 'CAM_AXIS', 'BIGGER', 'LOOK_AROUND', 'SPEEDS_SCALE', 'SPEEDS_FALL', 'X_HALF', 'X_SLOWS', 'Y_HALF', 'Y_FIFTHS', 'BLOW_COUNTS', 'BLOW_MISSES', 'REDDEN_UNDER', 'PUFF_OUT', 'TALLY', 'SOUNDS', 'IN_AIR', 'FX_REDDEN', 'IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'SCENE_ROOM', 'SCENE_PUT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_MIDDLE', 'LEAF', 'SHOP_THING', 'SHOP_ONWARD', 'SHOP_QUARTER', 'SHOP_STOREY', 'SHOP_OPENS', 'DRIP_CELL', 'DRIP_UNDER', 'DRIP_FALLS', 'FX_SPIKED', 'FX_REDDENS', 'COUNT_ONE', 'EXIT_AXIS', 'EXIT_ROW', 'EXIT_COLUMN', 'SECOND_DOOR', 'HE_LEAVES', 'HE_STAYS']);
+const stepPrivate = new Set(['GHOST_CELL', 'GHOST_RECORD', 'GHOST_CENTRE', 'GHOST_GEM_HEIGHT', 'CAM_LOW', 'CAM_HIGH', 'CAM_OFFSET', 'CAM_SLACK', 'CAM_AXIS', 'BIGGER', 'LOOK_AROUND', 'SPEEDS_SCALE', 'SPEEDS_FALL', 'X_HALF', 'X_SLOWS', 'Y_HALF', 'Y_FIFTHS', 'BLOW_COUNTS', 'BLOW_MISSES', 'REDDEN_UNDER', 'PUFF_OUT', 'TALLY', 'SOUNDS', 'IN_AIR', 'FX_REDDEN', 'IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'SCENE_ROOM', 'SCENE_PUT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_MIDDLE', 'LEAF', 'SHOP_THING', 'SHOP_ONWARD', 'SHOP_QUARTER', 'SHOP_STOREY', 'SHOP_OPENS', 'DRIP_CELL', 'DRIP_UNDER', 'DRIP_FALLS', 'FX_SPIKED', 'FX_REDDENS', 'COUNT_ONE', 'EXIT_AXIS', 'EXIT_ROW', 'EXIT_COLUMN', 'SECOND_DOOR', 'HE_LEAVES', 'HE_STAYS']);
 const coldPrivate = new Set(['HUNDREDS', 'FX_BUBBLES', 'LOOT_GEMS', 'ON_ROPE', 'KIT_PUT', 'KIT_WORN', 'KIT_ROLL', 'LIGHT_THING', 'TAKES_ALONG']);   // helpers of words in bank 123, called only there: no doors
 const drawPrivate = new Set(['COMPASS_AIMS', 'COMPASS_DRAWS']);   // the same at A000 of bank 123
 const partOf = w => w.name === 'HERO-COLOURS' ? 9 : /\\/(game-fade|fade-palette)\\.fth$/.test(w.source) || coldStep.has(w.name) || stepPrivate.has(w.name) ? 16 : coldDraw.has(w.name) || drawPrivate.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || coldPrivate.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
