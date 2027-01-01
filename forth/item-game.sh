@@ -22,7 +22,7 @@ node - "$OUT" <<'NODE'
 const fs=require('fs'),p=process.argv[2],{THING,things}=require('./compiler/things').romThings(),{KIND}=require('./compiler/kinds');
 let types='DECIMAL\n';for(const [name,n] of Object.entries(THING))types+=`${n} CONSTANT IT_${name.toUpperCase()}\n`;for(const [name,n] of Object.entries(KIND))types+=`${n} CONSTANT IK_${name.toUpperCase()}\n`;
 types+=`${things.length} CONSTANT IT_THING_COUNT\n`;
-types+='250 CONSTANT IT_LAMPITEM\n252 CONSTANT IT_FISHBONE\n';   // RUNTIME of compiler/game-link.js
+types+='249 CONSTANT IT_FROGBOMB\n250 CONSTANT IT_LAMPITEM\n252 CONSTANT IT_FISHBONE\n';   // RUNTIME of compiler/game-link.js
 const looks=JSON.parse(fs.readFileSync('build/art/mines/looks.json','utf8'));
 types+=`${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK\n${looks.sBrickGoldBig} CONSTANT IT_BRICK_BIG_LOOK\n`;
 types+='HEX\n7AA6 CONSTANT HHERO\nE0 CONSTANT IT_SPIDER\nE7 CONSTANT IT_GOLDCHUNK\nE8 CONSTANT IT_BOMB\nE9 CONSTANT IT_EXPLOSION\nEA CONSTANT IT_ROPETHROW\nEB CONSTANT IT_ROPEEND\nEC CONSTANT IT_ROPETOP\nED CONSTANT IT_ROPE\nEE CONSTANT IT_ARROW\nEF CONSTANT IT_EMERALD\nF0 CONSTANT IT_SAPPHIRE\nF1 CONSTANT IT_RUBY\nF2 CONSTANT IT_DIAMOND\nF3 CONSTANT IT_MATTOCKHEAD\nF4 CONSTANT IT_KAPALA\n5E CONSTANT IT_ANKH\n7203 CONSTANT MKMADE\n7ED8 CONSTANT MKTURN\n7C98 CONSTANT MKFIRE\nDECIMAL\n';

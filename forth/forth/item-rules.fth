@@ -1145,6 +1145,7 @@ done: ldx IG_NEW_SLOT
   lda #0
   rts
 END-CODE
+FAST-WORDS item-kind.fth
 CODE IG_FAST_ITEM \ A: event number, or 0 when handled; bit 7 asks IG_LOOP to stick an arrow
   ldx IG_SLOT          \ IG_LOOP saved the Forth stack in IG_NEW_SLOT
   lda OSTATUS,x
@@ -1211,44 +1212,9 @@ carry: cpx IG_HELD
   bne visible
   .fast CARRIED item-carry.fth lda #0
   jmp handled
-visible: lda IG_TYPE
-  cmp #IT_ROPETHROW
+visible:
+  .fast ITEM-SLEEPS item-rest.fth lda IG_SPEED
   beq motion
-  cmp #IT_ARROW
-  bne bombcheck
-  lda OFRAME,x
-  beq viewtest
-  lda OEXTRA,x           \ in a wall: nothing more to do once both counters are at 0
-  ora OTIMERL,x
-  ora OTIMERH,x
-  bne handled
-  lda OSTATUS,x
-  ora #8
-  sta OSTATUS,x
-  jmp handled
-bombcheck:
-  cmp #IT_BOMB
-  bne viewtest
-  lda OANIM,x
-  bne handled
-  lda OSTATUS,x
-  and #16
-  bne handled
-viewtest: jsr OBJECT_VISIBLE
-  bne motion
-  lda OEXTRA,x
-  bne handled
-  lda IG_TYPE
-  cmp #IT_BOMB
-  beq timerwait
-  cmp #IT_ARROW
-  bne sleep
-timerwait: lda OTIMERL,x
-  ora OTIMERH,x
-  bne handled
-sleep: lda OSTATUS,x
-  ora #4
-  sta OSTATUS,x
   jmp handled
 motion:
   lda OSTATUS,x
@@ -1331,37 +1297,10 @@ ropecheck:
   bmi handled
   lda #5
   jmp result
-ground: lda IG_CONTACT
-  and #1
+ground:
+  .fast COMES-TO-REST item-rest.fth lda IG_SPEED
   beq collision
-  lda OSTATUS,x
-  and #2
-  ora OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
-  bne collision
-  lda IG_TYPE
-  cmp #IT_BOMB
-  bne safeidle
-  lda OSTATUS,x
-  ora #16
-  sta OSTATUS,x
-  bne handled
-safeidle:
-  cmp #IT_ARROW
-  bne safetest
-  lda OTIMERL,x
-  ora OTIMERH,x
-  bne collision
-safetest:
-  lda OEXTRA,x
-  bne collision
-  lda OSTATUS,x
-  ora #17
-  sta OSTATUS,x
-  lda #1
-  sta IG_REST_TODO
+  jmp handled
 collision:
   .fast ITEM-HITS item-hits.fth lda IG_SPEED
   jmp result
