@@ -203,7 +203,8 @@ const edgeLooks = () => Object.keys(names).filter(n => [/^bgCaveTop_/, /^bgCaveT
 const goldLooks = () => ['sBrickGold', 'sLushGold', 'sDarkGold', 'sTempleGold'].flatMap(n => [names[n], names[n + 'Big']]).filter(Boolean);
 // The LOOK plane at the start`);
 // A separate background bank is visible for four pictures, even on a late game step.
-put('const picture = drawPicture(shown);', "const picture = drawPicture(carvingPicture(lavaCrest && (s.byte('FRAMES') & 4) ? { ...shown, groundChr: lavaCrest } : shown, nes, g));");
+// LEVEL-PUBLISH puts FRAMES back during the last picture of the fade: the first one of a level keeps the crest that its NMI chose.
+put('const picture = drawPicture(shown);', "const picture = drawPicture(carvingPicture(lavaCrest && (steps === 0 && s.byte('FRAMES') === 1 ? nes.ram[sym.LAVA_RESTORE] : s.byte('FRAMES') & 4) ? { ...shown, groundChr: lavaCrest } : shown, nes, g));");
 // Lady Xoc and thin ice can have one attribute per 8x8 quadrant.
 put('    const e = table[1024 + l], t = (e & 63) * 4096 + table[q * 256 + l] * 16 + (wy & 7);',
     '    const part = city ? (l - city[0]) * 4 + q : -1, carved = part >= 0 && part < 120;\n    const icePal = iceQuarters?.[q * 256 + l] ?? 255, attr = table[1024 + l];\n    const e = carved ? city[121 + part] : icePal < 4 ? (icePal << 6) | (attr & 63) : attr, tile = carved ? city[1 + part] : table[q * 256 + l];\n    const t = (e & 63) * 4096 + tile * 16 + (wy & 7);');
