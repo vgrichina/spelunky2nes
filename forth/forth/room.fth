@@ -69,44 +69,10 @@ CODE TL_TUNNEL_BODY \ the head's black outline uses the same S0 ink as in play
   sta TL_PAL+$13
 done: rts
 END-CODE
-CODE TL_WHIPS \ 12 steps from the press on, as hero-actions.fth counts them. Down and B on the ground is no whip
-  lda H_WHIPPING
-  bne running
-  lda NEWDOWN
-  and #$40
-  beq old
-  lda H_STATE
-  cmp #24              \ turns over an edge
-  beq old
-  cmp #10
-  bcc new
-  cmp #14
-  bcs new
-  lda IN
-  and #4
-  beq new
-old: lda H_WHIPTIMER
-  beq out
-  bne running
-new: lda #1
-  sta H_WHIPPING
-  lda #13
-  sta H_WHIPTIMER
-running: ldy H_WHIPTIMER
-  dey
-  sty H_WHIPTIMER
-  cpy #2
-  bcs on
-  lda #0
-  sta H_WHIPPING
-on: lda H_FACE+1
-  cpy #7
-  beq came
-  eor #$FF
-  cpy #11
-  bne out
-came: sta IG_ATTACK+1
-out: rts
+H_FACE 1 + CONSTANT TL_FACING
+IG_ATTACK 1 + CONSTANT TL_SWING
+CODE TL_WHIPS \ 12 steps from the press on. Down and B on the ground is no whip
+  .fast ROOM-WHIP room-whip.fth rts   \ the rule: forth/stitch/room-whip.fth
 END-CODE
 : TL-CLOCK  X_H_CLOCK HERO_BANK WITH-BANK ; \ his clock, that all speeds share, in steps in which he himself does not move
 : TL-MOVE  4 H_HP ! X_REMEMBER COLD_BANK WITH-BANK  IN C@ X_HERO_STEP LEVEL-DATA WITH-BANK ;
