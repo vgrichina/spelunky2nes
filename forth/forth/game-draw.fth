@@ -691,54 +691,17 @@ CODE HERO_AT \ his place and side
   rts
 END-CODE
 CODE PUT_WHIP \ behind him at first, then before him
-  lda H_WHIPTIMER      \ whip: steps 2-4 behind him, 6-12 before him, machete 2-4 and 6-11, mattock 2-5 and 6-12
+  lda H_WHIPTIMER      \ counts down from 11
   beq no
   cmp #12
   bcs no
   ldy IG_ATTACK
-  beq whip
-  dey
-  bne behind
-  cmp #11
+  adc blows,y          \ carry is clear
+  tay
+  lda blows+2,y
   beq no
-  cmp #7
-  beq no
-  bne which
-whip: cmp #8
-  beq no
-behind: cmp #8
-which: ldy IG_ATTACK   \ 1 machete, 2 mattock
-  bcs rear
-  dey
-  bmi lash
-  bne digs
-  eor #$FF             \ oSlash.gml: a picture a step, and twice: 0 at H_WHIPTIMER 6 and 3
-  adc #7
-  cmp #3
-  bcc slash
-  sbc #3
-  clc
-slash: adc #F_SLASH
-  bne front
-digs: eor #$FF         \ oMattockHit.gml: two steps for a picture, in the last step it comes again
-  adc #8
-  lsr a
-  cmp #3
-  bcc hits
-  lda #0
-hits: clc
-  adc #F_DIG
-  bne front
-lash: lda #F_WHIP
-front: clc
-  bcc shown
-rear: lda #F_WHIPPRE
-  dey
-  bmi shown
-  lda #F_MACHETEPRE
-  dey
-  bmi shown
-  lda #F_MATTOCKPRE
+  ldy H_WHIPTIMER
+  cpy #8               \ carry set: behind him still
 shown: sta GTMP
   php
   jsr FIRST_FRAMES     \ Olmec's art has its own numbers of tiles
@@ -775,6 +738,12 @@ left: lda SPRX
   dec SPRX+1
 put: lda GTMP
   jmp DRAW_FRAME
+  \ The picture in step 1, 2 ... 11, 0 none: whip, machete (oSlash.gml: a picture a step, all three twice),
+  \ mattock (oMattockHit.gml: two steps for a picture, in the last step the first comes again)
+blows: .byte 0 11 22
+  .byte F_WHIP F_WHIP F_WHIP F_WHIP F_WHIP F_WHIP F_WHIP 0 F_WHIPPRE F_WHIPPRE F_WHIPPRE
+  .byte F_SLASH+2 F_SLASH+1 F_SLASH F_SLASH+2 F_SLASH+1 F_SLASH 0 F_MACHETEPRE F_MACHETEPRE F_MACHETEPRE 0
+  .byte F_DIG F_DIG+2 F_DIG+2 F_DIG+1 F_DIG+1 F_DIG F_DIG F_MATTOCKPRE F_MATTOCKPRE F_MATTOCKPRE F_MATTOCKPRE
 END-CODE
 CODE PUT_CHAIN \ oChain.gml: four links at the quarters of the way from the ball to him, before everything
   ldy BALLS
