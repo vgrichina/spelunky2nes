@@ -451,73 +451,37 @@ next: dex
   bpl l
   rts
 END-CODE
-CODE GB_OPENS \ X = data stack, stays. Does the second way out open?
-  cmp #$82
-  beq market
-  lda HELD+1           \ the gold door: oGoldDoor.gml, the sceptre that he holds touches it
-  bne no
-  ldy HELD
-  lda OTYPE,y
-  cmp #$FD
-  bne no
-  lda EXIT2_C          \ more than 8 to its left, less than 24
-  jsr times16
-  clc
-  lda OXL,y
-  adc #7
-  sta TEMP
-  lda OXH,y
-  adc #0
-  sta GTMP
-  jsr less
-  cmp #31
-  bcs no
-  lda EXIT2_R          \ 5 above, 21 below
-  jsr times16
-  clc
-  lda OYL,y
-  adc #4
-  sta TEMP
-  lda OYH,y
-  adc #0
-  sta GTMP
-  jsr less
-  cmp #25
-  bcs no
-  lda H_GEAR_HI
-  and #32
-  bne crowned
-  lda #GB_SAY_FITS
-  sta IG_SAY
-no: rts
-crowned: lda #GB_GOLDDOOR
-  jsr stands
-  beq seen
-  lda #GB_SMASH        \ a smash trap rests before it: it opens all the same
-  jsr stands
-  bne no
-  jsr covered
-  jmp opened
-seen: lda #GB_EXIT_TEMPLE
-  jsr becomes
-  beq no
-opened: ldy HELD             \ the sceptre is gone, as IG-MARK-DEAD does it; IG-CLEAN comes next in this step
-  lda OSTATUS,y
-  ora #$80
-  sta OSTATUS,y
-  lda #1
-  sta IG_REMOVED
-  lda #$FF
-  sta HELD
-  sta HELD+1
-  lda #23              \ a chest opens
-  sta OLDNOISE
+CODE GB_TIMES16 \ A * 16 in the multiplier
+  sta $5205
+  lda #16
+  sta $5206
   rts
-market: lda #0         \ his door shows when the wall before it is gone
-  jsr stands
-  bne no
-  lda #GB_EXIT_JUNGLE
-becomes: pha           \ A = look: the cell is an exit now. Z set: the queue of changed cells is full, next step again
+END-CODE
+CODE GB_LESS \ A = GTMP:TEMP less the product, FF if that is not 0-255
+  sec              \ A = GTMP:TEMP less the product, FF if that is not 0-255
+  lda TEMP
+  sbc $5205
+  sta TEMP
+  lda GTMP
+  sbc $5206
+  bne far
+  lda TEMP
+  rts
+far: lda #$FF
+  rts
+END-CODE
+CODE GB_OTHER \ Z clear: the cell of the second way out is not of kind A
+  pha            \ Z set: the cell's kind is A
+  lda EXIT2_C
+  ldy EXIT2_R
+  jsr CELL_PTR
+  pla
+  ldy #0
+  cmp (PTR),y
+  rts
+END-CODE
+CODE GB_BECOMES \ A = look: the cell is an exit now. Z set: the queue of changed cells is full, next step again
+  pha           \ A = look: the cell is an exit now. Z set: the queue of changed cells is full, next step again
   dex
   dex
   dex
@@ -550,7 +514,9 @@ becomes: pha           \ A = look: the cell is an exit now. Z set: the queue of 
   lda #1
   sta GRIDMOVED
 full: rts
-covered: lda #<THINGS  \ what will show when the trap leaves
+END-CODE
+CODE GB_UNCOVERS \ what will show when the trap leaves
+  lda #<THINGS  \ what will show when the trap leaves
   sta PTR
   lda #>THINGS
   sta PTR+1
@@ -575,29 +541,68 @@ c0: clc
   bcc c
   inc PTR+1
   bne c
-stands: pha            \ Z set: the cell's kind is A
+END-CODE
+CODE GB_OPENED \ the sceptre is gone, as IG-MARK-DEAD does it; IG-CLEAN comes next in this step
+  ldy HELD             \ the sceptre is gone, as IG-MARK-DEAD does it; IG-CLEAN comes next in this step
+  lda OSTATUS,y
+  ora #$80
+  sta OSTATUS,y
+  lda #1
+  sta IG_REMOVED
+  lda #$FF
+  sta HELD
+  sta HELD+1
+  lda #23              \ a chest opens
+  sta OLDNOISE
+  rts
+END-CODE
+CODE GB_SCEPTRE \ Z clear: he holds the sceptre
+  lda HELD+1
+  bne no
+  ldy HELD
+  lda OTYPE,y
+  cmp #$FD
+  bne no
+  lda #1
+  rts
+no: lda #0
+  rts
+END-CODE
+CODE GB_DOORX \ how far right of it the sceptre is, from 7 to the left on
   lda EXIT2_C
-  ldy EXIT2_R
-  jsr CELL_PTR
-  pla
-  ldy #0
-  cmp (PTR),y
-  rts
-times16: sta $5205
-  lda #16
-  sta $5206
-  rts
-less: sec              \ A = GTMP:TEMP less the product, FF if that is not 0-255
-  lda TEMP
-  sbc $5205
+  jsr GB_TIMES16
+  clc
+  lda OXL,y
+  adc #7
   sta TEMP
-  lda GTMP
-  sbc $5206
-  bne far
-  lda TEMP
-  rts
-far: lda #$FF
-  rts
+  lda OXH,y
+  adc #0
+  sta GTMP
+  jmp GB_LESS
+END-CODE
+CODE GB_DOORY \ how far below it, from 4 above on
+  lda EXIT2_R
+  jsr GB_TIMES16
+  clc
+  lda OYL,y
+  adc #4
+  sta TEMP
+  lda OYH,y
+  adc #0
+  sta GTMP
+  jmp GB_LESS
+END-CODE
+CODE GB_OPENS \ X = data stack, stays. Does the second way out open?
+  cmp #$82
+  bne gold
+  lda #0               \ the market: his door shows when the wall before it is gone
+  jsr GB_OTHER
+  bne no
+  lda #GB_EXIT_JUNGLE
+  jmp GB_BECOMES
+no: rts
+gold:
+  .fast GOLD-DOOR golddoor.fth rts   \ the rule: forth/stitch/golddoor.fth
 END-CODE
 CODE GB_ROLL \ A = n: A = 0 to n - 1, as IG_ROLL_REG, which is in another bank. X and Y stay
   sta $5205
