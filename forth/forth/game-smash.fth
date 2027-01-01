@@ -622,6 +622,39 @@ minus: lda #0
 no: clc
   rts
 END-CODE
+CODE TR_LINE
+  lda TV
+  and #1
+  clc
+  adc #1
+  rts
+END-CODE
+CODE TR_AHEAD \ Z clear: yes
+  lda TV
+  and #1
+  asl a
+  tay
+  lda TDX+1,y
+  bmi small
+  lda TDX,y
+  cmp #16
+  beq neither
+  bcc small
+  lda TV
+  eor #2
+  and #2
+  rts
+small: lda TV
+  and #2
+  rts
+neither: lda #0
+  rts
+END-CODE
+CODE TR_BLOCKED
+  lda TV
+  ldy #1
+  jmp TR_WALL
+END-CODE
 CODE TR_IDLE \ it waits for him
   ldy TE
   bmi rests
@@ -650,38 +683,9 @@ rests: ldx #0
   ora TK
   sta TK
   beq end
-  lda #0
-way: sta TV            \ the ways in turn
-  and #1
-  tay
-  lda TK
-  and lines,y
-  beq next
-  tya
-  asl a
-  tay
-  lda TDX+1,y
-  bmi small
-  lda TDX,y
-  cmp #16
-  beq next
-  bcc small
-  lda TV
-  cmp #2
-  bcs next
-  bcc free
-small: lda TV
-  cmp #2
-  bcc next
-free: lda TV
-  ldy #1
-  jsr TR_WALL
-  beq goes
-next: lda TV
-  clc
-  adc #1
+  .fast WHICH-WAY trap-way.fth lda TV
   cmp #4
-  bcc way
+  bcc goes
 end: rts
 goes: ldy H_BLOCKCOUNT \ five at most are under way
   ldx #0
@@ -709,7 +713,6 @@ on: lda TV
   and #15
   sta BOLDX,y
   rts
-lines: .byte 1 2
 END-CODE
 CODE TR_GO \ X = 0 or 2: A half pixels further, signed
   ldy #0
