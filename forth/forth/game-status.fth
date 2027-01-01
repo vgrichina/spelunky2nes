@@ -2,19 +2,19 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-status.fth: what the status bar has to show anew, one number a step. In bank 21.
 HEX
-CODE SAY_CHANGES \ one a step, for the NMI
-  lda HUDLEN
-  beq free
+HUD_KEYS 1 + CONSTANT HUD_KEYS1
+HUD_KEYS 2 + CONSTANT HUD_KEYS2
+HUD_KEYS 3 + CONSTANT HUD_KEYS3
+HUD_AMOUNT 1 + CONSTANT HUD_AMOUNT1
+HUD_AMOUNT 2 + CONSTANT HUD_AMOUNT2
+CODE HUD_GO \ the NMI may write Y letters at HUDAT
+  lda #$20
+  sta HUDAT+1
+  sty HUDLEN
   rts
-free: lda TALKPOS
-  beq bar
-  jmp TALK_WRITE
-bar: lda PAUSED       \ 8: the page of pause.fth, the bar stays
-  and #1
-  cmp SHOWNPAUSE
-  beq mode
-  sta SHOWNPAUSE
-  tay
+END-CODE
+CODE HUD_WORD \ LEVEL and its number, or PAUSED
+  ldy SHOWNPAUSE
   beq p0
   ldy #6
 p0: stx GSAVE
@@ -42,52 +42,19 @@ p1: sta HUDBUF+6
   lda #$57
   sta HUDAT
   ldy #8
-  jmp go
-mode: ldy SHOWNMODE    \ > above the bombs or the ropes, if B throws them
-  cpy IG_MODE
-  beq life
-  cpy #0
-  beq newone
-  lda #0               \ first the old one goes
-  sta SHOWNMODE
-  lda #$20
-  bne letter
-newone: ldy IG_MODE
-  sty SHOWNMODE
-  lda #$3E
-letter: sta HUDBUF
+  jmp HUD_GO
+words: .byte 'L' 'E' 'V' 'E' 'L' 32 'P' 'A' 'U' 'S' 'E' 'D'
+END-CODE
+CODE HUD_MARK \ A = letter, Y = 1 above the bombs, 2 above the ropes
+  sta HUDBUF
   lda marks-1,y
   sta HUDAT
   ldy #1
-  jmp go
+  jmp HUD_GO
 marks: .byte $28 $2C
-life: lda H_HP+1
-  asl a
-  lda #0
-  bcs none
-  lda H_HP
-none: cmp SHOWNHP
-  beq bomb
-  sta SHOWNHP
-  ldy #$44
-  bne two
-bomb: lda BOMBS
-  cmp SHOWNBOMBS
-  beq rope
-  sta SHOWNBOMBS
-  ldy #$48
-  bne two
-rope: lda ROPES
-  cmp SHOWNROPES
-  beq cash
-  sta SHOWNROPES
-  ldy #$4C
-two: sta N0
-  lda #0
-  sta N0+1
-  sta N0+2
-  lda #2
-number: sta NWIDTH     \ this many cells from Y on
+END-CODE
+CODE HUD_NUMBER \ N0 in A cells from Y on
+  sta NWIDTH
   sty HUDAT
   stx GSAVE
   ldy #0
@@ -99,39 +66,33 @@ pad: cpy NWIDTH
   sta HUDBUF,y
   iny
   bne pad
-go: lda #$20
-  sta HUDAT+1
-  sty HUDLEN
-  rts
-cash: ldy #2
+go: jmp HUD_GO
+END-CODE
+CODE HUD_TWO \ A = number, Y = place
+  sta N0
+  lda #0
+  sta N0+1
+  sta N0+2
+  lda #2
+  jmp HUD_NUMBER
+END-CODE
+CODE HIS_LIFE \ A = it, never below 0
+  lda H_HP+1
+  asl a
+  lda #0
+  bcs none
+  lda H_HP
+none: rts
+END-CODE
+CODE MONEY_NEW \ carry set: it has changed, and is written
+  ldy #2
 c: lda MONEY,y
   cmp SHOWNMONEY,y
   bne new
   dey
   bpl c
-  lda H_GEAR_LO
-  cmp HUD_KEYS
-  bne extras
-  lda H_GEAR_HI
-  and #15
-  cmp HUD_KEYS+1
-  bne extras
-  lda HUD_RELICS
-  cmp HUD_KEYS+2
-  bne extras
-  lda SHOWNPAUSE
-  bne extras
-  lda HELD+1
-  bpl extras
-  lda HUD_KEYS+3
-  ora HUD_ROLL_N
-  ora IG_COLLECT_COUNTER
-  ora HUD_AMOUNT
-  ora HUD_AMOUNT+1
-  ora HUD_AMOUNT+2
-  beq done
-extras: jmp TALK_WRITE
-done: rts
+  clc
+  rts
 new: ldy #2
 m: lda MONEY,y
   sta SHOWNMONEY,y
@@ -140,7 +101,11 @@ m: lda MONEY,y
   bpl m
   ldy #$50
   lda #6
-  bne number
-words: .byte 'L' 'E' 'V' 'E' 'L' 32 'P' 'A' 'U' 'S' 'E' 'D'
+  jsr HUD_NUMBER
+  sec
+  rts
+END-CODE
+CODE SAY_CHANGES \ one a step, for the NMI
+  .fast BAR-SAYS bar.fth rts   \ the rule: forth/stitch/bar.fth
 END-CODE
 DECIMAL

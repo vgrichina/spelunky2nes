@@ -1,0 +1,33 @@
+\ What the status bar says next: game-status.fth. One thing a step, the NMI writes it.
+BVAR HUDLEN  BVAR TALKPOS  BVAR PAUSED  BVAR SHOWNPAUSE  BVAR SHOWNMODE  BVAR IG_MODE
+BVAR SHOWNHP  BVAR BOMBS  BVAR SHOWNBOMBS  BVAR ROPES  BVAR SHOWNROPES
+BVAR H_GEAR_LO  BVAR H_GEAR_HI  BVAR HUD_RELICS  BVAR HUD_KEYS  BVAR HUD_KEYS1  BVAR HUD_KEYS2  BVAR HUD_KEYS3
+BVAR HELD_HI  BVAR HUD_ROLL_N  BVAR IG_COLLECT_COUNTER  BVAR HUD_AMOUNT  BVAR HUD_AMOUNT1  BVAR HUD_AMOUNT2
+PRIM TALK_WRITE -      \ the next letters of a message, or his things
+PRIM HUD_WORD -        \ LEVEL and its number, or PAUSED
+PRIM HUD_MARK AY-      \ a letter above the bombs (1) or the ropes (2)
+PRIM HUD_TWO AY-       \ a number of two digits at this place
+PRIM HIS_LIFE -A       \ never below 0
+PRIM MONEY_NEW -C      \ true: it has changed, and is written
+: MARKS  ( -- )        \ > above the bombs or the ropes, if B throws them; first the old one goes
+  SHOWNMODE C@ IF  $20 SHOWNMODE C@ HUD_MARK  0 SHOWNMODE C!  EXIT  THEN
+  IG_MODE C@ SHOWNMODE C!  $3E IG_MODE C@ HUD_MARK ;
+: GOES-ON? ( -- f )    \ something in the bar has to go on changing
+  SHOWNPAUSE C@ HUD_KEYS3 C@ OR  HUD_ROLL_N C@ OR  IG_COLLECT_COUNTER C@ OR
+  HUD_AMOUNT C@ OR  HUD_AMOUNT1 C@ OR  HUD_AMOUNT2 C@ OR  0<> ;
+: THINGS               \ what he wears, holds or has just earned
+  H_GEAR_LO C@ HUD_KEYS C@ = 0= IF  TALK_WRITE EXIT  THEN
+  H_GEAR_HI C@ 15 AND HUD_KEYS1 C@ = 0= IF  TALK_WRITE EXIT  THEN
+  HUD_RELICS C@ HUD_KEYS2 C@ = 0= IF  TALK_WRITE EXIT  THEN
+  HELD_HI C@ C>S 0< 0= IF  TALK_WRITE EXIT  THEN
+  GOES-ON? IF TALK_WRITE THEN ;
+: BAR-SAYS
+  HUDLEN C@ IF EXIT THEN
+  TALKPOS C@ IF TALK_WRITE EXIT THEN
+  PAUSED C@ 1 AND SHOWNPAUSE C@ = 0= IF  PAUSED C@ 1 AND SHOWNPAUSE C!  HUD_WORD EXIT  THEN   \ 8: the page of pause.fth, the bar stays
+  SHOWNMODE C@ IG_MODE C@ = 0= IF  MARKS EXIT  THEN
+  HIS_LIFE SHOWNHP C@ = 0= IF  HIS_LIFE SHOWNHP C!  SHOWNHP C@ $44 HUD_TWO EXIT  THEN
+  BOMBS C@ SHOWNBOMBS C@ = 0= IF  BOMBS C@ SHOWNBOMBS C!  BOMBS C@ $48 HUD_TWO EXIT  THEN
+  ROPES C@ SHOWNROPES C@ = 0= IF  ROPES C@ SHOWNROPES C!  ROPES C@ $4C HUD_TWO EXIT  THEN
+  MONEY_NEW IF EXIT THEN
+  THINGS ;
