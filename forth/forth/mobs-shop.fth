@@ -772,7 +772,7 @@ lady: jsr MFINDS         \ she, or the next one that is touched
 none: clc
   rts
 END-CODE
-CODE MBULLET
+CODE BULLET_SWEEPS \ moves it; MP0 .. MP5 = the box that it swept
   lda #$10
   jsr MLOAD
   lda MXL
@@ -821,9 +821,9 @@ p: dec MP0,x
   pla
   sta MP5
   ldx MOWN
-  jsr MINHERO
-  bcc him
-  jmp MAWAY
+  rts
+END-CODE
+CODE BULLET_MEETS \ carry set: it hit a creature
 him: jsr MBOXES
   stx MOWN
   lda OEXTRA,x
@@ -835,16 +835,8 @@ any: ldy #0
   jsr MFINDS
   bcs hits
 nobody: ldx MOWN
-  lda MCL
-  ora MCR
-  ora MCT
-  ora MCB
-  bne out
-  lda MTIME,x
-  cmp #101
-  bcs out
-  dec MFATE
-out: rts
+  clc
+  rts
 hits: lda MXL
   sta MP0
   lda MXH
@@ -882,7 +874,19 @@ vy: sta OVYH,x
 done: ldx MOWN
   lda #1
   sta MFATE
+  sec
   rts
+END-CODE
+CODE BULLET_STOPS \ at a wall
+  rts
+END-CODE
+CODE MBULLET \ the rule: forth/stitch/bullet.fth
+  jsr BULLET_SWEEPS
+  jsr MINHERO
+  bcc him
+  jmp MAWAY
+him:
+  .fast BULLET bullet.fth rts
 END-CODE
 
 \ --- shopkeeper ---

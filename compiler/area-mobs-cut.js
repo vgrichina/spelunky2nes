@@ -105,8 +105,7 @@ END-CODE
   // a bullet asks bank 67, GB_BULLET, whom it hits: carry clear nobody, X = its own slot: one of banks 40-45, all is done. DFB8: compiler/area-beasts.js
   edit(F + 'mobs-shop.fth', 'him: jsr MBOXES\n  stx MOWN\n', 'him: stx MOWN\n  lda AREA_NUMBER\n  beq mines\n  jsr $DFB8\n  bcc nobody\n  cpx MOWN\n  bne hits\n  beq done\nmines: jsr MBOXES\n');
   // Solid contact is behind the hero and creature hit paths. DFE1 goes to FX_IMPACT.
-  edit(F + 'mobs-shop.fth', '  ora MCB\n  bne out\n  lda MTIME,x\n  cmp #101', '  ora MCB\n  bne solid\n  lda MTIME,x\n  cmp #101');
-  edit(F + 'mobs-shop.fth', '  dec MFATE\nout: rts\nhits: lda MXL\n', '  dec MFATE\nout: rts\nsolid: jmp $DFE1\nhits: lda MXL\n');
+  edit(F + 'mobs-shop.fth', 'CODE BULLET_STOPS \\ at a wall\n  rts\n', 'CODE BULLET_STOPS\n  jmp $DFE1\n');
 } else {
   const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth'), shop = f('mobs-shop.fth');
   let base = mobs.slice(0, mobs.indexOf('\\ === bank 15 only ==='));
