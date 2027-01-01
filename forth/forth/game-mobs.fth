@@ -374,6 +374,12 @@ END-CODE
 CODE NEW_ONE \ X = slot of a creature that sleeps or begins in the next step. One that hung became a spider, bones a skeleton: a bomb with paste falls off
   .fast NEW-ONE newone.fth rts   \ the rule: forth/stitch/newone.fth
 END-CODE
+CODE NOT_HELD \ X = slot; not 0: he does not hold it
+  jmp IN_HAND
+END-CODE
+CODE MAN_LIST \ X = slot of a caveman: GTMP is his picture list
+  .fast MAN-LOOK manlook.fth rts   \ the rule: forth/stitch/manlook.fth
+END-CODE
 CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list for DRAW-SPRITES
   lda OFL,x
   and #2
@@ -451,68 +457,9 @@ skeleton: ldy #24
   ldy #23
   bne have
 caveman: jsr COUNT_BODY
-  jsr IN_HAND
-  bne loose
-  ldy #60
-  lda OHP,x
-  beq body
-  bpl have
-body: iny
-  bne have
-loose: ldy #11
-  lda OXF,x
-  cmp #2
-  beq have
-  bcs down
-  ldy #9
-  lda OVXL,x
-  ora OVXH,x
-  beq have
-  iny
-  bne have
-down: cmp #99
-  beq dead
-  lda OVXL,x
-  ora OVXH,x
-  bne flies
-  lda OHP,x
-  beq flies
-  bmi flies
-  ldy #13
-  lda CPIC,x
-  cmp #11
-  beq have
-  cmp #13
-  beq have
-  dey
-  bne have
-flies: lda OEXTRA,x
-  bpl low
-  ldy #14
-  lda OVYH,x
-  bmi have
-  iny
-  bne have
-low: ldy #16
-  lda OVXL,x
-  ora OVXH,x
-  bne have
-  iny
-  bne have
-dead: ldy #25
-  lda OVYH,x
-  bmi have
-  iny
-  ora OVYL,x
-  bne have
-  iny
-  lda OVXH,x
-  bmi have
-  iny
-  ora OVXL,x
-  bne have
-  iny
-  bne have
+  jsr MAN_LIST
+  ldy GTMP
+  jmp have
 n3: cmp #T_SHOPKEEPER
   bne n4
   jsr KEEPER_LIST
