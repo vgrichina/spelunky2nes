@@ -443,109 +443,41 @@ qb: lda #AT_PSYCHICWAVE
   sta MXL
   rts
 END-CODE
-CODE ABOSS \ the boss in slot X. A = 0: done
-  lda #16
-  jsr MLOAD
-  lda #8
-  tay
-  jsr ASOLID
-  bcc a1
-  lda #0
-  sta OHP,x
-a1: lda OHP,x
-  beq dying
-  bpl a2
-dying: lda MSTAT,x
-  cmp #99
-  beq a2
-  jsr ABOSSDIES
-a2: lda #154
-  jsr MFALL
-  jsr MSLOW
-  jsr AONFLOOR
-  bcc a3
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-a3: lda MSTAT,x
-  bne a4
-  sta OVXL,x
-  sta OVXH,x
-a4: jsr AMOVE
-  jsr AOUT
+CODE ABOSSTIMES \ how long his pictures stay
+  .byte 80 100 180 20
+END-CODE
+CODE BOSS_GAPS \ from his picture to the hero: MAX, MAY; bit 7 of AREC: far away
   jsr ABIGGAPS
-  ror AREC             \ bit 7: far away
-  lda AYA,x
-  beq may
-  dec AYA,x
-  jmp touch
-may: lda MSTAT,x
-  cmp #99
-  beq touch
-  lda H_DEAD
-  ora H_STUN
-  ora H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne touch
+  ror AREC
+  rts
+END-CODE
+CODE BOSS_NEAR \ carry clear: nearer than 96
   bit AREC
-  bmi touch
+  bmi far
   lda MAX
   cmp #96
-  bcs touch
+  bcs out
   lda MAY
   cmp #96
-  bcs touch
+  bcs out
   jsr MSQUARE
-  cmp #$24             \ nearer than 96
-  bcs touch
-  jsr ASENDS
-  lda #48              \ sndPsychic
-  sta OLDNOISE
-  lda #36              \ oPsychicCreate
-  ldy #16
-  jsr AFX_AT
-  lda #100
-  sta AYA,x
-touch: bit AREC
-  bmi pics
+  cmp #$24
+out: rts
+far: sec
+  rts
+END-CODE
+CODE BOSS_MEETS \ carry set: the pictures touch
+  clc
+  bit AREC
+  bmi out
   lda MAX
   ora MAY
-  bne pics
-  lda #8
-  jsr ASTOMPED
-  bcc side
-  jsr MSTOMP
-  lda MT
-  jsr ALESS
-  jmp pics
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne pics
-  lda MSTAT,x
-  cmp #99
-  beq pics
-  jsr ABITEUP
-pics: ldy APIC,x
-  lda #5
-  cpy #AP_ALIENBOSS+1  \ hurt: faster
-  bne slow
-  lda #16
-slow: clc
-  adc AYB,x
-  cmp lengths-AP_ALIENBOSS,y
-  bcc counts
-  sbc lengths-AP_ALIENBOSS,y
-  cpy #AP_ALIENBOSS+2
-  bne n1
-  inc APIC,x
-  inc AOFF
-n1: cpy #AP_ALIENBOSS+1
-  bne counts
-  dec APIC,x
-counts: sta AYB,x
-  lda #0
-  rts
-lengths: .byte 80 100 180 20
+  bne out
+  sec
+out: rts
+END-CODE
+CODE ABOSS \ the rule: forth/stitch/boss.fth. A = 0: done
+  .fast ALIEN-BOSS boss.fth rts
 END-CODE
 CODE AWAVES \ a door for the game: he uses the sceptre, a wave 12 before him, 2 above his middle. Carry clear: there is no room. X stays
   txa
@@ -594,6 +526,8 @@ CODE AKINGS \ the creature in slot X. A = 0: done
   jsr AKING
   lda #0
   rts
-n1: jmp ABOSS
+n1: jsr ABOSS
+  lda #0
+  rts
 END-CODE
 DECIMAL
