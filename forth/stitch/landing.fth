@@ -1,0 +1,20 @@
+\ What the hero's last move ran into: floor, ceiling, wall, or nothing below him any more. hero.fth
+\ H_COL: 1 left, 2 right, 4 above, 8 floor, 16 ladder, 32 top of a ladder. H_STATE: 10 to 13 on the ground, 11 runs, 15 jumps, 16 falls.
+BVAR H_COL  BVAR H_CONTACT  BVAR H_STATE  BVAR H_GEAR_LO
+WVAR H_AY  WVAR H_GRAV  WVAR H_VX  WVAR H_VY  WVAR H_FACE
+PRIM H_IS_GROUND -N  PRIM H_GEAR_WALK_OFF -  PRIM H_HITS_CEILING -
+: FEELS-FLOOR    0 H_CONTACT C!
+  H_COL C@ 8 AND IF 1 H_CONTACT C! EXIT THEN
+  H_COL C@ 48 AND 32 = IF 1 H_CONTACT C! THEN ;
+: COMES-DOWN     \ in the air: gravity, until he stands
+  H_STATE C@ 15 U< IF EXIT THEN  H_STATE C@ 17 U< 0= IF EXIT THEN
+  H_GRAV @ H_AY +!
+  H_CONTACT C@ 0= IF EXIT THEN  H_VY @ 0< IF EXIT THEN
+  0 H_VY !  0 H_AY !  11 H_STATE C! ;
+: STOPS-FALLING  H_COL C@ 16 AND IF EXIT THEN  H_COL C@ 40 AND IF 0 H_VY ! THEN ;
+: WALKS-OFF      H_CONTACT C@ IF EXIT THEN  H_IS_GROUND 0= IF EXIT THEN
+  16 H_STATE C!  256 H_AY +!  H_GEAR_LO C@ 26 AND IF H_GEAR_WALK_OFF THEN ;
+: BUMPS-HEAD     H_COL C@ 4 AND 0= IF EXIT THEN  H_STATE C@ 15 = IF H_HITS_CEILING THEN ;
+: BUMPS-WALL     \ only the one he looks at
+  H_FACE @ 0< IF  H_COL C@ 1 AND IF 0 H_VX ! THEN  ELSE  H_COL C@ 2 AND IF 0 H_VX ! THEN  THEN ;
+: LANDING        FEELS-FLOOR  COMES-DOWN  STOPS-FALLING  WALKS-OFF  BUMPS-HEAD  BUMPS-WALL ;

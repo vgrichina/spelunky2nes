@@ -3451,76 +3451,13 @@ setvx: sta H_VX+1
   sta H_LADDER
 done: rts
 END-CODE
-CODE H_LAND
-  lda H_COL
-  and #8
-  bne contact
-  lda H_COL
-  and #48
-  cmp #32
-  bne no_contact
-contact: lda #1
-  bne store
-no_contact: lda #0
-store: sta H_CONTACT
-  lda H_STATE
-  sec
-  sbc #15
-  cmp #2
-  bcs clear_vertical
-  lda H_AY
-  clc
-  adc H_GRAV
-  sta H_AY
-  lda H_AY+1
-  adc H_GRAV+1
-  sta H_AY+1
-  lda H_CONTACT
-  beq clear_vertical
-  lda H_VY+1
-  bmi clear_vertical
-  lda #0
-  sta H_VY
-  sta H_VY+1
-  sta H_AY
-  sta H_AY+1
-  lda #11
-  sta H_STATE
-clear_vertical:
-  lda H_COL
-  and #16
-  bne walk_off
-  lda H_COL
-  and #40
-  beq walk_off
-  lda #0
-  sta H_VY
-  sta H_VY+1
-walk_off:
-  lda H_CONTACT
-  bne ceiling
-  jsr H_IS_GROUND
-  bcs ceiling
-  lda #16
-  sta H_STATE
-  inc H_AY+1
-  lda H_GEAR_LO
-  and #26
-  beq ceiling
-  jsr H_GEAR_WALK_OFF
-ceiling:
-  lda H_COL
-  and #4
-  beq wall
-  lda H_STATE
-  cmp #15
-  bne wall
+CODE H_HITS_CEILING \ 0.3 of his speed, downwards
   lda #1
   jsr H_MULVY
   sta H_VY
   sty H_VY+1
   cpy #128
-  bcc wall
+  bcc done
   lda #0
   sec
   sbc H_VY
@@ -3528,20 +3465,10 @@ ceiling:
   lda #0
   sbc H_VY+1
   sta H_VY+1
-wall:
-  lda H_FACE+1
-  bmi left
-  lda H_COL
-  and #2
-  bne stop
-  rts
-left: lda H_COL
-  and #1
-  beq done
-stop: lda #0
-  sta H_VX
-  sta H_VX+1
 done: rts
+END-CODE
+CODE H_LAND \ the rule: forth/stitch/landing.fth
+  .fast LANDING landing.fth rts
 END-CODE
 CODE H_CENTER_FLAGS \ web flag at hero origin, skip a window with no webs.
   lda H_WIN_SAFE
