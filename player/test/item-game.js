@@ -860,6 +860,15 @@ if(process.argv.includes('--shop')){
     took(test('second roll of a die',store([keeper(6,3),T('dice',4,2),T('dice',5,3),T('mitt',6,2)]),22,1,w=>{stand(w,70);w.bet=1500;w.objects.find(o=>o.type==='dice').rolled=true;},(i,w)=>i>250?null:w.held?i%5===0?B:0:i%30===0?DOWN|B:0),
         w=>{if(w.thiefLevel)assert.equal(w.thiefLevel,2);});
     took(test('die carried out',store([keeper(6,3),T('dice',9,2),T('dice',5,3),T('mitt',6,2)]),22,1,w=>stand(w,154),[DOWN|B,0,...hold(60,RIGHT)]),w=>assert.equal(w.thiefLevel,2));
+    for(const gone of [0,128]){ // what wakes when no shopkeeper is left has no price, only a prize stays one, and a die keeps its face: item-price.fth. This ROM wakes a whole level at once, so they are put in here; it does not adopt the ankh, the game does
+        const {n}=test('wakes, no shopkeeper left '+gone,store([keeper()]),31,1,w=>stand(w,60),hold(2));if(!n)continue;
+        const late=[['mitt',1,gone?0:1],['pistol',2,gone?3:2],['dice',5,5],['rock',0,0]];write(n,M.void,gone);
+        late.forEach(([type,extra],i)=>{const s=50+i;assert.equal(getField(n,'OTYPE',s),0,'a free slot');
+            for(const f of ['OANIM','OFRAME','OSTATUS','OHP'])putField(n,f,s,0);for(const f of ['OVXL','OVYL'])setFieldWord(n,f,s,0);
+            setFieldWord(n,'OXL',s,40+20*i);setFieldWord(n,'OYL',s,152);putField(n,'OFL',s,1);putField(n,'OSOURCE',s,0);putField(n,'OEXTRA',s,extra);putField(n,'OTYPE',s,typeId(type));});
+        write(n,sym.ITEM_EPOCH,(read(n,sym.ITEM_EPOCH)+1)&255);command(n,2,0);
+        late.forEach(([type,,want],i)=>{assert.ok(getField(n,'OFL',50+i)&16,type+' has woken');assert.equal(getField(n,'OANIM',50+i),want,`price of ${type}, mark ${gone}`);});
+    }
     took(test('far outside',store([keeper(1,8),[THING.pistol,36,9,1]]),72,1,w=>stand(w,60),Array(30).fill(0)),w=>assert.ok(w.objects.find(o=>o.type==='pistol').cost&&!w.thiefLevel)); // nobody sees it: it keeps its price
     for(const prize of ['pistol','shotgun','machete','mattock'])for(const facing of [1,-1]){ // a prize after the shopkeeper got angry is free, and stays in his hands outside
         const w=test('free prize '+prize+facing,store([keeper(8,8),T(prize,4,2)]),71,1,w=>{stand(w,w.objects.find(o=>o.type===prize).x);w.money=0;w.hero.facing=facing;const k=w.objects.find(o=>o.type==='shopkeeper');k.angered=true;for(const o of w.objects)if(o.cost){o.cost=0;o.forSale=false;}},[DOWN|B,...Array(40).fill(0)]);
