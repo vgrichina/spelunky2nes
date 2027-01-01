@@ -753,12 +753,8 @@ FAST: FX_SWIM_FRAME \ once per eight steps, alternate the hero and visible swimm
   ELSE IT_PIRANHA FX_SWIMMER IF  8 8 AT FX_WET IF FX_AT_IT BUBBLE THEN THEN THEN
   SAME-X ;
 
-CODE FX_ICE_DRIP \ one visible cell every four steps. Walk across columns before advancing a row.
-  lda GIVEN
-  beq done
-  lda SPARE
-  cmp #9
-  bcc done
+1527 CONSTANT DRIP_ON  \ FX_ORIGIN+3, until the drip has its place
+CODE DRIP_CELL \ one visible cell every four steps. Walk across columns before advancing a row. Carry set: DRIP_ON = its kind. X stays
   lda CAMX+1
   sta PTR
   lda CAMX
@@ -793,36 +789,35 @@ CODE FX_ICE_DRIP \ one visible cell every four steps. Walk across columns before
   .end
   ora PTR
   cmp #14
-  bcs done
+  bcs none
   clc
   adc FX_ORIGIN+2
   sta FX_ORIGIN+2
   tay
   lda FX_ORIGIN
   jsr CELL_PTR
-  bcc done
+  bcc none
   ldy #0
   lda (PTR),y
-  cmp #IK_ICEBOTTOM
-  beq lip
-  cmp #IK_THINICE
-  beq thin
-  cmp #IK_ICE
-  bne done
+  sta DRIP_ON
+  rts                  \ carry is set
+none: clc
+  rts
+END-CODE
+CODE DRIP_UNDER \ carry set: the cell under it is empty. X stays
   ldy FX_ORIGIN+2
   iny
   lda FX_ORIGIN
   jsr CELL_PTR
-  bcc done
+  bcc no
   ldy #0
   lda (PTR),y
-  bne done
-  lda #15
-  bne place
-lip: lda #4
-  bne place
-thin: lda #9
-place: pha
+  beq no                \ empty: carry is still set
+  clc
+no: rts
+END-CODE
+CODE DRIP_FALLS \ A = pixels below the top of that cell. X stays
+  pha
   lda FX_ORIGIN+2
   jsr origin
   sty FX_ORIGIN+3
@@ -851,7 +846,9 @@ origin: pha
   asl a
   .end
   rts
-done: rts
+END-CODE
+CODE FX_ICE_DRIP
+  .fast DRIPS drip.fth rts   \ the rule: forth/stitch/drip.fth
 END-CODE
 
 FAST: FX_GIFT \ the first equipment gift, above the right half of the altar
