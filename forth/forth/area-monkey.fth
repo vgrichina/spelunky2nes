@@ -122,6 +122,7 @@ next: dey
 no: clc
 yes: rts
 END-CODE
+71D8 CONSTANT IG_HELD \ as in item-rules.fth; low byte $FF: nothing
 CODE ATHROWS \ every fourth step it looks for a thing that touches it, and throws it
   lda H_TIME
   stx AMINE
@@ -156,7 +157,9 @@ next: lda OFL,x
   bne loop
 end: ldx AMINE
 out: rts
-thing: ldy OTYPE,x
+thing: cpx IG_HELD    \ not what he holds: oMonkey.gml 360
+  beq next
+  ldy OTYPE,x
   beq next
   tya
   lsr a
