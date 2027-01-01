@@ -797,21 +797,18 @@ DECIMAL
   ARMS-STOP ;
 : ARMS-FLIGHT ( slot -- ) DUP OTYPE + C@ 230 = IF ARMS-BULLET ELSE ARMS-WEBBALL THEN ;
 HEX
-CODE ARMS-FLYING ( -- slot|-1 ) \ the next from ARMS_AT + 2 on: a bullet that is near a jar or a skull, or a web ball that still flies
-  dex
-  dex
-  stx IG_TMP
+CODE ARMS_UP \ carry set: X = the next of the creatures, from ARMS_AT + 2 on
   ldy ARMS_AT+2
-loop: cpy $70D8
+  cpy $70D8
   bcs none
   ldx $7030,y
-  iny
-  lda OTYPE,x
-  cmp #$E5
-  beq web
-  cmp #$E6
-  bne loop
-  sty ARMS_AT+2
+  inc ARMS_AT+2
+  sec
+  rts
+none: clc
+  rts
+END-CODE
+CODE ARMS_JARS \ the jars and skulls into MI_KEEP, ARMS_AT + 3 of them, once in a scan. X stays
   stx IG_BEST
   ldy ARMS_AT+3
   cpy #$FF
@@ -835,9 +832,11 @@ one: lda OSTATUS,y
   cpy #$3B
   bcc order
 made: inc ARMS_AT+3
-  ldy ARMS_AT+3
-  ldx IG_BEST
-listed: lda OYL,x
+listed: ldx IG_BEST
+  rts
+END-CODE
+CODE ARMS_PASSES \ carry clear: the bullet in slot X is near one of them, and no brick comes first. X stays
+  lda OYL,x
   sec
   sbc #7               \ a jar reaches 6 up and down and 4 to the sides, a skull 4; one more for the part of a pixel
   sta IG_X
@@ -864,6 +863,7 @@ same: lda #0
 wide: clc
   adc #$A
   sta IG_SIDE
+  ldy ARMS_AT+3
 near: dey
   bmi far
   ldx MI_KEEP,y
@@ -897,30 +897,22 @@ across:
   lda #$9A
   ldy #$E1
   jsr IG_FAR           \ a brick contact comes before the jar or skull
-  bcs far
-  lda IG_BEST
-  bpl found
-far: ldy ARMS_AT+2
-  jmp loop
-web: lda OVXL,x
-  ora OVXH,x
-  ora OVYL,x
-  ora OVYH,x
-  bne flies
-  lda OTIMERL,x
-  cmp #6
-  bcc loop
-flies: sty ARMS_AT+2
-  txa
-found: ldy #0
-  beq result
-none: lda #$FF
-  tay
-result: ldx IG_TMP
-  sta 0,x
-  sty 1,x
+  ldx IG_BEST
+  rts
+far: sec
+  ldx IG_BEST
   rts
 END-CODE
+PRIM ARMS_UP -C  PRIM ARMS_JARS -  PRIM ARMS_PASSES -C  BFIELD OTIMERL
+FAST: FLYING \ the next bullet that is near a jar or a skull, or web ball that flies or has lain for 6 steps
+  BEGIN ARMS_UP WHILE
+    $E6 IT? IF  ARMS_JARS  ARMS_PASSES 0= IF EXIT THEN  THEN
+    $E5 IT? IF
+      OVXL C@ OVXH C@ OR OVYL C@ OR OVYH C@ OR IF EXIT THEN
+      OTIMERL C@ 6 U< 0= IF EXIT THEN
+    THEN
+  REPEAT NOTHING ;
+FAST: ARMS-FLYING ( -- slot|-1 ) WALK FLYING GIVE ;
 DECIMAL
 : ARMS-BUSY
   IG_BOW C@ IF ARMS-BOW THEN
