@@ -452,51 +452,18 @@ again: lda IDOLOUT
 none: rts
 END-CODE
 HEX
-CODE CLIMBS \ scripts/characterSprite.gml 185-191: his picture on a rope is another one, with Down a third: ANIM, for POSE
-  lda FX_DUST
-  bne effects
-  lda OLDHP
-  sec
-  sbc H_HP
-  beq wet
-  cmp #99
-  bcc effects
-wet: lda ASWIM
-  cmp FX_SWAM
-  beq bubbles
-effects: jsr FX_HERO
-  jmp pose
-bubbles: lda LTIME
-  and #3
-  bne pose
-  lda AREA_NUMBER
-  cmp #2
-  bne swim
-  jsr FX_ICE_DRIP
-  jmp pose
-swim: cmp #1
-  bne pose
-  lda LTIME
-  and #7
-  bne pose
-  lda GIVEN
-  beq pose
-  jsr FX_SWIM_FRAME
-pose: jsr FX_KAPALA
-  lda GHOST_LOOT_WAITING
-  beq rope
+A_ROPEDOWN 1 - CONSTANT A_ROPE
+CODE LOOT_GEMS
   txa
   pha
   ldx #$FF              \ give a diamond its slot when one has opened up
   jsr GHOST_GEMS
   pla
   tax
-rope: lda H_STATE
-  cmp #14
-  bne no
+  rts
+END-CODE
+CODE ON_ROPE \ carry set: it is a rope he climbs, not a ladder
   stx XSAVE
-  lda H_ROPECOUNT
-  beq ladder
   ldx #3
 l: lda H_X,x
   sta BOX,x
@@ -504,20 +471,15 @@ l: lda H_X,x
   sta BOXSIZE,x
   dex
   bpl l
+  inx
   stx H_HIT
-  inc H_HIT
   jsr H_ROPE_HIT
-  lda H_HIT
-  beq ladder
-  ldy #A_ROPEDOWN
-  lda IN
-  and #4
-  bne down
-  dey
-  bne down
-ladder: ldy #A_CLIMB
-down: sty ANIM
   ldx XSAVE
-no: rts
+  lda H_HIT
+  cmp #1
+  rts
 one: .byte 1 0 1 0
+END-CODE
+CODE CLIMBS
+  .fast CLIMB climb.fth rts   \ the rule: forth/stitch/climb.fth
 END-CODE
