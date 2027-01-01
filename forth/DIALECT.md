@@ -82,3 +82,8 @@ the files above come first. Without creature fields and calls it keeps its value
 | `0<> XOR INVERT C>S` | missing | some | everywhere |
 | `BFIELD WFIELD BVAR WVAR PAIR PRIM` | missing, `now.js` rewrote the text | yes | everywhere; `now.js` is gone |
 | `INLINE CALLED` | missing | yes | accepted; no effect outside stitch |
+
+## Running on from one `CODE` word into the next
+
+It works only if both words are used somewhere (a release build leaves out the others) and nothing needs A in between: the header
+before each word is the bytes `05 00`, which the 6502 runs as `ora $00`. A, N and Z change; X, Y, carry and V stay.

@@ -323,16 +323,21 @@ CODE MSTOPS
   rts
 END-CODE
 CODE GIANT_DIES
+  ldy #8               \ on into the next word; its header changes A, not Y
+END-CODE
+CODE GDIES_AT \ Y = how low its middle is
+  sty MAY
   lda #16
   sta MAX
-  lda #8
-  sta MAY
   jmp MGIANTDIES
 END-CODE
 CODE GIANT_SEES \ carry set: less than 120 between it and the hero. Needs MDIST
   ldy #0
   jsr MGAPS
-  lda #120
+  ldy #120             \ on into the next word; its header changes A, not Y and carry
+END-CODE
+CODE GNEAR_IN \ after MGAPS, with its carry: carry set if the gap is less than Y
+  tya
   bcc near
   clc
   rts
@@ -352,87 +357,37 @@ END-CODE
 CODE MGIANTSTEP
   .fast GIANT giant.fth rts
 END-CODE
-CODE MGIANTHANGS \ until the hero is under it, or it was hurt. Then the same slot becomes a giant spider, made last
-  lda #0
-  jsr MLOAD
-  lda MFY              \ inside something at (x+16, y+8)
-  and #8
-  bne low
-  lda MW0
-  and #$02
-  bne dies
-  beq in
-low: lda MW1
-  and #$20
-  bne dies
-in: lda MNB
-  beq free
-  lda #16
-  ldy #8
-  jsr MPOINT
-  bcc free
-dies: lda #16
-  sta MAX
-  lda #24
-  sta MAY
-  jmp MGIANTDIES
-free: lda OHP,x
-  cmp #10
-  bcc drops
-  lda MW0              \ the cell above
-  and #$40
-  bne hero
-  lda MNB
-  beq drops
-  lda #0
-  ldy #$F0
-  jsr MPOINT
-  bcc drops
-hero: jsr MDIST
-  lda MDXH             \ x + 9 .. x + 23
-  bne stays
-  lda MDXL
-  sec
-  sbc #9
-  cmp #15
-  bcs stays
-  lda MDYH
-  bne stays
-  lda MDYL
-  beq stays
+CODE GHANG_DIES
+  ldy #24
+  jmp GDIES_AT
+END-CODE
+CODE GHANG_NEAR \ carry set: the hero is nearer than 90
   ldy #3
   jsr MGAPS
-  bcs stays
-  lda #90
-  jsr MWITHIN
-  bcs drops
-stays: lda #24
-  sta MAY
-  lda #0
-  ldy #3
-  jmp MGTOUCH
-drops: jsr MSPITS
+  ldy #90
+  jmp GNEAR_IN
+END-CODE
+CODE GHANG_BORN \ the same slot becomes a giant spider, made in this step
+  jsr MSPITS
   lda #10
   sta MHITG
-  lda #MT_GIANT
-  sta OTYPE,x
-  lda #$0A
   sta OFL,x
   sta OSTATUS,x
+  lda #MT_GIANT
+  sta OTYPE,x
   lda #$FF
   sta OSOURCE,x
   lda #1
   sta OFACE,x
-  lda #0
+  jsr MSTOPS           \ what a bullet gave it is lost. A = 0
   sta MSTAT,x
   sta MTIME,x
-  sta OVXL,x           \ what a bullet gave it is lost
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
   lda #2
   sta MFATE
   rts
+END-CODE
+CODE MGIANTHANGS
+  .fast GIANT-HANGS gianthang.fth rts   \ the rule: forth/stitch/gianthang.fth
 END-CODE
 
 \ --- web ball ---
