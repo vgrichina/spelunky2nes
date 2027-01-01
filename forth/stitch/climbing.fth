@@ -1,0 +1,20 @@
+\ The hero on a ladder or rope. hero.fth, before his step. H_STATE: 10 stands, 14 climbs, 15 jumps, 16 falls.
+\ H_INPUT: 1 right, 2 left, 4 down, 8 up. H_TEST_MASK: 4 ladder, 8 its top. H_LADDER: steps until he can take hold again.
+BVAR H_STATE  BVAR H_LADDER  BVAR H_TEST_MASK  BVAR H_INPUT  BVAR H_COL  BVAR H_JP  BVAR H_WHIPPING
+WVAR H_AY  WVAR H_VX  WVAR H_FACE  WVAR H_RELEASED  WVAR H_JTIME
+PRIM H_POINT_REG AY-T  PRIM H_ALIGN_X -  PRIM H_GEAR_DISARM -
+: TURNS          H_INPUT C@ 2 AND IF 65535 H_FACE ! EXIT THEN  H_INPUT C@ 1 AND IF 1 H_FACE ! THEN ;
+: CLIMBS         \ up if it goes on there, else down, and off its lower end
+  H_INPUT C@ 8 AND IF  12 H_TEST_MASK C!  0 248 H_POINT_REG IF 154 H_AY -! EXIT THEN  THEN
+  H_INPUT C@ 4 AND 0= IF EXIT THEN
+  12 H_TEST_MASK C!  0 8 H_POINT_REG IF 154 H_AY +! ELSE 16 H_STATE C! THEN
+  H_COL C@ 8 AND IF 10 H_STATE C! THEN ;
+: LEAPS          \ off it, to the side that is held
+  H_JP C@ 0= IF EXIT THEN  H_WHIPPING C@ IF EXIT THEN
+  H_INPUT C@ 2 AND IF 64512 H_VX ! ELSE  H_INPUT C@ 1 AND IF 1024 H_VX ! ELSE 0 H_VX ! THEN  THEN
+  1024 H_AY -!  15 H_STATE C!  0 H_RELEASED !  0 H_JTIME !  5 H_LADDER C! ;
+: CLIMBING
+  H_STATE C@ 14 = 0= IF  H_LADDER C@ IF H_LADDER C@ 1- H_LADDER C! THEN  EXIT THEN
+  H_GEAR_DISARM  10 H_LADDER C!
+  4 H_TEST_MASK C!  0 0 H_POINT_REG IF H_ALIGN_X THEN
+  TURNS  CLIMBS  LEAPS ;
