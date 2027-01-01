@@ -989,12 +989,14 @@ CODE SECOND_FRAMES \ those of the boulder, the heads, dollars, poofs. Keeps X, Y
   sta $5116
 there: rts
 END-CODE
-CODE PUT_COMPASS \ scrDrawHUD.gml:52-74. Targets are the exit's top-left corner, or the Olmec door.
+FACING CONSTANT COMPASS_TURN
+CODE COMPASS_AIMS \ carry set: SPRX, SPRY = the place of the exit in the picture
   lda HLEVEL
   cmp #16
   beq olmec
   lda HEND
   bpl exit
+  clc
   rts
 exit: lda HEND+1
   jsr tile
@@ -1022,62 +1024,9 @@ project: sec
   lda SPRY+1
   sbc BASEY+1
   sta SPRY+1
-  ldx #0
   sty SPRX+1
-  tya
-  beq span
-  bmi left
-right: ldx #$40
-  lda #0
-  sta SPRX
-  lda #1             \ the mirrored piece is eight pixels left of its origin
-  bne side
-span: lda SPRX
-  cmp #241
-  bcs right
-  lda SPRY+1
-  bmi none
-  bne down
-  lda SPRY
-  cmp #240
-  bcc none
-down: lda SPRX
-  cmp #4
-  bcs bottom
-  lda #4             \ the tile starts four pixels right of the origin
-  sta SPRX           \ the leftmost eight pixels are masked by the PPU
-bottom: lda #204
-  ldy #F_COMPASS_DOWN
-  bne draw
-left: lda #8
-  sta SPRX
-  lda #0
-side: sta SPRX+1
-  lda SPRY+1
-  bmi top
-  bne corner
-  lda SPRY
-  cmp #240
-  bcs corner
-  cmp #19
-  bcc top
-  cmp #210
-  bcc across
-  lda #210
-  bne across
-top: lda #19
-across: ldy #F_COMPASS_LEFT
-  bne draw
-corner: lda #206
-  ldy #F_COMPASS_DOWN_LEFT
-draw: sta SPRY
-  lda #0
-  sta SPRY+1
-  stx FACING
-  jsr SECOND_FRAMES
-  tya
-  jmp DRAW_FRAME
-none: rts
+  sec
+  rts
 tile: ldy #0
   sty SPRX+1
   .rep 4
@@ -1086,6 +1035,15 @@ tile: ldy #0
   .end
   ldy SPRX+1
   rts
+END-CODE
+CODE COMPASS_DRAWS \ A = frame
+  tay
+  jsr SECOND_FRAMES
+  tya
+  jmp DRAW_FRAME
+END-CODE
+CODE PUT_COMPASS \ scrDrawHUD.gml:52-74. Targets are the exit's top-left corner, or the Olmec door.
+  .fast COMPASS-SHOWS compass.fth rts   \ the rule: forth/stitch/compass.fth
 END-CODE
 CODE JET_ORIGIN \ The thrust alarm repeats after three fuel steps (characterStepEvent.gml:330).
   ldy H_FUEL
