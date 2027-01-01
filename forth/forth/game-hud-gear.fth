@@ -236,68 +236,28 @@ d: adc #$30
   rts
 END-CODE
 
-CODE HUD_KIT \ original equipment order, scrDrawHUD.gml:99-174
-  ldx #0
-  lda N0+1
-  and #8
-  beq ankh
-  lda N0+2
-  and #1
-  clc
-  adc #HUD_EYE
-  jsr put
-ankh: lda N0+2
-  and #2
-  beq crown
-  lda #HUD_ANKH
-  jsr put
-crown: lda N0+2
-  and #4
-  beq cup
-  lda #HUD_CROWN
-  jsr put
-cup: lda N0+1
-  and #4
-  beq glasses
-  lda N0+2
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  cmp #5
-  bcc fill
-  lda #4
-fill: clc
-  adc #HUD_CUP0
-  jsr put
-glasses: lda N0+1
-  and #2
-  beq wear
-  lda #HUD_GLASSES
-  jsr put
-wear: ldy #0
+N0 CONSTANT KIT_LO  N0 1 + CONSTANT KIT_HI  N0 2 + CONSTANT KIT_RELICS
+CODE KIT_PUT \ A = a picture, X = its place, one more after it
+  sta HUDBUF,x
+  inx
+  rts
+END-CODE
+CODE KIT_WORN
+  ldy #0
 w: lda N0
   and masks,y
   beq next
   lda tiles,y
-  jsr put
+  jsr KIT_PUT
 next: iny
   cpy #6
   bcc w
-  lda N0+1
-  and #1
-  beq chute
-  lda #HUD_COMPASS
-  jsr put
-chute: lda N0
-  and #HG_PARA
-  beq ammo
-  lda #HUD_CHUTE
-  jsr put
-ammo: lda GTMP
-  beq width
-  jsr put
-width: cpx #8
+  rts
+masks: .byte HG_GLOVES HG_MITT HG_SPRING HG_SPIKES HG_CAPE HG_JET
+tiles: .byte HUD_GLOVES HUD_MITT HUD_SPRING HUD_SPIKES HUD_CAPE HUD_JET
+END-CODE
+CODE KIT_ROLL \ X = how many: eight fit, more roll by in the last place
+  cpx #8
   bcc blank
   txa
   sec
@@ -326,11 +286,10 @@ b: sta HUDBUF,x
   cpx #8
   bcc b
   rts
-put: sta HUDBUF,x
-  inx
-  rts
-masks: .byte HG_GLOVES HG_MITT HG_SPRING HG_SPIKES HG_CAPE HG_JET
-tiles: .byte HUD_GLOVES HUD_MITT HUD_SPRING HUD_SPIKES HUD_CAPE HUD_JET
+END-CODE
+CODE HUD_KIT \ original equipment order, scrDrawHUD.gml:99-174
+  ldx #0
+  .fast KIT-LINE kit.fth jmp KIT_ROLL   \ the rule: forth/stitch/kit.fth
 END-CODE
 
 CODE HUD_TINT \ use the first colour request in each pair. Only the top quadrants change.
