@@ -1006,7 +1006,9 @@ out: ldx TL_X
 END-CODE
 
 \ --- the volcano: they fly out of it as shadows ---
-CODE EN_FLY \ X = a thing: 0.1 slower to the left, 0.6 faster down
+CODE EN_FLY \ Y = a thing: 0.1 slower to the left, 0.6 faster down
+  tya
+  tax
   jsr EN_MOVE
   lda EN_O+7,x
   bpl y
@@ -1105,58 +1107,23 @@ p: asl a
   rts
 falls: .byte 26 51 77 102 128 154
 END-CODE
-CODE EN_VOLCANOSTEP
-  stx TL_X
-  ldy #0
-  jsr EN_DUE
-  bcc a1
-  ldy #MAN+9
-  jsr EN_STARTFLY
-  lda #1
-  sta EN_MANON
-  lda #30
-  sta EN_ALARMS+1
-a1: ldy #1
-  jsr EN_DUE
-  bcc a2
-  ldy #GOLD+9
-  jsr EN_STARTFLY
-  lda #1
-  sta EN_GOLDON
-a2: ldy #2
-  jsr EN_DUE
-  bcc keys
-  jsr EN_NEWFLAME
-  lda #11
-  jsr EN_ROLL
-  clc
-  adc #10
-  sta EN_ALARMS+2
-keys: jsr EN_KEYS
-  beq man
-  lda #2
-  sta EN_NEXT
-man: lda EN_MANON
-  beq gold
-  ldx #MAN
-  jsr EN_FLY
-  inc EN_IMAGE
-gold: lda EN_GOLDON
-  beq flames
-  ldx #GOLD
-  jsr EN_FLY
+CODE EN_GOLDOUT \ carry set: the treasure has left the picture below
   lda EN_O+GOLD+5
-  bmi flames
-  bne below
+  bmi no
+  bne yes
   lda EN_O+GOLD+4
   cmp #240
-  bcc flames
-  bne below
+  bcc no
+  bne yes
   lda EN_O+GOLD+3
-  beq flames
-below: lda #2
-  sta EN_NEXT
-flames: ldy #9
+  beq no
+yes: sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE EN_FLAMES \ all of them fly on. X does not stay
+  ldy #9
   ldx #FLAMES+90
 l: lda EN_FAGE,y
   beq next
@@ -1200,7 +1167,13 @@ next: txa
   tax
   dey
   bpl l
-  ldx TL_X
+  rts
+END-CODE
+EN_ALARMS 1 + CONSTANT EN_ALARM1
+EN_ALARMS 2 + CONSTANT EN_ALARM2
+CODE EN_VOLCANOSTEP
+  stx TL_X
+  .fast VOLCANO-STEP volcano.fth ldx TL_X   \ the rule: forth/stitch/volcano.fth
   rts
 END-CODE
 
