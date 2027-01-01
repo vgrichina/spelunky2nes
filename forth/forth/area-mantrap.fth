@@ -416,44 +416,7 @@ END-CODE
 CODE APREY \ the rule: forth/stitch/prey.fth
   .fast EATS-PREY prey.fth rts
 END-CODE
-CODE ATRAP_FINISH \ hero contact, then prey and animation
-  jsr AMEETS
-  bcc prey
-  lda MDXL             \ at most 8 from its middle
-  bmi prey
-  cmp #17
-  bcs prey
-  lda MSPIKES
-  bne feet
-  lda MSTAT,x
-  cmp #97
-  bne side
-feet: lda H_STUN
-  bne side
-  lda #5
-  jsr ASTOMPED
-  bcc side
-  jsr ASTOMP_CREDIT
-  lda MT
-  jsr ALESS
-  jsr ATHROWN
-  lda #200
-  jsr stunned
-  jmp anim
-prey: jsr APREY
-  jmp anim
-side: lda AHIDDEN
-  ora H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne prey
-  lda MSTAT,x
-  cmp #97
-  bcs prey
-  lda MDXL             \ he is eaten
-  cmp #9
-  lda #0
-  rol a
-  jsr AEATS
+CODE ATRAP_GONE \ the hero is dead and out of sight
   lda #<9999
   sta H_INVINCIBLE
   lda #>9999
@@ -467,56 +430,29 @@ side: lda AHIDDEN
   sta H_DEAD+1
   sta H_HP
   sta H_HP+1
-  ldy OFACE,x
-  lda ways,y
-  sta MQX
-  lda #$FC
-  sta MQX+1
-  jsr MLOSE
-anim: ldy AREC
+  rts
+END-CODE
+CODE ATRAP_OVER \ one step more of this picture. Carry set: that was its last
+  ldy AREC
   lda AR1,y
   clc
   adc #1
   ldy APIC,x
   cmp lengths-AP_MANTRAP,y
-  bcc counts
+  bcc c
   sbc lengths-AP_MANTRAP,y
-  ldy AREC
+c: ldy AREC
   sta AR1,y
-  lda MSTAT,x
-  cmp #97
-  bne a1
-  dec MSTAT,x          \ it falls asleep
-  lda #AP_MANTRAP+2
-  sta APIC,x
-  bne joins
-a1: lda APIC,x
-  cmp #AP_MANTRAP+2
-  bne joins
-  lda #98              \ and wakes, stunned for 400 steps
-  sta MSTAT,x
-  sta MFLY
-  inc APIC,x
-  lda #144
-  jsr stunned
-  ora #4
-  sta AR2,y
-joins: jsr AJOIN
-  lda #0
-  rts
-counts: ldy AREC
-  sta AR1,y
-  jsr AJOIN
-  lda #0
-  rts
-stunned: sta MTIME,x
-  ldy AREC
-  lda AR2,y
-  and #$FB
-  sta AR2,y
   rts
 lengths: .byte 8 28 32 10
-ways: .byte $FE 2
+END-CODE
+CODE ATRAP_RULE
+  .fast TRAP-ENDS trapends.fth rts   \ the rule: forth/stitch/trapends.fth
+END-CODE
+CODE ATRAP_FINISH \ hero contact, then prey and animation
+  jsr ATRAP_RULE
+  lda #0
+  rts
 END-CODE
 CODE ATRAP_RESTORE
   jsr ASPLIT
