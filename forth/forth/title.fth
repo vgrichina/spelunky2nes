@@ -486,33 +486,17 @@ next: dey
   rts
 END-CODE
 : TL-LIGHT ( y -- )  TL_FY ! 0 TL_FVY ! 1 TL_FA C! 1 TL_FLARE C! ;
-CODE TL_FALL \ after its move, oItem.gml: 0.6 a step, 8 at most, half of it back from the floor
-  lda TL_FY+1
-  bmi air
-  lda TL_FY
-  cmp #188
-  bcs floor
-air: clc
+TL_FY 1 + CONSTANT TL_FYH  TL_FVY 1 + CONSTANT TL_FVYH
+CODE TL_HEAVY
+  clc
   lda TL_FVY
   adc #154
   sta TL_FVY
   bcc c
   inc TL_FVY+1
-c: lda TL_FVY+1
-  bmi out
-  cmp #8
-  bcc out
-  lda #8
-  sta TL_FVY+1
-  lda #0
-  sta TL_FVY
-out: rts
-floor: lda #188
-  sta TL_FY
-  lda TL_FVY+1         \ up, or 1 and less: it lies. Else half of it back, if that is 1 or more
-  bmi lies
-  cmp #2
-  bcc lies
+c: rts
+END-CODE
+CODE TL_BACK
   lsr TL_FVY+1
   ror TL_FVY
   sec
@@ -523,10 +507,9 @@ floor: lda #188
   sbc TL_FVY+1
   sta TL_FVY+1
   rts
-lies: lda #0
-  sta TL_FVY
-  sta TL_FVY+1
-  rts
+END-CODE
+CODE TL_FALL \ after its move, oItem.gml: 0.6 a step, 8 at most, half of it back from the floor
+  .fast FLARE-FALLS tlroom.fth rts   \ the rule: forth/stitch/tlroom.fth
 END-CODE
 CODE TL_NEAR ( -- n ) \ darkness by the flare: 160 - y in 32nds, which is fifths of 160
   dex
@@ -694,32 +677,13 @@ ages: .byte 4 4 4 4 6 6 8 8 8 10 10 12 12 12
 END-CODE
 
 \ --- the greeting ---
-CODE TL_GREETS \ in the house, that is on the ledge, if one of its doors is open
-  ldy #0
-  lda TL_OPEN
-  and #4
-  beq set
-  lda TL_WHO
-  cmp #2
-  bne set
-  lda H_X
-  cmp #208
-  bcs set
-  lda H_Y
-  cmp #144
-  bcs set
-  iny
-set: cpy TL_GREET
-  beq same
-  sty TL_GREET
-  tya
-  pha
+CODE TL_SIGN \ the welcome over the doors of the house, or its bricks
   ldy #63
 l: lda TL_BRICKS,y
   sta TL_ROW,y
   dey
   bpl l
-  pla
+  lda TL_GREET
   beq go
   ldy #29
 w: lda TL_WELCOME,y
@@ -730,7 +694,10 @@ w: lda TL_WELCOME,y
   bpl w
 go: lda #1
   sta TL_ROWGO
-same: rts
+  rts
+END-CODE
+CODE TL_GREETS \ in the house, that is on the ledge, if one of its doors is open
+  .fast HOUSE-GREETS tlroom.fth rts   \ the rule: forth/stitch/tlroom.fth
 END-CODE
 
 \ --- steps ---
