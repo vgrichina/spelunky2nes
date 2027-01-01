@@ -25,7 +25,7 @@ const COLD_STEP_DOORS = [
   [0x1FD3, 'FX_ICE_DRIP'],
   [0x1FD6, 'GONE_BODY'], [0x1FD9, 'FIND-HEADS'], [0x1FDC, 'PRACTICE_ROUTE'], [0x1FDF, 'AT_EXIT'],
   [0x1FE2, 'CLEAR-RAM'], [0x1FE5, 'NEW-GAME'], [0x1FE8, 'SIZES'], [0x1FEB, 'RUBBLE'], [0x1FEE, 'IG-BRICK-VALUES'],
-  [0x1FF1, 'FLARES-OUT'], [0x1FF4, 'IG_SPEEDS_ORDINARY'], [0x1FF7, 'GOES_OUT'], [0x1FFA, 'BLOCK_OUT'], [0x1FFD, 'FX_ITEMS_GET'],
+  [0x1FF1, 'FLARES-OUT'], [0x1FF4, 'TOUCH_SPEEDS'], [0x1FF7, 'GOES_OUT'], [0x1FFA, 'BLOCK_OUT'], [0x1FFD, 'FX_ITEMS_GET'],
 ];
 const COLD_GAME = [
   [0x1FA6, 'FX_IMPACT'],
@@ -50,7 +50,7 @@ if (first === '--cold') {
 if (first === '--banks') {
   const out = second, sym = new Map(fs.readFileSync(path.join(out, 'game.sym'), 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
   const banks = [['2', 18, [[0x1FEE, 'OL_CONTACT_PIXELS'], [0x1FF1, 'IG_REGISTER_SLOT'], [0x1FF4, 'IG_ACTION_PHASE'], [0x1FF7, 'IG_MOTION_PHASE'], [0x1FFA, 'OL_SCALE_CONTACT'], [0x1FFD, 'IG-STEP']]],
-    ['3', 19, [[0x1FE8, 'OL_ITEM_SPEEDS'], [0x1FEB, 'OL_CONTACT_NEAR'], [0x1FEE, 'IG_LOOK'], [0x1FF1, 'OL-GOLD'], [0x1FF4, 'OL_ITEM_EMBEDDED'], [0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FDF, 'SHOP_SKIP_DEBRIS'], [0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FE2, 'BULLET_FIRST'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK_HOME']]], ['7', 27, [[0x1FF4, 'KEEP_LIST']]], ['11', 7, []], ['14', COLD_STEP, COLD_STEP_DOORS]];
+    ['3', 19, [[0x1FEB, 'OL_CONTACT_NEAR'], [0x1FEE, 'IG_LOOK'], [0x1FF1, 'OL-GOLD'], [0x1FF4, 'OL_ITEM_EMBEDDED'], [0x1FF7, 'IG-SPECIAL-TICK'], [0x1FFA, 'IG-ACTIONS'], [0x1FFD, 'IG-POST-STEP']]], ['4', 20, [[0x1FF7, 'KEY-WORK'], [0x1FFA, 'IG_ROPE_CELL'], [0x1FFD, 'IG-FLUSH-DEBRIS']]], ['5', 25, []], ['9', 28, [[0x1FE2, 'IDOL_OUT'], [0x1FE8, 'KEY_FITS'], [0x1FEB, 'RARE_STEP'], [0x1FEE, 'RARE_SHOW'], [0x1FF1, 'RARE_LIST'], [0x1FF4, 'ARMS-BUSY'], [0x1FF7, 'BOW_FIRE'], [0x1FFA, 'ARMS_USE'], [0x1FFD, 'ARMS_STEP']]], ['10', 29, [[0x1FDF, 'SHOP_SKIP_DEBRIS'], [0x1FE2, 'BLAST_WAKE'], [0x1FE8, 'GHOST-COMES'], [0x1FEB, 'ALTAR-WALL'], [0x1FEE, 'TELEPORT'], [0x1FF1, 'ALTAR-WORK'], [0x1FF4, 'ALTAR_DROP'], [0x1FF7, 'ALTAR_BREAK'], [0x1FFA, 'ALTAR_BLAST'], [0x1FFD, 'ALTAR_STEP']]], ['6', 26, [[0x1FD3, 'SHOP-ANGER'], [0x1FD6, 'SHOP_SETTLE'], [0x1FD9, 'SHOP_STEAL'], [0x1FDC, 'SHOP_COST'], [0x1FE2, 'BULLET_FIRST'], [0x1FE5, 'SHOP_PICK'], [0x1FE8, 'SHOP_WALL'], [0x1FEB, 'SHOP_DIE'], [0x1FEE, 'SHOP_PAY'], [0x1FF1, 'SHOP_END'], [0x1FF4, 'SHOP_BEFORE'], [0x1FF7, 'SHOP_AFTER'], [0x1FFA, 'IG_SUNK'], [0x1FFD, 'IG_LOOK_HOME']]], ['7', 27, [[0x1FF4, 'KEEP_LIST']]], ['11', 7, []], ['14', COLD_STEP, COLD_STEP_DOORS]];
   const tables = banks.map(([, bank, doors]) => [bank, doors]);
   tables.push([COLD, [...COLD_GAME, ...COLD_DRAW]]);
   for (const [bank, doors] of tables) {
@@ -469,11 +469,9 @@ hook('item-rules.fth', ["  jsr IG_CARRY\n", "  lda #$FC\n  ldy #$99             
   const speeds = /^: IG-SPEEDS [^]*?;[ \t]*$/m;
   const ordinarySpeeds = speeds.exec(motion)?.[0];
   if (!ordinarySpeeds) throw Error('game-link: IG-SPEEDS changed');
-  fs.appendFileSync(path.join(dir, 'item-adopt.fth'), '\nDECIMAL\n' + ordinarySpeeds.replace('IG-SPEEDS', 'IG_SPEEDS_ORDINARY') + '\n');
+  fs.appendFileSync(path.join(dir, 'item-adopt.fth'), '\n' + read('forth/forth/item-speeds.fth'));
   motion = swap(motion, ordinarySpeeds,
-    'CODE IG-SPEEDS\n  lda IG_BLOCK_AT\n  pha\n  lda IG_LEVEL\n  cmp #16\n  bne ordinary\n' +
-    '  lda #$93\n  ldy #$E7\n  bne call\nordinary: lda #$FC\n  ldy #$F3\n' +
-    'call: jsr IG_FAR\n  pla\n  sta IG_BLOCK_AT\n  rts\nEND-CODE');
+    'CODE IG-SPEEDS\n  lda IG_BLOCK_AT\n  pha\n  lda #$FC\n  ldy #$F3\n  jsr IG_FAR\n  pla\n  sta IG_BLOCK_AT\n  rts\nEND-CODE');
   for (const [from, to] of [['IG-WITHIN?', 'IG_WITHIN'], ['IG-OUT', 'IG_OUT'], ['IG-LIFT', 'IG_LIFT'], ['IG-SPEEDS', 'IG_SPEEDS']])
     motion = motion.replaceAll(from, to);
   const lift = /^CODE IG_LIFT\b[^]*?^END-CODE/m.exec(motion)?.[0];
@@ -899,7 +897,7 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 
 // --- the linker ---
 // only their banks' doors lead to these, or bank 22
-const ROOTS = ['LEVEL-FADE-OUT', 'LEVEL-PUBLISH', 'OL_CONTACT_PIXELS', 'IG_SPEEDS_ORDINARY', 'OL_SCALE_CONTACT', 'OL_CONTACT_NEAR', 'OL_ITEM_SPEEDS', 'IDOL_OUT', 'KEEP_LIST', 'GOES_OUT', 'BLOCK_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'BULLET_FIRST', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
+const ROOTS = ['LEVEL-FADE-OUT', 'LEVEL-PUBLISH', 'OL_CONTACT_PIXELS', 'TOUCH_SPEEDS', 'OL_SCALE_CONTACT', 'OL_CONTACT_NEAR', 'IDOL_OUT', 'KEEP_LIST', 'GOES_OUT', 'BLOCK_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'BULLET_FIRST', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
 if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
 ROOTS.push('IG_CARRY', 'IG_STICK_ARROW', 'IG-TERRAIN-BREAK');   // cold item doors
@@ -930,7 +928,7 @@ s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far)
 const coldIn7 = new Set(['GHOST_GEMS_INIT', 'GHOST_GEMS', 'GHOST_CELL', 'GHOST_RECORD', 'GHOST_CENTRE', 'GHOST_GEM_HEIGHT', 'H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'H_LANDS_HARD', 'IG_CREDIT']);   // keep these out of banks 25 and 18
 const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
 const coldStep = new Map(${JSON.stringify(COLD_STEP_DOORS.map(([at, n]) => [n, (at - 1) & 255]))});
-const stepPrivate = new Set(['BLOW_COUNTS', 'BLOW_MISSES', 'REDDEN_UNDER', 'PUFF_OUT', 'TALLY', 'SOUNDS', 'IN_AIR', 'FX_REDDEN', 'IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'SCENE_ROOM', 'SCENE_PUT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_MIDDLE', 'LEAF', 'SHOP_THING', 'SHOP_ONWARD', 'SHOP_QUARTER', 'SHOP_STOREY', 'SHOP_OPENS', 'DRIP_CELL', 'DRIP_UNDER', 'DRIP_FALLS', 'FX_SPIKED', 'FX_REDDENS', 'COUNT_ONE', 'EXIT_AXIS', 'EXIT_ROW', 'EXIT_COLUMN', 'SECOND_DOOR', 'HE_LEAVES', 'HE_STAYS']);
+const stepPrivate = new Set(['SPEEDS_SCALE', 'SPEEDS_FALL', 'X_HALF', 'X_SLOWS', 'Y_HALF', 'Y_FIFTHS', 'BLOW_COUNTS', 'BLOW_MISSES', 'REDDEN_UNDER', 'PUFF_OUT', 'TALLY', 'SOUNDS', 'IN_AIR', 'FX_REDDEN', 'IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'SCENE_ROOM', 'SCENE_PUT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_MIDDLE', 'LEAF', 'SHOP_THING', 'SHOP_ONWARD', 'SHOP_QUARTER', 'SHOP_STOREY', 'SHOP_OPENS', 'DRIP_CELL', 'DRIP_UNDER', 'DRIP_FALLS', 'FX_SPIKED', 'FX_REDDENS', 'COUNT_ONE', 'EXIT_AXIS', 'EXIT_ROW', 'EXIT_COLUMN', 'SECOND_DOOR', 'HE_LEAVES', 'HE_STAYS']);
 const coldPrivate = new Set(['HUNDREDS', 'FX_BUBBLES', 'LOOT_GEMS', 'ON_ROPE', 'KIT_PUT', 'KIT_WORN', 'KIT_ROLL']);   // helpers of words in bank 123, called only there: no doors
 const partOf = w => w.name === 'HERO-COLOURS' ? 9 : /\\/(game-fade|fade-palette)\\.fth$/.test(w.source) || coldStep.has(w.name) || stepPrivate.has(w.name) ? 16 : coldDraw.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || coldPrivate.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
 const sameMapping = (from, to) => from === to || from === 15 && to === 10;
