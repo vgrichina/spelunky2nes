@@ -901,83 +901,36 @@ CODE MGHOST
 END-CODE
 
 \ --- carried ---
-CODE MCARRIED \ caveman, shopkeeper or damsel in the hero's hands. They come to: then he lets go
-  lda H_STATE
-  cmp #12              \ he ducks, slower than 2: 2 lower
-  bne up
-  lda H_VX+1
-  cmp #2
-  bcc low
-  cmp #$FF
-  beq low
-  cmp #$FE
-  bne up
-  lda H_VX
-  bne low
-up: lda #0
-  beq high
-low: lda #2
-high: ldy OTYPE,x
-  cpy #MT_DAMSEL
-  beq y2
-  sec
-  sbc #12
-y2: sta MT
+H_VX CONSTANT HE_VXL  H_VX 1 + CONSTANT HE_VXH  H_FACE 1 + CONSTANT HE_FACES
+CODE HELD_X \ runs on into HELD_PUT
   ldy #0
-  cmp #0
-  bpl y3
-  dey
-y3: clc
-  adc H_Y
-  sta OYL,x
-  tya
-  adc H_Y+1
-  sta OYH,x
-  ldy OTYPE,x
-  lda H_FACE+1
-  bmi left
-  lda #4
-  cpy #MT_DAMSEL
-  beq wide
-  lda #$FC
-  bne wide
-left: lda #$FC
-  cpy #MT_DAMSEL
-  beq wide
-  lda #$F4
-wide: ldy #0
-  cmp #0
-  bpl x2
-  dey
-x2: clc
-  adc H_X
+END-CODE
+CODE HELD_PUT \ MD = pixels from the hero, -128 .. 127; Y = 0: across, 2: down with X + $80
+  clc
+  lda MD
+  adc H_X,y
   sta OXL,x
-  tya
-  adc H_X+1
+  lda MD
+  and #$80             \ the carry stays
+  beq p
+  lda #$FF
+p: adc H_X+1,y
   sta OXH,x
-  lda OSTATUS,x
-  ora #2
-  sta OSTATUS,x
-  jsr MSTOPS
-  lda MSTAT,x
-  cmp #98
-  bne out
-  lda OHP,x
-  beq out
-  bmi out
-  dec MTIME,x
-  bne out
-  lda #0
-  ldy OTYPE,x
-  cpy #MT_SHOPKEEPER
-  bne s
-  lda #2
-s: sta MSTAT,x
-  lda #0
-  sta MQX
-  sta MQX+1
-  jmp MLOSE
-out: jmp MLADY_SPEAR
+  rts
+END-CODE
+CODE HELD_Y
+  txa
+  ora #$80             \ OYL = OXL + $80
+  tax
+  ldy #2
+  jsr HELD_PUT
+  txa
+  and #$7F
+  tax
+  rts
+END-CODE
+CODE MCARRIED \ caveman, shopkeeper or damsel in the hero's hands. They come to: then he lets go
+  .fast IS-CARRIED held.fth rts   \ the rule: forth/stitch/held.fth
 END-CODE
 CODE MOBS_MAKE \ for the items' code: A = type, MP0 .. MP3 = place: X = slot of the new creature, FF if there is none
   pha
