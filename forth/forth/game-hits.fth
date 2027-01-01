@@ -3,63 +3,16 @@
 \ game-hits.fth: a thing that flies faster than two pixels a step hits the first creature it touches, by the rule in stepObject of
 \ reference/world.js. In bank 18, called by IG_LOOP of item-rules.fth; compiler/game-link.js puts this before IG_LOOP, and the calls into it.
 HEX
+CODE WHO_FLIES \ X = slot
+  .fast WHO-FLIES flies.fth rts   \ the rule: forth/stitch/flies.fth
+END-CODE
 CODE HIT_BEFORE \ IG_SLOT is about to move: FLIES = 1 if fast. Keeps X
 \ What lies outside does not move and hits nobody (oItem.gml 54-55 holds the whole event, the hit too). IG_FAST_ITEM marks that in
 \ OSTATUS only when all its counters are 0: a bomb that burns there is not marked. So HIT_AFTER looks: a thing that has moved was inside,
 \ and one that has not is still where it was.
-  ldy #0
-  sty FLIES
-  ldy IG_SLOT
-  cpy IG_HELD
-  beq no
-  lda OTYPE,y
-  cmp #IT_ROPETHROW
-  beq no
-  cmp #IT_ARROW
-  bne speed
-  lda OANIM,y          \ just shot: it moves from the next step on
-  cmp #1
-  beq no
-speed: lda OVXH,y
-  bmi left
-  cmp #2
-  bcc vertical
-  bne fast
-  lda OVXL,y
-  bne fast
-  beq vertical
-left: cmp #$FE
-  bcc fast
-vertical: lda OVYH,y
-  bmi up
-  cmp #2
-  bcc no
-  bne fast
-  lda OVYL,y
-  bne fast
-no: rts
-up: cmp #$FE
-  bcs no
-fast: lda OTYPE,y      \ gold and gems hurt nobody: oTreasure.gml has nothing of that, oItem.gml 311 has. The idol is an item
-  cmp #IT_GOLDBAR
-  bcc item
-  cmp #IT_RUBYBIG+1
-  bcc no
-  cmp #IT_EMERALD
-  bcc others
-  cmp #IT_DIAMOND+1
-  bcc no
-  bcs item
-others: cmp #IT_GOLDCHUNK
-  beq no
-  cmp #IT_GOLDNUGGET
-  beq no
-item: lda OXL,y        \ to tell later whether it was inside: HIT_AFTER
-  sta FLEWX
-  lda OYL,y
-  sta FLEWY
-  lda #1
-  sta FLIES
+  ldx IG_SLOT
+  jsr WHO_FLIES
+  ldx IG_NEW_SLOT      \ IG_LOOP keeps the data stack there
   rts
 END-CODE
 CODE HIT_AFTER \ Pass on IG_FAST_ITEM's result, with Z and N set; return 0 if an arrow is consumed. Keeps X
