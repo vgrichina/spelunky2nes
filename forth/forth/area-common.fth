@@ -309,7 +309,9 @@ CODE UP_BY \ A = its speed upwards, whole pixels. A = 0 afterwards, Y stays
   sta OVYL,x
   rts
 END-CODE
-CODE FROM_LEFT \ carry set: the blow came from left of its middle, it goes to the right
+AP0 3 + CONSTANT BLOW_KIND
+31 CONSTANT BLOW_ANSWER \ MGO, which a blow to the Mines' creatures changes too: blow.fth
+CODE THROWN_AWAY \ OVXH = how fast: to the right if the blow came from left of its middle, else to the left
   clc
   lda OXL,x
   adc #7
@@ -318,6 +320,17 @@ CODE FROM_LEFT \ carry set: the blow came from left of its middle, it goes to th
   adc #0
   cpy AP0
   sbc AP0+1
+  bcs right
+  lda #1               \ carry is clear: 0 - it
+  sbc OVXH,x
+  sta OVXH,x
+right: rts
+END-CODE
+CODE LIES_FOR \ A = steps that it lies stunned
+  sta MTIME,x
+  lda #98
+  sta MSTAT,x
+  sta MFLY
   rts
 END-CODE
 CODE ITS_SPEED \ the speed of what hit it
@@ -327,67 +340,9 @@ CODE ITS_SPEED \ the speed of what hit it
   sta OVXH,x
   rts
 END-CODE
-CODE AYETIHIT \ carry set: the rest is as with any other
-  ldy AP0+3
-  cpy #6
-  beq rest
-  bcs none
-  cpy #4
-  beq thing
-  bcs bullet
-  lda AYA,x            \ whip or blade: once in 10 steps
-  cmp #$10
-  bcs none
-  ora #$A0
-  sta AYA,x
-  lda #$FE             \ the whip only pushes it
-  jsr UP_BY
-  sta OVXL,x
-  tya
-  beq whip
-  cpy #3
-  beq whip
-  jsr ALESSBY
-  jsr stuns
-  lda #$FD
-  sta OVYH,x
-  ldy #2
-  bne side
-whip: ldy #1
-side: sty MT
-  jsr FROM_LEFT
-  lda MT
-  bcs away
-  eor #$FF
-  adc #1
-away: sta OVXH,x
-none: clc
-  rts
-thing: lda MSTAT,x
-  cmp #98
-  beq rest             \ who lies stunned loses nothing: see AREA_HIT
-  jsr ALESSBY
-  jsr stuns
-  lda #$FA
-  jsr UP_BY
-rest: sec
-  rts
-bullet: lda MSTAT,x
-  cmp #99
-  beq rest
-  lda #20
-  jsr s2
-  sec
-  rts
-stuns: lda #200
-s2: sta MTIME,x
-  lda #98
-  sta MSTAT,x
-  sta MFLY
-  rts
+CODE YETI_HIT
+  .fast YETI-HIT yetihit.fth rts   \ the rule: forth/stitch/yetihit.fth
 END-CODE
-AP0 3 + CONSTANT BLOW_KIND
-31 CONSTANT BLOW_ANSWER \ MGO, which a blow to the Mines' creatures changes too: blow.fth
 AP_BOSS 1 + CONSTANT AP_BOSS1
 CODE RECORD_OF \ Y = the number of its record
   lda APIC,x
@@ -472,7 +427,9 @@ noufo: cmp #AT_YETIKING
   beq kings
   cmp #AT_YETI
   bne usual
-  jsr AYETIHIT
+  jsr YETI_HIT
+  lda BLOW_ANSWER
+  lsr a
   bcs yeti
   rts
 kings: jsr BIG_HIT
@@ -533,11 +490,8 @@ big: ldy AP0+3         \ whip, blade or thing: these are thrown by it, stunned
   lda MSTAT,x
   cmp #99
   beq usual1
-  lda #98
-  sta MSTAT,x
-  sta MFLY
   lda #20
-  sta MTIME,x
+  jsr LIES_FOR
   jsr RECORD_OF
   lda $7F5B,y
   and #$F7
@@ -579,22 +533,16 @@ twice: jsr stuns
   sta OVYH,x
   lda #0
   sta OVXL,x
-  jsr FROM_LEFT
   lda #2
-  bcs away
-  lda #$FE
-away: sta OVXH,x
-  rts
+  sta OVXH,x
+  jmp THROWN_AWAY
 stuns: jsr ALESS
-  lda #98
-  sta MSTAT,x
-  sta MFLY
   lda #200
   ldy OTYPE,x
   cpy #AT_VAMPIRE
   bne long
   lda #60
-long: sta MTIME,x
+long: jsr LIES_FOR
   lda #0
   sta OVYL,x
   jsr RECORD_OF
