@@ -155,10 +155,11 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     if (WBIN[t.o]) { const d = [temp(), temp()]; sum(t, d); return d; }
     const d = fromByte(t); return [d, isFlag(t) ? d : C(0)];
   };
-  const invoke = (n, args) => {                                          // a routine in assembly: arguments into P0, P1 .., or A and Y
+  const invoke = (n, args) => {                                          // a routine in assembly: arguments into P0, P1 .., or A and Y; the Game Boy has L for Y
     args = args.map(x => reads(x, null) ? keep(x) : x); let p = 0, inA = null, inY = null;
-    args.forEach((x, i) => { const k = n.args[i]; if (k !== 'W') x = low(x); if (k === 'A') inA = x; else if (k === 'Y') { if (gb || !x.leaf) fail(n.prim + ': Y takes a number or a byte in memory, on the NES'); inY = x.leaf[0]; } else settle(x, k === 'W' ? [{ k: 'v', name: 'P' + p++ }, { k: 'v', name: 'P' + p++ }] : [{ k: 'v', name: 'P' + p++ }]); });
-    if (inA) genA(inA); if (inY) emit('ldy @', inY, 'r');
+    args.forEach((x, i) => { const k = n.args[i]; if (k !== 'W') x = low(x); if (k === 'A') inA = x; else if (k === 'Y') { if (!x.leaf) fail(n.prim + ': Y takes a number or a byte in memory'); inY = prep(x.leaf[0]); } else settle(x, k === 'W' ? [{ k: 'v', name: 'P' + p++ }, { k: 'v', name: 'P' + p++ }] : [{ k: 'v', name: 'P' + p++ }]); });
+    if (inA) genA(inA);
+    if (inY && !gb) emit('ldy @', inY, 'r'); else if (inY?.k === 'f') { setL(inY); emit('ld l,[hl]'); } else if (inY) emit('ld l,@', inY, 'r');
     emit((gb ? 'call ' : 'jsr ') + n.prim.replace(/\W/g, '_')); A = new Set(); L = null; flags = false;
   };
   const ask = t => { invoke(t.q, t.args); return { T: 'nz', C: gb ? 'lt' : 'ge', N: gb ? 'ge' : 'lt' }[t.q.out]; };   // on the Game Boy lt means carry set, on the NES carry clear
@@ -167,6 +168,8 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       switch (p.args[i].toUpperCase()) { case 'A': first = x; return null; case 'B': return [prep(byte(x))]; case 'W': return bytes(x); case 'N': if (!(x.n > 0 && x.n < 128)) fail('a number from 1 to 127 is needed'); return [C(x.n)]; default: return x.ref; }
     }), t = temp(), own = new Map(), from = new Map(); let last = null;
     v.forEach((x, i) => { if (p.args[i] === 'W' && !(i === 0)) v[i] = x.map(prep); });
+    const ready = new Map();                                             // Game Boy: a variable that is the second operand, in a register before A is in use
+    if (gb) for (const s of p[target]) { const m = /^(?:add a,|adc a,|sub |sbc a,|and |or |xor |cp )@(\d)([LH]?)$/.exec(s), l = m && v[m[1] - 1]?.[m[2] === 'H' ? 1 : 0]; if (l && (l.k === 'v' || l.k === 's') && !ready.has(key(l))) ready.set(key(l), prep(l)); }
     if (first) genA(first);
     for (const s of p[target]) {
       const m = /@(\d)([LH]?)|(?<=[ ,])t(?=$|,)/.exec(s), leaf = !m ? null : m[1] ? v[m[1] - 1][m[2] === 'H' ? 1 : 0] : t;
@@ -179,7 +182,9 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       if (leaf && /^(lda |ld a,)[^,]*$/.test(s)) { ld(leaf, true); continue; }                  // not `lda @2,y`: a place in a table
       if (leaf && /^(sta [^,]*$|ld .*,a$)/.test(s)) { st(leaf); continue; }
       const rw = /^(inc|dec)/.test(s) ? 'rw' : 'r';
-      if (gb && leaf?.k === 'f') { setL(leaf); emit(s.replace(m[0], '[hl]')); } else if (gb && leaf && (leaf.k === 'v' || leaf.k === 's')) fail('a field is needed: ' + s); else emit(leaf ? s.replace(m[0], '@') : s, leaf, leaf && rw);
+      if (gb && leaf?.k === 'f') { setL(leaf); emit(s.replace(m[0], '[hl]')); } else if (gb && leaf && (leaf.k === 'v' || leaf.k === 's')) {
+        if (rw === 'rw') { A = new Set(); ld(leaf); emit(s.slice(0, 3) + ' a'); st(leaf); } else if (ready.has(key(leaf))) emit(s.replace(m[0], '@'), ready.get(key(leaf)), 'r'); else fail('a field is needed: ' + s);
+      } else emit(leaf ? s.replace(m[0], '@') : s, leaf, leaf && rw);
       if (rw === 'rw' && leaf) A.delete(key(leaf)); else if (!/^(cmp|cp|bit)/.test(s)) A = new Set();
     }
     flags = false; return last;

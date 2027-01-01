@@ -50,7 +50,7 @@ function gbc(lines, m, prims, count) {
     const l = lines[pc++]; if (l.endsWith(':')) continue;
     const [op, rest = ''] = l.split(/ (.*)/), a = rest.split(','), v = a[a.length - 1]; cycles += gbCost(l)[0]; count?.set(pc - 1, 1);
     const add = (x, k) => { const s = r.a + x + k; cy = +(s > 255); r.a = s & 255; z = +!r.a; }, sub = (x, k, store = true) => { const s = r.a - x - k; cy = +(s < 0); z = +!(s & 255); if (store) r.a = s & 255; };
-    const go2 = name => { const v = prims[name](m.v, r.a, 0, m.f); r.a = v & 255; r.l = 99; cycles += 4; if (v & ASKED) { cy = v >> 9 & 1; z = +!r.a; } else { cy = 1; z = 1; } };
+    const go2 = name => { const v = prims[name](m.v, r.a, r.l, m.f); r.a = v & 255; r.l = 99; cycles += 4; if (v & ASKED) { cy = v >> 9 & 1; z = +!r.a; } else { cy = 1; z = 1; } };
     switch (op) {
       case 'ld': case 'ldh': set(a[0], get(a[1])); break; case 'add': add(get(v), 0); break; case 'adc': add(get(v), cy); break; case 'sub': sub(get(v), 0); break; case 'sbc': sub(get(v), cy); break; case 'cp': sub(get(v), 0, false); break;
       case 'and': r.a &= get(v); cy = 0; z = +!r.a; break; case 'or': r.a |= get(v); cy = 0; z = +!r.a; break; case 'xor': r.a ^= get(v); cy = 0; z = +!r.a; break;

@@ -54,6 +54,7 @@ for (const r of routines) {
   const all = r.lines.filter(l => !l.endsWith(':')).length; assert.equal(r.ran.size, all, `${r.target} ${r.name}: ${all - r.ran.size} instructions never ran`);
 }
 // Numbers whose low byte is 0 are not 0
+const go2 = (target, text, f, v, p) => { const c = compile(prims + text, 'T', target), m = { f, v, order: c.fields }; sim[target](sim.relax(c.lines, target), m, p); return m; };
 for (const target of ['nes', 'gbc']) for (const better of [false, true]) for (const [e, want] of [['10752 0=', 0], ['0 0=', 1], ['10752', 1], ['256 0= 0=', 1], ['10752 A2 @ =', 1], ['A2 @ 10752 AND 0=', 0], ['10752 0<', 0], ['32768 0<', 1]]) {
   const c = compile(`BFIELD A1 WFIELD A2\n: T ${e} IF 1 A1 C! THEN ;`, 'T', target, { better }), f = { A1: 0, A2_L: 0, A2_H: 42 };
   sim[target](sim.relax(c.lines, target), { f, v: {}, order: c.fields }, {}); assert.equal(f.A1, want, `${target} better ${better}: ${e}\n${c.text}`);
@@ -80,6 +81,15 @@ for (const target of ['nes', 'gbc']) {
   for (let n = 0; n < 256; n++) assert.equal(go('BFIELD A1\n: T A1 C@ TOP2BITS A1 C! ;', { A1: n }).f.A1, n >> 6);
   { const { f, lines } = go('BFIELD A1 PRIM OUT -\n: T A1 C@ IF OUT ELSE 7 A1 C! THEN ;', { A1: 1 }, {}, { OUT: (v, a, y, f) => { f.A1 = 99; return 0; } }); assert.equal(f.A1, 99); assert.ok(lines.includes(target === 'nes' ? 'jmp OUT' : 'jp OUT'), `${target}: the last call is a jump`); }
   { const same = '3 A1 C! 4 B1 C! 5 C1 C!', { lines } = go(`BFIELD A1 BFIELD B1 BFIELD C1 BFIELD D1\n: T D1 C@ IF 1 D1 C! ${same} ELSE 2 D1 C! ${same} THEN ;`, { A1: 0, B1: 0, C1: 0, D1: 0 }); assert.equal(lines.filter(l => l === (target === 'nes' ? 'sta C1,x' : 'ld [hl],5')).length, 1, `${target}: what ends alike is there once`); }
+}
+for (const target of ['nes', 'gbc']) {                                      // a second argument: in Y, on the Game Boy in L; and +! -! on a variable
+  for (const [y, want] of [['-16', 240], ['A1 C@', 77], ['V1 C@', 88]]) for (const a of ['8', 'A1 C@', 'V1 C@']) {
+    const got = [], m = go2(target, `PRIM AT AY-C BFIELD A0 BFIELD A1 BVAR V1\n: T ${a} ${y} AT IF 1 A0 C! THEN ;`, { A0: 0, A1: 77 }, { V1: 88 }, { AT: (v, a, y) => { got.push(a, y); return sim.ASKED | 512; } });
+    assert.deepEqual([...got, m.f.A0], [a === '8' ? 8 : a[0] === 'A' ? 77 : 88, want, 1], `${target} ${a} ${y}`);
+  }
+  for (const n of [0, 1, 255, 256, 0x7FFF, 0xFF80, 0xFFFF]) for (const b of [0, 1, 127, 128, 255]) for (const [o, r] of [['+!', n + b], ['-!', n - b]]) for (const how of ['V1 C@', '' + b]) {
+    const { v } = go2(target, `BVAR V1 WVAR V2\n: T ${how} V2 ${o} ;`, {}, { V1: b, V2_L: n & 255, V2_H: n >> 8 }, {}); assert.equal(v.V2_L | v.V2_H << 8, r & 65535, `${target} ${n} ${how} ${o}`);
+  }
 }
 { const c = compile('PRIM AT AY-C BFIELD A1\n: T 8 -16 AT IF 1 A1 C! THEN ;', 'T', 'nes'), got = [], f = { A1: 0 }; sim.nes(c.lines, { f, v: {} }, { AT: (v, a, y) => { got.push(a, y); return sim.ASKED | 512; } }); assert.deepEqual([...got, f.A1], [8, 240, 1]); }
 // Random words: expressions, IF ELSE, stores and loops, against the same thing in JavaScript.
