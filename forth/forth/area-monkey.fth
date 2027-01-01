@@ -123,12 +123,19 @@ no: clc
 yes: rts
 END-CODE
 71D8 CONSTANT IG_HELD \ as in item-rules.fth; low byte $FF: nothing
-CODE ATHROWS \ every fourth step it looks for a thing that touches it, and throws it
-  lda H_TIME
+CODE THROW_TURN \ carry set: it looks for a thing in this step, every fourth
   stx AMINE
-  eor AMINE
+  txa
+  eor H_TIME
   and #3
-  bne out
+  cmp #1               \ carry clear: 0
+  bcc yes
+  clc
+  rts
+yes: sec
+  rts
+END-CODE
+CODE THROW_FINDS \ carry set: X = a thing that touches it, until AITSELF; MDXL, MDYL = its place - ours
   lda #0
   sta MSGX             \ first those that the items' code has listed, in the order of its list, then new ones
 loop: ldy MSGX
@@ -156,7 +163,8 @@ next: lda OFL,x
   beq more
   bne loop
 end: ldx AMINE
-out: rts
+  clc
+  rts
 thing: cpx IG_HELD    \ not what he holds: oMonkey.gml 360
   beq next
   ldy OTYPE,x
@@ -205,73 +213,6 @@ yr: cpy #32
 yok: sty MDYL
   jsr touches
   bcc next
-  lda OTYPE,x
-  cmp #IT_LOOSEROPE
-  bne lifts
-  lda MDXL
-  ldy MDYL
-  jsr ASOLID
-  bcs flies
-  lda MYL
-  sec
-  sbc #2
-  sta OYL,x
-  lda MYH
-  sbc #0
-  sta OYH,x
-  jmp flies
-lifts: lda MDYL
-  sec
-  sbc #2
-  tay
-  lda MDXL
-  jsr ASOLID
-  bcs flies
-  lda OYL,x
-  sec
-  sbc #2
-  sta OYL,x
-  bcs flies
-  dec OYH,x
-flies: ldy AMINE
-  lda #5
-  sta MT
-  lda OFACE,y
-  bne right
-  lda #$FB
-  sta MT
-right: lda MT
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-  sta OVYL,x
-  lda #$FC
-  sta OVYH,x
-  lda OSTATUS,x        \ it lies no more
-  and #$E2
-  ora #2
-  sta OSTATUS,x
-  lda OTYPE,x
-  cmp #$EE             \ an arrow in a wall comes loose
-  bne hung
-  lda #0
-  sta OFRAME,x
-hung:
-  lda #1
-  ora AFLUNG
-  sta AFLUNG
-  ldx AMINE
-  ldy AREC
-  lda AR2,y
-  ora #60
-  sta AR2,y
-  lda #0
-  sta MSTAT,x
-  lda #41
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
   rts
 no: clc
   rts
@@ -385,6 +326,9 @@ END-CODE
 CODE AITSELF
   ldx AMINE
   rts
+END-CODE
+CODE ATHROWS \ every fourth step it looks for a thing that touches it, and throws it
+  .fast THROWS monkey.fth rts
 END-CODE
 CODE AMONKEY_TOUCH
   .fast MONKEY-TOUCH monkey.fth rts
