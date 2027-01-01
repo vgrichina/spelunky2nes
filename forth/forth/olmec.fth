@@ -1903,16 +1903,7 @@ END-CODE
 CODE OLACTS \ what he does, by OLSTATE. LOW: he stands on something
   .fast ACTS olmec-acts.fth rts   \ the rule: forth/stitch/olmec-acts.fth
 END-CODE
-CODE OLSTEP
-  lda OLFLAGS
-  and #4
-  bne is
-  rts
-is: lda #0
-  sta AHEAD
-  sta SELF
-  lda OLCARRIES
-  bne rides
+CODE OLUNDER \ carry set: the hero touches him from any side
   lda #$FF
   sta T0
   lda #0
@@ -1921,57 +1912,10 @@ is: lda #0
   sta QW
   lda #63
   sta QH
-  jsr OLMEETS
-  bcc walks
-rides: ldy #0
-  jsr OLCARRY
-  ldy #2
-  jsr OLCARRY
-walks: lda #32
-  ldy #106
-  jsr OLNEARME
-  jsr OLFLIES
-  lda OLVY+1           \ gravity
-  bmi pull
-  cmp #6
-  bcs drops
-pull: clc
-  lda OLVY
-  adc OLPULL
-  sta OLVY
-  bcc drops
-  inc OLVY+1
-drops: lda OLFREE
-  bne noright
-  jsr OLTOP
-  beq notop
-  lda #$F0
-  jsr OLSLAMIT
-  lda #1
-  jsr OLADDY
-  lda OLVY+1
-  bpl notop
-  jsr OLBOUNCED
-notop: jsr OLLEFT
-  beq noleft
-  lda #1
-  jsr OLADDX
-  jsr OLSTOPX
-noleft: jsr OLRIGHT
-  beq noright
-  lda #$FF
-  jsr OLADDX
-  jsr OLSTOPX
-noright: lda #64
-  jsr OLLAVA
-  beq dry
-  lda #4
-  sta OLSTATE
-dry: lda #$FE
-  jsr OLLAVA
-  beq lives
-  jmp OLDIES
-lives: lda #0
+  jmp OLMEETS
+END-CODE
+CODE OLRIDES \ carry set: the hero is on him or in him
+  lda #0
   sta T0
   lda #$FE
   sta T1
@@ -1979,42 +1923,37 @@ lives: lda #0
   sta QW
   lda #67
   sta QH
-  jsr OLMEETS
-  lda #0
-  rol a
-  sta OLCARRIES
-  lda OLFREE
-  bne knows
-  jsr OLBOTTOM
-  sta LOW
-knows: lda LOW
-  sta OLSTANDS
-  jsr OLACTS
-  lda OLFREE
-  bne out
-  jsr OLTOP
-  beq t2
-  lda #0
-  sta OLVY
-  lda #1
-  sta OLVY+1
-t2: jsr OLLEFT
-  bne turns
-  jsr OLRIGHT
-  beq t3
-turns: sec
-  lda #0
-  sbc OLVX
-  sta OLVX
-  lda #0
-  sbc OLVX+1
-  sta OLVX+1
-t3: jsr OLIN
-  beq out
-  lda #$FE
-  jsr OLADDY
-out: jsr OLBODY
-  lda #0
+  jmp OLMEETS
+END-CODE
+CODE OLTAKES \ the hero goes as far as he does
+  ldy #0
+  jsr OLCARRY
+  ldy #2
+  jmp OLCARRY
+END-CODE
+CODE OLMOVES \ he moves, with what is near him
+  lda #32
+  ldy #106
+  jsr OLNEARME
+  jmp OLFLIES
+END-CODE
+CODE OLSTEPS
+  .fast STEPS olmec-step.fth rts   \ the rule: forth/stitch/olmec-step.fth
+END-CODE
+CODE OLSTEP \ A = 1: he has died in this step
+  lda OLFLAGS
+  and #4
+  bne is
+  rts
+is: lda #0
+  sta AHEAD
+  sta SELF
+  jsr OLSTEPS
+  lda OLFLAGS
+  and #4
+  eor #4
+  lsr a
+  lsr a
   rts
 END-CODE
 
