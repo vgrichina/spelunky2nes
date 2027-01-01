@@ -1772,30 +1772,12 @@ CODE ADISTANCE \ carry clear: he is less than 90 from the cell CC, CR. After AHE
   cmp #$A4
 far: rts
 END-CODE
-CODE AFALLS \ the idol is taken: those at most 90 from him will fall, from the middle to the sides
-  lda #0
-  sta AIDOL
-  jsr AHEROBOX
-  ldx #0
-row: cpx FCOUNT
-  bcs all
-  lda FTIME,x
-  bpl next             \ already
-  lda FCOL,x
-  beq next
-  sta CC
-  lda FROW,x
-  sta CR
-  stx TI
-  lda AREA_NUMBER      \ in the temple each one thumps, however far it is: oPlayer1.gml 1538-1549
-  cmp #3
-  bne near
-  jsr ATHUMP
-near: jsr ADISTANCE
-  bcs keeps
-  lda AREA_NUMBER      \ in the temple all at once
-  cmp #3
-  beq once
+CODE FALL_FAR \ carry clear: he is less than 90 from the cell CC, CR
+  jsr ADISTANCE
+  ldx TI
+  rts
+END-CODE
+CODE FALL_DELAY \ A = in how many steps the block at CC falls
   lda CC               \ 40 - | its x - that of the idol + 8 |
   jsr TIMES16
   sta PX
@@ -1829,12 +1811,26 @@ p1: sec                \ from 0 to 80: else it falls at once
   bcc put
   eor #$FF
   adc #80
-put: .byte $2C
+put: ldx TI
+  rts
 once: lda #0
   ldx TI
-  sta FTIME,x
-keeps: ldx TI
-next: inx
+  rts
+END-CODE
+CODE FALL_ONE \ X = number of a block
+  .fast FALLS-SOON falls.fth rts   \ the rule: forth/stitch/falls.fth
+END-CODE
+CODE AFALLS \ the idol is taken: those at most 90 from him will fall, from the middle to the sides
+  lda #0
+  sta AIDOL
+  jsr AHEROBOX
+  ldx #0
+row: cpx FCOUNT
+  bcs all
+  stx TI
+  jsr FALL_ONE
+  ldx TI
+  inx
   bne row
 all: rts
 END-CODE
