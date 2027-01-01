@@ -904,6 +904,35 @@ END-CODE
 
 \ --- bullet contact at $DFE2, called from item-arms.fth ---
 HEX
+7EE0 CONSTANT BF_FLAGS  \ HFLAGS2: bit 5 a ship
+CODE BF_KIND \ A = kind of the cell in column IG_R, row IG_ROW
+  lda IG_R
+  ldy IG_ROW
+  jsr CELL_PTR
+  lda #0
+  bcc out
+  tay
+  lda (PTR),y
+out: rts
+END-CODE
+CODE BF_NEXT \ columns IG_COL, IG_COL+1, then the same in row IG_ROW+1
+  lda IG_R
+  cmp IG_COL+1
+  beq row
+  lda IG_COL+1
+  bcc on
+  bcs on
+row: lda IG_ROW
+  cmp IG_ROW+1
+  clc
+  beq out
+  lda IG_ROW+1
+  sta IG_ROW
+  lda IG_COL
+on: sta IG_R
+  sec
+out: rts
+END-CODE
 CODE BULLET_FIRST \ carry set if the 2x2 endpoint of bullet IG_BEST touches an early brick
   txa
   pha
@@ -928,46 +957,10 @@ CODE BULLET_FIRST \ carry set if the 2x2 endpoint of bullet IG_BEST touches an e
   jsr cells
   sta IG_ROW
   sty IG_ROW+1
-row: lda IG_COL
+  lda IG_COL
   sta IG_R
-cell: ldy IG_ROW
-  jsr CELL_PTR
-  bcc next
-  ldy #0
-  lda (PTR),y
-  cmp #IK_BRICK
-  bne shop
-  lda IG_LEVEL
-  cmp #9
-  bcc brick
-  cmp #13
-  bcs brick
-  lda $7EE0            \ HFLAGS2: a ship wall shares IK_BRICK but follows a jar
-  and #$20
-  bne next
-  beq brick
-shop: cmp #IK_SHOPBRICK
-  beq brick
-  cmp #IK_BRICKWET
-  beq brick
-  cmp #IK_RUBYBRICK
-  beq brick
-next: lda IG_R
-  cmp IG_COL+1
-  beq row_end
-  lda IG_COL+1
-  sta IG_R
-  jmp cell
-row_end: lda IG_ROW
-  cmp IG_ROW+1
-  beq clear
-  lda IG_ROW+1
-  sta IG_ROW
-  jmp row
-brick: sec
-  bcs result
-clear: clc
-result: pla
+  .fast BULLET-MEETS item-bullet.fth lsr IG_X0+1
+  pla
   tax
   rts
 cells: pha              \ inclusive first and last cell of [centre - 1, centre]
