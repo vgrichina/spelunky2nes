@@ -90,21 +90,17 @@ CODE AFTER-CREATURES \ hurt, or jumped on one: he then flies up with speed 6
   beq whole
   cmp #99              \ the ghost: he does not blink
   beq say
-  lda H_INVINCIBLE     \ who touches him sets 30 and lets him blink; a bullet does neither
-  cmp #30
-  bne say
-  sta BLINK
-  beq say
+  jsr blinks
+  jmp say
 whole: lda AREA_NUMBER \ creatures of levels 5-15 bite a dead one too: he loses nothing, but blinks
   beq alive
   lda H_HP+1           \ the whole number: traps take a dead one far below -128
   bmi body
   ora H_HP
   bne alive
-body: lda H_INVINCIBLE
-  cmp #30
-  bne alive
-  sta BLINK
+body: lda BLINK        \ whom the ghost has hidden stays hidden
+  bmi alive
+  jsr blinks
 alive: dey
   lda H_VY+1
   bpl no
@@ -135,6 +131,11 @@ shot:
   lda #31
   sta OLDNOISE
   rts
+blinks: lda H_INVINCIBLE \ who touches him sets 30 and lets him blink; a bullet does neither
+  cmp #30
+  bne b
+  sta BLINK
+b: rts
 END-CODE
 CODE ONE_BIG \ an explosion, or a rope with all its pieces: X = slot, keeps it
   ldy #24

@@ -277,10 +277,7 @@ giant_bite: lda #$8F
   lda CONTACT_DY
   adc #0
   bpl giant_done
-  lda #$FA
-  sta H_VY+1
-  lda #0
-  sta H_VY
+  jmp thrown_up
 giant_done: rts
 giant_stomp: lda #$8F
   ldy #$ED
@@ -325,8 +322,8 @@ animal: cmp #CONTACT_SKELETON
   sbc H_TOP
   bcc air
   cmp #23
-  bcs ignored
   bcc air
+  rts
 beast: cmp #IT_ZOMBIE
   bcc air
   cmp #$E0
@@ -435,8 +432,8 @@ side: lda H_DEAD
   beq life
   lda CONTACT_KIND
   cmp #2
-  bne out
   beq knock
+  rts
 life: lda H_HP+1
   bmi knock
   ora H_HP
@@ -446,7 +443,10 @@ knock: lda H_INVINCIBLE
   bne out
   lda #30
   sta H_INVINCIBLE
+  bit BLINK
+  bmi hidden          \ by the ghost: he stays so
   sta BLINK           \ oEnemy and oCaveman start the blink even at zero hearts
+hidden:
   lda #0
   sta H_VX
   lda #6
@@ -464,7 +464,7 @@ lift: lda CONTACT_KIND
   bne out
   lda CONTACT_DY
   bpl out
-  lda #$FA
+thrown_up: lda #$FA
   sta H_VY+1
   lda #0
   sta H_VY
