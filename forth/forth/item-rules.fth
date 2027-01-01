@@ -399,7 +399,11 @@ low: tay
   clc
   adc #1
   sta OHEIGHT,x
-  rts
+  ldy OSOURCE,x
+  iny
+  beq new                \ made in play, not by the level
+  .fast WOKEN item-price.fth rts
+new: rts
 explosion: jsr IG_BLAST_BORN
   lda #24
   sta OHEIGHT,x
@@ -517,35 +521,6 @@ adopt: lda OSOURCE,x
   ora IG_SCAN_KIND
   sta IG_SCAN_KIND
 made: jsr IG_REGISTER_SLOT
-  lda OSOURCE,x
-  cmp #255
-  beq next
-  lda OTYPE,x            \ its price, or the face of a die: see item-shop.fth
-  cmp #IT_DICE
-  bcc no_price
-  cmp #IT_ANKH
-  beq dear
-  cmp #IT_PARAPICKUP+1   \ nugget and flare crate have none
-  bcs no_price
-dear: lda OEXTRA,x
-  beq no_price
-  bit IG_VOID            \ a shopkeeper was angry before it woke
-  bpl priced
-  ldy OTYPE,x
-  cpy #IT_DICE
-  beq priced
-  and #2                 \ the prize stays one
-  beq priced
-  lda #3
-priced: sta OANIM,x
-  lda #1
-  sta SHOP_GOODS
-no_price:
-  lda #0
-  sta OEXTRA,x
-  lda OFL,x
-  ora #32
-  sta OFL,x
 next: inx
   cpx #64
   bcc loop
