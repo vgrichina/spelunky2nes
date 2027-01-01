@@ -1669,7 +1669,7 @@ drop: lda HF_LIST+3,y
   sta HF_COUNT
   rts
 END-CODE
-CODE HL_LEAN \ after his step: which platforms he stands on, and how long still
+CODE HL_FEET_ROW \ H_R = row 8 below his middle; carry set: his feet are at the top of that cell
   lda H_Y
   clc
   adc #8
@@ -1684,7 +1684,13 @@ CODE HL_LEAN \ after his step: which platforms he stands on, and how long still
   pla
   and #15
   cmp #9
-  bcs count
+  bcs no
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE HL_LEFT_CELL \ H_C = column of his left side
   lda H_X
   sec
   sbc H_HALF
@@ -1695,7 +1701,9 @@ CODE HL_LEAN \ after his step: which platforms he stands on, and how long still
   pla
   jsr PIXEL_CELL
   sta H_C
-  jsr mark
+  rts
+END-CODE
+CODE HL_RIGHT_CELL \ H_C = column of his right side; not 0: another than the left
   lda H_X
   clc
   adc H_HALF
@@ -1710,73 +1718,71 @@ CODE HL_LEAN \ after his step: which platforms he stands on, and how long still
   dey
 same: jsr PIXEL_CELL
   cmp H_C
-  beq count
+  beq one
   sta H_C
-  jsr mark
-count: ldy #0
-each: cpy HF_COUNT
-  bcs done
-  sty HF_I
-  lda HF_LIST,y
-  sta H_C
-  lda HF_LIST+1,y
-  sta H_R
-  jsr HL_KIND
-  ldy HF_I
-  cmp #K_FALL
-  bne gone
-  lda HF_LIST+2,y
-  beq next             \ it waits for room in the queue of cells
-  bmi on
-  clc
-  adc #1
-  cmp #20
-  bcc keep
-gone: jsr HL_DROP
-  ldy HF_I
-  jmp each
-on: and #127
-  sec
-  sbc #1
-keep: sta HF_LIST+2,y
-next: iny
-  iny
-  iny
-  bne each
-done: rts
-mark: jsr HL_KIND
-  cmp #K_FALL
-  bne done
+  lda #1
+  rts
+one: lda #0
+  rts
+END-CODE
+CODE HL_LISTED \ carry set: the cell H_C, H_R has a record, HF_I, with time HL_T
   ldy #0
 find: cpy HF_COUNT
-  bcs new
+  bcs none
   lda HF_LIST,y
   cmp H_C
   bne other
   lda HF_LIST+1,y
   cmp H_R
   bne other
+  sty HF_I
   lda HF_LIST+2,y
-  beq done
-  ora #128
-  sta HF_LIST+2,y
+  sta HL_T
+  sec
   rts
 other: iny
   iny
   iny
   bne find
-new: cpy #48
-  bcs done
+none: clc
+  rts
+END-CODE
+CODE HL_APPEND \ a record for the cell H_C, H_R with time HL_T
+  ldy HF_COUNT
   lda H_C
   sta HF_LIST,y
   lda H_R
   sta HF_LIST+1,y
-  lda #148
+  lda HL_T
   sta HF_LIST+2,y
   tya
+  clc
   adc #3
   sta HF_COUNT
   rts
+END-CODE
+CODE HL_RECORD \ record HF_I: cell H_C, H_R, time HL_T
+  ldy HF_I
+  lda HF_LIST,y
+  sta H_C
+  lda HF_LIST+1,y
+  sta H_R
+  lda HF_LIST+2,y
+  sta HL_T
+  rts
+END-CODE
+CODE HL_TIME \ HL_T is the time of record HF_I now
+  ldy HF_I
+  lda HL_T
+  sta HF_LIST+2,y
+  rts
+END-CODE
+CODE HL_FORGET \ record HF_I
+  ldy HF_I
+  jmp HL_DROP
+END-CODE
+CODE HL_LEAN \ after his step; the rule: forth/stitch/lean.fth
+  .fast LEAN lean.fth rts
 END-CODE
 CODE HL_CAVE \ Y = look of the empty cave at H_C, H_R
   lda H_C
