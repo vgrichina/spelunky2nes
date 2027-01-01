@@ -270,6 +270,7 @@ dollar: jsr RARE_TIMES
 life: .byte 15 15 15 30 40 40 40 40
 falls: .byte 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 10 10 11 11 12 13
 END-CODE
+IG_R CONSTANT KEY_DX_L  IG_R 1 + CONSTANT KEY_DX_H  IG_TMP CONSTANT KEY_DY_L  IG_TMP 1 + CONSTANT KEY_DY_H
 CODE KEY_FITS \ does the key in his hands touch a locked chest? Then KEY-WORK of game-open.fth
   stx XSAVE
   ldy IG_COUNT
@@ -289,32 +290,16 @@ l: dey
   lda OXH,y
   sbc OXH,x
   sta IG_R+1
-  lda IG_R             \ less than 10 to either side
-  clc
-  adc #9
-  tay
-  lda IG_R+1
-  adc #0
-  bne none
-  cpy #19
-  bcs none
   ldy IG_HELD
   sec
   lda OYL,y
   sbc OYL,x
-  sta IG_R
+  sta IG_TMP
   lda OYH,y
   sbc OYH,x
-  sta IG_R+1
-  lda IG_R             \ less than 6 above, 12 below its place
-  clc
-  adc #5
-  tay
-  lda IG_R+1
-  adc #0
-  bne none
-  cpy #17
-  bcs none
+  sta IG_TMP+1
+  .fast KEY-REACHES keyfits.fth lda GTMP   \ the rule: forth/stitch/keyfits.fth
+  beq none
   stx IG_R
   ldx XSAVE
   lda #$94             \ KEY-WORK
