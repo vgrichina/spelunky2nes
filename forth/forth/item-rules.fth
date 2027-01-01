@@ -1178,33 +1178,9 @@ events:
   beq special
   cmp #IT_SNAKE
   beq special
-decay: lda OEXTRA,x
-  beq timer
-  dec OEXTRA,x
-timer: lda IG_TYPE
-  cmp #IT_BOMB
-  bne arrowtimer
-  lda OANIM,x
-  beq timercheck
-  jsr IG_FOLLOW_ONE
-  bne timercheck
-  jsr IG_DETACH_ONE      \ the creature is gone
-  jmp timercheck
-arrowtimer:
-  cmp #IT_ARROW
-  bne held
-timercheck:
-  lda OTIMERL,x
-  ora OTIMERH,x
+decay:
+  .fast ITEM-TICKS item-ticks.fth lda IG_SPEED
   beq held
-  lda OTIMERL,x
-  bne ticklow
-  dec OTIMERH,x
-ticklow: dec OTIMERL,x
-  lda OTIMERL,x
-  ora OTIMERH,x
-  bne held
-  lda #4
   jmp result
 held: lda OFL,x
   and #32
