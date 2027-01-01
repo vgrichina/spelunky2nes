@@ -182,6 +182,8 @@ function join(game, out, rom, mobs = 'build/area-mobs') {
   patchBridge('MKCONTACT', [23], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-shop' });
   patchBridge('MCV_BLOW', [23], [0xA9, 0xFC, 0xA0, 0xA8, 0x4C, ...lo(far)],
     { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-shop', old: [0x18, 0x60] });
+  patchBridge('MANGER_FAR', [23], [0xA9, 24 | 128, 0xA0, 0xED, 0x4C, ...lo(far)],
+    { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-shop' });
   patchBridge('CCONTACT', [16], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-big' });
   patchBridge('CCONTACT', [17], contact, { folder: path.join(game, 'mobs'), fileFor: () => 'mobs-giant', optional: true });
   // What dies on spikes makes them red: FX_BLOODY.

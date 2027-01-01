@@ -454,86 +454,81 @@ n: lda #0
   sta MGONE
   rts
 END-CODE
-CODE MBLOW \ X = slot, MP0 = where from, MP2 = how hard, MP3 = by what: 0 whip, 1 machete, 2 mattock, 3 stomp, 4 thing, 5 bullet, 6 blast, 7 teleport
-  jsr MHERE
-  lda OFL,x
-  lsr a
-  bcs wakes
-  inc TDIRTY           \ asleep, and now it may have a speed: the traps look again
-wakes: lda OHP,x
-  sta MGO
-  sec                  \ carry set after this: it comes from the left
+CODE BLOW_FROM \ MT, MT2 = its x - where the blow comes from
+  sec
   lda OXL,x
   sbc MP0
   sta MT
   lda OXH,x
   sbc MP1
   sta MT2
-  lda OTYPE,x
-  cmp #MT_SHOPKEEPER
-  bne k
-  jmp keeper
-k: cmp #MT_DAMSEL
-  bne d
-  jmp damsel
-d: cmp #MT_CAVEMAN
-  bne c
-  jmp caveman
-c: cmp #MT_GIANT
-  beq giant
-  cmp #MT_GHOST        \ $E3 ghost, $E4 look, $E5 web ball, $E6 bullet feel nothing
-  bcs none
-  cmp #MT_BONES
-  bne hurts
-none: lda #2           \ but bones that a bullet pushes must look again
-  sta OSTATUS,x
   rts
-giant: lda MP3
-  cmp #3
-  bcs hurts
-  lda MHITG
-  bne none
-  lda #10
-  sta MHITG
-hurts: sec
+END-CODE
+CODE BLOW_SIDE \ carry set: from the left of its x
+  lda MT2
+  bmi left
+  ora MT
+  cmp #1
+  rts
+left: clc
+  rts
+END-CODE
+CODE BLOW_MIDDLE \ carry set: from the left of its middle: from < x + 8
+  lda MT
+  clc
+  adc #7
+  lda MT2
+  adc #0
+  eor #$80
+  asl a
+  rts
+END-CODE
+CODE BLOW_LOSES \ lives, no lower than -128
+  sec
   lda OHP,x
   sbc MP2
   bvc h
-  lda #$80             \ no lower than -128
+  lda #$80
 h: sta OHP,x
-  beq dies
-  bpl none
-dies: lda MGO          \ was dead before
-  beq none
-  bmi none
-  lda OTYPE,x
-  cmp #MT_CAVEMAN
-  beq body
-  cmp #MT_DAMSEL
-  beq out              \ oDamsel: a lethal hit counts when she hits the floor or web
-  cmp #MT_SHOPKEEPER
-  bne s
-  jmp MKDIES
-s: cmp #MT_SKELETON
-  bne g
-  jsr MSKULL
-  jmp MREMOVE
-g: cmp #MT_GIANT
-  beq gems
-  cmp #MT_GIANTHANG
-  bne away
-gems: lda #16
+  rts
+END-CODE
+CODE BLOW_RISES
+  ldy MP3
+  lda up,y
+  sta OVYH,x
+  lda #0
+  sta OVYL,x
+  rts
+up: .byte $FD $FD $FD $FA $FA $FC $FA $FA
+END-CODE
+CODE BLOW_KEEPER \ carry clear: this one was hit less than 10 steps ago
+  jsr MKNUM
+  lda MHITS,y
+  bne out
+  lda #10
+  sta MHITS,y
+  sec
+  rts
+out: clc
+  rts
+END-CODE
+CODE BLOW_SOLD
+  txa
+  tay
+  jmp MANGER
+END-CODE
+CODE BLOW_GEMS
+  lda #16
   sta MAX
   lda #24
   sta MAY
   jsr MGIANTDIES
   lda #0
   sta MFATE
-away: jmp MREMOVE
-body: lda #99
-  sta MSTAT,x
-out: rts
-caveman: lda MSTAT,x   \ keep the standalone hit gate in step with FX_CAVE_BLOW
+  rts
+END-CODE
+CODE BLOW_CAVE \ carry clear: he feels nothing. Else he lies stunned
+  lda MSTAT,x   \ keep the standalone hit gate in step with FX_CAVE_BLOW
   cmp #98
   bcc cv
   lda MP3
@@ -543,126 +538,22 @@ caveman: lda MSTAT,x   \ keep the standalone hit gate in step with FX_CAVE_BLOW
   beq cv
   cmp #6
   bne out
-cv: jsr stuns
-  ldy MP3
+cv: lda #98
+  sta MSTAT,x
+  sta MFLY
   lda #200
-  jsr lies
-  lda #2
-  bcs cx
-  lda #$FE
-cx: sta OVXH,x
-  jsr rises
-  sta OVXL,x
-  beq h2
-damsel: ldy MSTAT,x
-  cpy #4
-  beq out
-  lda MP3
-  cmp #3
-  bcs dthrown
-  cmp #1
-  beq cuts
-  cpy #2               \ thrown or dead: only a machete hurts her
-  beq kout
-  cpy #99
-  beq kout
-cuts: lda MHITD
-  bne kout
-  lda #10
-  sta MHITD
-  lda MP3
-  cmp #1
-  bne dwhip
-  jsr hurts
-  lda OHP,x            \ he minds when she is dead
-  beq sold
-  bpl kout
-  bmi sold
-dwhip: jsr dup
-sold: lda MFORSALE
-  beq kout
-  txa
-  tay
-  jmp MANGER
-dup: lda #$FE
-  jmp upward
-dthrown: lda #2
-  sta MSTAT,x
-  sta MFLY
-  lda #120
-  sta MTIME,x
-  jsr sold
-h2: jmp hurts
-keeper: lda MP3
-  cmp #3
-  bcs kblow
-  jsr MKNUM
-  lda MHITS,y
-  bne kout
-  lda #10
-  sta MHITS,y
-  ldy #1               \ away from x < his x
-  lda MT2
-  bmi kl
-  ora MT
-  bne kr
-kl: ldy #$FF
-kr: tya
-  sta OVXH,x
-  jsr dup
-  sta OVXL,x
-  jsr stuns
-  lda OHP,x            \ a dead one only hops
-  beq kd
-  bmi kd
-  lda #2
-  sta MSTAT,x
-kd: lda MP3
-  cmp #1
-  beq h2
-kout: rts
-kblow: cmp #4
-  bne kstun
-  lda MSTAT,x
-  cmp #98
-  bcs kout
-  lda #2
-  sta MSTAT,x
-  jsr rises
-  beq h2
-kstun: jsr rises
-  jsr stuns
-  lda #5
-  jsr lies
-  bcs kpush
-  dec OVXH,x
-  bcc kgun
-kpush: inc OVXH,x
-kgun: jsr MDISARM
-  jmp hurts
-lies: cpy #5           \ A steps long, but 20 by what is number 5. Then the side
-  bne l1
+  ldy MP3
+  cpy #5
+  bne long
   lda #20
-l1: sta MTIME,x
-middle: lda MT         \ carry set: the blow comes from the left of his middle: from < x + 8, so x - from > -8
-  clc
-  adc #7
-  lda MT2
-  adc #0
-  eor #$80
-  asl a
+long: sta MTIME,x
+  sec
   rts
-stuns: lda #98
-  sta MSTAT,x
-  sta MFLY
+out: clc
   rts
-rises: ldy MP3         \ A = 0 after it
-  lda up,y
-upward: sta OVYH,x
-  lda #0
-  sta OVYL,x
-  rts
-up: .byte $FD $FD $FD $FA $FA $FC $FA $FA
+END-CODE
+CODE MBLOW \ X = slot, MP0 = where from, MP2 = how hard, MP3 = by what: 0 whip, 1 machete, 2 mattock, 3 stomp, 4 thing, 5 bullet, 6 blast, 7 teleport
+  .fast BLOW blow.fth rts
 END-CODE
 CODE MSWEEP \ the order without those that are gone
   lda MGONE

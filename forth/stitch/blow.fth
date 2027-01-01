@@ -1,0 +1,48 @@
+\ What a blow does to a creature: reference/creatures.js. MP2 = how hard, MP3 = by what: 0 whip, 1 machete, 2 mattock, 3 stomp, 4 thing, 5 bullet, 6 blast.
+PRIM MHERE -  PRIM BLOW_FROM -  PRIM BLOW_LOSES -  PRIM BLOW_RISES -  PRIM BLOW_SIDE -C  PRIM BLOW_MIDDLE -C  PRIM BLOW_KEEPER -C  PRIM BLOW_CAVE -C
+PRIM BLOW_SOLD -  PRIM BLOW_GEMS -  PRIM MSKULL -  PRIM MREMOVE -  PRIM MKDIES -  PRIM MDISARM -
+BVAR MP3  BVAR MGO  BVAR MFLY  BVAR MHITG  BVAR MHITD  BVAR TDIRTY  BVAR MFORSALE
+: BY-HAND?     ( -- f ) MP3 C@ 3 U< ;                                 \ whip, machete or mattock: one hit in 10 steps
+: LOOKS-AGAIN  2 OSTATUS C! ;
+: STUNNED      98 STATUS C!  98 MFLY C! ;
+: KILLED
+  OTYPE C@ MT_CAVEMAN = IF  99 STATUS C! EXIT  THEN
+  OTYPE C@ MT_DAMSEL = IF EXIT THEN                                   \ she counts when she hits the floor or a web
+  OTYPE C@ MT_SHOPKEEPER = IF  MKDIES EXIT  THEN
+  OTYPE C@ MT_SKELETON = IF  MSKULL MREMOVE EXIT  THEN
+  OTYPE C@ MT_GIANT = IF  BLOW_GEMS MREMOVE EXIT  THEN
+  OTYPE C@ MT_GIANTHANG = IF  BLOW_GEMS  THEN  MREMOVE ;
+: HURTS        BLOW_LOSES  HAS-LIVES? IF  LOOKS-AGAIN EXIT  THEN
+               MGO C@ IF  MGO C@ C>S 0< 0= IF  KILLED EXIT  THEN THEN  LOOKS-AGAIN ;   \ MGO: its lives before
+CALLED HURTS
+: SOLD         MFORSALE C@ IF BLOW_SOLD THEN ;                        \ the keeper minds
+CALLED SOLD
+: HITS-GIANT   BY-HAND? IF  MHITG C@ IF  LOOKS-AGAIN EXIT  THEN  10 MHITG C!  THEN  HURTS ;
+: HITS-CAVEMAN BLOW_CAVE 0= IF EXIT THEN  BLOW_MIDDLE IF 2 ELSE 254 THEN OVXH C!  BLOW_RISES  0 OVXL C!  HURTS ;
+: HITS-DAMSEL
+  STATUS C@ 4 = IF EXIT THEN
+  BY-HAND? 0= IF  2 STATUS C!  2 MFLY C!  120 TIMER C!  SOLD HURTS EXIT  THEN
+  MP3 C@ 1 = 0= IF  STATUS C@ 2 = IF EXIT THEN  STATUS C@ 99 = IF EXIT THEN  THEN   \ thrown or dead: only a machete hurts her
+  MHITD C@ IF EXIT THEN  10 MHITD C!
+  MP3 C@ 1 = IF  HURTS  HAS-LIVES? 0= IF SOLD THEN  EXIT  THEN
+  -2 Y-SPEED!  SOLD ;
+: HITS-KEEPER
+  BY-HAND? IF
+    BLOW_KEEPER 0= IF EXIT THEN
+    BLOW_SIDE IF 1 ELSE 255 THEN X-SPEED!  -2 Y-SPEED!  STUNNED
+    HAS-LIVES? IF 2 STATUS C! THEN                                    \ a dead one only hops
+    MP3 C@ 1 = IF HURTS THEN  EXIT  THEN
+  MP3 C@ 4 = IF  STATUS C@ 98 U< IF  2 STATUS C!  BLOW_RISES  HURTS  THEN  EXIT  THEN
+  BLOW_RISES  STUNNED  MP3 C@ 5 = IF 20 ELSE 5 THEN TIMER C!
+  BLOW_MIDDLE IF  OVXH C@ 1+ OVXH C!  ELSE  OVXH C@ 1- OVXH C!  THEN
+  MDISARM HURTS ;
+: BLOW
+  MHERE  OFL C@ 1 AND 0= IF  TDIRTY C@ 1+ TDIRTY C!  THEN             \ asleep, and now it may have a speed: the traps look again
+  LIVES C@ MGO C!  BLOW_FROM
+  OTYPE C@ MT_SHOPKEEPER = IF  HITS-KEEPER EXIT  THEN
+  OTYPE C@ MT_DAMSEL = IF  HITS-DAMSEL EXIT  THEN
+  OTYPE C@ MT_CAVEMAN = IF  HITS-CAVEMAN EXIT  THEN
+  OTYPE C@ MT_GIANT = IF  HITS-GIANT EXIT  THEN
+  OTYPE C@ MT_GHOST U< 0= IF  LOOKS-AGAIN EXIT  THEN                  \ ghost, look, web ball and bullet feel nothing
+  OTYPE C@ MT_BONES = IF  LOOKS-AGAIN EXIT  THEN                      \ bones that a bullet pushes must look again
+  HURTS ;

@@ -13,7 +13,7 @@ const JUMPS = {
   16: [['TRAPS_INIT', 0x1FF7], ['TRAPS_STEP', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   17: [...(/^.{4} MGIANT_MEETS$/m.test(sym) ? [['MGIANT_MEETS', 0x1FF4]] : []), ...(/^.{4} MGHOST_MEETS$/m.test(sym) ? [['MGHOST_MEETS', 0x1FF7]] : []), ['MOBS_MAKE', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
   23: [['MKTOUCH', 0x1FB5], ['MANGER', 0x1FF1], ['MBODIES', 0x1FF4], ['MOBS_HIT', 0x1FF7], ['MOBS_FIND', 0x1FFA], ['MOBS_ONE', 0x1FFD]],
-  24: [['MGHOST_HIT', 0x1FF1], ['MKCONTACT_LOAD', 0x1FF4], ['BOULDER_MOVE', 0x1FF7], ['BOULDER_BIRTH', 0x1FFA], ['MOBS_ONE', 0x1FFD]] }[number];
+  24: [...(/^.{4} MANGER$/m.test(sym) ? [['MANGER', 0x1FEE]] : []), ['MGHOST_HIT', 0x1FF1], ['MKCONTACT_LOAD', 0x1FF4], ['BOULDER_MOVE', 0x1FF7], ['BOULDER_BIRTH', 0x1FFA], ['MOBS_ONE', 0x1FFD]] }[number];
 const shopPayout = /^.{4} MCV_BLOW$/m.test(sym);   // the production bank also gets the cold keeper payout stub
 const STUBS = { 16: 0x1FF0, 23: shopPayout ? 0x1FAC : 0x1FB5 }, room = STUBS[number] ?? JUMPS[0][1];   // forks() of compiler/area-beasts.js writes from here on when the game is joined
 if (code.length > room) throw Error(`${name}: ${code.length} bytes, ${code.length - room} more than the ${room} before the ${STUBS[number] ? 'stubs of compiler/area-beasts.js' : 'doors'} in bank ${number}`);

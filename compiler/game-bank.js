@@ -17,7 +17,7 @@ const { VARIANTS, nameOf, poseNames, extraPoses } = require('./hero-poses');
 const { COMPASS_ARROWS } = require('./sprites-mines');
 const { heroFrameBanks, damselFrameBanks } = require('../forth/tools/area-data');
 const { assemble } = require('../forth/tools/asm');
-const HERO_DRAW_ORIGIN = 0xDE00, BLINK_LOCAL = 0xCB00, BLINK_ORIGIN = 0xD000, BLINK_MARK_ORIGIN = 0xD500, BLINK_BANK = 24;
+const HERO_DRAW_ORIGIN = 0xDE00, BLINK_LOCAL = 0xCB00, BLINK_ORIGIN = 0xD200, BLINK_MARK_ORIGIN = 0xD700, BLINK_BANK = 24;
 const SPRITE_TILES = Array.from({ length: 12 }, (_, i) => i ? '-' + i : '');
 const SCREENS = ['notice', 'title', 'transition', 'gameover'];
 
@@ -323,7 +323,7 @@ function addCode(out, ...mobs) {
   const marker = assembleHeroLayers(out, 'game-blink-mark', BLINK_LOCAL, 0xCC00);
   fs.writeFileSync(at('game-blink-mark.bin'), marker);
   marker.copy(hero, BLINK_LOCAL - 0xC000);
-  for (const [source, origin, end] of [['game-blink', BLINK_ORIGIN, BLINK_MARK_ORIGIN], ['game-blink-mark', BLINK_MARK_ORIGIN, 0xDFF0]]) {
+  for (const [source, origin, end] of [['game-blink', BLINK_ORIGIN, BLINK_MARK_ORIGIN], ['game-blink-mark', BLINK_MARK_ORIGIN, 0xDFEE]]) {
     const blink = assembleHeroLayers(out, source, origin, end);
     const bank = (BLINK_BANK - 3) * K8 + origin - 0xC000;
     if (all.subarray(bank, bank + blink.length).some(Boolean)) throw Error('blink scheduler overlaps the boulder bank');

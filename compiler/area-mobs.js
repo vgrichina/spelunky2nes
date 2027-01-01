@@ -181,6 +181,9 @@ function data(dir, minesFile, file) {   // banks 2, 4 .. 24 as compiler/mobs-ban
   const lady = (17 - 3) * K8 + at(path.join(path.dirname(minesFile), 'mobs-giant.sym'), 'MLADY_SPEAR') - 0xC000, call = at(path.join(dir, 'area-mobs.sym'), 'IG_FAR');
   if (all[lady] !== 0x18 || all[lady + 1] !== 0x60) throw Error('MLADY_SPEAR is not where bank 17 has it');
   all.set([0xA9, 0xA9, 0xA0, 0xF6, 0x4C, call & 255, call >> 8], lady);   // as compiler/area-beasts.js does in the game
+  const anger = (23 - 3) * K8 + at(path.join(path.dirname(minesFile), 'mobs-shop.sym'), 'MANGER_FAR') - 0xC000;
+  if (all[anger] !== 0x60 || all[anger + 1] !== 0) throw Error('MANGER_FAR is not where bank 23 has it');
+  all.set([0xA9, 0x98, 0xA0, 0xED, 0x4C, call & 255, call >> 8], anger);
   fs.writeFileSync(file, all);
 }
 module.exports = { specs, firstPic };

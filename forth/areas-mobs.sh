@@ -43,6 +43,8 @@ cat > "$SRC/far.fth" <<'FTH'
 CODE IG_FAR
   cmp #$A9
   beq spear
+  cmp #$98
+  beq anger
   cpy #243
   beq drop
   jmp (BOULDER_BREAK)
@@ -50,6 +52,10 @@ drop: jmp (BOULDER_DROP)
 spear: jsr MOBS_BANK   \ bank 17 asks bank 41 if a spear of the jungle strikes the damsel
   jsr $DFF7
   lda #$91
+  jmp MOBS_BANK
+anger: jsr MOBS_BANK   \ bank 23 asks bank 24 which shopkeeper gets angry
+  jsr $DFEE
+  lda #$97
   jmp MOBS_BANK
 END-CODE
 FTH
