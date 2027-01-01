@@ -2943,82 +2943,8 @@ CODE H_MULVY
   ldy H_VY+1
   jmp H_MUL_CORE
 END-CODE
-CODE H_KEYS
-  lda H_PAD
-  eor #255
-  and H_INPUT
-  sta H_PRESSED
-  lda H_INPUT
-  eor #255
-  and H_PAD
-  sta H_RELEASE
-  lda H_INPUT
-  and #128
-  beq nojump
-  lda #255
-nojump: sta H_JUMP
-  sta H_JUMP+1
-  lda H_PRESSED
-  and #128
-  beq nopress
-  lda #255
-nopress: sta H_JP
-  sta H_JP+1
-  lda H_CANTJUMP
-  ora H_CANTJUMP+1
-  beq left
-  lda H_CANTJUMP
-  bne cantlo
-  dec H_CANTJUMP+1
-cantlo: dec H_CANTJUMP
-  lda #0
-  sta H_JUMP
-  sta H_JUMP+1
-  sta H_JP
-  sta H_JP+1
-left: lda H_INPUT
-  and #2
-  beq leftzero
-  inc H_LEFTHELD
-  bne right
-  inc H_LEFTHELD+1
-  jmp right
-leftzero: lda #0
-  sta H_LEFTHELD
-  sta H_LEFTHELD+1
-right: lda H_INPUT
-  and #1
-  beq rightzero
-  inc H_RIGHTHELD
-  bne run
-  inc H_RIGHTHELD+1
-  jmp run
-rightzero: lda #0
-  sta H_RIGHTHELD
-  sta H_RIGHTHELD+1
-run: lda H_INPUT
-  and #64
-  beq runzero
-  lda H_WHIPPING
-  ora H_WHIPPING+1
-  bne runzero
-  lda #255
-  sta H_RUN
-  sta H_RUN+1
-  lda H_INPUT
-  and #3
-  beq heldzero
-  inc H_RUNHELD
-  bne done
-  inc H_RUNHELD+1
-  rts
-runzero: lda #0
-  sta H_RUN
-  sta H_RUN+1
-heldzero: lda #0
-  sta H_RUNHELD
-  sta H_RUNHELD+1
-done: rts
+CODE H_KEYS \ the rule: forth/stitch/buttons.fth
+  .fast BUTTONS buttons.fth rts
 END-CODE
 CODE H_AXES
   lda H_STATE
@@ -3667,92 +3593,28 @@ CODE H_ENTER_HIT
   sta H_STATE
   rts
 END-CODE
-CODE H_LADDER_ENTRY
-  lda H_WIN_SAFE
-  beq timer
-  lda H_WIN_OR
-  and #4
-  bne timer
-  lda H_ROPECOUNT
-  beq done
-timer: lda H_LADDER
-  bne done
-  lda H_INPUT
-  and #12
-  beq done
-  and #8
-  bne probe
-  jsr H_IS_GROUND
-  bcs done
-  lda H_VX
-  ora H_VX+1
-  bne done
-probe:
+CODE H_LADDER_ABOVE \ not 0: one 8 above his middle
   ldy #248
   jsr H_REAL_LADDER
-  sta H_POINTLADDER+1  \ a ladder 8 above his middle
-  bne above
-  ldy #255
-  jsr H_REAL_LADDER
-  beq done
-above:
-  jsr H_ALIGNED_HIT
-  bcs done
-  lda H_HITY
-  sta H_BLK
-  lda H_HITY+1
-  sta H_BLK+1
-  lda #12
-  sta H_TEST_MASK
-  lda #0
-  tay
-  jsr H_POINT_REG
-  sta H_POINTLADDER
-  lda H_INPUT
-  and #8
-  beq down
-  lda H_POINTLADDER
-  bne enter
-  lda H_POINTLADDER+1
-  beq done
-  jsr H_IS_AIR
-  bcc enter
+  sta H_POINTLADDER+1
   rts
-down:
-  lda H_POINTLADDER
-  beq done
-  jsr H_IS_GROUND
-  bcs done
-  lda H_VX
-  ora H_VX+1
-  bne done
+END-CODE
+CODE H_TOP_BELOW \ carry set: the top of a ladder 9 below his middle
   lda #8
   sta H_TEST_MASK
   lda #0
   ldy #9
   jsr H_POINT_REG
-  beq done
+  beq no
   \ L+ bit HL_F            \ no branch, no leaves
-  \ L+ bvs done
-enter:
-  lda H_POINTLADDER
-  bne align
-  lda H_BLK
-  clc
-  adc #14
-  sta H_Y
-  lda H_BLK+1
-  adc #0
-  sta H_Y+1
-align:
-  lda H_FREE
-  sta H_X
-  lda H_FREE+1
-  sta H_X+1
-  jsr H_STOP_NATIVE
-  lda #14
-  sta H_STATE
-done: rts
+  \ L+ bvs no
+  sec
+  rts
+no: clc
+  rts
+END-CODE
+CODE H_LADDER_ENTRY \ the rule: forth/stitch/ladder-entry.fth
+  .fast LADDER-ENTRY ladder-entry.fth rts
 END-CODE
 CODE H_DUCK_INPUT \ the rule: forth/stitch/ducking.fth
   .fast DUCKING ducking.fth rts

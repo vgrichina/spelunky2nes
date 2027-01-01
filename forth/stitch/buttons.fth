@@ -1,0 +1,20 @@
+\ What the buttons mean to the hero in this step. hero.fth
+\ H_INPUT: 1 right, 2 left, 4 down, 8 up, 64 run, 128 jump; H_PAD: the same a step ago.
+BVAR H_INPUT  BVAR H_PAD  BVAR H_PRESSED  BVAR H_RELEASE
+WVAR H_JUMP  WVAR H_JP  WVAR H_CANTJUMP  WVAR H_LEFTHELD  WVAR H_RIGHTHELD  WVAR H_RUN  WVAR H_RUNHELD  WVAR H_WHIPPING
+: JUMP-BUTTON    \ held, and pressed just now; for some steps it may do nothing
+  H_INPUT C@ 128 AND IF 65535 H_JUMP ! ELSE 0 H_JUMP ! THEN
+  H_PRESSED C@ 128 AND IF 65535 H_JP ! ELSE 0 H_JP ! THEN
+  H_CANTJUMP @ IF  1 H_CANTJUMP -!  0 H_JUMP !  0 H_JP !  THEN ;
+: SIDES          \ for how many steps
+  H_INPUT C@ 2 AND IF 1 H_LEFTHELD +! ELSE 0 H_LEFTHELD ! THEN
+  H_INPUT C@ 1 AND IF 1 H_RIGHTHELD +! ELSE 0 H_RIGHTHELD ! THEN ;
+: RUN-BUTTON     \ not while he uses the whip
+  0 H_RUN !
+  H_INPUT C@ 64 AND IF  H_WHIPPING @ 0= IF
+    65535 H_RUN !  H_INPUT C@ 3 AND IF 1 H_RUNHELD +! EXIT THEN
+  THEN  THEN  0 H_RUNHELD ! ;
+: BUTTONS
+  H_PAD C@ 255 XOR H_INPUT C@ AND H_PRESSED C!
+  H_INPUT C@ 255 XOR H_PAD C@ AND H_RELEASE C!
+  JUMP-BUTTON  SIDES  RUN-BUTTON ;
