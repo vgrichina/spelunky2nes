@@ -3667,101 +3667,6 @@ CODE H_ENTER_HIT
   sta H_STATE
   rts
 END-CODE
-CODE H_DUCK_BEGIN ( -- rare platform descent flag )
-  lda H_INPUT
-  and #4
-  beq no
-  lda H_WHIPPING
-  bne no
-  jsr H_IS_GROUND
-  bcs no
-  lda H_COL
-  and #8
-  beq platform
-  lda #12
-  sta H_STATE
-  jmp no
-platform:
-  lda H_COL
-  and #32
-  bne yes
-no: lda #0
-  rts
-yes: lda #255
-  rts
-END-CODE
-CODE H_DUCK_PLATFORM
-  lda #0
-  sta H_FALL
-  sta H_FALL+1
-  ldy #16
-  jsr H_REAL_LADDER
-  beq fall
-  jsr H_ALIGNED_HIT
-  bcs done
-  jmp H_ENTER_HIT
-fall: inc H_Y
-  bne state
-  inc H_Y+1
-state: lda #16
-  sta H_STATE
-  inc H_AY+1
-done: rts
-END-CODE
-CODE H_BOUNDS_STATE
-  lda H_INPUT
-  and #4
-  bne still
-  lda H_STATE
-  cmp #12
-  bne still
-  lda #10
-  sta H_STATE
-  lda #0
-  sta H_AX
-  sta H_AX+1
-  sta H_VX
-  sta H_VX+1
-still:
-  lda H_STATE
-  cmp #11
-  bne accelerate
-  lda H_VX
-  ora H_VX+1
-  ora H_AX
-  ora H_AX+1
-  bne vertical
-  lda #10
-  sta H_STATE
-  jmp vertical
-accelerate:
-  cmp #10
-  bne vertical
-  lda H_AX
-  ora H_AX+1
-  beq vertical
-  lda #11
-  sta H_STATE
-vertical:
-  lda #8
-  sta H_TOP
-  lda #5
-  sta H_HALF
-  jsr H_IS_AIR
-  bcs done
-  lda H_VY+1
-  bmi rising
-  ora H_VY
-  beq done
-  lda #16
-  sta H_STATE
-  lda #6
-  sta H_TOP
-  rts
-rising: lda #15
-  sta H_STATE
-done: rts
-END-CODE
 CODE H_LADDER_ENTRY
   lda H_WIN_SAFE
   beq timer
@@ -3849,12 +3754,8 @@ align:
   sta H_STATE
 done: rts
 END-CODE
-CODE H_DUCK_INPUT
-  jsr H_DUCK_BEGIN
-  beq bounds
-  jsr H_DUCK_PLATFORM
-bounds: jsr H_BOUNDS_STATE
-  jmp H_LADDER_ENTRY
+CODE H_DUCK_INPUT \ the rule: forth/stitch/ducking.fth
+  .fast DUCKING ducking.fth rts
 END-CODE
 CODE H_P9 \ solid point at dx=A, dy=9.
   ldy #1
