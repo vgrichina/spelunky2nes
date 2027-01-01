@@ -96,7 +96,7 @@ l1: jsr MTHIRD         \ 0.3 of its speed, and up by 6
   sta MTIME,x
   rts
 END-CODE
-CODE AFLYBITES \ the fly in slot X, where it is now: gone behind the view, at a wall, or with the first whom it meets
+CODE FLY_AWAY \ carry set: behind the view
   sec                  \ more than 4 out of the view
   lda OXL,x
   sbc LOGICX
@@ -131,6 +131,12 @@ inx: sec
   bne gone
   cpy #249
   bcs gone
+  clc
+  rts
+gone: sec
+  rts
+END-CODE
+CODE FLY_AT_WALL \ carry set: something solid. Leaves its place for FLY_AT_HIM
   jsr ASEEN
   lda #$FC
   tay
@@ -138,14 +144,10 @@ inx: sec
   lda #7
   tay
   jsr AHITS
-  bcc open
-  lda #8               \ sndHit
-  sta OLDNOISE
-  lda #34              \ oSmokePuff
-  ldy #0
-  jsr AFX_AT
-gone: jmp MREMOVE
-open: jsr AHEROBOX     \ his last column - its first: 0 .. his width + 6
+  rts
+END-CODE
+CODE FLY_AT_HIM \ carry set: in his box
+  jsr AHEROBOX     \ his last column - its first: 0 .. his width + 6
   clc
   lda H_X
   adc AHR,y
@@ -162,12 +164,12 @@ r1: sec
   sta MT
   lda MT2
   sbc MXH
-  bne others
+  bne no
   lda AHW,y
   clc
   adc #6
   cmp MT
-  bcc others
+  bcc no
   clc                  \ his last line, y + 7
   lda H_Y
   adc #7
@@ -181,29 +183,19 @@ r1: sec
   sta MT
   lda MT2
   sbc MYH
-  bne others
+  bne no
   lda AHH,y
   clc
   adc #6
   cmp MT
-  bcc others
-  lda H_HP+1           \ two lives, and he is thrown with it
-  bmi weak
-  ora H_HP
-  beq weak
-  lda H_HP
+  bcc no
   sec
-  sbc #2
-  sta H_HP
-  bcs h1
-  dec H_HP+1
-h1: lda H_HP+1
-  bmi dead
-  ora H_HP
-  bne weak
-dead: lda #1
-  sta H_DEAD
-weak: lda #0
+  rts
+no: clc
+  rts
+END-CODE
+CODE FLY_THROWS_HIM \ the way it flies, and up; stunned for 20 steps
+  lda #0
   sta H_VX
   sta H_VY
   sta H_STUN+1
@@ -216,8 +208,10 @@ weak: lda #0
   sta H_STIMER
   lda #1
   sta H_STUN
-  bne gone
-others: stx MSGY       \ the first creature that it touches; a damsel only if there is no other
+  rts
+END-CODE
+CODE FLY_HITS_ANOTHER \ carry set: it has hit the first creature that it touches; a damsel only if there is no other. X stays
+  stx MSGY       \ the first creature that it touches; a damsel only if there is no other
   lda #8
   tay
   jsr ASEARCH
@@ -240,9 +234,14 @@ last: ldx MSGX
   bmi miss
 hit: jsr AFLYHITS
   ldx MSGY
-  jmp MREMOVE
-miss: ldx MSGY
+  sec
   rts
+miss: ldx MSGY
+  clc
+  rts
+END-CODE
+CODE AFLYBITES \ the fly in slot X, where it is now. The rule: forth/stitch/fly.fth
+  .fast FLY-MEETS fly.fth rts
 END-CODE
 CODE AFLYGOES
   ldy #0
