@@ -301,7 +301,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       else if (t === 'C>S') { const a = plain(pop()); if (!small(a)) fail('C>S takes a byte, in ' + name); stack.push({ o: 'sext', w: true, a: low(a) }); }
       else if (t === 'ROT') { const c = pop(), { a, b } = pair(); stack.push(b, c, a); }
       else if (t === 'DUP') { let x = pop(); if (!x.leaf) x = keep(x); stack.push(x, x); }
-      else if (t === 'DROP') pop();
+      else if (t === 'DROP') { const asks = x => !!x && typeof x === 'object' && (x.o === 'ask' || asks(x.a) || asks(x.b)); if (asks(pop())) fail('DROP would leave out the question whose answer it drops: use IF, in ' + name); }
       else if (t === 'SWAP') { const { a, b } = pair(); stack.push(b, a); }
       else if (t === 'OVER') { let { a, b } = pair(); if (!a.leaf) { a = keep(a); } stack.push(a, b, a); }
       else if (t === 'IF') { const to = label(); split(pop(), to); ctl.push({ to, saved: [...stack] }); }
