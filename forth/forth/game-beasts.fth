@@ -1411,28 +1411,8 @@ rope: jsr GB_FRAYS
   jmp on
 END-CODE
 7E4F CONSTANT GB_EYETIME \ steps until the Udjat eye blinks, 0: none
-CODE GB_EYE \ the eye blinks near the black market's door, the faster the nearer: oGame.gml 2_2 and 3_0. X does not stay. As udjat() of reference/area-jungle.js
-  lda H_GEAR_HI
-  and #8
-  beq no
-  lda EXIT2_V
-  and #2
-  beq no
-  lda GB_EYETIME
-  beq still
-  dec GB_EYETIME
-  bne still
-  lda HUD_RELICS
-  eor #1
-  sta HUD_RELICS
-  ldy OLDNOISE         \ a creature's sound goes first
-  bne still
-  lsr a
-  lda #53              \ blink1, blink2
-  bcs s
-  adc #1
-s: sta OLDNOISE
-still: ldx #0
+CODE GB_EYEFAR \ carry set: too far from the door. Else GTMP = steps from one blink to the next. X does not stay
+  ldx #0
   lda EXIT2_C
   jsr gap
   bcs gone
@@ -1482,16 +1462,9 @@ n: lsr 3
   cmp #4
   bcs near
   lda #4
-near: ldy GB_EYETIME
-  beq set
-  cmp GB_EYETIME
-  bcs no
-set: sta GB_EYETIME
-no: rts
-gone: lda HUD_RELICS
-  and #$FE
-  sta HUD_RELICS
-  rts
+near: sta GTMP
+  clc
+gone: rts
 gap: sta $5205         \ A = column or row, X = 0 or 2: Y = what is free between him and it. Carry set: more than 255
   lda #16
   sta $5206
@@ -1531,6 +1504,9 @@ within: clc
   rts
 behind: .byte 21 0 23
 ahead: .byte 5 0 7
+END-CODE
+CODE GB_EYE \ the eye blinks near the black market's door, the faster the nearer: oGame.gml 2_2 and 3_0. X does not stay. As udjat() of reference/area-jungle.js
+  .fast EYE-BLINKS eyeblinks.fth rts   \ the rule: forth/stitch/eyeblinks.fth
 END-CODE
 CODE GB_AFTER \ behind MOBS-STEP: who fell out of the room is gone, stunned ones that fly hit others
   txa
