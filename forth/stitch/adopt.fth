@@ -1,0 +1,16 @@
+\ The first values of a new creature: its lives, the way it looks, its speed and what it does. mobs.fth, MADOPT
+\ OEXTRA, from the level: caveman 64 walks already, damsel 1 is for sale, shopkeeper: see MKEEPER_NEW
+BVAR MKANGRY  BVAR MFORSALE  PRIM MKEEPER_NEW -  PRIM MLISTS -
+: ADOPTS
+  OFL C@ 8 OR OFL C!
+  OTYPE C@ MT_BONES = 0= IF  OTYPE C@ 1 - 255 AND 8 U< 0= IF EXIT THEN  OTYPE C@ 6 = IF EXIT THEN  THEN
+  1 FACING C!  1 LIVES C!
+  OTYPE C@ MT_SHOPKEEPER = IF  MKEEPER_NEW  0 FACING C!  20 LIVES C!  MLISTS EXIT  THEN
+  OTYPE C@ 251 AND MT_SNAKE = IF 2 X-SPEED-AND-HALF! THEN   \ 1 snake, 5 caveman
+  OTYPE C@ MT_GIANTHANG = IF 10 LIVES C! THEN
+  OTYPE C@ MT_CAVEMAN = IF
+    OEXTRA C@ 64 AND IF 2 STATUS C! THEN  3 LIVES C!  THEN
+  OTYPE C@ MT_DAMSEL = IF
+    OEXTRA C@ 1 = IF  MKANGRY C@ 0= IF 1 MFORSALE C! THEN  5 STATUS C!  THEN
+    200 TIMER C!  0 FACING C!  4 LIVES C!  THEN
+  0 OEXTRA C!  MLISTS ;

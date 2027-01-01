@@ -1858,58 +1858,8 @@ CODE MSPIDER
   .fast SPIDER spider.fth rts
 END-CODE
 
-CODE MADOPT \ X = slot of a new thing of the kind creature: first values, and its place in the order
-  lda OFL,x
-  ora #8
-  sta OFL,x
-  lda OTYPE,x
-  cmp #MT_SNAKE
-  beq snake
-  cmp #MT_BAT
-  beq known
-  cmp #MT_HANG
-  beq known
-  cmp #MT_BONES
-  beq known
-  cmp #MT_CAVEMAN
-  beq caveman
-  cmp #MT_GIANTHANG
-  beq known
-  cmp #MT_DAMSEL
-  beq known
-  cmp #MT_SHOPKEEPER
-  beq known
-  rts
-caveman: lda OEXTRA,x
-  and #$40
-  beq snake
-  lda #2
-  sta MSTAT,x
-snake: lda #$80
-  sta OVXL,x
-  lda #2
-  sta OVXH,x
-known: ldy OEXTRA,x
-  lda #0
-  sta OEXTRA,x
-  sta MP+1
-  lda OTYPE,x
-  cmp #MT_DAMSEL
-  bne nodamsel
-  cpy #1               \ in a shop she is for sale
-  bne free
-  lda MKANGRY
-  bne s5
-  sty MFORSALE
-s5: lda #5
-  sta MSTAT,x
-free: lda #200
-  sta MTIME,x
-  ldy #0
-  lda #4
-  bne lives
-nodamsel: cmp #MT_SHOPKEEPER
-  bne n0
+CODE MKEEPER_NEW \ X = slot of a new shopkeeper. OEXTRA: 64 he walks about, 56 his number
+  ldy OEXTRA,x
   tya
   and #$3F
   sta OEXTRA,x
@@ -1935,25 +1885,15 @@ n8: tya
   beq n9
   lda #2
   sta MSTAT,x
-n9: ldy #0
-  lda #20
-  bne lives
-n0: ldy #1
-  cmp #MT_GIANTHANG
-  bne n1
-  lda #10
-  bne lives
-n1: cmp #MT_CAVEMAN
-  bne weak
-  lda #3
-  bne lives
-weak: tya
-lives: sta OHP,x
-  tya
-  sta OFACE,x
+n9: rts
+kbit: .byte 1 2 4 8 16 32 64 128
+END-CODE
+CODE MLISTS \ X = slot: its thing of the level is made, and its place in the order is by its number there
   stx MSX
   lda OSOURCE,x        \ made: note it in THINGS + 4 * number + 3
   sta MT
+  ldy #0
+  sty MP+1
   asl a
   rol MP+1
   asl a
@@ -1983,7 +1923,9 @@ put: ldx MSX
   sta MORDER,y
   inc MCOUNT
   rts
-kbit: .byte 1 2 4 8 16 32 64 128
+END-CODE
+CODE MADOPT \ X = slot of a new thing of the kind creature: first values, and its place in the order
+  .fast ADOPTS adopt.fth rts   \ the rule: forth/stitch/adopt.fth
 END-CODE
 CODE MNEW \ find what WAKE-OBJECTS has made: a creature's flags are then 3
   ldx #56
