@@ -58,19 +58,19 @@ prep: lda COLOUR_SCRATCH+32
   \ back would have written over them, so leave out one without a window now.
   bit WINDOW_LENT
   bpl take
+  ldx $CC00,y
+  cpx #$FF
+  beq fixed
   lda $CD00,y
   beq take
-  lda $CC00,y
-  cmp #$FF
-  beq take
-  cmp SPRITE_CHR_NEXT+7
+  cpx SPRITE_CHR_NEXT+7
   beq take
   bit WINDOW_LENT
   bvs six
   bit WINDOW_USED
   bvc take
   bvs five
-six: cmp SPRITE_CHR_NEXT+6
+six: cpx SPRITE_CHR_NEXT+6
   beq take
 five: lda WINDOW_LENT
   and #$20
@@ -79,11 +79,14 @@ five: lda WINDOW_LENT
   and #$20
   beq take
   bne nowindow
-lent5: lda $CC00,y
-  cmp SPRITE_CHR_NEXT+5
+lent5: cpx SPRITE_CHR_NEXT+5
   beq take
 nowindow: clc
   rts
+fixed: lda $CE00,y       \ its slot is lent: WINDOW_FINISH would take it back too
+  and #$60
+  bit WINDOW_LENT
+  bne nowindow
 take: jsr WINDOW_PREP
 record: lda FACING
   beq raw
