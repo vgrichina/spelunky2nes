@@ -655,39 +655,60 @@ CODE TR_BLOCKED
   ldy #1
   jmp TR_WALL
 END-CODE
-CODE TR_IDLE \ it waits for him
+CODE TR_DEPTH \ A = steps since block TE went down a pixel
   ldy TE
-  bmi rests
   lda BUNDER,y
-  beq rests
-  sec
-  sbc #1
+  rts
+END-CODE
+CODE TR_DEEPEN \ A = those steps
+  ldy TE
   sta BUNDER,y
-  bne end
-rests: ldx #0
+  rts
+END-CODE
+CODE TR_LOOSE \ trap TN is a block now, if it was none. Carry set: done, TE its block, the last, and TS its state
+  ldy TN
+  lda TR_COL,y
+  bmi off
+  ldx TSTACK
+  jsr TR_LIFT
+  bcc no
+  inc TMOVED
+off: ldy H_BLOCKCOUNT
+  dey
+  sty TE
+  lda BCOL,y
+  sta TS
+  sec
+no: rts
+END-CODE
+CODE TR_REACH \ carry set: he is less than 180 half pixels away both ways
+  ldx #0
   jsr TR_FAR
-  bcc end
+  bcc out
   ldx #2
-  jsr TR_FAR
-  bcc end
-  ldx #2               \ in its rows: right 0, left 2
+  jmp TR_FAR
+out: rts
+END-CODE
+CODE TR_LINES \ A = 1 he is in its rows: right 0, left 2. 2 in its columns: down 1, up 3
+  ldx #2
   jsr TR_NEAR
   lda #0
   rol a
   sta TK
-  ldx #0               \ in its columns: down 1, up 3
+  ldx #0
   jsr TR_NEAR
   lda #0
   rol a
   asl a
   ora TK
-  sta TK
-  beq end
+  rts
+END-CODE
+CODE TR_WAY \ A = TV, the way it goes; 4 nowhere
   .fast WHICH-WAY trap-way.fth lda TV
-  cmp #4
-  bcc goes
-end: rts
-goes: ldy H_BLOCKCOUNT \ five at most are under way
+  rts
+END-CODE
+CODE TR_CROWDED \ carry set: five are under way, no more at once
+  ldy H_BLOCKCOUNT
   ldx #0
 c: cpy LOOSE
   beq few
@@ -699,20 +720,21 @@ c: cpy LOOSE
   cpx #5
   bcc c
   rts
-few: ldy TE
-  bpl on
-  ldy TN
-  ldx TSTACK
-  jsr TR_LIFT
-  bcc end
-  inc TMOVED
-on: lda TV
+few: clc
+  rts
+END-CODE
+CODE TR_GOES \ block TE sets off, the way TV
+  ldy TE
+  lda TV
   ora #4
   sta BCOL,y
   lda BOLDX,y
   and #15
   sta BOLDX,y
   rts
+END-CODE
+CODE TR_IDLE \ it waits for him. The rule: forth/stitch/trap-idle.fth
+  .fast IDLE trap-idle.fth rts
 END-CODE
 CODE TR_GO \ X = 0 or 2: A half pixels further, signed
   ldy #0
@@ -1082,16 +1104,6 @@ CODE TR_ATTACK
   bcc dry
   jmp TR_SINKS
 dry: jmp TR_STORE
-END-CODE
-CODE TR_DEPTH \ A = steps since block TE went down a pixel
-  ldy TE
-  lda BUNDER,y
-  rts
-END-CODE
-CODE TR_DEEPEN \ A = those steps
-  ldy TE
-  sta BUNDER,y
-  rts
 END-CODE
 CODE TR_SINK \ block Y a pixel down
   tya
@@ -1880,22 +1892,6 @@ CODE TR_FLOODED \ Z clear: lava behind trap TN
   lda TR_DIR,y
   and #$40
   rts
-END-CODE
-CODE TR_LOOSE \ trap TN is a block now, if it was none. Carry set: done, TE its block, the last, and TS its state
-  ldy TN
-  lda TR_COL,y
-  bmi off
-  ldx TSTACK
-  jsr TR_LIFT
-  bcc no
-  inc TMOVED
-off: ldy H_BLOCKCOUNT
-  dey
-  sty TE
-  lda BCOL,y
-  sta TS
-  sec
-no: rts
 END-CODE
 CODE TR_TURN
   .fast TRAP-TURN trap-turn.fth rts
