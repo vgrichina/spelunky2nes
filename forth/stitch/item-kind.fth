@@ -6,3 +6,4 @@ BFIELD OVXL  BFIELD OVXH  BFIELD OVYL  BFIELD OVYH
 : MARK           ( bits -- ) OSTATUS C@ OR OSTATUS C! ;
 : MOVES?         ( -- n ) OVXL C@ OVXH C@ OR OVYL C@ OR OVYH C@ OR ;
 : BURNS?         ( -- n ) OTIMERL C@ OTIMERH C@ OR ;
+: STILL          0 OVXL C!  0 OVXH C!  0 OVYL C!  0 OVYH C! ;

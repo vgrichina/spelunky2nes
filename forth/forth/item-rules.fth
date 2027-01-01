@@ -1146,6 +1146,9 @@ done: ldx IG_NEW_SLOT
   rts
 END-CODE
 FAST-WORDS item-kind.fth
+CODE IG_CARRY \ X = the item in his hands. Keeps X
+  .fast CARRIED item-carry.fth rts
+END-CODE
 CODE IG_FAST_ITEM \ A: event number, or 0 when handled; bit 7 asks IG_LOOP to stick an arrow
   ldx IG_SLOT          \ IG_LOOP saved the Forth stack in IG_NEW_SLOT
   lda OSTATUS,x
@@ -1210,44 +1213,14 @@ held: lda OFL,x
   bne handled
 carry: cpx IG_HELD
   bne visible
-  .fast CARRIED item-carry.fth lda #0
+  jsr IG_CARRY
   jmp handled
 visible:
   .fast ITEM-SLEEPS item-rest.fth lda IG_SPEED
   beq motion
   jmp handled
 motion:
-  lda OSTATUS,x
-  and #$FE
-  sta OSTATUS,x
-  lda #255
-  sta IG_SIDE+1
-  lda IG_TYPE
-  cmp #IT_JAR
-  beq savemove
-  cmp #IT_SKULL
-  beq savemove
-  cmp #IT_ARROW
-  beq savemove
-  cmp #IT_BOMB
-  bne rockmove
-  lda OFL,x
-  and #64
-  bne savemove
-  beq profile
-rockmove:
-  cmp #IT_ROCK
-  bne profile
-  lda OEXTRA,x
-  bne profile
-savemove: lda OVXL,x
-  sta IG_VX
-  lda OVXH,x
-  sta IG_VX+1
-  lda OVYL,x
-  sta IG_VY
-  lda OVYH,x
-  sta IG_VY+1
+  .fast SET-OFF item-move.fth ldx IG_SLOT
 profile: jsr IG_PROFILE_OFFSET
   lda #1
   sta ITEM_BOUNCE_RATIO
@@ -1269,33 +1242,8 @@ ordinarymotion:
   jsr IG_MOVE
   sta IG_CONTACT
 moved:
-  lda IG_TYPE
-  cmp #IT_BOMB
-  bne ropecheck
-  lda OFL,x
-  and #64
+  .fast AFTER-MOVE item-move.fth lda IG_SPEED
   beq ground
-  lda OTIMERL,x
-  ora OTIMERH,x
-  beq ground
-  lda IG_CONTACT
-  beq stickyhit
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-stickyhit: lda #2
-  jsr IG_FAST_SPEED
-  beq ground             \ it may lie still, as any bomb
-  lda #7
-  jmp result
-ropecheck:
-  cmp #IT_ROPETHROW
-  bne ground
-  lda OVYH,x
-  bmi handled
-  lda #5
   jmp result
 ground:
   .fast COMES-TO-REST item-rest.fth lda IG_SPEED

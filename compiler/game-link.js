@@ -13,7 +13,7 @@ const { withBallAndChain } = require('./hero-later');
 const [first, second] = process.argv.slice(2), K8 = 0x2000, HERO_TABLES = 0x4D0;   // bytes for the hero's tables at the start of bank 25
 const COLD = 123, COLD_STEP = 124;
 const COLD_STEP_DOORS = [
-  [0x1F9D, 'FX_HERO_RED'], [0x1FA0, 'FX_BLOODY'],
+  [0x1F9A, 'IG_CARRY'], [0x1F9D, 'FX_HERO_RED'], [0x1FA0, 'FX_BLOODY'],
   [0x1FA3, 'LEVEL-FADE-OUT'], [0x1FA6, 'LEVEL-PUBLISH'],
   [0x1FA9, 'FX_CAVE_BLOW'], [0x1FAC, 'FX_COUNT_BEAST'], [0x1FAF, 'FX_LAVA_KEEPER'],
   [0x1FB2, 'RARE_SHOW_BODY'],
@@ -409,10 +409,10 @@ const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1'); 
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 const [ballHis, ballOwn, ballNew, ballThere] = fs.readFileSync('forth/forth/game-ball.fth', 'latin1').split(/^\\ --- .* ---\n/m);   // ball and chain
 write('ball.fth', ballHis);
-hook('item-rules.fth', ["  pha\n  jsr IG_STICK_ARROW\n  pla\n", "  pha\n  lda #$FC\n  ldy #$B7             \\ IG_STICK_ARROW\n  jsr IG_FAR\n  pla\n"], ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free\n  lda IG_LEVEL\n  cmp #16\n  bne sunk\n  lda #$93\n  ldy #$F3\n  jsr IG_FAR\n  bcc sunk\n  lda #7\n  rts\nsunk: ldx IG_NEW_SLOT\n  lda #$9A"], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
+hook('item-rules.fth', ["  jsr IG_CARRY\n", "  lda #$FC\n  ldy #$99             \\ IG_CARRY\n  jsr IG_FAR\n"], ["  pha\n  jsr IG_STICK_ARROW\n  pla\n", "  pha\n  lda #$FC\n  ldy #$B7             \\ IG_STICK_ARROW\n  jsr IG_FAR\n  pla\n"], ["  beq free\n  ldx IG_NEW_SLOT\n  lda #$9A", "  beq free\n  lda IG_LEVEL\n  cmp #16\n  bne sunk\n  lda #$93\n  ldy #$F3\n  jsr IG_FAR\n  bcc sunk\n  lda #7\n  rts\nsunk: ldx IG_NEW_SLOT\n  lda #$9A"], ['  cmp #IT_EXPLOSION\n  beq explosion\n  lda #8\n', '  cmp #IT_EXPLOSION\n  beq explosion\n  cmp #IT_BALL\n  beq ball\n  lda #8\n'], ['explosion: jsr IG_BLAST_BORN\n  lda #24\n', 'ball: lda #10\n  bne size\nexplosion: jsr IG_BLAST_BORN\n  lsr OEXTRA,x         \\ ABLAST of area-base.fth has begun to shake\n  bcs shaken\n  lda #5\n  cmp SHAKE_COUNT\n  bcc shaken\n  sta SHAKE_COUNT\nshaken: lda #24\n'],
   // Moving smash traps, ceilings and doors are still terrain for burial.
   ['  jsr IG_POINT_STACK\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n', '  ldy H_BLOCKCOUNT\n  lda IG_LEVEL\n  cmp #13\n  bcc terrain\n  cmp #16\n  bcs terrain\n  ldy LOOSE\nterrain: jsr IG_POINT_FROM\n  ldy 0,x\n  pla\n  tax\n  tya\n  beq free\n'],
-  ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_JAR\n', '  sta IG_SIDE+1\n  lda IG_TYPE\n  cmp #IT_BALL\n  bne noball\n  jsr BALL_STEP\n  jmp handled\nnoball: cmp #IT_JAR\n'],
+  ['CODE IG_TREASURE_MOTION\n', 'HEX\n' + ballOwn + 'DECIMAL\nCODE IG_TREASURE_MOTION\n'], ['profile: jsr IG_PROFILE_OFFSET\n', '  lda IG_TYPE\n  cmp #IT_BALL\n  bne profile\n  jsr BALL_STEP\n  jmp handled\nprofile: jsr IG_PROFILE_OFFSET\n'],
   ['  sta IG_REMOVED\n  lda OTYPE,x\n  cmp #IT_BOMB\n', '  sta IG_REMOVED\n  lda OTYPE,x\n  cmp #IT_SKULL\n  bne bomb\n  lda #$FB\n  ldy #$A5             \\ FX_IMPACT in bank 123\n  jsr IG_FAR\n  jmp classification\nbomb: cmp #IT_BOMB\n'],
   // the fire frog's bomb goes off when its timer is at 0 and lies as a bomb that burns
   ['  jmp timercheck\narrowtimer:\n  cmp #IT_ARROW\n', '  jmp timercheck\narrowtimer:\n  cmp #IT_FROGBOMB\n  bne arrowfuse\n  lda #$FB\n  ldy #$B7            \\ FX_BOMB_WATER\n  jsr IG_FAR\n  jmp timercheck\narrowfuse: cmp #IT_ARROW\n'],
@@ -900,7 +900,7 @@ write('hero-tables.fth', tables.replace(/^(\d{5}) (CONSTANT)/gm, (_, a, c) => a 
 const ROOTS = ['LEVEL-FADE-OUT', 'LEVEL-PUBLISH', 'OL_CONTACT_PIXELS', 'IG_SPEEDS_ORDINARY', 'OL_SCALE_CONTACT', 'OL_CONTACT_NEAR', 'OL_ITEM_SPEEDS', 'IDOL_OUT', 'KEEP_LIST', 'GOES_OUT', 'BLOCK_OUT', 'IG_ACTION_PHASE', 'IG_MOTION_PHASE', 'IG-STEP', 'IG-SPECIAL-TICK', 'IG-ACTIONS', 'IG-POST-STEP', 'IG_ROPE_CELL', 'IG-FLUSH-DEBRIS', 'IG_LOOK', 'IG_LOOK_HOME', 'IG_SUNK', 'BULLET_FIRST', 'SHOP_SETTLE', 'SHOP_STEAL', 'SHOP_COST', 'SHOP_INIT', 'SHOP_SKIP_DEBRIS', 'SHOP_PICK', 'SHOP_WALL', 'SHOP_DIE', 'SHOP_PAY', 'SHOP_END', 'SHOP_BEFORE', 'SHOP_AFTER', 'SHOP-ANGER', 'ARMS-BUSY', 'BOW_FIRE', 'ARMS_USE', 'ARMS_STEP', 'ALTAR-WALL', 'TELEPORT', 'BLAST_WAKE', 'ALTAR-WORK', 'ALTAR_DROP', 'ALTAR_BREAK', 'ALTAR_BLAST', 'ALTAR_STEP', 'HOME_21', 'RARE_STEP', 'RARE_SHOW', 'RARE_LIST', 'GHOST-COMES', 'KEY-WORK', 'KEY_FITS', 'FLARES-OUT', 'OLMEC_DOOR', 'L_CALL', 'OLMEC_IN_TALL', 'OLMEC_GOLD_DROP', 'OL-GOLD', 'OL_ITEM_EMBEDDED', 'SHAKE'];
 if (process.env.OLMEC_WORSHIPPERS !== '0') ROOTS.push('CREATURE_RISES');
 ROOTS.push('STEP-WORLD');         // the Olmec room calls this entry directly
-ROOTS.push('IG_STICK_ARROW', 'IG-TERRAIN-BREAK');   // cold item doors
+ROOTS.push('IG_CARRY', 'IG_STICK_ARROW', 'IG-TERRAIN-BREAK');   // cold item doors
 ROOTS.push('CONTACT_QUEUE', 'CONTACT_FLUSH');
 ROOTS.push('GONE_BODY');          // native doorway from game-gone.fth
 ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero-only frame banks
