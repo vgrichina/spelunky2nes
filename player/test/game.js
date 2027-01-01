@@ -1627,7 +1627,7 @@ function keepUnseenSuppliesPriced(s, play) {
 }
 function scenesOf(play, rnd, s) {
   const w = play.w, h = w.hero, S = 0x20, B = 0x40, DOWN = 4, shopCell = o => w.shopAt?.(o.x, o.y), pickOf = l => l[rnd(l.length)];
-  const free = (x, y) => !w.map.hit(x - 5, y - 8, 10, 16, 1), near = (o, dx = 0) => { for (const d of [dx, 0, 3, -3, 6, -6, 9, -9]) for (const e of [0, -4, 4, -8]) if (free(o.x + d, o.y + e)) return { x: o.x + d, y: o.y + e }; };
+  const free = (x, y) => x >= 5 && x + 5 <= w.cols * 16 && y >= 8 && !w.map.hit(x - 5, y - 8, 10, 16, 1), near = (o, dx = 0) => { for (const d of [dx, 0, 3, -3, 6, -6, 9, -9]) for (const e of [0, -4, 4, -8]) if (free(o.x + d, o.y + e)) return { x: o.x + d, y: o.y + e }; };
   const mobAt = o => ({ x: o.x + 8, y: o.y + 8 }), at = o => isMob(o) && o.type !== 'damsel' ? mobAt(o) : o;
   const outside = () => { for (let i = 0; i < 400; i++) { const x = 24 + rnd(COLS * 16 - 48), y = (1 + rnd(ROWS - 3)) * 16 + 8; if (free(x, y) && !w.map.hit(x - 5, y - 8, 10, 16, 2) && w.map.point(x, y + 9) && !w.shopAt(x, y)) return { x, y, pad: 0 }; } };
   const items = play.items().filter(o => !o.buried && !o.held), mobs = play.mobs();
