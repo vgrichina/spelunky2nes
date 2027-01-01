@@ -8,40 +8,22 @@
 \ On level 13 he leaves the sceptre, type $FD: ASCEPTRE.
 HEX
 FAST-WORDS giants.fth
-CODE AFLYHITS \ the fly in slot MSGY meets the creature in slot X: 2 lives, and thrown up, stunned
-  lda OTYPE,x
-  cmp #AT_MAGMAMAN
-  beq man
-  lda #2
-  jsr ALESS
-  jmp hurt
-man: sec               \ his lives have no sign
-  lda OHP,x
-  sbc #2
-  bcs m1
-  lda #0
-m1: sta OHP,x
-hurt: ldy MSGY
-  lda #0
-  sta OVXL,x
-  sta OVYL,x
+CODE AFLY_SPEED \ sideways as fast as the fly in slot MSGY
+  ldy MSGY
   lda OVXH,y
   sta OVXH,x
-  lda #$FC
-  sta OVYH,x
-  lda OFL,x
-  lsr a
-  bcs awake
-  inc TDIRTY           \ as in AREA_HIT
-awake: lda #2
-  ora OSTATUS,x
-  sta OSTATUS,x
-  lda OTYPE,x
-  cmp #MT_DAMSEL
-  beq lady
-  cmp #AT_HAWKMAN
-  bne n1
-  lda APIC,x           \ no 256 more
+  rts
+END-CODE
+CODE AFLY_HELD \ Z clear: he holds it
+  lda #0
+  cpx MHOLDS
+  bne no
+  lda #1
+no: cmp #0
+  rts
+END-CODE
+CODE AFLY_HAWK \ no 256 more
+  lda APIC,x
   lsr a
   lsr a
   lsr a
@@ -50,51 +32,10 @@ awake: lda #2
   lda AR2,y
   and #$F7
   sta AR2,y
-n1: lda #8
-  sta OLDNOISE
-  ldy #98
-  lda OTYPE,x
-  cmp #MT_CAVEMAN
-  bne n2
-  lda MSTAT,x          \ one who dies of it: the mines' code does not ask for his lives
-  cmp #98
-  bcs n2
-  lda OHP,x
-  beq kills
-  bpl n2
-kills: iny
-n2: tya
-  sta MSTAT,x
-  sta MFLY
-  lda OTYPE,x
-  cmp #AT_MAGMAMAN
-  bne time
-  lda APIC,x           \ a dying one goes on dying: his pictures count there, oMagmaMan.gml:42-48
-  cmp #AQ_MAGMAMAN+2
-  beq burning
-time: lda #20
-  sta MTIME,x
-burning: rts
-lady: cpx MHOLDS
-  bne l1
-  lda #0
-  sta MQX
-  sta MQX+1
-  jsr MLOSE
-  ldy MSGY
-  lda OVXH,y
-  sta OVXH,x
-l1: jsr MTHIRD         \ 0.3 of its speed, and up by 6
-  lda #$FA
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-  lda #2
-  sta MSTAT,x
-  sta MFLY
-  lda #120
-  sta MTIME,x
   rts
+END-CODE
+CODE AFLYHITS \ the fly in slot MSGY meets the creature in slot X
+  .fast FLY-HITS flyhits.fth rts   \ the rule: forth/stitch/flyhits.fth
 END-CODE
 CODE FLY_AWAY \ carry set: behind the view
   sec                  \ more than 4 out of the view
