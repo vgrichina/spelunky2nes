@@ -107,20 +107,6 @@ yes: sec
 no: clc
   rts
 END-CODE
-CODE TALK_WARES \ carry set: a step ago he held something with a price, and heard it
-  lda TALKTIME
-  cmp #199
-  bne no
-  lda TALKNOW
-  cmp #SAY_GOODS
-  bcc no
-  cmp #SAY_WELCOME
-  bcs no
-  sec
-  rts
-no: clc
-  rts
-END-CODE
 CODE TALK_GOT \ purchases, or new gear, bombs and ropes
   lda IG_BOUGHT
   beq pickup
@@ -351,10 +337,11 @@ bet: lda #$E8
   ldy #3
   jsr TALK_TIMES
   jmp say
-kiss: jsr TALK_WARES   \ too poor for what he held: then it is the damsel's price
-  lda #1
-  bcc price
-  lda #3
+kiss: lda GX            \ bit 7 was set: too poor for what he held, so it is the damsel's price
+  beq one
+  lda #2
+one: clc
+  adc #1
 price: jsr TALK_KISS
   jmp say
 dice: ldy #63

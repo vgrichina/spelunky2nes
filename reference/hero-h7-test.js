@@ -367,7 +367,8 @@ test('one press pays and bets; too poor for the damsel is too poor for a kiss',(
     let w=fresh(true);at(w);w.spawn('shopkeeper',112,144,{style:6});w.money=6000;const p=w.spawn('mitt',40,152,{cost:4000,prize:true,held:true});w.held=p;
     assert.ok(w.pay());assert.equal(w.equipment.mitt,true);assert.equal(w.bet,1500);assert.equal(w.money,500);
     w=fresh(true);at(w);w.spawn('shopkeeper',112,144,{style:7});w.money=6000;const d=w.spawn('damsel',44,152,{extra:1,cost:15000,forSale:true,held:true});w.held=d;
-    assert.ok(w.pay());assert.equal(w.held,null);assert.equal(w.money,6000);assert.equal(w.hero.hp,4);assert.equal(w.say,W.SAY.needKiss);
+    assert.ok(w.pay());assert.equal(w.held,null);assert.equal(w.money,6000);assert.equal(w.hero.hp,4);assert.equal(w.say,W.SAY.needKiss|128);   // 128: her own price, he was too poor for what he held
+   
     w.pay();assert.equal(w.money,1000);assert.equal(w.hero.hp,5);assert.equal(d.status,6);
 });
 test('a die that still bounces fast is no second roll',()=>{

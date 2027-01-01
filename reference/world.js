@@ -838,7 +838,7 @@ function createWorld(level=1,seed=1,options={}){
             if(damsel&&!poor&&world.money>=kissPrice()){
                 world.money-=kissPrice();h.hp=Math.min(99,h.hp+1);damsel.status=6;damsel.counter=20;world.stats.kissesBought++;
                 message('Kiss bought',200);world.say=SAY.kiss;
-            }else if(damsel){world.say=SAY.needKiss;message('You need $'+(poor?damsel.cost:kissPrice()),200);}
+            }else if(damsel){world.say=SAY.needKiss|(poor?128:0);message('You need $'+(poor?damsel.cost:kissPrice()),200);}
             return true;
         }
         return used;
