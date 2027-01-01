@@ -357,7 +357,7 @@ CODE ARMS-BANK19 ( .. reason -- ) \ IG-SPECIAL-TICK in item-step.fth
   ldy #$F6
   jmp IG_FAR
 END-CODE
-CODE ARMS-CELL ( pixel -- cell )
+CODE ARMS_CELL ( pixel -- cell )
   lda 0,x              \ a level is less than 1,024 wide
   lsr 1,x
   ror a
@@ -383,19 +383,81 @@ CODE ARMS-BACKDROP ( -- look ) \ empty cave at IG_COL, IG_ROW, as in CAVE_LOOK
   lda L_CAVE,y
   jmp ARMS_BYTE
 END-CODE
+CODE WEB_CELLS ( mode -- last first ) \ IG_COL, IG_ROW = the first cell of BOX2; last = its last column and row, first = the first column
+  lda 0,x
+  sta ARMS_WHAT
+  lda #0
+  sta ARMS_AT
+  dex
+  dex
+  ldy #2               \ y, then x
+axis: clc
+  lda BOX2,y
+  adc SIZE2,y
+  sta 0,x
+  lda BOX2+1,y
+  adc SIZE2+1,y
+  sta 1,x
+  lda 0,x
+  bne low
+  dec 1,x
+low: dec 0,x
+  jsr ARMS_CELL
+  lda 0,x
+  pha
+  lda BOX2,y
+  sta 0,x
+  lda BOX2+1,y
+  sta 1,x
+  jsr ARMS_CELL
+  lda 0,x
+  pha
+  dey
+  dey
+  bpl axis
+  pla
+  sta IG_COL
+  sta 0,x
+  pla
+  sta 2,x
+  pla
+  sta IG_ROW
+  pla
+  sta 3,x
+  lda #0
+  sta IG_COL+1
+  sta IG_ROW+1
+  rts
+END-CODE
+CODE WEB_NEXT ( last first -- last first f ) \ the next cell, row by row. f: that was the last one
+  dex
+  dex
+  ldy #0
+  lda IG_COL
+  cmp 4,x
+  bcc right
+  lda IG_ROW
+  cmp 5,x
+  bcs done
+  inc IG_ROW
+  lda 2,x
+  sta IG_COL
+  bcc give
+done: dey
+  bmi give
+right: inc IG_COL
+give: sty 0,x
+  sty 1,x
+  rts
+END-CODE
 : ARMS-WEBS ( mode -- ) \ is a web in the cells of BOX2: 1 in ARMS_AT. Mode 3: destroy them, as oSlash does. An edit writes over BOX2
-  ARMS_AT 1+ C! 0 ARMS_AT C!
-  BOX2 2 + @ DUP ARMS-CELL IG_ROW ! SIZE2 2 + @ + 1- ARMS-CELL >R
-  BOX2 @ DUP ARMS-CELL SWAP SIZE2 @ + 1- ARMS-CELL
+  WEB_CELLS
   BEGIN
-    OVER IG_COL !
-    BEGIN IG-CELL 32 AND IF
-        1 ARMS_AT C!
-        ARMS_WHAT C@ 3 = IF
-          0 ARMS-BACKDROP IG_COL @ IG_ROW @ IG-EDIT IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN THEN THEN
-      IG_COL @ OVER < WHILE 1 IG_COL +! REPEAT
-    IG_ROW @ R@ < WHILE 1 IG_ROW +! REPEAT
-  R> DROP DROP DROP ;
+    IG-CELL 32 AND IF
+      1 ARMS_AT C!
+      ARMS_WHAT C@ 3 = IF
+        0 ARMS-BACKDROP IG_COL @ IG_ROW @ IG-EDIT IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN THEN THEN
+  WEB_NEXT UNTIL DROP DROP ;
 CODE ARMS-W@ ( slot array -- word )
   clc
   lda 0,x
@@ -421,7 +483,7 @@ END-CODE
   ARMS-DIGX HY
   OVER OVER IG-POINT 0= IF
     9 + OVER OVER IG-POINT 0= IF DROP DROP EXIT THEN THEN
-  OVER ARMS-CELL IG_COL ! DUP ARMS-CELL IG_ROW !
+  OVER ARMS_CELL IG_COL ! DUP ARMS_CELL IG_ROW !
   1 ARMS-SQUARE
   H_BLOCKCOUNT C@ 9 ARMS-BANK19 H_BLOCKCOUNT C@ = IF
     IG-CELL DUP 0= IF DROP EXIT THEN 10 ARMS-BANK19 THEN
