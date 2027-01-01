@@ -1880,19 +1880,11 @@ m: tya
   adc #0
   rts
 END-CODE
-CODE ASTRIKES \ the first ray that touches him: 3 lives, and he is thrown. Then the first wave: 1 life
-  lda #AT_LASER
-  jsr first
-  lda H_STUN
-  ora H_DEAD
-  bne done
-  lda #AT_PSYCHICWAVE
-  jmp first
-done: rts
-first: sta TX
+CODE STRIKE_FINDS \ A = ray or wave: carry set, X = the first that touches him
+  sta TX
   ldy #0
 loop: cpy MCOUNT
-  bcs done
+  bcs none
   ldx MORDER,y
   iny
   lda OTYPE,x
@@ -1944,7 +1936,7 @@ y1: jsr AROUNDED
   lda PX+1
   sbc H_Y+1
   jsr close
-  bcc struck
+  bcc found
 next: ldy TI
   bne loop
 close: sta PY          \ A, Y = its place - his, high, low byte: carry clear if they touch. He is 17: from -7 - half to 8 + half
@@ -1973,36 +1965,14 @@ in: clc
   rts
 far: sec
   rts
-struck: ldy #3
-  lda #20
-  sta H_STIMER
-  lda TX
-  cmp #AT_LASER
-  beq s1
-  ldy #1
-  lda #40
-  sta H_STIMER
-s1: sty PY
-  ldy H_DEAD           \ a dead man loses nothing more, but he too is thrown
-  lda H_HP+1
-  bmi thrown
-  ora H_HP
-  beq thrown
-  sec
-  lda H_HP
-  sbc PY
-  sta H_HP
-  lda H_HP+1
-  sbc #0
-  sta H_HP+1
-  ldy #0
-  lda H_HP+1
-  bmi dead
-  ora H_HP
-  bne lives
-dead: iny
-lives: sty H_DEAD
-thrown: ldy #2         \ away from it
+found: sec
+  rts
+none: clc
+  rts
+sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
+END-CODE
+CODE STRIKE_THROWS \ away from it and up, stunned; H_STIMER tells how long
+  ldy #2         \ away from it
   lda OXL,x
   cmp H_X
   lda OXH,x
@@ -2018,17 +1988,10 @@ right: sty H_VX+1
   sta H_STIMER+1
   lda #1
   sta H_STUN
-  lda TX               \ the wave stays
-  cmp #AT_LASER
-  bne stays
-  lda #$FF
-  sta OTYPE,x
-  lda #0
-  sta OFL,x
-  lda #1
-  sta MGONE
-stays: rts
-sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
+  rts
+END-CODE
+CODE ASTRIKES \ the first ray that touches him, then the first wave. The rule: forth/stitch/strikes.fth
+  .fast STRIKES strikes.fth rts
 END-CODE
 CODE AREA_BEFORE \ before all creatures
   stx ADSP
