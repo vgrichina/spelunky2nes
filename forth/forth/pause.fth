@@ -264,52 +264,14 @@ up: ora BARRED
   sta BARRED
   eor IN
   sta H_PAD            \ the same for the hero: else he jumps when A is held
-  lda PG_NEW
-  and #$10
-  bne back
-  lda PAD
-  and #$20
-  bne select
-  ldy PG_ALONE
-  sta PG_ALONE
-  sta PG_HELD
-  dey
-  bne loop
-  lda #2
-  bne end
-select: lda PG_NEW
-  and #$20
-  beq old
-  lda #1
-  sta PG_ALONE
-old: lda PG_ALONE
-  beq loop
-  lda PAD
-  and #$C0
-  beq off
-  ldy #2               \ letting go of SELECT now makes no new cave
-  sty PG_ALONE
-  cmp #$C0
-  beq off
-  cmp PG_WHICH
-  sta PG_WHICH
-  bne off
-  inc PG_HELD
-  lda PG_HELD
-  cmp #60              \ a second
-  bcc loop
-  lda PG_WHICH
-  asl a
-  lda #4
-  bcs end              \ A
-  lda #3
-end: sta 0,x
+  stx XSAVE
+  .fast PAUSE-KEYS pglook.fth ldx XSAVE   \ the rule: forth/stitch/pglook.fth
+  lda GTMP
+  cmp #$FF
+  beq again
+  sta 0,x
   rts
-off: lda #0
-  sta PG_HELD
-  beq loop
-back: lda #0
-  beq end
+again: jmp loop
 END-CODE
 CODE PG_END \ the screen is off again
   ldy #24
