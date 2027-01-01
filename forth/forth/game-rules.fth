@@ -202,9 +202,9 @@ CODE SQUASHED \ hurt(99), thrown up with speed 3
   sta H_VY+1
   rts
 END-CODE
-CODE AT_EXIT \ carry set when the hero is on an exit, GX is its centre and X is clobbered
-  jmp entry
-axis: sta GX,x        \ A is the cell coordinate, X selects the axis
+HEND CONSTANT HEND_COL  HEND 1 + CONSTANT HEND_ROW
+CODE EXIT_AXIS \ A = the cell coordinate, X selects the axis
+  sta GX,x
   lda #0
   sta GX+1,x
   .rep 4
@@ -233,27 +233,30 @@ axis: sta GX,x        \ A is the cell coordinate, X selects the axis
   rts
 no: clc
   rts
-entry: lda HLEVEL
-  bne main
-  ldx #0
-  lda #PRACTICE_BACK_COL
-  jsr axis
-  bcc main
+END-CODE
+CODE EXIT_ROW \ A = a cell: carry set if he is within 8 pixels of its middle, which goes to GX+2. Clobbers X
   ldx #2
-  lda #PRACTICE_BACK_ROW
-  jmp axis
-main: lda #$C3         \ the gold door or that of the black market: GB_LEAVES of game-beasts.fth
+  jmp EXIT_AXIS
+END-CODE
+CODE EXIT_COLUMN \ the same for a column and GX
+  ldx #0
+  jmp EXIT_AXIS
+END-CODE
+CODE SECOND_DOOR \ carry set: the gold door or that of the black market, GB_LEAVES of game-beasts.fth
+  lda #$C3
   ldy #$DE
-  jsr IG_FAR
-  bcs yes
-  ldx #0
-  lda HEND
-  jsr axis
-  bcc yes
-  ldx #2
-  lda HEND+1
-  jmp axis
-yes: rts
+  jmp IG_FAR
+END-CODE
+CODE HE_LEAVES
+  sec
+  rts
+END-CODE
+CODE HE_STAYS
+  clc
+  rts
+END-CODE
+CODE AT_EXIT \ carry set when the hero is on an exit, GX is its centre and X is clobbered
+  .fast AT-EXIT at-exit.fth rts   \ the rule: forth/stitch/at-exit.fth
 END-CODE
 CODE EXIT_HERE \ carry set: he is in front of an exit, GX is its middle
   stx XSAVE
