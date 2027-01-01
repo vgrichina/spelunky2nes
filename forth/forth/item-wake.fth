@@ -481,9 +481,11 @@ plus: sta IG_R
   tya
   adc BOX+1,x
   sta BOX+1,x
-  cpx #0
-  bne down
-  ldx IG_SLOT
+  txa                  \ each y field is its x field + 128
+  beq across
+  lda #128
+across: ora IG_SLOT
+  tax
   lda OXL,x
   clc
   adc IG_R
@@ -491,17 +493,7 @@ plus: sta IG_R
   lda OXH,x
   adc IG_R+1
   sta OXH,x
-  ldx #0
-  jmp IG_SPAN
-down: ldx IG_SLOT
-  lda OYL,x
-  clc
-  adc IG_R
-  sta OYL,x
-  lda OYH,x
-  adc IG_R+1
-  sta OYH,x
-  ldx #2
+  ldx IG_ROW+1
   jmp IG_SPAN
 END-CODE
 CODE IG_INSIDE \ A not 0: a part of it is in something solid. It is at most 16 x 16: its corners tell
@@ -652,6 +644,28 @@ push: pla
   sta 1,x
   rts
 END-CODE
+IG_CONTACT 1 + CONSTANT IG_SIDES
+CODE OUT_HARD
+  lda #1
+  rts
+END-CODE
+CODE OUT_EASY
+  lda #0
+  rts
+END-CODE
+CODE OUT_FALLS
+  clc
+  lda OVYL,x
+  adc ITEM_GRAVITY
+  sta OVYL,x
+  lda OVYH,x
+  adc ITEM_GRAVITY+1
+  sta OVYH,x
+  rts
+END-CODE
+CODE OUT_ENDS \ X = the thing -> A = 1: it has hit something in its way
+  .fast OUT-ENDS out.fth rts   \ the rule: forth/stitch/out.fth
+END-CODE
 CODE IG-OUT ( pixels-x pixels-y -- f ) \ the way it can go, then IG_CONTACT, and + 1: 1 left, 2 right. Speeds: f if they need more than the usual
   lda 0,x
   pha
@@ -696,7 +710,7 @@ other: lda #1
   lda IG_CONTACT
   ora bits,x
   sta IG_CONTACT
-  jmp left
+  bne left             \ always
 both: lda #1
   sta IG_J
   lda #0
@@ -707,9 +721,8 @@ above: ldx #2
   lda #1
   jsr IG_WAY
   bne left
-  lda IG_CONTACT
-  ora #2
-  sta IG_CONTACT
+  inc IG_CONTACT       \ + 2: that bit is clear here
+  inc IG_CONTACT
 left: ldx #0
   lda #1
   jsr IG_WAY
@@ -719,63 +732,11 @@ right: ldx #0
   txa
   jsr IG_WAY
   bne sides
-  lda IG_CONTACT+1
-  ora #2
-  sta IG_CONTACT+1
-sides: ldy IG_SLOT
-  lda IG_CONTACT+1
-  beq noside
-  lda IG_CONTACT
-  ora #4
-  sta IG_CONTACT
-  lda OVXL,y
-  ora OVXH,y
-  bne hard
-noside: lda IG_CONTACT
-  and #2
-  beq noceiling
-  lda OVYH,y
-  bmi hard
-noceiling: lda IG_CONTACT
-  lsr a
-  bcc fall
-  lda OVYH,y
-  beq slow
-  bpl hard
-slow: lda OVXH,y         \ below 26 it stops
-  beq small
-  cmp #255
-  bne hard
-  lda OVXL,y
-  cmp #231
-  bcc hard
-  bcs stop
-small: lda OVXL,y
-  cmp #26
-  bcs hard
-stop: lda #0
-  sta OVXL,y
-  sta OVXH,y
-  sta OVYL,y
-  sta OVYH,y
-  beq done
-fall: lda OVYL,y
-  adc ITEM_GRAVITY
-  sta OVYL,y
-  lda OVYH,y
-  adc ITEM_GRAVITY+1
-  sta OVYH,y
-  bmi easy
-  cmp #8
-  bcc easy
-  lda #8
-  sta OVYH,y
-  lda #0
-  sta OVYL,y
-easy: lda #0
-  beq done
-hard: lda #1
-done: ldx IG_BLOCK_AT
+  inc IG_CONTACT+1
+  inc IG_CONTACT+1
+sides: ldx IG_SLOT
+  jsr OUT_ENDS
+  ldx IG_BLOCK_AT
   sta 0,x
   lda #0
   sta 1,x
@@ -786,9 +747,8 @@ part: sta IG_J            \ A = pixels: IG_J how many, A the direction
   lda #0
   rts
 minus: eor #255
-  clc
-  adc #1
   sta IG_J
+  inc IG_J
   lda #1
   rts
 bits: .byte 1 2
