@@ -83,13 +83,15 @@ rest: lda MGO
   sta OVXL,x
   rts
 END-CODE
-CODE MFASTFALL \ N clear when vy is greater than 2
+CODE MFASTFALL \ carry set and N clear when vy is greater than 2
   lda OVYL,x
   cmp #1
   lda OVYH,x
-  bmi tested
+  bmi up
   sbc #2
-tested: rts
+  rts
+up: clc
+  rts
 END-CODE
 CODE MBLOODY \ X = the damsel or a giant spider that has met spikes: they get red, unless he has no blood. X stays, carry set. Patched by compiler/area-beasts.js
   sec
@@ -733,31 +735,22 @@ CODE MLADY_SPEAR \ the game linker installs the area call
   clc
   rts
 END-CODE
-CODE MDAMSEL
-  lda MSTAT,x
-  cmp #4
-  bne here
-  dec MTIME,x          \ leaves
-  bne out
-  inc MFATE
-out: rts
-here: lda #$10
-  jsr MLOAD
-  jsr MMOVE
-  lda #154
-  jsr MFALL
-  lda MW0              \ solid at her middle, or deadly 6 lower and faster than 2
-  and #$04
-  bne crushed
-  lda MNB
-  beq speed
+CODE MSTOPS
   lda #0
-  tay
-  jsr MPOINT
-  bcs crushed
-speed: jsr MFASTFALL
-  bmi alive
-deadly: jsr MCORNER
+  sta OVXL,x
+  sta OVXH,x
+  sta OVYL,x
+  sta OVYH,x
+  rts
+END-CODE
+CODE MBECOMES \ Y = its state, A = for how many steps
+  sta MTIME,x
+  tya
+  sta MSTAT,x
+  rts
+END-CODE
+CODE LADY_SPIKES \ carry set: spikes 6 below her middle
+  jsr MCORNER
   ldy #43
   lda MYL
   and #15
@@ -767,103 +760,28 @@ deadly: jsr MCORNER
 r: lda (MP),y
   tay
   lda MLETHAL,y
-  beq alive
-  jsr MBLOODY
-  lda OTIMERH,x        \ spikes are a lifetime loss in Classic, without a kill on the tally
-  ora #$80
-  sta OTIMERH,x
-  lda #99
-  sta MSTAT,x
-  lda OHP,x
-  bmi out2
-  lda #0
-  sta OHP,x
+  cmp #1
   rts
-crushed: lda OHP,x      \ a living damsel inside a solid counts and is removed
-  beq remove
-  bmi remove
-  jsr tally
-remove: lda #21
-  sta OLDNOISE
-  inc MFATE
-  rts
-alive: lda MSTAT,x
-  cmp #98
-  bcc lives
-  jsr MLADY_SPEAR
-  bcs landing
-  jmp MSTUNNED
-lives: cmp #2
-  bne free
-  jsr MLADY_SPEAR
-  bcs landing
-  bcc thrown
-free:
-  lda OHP,x            \ a dead one hit once more would walk, but not leave
-  beq stays
-  bmi stays
-  jsr MATEXIT
-  bcs leaves
-  jsr MATEXIT2
-  bcs second
-stays: jsr MLADY_SPEAR  \ the exit takes precedence over spears, oDamsel.gml 57-83
-  bcs landing
-  jsr MFASTFALL
-  bmi state
-falls: lda #2
-  sta MSTAT,x
-  lda #120
-  sta MTIME,x
-thrown: jsr MBOUNCE
-landing: lda MCB
-  bne counts
-  jsr MINWEB
-  bcc out2
-counts: lda OHP,x      \ a dead one stays where she comes down
-  beq lies
-  bmi lies
-  dec MTIME,x
-  bne out2
-  lda #1
-  sta MSTAT,x
-  bne rests
-lies: lda #99
-  sta MSTAT,x
-  lda OTIMERH,x        \ spikes or lava already marked the body
-  bmi out2
-  lda OFL,x
-  asl a                \ test bit 6, then recover the flags before setting it
-  bmi out2
-  ror a
-  ora #$40             \ count the landing before another hit can change the pose
-  sta OFL,x
-tally: ldy KILLS+6
-  iny
-  beq out2
-  sty KILLS+6
-out2: rts
-second: ldy #0          \ the middle of that cell
-  lda MEXIT2
-  jsr middle
-  sta OXL,x
-  tya
-  sta OXH,x
-  ldy #0
-  lda MEXIT2+1
-  jsr middle
-  sta OYL,x
-  tya
-  sta OYH,x
-  jmp gone
-middle: sty MT
-  .rep 4
-  asl a
-  rol MT
-  .end
+END-CODE
+CODE LADY_TALLY \ a dead damsel more
+  inc KILLS+6
+  bne out
+  dec KILLS+6
+out: rts
+END-CODE
+CODE LADY_DOOR \ into the middle of the cell that she is in
+  lda MXL
+  and #$F0
   ora #8
-  ldy MT
+  sta OXL,x
+  lda MYL
+  and #$F0
+  ora #8
+  sta OYL,x
   rts
-leaves: lda MEXITX
+END-CODE
+CODE LADY_EXIT
+  lda MEXITX
   sta OXL,x
   lda MEXITX+1
   sta OXH,x
@@ -871,61 +789,10 @@ leaves: lda MEXITX
   sta OYL,x
   lda MEXITY+1
   sta OYH,x
-gone: lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  lda #4
-  sta MSTAT,x
-  lda #16
-  sta MTIME,x
-  inc MRESCUED
   rts
-state: lda MSTAT,x
-  beq waits
-  cmp #1
-  beq runs
-  cmp #3
-  beq yells
-  lda #0               \ 5, 6: in a shop, looks at him
-  sta OVXL,x
-  sta OVXH,x
-  jsr MDIST
-  ldy #1
-  lda MDXH
-  bpl f
-  dey
-f: tya
-  sta OFACE,x
-  lda MSTAT,x
-  cmp #6
-  bne rests
-  dec MTIME,x
-  bne rests
-  dec MSTAT,x
-  bne rests
-waits: lda MTIME,x     \ 0 after she was stunned
-  beq calls
-  dec MTIME,x
-  bne rests
-calls: lda #3
-  sta MSTAT,x
-  lda #12
-  sta MTIME,x
-  bne rests
-yells: dec MTIME,x
-  bne rests
-  lda #0
-  sta MSTAT,x
-  lda #200
-  sta MTIME,x
-  bne rests
-runs: jsr MTURN
-  lda #$80
-  ldy #1
-  jsr MSPEED
-rests: jmp MLANDS
+END-CODE
+CODE MDAMSEL
+  .fast DAMSEL damsel.fth rts
 END-CODE
 
 \ --- ghost ---
@@ -1045,12 +912,12 @@ hunts: sec             \ MC0, MC1 = |hero's x - x - 8|, MSGX its sign; MR0, MR1,
   tay
   lda H_X+1
   sbc MXH
-  sta MSGX
+  pha
   tya
   sec
   sbc #8
   sta MC0
-  lda MSGX
+  pla
   sbc #0
   sta MSGX
   sta MC1
@@ -1068,12 +935,12 @@ vert: sec
   tay
   lda H_Y+1
   sbc MYH
-  sta MSGY
+  pha
   tya
   sec
   sbc #8
   sta MR0
-  lda MSGY
+  pla
   sbc #0
   sta MSGY
   sta MR1
@@ -1102,10 +969,7 @@ which: lda #0
   beq still
   ldy #16              \ equal
   bne have
-still: sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
+still: jsr MSTOPS
   jmp moved
 swap: inc MGO
   lda MC0
