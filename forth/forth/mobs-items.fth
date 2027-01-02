@@ -31,18 +31,24 @@ SIZE2 2 + CONSTANT MI_BOX_HEIGHT
 2E CONSTANT MI_BLAST_BIT
 CODE MI_AWAY
   stx MI_X
-  ldx #$3B
-l: lda 0,x
-  sta MI_KEEP,x
+  ldx #$0E
+l:
+  .rep 4
+  lda I*15,x
+  sta MI_KEEP+I*15,x
+  .end
   dex
   bpl l
   ldx MI_X
   rts
 END-CODE
 CODE MI_BACK
-  ldx #$3B
-l: lda MI_KEEP,x
-  sta 0,x
+  ldx #$0E
+l:
+  .rep 4
+  lda MI_KEEP+I*15,x
+  sta I*15,x
+  .end
   dex
   bpl l
   ldx MI_X
@@ -91,6 +97,7 @@ b: lda BOX2,x
   .fast ITEM-HIT-ARGS mobs-items.fth lda $70D8 \ MCOUNT: a dead creature leaves the order
   pha
   jsr CREATURE_HIT
+  jsr HIT_GONE
   pla
   cmp $70D8
   beq stays
@@ -159,6 +166,7 @@ CODE MOBS-ITEM-SPAWN \ ( type x y vx vy -- slot | -1 )
   sta $7211
   lda 8,x
   jsr CREATURE_MAKE
+  jsr MADE
   txa
   tay
   jsr MI_BACK

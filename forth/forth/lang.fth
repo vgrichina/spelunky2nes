@@ -119,7 +119,34 @@ CODE 2DROP
   inx
   rts
 END-CODE
-: *       UM* DROP ;
+\ with the multiplier of the MMC5: not for interrupts
+CODE *
+  lda 0,x
+  sta $5205
+  lda 3,x
+  sta $5206
+  lda $5205
+  pha
+  lda 1,x
+  sta $5205
+  lda 2,x
+  sta $5206
+  pla
+  clc
+  adc $5205
+  tay
+  lda 0,x
+  sta $5205
+  lda $5205
+  sta 2,x
+  tya
+  clc
+  adc $5206
+  sta 3,x
+  inx
+  inx
+  rts
+END-CODE
 : COUNT   ( a -- a+1 c ) DUP 1+ SWAP C@ ;
 : HEX     16 BASE ! ;
 : DECIMAL 10 BASE ! ;

@@ -51,6 +51,8 @@ CODE MOBS-STEP \ the loop is in bank 15. For a creature of another bank it comes
   sta $720B
   lda #>CREATURE_RATE
   sta $720C
+  lda #0
+  sta CONTACT_HEAD
   lda #$8F
   jsr MOBS_BANK
   jsr $DFFD
@@ -64,7 +66,12 @@ other: sta $06CE       \ change banks in the creature loop, mirror before mapper
   sta $5116
   jsr $DFF7
   bne other
-done: lda $702E         \ MFLY, MGONE: stunned ones that fly hit others, and the slots of those shot in this step
+done: lda CONTACT_HEAD
+  beq swept
+  lda #$FC
+  jsr MOBS_BANK
+  jsr $DFD0
+swept: lda $702E         \ MFLY, MGONE: stunned ones that fly hit others, and the slots of those shot in this step
   ora $7025
   beq home
   txa
@@ -79,7 +86,7 @@ home: lda MOBS_HOME
 END-CODE
 \ --- for the items' code, from any bank at C000, which is there again afterwards; not from inside MOBS-STEP or TRAPS-STEP ---
 \ All use the zero page 00-3B, and MP0 .. MP5 = 7210 .. 7215 for what they are given.
-CODE CREATURE_HIT \ X = its slot, 7210, 7211 = x from where, 7212 = how hard, 7213 = by what: 0 whip, 1 machete, 2 mattock, 4 thing, 5 bullet, 6 blast, 7 teleport. X stays
+CODE CREATURE_HIT_BODY \ X = its slot, 7210, 7211 = x from where, 7212 = how hard, 7213 = by what: 0 whip, 1 machete, 2 mattock, 4 thing, 5 bullet, 6 blast, 7 teleport. X stays
   lda $06CE
   pha
   lda #$97

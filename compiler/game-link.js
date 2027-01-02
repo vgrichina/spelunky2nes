@@ -218,10 +218,6 @@ const move = 'CODE IG_MOVE_NATIVE \\ X = slot, A = contact bits; all of it is in
 
 // what the game must hear from the items: a thrown one that hits a creature, treasure for the count after the level, sounds; and only what lies
 // where the picture of its cell shows it becomes part of the background
-const hook = (f, ...changes) => write(f, changes.reduce((s, [a, b]) => swap(s, a, b), read('forth/forth/' + f)));
-hook('mobs-call.fth', ['CODE CREATURE_HIT ', 'CODE CREATURE_HIT_BODY '],
-  ['  lda #$8F\n  jsr MOBS_BANK\n  jsr $DFFD\n  beq done', '  lda #0\n  sta CONTACT_HEAD\n  lda #$8F\n  jsr MOBS_BANK\n  jsr $DFFD\n  beq done'],
-  ['done: lda $702E', 'done: lda CONTACT_HEAD\n  beq swept\n  lda #$FC\n  jsr MOBS_BANK\n  jsr $DFD0\nswept: lda $702E']);
 const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1');   // the boxes of the creatures, as MFINDS of mobs-shop.fth has them
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
 
@@ -241,7 +237,8 @@ const blastBounds = [
   blastTop + Math.max(...FY) - 16 + ' CONSTANT BLAST_HIGH',
   '',
 ].join('\n');
-hook('mobs-items.fth', ["DECIMAL\n31 CONSTANT BLAST_LEFT\n31 CONSTANT BLAST_TOP\n35 CONSTANT BLAST_WIDE\n35 CONSTANT BLAST_HIGH\n", blastBounds], ['  ldx #$3B\nl: lda 0,x\n  sta MI_KEEP,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda I*15,x\n  sta MI_KEEP+I*15,x\n  .end\n  dex\n'], ['  ldx #$3B\nl: lda MI_KEEP,x\n  sta 0,x\n  dex\n', '  ldx #$0E\nl:\n  .rep 4\n  lda MI_KEEP+I*15,x\n  sta I*15,x\n  .end\n  dex\n'], ['  jsr CREATURE_HIT\n', '  jsr CREATURE_HIT\n  jsr HIT_GONE\n'], ['  jsr CREATURE_MAKE\n', '  jsr CREATURE_MAKE\n  jsr MADE\n']);
+for (const line of blastBounds.split('\n').filter(l => l.includes('CONSTANT')))
+  if (!read('forth/forth/mobs-items.fth').includes(line + '\n')) throw Error('game-link: the boxes of the creatures have changed, mobs-items.fth needs ' + line);
 // Before a blast or the mattock breaks blocks: smash traps of the temple that rest in its box are none yet. TR_LIFTS of game-smash.fth
 // Cheaper: only treasure and supplies that he could take send the step on to IG-COLLECT, and one look finds the push block that a blast touches
 
@@ -253,35 +250,6 @@ if (things.some(t => t.dx < 0 || t.dx > 16 || t.dy < 0 || t.dy > 16)) throw Erro
   if (!old.test(s)) throw Error('game-link: WAKE_THINGS has changed');
   write('objects.fth', s.replace(old, () => fs.readFileSync('forth/forth/game-wake.fth', 'latin1') + 'HEX\n'));
 }
-// The multiplier of the MMC5 (nothing in an interrupt uses it: player/test/game.js) instead of a loop over 16 bits
-hook('lang.fth', [': *       UM* DROP ;\n', `CODE *
-  lda 0,x
-  sta $5205
-  lda 3,x
-  sta $5206
-  lda $5205
-  pha
-  lda 1,x
-  sta $5205
-  lda 2,x
-  sta $5206
-  pla
-  clc
-  adc $5205
-  tay
-  lda 0,x
-  sta $5205
-  lda $5205
-  sta 2,x
-  tya
-  clc
-  adc $5206
-  sta 3,x
-  inx
-  inx
-  rts
-END-CODE
-`]);
 
 // --- the reference for player/test/game.js: the order of a step in the ROM. The original has no fixed order of its instances.
 // Things move and are collected first, then the creatures step; the bodies of creatures cannot be picked up (the items' code has no such rule yet).
