@@ -41,6 +41,13 @@ CODE MT-ANGER \ MT_SLOT: FF the hero, FE all, see MANGER
   jsr KEEPER_ANGER
   rts
 END-CODE
+CODE MT_ANGER_FAR \ bank 23 asks bank 24 which shopkeeper gets angry; in the game IG_FAR does it
+  lda #$98
+  jsr MOBS_BANK
+  jsr $DFEE
+  lda #$97
+  jmp MOBS_BANK
+END-CODE
 CODE MT-FIND
   stx MT_X
   lda #0

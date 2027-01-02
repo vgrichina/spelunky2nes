@@ -13,6 +13,10 @@ for (const [number, name] of Object.entries(NAMES)) {
   if (number === '23' && !/^.{4} MCV_BLOW$/m.test(sym)) {   // in the test ROMs, where nothing is joined: what forks() of compiler/area-beasts.js puts there
     bank.set([0x20, ...place('MBOXES'), 0x4C, ...place('MFIND_LADY')], 0x1FB8);   // GB_BULLET: a keeper's bullet, there is no other
     bank.set([0x60], 0x1FE1);                                                     // FX_IMPACT: only a picture
+    if (process.env.AREAS !== 'all') {                                            // the ROM of all areas fills it itself: compiler/area-mobs.js
+      const to = parseInt(/^([0-9A-F]{4}) MT_ANGER_FAR$/m.exec(fs.readFileSync(path.join(dir, 'mobs-test.sym'), 'latin1'))[1], 16), stub = place('MANGER_FAR');
+      bank.set([0x4C, to & 255, to >> 8], (stub[0] | stub[1] << 8) - 0xC000);
+    }
   }
   fs.writeFileSync(path.join(dir, `mobs-${number}.bin`), bank);
   fs.copyFileSync(from + '.sym', path.join(dir, name + '.sym'));
@@ -23,4 +27,7 @@ const level = Buffer.alloc(K8);   // what WAKE-OBJECTS reads of bank 2, CONTRACT
 level.set(kindFlags, 0x540);
 const category = { creature: 2 };
 things.forEach((t, i) => { if (t.object) { level[0x1400 + i] = t.dx; level[0x1500 + i] = t.dy; level[0x1600 + i] = category[t.category] || 0; } });
+// Who has seen him asks bank 50 to wake the hawkmen. The ROM of the mines has 32 banks, so that is 18 there: done, A = 0.
+const nobody = path.join(dir, 'mobs-18.bin');
+if (process.env.AREAS !== 'all') { const b = Buffer.alloc(K8); b.set([0xA9, 0, 0x60], 0x1FFD); fs.writeFileSync(nobody, b); } else fs.rmSync(nobody, { force: true });
 fs.writeFileSync(path.join(dir, 'mobs-data.bin'), Buffer.concat([level, Buffer.alloc(11 * K8), ...[15, 16, 17, 18, 19, 20, 21, 22, 23, 24].map(n => path.join(dir, `mobs-${n}.bin`)).map(f => fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(K8))]));   // banks 2, 4 .. 14, 15 .. 24

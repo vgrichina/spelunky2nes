@@ -13,8 +13,8 @@ for N in 15 16 17 23 24; do node compiler/mobs-tables.js "$OUT/mobs-tables-$N.ft
 { echo HEX; grep -E '^[0-9A-F]+ CONSTANT H_' forth/forth/hero.fth; } > "$OUT/hero-names.fth"
 # what lies in which bank, and its doors: forth/creatures.fth
 node forth/tools/cross.js --load forth/creatures.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/load"
-node compiler/mobs-bank.js "$OUT"
-node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-test.img" \
+node forth/tools/cross.js --release --root MT_ANGER_FAR forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-test.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" forth/forth/mobs-call.fth forth/forth/mobs-items.fth forth/forth/mobs-rock.fth forth/forth/mobs-test.fth
 rm -f "$OUT/mobs-test.bank"
+node compiler/mobs-bank.js "$OUT"
 node forth/tools/nes.js "$OUT/mobs.nes" "$OUT/vm.bin" "$OUT/mobs-test.img" forth/chr/font.chr "$OUT/mobs-data.bin"
