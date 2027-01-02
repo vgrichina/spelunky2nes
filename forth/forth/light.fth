@@ -46,7 +46,7 @@ END-CODE
 
 CODE L_BACKDROP_TILE \ A = world tile column; keeps X, and Y, the paired LOOK. Not in TILE and QTMP: they are L_HAS_STATIC and L_OTHER2_H
   sty L_TEST_Y
-  ldy $DD80
+  ldy L_BACKDROP_READY
   cpy #$E4
   bne normal
   ldy L_TEST_Y
@@ -101,17 +101,17 @@ CODE L_QUEUE
   lda L_X
   and #1
   bne tr
-  lda $C500,y
+  lda $C000,y
   jmp lit_tile
-tr: lda $C600,y
+tr: lda $C100,y
   jmp lit_tile
 bottom:
   lda L_X
   and #1
   bne br
-  lda $C700,y
+  lda $C200,y
   jmp lit_tile
-br: lda $C800,y
+br: lda $C300,y
 lit_tile: cmp #$FF
   bne value
   lda L_X
@@ -124,11 +124,11 @@ END-CODE
 
 CODE L_SET_LIST
   tax
-  lda $C000,x
+  lda $C500,x
   sta L_PTR_LO
-  lda $C100,x
+  lda $C600,x
   sta L_PTR_HI
-  lda $C200,x
+  lda $C700,x
   sta L_REMAIN
   lda #0
   sta L_CURSOR
@@ -172,7 +172,7 @@ fresh:
   cmp #84
   bcs done
   lda L_Y
-  cmp #68
+  cmp L_TILE_ROWS
   bcs done
   lda L_PHASE
   bne remove
@@ -511,7 +511,7 @@ tables:
   lda L_Y
   and #1
   asl a
-  adc #$C5
+  adc #$C0
   sta TABLEA+1
   adc #1
   sta TABLEB+1
@@ -609,8 +609,6 @@ ready:
 changed:
   .fast RESTART-SCAN r3-light-ring.fth jmp target
 target:
-  lda #0
-  sta L_OTHER_SOURCES
   lda L_CUR_SLOT
   bne other1
   lda L_ACTIVE+5
@@ -658,7 +656,7 @@ count: sta L_ROW_COUNT
   ldx L_CUR_SLOT
   lda L_RESUME,x
   sta L_SCAN_DY
-  lda #68
+  lda L_TILE_ROWS
   sta L_MOVE_ROWS
   .fast SCAN-MOVING r3-light-ring.fth jmp moved
 moved:
@@ -694,7 +692,7 @@ CODE L_CHUNK
 END-CODE
 
 CODE L_VIEW
-  lda #68
+  lda L_TILE_ROWS
   sta L_VIEW_LIMIT
   .fast LIGHT-VIEW r3-light-ring.fth rts
 END-CODE
@@ -708,7 +706,7 @@ CODE L_HERO_UPDATE
   lda #32
   sta L_MAX_RUNS
   lda L_HERO_HOLD
-  beq move
+  beq nohold
   .fast HERO-CAN-WAIT r3-light-ring.fth jmp check
 check:
   lda L_HERO_DELAY
@@ -717,7 +715,7 @@ check:
 move:
   lda #0
   sta L_HERO_HOLD
-  lda L_WANTED+1
+nohold: lda L_WANTED+1
   .fast HERO-MOVES r3-light-ring.fth jmp L_UPDATE_MOVING
 END-CODE
 CODE LIGHT_UPDATE ( pieces -- )
@@ -738,9 +736,6 @@ budget: sta L_BUDGET
   lda L_ENABLED
   beq done
   jsr L_VIEW
-  lda #$8B
-  sta MAPPER_BANK
-  sta $5116
   lda #2
   sta L_ROW_STOP
   lda #0
@@ -762,7 +757,6 @@ restore: lda L_WORK_TOTAL
   sta L_TOTAL
   lda L_WORK_RUNS
   sta L_RUNS
-  jsr SELECT_DATA
 done: ldx L_SAVED_X
   rts
 END-CODE
@@ -816,7 +810,7 @@ within: sta L_TMP
   adc L_BASE_Y
   sec
   sbc #12
-  cmp #68
+  cmp L_TILE_ROWS
   bcs nextrow
   sta L_Y
 col:
@@ -864,12 +858,8 @@ END-CODE
 CODE LIGHT_RESET
   lda #0
   sta L_ENABLED
-  lda COLS
-  cmp #42
-  bne unsupported
-  lda ROWS
-  cmp #34
-  bne unsupported
+  jsr L_DIMENSIONS
+  bcc unsupported
   lda L_LAMP_COUNT
   cmp #17
   bcs unsupported
@@ -877,13 +867,14 @@ CODE LIGHT_RESET
   lda #0
   ldx #0
 clear:
-  sta L_STATIC,x
-  sta L_STATIC+256,x
+  .rep 3
+  sta L_STATIC+I*256,x
+  .end
   inx
   bne clear
-  ldx #235
+  ldx #155
 tail:
-  sta L_STATIC+512,x
+  sta L_STATIC+768,x
   dex
   cpx #255
   bne tail
@@ -891,7 +882,7 @@ tail:
 colflags: sta L_STATIC_COLS,x
   dex
   bpl colflags
-  ldx #8
+  ldx #10
 rowflags: sta L_STATIC_ROWS,x
   dex
   bpl rowflags
@@ -924,9 +915,6 @@ tags: sta L_ROW_TAG,x
 links: sta L_LAMP_LINK,x
   dex
   bpl links
-  lda #$8B
-  sta MAPPER_BANK
-  sta $5116
   lda L_LAMP_COUNT
   asl a
   adc L_LAMP_COUNT
@@ -965,7 +953,6 @@ source:
   bne source
   lda #0
   sta L_LOAD
-  jsr SELECT_DATA
   lda #1
   sta L_ENABLED
   ldx L_SAVED_X
@@ -973,12 +960,8 @@ unsupported: rts
 END-CODE
 
 CODE L_SOURCE_ROWS ( -- tile-rows )
-  lda COLS
-  cmp #42
-  bne invalid
-  lda ROWS
-  cmp #34
-  bne invalid
+  jsr L_DIMENSIONS
+  bcc invalid
   lda ROWS
   asl a
   bne result
@@ -1027,12 +1010,8 @@ limit: lda #160
 zero: lda #0
 distance:
   tay
-  lda #$8B
-  sta MAPPER_BANK
-  sta $5116
-  lda $C410,y
+  lda $C810,y
   sta 2,x
-  jsr SELECT_DATA
   jmp result
 entrance: lda #4
   bne fixed
@@ -1093,12 +1072,8 @@ LIST: LIGHT-REMOVE ( slot -- ok )
 
 : LIGHT-OFF 0 L_ENABLED C! ;
 CODE LIGHT-CLEAR-SOURCES
-  lda COLS
-  cmp #42
-  bne done
-  lda ROWS
-  cmp #34
-  bne done
+  jsr L_DIMENSIONS
+  bcc done
   lda #0
   sta L_LAMP_COUNT
   ldy #8

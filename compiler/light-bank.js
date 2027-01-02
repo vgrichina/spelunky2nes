@@ -19,7 +19,7 @@ const { THING } = require('./things').romThings();
 const game = new Map(read(path.join(out, 'game.sym')).trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
 // CODE words, and lists and colon words: those have no body for the assembler
 const words = text => [...text.matchAll(/^CODE (\S+)[^\n]*\n([^]*?)^END-CODE\n?|^(?:LIST:|:) (\S+)\s[^]*?(?<=\s);[ \t]*(?:\\[^\n]*)?(?:\n|$)/gm)].map(m => ({ name: m[1] ?? m[3], text: m[0], body: m[2] }));
-const hooks = read(at('light-hooks.fth')), engine = read(at('engine-light.fth')), light = read(at('light.fth')), own = read(F + 'game-light.fth');
+const hooks = read(path.join(src, F, 'light-hooks.fth')), engine = read(at('engine-light.fth')), light = read(path.join(src, F, 'light.fth')), own = read(F + 'game-light.fth');
 
 // --- the tables ---
 const PLACES = { L_REACH_TABLE: 0xCD00, L_STATIC_LO: 0xCDA0, L_STATIC_REACH_FIXED: 0xCE00, L_BITS: 0xCED0, L_NIB0: 0xCED8, L_NIB1: 0xCEE8, L_STATIC_HI: 0xCF00, L_LOOK_LO: 0xCF54, L_LOOK_HI: 0xCFA8,

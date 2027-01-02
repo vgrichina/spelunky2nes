@@ -381,7 +381,7 @@ const flags = s => s.replace(/\$C540/g, 'IG_KIND_FLAGS');
 write('collide.fth', swap(flags(read('forth/forth/collide.fth')), '  cpy ROWS\n  bcs solid', '  cpy MOTION_ROWS\n  bcs solid'));
 { // the light of dark levels: its bytes for the interrupt, and what sends its runs. Before the changed cells: those may have changed after the light was made. The rest is compiler/light-bank.js
   execFileSync(process.execPath, [path.resolve(src, 'forth/tools/room-light.js'), path.resolve(dir)], { cwd: src });
-  const light = fs.readFileSync(path.join(dir, 'light-hooks.fth'), 'latin1'), put = /^CODE LIGHT_PUT\n[^]*?^END-CODE\n/m.exec(light)[0];
+  const light = fs.readFileSync(path.join(src, 'forth/forth/light-hooks.fth'), 'latin1'), put = /^CODE LIGHT_PUT\n[^]*?^END-CODE\n/m.exec(light)[0];
   const names = [...light.matchAll(/^[0-9A-F]+ CONSTANT (\S+)\n/gm)].filter(m => new RegExp(`\\b${m[1]}\\b`).test(put)).map(m => m[0]).join('');
   const own = Object.entries({ LIGHT_HIDES: 0x5FA, LIGHT_GIVEN: 0x5FB, L_RUNS: 0x5FC, L_TOTAL: 0x5FD, L_ENABLED: 0x5FE, L_TILE_ROWS: 0x5FF }).map(([n, a]) => `${a.toString(16)} CONSTANT ${n}\n`).join('');   // after the last variable
   engine = swap(engine, '\nCODE NMI\n', '\nHEX\n' + own + names + put + 'CODE NMI\n');

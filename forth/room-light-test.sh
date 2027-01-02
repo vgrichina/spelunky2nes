@@ -2,9 +2,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 OUT=build/engine/room-light
-mkdir -p "$OUT/legacy" "$OUT/banked"
+mkdir -p "$OUT/banked"
 node forth/tools/test-art.js "$OUT" --rows 42
-node forth/tools/room-light.js "$OUT/legacy" --baseline
 node forth/tools/room-light.js "$OUT/banked"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),out=process.argv[2],K8=8192;
@@ -31,16 +30,9 @@ for(let d=0;d<=160;d++){
 test.copy(bank,0x500,0,1024);
 if(offset>0xd00)throw Error('light tables overflow cache');
 fs.writeFileSync(out+'/light-data.bin',data);
-const demo=fs.readFileSync('forth/forth/room-light-demo.fth','utf8');
-fs.writeFileSync(out+'/legacy/demo.fth',demo.replaceAll(/\bLIGHT_(?:ENTER|LEAVE|LOAD_TABLES)\b/g,'').replaceAll('LIGHT_COMMIT_DIRTY','PREPARE_DIRTY'));
-fs.writeFileSync(out+'/banked/demo.fth',demo);
 NODE
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 F=forth/forth
-for mode in legacy banked; do
-  B="$OUT/$mode"
-  BANKS=
-  if [ "$mode" = banked ]; then BANKS="$F/room-light-banks.fth"; fi
-  node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$B/light.img"     "$F/core.fth" "$F/lang.fth" "$B/engine-header.fth" "$B/light-hooks.fth" "$B/engine-light.fth" $BANKS "$B/light.fth" "$F/shake-test-request.fth" "$B/demo.fth"
-  node forth/tools/nes.js --prg 1024 --ram 32 "$B/light.nes" "$OUT/vm.bin" "$B/light.img" "$OUT/test.chr" "$OUT/light-data.bin"
-done
+B="$OUT/banked"
+node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$B/light.img"     "$F/core.fth" "$F/lang.fth" "$B/engine-header.fth" "$F/light-hooks.fth" "$B/engine-light.fth" "$F/room-light-banks.fth" "$F/light.fth" "$F/shake-test-request.fth" "$F/room-light-demo.fth"
+node forth/tools/nes.js --prg 1024 --ram 32 "$B/light.nes" "$OUT/vm.bin" "$B/light.img" "$OUT/test.chr" "$OUT/light-data.bin"

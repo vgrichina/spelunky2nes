@@ -1909,7 +1909,7 @@ function job(from, to) {
           settled = s.relit ? 0 : settled + 1;
         }
         if (play.w.paused) { nes.pad = 0x10; s.frame(); s.frame(); nes.pad = 0; for (let k = 0; k < 6; k++) s.frame(); assert(!play.w.paused, 'START does not end the pause'); }
-        for (let k = 0; k < 400 && (!s.word('LOADING') || s.relit); k++) s.frame();   // late steps take longer
+        for (let k = 0; k < 1200 && (!s.word('LOADING') || s.relit); k++) s.frame();   // only against hanging: with ten bombs about, a step takes 7 pictures
         assert(play.steps() - play.died >= 58 &&   // MODETIME 60; the step in which it ends may load before it is compared
            play.steps() - play.died <= 61, `seed ${seed} level ${level}: steps after death: ${play.steps() - play.died}`);
         play.end(); waitScreen(s, 'gameover');

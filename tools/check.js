@@ -168,8 +168,6 @@ function jobs(quick, cwd, mesen) {
     {deps:['art','mobs-build'],budgetKey:'items-worst',metric:m(/"itemOnlyWorst":(\d+)/,'item cycles'),timeout:120});
   add('mobs',[js('player/test/mobs.js',quick?10:100,1)],{deps:['mobs-build'],budgetKey:'creature',metric:m(/^\s*creature, all\s+(\d+)/m,'mean cycles'),timeout:quick?60:180});
   add('h7',[js('reference/hero-h7-test.js')],{deps:['art'],metric:m(/(\d+) H7 checks passed/,'checks')});
-  add('light-build',[sh('forth/light.sh')],{deps:['art']});
-  add('light',[js('player/test/light.js')],{deps:['light-build'],metric:text=>metric(maximum(text,/(?:all budget-2 strips|directed) worst (\d+) cycles/g),'cycles'),timeout:90});
   add('boot',[js('player/test/boot.js')],{deps:['boot-build'],metric:m(/([\d,]+) pixels match/,'pixels each')});
   add('level',[js('player/test/level.js')],{deps:['level-build'],metric:m(/late:\s*(\d+)/,'late frames')});
   add('level-slow',[js('player/test/level.js','--slow')],{deps:['level-build'],after:['level'],fullOnly:true,metric:m(/late:\s*(\d+)/,'late frames'),timeout:60});
@@ -274,12 +272,9 @@ function jobs(quick, cwd, mesen) {
     add(['tall-room',...flags].join('-'),[js('player/test/tall-room.js',...flags.map(f=>'--'+f))],
       {deps:['tall-room-build'],requires:[`build/engine/tall-room/${baseline?'baseline':'tall'}.nes`],locks:['tall-room'],metric:m(/"pictures":(\d+)/,'pictures'),fullOnly:true,timeout:90});
   }
-  for (const rows of [34,38,42,55]) add(`large-light-${rows}`,[sh('forth/large-light-test.sh',rows),js('player/test/large-light.js',rows)],
-    {fullOnly:true,timeout:90,metric:m(/(\d+) pictures,/,'pictures')});
   add('room-light-build',[sh('forth/room-light-test.sh')],{fullOnly:true,timeout:60});
-  for (const [rows,baseline] of [[34,true],[34,false],[38,false],[42,false]])
-    add(`room-light-${rows}`+(baseline?'-baseline':''),[js('player/test/room-light.js',rows,...(baseline?['--baseline']:[]))],
-      {deps:['room-light-build'],requires:[`build/engine/room-light/${baseline?'legacy':'banked'}/light.nes`],locks:['room-light'],metric:m(/"pictures":(\d+)/,'pictures'),fullOnly:true,timeout:90});
+  for (const rows of [34,38,42]) add(`room-light-${rows}`,[js('player/test/room-light.js',rows)],
+    {deps:['room-light-build'],requires:['build/engine/room-light/banked/light.nes'],locks:['room-light'],metric:m(/"pictures":(\d+)/,'pictures'),fullOnly:true,timeout:90});
   add('music-check',SONGS.map(name=>js(__filename,'--internal-music-check',name)),
     {deps:['sound-build'],requires:SONGS.flatMap(name=>[`sounds/${name}.song`,`build/game/sound/${name}.ogg`]),metric:musicMetric,timeout:120,fullOnly:true});
   add('sound-page',[js('compiler/sound-page.js','build/orig','build/game/sound','build/sound','build/sound.html','COPYING.txt','sounds',SONGS.join(',')),verify('page')],

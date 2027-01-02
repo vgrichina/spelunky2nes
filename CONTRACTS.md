@@ -73,7 +73,7 @@ $D700 of bank 2: look of a resting thing, one byte per thing type, 0 = none. Cod
 
 Game ROM files (worker levels): forth/forth/game*.fth, forth/game.sh, compiler/game-bank.js, player/test/game.js, game.lua.
 
-Creatures on the NES (worker mobs): forth/forth/mobs*.fth, forth/mobs.sh, player/test/mobs.js, compiler/mobs-*.js. Light in dark levels (worker gen): forth/forth/light*.fth, forth/light.sh, player/test/light.js. Checks (worker gen): tools/check.js, tools/budget.json.
+Creatures on the NES (worker mobs): forth/forth/mobs*.fth, forth/mobs.sh, player/test/mobs.js, compiler/mobs-*.js. Light in dark levels (worker gen): forth/forth/light*.fth, forth/room-light-test.sh, player/test/room-light.js. Checks (worker gen): tools/check.js, tools/budget.json.
 
 Items on the NES (worker hero): forth/forth/item-*.fth, forth/item-game.sh, player/test/item-game.js. They use the words of items.fth (worker engine) and add the rules of reference/world.js.
 
