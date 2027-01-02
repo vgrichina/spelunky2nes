@@ -16,25 +16,13 @@ keep: dey
   bne keep
 done: rts
 END-CODE
-CODE GOES_OUT \ for LAST_STEPS: the level ends at the exit
-  lda #1
-  sta WISH
-  lda H_HP
-  sta LIFE
-  lda HSTATE           \ bit 4: he has killed a shopkeeper, bit 5: a thief. After some levels they forget that
-  and #$CF
-  ldy IG_MURDER
-  beq m
-  ora #$10
-m: ldy IG_THIEF
-  beq t
-  dey
-  beq t
-  ora #$20
-t: sta HSTATE
-  sty WANTED
-  rts
-END-CODE
+LIST: GOES_OUT \ the level ends at the exit
+  1 WISH C!  H_HP C@ LIFE C!
+  HSTATE C@ CF AND
+  IG_MURDER C@ IF 10 OR THEN
+  IG_THIEF C@ DUP IF 1- THEN
+  DUP >R IF 20 OR THEN HSTATE C!
+  R> WANTED C! ;
 CODE BLOCK_OUT ( i -- ) \ a push block is gone, the others move up
   ldy 0,x
   inx
@@ -76,7 +64,7 @@ end: dec H_BLOCKCOUNT
 END-CODE
 DECIMAL
 
-: FLARES-OUT ( slot -- ) \ objects/oPlayer1.gml:920-941
+LIST: FLARES-OUT ( slot -- ) \ objects/oPlayer1.gml:920-941
   5 OLDNOISE C!
   3 BEGIN
     OVER >R IT_FLARE R@ IG-X@ R> IG-Y@ 4 IG-ROLL 4 IG-ROLL - 256 * -1 3 IG-ROLL - 256 * IG-TRY-NEW DROP

@@ -24,15 +24,9 @@ VARIABLE OF_COUNT
 : OF_S4 ;
 : OF_S5 ;
 : OF_S6 ;
-CODE OF_MAKE \ stand-ins: the test plays the creatures, the gold and the sounds
-  rts
-END-CODE
-CODE OF_GOLD
-  rts
-END-CODE
-CODE OF_WAKE
-  rts
-END-CODE
+: OF_MAKE ;
+: OF_GOLD ;
+: OF_WAKE ;
 : OF_EFFECT ;
 : EFFECT ( n -- ) OF_COUNT ! OF_EFFECT ;
 : SHAKE ( n -- ) OF_SHAKES ! ;

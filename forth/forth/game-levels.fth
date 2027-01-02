@@ -129,45 +129,21 @@ END-CODE
 LIST: ENTRY-MIDDLE ( cell -- pixel ) DUP + DUP + DUP + DUP + 8 + ;
 : START-CELL ( -- x y ) \ middle of the entrance
   HSTART C@ ENTRY-MIDDLE  HSTART 1+ C@ ENTRY-MIDDLE  0 TEMP C! ;
-CODE FIND-HEADS \ the idol's and Kali's, which are too big for the background; hers is one of three
-  stx GSAVE
-  lda #<THINGS
-  sta DEST
-  lda #>THINGS
-  sta DEST+1
-l: ldy #0
-  lda (DEST),y
-  beq end
-  ldx #0
-  cmp #T_TIKIHEAD
-  bne kali
-  lda #F_TIKI
-  bne put
-kali: cmp #T_KALIHEAD
-  bne next
-  inx
-  lda HEAD
-three: sec
-  sbc #3
-  bcs three
-  adc #F_KALI+3
-put: sta HEADS_F,x
-  iny
-  lda (DEST),y
-  sta HEADS_C,x
-  iny
-  lda (DEST),y
-  sta HEADS_R,x
-next: clc
-  lda DEST
-  adc #4
-  sta DEST
-  bcc l
-  inc DEST+1
-  bne l
-end: ldx GSAVE
-  jmp LEVEL_INKS       \ the statue's head is seen in the first picture
-END-CODE
+LIST: FIND-HEADS \ the idol and Kali are too big for the background
+  THINGS DEST !
+  BEGIN DEST @ C@ WHILE
+    DEST @ C@ T_TIKIHEAD = IF F_TIKI 0 ELSE
+      DEST @ C@ T_KALIHEAD = IF
+        HEAD C@ BEGIN DUP 3 U< 0= WHILE 3 - REPEAT F_KALI + 1
+      ELSE -1 THEN
+    THEN
+    DUP 0< IF DROP ELSE
+      SWAP OVER HEADS_F + C!
+      DEST @ 1+ C@ OVER HEADS_C + C!
+      DEST @ 2 + C@ SWAP HEADS_R + C!
+    THEN
+    4 DEST +!  DEST 1+ C@ 0= IF LEVEL_INKS EXIT THEN
+  REPEAT LEVEL_INKS ;
 CODE NEW-LEVEL
   ldy #23              \ GAINED, LTIME, KILLS, LOOT
   lda #0

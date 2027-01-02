@@ -14,121 +14,26 @@ CODE ARMS_BYTE \ A = a byte
   ldy #0
   jmp ARMS_PUSH
 END-CODE
-CODE HX ( -- x )
-  lda H_X
-  ldy H_X+1
-  jmp ARMS_PUSH
-END-CODE
-CODE HY ( -- y )
-  lda H_Y
-  ldy H_Y+1
-  jmp ARMS_PUSH
-END-CODE
-CODE ARMS-TYPE ( -- type|0 ) \ of what he holds
-  ldy IG_HELD
-  bmi none
-  lda OTYPE,y
-  jmp ARMS_BYTE
-none: lda #0
-  jmp ARMS_BYTE
-END-CODE
-CODE ARMS-KIND ( -- n ) \ 1 machete, 2 mattock
-  lda IG_ATTACK
-  jmp ARMS_BYTE
-END-CODE
-CODE ARMS-T ( -- n ) \ steps of the swing that are left, 11 .. 0
-  lda H_WHIPTIMER
-  jmp ARMS_BYTE
-END-CODE
-CODE ARMS-FACED ( n -- n ) \ to where he looks
-  lda H_FACE+1
-  bpl same
-  sec
-  lda #0
-  sbc 0,x
-  sta 0,x
-  lda #0
-  sbc 1,x
-  sta 1,x
-same: rts
-END-CODE
-CODE ARMS-HI ( n -- n*256 )
-  lda 0,x
-  sta 1,x
-  lda #0
-  sta 0,x
-  rts
-END-CODE
-CODE ARMS-START ( kind -- )
-  lda 0,x
-  sta IG_ATTACK
-  clc
-  adc #$B
-  sta H_WHIPTIMER
-  lda #0
-  sta H_WHIPTIMER+1
-  sta H_WHIPPING+1
-  lda #1
-  sta H_WHIPPING
-  inx
-  inx
-  rts
-END-CODE
+: HX ( -- x ) H_X @ ;
+: HY ( -- y ) H_Y @ ;
+: ARMS-TYPE ( -- type|0 )
+  IG_HELD C@ DUP 80 AND IF DROP 0 ELSE IG-TYPE@ THEN ;
+: ARMS-KIND ( -- n ) IG_ATTACK C@ ;
+: ARMS-T ( -- n ) H_WHIPTIMER C@ ;
+: ARMS-FACED ( n -- n ) H_FACE @ 0< IF NEGATE THEN ;
+LIST: ARMS-START ( kind -- )
+  DUP IG_ATTACK C! B + FF AND H_WHIPTIMER ! 1 H_WHIPPING ! ;
 \ H_WHIPTIMER is the whip's: 11 - H_WHIPTIMER the picture of him, 1 the last step, in which he is free again. IG_ATTACK + 1: the side
 \ where the blade came, FF is left. The mattock comes behind him twice, bit 0 is the first one's side then.
-CODE ARMS-READY ( -- f ) \ the next step of the swing. Is there a blade in it, and the weapon in his hands?
-  .fast SWING-COUNT rare-items-arms.fth ldy H_WHIPTIMER
-  cpy #2
-  bcs on
-  lda #0
-  sta H_WHIPPING
-on: lda IG_ATTACK
-  lsr a
-  bcc his
-  tya
-  adc #12
-  tay
-his: cpy #10
-  bne side
-  lda IG_HELD
-  bmi held             \ the built-in mattock makes only one back swing
-side: lda sides,y
-  beq held
-  bmi no
-  lsr a                \ 1: it comes before him, 2: behind him, 4: behind him again
-  tay
-  lda H_FACE+1
-  bcs came
-  eor #$FF
-  dey
-  beq came
-  and #$FE
-  asl IG_ATTACK+1
-  adc #0
-came: sta IG_ATTACK+1
-held: ldy IG_HELD
-  bmi builtin
-  lda IG_ATTACK
-  lsr a
-  lda #IT_MACHETE
-  bcs which
-  lda #IT_MATTOCK
-which: cmp OTYPE,y
-  beq yes
-no: lda #0
-  beq yes
-builtin: lda HHERO
-  cmp #2
-  bne no
-  cmp IG_ATTACK
-  bne no
-  lda H_WHIPTIMER
-  cmp #8               \ oMattockPre has expired, oMattockHit has not appeared yet
-  beq no
-  lda #IT_MATTOCK
-yes: jmp ARMS_BYTE
-sides: .byte $FF 1 0 0 0 0 0 1 0 0 4 2 $FF     \ by H_WHIPTIMER: the mattock
-  .byte $FF 0 0 1 0 0 1 $FF 0 0 2 $FF          \ and the machete, FF: no blade now
+IG_R CONSTANT ARMS_READY_TYPE
+IG_R 1 + CONSTANT ARMS_SIDE_CODE
+CODE ARMS_SIDE_TABLE
+  .byte $FF 1 0 0 0 0 0 1 0 0 4 2 $FF
+  .byte $FF 0 0 1 0 0 1 $FF 0 0 2 $FF
+END-CODE
+CODE ARMS-READY ( -- type|0 )
+  .fast READY-SWING r3-items-arms.fth lda ARMS_READY_TYPE
+  jmp ARMS_BYTE
 END-CODE
 CODE BOW-OFF
   .fast BOW-RESET items-motion.fth rts
@@ -179,82 +84,33 @@ bit_: lsr IG_R
   iny                    \ 0
   jmp ARMS_PUSH
 END-CODE
-CODE ARMS-STOP ( slot -- ) \ a web ball: five steps later it is a web
-  ldy 0,x
-  lda #0
-  sta OVXL,y
-  sta OVXH,y
-  sta OVYL,y
-  sta OVYH,y
-  lda OTIMERL,y
-  cmp #6
-  bcc soon
-  lda #5
-  sta OTIMERL,y
-soon: inx
-  inx
-  rts
+LIST: ARMS-STOP ( slot -- )
+  0 OVER IG-VX! 0 OVER IG-VY!
+  OTIMERL + DUP C@ 6 U< IF DROP ELSE 5 SWAP C! THEN ;
+CODE ARMS_MACHETE_FRAMES
+  .byte $C 8 4 $C 8 4 0 0 0 0
 END-CODE
-CODE ARMS_BLADE \ at a step that has one: BOX2, SIZE2 = the box of the blade, IG_BEST = x where it is. X stays
-  ldy H_WHIPTIMER
-  lda IG_ATTACK
-  lsr a
-  bcs machete
-  lda mattocks-1,y
-  bcc pick
-machete: lda machetes-1,y
-pick: tay
-  lda boxes+2,y
-  sta SIZE2
-  lda boxes+3,y
-  sta SIZE2+2
-  .fast BLADE-SIZE-HIGH rare-items-arms.fth lda boxes,y
-  bit IG_ATTACK+1
-  bpl place
-  clc                  \ to the left: - dx - width
-  adc boxes+2,y
-  eor #$FF
-  sec
-  adc #0
-place: sta IG_R
-  clc
-  adc H_X
-  sta BOX2
-  lda IG_R
-  and #$80
-  beq xh
-  lda #$FF
-xh: adc H_X+1
-  sta BOX2+1
-  clc
-  lda boxes+1,y        \ always above him
-  adc H_Y
-  sta BOX2+2
-  lda #$FF
-  adc H_Y+1
-  sta BOX2+3
-  lda IG_ATTACK+1
-  asl a
-  bcs left
-  lda H_X
-  adc #16
-  sta IG_BEST
-  lda H_X+1
-  adc #0
-  sta IG_BEST+1
-  rts
-left: lda H_X
-  sbc #16
-  sta IG_BEST
-  lda H_X+1
-  sbc #0
-  sta IG_BEST+1
-  rts
-machetes: .byte $C 8 4 $C 8 4 0 0 0 0         \ by H_WHIPTIMER, 1 ..
-mattocks: .byte $14 $1C $1C $18 $18 $14 $14 $10 $10 $10 $10
-boxes: .byte 8 $F8 7 9  $F6 $EC $11 8  $F9 $ED $16 8  10 $F0 9 $14
+CODE ARMS_MATTOCK_FRAMES
+  .byte $14 $1C $1C $18 $18 $14 $14 $10 $10 $10 $10
+END-CODE
+CODE ARMS_BLADE_BOXES
+  .byte 8 $F8 7 9  $F6 $EC $11 8  $F9 $ED $16 8  10 $F0 9 $14
   .byte 8 $F8 $B $C  8 $FA $B $C  8 $FB $B $C  8 $FC $B $C
 END-CODE
+LIST: ARMS-SIGN ( byte -- signed )
+  DUP 80 AND IF 100 - THEN ;
+LIST: ARMS-BLADE-FRAME ( -- address )
+  ARMS-T 1-
+  ARMS-KIND 1 = IF ['] ARMS_MACHETE_FRAMES ELSE ['] ARMS_MATTOCK_FRAMES THEN
+  2 + + C@ ['] ARMS_BLADE_BOXES 2 + + ;
+LIST: ARMS_BLADE
+  ARMS-BLADE-FRAME
+  DUP 2 + C@ SIZE2 ! DUP 3 + C@ SIZE2 2 + !
+  DUP C@ ARMS-SIGN
+  IG_ATTACK 1+ C@ 80 AND IF NEGATE SIZE2 @ - THEN
+  DUP IG_R C! H_X @ + BOX2 !
+  1+ C@ ARMS-SIGN H_Y @ + BOX2 2 + !
+  H_X @ IG_ATTACK 1+ C@ 80 AND IF 10 - ELSE 10 + THEN IG_BEST ! ;
 CODE ARMS_SEARCH_BOX \ pass BOX2 to the creature finder, keeping its cursor in Y
   ldx #3
 b: lda BOX2,x
@@ -342,99 +198,27 @@ CODE ARMS-BACKDROP ( -- look ) \ empty cave at IG_COL, IG_ROW, as in CAVE_LOOK
   lda L_CAVE,y
   jmp ARMS_BYTE
 END-CODE
-CODE WEB_CELLS ( mode -- last first ) \ IG_COL, IG_ROW = the first cell of BOX2; last = its last column and row, first = the first column
-  lda 0,x
-  sta ARMS_WHAT
-  lda #0
-  sta ARMS_AT
-  dex
-  dex
-  ldy #2               \ y, then x
-axis: clc
-  lda BOX2,y
-  adc SIZE2,y
-  sta 0,x
-  lda BOX2+1,y
-  adc SIZE2+1,y
-  sta 1,x
-  lda 0,x
-  bne low
-  dec 1,x
-low: dec 0,x
-  jsr ARMS_CELL
-  lda 0,x
-  pha
-  lda BOX2,y
-  sta 0,x
-  lda BOX2+1,y
-  sta 1,x
-  jsr ARMS_CELL
-  lda 0,x
-  pha
-  dey
-  dey
-  bpl axis
-  pla
-  sta IG_COL
-  sta 0,x
-  pla
-  sta 2,x
-  pla
-  sta IG_ROW
-  pla
-  sta 3,x
-  lda #0
-  sta IG_COL+1
-  sta IG_ROW+1
-  rts
-END-CODE
-CODE WEB_NEXT ( last first -- last first f ) \ the next cell, row by row. f: that was the last one
-  dex
-  dex
-  ldy #0
-  lda IG_COL
-  cmp 4,x
-  bcc right
-  lda IG_ROW
-  cmp 5,x
-  bcs done
-  inc IG_ROW
-  lda 2,x
-  sta IG_COL
-  bcc give
-done: dey
-  bmi give
-right: inc IG_COL
-give: sty 0,x
-  sty 1,x
-  rts
-END-CODE
-: ARMS-WEBS ( mode -- ) \ is a web in the cells of BOX2: 1 in ARMS_AT. Mode 3: destroy them, as oSlash does. An edit writes over BOX2
-  WEB_CELLS
+LIST: WEB-RECT ( mode -- max-col max-row first-col )
+  ARMS_WHAT C! 0 ARMS_AT C!
+  BOX2 @ SIZE2 @ + 1- ARMS_CELL
+  BOX2 2 + @ SIZE2 2 + @ + 1- ARMS_CELL
+  BOX2 @ ARMS_CELL DUP IG_COL !
+  BOX2 2 + @ ARMS_CELL IG_ROW ! ;
+LIST: WEB-NEXT ( max-col max-row first-col -- max-col max-row first-col done )
+  >R OVER IG_COL C@ SWAP U< IF
+    IG_COL C@ 1+ IG_COL C! R> 0 EXIT
+  THEN
+  DUP IG_ROW C@ SWAP U< IF
+    IG_ROW C@ 1+ IG_ROW C! R> DUP IG_COL C! 0
+  ELSE R> -1 THEN ;
+LIST: ARMS-WEBS ( mode -- ) \ Mode 3 destroys webs. The edit can overwrite BOX2.
+  WEB-RECT
   BEGIN
-    IG-CELL 32 AND IF
+    IG-CELL $20 AND IF
       1 ARMS_AT C!
       ARMS_WHAT C@ 3 = IF
         0 ARMS-BACKDROP IG_COL @ IG_ROW @ IG-EDIT IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN THEN THEN
-  WEB_NEXT UNTIL DROP DROP ;
-CODE ARMS-W@ ( slot array -- word )
-  clc
-  lda 0,x
-  adc 2,x
-  sta PTR
-  lda 1,x
-  adc #0
-  sta PTR+1
-  ldy #0
-  lda (PTR),y
-  sta 2,x
-  ldy #64
-  lda (PTR),y
-  sta 3,x
-  inx
-  inx
-  rts
-END-CODE
+  WEB-NEXT UNTIL DROP 2DROP ;
 : ARMS-AT ( n -- x ) ARMS-FACED HX + ;
 : ARMS-SQUARE ( x y size -- ) DUP SIZE2 ! SIZE2 2 + ! BOX2 2 + ! BOX2 ! ;
 : ARMS-DIGX IG_ATTACK 1+ C@ IF -16 ELSE 16 THEN HX + ;
@@ -449,7 +233,7 @@ END-CODE
   20 IG-ROLL 0= HHERO C@ 2 = 0= AND IF
     IG_HELD @ IG-MARK-DEAD
     IT_MATTOCKHEAD ARMS-DIGX HY 0 -512 IG-TRY-NEW DROP THEN ;
-: ARMS-SWING
+LIST: ARMS-SWING
   ARMS-READY IF
     ARMS-T 8 < IF
       ARMS_BLADE
@@ -466,29 +250,8 @@ CODE ARMS-ANGER ( say|who -- ) \ SHOP-ANGER in item-shop.fth
   ldy #$D2
   jmp IG_FAR
 END-CODE
-CODE ARMS-DUCKS? ( -- f ) \ scrPlayerIsDucking.gml: does he duck, slower than 3 pixels a step, and does not swing
-  ldy #0
-  lda H_STATE
-  cmp #12
-  bne no
-  lda H_WHIPPING
-  bne no
-  lda H_VX+1
-  bpl right
-  sec
-  lda #0
-  sbc H_VX
-  lda #0
-  sbc H_VX+1
-right: cmp #3
-  bcs no
-  dey
-no: dex
-  dex
-  sty 0,x
-  sty 1,x
-  rts
-END-CODE
+: ARMS-DUCKS? ( -- f )
+  H_STATE C@ 12 = H_WHIPPING C@ 0= AND H_VX @ IG-ABS 768 U< AND ;
 : BOW-HELD? ARMS-TYPE IT_BOW = ;
 LIST: BOW_FIRE \ scrFireBow.gml
   IG_BOW C@ 0= IF EXIT THEN
@@ -514,7 +277,16 @@ LIST: BOW_FIRE \ scrFireBow.gml
 HEX
 H_VX CONSTANT SHOT_VX_L  H_VX 1 + CONSTANT SHOT_VX_H  H_FACE 1 + CONSTANT SHOT_LEFT
 IG_TMP CONSTANT SHOT_N  IG_R CONSTANT SHOT_V_L  IG_R 1 + CONSTANT SHOT_V_H
-CODE ARMS-SHOOT ( n -- ) \ n bullets, or a web ball, out of the weapon IG_TYPE. All rolls first, for none of them hangs on what is made; the speeds wait on the return stack
+IG_Y CONSTANT SHOT_FALL
+FAST-WORDS shotspeed.fth
+CODE ARMS_SHOT_BYTE
+  .fast RANDOM-NUMBER random.fth rts
+END-CODE
+CODE ARMS_SHOT_ROLL
+  sta $5205
+  .fast ROLLED random.fth rts
+END-CODE
+CODE ARMS-SHOOT ( n -- ) \ Stage four velocity bytes per projectile on the hardware stack.
   lda 0,x
   sta MI_PLACE
   inx
@@ -522,75 +294,18 @@ CODE ARMS-SHOOT ( n -- ) \ n bullets, or a web ball, out of the weapon IG_TYPE. 
   stx MI_FROM+1
   tsx
   stx MI_BY
-roll: jsr r16         \ 6 + roll(3): the thirds begin at $5556 and $AAAB
-  ldy #6
-  cmp #$55
-  bcc third
-  bne second
-  ldx IG_R
-  cpx #$56
-  bcc third
-second: iny
-  cmp #$AA
-  bcc third
-  bne last
-  ldx IG_R
-  cpx #$AB
-  bcc third
-last: iny
-third: sty SHOT_N
-  .fast SHOT-SPEED shotspeed.fth lda SHOT_V_H   \ the rule: forth/stitch/shotspeed.fth
+roll:
+  .fast NEXT-SHOT r3-items-shoot.fth lda SHOT_V_H
   pha
   lda SHOT_V_L
   pha
-  lda IG_TYPE
-  cmp #IT_SHOTGUN
-  bne flat
-  jsr r16
-  sta IG_TMP
-  jsr r16
-  sta IG_TMP+1
-  sec
-  lda IG_TMP
-  sbc IG_TMP+1
-  tay
-  lda #0
-  sbc #0
+  lda SHOT_FALL+1
   pha
-  tya
+  lda SHOT_FALL
   pha
-  jmp rolled
-flat: lda #0
-  pha
-  pha
-rolled: dec MI_PLACE
+  dec MI_PLACE
   bne roll
-  ldy #$E6             \ a bullet begins 8 before him, 9 to the left; a web ball 12
-  ldx #8
-  lda H_FACE+1
-  bpl right
-  inx
-right: lda IG_TYPE
-  cmp #IT_WEBCANNON
-  bne gun
-  dey
-  ldx #12
-gun: sty MI_FROM
-  txa
-  ldy #0
-  bit H_FACE+1
-  bpl ahead
-  eor #$FF
-  sec
-  adc #0
-  dey
-ahead: clc
-  adc H_X
-  sta $7210
-  tya
-  adc H_X+1
-  sta $7211
-  .fast MUZZLE-Y rare-items-arms.fth ldx MI_FROM+1
+  .fast SHOT-ORIGIN r3-items-shoot.fth ldx MI_FROM+1
   jsr MI_AWAY
   lda MI_BY
 make: sta MI_PLACE
@@ -617,8 +332,6 @@ make: sta MI_PLACE
 full: ldx MI_BY
   txs
   jmp MI_BACK
-r16:
-  .fast RANDOM-NUMBER random.fth rts
 END-CODE
 DECIMAL
 LIST: ARMS-GUN ( type -- ) \ scrUseItem.gml
@@ -727,7 +440,7 @@ DECIMAL
   IG-MARK-DEAD 1 IG_ARROWS +! ;
 : ARMS-WAY ( slot 0|128 -- ) \ BOX2, SIZE2 for x or y: where a bullet, 2 x 2, is and comes to in this step
   DUP IF 2 ELSE 0 THEN BOX2 + >R +
-  DUP OXL ARMS-W@ 1- SWAP OVXL ARMS-W@ IG_PIXELS
+  DUP IG-X@ 1- SWAP IG-VX@ IG_PIXELS
   DUP 0< IF SWAP OVER + SWAP THEN
   H_ABS 2 + OVER 0< IF + 0 SWAP THEN \ BOX_TOUCH takes no negative places
   R@ 4 + ! R> ! ;
@@ -763,12 +476,12 @@ over: lda #0
   rts
 END-CODE
 DECIMAL
-: ARMS-WEBBALL ( slot -- ) \ oWebBall.gml: a web, a thing or a creature stops it
+LIST: ARMS-WEBBALL ( slot -- ) \ oWebBall.gml: a web, a thing or a creature stops it
   255 ARMS_AT 3 + C!
-  DUP OXL ARMS-W@ 4 - OVER OYL ARMS-W@ 4 - 8 ARMS-SQUARE
+  DUP IG-X@ 4 - OVER IG-Y@ 4 - 8 ARMS-SQUARE
   ARMS-CAUGHT 0= IF 2 ARMS-SCAN ARMS-NEXT -1 = IF 2 ARMS-WEBS ARMS_AT C@ 0= IF DROP EXIT THEN THEN THEN
   ARMS-STOP ;
-: ARMS-FLIGHT ( slot -- ) DUP OTYPE + C@ 230 = IF ARMS-BULLET ELSE ARMS-WEBBALL THEN ;
+LIST: ARMS-FLIGHT ( slot -- ) DUP OTYPE + C@ 230 = IF ARMS-BULLET ELSE ARMS-WEBBALL THEN ;
 HEX
 CODE ARMS_UP \ carry set: X = the next of the creatures, from ARMS_AT + 2 on
   ldy ARMS_AT+2
@@ -781,98 +494,22 @@ CODE ARMS_UP \ carry set: X = the next of the creatures, from ARMS_AT + 2 on
 none: clc
   rts
 END-CODE
-CODE ARMS_JARS \ the jars and skulls into MI_KEEP, ARMS_AT + 3 of them, once in a scan. X stays
+OTYPE CONSTANT ARMS_TYPES
+IG_TMP 1 + CONSTANT SHOT_HAS_JAR
+CODE ARMS_JARS
   stx IG_BEST
-  ldy ARMS_AT+3
-  cpy #$FF
-  bne listed
-  ldx #0               \ the jars and skulls. MI_KEEP is free until creatures are called
-order: cpx IG_COUNT
-  bcs made
-  ldy IG_ORDER,x
-  inx
-  lda OTYPE,y
-  cmp #IT_JAR
-  beq one
-  cmp #IT_SKULL
-  bne order
-one: lda OSTATUS,y
-  bmi order
-  inc ARMS_AT+3
-  tya
-  ldy ARMS_AT+3
-  sta MI_KEEP,y
-  cpy #$3B
-  bcc order
-made: inc ARMS_AT+3
-listed: ldx IG_BEST
+  .fast JARS-IN-ORDER r3-items-flight.fth ldx IG_BEST
   rts
 END-CODE
-CODE ARMS_PASSES \ carry clear: the bullet in slot X is near one of them, and no brick comes first. X stays
-  lda OYL,x
-  sec
-  sbc #7               \ a jar reaches 6 up and down and 4 to the sides, a skull 4; one more for the part of a pixel
-  sta IG_X
-  lda OYH,x
-  sbc #0
-  sta IG_X+1
-  lda OXL,x
-  sec
-  sbc #4
-  sta IG_DISTANCE
-  lda OXH,x
-  sbc #0
-  sta IG_DISTANCE+1
-  lda OVXH,x
-  bpl wide
-  clc
-  adc IG_DISTANCE
-  sta IG_DISTANCE
-  bcs same
-  dec IG_DISTANCE+1
-same: lda #0
-  sec
-  sbc OVXH,x
-wide: clc
-  adc #$A
-  sta IG_SIDE
-  ldy ARMS_AT+3
-near: dey
-  bmi far
-  ldx MI_KEEP,y
-  lda OYL,x
-  sec
-  sbc IG_X
-  sta IG_R
-  lda OYH,x
-  sbc IG_X+1
-  bne near
-  lda IG_R
-  cmp #$F
-  bcs near
-  sbc #1               \ carry is clear: 2 less
-  cmp #$B
-  bcc across
-  lda OTYPE,x
-  cmp #IT_SKULL
-  beq near
-across:
-  lda OXL,x
-  sec
-  sbc IG_DISTANCE
-  sta IG_R
-  lda OXH,x
-  sbc IG_DISTANCE+1
-  bne near
-  lda IG_R
-  cmp IG_SIDE
-  bcs near
+CODE ARMS_PASSES \ Carry clear if the bullet reaches brittle loot before a brick.
+  .fast FIND-SHOT-JAR r3-items-flight.fth lda SHOT_HAS_JAR
+  beq miss
   lda #$9A
   ldy #$E1
-  jsr IG_FAR           \ a brick contact comes before the jar or skull
+  jsr IG_FAR
   ldx IG_BEST
   rts
-far: sec
+miss: sec
   ldx IG_BEST
   rts
 END-CODE
@@ -894,32 +531,10 @@ DECIMAL
   0 ARMS_AT 2 + C! 255 ARMS_AT 3 + C!
   BEGIN ARMS-FLYING DUP -1 = 0= WHILE ARMS-FLIGHT REPEAT DROP ;
 HEX
-CODE ARMS_STEP \ after his actions in every step
-  lda IG_BOW
-  bne busy
-  lda H_WHIPTIMER
-  beq hands
-  lda IG_ATTACK
-  bne busy
-hands: ldy IG_HELD
-  bmi air
-  lda OTYPE,y
-  cmp #IT_BOW
-  beq busy
-air: ldy $70D8
-  beq rest
-loop: stx IG_TMP
-l: ldx $702F,y
-  lda OTYPE,x
-  cmp #$E5
-  beq fly
-  cmp #$E6
-  beq fly
-  dey
-  bne l
-  ldx IG_TMP
-rest: rts
-fly: ldx IG_TMP
-busy: jmp $DFF4        \ ARMS-BUSY
+CODE ARMS_STEP
+  .fast CHECK-ACTIVE-ARMS r3-items-flight.fth lda ARMS_AT+1
+  beq done
+  jmp $DFF4
+done: rts
 END-CODE
 DECIMAL

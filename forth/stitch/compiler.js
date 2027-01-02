@@ -19,7 +19,7 @@ function parse(source) {
   const inline = new Map();
   source = source.replace(/^INLINE (\S+) (\S*)-(\S*).*\nNES: (.*)\nGBC: (.*)$/gm, (_, name, args, res, nes, gbc) => { inline.set(name, { args, res, nes: nes.split('|').map(s => s.trim()), gbc: gbc.split('|').map(s => s.trim()) }); return ''; });
   const tokens = source.split('\n').flatMap(l => l.replace(/(^|\s)\\(\s.*)?$/, '').replace(/(^|\s)\(\s[^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean));
-  const words = new Map(), names = new Map(), fields = [], called = new Set(); let at = 0, base = 10;
+  const words = new Map(), names = new Map(), fields = [], called = new Set(), answers = new Set(); let at = 0, base = 10;
   const number = t => { const m = /^(-?)(\$?)([0-9A-Fa-f]+)$/.exec(t), b = m?.[2] ? 16 : base; return m && (b === 16 || !/[A-F]/i.test(m[3])) ? (m[1] ? -1 : 1) * parseInt(m[3], b) & 65535 : undefined; };
   for (let t; (t = tokens[at++]) !== undefined;) {
     if (t === ':') { const name = tokens[at++], body = []; while ((t = tokens[at++]) !== ';') { if (t === undefined) throw Error('no ; in ' + name); { const n = names.has(t) || words.has(t) ? undefined : number(t); if (SHORT[t]) body.push(...SHORT[t].split(' ')); else body.push(n === undefined ? t : '' + n); } } words.set(name, body); }
@@ -31,9 +31,10 @@ function parse(source) {
     } else if (t === 'PRIM') { const name = tokens[at++], sig = tokens[at++]; names.set(name, { prim: name, args: sig.split('-')[0], out: sig.split('-')[1] }); }   // PRIM SOLID? WW-B
     else if (t === 'PAIR') { const name = tokens[at++]; names.set(name, { ref: [tokens[at++], tokens[at++]].flatMap(n => names.get(n)?.ref ?? (() => { throw Error('PAIR of an unknown ' + n); })()) }); }   // two bytes as a word
     else if (t === 'CALLED') called.add(tokens[at++]);
+    else if (t === 'CALLED?') { called.add(tokens[at]); answers.add(tokens[at++]); }   // it leaves one truth value
     else throw Error('unexpected ' + t);
   }
-  return { words, names, fields, inline, called };
+  return { words, names, fields, inline, called, answers };
 }
 
 // A small number that IF leaves for THEN takes one byte; if the ELSE side then leaves a word, all is compiled again with that one wide.
@@ -43,7 +44,7 @@ function compile(source, entry, target, how = {}) {
   for (const wideAt = new Set(); ;) try { return translate(source, entry, target, how, wideAt); } catch (e) { if (e.wideAt === undefined || wideAt.has(e.wideAt)) throw e; wideAt.add(e.wideAt); }
 }
 function translate(source, entry, target, { better = true, end = null, temps: bytesFor = null, open = false, args: given = 0 }, wideAt) {
-  const { words, names, fields, inline, called } = parse(source), out = [], marks = new Map();
+  const { words, names, fields, inline, called, answers } = parse(source), out = [], marks = new Map();
   const subs = new Map(); let elses = 0, stack = [], temps = 0, labels = 0, live = true, L = null, A = new Set(), zero = null, flags = false;
   const isT = l => l && (l.k === 't' || l.k === 's');
   const gb = target === 'gbc', fail = s => { throw Error(s); };
@@ -261,6 +262,18 @@ function translate(source, entry, target, { better = true, end = null, temps: by
   const equal = (a, b) => a.length === b.length && a.every((x, i) => x === b[i] || x.leaf && b[i].leaf && x.leaf.length === b[i].leaf.length && x.leaf.every((l, k) => same(l, b[i].leaf[k])));
   const shape = s => s.map(t => t.leaf.length).join();
 
+  const shift = (t, n, up, byteOnly) => {                                 // by a fixed number of bits; byteOnly: nobody wants the high byte
+    if (t.n !== undefined) return num(up ? t.n << n : t.n >>> n); if (!n) return t;
+    const times = (k, f) => { for (let i = 0; i < k; i++) f(); }, one = () => { emit(up ? (gb ? 'add a,a' : 'asl a') : gb ? 'srl a' : 'lsr a'); A = new Set(); flags = true; };
+    const done = () => { const d = temp(); st(d); return d; }, alone = (leaf, k) => { ld(leaf); times(k, one); return done(); };   // one byte
+    if (up ? byteOnly || most(t) << n < 256 : small(t)) { if (n > 7) return num(0); const x = low(t); genA(x); times(n, one); return { leaf: [done()] }; }
+    const [lo, hi] = bytes(isFlag(t) ? keep(t) : t);
+    if (n > 7) return up ? { leaf: [C(0), alone(lo, n - 8)] } : { leaf: [alone(hi, n - 8)] };
+    const d = temp(); copy(up ? hi : lo, d); ld(up ? lo : hi);            // the byte that gets bits lies in d, the other in A
+    times(n, () => { one(); emit((up ? (gb ? 'rl @' : 'rol @') : gb ? 'rr @' : 'ror @'), d, 'rw'); flags = false; });
+    const e = done(); return { leaf: up ? [e, d] : [d, e] };
+  };
+
   // --- the words ---
   const run = (name, depth = 0) => {
     if (depth > 20) fail('words call each other in a circle: ' + name);
@@ -270,7 +283,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
     const meet = saved => { if (live) { if (saved?.length === stack.length) fit(saved); flush(); if (saved?.length === stack.length) stack = stack.map((x, i) => { if (saved[i].leaf.length <= x.leaf.length) return x; put(saved[i].leaf[1], 0); return saved[i]; });   // the narrower value gets a high byte
       if (saved && shape(saved) !== shape(stack)) fail('IF and ELSE leave different stacks (or a byte and then a word) in ' + name); } else stack = saved; };
     const body = words.get(name) ?? fail('no word ' + name);
-    for (const t of body) {
+    for (const [nth, t] of body.entries()) {
       const n = names.get(t);
       if (!live && !['ELSE', 'THEN', 'REPEAT', 'UNTIL'].includes(t)) fail(`code after EXIT in ${name}: ${t}`);
       if (n?.ref) stack.push({ ref: n.ref });
@@ -287,6 +300,7 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       } else if (called.has(t)) {
         if (stack.length) fail(t + ' is CALLED: the stack must be empty there'); if (!subs.has(t)) subs.set(t, label());
         emit((gb ? 'call ' : 'jsr ') + subs.get(t)); A = new Set(); L = null; flags = false;
+        if (answers.has(t)) { const d = temp(); flags = true; st(d); stack.push({ leaf: [d, d] }); }   // the answer is in A, and the zero flag tells it
       } else if (words.has(t)) run(t, depth + 1);
       else if (t === '@' || t === 'C@') { const r = pop().ref ?? fail(t + ' needs a field or variable in ' + name); stack.push({ leaf: t === '@' ? r : [r[0]] }); }
       else if (['!', 'C!', '+!', '-!'].includes(t)) {
@@ -304,6 +318,11 @@ function translate(source, entry, target, { better = true, end = null, temps: by
       else if (t === '0=') stack.push({ o: t, a: pop() });
       else if (t === '0<') { const a = plain(pop()); stack.push(a.o === 'sext' ? { o: 'neg', a: a.a } : isFlag(a) ? a : { o: t, a }); }
       else if (t === 'C>S') { const a = plain(pop()); if (!small(a)) fail('C>S takes a byte, in ' + name); stack.push({ o: 'sext', w: true, a: low(a) }); }
+      else if (t === 'LSHIFT' || t === 'RSHIFT') {
+        const by = pop(), a = plain(pop()); if (by.n === undefined || by.n > 15) fail(t + ' needs a number from 0 to 15 before it, in ' + name);
+        const byteOnly = names.get(body[nth + 1])?.ref && body[nth + 2] === 'C!' || body[nth + 1] === '255' && body[nth + 2] === 'AND';
+        stack.push(shift(a, by.n, t === 'LSHIFT', byteOnly));
+      }
       else if (t === 'ROT') { const c = pop(), { a, b } = pair(); stack.push(b, c, a); }
       else if (t === 'DUP') { let x = pop(); if (!x.leaf) x = keep(x); stack.push(x, x); }
       else if (t === 'DROP') { const asks = x => !!x && typeof x === 'object' && (x.o === 'ask' || asks(x.a) || asks(x.b)); if (asks(pop())) fail('DROP would leave out the question whose answer it drops: use IF, in ' + name); }
@@ -332,7 +351,14 @@ function translate(source, entry, target, { better = true, end = null, temps: by
   const back = gb ? 'ret' : 'rts'; emit(end ?? back);
   if (subs.size && !/^(rts|ret|jmp|jp)\b/.test(end ?? back)) fail(`${entry} has words that are CALLED behind it, so it must end in ${back} or a jump, not: ${end}`);
   for (const [name, l] of subs) {                                        // the words that are CALLED, behind the rest; they may call others
-    A = new Set(); L = null; flags = false; live = true; emit(l + ':'); run(name); if (stack.length) fail('numbers left over by ' + name); emit(back);
+    A = new Set(); L = null; flags = false; live = true; emit(l + ':'); run(name);
+    if (answers.has(name)) {                                             // true or false in A, with the zero flag set by it
+      if (stack.length !== 1) fail(name + ' is CALLED? and must leave one truth value');
+      const no = label(), told = v => { ld(C(v)); if (!flags) { if (gb) emit('or a'); else op('cmp', C(0)); } emit(back); };
+      branch(stack.pop(), no, false); if (live) told(255); live = false;
+      if (marks.has(no)) { place(no); told(0); } continue;
+    }
+    if (stack.length) fail('numbers left over by ' + name); emit(back);
   }
 
   // --- places for the temporaries: nothing is kept that nobody reads; then registers b c d e, or bytes of page zero ---

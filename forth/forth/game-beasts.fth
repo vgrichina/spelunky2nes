@@ -88,89 +88,67 @@ CODE GB_FAST \ A = steps of the next picture. A hawkman who runs at him shows ea
   inc CWAIT,x
 no: rts
 END-CODE
-CODE GB_PICTURE_A \ X = slot of a creature that is awake, type 85 to DF: its list, CPIC, and in it the picture, OFRAME. Carry set: turned round
-  ldy OTYPE,x
-  cpy #GB_YETI
-  beq yeti
-  cpy #GB_HAWK
-  bne others
-  jsr GB_RECORD       \ his record, AR2 of area-more.fth: bit 4 dead, bit 5 counted, or killed by the floor
-  lda $7F5B,y
-  and #48
-  eor #16
-  bne hawk
-  lda $7F5B,y
-  ora #32
-  sta $7F5B,y
-  lda #GB_HAWKS
-  jsr GB_COUNT
-hawk: ldy #GB_HAWK
-  bne others
-yeti:
-  lda GB_AYB,x
-  and #12
-  cmp #8
-  bne others
-  ora GB_AYB,x
-  ora #4
-  sta GB_AYB,x
-  lda #GB_YETIS
-  jsr GB_COUNT
-  ldy #GB_YETI
-others:
-  lda CPIC,x           \ the first picture of a level comes before AREA_NEW: OEXTRA is still the side it looks to
-  ora OHP,x
-  bne box
-  lda GB_MARK_A-85,y
-  and #$7F
-  bne list1
-box: lda OEXTRA,x      \ the number of its picture box
-  and #15
-  clc
-  adc GB_LIST_A-85,y
-list1: tay
-  cmp CPIC,x
-  beq same
-first: jsr GB_LANDS
-  cmp #GB_DIES_A
-  bne begins
-  lda #GB_BOSSES
-  jsr GB_COUNT
-  ldy #GB_DIES_A
-begins:
-  lda #0
-  sta CAT,x
-  beq load
-same: dec CWAIT,x
-  bne list
-  inc CAT,x
-  lda CAT,x
-  cmp GB_LENGTH_A-75,y
-  bcc load
-  lda GB_NEXT_A-75,y
-  beq stays
+7F6D CONSTANT GB_PIC_INDEX
+7F6E CONSTANT GB_PIC_PAGE
+7F6F CONSTANT GB_PIC_LIST
+7F70 CONSTANT T0
+
+CODE GB_PIC_VALUE \ A selects the table. GB_PIC_INDEX selects the byte.
+  ora GB_PIC_PAGE
   tay
-  bne first
-stays: dec CAT,x
-  lda CAT,x
-load: clc
-  adc GB_START_A-75,y
-  tay
-  lda GB_FRAMES_A,y
-  sta OFRAME,x
-  lda GB_STEPS_A,y
-  jsr GB_FAST
-list: ldy CPIC,x
-  lda OFACE,x
-  and GB_TURNS_A-75,y
-  cmp #1
+  lda low,y
+  sta PTR
+  lda high,y
+  sta PTR+1
+  ldy GB_PIC_INDEX
+  lda (PTR),y
+  rts
+low:
+  .byte <GB_MARK-85 <GB_MARK-85 <GB_MARK-85 <GB_MARK_4-85
+  .byte <GB_LIST-85 <GB_LIST-85 <GB_LIST-85 <GB_LIST_4-85
+  .byte <GB_LENGTH_1-75 <GB_LENGTH_2-75 <GB_LENGTH_3-75 <GB_LENGTH_4-75
+  .byte <GB_NEXT_1-75 <GB_NEXT_2-75 <GB_NEXT_3-75 <GB_NEXT_4-75
+  .byte <GB_START_1-75 <GB_START_2-75 <GB_START_3-75 <GB_START_4-75
+  .byte <GB_FRAMES_1 <GB_FRAMES_2 <GB_FRAMES_3 <GB_FRAMES_4
+  .byte <GB_STEPS_1 <GB_STEPS_2 <GB_STEPS_3 <GB_STEPS_4
+  .byte <GB_TURNS_1-75 <GB_TURNS_2-75 <GB_TURNS_3-75 <GB_TURNS_4-75
+high:
+  .byte >GB_MARK-85 >GB_MARK-85 >GB_MARK-85 >GB_MARK_4-85
+  .byte >GB_LIST-85 >GB_LIST-85 >GB_LIST-85 >GB_LIST_4-85
+  .byte >GB_LENGTH_1-75 >GB_LENGTH_2-75 >GB_LENGTH_3-75 >GB_LENGTH_4-75
+  .byte >GB_NEXT_1-75 >GB_NEXT_2-75 >GB_NEXT_3-75 >GB_NEXT_4-75
+  .byte >GB_START_1-75 >GB_START_2-75 >GB_START_3-75 >GB_START_4-75
+  .byte >GB_FRAMES_1 >GB_FRAMES_2 >GB_FRAMES_3 >GB_FRAMES_4
+  .byte >GB_STEPS_1 >GB_STEPS_2 >GB_STEPS_3 >GB_STEPS_4
+  .byte >GB_TURNS_1-75 >GB_TURNS_2-75 >GB_TURNS_3-75 >GB_TURNS_4-75
+END-CODE
+
+CODE GB_PIC_DEATH
+  ldy GB_PIC_PAGE
+  lda lists,y
+  rts
+lists: .byte GB_DIES_1 GB_DIES_2 GB_DIES_3 GB_DIES_4
+END-CODE
+
+CODE GB_PICTURE_STEP
+  lda AREA_NUMBER
+  sec
+  sbc #1
+  cmp #4
+  bcc chosen
+  lda #2
+chosen: sta GB_PIC_PAGE
+  .fast BEAST-PICTURE r3-game-beast-picture.fth rts
+turn_right: sec
+  rts
+stand_left: clc
   rts
 END-CODE
 CODE GB_TRAPPIC \ the man trap: its own count of pictures, two steps each, and lists by who is eaten
   lda CPIC,x
   ora OHP,x
   bne known
-  jmp GB_PICTURE_1
+  jmp GB_PICTURE_STEP
 known: jsr GB_RECORD    \ its record
   lda OEXTRA,x
   and #15
@@ -209,7 +187,7 @@ at: adc GB_START_1-75,y
   rts
 END-CODE
 CODE GB_JAWS \ the mega mouth is two pictures: OFRAME, and what PUT_BEAST of game-draw.fth finds in GB_SECOND: place, frame, side. While it turns there is only the second
-  jsr GB_PICTURE_1
+  jsr GB_PICTURE_STEP
   lda OYL,x
   sta GB_SECOND+2
   lda OYH,x
@@ -270,24 +248,17 @@ high: sta GB_SECOND+1
 places: .byte 40 $E8
 END-CODE
 CODE GB_PICTURE
-  ldy AREA_NUMBER
-  cpy #4
-  beq a4
-  dey
-  beq a1
-  dey
-  beq a2
-  jmp GB_PICTURE_3
-a1: lda OTYPE,x
+  lda AREA_NUMBER
+  cmp #1
+  bne regular
+  lda OTYPE,x
   cmp #87
   beq trap
   cmp #93
   beq jaws
-  jmp GB_PICTURE_1
+regular: jmp GB_PICTURE_STEP
 trap: jmp GB_TRAPPIC
 jaws: jmp GB_JAWS
-a2: jmp GB_PICTURE_2
-a4: jmp GB_PICTURE_4
 END-CODE
 CODE GB_WOKEN \ X = slot of one that was made in this step: a mark in CPIC, it may be killed before it has a picture
   ldy OTYPE,x
@@ -738,63 +709,48 @@ two: sta IG_BEST
   dey
 done: rts
 END-CODE
-CODE GB_BLOCKWORTH \ push block IG_J breaks: gold in the City of Gold (oPushBlock.gml 1_0), not out of a smash trap
-  lda IG_J
-  cmp LOOSE
-  bcs no
-  lda GEN_FLAGS+1
-  and #2
-  beq no
-  lda #3
-piece: pha
-  txa
-  pha
-  lda IG_J
-  asl a
-  asl a
-  tax
-  ldy H_BLOCKS+1,x
-  lda H_BLOCKS,x
+CODE GB_SCATTER_PIXEL ( x -- scattered-x )
+  lda 0,x
+  ldy 1,x
   jsr GB_SCATTER
-  sta IG_LOOT
-  sty IG_LOOT+1
-  ldy H_BLOCKS+3,x
-  lda H_BLOCKS+2,x
-  jsr GB_SCATTER
-  sta IG_AGE
-  sty IG_AGE+1
-  lda #4
+  sta 0,x
+  sty 1,x
+  rts
+END-CODE
+CODE GB_ROLLED ( bound -- n )
+  lda 0,x
   jsr GB_ROLL
-  sta IG_BEST
-  lda #4
-  jsr GB_ROLL
-  eor #255
-  sec
-  adc IG_BEST
-  sta IG_BEST
-  lda #3
-  jsr GB_ROLL
-  clc
-  adc #2
-  sta IG_BEST+1
-  pla
-  tax
-  pla
-  pha
-  beq big
-  lda #IT_GOLDCHUNK
-  bne put
-big: lda #IT_GOLDNUGGET
-put: jsr GB_QUEUE
-  pla
-  sec
-  sbc #1
-  bpl piece
-  lda #$94             \ IG-FLUSH-DEBRIS
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+CODE GB_QUEUE_KIND ( type -- )
+  lda 0,x
+  inx
+  inx
+  jmp GB_QUEUE
+END-CODE
+CODE GB_DROP_QUEUED
+  lda #$94
   ldy #$FC
   jmp IG_FAR
-no: rts
 END-CODE
+LIST: GB_GOLD_PIECE ( type -- )
+  IG_J C@ DUP + DUP + H_BLOCKS +
+  DUP @ GB_SCATTER_PIXEL IG_LOOT !
+  2 + @ GB_SCATTER_PIXEL IG_AGE !
+  4 GB_ROLLED 4 GB_ROLLED - IG_BEST C!
+  3 GB_ROLLED 2 + IG_BEST 1+ C!
+  GB_QUEUE_KIND ;
+
+LIST: GB_BLOCKWORTH \ gold from a push block in the City of Gold
+  IG_J C@ LOOSE C@ U< GEN_FLAGS 1+ C@ 2 AND 0<> AND IF
+    3 FOR IT_GOLDCHUNK GB_GOLD_PIECE NEXT
+    IT_GOLDNUGGET GB_GOLD_PIECE
+    GB_DROP_QUEUED
+  THEN ;
+
 CODE GB_LEAVES \ carry set: the hero stands in the second way out, GX = its middle, and GEN_STATE says where it leads. X stays
   lda AREA_NUMBER
   beq no
@@ -1111,57 +1067,12 @@ still: lda #1
   sec
   rts
 END-CODE
-CODE GB_FRAYS \ X = slot of a rope. It burns from its end up: at once as far as it is in lava, then a piece in 8 steps; the hook stays. oRope.gml, oRopeBurn.gml. OANIM: 80 and the steps until the next piece goes, 0 not lit. X stays
-  lda OSTATUS,x
-  bmi out
-  lda OFRAME,x
-  beq out
-  lda #4
-  sta GB_DX
-  lda #0
-  jsr GB_WET
-  bcc dry
-  lda OTYPE,x
-  cmp #IT_ROPEEND
-  bne more
-  lda #IT_ROPE
-  sta OTYPE,x
-  lda #8
-  sta OSTATUS,x
-more: jsr piece
-  lda OFRAME,x
-  beq lit
-  lda #0
-  jsr GB_WET
-  bcs more
-lit: lda #$86
-  sta OANIM,x
-  rts
-dry: lda OANIM,x
-  beq out
-  cmp #$81
-  bne count
-  lda #$88
-  sta OANIM,x
-  lda SPARE
-  cmp #9
-  bcc piece
-  jsr piece
-  lda #$FB
-  ldy #$B1             \ FX_ROPE_FIRE
+GB_AT CONSTANT GB_LAVA_TYPE
+CODE GB_FRAYS \ lava takes submerged rope pieces first, then the fire climbs
+  .fast ROPE-FIRE r3-game-lava-items.fth rts
+rope_flame: lda #$FB
+  ldy #$B1
   jmp IG_FAR
-count: dec OANIM,x
-  rts
-piece: dec OFRAME,x
-  sec
-  lda OYL,x
-  sbc #8
-  sta OYL,x
-  bcs high
-  dec OYH,x
-high: lda #1
-  sta H_COL_DIRTY
-out: rts
 END-CODE
 CODE GB_SINKS \ A = GB_SORT of the thing in slot X, that is awake: in lava it stands still and sinks, 5 under the surface it is gone. X stays
   sta GB_WHAT
@@ -1235,158 +1146,29 @@ done: jsr GB_TRAP_GRID
   tax
 none: rts
 END-CODE
-CODE GB_LAVAS \ behind MOBS-STEP; X does not stay
+CODE GB_LAVAS \ after object motion
   lda AREA_NUMBER
   cmp #3
-  bne none
+  bne out
   ldx #63
-next: ldy OTYPE,x
-  beq on              \ an empty slot cannot take lava
-  lda GB_SORT,y
-  tay
-  and #$22
-  beq on
-  cpy #$12
-  beq rope
-  and #$20
-  bne awake
-  lda OFL,x            \ buried, or a creature's slot
-  and #$22
-  bne on
-  lda OSTATUS,x        \ removed, a part of the background, at rest
-  and #$99
-  beq moves
-  cmp #$11             \ but not one that came to rest in this step: oTreasure.gml 97-100
-  bne on
-moves: tya
-  and #4
-  beq awake
-  lda OANIM,x          \ a bomb that sticks
-  bne on
-awake: cpx HELD
-  beq on
-  tya
-  pha
-  and #$20
-  beq item
-  lda OXL,x            \ her lava check uses the item window, as in lavaTakes
-  sta POINTX
-  lda OXH,x
-  sta POINTX+1
-  lda OYL,x
-  sta POINTY
-  lda OYH,x
-  sta POINTY+1
-  lda #0
-  sta OBJECT_FLAGS
-  jsr VIEW_TEST
-  jmp visible
-item: jsr OBJECT_VISIBLE
-visible: tay
-  pla
-  cpy #0
-  beq on
-  jsr GB_SINKS
-on: dex
-  bpl next
-none: rts
-rope: jsr GB_FRAYS
-  jmp on
+  .fast LAVA-ITEMS r3-game-lava-items.fth rts
+out: rts
 END-CODE
 7E4F CONSTANT GB_EYETIME \ steps until the Udjat eye blinks, 0: none
-CODE GB_EYEFAR \ carry set: too far from the door. Else GTMP = steps from one blink to the next. X does not stay
-  ldx #0
-  lda EXIT2_C
-  jsr gap
-  bcs gone
-  sty 5
-  ldx #2
-  lda EXIT2_R
-  jsr gap
-  bcs gone
-  cpy #216
-  bcs gone
-  sty $5205
-  sty $5206
-  lda $5205
-  sta TEMP
-  lda $5206
-  sta GTMP
-  lda 5
-  sta $5205
-  sta $5206
-  clc
-  lda TEMP
-  adc $5205
-  sta TEMP
-  lda GTMP
-  adc $5206
-  sta GTMP
-  lda #255
-  bcs near
-  lda #0               \ the root
-  sta 6
-  lda #$80
-  sta 3
-bit: lda 6
-  ora 3
-  tay
-  sta $5205
-  sta $5206
-  lda TEMP
-  cmp $5205
-  lda GTMP
-  sbc $5206
-  bcc n
-  sty 6
-n: lsr 3
-  bne bit
-  lda 6
-  cmp #4
-  bcs near
-  lda #4
-near: sta GTMP
-  clc
-gone: rts
-gap: sta $5205         \ A = column or row, X = 0 or 2: Y = what is free between him and it. Carry set: more than 255
-  lda #16
-  sta $5206
-  sec
-  lda H_X,x
-  sbc $5205
-  sta TEMP
-  lda H_X+1,x
-  sbc $5206
-  sta GTMP
-  bmi before
-  lda TEMP
-  sbc behind,x
-  tay
-  lda GTMP
-  sbc #0
-  jmp ends
-before: sec
-  lda #0
-  sbc TEMP
-  sta TEMP
-  lda #0
-  sbc GTMP
-  sta GTMP
-  sec
-  lda TEMP
-  sbc ahead,x
-  tay
-  lda GTMP
-  sbc #0
-ends: bcc touch
-  beq within
-  sec
+03 CONSTANT EYE_BIT
+05 CONSTANT EYE_DX
+06 CONSTANT EYE_ROOT
+5205 CONSTANT EYE_PRODUCT
+5206 CONSTANT EYE_FACTOR
+CODE GB_EYEFAR \ carry set: too far. Otherwise GTMP is the blink interval.
+  .fast EYE-INTERVAL r3-game-udjat.fth rts
+square_byte: sta EYE_PRODUCT
+  sta EYE_FACTOR
   rts
-touch: ldy #0
-within: clc
+eye_near: clc
   rts
-behind: .byte 21 0 23
-ahead: .byte 5 0 7
+eye_far: sec
+  rts
 END-CODE
 CODE GB_EYE \ the eye blinks near the black market's door, the faster the nearer: oGame.gml 2_2 and 3_0. X does not stay. As udjat() of reference/area-jungle.js
   .fast EYE-BLINKS eyeblinks.fth rts   \ the rule: forth/stitch/eyeblinks.fth

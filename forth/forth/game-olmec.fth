@@ -17,96 +17,72 @@ CODE L_ROM
   sta $5115
   rts
 END-CODE
-CODE L_COPY \ A = pages, PTR, DEST. All of it
+CODE L_COPY ( source destination bytes -- )
+  lda 4,x
+  sta PTR
+  lda 5,x
+  sta PTR+1
+  lda 2,x
+  sta DEST
+  lda 3,x
+  sta DEST+1
   stx XS
+  lda 1,x
+  beq last
   tax
   ldy #0
-l: lda (PTR),y
+page: lda (PTR),y
   sta (DEST),y
   iny
-  bne l
+  bne page
   inc PTR+1
   inc DEST+1
   dex
-  bne l
-  ldx XS
-  rts
-END-CODE
-CODE L_BOTTOM \ LOOK from 7000 on, rows 42-48: 282 bytes to where LOOK_PTR looks for them
-  jsr L_RAM2
-  ldy #0
-l: lda $B000,y
-  sta $737C,y
-  iny
-  bne l
-r: lda $B100,y
-  sta $747C,y
-  iny
-  cpy #26
-  bne r
-  jmp L_ROM
-END-CODE
-CODE L-MIRROR-PAGES ( pages -- ) \ KIND and the first LOOK rows
-  jsr L_RAM2
-  .fast MIRROR-POINTERS whole-olmec-room.fth lda 0,x
-  inx
-  inx
-  jmp L_COPY
-END-CODE
-CODE L-MIRROR-END \ last generator bytes and the cave beneath the random numbers
-  ldy #21
-l: lda $7200,y
-  sta $B200,y
-  dey
-  bpl l
-  ldy #3               \ the random numbers lie over row 47, columns 20-23: the empty cave
-c: lda L_CAVE+12,y
-  sta $B0DA,y
-  dey
-  bpl c
-  rts
-END-CODE
-CODE L-MIRROR-LOOK \ the rest of LOOK is behind the list of things
-  ldy #0
-l: lda $737C,y
-  sta $B000,y
-  iny
-  bne l
-r: lda $747C,y
-  sta $B100,y
-  iny
-  cpy #26
-  bne r
-  jmp L_ROM
-END-CODE
-LIST: L_TAKE \ before anything else is put at 7000
-  $12 L-MIRROR-PAGES L-MIRROR-END L_BOTTOM ;
-LIST: L_GIVE \ KIND and LOOK of rows 0-48
-  $10 L-MIRROR-PAGES L-MIRROR-LOOK ;
-CODE L_SYNC \ the cells of the queue
-  lda QCOUNT
-  beq done
-  stx XS
-  sta QN
-  jsr L_RAM2
-  ldx QHEAD
-next: lda QUEUE+1,x
-  tay
-  lda QUEUE,x
-  and #$7F
-  jsr CELL_PTR
-  ldy #0
-  .fast SYNC-CELL whole-olmec-room.fth inx
-  inx
-  txa
-  and #63
+  bne page
+last: ldx XS
+  lda 0,x
   tax
-  dec QN
-  bne next
-  jsr L_ROM
-  ldx XS
-done: rts
-copy_cell: lda (PTR),y
+  ldy #0
+  txa
+  beq done
+rest: lda (PTR),y
+  sta (DEST),y
+  iny
+  dex
+  bne rest
+done: ldx XS
+  .rep 6
+  inx
+  .end
+  rts
+END-CODE
+
+: L-MIRROR-TAIL ( src dest -- )
+  PTR @ >R DEST @ >R
+  11A L_COPY
+  R> DEST ! R> PTR ! ;
+
+: L_BOTTOM
+  L_RAM2 B000 737C L-MIRROR-TAIL L_ROM ;
+
+: L-COPY-REVERSE ( src dest count -- )
+  FOR OVER R@ 1- + C@ OVER R@ 1- + C! NEXT 2DROP ;
+
+LIST: L-MIRROR-END
+  7200 B200 16 L-COPY-REVERSE
+  L_CAVE C + B0DA 4 L-COPY-REVERSE ;
+
+LIST: L_TAKE
+  L_RAM2 6000 A000 1200 L_COPY L-MIRROR-END L_BOTTOM ;
+LIST: L_GIVE
+  L_RAM2 6000 A000 1000 L_COPY 737C B000 L-MIRROR-TAIL L_ROM ;
+QUEUE 1 + CONSTANT L_QUEUE_ROW
+FAST-WORDS whole-olmec-room.fth
+CODE L_SYNC
+  .fast SYNC-ROOM-CELLS r3-olmec-room.fth rts
+copy_cell:
+  ldy #0
+  lda (PTR),y
   sta (DEST),y
   rts
 END-CODE

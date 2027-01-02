@@ -1,32 +1,16 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
-\ Unofficial NES mod, not for sale. Terms in COPYING.txt.
+\ Unofficial mod, not for sale. Terms in COPYING.txt.
 DECIMAL
-CODE OL_SUNK
-  jsr OL_ENCLOSED
-  ldy 0,x
-  inx
-  inx
-  cpy #0
-  beq check
-  jsr IG_SPEEDS
-  jmp OL_ENCLOSED_DONE
-check: jsr IG_WITHIN
-  ldy 0,x
-  inx
-  inx
-  cpy #0
-  beq done
-  jsr OL_NEAR_FOR_CONTACT
+CODE OL_SCALE_SUNK \ scale contact velocity in the item bank
   lda #$92
   ldy #$ED
-  jsr IG_FAR
-  jsr IG_OUT
-  ldy 0,x
-  inx
-  inx
-  cpy #0
-  beq lift
-  jsr IG_SPEEDS
-lift: jmp IG_LIFT
-done: rts
+  jmp IG_FAR
 END-CODE
+
+: OL_SUNK
+  OL_ENCLOSED IF IG_SPEEDS OL_ENCLOSED_DONE EXIT THEN
+  IG_WITHIN IF
+    OL_NEAR_FOR_CONTACT OL_SCALE_SUNK
+    IG_OUT IF IG_SPEEDS THEN
+    IG_LIFT
+  THEN ;

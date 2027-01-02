@@ -6,7 +6,7 @@ const nesCost = (op, arg) => {
   if (!arg) return op === 'rts' ? [6, 1] : op === 'pha' ? [3, 1] : op === 'pla' ? [4, 1] : [2, 1];
   if (op === 'jsr') return [6, 3]; if (op === 'jmp') return [3, 3]; if (op[0] === 'b' && op !== 'bit') return [2, 2];
   if (arg === 'a') return [2, 1]; if (arg[0] === '#') return [2, 2];
-  const x = /,[xy]$/.test(arg), rmw = op === 'inc' || op === 'dec';
+  const x = /,[xy]$/.test(arg), rmw = /^(inc|dec|asl|lsr|rol|ror)$/.test(op);
   return x ? [rmw ? 7 : op === 'sta' ? 5 : 4, 3] : [rmw ? 5 : 3, 2];
 };
 function nes(lines, m, prims, count) {
@@ -23,7 +23,9 @@ function nes(lines, m, prims, count) {
     switch (op) {
       case 'lda': a = nz(get(arg)); break; case 'sta': set(arg, a); break; case 'ldy': y = nz(get(arg)); break; case 'clc': c = 0; break; case 'sec': c = 1; break;
       case 'adc': add(get(arg)); break; case 'sbc': add(get(arg) ^ 255); break; case 'and': a = nz(a & get(arg)); break; case 'ora': a = nz(a | get(arg)); break; case 'eor': a = nz(a ^ get(arg)); break;
-      case 'cmp': { const v = get(arg); c = +(a >= v); nz(a - v & 255); break; } case 'asl': c = a >> 7; a = nz(a << 1 & 255); break; case 'rol': { const o = c; c = a >> 7; a = nz(a << 1 & 255 | o); break; } case 'lsr': c = a & 1; a = nz(a >> 1); break;
+      case 'cmp': { const v = get(arg); c = +(a >= v); nz(a - v & 255); break; } case 'asl': case 'rol': case 'lsr': case 'ror': {                   // of A, or of a byte in memory
+        const inA = !arg || arg === 'a', x = inA ? a : get(arg), o = op[0] === 'r' ? c : 0, left = op[2] === 'l'; c = left ? x >> 7 : x & 1;
+        const r = nz(left ? x << 1 & 255 | o : x >> 1 | o << 7); if (inA) a = r; else set(arg, r); break; }
       case 'inc': set(arg, nz(get(arg) + 1 & 255)); break; case 'dec': set(arg, nz(get(arg) - 1 & 255)); break;
       case 'beq': go(z); break; case 'bne': go(!z); break; case 'bcc': go(!c); break; case 'bcs': go(c); break; case 'bmi': go(n); break; case 'bpl': go(!n); break;
       case 'jmp': if (at.has(arg)) { pc = at.get(arg); break; } go2(arg); if (!calls.length) return cycles; pc = calls.pop(); break;
@@ -35,7 +37,7 @@ function nes(lines, m, prims, count) {
 }
 const gbCost = l => {                                                      // machine cycles (4 clocks), bytes
   const [op, rest = ''] = l.split(/ (.*)/), a = rest.split(',');
-  if (op === 'jr') return [2, 2]; if (op === 'jp') return [3, 3]; if (op === 'call') return [6, 3]; if (op === 'ret') return [4, 1]; if (op === 'ldh') return [3, 2]; if (op === 'bit') return [2, 2];
+  if (op === 'jr') return [2, 2]; if (op === 'jp') return [3, 3]; if (op === 'call') return [6, 3]; if (op === 'ret') return [4, 1]; if (op === 'ldh') return [3, 2]; if (op === 'bit') return [2, 2]; if (/^(srl|rl|rr)$/.test(op)) return [2, 2];
   if (op === 'inc' || op === 'dec') return [a[0] === '[hl]' ? 3 : 1, 1];
   const number = a.some(x => /^\d+$/.test(x)), mem = rest.includes('[hl'); return [1 + number + mem, 1 + number];
 };
@@ -54,7 +56,7 @@ function gbc(lines, m, prims, count) {
     switch (op) {
       case 'ld': case 'ldh': set(a[0], get(a[1])); break; case 'add': add(get(v), 0); break; case 'adc': add(get(v), cy); break; case 'sub': sub(get(v), 0); break; case 'sbc': sub(get(v), cy); break; case 'cp': sub(get(v), 0, false); break;
       case 'and': r.a &= get(v); cy = 0; z = +!r.a; break; case 'or': r.a |= get(v); cy = 0; z = +!r.a; break; case 'xor': r.a ^= get(v); cy = 0; z = +!r.a; break;
-      case 'inc': case 'dec': { const x = get(a[0]) + (op === 'inc' ? 1 : -1) & 255; set(a[0], x); z = +!x; break; } case 'cpl': r.a ^= 255; break; case 'rlca': cy = r.a >> 7; r.a = (r.a << 1 | cy) & 255; z = 0; break; case 'bit': z = +!(get(v) >> +a[0] & 1); break;
+      case 'inc': case 'dec': { const x = get(a[0]) + (op === 'inc' ? 1 : -1) & 255; set(a[0], x); z = +!x; break; } case 'srl': case 'rl': case 'rr': { const x = get(v), o = op === 'srl' ? 0 : cy; cy = op === 'rl' ? x >> 7 : x & 1; const s = op === 'rl' ? x << 1 & 255 | o : x >> 1 | o << 7; set(v, s); z = +!s; break; } case 'cpl': r.a ^= 255; break; case 'rlca': cy = r.a >> 7; r.a = (r.a << 1 | cy) & 255; z = 0; break; case 'bit': z = +!(get(v) >> +a[0] & 1); break;
       case 'jp': if (!at.has(v)) { go2(v); if (!calls.length) return cycles; pc = calls.pop(); break; }
       case 'jr': if (a.length === 1 || { z, nz: !z, c: cy, nc: !cy }[a[0]]) { cycles++; pc = at.get(v); if (pc === undefined) throw Error('no label ' + v); } break;
       case 'call': if (at.has(v)) { calls.push(pc); pc = at.get(v); } else go2(v); break; case 'ret': if (!calls.length) return cycles; pc = calls.pop(); break; default: throw Error('gbc? ' + l);

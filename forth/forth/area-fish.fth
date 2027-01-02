@@ -53,65 +53,16 @@ CODE AWATERY \ carry set: water at A, Y
   lsr a
   rts
 END-CODE
-CODE AAIM \ MSGX, MAX and MSGY, MAY = MDX - A, MDY - Y: sign and size. Carry set: 256 or more in one
+CODE AAIM \ aim at the target offset A, Y
   sta MT
   sty MT2
-  sec
-  lda MDXL
-  sbc MT
-  sta MAX
-  lda MDXH
-  sbc #0
-  sta MSGX
-  bpl xp
-  sec
-  lda #0
-  sbc MAX
-  sta MAX
-  lda #0
-  sbc MSGX
-xp: sta MC0
-  sec
-  lda MDYL
-  sbc MT2
-  sta MAY
-  lda MDYH
-  sbc #0
-  sta MSGY
-  bpl yp
-  sec
-  lda #0
-  sbc MAY
-  sta MAY
-  lda #0
-  sbc MSGY
-yp: sta MC1
-  ora MC0
+  .fast SWIM-AIM r3-areas-fish.fth lda MC0
+  ora MC1
   cmp #1
   rts
 END-CODE
-CODE ATOWARDS \ speed 1 that way. Farther than 175: with half of it, and half of that
-  lda MC0
-  ora MC1
-  bne half
-  lda MAX
-  cmp #176
-  bcs half
-  lda MAY
-  cmp #176
-  bcc near
-half: lsr MC0
-  ror MAX
-  lsr MC1
-  ror MAY
-  jmp ATOWARDS
-near: lda MAX
-  ora MAY
-  beq same
-  jmp MDIRECTION
-same: jsr AHALT        \ on the spot: to the right
-  inc OVXH,x
-  rts
+CODE ATOWARDS
+  .fast STEER-SWIMMER r3-areas-fish.fth rts
 END-CODE
 CODE AAHEAD \ A, Y = the next pixel that way, -1 .. 1
   lda OVYL,x
@@ -185,32 +136,6 @@ CODE ATHEM \ MXL .. MYH from slot Y, and is its middle in water? Carry set: yes.
   lda #8
   jmp ASWIMS
 END-CODE
-CODE AFOODS \ A = not 0: a caveman or a shopkeeper swims. Asked by the first piranha of a step for all
-  lda H_TIME
-  cmp ALOOKED
-  beq known
-  sta ALOOKED
-  lda #0
-  sta AFOOD
-  sta MJ
-loop: ldy MJ
-  cpy MCOUNT
-  bcs all
-  lda MORDER,y
-  inc MJ
-  tay
-  lda OTYPE,y
-  cmp #MT_CAVEMAN
-  beq ask
-  cmp #MT_SHOPKEEPER
-  bne loop
-ask: jsr ATHEM
-  bcc loop
-  inc AFOOD
-all: jsr APLACE
-known: lda AFOOD
-  rts
-END-CODE
 CODE ASQUARE \ MR0, MR1, MI + (A + 256 * Y) squared; Y at most 3
   sta $5205
   sta $5206
@@ -240,97 +165,14 @@ CODE ASQUARE \ MR0, MR1, MI + (A + 256 * Y) squared; Y at most 3
   rts
 squares: .byte 0 1 4 9
 END-CODE
-CODE AQUARRY \ MQX = slot of its quarry, carry set. The nearest caveman if he lives, else the nearest shopkeeper if he does
-  jsr AFOODS
-  bne some
-  clc
+CODE FISH_QUARRY
+  .fast FIND-QUARRY r3-areas-fish.fth rts
+END-CODE
+CODE AQUARRY \ MQX is the selected swimmer
+  jsr FISH_QUARRY
+  lda MROW
+  lsr a
   rts
-some: lda #MT_CAVEMAN
-  jsr kind
-  bcs out
-  lda #MT_SHOPKEEPER
-kind: sta MD
-  lda #$FF
-  sta MQX
-  sta MDXL             \ the least so far
-  sta MDXH
-  sta MDYL
-  stx MSGX             \ ours; the search itself is quick, as there may be ten who search
-  ldy #0
-loop: cpy MCOUNT
-  bcs all
-seek: ldx MORDER,y
-  lda OTYPE,x
-  cmp MD
-  beq one
-  iny
-  cpy MCOUNT
-  bcc seek
-all: ldx MSGX
-  jmp found
-one: iny
-  sty MJ
-  txa
-  tay
-  ldx MSGX
-  sty MDYH
-  lda #0
-  sta MR0
-  sta MR1
-  sta MI
-  sec
-  lda OXL,y
-  sbc OXL,x
-  sta MT
-  lda OXH,y
-  sbc OXH,x
-  jsr size
-  ldy MDYH
-  sec
-  lda OYL,y
-  sbc OYL,x
-  sta MT
-  lda OYH,y
-  sbc OYH,x
-  jsr size
-  lda MR0
-  cmp MDXL
-  lda MR1
-  sbc MDXH
-  lda MI
-  sbc MDYL
-  bcs more
-  lda MR0
-  sta MDXL
-  lda MR1
-  sta MDXH
-  lda MI
-  sta MDYL
-  lda MDYH
-  sta MQX
-more: ldy MJ
-  bne loop
-found: ldy MQX
-  bmi no
-  lda OHP,y
-  beq no
-  bmi no
-  sec
-out: rts
-no: clc
-  rts
-size: bpl p
-  eor #$FF
-  tay
-  sec
-  lda #0
-  sbc MT
-  bne sq
-  iny
-  bne sq
-p: tay
-  lda MT
-sq: jmp ASQUARE
 END-CODE
 CODE AEATEN \ A step at its quarry MQX: AAIM to four pixels beside its place
   ldy MQX
@@ -458,177 +300,18 @@ END-CODE
 CODE FISH_DRIES \ on the dry only a bone is left
   .fast DRY-FISH areas-events.fth rts
 END-CODE
-CODE FISH_STEP \ the rule: forth/stitch/fish.fth
-  .fast FISH fish.fth rts
-END-CODE
-CODE AFISH \ the piranha or dead fish in slot X. A = 0: done
-  jsr ATURN
-  pha
-  lsr a
-  bcs now              \ 1: as usual
-  lda MSTAT,x
-  lsr a
-  bcs now              \ on a hunt
-  pla
-  bne two
-  rts
-two: pha
-now: lda #0
-  jsr MLOAD
-  pla
-  cmp #2
-  bne once
-  lda MSTAT,x          \ two steps in one
-  beq swims
-  cmp #2
-  bne once
-  lda MTIME,x
-  cmp #2
-  bcc once
-  dec MTIME,x
-  bne once
-swims: jsr ASWIMSON
-once: jsr FISH_STEP
-  lda #0
+FAST-WORDS fish.fth
+CODE AFISH \ piranha or dead fish
+  .fast PIRANHA-TURN r3-areas-fish.fth lda #0
   rts
 END-CODE
 
 \ --- the mega mouth. Its body is too wide for the 16 cells of the others: it asks the map itself ---
-CODE ARECT \ carry set: something solid in the MAX x MAY pixels at A, Y from the origin, -128 .. 127
-  stx MSX
-  ldx #0
-  cmp #0
-  bpl r1
-  dex
-r1: clc
-  adc MXL
-  sta MC0
-  txa
-  adc MXH
-  sta MC1
-  bmi edge
-  ldx #0
-  tya
-  bpl r2
-  dex
-r2: clc
-  adc MYL
-  sta MR0
-  txa
-  adc MYH
-  sta MR1
-  bpl in
-edge: jmp yes
-in: ldx MC1
-  lda MC0
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MSIXTEEN,x
-  sta MCOL
-  lda MC0
-  and #15
-  sec
-  adc MAX
-  sec
-  sbc #2
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  sta MI
-  ldx MR1
-  lda MR0
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  ora MSIXTEEN,x
-  sta MROW
-  lda MR0
-  and #15
-  sec
-  adc MAY
-  sec
-  sbc #2
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  sta MJ
-row: ldy MROW
-  lda MROWLO,y
-  sta MP
-  lda MROWHI,y
-  sta MP+1
-  lda MCOL
-  clc
-  adc #43
-  tay
-  lda MI
+CODE ARECT \ the jaws use the whole box while swimming
   sta MT
-cell: lda (MP),y
-  tax
-  lda MSOLID,x
-  bne yes
-  iny
-  dec MT
-  bpl cell
-  inc MROW
-  dec MJ
-  bpl row
-  ldy H_BLOCKCOUNT
-  beq no
-block: tya
-  asl a
-  asl a
-  tax
-  sec
-  lda H_BLOCKS-4,x
-  sbc MC0
-  sta MT
-  lda H_BLOCKS-3,x
-  sbc MC1
-  sta MT2
-  clc
-  lda MT
-  adc #15
-  sta MT
-  lda MT2
-  adc #0
-  bne next
-  clc
-  lda MAX
-  adc #14
-  cmp MT
-  bcc next
-  sec
-  lda H_BLOCKS-2,x
-  sbc MR0
-  sta MT
-  lda H_BLOCKS-1,x
-  sbc MR1
-  sta MT2
-  clc
-  lda MT
-  adc #15
-  sta MT
-  lda MT2
-  adc #0
-  bne next
-  clc
-  lda MAY
-  adc #14
-  cmp MT
-  bcs yes
-next: dey
-  bne block
-no: ldx MSX
-  clc
-  rts
-yes: ldx MSX
-  sec
+  sty MT2
+  .fast JAWS-RECTANGLE r3-areas-rect.fth lda MD
+  lsr a
   rts
 END-CODE
 CODE AFREE \ carry clear: water at A, Y (-16 .. 32), and nothing solid
@@ -666,168 +349,36 @@ CODE AJAWBOX \ A = left offset, MAX = width, Y stays. AR2 low bits: right, expan
 widths: .byte 48 48 64 64
 starts: .byte 0 $D0 0 $D0
 END-CODE
-CODE ASWAM \ move() with its box, pixel by pixel; the speed is 0 afterwards
-  lda OVXH,x
-  ldy OVXL,x
-  bne fx
-  cmp #0
-  beq ty
-  bne gx
-fx: jsr MPIXELS
-  beq ty
-gx: sta AMINE
-lx: lda #27
-  sta MAY
-  jsr AJAWBOX          \ the column before or behind its body
-  bit AMINE
-  bmi l
-  clc
-  adc MAX
-  jmp r
-l: sec
-  sbc #1
-r: ldy #1
-  sty MAX
-  ldy #5
-  jsr ARECT
-  bcs ty
-  bit AMINE
-  bmi left
-  inc MXL
-  bne x1
-  inc MXH
-x1: dec AMINE
-  bne lx
-  beq ty
-left: lda MXL
-  bne x2
-  dec MXH
-x2: dec MXL
-  inc AMINE
-  bne lx
-ty: lda OVYH,x
-  ldy OVYL,x
-  bne fy
-  cmp #0
-  beq over
-  bne gy
-fy: jsr MPIXELS
-  beq over
-gy: sta AMINE
-ly: lda #1
-  sta MAY
-  ldy #32
-  bit AMINE
-  bpl d
-  ldy #$FF
-d: jsr AJAWBOX
-  jsr ARECT
-  bcs over
-  bit AMINE
-  bmi up
-  inc MYL
-  bne y1
-  inc MYH
-y1: dec AMINE
-  bne ly
-  beq over
-up: lda MYL
-  bne y2
-  dec MYH
-y2: dec MYL
-  inc AMINE
-  bne ly
-over:
-  .fast COPY-ORIGIN areas-events.fth jmp AHALT
+CODE ASWAM
+  .fast MOVE-JAWS r3-areas-fish.fth rts
 END-CODE
 CODE JAWS_BACK \ straight on, to the side it looked to
   .fast JAWS-STRAIGHT areas-events.fth rts
 END-CODE
-CODE JAWS_TURNS \ A = way, Y = picture
-  sta ADIRX+1
-  tya
-  sta APIC,x
-  lda #3
-  sta MSTAT,x
-  lda #0
-  sta ADIRX
-  sta ADIRY
-  sta ADIRY+1
-  ldy AREC
-  sta AR0,y
-  rts
-END-CODE
+FAST-WORDS jaws.fth
+FAST-WORDS rare-areas-fish.fth
 CODE JAWS_LEFT
-  sec
-  lda OXL,x
-  sbc #48
-  sta OXL,x
-  sta MXL
-  bcs tl
-  dec OXH,x
-  dec MXH
-tl: lda #$FF
-  ldy #AP_JAWS+2
-  jmp JAWS_TURNS
+  .fast TURN-JAWS-LEFT r3-areas-fish.fth rts
 END-CODE
 CODE JAWS_RIGHT
-  lda #1
-  ldy #AP_JAWS+3
-  jmp JAWS_TURNS
+  .fast TURN-JAWS-RIGHT r3-areas-fish.fth rts
 END-CODE
-CODE JAWS_NOSE \ carry clear: free before its mouth
-  lda #1
-  sta MAX
-  sta MAY
+CODE JAWS_NOSE
+  ldy #1
+  sty MAX
+  sty MAY
   lda #$FE
   ldy #16
   jmp ARECT
 END-CODE
-CODE JAWS_SINKS \ to the ground
-  lda #1
-  sta MAY
-  jsr APLACE
-  jsr AJAWBOX
-  ldy #33
-  jsr ARECT
-  bcs sunk
-  inc OYL,x
-  bne sunk
-  inc OYH,x
-sunk: jmp APLACE
+CODE JAWS_SINKS
+  .fast JAWS-DROP r3-areas-fish.fth rts
 END-CODE
-CODE JAWS_AIMS \ ADIRX, ADIRY = its way to him
-  lda OVXL,x           \ a blow's speed: nothing uses it, but it stays
-  pha
-  lda OVXH,x
-  pha
-  lda #8
-  ldy #24
-  jsr AAIM
-  jsr ATOWARDS
-  .fast SAVE-JAWS-AIM rare-areas-fish.fth pla
-  sta OVXH,x
-  pla
-  sta OVXL,x
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-  rts
+CODE JAWS_AIMS
+  .fast AIM-JAWS r3-areas-fish.fth rts
 END-CODE
-CODE JAWS_CHASES \ three times as fast, if the next pixel is free water
-  lda ADIRY
-  asl a
-  lda ADIRY+1
-  adc #0
-  tay
-  lda ADIRX
-  asl a
-  lda ADIRX+1
-  adc #0
-  jsr AFREE
-  bcs stays
-  .fast JAWS-CHASE-SPEED rare-areas-fish.fth jmp ASWAM
-stays: rts
+CODE JAWS_CHASES
+  .fast CHASE-JAWS r3-areas-fish.fth rts
 END-CODE
 CODE JAWS_SHAPES
   .fast JAWS-SHAPES areas-fish.fth rts
@@ -838,12 +389,8 @@ END-CODE
 CODE JAWS_CRATES
   .fast JAWS-CRATES areas-drops.fth rts
 END-CODE
-CODE JAWS_STEP \ the rule: forth/stitch/jaws.fth
-  .fast JAWS jaws.fth rts
-END-CODE
-CODE AJAWS \ the mega mouth in slot X. A = 0: done
-  jsr JAWS_STEP
-  lda #0
+CODE AJAWS \ mega mouth
+  .fast JAWS r3-areas-fish.fth lda #0
   rts
 END-CODE
 CODE ASWIMMERS \ the creature in slot X. A = 0: done

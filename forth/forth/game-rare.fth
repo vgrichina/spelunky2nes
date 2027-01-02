@@ -87,91 +87,26 @@ END-CODE
 CODE RARE_TIMES
   .fast RARE-TIMES rare.fth rts   \ the rule: forth/stitch/rare.fth
 END-CODE
-CODE RARE_STEP \ once a step, before the hero moves; not in a pause
+FAST-WORDS gameb-rare.fth
+EFF_T 4 + CONSTANT lowSlot4
+EFF_T 5 + CONSTANT lowSlot5
+EFF_T 6 + CONSTANT lowSlot6
+EFF_T 7 + CONSTANT lowSlot7
+CODE RARE_STEP \ once a step, before the hero moves
   stx XSAVE
-  lda ASWIM
-  sta FX_SWAM
-  ldy #0
-  lda EFF_ANY
-  bne some
-  sty EFF_SEEN
-  jmp dollar
-some:
-  .fast RUBBLE-FITS gameb-rare.fth ldx #3
-e: ldy EFF_T,x
-  beq n
-  lda #1
-  sta EFF_ANY
-  inc EFF_A,x
-  lda EFF_A,x
-  cmp life-1,y
-  bcc n
-  lda #0
-  sta EFF_T,x
-n: dex
-  bpl e
-  lda EFF_SEEN
-  bne fall
-  lda EFF_T+4          \ decorative particles wait at most 15 steps
-  ora EFF_T+5
-  ora EFF_T+6
-  ora EFF_T+7
-  beq dollar
-  inc EFF_WAIT
-  ldx #7
-wait: lda EFF_T,x
-  beq waited
-  and #$FE
-  cmp #16
-  beq drop
-  lda EFF_WAIT
-  cmp #16
-  bcc invisible
-  bcs expire
-drop: inc EFF_A,x       \ a blood drop can be taken even if there is no time to draw it
-  lda EFF_A,x
-  cmp #16
-  bcc invisible
-expire: lda #0
-  sta EFF_T,x
-  beq waited
-invisible: lda EFF_ANY
-  bne waited
-  lda #$80
-  sta EFF_ANY
-waited: dex
-  cpx #3
-  bne wait
-  lda EFF_WAIT
-  cmp #16
-  bcc dollar
-  lda #0
-  sta EFF_WAIT
-  beq dollar
-fall: lda #0
-  sta EFF_WAIT
-  ldx #7           \ rubble falls faster and faster until it is in a wall: objects/oRubblePiece.gml
-r: lda EFF_T,x
-  beq rn
-  cmp #14
-  bcs particle
-  ldy EFF_A,x
-  inc EFF_A,x
-  lda EFF_YL,x
-  sta GTMP
-  clc
-  adc falls,y
-  sta EFF_YL,x
-  bcc fell
-  inc EFF_YH,x
-fell: cpy #21
-  bcs gone
-  eor GTMP             \ only in a new row, and at first, it looks for a wall
-  and #$F0
-  bne look
-  tya
-  bne stays
-look: lda EFF_YH,x
+  .fast AGE-EFFECTS r3-game-rare.fth ldx XSAVE
+  rts
+high_slots: ldx #3
+  rts
+low_slots: ldx #7
+  rts
+more_high: dex
+  cpx #$FF
+  rts
+more_low: dex
+  cpx #4
+  rts
+rubble_blocked: lda EFF_YH,x
   sta GTMP
   lda EFF_YL,x
   .rep 4
@@ -192,127 +127,52 @@ col:
   ror a
   .end
   jsr CELL_PTR
-  bcc gone
+  bcc blocked
   ldy #0
   lda (PTR),y
   tay
   lda IG_KIND_FLAGS,y
   lsr a
-  bcc stays
-gone: lda #0
-  sta EFF_T,x
-  beq rn
-stays: lda #1
-  sta EFF_ANY
-rn: dex
-  cpx #3
-  bne r
-  beq dollar
-particle: cmp #32
-  bcs scene
-  cmp #31
-  beq variant
-  cmp #28
-  bne kind
-  ldy EFF_XH,x
-  cpy #$10
-  bcc kind
-  inc EFF_A,x
-  lda EFF_A,x
-  cpy #$20
-  bcs shard
-  cmp #20
-  bcc jarstays
-  bcs gone
-shard: cmp #9
-  bcc jarstays
-  bcs gone
-jarstays: lda EFF_SEEN
-  ora #2
-  sta EFF_SEEN
-  bne stays
-variant:
-  lda EFF_XH,x         \ ICE_FX of compiler/particles.js
-  .rep 4
-  lsr a
-  .end
-  adc #31
-kind: tay
-  inc EFF_A,x
-  lda EFF_A,x
-  cmp fxLife-14,y
-  bcc stays
-  bcs gone
-fxLife: .byte 16 16 16 16 24 24 12 6 6 6 12 8 16 16 16 16 16 13 23 10 15 FROG_FLAME_LIFE 13 12
-scene: tay
-  inc EFF_A,x
-  lda EFF_A,x
-  cmp sceneLife-32,y
-  bcc jarstays
-  bcs gone
-sceneLife: .byte 15 8 23 9
-dollar: jsr RARE_TIMES
-  ldx XSAVE
   rts
+blocked: sec
+  rts
+fxLife: .byte 16 16 16 16 24 24 12 6 6 6 12 8 16 16 16 16 16 13 23 10 15 FROG_FLAME_LIFE 13 12
+sceneLife: .byte 15 8 23 9
 life: .byte 15 15 15 30 40 40 40 40
 falls: .byte 0 1 1 2 2 3 4 4 5 5 6 7 7 8 8 9 10 10 11 11 12 13
 END-CODE
 IG_R CONSTANT KEY_DX_L  IG_R 1 + CONSTANT KEY_DX_H  IG_TMP CONSTANT KEY_DY_L  IG_TMP 1 + CONSTANT KEY_DY_H
-CODE KEY_FITS \ does the key in his hands touch a locked chest? Then KEY-WORK of game-open.fth
+IG_R CONSTANT KEY_X_LOW
+IG_R 1 + CONSTANT KEY_X_HIGH
+IG_TMP CONSTANT KEY_Y_LOW
+IG_TMP 1 + CONSTANT KEY_Y_HIGH
+OXL CONSTANT ITEM_X_LOW
+OXH CONSTANT ITEM_X_HIGH
+OYL CONSTANT ITEM_Y_LOW
+OYH CONSTANT ITEM_Y_HIGH
+FAST-WORDS keyfits.fth
+CODE KEY_FITS \ check the first living locked chest in reverse item order
   stx XSAVE
-  ldy IG_COUNT
-l: dey
-  bmi none
+  .fast CHECK-LOCKS r3-game-rare.fth rts
+item_slot: tay
   ldx IG_ORDER,y
-  lda OTYPE,x
-  cmp #IT_LOCKEDCHEST
-  bne l
-  lda OSTATUS,x
-  bmi l
-  ldy IG_HELD
-  sec
-  lda OXL,y
-  sbc OXL,x
-  sta IG_R
-  lda OXH,y
-  sbc OXH,x
-  sta IG_R+1
-  ldy IG_HELD
-  sec
-  lda OYL,y
-  sbc OYL,x
-  sta IG_TMP
-  lda OYH,y
-  sbc OYH,x
-  sta IG_TMP+1
-  .fast KEY-REACHES keyfits.fth lda GTMP   \ the rule: forth/stitch/keyfits.fth
-  beq none
-  stx IG_R
+  rts
+open_chest: stx IG_R
   ldx XSAVE
-  lda #$94             \ KEY-WORK
+  lda #$94
   ldy #$F6
   jmp IG_FAR
-none: ldx XSAVE
+no_chest: ldx XSAVE
   rts
 END-CODE
-DECIMAL
-CODE IDOL_OUT \ an idol that was sold in the step in which he leaves is no money of this level: oPlayer1.gml 1042-1053, before 2222
-again: lda IDOLOUT
-  beq none
-  sec
-  lda GAINED
-  sbc #<5000
-  sta GAINED
-  lda GAINED+1
-  sbc #>5000
-  sta GAINED+1
-  lda GAINED+2
-  sbc #0
-  sta GAINED+2
-  dec IDOLOUT
-  bpl again
-none: rts
-END-CODE
+
+LIST: IDOL_OUT \ an idol sold as he leaves is excluded from this level's gains
+  BEGIN IDOLOUT C@ WHILE
+    GAINED @ 1388 U< IF GAINED 2 + DUP C@ 1- SWAP C! THEN
+    -1388 GAINED +!
+    IDOLOUT C@ 1- IDOLOUT C!
+    IDOLOUT C@ 80 AND IF EXIT THEN
+  REPEAT ;
 HEX
 A_ROPEDOWN 1 - CONSTANT A_ROPE
 CODE LOOT_GEMS

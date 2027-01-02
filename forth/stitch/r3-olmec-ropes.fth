@@ -1,0 +1,46 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+BFIELD OFRAME  BFIELD OANIM  WFIELD OY
+BVAR H_COL_DIRTY
+PRIM L_ROPE_WET -C
+
+: SHORTEN-ROPE
+  OFRAME C@ 1- OFRAME C!
+  8 OY -!
+  1 H_COL_DIRTY C! ;
+
+: FRAY-ROPE
+  OTYPE C@ IT_ROPEEND = OTYPE C@ IT_ROPE = OR 0= IF EXIT THEN
+  OSTATUS C@ C>S 0< OFRAME C@ 0= OR IF EXIT THEN
+  L_ROPE_WET IF
+    OTYPE C@ IT_ROPEEND = IF IT_ROPE OTYPE C! 8 OSTATUS C! THEN
+    BEGIN
+      SHORTEN-ROPE
+      OFRAME C@ 0= IF $86 OANIM C! EXIT THEN
+      L_ROPE_WET 0=
+    UNTIL
+    $86 OANIM C! EXIT
+  THEN
+  OANIM C@ IF
+    OANIM C@ $81 = IF $88 OANIM C! SHORTEN-ROPE
+    ELSE OANIM C@ 1- OANIM C! THEN
+  THEN ;
+
+WFIELD OX  BFIELD OYH
+WVAR DEST  BVAR PTR  BVAR Q0  BVAR Q1
+PRIM read_rope_kind AY-A
+
+INLINE ROPE-CELL W-A
+NES: lda @1H | sta PTR | lda @1L | lsr PTR | ror a | lsr PTR | ror a | lsr PTR | ror a | lsr PTR | ror a
+GBC: -
+
+: ROPE-IN-LAVA
+  0 Q0 C!
+  OYH C@ 3 U< IF EXIT THEN
+  OY @ ROPE-CELL Q1 C!
+  OX @ 4 + DEST !
+  DEST @ ROPE-CELL Q1 C@ read_rope_kind Q1 C!
+  Q1 C@ IK_LAVA = IF 1 Q0 C! EXIT THEN
+  Q1 C@ IK_LAVATOP = Q1 C@ IK_LAVASPURT = OR IF
+    OY C@ 15 AND YES Q0 C!
+  THEN ;

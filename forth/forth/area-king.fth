@@ -12,79 +12,10 @@ FAST-WORDS giants.fth
 7F4B CONSTANT ALOOSER  \ their rows
 7F4F CONSTANT AYELL    \ not 0: thin ice near the view loses 2. The cells' code sets it 0
 7F50 CONSTANT AOFF     \ not 0: the boss of the aliens is dead, his barriers go out. The cells' code sets it 0
-CODE ABIGGAPS \ MAX, MAY = pixels between the two pictures' boxes, 0 if they overlap, 1 side by side; right up to 96. Carry set: more for sure
-  jsr ADX
-  lda MDXL
-  clc
-  adc #104
-  sta MAX
-  lda MDXH
-  adc #0
-  bne far
-  lda MAX
-  cmp #240
-  bcs far
-  jsr ADY
-  lda MDYL
-  clc
-  adc #104
-  sta MAY
-  lda MDYH
-  adc #0
-  bne far
-  lda MAY
-  cmp #240
-  bcs far
-  jsr AHEROBOX
-  ldy APIC,x
-  lda APX,y
-  ldy AHERO
-  clc
-  adc #104
-  sec
-  sbc AHR,y
-  sta MT
-  ldy APIC,x
-  lda APW,y
-  sta MT2
-  ldy AHERO
-  lda AHW,y
-  ldy MAX
-  jsr gap
-  sta MAX
-  ldy APIC,x
-  lda APY,y
-  clc
-  adc #104
-  sta MT
-  lda APH,y
-  sta MT2
-  ldy AHERO
-  lda AHH,y
-  ldy MAY
-  jsr gap
-  sta MAY
-  clc
+CODE ABIGGAPS
+  .fast MEASURE-GIANT r3-areas-king.fth lda MROW
+  lsr a
   rts
-far: sec
-  rts
-gap: clc               \ A = his size, MT2 = ours less 2, MT = the last place at our left edge, Y = his place
-  adc MT2
-  adc MT
-  sta MT2              \ the last place at our right edge
-  cpy MT
-  bcs r
-  tya
-  eor #$FF
-  sec
-  adc MT
-  rts
-r: tya
-  sec
-  sbc MT2
-  bcs is
-  lda #0
-is: rts
 END-CODE
 CODE AFOUR \ A = roll(4) - roll(4), signed. MAX and MT are lost
   jsr AROLL4
@@ -155,43 +86,8 @@ size: cmp #$80
   adc #0               \ carry is set
 plus: rts
 END-CODE
-CODE ATALL \ ACOMMON for one 32 high and wide: lava is asked for at another place
-  lda AWET
-  and #2
-  beq dry
-  lda #16
-  ldy #30
-  jsr AKIND
-  tay
-  lda ALIQ,y
-  bmi burns
-  and #2
-  beq dry
-  lda MYL
-  clc
-  adc #30
-  and #15
-  beq dry
-burns: lda #0
-  sta OHP,x
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYH,x
-  sta AGRAV
-  lda #26
-  sta OVYL,x
-  lda #$FF             \ nobody gets this kill
-  sta OFRAME,x
-  rts
-dry: lda AWET
-  pha
-  and #1
-  sta AWET
-  lda #154
-  jsr ACOMMON
-  pla
-  sta AWET
-  rts
+CODE ATALL
+  .fast GIANT-FEELS r3-areas-king.fth rts
 END-CODE
 CODE AMEETBIG \ carry set: the pictures overlap
   jsr ABIGGAPS
@@ -204,15 +100,8 @@ CODE AMEETBIG \ carry set: the pictures overlap
 no: clc
   rts
 END-CODE
-CODE ABITEUP \ he is bitten, and thrown up if he is above our place
-  jsr ABITE
-  lda MDYH
-  bpl no
-  lda #0
-  sta H_VY
-  lda #$FA
-  sta H_VY+1
-no: rts
+CODE ABITEUP
+  .fast GIANT-BITE r3-areas-king.fth rts
 END-CODE
 \ --- king ---
 CODE ALOOK4 \ APIC = picture A of the four to the side that he looks to; bits 4-7 stay
@@ -325,44 +214,37 @@ END-CODE
 CODE ABOSS \ the rule: forth/stitch/boss.fth. A = 0: done
   .fast ALIEN-BOSS boss.fth rts
 END-CODE
-CODE AWAVES \ a door for the game: he uses the sceptre, a wave 12 before him, 2 above his middle. Carry clear: there is no room. X stays
+CODE SPAWN_HERO_WAVE ( -- made )
   txa
   pha
-  ldy #0
-  lda H_FACE
-  bmi left
-  lda #4               \ ABORN adds 8
-  bne side
-left: dey
-  lda #$EC
-side: clc
-  adc H_X
-  sta MXL
-  tya
-  adc H_X+1
-  sta MXH
-  sec
-  lda H_Y
-  sbc #10
-  sta MYL
-  lda H_Y+1
-  sbc #0
-  sta MYH
   lda #AT_PSYCHICWAVEP
-  ldy #AQ_WAVEP        \ area-ufo.fth steps it
+  ldy #AQ_WAVEP
   jsr ABORN
   bcc none
-  ldy #6
-  lda H_FACE
-  bpl right
-  ldy #$FA
-  lda #0
-  sta OFACE,x
-right: tya
-  sta OVXH,x
-  sec
-none: pla
+  .fast WAVE-LAUNCH r3-areas-king.fth lda #$FF
+  bne result
+none: lda #0
+result: tay
+  pla
   tax
+  dex
+  dex
+  sty 0,x
+  sty 1,x
+  rts
+END-CODE
+
+LIST: HERO_WAVE ( -- made )
+  H_FACE C@ 80 AND IF -14 ELSE 4 THEN H_X @ + MXL !
+  H_Y @ A - MYL !
+  SPAWN_HERO_WAVE ;
+
+CODE AWAVES \ sceptre used from the game
+  jsr HERO_WAVE
+  lda 0,x
+  inx
+  inx
+  lsr a
   rts
 END-CODE
 CODE AKINGS \ the creature in slot X. A = 0: done

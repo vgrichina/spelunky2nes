@@ -8,6 +8,7 @@ const fs = require('fs'), path = require('path'), [, , what, dir, ours, out] = p
 const read = f => fs.readFileSync(f, 'latin1'), write = (f, s) => fs.writeFileSync(f, s, 'latin1');
 const swap = (s, a, b, name) => { const n = s.replace(a, b); if (n === s) throw Error('not found: ' + (name || a)); return n; };
 const find = name => new RegExp(`^CODE ${name}(?: .*)?\\n[^]*?^END-CODE.*\\n`, 'm');
+const definitions = /^(?:CODE|LIST:|FAST:|:) (\S+)/gm;
 const word = (s, name) => { const m = find(name).exec(s); if (!m) throw Error('no word ' + name); return m[0]; };
 const without = (s, names) => names.reduce((t, n) => swap(t, find(n), '', n), s);
 if (what === 'mines') {
@@ -135,11 +136,11 @@ END-CODE
   write(path.join(out, 'toward.fth'), ['AAIM', 'ATOWARDS'].map(n => word(read(path.join(ours, 'area-fish.fth')), n)).join(''));   // bank 47
   write(path.join(out, 'brother.fth'), ['AICEWAITS', 'ASIDES', 'AGOES', 'AFARTURN', 'ALETGO'].map(n => word(read(path.join(ours, 'area-ice.fth')), n)).join('') + word(read(path.join(ours, 'area-cells.fth')), 'TIMES16'));   // banks 42 and 50: man trap and hawkman have them of the yeti; TIMES16 is for AWAKES
   const parts = (f, ...names) => names.map(n => word(read(path.join(ours, f)), n)).join('');   // bank 51: the tomb lord has them of the kings, of ray and UFO, and of the hawkman
-  write(path.join(out, 'lord.fth'), 'HEX\n' + parts('area-king.fth', 'ABIGGAPS', 'AOUT', 'ATALL', 'AMEETBIG', 'ABITEUP', 'ALOOK4') + parts('area-ufo.fth', 'ABORN', 'ASEEN', 'APUT', 'AFLIES', 'AHITS', 'ASEARCH').replace(/^  sta AY[AB],x\n(?=[^]*?CODE ASEEN)/gm, '').replace(/AYB/g, 'MTIME') + parts('area-hawk.fth', 'ADROWNS') + 'DECIMAL\n');
+  write(path.join(out, 'lord.fth'), 'HEX\n' + parts('area-king.fth', 'ABIGGAPS', 'AOUT', 'ATALL', 'AMEETBIG', 'ABITEUP', 'ALOOK4') + parts('area-ufo.fth', 'ABORN', 'ASEEN', 'APUT', 'AFLIES', 'AHITS', 'ASEARCH').replace(/^  sta AY[AB],x\n(?=[^]*?CODE ASEEN)/gm, '').replace('GLIDE-Y', 'GLIDE-FLY') + parts('area-hawk.fth', 'ADROWNS') + 'DECIMAL\n');
   // the test ROM has four commands more, 15: LAVA-SPURTS, 14: LAVA-INIT, 13: MAGMA-STEP, 12: CREATURE_RISES. MT_SLOT = slot, and what comes out; the type lies in 7210
   const asks = '  DUP 5 = IF MT-MAKE THEN\n', test = f('mobs-test.fth');
   if (!test.includes(asks) || !test.includes(': MT-DO\n')) throw Error('mobs-test.fth has changed');
   write(path.join(out, 'test.fth'), test.replace(asks, asks + '  DUP 12 = IF MT-RISES THEN\n  DUP 13 = IF MAGMA-STEP THEN\n  DUP 14 = IF LAVA-INIT THEN\n  DUP 15 = IF LAVA-SPURTS THEN\n  DUP 16 = IF MT-WAVE THEN\n').replace(': MT-DO\n', 'CODE MT-WAVE\n  lda #$B0\n  jsr MOBS_BANK\n  jsr $DFFA\n  lda MOBS_HOME\n  jmp MOBS_BANK\nEND-CODE\nCODE MT-RISES\n  stx MT_X\n  ldx MT_SLOT\n  lda $7210\n  jsr CREATURE_RISES\n  stx MT_SLOT\n  ldx MT_X\n  rts\nEND-CODE\n: MT-DO\n'));
-  const call = read(path.join(ours, 'area-call.fth')), names = [...call.matchAll(/^CODE (\S+)/gm)].map(m => m[1]), mines = f('mobs-call.fth');
+  const call = read(path.join(ours, 'area-call.fth')), names = [...call.matchAll(definitions)].map(m => m[1]), mines = f('mobs-call.fth');
   write(path.join(out, 'call.fth'), without(mines, names.filter(n => find(n).test(mines))) + call);
 }

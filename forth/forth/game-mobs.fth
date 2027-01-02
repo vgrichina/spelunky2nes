@@ -11,6 +11,7 @@
 \ 57, 58 kisses, 59 dead; caveman: 60 held, 61 held dead; 62 bullet, 63 web ball;
 \ giant spider: 64 hangs, 65 turns over, 66 sits, 67 in the air, 68 creeps, 69 spits; ghost: 70 to the left, 71 to the right, 72, 73 turns there, 74 goes.
 HEX HIDE
+FAST-WORDS r3-game-view.fth
 71D9 CONSTANT HELD_HI  \ high bytes, for the rules
 7AFD CONSTANT H_HP_HI
 7AD7 CONSTANT H_VY_HI
@@ -26,45 +27,34 @@ STEPS 1 + CONSTANT STEPS_HI
 CODE BEFORE-CREATURES \ and what THROTTLE-STEP must know: where he is, how many steps
   .fast CREATURES-START gamea-mobs.fth rts
 END-CODE
-CODE WOKEN \ creatures made in this step get a mark at once: one may be killed before it has a picture
-  lda CREATURE_EPOCH
-  cmp OLDEPOCH
-  beq no
-  sta OLDEPOCH
-  stx XSAVE
+CODE WOKEN_SCAN
+  txa
+  pha
   ldx #63
-l: lda CPIC,x
-  bne n
-  lda OFL,x
-  and #2
-  beq n
-  lda OTYPE,x
-  beq n
-  cmp #T_SIGHT
-  beq n
-  cmp #85
-  bcc old
-  cmp #$E0
-  bcs old
-  lda #$C3             \ GB_WOKEN of game-beasts.fth
+  .fast WAKE-PICTURES r3-game-mobs.fth pla
+  tax
+  rts
+area_woken: lda #$C3
   ldy #$ED
-  jsr IG_FAR
-  jmp n
-old: ldy #12
-k: cmp type-1,y
-  beq put
+  jmp IG_FAR
+first_list: lda OTYPE,x
+  ldy #12
+kind: cmp type-1,y
+  beq mark_it
   dey
-  bne k
-put: lda mark,y
-  sta CPIC,x
-  lda #0
-  sta CWAIT,x
-n: dex
-  bpl l
-  ldx XSAVE
-no: rts
+  bne kind
+mark_it: lda mark,y
+  rts
 type: .byte T_SNAKE T_BAT T_CAVEMAN T_BONES T_SKELETON T_SHOPKEEPER T_DAMSEL T_BULLET T_WEBBALL T_GIANTHANG T_GIANT T_GHOST
 mark: .byte $86 $81 $83 $89 $92 $95 $A0 $AE $BE $BF $C0 $C1 $C7
+END-CODE
+CODE WOKEN \ newly made creatures get a picture mark before the first hit
+  lda CREATURE_EPOCH
+  cmp OLDEPOCH
+  beq same
+  sta OLDEPOCH
+  jmp WOKEN_SCAN
+same: rts
 END-CODE
 CODE HEARD \ A = effect; the flame cue already explains a hit from magma
   ldy OLDNOISE
@@ -95,149 +85,25 @@ END-CODE
 CODE AFTER-CREATURES \ hurt, or jumped on one
   .fast AFTERMATH aftermath.fth rts   \ the rule: forth/stitch/aftermath.fth
 END-CODE
-CODE ONE_BIG \ an explosion, or a rope with all its pieces: X = slot, keeps it
-  ldy #24
-  cmp #$E9
-  beq wide
-  ldy #8
-wide: sty TEMP         \ so far to the side it can still be seen
-  lda OXL,x
-  sec
-  sbc CAMX
-  tay
-  lda OXH,x
-  sbc CAMX+1
-  jsr near
-  bcs out
-  lda OTYPE,x
-  cmp #$E9
-  bne rope
-  lda OYL,x
-  sec
-  sbc CAMY
-  tay
-  lda OYH,x
-  sbc CAMY+1
-  jsr near
-  bcs out
-  jsr put
-  bcs out
-  inc BOOMS
-out: rts
-rope: jsr put
-  bcs out
-  inc ROPESEEN
-  rts
-put: ldy SHOWN
+CODE ADD_SHOWN \ X = slot, A = mirror bit. Carry clear if it joined the list.
+  ldy SHOWN
   cpy #$30
   bcs out
-  stx 0,y
-  inc SHOWN
-  rts
-near: sta GTMP         \ carry clear: -TEMP <= A * 256 + Y < 256 + TEMP
-  tya
-  clc
-  adc TEMP
-  tay
-  lda GTMP
-  adc #0
-  beq yes
-  cmp #1
-  bne no
-  lda TEMP
-  asl a
-  sta GTMP
-  cpy GTMP
-  rts
-yes: clc
-  rts
-no: sec
-  rts
-END-CODE
-CODE ONE_ITEM \ X = slot, keeps it: into the list, if it is to be seen
-  lda OFL,x
-  and #$35             \ 4 a picture of the background, 20 inside a wall, 10 known to the items' code
-  cmp #$11
-  bne odd
-  lda OSTATUS,x
-  bmi no
-  lda OHOLDER,x        \ DRAW-SPRITES knows what he holds
-  bne no
-known: lda OTYPE,x
-  cmp #$E9
-  bcc see
-  beq big
-  cmp #T_ARROW
-  beq arrow
-  cmp #$EB
-  beq big
-  cmp #$ED
-  bne see
-big: jmp ONE_BIG
-odd: cmp #1
-  bne no
-  lda OSTATUS,x
-  bmi no
-  lda OHOLDER,x
-  bne no
-  ldy OSOURCE,x
-  iny
-  beq made
-  jsr OBJECT_VISIBLE   \ a blast can wake a level item outside the ordinary logic window
-  beq no
-made: inc ITEM_EPOCH   \ the skull of a skeleton: the items' code looks for new ones only then
-  jmp known
-arrow:
-  lda OVXH,x
-  bmi left
-  ora OVXL,x
-  beq see
-  lda #1
-  bne side
-left: lda #0
-side: sta OFACE,x
-see: lda OXL,x
-  sec
-  sbc CAMX
-  tay
-  lda OXH,x
-  sbc CAMX+1
-  beq column
-  cmp #1
-  bne less
-  cpy #8
-  bcs no
-  bcc column
-less: cmp #$FF
-  bne no
-  cpy #$F8
-  bcc no
-column: lda OYL,x
-  sec
-  sbc CAMY
-  tay
-  lda OYH,x
-  sbc CAMY+1
-  beq put
-  cmp #$FF
-  bne no
-  cpy #$F8
-  bcc no
-put: ldy SHOWN
-  cpy #$30
-  bcs no
-  lda OTYPE,x
-  cmp #T_ARROW
-  bne plain
-  lda OFACE,x
-  beq plain
+  sta TEMP
   txa
-  ora #$80
-  bne in
-plain: txa
-in: sta 0,y
+  ora TEMP
+  sta 0,y
   inc SHOWN
-no: rts
+out: rts
+END-CODE
+
+CODE ADD_PLAIN
+  lda #0
+  jmp ADD_SHOWN
+END-CODE
+
+CODE ONE_ITEM \ X = slot, keeps it: into the list, if it is to be seen
+  .fast ITEM-PICTURE r3-game-mobs.fth rts
 END-CODE
 KILLS 4 + CONSTANT MEN_DEAD
 KILLS 6 + CONSTANT LADIES_DEAD
@@ -324,180 +190,24 @@ END-CODE
 CODE SMALL_LIST \ X = slot of a snake, a bat, bones or a skeleton: GTMP is its picture list
   .fast SMALL-LOOK smalllook.fth rts   \ the rule: forth/stitch/smalllook.fth
 END-CODE
-CODE ONE_CREATURE \ X = slot, keeps it: its picture, and its place in the list for DRAW-SPRITES
-  lda OFL,x
-  and #2
-  bne creature
-  jmp ONE_ITEM
-creature: lda OFL,x
-  lsr a
-  bcs awake
-  lda OTYPE,x
-  cmp #T_GIANTHANG     \ made with the level, asleep: the first picture already shows it
-  beq hangs
-  jmp NEW_ONE
-awake: lda OTYPE,x
-  cmp #85
-  bcc old
-  cmp #$E0
-  bcs old
-  lda #$C3             \ GB_PICTURE of game-beasts.fth: carry set, turned round
+CODE ONE_CREATURE \ X = slot, keeps it: pick the picture and add it to the draw list
+  .fast CREATURE-PICTURE r3-game-mobs.fth rts
+area_picture:
+  lda #$C3
   ldy #$FC
-  jsr IG_FAR
-  lda #0
-  ror a
-  ldy SHOWN
-  cpy #$30
-  bcc put
-  rts
-old: cmp #T_SNAKE
-  beq small
-  cmp #T_BAT
-  beq small
-  cmp #T_BONES
-  beq small
-  cmp #T_SKELETON
-  beq small
-  cmp #T_CAVEMAN
-  beq caveman
-  cmp #T_SIGHT
-  bne n3
-nothing: rts
-small: jsr SMALL_LIST
-  ldy GTMP
-  jmp have
-caveman: jsr COUNT_BODY
-  jsr MAN_LIST
-  ldy GTMP
-  jmp have
-n3: cmp #T_SHOPKEEPER
-  bne n4
-  jsr KEEPER_LIST
-  jmp have
-n4: cmp #T_DAMSEL
-  bne n5
-  jsr COUNT_BODY
-  jsr LADY_LIST
-  tya
-  cmp CPIC,x
-  beq have
-  jsr LADY_SAYS
-  jmp have
-n5: cmp #T_GIANTHANG
-hangs: beq rare
-  cmp #T_GIANT
-  beq rare
-  cmp #T_GHOST
-  bne n6
-rare: lda #$9C         \ RARE_LIST in game-rare.fth
+  jmp IG_FAR
+rare_picture:
+  lda #$9C
   ldy #$F0
-  jsr IG_FAR
-  ldy GTMP             \ RARE_PICTURE
-  jmp have
-n6: ldy #62
-  cmp #T_BULLET
-  beq have
-  iny
-  cmp #T_WEBBALL
-  beq have
-  ldy #6
-  cmp #T_HANG
-  beq have
-  ldy #8
-  lda CPIC,x
-  cmp #8
-  beq have
-  dey
-have: tya
-  cmp CPIC,x
-  beq same
-  lda CPIC,x
-  cmp #3
-  bne first
-  lda #17              \ the bat wakes
-  sta OLDNOISE
-first: sty GTMP
-  lda #$FB             \ FX_LANDS of game-particles.fth: a stunned man comes down
+  jmp IG_FAR
+land_picture:
+  lda #$FB
   ldy #$AB
-  jsr IG_FAR
-  lda GTMP
-  tay
-  sta CPIC,x
-  lda #0
-  sta CAT,x
-  beq load
-same: dec CWAIT,x
-  lda CWAIT,x
-  and #$7F
-  bne list
-  inc CAT,x
-  lda CAT,x
-  cmp #7
-  beq seven
-  cmp #4
-  bne quiet
-  cpy #54
-  beq show
-  cpy #55
-  beq show
-  bne quiet
-seven: cpy #57
-  beq kiss
-  cpy #58
-  bne quiet
-kiss: lda #22
-  sta OLDNOISE
-show: tya
-  pha
-  lda #$9C             \ RARE_SHOW
+  jmp IG_FAR
+show_puff:
+  lda #$9C
   ldy #$ED
-  jsr IG_FAR
-  pla
-  tay
-quiet: lda CAT,x
-  cmp C_LENGTH-1,y
-  bcc load
-  lda C_NEXT-1,y
-  beq stays
-  tay
-  bne first
-stays: dec CAT,x
-  lda CAT,x
-load: clc
-  adc C_START-1,y
-  cpy #C_HIGH
-  tay
-  bcs far
-  lda C_FRAMES,y
-  sta OFRAME,x
-  lda C_STEPS,y
-  bne steps
-far: lda C_FRAMES+$100,y
-  sta OFRAME,x
-  lda C_STEPS+$100,y
-steps: sta GTMP
-  lda CWAIT,x
-  and #$80
-  ora GTMP
-  sta CWAIT,x
-list: ldy SHOWN
-  cpy #$30
-  bcs out
-  ldy CPIC,x
-  lda C_MIRROR-1,y     \ the others are alike to both sides or have their own pictures
-  beq plain
-  lda OFACE,x
-  beq plain
-  lda #$80
-  bne put
-plain: lda #0
-put: sta TEMP
-  ldy SHOWN
-  txa
-  ora TEMP
-  sta 0,y
-  inc SHOWN
-out: rts
+  jmp IG_FAR
 END-CODE
 CODE NEW-ARROWS \ after TRAPS-STEP: a mark for the items' code, they fly from the next step on
   lda $7022            \ traps of the level

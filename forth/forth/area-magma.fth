@@ -218,42 +218,44 @@ next: pla
 last: ldx AMINE
   rts
 END-CODE
-CODE MAGMA_FAR \ carry set: its middle is more than 4 out of the view
+MSX CONSTANT MAGMA_VISIBLE
+CODE MAGMA_CLIP \ A is the margin, Y is the bounds entry, visible if carry clear
+  sta MT2
+  stx MAGMA_VISIBLE
+  ldx #0
+axis: clc
+  lda MXL,x
+  adc MT2
+  sta MT
+  lda MXH,x
+  adc #0
+  pha
+  lda MT
   sec
-  lda MXL
-  sbc LOGICX
-  tay
-  lda MXH
-  sbc LOGICX+1
+  sbc LOGICX,x
   sta MT
-  tya
-  clc
-  adc #12
-  tay
+  pla
+  sbc LOGICX+1,x
+  pha
   lda MT
-  adc #0
-  beq inx
-  cmp #1
-  bne far
-  cpy #73
-  bcs far
-inx: sec
-  lda MYL
-  sbc LOGICY
-  tay
-  lda MYH
-  sbc LOGICY+1
-  sta MT
-  tya
+  cmp limits,y
+  pla
+  sbc highs,y
+  bcs out
+  iny
+  inx
+  inx
+  cpx #4
+  bcc axis
   clc
-  adc #12
-  tay
-  lda MT
-  adc #0
-  bne far
-  cpy #249
+out: ldx MAGMA_VISIBLE
   rts
-far: sec
+limits: .byte 73 249 87 7
+highs: .byte 1 0 1 1
+END-CODE
+CODE MAGMA_FAR
+  .fast MAGMA-OFFSCREEN r3-areas-magma.fth lda MAGMA_VISIBLE
+  lsr a
   rts
 END-CODE
 CODE MAGMA_SINKS \ after AMOVE: carry set, 4 over its middle is lava
@@ -310,54 +312,23 @@ CODE AMAGMA \ the magma in slot X. If it goes, then by MREMOVE; as a man it stay
   lsr a
   rts
 END-CODE
-CODE AERUPTS \ A = its lives: magma where MXL .. MYH is. X = its slot, carry clear: no room, X stays. AMINE = X before
-  pha
-  jsr MROLL            \ to the side: roll(1024) - roll(1024)
-  sta MSGX
-  lda MR
-  sta MAX
-  jsr MROLL
+CODE MAGMA_SHIFT \ extract high bits of the last roll
+  lda MR+1
   sta MT2
   lda MR
-  ldy #6
-half: lsr MT2
+next: lsr MT2
   ror a
-  lsr MSGX
-  ror MAX
   dey
-  bne half
+  bne next
   sta MT
-  sec
-  lda MAX
-  sbc MT
-  sta MAX
-  lda MSGX
-  sbc MT2
-  sta MSGX
-  jsr MROLL            \ up: 256 + roll(512)
-  sta MSGY
-  lda MR
-  ldy #7
-half2: lsr MSGY
-  ror a
-  dey
-  bne half2
-  sta MAY
-  sec
-  lda #0
-  sbc MAY
-  sta MAY
-  lda #$FF
-  sbc MSGY
-  sta MSGY
-  lda #6
-  jsr MROLLN
-  asl a
-  asl a
-  asl a
-  asl a
-  adc #$10+AP_MAGMA
-  sta MD
+  rts
+END-CODE
+CODE MAGMA_VELOCITY
+  .fast ERUPT-VELOCITY r3-areas-magma.fth rts
+END-CODE
+CODE AERUPTS \ A = its lives: magma where MXL .. MYH is. X = its slot, carry clear: no room, X stays. AMINE = X before
+  pha
+  jsr MAGMA_VELOCITY
   lda #AT_MAGMA
   jsr ATHING
   pla
@@ -485,163 +456,49 @@ CODE AFRESH \ not 0: the magma in slot X came out of the lava in this step and h
   and #$80
   rts
 END-CODE
-CODE AFIRES \ the creature in slot X. A = 0: done. In level 16 their turn comes later: AMAGMAS
-  lda AREA_NUMBER
-  cmp #4
-  beq out
-  lda OTYPE,x
-  cmp #AT_MAGMA
-  bne man
-  lda APIC,x
-  bmi out
-  lda $7FD1            \ SPARE: only offer a trail when the last step finished early
-  cmp #9
-  bcc move
-  lda $7F8C            \ LTIME: one opportunity every other step in the Temple
-  and #1
-  bne move
-  lda #$BF             \ oMagma creates oMagmaTrail at its position before moving
-  ldy #0
-  jsr AFX_AT
-move: jsr AMAGMA
-  bcc out
-  lda #2
-  sta MFATE
-  bne out
-man: jsr AMAGMAMAN
-out: lda #0
+7FD1 CONSTANT MAGMA_SPARE
+7F8C CONSTANT MAGMA_TRAIL_TIME
+CODE AFIRES
+  .fast STEP-FIRES r3-areas-magma.fth lda #0
   rts
 END-CODE
-CODE AINVIEW \ carry set, OFL bit 0 = 1: slot X is awake, as in MOBS_STEP: view - 20 < x < view + 324, view - 20 < y < view + 244
-  lda OFL,x
-  and #$FE
-  sta OFL,x
-  sec
-  lda MXL
-  sbc LOGICX
-  tay
-  lda MXH
-  sbc LOGICX+1
-  sta MT
-  tya
-  clc
-  adc #19
-  tay
-  lda MT
-  adc #0
-  beq inx
-  cmp #1
-  bne no
-  cpy #87
-  bcs no
-inx: sec
-  lda MYL
-  sbc LOGICY
-  tay
-  lda MYH
-  sbc LOGICY+1
-  sta MT
-  tya
-  clc
-  adc #19
-  tay
-  lda MT
-  adc #0
-  beq yes
-  cmp #1
-  bne no
-  cpy #7
-  bcs no
-yes: inc OFL,x
-  sec
-  rts
-no: clc
+CODE AINVIEW
+  .fast SHOW-MAGMA r3-areas-magma.fth lda MAGMA_VISIBLE
+  lsr a
   rts
 END-CODE
-CODE AMAGMAS \ level 16: all men, then all magma, but not what comes out of a man in this step. X stays
-  txa
-  pha
-  ldy MCOUNT
-  beq finished
-  lda MGONE
-  bne any
-find: ldx MORDER-1,y
-  lda OTYPE,x
-  cmp #AT_MAGMA
-  beq any
-  cmp #AT_MAGMAMAN
-  beq any
-  dey
-  bne find
-finished: pla
-  tax
-  rts
-any: lda MCOUNT
-  pha
-  jsr MCOMES
-  lda #0
-men: sta MRI
-  tay
-  ldx MORDER,y
-  lda OTYPE,x
-  cmp #AT_MAGMAMAN
-  bne m1
-  jsr APLACE
-  jsr AINVIEW
-  bcc m1
-  jsr AMAGMAMAN
-m1: ldx MRI
-  inx
-  pla
-  pha
-  sta MN0
-  txa
-  cmp MN0
-  bcc men
-  pla
-  sta MN0
-  lda #0
-all: sta MRI
-  tay
-  ldx MORDER,y
-  lda OTYPE,x
-  cmp #AT_MAGMA
-  bne a1
-  jsr APLACE
-  jsr AINVIEW
-  bcc a1
-  jsr AFRESH
-  bne a1
-  jsr AMAGMA
-  bcc a1
-  txa                  \ a man now: behind all others
+CODE MAGMA_MOVE_LAST \ MRI is the current index and X is the new man
+  stx MT
   ldy MRI
 shift: iny
   cpy MCOUNT
   bcs last
-  ldx MORDER,y
+  lda MORDER,y
   dey
-  pha
-  txa
   sta MORDER,y
-  pla
   iny
   bne shift
 last: dey
+  lda MT
   sta MORDER,y
-  dec MN0
-  lda MRI
-  jmp a2
-a1: lda MRI
-  clc
-  adc #1
-a2: cmp MN0
-  bcc all
-  jsr MSWEEP
-  jsr MGOES
-out: pla
-  tax
   rts
+END-CODE
+CODE MAGMA_SCAN
+  ldy MCOUNT
+find: ldx MORDER-1,y
+  lda OTYPE,x
+  cmp #AT_MAGMA
+  beq found
+  cmp #AT_MAGMAMAN
+  beq found
+  dey
+  bne find
+  clc
+  rts
+found: rts
+END-CODE
+CODE AMAGMAS
+  .fast STEP-OLMEC-MAGMA r3-areas-magma.fth rts
 END-CODE
 CODE AFIREHIT \ a blow, as AREA_HIT of area-common.fth, to the man in slot X: he feels bullets only, and a blast makes two of him. X stays
   lda AP0+3

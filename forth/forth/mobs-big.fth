@@ -96,149 +96,13 @@ CODE MSPEED \ Y, A = speed forward, high and low byte
 out: rts
 END-CODE
 CODE MSLOW \ 0.1 less, and below 0.5 nothing
-  lda OVXH,x
-  bmi left
-  lda OVXL,x
-  sec
-  sbc #26
-  tay
-  lda OVXH,x
-  sbc #0
-  bmi stop
-  bne keep
-  cpy #128
-  bcs keep
-stop: lda #0
-  tay
-keep: sta OVXH,x
-  tya
-  sta OVXL,x
-  rts
-left: lda OVXL,x
-  clc
-  adc #26
-  tay
-  lda OVXH,x
-  adc #0
-  bpl stop
-  cmp #$FF
-  bne keep
-  cpy #$81
-  bcs stop
-  bcc keep
+  .fast SLOW-BODY r3-keeper-motion.fth rts
 END-CODE
 CODE MTHIRD \ vx * 0.3, as hero.js mul()
-  lda OVXH,x     \ |v| * 3 / 10
-  sta MI
-  bmi neg
-  ldy OVXL,x
-  jmp abs_
-neg: sec
-  lda #0
-  sbc OVXL,x
-  tay
-  lda #0
-  sbc OVXH,x
-abs_: sta MQX+1
-  sty MQX
-  tya
-  asl a
-  sta MT
-  lda MQX+1
-  rol a
-  sta MT2
-  sec                  \ (3 v + 1) / 2, and MFIFTH adds the 2 that is missing
-  lda MT
-  adc MQX
-  sta MQX
-  lda MT2
-  adc MQX+1
-  lsr a
-  ror MQX
-  sta MQX+1
-  jsr MFIFTH
-  lda MI
-  bmi back
-  lda MQX
-  sta OVXL,x
-  lda MQX+1
-  sta OVXH,x
-  rts
-back: sec
-  lda #0
-  sbc MQX
-  sta OVXL,x
-  lda #0
-  sbc MQX+1
-  sta OVXH,x
-  rts
+  .fast DAMPEN-THIRD r3-keeper-motion.fth rts
 END-CODE
 CODE MBOUNCE \ thrown: off the ceiling with 0.8 of the speed, off walls with 0.5; on the floor 0.5, and 0.3 sideways
-  lda MCT
-  beq side
-  lda OVYH,x
-  bpl side
-  sec                  \ -vy * 4 / 5
-  lda #0
-  sbc OVYL,x
-  sta MQX
-  lda #0
-  sbc OVYH,x
-  asl MQX
-  rol a
-  asl MQX
-  rol a
-  sta MQX+1
-  jsr MFIFTH
-  lda MQX
-  sta OVYL,x
-  lda MQX+1
-  sta OVYH,x
-side: lda MCL
-  ora MCR
-  beq floor
-  lda OVXH,x           \ v >= 0: -(v + 1) / 2; else (1 - v) / 2: both are the lower half of (v < 0) - v
-  asl a
-  lda #0
-  rol a
-  sec
-  sbc OVXL,x
-  sta OVXL,x
-  lda #0
-  sbc OVXH,x
-  cmp #$80
-  ror a
-  sta OVXH,x
-  ror OVXL,x
-floor: lda MCB
-  bne lands
-  rts
-lands: lda OVYH,x
-  bmi still
-  beq still
-  cmp #1
-  bne up
-  ldy OVYL,x
-  beq still
-up: sec                \ -(v + 1) / 2 is the lower half of -v
-  lda #0
-  sbc OVYL,x
-  sta OVYL,x
-  lda #0
-  sbc OVYH,x
-  sec
-  ror a
-  sta OVYH,x
-  ror OVYL,x
-  jmp slides
-still: lda #0
-  sta OVYL,x
-  sta OVYH,x
-slides: jsr MTHIRD
-  lda OEXTRA,x
-  ora #$80
-  sta OEXTRA,x
-  rts
+  .fast BODY-BOUNCES r3-keeper-motion.fth rts
 END-CODE
 CODE MREACH \ of a small one: MDIST; carry set if the hero is near enough for a touch, up to 32 to a side
   jsr MDIST
@@ -273,29 +137,7 @@ CODE MPAUSE \ stands for 20 + roll(31)
   .fast CAVEMAN-PAUSE mobs-motion.fth rts
 END-CODE
 CODE MLOOKOUT \ his look flies 10 a step, a thing of its own without a picture
-  stx MOWN
-  lda OFACE,x
-  sta MT
-  lda #MT_SIGHT
-  jsr MALLOC
-  bcc full
-  lda #$0A
-  ldy MT
-  bne right
-  lda #$F6
-right: sta OVXH,x
-  lda #$0A
-  sta OFL,x
-  .fast SIGHT-ORIGIN mobs-position.fth lda H_TIME
-  sta OTIMERL,x
-  lda H_TIME+1
-  sta OEXTRA,x
-  txa
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
-full: ldx MOWN
-  rts
+  .fast SEND-SIGHT r3-keeper-caveman.fth rts
 END-CODE
 CODE MHUMAN \ touch() for a caveman; needs MDIST
   jsr MOVERLAP
@@ -350,160 +192,19 @@ END-CODE
 
 \ --- what he sees ---
 CODE MNEARBY \ MC0, MC1 = x and MR0, MR1 = y of a caveman: carry set if 100 or more between him and the hero
-  lda #0
-  sta MAX
-  sta MAY
-  sec
-  lda H_X
-  sbc MC0
-  tay
-  lda H_X+1
-  sbc MC1
-  bmi xm
-  bne far
-  tya                  \ d - half - 13
-  sec
-  sbc #13
-  bcc rows
-  sbc H_HALF
-  bcc rows
-  sta MAX
-  jmp rows
-xm: cmp #$FF
-  bne far
-  tya                  \ 3 - d - half
-  eor #$FF
-  clc
-  adc #4
-  bcs far
-  sec
-  sbc H_HALF
-  bcc rows
-  sta MAX
-rows: sec
-  lda H_Y
-  sbc MR0
-  tay
-  lda H_Y+1
-  sbc MR1
-  bmi ym
-  bne far
-  tya                  \ d - top - 15
-  sec
-  sbc #15
-  bcc sum
-  sbc H_TOP
-  bcc sum
-  sta MAY
-  jmp sum
-ym: cmp #$FF
-  bne far
-  tya                  \ -d - 7
-  eor #$FF
-  sec
-  sbc #6
-  bcc sum
-  sta MAY
-sum: lda MAX
-  cmp #100
-  bcs out
-  lda MAY
-  cmp #100
-  bcs out
-  jsr MSQUARE
-  cmp #$27
-  bcc out
-  bne far
-  lda MT
-  cmp #$10
-out: rts
-far: sec
+  .fast CAVEMAN-DISTANCE r3-keeper-caveman.fth lda MD
+  lsr a
   rts
 END-CODE
 CODE MALERT \ all cavemen within 100 of the hero attack, also those that sleep or are not made yet
-  stx MOWN
-  lda MCOUNT
-  sta MI
-loop: dec MI
-  bmi unmade
-  ldy MI
-  ldx MORDER,y
-  lda OTYPE,x
-  cmp #MT_CAVEMAN
-  bne loop
-  lda MSTAT,x
-  cmp #98
-  bcs loop
-  lda OXL,x
-  sta MC0
-  lda OXH,x
-  sta MC1
-  lda OYL,x
-  sta MR0
-  lda OYH,x
-  sta MR1
-  jsr MNEARBY
-  bcs loop
-  lda #2
-  sta MSTAT,x
-  bne loop
-unmade: lda MCAVES
-  sta MI
-next: dec MI
-  bmi out
-  ldy MI
-  lda #0
-  sta MC1
-  sta MR1
-  sta MP+1
-  lda MCAVE,y          \ THINGS + 4 * number: type, column, row, extra
-  asl a
-  rol MP+1
-  asl a
-  rol MP+1
-  adc #<THINGS
-  sta MP
-  lda MP+1
-  adc #>THINGS
-  sta MP+1
-  ldy #3
-  lda (MP),y
-  bmi next
-  dey
-  lda (MP),y
+  .fast ALERT-CAVEMEN r3-keeper-caveman.fth rts
+cell_pixels: ldy #0
+  sty MT2
   .rep 4
   asl a
-  rol MR1
+  rol MT2
   .end
-  sta MR0
-  dey
-  lda (MP),y
-  .rep 4
-  asl a
-  rol MC1
-  .end
-  sta MC0
-  jsr MNEARBY
-  bcs next
-  ldy #3
-  lda (MP),y
-  ora #$40
-  sta (MP),y
-  bne next
-out: ldx MOWN
-  rts
-END-CODE
-CODE MOLDER \ carry set: more than 12 steps old
-  sec
-  lda H_TIME
-  sbc OTIMERL,x
-  tay
-  lda H_TIME+1
-  sbc OEXTRA,x
-  bne yes
-  cpy #13
-  rts
-yes: sec
+  ldy MT2
   rts
 END-CODE
 CODE MBEAM \ MOLD = left end, MD = how far it came: carry set if the hero is in the beam
@@ -556,64 +257,11 @@ yes: sec
   rts
 END-CODE
 CODE MSIGHT
-  lda MXL
-  sta MOLD
-  lda MXH
-  sta MOLD+1
-  jsr MOLDER
-  php                  \ its birth and the clock stay put during this turn
-  bcc flies
-  lda #10              \ too old, for it slept outside the view: gone, unless the hero is within the longest beam
-  sta MD
-  lda OVXH,x
-  bpl longest
-  lda MXL
-  sec
-  sbc #10
-  sta MOLD
-  lda MXH
-  sbc #0
-  sta MOLD+1
-longest: jsr MBEAM
-  bcc expired
-  lda MXL
-  sta MOLD
-  lda MXH
-  sta MOLD+1
-flies: lda #$20
-  jsr MLOAD
-  lda OVYL,x
-  ora OVYH,x
-  bne fullmove
-  jsr MSLIDE           \ a look only uses the distance travelled, never floor or wall contacts
-  jmp beam
-fullmove: jsr MMOVE
-beam: sec
-  lda MXL
-  sbc MOLD
-  bpl right
-  eor #$FF
-  clc
-  adc #1
-  ldy MXL
-  sty MOLD
-  ldy MXH
-  sty MOLD+1
-right: sta MD
-  jsr MBEAM
-  bcc unseen
-  plp
+  .fast SIGHT-STEP r3-keeper-caveman.fth rts
+seen:
   jsr MALERT
 gone: inc MFATE
   rts
-unseen: plp
-  bcs gone
-  lda MD
-  cmp #10
-  bcc gone
-  rts
-expired: plp
-  jmp gone
 END-CODE
 
 \ --- bones and skeleton. Their rules: forth/stitch/skeleton.fth ---

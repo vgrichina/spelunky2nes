@@ -1,58 +1,34 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial NES mod, not for sale. Terms in COPYING.txt.
 DECIMAL
-CODE OL_ITEM_WAKE \ Y = first body record. Carry if its wake scan is handled.
+BOXSIZE 2 + CONSTANT OL_BOX_HEIGHT
+ITEM_OFFSET 1 + CONSTANT OL_ITEM_Y_OFFSET
+BOX 2 + CONSTANT OL_BOX_Y
+DYN_MIN 2 + CONSTANT OL_NEAR_MIN_Y
+DYN_MAX 1 + CONSTANT DYN_MAX_HI
+DYN_MAX 2 + CONSTANT OL_NEAR_MATCH
+H_BLOCKS 1 + CONSTANT OL_BLOCK_X_HI
+H_BLOCKS 2 + CONSTANT OL_BLOCK_Y_LO
+H_BLOCKS 3 + CONSTANT OL_BLOCK_Y_HI
+IG_Y0 1 + CONSTANT OL_WAKE_CHANGED
+IG_SEEN 1 + CONSTANT OL_WAKE_SEEN
+IG_COL 1 + CONSTANT OL_WAKE_HEIGHT
+DYN_LEFT CONSTANT OL_WAKE_HANDLED
+CODE OL_ITEM_WAKE
   sty IG_Y0
-  lda IG_LEVEL
-  cmp #16
-  beq room
-miss: ldy IG_Y0
-  clc
-  rts
-room: lda BL_ON
-  bne miss
-  lda H_BLOCKCOUNT
-  cmp #29
-  bcs miss
-  sec
-  sbc LOOSE
-  cmp #16
-  bne miss
-  lda IG_SEEN+1
-  beq bounds           \ The old scan marks all records as changed after a reset.
-  cmp H_BLOCKCOUNT
-  bne miss
-  lda #0
-  sta IG_Y0+1
-  tya
-  asl a
-  asl a
+  jsr wake_around_body
+  lda OL_WAKE_HANDLED
+  lsr a
+  bcs awake
+  ldy IG_Y0
+awake: rts
+wake_around_body:
+  .fast WAKE-AROUND-OLMEC r3-olmec-wake.fth rts
+wake_rest_slot:
   tax
-changed: lda H_BLOCKS,x
-  cmp IG_OLDX,y
-  bne moved
-  lda H_BLOCKS+2,x
-  cmp IG_OLDY,y
-  beq move_next
-moved: inc IG_Y0+1
-move_next: inx
-  inx
-  inx
-  inx
-  iny
-  cpy H_BLOCKCOUNT
-  bcc changed
-  lda IG_Y0+1
-  bne all_changed
-  sec
   rts
-all_changed:
-  cmp #16
-  bne miss              \ A partial change still uses each recorded origin.
-bounds: lda IG_Y0
-  asl a
-  asl a
-  tax
+wake_bounds:
+  ldx DYN_RECORD
   sec
   lda H_BLOCKS,x
   sbc #16
@@ -67,142 +43,18 @@ bounds: lda IG_Y0
   lda H_BLOCKS+3,x
   sbc #0
   sta IG_X1+1
-  ldy #0
-rest: cpy IG_COUNT
-  beq remember
-  ldx IG_ORDER,y
-  lda OFL,x
-  and #4
-  beq rest_next
-  sec
-  lda OXL,x
-  sbc IG_X0
-  cmp #96
-  bcs rest_next
-  lda OXL,x
-  cmp IG_X0
-  lda OXH,x
-  sbc IG_X0+1
-  bne rest_next
-  sec
-  lda OYL,x
-  sbc IG_X1
-  cmp #96
-  bcs rest_next
-  lda OYL,x
-  cmp IG_X1
-  lda OYH,x
-  sbc IG_X1+1
-  bne rest_next
-  jmp miss              \ Removing a rest overlay must keep the original order.
-rest_next: iny
-  bne rest
-remember: ldy IG_Y0
-  tya
-  asl a
-  asl a
-  tax
-record: lda H_BLOCKS,x
-  sta IG_OLDX,y
-  lda H_BLOCKS+2,x
-  sta IG_OLDY,y
-  inx
-  inx
-  inx
-  inx
-  iny
-  cpy H_BLOCKCOUNT
-  bcc record
-  lda #96              \ Union of the sixteen 48-by-48 padded rectangles.
-  sta IG_COL
-  sta IG_COL+1
-  lda #2
-  jsr IG_WAKING
-  sec
   rts
 END-CODE
-
-CODE OL_CONTACT_NEAR ( -- ) \ Loose blocks that the ensuing IG-OUT and IG-LIFT can reach.
+CODE OL_CONTACT_NEAR ( -- )
   txa
   pha
-  lda #255
-  sta DYN_NEAR_COUNT
-  lda H_BLOCKCOUNT
-  sec
-  sbc LOOSE
-  cmp #16
-  bne done
-  lda LOOSE
-  asl a
-  asl a
-  tay
-  beq empty
-  sta IG_TMP
-  .rep 2
-  lda BOXSIZE+2*I
-  cmp #17
-  bcs done
-  lda ITEM_OFFSET+I
-  clc
-  adc #16
-  cmp #33
-  bcs done
-  .end
+  jsr near_loose_blocks
+  pla
+  tax
+  rts
+near_loose_blocks:
+  .fast NEAR-LOOSE-BLOCKS r3-olmec-contact.fth rts
+select_contact_item:
   ldx IG_SLOT
-  lda OVXH,x
-  clc
-  adc #16
-  cmp #32
-  bcs done
-  lda OVYH,x
-  clc
-  adc #16
-  cmp #32
-  bcs done
-  .rep 2
-  lda BOX+2*I
-  sec
-  sbc #48
-  sta DYN_MIN+2*I
-  lda BOX+2*I+1
-  sbc #0
-  sta DYN_MIN+2*I+1
-  .end
-empty: lda #0
-  sta DYN_NEAR_COUNT
-  cpy #0
-  beq done
-  ldx #0
-block:
-  \ Each axis can move at most 16 pixels plus the lift and its probe.
-  \ A 48-pixel margin covers both the box and its reference point.
-  .rep 2
-  lda H_BLOCKS+2*I,x
-  sec
-  sbc DYN_MIN+2*I
-  tay
-  lda H_BLOCKS+2*I+1,x
-  sbc DYN_MIN+2*I+1
-  bne next
-  cpy #96
-  bcs next
-  .end
-  ldy DYN_NEAR_COUNT
-  cpy #8
-  bcs overflow
-  txa
-  sta DYN_NEAR_LIST,y
-  inc DYN_NEAR_COUNT
-next: txa
-  clc
-  adc #4
-  tax
-  cpx IG_TMP
-  bcc block
-  bcs done
-overflow: lda #255
-  sta DYN_NEAR_COUNT
-done: pla
-  tax
   rts
 END-CODE

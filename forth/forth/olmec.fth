@@ -257,43 +257,17 @@ CODE OLCELL \ A, Y = low, high: A = the cell, FF outside
 outside: lda #$FF
   rts
 END-CODE
-CODE OLHIT \ A = 1: something solid in the box QX, QY, QW, QH: cells, push blocks of OLNEARS, he himself if SELF. All registers
-  lda QX
-  ldy QX+1
-  jsr OLCELL
-  cmp #42
-  bcs solid
-  sta QC0
-  clc
-  lda QX
-  adc QW
-  tax
-  lda QX+1
-  adc #0
-  tay
-  txa
-  jsr OLCELL
-  cmp #42
-  bcs solid
-  sta QC1
-  lda QY
-  ldy QY+1
-  jsr OLCELL
-  cmp #55
-  bcs solid
-  sta QR0
-  clc
-  lda QY
-  adc QH
-  tax
-  lda QY+1
-  adc #0
-  tay
-  txa
-  jsr OLCELL
-  cmp #55
-  bcs solid
-  sta QR1
+QX 1 + CONSTANT QX_HI
+QY 1 + CONSTANT QY_HI
+33 CONSTANT OL_HIT_RESULT
+B9AA CONSTANT OL_HIT_X
+B9AC CONSTANT OL_HIT_Y
+B9AE CONSTANT OL_HIT_DELTA
+B9B0 CONSTANT OL_HIT_SLOT
+B9BE CONSTANT OL_HIT_PADDING
+OL_HIT_X 1 + CONSTANT OL_HIT_X_HI
+OL_HIT_Y 1 + CONSTANT OL_HIT_Y_HI
+CODE OL_TILE_RECT \ Check the rows and columns of a bounded KIND rectangle.
   ldx QR0
 row: stx T2
   lda OLROWL,x
@@ -311,98 +285,28 @@ cell: lda (QP),y
   bne cell
 next: ldx T2
   cpx QR1
-  beq blocks
+  beq free
   inx
   bne row
 solid: lda #1
   rts
-blocks: ldx NB
-  beq himself
-block: ldy OLNEARS-1,x
-  sec                  \ -16 < its corner - ours < our size
-  lda H_BLOCKS,y
-  sbc QX
-  sta T0
-  lda H_BLOCKS+1,y
-  sbc QX+1
-  sta T1
-  lda T0
-  clc
-  adc #15
-  sta T0
-  lda T1
-  adc #0
-  bne nextb
-  lda QW
-  clc
-  adc #15
-  cmp T0
-  bcc nextb
-  sec
-  lda H_BLOCKS+2,y
-  sbc QY
-  sta T0
-  lda H_BLOCKS+3,y
-  sbc QY+1
-  sta T1
-  lda T0
-  clc
-  adc #15
-  sta T0
-  lda T1
-  adc #0
-  bne nextb
-  lda QH
-  clc
-  adc #15
-  cmp T0
-  bcs solid
-nextb: dex
-  bne block
-himself: lda SELF
-  beq free
-  sec
-  lda OLX
-  sbc QX
-  sta T0
-  lda OLX+1
-  sbc QX+1
-  sta T1
-  lda T0
-  clc
-  adc #63
-  sta T0
-  lda T1
-  adc #0
-  bne free
-  lda QW
-  clc
-  adc #63
-  cmp T0
-  bcc free
-  sec
-  lda OLY
-  sbc QY
-  sta T0
-  lda OLY+1
-  sbc QY+1
-  sta T1
-  lda T0
-  clc
-  adc #63
-  sta T0
-  lda T1
-  adc #0
-  bne free
-  lda QH
-  clc
-  adc #63
-  cmp T0
-  bcc free
-  lda #1
-  rts
 free: lda #0
   rts
+END-CODE
+CODE OL_HIT_BLOCK
+  tay
+  .rep 4
+  lda H_BLOCKS+I,y
+  sta OL_HIT_X+I
+  .end
+  rts
+END-CODE
+CODE OLHIT
+  jsr find_collision
+  lda OL_HIT_RESULT
+  rts
+find_collision:
+  .fast FIND-COLLISION r3-olmec-hit.fth rts
 END-CODE
 CODE OLOTHERS \ A = how many blocks are not his
   lda OLFLAGS
@@ -508,49 +412,15 @@ END-CODE
 CODE OL_BODY_DIRTY \ only the last sixteen block records moved
   .fast DIRTY-BODY olmec-state.fth rts
 END-CODE
-CODE OL_HERO_AXIS \ signed body origin minus the hero's cached origin: carry if all four blocks miss
-  cmp #0
-  beq right
-  cmp #$FF
-  bne far
-  lda T0
-  cmp #128
-  bcc far
-  clc
-  rts
-right: lda T0
-  cmp #81
-  rts
-far: sec
-  rts
-END-CODE
-CODE OL_BODY_NEAR_HERO \ keep the hero's cache if neither rectangle can appear in his nearby list
-  lda H_NEAR_DIRTY
-  bne dirty
-  .rep 2
-  lda H_BLOCKS+I*2,y
-  sec
-  sbc H_NEAR_X+I*2
-  sta T0
-  lda H_BLOCKS+1+I*2,y
-  sbc H_NEAR_X+1+I*2
-  jsr OL_HERO_AXIS
-  bcs again
+H_NEAR_X 2 + CONSTANT OL_HERO_CACHE_Y
+CODE OL_BODY_NEAR_HERO
+  .fast CHECK-HERO-CACHE r3-olmec-body-cache.fth rts
+read_old_body:
+  .rep 4
+  lda H_BLOCKS+I,y
+  sta OL_HIT_X+I
   .end
-  bcc dirty
-again:
-  .rep 2
-  lda OLX+I*2
-  sec
-  sbc H_NEAR_X+I*2
-  sta T0
-  lda OLX+1+I*2
-  sbc H_NEAR_X+1+I*2
-  jsr OL_HERO_AXIS
-  bcs out
-  .end
-dirty: jmp OL_HERO_DIRTY
-out: rts
+  rts
 END-CODE
 CODE OLBODYX \ the next column: 16 more
   clc
@@ -730,46 +600,28 @@ done: rts
 END-CODE
 
 \ --- before the hero's step: he moves through walls, takes the hero with him or pushes him, and stops if that one cannot go
-CODE OLQX \ A = signed, QX = the hero's left edge + A. The same for y
+H_X CONSTANT OL_HERO_AXIS_POS_L
+H_X 1 + CONSTANT OL_HERO_AXIS_POS_H
+H_HALF CONSTANT OL_HERO_AXIS_INSET
+QX CONSTANT OL_QUERY_AXIS_L
+QX 1 + CONSTANT OL_QUERY_AXIS_H
+OLX CONSTANT OL_ACTOR_AXIS_POS_L
+OLX 1 + CONSTANT OL_ACTOR_AXIS_POS_H
+B9BD CONSTANT OL_QUERY_SAVE_X
+CODE OLQUERY_HERO
   sta T1
-  jsr edge
-  jmp add
-edge: sec
-  lda H_X
-  sbc H_HALF
-  sta QX
-  lda H_X+1
-  sbc #0
-  sta QX+1
+  .fast HERO-QUERY-EDGE r3-olmec-box-position.fth ldx OL_QUERY_SAVE_X
   rts
-add: lda T1
-  bpl plus
-  dec QX+1
-plus: clc
-  adc QX
-  sta QX
-  bcc done
-  inc QX+1
-done: rts
+END-CODE
+CODE OLQX
+  stx OL_QUERY_SAVE_X
+  ldx #0
+  jmp OLQUERY_HERO
 END-CODE
 CODE OLQY
-  sta T1
-  sec
-  lda H_Y
-  sbc H_TOP
-  sta QY
-  lda H_Y+1
-  sbc #0
-  sta QY+1
-  lda T1
-  bpl plus
-  dec QY+1
-plus: clc
-  adc QY
-  sta QY
-  bcc done
-  inc QY+1
-done: rts
+  stx OL_QUERY_SAVE_X
+  ldx #2
+  jmp OLQUERY_HERO
 END-CODE
 CODE OLWALL \ is there a wall beside the hero, in the direction of DX?
   lda DX
@@ -914,386 +766,46 @@ ride_wall: lda #5      \ test the floor with the body out of the way
 END-CODE
 
 \ --- the engine's index of the blocks, collide.fth: the same as BLOCKS_REBUILD would make, but his 16 at once
+B9B4 CONSTANT OL_INDEX_ROW
+B9B5 CONSTANT OL_INDEX_MASK
+B9B6 CONSTANT OL_INDEX_COUNT
 CODE OLINDEX
-  lda #0
-  sta OFFGRID_COUNT
-  sta DYN_GRID_VALID
-  .rep 8
-  sta OFFGRID_BITS+I
-  .end
-  .rep 16
-  sta DYN_GRID+I
-  .end
-  lda H_BLOCKCOUNT
-  sta SOLIDS_COUNT
-  jsr OLOTHERS
-  sta T3
-  ldx #0
-  cpx T3
-  beq his
-loop: txa
-  asl a
-  asl a
-  tay
-  lda H_BLOCKS,y
-  ora H_BLOCKS+2,y
-  and #15
-  beq even
-  sty T0
-  inc OFFGRID_COUNT
-  txa
-  and #7
-  tay
-  lda OLBITS,y
-  sta T1
-  txa
-  .rep 3
-  lsr a
-  .end
-  tay
-  lda OFFGRID_BITS,y
-  ora T1
-  sta OFFGRID_BITS,y
-  ldy T0
-even: lda H_BLOCKS+3,y \ row = y / 64, column = x / 128
-  cmp #4
-  bcs far
-  sta T1
-  lda H_BLOCKS+2,y
-  asl a
-  rol T1
-  asl a
-  rol T1
-  lda H_BLOCKS+1,y
-  cmp #4
-  bcs far
-  sta T2
-  lda H_BLOCKS,y
-  asl a
-  lda T2
-  rol a
-  tay
-  lda OLBITS,y
-  ldy T1
-  ora DYN_GRID,y
-  sta DYN_GRID,y
-  inx
-  cpx T3
-  bne loop
-his: lda OLFLAGS
-  and #4
-  bne lives
-  lda T3
-  cmp #12              \ too few for the grid
-  bcc far
-  bcs good
-lives: lda OLX
-  ora OLY
-  and #15
-  beq bins
-  lda OFFGRID_COUNT
-  clc
-  adc #16
-  sta OFFGRID_COUNT
-  lda T3               \ 16 bits in a row
-  and #7
-  tax
-  lda T3
-  .rep 3
-  lsr a
-  .end
-  tay
-  lda OLBITS,x
-  sec
-  sbc #1
-  sta T1
-  eor #$FF
-  ora OFFGRID_BITS,y
-  sta OFFGRID_BITS,y
-  lda #$FF
-  sta OFFGRID_BITS+1,y
-  lda T1
-  beq bins
-  sta OFFGRID_BITS+2,y
-bins: lda OLX
-  ldy OLX+1
-  jsr column
-  sta T0
-  clc
-  lda OLX
-  adc #48
-  tax
-  lda OLX+1
-  adc #0
-  tay
-  txa
-  jsr column
-  ora T0
-  sta T0
-  lda OLY
-  ldy OLY+1
-  jsr row
-  clc
-  lda OLY
-  adc #48
-  tax
-  lda OLY+1
-  adc #0
-  tay
-  txa
-  jsr row
-good: inc DYN_GRID_VALID
-far: rts
-column: sty T2
-  asl a
-  lda T2
-  rol a
-  tay
-  lda OLBITS,y
-  rts
-row: sty T2
-  asl a
-  rol T2
-  asl a
-  rol T2
-  ldy T2
-  lda T0
-  ora DYN_GRID,y
-  sta DYN_GRID,y
-  rts
+  .fast REBUILD-OLMEC-INDEX r3-olmec-index.fth rts
 END-CODE
 
 \ --- his own step
-CODE OLMEETS \ carry set: the hero's box, as wide as his picture, meets one of ours: T0, T1 = its corner - his (signed), QW, QH = its size
-  ldy #2
-  lda H_STATE
-  cmp #12              \ ducks
-  beq is
-  lda OLLIES
-  bne is
-  dey
-  lda H_STATE
-  cmp #10              \ stands
-  beq stands
-  cmp #13              \ looks up
-  bne is
-stands: dey
-is: sec
-  lda H_X
-  sbc OLX
-  sta T2
-  lda H_X+1
-  sbc OLX+1
-  sta T3
-  lda OLHBX,y          \ 0 <= x + width - 1 - ours < both sizes - 1
-  sec
-  sbc T0
-  jsr sum
-  bne no
-  lda QW
-  clc
-  adc OLHBW,y
-  cmp T2
-  bcc no
-  sec
-  lda H_Y
-  sbc OLY
-  sta T2
-  lda H_Y+1
-  sbc OLY+1
-  sta T3
-  lda OLHBY,y
-  sec
-  sbc T1
-  jsr sum
-  bne no
-  lda QH
-  clc
-  adc OLHBH,y
-  cmp T2
-  rts
-no: clc
-  rts
-sum: tax               \ T2, T3 + signed A
-  bpl plus
-  dec T3
-plus: clc
-  adc T2
-  sta T2
-  lda T3
-  adc #0
-  sta T3
-  rts
-END-CODE
-CODE OLCARRY \ Y = 0 or 2: the hero's x or y goes on by OLVX, OLVY. All of his speed counts, not only whole pixels
-  lda OLVX,y
-  ora OLVX+1,y
-  beq done
-  lda OLVX+1,y
-  ldx #0
-  cmp #0
-  bpl plus
-  dex
-plus: stx T2           \ sign
-  clc
-  lda OLVX,y
-  adc OLKX,y
-  sta T0               \ fraction
-  lda OLVX+1,y
-  adc OLKX+1,y
-  sta T1               \ whole pixels
-  clc
-  adc H_X,y            \ signed 8 bits: |speed| < 7
-  sta H_X,y
-  lda T1
-  bmi minus
-  lda H_X+1,y
-  adc #0
-  jmp high
-minus: lda H_X+1,y
-  adc #$FF
-high: sta H_X+1,y
-  lda T0               \ a half goes to the even one
-  cmp #128
-  bcc keep
-  bne next
-  lda H_X,y
+B9B8 CONSTANT OL_HERO_BOX
+B9B9 CONSTANT OL_BOX_X_OFFSET
+B9BA CONSTANT OL_BOX_Y_OFFSET
+B9BB CONSTANT OL_HERO_REACH
+B9BC CONSTANT OL_HERO_SHIFT
+CODE OLMEETS
+  .fast HERO-MEETS-BODY r3-olmec-hero-box.fth lda OL_HIT_RESULT
   lsr a
-  bcc keep
-next: clc
-  lda H_X,y
-  adc #1
-  sta H_X,y
-  lda H_X+1,y
-  adc #0
-  sta H_X+1,y
-  lda T0
-  sta OLKX,y
-  lda #$FF
-  sta OLKX+1,y
-  rts
-keep: lda T0
-  sta OLKX,y
-  lda #0
-  sta OLKX+1,y
-done: rts
-END-CODE
-CODE OLSIDE \ A signed: QX = his x + A
-  tax
-  bpl plus
-  clc
-  adc OLX
-  sta QX
-  lda OLX+1
-  adc #$FF
-  sta QX+1
-  rts
-plus: clc
-  adc OLX
-  sta QX
-  lda OLX+1
-  adc #0
-  sta QX+1
   rts
 END-CODE
-CODE OLGAPX \ moveTo.gml: DX pixels, up to the next wall. Below his fifth line only
-  jsr OLABS
-  sta AXX
-  lda DX
-  bmi left
-  lda #62
-  jsr OLSIDE
-  jmp test
-left: clc
-  adc #2
-  jsr OLSIDE           \ from x + 2 - n
-test: ldx AXX
-  dex
-  stx QW
-  lda OLY
-  clc
-  adc #5
-  sta QY
-  lda OLY+1
-  adc #0
-  sta QY+1
-  lda #58
-  sta QH
-  jsr OLHIT
-  bne slow
-  lda DX
-  jmp OLADDX
-slow: lda #0           \ something is in the way: pixel by pixel
-  sta QW
-pixel: lda DX
-  bmi l1
-  lda #62
-  bne l2
-l1: lda #1
-l2: jsr OLSIDE
-  jsr OLHIT
-  bne done
-  lda DX
-  jsr OLSIGN
-  jsr OLADDX
-  dec AXX
-  bne pixel
-done: rts
+OLVX CONSTANT OL_RIDE_SPEED_L
+OLVX 1 + CONSTANT OL_RIDE_SPEED_H
+OLKX CONSTANT OL_RIDE_PART_L
+OLKX 1 + CONSTANT OL_RIDE_PART_H
+OLKX 1 + CONSTANT OL_RIDE_PART_HIGH
+H_X CONSTANT OL_RIDER_POS_L
+H_X 1 + CONSTANT OL_RIDER_POS_H
+CODE OLCARRY
+  .fast CARRY-HERO r3-olmec-ride.fth rts
 END-CODE
-CODE OLDOWN \ A signed: QY = his y + A
-  tax
-  bpl plus
-  clc
-  adc OLY
-  sta QY
-  lda OLY+1
-  adc #$FF
-  sta QY+1
-  rts
-plus: clc
-  adc OLY
-  sta QY
-  lda OLY+1
-  adc #0
-  sta QY+1
-  rts
+CODE OLQUERY_ACTOR
+  sta T1
+  .fast OFFSET-ACTOR-EDGE r3-olmec-box-position.fth rts
 END-CODE
-CODE OLGAPY
-  jsr OLABS
-  sta AYY
-  lda DY
-  bmi first
-  lda #64
-first: jsr OLDOWN
-  ldx AYY
-  dex
-  stx QH
-  lda #2
-  jsr OLSIDE
-  lda #59
-  sta QW
-  jsr OLHIT
-  bne slow
-  lda DY
-  jmp OLADDY
-slow: lda #0
-  sta QH
-pixel: lda DY
-  bmi l1
-  lda #64
-  bne l2
-l1: lda #$FF
-l2: jsr OLDOWN
-  jsr OLHIT
-  bne done
-  lda DY
-  jsr OLSIGN
-  jsr OLADDY
-  dec AYY
-  bne pixel
-done: rts
+CODE OLSIDE
+  ldx #0
+  jmp OLQUERY_ACTOR
 END-CODE
-\ His four sides, two pixels narrower than he: A = 1, a wall touches
+CODE OLDOWN
+  ldx #2
+  jmp OLQUERY_ACTOR
+END-CODE
 CODE OLROWHIT \ A signed, Y = height - 1
   sty QH
   jsr OLDOWN
@@ -1344,90 +856,7 @@ CODE OLFLIES \ LOW = 0, OLFREE = 1: so it was. Else he has moved, the sides are 
   ldy OLVY
   jsr OLPIXELS
   sta DY
-  .fast FLY olmec-move.fth rts
-OL_SWEEP_HIT:
-  lda DX
-  jsr OLABS
-  clc
-  adc #61
-  sta QW
-  lda DY
-  jsr OLABS
-  clc
-  adc #65
-  sta QH
-  lda DX
-  bmi x1
-  lda #0
-x1: clc
-  adc #1
-  jsr OLSIDE
-  lda DY
-  bmi y1
-  lda #0
-y1: sec
-  sbc #1
-  jsr OLDOWN
-  jmp OLHIT
-OL_RECHECK_FLOOR:
-  .fast RECHECK-BOX olmec-move.fth jsr OLHIT
-  eor #1
-  sta OLFREE
-  jsr OLBOTTOM
-  sta LOW
-  rts
-END-CODE
-CODE OLLAVA \ A signed: A = 1, there is lava at his x, his y + A
-  jsr OLDOWN
-  lda OLX
-  ldy OLX+1
-  jsr OLCELL
-  cmp #42
-  bcs no
-  sta QC0
-  lda QY
-  ldy QY+1
-  jsr OLCELL
-  cmp #55
-  bcs no
-  tax
-  lda OLROWL,x
-  sta QP
-  lda OLROWH,x
-  sta QP+1
-  ldy QC0
-  lda (QP),y
-  tax
-  lda OLLIQ,x
-  beq no
-  bmi yes
-  lda QY
-  and #15
-  bne yes
-no: lda #0
-  rts
-yes: lda #1
-  rts
-END-CODE
-CODE OLSLAMIT \ A signed: a slam at his x + 2, his y + A
-  jsr OLDOWN
-  ldy OLSLAMS
-  cpy #4
-  bcs full
-  lda QY
-  sta OLSLAMY,y
-  lda QY+1
-  sta OLSLAMY+4,y
-  clc
-  lda OLX
-  adc #2
-  sta OLSLAMX,y
-  lda OLX+1
-  adc #0
-  sta OLSLAMX+4,y
-  inc OLSLAMS
-full: lda #51
-  jmp OLSOUND
+  .fast MOVE-OLMEC r3-olmec-move.fth rts
 END-CODE
 CODE OLROWPTR \ X = row: QP
   lda OLROWL,x
@@ -1435,6 +864,25 @@ CODE OLROWPTR \ X = row: QP
   lda OLROWH,x
   sta QP+1
   rts
+END-CODE
+OLX 1 + CONSTANT OL_X_HI
+OLSLAMX 4 + CONSTANT OL_SLAM_X_HI
+OLSLAMY 4 + CONSTANT OL_SLAM_Y_HI
+CODE OLLAVA
+  jsr OLDOWN
+  .fast LAVA-CONTACT r3-olmec-lava.fth lda OL_HIT_RESULT
+  rts
+read_lava_cell:
+  tax
+  jsr OLROWPTR
+  ldy QC0
+  lda (QP),y
+  rts
+END-CODE
+CODE OLSLAMIT
+  jsr OLDOWN
+  .fast QUEUE-SLAM r3-olmec-lava.fth lda #51
+  jmp OLSOUND
 END-CODE
 CODE OLSHOW \ A = look, FF = as it is: the cell CC, CR has to be drawn
   pha
@@ -1633,9 +1081,9 @@ CODE OLACTS \ what he does, by OLSTATE. LOW: he stands on something
 END-CODE
 CODE OLUNDER \ carry set: the hero touches him from any side
   lda #$FF
-  sta T0
+  sta OL_BOX_X_OFFSET
   lda #0
-  sta T1
+  sta OL_BOX_Y_OFFSET
   lda #68
   sta QW
   lda #63
@@ -1644,9 +1092,9 @@ CODE OLUNDER \ carry set: the hero touches him from any side
 END-CODE
 CODE OLRIDES \ carry set: the hero is on him or in him
   lda #0
-  sta T0
+  sta OL_BOX_X_OFFSET
   lda #$FE
-  sta T1
+  sta OL_BOX_Y_OFFSET
   lda #65
   sta QW
   lda #67
@@ -1654,9 +1102,9 @@ CODE OLRIDES \ carry set: the hero is on him or in him
   jmp OLMEETS
 END-CODE
 CODE OLTAKES \ the hero goes as far as he does
-  ldy #0
+  ldx #0
   jsr OLCARRY
-  ldy #2
+  ldx #2
   jmp OLCARRY
 END-CODE
 CODE OLMOVES \ he moves, with what is near him
@@ -1761,140 +1209,20 @@ older: dex
 END-CODE
 
 \ --- after him: the balls
-CODE OLGLIDE \ X = ball, DY = 0 forward, FF back
-  lda OLBVXL,x
-  sta T0
-  lda OLBVXH,x
-  jsr sign
-  clc
-  lda OLBXF,x
-  adc T0
-  sta OLBXF,x
-  lda OLBXL,x
-  adc T1
-  sta OLBXL,x
-  lda OLBXH,x
-  adc T2
-  sta OLBXH,x
-  lda OLBVYL,x
-  sta T0
-  lda OLBVYH,x
-  jsr sign
-  clc
-  lda OLBYF,x
-  adc T0
-  sta OLBYF,x
-  lda OLBYL,x
-  adc T1
-  sta OLBYL,x
-  lda OLBYH,x
-  adc T2
-  sta OLBYH,x
-  rts
-sign: ldy DY
-  beq as
-  sta T1
-  sec
-  lda #0
-  sbc T0
-  sta T0
-  lda #0
-  sbc T1
-as: sta T1
-  ldy #0
-  cmp #0
-  bpl plus
-  dey
-plus: sty T2
-  rts
-END-CODE
-CODE OLSEE \ X = ball: BX, BY = its nearest pixel, less 8
-  ldy OLBXF,x
-  cpy #128
-  bcc x0
-  bne x1
-  lda OLBXL,x
-  lsr a
-  bcc x0
-x1: lda #1
-  bne x2
-x0: lda #0
-x2: clc
-  adc OLBXL,x
-  sta BX
-  lda OLBXH,x
-  adc #0
-  sta BX+1
-  ldy OLBYF,x
-  cpy #128
-  bcc y0
-  bne y1
-  lda OLBYL,x
-  lsr a
-  bcc y0
-y1: lda #1
-  bne y2
-y0: lda #0
-y2: clc
-  adc OLBYL,x
-  sta BY
-  lda OLBYH,x
-  adc #0
-  sta BY+1
-  sec
-  lda BX
-  sbc #8
-  sta BX
-  bcs x3
-  dec BX+1
-x3: sec
-  lda BY
-  sbc #8
-  sta BY
-  bcs y3
-  dec BY+1
-y3: rts
-END-CODE
-CODE OLINSIDE \ carry set: the box of 17 x 17 at BX, BY meets him
-  lda OLFLAGS
-  and #4
-  beq no
-  sec
-  lda BX
-  sbc OLX
-  tay
-  lda BX+1
-  sbc OLX+1
-  tax
-  tya
-  clc
-  adc #16
-  tay
-  txa
-  adc #0
-  bne no
-  cpy #80
-  bcs no
-  sec
-  lda BY
-  sbc OLY
-  tay
-  lda BY+1
-  sbc OLY+1
-  tax
-  tya
-  clc
-  adc #16
-  tay
-  txa
-  adc #0
-  bne no
-  cpy #80
-  bcs no
-  sec
-  rts
-no: clc
-  rts
+OLBXL CONSTANT BALL_X_L
+OLBXH CONSTANT BALL_X_H
+OLBYL CONSTANT BALL_Y_L
+OLBYH CONSTANT BALL_Y_H
+OLBVXL CONSTANT BALL_VX_L
+OLBVXH CONSTANT BALL_VX_H
+OLBVYL CONSTANT BALL_VY_L
+OLBVYH CONSTANT BALL_VY_H
+OLBVYH CONSTANT BALL_VY_WHOLE
+B9B1 CONSTANT OL_BALL_SPEED
+OL_BALL_SPEED 1 + CONSTANT OL_BALL_WHOLE
+B9B3 CONSTANT OL_BALL_SUM
+CODE OLSEE
+  .fast SEE-BALL r3-olmec-balls.fth rts
 END-CODE
 CODE OLKEEPS \ ball OLI becomes ball OLJ
   ldx OLI
@@ -1944,41 +1272,6 @@ born: lda #12
   sta OLFX_YH,y
   rts
 END-CODE
-CODE OLPUFFS \ every fourth step of its life
-  ldx OLI
-  lda OLTURN
-  sec
-  sbc OLFX_BIRTH,x
-  and #3
-  bne none
-  jmp OLTRAIL
-none: rts
-END-CODE
-CODE OLFORTH \ by its speed; BX, BY = where it is now
-  lda #0
-  sta DY
-  sta SELF
-  ldx OLI
-  jsr OLGLIDE
-  jmp OLSEE
-END-CODE
-CODE OLBACK
-  lda #$FF
-  sta DY
-  ldx OLI
-  jsr OLGLIDE
-  jmp OLSEE
-END-CODE
-CODE OLBWALL \ Z clear: its box of 17 x 17 is in something solid
-  .rep 4
-  lda BX+I
-  sta QX+I
-  .end
-  lda #16
-  sta QW
-  sta QH
-  jmp OLHIT
-END-CODE
 CODE OLHATCH \ A = which. CREATURE_MAKE takes a real object slot. Yellow balls have their own storage.
   sta WHO
   .rep 4
@@ -1990,22 +1283,11 @@ CODE OLHATCH \ A = which. CREATURE_MAKE takes a real object slot. Yellow balls h
   ldy #0
   jmp OLFAR
 END-CODE
-CODE OLBFALLS \ 0.15 more, up to 6
-  ldx OLI
-  lda OLBVYH,x
-  bmi pull
-  cmp #6
-  bcs none
-pull: clc
-  lda OLBVYL,x
-  adc #38
-  sta OLBVYL,x
-  bcc none
-  inc OLBVYH,x
-none: rts
-END-CODE
 CODE OLBALLSTEP
-  .fast BALLS olmec-ball.fth rts   \ the rule: forth/stitch/olmec-ball.fth
+  .fast STEP-YELLOW-BALLS r3-olmec-balls.fth rts
+select_ball:
+  ldx OLI
+  rts
 END-CODE
 
 \ --- last: what the slams break
@@ -2116,55 +1398,10 @@ plain: rts
 END-CODE
 
 \ --- what the game asks
-CODE OLLOOK \ 7210 .. 7213 = where he is drawn, 7214 = his picture, 7215: jewel and worshipper flags. A = 1: a new picture
-  .fast HIDE-ACTOR olmec-picture.fth lda OLFLAGS
-  and #4
-  beq new
-  ldy OLPIC
-  lda OLSTATE
-  cmp #4
-  bne shows
-  clc                  \ rows of tiles above the lava, which begins at 768
-  lda OLY
-  adc #64
-  tax
-  lda OLY+1
-  adc #0
-  cmp #3
-  bcc shows
-  bne sinks
-  cpx #0
-  beq shows
-sinks: lda OLY+1
-  sta T1
-  lda OLY
-  .rep 3
-  lsr T1
-  ror a
-  .end
-  sta T0
-  lda #96
-  sec
-  sbc T0
-  beq new              \ nothing left
-  bcc new
-  cmp #9
-  bcs shows
-  adc #3
-  tay
-shows: sty OA4
-  .rep 4
-  lda OLX+I
-  sta OA0+I
-  .end
-new:
-  .fast PICTURE-FLAGS olmec-picture.fth lda OA4
-  cmp OLSEEN+4
-  sta OLSEEN+4
-  beq old
-  lda #1
-  rts
-old: lda #0
+B9B7 CONSTANT OL_VISIBLE_ROWS
+FAST-WORDS olmec-picture.fth
+CODE OLLOOK \ 7210 .. 7215: anchor, picture, flags. A = 1 when the picture changes
+  .fast PICTURE-OLMEC r3-olmec-picture.fth lda OL_HIT_RESULT
   rts
 END-CODE
 CODE OLCAMERA \ 7210 .. 7213 = where the view has to go while all are asleep
@@ -2274,8 +1511,8 @@ CODE OLHOOK \ A = 0, 2, 4: OLMAKE, OLGOLD, OLWAKE = 7210
   sta OLFLAGS
 done: rts
 END-CODE
-CODE OLINIT \ 7210 .. 7213 = x, y: a new level 16
-  lda OLSP             \ the caller's data stack: the door keeps it in the same page
+CODE OL_CLEAR_ACTOR
+  lda OLSP
   pha
   lda #0
   ldy #0
@@ -2288,23 +1525,37 @@ trails: sta OLFX_TTL,y
   bpl trails
   pla
   sta OLSP
-  .fast INIT-ACTOR olmec-state.fth lda H_BLOCKCOUNT
+  rts
+END-CODE
+CODE OL_INIT_STATE
+  .fast INIT-ACTOR olmec-state.fth rts
+END-CODE
+CODE OL_INIT_BODY ( first-record -- )
+  lda 0,x
+  inx
+  inx
   asl a
   asl a
   tay
-  lda H_BLOCKCOUNT
-  clc
-  adc #16
-  sta H_BLOCKCOUNT
+  txa
+  pha
   jsr OL_BODY_WRITE
-  jmp OLMAPNEW
+  jsr OLMAPNEW
+  pla
+  tax
+  rts
+END-CODE
+LIST: OL_START_LEVEL
+  OL_CLEAR_ACTOR OL_INIT_STATE
+  H_BLOCKCOUNT C@ DUP 10 + H_BLOCKCOUNT C! OL_INIT_BODY ;
+
+CODE OLINIT
+  jmp OL_START_LEVEL
 END-CODE
 
 \ --- the doors: bank 2 of the PRG-RAM at A000, and back
 CODE OL_ENABLE_MIRROR
-  lda #1
-  sta OLMIRROR
-  rts
+  .fast ENABLE-MAP-MIRROR r3-olmec-lava.fth rts
 END-CODE
 CODE OLDOORL
   .byte <OLINIT <OLPUSH <OLCLOCK <OLSTEP <OLBALLSTEP <OLCRASH <OLASK <OLLOOK <OLCAMERA <OLHEAR <OLCELLS <OLBALL <OLHOOK <OLCHANGED <OLSTATUS <OL_ENABLE_MIRROR

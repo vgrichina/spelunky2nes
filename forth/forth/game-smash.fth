@@ -38,6 +38,7 @@ HEX
 08 CONSTANT TR
 0A CONSTANT TB
 0C CONSTANT TN         \ number of the trap
+TN CONSTANT AREC
 0D CONSTANT TE         \ its block, FF = rests
 0E CONSTANT TS         \ BCOL
 0F CONSTANT TV         \ speed
@@ -47,11 +48,13 @@ HEX
 14 CONSTANT TO_LEFT    \ in TR_STRIKES: he is not right of the nearest one's middle
 15 CONSTANT TO_DIR     \ and the way that one goes
 E7 CONSTANT GXROW
+GY 1 + CONSTANT DOOR_KIND
 16 CONSTANT TA
 17 CONSTANT TC0
 18 CONSTANT TC1
 19 CONSTANT TW
 1A CONSTANT TDX        \ in half pixels from the trap to him, words
+TDX 1 + CONSTANT TDX_HIGH
 1C CONSTANT TDY
 1E CONSTANT TSTACK
 1F CONSTANT TLIST      \ remaining slots in TR_LORD
@@ -87,77 +90,45 @@ next: clc
 none: clc
   rts
 END-CODE
-CODE TR_INIT \ a new level
-  ldx #15
-  lda #$FF
-l: sta TR_COL,x
-  dex
-  bpl l
-  ldx #0
-  stx TR_DOWN
-  dex
-  stx TR_IDOLC
-  inx
-  lda #<THINGS
-  sta PTR
-  lda #>THINGS
-  sta PTR+1
-thing: ldy #0
-  lda (PTR),y
-  beq behind
-  cmp #TR_IDOL
-  bne trap
-  iny
-  lda (PTR),y
-  sta TR_IDOLC
-  iny
-  lda (PTR),y
-  sta TR_IDOLR
-  bne next
-trap: cmp #TR_SMASH
-  beq dark
-  cmp #TR_SMASHLIT
-  bne next
-  lda #$80
-  bne have
-dark: lda #0
-have: ldy #3
-  ora (PTR),y
-  sta TR_DIR,x
-  dey
-  lda (PTR),y
-  sta TR_ROW,x
-  dey
-  lda (PTR),y
-  sta TR_COL,x
-  inx
-  cpx #16
-  bcs behind
-next: clc
-  lda PTR
-  adc #4
-  sta PTR
-  bcc thing
-  inc PTR+1
-  bne thing
-behind: stx TR_COUNT
-lava: dex
-  bmi done
-  lda TR_COL,x
-  sta GX
-  lda TR_ROW,x
-  sta GX+1
+CODE TR_HAS_LAVA ( -- f )
   jsr TR_THING
-  bcc lava
+  bcc dry
   tay
   lda TR_LIQUID,y
-  beq lava
-  lda TR_DIR,x
-  ora #$40
-  sta TR_DIR,x
-  bne lava
-done: rts
+  bne result
+dry: lda #0
+result: dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
 END-CODE
+
+LIST: TR_NOTE ( type slot -- slot )
+  OVER TR_IDOL = IF
+    NIP  PTR @ 1+ C@ TR_IDOLC C!  PTR @ 2 + C@ TR_IDOLR C! EXIT
+  THEN
+  OVER DUP TR_SMASH = SWAP TR_SMASHLIT = OR IF
+    SWAP TR_SMASHLIT = IF 80 ELSE 0 THEN
+    PTR @ 3 + C@ OR OVER TR_DIR + C!
+    PTR @ 2 + C@ OVER TR_ROW + C!
+    PTR @ 1+ C@ OVER TR_COL + C!  1+
+  ELSE NIP THEN ;
+
+LIST: TR_INIT
+  10 FOR FF R@ 1- TR_COL + C! NEXT
+  0 TR_DOWN C!  FF TR_IDOLC C!
+  THINGS PTR !
+  0 BEGIN PTR @ C@ OVER 10 U< AND PTR 1+ C@ 0<> AND WHILE
+    PTR @ C@ SWAP TR_NOTE
+    DUP 10 U< IF PTR @ 4 + PTR ! THEN
+  REPEAT TR_COUNT C!
+  TR_COUNT C@ FOR
+    R@ 1- TR_COL + C@ GX C!
+    R@ 1- TR_ROW + C@ GXROW C!
+    TR_HAS_LAVA IF R@ 1- TR_DIR + DUP C@ 40 OR SWAP C! THEN
+  NEXT ;
 CODE TR_CAVE \ A = how the empty cell GX, GX+1 looks: CAVE_LOOK of game-hero.fth
   lda GX+1
   and #3
@@ -171,120 +142,94 @@ CODE TR_CAVE \ A = how the empty cell GX, GX+1 looks: CAVE_LOOK of game-hero.fth
   lda L_CAVE,y
   rts
 END-CODE
-CODE TR_CELL \ the cell GX, GX+1 becomes GY+1 and looks like A. X = data stack, stays. Z clear: done
+CODE TR_APPLY_CELL ( kind look col row -- ok )
+  jmp CHANGE_CELL
+END-CODE
+LIST: TR_CHANGE ( look -- ok )
+  DOOR_KIND C@ SWAP GX C@ GXROW C@ TR_APPLY_CELL ;
+
+CODE TR_CELL \ A is the look. Z clear when the cell changed.
   dex
   dex
-  dex
-  dex
-  dex
-  dex
-  dex
-  dex
-  sta 4,x
-  lda GY+1
-  sta 6,x
-  lda GX
-  sta 2,x
-  lda GX+1
   sta 0,x
   lda #0
   sta 1,x
-  sta 3,x
-  sta 5,x
-  sta 7,x
-  jsr CHANGE_CELL
+  jsr TR_CHANGE
   lda 0,x
   inx
   inx
   cmp #0
   rts
 END-CODE
-CODE TR_FREE \ what stands in the cell GX, GX+1 becomes the last block, and the cell GY+1, that looks like A. X = data stack, stays. Carry set: done, Y = the block
-  ldy H_BLOCKCOUNT
-  cpy #32
-  bcs full
-  jsr TR_CELL
-  bne room
-full: clc
-  rts
-room: stx GTMP
-  ldx H_BLOCKCOUNT
-  lda #1
-  sta BSTAT,x
+
+LIST: TR_NEW_BLOCK ( look -- slot | -1 )
+  H_BLOCKCOUNT C@ 20 U< 0= IF DROP -1 EXIT THEN
+  TR_CHANGE 0= IF -1 EXIT THEN
+  H_BLOCKCOUNT C@
+  1 OVER BSTAT + C!
+  0 OVER BOLDX + C!
+  0 OVER BUNDER + C!
+  DUP DUP + DUP + H_BLOCKS +
+  GX C@ 10 * OVER !
+  GXROW C@ 10 * SWAP 2 + !
+  1 H_BLOCKCOUNT C@ + H_BLOCKCOUNT C! ;
+
+CODE TR_GROUND_LOOK ( -- look )
+  jsr TR_CAVE
+  dex
+  dex
+  sta 0,x
   lda #0
-  sta BOLDX,x
-  sta BUNDER,x
-  txa
-  pha
-  asl a
-  asl a
-  tax
-  lda #16
-  sta $5206
-  lda GX
-  sta $5205
-  lda $5205
-  sta H_BLOCKS,x
-  lda #16
-  sta $5206
-  lda GX
-  sta $5205
-  lda $5206
-  sta H_BLOCKS+1,x
-  lda GX+1
-  sta $5205
-  lda #16
-  sta $5206
-  lda $5205
-  sta H_BLOCKS+2,x
-  lda $5206
-  sta H_BLOCKS+3,x
-  inc H_BLOCKCOUNT
-  pla
-  tay
-  ldx GTMP
-  sec
+  sta 1,x
   rts
 END-CODE
-CODE TR_LIFT \ Y = number of a trap that rests: it becomes a block, and its cell what was behind it. X = data stack, stays. Carry set: done, Y = its block
-  sty GY
-  lda TR_COL,y
-  sta GX
-  lda TR_ROW,y
-  sta GX+1
+CODE TR_HIDDEN_KIND ( -- kind )
   jsr TR_THING
-  bcs kind
+  bcs known
   lda #K_NOTHING
-kind: sta GY+1
-  ldy #0
-look: lda TR_KINDS,y
-  beq cave
-  cmp GY+1
-  beq found
-  iny
-  bne look
-found: lda TR_LOOKS,y
-  bne have
-cave: jsr TR_CAVE
-have: jsr TR_FREE
-  bcc full
-  stx GTMP
-  ldx GY
-  txa
-  sta BROW,y
-  lda TR_DIR,x
-  asl a
-  lda #$20
-  rol a                \ 40, 41
-  sta BFALL,y
-  lda TR_DIR,x
-  and #3
-  sta BCOL,y
-  lda #$FF
-  sta TR_COL,x
-  ldx GTMP
+known: dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+LIST: TR_BEHIND_LOOK ( -- look )
+  0 BEGIN
+    DUP ['] TR_KINDS 2 + + C@ DUP 0= IF 2DROP TR_GROUND_LOOK EXIT THEN
+    DOOR_KIND C@ = IF
+      ['] TR_LOOKS 2 + + C@ DUP 0= IF DROP TR_GROUND_LOOK THEN EXIT
+    THEN
+    1+
+  0 UNTIL ;
+
+LIST: TR_RELEASE ( trap -- block | -1 )
+  DUP TR_COL + C@ GX C!
+  DUP TR_ROW + C@ GXROW C!
+  DUP GY C!
+  TR_HIDDEN_KIND DOOR_KIND C!
+  DROP TR_BEHIND_LOOK TR_NEW_BLOCK DUP -1 = IF EXIT THEN
+  GY C@ OVER BROW + C!
+  GY C@ TR_DIR + C@ 80 AND IF 41 ELSE 40 THEN OVER BFALL + C!
+  GY C@ TR_DIR + C@ 3 AND OVER BCOL + C!
+  FF GY C@ TR_COL + C! ;
+
+CODE TR_LIFT \ Y selects the resting trap. Carry set and Y is the new block.
+  dex
+  dex
+  sty 0,x
+  lda #0
+  sta 1,x
+  jsr TR_RELEASE
+  ldy 0,x
+  inx
+  inx
+  cpy #$FF
+  beq full
   sec
-full: rts
+  rts
+full: clc
+  rts
 END-CODE
 CODE TR_REMOVE \ block Y goes, as BLOCK-OUT of game-block.fth
   tya
@@ -322,105 +267,34 @@ last: dec H_BLOCKCOUNT
   inc TMOVED
   rts
 END-CODE
-CODE TR_PLACE \ TN: is there such a trap? Carry set: its place TX, TY, block TE, state TS. One that rests must be nearer than 90 pixels, or have lava behind it
-  ldy TN
-  lda TR_COL,y
-  bmi block
-  lda TR_DIR,y
-  and #$40
-  bne near
-  lda TR_HC
-  sec
-  sbc TR_COL,y
-  clc
-  adc #6
-  cmp #12
-  bcs none
-  lda TR_HR
-  sec
-  sbc TR_ROW,y
-  clc
-  adc #6
-  cmp #12
-  bcs none
-near: lda TR_COL,y
-  sta TX
-  lda TR_ROW,y
-  sta TY
-  lda TR_DIR,y
-  sta TS
-  lda #$FF
-  sta TE
-  ldx #2
-r: lda TX,x
-  sta $5205
-  lda #32
-  sta $5206
-  lda $5205
-  sta TX,x
-  lda $5206
-  sta TX+1,x
-  dex
-  dex
-  beq r
-  sec
+H_BLOCKS CONSTANT DOOR_X_LO
+H_BLOCKS 1 + CONSTANT DOOR_X_HI
+H_BLOCKS 2 + CONSTANT DOOR_Y_LO
+H_BLOCKS 3 + CONSTANT DOOR_Y_HI
+TO 1 + CONSTANT DOOR_MIDDLE_ROW
+BCOL 1 + CONSTANT DOOR_ABOVE_COL
+
+CODE TR_SLOT
+  ldx TE
   rts
-block: ldy H_BLOCKCOUNT
-b: cpy LOOSE
-  beq none
-  dey
-  lda BROW,y
-  cmp TN
-  bne b
-  sty TE
-  lda BCOL,y
-  sta TS
-  lda BOLDX,y
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  sta TV
-  tya
+END-CODE
+CODE TR_CORNER
+  lda TE
   asl a
   asl a
   tax
-  lda H_BLOCKS,x
-  asl a
-  sta TX
-  lda H_BLOCKS+1,x
-  rol a
-  sta TX+1
-  lda H_BLOCKS+2,x
-  asl a
-  sta TY
-  lda H_BLOCKS+3,x
-  rol a
-  sta TY+1
-  lda BOLDX,y
-  ldx #0
-  jsr more
-  lda BOLDX,y
-  lsr a
-  lsr a
-  ldx #2
-  jsr more
-  sec
   rts
-none: clc
+END-CODE
+
+TX 1 + CONSTANT TX_HIGH
+TY 1 + CONSTANT TY_HIGH
+TDX CONSTANT T0
+TDX_HIGH CONSTANT T1
+CODE TR_PLACE \ TN selects the trap. Carry set: TX, TY, TE and TS are ready.
+  .fast LOCATE-TRAP r3-game-trap-motion.fth rts
+place_found: sec
   rts
-more: and #3
-  beq m
-  cmp #3
-  beq less
-  inc TX,x
-  bne m
-  inc TX+1,x
-m: rts
-less: lda TX,x
-  bne l1
-  dec TX+1,x
-l1: dec TX,x
+place_missing: clc
   rts
 END-CODE
 CODE TR_AT \ A = half pixels, signed, X = 0 or 2: pixel A, Y = high byte of TX or TY and so much more; a half goes to the even pixel
@@ -752,274 +626,64 @@ plus: clc
   sta TX+1,x
   rts
 END-CODE
-CODE TR_LORD \ carry set: it touches a tomb lord. His box in reference/area-temple.js is 22 x 30 at 4 or 6, 2
-  lda TR_NLORD
-  cmp #$FF
-  bne known
-  jsr list
-known: lda TR_NLORD
-  beq no
+CODE TR_CONTACT_BOX \ A and Y: near and far edges in half pixels
+  sta TA
+  sty TW
   ldx #0
-  jsr both
+  jsr axis
   ldx #2
-  jsr both
-  lda TR_NLORD
-  bmi all
-  sta TLIST
-order: dec TLIST
-  ldy TLIST
-  ldx TR_LORDS,y
-  jsr lord
-  bcs yes
-  lda TLIST
-  bne order
-no: clc
-  rts
-all: ldx #63
-slot: jsr lord
-  bcs yes
-  dex
-  bpl slot
-  clc
-yes: rts
-list: lda #0
-  sta TR_NLORD
-  lda CREATURE_EPOCH
-  cmp TR_MEPOCH
-  bne every
-  ldy TR_MCOUNT
-  beq listed
-  sty TLIST
-inorder: dec TLIST
-  ldy TLIST
-  ldx TR_MORDER,y
-  jsr add
-  bcs listed
-  lda TLIST
-  bne inorder
-listed: rts
-every: ldx #63           \ a creature made after MOBS-NEW might still be outside the order
-search: jsr add
-  bcs listed
-  dex
-  bpl search
-  rts
-add: lda OTYPE,x
-  cmp #TR_TOMBLORD
-  bne skip
-  ldy TR_NLORD
-  cpy #16
-  bcs full
-  txa
-  sta TR_LORDS,y
-  inc TR_NLORD
-  clc
-  rts
-skip: clc
-  rts
-full: lda #$FE
-  sta TR_NLORD
-  sec
-  rts
-lord: lda OTYPE,x
-  cmp #TR_TOMBLORD
-  bne next
-  lda OSTATUS,x
-  bmi next
-  lda OEXTRA,x         \ which picture: the last four look to the right
-  and #7
-  cmp #4
-  lda #4
-  bcc left
-  lda #6
-left: clc
-  adc OXL,x
-  sta TA
-  lda OXH,x
-  adc #0
-  sta TW
-  ldy #0
-  jsr first
-  bcs next
-  lda #21
-  jsr last
-  bcc next
-  lda OYL,x
-  adc #1               \ and carry: 2
-  sta TA
-  lda OYH,x
-  adc #0
-  sta TW
-  ldy #2
-  jsr first
-  bcs next
-  lda #29
-  jmp last
-next: clc
-  rts
-both: lda #$FE
+axis: lda TA
   jsr TR_AT
   sta TL,x
   sty TL+1,x
-  lda #34
+  lda TW
   jsr TR_AT
   sta TR,x
   sty TR+1,x
-  rts
-first: lda TR,y        \ carry clear: his first pixel TA, TW is not behind the box
-  cmp TA
-  lda TR+1,y
-  sbc TW
-  bmi f1
-  clc
-  rts
-f1: sec
-  rts
-last: clc              \ carry set: his last one is not before it
-  adc TA
-  pha
-  lda TW
-  adc #0
-  sta TW
-  pla
-  cmp TL,y
-  lda TW
-  sbc TL+1,y
-  bmi l1
-  sec
-  rts
-l1: clc
   rts
 END-CODE
-CODE TR_LAVA \ carry set: its box, a pixel smaller all around, is in lava. The surface begins one row down
-  ldx #0
-  jsr both
-  ldx #2
-  jsr both
-  lda TL
-  ldy TL+1
-  jsr PIXEL_CELL
-  sta TC0
-  lda TR
-  ldy TR+1
-  jsr PIXEL_CELL
-  sta TC1
-  lda TT
-  ldy TT+1
-  jsr PIXEL_CELL
-  sta TW
-  lda TB
-  ldy TB+1
-  jsr PIXEL_CELL
-  sta TA
-row: lda TC0
-  ldy TW
-  jsr cell
-  bcs yes
-  lda TC1
-  ldy TW
-  jsr cell
-  bcs yes
-  lda TW
-  cmp TA
-  inc TW
-  bcc row
-  clc
-yes: rts
-both: lda #2
-  jsr TR_AT
-  sta TL,x
-  sty TL+1,x
-  lda #30
-  jsr TR_AT
-  sta TR,x
-  sty TR+1,x
+CODE TR_LORD \ carry set: its expanded box touches a tomb lord
+  .fast TRAP-MEETS-LORD r3-game-trap-lord.fth rts
+intersects_lord:
+  .fast LORD-OVERLAP r3-game-trap-lord.fth rts
+any_slot: ldx #63
   rts
-cell: jsr CELL_PTR
-  bcc no
+touch_lord: sec
+  rts
+miss_lord: clc
+  rts
+END-CODE
+CODE TR_LIQUID_AT \ A, Y = column and row. A = dry, lava or surface.
+  jsr CELL_PTR
+  bcc dry
   ldy #0
   lda (PTR),y
   tay
   lda TR_LIQUID,y
-  beq no
-  bmi in
-  lda TW               \ TB > 16 * row?
-  cmp TA
-  bcc in
-  lda TB
-  and #15
-  beq no
-in: sec
   rts
-no: clc
+dry: lda #0
   rts
 END-CODE
-CODE TR_STORE \ TX, TY, TV and TS into the block. TMOVED if it is on another pixel
-  ldy TE
-  lda TS
-  sta BCOL,y
-  lda TV
-  sta TA
-  ldx #2
-  jsr part
-  ldx #0
-  jsr part
-  ldy TE
-  lda TA
-  sta BOLDX,y
+CODE TR_LAVA \ carry set: the inset box is in lava
+  .fast TRAP-IN-LAVA r3-game-trap-lava.fth rts
+lava_here: sec
   rts
-part: lda #0
+no_lava: clc
+  rts
+END-CODE
+CODE TR_ROUND \ Round axis A to the nearest even pixel at a tie.
+  tax
+  lda #0
   jsr TR_AT
   sta TW
   sty TK
-  txa
-  sta TC1
-  lda TE
-  asl a
-  asl a
-  ora TC1
-  tay
-  lda TW
-  cmp H_BLOCKS,y
-  beq same
-  inc TMOVED
-same: sta H_BLOCKS,y
-  lda TK
-  sta H_BLOCKS+1,y
-  lda TW
-  asl a
-  sta TW
-  sec
-  lda TX,x
-  sbc TW
-  and #3
-  sta TW
-  lda TA
-  asl a
-  asl a
-  ora TW
-  sta TA
   rts
 END-CODE
+CODE TR_STORE \ record the pixel position and keep the fraction in BOLDX
+  .fast SAVE-HALF-POSITION r3-game-trap-motion.fth rts
+END-CODE
 CODE TR_SINKS \ lava has it
-  lda #0
-  sta TV
-  lda TS
-  and #3
-  ora #8
-  sta TS
-  jsr TR_STORE
-  ldy TE               \ 20 a pixel; half of one above or below
-  lda BOLDX,y
-  lsr a
-  lsr a
-  tax
-  lda depth,x
-  sta BUNDER,y
-  lda BOLDX,y
-  and #3
-  sta BOLDX,y
-  rts
+  .fast START-SINKING r3-game-trap-motion.fth rts
 depth: .byte 20 30 20 10
 END-CODE
 CODE TR_ALONG \ TA half pixels the way A
@@ -1120,38 +784,11 @@ CODE TR_LOWER \ block TE goes down a pixel
   ldy TE
   jmp TR_SINK
 END-CODE
-CODE TR_DROWNED \ carry set: lava in the line above block TE
-  lda TE
-  asl a
-  asl a
-  tax
-  sec
-  lda H_BLOCKS+2,x
-  sbc #1
-  sta TW
-  ldy H_BLOCKS+3,x
-  bcs t
-  dey
-t: jsr PIXEL_CELL
-  sta TA
-  lda H_BLOCKS,x
-  ldy H_BLOCKS+1,x
-  jsr PIXEL_CELL
-  ldy TA
-  jsr CELL_PTR
-  bcc no
-  ldy #0
-  lda (PTR),y
-  tay
-  lda TR_LIQUID,y
-  beq no
-  bmi yes
-  lda TW               \ the surface begins one line lower
-  and #15
-  beq no
-yes: sec
+CODE TR_DROWNED \ carry set: lava just above the block
+  .fast LAVA-ABOVE r3-game-trap-lava.fth rts
+lava_here: sec
   rts
-no: clc
+no_lava: clc
   rts
 END-CODE
 CODE TR_GONE \ block TE is no more
@@ -1218,99 +855,45 @@ CODE TR_LETGO \ he drops what he holds
   sta HELD+1
   rts
 END-CODE
-CODE TR_STRIKES \ touching is enough, resting or not; the lit ones do nothing. oPlayer1.gml 1920-1945
-  lda #0
-  sta TMOVED           \ here: touched
-  sta TN
-  lda #$FF
-  sta TO
-  sta TO+1
-trap: ldy TN
-  lda TR_COL,y
-  bmi find
-  lda TR_DIR,y
-  bmi next
-  lda TR_HC            \ contact is at most 43 half pixels on each axis
-  sec                  \ so a winner is under 31 pixels away, even diagonally
-  sbc TR_COL,y
-  clc
-  adc #2
-  cmp #5
-  bcs next
-  lda TR_HR
-  sec
-  sbc TR_ROW,y
-  clc
-  adc #2
-  cmp #5
-  bcs next
-find: jsr TR_PLACE
-  bcc next
-  ldy TE
-  bmi rests
-  lda BFALL,y
-  lsr a
-  bcs next
-  bcc dark
-rests: lda TS
-  bmi next
-dark: ldx #0
+CODE TR_STRIKES \ resting and moving traps can both touch the hero
+  .fast STRIKING-TRAPS r3-game-traps.fth rts
+apply_blow:
+  .fast BLOW trap-blow.fth rts
+measure_distance:
+  ldx #0
   jsr TR_FAR
-  bcc next
+  bcc no_distance
   ldx #2
   jsr TR_FAR
-  bcc next
+  bcc no_distance
   ldx #0
   jsr square
-  bcs next
+  bcs no_distance
   sta TC0
   sty TC1
   ldx #2
   jsr square
-  bcs next
+  bcs no_distance
   adc TC0
   sta TC0
   tya
   adc TC1
   sta TC1
-  cmp TO+1
-  bcc best
-  bne touch
-  lda TC0
-  cmp TO
-  bcs touch
-best: lda TC0
-  sta TO
-  lda TC1
-  sta TO+1
-  lda TDX+1            \ right of its middle he flies to the left: so it is in the original
-  bmi leftof
-  lda TDX
-  cmp #17
-  lda #0
-  rol a
-  bpl b
-leftof: lda #0
-b: sta TO+2
-  lda TS
-  and #3
-  sta TO+3
-touch: ldx #0          \ x - his from -21 to 6
+  sec
+  rts
+no_distance: clc
+  rts
+touching_hero:
+  ldx #0
   lda #6
   ldy #21
   jsr within
-  bcc next
+  bcc no_touch
   ldx #2
   lda #7
   ldy #21
-  jsr within
-  bcc next
-  inc TMOVED
-next: inc TN
-  lda TN
-  cmp TR_COUNT
-  bcc trap
-  .fast BLOW trap-blow.fth rts
+  jmp within
+no_touch: rts
 square: lda TDX+1,x    \ carry clear: A, Y = TDX,x squared, if it is less than 100
   bpl s
   lda #0
@@ -1414,175 +997,105 @@ no: rts
 yes: sec
   rts
 END-CODE
-CODE TR_DOORAT \ A = column: carry set if the door there is whole. GX, GX+1 = its upper cell
-  sta GX
-  lda TR_IDOLR
-  sec
-  sbc #2
-  sta GX+1
-  lda #K_STONEDOORLOW
+CODE TR_KIND_AT ( kind -- flag )
+  lda 0,x
   jsr TR_KIND
-  dec GX+1
-  bcc no
-  lda #K_STONEDOOR
-  jmp TR_KIND
-no: rts
+  lda #0
+  rol a
+  sta 0,x
+  rts
 END-CODE
-CODE TR_BRICKED \ the cell GX, GX+1 is a block now, a wall that looks as before, half A of a door. Carry clear: no room
-  pha
-  lda #K_BRICK
-  sta GY+1
+
+LIST: TR_DOOR_AT ( col -- flag )
+  GX C!
+  TR_IDOLR C@ 2 - GXROW C!
+  K_STONEDOORLOW TR_KIND_AT
+  GXROW C@ 1- GXROW C!
+  IF K_STONEDOOR TR_KIND_AT ELSE 0 THEN ;
+
+CODE TR_EXISTING_LOOK ( -- look )
   lda GX
-  ldy GX+1
+  ldy GXROW
   jsr CELL_PTR
   jsr LOOK_PTR
   ldy #0
   lda (PTR),y
-  jsr TR_FREE
-  pla
-  bcc h
-  sta BCOL,y
-  lda #$45
-  sta BFALL,y
-  lda #1
-  sta BUNDER,y
-  lda #$FF
-  sta BROW,y
-h: rts
-END-CODE
-CODE TR_OPEN \ A = column of a door, X = data stack, stays: its two cells become wall, that looks as before, and two blocks
-  sta TA
-  .fast OPENS trap-open.fth rts
-END-CODE
-CODE TR_ABOVE \ A = column: carry set if the ceiling is still there, six rows above the idol
-  sta GX
-  lda TR_IDOLR
-  sec
-  sbc #6
-  sta GX+1
-  lda #K_CEILING
-  jmp TR_KIND
-END-CODE
-CODE TR_COMES \ that cell becomes a block that falls; carry clear: no room for one
-  lda #K_NOTHING
-  sta GY+1
-  jsr TR_CAVE
-  jsr TR_FREE
-  bcc no
-  lda #$20
-  sta BCOL,y
-  lda #$42
-  sta BFALL,y
-  lda #3
-  sta BUNDER,y
-  lda #$FF
-  sta BROW,y
-no: rts
-END-CODE
-CODE TR_QUAKE \ the picture shakes for A steps, or as long as it does already
-  cmp SHAKE_COUNT
-  bcc no
-  sta SHAKE_COUNT
-no: rts
-END-CODE
-CODE TR_SIDE \ TA, TW = his x - 16 * column of the idol + 71
-  lda TR_IDOLC   \ which doors? He - 16 * column + 71: 0 or more the right one, less than 128 the left one
-  sta $5205
-  lda #16
-  sta $5206
-  sec
-  lda H_X
-  sbc $5205
-  sta TA
-  lda H_X+1
-  sbc $5206
-  sta TW
-  clc
-  lda TA
-  adc #71
-  sta TA
-  lda TW
-  adc #0
-  sta TW
+  dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
   rts
 END-CODE
-CODE TR_TAKEN \ he has taken the idol: if there is still something of the ceiling it comes down, and the doors nearest to 64 before him and 64 after him. X = data stack, stays
-  .fast TAKEN trap-taken.fth rts   \ the rule: forth/stitch/trap-taken.fth
-END-CODE
-CODE TR_LANDS \ block TE lies on the grid, on something: a cell again, of kind GY+1, that looks like A. Carry clear: it is not on the grid, and stays as it is
+LIST: TR_BRICK_HALF ( half -- flag )
+  K_BRICK DOOR_KIND C!
+  TR_EXISTING_LOOK TR_NEW_BLOCK DUP -1 = IF 2DROP 0 EXIT THEN
+  SWAP OVER BCOL + C!
+  45 OVER BFALL + C!
+  1 OVER BUNDER + C!
+  FF SWAP BROW + C!
+  -1 ;
+
+LIST: TR_OPEN_COLUMN ( col -- )
+  DUP TA C!
+  TR_DOOR_AT 0= IF EXIT THEN
+  GXROW C@ 1+ GXROW C!
+  40 TR_BRICK_HALF 0= IF EXIT THEN
+  GXROW C@ 1- GXROW C!
+  41 TR_BRICK_HALF DROP ;
+
+LIST: TR_OPEN_LEFT
+  TR_IDOLC C@ 4 - FF AND DUP TR_DOOR_AT IF TR_OPEN_COLUMN EXIT THEN
+  DROP TR_IDOLC C@ 3 + FF AND TR_OPEN_COLUMN ;
+
+LIST: TR_OPEN_RIGHT
+  TR_IDOLC C@ 3 + FF AND DUP TR_DOOR_AT IF TR_OPEN_COLUMN EXIT THEN
+  DROP TR_OPEN_LEFT ;
+
+LIST: TR_ROOF_BLOCK ( -- flag )
+  K_NOTHING DOOR_KIND C!
+  TR_GROUND_LOOK TR_NEW_BLOCK DUP -1 = IF DROP 0 EXIT THEN
+  20 OVER BCOL + C!
+  42 OVER BFALL + C!
+  3 OVER BUNDER + C!
+  FF SWAP BROW + C!
+  -1 ;
+LIST: TR_DROP_ROOF
+  0 TK C!  0 TN C!
+  BEGIN TN C@ 6 U< WHILE
+    TR_IDOLC C@ TN C@ + 3 - GX C!
+    TR_IDOLR C@ 6 - GXROW C!
+    K_CEILING TR_KIND_AT IF TR_ROOF_BLOCK IF TK C@ 1+ TK C! THEN THEN
+    TN C@ 1+ TN C!
+  REPEAT ;
+
+LIST: TR_TAKEN \ taking the idol releases the ceiling and opens the nearer door
+  TR_IDOLC C@ 80 AND IF EXIT THEN
+  TR_DROP_ROOF TK C@ 0= IF EXIT THEN
+  0 AIDOL C!  3 TR_DOWN C!
+  SHAKE_COUNT C@ 14 U< IF 14 SHAKE_COUNT C! THEN
+  H_X @ TR_IDOLC C@ 10 * - 47 +
+  DUP 0< IF DROP TR_OPEN_LEFT EXIT THEN
+  80 U< IF TR_OPEN_LEFT THEN TR_OPEN_RIGHT ;
+
+CODE TR_LANDS \ the block on the grid becomes a cell again. Carry set when done.
   sta TA
-  lda TE
-  asl a
-  asl a
-  tay
-  lda H_BLOCKS+2,y
-  and #15
-  bne no
-  tya
-  pha
-  lda H_BLOCKS,y
-  pha
-  lda H_BLOCKS+1,y
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta GX
-  pla
-  tay
-  lda H_BLOCKS+2,y
-  pha
-  lda H_BLOCKS+3,y
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta GX+1
-  tay
-  lda GX
-  jsr SOLID_AT
-  bne no
+  .fast BLOCK-IN-CELL r3-game-doors.fth rts
+write_block_cell:
   ldx TSTACK
-  lda TA
-  jsr TR_CELL
-  beq no
-  ldy TE
-  jsr TR_REMOVE
-  sec
+  jmp TR_CELL
+remove_block: ldy TE
+  jmp TR_REMOVE
+door_open: clc
   rts
-no: clc
+door_stopped: sec
   rts
 END-CODE
-CODE TR_BELOW \ A = how far below its top, Y = first column, X = last one, of block TE: Z clear if something is there
+CODE TR_BELOW \ A = depth, Y and X = first and last columns. Z clear: occupied.
   sta TW
   sty TA
   stx TK
-  lda TE
-  asl a
-  asl a
-  tay
-  clc
-  lda H_BLOCKS,y
-  adc TA
-  sta TL
-  lda H_BLOCKS+1,y
-  adc #0
-  sta TL+1
-  clc
-  lda H_BLOCKS,y
-  adc TK
-  sta TR
-  lda H_BLOCKS+1,y
-  adc #0
-  sta TR+1
-  clc
-  lda H_BLOCKS+2,y
-  adc TW
-  sta TT
-  sta TB
-  lda H_BLOCKS+3,y
-  adc #0
-  sta TT+1
-  sta TB+1
-  jmp TR_HITS
+  .fast BELOW-DOOR r3-game-doors.fth jmp TR_HITS
 END-CODE
 CODE TR_STANDS \ Z clear: something is a pixel below block TE
   ldy #8
@@ -1626,106 +1139,15 @@ END-CODE
 CODE TR_ROOF \ the rule: forth/stitch/trap-roof.fth
   .fast ROOF trap-roof.fth rts
 END-CODE
-CODE TR_HEAD \ his head is just under door TE, whose columns he is in: he is pushed down, or, carry set, stops it
-  lda TE
-  asl a
-  asl a
-  tay
-  clc                  \ his left end < its right one, his right end > its left one
-  lda H_BLOCKS,y
-  adc #16
-  sta TL
-  lda H_BLOCKS+1,y
-  adc #0
-  sta TL+1
-  sec
-  lda H_X
-  sbc H_HALF
-  sta TT
-  lda H_X+1
-  sbc #0
-  sta TT+1
-  cmp TL+1
-  bcc in
-  bne no
-  lda TT
-  cmp TL
-  bcs no
-in: clc
-  lda H_X
-  adc H_HALF
-  sta TR
-  lda H_X+1
-  adc #0
-  sta TR+1
-  lda H_BLOCKS,y
-  cmp TR
-  lda H_BLOCKS+1,y
-  sbc TR+1
-  bcs no
-  sec                  \ the row above his head less its top: 0 to 15, or 31 with the upper half
-  lda H_Y
-  sbc H_TOP
-  sta TA
-  lda H_Y+1
-  sbc #0
-  sta TW
-  clc                  \ and 1 less
-  lda TA
-  sbc H_BLOCKS+2,y
-  sta TA
-  lda TW
-  sbc H_BLOCKS+3,y
-  beq row
-  cmp #$FF
-  bne no
-  lda TN               \ the upper half is there
-  beq no
-  lda TA
-  cmp #$F0
-  bcs his
-  bcc no
-row: lda TA
-  cmp #16
-  bcs no
-his: lda TT
-  sta TL
-  lda TT+1
-  sta TL+1
-  sec
-  lda TR
-  sbc #1
-  sta TR
-  bcs t
-  dec TR+1
-t: clc
-  lda H_Y
-  adc #8
-  sta TT
-  sta TB
-  lda H_Y+1
-  adc #0
-  sta TT+1
-  sta TB+1
-  jsr TR_HITS
-  bne stops
-  inc H_Y
-  bne no
-  inc H_Y+1
-no: clc
+CODE TR_HEAD \ the door pushes the hero down. Carry set if he cannot move.
+  .fast PUSH-HEAD r3-game-doors.fth rts
+door_open: clc
   rts
-stops: sec
+door_stopped: sec
   rts
 END-CODE
 CODE DOOR_FASTER
-  ldy TE
-  lda BUNDER,y
-  cmp #6
-  bcs fast
-  adc #1
-  sta BUNDER,y
-fast: sta TV
-  rts
+  .fast QUICKEN-DOOR r3-game-doors.fth rts
 END-CODE
 CODE DOOR_STANDS
   lda #16
@@ -1734,127 +1156,23 @@ CODE DOOR_STANDS
   jmp TR_BELOW
 END-CODE
 CODE DOOR_DOWN
-  ldy TE
-  jsr TR_SINK
-  lda TN
-  beq one
-  ldy TE
-  iny
-  jmp TR_SINK
-one: rts
+  .fast LOWER-DOOR r3-game-doors.fth rts
 END-CODE
-CODE DOOR_LANDS \ carry set: done
-  ldy TE
-  lda BCOL,y
-  ora #$80
-  sta BCOL,y
-  and #1
-  bne lone
-  lda TN
-  beq lower
-  lda #$C1
-  sta BCOL+1,y
-  inc TE
-  jsr upper
-  dec TE
-lower: lda #K_STONEDOORLOW
-  sta GY+1
-  lda #L_DOORLOW
-  jmp TR_LANDS
-lone:
-upper: lda #K_STONEDOOR
-  sta GY+1
-  lda #L_DOOR
-  jmp TR_LANDS
-END-CODE
-CODE DOOR_SHOWS
-  jsr middle      \ neither half shows while its middle is in a wall
-  lda TN
-  beq end
-  inc TE
-  jsr middle
-  dec TE
-end: rts
-middle: lda TE
-  asl a
-  asl a
-  tay
-  clc
-  lda H_BLOCKS+2,y
-  adc #8
-  pha
-  lda H_BLOCKS+3,y
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta TO+1
-  lda TE
-  asl a
-  asl a
-  tay
-  lda H_BLOCKS,y
-  pha
-  lda H_BLOCKS+1,y
-  tay
-  pla
-  jsr PIXEL_CELL
-  ldy TO+1
-  jsr SOLID_AT
-  tax
-  ldy TE
-  lda BCOL,y
-  and #1
-  clc
-  adc #$43
-  cpx #0
-  beq seen
-  lda #$45
-seen: sta BFALL,y
+CODE DOOR_LANDS
+  .fast RESTING-DOOR r3-game-doors.fth rts
+door_open: clc
   rts
+door_stopped: sec
+  rts
+END-CODE
+CODE DOOR_SHOWS \ a half is hidden while its middle is inside a wall
+  .fast SHOW-DOOR r3-game-doors.fth rts
 END-CODE
 CODE TR_GATE \ TE is a door, TN = 1: with its upper half, the block after it. A pixel faster in each step, up to 6; through walls, until it stands on something
   .fast DOOR-FALLS door-falls.fth rts
 END-CODE
 CODE TR_ROOM \ ceiling and doors
-  lda LOOSE
-  sta TE
-one: ldy TE
-  cpy H_BLOCKCOUNT
-  bcs done
-  lda H_BLOCKCOUNT
-  sta TROOM
-  lda BCOL,y
-  bmi next
-  cmp #$20
-  bcc next
-  bne door
-  jsr TR_ROOF
-  jmp next
-door: ldx #0           \ is the block after it its upper half?
-  lsr a
-  bcs lone
-  lda BCOL+1,y
-  cmp #$41
-  bne lone
-  iny
-  cpy H_BLOCKCOUNT
-  bcs lone
-  inx
-lone: stx TN
-  jsr TR_GATE
-  lda TN
-  beq next
-  inc TE
-next: inc TE
-  lda H_BLOCKCOUNT     \ those that are cells again have left their places
-  sec
-  sbc TROOM
-  clc
-  adc TE
-  sta TE
-  bne one
-done: rts
+  .fast FALLING-ROOM r3-game-traps.fth rts
 END-CODE
 CODE TR_FLOODED \ Z clear: lava behind trap TN
   ldy TN
@@ -1866,9 +1184,16 @@ CODE TR_TURN
   .fast TRAP-TURN trap-turn.fth rts
 END-CODE
 CODE TR_STEP \ X = data stack, stays: what they do to him, the lava that spurts (bank 52), spears (bank 45), then the traps before all other things
+  lda LTIME
+  cmp #1
+  bne near_traps
+  lda LTIME+1
+  bne near_traps
+  jsr TR_INIT
+near_traps:
   txa
   pha
-  .fast NEAR-TRAPS gameb-smash.fth pla
+  .fast CONTACT-TRAPS r3-game-traps.fth pla
   tax
   lda #$B4
   ldy #$F3
@@ -1884,31 +1209,9 @@ spears: lda #$AD       \ AREA_BEFORE of area-cells.fth: spears, and what falls u
   bne some
   rts
 some: stx TSTACK
-  .fast START-TRAPS gameb-smash.fth lda TR_COUNT
-  beq room
-trap: ldy TN
-  lda TR_COL,y
-  bmi place
-  cmp TR_HC            \ a dry trap that has never moved can only start along his row or column
-  beq place
-  lda TR_ROW,y
-  cmp TR_HR
-  beq place
-  lda TR_DIR,y
-  and #$40
-  beq next
-place: jsr TR_TURN
-next: inc TN
-  lda TN
-  cmp TR_COUNT
-  bcc trap
-room: lda TR_DOWN
-  beq moved
-  lda #1
-  sta TR_DOWN
-  jsr TR_ROOM
-moved: lda TMOVED
-  beq done
+  .fast MOVING-TRAPS r3-game-traps.fth ldx TSTACK
+  rts
+rebuild_after_traps:
   jsr BLOCKS_REBUILD
   ldx #31              \ as UNREST of game-hero.fth: push blocks look again whether they lie on something
 u: lda BSTAT,x
@@ -1919,8 +1222,8 @@ u: lda BSTAT,x
   .fast TRAPS-MOVED gameb-smash.fth ldx TSTACK
   lda #$9A             \ IG_LOOK of item-wake.fth: things that lie there feel it in this same step
   ldy #$FC
-  jmp IG_FAR
-done: ldx TSTACK
+  jsr IG_FAR           \ keeps X, but the items use the byte of TSTACK themselves
+  stx TSTACK
   rts
 trap_hero_coords:
   lda H_X
@@ -1956,58 +1259,29 @@ coords: lda H_X,x
   beq coords
   rts
 END-CODE
-CODE TR_LIFTS \ those at rest that the box BOX2, SIZE2 of a blast or of the mattock touches become blocks, which it then breaks. X = data stack, stays
-  lda AREA_NUMBER
-  cmp #3
-  bne out
-  lda BOX2
-  ldy BOX2+1
+CODE TR_CELL_OF ( pixel -- col )
+  lda 0,x
+  ldy 1,x
   jsr PIXEL_CELL
-  sta TR_C0
-  lda BOX2+2
-  ldy BOX2+3
-  jsr PIXEL_CELL
-  sta TR_R0
-  ldy #0
-  jsr end
-  sta TR_C1
-  ldy #2
-  jsr end
-  sta TR_R1
-  ldy #15
-l: lda TR_COL,y
-  bmi next
-  cmp TR_C0
-  bcc next
-  cmp TR_C1
-  beq col
-  bcs next
-col: lda TR_ROW,y
-  cmp TR_R0
-  bcc next
-  cmp TR_R1
-  beq row
-  bcs next
-row: tya
-  pha
-  jsr TR_LIFT
-  pla
-  tay
-next: dey
-  bpl l
-out: rts
-end: clc               \ cell of the last pixel
-  lda BOX2,y
-  adc SIZE2,y
-  pha
-  lda BOX2+1,y
-  adc SIZE2+1,y
-  tay
-  pla
-  bne e
-  dey
-e: sec
-  sbc #1
-  jmp PIXEL_CELL
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
 END-CODE
+
+LIST: TR_LIFT_SLOT ( trap -- ) TR_RELEASE DROP ;
+
+LIST: TR_IN_BOX? ( slot -- f )
+  DUP TR_COL + C@ DUP C>S 0< IF 2DROP 0 EXIT THEN
+  DUP TR_C0 C@ U< SWAP TR_C1 C@ SWAP U< OR IF DROP 0 EXIT THEN
+  TR_ROW + C@ DUP TR_R0 C@ U< SWAP TR_R1 C@ SWAP U< OR 0= ;
+
+LIST: TR_LIFTS
+  AREA_NUMBER C@ 3 = IF
+    BOX2 @ TR_CELL_OF TR_C0 C!
+    BOX2 2 + @ TR_CELL_OF TR_R0 C!
+    BOX2 @ SIZE2 @ + 1- TR_CELL_OF TR_C1 C!
+    BOX2 2 + @ SIZE2 2 + @ + 1- TR_CELL_OF TR_R1 C!
+    10 FOR R@ 1- TR_IN_BOX? IF R@ 1- TR_LIFT_SLOT THEN NEXT
+  THEN ;
 DECIMAL

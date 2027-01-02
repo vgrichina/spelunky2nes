@@ -14,6 +14,7 @@ l: lda A_BLOCK,y
   bpl l
   .fast AREA-SETTINGS gameb-area.fth rts
 END-CODE
+\ Native: this bank is linked by itself, so a list here cannot name words of lang.fth (2DROP 0= * 1+ ...), and there is no room for them
 CODE A_RESTING \ things that lie still become part of the background, if the cell is empty; the first one shows: they are laid from the last to the first
   stx GSAVE
   lda #<THINGS

@@ -108,85 +108,9 @@ CODE MLOOT \ A = type, MAX and MAY = place from the origin: a thing for the item
 full: rts
 END-CODE
 CODE MGAPS \ Y = box; needs MDIST: MAX, MAY = gaps between it and the hero's; carry set if one is over 255
-  lda MDXH
-  bmi left
-  sec                  \ d - our last column - half
-  lda MDXL
-  sbc MGR,y
-  sta MT
-  lda MDXH
-  sbc #0
-  sta MT2
-  bmi nox
-  sec
-  lda MT
-  sbc H_HALF
-  sta MAX
-  lda MT2
-  sbc #0
-  bmi nox
-  bne far
-  beq rows
-far: sec
-  rts
-left: sec              \ our first column + 1 - d - half; for boxes that begin left of the origin the byte is negative
-  lda MGL,y
-  sbc MDXL
-  sta MT
-  lda MGL,y
-  and #$80
-  beq p
-  lda #$FF
-p: sbc MDXH
-  sta MT2
-  bmi nox
-  sec
-  lda MT
-  sbc H_HALF
-  sta MAX
-  lda MT2
-  sbc #0
-  bmi nox
-  bne far
-  beq rows
-nox: lda #0
-  sta MAX
-rows: lda MDYH
-  bmi up
-  sec
-  lda MDYL
-  sbc MGB,y
-  sta MT
-  lda MDYH
-  sbc #0
-  sta MT2
-  bmi noy
-  sec
-  lda MT
-  sbc H_TOP
-  sta MAY
-  lda MT2
-  sbc #0
-  bmi noy
-  bne far
-  clc
-  rts
-up: sec
-  lda MGT,y
-  sbc MDYL
-  sta MAY
-  lda MGT,y
-  and #$80
-  beq q
-  lda #$FF
-q: sbc MDYH
-  bmi noy
-  bne far
-  clc
-  rts
-noy: lda #0
-  sta MAY
-  clc
+  \ Tables used by this rule: MGL MGR MGT MGB
+  .fast BOX-GAPS r3-keeper-drop.fth lda MD
+  lsr a
   rts
 END-CODE
 CODE MWITHIN \ A = r up to 159, after MGAPS: carry set if the gap is less than r
@@ -215,31 +139,7 @@ no: clc
   rts
 END-CODE
 CODE MLOSE \ the hero lets go: MQX, MQX+1 = high bytes of the thing's speed
-  ldy MHOLDS
-  bmi none
-  lda MQX+1            \ who throws him over the head lifts the idol in his hands first: oShopkeeper.gml 732, oYeti.gml 399, oHawkman.gml 373
-  cmp #$FA
-  bne speed
-  lda OTYPE,y
-  cmp #MT_GOLDIDOL
-  bne speed
-  lda OYL,y
-  sbc #8
-  sta OYL,y
-  lda OYH,y
-  sbc #0
-  sta OYH,y
-speed: lda #0
-  sta OVXL,y
-  sta OVYL,y
-  lda MQX
-  sta OVXH,y
-  lda MQX+1
-  sta OVYH,y
-  lda #$FF
-  sta MHOLDS
-  sta MHOLDS+1
-none: rts
+  .fast HERO-RELEASES r3-keeper-drop.fth rts
 END-CODE
 CODE MGIANTDIES \ MAX, MAY = its middle: one to three large gems, and paste
   .fast GIANT-GEM-COUNT mobs-drop.fth gem: lda #3

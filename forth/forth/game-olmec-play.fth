@@ -7,24 +7,13 @@ CODE L-MIRROR-MAP
   jmp OLMEC_DOOR
 END-CODE
 
-CODE L_INTRO_VIEW ( x -- x ) \ the actor's camera adds up to 32 pixels to the wake window
+CODE L_INTRO_VIEW ( x -- x )
   lda 0,x
-  cmp #64
-  bcc half
-  sbc #32
-  bcs set
-half: lsr a
-set: sta LOGICX
-  lda #0
-  sta LOGICX+1
-  lda #144
-  sta LOGICY
-  lda #1
-  sta LOGICY+1
-  rts
+  sta Q0
+  .fast INTRO-VIEW r3-olmec-room.fth rts
 END-CODE
 
-LIST: L-FIGHT-INIT
+LIST: L-START-FIGHT
   255 OL_SCAN_LOOSE C!
   255 HEND C! 400 LOGICY !
   304 496 OLMEC-INIT L-MIRROR-MAP L_MAKER OLMEC-MAKES L_GOLD_DROP OLMEC-GOLD
@@ -34,6 +23,8 @@ LIST: L-FIGHT-INIT
   L_ATTR_BASE BG_INDEX_BASE !
   1 BG_PHASE_SHIFT C! BG_RESET 1 OLMEC_RASTER C! ;
 
+: L-FIGHT-INIT L-START-FIGHT ;
+
 : L-CELL
   OLMEC-CELL IF CHANGE-CELL IF OLMEC-CELL-DONE THEN ELSE 2DROP 2DROP THEN ;
 
@@ -41,150 +32,68 @@ LIST: L-WIN \ count the kill and open the door
   $2228 HEND !  KILLSUM C@ 1+ KILLSUM C!
   KILLSUM C@ 0= IF KILLSUM 1+ DUP C@ 1+ SWAP C! THEN ;
 
-CODE L_ROPE_WET \ rope end in slot X. Carry set in a lava cell below the surface line.
-  lda OYH,x
-  cmp #3                \ the first lava in this room begins at row 48
-  bcc dry
-  sta PTR
-  lda OYL,x
-  .rep 4
-  lsr PTR
-  ror a
-  .end
-  tay
-  clc
-  lda OXL,x
-  adc #4
-  pha
-  lda OXH,x
-  adc #0
-  sta PTR
-  pla
-  .rep 4
-  lsr PTR
-  ror a
-  .end
+OXL CONSTANT OX_L
+OXH CONSTANT OX_H
+OYL CONSTANT OY_L
+OYH CONSTANT OY_H
+CODE L_ROPE_WET
+  .fast ROPE-IN-LAVA r3-olmec-ropes.fth lda Q0
+  lsr a
+  rts
+read_rope_kind:
   jsr CELL_PTR
   bcc dry
   ldy #0
   lda (PTR),y
-  cmp #IK_LAVA
-  beq wet
-  cmp #IK_LAVATOP
-  beq surface
-  cmp #IK_LAVASPURT
-  bne dry
-surface: lda OYL,x
-  and #15
-  beq dry
-wet: sec
   rts
-dry: clc
+dry: lda #0
   rts
 END-CODE
 
-CODE L_ROPE_PIECE \ shorten from below, leaving the rope's top in place
-  dec OFRAME,x
-  sec
-  lda OYL,x
-  sbc #8
-  sta OYL,x
-  bcs same
-  dec OYH,x
-same: lda #1
-  sta H_COL_DIRTY
-  rts
-END-CODE
-CODE L_FRAY
-  .fast FRAY olmec-ropes.fth rts
-END-CODE
-
-CODE L_ROPES
-  lda H_ROPECOUNT
-  beq done
+CODE L_FRAY ( slot -- )
+  lda 0,x
+  inx
+  inx
+  tay
   txa
   pha
-  ldy IG_COUNT
-  beq finish
-loop: dey
-  ldx IG_ORDER,y
-  lda OTYPE,x
-  cmp #IT_ROPEEND
-  beq rope
-  cmp #IT_ROPE
-  bne next
-rope: lda OSTATUS,x
-  bmi next
   tya
-  pha
-  jsr L_FRAY
-  pla
-  tay
-next: cpy #0
-  bne loop
-finish: pla
   tax
-done: rts
+  jsr fray_slot
+  pla
+  tax
+  rts
+fray_slot:
+  .fast FRAY-ROPE r3-olmec-ropes.fth rts
 END-CODE
+
+: L_ROPES
+  H_ROPECOUNT C@ IF
+    IG_COUNT C@ BEGIN DUP WHILE
+      1- DUP IG_ORDER + C@ L_FRAY
+    REPEAT DROP
+  THEN ;
 
 : L-BOSS-STEP
   OLMEC-STEP L-LAVA-SPURTS OLMEC-BALLS L-MAGMA-STEP OLMEC-CRASH L_ROPES L-CELL L-CELL
   OLMEC-TOLD DUP 8 AND IF 59 MUSIC_START THEN
   16 AND IF L-WIN THEN ;
 
-CODE L-BODY
-  .fast BODY-PICTURE whole-olmec-room.fth rts
-begin_body:
-  jsr OLMEC_LOOK          \ positions at $7210, picture number at $7214
-  beq phase
-  sta BG_FORCE
-phase: lda $7214         \ phase descriptor at $C000 + 128 * picture
-  lsr a
-  tay
-  lda #0
-  ror a
-  sta BG_PHASE_TABLE
-  tya
-  ora #$C0
-  sta BG_PHASE_TABLE+1
-  dex
-  dex
-  dex
-  dex
-  .rep 2
-  lda $7210+I
-  sta 2+I,x
-  lda $7212+I
-  sta I,x
-  .end
-  jsr BG_BEGIN
-  jmp take_flag
-prepare_body:
-  dex
-  dex
-  lda #112
-  sta 0,x
-  lda #0
-  sta 1,x
-  jsr BG_PART
-take_flag:
-  ldy 0,x
-  inx
-  inx
-  cpy #0
-  rts
-arm_body:
-  jsr BG_ARM
-  inx
-  inx
-  rts
-END-CODE
-
 HEX
 5FA CONSTANT VINE_RESTORE_SLOT
 5FB CONSTANT VINE_RESTORE_BANK
+7210 CONSTANT L_BODY_X
+7212 CONSTANT L_BODY_Y
 7214 CONSTANT L_BODY_PICTURE
 7213 CONSTANT L_BODY_Y_H
+
+: L-BODY
+  OLMEC_LOOK OLMEC_A DUP IF BG_FORCE C! ELSE DROP THEN
+  L_BODY_PICTURE C@ 80 * C000 OR BG_PHASE_TABLE !
+  L_BODY_X @ L_BODY_Y @ BG_BEGIN IF
+    70 BG_PART IF BG_ARM DROP THEN
+  THEN ;
+
 CODE L-VINES-WAIT
   .fast WAIT-VINES whole-olmec-room.fth rts
 restore_vine_page:

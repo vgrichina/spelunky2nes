@@ -5,216 +5,33 @@
 HEX
 FAST-WORDS brothers.fth
 CODE AICEWAITS \ stops, and stands for a while
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  jmp APAUSES
+  .fast BROTHER-WAITS r3-areas-brothers.fth rts
 END-CODE
 CODE ASIDES \ MSGX: bit 0 floor under the pixel to the left of it, bit 1 wall there; MSGY the same to the right. After AMOVE
-  lda MNB
-  beq w1
-  lda MW0              \ blocks off the grid: into the cells at its four corners
-  sta MR0
-  lda MW1
-  sta MR1
-  jsr MFEET
-w1: lda MXL            \ the column of x - 1
-  and #15
-  beq c0
-  lda #$44
-  bne c1
-c0: lda #$88
-c1: sta MT
-  ldy #0
-  and MW1
-  and #$F0
-  beq l1
-  iny
-l1: lda MT
-  and MW0
-  and #$0F
-  beq l2
-  iny
-  iny
-l2: sty MSGX
-  ldy #0
-  lda MW1
-  and #$20
-  beq r1
-  iny
-r1: lda MW0
-  and #2
-  beq r2
-  iny
-  iny
-r2: sty MSGY
-  lda MNB
-  beq r4
-  lda MR0
-  sta MW0
-  lda MR1
-  sta MW1
-r4: rts
+  .fast BROTHER-SIDES r3-areas-brothers.fth rts
 END-CODE
 CODE AGOES \ looks left or right, and walks
-  jsr MROLL
-  asl a
-  lda #0
-  rol a
-  sta OFACE,x
-  lda #1
-  sta MSTAT,x
-  rts
+  .fast BROTHER-WALKS r3-areas-brothers.fth rts
 END-CODE
 CODE AFARTURN \ A = 0: not in this step. A late step makes those far away take turns; who walks then moves twice, who stands waits twice
-  jsr ATURN
-  cmp #1
-  beq t1
-  bcs two
-  lda MSTAT,x          \ 0: left out if it stands or walks
-  cmp #2
-  lda #0
-  bcc t0
-t1: lda #1
-t0: rts
-two: lda MSTAT,x
-  beq waits
-  cmp #1
-  bne t1
-  lda MBOX
-  jsr MLOAD
-  jsr AMOVE
-  jmp t1
-waits: lda MTIME,x
-  cmp #2
-  bcc t1
-  dec MTIME,x
-  bcs t1
+  .fast BROTHER-TURN r3-areas-brothers.fth lda MROW
+  rts
 END-CODE
 \ --- alien ---
 CODE AALIEN \ the rule: forth/stitch/alien.fth
   .fast ALIEN alien.fth rts
 END-CODE
 \ --- yeti ---
-CODE ALOOKS \ his look flies along the row every sixth step; only cavemen wake from it, so it is not sent where there is none
-  stx AMINE
-  stx MQX
-  lda AYB,x
-  and #$70
-  beq now
-  sec
-  lda AYB,x
-  sbc #$10
-  sta AYB,x
-  rts
-now: lda AYB,x
-  ora #$50
-  sta AYB,x
-  ldy MCOUNT
-loop: dey
-  bmi out
-  lda MORDER,y
-  tax
-  lda OTYPE,x
-  cmp #MT_CAVEMAN
-  bne loop
-  ldx AMINE
-  lda OXL,x            \ from where he is now
-  sta MSGX
-  lda OXH,x
-  sta MSGY
-  lda OYL,x
-  sta MR0
-  lda OYH,x
-  sta MR1
-  lda OFACE,x
-  sta MT2
-  lda #MT_SIGHT
-  jsr ATHING
-  bcc full
-  lda #$0A
-  ldy MT2
-  bne right
-  lda #$F6
-right: sta OVXH,x
-  lda #$0A
-  sta OFL,x
-  lda MSGX
-  sta OXL,x
-  lda MSGY
-  sta OXH,x
-  lda MR0
-  sta OYL,x
-  lda MR1
-  sta OYH,x
-  lda H_TIME           \ its time of birth
-  sta OTIMERL,x
-  lda H_TIME+1
-  sta OEXTRA,x
-  txa
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
-full: nop
-out: ldx MQX
-  stx AMINE
-  rts
+OTYPE CONSTANT SIGHT_TYPES
+CODE ALOOKS
+  .fast YETI-LOOK r3-areas-brothers.fth rts
 END-CODE
 CODE ALETGO \ he falls from the hero's hands
-  cpx MHOLDS
-  bne no
-  lda #0
-  sta MQX
-  sta MQX+1
-  jmp MLOSE
-no: rts
+  .fast BROTHER-RELEASE r3-areas-brothers.fth rts
 END-CODE
-CODE AYETIAT \ yetiTouch: he lands on it, or is thrown over its head
-  jsr AMEETS
-  bcc out
-  lda MDXL             \ at most 8 from its middle
-  bmi out
-  cmp #17
-  bcs out
-  lda H_STUN
-  bne side
-  lda #5
-  jsr ASTOMPED
-  bcc side
-  lda MSTAT,x
-  cmp #98
-  bcs out
-  lda H_FALL           \ (fall + 15) / 16, and MSTOMP makes 1 + fall / 16
-  ora H_FALL+1
-  beq soft
-  lda H_FALL
-  bne d1
-  dec H_FALL+1
-d1: dec H_FALL
-  jsr MSTOMP
-  lda MT
-  jsr ALESS
-  jmp thrown
-soft: jsr MSTOMP
-thrown: jsr ATHROWN
-  lda #200
-  sta MTIME,x
-out: rts
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne out
-  lda MSTAT,x
-  cmp #98
-  bcs out
-  lda #8
-  ldy #$FC
-  jsr ASOLID
-  bcs bites            \ no room to throw him
-  lda MSTAT,x
-  cmp #3
-  beq out
-  .fast YETI-THROW rare-areas-ice.fth jmp MLOSE
-bites: jmp ABITE
+FAST-WORDS rare-areas-ice.fth
+CODE AYETIAT
+  .fast YETI-CONTACT r3-areas-brothers.fth rts
 END-CODE
 CODE AYETI_ANIMATE
   lda AYA,x            \ his pictures: when he has thrown the hero he stands again

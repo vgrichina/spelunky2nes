@@ -1,39 +1,5 @@
 \ Bank 20 native item scans.
 HEX
-CODE IG-NEXT-REST ( -- slot|-1 ) \ not in the step in which it came to rest: lava looks at it first, GB_LAVAS of game-beasts.fth
-  stx IG_TMP
-  ldy IG_REST_TODO
-  dey
-  beq later
-  ldy #0
-loop: cpy IG_COUNT
-  bcs none
-  ldx IG_ORDER,y
-  lda OSTATUS,x
-  and #$91
-  cmp #$11
-  beq found
-  iny
-  bne loop
-later: inc IG_REST_TODO
-  bne wait
-none: lda #0
-  sta IG_REST_TODO
-wait: lda #$FF
-  tay
-  bne result
-found: lda OSTATUS,x
-  and #$EF
-  sta OSTATUS,x
-  txa
-  ldy #0
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
-END-CODE
 CODE IG-CLEAR-BLAST-HITS
   stx IG_TMP
   .fast BLAST-MASK rare-items-events.fth ldy IG_COUNT
@@ -45,163 +11,33 @@ done: ldx IG_TMP
   rts
 END-CODE
 \ Build the short row order. IG_ROW is the centre row, clamped to bounds.
+IG_DISTANCE CONSTANT IG_TERRAIN_OK
+IG_DISTANCE 1 + CONSTANT IG_TRIAL_ROW
 CODE IG_TERRAIN_ROWS
   stx IG_TMP
-  .fast TERRAIN-SIZE items-cold-geometry.fth ldx IG_SLOT
-  lda $5205
-  sta OTIMERH,x
-  lda IG_ROW
-  sta IG_X
-  ldy #1
-  sty IG_R
-loop: cpy IG_SPEED+1
-  bcs done
-  lda IG_ROW
-  sec
-  sbc IG_R
-  bcc lower
-  cmp IG_Y0
-  bcc lower
-  sta IG_X,y
-  iny
-lower: cpy IG_SPEED+1
-  bcs done
-  lda IG_ROW
-  clc
-  adc IG_R
-  cmp IG_Y1
-  bcc store
-  bne next
-store: sta IG_X,y
-  iny
-next: inc IG_R
-  jmp loop
-done: lda #4
+  ldx IG_SLOT
+  .fast BUILD-ROWS r3-items-blast.fth lda #4
   sta IG_TERRAIN_LEFT
   ldx IG_TMP
   rts
 END-CODE
-\ Return whether this explosion has remaining visible terrain work.
-CODE IG-TERRAIN-BOUNDS ( -- flag )
-  stx IG_TMP
-  ldx IG_SLOT
-  lda OTIMERH,x
-  beq visible
-  cmp OTIMERL,x
-  beq no
-visible: jsr OBJECT_VISIBLE
-  beq no
-  lda OXL,x
-  sec
-  sbc #24
-  pha
-  lda OXH,x
-  sbc #0
-  tay
+CODE IG_TERRAIN_RETURN
   pla
-  jsr PIXEL_CELL
-  cmp #$FF
-  bne left
-  lda #0
-left: sta IG_X0
-  lda OXL,x
-  clc
-  adc #23
-  pha
-  lda OXH,x
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  cmp COLS
-  bcc right
-  lda COLS
-  sec
-  sbc #1
-right: sta IG_X1
-  cmp IG_X0
-  bcc no
-  lda OYL,x
-  sec
-  sbc #22
-  pha
-  lda OYH,x
-  sbc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  cmp #$FF
-  bne top
-  lda #0
-top: sta IG_Y0
-  lda OYL,x
-  clc
-  adc #21
-  pha
-  lda OYH,x
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  cmp ROWS
-  bcc bottom
-  lda ROWS
-  sec
-  sbc #1
-bottom: sta IG_Y1
-  cmp IG_Y0
-  bcc no
-  lda OYL,x
-  ldy OYH,x
-  jsr PIXEL_CELL
-  cmp IG_Y0
-  bcs centremax
-  lda IG_Y0
-centremax: cmp IG_Y1
-  bcc centre
-  lda IG_Y1
-centre: sta IG_ROW
-  ldx IG_TMP
-  jsr IG_TERRAIN_ROWS
-  lda #$FF
-  bne result
-no: ldx IG_TMP
-  lda #0
-result: dex
-  dex
-  sta 0,x
-  sta 1,x
+  tax
   rts
 END-CODE
+CODE IG_TERRAIN_LIMITS
+  txa
+  pha
+  ldx IG_SLOT
+  .fast TERRAIN-BOUNDS r3-items-blast.fth jmp IG_TERRAIN_RETURN
+END-CODE
+: IG-TERRAIN-BOUNDS ( -- flag )
+  IG_TERRAIN_LIMITS IG_TERRAIN_OK C@ IF IG_TERRAIN_ROWS -1 ELSE 0 THEN ;
 \ All H8a boxes extend at most 12 pixels from their origin. Expand the
 \ query once, then reject distant origins before building an exact box.
 CODE IG-COARSE-BOX
-  stx IG_TMP
-  ldx #0
-loop: lda BOX2,x
-  sec
-  sbc #12
-  sta IG_X0,x
-  lda BOX2+1,x
-  sbc #0
-  bpl low
-  lda #0
-  sta IG_X0,x
-low: sta IG_X0+1,x
-  lda SIZE2,x
-  clc
-  adc #12
-  adc BOX2,x
-  sta IG_Y0,x
-  lda BOX2+1,x
-  adc #0
-  sta IG_Y0+1,x
-  inx
-  inx
-  cpx #4
-  bcc loop
-  ldx IG_TMP
-  rts
+  .fast COARSE-BOUNDS r3-items-pick.fth rts
 END-CODE
 FAST-WORDS item-walk.fth
 FAST: WHIPPED \ each only once in a blow
@@ -209,31 +45,8 @@ FAST: WHIPPED \ each only once in a blow
     OTYPE C@ IF  IT_EXPLOSION IT? 0= IF  $C8 MARKED? 0= IF  TOUCHES? IF  $40 MARK EXIT  THEN THEN THEN THEN
   REPEAT NOTHING ;
 FAST: IG-NEXT-WHIP ( -- slot|-1 ) WALK WHIPPED GIVE ;
-CODE IG-PICK-BOUNDS \ exclusive upper edges of the pickup rectangle
-  ldy #2
-axis: lda H_X,y
-  sec
-  sbc minus,y
-  sta IG_X0,y
-  lda H_X+1,y
-  sbc #0
-  bcs low
-  lda #0
-  sta IG_X0,y
-low: sta IG_X0+1,y
-  lda H_X,y
-  clc
-  adc plus,y
-  sta IG_Y0,y
-  lda H_X+1,y
-  adc #0
-  sta IG_Y0+1,y
-  dey
-  dey
-  bpl axis
-  rts
-minus: .byte 12 0 10
-plus: .byte 13 0 11
+CODE IG-PICK-BOUNDS
+  .fast PICKUP-BOUNDS r3-items-pick.fth rts
 END-CODE
 FAST: BY-HIM? ( -- f ) \ in the rectangle of IG-PICK-BOUNDS
   OX @ IG_X0 @ IG_Y0 @ WITHIN?  OY @ IG_X1 @ IG_Y1 @ WITHIN? AND ;
@@ -251,22 +64,21 @@ FAST: PICKED
     THEN THEN THEN
   REPEAT NOTHING ;
 FAST: IG-NEXT-PICK ( -- slot|-1 ) WALK PICKED GIVE ;
-CODE IG-FIND-OPEN ( -- slot|-1 )
-  \ oPlayer1.gml:832,883,922. Test the hero's point against the sprite masks.
-  stx IG_TMP
-  lda #0
-  sta IG_J
-  lda #3
-  sta IG_BEST
-  lda #$FF
-  sta IG_BEST+1
-loop: ldy IG_J
-  cpy IG_COUNT
-  bcs done
-  inc IG_J
-  ldx IG_ORDER,y
-  lda OSTATUS,x
-  bmi loop
+IG_SIDE CONSTANT IG_OPEN_PROFILE
+IG_SIDE 1 + CONSTANT IG_OPEN_SHAPE
+CODE OPEN_LEFT
+  .byte 6 5 7
+END-CODE
+CODE OPEN_WIDTH
+  .byte 12 12 14
+END-CODE
+CODE OPEN_TOP
+  .byte 0 2 6
+END-CODE
+CODE OPEN_HEIGHT
+  .byte 8 10 14
+END-CODE
+CODE IG_OPEN_KIND
   ldy #0
   lda OTYPE,x
   cmp #IT_CHEST
@@ -277,60 +89,13 @@ loop: ldy IG_J
 other: iny
   cmp #IT_CRATE
   bne loop
-near: cpy IG_BEST
-  bcs loop
-  lda H_X
-  sec
-  sbc OXL,x
-  sta IG_R
-  lda H_X+1
-  sbc OXH,x
-  pha
-  lda IG_R
-  clc
-  adc left,y
-  sta IG_R
-  pla
-  adc #0
-  bne loop
-  lda IG_R
-  cmp width,y
-  bcs loop
-  lda H_Y
-  sec
-  sbc OYL,x
-  sta IG_R
-  lda H_Y+1
-  sbc OYH,x
-  pha
-  lda IG_R
-  clc
-  adc top,y
-  sta IG_R
-  pla
-  adc #0
-  bne loop
-  lda IG_R
-  cmp height,y
-  bcs loop
-  stx IG_BEST+1
-  sty IG_BEST
-  bne loop             \ a chest takes priority over either kind of crate
-done: lda IG_BEST+1
-  ldy #0
-  cmp #$FF
-  bne result
-  tay
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
+near: tya
   rts
-left: .byte 6 5 7
-width: .byte 12 12 14
-top: .byte 0 2 6
-height: .byte 8 10 14
+loop: lda #$FF
+  rts
+END-CODE
+CODE IG-FIND-OPEN ( -- slot|-1 )
+  .fast FIND-OPEN r3-items-open.fth rts
 END-CODE
 \ Slots run short (IG_REMOVED bit 7, game-wake.fth). A gem or a thing that is still buried in a wall far away has not changed since it was
 \ made: it gives its slot back, and wakes anew like all that the picture has not been near: when he comes, or a blast.
@@ -432,147 +197,25 @@ CODE IG_GIVE_BACK
 END-CODE
 \ Compact the creation order in place and return each slot to free.
 CODE IG-NEXT-REMOVED ( -- slot|-1 )
-  stx IG_TMP
-  lda IG_REMOVED
-  bpl loop
-  jsr IG_GIVE_BACK
-loop: ldy IG_I
-  cpy IG_COUNT
-  bcs done
-  inc IG_I
-  ldx IG_ORDER,y
-  lda OTYPE,x
-  beq loop
-  lda OSTATUS,x
-  bmi removed
-  lda OFL,x              \ a shopkeeper took his shotgun up and dropped it in the same step: the new one is in its slot,
-  and #16                \ not adopted yet. It leaves this place, and IG_ADOPT puts it last
-  bne keep
-  lda OTYPE,x
-  cmp #IT_SHOTGUN
-  beq loop
-keep: txa
-  ldy IG_J
-  sta IG_ORDER,y
-  inc IG_J
-  jmp loop
-removed: txa
-  ldy #0
-  beq result
-done: lda IG_J
-  sta IG_COUNT
-  lda #$FF
-  tay
-result: ldx IG_TMP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
+  .fast NEXT-REMOVED r3-items-order.fth rts
+END-CODE
+CODE IG-NEXT-REST ( -- slot|-1 )
+  .fast NEXT-REST r3-items-order.fth rts
 END-CODE
 \ Geometry for background rope overlays. Bit 0/1 is body in the upper/lower
 \ 8-pixel half-cell, bit 2/3 is the cap. Off-grid ropes yield no mask.
-CODE IG_ROPE_HALF
-  lda IG_SPEED+1
-  bne absent
-  lda IG_SPEED
-  cmp IG_VY
-  bcc covered
-  bne absent
-covered: cmp #0
-  beq cap
-  lda #1
-  rts
-cap: lda #4
-  rts
-absent: lda #0
-  rts
-END-CODE
+IG_R 1 + CONSTANT ROPE_CAP_BIT
+IG_TMP 1 + CONSTANT ROPE_BODY_BIT
+FAST-WORDS r3-items-geometry.fth
 CODE IG_ROPE_CELL ( col row -- mask )
   stx IG_TMP
-  lda #0
-  sta IG_R
-  sta IG_X+1
-  sta IG_Y+1
-  sta IG_J
-  lda H_ROPECOUNT
-  beq done
-  lda 2,x
-  jsr pixels
-  sty IG_X+1
-  ora #8
-  sta IG_X
-  lda 0,x
-  jsr pixels
-  sty IG_Y+1
-  ora #4
-  sta IG_Y
-loop: ldy IG_J
-  cpy IG_COUNT
-  bcs done
-  inc IG_J
-  ldx IG_ORDER,y
-  lda OTYPE,x
-  cmp #IT_ROPEEND
-  beq rope
-  cmp #IT_ROPE
-  bne loop
-rope: lda OSTATUS,x
-  bmi loop
-  lda OXL,x
-  cmp IG_X
-  bne loop
-  lda OXH,x
-  cmp IG_X+1
-  bne loop
-  lda OYL,x
-  and #7
-  cmp #4
-  bne loop
-  lda OFRAME,x
-  asl a
-  asl a
-  asl a
-  sta IG_VY
-  lda OYL,x
-  sec
-  sbc IG_VY
-  sta IG_VX
-  lda OYH,x
-  sbc #0
-  sta IG_VX+1
-  lda IG_Y
-  sec
-  sbc IG_VX
-  sta IG_SPEED
-  lda IG_Y+1
-  sbc IG_VX+1
-  sta IG_SPEED+1
-  jsr IG_ROPE_HALF
-  ora IG_R
-  sta IG_R
-  .fast ROPE-ADVANCE rare-items-geometry.fth jsr IG_ROPE_HALF
-  asl a
-  ora IG_R
-  sta IG_R
-  jmp loop
-done: ldx IG_TMP
+  .fast ROPE-CELL r3-items-rope.fth ldx IG_TMP
   inx
   inx
   lda IG_R
   sta 0,x
   lda #0
   sta 1,x
-  rts
-pixels: pha
-  .rep 4
-  lsr a
-  .end
-  tay
-  pla
-  .rep 4
-  asl a
-  .end
   rts
 END-CODE
 DECIMAL

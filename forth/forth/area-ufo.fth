@@ -37,179 +37,22 @@ order: txa
   sec
 no: rts
 END-CODE
-CODE ASEEN \ 2C-2F = its place, rounded; to the even pixel at a half
-  lda OXL,x
-  sta MAX
-  lda OXH,x
-  sta MAY
-  lda OYH,x
-  sta MSGY
-  lda AYB,x
-  cmp #128
-  bcc down
-  bne up
-  lda OYL,x
-  lsr a
-up: lda OYL,x
-  bcc is
-  adc #0               \ carry is set
-  bcc is
-  inc MSGY
-is: sta MSGX
-  rts
-down: lda OYL,x
-  sta MSGX
-  rts
+CODE ASEEN
+  .fast SEEN-UFO r3-areas-ufo.fth rts
 END-CODE
-CODE APUT \ A, Y = signed: MXL .. MYH = place seen + A, + Y
+CODE APUT \ signed offsets from the rounded point
+  sta MT2
   sty MT
-  ldy #0
-  clc
-  adc MAX
-  sta MXL
-  php
-  sec
-  sbc MAX              \ A again
-  bpl p
-  dey
-p: plp
-  tya
-  adc MAY
-  sta MXH
-  ldy #0
-  lda MT
-  bpl q
-  dey
-q: clc
-  adc MSGX
-  sta MYL
-  tya
-  adc MSGY
-  sta MYH
-  rts
+  .fast OFFSET-UFO r3-areas-ufo.fth rts
 END-CODE
-CODE AFLIES \ y by its speed
-  clc
-  lda AYB,x
-  adc OVYL,x
-  sta AYB,x
-  ldy #0
-  lda OVYH,x
-  bpl p
-  dey
-p: adc OYL,x
-  sta OYL,x
-  tya
-  adc OYH,x
-  sta OYH,x
-  rts
+CODE AFLIES
+  .fast GLIDE-Y r3-areas-ufo.fth rts
 END-CODE
-CODE AHITS \ A, Y = width, height - 1 of a box at MXL, MYL, at most 15: carry set, something solid in it: MCOL, MROW = the cell, or MROW = FF, MCOL = 4 * number of a block
-  sta MD
-  sty MT2
-  stx MSX
-  jsr MCELL
-  ldy MROW
-  clc
-  lda MROWLO,y
-  adc MCOL
-  sta MP
-  lda MROWHI,y
-  adc #0
-  sta MP+1
-  lda MXL
-  and #15
-  clc
-  adc MD
-  and #16
-  sta MC0              \ into a second column
-  lda MYL
-  and #15
-  clc
-  adc MT2
-  and #16
-  sta MC1
-  ldy #43
-  jsr see
-  bcs cell
-  lda MC0
-  beq c1
-  iny
-  jsr see
-  bcs cell
-c1: lda MC1
-  beq blocks
-  ldy #85
-  jsr see
-  bcs cell
-  lda MC0
-  beq blocks
-  iny
-  jsr see
-  bcs cell
-blocks: ldy #0
-  lda H_BLOCKCOUNT
-  beq none
-  sta MT
-loop: lda H_BLOCKS,y   \ its x - ours: -15 .. width - 1
-  sec
-  sbc MXL
-  tax
-  lda H_BLOCKS+1,y
-  sbc MXH
-  beq right
-  cmp #$FF
-  bne next
-  cpx #$F1             \ high byte FF: at most 15 pixels to the left
-  bcc next
-  bcs inx1
-right: cpx MD
-  bcc inx1
-  bne next
-inx1: lda H_BLOCKS+2,y
-  sec
-  sbc MYL
-  tax
-  lda H_BLOCKS+3,y
-  sbc MYH
-  beq down
-  cmp #$FF
-  bne next
-  cpx #$F1
-  bcs is
-  bcc next
-down: cpx MT2
-  bcc is
-  bne next
-is: sty MCOL
-  lda #$FF
-  sta MROW
-  ldx MSX
-  sec
-  rts
-next: iny
-  iny
-  iny
-  iny
-  dec MT
-  bne loop
-none: ldx MSX
-  clc
-  rts
-see: lda (MP),y
-  tax
-  lda MSOLID,x
-  asl a
-  rts
-cell: cpy #85
-  bcc r
-  inc MROW
-r: tya
+CODE AHITS \ intersect a rectangle up to 16 pixels wide and high
+  sta RECT_WIDTH
+  sty RECT_HEIGHT
+  .fast RAY-RECTANGLE r3-areas-rect.fth lda MD
   lsr a
-  bcs l
-  inc MCOL
-l: ldx MSX
-  sec
   rts
 END-CODE
 CODE ASEARCH \ 7210 .. = MXL .. MYH: the box for AFINDS. A, Y = width, height
@@ -227,21 +70,10 @@ END-CODE
 CODE ABEAMED \ a ray or wave meets X: 3 lives, and up
   .fast BEAMED beamed.fth rts   \ the rule: forth/stitch/beamed.fth
 END-CODE
-CODE ARAY \ the ray in slot X
-  jsr AFLIES
-  .fast RAY-FALLS areas-ufo.fth jmp seen
-seen: jsr ASEEN
-  lda #$FC
-  tay
-  jsr APUT
-  lda #7
-  tay
-  jsr AHITS
-  bcc open
+CODE CELL_IS_BREAKABLE
   ldy MROW
-  bmi block
-  lda MROWLO,y         \ the cell itself
   clc
+  lda MROWLO,y
   adc MCOL
   sta MP
   lda MROWHI,y
@@ -251,56 +83,11 @@ seen: jsr ASEEN
   lda (MP),y
   tay
   lda ABREAKS,y
-  beq gone             \ it does not break
-  ldy ABREAKN
-  cpy #4
-  bcs waits
-  inc ABREAKN
-  lda MCOL
-  sta ABREAKC,y
-  lda MROW
-  sta ABREAKR,y
-gone: lda #14          \ oLaserExplode, sndSmallExplode
-  sta OLDNOISE
-  lda #35
-  ldy #0
-  jsr AFX_AT
-  jmp MREMOVE
-waits: rts
-block: lda ABREAKB
-  bne waits
-  ldy MCOL
-  iny
-  sty ABREAKB
-  bne gone
-open: stx AREC         \ the first creature that it touches; a damsel only if there is no other
-  lda #8
-  tay
-  jsr ASEARCH
-  lda #$FF
-  sta ADAMSEL
-one: jsr AFINDS
-  bcc last
-  lda OTYPE,x
-  cmp #AT_UFO
-  beq one
-  cmp #$E3             \ a ghost feels nothing
-  beq one
-  cmp #MT_CAVEMAN      \ nor one from the ice: ATHAW of area-cold.fth
-  beq one
-  cmp #MT_DAMSEL
-  bne hit
-  lda ADAMSEL
-  bpl one
-  stx ADAMSEL
-  bmi one
-last: ldx ADAMSEL
-  bmi miss
-hit: jsr ABEAMED
-  ldx AREC
-  bpl gone             \ an actor slot is 0 to 63
-miss: ldx AREC
   rts
+END-CODE
+FAST-WORDS areas-ufo.fth
+CODE ARAY
+  .fast LASER-STEP r3-areas-ufo.fth rts
 END-CODE
 CODE ABURSTS \ an explosion 8 right of and below MXL, MYL. X stays
   stx AREC
@@ -455,111 +242,8 @@ CODE AMIDDLE \ MXL .. MYH = its place, rounded, to the even pixel at a half; MST
   jsr APLACE
   .fast ROUND-WAVE-POSITION rare-areas-ufo.fth rts
 END-CODE
-CODE ANEAREST \ of the enemies the nearest to the place in AMIDDLE; ours is AREC. Carry set: MDX, MDY = its x, y + 8 - ours; clear: there is none
-  lda #$FF             \ no best yet: MW0, MW1, MB = its distance squared, MFX, MFY = x + y of it, more than the distance; MCR = its slot
-  sta MW0
-  sta MW1
-  sta MB
-  sta MFX
-  sta MFY
-  sta MCR
-  ldy #0
-loop: cpy MCOUNT
-  bcc one
-  jmp over
-one: ldx MORDER,y
-  iny
-  sty MCT
-  ldy OTYPE,x
-  cpy #MT_DAMSEL
-  beq far
-  cpy #$E3             \ the ghost is none, nor are bones that wait
-  beq far
-  cpy #MT_FAKEBONES
-  beq far
-  lda ABOX,y           \ gone, or no creature
-  beq far
-  sec
-  lda OXL,x
-  sbc MXL
-  sta MAX
-  lda OXH,x
-  sbc MXH
-  sta MC0
-  bpl xp
-  sec
-  lda #0
-  sbc MAX
-  sta MAX
-  lda #0
-  sbc MC0
-  sta MC0
-xp: lda MFX
-  cmp MAX
-  lda MFY
-  sbc MC0
-  bcc far
-  lda OYL,x            \ carry is set
-  sbc MYL
-  sta MAY
-  lda OYH,x
-  sbc MYH
-  sta MC1
-  bpl yp
-  sec
-  lda #0
-  sbc MAY
-  sta MAY
-  lda #0
-  sbc MC1
-  sta MC1
-yp: lda MFX
-  cmp MAY
-  lda MFY
-  sbc MC1
-  bcc far
-  lda #0
-  sta MV0
-  sta MV1
-  sta MCL
-  lda MAX
-  ldy MC0
-  jsr square
-  lda MAY
-  ldy MC1
-  jsr square
-  lda MV0              \ of two that are as near the first
-  cmp MW0
-  lda MV1
-  sbc MW1
-  lda MCL
-  sbc MB
-  bcs far
-  lda MV0
-  sta MW0
-  lda MV1
-  sta MW1
-  lda MCL
-  sta MB
-  stx MCR
-  clc
-  lda MAX
-  adc MAY
-  sta MFX
-  lda MC0
-  adc MC1
-  sta MFY
-far: ldy MCT
-  jmp loop
-over: ldx MCR
-  bmi none
-  .fast AIM-AT-NEAREST rare-areas-ufo.fth ldx AREC
-  sec
-  rts
-none: ldx AREC
-  clc
-  rts
-square: sta $5205      \ MV0, MV1, MCL + (A + 256 * Y) squared; Y = 0 .. 3
+CODE WAVE_SQUARE
+  sta $5205      \ MV0, MV1, MCL + (A + 256 * Y) squared; Y = 0 .. 3
   sta $5206
   clc
   lda MV0
@@ -584,6 +268,16 @@ s1: tya
   sta MCL
 s2: rts
 squares: .byte 0 1 4 9
+END-CODE
+FAST-WORDS rare-areas-ufo.fth
+CODE ANEAREST
+  .fast WAVE-NEAREST r3-areas-ufo.fth lda MCR
+  asl a
+  bcc found
+  clc
+  rts
+found: sec
+  rts
 END-CODE
 CODE ATWICE \ twice as fast
   asl OVXL,x
@@ -615,34 +309,8 @@ none: lda MTIME,x      \ nobody is there: on as before
 r: sta OVXH,x
 on: rts
 END-CODE
-CODE WAVE_MOVES \ 256ths of x and y: MSTAT, OHP; the game's pictures have OTIMERH and OYF
-  clc
-  lda MSTAT,x
-  adc OVXL,x
-  sta MSTAT,x
-  ldy #0
-  lda OVXH,x
-  bpl p
-  dey
-p: adc OXL,x
-  sta OXL,x
-  tya
-  adc OXH,x
-  sta OXH,x
-  clc
-  lda OHP,x
-  adc OVYL,x
-  sta OHP,x
-  ldy #0
-  lda OVYH,x
-  bpl q
-  dey
-q: adc OYL,x
-  sta OYL,x
-  tya
-  adc OYH,x
-  sta OYH,x
-  rts
+CODE WAVE_MOVES
+  .fast GLIDE-WAVE r3-areas-ufo.fth rts
 END-CODE
 CODE WAVE_BOX \ A = number of its size: MXL .. MYH = the corner of its box, MT = half its side
   tay
@@ -651,47 +319,10 @@ CODE WAVE_BOX \ A = number of its size: MXL .. MYH = the corner of its box, MT =
   .fast WAVE-BOX-ORIGIN rare-areas-ufo.fth rts
 sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
 END-CODE
-CODE WAVE_HITS \ it hurts all in its box. Carry set: a damsel too, she is the last. X stays
-  lda MT
-  asl a
-  tay
-  stx AREC
-  jsr ASEARCH
-  lda #$FF
-  sta MFX              \ slot of a damsel in it; ADAMSEL lies in the records of the temple's creatures
-one: jsr AFINDS
-  bcc last
-  lda OTYPE,x
-  cmp #AT_ALIENBOSS
-  beq one
-  cmp #$E3             \ a ghost feels nothing
-  beq one
-  cmp #MT_CAVEMAN
-  bne c1
-  lda AREA_NUMBER      \ nor one from the ice: ATHAW of area-cold.fth
-  cmp #2
-  beq one
-c1: lda OTYPE,x
-  cmp #MT_FAKEBONES
-  beq one
-  cmp #MT_DAMSEL
-  bne hit
-  stx MFX
-  beq one
-hit: tya
-  pha
-  jsr ABEAMED
-  pla
-  tay
-  jmp one
-last: ldx MFX
-  bmi none
-  jsr ABEAMED
-  ldx AREC
-  sec
-  rts
-none: ldx AREC
-  clc
+MC1 CONSTANT WAVE_HIT_LADY
+CODE WAVE_HITS
+  .fast WAVE-STRIKES r3-areas-ufo.fth lda WAVE_HIT_LADY
+  lsr a
   rts
 END-CODE
 CODE AWAVE \ the boss's wave in slot X: towards the hero, 2 a step; it hurts all others that it meets, and a damsel ends it. And the sceptre's: AHISWAY

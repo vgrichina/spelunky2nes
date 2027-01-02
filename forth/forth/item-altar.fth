@@ -104,132 +104,57 @@ CODE KA-CELL ( pixel -- cell ) \ a level is less than 1,024 wide
   sta 1,x
   rts
 END-CODE
-CODE KA-X ( slot -- slot x )
-  ldy 0,x
-  lda OXL,y
-  pha
-  lda OXH,y
-  tay
-  pla
-  jmp KA_PUSH
-END-CODE
-CODE KA-Y ( slot -- slot y )
-  ldy 0,x
-  lda OYL,y
-  pha
-  lda OYH,y
-  tay
-  pla
-  jmp KA_PUSH
-END-CODE
+: KA-X ( slot -- slot x ) DUP IG-X@ ;
+: KA-Y ( slot -- slot y ) DUP IG-Y@ ;
 CODE KA_BANK19 ( .. reason -- ) \ IG-SPECIAL-TICK in item-step.fth
   lda #$93
   ldy #$F6
   jmp IG_FAR
 END-CODE
 \ --- the altar: oEnemy.gml:191-229, oDamsel.gml:362-398 ---
-CODE KA-NEXT ( -- slot|-1 ) \ the next in the order that has lain on it for its time; those before it are counted
-  stx IG_TMP
-loop: ldy IG_J
-  cpy IG_CREATURES
-  bcc more
-  lda #$FF
-  tay
-  bne give
-more: inc IG_J
-  ldx IG_CORDER,y
-  cpx IG_HELD
-  beq loop
-  .fast LIES? item-lies.fth lda IG_R     \ his middle is so much to the right of his place, and his feet 8 more under it
-  bmi loop
-  lda IG_R
-  clc
-  adc OXL,x
-  sta IG_X
-  lda OXH,x
-  adc #0
-  jsr cell
-  sec
-  sbc KA_COL
-  cmp #2
-  bcs loop
-  lda IG_R
-  clc
-  adc #8
-  adc OYL,x
-  sta IG_X
-  lda OYH,x
-  adc #0
-  jsr cell
-  cmp KA_ROW
-  bne loop
-  stx IG_R
-  ldy #6
-find: lda KA_BODIES,y
-  cmp IG_R
-  beq known
-  dey
-  dey
-  bpl find
-  ldy #6
-free: lda KA_BODIES,y
-  cmp #$FF
-  beq new
-  dey
-  dey
-  bpl free
-again: jmp loop         \ more than four at once: he waits
-new: txa
-  sta KA_BODIES,y
-  lda #20
-  bne count
-known: lda KA_BODIES+1,y
-  and #127
-  beq over
-count: sec
-  sbc #1
-  ora #128             \ he lies there in this step too
-  sta KA_BODIES+1,y
-  bne again
-over: lda #$FF
-  sta KA_BODIES,y
-  dec IG_J             \ he is going to leave the order
+CODE KA_LIES_AT ( slot -- )
+  ldy 0,x
+  inx
+  inx
   txa
-  ldy #0
-give: ldx IG_TMP
-  jmp KA_PUSH
-cell: lsr a
-  ror IG_X
-  lsr a
-  ror IG_X
-  lda IG_X
-  lsr a
-  lsr a
+  pha
+  tya
+  tax
+  .fast LIES? item-lies.fth pla
+  tax
   rts
 END-CODE
-CODE KA-LEFT ( -- ) \ who does not lie there any more is forgotten
-  lda KA_BODIES
-  and KA_BODIES+2
-  and KA_BODIES+4
-  and KA_BODIES+6
-  bpl scan
-  lda KA_BODIES+1
-  ora KA_BODIES+3
-  ora KA_BODIES+5
-  ora KA_BODIES+7
-  bpl done
-scan: ldy #6
-loop: lda KA_BODIES+1,y
-  bmi stays
-  lda #$FF
-  sta KA_BODIES,y
-stays: and #127
-  sta KA_BODIES+1,y
-  dey
-  dey
-  bpl loop
-done: rts
-END-CODE
+LIST: KA-ON-ALTAR? ( slot -- slot f )
+  DUP KA_LIES_AT
+  IG_R C@ FF = IF 0 EXIT THEN
+  KA-X IG_R C@ + KA-CELL KA_COL C@ - 2 U<
+  OVER IG-Y@ IG_R C@ + 8 + KA-CELL KA_ROW C@ = AND ;
+LIST: KA-BODY-AT ( slot -- addr|0 )
+  KA_BODIES 6 + BEGIN
+    2DUP C@ = IF SWAP DROP EXIT THEN
+    2 - DUP KA_BODIES U<
+  UNTIL 2DROP 0 ;
+LIST: KA-WAIT ( slot -- ready )
+  DUP KA-BODY-AT DUP 0= IF
+    DROP FF KA-BODY-AT DUP 0= IF 2DROP 0 EXIT THEN
+    SWAP OVER C! 14
+  ELSE SWAP DROP DUP 1+ C@ 7F AND THEN
+  DUP IF 1- 80 OR SWAP 1+ C! 0 ELSE DROP FF SWAP C! -1 THEN ;
+LIST: KA-NEXT ( -- slot|-1 )
+  BEGIN IG_J C@ IG_CREATURES C@ U< WHILE
+    IG_J C@ IG_CORDER + C@
+    IG_J C@ 1+ IG_J C!
+    DUP IG_HELD C@ = 0= IF
+      KA-ON-ALTAR? IF DUP KA-WAIT IF
+        IG_J C@ 1- IG_J C! EXIT
+      THEN THEN
+    THEN DROP
+  REPEAT -1 ;
+LIST: KA-LEFT ( -- )
+  KA_BODIES 6 + BEGIN
+    DUP 1+ C@ DUP 80 AND 0= IF OVER FF SWAP C! THEN
+    7F AND OVER 1+ C! 2 - DUP KA_BODIES U<
+  UNTIL DROP ;
 IG_R CONSTANT WORTH_WHO  IG_R 1 + CONSTANT WORTH_STATE
 CODE KA_VALUES
   .fast BODY-WORTH bodyworth.fth rts   \ the rule: forth/stitch/bodyworth.fth
@@ -245,161 +170,77 @@ CODE KA-WORTH ( slot -- slot halves ) \ half as much if he is dead, and she alwa
   ldy #0
   jmp KA_PUSH
 END-CODE
-CODE KA-OUT ( slot -- )
-  stx IG_TMP
-  lda 0,x
-  tax
-  lda #0
-  sta OTYPE,x
-  sta OFL,x
-  sta OANIM,x
-  stx IG_R
-  ldy #0
-  ldx #0
-loop: cpy IG_CREATURES
-  bcs over
-  lda IG_CORDER,y
-  iny
-  cmp IG_R
-  beq loop
-  sta IG_CORDER,x
-  inx
-  bne loop
-over: stx IG_CREATURES
-  ldx IG_TMP
-  inx
-  inx
-  rts
-END-CODE
+LIST: KA-OUT ( slot -- )
+  0 OVER OTYPE + C! 0 OVER OFL + C! 0 OVER OANIM + C!
+  DUP IG_R C! 0 0
+  BEGIN DUP IG_CREATURES C@ U< WHILE
+    DUP IG_CORDER + C@ >R 1+
+    R@ IG_R C@ = IF R> DROP ELSE
+      OVER IG_CORDER + R> SWAP C! SWAP 1+ SWAP
+    THEN
+  REPEAT DROP SWAP DROP IG_CREATURES C! ;
 : KA-AWAY DUP ITEM-GAME-DETACH KA-OUT ; \ ( slot -- ) a creature leaves the level, and that is no kill
-CODE KA-GIFT ( n -- type ) \ scrGetFavorMsg.gml: from the n-th on the first that he does not have
-  lda #8
-  sta IG_R+1
-loop: lda 0,x
-  and #7
-  tay
-  lda gifts,y
-  sta IG_SIDE
+CODE KA_GIFTS
+  .byte IT_CAPEPICKUP IT_GLOVES IT_SPECTACLES IT_MITT IT_SPRINGSHOES IT_SPIKESHOES IT_PASTE IT_COMPASS
+END-CODE
+CODE KA-GIFT-OWNED? ( type -- f )
+  lda 0,x
   jsr IG_GEAR_MASK
   and H_GEAR_LO,y
-  bne next
-  lda IG_SIDE
-  cmp #IT_CAPEPICKUP
-  bne found
-  lda H_GEAR_LO        \ no cape with the jetpack
-  and #HG_JET
-  beq cape
-next: inc 0,x
-  dec IG_R+1
-  bne loop
-  lda H_GEAR_LO
-  and #HG_JET
-  bne box
-  lda #IT_JETPACK
-  bne found
-box: lda #IT_BOMBBOX
-  bne found
-cape: lda IG_SIDE
-found: sta 0,x
+  sta 0,x
   lda #0
   sta 1,x
   rts
-gifts: .byte IT_CAPEPICKUP IT_GLOVES IT_SPECTACLES IT_MITT IT_SPRINGSHOES IT_SPIKESHOES IT_PASTE IT_COMPASS
 END-CODE
-CODE KA-GHOST? ( -- f )
-  ldy IG_CREATURES
-loop: dey
-  bmi none
-  stx IG_TMP
-  ldx IG_CORDER,y
-  lda OTYPE,x
-  ldx IG_TMP
-  cmp #$E3
-  bne loop
-  lda #$FF
-  tay
-  jmp KA_PUSH
-none: lda #0
-  tay
-  jmp KA_PUSH
-END-CODE
-CODE KA-HEAD ( type -- f ) \ of a thing in the level's list: IG_X, IG_Y = left and upper edge of its cell
-  lda #<THINGS
-  sta PTR
-  lda #>THINGS
-  sta PTR+1
-loop: ldy #0
-  lda (PTR),y
-  beq none
-  cmp 0,x
-  beq found
-  clc
-  lda PTR
-  adc #4
-  sta PTR
-  bcc loop
-  inc PTR+1
-  bne loop
-found: iny
-  lda (PTR),y
-  jsr pixels
-  sta IG_X+1
-  lda IG_R
-  sta IG_X
-  iny
-  lda (PTR),y
-  jsr pixels
-  sta IG_Y+1
-  lda IG_R
-  sta IG_Y
-  lda #$FF
-none: sta 0,x
-  sta 1,x
-  rts
-pixels: sta IG_R
-  lda #0
-  .rep 4
-  asl IG_R
-  rol a
-  .end
-  rts
-END-CODE
+LIST: KA-GIFT ( n -- type )
+  8 BEGIN DUP WHILE
+    OVER 7 AND ['] KA_GIFTS 2 + + C@
+    DUP KA-GIFT-OWNED? 0= IF
+      DUP IT_CAPEPICKUP = H_GEAR_LO C@ HG_JET AND 0= 0= AND 0= IF
+        >R 2DROP R> EXIT
+      THEN
+    THEN DROP
+    SWAP 1+ SWAP 1-
+  REPEAT 2DROP
+  H_GEAR_LO C@ HG_JET AND IF IT_BOMBBOX ELSE IT_JETPACK THEN ;
+LIST: KA-GHOST? ( -- f )
+  IG_CREATURES C@ BEGIN DUP WHILE
+    1- DUP IG_CORDER + C@ IG-TYPE@ E3 = IF DROP -1 EXIT THEN
+  REPEAT DROP 0 ;
+LIST: KA-HEAD ( type -- f )
+  THINGS PTR !
+  BEGIN PTR @ C@ DUP WHILE
+    OVER = IF
+      DROP PTR @ 1+ C@ 10 * IG_X !
+      PTR @ 2 + C@ 10 * DUP IG_Y ! FF AND IG_R C!
+      -1 EXIT
+    THEN 4 PTR +!
+  REPEAT 2DROP 0 ;
 DECIMAL
 : KA-GIVES ( type -- 20 ) \ over the right half
   KA_COL C@ 1+ 16 * IG_Y @ 0 0 IG-TRY-NEW DROP 20 ;
 LIST: KA-LIFE ( -- 23 )
   KALI_GIFT C@ 1+ KALI_GIFT C!
   5 IG-ROLL 4 + H_HP @ + 99 MIN H_HP ! 23 ;
-KALI_FAVOR CONSTANT FAVOUR_LO  KALI_FAVOR 1 + CONSTANT FAVOUR_HI
-IG_BOMBS CONSTANT ALTAR_BOMBS  IG_BOMBS 1 + CONSTANT ALTAR_BOMBS_HI
-CODE KA_OWES \ carry clear: the favour is less than 32 for each gift
-  lda KALI_GIFT
-  lsr a
-  lsr a
-  lsr a
-  sta IG_TMP
-  lda KALI_GIFT
-  asl a
-  asl a
-  asl a
-  asl a
-  asl a
-  eor #$FF
-  sec
-  adc FAVOUR_LO        \ the carry of favour - 32 * gifts
-  lda FAVOUR_HI
-  sbc IG_TMP
-  rts
-END-CODE
-CODE KA_FAVOUR
-  .fast FAVOUR-SAYS favour.fth rts   \ the rule: forth/stitch/favour.fth
-END-CODE
-LIST: KA_DECIDES ( -- say ) KA_FAVOUR IG_TMP C@ ;
+LIST: KA-PLENTY ( -- say )
+  KALI_GIFT C@ 3 U< 0= IF
+    KALI_FAVOR @ KALI_GIFT C@ 32 * U< IF 24 ELSE 23 THEN EXIT
+  THEN
+  IG_BOMBS @ 80 U< IF 3 KALI_GIFT C! 99 IG_BOMBS C! 22 ELSE 23 THEN ;
+LIST: KA_DECIDES ( -- say )
+  KALI_FAVOR @ DUP 0< IF -16 > IF 16 ELSE 15 THEN EXIT THEN
+  DUP 64 U< 0= IF DROP KA-PLENTY EXIT THEN
+  DUP 0= IF DROP 17 EXIT THEN
+  DUP 32 U< 0= IF
+    DROP KALI_GIFT C@ 2 U< IF 2 KALI_GIFT C! 20 ELSE 21 THEN EXIT
+  THEN
+  16 U< IF 18 EXIT THEN
+  KALI_GIFT C@ IF 19 ELSE 1 KALI_GIFT C! 20 THEN ;
 LIST: KA-SAYS ( -- say ) \ scrGetFavorMsg.gml
   KA_DECIDES
   DUP 23 = IF DROP KA-LIFE EXIT THEN
   DUP 20 = IF DROP KALI_GIFT C@ 2 = IF IT_KAPALA ELSE 8 IG-ROLL KA-GIFT THEN KA-GIVES THEN ;
-: KA-SACRIFICES
+LIST: KA-SACRIFICES
   0 IG_J C!
   BEGIN KA-NEXT DUP -1 = 0= WHILE
     IG_J C@ >R
@@ -414,18 +255,10 @@ LIST: KA-SPIDERS \ oKaliHead.gml 2_0
     224 IG_X @ IG_Y @ 4 IG-ROLL 4 IG-ROLL - 256 * -1 3 IG-ROLL - 256 * MOBS-ITEM-SPAWN DROP
     IG_I @ 1- DUP IG_I ! 0= UNTIL ;
 HEX
-CODE KA_UNRESERVE
-  ldy #$3F
-slot: lda OTYPE,y
-  cmp #GHOST_RESERVED
-  beq release
-  dey
-  bpl slot
-  rts
-release: lda #0
-  sta OTYPE,y
-  rts
-END-CODE
+LIST: KA_UNRESERVE
+  40 BEGIN DUP WHILE
+    1- DUP OTYPE + C@ GHOST_RESERVED = IF 0 SWAP OTYPE + C! EXIT THEN
+  REPEAT DROP ;
 DECIMAL
 LIST: KA-GHOST \ beside the picture of the original, half way up
   KA_UNRESERVE
@@ -438,99 +271,40 @@ LIST: KA-GHOST \ beside the picture of the original, half way up
   KALI_SEEN C@ 1+ KALI_SEEN C! ;
 \ --- the idol: oGoldIdol.gml, oPlayer1.gml:1493, 2342-2360 ---
 HEX
-CODE KA-IDOL ( -- slot|-1 )
-  stx IG_TMP
-  ldy IG_COUNT
-loop: dey
-  bmi none
-  ldx IG_ORDER,y
-  lda OTYPE,x
-  cmp #IT_GOLDIDOL
-  bne loop
-  lda OSTATUS,x
-  bmi loop
-  lda OFL,x
-  and #32              \ buried
-  bne loop
-  txa
-  ldy #0
-  beq give
-none: lda #$FF
-  tay
-give: ldx IG_TMP
-  jmp KA_PUSH
-END-CODE
-CODE KA-WANTED? ( slot -- slot f ) \ the shopkeeper buys it: it is on his floor, less than 80 from him, and he is calm
-  stx IG_TMP
+LIST: KA-IDOL ( -- slot|-1 )
+  IG_COUNT C@ BEGIN DUP WHILE
+    1- DUP IG_ORDER + C@
+    DUP IG-TYPE@ IT_GOLDIDOL = IF
+      DUP IG-STATUS@ 80 AND OVER OFL + C@ 20 AND OR 0= IF SWAP DROP EXIT THEN
+    THEN DROP
+  REPEAT DROP -1 ;
+LIST: KA-CALM-KEEPER ( -- slot|-1 )
+  IG_SHOP C@ 80 AND IG_THIEF C@ OR IG_MURDER C@ OR IF -1 EXIT THEN
+  IG_CREATURES C@ BEGIN DUP WHILE
+    1- DUP IG_CORDER + C@
+    DUP IG-TYPE@ IT_SHOPKEEPER = OVER OXF + C@ 0= AND IF SWAP DROP EXIT THEN DROP
+  REPEAT DROP -1 ;
+CODE KA-FLOOR ( col row -- kind )
+  lda 2,x
   ldy 0,x
-  sty IG_R
-  lda IG_SHOP
-  bmi no
-  lda IG_THIEF
-  ora IG_MURDER
-  bne no
-  ldy IG_CREATURES
-loop: dey
-  bmi no
-  ldx IG_CORDER,y
-  lda OTYPE,x
-  cmp #IT_SHOPKEEPER
-  bne loop
-  lda OXF,x
-  bne loop
-  ldy IG_R
-  sec
-  lda OXL,y
-  sbc OXL,x
-  sta IG_X
-  lda OXH,y
-  sbc OXH,x
-  beq right
-  cmp #$FF
-  bne no
-  lda #0
-  sec
-  sbc IG_X
-  beq no
-  sta IG_X
-right: lda IG_X
-  cmp #80
-  bcs no
-  lda OXL,y
-  sta IG_X
-  lda OXH,y
-  jsr cell
-  pha
-  lda OYL,y
-  clc
-  adc #4
-  sta IG_X
-  lda OYH,y
-  adc #0
-  jsr cell
-  tay
-  pla
   jsr CELL_PTR
-  bcc no
+  bcc empty
   ldy #0
   lda (PTR),y
-  cmp #IK_SHOPSMOOTH
-  bne no
-  lda #$FF
-  bne give
-no: lda #0
-give: ldx IG_TMP
-  tay
-  jmp KA_PUSH
-cell: lsr a
-  ror IG_X
-  lsr a
-  ror IG_X
-  lda IG_X
-  lsr a
-  lsr a
+  jmp done
+empty: lda #0
+done: inx
+  inx
+  sta 0,x
+  lda #0
+  sta 1,x
   rts
 END-CODE
+LIST: KA-WANTED? ( slot -- slot f )
+  KA-CALM-KEEPER DUP -1 = IF DROP 0 EXIT THEN
+  IG-X@ OVER IG-X@ - IG-ABS 50 U< IF
+    KA-X KA-CELL OVER IG-Y@ 4 + KA-CELL KA-FLOOR IK_SHOPSMOOTH =
+  ELSE 0 THEN ;
 DECIMAL
 : KA-SKULL? ( -- f ) IG_AREA C@ 1 = IF 32480 C@ 2 AND ELSE 0 THEN ; \ $7EE0: in a graveyard the idol is oCrystalSkull
 : KA-FIVES ( -- n ) IG_AREA C@ 1+ KA-SKULL? IF 3 * THEN ;           \ its price, in 5000
@@ -539,34 +313,15 @@ LIST: KA-PAID ( slot -- )
   IG_COLLECT_COUNTER C@ 20 + 100 MIN IG_COLLECT_COUNTER C! IG-MARK-DEAD ;
 : KA-MOVED ( slot -- slot ) 1 OVER OFRAME + C! ; \ its trigger is gone
 HEX
-CODE KA_INWAY ( column row -- f ) \ is it a way out? Also the open second one, game-beasts.fth: oXMarket and oXGold are oExits too
-  lda 0,x
-  ldy 2,x
-  inx
-  inx
-  cpy KA_EXIT
-  bne second
-  cmp KA_EXIT+1
-  beq yes
-second: cpy $67FD
-  bne no
-  cmp $67FE
-  bne no
-  lda $67FF            \ 0: none, bit 7: still closed
-  beq no
-  bpl yes
-no: lda #0
-  beq give
-yes: lda #$FF
-give: sta 0,x
-  sta 1,x
-  rts
-END-CODE
+LIST: KA_INWAY ( column row -- f )
+  2DUP KA_EXIT 1+ C@ = SWAP KA_EXIT C@ = AND IF 2DROP -1 EXIT THEN
+  67FE C@ = SWAP 67FD C@ = AND
+  67FF C@ DUP 0= 0= SWAP 80 AND 0= AND AND ;
 DECIMAL
 : KA-HELD ( slot -- ) \ in his hands
   DUP OFRAME + C@ 0= IF KA-MOVED 100 HEAD_TIME C! THEN
   H_DEAD @ 0= H_X @ KA-CELL H_Y @ KA-CELL KA_INWAY AND IF KA-PAID KA-FIVES IDOLOUT C! KA-SKULL? IF 255 32273 +! THEN ELSE DROP THEN ; \ XCOUNTS+1: one idol less, one skull more
-: KA-IDOLS
+LIST: KA-IDOLS
   KA-IDOL DUP -1 = IF DROP EXIT THEN
   DUP IG_HELD @ = IF KA-HELD EXIT THEN
   KA-WANTED? IF KA-PAID 25 IG_SAY C! EXIT THEN
@@ -690,7 +445,7 @@ LIST: ALTAR_BLAST \ oExplosion.gml 4_521: it breaks, and each of three rocks com
   3 IG_LOOT ! BEGIN
     3 IG-ROLL 0= IF IT_ROCK BL_STATE @ BL-SCATTER BL_STATE 2 + @ BL-SCATTER 0 0 IG-TRY-NEW DROP THEN
     IG_LOOT @ 1- DUP IG_LOOT ! 0= UNTIL ;
-: ALTAR-WORK
+LIST: ALTAR-WORK
   0 IG_AGE_PHASE C!
   KA_COL C@ IF KA_FALL C@ 0= IF KA-SACRIFICES THEN THEN
   KALI_DARK C@ DUP 127 AND KALI_DARK C! 128 AND >R

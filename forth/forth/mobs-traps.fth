@@ -33,15 +33,24 @@ E CONSTANT TY          \ 2 bytes
 2C CONSTANT TMARK      \ 12 bytes: fires in this step
 38 CONSTANT TLOADED    \ how many are loaded
 39 CONSTANT TW
+14 CONSTANT T_SAVED_X
+15 CONSTANT T_RIGHT
+13 CONSTANT T_OFFSET
+16 CONSTANT T_BLOCK_X
+0 CONSTANT T_BLOCK_Y
+3A CONSTANT T_GAP
+2B CONSTANT T_ARROW
+7FF4 CONSTANT T_BOULDER_X
+7FF6 CONSTANT T_BOULDER_Y
+7FF8 CONSTANT T_BOULDER_VX
+7FFA CONSTANT T_BOULDER_VY
+7FFF CONSTANT T_BOULDER_ON
 
 CODE TMARKROWS \ TROWS from the traps
   lda #0
   sta TLOADED
-  ldx #3
+  ldx #15
 clear: sta TROWS,x
-  sta TROWS+4,x
-  sta TROWS+8,x
-  sta TROWS+12,x
   dex
   bpl clear
   ldx TCOUNT
@@ -95,7 +104,7 @@ CODE TROWAT \ A, TY+1 = 16 * row of trap Y
   .end
   rts
 END-CODE
-CODE TBEAM \ measure the beam of trap TI; X stays
+CODE T_MEASURE_TILES \ scan up to six cells in the direction of the beam
   stx MI
   ldx TI
   ldy TROW,x           \ MP + y = the trap's cell
@@ -106,14 +115,13 @@ CODE TBEAM \ measure the beam of trap TI; X stays
   lda #0
   sta TK
   lda TCOL,x
+  sta T_RIGHT          \ bit 7: to the right
   and #$7F
   clc
   adc #43
   tay
-  lda TCOL,x
-  sta TU               \ bit 7: to the right
 go: iny
-  bit TU
+  bit T_RIGHT
   bmi on
   dey
   dey
@@ -133,137 +141,32 @@ wall: lda TK           \ 16 * free cells, but at least 1
   bne wide
   lda #1
 wide: sta TK
-  ldx TI
-  jsr TPIXEL
-  ldy TI
-  jsr TROWAT
-  sec                  \ blocks with y between here and here + 15
-  sbc #7
-  sta TY
-  bcs t1
-  dec TY+1
-t1: lda H_BLOCKCOUNT
-  sta TN
-block: dec TN
-  bmi blocks
-  lda TN
-  asl a
-  asl a
-  tay
-  sec
-  lda H_BLOCKS+2,y
-  sbc TY
-  tax
-  lda H_BLOCKS+3,y
-  sbc TY+1
-  bne block
-  cpx #16
-  bcs block
-  ldx TI
-  lda TCOL,x
-  bpl bl
-  sec                  \ block's x - (c + 16)
-  lda H_BLOCKS,y
-  sbc TC
-  tax
-  lda H_BLOCKS+1,y
-  sbc TC+1
-  jmp less16
-bl: sec                \ c - 16 - block's x
-  lda TC
-  sbc H_BLOCKS,y
-  tax
-  lda TC+1
-  sbc H_BLOCKS+1,y
-less16: sta TU
-  txa
-  sec
-  sbc #16
-  tax
-  lda TU
-  sbc #0
-  beq front
-  cmp #$FF
-  bne block
-  cpx #$F2             \ -14 .. -1: it covers the start
-  bcc block
-  ldx #1
-front: cpx TK
-  bcs block
-  cpx #0
-  bne n0
-  inx
-n0: stx TK
-  jmp block
-blocks: ldx TI
-  lda TK
-  sta TSTATE,x
   ldx MI
   rts
 END-CODE
-CODE TTEST \ the box TB, TBW, TR0, TR1: mark the traps from TFROM on whose beam it touches; X stays
-  stx TSLOT
-  lda TFROM
-  sta TI
-loop: ldy TI
-  cpy TCOUNT
-  bcs out
-  lda TSTATE,y
-  beq next
-  bmi next
-  lda TROW,y
-  cmp TR0
-  bcc next
-  cmp TR1
-  beq in
-  bcs next
-in: lda TSTATE,y
-  cmp #$7F
-  bne measured
-  jsr TBEAM
-measured: ldx TI
+CODE T_POSITION
+  stx T_SAVED_X
+  ldx TI
   jsr TPIXEL
-  lda TSTATE,x
-  sta TW
   lda TCOL,x
-  bmi right
-  sec                  \ left end of the beam: column - width, or behind the trap
-  lda TC
-  sbc TW
-  sta TC
-  bcs r1
-  dec TC+1
-  bcc r1
-right: lda TC
-  clc
-  adc #16
-  sta TC
-  bcc r1
-  inc TC+1
-r1: sec                \ right end - start of the beam: 0 .. width of both - 2
-  lda TB
-  sbc TC
-  sta TU
-  lda TB+1
-  sbc TC+1
-  bne next
-  lda TW
-  clc
-  adc TBW
-  cmp TU
-  bcc next
-  beq next
-  lda #1
-  sta TMARK,x
-next: inc TI
-  bne loop
-out: ldx TSLOT
+  and #$80
+  sta T_RIGHT
+  ldy TI
+  jsr TROWAT
+  sta TY
+  ldx T_SAVED_X
   rts
+END-CODE
+CODE TBEAM
+  .fast MEASURE-BEAM r3-mobs2-traps.fth rts
+END-CODE
+CODE TTEST
+  .fast TEST-TRAPS r3-mobs2-traps.fth rts
 END-CODE
 CODE TSPAN \ A, Y = y of its upper end, TK = its height - 1: TR0, TR1. X stays
   sta TU
   sty TU+1
-  jsr row
+  jsr M_GRID_MULTIPLE
   sta TR0
   lda TU
   clc
@@ -271,14 +174,8 @@ CODE TSPAN \ A, Y = y of its upper end, TK = its height - 1: TR0, TR1. X stays
   ldy TU+1
   bcc low
   iny
-low: jsr row
+low: jsr M_GRID_MULTIPLE
   sta TR1
-  rts
-row: lsr a
-  .rep 3
-  lsr a
-  .end
-  ora MSIXTEEN,y
   rts
 END-CODE
 CODE TBOX \ slot X, Y = kind of box: TB .. TR1
@@ -310,22 +207,8 @@ t: lda MBH,y
   ldy TU+1
   jmp TSPAN
 END-CODE
-CODE TITEM \ slot X, a thing of the items' code: OWIDTH x OHEIGHT, most of them around their middle
-  lda OWIDTH,x
-  lsr a
-  sta TU
-  lda OWIDTH,x
-  sec
-  sbc #1
-  sta TBW
-  sec
-  sbc TU
-  clc
-  adc OXL,x
-  sta TB
-  lda OXH,x
-  adc #0
-  sta TB+1
+13 CONSTANT T_TOP
+CODE T_ITEM_TOP \ pixels of a resting item above its origin
   ldy #7               \ how much of it is above its middle: IG_PROFILE_OFFSET of the items
 off: lda low,y
   cmp OTYPE,x
@@ -339,26 +222,16 @@ off: lda low,y
   bcs even
   sbc #1               \ and the borrow
 even: lsr a
-  bpl up
+  bpl done
 odd: lda #0
   cpy #4
-  bcc up
+  bcc done
   lda #2
-up: sta TU
-  sec
-  lda OYL,x
-  sbc TU
-  sta TU
-  lda OYH,x
-  sbc #0
-  tay
-  lda OHEIGHT,x
-  sec
-  sbc #1
-  sta TK
-  lda TU
-  jmp TSPAN
+done: rts
 low: .byte $0C $1D $0B $37 $20 $1F $0D $1E \ chest, dice, crate, flare crate: 0; bomb bag, bomb box, locked chest, paste: 2
+END-CODE
+CODE TITEM
+  .fast ITEM-TRIGGER-BOX r3-mobs2-traps.fth rts
 END-CODE
 CODE TTHING \ slot X: does it set off a trap? X stays
   lda OFL,x
@@ -416,24 +289,19 @@ below: cpy #48
 far: sec
   rts
 END-CODE
-CODE TCHANGED \ the map has changed: beams are to be measured again, traps may be gone. A = $80: only the boulder has moved
-  sta TU
-  ldx TCOUNT
-trap: dex
-  bmi pairs
-  lda TSTATE,x
-  beq trap
-  bmi fired
-  lda TU
-  cmp #$80
-  bne again
-  jsr TROCKFAR
-  bcs trap
-again: lda #$FF         \ now sleepers count too
-  sta TALL
-  lda #$7F
-  sta TSTATE,x
-fired: ldy TROW,x
+A CONSTANT T_DIRTY_KIND
+2B CONSTANT TPAIR_INDEX
+2 CONSTANT T_PAIR_COL
+13 CONSTANT T_PAIR_DISTANCE
+K_ARROWLEFT CONSTANT TRAP_LEFT_KIND
+K_ARROWRIGHT CONSTANT TRAP_RIGHT_KIND
+CODE T_ROCK_FAR
+  ldx TI
+  jmp TROCKFAR
+END-CODE
+CODE T_TILE_KIND
+  ldx TI
+  ldy TROW,x
   lda MROWLO,y
   sta MP
   lda MROWHI,y
@@ -444,21 +312,11 @@ fired: ldy TROW,x
   adc #43
   tay
   lda (MP),y
-  cmp #K_ARROWLEFT
-  beq trap
-  cmp #K_ARROWRIGHT
-  beq trap
+  rts
+END-CODE
+CODE T_PAIR_COLUMN
+  ldx TPAIR_INDEX
   lda #0
-  sta TSTATE,x
-  beq trap
-pairs: ldx TPAIRS
-pair: dex
-  bmi out
-  ldy TPT,x
-  lda TSTATE,y
-  beq pair
-  bmi pair
-  lda #0               \ made already? Then it counts as a thing
   sta MP+1
   lda TPS,x
   asl a
@@ -472,18 +330,18 @@ pair: dex
   sta MP+1
   ldy #3
   lda (MP),y
-  bmi pair
-  ldy #1               \ its column
+  bmi made
+  ldy #1
   lda (MP),y
   sta TB
   lda TPT,x
   sta TI
-  tay
-  lda TSTATE,y
-  cmp #$7F
-  bne measured
-  jsr TBEAM
-measured: ldy TI
+  rts
+made: sta T_PAIR_COL
+  rts
+END-CODE
+CODE T_PAIR_GAP
+  ldy TI
   lda TCOL,y
   bmi right
   sec
@@ -493,121 +351,35 @@ right: and #$7F
   eor #$FF
   sec
   adc TB
-cells: asl a           \ the beam reaches it from 16 * cells - 13 on
+cells: asl a
   asl a
   asl a
   asl a
-  sec
-  sbc #13
-  cmp TSTATE,y
-  beq seen
-  bcs pair
-seen: lda #1
-  sta TMARK,y
-  bne pair
-out: rts
+  sta T_PAIR_DISTANCE
+  rts
 END-CODE
-CODE TARROW \ trap TI fires
+CODE TCHANGED
+  sta T_DIRTY_KIND
+  .fast TRAP-MAP-CHANGED r3-mobs2-traps.fth rts
+END-CODE
+CODE T_ALLOCATE
   lda #MT_ARROW
   jsr MALLOC
-  ldy TI
-  lda #$80
-  sta TSTATE,y
-  bcc full
-  stx TSLOT
-  .fast ARROW-FIELDS mobs-traps.fth tya
-  tax
-  jsr TPIXEL
-  ldx TSLOT
-  jsr TROWAT
-  ora #4
-  sta OYL,x
-  lda TY+1
-  sta OYH,x
-  lda TCOL,y
-  bpl left
-  lda #8               \ its speed, and how far from the trap it starts
-  ldy #18
-  bne off
-left: lda #$F8
-  ldy #$FE
-off: sta OVXH,x
-  tya
-  clc
-  adc TC
-  sta OXL,x
-  lda TC+1
-  adc #0
-  sta OXH,x
-  cpy #$80
-  bcc made
-  dec OXH,x
-made: jsr TMARKROWS    \ the traps after this one see the arrow already
-  lda TI
-  pha
-  clc
-  adc #1
-  sta TFROM
-  ldx TSLOT
-  jsr TTHING
-  pla
-  sta TI
+  bcs slot
+  ldx #$FF
+slot: stx TSLOT
   rts
-full: jmp TMARKROWS
+END-CODE
+CODE T_CHAIN
+  ldx TSLOT
+  jmp TTHING
+END-CODE
+CODE TARROW
+  .fast LAUNCH-ARROW r3-mobs2-traps.fth rts
 END-CODE
 CODE TSEE \ the rows from A, Y down TK lines: which traps see what is there?
   jsr TSPAN
   jmp TTEST
-END-CODE
-CODE AT_CLEAR \ no trap has seen anything yet. Z clear: the map or a trap has changed
-  lda #0
-  sta TFROM
-  ldx #11
-clear: sta TMARK,x
-  dex
-  bpl clear
-  lda #1
-  sta TALL
-  lda MDIRTY
-  ora TDIRTY
-  inx                  \ 0
-  stx TDIRTY
-  tay
-  rts
-END-CODE
-CODE AT_MOVES \ Z clear: he moves
-  lda H_VX
-  ora H_VX+1
-  ora H_VY
-  ora H_VY+1
-  rts
-END-CODE
-CODE AT_HERO
-  lda H_HALF
-  asl a
-  sec
-  sbc #1
-  sta TBW
-  lda H_X
-  clc
-  adc H_HALF
-  sta TB
-  lda H_X+1
-  adc #0
-  sta TB+1
-  lda TB
-  bne n1
-  dec TB+1
-n1: dec TB
-  lda H_Y
-  sec
-  sbc H_TOP
-  sta TU
-  lda H_Y+1
-  sbc #0
-  tay
-  .fast HERO-BOX-DEPTH mobs-traps.fth lda TU
-  jmp TSEE
 END-CODE
 CODE AT_BLOCKS
   ldx $7FDC        \ LOOSE
@@ -638,36 +410,6 @@ block: dex             \ push blocks that fall, collision with oMoveableSolid. $
   bpl block
 out: rts
 END-CODE
-CODE AT_BOULDER
-  lda $7FFF         \ the boulder too, if it moves: objects/oArrowTrapTest.gml, collision with oBoulder. Its place and speed: BL_STATE of item-altar.fth
-  beq out
-  lda $7FF8
-  ora $7FF9
-  ora $7FFA
-  ora $7FFB
-  beq out
-  lda #27
-  sta TBW
-  lda $7FF4
-  clc
-  adc #13
-  sta TB
-  lda $7FF5
-  adc #0
-  sta TB+1
-  lda $7FF6
-  sec
-  sbc #16
-  sta TU
-  lda $7FF7
-  sbc #0
-  tay
-  lda #31
-  sta TK
-  lda TU
-  jmp TSEE
-out: rts
-END-CODE
 CODE AT_THINGS
   ldx #63
 two: lda OFL,x
@@ -692,32 +434,19 @@ none: dex
   bpl two
   rts
 END-CODE
-CODE AT_SHOOT
-  ldy #0
-each: cpy TCOUNT
-  bcs done
-  lda TMARK,y
-  beq no
-  lda TSTATE,y
-  bmi no
-  sty TI
-  jsr TARROW
-  ldy TI
-no: iny
-  bne each
-done: rts
-END-CODE
 CODE TRAPS_STEP
-  stx MSAVE
+  txa                  \ not in MSAVE: T_ARROW and TPAIR_INDEX lie there
+  pha
   jsr go
-  ldx MSAVE
+  pla
+  tax
   rts
 go:
-  .fast ARROW-TRAPS arrow-traps.fth rts
+  .fast TRAPS-STEP r3-mobs-traps.fth rts
 END-CODE
-CODE TRAPS_INIT \ after the level is made: its traps, and what of its things concerns them and the cavemen
+CODE TRAPS_SCAN \ scan the map and the thing records into the trap tables
   stx MSAVE
-  .fast RESET-TRAPS mobs-level.fth row: ldy #0
+row: ldy #0
 cell: lda (MP),y
   cmp #K_ARROWLEFT
   beq left
@@ -813,9 +542,11 @@ q: inc TN
   lda TN
   cmp #160
   bcc thing
-ends: lda #1
-  sta TDIRTY
-  ldx MSAVE
+ends: ldx MSAVE
   rts
 END-CODE
+CODE TRAPS_RESET
+  .fast RESET-TRAPS mobs-level.fth rts
+END-CODE
+LIST: TRAPS_INIT TRAPS_RESET TRAPS_SCAN 1 TDIRTY C! ;
 DECIMAL

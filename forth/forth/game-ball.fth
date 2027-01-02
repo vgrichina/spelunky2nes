@@ -11,74 +11,29 @@ HEX
 614 CONSTANT ORIG_Y
 7AD5 CONSTANT H_VXH
 7AD7 CONSTANT H_VYH
-CODE BALL_FAR \ Y = slot of the ball: BOX2, BOX2+2 = from it to him, CELL, LASTCELL = their sizes, FF at most. Carry: 24 pixels or more are between the two
-  sec
-  lda H_X
-  sbc OXL,y
-  sta BOX2
-  lda H_X+1
-  sbc OXH,y
-  sta BOX2+1
-  sec
-  lda H_Y
-  sbc OYL,y
-  sta BOX2+2
-  lda H_Y+1
-  sbc OYH,y
-  sta BOX2+3
-  lda BOX2
-  sta FIRSTPERP
-  lda BOX2+1
-  jsr size
-  sta CELL
-  lda BOX2+2
-  sta FIRSTPERP
-  lda BOX2+3
-  jsr size
-  sta LASTCELL
-  sec                  \ half of his width and of the ball's
-  sbc #$0D
-  bcs high
-  lda #0
-high: cmp #$18
-  bcs far
-  sta $5205
+BOX2 2 + CONSTANT BALL_Y_LOW
+BOX2 3 + CONSTANT BALL_Y_HIGH
+TEMP CONSTANT BALL_GAP_SIZE
+5205 CONSTANT BALL_PRODUCT
+\ The VM's W and N bytes are idle in these native rules. No list runs with a live value here.
+F2 CONSTANT GAME_SCRATCH
+F4 CONSTANT T0
+F5 CONSTANT T1
+CODE BALL_FAR \ Y selects the ball. BOX2 holds the two gaps. Carry set when the chain is tight.
+  txa
+  pha
+  tya
+  tax
+  .fast CHAIN-REACH r3-game-ball.fth jmp restore_x
+restore_x: pla
+  tax
+  rts
+square_byte: sta $5205
   sta $5206
-  lda $5205
-  sta FIRSTPERP
-  lda $5206
-  sta LASTPERP
-  sec
-  lda CELL
-  sbc #$0A
-  bcs wide
-  lda #0
-wide: cmp #$18
-  bcs far
-  sta $5205
-  sta $5206
-  lda $5205
-  clc
-  adc FIRSTPERP
-  sta FIRSTPERP
-  lda $5206
-  adc LASTPERP
-  sta LASTPERP
-  lda FIRSTPERP
-  cmp #$40
-  lda LASTPERP
-  sbc #2
-far: rts
-size: beq plus
-  cmp #$FF
-  bne big
-  sec
-  lda #0
-  sbc FIRSTPERP
-  bne out
-big: lda #$FF
-out: rts
-plus: lda FIRSTPERP
+  rts
+chain_tight: sec
+  rts
+chain_loose: clc
   rts
 END-CODE
 CODE CHAIN_TAUT \ carry: see BALL_FAR

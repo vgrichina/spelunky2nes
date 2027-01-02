@@ -16,28 +16,10 @@ HEX
 \ zero page: GX the column, GY the line, GI bit 7 = letters go into HUDBUF, GPX the first column of the piece
 GX 1 + CONSTANT GX1
 TALKN 1 + CONSTANT TALKN_MID
-CODE TALK_NUMBER \ A = text, GX, GY, GX+1 = its three-byte number
-  tay
-  lda SAY_TIMES,y
-  sta TALKTIME
-  cpy TALKNOW
-  bne new
-  lda GX
-  cmp TALKN
-  bne new
-  lda GY
-  cmp TALKN+1
-  bne new
-  lda GX+1
-  cmp TALKN_HI
-  bne new
-  ldy TALKPOS
-  beq new2
-  cpy #7
-  bcc same
-new2: ldy TALKNOW
-new: sty TALKNOW
-  .fast NEW-TALK gamea-say.fth same: rts
+FAST-WORDS gamea-say.fth
+CODE TALK_NUMBER \ A selects the text. GX, GY, GX+1 hold the number to show.
+  sta GAME_SCRATCH
+  .fast SHOW-TEXT r3-game-talk.fth rts
 END-CODE
 CODE TALK \ A = text, GX and GY = its number
   ldy #0
@@ -188,86 +170,13 @@ END-CODE
 CODE KEEPER_GREETS \ X = he. X stays
   .fast GREETS greet.fth rts   \ the rule: forth/stitch/greet.fth
 END-CODE
-CODE TALK_WELCOME \ he is in a shop for the first time: objects/oShopkeeper.gml, welcomed
+CODE TALK_WELCOME \ greet him the first time he enters the keeper's shop
   stx GSAVE
-  lda IG_THIEF
-  ora IG_MURDER
-  bne out
-  lda H_X
-  sta GX
-  lda H_X+1
-  jsr column
-  sta GTMP
-  lda H_Y
-  sta GX
-  lda H_Y+1
-  jsr row
-  asl a
-  asl a
-  ora GTMP
-  sta GI
-  ldy IG_CREATURES
-k: dey
-  bmi out
+  .fast WELCOME-HERO r3-game-talk.fth ldx GSAVE
+  rts
+keeper_at: tay
   ldx IG_CORDER,y
-  lda OTYPE,x
-  cmp #T_SHOPKEEPER
-  bne k
-  lda OFL,x
-  lsr a
-  bcc k
-  lda OXF,x
-  bne k
-  sty GPX
-  lda OXL,x
-  sta GX
-  lda OXH,x
-  jsr column
-  sta GTMP
-  lda OYL,x
-  sta GX
-  lda OYH,x
-  jsr row
-  asl a
-  asl a
-  ora GTMP
-  cmp GI
-  bne n
-  jsr KEEPER_GREETS
-n: ldy GPX
-  jmp k
-out: ldx GSAVE
   rts
-column: ldy #3         \ GX, A = x: A = its column of rooms: they are 160 x 128, 16 from the edge
-c: pha
-  lda GX
-  cmp xl-1,y
-  pla
-  pha
-  sbc xh-1,y
-  pla
-  bcs c2
-  dey
-  bne c
-c2: tya
-  rts
-row: ldy #3
-r: pha
-  lda GX
-  cmp yl-1,y
-  pla
-  pha
-  sbc yh-1,y
-  pla
-  bcs c2
-  dey
-  bne r
-  tya
-  rts
-xl: .byte 176 80 240
-xh: .byte 0 1 1
-yl: .byte 144 16 144
-yh: .byte 0 1 1
 END-CODE
 CODE TALK_PRACTICE
   lda #PRACTICE_BANK

@@ -1,0 +1,25 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+BVAR MI_BY  BVAR MI_PLACE+1  BVAR MI_X+1
+BFIELD REST_OLDLOOK
+
+: CLEAR-CONTACT
+  MI_BY C@ 6 = IF
+    OFL C@ C>S 0< IF REST_OLDLOOK C@ MI_PLACE+1 C@ AND REST_OLDLOOK C! THEN
+  ELSE
+    OFL C@ MI_PLACE+1 C@ AND OFL C!
+  THEN ;
+
+: MARK-CONTACT
+  0 MI_X+1 C!
+  MI_BY C@ 6 = IF
+    OFL C@ C>S 0< 0= IF
+      OFL C@ 128 OR OFL C!  0 REST_OLDLOOK C!
+    THEN
+    REST_OLDLOOK C@ MI_PLACE+1 C@ AND IF EXIT THEN
+    REST_OLDLOOK C@ MI_PLACE+1 C@ OR REST_OLDLOOK C!
+  ELSE
+    OFL C@ MI_PLACE+1 C@ AND IF EXIT THEN
+    OFL C@ MI_PLACE+1 C@ OR OFL C!
+  THEN
+  1 MI_X+1 C! ;

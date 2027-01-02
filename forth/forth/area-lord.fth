@@ -39,44 +39,9 @@ END-CODE
 CODE AFLYHITS \ the fly in slot MSGY meets the creature in slot X
   .fast FLY-HITS flyhits.fth rts   \ the rule: forth/stitch/flyhits.fth
 END-CODE
-CODE FLY_AWAY \ carry set: behind the view
-  sec                  \ more than 4 out of the view
-  lda OXL,x
-  sbc LOGICX
-  tay
-  lda OXH,x
-  sbc LOGICX+1
-  sta MT
-  tya
-  clc
-  adc #4
-  tay
-  lda MT
-  adc #0
-  beq inx
-  cmp #1
-  bne gone
-  cpy #73
-  bcs gone
-inx: sec
-  lda OYL,x
-  sbc LOGICY
-  tay
-  lda OYH,x
-  sbc LOGICY+1
-  sta MT
-  tya
-  clc
-  adc #4
-  tay
-  lda MT
-  adc #0
-  bne gone
-  cpy #249
-  bcs gone
-  clc
-  rts
-gone: sec
+CODE FLY_AWAY
+  .fast FLY-IN-VIEW r3-areas-lord.fth lda MROW
+  lsr a
   rts
 END-CODE
 CODE FLY_AT_WALL \ carry set: something solid. Leaves its place for FLY_AT_HIM
@@ -89,52 +54,9 @@ CODE FLY_AT_WALL \ carry set: something solid. Leaves its place for FLY_AT_HIM
   jsr AHITS
   rts
 END-CODE
-CODE FLY_AT_HIM \ carry set: in his box
-  jsr AHEROBOX     \ his last column - its first: 0 .. his width + 6
-  clc
-  lda H_X
-  adc AHR,y
-  sta MT
-  lda H_X+1
-  adc #0
-  sta MT2
-  lda AHR,y
-  bpl r1
-  dec MT2
-r1: sec
-  lda MT
-  sbc MXL
-  sta MT
-  lda MT2
-  sbc MXH
-  bne no
-  lda AHW,y
-  clc
-  adc #6
-  cmp MT
-  bcc no
-  clc                  \ his last line, y + 7
-  lda H_Y
-  adc #7
-  sta MT
-  lda H_Y+1
-  adc #0
-  sta MT2
-  sec
-  lda MT
-  sbc MYL
-  sta MT
-  lda MT2
-  sbc MYH
-  bne no
-  lda AHH,y
-  clc
-  adc #6
-  cmp MT
-  bcc no
-  sec
-  rts
-no: clc
+CODE FLY_AT_HIM
+  .fast FLY-CONTACT r3-areas-lord.fth lda MROW
+  lsr a
   rts
 END-CODE
 CODE FLY_THROWS_HIM \ the way it flies, and up; stunned for 20 steps
@@ -174,87 +96,17 @@ CODE AFLYBITES \ the fly in slot X, where it is now. The rule: forth/stitch/fly.
   .fast FLY-MEETS fly.fth rts
 END-CODE
 CODE AFLYGOES
-  ldy #0
-  clc
-  lda OVXH,x
-  bpl right
-  dey
-right: adc OXL,x
-  sta OXL,x
-  tya
-  adc OXH,x
-  sta OXH,x
-  jmp AFLIES
+  .fast MOVE-FLY r3-areas-lord.fth rts
 END-CODE
-CODE ASPITS \ the lord in slot X, a fly, that takes its first step at once. X stays
-  lda #5          \ how much lower
-  jsr MROLLN
-  sta MI
-  jsr MROLL            \ up or down: 128 - roll(768)
-  lda MR
-  asl a
-  sta MT
-  lda MR+1
-  rol a
-  sta MAX
-  lda #0
-  rol a
-  sta MAY
-  clc
-  lda MT
-  adc MR
-  lda MAX
-  adc MR+1
-  sta MAX
-  lda MAY
-  adc #0
-  sta MAY
-  sec
-  lda #128
-  sbc MAX
-  sta MAX
-  lda #0
-  sbc MAY
-  sta MAY
-  lda #3               \ to the side: 3 .. 5
-  jsr MROLLN
-  clc
-  adc #3
-  sta MSGX
-  lda #AT_FLY
-  ldy #AP_FLY
-  jsr ABORN
-  bcc no
-  .fast FLY-LAUNCH rare-areas-lord.fth lda AMINE
-  pha
-  jsr AFLYGOES
-  jsr AFLYBITES
-  pla
-  tax
-  lda #0
-  sta MBOX
-  jmp AAGAIN
-no: rts
+FAST-WORDS rare-areas-lord.fth
+CODE ASPITS
+  .fast SPIT-FLY r3-areas-lord.fth rts
 END-CODE
-CODE ALORDWAITS \ carry set: another one spits. X stays
-  stx MJ
-  ldy MCOUNT
-loop: dey
-  bmi none
-  ldx MORDER,y
-  cpx MJ
-  beq loop
-  lda OTYPE,x
-  cmp #AT_TOMBLORD
-  bne loop
-  lda MSTAT,x
-  cmp #3
-  bne loop
-  ldx MJ
-  sec
-  rts
-none: ldx MJ
-  clc
+MSTAT CONSTANT MSTAT_ARRAY
+OTYPE CONSTANT LORD_TYPES
+CODE ALORDWAITS
+  .fast OTHER-LORD-SPITS r3-areas-lord.fth lda MROW
+  lsr a
   rts
 END-CODE
 CODE ALAVABELOW \ carry set: lava at (x + 16, y + 30)

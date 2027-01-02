@@ -224,26 +224,8 @@ CODE AREA_MAKE \ A = type, 7210 .. 7213 = x, y: X = slot of a new creature, with
   bcs is
   ldx #$FF
   rts
-is: lda #$0B
-  sta OFL,x
-  jsr AFIRST
-  lda OTYPE,x
-  cmp #$C0             \ the alien knows, and the hawkman always looks to the right
-  bcs knows
-  cmp #AT_HAWKMAN
-  beq knows
-  jsr MCOIN            \ which way it looks first
-  sta OFACE,x
-knows: lda AP0
-  sta OXL,x
-  lda AP0+1
-  sta OXH,x
-  lda AP0+2
-  sta OYL,x
-  lda AP0+3
-  sta OYH,x
-  jsr AJOINS
-  jmp MGOES
+is:
+  .fast NEW-AREA-CREATURE r3-areas-birth.fth rts
 END-CODE
 CODE ALESSBY \ a blow of 7212, a bullet's 4
   lda AP0+2
@@ -253,40 +235,9 @@ CODE ALESSBY \ a blow of 7212, a bullet's 4
   lda #4
 n5: jmp ALESS
 END-CODE
-CODE AUFOHIT \ a thing, or a body, against the UFO: it bursts at once, and one of three times its alien is thrown out
-  lda OXL,x
-  sta MXL
-  lda OXH,x
-  sta MXH
-  lda OYL,x
-  sta MYL
-  lda OYH,x
-  sta MYH
-  txa
-  pha
-  jsr ABLAST
-none: jsr MCOMES
-  lda #3
-  jsr MROLLN
-  cmp #0
-  bne out
-  lda #AT_ALIENEJECT
-  jsr ATHING
-  bcc full
-  jsr AFIRST
-  lda #$0A
-  sta OFL,x
-  lda #$FA
-  sta OVYH,x
-  lda #0
-  sta AYB,x
-  jsr AJOINS
-full: jsr MCOIN        \ which way he will drift
-  sta AYA,x
-out: jsr MGOES
-  pla
-  tax
-  jmp MREMOVE
+FAST-WORDS areas-events.fth
+CODE AUFOHIT \ the UFO bursts and can eject an alien
+  .fast BURST-UFO r3-areas-birth.fth rts
 END-CODE
 CODE UP_BY \ A = its speed upwards, whole pixels. A = 0 afterwards, Y stays
   sta OVYH,x

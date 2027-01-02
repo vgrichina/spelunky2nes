@@ -12,6 +12,11 @@ HEX
 39 CONSTANT OFX_LEFT
 3A CONSTANT OFX_TOP
 3B CONSTANT OFX_CURSOR
+36 CONSTANT OFX_AGE
+38 CONSTANT OFX_FULL
+OFX_PATH 1 + CONSTANT OFX_PATH_HI
+SPRX 1 + CONSTANT SPRX_HI
+SPRY 1 + CONSTANT SPRY_HI
 
 CODE OFX_PUT \ A = particle frame; SPRX and SPRY are its relative center
   tay
@@ -117,137 +122,27 @@ done: clc
 full: rts
 END-CODE
 
-CODE OFX_STONES
-  lda OLPIC
-  beq done
-  clc
-  adc #1
-  cmp OLNEXT
-  bne done
-  lda #49
-  sec
-  sbc OLWAIT
-  cmp #32
-  bcs done
-  tay
-  clc
-  lda OLX
-  adc #32
-  sta OFX_CX
-  lda OLX+1
-  adc #0
-  sta OFX_CX+1
-  sec
-  lda OFX_CX
-  sbc CAMX
-  sta OFX_CX
-  lda OFX_CX+1
-  sbc CAMX+1
-  sta OFX_CX+1
-  sec
-  lda OLY
-  sbc BASEY
-  sta OFX_CY
-  lda OLY+1
-  sbc BASEY+1
-  sta OFX_CY+1
+CODE OFX_DRAW_BATCH ( -- full in A )
+  jsr OFX_BATCH
   lda #0
-  sta OFX_FLIP
-  lda OLPIC
-  cmp #3
-  beq lower
-  cmp #2
-  bne upper
-  inc OFX_FLIP
-upper: lda OFX_UPPER_LO,y
-  sta OFX_PATH
-  lda OFX_UPPER_HI,y
-  bne batch
-lower: lda OFX_LOWER_LO,y
-  sta OFX_PATH
-  lda OFX_LOWER_HI,y
-batch: sta OFX_PATH+1
-  jmp OFX_BATCH
-done: clc
+  rol a
   rts
 END-CODE
-
-CODE OFX_FLASH
-  lda OLFX_FLASH
-  beq done
-  lda #15
-  sec
-  sbc OLFX_FLASH
-  tay
-  sec
-  lda OLFX_FLASH_X
-  sbc CAMX
-  sta OFX_CX
-  lda OLFX_FLASH_X+1
-  sbc CAMX+1
-  sta OFX_CX+1
-  sec
-  lda OLFX_FLASH_Y
-  sbc BASEY
-  sta OFX_CY
-  lda OLFX_FLASH_Y+1
-  sbc BASEY+1
-  sta OFX_CY+1
-  lda #0
-  sta OFX_FLIP
-  lda OFX_FLASH_LO,y
-  sta OFX_PATH
-  lda OFX_FLASH_HI,y
-  sta OFX_PATH+1
-  jmp OFX_BATCH
-done: clc
-  rts
-END-CODE
-
-CODE OFX_TRAILS
-  lda OLFX_COUNT
-  beq done
-  ldy #11
-loop: lda OLFX_TTL,y
-  beq next
-  sty OFX_CURSOR
-  sec
-  lda OLFX_XL,y
-  sbc CAMX
-  sta SPRX
-  lda OLFX_XH,y
-  sbc CAMX+1
-  sta SPRX+1
-  sec
-  lda OLFX_YL,y
-  sbc BASEY
-  sta SPRY
-  lda OLFX_YH,y
-  sbc BASEY+1
-  sta SPRY+1
-  lda #30
-  sec
-  sbc OLFX_TTL,y
+CODE OFX_DRAW_PIECES ( frame in A -- full in A )
   jsr OFX_PUT
-  bcs full
-  ldy OFX_CURSOR
-next: dey
-  bpl loop
-done: clc
-full: rts
+  lda #0
+  rol a
+  rts
 END-CODE
-
 CODE OLMEC_EFFECTS
   lda MAPPER_BANK
   pha
   lda #2               \ the actor's RAM at C000 while we write OAM
   jsr RAM_ALIAS
-  jsr OFX_STONES
-  bcs finish
-  jsr OFX_FLASH
-  bcs finish
-  jsr OFX_TRAILS
-finish: pla
+  jsr draw_effects
+  pla
   jmp RAM_ALIAS
+draw_effects:
+  .fast DRAW-OLMEC-EFFECTS r3-olmec-effects.fth rts
 END-CODE
 DECIMAL

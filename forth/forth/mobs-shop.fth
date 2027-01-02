@@ -57,45 +57,10 @@ CODE MKNUM \ Y = number of the shopkeeper in slot X, A = his bit
 END-CODE
 \ --- the shopkeeper's end ---
 CODE MDISARM \ the shotgun falls out of his hands
-  jsr MKNUM
-  and MKGUN
-  beq none
-  eor MKGUN
-  sta MKGUN
-  jsr MROLL3
-  clc
-  adc #4
-  ldy OVXH,x
-  bpl right
-  eor #$FF
-  clc
-  adc #1
-right: sta MSGX
-  .fast DROP-GUN mobs-shop.fth ldx MOWN
-none: rts
+  .fast DROP-SHOTGUN r3-keeper-shop.fth rts
 END-CODE
 CODE MKDIES \ count the kill when he drops his gold, before the body can be stunned again
-  lda #99
-  sta MSTAT,x
-  lda OFL,x
-  asl a
-  bmi paid            \ a corpse can be stunned again, but pays just once
-  ror a
-  ora #$40
-  sta OFL,x
-  lda OTIMERH,x        \ CWAIT bit 7: the lava already killed him
-  bmi murder
-  inc KILLS+7          \ up to 255
-  bne sound
-  dec KILLS+7
-sound: lda #$14          \ CavemanDie
-  sta OLDNOISE
-murder:
-  .fast KEEPER-DEATH-ROLL rare-mobs-shop.fth gold:
-  .fast KEEPER-GOLD mobs-shop.fth ldx MOWN
-  dec MOLD
-  bne gold
-paid: jmp MDISARM
+  .fast KEEPER-PAYOUT r3-keeper-shop.fth rts
 END-CODE
 
 \ --- theft and damage: he is angry ---
@@ -107,64 +72,13 @@ END-CODE
 \ scrShopkeeperAnger.gml: the nearest shopkeeper, by the line between the origins, and also if he lies dead: then nobody minds.
 \ One whom the engine has not made yet counts too, where the level puts him; he will be angry when he is made.
 CODE MANGER \ Y = slot of what makes him angry, FF: the hero, FE: each of them for himself. X stays. MP0-5, MGO, MOLD, MOWN too
-  stx MSX
   sty MR
-  lda #$FF             \ the shortest so far, its high byte, and whose
-  sta MCOL
-  sta MQX
-  tya
-  tax
-  ldy #3
-hero: lda H_X,y
+  .fast SHOP-ANGER r3-keeper-anger.fth rts
+hero: ldy #3
+copy: lda H_X,y
   sta MC0,y
   dey
-  bpl hero
-  cpx #$FE
-  bcs from
-  ldy #MC0-MAX
-  jsr place
-from: ldy MCOUNT
-made: dey
-  bmi unmade
-  ldx MORDER,y
-  lda OTYPE,x
-  cmp #MT_SHOPKEEPER
-  bne made
-  sty MI
-  ldy #0
-  jsr place
-  jsr one
-  ldy MI
-  bpl made
-unmade: ldy #7
-u: sty MI
-  tya
-  ora #$40
-  tax                  \ more than 63: not made, and his number
-  tya
-  jsr MKNUM+6
-  bit MKMADE
-  bne u1
-  and MKALL
-  beq u1
-  lda MKTURN,y         \ his column
-  jsr cells
-  sta MAX
-  sty MAY
-  ldy MI
-  lda MKFIRE,y         \ and row
-  and #$7F
-  jsr cells
-  sta MSGX
-  sty MSGY
-  jsr one
-u1: ldy MI
-  dey
-  bpl u
-  ldx MQX
-  bmi back             \ all did it for themselves, or there is none
-  jsr rage
-back: ldx MSX
+  bpl copy
   rts
 place: lda OXL,x       \ to MAX, MAY and MSGX, MSGY, or the same from MC0
   sta MAX,y
@@ -183,34 +97,6 @@ cells: ldy #0          \ A, Y = 16 * A
   .end
   ldy MT
   rts
-one: lda MR            \ X = who
-  cmp #$FE
-  beq rage
-  stx MJ
-  lda #0
-  sta MD
-  sta MT
-  sta MT2
-  ldx #2
-  jsr axis
-  ldx #0
-  jsr axis
-  lda MROW             \ as near as another one: the first in the order, as in the reference
-  cmp MD
-  lda MBI
-  sbc MT
-  lda MCOL
-  sbc MT2
-  bcc no
-  lda MD
-  sta MROW
-  lda MT
-  sta MBI
-  lda MT2
-  sta MCOL
-  lda MJ
-  sta MQX
-no: rts
 axis: sec
   lda MAX,x
   sbc MC0,x
@@ -256,28 +142,6 @@ add: clc
   inc MT2             \ only of the low bytes: the sum is under 2^20
 a1: rts
 fours: .byte 0 1 4
-rage: cpx #64
-  bcc live
-  txa
-  jsr MKNUM+6
-  bne his
-live: lda OHP,x
-  beq no
-  bmi no
-  jsr MKNUM
-his: bit MKANGRY
-  bne no
-  pha
-  cpx #64
-  bcs wanted
-  lda #2
-  sta MSTAT,x
-wanted: lda MTHIEF
-  cmp #1
-  adc #2
-  sta MTHIEF
-  pla
-  jmp MKRAGES
 END-CODE
 
 \ --- finding ---
@@ -531,35 +395,8 @@ CODE MOBS_HIT \ for the items' code, between the creatures' steps. X stays
 END-CODE
 CODE MBODIES \ at the end of a step: a stunned one that flies faster than 2 hits whom it touches
   jsr MCOMES
-  ldy #0
-loop: cpy MCOUNT
-  bcs over
-  ldx MORDER,y
-  iny
-  sty MOLD+1
-  cpx MHOLDS
-  beq next
-  lda MSTAT,x
-  cmp #98
-  beq body
-  cmp #2
-  bne next
-  lda OTYPE,x
-  cmp #MT_DAMSEL
-  bne next
-body: lda OVXL,x       \ those that are gone never have these states
-  ldy OVXH,x
-  jsr quick
-  bcs fast
-  lda OVYL,x
-  ldy OVYH,x
-  jsr quick
-  bcs fast
-next: ldy MOLD+1
-  jmp loop
-over: jsr MSWEEP
-  jmp MGOES
-fast: lda OTYPE,x      \ what MBOXES would make of his box: his place + width - 1 - FX, and the same for y
+  .fast THROWN-BODIES r3-keeper-bodies.fth rts
+box: lda OTYPE,x      \ what MBOXES would make of his box: his place + width - 1 - FX, and the same for y
   and #$3F
   tay
   clc                  \ in two steps: the damsel's FX is more than her FW
@@ -594,36 +431,8 @@ p2: lda FW,y
   lda FH,y
   sta MP5
   inc MP5
-  stx MSGX
-  ldy #0
-who: jsr MFINDS
-  bcc next
-  cpx MSGX
-  beq who
-  lda MSTAT,x
-  cmp #98
-  bcs who
-  txa
-  pha
-  ldx MSGX
-  lda OXL,x
-  sta MP0
-  lda OXH,x
-  sta MP1
-  jsr MTHIRD
-  lda #1
-  sta MP2
-  lda #4
-  sta MP3
-  pla
-  tax
-  lda MOLD+1           \ gems use it
-  pha
-  jsr MBLOW
-  pla
-  sta MOLD+1
-  jmp next
-quick: cpy #0          \ |v| > 512
+  rts
+quick: cpy #0
   bmi neg
   cpy #2
   bcc no
@@ -646,16 +455,10 @@ CODE MAWAY \ the rest of this creature's step is in bank 24, mobs-far.fth. Only 
   rts
 END-CODE
 CODE MINHERO \ carry set: the box MP0 .. MP5 touches the hero, dead or not
-  ldy H_HALF           \ MC0, MC1 = how far he reaches left and up, MR0, MR1 = right and down
-  sty MC0
-  sty MR0
-  ldy H_TOP
-  sty MC1
-  ldy #8
-  sty MR1
-  stx MOWN
-  ldx #2
-axis: txa              \ 0 < corner + size + reach - his place < size + both reaches
+  .fast BULLET-HERO r3-keeper-bullet.fth lda MD
+  lsr a
+  rts
+hero_axis: txa
   lsr a
   tay
   clc
@@ -669,29 +472,24 @@ axis: txa              \ 0 < corner + size + reach - his place < size + both rea
   lda MT
   adc MC0,y
   sta MT
-  bcc n1
+  bcc high
   inc MT2
-n1: sec
+high: sec
   lda MT
   sbc H_X,x
   sta MT
   lda MT2
   sbc H_X+1,x
-  bne no
+  bne miss
   lda MT
-  beq no
+  beq miss
   clc
   lda MC0,y
   adc MR0,y
   adc MP4,y
-  sbc MT               \ carry is clear: one less
-  bcc no
-  dex
-  dex
-  bpl axis              \ carry is set
-  .byte $24
-no: clc
-  ldx MOWN
+  sbc MT
+  rts
+miss: clc
   rts
 END-CODE
 CODE MFIND_LADY \ A keeper's bullet only hits damsels among creatures. Keep creation order.
@@ -714,18 +512,8 @@ none: clc
   rts
 END-CODE
 CODE BULLET_SWEEPS \ moves it; MP0 .. MP5 = the box that it swept
-  lda #$10
-  jsr MLOAD
-  lda MXL
-  sta MP0
-  lda MYL
-  sta MP2
-  jsr MMOVE
-  inc MTIME,x
-  inc MFATE            \ most ways lead to its end
-  stx MOWN
-  ldx #2               \ the box that it swept, y then x: from 1 before the lower end, 2 + distance
-axis: sec
+  .fast SWEEP-BULLET r3-keeper-bullet.fth rts
+sweep_axis: sec
   lda MXL,x
   sbc MP0,x
   bmi back
@@ -736,8 +524,7 @@ axis: sec
   sta MP0,x
   lda MXH,x
   sbc #0
-  sta MP1,x
-  jmp size
+  jmp corner
 back: eor #$FF
   clc
   adc #1
@@ -745,23 +532,11 @@ back: eor #$FF
   lda MXL,x
   sta MP0,x
   lda MXH,x
-  sta MP1,x
-size: lda MP0,x
-  bne p
+corner: sta MP1,x
+  lda MP0,x
+  bne low
   dec MP1,x
-p: dec MP0,x
-  lda MT
-  clc
-  adc #2
-  pha
-  dex
-  dex
-  bpl axis
-  pla
-  sta MP4
-  pla
-  sta MP5
-  ldx MOWN
+low: dec MP0,x
   rts
 END-CODE
 CODE BULLET_MEETS \ carry set: it hit a creature
@@ -776,44 +551,10 @@ any: ldy #0
 found: bcs hits
 nobody: ldx MOWN        \ carry is clear
   rts
-hits: lda MXL
-  sta MP0
-  lda MXH
-  sta MP1
-  lda #4
-  sta MP2
-  lda #5
-  sta MP3
-  lda MOWN
-  pha
-  jsr MBLOW
-  pla
-  sta MOWN
-  tay
-  lda OHP,x            \ for his blood: FX_SPILL of game-particles.fth
-  sta OHP,y
-  lda OTYPE,x
-  sta OSTATUS,y
-  cmp #$FF
-  beq done
-  lda OVXL,y
-  sta OVXL,x
-  lda OVXH,y
-  sta OVXH,x
-  lda #0
-  sta OVYL,x
-  lda OTYPE,x
-  cmp #MT_DAMSEL
-  bne other
-  jsr MTHIRD
-  lda #$FA
-  bne vy
-other: lda #$FC
-vy: sta OVYH,x
-done: ldx MOWN
-  lda #1
-  sta MFATE
-  sec
+hits:
+  .fast HIT-CREATURE r3-keeper-bullet.fth jmp done
+done:
+  .fast BULLET-EXIT r3-keeper-bullet.fth sec
   rts
 END-CODE
 CODE BULLET_STOPS \ at a wall
@@ -830,95 +571,17 @@ END-CODE
 
 \ --- shopkeeper ---
 CODE MSHOOTS \ six bullets
-  stx MOWN
-  lda #6
-  sta MOLD
-shot: jsr MROLL3
-  clc
-  adc #6
-  ldy OFACE,x
-  bne r
-  eor #$FF
-  adc #1
-r: adc OVXH,x
-  sta MSGX
-  .fast SHOT-VERTICAL rare-mobs-shop.fth ldy #12
-  lda OFACE,x
-  bne g
-  ldy #4
-g: sty MSGY
-  lda #MT_BULLET
-  jsr MALLOC
-  bcc full
-  .fast BULLET-FLAGS mobs-shop.fth ldy MOWN
-  lda OVXL,y
-  sta OVXL,x
-  .fast BULLET-ORIGIN mobs-shop.fth ldy MCOUNT
-  txa
-  sta MORDER,y
-  inc MCOUNT
-full: ldx MOWN
-  dec MOLD
-  bne shot
-  jsr MKNUM
-  lda #30
-  sta MKFIRE,y
-  dec OVYH,x
-  ldy OFACE,x
-  lda OVXH,x
-  clc
-  adc back,y
-  sta OVXH,x
-  rts
-back: .byte 3 $FD
+  .fast KEEPER-SHOOTS r3-keeper-shop.fth rts
 END-CODE
 CODE MKAIM
-  ldy #1
-  lda MDXH
-  bmi left
-  bne set
-  lda MDXL
-  cmp #8
-  bcs set
-left: dey
-set: tya
-  sta OFACE,x
-  rts
+  .fast KEEPER-AIMS r3-keeper-shop.fth rts
 END-CODE
 CODE MKTURNS \ A = pause: every so often he turns towards the hero, if that one is at his height and not too near
   sta MGO
-  jsr MKNUM
-  lda MKTURN,y
-  beq t
-  sec
-  sbc #1
-  sta MKTURN,y
-out: rts
-t: lda MDYH
-  bne out
-  ldy MDYL             \ 1 .. 15
-  dey
-  cpy #15
-  bcs out
-  lda MCB
-  beq out
-  lda #17
-  jsr MWITHIN
-  bcs out
-  jsr MKNUM
-  lda MGO
-  sta MKTURN,y
-  jmp MKAIM
+  .fast KEEPER-TURNS r3-keeper-shop.fth rts
 END-CODE
 CODE MKPACES \ stops for 20 + roll(31)
-  lda #31
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
-  lda #4
-  sta MSTAT,x
-  rts
+  .fast KEEPER-PAUSES r3-keeper-shop.fth rts
 END-CODE
 CODE MKTOUCH
   lda MSTAT,x
@@ -963,68 +626,7 @@ out: rts
 side: jmp MAWAY        \ grabs or hurts him
 END-CODE
 CODE MGETGUN \ a shotgun that he touches is his again: the oldest one, by the items' list. One that fell in this step is not in it yet, so all slots come after it
-  stx MOWN
-  ldy #$FF
-  sty MQX
-next: inc MQX
-  ldy MQX
-  ldx $7190,y          \ IG_ORDER
-  cpy $71DA            \ IG_COUNT
-  bcc test
-  tya
-  sbc $71DA
-  tax
-  cpx #64
-  bcs out
-test: lda OSTATUS,x    \ bit 7: one that lay still and was taken in this step
-  bmi next
-  lda OTYPE,x
-  cmp #MT_SHOTGUN
-  bne next             \ carry is set. Its middle: x - 2 .. x + 17, y - 3 .. y + 19
-  lda OXL,x
-  sbc MXL
-  tay
-  lda OXH,x
-  sbc MXH
-  cpy #$FF             \ -1 .. 17: the one that is less than 0
-  adc #0
-  bne next
-  iny
-  cpy #19
-  bcs next             \ carry is clear: one less
-  lda OYL,x
-  sbc MYL
-  tay
-  lda OYH,x
-  sbc MYH
-  cpy #$FC             \ -4 .. 18
-  adc #0
-  bne next
-  tya
-  clc
-  adc #4
-  cmp #23
-  bcs next
-  lda OFL,x
-  and #4               \ it lies still as a part of the background: IG-CLEAN takes it out of there and frees its slot
-  beq free
-  lda #$80
-  sta OSTATUS,x
-  bne gone
-free: sta OTYPE,x
-  sta OFL,x
-gone: inc $71E6            \ IG_REMOVED: its slot must leave the items' list before something else gets it, see GUN-BACK of game-step.fth
-  cpx MHOLDS
-  bne mine
-  lda #$FF
-  sta MHOLDS
-  sta MHOLDS+1
-mine: ldx MOWN
-  jsr MKNUM
-  ora MKGUN
-  sta MKGUN
-out: ldx MOWN
-  rts
+  .fast PICK-UP-GUN r3-keeper-shop.fth rts
 END-CODE
 CODE MKAHEAD \ A = 0 beside him, 16 below that. Carry set: solid there, on the side he looks to
   sta MGO
@@ -1084,33 +686,7 @@ v: plp
   rts
 END-CODE
 CODE MKFOLLOWS
-  lda #32              \ 24 times the distance, at most 3
-  jsr MWITHIN
-  bcc full
-  jsr MSQUARE
-  sta MT2              \ its root in Y: take off 1, 3, 5
-  ldy #0
-root: tya
-  asl a
-  sta MC0
-  lda MT               \ carry is clear: one more goes off
-  sbc MC0
-  sta MT
-  lda MT2
-  sbc #0
-  sta MT2
-  bcc rooted
-  iny
-  bne root
-rooted: sty $5205
-  lda #24
-  sta $5206
-  lda $5205
-  ldy $5206
-  jmp go
-full: lda #0
-  ldy #3
-go: jmp MSPEED
+  .fast FOLLOWS-CUSTOMER r3-keeper-shop.fth rts
 END-CODE
 CODE MKNEAR \ carry set: near. The bat's MWITHIN in mobs.fth answers the other way round
   jmp MWITHIN

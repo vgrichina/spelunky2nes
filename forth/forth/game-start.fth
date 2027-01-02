@@ -2,92 +2,38 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ game-start.fth: a new level's altar, things and creatures, before its first picture. In bank 27.
 HEX
-CODE ALTAR-START \ a level has one altar at most
-  ldy #0
-  sty PTR
-  sty GX
-  sty GY
-  lda #>KIND
-  sta PTR+1
-l: lda (PTR),y
-  cmp #K_ALTAR
-  beq found
-  inc PTR
-  bne same
-  inc PTR+1
-same: inc GX
-  lda GX
-  cmp #42
-  bne l
-  sty GX
-  inc GY
-  lda GY
-  cmp ROWS
-  bne l
-  rts
-found:
-  .fast ALTAR-POSITION rare-game-start.fth rts
-END-CODE
-CODE KNOWN-ONLY \ after POOL-INIT: things without rules here count as made already, they stay pictures of the background. A crystal skull is a
-  \ gold idol, as oCrystalSkull in the original: in a graveyard picture, price and count are the skull's
-  lda #<THINGS
-  sta PTR
-  lda #>THINGS
-  sta PTR+1
-  stx XSAVE
-  ldx #0
-l: ldy #0
-  lda (PTR),y
-  beq end
-  cmp #IT_CRYSTALSKULL
-  bne kept
-  lda #IT_GOLDIDOL
-  sta (PTR),y
-kept: tay
-  lda WAKES,y
-  bne next
-  lda #1
-  sta CREATED,x
-next: lda PTR
-  clc
-  adc #4
-  sta PTR
-  bcc n
-  inc PTR+1
-n: inx
-  cpx #160
-  bcc l
-end: ldx XSAVE
-  rts
-END-CODE
-CODE BAG-IN \ after IG-INIT
-  .fast START-BAG gamea-start.fth rts
-END-CODE
-CODE SHOP-IN \ after MOBS-INIT and IG-INIT
-  .fast START-SHOP gamea-start.fth ldy #0
-  jsr axis
-  iny
-axis: lda #0
-  sta TEMP
-  lda HEND,y
-  .rep 4
-  asl a
-  rol TEMP
-  .end
-  ora #8
-  pha
-  tya
-  asl a
-  tay
-  pla
-  sta MEXITX,y
-  lda TEMP
-  sta MEXITX+1,y
-  tya
-  lsr a
-  tay
-  rts
-END-CODE
+LIST: ALTAR-START \ a level has one altar at most
+  KIND PTR !  0 GX C!  0 GY C!
+  BEGIN
+    PTR @ C@ K_ALTAR = IF GX C@ ALTARCOL C! GY C@ ALTARROW C! EXIT THEN
+    1 PTR +!  1 GX C@ + GX C!
+    GX C@ 2A = IF 0 GX C!  1 GY C@ + GY C! THEN
+    GY C@ ROWS C@ =
+  UNTIL ;
+
+LIST: KNOWN-ONLY \ leave things without rules as part of the background
+  THINGS PTR !
+  0 BEGIN
+    PTR @ C@ DUP 0= IF 2DROP EXIT THEN
+    DUP IT_CRYSTALSKULL = IF DROP IT_GOLDIDOL DUP PTR @ C! THEN
+    ['] WAKES 2 + + C@ 0= IF DUP CREATED + 1 SWAP C! THEN
+    4 PTR +!
+    1+ DUP A0 =
+  UNTIL DROP ;
+
+LIST: BAG-IN
+  BOMBS C@ IG_BOMBS C!  ROPES C@ IG_ROPES C!
+  MONEY @ IG_MONEY !  MONEY_TOP C@ IG_MONEY_HI C!
+  FF HELDWAS C!  FF LOADED C!  20 IG_PREV C! ;
+
+LIST: SHOP-EXIT ( cell -- pixel ) 10 * 8 + ;
+
+LIST: SHOP-IN
+  HLEVEL C@ IG_LEVEL C!  WANTED C@ IG_THIEF C!
+  HSTATE C@ 10 AND IF 1 ELSE 0 THEN IG_MURDER C!
+  HEND C@ SHOP-EXIT MEXITX !
+  HEND 1+ C@ SHOP-EXIT MEXITX 2 + !
+  MEXITX 3 + C@ TEMP C! ;
 CODE GRASP ( slot -- ) \ into his hands
   ldy 0,x
   sty HELD
@@ -111,70 +57,61 @@ LIST: CARRY-IN
     0 CARRY C!
   ELSE DROP THEN
   0 BALLS C! KALI_SEEN C@ 1 > IF BALL-NEW THEN ; \ list the ball after what he holds
-IG_END 1 + CONSTANT IG_END_HI
-CODE LIE-STILL \ before the first picture: things that stand on a wall are at rest
-  stx XSAVE
-  ldx #63
-l: lda OTYPE,x
-  beq n
-  lda OFL,x
-  and #$12
-  cmp #$10
-  bne n
-  lda OYL,x            \ the items' code starts all of them as buried in a wall, bit 5
-  ldy OYH,x
-  jsr under
-  bcs n                \ and this one is
-  lda OFL,x
-  and #$DF
-  sta OFL,x
-  cpy #49              \ Y = kind of its cell: in lava nothing rests, GB_LAVAS of game-beasts.fth takes it
-  bcs n
-  lda OSTATUS,x
-  and #2                 \ contact has to be checked before it can rest
-  bne n
-  jsr IG_PROFILE_OFFSET
-  clc                  \ its lower edge
-  lda OYL,x
-  adc ITEM_OFFSET+1
+CODE REST_CELL_FLAGS ( x y -- kind flags )
+  lda 0,x
+  ldy 1,x
+  jsr PIXEL_CELL
   sta GTMP
-  ldy OYH,x
-  lda ITEM_OFFSET+1
-  bpl p
-  dey
-p: bcc q
-  iny
-q: lda GTMP
-  clc
-  adc OHEIGHT,x
-  bcc r
-  iny
-r: sta GTMP
-  and #15
-  bne n
-  lda GTMP
-  jsr under
-  bcc n
-  lda #17
-  sta OSTATUS,x
-n: dex
-  bpl l
-  ldx XSAVE
-  .fast START-REST gamea-start.fth rts
-under: jsr PIXEL_CELL  \ A, Y = y; carry set: solid there, at its x
-  sta GTMP
-  lda OXL,x
-  ldy OXH,x
+  lda 2,x
+  ldy 3,x
   jsr PIXEL_CELL
   ldy GTMP
   jsr CELLFLAGS
-  lsr a
+  sta 0,x
+  sty 2,x
+  lda #0
+  sta 1,x
+  sta 3,x
   rts
 END-CODE
-CODE NO-QUEUE
-  .fast EMPTY-QUEUE gamea-start.fth rts
+
+CODE REST_PROFILE ( slot -- )
+  txa
+  pha
+  lda 0,x
+  tax
+  jsr IG_PROFILE_OFFSET
+  pla
+  tax
+  inx
+  inx
+  rts
 END-CODE
-: SETTLE
+
+LIST: REST-X ( slot -- pixel ) DUP OXH + C@ 100 * SWAP OXL + C@ OR ;
+LIST: REST-Y ( slot -- pixel ) DUP OYH + C@ 100 * SWAP OYL + C@ OR ;
+
+LIST: REST-ITEM ( slot -- )
+  DUP OTYPE + C@ 0= IF DROP EXIT THEN
+  DUP OFL + C@ 12 AND 10 = 0= IF DROP EXIT THEN
+  DUP DUP REST-X SWAP REST-Y REST_CELL_FLAGS 1 AND IF 2DROP EXIT THEN
+  OVER OFL + DUP C@ DF AND SWAP C!
+  31 U< 0= IF DROP EXIT THEN
+  DUP OSTATUS + C@ 2 AND IF DROP EXIT THEN
+  DUP REST_PROFILE
+  DUP REST-Y ITEM_OFFSET 1+ C@ DUP 80 AND IF 100 - THEN + OVER OHEIGHT + C@ +
+  DUP GTMP C! DUP F AND IF 2DROP EXIT THEN
+  OVER REST-X SWAP REST_CELL_FLAGS 1 AND IF DROP 11 SWAP OSTATUS + C! ELSE 2DROP THEN ;
+
+LIST: LIE-STILL
+  40 FOR R@ 1- REST-ITEM NEXT
+  1 IG_REST_TODO C!  2 IG_BLAST_BUDGET C!
+  0 IG_END 1+ C!  0 IG_PRESSED C! ;
+
+LIST: NO-QUEUE
+  0 QCOUNT C!  0 QHEAD C!  0 QTAIL C!  0 IG_SEEN C! ;
+
+LIST: SETTLE
   LIE-STILL
   BEGIN IG_REST_TODO C@ WHILE IG-REST-BACKGROUND NO-QUEUE REPEAT ;
 DECIMAL

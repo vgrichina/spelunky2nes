@@ -173,7 +173,7 @@ done: ldx IG_TMP
   rts
 END-CODE
 : IG-ABS H_ABS ;
-: IG-BOX2! ( x y w h -- ) SIZE2 2 + ! SIZE2 ! BOX2 2 + ! BOX2 ! ;
+LIST: IG-BOX2! ( x y w h -- ) SIZE2 2 + ! SIZE2 ! BOX2 2 + ! BOX2 ! ;
 : IG-POINT-AT? ( slot -- f ) DUP IG-X@ SWAP IG-Y@ IG-POINT ;
 CODE IG_RANDOM_NEXT \ IG_R and A = low and high byte of the next number. X and Y stay
   .fast RANDOM-NUMBER random.fth rts
@@ -520,29 +520,13 @@ found: txa
  done: ldx IG_TMP
   rts
 END-CODE
-CODE IG_KNOW_BLOCKS \ remember where the push blocks are
-  txa
-  pha
-  ldy #0
-  ldx #0
-loop: cpy H_BLOCKCOUNT
-  bcs done
-  cpy #28
-  bcs done
-  lda H_BLOCKS,x
-  sta IG_OLDX,y
-  lda H_BLOCKS+2,x
-  sta IG_OLDY,y
-  inx
-  inx
-  inx
-  inx
-  iny
-  bne loop
-done: pla
-  tax
-  rts
-END-CODE
+LIST: IG-REMEMBER-BLOCKS
+  0 BEGIN DUP H_BLOCKCOUNT C@ 28 MIN U< WHILE
+    DUP 4 * H_BLOCKS + C@ OVER IG_OLDX + C!
+    DUP 4 * H_BLOCKS + 2 + C@ OVER IG_OLDY + C!
+    1+
+  REPEAT DROP ;
+: IG_KNOW_BLOCKS IG-REMEMBER-BLOCKS ;
 CODE IG_ALTAR_OFF \ see item-altar.fth. What Kali has given and punished stays
   .fast ALTAR-OFF items-init.fth rts
 END-CODE
@@ -557,11 +541,11 @@ CODE IG_FRESH_VIEW \ the picture and the map as they are now, the area is set af
 END-CODE
 : IG-INIT IG_ALTAR_OFF SHOP-INIT IG_FRESH IG-QUEUE-INIT IG_FRESH_VIEW IG_KNOW_BLOCKS IG_ADOPT ;
 : IG-STATIC? ( type -- f ) DUP IT_ROPE = OVER IT_ROPETOP = OR SWAP IT_EXPLOSION = OR ;
-: IG-WAKE-ITEM ( slot -- slot )
+LIST: IG-WAKE-ITEM ( slot -- slot )
   DUP OFL + C@ 4 AND IF DUP IG-WAKE-OVERLAY 0= IF 1 IG_FAILED C! THEN THEN
   DUP OSTATUS + DUP C@ 234 AND 2 OR SWAP C! ;
 : HERO-HELD? IG_HELD @ -1 = 0= ;
-: IG-DROP ( vx vy -- )
+LIST: IG-DROP ( vx vy -- )
   IG_VY ! IG_VX !
   HERO-HELD? IF
     IG_HELD @ OFL + C@ 2 AND IF \ a creature: its own code moves it
@@ -592,61 +576,16 @@ END-CODE
 CODE IG-VALUE ( type -- value )
   .fast WORTH worth.fth rts   \ the rule: forth/stitch/worth.fth
 END-CODE
-CODE IG_CREDIT
-  lda IG_COLLECT_COUNTER
-  beq balance
-  dec IG_COLLECT_COUNTER
-  rts
-balance: lda IG_PENDING+1
-  ora IG_PENDING_HI
-  ora IG_PENDING_HI+1
-  bne hundred
-  lda IG_PENDING
-  cmp #100
-  bcc credit
-hundred: lda #100
-credit: sta IG_TMP
-  lda IG_PENDING
-  sec
-  sbc IG_TMP
-  sta IG_PENDING
-  lda IG_PENDING+1
-  sbc #0
-  sta IG_PENDING+1
-  lda IG_PENDING_HI
-  sbc #0
-  sta IG_PENDING_HI
-  lda IG_PENDING_HI+1
-  sbc #0
-  sta IG_PENDING_HI+1
-  lda IG_MONEY
-  clc
-  adc IG_TMP
-  sta IG_MONEY
-  bcc done
-  inc IG_MONEY+1
-  bne done
-  inc IG_MONEY_HI
-  bne done
-  inc IG_MONEY_HI+1
-done: rts
-END-CODE
-CODE IG-ADD-PENDING ( value -- )
-  clc
-  lda IG_PENDING
-  adc 0,x
-  sta IG_PENDING
-  lda IG_PENDING+1
-  adc 1,x
-  sta IG_PENDING+1
-  bcc done
-  inc IG_PENDING_HI
-  bne done
-  inc IG_PENDING_HI+1
-done: inx
-  inx
-  rts
-END-CODE
+LIST: IG_CREDIT
+  IG_COLLECT_COUNTER C@ DUP IF 1- IG_COLLECT_COUNTER C! EXIT THEN DROP
+  IG_PENDING_HI @ 0= IG_PENDING @ 100 U< AND IF IG_PENDING C@ ELSE 100 THEN
+  DUP IG_PENDING @ SWAP U< IF -1 IG_PENDING_HI +! THEN
+  DUP NEGATE IG_PENDING +!
+  DUP IG_MONEY +!
+  IG_MONEY @ SWAP U< IF 1 IG_MONEY_HI +! THEN ;
+LIST: IG-ADD-PENDING ( value -- )
+  DUP IG_PENDING +!
+  IG_PENDING @ SWAP U< IF 1 IG_PENDING_HI +! THEN ;
 CODE IG_ABSREG \ A,Y signed velocity -> magnitude A,Y
   cpy #0
   bpl done
@@ -846,54 +785,19 @@ END-CODE
 CODE IG_CARRY \ X = the item in his hands. Keeps X
   .fast CARRIED item-carry.fth rts
 END-CODE
-CODE IG_FAST_ITEM \ A: event number, or 0 when handled; bit 7 asks IG_LOOP to stick an arrow
-  ldx IG_SLOT          \ IG_LOOP saved the Forth stack in IG_NEW_SLOT
-  lda OSTATUS,x
-  bmi handled
-  lda OTYPE,x
-  beq handled
-  sta IG_TYPE
-  cmp #IT_BOMB
-  beq decay
-  jsr IG_TREASURE_REG
-  bcc nonloot
-  jmp IG_FAST_TREASURE
-nonloot: cmp #IT_ARROW
-  bne events
-  lda OANIM,x
-  cmp #1
-  bne decay
-  lda #0
-  sta OANIM,x
-  jmp handled
-events:
-  cmp #IT_EXPLOSION
-  beq special
-  cmp #IT_ROPEEND
-  beq special
-  cmp #IT_SPIDER
-  beq special
-  cmp #IT_SNAKE
-  beq special
+IG_DO_ACTION 1 + CONSTANT IG_ITEM_HANDLED
+CODE IG_ITEM_TICKS
 decay:
-  .fast ITEM-TICKS item-ticks.fth lda IG_SPEED
-  beq held
-  jmp result
-held: lda OFL,x
-  and #32
-  beq carry
-  jsr IG_BURIED_CHECK
-  bne handled
-carry: cpx IG_HELD
-  bne visible
+  .fast ITEM-TICKS item-ticks.fth rts
+END-CODE
+CODE IG_ITEM_CARRY
   jsr IG_CARRY
-  jmp handled
-visible:
-  .fast ITEM-SLEEPS item-rest.fth lda IG_SPEED
-  beq motion
-  jmp handled
-motion:
-  .fast SET-OFF item-move.fth ldx IG_SLOT
+  rts
+END-CODE
+CODE IG_ITEM_MOTION
+  lda #0
+  sta IG_ITEM_HANDLED
+  ldx IG_SLOT
 profile: jsr IG_PROFILE_OFFSET
   lda #1
   sta ITEM_BOUNCE_RATIO
@@ -910,26 +814,27 @@ profile: jsr IG_PROFILE_OFFSET
   lda OFL,x
   and #127
   sta OFL,x
-  jmp moved
+  rts
 ordinarymotion:
   jsr IG_MOVE
   sta IG_CONTACT
-moved:
-  .fast AFTER-MOVE item-move.fth lda IG_SPEED
-  beq ground
-  jmp result
-ground:
-  .fast COMES-TO-REST item-rest.fth lda IG_SPEED
-  beq collision
-  jmp handled
-collision:
-  .fast ITEM-HITS item-hits.fth lda IG_SPEED
-  jmp result
-special: lda #1
-  bne result
-handled: lda #0
-result: ldx IG_NEW_SLOT
+moved: rts
+handled: lda #1
+  sta IG_ITEM_HANDLED
   rts
+END-CODE
+CODE IG_ITEM_RESULT
+  lda IG_SPEED
+  ldx IG_NEW_SLOT
+  rts
+END-CODE
+FAST-WORDS item-ticks.fth
+FAST-WORDS item-move.fth
+FAST-WORDS item-rest.fth
+FAST-WORDS item-hits.fth
+CODE IG_FAST_ITEM
+  ldx IG_SLOT
+  .fast ITEM-STEP-RULE r3-items-step.fth jmp IG_ITEM_RESULT
 END-CODE
 CODE IG_STICK_ARROW \ The surviving arrow stops at the wall. Keeps X.
   txa

@@ -10,40 +10,17 @@ HEX
 7CA2 CONSTANT SHOP_ROOM    \ the room that was asked about last, row * 4 + column; + 1: bit of its column
 7FC7 CONSTANT SHOP_STYLE   \ 6 he can bet here, 7 he can pay for a kiss; in SHOP_AFTER his room. The count between the levels has it too
 DECIMAL
-CODE SHOP_IN \ IG_R = x, IG_SPEED = y: SHOP_ROOM, and carry set if it is a shop: shopAt() of the reference. X stays, A and Y are lost
-  ldy #3
-col: lda IG_R
-  cmp xl-1,y
-  lda IG_R+1
-  sbc xh-1,y
-  bcs c
-  dey
-  bne col
-c: sty SHOP_ROOM
-  lda bits,y
-  sta SHOP_ROOM+1
-  ldy #3
-row: lda IG_SPEED
-  cmp yl-1,y
-  lda IG_SPEED+1
-  sbc yh-1,y
-  bcs r
-  dey
-  bne row
-r: tya
-  asl a
-  asl a
-  ora SHOP_ROOM
-  sta SHOP_ROOM
+FAST-WORDS item-walk.fth
+FAST-WORDS r3-items-geometry.fth
+CODE SHOP_IN \ IG_R = x, IG_SPEED = y. Record the room, with carry set for a shop.
+  .fast SHOP-ROOM r3-items-shop.fth lda SHOP_ROOM
+  lsr a
+  lsr a
+  tay
   lda IG_ROOMS,y
   and SHOP_ROOM+1
   cmp #1
   rts
-xl: .byte 176 80 240
-xh: .byte 0 1 1
-yl: .byte 144 16 144
-yh: .byte 0 1 1
-bits: .byte 1 2 4 8
 END-CODE
 CODE SHOP_SLOT_IN \ X = slot
   lda OXL,x
@@ -156,23 +133,6 @@ CODE SHOP-ANGER ( say|who -- ) \ who in the high byte
   inx
   jmp SHOP_ANGER
 END-CODE
-CODE SHOP_BEFORE \ oPlayer1.gml:812-830: he stands outside with something unpaid. X = stack pointer
-  lda IG_HELD+1
-  bmi out
-  lda H_STUN
-  ora H_DEAD
-  bne out
-  lda H_STATE
-  cmp #H_FLIP
-  beq out                \ he lets it go in this step
-  ldy IG_HELD
-  jsr SHOP_PRICED
-  beq out
-  jsr SHOP_HERO_IN
-  bcs out
-  jmp $DFD9              \ SHOP_STEAL
-out: rts
-END-CODE
 CODE SHOP_SEEN \ X = slot: carry set if it is in view. X stays
   jsr IG_UPDATE_VIEW
   jsr OBJECT_VISIBLE
@@ -185,7 +145,6 @@ CODE SHOP_MINDS \ X = slot of what a shopkeeper minds
   lda #10
   jmp SHOP_ANGER
 END-CODE
-FAST-WORDS item-walk.fth
 CODE SHOP_HELD_PRICED
   ldy IG_HELD
   jsr SHOP_PRICED
@@ -227,138 +186,20 @@ cost:
   rts
 END-CODE
 \ --- distances between boxes, as closeBox of reference/creatures.js ---
-CODE SHOP_DELTA \ Y = 0 or 2: A = distance of BOX and BOX2 in x or y, at most 255. X stays
-  lda BOX,y
-  sec
-  sbc BOX2,y
-  sta IG_R
-  lda BOX+1,y
-  sbc BOX2+1,y
-  bmi other
-  sta IG_R+1
-  lda SIZE2,y
-  jmp width
-other: lda BOX2,y
-  sec
-  sbc BOX,y
-  sta IG_R
-  lda BOX2+1,y
-  sbc BOX+1,y
-  sta IG_R+1
-  lda BOXSIZE,y
-width: sta IG_SPEED
-  lda IG_R
-  sec
-  sbc IG_SPEED
-  sta IG_R
-  lda IG_R+1
-  sbc #0
-  bcc touch
-  bne far
-  lda IG_R
-  adc #0                 \ carry is set: one more
-  bcs far
-  rts
-touch: lda #0
-  rts
-far: lda #255
-  rts
-END-CODE
-CODE SHOP_NEAR \ A = square of the distance / 256: carry set if they are nearer
+IG_TMP 1 + CONSTANT SHOP_PROXIMITY_OK
+CODE SHOP_NEAR \ A = squared-distance limit / 256. Carry set for a nearer box.
   sta IG_SPEED+1
-  ldy #0
-  jsr SHOP_DELTA
-  sta $5205
-  sta $5206
-  lda $5205
-  sta IG_X
-  lda $5206
-  sta IG_X+1
-  ldy #2
-  jsr SHOP_DELTA
-  sta $5205
-  sta $5206
-  lda $5205
-  clc
-  adc IG_X
-  lda $5206
-  adc IG_X+1
-  bcs no
-  cmp IG_SPEED+1
-  bcs no
-  sec
-  rts
-no: clc
-  rts
-END-CODE
-CODE SHOP_BOX2 \ X = creature: BOX2, SIZE2 from its place, IG_X = to the right, IG_Y = down, IG_VX = width, IG_VY = height
-  clc
-  lda OXL,x
-  adc IG_X
-  sta BOX2
-  lda OXH,x
-  adc IG_X+1
-  sta BOX2+1
-  clc
-  lda OYL,x
-  adc IG_Y
-  sta BOX2+2
-  lda OYH,x
-  adc IG_Y+1
-  sta BOX2+3
-  lda IG_VX
-  sta SIZE2
-  lda IG_VY
-  sta SIZE2+2
-  lda #0
-  sta SIZE2+1
-  sta SIZE2+3
-  rts
-END-CODE
-CODE SHOP_UNMADE_NEAR \ A burning bomb can anger keepers beyond the wake window.
-  lda MKMADE
-  eor IG_KEEPERS
-  beq done
-  sta IG_Y
-  ldx #0
-find: lsr IG_Y
-  bcc next
-  stx SHOP_BEST+1
-  lda MKTURN,x
-  jsr cell
-  ora #2
-  sta BOX2
-  sty BOX2+1
-  lda MKFIRE,x
-  and #$7F               \ SHOP_INIT marks the unspawned keeper's row
-  jsr cell
-  sta BOX2+2
-  sty BOX2+3
-  lda #12
-  sta SIZE2
-  lda #16
-  sta SIZE2+2
-  lda #0
-  sta SIZE2+1
-  sta SIZE2+3
-  lda #36                 \ 96 pixels squared, divided by 256
-  jsr SHOP_NEAR
-  bcs found
-  ldx SHOP_BEST+1
-next: inx
-  lda IG_Y
-  bne find
-done: clc
-found: rts
-cell: pha                 \ A, Y = coordinate in pixels
-  .rep 4
+  .fast SHOP-PROXIMITY r3-items-shop.fth lda SHOP_PROXIMITY_OK
   lsr a
-  .end
-  tay
-  pla
-  .rep 4
-  asl a
-  .end
+  rts
+END-CODE
+CODE SHOP_BOX2 \ Place a keeper or damsel's box at its offset.
+  .fast SHOP-CREATURE-BOX r3-items-shop.fth rts
+END-CODE
+IG_Y 1 + CONSTANT SHOP_UNMADE_OK
+CODE SHOP_UNMADE_NEAR
+  .fast NEAR-WAITING-KEEPER r3-items-shop.fth lda SHOP_UNMADE_OK
+  lsr a
   rts
 END-CODE
 CODE SHOP_BOMB_NEAR \ X = bomb: carry set if it is nearer than 96 to a shopkeeper, dead, alive or yet to wake
@@ -383,60 +224,38 @@ CODE SHOP_ALL_MIND \ a burning bomb: terrorist
   ldy #$FE
   jmp SHOP_ANGER
 END-CODE
-FAST-WORDS item-walk.fth
 CODE SHOP_LIVES
   ldy #0
   jmp SHOP_KEEPER
 END-CODE
-CODE SHOP_END \ last of all in a step, when the creatures have moved too: shopRules() of the reference
-  stx SHOP_SP
-  lda #0
-  sta IG_AGE_PHASE
-  .fast STILL-SELLS item-void.fth lda IG_ANGRY
-  cmp IG_KEEPERS
-  beq bet
-  lda SHOP_BEST
-  beq bet
-  .fast BOMB-WATCH item-bomb.fth lda IG_BET
-  jmp bet
-bet: lda IG_BET          \ oShopkeeper.gml:213-277
-  beq out
+CODE SHOP_DICE_HOST \ Carry set for a living, calm keeper in the dice shop.
   ldy #0
-house: jsr SHOP_KEEPER
-  bcc out
+loop: jsr SHOP_KEEPER
+  bcc done
   lda OEXTRA,x
   and #7
   cmp #6
-  bne house
+  bne loop
   lda OXF,x
-  bne house
-  .fast DICE-SHOW item-dice.fth lda SHOP_BEST
-  cmp #2
-  bne out
+  bne loop
+done: rts
+END-CODE
+CODE SHOP_SETTLE_NOW
   ldx SHOP_SP
-  jmp $DFD6              \ SHOP_SETTLE
-out: ldx SHOP_SP
+  jmp $DFD6
+END-CODE
+FAST-WORDS item-void.fth
+FAST-WORDS item-bomb.fth
+FAST-WORDS item-dice.fth
+CODE SHOP_END
+  stx SHOP_SP
+  .fast FINISH-SHOP-STEP r3-items-shop.fth ldx SHOP_SP
   rts
 END-CODE
 \ --- money ---
-CODE SHOP-AFFORD? ( price-lo price-hi -- f )
-  lda IG_MONEY
-  cmp 2,x
-  lda IG_MONEY+1
-  sbc 3,x
-  lda IG_MONEY_HI
-  sbc 0,x
-  lda IG_MONEY_HI+1
-  sbc 1,x
-  lda #0
-  sbc #0
-  eor #255
-  inx
-  inx
-  sta 0,x
-  sta 1,x
-  rts
-END-CODE
+LIST: SHOP-AFFORD? ( price-lo price-hi -- f )
+  IG_MONEY_HI @ OVER = IF DROP IG_MONEY @ SWAP U< 0= EXIT THEN
+  IG_MONEY_HI @ U< SWAP DROP ;
 CODE SHOP-SPEND ( price-lo price-hi -- )
   sec
   lda IG_MONEY
@@ -484,6 +303,22 @@ LIST: SHOP-SUPPLY ( slot n addr -- ) DUP @ ROT + 99 MIN SWAP ! IG-MARK-DEAD ;
   DUP IT_ROPEPILE = IF DROP 3 IG_ROPES SHOP-SUPPLY EXIT THEN
   IG-GEAR? IF IG-ACQUIRE-GEAR ELSE DROP THEN ;
 LIST: SHOP_STEAL IG_HELD @ SHOP-TAKE -246 SHOP-ANGER ;   \ FF0A
+CODE SHOP-HERO-INSIDE? ( -- flag )
+  jsr SHOP_HERO_IN
+  lda #0
+  sbc #0
+  eor #$FF
+  dex
+  dex
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
+LIST: SHOP_BEFORE \ Leaving with an unpaid item counts as theft before it is dropped.
+  IG_HELD @ 0< IF EXIT THEN
+  H_STUN C@ H_DEAD C@ OR IF EXIT THEN
+  H_STATE C@ H_FLIP = IF EXIT THEN
+  IG_HELD C@ SHOP-PRICED? IF SHOP-HERO-INSIDE? 0= IF SHOP_STEAL THEN THEN ;
 LIST: SHOP_WALL ( -- ) \ oSolid.gml, Destroy: a wall of the shop is broken; oBlock has its own event
   IG_SCAN_KIND C@ DUP IK_SHOPSOLID = OVER IK_SHOPBRICK = OR SWAP IK_SHOPSMOOTH = OR IF -501 SHOP-ANGER THEN ;   \ FE0B
 CODE SHOP_PUSH \ A, Y = result; restore the data stack from SHOP_SP
@@ -562,28 +397,14 @@ LIST: SHOP_PAY ( -- f ) \ pay() of the reference: the thing in his hands, then t
     IG_SLOT @ OFRAME + C@ 1 AND IF IG_SLOT C@ 256 * 10 + SHOP-ANGER THEN
     1 IG_SLOT @ OFRAME + C!
   THEN ;
-CODE SHOP-FIND-PRIZE ( -- slot|-1 )
-  stx SHOP_SP
-  ldy #0
-loop: cpy IG_COUNT
-  bcs none
-  ldx IG_ORDER,y
-  iny
-  lda OTYPE,x
-  jsr SHOP_SORT
-  bcc loop
-  lda OSTATUS,x
-  bmi loop
-  lda OANIM,x
-  cmp #2
-  bcc loop
-  txa
-  ldy #0
-  beq result
-none: lda #255
-  tay
-result: jmp SHOP_PUSH
-END-CODE
+PRIM SHOP_SORT A-C
+FAST: FIND-PRIZE
+  BEGIN IG_COUNT C@ MORE? WHILE TAKE
+    $80 MARKED? 0= IF
+      OTYPE C@ SHOP_SORT IF 1 OANIM C@ U< IF EXIT THEN THEN
+    THEN
+  REPEAT NOTHING ;
+FAST: SHOP-FIND-PRIZE ( -- slot|-1 ) WALK 0 IG_J C! FIND-PRIZE GIVE ;
 CODE SHOP-ODDS \ scrGenerateItem, the high end
   .byte 40 IT_JETPACK 25 IT_CAPEPICKUP 20 IT_SHOTGUN 10 IT_GLOVES 10 IT_TELEPORTER 8 IT_MATTOCK 8 IT_PASTE
   .byte 8 IT_SPRINGSHOES 8 IT_SPIKESHOES 8 IT_COMPASS 8 IT_PISTOL 8 IT_MACHETE 0 IT_BOMBBOX
@@ -731,7 +552,7 @@ save: tay
   jmp SHOP_PUSH
 END-CODE
 \ --- from item-step.fth: bank 19 is full ---
-: IG-EXTEND-ROPE
+LIST: IG-EXTEND-ROPE
   IG_SLOT @ DUP OFRAME + C@ 16 = IF -1 ELSE
     DUP IG-X@ OVER IG-Y@ 12 + IG-POINT THEN
   IF IT_ROPE OVER OTYPE + C! 8 OVER OSTATUS + C!

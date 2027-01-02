@@ -20,42 +20,12 @@ END-CODE
 CODE EJECTTIMES \ how long his pictures stay, 3 a step
   .byte 5 30 5
 END-CODE
-CODE EJECT_MOVES \ x in whole pixels only; then his place as it is seen
-  jsr AFLIES
-  ldy #0
-  lda OVXH,x           \ whole pixels only
-  bpl p
-  dey
-p: clc
-  adc OXL,x
-  sta OXL,x
-  tya
-  adc OXH,x
-  sta OXH,x
-  jsr ASEEN
-  rts
+CODE EJECT_MOVES
+  .fast EJECT-DRIFT r3-areas-eject.fth rts
 END-CODE
-CODE EJECT_UNDER_ROCK \ carry set: something solid above him
-  lda #$FC             \ the line above him: 5 less, but rounded by itself
-  ldy #$FB
-  jsr APUT
-  lda AYB,x
-  cmp #128
-  bne w
-  lda OYL,x            \ a half: from an odd pixel up, from an even one down; 5 higher it is the other way round
+CODE EJECT_UNDER_ROCK
+  .fast EJECT-HEADROOM r3-areas-eject.fth lda MD
   lsr a
-  bcs odd
-  inc MYL
-  bne w
-  inc MYH
-  bne w
-odd: lda MYL
-  bne o
-  dec MYH
-o: dec MYL
-w: lda #7
-  ldy #0
-  jsr AHITS
   rts
 END-CODE
 CODE EJECT_ON_GROUND \ carry set: solid 6 below his middle
@@ -76,45 +46,14 @@ CODE EJECT_AT_WALL \ carry set: solid 8 to the side that he drifts to
   jmp AHITS
 beside: .byte $F8 8
 END-CODE
-CODE EJECT_MEETS \ carry set: the pictures touch; MT2 = how much higher the hero is
-  lda #$F8        \ his boxes are made for 8 further left: AMEETS
-  ldy #0
-  jsr APUT
-  jsr AMEETS
-  bcc out
-  lda MDYL             \ the hero above him: against his place with its half pixel, not the one seen
-  ldy AYB,x
-  beq f
-  cpy #129
-  bcs f                \ seen one lower: that is the place with the half
-  cpy #128
-  bne d
-  lda OYL,x
+CODE EJECT_MEETS
+  .fast EJECT-OVERLAPS r3-areas-eject.fth lda MD
   lsr a
-  lda MDYL
-  bcs f
-d: sec
-  sbc #1
-f: sta MT2
-  sec
-out: rts
-END-CODE
-CODE EJECT_STOMPED \ carry set: the hero falls on him
-  lda H_DEAD
-  ora ASWIM
-  bne no
-  lda H_STATE
-  cmp #15
-  beq air
-  cmp #16
-  bne no
-air: lda MT2
-  bpl no
-  cmp #$FD
-  bcs no
-  sec
   rts
-no: clc
+END-CODE
+CODE EJECT_STOMPED
+  .fast EJECT-STOMP r3-areas-eject.fth lda MD
+  lsr a
   rts
 END-CODE
 CODE EJECT_BITES

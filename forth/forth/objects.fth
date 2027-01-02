@@ -316,93 +316,14 @@ CODE OBJECT_VISIBLE \ X = slot, A=nonzero inside the logic rectangle
 far: lda #0
   rts
 END-CODE
+FAST-WORDS r3-items-geometry.fth
 CODE UPDATE_AWAKE
-  jsr VIEW_BOUNDS
-  ldx #0
-  stx AWAKECOUNT
-loop: lda OTYPE,x
-  beq next
-  jsr OBJECT_VISIBLE
-  beq asleep
-  inc AWAKECOUNT
-  lda VISIBLE_FLAGS
-  ora #1
-  bne store
-asleep: lda VISIBLE_FLAGS
-  and #$FE
-store: sta OFL,x
-next: inx
-  cpx #64
-  bcc loop
-  rts
+  .fast UPDATE-AWAKE r3-items-objects.fth rts
 END-CODE
-CODE WAKE_THINGS \ stationary: 40 creation records; movement checks entering strips.
-  jsr SELECT_DATA
-  lda WAKECURSOR
-  sta WAKESTART
-  clc
-  adc #40
-  sta WAKEEND
-  cmp #160
-  bcc cursor
-  lda #0
-cursor: sta WAKECURSOR
-  lda #0
-  sta WAKEFULL
-  lda WAKEVALID
-  beq first
-  lda LOGICX
-  cmp WAKEOLDX
-  bne changed
-  lda LOGICX+1
-  cmp WAKEOLDX+1
-  bne changed
-  lda LOGICY
-  cmp WAKEOLDY
-  bne changed
-  lda LOGICY+1
-  cmp WAKEOLDY+1
-  beq stationary
-changed: lda WAKEOLDX
-  ldy WAKEOLDX+1
-  jsr PIXEL_CELL
-  sta WAKEOLDCOL
-  lda WAKEOLDY
-  ldy WAKEOLDY+1
-  jsr PIXEL_CELL
-  sta WAKEOLDROW
-  lda #1
-  sta WAKEFULL
-  bne full
-first: lda #2
-  sta WAKEFULL
-full: lda #1
-  sta WAKEVALID
-  lda LOGICX
-  sta WAKEOLDX
-  lda LOGICX+1
-  sta WAKEOLDX+1
-  lda LOGICY
-  sta WAKEOLDY
-  lda LOGICY+1
-  sta WAKEOLDY+1
-  lda #0
-  beq start
-stationary: lda THCOUNT
-  beq done
-  lda WAKESTART
-  cmp THCOUNT
-  bcc start
-  lda #0
-  sta WAKECURSOR
-  sta WAKESTART
-  lda #40
-  sta WAKEEND
-  lda #0
-start: sta THIDX
-  lda #0
-  sta THPTR+1
-  lda THIDX
+EDGE 2 + CONSTANT STEP_FACE
+CODE THING_RECORD \ A = record index, THPTR = record address.
+  ldy #0
+  sty THPTR+1
   asl a
   rol THPTR+1
   asl a
@@ -413,332 +334,17 @@ start: sta THIDX
   lda THPTR+1
   adc #>THINGS
   sta THPTR+1
-loop: ldy #0
-  lda (THPTR),y
-  beq endlist
-  sta TH_TYPE
-  ldy THIDX
-  lda CREATED,y
-  bne next
-  lda WAKEFULL
-  cmp #1
-  bne candidate
-  lda THIDX
-  cmp WAKESTART
-  bcc strip
-  cmp WAKEEND
-  bcc candidate
-strip: ldy #1
-  lda (THPTR),y
-  sec
-  sbc WAKEOLDCOL
-  beq candidate
-  cmp #19
-  bcs candidate
-  iny
-  lda (THPTR),y
-  sec
-  sbc WAKEOLDROW
-  beq candidate
-  cmp #14
-  bcc next
-candidate:
-  ldy TH_TYPE
-  lda $D600,y
-  sta OBJECT_FLAGS
-  ldy #1
-  lda (THPTR),y
-  sta POINTX
-  lda #0
-  sta POINTX+1
-  .rep 4
-  asl POINTX
-  rol POINTX+1
-  .end
-  ldy TH_TYPE
-  lda $D400,y
-  clc
-  adc POINTX
-  sta POINTX
-  lda POINTX+1
-  adc #0
-  sta POINTX+1
-  ldy #2
-  lda (THPTR),y
-  sta POINTY
-  lda #0
-  sta POINTY+1
-  .rep 4
-  asl POINTY
-  rol POINTY+1
-  .end
-  ldy TH_TYPE
-  lda $D500,y
-  clc
-  adc POINTY
-  sta POINTY
-  lda POINTY+1
-  adc #0
-  sta POINTY+1
-  jsr VIEW_TEST
-  beq next
-  lda TH_TYPE
-  jsr ALLOC_OBJ
-  cmp #$FF
-  beq next
-  ldy THIDX
-  lda #1
-  sta CREATED,y
-  lda OBJECT_FLAGS
-  ora #1
-  sta OFL,x
-  and #2
-  beq item_epoch
-  inc CREATURE_EPOCH
-  jmp place
-item_epoch: inc ITEM_EPOCH
-place: lda POINTX
-  sta OXL,x
-  lda POINTX+1
-  sta OXH,x
-  lda POINTY
-  sta OYL,x
-  lda POINTY+1
-  sta OYH,x
-  ldy #3
-  lda (THPTR),y
-  sta OEXTRA,x
-  lda THIDX
-  sta OSOURCE,x
-next: lda THPTR
-  clc
-  adc #4
-  sta THPTR
-  bcc nohigh
-  inc THPTR+1
-nohigh: inc THIDX
-  lda WAKEFULL
-  bne fullscan
-  lda THIDX
-  cmp WAKEEND
-  bcc loop
   rts
-fullscan: lda THIDX
-  cmp #160
-  bcc loop
-  sta THCOUNT
-  rts
-endlist: lda THIDX
-  sta THCOUNT
-  lda WAKECURSOR
-  cmp THCOUNT
-  bcc done
-  lda #0
-  sta WAKECURSOR
-done: rts
 END-CODE
-
-CODE STEP_WALKER \ 1px synthetic walker on an aligned 8x16 box
-  lda #0
-  sta WALKPROBE
-  lda OVXH,x
-  sta AXISDELTA
-  bmi left
-  lda OXL,x
-  clc
-  adc #8
-  sta EDGE
-  and #15
-  beq checkright
-  lda OSTATUS,x
-  and #2
-  beq move
-checkright: lda OXH,x
-  adc #0
-  jmp foot
-left: lda OXL,x
-  sec
-  sbc #1
-  sta EDGE
-  and #15
-  cmp #15
-  beq checkleft
-  lda OSTATUS,x
-  and #2
-  beq move
-checkleft: lda OXL,x
-  sec
-  sbc #1
-  lda OXH,x
-  sbc #0
-foot: tay
-  lda #1
-  sta WALKPROBE
-  lda EDGE
-  jsr PIXEL_CELL
-  sta WCOL
-  lda OYL,x
-  clc
-  adc #16
-  sta TEMP
-  lda OYH,x
-  adc #0
-  tay
-  lda TEMP
-  jsr PIXEL_CELL
-  sta WROW
-  tay
-  lda WCOL
-  jsr SOLID_AT
-  beq turn
-  lda OSTATUS,x
-  and #$FD
-  sta OSTATUS,x
-  lda EDGE
-  and #15
-  ldy AXISDELTA
-  bmi leftedge
-  cmp #0
-  bne move
-  beq wall
-leftedge: cmp #15
-  bne move
-wall: lda #2
-  sta WALKPROBE
-  ldy WROW
-  dey
-  lda WCOL
-  jsr SOLID_AT
-  bne turn
-move: lda AXISDELTA
-  bmi backward
-  inc OXL,x
-  bne done
-  inc OXH,x
-  rts
-backward: lda OXL,x
-  bne low
-  dec OXH,x
-low: dec OXL,x
-  rts
-turn: lda OVXL,x
-  eor #$FF
-  clc
-  adc #1
-  sta OVXL,x
-  lda OVXH,x
-  eor #$FF
-  adc #0
-  sta OVXH,x
-  lda OFACE,x
-  eor #1
-  sta OFACE,x
-  lda OSTATUS,x
-  ora #2
-  sta OSTATUS,x
-done: rts
+CODE WAKE_THINGS \ stationary: forty records; while moving, also check entering strips.
+  .fast RECORD-WAKE r3-items-objects.fth rts
 END-CODE
-
-CODE STEP_ITEM \ 8px synthetic item, downward 8.8 velocity
-  lda OVYL,x
-  clc
-  adc #64
-  sta OVYL,x
-  sta TEMP
-  lda OVYH,x
-  adc #0
-  cmp #4
-  bcc speed
-  lda #0
-  sta OVYL,x
-  sta TEMP
-  lda #4
-speed: sta OVYH,x
-  sta AXISDELTA
-  lda OYF,x
-  clc
-  adc TEMP
-  sta OYF,x
-  lda AXISDELTA
-  adc #0
-  beq done
-  sta AXISDELTA
-  lda OHEIGHT,x
-  sec
-  sbc #1
-  clc
-  adc OYL,x
-  and #15
-  clc
-  adc AXISDELTA
-  cmp #16
-  bcs crossing
-move: lda OYL,x
-  clc
-  adc AXISDELTA
-  sta OYL,x
-  bcc done
-  inc OYH,x
-  rts
-crossing: lda OHEIGHT,x
-  sec
-  sbc #1
-  clc
-  adc AXISDELTA
-  clc
-  adc OYL,x
-  sta TEMP
-  lda OYH,x
-  adc #0
-  tay
-  lda TEMP
-  jsr PIXEL_CELL
-  sta WROW
-  lda OXL,x
-  sta EDGE
-  ldy OXH,x
-  jsr PIXEL_CELL
-  sta WCOL
-  ldy WROW
-  jsr SOLID_AT
-  bne landed
-  lda EDGE
-  and #15
-  cmp #9
-  bcc move
-  lda WCOL
-  clc
-  adc #1
-  ldy WROW
-  jsr SOLID_AT
-  beq move
-landed: lda WROW
-  asl a
-  asl a
-  asl a
-  asl a
-  sec
-  sbc OHEIGHT,x
-  sta OYL,x
-  php
-  lda WROW
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  plp
-  sbc #0
-  sta OYH,x
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-  sta OYF,x
-  lda OSTATUS,x
-  ora #1
-  sta OSTATUS,x
-done: rts
+CODE STEP_WALKER
+  .fast WALKER-STEP r3-items-objects.fth rts
 END-CODE
-
+CODE STEP_ITEM
+  .fast FIXTURE-FALL r3-items-objects.fth rts
+END-CODE
 
 \ The tile overlay owns exactly one cell while OFL bit 2 is set.
 \ All four metadata arrays are per slot; LOOK edits keep KIND unchanged.
@@ -759,26 +365,9 @@ CODE REST_INVALIDATE_CACHE \ X slot, no changes to the map epoch.
   rts
 masks: .byte 254 253 251 247 239 223 191 127
 END-CODE
-CODE REST_PLACE_LOOK \ X slot, CELLX/CELLY, NEWLOOK; carry set on success.
-  lda OTYPE,x
-  beq fail
-  lda NEWLOOK
-  beq fail
-  lda OFL,x
-  and #4
-  bne existing
-  lda QCOUNT
-  cmp #32
-  bcs fail
-  lda CELLX
-  ldy CELLY
-  jsr CELL_PTR
-  bcc fail
+CODE REST_OCCUPIED \ Carry set if a slot already owns CELLX/CELLY.
   ldy #0
-  lda (PTR),y
-  bne fail
-  ldy #0
-occupied: lda OFL,y
+loop: lda OFL,y
   and #4
   beq next
   lda REST_COL,y
@@ -788,92 +377,37 @@ occupied: lda OFL,y
   lda REST_ROW,y
   and #$3F
   cmp CELLY
-  beq fail
+  beq found            \ equal leaves the carry set
 next: iny
   cpy #64
-  bcc occupied
-  jsr LOOK_PTR
-  ldy #0
-  lda (PTR),y
-  sta REST_OLDLOOK,x
-  lda CELLX
-  sta REST_COL,x
-  lda CELLY
-  sta REST_ROW,x
-  lda NEWLOOK
-  sta REST_NEWLOOK,x
-  sta (PTR),y
-  jsr REST_INVALIDATE_CACHE
-  jsr QUEUE_CELL
-  lda OFL,x
-  ora #4
-  sta OFL,x
-  lda OSTATUS,x
-  ora #1
-  sta OSTATUS,x
-  sec
-  rts
-existing: lda REST_COL,x
-  and #$3F
-  cmp CELLX
-  bne fail
-  lda REST_ROW,x
-  and #$3F
-  cmp CELLY
-  bne fail
-  lda REST_NEWLOOK,x
-  cmp NEWLOOK
-  bne fail
+  bcc loop
+  clc
+found: rts
+END-CODE
+CODE REST_LOOK_UP \ Carry set and PTR at LOOK for an empty cell.
   lda CELLX
   ldy CELLY
   jsr CELL_PTR
-  bcc fail
+  bcc done
   ldy #0
   lda (PTR),y
-  bne fail
+  bne solid
   jsr LOOK_PTR
-  lda (PTR),y
-  cmp NEWLOOK
-  bne fail
   sec
-  rts
-fail: clc
+done: rts
+solid: clc
   rts
 END-CODE
-CODE REST_REMOVE_SLOT \ X slot; carry set if restored or no overlay remains.
-  lda OFL,x
-  and #4
-  beq done
-  lda REST_COL,x
-  and #$3F
-  sta CELLX
-  lda REST_ROW,x
-  and #$3F
-  sta CELLY
-  tay
-  lda CELLX
-  jsr CELL_PTR
-  bcc forget
-  ldy #0
-  lda (PTR),y
-  bne forget
-  jsr LOOK_PTR
-  lda (PTR),y
-  cmp REST_NEWLOOK,x
-  bne forget
-  lda QCOUNT
-  cmp #32
-  bcs fail
-  lda REST_OLDLOOK,x
-  sta (PTR),y
-  jsr QUEUE_CELL
-forget: lda OFL,x
-  and #$FB
-  sta OFL,x
-done: sec
+CODE REST_OVERLAY_RESULT
+  lda TEMP
+  lsr a
   rts
-fail: clc
-  rts
+END-CODE
+CODE REST_PLACE_LOOK \ X slot, CELLX/CELLY, NEWLOOK. Carry set on success.
+  .fast PLACE-OVERLAY r3-items-objects.fth jmp REST_OVERLAY_RESULT
+END-CODE
+CODE REST_REMOVE_SLOT \ X slot. Carry set if restored or no overlay remains.
+  .fast REMOVE-OVERLAY r3-items-objects.fth jmp REST_OVERLAY_RESULT
 END-CODE
 CODE REST-LOOK ( type -- look )
   jsr SELECT_DATA
@@ -1003,7 +537,7 @@ result: sta 0,x
   sta 1,x
   rts
 END-CODE
-: OBJECT-TRY-FREE ( slot -- ok )
+LIST: OBJECT-TRY-FREE ( slot -- ok )
   DUP REST-REMOVE IF OBJECT-AT 0 SWAP C! -1 ELSE DROP 0 THEN ;
 : OBJECT-FREE ( slot -- ) OBJECT-TRY-FREE DROP ;
 
@@ -1125,7 +659,7 @@ CODE WAKE-REST
   ldx XS
   rts
 END-CODE
-: WAKE-OBJECT? ( slot -- ok )
+LIST: WAKE-OBJECT? ( slot -- ok )
   DUP REST-REMOVE IF
     OSTATUS + DUP C@ FA AND SWAP C! -1
   ELSE DROP 0 THEN ;
@@ -1243,54 +777,9 @@ result: sta 0,x
   rts
 END-CODE
 
+DUMMY CONSTANT STEP_RATE
 CODE STEP_OBJECTS
-  jsr VIEW_BOUNDS
-  ldx #0
-  stx AWAKECOUNT
-  stx WALKCOUNT
-  stx ITEMCOUNT
-  stx RESTCOUNT
-  stx SKIPPED
-  stx DOUBLED
-loop: lda OTYPE,x
-  beq next
-  lda OSTATUS,x
-  and #1
-  beq live
-  inc RESTCOUNT
-  jmp next
-live: jsr OBJECT_VISIBLE
-  beq sleep
-  inc AWAKECOUNT
-  lda VISIBLE_FLAGS
-  ora #1
-  sta OFL,x
-  and #2
-  beq item
-  lda THROTTLE
-  beq walk
-  jsr CREATURE_RATE
-  beq skipcreature
-  cmp #2
-  bne walk
-  jsr STEP_WALKER
-  inc DOUBLED
-walk: jsr STEP_WALKER
-  jsr BENCH_CREATURE
-  inc WALKCOUNT
-next: inx
-  cpx #64
-  bcc loop
-  rts
-skipcreature: inc SKIPPED
-  jmp next
-item: jsr STEP_ITEM
-  inc ITEMCOUNT
-  jmp next
-sleep: lda VISIBLE_FLAGS
-  and #$FE
-  sta OFL,x
-  jmp next
+  .fast FIXTURE-MOTION r3-items-objects.fth rts
 END-CODE
 CODE WAKE-OBJECTS
   stx XS

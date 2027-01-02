@@ -15,6 +15,10 @@ HEX
 66F4 CONSTANT L_LAMP_LINK
 6704 CONSTANT L_WANTED
 670D CONSTANT L_ACTIVE
+L_WANTED 1 + CONSTANT L_HERO_WANTED_Y
+L_WANTED 2 + CONSTANT L_HERO_WANTED_R
+L_ACTIVE 1 + CONSTANT L_HERO_ACTIVE_Y
+L_ACTIVE 2 + CONSTANT L_HERO_ACTIVE_R
 6716 CONSTANT L_PENDING
 6719 CONSTANT L_SETTLED
 VARIABLE L_ENABLED
@@ -109,6 +113,27 @@ D3 CONSTANT L_WORK_RUNS
 678F CONSTANT L_STATIC_ROWS
 6798 CONSTANT L_RESUME
 679B CONSTANT L_ROW_COUNT
+679C CONSTANT L_FAST_TEMP
+6751 CONSTANT L_DID_WORK
+6756 CONSTANT L_RING_SLOT
+6757 CONSTANT L_RING_RECORD
+6758 CONSTANT L_ROW_ACCEPTED
+675A CONSTANT L_MOVE_ROWS
+675B CONSTANT L_VIEW_LIMIT
+6768 CONSTANT L_CHECK_RADIUS
+676A CONSTANT L_LAMP_CHECK
+676B CONSTANT L_LAMP_COVERED
+676C CONSTANT L_HERO_DELAY
+L_FAST_TEMP CONSTANT T0
+L_FAST_TEMP 1 + CONSTANT T1
+L_FAST_TEMP 2 + CONSTANT T2
+L_FAST_TEMP 3 + CONSTANT T3
+L_FAST_TEMP 4 + CONSTANT T4
+L_FAST_TEMP 5 + CONSTANT T5
+L_FAST_TEMP 6 + CONSTANT T6
+L_FAST_TEMP 7 + CONSTANT T7
+L_FAST_TEMP 8 + CONSTANT S0L
+L_FAST_TEMP 9 + CONSTANT S0H
 67C4 CONSTANT L_STRIP
 
 E6 CONSTANT LP
@@ -293,24 +318,22 @@ next: inx
   bne loop
   rts
 END-CODE
-CODE L_TILE_COVER
-  lda #0
-  sta L_QUERY_MODE
+CODE L_MOVING_COVER
   ldx #0
 loop:
-  lda WROW
-  jsr L_QUERY_SPAN
-  lda WCOL
-  clc
-  adc #16
-  cmp L_LIST
+  lda L_Y
+  and L_ROW_MASKS,x
+  ora L_ROW_BASES,x
+  tay
+  lda L_ROW_TAG,y
+  cmp L_Y
+  bne next
+  lda L_X
+  cmp L_ROW_LO,y
   bcc next
-  cmp L_LIST+1
+  cmp L_ROW_HI,y
   bcc yes
-  beq yes
-next:
-  ldx L_QUERY_SLOT
-  inx
+next: inx
   cpx #3
   bne loop
   clc
@@ -339,7 +362,19 @@ CODE LIGHT_TILE
   lda (LP),y
   and L_BIT
   bne restorelit
-  jsr L_TILE_COVER
+  lda L_Y
+  pha
+  lda L_X
+  pha
+  lda WROW
+  sta L_Y
+  lda WCOL
+  sta L_X
+  jsr L_MOVING_COVER
+  pla
+  sta L_X
+  pla
+  sta L_Y
   bcs restorelit
   ldy L_SAVE_Y
   ldx L_SAVED_X
@@ -407,31 +442,17 @@ END-CODE
 
 \ Clear chunks of the static OR-mask where a moving circle crosses
 \ the strip. A=0 row (fixed Y), A=1 column (fixed X).
-CODE L_FILL_ZERO
-  .rep 32
-  sta L_STRIP,x
-  inx
-  .end
-  rts
-END-CODE
-CODE L_FILL_LO
-  .rep 33
-  .byte <L_FILL_ZERO+128-I*4
-  .end
-END-CODE
-CODE L_FILL_HI
-  .rep 33
-  .byte >L_FILL_ZERO+128-I*4
-  .end
-END-CODE
 CODE L_FILL_N
   tay
-  lda L_FILL_LO,y
-  sta L_LIST
-  lda L_FILL_HI,y
-  sta L_LIST+1
   lda #0
-  jmp (L_LIST)
+  cpy #0
+  beq done
+loop:
+  sta L_STRIP,x
+  inx
+  dey
+  bne loop
+done: rts
 END-CODE
 CODE L_CLEAR_COUNT
   sta L_COUNT
@@ -461,32 +482,6 @@ clearstart:
 single: lda L_COUNT
   jmp L_FILL_N
 END-CODE
-CODE L_CLEAR_SPAN
-  sta L_LIST
-  lda L_LIST+1
-  sec
-  sbc L_LIST
-  bcs start
-  lda #0
-start: cmp L_BY
-  bcs left
-  lda L_BY
-left: sta L_TMP
-  lda L_LIST+1
-  clc
-  adc L_LIST
-  adc #1
-  cmp L_STRIP_END
-  bcc end
-  lda L_STRIP_END
-end: sec
-  sbc L_TMP
-  beq span_done
-  bcc span_done
-  jmp L_CLEAR_COUNT
-span_done: rts
-END-CODE
-
 CODE L_MASK_CIRCLES
   sta L_BIT
   sta L_QUERY_MODE
@@ -571,64 +566,15 @@ CODE L_STATIC_REACH_FIXED
   .byte 12 11 11 11 11 10 10 9 8 7 6 4 0 255 255 255
 END-CODE
 
-\ Static lamps are immutable discs except during removal. In the
-\ ordinary case clear their strip intervals directly from the mask;
-\ the partially removed lamp uses its actual static bitmap instead.
-CODE L_MASK_LAMPS
-  lda L_PART_STATIC
-  bne done
-  lda #0
-  sta L_INDEX
-source:
-  ldx L_INDEX
-  cpx L_TEST_N
-  bcs done
-  lda L_LAMPS+2,x
-  beq next
-  sta L_TEST_R
-  lda L_BIT
-  beq rowfix
-  lda L_LAMPS,x
-  sta L_LIST
-  lda L_LAMPS+1,x
-  jmp axis
-rowfix: lda L_LAMPS+1,x
-  sta L_LIST
-  lda L_LAMPS,x
-axis: sta L_LIST+1
-  lda L_BX
-  sec
-  sbc L_LIST
-  bpl dist
-  eor #255
-  adc #1
-dist: cmp L_TEST_R
-  bcc within
-  bne next
-within: sta L_TMP
-  lda L_TEST_R
-  asl a
-  asl a
-  asl a
-  asl a
-  ora L_TMP
-  tay
-  lda L_STATIC_REACH_FIXED,y
-  jsr L_CLEAR_SPAN
-next:
-  lda L_INDEX
-  clc
-  adc #3
-  sta L_INDEX
-  jmp source
-done: rts
-END-CODE
-
 CODE L_DARK_COLUMN
   lda #255
-  .rep 30
-  sta L_STRIP+I
-  .end
+  ldy #9
+loop:
+  sta L_STRIP,y
+  sta L_STRIP+10,y
+  sta L_STRIP+20,y
+  dey
+  bpl loop
   rts
 END-CODE
 
@@ -738,39 +684,25 @@ count: sta L_COUNT
   inc LP+1
 first:
   lda L_COUNT
+  sta L_QUERY_TMP
   cmp #30
-  bne partial
-  .rep 24
-  ldy #<I*11
+  lda #0
+  ror a
+  sta L_STRIP_MOD
+  ldy #0
+loop:
   lda (LP),y
   and L_BIT
   cmp #1
   lda #0
   sbc #0
   sta L_STRIP,x
+  bit L_STRIP_MOD
+  bpl wrap
   sta L_STRIP-30,x
   inx
-  .end
-  inc LP+1
-  .rep 6
-  ldy #<264+I*11
-  lda (LP),y
-  and L_BIT
-  cmp #1
-  lda #0
-  sbc #0
-  sta L_STRIP,x
-  sta L_STRIP-30,x
-  inx
-  .end
-  rts
-partial: ldy #0
-loop: lda (LP),y
-  and L_BIT
-  cmp #1
-  lda #0
-  sbc #0
-  sta L_STRIP,x
+  jmp advance
+wrap:
   inx
   cpx #30
   bcc advance
@@ -782,9 +714,14 @@ advance:
   tay
   bcc next
   inc LP+1
-next: dec L_COUNT
+next: dec L_QUERY_TMP
   bne loop
-  rts
+  bit L_STRIP_MOD
+  bmi finish
+  lda #0
+  sta L_COUNT
+finish: jmp circles
+circles: rts
 coldark: jmp L_DARK_COLUMN
 END-CODE
 CODE LIGHT_COL_MASK

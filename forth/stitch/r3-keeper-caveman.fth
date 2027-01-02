@@ -1,0 +1,116 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+DECIMAL
+BVAR MC0  BVAR MC1  BVAR MR0  BVAR MR1
+PAIR CAVE-X MC0 MC1  PAIR CAVE-Y MR0 MR1
+BVAR MT  BVAR MT2  BVAR MD  BVAR MI  BVAR MOWN  BVAR MCOUNT  BVAR MCAVES
+BFIELD OXL  BFIELD OXH  BFIELD OYL  BFIELD OYH
+PAIR ORIGIN-X OXL OXH  PAIR ORIGIN-Y OYL OYH
+PRIM MNEARBY -N  \ preserves MP and MP+1
+
+INLINE CAVE-X-FITS? -F
+NES: sec | lda H_X | sbc MC0 | tay | lda H_X+1 | sbc MC1 | bmi left | bne no | tya | sec | sbc #13 | bcc zero | bcs half | left: | cmp #255 | bne no | tya | eor #255 | clc | adc #4 | bcs no | sec | half: | sbc H_HALF | bcc zero | sta MABX | zero: | clc | lt
+GBC: -
+INLINE CAVE-Y-FITS? -F
+NES: sec | lda H_Y | sbc MR0 | tay | lda H_Y+1 | sbc MR1 | bmi up | bne no | tya | sec | sbc #15 | bcc zero | sbc H_TOP | bcc zero | sta MABY | bcs zero | up: | cmp #255 | bne no | tya | eor #255 | sec | sbc #6 | bcc zero | sta MABY | zero: | clc | lt
+GBC: -
+INLINE WITHIN-CAVE-ALERT? -F
+NES: jsr MSQUARE | cmp #39 | bcc yes | bne no | lda MT | cmp #16 | yes: | lt
+GBC: -
+: CAVEMAN-DISTANCE
+  1 MD C!  0 MABX C!  0 MABY C!
+  CAVE-X-FITS? CAVE-Y-FITS? AND IF
+    MABX C@ 100 U< MABY C@ 100 U< AND WITHIN-CAVE-ALERT? AND IF 0 MD C! THEN
+  THEN ;
+
+INLINE SAVE-CAVEMAN -
+NES: stx MOWN
+GBC: -
+INLINE RESTORE-CAVEMAN -
+NES: ldx MOWN
+GBC: -
+INLINE ORDERED-CAVEMAN -
+NES: ldy MI | ldx MORDER,y
+GBC: -
+INLINE SLEEPER-ADDRESS -
+NES: ldy MI | lda MCAVE,y | ldy #0 | sty MP+1 | asl a | rol MP+1 | asl a | rol MP+1 | clc | adc #<THINGS | sta MP | lda MP+1 | adc #>THINGS | sta MP+1
+GBC: -
+INLINE SLEEPER-EXTRA -A
+NES: ldy #3 | lda (MP),y
+GBC: -
+INLINE MARK-SLEEPER -
+NES: ldy #3 | lda (MP),y | ora #64 | sta (MP),y
+GBC: -
+INLINE SLEEPER-COORDINATE AR-
+NES: tay | lda (MP),y | jsr cell_pixels | sta @2L | sty @2H
+GBC: -
+CALLED FIND-SLEEPER
+: FIND-SLEEPER SLEEPER-ADDRESS ;
+: ALERT-CAVEMEN
+  SAVE-CAVEMAN
+  MCOUNT C@ MI C!
+  BEGIN MI C@ WHILE
+    MI C@ 1- MI C!  ORDERED-CAVEMAN
+    OTYPE C@ MT_CAVEMAN = STATUS C@ 98 U< AND IF
+      ORIGIN-X @ CAVE-X !  ORIGIN-Y @ CAVE-Y !
+      MNEARBY IF 2 STATUS C! THEN
+    THEN
+  REPEAT
+  MCAVES C@ MI C!
+  BEGIN MI C@ WHILE
+    MI C@ 1- MI C!  FIND-SLEEPER
+    SLEEPER-EXTRA 128 U< IF
+      2 CAVE-Y SLEEPER-COORDINATE  1 CAVE-X SLEEPER-COORDINATE
+      MNEARBY IF MARK-SLEEPER THEN
+    THEN
+  REPEAT
+  255 MI C!  RESTORE-CAVEMAN ;
+
+BVAR MOLD  BVAR MOLD+1  BVAR MXL  BVAR MXH  BVAR MYL  BVAR MYH
+BVAR H_TIME  BVAR H_TIME+1
+BFIELD OTIMERL
+PAIR SIGHT-BIRTH OTIMERL OEXTRA
+PAIR CLOCK H_TIME H_TIME+1
+PAIR BEAM-LEFT MOLD MOLD+1
+PAIR SIGHT-X MXL MXH  PAIR SIGHT-Y MYL MYH
+PRIM MLOAD A-  PRIM MMOVE -  PRIM MSLIDE -
+PRIM MBEAM -C
+INLINE SIGHT-EXPIRED? -F
+NES: sec | lda H_TIME | sbc OTIMERL,x | tay | lda H_TIME+1 | sbc OEXTRA,x | bne yes | cpy #13 | bcc no | yes: | sec | ge
+GBC: -
+INLINE SIGHT-REACHED-HERO -
+NES: jmp seen
+GBC: -
+INLINE REMOVE-SIGHT -
+NES: jmp gone
+GBC: -
+CALLED REMEMBER-SIGHT-X
+: REMEMBER-SIGHT-X SIGHT-X @ BEAM-LEFT ! ;
+: SIGHT-STEP
+  REMEMBER-SIGHT-X  0 MOWN C!
+  SIGHT-EXPIRED? IF
+    1 MOWN C!  10 MD C!
+    OVXH C@ C>S 0< IF 10 BEAM-LEFT -! THEN
+    MBEAM 0= IF REMOVE-SIGHT EXIT THEN
+    REMEMBER-SIGHT-X
+  THEN
+  32 MLOAD
+  OVYL C@ OVYH C@ OR IF MMOVE ELSE MSLIDE THEN
+  MXL C@ MOLD C@ - 255 AND MD C!
+  MD C@ C>S 0< IF MD C@ NEGATE MD C! REMEMBER-SIGHT-X THEN
+  MBEAM IF SIGHT-REACHED-HERO EXIT THEN
+  MOWN C@ 0<> MD C@ 10 U< OR IF REMOVE-SIGHT THEN ;
+
+PRIM MALLOC A-C
+INLINE ORDER-SIGHT -
+NES: txa | ldy MCOUNT | sta MORDER,y | inc MCOUNT
+GBC: -
+: SEND-SIGHT
+  SAVE-CAVEMAN  FACING C@ MT C!
+  MT_SIGHT MALLOC IF
+    MT C@ IF 10 OVXH C! ELSE -10 OVXH C! THEN
+    10 OFL C!
+    SIGHT-X @ ORIGIN-X !  SIGHT-Y @ ORIGIN-Y !
+    CLOCK @ SIGHT-BIRTH !  ORDER-SIGHT
+  THEN
+  RESTORE-CAVEMAN ;

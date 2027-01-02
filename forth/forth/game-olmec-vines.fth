@@ -18,36 +18,17 @@ CODE VINE_SLOT_TILE
   .byte $00 $40 $80 $C0 $01 $41 $81 $C1
 END-CODE
 
+7210 CONSTANT VINE_BODY_X
+7212 CONSTANT VINE_BODY_Y
+7214 CONSTANT VINE_BODY_PIC
+COLOUR_SCRATCH 23 + CONSTANT VINE_STAGE_LATE
+VINE_END_Y CONSTANT VINE_POSE_INDEX
+FRAMEPTR CONSTANT VINE_REL_Y
+TEMP CONSTANT VINE_READY
+
 CODE OLMEC_VINES
-  lda READY
+  .fast MAY-DRAW-VINES r3-olmec-vines.fth lda VINE_READY
   beq off
-  lda BG_STATE
-  bne body
-  lda BG_FORCE
-  bne off
-  lda BG_SAME          \ an unchanged head needs no background transfer
-  beq off
-body: lda OAMNEXT
-  beq off
-  cmp #97             \ cap the work when more than 24 ordinary pieces are offered
-  bcs off
-  lda #2              \ the HUD keeps slot 1
-  sta VINE_SLOT
-  lda $7212
-  sec
-  sbc BASEY
-  sta SPRY
-  lda $7213
-  sbc BASEY+1
-  bne off
-  lda $7210
-  and #$FE            \ the head's horizontal phase is always even
-  sec
-  sbc CAMX
-  sta SPRX
-  lda $7211
-  sbc CAMX+1
-  sta SPRX+1
   txa
   pha
   ldx #63
@@ -122,35 +103,7 @@ prefix: sta TEMP
   inx
   cpx #64
   bcc prefix
-  ldy $7214
-  cpy #3
-  bne vines
-  lda H_TIME
-  and #1
-  clc
-  adc #3
-  tay
-  lda VINE_POSES,y
-  sta VINE_AT
-  lda BG_SAME
-  ora BG_FORCE
-  bne eyes
-  lda LATE
-  sec
-  sbc COLOUR_SCRATCH+35
-  cmp #2              \ one frame can be spent on the moving body
-  bcs eyes
-  lda SPARE
-  cmp #4
-  bcs finish_list
-eyes: lda VINE_AT
-  clc
-  adc #8
-  bne limit
-vines: lda VINE_POSES,y
-  sta VINE_AT
-finish_list: lda VINE_POSES+1,y
-limit: sta PIECES
+  .fast VINE-POSE r3-olmec-vines.fth lda READY
 try: lda READY
   beq done
   ldy VINE_AT

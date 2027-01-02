@@ -21,6 +21,14 @@ VARIABLE MI_BY         \ as for CREATURE_HIT; MI_BY + 1: how hard
 7210 CONSTANT MI_HIT_X
 7212 CONSTANT MI_HIT_FORCE
 7213 CONSTANT MI_HIT_KIND
+7212 CONSTANT MI_HIT_Y
+7214 CONSTANT MI_HIT_W
+7215 CONSTANT MI_HIT_H
+70D8 CONSTANT MI_COUNT
+BOX2 2 + CONSTANT MI_BOX_Y
+SIZE2 2 + CONSTANT MI_BOX_HEIGHT
+0A CONSTANT MI_BLAST_SLOT
+2E CONSTANT MI_BLAST_BIT
 CODE MI_AWAY
   stx MI_X
   ldx #$3B
@@ -40,6 +48,12 @@ l: lda MI_KEEP,x
   ldx MI_X
   rts
 END-CODE
+CODE MI_CLEAR_CONTACT
+  .fast CLEAR-CONTACT r3-mobs2-item-contact.fth rts
+END-CODE
+CODE MI_MARK_CONTACT
+  .fast MARK-CONTACT r3-mobs2-item-contact.fth rts
+END-CODE
 CODE MI_CLEAR \ A = whip bit or explosion mask bit
   eor #$FF
   sta MI_PLACE+1
@@ -47,19 +61,8 @@ CODE MI_CLEAR \ A = whip bit or explosion mask bit
   ldy $70D8            \ MCOUNT
   beq none
 l: ldx $702F,y          \ MORDER - 1
-  lda MI_BY
-  cmp #6
-  bne whip
-  lda OFL,x
-  bpl next
-  lda REST_OLDLOOK,x
-  and MI_PLACE+1
-  sta REST_OLDLOOK,x
-  jmp next
-whip: lda OFL,x
-  and MI_PLACE+1
-  sta OFL,x
-next: dey
+  jsr MI_CLEAR_CONTACT
+  dey
   bne l
 none: ldx MI_X
   rts
@@ -82,27 +85,9 @@ b: lda BOX2,x
   jsr CREATURE_FIND
   bcc over
   sty MI_PLACE
-  lda MI_BY
-  cmp #6
-  beq blast
-  lda OFL,x
-  bit MI_PLACE+1
-  bne next
-  ora MI_PLACE+1
-  sta OFL,x
-  jmp hit
-blast: lda OFL,x
-  bmi valid
-  ora #$80
-  sta OFL,x
-  lda #0
-  sta REST_OLDLOOK,x
-valid: lda REST_OLDLOOK,x
-  bit MI_PLACE+1
-  bne next
-  ora MI_PLACE+1
-  sta REST_OLDLOOK,x
-hit:
+  jsr MI_MARK_CONTACT
+  lda MI_X+1
+  beq next
   .fast ITEM-HIT-ARGS mobs-items.fth lda $70D8 \ MCOUNT: a dead creature leaves the order
   pha
   jsr CREATURE_HIT
@@ -138,38 +123,11 @@ CODE MOBS-BLAST-BEGIN
   jmp MI_CLEAR
 END-CODE
 CODE MOBS-BLAST-BOX
-  ldy $0A              \ IG_SLOT: the explosion
-  lda OXL,y
-  sta MI_FROM
-  lda OXH,y
-  sta MI_FROM+1
-  lda #6
-  sta MI_BY
-  lda #30
-  sta MI_BY+1
-  \ A low-byte rejection proves no overlap. An uncertain slot still uses MI_HITS.
-  lda AREA_NUMBER
-  bne hit
-  ldy $70D8            \ MCOUNT
-  beq clear
+  .fast HIT-BLAST-BOX r3-mobs-item-hits.fth rts
+MI_BLAST_SCAN:
+  ldy MI_COUNT
   stx MI_X
-  lda BOX2
-  sec
-  sbc #BLAST_LEFT
-  sta MI_PLACE
-  lda BOX2+2
-  sec
-  sbc #BLAST_TOP
-  sta MI_PLACE+1
-  lda SIZE2
-  clc
-  adc #BLAST_WIDE
-  sta TEMP
-  lda SIZE2+2
-  clc
-  adc #BLAST_HIGH
-  sta MI_X+1
-scan: ldx $702F,y       \ MORDER - 1
+scan: ldx $702F,y
   lda OXL,x
   sec
   sbc MI_PLACE
@@ -182,20 +140,12 @@ scan: ldx $702F,y       \ MORDER - 1
   bcc found
 next: dey
   bne scan
+  tya
+  beq result
+found: lda #1
+result: sta TEMP
   ldx MI_X
-clear:
-  .rep 4
-  lda BOX2+I
-  sta $7210+I
-  .end
-  lda SIZE2
-  sta $7214
-  lda SIZE2+2
-  sta $7215
   rts
-found: ldx MI_X
-hit: lda $2E
-  jmp MI_HITS
 END-CODE
 CODE MOBS-ITEM-SPAWN \ ( type x y vx vy -- slot | -1 )
   jsr MI_AWAY

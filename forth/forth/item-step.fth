@@ -1,42 +1,34 @@
 \ H8a step dispatch, after the hero action hooks.
 DECIMAL
-CODE IG-LIFT \ he turns over a ledge with an idol in his hands: it falls from 8 higher, characterStepEvent.gml 812
-  lda H_STATE
-  cmp #H_FLIP
-  bne no
-  ldy IG_HELD
-  bmi no
-  lda OTYPE,y
-  cmp #IT_GOLDIDOL
-  bne no
-  lda OYL,y
-  sbc #8
-  sta OYL,y
-  bcs no
-  lda OYH,y
-  sbc #0
-  sta OYH,y
-no: rts
+LIST: IG-LIFT \ Flip over a ledge with the idol eight pixels higher.
+  H_STATE C@ H_FLIP = IF
+    IG_HELD C@ DUP 128 AND 0= IF
+      DUP IG-TYPE@ IT_GOLDIDOL = IF DUP IG-Y@ 8 - SWAP IG-Y! EXIT THEN
+    THEN DROP
+  THEN ;
+CODE IG-ACTION-CHOICE
+  .fast ACTION-CHOICE r3-items-step.fth rts
 END-CODE
+LIST: IG-SELECT-MODE
+  SHOP-PAY 0= IF IG_MODE C@ 1+ DUP 3 = IF DROP 0 THEN IG_MODE C! THEN ;
+LIST: IG-USE-SELECTED
+  IG_PAD C@ 8 AND IF IG-OPEN-NEAR IF EXIT THEN THEN
+  IG_MODE C@ DUP 1 = IF DROP IG-USE-BOMB EXIT THEN
+  2 = IF IG-USE-ROPE ELSE 64 IG_DO_ACTION ! THEN ;
+LIST: IG-ITEM-CONTROLS
+  IG_PRESSED C@ 16 AND IF IG-SELECT-MODE THEN
+  IG-ACTION-CHOICE IG_DO_ACTION C@ 0 IG_DO_ACTION C!
+  DUP 1 = IF DROP IG-USE-ROPE EXIT THEN
+  DUP 2 = IF DROP IG-USE-BOMB EXIT THEN
+  IF IG-USE-SELECTED THEN ;
 : IG-ACTIONS
   H_STUN @ H_DEAD @ OR H_STATE @ H_FLIP = OR IF
-    IG-LIFT BOW-FIRE H_FACE @ 0< IF -256 ELSE 256 THEN -1024 IG-DROP THEN
-  0 IG_DO_ACTION !
-  H_DEAD @ H_STUN @ OR 0= IF
-    IG_PRESSED @ 16 AND IF \ Select, let go
-      SHOP-PAY 0= IF IG_MODE C@ 1+ DUP 3 = IF DROP 0 THEN IG_MODE C! THEN THEN
-    IG_PAD @ 32 AND 0= 0= IG_PRESSED @ 128 AND 0= 0= AND IF IG-USE-ROPE ELSE
-    IG_PAD @ 32 AND 0= 0= IG_PRESSED @ 64 AND IG_BOW C@ IG_PRESSED @ 32 AND 0= 0= AND IG_PAD @ 64 AND 0= 0= AND OR 0= 0= AND IF IG-USE-BOMB ELSE
-    IG_PRESSED @ 64 AND IF
-      IG_PAD @ 8 AND IF IG-OPEN-NEAR ELSE 0 THEN 0= IF
-        IG_MODE C@ DUP 1 = IF DROP IG-USE-BOMB ELSE
-          2 = IF IG-USE-ROPE ELSE 64 IG_DO_ACTION ! THEN
-        THEN
-      THEN THEN THEN
-    THEN
+    IG-LIFT BOW-FIRE H_FACE @ 0< IF -256 ELSE 256 THEN -1024 IG-DROP
   THEN
+  0 IG_DO_ACTION !
+  H_DEAD @ H_STUN @ OR 0= IF IG-ITEM-CONTROLS THEN
   IG_DO_ACTION @ HERO-ACTIONS ;
-: IG-HURT ( damage vx vy stun -- )
+LIST: IG-HURT ( damage vx vy stun -- )
   H_DEAD @ H_INVINCIBLE @ OR IF 2DROP 2DROP EXIT THEN
   H_STIMER ! 1 H_STUN ! 0 H_LYING C! \ stun is never 0
   256 * H_VY ! 256 * H_VX ! H_HP @ SWAP - H_HP !
@@ -74,34 +66,25 @@ append: txa
   inx
   rts
 END-CODE
-CODE IG-BLAST-BOX \ frames 0, 3, 6, increasing measured envelopes
+CODE BLAST_FRAMES
+  .byte 0 0 0 1 1 1 2
+END-CODE
+CODE BLAST_LEFTS
+  .byte 13 19 24
+END-CODE
+CODE BLAST_TOPS
+  .byte 12 19 22
+END-CODE
+CODE BLAST_WIDTHS
+  .byte 25 38 48
+END-CODE
+CODE BLAST_HEIGHTS
+  .byte 24 38 44
+END-CODE
+CODE IG-BLAST-BOX
   stx IG_TMP
   ldx IG_SLOT
-  ldy OFRAME,x
-  lda offsets,y
-  tay
-  lda bounds,y
-  clc
-  adc OXL,x
-  sta BOX2
-  lda OXH,x
-  adc #255
-  sta BOX2+1
-  lda bounds+1,y
-  clc
-  adc OYL,x
-  sta BOX2+2
-  lda OYH,x
-  adc #255
-  sta BOX2+3
-  lda bounds+2,y
-  sta SIZE2
-  lda bounds+3,y
-  sta SIZE2+2
-  lda #0
-  sta SIZE2+1
-  sta SIZE2+3
-  ldx #2
+  .fast BLAST-ENVELOPE r3-items-blast.fth ldx #2
 clip: lda BOX2+1,x         \ near the left and the upper edge: only what is inside the level, BOX_TOUCH knows no sign
   bpl inside
   lda SIZE2,x
@@ -116,29 +99,11 @@ inside: dex
   bpl clip
   ldx IG_TMP
   rts
-offsets: .byte 0 0 0 4 4 4 8
-bounds: .byte 243 244 25 24 237 237 38 38 232 234 48 44
 END-CODE
 : IG-CHANGE ( c r -- ok ) >R >R 0 0 R> R> IG-EDIT
   DUP IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;
-CODE IG_BRICK_BIG
-  lda #4
-  sta IG_LOOT
-  lda #0
-  sta IG_LOOT+1
-  lda #IT_GOLDNUGGET
-  sta IG_AGE
-  rts
-END-CODE
-CODE IG_BRICK_SMALL
-  lda #3
-  sta IG_LOOT
-  lda #0
-  sta IG_LOOT+1
-  lda #IT_GOLDCHUNK
-  sta IG_AGE
-  rts
-END-CODE
+LIST: IG_BRICK_BIG 4 IG_LOOT ! IT_GOLDNUGGET IG_AGE C! ;
+LIST: IG_BRICK_SMALL 3 IG_LOOT ! IT_GOLDCHUNK IG_AGE C! ;
 CODE IG-BRICK-RECORD ( addr -- ) \ the queued brick, before any draws are skipped
   lda 0,x
   sta H_PTR
@@ -172,35 +137,12 @@ LIST: IG-QUEUE-BRICK-FAST
     IT_BRICK_BIG_LOOK = IF IG_BRICK_BIG ELSE IG_BRICK_SMALL THEN
     IG-QUEUE-BRICK-FAST IG-FLUSH-DEBRIS
   ELSE DROP THEN ;
-CODE IG-TRAP-AT ( -- index|-1 )
-  lda IG_SCAN_KIND
-  cmp #IK_ARROWLEFT
-  beq scan
-  cmp #IK_ARROWRIGHT
-  bne no
-scan: ldy #0
-loop: cpy IG_TRAP_COUNT
-  bcs no
-  lda IG_TRAP_COL,y
-  and #127
-  cmp IG_COL
-  bne next
-  lda IG_TRAP_ROW,y
-  cmp IG_ROW
-  beq found
-next: iny
-  bne loop
-no: lda #255
-  tay
-  bne result
-found: tya
-  ldy #0
-result: dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
-END-CODE
+LIST: IG-TRAP-AT ( -- index|-1 )
+  IG_SCAN_KIND C@ DUP IK_ARROWLEFT = SWAP IK_ARROWRIGHT = OR 0= IF -1 EXIT THEN
+  0 BEGIN DUP IG_TRAP_COUNT C@ U< WHILE
+    DUP IG_TRAP_COL + C@ 127 AND IG_COL C@ =
+    OVER IG_TRAP_ROW + C@ IG_ROW C@ = AND IF EXIT THEN 1+
+  REPEAT DROP -1 ;
 LIST: IG-BREAK-TRAP
   IG-TRAP-AT DUP -1 = IF DROP EXIT THEN
   DUP IG_TRAP_STATE + C@ DUP 0= SWAP 128 = OR 0= IF
@@ -210,14 +152,8 @@ LIST: IG-BREAK-COORDS ( -- col row ) IG_COL C@ IG_ROW C@ ;
 : IG-BREAK-CELL ( flags -- ) \ of IG-CELL or IG-NEXT-EDIT: the cell IG_COL, IG_ROW breaks, and the spikes on it
   DUP 34 AND IF IG-BREAK-COORDS IG-CHANGE IF SHOP-WALL IG-BREAK-TRAP IG-GOLD-BRICK THEN THEN
   16 AND IF IG_COL C@ IG_ROW C@ 1- IG-CHANGE DROP THEN ;
-CODE IG-CHANGED
-  lda IG_DIRTY
-  beq done
-  lda #2
-  sta IG_DIRTY
-  jmp IG_WAKE_ALL
-done: rts
-END-CODE
+LIST: IG-CHANGED
+  IG_DIRTY C@ IF 2 IG_DIRTY C! IG_WAKE_ALL THEN ;
 : IG-BLAST-TERRAIN
   IG-TERRAIN-BOUNDS 0= IF EXIT THEN
   BEGIN IG-NEXT-EDIT DUP WHILE IG-BREAK-CELL REPEAT DROP
@@ -283,63 +219,43 @@ done: lda IG_BEST
   ldx IG_TMP
   rts
 END-CODE
-CODE IG-BLAST-READY ( -- state ) \ 0 waiting, 1 existing blast, 2 first frame
-  asl IG_BLAST_BUDGET
-  bcs shared
-ready: ldy IG_SLOT
-  lda OEXTRA,y
-  bne known
-  lda #1
-bit: bit IG_BLAST_USED
-  beq take
-  asl a
-  bne bit
-  lda #1
-  sta IG_FAILED
-  lda #0
-  beq setbit
-take: pha
-  ora IG_BLAST_USED
-  sta IG_BLAST_USED
-  pla
-setbit: sta OEXTRA,y
-  sta IG_BLAST_BIT
-  lda #2
-  bne serviced
-known: sta IG_BLAST_BIT
-  lda #1
-serviced: dex
-  dex
-  sta 0,x
-  lda #0
-  sta 1,x
-  sta OANIM,y
-  rts
-shared: lda IG_BLAST_BUDGET
-  beq spent
-  bmi decode
+CODE IG-BLAST-NEXT ( -- slot )
   jsr IG_BLAST_SELECT
-  cmp #64
-  bcs spent
-  bcc check
-decode: lsr a
-  and #63
-check: cmp IG_SLOT
-  beq chosen
-  ora #$C0             \ $C0 + chosen slot, or $80 when the turn is spent
-  bne save
-spent: lda #$80
-save: sta IG_BLAST_BUDGET
-  lda #0
   dex
   dex
   sta 0,x
+  lda #0
   sta 1,x
   rts
-chosen: lda #$80
-  sta IG_BLAST_BUDGET
-  jmp ready
 END-CODE
+LIST: IG-BLAST-TAKE-BIT ( -- mask )
+  1 BEGIN DUP WHILE
+    DUP IG_BLAST_USED C@ AND 0= IF
+      DUP IG_BLAST_USED C@ OR IG_BLAST_USED C! EXIT
+    THEN DUP + 255 AND
+  REPEAT 1 IG_FAILED C! ;
+LIST: IG-BLAST-SERVICE ( -- state )
+  IG_SLOT @ OEXTRA + DUP C@ DUP IF
+    IG_BLAST_BIT C! DROP 1
+  ELSE DROP IG-BLAST-TAKE-BIT DUP IG_BLAST_BIT C! SWAP C! 2 THEN
+  0 IG_SLOT @ OANIM + C! ;
+CODE IG-BLAST-DECODE ( byte -- slot )
+  lda 0,x
+  lsr a
+  and #63
+  sta 0,x
+  rts
+END-CODE
+LIST: IG-BLAST-READY ( -- state )
+  IG_BLAST_BUDGET C@ DUP DUP + 255 AND IG_BLAST_BUDGET C!
+  128 AND 0= IF IG-BLAST-SERVICE EXIT THEN
+  IG_BLAST_BUDGET C@ DUP 128 AND IF
+    IG-BLAST-DECODE
+  ELSE
+    IF IG-BLAST-NEXT ELSE 64 THEN
+  THEN
+  DUP IG_SLOT @ = IF DROP 128 IG_BLAST_BUDGET C! IG-BLAST-SERVICE EXIT THEN
+  DUP 64 U< IF 192 OR ELSE DROP 128 THEN IG_BLAST_BUDGET C! 0 ;
 CODE IG-BLAST-HIT? ( -- f )
   ldy IG_SLOT
   lda OFRAME,y
@@ -382,7 +298,7 @@ END-CODE
     THEN THEN
   THEN
   IG-BLAST-ADVANCE ;
-: IG-CLEAN
+LIST: IG-CLEAN
   0 IG_I ! 0 IG_J ! IG_REMOVED C@ 128 AND IG_REMOVED C! \ bit 7 is for IG-NEXT-REMOVED
   BEGIN IG-NEXT-REMOVED DUP -1 = 0= WHILE
     DUP IG-FREE IF DROP ELSE
@@ -429,7 +345,7 @@ LIST: IG-TERRAIN-BREAK ( slot -- )
   IG_TYPE @ IT_EXPLOSION = IF IG-BLAST EXIT THEN
   IG_SLOT @ OEXTRA + DUP C@ DUP IF 1- SWAP C! ELSE 2DROP THEN
   IG_TYPE @ IT_ROPEEND = IF IG-EXTEND-ROPE THEN ;
-: IG-REST-BACKGROUND
+LIST: IG-REST-BACKGROUND
   IG_REST_TODO C@ 0= QCOUNT C@ 24 U< 0= OR IF EXIT THEN
   IG_END 1+ C@ 3 U< 0= IG_BLAST_BUDGET C@ 2 = 0= OR IG_PRESSED C@ 240 AND OR IF EXIT THEN
   IG-NEXT-REST DUP -1 = IF DROP EXIT THEN

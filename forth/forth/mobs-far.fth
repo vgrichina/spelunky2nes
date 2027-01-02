@@ -5,46 +5,16 @@ HEX
 CODE MSHOT \ the hero is in the way of a bullet
   .fast SHOT-HERO mobs-contact.fth rts
 END-CODE
-CODE MKSIDE \ the hero beside the shopkeeper: he throws him, or only hurts him if there is no room above
-  lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne out
-  jsr head
-  bcc throws
+FAST-WORDS mobs-contact.fth
+FAST-WORDS mobs-position.fth
+CODE MK_HURT
   jmp MHURT
-throws: lda MSTAT,x
-  cmp #3
-  beq out
-  .fast KEEPER-THROWS mobs-contact.fth jmp MLOSE
-head: lda MFX          \ carry set: solid at (x+8, y-4)
-  and #8
-  beq l
-  lda #$22
-  bne m
-l: lda #$44
-m: ldy MFY
-  cpy #4
-  bcs same
-  and #$F0
-  bne t
-same: and #$0F
-t: and MW0
-  bne solid
-  lda MNB
-  beq free
-  lda #8
-  ldy #$FC
-  jmp MPOINT
-solid: sec
-out: rts
-free: clc
-  rts
 END-CODE
-CODE MKCONTACT_LOAD \ set up the keeper's box and terrain again after all creatures have moved
-  .fast KEEPER-TERRAIN mobs-position.fth lda MUNAL
-  beq dist
-  jsr MNEAR
-dist: jmp MDIST
+CODE MKSIDE
+  .fast KEEPER-SIDE r3-mobs-keeper-contact.fth rts
+END-CODE
+CODE MKCONTACT_LOAD \ reload the keeper's terrain and distance after other creatures move
+  .fast KEEPER-RELOAD r3-mobs-keeper-contact.fth rts
 END-CODE
 CODE MOBS_ONE \ the creature in slot X, a bullet or the shopkeeper. A = 0: done
   lda OTYPE,x

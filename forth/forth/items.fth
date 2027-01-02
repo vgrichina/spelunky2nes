@@ -710,7 +710,8 @@ left: lda BOX,x
 none: lda #0
   rts
 END-CODE
-CODE ITEM_SCALE_X \ X = offset of ratio from ITEM_SIDE_RATIO
+CODE ITEM_SCALE_X \ A = offset of ratio from ITEM_SIDE_RATIO
+  tax
   lda ITEM_VX
   sta ITEM_VALUE
   lda ITEM_VX+1
@@ -723,6 +724,7 @@ CODE ITEM_SCALE_X \ X = offset of ratio from ITEM_SIDE_RATIO
   rts
 END-CODE
 CODE ITEM_SCALE_Y
+  tax
   lda ITEM_VY
   sta ITEM_VALUE
   lda ITEM_VY+1
@@ -777,59 +779,13 @@ negative: lda ITEM_VALUE
 check: clc
   rts
 END-CODE
-CODE ITEM_ADVANCE_POSITION \ X = slot, signed realized deltas
-  ldy #0
-  lda ITEM_DX
-  bpl xpositive
-  dey
-xpositive: clc
-  adc OXL,x
-  sta OXL,x
-  tya
-  adc OXH,x
-  sta OXH,x
-  ldy #0
-  lda ITEM_DY
-  bpl ypositive
-  dey
-ypositive: clc
-  adc OYL,x
-  sta OYL,x
-  tya
-  adc OYH,x
-  sta OYH,x
-  rts
+CODE ITEM_ADVANCE_POSITION
+  .fast MOVE-ORIGIN r3-items-motion.fth rts
 END-CODE
 CODE ITEM_FREE_GRAVITY
   ldx ITEM_SLOT
-  lda OVYL,x
-  clc
-  adc ITEM_GRAVITY
-  sta ITEM_VY
-  lda OVYH,x
-  adc ITEM_GRAVITY+1
-  bmi save
-  tay
-  lda ITEM_VY
-  cmp ITEM_MAX_FALL
-  tya
-  sbc ITEM_MAX_FALL+1
-  bcc within
-  lda ITEM_MAX_FALL
-  sta ITEM_VY
-  lda ITEM_MAX_FALL+1
-  bpl save
-within: tya
-save: sta OVYH,x
-  lda ITEM_VY
-  sta OVYL,x
-  lda #0
-  sta ITEM_CONTACT
+  .fast FREE-FALL r3-items-motion.fth lda #0
   rts
-END-CODE
-CODE ITEM_ADVANCE_FREE
-  jsr ITEM_ADVANCE_POSITION
-  jmp ITEM_FREE_GRAVITY
 END-CODE
 CODE ITEM_BOX_ADVANCE \ A delta, X axis; no collision possible
   ldy #0
@@ -912,75 +868,9 @@ CODE ITEM_TILE_LINE \ X axis 0/1, A = fixed grid cell; preserve axis in AX
   sta LASTPERP
   jmp ITEM_READ_LINE
 END-CODE
-CODE ITEM_TILE_AXIS \ X axis 0/1, delta in ITEM_DX,x, magnitude <=15
-  lda #0
-  sta ITEM_HIT_X,x
-  lda ITEM_DX,x
-  beq done
-  bmi negative
-  lda ITEM_SIZE,x
-  sec
-  sbc #1
-  clc
-  adc ITEM_POS,x
-  and #15
-  sta ITEM_VALUE+1
-  clc
-  adc ITEM_DX,x
-  cmp #16
-  bcc move
-  lda ITEM_END,x
-  clc
-  adc #1
-  jsr ITEM_TILE_LINE
-  bne blocked
-  inc ITEM_END,x        \ only an unblocked leading-edge crossing changes the far cell
-  jmp move
-blocked: lda #1
-  sta ITEM_HIT_X,x
-  lda ITEM_VALUE+1
-  eor #15
-  sta ITEM_DX,x
-  jmp move
-negative: lda ITEM_POS,x
-  clc
-  adc ITEM_DX,x
-  bpl far_edge
-  lda ITEM_CELL,x
-  sec
-  sbc #1
-  jsr ITEM_TILE_LINE
-  beq far_edge
-  lda #1
-  sta ITEM_HIT_X,x
-  lda ITEM_POS,x
-  eor #$FF
-  clc
-  adc #1
-  sta ITEM_DX,x
-far_edge: lda ITEM_SIZE,x
-  sec
-  sbc #1
-  clc
-  adc ITEM_POS,x
-  and #15
-  clc
-  adc ITEM_DX,x
-  bpl move
-  dec ITEM_END,x        \ the far edge can trail through its cell independently
-move: lda ITEM_POS,x
-  clc
-  adc ITEM_DX,x
-  bmi previous
-  cmp #16
-  bcc position
-  inc ITEM_CELL,x
-  bne wrap
-  dec ITEM_END,x        \ preserve the outside-cell sentinel on an unsigned wrap
-previous: dec ITEM_CELL,x
-wrap: and #15
-position: sta ITEM_POS,x
-done: rts
+TEMP CONSTANT ITEM_TILE_MOVED
+CODE ITEM_TILE_AXIS \ X axis 0/1, delta in ITEM_DX,x, magnitude <=15.
+  .fast TILE-SWEEP r3-items-tile.fth rts
 END-CODE
 CODE ITEM_TILE_POS \ X axis; contact on positive face
   lda ITEM_POS,x
@@ -1306,138 +1196,29 @@ cell: sta ITEM_CELL,y
   bcc axis
   rts
 END-CODE
-CODE ITEM_MOTION_SMALL_GRID \ A=0 no candidate, 1 occupied exact grid bins, 2 use general broadphase
-  lda SOLIDS_COUNT
-  cmp #DYN_GRID_FROM
-  bcc fallback
-  lda DYN_GRID_VALID
-  beq fallback
-  lda BOXSIZE
-  cmp #33
-  bcs fallback
-  lda BOXSIZE+2
-  cmp #33
-  bcs fallback
-  lda DYN_DX
-  clc
-  adc #15
-  cmp #31
-  bcs fallback
-  lda DYN_DY
-  clc
-  adc #15
-  cmp #31
-  bcs fallback
-  lda BOX+1
-  ora BOX+3
-  cmp #4
-  bcs fallback
-  \ Each small swept interval covers its origin bin and at most one neighbour on either side.
-  lda BOX
-  asl a
-  lda BOX+1
-  rol a
-  tax
-  lda DYN_BITS,x
-  sta DYN_BIT
-  lda BOX
-  and #127
-  sta TEMP
-  lda DYN_DX
-  bmi xlow
-  lda #0
-xlow: sec
-  sbc #16
-  clc
-  adc TEMP
-  bpl xhigh
-  lda DYN_BITS,x
-  lsr a
-  ora DYN_BIT
-  sta DYN_BIT
-xhigh: lda DYN_DX
-  bpl xsize
-  lda #0
-xsize: clc
-  adc BOXSIZE
-  clc
-  adc TEMP
-  cmp #128
-  bcc rows
-  lda DYN_BITS,x
-  asl a
-  ora DYN_BIT
-  sta DYN_BIT
-rows: lda BOX+3
-  asl a
-  asl a
-  sta DYN_RECORD
-  lda BOX+2
-  asl a
-  rol a
-  rol a
-  and #3
-  ora DYN_RECORD
-  tay
-  lda DYN_GRID,y
-  sta DYN_RECORD
-  lda BOX+2
-  and #63
-  sta TEMP
-  lda DYN_DY
-  bmi ylow
-  lda #0
-ylow: sec
-  sbc #16
-  clc
-  adc TEMP
-  bpl yhigh
-  cpy #0
-  beq yhigh
-  lda DYN_GRID-1,y
-  ora DYN_RECORD
-  sta DYN_RECORD
-yhigh: lda DYN_DY
-  bpl ysize
-  lda #0
-ysize: clc
-  adc BOXSIZE+2
-  clc
-  adc TEMP
-  cmp #64
-  bcc test
-  cpy #15
-  beq test
-  lda DYN_GRID+1,y
-  ora DYN_RECORD
-  sta DYN_RECORD
-test: lda DYN_RECORD
-  and DYN_BIT
-  beq empty
-  lda #1
-empty: rts
-fallback: lda #2
+LASTCELL CONSTANT DYN_SMALL_RESULT
+FIRSTPERP CONSTANT DYN_SMALL_DELTA
+LASTPERP CONSTANT DYN_SMALL_LOCAL
+PERP CONSTANT DYN_SMALL_BIT
+CODE ITEM_MOTION_SMALL_GRID \ A=0 clear, 1 occupied bins, 2 use the general broadphase.
+  .fast ITEM-SMALL-GRID r3-items-motion.fth lda DYN_SMALL_RESULT
   rts
 END-CODE
-CODE ITEM_MOTION \ X slot, return contact bits 1 ground, 2 top, 4 side
-  stx ITEM_SLOT
-  lda OVXL,x
-  ldy OVXH,x
-  jsr ITEM_PIXELS
-  sta ITEM_DX
-  lda OVYL,x
-  ldy OVYH,x
-  jsr ITEM_PIXELS
-  sta ITEM_DY
+CODE ITEM_MOTION_RESULT
+  ldx ITEM_SLOT
+  lda ITEM_CONTACT
+  rts
+END-CODE
+CODE ITEM_CANDIDATES
   lda SOLIDS_COUNT
-  beq clear_check
+  beq done
   cmp #1
   bne broad
   jsr ITEM_NEAR_ONE
   bcc broad
   cmp #0
-  beq clear_check
-  jmp dynamic
+  beq done
+  rts
 broad: jsr ITEM_BOX
   jsr ITEM_MOTION_SMALL_GRID
   beq empty_near
@@ -1452,283 +1233,91 @@ empty_near: jsr DYN_CLEAR_NEAR
   beq candidates        \ clearing the list returns A=0, Z set
 general: jsr DYN_NEAR_BOX
 candidates: ldx ITEM_SLOT
-  cmp #0
-  beq clear_check
-  jmp dynamic
-clear_check: lda #0
-  sta ITEM_CLEAR_BITS
-  lda ITEM_DX
-  sta DELTA
-  lda OXL,x
-  clc
-  adc ITEM_OFFSET
-  ldy OWIDTH,x
-  jsr ITEM_CLEAR_AXIS
-  bcc test_y
-  inc ITEM_CLEAR_BITS
-test_y: lda ITEM_DY
-  sta DELTA
-  lda OYL,x
-  clc
-  adc ITEM_OFFSET+1
-  ldy OHEIGHT,x
-  jsr ITEM_CLEAR_AXIS
-  bcc slow
-  lda ITEM_CLEAR_BITS
-  ora #2
-  sta ITEM_CLEAR_BITS
-  cmp #3
-  bne slow
-  jmp ITEM_ADVANCE_FREE
-slow:
-  .fast READ-VELOCITY items-physics.fth lda OWIDTH,x
-  cmp #33
-  bcs grid
-  lda OHEIGHT,x
-  cmp #33
-  bcs grid
-  lda ITEM_DX
-  cmp #16
-  bcc short_x
-  cmp #$F1
-  bcc grid
-short_x: lda ITEM_DY
-  cmp #16
-  bcc short_y
-  cmp #$F1
-  bcc grid
-short_y: lda SOLIDS_COUNT
-  cmp #2
-  bcc origin
-  jsr ITEM_MOTION_TILE_BOX
-  jmp stationary
-origin: jsr ITEM_TILE_COORDS
-stationary: lda ITEM_VX
-  ora ITEM_VX+1
-  ora ITEM_VY
-  ora ITEM_VY+1
-  bne tile_move
-  jsr ITEM_STILL_CONTACT
-  bcc tile_move
+done: cmp #0
   rts
-tile_move: ldx #0
+END-CODE
+CODE ITEM_ORIGIN
+  ldx ITEM_SLOT
+  jmp ITEM_ADVANCE_POSITION
+END-CODE
+CODE ITEM_TILE_SWEEPS
+  ldx #0
   jsr ITEM_TILE_AXIS
   ldx #1
-  jsr ITEM_TILE_AXIS
-  ldx ITEM_SLOT
-  jsr ITEM_ADVANCE_POSITION
-  jsr ITEM_TILE_CONTACTS
-  lda ITEM_CONTACT
-  bne tile_contact
-  jmp ITEM_FREE_GRAVITY
-tile_contact: and #1
-  beq tile_physics
-  lda ITEM_VX
-  ora ITEM_VX+1
-  ora ITEM_VY
-  ora ITEM_VY+1
-  bne tile_physics
-  jmp ITEM_STILL_SAVE
-tile_physics: jmp gravity
-grid: ldx ITEM_SLOT
-  jsr ITEM_BOX
-  lda #0
-  sta ITEM_HIT_X
-  sta ITEM_HIT_Y
-  lda ITEM_CLEAR_BITS
-  and #1
-  bne free_x
+  jmp ITEM_TILE_AXIS
+END-CODE
+CODE ITEM_DYNAMIC_SWEEPS
   lda ITEM_DX
   ldx #0
+  jsr DYN_CLIP_AXIS
+  ldx #0
+  jsr SWEEP_AXIS
+  sta ITEM_DX
+  lda ITEM_DY
+  ldx #2
+  jsr DYN_CLIP_AXIS
+  ldx #2
+  jsr SWEEP_AXIS
+  sta ITEM_DY
+  rts
+END-CODE
+CODE ITEM_GRID_X
+  ldx #0
   jsr ITEM_AXIS
   sta ITEM_DX
   lda HIT
   sta ITEM_HIT_X
-  jmp vertical
-free_x: lda ITEM_DX
-  ldx #0
-  jsr ITEM_BOX_ADVANCE
-vertical: lda ITEM_CLEAR_BITS
-  and #2
-  bne free_y
-  lda ITEM_DY
+  rts
+END-CODE
+CODE ITEM_GRID_Y
   ldx #2
   jsr ITEM_AXIS
   sta ITEM_DY
   lda HIT
   sta ITEM_HIT_Y
-  jmp moved
-free_y: lda ITEM_DY
-  ldx #2
-  jsr ITEM_BOX_ADVANCE
-moved: ldx ITEM_SLOT
-  jsr ITEM_ADVANCE_POSITION
-  lda #0
-  sta ITEM_CONTACT
-  lda ITEM_CLEAR_BITS
-  and #2
-  bne left
-  lda ITEM_HIT_Y
-  beq ground_probe
-  lda ITEM_VY+1
-  bmi ceiling_blocked
-  inc ITEM_CONTACT
-  jmp top
-ground_probe: lda #1
-  ldx #2
-  jsr ITEM_PROBE
-  beq top
-  inc ITEM_CONTACT
-top: lda ITEM_HIT_Y
-  beq top_probe
-  lda ITEM_VY+1
-  bmi top_hit
-top_probe: lda #$FF
-  ldx #2
-  jsr ITEM_PROBE
-  beq left
-top_hit: lda ITEM_CONTACT
-  ora #2
-  sta ITEM_CONTACT
-left: lda ITEM_CLEAR_BITS
-  and #1
-  bne gravity
-  lda ITEM_DY
-  bne left_probe
-  lda ITEM_HIT_X
-  bne side
-left_probe: lda #$FF
-  ldx #0
-  jsr ITEM_PROBE
-  bne side
-  lda #1
-  ldx #0
-  jsr ITEM_PROBE
-  beq gravity
-side: lda ITEM_CONTACT
-  ora #4
-  sta ITEM_CONTACT
-  jmp gravity
-ceiling_blocked: lda #2  \ full rectangle may touch both vertical faces
-  sta ITEM_CONTACT
-  lda #1
-  ldx #2
-  jsr ITEM_PROBE
-  beq left
-  inc ITEM_CONTACT
-  jmp left
-dynamic:
-  .fast READ-VELOCITY items-physics.fth lda ITEM_DX
-  ldx #0
-  jsr DYN_CLIP_AXIS
-  ldx #0
-  jsr SWEEP_AXIS
-  sta ITEM_DX
-  lda ITEM_DY
-  ldx #2
-  jsr DYN_CLIP_AXIS
-  ldx #2
-  jsr SWEEP_AXIS
-  sta ITEM_DY
-  ldx ITEM_SLOT
-  jsr ITEM_ADVANCE_POSITION
-  jsr ITEM_DYNAMIC_CONTACTS
-gravity: lda ITEM_CONTACT
-  bne contact_physics
-  jmp ITEM_FREE_GRAVITY
-contact_physics: cmp #1
-  beq floor
-  and #1
-  bne horizontal
-  .fast FALL-VELOCITY items-physics.fth horizontal:
-  lda ITEM_CONTACT
-  and #4
-  beq ceiling
-  lda ITEM_VX
-  ora ITEM_VX+1
-  beq ceiling
-  jsr ITEM_NEGATE_X
-  ldx #0
-  jsr ITEM_SCALE_X
-ceiling: lda ITEM_CONTACT
-  and #2
-  beq floor
-  lda ITEM_VY+1
-  bpl floor
-  jsr ITEM_NEGATE_Y
-  ldx #2
-  jsr ITEM_SCALE_Y
-floor: lda ITEM_CONTACT
-  and #1
-  beq save
-  lda ITEM_VY+1
-  bmi stop_y
-  lda ITEM_BOUNCE_MIN
-  cmp ITEM_VY
-  lda ITEM_BOUNCE_MIN+1
-  sbc ITEM_VY+1
-  bcs stop_y
-  lda ITEM_BOUNCE_RATIO
-  cmp #1
-  bne generic_bounce
-  lda ITEM_BOUNCE_RATIO+1
-  cmp #2
-  bne generic_bounce
-  \ For positive v, round(-v/2) = -floor(v/2).
-  lsr ITEM_VY+1
-  ror ITEM_VY
-  jsr ITEM_NEGATE_Y
-  jmp friction
-generic_bounce: jsr ITEM_NEGATE_Y
-  ldx #4
-  jsr ITEM_SCALE_Y
-  jmp friction
-stop_y: lda #0
-  sta ITEM_VY
-  sta ITEM_VY+1
-friction: lda ITEM_VX
-  ora ITEM_VX+1
-  beq save
-  lda ITEM_VX
-  sta ITEM_VALUE
-  lda ITEM_VX+1
-  sta ITEM_SIGN
-  bpl speed
-  sec
-  lda #0
-  sbc ITEM_VALUE
-  sta ITEM_VALUE
-  lda #0
-  sbc ITEM_VX+1
-speed: tay
-  sty ITEM_VALUE+1
-  lda ITEM_VALUE
-  cmp ITEM_STOP_SPEED
-  tya
-  sbc ITEM_STOP_SPEED+1
-  bcs scale_x
-  lda #0
-  sta ITEM_VX
-  sta ITEM_VX+1
-  beq save
-scale_x: lda ITEM_FRICTION_RATIO
-  cmp #3
-  bne generic_friction
-  lda ITEM_FRICTION_RATIO+1
-  cmp #10
-  bne generic_friction
-  lda ITEM_VALUE+1
-  cmp #33
-  bcs generic_friction
-  jsr ITEM_FRICTION_MAG
-  sta ITEM_VX
-  sty ITEM_VX+1
-  jmp save
-generic_friction: ldx #6
-  jsr ITEM_SCALE_X
-save: ldx ITEM_SLOT
-  .fast WRITE-VELOCITY items-physics.fth lda ITEM_CONTACT
   rts
+END-CODE
+CODE ITEM_FREE_X
+  ldx #0
+  jmp ITEM_BOX_ADVANCE
+END-CODE
+CODE ITEM_FREE_Y
+  ldx #2
+  jmp ITEM_BOX_ADVANCE
+END-CODE
+CODE ITEM_GROUND
+  lda #1
+  ldx #2
+  jmp ITEM_PROBE
+END-CODE
+CODE ITEM_CEILING
+  lda #$FF
+  ldx #2
+  jmp ITEM_PROBE
+END-CODE
+CODE ITEM_LEFT
+  lda #$FF
+  ldx #0
+  jmp ITEM_PROBE
+END-CODE
+CODE ITEM_RIGHT
+  lda #1
+  ldx #0
+  jmp ITEM_PROBE
+END-CODE
+CODE ITEM_STILL_CACHED
+  jsr ITEM_STILL_CONTACT
+  bcc done
+  sta ITEM_CONTACT
+done: rts
+END-CODE
+CODE ITEM_CONTACT_SPEEDS
+  .fast CONTACT-MOTION r3-items-motion.fth ldx ITEM_SLOT
+  .fast WRITE-VELOCITY items-physics.fth rts
+END-CODE
+CODE ITEM_MOTION \ X slot, return contact bits 1 ground, 2 top, 4 side
+  stx ITEM_SLOT
+  .fast ITEM-MOTION-RULE r3-items-motion.fth jmp ITEM_MOTION_RESULT
 END-CODE
 CODE ITEM-STEP ( slot -- contact-bits )
   stx XS
@@ -1744,9 +1333,9 @@ END-CODE
 
 \ Lifecycle primitives. A nonzero holder means carried.
 \ A queued tile restoration must succeed before pickup, launch or removal.
-: ITEM-VALID? ( slot -- flag )
+LIST: ITEM-VALID? ( slot -- flag )
   DUP 40 U< IF OBJECT-AT C@ 0= 0= ELSE DROP 0 THEN ;
-: ITEM-HELD? ( slot -- flag ) OHOLDER + C@ 0= 0= ;
+LIST: ITEM-HELD? ( slot -- flag ) OHOLDER + C@ 0= 0= ;
 : ITEM-AWAKE? ( slot -- flag )
   DUP ITEM-VALID? IF DUP ITEM-HELD? 0= SWAP OFL + C@ 5 AND 1 = AND
   ELSE DROP 0 THEN ;
@@ -1852,98 +1441,33 @@ END-CODE
 \ remaining bits encode exact support for a small, tile-representable item:
 \ col bit6 = left neighbour, bit7 = two columns; row bit6 = next row,
 \ bit7 = packed support. Other profiles stay as sprites.
+CODE ITEM_DYNAMIC_FLOOR \ A nonzero when only a moving block supports the item.
+  lda SOLIDS_COUNT
+  beq no
+  lda #0
+  sta DYN_DX
+  sta DYN_DY
+  jsr DYN_NEAR_BOX
+  beq no
+  jsr DYN_CONTACTS
+  and #1
+  beq no
+  lda #1
+  ldx #2
+  jsr ITEM_PROBE
+  beq yes
+no: lda #0
+  rts
+yes: lda #1
+  rts
+END-CODE
 CODE ITEM-REST-GEOMETRY ( slot -- ok )
   stx XS
   lda 0,x
   sta ITEM_SLOT
   tax
-  jsr ITEM_BOX
-  lda SOLIDS_COUNT
-  beq geometry
-  lda #0
-  sta DYN_DX
-  sta DYN_DY
-  jsr DYN_NEAR_BOX
-  beq geometry
-  jsr DYN_CONTACTS
-  and #1
-  beq geometry
-  lda #1
-  ldx #2
-  jsr ITEM_PROBE
-  beq invalid   \ only the dynamic block supports this item
-geometry: ldx ITEM_SLOT
-  lda OXL,x
-  ldy OXH,x
-  jsr PIXEL_CELL
-  cmp #64
-  bcs invalid
-  sta ITEM_VALUE
-  lda BOX
-  ldy BOX+1
-  jsr PIXEL_CELL
-  sta ITEM_SIGN
-  lda ITEM_VALUE
-  sec
-  sbc ITEM_SIGN
-  beq span
-  cmp #1
-  bne invalid
-  lda ITEM_VALUE
-  ora #$40
-  sta ITEM_VALUE
-span: lda BOXSIZE
-  sec
-  sbc #1
-  clc
-  adc BOX
-  tay
-  lda BOX+1
-  adc #0
-  sta TEMP
-  tya
-  ldy TEMP
-  jsr PIXEL_CELL
-  sec
-  sbc ITEM_SIGN
-  beq row
-  cmp #1
-  bne invalid
-  lda ITEM_VALUE
-  ora #$80
-  sta ITEM_VALUE
-row: ldx ITEM_SLOT
-  lda OYL,x
-  ldy OYH,x
-  jsr PIXEL_CELL
-  cmp #64
-  bcs invalid
-  sta ITEM_VALUE+1
-  lda BOX+2
-  clc
-  adc BOXSIZE+2
-  tay
-  lda BOX+3
-  adc #0
-  sta TEMP
-  tya
-  ldy TEMP
-  jsr PIXEL_CELL
-  sec
-  sbc ITEM_VALUE+1
-  beq mark
-  cmp #1
-  bne invalid
-  lda ITEM_VALUE+1
-  ora #$40
-  sta ITEM_VALUE+1
-mark: lda ITEM_VALUE+1
-  ora #$80
-  sta ITEM_VALUE+1
-  lda #$FF
-  bne result
-invalid: lda #0
-result: ldx XS
+  .fast REST-GEOMETRY r3-items-motion.fth ldx XS
+  lda ITEM_DIVISOR
   sta 0,x
   sta 1,x
   rts
@@ -1958,7 +1482,7 @@ CODE ITEM-REST-RECORD ( slot -- )
   inx
   rts
 END-CODE
-: ITEM-REST ( slot -- ok )
+LIST: ITEM-REST ( slot -- ok )
   DUP ITEM-VALID? IF
     DUP ITEM-HELD? 0= OVER ITEM-SETTLED? AND IF
       DUP ITEM-REST-GEOMETRY IF
@@ -1968,34 +1492,15 @@ END-CODE
   THEN DROP 0 ;
 : ITEM-COLLECT ( slot -- ok )
   DUP ITEM-VALID? IF OBJECT-TRY-FREE ELSE DROP 0 THEN ;
-CODE ITEM-TIMER-STEP ( slot -- expired ) \ true only on transition 1 -> 0
-  stx XS
-  lda 1,x
-  bne no
-  lda 0,x
-  cmp #64
-  bcs no
-  tax
-  lda OTYPE,x
-  beq no
-  lda OTIMERL,x
-  ora OTIMERH,x
-  beq no
-  lda OTIMERL,x
-  bne low
-  dec OTIMERH,x
-low: dec OTIMERL,x
-  lda OTIMERL,x
-  ora OTIMERH,x
-  bne no
-  lda #$FF
-  bne result
-no: lda #0
-result: ldx XS
-  sta 0,x
-  sta 1,x
-  rts
-END-CODE
+LIST: ITEM-TIMER-STEP ( slot -- expired )
+  DUP ITEM-VALID? 0= IF DROP 0 EXIT THEN
+  OTIMERL + DUP C@ IF
+    DUP C@ 1- OVER C!
+  ELSE
+    DUP 40 + DUP C@ 0= IF 2DROP 0 EXIT THEN
+    DUP C@ 1- SWAP C! FF OVER C!
+  THEN
+  DUP C@ SWAP 40 + C@ OR 0= ;
 \ Cell edits for caller-selected areas and deployable tile lines.
 \ -1 changed, 0 retry (queue full), 1 skipped or outside.
 CODE ITEM-CELL-FLAGS ( col row -- flags|-1 )
@@ -2021,10 +1526,10 @@ result: inx
   rts
 END-CODE
 : ITEM-EDIT-SKIP ( kind look col row -- result ) 2DROP 2DROP 1 ;
-: ITEM-EDIT-CELL ( kind look col row require-mask -- result )
+LIST: ITEM-EDIT-CELL ( kind look col row require-mask -- result )
   >R 2DUP ITEM-CELL-FLAGS DUP -1 = IF DROP R> DROP ITEM-EDIT-SKIP EXIT THEN
   R@ AND R> = IF CHANGE-CELL ELSE ITEM-EDIT-SKIP THEN ;
-: ITEM-EXTEND-CELL ( kind look col row block-mask -- result )
+LIST: ITEM-EXTEND-CELL ( kind look col row block-mask -- result )
   >R 2DUP ITEM-CELL-FLAGS DUP -1 = IF DROP R> DROP ITEM-EDIT-SKIP EXIT THEN
   R> AND IF ITEM-EDIT-SKIP ELSE CHANGE-CELL THEN ;
 CODE ITEM-INTERSECTS? ( slot -- flag ) \ caller supplies BOX2/SIZE2

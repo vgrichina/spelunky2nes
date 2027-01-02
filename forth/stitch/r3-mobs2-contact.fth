@@ -1,0 +1,63 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+WVAR H_HP  WVAR H_INVINCIBLE  WVAR H_VX  WVAR H_VY  WVAR H_FALL
+WVAR MQX
+BVAR MSPIKES  BVAR M_HERO_HURT
+PRIM MFIFTH -
+INLINE SLOT-NUMBER -A
+NES: txa
+GBC: -
+INLINE FALL-SIXTEENTHS -A
+NES: lda H_FALL | lsr a | lsr a | lsr a | lsr a | sta MT | lda H_FALL+1 | asl a | asl a | asl a | asl a | ora MT
+GBC: -
+
+INLINE TRIPLE-DAMAGE A-A
+NES: asl a | adc MT
+GBC: -
+
+: HERO-BOUNCES
+  H_VY @ MQX !
+  H_VY @ 0< IF MQX @ NEGATE MQX ! THEN
+  MFIFTH
+  H_VY @ 0< IF
+    MQX @ -1536 + H_VY !
+  ELSE
+    -1536 MQX @ - H_VY !
+  THEN
+  FALL-SIXTEENTHS 1+ MT C!
+  MSPIKES C@ IF
+    SLOT-NUMBER 128 OR MSPIKES C!
+    MT C@ TRIPLE-DAMAGE MT C!
+  THEN
+  0 H_FALL ! ;
+
+: HERO-TAKES-HIT
+  0 M_HERO_HURT C!
+  H_INVINCIBLE @ IF EXIT THEN
+  1 H_HP -!
+  30 H_INVINCIBLE !
+  MDXH C@ C>S 0< IF -1536 H_VX ! ELSE 1536 H_VX ! THEN
+  H_HP @ 0< H_HP @ 0= OR IF 1 H_DEAD C! THEN
+  1 M_HERO_HURT C! ;
+
+INLINE BODY-MIDDLE A-A
+NES: and #8 | lsr a | cmp #1 | lda #68 | bcc 1 | lsr a | 1:
+GBC: -
+: CHECK-MIDDLE
+  MFX C@ BODY-MIDDLE MT C!
+  MFY C@ 8 AND IF
+    MW1 C@ 240 AND MT C@ AND MT C!
+  ELSE
+    MW0 C@ 15 AND MT C@ AND MT C!
+  THEN
+  MT C@ IF 1 MT C! EXIT THEN
+  MNB C@ IF 8 8 MPOINT IF 1 MT C! EXIT THEN THEN
+  0 MT C! ;
+
+: CHECK-CEILING
+  MFX C@ BODY-MIDDLE MT C!
+  MFY C@ 15 AND IF 15 MT C@ AND MT C! ELSE 240 MT C@ AND MT C! THEN
+  MT C@ MW0 C@ AND MT C!
+  MT C@ IF EXIT THEN
+  MNB C@ IF 8 255 MPOINT IF 1 MT C! EXIT THEN THEN
+  0 MT C! ;

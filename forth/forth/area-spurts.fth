@@ -86,55 +86,31 @@ none: clc
 found: ldy LY          \ carry is set after cmp
   rts
 END-CODE
-CODE ASPURTS \ before the creatures' turn; in level 16 behind Olmec. X stays
-  txa
-  pha
-  jsr MCOMES
-  lda #3
-  sta $5115
-  ldy LNEWN            \ last step's
-  beq all
-old: ldx LNEW-1,y
-  lda OTYPE,x
-  cmp #AT_MAGMA
-  bne o1
-  lda APIC,x
-  and #$7F
-  sta APIC,x
-o1: dey
-  bne old
-  sty LNEWN
-all: ldx LCOUNT
-  bne some
-  jmp out
-some: lda #$FF
-  sta MD               \ no row yet
-  ldx #0
-cell: lda LROW,x
-  cmp MD
-  bne newrow
-near: lda LCOL,x       \ of this row columns MC0 to MC1 - 1 are nearer than 240 to him
-  cmp MC0
-  bcc next
-  cmp MC1
-  bcs next
-  lda LLEFTL,x
-  bne less
-  lda LLEFTH,x
-  beq now
-  dec LLEFTH,x
-less: dec LLEFTL,x
-next: inx
-  cpx LCOUNT
-  bcc cell
-out: lda #$81
-  sta $5115
-  jsr MGOES
-  pla
-  tax
+CODE SPURT_POINT \ A is a row. LY is its pixel origin. A, Y is the hero's vertical distance.
+  ldy #0          \ A, Y = his y - 16 * A, LY = 16 * A. Carry clear
+  sty LY+1
+  asl a
+  asl a
+  asl a
+  rol LY+1
+  asl a
+  rol LY+1
+  sta LY
+  sec
+  lda H_Y
+  sbc LY
+  tay
+  lda H_Y+1
+  sbc LY+1
+  sty MT
+  tay
+  lda MT
+  clc
   rts
-newrow: sta MD
-  jsr where
+END-CODE
+CODE SPURT_ROW \ cache the visible columns of this row
+  sta MD
+  jsr SPURT_POINT
   cpy #0
   beq below
   iny
@@ -186,31 +162,13 @@ l3: lsr MT2
   clc
   adc #1
   sta MC1
-  jmp near
+  rts
 none: lda #0           \ no column
   sta MC1
-  jmp near
-where: ldy #0          \ A, Y = his y - 16 * A, LY = 16 * A. Carry clear
-  sty LY+1
-  asl a
-  asl a
-  asl a
-  rol LY+1
-  asl a
-  rol LY+1
-  sta LY
-  sec
-  lda H_Y
-  sbc LY
-  tay
-  lda H_Y+1
-  sbc LY+1
-  sty MT
-  tay
-  lda MT
-  clc
   rts
-now: ldy LROW,x        \ is it still there? If not, it never comes back
+END-CODE
+CODE SPURT_CELL \ the spurt cell is still in the map
+  ldy LROW,x        \ is it still there? If not, it never comes back
   clc
   lda MROWLO,y
   adc LCOL,x
@@ -221,25 +179,19 @@ now: ldy LROW,x        \ is it still there? If not, it never comes back
   ldy #43
   lda (MP),y
   cmp #K_LAVASPURT
-  beq there
+  beq yes
   cmp #K_SMASH
-  beq there
-  jmp next
-there: lda LTIME,x
+  beq yes
   clc
-  adc #100
-  sta LLEFTL,x
-  lda #0
-  adc #0
-  sta LLEFTH,x
-  jsr MROLL
-  cmp #$20             \ one of 8. The others are flames: a picture only
-  bcc up
-  jmp next
-up: lda LCOL,x
+  rts
+yes: sec
+  rts
+END-CODE
+CODE SPURT_NOW \ emit and step a new magma
+  lda LCOL,x
   sta MXL
   lda LROW,x
-  jsr where
+  jsr SPURT_POINT
   lda #$81
   sta $5115
   sec                  \ 12 higher than the cell
@@ -300,5 +252,18 @@ full: lda #3
   sta MD
   pla
   tax
-  jmp next
+  rts
+END-CODE
+CODE ASPURTS \ before creature motion
+  txa
+  pha
+  jsr MCOMES
+  lda #3
+  sta $5115
+  .fast STEP-SPURTS r3-areas-spurts.fth lda #$81
+  sta $5115
+  jsr MGOES
+  pla
+  tax
+  rts
 END-CODE

@@ -28,6 +28,8 @@ F9 CONSTANT IT_FROGBOMB \ a thing for the items' code: goes off when OTIMERL, co
 
 05F4 CONSTANT FX_ORIGIN \ shared with game-particles.fth, only for the duration of the call
 MAX CONSTANT AREA_MAX
+MB CONSTANT RECT_WIDTH
+MV0 CONSTANT RECT_HEIGHT
 CODE AFX_BRIDGE \ compiler/area-beasts.js replaces this in the game ROM. The creature test has no particles.
   rts
   .rep 14
@@ -465,24 +467,10 @@ END-CODE
 
 \ --- the hero ---
 CODE ADX \ MDXL, MDXH = his x - ours
-  sec
-  lda H_X
-  sbc MXL
-  sta MDXL
-  lda H_X+1
-  sbc MXH
-  sta MDXH
-  rts
+  .fast DISTANCE-X r3-areas-contact.fth rts
 END-CODE
 CODE ADY
-  sec
-  lda H_Y
-  sbc MYL
-  sta MDYL
-  lda H_Y+1
-  sbc MYH
-  sta MDYH
-  rts
+  .fast DISTANCE-Y r3-areas-contact.fth rts
 END-CODE
 CODE AHEROBOX \ Y, AHERO = his box, see compiler/area-mobs.js
   ldy #2
@@ -655,49 +643,10 @@ ok: sta OHP,x
   rts
 END-CODE
 CODE ABITE \ he loses a life and is thrown 6 to the side; after MDIST
-  lda #30
-  sta H_INVINCIBLE
-  lda #0
-  sta H_INVINCIBLE+1
-  sta H_VX
-  lda #6
-  bit MDXH
-  bpl vx
-  lda #$FA
-vx: sta H_VX+1
-  lda H_HP+1
-  bmi out
-  ora H_HP
-  beq out              \ dead already
-  dec H_HP
-  bne out
-  lda #1
-  sta H_DEAD
-out: rts
+  .fast CONTACT-BITE r3-areas-contact.fth rts
 END-CODE
 CODE ATOUCH \ plainTouch: he lands on it, or is bitten
-  jsr AMEETS
-  bcc out
-  lda H_DEAD
-  ora ASWIM
-  bne side
-  lda H_STATE
-  cmp #15
-  beq air
-  cmp #16
-  bne side
-air: lda MDYL          \ less than 8 below our origin
-  bmi stomp
-  cmp #8
-  bcs side
-stomp: jsr MSTOMP
-  lda MT
-  jmp ALESS
-side: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne out
-  jmp ABITE
-out: rts
+  .fast PLAIN-CONTACT r3-areas-contact.fth rts
 END-CODE
 
 \ --- other slots ---

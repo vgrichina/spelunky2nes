@@ -1,48 +1,25 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 HEX
-CODE OLMEC_KNEELS \ A = picture flags from OLLOOK
-  and #$40
-  bne still
-  lda H_TIME+1
-  sta TEMP
-  lda H_TIME
-  lsr TEMP
-  ror a
-  lsr TEMP
-  ror a
-phase: cmp #9
-  bcc cave
-  sbc #9
-  bcs phase
-cave: tay
-  lda L_WORSHIP_FRAMES,y
-  jmp keep
-still: lda L_WORSHIP_FRAMES
-keep: pha                \ all kneeling cavemen share one animation clock
+5FD CONSTANT OLMEC_KNEEL_FRAME
+5FE CONSTANT OLMEC_KNEEL_CLOCK
+5FF CONSTANT OLMEC_KNEEL_SLOT
+CODE OLMEC_KNEELS
+  sta OLMEC_KNEEL_FRAME
+  .fast DRAW-WORSHIPPERS r3-olmec-kneel.fth lda OLMEC_SPRITE_FULL
+  lsr a
+  rts
+worship_art:
   lda #L_WORSHIP_PAGE
-  jsr RAM_ALIAS
-  ldx #63
-again: lda OTYPE,x
-  cmp #IT_HAWKMANWORSHIP
-  beq hawk
-  cmp #IT_CAVEMANWORSHIP
-  bne next
-  pla
-  pha
-  jmp draw
-hawk: lda #L_HAWK_WORSHIP
-draw: stx OLMEC_N
-  ldy #0
-  sty GPX
-  sty FACING
+  jmp RAM_ALIAS
+choose_worshipper:
+  tax
+  rts
+show_worshipper:
   jsr L_PUT_SLOT
-  bcs done
-  ldx OLMEC_N
-next: dex
-  bpl again
-  clc
-done: pla
+  lda #0
+  rol a
+  sta OLMEC_SPRITE_FULL
   rts
 END-CODE
 CODE OLMEC_SPRITES

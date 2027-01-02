@@ -106,83 +106,15 @@ taken: ldx MSX
   sta MKGUN
   .fast RELEASE-SHOPKEEPER areas-events.fth rts
 END-CODE
-CODE ASTUNOVER \ A = 0: not in his hands. Carry set: the trap is gone
+CODE ASTUNOVER \ A = 1 when carried
   sta MSGX
-  ldy AREC
-  lda MTIME,x
-  bne less
-  lda AR2,y
-  and #4
-  beq over
-  lda AR2,y
-  eor #4
-  sta AR2,y
-less: dec MTIME,x
-no: clc
-  rts
-over: lda AR2,y
-  and #2
-  beq wakes
-  jsr ASPITS
-  sec
-  rts
-wakes: lda OHP,x
-  beq no
-  bmi no
-  jsr APAUSES
-  lda MSGX
-  beq no
-  jsr APLACE           \ out of the wall: the cells of where he carries it
-  lda MBOX
-  jsr MLOAD
-  ldy #8
-  lda #16
-  jsr ASOLID
-  lda #12
-  bcs moves
-  ldy #8
-  lda #0
-  jsr ASOLID
-  lda #4
-  bcc stays
-moves: sta MT
-  sec
-  lda H_X
-  sbc MT
-  sta OXL,x
-  lda H_X+1
-  sbc #0
-  sta OXH,x
-stays: sec
-  lda H_Y
-  sbc #8
-  sta OYL,x
-  lda H_Y+1
-  sbc #0
-  sta OYH,x
-  lda #2
-  sta OSTATUS,x
-  lda #0
-  sta MQX
-  sta MQX+1
-  jsr MLOSE
-  clc
+  .fast TRAP-WAKES r3-areas-mantrap.fth lda MROW
+  lsr a
   rts
 END-CODE
-CODE AEATS \ A = 1: to the right
+CODE AEATS
   sta OFACE,x
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  lda #97
-  sta MSTAT,x
-  lda #AP_MANTRAP+1
-  sta APIC,x
-  ldy AREC             \ bits 3 and 4: whom, for its picture. 0 him, 1 a damsel, 2 a caveman, 3 a shopkeeper
-  lda AR2,y
-  and #$E7
-  sta AR2,y
-  rts
+  .fast TRAP-EATS r3-areas-mantrap.fth rts
 END-CODE
 CODE PREY_TURN \ carry set: it looks for prey in this step, every fourth
   stx AMINE
@@ -197,109 +129,26 @@ CODE PREY_TURN \ carry set: it looks for prey in this step, every fourth
 no: clc
   rts
 END-CODE
-CODE PREY_FOUND \ carry set: MSGX = a caveman, a damsel or a shopkeeper that touches it, in this order; MSGY = which of them
-  lda #255
-  sta MSGY             \ the best kind so far
-  ldy #0
-loop: ldx MORDER,y
-  iny
-  sty MR0
-  lda OTYPE,x
-  ldy #0
-  cmp #MT_CAVEMAN
-  beq prey
-  iny
-  cmp #MT_DAMSEL
-  beq prey
-  iny
-  cmp #MT_SHOPKEEPER
-  beq prey
-next: ldy MR0
-  cpy MCOUNT
-  bcc loop
-  ldx AMINE
-  lda MSGY
-  bpl found
+CODE TRAP_PREY_RIGHT
+  .byte 14 5 13
+END-CODE
+CODE TRAP_PREY_BOTTOM
+  .byte 15 7 15
+END-CODE
+CODE TRAP_PREY_WIDTH
+  .byte 29 27 27
+END-CODE
+CODE TRAP_PREY_TOP
+  .byte 0 $F8 1
+END-CODE
+CODE PREY_FOUND
+  .fast CHOOSE-MEAL r3-areas-mantrap.fth lda MSGY
+  cmp #255
+  bcc found
   clc
   rts
 found: sec
   rts
-prey: cpy MSGY
-  bcs next
-  sty MR1
-  sec                  \ x - ours: from -24 to 24 matters
-  lda OXL,x
-  sbc MXL
-  sta MDXL
-  lda OXH,x
-  sbc MXH
-  sta MDXH
-  lda MDXL
-  clc
-  adc #32
-  sta MT
-  lda MDXH
-  adc #0
-  bne next
-  lda MT
-  cmp #64
-  bcs next
-  sec
-  lda OYL,x
-  sbc MYL
-  sta MDYL
-  lda OYH,x
-  sbc MYH
-  sta MDYH
-  lda MDYL
-  clc
-  adc #32
-  sta MT2
-  lda MDYH
-  adc #0
-  bne next
-  lda MT2
-  cmp #64
-  bcs next
-  stx MSX
-  ldx AMINE
-  lda APIC,x
-  tax                  \ our picture: 16 wide; its upper edge is APY+7, its lower one 16
-  lda MT               \ 0 <= x + dx + w - 1 - ours, and that < 16 + w - 1
-  clc
-  adc right,y
-  sec
-  sbc #32
-  bmi nope
-  cmp reach,y
-  bcs nope
-  lda MT2
-  clc
-  adc below,y          \ lowest line - ours
-  sec
-  sbc #39
-  sec
-  sbc APY,x
-  bmi nope
-  lda MT2
-  clc
-  adc above,y
-  cmp #48              \ 32 + 16
-  bcs nope
-  lda MSX
-  sta MSGX
-  sty MSGY
-  tya
-  beq best
-nope: ldx MSX
-  jmp next
-best: ldx AMINE
-  sec
-  rts
-right: .byte 14 5 13   \ pictures of the three: x + w - 1, y + h - 1, w + 15, y
-below: .byte 15 7 15
-reach: .byte 29 27 27
-above: .byte 0 $F8 1
 END-CODE
 CODE PREY_EATEN \ it turns to its prey and eats; the picture of who is GONE in game-gone.fth does not count
   ldx MSGX
@@ -330,50 +179,7 @@ no: clc
   rts
 END-CODE
 CODE PREY_DISARM \ a shopkeeper's gun flies out of it
-  ldx MSGX
-  lda OEXTRA,x     \ his number
-  lsr a
-  lsr a
-  lsr a
-  and #7
-  tay
-  lda MBIT,y
-  and MKGUN
-  beq none
-  eor MKGUN
-  sta MKGUN
-  lda #3
-  jsr MROLLN
-  clc
-  adc #4
-  sta MSGY
-  lda #3
-  jsr MROLLN
-  clc
-  adc #4
-  ldy OVXH,x
-  bpl ahead
-  eor #$FF
-  clc
-  adc #1
-ahead: sta MR1
-  jsr MHERE
-  ldy AMINE
-  sty MR0
-  lda #MT_SHOTGUN
-  jsr ATHING           \ from his middle. AMINE is he now
-  bcc full
-  lda MR1
-  sta OVXH,x
-  lda MSGY
-  sta OVYH,x
-full: ldx MR0
-  stx AMINE
-  lda #2
-  sta MSGY
-  jsr MHERE
-none: ldx AMINE
-  rts
+  .fast DISARM-MEAL r3-areas-mantrap.fth rts
 END-CODE
 CODE PREY_GONE
   ldx MSGX
@@ -381,45 +187,19 @@ CODE PREY_GONE
   ldx AMINE
   rts
 END-CODE
+MORDER CONSTANT DISARM_ORDER
+OTYPE CONSTANT DISARM_TYPES
+OHP CONSTANT DISARM_LIVES
 CODE PREY_LAST \ carry set: that was the last shopkeeper alive
-  lda MKMADE
-  cmp MKALL
-  bne more             \ one has never been near
-  ldy MCOUNT
-keepers: dey
-  bmi none
-  ldx MORDER,y
-  lda OTYPE,x
-  cmp #MT_SHOPKEEPER
-  bne keepers
-  lda OHP,x
-  beq keepers
-  bmi keepers
-more: ldx AMINE
-  clc
-  rts
-none: ldx AMINE
-  sec
+  .fast OTHER-KEEPERS r3-areas-mantrap.fth lda MROW
+  lsr a
   rts
 END-CODE
 CODE APREY \ the rule: forth/stitch/prey.fth
   .fast EATS-PREY prey.fth rts
 END-CODE
-CODE ATRAP_GONE \ the hero is dead and out of sight
-  lda #<9999
-  sta H_INVINCIBLE
-  lda #>9999
-  sta H_INVINCIBLE+1
-  lda #1
-  sta AHIDDEN
-  sta H_BOUNCED
-  sta H_DEAD
-  lda #0
-  sta H_BOUNCED+1
-  sta H_DEAD+1
-  sta H_HP
-  sta H_HP+1
-  rts
+CODE ATRAP_GONE
+  .fast HERO-SWALLOWED r3-areas-mantrap.fth rts
 END-CODE
 CODE ATRAP_OVER \ one step more of this picture. Carry set: that was its last
   ldy AREC
@@ -457,28 +237,11 @@ END-CODE
 CODE ATRAP_LATE
   .fast TRAP-LATE areas-steps.fth rts
 END-CODE
-CODE ATRAPDIES \ who was in it comes out
-  ldy AREC
-  lda AR2,y
-  and #2
-  beq d1
-  lda OSTATUS,x
-  and #$40
-  bne d1
-  lda OFRAME,x         \ his slot is not empty then: this kill is counted by GB_AFTER. FF: spikes or lava did it
-  cmp #$FF
-  beq d1
-  lda #$40
-  ora AFLUNG
-  sta AFLUNG
-d1: jmp ASPITS
+CODE ATRAPDIES
+  .fast TRAP-DIES r3-areas-mantrap.fth rts
 END-CODE
-CODE ATRAP \ the rule: forth/stitch/mantrap.fth
-  .fast MAN-TRAP mantrap.fth rts
-END-CODE
-CODE AMANTRAP \ the creature in slot X. A = 0: done
-  jsr ATRAP
-  lda #0
+CODE AMANTRAP
+  .fast MAN-TRAP mantrap.fth lda #0
   rts
 END-CODE
 DECIMAL

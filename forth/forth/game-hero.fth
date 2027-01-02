@@ -203,42 +203,15 @@ CODE UNDER_SOLID \ A = row; carry set if a solid cell of that row is under block
   lsr a
 yes: rts
 END-CODE
-CODE BLOCK_FALL \ X = 4 * block GI. GPX = pixels it falls in this step
-  ldy GI
-  lda BFALL,y
-  tay
-  lda FALLPX,y
-  sta GPX
-  sta GX                \ requested travel, before clipping against obstacles
-  lda H_BLOCKS+2,x
-  ldy H_BLOCKS+3,x
-  jsr PIXEL_CELL
-  tay
-  iny
-  tya                  \ off the grid it reaches into this row: in lava it may have sunk beside a wall
-  jsr UNDER_SOLID
-  bcs stays
-  lda H_BLOCKS+2,x
-  and #15
-  beq blocks
-  eor #$FF             \ 16 - it
-  sec
-  adc #16
-  cmp GPX
-  bcs blocks
-  pha
-  ldy GTMP
-  iny
-  tya
-  jsr UNDER_SOLID
-  pla
-  bcc blocks
-  sta GPX
-  bcs blocks
-stays: lda #0
-  sta GPX
-  rts
-blocks: ldy #0         \ other blocks
+H_BLOCKS CONSTANT H_BLOCK_XL
+H_BLOCKS 1 + CONSTANT H_BLOCK_XH
+H_BLOCKS 2 + CONSTANT H_BLOCK_YL
+H_BLOCKS 3 + CONSTANT H_BLOCK_YH
+BFALL CONSTANT FALL_TIMERS
+FAST-WORDS r3-game-view.fth
+CODE BLOCK_FALL \ GPX is the fall distance after clipping it against obstacles
+  .fast FALL-DISTANCE r3-game-blocks.fth rts
+scan_blocks: ldy #0         \ other blocks
 next: cpy H_BLOCKCOUNT
   bcs done
   cpy GI
@@ -328,57 +301,14 @@ CODE BLOCK_AT4 \ X = 4 * GI, for H_BLOCKS
   tax
   rts
 END-CODE
-CODE BLOCK_IN_VIEW \ X = GI. Carry: it is near the window. GMOVE: he has pushed it
+CODE BLOCK_IN_VIEW \ carry set: the block is near the window
   jsr BLOCK_AT4
-  ldy GI
-  lda #0
-  sta GMOVE
-  lda H_BLOCKS,x
-  cmp BOLDX,y
-  beq still
-  sta BOLDX,y
-  lda #1
-  sta GMOVE
-still: lda H_BLOCKS,x  \ only near the window: x - 16 to x + 336, y - 16 to y + 256
+  .fast BLOCK-VISIBILITY r3-game-blocks.fth rts
+block_visible: ldx GI
   sec
-  sbc LOGICX
-  sta TEMP
-  lda H_BLOCKS+1,x
-  sbc LOGICX+1
-  sta GTMP
-  lda TEMP
+  rts
+block_hidden: ldx GI
   clc
-  adc #16
-  tay
-  lda GTMP
-  adc #0
-  beq inx1
-  cmp #1
-  bne no
-  cpy #$60
-  bcs no
-inx1: lda H_BLOCKS+2,x
-  sec
-  sbc LOGICY
-  sta TEMP
-  lda H_BLOCKS+3,x
-  sbc LOGICY+1
-  sta GTMP
-  lda TEMP
-  clc
-  adc #16
-  tay
-  lda GTMP
-  adc #0
-  beq iny1
-  cmp #1
-  bne no
-  cpy #$10
-  bcs no
-iny1: sec
-  bcs out
-no: clc
-out: ldx GI
   rts
 END-CODE
 CODE BLOCK_FLOATS \ carry: on lava it floats: GB_FLOATS of game-beasts.fth
@@ -395,8 +325,6 @@ CODE BLOCK_FALLS
   ldx GI
   rts
 END-CODE
-H_BLOCKS 2 + CONSTANT H_BLOCK_YL
-H_BLOCKS 3 + CONSTANT H_BLOCK_YH
 CODE BLOCK_LOWER
   jsr BLOCK_AT4
   .fast LOWER-BLOCK gamea-hero.fth ldx GI
@@ -415,9 +343,10 @@ CODE BLOCK_ONE \ X = GI
 END-CODE
 CODE MOVE-BLOCKS
   stx XSAVE
-  jsr ROCK_UNDER
-  .fast START-BLOCK-MOVE gamea-hero.fth ldy LOOSE
-  beq loop
+  .fast BLOCKS-MOVE r3-game-blocks.fth ldx XSAVE
+  rts
+pushed_blocks: ldy LOOSE
+  beq scanned
   dey
 p: tya
   asl a
@@ -431,23 +360,7 @@ p: tya
   sta PUSHED
 same: dey
   bpl p
-loop: ldy GI
-  bpl n
-rests: iny             \ it lies still, and nobody has pushed it: UNREST takes bit 1 away
-n: cpy LOOSE
-  bcs end
-  lda BFALL,y          \ Bank 125 moves released ice before the hero.
-  bmi rests
-  lda BSTAT,y
-  and #2
-  bne rests
-  sty GI
-  ldx GI
-  jsr BLOCK_ONE
-  inc GI
-  jmp loop
-end: ldx XSAVE
-  rts
+scanned: rts
 END-CODE
 CODE CELL_CHANGE \ A = look, GX, GY -> kind look col row 1
   sta GTMP

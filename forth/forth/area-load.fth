@@ -14,29 +14,12 @@ CODE AREA-DESCRIPTOR ( bank offset -- byte )
   sta 1,x
   rts
 END-CODE
-CODE AREA-COMMIT ( area sprite-base -- ok )
-  lda 0,x
-  sta SPRITE_BASE
-  lda #0
-  sta SPRITE_BASE+1
-  lda AREA_CANDIDATE
-  sta DATA_BANK
-  ldy 2,x
-  lda regions,y
-  sta CHR_REGION
-  sta SPRITE_WINDOW+1
-  lda hud,y
-  sta CHR_REGION+1
-  sty AREA_NUMBER
-  inx
-  inx
-  lda #$FF
-  sta 0,x
-  sta 1,x
-  rts
-regions: .byte 0 0 1 1 2
-hud: .byte 0 0 252 252 252
-END-CODE
+LIST: AREA-COMMIT ( area sprite-base -- ok )
+  SPRITE_BASE !  AREA_CANDIDATE C@ DATA_BANK C!
+  DUP 2 U< IF 0 ELSE DUP 4 U< IF 1 ELSE 2 THEN THEN
+  DUP CHR_REGION C!  SPRITE_WINDOW 1+ C!
+  DUP 2 U< IF 0 ELSE FC THEN CHR_REGION 1+ C!
+  AREA_NUMBER C!  -1 ;
 LIST: AREA-SELECT ( area -- ok )
   DUP 5 U< 0= IF DROP 0 EXIT THEN
   DUP IF DUP C7 + ELSE 82 THEN
@@ -52,43 +35,14 @@ LIST: AREA-SELECT ( area -- ok )
   THEN
   AREA-COMMIT ;
 
-CODE AREA-FRAME-BANK ( page -- selector )
-  lda 1,x
-  bne invalid
-  lda 0,x
-  cmp #8
-  bcs invalid
-  lda DATA_BANK
-  ldy #0
-  jsr AREA_BYTE
-  beq legacy
-  lda DATA_BANK
-  ldy #1
-  jsr AREA_BYTE
-  cmp 0,x
-  beq invalid
-  bcc invalid
-  lda 0,x
-  clc
-  adc #3
-  tay
-  lda DATA_BANK
-  jsr AREA_BYTE
-  bmi invalid
-  ora #$80
-  bne result
-legacy: lda 0,x
-  cmp #4
-  bcs invalid
-  clc
-  adc #$85
-  bne result
-invalid: lda #0
-result: sta 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
+LIST: AREA-FRAME-BANK ( page -- selector )
+  DUP 8 U< 0= IF DROP 0 EXIT THEN
+  DATA_BANK C@ 0 AREA-DESCRIPTOR 0= IF
+    DUP 4 U< IF 85 + ELSE DROP 0 THEN EXIT
+  THEN
+  DUP DATA_BANK C@ 1 AREA-DESCRIPTOR U< 0= IF DROP 0 EXIT THEN
+  3 + DATA_BANK C@ SWAP AREA-DESCRIPTOR
+  DUP 80 U< IF 80 OR ELSE DROP 0 THEN ;
 
 \ All current large maps are 42 cells wide. Set both camera limits from the
 \ actual height while loading, without touching the per-step renderer.

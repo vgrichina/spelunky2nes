@@ -79,20 +79,9 @@ function link(game, out, title) {
     `${hex(FAST_ROW)} CONSTANT BG_FAST_ROW\n` +
     directRows.slice(directRows.indexOf('CODE BG_READ_PHASE_ROW')) + '\nCODE BG_BUILD_PART\n');
   // With the same position and phase, only a new scroll stripe can need paint.
-  const same = '  inc BG_SAME\nchanged:';
-  if (!prep.includes(same)) fail('the unchanged body check moved');
-  prep = prep.replace(same, `  inc BG_SAME
-  lda PEND
-  and #$1E
-  bne changed
-  lda #0
-  sta BG_COUNT
-  sta BG_WRITES
-  lda BG_SAVE_BANK
-  sta MAPPER_BANK
-  sta $5116
-  jmp busy
-changed:`);
+  const skipIdle = '0 CONSTANT BG_TALL_SKIP_IDLE';
+  if (!prep.includes(skipIdle)) fail('the unchanged body check moved');
+  prep = prep.replace(skipIdle, '1 CONSTANT BG_TALL_SKIP_IDLE');
   fs.writeFileSync(path.join(out, 'body-header.fth'), 'HIDE\n' + body.slice(0, header)); fs.writeFileSync(path.join(out, 'body-prep.fth'), 'HEX HIDE\n' + prep + '\nDECIMAL\n');
   const art = JSON.parse(fs.readFileSync('build/art/olmec/area-layout.json'));
   const vineArt = olmecVines(JSON.parse(fs.readFileSync('build/art/olmec/window/sprite-window-layout.json')));

@@ -4,15 +4,8 @@
 \ use of the full queue. A lower row may be held for one step only
 \ when the new hero cell is already lit and at most two cells away.
 HEX
-
-CODE L_DIV8
-  sty L_TMP
-  .rep 3
-  lsr L_TMP
-  ror a
-  .end
-  rts
-END-CODE
+CAMX 1 + CONSTANT L_CAMX_HI
+CAMY 1 + CONSTANT L_CAMY_HI
 
 CODE L_STATIC_COVER
   ldy L_Y
@@ -31,30 +24,6 @@ CODE L_STATIC_COVER
   sec
   rts
 no: clc
-  rts
-END-CODE
-
-CODE L_MOVING_COVER
-  ldx #0
-loop:
-  lda L_Y
-  and L_ROW_MASKS,x
-  ora L_ROW_BASES,x
-  tay
-  lda L_ROW_TAG,y
-  cmp L_Y
-  bne next
-  lda L_X
-  cmp L_ROW_LO,y
-  bcc next
-  cmp L_ROW_HI,y
-  bcc yes
-next: inx
-  cpx #3
-  bne loop
-  clc
-  rts
-yes: sec
   rts
 END-CODE
 
@@ -167,108 +136,11 @@ CODE L_SET_LIST
 END-CODE
 
 CODE L_NEIGH_SETUP
-  lda #8
-  sta L_SCAN_LEFT
-loop:
-  ldx L_NEIGH_SCAN
-  cpx L_TEST_N
-  bcs ready
-  cpx L_RECORD_P
-  beq next
-  lda L_LAMPS+2,x
-  beq next
-  clc
-  adc L_OLD_R
-  sta L_TMP
-  lda L_BASE_X
-  sec
-  sbc L_LAMPS,x
-  bpl dx
-  eor #255
-  adc #1
-dx: cmp L_TMP
-  bcc ycheck
-  bne next
-ycheck:
-  lda L_BASE_Y
-  sec
-  sbc L_LAMPS+1,x
-  bpl dy
-  eor #255
-  adc #1
-dy: cmp L_TMP
-  bcc add
-  bne next
-add:
-  ldy L_NEIGH_COUNT
-  txa
-  sta L_NEIGHBORS,y
-  inc L_NEIGH_COUNT
-next:
-  txa
-  clc
-  adc #3
-  sta L_NEIGH_SCAN
-  dec L_SCAN_LEFT
-  bne loop
-  rts
-ready: lda #1
-  sta L_NEIGH_READY
-  rts
+  .fast GATHER-NEIGHBOURS r3-light-ring.fth rts
 END-CODE
 
 CODE L_LAMP_COVER
-  lda #6
-  sta L_SCAN_LEFT
-loop:
-  ldy L_COVER_INDEX
-  cpy L_NEIGH_COUNT
-  bcs no
-  ldx L_NEIGHBORS,y
-  inc L_COVER_INDEX
-  lda L_LAMPS+2,x
-  sta L_TMP
-  lda L_Y
-  sec
-  sbc L_LAMPS+1,x
-  bpl dy
-  eor #255
-  adc #1
-dy: cmp L_TMP
-  bcc within
-  bne next
-within:
-  sta L_DY
-  lda L_TMP
-  asl a
-  asl a
-  asl a
-  asl a
-  ora L_DY
-  tay
-  lda L_STATIC_REACH_FIXED,y
-  sta L_TMP
-  lda L_X
-  sec
-  sbc L_LAMPS,x
-  bpl dx
-  eor #255
-  adc #1
-dx: cmp L_TMP
-  bcc yes
-  beq yes
-next:
-  dec L_SCAN_LEFT
-  bne loop
-  lda L_COVER_INDEX
-  cmp L_NEIGH_COUNT
-  bcs no
-  lda #2
-  rts
-no: lda #0
-  rts
-yes: lda #1
-  rts
+  .fast CHECK-NEIGHBOURS r3-light-ring.fth rts
 END-CODE
 
 CODE L_STATIC_CELL
@@ -337,6 +209,7 @@ remove:
   sta L_COVER_PENDING
 checking:
   jsr L_LAMP_COVER
+  lda L_LAMP_COVERED
   cmp #2
   beq pending
   pha
@@ -369,177 +242,62 @@ END-CODE
 
 \ Render one contiguous visible run, splitting only at the nametable seam.
 \ Queue counts roll back if a whole changed row cannot fit.
-CODE L_EMIT_RUN
-  sta L_RUN_START
-  stx L_RUN_END
-  sec
-  txa
-  sbc L_RUN_START
-  cmp #1
-  beq single
-  clc
-  adc L_WORK_TOTAL
-  cmp L_MAX_TILES
-  bcc part
-  beq part
-  bcs full
-part:
-  lda L_RUN_START
-  and #31
-  sta L_TMP
-  lda #32
-  sec
-  sbc L_TMP
-  sta L_RUN_LEFT
-  lda L_RUN_END
-  sec
-  sbc L_RUN_START
-  cmp L_RUN_LEFT
-  bcc length
-  lda L_RUN_LEFT
-length:
-  sta L_RUN_LEFT
-  ldx L_WORK_RUNS
-  cpx L_MAX_RUNS
-  bcs full
-  sta LQ_LEN,x
-  lda L_ROW_PAGE
-  sta LQ_PAGE,x
-  lda L_TMP
-  ora L_ROW_OFFSET
-  sta LQ_ADDR,x
-  inc L_WORK_RUNS
+CODE L_WRITE_RUN \ Append a prepared run and advance its tile and queue cursors.
   ldx L_WORK_TOTAL
   lda L_KIND
-  beq light
+  bne dark
+lit:
   lda L_RUN_START
+  lsr a
+  tay
+  lda (LP),y
+  tay
+  bcs right
+  lda (TABLEA),y
+  jmp backdrop
+right: lda (TABLEB),y
+backdrop: cmp #$FF
+  bne put
+  lda L_RUN_START
+  jsr L_BACKDROP_TILE
+put:
+  sta LQ_VALUE,x
+  inx
+  inc L_RUN_START
+  dec L_RUN_LEFT
+  bne lit
+  stx L_WORK_TOTAL
+  rts
+dark:
   clc
+  lda L_RUN_START
   adc L_RUN_LEFT
   sta L_RUN_START
   ldy L_RUN_LEFT
   lda #255
-dark:
+fill:
   sta LQ_VALUE,x
   inx
   dey
-  bne dark
-  jmp finished
-light:
-  lda L_RUN_START
-  lsr a
-  sta L_TMP
-  bcc pair
-  tay
-  lda (LP),y
-  tay
-  lda (TABLEB),y
-  cmp #$FF
-  bne right1
-  lda L_RUN_START
-  jsr L_BACKDROP_TILE
-right1: sta LQ_VALUE,x
-  inx
-  inc L_TMP
-  inc L_RUN_START
-  dec L_RUN_LEFT
-  beq finished
-pair:
-  lda L_RUN_LEFT
-  cmp #2
-  bcc last
-  ldy L_TMP
-  lda (LP),y
-  tay
-  lda (TABLEA),y
-  cmp #$FF
-  bne left1
-  lda L_RUN_START
-  jsr L_BACKDROP_TILE
-left1: sta LQ_VALUE,x
-  inx
-  lda (TABLEB),y
-  cmp #$FF
-  bne right2
-  lda L_RUN_START
-  clc
-  adc #1
-  jsr L_BACKDROP_TILE
-right2: sta LQ_VALUE,x
-  inx
-  inc L_TMP
-  inc L_RUN_START
-  inc L_RUN_START
-  dec L_RUN_LEFT
-  dec L_RUN_LEFT
-  bne pair
-  beq finished
-last:
-  ldy L_TMP
-  lda (LP),y
-  tay
-  lda (TABLEA),y
-  cmp #$FF
-  bne left2
-  lda L_RUN_START
-  jsr L_BACKDROP_TILE
-left2: sta LQ_VALUE,x
-  inx
-  inc L_RUN_START
-finished:
+  bne fill
   stx L_WORK_TOTAL
-  lda L_RUN_START
-  cmp L_RUN_END
-  bcc part
   rts
-single:
-  ldx L_WORK_RUNS
-  cpx L_MAX_RUNS
-  bcs full
-  ldy L_WORK_TOTAL
-  cpy L_MAX_TILES
-  bcs full
-  lda #1
-  sta LQ_LEN,x
-  lda L_ROW_PAGE
-  sta LQ_PAGE,x
-  lda L_RUN_START
-  and #31
-  ora L_ROW_OFFSET
-  sta LQ_ADDR,x
-  inc L_WORK_RUNS
-  lda L_KIND
-  bne singlevalue
-  lda L_RUN_START
-  lsr a
-  tay
-  lda (LP),y
-  tay
-  bcs singleright
-  lda (TABLEA),y
-  jmp singlelit
-singleright: lda (TABLEB),y
-singlelit: cmp #$FF
-  bne singlevalue
-  lda L_RUN_START
-  jsr L_BACKDROP_TILE
-singlevalue:
-  ldx L_WORK_TOTAL
-  sta LQ_VALUE,x
-  inc L_WORK_TOTAL
-  rts
-full: lda #1
-  sta L_ROW_FULL
-  rts
+END-CODE
+CODE L_EMIT_RUN
+  sta L_RUN_START
+  stx L_RUN_END
+  .fast QUEUE-RUN r3-light-ring.fth rts
 END-CODE
 
 \ The two other spans and the static row pointer are cached before
 \ considering the four differences. Skip cells covered by their union.
 CODE L_DIFFERENCE
+  lda L_SEG_L
   cmp L_LEFT
   bcs start
   lda L_LEFT
 start: sta L_SEG_L
-  txa
+  lda L_SEG_H
   cmp L_RIGHT
   bcc end
   lda L_RIGHT
@@ -636,13 +394,6 @@ bitnext: inc L_X
 done: rts
 END-CODE
 
-CODE L_GET_INDEX
-  ldx L_CUR_SLOT
-  and L_ROW_MASKS,x
-  ora L_ROW_BASES,x
-  tax
-  rts
-END-CODE
 
 \ Set LP to the LOOK row, PTR to the static row, and cache other spans.
 \ Can the static bitmap cover the whole row union? Test byte ranges.
@@ -810,163 +561,13 @@ END-CODE
 \ Apply new minus old, then old minus new. The old row stays authoritative
 \ until all its nametable writes fit in the queue.
 CODE L_APPLY_ROW
-  lda L_OLD_L
-  cmp L_NEW_L
-  bne changed
-  lda L_OLD_H
-  cmp L_NEW_H
-  bne changed
-  sec
-  rts
-changed:
-  lda L_LOAD
-  bne commit
-  lda L_Y
-  cmp L_TOP
-  bcc commit
-  cmp L_BOTTOM
-  bcs commit
-  lda L_WORK_TOTAL
-  sta L_SAVE_TOTAL
-  lda L_WORK_RUNS
-  sta L_SAVE_RUNS
-  lda #0
-  sta L_ROW_FULL
-  jsr L_ROW_CONTEXT
-  bcs commit
-  lda #0
-  sta L_KIND
-  lda L_NEW_L
-  cmp L_OLD_L
-  bcs rightlight
-  lda L_OLD_L
-  cmp L_NEW_H
-  bcc firstend
-  lda L_NEW_H
-firstend: tax
-  lda L_NEW_L
-  jsr L_DIFFERENCE
-rightlight:
-  lda L_NEW_H
-  cmp L_OLD_H
-  bcc darken
-  beq darken
-  lda L_OLD_H
-  cmp L_NEW_L
-  bcs secondstart
-  lda L_NEW_L
-secondstart:
-  ldx L_NEW_H
-  jsr L_DIFFERENCE
-darken:
-  lda #255
-  sta L_KIND
-  lda L_OLD_L
-  cmp L_NEW_L
-  bcs rightdark
-  lda L_NEW_L
-  cmp L_OLD_H
-  bcc thirdend
-  lda L_OLD_H
-thirdend: tax
-  lda L_OLD_L
-  jsr L_DIFFERENCE
-rightdark:
-  lda L_OLD_H
-  cmp L_NEW_H
-  bcc finish
-  beq finish
-  lda L_NEW_H
-  cmp L_OLD_L
-  bcs fourthstart
-  lda L_OLD_L
-fourthstart:
-  ldx L_OLD_H
-  jsr L_DIFFERENCE
-finish:
-  lda L_ROW_FULL
-  beq commit
-  lda L_SAVE_TOTAL
-  sta L_WORK_TOTAL
-  lda L_SAVE_RUNS
-  sta L_WORK_RUNS
-  clc
-  rts
-commit:
-  ldx L_ROW_INDEX
-  lda L_NEW_L
-  sta L_ROW_LO,x
-  lda L_NEW_H
-  sta L_ROW_HI,x
-  bne tag
-  lda #255
-  bne save
-tag: lda L_Y
-save: sta L_ROW_TAG,x
-  inc L_CHANGED
-  sec
-  rts
+  .fast APPLY-ROW r3-light-ring.fth rts
 END-CODE
 
 \ Install the desired span in one world row; a ring collision first
 \ clears the old world row using the same transactional update.
 CODE L_TRY_ROW
-  sta L_REACH
-  lda L_Y
-  jsr L_GET_INDEX
-  stx L_ROW_INDEX
-  lda L_ROW_TAG,x
-  cmp L_Y
-  beq old
-  cmp #255
-  beq empty
-  ldy L_Y
-  sty L_SAVED_ROW
-  sta L_Y
-  lda L_ROW_LO,x
-  sta L_OLD_L
-  lda L_ROW_HI,x
-  sta L_OLD_H
-  lda #0
-  sta L_NEW_L
-  sta L_NEW_H
-  jsr L_APPLY_ROW
-  lda L_SAVED_ROW
-  sta L_Y
-  bcc done
-empty:
-  lda #0
-  sta L_OLD_L
-  sta L_OLD_H
-  jmp wanted
-old:
-  lda L_ROW_LO,x
-  sta L_OLD_L
-  lda L_ROW_HI,x
-  sta L_OLD_H
-wanted:
-  lda #0
-  sta L_NEW_L
-  sta L_NEW_H
-  lda L_REACH
-  bmi apply
-  sta L_TMP
-  lda L_TARGET_X
-  sec
-  sbc L_TMP
-  bcs left
-  lda #0
-left: sta L_NEW_L
-  lda L_TARGET_X
-  clc
-  adc L_TMP
-  adc #1
-  cmp #84
-  bcc right
-  lda #84
-right: sta L_NEW_H
-apply: jmp L_APPLY_ROW
-done: rts
+  .fast TRY-SPAN r3-light-ring.fth rts
 END-CODE
 
 \ A moving source visits target rows from its centre outward, then
@@ -977,6 +578,9 @@ CODE L_NEAR_ROWS
 END-CODE
 CODE L_NEAR_DY
   .byte 0 1 1 2 2 3 3 4 4 5 5 6 6 7 7
+END-CODE
+CODE L_SCAN_CIRCLE_ROW
+  .fast SCAN-CIRCLE-ROW r3-light-ring.fth rts
 END-CODE
 CODE L_UPDATE_MOVING
   ldy L_CUR_SLOT
@@ -1001,13 +605,10 @@ ready:
   bne changed
   lda L_PENDING,y
   beq idle
-  bne target
+  .fast KEEP-SCAN r3-light-ring.fth jmp target
 changed:
-  lda #0
-  sta L_RESUME,y
+  .fast RESTART-SCAN r3-light-ring.fth jmp target
 target:
-  lda #1
-  sta L_PENDING,y
   lda #0
   sta L_OTHER_SOURCES
   lda L_CUR_SLOT
@@ -1057,315 +658,45 @@ count: sta L_ROW_COUNT
   ldx L_CUR_SLOT
   lda L_RESUME,x
   sta L_SCAN_DY
-loop:
-  ldy L_SCAN_DY
-  cpy L_ROW_COUNT
-  bcs cleanup
-  lda L_NEAR_ROWS,y
-  clc
-  adc L_TARGET_Y
-  cmp #68
-  bcs next
-  sta L_Y
-  lda L_NEAR_DY,y
-  ora L_TARGET_IDX
-  tay
-  lda L_REACH_TABLE,y
-  jsr L_TRY_ROW
-  bcc stop
-  lda L_CUR_SLOT
-  bne next
-  lda L_LOAD
-  bne next
-  lda L_WORK_TOTAL
-  cmp #16
-  bcs captiles
-  lda #16
-captiles: sta L_MAX_TILES
-  lda L_WORK_RUNS
-  cmp #10
-  bcs capruns
-  lda #10
-capruns: sta L_MAX_RUNS
-  jmp next
-cleanup:
-  tya
-  sec
-  sbc L_ROW_COUNT
-  cmp #16
-  bcs complete
-  ldx L_CUR_SLOT
-  ora L_ROW_BASES,x
-  tax
-  lda L_ROW_TAG,x
-  cmp #255
-  beq next
-  sta L_Y
-  lda L_TARGET_R
-  beq erase
-  lda L_Y
-  sec
-  sbc L_TARGET_Y
-  bpl distance
-  eor #255
-  adc #1
-distance:
-  cmp L_ROW_LIMIT
-  bcc next
-  beq next
-erase:
-  lda #255
-  jsr L_TRY_ROW
-  bcc stop
-next:
-  inc L_SCAN_DY
-  lda L_ROW_STOP
-  beq loop
-  ldx L_CUR_SLOT
-  bne stop
-  cmp L_CHANGED
-  bcc stop
-  beq stop
-  bne loop
-complete:
-  ldx L_CUR_SLOT
-  lda #0
-  sta L_PENDING,x
-  sta L_SCAN_DY
-stop:
-  ldx L_CUR_SLOT
-  lda L_SCAN_DY
-  sta L_RESUME,x
+  lda #68
+  sta L_MOVE_ROWS
+  .fast SCAN-MOVING r3-light-ring.fth jmp moved
+moved:
   lda #1
   rts
 END-CODE
 
 
 CODE L_START_STATIC
-  ldx L_RECORD_P
-  lda L_LAMPS,x
-  sta L_BASE_X
-  lda L_LAMPS+1,x
-  sta L_BASE_Y
-  lda L_LAMPS+2,x
-  sta L_OLD_R
-  sta L_NEW_R
-  ldy L_SLOT_P
-  cmp L_LAMP_TARGET,y
-  bcc grow
-  dec L_NEW_R
-  lda #1
-  sta L_PHASE
-  lda L_OLD_R
-  bne list
-grow: inc L_NEW_R
-  lda #0
-  sta L_PHASE
-  lda L_NEW_R
-list:
-  clc
-  adc #176
-  jsr L_SET_LIST
-  lda #0
-  sta L_NEIGH_COUNT
-  sta L_NEIGH_SCAN
-  sta L_NEIGH_READY
-  sta L_COVER_PENDING
-  lda #2
-  sta L_BUSY
-  lda #1
-  sta L_PART_STATIC
-  rts
+  .fast START-RING r3-light-ring.fth rts
 END-CODE
 
 CODE L_SELECT_STATIC
-  lda L_STATIC_PENDING
-  beq idle
-  ldy #0
-  ldx #0
-lamp:
-  cpy L_LAMP_COUNT
-  bcs staticidle
-  lda L_LAMPS+2,x
-  cmp L_LAMP_TARGET,y
-  bne found
-  txa
-  clc
-  adc #3
-  tax
-  iny
-  bne lamp
-staticidle:
-  lda #0
-  sta L_STATIC_PENDING
-  beq idle
-found:
-  sty L_SLOT_P
-  stx L_RECORD_P
-  jsr L_START_STATIC
-  lda #1
-  rts
-idle: lda #0
-  rts
+  .fast SELECT-RING r3-light-ring.fth rts
 END-CODE
 
 CODE L_FINISH_PHASE
-  ldx L_RECORD_P
-  lda L_NEW_R
-  sta L_LAMPS+2,x
-  lda #0
-  sta L_PART_STATIC
-  lda L_NEW_R
-  cmp #12
-  bne finish
-  ldy L_SLOT_P
-  lda L_LAMP_LINK,y
-  cmp #255
-  beq finish
-  tax
-  lda #255
-  sta L_SETTLED,x
-  sta L_LAMP_LINK,y
-  txa
-  asl a
-  sta L_TMP
-  txa
-  clc
-  adc L_TMP
-  tax
-  lda #0
-  sta L_WANTED+2,x
-finish:
-  lda #0
-  sta L_BUSY
-  rts
+  .fast FINISH-RING r3-light-ring.fth rts
 END-CODE
 
 CODE L_STATIC_CHUNK
-  lda #0
-  sta L_STARTING
-  lda L_BUSY
-  bne choose
-  jsr L_SELECT_STATIC
-  beq idle
-  inc L_STARTING
-choose:
-  lda L_PHASE
-  beq lamp
-  lda L_NEIGH_READY
-  bne lamp
-  jsr L_NEIGH_SETUP
-  jmp done
-lamp:
-  lda L_PHASE
-  bne removal
-  lda #2
-  bne allowance
-removal: lda #1
-allowance:
-  ldx L_STARTING
-  beq setup
-  lda #1
-setup: sta L_PIECE_LEFT
-  lda L_PTR_LO
-  sta L_LIST
-  lda L_PTR_HI
-  sta L_LIST+1
-loop:
-  lda L_REMAIN
-  beq finish
-  jsr L_STATIC_CELL
-count:
-  dec L_PIECE_LEFT
-  lda L_REMAIN
-  beq finish
-  lda L_PIECE_LEFT
-  bne loop
-  beq done
-finish:
-  jsr L_FINISH_PHASE
-done:
-  lda #1
-  rts
-idle: lda #0
-  rts
+  .fast STATIC-PIECE r3-light-ring.fth rts
 END-CODE
 
 \ Static work keeps its own cursor. Other moving sources each get at most
 \ one changed row per piece; the hero's update happens before this budget.
+CODE L_CHUNK_RESULT
+  lda L_DID_WORK
+  rts
+END-CODE
 CODE L_CHUNK
-  lda L_WORK_TOTAL
-  cmp #47
-  bcs idle
-  lda L_WORK_RUNS
-  cmp #31
-  bcs idle
-  lda #3              \ keep the moving turns while a static ring is in progress
-  sta L_TEST_FLAGS
-choose:
-  lda L_NEXT
-  cmp #3
-  beq lamp
-  sta L_CUR_SLOT
-  inc L_NEXT
-  lda #1
-  sta L_ROW_STOP
-  jsr L_UPDATE_MOVING
-  bne used
-  jmp next
-lamp:
-  lda #1
-  sta L_NEXT
-  jsr L_STATIC_CHUNK
-  bne used
-next:
-  dec L_TEST_FLAGS
-  bne choose
-idle: lda #0
-  rts
-used: lda #1
-  rts
+  .fast LIGHT-PIECE r3-light-ring.fth jmp L_CHUNK_RESULT
 END-CODE
 
 CODE L_VIEW
-  lda CAMX
-  ldy CAMX+1
-  jsr L_DIV8
-  tay
-  cmp CTILE
-  bcs left
-  lda CTILE
-  bcc leftready
-left: ldy CTILE
-leftready:
-  clc
-  adc #1
-  sta L_LEFT
-  tya
-  clc
-  adc #33
-  cmp #84
-  bcc right
-  lda #84
-right: sta L_RIGHT
-  lda CAMY
-  ldy CAMY+1
-  jsr L_DIV8
-  tay
-  cmp RTILE
-  bcs top
-  lda RTILE
-  bcc topready
-top: ldy RTILE
-topready: sta L_TOP
-  tya
-  clc
-  adc #27
-  cmp #68
-  bcc bottom
   lda #68
-bottom: sta L_BOTTOM
-  rts
+  sta L_VIEW_LIMIT
+  .fast LIGHT-VIEW r3-light-ring.fth rts
 END-CODE
 
 \ The centre is always attempted first, even on a large jump. The
@@ -1378,50 +709,16 @@ CODE L_HERO_UPDATE
   sta L_MAX_RUNS
   lda L_HERO_HOLD
   beq move
-  lda L_WANTED
-  cmp L_ACTIVE
-  bne move
-  lda L_WANTED+2
-  cmp L_ACTIVE+2
-  bne move
-  lda L_WANTED+1
-  sec
-  sbc L_ACTIVE+1
+  .fast HERO-CAN-WAIT r3-light-ring.fth jmp check
+check:
+  lda L_HERO_DELAY
   beq move
-  cmp #3
-  bcs move
-  lda L_WANTED+1
-  and #15
-  tax
-  lda L_ROW_TAG,x
-  cmp L_WANTED+1
-  bne move
-  lda L_WANTED
-  cmp L_ROW_LO,x
-  bcc move
-  cmp L_ROW_HI,x
-  bcs move
-  lda L_WANTED+1
-  sta L_HERO_SAVED_Y
-  lda L_ACTIVE+1
-  sta L_WANTED+1
-  jsr L_UPDATE_MOVING
-  lda L_HERO_SAVED_Y
-  sta L_WANTED+1
-  lda #0
-  sta L_HERO_HOLD
-  rts
+  .fast DELAY-HERO r3-light-ring.fth rts
 move:
   lda #0
   sta L_HERO_HOLD
   lda L_WANTED+1
-  sec
-  sbc L_ACTIVE+1
-  beq update
-  cmp #128
-  bcs update
-  inc L_HERO_HOLD
-update: jmp L_UPDATE_MOVING
+  .fast HERO-MOVES r3-light-ring.fth jmp L_UPDATE_MOVING
 END-CODE
 CODE LIGHT_UPDATE ( pieces -- )
   lda 0,x
@@ -1756,61 +1053,24 @@ LIST: LIGHT-LAMP ( col row -- slot )
   L-TRIPLE L_LAMPS + C SWAP L-RECORD!
   L_LAMP_COUNT C@ DUP 1+ L_LAMP_COUNT C! ;
 
-CODE L_SAVE_STACK ( -- )
-  stx L_SAVED_X
-  rts
-END-CODE
-
-CODE L_FREE_LAMP ( -- slot )
-  lda #0
-  sta L_TEST_SLOT
-  ldy #0
-scan:
-  lda L_TEST_SLOT
-  cmp L_LAMP_COUNT
-  bcs append
-  tax
-  lda L_LAMPS+2,y
-  ora L_LAMP_TARGET,x
-  bne occupied
-  lda L_BUSY
-  cmp #2
-  bne found
-  cpx L_SLOT_P
-  bne found
-occupied:
-  inc L_TEST_SLOT
-  iny
-  iny
-  iny
-  bne scan
-append:
-  cmp #16
-  bcs bad
-  inc L_LAMP_COUNT
-  lda L_LAMP_COUNT
-  asl a
-  adc L_LAMP_COUNT
-  sta L_TEST_N
-found:
-  lda L_TEST_SLOT
-  ldy #0
-  beq result
-bad:
-  lda #255
-  tay
-result:
-  ldx L_SAVED_X
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
-END-CODE
+LIST: L_FREE_LAMP ( -- slot )
+  0 L_TEST_SLOT C!
+  BEGIN L_TEST_SLOT C@ L_LAMP_COUNT C@ U< WHILE
+    L_TEST_SLOT C@ DUP L-TRIPLE L_LAMPS + 2 + C@
+    SWAP L_LAMP_TARGET + C@ OR 0= IF
+      L_BUSY C@ 2 = L_TEST_SLOT C@ L_SLOT_P C@ = AND 0= IF
+        L_TEST_SLOT C@ EXIT
+      THEN
+    THEN
+    L_TEST_SLOT C@ 1+ L_TEST_SLOT C!
+  REPEAT
+  L_TEST_SLOT C@ 10 U< IF
+    L_LAMP_COUNT C@ 1+ DUP L_LAMP_COUNT C! L-TRIPLE L_TEST_N C!
+    L_TEST_SLOT C@
+  ELSE -1 THEN ;
 
 \ Hold the moving disc until the lamp finishes growing.
 LIST: LIGHT-SETTLE ( moving-slot -- lamp-slot )
-  L_SAVE_STACK
   L_ENABLED C@ 0= IF DROP -1 EXIT THEN
   DUP 1- 2 U< 0= IF DROP -1 EXIT THEN
   DUP L_SETTLED + C@ FF = 0= IF DROP -1 EXIT THEN

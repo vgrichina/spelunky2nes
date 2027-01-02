@@ -27,78 +27,20 @@ CODE FX_STORE \ A = kind, Y = reserved slot, FX_ORIGIN = x,y
   rts
 END-CODE
 
-CODE FX_EMIT \ A = kind, FX_ORIGIN = x,y. X stays. Drop the effect if the four slots are occupied. Blood is never lost: bits 5-7 = drops less 1
+EFF_A CONSTANT FX_AGES
+
+CODE FX_EMIT \ A = kind, FX_ORIGIN = x,y. X stays.
+  sta GAME_SCRATCH
+  txa
   pha
-  and #$1E
-  cmp #16
-  beq drops
-  ldy #7
-find: lda EFF_T,y
-  beq free
-  cmp #32
-  bcs free
-  dey
-  cpy #3
-  bne find
-  pla
+  .fast EMIT-PARTICLE r3-game-particles.fth jmp restore_slot
+restore_slot: pla
+  tax
   rts
-free: jmp red
-drops: ldy #7          \ a free slot, else that of a cosmetic effect, else that of anything but blood
-f: lda EFF_T,y
-  beq red
-  cmp #32
-  bcs red
-  dey
-  cpy #3
-  bne f
-  ldy #7
-c: lda EFF_T,y
-  cmp #22
-  bcs red
-  dey
-  cpy #3
-  bne c
-  ldy #7
-o: lda EFF_T,y
-  cmp #16
-  bcc red
-  cmp #18
-  bcs red
-  dey
-  cpy #3
-  bne o
-  ldy #7               \ four of blood: the youngest carries these too, up to 16
-  lda EFF_A+7
-  cmp EFF_A+6
-  bcc y1
-  dey
-  lda EFF_A+6
-y1: cmp EFF_A+5
-  bcc y2
-  ldy #5
-  lda EFF_A+5
-y2: cmp EFF_A+4
-  bcc y3
-  ldy #4
-y3: pla
-  and #$E0
-  lsr a
-  adc #$10
-  adc EFF_XH,y
-  bcs seen
-  sta EFF_XH,y
-  jmp seen
-red: pla
-  pha
-  and #$1F
-  jsr FX_STORE
-  pla
-  and #$E0
-  lsr a
-  ora EFF_XH,y         \ bits 4-7 there: drops less 1
-  sta EFF_XH,y
-seen:
-  .fast SHOW-EMISSION gameb-particles.fth rts
+slot_number: txa
+  rts
+select_slot: tax
+  rts
 END-CODE
 
 CODE FX_BUBBLES \ carry set: two are there, the other places are for other effects. X stays
@@ -443,93 +385,20 @@ FAST: FX_DRINK
   KAPALA_BLOOD C@ 1+ KAPALA_BLOOD C!
   KAPALA_BLOOD C@ 9 U< 0= IF
     H_HP @ 99 U< IF 1 H_HP +! THEN  FX_HIT_HP C@ 1+ FX_HIT_HP C!   \ same limit as a kiss in the shops
-    FX_AT_HIM  8 FX_RAISE  4 FX_KIND C! FX_ICON
+    H_X @ FX_ORIGIN !  H_Y @ 8 - FX_DOWN !  4 FX_KIND C!  $FB $D2 DOOR
     0 KAPALA_BLOOD C!
   THEN
   KAPALA_BLOOD C@ CUP! ;
 
-CODE FX_CATCHES \ every drop of blood that has flown for five steps and touches him: he drinks it. X stays
+CODE FX_CATCHES \ every drop of blood that has flown for five steps and touches him
   txa
   pha
-  ldx #7
-scan: lda EFF_T,x
-  and #$FE
-  cmp #16
-  bne next
-  lda EFF_A,x
-  cmp #5               \ the drop must have been in the air for five steps
-  bcc next
-  lsr a
-  tay
-  lda EFF_T,x          \ EFF_X stores x+8. Add the signed drift and test a 16-pixel interval.
-  lsr a
-  bcs right
-  sty FX_ORIGIN
-  lda EFF_XL,x
-  sec
-  sbc FX_ORIGIN
-  sta FX_ORIGIN
-  lda EFF_XH,x
-  sbc #0
-  jmp dx
-right: tya
-  clc
-  adc EFF_XL,x
-  sta FX_ORIGIN
-  lda EFF_XH,x
-  adc #0
-dx: and #$0F           \ above it the drops less 1
-  tay
-  lda FX_ORIGIN
-  sec
-  sbc H_X
-  sta FX_ORIGIN+1
-  tya
-  sbc H_X+1
-  bne next
-  lda FX_ORIGIN+1
-  cmp #16
-  bcs next
-  lda EFF_A,x
-  lsr a
-  tay
-  lda rise,y
-  clc
-  adc EFF_YL,x
-  sta FX_ORIGIN+2
-  lda EFF_YH,x
-  adc #0
-  sta FX_ORIGIN+3
-  lda FX_ORIGIN+2
-  sec
-  sbc H_Y
-  sta FX_ORIGIN
-  lda FX_ORIGIN+3
-  sbc H_Y+1
-  bne next
-  lda FX_ORIGIN
-  cmp #16
-  bcs next
-  lda EFF_XH,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  pha
-  .fast BLOOD-SPARK rare-game-particles.fth drink: jsr FX_DRINK
-  pla
-  sec
-  sbc #1
-  bcc next
-  pha
-  bcs drink
-next: dex
-  cpx #4
-  bcs scan
-  pla
+  .fast COLLECT-BLOOD r3-game-particles.fth pla
   tax
   rts
-rise: .byte 8 5 3 3 5 8 8 8   \ 8 minus the height of the drawn drop, see EFFECTS_FROM
+catch_spark:
+  .fast BLOOD-SPARK rare-game-particles.fth rts
+rise: .byte 8 5 3 3 5 8 8 8   \ 8 minus the height of the drawn drop
 END-CODE
 FAST: FX_KAPALA \ oBlood.gml (alarm 2), oPlayer1.gml (collision with blood)
   MSPIKES C@ 128 AND IF FX_STOMPED THEN

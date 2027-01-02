@@ -8,76 +8,28 @@ VARIABLE OLMEC_AT      \ x, y, jewel as OLMEC-LOOK gave them
 4 BUFFER OLMEC_AT2
 VARIABLE OLMEC_N
 VARIABLE OLMEC_PIC     \ the picture that is drawn
+7210 CONSTANT OL_BALL_SPRITE_X
+7212 CONSTANT OL_BALL_SPRITE_Y
+7214 CONSTANT OL_BALL_SPRITE_PIC
+5FC CONSTANT OLMEC_SPRITE_FULL
 CODE OLMEC_JEWEL
   lda OLMEC_AT2+2
   beq done
   lda #$20
   jsr WINDOW_RESERVE
-  lda OLMEC_AT
-  and #$FE
-  clc
-  adc #28
-  tay
-  lda OLMEC_AT+1
-  adc #0
-  sta SPRX+1
-  tya
-  sec
-  sbc CAMX
-  sta SPRX
-  lda SPRX+1
-  sbc CAMX+1
-  sta SPRX+1
-  clc
-  lda OLMEC_AT2
-  adc #11
-  tay
-  lda OLMEC_AT2+1
-  adc #0
-  sta SPRY+1
-  tya
-  sec
-  sbc BASEY
-  sta SPRY
-  lda SPRY+1
-  sbc BASEY+1
-  sta SPRY+1
-  lda #0
-  sta FACING
-  lda #OLF_JEWEL
+  .fast POSITION-JEWEL r3-olmec-sprites.fth lda #OLF_JEWEL
   jmp WINDOW_DRAW_FRAME
 done: rts
 END-CODE
-CODE OLMEC_THROWN \ his balls. Carry set: OAM is full
-  lda #0
-  sta OLMEC_N
-ball: lda OLMEC_N
-  jsr OLMEC_BALL
-  beq done
-  sec
-  lda $7210
-  sbc CAMX
-  sta SPRX
-  lda $7211
-  sbc CAMX+1
-  sta SPRX+1
-  sec
-  lda $7212
-  sbc BASEY
-  sta SPRY
-  lda $7213
-  sbc BASEY+1
-  sta SPRY+1
-  lda #0
-  sta FACING
-  clc
-  lda $7214
-  adc #OLF_BALL
+CODE OLMEC_THROWN
+  .fast DRAW-THROWN r3-olmec-sprites.fth lda OLMEC_SPRITE_FULL
+  lsr a
+  rts
+draw_ball_frame:
   jsr WINDOW_DRAW_FRAME
-  bcs full
-  inc OLMEC_N
-  bne ball
-done: clc
-full: rts
+  lda #0
+  rol a
+  sta OLMEC_SPRITE_FULL
+  rts
 END-CODE
 DECIMAL

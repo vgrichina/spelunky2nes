@@ -14,6 +14,7 @@ AF04 CONSTANT GG_Y
 AF05 CONSTANT GG_ROW
 AF06 CONSTANT GG_END
 AF07 CONSTANT GG_NEXT
+AF08 CONSTANT GG_ENTRY
 
 CODE GHOST_REGISTER \ X = diamond slot. The native register door in bank 18.
   lda MAPPER_BANK
@@ -134,27 +135,6 @@ done: lda #$81
   rts
 END-CODE
 
-CODE GHOST_GEM_HEIGHT \ Y = raw big gem type, A = its centre within the cell.
-  cpy #IT_RUBYBIG+1
-  bcc low
-  lda #8
-  rts
-low: lda #12
-  rts
-END-CODE
-
-CODE GHOST_CENTRE \ A = cell, Y:A = centre plus the offset in GG_NEXT.
-  ldy #0
-  sty GG_END
-  .rep 4
-  asl a
-  rol GG_END
-  .end
-  ora GG_NEXT
-  ldy GG_END
-  rts
-END-CODE
-
 CODE GHOST_GEMS \ X = ghost, or FF to retry queued diamonds before waking things. X stays.
   txa
   pha
@@ -225,103 +205,35 @@ moved: sty GG_COL
   bcc rows
   inc GG_END
 rows: dec GG_ROW
-row: ldy GG_ROW
-  cpy ROWS
-  bcs rowend
-  lda GG_COL
-  jsr GHOST_CELL
-  ldy #0
-  lda (PTR),y
-gem: beq rowend
-  sec
-  sbc #1
-  tax
-  stx GG_NEXT
-  lda CREATED,x
-  bne link
-  txa
-  tay
-  jsr GHOST_RECORD
-  ldy #0
-  lda (THPTR),y
-  tay
-  jsr GHOST_GEM_HEIGHT
-  sta PTR
-  lda GG_ROW
-  .rep 4
-  asl a
-  .end
-  ora PTR
-  sec
-  sbc GG_Y
-  clc
-  adc #3
-  cmp #23
-  bcs link
-  lda #1
-  sta CREATED,x        \ the transformed source must never wake as a ruby, sapphire or emerald
-  lda GG_TAIL
-  tay
-  txa
-  sta GG_QUEUE,y
-  inc GG_TAIL
-link: ldx GG_NEXT
-  lda GG_LINKS,x
-  jmp gem
-rowend: inc GG_ROW
-  lda GG_ROW
-  cmp GG_END
-  bne row
-  beq drain
+  .fast SCAN-GEM-ROWS r3-game-ghost.fth jmp drain
 missy: pla
 miss: lda #$FF
   sta GG_COL
-drain: ldy GG_HEAD
-  cpy GG_TAIL
-  beq empty
-  lda #IT_DIAMOND
-  jsr ALLOC_OBJ
-  cmp #$FF
-  beq full
-  ldy GG_HEAD
-  lda GG_QUEUE,y
-  tay
-  jsr GHOST_RECORD
-  lda #8
-  sta GG_NEXT
-  ldy #1
-  lda (THPTR),y
-  jsr GHOST_CENTRE
-  sta OXL,x
-  tya
-  sta OXH,x
-  ldy #0
-  lda (THPTR),y
-  tay
-  jsr GHOST_GEM_HEIGHT
-  sta GG_NEXT
-  ldy #2
-  lda (THPTR),y
-  jsr GHOST_CENTRE
-  sta OYL,x
-  tya
-  sta OYH,x
-  inc GG_HEAD
-  lda #$81              \ register in the same step, with the normal program bank visible
-  sta $5115
-  jsr GHOST_REGISTER
-  lda #3
-  sta $5115
-  jmp drain
-empty: lda #0
-  beq leave
-full: lda #1
-leave: sta GHOST_LOOT_WAITING
-  lda #$81
+drain:
+  .fast DRAIN-DIAMONDS r3-game-ghost.fth lda #$81
   sta $5115
   pla
   tax
   clc
+  rts
+read_gem_row: ldy GG_ROW
+  lda GG_COL
+  jsr GHOST_CELL
+  ldy #0
+  lda (PTR),y
+  rts
+select_gem: tax
+  rts
+new_diamond: lda #IT_DIAMOND
+  jsr ALLOC_OBJ
+  cmp #$FF
+  rts
+register_diamond:
+  lda #$81
+  sta $5115
+  jsr GHOST_REGISTER
+  lda #3
+  sta $5115
   rts
 bands: .byte 0 0 0 0 0 1 1 1 1 2 2 2 3 3 3 3
 END-CODE

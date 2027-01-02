@@ -6,46 +6,8 @@
 \ bit 4 dead, bit 5 counted, or nobody's kill
 HEX
 FAST-WORDS brothers.fth
-CODE AHLOOKS \ his look flies along the row every sixth step
-  ldy AREC
-  lda AR1,y
-  beq now
-  sec
-  sbc #1
-  sta AR1,y
-  rts
-now: lda #5
-  sta AR1,y
-  lda OFACE,x
-  sta MT2
-  lda #MT_SIGHT
-  jsr ATHING
-  bcc full
-  lda #$0A
-  ldy MT2
-  bne right
-  lda #$F6
-right: sta OVXH,x
-  lda #$0A
-  sta OFL,x
-  lda MXL
-  sta OXL,x
-  lda MXH
-  sta OXH,x
-  lda MYL
-  sta OYL,x
-  lda MYH
-  sta OYH,x
-  lda H_TIME           \ its time of birth
-  sta OTIMERL,x
-  lda H_TIME+1
-  sta OEXTRA,x
-  txa
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
-  ldx AMINE
-full: rts
+CODE AHLOOKS
+  .fast HAWK-LOOK r3-areas-brothers.fth rts
 END-CODE
 CODE ADROWNS \ A = middle. Carry set if covered; MC1 is the kind at (middle, y+14)
   sta AHERO
@@ -80,145 +42,12 @@ END-CODE
 CODE ARISES \ X = slot of a hawkman just made: he has knelt before Olmec, and is thrown off, stunned for 300 steps. X stays
   .fast RISES areas-hawk.fth rts
 END-CODE
-CODE AHAWK_NEAR \ MXL .. MYH = his place, MP2 = his picture: carry clear if that is less than 100 from his run at the hero. X stays
-  jsr ADX
-  jsr ADY
-  jsr AHEROBOX
-  ldy MP2
-  lda MDXH
-  beq right
-  cmp #$FF
-  bne far
-  lda MDXL
-  bpl far
-  ldy AHERO            \ he is to the left: his right edge - ours
-  clc
-  adc AHR,y
-  sta MAX
-  ldy MP2
-  lda MAX
-  sec
-  sbc APX,y
-  jsr below
-  jmp setx
-right: lda MDXL
-  bmi far
-  sec
-  sbc APW,y
-  sec
-  sbc APX,y
-  ldy AHERO
-  clc
-  adc AHR,y
-  sec
-  sbc AHW,y
-  jsr above
-setx: sta MAX
-  ldy MP2
-  lda MDYH
-  beq under
-  cmp #$FF
-  bne far
-  lda MDYL
-  bpl far
-  sec
-  sbc APY,y
-  jsr below
-  jmp sety
-under: lda MDYL
-  bmi far
-  sec
-  sbc APH,y
-  sec
-  sbc APY,y
-  ldy AHERO
-  sec
-  sbc AHH,y
-  jsr above
-sety: sta MAY
-  jsr MSQUARE
-  cmp #$27
-  bcc wakes
-  bne far
-  lda MT
-  cmp #$10
-  rts
-wakes: rts
-far: sec
-  rts
-below: bpl none        \ how far below 0
-  eor #$FF
-  clc
-  adc #1
-  rts
-above: bpl some
-none: lda #0
-some: rts
+CODE HAWK_DISTANCE
+  .fast MEASURE-HAWK r3-areas-brothers.fth rts
 END-CODE
-CODE AWAKES \ a look has met the hero: all hawkmen whose picture is less than 100 from his run at him, also those not made yet. X stays
-  txa                  \ not into MSAVE: the whole step keeps the stack pointer there
-  pha
-  ldy MCOUNT
-loop: dey
-  bmi list
-  sty MJ
-  ldx MORDER,y
-  lda OTYPE,x
-  cmp #AT_HAWKMAN
-  bne next
-  lda MSTAT,x
-  cmp #98
-  bcs next
-  jsr APLACE
-  lda APIC,x
-  and #15
-  sta MP2
-  jsr AHAWK_NEAR
-  bcs next
-  lda #2
-  sta MSTAT,x
-next: ldy MJ
-  jmp loop
-list: lda #<THINGS     \ type, column, row, extra: 128 made, 64 alerted
-  sta MP
-  lda #>THINGS
-  sta MP+1
-one: ldy #0
-  lda (MP),y
-  beq out
-  cmp #AT_HAWKMAN
-  bne step
-  ldy #3
-  lda (MP),y
-  bmi step
-  dey
-  lda (MP),y
-  jsr TIMES16
-  sta MYL
-  sty MYH
-  ldy #1
-  lda (MP),y
-  jsr TIMES16
-  sta MXL
-  sty MXH
-  lda #AP_HAWKMAN
-  sta MP2
-  jsr AHAWK_NEAR
-  bcs step
-  ldy #3
-  lda (MP),y
-  ora #64
-  sta (MP),y
-step: clc
-  lda MP
-  adc #4
-  sta MP
-  bcc one
-  inc MP+1
-  bne one
-out: pla
-  tax
-  rts
+THINGS CONSTANT HAWK_THINGS
+CODE AWAKES
+  .fast WAKE-HAWKS r3-areas-brothers.fth rts
 END-CODE
 CODE AHAWK_ANIMATE \ the last thing in its step
   ldy AREC             \ his pictures: when he has thrown the hero he stands again

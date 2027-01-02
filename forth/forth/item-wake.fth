@@ -3,76 +3,13 @@
 \ item-wake.fth: bank 26, doors at its end (forth/item-game.sh): IG_LOOK $DFFD, IG_SUNK $DFFA.
 \ --- what a change of the map wakes ---
 DECIMAL
-CODE IG_WAKING \ the things whose middle is in the box IG_X0, IG_X1, IG_COL wide, IG_COL + 1 high look again what holds them: 16 more than what changed on each side. A: 2 if they may be in it now, bit 7: all things, bit 0: one column of cells, 48 wide: only things above or in it, not beside it
+IG_DISTANCE CONSTANT IG_WAKE_AT
+IG_DISTANCE 1 + CONSTANT IG_WAKE_HIGH
+IG_SPEED CONSTANT IG_WAKE_NEAR
+IG_SPEED 1 + CONSTANT IG_WAKE_BOUND
+CODE IG_WAKING \ A selects one column (bit 0), possibly solid (bit 1), or all slots (bit 7).
   sta IG_R+1
-  ldy #0
-loop: cpy IG_COUNT
-  bcs done
-  ldx IG_ORDER,y
-  lda IG_R+1
-  bmi wake
-  lda OXL,x              \ most are out by the low byte alone
-  sec
-  sbc IG_X0
-  cmp IG_COL
-  bcs next
-  sta IG_R
-  lda OXL,x
-  cmp IG_X0
-  lda OXH,x
-  sbc IG_X0+1
-  bne next
-  lda IG_R+1
-  lsr a
-  bcc rows
-  lda IG_R
-  asl a             \ twice the way from 16 left of the block, at most 94 for a thing in it: 16 - w/2 < way < 32 + w/2
-  bcs next
-  sta IG_R
-  lda #32
-  sec
-  sbc OWIDTH,x
-  cmp IG_R
-  bcs next
-  lda #64
-  adc OWIDTH,x
-  cmp IG_R
-  bcc next
-  beq next
-rows: lda OYL,x
-  sec
-  sbc IG_X1
-  cmp IG_COL+1
-  bcs next
-  lda OYL,x
-  cmp IG_X1
-  lda OYH,x
-  sbc IG_X1+1
-  bne next
-wake: lda OFL,x
-  and #4
-  beq sprite
-  tya
-  pha
-  lda IG_R+1
-  pha
-  jsr IG_UNREST          \ carry
-  pla
-  sta IG_R+1
-  pla
-  tay
-  bcs sprite
-  lda OSTATUS,x          \ later, by the engine
-  ora #6
-  sta OSTATUS,x
-  lda #1
-  sta REST_PENDING
-  bne next
-sprite:
-  .fast WAKE-SPRITE items-motion.fth next:
-  iny
-  bne loop
-done: rts
+  .fast WAKE-CHANGED-ITEMS r3-items-wake.fth rts
 END-CODE
 CODE IG-NEAR ( -- ) \ the same at IG_X0, IG_X1
   txa
@@ -86,137 +23,52 @@ CODE IG-NEAR ( -- ) \ the same at IG_X0, IG_X1
   tax
   rts
 END-CODE
-CODE IG_LOOK \ which cells and push blocks have changed since the last look. The ring of the engine keeps them when the picture has them too
-  stx IG_TMP
-  lda QCOUNT             \ so many that the ring may have gone round
-  cmp #26
-  bcs all
-  lda H_BLOCKCOUNT
-  cmp IG_SEEN+1          \ one has gone, and the explosion did not say which
-  bcs cells
-all: lda #$82
-  jsr IG_WAKING
-  lda #0                 \ all of them count as moved
-  sta IG_SEEN+1
-  jmp blocks
-cells: lda IG_DIRTY       \ IG_Y0 first column, + 1 last, IG_Y1 the rows, IG_ROW: 2 one of them is solid now, 4 (IG_DIRTY 2, an explosion) surely not
-  and #2
-  asl a
-  sta IG_ROW
-  lda #0
-  sta IG_Y0+1
-  sta IG_Y1+1
-  lda #255
-  sta IG_Y0
-  sta IG_Y1
-  ldy IG_SEEN
-cell: cpy QTAIL
-  bne record
-  lda IG_Y0
-  bmi blocks             \ none
-  sta IG_X0
-  lda IG_Y1
-  sta IG_X1
-  lda IG_Y0+1
-  sec
-  sbc IG_Y0
-  cmp #13
-  bcs all
-  ldx #0
-  cmp #1
-  bcs one
+CODE IG-WAKE-ITEMS ( flags -- )
+  ldy 0,x
   inx
-one: stx IG_R
-  jsr spread
-  sta IG_COL
-  lda IG_Y1+1
-  sec
-  sbc IG_Y1
-  cmp #13
-  bcs all
-  jsr spread
-  sta IG_COL+1
-  jsr corners
-  lda IG_ROW
-  ora IG_R
-  jsr IG_WAKING
-  jmp blocks
-record: lda QUEUE,y
-  bpl skip               \ only another look
-  and #127
-  sta IG_X0
-  cmp IG_Y0
-  bcs c1
-  sta IG_Y0
-c1: cmp IG_Y0+1
-  bcc c2
-  sta IG_Y0+1
-c2: lda QUEUE+1,y
-  sta IG_X1
-  cmp IG_Y1
-  bcs r1
-  sta IG_Y1
-r1: cmp IG_Y1+1
-  bcc r2
-  sta IG_Y1+1
-r2: lda IG_ROW
-  bne skip
-  jsr corners
-  tya
+  inx
+  txa
   pha
-  ldx IG_TMP
-  .rep 4
-  dex
-  .end
-  lda IG_X0
-  clc
-  adc #24
-  sta 2,x
-  lda IG_X0+1
-  adc #0
-  sta 3,x
-  lda IG_X1
-  clc
-  adc #24
-  sta 0,x
-  lda IG_X1+1
-  adc #0
-  sta 1,x
-  jsr IG_POINT_STACK
-  lda IG_R               \ 0 or 1
-  asl a
-  sta IG_ROW
-  pla
-  tay
-skip: iny
-  iny
   tya
-  and #63
-  tay
-  jmp cell
-spread: asl a
-  asl a
-  asl a
-  asl a
-  adc #48
+  jsr IG_WAKING
+  pla
+  tax
   rts
-corners: ldx #0
-  jsr corner
-  ldx #IG_X1-IG_X0
-corner: lda #0           \ n: 16 * n - 16
-  sta IG_X0+1,x
-  lda IG_X0,x
-  asl a
-  .rep 3
-  asl a
-  rol IG_X0+1,x
-  .end
-  sec
-  sbc #16
-  sta IG_X0,x
-  bcs high
-  dec IG_X0+1,x
-high: rts
+END-CODE
+LIST: IG-WAKE-ALL-CELLS
+  130 IG-WAKE-ITEMS 0 IG_SEEN 1+ C! ;
+LIST: IG-CHANGED-EXTENTS ( col row -- )
+  OVER IG_Y0 C@ MIN IG_Y0 C!
+  OVER IG_Y0 1+ C@ MAX IG_Y0 1+ C!
+  DUP IG_Y1 C@ MIN IG_Y1 C!
+  DUP IG_Y1 1+ C@ MAX IG_Y1 1+ C!
+  IG_ROW C@ IF 2DROP EXIT THEN
+  SWAP 16 * 8 + SWAP 16 * 8 + IG-POINT 2 * IG_ROW C! ;
+LIST: IG-SCAN-CHANGED-CELLS
+  IG_SEEN C@ BEGIN DUP QTAIL C@ = 0= WHILE
+    DUP QUEUE + C@ DUP 128 AND IF
+      127 AND OVER QUEUE + 1+ C@ IG-CHANGED-EXTENTS
+    ELSE DROP THEN
+    2 + 63 AND
+  REPEAT DROP ;
+LIST: IG-WAKE-CELL-BOUNDS
+  IG_Y0 C@ 128 AND IF EXIT THEN
+  IG_Y0 1+ C@ IG_Y0 C@ - IG_Y1 1+ C@ IG_Y1 C@ -
+  2DUP 13 U< SWAP 13 U< AND 0= IF 2DROP IG-WAKE-ALL-CELLS EXIT THEN
+  16 * 48 + IG_COL 1+ C!
+  DUP 16 * 48 + IG_COL C!
+  IG_Y0 C@ 16 * 16 - IG_X0 ! IG_Y1 C@ 16 * 16 - IG_X1 !
+  0= 1 AND IG_ROW C@ OR IG-WAKE-ITEMS ;
+LIST: IG_LOOK_CELLS
+  QCOUNT C@ 26 U< 0= H_BLOCKCOUNT C@ IG_SEEN 1+ C@ U< OR IF
+    IG-WAKE-ALL-CELLS EXIT
+  THEN
+  IG_DIRTY C@ 2 AND 2 * IG_ROW C!
+  255 IG_Y0 ! 255 IG_Y1 !
+  IG-SCAN-CHANGED-CELLS IG-WAKE-CELL-BOUNDS ;
+CODE IG_LOOK \ Consume changes to terrain, then changes to moving solids.
+  stx IG_TMP
+  jsr IG_LOOK_CELLS
 blocks: lda #48
   sta IG_COL
   sta IG_COL+1
@@ -661,93 +513,78 @@ END-CODE
 CODE OUT_ENDS \ X = the thing -> A = 1: it has hit something in its way
   .fast OUT-ENDS out.fth rts   \ the rule: forth/stitch/out.fth
 END-CODE
-CODE IG-OUT ( pixels-x pixels-y -- f ) \ the way it can go, then IG_CONTACT, and + 1: 1 left, 2 right. Speeds: f if they need more than the usual
-  lda 0,x
-  pha
-  lda 2,x
-  inx
-  inx
-  stx IG_BLOCK_AT
-  ldx #0
-  stx IG_CONTACT
-  stx IG_CONTACT+1
-  stx IG_BLOCK_AT+1      \ it has not moved
-  cmp #0
-  beq updown
-  jsr part
-  jsr IG_WAY
-  beq updown
-  jsr IG_SHIFT
-updown: ldx #2
-  pla
-  beq both
-  jsr part
-  inc IG_J               \ one pixel more tells what it touches there
-  jsr IG_WAY
-  cmp IG_J
-  bcs open
-  tay
-  ldx IG_ROW
-  lda bits,x
-  sta IG_CONTACT
-  tya
-  beq other
-  bne shift
-open: sbc #1
-shift: jsr IG_SHIFT
-other: lda #1
-  sta IG_J
-  eor IG_ROW
-  ldx #2
-  jsr IG_WAY
-  bne left
-  ldx IG_ROW
-  lda IG_CONTACT
-  ora bits,x
-  sta IG_CONTACT
-  bne left             \ always
-both: lda #1
-  sta IG_J
-  lda #0
-  jsr IG_WAY
-  bne above
-  inc IG_CONTACT
-above: ldx #2
-  lda #1
-  jsr IG_WAY
-  bne left
-  inc IG_CONTACT       \ + 2: that bit is clear here
-  inc IG_CONTACT
-left: ldx #0
-  lda #1
-  jsr IG_WAY
-  bne right
-  inc IG_CONTACT+1
-right: ldx #0
+CODE IG-PROBE-AXIS ( direction axis -- available )
   txa
+  pha
+  ldy 0,x
+  lda 2,x
+  sty IG_ROW+1
+  ldx IG_ROW+1
   jsr IG_WAY
-  bne sides
-  inc IG_CONTACT+1
-  inc IG_CONTACT+1
-sides: ldx IG_SLOT
-  jsr OUT_ENDS
-  ldx IG_BLOCK_AT
-  sta 0,x
+  tay
+  pla
+  tax
+  inx
+  inx
+  sty 0,x
   lda #0
   sta 1,x
   rts
-part: sta IG_J            \ A = pixels: IG_J how many, A the direction
-  tay
-  bmi minus
-  lda #0
-  rts
-minus: eor #255
-  sta IG_J
-  inc IG_J
-  lda #1
-  rts
-bits: .byte 1 2
 END-CODE
+CODE IG-SHIFT-PROBED ( available -- )
+  ldy 0,x
+  inx
+  inx
+  txa
+  pha
+  tya
+  jsr IG_SHIFT
+  pla
+  tax
+  rts
+END-CODE
+CODE IG-OUT-NEEDS-BOUNCE? ( -- f )
+  txa
+  pha
+  ldx IG_SLOT
+  jsr OUT_ENDS
+  tay
+  pla
+  tax
+  dex
+  dex
+  sty 0,x
+  lda #0
+  sta 1,x
+  rts
+END-CODE
+LIST: IG-TRAVEL-DELTA ( byte -- magnitude direction )
+  DUP 128 AND IF 256 SWAP - 1 ELSE 0 THEN ;
+LIST: IG-X-TRAVEL ( delta -- )
+  IG-TRAVEL-DELTA SWAP IG_J C!
+  0 IG-PROBE-AXIS DUP IF IG-SHIFT-PROBED ELSE DROP THEN ;
+LIST: IG-Y-TRAVEL ( delta -- )
+  IG-TRAVEL-DELTA SWAP 1+ IG_J C!
+  2 IG-PROBE-AXIS
+  DUP IG_J C@ U< IF
+    IG_ROW C@ 1+ IG_CONTACT C!
+    DUP IF IG-SHIFT-PROBED ELSE DROP THEN
+  ELSE 1- IG-SHIFT-PROBED THEN
+  1 IG_J C!
+  1 IG_ROW C@ - 2 IG-PROBE-AXIS 0= IF
+    IG_ROW C@ 1+ IG_CONTACT C@ OR IG_CONTACT C!
+  THEN ;
+LIST: IG-Y-SUPPORT
+  1 IG_J C!
+  0 2 IG-PROBE-AXIS 0= IF 1 IG_CONTACT C! THEN
+  1 2 IG-PROBE-AXIS 0= IF IG_CONTACT C@ 2 OR IG_CONTACT C! THEN ;
+LIST: IG-OUT ( pixels-x pixels-y -- f )
+  0 IG_CONTACT ! 0 IG_BLOCK_AT 1+ C!
+  SWAP 255 AND DUP IF IG-X-TRAVEL ELSE DROP THEN
+  255 AND DUP IF IG-Y-TRAVEL ELSE DROP IG-Y-SUPPORT THEN
+  1 0 IG-PROBE-AXIS 0= IF 1 IG_CONTACT 1+ C! THEN
+  0 0 IG-PROBE-AXIS 0= IF IG_CONTACT 1+ C@ 2 OR IG_CONTACT 1+ C! THEN
+  IG-OUT-NEEDS-BOUNCE? ;
 CODE IG-LIFT ( -- ) \ oItem.gml: out of it, a pixel a step. Or nothing moves it: it may rest
   txa
   pha

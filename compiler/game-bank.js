@@ -17,7 +17,7 @@ const { VARIANTS, nameOf, poseNames, extraPoses } = require('./hero-poses');
 const { COMPASS_ARROWS } = require('./sprites-mines');
 const { heroFrameBanks, damselFrameBanks } = require('../forth/tools/area-data');
 const { assemble } = require('../forth/tools/asm');
-const HERO_DRAW_ORIGIN = 0xDE00, BLINK_LOCAL = 0xCB00, BLINK_ORIGIN = 0xD200, BLINK_MARK_ORIGIN = 0xD700, BLINK_BANK = 24;
+const HERO_DRAW_ORIGIN = 0xDE00, BLINK_LOCAL = 0xCB00, BLINK_ORIGIN = 0xDA00, BLINK_MARK_ORIGIN = 0xDF00, BLINK_BANK = 24;
 const SPRITE_TILES = Array.from({ length: 12 }, (_, i) => i ? '-' + i : '');
 const SCREENS = ['notice', 'title', 'transition', 'gameover'];
 

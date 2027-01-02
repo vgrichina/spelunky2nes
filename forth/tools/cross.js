@@ -10,6 +10,11 @@
 // --direct: only with a VM that takes a cell below 8000 as machine code to call, see directVM() in forth/stitch/vm.js. --inline: the same, and
 //   numbers before a PRIM that wants bytes (B) lie in the list behind it, not on the stack. Trials for forth/PLAN.md
 // LIST: name .. ; does the same for one word
+// cross.js --load game.fth vm.hex vm.bin dir: one file says what lies in which bank; each bank becomes dir/bank-N.bin of 8 KB at C000.
+//   INCLUDE file      before the first BANK: what all banks can name. After it: what lies in this bank. A file may be in several banks
+//   15 BANK           what follows belongs to PRG bank 15
+//   $1FF7 DOOR NAME   a jmp to NAME at that place of the bank; NAME+3 goes in 3 bytes later. What no DOOR or KEEP needs is left out
+//   KEEP NAME         is needed though no door leads to it        $1FF0 LIMIT   the code ends before this place, otherwise before the first door
 // FAST: name .. ; is compiled by forth/stitch instead, into close to what one writes by hand: only bytes, words and flags of
 //   forth/stitch/README.md, nothing left on the stack. FAST-WORDS file names what such words can use. In a CODE word the line
 //   .fast NAME file.fth jmp THERE    puts the word NAME of forth/stitch/file.fth there, which goes on at THERE
@@ -31,7 +36,36 @@ let release = false, overlay;
 const high = [], top = [], bank = [];
 const threaded = [], dialect = new Map();
 let direct = false, numbers = false;
-while (args[0]?.startsWith('--')) {
+const roots = [];
+function load(file, hex, vmBin, dir) {
+  const common = [], banks = []; let now = null, row = 0;
+  const fail = s => { throw Error(`${file}:${row}: ${s}`); }, path = require('path');
+  for (const line of fs.readFileSync(file, 'latin1').split('\n')) {
+    row++; const t = line.replace(/(^|\s)\\(\s.*)?$/, '').trim().split(/\s+/).filter(Boolean), number = x => /^\$[0-9A-F]+$/.test(x) ? parseInt(x.slice(1), 16) : /^\d+$/.test(x) ? +x : fail('a number is needed, not ' + x);
+    const here = () => now ?? fail('no BANK yet');
+    while (t.length) {
+      const a = t.shift();
+      if (a === 'INCLUDE') { const f = t.shift() ?? fail('INCLUDE needs a file'); if (!fs.existsSync(f)) fail('no file ' + f); (now?.files ?? common).push(f); }
+      else if (a === 'KEEP') here().keep.push(t.shift() ?? fail('KEEP needs a name'));
+      else if (t[0] === 'BANK') { t.shift(); const n = number(a); if (banks.some(x => x.n === n)) fail('BANK ' + n + ' again'); banks.push(now = { n, files: [], doors: [], keep: [], limit: null }); }
+      else if (t[0] === 'LIMIT') { t.shift(); here().limit = number(a); }
+      else if (t[0] === 'DOOR') { t.shift(); const m = /^(.+?)(?:\+(\d+))?$/.exec(t.shift() ?? fail('DOOR needs a name')), at = number(a); if (at > 0x1FFD || here().doors.some(d => Math.abs(d.at - at) < 3)) fail('no room for a door at ' + a); now.doors.push({ at, name: m[1], more: +(m[2] ?? 0) }); }
+      else fail('not a word of a load file: ' + a);
+    }
+  }
+  fs.mkdirSync(dir, { recursive: true });
+  for (const { n, files: own, doors, keep, limit } of banks) {
+    const img = path.join(dir, `bank-${n}.img`), sym = img.replace(/img$/, 'sym'), needed = [...new Set(['HOME', ...doors.map(d => d.name), ...keep])];
+    require('child_process').execFileSync(process.execPath, [__filename, '--release', ...needed.flatMap(x => ['--root', x]), ...own.flatMap(f => ['--bank', f]), hex, vmBin, img, ...common, ...own], { stdio: ['ignore', 'ignore', 'inherit'] });
+    const code = fs.readFileSync(img.replace(/img$/, 'bank')), room = limit ?? Math.min(0x2000, ...doors.map(d => d.at)), at = new Map(fs.readFileSync(sym, 'latin1').trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
+    if (code.length > room) throw Error(`bank ${n}: ${code.length} bytes, ${code.length - room} more than the ${room} there are`);
+    const bin = Buffer.alloc(0x2000); code.copy(bin);
+    for (const d of doors) { const to = at.get(d.name) + d.more; if (!(to >= 0xC000 && to < 0xE000)) throw Error(`bank ${n}: ${d.name} does not lie in it`); bin.set([0x4C, to & 255, to >> 8], d.at); }
+    fs.writeFileSync(path.join(dir, `bank-${n}.bin`), bin);
+    console.log(`bank ${n}: ${code.length} of ${room} bytes, ${doors.length} doors`);
+  }
+}
+while (args[0]?.startsWith('--') && args[0] !== '--load') {
   const a = args.shift();
   if (a === '--release') release = true;
   else if (a === '--overlay') overlay = JSON.parse(fs.readFileSync(args.shift(), 'utf8'));
@@ -39,9 +73,11 @@ while (args[0]?.startsWith('--')) {
   else if (a === '--top') top.push(args.shift());
   else if (a === '--bank') bank.push(args.shift());
   else if (a === '--threaded') threaded.push(args.shift());
+  else if (a === '--root') roots.push(args.shift());     // needed, as what MAIN names is
   else if (a === '--direct' || a === '--inline') { direct = true; numbers ||= a === '--inline'; }
   else throw Error('unknown option ' + a);
 }
+if (args[0] === '--load') { load(...args.slice(1)); process.exit(); }
 const [vmHex, vmFile, outFile, ...files] = args;
 const vm = fs.readFileSync(vmFile), VM = 0xF000;
 const at = /^.*# ([0-9A-F]{4})  run:/m.exec(fs.readFileSync(vmHex, 'latin1'));   // VM's EXECUTE for machine code
@@ -66,10 +102,17 @@ for (const [name, entry] of Object.entries(overlay?.imports ?? {})) {
 }
 // forth/stitch: the text of a word for the assembler
 const ruleFile = f => fs.readFileSync(require('path').join(__dirname, '../stitch', f), 'utf8');
+// The creature banks have three bytes for unfinished values. A rule that names one of them itself, by any name, gets the others
+const spareBytes = text => {
+  const all = ['MSX', 'MP', 'MP+1'], place = n => { const [, name, more] = /^(\w+?)(\+1)?$/.exec(n), half = /^(\w+)_([LH])$/.exec(name), w = dict.get(name) ?? dict.get(half?.[1]); return w?.kind === 'const' ? w.value + (more || !dict.has(name) && half?.[2] === 'H' ? 1 : 0) : null; };
+  const made = text(all.map((_, i) => '@' + i)), named = new Set([...made.matchAll(/^ +\w{3} ([A-Za-z]\w*(?:\+1)?)$/gm)].map(m => place(m[1])));
+  return all.some((n, i) => made.includes('@' + i) && named.has(place(n))) ? all.filter(n => !named.has(place(n))) : all;
+};
 const stitched = (files, own, entry, end, open = false) => {
   const folder = require('path').join(__dirname, '../stitch'), { compile } = require(folder + '/compiler');
   const text = [...files.map(f => fs.readFileSync(folder + '/' + f, 'utf8')), own].join('\n');
-  const made = compile(text, entry, 'nes', { end, open, temps: dict.has('T0') || !dict.has('MSX') ? undefined : ['MSX', 'MP', 'MP+1'] }), known = n => imports.has(n) || dict.has(n), lines = made.text.trimEnd().split('\n')
+  const spare = dict.has('T0') || !dict.has('MSX') ? undefined : spareBytes(temps => compile(text, entry, 'nes', { end, open, temps }).text);
+  const made = compile(text, entry, 'nes', { end, open, temps: spare }), known = n => imports.has(n) || dict.has(n), lines = made.text.trimEnd().split('\n')
     .map(l => l.replace(/\b(\w+)_([LH])\b/g, (all, n, half) => known(all) || !known(n) ? all : half === 'L' ? n : n + '+1'));   // a cell that has one name
   // Without creature and calls, X stays the data stack: arguments, results and what is kept meanwhile lie there, not in page zero
   if (open && !dict.has('Q0') && !lines.some(l => /,x$|^\s*(jsr|jmp) [^L]|\b(tax|tay|tsx|inx|dex|ldx)\b/.test(l))) {
@@ -206,7 +249,7 @@ for (const file of files) {
   };
 
   for (let t; (t = word()) !== null;) {
-    if (/^([BW](VAR|FIELD)|PRIM|PAIR|CALLED|VARIABLE)$/.test(t)) fast += `${t} ${rest.trim().split(/\s+/).slice(0, { PAIR: 3, PRIM: 2 }[t] ?? 1).join(' ')}\n`;   // FAST words know them too
+    if (/^([BW](VAR|FIELD)|PRIM|PAIR|CALLED\??|VARIABLE)$/.test(t)) fast += `${t} ${rest.trim().split(/\s+/).slice(0, { PAIR: 3, PRIM: 2 }[t] ?? 1).join(' ')}\n`;   // FAST words know them too
     if (t === ':' || t === 'LIST:') colon(t !== ':');
     else if (t === 'CODE') {
       const name = next(), body = [];
@@ -243,7 +286,7 @@ for (const file of files) {
       else { dialect.delete(name); dict.set(name, latest); }
     } else if (t === 'OPCODES') for (let n = 0; (t = word()) !== 'END-OPCODES'; n++) { opcode[t] = n; add({ kind: 'op', name: t, value: n }); }
     else if (t === 'INLINE') { rest = ''; row += 2; }       // texts for forth/stitch; the colon definition is beside it
-    else if (t === 'CALLED') next();                       // every word is called here
+    else if (t === 'CALLED' || t === 'CALLED?') next();                       // every word is called here
     else if (/^[BW]VAR$/.test(t)) { const name = next(); if (!find(name)) { constant(name, ram, true); ram += t === 'WVAR' ? 2 : 1; } }   // a place that has this name already, or a new one
     else if (t === 'PAIR') { const name = next(), l = find(next()), h = find(next()); if (h?.value !== l?.value + 1) fail(name + ': the two bytes must lie one after the other'); constant(name, l.value, l.isVar); }
     else if (t === 'BFIELD') { const name = next(); dialect.set(name, field(name)); }
@@ -269,7 +312,7 @@ if (stack.length) throw Error('numbers left over');
 
 // --- what is needed ---
 const main = dict.get(overlay?.entry ?? 'MAIN');
-if (!main && !overlay) throw Error('no MAIN');
+if (!main && !overlay && !roots.length) throw Error('no MAIN');
 const vectors = ['NMI', 'IRQ'].map(n => dict.get(n));
 const names = w => w.body.flatMap(([s]) => s.replace(/(^|\s)\\(\s.*)?$/, '').match(/[A-Za-z_]\w*\??/g) ?? []);
 // assembly cannot write a hyphen in a name: CHANGE_CELL there is the CODE word CHANGE-CELL, if nothing is called CHANGE_CELL
@@ -289,6 +332,7 @@ const mark = (w, result = used) => {
   if (w.kind === 'code' && w.body) for (const [l] of w.body) { const n = /\b(?:jsr|jmp)\s+([A-Za-z_]\w*\??)/.exec(l.replace(/(^|\s)\\(\s.*)?$/, ''))?.[1]; if (n && dict.get(n)?.kind === 'colon') mark(dict.get(n), result); }
 };
 [main, ...vectors].forEach(w => mark(w));
+for (const n of roots) mark(dict.get(n) ?? (() => { throw Error('no word ' + n); })());
 if (overlay?.roots) for (const w of words) if (overlay.roots.includes(w.name) || w.immediate) mark(w);
 
 

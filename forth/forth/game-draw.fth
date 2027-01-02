@@ -919,50 +919,21 @@ burst: .byte 0 1
   .byte 0 0 1
   .end
 END-CODE
-CODE PUT_SIGNS \ the dollars, behind all else that is a sprite. Goods at rest are background and not in the list of what is drawn, so in a level
-\ with a shop A = 81 adds them to it, bit 6, before the light looks at it, 82 takes them out of the count again: they stay behind it,
-\ an FF after them. 80 draws: what he holds, then what is nearest to him, then the others. Carry set when OAM is full
+HELD 1 + CONSTANT HELD_HIGH
+0 CONSTANT DRAW_LIST
+CODE PUT_SIGNS \ list or draw shop prices
   lsr a
   bcs add
   lsr a
   bcs split
-  jmp draw
-add: lda MOBS_HOME       \ no goods in the title bank's rooms
-  cmp #COLD_BANK
-  beq level
-  cmp #START_BANK
-  bne added
-level: ldy #0
-rest: cpy IG_COUNT
-  bcs added
-  ldx IG_ORDER,y
-  lda OFL,x
-  and #4
-  beq a2
-  jsr priced
-  bcc a2
-  txa
-  ora #$40
-  ldx SHOWN
-  cpx #47
-  bcs added
-  sta 0,x
-  inc SHOWN
-a2: iny
-  bne rest
-added: rts
-split: ldx SHOWN
-  cpx #48
-  bcs s
-  lda #$FF
-  sta 0,x
-s: dex
-  bmi s2
-  lda 0,x
-  and #$40
-  bne s
-s2: inx
-  stx SHOWN
+  .fast DRAW-PRICES r3-game-signs.fth rts
+add:
+  .fast ADD-RESTING-PRICES r3-game-signs.fth rts
+split:
+  .fast REMOVE-RESTING-PRICES r3-game-signs.fth rts
+oam_full: sec
+  rts
+signs_done: clc
   rts
 priced: lda OTYPE,x      \ carry set: a dollar belongs over slot X. Keeps X, Y
   cmp #T_DAMSEL
@@ -988,130 +959,6 @@ price: lda OANIM,x       \ 1 a price, 2 a prize with a price
   bcs no
 yes: sec
   rts
-draw: jsr SECOND_FRAMES
-  ldx HELD
-  lda HELD+1
-  bne list
-  jsr priced
-  bcc list
-  jsr sign
-  bcc list
-  rts
-list: ldx SHOWN          \ the end of those at rest
-l: cpx #48
-  bcs ends
-  lda 0,x
-  cmp #$FF
-  beq ends
-  inx
-  bne l
-ends: stx DRAW_BOUNDS
-  ldy #0               \ behind them the goods that are sprites, and the damsel
-g: cpy SHOWN
-  bcs near
-  ldx 0,y
-  txa
-  and #63
-  tax
-  cpx HELD
-  bne g1
-  lda HELD+1
-  beq g2
-g1: jsr priced
-  bcc g2
-  txa
-  ldx DRAW_BOUNDS
-  cpx #48
-  bcs near
-  sta 0,x
-  inc DRAW_BOUNDS
-g2: iny
-  bne g
-near: ldy SHOWN
-  sty DRAW_BOUNDS+1    \ the nearest until now
-  lda #$FF
-  sta GTMP
-n: cpy DRAW_BOUNDS
-  bcs first
-  lda 0,y
-  and #63
-  tax
-  sec
-  lda OXL,x
-  sbc H_X
-  sta GI
-  lda OXH,x
-  sbc H_X+1
-  jsr abs
-  bne n2
-  sta GPX
-  sec
-  lda OYL,x
-  sbc H_Y
-  sta GI
-  lda OYH,x
-  sbc H_Y+1
-  jsr abs
-  bne n2
-  clc
-  adc GPX
-  bcs n2
-  cmp GTMP
-  bcs n2
-  sta GTMP
-  sty DRAW_BOUNDS+1
-n2: iny
-  bne n
-first: ldy SHOWN
-  sty GI
-  cpy DRAW_BOUNDS
-  bcs none
-  ldx DRAW_BOUNDS+1    \ it changes places with the first
-  lda 0,x
-  pha
-  lda 0,y
-  sta 0,x
-  pla
-  sta 0,y
-  lda H_TIME           \ the others from the first or from the last, in turn: where there are too many on a line, they flicker
-  lsr a
-  bcc d
-  jsr put
-  bcs full
-back: dec DRAW_BOUNDS
-  ldy DRAW_BOUNDS
-  cpy GI
-  beq none
-  jsr put
-  bcc back
-  rts
-d: ldy GI
-  cpy DRAW_BOUNDS
-  bcs none
-  jsr put
-  bcs full
-  inc GI
-  bne d
-none: clc
-full: rts
-put: lda 0,y
-  and #63
-  tax
-  jmp sign
-abs: beq pos             \ GI and A = a distance, two bytes: A = its size, one less if it is negative; Z clear if that is more than a byte
-  cmp #$FF
-  bne far
-  lda GI
-  eor #$FF
-  jmp fits
-pos: lda GI
-fits: sta GI
-  lda #0
-  cmp #0
-  php
-  lda GI
-  plp
-far: rts
 sign:
   .fast SIGN-ORIGIN rare-game-draw.fth jsr AT_SLOT
   .fast ABOVE-GOODS rare-game-draw.fth lda DOLLARTIME
@@ -1125,6 +972,9 @@ sign:
 have: tya
   jmp DRAW_FRAME
 END-CODE
+SPRX 1 + CONSTANT SPRX_HIGH
+TEMP CONSTANT EFFECT_FRAME
+TEMP 1 + CONSTANT EFFECT_PAGE
 CODE EFFECTS_FROM \ A = 12: late effects; 80-82: PUT_SIGNS. Carry set when OAM is full
   bpl effects
   jmp PUT_SIGNS
@@ -1168,462 +1018,49 @@ finish: rts
 start: sty GPX
   sta GI
   jsr SECOND_FRAMES
-one: ldx GI
-  ldy EFF_T,x
-  beq next
-  cpx #4
-  bcs lowKind
-  cpy #6
-  bcc highOrdinary
-  lda GPX
-  cmp #2
-  beq point
-  bne next
-highOrdinary: lda GPX
-  beq point
-  bne next
-lowKind: cpy #32
-  bcs sceneDue
-  cpy #28
-  bne ordinary
-  lda EFF_XH,x
-  cmp #$10
-  bcc ordinary
-lastfx:
-  lda GPX
-  bne point
-  beq next
-sceneDue: lda SPARE
-  cmp #6                \ leave a margin for blink6 colour admission
-  bcs lastfx
-  bcc next
-ordinary: lda GPX
-  bne next
-point:
-  lda EFF_XL,x         \ kept 8 too far to the right: see RARE_SHOW
-  sec
-  sbc #8
-  sta SPRX
-  lda EFF_XH,x
-  and #$0F             \ above it the drops of blood less 1
-  sbc #0
-  sta SPRX+1
-  .fast EFFECT-Y-POSITION rare-game-draw.fth cpx #4
-  bcs piece
-  cpy #6
-  bcs icon
-  lda EFF_A,x
-  cpy #4
-  beq heart
-  bcs yell
-  tax
-  lda poofs,x
-  cpy #2
-  bcc puff
-  beq west
-  jsr east
-  jmp puff
-west: jsr back
-puff: ldx GI
-  ldy EFF_A,x
-  lda poofs,y
-  clc
-  adc #F_POOF
-  bne put
-heart: jsr up
-  lda EFF_A,x
-  and #1
-  clc
-  adc #F_HEART
-  bne put
-icon: lda EFF_A,x
-  lsr a
-  lsr a
-  jsr up
-  tya
-  sec
-  sbc #6
-  asl a
-  tay
-  ldx GI
-  lda EFF_A,x
-  tax
-  lda pickupPhase,x
-  beq iconFrame
-  iny
-iconFrame: lda PICKUP_FRAMES,y
-  jmp firstput
-pickupPhase: .byte 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1
-             .byte 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1
-piece: cpy #14
-  bcc rubble
-  jmp particle
-rubble: tya            \ of a wall
-  clc
-  adc #F_RUBBLE-6
-  bne put
-yell: ldy #0
-ten: cmp #10
-  bcc tens
-  sbc #10
-  iny
-  bne ten
-tens: tya
-  jsr up
-  lda #F_YELL
-put: jsr at
-result: bcs out
-next: lda GPX
-  cmp #1
-  beq earlier
-  inc GI
-  lda GI
-  and #3
-  bne one
-  clc
-out: rts
-earlier: dec GI
-  lda GI
-  cmp #4
-  bcs one
-  clc
+  .fast EFFECT-PASS r3-game-effects.fth rts
+load_effect: ldx GI
   rts
-east: clc
-  adc SPRX
-  sta SPRX
-  bcc e
-  inc SPRX+1
-e: rts
-back: eor #$FF
-  sec
-  adc SPRX
-  sta SPRX
-  bcs e
-  dec SPRX+1
-  rts
-up: eor #$FF
-  sec
-  adc SPRX+2
-  sta SPRX+2
-  bcs e
-  dec SPRX+3
-  rts
-at: pha
+paint_effect:
+  lda EFFECT_FRAME
+  pha
   lda #0
   sta FACING
-  pla
-  jmp PUT_PLACE
-poofs: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 5 6 6 7 7 8 8 8
-particle: lda EFF_A,x
-  cpy #32
-  bcc common
-  jmp scene
-common:
-  cpy #16
-  bcc dust
-  cpy #18
-  bcc blood
-  cpy #20
-  bcc leaf
-  cpy #21
-  beq spark
-  bcs extra
-  lsr a
-  lsr a
-  clc
-  adc #F_PARTICLES+4
-  jmp put
-spark: lsr a
-  lsr a
-  jsr up
-  lda #F_SPARK
-  jmp put
-extra: cpy #24
-  bcc existing
-  jmp details
-existing: cpy #23
-  beq pickup
-  asl a
-  clc
-  adc SPRY
-  sta SPRY
-  bcc exhaust
-  inc SPRY+1
-exhaust: lda EFF_A,x
-  cmp #3
-  bcc flame
-  lsr a
-  clc
-  adc #F_POOF
-  jmp put
-flame: lda #F_SPARK
-  jmp put
-pickup: lsr a
-  jsr up
-  lda #F_PARTICLES+1
-  jmp put
-dust: tax
-  lda poofs,x
-  clc
-  adc #4
-  jsr side
-  jmp puff
-blood: lsr a
-  tax
-  lda arc,x
-  jsr up
-  txa
-  jsr side
-  ldx GI
-  lda EFF_A,x
-  lsr a
-  lsr a
-  lsr a
-  clc
-  adc #F_PARTICLES
-  jmp put
-leaf: lsr a
-  clc
-  adc SPRX+2
-  sta SPRX+2
-  bcc drift
-  inc SPRX+3
-drift: ldx GI
-  lda EFF_A,x
-  lsr a
-  lsr a
-  jsr side
-  ldx GI
-  lda EFF_A,x
-  lsr a
-  lsr a
-  and #1
-  clc
-  adc #F_PARTICLES+2
-  jmp put
-side: pha
-  tya
-  lsr a
-  pla
-  bcs toRight
-  jmp back
-toRight: jmp east
-arc: .byte 0 3 5 5 3 0 0 0
-details: cpy #25
-  bcc bubble
-  beq drip
-  cpy #28
-  bcc bones
-  beq smoke
-  cpy #31
-  beq ice
-  jsr side
-stillpuff: ldx GI
-  ldy EFF_A,x
-  lda poofs,y
-  clc
-  adc #F_POOF
-  jmp put
-smoke: ldy EFF_XH,x
-  cpy #$10
-  bcc stillpuff
-  cpy #$20
-  bcs jarshard
-  tay
-  cpy #10
-  bcc jarframe
-  lda #1
-  jsr up
-jarframe:
-  lda jarphase,y
-  clc
-  adc #F_JAR_SMOKE
-firstput: pha
+  ldy EFFECT_PAGE
+  beq put
+  cpy #3
+  beq third_page
   jsr FIRST_FRAMES
-  jmp banked
-jarphase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7 8 8 8  \ the burn has a ninth, transparent frame
-jarshard: cpy #$50
-  bcs skullbone
-  tax
-  lda jarfall,x
-  clc
-  adc SPRY
-  sta SPRY
-  bcc shardx
-  inc SPRY+1
-shardx: txa
-  asl a
-  cpy #$30
-  bcc shardleft
-  cpy #$40
-  bcs shardart
-  jsr east
-  jmp shardart
-shardleft: jsr back
-shardart: lda #F_RUBBLE+3  \ the same outline with the pot's amber in its two highlight pixels
-  jmp put
-jarfall: .byte 0 0 0 1 3 6 9 12 16 \ floor(0.6 * age * (age - 1) / 2)
-skullbone: tax
-  lda bonelift,x
-  jsr up
-  txa
-  cpy #$60
-  bcs boneright
-  jsr back
-  jmp boneframe
-boneright: jsr east
-boneframe: lda bonephase,x
-  clc
-  adc #F_SKULL_BONE
-  jmp firstput
-bonelift: .byte 0 2 3 4 4 4 3 1 0
-bonephase: .byte 0 0 0 0 1 1 1 2 2
-scene: cpy #34
-  bcs lavafx
-  cpy #33
-  bcc sceneLeaf
-  tax
-  lda jarfall,x
-  jsr down
-  lda #F_DRIP
-  jmp third
-sceneLeaf: tax
-  lsr a
-  jsr down
-  txa
-  lsr a
-  lsr a
-  ldy GI
-  pha
-  lda EFF_XL,y
-  lsr a
-  pla
-  bcs lefteffect
-  jsr east
-  jmp leafart
-lefteffect: jsr back
-leafart: lda leafframe,x
-  jmp third
-leafframe: .byte F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF2 F_LEAF2 F_LEAF2 F_LEAF2 F_LEAF2
-lavafx: beq lavaburn
-  tax
-  lda bonelift,x
-  jsr up
-  lda #F_LAVA_FLAME
-  jmp firstput
-lavaburn: cmp #$FF
-  bne burnPhase
-  jmp next
-burnPhase: tay
-  lda jarphase,y
-  clc
-  adc #F_LAVA_BURN
-  jmp firstput
-down: clc
-  adc SPRY
-  sta SPRY
-  bcc downs
-  inc SPRY+1
-downs: rts
-ice: lda EFF_XH,x      \ ICE_FX of compiler/particles.js
-  .rep 4
-  lsr a
-  .end
-  tay
-  cpy #4
-  beq frogflame
-  bcs trail
-  lda EFF_A,x
-  cpy #2
-  bcc slow
-  asl a
-  cpy #3
-  bne slow
-  jsr east             \ two a step to the middle of the boss
-  lda EFF_A,x
-slow: tax
-  lda jarphase,x
-  clc
-  adc icefirst,y
-  tay
-  lda icefx,y
-  jmp third
-icefirst: .byte 0 5 14 22
-icefx: .byte F_ICE0 F_ICE1 F_ICE2 F_ICE3 F_ICE4 F_ICE5 F_ICE6 F_ICE7 F_ICE8 F_ICE9 F_ICE10 F_ICE11 F_ICE12 F_ICE13
-  .byte F_ICE14 F_ICE15 F_ICE16 F_ICE17 F_ICE18 F_ICE19 F_ICE20 F_ICE21 F_ICE22 F_ICE23 F_ICE24 F_ICE25 F_ICE26 F_ICE27
-frogflame: lda EFF_A,x
-  lsr a
-  lsr a
-  tax
-  lda frogrise,x
-  jsr up
-  txa
-  jsr east
-  txa
-  clc
-  adc #F_FROG_FLAME
-  jmp third
-frogrise: .byte FROG_FLAME_Y0 FROG_FLAME_Y1 FROG_FLAME_Y2 FROG_FLAME_Y3 FROG_FLAME_Y4
-trail: cpy #5
-  beq magmatrail
-  lda EFF_A,x
-  jsr up
-  ldx GI
-  ldy EFF_A,x
-  ldx fastfx,y
-  lda ropefire,x
-  jmp third
-magmatrail: ldy EFF_A,x
-  ldx poofs,y
-  lda magmafx,x
-  jmp third
-fastfx: .byte 0 0 1 2 3 4 4 5 6 7 8 8
-magmafx: .byte F_MAGMA_TRAIL0 F_MAGMA_TRAIL1 F_MAGMA_TRAIL2 F_MAGMA_TRAIL3 F_MAGMA_TRAIL4
-ropefire: .byte F_ROPE_FIRE0 F_ROPE_FIRE1 F_ROPE_FIRE2 F_ROPE_FIRE3 F_ROPE_FIRE4 F_ROPE_FIRE5 F_ROPE_FIRE6 F_ROPE_FIRE7 F_ROPE_FIRE8
-bubble: jsr up
-  ldx GI
-  lda EFF_A,x
-  lsr a
-  lsr a
-  tay
-  lda bubbles,y
-  bne third
-drip: asl a
-  clc
-  adc SPRY
-  sta SPRY
-  bcc falling
-  inc SPRY+1
-falling: lda AREA_NUMBER
-  cmp #2
-  beq colddrip
-  lda #F_DRIP
-  bne third
-colddrip: lda #F_ICE_DRIP
-  jmp third
-bones: lsr a
-  tax
-  lda arc,x
-  jsr up
-  txa
-  jsr side
-  txa
-  and #3
-  tay
-  lda bone,y
-  ldy AREA_NUMBER      \ on the temple's page they lie elsewhere: the tomb lord's
-  cpy #3
-  bne third
-  clc
-  adc #BONES_3
-third: pha
-  jsr THIRD_FRAMES
-banked: pla
-  jsr at
+  jmp other_page
+third_page: jsr THIRD_FRAMES
+other_page: pla
+  jsr PUT_PLACE
   php
   jsr SECOND_FRAMES
   plp
-  jmp result
+  rts
+put: pla
+  jmp PUT_PLACE
+oam_full: sec
+  rts
+pass_end: clc
+  rts
+pickupPhase: .byte 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1
+             .byte 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1 0 0 1 0 1
+poofs: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 5 6 6 7 7 8 8 8
+arc: .byte 0 3 5 5 3 0 0 0
+jarphase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7 8 8 8  \ the burn has a ninth, transparent frame
+jarfall: .byte 0 0 0 1 3 6 9 12 16 \ floor(0.6 * age * (age - 1) / 2)
+bonelift: .byte 0 2 3 4 4 4 3 1 0
+bonephase: .byte 0 0 0 0 1 1 1 2 2
+leafframe: .byte F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF0 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF1 F_LEAF2 F_LEAF2 F_LEAF2 F_LEAF2 F_LEAF2
+icefirst: .byte 0 5 14 22
+icefx: .byte F_ICE0 F_ICE1 F_ICE2 F_ICE3 F_ICE4 F_ICE5 F_ICE6 F_ICE7 F_ICE8 F_ICE9 F_ICE10 F_ICE11 F_ICE12 F_ICE13
+  .byte F_ICE14 F_ICE15 F_ICE16 F_ICE17 F_ICE18 F_ICE19 F_ICE20 F_ICE21 F_ICE22 F_ICE23 F_ICE24 F_ICE25 F_ICE26 F_ICE27
+frogrise: .byte FROG_FLAME_Y0 FROG_FLAME_Y1 FROG_FLAME_Y2 FROG_FLAME_Y3 FROG_FLAME_Y4
+fastfx: .byte 0 0 1 2 3 4 4 5 6 7 8 8
+magmafx: .byte F_MAGMA_TRAIL0 F_MAGMA_TRAIL1 F_MAGMA_TRAIL2 F_MAGMA_TRAIL3 F_MAGMA_TRAIL4
+ropefire: .byte F_ROPE_FIRE0 F_ROPE_FIRE1 F_ROPE_FIRE2 F_ROPE_FIRE3 F_ROPE_FIRE4 F_ROPE_FIRE5 F_ROPE_FIRE6 F_ROPE_FIRE7 F_ROPE_FIRE8
 bubbles: .byte F_BUBBLE0 F_BUBBLE1 F_BUBBLE2
 bone: .byte F_BONE0 F_BONE1 F_BONE2 F_BONE1
 END-CODE
@@ -1652,58 +1089,20 @@ right: clc
   sty FACING
   jmp PUT_PLACE
 END-CODE
-CODE PUT_SPEARS \ of the traps in levels 5-8 and 13-15, see area-cells.fth: columns at 66E8, rows, states. Carry set when OAM is full
-  lda AREA_NUMBER
-  lsr a
-  bcs some
+66E8 CONSTANT SPEAR_COL
+6700 CONSTANT SPEAR_ROW
+6718 CONSTANT SPEAR_STATE
+67A8 CONSTANT SPEAR_COUNT
+GTMP CONSTANT SPEAR_FRAME
+FAST-WORDS rare-game-particles.fth
+CODE PUT_SPEARS \ rising spears in the jungle and temple
+  .fast DRAW-SPEARS r3-game-spears.fth rts
+load_spear: ldx GI
   rts
-some: jsr THIRD_FRAMES
-  lda #0
-  sta FACING
-  sta GI
-l: ldx GI
-  cpx $67A8
-  bcs none
-  lda $6718,x
-  and #$3F
-  sec
-  sbc #20
-  cmp #29              \ there is no picture in its first two steps
-  bcs next
-  tay
-  lda L_ENABLED
-  beq visible          \ the previous dark picture's bit 6 can survive relighting
-  lda $6718,x
-  and #$40
-  bne next
-visible:
-  lda $6718,x
-  asl a                \ carry: to the left
-  lda pics,y
-  bcs left
-  adc #5
-  pha
-  lda $66E8,x
-  adc #1
-  bne place
-left: pha
-  lda $66E8,x
-  sbc #1
-place: sta SPRX
-  lda $6700,x
-  sta SPRY
-  .fast SPEAR-SPOT rare-game-particles.fth pla
-  ldy AREA_NUMBER
-  clc
-  adc first-1,y
-  jsr PUT_PLACE
-  bcs out
-next: inc GI
-  bne l
-none: clc
-out: php
-  jsr FIRST_FRAMES
-  plp
+restore_frames: jmp FIRST_FRAMES
+draw_full: sec
+  rts
+draw_done: clc
   rts
 first: .byte F_SPEARS_1 0 F_SPEARS_3
 pics: .byte 0 1 2 4 4 4 4 4 4 4 4 3 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0

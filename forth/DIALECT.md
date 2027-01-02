@@ -56,6 +56,7 @@ use it, and `fast NAME` at the live prompt turns a running `:` word into one. "F
 | `PAIR NAME LO HI` | two bytes next to each other as a cell |
 | `PRIM NAME args-result` | a routine in assembly. `W B`: to P0, P1 ..; `A`: accumulator; `Y`: register Y. Result: `A` or `B` a byte, `T C N` a truth value |
 | `CALLED NAME` | FAST does not paste this word, it calls it. A rule with such words must end in `rts` or `jmp` |
+| `CALLED? NAME` | the same for a word that leaves one truth value, for a check that several places share: `jsr` and a branch at each. The stack must be empty before it, so write `A? IF B? IF`, not `A? B? AND` |
 
 A `PRIM` that gives a truth value is a question. FAST may skip it when the answer cannot matter, so it must change nothing that
 is used after a false answer.
@@ -82,7 +83,7 @@ the files above come first. Without creature fields and calls it keeps its value
 | Number base | `HEX DECIMAL` | decimal only | both |
 | `0<> XOR INVERT C>S` | missing | some | everywhere |
 | `BFIELD WFIELD BVAR WVAR PAIR PRIM` | missing, `now.js` rewrote the text | yes | everywhere; `now.js` is gone |
-| `INLINE CALLED` | missing | yes | accepted; no effect outside stitch |
+| `INLINE CALLED CALLED?` | missing | yes | accepted; no effect outside stitch |
 
 ## Running on from one `CODE` word into the next
 
@@ -90,3 +91,9 @@ It works only if both words are used somewhere (a release build leaves out the o
 before each word is the bytes `05 00`, which the 6502 runs as `ora $00`. A, N and Z change; X, Y, carry and V stay.
 
 Assembler can call a `:` or `LIST:` word with `jsr NAME` or `jmp NAME` if its name has only letters, digits and `_`. X is the data stack pointer there, as in every call of Forth; A and Y do not survive.
+
+In the creature banks a rule keeps unfinished values in `MSX`, `MP` and `MP+1`. The linker leaves out those that the rule itself names, also under
+another name (`TI` is `MSX`). It does not see what the routines it calls do with them: a `PRIM` that changes one must say so in its comment.
+
+`n LSHIFT` and `n RSHIFT` shift a cell by 0 to 15 bits. In FAST words the count must be a number in the text; then a byte stays in A, and before `NAME C!`
+or `255 AND` only the low byte is worked out. So a cell number is `X @ 4 RSHIFT`; no helper in assembler is needed.

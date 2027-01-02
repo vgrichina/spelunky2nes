@@ -6,11 +6,27 @@
 //   area-traps.js join GAME OUT ROM    puts bank 53 into ROM
 const fs = require('fs'), path = require('path'), K8 = 0x2000, BANK = 53, DOORS = ['TR_STEP', 'TR_LIFTS'];     // SPURTS of game-step.fth, LIFTS of compiler/game-link.js
 const fail = s => { throw Error('area-traps: ' + s); }, hex = v => v.toString(16).toUpperCase(), lines = f => fs.readFileSync(f, 'latin1').trim().split('\n');
+function vocabulary(source) {
+  const uncomment = text => text.replace(/\\(?: .*|$)/gm, '').replace(/\( [^\n)]*\)/g, '');
+  const files = new Map();
+  const collect = text => {
+    text = uncomment(text);
+    for (const match of text.matchAll(/^\s*(?:\.fast\s+\S+\s+(\S+)|FAST-WORDS\s+(\S+))/gm)) {
+      const file = match[1] ?? match[2];
+      if (files.has(file)) continue;
+      files.set(file, '');
+      files.set(file, collect(fs.readFileSync(path.join('forth/stitch', file), 'latin1')));
+    }
+    return text;
+  };
+  const main = collect(source);
+  return { main, bare: [main, ...files.values()].join('\n') };
+}
 function words(game, out) {
   const { THING } = require('./things').romThings(true), { KIND, kinds } = require('./kinds').romKinds(true), { kindLiquid } = require('./kinds'), looks = JSON.parse(fs.readFileSync('build/art/temple/looks.json'));
-  const source = fs.readFileSync('forth/forth/game-smash.fth', 'latin1'), bare = (source + [...source.matchAll(/^ *\.fast \S+ (\S+)/gm)].map(m => fs.readFileSync('forth/stitch/' + m[1], 'latin1')).join('\n')).replace(/\\ .*$/gm, '');
+  const source = fs.readFileSync('forth/forth/game-smash.fth', 'latin1'), { main, bare } = vocabulary(source);
   const sym = new Map(lines(path.join(game, 'game.sym')).map(l => [l.slice(5), parseInt(l, 16)])), fixed = new Map(lines(path.join(game, 'game.parts')).map(l => { const [p, a, n] = l.split(' '); return [n, p === '0' ? parseInt(a, 16) : null]; }));
-  const own = new Set([...bare.matchAll(/^(?:CODE (\S+)|\S+ CONSTANT (\S+))/gm)].map(m => m[1] ?? m[2]));
+  const own = new Set([...main.matchAll(/^(?:(?:CODE|LIST:|FAST:|:)\s+(\S+)|.*?\bCONSTANT\s+(\S+))/gm)].map(m => m[1] ?? m[2]));
   // what a level may have behind a trap, and how that looks: roomGen of the temple, reference/gen.js. All else shows the cave
   const behind = { lavaTop: 'sLavaTop', lavaSpurt: 'sLavaTop', lava: 'sLava', ladder: 'sLadderOrange', ladderTop: 'sLadderTop', exit: 'sExit', goldDoor: 'sGoldDoor', spikes: 'sSpikes' };
   const made = { TR_SMASH: THING.smashTrap, TR_SMASHLIT: THING.smashTrapLit, TR_HIDDEN: THING.hiddenCell, TR_TOMBLORD: THING.tombLord, K_NOTHING: KIND.empty, CHANGE_CELL: fixed.get('CHANGE-CELL'), TR_IDOL: THING.goldIdol,

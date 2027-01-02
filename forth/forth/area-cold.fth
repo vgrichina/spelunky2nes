@@ -491,42 +491,7 @@ other: ldx MSX
   jmp again
 END-CODE
 CODE AHIM \ the hero on a ready spring: 16 a step upwards
-  lda H_STATE
-  cmp #14
-  bcs out
-  stx MSX
-  jsr AHIS
-  sec
-  lda H_X
-  sbc #8
-  sta TXL
-  lda H_X+1
-  sbc #0
-  sta TXH
-  ldy RN
-more: jsr ANEARS
-  bcc out
-  jsr AOVERY
-  ldy MROW
-  bcc more
-  sec
-  lda H_Y
-  sbc #16
-  sta H_Y
-  bcs h1
-  dec H_Y+1
-h1: lda #0
-  sta H_VY
-  lda #$F0
-  sta H_VY+1
-  sta MOBVY            \ not a blow, see AFTER-CREATURES
-  lda #37              \ sndBoing
-  sta OLDNOISE
-  ldy MROW         \ this one rests for 10 steps
-  ldx RIDX,y
-  lda #10
-  sta SPT,x
-out: rts
+  .fast HERO-SPRING r3-areas-cold.fth rts
 END-CODE
 CODE ASPRING_BOX \ X = rider, MCOL = its class; carry set if it overlaps the spring vertically
   lda MCOL
@@ -588,9 +553,6 @@ CODE AITSX \ TXL = x of the one in slot X, MCOL = its class; things: 8 to the ri
   bcs left
   dec TXH
 left: rts
-  .rep 16              \ keep the spring's slot and column loops on the same page
-  .byte 0
-  .end
 END-CODE
 CODE AEARLIER_RIDER \ equal source type: carry clear if X came before the rider in entry Y
   stx MT2
@@ -623,90 +585,14 @@ keep: sec
 replace: clc
   rts
 END-CODE
+SPC CONSTANT SPRING_COL
+SPR CONSTANT SPRING_ROW
+SPT CONSTANT SPRING_TIME
+CODE SPRINGS_READY
+  .fast READY-SPRINGS r3-areas-cold.fth rts
+END-CODE
 CODE ASPRINGS
-  lda #0
-  sta RN
-  sta TI
-  lda SPN
-  bne limits
-  rts
-limits: ldx #2
-axis: lda LOGICX+1,x
-  .rep 4
-  asl a
-  .end
-  sta SP_MIN,x
-  lda LOGICX,x
-  .rep 4
-  lsr a
-  .end
-  ora SP_MIN,x
-  sta SP_MIN,x
-  lda LOGICX,x
-  and #15
-  cmp #1               \ a fractional scroll brings in another spring column or row
-  lda SP_MIN,x
-  adc span,x
-  sta SP_MAX,x
-  dex
-  dex
-  bpl axis
-each: ldx TI
-  lda SPC,x
-  beq next
-  cmp SP_MIN
-  bcc next
-  cmp SP_MAX
-  bcs next
-  sta CC
-  lda SPR,x
-  cmp SP_MIN+2
-  bcc next
-  cmp SP_MAX+2
-  bcs next
-  sta CR               \ out of view it rests
-  lda SPT,x
-  beq zero
-  dec SPT,x
-zero: jsr APLACED
-  cmp #K_SPRING
-  beq still
-  ldx TI
-  lda #0
-  sta SPC,x
-  beq next
-still: ldx #4
-  jsr ASTANDS
-  bcs stands
-  lda QCOUNT           \ its floor is gone
-  cmp #24
-  bcs next
-  jsr ACLEAR_CELL
-  ldx TI
-  lda #0
-  sta SPC,x
-  beq next
-stands: ldx TI
-  lda SPT,x
-  bne next
-  ldy RN
-  txa
-  sta RIDX,y
-  lda #$FF
-  sta RIDER,y
-  lda SPC,x
-  asl a
-  asl a
-  asl a
-  asl a
-  sec
-  sbc #5
-  sta RXL,y
-  inc RN
-next: inc TI
-  lda TI
-  cmp SPN
-  bcc each
+  jsr SPRINGS_READY
   lda RN
   bne some
 out: rts
@@ -781,7 +667,6 @@ launch: tay
 next_rider: tya
   bpl launch
 done: rts
-span: .byte 20 0 15
 END-CODE
 CODE THAWED \ X = slot of a caveman who comes out of the ice
   .fast THAWS thaw.fth rts   \ the rule: forth/stitch/thaw.fth
@@ -875,42 +760,7 @@ done: pla
   rts
 END-CODE
 CODE ASPRING_DRAW     \ give the queue a picture change without a collision change
-  ldx #0
-  cpx SPN
-  bcc each
-  rts
-each: lda SPC,x
-  beq next
-  sta CC
-  lda SPR,x
-  sta CR
-  jsr APLACED
-  cmp #K_SPRING
-  bne next
-  jsr ACOVERED       \ the cell, cover and queue helpers keep X
-  ldy SPT,x
-  lda ASPRING_LOOKS,y
-  cmp MT
-  beq next
-  ldy COVER
-  bmi visible
-  sta ABUNDER,y
-  bpl next
-visible: pha
-  lda QCOUNT
-  cmp #32
-  bcs full
-  pla
-  ldy #43
-  sta (LISTP),y
-  lda CC
-  jsr AQUEUE_CELL
-next: inx
-  cpx SPN
-  bcc each
-  rts
-full: pla
-  rts
+  .fast DRAW-SPRINGS r3-areas-cold.fth rts
 END-CODE
 CODE ACOLD \ behind the creatures' turn, also a door for the game. X stays
   txa

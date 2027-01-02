@@ -12,52 +12,14 @@ E8 CONSTANT IT_BOMB
 71DA CONSTANT IG_COUNT
 F8 CONSTANT IT_LOOSEROPE \ a rope that nobody threw: it lies there. For the items' code
 7F37 CONSTANT AFLUNG   \ for GB_AFTER of game-beasts.fth: bit 0 a thing was thrown, bit 7 money was stolen
-CODE ALADDERS \ carry set: the 9 x 7 pixels at (x+4, y+8) touch something to climb
-  lda #8
-  jsr row
-  bcs out
-  lda MYL              \ the lower row only if it is another one
-  and #15
-  cmp #2
-  bcc no
-  cmp #8
-  bcs no
-  lda #14
-row: sta MC0
-  tay
-  lda #4
-  jsr AKIND
-  tay
-  lda ALADDER,y
-  beq second
-  bpl yes
-  lda MXL              \ a vine is 13 wide, from its second column on
-  clc
-  adc #4
-  and #15
-  cmp #14
-  bcc yes
-second: lda MXL
-  and #15
-  cmp #4               \ x + 12 is in the same cell as x + 4
-  bcc no
-  cmp #12
-  bcs no
-  lda #12
-  ldy MC0
-  jsr AKIND
-  tay
-  lda ALADDER,y
-  beq no
-  bpl yes
-  lda MXL
-  and #15
-  cmp #4               \ its first column only
-  beq no
-yes: sec
+CODE ALADDERS_RULE
+  .fast FIND-CLIMBABLE r3-areas-monkey.fth rts
+END-CODE
+CODE ALADDERS
+  jsr ALADDERS_RULE
+  lda MR1
+  lsr a
   rts
-no: clc
-out: rts
 END-CODE
 CODE AVINE \ carry set: a vine at (x + 8, y + A), which is 13 wide, from the second column of its cell on
   tay
@@ -135,183 +97,18 @@ CODE THROW_TURN \ carry set: it looks for a thing in this step, every fourth
 yes: sec
   rts
 END-CODE
-CODE THROW_FINDS \ carry set: X = a thing that touches it, until AITSELF; MDXL, MDYL = its place - ours
-  lda #0
-  sta MSGX             \ first those that the items' code has listed, in the order of its list, then new ones
-loop: ldy MSGX
-  cpy IG_COUNT
-  bcs new
-  inc MSGX
-  ldx IG_ORDER,y
-  lda OFL,x            \ in play, no creature
-  and #3
-  cmp #1
-  bne loop
-  beq thing
-new: ldx #$40
-  stx MSGX
-more: dec MSGX
-  bmi end
-  ldx MSGX
-  lda OFL,x
-  and #$13
-  cmp #1
-  beq thing
-  bne more
-next: lda OFL,x
-  and #16              \ listed?
-  beq more
-  bne loop
-end: ldx AMINE
-  clc
-  rts
-thing: cpx IG_HELD    \ not what he holds: oMonkey.gml 360
-  beq next
-  ldy OTYPE,x
-  beq next
-  tya
+APIC CONSTANT MONKEY_PICTURES
+CODE THROW_FINDS_RULE
+  .fast FIND-THROWABLE r3-areas-monkey.fth rts
+END-CODE
+CODE THROW_FINDS
+  jsr THROW_FINDS_RULE
+  lda MROW
   lsr a
-  lsr a
-  lsr a
-  sta MT
-  tya
-  and #7
-  tay
-  lda MBIT,y
-  ldy MT
-  and AITEMS,y
-  beq next
-  sec                  \ x - ours: -16 .. 31
-  lda OXL,x
-  sbc MXL
-  tay
-  lda OXH,x
-  sbc MXH
-  beq xr
-  cmp #$FF
-  bne next
-  cpy #$F0
-  bcc next
-  bcs xok
-xr: cpy #32
-  bcs next
-xok: sty MDXL
-  sec
-  lda OYL,x
-  sbc MYL
-  tay
-  lda OYH,x
-  sbc MYH
-  beq yr
-  cmp #$FF
-  bne next
-  cpy #$F0
-  bcc next
-  bcs yok
-yr: cpy #32
-  bcs next
-yok: sty MDYL
-  jsr touches
-  bcc next
   rts
-no: clc
-  rts
-touches: lda OHEIGHT,x \ how much of it is above its middle: half, but some kinds have 0, 2 or 4
-  cmp #$D              \ 13 and 14 high: 5 and 6
-  bcc even
-  cmp #$F
-  bcs even
-  sbc #1               \ and the borrow
-even: lsr a
-  sta MT
-  lda OTYPE,x
-  cmp #$F9             \ the fire frog's bomb
-  bne kinds
-  lda #4
-  bne set
-kinds:
-  ldy #7
-odd: lda oddkinds,y
-  cmp OTYPE,x
-  beq is
-  dey
-  bpl odd
-  bmi top
-is: lda #0
-  cpy #4
-  bcc set
-  lda #2
-set: sta MT
-top: lda MDYL          \ its upper edge - ours, its lower one
-  sec
-  sbc MT
-  sta MT2
-  ldy AMINE
-  lda APIC,y
-  tay
-  lda APY,y            \ upper edge of the picture - 7
-  clc
-  adc #7
-  sta MT
-  lda MT2              \ their upper edge < our lower one: MT2 < y + h
-  sec
-  sbc MT
-  sec
-  sbc APH,y
-  sec
-  sbc #2
-  bpl no
-  lda MT2
-  clc
-  adc OHEIGHT,x
-  clc                  \ y < MT2 + height
-  sbc MT
-  bmi no
-  lda OWIDTH,x
-  lsr a
-  sta MT
-  lda MDXL
-  sec
-  sbc MT
-  sta MT2
-  sec
-  sbc APX,y
-  sec
-  sbc APW,y
-  sec
-  sbc #2
-  bpl no
-  lda OWIDTH,x
-  and #$FE
-  clc
-  adc MT2
-  clc
-  sbc APX,y
-  bmi no
-  sec
-  rts
-oddkinds: .byte $0C $1D $0B $37 $20 $1F $0D $1E
 END-CODE
 CODE ASITS \ its place is his place and AR0, AR1; it looks where he does. In the slot only, see AAGAIN
-  ldy AREC
-  clc
-  lda AR0,y            \ both are negative
-  adc H_X
-  sta OXL,x
-  lda H_X+1
-  adc #$FF
-  sta OXH,x
-  clc
-  lda AR1,y
-  adc H_Y
-  sta OYL,x
-  lda H_Y+1
-  adc #$FF
-  sta OYH,x
-  lda OSTATUS,x
-  ora #2
-  sta OSTATUS,x
-  rts
+  .fast MONKEY-RIDES r3-areas-monkey.fth rts
 END-CODE
 CODE ATOSSES \ A = kind: a thing at its place, with the speed MSGX, MSGY. Carry set: X = the thing, until AITSELF
   jsr ALOOT

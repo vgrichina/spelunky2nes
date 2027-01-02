@@ -91,18 +91,17 @@ CODE APLACED \ MP = the cell above and to the left of CC, CR; A, CKIND = its kin
 END-CODE
 CODE TIMES16 \ A -> A, Y = low, high byte of 16 * A
   sta MT
-  lda #0
-  sta MT2
+  lsr a
+  lsr a
+  lsr a
+  lsr a
+  tay
   lda MT
   asl a
-  rol MT2
   asl a
-  rol MT2
   asl a
-  rol MT2
   asl a
-  rol MT2
-  ldy MT2
+  clc
   rts
 END-CODE
 CODE ASTANDS \ X = number of a cell next to it, see OFFSET: carry set if it is solid, or a push block covers its first pixel. X stays
@@ -554,8 +553,6 @@ CODE ACHECK \ CC, CR: does it stay? If not, it and later those around it
   .fast SETTLES cell-rule.fth rts   \ the rule: forth/stitch/cell-rule.fth
 END-CODE
 CODE AFALLEN \ the ice caves have no floor below the last row: who is there is gone, and it is nobody's kill
-  txa
-  pha
   lda ROWS
   jsr TIMES16
   sta PX
@@ -591,65 +588,29 @@ next: ldy TI
   jmp loop
 end: lda COUNT
   sta MCOUNT
-  pla
-  tax
   rts
 END-CODE
-CODE AREA_AFTER \ after all creatures: what has lost its hold
+FAST-WORDS rare-areas-cells.fth
+CODE AREA_AFTER \ after all creatures: settle cells that lost support
   stx ADSP
-  lda ROWS
-  cmp #43              \ level 16: see AREA_CELLS
-  bcc low
+  .fast CELLS-AFTER r3-areas-cells.fth ldx ADSP
   rts
-low: lda AREA_NUMBER
-  cmp #2
-  bne inside
-  jsr AFALLEN
-inside: txa
-  pha
-  lda QCOUNT           \ as IG_LOOK: so many that the ring may have gone round
-  cmp #26
-  bcc ring
-  jsr ASCAN
-  jmp ours
-ring: ldy ASEEN
-  cpy QTAIL
-  beq ours
-  lda QUEUE,y
-  bpl skip             \ only its picture
-  and #127
-  sta CC
-  lda QUEUE+1,y
-  sta CR
-  jsr APLACED
-  beq opened
-  cmp #K_WATER
-  bne skip
-opened: jsr APUSH
-skip: lda ASEEN
+further:  ldx SCANC
+  inx
+  cpx #42
+  bcc same
+  inc SCANR
+  lda SCANR
   clc
-  adc #2
-  and #63
-  sta ASEEN
-  jmp ring
-ours: lda #3
-  sta COUNT
-one: lda AQCOUNT
-  beq whole
-  lda QCOUNT
-  cmp #24
-  bcs whole
-  ldy AQHEAD
-  lda QCOL,y
-  sta NC
-  lda QROW,y
-  sta NR
-  iny
-  cpy #48
-  bcc head
-  ldy #0
-head: sty AQHEAD
-  dec AQCOUNT
+  adc #1
+  cmp ROWS
+  bcc begins
+  lda #0
+  sta SCANR
+begins: ldx #0
+same: stx SCANC
+  rts
+neighbors:
   ldx #0
 near: stx TI
   lda NC
@@ -665,28 +626,6 @@ near: stx TI
   inx
   cpx #5
   bne near
-  dec COUNT
-  bne one
-whole:
-  .fast RESCAN-CELLS rare-areas-cells.fth lda QTAIL
-  sta ASEEN
-  pla
-  tax
-  rts
-further: ldx SCANC
-  inx
-  cpx #42
-  bcc same
-  inc SCANR
-  lda SCANR
-  clc
-  adc #1
-  cmp ROWS
-  bcc begins
-  lda #0
-  sta SCANR
-begins: ldx #0
-same: stx SCANC
   rts
 END-CODE
 
@@ -982,151 +921,9 @@ nofloor: clc
 yes: sec
   rts
 END-CODE
-CODE SPEARS_NEAR \ X = damsel, stays. BLOCKSLEFT = how many spears touch her; of the nearest: HIGH = steps left, SIDES = her way
-  stx TI
-  lda #0
-  sta BLOCKSLEFT         \ any spear overlapping the small collision box
-  lda #4
-  sta TY+1              \ nearest squared distance, initially 1024
-  lda #0
-  sta TY
-  ldx #0
-loop: cpx TCOUNT
-  bcs ready
-  lda TSTATE,x
-  and #63
-  cmp #20
-  bcc next
-  sta COUNT
-  lda TCOL,x
-  beq next
-  ldy TSTATE,x
-  bmi left
-  clc
-  adc #1
-  bne axes
-left: sec
-  sbc #1
-axes:
-  jsr TIMES16
-  sty TX+1
-  ldy TI
-  sec
-  sbc OXL,y
-  sta PX
-  lda TX+1
-  sbc OXH,y
-  sta TX+1
-  lda PX
-  clc
-  adc #32
-  cmp #64
-  bcs next
-  lda PX
-  clc
-  adc #32
-  lda TX+1
-  adc #0
-  bne next
-  lda TROW,x
-  jsr TIMES16
-  sty TX+1
-  ldy TI
-  sec
-  sbc OYL,y
-  sta PX+1
-  lda TX+1
-  sbc OYH,y
-  sta TX+1
-  lda PX+1
-  clc
-  adc #32
-  cmp #64
-  bcs next
-  lda PX+1
-  clc
-  adc #32
-  lda TX+1
-  adc #0
-  bne next
-  lda PX+1              \ spear y - damsel y: [-17,3] puts the sprite in her box
-  clc
-  adc #17
-  cmp #21
-  bcs distance
-  lda #50
-  sec
-  sbc COUNT
-  tay
-  lda REACH,y
-  beq distance
-  sta TX
-  lda PX
-  ldy TSTATE,x
-  bpl narrow
-  clc
-  adc #16
-  sec
-  sbc TX
-narrow: clc
-  adc #3
-  cmp #7
-  bcc overlap
-  bpl distance
-  clc
-  adc TX
-  beq distance
-  bmi distance
-overlap: inc BLOCKSLEFT
-distance: lda PX
-  jsr square
-  lda $5205
-  sta PY
-  lda $5206
-  sta PY+1
-  lda PX+1
-  jsr square
-  clc
-  lda $5205
-  adc PY
-  sta PY
-  lda $5206
-  adc PY+1
-  sta PY+1
-  cmp TY+1
-  bcc closer
-  bne next
-  lda PY
-  cmp TY
-  bcc closer
-  bne next
-  lda COUNT
-  cmp HIGH             \ the older spear was made first
-  bcs next
-closer: lda COUNT
-  sta HIGH
-  lda PY
-  sta TY
-  lda PY+1
-  sta TY+1
-  lda #4
-  bit PX
-  bmi side
-  lda #$FC
-side: sta SIDES
-next: inx
-  bne loop
-
-ready: ldx TI
-  rts
-square: bpl multiply
-  eor #$FF
-  clc
-  adc #1
-multiply:
-  sta $5205
-  sta $5206
-  rts
+MROW CONSTANT LADY_TRAP_INDEX
+CODE SPEARS_NEAR \ count overlaps and choose the nearest spear
+  .fast LADY-SPEARS r3-areas-spears.fth rts
 END-CODE
 CODE LETS_HER_GO
   cpx MHOLDS
@@ -1162,68 +959,8 @@ caveman: lda #$90
 keeper: lda #$97
   rts
 END-CODE
-CODE AINLINE \ X = 0 enemy, 1 thing, 2 block; PX, PY = its distance from the trap + 72, 0 to 144: is it the nearest of its kind so far, and in line?
-  sec
-  lda PY
-  sbc #72
-  sta PY
-  sec
-  lda PX
-  sbc #72
-  sta PX
-  bpl p1
-  eor #$FF
-  clc
-  adc #1
-p1: sta MAX
-  lda PY
-  bpl p2
-  eor #$FF
-  clc
-  adc #1
-p2: sta MAY
-  jsr MSQUARE
-  sta MT2
-  cmp LEASTH,x
-  bcc nearer
-  bne no
-  lda MT
-  cmp LEASTL,x
-  bcs no
-nearer: lda MT2
-  sta LEASTH,x
-  lda MT
-  sta LEASTL,x
-  lda #0
-  sta LINE,x
-  cpx #1               \ the place of a thing is its middle
-  bne middle
-  lda PX
-  sec
-  sbc #8
-  sta PX
-  lda PY
-  sec
-  sbc #8
-  sta PY
-middle: lda PY
-  clc
-  adc #3
-  cmp #7
-  bcs no
-  lda PX
-  clc
-  adc #63
-  bmi no
-  cmp #127
-  beq no
-  cmp #63
-  beq no
-  lda #1
-  bcc side
-  lda #2
-side: sta LINE,x
-no: rts
+CODE AINLINE
+  .fast NEARER-IN-LANE r3-areas-spears.fth rts
 END-CODE
 CODE ALISTS \ those that a trap near the view can have before it, in the order of the slots
   lda WIN+2

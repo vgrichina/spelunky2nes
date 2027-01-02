@@ -31,19 +31,6 @@ out: lda #1
   rts
 END-CODE
 \ --- which picture of the hero ---
-CODE SIZE16 \ A = low, Y = high of a signed number -> TEMP, A = high of its size
-  sta TEMP
-  tya
-  bpl plus
-  lda #0
-  sec
-  sbc TEMP
-  sta TEMP
-  tya
-  eor #$FF
-  adc #0
-plus: rts
-END-CODE
 GX 1 + CONSTANT GX_HIGH
 GY 1 + CONSTANT GY_HIGH
 CODE WHOA? \ carry set if there is nothing solid at x-2, y+9
@@ -97,69 +84,17 @@ CODE SPEED8 \ A = speed below 1
   sta ANIMSPEED+1
   rts
 END-CODE
-CODE RUNSPEED \ 0.1 + a tenth of GY: 1/16 + 1/32 + 1/256
-  lda GY+1
-  sta GTMP
-  lda GY
-  .rep 4
-  lsr GTMP
-  ror a
-  .end
-  sta TEMP
-  lsr a
-  clc
-  adc TEMP
-  clc
-  adc GY+1
-  clc
-  adc #26
-  jmp SPEED8
+GY CONSTANT SPEED_SIDE
+FAST-WORDS gamea-pose.fth
+CODE RUNSPEED
+  .fast RUN-ANIMATION-SPEED r3-game-pose.fth rts
 END-CODE
-CODE CLIMBSPEED \ 0.4 of the bigger speed: 1/4 + 1/8 + 1/32, at most 1
-  lda H_VY
-  ldy H_VY+1
-  jsr SIZE16
-  sta GTMP
-  cmp GY+1
-  bcc other
-  bne mine
-  lda TEMP
-  cmp GY
-  bcs mine
-other: lda GY
-  sta TEMP
-  lda GY+1
-  sta GTMP
-mine: lda GTMP
-  cmp #2
-  bcs one
-  lsr GTMP
-  ror TEMP
-  lsr TEMP
-  lda TEMP
-  lsr a
-  pha
-  lsr a
-  lsr a
-  sta GTMP
-  pla
-  clc
-  adc TEMP
-  clc
-  adc GTMP
-  jmp SPEED8
-one: lda #$FF
-  jmp SPEED8
+CODE CLIMBSPEED
+  .fast CLIMB-ANIMATION-SPEED r3-game-pose.fth rts
 END-CODE
 ANIMAT 1 + CONSTANT AT_HIGH
-CODE SPEED_ACROSS \ GY = the size of his speed along x
-  lda H_VX
-  ldy H_VX+1
-  jsr SIZE16
-  sta GY+1
-  lda TEMP
-  sta GY
-  rts
+CODE SPEED_ACROSS
+  .fast ACROSS-SPEED r3-game-pose.fth rts
 END-CODE
 CODE AT_EDGE \ as WHOA?, keeps the high byte of GY
   lda GY+1
@@ -189,57 +124,12 @@ END-CODE
 CODE CHOOSE_POSE
   .fast POSES pose.fth rts   \ the rule: forth/stitch/pose.fth
 END-CODE
+H_VX CONSTANT HERO_SPEED_LO
+H_VX 1 + CONSTANT HERO_SPEED_HI
+TEMP CONSTANT T0
 CODE POSE
   stx XSAVE
-  jsr CHOOSE_POSE
-  ldy ANIM
-  lda HHERO
-  cmp #1
-  beq damsel
-  cmp #2
-  beq tunnel
-  jmp ordinary
-damsel: lda DAMSEL_ANIMS,y
-  jmp costume
-tunnel: lda TUNNEL_ANIMS,y
-costume: tay
-ordinary:
-  lda #$FF
-  sta HERO_HEAD_FRAME
-  lda ANIM_PAGE,y
-  sta HERO_FRAME_PAGE
-  lda ANIMAT+1
-wrap: cmp ANIM_LENGTH,y
-  bcc fits
-  sbc ANIM_LENGTH,y
-  bcs wrap
-fits: sta ANIMAT+1
-  clc
-  adc ANIM_START,y
-  tay
-  lda HERO_FRAME_PAGE
-  bne extra
-  lda ANIM_PRIMARY_HEADS,y
-  sta HERO_HEAD_FRAME
-  lda ANIM_FRAMES,y
-  jmp remembered
-extra: lda ANIM_HEAD_FRAMES,y
-  sta HERO_HEAD_FRAME
-  lda ANIM_EXTRA_FRAMES,y
-remembered:
-  sta FRAMENO
-  .fast ADVANCE-POSE gamea-pose.fth ldy #0
-  ldx H_VX+1
-  cpx #2
-  bcc slow
-  cpx #$FE
-  bcc fast
-  bne slow
-  lda H_VX
-  bne slow
-fast: iny
-slow: sty WASFAST
-  ldx XSAVE
+  .fast ANIMATE-HERO r3-game-pose.fth ldx XSAVE
   rts
 END-CODE
 SHOW

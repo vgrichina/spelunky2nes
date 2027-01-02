@@ -4,6 +4,10 @@
 \ To all others its body of 28 x 32 is four push blocks of 16 x 16 that overlap, always the last four of H_BLOCKS.
 \ While it moves they are taken out, so it never meets itself.
 HEX
+FAST-WORDS mobs-boulder.fth
+FAST-WORDS mobs-position.fth
+FAST-WORDS mobs-rock.fth
+FAST-WORDS mobs-contact.fth
 \ zero page 20-2B: its state, copied in and out by the fixed side, forth/forth/mobs-rock.fth. 00-03: left and upper edge
 20 CONSTANT BLX        \ middle
 22 CONSTANT BLY
@@ -23,8 +27,9 @@ B CONSTANT CHI
 C CONSTANT CNOW
 D CONSTANT CLINE
 E CONSTANT RKB         \ a push block: x, y
+10 CONSTANT RKB_Y
 12 CONSTANT RKLEFT
-17 CONSTANT RKDX
+37 CONSTANT RKDX
 34 CONSTANT RKDY       \ 18, 19 are MP
 1A CONSTANT RKAX       \ 0: x, 2: y
 1B CONSTANT RKR
@@ -36,11 +41,12 @@ E CONSTANT RKB         \ a push block: x, y
 31 CONSTANT RKN1
 32 CONSTANT RKQ
 33 CONSTANT RKQ1
+36 CONSTANT RK_WAS_NEAR
+38 CONSTANT RK_HIT
+39 CONSTANT RK_INDEX
+3A CONSTANT RK_TRAVEL
 35 CONSTANT RKNUM      \ how many push blocks are near, and 4 * their numbers in the creatures' room for the same, free between their steps.
 \ In reach they are at most 20: that many of 16 x 16 fit side by side into 76 x 86
-CODE RKSIZE
-  .byte 28 0 32 0
-END-CODE
 CODE RKFLAGS \ A = column, Y = row -> A = flags of the cell, solid outside. X stays
   cmp $A3
   bcs outside
@@ -68,28 +74,6 @@ CODE RKCOL \ low byte of MT:MT2 divided by 16
   .end
   rts
 END-CODE
-CODE RKCELLS \ X = 0 or 2: CLO, CHI = the cells that it covers in that direction
-  lda 0,x
-  sta MT
-  lda 1,x
-  sta MT2
-  jsr RKCOL
-  sta CLO
-  lda 0,x
-  clc
-  adc RKSIZE,x
-  sta MT
-  lda 1,x
-  adc #0
-  sta MT2
-  lda MT
-  bne n
-  dec MT2
-n: dec MT
-  jsr RKCOL
-  sta CHI
-  rts
-END-CODE
 CODE RKLOAD \ Y = 4 * block: RKB = its place. X, Y stay
   lda H_BLOCKS,y
   sta RKB
@@ -100,246 +84,6 @@ CODE RKLOAD \ Y = 4 * block: RKB = its place. X, Y stay
   lda H_BLOCKS+3,y
   sta RKB+3
   rts
-END-CODE
-CODE RKNEAR \ those that a step can meet: x -24 .. 36 and y -27 .. 43 from the edges, for up to 7 pixels aside and 8 down
-  lda #0
-  sta RKNUM
-  ldx H_BLOCKCOUNT
-  beq out
-  tay
-loop: sec
-  lda H_BLOCKS,y
-  sbc MXL
-  sta MT
-  lda H_BLOCKS+1,y
-  sbc MXH
-  sta MT2
-  clc
-  lda MT
-  adc #24
-  sta MT
-  lda MT2
-  adc #0
-  bne next
-  lda MT
-  cmp #61
-  bcs next
-  sec
-  lda H_BLOCKS+2,y
-  sbc MYL
-  sta MT
-  lda H_BLOCKS+3,y
-  sbc MYH
-  sta MT2
-  clc
-  lda MT
-  adc #27
-  sta MT
-  lda MT2
-  adc #0
-  bne next
-  lda MT
-  cmp #71
-  bcs next
-  stx RKSTOP
-  ldx RKNUM
-  tya
-  sta MNBX,x
-  inc RKNUM
-  ldx RKSTOP
-next: iny
-  iny
-  iny
-  iny
-  dex
-  bne loop
-out: rts
-END-CODE
-CODE RKACROSS \ carry clear: block and boulder share pixels in the direction X, 0 or 2. X, Y stay
-  clc                  \ block + 15 - edge must be 0 .. size + 14
-  lda RKB,x
-  adc #15
-  sta MT
-  lda RKB+1,x
-  adc #0
-  sta MT2
-  sec
-  lda MT
-  sbc 0,x
-  sta MT
-  lda MT2
-  sbc 1,x
-  bne no
-  lda RKSIZE,x
-  clc
-  adc #14
-  cmp MT
-  bcc no
-  clc
-  rts
-no: sec
-  rts
-END-CODE
-CODE RKFREE \ A = pixels, signed, X = 0 for x, 2 for y: EDS = how far it can go
-  stx RKAX
-  ldy #0
-  cmp #0
-  bpl plus
-  dey
-  eor #$FF
-  clc
-  adc #1
-plus: sty EDD
-  sta EDN
-  sta EDS
-  cmp #0
-  bne go
-  rts
-go: lda EDD
-  bne before
-  clc
-  lda 0,x
-  adc RKSIZE,x
-  sta EDG
-  lda 1,x
-  adc #0
-  sta EDG+1
-  jmp cells
-before: sec
-  lda 0,x
-  sbc #1
-  sta EDG
-  lda 1,x
-  sbc #0
-  sta EDG+1
-cells: txa
-  eor #2
-  tax
-  jsr RKCELLS
-  lda #0
-  sta EDK
-  lda EDG+1
-  sta MT2
-  lda EDG
-  .rep 4
-  lsr MT2
-  ror a
-  .end
-  sta CLINE
-line: lda CLO
-  sta CNOW
-cell: ldx RKAX
-  beq wide
-  lda CNOW
-  ldy CLINE
-  jmp ask
-wide: lda CLINE
-  ldy CNOW
-ask: jsr RKFLAGS
-  lsr a
-  bcs wall
-  lda CNOW
-  cmp CHI
-  beq further
-  inc CNOW
-  jmp cell
-further: lda EDK        \ to the next line of cells: only for the first is it less than 16
-  bne sixteen
-  lda EDG
-  and #15
-  ldy EDD
-  bne back
-  eor #15
-back: clc
-  adc #1
-  jmp add
-sixteen: clc
-  adc #16
-add: sta EDK
-  cmp EDN
-  bcs blocks
-  lda EDD
-  bne up
-  inc CLINE
-  jmp line
-up: dec CLINE
-  jmp line
-wall: lda EDK
-  sta EDS
-blocks: ldy RKNUM
-  beq done
-  sty RKLEFT
-block: ldx RKLEFT
-  ldy MNBX-1,x
-  lda RKAX
-  eor #2
-  tax
-  jsr RKLOAD
-  jsr RKACROSS
-  bcs next
-  ldx RKAX
-  lda EDD
-  bne above
-  sec                  \ block - line
-  lda RKB,x
-  sbc EDG
-  sta MT
-  lda RKB+1,x
-  sbc EDG+1
-  jmp far
-above: clc              \ line - block - 15
-  lda EDG
-  sbc RKB,x
-  sta MT
-  lda EDG+1
-  sbc RKB+1,x
-  sta MT2
-  sec
-  lda MT
-  sbc #14
-  sta MT
-  lda MT2
-  sbc #0
-far: beq near
-  cmp #$FF
-  bne next
-  lda MT
-  cmp #$F1
-  bcc next
-  lda #0
-  sta MT
-near: lda MT
-  cmp EDS
-  bcs next
-  sta EDS
-next: dec RKLEFT
-  bne block
-done: ldx RKAX
-  rts
-END-CODE
-CODE RKMOVE \ X = 0 or 2: moved by EDS
-  lda EDS
-  beq out
-  sta BLMOVED
-  lda EDD
-  bne less
-  clc
-  lda 0,x
-  adc EDS
-  sta 0,x
-  bcc out
-  inc 1,x
-out: rts
-less: sec
-  lda 0,x
-  sbc EDS
-  sta 0,x
-  bcs out
-  dec 1,x
-  rts
-END-CODE
-CODE RKBRAKE \ 0.1 less in the direction of RKDX, and below 1 nothing
-  .fast ROCK-BRAKE mobs-boulder.fth rts
 END-CODE
 CODE RKDIV \ RKQ = RKN / A, rounded, half up
   sta MT
@@ -374,215 +118,27 @@ no: dey
   bne bit1
   rts
 END-CODE
-CODE RKTIMES \ RKN = the speed A (high), Y (low), not negative, times X
-  sta MT2
-  sty MT
-  lda #0
-  sta RKN
-  sta RKN+1
-add: clc
-  lda RKN
-  adc MT
-  sta RKN
-  lda RKN+1
-  adc MT2
-  sta RKN+1
-  dex
-  bne add
-  rts
-END-CODE
-CODE RKCRUSH \ rolling at 1 or more: walls and push blocks before it break, but not those lower than 13 under its middle
-  lda RKDX
-  bmi left
-  bne right
-out: rts
-right: lda BLVX+1
-  beq out
-  clc                  \ the pixels that it is going to cover
-  lda MXL
-  adc #28
-  sta RKN
-  lda MXH
-  adc #0
-  sta RKN+1
-  lda RKDX
-  jmp sweep
-left: lda BLVX+1
-  cmp #$FF
-  bne fast
-  lda BLVX
-  bne out
-fast: clc
-  lda MXL
-  adc RKDX
-  sta RKN
-  lda MXH
-  adc #$FF
-  sta RKN+1
-  lda #0
-  sec
-  sbc RKDX
-sweep: sta RKSTOP      \ how many
-  .fast ROCK-CRUSH-CELLS mobs-boulder.fth row: lda CLO
-  sta RKC
-cell: ldy RKR
-  jsr RKFLAGS
-  and #3               \ solid, and it breaks
-  cmp #3
-  bne keeps
+CODE RK_BREAK \ break the cell at RKC, RKR
   lda RKC
-  ldy RKR
-  jsr break
-  inc BLMOVED
-  jsr RKBRAKE
-keeps: lda RKC
-  cmp RKC1
-  beq ends
-  inc RKC
-  lda RKC
-  jmp cell
-ends: lda RKR
-  cmp RKR1
-  beq blocks
-  inc RKR
-  jmp row
-blocks: ldx RKNUM       \ those that move
-  beq all
-  ldx #0
-block: stx CNOW         \ 4 * the number of this one
-  lda H_BLOCKCOUNT
-  asl a
-  asl a
-  cmp CNOW
-  beq all
-  txa
-  tay
-  jsr RKLOAD
-  ldx #2
-  jsr RKACROSS
-  bcs next
-  sec                  \ its upper edge at most 29 under ours
-  lda RKB+2
-  sbc MYL
-  sta MT
-  lda RKB+3
-  sbc MYH
-  bmi high
-  bne next
-  lda MT
-  cmp #30
-  bcs next
-high: clc               \ block + 15 - first pixel: 0 .. pixels + 14
-  lda RKB
-  adc #15
-  sta MT
-  lda RKB+1
-  adc #0
-  sta MT2
-  sec
-  lda MT
-  sbc RKN
-  sta MT
-  lda MT2
-  sbc RKN+1
-  bne next
-  lda RKSTOP
-  clc
-  adc #14
-  cmp MT
-  bcc next
-  ldx CNOW
-  jsr drop
-  inc BLMOVED
-  jsr RKBRAKE
-  ldx CNOW
-  jmp block
-next: lda CNOW
-  clc
-  adc #4
-  tax
-  jmp block
-all: rts
-break: sta $7210        \ for IG_FAR of the items' code: ALTAR_BREAK and ALTAR_DROP in bank 29, item-altar.fth
-  sty $7211
+  sta $7210
+  lda RKR
+  sta $7211
   lda #$9D
   ldy #$F6
   jmp (BLBREAK)
-drop: stx $7210
+END-CODE
+CODE RK_DROP \ remove the block at offset CNOW
+  lda CNOW
+  sta $7210
   lda #$9D
   ldy #$F3
   jmp (BLDROP)
 END-CODE
-CODE RKHERO \ who has it over his middle dies
-  lda H_DEAD
-  bne out
-  sec
-  lda H_X
-  sbc MXL
-  tay
-  lda H_X+1
-  sbc MXH
-  bne out
-  cpy #28
-  bcs out
-  sec
-  lda H_Y
-  sbc MYL
-  tay
-  lda H_Y+1
-  sbc MYH
-  bne out
-  cpy #32
-  bcs out
-  .fast BOULDER-HITS mobs-contact.fth rts
-out: rts
+CODE RKBODY
+  .fast ROCK-BODY r3-mobs-boulder.fth rts
 END-CODE
-CODE RKX
-  .byte 0 12 0 12
-END-CODE
-CODE RKY
-  .byte 0 0 16 16
-END-CODE
-CODE RKBODY \ its four blocks, at the end of the list
-  lda H_BLOCKCOUNT
-  asl a
-  asl a
-  tax
-  ldy #3
-four: clc
-  lda MXL
-  adc RKX,y
-  sta H_BLOCKS,x
-  lda MXH
-  adc #0
-  sta H_BLOCKS+1,x
-  clc
-  lda MYL
-  adc RKY,y
-  sta H_BLOCKS+2,x
-  lda MYH
-  adc #0
-  sta H_BLOCKS+3,x
-  inx
-  inx
-  inx
-  inx
-  inc H_BLOCKCOUNT
-  dey
-  bpl four
-  rts
-END-CODE
-CODE RKEDGES \ from the middle to the edges
-  .fast BOULDER-EDGES mobs-position.fth rts
-END-CODE
-CODE RKBUILD \ put a new boulder's blocks in the list
-  txa
-  pha
-  jsr RKEDGES
-  jsr RKBODY
-  pla
-  tax
-  rts
+CODE RKBUILD
+  .fast BOULDER-PARTS r3-mobs-boulder.fth rts
 END-CODE
 LIST: BOULDER_BIRTH \ BLX, BLY: a new one, at rest
   0 DUP BLVX ! DUP BLVY ! BLROLL C! RKBUILD ;
@@ -590,303 +146,18 @@ CODE RKNEGATE
   .fast ROCK-REVERSE mobs-boulder.fth rts
 END-CODE
 CODE RKHEADLEFT \ carry set if the hero is left of the boulder's middle
-  lda H_X
-  sec
-  sbc MXL
-  tay
-  lda H_X+1
-  sbc MXH
-  bmi left
-  bne right
-  cpy #14
-  bcs right
-left: sec
-  rts
-right: clc
-  rts
-END-CODE
-CODE RKROLLS \ roll on the ground
-  .fast ROCK-ROLL mobs-boulder.fth rts
-END-CODE
-CODE RKSIDES \ turn at the sides with all its speed
-  .fast ROCK-SIDES mobs-boulder.fth rts
-END-CODE
-CODE RKHIT \ RKN = x, RKQ = y of a box, RKSTOP, EDN = its width and height less 1: carry set if something solid is in it
-  .fast ROCK-HIT-CELLS mobs-boulder.fth row: lda CLO
-  sta CNOW
-cell: lda CNOW
-  ldy RKR
-  jsr RKFLAGS
-  lsr a
-  bcs out
-  lda CNOW
-  cmp CHI
-  beq down
-  inc CNOW
-  bne cell
-down: lda RKR
-  cmp RKR1
-  beq blocks
-  inc RKR
-  bne row
-blocks: ldx RKNUM
-  beq none
-block: ldy MNBX-1,x
-  jsr RKLOAD
-  sec                  \ box - block: -(size - 1) .. 15
-  lda RKN
-  sbc RKB
-  sta MT
-  lda RKN+1
-  sbc RKB+1
-  sta MT2
-  lda RKSTOP
-  jsr within
-  bcc next
-  sec
-  lda RKQ
-  sbc RKB+2
-  sta MT
-  lda RKQ+1
-  sbc RKB+3
-  sta MT2
-  lda EDN
-  jsr within
-  bcs out
-next: dex
-  bne block
-none: clc
-out: rts
-within: sta CLINE
-  clc
-  adc MT
-  sta MT
-  lda MT2
-  adc #0
-  beq near
-  clc
-  rts
-near: lda CLINE
-  clc
-  adc #15
-  cmp MT
-  rts
-END-CODE
-CODE RKNUDGE \ nothing is under its middle: a pixel away from the side where something is, if there is nothing on the other one
-  .fast ROCK-UNDER-MIDDLE mobs-boulder.fth jsr RKHIT
-  bcs out
-  .fast ROCK-UNDER-RIGHT mobs-boulder.fth jsr RKHIT
-  lda #0
-  rol a
-  sta RKLEFT
-  .fast ROCK-UNDER-LEFT mobs-boulder.fth jsr RKHIT
-  bcs left
-  lda RKLEFT
-  beq out
-  inc BLMOVED
-  lda MXL
-  bne low
-  dec MXH
-low: dec MXL
-out: rts
-left: lda RKLEFT
-  bne out
-  inc BLMOVED
-  inc MXL
-  bne out
-  inc MXH
+  .fast ROCK-HEAD-DIRECTION r3-mobs-boulder.fth cmp #1
   rts
 END-CODE
 7ED4 CONSTANT RKVALID  \ DYN_GRID_VALID, DYN_GRID, OFFGRID_COUNT and GRID_EPOCH of the engine. OFFGRID_BITS is MCROOKED
 7EC4 CONSTANT RKBINS
 6906 CONSTANT RKCOUNT
 64A CONSTANT RKEPOCH
-CODE RKGRID \ it has moved, and that is all: what BLOCKS_REBUILD would do. If one of its blocks has come into a new field of 128 x 64: BLOCKS_REBUILD does it.
-  \ A field that it has left stays marked until then: a mark says only that a look at the blocks is needed
-  lda RKVALID
-  beq full
-  lda #4
-  sta RKLEFT
-  lda H_BLOCKCOUNT
-  asl a
-  asl a
-  tax
-part: dex
-  dex
-  dex
-  dex
-  lda H_BLOCKS+3,x
-  asl a
-  asl a
-  sta MT
-  lda H_BLOCKS+2,x
-  rol a
-  rol a
-  rol a
-  and #3
-  ora MT
-  sta MT
-  lda H_BLOCKS,x
-  asl a
-  lda H_BLOCKS+1,x
-  rol a
-  tay
-  lda MBIT,y
-  ldy MT
-  and RKBINS,y
-  beq full
-  txa
-  lsr a
-  lsr a
-  and #7
-  tay
-  lda MBIT,y
-  sta MT
-  txa
-  .rep 5
-  lsr a
-  .end
-  tay
-  lda H_BLOCKS,x
-  ora H_BLOCKS+2,x
-  and #15
-  beq on
-  lda MCROOKED,y
-  and MT
-  bne next
-  inc RKCOUNT
-  bne turn
-on: lda MCROOKED,y
-  and MT
-  beq next
-  dec RKCOUNT
-turn: lda MCROOKED,y
-  eor MT
-  sta MCROOKED,y
-next: dec RKLEFT
-  bne part
-  inc RKEPOCH
-  bne e
-  inc RKEPOCH+1
-e: lda #0               \ BL-MOVE of item-altar.fth: nothing more to do
-  sta BLMOVED
-full: rts
+CODE RKGRID
+  .fast ROCK-UPDATE-GRID r3-mobs-boulder.fth rts
 END-CODE
-CODE RKBYHIM \ carry set: one of its blocks is within 80 of where the hero listed the blocks near him, H_NEARBY of hero.fth, or within 16 of that
-  ldx #0
-axis: sec
-  lda MXL,x
-  sbc H_NEAR_X,x
-  tay
-  lda MXL+1,x
-  sbc H_NEAR_X+1,x
-  beq right
-  cmp #$FF
-  bne far
-  cpy #160
-  bcs in
-far: clc
-  rts
-right: cpy #81
-  bcs far
-in: txa
-  bne near
-  ldx #2
-  bne axis
-near: sec
-  rts
-END-CODE
-CODE BOULDER_MOVE
-  .fast ROCK-TAKE-BODY mobs-boulder.fth jsr RKEDGES
-  jsr RKBYHIM
-  php
-  ldy BLVX
-  lda BLVX+1
-  jsr pixels
-  sta RKDX
-  ldy BLVY
-  lda BLVY+1
-  jsr pixels
-  sta RKDY
-  jsr RKNEAR
-  jsr RKCRUSH
-  lda BLMOVED
-  beq kept
-  .fast ROCK-CHANGED mobs-rock.fth sta RKVALID
-  jsr RKNEAR
-kept:
-  lda RKDX
-  ldx #0
-  jsr RKFREE
-  ldx #0
-  jsr RKMOVE
-  lda EDS
-  cmp EDN
-  beq free
-  lda BLVX+1           \ it bounces: half the speed, rounded up, the other way
-  bmi wasleft
-  jsr half
-  jsr RKNEGATE
-  jmp free
-wasleft: jsr RKNEGATE
-  jsr half
-free: lda RKDY
-  ldx #2
-  jsr RKFREE
-  ldx #2
-  jsr RKMOVE
-  jsr RKSIDES
-  .fast ROCK-GRAVITY mobs-boulder.fth lda BLVY+1
-  bpl falls
-rises: lda #$FF
-  ldx #2
-  jsr RKFREE
-  lda EDS
-  bne falls
-  sec                  \ against the ceiling: 0.8 of it, down
-  lda #0
-  sbc BLVY
-  tay
-  lda #0
-  sbc BLVY+1
-  ldx #8
-  jsr RKTIMES
-  lda #10
-  jsr RKDIV
-  .fast ROCK-CEILING mobs-boulder.fth falls: lda #1
-  ldx #2
-  jsr RKFREE
-  lda EDS
-  beq floor
-  jmp ends
-floor: lda BLVY+1      \ more than 3: 0.3 of it, up
-  bmi rest
-  cmp #3
-  bcc rest
-  bne hops
-  ldy BLVY
-  beq rest
-hops: ldy BLVY
-  ldx #3
-  jsr RKTIMES
-  lda #10
-  jsr RKDIV
-  .fast ROCK-BOUNCE-UP mobs-boulder.fth jmp rolls
-rest:
-  .fast ROCK-STOP-FALLING mobs-boulder.fth rolls: jsr RKROLLS
-ends: jsr RKNUDGE
-  .fast BOULDER-CENTRE mobs-position.fth jsr RKHERO
-  jsr RKBODY
-  jsr RKBYHIM
-  lda #0
-  rol a
-  sta RKLEFT
-  pla
-  and #1
-  ora RKLEFT           \ near him, before or now
-  sta RKSTOP
-  .fast ROCK-MOVED mobs-boulder.fth rts
-half: lda BLVX
+CODE RKHALF \ round BLVX / 2 up, with nonnegative input
+  lda BLVX
   clc
   adc #1
   sta BLVX
@@ -896,9 +167,14 @@ half: lda BLVX
   sta BLVX+1
   ror BLVX
   rts
-pixels: cpy #0          \ whole pixels
-  beq none
+END-CODE
+CODE RKPIXELS \ A, Y = speed high, low. A = signed whole pixels this step.
+  cpy #0
+  beq whole
   jmp MPIXELS
-none: rts
+whole: rts
+END-CODE
+CODE BOULDER_MOVE
+  .fast BOULDER-STEP r3-mobs-boulder.fth rts
 END-CODE
 DECIMAL

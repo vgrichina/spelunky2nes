@@ -107,7 +107,7 @@ const actions=fs.readFileSync('forth/forth/item-actions.fth','utf8'),throwAt=act
 if(throwAt<0)throw Error('item actions split marker missing');
 fs.writeFileSync(p+'/item-gear.fth',actions.slice(0,throwAt));fs.writeFileSync(p+'/item-actions.fth','DECIMAL\n'+actions.slice(throwAt));
 // Bank 27 has room in the fixture for the rope routine carried by the game's shop bank.
-const shop=fs.readFileSync('forth/forth/item-shop.fth','utf8'),ropeAt=shop.indexOf(': IG-EXTEND-ROPE');
+const shop=fs.readFileSync('forth/forth/item-shop.fth','utf8'),ropeAt=shop.search(/^(?:LIST:|:) IG-EXTEND-ROPE\b/m);
 if(ropeAt<0)throw Error('item game: missing rope routine');
 fs.writeFileSync(p+'/item-shop.fth',shop.slice(0,ropeAt));
 fs.writeFileSync(p+'/item-rope.fth','DECIMAL\n'+shop.slice(ropeAt));

@@ -175,45 +175,11 @@ CODE BG_ROW_VISIBLE
 no: clc
   rts
 END-CODE
-CODE BG_VISIBLE
-  lda WCOL
-  lsr a
-  cmp COLS
-  bcs no
-  lda WCOL
-  sec
-  sbc CTILE
-  beq no
-  cmp #33
-  bcs no
-  sec
-  rts
-no: clc
-  rts
-END-CODE
-
-\ For an unchanged body, test the row once, then visit at most two
-\ streamed columns. Never scan the whole unchanged rectangle per tile.
+BG_RUN_LENGTH CONSTANT BG_PHASE_OFFSET
+BG_RUN_START CONSTANT BG_STREAM_MATCH
 CODE BG_ROW_STREAMED
-  lda PEND
-  and #$14
-  beq no
-  lda BG_ROW
-  jsr MOD30
-  tay
-  lda PEND
-  and #4
-  beq row2
-  cpy ROWN
-  beq yes
-row2: lda PEND
-  and #16
-  beq no
-  cpy ROWN2
-  beq yes
-no: clc
-  rts
-yes: sec
+  .fast STREAMED-ROW r3-olmec-phase.fth lda BG_STREAM_MATCH
+  lsr a
   rts
 END-CODE
 
@@ -283,20 +249,8 @@ END-CODE
 \ A physical streamed column can intersect at most one tile of this
 \ short row. Repaint it only when that world tile is in the visible ring.
 CODE BG_STATIONARY_COL
-  sec
-  sbc BG_NEW_COL
-  and #31
-  cmp BG_NEW_W
-  bcs done
-  sta BG_INDEX
-  clc
-  adc BG_NEW_COL
-  sta BG_COL
-  sta WCOL
-  jsr BG_VISIBLE
-  bcc done
-  jmp BG_READ_TILE_RECORD
-done: rts
+  sta BG_PHASE_OFFSET
+  .fast STATIONARY-COLUMN r3-olmec-phase.fth rts
 END-CODE
 
 \ Cache the underlying LOOK row and its two tile-number planes. The
@@ -483,19 +437,11 @@ END-CODE
 
 \ Append one row. Y advances through the program bytes for the whole row,
 \ rather than updating both 16-bit pointers for every tile.
+BG_RUN_START CONSTANT BG_APPEND_LIMIT
+BG_RUN_LENGTH CONSTANT BG_FIRST_RUN
 CODE BG_APPEND_ROW
-  lda BG_ROW_COUNT
-  beq done
-  pha
-  clc
-  adc BG_COUNT
-  cmp #113
-  bcs full
-  sta BG_COUNT
-  pla
-  clc
-  adc BG_WRITES
-  sta BG_WRITES
+  .fast APPEND-OVERLAY-ROW r3-olmec-overlay.fth rts
+emit_overlay_row:
   lda MAPPER_BANK
   pha
   lda #3
@@ -516,26 +462,9 @@ CODE BG_APPEND_ROW
   sta DEST
   lda BG_TILE_END+1
   sta DEST+1
-  lda BG_RECORD_MODE
-  bne contiguous
-  ldx BG_ROW_COUNT
-  lda BG_RECORDS-1,x
-  sec
-  sbc BG_RECORDS
-  and #31
-  clc
-  adc #1
-  cmp BG_ROW_COUNT
-  bne generic
-contiguous: lda BG_RECORDS
-  and #31
-  eor #31
-  clc
-  adc #1
-  cmp BG_ROW_COUNT
-  bcc first_run
-  lda BG_ROW_COUNT
-first_run: ldx #0
+  lda BG_FIRST_RUN
+  beq generic
+  ldx #0
   jsr BG_TILE_RUN
   cpx BG_ROW_COUNT
   beq save_end
@@ -656,46 +585,14 @@ save_end: lda DEST
   pla
   sta MAPPER_BANK
   sta $5116
-done: rts
-full: pla
-  lda #1
-  sta BG_ERR
   rts
 END-CODE
 
 \ Compute the phase index and tile origin from the requested pixel anchor.
 \ Descriptors are [entryLow,entryHigh,width,height], row-major phase order.
 CODE BG_PHASE
-  lda BG_TEMP+1
-  sta BG_ROW_LO
-  lda BG_TEMP
-  .rep 3
-  lsr BG_ROW_LO
-  ror a
-  .end
-  sta BG_NEW_COL
-  lda BG_TEMP2+1
-  sta BG_ROW_LO
-  lda BG_TEMP2
-  .rep 3
-  lsr BG_ROW_LO
-  ror a
-  .end
-  sta BG_NEW_ROW
-  lda BG_TEMP2
-  and #7
-  .rep 3
-  asl a
-  .end
-  sta BG_ROW_LO
-  lda BG_TEMP
-  and #7
-  ora BG_ROW_LO
-  ldy BG_PHASE_SHIFT
-  beq index
-  lsr a
-index: asl a
-  asl a
+  .fast SELECT-PHASE r3-olmec-phase.fth rts
+read_phase_descriptor:
   tay
   lda BG_PHASE_TABLE
   sta PTR
@@ -718,9 +615,8 @@ END-CODE
 \ Prepare the new body and then restore old-only tiles from the actual LOOK
 \ plane. The base map is never changed. Only the current 32x30 ring is written.
 CODE BG_BUILD_PART
-  lda BG_BUILD_MODE
-  cmp #1
-  bne oldpart
+  .fast PREPARE-OVERLAY r3-olmec-overlay.fth rts
+phase_map:
   lda BG_MAP_BANK
   sta MAPPER_BANK
   sta $5116
@@ -728,51 +624,8 @@ CODE BG_BUILD_PART
   sta QADDR
   lda BG_DICT_BASE+1
   sta QADDR+1
-  jmp newrow
-newrow: lda #0
-  sta BG_RECORD_MODE
-  sta BG_ROW_COUNT
-  sta BG_INDEX
-  jsr BG_ROW_VISIBLE
-  bcc skip_new_row
-  lda BG_SAME
-  beq changed_row
-  jsr BG_ROW_STREAMED
-  bcs changed_row
-  lda PEND
-  and #$0A
-  beq skip_new_row
-  jsr BG_ROW_POINTERS
-  lda PEND
-  and #2
-  beq col2
-  lda COLN
-  jsr BG_STATIONARY_COL
-col2: lda PEND
-  and #8
-  beq append_new
-  lda COLN2
-  jsr BG_STATIONARY_COL
-  jmp append_new
-changed_row:
-  \ Clip the entire row once. Pointers start at its first visible tile,
-  \ so even a partial row uses the same contiguous decoder and copier.
-  .fast NEW-ROW-LEFT whole-olmec-overlay.fth lda BG_COL
-  sec
-  sbc BG_NEW_COL
-  cmp BG_NEW_W
-  bcs skip_new_row
-  sta BG_INDEX
-  lda BG_NEW_COL
-  clc
-  adc BG_NEW_W
-  sta BG_COLS_LEFT
-  jsr clip_right
-  bcc skip_new_row
-  jsr BG_ROW_POINTERS
-  inc BG_RECORD_MODE
-  \ Complete changed rows walk packed phases using the record index
-  \ directly. No per-tile subroutine, visibility or scratch updates.
+  rts
+phase_records:
   ldx #0
 fastrow: txa
   clc
@@ -804,113 +657,15 @@ fastlow: and #15
   cpx BG_COLS_LEFT
   bcc fastrow
   stx BG_ROW_COUNT
-
-append_new: jsr BG_APPEND_ROW
-  lda BG_ERR
-  bne failed
-skip_new_row:
-  .fast ADVANCE-NEW-ROW whole-olmec-overlay.fth lda BG_ROWS_LEFT
-  beq begin_restore
-  lda BG_COUNT
-  cmp BG_TARGET_COUNT
-  bcc newrow
-  rts
-begin_restore: lda BG_SAME
-  bne finish
-  lda #2
-  sta BG_BUILD_MODE
-  lda BG_OLD_W
-  beq finish
-  lda BG_OLD_H
-  beq finish
-  sta BG_ROWS_LEFT
-  lda BG_OLD_ROW
-  sta BG_ROW
-  lda BG_TARGET_COUNT
-  cmp #113
-  beq oldpart
   rts
 oldpart: jsr SELECT_DATA
-oldrow: lda #0
-  sta BG_RECORD_MODE
-  sta BG_ROW_COUNT
-  sta BG_FULL_ROW
-  lda BG_ROW
-  sec
-  sbc BG_NEW_ROW
-  cmp BG_NEW_H
-  bcs scan_old_row
-  inc BG_FULL_ROW
-  lda BG_OLD_COL
-  sec
-  sbc BG_NEW_COL
-  bcc scan_old_row
-  cmp BG_NEW_W
-  bcs scan_old_row
-  clc
-  adc BG_OLD_W
-  cmp BG_NEW_W
-  bcc next_old_row
-  beq next_old_row
-scan_old_row:
-  jsr BG_ROW_VISIBLE
-  bcc next_old_row
-  .fast OLD-ROW-LEFT whole-olmec-overlay.fth lda BG_OLD_COL
-  clc
-  adc BG_OLD_W
-  sta BG_COLS_LEFT
-  jsr clip_right
-  bcc next_old_row
-  lda BG_OLD_W
-  cmp #1
-  beq oldtile
-  jsr BG_RESTORE_ROW_PTR
-oldtile: lda BG_FULL_ROW
-  beq old_visible
+  rts
+restore_one:
   lda BG_COL
-  sec
-  sbc BG_NEW_COL
-  cmp BG_NEW_W
-  bcs old_visible
-  sta BG_TEMP2
-  lda BG_NEW_W
-  sec
-  sbc BG_TEMP2
-  cmp BG_COLS_LEFT
-  bcs end_old_scan
-  sta BG_TEMP2
-  clc
-  adc BG_COL
-  sta BG_COL
-  lda BG_COLS_LEFT
-  sec
-  sbc BG_TEMP2
-  sta BG_COLS_LEFT
-old_visible: lda BG_OLD_W
-  cmp #1
-  beq narrowtile
-  jsr BG_RESTORE_TILE_RECORD
-  jmp oldnext
-narrowtile: lda BG_COL
   sta WCOL
   jsr FETCH_TILE
-  jsr BG_RECORD
-oldnext: inc BG_COL
-  dec BG_COLS_LEFT
-  bne oldtile
-end_old_scan: jsr BG_APPEND_ROW
-  lda BG_ERR
-  bne failed
-next_old_row: inc BG_ROW
-  dec BG_ROWS_LEFT
-  beq finish
-  lda BG_COUNT
-  cmp BG_TARGET_COUNT
-  bcc oldrow
-  rts
-failed: lda #1
-  sta BG_ERR
-finish: lda #3
+  jmp BG_RECORD
+end_programs: lda #3
   sta MAPPER_BANK
   sta $5116
   lda BG_ATTR_END
@@ -933,21 +688,14 @@ finish: lda #3
   lda #1
   sta BG_PREPARED
 done: rts
-clip_right:
-  .fast CLIP-RIGHT whole-olmec-overlay.fth lda BG_COLS_LEFT
-  sec
-  sbc BG_COL
-  bcc empty_row
-  beq empty_row
-  sta BG_COLS_LEFT
-  rts
-empty_row: clc
-  rts
 END-CODE
 
 \ Prepare a transfer transaction, without publishing it. Caller must have
 \ streamed the next camera and drained ordinary commit dirty records.
 \ x,y are unsigned level pixels; phase selection is automatic.
+0 CONSTANT BG_TALL_SKIP_IDLE
+BG_RECORD_MODE CONSTANT BG_IDLE_FRAME
+BG_ROW_LO CONSTANT BG_PHASE_DIFFERENCE
 CODE BG_BEGIN_IMPL ( x y -- ok )
   lda BG_STATE
   ora BG_BUILD_MODE
@@ -974,29 +722,12 @@ CODE BG_BEGIN_IMPL ( x y -- ok )
   lda #3
   sta MAPPER_BANK
   sta $5116
-  .fast POSITION-OVERLAY whole-olmec-overlay.fth lda BG_FORCE
-  bne changed
-  lda BG_OLD_W
+  .fast MARK-OVERLAY-POSITION r3-olmec-overlay.fth lda BG_IDLE_FRAME
   beq changed
-  lda BG_PHASE_SHIFT
-  beq exact_x
-  lda BG_X
-  eor BG_OLD_X
-  and #$FE
-  jmp compare_x
-exact_x: lda BG_X
-  eor BG_OLD_X
-compare_x: bne changed
-  lda BG_X+1
-  cmp BG_OLD_X+1
-  bne changed
-  lda BG_Y
-  cmp BG_OLD_Y
-  bne changed
-  lda BG_Y+1
-  cmp BG_OLD_Y+1
-  bne changed
-  inc BG_SAME
+  lda BG_SAVE_BANK
+  sta MAPPER_BANK
+  sta $5116
+  jmp busy
 changed:
   lda BG_ATTR_END
   sta PTR
@@ -1067,44 +798,11 @@ END-CODE
 \ Reserve the upcoming atomic commit. The conservative timed budget counts
 \ emitted writes, columns already scheduled by STREAM, and the dirty queue.
 \ On failure do not send the commit; retain the previous published state.
+BG_RUN_START CONSTANT BG_ARM_RESULT
+BG_RUN_LENGTH CONSTANT BG_ARM_TILE_LIMIT
 CODE BG_ARM_IMPL ( -- ok )
-  lda ATOMIC
-  beq no
-  lda BG_STATE
-  ora BG_ERR
-  ora QREADY
-  ora READY
-  bne no
-  lda BG_PREPARED
-  beq no
-  lda PEND
-  and #$0A
-  cmp #$0A
-  beq two
-  cmp #0
-  beq none
-  lda #156
-  bne writes
-none: lda #200
-writes: sta BG_TEMP2
-  lda #112
-  bne count
-two: lda #100
-  sta BG_TEMP2
-  lda #56
-count: cmp BG_COUNT
-  bcc no
-  lda BG_TEMP2
-  cmp BG_WRITES
-  bcc no
-  lda #1
-  sta BG_STATE
-  lda #0
-  sta BG_PREPARED
-  lda #$FF
-  bne answer
-no: lda #0
-answer: dex
+  .fast RESERVE-OVERLAY r3-olmec-overlay.fth lda BG_ARM_RESULT
+  dex
   dex
   sta 0,x
   sta 1,x
