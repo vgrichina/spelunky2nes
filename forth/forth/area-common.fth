@@ -145,33 +145,7 @@ record: tya
   sta APIC,x
   rts
 END-CODE
-CODE ALOWER \ A = number of its box + 128: that of one who has been thrown is another one
-  and #127
-  pha
-  lda OTYPE,x
-  cmp #AT_YETI
-  bne jungle
-  lda AYB,x
-  jmp low
-jungle:   lda APIC,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  lda $7F5B,y
-low: lsr a
-  pla
-  bcc no
-  lda OTYPE,x
-  cmp #AT_JAWS
-  beq mouth
-  lda #AB_THROWN
-no: rts
-mouth: lda #AB_BEHIND  \ and the mega mouth's lies behind it, on the other side
-  rts
-END-CODE
-CODE AADOPT \ X = slot of a new thing of the kind creature: if it is ours, its first values and its place in the order
+CODE MADOPT \ X = slot of a new thing of the kind creature: if it is ours, its first values and its place in the order
   lda OTYPE,x
   cmp #AT_FIRST
   bcc others
@@ -202,9 +176,10 @@ put: ldx MSX
   inc MCOUNT
 others: rts
 END-CODE
+INCLUDE forth/forth/mobs-new.fth
 CODE AREA_NEW \ before the creatures' turn, if CREATURE_EPOCH has changed. The mines' code does the same for the rest
   stx MSAVE
-  jsr ANEW
+  jsr MNEW
   ldx MSAVE
   rts
 END-CODE

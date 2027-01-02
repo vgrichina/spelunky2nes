@@ -14,6 +14,7 @@
 //   INCLUDE file      before the first BANK: what all banks can name. After it: what lies in this bank. A file may be in several banks
 //   15 BANK           what follows belongs to PRG bank 15
 //   $1FF7 DOOR NAME   a jmp to NAME at that place of the bank; NAME+3 goes in 3 bytes later. What no DOOR or KEEP needs is left out
+//                     A source file may have such a line too, between its words: the other file's lines stand there
 //   KEEP NAME         is needed though no door leads to it        $1FF0 LIMIT   the code ends before this place, otherwise before the first door
 // FAST: name .. ; is compiled by forth/stitch instead, into close to what one writes by hand: only bytes, words and flags of
 //   forth/stitch/README.md, nothing left on the stack. FAST-WORDS file names what such words can use. In a CODE word the line
@@ -129,9 +130,16 @@ const constant = (name, value, isVar) => add({ kind: 'const', name, value: value
 for (const file of files) {
   source = file; hidden = false;
   let fast = '', fastFiles = VOCABULARY;
-  const lines = fs.readFileSync(file, 'latin1').split('\n');
+  const lines = [], places = [];
+  const take = (f, from = []) => fs.readFileSync(f, 'latin1').split('\n').forEach((l, i) => {   // INCLUDE file on a line of its own: that file's lines stand here
+    const m = /^INCLUDE (\S+)\s*(?:\\ .*)?$/.exec(l);
+    if (!m) { lines.push(l); places.push(`${f}:${i + 1}`); return; }
+    if (!fs.existsSync(m[1]) || [...from, f].includes(m[1])) throw Error(`${f}:${i + 1}: ${fs.existsSync(m[1]) ? 'includes itself' : 'no file'}: ${m[1]}`);
+    take(m[1], [...from, f]);
+  });
+  take(file);
   let row = 0, rest = '';
-  const fail = s => { throw Error(`${file}:${row}: ${s}`); };
+  const fail = s => { throw Error(`${places[row - 1] ?? file + ':' + row}: ${s}`); };
   const next = () => {                                 // the next word of the file, over line ends
     for (;;) {
       const m = /^\s*(\S+)(\s?)/.exec(rest);

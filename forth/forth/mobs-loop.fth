@@ -187,55 +187,7 @@ END-CODE
 CODE MADOPT \ X = slot of a new thing of the kind creature: first values, and its place in the order
   .fast ADOPTS adopt.fth rts   \ the rule: forth/stitch/adopt.fth
 END-CODE
-CODE MNEW \ find what WAKE-OBJECTS has made: a creature's flags are then 3
-  ldx #56
-group: lda OFL,x
-  cmp #3
-  beq some
-  lda OFL+1,x
-  cmp #3
-  beq some
-  lda OFL+2,x
-  cmp #3
-  beq some
-  lda OFL+3,x
-  cmp #3
-  beq some
-  lda OFL+4,x
-  cmp #3
-  beq some
-  lda OFL+5,x
-  cmp #3
-  beq some
-  lda OFL+6,x
-  cmp #3
-  beq some
-  lda OFL+7,x
-  cmp #3
-  beq some
-next: txa
-  sec
-  sbc #8
-  tax
-  bpl group
-  rts
-some: stx MI
-  lda #8
-  sta MJ
-one: lda OFL,x
-  cmp #3
-  bne not
-  lda OTYPE,x
-  beq free
-  jsr MADOPT
-  jmp not
-free: sta OFL,x
-not: inx
-  dec MJ
-  bne one
-  ldx MI
-  jmp next
-END-CODE
+INCLUDE forth/forth/mobs-new.fth
 CODE MAROUND \ A high, Y low: mark cells two before to one after
   sta MC0
   tya

@@ -72,19 +72,6 @@ END-CODE
   }
 } else {
   const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth') + f('mobs-loop.fth'), shop = f('mobs-shop.fth');
-  let finds = swap(swap(word(shop, 'MFINDS'), 'MFINDS', 'AFINDS'), /  lda OTYPE,x\n[^]*?t: cmp #MT_BONES[^]*?  sty MT2\n  tay\n/,
-    // Most creatures are too far away. Preserve the full difference for the exact box.
-    '  sec\n  lda MC0\n  sbc OXL,x\n  sta MT\n  lda MC1\n  sbc OXH,x\n  beq right\n  cmp #$FF\n  bne loop\n  sta MI\n  lda MT\n  cmp #AB_LEFT\n  bcc loop\n  bcs near\nright: sta MI\n  lda MT\n  sbc #AB_RIGHT\n  bcc near\n  cmp MP4\n  bcs loop\nnear: ' +
-    'sty MT2\n  lda OTYPE,x\n  tay\n  lda ABOX,y           \\ 0: gone in this step, or no creature\n  beq no\n  bpl t\n  jsr ALOWER\nt: tay\n');
-  finds = swap(finds, '  sec\n  lda MC0\n  sbc OXL,x\n  sta MT\n  lda MC1\n  sbc OXH,x\n  sta MI\n', '');
-  const common = read(path.join(ours, 'area-common.fth')), at = common.indexOf('CODE AREA_NEW ');
-  const boxes = word(common, 'ALOWER') + swap(word(shop, 'MBOXES'), '  sbc #5\n', '  sbc #7\n');
-  write(path.join(out, 'finds.fth'), boxes + finds);
-  // A fly has no hitbox. Check its type before subtracting either position in the tomb lord's crowded searches.
-  write(path.join(out, 'finds-lord.fth'), boxes + swap(finds, '  iny\n  sec\n',
-    '  iny\n  lda OTYPE,x\n  cmp #AT_FLY\n  beq loop\n  sec\n'));
-  write(path.join(out, 'common.fth'), without(common.slice(0, at), ['ALOWER']) +
-    swap(swap(word(mobs, 'MNEW'), /MNEW/g, 'ANEW'), /MADOPT/g, 'AADOPT') + common.slice(at));
   // the test ROM has four commands more, 15: LAVA-SPURTS, 14: LAVA-INIT, 13: MAGMA-STEP, 12: CREATURE_RISES. MT_SLOT = slot, and what comes out; the type lies in 7210
   const asks = '  DUP 5 = IF MT-MAKE THEN\n', test = f('mobs-test.fth');
   if (!test.includes(asks) || !test.includes(': MT-DO\n')) throw Error('mobs-test.fth has changed');

@@ -64,35 +64,6 @@ CODE MANGER
 END-CODE
 
 \ --- finding ---
-CODE MBOXES \ from MP0 .. MP5 = x, y, width, height: MC0, MC1 = x + w - 5, MR0, MR1 = y + h - 17
-  clc
-  lda MP0
-  adc MP4
-  tay
-  lda MP1
-  adc #0
-  sta MC1
-  tya
-  sec
-  sbc #5
-  sta MC0
-  bcs n1
-  dec MC1
-n1: clc
-  lda MP2
-  adc MP5
-  tay
-  lda MP3
-  adc #0
-  sta MR1
-  tya
-  sec
-  sbc #17
-  sta MR0
-  bcs n2
-  dec MR1
-n2: rts
-END-CODE
 CODE MFINDS \ after MBOXES; Y = place in MORDER: carry set, X = the next creature that touches the box, and Y = the place after it
 loop: cpy MCOUNT
   bcs none

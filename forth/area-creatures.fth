@@ -15,8 +15,8 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-jump.fth
-INCLUDE build/area-mobs/src/finds.fth
-INCLUDE build/area-mobs/src/common.fth
+INCLUDE forth/forth/area-finds.fth
+INCLUDE forth/forth/area-common.fth
 $1FC0 LIMIT
 $1FE4 DOOR AMEETS
 $1FEB DOOR AREA_BODIES
@@ -77,7 +77,7 @@ INCLUDE build/area-mobs/src/tables-45.fth
 INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/finds.fth
+INCLUDE forth/forth/area-finds.fth
 INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-cells.fth
 INCLUDE forth/forth/area-cold.fth
@@ -108,7 +108,7 @@ INCLUDE build/area-mobs/src/tables-47.fth
 INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/finds.fth
+INCLUDE forth/forth/area-finds.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-ufo.fth
@@ -143,7 +143,7 @@ INCLUDE build/area-mobs/src/tables-51.fth
 INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/finds-lord.fth
+INCLUDE forth/forth/area-finds.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-lord.fth
@@ -154,7 +154,7 @@ INCLUDE build/area-mobs/src/tables-52.fth
 INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/finds.fth
+INCLUDE forth/forth/area-finds.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-magma.fth
