@@ -36,7 +36,7 @@ s=s.replaceAll("__dirname, '../stitch'",JSON.stringify(process.cwd()+'/forth/sti
 change("require('./asm')","require(process.cwd()+'/forth/tools/asm')");
 change('const high = [], top = [], bank = [];','const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [];');
 change("else if (a === '--bank') bank.push(args.shift());","else if (a === '--bank') bank.push(args.shift()); else if(a==='--bank2') bank2.push(args.shift()); else if(a==='--bank3') bank3.push(args.shift()); else if(a==='--bank4') bank4.push(args.shift()); else if(a==='--bank5') bank5.push(args.shift()); else if(a==='--bank6') bank6.push(args.shift()); else if(a==='--bank7') bank7.push(args.shift()); else if(a==='--bank8') bank8.push(args.shift());");
-change('[main, ...vectors].forEach(w => mark(w));','[main, ...vectors, dict.get("BULLET_FIRST")].forEach(w => mark(w));');
+change('[main, ...vectors].forEach(w => mark(w));','[main, ...vectors, dict.get("BULLET_FIRST"), dict.get("MT_ANGER_FAR")].forEach(w => mark(w));');
 change('const img = Buffer.alloc(0x8000);','const img = Buffer.alloc(0x22000);');
 change("{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]","{ at: 0x4000, end: 0x6000, name: 'bank 18 at C000' }, {at:0x8000,end:0xA000,name:'bank 19 at C000'}, {at:0xC000,end:0xE000,name:'bank 20 at C000'}, {at:0x11000,end:0x12000,name:'bank 25 at D000'}, {at:0x14000,end:0x16000,name:'bank 26 at C000'}, {at:0x18000,end:0x1A000,name:'bank 27 at C000'}, {at:0x1C000,end:0x1E000,name:'bank 28 at C000'}, {at:0x20000,end:0x22000,name:'bank 29 at C000'}]");
 change('const moved = () => now === 3 ? 0xC000 - bankAt : 0;', 'const moved = () => Math.max(0,now-3)*0x4000;');
@@ -171,6 +171,12 @@ const traps=fs.readFileSync('build/mobs/mobs-16.bin');if(traps.length!==K8)throw
 traps.copy(data,13*K8);fs.writeFileSync(p+'/mobs-16.bin',traps);
 const creatureFind=fs.readFileSync('build/mobs/mobs-23.bin');if(creatureFind.length!==K8)throw Error('Creature bank 23 size');
 creatureFind.copy(data,20*K8);fs.writeFileSync(p+'/mobs-23.bin',creatureFind);
+// Those banks are filled for the creatures' own test ROM: here the keeper's anger leads to this ROM, and nobody touches the hero.
+{const place=(file,word)=>{const m=new RegExp('^([0-9A-F]{4}) '+word+'$','m').exec(fs.readFileSync('build/mobs/'+file+'.sym','latin1'));if(!m)throw Error('no '+word+' in '+file);return parseInt(m[1],16)-0xC000;};
+const anger=sym.MT_ANGER_FAR;if(!(anger>=0x8000))throw Error('MT_ANGER_FAR');
+data.set([0x4C,anger&255,anger>>8],20*K8+place('mobs-shop','MANGER_FAR'));
+for(const [n,file,word] of [[13,'mobs-big','CCONTACT'],[14,'mobs-giant','MGCONTACT'],[20,'mobs-shop','MKCONTACT'],[20,'mobs-shop','MCV_BLOW']])data[n*K8+place(file,word)]=0x60;
+data[20*K8+0x1FE8]=0x60;data.copy(traps,0,13*K8,14*K8);data.copy(creatureFind,0,20*K8,21*K8);fs.writeFileSync(p+'/mobs-16.bin',traps);fs.writeFileSync(p+'/mobs-23.bin',creatureFind);}
 const rolling=fs.readFileSync('build/mobs/mobs-24.bin');if(rolling.length!==K8)throw Error('Boulder bank 24 size');
 rolling.copy(data,21*K8);
 banks[0].copy(data,15*K8);banks[1].copy(data,16*K8);bank20.copy(data,17*K8);bank26.copy(data,23*K8);bank27.copy(data,24*K8);bank28.copy(data,25*K8);bank29.copy(data,26*K8);fs.writeFileSync(p+'/item-game-data.bin',data);

@@ -1,17 +1,17 @@
 \ Draw every shot before making the first projectile.
 BVAR IG_TYPE  BVAR IG_TMP  BVAR IG_TMP+1
-BVAR SHOT_N  WVAR SHOT_FALL
+BVAR SHOT_N  WVAR SHOT_FALL  BVAR IG_Y
 PRIM ARMS_SHOT_ROLL A-A  PRIM ARMS_SHOT_BYTE -A
 
 : NEXT-SHOT
   3 ARMS_SHOT_ROLL 6 + SHOT_N C!
-  SHOT-SPEED
   0 SHOT_FALL !
   IG_TYPE C@ IT_SHOTGUN = IF
-    ARMS_SHOT_BYTE IG_TMP C!
     ARMS_SHOT_BYTE IG_TMP+1 C!
-    IG_TMP C@ IG_TMP+1 C@ - SHOT_FALL !
-  THEN ;
+    ARMS_SHOT_BYTE IG_Y C!
+    IG_TMP+1 C@ IG_Y C@ - SHOT_FALL !
+  THEN
+  SHOT-SPEED ;                                  \ last: a random number is made in IG_R, where the speed is
 
 BVAR MI_FROM  WVAR H_X  WVAR H_Y
 BVAR $7210  BVAR $7211  BVAR $7212  BVAR $7213

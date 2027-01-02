@@ -51,6 +51,13 @@ CODE KEEPER_ANGER
   pla
   jmp IG_BANK
 END-CODE
+CODE MT_ANGER_FAR \ bank 23 asks bank 24 which shopkeeper gets angry; in the game IG_FAR does it
+  lda #$98
+  jsr IG_BANK
+  jsr $DFEE
+  lda #$97
+  jmp IG_BANK
+END-CODE
 CODE CREATURE_MAKE \ bullets and web balls come from the production code in bank 17
   tay
   lda MAPPER_BANK
