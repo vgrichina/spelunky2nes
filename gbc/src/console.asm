@@ -180,10 +180,10 @@ NewLine:
     ret
 
 ; ( tile x y -- ) in the 32x32 map, palette 2.
-P_TILE:
+P_TILE:                    ; rows 0 to 31 are the first screen, 32 to 63 the second
     call PopDE
     ld a, e
-    and 31
+    and 63
     call MapAddress
     push hl
     call PopTwo

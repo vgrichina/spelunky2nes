@@ -2,7 +2,7 @@
 import array, json, math, os, re, serial, subprocess, sys, threading, time
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 W, H, NAME = 160, 144, 'Chromatic - Player 01'
-GAP = 0.004                                                   # between two presses
+GAP = 0.003                                                   # between two presses
 FONT = open('src/font.chr', 'rb').read()
 GLYPH = {FONT[c * 16:c * 16 + 8]: chr(c) for c in range(126, 31, -1)}
 HIGH = [(n & 1) << 3 | (n & 2) << 1 | (n & 4) >> 1 | (n & 8) >> 3 for n in range(16)]   # 4 bits as A B SELECT START
@@ -147,17 +147,18 @@ def do(line, link):
     plan = json.loads(r.stdout)
     if 'error' in plan: print('!', plan['error']); return False
     *parts, (_, word) = plan['messages']
+    if len(parts) > 16: print('! this change is %d bytes long: sh flash.sh is faster' % sum(len(d) for _, d in parts)); return False
     fits = lambda some: sum(len(m[1]) * 2 * (GAP + 0.0015) + 0.16 for m in some) < 1.5
-    lost = 0; said = 'lost'
-    while lost < 6 and said == 'lost':
+    lost = row = 0; said = 'lost'; most = 99                  # row: losses one after another
+    while row < 6 and said == 'lost':
         if fits(parts):
             link.sound.skip(); window(link.counted(parts) + [[0, [*word, (link.fresh + len(parts)) % 256, link.way == 'sound', link.runs]]])
             said = link.done(15)
-            if said == 'lost': lost += 1; link.ask([])
+            if said == 'lost': lost += 1; row += 1; link.ask([])
         else:
-            n = next(n for n in range(len(parts), 0, -1) if n == 1 or fits(parts[:n])); before = link.fresh
-            if link.ask(parts[:n]) and (link.fresh - before) % 256 == n: parts = parts[n:]
-            else: lost += 1
+            n = next(n for n in range(min(len(parts), most), 0, -1) if n == 1 or fits(parts[:n])); before = link.fresh
+            if link.ask(parts[:n]) and (link.fresh - before) % 256 == n: parts = parts[n:]; row = 0; most = n + 1
+            else: lost += 1; row += 1; most = max(1, n // 2)     # fewer at a time, as one lost part means all of them again
     if said in ('lost', 'busy'):
         print('! ' + ('the line arrived, but it does not end' if said == 'busy' else 'no answer') + ': switch the Chromatic off and on'); return False
     link.runs = (link.runs + 1) % 256; link.fresh = 0

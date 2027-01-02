@@ -37,9 +37,11 @@ $C7A0 CONSTANT ANSWER         \ up to 64 letters, for the sound link
 \ --- answers: . .S TYPE and EMIT ---
 : END-REPLY  REPLY @ IF 0 REPLY !  AFTER-REPLY @ IF AFTER-REPLY @ EXECUTE THEN THEN ;
 : NEW-REPLY  END-REPLY 0 REPLY-AGE ! ;
+: BOTTOM ( c column -- )      \ the line is the same on both screens, whichever the program shows
+  2DUP 17 TILE  49 TILE ;
 : SHOW ( c -- )
-  REPLY @ 0= IF 19 FOR 32 R@ 1- 17 TILE NEXT THEN
-  REPLY @ 19 U< IF REPLY @ 17 TILE  1 REPLY +! ELSE DROP THEN ;
+  REPLY @ 0= IF 19 FOR 32 R@ 1- BOTTOM NEXT THEN
+  REPLY @ 19 U< IF REPLY @ BOTTOM  1 REPLY +! ELSE DROP THEN ;
 : KEEP ( c -- )  REPLY @ 64 U< IF REPLY @ ANSWER + C!  1 REPLY +! ELSE DROP THEN ;
 : EMIT ( c -- )  DUP 32 U< IF DROP 32 THEN  LINK @ IF KEEP ELSE SHOW THEN ;
 : FADE-REPLY  REPLY @ IF 1 REPLY-AGE +!  REPLY-AGE @ 240 = IF END-REPLY THEN THEN ;
@@ -53,7 +55,7 @@ $C7A0 CONSTANT ANSWER         \ up to 64 letters, for the sound link
   LOST @ IF 0 EXIT THEN
   PRESS 240 AND  PRESS 16 /MOD-U NIP +
   DUP SUM @ + 255 AND SUM ! ;
-: CORNER ( c -- )  19 17 TILE ;
+: CORNER ( c -- )  19 BOTTOM ;
 : STARTED  LINK @ IF 0 REPLY !  2 SIGNAL ELSE 42 CORNER THEN ;
 : DONE     LINK @ IF 1 SIGNAL  0 REPLY ! ELSE GOT @ 10 /MOD-U DROP 48 + CORNER THEN ;
 : RUN-LINE                    \ word, messages before it, link, lines run before it

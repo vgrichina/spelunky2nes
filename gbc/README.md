@@ -15,6 +15,7 @@ It is the groundwork for a Game Boy Color version of the Spelunky port. Two prog
 | `sh record.sh 5 out.wav`, `sh watch.sh 5 out.mkv` | record the Chromatic's USB sound or video |
 | `sh speed.sh` | Pong: where the ball is in each picture |
 
+The prompt is for a few lines at a time: it carries some 50 bytes a second, while `flash.sh` writes everything in about 3 seconds. It says so itself when a change is too long.
 Live changes last until the power goes off; `flash.sh` keeps them.
 
 ## The link
@@ -30,7 +31,7 @@ FlashGBX with Chromatic support in `flashgbx` here or `$FLASHGBX` (its Python al
 ## Where things are
 
 - **The program** runs from the cartridge, up to 16 KB. Its words call each other through a table in RAM at C900, 3 bytes each: address and RAM bank.
-- **Live changes:** the new version of a word goes into RAM and its place in the table then leads there. Code goes into RAM banks 1 to 7 at D000, 28 KB in all; tables and words with texts go to CC00 to CFFF, which every bank can see. The VM changes banks on the way in and out of a word.
+- **Live changes:** the new version of a word goes into RAM and its place in the table then leads there. Code goes into RAM banks 1 to 6 at D000, 24 KB in all (bank 7 is the tracker's song); tables, and texts that a word passes on, go to CC00 to CFFF, which every bank can see. The VM changes banks on the way in and out of a word.
 - **Old versions** give their room back at the next change. Only words that wait for messages (`LISTEN` and what calls it) and tables keep theirs until the cartridge is written.
 - **Limit:** one definition of about 500 bytes in one go did not arrive. Keep words short, as Forth likes them. Calls from one RAM bank to another are written but not yet tested on the device.
 
@@ -45,7 +46,11 @@ FlashGBX with Chromatic support in `flashgbx` here or `$FLASHGBX` (its Python al
 | A | put a note; held with UP, DOWN a half tone, with LEFT, RIGHT an octave |
 | B | take the note away; held with UP, DOWN another sound, with LEFT, RIGHT another pattern, with A a stop |
 | START | play this pattern, or stop |
-| SELECT held | START: play the song; LEFT, RIGHT: place in the song; UP, DOWN: its pattern; A slower, B faster |
+| SELECT | from the notes to the show and back |
+| SELECT held | START: play the song and watch it; LEFT, RIGHT: place in the song; UP, DOWN: its pattern; A slower, B faster |
+
+Hold A, B or SELECT for a moment and the bottom line says what the cross does.
+In the show, notes throw up bars in their voice's colour, low ones left and high ones right, and the kick shakes the picture. START stops and starts, LEFT and RIGHT go to another place in the song, A or B lead back.
 
 Songs are in RAM bank 7 and are gone when the power goes off.
 `python3 -I tools/illustrate.py` writes `build/tracker.html`, the source with pictures drawn from its own numbers.

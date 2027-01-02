@@ -17,7 +17,7 @@ run('rgbfix', ['-C', '-v', '-p', '0xFF', '-m', 'MBC5', '-t', ('FORTH' + game.toU
 // What is on the cartridge: tools/patch.js finds the changes against it.
 const at = Object.fromEntries(fs.readFileSync(`build/${game}.sym`, 'utf8').split('\n').map(l => l.match(/^\w+:(\w+) (\S+)$/)).filter(Boolean).map(m => [m[2], parseInt(m[1], 16)]));
 const used = Object.fromEntries([...labels].filter(([, label]) => at[label] !== undefined).map(([, label]) => [label, at[label]]));
-for (const name in at) if (/^(P_\w+|lineBuffer|fault|dataSP|DictionaryImage|LastEntry|PushDE|PopDE|PopTwo|MapAddress|VideoByte|VideoWindow)$/.test(name)) used[name] = at[name];   // what CODE words may call
+for (const name in at) if (/^(P_\w+|lineBuffer|fault|dataSP|sprites|DictionaryImage|LastEntry|PushDE|PopDE|PopTwo|MapAddress|VideoByte|VideoWindow)$/.test(name)) used[name] = at[name];   // what CODE words may call
 if (at.TableEnd > 0xCC00) throw Error('too many words for the table');
 fs.writeFileSync('build/cart.json', JSON.stringify({ words, at: used, tiles, places, table: at.TableEnd, live: {}, pinned: [] }, null, 1));
 console.log(`${game}: ${at.GameEnd - at.GameStart} of 16384 bytes in the ROM, ${(at.TableEnd - at.TableStart) / 3} of 256 words; 24 KB free for live changes`);

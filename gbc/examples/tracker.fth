@@ -4,7 +4,8 @@
 \ cross: move    A: put a note, and with A held UP DOWN a half tone, LEFT RIGHT an octave
 \ B: take it away, and with B held UP DOWN another sound, LEFT RIGHT another pattern, A a stop
 \ SELECT held: LEFT RIGHT a place in the song, UP DOWN its pattern, A slower, B faster
-\ START: play this pattern, or stop    SELECT and START: play the song from that place
+\ START: play this pattern, or stop    SELECT and START: play the song from that place, and watch it
+\ SELECT alone: from the notes to the show and back. Hold A, B or SELECT for a moment and the bottom line says what the cross does
 
 128 SHAPE FRAME-END  129 SHAPE FRAME-MIDDLE
 .1111111             11111111
@@ -15,6 +16,52 @@
 11......             ........
 11......             ........
 .1111111             11111111
+
+130 SHAPE SMALL  131 SHAPE SMALL-1  132 SHAPE SMALL-2
+........             ........             ........
+........             ........             ........
+.222....             ..2.....             .222....
+.2.2....             .22.....             ...2....
+.2.2....             ..2.....             .222....
+.2.2....             ..2.....             .2......
+.222....             .222....             .222....
+........             ........             ........
+133 SHAPE SMALL-3  134 SHAPE SMALL-4  135 SHAPE SMALL-5
+........             ........             ........
+........             ........             ........
+.222....             .2.2....             .222....
+...2....             .2.2....             .2......
+..22....             .222....             .222....
+...2....             ...2....             ...2....
+.222....             ...2....             .222....
+........             ........             ........
+136 SHAPE SMALL-6  137 SHAPE SMALL-7  138 SHAPE DOT
+........             ........             ........
+........             ........             ........
+.222....             .222....             ........
+.2......             ...2....             ..22....
+.222....             ...2....             ..22....
+.2.2....             ..2.....             ........
+.222....             ..2.....             ........
+........             ........             ........
+139 SHAPE UP-DOWN  140 SHAPE LEFT-RIGHT  141 SHAPE PLAYING
+...1....             ........             .1......
+..111...             ..1..1..             .111....
+.11111..             .11..11.             .11111..
+........             111..111             .1111111
+.11111..             .11..11.             .11111..
+..111...             ..1..1..             .111....
+...1....             ........             .1......
+........             ........             ........
+142 SHAPE STILL  143 SHAPE BALL
+........             ..1111..
+.11111..             .111111.
+.11111..             11311111
+.11111..             13111111
+.11111..             11111111
+.11111..             11111111
+........             .111111.
+........             ..1111..
 
 \ --- the song, in its own RAM: note and sound of every step, then the list of patterns ---
 16   CONSTANT STEPS
@@ -181,10 +228,42 @@ VARIABLE TEMPO                \ pictures for a step: 6 is 150 beats in a minute
 VARIABLE SPOT                 \ the place in the song
 VARIABLE STEPS-PLAYED
 VARIABLE TODO                 \ steps to draw again
+VARIABLE VIEW                 \ 0: the notes, 1: the show
 : MIXER  $80 $FF26 C!  $77 $FF24 C!  $FF $FF25 C!  0 $FF10 C! ;
+\ --- what the show does with a note ---
+$C440 CONSTANT HEIGHTS        \ of its 20 bars, in dots, a byte each, and
+$C458 CONSTANT TINTS          \ their colours, and 128 until SKYLINE has painted them
+$C470 CONSTANT BALL-X   $C474 CONSTANT BALL-UP        \ one ball for each of the first three voices
+VARIABLE SHAKE
+BYTES BEATS 44 30 10 18 34 52 END                     \ how high each drum throws all the bars
+CODE PUMP \ ( height -- ) no bar is lower than this
+    call PopDE
+    ld hl, HEIGHTS
+    ld b, 20
+.bar
+    ld a, [hl]
+    cp e
+    jr nc, .high
+    ld [hl], e
+.high
+    inc hl
+    dec b
+    jr nz, .bar
+    ret
+END-CODE
+: LIFT ( height colour bar -- )  DUP >R  SWAP 128 OR SWAP  TINTS + C!  R> HEIGHTS + C! ;
+: THROW ( bar -- )            \ a hill of three bars in the voice's colour, and its ball
+  >R  78 NOW @ 1+ R@ LIFT  54 NOW @ 1+ R@ 1- LIFT
+  R@ 19 < IF 54 NOW @ 1+ R@ 1+ LIFT THEN
+  R> 8 * 8 + BALL-X NOW @ + C!  84 BALL-UP NOW @ + C! ;
+: SPLASH                      \ the voice at work has just begun a note
+  NOTES OWN @ DUP 0= IF DROP EXIT THEN
+  NOW @ 3 = IF DUP 1 = IF 6 SHAKE ! THEN  1- BEATS + C@ PUMP EXIT THEN
+  4 /MOD-U NIP 1+ THROW ;     \ low notes left, high notes right, 4 half tones a bar
+
 : PLAY-STEP
   MIXER  STEP-NOW @ STEP-AT 8 +
-  4 FOR 2 - DUP SONG@ DUP IF OVER 1+ SONG@ R@ 1- STRIKE ELSE DROP THEN NEXT DROP ;
+  4 FOR 2 - DUP SONG@ DUP IF OVER 1+ SONG@ R@ 1- STRIKE  VIEW @ IF SPLASH THEN ELSE DROP THEN NEXT DROP ;
 : LIST@ ( place -- pattern )  LIST + SONG@ ;
 : SEE ( pattern -- )  DUP PATTERN !  128 * PATTERN-AT !  STEPS TODO ! ;
 : NEXT-SPOT
@@ -203,6 +282,7 @@ VARIABLE TODO                 \ steps to draw again
 : BEGIN-PLAY ( mode -- )  0 STEP-NOW !  0 PICTURES !  MODE ! ;
 
 \ --- writing on the screen ---
+\ Two screens: the notes have rows 0 to 17, the show has rows 32 to 49.
 $C42A CONSTANT COLUMN   $C42C CONSTANT ROW
 : AT ( column row -- )  ROW !  COLUMN ! ;
 CODE LETTERS \ ( text length -- ) at COLUMN and ROW
@@ -239,7 +319,6 @@ CODE TINT \ ( palette n x y -- ) the colours of n places beside each other
     call PopTwo
     push de
     ld a, c
-    and 31
     call MapAddress
     pop de
     ld d, 0
@@ -265,14 +344,15 @@ CODE TINT \ ( palette n x y -- ) the colours of n places beside each other
 END-CODE
 : LETTER ( c -- )  COLUMN @ ROW @ TILE  1 COLUMN +! ;
 : FIGURE ( n -- )  DUP 9 > IF 7 + THEN 48 + LETTER ;       \ 0 to 9, A to N
-: NAMES       S" C-C#D-D#E-F-F#G-G#A-A#B-" DROP ;
+: NAMES       S" C C#D D#E F F#G G#A A#B " DROP ;
 : DRUM-NAMES  S" KICKSNARHAT OPENTOM CRSH" DROP ;
+: BLANK  32 LETTER ;
 : SHOW-CELL ( step voice -- )
   DUP >R CELL-AT  DUP SONG@
-  DUP 0=     IF 2DROP S" ...." LETTERS  R> DROP EXIT THEN
-  DUP STOP = IF 2DROP S" ====" LETTERS  R> DROP EXIT THEN
+  DUP 0=     IF 2DROP BLANK DOT LETTER BLANK BLANK  R> DROP EXIT THEN
+  DUP STOP = IF 2DROP S" STOP" LETTERS  R> DROP EXIT THEN
   1- R> 3 = IF NIP 4 * DRUM-NAMES + 4 LETTERS EXIT THEN
-  12 /MOD-U SWAP DUP + NAMES + 2 LETTERS  2 + FIGURE  1+ SONG@ FIGURE ;
+  12 /MOD-U SWAP DUP + NAMES + 2 LETTERS  2 + FIGURE  1+ SONG@ SMALL + LETTER ;
 VARIABLE DRAWN
 : SHOW-STEP ( step -- )
   DRAWN !  0 DRAWN @ 1+ AT  DRAWN @ FIGURE
@@ -288,51 +368,244 @@ VARIABLE DRAWN
   OLD-SOUNDS VOICE @ DUP + + @ 5 * + 5 LETTERS ;
 : STATUS                      \ not the corner: the prompt counts there
   REPLY @ IF EXIT THEN
-  0 17 AT  S" PAT " LETTERS  PATTERN @ FIGURE  S"  SPD " LETTERS  TEMPO @ FIGURE
-  32 LETTER SOUND-NAME  32 LETTER  MODE @ IF 62 ELSE 32 THEN LETTER ;
+  0 17 AT  MODE @ IF PLAYING ELSE STILL THEN LETTER
+  S"  PAT " LETTERS  PATTERN @ FIGURE  S"  SPD " LETTERS  TEMPO @ FIGURE  BLANK SOUND-NAME ;
 : SHOW-MORE                   \ one step in a picture, and none while notes begin: the music comes first
+  VIEW @ IF EXIT THEN
   TODO @  MODE @ IF PICTURES @ 1- 2 U< 0= AND THEN IF STEPS TODO @ - SHOW-STEP  -1 TODO +!  TODO @ 0= IF STATUS THEN THEN ;
 : SHOW-LIST
   0 0 AT  S" SONG" LETTERS
-  16 FOR 16 R@ - LIST@ DUP 255 = IF DROP 46 LETTER ELSE FIGURE THEN NEXT
-  7 16 4 0 TINT  6 1 SPOT @ 4 + 0 TINT ;
+  16 FOR 16 R@ - LIST@ DUP 255 = IF DROP DOT LETTER ELSE FIGURE THEN NEXT
+  7 20 0 0 TINT  6 1 SPOT @ 4 + 0 TINT ;
+: HEADS  S" TONETONEBASSDRUM" DROP ;
+: HEADING ( voice -- )        \ the voice of the cursor is lit
+  >R  R@ VOICE @ = IF 6 ELSE R@ 1+ THEN  4 R@ 5 * 1+ 0 TINT
+  R@ 5 * 0 AT  BLANK  HEADS R> 4 * + 4 LETTERS ;
+VARIABLE HELPED               \ the held buttons that the top and the bottom line are about
+: TOP  HELPED @ 64 AND IF SHOW-LIST ELSE 4 FOR R@ 1- HEADING NEXT THEN ;
+: HELP
+  0 17 AT  LEFT-RIGHT LETTER
+  HELPED @ 64 AND IF S" PLACE " LETTERS  UP-DOWN LETTER  S" PAT " LETTERS  PLAYING LETTER  S" SHOW " LETTERS EXIT THEN
+  HELPED @ 32 AND IF S" PATTERN " LETTERS  UP-DOWN LETTER  S" SOUND    " LETTERS EXIT THEN
+  S" OCTAVE " LETTERS  UP-DOWN LETTER  S" HALF TONE " LETTERS ;
 
 \ --- colours: red + 32 * green + 1024 * blue, each 0 to 31 ---
-CELLS PAPERS                  \ paper and letters
-$1882 $3DEF                   \ 0 the steps' numbers
-$1882 $7F8C                   \ 1 pulse: blue
-$1882 $4BF0                   \ 2 pulse: green
-$1882 $1EBF                   \ 3 wave: orange
-$1882 $65DF                   \ 4 drums: pink
-$1882 $7FFF                   \ 5 every fourth number
-$7FFF $1882                   \ 6 the step that plays
-$30C4 $7F18                   \ 7 the lines above and below
+CELLS PAPERS                  \ paper, letters, what is less important, bright
+$1882 $4A0B $2905 $7FFF       \ 0 the steps' numbers
+$1882 $7F8C $41A6 $7FFF       \ 1 tone: blue
+$1882 $4BEE $29C6 $7FFF       \ 2 tone: green
+$1882 $1EBF $194D $7FFF       \ 3 bass: orange
+$1882 $65DF $350D $7FFF       \ 4 drums: pink
+$1882 $7FFF $41CD $7FFF       \ 5 every fourth number
+$51A7 $7FFF $7335 $7FFF       \ 6 the step that plays
+$2CE4 $7777 $49EB $7FFF       \ 7 the lines above and below
 END
 : PAPER ( n -- )              \ while the screen is off
-  DUP 8 * 128 + $FF68 C!  4 * PAPERS +
-  4 FOR R@ 4 = IF DUP ELSE DUP 2 + THEN  DUP C@ $FF69 C!  1+ C@ $FF69 C! NEXT DROP ;
+  DUP 8 * 128 + $FF68 C!  8 * PAPERS +  8 FOR DUP C@ $FF69 C! 1+ NEXT DROP ;
+: BALL-COLOURS                \ the same as the voices'
+  3 FOR R@ 2 + 8 * 130 + $FF6A C!
+    R@ 8 * PAPERS + 2 +  DUP C@ $FF6B C!  1+ C@ $FF6B C!
+    R@ 2 + 8 * 134 + $FF6A C!  $FF $FF6B C!  $7F $FF6B C! NEXT ;
 : TINT-STEP ( step -- )
   1+ ROW !
   ROW @ 1- 3 AND IF 0 ELSE 5 THEN 1 0 ROW @ TINT
   4 FOR R@ 5 R@ 1- 5 * 1+ ROW @ TINT NEXT ;       \ with the gap behind it
 VARIABLE LIT-STEP                  \ the step that is lit, or 255
 : LIGHT
-  MODE @ IF PICTURES @ 2 = IF          \ one picture after the notes, which have enough to do
+  VIEW @ IF EXIT THEN
+  MODE @ IF PICTURES @ 0= 0=  LIT-STEP @ STEP-NOW @ XOR AND IF     \ another step has begun to sound
     LIT-STEP @ 255 = 0= IF LIT-STEP @ TINT-STEP THEN
     STEP-NOW @ LIT-STEP !  6 20 0 LIT-STEP @ 1+ TINT
   THEN ELSE LIT-STEP @ 255 = 0= IF LIT-STEP @ TINT-STEP 255 LIT-STEP ! THEN THEN ;
+\ --- the show ---
+144 CONSTANT BARS             \ tiles of 0 to 8 dots, and
+160 CONSTANT MIRRORS          \ the same upside down and darker, for the water
+VARIABLE TALL
+: MAKE-BARS                   \ draws those tiles, while the screen is off
+  9 FOR R@ 1- TALL !
+    8 FOR                     \ dot rows, R@ is 1 for the lowest
+      R@ TALL @ > IF 0 ELSE $7E THEN
+      DUP  8 R@ - DUP + TALL @ 16 * + $8900 +  C!
+      R@ TALL @ =  R@ 8 < AND IF DUP ELSE 0 THEN  8 R@ - DUP + TALL @ 16 * + $8901 +  C!
+      0 R@ 1- DUP + TALL @ 16 * + $8A00 +  C!
+      R@ 1 AND IF DROP 0 THEN  R@ 1- DUP + TALL @ 16 * + $8A01 +  C!
+    NEXT
+  NEXT ;
+CODE SKYLINE \ ( -- ) every other bar in one picture, the rest in the next: draws it, its mirror, and lets it sink
+    ld a, [PICTURES-SEEN]
+    and 1
+    ld b, a
+.bar
+    ld h, $C4
+    ld a, b
+    add $40                ; HEIGHTS
+    ld l, a
+    ld c, [hl]
+    ld a, c
+    sub 3
+    jr nc, .sunk
+    xor a
+.sunk
+    ld [hl], a
+    push bc
+    ld a, l
+    add $18                ; TINTS
+    ld l, a
+    ld d, [hl]
+    res 7, [hl]
+    ld hl, $9D80           ; row 12 of the second screen, going up
+    ld a, b
+    add l
+    ld l, a
+    ld e, 10
+.up
+    ld a, c
+    sub 8
+    jr nc, .full
+    ld a, c
+    ld c, 0
+    jr .have
+.full
+    ld c, a
+    ld a, 8
+.have
+    add 144
+    call .place
+    ld a, l
+    sub 32
+    ld l, a
+    jr nc, .same
+    dec h
+.same
+    dec e
+    jr nz, .up
+    pop bc
+    push bc
+    srl c
+    ld hl, $9DA0           ; row 13, going down
+    ld a, b
+    add l
+    ld l, a
+    ld e, 4
+.down
+    ld a, c
+    sub 8
+    jr nc, .deep
+    ld a, c
+    ld c, 0
+    jr .got
+.deep
+    ld c, a
+    ld a, 8
+.got
+    add 160
+    call .place
+    ld a, l
+    add 32
+    ld l, a
+    jr nc, .still
+    inc h
+.still
+    dec e
+    jr nz, .down
+    pop bc
+    inc b
+    inc b
+    ld a, b
+    cp 20
+    jp c, .bar
+    ret
+.place
+    push bc
+    ld b, a
+.wait
+    ldh a, [$FF41]
+    and 2
+    jr nz, .wait
+    ld [hl], b
+    bit 7, d
+    jr z, .painted
+    inc a
+    ldh [$FF4F], a
+    ld a, d
+    and 7
+    ld [hl], a
+    xor a
+    ldh [$FF4F], a
+.painted
+    pop bc
+    ret
+END-CODE
+CODE FLY \ ( -- ) the three balls sink slowly; the fourth sprite is the frame's and hides
+    ld hl, sprites
+    ld b, 0
+.ball
+    ld d, $C4
+    ld a, b
+    add $74                ; BALL-UP
+    ld e, a
+    ld a, [de]
+    and a
+    jr z, .down
+    dec a
+    ld [de], a
+.down
+    ld c, a
+    ld a, 112
+    sub c
+    ld [hli], a
+    ld a, e
+    sub 4                  ; BALL-X
+    ld e, a
+    ld a, [de]
+    ld [hli], a
+    ld a, BALL
+    ld [hli], a
+    ld a, b
+    add 3
+    ld [hli], a
+    inc b
+    ld a, b
+    cp 3
+    jr nz, .ball
+    xor a
+    ld [hl], a
+    ret
+END-CODE
+: DANCE
+  $9B $FF40 C!  SKYLINE FLY
+  SHAKE @ IF -1 SHAKE +!  SHAKE @ 1 AND  REPLY @ 0= AND  DUP + $FF42 C! THEN ;   \ not while an answer is there to read
+$C47C CONSTANT ONE
+: MARK ( c -- )  ONE C!  ONE 1 LETTERS ;
+: SHOW-PLACES                 \ the song along the bottom
+  REPLY @ IF EXIT THEN
+  0 49 AT  S"  " LETTERS  32 MARK  16 FOR 16 R@ - LIST@ 255 = IF DOT ELSE BARS 4 + THEN MARK NEXT  32 MARK
+  7 20 0 49 TINT  6 1 SPOT @ 2 + 49 TINT ;
+: OPEN-SHOW
+  18 FOR 0 R@ 31 + AT  S"                     " LETTERS  0 20 0 R@ 31 + TINT NEXT
+  0 32 AT  S" START/STOP  SEL:EDIT" LETTERS  SHOW-PLACES
+  3 FOR 0 R@ 1- BALL-X + C! NEXT  20 FOR 0 0 R@ 1- LIFT NEXT  1 VIEW ! ;
+: CLOSE-SHOW  0 VIEW !  0 $FF42 C!  TOP STATUS  STEPS TODO !  $93 $FF40 C! ;
+: OTHER-VIEW  VIEW @ IF CLOSE-SHOW ELSE OPEN-SHOW THEN ;
+
+\ --- both screens ---
+: BOTTOM-LINE  STATUS SHOW-PLACES ;
 VARIABLE SPOT-LIT
 : FOLLOW                      \ the song has come to another place
-  SPOT @ SPOT-LIT @ = 0= IF  7 1 SPOT-LIT @ 4 + 0 TINT  SPOT @ SPOT-LIT !  6 1 SPOT @ 4 + 0 TINT THEN ;
+  SPOT @ SPOT-LIT @ = IF EXIT THEN
+  VIEW @ IF SHOW-PLACES THEN
+  HELPED @ 64 AND IF 7 1 SPOT-LIT @ 4 + 0 TINT  6 1 SPOT @ 4 + 0 TINT THEN
+  SPOT @ SPOT-LIT ! ;
 : SCREEN
-  PICTURE 0 $FF40 C!
-  8 FOR R@ 1- PAPER NEXT
+  PICTURE 0 $FF40 C!  MAKE-BARS
+  8 FOR R@ 1- PAPER NEXT  BALL-COLOURS
   $92 $FF6A C!  $FF $FF6B C!  $23 $FF6B C!      \ the frame is yellow
   STEPS FOR R@ 1- TINT-STEP  R@ 1- SHOW-STEP NEXT
-  7 20 0 17 TINT  SHOW-LIST STATUS  0 TODO !  $93 $FF40 C! ;
+  7 20 0 0 TINT  7 20 0 17 TINT  TOP STATUS  0 TODO !  $93 $FF40 C! ;
 
 2 CONSTANT YELLOW
 : FRAME
+  VIEW @ IF DANCE EXIT THEN
   0 SLOT !  YELLOW INK C!  VOICE @ 40 * 16 + ACROSS !  LINE-AT @ 8 * 24 +
   FRAME-END OVER PART  8 ACROSS +!  FRAME-MIDDLE OVER PART  8 ACROSS +!  FRAME-MIDDLE OVER PART
   8 ACROSS +!  YELLOW 32 OR INK C!  FRAME-END SWAP PART ;
@@ -360,6 +633,12 @@ VARIABLE B-USED               \ B did something else, so letting it go takes not
 : AROUND ( n limit -- n )     \ from the end back to the start, and the other way
   OVER 0< IF + ELSE 2DUP < IF DROP ELSE - THEN THEN ;
 
+VARIABLE S-USED   VARIABLE S-WAS      \ the same for SELECT, which alone changes the view
+: SHOW-HELP                   \ after a moment, so that a quick press doesn't make the line flicker
+  HELD @ 112 AND  DUP HELPED @ = IF DROP EXIT THEN
+  DUP IF HOLDING @ 10 < IF DROP EXIT THEN THEN
+  HELPED !  TOP  HELPED @ IF HELP ELSE STATUS THEN ;
+
 \ --- changing the song ---
 : OLD ( table -- a )  VOICE @ DUP + + ;
 : HEAR  CURSOR-AT DUP SONG@ DUP IF SWAP 1+ SONG@ MIXER VOICE @ STRIKE ELSE 2DROP THEN ;
@@ -381,15 +660,17 @@ VARIABLE B-USED               \ B did something else, so letting it go takes not
 : OTHER-CHOICE ( n -- )       \ 255 comes before 0: the end of the song
   SPOT @ LIST@ DUP 255 = IF DROP -1 THEN  + 1+ PATTERNS 1+ AROUND 1-
   DUP 0< IF DROP SPOT @ IF 255 ELSE 0 THEN THEN          \ the first place always has a pattern
-  DUP SPOT @ LIST + SONG!  DUP 255 = IF DROP ELSE SEE THEN  SHOW-LIST STATUS ;
+  DUP SPOT @ LIST + SONG!  DUP 255 = IF DROP ELSE SEE THEN  TOP ;
 : OTHER-TEMPO ( n -- )  TEMPO @ + 3 MAX 15 MIN TEMPO ! STATUS ;
 
 : ?DO-IT ( n word -- )  OVER IF EXECUTE ELSE 2DROP THEN ;
 : WITH-SELECT
+  SELECT HIT? IF 0 S-USED ! THEN
+  FRESH-ONES @ 191 AND  HOLDING @ 20 > OR IF 1 S-USED ! THEN
   RIGHT LEFT WAY ['] OTHER-SPOT ?DO-IT
   UP DOWN WAY ['] OTHER-CHOICE ?DO-IT
   A-BUTTON B-BUTTON WAY ['] OTHER-TEMPO ?DO-IT
-  START HIT? IF SPOT @ LIST@ DUP 255 = IF DROP 0 SPOT ! 0 LIST@ THEN SEE 2 BEGIN-PLAY STATUS THEN ;
+  START HIT? IF SPOT @ LIST@ DUP 255 = IF DROP 0 SPOT ! 0 LIST@ THEN SEE 2 BEGIN-PLAY STATUS  VIEW @ 0= IF OPEN-SHOW THEN THEN ;
 : WITH-B
   B-BUTTON HIT? IF 0 B-USED ! THEN
   FRESH-ONES @ 31 AND IF 1 B-USED ! THEN
@@ -402,14 +683,20 @@ VARIABLE B-USED               \ B did something else, so letting it go takes not
   RIGHT LEFT WAY 12 * ['] MOVE-NOTE ?DO-IT ;
 : MOVE
   DOWN UP WAY LINE-AT @ + 15 AND LINE-AT !
-  RIGHT LEFT WAY DUP IF VOICE @ + 3 AND VOICE ! STATUS ELSE DROP THEN
+  RIGHT LEFT WAY DUP IF VOICE @ + 3 AND VOICE ! TOP STATUS ELSE DROP THEN
   START HIT? IF MODE @ IF 0 MODE ! QUIET ELSE 1 BEGIN-PLAY THEN STATUS THEN ;
 VARIABLE B-WAS
+: WATCHING                    \ the buttons in the show: START, LEFT RIGHT another place, A or B back to the notes
+  START HIT? IF MODE @ IF 0 MODE ! QUIET ELSE 2 BEGIN-PLAY THEN THEN
+  RIGHT LEFT WAY ['] OTHER-SPOT ?DO-IT
+  A-BUTTON B-BUTTON OR HIT? IF 1 B-USED ! CLOSE-SHOW THEN ;
 : BUTTONS
-  READ-BUTTONS  HELD @ B-WAS @ OR 0= IF EXIT THEN
+  READ-BUTTONS SHOW-HELP  HELD @ B-WAS @ OR S-WAS @ OR 0= IF EXIT THEN
   B-WAS @  B-BUTTON HELD? 0= AND  B-USED @ 0= AND IF TAKE-AWAY THEN
-  B-BUTTON HELD? B-WAS !
+  S-WAS @  SELECT HELD? 0= AND  S-USED @ 0= AND IF OTHER-VIEW THEN
+  B-BUTTON HELD? B-WAS !  SELECT HELD? S-WAS !
   SELECT HELD? IF 1 B-USED ! WITH-SELECT EXIT THEN
+  VIEW @ IF WATCHING EXIT THEN
   B-BUTTON HELD? IF WITH-B EXIT THEN
   A-BUTTON HELD? IF WITH-A EXIT THEN
   MOVE ;
@@ -467,12 +754,12 @@ VARIABLE LATE                 \ counts the pictures that were too short for thei
 VARIABLE HEARD-TO             \ the picture that the music has got to
 : BEHIND ( -- n )  PICTURES-SEEN C@ HEARD-TO @ - 255 AND ;
 : KEEP-TIME                   \ MUSIC once for every picture that went by, however long the drawing took
-  BEHIND 8 > IF PICTURES-SEEN C@ 1- HEARD-TO ! THEN        \ after a message from the Mac: go on, don't rush
+  BEHIND 5 > IF PICTURES-SEEN C@ 1- HEARD-TO ! THEN        \ after a message from the Mac: go on, don't rush
   BEGIN BEHIND WHILE 1 HEARD-TO +!  MUSIC REPEAT ;
 : TRACKER
   FIRST-SONG  0 SEE  0 LINE-AT !  0 VOICE !  6 TEMPO !  255 LIT-STEP !
   4 FOR 34 OLD-NOTES R@ 1- DUP + + ! NEXT  10 OLD-NOTES 4 + !  1 OLD-NOTES 6 + !
-  MIXER SCREEN  ['] STATUS AFTER-REPLY !
+  MIXER SCREEN  ['] BOTTOM-LINE AFTER-REPLY !
   BEGIN
     KEEP-TIME LIGHT BUTTONS FOLLOW SHOW-MORE FRAME
     BEHIND LATE +!  KEEP-TIME  PICTURE  1 ROUNDS +!  LISTEN

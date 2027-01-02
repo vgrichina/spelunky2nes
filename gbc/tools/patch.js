@@ -1,9 +1,11 @@
 'use strict';
 // patch.js [FORTH [DEFINITIONS]]: compiles the game again and gives the messages that bring the running game up to date, as JSON.
 // A changed word goes into free RAM and its place in the table (see image.js) then leads there. FORTH, if given, is run once at the end.
-// RAM for changes: code in banks 1 to 6 at D000 (bank 7 is a song's); tables, CODE words and words with texts at CC00, which every bank can see.
+// RAM for changes: code in banks 1 to 6 at D000 (bank 7 is a song's); at CC00, which every bank can see, only what needs it: tables, texts that a word
+// passes on, CODE words that change the bank themselves, and the CODE words that read texts.
 const fs = require('node:fs'), { execFileSync } = require('node:child_process');
 process.chdir(require('node:path').join(__dirname, '..'));
+const PART = 48;                                             // bytes in a message: 64 arrive, 96 did not
 const LINE = 0xC800, AREAS = [{ bank: 0, from: 0xCC00, to: 0xD000 }, ...[1, 2, 3, 4, 5, 6].map(bank => ({ bank, from: 0xD000, to: 0xE000 }))];
 const old = JSON.parse(fs.readFileSync(fs.existsSync('build/live.json') ? 'build/live.json' : 'build/cart.json')), [line, session] = process.argv.slice(2);
 const stop = error => { console.log(JSON.stringify({ error })); process.exit(0); };
@@ -27,12 +29,15 @@ const room = (bytes, areas) => {                             // the first gap th
   }
   stop('no room left for live changes: write the cartridge with flash.sh');
 };
+const readers = new Set(['LETTERS', 'TYPE']);
+const passesText = n => now.bodies[n].some((t, i, all) => t.startsWith('S" ') && !readers.has(all[i + 1]));
+const everywhere = n => isData(n) || (isAsm(n) ? readers.has(n) || now.words[n].includes('$FF70') : passesText(n));
 const never = new Set();                                     // words that wait for messages are still running when one comes: their old code stays
 for (let more = true; more;) { more = false; for (const n of names) if (!never.has(n) && now.bodies[n].some(t => t === 'LISTEN' || never.has(t))) { never.add(n); more = true; } }
 for (const n of changed) {
   const bytes = isAsm(n) ? 2 + 3 * (now.words[n].split('\n').length - 2) : size(now.words[n]);      // no instruction is longer than 3 bytes
   if (n === 'RUN-ONCE') { if (bytes > 253) stop('this line is too long'); placed[n] = { bank: 0, address: LINE + 3, size: bytes }; at[label(n)] = LINE; continue; }
-  placed[n] = room(bytes, isData(n) || isAsm(n) || now.words[n].includes(': db ') ? AREAS.slice(0, 1) : AREAS.slice(1));
+  placed[n] = room(bytes, everywhere(n) ? AREAS.slice(0, 1) : AREAS.slice(1));
   if (isData(n)) at[label(n)] = placed[n].address;
   else if (at[label(n)] === undefined) { at[label(n)] = table; table += 3; if (table > 0xCC00) stop('too many words: write the cartridge with flash.sh'); }
 }
@@ -40,7 +45,7 @@ for (const n of changed) {
 // --- the messages ---
 const messages = [], entries = [], cell = v => [v & 255, v >> 8 & 255];
 const send = (bank, address, bytes) => {                     // address $1000 to $7FFF: in RAM bank 1 to 7
-  for (let i = 0; i < bytes.length; i += 96) messages.push([(bank ? bank << 12 | address & 0xFFF : address) + i, bytes.slice(i, i + 96)]);
+  for (let i = 0; i < bytes.length; i += PART) messages.push([(bank ? bank << 12 | address & 0xFFF : address) + i, bytes.slice(i, i + PART)]);
 };
 if (changed.length) {
   let offset = 0; const text = Object.entries(at).map(([n, a]) => `DEF ${n} EQU ${a}`);
@@ -66,9 +71,14 @@ if (changed.length) {
   }
   if (line) send(0, LINE, [...cell(LINE + 3), 0, ...code('RUN-ONCE')]);
 }
-for (const n in now.tiles) if (String(now.tiles[n]) !== String(old.tiles[n])) send(0, 0x8000 + n * 16, now.tiles[n]);
+const shapes = [];                                           // neighbours go together: the screen is off for a moment with each message
+for (const n of Object.keys(now.tiles).map(Number).sort((a, b) => a - b)) if (String(now.tiles[n]) !== String(old.tiles[n])) {
+  const r = shapes.at(-1);
+  if (r && r.end === n) { r.bytes.push(...now.tiles[n]); r.end++; } else shapes.push({ n, end: n + 1, bytes: [...now.tiles[n]] });
+}
+for (const s of shapes) send(0, 0x8000 + s.n * 16, s.bytes);
 // The table changes last, and only if the game has counted all the parts before: a lost one must not lead into nothing.
-while (entries.length) messages.push([1, [messages.length, ...entries.splice(0, 18).flat()]]);
+while (entries.length) messages.push([1, [messages.length, ...entries.splice(0, 9).flat()]]);
 if (line) { messages.push([0, cell(LINE)]); delete now.words['RUN-ONCE']; delete at[label('RUN-ONCE')]; }
 const taken = [...Object.values(live), ...pinned].reduce((n, p) => n + p.size, 0);
 fs.writeFileSync('build/next.json', JSON.stringify({ words: now.words, at, tiles: now.tiles, places: now.places, table, live, pinned }, null, 1));
