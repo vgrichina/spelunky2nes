@@ -986,7 +986,7 @@ for (const w of interruptWords) if (inBank1(w) || partOf(w) === 15) throw Error(
 for (const n of ['DRAW_COLD_CHAIN', 'DRAW_COLD_EFFECTS', 'BALL_LEASH', 'BALL_TUG']) if (inBank1(dict.get(n))) throw Error(n + ' must keep running while A000 is mapped');
 fs.writeFileSync(stem + '.interrupts', JSON.stringify({ words: [...interruptWords].map(w => w.name), highEnd: ORG + part[1].at }));`;
 if (process.env.SIZES) {                                // for a look at what fills the banks: bytes of each file, limits lifted
-  s = swap(s, 'if (here >= part[now].end)', 'if (false)');
+  s = swap(s, 'if (here >= (spotEnd ?? part[now].end))', 'if (false)');
   s += `\nconst sum = {}; let old; const order = words.filter(w => w.xt && w.kind !== 'op').sort((a, b) => partOf(a) - partOf(b) || a.xt - b.xt);
 order.forEach((w, i) => { const n = order[i + 1]; const k = path.basename(w.source) + ' ' + (partOf(w) || (w.xt >= 0xE000 ? w.xt >= 0xF000 ? 'vm' : 'E000' : '8000')); const d = n ? n.xt - w.xt : 0; sum[k] = (sum[k] ?? 0) + (d > 0 && d < 3000 ? d : 0); });
 console.log(Object.entries(sum).map(([k, n]) => n + '\\t' + k).join('\\n'));`;

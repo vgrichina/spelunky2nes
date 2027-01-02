@@ -19,6 +19,9 @@
 // FAST: name .. ; is compiled by forth/stitch instead, into close to what one writes by hand: only bytes, words and flags of
 //   forth/stitch/README.md, nothing left on the stack. FAST-WORDS file names what such words can use. In a CODE word the line
 //   .fast NAME file.fth jmp THERE    puts the word NAME of forth/stitch/file.fth there, which goes on at THERE
+// --origin A000 1FE8: the image starts there and has so many bytes, instead of 16 KB at 8000.
+// --place NAME=C520: this word is linked for that address, say in RAM that it is copied to. Its bytes go to the .placed file, not into the image.
+// --few-marks: the two bytes before machine code, which say so to the VM, only where a list calls the word by its address
 // Grown from forth-os's tools/cross.js and forth/stitch.fth: a colon word becomes the VM's
 // own code for each opcode, pasted one after another; a call is jsr. Also CODE words, by asm.js.
 //
@@ -37,7 +40,8 @@ let release = false, overlay;
 const high = [], top = [], bank = [];
 const threaded = [], dialect = new Map();
 let direct = false, numbers = false;
-const roots = [];
+const roots = [], places = new Map();
+let origin = 0x8000, size = 0x4000, fewMarks = false;
 function load(file, hex, vmBin, dir) {
   const common = [], banks = []; let now = null, row = 0;
   const fail = s => { throw Error(`${file}:${row}: ${s}`); }, path = require('path');
@@ -74,6 +78,9 @@ while (args[0]?.startsWith('--') && args[0] !== '--load') {
   else if (a === '--top') top.push(args.shift());
   else if (a === '--bank') bank.push(args.shift());
   else if (a === '--threaded') threaded.push(args.shift());
+  else if (a === '--origin') { origin = parseInt(args.shift(), 16); size = parseInt(args.shift(), 16); if (!(origin >= 0x8000 && origin + size <= 0x10000)) throw Error('--origin needs two hexadecimal numbers'); }
+  else if (a === '--place') { const m = /^(\S+)=([0-9A-F]{4})$/.exec(args.shift()); if (!m || parseInt(m[2], 16) < origin) throw Error('--place needs NAME=ADDRESS behind the origin'); places.set(m[1], parseInt(m[2], 16)); }
+  else if (a === '--few-marks') fewMarks = true;
   else if (a === '--root') roots.push(args.shift());     // needed, as what MAIN names is
   else if (a === '--direct' || a === '--inline') { direct = true; numbers ||= a === '--inline'; }
   else throw Error('unknown option ' + a);
@@ -83,7 +90,7 @@ const [vmHex, vmFile, outFile, ...files] = args;
 const vm = fs.readFileSync(vmFile), VM = 0xF000;
 const at = /^.*# ([0-9A-F]{4})  run:/m.exec(fs.readFileSync(vmHex, 'latin1'));   // VM's EXECUTE for machine code
 const RUN = parseInt(at[1], 16);
-const ORG = 0x8000, SIZE = 0x4000, DICT = overlay?.dictionary ?? 0x7AA0;      // 8000..BFFF; the prompt's words go to PRG-RAM
+const ORG = origin, SIZE = size, DICT = overlay?.dictionary ?? 0x7AA0;      // 8000..BFFF; the prompt's words go to PRG-RAM
 let ram = overlay?.ram ?? 0x320;                                       // variables: console RAM, up to 05FF
 const RAM_END = overlay?.ramEnd ?? 0x600;
 
@@ -353,9 +360,10 @@ if (overlay) {
   part[3].end = overlay.end - ORG;
 }
 let here = 32, link = 0, now = 0;                      // the header is 32 bytes
+let spotEnd;                                           // while a word with a --place is written
 const goTo = n => { part[now].at = here; now = n; here = part[n].at; };
 const org = () => ORG + here;
-const b = (...bytes) => { for (const n of bytes) { if (here >= part[now].end) throw Error('over ' + part[now].name); img[here++] = n & 255; } };
+const b = (...bytes) => { for (const n of bytes) { if (here >= (spotEnd ?? part[now].end)) throw Error('over ' + part[now].name); img[here++] = n & 255; } };
 const cell = n => b(n, n >> 8);
 const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);
 const imported = w => {
@@ -409,7 +417,8 @@ function colonCode(w) {
   for (const [a, l] of fix) cellAt(a, labels.get(l));
   for (const [a, text] of texts) { img[a] = org(); img[a + 4] = org() >> 8; b(...Buffer.from(text, 'latin1')); }
 }
-const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.value : (w?.kind === 'code' || w?.kind === 'colon') ? xtOf(w) + 2 : undefined; };
+const marked = w => !fewMarks || w.byNumber;            // has the two bytes before its code
+const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.value : (w?.kind === 'code' || w?.kind === 'colon') ? (places.has(n) && !w.xt ? places.get(n) + (marked(w) ? 2 : 0) : xtOf(w) + 2) : undefined; };
 // A threaded word: a way in for machine code, then the list. Its address in other lists is w.list
 function threadedCode(w) {
   const labels = new Map(), fix = [], texts = [];
@@ -435,6 +444,8 @@ if (main) main.native = true;
 // Machine code calls it if a word that is not threaded does, or if it is a root
 if (lists) for (const w of words) for (const s of w.steps ?? []) { const x = s.w ?? s.v; if (!isThreaded(w) && x?.kind) x.native = true; }
 if (lists) for (const w of words) if (w.kind === 'code' && w.body) for (const n of names(w)) if (dict.get(n)) dict.get(n).native = true;
+if (fewMarks) for (const w of words) if (isThreaded(w)) { w.byNumber = true; for (const s of w.steps) { const x = s.w ?? s.v; if (x?.kind) x.byNumber = true; } }
+const placed = {};
 let interpreter = 0;
 for (const w of words) {
   if (overlay?.select && w.name !== overlay.select) continue;
@@ -447,6 +458,8 @@ for (const w of words) {
     goTo(0); w.far = org(); cell(5); b(0x20); cell(home); b(0x4C); cell(0);   // jsr HOME; jmp word
   }
   goTo(overlay ? 3 : high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);
+  const resume = here, spot = places.get(w.name);
+  if (spot) { here = spot - ORG; spotEnd = img.length; }
   const from = here;
   let xtAt;
   if (!release && !w.hidden && (!overlay || overlay.headers && (!overlay.roots || w.kind === "op" || w.immediate || overlay.roots.includes(w.name)))) {
@@ -457,12 +470,17 @@ for (const w of words) {
   w.xt = w.kind === 'op' ? w.value : org();
   if (w.kind === 'const') { cell(1); cell(w.value); cell(0); }
   else if (w.kind !== 'op') {
-    cell(5);
+    if (marked(w)) cell(5); else w.xt -= 2;
     if (w.kind === 'code') b(...assemble(`${w.file} ${w.name}`, w.body, org(), lookup)); else if (isThreaded(w)) threadedCode(w); else colonCode(w);
   }
   if (w.far) cellAt(w.far + 6, w.xt + 2);
   if (xtAt) cellAt(xtAt, w.far ?? w.xt);
   w.size = here - from - (xtAt ? 5 + w.name.length : 0) - 2;
+  if (spot) {
+    for (const [n, x] of Object.entries(placed)) if (spot < x.at + x.bytes.length / 2 && org() > x.at) throw Error(`${w.name} lies over ${n}`);
+    placed[w.name] = { at: spot, bytes: img.subarray(from, here).toString('hex') };
+    here = resume; spotEnd = undefined;
+  }
   if (!used.has(w)) interpreter += here - from;
 }
 
@@ -471,6 +489,7 @@ goTo(0);
 const err = dict.get('ON-ERROR') ?? dict.get('HANG');
 [ram, main?.xt ?? 0, DICT, link, 0, 0, 3, 8, 0, 0, 10, release || !err ? 0 : xtOf(err)].forEach((n, i) => cellAt(ORG + 2 * i, n));
 fs.writeFileSync(outFile, img.subarray(0, here));
+if (places.size) fs.writeFileSync(outFile.replace(/\.img$/, '.placed'), JSON.stringify(placed));
 fs.writeFileSync(outFile.replace(/\.img$/, '.high'), img.subarray(HIGH, part[2].at > TOP ? part[2].at : part[1].at));
 
 const bankFile = outFile.replace(/\.img$/, '.bank');

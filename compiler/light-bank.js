@@ -105,45 +105,14 @@ consts.set('L_BACKDROP_READY', 0xDD80).set('L_SAVED_BANK', 0xD3F5).set('LIGHT_DA
   .set('LIGHT_EXTRA_SRC', TABLES + END - COPIED).set('LIGHT_EXTRA_DST', EXTRA).set('LIGHT_EXTRA_CHUNKS', EXTRA_SIZE / 64);
 for (const n of [...fixed, 'SHOW-CREATURES']) { const a = game.get(n); if (fixed.includes(n) && !(a >= 0x8000 && a < 0xA000 || a >= 0xE000)) throw Error(n + ' is not where the light can call it: ' + a?.toString(16)); }
 fs.writeFileSync(at('all.fth'), 'HEX\n' + [...consts].map(([n, v]) => v.toString(16).toUpperCase().padStart(4, '0') + ' CONSTANT ' + n + '\n').join('') + [...hooks.matchAll(/^L_(?:FAST_TEMP|WANTED|ACTIVE)(?: [0-9] \+)? CONSTANT \w+$/gm)].map(m => m[0] + '\n').join('') + body + 'HEX\nCODE MAIN\n' + DOORS.map(n => '  jmp ' + n + '\n').join('') + 'END-CODE\n');
-const swap = (s, a, b) => { if (s.split(a).length !== 2) throw Error('cross.js has changed: ' + a); return s.replace(a, () => b); };
-let link = read(path.join(src, 'forth/tools/cross.js')).replace(/^#!.*\n/, '');
-link = swap(link, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
-link = swap(link, 'const ORG = 0x8000, SIZE = 0x4000', 'const ORG = 0xA000, SIZE = 0x1FE8');
-link = swap(link, 'Buffer.alloc(0x8000)', 'Buffer.alloc(0x10000)');
-link = swap(link, "    cell(5);\n    if (w.kind === 'code')", "    if (w.byNumber) cell(5); else w.xt -= 2;\n    if (w.kind === 'code')");   // a mark before the code only where a list calls it by its number
-link = swap(link, 'let interpreter = 0;', 'for (const w of words) if (isThreaded(w)) { w.byNumber = true; for (const s of w.steps) { const x = s.w ?? s.v; if (x?.kind) x.byNumber = true; } }\nlet interpreter = 0;');
-if (link.split("__dirname, '../stitch'").length !== 3) throw Error('cross.js has changed: stitch');
-link = link.replaceAll("__dirname, '../stitch'", JSON.stringify(path.resolve('forth/stitch')));
-const ramWords = JSON.stringify(HOLES);
-link = swap(link, 'let interpreter = 0;', `const ramWords = ${ramWords}, ramCode = {};
-let interpreter = 0;`);
-link = swap(link, 'xtOf(w) + 2 : undefined;', '(ramWords[n] ? ramWords[n] + (w.byNumber ? 2 : 0) : xtOf(w) + 2) : undefined;');
-link = swap(link, 'const b = (...bytes)', 'let ramLimit;\nconst b = (...bytes)');
-link = swap(link, 'if (here >= part[now].end)', 'if (here >= (ramLimit ?? part[now].end))');
-link = swap(link, '  const from = here;\n  let xtAt;', `  const romCursor = here, inRam = ramWords[w.name];
-  if (inRam) {
-    here = inRam - ORG;
-    ramLimit = (inRam < ${EXTRA} ? ${END} : ${EXTRA + EXTRA_SIZE}) - ORG;
-  }
-  const from = here;
-  let xtAt;`);
-link = swap(link, '  if (!used.has(w)) interpreter += here - from;', `  if (inRam) {
-    ramCode[w.name] = [inRam, org()];
-    here = romCursor;
-    ramLimit = undefined;
-  }
-  if (!used.has(w)) interpreter += here - from;`);
-link = swap(link, 'fs.writeFileSync(outFile, img.subarray(0, here));', `fs.writeFileSync(outFile, img.subarray(0, here));
-fs.writeFileSync(${JSON.stringify(at('ram-code.bin'))}, img.subarray(${COPIED} - ORG, ${EXTRA + EXTRA_SIZE} - ORG));
-fs.writeFileSync(${JSON.stringify(at('ram-code.json'))}, JSON.stringify(ramCode));`);
-fs.writeFileSync(at('link.js'), link);
-execFileSync(process.execPath, [at('link.js'), '--release', path.join(src, 'forth/vm/6502.hex'), path.join(out, 'vm.bin'), at('light.img'), ...['core', 'lang'].map(n => path.resolve(F, n + '.fth')), at('all.fth')], { stdio: 'inherit' });
+execFileSync(process.execPath, [path.resolve('forth/tools/cross.js'), '--origin', 'A000', '1FE8', '--few-marks',
+  ...Object.entries(HOLES).flatMap(([n, a]) => ['--place', n + '=' + a.toString(16).toUpperCase()]), '--release', path.join(src, 'forth/vm/6502.hex'), path.join(out, 'vm.bin'), at('light.img'), ...['core', 'lang'].map(n => path.resolve(F, n + '.fth')), at('all.fth')], { stdio: 'inherit' });
 const sym = new Map(read(at('light.sym')).trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
-const ramCode = fs.readFileSync(at('ram-code.bin'));
-for (const [name, [a, end]] of Object.entries(JSON.parse(read(at('ram-code.json'))))) {
-  const offset = a < EXTRA ? a - COPIED : END - COPIED + a - EXTRA;
+for (const [name, { at: a, bytes }] of Object.entries(JSON.parse(read(at('light.placed'))))) {
+  const code = Buffer.from(bytes, 'hex'), end = a + code.length, extra = a >= EXTRA;
+  if (end > (extra ? EXTRA + EXTRA_SIZE : END)) throw Error(name + ' is too long for its place');
   reserve(name, a, end);
-  ramCode.copy(ram, offset, a - COPIED, end - COPIED);
+  code.copy(ram, extra ? END - COPIED + a - EXTRA : a - COPIED);
 }
 fs.writeFileSync(at('tables.bin'), ram);
 const bank = Buffer.alloc(0x2000), image = fs.readFileSync(at('light.img')); image.copy(bank);
