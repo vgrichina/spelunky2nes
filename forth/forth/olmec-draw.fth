@@ -614,6 +614,10 @@ END-CODE
 
 \ Prepare the new body and then restore old-only tiles from the actual LOOK
 \ plane. The base map is never changed. Only the current 32x30 ring is written.
+\ The visible columns of a part, in bytes the other kind of row needs.
+BG_FULL_ROW CONSTANT BG_NEW_LEFT
+BG_ENTRY CONSTANT BG_OLD_LEFT
+BG_ENTRY 1 + CONSTANT BG_OLD_TILES
 CODE BG_BUILD_PART
   .fast PREPARE-OVERLAY r3-olmec-overlay.fth rts
 phase_map:
