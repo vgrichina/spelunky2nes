@@ -5,18 +5,10 @@ OUT=build/engine/tall-room
 mkdir -p "$OUT"
 node forth/tools/test-art.js "$OUT" --rows 55
 node forth/tools/tall-map.js "$OUT"
-# Use the same private A000 linkage as the optional background renderer.
+# The tall renderer lies in bank 90 at A000, as the optional background renderer does.
 # Compile both the direct and tall room entry paths in one image.
 node - "$OUT" <<'NODE'
-const fs=require('fs'),path=require('path'),out=process.argv[2];
-let linker=fs.readFileSync('forth/tools/cross.js','utf8').replaceAll("__dirname, '../stitch'",JSON.stringify(process.cwd()+'/forth/stitch'));
-function change(a,b){if(!linker.includes(a))throw Error('tall linker: '+a);linker=linker.replace(a,b);}
-change("require('./asm')",'require('+JSON.stringify(path.resolve('forth/tools/asm'))+')');
-change('const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);');
-change('const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);','const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + (now === 3 ? 0x2000 : 0));');
-change('in bank 30','in tall bank 90');
-change('hex(w.xt + 2 - (w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000 : 0x8000))','hex(bank.includes(w.source) ? 90 * 0x2000 + w.xt + 2 - 0xA000 : w.xt + 2 - (w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000 : 0x8000))');
-fs.writeFileSync(out+'/link.js',linker);
+const fs=require('fs'),out=process.argv[2];
 const demo=fs.readFileSync('forth/forth/tall-room-demo.fth','utf8');
 fs.writeFileSync(out+'/baseline.fth',demo.replace(/\\ TALL-LOADER-BEGIN[^]*?\\ TALL-LOADER-END\n/,'').replace(/\\ TALL-LOOP-BEGIN[^]*?\\ TALL-LOOP-END\n/,'').replace('2A TR_ROWS @ U< IF TR-TALL ELSE TR-DIRECT THEN','TR-DIRECT'));
 // Only the standalone baseline puts all 55 rows of LOOK in one flat plane.
@@ -28,7 +20,7 @@ NODE
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 F=forth/forth
 node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$OUT/baseline.img" "$F/core.fth" "$F/lang.fth" "$OUT/baseline-engine.fth" "$F/test-hud.fth" "$F/shake-test-request.fth" "$OUT/baseline.fth"
-node "$OUT/link.js" --release --bank "$OUT/tall-render.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/tall.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/tall-map.fth" "$OUT/tall-render.fth" "$F/tall-map-call.fth" "$F/test-hud.fth" "$F/shake-test-request.fth" "$F/tall-room-demo.fth"
+node forth/tools/cross.js --release --bank-at A000 --bank "$OUT/tall-render.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/tall.img" "$F/core.fth" "$F/lang.fth" "$F/engine.fth" "$F/tall-map.fth" "$OUT/tall-render.fth" "$F/tall-map-call.fth" "$F/test-hud.fth" "$F/shake-test-request.fth" "$F/tall-room-demo.fth"
 node - "$OUT" <<'NODE'
 const fs=require('fs'),out=process.argv[2];
 const symbols=stem=>Object.fromEntries(fs.readFileSync(out+'/'+stem+'.sym','utf8').trim().split('\n').map(l=>[l.slice(5),parseInt(l,16)]));

@@ -18,5 +18,5 @@ NODE
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 node forth/tools/cross.js --release --bank forth/forth/area-load.fth --bank forth/forth/water-load.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/water.img" \
   forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/area-test-home.fth forth/forth/area-load.fth forth/forth/test-hud.fth \
-  forth/forth/objects.fth forth/forth/collide.fth forth/forth/draw.fth forth/forth/water.fth forth/forth/water-load.fth forth/forth/water-demo.fth
+  forth/forth/collide.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/water.fth forth/forth/water-load.fth forth/forth/water-demo.fth
 node forth/tools/nes.js --prg 1024 --ram 32 "$OUT/water.nes" "$OUT/vm.bin" "$OUT/water.img" "$OUT/water.chr" "$OUT/water-data.bin"

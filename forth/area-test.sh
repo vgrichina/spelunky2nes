@@ -41,5 +41,5 @@ NODE
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 node forth/tools/cross.js --release --bank forth/forth/area-load.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/area.img" \
   forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/area-test-home.fth forth/forth/area-load.fth forth/forth/test-hud.fth \
-  forth/forth/objects.fth forth/forth/collide.fth forth/forth/draw.fth forth/forth/area-demo.fth
+  forth/forth/collide.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/area-demo.fth
 node forth/tools/nes.js --prg 1024 --ram 32 "$OUT/area.nes" "$OUT/vm.bin" "$OUT/area.img" "$OUT/area.chr" "$OUT/area-data.bin"

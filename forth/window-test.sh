@@ -28,5 +28,5 @@ fs.writeFileSync(out+'/window.chr',chr);
 NODE
 node forth/tools/cross.js --release forth/vm/6502.hex "$OUT/vm.bin" "$OUT/window.img" \
   forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/test-hud.fth \
-  forth/forth/objects.fth forth/forth/collide.fth forth/forth/draw.fth forth/forth/window-demo.fth
+  forth/forth/collide.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/window-demo.fth
 node forth/tools/nes.js "$OUT/window.nes" "$OUT/vm.bin" "$OUT/window.img" "$OUT/window.chr" "$OUT/window-data.bin"

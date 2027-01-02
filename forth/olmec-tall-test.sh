@@ -8,7 +8,7 @@ node forth/tools/test-art.js "$OUT" --rows 55
 node forth/tools/overlay-test-art.js "$OUT"
 node forth/tools/tall-map.js "$OUT" --overlay
 node - "$OUT" <<'NODE'
-const fs=require('fs'),path=require('path'),out=process.argv[2],s=fs.readFileSync('forth/forth/engine.fth','utf8');
+const fs=require('fs'),out=process.argv[2],s=fs.readFileSync('forth/forth/engine.fth','utf8');
 const marker='bottomdone: lda READY';if(!s.includes(marker))throw Error('atomic bottom IRQ changed');
 fs.writeFileSync(out+'/engine.fth',s.replace('CODE IRQ\n','CODE BG_IRQ_CALL\n  jmp ($7F2D)\nEND-CODE\nCODE IRQ\n').replace(marker,'bottomdone: jsr BG_IRQ_CALL\n  lda READY'));
 const body=fs.readFileSync('forth/forth/olmec-draw.fth','utf8'),header=body.indexOf('\\ The fixed instruction bytes'),fixed=body.indexOf('\\ Fixed entry points:');
@@ -27,18 +27,10 @@ if(begin<0||end<begin||finish<end)throw Error('overlay fixture changed');
 const loader=fs.readFileSync('forth/forth/tall-room-demo.fth','utf8').match(/\\ TALL-LOADER-BEGIN\n([^]*?)\\ TALL-LOADER-END/);
 if(!loader)throw Error('tall loader changed');
 fs.writeFileSync(out+'/common.fth',common.slice(0,begin)+loader[1]+common.slice(end,finish)+'DECIMAL\n');
-let linker=fs.readFileSync('forth/tools/cross.js','utf8').replaceAll("__dirname, '../stitch'",JSON.stringify(process.cwd()+'/forth/stitch'));
-function change(a,b){if(!linker.includes(a))throw Error('overlay linker: '+a);linker=linker.replace(a,b);}
-change("require('./asm')",'require('+JSON.stringify(path.resolve('forth/tools/asm'))+')');
-change('const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);');
-change('const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);','const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + (now === 3 ? 0x2000 : 0));');
-change('in bank 30','in overlay/tall bank 90');
-change('hex(w.xt + 2 - (w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000 : 0x8000))','hex(bank.includes(w.source) ? 90 * 0x2000 + w.xt + 2 - 0xA000 : w.xt + 2 - (w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000 : 0x8000))');
-fs.writeFileSync(out+'/link.js',linker);
 NODE
 F=forth/forth
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
-node "$OUT/link.js" --release --bank "$OUT/body-header.fth" --bank "$OUT/tall-render.fth" --bank "$OUT/body-prep.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/overlay.img" \
+node forth/tools/cross.js --release --bank-at A000 --bank "$OUT/body-header.fth" --bank "$OUT/tall-render.fth" --bank "$OUT/body-prep.fth" forth/vm/6502.hex "$OUT/vm.bin" "$OUT/overlay.img" \
   "$F/core.fth" "$F/lang.fth" "$OUT/engine.fth" "$F/area-load.fth" "$F/test-hud.fth" "$F/tall-map.fth" \
   "$OUT/body-header.fth" "$OUT/tall-render.fth" "$F/tall-map-call.fth" "$OUT/body-prep.fth" "$OUT/body-fixed.fth" \
   "$OUT/overlay-addresses.fth" "$OUT/common.fth" "$F/shake-test-request.fth" "$F/overlay-tall-test.fth"
