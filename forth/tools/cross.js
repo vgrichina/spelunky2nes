@@ -20,6 +20,7 @@
 //   forth/stitch/README.md, nothing left on the stack. FAST-WORDS file names what such words can use. In a CODE word the line
 //   .fast NAME file.fth jmp THERE    puts the word NAME of forth/stitch/file.fth there, which goes on at THERE
 // --origin A000 1FE8: the image starts there and has so many bytes, instead of 16 KB at 8000.
+// --ram-end 5E5: variables end before this address. --start 8100: code begins there, what is before it stays free.
 // --bank-at A000: what --bank names is linked for that address instead of C000.
 // --place NAME=C520: this word is linked for that address, say in RAM that it is copied to. Its bytes go to the .placed file, not into the image.
 // --few-marks: the two bytes before machine code, which say so to the VM, only where a list calls the word by its address
@@ -42,7 +43,7 @@ const high = [], top = [], bank = [];
 const threaded = [], dialect = new Map();
 let direct = false, numbers = false;
 const roots = [], places = new Map();
-let bankAt = 0xC000, origin = 0x8000, size = 0x4000, fewMarks = false;
+let bankAt = 0xC000, ramEnd = 0x600, start = 32, origin = 0x8000, size = 0x4000, fewMarks = false;
 function load(file, hex, vmBin, dir) {
   const common = [], banks = []; let now = null, row = 0;
   const fail = s => { throw Error(`${file}:${row}: ${s}`); }, path = require('path');
@@ -82,6 +83,8 @@ while (args[0]?.startsWith('--') && args[0] !== '--load') {
   else if (a === '--origin') { origin = parseInt(args.shift(), 16); size = parseInt(args.shift(), 16); if (!(origin >= 0x8000 && origin + size <= 0x10000)) throw Error('--origin needs two hexadecimal numbers'); }
   else if (a === '--place') { const m = /^(\S+)=([0-9A-F]{4})$/.exec(args.shift()); if (!m || parseInt(m[2], 16) < origin) throw Error('--place needs NAME=ADDRESS behind the origin'); places.set(m[1], parseInt(m[2], 16)); }
   else if (a === '--bank-at') { bankAt = parseInt(args.shift(), 16); if (!(bankAt >= 0x8000 && bankAt <= 0xC000)) throw Error('--bank-at needs an address from 8000 to C000'); }
+  else if (a === '--ram-end') { ramEnd = parseInt(args.shift(), 16); if (!(ramEnd > 0x320 && ramEnd <= 0x600)) throw Error('--ram-end needs an address up to 600'); }
+  else if (a === '--start') { start = parseInt(args.shift(), 16) - origin; if (!(start >= 32 && start < size)) throw Error('--start needs an address in the image'); }
   else if (a === '--few-marks') fewMarks = true;
   else if (a === '--root') roots.push(args.shift());     // needed, as what MAIN names is
   else if (a === '--direct' || a === '--inline') { direct = true; numbers ||= a === '--inline'; }
@@ -94,7 +97,7 @@ const at = /^.*# ([0-9A-F]{4})  run:/m.exec(fs.readFileSync(vmHex, 'latin1'));  
 const RUN = parseInt(at[1], 16);
 const ORG = origin, SIZE = size, DICT = overlay?.dictionary ?? 0x7AA0;      // 8000..BFFF; the prompt's words go to PRG-RAM
 let ram = overlay?.ram ?? 0x320;                                       // variables: console RAM, up to 05FF
-const RAM_END = overlay?.ramEnd ?? 0x600;
+const RAM_END = overlay?.ramEnd ?? ramEnd;
 
 // --- reading: every word becomes a list of steps, no addresses yet ---
 const words = [], dict = new Map();                    // the newest word of a name counts
@@ -322,7 +325,7 @@ for (const file of files) {
       if (n === undefined) fail('unexpected between definitions: ' + t);
       stack.push(n);
     }
-    if (ram > RAM_END) fail('variables over 05FF');
+    if (ram > RAM_END) fail('variables over ' + (RAM_END - 1).toString(16));
   }
 }
 if (stack.length) throw Error('numbers left over');
@@ -356,12 +359,12 @@ if (overlay?.roots) for (const w of words) if (overlay.roots.includes(w.name) ||
 // --- writing ---
 const img = Buffer.alloc(0x8000);                      // 8000..FFFF, though only two parts are ours
 const HIGH = 0xE000 - ORG, TOP = VM - ORG + vm.length;  // and after the VM, to the vectors
-const part = [{ at: 32, end: SIZE, name: '16 KB at 8000' }, { at: HIGH, end: HIGH + 0x1000, name: '4 KB at E000' }, { at: TOP, end: 0xFFFA - ORG, name: 'the rest of the bank after the VM' }, { at: 0x4000, end: 0x6000, name: '8 KB at C000' }];
+const part = [{ at: start, end: SIZE, name: '16 KB at 8000' }, { at: HIGH, end: HIGH + 0x1000, name: '4 KB at E000' }, { at: TOP, end: 0xFFFA - ORG, name: 'the rest of the bank after the VM' }, { at: 0x4000, end: 0x6000, name: '8 KB at C000' }];
 if (overlay) {
   part[3].at = overlay.origin - ORG;
   part[3].end = overlay.end - ORG;
 }
-let here = 32, link = 0, now = 0;                      // the header is 32 bytes
+let here = start, link = 0, now = 0;                   // the header is 32 bytes
 let spotEnd;                                           // while a word with a --place is written
 const goTo = n => { part[now].at = here; now = n; here = part[n].at; };
 const moved = () => now === 3 ? 0xC000 - bankAt : 0;   // the --bank files lie at C000 in the image, whatever they are linked for

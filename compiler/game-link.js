@@ -918,10 +918,6 @@ for (let i = 0; i < 2; i++) s = swap(s, "__dirname, '../stitch'", JSON.stringify
 s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [], bank9 = [], bank10 = [], bank11 = [];');
 s = swap(s, "else if (a === '--bank') bank.push(args.shift());", "else if (a === '--bank') bank.push(args.shift());\n  else if (a === '--bank2') bank2.push(args.shift());\n  else if (a === '--bank3') bank3.push(args.shift());\n  else if (a === '--bank4') bank4.push(args.shift());\n  else if (a === '--bank5') bank5.push(args.shift());\n  else if (a === '--bank6') bank6.push(args.shift());\n  else if (a === '--bank7') bank7.push(args.shift());\n  else if (a === '--bank8') bank8.push(args.shift());\n  else if (a === '--bank9') bank9.push(args.shift());\n  else if (a === '--bank10') bank10.push(args.shift());\n  else if (a === '--bank11') bank11.push(args.shift());");
 s = swap(s, 'const img = Buffer.alloc(0x8000);', 'const img = Buffer.alloc(0x3C000);');
-s = swap(s, 'const RAM_END = overlay?.ramEnd ?? 0x600;', 'const RAM_END = overlay?.ramEnd ?? 0x05E5;');
-s = swap(s, "fail('variables over 05FF')", "fail('variables overlap fixed game state at $05E5')");
-s = swap(s, 'let here = 32, link = 0, now = 0;', `let here = ${liveBridge.origin - 0x8000 + liveBridge.bytes}, link = 0, now = 0;`);
-s = swap(s, "name: '16 KB at 8000'", `name: '16 KB at 8000 (including ${liveBridge.bytes} bytes reserved for the live prompt bridge)'`);
 s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...${JSON.stringify(LINK_BANKS)}.map((n, i) => {
   const at = 0x4000 * (i + 1), start = n === 25 ? ${HERO_TABLES} : n === 5 ? ${DRAW} : i === 11 ? 0x1000 : 0;
   const end = n === 5 ? ${DRAW_END} : i === 11 ? ${COLD_GAME[0][0]} : i === 12 ? ${COLD_DRAW[0][0]} : n === ${COLD_STEP} ? ${COLD_STEP_DOORS[0][0]} : 0x2000;
@@ -970,7 +966,6 @@ s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far && place !== 1
 s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < ${LINK_BANKS.length}; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : i === 11 ? 0x1000 : 0), part[3 + i].at));`);
 s = swap(s, 'w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', `partOf(w) === 15 ? 0xA000 - ${COLD} * 0x2000 : w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - ${JSON.stringify(LINK_BANKS)}[partOf(w) - 3] * 0x2000`);
 s = swap(s, "const seen = new Set();", "fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\\n'));\nfs.writeFileSync(stem + '.ways', code.filter(w => w.far).map(w => `${hex(w.far + 2)} ${w.name}`).join('\\n'));\nconst seen = new Set();");   // for a profile: which bank
-s = swap(s, '[main, ...vectors].forEach(w => mark(w));', `[main, ...vectors, ...${JSON.stringify(ROOTS)}.map(n => dict.get(n) ?? (() => { throw Error('no ' + n); })())].forEach(w => mark(w));`);
 s += "\nfs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));";
 s += `
 const interruptWords = new Set();
@@ -992,3 +987,6 @@ console.log(Object.entries(sum).map(([k, n]) => n + '\\t' + k).join('\\n'));`;
   s = "const path = require('path');\n" + s;
 }
 fs.writeFileSync(path.join(out, 'link.js'), s);
+// 05E5 on is fixed game state; the live prompt's bridge lies behind the VM's header
+const bad = ROOTS.find(n => !/^[\w-]+$/.test(n)); if (bad) throw Error('game-link: this root cannot be an option: ' + bad);
+fs.writeFileSync(path.join(out, 'link.options'), ['--ram-end 5E5', '--start ' + (liveBridge.origin + liveBridge.bytes).toString(16), ...ROOTS.map(n => '--root ' + n)].join('\n') + '\n');
