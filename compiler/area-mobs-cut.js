@@ -13,17 +13,8 @@ const word = (s, name) => { const m = find(name).exec(s); if (!m) throw Error('n
 const without = (s, names) => names.reduce((t, n) => swap(t, find(n), '', n), s);
 if (what === 'mines') {
   const edit = (f, a, b) => write(path.join(dir, f), swap(read(path.join(dir, f)), a, b));
-  edit('forth/mobs.sh', /^for f in core lang.*done$/m, 'for f in core lang engine collide objects hero; do cp "forth/forth/$f.fth" "$SRC/$f.fth"; done');
-  // the game's own way to the creatures of banks 40-45: bank 15 names their bank, 45 first if a spear is out ($7F77); bodies that fly are theirs in all of levels 5-16
-  const F = 'forth/forth/', types = '  lda OTYPE,x\n  cmp #85\n  bcc mines\n  cmp #$E0\n  bcs mines\n';
-  edit(F + 'mobs.fth', '\nb: lda #$91\n  rts\nb23:', `\nb:${types.slice(1)}  lda $7F77\n  bne spear\n  lda #$A8\n  rts\nspear: lda #$AD\n  rts\nmines: lda #$91\n  rts\nb23:`);
-  // A native creature also takes its turn after bank 45 when a spear is out.
-  edit(F + 'mobs.fth', 'human: cpx MHOLDS\n  beq b\nb16:', 'human: cpx MHOLDS\n  beq b\n  lda $7F77\n  bne spear\nb16:');
-  edit(F + 'mobs.fth', '  cmp #MT_SHOPKEEPER\n  beq b23\n  cmp #MT_BULLET', '  cmp #MT_SHOPKEEPER\n  bne bullet\n  lda $7F77\n  bne spear\n  beq b23\nbullet: cmp #MT_BULLET');
-  edit(F + 'mobs-shop.fth', /^(CODE MBODIES .*\n)  jsr MCOMES\n/m, '$1  lda AREA_NUMBER\n  beq mines\n  cmp #4              \\ GB_AFTER puts the order right in levels 5-15, nobody in 16\n  bne elsewhere\n  jmp MSWEEP\nelsewhere: rts\nmines: jsr MCOMES\n');
-  // room for the call of AREA_LADY_SPEAR: compiler/area-beasts.js puts it there in the game, compiler/area-mobs.js in the test ROM
-  edit(F + 'mobs-giant.fth', find('MLADY_SPEAR'), match =>
-    match.replace('END-CODE', '  .rep 5\n  .byte 0\n  .end\nEND-CODE'));
+  const F = 'forth/forth/';
+  // The game reaches what the touch of a creature does through stubs that compiler/area-beasts.js fills.
   if (ours === 'game') {
     const body = read(path.join(dir, F + 'mobs.fth'));
     const bridge = name => '\nCODE ' + name + '\n  rts\n  .rep 6\n  .byte 0\n  .end\nEND-CODE\n';
@@ -74,39 +65,12 @@ END-CODE
     edit(F + 'mobs-big.fth', find('MHUMAN'), bridge('CCONTACT') + word(humans, 'MHUMAN').replace(/  lda H_STATE\n[^]*?END-CODE/m,
       '  jmp CCONTACT\nfar: rts\nEND-CODE'));
   }
-  // a look that has met the hero goes on in bank 50: hawkmen run at him too. There AHAWKMAN takes it
-  edit(F + 'mobs-big.fth', '  jsr MALERT\ngone: inc MFATE\n  rts\n', '  jsr MALERT\n  inc MFATE\n  pla\n  pla\n  lda #$B2\n  rts\ngone: inc MFATE\n  rts\n');
-  // an arrow trap asks bank 67, GB_TRAP, for the box of a creature of types 85-DF; there is no room for more tables in bank 16. DFF0: compiler/area-beasts.js
-  edit(F + 'mobs-traps.fth', '  cmp #$E0\n  bcc low\n  sbc #$C0\nlow: tay\n', '  cmp #85\n  bcc low\n  cmp #$E0\n  bcc area\n  sbc #$C0\nlow: tay\n');
-  edit(F + 'mobs-traps.fth', 'item: jsr TITEM\n  jmp TTEST\nout: rts\n', 'area: jsr $DFF0\n  bcs out\n  jmp TTEST\nitem: jsr TITEM\n  jmp TTEST\nout: rts\n');
-  // a hawkman and a tomb lord have a speed from the start too, as snakes and cavemen: a trap in their row fires before they are made. The others of whom
-  // the original says so (man trap, vampire, yetis, aliens) live where no arrow traps are. A tomb lord is two cells wide and high: two rows, and for
-  // a trap that shoots to the left his right column counts
-  edit(F + 'mobs-traps.fth', 'right: and #$7F\n  eor #$FF\n  sec\n  adc TB\n', 'right: eor #$7F\n  sec\n  adc TB\n');
-  edit(F + 'mobs-traps.fth', '  and #$7F\n  eor #$FF\n  sec\n  adc TR0\n', '  eor #$7F\n  sec\n  adc TR0\n');
-  edit(F + 'mobs-traps.fth', '  beq moving\n  cmp #MT_CAVEMAN\n', '  beq moving\n  cmp #102\n  beq moving\n  cmp #103\n  beq moving\n  cmp #MT_CAVEMAN\n');
-  edit(F + 'mobs-traps.fth', /moving: ldy #1 .*\n/, 'moving: ldy #0\n  ldx #1\n  lda (MP),y\n  cmp #102\n  bne low\n  inx\nlow: stx TW               \\ his rows\n  iny\n');
-  edit(F + 'mobs-traps.fth', '  lda TROW,x\n  cmp TR1\n  bne t\n', '  lda TROW,x\n  sec\n  sbc TR1\n  cmp TW\n  bcs t\n');
-  edit(F + 'mobs-traps.fth', '  cmp #7\n  bcs t\n', '  cmp #8\n  bcs t\n');
-  edit(F + 'mobs-traps.fth', '  lda (MP),y\n  sta TB\n  lda TPT,x\n', '  lda (MP),y\n  sta TB\n  dey\n  lda (MP),y\n  cmp #102\n  bne left\n  ldy TPT,x\n  lda TCOL,y\n  bmi left\n  inc TB\nleft: lda TPT,x\n');
-  // the cavemen of levels 9-12 were in the ice: they feel neither blasts nor things, oFrozenCaveman.gml. ATHAW of area-cold.fth
-  edit(F + 'mobs-shop.fth', /  lda MSTAT,x (?= *\\ keep the standalone)/, '  lda AREA_NUMBER\n  cmp #2\n  bne cw\n  lda MP3\n  cmp #4\n  beq out\n  cmp #6\n  beq out\ncw: lda MSTAT,x ');
-  // The hit gate and stun time travel together to bank 124. Leave the ice gate above in bank 23.
   if (ours === 'game') {
     edit(F + 'mobs-shop.fth', /cw: lda MSTAT,x[^]*?  sec\n  rts\n/,
       'cw: jmp MCV_BLOW\n');
     edit(F + 'mobs-shop.fth', find('BLOW_CAVE'), match =>
       "CODE MCV_BLOW\n  clc\n  rts\n  .rep 5\n  .byte 0\n  .end\nEND-CODE\n" + match);
   }
-  // Who gets angry is rare and long: MANGER lives in bank 24. The far call needs Y, so the slot goes there in MR, where MANGER keeps it anyway.
-  const keepers = read(path.join(dir, F + 'mobs-shop.fth')), anger = swap(word(keepers, 'MANGER'), '  sty MR\n', '  ldy MR\n');
-  edit(F + 'mobs-far.fth', /^CODE MOBS_ONE /m, match => word(keepers, 'MKNUM') + word(keepers, 'MKRAGES') + anger + match);
-  edit(F + 'mobs-shop.fth', find('MANGER'), () => 'CODE MANGER_FAR\n  rts\n  .rep 6\n  .byte 0\n  .end\nEND-CODE\nCODE MANGER\n  sty MR\n  jmp MANGER_FAR\nEND-CODE\n');
-  edit('forth/mobs.sh', 'MKCONTACT_LOAD MGHOST_HIT MOBS_ONE ;', 'MKCONTACT_LOAD MGHOST_HIT MANGER MOBS_ONE ;');
-  // a bullet asks bank 67, GB_BULLET, whom it hits: carry clear nobody, X = its own slot: one of banks 40-45, all is done. DFB8: compiler/area-beasts.js
-  edit(F + 'mobs-shop.fth', 'him: jsr MBOXES\n  stx MOWN\n', 'him: stx MOWN\n  lda AREA_NUMBER\n  beq mines\n  jsr $DFB8\n  bcc nobody\n  cpx MOWN\n  bne hits\n  beq done\nmines: jsr MBOXES\n');
-  // Solid contact is behind the hero and creature hit paths. DFE1 goes to FX_IMPACT.
-  edit(F + 'mobs-shop.fth', 'CODE BULLET_STOPS \\ at a wall\n  rts\n', 'CODE BULLET_STOPS\n  jmp $DFE1\n');
 } else {
   const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth'), shop = f('mobs-shop.fth');
   let base = mobs.slice(0, mobs.indexOf('\\ === bank 15 only ==='));

@@ -254,13 +254,18 @@ CODE TTHING \ slot X: does it set off a trap? X stays
   and #2
   beq item
   lda OTYPE,x          \ creatures: 0 .. 31, and from E0 on
-  cmp #$E0
+  cmp #85
   bcc low
+  cmp #$E0
+  bcc area
   sbc #$C0
 low: tay
   lda MBW,y
   beq out
   jsr TBOX
+  jmp TTEST
+area: jsr $DFF0
+  bcs out
   jmp TTEST
 item: jsr TITEM
   jmp TTEST
@@ -334,7 +339,15 @@ CODE T_PAIR_COLUMN
   ldy #1
   lda (MP),y
   sta TB
-  lda TPT,x
+  dey
+  lda (MP),y
+  cmp #102
+  bne left
+  ldy TPT,x
+  lda TCOL,y
+  bmi left
+  inc TB
+left: lda TPT,x
   sta TI
   rts
 made: sta T_PAIR_COL
@@ -347,8 +360,7 @@ CODE T_PAIR_GAP
   sec
   sbc TB
   jmp cells
-right: and #$7F
-  eor #$FF
+right: eor #$7F
   sec
   adc TB
 cells: asl a
@@ -491,6 +503,10 @@ thing: ldy #0
   beq ends
   cmp #MT_SNAKE
   beq moving
+  cmp #102
+  beq moving
+  cmp #103
+  beq moving
   cmp #MT_CAVEMAN
   bne nextthing
   ldy MCAVES
@@ -499,7 +515,14 @@ thing: ldy #0
   lda TN
   sta MCAVE,y
   inc MCAVES
-moving: ldy #1         \ they have a speed from the start: which traps could see them?
+moving: ldy #0
+  ldx #1
+  lda (MP),y
+  cmp #102
+  bne low
+  inx
+low: stx TW               \ his rows
+  iny
   lda (MP),y
   sta TR0
   iny
@@ -509,19 +532,20 @@ moving: ldy #1         \ they have a speed from the start: which traps could see
 t: dex
   bmi nextthing
   lda TROW,x
-  cmp TR1
-  bne t
+  sec
+  sbc TR1
+  cmp TW
+  bcs t
   lda TCOL,x
   bpl l2
-  and #$7F
-  eor #$FF
+  eor #$7F
   sec
   adc TR0
   jmp cells
 l2: sec
   sbc TR0
 cells: beq t           \ 1 .. 6 cells away
-  cmp #7
+  cmp #8
   bcs t
   ldy TPAIRS
   cpy #8

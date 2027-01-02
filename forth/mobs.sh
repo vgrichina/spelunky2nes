@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 OUT=build/mobs
 SRC=$OUT/src
 mkdir -p "$SRC"
-for f in core lang engine collide objects hero; do git show "HEAD:./forth/forth/$f.fth" > "$SRC/$f.fth.new"; mv "$SRC/$f.fth.new" "$SRC/$f.fth"; done
+for f in core lang engine collide objects hero; do cp "forth/forth/$f.fth" "$SRC/$f.fth"; done
 node forth/tools/hex.js forth/vm/6502.hex "$OUT/vm.bin" F000
 node compiler/mobs-tables.js "$OUT/mobs-tables.fth" 15
 # only the addresses of the hero's variables, from the file as it lies here: the test steps the hero of the reference as it lies here
@@ -52,7 +52,7 @@ node compiler/mobs-bank.js "$OUT" 23
 # bank 24: the boulder, and rare ends of what bank 23 does
 { echo HEX; sed -n "/ CONSTANT MG_BLINK /p; /^CODE MGHOST_HIT /,/^END-CODE/p" forth/forth/mobs-giant.fth; } > "$OUT/mobs-ghost-hit.fth"
 node compiler/mobs-tables.js "$OUT/mobs-tables-24.fth" 24
-echo ": MAIN HOME BOULDER_BIRTH BOULDER_MOVE MKCONTACT_LOAD MGHOST_HIT MOBS_ONE ;" > "$OUT/mobs-main.fth"
+echo ": MAIN HOME BOULDER_BIRTH BOULDER_MOVE MKCONTACT_LOAD MGHOST_HIT MANGER MOBS_ONE ;" > "$OUT/mobs-main.fth"
 node forth/tools/cross.js --release --bank "$OUT/mobs-tables-24.fth" --bank "$OUT/mobs-base.fth" --bank forth/forth/mobs-boulder.fth --bank "$OUT/mobs-lose.fth" --bank "$OUT/mobs-ghost-hit.fth" --bank forth/forth/mobs-far.fth forth/vm/6502.hex "$OUT/vm.bin" "$OUT/mobs-boulder.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$OUT/hero-names.fth" "$OUT/mobs-tables-24.fth" "$OUT/mobs-base.fth" forth/forth/mobs-boulder.fth "$OUT/mobs-lose.fth" "$OUT/mobs-ghost-hit.fth" forth/forth/mobs-far.fth "$OUT/mobs-main.fth"
 node compiler/mobs-bank.js "$OUT" 24

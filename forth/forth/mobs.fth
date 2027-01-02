@@ -1913,15 +1913,31 @@ giant: jsr MBIG
   jmp keep
 human: cpx MHOLDS
   beq b
+  lda $7F77
+  bne spear
 b16: lda #$90
   rts
 b17: cpx MHOLDS
   beq b
   cmp #MT_SHOPKEEPER
+  bne bullet
+  lda $7F77
+  bne spear
   beq b23
-  cmp #MT_BULLET
+bullet: cmp #MT_BULLET
   beq b23
-b: lda #$91
+b: lda OTYPE,x
+  cmp #85
+  bcc mines
+  cmp #$E0
+  bcs mines
+  lda $7F77
+  bne spear
+  lda #$A8
+  rts
+spear: lda #$AD
+  rts
+mines: lda #$91
   rts
 b23: lda #$97
   rts

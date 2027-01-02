@@ -260,6 +260,11 @@ CODE MSIGHT
   .fast SIGHT-STEP r3-keeper-caveman.fth rts
 seen:
   jsr MALERT
+  inc MFATE
+  pla
+  pla
+  lda #$B2
+  rts
 gone: inc MFATE
   rts
 END-CODE

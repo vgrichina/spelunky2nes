@@ -192,6 +192,9 @@ END-CODE
 CODE MLADY_SPEAR \ the game linker installs the area call
   clc
   rts
+  .rep 5
+  .byte 0
+  .end
 END-CODE
 CODE MBECOMES \ Y = its state, A = for how many steps
   sta MTIME,x

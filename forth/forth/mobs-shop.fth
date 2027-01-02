@@ -71,77 +71,15 @@ CODE MKRAGES \ A = his bit: he has been angry now, and nothing in the level is f
 END-CODE
 \ scrShopkeeperAnger.gml: the nearest shopkeeper, by the line between the origins, and also if he lies dead: then nobody minds.
 \ One whom the engine has not made yet counts too, where the level puts him; he will be angry when he is made.
-CODE MANGER \ Y = slot of what makes him angry, FF: the hero, FE: each of them for himself. X stays. MP0-5, MGO, MOLD, MOWN too
-  sty MR
-  .fast SHOP-ANGER r3-keeper-anger.fth rts
-hero: ldy #3
-copy: lda H_X,y
-  sta MC0,y
-  dey
-  bpl copy
+CODE MANGER_FAR
   rts
-place: lda OXL,x       \ to MAX, MAY and MSGX, MSGY, or the same from MC0
-  sta MAX,y
-  lda OXH,x
-  sta MAX+1,y
-  lda OYL,x
-  sta MAX+2,y
-  lda OYH,x
-  sta MAX+3,y
-  rts
-cells: ldy #0          \ A, Y = 16 * A
-  sty MT
-  .rep 4
-  asl a
-  rol MT
+  .rep 6
+  .byte 0
   .end
-  ldy MT
-  rts
-axis: sec
-  lda MAX,x
-  sbc MC0,x
-  pha
-  lda MAY,x
-  sbc MC1,x
-  tay
-  pla                  \ the square of A, Y, under 768, is added to MD, MT, MT2
-  sta MR+1
-  tya
-  bpl pos
-  lda #0
-  sec
-  sbc MR+1
-  sta MR+1             \ carry set only if it was 0
-  tya
-  eor #$FF
-  adc #0
-pos: tay
-  lda MR+1
-  sta $5205
-  sta $5206
-  ldx #0
-  jsr add
-  tya
-  asl a
-  sta $5206
-  inx
-  jsr add
-  clc
-  lda fours,y
-  adc MT2
-  sta MT2
-  rts
-add: clc
-  lda $5205
-  adc MD,x
-  sta MD,x
-  lda $5206
-  adc MT,x
-  sta MT,x
-  bcc a1
-  inc MT2             \ only of the low bytes: the sum is under 2^20
-a1: rts
-fours: .byte 0 1 4
+END-CODE
+CODE MANGER
+  sty MR
+  jmp MANGER_FAR
 END-CODE
 
 \ --- finding ---
@@ -333,7 +271,15 @@ CODE BLOW_GEMS
   rts
 END-CODE
 CODE BLOW_CAVE \ carry clear: he feels nothing. Else he lies stunned
-  lda MSTAT,x   \ keep the standalone hit gate in step with FX_CAVE_BLOW
+  lda AREA_NUMBER
+  cmp #2
+  bne cw
+  lda MP3
+  cmp #4
+  beq out
+  cmp #6
+  beq out
+cw: lda MSTAT,x   \ keep the standalone hit gate in step with FX_CAVE_BLOW
   cmp #98
   bcc cv
   lda MP3
@@ -394,7 +340,13 @@ CODE MOBS_HIT \ for the items' code, between the creatures' steps. X stays
   rts
 END-CODE
 CODE MBODIES \ at the end of a step: a stunned one that flies faster than 2 hits whom it touches
-  jsr MCOMES
+  lda AREA_NUMBER
+  beq mines
+  cmp #4              \ GB_AFTER puts the order right in levels 5-15, nobody in 16
+  bne elsewhere
+  jmp MSWEEP
+elsewhere: rts
+mines: jsr MCOMES
   .fast THROWN-BODIES r3-keeper-bodies.fth rts
 box: lda OTYPE,x      \ what MBOXES would make of his box: his place + width - 1 - FX, and the same for y
   and #$3F
@@ -540,8 +492,15 @@ low: dec MP0,x
   rts
 END-CODE
 CODE BULLET_MEETS \ carry set: it hit a creature
-him: jsr MBOXES
-  stx MOWN
+him: stx MOWN
+  lda AREA_NUMBER
+  beq mines
+  jsr $DFB8
+  bcc nobody
+  cpx MOWN
+  bne hits
+  beq done
+mines: jsr MBOXES
   lda OEXTRA,x
   bpl any
   jsr MFIND_LADY
@@ -557,8 +516,8 @@ done:
   .fast BULLET-EXIT r3-keeper-bullet.fth sec
   rts
 END-CODE
-CODE BULLET_STOPS \ at a wall
-  rts
+CODE BULLET_STOPS
+  jmp $DFE1
 END-CODE
 CODE MBULLET \ the rule: forth/stitch/bullet.fth
   jsr BULLET_SWEEPS
