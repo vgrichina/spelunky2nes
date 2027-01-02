@@ -1,0 +1,43 @@
+\ Replacements selected by tools/image.js. The upstream files stay intact.
+\ WRAM replaces the NES image header and mapper. The opcode ABI is shared.
+: HOME ;
+: COLD ;
+
+\ SM83 uses relative operands. HERE after the operand is the base.
+: BEGIN ?COMPILING HERE ; IMMEDIATE
+: IF ?COMPILING COMPILE 0BRANCH HERE 0 , ; IMMEDIATE
+: THEN ?COMPILING HERE SWAP PATCH ; IMMEDIATE
+: ELSE ?COMPILING COMPILE BRANCH HERE 0 , SWAP HERE SWAP PATCH ; IMMEDIATE
+: UNTIL ?COMPILING COMPILE 0BRANCH REL, ; IMMEDIATE
+: AGAIN ?COMPILING COMPILE BRANCH REL, ; IMMEDIATE
+: ?COMPILING STATE @ 0= IF BAD-CONTROL THEN ;
+: PATCH ( target operand -- )
+  DUP CHECK-MARK SWAP OVER 2 + - SWAP ! ;
+: REL, ( target -- ) DUP CHECK-MARK HERE 2 + - , ;
+: CHECK-MARK
+  DUP DEF-START @ U< SWAP HERE U< 0= OR IF BAD-CONTROL THEN ;
+
+\ Bounds and transaction state belong to the live WRAM dictionary.
+: , HERE 2 + CHECK-DP HERE ! 2 DP +! ;
+: C, HERE 1+ CHECK-DP HERE C! 1 DP +! ;
+: CHECK-DP $E000 SWAP U< IF NO-ROOM THEN ;
+: : DEPTH DEF-DEPTH ! HEADER HERE DEF-START ! FLAGS C@ 64 OR FLAGS C! ] ;
+: ; ?COMPILING DEPTH DEF-DEPTH @ = 0= IF BAD-CONTROL THEN
+  ['] EXIT , FLAGS C@ 191 AND FLAGS C! [ ; IMMEDIATE
+: BUFFER DUP $400 U< 0= IF NO-ROOM THEN
+  VP @ + DUP $C800 SWAP U< IF NO-ROOM THEN
+  VP @ CONSTANT VP ! ;
+: VARIABLE VP @ 0 SWAP ! 2 BUFFER ;
+: HNUMBER OVER C@ 36 = IF STEP DUP 0= IF 2DROP 0 0 EXIT THEN
+    BASE @ >R 16 BASE ! UNUMBER R> BASE ! ELSE UNUMBER THEN ;
+
+\ The MMC5 multiplier and 6502 assembly shortcuts become portable Forth.
+: 1- 1 - ;
+: 1+ 1 + ;
+: 0= 0 = ;
+: < 32768 XOR SWAP 32768 XOR SWAP U< ;
+: MIN 2DUP < IF DROP ELSE NIP THEN ;
+: MAX 2DUP < IF NIP ELSE DROP THEN ;
+: 2DUP OVER OVER ;
+: 2DROP DROP DROP ;
+: * UM* DROP ;
