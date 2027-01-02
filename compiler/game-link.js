@@ -120,10 +120,8 @@ pal: lda (PTR),y
   bne pal
   lda #$81
   sta $5115`);
-engine = swap(engine, 'CODE SETUP\n', 'AF20 CONSTANT LEVEL_PALETTE \\ PRG-RAM bank 3, after the ghost gem index\nCODE SETUP\n');
 // Game callers already switch rendering off in vblank before SETUP.
 engine = swap(engine, '  sta LOADMASK\n  sta $2001\n  sta $4010', '  sta LOADMASK\n  sta $4010');
-engine = swap(engine, 'CODE SPRITE_CHR_SEND', '7CBF CONSTANT XOC_INK \\ bit 0 queued, bit 7 blue is in the PPU\nCODE SPRITE_CHR_SEND');
 // Lady Xoc's eyes borrow two sprite inks, in the NMI that takes their OAM: city-ink.asm. The bank at 8000 was full, so the
 // call takes the room and the cycles of loads that were made twice, here and in the pads and the camera.
 engine = swap(engine, `  beq legacy_dma
@@ -150,112 +148,11 @@ legacy_dma:
   sta $4014
   stx OAMREADY`);
 engine = swap(engine, '  sta OAMREADY\n  sta ATOMIC', '  sta OAMREADY\n  sta XOC_INK\n  sta ATOMIC');
-engine = swap(engine, 'CODE PREPARE_DIRTY', `HEX
-05E9 CONSTANT REST_RASTER
-68C0 CONSTANT REST_TILE_COL
-68C1 CONSTANT REST_TILE_ROW
-68C2 CONSTANT REST_TILE_IDS
-68C6 CONSTANT REST_TILE_ATTR
-68C7 CONSTANT REST_TILE_READY
-68C8 CONSTANT REST_TILE_SLOT
-68C9 CONSTANT REST_TILE_CANDIDATE
-68CA CONSTANT REST_LIST_INDEX
-68CB CONSTANT REST_CACHE_WARM
-68CC CONSTANT REST_LOOK_PTR
-68CE CONSTANT REST_TILE_TYPE
-68D0 CONSTANT REST_UNDER
-68E8 CONSTANT KING_ITEMS
-68F0 CONSTANT KING_GROUPS
-68F8 CONSTANT KING_GROUPS_USED
-68F9 CONSTANT KING_WAIST
-68FA CONSTANT KING_MASK
-68FB CONSTANT KING_TEMP
-CODE PREPARE_DIRTY`);
-engine = swap(engine, '  lda QCOUNT\n  beq done', '  lda QCOUNT\n  bne work\n  lda REST_RASTER\n  cmp #2\n  beq work\n  jmp done\nwork:');
-engine = swap(engine, '  and #$0A\n  beq cell\ntwocells: lda #2\n  sta ROWLEFT\ncell:', `  and #$0A
-  beq restore
-twocells: lda #2
-  sta ROWLEFT
-restore: lda REST_RASTER
-  cmp #2
-  beq departing
-  cmp #1
-  bne ordinary
-  \\ $68CB belongs to the temple's trap table outside an active mine overlay.
-  lda #0
-  sta REST_CACHE_WARM
-ordinary:
-  jmp cell
-departing:
-  lda #0
-  sta REST_RASTER
-  lda REST_LOOK_PTR
-  sta PTR
-  lda REST_LOOK_PTR+1
-  sta PTR+1
-  ldy #0
-  lda (PTR),y
-  cmp REST_UNDER+16
-  bne fresh
-  lda REST_CACHE_WARM
-  bne cached
-${Array.from({ length: 16 }, (_, i) => `  lda REST_UNDER+${i}\n  sta DIRTY+${i}`).join('\n')}
-cached: lda #16
-  sta QREADY
-  jmp next
-fresh:
-  lda REST_TILE_COL
-  sta QX
-  lda REST_TILE_ROW
-  and #$FE
-  sta QY
-  jmp first
-cell:`);
-engine = swap(engine, '  dec QCOUNT\n  lda #0\n  sta QINDEX', '  dec QCOUNT\nfirst: lda #0\n  sta QINDEX');
-engine = swap(engine, '  lda EXBYTE\n  sta DIRTY+3,x\n  inx', `  lda EXBYTE
-  sta DIRTY+3,x
-  lda REST_RASTER
-  cmp #1
-  bne ground
-  lda WROW
-  ora #1
-  cmp REST_TILE_ROW
-  bne ground
-  lda WCOL
-  and #$FE
-  cmp REST_TILE_COL
-  bne ground
-  lda REST_TILE_READY
-  bne paint
-  lda QINDEX
-  asl a
-  asl a
-  tay
-  lda DIRTY,x
-  sta REST_UNDER,y
-  lda DIRTY+1,x
-  sta REST_UNDER+1,y
-  lda DIRTY+2,x
-  sta REST_UNDER+2,y
-  lda DIRTY+3,x
-  sta REST_UNDER+3,y
-  lda QINDEX
-  cmp #3
-  bne paint
-  lda #1
-  sta REST_TILE_READY
-paint: ldy QINDEX
-  lda REST_TILE_IDS,y
-  sta DIRTY+2,x
-  lda REST_TILE_ATTR
-  sta DIRTY+3,x
-ground: inx`);
-engine = swap(engine, '  bne loop\n  dec ROWLEFT\n  beq done\n  lda QCOUNT\n  bne cell', '  beq next\n  jmp loop\nnext: dec ROWLEFT\n  beq done\n  lda QCOUNT\n  bne more\n  jmp done\nmore: jmp cell');
 const restDirty = /^CODE PREPARE_DIRTY\n([^]*?)^END-CODE/m.exec(engine);
 if (!restDirty) throw Error('game-link: no dirty preparation for the gameplay renderer');
 const fetchTile = /^CODE FETCH_TILE[^\n]*\n([^]*?)^END-CODE/m.exec(engine);
 if (!fetchTile) throw Error('game-link: no tile reader for the gameplay renderer');
-write('rest-dirty.asm', restDirty[1] + '\nFETCH_TILE:\n' + fetchTile[1]);
+write('rest-dirty.asm', fs.readFileSync('forth/forth/rest-dirty.asm', 'latin1') + '\nFETCH_TILE:\n' + fetchTile[1]);
 const iceArt = name => fs.readFileSync(path.join('build/art/ice/window', name));
 const iceBlock = JSON.parse(iceArt('sprites.json')).sBlock;
 const blockPage = iceBlock.page ? '-' + iceBlock.page : '';
