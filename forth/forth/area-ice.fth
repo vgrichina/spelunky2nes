@@ -4,19 +4,6 @@
 \ MSTAT: 0 stands, 1 walks, 3 throws the hero, 98 stunned, 99 dead
 HEX
 FAST-WORDS brothers.fth
-CODE AICEWAITS \ stops, and stands for a while
-  .fast BROTHER-WAITS r3-areas-brothers.fth rts
-END-CODE
-CODE ASIDES \ MSGX: bit 0 floor under the pixel to the left of it, bit 1 wall there; MSGY the same to the right. After AMOVE
-  .fast BROTHER-SIDES r3-areas-brothers.fth rts
-END-CODE
-CODE AGOES \ looks left or right, and walks
-  .fast BROTHER-WALKS r3-areas-brothers.fth rts
-END-CODE
-CODE AFARTURN \ A = 0: not in this step. A late step makes those far away take turns; who walks then moves twice, who stands waits twice
-  .fast BROTHER-TURN r3-areas-brothers.fth lda MROW
-  rts
-END-CODE
 \ --- alien ---
 CODE AALIEN \ the rule: forth/stitch/alien.fth
   .fast ALIEN alien.fth rts
@@ -25,9 +12,6 @@ END-CODE
 OTYPE CONSTANT SIGHT_TYPES
 CODE ALOOKS
   .fast YETI-LOOK r3-areas-brothers.fth rts
-END-CODE
-CODE ALETGO \ he falls from the hero's hands
-  .fast BROTHER-RELEASE r3-areas-brothers.fth rts
 END-CODE
 FAST-WORDS rare-areas-ice.fth
 CODE AYETIAT

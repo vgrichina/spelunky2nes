@@ -11,62 +11,6 @@ HEX
 7F40 CONSTANT ABREAKR  \ 4 rows
 7F44 CONSTANT ABREAKB  \ 0, or 1 + 4 * number of a push block
 7F45 CONSTANT ADAMSEL  \ slot of a damsel in the ray
-CODE ABORN \ A = type, Y = its picture: X = a new one, 8 right of and below MXL, MYL, in the order; AMINE = who made it; carry clear: no room
-  sty MT2
-  jsr ATHING
-  bcc no
-  lda MT2
-  sta APIC,x
-  lda #$0A
-  sta OFL,x
-  lda OTYPE,x
-  cmp #$C8             \ AT_PSYCHICWAVEP; not all banks with this word know the name. AYA and AYB are the spear traps' in the temple
-  beq wave
-  cmp #$C4             \ AT_PSYCHICWAVE
-  bne others
-wave: lda #0
-  sta OHP,x
-  beq order
-others: lda #0
-  sta AYA,x
-  sta AYB,x
-order: txa
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
-  sec
-no: rts
-END-CODE
-CODE ASEEN
-  .fast SEEN-UFO r3-areas-ufo.fth rts
-END-CODE
-CODE APUT \ signed offsets from the rounded point
-  sta MT2
-  sty MT
-  .fast OFFSET-UFO r3-areas-ufo.fth rts
-END-CODE
-CODE AFLIES
-  .fast GLIDE-Y r3-areas-ufo.fth rts
-END-CODE
-CODE AHITS \ intersect a rectangle up to 16 pixels wide and high
-  sta RECT_WIDTH
-  sty RECT_HEIGHT
-  .fast RAY-RECTANGLE r3-areas-rect.fth lda MD
-  lsr a
-  rts
-END-CODE
-CODE ASEARCH \ 7210 .. = MXL .. MYH: the box for AFINDS. A, Y = width, height
-  sta AP0+4
-  sty AP0+5
-  ldy #3
-c: lda MXL,y
-  sta AP0,y
-  dey
-  bpl c
-  jsr MBOXES
-  ldy #0
-  rts
-END-CODE
 CODE ABEAMED \ a ray or wave meets X: 3 lives, and up
   .fast BEAMED beamed.fth rts   \ the rule: forth/stitch/beamed.fth
 END-CODE

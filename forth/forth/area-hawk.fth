@@ -9,33 +9,6 @@ FAST-WORDS brothers.fth
 CODE AHLOOKS
   .fast HAWK-LOOK r3-areas-brothers.fth rts
 END-CODE
-CODE ADROWNS \ A = middle. Carry set if covered; MC1 is the kind at (middle, y+14)
-  sta AHERO
-  ldy #15
-  jsr AKIND
-  sta MC1
-  ldy MCOL
-  iny
-  lda (MP),y
-  tay
-  lda MYL
-  and #15
-  cmp #1
-  bne above
-  sty MC1              \ y+14 is one row earlier than y+15 only here
-above: lda ALIQ,y
-  bmi yes
-  and #2
-  beq no
-  lda MYL
-  and #15
-  cmp #1
-  bne yes
-no: clc
-  rts
-yes: sec
-  rts
-END-CODE
 CODE AHAWK_TOUCH
   .fast HAWKMAN-TOUCH hawkman.fth rts
 END-CODE

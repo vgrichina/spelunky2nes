@@ -53,17 +53,6 @@ CODE AWATERY \ carry set: water at A, Y
   lsr a
   rts
 END-CODE
-CODE AAIM \ aim at the target offset A, Y
-  sta MT
-  sty MT2
-  .fast SWIM-AIM r3-areas-fish.fth lda MC0
-  ora MC1
-  cmp #1
-  rts
-END-CODE
-CODE ATOWARDS
-  .fast STEER-SWIMMER r3-areas-fish.fth rts
-END-CODE
 CODE AAHEAD \ A, Y = the next pixel that way, -1 .. 1
   lda OVYL,x
   asl a

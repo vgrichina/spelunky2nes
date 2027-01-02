@@ -89,21 +89,6 @@ CODE APLACED \ MP = the cell above and to the left of CC, CR; A, CKIND = its kin
   sta CKIND
   rts
 END-CODE
-CODE TIMES16 \ A -> A, Y = low, high byte of 16 * A
-  sta MT
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  lda MT
-  asl a
-  asl a
-  asl a
-  asl a
-  clc
-  rts
-END-CODE
 CODE ASTANDS \ X = number of a cell next to it, see OFFSET: carry set if it is solid, or a push block covers its first pixel. X stays
   ldy OFFSET,x
   lda (MP),y

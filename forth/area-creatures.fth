@@ -33,6 +33,7 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-more.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-monkey.fth
 INCLUDE forth/forth/area-cells.fth
 $1FF7 DOOR AREA_LADY_SPEAR
@@ -45,7 +46,7 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-more.fth
-INCLUDE build/area-mobs/src/brother.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-mantrap.fth
 $1FFA DOOR ATRAP_LATE
 $1FFD DOOR AMANTRAP
@@ -56,6 +57,7 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-more.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-vampire.fth
 $1FFA DOOR AVAMPIRE_RESTORE
 $1FFD DOOR AVAMPIRE
@@ -66,6 +68,7 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-more.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-fish.fth
 $1FFD DOOR ASWIMMERS
 
@@ -75,6 +78,7 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/finds.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-cells.fth
 INCLUDE forth/forth/area-cold.fth
 $1FE2 DOOR AREA_UNDER
@@ -94,6 +98,7 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-more.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-ice.fth
 $1FFA DOOR AYETI_RESTORE
 $1FFD DOOR AICE
@@ -105,7 +110,7 @@ INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/finds.fth
 INCLUDE forth/forth/area-more.fth
-INCLUDE build/area-mobs/src/toward.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-ufo.fth
 $1FFD DOOR ASAUCERS
 
@@ -115,7 +120,7 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-more.fth
-INCLUDE build/area-mobs/src/born.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-eject.fth
 INCLUDE forth/forth/area-king.fth
 $1FFA DOOR AWAVES
@@ -127,7 +132,7 @@ INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-more.fth
-INCLUDE build/area-mobs/src/brother.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-hawk.fth
 $1FF7 DOOR ARISES
 $1FFA DOOR AHAWK_RESTORE
@@ -140,7 +145,7 @@ INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/finds-lord.fth
 INCLUDE forth/forth/area-more.fth
-INCLUDE build/area-mobs/src/lord.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-lord.fth
 $1FFD DOOR ALORDS
 
@@ -151,6 +156,7 @@ INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/finds.fth
 INCLUDE forth/forth/area-more.fth
+INCLUDE forth/forth/area-shared.fth
 INCLUDE forth/forth/area-magma.fth
 INCLUDE forth/forth/area-spurts.fth
 $1FCC LIMIT

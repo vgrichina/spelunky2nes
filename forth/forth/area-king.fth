@@ -12,11 +12,6 @@ FAST-WORDS giants.fth
 7F4B CONSTANT ALOOSER  \ their rows
 7F4F CONSTANT AYELL    \ not 0: thin ice near the view loses 2. The cells' code sets it 0
 7F50 CONSTANT AOFF     \ not 0: the boss of the aliens is dead, his barriers go out. The cells' code sets it 0
-CODE ABIGGAPS
-  .fast MEASURE-GIANT r3-areas-king.fth lda MROW
-  lsr a
-  rts
-END-CODE
 CODE AFOUR \ A = roll(4) - roll(4), signed. MAX and MT are lost
   jsr AROLL4
   sta MAX
@@ -32,9 +27,6 @@ CODE ATHROWS \ A = type, MAX, MAY = pixels a step: a thing at the middle, 16 fro
   bcc no
   .fast KING-THROW areas-events.fth rts
 no: rts
-END-CODE
-CODE AOUT \ something solid in our box: 2 up
-  .fast CLEAR-WALL areas-events.fth rts
 END-CODE
 CODE ALOOSENS \ his yell: in each of its ten steps one or two rows of the 13 x 13 cells around him; two of 13 cells of ice come loose, at most 4 wait at a time
   stx AMINE
@@ -86,36 +78,7 @@ size: cmp #$80
   adc #0               \ carry is set
 plus: rts
 END-CODE
-CODE ATALL
-  .fast GIANT-FEELS r3-areas-king.fth rts
-END-CODE
-CODE AMEETBIG \ carry set: the pictures overlap
-  jsr ABIGGAPS
-  bcs no
-  lda MAX
-  ora MAY
-  bne no
-  sec
-  rts
-no: clc
-  rts
-END-CODE
-CODE ABITEUP
-  .fast GIANT-BITE r3-areas-king.fth rts
-END-CODE
 \ --- king ---
-CODE ALOOK4 \ APIC = picture A of the four to the side that he looks to; bits 4-7 stay
-  ldy OFACE,x
-  beq left
-  clc
-  adc #4
-left: sta MT
-  lda APIC,x
-  and #$F0
-  ora MT
-  sta APIC,x
-  rts
-END-CODE
 CODE AKINGDROPS \ four gems, ropes or spike shoes. X stays
   .fast KING-DROPS areas-drops.fth rts
 END-CODE
