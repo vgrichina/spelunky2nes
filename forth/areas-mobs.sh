@@ -16,28 +16,11 @@ M=$T/build/mobs
 F=$T/forth/forth
 ENGINE="$M/src/core.fth $M/src/lang.fth $M/src/engine.fth $M/src/collide.fth $M/src/objects.fth $M/hero-names.fth"
 node compiler/area-mobs-cut.js words "$T" forth/forth "$SRC"
-bank() { # number, the words that others call, files
-  N=$1; W=$2; shift 2
-  node compiler/area-mobs.js tables "$SRC/tables-$N.fth" "$N"
-  echo ": MAIN HOME $W ;" > "$SRC/main-$N.fth"
-  set -- "$SRC/tables-$N.fth" "$SRC/base.fth" forth/forth/area-base.fth "$@"
-  for F1 in "$@"; do set -- "$@" --bank "$F1"; done
-  FILES=; while [ "$1" != --bank ]; do FILES="$FILES $1"; shift; done
-  node forth/tools/cross.js --release "$@" forth/vm/6502.hex "$M/vm.bin" "$OUT/area-$N.img" $ENGINE $FILES "$SRC/main-$N.fth"
-  node compiler/area-mobs.js pack "$OUT" "$N"
-}
-bank 40 "AREA_BODIES AREA_INIT AREA_NEW AREA_MAKE AREA_HIT AREA_FIND AREA_ONE" forth/forth/area-jump.fth "$SRC/finds.fth" "$SRC/common.fth"
-bank 41 "AMONKEY AREA_LADY_SPEAR AMONKEY_LATE" "$SRC/more.fth" forth/forth/area-more.fth forth/forth/area-monkey.fth forth/forth/area-cells.fth
-bank 42 "AMANTRAP ATRAP_LATE" "$SRC/more.fth" forth/forth/area-more.fth "$SRC/brother.fth" forth/forth/area-mantrap.fth
-bank 43 "AVAMPIRE AVAMPIRE_RESTORE" "$SRC/more.fth" "$SRC/slow.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-vampire.fth
-bank 44 ASWIMMERS "$SRC/more.fth" "$SRC/aims.fth" forth/forth/area-more.fth forth/forth/area-fish.fth
-bank 45 "AREA_UNDER ATHAWS ACOLDNEW ACOLD AREA_LEVEL AREA_LEFT AREA_STRUCK AREA_LATE AREA_BEFORE AREA_SPEARED" "$SRC/comes.fth" "$SRC/finds.fth" forth/forth/area-cells.fth forth/forth/area-cold.fth
-bank 46 "AICE AYETI_RESTORE" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth forth/forth/area-ice.fth
-bank 48 "AWAVES AKINGS" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/born.fth" forth/forth/area-eject.fth forth/forth/area-king.fth
-bank 47 ASAUCERS "$SRC/more.fth" "$SRC/aims.fth" "$SRC/finds.fth" forth/forth/area-more.fth "$SRC/toward.fth" forth/forth/area-ufo.fth
-bank 50 "ARISES AHAWKMAN AHAWK_RESTORE" "$SRC/more.fth" "$SRC/slow.fth" forth/forth/area-more.fth "$SRC/brother.fth" forth/forth/area-hawk.fth
-bank 51 ALORDS "$SRC/more.fth" "$SRC/finds-lord.fth" forth/forth/area-more.fth "$SRC/lord.fth" forth/forth/area-lord.fth
-bank 52 "ALAVA ASPURTS AFIREHIT AMAGMAS AFIRES" "$SRC/more.fth" "$SRC/finds.fth" "$SRC/comes.fth" forth/forth/area-more.fth forth/forth/area-magma.fth forth/forth/area-spurts.fth
+for N in 40 41 42 43 44 45 46 47 48 50 51 52; do node compiler/area-mobs.js tables "$SRC/tables-$N.fth" "$N"; done
+# what lies in which bank, and its doors: forth/area-creatures.fth
+sed "s#INCLUDE build/area-mobs/#INCLUDE $OUT/#" forth/area-creatures.fth > "$SRC/area-creatures.fth"
+node forth/tools/cross.js --load "$SRC/area-creatures.fth" forth/vm/6502.hex "$M/vm.bin" "$OUT/load"
+node compiler/area-mobs.js pack "$OUT"
 # what a ray has broken: the game's IG_FAR reaches the code for that, here mobs-test.fth has it
 cat > "$SRC/far.fth" <<'FTH'
 CODE IG_FAR

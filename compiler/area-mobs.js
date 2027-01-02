@@ -3,7 +3,7 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 // The creatures of levels 5-16 on the NES, PRG banks 40-55 and 88. Forth: forth/forth/area-*.fth, build: forth/areas-mobs.sh.
 //   area-mobs.js tables out.fth bank   tables as CODE words of .byte lines; what the masks mean: compiler/mobs-tables.js
-//   area-mobs.js pack dir bank         dir/area-<bank>.bank becomes the 8 KB dir/area-<bank>.bin, with jumps at the end
+//   area-mobs.js pack dir              the banks that forth/area-creatures.fth describes, from dir/load to dir/area-<bank>.bin and .sym
 //   area-mobs.js data dir mines-data out   the data file of the test ROM: the mines' banks and ours
 const fs = require('fs'), path = require('path'), K8 = 0x2000;
 const { kinds, kindFlags, kindLiquid, KIND } = require('./kinds').romKinds(true), { things, THING: LISTED } = require('./things').romThings(true);
@@ -15,19 +15,18 @@ const iceRules = require('../reference/area-ice');
 const specs = { ...require('../reference/area-jungle').specs, ...iceRules.specs, ...require('../reference/area-temple').specs };
 const FIRST = LISTED.crystalSkull + 1, LAST = 0xDF;             // every creature of ours has a type in between; $C0-$DF are those that no level's list has
 const BANKS = {
-  40: { boxes: ['frog'], pictures: ['frog', 'fireFrog', 'zombie'], common: true,
-    jumps: [['AMEETS', 0x1FE4], ['AREA_BODIES', 0x1FEB], ['AREA_INIT', 0x1FEE], ['AREA_MAKE', 0x1FF1], ['AREA_NEW', 0x1FF4], ['AREA_HIT', 0x1FF7], ['AREA_FIND', 0x1FFA], ['AREA_ONE', 0x1FFD]] },
-  41: { boxes: ['monkey'], pictures: ['monkey'], cells: true, extra: ['ALADDER', 'AITEMS'], jumps: [['AREA_LADY_SPEAR', 0x1FF7], ['AMONKEY_LATE', 0x1FFA], ['AMONKEY', 0x1FFD]] },
-  42: { boxes: ['manTrap', 'thrown'], pictures: ['manTrap'], jumps: [['ATRAP_LATE', 0x1FFA], ['AMANTRAP', 0x1FFD]] },
-  43: { boxes: ['vampire', 'thrown'], pictures: ['vampire'], extra: ['MOCT'], jumps: [['AVAMPIRE_RESTORE', 0x1FFA], ['AVAMPIRE', 0x1FFD]] },
-  45: { boxes: ['frog'], pictures: [], cells: true, finds: true, jumps: [['AREA_UNDER', 0x1FE2], ['ATHAWS', 0x1FE5], ['ACOLD', 0x1FE8], ['ACOLDNEW', 0x1FEB], ['AREA_LEVEL', 0x1FEE], ['AREA_LEFT', 0x1FF1], ['AREA_BEFORE', 0x1FF4], ['AREA_STRUCK', 0x1FF7], ['AREA_LATE', 0x1FFA], ['AREA_SPEARED', 0x1FFD]] },
-  46: { boxes: ['yeti', 'thrown'], pictures: ['yeti', 'alien'], jumps: [['AYETI_RESTORE', 0x1FFA], ['AICE', 0x1FFD]] },
-  47: { boxes: ['ufo'], pictures: ['ufo', 'laser', 'ufoCrash', 'psychicWave', 'psychicWaveP'], finds: true, extra: ['MOCT'], jumps: [['ASAUCERS', 0x1FFD]] },
-  48: { boxes: ['yetiKing', 'alienBoss'], pictures: ['yetiKing', 'alienBoss', 'alienEject'], tall: true, jumps: [['AWAVES', 0x1FFA], ['AKINGS', 0x1FFD]] },
-  50: { boxes: ['hawkman', 'thrown'], pictures: ['hawkman'], jumps: [['ARISES', 0x1FF7], ['AHAWK_RESTORE', 0x1FFA], ['AHAWKMAN', 0x1FFD]] },
-  51: { boxes: ['tombLord'], pictures: ['tombLord', 'fly'], finds: true, tall: true, jumps: [['ALORDS', 0x1FFD]] },
-  52: { boxes: ['whole', 'magmaMan'], pictures: ['magma', 'magmaMan'], finds: true, jumps: [['ALAVA', 0x1FF1], ['ASPURTS', 0x1FF4], ['AFIREHIT', 0x1FF7], ['AMAGMAS', 0x1FFA], ['AFIRES', 0x1FFD]] },
-  44: { boxes: ['piranha'], pictures: ['piranha', 'deadFish', 'jaws'], extra: ['MOCT'], jumps: [['ASWIMMERS', 0x1FFD]] },
+  40: { boxes: ['frog'], pictures: ['frog', 'fireFrog', 'zombie'], common: true },
+  41: { boxes: ['monkey'], pictures: ['monkey'], cells: true, extra: ['ALADDER', 'AITEMS'] },
+  42: { boxes: ['manTrap', 'thrown'], pictures: ['manTrap'] },
+  43: { boxes: ['vampire', 'thrown'], pictures: ['vampire'], extra: ['MOCT'] },
+  45: { boxes: ['frog'], pictures: [], cells: true, finds: true },
+  46: { boxes: ['yeti', 'thrown'], pictures: ['yeti', 'alien'] },
+  47: { boxes: ['ufo'], pictures: ['ufo', 'laser', 'ufoCrash', 'psychicWave', 'psychicWaveP'], finds: true, extra: ['MOCT'] },
+  48: { boxes: ['yetiKing', 'alienBoss'], pictures: ['yetiKing', 'alienBoss', 'alienEject'], tall: true },
+  50: { boxes: ['hawkman', 'thrown'], pictures: ['hawkman'] },
+  51: { boxes: ['tombLord'], pictures: ['tombLord', 'fly'], finds: true, tall: true },
+  52: { boxes: ['whole', 'magmaMan'], pictures: ['magma', 'magmaMan'], finds: true },
+  44: { boxes: ['piranha'], pictures: ['piranha', 'deadFish', 'jaws'], extra: ['MOCT'] },
 };
 const JAWS = [0, 0, 64, 32], BEHIND = [-48, 0, 64, 32];            // the mega mouth's body: to the right of its place, to the left
 const THROWN = [2, 6, 12, 10];                                  // the box of a man trap or vampire from the first time that it is thrown
@@ -157,19 +156,8 @@ function tables(file, number) {
   console.log(`bank ${number}: ${size} bytes of tables`);
 }
 
-const STUBS = { 40: 0x1FC0, 52: 0x1FCC };   // forks() of compiler/area-beasts.js writes from here on when the game is joined
-function pack(dir, number) {
-  const { jumps } = BANKS[number], code = fs.readFileSync(path.join(dir, `area-${number}.bank`)), sym = fs.readFileSync(path.join(dir, `area-${number}.sym`), 'latin1');
-  const room = STUBS[number] ?? jumps[0][1]; if (code.length > room) throw Error(`bank ${number}: ${code.length} bytes, ${code.length - room} more than the ${room} before its ${STUBS[number] ? 'stubs of compiler/area-beasts.js' : 'doors'}`);
-  const bank = Buffer.alloc(K8);
-  code.copy(bank);
-  for (const [word, where] of jumps) {
-    const at = parseInt(new RegExp(`^([0-9A-F]{4}) ${word}$`, 'm').exec(sym)?.[1], 16);
-    if (!(at >= 0xC000 && at < 0xE000)) throw Error(word + ' is not in the bank');
-    bank.set([0x4C, at & 255, at >> 8], where);
-  }
-  fs.writeFileSync(path.join(dir, `area-${number}.bin`), bank);
-  console.log(`bank ${number}: ${code.length} of ${room} bytes`);
+function pack(dir) {   // the banks of cross.js --load get the names that other scripts and tests know
+  for (const n of Object.keys(BANKS)) for (const end of ['bin', 'sym', 'bank']) fs.copyFileSync(path.join(dir, 'load', `bank-${n}.${end}`), path.join(dir, `area-${n}.${end}`));
 }
 
 function data(dir, minesFile, file) {   // banks 2, 4 .. 24 as compiler/mobs-bank.js made them, then 25 .. 55
@@ -188,4 +176,4 @@ function data(dir, minesFile, file) {   // banks 2, 4 .. 24 as compiler/mobs-ban
   fs.writeFileSync(file, all);
 }
 module.exports = { specs, firstPic };
-if (require.main === module) { const [, , what, a, b, c] = process.argv; ({ tables: () => tables(a, Number(b)), pack: () => pack(a, Number(b)), data: () => data(a, b, c) })[what](); }
+if (require.main === module) { const [, , what, a, b, c] = process.argv; ({ tables: () => tables(a, Number(b)), pack: () => pack(a), data: () => data(a, b, c) })[what](); }
