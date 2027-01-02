@@ -512,10 +512,10 @@ multiple: lda LASTPERP
   cpx #0
   bne vertical
   cmp ROWS
-  bcs solid
+  bcs offscreen
   lda FIRSTPERP
   cmp ROWS
-  bcs solid
+  bcs offscreen
   lda CELL
   cmp COLS
   bcs solid
@@ -547,7 +547,7 @@ vertical: cmp COLS
   bcs solid
   ldy CELL
   cpy ROWS
-  bcs solid
+  bcs offscreen
   lda #0
   jsr CELL_PTR
   ldy FIRSTPERP
@@ -565,6 +565,10 @@ clear: ldx AX
   rts
 solid: ldx AX
   lda #1
+  rts
+offscreen: jsr EDGE_SOLID
+  ldx AX
+  cmp #0
   rts
 END-CODE
 CODE ITEM_LINE \ A,Y pixel position of outside face, X axis

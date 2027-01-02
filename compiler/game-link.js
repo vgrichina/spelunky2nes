@@ -195,7 +195,7 @@ write('item-types.fth', ['DECIMAL', ...Object.entries(THING).filter(([n]) => !(n
 write('kind-flags.fth', `DECIMAL\n${require('./game-areas').TABLES} CONSTANT IG_KIND_FLAGS\n`);   // in RAM, see game-areas.js
 const flags = s => s.replace(/\$C540/g, 'IG_KIND_FLAGS');
 // Entity motion can read below the visible grid. CELL_PTR remains bounded by the visible rows.
-write('collide.fth', swap(flags(read('forth/forth/collide.fth')), '  cpy ROWS\n  bcs solid', '  cpy MOTION_ROWS\n  bcs solid'));
+write('collide.fth', flags(read('forth/forth/collide.fth')));
 { // the light of dark levels: its bytes for the interrupt, and what sends its runs. Before the changed cells: those may have changed after the light was made. The rest is compiler/light-bank.js
   execFileSync(process.execPath, [path.resolve(src, 'forth/tools/room-light.js'), path.resolve(dir)], { cwd: src });
   const light = fs.readFileSync(path.join(src, 'forth/forth/light-hooks.fth'), 'latin1'), put = /^CODE LIGHT_PUT\n[^]*?^END-CODE\n/m.exec(light)[0];
@@ -209,11 +209,7 @@ let itemSource = flags(read('forth/forth/items.fth'));
 itemSource = swap(itemSource, 'broad: jsr ITEM_BOX\n  jsr ITEM_MOTION_SMALL_GRID',
   'broad: jsr ITEM_BOX\n  lda IG_LEVEL\n  cmp #16\n  bne small_grid\n' +
   '  lda #$D9\n  sta $5115\n  jsr $BE60\n  lda #$81\n  sta $5115\n  lda DYN_NEAR_COUNT\n  jmp candidates\nsmall_grid: jsr ITEM_MOTION_SMALL_GRID');
-const items = swap(swap(swap(itemSource, '  cmp ROWS\n  bcs solid\n  lda FIRSTPERP\n  cmp ROWS\n  bcs solid',
-  '  cmp ROWS\n  bcs offscreen\n  lda FIRSTPERP\n  cmp ROWS\n  bcs offscreen'),
-  '  cpy ROWS\n  bcs solid\n  lda #0\n  jsr CELL_PTR', '  cpy ROWS\n  bcs offscreen\n  lda #0\n  jsr CELL_PTR'),
-  'solid: ldx AX\n  lda #1\n  rts\nEND-CODE\nCODE ITEM_LINE',
-  'solid: ldx AX\n  lda #1\n  rts\noffscreen: jsr EDGE_SOLID\n  ldx AX\n  cmp #0\n  rts\nEND-CODE\nCODE ITEM_LINE'), marks = ['CODE ITEM_BOX', 'CODE ITEM_MOTION', '\\ Lifecycle primitives', 'CODE ITEM_STOP_SLOT'].map(m => items.indexOf(m));
+const items = itemSource, marks = ['CODE ITEM_BOX', 'CODE ITEM_MOTION', '\\ Lifecycle primitives', 'CODE ITEM_STOP_SLOT'].map(m => items.indexOf(m));
 if (marks.some((m, i) => m < 0 || (i && m <= marks[i - 1]))) throw Error('game-link: items.fth has changed');
 // words that hand over numbers in A stay on one side with those that call them: a call into another bank loses A
 let scales = '';

@@ -28,7 +28,7 @@ F8 CONSTANT KINDROW
 CODE SOLID_AT \ A = cell column, Y = row; A nonzero if solid/outside.
   cmp COLS
   bcs solid
-  cpy ROWS
+  cpy MOTION_ROWS
   bcs solid
   sta TEMP
   cpy KINDROW
