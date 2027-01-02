@@ -15,7 +15,6 @@ node compiler/area-mobs-cut.js mines "$T"
 M=$T/build/mobs
 F=$T/forth/forth
 ENGINE="$M/src/core.fth $M/src/lang.fth $M/src/engine.fth $M/src/collide.fth $M/src/objects.fth $M/hero-names.fth"
-node compiler/area-mobs-cut.js words "$T" forth/forth "$SRC"
 for N in 40 41 42 43 44 45 46 47 48 50 51 52; do node compiler/area-mobs.js tables "$SRC/tables-$N.fth" "$N"; done
 # what lies in which bank, and its doors: forth/area-creatures.fth
 sed "s#INCLUDE build/area-mobs/#INCLUDE $OUT/#" forth/area-creatures.fth > "$SRC/area-creatures.fth"
@@ -43,7 +42,7 @@ anger: jsr MOBS_BANK   \ bank 23 asks bank 24 which shopkeeper gets angry
 END-CODE
 FTH
 echo ': MOBS-STEP ICE-BREAKS MOBS-STEP ;' > "$SRC/breaks.fth"
-# the test ROM: the words of area-call.fth in the place of those of the same name in mobs-call.fth
-node forth/tools/cross.js --release forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$SRC/call.fth" "$F/mobs-items.fth" "$F/mobs-rock.fth" "$SRC/far.fth" forth/forth/area-breaks.fth "$SRC/breaks.fth" "$SRC/test.fth"
+# the test ROM: the words of area-call.fth count instead of those of the same name in mobs-call.fth, because they come later
+node forth/tools/cross.js --release forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$F/mobs-call.fth" forth/forth/area-call.fth "$F/mobs-items.fth" "$F/mobs-rock.fth" "$SRC/far.fth" forth/forth/area-breaks.fth "$SRC/breaks.fth" "$F/mobs-test.fth" forth/forth/area-test.fth "$F/mobs-test-main.fth"
 node compiler/area-mobs.js data "$OUT" "$M/mobs-data.bin" "$SRC/data.bin"
 node forth/tools/nes.js --prg 1024 --ram 32 "$OUT/area-mobs.nes" "$M/vm.bin" "$OUT/area-mobs.img" forth/chr/font.chr "$SRC/data.bin"

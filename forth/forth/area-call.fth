@@ -1,7 +1,7 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ area-call.fth: the words of mobs-call.fth that also know the creatures of levels 5-16. A ROM with these levels takes them
-\ instead of those of the same name: forth/areas-mobs.sh cuts those out, and puts this file behind mobs-call.fth.
+\ instead of those of the same name: this file comes behind mobs-call.fth, and the later word counts.
 \ A type from 85 to $DF that the mines' loop does not know is ours; its code begins in bank 40.
 HEX
 CODE LAVA_INIT \ a new level with lava that spurts, after the map and its list and before the first roll in play. MOBS-INIT calls it for levels 13-15; level 16 calls it itself

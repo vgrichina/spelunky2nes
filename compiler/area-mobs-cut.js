@@ -3,14 +3,11 @@
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 // What the banks of levels 5-16 take from the mines' Forth files; for forth/areas-mobs.sh. No file of the mines is changed.
 //   area-mobs-cut.js mines dir            dir is a copy of the project's sources: forth/mobs.sh there takes the shared words from the copy, not from git
-//   area-mobs-cut.js words dir ours out   dir as before, ours = forth/forth: shared movement, overlap and calling words
 const fs = require('fs'), path = require('path'), [, , what, dir, ours, out] = process.argv;
 const read = f => fs.readFileSync(f, 'latin1'), write = (f, s) => fs.writeFileSync(f, s, 'latin1');
 const swap = (s, a, b, name) => { const n = s.replace(a, b); if (n === s) throw Error('not found: ' + (name || a)); return n; };
 const find = name => new RegExp(`^CODE ${name}(?: .*)?\\n[^]*?^END-CODE.*\\n`, 'm');
-const definitions = /^(?:CODE|LIST:|FAST:|:) (\S+)/gm;
 const word = (s, name) => { const m = find(name).exec(s); if (!m) throw Error('no word ' + name); return m[0]; };
-const without = (s, names) => names.reduce((t, n) => swap(t, find(n), '', n), s);
 if (what === 'mines') {
   const edit = (f, a, b) => write(path.join(dir, f), swap(read(path.join(dir, f)), a, b));
   const F = 'forth/forth/';
@@ -70,12 +67,4 @@ END-CODE
     edit(F + 'mobs-shop.fth', find('BLOW_CAVE'), match =>
       "CODE MCV_BLOW\n  clc\n  rts\n  .rep 5\n  .byte 0\n  .end\nEND-CODE\n" + match);
   }
-} else {
-  const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth') + f('mobs-loop.fth'), shop = f('mobs-shop.fth');
-  // the test ROM has four commands more, 15: LAVA-SPURTS, 14: LAVA-INIT, 13: MAGMA-STEP, 12: CREATURE_RISES. MT_SLOT = slot, and what comes out; the type lies in 7210
-  const asks = '  DUP 5 = IF MT-MAKE THEN\n', test = f('mobs-test.fth');
-  if (!test.includes(asks) || !test.includes(': MT-DO\n')) throw Error('mobs-test.fth has changed');
-  write(path.join(out, 'test.fth'), test.replace(asks, asks + '  DUP 12 = IF MT-RISES THEN\n  DUP 13 = IF MAGMA-STEP THEN\n  DUP 14 = IF LAVA-INIT THEN\n  DUP 15 = IF LAVA-SPURTS THEN\n  DUP 16 = IF MT-WAVE THEN\n').replace(': MT-DO\n', 'CODE MT-WAVE\n  lda #$B0\n  jsr MOBS_BANK\n  jsr $DFFA\n  lda MOBS_HOME\n  jmp MOBS_BANK\nEND-CODE\nCODE MT-RISES\n  stx MT_X\n  ldx MT_SLOT\n  lda $7210\n  jsr CREATURE_RISES\n  stx MT_SLOT\n  ldx MT_X\n  rts\nEND-CODE\n: MT-DO\n'));
-  const call = read(path.join(ours, 'area-call.fth')), names = [...call.matchAll(definitions)].map(m => m[1]), mines = f('mobs-call.fth');
-  write(path.join(out, 'call.fth'), without(mines, names.filter(n => find(n).test(mines))) + call);
 }
