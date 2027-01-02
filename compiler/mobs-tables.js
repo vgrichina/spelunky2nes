@@ -142,7 +142,7 @@ const consts = { MLEAST: BANK === 16 || BANK === 17 ? 244 : 241, MMOST: BANK ===
   MT_DIAMOND: 0xF2, MT_PASTE: THING.paste, MT_NUGGET: THING.goldNugget, MT_SHOTGUN: THING.shotgun, K_WEB: KIND.web,
   MT_SNAKE: THING.snake, MT_BAT: THING.bat, MT_HANG: THING.spiderHang, MT_CAVEMAN: THING.caveman, MT_BONES: THING.fakeBones, MT_SKULL: THING.skull,
   K_ARROWLEFT: KIND.arrowLeft, K_ARROWRIGHT: KIND.arrowRight };
-const FILES = !process.argv[3] ? null : { 15: [''], 16: ['', '-big', '-traps'], 17: ['', '-big', '-drop', '-giant'], 23: ['', '-big', '-drop', '-shop'] }[BANK];
+const FILES = !process.argv[3] ? null : { 15: ['', '-loop'], 16: ['', '-loop', '-big', '-traps'], 17: ['', '-loop', '-big', '-drop', '-giant'], 23: ['', '-loop', '-big', '-drop', '-shop'] }[BANK];   // -loop: names that only a rule of mobs.fth uses are found there
 if (FILES) {   // These banks are nearly full: here the tables share bytes, one word MTABLES at the start of the bank, and the names are addresses in it
   const text = FILES.map(n => fs.readFileSync(path.join(__dirname, `../forth/forth/mobs${n}.fth`), 'latin1')).join('\n');
   const used = made.filter(([n]) => new RegExp(`\\b${n}\\b`).test(text));

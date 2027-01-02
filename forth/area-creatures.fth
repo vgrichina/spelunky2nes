@@ -11,7 +11,7 @@ INCLUDE build/area-mobs/mines/build/mobs/hero-names.fth
 
 40 BANK                                   \ frogs, fire frogs, zombies; making, finding and hitting all of them
 INCLUDE build/area-mobs/src/tables-40.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-jump.fth
 INCLUDE build/area-mobs/src/finds.fth
@@ -28,7 +28,7 @@ $1FFD DOOR AREA_ONE
 
 41 BANK                                   \ monkey
 INCLUDE build/area-mobs/src/tables-41.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE forth/forth/area-more.fth
@@ -40,7 +40,7 @@ $1FFD DOOR AMONKEY
 
 42 BANK                                   \ man trap
 INCLUDE build/area-mobs/src/tables-42.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE forth/forth/area-more.fth
@@ -51,7 +51,7 @@ $1FFD DOOR AMANTRAP
 
 43 BANK                                   \ vampire
 INCLUDE build/area-mobs/src/tables-43.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/slow.fth
@@ -63,7 +63,7 @@ $1FFD DOOR AVAMPIRE
 
 44 BANK                                   \ fishes and the mega mouth
 INCLUDE build/area-mobs/src/tables-44.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/aims.fth
@@ -73,7 +73,7 @@ $1FFD DOOR ASWIMMERS
 
 45 BANK                                   \ cells: what breaks, freezes and thaws
 INCLUDE build/area-mobs/src/tables-45.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/comes.fth
 INCLUDE build/area-mobs/src/finds.fth
@@ -92,7 +92,7 @@ $1FFD DOOR AREA_SPEARED
 
 46 BANK                                   \ yeti, alien
 INCLUDE build/area-mobs/src/tables-46.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/slow.fth
@@ -103,7 +103,7 @@ $1FFD DOOR AICE
 
 47 BANK                                   \ UFO, its ray and wreck
 INCLUDE build/area-mobs/src/tables-47.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/aims.fth
@@ -115,7 +115,7 @@ $1FFD DOOR ASAUCERS
 
 48 BANK                                   \ yeti king, alien boss
 INCLUDE build/area-mobs/src/tables-48.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/slow.fth
@@ -128,7 +128,7 @@ $1FFD DOOR AKINGS
 
 50 BANK                                   \ hawkman
 INCLUDE build/area-mobs/src/tables-50.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/slow.fth
@@ -141,7 +141,7 @@ $1FFD DOOR AHAWKMAN
 
 51 BANK                                   \ tomb lord and his flies
 INCLUDE build/area-mobs/src/tables-51.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/finds-lord.fth
@@ -152,7 +152,7 @@ $1FFD DOOR ALORDS
 
 52 BANK                                   \ lava, magma men
 INCLUDE build/area-mobs/src/tables-52.fth
-INCLUDE build/area-mobs/src/base.fth
+INCLUDE forth/forth/mobs.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/finds.fth

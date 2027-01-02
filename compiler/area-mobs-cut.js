@@ -20,7 +20,7 @@ if (what === 'mines') {
     const bridge = name => '\nCODE ' + name + '\n  rts\n  .rep 6\n  .byte 0\n  .end\nEND-CODE\n';
     write(path.join(dir, F + 'mobs-order.fth'), swap(body, find('MTOUCH'), bridge('MCONTACT') + word(body, 'MTOUCH').replace(/  lda H_STATE\n[^]*?END-CODE/m,
       '  jmp MCONTACT\nfar: rts\nEND-CODE')));
-    edit('forth/creatures.fth', 'INCLUDE forth/forth/mobs.fth\nKEEP MTABLES\n$1FEB', 'INCLUDE forth/forth/mobs-order.fth\nKEEP MTABLES\n$1FEB');   // bank 15
+    edit('forth/creatures.fth', 'INCLUDE forth/forth/mobs.fth\nINCLUDE forth/forth/mobs-loop.fth', 'INCLUDE forth/forth/mobs-order.fth\nINCLUDE forth/forth/mobs-loop.fth');   // bank 15
     const giants = read(path.join(dir, F + 'mobs-giant.fth'));
     const giantMeets = `CODE MGIANT_NEAR
   sta MBOX
@@ -71,12 +71,7 @@ END-CODE
       "CODE MCV_BLOW\n  clc\n  rts\n  .rep 5\n  .byte 0\n  .end\nEND-CODE\n" + match);
   }
 } else {
-  const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth'), shop = f('mobs-shop.fth');
-  let base = mobs.slice(0, mobs.indexOf('\\ === bank 15 only ==='));
-  base = without(base, ['MBESIDE', 'MCUT', 'MMORE', 'MSLIDE', 'MMOVE', 'MSTEPS', 'MCENTRE', 'MHURT', 'MOVERLAP', 'MTOUCH', 'MMEET', 'MFEET', 'MDIST']);
-  const clip = word(base, 'MCLIPX');
-  base = base.replace(clip, () => swap(clip, /MKH/g, 'AKH'));      // sideways only below the 5th line of the box
-  write(path.join(out, 'base.fth'), base);
+  const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth') + f('mobs-loop.fth'), shop = f('mobs-shop.fth');
   // banks 41 and 42: those of the mines that monkey, man trap and vampire use
   write(path.join(out, 'more.fth'), word(f('mobs-big.fth'), 'MTHIRD') + word(f('mobs-drop.fth'), 'MLOSE') + word(mobs, 'MFEET') + ['MHERE', 'MREMOVE'].map(n => word(shop, n)).join(''));
   write(path.join(out, 'aims.fth'), word(mobs, 'MDIRECTION') + word(mobs, 'MNEARER'));    // vampire and fishes; how near only the vampire

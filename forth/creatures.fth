@@ -12,6 +12,7 @@ INCLUDE build/mobs/hero-names.fth
 15 BANK                                   \ the loop over all creatures, and the small ones
 INCLUDE build/mobs/mobs-tables-15.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-loop.fth
 KEEP MTABLES
 $1FEB DOOR MCHANGED
 $1FEE DOOR MSTOMP

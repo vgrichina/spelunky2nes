@@ -30,6 +30,30 @@ F9 CONSTANT IT_FROGBOMB \ a thing for the items' code: goes off when OTIMERL, co
 MAX CONSTANT AREA_MAX
 MB CONSTANT RECT_WIDTH
 MV0 CONSTANT RECT_HEIGHT
+CODE MCLIPX \ as in mobs.fth, but sideways only below the 5th line of the box: AKH
+  stx MSX
+  sta MD
+  ldx MBI
+  lda MYL
+  clc
+  adc MKB,x
+  sta MT2
+  lda AKH,x
+  sta MC0
+  lda MXL
+  clc
+  adc MKR,x
+  sta M_GAP_FRONT
+  lda MXL
+  clc
+  adc MKL,x
+  sta M_GAP_BACK
+  lda #<MNBX
+  sta M_GAP_ALONG
+  lda #<MNBY
+  sta M_GAP_ACROSS
+  jmp M_CLIP_BLOCKS
+END-CODE
 CODE AFX_BRIDGE \ compiler/area-beasts.js replaces this in the game ROM. The creature test has no particles.
   rts
   .rep 14

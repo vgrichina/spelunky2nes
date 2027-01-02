@@ -29,12 +29,12 @@ node reference/hero-tables.js "$OUT/hero-tables.fth" "$OUT/test-data.bin"
 # Keep the normal benchmark on the committed hero and creature dispatchers.
 if [ "$WORK" = 1 ]; then
   cp "$F/hero.fth" "$SRC/hero.fth"
-  cp "$F/mobs.fth" "$SRC/mobs.fth"
+  cat "$F/mobs.fth" "$F/mobs-loop.fth" > "$SRC/mobs.fth"
   cp "$F/mobs-call.fth" "$SRC/mobs-call.fth"
   cp compiler/mobs-tables.js "$SRC/mobs-tables.js"
 else
   git show HEAD:forth/forth/hero.fth > "$SRC/hero.fth"
-  git show HEAD:forth/forth/mobs.fth > "$SRC/mobs.fth"
+  { git show HEAD:forth/forth/mobs.fth; git show HEAD:forth/forth/mobs-loop.fth; } > "$SRC/mobs.fth"
   git show HEAD:forth/forth/mobs-call.fth > "$SRC/mobs-call.fth"
   git show HEAD:compiler/mobs-tables.js > "$SRC/mobs-tables.js"
 fi
