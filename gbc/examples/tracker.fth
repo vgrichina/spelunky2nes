@@ -185,7 +185,18 @@ CODE TUNED \ ( period start -- ) start 128: from the beginning, 0: only another 
     ret
 END-CODE
 $C430 CONSTANT TRAITS         \ where the description of a voice's sound is
-: PERIOD ( note -- n )  DUP +  PERIODS 2 - + @ ;
+CODE CELL-OF \ ( n table -- x )
+    call PopTwo
+    ld h, b
+    ld l, c
+    add hl, de
+    add hl, de
+    ld a, [hli]
+    ld d, [hl]
+    ld e, a
+    jp PushDE
+END-CODE
+: PERIOD ( note -- n )  1- PERIODS CELL-OF ;
 : TUNE-TO ( note start -- )  SWAP PERIOD SWAP TUNED ;
 : TRAIT ( n -- x )  TRAITS OWN @ + C@ ;
 : PULSE
@@ -217,13 +228,77 @@ BYTES WAVER 2 2 3 3 4 4 3 3 2 2 1 1 0 0 1 1 END
 : PULSE-ON  2 TRAIT IF CHORD ELSE 4 TRAIT IF TREMBLE THEN THEN ;
 : WAVE-ON   SOUNDS OWN @ 3 >  AGES OWN @ 6 = AND IF HUSH THEN ;      \ sounds 4 to 7 are short
 : DRUM-ON   AGES OWN @ 2 = IF 2 GRAIN $FF22 C! THEN ;
+CODE VOICES-DUE \ ( -- bits ) every note gets a picture older; 1 2 4 8 for each voice that has something to do now
+    ld bc, 3
+    ld e, b
+.voice
+    sla e
+    ld h, $C4
+    ld a, c
+    add a
+    ld l, a                ; NOTES
+    ld a, [hl]
+    and a
+    jr z, .next
+    ld a, l
+    add $10                ; AGES
+    ld l, a
+    inc [hl]
+    ld a, [hli]
+    jr nz, .aged
+    inc [hl]
+.aged
+    ld d, a
+    ld a, [hl]
+    and a
+    ld a, d
+    jr z, .young
+    ld a, 255              ; only the first 256 pictures matter to bass and drum
+.young
+    ld b, a
+    ld a, c
+    cp 2
+    jr z, .bass
+    jr nc, .drum
+    ld a, l
+    add $1F                ; TRAITS
+    ld l, a
+    ld a, [hli]
+    ld h, [hl]
+    ld l, a
+    inc hl
+    inc hl
+    ld a, [hli]
+    inc hl
+    or [hl]
+    jr z, .next
+    jr .due
+.bass
+    ld a, b
+    cp 6
+    jr nz, .next
+    jr .due
+.drum
+    ld a, b
+    cp 2
+    jr nz, .next
+.due
+    inc e
+.next
+    dec c
+    bit 7, c
+    jr z, .voice
+    ld d, 0
+    jp PushDE
+END-CODE
 : GO-ON ( voice -- )
-  NOW !  NOTES OWN @ 0= IF EXIT THEN  1 AGES OWN +!
+  NOW !
   NOW @ 3 = IF DRUM-ON EXIT THEN  NOW @ 2 = IF WAVE-ON EXIT THEN  PULSE-ON ;
 
 \ --- playing ---
 VARIABLE MODE                 \ 0: still, 1: this pattern, 2: the song
 VARIABLE STEP-NOW   VARIABLE PICTURES      \ pictures since that step began
+VARIABLE DELAY                \ pictures to wait before the music goes on
 VARIABLE TEMPO                \ pictures for a step: 6 is 150 beats in a minute
 VARIABLE SPOT                 \ the place in the song
 VARIABLE STEPS-PLAYED
@@ -251,7 +326,23 @@ CODE PUMP \ ( height -- ) no bar is lower than this
     jr nz, .bar
     ret
 END-CODE
-: LIFT ( height colour bar -- )  DUP >R  SWAP 128 OR SWAP  TINTS + C!  R> HEIGHTS + C! ;
+CODE LIFT \ ( height colour bar -- )
+    call PopDE
+    ld a, e
+    add $40                ; HEIGHTS
+    push af
+    call PopTwo
+    pop af
+    ld l, a
+    ld h, $C4
+    ld [hl], e
+    add $18                ; TINTS
+    ld l, a
+    ld a, c
+    or 128
+    ld [hl], a
+    ret
+END-CODE
 : THROW ( bar -- )            \ a hill of three bars in the voice's colour, and its ball
   >R  78 NOW @ 1+ R@ LIFT  54 NOW @ 1+ R@ 1- LIFT
   R@ 19 < IF 54 NOW @ 1+ R@ 1+ LIFT THEN
@@ -273,7 +364,8 @@ END-CODE
   0 PICTURES !  STEP-NOW @ 1+ 15 AND STEP-NOW !
   STEP-NOW @ 0= MODE @ 2 = AND IF NEXT-SPOT THEN ;
 : MUSIC                       \ once in every picture
-  4 FOR R@ 1- GO-ON NEXT
+  DELAY @ IF -1 DELAY +! EXIT THEN
+  VOICES-DUE DUP IF 4 FOR DUP 8 AND IF R@ 1- GO-ON THEN DUP + NEXT THEN DROP
   MODE @ IF
     PICTURES @ 0= IF PLAY-STEP THEN
     1 PICTURES +!  PICTURES @ TEMPO @ < 0= IF 1 STEPS-PLAYED +!  NEXT-STEP THEN
@@ -756,13 +848,13 @@ VARIABLE HEARD-TO             \ the picture that the music has got to
 : KEEP-TIME                   \ MUSIC once for every picture that went by, however long the drawing took
   BEHIND 5 > IF PICTURES-SEEN C@ 1- HEARD-TO ! THEN        \ after a message from the Mac: go on, don't rush
   BEGIN BEHIND WHILE 1 HEARD-TO +!  MUSIC REPEAT ;
-: TRACKER
+: READY
   FIRST-SONG  0 SEE  0 LINE-AT !  0 VOICE !  6 TEMPO !  255 LIT-STEP !
   4 FOR 34 OLD-NOTES R@ 1- DUP + + ! NEXT  10 OLD-NOTES 4 + !  1 OLD-NOTES 6 + !
-  MIXER SCREEN  ['] BOTTOM-LINE AFTER-REPLY !
-  BEGIN
-    KEEP-TIME LIGHT BUTTONS FOLLOW SHOW-MORE FRAME
-    BEHIND LATE +!  KEEP-TIME  PICTURE  1 ROUNDS +!  LISTEN
-  AGAIN ;
+  MIXER SCREEN  ['] BOTTOM-LINE AFTER-REPLY ! ;
+: ROUND
+  KEEP-TIME LIGHT BUTTONS FOLLOW SHOW-MORE FRAME
+  BEHIND LATE +!  KEEP-TIME  PICTURE  1 ROUNDS +!  LISTEN ;
+: TRACKER  READY BEGIN ROUND AGAIN ;
 : BOOT     $C400 VP !  DECIMAL  TRACKER ;
 : RECOVER  0 17 AT S" FORTH ERROR" LETTERS  BEGIN AGAIN ;

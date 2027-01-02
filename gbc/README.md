@@ -56,3 +56,8 @@ Songs are in RAM bank 7 and are gone when the power goes off.
 `python3 -I tools/illustrate.py` writes `build/tracker.html`, the source with pictures drawn from its own numbers.
 
 Words in assembler stand in the same file, between `CODE NAME` and `END-CODE`. They can be changed in the running game too.
+
+## Surf
+
+`sh flash.sh surf` is a ride through the tracker's song. Each note comes down a road of three lanes as a block and arrives when it should sound: a caught one is heard, a missed one is not. Snares and crashes are red spikes to keep away from.
+LEFT and RIGHT steer, START begins, SELECT leads to the notes and back, so any song made there can be ridden. `examples/surf.fth` begins with `INCLUDE tracker` and defines again only what is different.

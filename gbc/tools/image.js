@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 
 const base = ['forth/core', 'forth/lang', 'forth/gbc', 'forth/console', 'forth/live'], game = require('./game');
-const load = name => fs.readFileSync(`${name}.fth`, 'utf8');
+const load = name => fs.readFileSync(`${name}.fth`, 'utf8').replace(/^INCLUDE (\S+).*$/gm, (_, other) => load(require('node:path').join(require('node:path').dirname(name), other)));   // a word defined again replaces the first, for its callers too
 const tokens = source => source.match(/S" [^"]*"|[^\s]+/g) ?? [];
 const TABLE = 0xC900;
 let places = {};   // the variables' addresses; a running game keeps the ones it has
