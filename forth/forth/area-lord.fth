@@ -225,36 +225,7 @@ CODE ASPITS \ the lord in slot X, a fly, that takes its first step at once. X st
   ldy #AP_FLY
   jsr ABORN
   bcc no
-  lda MAX
-  sta OVYL,x
-  lda MAY
-  sta OVYH,x
-  clc
-  lda OYL,x
-  adc MI
-  bcc y1
-  inc OYH,x
-  clc
-y1: adc #4
-  sta OYL,x
-  bcc y2
-  inc OYH,x
-y2: ldy AMINE
-  lda OFACE,y
-  sta OFACE,x
-  beq left
-  clc
-  lda OXL,x
-  adc #16
-  sta OXL,x
-  bcc x1
-  inc OXH,x
-x1: lda MSGX
-  bne vx
-left: sec
-  sbc MSGX
-vx: sta OVXH,x
-  lda AMINE
+  .fast FLY-LAUNCH rare-areas-lord.fth lda AMINE
   pha
   jsr AFLYGOES
   jsr AFLYBITES

@@ -148,25 +148,18 @@ CODE IG-BRICK-RECORD ( addr -- ) \ the queued brick, before any draws are skippe
   tya
   sta (H_PTR),y
   iny
-  lda IG_AGE
-  cmp #IT_GOLDNUGGET
-  bne small
-  lda IG_LOOT
-  ora #16
-  bne count
-small: lda IG_LOOT
-count: sta (H_PTR),y
-  iny
+  .fast QUEUED-BRICK-KIND rare-items-events.fth iny
   lda IG_COL
   sta (H_PTR),y
   iny
   lda IG_ROW
   sta (H_PTR),y
-  .rep 4
   iny
-  lda IG_RANDOM+I
+seed: lda IG_RANDOM-4,y
   sta (H_PTR),y
-  .end
+  iny
+  cpy #8
+  bcc seed
   inx
   inx
   rts

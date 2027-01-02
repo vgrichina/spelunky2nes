@@ -106,26 +106,8 @@ CODE AOUT \ something solid in our box: 2 up
   .fast CLEAR-WALL areas-events.fth rts
 END-CODE
 CODE ALOOSENS \ his yell: in each of its ten steps one or two rows of the 13 x 13 cells around him; two of 13 cells of ice come loose, at most 4 wait at a time
-  lda #1
-  sta AYELL
   stx AMINE
-  lda AYB,x            \ 29, 31 .. 47
-  sec
-  sbc #29
-  lsr a
-  sta MI               \ row 0 .. 9, then 10 .. 12 too
-  bne r0
-  lda #49              \ sndYetiYell
-  sta OLDNOISE
-  lda #0
-r0:
-  jsr row
-  lda MI
-  cmp #3
-  bcs out
-  adc #10
-  jsr row
-out: ldx AMINE
+  .fast KING-LOOSENS rare-areas-king.fth ldx AMINE
   rts
 row: pha
   jsr MCELL
@@ -153,35 +135,8 @@ row: pha
   sta MAY
   cmp #96
   bcs none
-  lda MCOL
-  sec
-  sbc #6
-  sta MCOL
-  lda MXL
-  and #15
-  eor #$FF
-  sec
-  adc #$A0
-  sta MC0
-  lda #13
-  sta MC1
-cell: lda MCOL
-  cmp #42
-  bcs next
-  lda MC0
-  clc
-  adc #8
-  cmp #33              \ over him, not
-  bcc next
-  lda MC0
-  jsr size
-  sta MAX
-  cmp #96
-  bcs next
-  jsr MSQUARE
-  cmp #$24             \ nearer than 96
-  bcs next
-  ldy MROW
+  .fast LOOSEN-ROW-CELLS rare-areas-king.fth rts
+row_not_ice: ldy MROW
   lda MROWLO,y
   clc
   adc MCOL
@@ -192,27 +147,7 @@ cell: lda MCOL
   ldy #43
   lda (MP),y
   cmp #K_ICE
-  bne next
-  lda ALOOSEN
-  cmp #4
-  bcs none
-  lda #13
-  jsr MROLLN
-  cmp #2
-  bcs next
-  ldy ALOOSEN
-  lda MCOL
-  sta ALOOSEC,y
-  lda MROW
-  sta ALOOSER,y
-  inc ALOOSEN
-next: inc MCOL
-  clc
-  lda MC0
-  adc #16
-  sta MC0
-  dec MC1
-  bne cell
+  rts
 none: rts
 size: cmp #$80
   bcc plus
@@ -340,19 +275,7 @@ CODE ASENDS \ his wave, from his middle
   pha
   lda MYH
   pha
-  clc
-  lda MXL
-  adc #8
-  sta MXL
-  bcc qa
-  inc MXH
-qa: clc
-  lda MYL
-  adc #8
-  sta MYL
-  bcc qb
-  inc MYH
-qb: lda #AT_PSYCHICWAVE
+  .fast WAVE-ORIGIN rare-areas-king.fth lda #AT_PSYCHICWAVE
   ldy #AQ_WAVE
   jsr ABORN
   ldx AMINE

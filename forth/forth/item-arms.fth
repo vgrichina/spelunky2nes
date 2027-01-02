@@ -77,13 +77,7 @@ END-CODE
 \ H_WHIPTIMER is the whip's: 11 - H_WHIPTIMER the picture of him, 1 the last step, in which he is free again. IG_ATTACK + 1: the side
 \ where the blade came, FF is left. The mattock comes behind him twice, bit 0 is the first one's side then.
 CODE ARMS-READY ( -- f ) \ the next step of the swing. Is there a blade in it, and the weapon in his hands?
-  lda H_DEAD
-  ora H_STUN
-  beq count
-  lda #1
-  sta H_WHIPTIMER
-count: dec H_WHIPTIMER
-  ldy H_WHIPTIMER
+  .fast SWING-COUNT rare-items-arms.fth ldy H_WHIPTIMER
   cpy #2
   bcs on
   lda #0
@@ -120,7 +114,8 @@ held: ldy IG_HELD
   bcs which
   lda #IT_MATTOCK
 which: cmp OTYPE,y
-  bne no
+  beq yes
+no: lda #0
   beq yes
 builtin: lda HHERO
   cmp #2
@@ -132,8 +127,6 @@ builtin: lda HHERO
   beq no
   lda #IT_MATTOCK
 yes: jmp ARMS_BYTE
-no: lda #0
-  beq yes
 sides: .byte $FF 1 0 0 0 0 0 1 0 0 4 2 $FF     \ by H_WHIPTIMER: the mattock
   .byte $FF 0 0 1 0 0 1 $FF 0 0 2 $FF          \ and the machete, FF: no blade now
 END-CODE
@@ -215,19 +208,14 @@ pick: tay
   sta SIZE2
   lda boxes+3,y
   sta SIZE2+2
-  lda #0
-  sta SIZE2+1
-  sta SIZE2+3
-  lda IG_ATTACK+1
-  bpl right
+  .fast BLADE-SIZE-HIGH rare-items-arms.fth lda boxes,y
+  bit IG_ATTACK+1
+  bpl place
   clc                  \ to the left: - dx - width
-  lda boxes,y
   adc boxes+2,y
   eor #$FF
-  clc
-  adc #1
-  jmp place
-right: lda boxes,y
+  sec
+  adc #0
 place: sta IG_R
   clc
   adc H_X
@@ -267,15 +255,8 @@ mattocks: .byte $14 $1C $1C $18 $18 $14 $14 $10 $10 $10 $10
 boxes: .byte 8 $F8 7 9  $F6 $EC $11 8  $F9 $ED $16 8  10 $F0 9 $14
   .byte 8 $F8 $B $C  8 $FA $B $C  8 $FB $B $C  8 $FC $B $C
 END-CODE
-CODE ARMS_BLOWS \ the blade in BOX2, SIZE2 touches creatures: each feels it in each step, reference/world.js, swing
-  lda IG_BEST
-  sta ARMS_AT+2
-  lda IG_BEST+1
-  sta ARMS_AT+3
-  jsr MI_AWAY
-  lda #0
-  sta ARMS_AT
-next: ldx #3
+CODE ARMS_SEARCH_BOX \ pass BOX2 to the creature finder, keeping its cursor in Y
+  ldx #3
 b: lda BOX2,x
   sta $7210,x
   dex
@@ -284,39 +265,22 @@ b: lda BOX2,x
   sta $7214
   lda SIZE2+2
   sta $7215
+  rts
+END-CODE
+CODE ARMS_BLOWS \ the blade in BOX2, SIZE2 touches creatures: each feels it in each step, reference/world.js, swing
+  lda IG_BEST
+  sta ARMS_AT+2
+  lda IG_BEST+1
+  sta ARMS_AT+3
+  jsr MI_AWAY
+  lda #0
+  sta ARMS_AT
+next: jsr ARMS_SEARCH_BOX
   ldy ARMS_AT
   jsr CREATURE_FIND
   bcc over
   sty ARMS_AT
-  lda ARMS_AT+2
-  sta $7210
-  lda ARMS_AT+3
-  sta $7211
-  lda #2
-  sta $7212
-  lda IG_ATTACK
-  sta $7213
-  ldy OTYPE,x
-  cpy #$E1             \ the giant spider: 1 and then a pause before him, behind him as any other
-  bne man
-  ldy H_WHIPTIMER
-  cpy #8
-  bcs behind
-  dec $7212
-  bne hit
-behind: ldy #4
-  sty $7213
-  bne hit
-man: cpy #IT_CAVEMAN   \ a machete hurts him when he lies there too
-  bne hit
-  lsr a
-  bcc hit
-  lda OXF,x
-  cmp #98
-  bcc hit
-  lda #0
-  sta OXF,x
-hit: lda $70D8          \ one that dies leaves the order, and the next takes its place
+  .fast BLADE-HIT rare-items-arms.fth lda $70D8          \ one that dies leaves the order, and the next takes its place
   pha
   jsr CREATURE_HIT
   pla
@@ -613,29 +577,20 @@ right: lda IG_TYPE
   ldx #12
 gun: sty MI_FROM
   txa
-  ldy H_FACE+1
+  ldy #0
+  bit H_FACE+1
   bpl ahead
   eor #$FF
-  clc
-  adc #1
-ahead: ldy #0
-  cmp #$80
-  bcc plus
+  sec
+  adc #0
   dey
-  clc
-plus: adc H_X
+ahead: clc
+  adc H_X
   sta $7210
   tya
   adc H_X+1
   sta $7211
-  sec
-  lda H_Y
-  sbc #2
-  sta $7212
-  lda H_Y+1
-  sbc #0
-  sta $7213
-  ldx MI_FROM+1
+  .fast MUZZLE-Y rare-items-arms.fth ldx MI_FROM+1
   jsr MI_AWAY
   lda MI_BY
 make: sta MI_PLACE
@@ -784,15 +739,7 @@ HEX
 CODE ARMS-CAUGHT ( -- f ) \ the box touches a creature that stops a web: not in his hands, no giant spider
   jsr MI_AWAY
   ldy #0
-next: ldx #3
-b: lda BOX2,x
-  sta $7210,x
-  dex
-  bpl b
-  lda SIZE2
-  sta $7214
-  lda SIZE2+2
-  sta $7215
+next: jsr ARMS_SEARCH_BOX
   jsr CREATURE_FIND
   bcc over
   cpx IG_HELD

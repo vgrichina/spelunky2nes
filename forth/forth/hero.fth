@@ -783,14 +783,7 @@ mark:
 done: rts
 END-CODE
 CODE H_QUERY \ BOX, BOXSIZE, mask; H_MODE=0 first contact or 1..4 sweep
-  lda H_GAP
-  sta H_SECOND
-  lda #0
-  sta H_HIT
-  lda #$FF
-  sta H_HITBLOCK
-  sta H_BID
-  lda #16
+  .fast QUERY-START rare-hero-query.fth lda #16
   sta H_BH
   \ L+ jsr HL_CELLS
   \ L+ lda H_HIT
@@ -877,17 +870,7 @@ blocks:
 pushable:
   lda H_NEARCOUNT
   beq done
-  lda #0
-  sta H_I
-  lda #16
-  sta SIZE2
-  sta SIZE2+2
-  sta H_BH
-  lda #0
-  sta SIZE2+1
-  sta SIZE2+3
-block:
-  ldy H_I
+  .fast QUERY-BLOCK-START rare-hero-query.fth block: ldy H_I
   lda H_NEARCOUNT
   cmp #255
   bne cached
@@ -2103,27 +2086,7 @@ CODE H_SWEEP_MOVABLE \ Does the leading-face rectangle intersect a nearby movabl
   cmp #255
   beq yes
   stx XS
-  lda BOXSIZE
-  clc
-  adc #15
-  sta H_WCOL
-  lda BOXSIZE+2
-  clc
-  adc #15
-  sta H_WROW
-  lda BOXSIZE
-  sec
-  sbc #1
-  clc
-  adc BOX
-  sta H_BX
-  lda BOXSIZE+2
-  sec
-  sbc #1
-  clc
-  adc BOX+2
-  sta H_BY
-  ldy #0
+  .fast MOVABLE-BOUNDS rare-hero-hang.fth ldy #0
 loop:
   lda H_NEAR,y
   tax
@@ -2264,21 +2227,8 @@ CODE H_MAKE_X_SWEEP \ BOX initial rect, H_N and H_MODE -> leading swept face.
   sta H_EDGE+1
   sta BOX+1
   jmp width
-left: lda BOX
-  sec
-  sbc #1
-  sta H_EDGE
-  lda BOX+1
-  sbc #0
-  sta H_EDGE+1
-  lda BOX
-  sec
-  sbc H_N
-  sta BOX
-  lda BOX+1
-  sbc #0
-  sta BOX+1
-width: lda H_N
+left:
+  .fast LEFT-X-SWEEP rare-hero-motion.fth width: lda H_N
   sta BOXSIZE
   rts
 END-CODE
@@ -2786,40 +2736,7 @@ loop:
   bne next
   lda H_WEBREC+1,x
   cmp H_WROW
-  bne next
-  dec H_WEBREC+2,x
-  lda H_WEBREC+2,x
-  cmp #1
-  bne done
-  lda H_WCOL
-  ldy H_WROW
-  jsr H_TILEXY
-  ldy H_WCOL
-  lda #0
-  sta (KINDPTR),y
-  jsr GRID_DIRTY
-  lda #1
-  sta $70D9
-window:
-  lda H_WROW
-  sec
-  sbc H_WIN_ROW
-  cmp #4
-  bcs done
-  asl a
-  asl a
-  sta TEMP
-  lda H_WCOL
-  sec
-  sbc H_WIN_COL
-  cmp #4
-  bcs done
-  clc
-  adc TEMP
-  tay
-  lda #0
-  sta H_WINDOW,y
-  jmp done
+  beq found
 next: inx
   inx
   inx
@@ -2837,7 +2754,20 @@ new:
   inx
   inx
   stx H_WEBCOUNT
-done: ldx XS
+  bne done
+found:
+  dec H_WEBREC+2,x
+  lda H_WEBREC+2,x
+  cmp #1
+  bne done
+  lda H_WCOL
+  ldy H_WROW
+  jsr H_TILEXY
+  ldy H_WCOL
+  lda #0
+  sta (KINDPTR),y
+  jsr GRID_DIRTY
+  .fast WEB-WINDOW rare-hero-web.fth done: ldx XS
   rts
 END-CODE
 
@@ -3003,16 +2933,9 @@ CODE H_HITS_CEILING \ 0.3 of his speed, downwards
   jsr H_MULVY
   sta H_VY
   sty H_VY+1
-  cpy #128
-  bcc done
-  lda #0
-  sec
-  sbc H_VY
-  sta H_VY
-  lda #0
-  sbc H_VY+1
-  sta H_VY+1
-done: rts
+  tya
+  bpl done
+  .fast REVERSE-CEILING-SPEED rare-hero-motion.fth done: rts
 END-CODE
 CODE H_LAND \ the rule: forth/stitch/landing.fth
   .fast LANDING landing.fth rts
@@ -3113,9 +3036,8 @@ CODE H_HANG_DIR \ select ledge probe dx in H_DIR
   .fast HERO-HANG-DIRECTION hero-pose.fth rts
 END-CODE
 CODE H_LEDGE_TWO \ the two adjacent ledge pixels, dx=H_DIR, dy=-6..-5
-  lda H_DIR
   ldy #0
-  cmp #0
+  lda H_DIR
   bpl dx
   dey
 dx: clc
@@ -3124,18 +3046,7 @@ dx: clc
   tya
   adc H_X+1
   sta BOX+1
-  lda H_Y
-  sec
-  sbc #6
-  sta BOX+2
-  lda H_Y+1
-  sbc #0
-  sta BOX+3
-  lda #1
-  sta BOXSIZE
-  lda #2
-  sta BOXSIZE+2
-  lda BOX
+  .fast LEDGE-HEIGHT rare-hero-hang.fth lda BOX
   ldy BOX+1
   jsr PIXEL_CELL
   sta H_C
@@ -3181,29 +3092,7 @@ CODE H_HELD \ carry set: what he holds is still there
   stx XS
   jsr H_BODY
   jsr H_BODYBOX
-  lda H_FACE+1
-  bmi checkleft
-  lda H_HALF
-  clc
-  adc #1
-  sta TEMP
-  lda H_X
-  clc
-  adc TEMP
-  sta BOX
-  lda H_X+1
-  adc #0
-  sta BOX+1
-  jmp line
-checkleft:
-  lda BOX
-  sec
-  sbc #2
-  sta BOX
-  lda BOX+1
-  sbc #0
-  sta BOX+1
-line: lda #1
+  .fast HANG-FACE rare-hero-hang.fth lda #1
   sta BOXSIZE
   sta H_TEST_MASK
   lda #0
@@ -3252,25 +3141,8 @@ END-CODE
 CODE H_HANG_INPUT \ the rule: forth/stitch/hanging.fth
   .fast HANGING hanging.fth rts
 END-CODE
-CODE H_ALIGNED_HIT \ carry clear if the hero is within 3 pixels of ladder centre.
-  lda H_HITX
-  clc
-  adc #8
-  sta H_FREE
-  lda H_HITX+1
-  adc #0
-  sta H_FREE+1
-  lda H_X
-  sec
-  sbc H_FREE
-  cmp #4
-  bcc yes
-  cmp #253
-  bcc no
-yes: clc
-  rts
-no: sec
-  rts
+CODE H_ALIGNED_HIT \ carry clear when the low-byte distance is -3..3.
+  .fast LADDER-ALIGN rare-hero-motion.fth rts
 END-CODE
 CODE H_REAL_LADDER \ dy=Y: a ladder or a rope over his middle, not the top cell of a ladder -> A
   lda #4

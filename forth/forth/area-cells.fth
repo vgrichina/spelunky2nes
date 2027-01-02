@@ -667,27 +667,8 @@ near: stx TI
   bne near
   dec COUNT
   bne one
-whole: lda SCANR
-  beq done
-  lda #21
-  sta TI
-cell: lda QCOUNT
-  cmp #24
-  bcs done
-  lda AQCOUNT
-  cmp #40
-  bcs done
-  lda SCANC
-  sta CC
-  lda SCANR
-  sta CR
-  jsr further          \ first, a full list starts it again
-  jsr ACHECK
-  lda SCANR
-  beq done
-  dec TI
-  bne cell
-done: lda QTAIL
+whole:
+  .fast RESCAN-CELLS rare-areas-cells.fth lda QTAIL
   sta ASEEN
   pla
   tax
@@ -938,20 +919,8 @@ CODE SPEAR_THROWS \ up and away from the spear
   lda $7F5B,y          \ AR2: clear the fast pose bit
   and #$FB
   sta $7F5B,y
-flies: lda #0
-  sta OVXL,x
-  sta OVYL,x
-  lda #$FA
-  sta OVYH,x
-  lda TX
-  cmp OXL,x
-  lda TX+1
-  sbc OXH,x
-  lda #4
-  bcc away
-  lda #$FC
-away: sta OVXH,x
-  rts
+flies:
+  .fast SPEAR-KICK rare-areas-cells.fth rts
 END-CODE
 CODE SPEAR_BLEEDS \ A = how many drops
   ldy OTYPE,x

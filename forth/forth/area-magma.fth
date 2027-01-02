@@ -279,18 +279,7 @@ far: sec
   rts
 END-CODE
 CODE MAGMA_FALLS \ each has its own weight, up to a speed of 6
-  lda OVYH,x
-  bmi falls
-  cmp #6
-  bcs no
-falls: ldy AREC
-  clc
-  lda OVYL,x
-  adc weight-1,y
-  sta OVYL,x
-  bcc no
-  inc OVYH,x
-no: rts
+  .fast MAGMA-GRAVITY rare-areas-magma.fth rts
 weight: .byte 26 51 77 102 128 154
 END-CODE
 CODE MAGMA_BOUNCES \ off a ceiling
@@ -445,66 +434,9 @@ inx: clc
   cmp MC1
   beq iny
   bcs next
-iny: lda OFL,x
-  and #4
-  bne next2
-  lda OTIMERH,x
-  bne long
-  lda OTIMERL,x
-  beq long
-  cmp #41
-  bcc short
-long: lda #5
-  jsr MROLLN
-  clc
-  adc #8
-  sta OTIMERL,x
-  lda #0
-  sta OTIMERH,x
-short: jsr third
-  sta MQX
-  ldy AMINE
-  lda OXL,x
-  cmp OXL,y
-  lda OXH,x
-  sbc OXH,y
-  bcs right
-  lda #0
-  sec
-  sbc MQX
-  sta MQX
-right: lda MQX
-  sta OVXH,x
-  lda #0
-  sta OVXL,x
-  lda OYL,x
-  cmp OYL,y
-  lda OYH,x
-  sbc OYH,y
-  bcs lower
-  jsr third
-  eor #$FF
-  clc
-  adc #1
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-lower: lda OSTATUS,x   \ it lies no more: IG-WAKE-ITEM. One that is part of the background (OFL bit 2) only its own code can wake: that one is left alone, see above
-  and #234
-  ora #2
-  sta OSTATUS,x
-  lda OANIM,x          \ nor does it stick to anyone
-  beq loose
-  lda #0
-  sta OANIM,x
-  dec H_ATTACHED_COUNT
-loose: cpx MHOLDS
-  bne next2
-  lda #$FF
-  sta MHOLDS
-  sta MHOLDS+1
-next2: jmp next
-third: lda #3
+iny:
+  .fast BOMB-KICK rare-areas-magma.fth jmp next
+kick_speed: lda #3
   jsr MROLLN
   clc
   adc #2
@@ -737,17 +669,10 @@ h: sta OHP,x
 out: rts
 blast: txa
   pha
-  jsr MCOMES
-  lda #2
-  sta MI
-two: jsr APLACE
-  sec                  \ 12 higher
-  lda MYL
-  sbc #12
-  sta MYL
-  bcs a1
-  dec MYH
-a1: lda #200
+  .fast SPLIT-BLAST-MAN rare-areas-magma.fth pla
+  tax
+  rts
+erupt_half: lda #200
   jsr AERUPTS
   php
   lda #3
@@ -758,16 +683,6 @@ a1: lda #200
   sta OVYH,x
   lda #0
   sta OVYL,x
-full: pla
-  pha
-  tax
-  dec MI
-  bne two
-  jsr MREMOVE
-  jsr MSWEEP
-  jsr MGOES
-  pla
-  tax
-  rts
+full: rts
 END-CODE
 DECIMAL

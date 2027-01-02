@@ -1,0 +1,49 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+
+BFIELD AYB
+BVAR AYELL  BVAR MI
+PRIM row A-
+INLINE HALF-BYTE A-A
+NES: lsr a
+GBC: srl a
+
+: KING-LOOSENS
+  1 AYELL C!
+  AYB C@ 29 - 255 AND HALF-BYTE MI C!
+  MI C@ 0= IF 49 SOUND! THEN
+  MI C@ row
+  MI C@ 3 U< IF MI C@ 10 + row THEN ;
+
+BVAR MXL  BVAR MXH  BVAR MYL  BVAR MYH
+PAIR ORIGIN-X MXL MXH  PAIR ORIGIN-Y MYL MYH
+: WAVE-ORIGIN  8 ORIGIN-X +!  8 ORIGIN-Y +! ;
+
+BVAR MCOL  BVAR MROW  BVAR MC0  BVAR MC1
+BVAR ALOOSEN  BVAR ALOOSEC  BVAR ALOOSER  BVAR AREA_MAX
+PRIM row_not_ice -T
+INLINE SHORT-RADIUS? -F
+NES: jsr MSQUARE | cmp #36 | lt
+GBC: -
+: LOOSEN-NEAR?
+  MC0 C@ CABS AREA_MAX C!
+  AREA_MAX C@ 96 U< SHORT-RADIUS? AND ;
+
+: LOOSEN-ROW-CELLS
+  MCOL C@ 6 - MCOL C!
+  160 MXL C@ 15 AND - MC0 C!
+  13 MC1 C!
+  BEGIN
+    MCOL C@ 42 U< MC0 C@ 8 + 255 AND 33 U< 0= AND IF
+      LOOSEN-NEAR? row_not_ice 0= AND IF
+        ALOOSEN C@ 4 U< 0= IF EXIT THEN
+        13 BELOW 2 U< IF
+          MCOL C@ ALOOSEN C@ ALOOSEC OF!
+          MROW C@ ALOOSEN C@ ALOOSER OF!
+          ALOOSEN C@ 1+ ALOOSEN C!
+        THEN
+      THEN
+    THEN
+    MCOL C@ 1+ MCOL C!  MC0 C@ 16 + MC0 C!
+    MC1 C@ 1- MC1 C!  MC1 C@ 0=
+  UNTIL ;

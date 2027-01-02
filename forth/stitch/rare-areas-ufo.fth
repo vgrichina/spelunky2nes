@@ -1,0 +1,21 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+
+BFIELD OXL  BFIELD OXH  BFIELD OYL  BFIELD OYH
+PAIR OX OXL OXH  PAIR OY OYL OYH
+BVAR MXL  BVAR MXH  BVAR MYL  BVAR MYH
+PAIR ORIGIN-X MXL MXH  PAIR ORIGIN-Y MYL MYH
+PAIR AIM-Y MDYL MDYH
+
+: AIM-AT-NEAREST
+  OX @ 8 + ORIGIN-X @ - MDX !
+  OY @ 8 + ORIGIN-Y @ - AIM-Y ! ;
+
+INLINE ROUND-UP? AB-F
+NES: cmp #128 | bne 1 | lda @2 | lsr a | 1: | ge
+GBC: -
+: ROUND-WAVE-POSITION
+  MSTAT C@ MXL C@ ROUND-UP? IF 1 ORIGIN-X +! THEN
+  OHP C@ MYL C@ ROUND-UP? IF 1 ORIGIN-Y +! THEN ;
+
+: WAVE-BOX-ORIGIN  MT C@ ORIGIN-X -!  MT C@ ORIGIN-Y -! ;

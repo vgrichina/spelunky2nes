@@ -210,72 +210,29 @@ right: tya
 END-CODE
 CODE MGHOP \ towards the hero, up A + roll(4)
   sta MJUMP
-  jsr GIANT_LOOKS
-  lda #$80
-  ldy #2
-  jsr MSPEED
-  jsr MROLL4
-  clc
-  adc MJUMP
-  eor #$FF
-  clc
-  adc #1
-  sta OVYH,x
-  lda #0
-  sta OVYL,x
-  rts
+  .fast HOP-ROLL rare-mobs-giant.fth rts
 END-CODE
 CODE MSPITS \ until the next web: 100 + roll(901)
   .fast SPIT-DELAY mobs-giant.fth rts
 END-CODE
 CODE MWEBROLLS \ its first values: -MSGY:MSGX, MGO and MJUMP
-  lda #0
-  ldy #3
-  jsr MROLLW           \ -(256 + roll(768))
-  lda MR
-  sta MSGX
-  lda MR+1
-  sta MSGY
-  lda #3
-  jsr MROLLN
-  clc
-  adc #1
-  sta MGO
-  jsr MROLL
-  bmi right            \ roll(2): the top bit
+  .fast WEB-LAUNCH rare-mobs-giant.fth rts
+END-CODE
+CODE MPLACE_ORDER \ mark the new slot and append it, carry set
+  lda #$0B
+  sta OFL,x
+  txa
+  ldy MCOUNT
+  sta MORDER,y
+  inc MCOUNT
   sec
-  lda #0
-  sbc MGO
-  sta MGO
-right: lda #81
-  jsr MROLLN
-  clc
-  adc #20
-  sta MJUMP
   rts
 END-CODE
 CODE MWEBMADE \ carry set: X = a slot for it, in the order
   lda #MT_WEBBALL
   jsr MALLOC
   bcc full
-  lda #$0B
-  sta OFL,x
-  lda MJUMP
-  sta MTIME,x
-  lda MGO
-  sta OVXH,x
-  sec
-  lda #0
-  sbc MSGX
-  sta OVYL,x
-  lda #$FF
-  sbc MSGY
-  sta OVYH,x
-  txa
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
-  sec
+  .fast WEB-FIELDS rare-mobs-giant.fth jmp MPLACE_ORDER
 full: rts
 END-CODE
 CODE MWEBOUT \ a web ball flies from its middle
@@ -283,18 +240,7 @@ CODE MWEBOUT \ a web ball flies from its middle
   jsr MWEBROLLS
   jsr MWEBMADE
   bcc full
-  lda MXL
-  clc
-  adc #16
-  sta OXL,x
-  lda MXH
-  adc #0
-  sta OXH,x
-  lda MYL
-  sta OYL,x
-  lda MYH
-  sta OYH,x
-full: ldx MOWN
+  .fast WEB-ORIGIN rare-mobs-giant.fth full: ldx MOWN
   rts
 END-CODE
 CODE MSTOPS
@@ -351,23 +297,7 @@ CODE GHANG_NEAR \ carry set: the hero is nearer than 90
   jmp GNEAR_IN
 END-CODE
 CODE GHANG_BORN \ the same slot becomes a giant spider, made in this step
-  jsr MSPITS
-  lda #10
-  sta MHITG
-  sta OFL,x
-  sta OSTATUS,x
-  lda #MT_GIANT
-  sta OTYPE,x
-  lda #$FF
-  sta OSOURCE,x
-  lda #1
-  sta OFACE,x
-  jsr MSTOPS           \ what a bullet gave it is lost. A = 0
-  sta MSTAT,x
-  sta MTIME,x
-  lda #2
-  sta MFATE
-  rts
+  .fast SPIDER-HATCHES rare-mobs-giant.fth rts
 END-CODE
 CODE MGIANTHANGS
   .fast GIANT-HANGS gianthang.fth rts   \ the rule: forth/stitch/gianthang.fth
@@ -408,11 +338,8 @@ c: ldy #0
   sta MP+1
   tya                 \ 0
   sta (MP),y
-deep: inc H_DIRTY
-  inc $064A            \ GRID_EPOCH
-  bne e
-  inc $064B
-e: ldy MWEBS
+deep:
+  .fast MARK-WEB-DIRTY rare-mobs-giant.fth ldy MWEBS
   cpy #2
   bcs out
   lda MCOL
@@ -883,27 +810,13 @@ none: ldx #$FF
   bne out
 other: jsr MALLOC
   bcc none
-  lda #$0B
-  sta OFL,x
-  txa
-  ldy MCOUNT
-  sta MORDER,y
-  inc MCOUNT
+  jsr MPLACE_ORDER
   ldy OTYPE,x
   cpy #MT_SNAKE
   bne n1
-  lda #$80
-  sta OVXL,x
-  lda #2
-  sta OVXH,x
-n1: cpy #MT_GHOST
+  .fast SPAWN-SNAKE rare-mobs-giant.fth n1: cpy #MT_GHOST
   bne n2
-  lda #0
-  sta MRESTX
-  sta MRESTY
-  lda #1
-  sta MSTAT,x
-n2: cpy #MT_SKELETON
+  .fast SPAWN-GHOST rare-mobs-giant.fth n2: cpy #MT_SKELETON
   bne place
   lda #20
   sta MTIME,x

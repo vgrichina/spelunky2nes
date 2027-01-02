@@ -94,17 +94,9 @@ digits: lda #$2B
   sta HUDBUF
   ldy #1
   jsr DIGITS
-diff: lda #<HUD_CASH_CELLS
-  sta PTR
-  lda #>HUD_CASH_CELLS
-  sta PTR+1
-  lda #$20
-  sta HUDAT+1
-  lda #$30
-  sta GPX
-  ldy #7
-  jsr HUD_DIFF
-  rts
+diff:
+  .fast CASH-TILES rare-game-hud.fth ldy #7
+  jmp HUD_DIFF
 END-CODE
 CODE HUD_CASH
   .fast HUD-CASH hudcash.fth rts   \ the rule: forth/stitch/hudcash.fth
@@ -202,6 +194,8 @@ CODE HUD_KIT \ original equipment order, scrDrawHUD.gml:99-174
   .fast KIT-LINE kit.fth jmp KIT_ROLL   \ the rule: forth/stitch/kit.fth
 END-CODE
 
+HUDBUF 11 + CONSTANT HUD_PAIR_LEFT
+HUDBUF 12 + CONSTANT HUD_PAIR_RIGHT
 CODE HUD_TINT \ use the first colour request in each pair. Only the top quadrants change.
   ldx #0
   lda AREA_NUMBER
@@ -243,32 +237,19 @@ ink: clc
   cpx #5
   bcc pair
   ldy GY
-  lda HUD_INKS,y
-  and #$F3
-  sta GX
-  lda HUDBUF+16
-  asl a
-  asl a
-  ora GX
-  sta HUDBUF
-  lda HUDBUF+18
-  asl a
-  asl a
-  ora HUDBUF+17
-  sta GX
-  lda HUD_INKS+1,y
-  and #$F0
-  ora GX
+  .fast TINT-FIRST rare-game-hud.fth ldx #0
+  iny
+  jsr mixed
   sta HUDBUF+1
-  lda HUDBUF+20
-  asl a
-  asl a
-  ora HUDBUF+19
-  sta GX
-  lda HUD_INKS+2,y
+  ldx #2
+  iny
+  jsr mixed
+  sta HUDBUF+2
+  rts
+mixed:
+  .fast TINT-PAIR rare-game-hud.fth lda HUD_INKS,y
   and #$F0
   ora GX
-  sta HUDBUF+2
   rts
 role: cmp #HUD_EYE
   bcc no

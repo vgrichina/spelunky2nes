@@ -3,13 +3,12 @@
 \ game-start.fth: a new level's altar, things and creatures, before its first picture. In bank 27.
 HEX
 CODE ALTAR-START \ a level has one altar at most
-  lda #0
-  sta PTR
-  sta GX
-  sta GY
+  ldy #0
+  sty PTR
+  sty GX
+  sty GY
   lda #>KIND
   sta PTR+1
-  ldy #0
 l: lda (PTR),y
   cmp #K_ALTAR
   beq found
@@ -26,11 +25,8 @@ same: inc GX
   cmp ROWS
   bne l
   rts
-found: lda GX
-  sta ALTARCOL
-  lda GY
-  sta ALTARROW
-  rts
+found:
+  .fast ALTAR-POSITION rare-game-start.fth rts
 END-CODE
 CODE KNOWN-ONLY \ after POOL-INIT: things without rules here count as made already, they stay pictures of the background. A crystal skull is a
   \ gold idol, as oCrystalSkull in the original: in a graveyard picture, price and count are the skull's

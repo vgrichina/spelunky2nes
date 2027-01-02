@@ -193,27 +193,12 @@ l: sta BOMBS,y
   bpl l
   .fast STARTING-SUPPLIES gameb-levels.fth rts
 END-CODE
-CODE PICK-PALETTE \ PTR points to 32 bytes in the level's data bank during SETUP
-  lda HFLAGS
-  lsr a
-  bcs dark
-  ldy HFLAGS+1
-  bne shop
-  and #4
-  bne altar
-  ldy #$C5
-  lda #0
-  beq save
-dark: lda #$40
-  bne extra
-altar: lda #$20
-  bne extra
-shop: lda #0
-extra: ldy #$DB
-save: sta PTR
-  sty PTR+1
-  rts
-END-CODE
+LIST: PICK-PALETTE \ PTR points to 32 bytes in the level's data bank during SETUP
+  HFLAGS C@ DUP 1 AND IF DROP DB40 ELSE
+    HFLAGS 1+ C@ IF DROP DB00 ELSE
+      8 AND IF DB20 ELSE C500 THEN
+    THEN
+  THEN PTR ! ;
 CODE EXIT-FADE
   lda #$FC
   ldy #$A2
@@ -234,7 +219,7 @@ CODE BEASTS_INIT \ levels 5-15: compiler/area-beasts.js
   jmp IG_FAR
 no: rts
 END-CODE
-: VIEW ( wish -- ) \ a finished level comes on the screen, with the hero in front of the entrance
+LIST: VIEW_LEVEL ( wish -- ) \ a finished level comes on the screen, with the hero in front of the entrance
   START_BANK MOBS_HOME C! \ words that map other banks come back to this one
   CURTAIN USE-LEVEL 0 REST_RASTER C!
   SIZES 3 AREA-WORK 1 AREA-WORK  PICK-PALETTE ['] SETUP WITH-LEVEL HERO-COLOURS 2 AREA-WORK NMI-ON  SIZES 3 AREA-WORK
@@ -248,6 +233,7 @@ END-CODE
   L_ENABLED C@ IF KEEP_LIST THEN DRAW-SPRITES \ only in the dark: in level 16 the map lies there
   PADS PADS-CONSUME PAD C@ IN C!
   ENTRY-FADE COLD_BANK MOBS_HOME C! ;
+: VIEW ( wish -- ) VIEW_LEVEL ; \ entry watched by the player
 
 \ --- wishes ---
 CODE NEW_SEED \ steps by a constant and stirs in the time

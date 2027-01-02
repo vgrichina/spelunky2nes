@@ -713,14 +713,7 @@ END-CODE
 CODE PUT_CHAIN \ oChain.gml: four links at the quarters of the way from the ball to him, before everything
   ldy BALLS
   beq none
-  lda #2               \ GX, GY: quarters, rounded
-  sta GX
-  sta GY
-  lda #0
-  sta GX+1
-  sta GY+1
-  sta FACING
-  lda #4
+  .fast CHAIN-ROUNDING rare-game-draw.fth lda #4
 link: pha
   ldy BALLS
   lda OXL-$80,y
@@ -766,12 +759,12 @@ axis: sec
   cmp #$80
   ror a
   ror SPRX,x
-  sta SPRX+1,x
+  tay
   clc
   lda SPRX,x
   adc TEMP
   sta SPRX,x
-  lda SPRX+1,x
+  tya
   adc TEMP+1
   sta SPRX+1,x
   rts
@@ -886,29 +879,20 @@ olmec: lda #$20       \ 544
   sta SPRY+1
   tay
   lda #$80           \ 640
-project: sec
-  sbc CAMX
+project:
   sta SPRX
-  tya
-  sbc CAMX+1
-  tay
-  lda SPRY
-  sec
-  sbc BASEY
-  sta SPRY
-  lda SPRY+1
-  sbc BASEY+1
-  sta SPRY+1
   sty SPRX+1
-  sec
+  .fast PLACE-ON-SCREEN gamea-draw.fth sec
   rts
-tile: ldy #0
-  sty SPRX+1
+tile: pha
+  .rep 4
+  lsr a
+  .end
+  tay
+  pla
   .rep 4
   asl a
-  rol SPRX+1
   .end
-  ldy SPRX+1
   rts
 END-CODE
 CODE COMPASS_DRAWS \ A = frame
@@ -990,7 +974,8 @@ priced: lda OTYPE,x      \ carry set: a dollar belongs over slot X. Keeps X, Y
   lda OEXTRA,x
   cmp #1
   beq yes
-  bne no
+no: clc
+  rts
 goods: cmp #IT_ANKH
   beq price
   cmp #IT_PASTE
@@ -1002,8 +987,6 @@ price: lda OANIM,x       \ 1 a price, 2 a prize with a price
   cmp #3
   bcs no
 yes: sec
-  rts
-no: clc
   rts
 draw: jsr SECOND_FRAMES
   ldx HELD
@@ -1129,17 +1112,9 @@ fits: sta GI
   lda GI
   plp
 far: rts
-sign: lda #0
-  sta GPX
-  sta FACING
-  jsr AT_SLOT
-  lda SPRY
-  sec
-  sbc #12
-  sta SPRY
-  bcs in
-  dec SPRY+1
-in: lda DOLLARTIME
+sign:
+  .fast SIGN-ORIGIN rare-game-draw.fth jsr AT_SLOT
+  .fast ABOVE-GOODS rare-game-draw.fth lda DOLLARTIME
   ldy #F_DOLLAR
   cmp #6
   bcc have
@@ -1233,11 +1208,7 @@ point:
   and #$0F             \ above it the drops of blood less 1
   sbc #0
   sta SPRX+1
-  lda EFF_YL,x
-  sta SPRX+2
-  lda EFF_YH,x
-  sta SPRX+3
-  cpx #4
+  .fast EFFECT-Y-POSITION rare-game-draw.fth cpx #4
   bcs piece
   cpy #6
   bcs icon
@@ -1469,12 +1440,7 @@ jarframe:
   adc #F_JAR_SMOKE
 firstput: pha
   jsr FIRST_FRAMES
-  pla
-  jsr at
-  php
-  jsr SECOND_FRAMES
-  plp
-  jmp result
+  jmp banked
 jarphase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7 8 8 8  \ the burn has a ninth, transparent frame
 jarshard: cpy #$50
   bcs skullbone
@@ -1576,13 +1542,12 @@ ice: lda EFF_XH,x      \ ICE_FX of compiler/particles.js
   jsr east             \ two a step to the middle of the boss
   lda EFF_A,x
 slow: tax
-  lda icephase,x
+  lda jarphase,x
   clc
   adc icefirst,y
   tay
   lda icefx,y
   jmp third
-icephase: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7 8 8 8  \ cold frames at floor(age * 0.4)
 icefirst: .byte 0 5 14 22
 icefx: .byte F_ICE0 F_ICE1 F_ICE2 F_ICE3 F_ICE4 F_ICE5 F_ICE6 F_ICE7 F_ICE8 F_ICE9 F_ICE10 F_ICE11 F_ICE12 F_ICE13
   .byte F_ICE14 F_ICE15 F_ICE16 F_ICE17 F_ICE18 F_ICE19 F_ICE20 F_ICE21 F_ICE22 F_ICE23 F_ICE24 F_ICE25 F_ICE26 F_ICE27
@@ -1653,7 +1618,7 @@ bones: lsr a
   adc #BONES_3
 third: pha
   jsr THIRD_FRAMES
-  pla
+banked: pla
   jsr at
   php
   jsr SECOND_FRAMES
@@ -1727,16 +1692,7 @@ left: pha
 place: sta SPRX
   lda $6700,x
   sta SPRY
-  lda #0
-  sta SPRX+1
-  sta SPRY+1
-  .rep 4
-  asl SPRX
-  rol SPRX+1
-  asl SPRY
-  rol SPRY+1
-  .end
-  pla
+  .fast SPEAR-SPOT rare-game-particles.fth pla
   ldy AREA_NUMBER
   clc
   adc first-1,y

@@ -248,13 +248,13 @@ CODE IG-BRICK-VALUES ( -- type x y vx vy finished? )
   lda IG_BEST+1
   sta H_PTR+1
   ldy #4
-  .rep 4
-  lda IG_RANDOM+I
+seed: lda IG_RANDOM-4,y
   pha
   lda (H_PTR),y
-  sta IG_RANDOM+I
+  sta IG_RANDOM-4,y
   iny
-  .end
+  cpy #8
+  bcc seed
   .rep 6
   dex
   .end
@@ -278,27 +278,22 @@ puttype: sta 4,x
   sta 0,x
   lda #0
   sta 1,x
-  .rep 4
-  asl 2,x
+  ldy #4
+scale: asl 2,x
   rol 3,x
   asl 0,x
   rol 1,x
-  .end
-  lda #8
-  ora 2,x
-  sta 2,x
-  lda #8
-  ora 0,x
-  sta 0,x
-  jsr IG_PIECE_VALUES
+  dey
+  bne scale
+  .fast BRICK-CENTRE rare-items-geometry.fth jsr IG_PIECE_VALUES
   ldy #7
-  .rep 4
-  lda IG_RANDOM+3-I
+save: lda IG_RANDOM-4,y
   sta (H_PTR),y
   pla
-  sta IG_RANDOM+3-I
+  sta IG_RANDOM-4,y
   dey
-  .end
+  cpy #4
+  bcs save
   ldy #1
   lda (H_PTR),y
   sec
@@ -501,15 +496,11 @@ CODE IG-FIXED ( pixels -- 8.8 )
 END-CODE
 CODE IG-QUEUE-INIT
   stx IG_TMP
-  lda #0
-  sta IG_DEBRIS_HEAD
-  sta IG_DEBRIS_TAIL
-  sta IG_QUEUE_LIMIT
-  lda #<THINGS
+  .fast EMPTY-DEBRIS rare-items-events.fth lda #<THINGS
   sta H_PTR
   lda #>THINGS
   sta H_PTR+1
-  ldx #0
+  ldx #159
   ldy #0
 loop: lda (H_PTR),y
   beq found
@@ -519,14 +510,11 @@ loop: lda (H_PTR),y
   sta H_PTR
   bcc next
   inc H_PTR+1
-next: inx
-  cpx #160
-  bcc loop
-  bcs done
+next: dex
+  cpx #255
+  bne loop
+  beq done
 found: txa
-  eor #255
-  clc
-  adc #160
   lsr a
   sta IG_QUEUE_LIMIT
  done: ldx IG_TMP

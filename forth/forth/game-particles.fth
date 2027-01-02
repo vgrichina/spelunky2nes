@@ -516,8 +516,7 @@ dx: and #$0F           \ above it the drops less 1
   lsr a
   lsr a
   pha
-  jsr sparkle
-drink: jsr FX_DRINK
+  .fast BLOOD-SPARK rare-game-particles.fth drink: jsr FX_DRINK
   pla
   sec
   sbc #1
@@ -529,27 +528,6 @@ next: dex
   bcs scan
   pla
   tax
-  rts
-sparkle:
-  \ Replace the drop in place with the pickup spark, at its drawn coordinates.
-  lda FX_ORIGIN+1
-  clc
-  adc H_X
-  sta EFF_XL,x
-  lda H_X+1
-  adc #0
-  sta EFF_XH,x
-  lda FX_ORIGIN+2
-  sec
-  sbc #8
-  sta EFF_YL,x
-  lda FX_ORIGIN+3
-  sbc #0
-  sta EFF_YH,x
-  lda #0
-  sta EFF_A,x
-  lda #23
-  sta EFF_T,x
   rts
 rise: .byte 8 5 3 3 5 8 8 8   \ 8 minus the height of the drawn drop, see EFFECTS_FROM
 END-CODE
@@ -665,23 +643,7 @@ CODE FX_WET \ carry set: the cell at FX_ORIGIN, FX_DOWN is water. X and PTR stay
   pha
   lda PTR+1
   pha
-  lda FX_DOWN+1
-  sta PTR
-  lda FX_DOWN
-  .rep 4
-  lsr PTR
-  ror a
-  .end
-  tay
-  lda FX_ORIGIN+1
-  sta PTR
-  lda FX_ORIGIN
-  .rep 4
-  lsr PTR
-  ror a
-  .end
-  jsr CELL_PTR
-  ldy #0
+  .fast WATER-CELL rare-game-particles.fth ldy #0
   bcc out
   lda (PTR),y
   tay

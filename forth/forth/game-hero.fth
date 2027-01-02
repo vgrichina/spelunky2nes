@@ -145,21 +145,18 @@ loop: cpy H_BLOCKCOUNT
   sta BUNDER,x
   lda #0
   sta BSTAT,x
-  sta BFALL,x
   ldy GI
   iny
   cpy #32
   bcc loop
   sty H_BLOCKCOUNT
-done: ldy H_BLOCKCOUNT
-  sty LOOSE
+done:
+  .fast START-LOOSE-BLOCKS rare-hero-blocks.fth ldy #31
   lda #0               \ no platform of the level before among those that come later
-rest: cpy #32
-  bcs all
-  sta BFALL,y
-  iny
-  bne rest
-all: ldx XSAVE
+clear: sta BFALL,y
+  dey
+  bpl clear
+  ldx XSAVE
   rts
 END-CODE
 CODE UNREST \ a block moved: all look again whether they lie on something. Keeps X, Y

@@ -13,30 +13,23 @@ CODE SHOP_SKIP_DEBRIS ( count -- ) \ jump 21 or 28 rolls for a three/four-piece 
   lda #0
   sta IG_R
   sta IG_R+1
-  lda IG_RANDOM
+  txa
+  pha
+  ldx #0
+chunk: lda IG_RANDOM,x
   and #15
   jsr part
-  lda IG_RANDOM
+  lda IG_RANDOM,x
   .rep 4
   lsr a
   .end
-  ora #64
   jsr part
-  lda IG_RANDOM+1
-  and #15
-  ora #128
-  jsr part
-  lda IG_RANDOM+1
-  .rep 4
-  lsr a
-  .end
-  ora #192
-  jsr part
-  lda IG_R
-  sta IG_RANDOM
-  lda IG_R+1
-  sta IG_RANDOM+1
-  ldy #0
+  inx
+  cpx #2
+  bcc chunk
+  pla
+  tax
+  .fast DEBRIS-SEED! rare-items-events.fth ldy #0
   lda IG_TMP
   beq weyl
   iny
@@ -58,6 +51,10 @@ part: ora IG_TMP
   lda jump0+16,y
   eor IG_R+1
   sta IG_R+1
+  lda IG_TMP
+  clc
+  adc #64
+  sta IG_TMP
   rts
 weylLow: .byte 19 196
 weylHigh: .byte 63 254

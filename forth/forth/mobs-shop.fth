@@ -78,9 +78,10 @@ CODE MKDIES \ count the kill when he drops his gold, before the body can be stun
   lda #99
   sta MSTAT,x
   lda OFL,x
+  asl a
+  bmi paid            \ a corpse can be stunned again, but pays just once
+  ror a
   ora #$40
-  cmp OFL,x
-  beq paid            \ a corpse can be stunned again, but pays just once
   sta OFL,x
   lda OTIMERH,x        \ CWAIT bit 7: the lava already killed him
   bmi murder
@@ -89,14 +90,8 @@ CODE MKDIES \ count the kill when he drops his gold, before the body can be stun
   dec KILLS+7
 sound: lda #$14          \ CavemanDie
   sta OLDNOISE
-murder: lda #1
-  sta MMURDER
-  jsr MEIGHT
-  jsr MROLL4
-  clc
-  adc #1
-  sta MOLD
-gold:
+murder:
+  .fast KEEPER-DEATH-ROLL rare-mobs-shop.fth gold:
   .fast KEEPER-GOLD mobs-shop.fth ldx MOWN
   dec MOLD
   bne gold
@@ -844,23 +839,10 @@ shot: jsr MROLL3
   ldy OFACE,x
   bne r
   eor #$FF
-  clc
   adc #1
-r: clc
-  adc OVXH,x
+r: adc OVXH,x
   sta MSGX
-  jsr MROLL            \ roll(256) - roll(256)
-  sta MC0
-  jsr MROLL
-  sta MT
-  sec
-  lda MC0
-  sbc MT
-  sta MC0
-  lda #0
-  sbc #0
-  sta MC1
-  ldy #12
+  .fast SHOT-VERTICAL rare-mobs-shop.fth ldy #12
   lda OFACE,x
   bne g
   ldy #4

@@ -36,23 +36,12 @@ result: ldx IG_TMP
 END-CODE
 CODE IG-CLEAR-BLAST-HITS
   stx IG_TMP
-  lda IG_BLAST_BIT
-  eor #$FF
-  sta IG_R
-  ldy #0
-loop: cpy IG_COUNT
-  bcs done
-  ldx IG_ORDER,y
-  lda OSTATUS,x
-  and #$88
-  bne next
-  lda OHP,x
-  and IG_R
-  sta OHP,x
-next: iny
+  .fast BLAST-MASK rare-items-events.fth ldy IG_COUNT
+  beq done
+loop: ldx IG_ORDER-1,y
+  .fast CLEAR-BLAST-HIT rare-items-events.fth dey
   bne loop
-done:
-  ldx IG_TMP
+done: ldx IG_TMP
   rts
 END-CODE
 \ Build the short row order. IG_ROW is the centre row, clamped to bounds.
@@ -221,41 +210,30 @@ FAST: WHIPPED \ each only once in a blow
   REPEAT NOTHING ;
 FAST: IG-NEXT-WHIP ( -- slot|-1 ) WALK WHIPPED GIVE ;
 CODE IG-PICK-BOUNDS \ exclusive upper edges of the pickup rectangle
-  lda H_X
+  ldy #2
+axis: lda H_X,y
   sec
-  sbc #12
-  sta IG_X0
-  lda H_X+1
+  sbc minus,y
+  sta IG_X0,y
+  lda H_X+1,y
   sbc #0
-  bcs xmin
+  bcs low
   lda #0
-  sta IG_X0
-xmin: sta IG_X0+1
-  lda H_Y
-  sec
-  sbc #10
-  sta IG_X1
-  lda H_Y+1
-  sbc #0
-  bcs ymin
-  lda #0
-  sta IG_X1
-ymin: sta IG_X1+1
-  lda H_X
+  sta IG_X0,y
+low: sta IG_X0+1,y
+  lda H_X,y
   clc
-  adc #13
-  sta IG_Y0
-  lda H_X+1
+  adc plus,y
+  sta IG_Y0,y
+  lda H_X+1,y
   adc #0
-  sta IG_Y0+1
-  lda H_Y
-  clc
-  adc #11
-  sta IG_Y1
-  lda H_Y+1
-  adc #0
-  sta IG_Y1+1
+  sta IG_Y0+1,y
+  dey
+  dey
+  bpl axis
   rts
+minus: .byte 12 0 10
+plus: .byte 13 0 11
 END-CODE
 FAST: BY-HIM? ( -- f ) \ in the rectangle of IG-PICK-BOUNDS
   OX @ IG_X0 @ IG_Y0 @ WITHIN?  OY @ IG_X1 @ IG_Y1 @ WITHIN? AND ;
@@ -365,19 +343,19 @@ CODE GB_CELL            \ X = slot. IG_R+1 = column, A and IG_R = row
   lda OXL,x
   sta IG_R
   lda OXH,x
-  .rep 4
-  asl IG_R
-  rol a
-  .end
+  jsr cell
   sta IG_R+1
   lda OYL,x
   sta IG_R
   lda OYH,x
+  jsr cell
+  sta IG_R
+  rts
+cell:
   .rep 4
   asl IG_R
   rol a
   .end
-  sta IG_R
   rts
 END-CODE
 CODE GB_NOTE
@@ -520,17 +498,13 @@ CODE IG_ROPE_CELL ( col row -- mask )
   lda H_ROPECOUNT
   beq done
   lda 2,x
-  .rep 4
-  asl a
-  rol IG_X+1
-  .end
+  jsr pixels
+  sty IG_X+1
   ora #8
   sta IG_X
   lda 0,x
-  .rep 4
-  asl a
-  rol IG_Y+1
-  .end
+  jsr pixels
+  sty IG_Y+1
   ora #4
   sta IG_Y
 loop: ldy IG_J
@@ -577,13 +551,7 @@ rope: lda OSTATUS,x
   jsr IG_ROPE_HALF
   ora IG_R
   sta IG_R
-  lda IG_SPEED
-  clc
-  adc #8
-  sta IG_SPEED
-  bcc lower
-  inc IG_SPEED+1
-lower: jsr IG_ROPE_HALF
+  .fast ROPE-ADVANCE rare-items-geometry.fth jsr IG_ROPE_HALF
   asl a
   ora IG_R
   sta IG_R
@@ -595,6 +563,16 @@ done: ldx IG_TMP
   sta 0,x
   lda #0
   sta 1,x
+  rts
+pixels: pha
+  .rep 4
+  lsr a
+  .end
+  tay
+  pla
+  .rep 4
+  asl a
+  .end
   rts
 END-CODE
 DECIMAL

@@ -737,15 +737,8 @@ up: lda MYL
 y2: dec MYL
   inc AMINE
   bne ly
-over: lda MXL
-  sta OXL,x
-  lda MXH
-  sta OXH,x
-  lda MYL
-  sta OYL,x
-  lda MYH
-  sta OYH,x
-  jmp AHALT
+over:
+  .fast COPY-ORIGIN areas-events.fth jmp AHALT
 END-CODE
 CODE JAWS_BACK \ straight on, to the side it looked to
   .fast JAWS-STRAIGHT areas-events.fth rts
@@ -812,15 +805,7 @@ CODE JAWS_AIMS \ ADIRX, ADIRY = its way to him
   ldy #24
   jsr AAIM
   jsr ATOWARDS
-way: lda OVXL,x
-  sta ADIRX
-  lda OVXH,x
-  sta ADIRX+1
-  lda OVYL,x
-  sta ADIRY
-  lda OVYH,x
-  sta ADIRY+1
-  pla
+  .fast SAVE-JAWS-AIM rare-areas-fish.fth pla
   sta OVXH,x
   pla
   sta OVXL,x
@@ -841,33 +826,7 @@ CODE JAWS_CHASES \ three times as fast, if the next pixel is free water
   adc #0
   jsr AFREE
   bcs stays
-  lda ADIRX            \ three times that
-  asl a
-  sta MT
-  lda ADIRX+1
-  rol a
-  sta MT2
-  clc
-  lda MT
-  adc ADIRX
-  sta OVXL,x
-  lda MT2
-  adc ADIRX+1
-  sta OVXH,x
-  lda ADIRY
-  asl a
-  sta MT
-  lda ADIRY+1
-  rol a
-  sta MT2
-  clc
-  lda MT
-  adc ADIRY
-  sta OVYL,x
-  lda MT2
-  adc ADIRY+1
-  sta OVYH,x
-  jmp ASWAM
+  .fast JAWS-CHASE-SPEED rare-areas-fish.fth jmp ASWAM
 stays: rts
 END-CODE
 CODE JAWS_SHAPES

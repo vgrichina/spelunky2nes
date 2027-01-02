@@ -385,23 +385,8 @@ back: cmp #$FE
   rts
 f2: sec
   rts
-over: clc              \ the barrier: 9 wide, 48 high
-  lda GXL
-  adc #3
-  sta GXL
-  bcc o1
-  inc GXL+1
-  clc
-o1: lda GYL
-  adc #16
-  sta GYL
-  bcc o2
-  inc GYL+1
-o2: lda #9
-  sta GW
-  lda #48
-  sta GH
-  clc
+over:
+  .fast BARRIER-BOX rare-areas-cold.fth clc
   rts
 END-CODE
 CODE BARRIER_AT_HIM \ carry set: he is in it
@@ -412,30 +397,7 @@ CODE BARRIER_AT_HIM \ carry set: he is in it
 out: rts
 END-CODE
 CODE BARRIER_THROWS_HIM
-  sec                  \ to the side of the emitter where he is
-  lda GXL
-  sbc #3
-  sta MT
-  lda GXL+1
-  sbc #0
-  sta MT2
-  lda H_X
-  cmp MT
-  lda H_X+1
-  sbc MT2
-  lda #6
-  bcs bites
-  lda #$FA
-bites: sta H_VX+1
-  lda #0
-  sta H_VX
-  sta H_VY
-  sta H_INVINCIBLE+1
-  lda #$FE
-  sta H_VY+1
-  lda #30
-  sta H_INVINCIBLE
-  rts
+  .fast BARRIER-KICK rare-areas-cold.fth rts
 END-CODE
 CODE BARRIER_FREES \ he lets go of slot X, if he holds it
   cpx MHOLDS
@@ -469,43 +431,11 @@ no: inx
   cpx #64
   bcc each
 out: rts
-gone: lda OTYPE,x
-  cmp #MT_BULLET
-  bne web
-  lda #8
-  sta OLDNOISE
-  lda #34              \ oSmokePuff
-  ldy #0
-  jsr AFX_AT
-web: lda #$FF          \ a bullet or web ends here
-  sta OTYPE,x
-  lda #1
-  sta MGONE
-  bne no
+gone:
+  .fast BARRIER-STOPS-SHOT rare-areas-cold.fth jmp no
 END-CODE
 CODE BARRIER_CLEARS
-  lda QCOUNT     \ four cells at once, when there is room
-  cmp #21
-  bcs full
-  lda EMR
-  and #$7F
-  sta CR
-  lda EMC
-  sta CC
-  lda #4
-  sta RN
-clears: jsr APLACED
-  cmp #K_EMITTER
-  beq clear
-  cmp #K_BARRIER       \ a part of the barrier can be behind a brick, that stays
-  bne stays
-clear: jsr ACLEAR_CELL
-stays: inc CR
-  dec RN
-  bne clears
-  lda #0
-  sta EMR
-full: rts
+  .fast CLEAR-BARRIER rare-areas-cold.fth rts
 END-CODE
 CODE ABARRIER \ the emitter and what is below it. The rule: forth/stitch/barrier.fth
   .fast BARRIER barrier.fth rts
@@ -635,40 +565,7 @@ out: clc
   rts
 END-CODE
 CODE ATHROWN \ X = the chosen rider, MROW = index of its spring in RIDX
-  jsr ACLASSOF
-  sta MCOL
-  cmp #1
-  bne item
-  lda #16
-  bne shift
-item: lda #24
-shift: sta MT2
-  sec
-  lda OYL,x
-  sbc MT2
-  sta OYL,x
-  bcs t1
-  dec OYH,x
-t1: lda #0
-  sta OVYL,x
-  lda #$F8
-  sta OVYH,x
-  lda MCOL
-  cmp #2
-  beq wakes
-  ldy OFACE,x          \ creatures and the damsel: 1 more to where they look
-  bne right
-  dec OVXH,x
-  jmp faced
-right: inc OVXH,x
-faced: lda OSTATUS,x
-  ora #2
-  sta OSTATUS,x
-  bne rest
-wakes: jsr AAWAKE
-rest: lda #37
-  sta OLDNOISE
-  stx MSX
+  .fast SPRING-KICK rare-areas-cold.fth stx MSX
   ldy MROW
   ldx RIDX,y
   lda #10

@@ -1,0 +1,14 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+
+BFIELD OXL  BFIELD OXH  BFIELD OYL  BFIELD OYH
+PAIR OX OXL OXH  PAIR OY OYL OYH
+BVAR MI  BVAR MAY  BVAR AREA_MAX
+INLINE LORD-FACE -A
+NES: ldy AMINE | lda OFACE,y
+GBC: -
+: FLY-LAUNCH
+  AREA_MAX C@ OVYL C!  MAY C@ OVYH C!
+  MI C@ OY +!  4 OY +!
+  LORD-FACE OFACE C!
+  OFACE C@ IF 16 OX +!  MSGX C@ ELSE MSGX C@ NEGATE 255 AND THEN OVXH C! ;

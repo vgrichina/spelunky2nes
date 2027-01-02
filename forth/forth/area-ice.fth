@@ -213,50 +213,8 @@ side: lda H_INVINCIBLE
   lda MSTAT,x
   cmp #3
   beq out
-  lda #3
-  sta MSTAT,x
-  lda #2
-  sta APIC,x
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta H_VX
-  sta H_VY
-  sta H_BOUNCED
-  sta H_BOUNCED+1
-  sta H_STUN+1
-  sta H_WALLHURT+1
-  lda MDXL
-  cmp #9
-  lda #0
-  rol a
-  sta OFACE,x
-  tay
-  clc
-  lda OXL,x
-  adc beside,y
-  sta H_X
-  lda OXH,x
-  adc #0
-  sta H_X+1
-  lda OYL,x
-  sta H_Y
-  lda OYH,x
-  sta H_Y+1
-  lda flung,y
-  sta H_VX+1
-  sta MQX
-  lda #$FA
-  sta H_VY+1
-  sta MOBVY            \ without a sound
-  sta MQX+1
-  lda #1
-  sta H_STUN
-  sta H_WALLHURT
-  jmp MLOSE
+  .fast YETI-THROW rare-areas-ice.fth jmp MLOSE
 bites: jmp ABITE
-beside: .byte 16 0
-flung: .byte $FA 6
 END-CODE
 CODE AYETI_ANIMATE
   lda AYA,x            \ his pictures: when he has thrown the hero he stands again

@@ -486,6 +486,14 @@ LIST: SHOP-SUPPLY ( slot n addr -- ) DUP @ ROT + 99 MIN SWAP ! IG-MARK-DEAD ;
 LIST: SHOP_STEAL IG_HELD @ SHOP-TAKE -246 SHOP-ANGER ;   \ FF0A
 LIST: SHOP_WALL ( -- ) \ oSolid.gml, Destroy: a wall of the shop is broken; oBlock has its own event
   IG_SCAN_KIND C@ DUP IK_SHOPSOLID = OVER IK_SHOPBRICK = OR SWAP IK_SHOPSMOOTH = OR IF -501 SHOP-ANGER THEN ;   \ FE0B
+CODE SHOP_PUSH \ A, Y = result; restore the data stack from SHOP_SP
+  ldx SHOP_SP
+  dex
+  dex
+  sta 0,x
+  sty 1,x
+  rts
+END-CODE
 CODE SHOP-CALM? ( -- f ) \ he can pay: in the shop, not wanted, and the shopkeeper lives
   stx SHOP_SP
   lda IG_SHOP
@@ -498,21 +506,11 @@ CODE SHOP-CALM? ( -- f ) \ he can pay: in the shop, not wanted, and the shopkeep
   ldy #0
   jsr SHOP_KEEPER
   bcc no
-  lda #6                 \ oPlayer1.gml:1690: does he keep the dice?
-  ldy SHOP_ROOM
-  cpy SHOP_DICE
-  beq kind
-  lda SHOP_DICE+1
-kind: sta SHOP_STYLE
-  lda #255
+  .fast PAYMENT-STYLE rare-items-events.fth lda #255
   bne save
 no: lda #0
-save: ldx SHOP_SP
-  dex
-  dex
-  sta 0,x
-  sta 1,x
-  rts
+save: tay
+  jmp SHOP_PUSH
 END-CODE
 CODE SHOP-LADY ( -- slot|-1 ) \ for sale, not in his arms, and nearer than 16 to him
   stx SHOP_SP
@@ -530,15 +528,10 @@ CODE SHOP-LADY ( -- slot|-1 ) \ for sale, not in his arms, and nearer than 16 to
   bcc none
   txa
   ldy #0
-  beq save
+  beq result
 none: lda #255
   tay
-save: ldx SHOP_SP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
+result: jmp SHOP_PUSH
 END-CODE
 LIST: SHOP-BET ( -- say ) \ oPlayer1.gml:1690-1707
   IG_BET C@ IF 3 EXIT THEN
@@ -586,15 +579,10 @@ loop: cpy IG_COUNT
   bcc loop
   txa
   ldy #0
-  beq save
+  beq result
 none: lda #255
   tay
-save: ldx SHOP_SP
-  dex
-  dex
-  sta 0,x
-  sty 1,x
-  rts
+result: jmp SHOP_PUSH
 END-CODE
 CODE SHOP-ODDS \ scrGenerateItem, the high end
   .byte 40 IT_JETPACK 25 IT_CAPEPICKUP 20 IT_SHOTGUN 10 IT_GLOVES 10 IT_TELEPORTER 8 IT_MATTOCK 8 IT_PASTE
@@ -614,18 +602,11 @@ LIST: SHOP-PRIZE \ a new prize takes the place of the old one, which moves away 
 CODE SHOP-UNROLL
   txa
   pha
-  ldy #0
-loop: cpy IG_COUNT
-  bcs done
-  ldx IG_ORDER,y
-  iny
-  lda OTYPE,x
-  cmp #IT_DICE
+  ldy IG_COUNT
+  beq done
+loop: ldx IG_ORDER-1,y
+  .fast DICE-IDLE rare-items-events.fth dey
   bne loop
-  lda OFRAME,x
-  and #2
-  sta OFRAME,x
-  jmp loop
 done: pla
   tax
   rts
@@ -743,17 +724,11 @@ bodies: lda IG_BEST+1
   jsr SHOP_BODY
   bcc none
 take: stx IG_HELD
-  lda #0
-  sta IG_HELD+1
-  lda #255
+  .fast PICKUP-HELD-HIGH rare-items-events.fth lda #255
   bne save
 none: lda #0
-save: ldx SHOP_SP
-  dex
-  dex
-  sta 0,x
-  sta 1,x
-  rts
+save: tay
+  jmp SHOP_PUSH
 END-CODE
 \ --- from item-step.fth: bank 19 is full ---
 : IG-EXTEND-ROPE

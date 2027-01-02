@@ -275,14 +275,10 @@ LIST: IG-USE-ROPE
   -1 IG_ROPES +! ;
 CODE IG_CLEAR_WHIP
   stx IG_TMP
-  ldy #0
-loop: cpy IG_COUNT
-  bcs done
-  ldx IG_ORDER,y
-  lda OSTATUS,x
-  and #191
-  sta OSTATUS,x
-  iny
+  ldy IG_COUNT
+  beq done
+loop: ldx IG_ORDER-1,y
+  .fast CLEAR-WHIP-HIT rare-items-events.fth dey
   bne loop
 done: ldx IG_TMP
   rts

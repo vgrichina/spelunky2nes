@@ -60,20 +60,15 @@ CODE IG-DEBRIS-READY? ( -- flag )
   lda IG_DEBRIS_BUDGET
   beq empty
   stx IG_TMP
-  ldx #0
-loop: lda OTYPE,x
+  ldy #63
+loop: lda OTYPE,y
   beq yes
-  inx
-  cpx #64
-  bcc loop
-  lda #0
-  beq result
-yes: lda #255
-result: ldx IG_TMP
-  jmp flag
+  dey
+  bpl loop
 empty: lda #0
-flag:
-  dex
+  beq flag
+yes: lda #255
+flag: dex
   dex
   sta 0,x
   sta 1,x

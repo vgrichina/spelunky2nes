@@ -1828,34 +1828,24 @@ CODE MSPIDER
 END-CODE
 
 CODE MKEEPER_NEW \ X = slot of a new shopkeeper. OEXTRA: 64 he walks about, 56 his number
-  ldy OEXTRA,x
-  tya
-  and #$3F
-  sta OEXTRA,x
-  tya
-  and #$40             \ this one walks about
-  beq n8
-  lda #4
-  sta MSTAT,x
-n8: tya
+  .fast KEEPER-EXTRA rare-mobs-level.fth lda OEXTRA,x
   lsr a
   lsr a
   lsr a
   and #7
   tay
-  lda kbit,y
+  lda MBIT,y
   ora MKMADE
   sta MKMADE
   lda #0
   sta MKTURN,y
   sta MKFIRE,y
-  lda kbit,y
+  lda MBIT,y
   and MKANGRY
   beq n9
   lda #2
   sta MSTAT,x
 n9: rts
-kbit: .byte 1 2 4 8 16 32 64 128
 END-CODE
 CODE MLISTS \ X = slot: its thing of the level is made, and its place in the order is by its number there
   stx MSX
@@ -2172,25 +2162,11 @@ z2: sta MHITG,y
   sta MKFIRE-2,y       \ the two before it are set by SHOP_INIT, later
   dey
   bpl z2
-  sta MCOST
-  sta MVOID
-  sta MGEMWAY+1
-  lda #1
-  sta MDIRTY
-  ldy CREATURE_EPOCH
-  dey
-  sty MEPOCH
-  lda #$FF             \ until the game says where the exit is and what he brought along
-  sta MEXITX
-  sta MEXITX+1
-  sta MHOLDS
-  sta MHOLDS+1
-  lda #<THINGS         \ the giant spider wakes 32 from the view, farther than the engine makes things: it is made now and sleeps
+  \ Make sleeping spiders before they can reach the wake window.
+  .fast RESET-LEVEL-STATE rare-mobs-level.fth lda #<THINGS
   sta MP
   lda #>THINGS
   sta MP+1
-  ldy #0
-  sty MC0
 find: ldy #0
   lda (MP),y
   beq none
@@ -2205,7 +2181,7 @@ nth: lsr a
   iny
   cpy #7
   bcc nth
-number: lda kbit,y
+number: lda MBIT,y
   ora MKALL
   sta MKALL
   sta MKGUN
@@ -2253,7 +2229,6 @@ f: inc MC0
 none: rts
 giant: jsr sleeper
   jmp f0
-kbit: .byte 1 2 4 8 16 32 64 128
 sleeper: stx MSAVE
   ldx #63
 slot: ldy OTYPE,x
@@ -2261,16 +2236,34 @@ slot: ldy OTYPE,x
   dex
   bpl slot
   bmi full
-free: lda #0
-  .rep 24
-  sta OTYPE+I*64,x
-  .end
-  lda #MT_GIANTHANG
-  sta OTYPE,x
-  lda #2
-  sta OFL,x
-  sta OSTATUS,x
-  ldy #1
+free: lda MP          \ use the thing pointer to clear this slot across the arrays
+  pha
+  lda MP+1
+  pha
+  lda #<OTYPE
+  sta MP
+  lda #>OTYPE
+  sta MP+1
+  txa
+  tay
+  ldx #24
+clear: lda #0
+  sta (MP),y
+  clc
+  lda MP
+  adc #64
+  sta MP
+  bcc next
+  inc MP+1
+next: dex
+  bne clear
+  tya
+  tax
+  pla
+  sta MP+1
+  pla
+  sta MP
+  .fast SLEEPING-SPIDER rare-mobs-level.fth ldy #1
   lda (MP),y           \ column and row, times 16
   jsr times
   sta OXL,x

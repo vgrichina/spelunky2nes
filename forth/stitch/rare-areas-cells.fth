@@ -1,0 +1,24 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+
+BVAR SCANR  BVAR SCANC  BVAR TI  BVAR QCOUNT  BVAR AQCOUNT  BVAR CC  BVAR CR
+PRIM further -  PRIM ACHECK -
+: RESCAN-CELLS
+  SCANR C@ 0= IF EXIT THEN
+  21 TI C!
+  BEGIN
+    QCOUNT C@ 24 U< AQCOUNT C@ 40 U< AND 0= IF EXIT THEN
+    SCANC C@ CC C!  SCANR C@ CR C!
+    further ACHECK
+    SCANR C@ 0= IF EXIT THEN
+    TI C@ 1- TI C!
+    TI C@ 0=
+  UNTIL ;
+
+BFIELD OXL  BFIELD OXH
+PAIR OX OXL OXH
+BVAR TX  BVAR TX+1
+PAIR SPEAR-X TX TX+1
+: SPEAR-KICK
+  250 Y-SPEED!
+  SPEAR-X @ OX @ U< IF 4 ELSE 252 THEN X-SPEED! ;

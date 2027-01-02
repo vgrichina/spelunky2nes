@@ -453,26 +453,7 @@ CODE AUFO \ the UFO in slot X. A = 0: done. The rule: forth/stitch/ufo.fth
 END-CODE
 CODE AMIDDLE \ MXL .. MYH = its place, rounded, to the even pixel at a half; MSTAT, OHP = 256ths
   jsr APLACE
-  lda MSTAT,x
-  ldy MXL
-  jsr more
-  bcc qy
-  inc MXL
-  bne qy
-  inc MXH
-qy: lda OHP,x
-  ldy MYL
-  jsr more
-  bcc is
-  inc MYL
-  bne is
-  inc MYH
-is: rts
-more: cmp #128         \ carry set: one more
-  bne m
-  tya
-  lsr a
-m: rts
+  .fast ROUND-WAVE-POSITION rare-areas-ufo.fth rts
 END-CODE
 CODE ANEAREST \ of the enemies the nearest to the place in AMIDDLE; ours is AREC. Carry set: MDX, MDY = its x, y + 8 - ours; clear: there is none
   lda #$FF             \ no best yet: MW0, MW1, MB = its distance squared, MFX, MFY = x + y of it, more than the distance; MCR = its slot
@@ -572,35 +553,7 @@ far: ldy MCT
   jmp loop
 over: ldx MCR
   bmi none
-  clc
-  lda OXL,x
-  adc #8
-  tay
-  lda OXH,x
-  adc #0
-  sta MDXH
-  sec
-  tya
-  sbc MXL
-  sta MDXL
-  lda MDXH
-  sbc MXH
-  sta MDXH
-  clc
-  lda OYL,x
-  adc #8
-  tay
-  lda OYH,x
-  adc #0
-  sta MDYH
-  sec
-  tya
-  sbc MYL
-  sta MDYL
-  lda MDYH
-  sbc MYH
-  sta MDYH
-  ldx AREC
+  .fast AIM-AT-NEAREST rare-areas-ufo.fth ldx AREC
   sec
   rts
 none: ldx AREC
@@ -695,19 +648,7 @@ CODE WAVE_BOX \ A = number of its size: MXL .. MYH = the corner of its box, MT =
   tay
   lda sizes,y
   sta MT
-  sec
-  lda MXL
-  sbc MT
-  sta MXL
-  bcs qa
-  dec MXH
-qa: sec
-  lda MYL
-  sbc MT
-  sta MYL
-  bcs qb
-  dec MYH
-qb: rts
+  .fast WAVE-BOX-ORIGIN rare-areas-ufo.fth rts
 sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
 END-CODE
 CODE WAVE_HITS \ it hurts all in its box. Carry set: a damsel too, she is the last. X stays
