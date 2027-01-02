@@ -35,16 +35,7 @@ copy: lda MRX,y
   rts
 END-CODE
 CODE ASPLIT
-  lda APIC,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  sta AREC
-  lda APIC,x
-  and #15
-  sta APIC,x
-  rts
+  .fast SPLIT-PICTURE areas-events.fth rts
 END-CODE
 CODE AJOIN
   lda AREC
@@ -57,19 +48,10 @@ CODE AJOIN
   rts
 END-CODE
 CODE AENDS \ it is gone, and its record is free
-  inc MFATE
-  ldy AREC
-  lda #0
-  sta AR2,y
-  rts
+  .fast ENDS areas-motion.fth rts
 END-CODE
 CODE AHALT \ leaves A = 0
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  rts
+  .fast STILL areas-motion.fth rts
 END-CODE
 CODE ATURN \ after a late step: A = 0 not in this step, 1 as usual, 2 for two steps. Only for one whom nothing around it concerns
   lda MSLOWED
@@ -117,14 +99,7 @@ CODE AUNHELD \ Z clear: not in the hero's hands
   rts
 END-CODE
 CODE APAUSES \ stands for 20 + roll(31)
-  lda #0
-  sta MSTAT,x
-  lda #31
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
-  rts
+  .fast WAIT-AWHILE areas-events.fth rts
 END-CODE
 CODE AFLIP
   lda OFACE,x
@@ -271,15 +246,7 @@ CODE ATUMBLE \ thrown or stunned, after AMOVE; from now on its box is the lower 
   .fast BODY-TUMBLES tumble.fth rts   \ the rule: forth/stitch/tumble.fth
 END-CODE
 CODE APLACE
-  lda OXL,x
-  sta MXL
-  lda OXH,x
-  sta MXH
-  lda OYL,x
-  sta MYL
-  lda OYH,x
-  sta MYH
-  rts
+  .fast READ-ORIGIN areas-events.fth rts
 END-CODE
 CODE AAGAIN \ its place in the slot is another one now: MXL .. MYH, and the cells around it
   jsr APLACE
@@ -335,15 +302,7 @@ END-CODE
 CODE ALOOT \ A = type: a thing at our origin, X = its slot; carry clear: no room
   jsr ATHING
   bcc no
-  lda MXL
-  sta OXL,x
-  lda MXH
-  sta OXH,x
-  lda MYL
-  sta OYL,x
-  lda MYH
-  sta OYH,x
-no: rts
+  .fast COPY-ORIGIN areas-events.fth no: rts
 END-CODE
 CODE ACARRIED \ in the hero's hands
   lda H_STATE

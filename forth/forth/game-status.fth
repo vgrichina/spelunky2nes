@@ -13,6 +13,8 @@ CODE HUD_GO \ the NMI may write Y letters at HUDAT
   sty HUDLEN
   rts
 END-CODE
+HUDBUF 6 + CONSTANT HUD_LEVEL_TENS
+HUDBUF 7 + CONSTANT HUD_LEVEL_ONES
 CODE HUD_WORD \ LEVEL and its number, or PAUSED
   ldy SHOWNPAUSE
   beq p0
@@ -26,20 +28,7 @@ l: lda words,y
   cpx #6
   bcc l
   ldx GSAVE
-  lda #$20
-  sta HUDBUF+7
-  ldy SHOWNPAUSE
-  bne p1
-  lda HLEVEL
-  cmp #10
-  bcc p2
-  sbc #10
-  ora #$30
-  sta HUDBUF+7
-  lda #1
-p2: ora #$30
-p1: sta HUDBUF+6
-  lda #$57
+  .fast SHOW-LEVEL-NUMBER gameb-hud.fth lda #$57
   sta HUDAT
   ldy #8
   jmp HUD_GO

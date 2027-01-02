@@ -86,29 +86,7 @@ CODE CAMERA_MOVES \ the picture may move 4 pixels a step faster than the hero: a
 vertical:
   jsr CAM_AXIS
   ldx XSAVE
-  lda #0
-  sta GTMP
-  lda H_X
-  sec
-  sbc OLDHX
-  jsr BIGGER
-  lda H_Y
-  sec
-  sbc OLDHY
-  jsr BIGGER
-  lda GTMP
-  clc
-  adc #4
-  cmp #17
-  bcc ok
-  lda #16
-ok: ldy BLINK          \ revived by the ankh: the view goes to him at once in the original, here as fast as it can
-  bmi slow
-  cpy #31
-  bcc slow
-  lda #16
-slow: sta CAMSTEP
-  rts
+  .fast CAMERA-STEP gamea-hero.fth rts
 END-CODE
 CODE CAMERA \ in bank 124 with all it needs
   lda #$FC
@@ -420,15 +398,11 @@ CODE BLOCK_FALLS
   ldx GI
   rts
 END-CODE
+H_BLOCKS 2 + CONSTANT H_BLOCK_YL
+H_BLOCKS 3 + CONSTANT H_BLOCK_YH
 CODE BLOCK_LOWER
   jsr BLOCK_AT4
-  lda GPX
-  clc
-  adc H_BLOCKS+2,x
-  sta H_BLOCKS+2,x
-  bcc nocarry
-  inc H_BLOCKS+3,x
-nocarry: ldx GI
+  .fast LOWER-BLOCK gamea-hero.fth ldx GI
   jmp UNREST
 END-CODE
 CODE BLOCK_OFFGRID \ not 0: it lies between the cells
@@ -445,11 +419,7 @@ END-CODE
 CODE MOVE-BLOCKS
   stx XSAVE
   jsr ROCK_UNDER
-  lda #0
-  sta GI
-  sta PUSHED
-  sta OLDNOISE
-  ldy LOOSE            \ first all that he pushed, as one of them may have carried an earlier one
+  .fast START-BLOCK-MOVE gamea-hero.fth ldy LOOSE
   beq loop
   dey
 p: tya

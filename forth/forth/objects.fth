@@ -101,30 +101,11 @@ VARIABLE DOUBLED
 7A60 CONSTANT OSOURCE
 CODE POOL-INIT
   jsr GRID_DIRTY
-  lda #$FF
-  sta KINDROW
-  lda #0
-  sta ROTATE
-  sta BENCHMODE
-  sta WAKECURSOR
-  sta WAKEVALID
-  sta THCOUNT
-  sta CREATURE_EPOCH
-  sta ITEM_EPOCH
-  sta SOLIDS_COUNT
-  sta OFFGRID_COUNT
-  .rep 8
-  sta OFFGRID_BITS+I
+  .fast RESET-OBJECT-COUNTS engine-objects.fth sta OFFGRID_BITS
+  .rep 7
+  sta OFFGRID_BITS+1+I
   .end
-  sta REST_PENDING
-  sta THROTTLE_ENABLED
-  sta THROTTLE
-  sta THROTTLE_LAST
-  sta STEPS
-  sta STEPS+1
-  sta OAMREADY
-  sta REST_PENDING
-  ldy #0
+  .fast RESET-OBJECT-STEP engine-objects.fth ldy #0
 clear:
   .rep 6
   sta OBJECTS+I*256,y

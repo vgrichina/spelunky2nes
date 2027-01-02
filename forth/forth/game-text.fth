@@ -11,115 +11,55 @@ CODE PUTC ( c -- ) \ to the text that SAY sends
   inx
   rts
 END-CODE
-CODE PUTNUM ( a -- ) \ the 3 bytes there
-  lda 0,x
-  sta PTR
-  lda 1,x
-  sta PTR+1
-  ldy #2
-l: lda (PTR),y
-  sta N0,y
-  dey
-  bpl l
+CODE PUT_DIGITS \ append N0 to HUDBUF
   stx GSAVE
   ldy HUDN
   jsr DIGITS
   sty HUDN
   ldx GSAVE
-  inx
-  inx
   rts
 END-CODE
-CODE PUT16 ( u -- )
-  lda 0,x
-  sta N0
-  lda 1,x
-  sta N0+1
+: PUTNUM ( a -- ) \ the three bytes there
+  DUP 2 + C@ N0 2 + C! @ N0 ! PUT_DIGITS ;
+: PUT16 ( u -- )
+  N0 ! 0 N0 2 + C! PUT_DIGITS ;
+CODE TEXT_DIVMOD ( u divisor -- rem quot ) \ unsigned, divisor nonzero
   lda #0
-  sta N0+2
-  stx GSAVE
-  ldy HUDN
-  jsr DIGITS
-  sty HUDN
-  ldx GSAVE
-  inx
-  inx
-  rts
-END-CODE
-CODE PUTTIME ( a -- ) \ minutes, then steps below 2000: "3:07". The original's clock counts 30 thousandths a step
-  lda 0,x
-  sta PTR
-  lda 1,x
-  sta PTR+1
-  ldy #0
-  lda (PTR),y
-  sta N0
-  iny
-  lda (PTR),y
-  sta N0+1
-  lda #0
-  sta N0+2
-  stx GSAVE
-  ldy HUDN
-  jsr DIGITS
-  lda #$3A
-  sta HUDBUF,y
-  iny
-  sty HUDN
-  ldy #2               \ 3 * steps / 100
-  lda (PTR),y
-  sta N0
-  iny
-  lda (PTR),y
-  sta N0+1
-  lda N0
-  asl a
   sta TEMP
-  lda N0+1
-  rol a
-  tay
+  sta TEMP+1
+  ldy #16
+bit: asl 2,x
+  rol 3,x
+  rol TEMP
+  rol TEMP+1
   lda TEMP
-  clc
-  adc N0
-  sta N0
-  tya
-  adc N0+1
-  sta N0+1
-  ldx #0
-  ldy #0               \ tens and ones
-h: lda N0
+  cmp 0,x
+  lda TEMP+1
+  sbc 1,x
+  bcc next
+  sta TEMP+1
+  lda TEMP
   sec
-  sbc #100
-  pha
-  lda N0+1
-  sbc #0
-  bcc end
-  sta N0+1
-  pla
-  sta N0
-  iny
-  cpy #10
-  bcc h
-  ldy #0
-  inx
-  bne h
-end: pla
-  tya
-  pha
-  ldy HUDN
-  txa
-  ora #$30
-  sta HUDBUF,y
-  iny
-  pla
-  ora #$30
-  sta HUDBUF,y
-  iny
-  sty HUDN
-  ldx GSAVE
-  inx
-  inx
+  sbc 0,x
+  sta TEMP
+  inc 2,x
+next: dey
+  bne bit
+  lda 2,x
+  ldy TEMP
+  sty 2,x
+  sta 0,x
+  lda 3,x
+  ldy TEMP+1
+  sty 3,x
+  sta 1,x
   rts
 END-CODE
+: TEXT_SECONDS ( steps -- rem seconds )
+  DUP DUP + + 64 TEXT_DIVMOD ;
+: TEXT_TWO ( n -- ) \ two digit positions
+  A TEXT_DIVMOD 30 OR PUTC 30 OR PUTC ;
+: PUTTIME ( a -- ) \ minutes, then steps below 2000
+  DUP @ PUT16 3A PUTC 2 + @ TEXT_SECONDS SWAP N0 ! TEXT_TWO ;
 : LETTERS ( a n -- ) BEGIN DUP WHILE OVER C@ PUTC 1 - SWAP 1 + SWAP REPEAT DROP DROP ;
 DECIMAL

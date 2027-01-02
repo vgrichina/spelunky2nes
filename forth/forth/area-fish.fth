@@ -456,15 +456,7 @@ dead: lda OTYPE,y
 alive: rts
 END-CODE
 CODE FISH_DRIES \ on the dry only a bone is left
-  lda #IT_BONE         \ on the dry
-  jsr ALOOT
-  ldx AMINE
-  lda #$FF             \ nobody's kill: GB_NOBODY of game-beasts.fth
-  sta OFRAME,x
-  lda #32              \ taken away: no death, no blood
-  sta OANIM,x
-  inc MFATE
-  rts
+  .fast DRY-FISH areas-events.fth rts
 END-CODE
 CODE FISH_STEP \ the rule: forth/stitch/fish.fth
   .fast FISH fish.fth rts
@@ -756,18 +748,7 @@ over: lda MXL
   jmp AHALT
 END-CODE
 CODE JAWS_BACK \ straight on, to the side it looked to
-  lda #0           \ straight on, to the side it looked to
-  sta MSTAT,x
-  sta ADIRY
-  sta ADIRY+1
-  sta ADIRX
-  lda ADIRX+1
-  bmi b1
-  lda #1
-  bne b2
-b1: lda #$FF
-b2: sta ADIRX+1
-  rts
+  .fast JAWS-STRAIGHT areas-events.fth rts
 END-CODE
 CODE JAWS_TURNS \ A = way, Y = picture
   sta ADIRX+1
@@ -890,90 +871,13 @@ CODE JAWS_CHASES \ three times as fast, if the next pixel is free water
 stays: rts
 END-CODE
 CODE JAWS_SHAPES
-  ldy AREC         \ where its body is follows the picture, but not while it turns
-  lda APIC,x
-  cmp #AP_JAWS+2
-  bcs faces
-  sbc #AP_JAWS-1       \ carry is clear
-  sta MT
-  lda AR2,y
-  and #$FE
-  ora MT
-  ora #2               \ oJaws.gml expands the box after the step's movement
-  sta AR2,y
-faces: lda ADIRX+1
-  asl a
-  lda #1
-  bcc f1
-  lda #0
-f1: sta OFACE,x
-  rts
+  .fast JAWS-SHAPES areas-fish.fth rts
 END-CODE
 CODE JAWS_TURNED \ the turn is over
-  lda APIC,x
-  cmp #AP_JAWS+2
-  beq toside
-  clc                  \ turned to the right: its mouth is at the other end
-  lda OXL,x
-  adc #48
-  sta OXL,x
-  bcc t1
-  inc OXH,x
-t1: lda #AP_JAWS+1
-  bne turned
-toside: lda #AP_JAWS
-turned: sta APIC,x
-  lda #2
-  sta MSTAT,x
-  lda #40
-  sta MTIME,x
-  rts
+  .fast JAWS-TURNED areas-fish.fth rts
 END-CODE
 CODE JAWS_CRATES
-  lda #32         \ oJaws.gml:56-59, bones. Its blood: GB_SPILL
-  ldy #16
-  jsr AFX_AT
-  jsr AENDS            \ four crates
-  lda #4
-  sta AGRAV
-crate: jsr AROLL4
-  sta MSGX
-  jsr AROLL4
-  sta MT
-  sec
-  lda MSGX
-  sbc MT
-  sta MSGX
-  jsr MROLL
-  asl a
-  lda #$FF
-  bcc c1
-  lda #$FE
-c1: sta MSGY
-  lda #MT_CRATE
-  jsr ATHING
-  bcc full
-  lda MSGX
-  sta OVXH,x
-  lda MSGY
-  sta OVYH,x
-  clc                  \ 8 more
-  lda OXL,x
-  adc #8
-  sta OXL,x
-  bcc c2
-  inc OXH,x
-c2: clc
-  lda OYL,x
-  adc #8
-  sta OYL,x
-  bcc c3
-  inc OYH,x
-c3: ldx AMINE
-full: dec AGRAV
-  bne crate
-  lda #0
-  rts
+  .fast JAWS-CRATES areas-drops.fth rts
 END-CODE
 CODE JAWS_STEP \ the rule: forth/stitch/jaws.fth
   .fast JAWS jaws.fth rts

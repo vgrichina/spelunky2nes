@@ -1,29 +1,12 @@
 \ Static practice course and lesson dispatch, in PRG bank 49.
 \ Map planes were padded by compiler/tutorial.js to four full pages.
 DECIMAL
+HSTART 1 + CONSTANT HSTART_ROW
+HEND 1 + CONSTANT HEND_ROW
+MRANDOM 2 + CONSTANT PRACTICE_RANDOM_HIGH
+
 CODE PRACTICE-MAIN
-  lda #PRACTICE_ROWS
-  sta GEN_ROWS
-  lda #PRACTICE_START_COL
-  sta HSTART
-  lda #PRACTICE_START_ROW
-  sta HSTART+1
-  lda #PRACTICE_END_COL
-  sta HEND
-  lda #PRACTICE_END_ROW
-  sta HEND+1
-  lda #PRACTICE_BOMBS
-  sta BOMBS
-  lda #PRACTICE_ROPES
-  sta ROPES
-  lda #$36
-  sta MRANDOM
-  lda #$9E
-  sta MRANDOM+1
-  lda #0
-  sta MRANDOM+2
-  sta MRANDOM+3
-  ldy #0
+  .fast PRACTICE-STATE engine-practice.fth ldy #0
 pages:
   .rep 4
   lda PRACTICE_KIND+I*256,y

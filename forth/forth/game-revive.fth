@@ -6,6 +6,7 @@ HEX
 67FF CONSTANT EXIT2_V
 7F6D CONSTANT GB_AT
 7F6E CONSTANT GB_DX
+7F6B CONSTANT AHIDDEN
 CODE GB_REVIVE \ he has died, end of the step: carry clear if he has no ankh. oPlayer1.gml 2122-2170. X stays
   lda H_GEAR_HI
   and #16
@@ -82,42 +83,7 @@ place: ldx #0
   tya
   ldx #2
   jsr middle
-  lda H_HP             \ what takes 99 at once stuns nobody in the original; here it does, as the dead lie still
-  beq keeps
-  cmp #$F7
-  bcs keeps
-  lda #0
-  sta H_STUN
-  sta H_STIMER
-keeps: lda #0
-  ldx #1
-v: sta H_VX,x
-  sta H_VY,x
-  sta H_DEAD,x
-  sta H_FALL,x
-  sta H_HP,x
-  sta H_INVINCIBLE,x
-  dex
-  bpl v
-  sta H_WIN_SAFE
-  sta $7F6B            \ AHIDDEN: out of the man trap
-  lda #4
-  sta H_HP
-  lda #60
-  sta H_INVINCIBLE
-  sta BLINK
-  lda #1
-  sta H_DIRTY
-  sta H_NEAR_DIRTY
-  sta H_COL_DIRTY
-  sta MDIRTY
-  sta IG_DIRTY         \ and the things: the Hedjet lay in the wall of the moai
-  lda H_GEAR_HI
-  and #$EF
-  sta H_GEAR_HI
-  lda #RV_SAY_ANKH
-  sta IG_SAY
-  ldy BALLS
+  .fast RESTORE-LIFE gameb-revive.fth ldy BALLS
   beq free
   lda H_X
   sta OXL-$80,y

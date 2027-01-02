@@ -2,6 +2,7 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ area-cold.fth: bank 45, behind area-cells.fth: AREA_LEVEL, AREA_LATE are the doors of its AREA_CELLS, AREA_AFTER; the game calls ACOLDNEW, ACOLD. Springs, and the barrier with its emitter, levels 9-12. cold() in reference/area-ice.js.
 HEX
+THINGS CONSTANT AREA_THINGS
 14 CONSTANT SPRING_LIMIT  \ the Ice Caves can use the Temple's block snapshot RAM
 6899 CONSTANT SPC      \ SPRING_LIMIT columns (0: gone)
 68AD CONSTANT SPR      \ rows
@@ -175,11 +176,7 @@ yes: sec
   rts
 END-CODE
 CODE AAWAKE \ a thing that rests moves again: see area-magma.fth
-  lda OSTATUS,x
-  and #234
-  ora #2
-  sta OSTATUS,x
-  rts
+  .fast WAKE-RESTING areas-events.fth rts
 END-CODE
 CODE AWITHIN \ GXL, GYL = a cell; A = pixels around the view: carry clear, it is there. x > view - A, x < view + 336 - A
   sta MT
@@ -257,14 +254,7 @@ next: iny
 spring: ldx SPN
   cpx #SPRING_LIMIT
   bcs next
-  tya
-  sta SPC,x
-  lda CR
-  sta SPR,x
-  lda #0
-  sta SPT,x
-  inc SPN
-  bne next
+  .fast FOUND-SPRING areas-cold.fth bne next
 END-CODE
 CODE AHIS \ TXL, TYL, TW, TH = the hero's box
   jsr AHEROBOX
@@ -982,28 +972,8 @@ CODE ACOLDNEW \ a new level of the ice caves, after its map: a door of its own f
   txa
   pha
   jsr ACOLDS
-  lda GRID_EPOCH
-  sta AFEPOCH
-  ldx #0               \ how many cavemen are in the ice
-  lda #<THINGS
-  sta LISTP
-  lda #>THINGS
-  sta LISTP+1
-  ldy #0
-men: lda (LISTP),y
-  beq counted
-  cmp #T_FROZEN
-  bne m1
-  inx
-m1: clc
-  lda LISTP
-  adc #4
-  sta LISTP
-  bcc men
-  inc LISTP+1
-  bne men
-counted: stx AFMEN
-  pla
+  .fast COUNT-FROZEN areas-cold.fth jmp done
+done: pla
   tax
   rts
 END-CODE
@@ -1048,41 +1018,15 @@ END-CODE
 CODE ACOLD \ behind the creatures' turn, also a door for the game. X stays
   txa
   pha
-  jsr MCOMES
-  jsr ABARRIER
-  jsr ASPRINGS
-  jsr ASPRING_DRAW
-  jsr MGOES
-  pla
+  .fast COLD-STEP areas-cold.fth jmp done
+done: pla
   tax
   rts
 END-CODE
 CODE AREA_LEVEL \ a new level
-  jsr AREA_CELLS
-  lda AREA_NUMBER
-  cmp #2
-  bne out
-  jmp ACOLDNEW
-out: rts
+  .fast AREA-LEVEL areas-cold.fth rts
 END-CODE
 CODE AREA_LATE \ behind the creatures' turn. X stays
-  lda AREA_NUMBER
-  cmp #2
-  bne warm
-  jsr ACOLD
-  jmp AREA_AFTER
-warm: cmp #1           \ levels 5-8: nothing has changed and no list waits? Most steps
-  bne out
-  lda QCOUNT
-  cmp #26
-  bcs work
-  lda AQCOUNT
-  ora SCANR
-  bne work
-  lda ASEEN
-  cmp QTAIL
-  beq out
-work: jmp AREA_AFTER   \ runs before the game builds the sprite list
-out: rts
+  .fast AREA-LATE areas-cold.fth rts
 END-CODE
 DECIMAL

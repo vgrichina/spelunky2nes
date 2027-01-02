@@ -53,23 +53,8 @@ g: lda LN_GET,y
   bpl g
   rts
 END-CODE
-CODE LN_FROM ( record -- ) \ the picture whose lines LN_ROW takes: its bank, and where it lies in C000-DFFF
-  ldy #$D1
-  lda 0,x
-l: cmp #3
-  bcc has
-  sbc #3
-  iny
-  bne l
-has: sty LN_RECORD
-  tay
-  lda places,y
-  sta LN_PLACE
-  inx
-  inx
-  rts
-places: .byte $C0 $C9 $D2
-END-CODE
+: LN_FROM ( record -- )
+  TL_RECORD LN_RECORD C! C0 + LN_PLACE C! ;
 CODE LN_AT \ A = line: its place into LN_SENDS, and that in the picture into PTR and DEST
   pha
   lsr a
@@ -105,41 +90,10 @@ CODE LN_ROW ( row -- ) \ this line of the picture into TL_ROW, and its place int
   lda LN_RECORD
   jmp LN_GETS
 END-CODE
-CODE LN_TEXT ( a n col attr -- ) \ over TL_ROW
-  lda 6,x
-  sta PTR
-  lda 7,x
-  sta PTR+1
-  lda 2,x
-  clc
-  adc #<TL_ROW
-  sta DEST
-  lda #>TL_ROW
-  adc #0
-  sta DEST+1
-  ldy #0
-l: tya
-  cmp 4,x
-  beq end
-  lda (PTR),y
-  sta (DEST),y
-  tya
-  pha
-  clc
-  adc #32
-  tay
-  lda 0,x
-  sta (DEST),y
-  pla
-  tay
-  iny
-  bne l
-end: txa
-  clc
-  adc #8
-  tax
-  rts
-END-CODE
+: LN_TEXT ( a n col attr -- ) \ over TL_ROW
+  >R FF AND TL_ROW + SWAP FF AND
+  2DUP >R >R TL_COPY R> R>
+  SWAP 20 + SWAP R> ROT ROT TL_FILL ;
 : LN-OVER ( col attr -- ) \ what the words of game-text.fth have made
   HUDBUF ROT ROT HUDN C@ ROT ROT LN_TEXT 0 HUDN C! ;
 

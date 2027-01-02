@@ -7,16 +7,12 @@
 HEX
 HIDE
 6600 CONSTANT SC_EVENT   \ 1 he goes, 2 a test has set WISH
-6601 CONSTANT SC_PUSHED
 6602 CONSTANT SC_COUNTER \ steps until the button works
 6603 CONSTANT SC_SHAKE
 6604 CONSTANT SC_ODD
 6605 CONSTANT SC_SCROLL
 6606 CONSTANT SC_EXIT    \ steps in the door
-6607 CONSTANT SC_MASK    \ what shows: bits 0-4 the text of a place, 5 the time, 6 the warning
-6608 CONSTANT SC_PRIZES  \ money, time, kills, saves: 0 none, 1 bronze, 2 silver, 3 gold
 6616 CONSTANT SC_BX      \ where the block was
-6618 CONSTANT SC_LINE
 6619 CONSTANT SC_SEED
 661A CONSTANT SC_CHANGE  \ going through the Damsel's door
 66D0 CONSTANT SC_DIRTY   \ 30 lines
@@ -74,91 +70,29 @@ noline: lda #$3F
   sta $2005
   jmp A_EVERY_PICTURE
 END-CODE
-CODE SC_COPIES
-  ldy #$6F
-h: lda SC_HOOK,y
-  sta TL_NMI,y
-  dey
-  bpl h
-  ldy #SC_HOOK-SC_SENDPAL-1
-p: lda SC_SENDPAL,y
-  sta SC_PAL,y
-  dey
-  bpl p
-  jmp LN_COPIES
-END-CODE
+: SC_COPIES
+  ['] SC_HOOK 2 + TL_NMI 70 TL_COPY
+  ['] SC_SENDPAL 2 + SC_PAL ['] SC_HOOK ['] SC_SENDPAL - TL_COPY
+  LN_COPIES ;
 : SC_COLOURS ( darkness -- ) TL_TUNNEL_BODY FF TL_LEVEL C! TL_DARK ;
-CODE SC_TILES
-  lda #0
-  sta $5130
-  .rep 8
-  lda SPRITE_CHR_NEXT+I
-  sta $5120+I
-  .end
-  lda #2
-  sta $5130
-  lda #TL_SPRITES
-  sta $5127
-  .rep 4
-  lda #SC_TILES4+I
-  sta $5128+I
-  .end
-  rts
-END-CODE
+: SC_TILES  SC_TILES4 TL-ROOM-TILES ;
 
 \ --- the room as the hero's code sees it: 16 x 15 cells, as scoresMap in front.js ---
-CODE SC_MAP
-  stx XSAVE
-  lda #16
-  sta COLS
-  lda #15
-  sta ROWS
-  ldy #0
-row: tya
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tax
-  lda left,x
-  sta TEMP
-  lda right,x
-  sta TEMP+1
-  ldx #16
-cell: asl TEMP+1
-  rol TEMP
-  lda #0
-  bcc put
-  lda #K_WALL
-put: sta KIND,y
-  iny
-  dex
-  bne cell
-  cpy #240
-  bne row
-  lda #K_PUSHBLOCK
-  sta KIND+$C5         \ 80,192
-  lda #0
-  sta OTYPE            \ no rope of the title room
-  sta $7FFF            \ BL_ON of item-altar.fth: the idol has no boulder here
-  ldx XSAVE
-  jmp TL_STILL
-left: .byte $FF $FF $8F $8F $CF $8F $9F $8F $CF $8F $9F $8F $E0 $FF $FF
-right: .byte $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $FF $0F $FF $FF
+CODE SC_MAP_ROWS
+  .byte $FF $FF $FF $FF $8F $FF $8F $FF $CF $FF $8F $FF $9F $FF $8F $FF
+  .byte $CF $FF $8F $FF $9F $FF $8F $FF $E0 $0F $FF $FF $FF $FF
 END-CODE
-SC_PRIZES 3 + CONSTANT PRIZE_ALL
-BESTS 0D + CONSTANT BEST_TIME0  BESTS 0E + CONSTANT BEST_TIME1
-CODE SC_DOOR ( -- door ) \ 1 title, 2 changing room
-  stx TL_X
-  .fast ROOM-DOOR scroom.fth ldx TL_X   \ the rule: forth/stitch/scroom.fth
-  dex
-  dex
-  lda GTMP
-  sta 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
+: SC_MAP
+  ['] SC_MAP_ROWS 2 + TL-MAP-CELLS
+  K_PUSHBLOCK KIND C5 + C! 0 OTYPE C! 0 7FFF C! TL_STILL ;
+: SC_DOOR ( -- door ) \ 1 title, 2 changing room
+  0
+  H_X C@ 10 - 10 U< IF
+    H_Y C@ B0 - 10 U< IF DROP 18 H_X C! 1 THEN
+  ELSE
+    PRIZE_ALL C@ 3 = NEWDOWN C@ 8 AND 0<> AND
+    H_X C@ 30 - 10 U< AND H_Y C@ 90 - 10 U< AND IF DROP 38 H_X C! 2 THEN
+  THEN DUP GTMP C! ;
 
 \ --- lines ---
 CODE SC_MARK ( first last -- ) \ to be written again: every second one from the first on
@@ -177,208 +111,6 @@ l: lda #1
   inx
   rts
 END-CODE
-CODE SC_CUPS ( row -- ) \ and the button when it is down, over TL_ROW
-  lda 0,x
-  sta SC_LINE
-  inx
-  inx
-  stx TL_X
-  ldx #3
-l: ldy SC_PRIZES,x
-  beq next
-  dey
-  jsr thing
-next: dex
-  bpl l
-  lda SC_PUSHED
-  beq door
-  ldy #3
-  ldx #4
-  jsr thing
-door: lda SC_PRIZES+3
-  cmp #3
-  bne out
-  ldy #5
-  ldx #5
-  jsr thing
-out: ldx TL_X
-  rts
-thing: tya             \ the thing number Y of SC_THINGS at the place X, if this is one of its two lines
-  asl a
-  asl a
-  sta TEMP
-  lda SC_LINE
-  sec
-  sbc rows,x
-  cmp #2
-  bcs not
-  asl a
-  adc TEMP
-  tay
-  lda cols,x
-  stx TEMP
-  tax
-  jsr one
-  jsr one
-  ldx TEMP
-not: rts
-one: tya
-  clc
-  adc #SC_THINGS
-  sta TL_ROW,x
-  lda SC_ATTRS,y
-  sta TL_ROW+32,x
-  inx
-  iny
-  rts
-rows: .byte 4 8 12 16 24 18
-cols: .byte 2 6 2 6 22 6
-END-CODE
-CODE SC_NEW \ NEW behind a number of SC_LINE
-  stx TL_X
-  lda SC_LINE
-  sec
-  sbc #6
-  lsr a
-  bcs out
-  cmp #4
-  bcs out
-  tay
-  lda bits,y
-  and NEWS
-  beq out
-  ldy #1
-l: tya
-  clc
-  adc #SC_THINGS+16
-  sta TL_ROW+28,y
-  lda SC_ATTRS+16,y
-  sta TL_ROW+60,y
-  dey
-  bpl l
-out: ldx TL_X
-  rts
-bits: .byte 1 2 4 8
-END-CODE
-CODE SC_SAYS \ the words of SC_LINE: line, column, length, colour, when, letters
-  stx TL_X
-  lda #<SC_TEXTS
-  sta PTR
-  lda #>SC_TEXTS
-  sta PTR+1
-l: ldy #0
-  lda (PTR),y
-  bmi out
-  cmp SC_LINE
-  bne next
-  ldy #4
-  lda (PTR),y
-  and SC_MASK
-  beq next
-  ldy #1
-  lda (PTR),y
-  tax
-  iny
-  lda (PTR),y
-  sta TEMP
-  iny
-  lda (PTR),y
-  sta TEMP+1
-  ldy #5
-c: lda (PTR),y
-  sta TL_ROW,x
-  lda TEMP+1
-  sta TL_ROW+32,x
-  inx
-  iny
-  dec TEMP
-  bne c
-next: clc
-  ldy #2
-  lda (PTR),y
-  adc #5
-  adc PTR
-  sta PTR
-  bcc l
-  inc PTR+1
-  bne l
-out: ldx TL_X
-  rts
-END-CODE
-CODE SC_WHICH ( -- a | 0 ) \ the number in SC_LINE, of 2 bytes
-  dex
-  dex
-  ldy #0
-  sty 0,x
-  sty 1,x
-  lda SC_MASK
-  lsr a
-  bcc out
-  ldy #4
-l: lda lines,y
-  cmp SC_LINE
-  beq found
-  dey
-  bpl l
-out: rts
-found: lda places,y
-  clc
-  adc #<BESTS
-  sta 0,x
-  lda #>BESTS          \ all in one page
-  sta 1,x
-  rts
-lines: .byte 8 10 16 18 20
-places: .byte 5 7 9 11 13 \ in BESTS
-END-CODE
-CODE SC_TWODIGITS ( n -- ) \ 0-59
-  lda 0,x
-  inx
-  inx
-  ldy #$30
-l: cmp #10
-  bcc ones
-  sbc #10
-  iny
-  bne l
-ones: ora #$30
-  pha
-  tya
-  ldy HUDN
-  sta HUDBUF,y
-  pla
-  sta HUDBUF+1,y
-  iny
-  iny
-  sty HUDN
-  rts
-END-CODE
-CODE SC_MINUTES ( seconds -- s m )
-  dex
-  dex
-  ldy #0
-  sty 0,x
-  sty 1,x
-l: lda 2,x
-  sec
-  sbc #60
-  tay
-  lda 3,x
-  sbc #0
-  bcc out
-  sta 3,x
-  sty 2,x
-  inc 0,x
-  bne l
-  inc 1,x
-  bne l
-out: rts
-END-CODE
-: SC-LINE ( row -- )
-  DUP LN_ROW SC_CUPS SC_SAYS SC_NEW 0 HUDN C!
-  SC_WHICH DUP IF @ PUT16 14 FF LN-OVER ELSE DROP THEN
-  SC_LINE C@ 6 = SC_MASK C@ 1 AND AND IF BESTS PUTNUM 14 FF LN-OVER THEN
-  SC_LINE C@ C = SC_MASK C@ 20 AND 0= 0= AND IF BESTS 3 + @ SC_MINUTES PUT16 3A PUTC SC_TWODIGITS 14 FF LN-OVER THEN ;
 CODE SC_FIRST ( -- line ) \ the first one to be written, no longer to be written then; FF none, or the last is still on its way
   dex
   dex
@@ -402,147 +134,56 @@ END-CODE
 : SC-WRITE  SC_FIRST DUP FF = IF DROP ELSE SC-LINE 1 TL_ROWGO C! THEN ;
 
 \ --- steps ---
-CODE SC_CLEAR
-  ldy #$1F
-  lda #0
-l: sta SC_EVENT,y
-  sta SC_DIRTY,y
-  dey
-  bpl l
-  sta TL_OAM
-  sta TL_ROWGO
-  lda TICKS
-  ora #1
-  sta SC_SEED
-  rts
-END-CODE
+: SC_CLEAR
+  0 SC_EVENT 20 TL_FILL 0 SC_DIRTY 20 TL_FILL
+  0 TL_OAM C! 0 TL_ROWGO C! TICKS C@ 1 OR SC_SEED C! ;
 BESTS 5 + CONSTANT BEST_KILLS
-BESTS 6 + CONSTANT BEST_KILLS_HI
 BESTS 7 + CONSTANT BEST_SAVES
-BESTS 8 + CONSTANT BEST_SAVES_HI
 SC_PRIZES 2 + CONSTANT CUP_KILLS
 SC_PRIZES 3 + CONSTANT CUP_SAVES
-CODE CUP_MONEY
-  ldx #0
-money: lda BESTS       \ 50000 = C350, 100000 = 186A0, 200000 = 30D40
-  cmp lows,x
-  lda BESTS+1
-  sbc mids,x
-  lda BESTS+2
-  sbc highs,x
-  bcc m
-  inx
-  cpx #3
-  bne money
-m: stx SC_PRIZES
-  rts
-lows: .byte $50 $A0 $40
-mids: .byte $C3 $86 $0D
-highs: .byte 0 1 3
-END-CODE
-CODE CUP_TIME \ 600 seconds are gold, 720 silver, below 960 bronze
-  ldy #0
-  lda BESTS+3
-  ora BESTS+4
-  beq u
-time: lda BESTS+3
-  cmp ltimes,y
-  lda BESTS+4
-  sbc htimes,y
-  bcs u
-  iny
-  cpy #3
-  bne time
-u: sty SC_PRIZES+1
-  rts
-ltimes: .byte $C0 $D1 $59
-htimes: .byte 3 2 2
-END-CODE
-CODE SC_CUPS
-  .fast CUPS cups.fth rts   \ the rule: forth/stitch/cups.fth
-END-CODE
-CODE SC_GIVE \ the cups, oHighscores.gml 34-105
-  stx TL_X
-  jsr SC_CUPS
-  ldx TL_X
-  rts
-END-CODE
+: SC-MONEY-AT-LEAST? ( low high -- f )
+  BESTS 2 + C@ 2DUP = IF 2DROP BESTS @ ELSE ROT DROP THEN SWAP U< 0= ;
+: CUP_MONEY
+  D40 3 SC-MONEY-AT-LEAST? IF 3 ELSE
+    86A0 1 SC-MONEY-AT-LEAST? IF 2 ELSE
+      C350 0 SC-MONEY-AT-LEAST? IF 1 ELSE 0 THEN
+    THEN
+  THEN SC_PRIZES C! ;
+: CUP_TIME
+  BESTS 3 + @ DUP IF
+    DUP 259 U< IF DROP 3 ELSE DUP 2D1 U< IF DROP 2 ELSE 3C0 U< 1 AND THEN THEN
+  THEN SC_PRIZES 1+ C! ;
+: SC-CUP ( count bronze silver gold -- cup )
+  >R >R 2DUP U< IF R> R> 2DROP 2DROP 0 EXIT THEN
+  DROP
+  DUP R> U< IF R> 2DROP 1 EXIT THEN
+  R> U< IF 2 ELSE 3 THEN ;
+: SC_SAVE_CUP  BEST_SAVES @ 4 6 8 SC-CUP CUP_SAVES C! ;
+: SC-RECORD-CUPS
+  BEST_KILLS @ 50 64 78 SC-CUP CUP_KILLS C! SC_SAVE_CUP ;
+: SC_GIVE  CUP_MONEY CUP_TIME SC-RECORD-CUPS ;
 CODE SC_SHAKES \ oHighscores 3_0: every second step 1-8 lines up
-  ldy #0
-  lda SC_SHAKE
-  beq set
-  dec SC_SHAKE
-  lda SC_ODD
-  eor #1
-  sta SC_ODD
-  bne set
-  lda SC_SEED
-  asl a
-  bcc n
-  eor #$1D
-n: sta SC_SEED
-  and #7
-  tay
-  iny
-set: sty SC_SCROLL
-  tya
-  clc
-  adc #24
-  sta CAMY
-  rts
+  .fast SCORES-SHAKE screens-scores.fth rts
 END-CODE
-CODE SC_ON ( -- f ) \ the block is on the button
-  dex
-  dex
-  ldy #0
-  lda H_BLOCKS
-  sec
-  sbc #163
-  cmp #27
-  bcs no
-  iny
-no: sty 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
-CODE SC_PRESSED ( -- f ) \ a step on the button: true when it works. No cups any more
-  dex
-  dex
-  ldy #0
-  sty SC_PRIZES
-  sty SC_PRIZES+1
-  sty SC_PRIZES+2
-  sty SC_PRIZES+3
-  lda SC_COUNTER
-  beq no
-  dec SC_COUNTER
-  lda SC_COUNTER
-  cmp #1
-  bne no
-  iny
-no: sty 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
+: SC_ON ( -- f )  H_BLOCKS C@ A3 - 1B U< 1 AND ;
+: SC_PRESSED ( -- f )
+  0 SC_PRIZES ! 0 CUP_KILLS !
+  SC_COUNTER C@ DUP IF 1- DUP SC_COUNTER C! THEN 1 = 1 AND ;
 : SC-BUTTON \ oButtonHighscore 3_0
   SC_ON DUP SC_PUSHED C@ = 0= IF
     DUP SC_PUSHED C! 1 19 SC_MARK 4 18 SC_MARK
     DUP IF 14 SC_COUNTER C! 1A EFFECT THEN
   THEN
   IF SC_PRESSED IF SV_NONE SV-SAVE 3C SC_SHAKE C! 21 EFFECT 4 14 SC_MARK THEN THEN ;
-CODE SC_SHOWS ( -- mask )
-  stx TL_X
-  .fast ROOM-SHOWS scroom.fth ldx TL_X   \ the rule: forth/stitch/scroom.fth
-  dex
-  dex
-  lda GTMP
-  sta 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
+: SC_SHOWS ( -- mask )
+  H_Y C@ DUP 9C U< IF
+    DUP 40 U< IF DROP 2 ELSE DUP 60 U< IF DROP 4 ELSE
+      80 U< IF 8 ELSE PRIZE_ALL C@ 3 = IF 80 ELSE 10 THEN THEN
+    THEN THEN
+  ELSE
+    DROP BESTS D + @ IF 21 ELSE 1 THEN
+    SC_PUSHED C@ 0= H_BLOCKS C@ 71 U< 0= AND IF 40 OR THEN
+  THEN DUP GTMP C! ;
 : SC-SHOWS \ lines that say something else now
   SC_SHOWS DUP SC_MASK C@ 2DUP = IF 2DROP DROP ELSE
     2DUP 40 AND SWAP 40 AND = 0= IF 1B 1B SC_MARK THEN
@@ -606,7 +247,7 @@ SHOW
     WISH @ IF 2 SC_EVENT C! THEN
   SC_EVENT C@ UNTIL
   SC-LEAVE ;
-: SCORES-MAIN ( n -- )
+LIST: SCORES-MAIN ( n -- )
   SCORES_BANK MOBS_HOME C!
   DUP 5 = IF DROP 3 SCORE-ROOM ELSE
   DUP 4 = IF DROP SV-SAVE ELSE

@@ -82,7 +82,7 @@ CODE WHOLE-SPRITES \ the windows as they are at first, in one piece. Before COPY
   sta $5127
   rts
 END-CODE
-: CURTAIN ( -- ) \ black, and the engine asleep
+LIST: CURTAIN ( -- ) \ black, and the engine asleep
   0 LOADMASK !  1 LOADING !  WAIT-TICK WAIT-TICK ;
 CODE STILL-SPRITES ( -- ) \ the notice and game-over screens have no sprites
   stx XSAVE
@@ -96,7 +96,7 @@ CODE STILL-SPRITES ( -- ) \ the notice and game-over screens have no sprites
   ldx #0
   jmp HIDE_OAM_TAIL
 END-CODE
-: PICTURE ( n -- )
+LIST: PICTURE ( n -- )
   WHOLE-SPRITES DUP COPY-SCREEN  DUP 3 = IF 3 MORE THEN WAIT-TICK PALETTE PLAIN-MODE
   STILL-SPRITES  3 = IF 4 MORE THEN
   1E LOADMASK ! WAIT-TICK ;
@@ -126,33 +126,9 @@ n: dex
   rts
 most: .byte $A0 1 $51 1 $60 1 $30 1   \ 416 337 352 304
 END-CODE
-CODE START-CELL ( -- x y ) \ middle of the entrance
-  dex
-  dex
-  dex
-  dex
-  ldy #1
-  jsr one
-  inx
-  inx
-  ldy #0
-  jsr one
-  dex
-  dex
-  rts
-one: lda HSTART,y
-  sty TEMP
-  ldy #0
-  sty 1,x
-  .rep 4
-  asl a
-  rol 1,x
-  .end
-  ora #8
-  ldy TEMP
-  sta 0,x
-  rts
-END-CODE
+LIST: ENTRY-MIDDLE ( cell -- pixel ) DUP + DUP + DUP + DUP + 8 + ;
+: START-CELL ( -- x y ) \ middle of the entrance
+  HSTART C@ ENTRY-MIDDLE  HSTART 1+ C@ ENTRY-MIDDLE  0 TEMP C! ;
 CODE FIND-HEADS \ the idol's and Kali's, which are too big for the background; hers is one of three
   stx GSAVE
   lda #<THINGS
@@ -210,39 +186,12 @@ x: sta XCOUNTS,y
   rts
 END-CODE
 CODE NEW-GAME
-  ldy #$5F
+  .fast CLEAR-RUN gameb-levels.fth ldy #$5F
   lda #0
-  sta KALI_DARK        \ the rooms of the scores and the title use DRAW-SPRITES too: DARKER must not wish for
-  sta L_ENABLED        \ another light there
-  sta BALLS            \ and in those rooms he is not chained to anything
-  sta DEFILED          \ a new game starts with no altars destroyed
-  sta H_GEAR_LO
-  sta H_GEAR_HI
-  sta HUD_RELICS
-  sta KAPALA_BLOOD
-  sta KILLSUM          \ and what totals.fth counts
-  sta KILLSUM+1
-  sta SAVESUM
-  sta SAVESUM+1
-  sta SHORTCUT
 l: sta BOMBS,y
   dey
   bpl l
-  lda #4
-  sta LIFE
-  sta BOMBS
-  sta ROPES
-  lda HHERO
-  cmp #2
-  bne clear
-  sta LIFE             \ scrClearGlobals: the Tunnel Man starts with two hearts and no bombs or ropes
-  lda #0
-  sta BOMBS
-  sta ROPES
-clear: lda #0
-  sta IG_ARROWS
-  sta IG_ARROWS+1
-  rts
+  .fast STARTING-SUPPLIES gameb-levels.fth rts
 END-CODE
 CODE PICK-PALETTE \ PTR points to 32 bytes in the level's data bank during SETUP
   lda HFLAGS
@@ -322,55 +271,14 @@ CODE NEW_SEED \ steps by a constant and stirs in the time
   rts
 END-CODE
 CODE NEW-CAVE
-  lda WEB_LEVEL        \ a boot request already supplied HEAD and GEN_STATE
-  beq normal
-  cmp #$60
-  bcs normal
-  lda #WEB_PRACTICE
-  sta WEB_LEVEL
-  bne reset
-normal: jsr NEW_SEED
-  lda #0
-  sta GEN_STATE
-reset: lda #1
-  sta HLEVEL
-  lsr a
-  sta HSTATE
-  sta WANTED
-  sta DEFILED
-  sta KALI_FAVOR
-  sta KALI_FAVOR+1
-  sta KALI_GIFT
-  sta KALI_SEEN
-  rts
+  .fast NEW-CAVE-STATE gameb-levels.fth rts
 END-CODE
-CODE SHORTCUT-LEVEL ( level or tutorial -- )
-  lda 0,x
-  inx
-  inx
-  cmp #WEB_TUTORIAL
-  beq practice
-  sta HLEVEL
-  lda #1
-  sta SHORTCUT
-  lda #3
-  bne wish
-practice: lda #9
-wish: sta WISH
-  lda #0
-  sta WISH+1
-  rts
-END-CODE
-: START-SHORTCUT ( level -- )
+LIST: SHORTCUT-LEVEL ( level or tutorial -- )
+  FF AND DUP WEB_TUTORIAL = IF DROP 9 ELSE HLEVEL C! 1 SHORTCUT C! 3 THEN WISH ! ;
+LIST: START-SHORTCUT ( level -- )
   NEW-GAME NEW-CAVE SHORTCUT-LEVEL ;
-CODE PRACTICE_LOAD_STATE
-  lda #0
-  sta HLEVEL
-  lda #$FF
-  sta PRACTICE_ZONE
-  rts
-END-CODE
-: PRACTICE-MAP
+LIST: PRACTICE_LOAD_STATE  0 HLEVEL C! FF PRACTICE_ZONE C! ;
+LIST: PRACTICE-MAP
   PRACTICE_FRESH C@ IF 4 SCORES THEN
   MINES-FLAGS PRACTICE_LOAD_STATE ['] TITLE_DOOR PRACTICE_BANK WITH-BANK ;
 : GRANT ( wish -- )
@@ -380,79 +288,42 @@ END-CODE
   ELSE DUP 9 = IF NEW-GAME NEW-CAVE PRACTICE-MAP
     ELSE DUP 2 = IF NEW-GAME NEW-CAVE THEN NEW-MAP THEN THEN
   AREA-SOUND VIEW ;
-CODE WEB-REQUEST ( -- destination | 0 ) \ bits 0-4: level or tutorial, bits 5-6: hero
-  ldy #0
-  lda WEB_LEVEL
-  cmp #$60
-  bcs done
-  and #$1F
-  beq done
-  cmp #WEB_TUTORIAL+1
-  bcs done
-  tay
+CODE WEB_REQUEST_HERO \ read the hero bits only for an accepted request
   lda WEB_LEVEL
   .rep 5
   lsr a
   .end
   sta HHERO
-done:
-  dex
-  dex
-  sty 0,x
-  lda #0
-  sta 1,x
   rts
 END-CODE
-CODE WEB-NOTICE
-  lda #WEB_READY
-  sta WEB_LEVEL
-  rts
-END-CODE
-CODE WEB-CLOSE
-  lda #0
-  sta WEB_LEVEL
-  rts
-END-CODE
+LIST: WEB-REQUEST ( -- destination | 0 ) \ bits 0-4: level or tutorial, bits 5-6: hero
+  WEB_LEVEL C@ DUP 60 U< 0= IF DROP 0 EXIT THEN
+  1F AND DUP 1- WEB_TUTORIAL U< 0= IF DROP 0 EXIT THEN
+  WEB_REQUEST_HERO ;
+LIST: WEB-NOTICE  WEB_READY WEB_LEVEL C! ;
+LIST: WEB-CLOSE  0 WEB_LEVEL C! ;
 : WAIT-START ( -- ) \ or a wish of a test or the browser
   FF OLDPAD C!  BEGIN WAIT-TICK PRESSED 90 AND WISH @ OR UNTIL ;
-: WEB-RECORDS
+LIST: WEB-RECORDS
   WEB_LEVEL C@ WEB_PRACTICE = IF 1 SCORES THEN ;
-CODE TITLE_START_EVENT ( event -- event handled )
-  dex
-  dex
-  ldy #0
-  lda 2,x
-  cmp #9
-  beq practice
-  cmp #1
-  bne no
-  lda PRACTICE_FRESH
-  bne practice
-  lda #2
-  bne wish
-practice: lda #9
-wish: sta WISH
-  iny
-no: sty 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
-: TITLES ( start -- ) \ the title room, with the scores behind their door, until a game begins. From the scores he comes back through their door
+LIST: TITLE_START_EVENT ( event -- event handled )
+  DUP FF AND DUP 9 = IF DROP 9 WISH C! 1 EXIT THEN
+  1 = IF PRACTICE_FRESH C@ IF 9 ELSE 2 THEN WISH C! 1 ELSE 0 THEN ;
+LIST: TITLES ( start -- ) \ the title room, with the scores behind their door, until a game begins. From the scores he comes back through their door
   WEB-RECORDS
   BEGIN 0 USE-AREA TITLE-ROOM DUP 2 = IF 0 USE-AREA 5 SCORES THEN DUP 6 = IF 0 USE-AREA 1 CREDITS THEN DUP 2 = OVER 6 = OR WHILE 2 = 4 AND REPEAT MUSIC_STOP
   WISH @ IF DROP ELSE
     WEB-RECORDS WEB-CLOSE
     TITLE_START_EVENT IF DROP ELSE 2 - 4 * 1+ START-SHORTCUT THEN
   THEN ;
-: PRACTICE-TITLE
+LIST: PRACTICE-TITLE
   0 WISH !  START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP NEW-GAME
   1 HLEVEL C!  3 TITLES ;
-: GAME-OVER
+LIST: GAME-OVER
   START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 0 USE-AREA 2 SCORES 3 PICTURE WAIT-START \ his score is kept before anything is shown
   WISH @ 0= IF CURTAIN NEW-GAME 0 USE-AREA 0 SCORES 4 TITLES THEN ;
 
-: THE-END \ Olmec's exit. The game is kept before the credits run
+LIST: THE-END \ Olmec's exit. The game is kept before the credits run
   START_BANK MOBS_HOME C! CURTAIN MUSIC_STOP 0 USE-AREA ENDING 0 USE-AREA 3 SCORES 0 USE-AREA 0 CREDITS
   WISH @ 0= IF NEW-GAME 0 USE-AREA 0 SCORES 4 TITLES THEN ;
 
@@ -473,7 +344,7 @@ SHOW
   0 LOADMASK ! 1 LOADING ! WAIT-TICK SCREEN-IN
   0 OAMREADY C! RESTORE-SPRITES DRAW-SPRITES
   WAIT-TICK SEND 0 LOADING ! WAIT-READY 1 ATOMIC ! ;
-: PAUSE-PAGE \ then wish 6 draws the level again, from the list that DARKER has kept, 2 makes a new cave
+LIST: PAUSE-PAGE \ then wish 6 draws the level again, from the list that DARKER has kept, 2 makes a new cave
   START_BANK MOBS_HOME C! CURTAIN ['] TITLE_DOOR PAUSE_BANK WITH-BANK
   DUP 4 = IF DROP 0 WISH ! MUSIC_STOP NEW-GAME 0 USE-AREA 0 TITLES EXIT THEN
   2 = IF 2 ELSE 6 THEN WISH !  COLD_BANK MOBS_HOME C! ;
@@ -491,7 +362,7 @@ END-CODE
   HLEVEL C@ 10 = WHILE 5 AREA-WORK REPEAT ; \ level 16 is played in its own bank, game-olmec.fth
 \ The first seed is what RAM holds at power-on, not set by anyone on purpose, with the number of frames until START
 \ stirred in: RAM is the same every time in many emulators, the moment of the button is not.
-: START-GAME
+LIST: START-GAME
   0 OLMEC_RASTER C! \ Olmec's raster hook is armed only by the last room
   POWER-UP COLD CLEAR-RAM START_BANK MOBS_HOME C! HOME  0 USE-AREA  0 HFLAGS C!
   0 HUDGO C!  0 TSHOWN C!  SOUND-ON  ['] EVERY-PICTURE NMI-HOOK!

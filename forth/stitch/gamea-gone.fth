@@ -1,0 +1,9 @@
+\ A keeper who drops his things makes the items look again.
+BFIELD OANIM  BVAR ITEM_EPOCH
+PRIM GONE A-
+: NOTE-GONE
+  OTYPE C@ IF
+    OTYPE C@ T_SHOPKEEPER = IF ITEM_EPOCH C@ 1+ ITEM_EPOCH C! THEN
+  ELSE
+    OANIM C@ IF OANIM C@ GONE THEN
+  THEN ;

@@ -323,29 +323,23 @@ a1: jmp GB_GONE_1
 a2: jmp GB_GONE_2
 a4: jmp GB_GONE_4
 END-CODE
-CODE GB_NEWONES \ before MOBS-NEW and MOBS-STEP: new creatures of ours into the order, before those of the mines
-  lda CREATURE_EPOCH
-  cmp GB_EPOCH
-  beq no
-  lda #$A8             \ AREA_NEW
+6799 CONSTANT AFMEN   \ cavemen in the ice, area-cold.fth
+67A3 CONSTANT AFEPOCH
+CODE GB_AREA_NEW
+  lda #$A8
   ldy #$F3
   jmp IG_FAR
-no: rts
 END-CODE
-CODE GB_BEFORE \ early in a step, when all cells of the last one are changed
-  jsr GB_NEWONES
-  lda AREA_NUMBER
-  cmp #2
-  bne no
-  lda $6799            \ AFMEN of area-cold.fth: cavemen in the ice
-  beq no
-  lda GRID_EPOCH
-  cmp $67A3            \ AFEPOCH
-  beq no
-  lda #$AD             \ ATHAWS
+CODE GB_NEWONES \ before MOBS-NEW and MOBS-STEP
+  .fast NEW-ONES gameb-beasts.fth rts
+END-CODE
+CODE GB_THAW
+  lda #$AD            \ ATHAWS
   ldy #$E4
   jmp IG_FAR
-no: rts
+END-CODE
+CODE GB_BEFORE \ early in a step, when all cells of the last one are changed
+  .fast BEFORE-MOTION gameb-beasts.fth rts
 END-CODE
 \ The ice caves have no floor. Creatures and push blocks that have left the room are gone and nobody's kill (oEnemy.gml and oPushBlock.gml,
 \ event 7_0). Things and the damsel stay where they are, as in the original: under the picture, asleep.
@@ -957,61 +951,16 @@ CODE GB_FIRE \ X stays. The effect pool decides whether there is room.
   jmp IG_FAR
 END-CODE
 CODE GB_LAVA_BODY \ keep a body without adding a kill, oDamsel 3_0 and oEnemy 3_0. X stays
-  jsr GB_FIRE
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYH,x
-  lda #26
-  sta OVYL,x
-  lda #99
-  sta OXF,x
-  lda OTIMERH,x        \ CWAIT bit 7 marks a body that need not be counted again
-  ora #$80
-  sta OTIMERH,x
-  rts
+  .fast LAVA-BODY gameb-beasts.fth rts
 END-CODE
 CODE GB_BURNS \ A = GB_SORT of the enemy in slot X. X stays
   sta GB_WHAT
-  and #$10
-  beq narrow
-  ldy #16
-  lda #30
-  bne feet
-narrow: ldy #8
-  lda #14
-feet: sty GB_DX
-  jsr GB_WET
-  bcc out
-  jsr GB_NEAR
-  bcc out
-  cpx HELD
-  beq out
-  lda GB_WHAT          \ all but men are gone at once, nobody's kill
-  and #8
-  beq under
-  lda #$FF
-  jsr GB_WET
-  bcs under
-  lda OXF,x
-  asl a                \ standing, walking or attacking: oShopkeeper.gml 120
-  bmi sinks
-  lda #$FC
+  .fast BURN-IN-LAVA gameb-beasts.fth rts
+keeper_lava: lda #$FC
   ldy #$AE
-  jsr IG_FAR
-sinks: lda #0          \ he is dead and sinks
-  sta OHP,x
-  jmp GB_LAVA_BODY
-under: jsr GB_FIRE
-  lda #$FF             \ as MREMOVE
-  sta OTYPE,x
-  lda #0
-  sta OFL,x
-  sta GB_LEFT
-  inc GB_LEFT
-  lda #32       \ a picture that GONE of game-gone.fth does not count
-  sta OANIM,x
-out: rts
+  jmp IG_FAR
+slot_unheld: cpx HELD
+  rts
 END-CODE
 CODE GB_TWENTY \ carry set: a step in which all in the lava sinks by a pixel, one of 20, as 0.05 a step. X stays
   lda H_TIME
@@ -1216,82 +1165,18 @@ out: rts
 END-CODE
 CODE GB_SINKS \ A = GB_SORT of the thing in slot X, that is awake: in lava it stands still and sinks, 5 under the surface it is gone. X stays
   sta GB_WHAT
-  lda #0
-  sta GB_DX
-  lda GB_WHAT
-  and #$20
-  bne lady
-  lda #3
-  jsr GB_WET
-  bcc out
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  jsr GB_TWENTY
-  bcc deep
-  inc OYL,x
-  bne deep
-  inc OYH,x
-deep: lda #$FB
-  jsr GB_WET
-  bcc out
-  lda GB_WHAT
-  and #$40
-  bne out
-  lda GB_WHAT
-  and #4
-  bne bomb
-  lda OSTATUS,x
-  ora #$80
-  sta OSTATUS,x
-  lda #1
-  ora IG_REMOVED
-  sta IG_REMOVED
-out: rts
-bomb: lda OTIMERL,x    \ one that is lit bursts in its next step
-  ora OTIMERH,x
-  beq out
-  jsr GB_FIRE
-  lda #1
-  sta OTIMERL,x
-  lda #0
-  sta OTIMERH,x
-  rts
-lady: lda #6
-  jsr GB_WET
-  bcc out
-  lda OHP,x            \ oDamsel.gml:128-141: keep the damage that already killed her
-  bmi sinking
-  lda #0
-  sta OHP,x
-sinking: jmp GB_LAVA_BODY
+  .fast SINK-IN-LAVA gameb-beasts.fth rts
 END-CODE
 68B4 CONSTANT M_TRAP_BLOCKS \ 18 block records, only in temple levels
 6899 CONSTANT M_TRAP_BYTES  \ size of the last block list, FF means unknown
 68A2 CONSTANT M_TRAP_STATE
 70D9 CONSTANT MDIRTY   \ mobs.fth
 CODE GB_TRAP_GRID \ record whether the temple creature grid needs rebuilding
-  lda #0
-  sta M_TRAP_STATE
-  lda MDIRTY
-  cmp #1
-  bne out
-  lda H_BLOCKCOUNT
-  cmp #19
-  bcc fit
-  lda #$FF
-  sta M_TRAP_BYTES
-out: rts
-fit: asl a
-  asl a
-  sta GB_AT
-  cmp M_TRAP_BYTES
-  bne save
+  .fast TRAP-GRID-STATE gameb-beasts.fth rts
+same_trap_grid:
   ldx #0
 loop: cpx GB_AT
-  bcs same
+  bcs matched
   lda H_BLOCKS,x
   ora H_BLOCKS+2,x
   and #15
@@ -1299,32 +1184,30 @@ loop: cpx GB_AT
   .rep 4
   lda H_BLOCKS+I,x
   cmp M_TRAP_BLOCKS+I,x
-  bne save
+  bne changed
   .end
   beq next
 off: lda M_TRAP_BLOCKS,x
   ora M_TRAP_BLOCKS+2,x
   and #15
-  beq save
+  beq changed
 next:
   .rep 4
   inx
   .end
   bne loop
-same: lda #2
-  sta M_TRAP_STATE
+matched: sec
   rts
-save: ldx GB_AT
-  stx M_TRAP_BYTES
+changed: clc
+  rts
+copy_trap_grid: ldx GB_AT
   dex
   bmi done
 copy: lda H_BLOCKS,x
   sta M_TRAP_BLOCKS,x
   dex
   bpl copy
-done: lda #1
-  sta M_TRAP_STATE
-  rts
+done: rts
 END-CODE
 CODE GB_FIRST \ before MOBS-STEP
   jsr GB_NEWONES
@@ -1508,25 +1391,15 @@ END-CODE
 CODE GB_EYE \ the eye blinks near the black market's door, the faster the nearer: oGame.gml 2_2 and 3_0. X does not stay. As udjat() of reference/area-jungle.js
   .fast EYE-BLINKS eyeblinks.fth rts   \ the rule: forth/stitch/eyeblinks.fth
 END-CODE
+XCOUNTS GB_MANTRAPS + CONSTANT GB_TRAP_KILLS
 CODE GB_AFTER \ behind MOBS-STEP: who fell out of the room is gone, stunned ones that fly hit others
   txa
   pha
   asl GB_FLUNG
   bcc kept
   jsr GB_THEFT
-kept: lda GB_FLUNG
-  bpl alive
-  inc ITEM_EPOCH       \ a man trap died with a shopkeeper in it: he is there again in its slot
-  inc XCOUNTS+GB_MANTRAPS
-  bne alive
-  dec XCOUNTS+GB_MANTRAPS
-alive: lda GB_FLUNG
-  and #$7F
-  beq still
-  jsr GB_UNREST
-still: lda #0
-  sta GB_FLUNG
-  jsr GB_FALLEN
+kept:
+  .fast RELEASED-THINGS gameb-beasts.fth jsr GB_FALLEN
   jsr GB_LAVAS
   lda AREA_NUMBER
   cmp #2
@@ -1647,53 +1520,10 @@ CODE GB_TRAP \ X = slot of a creature of types 85-DF: its box for TTEST of mobs-
 none: sec
   rts
 END-CODE
+THINGS CONSTANT GB_THINGS
+PTR 1 + CONSTANT GB_PTR_HIGH
 CODE GB_WAYS \ the second way out; and ankh and crown get the numbers that they have in play. X stays
-  lda #0
-  sta EXIT2_V
-  sta EXIT2_R
-  lda #<THINGS
-  sta PTR
-  lda #>THINGS
-  sta PTR+1
-thing: ldy #0
-  lda (PTR),y
-  beq walls
-  ldy #$FE
-  cmp #GB_CROWN
-  beq own
-  iny
-  cmp #GB_ANKH
-  beq own
-  cmp #GB_XMARKET
-  beq market
-  cmp #GB_COVERED      \ the gold door behind a smash trap
-  bne next
-  ldy #3
-  lda (PTR),y
-  cmp #GB_GOLDDOOR
-  bne next
-  lda #$88
-  bne door
-own: tya
-  ldy #0
-  sta (PTR),y
-  jmp next
-market: lda #$82
-door: sta EXIT2_V
-  ldy #1
-  lda (PTR),y
-  sta EXIT2_C
-  iny
-  lda (PTR),y
-  sta EXIT2_R
-next: clc
-  lda PTR
-  adc #4
-  sta PTR
-  bcc thing
-  inc PTR+1
-  bne thing
-walls: lda GEN_FLAGS+1
+  .fast LEVEL-EXITS gameb-beasts.fth lda GEN_FLAGS+1
   and #1
   beq done
   lda EXIT2_V
@@ -1718,13 +1548,7 @@ done: rts
 END-CODE
 CODE GB_INIT \ a new level, after MOBS-INIT
   jsr GB_WAYS
-  lda HUD_RELICS
-  and #$FE
-  sta HUD_RELICS
-  lda #0
-  sta GB_FLUNG
-  sta GB_EYETIME
-  ldy #0               \ the generator has used 66E8-67FC
+  .fast INIT-LEVEL-BEASTS gameb-beasts.fth ldy #0
   tya
 l: sta $66E8,y
   iny

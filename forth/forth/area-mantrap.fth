@@ -104,18 +104,7 @@ taken: ldx MSX
   eor #$FF
   and MKGUN
   sta MKGUN
-  lda #MT_SHOPKEEPER
-  sta OTYPE,x
-  lda #$0A             \ awake from the next step on
-  sta OFL,x
-  lda #$FF
-  sta OSOURCE,x
-  lda #20
-  sta OHP,x
-  lda #2
-  sta MSTAT,x
-  sta OSTATUS,x
-  rts
+  .fast RELEASE-SHOPKEEPER areas-events.fth rts
 END-CODE
 CODE ASTUNOVER \ A = 0: not in his hands. Carry set: the trap is gone
   sta MSGX
@@ -466,9 +455,7 @@ CODE ATRAP_OFFER
   .end
 END-CODE
 CODE ATRAP_LATE
-  jsr ACONTACT_RANDOM_IN
-  jsr ATRAP_RESTORE
-  jmp ACONTACT_RANDOM_OUT
+  .fast TRAP-LATE areas-steps.fth rts
 END-CODE
 CODE ATRAPDIES \ who was in it comes out
   ldy AREC

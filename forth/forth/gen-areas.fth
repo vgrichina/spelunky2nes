@@ -676,21 +676,7 @@ CODE SEEDED
 z: sta $00A0,y
   dey
   bne z
-  sta WX
-  sta WBLK
-  sta TEMPLES
-  sta WATERS
-  sta SHOPSET
-  sta BROKEN
-  sta IDOLS
-  sta GENM
-  sta MCH
-  sta TOPEND
-  sta HFLAGS2
-  sta HFLAGS3
-  sta HFLAGS
-  sta HSHOP
-  ldy #3
+  .fast RESET-AREA-FLAGS engine-gen-area.fth ldy #3
 f: sta PATH5,y
   dey
   bpl f
@@ -702,13 +688,7 @@ p: sta PATH,y
 m: sta MASKS,y
   dey
   bpl m
-  lda #$FF
-  sta TOPS
-  sta KALIR
-  sta DOORC
-  sta DOORR
-  sta MOAIR
-  jsr SEED
+  .fast RESET-AREA-MARKERS engine-gen-area.fth jsr SEED
   lda #<GLIST
   sta LISTP
   lda #>GLIST

@@ -11,29 +11,12 @@ HIDE
 32 CONSTANT PG_ALONE     \ SELECT went down here: 1, and nothing with it yet, 2
 33 CONSTANT PG_HELD      \ pictures for which B or A is down with it
 34 CONSTANT PG_WHICH
-CODE PG_BEGIN \ the screen is off. Lines 4-29 empty, all in the letters' colour, no sprites but the mines' heart
+: PG-HUD-COPY ( src dst -- )
+  19 FOR
+    R@ 1- >R OVER R@ + C@ OVER R> + C!
+  NEXT 2DROP ;
+CODE PG_BLANK
   stx XSAVE
-  lda #2
-  sta $5104
-  ldy #24
-k: lda HUDBUF,y
-  sta PG_KEEP,y
-  dey
-  bpl k
-  lda HUDN
-  sta PG_KEEP+25
-  ldy #3
-g: lda GMIN,y
-  sta PG_KEEP+26,y
-  dey
-  bpl g
-  lda #0
-  sta HUDN
-  sta OAMREADY         \ what the last step has drawn is sent again when the level comes back
-  lda #$55
-  sta $5105
-  lda SPRITE_WINDOW
-  sta $512B
   lda #$20
   sta $2006
   lda #$80
@@ -71,6 +54,11 @@ s: sta $2004
   ldx XSAVE
   rts
 END-CODE
+: PG_BEGIN
+  2 5104 C! HUDBUF PG_KEEP PG-HUD-COPY
+  HUDN C@ PG_KEEP 19 + C! GMIN @ PG_KEEP 1A + ! GMIN 2 + @ PG_KEEP 1C + !
+  0 HUDN C! 0 OAMREADY C! 55 5105 C! SPRITE_WINDOW C@ 512B C!
+  PG_BLANK ;
 CODE PG_AT ( place -- ) \ in the name table
   lda 1,x
   ora #$20
@@ -79,18 +67,6 @@ CODE PG_AT ( place -- ) \ in the name table
   sta $2006
   inx
   inx
-  rts
-END-CODE
-CODE PG_FLUSH \ the letters of game-text.fth
-  ldy #0
-l: cpy HUDN
-  bcs end
-  lda HUDBUF,y
-  sta $2007
-  iny
-  bne l
-end: lda #0
-  sta HUDN
   rts
 END-CODE
 CODE PG_TEXT ( a n -- )
@@ -112,214 +88,46 @@ end: inx
   inx
   rts
 END-CODE
-CODE PG_DEPTH \ hundredths of a foot: 17480 a level, 34 a pixel from his feet up. "523.47", as the original's string() writes it
-  stx GSAVE
-  clc                  \ y + 8
-  lda H_Y
-  adc #8
-  sta N0
-  lda H_Y+1
-  adc #0
-  sta N0+1
-  lda #0
-  sta N0+2
-  asl N0               \ twice
-  rol N0+1
-  lda N0
-  sta TEMP
-  lda N0+1
-  sta TEMP+1
-  ldy #4               \ and 32 times
-t: asl N0
-  rol N0+1
-  rol N0+2
-  dey
-  bne t
-  clc
-  lda N0
-  adc TEMP
-  sta N0
-  lda N0+1
-  adc TEMP+1
-  sta N0+1
-  bcc none
-  inc N0+2
-none: ldy HLEVEL
-l: dey
-  beq all
-  clc
-  lda N0
-  adc #$48
-  sta N0
-  lda N0+1
-  adc #$44
-  sta N0+1
-  bcc l
-  inc N0+2
-  bne l
-all: ldy HUDN
-  jsr DIGITS
-  lda HUDBUF-1,y
-  sta HUDBUF,y
-  lda HUDBUF-2,y
-  sta HUDBUF-1,y
-  lda #$2E
-  sta HUDBUF-2,y
-  iny
-  sty HUDN
-  ldx GSAVE
-  rts
+: PG_FLUSH  HUDBUF HUDN C@ PG_TEXT 0 HUDN C! ;
+: PG_DEPTH \ hundredths of a foot, with two digits after the point
+  H_Y @ 8 + DUP + 11 UM*
+  HLEVEL C@ 1- FF AND 4448 UM* ROT + >R
+  OVER + DUP ROT U< R> SWAP -
+  N0 2 + C! N0 ! PUT_DIGITS
+  HUDN C@ HUDBUF +
+  DUP 1- C@ OVER C!
+  DUP 2 - C@ OVER 1- C!
+  2E SWAP 2 - C! HUDN C@ 1+ HUDN C! ;
+: PG_KILLS ( -- n )  READ-KILLS ;
+: PG-HEX ( nibble -- )  DUP A U< IF 30 ELSE 37 THEN + PUTC ;
+: PG_SEED
+  4 FOR
+    R@ 1- HEAD + C@ DUP 1000 UM* NIP PG-HEX F AND PG-HEX
+  NEXT ;
+: PG_SHOW
+  0 DUP 2006 C! DUP 2006 C! DUP 2005 C! DUP 2005 C! 5104 C!
+  18 LOADMASK C! ;
+CODE PG_KEYS
+  .fast PAUSE-KEYS pglook.fth rts
 END-CODE
-CODE PG_KILLS ( -- n ) \ of the whole game
-  dex
-  dex
-  lda KILLSUM
-  sta 0,x
-  lda KILLSUM+1
-  sta 1,x
-  ldy #7
-k: lda KILLS,y
-  jsr add
-  dey
-  bpl k
-  ldy #15
-m: lda XCOUNTS+3,y
-  jsr add
-  dey
-  bpl m
-  rts
-add: clc
-  adc 0,x
-  sta 0,x
-  bcc c
-  inc 1,x
-c: rts
-END-CODE
-CODE PG_SEED \ as HUD_SEED: the high end first
-  stx GSAVE
-  ldx #3
-  ldy HUDN
-s: lda HEAD,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  jsr digit
-  lda HEAD,x
-  and #15
-  jsr digit
-  dex
-  bpl s
-  sty HUDN
-  ldx GSAVE
-  rts
-digit: cmp #10
-  bcc d
-  adc #6
-d: adc #$30
-  sta HUDBUF,y
-  iny
-  rts
-END-CODE
-CODE PG_SHOW
-  lda #0
-  sta $2006
-  sta $2006
-  sta $2005
-  sta $2005
-  sta $5104            \ the letters' colours come from the name table, as in the bar
-  lda #$18
-  sta LOADMASK
-  rts
-END-CODE
-CODE PG_LOOK ( -- why ) \ until a button says something
-  dex
-  dex
-  jsr PADS
-  lda PAD
-  sta PG_LAST
-  lda #0
-  sta PG_ALONE
-  sta PG_HELD
-  sta 1,x
-loop: lda TICKS
-w: cmp TICKS
-  beq w
-  jsr PADS
-  lda PG_LAST
-  eor #$FF
-  and PAD
-  sta PG_NEW
-  lda PAD
-  sta PG_LAST
-  and #$EF             \ what is down now is no news when he goes on
-  sta IN
-  sta IG_PREV
-  and #$20
-  beq up
-  lda #$C0
-up: ora BARRED
-  and IN
-  and #$C0
-  sta BARRED
-  eor IN
-  sta H_PAD            \ the same for the hero: else he jumps when A is held
-  stx XSAVE
-  .fast PAUSE-KEYS pglook.fth ldx XSAVE   \ the rule: forth/stitch/pglook.fth
-  lda GTMP
-  cmp #$FF
-  beq again
-  sta 0,x
-  rts
-again: jmp loop
-END-CODE
-CODE PG_END \ the screen is off again
-  ldy #24
-  lda #2
-  sta $5104
-k: lda PG_KEEP,y
-  sta HUDBUF,y
-  dey
-  bpl k
-  lda PG_KEEP+25
-  sta HUDN
-  ldy #3
-g: lda PG_KEEP+26,y   \ CLOCK has added this level
-  sta GMIN,y
-  dey
-  bpl g
-  lda #$10             \ for BUTTONS, which ends the pause, even if START was only tapped
-  sta PADPRESSED
-  lda #0
-  sta PADRELEASED
-  sta PADREPEATED
-  rts
-END-CODE
-CODE PG_DIE \ oScreen.gml 80-103: thrown up the way he looks, and without life
-  lda #0
-  sta PADPRESSED
-  sta PAUSED
-  sta M_PAUSE
-  sta H_VX
-  sta H_VY
-  sta H_DEAD+1
-  sta H_STUN+1
-  lda #1
-  sta H_DEAD
-  sta H_STUN
-  lda #$FA
-  sta H_VY+1
-  ldy #3
-  lda H_FACE+1
-  bpl right
-  ldy #$FD
-right: sty H_VX+1
-  lda #$9D             \ -99
-  sta H_HP
-  lda #$FF
-  sta H_HP+1
-  rts
-END-CODE
+: PG-READ-PAD
+  PADS PG_LAST C@ INVERT PAD C@ AND PG_NEW C!
+  PAD C@ DUP PG_LAST C! EF AND DUP IN C! DUP IG_PREV C!
+  DUP 20 AND IF C0 ELSE 0 THEN BARRED C@ OR
+  OVER AND C0 AND DUP BARRED C! XOR H_PAD C! ;
+: PG_LOOK ( -- why )
+  PADS PAD C@ PG_LAST C! 0 PG_ALONE C! 0 PG_HELD C!
+  BEGIN WAIT-TICK PG-READ-PAD PG_KEYS GTMP C@ DUP FF = WHILE DROP REPEAT ;
+: PG_END
+  2 5104 C! PG_KEEP HUDBUF PG-HUD-COPY
+  PG_KEEP 19 + C@ HUDN C! PG_KEEP 1A + @ GMIN ! PG_KEEP 1C + @ GMIN 2 + !
+  10 PADPRESSED C! 0 PADRELEASED C! 0 PADREPEATED C! ;
+: PG_DIE \ thrown up the way he looks, and without life
+  0 PADPRESSED C! 0 PAUSED C! 0 M_PAUSE C!
+  0 H_VX C! 0 H_VY C! 0 H_DEAD 1+ C! 0 H_STUN 1+ C!
+  1 H_DEAD C! 1 H_STUN C! FA H_VY 1+ C!
+  H_FACE @ 0< IF FD ELSE 3 THEN H_VX 1+ C!
+  -63 H_HP ! ;
 SHOW
 : PG-PAGE
   AD PG_AT S" PAUSED" PG_TEXT
@@ -333,7 +141,7 @@ SHOW
   285 PG_AT S" SEED:  " PG_TEXT PG_SEED PG_FLUSH
   302 PG_AT S" START-RETURN  SELECT-NEW CAVE" PG_TEXT
   342 PG_AT S" HOLD SELECT AND B-DIE A-QUIT" PG_TEXT ;
-: PAUSE-MAIN ( -- why )
+LIST: PAUSE-MAIN ( -- why )
   PG_BEGIN PG-PAGE PG-MORE PG_SHOW PG_LOOK  0 LOADMASK ! WAIT-TICK WAIT-TICK PG_END  DUP 3 = IF PG_DIE THEN ;
 : MAIN HOME PAUSE-MAIN ; \ only for tools/cross.js
 DECIMAL

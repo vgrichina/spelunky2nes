@@ -37,16 +37,9 @@ END-CODE
 : L-CELL
   OLMEC-CELL IF CHANGE-CELL IF OLMEC-CELL-DONE THEN ELSE 2DROP 2DROP THEN ;
 
-CODE L-WIN \ count the kill in this bank and open the door
-  lda #40
-  sta HEND
-  lda #34
-  sta HEND+1
-  inc KILLSUM
-  bne done
-  inc KILLSUM+1
-done: rts
-END-CODE
+LIST: L-WIN \ count the kill and open the door
+  $2228 HEND !  KILLSUM C@ 1+ KILLSUM C!
+  KILLSUM C@ 0= IF KILLSUM 1+ DUP C@ 1+ SWAP C! THEN ;
 
 CODE L_ROPE_WET \ rope end in slot X. Carry set in a lava cell below the surface line.
   lda OYH,x
@@ -90,36 +83,8 @@ dry: clc
   rts
 END-CODE
 
-CODE L_FRAY \ same compact rope and timer as GB_FRAYS of the Temple
-  lda OFRAME,x
-  beq out
-  jsr L_ROPE_WET
-  bcc dry
-  lda OTYPE,x
-  cmp #IT_ROPEEND
-  bne more
-  lda #IT_ROPE
-  sta OTYPE,x
-  lda #8
-  sta OSTATUS,x
-more: jsr piece
-  lda OFRAME,x
-  beq lit
-  jsr L_ROPE_WET
-  bcs more
-lit: lda #$86
-  sta OANIM,x
-  rts
-dry: lda OANIM,x
-  beq out
-  cmp #$81
-  bne count
-  lda #$88
-  sta OANIM,x
-  bne piece
-count: dec OANIM,x
-  rts
-piece: dec OFRAME,x
+CODE L_ROPE_PIECE \ shorten from below, leaving the rope's top in place
+  dec OFRAME,x
   sec
   lda OYL,x
   sbc #8
@@ -128,7 +93,10 @@ piece: dec OFRAME,x
   dec OYH,x
 same: lda #1
   sta H_COL_DIRTY
-out: rts
+  rts
+END-CODE
+CODE L_FRAY
+  .fast FRAY olmec-ropes.fth rts
 END-CODE
 
 CODE L_ROPES
@@ -254,14 +222,19 @@ DECIMAL
   SAY_CHANGES TURN_THINGS DRAW-SPRITES
   WAIT-READY L_SYNC 0 QREADY C! L-BODY PADS SEND_COMMIT L-VINES-WAIT ;
 
-: L-PLAY
-  L_LOOT L-FIGHT-INIT
-  BEGIN WISH @ 0= WHILE L-STEP REPEAT
+LIST: L-FIGHT-END
   0 OLMEC_RASTER C!
   WISH @ 1 = IF 5 WISH ! THEN START_BANK MOBS_HOME C! ;
 
+: L-PLAY
+  L_LOOT L-FIGHT-INIT
+  BEGIN WISH @ 0= WHILE L-STEP REPEAT
+  L-FIGHT-END ;
+
+LIST: L-FIRST-PICTURE L_GIVE L_NOBODY 5 TALL-CALL 0 TALL-CALL ;
+
 : OLMEC-GAME ( n -- )
   DUP 1 = IF L_TAKE THEN
-  DUP 2 = IF L_GIVE L_NOBODY 5 TALL-CALL 0 TALL-CALL THEN
+  DUP 2 = IF L-FIRST-PICTURE THEN
   3 = IF L-PLAY THEN ;
 : MAIN HOME OLMEC-GAME ; \ for tools/cross.js

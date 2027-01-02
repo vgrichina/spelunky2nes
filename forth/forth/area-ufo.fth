@@ -229,22 +229,8 @@ CODE ABEAMED \ a ray or wave meets X: 3 lives, and up
 END-CODE
 CODE ARAY \ the ray in slot X
   jsr AFLIES
-  lda OVYL,x
-  clc
-  adc #154
-  sta OVYL,x
-  lda OVYH,x
-  adc #0
-  sta OVYH,x
-  cmp #4
-  bcc v
-  bne z
-  lda OVYL,x
-  beq v
-z: lda #0
-  sta OVYL,x
-  sta OVYH,x
-v: jsr ASEEN
+  .fast RAY-FALLS areas-ufo.fth jmp seen
+seen: jsr ASEEN
   lda #$FC
   tay
   jsr APUT
@@ -424,29 +410,7 @@ CODE UFO_FIRES \ the ray, in the 32nd step of its second picture, which it has o
 no: rts
 END-CODE
 CODE UFO_CRASHES \ the wreck instead of it
-  stx AHERO
-  lda #$FF             \ its own wreck does not meet it
-  sta OTYPE,x
-  lda MXL              \ the wreck is where it was
-  sec
-  sbc #8
-  sta MXL
-  bcs m1
-  dec MXH
-m1: lda MYL
-  sec
-  sbc #8
-  sta MYL
-  bcs m2
-  dec MYH
-m2: lda #AT_WRECK
-  ldy #AP_UFOCRASH
-  jsr ABORN
-  bcc nowreck
-  jsr AWRECK
-nowreck: ldx AHERO
-  inc MFATE
-  rts
+  .fast UFO-CRASHES areas-ufo.fth rts
 END-CODE
 CODE UFO_NEAR \ carry set: he is nearer than 160. MDX, MDY = the way to him
   lda MDXL

@@ -304,14 +304,6 @@ CODE AYETI \ the rule: forth/stitch/yeti.fth
   .fast YETI yeti.fth rts
 END-CODE
 CODE AICE \ the creature in slot X. A = 0: done
-  lda OTYPE,x
-  cmp #AT_YETI
-  bne n1
-  jsr AYETI
-  lda #0
-  rts
-n1: jsr AALIEN
-  lda #0
-  rts
+  .fast ICE-STEP areas-steps.fth rts
 END-CODE
 DECIMAL

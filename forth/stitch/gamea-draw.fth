@@ -1,0 +1,23 @@
+\ Sprite positions relative to the camera.
+WVAR H_X  WVAR H_Y  WVAR CAMX  WVAR BASEY  WVAR SPRX  WVAR SPRY
+BVAR GPX
+BFIELD OXL  BFIELD OXH  BFIELD OYL  BFIELD OYH
+PAIR OX OXL OXH  PAIR OY OYL OYH
+: HERO-ON-SCREEN
+  H_X @ CAMX @ - SPRX !
+  H_Y @ BASEY @ - SPRY ! ;
+: PLACE-ON-SCREEN
+  SPRX @ CAMX @ - SPRX !
+  SPRY @ BASEY @ - SPRY ! ;
+: SLOT-ON-SCREEN
+  OX @ CAMX @ - SPRX !
+  GPX C@ IF GPX C@ SPRX +! THEN
+  OY @ BASEY @ - SPRY ! ;
+
+
+\ The jet flame is behind his shoulders.
+WVAR FX_ORIGIN  WVAR FX_ORIGIN_Y
+BVAR H_FACE_HI
+: JET-NOZZLE
+  H_FACE_HI C@ C>S 0< IF H_X @ 4 + FX_ORIGIN ! ELSE H_X @ 4 - FX_ORIGIN ! THEN
+  H_Y @ 6 + FX_ORIGIN_Y ! ;

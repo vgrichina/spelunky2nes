@@ -5,6 +5,47 @@
 \ behind their RAM: screens-ram.fth, or between-ram.fth.
 HEX
 HIDE
+CODE TL_COPY ( src dst n -- ) \ 0-255 bytes
+  lda 4,x
+  sta PTR
+  lda 5,x
+  sta PTR+1
+  lda 2,x
+  sta DEST
+  lda 3,x
+  sta DEST+1
+  ldy 0,x
+  beq done
+l: dey
+  lda (PTR),y
+  sta (DEST),y
+  tya
+  bne l
+done: txa
+  clc
+  adc #6
+  tax
+  rts
+END-CODE
+CODE TL_FILL ( c dst n -- ) \ 0-256 bytes
+  lda 2,x
+  sta DEST
+  lda 3,x
+  sta DEST+1
+  lda 0,x
+  ora 1,x
+  beq done
+  ldy 0,x
+  lda 4,x
+l: dey
+  sta (DEST),y
+  bne l
+done: txa
+  clc
+  adc #6
+  tax
+  rts
+END-CODE
 CODE TL_COLOURS \ A = darkness 0-4: every step takes one row of the colour table off
   sta TL_LEVEL
   asl a
@@ -37,29 +78,11 @@ CODE TL_DARK ( n -- )
   inx
   jmp TL_DARKER
 END-CODE
-CODE TL_FADE_OUT ( door-step -- ) \ shade the last four steps of the existing door animation
-  lda 0,x
-  inx
-  inx
-  sec
-  sbc #27
-  bcc done
-  beq done
-  jmp TL_DARKER
-done: rts
-END-CODE
+: TL_FADE_OUT ( door-step -- ) \ shade the last four steps
+  FF AND 1B - DUP 0 > IF TL_DARK ELSE DROP THEN ;
 : TL-FADE-IN  TL_LEVEL C@ DUP IF 1- TL_DARK ELSE DROP THEN ;
 : TL-FADE-TWO WAIT-TICK WAIT-TICK ;
-CODE TL_ALLBLACK
-  lda #$0F
-  ldy #31
-l: sta TL_NOW,y
-  dey
-  bpl l
-  lda #1
-  sta TL_PALGO
-  rts
-END-CODE
+: TL_ALLBLACK  F TL_NOW 20 TL_FILL 1 TL_PALGO C! ;
 CODE TL_OFF \ the screen is off while the picture is written; the interrupt goes on, but only counts and plays
   lda #0
   sta LOADMASK
@@ -99,17 +122,12 @@ w: cmp TICKS
   sta TL_LAST
   rts
 END-CODE
-CODE SCREEN_LOAD ( record -- ) \ name table, ExRAM, colours; TL_OFF has been called. Records: three in a bank, from 81 on
-  ldy #$D1
+: TL_RECORD ( record -- page bank )
+  FF AND D1 SWAP
+  BEGIN DUP 3 U< 0= WHILE 3 - SWAP 1+ SWAP REPEAT
+  9 UM* DROP SWAP ;
+CODE TL_SCREEN_CELLS ( page -- ) \ four pages each of tiles and attributes
   lda 0,x
-bank: cmp #3
-  bcc has
-  sbc #3
-  iny
-  bne bank
-has: sty $5115         \ nothing at A000-BFFF is called meanwhile
-  tay
-  lda places,y
   sta PTR+1
   inx
   inx
@@ -140,43 +158,16 @@ attr: lda (PTR),y
   inc DEST+1
   dex
   bne attr
-  ldy #31
-colour: lda (PTR),y
-  sta TL_PAL,y
-  dey
-  bpl colour
-  lda #$81
-  sta $5115
   ldx XSAVE
   rts
-places: .byte $A0 $A9 $B2
 END-CODE
-CODE TL_ALARM ( a -- f ) \ true in the step in which it ends
-  lda 0,x
-  sta PTR
-  lda 1,x
-  sta PTR+1
-  ldy #0
-  sty 0,x
-  sty 1,x
-  lda (PTR),y
-  beq no
-  sec
-  sbc #1
-  sta (PTR),y
-  bne no
-  dey
-  sty 0,x
-  sty 1,x
-no: rts
-END-CODE
-CODE TL_EDGES
-  lda #0
-  sta PADPRESSED
-  sta PADRELEASED
-  sta PADREPEATED
-  rts
-END-CODE
+: SCREEN_LOAD ( record -- ) \ TL_OFF has been called
+  TL_RECORD 5115 C!
+  A0 + DUP TL_SCREEN_CELLS 8 + 100 UM* DROP TL_PAL 20 TL_COPY
+  81 5115 C! ;
+: TL_ALARM ( a -- f ) \ true in the step in which it ends
+  DUP C@ DUP IF 1- DUP ROT C! 0= ELSE SWAP DROP THEN ;
+: TL_EDGES  0 PADPRESSED C! 0 PADRELEASED C! 0 PADREPEATED C! ;
 CODE TL_REST \ until two pictures have gone since the step began; the pad is read in each
 w: lda TICKS
   cmp TL_LAST
@@ -191,17 +182,6 @@ l: lda TICKS
   sta TL_LAST
   jmp PADS
 END-CODE
-CODE TL_WIPE \ his RAM, 6600-680F: the light's and others' in the levels, who take it as empty
-  lda #0
-  tay
-l: sta $6600,y
-  sta $6700,y
-  iny
-  bne l
-  ldy #15
-m: sta $6800,y
-  dey
-  bpl m
-  rts
-END-CODE
+: TL_WIPE \ the light and the levels take this RAM as empty
+  0 6600 100 TL_FILL 0 6700 100 TL_FILL 0 6800 10 TL_FILL ;
 DECIMAL

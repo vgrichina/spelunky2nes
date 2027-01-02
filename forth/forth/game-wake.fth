@@ -8,6 +8,8 @@ HEX
 F BUFFER NEARBY        \ numbers of things
 VARIABLE WAKESUM       \ how many slots were in use when it asked for more the last time
 VARIABLE NEARN         \ how many; 16 = too many. The high byte keeps the allocation cursor for this pass.
+POINTX 1 + CONSTANT POINTX_HIGH
+POINTY 1 + CONSTANT POINTY_HIGH
 CODE WAKE_THINGS
   lda #0
   sta NEARN+1
@@ -191,23 +193,7 @@ ok:
   ldy THIDX
   lda #1
   sta CREATED,y
-  lda OBJECT_FLAGS
-  ora #1
-  sta OFL,x
-  and #2
-  beq item
-  inc CREATURE_EPOCH
-  jmp put
-item: inc ITEM_EPOCH
-put: lda POINTX
-  sta OXL,x
-  lda POINTX+1
-  sta OXH,x
-  lda POINTY
-  sta OYL,x
-  lda POINTY+1
-  sta OYH,x
-  ldy #3
+  .fast PLACE-WOKEN gameb-wake.fth ldy #3
   lda (THPTR),y
   sta OEXTRA,x
   lda THIDX

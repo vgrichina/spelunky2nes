@@ -9,7 +9,7 @@ node forth/tools/tall-map.js "$OUT"
 # Compile both the direct and tall room entry paths in one image.
 node - "$OUT" <<'NODE'
 const fs=require('fs'),path=require('path'),out=process.argv[2];
-let linker=fs.readFileSync('forth/tools/cross.js','utf8');
+let linker=fs.readFileSync('forth/tools/cross.js','utf8').replaceAll("__dirname, '../stitch'",JSON.stringify(process.cwd()+'/forth/stitch'));
 function change(a,b){if(!linker.includes(a))throw Error('tall linker: '+a);linker=linker.replace(a,b);}
 change("require('./asm')",'require('+JSON.stringify(path.resolve('forth/tools/asm'))+')');
 change('const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);');

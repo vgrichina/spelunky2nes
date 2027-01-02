@@ -99,42 +99,11 @@ END-CODE
 CODE ATHROWS \ A = type, MAX, MAY = pixels a step: a thing at the middle, 16 from our place. X stays
   jsr ATHING
   bcc no
-  lda MAX
-  sta OVXH,x
-  lda MAY
-  sta OVYH,x
-  clc
-  lda OXL,x
-  adc #8
-  sta OXL,x
-  bcc qa
-  inc OXH,x
-qa: clc
-  lda OYL,x
-  adc #8
-  sta OYL,x
-  bcc qb
-  inc OYH,x
-qb: ldx AMINE
+  .fast KING-THROW areas-events.fth rts
 no: rts
 END-CODE
 CODE AOUT \ something solid in our box: 2 up
-  jsr AINWALL
-  bcc no
-  lda OYL,x
-  sec
-  sbc #2
-  sta OYL,x
-  bcs qy
-  dec OYH,x
-qy: lda OSTATUS,x
-  ora #2
-  sta OSTATUS,x
-  lda OYL,x
-  sta MYL
-  lda OYH,x
-  sta MYH
-no: rts
+  .fast CLEAR-WALL areas-events.fth rts
 END-CODE
 CODE ALOOSENS \ his yell: in each of its ten steps one or two rows of the 13 x 13 cells around him; two of 13 cells of ice come loose, at most 4 wait at a time
   lda #1
@@ -324,34 +293,7 @@ left: sta MT
   rts
 END-CODE
 CODE AKINGDROPS \ four gems, ropes or spike shoes. X stays
-  lda #4
-  sta MI
-loop: lda #12
-  jsr MROLLN
-  ldy #MT_SPIKESHOES
-  cmp #0
-  beq is
-  jsr MROLL
-  ldy #MT_ROPEPILE
-  asl a                \ carry clear: 0
-  bcs is
-  ldy #MT_SAPPHIRE
-is: sty MJ
-  jsr AFOUR
-  pha
-  jsr MROLL            \ -1 or -2
-  asl a
-  lda #$FF
-  sbc #0
-  eor #1
-  sta MAY
-  pla
-  sta MAX
-  lda MJ
-  jsr ATHROWS
-  dec MI
-  bne loop
-  rts
+  .fast KING-DROPS areas-drops.fth rts
 END-CODE
 CODE AKINGMEETS \ AMEETBIG with the number of his picture alone
   lda APIC,x
@@ -371,26 +313,7 @@ CODE AKING \ the rule: forth/stitch/king.fth
 END-CODE
 \ --- the boss of the aliens ---
 CODE ABOSSDIES
-  lda #99
-  sta MSTAT,x
-  lda #AP_ALIENBOSS+2
-  sta APIC,x
-  lda #4
-  sta MI
-loop: lda #3
-  jsr MROLLN
-  tay
-  lda stones,y
-  sta MJ
-  jsr AFOUR
-  sta MAX
-  lda #$FE
-  sta MAY
-  lda MJ
-  jsr ATHROWS
-  dec MI
-  bne loop
-  rts
+  .fast BOSS-DROPS areas-drops.fth rts
 stones: .byte MT_EMERALD MT_SAPPHIRE MT_RUBY
 END-CODE
 CODE AONFLOOR \ carry set: something solid under him, before he moves
@@ -520,19 +443,6 @@ none: pla
   rts
 END-CODE
 CODE AKINGS \ the creature in slot X. A = 0: done
-  lda OTYPE,x
-  cmp #AT_YETIKING
-  bne n1
-  jsr AKING
-  lda #0
-  rts
-n1: cmp #AT_ALIENBOSS
-  bne n2
-  jsr ABOSS
-  lda #0
-  rts
-n2: jsr AFALLER
-  lda #0
-  rts
+  .fast KINGS-STEP areas-steps.fth rts
 END-CODE
 DECIMAL

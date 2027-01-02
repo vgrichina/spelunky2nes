@@ -434,6 +434,10 @@ CODE EN_KEYS \ zero set: neither B nor START
 END-CODE
 
 \ --- the temple ---
+EN_ALARMS 5 + CONSTANT EN_ALARM5
+EN_O SPRAY + 4 + CONSTANT EN_SPRAYY
+EN_O SPRAY + 5 + CONSTANT EN_SPRAY_Y_HIGH
+EN_O SPRAY + 8 + CONSTANT EN_SPRAY_DY
 CODE EN_LAVASTEP \ oLavaSpray: it lifts the platform with him and the treasure
   ldx #SPRAY
   jsr EN_MOVE
@@ -472,33 +476,8 @@ steady: ldx #SPRAY+3
   sta EN_O+GOLD+9
   lda #0
   sta EN_GRAVITY
-apart: lda EN_LAVAEND
-  bne picture
-  lda EN_O+SPRAY+5     \ above -16
-  bpl picture
-  lda EN_O+SPRAY+4
-  cmp #$F0
-  bcs picture
-  lda #0
-  sta EN_O+SPRAY+8
-  sta EN_O+SPRAY+9
-  sta EN_ACC
-  lda #40
-  sta EN_ALARMS+5
-  lda #1
-  sta EN_LAVAEND
-picture: ldy EN_LAVAIMAGE
-  iny
-  cpy #3
-  bcc p
-  ldy #0
-p: sty EN_LAVAIMAGE
-  lda SACTIVE          \ whenever it has ended
-  ora SREQ
-  bne out
-  lda #41              \ flame
-  jmp EN_CRY
-out: rts
+apart:
+  .fast LAVA-FINISH ending-motion.fth rts
 END-CODE
 CODE EN_COLUMN \ A = column: into EN_COL
   sta EN_T
@@ -543,24 +522,34 @@ l: lda (PTR),y
   bpl l
   jmp EN_BACK
 END-CODE
-CODE EN_CHESTOPENS
-  lda #6               \ the chest opens
-  sta EN_OPEN
-  lda #1
-  sta EN_GOLDON
+CODE EN_SET_GOLD \ X = last byte of the starting record
   ldy #9
-g: lda start,y
+g: lda start,x
   sta EN_O+GOLD,y
+  dex
   dey
   bpl g
-  lda #$9A
-  sta EN_GRAVITY
-  lda #26              \ click
-  jsr EN_CRY
-  lda #20
-  sta EN_ALARMS+2
   rts
-start: .byte 0 $10 2 0 $90 0 0 $FD 0 $FC
+start: .byte 0 128 0 0 $E0 $FF 0 0 0 0
+       .byte 0 $10 2 0 $90 0 0 $FD 0 $FC
+END-CODE
+CODE EN_CHEST_GOLD
+  txa
+  pha
+  ldx #19
+  jsr EN_SET_GOLD
+  pla
+  tax
+  rts
+END-CODE
+CODE EN_DESERT_GOLD
+  ldx #9
+  jsr EN_SET_GOLD
+  ldy #0
+  rts
+END-CODE
+CODE EN_CHESTOPENS
+  .fast CHEST-OPENS ending-scenes.fth rts
 END-CODE
 CODE EN_MANMOVES
   ldx #MAN
@@ -640,7 +629,6 @@ EN_ALARMS 1 + CONSTANT EN_ALARM1
 EN_ALARMS 2 + CONSTANT EN_ALARM2
 EN_ALARMS 3 + CONSTANT EN_ALARM3
 EN_ALARMS 4 + CONSTANT EN_ALARM4
-EN_O SPRAY + 4 + CONSTANT EN_SPRAYY
 CODE EN_TEMPLERULE
   .fast END-TEMPLE endtemple.fth rts   \ the rule: forth/stitch/endtemple.fth
 END-CODE
@@ -963,6 +951,27 @@ CODE EN_RANDOM \ A = 0-255: EN_ROLL of 256
   lda EN_SEED+1
   rts
 END-CODE
+EN_T 3 + CONSTANT T0    \ flame speed scratch
+EN_T 4 + CONSTANT T1
+EN_O CONSTANT EN_FLAME_XF
+EN_O 1 + CONSTANT EN_FLAME_X
+EN_O 2 + CONSTANT EN_FLAME_XH
+EN_O 3 + CONSTANT EN_FLAME_YF
+EN_O 4 + CONSTANT EN_FLAME_Y
+EN_O 5 + CONSTANT EN_FLAME_YH
+EN_O 6 + CONSTANT EN_FLAME_DX_L
+EN_O 7 + CONSTANT EN_FLAME_DX_H
+EN_O 8 + CONSTANT EN_FLAME_DY_L
+EN_O 9 + CONSTANT EN_FLAME_DY_H
+CODE EN_FLAME_FALL
+  sty EN_T
+  tay
+  lda falls,y
+  ldy EN_T
+  sta EN_FG,y
+  rts
+falls: .byte 26 51 77 102 128 154
+END-CODE
 CODE EN_NEWFLAME \ oVolcanoFlame
   ldy #9
   ldx #FLAMES+90
@@ -976,61 +985,7 @@ f: lda EN_FAGE,y
   bne f
 free: lda #1
   sta EN_FAGE,y
-  lda #0
-  sta EN_O,x
-  sta EN_O+2,x
-  sta EN_O+3,x
-  sta EN_O+5,x
-  lda #49
-  jsr EN_ROLL
-  clc
-  adc #192
-  sta EN_O+1,x
-  lda #9
-  jsr EN_ROLL
-  clc
-  adc #144
-  sta EN_O+4,x
-  jsr EN_RANDOM        \ up to 4 pixels to a side
-  sta EN_T
-  jsr EN_RANDOM
-  sta EN_T+1
-  lda #0
-  sta EN_T+2
-  sec
-  lda EN_T
-  sbc EN_T+1
-  bcs p
-  dec EN_T+2
-p: asl a
-  rol EN_T+2
-  asl a
-  rol EN_T+2
-  sta EN_O+6,x
-  lda EN_T+2
-  sta EN_O+7,x
-  jsr EN_RANDOM        \ -1 to -3 up
-  asl a
-  sta EN_T
-  lda #0
-  rol a
-  sta EN_T+1
-  sec
-  lda #0
-  sbc EN_T
-  sta EN_O+8,x
-  lda #$FF
-  sbc EN_T+1
-  sta EN_O+9,x
-  lda #6
-  jsr EN_ROLL
-  sty EN_T
-  tay
-  lda falls,y
-  ldy EN_T
-  sta EN_FG,y
-  rts
-falls: .byte 26 51 77 102 128 154
+  .fast FLAME-START ending-motion.fth rts
 END-CODE
 CODE EN_GOLDOUT \ carry set: the treasure has left the picture below
   lda EN_O+GOLD+5
@@ -1161,23 +1116,12 @@ yes: rts
 no: clc
   rts
 END-CODE
-CODE EN_DESERTMAN \ oPDummy2
-  ldx #MAN
-  jsr EN_MOVE
-  lda EN_STATE
-  bne s1
-  lda #6
-  sta EN_O+MAN+9
-  lda #9
-  jsr EN_SAND
-  bcc sinks
+EN_O MAN + 8 + CONSTANT EN_MAN_DY
+EN_MAN_DY 1 + CONSTANT EN_MAN_DY_HIGH
+EN_O GOLD + 8 + CONSTANT EN_GOLD_DY
+CODE EN_LAND_POOFS
   lda #0
-  sta EN_O+MAN+9
-  sta EN_IMAGE
   sta EN_T+4
-  inc EN_STATE
-  lda #EN_STUN
-  sta EN_POSE
   lda #$FC
   ldy #6
   jsr EN_POOF
@@ -1187,110 +1131,17 @@ CODE EN_DESERTMAN \ oPDummy2
   ldy #6
   jsr EN_POOF
   lda #11              \ thud
-  jsr EN_CRY
-  jmp sinks
-s1: cmp #1
-  bne s2
-  lda #70
-  sta EN_ALARMS
-  lda #50
-  sta EN_ALARMS+1
-  inc EN_STATE
-  bne sinks
-s2: cmp #2
-  bne s3
-  lda EN_GOLDON
-  beq sinks
-  lda EN_O+GOLD+8
-  ora EN_O+GOLD+9
-  bne sinks
-  sta EN_O+MAN+8
-  lda #$FC
-  sta EN_O+MAN+9
-  inc EN_STATE
-  bne sinks
-s3: cmp #3
-  bne sinks
-  lda #EN_JUMP
-  sta EN_POSE
-  lda #$9A
-  ldy #4
-  jsr EN_FALLS
-  lda #6
-  jsr EN_SAND
-  bcc sinks
-  lda #0
-  sta EN_O+MAN+8
-  sta EN_O+MAN+9
-  inc EN_STATE
-  lda #50
-  sta EN_ALARMS+4
-  lda #EN_STAND        \ he looks to the right
-  sta EN_POSE
-  lda #$FF             \ the box
-  sta EN_DIRTY
-  sta EN_DIRTY+1
-sinks: lda #6
-  jsr EN_SAND
-  bcc seven
-  lda #2
-  jsr EN_UP
-seven: lda #7
-  jsr EN_SAND
-  bcc image
-  lda #1
-  jsr EN_UP
-image: lda #0
-  ldy EN_POSE
-  cpy #EN_STUN
-  bne one
-  ldy EN_IMAGE
-  iny
-  tya
-  cmp #5
-  bcc one
-  lda #0
-one: sta EN_IMAGE
-  rts
+  jmp EN_CRY
 END-CODE
+CODE EN_DESERTMAN
+  .fast DESERT-MAN ending-motion.fth rts
+END-CODE
+EN_O MAN + 1 + CONSTANT EN_MAN_X
+EN_O MAN + 4 + CONSTANT EN_MAN_Y
+EN_O MAN + 5 + CONSTANT EN_MAN_Y_HIGH
 CODE EN_DESERTALARMS
-  ldy #0
-  jsr EN_DUE
-  bcc a1
-  ldx #9
-g: lda gold,x
-  sta EN_O+GOLD,x
-  dex
-  bpl g
-  lda #$9A
-  sta EN_GRAVITY
-  lda #1
-  sta EN_GOLDON
-  lda #56              \ tfall
-  jsr EN_CRY
-a1: ldy #1
-  jsr EN_DUE
-  bcc a2
-  lda #EN_LEFTPOSE
-  sta EN_POSE
-  lda #0
-  sta EN_IMAGE
-a2: ldy #2
-  jsr EN_DUE
-  bcc a3
-  lda #1
-  sta EN_MANON
-  lda #112
-  sta EN_O+MAN+1
-  lda #$E0
-  sta EN_O+MAN+4
-  lda #$FF
-  sta EN_O+MAN+5
-  lda #EN_FALL
-  sta EN_POSE
-  lda #55              \ pfall
-  jsr EN_CRY
-a3: ldy #3              \ the others: what there is to see goes on by one
+  .fast DESERT-ENTRANCES ending-scenes.fth ldy #3
+  \ what there is to see goes on by one
 each: jsr EN_DUE
   bcc later
   inc EN_STATUS
@@ -1326,13 +1177,10 @@ c: lda #<50000
   rts
 follows: .byte 5 3 0 7 8 0 6
 waits: .byte 50 50 0 10 10 0 50
-gold: .byte 0 128 0 0 $E0 $FF 0 0 0 0
 END-CODE
+EN_ALARMS 9 + CONSTANT EN_ALARM9
 CODE EN_BONUSSOON
-  inc EN_BONUS
-  lda #50
-  sta EN_ALARMS+9
-  rts
+  .fast BONUS-ALARM ending-scenes.fth rts
 END-CODE
 CODE EN_COUNTMORE
   lda EN_LEFT+2
@@ -1675,52 +1523,19 @@ six: clc
   inc PTR+1
 s: rts
 END-CODE
-CODE EN_YOUMADE \ YOU MADE IT! on lines 4 and 5
-  lda EN_STATUS
-  beq no
-  lda EN_LINE
-  cmp #4
-  bcc no
-  cmp #6
-  bcs no
-  pha
-  and #1
-  asl a
-  sta EN_LINE
-  stx TL_X
-  lda #<EN_YOUMADEIT
-  sta PTR
-  lda #>EN_YOUMADEIT
-  sta PTR+1
-  lda #12
-  sta EN_M
-  lda #4
-  jsr EN_LARGE
-  pla
-  sta EN_LINE
-no: rts
+: EN_YOUMADE
+  EN_LINE C@ DUP 4 - 2 U< EN_STATUS C@ 0<> AND IF
+    DUP 1 AND DUP + EN_LINE C!
+    ['] EN_YOUMADEIT 2 + PTR ! C EN_M C! 4 EN_LARGE_AT EN_LINE C!
+  ELSE DROP THEN ;
+CODE EN_VALUES
+  .byte 3 3 9 5 6 7
+  .byte 1 2 0 3 4 5
 END-CODE
-CODE EN_VALUE ( -- n ) \ on EN_LINE: 1, 2 the score, 3 time, 4 kills, 5 saves, 0 none
-  dex
-  dex
-  lda #0
-  sta 0,x
-  sta 1,x
-  lda EN_LINE
-  sec
-  sbc #9
-  cmp #6
-  bcs no
-  tay
-  lda EN_STATUS
-  cmp from,y
-  bcc no
-  lda what,y
-  sta 0,x
-no: rts
-from: .byte 3 3 9 5 6 7
-what: .byte 1 2 0 3 4 5
-END-CODE
+: EN_VALUE ( -- n ) \ score halves, time, kills and saves
+  EN_LINE C@ 9 - DUP 6 U< IF
+    ['] EN_VALUES 2 + + DUP C@ EN_STATUS C@ SWAP U< IF DROP 0 ELSE 6 + C@ THEN
+  ELSE DROP 0 THEN ;
 CODE EN_NUMBER ( n -- ) \ what HUDBUF has, for the value n: the score large, the others small
   lda 0,x
   inx
@@ -1795,22 +1610,13 @@ b: lda #$20
   bne b
   rts
 END-CODE
-CODE EN_HOLDS \ -> EN_HOLD
-  ldy #0
-l: lda EN_HANDS,y
-  beq none
-  cmp CARRY
-  beq found
-  iny
-  iny
-  bne l
-found: lda EN_HANDS+1,y
-  bne set
-none: lda #$FF
-set: sta EN_HOLD
-  rts
-END-CODE
-CODE EN_TAKEN \ what the last level gave is in the sums now: 3 SCORES finds nothing more to add; EN_HER
+: EN_HOLDS
+  ['] EN_HANDS 2 + BEGIN
+    DUP C@ DUP WHILE
+      CARRY C@ = IF 1+ C@ DUP 0= IF DROP FF THEN EN_HOLD C! EXIT THEN
+      2 +
+  REPEAT 2DROP FF EN_HOLD C! ;
+CODE EN_CLEAR_COUNTS
   lda #0
   ldy #7
 k: sta KILLS,y
@@ -1820,66 +1626,14 @@ k: sta KILLS,y
 x: sta XCOUNTS,y
   dey
   bpl x
-  sta MRESCUED
-  sta LTIME
-  sta LTIME+1
-  lda SAVESUM
-  ora SAVESUM+1
-  sta EN_HER
   rts
 END-CODE
-CODE EN_START \ of a scene: its picture is there, the screen is off
+: EN_TAKEN \ 3 SCORES finds nothing more to add
+  EN_CLEAR_COUNTS 0 MRESCUED C! 0 LTIME !
+  SAVESUM C@ SAVESUM 1+ C@ OR EN_HER C! ;
+
+CODE EN_FIRST_COLUMNS
   stx TL_X
-  lda HHERO
-  cmp #2
-  bne room
-  lda #$2D
-  sta TL_PAL+23       \ the Tunnel Man's hair
-room:
-  lda #0
-  sta $5105
-  sta EN_NEXT
-  sta EN_SONG
-  lda EN_SCENE
-  beq temple           \ (it moves on)
-  cmp #1
-  beq corner
-  lda #EN_HILL_CHR
-  sta EN_HILL_WINDOW
-corner: jsr EN_CORNER  \ select the background last, for the start of line 0
-  lda EN_SCENE
-  cmp #1
-  bne desert
-  lda #50              \ he comes, the first flame
-  sta EN_ALARMS
-  lda #10
-  sta EN_ALARMS+2
-  rts
-desert: lda #50
-  sta EN_ALARMS+2
-  lda #192
-  sta EN_FLOOR
-  rts
-temple: ldy #2
-s: ldx what,y
-  lda is,y
-  sta EN_O,x
-  dey
-  bpl s
-  lda #192
-  sta EN_FLOOR
-  lda #EN_RUN
-  sta EN_POSE
-  lda #32
-  sta EN_VIEW
-  lda #2
-  sta EN_STATE
-  lda #1
-  sta EN_MANON
-  lda #24
-  sta EN_R
-  lda #30
-  sta EN_S
   lda #5
 c: pha
   jsr EN_COLUMN
@@ -1895,9 +1649,43 @@ c: pha
   sta $2000
   ldx TL_X
   rts
-what: .byte 1 4 34     \ x and y of him, y of the platform
-is: .byte 40 184 192
 END-CODE
+EN_O PLAT + 4 + CONSTANT EN_PLAT_Y
+CODE EN_TEMPLE_STATE \ starting positions and timers
+  txa
+  pha
+  ldx #0
+  ldy #0
+l: lda fields,x
+  sta PTR
+  lda fields+1,x
+  sta PTR+1
+  lda fields+2,x
+  sta (PTR),y
+  inx
+  inx
+  inx
+  cpx #30
+  bne l
+  pla
+  tax
+  rts
+fields:
+  .byte <EN_MAN_X >EN_MAN_X 40 <EN_MAN_Y >EN_MAN_Y 184
+  .byte <EN_PLAT_Y >EN_PLAT_Y 192 <EN_FLOOR >EN_FLOOR 192
+  .byte <EN_POSE >EN_POSE EN_RUN <EN_VIEW >EN_VIEW 32
+  .byte <EN_STATE >EN_STATE 2 <EN_MANON >EN_MANON 1
+  .byte <EN_R >EN_R 24 <EN_S >EN_S 30
+END-CODE
+: EN-TEMPLE-START EN_TEMPLE_STATE EN_FIRST_COLUMNS ;
+: EN_START \ the picture is there, the screen is off
+  HHERO C@ 2 = IF 2D TL_PAL 17 + C! THEN
+  0 5105 C! 0 EN_NEXT C! 0 EN_SONG C!
+  EN_SCENE C@ DUP 0= IF DROP EN-TEMPLE-START EXIT THEN
+  DUP 1 = 0= IF EN_HILL_CHR EN_HILL_WINDOW C! THEN
+  EN_CORNER
+  1 = IF 32 EN_ALARMS C! A EN_ALARM2 C!
+  ELSE 32 EN_ALARM2 C! C0 EN_FLOOR C! THEN ;
 : EN-SCENE
   0 LOADMASK ! WAIT-TICK TL_OFF EN_CLEAR EN_TILES EN_SCENE C@ 5 + SCREEN_LOAD EN_START 7 LN_FROM
   0 EN_DRAW TL_ALLBLACK TL_ON
@@ -1912,11 +1700,12 @@ END-CODE
 : EN-WRITE
   EN_SCENE C@ DUP 0= IF EN_COMPOSE THEN
   2 = EN_LAST C@ 0= AND IF EN_NEXTLINE DUP FF = IF DROP ELSE EN-BOX 1 TL_ROWGO C! THEN THEN ;
+FAST: EN-REMEMBER? EN_STATUS C@ 8 = EN_LAST C@ 0= AND ;
 : EN-STEP
   EN_SCENE C@
   DUP 0= IF EN_TEMPLESTEP EN_LINES THEN
   DUP 1 = IF EN_VOLCANOSTEP THEN
-  2 = IF EN_DESERTSTEP EN_FADE C@ EN_LEVEL EN_STATUS C@ 8 = EN_LAST C@ 0= AND IF EN-REMEMBER THEN THEN
+  2 = IF EN_DESERTSTEP EN_FADE C@ EN_LEVEL EN-REMEMBER? IF EN-REMEMBER THEN THEN
   EN_SONG C@ IF EN_SONG C@ MUSIC_START 0 EN_SONG C! THEN ;
 SHOW
 : EN-DRAW  0 EN_DRAW EN-WRITE LN_HALF 1 EN_DRAW EN-WRITE ;
@@ -1932,7 +1721,7 @@ SHOW
 : EN-LEAVE
   0 LOADMASK ! WAIT-TICK WAIT-TICK A_EVERY_PICTURE 2 - NMI-HOOK! TL_WIPE
   EN-QUIET EN_OLDBANK C@ EFFECT_BANK C! ;
-: ENDING-MAIN
+LIST: ENDING-MAIN
   ENDING_BANK MOBS_HOME C!
   EN-QUIET EFFECT_BANK C@ EN_OLDBANK C! E0 EFFECT_BANK C!
   CLOCK ADD-KILLS ADD-SAVES EN_TAKEN 0 EN_SCENE C!

@@ -104,26 +104,7 @@ CODE MLOOT \ A = type, MAX and MAY = place from the origin: a thing for the item
   stx MOWN
   jsr MALLOC
   bcc full
-  lda #1
-  sta OFL,x
-  lda #8
-  sta OWIDTH,x
-  sta OHEIGHT,x
-  clc
-  lda MXL
-  adc MAX
-  sta OXL,x
-  lda MXH
-  adc #0
-  sta OXH,x
-  clc
-  lda MYL
-  adc MAY
-  sta OYL,x
-  lda MYH
-  adc #0
-  sta OYH,x
-  sec
+  .fast PLACE-LOOT mobs-drop.fth sec
 full: rts
 END-CODE
 CODE MGAPS \ Y = box; needs MDIST: MAX, MAY = gaps between it and the hero's; carry set if one is over 255
@@ -261,30 +242,12 @@ speed: lda #0
 none: rts
 END-CODE
 CODE MGIANTDIES \ MAX, MAY = its middle: one to three large gems, and paste
-  lda #3
-  jsr MROLLN
-  clc
-  adc #1
-  sta MOLD
-gem: lda #3
+  .fast GIANT-GEM-COUNT mobs-drop.fth gem: lda #3
   jsr MROLLN
   tay
   lda which,y
   sta MOLD+1
-  jsr MROLL4
-  sta MSGX
-  jsr MROLL4
-  sta MSGY
-  lda MOLD+1
-  jsr MLOOT
-  bcc n
-  lda MSGX
-  sec
-  sbc MSGY
-  sta OVXH,x
-  lda #$FE
-  sta OVYH,x
-n: ldx MOWN
+  .fast THROW-GEM mobs-drop.fth ldx MOWN
   dec MOLD
   bne gem
   lda #MT_PASTE

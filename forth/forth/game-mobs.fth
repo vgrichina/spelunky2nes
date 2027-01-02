@@ -22,25 +22,9 @@ OYF CONSTANT CAT       \ place in it
 OTIMERH CONSTANT CWAIT \ steps until the next; bit 7: his death has been counted
 E5 CONSTANT T_WEBBALL
 E6 CONSTANT T_BULLET
+STEPS 1 + CONSTANT STEPS_HI
 CODE BEFORE-CREATURES \ and what THROTTLE-STEP must know: where he is, how many steps
-  .rep 2
-  lda H_X+I
-  sta FOCUSX+I
-  lda H_Y+I
-  sta FOCUSY+I
-  .end
-  inc STEPS
-  bne s
-  inc STEPS+1
-s:
-  lda H_HP
-  sta MOBHP
-  lda H_VY+1
-  sta MOBVY
-  lda GRIDMOVED
-  beq no
-  sta MDIRTY
-no: rts
+  .fast CREATURES-START gamea-mobs.fth rts
 END-CODE
 CODE WOKEN \ creatures made in this step get a mark at once: one may be killed before it has a picture
   lda CREATURE_EPOCH
@@ -612,13 +596,7 @@ CODE LEAVE-WITH \ through the exit: all money counts at once, and light things c
   lda IG_MONEY_HI
   adc IG_PENDING_HI
   sta IG_MONEY_HI
-  lda #0
-  sta IG_PENDING
-  sta IG_PENDING+1
-  sta IG_PENDING_HI
-  sta IG_COLLECT_COUNTER
-  sta CARRY
-  jsr BAG_OUT
+  .fast CLEAR-EXIT-COLLECTION gamea-mobs.fth jsr BAG_OUT
   lda #$9C             \ IDOL_OUT
   ldy #$E1
   jsr IG_FAR
@@ -641,15 +619,7 @@ CODE HER_DOOR \ carry set: he is at an exit, GX is its middle. X = what he holds
   rts
 END-CODE
 CODE HER_PLACE \ she stands in the middle of the exit
-  lda GX
-  sta OXL,x
-  lda GX+1
-  sta OXH,x
-  lda GX+2
-  sta OYL,x
-  lda GX+3
-  sta OYH,x
-  rts
+  .fast HER-AT-EXIT gamea-mobs.fth rts
 END-CODE
 CODE HER_PICTURE \ Olmec has drawn up the list already: her new picture in the old one's place
   lda SHOWN

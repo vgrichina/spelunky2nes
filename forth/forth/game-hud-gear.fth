@@ -12,6 +12,10 @@ HEX
 05EE CONSTANT HUD_ROLL_N     \ number of choices for the last cell; rotate when greater than 1
 05EF CONSTANT HUD_GEAR_INK   \ actual attributes at $23C5-$23C7
 
+HUD_KEYS CONSTANT KEYS0  HUD_KEYS 1 + CONSTANT KEYS1  HUD_KEYS 2 + CONSTANT KEYS2  HUD_KEYS 3 + CONSTANT KEYS3
+HUD_AMOUNT 1 + CONSTANT CASH_CACHE_MID
+HUD_AMOUNT 2 + CONSTANT CASH_CACHE_HIGH
+
 CODE HUD_CLEAR \ after STATUS or when speech has restored BAR and HUD_INKS
   lda #$20
   ldy #7
@@ -22,20 +26,7 @@ gear: sta HUD_GEAR_CELLS,y
 cash: sta HUD_CASH_CELLS,y
   dey
   bpl cash
-  lda #0
-  sta HUD_AMOUNT
-  sta HUD_AMOUNT+1
-  sta HUD_AMOUNT+2
-  sta HUD_PASTE
-  sta HUD_ROLL_N
-  sta HUD_ROLL
-  sta HUD_KEYS
-  sta HUD_KEYS+1
-  sta HUD_KEYS+2
-  sta HUD_KEYS+3
-  lda LTIME
-  sta HUD_ROLL_AT
-  ldy #5
+  .fast CLEAR-HUD-CACHE gameb-hud.fth ldy #5
   lda AREA_NUMBER
   bne inks
   ldy #13
@@ -293,7 +284,6 @@ no: lda #0
 END-CODE
 
 N0 CONSTANT WORN0  N0 1 + CONSTANT WORN1  N0 2 + CONSTANT WORN2
-HUD_KEYS CONSTANT KEYS0  HUD_KEYS 1 + CONSTANT KEYS1  HUD_KEYS 2 + CONSTANT KEYS2  HUD_KEYS 3 + CONSTANT KEYS3
 HELD 1 + CONSTANT HELD_NONE
 IG_ARROWS CONSTANT IG_ARROWS_L  IG_ARROWS 1 + CONSTANT IG_ARROWS_H
 CODE HELD_TYPE \ A = type of the thing in his hand
@@ -333,25 +323,9 @@ CODE HUD_GEAR_STEP
   .fast GEAR-STEP gearstep.fth rts   \ the rule: forth/stitch/gearstep.fth
 END-CODE
 
+HUDAT 1 + CONSTANT HUD_PAGE
 CODE HUD_EXTRAS
-  lda PAUSED
-  ora LOADING
-  bne room
-  bit READY             \ skip optional work after the staging picture has arrived
-  bvc done
-  lda SHOWN
-  cmp #16               \ leave time for the rest of a crowded picture
-  bcs done
-room: lda #$20
-  sta HUDAT+1
-  jsr HUD_BOMB
-  lda HUDLEN
-  bne done
-  jsr HUD_GEAR_STEP
-  lda HUDLEN
-  bne done
-  jsr HUD_CASH
-done: ldx GSAVE
+  .fast HUD-EXTRAS gameb-hud.fth ldx GSAVE
   rts
 END-CODE
 DECIMAL

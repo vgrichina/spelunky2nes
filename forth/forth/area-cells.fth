@@ -4,6 +4,8 @@
 \ the blocks under the idol. traps, settle, blocksFall in reference/area-jungle.js. Doors: see compiler/area-mobs.js.
 \ AREA_BEFORE before the creatures' turn, AREA_AFTER behind it, AREA_STRUCK for one creature, AREA_CELLS for a new level.
 HEX
+HIDDEN CONSTANT CELL_HIDDEN
+THINGS CONSTANT CELL_THINGS
 7210 CONSTANT AP0
 7F73 CONSTANT ASEEN    \ our place in the engine's ring of changed cells
 7F74 CONSTANT AQHEAD
@@ -772,6 +774,7 @@ is: sec
 no: clc
   rts
 END-CODE
+7F79 CONSTANT AREA_SPEAR_HIT
 CODE AONHIM \ the first spear that touches the hero, if it is out: 4 lives
   lda H_DEAD
   bne out
@@ -811,22 +814,7 @@ touched: lda CKIND
   sbc #20
   cmp #4
   bcs out
-  lda $7F79             \ set the trap-hit bit after the hero has moved
-  ora #$80
-  sta $7F79
-  sec
-  lda H_HP
-  sbc #4
-  sta H_HP
-  lda H_HP+1
-  sbc #0
-  sta H_HP+1
-  bmi dead
-  ora H_HP
-  bne lives
-dead: lda #1
-  sta H_DEAD
-lives: ldy #3
+  .fast SPEAR-HURT areas-events.fth ldy #3
 r1: lda MRANDOM,y
   sta MRX,y
   dey
@@ -1623,14 +1611,7 @@ END-CODE
 
 \ --- the idol ---
 CODE ATHUMP \ a thump, and the picture shakes for 10 steps at least
-  lda #33
-  sta OLDNOISE
-  lda SHAKE_COUNT
-  cmp #10
-  bcs long
-  lda #10
-  sta SHAKE_COUNT
-long: rts
+  .fast FALLING-THUMP areas-events.fth rts
 END-CODE
 CODE AFALL \ the blocks whose time has come
   ldx #0
@@ -1902,23 +1883,7 @@ none: clc
 sizes: .byte 1 2 3 5 5 6 6 6 6 6 6 6 6 6 6 6 7
 END-CODE
 CODE STRIKE_THROWS \ away from it and up, stunned; H_STIMER tells how long
-  ldy #2         \ away from it
-  lda OXL,x
-  cmp H_X
-  lda OXH,x
-  sbc H_X+1
-  bcc right
-  ldy #$FE
-right: sty H_VX+1
-  lda #$FC
-  sta H_VY+1
-  lda #0
-  sta H_VX
-  sta H_VY
-  sta H_STIMER+1
-  lda #1
-  sta H_STUN
-  rts
+  .fast STRIKE-HERO areas-events.fth rts
 END-CODE
 CODE ASTRIKES \ the first ray that touches him, then the first wave. The rule: forth/stitch/strikes.fth
   .fast STRIKES strikes.fth rts
@@ -1927,24 +1892,8 @@ CODE AREA_BEFORE \ before all creatures
   stx ADSP
   txa
   pha
-  lda #0
-  sta ACHANGED
-  lda ROWS
-  cmp #43              \ level 16: see AREA_CELLS
-  bcs tall
-  lda ASPEARS
-  beq idol
-  jsr AONHIM
-idol: lda AREA_NUMBER
-  cmp #2
-  bne norays
-  jsr ASTRIKES
-norays: lda AIDOL
-  beq falls
-  jsr AFALLS
-falls: jsr AFALL
-  jsr ATRAPS
-tall: pla
+  .fast AREA-BEFORE areas-cells.fth jmp done
+done: pla
   tax
   rts
 END-CODE
@@ -1966,53 +1915,8 @@ clear: sta $66E8,y
   sta $6730,y
   dey
   bpl clear
-  lda QTAIL
-  sta ASEEN
-  lda #$FF
-  sta AIDOLX+1
-  sta WINSEEN+1        \ no view is there
-  lda #0
-  sta ASPEARS
-  sta AHIDDEN+1
-  jsr parts
-  lda #<THINGS         \ where the idol lies
-  sta LISTP
-  lda #>THINGS
-  sta LISTP+1
-thing: ldy #0
-  lda (LISTP),y
-  beq done
-  cmp #HIDDEN
-  bne idol
-  lda AHIDDEN+1
-  bne nextthing
-  lda LISTP           \ no ordinary record earlier can hide a kind
-  sta AHIDDEN
-  lda LISTP+1
-  sta AHIDDEN+1
-  bne nextthing
-idol: cmp #MT_IDOL
-  bne nextthing
-  ldy AIDOLX+1
-  bpl nextthing        \ keep the first idol
-  ldy #1
-  lda (LISTP),y
-  jsr TIMES16
-  sta AIDOLX
-  sty AIDOLX+1
-nextthing: clc
-  lda LISTP
-  adc #4
-  sta LISTP
-  bcc thing
-  inc LISTP+1
-  bne thing
-done: lda AHIDDEN+1
-  bne ready
-  lda LISTP           \ an empty hidden list starts at the existing zero record
-  sta AHIDDEN
-  lda LISTP+1
-  sta AHIDDEN+1
+  .fast RESET-CELL-LISTS areas-cells.fth jsr parts
+  .fast CELL-LIST areas-cells.fth jmp ready
 ready: pla
   tax
   rts

@@ -58,22 +58,7 @@ END-CODE
 \ Build the short row order. IG_ROW is the centre row, clamped to bounds.
 CODE IG_TERRAIN_ROWS
   stx IG_TMP
-  lda IG_X1
-  sec
-  sbc IG_X0
-  clc
-  adc #1
-  sta IG_SPEED
-  lda IG_Y1
-  sec
-  sbc IG_Y0
-  clc
-  adc #1
-  sta IG_SPEED+1
-  sta $5205
-  lda IG_SPEED
-  sta $5206
-  ldx IG_SLOT
+  .fast TERRAIN-SIZE items-cold-geometry.fth ldx IG_SLOT
   lda $5205
   sta OTIMERH,x
   lda IG_ROW

@@ -6,6 +6,7 @@
 HEX
 33 CONSTANT MOLD       \ 2 bytes
 35 CONSTANT MOWN
+MAX CONSTANT SKULL_DX
 
 \ --- new things ---
 CODE MALLOC \ A = type: X = a free slot, cleared; carry clear if there is none
@@ -47,52 +48,11 @@ clear: lda #0
   rts
 END-CODE
 CODE MSKULL \ a skeleton is gone: its skull flies off, a thing for the items' code
-  jsr MROLL            \ roll(4) - roll(4)
-  asl a
-  rol a
-  rol a
-  and #3
-  sta MAX
-  jsr MROLL
-  asl a
-  rol a
-  rol a
-  and #3
-  sta MAY
-  lda #3
-  jsr MROLLN
-  eor #$FF             \ -(1 + n)
-  sta MT2
-  stx MOWN
+  .fast SKULL-ROLLS mobs-big.fth stx MOWN
   lda #MT_SKULL
   jsr MALLOC
   bcc full
-  lda #1
-  sta OFL,x
-  lda #8               \ the traps look at its size before the items' code does
-  sta OWIDTH,x
-  sta OHEIGHT,x
-  lda MAX
-  sec
-  sbc MAY
-  sta OVXH,x
-  lda MT2
-  sta OVYH,x
-  lda MXL
-  clc
-  adc #8
-  sta OXL,x
-  lda MXH
-  adc #0
-  sta OXH,x
-  lda MYL
-  clc
-  adc #8
-  sta OYL,x
-  lda MYH
-  adc #0
-  sta OYH,x
-full: ldx MOWN
+  .fast SKULL-PLACEMENT mobs-big.fth full: ldx MOWN
   rts
 END-CODE
 
@@ -116,21 +76,10 @@ falls: lda #154
   jmp MCENTRE
 END-CODE
 CODE MLANDS \ on the floor: no speed down
-  lda MCB
-  beq out
-  lda #0
-  sta OVYL,x
-  sta OVYH,x
-out: rts
+  .fast LANDS mobs-motion.fth rts
 END-CODE
 CODE MTURN
-  lda MCL
-  ora MCR
-  beq out
-  lda OFACE,x
-  eor #1
-  sta OFACE,x
-out: rts
+  .fast TURN-AT-WALL mobs-motion.fth rts
 END-CODE
 CODE MSPEED \ Y, A = speed forward, high and low byte
   sta OVXL,x
@@ -321,14 +270,7 @@ END-CODE
 \ === bank 16 only ===
 \ --- caveman ---
 CODE MPAUSE \ stands for 20 + roll(31)
-  lda #31
-  jsr MROLLN
-  clc
-  adc #20
-  sta MTIME,x
-  lda #0
-  sta MSTAT,x
-  rts
+  .fast CAVEMAN-PAUSE mobs-motion.fth rts
 END-CODE
 CODE MLOOKOUT \ his look flies 10 a step, a thing of its own without a picture
   stx MOWN
@@ -344,15 +286,7 @@ CODE MLOOKOUT \ his look flies 10 a step, a thing of its own without a picture
 right: sta OVXH,x
   lda #$0A
   sta OFL,x
-  lda MXL
-  sta OXL,x
-  lda MXH
-  sta OXH,x
-  lda MYL
-  sta OYL,x
-  lda MYH
-  sta OYH,x
-  lda H_TIME           \ its time of birth
+  .fast SIGHT-ORIGIN mobs-position.fth lda H_TIME
   sta OTIMERL,x
   lda H_TIME+1
   sta OEXTRA,x

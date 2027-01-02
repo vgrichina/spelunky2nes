@@ -129,14 +129,7 @@ loop: cpy IG_COUNT
   lda OTYPE,x
   jsr SHOP_SORT
   bcc loop
-  lda OANIM,x
-  cmp #2
-  bcs prize
-  lda #0
-  beq put
-prize: lda #3
-put: sta OANIM,x
-  jmp loop
+  .fast CLEAR-PRICE items-events.fth jmp loop
 done: pla
   tax
   rts
@@ -376,17 +369,7 @@ keeper: lda #IT_SHOPKEEPER
   jsr SHOP_FIND+2
   bcc unmade
   sty SHOP_BEST+1
-  lda #2
-  sta IG_X
-  lda #0
-  sta IG_X+1
-  sta IG_Y
-  sta IG_Y+1
-  lda #12
-  sta IG_VX
-  lda #16
-  sta IG_VY
-  jsr SHOP_BOX2
+  .fast KEEPER-BOX items-cold-geometry.fth jsr SHOP_BOX2
   lda #36
   jsr SHOP_NEAR
   ldy SHOP_BEST+1
@@ -491,7 +474,7 @@ END-CODE
   DUP IG-TYPE@ IT_ANKH = IF DROP 50000 0 EXIT THEN   \ oAnkh.gml: in every level
   DUP OANIM + C@ 1 = IG_LEVEL C@ 2 > AND IF IG_LEVEL C@ 8 + 10 * ELSE 100 THEN
   SWAP IG-TYPE@ IT_PASTE - ['] SHOP-PRICES 2 + + C@ UM* ;
-: SHOP-SUPPLY ( slot n addr -- ) DUP @ ROT + 99 MIN SWAP ! IG-MARK-DEAD ;
+LIST: SHOP-SUPPLY ( slot n addr -- ) DUP @ ROT + 99 MIN SWAP ! IG-MARK-DEAD ;
 : SHOP-TAKE ( slot -- ) \ acquire() of the reference
   DUP IG-TYPE@ IT_DAMSEL = IF DROP 0 IG_LADY C! EXIT THEN
   DUP OANIM + DUP C@ 2 = IF 3 ELSE 0 THEN SWAP C!
@@ -500,8 +483,8 @@ END-CODE
   DUP IT_BOMBBOX = IF DROP 12 IG_BOMBS SHOP-SUPPLY EXIT THEN
   DUP IT_ROPEPILE = IF DROP 3 IG_ROPES SHOP-SUPPLY EXIT THEN
   IG-GEAR? IF IG-ACQUIRE-GEAR ELSE DROP THEN ;
-: SHOP_STEAL IG_HELD @ SHOP-TAKE -246 SHOP-ANGER ;   \ FF0A
-: SHOP_WALL ( -- ) \ oSolid.gml, Destroy: a wall of the shop is broken; oBlock has its own event
+LIST: SHOP_STEAL IG_HELD @ SHOP-TAKE -246 SHOP-ANGER ;   \ FF0A
+LIST: SHOP_WALL ( -- ) \ oSolid.gml, Destroy: a wall of the shop is broken; oBlock has its own event
   IG_SCAN_KIND C@ DUP IK_SHOPSOLID = OVER IK_SHOPBRICK = OR SWAP IK_SHOPSMOOTH = OR IF -501 SHOP-ANGER THEN ;   \ FE0B
 CODE SHOP-CALM? ( -- f ) \ he can pay: in the shop, not wanted, and the shopkeeper lives
   stx SHOP_SP
@@ -540,17 +523,7 @@ CODE SHOP-LADY ( -- slot|-1 ) \ for sale, not in his arms, and nearer than 16 to
   bcc none
   cpx IG_HELD
   beq none
-  lda #252
-  sta IG_X
-  sta IG_Y
-  lda #255
-  sta IG_X+1
-  sta IG_Y+1
-  lda #8
-  sta IG_VX
-  lda #12
-  sta IG_VY
-  jsr SHOP_BOX2
+  .fast LADY-BOX items-cold-geometry.fth jsr SHOP_BOX2
   jsr IG_BOX_HERO
   lda #1
   jsr SHOP_NEAR
@@ -567,21 +540,21 @@ save: ldx SHOP_SP
   sty 1,x
   rts
 END-CODE
-: SHOP-BET ( -- say ) \ oPlayer1.gml:1690-1707
+LIST: SHOP-BET ( -- say ) \ oPlayer1.gml:1690-1707
   IG_BET C@ IF 3 EXIT THEN
   IG_LEVEL C@ 500 * 1000 + 0 2DUP SHOP-AFFORD? IF SHOP-SPEND 1 IG_BET C! 2 ELSE 2DROP 4 THEN ;
-: SHOP-KISS ( poor? -- ) \ oPlayer1.gml:1708-1732
+LIST: SHOP-KISS ( poor? -- ) \ oPlayer1.gml:1708-1732
   SHOP-LADY DUP -1 = IF 2DROP EXIT THEN
   OVER 0= IG_LEVEL C@ 5000 UM* SHOP-AFFORD? AND IF
     IG_LEVEL C@ 5000 UM* SHOP-SPEND  H_HP @ 1+ 99 MIN H_HP !
     6 OVER OXF + C!  20 SWAP OTIMERL + C!  DROP 5
   ELSE DROP 128 AND 6 OR THEN IG_SAY C! ;     \ + 128: too poor for what he held, so it is her own price
-: SHOP-HOLDS ( -- used poor ) \ oPlayer1.gml:1630-1689
+LIST: SHOP-HOLDS ( -- used poor ) \ oPlayer1.gml:1630-1689
   HERO-HELD? 0= IF 0 0 EXIT THEN
   IG_HELD @ SHOP_COST 2DUP OR 0= IF 2DROP 0 0 EXIT THEN
   2DUP SHOP-AFFORD? IF SHOP-SPEND IG_HELD @ IG-RECORD-PURCHASE SHOP-TAKE -1 0 EXIT THEN
   2DROP 1 IG_SAY C! 0 0 IG-DROP -1 -1 ;
-: SHOP_PAY ( -- f ) \ pay() of the reference: the thing in his hands, then the bet or the kiss
+LIST: SHOP_PAY ( -- f ) \ pay() of the reference: the thing in his hands, then the bet or the kiss
   SHOP-CALM? 0= IF 0 EXIT THEN
   SHOP-HOLDS
   SHOP_STYLE C@ 6 = IF 2DROP SHOP-BET IG_SAY C! -1 EXIT THEN
@@ -627,11 +600,11 @@ CODE SHOP-ODDS \ scrGenerateItem, the high end
   .byte 40 IT_JETPACK 25 IT_CAPEPICKUP 20 IT_SHOTGUN 10 IT_GLOVES 10 IT_TELEPORTER 8 IT_MATTOCK 8 IT_PASTE
   .byte 8 IT_SPRINGSHOES 8 IT_SPIKESHOES 8 IT_COMPASS 8 IT_PISTOL 8 IT_MACHETE 0 IT_BOMBBOX
 END-CODE
-: SHOP-PRIZE-TYPE ( -- type )
+LIST: SHOP-PRIZE-TYPE ( -- type )
   ['] SHOP-ODDS 2 + BEGIN DUP C@ DUP WHILE
     IG-ROLL 0= IF 1+ C@ EXIT THEN 2 +
   REPEAT DROP 1+ C@ ;
-: SHOP-PRIZE \ a new prize takes the place of the old one, which moves away from him and is his
+LIST: SHOP-PRIZE \ a new prize takes the place of the old one, which moves away from him and is his
   SHOP-FIND-PRIZE DUP -1 = IF DROP EXIT THEN
   SHOP-PRIZE-TYPE SWAP DUP >R DUP IG-X@ SWAP IG-Y@ 0 0 IG-TRY-NEW
   DUP -1 = IF R> 2DROP EXIT THEN
@@ -657,7 +630,7 @@ done: pla
   tax
   rts
 END-CODE
-: SHOP_SETTLE \ both dice lie
+LIST: SHOP_SETTLE \ both dice lie
   SHOP_BEST 1+ C@ DUP 7 > IF DROP
     IG_LEVEL C@ 500 * 1000 + DUP + IG-ADD-PENDING
     IG_COLLECT_COUNTER C@ 20 + 100 MIN IG_COLLECT_COUNTER C! 8
@@ -703,25 +676,7 @@ done: rts
 END-CODE
 CODE SHOP_BODY \ oPlayer1.gml:1571-1580: carry set, X = the nearest that touches the box at his feet, if it is stunned or dead
   jsr MI_AWAY
-  lda H_X
-  sec
-  sbc #8
-  sta $7210
-  lda H_X+1
-  sbc #0
-  sta $7211
-  lda H_Y
-  sta $7212
-  lda H_Y+1
-  sta $7213
-  lda #17
-  sta $7214
-  lda #9
-  sta $7215
-  lda #255
-  sta SHOP_BEST
-  sta SHOP_BEST+1
-  ldy #0
+  .fast BODY-SEARCH-BOX items-cold-geometry.fth ldy #0
 loop: jsr CREATURE_FIND
   bcc over
   lda OTYPE,x

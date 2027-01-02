@@ -91,32 +91,7 @@ no: clc
   rts
 END-CODE
 CODE ADEATH \ dust, his skull and his cape
-  jsr AENDS
-  lda #20              \ oVampire.gml:302
-  sta OLDNOISE
-  lda #26
-  ldy #8
-  jsr AFX_AT
-  lda #3
-  jsr MROLLN
-  eor #$FF
-  sta MSGY             \ -1 .. -3
-  jsr AROLL4
-  sta MSGX
-  jsr AROLL4
-  eor #$FF
-  sec
-  adc MSGX
-  sta MSGX             \ the first less the second
-  lda #MT_SKULL
-  jsr ATHING
-  bcc cape
-  lda MSGX
-  sta OVXH,x
-  lda MSGY
-  sta OVYH,x
-  ldx AMINE
-cape: lda #MT_CAPE
+  .fast VAMPIRE-DROPS areas-drops.fth lda #MT_CAPE
   jsr ATHING
   ldx AMINE
   rts

@@ -1374,43 +1374,10 @@ END-CODE
 : H_PLATBOX H_LX H_TY H_W H_HT 8 H_RECT ;
 : H_PLATLINE H_LX H_Y @ 8 + H_W 1 8 H_RECT ;
 CODE H_BODY
-  lda H_X
-  sec
-  sbc H_HALF
-  sta H_BODYX
-  lda H_X+1
-  sbc #0
-  sta H_BODYX+1
-  lda H_Y
-  sec
-  sbc H_TOP
-  sta H_BODYY
-  lda H_Y+1
-  sbc #0
-  sta H_BODYY+1
-  lda H_HALF
-  asl a
-  sta H_BODYW
-  lda H_TOP
-  clc
-  adc #8
-  sta H_BODYH
-  rts
+  .fast HERO-BODY hero-box.fth rts
 END-CODE
 CODE H_BODYBOX
-  lda H_BODYX
-  sta BOX
-  lda H_BODYX+1
-  sta BOX+1
-  lda H_BODYY
-  sta BOX+2
-  lda H_BODYY+1
-  sta BOX+3
-  lda H_BODYW
-  sta BOXSIZE
-  lda H_BODYH
-  sta BOXSIZE+2
-  rts
+  .fast HERO-BODY-BOX hero-box.fth rts
 END-CODE
 CODE H_ROW_FLAGS \ H_R, horizontal endpoints H_C0/H_C1 (at most two cells).
   lda H_C0
@@ -1620,14 +1587,7 @@ next:
 done: rts
 END-CODE
 CODE H_HANG_ON
-  lda #23
-  sta H_STATE
-  lda #0
-  sta H_VY
-  sta H_VY+1
-  sta H_AY
-  sta H_AY+1
-  rts
+  .fast HERO-HANG-ON hero-pose.fth rts
 END-CODE
 CODE H_ARROW_HANG \ falling past an arrow in a wall, as onArrow of gml-hero.js
   lda H_ARROWS
@@ -2786,25 +2746,9 @@ END-CODE
 
 CODE H_SCAN_BLOCKS \ Convert KIND push blocks to the separate moving list.
   stx XS
-  lda #0
-  sta H_BLOCKCOUNT
-  sta H_WEBCOUNT
-  sta H_R
-  lda #$FF
-  sta KINDROW
-row:
-  lda #0
-  sta H_C
-col:
-  lda H_C
-  ldy H_R
-  jsr H_TILEXY
-  lda H_TILE
-  cmp #H_PUSH_KIND
-  bne next
-  lda H_BLOCKCOUNT
-  cmp #64
-  bcs next
+  .fast SCAN-HERO-BLOCKS hero-scan.fth ldx XS
+  rts
+scan_push:
   asl a
   asl a
   tax
@@ -2821,16 +2765,6 @@ col:
   ldy H_C
   lda #0
   sta (KINDPTR),y
-next:
-  inc H_C
-  lda H_C
-  cmp COLS
-  bcc col
-  inc H_R
-  lda H_R
-  cmp ROWS
-  bcc row
-  ldx XS
   rts
 END-CODE
 CODE H_BREAK_WEB
@@ -2978,14 +2912,7 @@ dy: lda H_Y
   jmp H_POINT_AT
 END-CODE
 CODE H_ALIGN_X
-  lda H_HITX
-  clc
-  adc #8
-  sta H_X
-  lda H_HITX+1
-  adc #0
-  sta H_X+1
-  rts
+  .fast ALIGN-HERO-X hero-ladder.fth rts
 END-CODE
 CODE H_STOP_NATIVE
   lda #0
@@ -2996,27 +2923,10 @@ CODE H_STOP_NATIVE
 END-CODE
 \ H8c equipment helpers. Called only on the relevant motion paths.
 CODE H_GEAR_DISARM
-  lda H_GEAR_LO
-  and #24
-  beq done
-  lda H_FLIGHT
-  and #HF_PARA_OPEN
-  sta H_FLIGHT
-done: rts
+  .fast DISARM-HERO-GEAR hero-gear.fth rts
 END-CODE
 CODE H_GEAR_WALK_OFF
-  lda H_GEAR_LO
-  and #24
-  beq gloves
-  lda H_FLIGHT
-  ora #HF_ARMED
-  sta H_FLIGHT
-gloves: lda H_GEAR_LO
-  and #HG_GLOVES
-  beq done
-  lda #5
-  sta H_HANG
-done: rts
+  .fast HERO-WALK-OFF hero-gear.fth rts
 END-CODE
 CODE H_GEAR_ARM
   jsr H_IS_GROUND
@@ -3055,24 +2965,7 @@ jet: lda H_GEAR_LO
   lda H_FUEL
   beq no
   dec H_FUEL
-  lda H_AY+1
-  sec
-  sbc #2
-  sta H_AY+1
-  lda #255
-  sta H_VY+1
-  lda #0
-  sta H_VY
-  sta H_GRAV
-  sta H_GRAV+1
-  sta H_RELEASED
-  sta H_RELEASED+1
-  sta H_JTIME+1
-  lda #1
-  sta H_JTIME
-  lda #15
-  sta H_STATE
-  lda #2
+  .fast HERO-JET-THRUST hero-gear.fth lda #2
   rts
 no: lda #0
   rts
@@ -3217,27 +3110,7 @@ snap: and #248
   rts
 END-CODE
 CODE H_HANG_DIR \ select ledge probe dx in H_DIR
-  lda #0
-  sta H_DIR
-  lda H_INPUT
-  and #1
-  beq left
-  lda H_COL
-  and #2
-  beq left
-  lda #9
-  sta H_DIR
-  rts
-left:
-  lda H_INPUT
-  and #2
-  beq done
-  lda H_COL
-  and #1
-  beq done
-  lda #247
-  sta H_DIR
-done: rts
+  .fast HERO-HANG-DIRECTION hero-pose.fth rts
 END-CODE
 CODE H_LEDGE_TWO \ the two adjacent ledge pixels, dx=H_DIR, dy=-6..-5
   lda H_DIR
@@ -3421,11 +3294,7 @@ hit: lda H_HIT
 done: rts
 END-CODE
 CODE H_ENTER_HIT
-  jsr H_ALIGN_X
-  jsr H_STOP_NATIVE
-  lda #14
-  sta H_STATE
-  rts
+  .fast HERO-ENTER-LADDER hero-enter-ladder.fth rts
 END-CODE
 CODE H_LADDER_ABOVE \ not 0: one 8 above his middle
   ldy #248
@@ -3643,15 +3512,7 @@ CODE H_INTEGRATE
 finish: jmp H_AFTER_MOVE
 END-CODE
 CODE H_SAVE_PREV
-  lda H_X
-  sta H_PREVX
-  lda H_X+1
-  sta H_PREVX+1
-  lda H_Y
-  sta H_PREVY
-  lda H_Y+1
-  sta H_PREVY+1
-  rts
+  .fast SAVE-HERO-POSITION hero-pose.fth rts
 END-CODE
 CODE H_NORMAL
   jsr H_KEYS
@@ -3757,86 +3618,10 @@ CODE H_STUN_STATE \ the rule: forth/stitch/stunned.fth
   .fast STUNNED-STEP stunned.fth rts
 END-CODE
 CODE H_STUN_MOVE
-  jsr H_STUN_STATE
-  jsr H_MOVE            \ with the last Down before the stun, oPlayer1.gml 654
-  lda H_WALLHURT
-  ora H_WALLHURT+1
-  beq done
-  \ oShopkeeper:726, oPlayer1:2086-2097, damage on first solid contact.
-  jsr H_COLS
-  lda H_COL
-  and #11
-  beq done
-  lda H_WALLHURT
-  bne impactlow
-  dec H_WALLHURT+1
-impactlow: dec H_WALLHURT
-  lda H_HP
-  bne hplow
-  dec H_HP+1
-hplow: dec H_HP
-  lda H_HP+1
-  bmi death
-  ora H_HP
-  bne done
-death: lda #1
-  sta H_DEAD
-done: rts
+  .fast HERO-STUN-MOVE hero-stun.fth rts
 END-CODE
 CODE H_FLIP_MOVE
-  dec H_DUCKFRAMES
-  bne done
-  lda H_Y
-  clc
-  adc #16
-  sta H_Y
-  bcc snap
-  inc H_Y+1
-snap:
-  jsr H_SNAP_Y
-  jsr H_STOP_NATIVE
-  sta H_GRAV
-  sta H_GRAV+1
-  lda #12
-  sta H_TEST_MASK
-  lda H_FACE+1
-  bmi left
-  lda #8
-  bne test
-left: lda #248
-test: ldy #0
-  jsr H_POINT_REG
-  beq hanging
-  lda #14
-  sta H_STATE
-  jmp H_ALIGN_X
-hanging:
-  lda #23
-  sta H_STATE
-  lda H_FACE+1
-  bmi leftward
-  lda H_X
-  clc
-  adc #6
-  sta H_X
-  bcc faceleft
-  inc H_X+1
-faceleft: lda #255
-  sta H_FACE
-  sta H_FACE+1
-  rts
-leftward:
-  lda H_X
-  sec
-  sbc #5
-  sta H_X
-  bcs faceright
-  dec H_X+1
-faceright: lda #1
-  sta H_FACE
-  lda #0
-  sta H_FACE+1
-done: rts
+  .fast HERO-FLIP-MOVE hero-flip.fth rts
 END-CODE
 CODE H_PRESTEP ( pad -- )
   lda 0,x
@@ -3853,28 +3638,7 @@ CODE H_PRESTEP ( pad -- )
   \ L+ beq dry
   \ L+ jsr HL_TOUCH
 \ L+ dry:
-  lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  beq stun
-  lda H_INVINCIBLE
-  bne invlow
-  dec H_INVINCIBLE+1
-invlow: dec H_INVINCIBLE
-stun:                  \ oPlayer1.gml 514-521
-  lda H_LYING
-  beq fall
-  lda H_STIMER
-  ora H_STIMER+1
-  beq over
-  lda H_STIMER
-  bne stunlow
-  dec H_STIMER+1
-stunlow: dec H_STIMER
-  lda H_STIMER
-  ora H_STIMER+1
-  bne fall
-over: sta H_STUN
-  sta H_STUN+1
+  .fast TICK-HERO-TIMERS hero-timers.fth jmp fall
 fall: jmp H_FALL_DAMAGE_NATIVE \ L-
 \ L+ fall: jmp HL_FLUIDS
 END-CODE
@@ -3884,28 +3648,7 @@ CODE HERO-STEP ( pad -- )
   \ L+ jsr HL_SINK
 \ L+ firm:
   jsr H_PRESTEP
-  lda H_DEAD
-  ora H_STUN
-  beq live
-  jsr H_STUN_MOVE
-  ldy #0
-  lda H_VX
-  ora H_VX+1
-  ora H_DEAD
-  bne picture
-  iny
-picture: sty H_LYING
-  jmp store
-live:
-  sta H_LYING          \ A = 0
-  lda H_STATE
-  cmp #24
-  bne normal
-  jsr H_FLIP_MOVE
-  jmp store
-normal: lda #0
-  sta H_BOUNCED
-  jsr H_NORMAL
+  .fast HERO-MOTION hero-step.fth jmp store
 store:
   \ L+ jsr HL_BURN
   \ L+ lda HL_OPEN

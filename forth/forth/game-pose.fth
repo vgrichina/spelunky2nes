@@ -44,26 +44,10 @@ CODE SIZE16 \ A = low, Y = high of a signed number -> TEMP, A = high of its size
   adc #0
 plus: rts
 END-CODE
-CODE WHOA? \ carry set if there is nothing solid at x-2, y+9: he stands at an edge
-  lda H_X
-  sec
-  sbc #2
-  sta GX
-  lda H_X+1
-  sbc #0
-  sta GX+1
-  tay
-  lda GX
-  jsr PIXEL_CELL
-  sta GTMP
-  lda H_Y
-  clc
-  adc #9
-  sta GY
-  lda H_Y+1
-  adc #0
-  sta GY+1
-  tay
+GX 1 + CONSTANT GX_HIGH
+GY 1 + CONSTANT GY_HIGH
+CODE WHOA? \ carry set if there is nothing solid at x-2, y+9
+  .fast EDGE-POINT gamea-pose.fth ldy GY_HIGH
   lda GY
   jsr PIXEL_CELL
   tay
@@ -167,7 +151,6 @@ mine: lda GTMP
 one: lda #$FF
   jmp SPEED8
 END-CODE
-GY 1 + CONSTANT GY_HIGH
 ANIMAT 1 + CONSTANT AT_HIGH
 CODE SPEED_ACROSS \ GY = the size of his speed along x
   lda H_VX
@@ -245,14 +228,7 @@ extra: lda ANIM_HEAD_FRAMES,y
   lda ANIM_EXTRA_FRAMES,y
 remembered:
   sta FRAMENO
-  lda ANIMAT
-  clc
-  adc ANIMSPEED
-  sta ANIMAT
-  lda ANIMAT+1
-  adc ANIMSPEED+1
-  sta ANIMAT+1
-  ldy #0
+  .fast ADVANCE-POSE gamea-pose.fth ldy #0
   ldx H_VX+1
   cpx #2
   bcc slow

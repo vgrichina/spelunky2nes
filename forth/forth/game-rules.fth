@@ -26,20 +26,8 @@ starts: inc DEFILED
   jsr UNREST
   lda #2
   sta ALTARFALL
-falls: dec ALTARFALL
-  lda ALTARROW
-  sta GY
-  lda ALTARCOL
-  clc
-  adc ALTARFALL
-  sta GX
-  ldy ALTARFALL
-  bne more
-  sty ALTARCOL
-more: ldy GY
-  jsr CAVE_LOOK
-  jsr CELL_CHANGE
-  lda #0               \ and nothing solid is left
+falls:
+  .fast DROP-ALTAR-HALF gamea-rules.fth lda #0
   sta 8,x
   rts
 none: dex
@@ -111,34 +99,15 @@ CODE SPIKES? ( -- f ) \ falls into spikes
   sta 1,x
   .fast IMPALES impale.fth rts   \ the rule: forth/stitch/impale.fth
 END-CODE
+H_DEAD 1 + CONSTANT H_DEAD_HI
+H_STUN 1 + CONSTANT H_STUN_HI
+H_STIMER 1 + CONSTANT H_STIMER_HI
+H_INVINCIBLE 1 + CONSTANT H_INVINCIBLE_HI
 CODE IMPALED \ hurt(99) and he lies still
   lda #$FC             \ FX_HERO_RED in bank 124
   ldy #$9C
   jsr IG_FAR
-  lda H_HP
-  sec
-  sbc #99
-  sta H_HP
-  lda H_HP+1
-  sbc #0
-  sta H_HP+1
-  lda #0
-  sta H_VX
-  sta H_VX+1
-  sta H_VY
-  sta H_VY+1
-  sta H_DEAD+1
-  sta H_STUN+1
-  sta H_STIMER+1
-  sta H_INVINCIBLE+1
-  lda #1
-  sta H_DEAD
-  sta H_STUN
-  lda #100
-  sta H_STIMER
-  lda #30
-  sta H_INVINCIBLE
-  rts
+  .fast PINNED gamea-rules.fth rts
 END-CODE
 CODE CRUSHED? ( -- f ) \ his middle is inside a wall or a push block
   dex

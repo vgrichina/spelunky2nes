@@ -1317,21 +1317,7 @@ END-CODE
 
 \ --- the hero ---
 CODE MDIST \ hero's place minus ours
-  sec
-  lda H_X
-  sbc MXL
-  sta MDXL
-  lda H_X+1
-  sbc MXH
-  sta MDXH
-  sec
-  lda H_Y
-  sbc MYL
-  sta MDYL
-  lda H_Y+1
-  sbc MYH
-  sta MDYH
-  rts
+  .fast HERO-DISTANCE mobs-position.fth rts
 END-CODE
 CODE MFIFTH \ MQX = round(MQX / 5), as hero.js mul(v, 0.2) for v >= 0
   lda MQX
@@ -1750,25 +1736,8 @@ steep: lda MUYL,y
   sta OVYL,x
   lda MUXH,y
   sta OVYH,x
-signs: bit MSGX
-  bpl signy
-  sec
-  lda #0
-  sbc OVXL,x
-  sta OVXL,x
-  lda #0
-  sbc OVXH,x
-  sta OVXH,x
-signy: bit MSGY
-  bpl out
-  sec
-  lda #0
-  sbc OVYL,x
-  sta OVYL,x
-  lda #0
-  sbc OVYH,x
-  sta OVYH,x
-out: rts
+signs:
+  .fast AIM-SIGNS mobs-motion.fth rts
 END-CODE
 CODE MWITHIN \ A = r, up to 160: carry clear: the hero is less than r from our middle; needs MDIST
   sta MD
@@ -2188,12 +2157,7 @@ l: ldx MORDER-1,y
 out: rts
 END-CODE
 CODE MOBS_INIT \ a new level: after POOL-INIT and HERO-INIT
-  lda #0
-  sta MCOUNT
-  sta MUNAL
-  sta MSPIKES
-  sta MGONE
-  ldy AREA_NUMBER
+  .fast RESET-MOBS mobs-level.fth ldy AREA_NUMBER
   cpy #3
   bne cleared
   ldy #$FF
@@ -2334,6 +2298,7 @@ times: ldy #0
   .end
   rts
 END-CODE
+
 CODE MBIG \ carry set: the giant spider is awake: view - 32 < x < view + 320, view - 32 < y < view + 240
   sec
   lda OXL,x

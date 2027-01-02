@@ -58,29 +58,7 @@ release:
 reset: jsr IG_BLAST_BORN
   lda #IT_EXPLOSION
   sta OTYPE,x
-  lda #17
-  sta OFL,x
-  lda #0
-  sta OSTATUS,x
-  sta OHP,x
-  sta OHOLDER,x
-  sta OEXTRA,x
-  sta OFRAME,x
-  sta OANIM,x
-  sta OTIMERL,x
-  sta OTIMERH,x
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  lda #24
-  sta OWIDTH,x
-  sta OHEIGHT,x
-  lda H_TIME
-  sta OXF,x
-  lda H_TIME+1
-  sta OYF,x
-  ldy IG_I
+  .fast DETONATION items-blast.fth ldy IG_I
 shift: iny
   cpy IG_COUNT
   bcs append
@@ -193,7 +171,7 @@ count: sta (H_PTR),y
   inx
   rts
 END-CODE
-: IG-QUEUE-BRICK-FAST
+LIST: IG-QUEUE-BRICK-FAST
   IG-QUEUE-ALLOC DUP -1 = IF DROP ELSE IG-BRICK-RECORD THEN
   IG_LOOT C@ IG-SKIP-DEBRIS ;
 : IG-GOLD-BRICK
@@ -230,24 +208,12 @@ result: dex
   sty 1,x
   rts
 END-CODE
-: IG-BREAK-TRAP
+LIST: IG-BREAK-TRAP
   IG-TRAP-AT DUP -1 = IF DROP EXIT THEN
   DUP IG_TRAP_STATE + C@ DUP 0= SWAP 128 = OR 0= IF
     IT_ARROW IG_COL C@ IG-CENTRE IG_ROW C@ IG-CENTRE 0 0 IG-LOOT-NEW
   THEN 0 SWAP IG_TRAP_STATE + C! ;
-CODE IG-BREAK-COORDS ( -- col row )
-  .rep 4
-  dex
-  .end
-  lda IG_COL
-  sta 2,x
-  lda IG_ROW
-  sta 0,x
-  lda #0
-  sta 1,x
-  sta 3,x
-  rts
-END-CODE
+LIST: IG-BREAK-COORDS ( -- col row ) IG_COL C@ IG_ROW C@ ;
 : IG-BREAK-CELL ( flags -- ) \ of IG-CELL or IG-NEXT-EDIT: the cell IG_COL, IG_ROW breaks, and the spikes on it
   DUP 34 AND IF IG-BREAK-COORDS IG-CHANGE IF SHOP-WALL IG-BREAK-TRAP IG-GOLD-BRICK THEN THEN
   16 AND IF IG_COL C@ IG_ROW C@ 1- IG-CHANGE DROP THEN ;
@@ -399,39 +365,15 @@ result: dex
   rts
 END-CODE
 CODE IG-BLAST-ORDER
-  lda IG_COUNT
-  sta IG_LOOT
-  lda #0
-  sta IG_LOOT+1
-  sta IG_J
-  sta IG_J+1
-  rts
+  .fast BLAST-ORDER items-blast.fth rts
 END-CODE
 CODE IG-BLAST-ADVANCE
-  ldy IG_SLOT
-  lda OFRAME,y
-  clc
-  adc #1
-  sta OFRAME,y
-  cmp #10
-  bne done
-  \ Explosions are neither carried nor treasure. Retire the slot at the end of the loop.
-  lda OSTATUS,y
-  ora #$80
-  sta OSTATUS,y
-  lda #1
-  sta IG_REMOVED
-  lda IG_BLAST_BIT
-  eor #255
-  and IG_BLAST_USED
-  sta IG_BLAST_USED
-  dec IG_BLAST_STATE
-  lda IG_BLAST_STATE
-  cmp #$80
-  bne done
-  lda #3
-  sta IG_BLAST_STATE
-done: rts
+  txa
+  pha
+  ldx IG_SLOT
+  .fast BLAST-ADVANCE items-blast.fth pla
+  tax
+  rts
 END-CODE
 : IG-BLAST
   IG-BLAST-READY DUP 0= IF DROP EXIT THEN
@@ -454,7 +396,7 @@ END-CODE
       IG_J @ IG_ORDER + C! 1 IG_J +! 1 IG_REMOVED C! 1 IG_FAILED C!
     THEN
   REPEAT DROP ;
-: IG-SKULL-ROLLS ( contacts -- )
+LIST: IG-SKULL-ROLLS ( contacts -- )
   4 AND 0= 0
   BEGIN DUP 2 IG-ROLL 1+ < WHILE  \ oSkull draws the next loop bound on each test
     4 IG-ROLL DROP 4 IG-ROLL DROP 2 IG-ROLL DROP 6 IG-ROLL DROP  \ oBone Create
@@ -462,7 +404,7 @@ END-CODE
     4 IG-ROLL DROP
     1+
   REPEAT 2DROP ;
-: IG-TERRAIN-BREAK ( slot -- )
+LIST: IG-TERRAIN-BREAK ( slot -- )
   DUP IG-TYPE@ IT_SKULL = 0= IF IG-BREAK-JAR EXIT THEN
   IG_CONTACT C@
   \ oSkull.gml:62-95 checks y speed after 154/256 gravity but before the bounce.

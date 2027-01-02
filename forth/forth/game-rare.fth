@@ -96,21 +96,8 @@ CODE RARE_STEP \ once a step, before the hero moves; not in a pause
   bne some
   sty EFF_SEEN
   jmp dollar
-some: sty EFF_ANY
-  lda LATE             \ does rubble fit in? It takes 2 or 3 pieces of SPARE: 5 must be left for new one, 1 while it is drawn
-  cmp LASTLATE
-  bne fits
-  lda EFF_SEEN
-  lsr a
-  lda SPARE
-  bcs one
-  cmp #5
-  bcc fits
-one: cmp #1
-  bcc fits
-  iny
-fits: sty EFF_SEEN
-  ldx #3
+some:
+  .fast RUBBLE-FITS gameb-rare.fth ldx #3
 e: ldy EFF_T,x
   beq n
   lda #1

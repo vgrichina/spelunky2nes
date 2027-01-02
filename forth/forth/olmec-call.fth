@@ -29,24 +29,8 @@ CODE OLMEC_A \ ( -- a ) of the last door
   sta 1,x
   rts
 END-CODE
-CODE OLMEC_7210! \ ( n -- )
-  lda 0,x
-  sta $7210
-  lda 1,x
-  sta $7211
-  inx
-  inx
-  rts
-END-CODE
-CODE OLMEC_7212! \ ( n -- )
-  lda 0,x
-  sta $7212
-  lda 1,x
-  sta $7213
-  inx
-  inx
-  rts
-END-CODE
+: OLMEC_7210! ( n -- ) 7210 ! ;
+: OLMEC_7212! ( n -- ) 7212 ! ;
 CODE OLMEC_INIT
   ldy #0
   jmp OLMEC_DOOR

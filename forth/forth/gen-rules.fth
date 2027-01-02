@@ -108,21 +108,8 @@ FAST: SIFT \ the list without what is outside, and without treasure in what noth
   REPEAT ;
 
 \ --- for the rare letters of a template, called from Forth ---
-CODE AT-CELL ( dx dy -- ) \ from the cell CC, CR
-  clc
-  lda 0,x
-  adc CR
-  sta ROW
-  clc
-  lda 2,x
-  adc CC
-  sta COL
-  inx
-  inx
-  inx
-  inx
-  jmp AIM
-END-CODE
+: AT-CELL ( dx dy -- ) \ from the cell CC, CR
+  CR C@ + ROW C!  CC C@ + COL C!  AIM ;
 CODE SOLID! ( look number -- )
   lda 2,x
   sta P0

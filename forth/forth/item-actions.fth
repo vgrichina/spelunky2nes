@@ -56,20 +56,7 @@ END-CODE
 CODE SHOP_INIT \ of item-shop.fth: bank 26 is full; of a new level, before the things are there
   txa
   pha
-  lda #0
-  sta IG_SAY
-  sta IG_BOUGHT
-  sta IG_BET
-  sta IG_COST
-  sta IG_KEPT
-  sta SHOP_GOODS
-  sta SHOP_DICE+1
-  .rep 4
-  sta IG_ROOMS+I
-  .end
-  lda #1
-  sta IG_LEVEL
-  lda #<ITEM_DIAMOND_SLOT
+  .fast RESET-SHOPS items-init.fth lda #<ITEM_DIAMOND_SLOT
   sta IG_GEMWAY
   lda #>ITEM_DIAMOND_SLOT
   sta IG_GEMWAY+1
@@ -91,23 +78,11 @@ CODE IG-SET-GEAR ( type -- )
   jsr IG_GEAR_MASK
   ora H_GEAR_LO,y
   sta H_GEAR_LO,y
-  lda 0,x
-  cmp #IT_SPIKESHOES
-  bne jet
-  lda #HG_SPIKES
-  sta $70DF
-jet: lda 0,x
-  cmp #IT_JETPACK
-  bne done
-  jsr H_IS_GROUND
-  bcs done
-  lda #50
-  sta H_FUEL
-done: inx
+  .fast EQUIP-EXTRAS items-cold-geometry.fth inx
   inx
   rts
 END-CODE
-: IG-REPLACE-GEAR ( type flag -- )
+LIST: IG-REPLACE-GEAR ( type flag -- )
   DUP H_GEAR_LO C@ AND IF
     255 SWAP - H_GEAR_LO C@ AND H_GEAR_LO C!
     H_X @ H_Y @ 0 -256 IG-LOOT-NEW
@@ -269,7 +244,7 @@ END-CODE
       2 IG_HELD @ OXF + C! 120 IG_HELD @ OTIMERL + C! IG_HELD @ IG-Y@ 4 - IG_HELD @ IG-Y! THEN
   ELSE 10 IG_HELD @ OEXTRA + C! THEN
   IG_VX @ IG_VY @ IG-DROP ;
-: IG-USE-BOMB
+LIST: IG-USE-BOMB
   IG_BOMBS @ 0= H_WHIPPING @ OR IF EXIT THEN
   IG_BOW C@ IF IG_BOW 1+ DUP C@ IF DROP ELSE 82 SWAP C! THEN EXIT THEN
   H_VX @ H_FACE @ 0< IF -2048 ELSE 2048 THEN + IG_VX ! -768 IG_VY !
@@ -278,7 +253,7 @@ END-CODE
   IT_BOMB H_X @ H_Y @ IG_VX @ IG_VY @ IG-TRY-NEW DUP -1 = IF DROP EXIT THEN IG-ARM-STICKY
   DUP 120 SWAP IG-TIMER! 10 SWAP OEXTRA + C!
   -1 IG_BOMBS +! ;
-: IG-DEPLOY ( slot dropped -- success? )
+LIST: IG-DEPLOY ( slot dropped -- success? )
   >R
   DUP IG-X@ DUP 8 + 65520 AND IG_X !
   R> IF IG_X @ > ELSE
@@ -291,7 +266,7 @@ END-CODE
   IT_ROPEEND OVER OTYPE + C! 0 OVER OFRAME + C!
   H_TIME @ IG_AGE_PHASE C@ - SWAP IG-TIMER!
   1 H_ROPECOUNT C@ + H_ROPECOUNT C! -1 ;
-: IG-USE-ROPE
+LIST: IG-USE-ROPE
   IG_ROPES @ 0= H_WHIPPING @ OR IF EXIT THEN
   IG_PAD @ 4 AND 0= IF H_X @ H_Y @ 9 - IG-POINT IF EXIT THEN THEN
   IT_ROPETHROW H_X @ IG_PAD @ 4 AND IF H_FACE @ 0< IF -16 ELSE 16 THEN + THEN H_Y @ 0 -3072 IG-TRY-NEW
@@ -336,11 +311,11 @@ CODE IG-CRATE-ODDS
   .byte 40 0 IT_BOMBBOX 40 0 IT_BOW 20 0 IT_COMPASS 10 0 IT_PARAPICKUP 2 0 IT_ROPEPILE
   .byte 0 0 IT_BOMBBAG
 END-CODE
-: IG-CRATE-TYPE ( -- type )
+LIST: IG-CRATE-TYPE ( -- type )
   ['] IG-CRATE-ODDS 2 + BEGIN DUP @ DUP WHILE
     IG-ROLL 0= IF 2 + C@ EXIT THEN 3 +
   REPEAT DROP 2 + C@ ;
-: IG-OPEN-CRATE ( slot -- )
+LIST: IG-OPEN-CRATE ( slot -- )
   DUP IG-MARK-DEAD DUP OANIM + C@ DUP 0= OVER IT_THING_COUNT U< 0= OR IF DROP IG-CRATE-TYPE ELSE IG-CANONICAL-TYPE THEN
   OVER IG-X@ ROT IG-Y@ 0 0 IG-LOOT-NEW ;
 : IG-OPEN-CHEST ( slot -- )

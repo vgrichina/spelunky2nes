@@ -130,15 +130,7 @@ none: lda #0
 masks: .byte HG_SPRING HG_SPECTACLES HG_GLOVES HG_MITT HG_CAPE HG_SPIKES HG_COMPASS 0 HG_JET 0 HG_PARA
 END-CODE
 CODE IG_DETACH_ONE \ X=sticky bomb slot
-  lda OANIM,x
-  beq done
-  lda #0
-  sta OANIM,x
-  dec H_ATTACHED_COUNT
-  lda OSTATUS,x          \ its creature may have carried it partly into a wall, see IG_SUNK
-  ora #2
-  sta OSTATUS,x
-done: rts
+  .fast DETACH-BOMB items-motion.fth rts
 END-CODE
 CODE ITEM_DIAMOND_SLOT \ X=large gem, carry set if converted, X stays
   lda OTYPE,x
@@ -156,25 +148,8 @@ CODE ITEM_DIAMOND_SLOT \ X=large gem, carry set if converted, X stays
   pla
   jsr IG_BANK
   bcc fail
-convert: lda #IT_DIAMOND
-  sta OTYPE,x
-  lda #1
-  sta OFL,x
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  sta OSTATUS,x
-  sta OHP,x
-  sta OANIM,x
-  sta OFRAME,x
-  sta OEXTRA,x
-  sta OHOLDER,x
-  lda #255
-  sta OSOURCE,x
-  inc ITEM_EPOCH
-  sec
+convert:
+  .fast BECOME-DIAMOND items-motion.fth sec
   rts
 fail: clc
   rts

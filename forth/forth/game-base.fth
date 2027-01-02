@@ -124,14 +124,9 @@ FE CONSTANT GPX
 FF CONSTANT GTMP
 
 
+MONEY 2 + CONSTANT MONEY_TOP
 CODE PAID \ for BAG_OUT, which else would take it from the money of the level
-  lda IG_MONEY
-  sta MONEY
-  lda IG_MONEY+1
-  sta MONEY+1
-  lda IG_MONEY_HI
-  sta MONEY+2
-  rts
+  .fast MONEY-PAID gamea-base.fth rts
 END-CODE
 CODE HOME_21 \ bank 21; the copy first, as interrupts restore it
   lda #COLD_BANK
@@ -558,12 +553,7 @@ CODE DARK \ A = 1 if it has to be dark now, oScreen.gml:225: not when he is dead
 no: rts
 END-CODE
 CODE SCREEN-IN \ the whole picture, while the screen is off; the light first if it is dark
-  lda #0
-  sta L_ENABLED
-  sta L_RUNS
-  sta REST_RASTER
-  sta QREADY           \ the queue stays: its cells are drawn once more
-  jsr DARK
+  .fast SCREEN-RESET gamea-base.fth jsr DARK
   beq light
   ldy #$E8
   jmp LIGHT_DOOR

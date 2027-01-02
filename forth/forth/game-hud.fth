@@ -8,7 +8,7 @@ CODE STATUS_TEXT \ PPU address, length, letters; tiles below 20 are the icons
   .byte $20 $42 27 2 3 32 32 6 7 32 32 10 11 32 32 14 15 32 32 32 32 32 32 32 32 32 32 32 32 32
   .byte 0
 END-CODE
-CODE STATUS
+CODE PAINT_STATUS
   stx GSAVE
   lda #$55
   sta $5105
@@ -44,35 +44,22 @@ next: lda STATUS_TEXT,y
   iny
   ldx STATUS_TEXT,y
   iny
-l: lda STATUS_TEXT,y
-  cmp #8                 \ heart and bomb glyphs
-  bcs letter
-  lda AREA_NUMBER
-  bne icon
+l: lda AREA_NUMBER
+  bne letter
   lda STATUS_TEXT,y
-  cmp #4
-  bcc heart
-  clc
-  adc #MINE_BOMB_OFFSET
-  bne letter
-heart: lda #$20          \ the mine heart is in OAM
-  bne letter
-icon: lda STATUS_TEXT,y
-letter: sta $2007
+  jsr HUD_GLYPH
+  jmp put
+letter: lda STATUS_TEXT,y
+put: sta $2007
   iny
   dex
   bne l
   beq next
-end: jsr HUD_CLEAR
-  ldx #$FF
-  stx SHOWNHP          \ all numbers are new
-  stx SHOWNBOMBS
-  stx SHOWNROPES
-  stx SHOWNMONEY+2
-  stx SHOWNPAUSE
-  inx
-  stx SHOWNMODE
-  ldx GSAVE
+end: ldx GSAVE
+  rts
+END-CODE
+
+CODE DRAIN_STATUS \ put all pending pieces on the screen
 more: jsr SAY_CHANGES
   lda HUDLEN
   beq all
@@ -92,4 +79,6 @@ w: lda HUDBUF,y
 all: sta $5105
   rts
 END-CODE
+
+: STATUS  PAINT_STATUS HUD_CLEAR HUD_RESET_NUMBERS DRAIN_STATUS ;
 DECIMAL

@@ -261,114 +261,60 @@ CODE BT_TICK \ Y = alarm: carry set in the step in which it ends
   clc
 no: rts
 END-CODE
-CODE BT_PICTURE \ oTransition, alarm 0: one more
-  lda BT_PHASE
-  cmp #2
-  bcc again
+CODE BT_NEXT_KIND ( -- kind ) \ next nonempty count, or 39
   ldy BT_KIND
 l: cpy #39
-  bcs none
+  bcs found
   lda BT_LEFT,y
-  bne one
+  bne found
   iny
   bne l
-none: lda #4
-  jsr BT_TOPHASE
-one: sty BT_KIND
-  cpy #15
-  bcc count
-  lda BT_PHASE
-  cmp #2
-  bne count
-  lda #3
-  jsr BT_TOPHASE
-count: cpy #39
-  bcs again
-  lda BT_LEFT,y
-  sec
-  sbc #1
-  sta BT_LEFT,y
-  lda BT_SHOWN,y
-  adc #0               \ carry is set
-  sta BT_SHOWN,y
+found: dex
+  dex
+  sty 0,x
   lda #0
-  cpy #15
-  rol a
-  tay
-  pha
-fit: jsr BT_LIST       \ the page on which the last kind is
-  lda BT_PAGE,y
-  asl a
-  asl a
-  adc BT_PAGE,y
-  adc #5
-  cmp BT_N,y
-  bcs fits
-  lda BT_PAGE,y
-  adc #1               \ carry is clear
-  sta BT_PAGE,y
-  bne fit
-fits: pla
-  asl a
-  bne kills
-  lda #2
-  bne mark
-kills: lda #4
-mark: jsr BT_MARK
-again: lda BT_PHASE
-  cmp #4
-  beq end
-  ldy #3
-  lda BT_HURRY
-  beq put
-  ldy #1
-put: sty BT_ALOOT
-end: rts
+  sta 1,x
+  rts
 END-CODE
-CODE BT_PAGES \ more than five kinds: the pages in turn, two seconds each
-  lda BT_PHASE
-  cmp #4
-  bne no
-  inc BT_PAGETIME
-  lda BT_PAGETIME
-  cmp #60
-  bcc no
-  lda #0
-  sta BT_PAGETIME
-  ldy #1
-row: lda BT_N,y
-  cmp #6
-  bcc next
-  lda BT_PAGE,y
-  adc #0               \ carry is set
-  sta BT_PAGE,y
-  asl a
-  asl a
-  adc BT_PAGE,y
-  cmp BT_N,y
-  bcc turned
-  lda #0
-  sta BT_PAGE,y
-turned: jsr BT_LIST
-  tya
-  asl a
-  bne kills
-  lda #2
-  bne mark
-kills: lda #4
-mark: jsr BT_MARK
-next: dey
-  bpl row
-no: rts
+CODE BT_LIST_FOR ( row -- )
+  ldy 0,x
+  inx
+  inx
+  jmp BT_LIST
 END-CODE
+: BT-LINES ( mask -- ) BT_DIRTY C@ OR BT_DIRTY C! ;
+: BT-PHASE! ( phase -- ) BT_PHASE C! F BT-LINES ;
+: BT-ROW-DIRTY ( row -- ) IF 4 ELSE 2 THEN BT-LINES ;
+: BT-LAST-PAGE ( row -- )
+  BEGIN
+    DUP BT_LIST_FOR
+    DUP BT_PAGE + C@ 5 * 5 + OVER BT_N + C@ U< WHILE
+    DUP BT_PAGE + DUP C@ 1+ FF AND DUP ROT C! 0= IF DROP EXIT THEN
+  REPEAT DROP ;
+: BT_PICTURE
+  BT_PHASE C@ 2 U< 0= IF
+    BT_NEXT_KIND DUP 27 U< 0= IF 4 BT-PHASE! THEN
+    DUP BT_KIND C!
+    DUP F U< 0= BT_PHASE C@ 2 = AND IF 3 BT-PHASE! THEN
+    DUP 27 U< IF
+      DUP BT_LEFT + DUP C@ 1- SWAP C!
+      DUP BT_SHOWN + DUP C@ 1+ SWAP C!
+      F U< IF 0 ELSE 1 THEN DUP BT-LAST-PAGE BT-ROW-DIRTY
+    ELSE DROP THEN
+  THEN
+  BT_PHASE C@ 4 = 0= IF BT_HURRY C@ IF 1 ELSE 3 THEN BT_ALOOT C! THEN ;
+: BT-TURN-PAGE ( row -- )
+  DUP BT_N + C@ DUP 6 U< IF 2DROP EXIT THEN
+  OVER BT_PAGE + DUP C@ 1+ FF AND DUP ROT C!
+  5 * SWAP U< 0= IF DUP BT_PAGE + 0 SWAP C! THEN
+  DUP BT_LIST_FOR BT-ROW-DIRTY ;
+: BT_PAGES
+  BT_PHASE C@ 4 = IF
+    BT_PAGETIME C@ 1+ FF AND DUP BT_PAGETIME C!
+    3C U< 0= IF 0 BT_PAGETIME C! 1 BT-TURN-PAGE 0 BT-TURN-PAGE THEN
+  THEN ;
 CODE BT_WALKS
-  lda #0
-  sta BT_STOPPED
-  ldy BT_SPRITE
-  cpy #3
-  beq no
-  sta BT_SPRITE
-no: rts
+  .fast BETWEEN-WALKS ending-between.fth rts
 END-CODE
 CODE BT_WALK \ oPDummy
   .fast WALKS-OUT btwalk.fth rts   \ the rule: forth/stitch/btwalk.fth
@@ -404,14 +350,8 @@ END-CODE
 CODE BT_KEYS \ oTransition, step
   .fast ROOM-KEYS room.fth rts   \ the rule: forth/stitch/room.fth
 END-CODE
-CODE BT_PAYS
-  lda BT_DONATE
-  ora BT_DONATE+1
-  ora BT_DONATE+2
-  bne gives
-  lda #4
-  bne say
-gives: lda #$20
+CODE BT_GIVES \ give the donation, carry set if it covers what is owed
+  lda #$20
   jsr BT_SUB
   lda #8
   jsr BT_MARK
@@ -423,78 +363,52 @@ gives: lda #$20
   lda #$23
   jsr BT_SUB
   plp
-  bcs all
-  lda #3
-  bne say
-all: inc TUNNELS
-  lda #0
-  sta GIVENS
-  sta GIVENS+1
-  sta GIVENS+2
-  lda #5
-say: jsr BT_TOTALK
-  jmp BT_WALKS
+  rts
+END-CODE
+BT_DONATE 2 + CONSTANT BT_DONATE_HIGH
+GIVENS 2 + CONSTANT BT_GIVEN_HIGH
+CODE BT_PAYS
+  .fast BETWEEN-PAYS ending-between.fth rts
 END-CODE
 CODE BT_TALKS \ oTunnelMan
   .fast ROOM-TALKS room.fth rts   \ the rule: forth/stitch/room.fth
 END-CODE
-CODE BT_IMAGES \ the next pictures
-  inc BT_CAPE
-  lda BT_CAPE
-  cmp #5
-  bcc c
+CODE BT_IMAGES
+  .fast BETWEEN-IMAGES ending-between.fth rts
+END-CODE
+CODE BT_TICK? ( alarm -- ended? )
+  ldy 0,x
+  jsr BT_TICK
   lda #0
-  sta BT_CAPE
-c: ldy BT_SPRITE
-  dey
-  beq damsel           \ he stands: that is one picture
-  bpl exits
-  inc BT_IMAGE
-  lda BT_IMAGE
-  cmp #6
-  bcc damsel
-  sbc #6
-  sta BT_IMAGE
-  jmp damsel
-exits: dey
-  bne damsel
-  inc BT_IMAGE
-  lda BT_IMAGE
-  cmp #16
-  bcc damsel
-  lda #3
-  sta BT_SPRITE
-damsel: inc BT_DIMAGE
-  lda BT_DAMSEL
-  cmp #2
-  beq kiss
-  lda BT_DIMAGE
-  and #1
-  sta BT_DIMAGE
+  sbc #0
+  eor #$FF
+  sta 0,x
+  sta 1,x
   rts
-kiss: lda BT_DIMAGE
-  cmp #20
-  bcc out
-  sbc #20
-  sta BT_DIMAGE
-  lda #3
-  sta BT_DAMSEL
-  lda #$40
-  ora BT_DIRTY
-  sta BT_DIRTY
-out: rts
 END-CODE
-CODE BT_STEP
-  .fast ROOM-STEP room.fth rts   \ the rule: forth/stitch/room.fth
+: BT-NEXT-PHASE
+  BT_PHASE C@ 1+ FF AND DUP BT-PHASE!
+  2 U< IF BT_HURRY C@ IF 1 ELSE 1E THEN BT_APHASE C! THEN ;
+CODE BT_KISS_SOUND
+  lda #$16
+  jmp BT_SOUND
 END-CODE
+: BT_STEP
+  0 BT_TICK? IF BT_PICTURE THEN
+  3 BT_TICK? DROP
+  1 BT_TICK? IF BT-NEXT-PHASE THEN
+  2 BT_TICK? IF BT_WALKS THEN
+  BT_WALK BT_KEYS
+  BT_DAMSEL C@ 2 = BT_DIMAGE C@ E = AND IF
+    1E BT_HEART C! B0 BT_HEARTY C! BT_KISS_SOUND
+  THEN
+  BT_HEART C@ IF BT_HEARTY C@ 1- BT_HEARTY C! THEN
+  BT_TALKS BT_IMAGES BT_PAGES ;
 
 \ --- letters: FF cream ---
-CODE BT_SAYS ( line -- ) \ what of BT_SPEECH belongs to this line now, in its middle: BT_TALK, line, length, letters
+CODE BT_FIND_SPEECH ( line -- address length ) \ zero length if no record matches
   lda 0,x
-  inx
-  inx
   sta BT_S
-  stx TL_X
   lda #<BT_SPEECH
   sta PTR
   lda #>BT_SPEECH
@@ -510,28 +424,7 @@ l: ldy #2
   dey
   lda (PTR),y
   cmp BT_TALK
-  bne next
-  cmp #$FF             \ MY HERO!
-  bne say
-  lda BT_DAMSEL
-  cmp #3
-  bne out
-say: sec
-  lda #32
-  sbc TEMP
-  lsr a
-  tax
-  ldy #3
-c: lda (PTR),y
-  sta TL_ROW,x
-  lda #$FF
-  sta TL_ROW+32,x
-  inx
-  iny
-  dec TEMP
-  bne c
-out: ldx TL_X
-  rts
+  beq found
 next: lda TEMP
   clc
   adc #3
@@ -540,18 +433,30 @@ next: lda TEMP
   bcc l
   inc PTR+1
   bne l
-END-CODE
-CODE BT_NTH ( i -- n ) \ number at this place, 0 none
-  ldy 0,x
-  lda BT_ICON,y
-  bmi none
-  tay
-  lda BT_SHOWN,y
-  bne put
-none: lda #0
-put: sta 0,x
+out: lda #0
+  beq length
+found: lda TEMP
+length: dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  clc
+  lda PTR
+  adc #3
+  sta 2,x
+  lda PTR+1
+  adc #0
+  sta 3,x
   rts
 END-CODE
+: BT_SAYS ( line -- )
+  BT_FIND_SPEECH DUP IF
+    BT_TALK C@ FF = BT_DAMSEL C@ 3 = 0= AND IF 2DROP EXIT THEN
+    DUP 20 SWAP - HALF FF LN_TEXT
+  ELSE 2DROP THEN ;
+: BT_NTH ( i -- n )
+  BT_ICON + C@ DUP C>S 0< IF DROP 0 ELSE BT_SHOWN + C@ THEN ;
 : PHASE BT_PHASE C@ ;
 : WHITE ( col -- ) FF LN-OVER ;
 : SLASH  20 PUTC 2F PUTC 20 PUTC ;
@@ -676,55 +581,7 @@ CODE BT_DRAW ( turn -- ) \ in every other picture the counted ones the other way
   stx TL_OAM
   stx BT_DAMS_FRAME
   jsr BT_HERO
-  lda BT_HEART
-  beq noheart
-  lda #144
-  sta BT_PX
-  lda BT_HEARTY
-  sta BT_PY
-  lda BT_HEART
-  and #1
-  clc
-  adc #BT_HEARTS
-  jsr BT_PUT
-noheart: lda #184
-  sta BT_PY
-  lda BT_DAMSEL
-  beq nodamsel
-  lda #152
-  sta BT_PX
-  ldy BT_DAMSEL
-  lda #1
-  sta BT_DAMS_FRAME
-  lda #BT_WAITS
-  cpy #2
-  bne waits
-  lda BT_DIMAGE
-  lsr a
-  pha
-  clc
-  adc #2
-  sta BT_DAMS_FRAME
-  pla
-  clc
-  adc #BT_KISS
-waits: ldy HHERO
-  cpy #1
-  bne partner
-  ldy #0
-  sty BT_DAMS_FRAME
-partner: jsr BT_PUT
-nodamsel: lda BT_TALK
-  bmi noman
-  lda #72
-  sta BT_PX
-  lda #BT_MAN
-  ldy BT_HEART
-  beq putman
-  lda #BT_MAN_QUIET
-putman:
-  jsr BT_PUT
-noman: ldy #0
+  .fast ROOM-FIGURES ending-figures.fth ldy #0
   lda BT_S+1
   beq first
   ldy #9
@@ -775,82 +632,28 @@ h: sta OAM,x
 END-CODE
 
 \ --- the room ---
-CODE BT_HOLDS \ -> BT_HOLD
-  ldy #0
-l: lda BT_HANDS,y
-  beq none
-  cmp CARRY
-  beq found
-  iny
-  iny
-  bne l
-found: lda BT_HANDS+1,y
-  bne set
-none: lda #$FF
-set: sta BT_HOLD
-  rts
+: BT_HOLDS \ -> BT_HOLD
+  ['] BT_HANDS 2 + BEGIN
+    DUP C@ DUP WHILE
+      CARRY C@ = IF 1+ C@ DUP 0= IF DROP FF THEN BT_HOLD C! EXIT THEN
+      2 +
+  REPEAT 2DROP FF BT_HOLD C! ;
+CODE BT_PRICES
+  .byte $A1 $86 1 $41 $0D 3 $E1 $93 4  \ 100001, 200001, 300001
 END-CODE
-CODE BT_MANCOMES \ the tunnel man after 4, 8, 12, if it is his turn. The first time he only starts to dig
-  lda #$FF
-  sta BT_TALK
-  lda BT_LEVEL
-  and #3
-  bne no
-  lda BT_LEVEL
-  lsr a
-  lsr a
-  tay
-  dey
-  cpy #3
-  bcs no
-  cpy TUNNELS
-  bne no
-  lda GIVENS
-  ora GIVENS+1
-  ora GIVENS+2
-  bne comes
-  inc GIVENS
-no: rts
-comes: sec
-  lda low,y
-  sbc GIVENS
-  sta BT_OWED
-  lda middle,y
-  sbc GIVENS+1
-  sta BT_OWED+1
-  lda high,y
-  sbc GIVENS+2
-  sta BT_OWED+2
-  lda #0
-  sta BT_TALK
-  rts
-low: .byte $A1 $41 $E1     \ 100001, 200001, 300001
-middle: .byte $86 $0D $93
-high: .byte 1 3 4
-END-CODE
-CODE BT_LISTS
-  ldy #0
-  jsr BT_LIST
-  ldy #1
-  jmp BT_LIST
-END-CODE
-CODE BT_LIGHT
-  lda #2
-  sta $5104
-  lda HHERO
-  cmp #1
-  beq man
-  lda BT_DAMSEL
-  beq man
-  lda #BT_DAM_ATTRIBUTE
-  sta $5ED2
-  sta $5ED3
-  sta $5EF2
-  sta $5EF3
-man:
-  lda BT_TALK
-  bmi light
-  \ Four background tiles at x64, y176, behind the body sprites.
+: BT_PRICE ( tunnel -- )
+  DUP DUP + + ['] BT_PRICES 2 + +
+  DUP @ GIVENS @ - BT_OWED !
+  DUP @ GIVENS @ U< 1 AND SWAP 2 + C@ SWAP - GIVENS 2 + C@ - BT_OWED 2 + C! ;
+: BT_MANCOMES \ after 4, 8, 12, if it is his turn. The first time he only starts to dig
+  FF BT_TALK C!
+  BT_LEVEL C@ DUP 3 AND IF DROP EXIT THEN
+  HALF HALF 1- DUP 3 U< OVER TUNNELS C@ = AND 0= IF DROP EXIT THEN
+  GIVENS @ GIVENS 2 + C@ OR IF BT_PRICE 0 BT_TALK C! ELSE DROP 1 GIVENS C! THEN ;
+: BT_LISTS 0 BT_LIST_FOR 1 BT_LIST_FOR ;
+: BT-DAMSEL-LIGHT
+  BT_DAM_ATTRIBUTE DUP 5ED2 C! DUP 5ED3 C! DUP 5EF2 C! 5EF3 C! ;
+CODE BT_MAN_LIGHT \ four tiles behind the body sprites
   lda #BT_MAN_ATTRIBUTE
   sta $5EC8
   sta $5EC9
@@ -872,10 +675,17 @@ man:
   sta $2007
   lda #BT_MAN_TILE+3
   sta $2007
-light:
+  rts
+END-CODE
+CODE BT_LIGHT_PALETTE
   lda #3
   jmp TL_COLOURS
 END-CODE
+: BT_LIGHT
+  2 5104 C!
+  HHERO C@ 1 = 0= BT_DAMSEL C@ 0<> AND IF BT-DAMSEL-LIGHT THEN
+  BT_TALK C@ C>S 0< 0= IF BT_MAN_LIGHT THEN
+  BT_LIGHT_PALETTE ;
 CODE BT_WIPE \ 6600-680F: the light's and others' in the levels, who take it as empty. But a map of more than 36 rows ends at 66E3, level 16's at 6905
   lda GEN_ROWS
   cmp #55
@@ -939,14 +749,20 @@ l: ldx BT_SHARED,y
   rts
 END-CODE
 : BT-TURNS \ called at the end of the interrupt: one of the two pictures of a step. If it takes longer than a picture, the next follows at once.
-  BT_ASIDE             \ an interrupt that comes meanwhile only shows and plays
   BEGIN
     TICKS C@ BT_BEGAN C! PADS
     BT_SECOND C@ IF 0 BT_SECOND C! 1 BT_DRAW BT-WRITE ELSE 1 BT_SECOND C! BT-STEP THEN
-  BT_EVENT C@ TICKS C@ BT_BEGAN C@ = OR UNTIL
-  BT_BACK ;
+  BT_EVENT C@ TICKS C@ BT_BEGAN C@ = OR UNTIL ;
 CODE BT_CALL
-  jmp (BT_LIVES)
+  jsr BT_ASIDE
+  dex
+  dex
+  lda BT_LIVES
+  sta 0,x
+  lda BT_LIVES+1
+  sta 1,x
+  jsr $F29C            \ VM run: BT_LIVES holds a threaded xt
+  jmp BT_BACK
 END-CODE
 CODE BT_HOOK \ runs at TL_NMI
   lda TL_OAM
@@ -1016,7 +832,7 @@ h: lda BT_HOOK-1,y
   jmp LN_COPIES
 END-CODE
 : BT-SHOW \ the room; then he comes in
-  1 BT_BUSY C! ['] BT-TURNS 2 + BT_LIVES !
+  1 BT_BUSY C! ['] BT-TURNS BT_LIVES !
   BT_CLEAR CLOCK ADD-KILLS ADD-SAVES BT_COUNTS HLEVEL C@ BT_LEVEL C! BT_MANCOMES BT_HOLDS
   8 BT_X C! A BT_ALOOT C! 1E BT_APHASE C! 3 BT_SPRITE C! BT_LEFT B + C@ IF 1 BT_DAMSEL C! THEN
   BT_LISTS
@@ -1037,7 +853,7 @@ SHOW
 : BT-LEAVE
   1 TL_DARK TL-FADE-TWO 2 TL_DARK TL-FADE-TWO 3 TL_DARK TL-FADE-TWO 4 TL_DARK
   0 LOADMASK ! WAIT-TICK WAIT-TICK A_EVERY_PICTURE 2 - NMI-HOOK! BT_WIPE ;
-: BETWEEN-MAIN ( n -- )
+LIST: BETWEEN-MAIN ( n -- )
   BETWEEN_BANK MOBS_HOME C!
   1 = IF BT-SHOW ELSE BT-GO BT-LEAVE THEN
   START_BANK MOBS_HOME C! ;

@@ -515,12 +515,7 @@ CODE TARROW \ trap TI fires
   sta TSTATE,y
   bcc full
   stx TSLOT
-  lda #1
-  sta OFL,x
-  lda #8
-  sta OWIDTH,x
-  sta OHEIGHT,x
-  tya
+  .fast ARROW-FIELDS mobs-traps.fth tya
   tax
   jsr TPIXEL
   ldx TSLOT
@@ -611,11 +606,7 @@ n1: dec TB
   lda H_Y+1
   sbc #0
   tay
-  lda H_TOP
-  clc
-  adc #7
-  sta TK
-  lda TU
+  .fast HERO-BOX-DEPTH mobs-traps.fth lda TU
   jmp TSEE
 END-CODE
 CODE AT_BLOCKS
@@ -726,16 +717,7 @@ go:
 END-CODE
 CODE TRAPS_INIT \ after the level is made: its traps, and what of its things concerns them and the cavemen
   stx MSAVE
-  lda #0
-  sta TCOUNT
-  sta TPAIRS
-  sta MCAVES
-  sta TR0              \ row
-  lda #$60
-  sta MP+1
-  lda #0
-  sta MP
-row: ldy #0
+  .fast RESET-TRAPS mobs-level.fth row: ldy #0
 cell: lda (MP),y
   cmp #K_ARROWLEFT
   beq left

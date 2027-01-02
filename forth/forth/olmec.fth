@@ -50,6 +50,7 @@ B98A CONSTANT OLWAKE   \ address: X = slot of one who kneels, A = what he become
 B98C CONSTANT OLLHEAD  \ ring of 64 cells to draw: next, how many
 B98D CONSTANT OLLCOUNT
 B98E CONSTANT OLSEEN   \ what was drawn last: x (even), y, picture
+OLSEEN 4 + CONSTANT OLPICTURE_SEEN
 B993 CONSTANT OLTURN   \ steps, for the balls' pictures
 B994 CONSTANT OLLOST   \ balls that found no place; a test looks at it
 B995 CONSTANT OLSP       \ kept over calls into other banks: the data stack
@@ -98,6 +99,7 @@ F CONSTANT T3
 18 CONSTANT HN         \ the hero's width, height
 19 CONSTANT HTALL
 1A CONSTANT OVER       \ not 0: the hero's box and his share a column
+OVER CONSTANT OL_SHARED_COLUMN
 1B CONSTANT AHEAD      \ 1: before the hero's step, which counts H_TIME up
 1C CONSTANT OLR        \ random number
 1E CONSTANT LOW        \ not 0: he stands
@@ -180,6 +182,14 @@ END-CODE
 CODE OLROLL2 \ carry = 0 or 1
   jsr OLROLL
   asl a
+  rts
+END-CODE
+CODE OLROLL4 \ A = 0 .. 3
+  jsr OLROLL
+  asl a
+  rol a
+  rol a
+  and #3
   rts
 END-CODE
 
@@ -488,13 +498,7 @@ loop: sbc #4
 done: rts
 END-CODE
 CODE OL_HERO_DIRTY
-  lda #1
-  sta H_DIRTY
-  sta H_NEAR_DIRTY
-  sta H_COL_DIRTY
-  lda #0
-  sta H_WIN_SAFE
-  rts
+  .fast DIRTY-HERO olmec-state.fth rts
 END-CODE
 CODE OLMAPNEW \ the map or the list of blocks has changed
   lda #1
@@ -502,11 +506,7 @@ CODE OLMAPNEW \ the map or the list of blocks has changed
   jmp OL_HERO_DIRTY
 END-CODE
 CODE OL_BODY_DIRTY \ only the last sixteen block records moved
-  lda MDIRTY
-  bne done
-  lda #$40
-  sta MDIRTY
-done: rts
+  .fast DIRTY-BODY olmec-state.fth rts
 END-CODE
 CODE OL_HERO_AXIS \ signed body origin minus the hero's cached origin: carry if all four blocks miss
   cmp #0
@@ -931,79 +931,15 @@ across: clc            \ carry clear: they share a column
   rts
 share: clc
   rts
-xmoves: lda AXX
-  bne xgo
-  rts
-xgo: jsr across
-  bcs beside
-  lda RT               \ the line under his feet is one of ours
-  clc
-  adc HTALL
-  cmp #64
-  bcs beside
-  jsr OLWALL
-  bne stays
-  beq goes
-beside: lda DX
-  bmi left
-  ldx RL
-  dex
-  txa
-  jmp near
-left: lda RL
-  clc
-  adc HN
-near: cmp #64
-  bcs stays
-  lda RT
-  clc
-  adc HTALL
-  sec
-  sbc #1
-  sta T0
-  lda HTALL
-  clc
-  adc #62
-  cmp T0
-  bcc stays
-  jsr OLWALL
-  beq goes
-  rts                  \ he cannot go, and so Olmec stops
-goes: lda DX
-  jsr OLSIGN
-  jsr OLHX
-  jmp both
-stays: lda DX
-  jsr OLSIGN
-  eor #$FF
-  sec
-  adc RL
-  sta RL
-both: lda DX
-  jsr OLSIGN
-  jsr OLADDX
-  dec AXX
-  jmp xmoves
+xmoves:
+  .fast PUSH-X olmec-push.fth rts
 ymoves: jsr across
   lda #0
   rol a
   eor #1
   sta OVER             \ this does not change any more
-yloop: lda AYY
-  bne ygo
-  rts
-ygo: lda DY
-  bmi up
-  lda OVER
-  beq hangs
-  lda RT
-  clc
-  adc HTALL
-  clc
-  adc #1
-  cmp #64
-  bcs under
-  lda #5               \ he rides on him
+  .fast PUSH-Y olmec-push.fth rts
+ride_wall: lda #5      \ test the floor with the body out of the way
   jsr OLADDY
   lda HTALL
   jsr OLFLOOR
@@ -1011,58 +947,7 @@ ygo: lda DY
   lda #$FB
   jsr OLADDY
   pla
-  bne hangs
-  lda #1
-  jsr OLHY
-  jmp down
-under: ldx RT
-  dex
-  cpx #64
-  bcs hangs
-  lda HTALL
-  jsr OLFLOOR
-  beq pressed
   rts
-pressed: lda #1
-  jsr OLHY
-  jmp down
-hangs: dec RT
-down: lda #1
-  jsr OLADDY
-  dec AYY
-  jmp yloop
-up: lda OVER
-  beq rises
-  lda RT
-  clc
-  adc HTALL
-  cmp #64
-  bcs lifted
-  lda #$FF
-  jsr OLFLOOR
-  beq lifts
-  rts
-lifts: lda #$FF
-  jsr OLHY
-  dec RT
-lifted: ldx RT
-  dex
-  cpx #64
-  bcs rises
-  lda H_JTIME
-  cmp #10
-  bcs rises
-  lda #10
-  sta H_JTIME
-  lda #0
-  sta H_VY
-  lda #$FE
-  sta H_VY+1
-rises: inc RT
-  lda #$FF
-  jsr OLADDY
-  dec AYY
-  jmp yloop
 END-CODE
 
 \ --- the engine's index of the blocks, collide.fth: the same as BLOCKS_REBUILD would make, but his 16 at once
@@ -1487,7 +1372,6 @@ CODE OLRIGHT
   lda #62
   jmp OLCOLHIT
 END-CODE
-\ In the air one look is enough: the box of him before and after, a pixel more at each side. If it is free he goes there and touches nothing
 CODE OLFLIES \ LOW = 0, OLFREE = 1: so it was. Else he has moved, the sides are not known
   lda OLVX+1
   ldy OLVX
@@ -1497,8 +1381,8 @@ CODE OLFLIES \ LOW = 0, OLFREE = 1: so it was. Else he has moved, the sides are 
   ldy OLVY
   jsr OLPIXELS
   sta DY
-  lda OLSTANDS         \ he stood in the last step: the floor is there again
-  bne slowly
+  .fast FLY olmec-move.fth rts
+OL_SWEEP_HIT:
   lda DX
   jsr OLABS
   clc
@@ -1521,32 +1405,9 @@ x1: clc
 y1: sec
   sbc #1
   jsr OLDOWN
-  jsr OLHIT
-  bne slowly
-  lda DX
-  jsr OLADDX
-  lda DY
-  jsr OLADDY
-  lda #0
-  sta LOW
-  lda #1
-  sta OLFREE
-  rts
-slowly: lda DX
-  beq still
-  jsr OLGAPX
-still: lda DY
-  beq there
-  jsr OLGAPY
-there: lda #61         \ all but the floor at once
-  sta QW
-  lda #64
-  sta QH
-  lda #1
-  jsr OLSIDE
-  lda #$FF
-  jsr OLDOWN
-  jsr OLHIT
+  jmp OLHIT
+OL_RECHECK_FLOOR:
+  .fast RECHECK-BOX olmec-move.fth jsr OLHIT
   eor #1
   sta OLFREE
   jsr OLBOTTOM
@@ -1690,17 +1551,7 @@ CODE OLDIES
   and #$FB
   ora #$10
   sta OLFLAGS
-  sec
-  lda H_BLOCKCOUNT
-  sbc #16
-  sta H_BLOCKCOUNT
-  lda #1
-  sta OLMOVED
-  lda #40
-  sta CC
-  lda #34
-  sta CR
-  lda #OLK_EXIT
+  .fast OPEN-EXIT olmec-events.fth lda #OLK_EXIT
   jsr OLKIND
   lda #OLL_EXIT
   jsr OLSHOW
@@ -1723,23 +1574,9 @@ draw: jsr OLSHOW
   rts
 END-CODE
 CODE OLBOUNCED \ his upward speed becomes 0.8 of it downward
-  sec
-  lda #0
-  sbc OLVY
-  sta T0
-  lda #0
-  sbc OLVY+1
-  sta T1
-  clc
-  lda T0
-  adc #2
-  sta T2
-  lda T1
-  adc #0
-  sta T3
-  lda #0               \ T2, T3 / 5
+  .fast BOUNCE-SPEED olmec-events.fth lda #0
   ldx #16
-bit: asl T2
+bit: asl T2            \ T2, T3 / 5
   rol T3
   rol a
   cmp #5
@@ -1748,36 +1585,16 @@ bit: asl T2
   inc T2
 small: dex
   bne bit
-  sec
-  lda T0
-  sbc T2
-  sta OLVY
-  lda T1
-  sbc T3
-  sta OLVY+1
-  rts
+  .fast REBOUND olmec-events.fth rts
 END-CODE
 CODE OLSTOPS \ no speed
-  lda #0
-  sta OLVX
-  sta OLVX+1
-  sta OLVY
-  sta OLVY+1
-  rts
+  .fast STOP olmec-state.fth rts
 END-CODE
 CODE OLSTOPX \ none sideways. A = 0
-  lda #0
-  sta OLVX
-  sta OLVX+1
-  rts
+  .fast STOP-X olmec-state.fth rts
 END-CODE
 CODE OLFALLS \ no speed down, if he stands
-  lda LOW
-  beq done
-  lda #0
-  sta OLVY
-  sta OLVY+1
-done: rts
+  .fast STOP-IF-STANDING olmec-state.fth rts
 END-CODE
 CODE OLTHROW \ one ball: roll(768), roll(4), roll(2)
   ldy OLBALLS
@@ -1801,11 +1618,7 @@ CODE OLTHROW \ one ball: roll(768), roll(4), roll(2)
   lda QP
   adc #0
   sta T3
-  jsr OLROLL
-  asl a
-  rol a
-  rol a
-  and #3
+  jsr OLROLL4
   clc
   adc #2
   sta T1
@@ -1817,37 +1630,11 @@ CODE OLTHROW \ one ball: roll(768), roll(4), roll(2)
   sta T1
 right: cpy #8
   bcs full
-  lda T1
-  sta OLBVXH,y
-  sec
-  lda #0
-  sta OLBVXL,y
-  sta OLBXF,y
-  sta OLBYF,y
-  sbc T2
-  sta OLBVYL,y
-  lda #$FC
-  sbc T3
-  sta OLBVYH,y
-  clc
-  lda OLX
-  adc #32
-  sta OLBXL,y
-  lda OLX+1
-  adc #0
-  sta OLBXH,y
-  clc
-  lda OLY
-  adc #16
-  sta OLBYL,y
-  lda OLY+1
-  adc #0
-  sta OLBYH,y
-  lda OLTURN
-  clc
-  adc #1
-  sta OLFX_BIRTH,y
-  inc OLBALLS
+  txa
+  pha
+  ldx OLBALLS
+  .fast PLACE-BALL olmec-events.fth pla
+  tax
   rts
 full: inc OLLOST
   rts
@@ -1882,23 +1669,7 @@ CODE OLRECOVER \ he flies to the hero
   .fast FLIES-ON olmec-flight.fth rts   \ the rule: forth/stitch/olmec-flight.fth
 END-CODE
 CODE OL_FLASHES \ the flash in his middle
-  lda #15
-  sta OLFX_FLASH
-  clc
-  lda OLX
-  adc #32
-  sta OLFX_FLASH_X
-  lda OLX+1
-  adc #0
-  sta OLFX_FLASH_X+1
-  clc
-  lda OLY
-  adc #16
-  sta OLFX_FLASH_Y
-  lda OLY+1
-  adc #0
-  sta OLFX_FLASH_Y+1
-  rts
+  .fast FLASH olmec-state.fth rts
 END-CODE
 CODE OLACTS \ what he does, by OLSTATE. LOW: he stands on something
   .fast ACTS olmec-acts.fth rts   \ the rule: forth/stitch/olmec-acts.fth
@@ -1981,22 +1752,22 @@ CODE OLWORSHIP \ A = a kind of creature that kneels, Y = what it becomes. All of
   beq done
   sta OLI
   sty OLJ
-  lda #8
-  sta OLN
-again: ldx #0
+  .fast WORSHIPPERS olmec-events.fth rts
+done: rts
+find_worshipper: ldx #0
 find: lda OTYPE,x
   cmp OLI
   beq found
   inx
   cpx #64
   bcc find
+  clc
   rts
-found: lda OLJ
+found: sec
+  rts
+wake_worshipper: lda OLJ
   ldy #4
-  jsr OLFAR
-  dec OLN
-  bne again
-done: rts
+  jmp OLFAR
 END-CODE
 CODE OLNEXTS \ A = the next event, in Y steps
   sta OLNEXT
@@ -2026,13 +1797,7 @@ CODE OLRINGS \ his clock has run out
   .fast RINGS olmec-clock.fth rts   \ the rule: forth/stitch/olmec-clock.fth
 END-CODE
 CODE OLCLOCK
-  lda H_STUN
-  sta OLLIES
-  inc OLTURN
-  lda OLFX_FLASH
-  beq trails
-  dec OLFX_FLASH
-trails: lda OLFX_COUNT
+  .fast START-CLOCK olmec-state.fth lda OLFX_COUNT
   beq actor
   ldy #11
 ages: lda OLFX_TTL,y
@@ -2048,28 +1813,10 @@ actor: lda OLFLAGS
   and #4
   bne is
   rts
-is: lda OLWAIT
-  beq crushed
-  dec OLWAIT
-  bne crushed
-  jsr OLRINGS
-crushed: lda H_DEAD
+is:
+  .fast COUNT-DOWN olmec-state.fth lda H_DEAD
   beq done
-  .rep 4
-  lda H_X+I
-  sta QX+I
-  .end
-  jsr OLALLNEAR
-  lda #0
-  sta QW
-  sta QH
-  lda #1
-  sta SELF
-  jsr OLHIT
-  beq done
-  lda OLFLAGS
-  ora #2
-  sta OLFLAGS
+  .fast CRUSHED olmec-events.fth rts
 done: rts
 END-CODE
 
@@ -2292,14 +2039,6 @@ CODE OLBWALL \ Z clear: its box of 17 x 17 is in something solid
   sta QH
   jmp OLHIT
 END-CODE
-CODE OLROLL4 \ A = 0 .. 3
-  jsr OLROLL
-  asl a
-  rol a
-  rol a
-  and #3
-  rts
-END-CODE
 CODE OLHATCH \ A = which. CREATURE_MAKE takes a real object slot. Yellow balls have their own storage.
   sta WHO
   .rep 4
@@ -2334,10 +2073,14 @@ CODE OLCRASH
   lda OLSLAMS
   bne some
   rts
-some: lda #0
-  sta SN
-  sta OLCUT
-slam: ldx SN
+some:
+  .fast CRASH olmec-crash.fth lda OLCUT
+  beq whole
+  jsr OLMAPNEW
+  lda #1
+whole: rts
+OL_SLAM_BOUNDS:
+  ldx SN
   lda OLSLAMY,x
   ldy OLSLAMY+4,x
   jsr OLCELL
@@ -2366,56 +2109,25 @@ slam: ldx SN
   pla
   jsr OLCELL
   sta CC1
-row: lda CR
-  cmp #55
-  bcs nextslam
-  lda CC0
-  sta CC
-cell: lda CC
-  cmp #42
-  bcs nextrow
-  jsr break
-  lda CC
-  cmp CC1
-  inc CC
-  bcc cell
-nextrow: lda CR
-  cmp CR1
-  inc CR
-  bcc row
-nextslam: inc SN
-  lda SN
-  cmp OLSLAMS
-  bcc slam
-  lda #0
-  sta OLSLAMS
-  lda OLCUT
-  beq whole
-  jsr OLMAPNEW
-  lda #1
-whole: rts
-break: ldx CR
+  rts
+OL_BREAK_CELL:
+  .fast BREAK-CELL olmec-events.fth rts
+slam_breakable:
+  ldx CR
   jsr OLROWPTR
   ldy CC
   lda (QP),y
   tax
   lda OLBREAKS,x
-  bne can
   rts
-can: jsr gone
+slam_above:
   ldx CR
-  beq nospikes
   dex
   jsr OLROWPTR
   ldy CC
   lda (QP),y
-  cmp #OLK_SPIKES
-  bne nospikes
-  dec CR
-  jsr gone
-  inc CR
-nospikes: rts
-gone: inc OLCUT
+  rts
+clear_cell: inc OLCUT
   lda #0               \ the cell is empty; the wall behind it shows
   jsr OL_KIND_STORE
   lda QP               \ its look: gold in it?
@@ -2470,16 +2182,7 @@ END-CODE
 
 \ --- what the game asks
 CODE OLLOOK \ 7210 .. 7213 = where he is drawn, 7214 = his picture, 7215: jewel and worshipper flags. A = 1: a new picture
-  lda #0
-  sta OA0
-  sta OA1
-  sta OA5
-  sta OA4
-  lda #$E8
-  sta OA2
-  lda #3
-  sta OA3
-  lda OLFLAGS
+  .fast HIDE-ACTOR olmec-picture.fth lda OLFLAGS
   and #4
   beq new
   ldy OLPIC
@@ -2519,22 +2222,8 @@ shows: sty OA4
   lda OLX+I
   sta OA0+I
   .end
-  cpy #2
-  bcc new
-  cpy #4
-  bcc jewel
-  sec                  \ sinking: while y + 21 <= 768
-  lda #$EB
-  sbc OLY
-  lda #2
-  sbc OLY+1
-  bcc new
-jewel: inc OA5
-new: lda OLFLAGS
-  and #$C0
-  ora OA5
-  sta OA5
-  lda OA4
+new:
+  .fast PICTURE-FLAGS olmec-picture.fth lda OA4
   cmp OLSEEN+4
   sta OLSEEN+4
   beq old
@@ -2544,28 +2233,11 @@ old: lda #0
   rts
 END-CODE
 CODE OLCAMERA \ 7210 .. 7213 = where the view has to go while all are asleep
-  lda OLVIEW
-  cmp #32
-  bcc start
-  lda #32
-start: clc
-  adc OLVIEW
-  sta OA0
-  lda #0
-  adc #0
-  sta OA1
-  lda #<424
-  sta OA2
-  lda #>424
-  sta OA3
+  .fast CAMERA olmec-state.fth lda #1
   rts
 END-CODE
 CODE OLASK \ A = OLFLAGS, 7210 = steps to shake. What happens once is told once
-  lda OLSHAKE
-  sta OA0
-  lda #0
-  sta OLSHAKE
-  lda OLFLAGS
+  .fast TAKE-SHAKE olmec-state.fth lda OLFLAGS
   tay
   and #$E7
   sta OLFLAGS
@@ -2646,21 +2318,7 @@ CODE OLBALL \ A = number: A = 1, 7210 .. 7213 = its middle, 7214 = picture 0 or 
   bcs none
   tax
   jsr OLSEE
-  clc
-  lda BX
-  adc #8
-  sta OA0
-  lda BX+1
-  adc #0
-  sta OA1
-  clc
-  lda BY
-  adc #8
-  sta OA2
-  lda BY+1
-  adc #0
-  sta OA3
-  lda OLTURN
+  .fast BALL-CENTER olmec-state.fth lda OLTURN
   lsr a
   and #1
   sta OA4
@@ -2696,18 +2354,7 @@ trails: sta OLFX_TTL,y
   bpl trails
   pla
   sta OLSP
-  .rep 4
-  lda OA0+I
-  sta OLX+I
-  .end
-  lda #$FF
-  sta OLSTATE
-  sta OLSEEN+4
-  lda #51
-  sta OLPULL
-  lda #5
-  sta OLFLAGS
-  lda H_BLOCKCOUNT
+  .fast INIT-ACTOR olmec-state.fth lda H_BLOCKCOUNT
   asl a
   asl a
   tay

@@ -339,52 +339,10 @@ room:
   lda OFL,x
   ora #16
   sta OFL,x
-  lda #2                 \ a new item, or an idol made across a cell edge, may overlap a wall
-  ldy OSOURCE,x
-  iny
-  beq inwall
-  ldy OTYPE,x
-  cpy #IT_GOLDIDOL
-  beq inwall
-  ldy IG_AGE_PHASE     \ during play a solid may have moved over a sleeping item
-  beq clear
-  ldy H_BLOCKCOUNT
-  bne inwall
-clear: lda #0
-inwall: sta OSTATUS,x
-  lda #0
-  sta OHP,x
-  lda H_TIME
-  sec
-  sbc IG_AGE_PHASE
-  sta OXF,x
-  lda H_TIME+1
-  sbc #0
-  sta OYF,x
-  lda OTYPE,x
-  jsr IG_CANONICAL
-  sta OTYPE,x
-  jsr IG_COLLECTABLE_REG
-  bcc profile
-  inc IG_TREASURES
-profile: lda OTYPE,x
-  cmp #IT_ROPE
-  beq static
-  cmp #IT_ROPETOP
-  bne shapes
-static: lda #8
-  sta OSTATUS,x
-  lda OTYPE,x
-shapes: cmp #IT_EXPLOSION
+  .fast REGISTER-ITEM items-motion.fth lda OTYPE,x
+  cmp #IT_EXPLOSION
   beq explosion
-  cmp #IT_CRATE
-  bne known
-  lda OEXTRA,x
-  sta OANIM,x
-  lda #0
-  sta OEXTRA,x
-  lda #IT_CRATE
-known: cmp #IT_FLARECRATE+1
+  cmp #IT_FLARECRATE+1
   bcc low
   sbc #175               \ gold chunk, 231, follows the flare crate, 55
 low: tay
@@ -598,106 +556,16 @@ done: pla
   rts
 END-CODE
 CODE IG_ALTAR_OFF \ see item-altar.fth. What Kali has given and punished stays
-  lda #0
-  sta BL_ON
-  sta $7FFE            \ HEAD_TIME
-  sta $7FFD            \ KALI_DARK: a dark level sets it after this
-  lda #$FF
-  .rep 4
-  sta $7D00+I+I        \ KA_BODIES
-  .end
-  rts
+  .fast ALTAR-OFF items-init.fth rts
 END-CODE
 CODE IG_FRESH \ what a level starts with
-  lda #0
-  sta IG_COUNT
-  sta IG_MODE
-  sta IG_PREV
-  sta IG_PREV+1
-  sta IG_BLAST_USED
-  sta IG_FAILED
-  sta IG_MONEY
-  sta IG_MONEY+1
-  sta IG_MONEY_HI
-  sta IG_MONEY_HI+1
-  sta IG_PENDING
-  sta IG_PENDING+1
-  sta IG_PENDING_HI
-  sta IG_PENDING_HI+1
-  sta IG_COLLECT_COUNTER
-  sta IG_REMOVED
-  sta IG_REMOVED+1
-  sta IG_TREASURES
-  sta IG_TREASURES+1
-  sta IG_DIRTY
-  sta IG_DIRTY+1
-  sta IG_REST_TODO
-  sta IG_AGE_PHASE
-  sta IG_ATTACK
-  sta IG_ATTACK+1
-  sta IG_COOL
-  sta IG_BOW
-  sta IG_BOW+1
-  sta IG_BOMBS+1
-  sta IG_ROPES+1
-  sta ITEM_GRAVITY+1
-  sta ITEM_MAX_FALL
-  sta ITEM_STOP_SPEED+1
-  sta ITEM_BOUNCE_MIN
+  .fast FRESH-ITEMS items-init.fth lda #0
   sta IG_ARROWS
   sta IG_ARROWS+1
-  lda #1
-  sta ITEM_BOUNCE_MIN+1
-  sta ITEM_SIDE_RATIO
-  sta ITEM_BOUNCE_RATIO
-  lda #2
-  sta IG_BLAST_STATE
-  sta ITEM_SIDE_RATIO+1
-  sta ITEM_BOUNCE_RATIO+1
-  lda #3
-  sta ITEM_FRICTION_RATIO
-  lda #4
-  sta IG_BOMBS
-  sta IG_ROPES
-  sta ITEM_TOP_RATIO
-  lda #5
-  sta ITEM_TOP_RATIO+1
-  lda #8
-  sta ITEM_MAX_FALL+1
-  lda #10
-  sta ITEM_FRICTION_RATIO+1
-  lda #26
-  sta ITEM_STOP_SPEED
-  lda #154
-  sta ITEM_GRAVITY
-  lda #255
-  sta IG_HELD
-  sta IG_HELD+1
   rts
 END-CODE
 CODE IG_FRESH_VIEW \ the picture and the map as they are now, the area is set after this
-  lda #0
-  sta IG_AREA
-  lda LOGICX
-  sta IG_VIEW_X
-  lda LOGICX+1
-  sta IG_VIEW_X+1
-  lda LOGICY
-  sta IG_VIEW_Y
-  lda LOGICY+1
-  sta IG_VIEW_Y+1
-  lda GRID_EPOCH
-  sta IG_GRID_EPOCH
-  lda GRID_EPOCH+1
-  sta IG_GRID_EPOCH+1
-  lda QTAIL
-  sta IG_SEEN
-  lda H_BLOCKCOUNT
-  sta IG_SEEN+1
-  ldy ITEM_EPOCH
-  dey
-  sty IG_ITEM_EPOCH
-  rts
+  .fast FRESH-VIEW items-init.fth rts
 END-CODE
 : IG-INIT IG_ALTAR_OFF SHOP-INIT IG_FRESH IG-QUEUE-INIT IG_FRESH_VIEW IG_KNOW_BLOCKS IG_ADOPT ;
 : IG-STATIC? ( type -- f ) DUP IT_ROPE = OVER IT_ROPETOP = OR SWAP IT_EXPLOSION = OR ;
@@ -1076,15 +944,11 @@ result: ldx IG_NEW_SLOT
   rts
 END-CODE
 CODE IG_STICK_ARROW \ The surviving arrow stops at the wall. Keeps X.
-  ldy IG_SLOT
-  lda #0
-  sta OVXL,y
-  sta OVXH,y
-  sta OVYL,y
-  sta OVYH,y
-  lda #1
-  sta OFRAME,y
-  sta H_ARROWS
+  txa
+  pha
+  ldx IG_SLOT
+  .fast STICK-ARROW items-motion.fth pla
+  tax
   rts
 END-CODE
 CODE IG_LOOP \ all slots in creation order; new objects wait until next step.
@@ -1179,47 +1043,7 @@ HEX
 CODE IG_PREPARE ( pad -- )
   lda 0,x
   sta IG_PAD
-  lda IG_PREV
-  eor #$FF
-  and IG_PAD
-  and #$EF
-  sta IG_PRESSED         \ bit 4: Select was let go, with neither A nor B down meanwhile. In IG_PREV: it is down so
-  lda IG_PAD
-  and #$20
-  bne down
-  lda IG_PREV
-  and #$10
-  ora IG_PRESSED
-  sta IG_PRESSED
-  lda #0
-  beq other
-down: lda IG_PAD
-  and #$C0
-  beq alone
-  lda #0
-  beq other
-alone: lda IG_PRESSED
-  and #$20
-  lsr a
-  ora IG_PREV
-  and #$10
-other: sta IG_PREV
-  lda IG_PAD
-  and #$EF
-  ora IG_PREV
-  sta IG_PREV
-  lda #0
-  sta IG_PAD+1
-  sta IG_PRESSED+1
-  lda #2
-  sta IG_DEBRIS_BUDGET
-  lda #1
-  sta IG_AGE_PHASE
-  lda H_TIME
-  sta ITEM_TIME
-  lda H_TIME+1
-  sta ITEM_TIME+1
-  inx
+  .fast PREPARE-ITEMS items-step.fth inx
   inx
   rts
 END-CODE

@@ -3,29 +3,16 @@
 \ game-area-bank.fth: the same code in each data bank of an area, 2 and 72-75, behind the area's block of tables at D800. Its door is at DFFD.
 \ compiler/game-areas.js has the block's places (A_ names) and compiles this with the words and places of the finished game.
 HEX
+A_FRAMES 1 + CONSTANT A_FRAMES_HIGH
+CHR_REGION 1 + CONSTANT CHR_REGION_HIGH
+SPRITE_WINDOW 1 + CONSTANT SPRITE_WINDOW_HIGH
 CODE A_LOAD
   ldy #A_COPIED-1
 l: lda A_BLOCK,y
   sta A_TABLES,y
   dey
   bpl l
-  lda A_FRAMEBANK
-  sta A_FRAMES
-  clc
-  adc #1
-  sta A_FRAMES+1
-  lda A_NUMBER
-  sta AREA_NUMBER
-  lda A_SPRITES
-  sta SPRITE_BASE
-  lda #0
-  sta SPRITE_BASE+1
-  lda A_REGION
-  sta CHR_REGION
-  sta SPRITE_WINDOW+1
-  lda A_HUD
-  sta CHR_REGION+1
-  rts
+  .fast AREA-SETTINGS gameb-area.fth rts
 END-CODE
 CODE A_RESTING \ things that lie still become part of the background, if the cell is empty; the first one shows: they are laid from the last to the first
   stx GSAVE
@@ -100,31 +87,13 @@ skip: jmp back
 end: ldx GSAVE
   rts
 END-CODE
+$5205 CONSTANT AREA_PRODUCT
 CODE A_HEIGHT \ after SIZES, which knows 34 rows
-  lda GEN_ROWS
-  sta ROWS
-  cmp #38
-  bne motion
-  lda #40
-motion: sta MOTION_ROWS
-  lda ROWS
+  .fast AREA-HEIGHT gameb-area.fth rts
+row_pixels: lda ROWS
   sta $5205
   lda #16
   sta $5206
-  lda $5205
-  sec
-  sbc #$CF
-  sta MAXY
-  lda $5206
-  sbc #0
-  sta MAXY+1
-  lda $5205
-  sec
-  sbc #$F0
-  sta MAXLY
-  lda $5206
-  sbc #0
-  sta MAXLY+1
   rts
 END-CODE
 CODE A_OLMEC \ Y = what: level 16 has more to do, forth/forth/game-olmec.fth. A bank that is left like this is not come back to

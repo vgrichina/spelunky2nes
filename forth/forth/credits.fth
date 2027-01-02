@@ -220,69 +220,34 @@ next: dex
 high: .byte 176 64
 which: .byte EN_SHRUB EN_PALM EN_SHRUBNIGHT EN_PALMNIGHT
 END-CODE
-CODE EN_NIGHTFALL \ TL_ROW: the sky without anything
-  lda EN_NIGHT
-  beq t
-  lda #12
-t: ldy #31
-l: sta TL_ROW,y
-  dey
-  bpl l
-  lda #EN_DAYHILLS_EX
-  ldy #31
-m: sta TL_ROW+32,y
-  dey
-  bpl m
-  rts
-END-CODE
-CODE EN_FAR \ EN_T = times what, EN_K = which: added to PTR
-  lda #0
-  ldy #8
-l: lsr EN_K            \ EN_K * EN_T
-  bcc no
-  clc
-  adc EN_T
-no: ror a
-  ror EN_T+1
-  dey
-  bne l
-  tay
-  clc
-  lda EN_T+1
-  adc PTR
-  sta PTR
-  tya
-  adc PTR+1
-  sta PTR+1
-  rts
-END-CODE
-CODE EN_SKY ( line -- ) \ of the credits, 0-13: the sky, by night the moon, and the names of this page
+CODE CR_TILES ( tile odd attr -- ) \ fill a line with two tiles in turn
+  ldy #30
+f: lda 4,x
+  sta TL_ROW,y
+  lda 2,x
+  sta TL_ROW+1,y
   lda 0,x
-  sta EN_LINE
+  sta TL_ROW+32,y
+  sta TL_ROW+33,y
+  dey
+  dey
+  bpl f
+  txa
+  clc
+  adc #6
+  tax
+  rts
+END-CODE
+CODE CR_MOON ( address -- )
+  lda 0,x
+  sta PTR
+  lda 1,x
+  sta PTR+1
   inx
   inx
   stx TL_X
-  jsr LN_AT
-  jsr EN_DATA
-  jsr EN_NIGHTFALL
-  lda EN_NIGHT
-  beq names
-  sec
-  lda EN_LINE
-  sbc #2
-  bcc names
-  cmp #12
-  bcs names
-  sta EN_K
-  lda #<EN_MOON
-  sta PTR
-  lda #>EN_MOON
-  sta PTR+1
-  lda #24
-  sta EN_T
-  jsr EN_FAR
-  ldy #0
   ldx #20
+  ldy #0
 moon: lda (PTR),y
   sta TL_ROW,x
   tya
@@ -298,8 +263,11 @@ moon: lda (PTR),y
   inx
   cpx #32
   bne moon
-names: lda CR_PAGE
-  beq out
+  ldx TL_X
+  rts
+END-CODE
+CODE CR_NAMES \ the small names on EN_LINE
+  stx TL_X
   lda #<EN_CREDITS
   sta PTR
   lda #>EN_CREDITS
@@ -325,8 +293,7 @@ skip: ldy #2
   bcc n
   inc PTR+1
   bne n
-out: jsr EN_BACK
-  ldx TL_X
+out: ldx TL_X
   rts
 name: dey
   lda (PTR),y
@@ -363,73 +330,31 @@ white: .byte $FF $B7
 add: .byte 0 $40
 yadd: .byte $E0 $40
 END-CODE
-CODE EN_TITLE ( line -- ) \ SPELUNKY, on lines 2 and 3 of the first page
+: EN_SKY ( line -- )
+  DUP EN_LINE C! EN_LINEAT EN_DATA
+  EN_NIGHT C@ IF C ELSE 0 THEN DUP EN_DAYHILLS_EX CR_TILES
+  EN_NIGHT C@ IF
+    EN_LINE C@ 2 - DUP C U< IF 18 * EN_MOON + CR_MOON ELSE DROP THEN
+  THEN
+  CR_PAGE C@ IF CR_NAMES THEN EN_BACK ;
+
+: EN_TITLE ( line -- )
+  CR_PAGE C@ 1 = OVER 2 - 2 U< AND IF
+    1 AND DUP + EN_LINE C!
+    EN_NIGHT C@ IF ['] EN_SPELUNKYN ELSE ['] EN_SPELUNKY THEN 2 + PTR !
+    8 EN_M C! 2 EN_LARGE_AT
+  ELSE DROP THEN ;
+: CR-SKY ( line -- ) DUP EN_SKY EN_TITLE ;
+
+CODE CR_DAY_HILLS ( address -- )
   lda 0,x
-  inx
-  inx
-  ldy CR_PAGE
-  cpy #1
-  bne no
-  cmp #2
-  bcc no
-  cmp #4
-  bcs no
-  and #1
-  asl a
-  sta EN_LINE
-  stx TL_X
-  ldy EN_NIGHT
-  lda low,y
   sta PTR
-  lda high,y
+  lda 1,x
   sta PTR+1
-  lda #8
-  sta EN_M
-  lda #2
-  jsr EN_LARGE
-no: rts
-low: .byte <EN_SPELUNKY <EN_SPELUNKYN
-high: .byte >EN_SPELUNKY >EN_SPELUNKYN
-END-CODE
-: CR-SKY ( line -- )  DUP EN_SKY EN_TITLE ;
-CODE EN_LAND ( line half -- ) \ of the credits, 14-29: the hills, the sand; half 1: the 256 pixels to the right
-  lda 0,x
-  sta EN_M
-  lda 2,x
-  sta EN_LINE
-  inx
-  inx
   inx
   inx
   stx TL_X
-  jsr LN_AT
-  lda EN_M
-  asl a
-  asl a
-  ora LN_SENDS+$0B
-  sta LN_SENDS+$0B
-  jsr EN_DATA
-  sec
-  lda EN_LINE
-  sbc #14
-  ldy EN_NIGHT
-  bne night
-  sbc #10
-  bcs sand
-  adc #10
-  sta EN_K
-  lda #48
-  sta EN_T
-  lda #<EN_DAYHILLS
-  sta PTR
-  lda #>EN_DAYHILLS
-  sta PTR+1
-  jsr EN_FAR
-  lda EN_M
-  .rep 5
-  asl a
-  .end
-  tay
+  ldy #0
   ldx #0
 d: lda (PTR),y
   sta TL_ROW,x
@@ -439,68 +364,60 @@ d: lda (PTR),y
   inx
   cpx #32
   bne d
-  jmp out
-night: sbc #9
-  bcs sand
-  adc #9
-  sta EN_K
-  lda #64
-  sta EN_T
-  lda #<EN_NIGHTHILLS
+  ldx TL_X
+  rts
+END-CODE
+CODE CR_NIGHT_HILLS ( address -- )
+  lda 0,x
   sta PTR
-  lda #>EN_NIGHTHILLS
+  lda 1,x
   sta PTR+1
-  jsr EN_FAR
+  inx
+  inx
   ldy #63
 n: lda (PTR),y
   sta TL_ROW,y
   dey
   bpl n
-  bmi out
-sand: asl a            \ two tiles in turn
-  tay
-  ldx EN_NIGHT
-  bne dark
-  lda EN_DAYSAND,y
-  sta EN_K
-  lda EN_DAYSAND+1,y
-  sta EN_N
-  lda #EN_DAYSAND_EX
-  bne fill
-dark: lda EN_NIGHTSAND,y
-  sta EN_K
-  lda EN_NIGHTSAND+1,y
-  sta EN_N
-  lda #EN_NIGHTSAND_EX
-fill: ldy #31
-f: sta TL_ROW+32,y
-  dey
-  bpl f
-  ldy #30
-g: lda EN_K
-  sta TL_ROW,y
-  lda EN_N
-  sta TL_ROW+1,y
-  dey
-  dey
-  bpl g
-out: jsr EN_BACK
-  ldx TL_X
   rts
 END-CODE
-CODE EN_SKYCOLOURS
-  jsr EN_DATA
+: CR-SAND ( address attr -- )
+  >R DUP C@ SWAP 1+ C@ R> CR_TILES ;
+: CR-DAY-LAND ( row half -- )
+  OVER A U< IF 20 * SWAP 30 * + EN_DAYHILLS + CR_DAY_HILLS
+  ELSE DROP A - DUP + EN_DAYSAND + EN_DAYSAND_EX CR-SAND THEN ;
+: CR-NIGHT-LAND ( row -- )
+  DUP 9 U< IF 40 * EN_NIGHTHILLS + CR_NIGHT_HILLS
+  ELSE 9 - DUP + EN_NIGHTSAND + EN_NIGHTSAND_EX CR-SAND THEN ;
+: EN_LAND ( line half -- )
+  OVER EN_LINE C! SWAP EN_LINEAT
+  DUP DUP + DUP + LN_SENDS B + DUP C@ ROT OR SWAP C!
+  EN_DATA EN_LINE C@ E - SWAP
+  EN_NIGHT C@ IF DROP CR-NIGHT-LAND ELSE CR-DAY-LAND THEN EN_BACK ;
+CODE CR_PALETTE ( address -- ) \ copy the sky palette while the screen is off
+  lda PTR
+  pha
+  lda PTR+1
+  pha
+  lda 0,x
+  sta PTR
+  lda 1,x
+  sta PTR+1
+  inx
+  inx
   ldy #31
-l: lda EN_NIGHTPAL,y
+l: lda (PTR),y
   sta TL_PAL,y
-  lda EN_NIGHT
-  bne n
-  lda EN_DAYPAL,y
-  sta TL_PAL,y
-n: dey
+  dey
   bpl l
-  jmp EN_BACK
+  pla
+  sta PTR+1
+  pla
+  sta PTR
+  rts
 END-CODE
+: EN_SKYCOLOURS
+  EN_DATA EN_NIGHT C@ IF EN_NIGHTPAL ELSE EN_DAYPAL THEN CR_PALETTE EN_BACK ;
 
 : CR-WRITE
   CR_ROWS C@ TL_ROWGO C@ 0= AND IF CR_ROWS C@ DUP CR-SKY 1 TL_ROWGO C! 1 + DUP E = IF DROP 0 THEN CR_ROWS C! THEN EN_SPLITS ;
@@ -514,7 +431,7 @@ END-CODE
   EN_SONG C@ IF EN_SONG C@ MUSIC_START 0 EN_SONG C! THEN ;
 SHOW
 : CR-DRAW  0 EN_CROWD CR-WRITE LN_HALF 1 EN_CROWD CR-WRITE ;
-: CREDITS-MAIN ( n -- )
+LIST: CREDITS-MAIN ( n -- )
   CREDITS_BANK MOBS_HOME C! EN_NIGHT C! TICKS @ 1 OR EN_SEED ! 0 TSHOWN C!
   0 LOADMASK ! WAIT-TICK TL_OFF 0 OAMREADY C! EN_HOOKCOPY SPRITE-WINDOW-ON FF IN C! PADS
   CR-BEGIN TL_EDGES

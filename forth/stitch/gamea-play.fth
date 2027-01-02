@@ -1,0 +1,10 @@
+\ In the mines, visit the rest raster every eighth step or while it runs.
+BVAR AREA_NUMBER  BVAR HFLAGS  BVAR REST_RASTER  BVAR H_TIME
+INLINE REST-RASTER-DOOR -
+NES: lda #$B7 | ldy #$FC | jmp IG_FAR
+GBC: -
+: REST-RASTER?
+  AREA_NUMBER C@ 0= HFLAGS C@ 1 AND 0= AND
+  REST_RASTER C@ 0<> H_TIME C@ 7 AND 0= OR AND ;
+: VISIT-REST-RASTER
+  REST-RASTER? IF REST-RASTER-DOOR THEN ;

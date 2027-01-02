@@ -18,14 +18,7 @@ CODE MLOWER \ MYL 16 further down
 out: rts
 END-CODE
 CODE MRAISE \ its place from MYL
-  sec
-  lda MYL
-  sbc #16
-  sta OYL,x
-  lda MYH
-  sbc #0
-  sta OYH,x
-  rts
+  .fast SPIDER-ORIGIN mobs-position.fth rts
 END-CODE
 CODE MGMOVE \ MMOVE; the cells reach 3 pixels to the right of it, so if it was hit and is faster: in pieces
   lda OVXH,x
@@ -233,17 +226,7 @@ CODE MGHOP \ towards the hero, up A + roll(4)
   rts
 END-CODE
 CODE MSPITS \ until the next web: 100 + roll(901)
-  lda #<901
-  ldy #>901
-  jsr MROLLW
-  clc
-  lda MR
-  adc #100
-  sta MSQUIRT
-  lda MR+1
-  adc #0
-  sta MSQUIRT+1
-  rts
+  .fast SPIT-DELAY mobs-giant.fth rts
 END-CODE
 CODE MWEBROLLS \ its first values: -MSGY:MSGX, MGO and MJUMP
   lda #0
@@ -587,26 +570,10 @@ CODE LADY_TALLY \ a dead damsel more
 out: rts
 END-CODE
 CODE LADY_DOOR \ into the middle of the cell that she is in
-  lda MXL
-  and #$F0
-  ora #8
-  sta OXL,x
-  lda MYL
-  and #$F0
-  ora #8
-  sta OYL,x
-  rts
+  .fast LADY-CELL-CENTRE mobs-giant.fth rts
 END-CODE
 CODE LADY_EXIT
-  lda MEXITX
-  sta OXL,x
-  lda MEXITX+1
-  sta OXH,x
-  lda MEXITY
-  sta OYL,x
-  lda MEXITY+1
-  sta OYH,x
-  rts
+  .fast LADY-EXIT-CENTRE mobs-giant.fth rts
 END-CODE
 CODE MDAMSEL
   .fast DAMSEL damsel.fth rts
@@ -693,21 +660,9 @@ CODE MGHOST_HIT \ the ghost has touched the hero
   bmi dead
   ora H_HP
   bne survives         \ he had 100 or more
-dead: lda #1
-  sta H_DEAD
-  lda #$80
-  sta MG_BLINK
-survives: lda #100
-  sta H_STIMER
-  lda #1
-  sta H_STUN
-  lda #30
-  sta H_INVINCIBLE
-  lda #70              \ sGhostDisappear: 14 pictures of 5 steps
-  sta MTIME,x
-  lda #$FC
-  sta MQX+1
-  jmp MLOSE
+dead:
+  .fast GHOST-LETHAL mobs-contact.fth survives:
+  .fast GHOST-STUN mobs-contact.fth jmp MLOSE
 out: rts
 END-CODE
 CODE GHOST_FLIES \ a step of speed 1 towards the hero, in one of the directions of MUXL ..
@@ -952,15 +907,8 @@ n2: cpy #MT_SKELETON
   bne place
   lda #20
   sta MTIME,x
-place: lda MP0
-  sta OXL,x
-  lda MP1
-  sta OXH,x
-  lda MP2
-  sta OYL,x
-  lda MP3
-  sta OYH,x
-out: ldy #3
+place:
+  .fast PLACE-CREATURE mobs-position.fth out: ldy #3
 w: lda MRX,y
   sta MRANDOM,y
   dey

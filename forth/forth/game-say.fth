@@ -14,6 +14,8 @@ HEX
 7EE1 CONSTANT GEN_FLAGS2   \ the second byte of GEN_FLAGS
 7FC5 CONSTANT TALKGEAR  \ a step ago, 2 bytes; the count between the levels has them too
 \ zero page: GX the column, GY the line, GI bit 7 = letters go into HUDBUF, GPX the first column of the piece
+GX 1 + CONSTANT GX1
+TALKN 1 + CONSTANT TALKN_MID
 CODE TALK_NUMBER \ A = text, GX, GY, GX+1 = its three-byte number
   tay
   lda SAY_TIMES,y
@@ -35,15 +37,7 @@ CODE TALK_NUMBER \ A = text, GX, GY, GX+1 = its three-byte number
   bcc same
 new2: ldy TALKNOW
 new: sty TALKNOW
-  lda GX
-  sta TALKN
-  lda GY
-  sta TALKN+1
-  lda GX+1
-  sta TALKN_HI
-  lda #1
-  sta TALKPOS
-same: rts
+  .fast NEW-TALK gamea-say.fth same: rts
 END-CODE
 CODE TALK \ A = text, GX and GY = its number
   ldy #0
@@ -133,15 +127,11 @@ CODE TALK_GOT \ purchases, or new gear, bombs and ropes
   .fast GOT-WHAT got.fth rts   \ the rule: forth/stitch/got.fth
 END-CODE
 CODE TALK_HINT \ A = text
-  ldy #0
-  sty GX
-  sty GY
-  jmp TALK
+  jmp TALK_PLAIN
 END-CODE
 CODE TALK_BEGIN
   .fast HINTS hints.fth rts   \ the rule: forth/stitch/hints.fth
 END-CODE
-GX 1 + CONSTANT GX1
 CODE DICE_SUM \ GX = GX + what the dice show
   ldy #63
 d: lda OTYPE,y
@@ -285,15 +275,7 @@ CODE TALK_PRACTICE
   jmp IG_FAR
 END-CODE
 CODE TALK_RELICS \ ankh 16 and Hedjet 32: their icons are bits 1 and 2
-  lda H_GEAR_HI
-  lsr a
-  lsr a
-  lsr a
-  eor HUD_RELICS
-  and #6
-  eor HUD_RELICS
-  sta HUD_RELICS
-  rts
+  .fast SHOW-RELICS gamea-say.fth rts
 END-CODE
 CODE TALK-STEP
   .fast TALKS talk.fth rts   \ the rule: forth/stitch/talk.fth
@@ -469,17 +451,24 @@ b: sta HUDBUF,x
   tya
   pha
   jsr TALK_LINE        \ how long it is
-  lda #30
-  sec
-  sbc GX
-  lsr a
-  sta GX
-  lda #$80
-  sta GI
-  jsr TALK_LINE
+  .fast CENTRE-TALK gamea-say.fth jsr TALK_LINE
   pla
   tay
   jmp PIECE_GOES
+END-CODE
+SHOWNMONEY 2 + CONSTANT SHOWNMONEY_HI
+CODE HUD_RESET_NUMBERS
+  .fast NEW-HUD-NUMBERS gamea-say.fth rts
+END-CODE
+CODE HUD_GLYPH \ A = tile, with the mine heart in OAM
+  cmp #8
+  bcs out
+  cmp #4
+  bcc heart
+  adc #MINE_BOMB_OFFSET-1
+out: rts
+heart: lda #$20
+  rts
 END-CODE
 CODE BAR_PIECE \ A = piece of the status bar, 0 to 3
   tay
@@ -489,20 +478,15 @@ CODE BAR_PIECE \ A = piece of the status bar, 0 to 3
   pha
   ldy #14
 i: lda BAR,x
-  cmp #8                 \ heart and bomb glyphs
-  bcs letter
+  cmp #8
+  bcs put
   lda AREA_NUMBER
-  bne icon
+  bne letter
   lda BAR,x
-  cmp #4
-  bcc heart
-  clc
-  adc #MINE_BOMB_OFFSET
-  bne letter
-heart: lda #$20          \ the mine heart is in OAM
-  bne letter
-icon: lda BAR,x
-letter: sta HUDBUF,y
+  jsr HUD_GLYPH
+  jmp put
+letter: lda BAR,x
+put: sta HUDBUF,y
   dex
   dey
   bpl i
@@ -522,13 +506,8 @@ k: lda HUD_INKS,y
   dey
   dex
   bpl k
-  stx SHOWNHP          \ all numbers are new
-  stx SHOWNBOMBS
-  stx SHOWNROPES
-  stx SHOWNMONEY+2
-  stx SHOWNPAUSE
+  jsr HUD_RESET_NUMBERS
   inx
-  stx SHOWNMODE
   stx TALKPOS
   jsr HUD_CLEAR
   jmp INKS_GO

@@ -1,0 +1,13 @@
+\ Advance to the next animation position.
+WVAR ANIMAT  WVAR ANIMSPEED
+: ADVANCE-POSE  ANIMAT @ ANIMSPEED @ + ANIMAT ! ;
+
+\ Look under the left edge of his feet.
+WVAR H_X  WVAR H_Y
+BVAR GX  BVAR GX_HIGH  BVAR GY  BVAR GY_HIGH  BVAR GTMP
+PAIR EDGE_X GX GX_HIGH  PAIR EDGE_Y GY GY_HIGH
+PRIM PIXEL_CELL AY-A
+: EDGE-POINT
+  H_X @ 2 - EDGE_X !
+  GX C@ GX_HIGH C@ PIXEL_CELL GTMP C!
+  H_Y @ 9 + EDGE_Y ! ;

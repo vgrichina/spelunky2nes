@@ -6,6 +6,7 @@ results. `node forth/stitch/test.js` checks this with random programs.
 | Written as | Becomes | Time, by hand = 1 |
 |---|---|---|
 | `: NAME .. ;` in a file given with `--threaded` | a list of addresses for the VM, as at the prompt | 52 |
+| `LIST: NAME .. ;` | the same list for one word, in any file | 52 |
 | `: NAME .. ;` | machine code that keeps the stack (`tools/cross.js`) | 9 |
 | `: NAME .. ;` in `forth/stitch/*.fth`, taken by a line `.fast NAME file.fth rts` | machine code without a stack | 1.00 to 1.15 |
 | `FAST: NAME .. ;` | the same, for a word that stands between others | 1.05 to 1.25, called from other Forth 1.15 |

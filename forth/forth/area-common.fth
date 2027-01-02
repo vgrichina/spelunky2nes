@@ -5,18 +5,11 @@
 HEX
 CODE AREA_INIT \ a new level, after MOBS-INIT: is there water or lava?
   stx MSX
-  lda #0
-  sta AWET
-  sta ASWIM
-  ldx #$3D             \ 7F3A-7F77: the records of area-more.fth, and all that follows; 7F78-7F7F are the hero's
+  .fast RESET-LIQUID areas-common.fth ldx #$3D             \ 7F3A-7F77: the records of area-more.fth, and all that follows; 7F78-7F7F are the hero's
 clear: sta $7F3A,x
   dex
   bpl clear
-  dec ABODY            \ see AREA_BODIES
-  sta MP
-  sta MT
-  tay
-  lda #>KIND
+  .fast RESET-SCAN areas-common.fth lda #>KIND
   sta MP+1
   lda ROWS
   sta MJ
@@ -42,6 +35,10 @@ same: dec MJ
   ldx MSX
   rts
 END-CODE
+7F6D CONSTANT AREA_JAWS_X
+7F6E CONSTANT AREA_JAWS_XH
+7F6F CONSTANT AREA_JAWS_YL
+7F70 CONSTANT AREA_JAWS_YH
 CODE AFIRST \ X = slot of a new one of ours: the values that do not depend on where it comes from
   lda OFL,x
   ora #8
@@ -64,7 +61,10 @@ CODE AFIRST \ X = slot of a new one of ours: the values that do not depend on wh
   beq boss
   cpy #AT_YETI
   bne n0
-  beq ices
+ices: lda #0
+  sta AYA,x
+  sta AYB,x
+  beq fast
 ufo: lda OFACE,x          \ 1: to the left
   lsr a
   ror a
@@ -82,10 +82,6 @@ boss: jsr ices         \ to the left, and no wave for 100 steps
   lda #100
   sta AYA,x
   rts
-ices: lda #0
-  sta AYA,x
-  sta AYB,x
-  beq fast
 n0: cpy #AT_PIRANHA
   bne n1
   lda OFACE,x          \ of this one 1 is left
@@ -108,14 +104,8 @@ n1: cpy #AT_VAMPIRE
   lda #1               \ to the right, always
   sta OFACE,x
 n2: rts
-mouth: lda #0          \ to the left, always
-  sta OFACE,x
-  sta $7F6D
-  sta $7F6F
-  sta $7F70
-  lda #$FF
-  sta $7F6E
-  bne small
+mouth:
+  .fast FIRST-MOUTH areas-events.fth bne small
 fast: lda #2           \ 2.5 to the right
   sta OVXH,x
   ldy OFACE,x          \ still the extra byte of the level's list: 64, AWAKES has alerted him before he was made

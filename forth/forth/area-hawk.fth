@@ -78,29 +78,7 @@ CODE AHAWK_TOUCH
   .fast HAWKMAN-TOUCH hawkman.fth rts
 END-CODE
 CODE ARISES \ X = slot of a hawkman just made: he has knelt before Olmec, and is thrown off, stunned for 300 steps. X stays
-  lda APIC,x
-  lsr a
-  lsr a
-  lsr a
-  lsr a
-  tay
-  lda AR2,y
-  ora #8
-  sta AR2,y
-  lda #44
-  sta MTIME,x
-  lda #98
-  sta MSTAT,x
-  lda #1
-  sta OHP,x
-  lda #0
-  sta OVXL,x
-  sta OVYL,x
-  lda #$FD             \ -3
-  sta OVXH,x
-  lda #$FB             \ -5
-  sta OVYH,x
-  rts
+  .fast RISES areas-hawk.fth rts
 END-CODE
 CODE AHAWK_NEAR \ MXL .. MYH = his place, MP2 = his picture: carry clear if that is less than 100 from his run at the hero. X stays
   jsr ADX

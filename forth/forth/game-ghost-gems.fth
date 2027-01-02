@@ -65,6 +65,7 @@ CODE GHOST_RECORD \ Y = source number. THPTR = its record. X stays.
   rts
 END-CODE
 
+PTR 1 + CONSTANT GG_PTR_HI
 CODE GHOST_GEMS_INIT
   lda HLEVEL
   cmp #2
@@ -83,16 +84,7 @@ gems: txa
   pha
   lda #3
   sta $5115
-  lda #0
-  sta GHOST_LOOT_WAITING
-  sta GG_HEAD
-  sta GG_TAIL
-  sta PTR
-  lda #$FF
-  sta GG_COL
-  lda #$A0
-  sta PTR+1
-  ldx #14
+  .fast EMPTY-GEM-INDEX gamea-ghost.fth ldx #14
   ldy #0
   tya
 clear: sta (PTR),y

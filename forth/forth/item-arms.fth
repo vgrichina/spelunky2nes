@@ -138,12 +138,7 @@ sides: .byte $FF 1 0 0 0 0 0 1 0 0 4 2 $FF     \ by H_WHIPTIMER: the mattock
   .byte $FF 0 0 1 0 0 1 $FF 0 0 2 $FF          \ and the machete, FF: no blade now
 END-CODE
 CODE BOW-OFF
-  lda #0
-  sta IG_BOW
-  sta IG_BOW+1
-  sta IG_STRENGTH
-  sta IG_STRENGTH+1
-  rts
+  .fast BOW-RESET items-motion.fth rts
 END-CODE
 CODE ARMS-SHOP? ( -- f ) \ is he in the shop's room
   lda H_Y
@@ -531,7 +526,7 @@ no: dex
   rts
 END-CODE
 : BOW-HELD? ARMS-TYPE IT_BOW = ;
-: BOW_FIRE \ scrFireBow.gml
+LIST: BOW_FIRE \ scrFireBow.gml
   IG_BOW C@ 0= IF EXIT THEN
   BOW-HELD? 0= IF BOW-OFF EXIT THEN
   IT_ARROW
@@ -671,7 +666,7 @@ r16:
   .fast RANDOM-NUMBER random.fth rts
 END-CODE
 DECIMAL
-: ARMS-GUN ( type -- ) \ scrUseItem.gml
+LIST: ARMS-GUN ( type -- ) \ scrUseItem.gml
   IG_COOL C@ IF DROP EXIT THEN
   IG_TYPE !
   ARMS-SHOTGUN? IF 6 ELSE 1 THEN ARMS-SHOOT
@@ -683,19 +678,16 @@ CODE ARMS-TELEPORT \ TELEPORT in item-altar.fth
   ldy #$ED
   jmp IG_FAR
 END-CODE
-CODE ARMS-WAVE \ AWAVES in area-king.fth, 20 steps apart
-  lda IG_COOL
-  bne r
-  lda #20
-  sta IG_COOL
-  lda #48              \ sndPsychic of compiler/sound-catalog.js
-  sta $7DFC            \ OLDNOISE
+CODE ARMS-CAST-WAVE \ AWAVES in area-king.fth
   lda #$B0
   ldy #$F9
   jmp IG_FAR
-r: rts
 END-CODE
-: ARMS_USE \ B is pressed
+LIST: ARMS-WAVE \ 20 steps apart
+  IG_COOL C@ IF EXIT THEN
+  $14 IG_COOL C!  $30 $7DFC C!   \ sndPsychic
+  ARMS-CAST-WAVE ;
+LIST: ARMS_USE \ B is pressed
   ARMS-DUCKS? IF
     IG_PAD @ 4 AND IF
       10 IG_HELD @ OEXTRA + C!

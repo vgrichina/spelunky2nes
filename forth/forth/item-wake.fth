@@ -68,14 +68,9 @@ wake: lda OFL,x
   lda #1
   sta REST_PENDING
   bne next
-sprite: lda IG_R+1
-  and #2
-  sta IG_R
-  lda OSTATUS,x
-  and #$EE
-  ora IG_R
-  sta OSTATUS,x
-next: iny
+sprite:
+  .fast WAKE-SPRITE items-motion.fth next:
+  iny
   bne loop
 done: rts
 END-CODE

@@ -363,11 +363,7 @@ END-CODE
 \ with the existing registry, preserving its original record order.
 \ Coordinates outside the 1024x1024 selection range use the original scan.
 CODE DYN_GRID_BUILD
-  lda #0
-  sta DYN_GRID_VALID
-  lda SOLIDS_COUNT
-  sta DYN_LEFT
-  lda #0
+  .fast START-GRID engine-collide.fth lda #0
   ldx #15
 clear: sta DYN_GRID,x
   dex
@@ -430,13 +426,7 @@ CODE BLOCKS_REBUILD
   .rep 8
   sta OFFGRID_BITS+I
   .end
-  lda SOLID_SOURCE_COUNT
-  cmp #64
-  bcc count
-  lda #64
-count: sta SOLIDS_COUNT
-  sta DYN_LEFT
-  cmp #0
+  .fast COUNT-SOLIDS engine-collide.fth cmp #0
   beq done
   ldx #0
 loop: lda SOLID_SOURCE,x

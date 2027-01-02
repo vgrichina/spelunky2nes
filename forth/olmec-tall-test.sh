@@ -27,7 +27,7 @@ if(begin<0||end<begin||finish<end)throw Error('overlay fixture changed');
 const loader=fs.readFileSync('forth/forth/tall-room-demo.fth','utf8').match(/\\ TALL-LOADER-BEGIN\n([^]*?)\\ TALL-LOADER-END/);
 if(!loader)throw Error('tall loader changed');
 fs.writeFileSync(out+'/common.fth',common.slice(0,begin)+loader[1]+common.slice(end,finish)+'DECIMAL\n');
-let linker=fs.readFileSync('forth/tools/cross.js','utf8');
+let linker=fs.readFileSync('forth/tools/cross.js','utf8').replaceAll("__dirname, '../stitch'",JSON.stringify(process.cwd()+'/forth/stitch'));
 function change(a,b){if(!linker.includes(a))throw Error('overlay linker: '+a);linker=linker.replace(a,b);}
 change("require('./asm')",'require('+JSON.stringify(path.resolve('forth/tools/asm'))+')');
 change('const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);');

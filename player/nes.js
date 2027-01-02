@@ -47,6 +47,8 @@
     let watched, watchHit, writerPc, writerBank;
     const watch = opt.watch ? new Uint8Array(0x10000) : null;
     if (watch) for (const a of opt.watch) watch[a] = 1;
+    // A Forth word kept as a list of addresses is never at pc: the VM's dispatch (forth/vm/6502.hex) starts it, with its address in W
+    const DISPATCH = 0xF092, W = 0xF2, startsList = () => { const list = ram[W] | ram[W + 1] << 8; if (list >= 0x8000 && watch[list]) opt.onExec(list); };
     // opt.writes: addresses; opt.onWrite(addr, value) after the CPU wrote one of them
     const writes = opt.writes ? new Uint8Array(0x10000) : null;
     if (writes) for (const a of opt.writes) writes[a] = 1;
@@ -921,7 +923,7 @@
     }
     function instruction() {
       if (watched) { writerPc = pc; writerBank = debugBank(pc); }
-      if (watch && watch[pc]) opt.onExec(pc);
+      if (watch) { if (watch[pc]) opt.onExec(pc); if (pc === DISPATCH) startsList(); }
       if (fast) skipIdle();
       const op = next();
       switch (op) {

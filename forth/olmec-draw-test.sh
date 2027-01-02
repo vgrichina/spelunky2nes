@@ -16,7 +16,7 @@ const body=fs.readFileSync('forth/forth/olmec-draw.fth','utf8'),i=body.indexOf('
 if(i<0)throw Error('missing overlay bank boundary');
 fs.writeFileSync(out+'/body-prep.fth','HIDE\n'+body.slice(0,i));
 fs.writeFileSync(out+'/body-fixed.fth','HEX\n'+body.slice(i));
-let linker=fs.readFileSync('forth/tools/cross.js','utf8');
+let linker=fs.readFileSync('forth/tools/cross.js','utf8').replaceAll("__dirname, '../stitch'",JSON.stringify(process.cwd()+'/forth/stitch'));
 function change(a,b){if(!linker.includes(a))throw Error('overlay linker: '+a);linker=linker.replace(a,b);}
 change("require('./asm')",'require('+JSON.stringify(path.resolve('forth/tools/asm'))+')');
 change('const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);');

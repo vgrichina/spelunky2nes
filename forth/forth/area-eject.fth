@@ -11,12 +11,7 @@ CODE ALANDS \ an alien instead of him, 8 left of and 12 above the place seen
   ldy #AQ_ALIEN
   jsr ABORN
   bcc no
-  lda #2
-  sta OVXH,x
-  lda #128
-  sta OVXL,x
-  asl a                \ OHP and OFACE are 1 already
-  inc AUNMARKED
+  .fast EJECT-WALKS areas-events.fth asl a
 no: ldx AMINE
   lda #$FF             \ no kill: game-beasts.fth
   sta OFRAME,x
@@ -123,19 +118,7 @@ no: clc
   rts
 END-CODE
 CODE EJECT_BITES
-  lda MT2
-  bpl qb
-  lda #0
-  sta H_VY
-  lda #$FA
-  sta H_VY+1
-qb: lda MDXL            \ left or right of the place seen, which is 8 on
-  sec
-  sbc #8
-  lda MDXH
-  sbc #0
-  sta MDXH
-  jmp ABITE
+  .fast EJECT-BITES areas-motion.fth jmp ABITE
 END-CODE
 CODE AFALLER \ the alien thrown out, slot X. The rule: forth/stitch/eject.fth
   .fast FALLER eject.fth rts

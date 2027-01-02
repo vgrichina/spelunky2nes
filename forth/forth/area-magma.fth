@@ -25,47 +25,7 @@ CODE ASCORCH \ it burns the hero: two lives, and he is thrown 6 to the side. A =
   bne out
   jsr AOVER
   bcc out
-  lda #41              \ sndFlame, oMagma.gml 70 and oMagmaMan.gml 207
-  sta OLDNOISE
-  lda #30
-  sta H_INVINCIBLE
-  lda H_HP+1
-  bmi weak
-  ora H_HP
-  beq weak
-  lda H_HP
-  sec
-  sbc #2
-  sta H_HP
-  bcs l1
-  dec H_HP+1
-l1: lda H_HP+1
-  bmi dead
-  ora H_HP
-  bne weak
-dead: lda #1
-  sta H_DEAD
-weak: lda #0
-  sta H_VX
-  sta H_VY
-  sta H_STUN+1
-  sta H_STIMER+1
-  lda #$FC
-  sta H_VY+1
-  lda #20
-  sta H_STIMER
-  lda #1
-  sta H_STUN
-  lda MDXH             \ his x - its middle
-  bmi left
-  bne right
-  lda MDXL
-  cmp MD
-  bcs right
-left: lda #$FA
-  bne vx
-right: lda #6
-vx: sta H_VX+1
+  .fast SCORCH areas-events.fth rts
 out: rts
 END-CODE
 CODE AFRAME \ MXL .. MYH = its picture's box; MC0, MC1 = width, height - 1
@@ -414,29 +374,7 @@ half2: lsr MSGY
   pla
   bcc no
   sta OHP,x
-  lda #$0A             \ it wakes in its own step
-  sta OFL,x
-  lda MXL
-  sta OXL,x
-  lda MXH
-  sta OXH,x
-  lda MYL
-  sta OYL,x
-  lda MYH
-  sta OYH,x
-  lda MAX
-  sta OVXL,x
-  lda MSGX
-  sta OVXH,x
-  lda MAY
-  sta OVYL,x
-  lda MSGY
-  sta OVYH,x
-  lda MD
-  sta APIC,x
-  lda #60
-  sta MTIME,x
-  txa
+  .fast ERUPTED areas-events.fth txa
   ldy MCOUNT
   sta MORDER,y
   inc MCOUNT
@@ -586,19 +524,7 @@ CODE MAN_LOOKS \ what he touches now, before he moves
   rts
 END-CODE
 CODE MAN_LIFTED \ out of a wall
-  lda #2
-  ora OSTATUS,x
-  sta OSTATUS,x
-  sec
-  lda OYL,x
-  sbc #2
-  sta OYL,x
-  sta MYL
-  lda OYH,x
-  sbc #0
-  sta OYH,x
-  sta MYH
-  rts
+  .fast LIFT-OUT areas-motion.fth rts
 END-CODE
 CODE MAN_SPLITS \ carry set: he threw up magma with his own lives
   lda #6

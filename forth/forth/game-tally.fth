@@ -3,7 +3,7 @@
 \ game-tally.fth: the score on the picture of game over. A bank of its own, 22, that forth/game.sh compiles after the rest: MORE in
 \ game-base.fth maps it and runs MORE-WORK, the last word here. The count after a level is in between.fth.
 HEX
-: SAY ( at -- ) \ the text goes to this PPU address in the next vertical blank
+LIST: SAY ( at -- ) \ the text goes to this PPU address in the next vertical blank
   HUDAT !  HUDN C@ HUDLEN C!  0 HUDN C!  1 HUDGO C!
   BEGIN HUDLEN C@ WHILE WAIT-TICK REPEAT ;
 CODE BLANK ( at n -- ) \ n cells of the name table for the letters of the status bar; the screen is off, ExRAM is open
@@ -32,7 +32,7 @@ l: lda #$20
   inx
   rts
 END-CODE
-: SCORE-CELLS  1E9 F BLANK  209 F BLANK ;
+LIST: SCORE-CELLS  1E9 F BLANK  209 F BLANK ;
 CODE MIDDLE ( -- at ) \ where the text has to begin on line 15 to be in the middle
   dex
   dex
@@ -46,7 +46,7 @@ CODE MIDDLE ( -- at ) \ where the text has to begin on line 15 to be in the midd
   sta 1,x
   rts
 END-CODE
-: SCORE  24 PUTC MONEY PUTNUM  MIDDLE SAY ;
-: MORE-WORK ( n -- ) \ 3 clears the cells, the screen is off; 4 writes
+LIST: SCORE  24 PUTC MONEY PUTNUM  MIDDLE SAY ;
+LIST: MORE-WORK ( n -- ) \ 3 clears the cells, the screen is off; 4 writes
   3 = IF SCORE-CELLS ELSE SCORE THEN ;
 DECIMAL

@@ -9,6 +9,7 @@
 // --threaded file.fth: the colon words of that file stay lists of addresses, which the VM runs: small and slow (forth/PLAN.md)
 // --direct: only with a VM that takes a cell below 8000 as machine code to call, see directVM() in forth/stitch/vm.js. --inline: the same, and
 //   numbers before a PRIM that wants bytes (B) lie in the list behind it, not on the stack. Trials for forth/PLAN.md
+// LIST: name .. ; does the same for one word
 // FAST: name .. ; is compiled by forth/stitch instead, into close to what one writes by hand: only bytes, words and flags of
 //   forth/stitch/README.md, nothing left on the stack. FAST-WORDS file names what such words can use. In a CODE word the line
 //   .fast NAME file.fth jmp THERE    puts the word NAME of forth/stitch/file.fth there, which goes on at THERE
@@ -146,10 +147,10 @@ for (const file of files) {
     if (numbers && n && !out && /^B+$/.test(args)) word.w.inline = small(name + '_N', [...[...args].flatMap((_, i) => [i ? 'iny' : 'ldy #0', 'lda ($F0),y', 'sta P' + i]), 'lda $F0', 'clc', `adc #${n + 1 & ~1}`, 'sta $F0', 'bcc same', 'inc $F1', 'same: txa', 'pha', ...find('THIS') ? ['ldx THIS'] : [], 'jsr ' + name.replace(/\W/g, '_'), 'pla', 'tax', 'rts']).w, word.w.takes = n;
     return word;
   };
-  const colon = () => {
+  const colon = asList => {
     const name = next(), steps = [], ctl = [];
     let labels = 0;
-    const w = { kind: 'colon', name, steps };
+    const w = { kind: 'colon', name, steps, asList };
     const lit = v => steps.push({ t: 'lit', v }), op = n => steps.push({ t: 'op', n: opcode[n] });
     const call = x => {
       if (!x) fail('undefined word');
@@ -188,7 +189,7 @@ for (const file of files) {
     }
     if (ctl.length) fail('unbalanced control flow in ' + name);
     steps.push({ t: 'exit' });
-    if (numbers && threaded.includes(file)) for (let i = 0; i < steps.length; i++) {
+    if (numbers && (asList || threaded.includes(file))) for (let i = 0; i < steps.length; i++) {
       const n = steps[i].w?.takes; if (!n || i < n) continue;
       const given = steps.slice(i - n, i); if (!given.every(s => s.t === 'lit' && s.v >= 0 && s.v < 256)) continue;
       steps.splice(i - n, n + 1, { t: 'call', w: steps[i].w.inline, given: given.map(s => s.v) }); i -= n;
@@ -206,7 +207,7 @@ for (const file of files) {
 
   for (let t; (t = word()) !== null;) {
     if (/^([BW](VAR|FIELD)|PRIM|PAIR|CALLED|VARIABLE)$/.test(t)) fast += `${t} ${rest.trim().split(/\s+/).slice(0, { PAIR: 3, PRIM: 2 }[t] ?? 1).join(' ')}\n`;   // FAST words know them too
-    if (t === ':') colon();
+    if (t === ':' || t === 'LIST:') colon(t !== ':');
     else if (t === 'CODE') {
       const name = next(), body = [];
       while (row < lines.length && lines[row].trim() !== 'END-CODE') {
@@ -359,8 +360,8 @@ const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.valu
 function threadedCode(w) {
   const labels = new Map(), fix = [], texts = [];
   if (w.native) { const at = here; b(0xCA, 0xCA, 0xA9, 0, 0x95, 0, 0xA9, 0, 0x95, 1, 0x4C); cell(RUN); img[at + 3] = org(); img[at + 7] = org() >> 8; }
-  w.list = org();
-  const to = l => { fix.push([org(), l]); cell(0); }, of = x => x === w ? w.list : x.list ?? xtOf(x);
+  w.list = org(); w.part = now;
+  const to = l => { fix.push([org(), l]); cell(0); }, of = x => x.list !== undefined && x.part === now ? x.list : xtOf(x);   // a list in another bank is called through its door
   for (const s of w.steps) {
     if (s.t === 'label') labels.set(s.l, org());
     else if (s.t === 'exit') cell(opcode.EXIT);
@@ -373,11 +374,13 @@ function threadedCode(w) {
   for (const [a, l] of fix) cellAt(a, labels.get(l));
   for (const [a, text] of texts) { cellAt(a, org()); b(...Buffer.from(text, 'latin1')); }
 }
-const isThreaded = w => w.kind === 'colon' && threaded.includes(w.source);
+const isThreaded = w => w.kind === 'colon' && (w.asList || threaded.includes(w.source));
+const lists = words.some(isThreaded);
+for (const w of words) if (w.asList) w.native = true;   // its callers may be in another bank
 if (main) main.native = true;
 // Machine code calls it if a word that is not threaded does, or if it is a root
-if (threaded.length) for (const w of words) for (const s of w.steps ?? []) { const x = s.w ?? s.v; if (!isThreaded(w) && x?.kind) x.native = true; }
-if (threaded.length) for (const w of words) if (w.kind === 'code' && w.body) for (const n of names(w)) if (dict.get(n)) dict.get(n).native = true;
+if (lists) for (const w of words) for (const s of w.steps ?? []) { const x = s.w ?? s.v; if (!isThreaded(w) && x?.kind) x.native = true; }
+if (lists) for (const w of words) if (w.kind === 'code' && w.body) for (const n of names(w)) if (dict.get(n)) dict.get(n).native = true;
 let interpreter = 0;
 for (const w of words) {
   if (overlay?.select && w.name !== overlay.select) continue;

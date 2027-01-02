@@ -24,15 +24,7 @@ r: lda MRX,y
   rts
 END-CODE
 CODE MHERE \ MXL .. MYH from the slot
-  lda OXL,x
-  sta MXL
-  lda OXH,x
-  sta MXH
-  lda OYL,x
-  sta MYL
-  lda OYH,x
-  sta MYH
-  rts
+  .fast FETCH-ORIGIN mobs-position.fth rts
 END-CODE
 
 CODE MROLL3
@@ -79,19 +71,7 @@ CODE MDISARM \ the shotgun falls out of his hands
   clc
   adc #1
 right: sta MSGX
-  jsr MROLL3
-  clc
-  adc #4
-  sta MSGY
-  jsr MEIGHT
-  lda #MT_SHOTGUN
-  jsr MLOOT
-  bcc full
-  lda MSGX
-  sta OVXH,x
-  lda MSGY
-  sta OVYH,x
-full: ldx MOWN
+  .fast DROP-GUN mobs-shop.fth ldx MOWN
 none: rts
 END-CODE
 CODE MKDIES \ count the kill when he drops his gold, before the body can be stunned again
@@ -116,20 +96,8 @@ murder: lda #1
   clc
   adc #1
   sta MOLD
-gold: jsr MROLL3
-  sta MSGX
-  jsr MROLL3
-  sta MSGY
-  lda #MT_NUGGET
-  jsr MLOOT
-  bcc n
-  lda MSGX
-  sec
-  sbc MSGY
-  sta OVXH,x
-  lda #$FF
-  sta OVYH,x
-n: ldx MOWN
+gold:
+  .fast KEEPER-GOLD mobs-shop.fth ldx MOWN
   dec MOLD
   bne gold
 paid: jmp MDISARM
@@ -139,12 +107,7 @@ END-CODE
 CODE MKRAGES \ A = his bit: he has been angry now, and nothing in the level is for sale any more
   ora MKANGRY
   sta MKANGRY
-  lda #1
-  sta MVOID
-  lda #0
-  sta MFORSALE
-  sta MCOST
-  rts
+  .fast CLOSE-SHOP mobs-shop.fth rts
 END-CODE
 \ scrShopkeeperAnger.gml: the nearest shopkeeper, by the line between the origins, and also if he lies dead: then nobody minds.
 \ One whom the engine has not made yet counts too, where the level puts him; he will be angry when he is made.
@@ -420,24 +383,8 @@ END-CODE
 
 \ --- blows ---
 CODE MSKULL \ a skeleton is gone: its skull flies off
-  jsr MROLL4
-  sta MSGX
-  jsr MROLL4
-  sta MSGY
-  jsr MROLL3
-  eor #$FF             \ -(1 + n)
-  sta MOLD
-  jsr MEIGHT
-  lda #MT_SKULL
-  jsr MLOOT
-  bcc full
-  lda MSGX
-  sec
-  sbc MSGY
-  sta OVXH,x
-  lda MOLD
-  sta OVYH,x
-full: ldx MOWN
+  .fast SKULL-ROLLS mobs-shop.fth jsr MEIGHT
+  .fast KEEPER-SKULL mobs-shop.fth ldx MOWN
   rts
 END-CODE
 CODE MREMOVE \ gone in the middle of a step: $FF keeps the slot until the order is put right
@@ -921,33 +868,10 @@ g: sty MSGY
   lda #MT_BULLET
   jsr MALLOC
   bcc full
-  lda #$0B             \ awake from the start: it moves, and traps see that
-  sta OFL,x
-  lda #$80
-  sta OEXTRA,x
-  lda MSGX
-  sta OVXH,x
-  lda MC0
-  sta OVYL,x
-  lda MC1
-  sta OVYH,x
-  ldy MOWN
+  .fast BULLET-FLAGS mobs-shop.fth ldy MOWN
   lda OVXL,y
   sta OVXL,x
-  clc
-  lda MXL
-  adc MSGY
-  sta OXL,x
-  lda MXH
-  adc #0
-  sta OXH,x
-  lda MYL
-  adc #8
-  sta OYL,x
-  lda MYH
-  adc #0
-  sta OYH,x
-  ldy MCOUNT
+  .fast BULLET-ORIGIN mobs-shop.fth ldy MCOUNT
   txa
   sta MORDER,y
   inc MCOUNT

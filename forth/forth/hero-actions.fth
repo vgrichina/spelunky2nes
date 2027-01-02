@@ -4,47 +4,18 @@
 \ HERO-HELD? ( -- f ), HERO-PICKUP ( -- ), HERO-THROW ( pad -- ),
 \ HERO-WHIP-BEGIN ( -- ) and HERO-WHIP-BOX ( x y width height -- ).
 DECIMAL
-CODE H_ACTION_PRESSED ( pressed -- f )
-  lda 0,x
-  and #64
-  beq no
-  lda H_DEAD
-  ora H_STUN
-  bne no
-  lda #255
-  bne save
-no: lda #0
-save: sta 0,x
-  sta 1,x
-  rts
-END-CODE
+FAST: H_ACTION_PRESSED ( pressed -- f )
+  64 AND 0<> H_DEAD C@ H_STUN C@ OR 0= AND ;
 \ The whip, as the original's own code does it: 12 steps from the press on, H_WHIPTIMER is 12 in the first and 1 in the last, in which he is
 \ free again. oWhipPre behind him in steps 2-4, oWhip before him in steps 6-12. Each stays on the side where it came: IG_ATTACK + 1, FF is left.
 CODE H_WHIP_ACTIVE_BOX ( -- [x y w h] f ) \ 0 nothing, 1 behind him, -1 before him
   lda IG_ATTACK          \ machete and mattock: item-arms.fth
   bne no
-  ldy H_WHIPTIMER
+  lda H_WHIPTIMER
   beq no
-  lda H_DEAD
-  ora H_STUN
-  beq count
-  ldy #1
-count: dey
-  sty H_WHIPTIMER
-  cpy #2
-  bcs on
-  lda #0
-  sta H_WHIPPING
-on: tya
+  .fast HERO-WHIP-TICK hero-whip.fth ldy H_WHIPTIMER
   beq no
-  lda H_FACE+1
-  cpy #7
-  beq came
-  eor #255
-  cpy #11
-  bne stays
-came: sta IG_ATTACK+1
-stays: cpy #12
+  cpy #12
   beq no
   cpy #8
   bne box

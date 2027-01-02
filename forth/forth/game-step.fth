@@ -21,117 +21,31 @@ CODE TAKE_PAD \ a short tap between two looks counts too
   sta NEWDOWN
   rts
 END-CODE
+H_VY 1 + CONSTANT H_VY_HIGH
+LTIME 1 + CONSTANT LTIME_HIGH
 CODE REMEMBER \ before the hero's step
-  lda BLINK
-  beq b0
-  bmi b0               \ the ghost hid him until the level ends
-  dec BLINK
-b0: lda MODE           \ the clock runs while he lives
-  bne t0
-  inc LTIME
-  bne t0
-  inc LTIME+1
-t0:
-  lda H_STATE
-  sta OLDSTATE
-  lda H_VY+1
-  sta OLDVY
-  lda H_HP
-  sta OLDHP
-  lda H_X
-  sta OLDHX
-  lda H_Y
-  sta OLDHY
-  lda #0
-  sta GRIDMOVED
-  rts
+  .fast REMEMBER-STEP gameb-step.fth rts
 END-CODE
 SHOW
 CODE BUTTONS
-  jsr TAKE_PAD
-  lda IN
-  and #$20
-  beq up
-  lda #$C0
-up: ora BARRED
-  and IN
-  and #$C0
-  sta BARRED
-  lda #0
-  sta PADPRESSED
-  sta PADRELEASED
-  sta PADREPEATED
-  lda NEWDOWN
-  and #$10
-  beq nostart
-  lda #0
-  ldy PAUSED
-  bne put
-  lda #1               \ the picture stands still, while he dies, goes out, or in level 16
-  ldy MODE
-  bne put
-  ldy HLEVEL
-  cpy #16
-  beq put
-  lda #8               \ the page of pause.fth
-  sta WISH
-put: sta PAUSED
-  sta M_PAUSE
-nostart: lda PAUSED
-  beq plays
-  lsr a                \ SELECT makes a new cave, but only while the picture stands still
-  bcc no
-  lda NEWDOWN
-  and #$20
-  beq no
-  lda #2
-  sta WISH
-no: lda IN             \ a button that goes down now is no news later. Bit 4 is not START: Select does not switch after a pause
-  and #$EF
-  sta IG_PREV
-  eor BARRED
-  sta H_PAD            \ nor for the hero: A held from here on is no jump
-  rts
-plays:
-  lda IN
-  eor BARRED
-  sta HEROPAD
-  jsr REMEMBER
-  lda #$9C             \ RARE_STEP
+  .fast READ-BUTTONS gameb-step.fth rts
+rare_step: lda #$9C
   ldy #$EA
   jmp IG_FAR
 END-CODE
 HIDE
 : WAY-OUT  HER_OUT LEAVES? IF MUSIC_STOP 1C EFFECT LEAVE-WITH THEN ;
 CODE LAST_STEPS \ dead or on the way out
-  lda MODE
-  beq done
-  dec MODETIME
-  bne done
-  cmp #1
-  beq out
-  lda #4
-  sta WISH
-  rts
-out: lda #$FC          \ GOES_OUT
+  .fast FINISH-STEP gameb-step.fth rts
+goes_out: lda #$FC
   ldy #$F6
   jmp IG_FAR
-done: rts
 END-CODE
 CODE DIES \ his body still falls for two seconds; with the ankh he goes on, GB_REVIVE of game-revive.fth
-  lda MODE
-  bne no
-  lda H_DEAD
-  beq no
-  lda #$FC
+  .fast DEATH-STEP gameb-step.fth rts
+try_ankh: lda #$FC
   ldy #$84
-  jsr IG_FAR
-  bcs no
-  lda #2
-  sta MODE
-  lda #60
-  sta MODETIME
-no: rts
+  jmp IG_FAR
 END-CODE
 SHOW
 HEX

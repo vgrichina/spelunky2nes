@@ -8,83 +8,35 @@ HEX
 7E60 CONSTANT KILLSUM    \ 2 bytes each
 7E62 CONSTANT SAVESUM
 7E64 CONSTANT SHORTCUT   \ this game began at one: its time does not count
-CODE ADD-KILLS
+CODE READ-KILLS ( -- n ) \ level and earlier kills
+  dex
+  dex
+  lda KILLSUM
+  sta 0,x
+  lda KILLSUM+1
+  sta 1,x
   ldy #7
-l: clc
-  lda KILLS,y
-  adc KILLSUM
-  sta KILLSUM
-  bcc c
-  inc KILLSUM+1
-c: dey
+l: lda KILLS,y
+  jsr add
+  dey
   bpl l
   ldy #15
-m: clc
-  lda XCOUNTS+3,y
-  adc KILLSUM
-  sta KILLSUM
-  bcc d
-  inc KILLSUM+1
-d: dey
+m: lda XCOUNTS+3,y
+  jsr add
+  dey
   bpl m
   rts
-END-CODE
-CODE ADD-SAVES
-  clc
-  lda MRESCUED
-  adc SAVESUM
-  sta SAVESUM
-  bcc c
-  inc SAVESUM+1
-c: rts
-END-CODE
-CODE CLOCK \ the level's time in minutes and steps, and added to that of the whole game
-  lda LTIME
-  sta LMIN+2
-  lda LTIME+1
-  sta LMIN+3
-  ldy #0
-  sty LMIN
-  sty LMIN+1
-m: lda LMIN+2
-  sec
-  sbc #$D0             \ 2000 steps
-  pha
-  lda LMIN+3
-  sbc #7
-  bcc rest
-  sta LMIN+3
-  pla
-  sta LMIN+2
-  iny
-  bne m
-rest: pla
-  sty LMIN
-  clc
-  tya
-  adc GMIN
-  sta GMIN
-  bcc carry
-  inc GMIN+1
-carry: clc
-  lda LMIN+2
-  adc GMIN+2
-  sta GMIN+2
-  lda LMIN+3
-  adc GMIN+3
-  sta GMIN+3
-  lda GMIN+2
-  cmp #$D0
-  lda GMIN+3
-  sbc #7
+add: clc
+  adc 0,x
+  sta 0,x
   bcc done
-  sta GMIN+3
-  lda GMIN+2
-  sbc #$D0
-  sta GMIN+2
-  inc GMIN
-  bne done
-  inc GMIN+1
+  inc 1,x
 done: rts
 END-CODE
+: ADD-KILLS  READ-KILLS KILLSUM ! ;
+: ADD-SAVES  MRESCUED C@ SAVESUM @ + SAVESUM ! ;
+: CLOCK \ level time and the whole game's time, in minutes and steps
+  LTIME @ 7D0 TEXT_DIVMOD DUP LMIN ! GMIN @ + GMIN !
+  DUP LMIN 2 + ! GMIN 2 + @ +
+  DUP 7D0 U< 0= IF 7D0 - GMIN @ 1+ GMIN ! THEN GMIN 2 + ! ;
 DECIMAL

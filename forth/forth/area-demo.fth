@@ -13,20 +13,50 @@ VARIABLE AD_GROUP
 VARIABLE AD_X
 VARIABLE AD_FRAME
 VARIABLE AD_LAST
-CODE AD_MAP
+CODE AD_COPY ( source dest -- ) \ six pages
+  ldy #1
+keep: lda PTR,y
+  pha
+  lda DEST,y
+  pha
+  dey
+  bpl keep
+  lda 0,x
+  sta DEST
+  lda 1,x
+  sta DEST+1
+  lda 2,x
+  sta PTR
+  lda 3,x
+  sta PTR+1
   ldy #0
-loop:
-  .rep 6
-  lda $C600+I*256,y
-  sta KIND+I*256,y
-  lda $CC00+I*256,y
-  sta LOOK+I*256,y
-  .end
+  lda #6
+page: pha
+byte: lda (PTR),y
+  sta (DEST),y
   iny
-  bne loop
+  bne byte
+  inc PTR+1
+  inc DEST+1
+  pla
+  sec
+  sbc #1
+  bne page
+restore: pla
+  sta DEST,y
+  pla
+  sta PTR,y
+  iny
+  cpy #2
+  bcc restore
+  inx
+  inx
+  inx
+  inx
   rts
 END-CODE
-CODE AD_DRAW
+LIST: AD_MAP C600 KIND AD_COPY CC00 LOOK AD_COPY ;
+CODE AD_DRAW_START
   stx XS
   jsr WINDOW_BEGIN
   lda #0
@@ -41,28 +71,17 @@ CODE AD_DRAW
   lda AD_BANK
   sta MAPPER_BANK
   sta $5116
-  lda AD_GROUP
-  bne fixed
-  lda #0
-  sta AD_FRAME
-  lda #4
-  bne last
-fixed: lda #4
-  sta AD_FRAME
-  lda #6
-last: sta AD_LAST
-loop: lda AD_X
+  rts
+END-CODE
+CODE AD_DRAW_FRAME
+  lda AD_X
   sta SPRX
   lda AD_FRAME
   jsr WINDOW_DRAW_FRAME
-  inc AD_FRAME
-  lda AD_X
-  clc
-  adc #32
-  sta AD_X
-  lda AD_FRAME
-  cmp AD_LAST
-  bcc loop
+  ldx XS
+  rts
+END-CODE
+CODE AD_DRAW_END
   ldx OAMNEXT
   jsr HIDE_REMAINDER
   jsr SELECT_DATA
@@ -71,8 +90,18 @@ loop: lda AD_X
   ldx XS
   rts
 END-CODE
+LIST: AD_DRAW
+  AD_DRAW_START
+  AD_GROUP C@ IF 4 6 ELSE 0 4 THEN AD_LAST C! AD_FRAME C!
+  BEGIN
+    AD_DRAW_FRAME
+    AD_FRAME C@ 1+ AD_FRAME C!
+    AD_X C@ 20 + AD_X C!
+    AD_FRAME C@ AD_LAST C@ U< 0=
+  UNTIL
+  AD_DRAW_END ;
 : AD-WAIT BEGIN READY C@ 0= UNTIL ;
-: AD-LOAD
+LIST: AD-LOAD
   0 LOADMASK ! 1 LOADING ! WAIT-TICK WAIT-TICK
   AD_AREA @ AREA-SELECT DUP AD_RESULT !
   IF

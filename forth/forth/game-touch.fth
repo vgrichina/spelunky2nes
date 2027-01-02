@@ -6,9 +6,19 @@ DRAW_BOUNDS CONSTANT CONTACT_HEAD   \ slot + 1, zero when empty; second byte is 
 13 CONSTANT CONTACT_DY
 14 CONSTANT CONTACT_KIND
 15 CONSTANT CONTACT_DAMAGE
+702E CONSTANT CONTACT_MFLY
 E1 CONSTANT CONTACT_GIANT
 E2 CONSTANT CONTACT_SKELETON
 E3 CONSTANT CONTACT_GHOST
+
+7025 CONSTANT CONTACT_GONE
+7210 CONSTANT CONTACT_HIT_X
+7212 CONSTANT CONTACT_STOMP_DAMAGE
+7213 CONSTANT CONTACT_HIT_KIND
+H_INVINCIBLE CONSTANT H_INVINCIBLE_LOW
+H_VX CONSTANT H_VX_LOW
+H_VX 1 + CONSTANT H_VX_HIGH
+H_VY CONSTANT H_VY_LOW
 
 CODE CONTACT_QUEUE \ X = slot. REST_COL links creature slots, which have no resting tile.
   lda OTYPE,x
@@ -367,52 +377,13 @@ stomp: lda #$8F
   sta OHP,x
   beq gone
   bcs out
-gone: lda #0
-  sta OFL,x
-  sta OXF,x
-  lda #$FF
-  sta OTYPE,x
-  sta $7025          \ MGONE; the existing sweep will release the slot
+gone:
+  .fast MARK-STOMPED gameb-contact.fth rts
 out: rts
-loot_stomp: lda CONTACT_DAMAGE
-  sta $7212
-  lda #3
-  sta $7213
-  lda H_X
-  sta $7210
-  lda H_X+1
-  sta $7211
-  jmp CREATURE_HIT_BODY   \ keep loot on the damage path and effects on the stomp path
-human: lda OSTATUS,x
-  and #$BF
-  sta OSTATUS,x
-  lda #98
-  sta OXF,x
-  lda #200
-  sta OTIMERL,x
-  lda #0
-  sta OVXL,x
-  sta OVYL,x
-  lda #$FA
-  sta OVYH,x
-  lda #2
-  ldy CONTACT_DX
-  cpy #8
-  bcc push
-  lda #$FE
-push: sta OVXH,x
-  lda OHP,x
-  sec
-  sbc CONTACT_DAMAGE
-  sta OHP,x
-  beq body
-  bmi body
-  lda #98
-  sta $702E          \ MFLY; include the new stunned body in the existing body check
-  rts
-body: lda #99
-  sta OXF,x
-  rts
+loot_stomp:
+  .fast STOMP-LOOT gameb-contact.fth jmp CREATURE_HIT_BODY
+human:
+  .fast STOMP-CAVEMAN gameb-contact.fth rts
 area: lda CONTACT_DAMAGE  \ ALESS: keep a negative result in range
   bmi high
   lda OHP,x
@@ -438,23 +409,8 @@ life: lda H_HP+1
   bmi knock
   ora H_HP
   bne hurt             \ only a hero with life left loses a heart
-knock: lda H_INVINCIBLE
-  ora H_INVINCIBLE+1
-  bne out
-  lda #30
-  sta H_INVINCIBLE
-  bit BLINK
-  bmi hidden          \ by the ghost: he stays so
-  sta BLINK           \ oEnemy and oCaveman start the blink even at zero hearts
-hidden:
-  lda #0
-  sta H_VX
-  lda #6
-  bit CONTACT_SIDE
-  bpl corpse
-  lda #$FA
-corpse: sta H_VX+1
-  jmp lift
+knock:
+  .fast BUMP-BODY gameb-contact.fth rts
 hurt: lda #$8F
   ldy #$F0           \ MHURT in bank 15; its carry says who got the first bite
   jsr IG_FAR
@@ -464,10 +420,7 @@ lift: lda CONTACT_KIND
   bne out
   lda CONTACT_DY
   bpl out
-thrown_up: lda #$FA
-  sta H_VY+1
-  lda #0
-  sta H_VY
-  rts
+thrown_up:
+  .fast THROW-HERO-UP gameb-contact.fth rts
 END-CODE
 DECIMAL

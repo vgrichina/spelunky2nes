@@ -27,6 +27,7 @@ F4 CONSTANT ALEAST     \ how far AMOVE goes in one piece to the left and up: MNE
 F9 CONSTANT IT_FROGBOMB \ a thing for the items' code: goes off when OTIMERL, counted down each step, is 0
 
 05F4 CONSTANT FX_ORIGIN \ shared with game-particles.fth, only for the duration of the call
+MAX CONSTANT AREA_MAX
 CODE AFX_BRIDGE \ compiler/area-beasts.js replaces this in the game ROM. The creature test has no particles.
   rts
   .rep 14

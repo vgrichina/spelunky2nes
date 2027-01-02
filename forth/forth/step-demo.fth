@@ -67,23 +67,9 @@ item: lda #2
   bcc itemhi
   lda #1
 itemhi: sta OXH,x
-  lda #40
-  sta OYL,x
-  lda #2
-  sta OVYH,x
-  lda #1
-  sta OFRAME,x
-  lda #8
-  sta OHEIGHT,x
-  cpy $C526
+  .fast FIXTURE-ITEM engine-fixture.fth cpy $C526
   bcc moving
-  lda #184
-  sta OYL,x
-  lda #1
-  sta OSTATUS,x
-  lda #0
-  sta OVYH,x
-  lda $C525
+  .fast FIXTURE-RESTING engine-fixture.fth lda $C525
   beq moving
   \ Real-load fixture: the 18 resting objects occupy distinct background cells.
   tya

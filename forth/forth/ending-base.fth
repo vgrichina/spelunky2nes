@@ -169,7 +169,7 @@ CODE EN_FRESH \ ( nametable -- ) a new picture, no sprites yet
   jsr EN_DATA
   rts
 END-CODE
-CODE EN_CLEAR \ but not what stays
+CODE EN_CLEAR_OBJECTS
   lda #0
   tay
 l: sta EN_O,y
@@ -180,16 +180,12 @@ m: sta EN_O+$100,y
   dey
   cpy #$FF
   bne m
-  sta EN_STRIPN
-  sta EN_COLGO
-  sta EN_VIEW
-  sta EN_VIEW+1
-  sta EN_VIEWY
-  sta TL_OAM
-  sta TL_PALGO
-  sta TL_ROWGO
   rts
 END-CODE
+: EN_CLEAR \ but not what stays
+  EN_CLEAR_OBJECTS
+  0 EN_STRIPN C! 0 EN_COLGO C! 0 EN_VIEW ! 0 EN_VIEWY C!
+  0 TL_OAM C! 0 TL_PALGO C! 0 TL_ROWGO C! ;
 CODE EN_DUE \ Y = alarm: carry set in the step in which it ends
   clc
   lda EN_ALARMS,y
@@ -382,6 +378,13 @@ CODE EN_LARGE \ A = EN_T: large letters. X = data stack again
   jsr EN_LARGER
   ldx TL_X
   rts
+END-CODE
+CODE EN_LARGE_AT ( column -- ) \ draw PTR and EN_M at this column
+  lda 0,x
+  inx
+  inx
+  stx TL_X
+  jmp EN_LARGE
 END-CODE
 CODE EN_CORNER \ the screen is off: those first tiles have the bank and the colours of the picture's first
   lda #2

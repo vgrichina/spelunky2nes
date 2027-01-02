@@ -35,15 +35,8 @@ CODE IG_TEST_TRAPS_STEP \ mark allocations from the existing traps bank
   txa
   pha
   ldx #0
-before: lda OTYPE,x
-  cmp #IT_ARROW
-  bne bnext
-  lda OFL,x
-  and #16
-  bne bnext
-  lda #2
-  sta OANIM,x
-bnext: inx
+before:
+  .fast MARK-OLD-ARROW items-events.fth inx
   cpx #64
   bcc before
   lda #$90
@@ -51,33 +44,15 @@ bnext: inx
   jsr $DFFA
   jsr SELECT_DATA
   ldx #0
-after: lda OTYPE,x
-  cmp #IT_ARROW
-  bne anext
-  lda OFL,x
-  and #16
-  bne anext
-  lda OANIM,x
-  cmp #2
-  beq old
-  lda #1
-  sta OANIM,x
-  inc ITEM_EPOCH
-  jmp anext
-old: lda #0
-  sta OANIM,x
-anext: inx
+after:
+  .fast MARK-NEW-ARROW items-events.fth inx
   cpx #64
   bcc after
   pla
   tax
 done: rts
 END-CODE
-: IG-TEST-INIT
-  POOL-INIT 0 IG_TEST_MCOUNT C! 0 LOGICX ! 0 LOGICY !
-  42 COLS C! 34 ROWS C! 352 MAXLX ! 304 MAXLY ! 416 MAXX ! 337 MAXY !
-  0 THINGS C! IG_TEST_X @ IG_TEST_Y @ HERO-INIT ITEM-GAME-INIT 1 IG_MDIRTY C! IG_TEST_TRAPS_INIT ;
-CODE IG-TEST-ALTAR? ( col row -- f ) \ no half of an altar there
+CODE IG_TEST_KIND \ A = kind, Y = 0. Leave the cell address in PTR.
   lda 2,x
   ldy 0,x
   inx
@@ -85,6 +60,14 @@ CODE IG-TEST-ALTAR? ( col row -- f ) \ no half of an altar there
   jsr CELL_PTR
   ldy #0
   lda (PTR),y
+  rts
+END-CODE
+: IG-TEST-INIT
+  POOL-INIT 0 IG_TEST_MCOUNT C! 0 LOGICX ! 0 LOGICY !
+  42 COLS C! 34 ROWS C! 352 MAXLX ! 304 MAXLY ! 416 MAXX ! 337 MAXY !
+  0 THINGS C! IG_TEST_X @ IG_TEST_Y @ HERO-INIT ITEM-GAME-INIT 1 IG_MDIRTY C! IG_TEST_TRAPS_INIT ;
+CODE IG-TEST-ALTAR? ( col row -- f ) \ no half of an altar there
+  jsr IG_TEST_KIND
   cmp #IK_SACALTARLEFT
   beq is
   cmp #IK_SACALTARRIGHT
@@ -95,13 +78,7 @@ is: sty 0,x
   rts
 END-CODE
 CODE IG-TEST-SOLID? ( col row -- f ) \ the cell alone, not what lies there
-  lda 2,x
-  ldy 0,x
-  inx
-  inx
-  jsr CELL_PTR
-  ldy #0
-  lda (PTR),y
+  jsr IG_TEST_KIND
   tay
   lda IG_KIND_FLAGS,y
   and #1
@@ -110,7 +87,7 @@ CODE IG-TEST-SOLID? ( col row -- f ) \ the cell alone, not what lies there
   sta 1,x
   rts
 END-CODE
-: IG-TEST-ALTAR ( late -- ) \ the game's part, ALTAR-CHANGE and ALTAR-GONE: both halves go when one is broken, and late in the step when it has lost its ground
+LIST: IG-TEST-ALTAR ( late -- ) \ the game's part, ALTAR-CHANGE and ALTAR-GONE: both halves go when one is broken, and late in the step when it has lost its ground
   ALTARCOL C@ 0= IF DROP EXIT THEN
   IF ALTARCOL C@ ALTARROW C@ 1+ IG-TEST-SOLID? 0= ALTARCOL C@ 1+ ALTARROW C@ 1+ IG-TEST-SOLID? 0= OR ELSE 0 THEN
   ALTARCOL C@ ALTARROW C@ IG-TEST-ALTAR? OR ALTARCOL C@ 1+ ALTARROW C@ IG-TEST-ALTAR? OR IF

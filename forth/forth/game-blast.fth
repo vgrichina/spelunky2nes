@@ -5,6 +5,9 @@
 HEX
 VARIABLE BLAST_AT      \ column, row
 VARIABLE BLAST_SLOT
+BLAST_AT 1 + CONSTANT BLAST_ROW
+LOGICX 1 + CONSTANT LOGICX_HI
+LOGICY 1 + CONSTANT LOGICY_HI
 CODE BLAST_WAKE \ X = slot of the new explosion, its place is set. X stays
   stx BLAST_SLOT
   lda OXL,x            \ 47 pixels around it are in the picture or 16 beside it: all is there already
@@ -29,24 +32,8 @@ CODE BLAST_WAKE \ X = slot of the new explosion, its place is set. X stays
   cmp #176
   bcs far
   rts
-far: lda OXL,x
-  ldy OXH,x
-  jsr PIXEL_CELL
-  sec
-  sbc #2
-  sta BLAST_AT
-  ldx BLAST_SLOT
-  lda OYL,x
-  ldy OYH,x
-  jsr PIXEL_CELL
-  sec
-  sbc #2
-  sta BLAST_AT+1
-  lda #0
-  sta THIDX
-  sta NEARN
-  sta WAKEVALID        \ the list is another one now: the next step makes it anew
-  lda #<THINGS
+far:
+  .fast BLAST-SEARCH gamea-blast.fth lda #<THINGS
   sta THPTR
   lda #>THINGS
   sta THPTR+1
@@ -92,44 +79,7 @@ k: lda LOGICX,x
   dex
   bpl k
   ldx BLAST_SLOT
-  lda OXL,x
-  sec
-  sbc #160
-  sta LOGICX
-  lda OXH,x
-  sbc #0
-  sta LOGICX+1
-  bcs x
-  lda #0
-  sta LOGICX
-  sta LOGICX+1
-x: lda OYL,x
-  sec
-  sbc #120
-  sta LOGICY
-  lda OYH,x
-  sbc #0
-  sta LOGICY+1
-  bcs y
-  lda #0
-  sta LOGICY
-  sta LOGICY+1
-y: lda LOGICX
-  ldy LOGICX+1
-  jsr PIXEL_CELL
-  sec
-  sbc #3
-  sta WAKEOLDCOL
-  lda LOGICY
-  ldy LOGICY+1
-  jsr PIXEL_CELL
-  sec
-  sbc #3
-  sta WAKEOLDROW
-  inc WAKEVALID
-  jsr WAKE_FAR
-  dec WAKEVALID
-  ldx #0
+  .fast CENTRED-BLAST gamea-blast.fth ldx #0
 b: pla
   sta LOGICX,x
   inx

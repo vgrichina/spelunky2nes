@@ -55,18 +55,7 @@ HEX
 6FE CONSTANT D_FADE
 
 CODE MUSIC_INIT ( -- )
-  lda #0
-  sta M_PLAY
-  sta M_PAUSE
-  sta M_AUDIBLE
-  sta M_STARTING
-  sta M_FADE_REQ
-  sta M_FADE_STEP
-  sta M_ATTEN
-  sta DACTIVE
-  sta M_DRUM_TRIG
-  sta M_INIT_BUSY
-  sta M_LOW
+  .fast RESET-PLAYBACK engine-music.fth sta M_LOW
   sta M_LOW+1
   sta M_LOW+2
   sta M_LOW+3
@@ -88,9 +77,7 @@ CODE MUSIC_INIT ( -- )
   rts
 END-CODE
 CODE MUSIC_STOP ( -- )
-  lda #0
-  sta M_PLAY
-  rts
+  .fast STOP-PLAYBACK engine-music.fth rts
 END-CODE
 CODE MUSIC_PAUSE ( flag -- )
   lda 0,x

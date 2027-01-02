@@ -202,21 +202,7 @@ reject: lda WINDOW_FROM
 END-CODE
 
 CODE RELATIVE_ORIGIN
-  lda OXL,x
-  sec
-  sbc CAMX
-  sta SPRX
-  lda OXH,x
-  sbc CAMX+1
-  sta SPRX+1
-  lda OYL,x
-  sec
-  sbc BASEY
-  sta SPRY
-  lda OYH,x
-  sbc BASEY+1
-  sta SPRY+1
-  lda OFACE,x
+  .fast SCREEN-ORIGIN engine-draw.fth lda OFACE,x
   and #1
   beq face
   lda #$40

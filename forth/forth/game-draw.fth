@@ -236,28 +236,7 @@ full: sec
   jmp finish
 END-CODE
 CODE AT_SLOT \ X = slot, GPX = pixels to the right -> SPRX, SPRY
-  lda OXL,x
-  sec
-  sbc CAMX
-  sta SPRX
-  lda OXH,x
-  sbc CAMX+1
-  sta SPRX+1
-  lda GPX
-  beq below
-  clc
-  adc SPRX
-  sta SPRX
-  bcc below
-  inc SPRX+1
-below: lda OYL,x
-  sec
-  sbc BASEY
-  sta SPRY
-  lda OYH,x
-  sbc BASEY+1
-  sta SPRY+1
-  rts
+  .fast SLOT-ON-SCREEN gamea-draw.fth rts
 END-CODE
 CODE PUT_SLOT \ and FACING is set, A = frame or FF. Carry set when OAM is full
   cmp #$FF
@@ -669,21 +648,7 @@ dark: lda ITEM_FRAMES+$68
 END-CODE
 
 CODE HERO_AT \ his place and side
-  lda H_X
-  sec
-  sbc CAMX
-  sta SPRX
-  lda H_X+1
-  sbc CAMX+1
-  sta SPRX+1
-  lda H_Y
-  sec
-  sbc BASEY
-  sta SPRY
-  lda H_Y+1
-  sbc BASEY+1
-  sta SPRY+1
-  lda H_FACE+1         \ the pictures look to the left
+  .fast HERO-ON-SCREEN gamea-draw.fth lda H_FACE+1
   eor #$FF
   and #$80
   lsr a
@@ -773,21 +738,7 @@ link: pha
   jsr axis
   lda #0               \ TEMP+1 is WINDOW_PENDING of draw.fth: left at 1 it would lend a window for nothing
   sta TEMP+1
-  sec
-  lda SPRX
-  sbc CAMX
-  sta SPRX
-  lda SPRX+1
-  sbc CAMX+1
-  sta SPRX+1
-  sec
-  lda SPRY
-  sbc BASEY
-  sta SPRY
-  lda SPRY+1
-  sbc BASEY+1
-  sta SPRY+1
-  lda #F_CHAIN
+  .fast PLACE-ON-SCREEN gamea-draw.fth lda #F_CHAIN
   jsr DRAW_FRAME
   pla
   sec
@@ -827,21 +778,7 @@ axis: sec
 END-CODE
 CODE PUT_PLACE \ A = frame; SPRX, SPRY = its SPRX in the level. Carry set when OAM is full
   pha
-  lda SPRX
-  sec
-  sbc CAMX
-  sta SPRX
-  lda SPRX+1
-  sbc CAMX+1
-  sta SPRX+1
-  lda SPRY
-  sec
-  sbc BASEY
-  sta SPRY
-  lda SPRY+1
-  sbc BASEY+1
-  sta SPRY+1
-  pla
+  .fast PLACE-ON-SCREEN gamea-draw.fth pla
   jmp DRAW_FRAME
 END-CODE
 CODE PUT_BEAST \ X = slot of a creature, FACING is set
@@ -983,31 +920,13 @@ END-CODE
 CODE PUT_COMPASS \ scrDrawHUD.gml:52-74. Targets are the exit's top-left corner, or the Olmec door.
   .fast COMPASS-SHOWS compass.fth rts   \ the rule: forth/stitch/compass.fth
 END-CODE
-CODE JET_ORIGIN \ The thrust alarm repeats after three fuel steps (characterStepEvent.gml:330).
+FX_ORIGIN 2 + CONSTANT FX_ORIGIN_Y
+H_FACE 1 + CONSTANT H_FACE_HI
+CODE JET_ORIGIN \ the thrust alarm repeats after three fuel steps
   ldy H_FUEL
   lda burst,y
   beq quiet
-  lda H_FACE+1
-  bmi pointsLeft
-  lda #$FC
-  ldy #$FF
-  bne nozzle
-pointsLeft: lda #4
-  ldy #0
-nozzle: clc
-  adc H_X
-  sta FX_ORIGIN
-  tya
-  adc H_X+1
-  sta FX_ORIGIN+1
-  lda H_Y
-  clc
-  adc #6
-  sta FX_ORIGIN+2
-  lda H_Y+1
-  adc #0
-  sta FX_ORIGIN+3
-  sec
+  .fast JET-NOZZLE gamea-draw.fth sec
   rts
 quiet: clc
   rts

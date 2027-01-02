@@ -370,7 +370,7 @@ END-CODE
 DECIMAL
 : KA-GIVES ( type -- 20 ) \ over the right half
   KA_COL C@ 1+ 16 * IG_Y @ 0 0 IG-TRY-NEW DROP 20 ;
-: KA-LIFE ( -- 23 )
+LIST: KA-LIFE ( -- 23 )
   KALI_GIFT C@ 1+ KALI_GIFT C!
   5 IG-ROLL 4 + H_HP @ + 99 MIN H_HP ! 23 ;
 KALI_FAVOR CONSTANT FAVOUR_LO  KALI_FAVOR 1 + CONSTANT FAVOUR_HI
@@ -397,17 +397,8 @@ END-CODE
 CODE KA_FAVOUR
   .fast FAVOUR-SAYS favour.fth rts   \ the rule: forth/stitch/favour.fth
 END-CODE
-CODE KA_DECIDES ( -- say )
-  jsr KA_FAVOUR
-  dex
-  dex
-  lda IG_TMP
-  sta 0,x
-  lda #0
-  sta 1,x
-  rts
-END-CODE
-: KA-SAYS ( -- say ) \ scrGetFavorMsg.gml
+LIST: KA_DECIDES ( -- say ) KA_FAVOUR IG_TMP C@ ;
+LIST: KA-SAYS ( -- say ) \ scrGetFavorMsg.gml
   KA_DECIDES
   DUP 23 = IF DROP KA-LIFE EXIT THEN
   DUP 20 = IF DROP KALI_GIFT C@ 2 = IF IT_KAPALA ELSE 8 IG-ROLL KA-GIFT THEN KA-GIVES THEN ;
@@ -420,7 +411,7 @@ END-CODE
     KA-SAYS OVER OTYPE + C@ IT_DAMSEL = 128 AND OR IG_SAY C! KA-AWAY   \ 128: YOUR sacrifice, oDamsel.gml 375
     R> IG_J C!
   REPEAT DROP KA-LEFT ;
-: KA-SPIDERS \ oKaliHead.gml 2_0
+LIST: KA-SPIDERS \ oKaliHead.gml 2_0
   IT_KALIHEAD KA-HEAD 0= IF EXIT THEN
   6 IG_I ! BEGIN
     224 IG_X @ IG_Y @ 4 IG-ROLL 4 IG-ROLL - 256 * -1 3 IG-ROLL - 256 * MOBS-ITEM-SPAWN DROP
@@ -439,7 +430,7 @@ release: lda #0
   rts
 END-CODE
 DECIMAL
-: KA-GHOST \ beside the picture of the original, half way up
+LIST: KA-GHOST \ beside the picture of the original, half way up
   KA_UNRESERVE
   227 H_X @ COLS C@ 8 * > IF 328 ELSE -32 THEN LOGICX @ + LOGICY @ 120 + 0 0 MOBS-ITEM-SPAWN DROP ;
 : KA-PUNISHES \ oSacAltarLeft.gml:19-77. The second time it is ball and chain, which the hero does not have yet
@@ -546,7 +537,7 @@ END-CODE
 DECIMAL
 : KA-SKULL? ( -- f ) IG_AREA C@ 1 = IF 32480 C@ 2 AND ELSE 0 THEN ; \ $7EE0: in a graveyard the idol is oCrystalSkull
 : KA-FIVES ( -- n ) IG_AREA C@ 1+ KA-SKULL? IF 3 * THEN ;           \ its price, in 5000
-: KA-PAID ( slot -- )
+LIST: KA-PAID ( slot -- )
   KA-FIVES 5000 * IG-ADD-PENDING
   IG_COLLECT_COUNTER C@ 20 + 100 MIN IG_COLLECT_COUNTER C! IG-MARK-DEAD ;
 : KA-MOVED ( slot -- slot ) 1 OVER OFRAME + C! ; \ its trigger is gone
@@ -621,18 +612,7 @@ out: lda $20,y
   rts
 END-CODE
 CODE BL-MAKE \ at IG_X, IG_Y + 12
-  lda IG_X
-  sta BL_STATE
-  lda IG_X+1
-  sta BL_STATE+1
-  lda IG_Y
-  clc
-  adc #12
-  sta BL_STATE+2
-  lda IG_Y+1
-  adc #0
-  sta BL_STATE+3
-  ldy #$F9             \ BOULDER_BIRTH
+  .fast PLACE-BOULDER items-events.fth ldy #$F9
   jmp BL_CALL
 END-CODE
 CODE BL-MOVE ( -- f ) \ has it moved, or broken something
@@ -699,36 +679,15 @@ CODE ALTAR_DROP \ $7210 = 4 * number of a push block
   jmp BL_HOME
 END-CODE
 CODE BL-HIT? ( -- f ) \ does the box in BOX2, SIZE2 touch it
-  lda BL_STATE
-  sec
-  sbc #14
-  sta BOX
-  lda BL_STATE+1
-  sbc #0
-  sta BOX+1
-  lda BL_STATE+2
-  sec
-  sbc #16
-  sta BOX+2
-  lda BL_STATE+3
-  sbc #0
-  sta BOX+3
-  lda #28
-  sta BOXSIZE
-  lda #32
-  sta BOXSIZE+2
-  lda #0
-  sta BOXSIZE+1
-  sta BOXSIZE+3
-  stx XS
+  .fast BOULDER-BOX items-cold-geometry.fth stx XS
   jsr BOX_TOUCH
   ldx XS
   ldy #0
   jmp KA_PUSH
 END-CODE
 DECIMAL
-: BL-SCATTER ( n -- n ) 16 IG-ROLL + 16 IG-ROLL - ;
-: ALTAR_BLAST \ oExplosion.gml 4_521: it breaks, and each of three rocks comes one time in three
+LIST: BL-SCATTER ( n -- n ) 16 IG-ROLL + 16 IG-ROLL - ;
+LIST: ALTAR_BLAST \ oExplosion.gml 4_521: it breaks, and each of three rocks comes one time in three
   BL-HIT? 0= IF EXIT THEN
   H_BLOCKCOUNT C@ 4 - H_BLOCKCOUNT C! 0 BL_ON C! BLOCKS-REBUILD HERO-DIRTY 1 IG_MDIRTY C! 1 IG_DIRTY C!
   3 IG_LOOT ! BEGIN
@@ -826,8 +785,8 @@ gone: lda #$FF
   jmp KA_PUSH
 END-CODE
 DECIMAL
-: TP-CORNER ( dx dy -- f ) IG_Y @ + SWAP IG_X @ + SWAP IG-POINT ;
-: TP-WALL? ( -- f ) -4 -4 TP-CORNER 4 -4 TP-CORNER OR -4 4 TP-CORNER OR 4 4 TP-CORNER OR ;
+LIST: TP-CORNER ( dx dy -- f ) IG_Y @ + SWAP IG_X @ + SWAP IG-POINT ;
+LIST: TP-WALL? ( -- f ) -4 -4 TP-CORNER 4 -4 TP-CORNER OR -4 4 TP-CORNER OR 4 4 TP-CORNER OR ;
 : TELEPORT ( -- )
   IG_PAD C@ 4 AND IF EXIT THEN
   H_X @ IG_X ! H_Y @ IG_Y !

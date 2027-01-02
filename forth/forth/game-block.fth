@@ -179,10 +179,7 @@ no: sta 0,x
   rts
 END-CODE
 CODE ALTAR-GONE ( -- )
-  lda #0
-  sta ALTARCOL
-  inc DEFILED
-  rts
+  .fast ALTAR-LOST gameb-block.fth rts
 END-CODE
 : IG-CHANGE ( c r -- ok ) \ a cell that an explosion empties
   ALTAR-HIT? IF 2DROP

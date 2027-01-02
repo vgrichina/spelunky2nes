@@ -33,6 +33,13 @@ END-CODE
 CODE THING_HITS
   .fast THING-HITS thinghits.fth rts   \ the rule: forth/stitch/thinghits.fth
 END-CODE
+ITEM_OFFSET 1 + CONSTANT ITEM_OFFSET_Y
+7210 CONSTANT FLIGHT_X
+7211 CONSTANT FLIGHT_AREA_X
+7212 CONSTANT FLIGHT_Y
+7213 CONSTANT FLIGHT_AREA_Y
+7214 CONSTANT FLIGHT_W
+7215 CONSTANT FLIGHT_H
 CODE HIT_AFTER \ Pass on IG_FAST_ITEM's result, with Z and N set; return 0 if an arrow is consumed. Keeps X
   ldy FLIES
   beq out
@@ -75,47 +82,8 @@ free: ldy $70D8        \ MCOUNT
   cmp #IT_DICE         \ SHOP-DIE came between
   bne known
   jsr IG_PROFILE_OFFSET
-known: clc             \ what MBOXES of mobs-shop.fth makes of its box, the low bytes. ITEM_OFFSET is still that of its move
-  lda OXL,x
-  adc ITEM_OFFSET
-  clc
-  adc OWIDTH,x
-  sec
-  sbc #5
-  sta $7210
-  clc
-  lda OYL,x
-  adc ITEM_OFFSET+1
-  clc
-  adc OHEIGHT,x
-  sec
-  sbc #17
-  sta $7212
-  lda OWIDTH,x
-  sta $7214
-  lda OHEIGHT,x
-  sta $7215
-  lda AREA_NUMBER
-  beq l
-  lda $7215
-  \ The common later-area box uses entry zero of the four HIT_F tables.
-  \ Bias the low-byte origin and extent once for this flying item.
-  clc
-  adc #15
-  sta GTMP
-  lda $7214
-  clc
-  adc #15
-  sta TEMP
-  lda $7210
-  clc
-  adc #4
-  sta $7211
-  lda $7212
-  clc
-  adc #16
-  sta $7213
-l: ldy FLIES           \ does one of the creatures touch it? The low bytes tell in nearly all cases; CREATURE_FIND knows
+known: \ The low bytes tell in nearly all cases; CREATURE_FIND knows
+  .fast FLIGHT-BOX gamea-hits.fth l: ldy FLIES
   ldx $702F,y          \ MORDER - 1
   lda OTYPE,x
   beq far
@@ -134,12 +102,12 @@ common: cmp #93       \ jaws uses its own box
   bne later
   lda #0
   beq t
-later: lda $7211
+later: lda FLIGHT_AREA_X
   sec
   sbc OXL,x
   cmp TEMP
   bcs far
-  lda $7213
+  lda FLIGHT_AREA_Y
   sec
   sbc OYL,x
   cmp GTMP
@@ -148,26 +116,26 @@ later: lda $7211
 mines: and #$3F
 t: tay
   sec
-  lda $7210
+  lda FLIGHT_X
   sbc OXL,x
   clc
   adc HIT_FX,y
   sta IG_R
   lda HIT_FW,y
   clc
-  adc $7214
+  adc FLIGHT_W
   cmp IG_R
   bcc far
   beq far
   sec
-  lda $7212
+  lda FLIGHT_Y
   sbc OYL,x
   clc
   adc HIT_FY,y
   sta IG_R
   lda HIT_FH,y
   clc
-  adc $7215
+  adc FLIGHT_H
   cmp IG_R
   bcc far
   bne near
@@ -203,19 +171,11 @@ over: pla
   pla
 out: cmp #0
   rts
-hit: ldy MI_X
-  lda OXL,y
-  sta $7210
-  lda OXH,y
-  sta $7211
-  lda OVXL,y           \ its speed: only creatures of levels 5-15 ask
-  sta $7214
-  lda OVXH,y
-  sta $7215
-  lda #1
-  sta $7212
-  lda #4
-  sta $7213
+hit: txa
+  pha
+  ldx MI_X
+  .fast FLIGHT-CONTACT gamea-hits.fth pla
+  tax
   jsr CREATURE_HIT
   jsr HIT_GONE
   jsr MI_BACK

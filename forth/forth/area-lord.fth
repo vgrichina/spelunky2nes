@@ -8,6 +8,8 @@
 \ On level 13 he leaves the sceptre, type $FD: ASCEPTRE.
 HEX
 FAST-WORDS giants.fth
+7AA4 CONSTANT AREA_LEVEL_NO   \ HLEVEL
+0637 CONSTANT AREA_ITEM_EPOCH \ ITEM_EPOCH
 CODE AFLY_SPEED \ sideways as fast as the fly in slot MSGY
   ldy MSGY
   lda OVXH,y
@@ -136,20 +138,7 @@ no: clc
   rts
 END-CODE
 CODE FLY_THROWS_HIM \ the way it flies, and up; stunned for 20 steps
-  lda #0
-  sta H_VX
-  sta H_VY
-  sta H_STUN+1
-  sta H_STIMER+1
-  lda OVXH,x
-  sta H_VX+1
-  lda #$FC
-  sta H_VY+1
-  lda #20
-  sta H_STIMER
-  lda #1
-  sta H_STUN
-  rts
+  .fast FLY-THROWS areas-motion.fth rts
 END-CODE
 CODE FLY_HITS_ANOTHER \ carry set: it has hit the first creature that it touches; a damsel only if there is no other. X stays
   stx MSGY       \ the first creature that it touches; a damsel only if there is no other
@@ -317,28 +306,7 @@ yes: sec
   rts
 END-CODE
 CODE ASCEPTRE \ on level 13 he leaves it 16 right of and below his place. X stays
-  lda $7AA4            \ HLEVEL of game-base.fth
-  cmp #13
-  bne no
-  lda #$FD
-  jsr ATHING
-  bcc no
-  lda OXL,x            \ 8 more
-  adc #7               \ carry is set
-  sta OXL,x
-  bcc c1
-  inc OXH,x
-c1: clc
-  lda OYL,x
-  adc #8
-  sta OYL,x
-  bcc c2
-  inc OYH,x
-c2: lda #0             \ it points to the right at once, not only after its first step
-  sta OFACE,x
-  inc $0637         \ ITEM_EPOCH of objects.fth: the items' code looks for new things
-  ldx AMINE
-no: rts
+  .fast DROP-SCEPTRE areas-events.fth rts
 END-CODE
 CODE ALORDTIMES \ how long his pictures stay
   .byte 16 24 28 56
@@ -347,15 +315,6 @@ CODE ALORD \ the rule: forth/stitch/lord.fth
   .fast TOMB-LORD lord.fth rts
 END-CODE
 CODE ALORDS \ the creature in slot X. A = 0: done
-  lda OTYPE,x
-  cmp #AT_TOMBLORD
-  bne fly
-  jsr ALORD
-  lda #0
-  rts
-fly: jsr AFLYGOES
-  jsr AFLYBITES
-  lda #0
-  rts
+  .fast LORD-STEP areas-steps.fth rts
 END-CODE
 DECIMAL

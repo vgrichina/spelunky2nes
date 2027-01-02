@@ -2,40 +2,7 @@
 HEX
 CODE IG_ACTION_PHASE ( pad -- )
   jsr IG_PREPARE
-  jsr IG_ADOPT
-  lda IG_DEBRIS_HEAD
-  cmp IG_DEBRIS_TAIL
-  beq wake
-  jsr IG_FLUSH_NATIVE
-wake:
-  jsr IG_WAKE_ALL
-  jsr IG_VIEW_WAKE
-  lda IG_SHOP
-  bmi action
-  ldy #$F3
-  jsr IG_SHOP_CALL
-action: lda IG_COOL
-  beq cool
-  dec IG_COOL
-cool: jsr IG_ACTION_TEST
-  cmp #0
-  beq arms
-  jsr IG_ACTION_NATIVE
-arms: lda #$9C          \ ARMS_STEP
-  ldy #$FC
-  jsr IG_FAR
-  lda IG_PENDING
-  ora IG_PENDING+1
-  ora IG_PENDING_HI
-  ora IG_PENDING_HI+1
-  ora IG_COLLECT_COUNTER
-  beq done
-  jsr IG_CREDIT
-done: lda IG_SHOP
-  bmi none
-  ldy #$F6
-  jmp IG_SHOP_CALL
-none: rts
+  .fast ITEM-ACTIONS items-step.fth rts
 END-CODE
 CODE IG_MOTION_PHASE
   jsr IG_ADOPT \ traps can create arrows between these two phases

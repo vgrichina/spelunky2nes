@@ -87,42 +87,23 @@ CODE CHAIN_TAUT \ carry: see BALL_FAR
   tay
   jmp BALL_FAR
 END-CODE
-CODE BALL_SWINGS
-  lda H_VX+1      \ a quarter of it, the other way
-  sta LASTPERP
-  bpl right
-  jsr turn
-right: jsr half
-  jsr half
-  lda H_VX+1
-  bne back
+H_VX CONSTANT H_VXL
+CODE BALL_SWING_HALF
   lda H_VX
-  cmp #$1A
-  bcs back
-  lda #0
-  sta H_VX
-  beq out
-back: lda LASTPERP
-  bmi out
-  jmp turn
-out: rts
-half: lda H_VX
   clc
   adc #1
   sta H_VX
-  bcc h
+  bcc half
   inc H_VX+1
-h: lsr H_VX+1
+half: lsr H_VX+1
   ror H_VX
   rts
-turn: sec
-  lda #0
-  sbc H_VX
-  sta H_VX
-  lda #0
-  sbc H_VX+1
-  sta H_VX+1
-  rts
+END-CODE
+CODE BALL_SWING_TURN
+  .fast TURN-SWING gamea-ball.fth rts
+END-CODE
+CODE BALL_SWINGS
+  .fast SWING-BACK gamea-ball.fth rts
 END-CODE
 CODE H_LEASH \ between his speeds and his move
   .fast LEASH leash.fth rts   \ the rule: forth/stitch/leash.fth
@@ -139,21 +120,13 @@ OVXL CONSTANT BALL_VXL
 OVXH CONSTANT BALL_VXH
 OVYL CONSTANT BALL_VYL
 OVYH CONSTANT BALL_VYH
-H_VX CONSTANT H_VXL
 CODE BALL_APART \ X = slot. Carry: see BALL_FAR
   txa
   tay
   jmp BALL_FAR
 END-CODE
 CODE BALL_TURNS \ its speed across, the other way
-  sec
-  lda #0
-  sbc OVXL,x
-  sta OVXL,x
-  lda #0
-  sbc OVXH,x
-  sta OVXH,x
-  rts
+  .fast TURN-BALL gamea-ball.fth rts
 END-CODE
 CODE BALL_HALVES \ half of the size of its speed across; BALL_SIGN: its sign
   lda OVXH,x
@@ -174,24 +147,12 @@ CODE BALL_PULLS \ X = slot, ORIG+1: it lies on something. It follows him
   .fast BALL-FOLLOWS ball.fth rts   \ the rule: forth/stitch/ball.fth
 END-CODE
 \ --- behind IG_MOVE ---
+ITEM_GRAVITY 1 + CONSTANT ITEM_GRAVITY_HI
 CODE BALL_STEP \ X = slot
-  jsr IG_PROFILE_OFFSET
-  lda #1
-  sta ITEM_BOUNCE_RATIO
-  sta ITEM_GRAVITY+1
-  lda #0
-  sta ITEM_GRAVITY
-  jsr IG_MOVE
-  and #1
-  sta ORIG+1
-  lda #$9A
-  sta ITEM_GRAVITY
-  lda #0
-  sta ITEM_GRAVITY+1
-  jmp BALL_TUG
+  .fast MOVE-BALL gamea-ball.fth jmp BALL_TUG
 END-CODE
 \ --- in item-altar.fth, decimal ---
-: BALL-NEW \ where he is
+LIST: BALL-NEW \ where he is
   IT_BALL H_X @ H_Y @ 0 0 IG-TRY-NEW DUP 0< IF DROP ELSE 2 OVER OSTATUS + C! 128 OR BALLS C! THEN ;   \ 2: partly in a wall, perhaps
 \ --- before TELEPORT ---
 CODE TP_BALL ( -- ) \ he comes out of the teleporter

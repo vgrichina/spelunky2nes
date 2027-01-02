@@ -98,14 +98,7 @@ red: pla
   ora EFF_XH,y         \ bits 4-7 there: drops less 1
   sta EFF_XH,y
 seen:
-  lda EFF_ANY
-  bne active
-  lda #$80
-  sta EFF_ANY
-active: lda EFF_SEEN
-  ora #$80
-  sta EFF_SEEN
-  rts
+  .fast SHOW-EMISSION gameb-particles.fth rts
 END-CODE
 
 CODE FX_BUBBLES \ carry set: two are there, the other places are for other effects. X stays
@@ -834,21 +827,13 @@ FAST: FX_GIFT \ the first equipment gift, above the right half of the altar
   ALTARCOL C@ FX_ORIGIN CENTRE!  8 FX_SHIFT_X  FX_DOWN ALTAR-Y!  30 FX_NEW 29 FX_NEW ;
 
 CODE FX_LAVA_KEEPER \ shallow lava caught a keeper outside STUNNED. Pay once before marking the sinking body.
-  lda OTYPE,x
-  cmp #T_SHOPKEEPER
-  bne done
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  lda #$97
-  ldy #$AB
-  jsr IG_FAR           \ MCOMES, MHERE, MKDIES in bank 23
-  ldy #3
+  .fast LAVA-KEEPER gameb-particles.fth rts
+sync_keeper_random: ldy #3
 save: lda $1C,y        \ MRX of mobs.fth, after the drops and disarm
   sta MRANDOM,y
   dey
   bpl save
-done: rts
+  rts
 END-CODE
 FAST: FX_BOMB_WATER \ X = armed fire frog bomb. OANIM bit 7 latches its last water contact.
   AREA_NUMBER C@ 1 = IF

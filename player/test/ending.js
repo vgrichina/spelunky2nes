@@ -182,8 +182,14 @@ const parts = {
   },
   whole() { // everything without a button until the desert's end, and the credits by day to the caravan's end
     const rnd = roller(seedOf(1)), m = machine(), g = { ...base(rnd), money: 123456 }; run(m, g, (r, k) => r.status === 7 && r.count === r.money || r.status === 8 ? k % 40 === 39 ? PAD.B : 0 : 0, { free: true });
-    const banks = []; m.nes.pad = 0; for (let i = 0; i < 900; i++) { m.nes.pad = i % 60 > 30 ? PAD.UP : PAD.LEFT; m.frame(); const b = m.nes.ram[0x6CE]; if (banks.at(-1) !== b) banks.push(b); }
-    assert.deepEqual([banks.includes(85 | 128), banks.at(-1)], [true, 87 | 128], 'after the credits come the scores and the title room: banks ' + banks);
+    const banks = []; m.nes.pad = 0; let home = false;
+    for (let i = 0; i < 900; i++) { // out of the scores into the title room; there he is left alone and must stay, whatever a change of rooms takes
+      m.nes.pad = home ? 0 : i % 60 > 30 ? PAD.UP : PAD.LEFT; m.frame(); const b = m.nes.ram[0x6CE]; if (banks.at(-1) !== b) banks.push(b);
+      home ||= b === (87 | 128) && banks.includes(85 | 128);
+    }
+    assert(home, 'the title room comes after the scores');
+    const rooms = banks.filter(b => b === (85 | 128) || b === (87 | 128));   // a picture may end in a bank that the room calls
+    assert.deepEqual([rooms.includes(85 | 128), rooms.at(-1)], [true, 87 | 128], 'after the credits come the scores and the title room: banks ' + banks);
   },
   keys() { const rnd = roller(seedOf(2)), m = machine(); for (let i = 0; i < 16; i++) { const p = mash(rnd, [4, 12, 30, 60][i % 4]); run(m, base(rnd), (r, k) => k > 900 ? k & 1 ? PAD.B : 0 : p(), { night: rnd(2) > 0 }); } },
   night() { const rnd = roller(seedOf(3)), m = machine(); run(m, base(rnd), (r, k, part) => part === 'the ending' ? k % 9 === 8 ? PAD.B : 0 : 0, { night: true }); },

@@ -735,24 +735,10 @@ CODE ITEM_SCALE_Y
   rts
 END-CODE
 CODE ITEM_NEGATE_X
-  sec
-  lda #0
-  sbc ITEM_VX
-  sta ITEM_VX
-  lda #0
-  sbc ITEM_VX+1
-  sta ITEM_VX+1
-  rts
+  .fast REVERSE-X items-physics.fth rts
 END-CODE
 CODE ITEM_NEGATE_Y
-  sec
-  lda #0
-  sbc ITEM_VY
-  sta ITEM_VY
-  lda #0
-  sbc ITEM_VY+1
-  sta ITEM_VY+1
-  rts
+  .fast REVERSE-Y items-physics.fth rts
 END-CODE
 CODE ITEM_CLEAR_AXIS \ A = starting low pixel, Y = size, DELTA = motion
   and #15
@@ -1494,15 +1480,8 @@ test_y: lda ITEM_DY
   cmp #3
   bne slow
   jmp ITEM_ADVANCE_FREE
-slow: lda OVXL,x
-  sta ITEM_VX
-  lda OVXH,x
-  sta ITEM_VX+1
-  lda OVYL,x
-  sta ITEM_VY
-  lda OVYH,x
-  sta ITEM_VY+1
-  lda OWIDTH,x
+slow:
+  .fast READ-VELOCITY items-physics.fth lda OWIDTH,x
   cmp #33
   bcs grid
   lda OHEIGHT,x
@@ -1639,15 +1618,7 @@ ceiling_blocked: lda #2  \ full rectangle may touch both vertical faces
   inc ITEM_CONTACT
   jmp left
 dynamic:
-  lda OVXL,x
-  sta ITEM_VX
-  lda OVXH,x
-  sta ITEM_VX+1
-  lda OVYL,x
-  sta ITEM_VY
-  lda OVYH,x
-  sta ITEM_VY+1
-  lda ITEM_DX
+  .fast READ-VELOCITY items-physics.fth lda ITEM_DX
   ldx #0
   jsr DYN_CLIP_AXIS
   ldx #0
@@ -1669,24 +1640,8 @@ contact_physics: cmp #1
   beq floor
   and #1
   bne horizontal
-  lda ITEM_VY
-  clc
-  adc ITEM_GRAVITY
-  sta ITEM_VY
-  lda ITEM_VY+1
-  adc ITEM_GRAVITY+1
-  sta ITEM_VY+1
-  bmi horizontal
-  lda ITEM_VY
-  cmp ITEM_MAX_FALL
-  lda ITEM_VY+1
-  sbc ITEM_MAX_FALL+1
-  bcc horizontal
-  lda ITEM_MAX_FALL
-  sta ITEM_VY
-  lda ITEM_MAX_FALL+1
-  sta ITEM_VY+1
-horizontal: lda ITEM_CONTACT
+  .fast FALL-VELOCITY items-physics.fth horizontal:
+  lda ITEM_CONTACT
   and #4
   beq ceiling
   lda ITEM_VX
@@ -1772,15 +1727,7 @@ scale_x: lda ITEM_FRICTION_RATIO
 generic_friction: ldx #6
   jsr ITEM_SCALE_X
 save: ldx ITEM_SLOT
-  lda ITEM_VX
-  sta OVXL,x
-  lda ITEM_VX+1
-  sta OVXH,x
-  lda ITEM_VY
-  sta OVYL,x
-  lda ITEM_VY+1
-  sta OVYH,x
-  lda ITEM_CONTACT
+  .fast WRITE-VELOCITY items-physics.fth lda ITEM_CONTACT
   rts
 END-CODE
 CODE ITEM-STEP ( slot -- contact-bits )
@@ -1804,14 +1751,7 @@ END-CODE
   DUP ITEM-VALID? IF DUP ITEM-HELD? 0= SWAP OFL + C@ 5 AND 1 = AND
   ELSE DROP 0 THEN ;
 CODE ITEM_STOP_SLOT \ X = slot; leave it at rest without changing its holder
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  sta OXF,x
-  sta OYF,x
-  rts
+  .fast STOP-ITEM items-motion.fth rts
 END-CODE
 CODE ITEM_WAKE_SLOT \ X = valid index; C set if a live slot can leave its tile overlay
   lda OTYPE,x
@@ -1881,22 +1821,7 @@ CODE ITEM-LAUNCH ( slot vx vy -- ok )
   tax
   jsr ITEM_WAKE_SLOT
   bcc asleep
-  lda #0
-  sta OHOLDER,x
-  sta OXF,x
-  sta OYF,x
-  lda ITEM_VX
-  sta OVXL,x
-  lda ITEM_VX+1
-  sta OVXH,x
-  lda ITEM_VY
-  sta OVYL,x
-  lda ITEM_VY+1
-  sta OVYH,x
-  lda OFL,x
-  ora #1
-  sta OFL,x
-  ldx XS
+  .fast LAUNCH-ITEM items-motion.fth ldx XS
   lda #$FF
   bne result
 asleep: ldx XS

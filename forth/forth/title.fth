@@ -107,323 +107,114 @@ scroll: lda #$3F
   sta $2005
 done: jmp A_EVERY_PICTURE
 END-CODE
-CODE TL_COPY_HOOK
-  ldy #0
-l: lda TL_HOOK,y
-  sta TL_NMI,y
-  iny
-  cpy #$D0
-  bne l
-  rts
-END-CODE
-CODE TL_FADES \ oTitle.gml 168-175: a tenth a step; ten of them are still below 1
-  lda TL_FADE
-  cmp #11
-  bcs over
-  inc TL_FADE
-  lda TL_FADE
-  lsr a
-  jmp TL_DARKER
-over: lda #6
-  sta TL_EVENT
-  rts
-END-CODE
+: TL_COPY_HOOK  ['] TL_HOOK 2 + TL_NMI D0 TL_COPY ;
+: TL_FADES
+  TL_FADE C@ DUP B U< IF 1+ DUP TL_FADE C! 8000 UM* NIP TL_DARK
+  ELSE DROP 6 TL_EVENT C! THEN ;
 CODE TL_PRESENTS \ "DEREK YU PRESENTS"
   .byte 'D' 'E' 'R' 'E' 'K' $20 'Y' 'U' $20 'P' 'R' 'E' 'S' 'E' 'N' 'T' 'S'
 END-CODE
 CODE TL_WELCOME \ 30 letters
   .byte 'W' 'E' 'L' 'C' 'O' 'M' 'E' $20 'T' 'O' $20 'T' 'H' 'E' $20 'S' 'H' 'O' 'R' 'T' 'C' 'U' 'T' $20 'H' 'O' 'U' 'S' 'E' '!'
 END-CODE
-CODE TL_TEXT \ nothing but "DEREK YU PRESENTS", in a colour that is still black
-  stx TL_X
-  jsr TL_OFF
-  lda #$20
+CODE TL_PPU_AT ( address -- )
+  lda 1,x
   sta $2006
-  lda #0
+  lda 0,x
   sta $2006
-  tay
+  inx
+  inx
+  rts
+END-CODE
+CODE TL_PPU_WRITE ( src n -- )
+  lda 2,x
+  sta PTR
+  lda 3,x
+  sta PTR+1
+  ldy #0
+l: tya
+  cmp 0,x
+  beq done
+  lda (PTR),y
+  sta $2007
+  iny
+  bne l
+done: inx
+  inx
+  inx
+  inx
+  rts
+END-CODE
+CODE TL_PPU_BLANK \ four pages of spaces
+  ldy #0
+  stx XSAVE
   ldx #4
   lda #$20
-space: sta $2007
+l: sta $2007
   iny
-  bne space
-  dex
-  bne space
-  ldx TL_X
-  lda #$20
-  sta $2006
-  lda #$C7
-  sta $2006
-l: lda TL_PRESENTS,y
-  sta $2007
-  iny
-  cpy #17
   bne l
-  lda #$3F
-  ldy #0
-attr: sta $5C00,y
-  sta $5D00,y
-  sta $5E00,y
-  sta $5F00,y
-  iny
-  bne attr
-  jmp TL_ON
-END-CODE
-CODE TL_LINE26 \ of the first record, for the greeting
-  lda #$D1
-  sta $5115            \ nothing at A000-BFFF is called meanwhile
-  ldy #31
-l: lda $A340,y
-  sta TL_BRICKS,y
-  lda $A740,y
-  sta TL_BRICKS+32,y
-  dey
-  bpl l
-  lda #$81
-  sta $5115
-  rts
-END-CODE
-CODE TL_PATCH ( a -- ) \ cells of a picture anew: place in the name table (low, high), width, height, tiles, ExRAM bytes
-  lda 0,x
-  sta PTR
-  lda 1,x
-  sta PTR+1
-  inx
-  inx
-  stx XSAVE
-  ldy #3
-h: lda (PTR),y
-  sta TL_ROW,y         \ scratch here
-  dey
-  bpl h
-  ldy #4
-  ldx TL_ROW+3
-line: lda TL_ROW+1
-  ora #$20
-  sta $2006
-  lda TL_ROW
-  sta $2006
-  lda TL_ROW+2
-  sta TEMP
-tile: lda (PTR),y
-  sta $2007
-  iny
-  dec TEMP
-  bne tile
-  jsr below
   dex
-  bne line
-  ldy #1               \ from the start again for the ExRAM bytes
-  lda (PTR),y
-  ora #$5C
-  sta DEST+1
-  dey
-  lda (PTR),y
-  sta DEST
-  lda TL_ROW+2
-  ldx TL_ROW+3
-  lda #4
-all: clc
-  adc TL_ROW+2
-  dex
-  bne all
-  clc
-  adc PTR
-  sta PTR
-  bcc p
-  inc PTR+1
-p: ldx TL_ROW+3
-row: ldy #0
-attr: lda (PTR),y
-  sta (DEST),y
-  iny
-  cpy TL_ROW+2
-  bne attr
-  tya
-  clc
-  adc PTR
-  sta PTR
-  bcc q
-  inc PTR+1
-q: lda DEST
-  clc
-  adc #32
-  sta DEST
-  bcc r
-  inc DEST+1
-r: dex
-  bne row
+  bne l
   ldx XSAVE
   rts
-below: clc
-  lda TL_ROW
-  adc #32
-  sta TL_ROW
-  bcc b
-  inc TL_ROW+1
-b: rts
 END-CODE
-CODE TL_TILES \ all of the room's own; the hook changes only those for sprites
-  lda #0
-  sta $5130
-  .rep 8
-  lda SPRITE_CHR_NEXT+I
-  sta $5120+I
-  .end
-  lda #2
-  sta $5130
-  lda #TL_SPRITES
-  sta $5127
-  .rep 4
-  lda #TITLE_TILES+I
-  sta $5128+I
-  .end
-  rts
-END-CODE
+: TL_TEXT
+  TL_OFF 2000 TL_PPU_AT TL_PPU_BLANK
+  20C7 TL_PPU_AT ['] TL_PRESENTS 2 + 11 TL_PPU_WRITE
+  5C00 4 FOR 3F OVER 100 TL_FILL 100 + NEXT DROP TL_ON ;
+: TL_LINE26 \ of the first record, for the greeting
+  D1 5115 C! A340 TL_BRICKS 20 TL_COPY A740 TL_BRICKS 20 + 20 TL_COPY
+  81 5115 C! ;
+: TL-PATCH-ROW ( tiles -- next )
+  TL_ROW @ 2000 OR TL_PPU_AT
+  TL_ROW 2 + C@ 2DUP TL_PPU_WRITE +
+  TL_ROW @ 20 + TL_ROW ! ;
+: TL_PATCH ( a -- ) \ address, width, height, tiles, ExRAM bytes
+  DUP TL_ROW 4 TL_COPY DUP @ 5C00 OR >R 4 +
+  TL_ROW 3 + C@ FOR TL-PATCH-ROW NEXT
+  R> TL_ROW 3 + C@ FOR
+    2DUP TL_ROW 2 + C@ TL_COPY
+    20 + SWAP TL_ROW 2 + C@ + SWAP
+  NEXT 2DROP ;
+: TL_TILES  TITLE_TILES TL-ROOM-TILES ;
 
 \ --- doors ---
-CODE TL_MASTER \\ oTitle.gml: all four original records for the Tunnel Man
-  lda BESTS
-  cmp #$40
-  lda BESTS+1
-  sbc #$0D
-  lda BESTS+2
-  sbc #3
-  bcc no
-  lda BESTS+3
-  ora BESTS+4
-  beq no
-  lda BESTS+3
-  cmp #$59
-  lda BESTS+4
-  sbc #2
-  bcs no
-  lda BESTS+6
-  bne saves
-  lda BESTS+5
-  cmp #120
-  bcc no
-saves: lda BESTS+8
-  bne yes
-  lda BESTS+7
-  cmp #8
-  bcc no
-yes: lda #$20
-  rts
-no: lda #0
-  rts
+: TL_MASTER ( -- mask ) \ all four records for the Tunnel Man
+  BESTS 2 + C@ DUP 3 U< IF DROP 0 EXIT THEN
+  3 = IF BESTS @ D40 U< IF 0 EXIT THEN THEN
+  BESTS 3 + @ DUP 0= SWAP 259 U< 0= OR IF 0 EXIT THEN
+  BESTS 5 + @ 78 U< IF 0 EXIT THEN
+  BESTS 7 + @ 8 U< IF 0 EXIT THEN 20 ;
+: TL_DOORS_OPEN
+  43 TUNNELS C@ DUP IF SWAP 4 OR SWAP THEN
+  DUP 2 U< 0= IF SWAP 8 OR SWAP THEN
+  3 = IF 10 OR THEN TL_MASTER OR TL_OPEN C! ;
+CODE TL_DOOR_BOXES \ x, y, open bit, event
+  .byte 64 176 1 1 144 176 2 2 32 128 4 3 96 128 8 4
+  .byte 160 128 16 5 64 128 32 8 176 176 64 9
 END-CODE
-CODE TL_DOORS_OPEN \ oTitle.gml 31-55
-  lda #$43             \ Start, Scores and Practice
-  ldy TUNNELS
-  beq done
-  ora #4               \ one of them opens the house
-  cpy #2
-  bcc done
-  ora #8
-  cpy #3
-  bne done
-  ora #16
-done: pha
-  jsr TL_MASTER
-  sta TL_OPEN
-  pla
-  ora TL_OPEN
-  sta TL_OPEN
-  rts
-END-CODE
-CODE TL_DOOR_AT ( -- event | 0 ) \ his middle is in the box of an open one
-  dex
-  dex
-  ldy #0
-  sty 1,x
-l: lda H_X
-  sec
-  sbc doorx,y
-  cmp #16
-  bcs next
-  lda H_Y
-  sec
-  sbc doory,y
-  cmp #16
-  bcs next
-  lda bits,y
-  and TL_OPEN
-  beq next
-  cpy #5
-  bcc snap
-  lda NEWDOWN
-  and #8
-  beq next
-snap: clc
-  lda doorx,y
-  adc #8               \ carry is clear: cmp has left it so
-  sta H_X
-  iny
-  lda events-1,y
-  bne give
-next: iny
-  cpy #7
-  bcc l
-  lda #0
-give: sta 0,x
-  rts
-doorx: .byte 64 144 32 96 160 64 176
-doory: .byte 176 176 128 128 128 128 176
-bits: .byte 1 2 4 8 16 32 64
-events: .byte 1 2 3 4 5 8 9
-END-CODE
+: TL-AT-DOOR? ( box -- f )
+  DUP 2 + C@ TL_OPEN C@ AND 0= IF DROP 0 EXIT THEN
+  DUP C@ H_X C@ SWAP - 10 U< 0= IF DROP 0 EXIT THEN
+  1+ C@ H_Y C@ SWAP - 10 U< ;
+: TL_DOOR_AT ( -- event | 0 )
+  ['] TL_DOOR_BOXES 2 + 7 FOR
+    DUP TL-AT-DOOR? IF
+      DUP 3 + C@ DUP 8 U< NEWDOWN C@ 8 AND 0<> OR IF
+        SWAP C@ 8 + H_X C! R> DROP EXIT
+      THEN DROP
+    THEN 4 +
+  NEXT DROP 0 ;
 \ --- the room as the hero's code sees it: 16 x 15 cells, as titleMap in front.js ---
-CODE TL_MAP
-  stx XSAVE
-  lda #16
-  sta COLS
-  lda #15
-  sta ROWS
-  ldy #0
-cell: tya
-  and #15
-  tax                  \ column
-  beq wall
-  cpx #15
-  beq wall
-  cpy #16
-  bcs ledge
-  cpx #13              \ the hole in the ceiling
-  bne wall
-  beq air
-ledge: cpy #192
-  bcs wall
-  cpy #144
-  bcc air
-  cpy #160
-  bcs air
-  cpx #13
-  bcs air
-wall: lda #K_WALL
-  bne put
-air: lda #0
-put: sta KIND,y
-  iny
-  cpy #240
-  bne cell
-  lda #$ED             \ the rope: a thing in slot 0, as those that he throws
-  sta OTYPE
-  lda #216
-  sta OXL
-  lda #160
-  sta OYL
-  lda #20
-  sta OFRAME
-  lda #0
-  sta OXH
-  sta OYH
-  sta OSTATUS
-  lda #1
-  sta H_ROPECOUNT
-  ldx XSAVE
-  jmp TL_STILL
+CODE TL_MAP_ROWS
+  .byte $FF $FB $80 $01 $80 $01 $80 $01 $80 $01 $80 $01 $80 $01 $80 $01
+  .byte $80 $01 $FF $F9 $80 $01 $80 $01 $FF $FF $FF $FF $FF $FF
 END-CODE
+: TL_MAP
+  ['] TL_MAP_ROWS 2 + TL-MAP-CELLS
+  ED OTYPE C! D8 OXL C! A0 OYL C! 14 OFRAME C!
+  0 OXH C! 0 OYH C! 0 OSTATUS C! 1 H_ROPECOUNT C!
+  TL_STILL ;
 \ --- what moves ---
 CODE TL_ROLL \ -> A = 0-3
   lda TL_SEED
@@ -448,19 +239,13 @@ CODE TL_SPREAD \ A + 0-3 - 0-3
   adc TEMP
   rts
 END-CODE
-CODE TL_SPARK \ a new one every other step
-  lda TL_FLARE
-  beq no
-  dec TL_FA
-  bne no
-  lda #2
-  sta TL_FA
+CODE TL_SPAWN_SPARK \ find a free sprite and take four rolls only if it fits
   ldy #7
 l: lda TL_SA,y
   beq free
   dey
   bpl l
-no: rts
+  rts
 free: lda #1
   sta TL_SA,y
   lda #216
@@ -470,6 +255,9 @@ free: lda #1
   jsr TL_SPREAD
   sta TL_SY,y
   rts
+END-CODE
+CODE TL_SPARK \ a new one every other step
+  .fast SPARK-STEP screens-title.fth rts
 END-CODE
 CODE TL_SPARKS_AGE \ 5 pictures at 0.4 a step
   ldy #7
@@ -488,13 +276,7 @@ END-CODE
 : TL-LIGHT ( y -- )  TL_FY ! 0 TL_FVY ! 1 TL_FA C! 1 TL_FLARE C! ;
 TL_FY 1 + CONSTANT TL_FYH  TL_FVY 1 + CONSTANT TL_FVYH
 CODE TL_HEAVY
-  clc
-  lda TL_FVY
-  adc #154
-  sta TL_FVY
-  bcc c
-  inc TL_FVY+1
-c: rts
+  .fast FLARE-ACCELERATE screens-title.fth rts
 END-CODE
 CODE TL_BACK
   lsr TL_FVY+1
@@ -511,32 +293,11 @@ END-CODE
 CODE TL_FALL \ after its move, oItem.gml: 0.6 a step, 8 at most, half of it back from the floor
   .fast FLARE-FALLS tlroom.fth rts   \ the rule: forth/stitch/tlroom.fth
 END-CODE
-CODE TL_NEAR ( -- n ) \ darkness by the flare: 160 - y in 32nds, which is fifths of 160
-  dex
-  dex
-  lda #0
-  sta 1,x
-  sta 0,x
-  lda TL_FY+1
-  bmi all
-  lda #160
-  sec
-  sbc TL_FY
-  bcc light
-  beq light
-  .rep 5
-  lsr a
-  .end
-  sta 0,x
-  rts
-all: lda #4
-  sta 0,x
-  rts
-light: lda #0
-  sta TL_NEEDDARK
-  rts
-END-CODE
-CODE TL_CLIMB \ oPDummy4: 2 a step, from y 160 on 4.2; in the end he is the hero
+: TL_NEAR ( -- n ) \ darkness by the flare
+  TL_FY 1+ C@ 80 AND IF 4 EXIT THEN
+  TL_FY C@ DUP A0 U< IF A0 SWAP - 800 UM* NIP
+  ELSE DROP 0 TL_NEEDDARK C! 0 THEN ;
+CODE TL_ROPE_Y \ advance the split 16.8 position
   clc
   lda TL_YF
   adc TL_VY
@@ -547,71 +308,14 @@ CODE TL_CLIMB \ oPDummy4: 2 a step, from y 160 on 4.2; in the end he is the hero
   lda H_Y+1
   adc #0
   sta H_Y+1
-  bmi climbs
-  lda H_Y
-  cmp #160
-  bcs falls
-climbs: lda #2
-  sta TL_VY+1
-  lda #0
-  sta TL_VY
-  lda TL_A4
-  bne out
-  lda #8
-  sta TL_A4
-out: rts
-falls: ldy #4
-  sty TL_VY+1
-  ldy #51
-  sty TL_VY
-  cmp #184
-  bcc out
-  lda #184
-  sta H_Y
-  lda #2
-  sta TL_WHO
   rts
+END-CODE
+CODE TL_CLIMB \ oPDummy4: down the rope, then falling until he is the hero
+  .fast ROPE-DESCEND screens-title.fth rts
 END-CODE
 \ --- sprites ---
 CODE TL_PICTURE \ of the man on the rope: 0.6 of a picture a step
-  lda #0
-  sta HERO_FRAME_PAGE
-  lda #$FF
-  sta HERO_HEAD_FRAME
-  ldy TL_WHO
-  dey
-  beq down
-  cpy #3
-  beq up
-  lda #$FF             \ nobody
-  sta FRAMENO
-  rts
-down: ldy H_Y+1
-  bmi climbs
-  ldy H_Y
-  cpy #160
-  bcc climbs
-  lda #F_FALLS
-  sta FRAMENO
-  rts
-climbs: ldy TL_IMG+1
-  lda TL_DOWN,y
-  sta FRAMENO
-  jmp turn
-up: ldy TL_IMG+1
-  lda TL_UP,y
-  sta FRAMENO
-turn: clc
-  lda TL_IMG
-  adc #154
-  sta TL_IMG
-  lda TL_IMG+1
-  adc #0
-  cmp #12
-  bcc fits
-  lda #0
-fits: sta TL_IMG+1
-  rts
+  .fast ROPE-PICTURE screens-title.fth rts
 END-CODE
 CODE TL_FIRE \ flare and sparks behind the sprites of the hero
   stx XSAVE
@@ -677,38 +381,18 @@ ages: .byte 4 4 4 4 6 6 8 8 8 10 10 12 12 12
 END-CODE
 
 \ --- the greeting ---
-CODE TL_SIGN \ the welcome over the doors of the house, or its bricks
-  ldy #63
-l: lda TL_BRICKS,y
-  sta TL_ROW,y
-  dey
-  bpl l
-  lda TL_GREET
-  beq go
-  ldy #29
-w: lda TL_WELCOME,y
-  sta TL_ROW+1,y
-  lda #$BF
-  sta TL_ROW+33,y
-  dey
-  bpl w
-go: lda #1
-  sta TL_ROWGO
-  rts
-END-CODE
-CODE TL_GREETS \ in the house, that is on the ledge, if one of its doors is open
-  .fast HOUSE-GREETS tlroom.fth rts   \ the rule: forth/stitch/tlroom.fth
-END-CODE
+: TL_SIGN
+  TL_BRICKS TL_ROW 40 TL_COPY
+  TL_GREET C@ IF
+    ['] TL_WELCOME 2 + TL_ROW 1+ 1E TL_COPY BF TL_ROW 21 + 1E TL_FILL
+  THEN 1 TL_ROWGO C! ;
+: TL_GREETS \ on the ledge, if a door is open
+  TL_OPEN C@ 4 AND 0<> TL_WHO C@ 2 = AND
+  H_X C@ D0 U< AND H_Y C@ 90 U< AND 1 AND
+  DUP GTMP C! DUP TL_GREET C@ = IF DROP ELSE TL_GREET C! TL_SIGN THEN ;
 
 \ --- steps ---
-CODE TL_CLEAR
-  ldy #$4F
-  lda #0
-l: sta TL_STATE,y
-  dey
-  bpl l
-  rts
-END-CODE
+: TL_CLEAR  0 TL_STATE 50 TL_FILL ;
 
 : TL-STAND ( x y -- ) \ the hero's start; x and y of others too, who use his places
   H_Y ! H_X ! 0 TL_IMG ! ;
@@ -769,7 +453,7 @@ SHOW
   0 LOADMASK ! WAIT-TICK WAIT-TICK
   A_EVERY_PICTURE 2 - NMI-HOOK! 0 MODE C! 0 H_ROPECOUNT C! POOL-INIT
   TL_WIPE START_BANK MOBS_HOME C! ;
-: TITLE-MAIN ( start -- event )
+LIST: TITLE-MAIN ( start -- event )
   TITLE_BANK MOBS_HOME C!  TL_FRESH
   TL_COPY_HOOK 0 LOADMASK ! WAIT-TICK TL_OFF 0 OAMREADY C!
   0 NEWS C! POOL-INIT SPRITE-WINDOW-ON TL_TILES

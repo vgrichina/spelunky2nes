@@ -18,6 +18,9 @@ VARIABLE MI_PLACE      \ in the order of creatures; MI_PLACE + 1: hit-mask bit
 VARIABLE MI_FROM       \ x where the blow comes from
 VARIABLE MI_BY         \ as for CREATURE_HIT; MI_BY + 1: how hard
 3C BUFFER MI_KEEP
+7210 CONSTANT MI_HIT_X
+7212 CONSTANT MI_HIT_FORCE
+7213 CONSTANT MI_HIT_KIND
 CODE MI_AWAY
   stx MI_X
   ldx #$3B
@@ -99,22 +102,8 @@ valid: lda REST_OLDLOOK,x
   bne next
   ora MI_PLACE+1
   sta REST_OLDLOOK,x
-hit: lda MI_FROM
-  sta $7210
-  lda MI_FROM+1
-  sta $7211
-  lda MI_BY
-  sta $7213
-  cmp #6
-  bne hard
-  lda OTYPE,x
-  cmp #8               \ the damsel
-  bne hard
-  lda #100
-  bne h
-hard: lda MI_BY+1
-h: sta $7212
-  lda $70D8            \ MCOUNT: one that dies leaves the order, and the next takes its place
+hit:
+  .fast ITEM-HIT-ARGS mobs-items.fth lda $70D8 \ MCOUNT: a dead creature leaves the order
   pha
   jsr CREATURE_HIT
   pla
@@ -139,17 +128,7 @@ CODE MOBS-WHIP-BEGIN
   jmp MI_CLEAR
 END-CODE
 CODE MOBS-WHIP-BOX
-  lda H_X
-  sta MI_FROM
-  lda H_X+1
-  sta MI_FROM+1
-  ldy #1
-  lda MOBS_WEAPON
-  sta MI_BY
-  beq w
-  iny
-w: sty MI_BY+1
-  lda #$20
+  .fast WHIP-ORIGIN mobs-items.fth lda #$20
   jmp MI_HITS
 END-CODE
 CODE MOBS-BLAST-BEGIN

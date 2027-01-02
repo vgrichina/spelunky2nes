@@ -1,0 +1,9 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+BVAR MCOUNT  BVAR MUNAL  BVAR MSPIKES  BVAR MGONE
+: RESET-MOBS
+  0 MCOUNT C!  0 MUNAL C!  0 MSPIKES C!  0 MGONE C! ;
+BVAR TCOUNT  BVAR TPAIRS  BVAR MCAVES  BVAR TR0  WVAR MP
+: RESET-TRAPS
+  0 TCOUNT C!  0 TPAIRS C!  0 MCAVES C!  0 TR0 C!
+  $6000 MP ! ;

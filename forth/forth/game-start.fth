@@ -65,34 +65,10 @@ end: ldx XSAVE
   rts
 END-CODE
 CODE BAG-IN \ after IG-INIT
-  lda BOMBS
-  sta IG_BOMBS
-  lda ROPES
-  sta IG_ROPES
-  lda MONEY
-  sta IG_MONEY
-  lda MONEY+1
-  sta IG_MONEY+1
-  lda MONEY+2
-  sta IG_MONEY_HI
-  lda #$FF
-  sta HELDWAS
-  sta LOADED
-  lda #$20             \ Select from the level before does not switch
-  sta IG_PREV
-  rts
+  .fast START-BAG gamea-start.fth rts
 END-CODE
-CODE SHOP-IN \ after MOBS-INIT and IG-INIT: what the creatures and the shop must know of the level and of the levels before
-  lda HLEVEL
-  sta IG_LEVEL
-  lda WANTED
-  sta IG_THIEF
-  lda HSTATE
-  and #$10
-  beq m
-  lda #1
-m: sta IG_MURDER
-  ldy #0
+CODE SHOP-IN \ after MOBS-INIT and IG-INIT
+  .fast START-SHOP gamea-start.fth ldy #0
   jsr axis
   iny
 axis: lda #0
@@ -133,8 +109,13 @@ m: inx
   inx
   rts
 END-CODE
-: CARRY-IN  CARRY C@ DUP IF H_X @ H_Y @ 0 0 IG-TRY-NEW DUP -1 = IF DROP ELSE GRASP THEN 0 CARRY C! ELSE DROP THEN
-  0 BALLS C! KALI_SEEN C@ 1 > IF BALL-NEW THEN ;   \ after what he holds, oLevel.gml:33-36: so that is listed at once
+LIST: CARRY-IN
+  CARRY C@ DUP IF
+    H_X @ H_Y @ 0 0 IG-TRY-NEW DUP -1 = IF DROP ELSE GRASP THEN
+    0 CARRY C!
+  ELSE DROP THEN
+  0 BALLS C! KALI_SEEN C@ 1 > IF BALL-NEW THEN ; \ list the ball after what he holds
+IG_END 1 + CONSTANT IG_END_HI
 CODE LIE-STILL \ before the first picture: things that stand on a wall are at rest
   stx XSAVE
   ldx #63
@@ -183,14 +164,7 @@ r: sta GTMP
 n: dex
   bpl l
   ldx XSAVE
-  lda #1
-  sta IG_REST_TODO
-  lda #2
-  sta IG_BLAST_BUDGET
-  lda #0
-  sta IG_END+1
-  sta IG_PRESSED
-  rts
+  .fast START-REST gamea-start.fth rts
 under: jsr PIXEL_CELL  \ A, Y = y; carry set: solid there, at its x
   sta GTMP
   lda OXL,x
@@ -202,12 +176,9 @@ under: jsr PIXEL_CELL  \ A, Y = y; carry set: solid there, at its x
   rts
 END-CODE
 CODE NO-QUEUE
-  lda #0
-  sta QCOUNT
-  sta QHEAD
-  sta QTAIL
-  sta IG_SEEN          \ where the items' code has looked at it
-  rts
+  .fast EMPTY-QUEUE gamea-start.fth rts
 END-CODE
-: SETTLE  LIE-STILL BEGIN IG_REST_TODO C@ WHILE IG-REST-BACKGROUND NO-QUEUE REPEAT ;
+: SETTLE
+  LIE-STILL
+  BEGIN IG_REST_TODO C@ WHILE IG-REST-BACKGROUND NO-QUEUE REPEAT ;
 DECIMAL

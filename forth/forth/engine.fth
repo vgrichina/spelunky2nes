@@ -1667,11 +1667,7 @@ clear: sta PADPRESS,y
   rts
 END-CODE
 CODE PADS-CONSUME \ after game logic has used the accumulated edges
-  lda #0
-  sta PADPRESSED
-  sta PADRELEASED
-  sta PADREPEATED
-  rts
+  .fast CONSUME-PADS engine-publish.fth rts
 END-CODE
 CODE PADS
   stx XS
@@ -1992,30 +1988,10 @@ END-CODE
 \ 9-fine Y. Also stop at the actual bottom of the map.
 CODE SHAKE_TICK
   lda SHAKE_COUNT
-  beq clear
+  beq store
   dec SHAKE_COUNT
-  lda SHAKE_RANDOM
-  lsr a
-  bcc random
-  eor #$B8
-random: sta SHAKE_RANDOM
-  and #7
-  clc
-  adc #1
-  sta SHAKE_DELTA
-  lda SHAKE_PHASE
-  eor #1
-  sta SHAKE_PHASE
-  bne down
-  lda CAMY
-  and #7
-  cmp SHAKE_DELTA
-  bcc negate
-  lda SHAKE_DELTA
-negate: eor #$FF
-  clc
-  adc #1
-  jmp store
+  .fast SHAKE-ADVANCE engine-shake.fth bne down
+  .fast SHAKE-UP engine-shake.fth rts
 down: lda ATOMIC
   beq room
   lda CAMY
@@ -2037,7 +2013,6 @@ room: lda MAXY
   cmp SHAKE_DELTA
   bcc store
 done: rts
-clear: lda #0
 store: sta SHAKE_DELTA
   rts
 END-CODE
@@ -2074,19 +2049,10 @@ END-CODE
 : PREPARE ADVANCE-CAMERA STREAM PREPARE_DIRTY ;
 : PREPARE-STEP ADVANCE-CAMERA STREAM ;
 CODE SEND_STAGE
-  lda PEND
-  ora #$40
-  sta READY
-  rts
+  .fast STAGE-FRAME engine-publish.fth rts
 END-CODE
 CODE SEND_COMMIT
-  lda PEND
-  and #$0A
-  ora #1
-  sta READY
-  lda #0
-  sta PEND
-  rts
+  .fast COMMIT-FRAME engine-publish.fth rts
 END-CODE
 \ Configurable dead zone for a 320x240 simulation window. Camera follows an origin.
 : DEADZONE ( point old low high -- new )

@@ -1097,10 +1097,7 @@ s: lda TX,x
   rts
 END-CODE
 CODE TR_RESTS
-  ldy TE
-  lda #50
-  sta BUNDER,y
-  rts
+  .fast STOP-TRAP gameb-smash.fth rts
 END-CODE
 CODE TR_ATTACK
   .fast STRIKE trap-strike.fth jsr TR_LAVA
@@ -1197,26 +1194,10 @@ rows: cmp #2           \ 1 to 543 = 21F
 no: clc
   rts
 END-CODE
+$7F79 CONSTANT TR_HIT_FLAGS
+H_VY 1 + CONSTANT H_VY_HIGH
 CODE TR_HURT \ ten hearts
-  lda $7F79             \ set the trap-hit bit after the hero has moved
-  ora #$80
-  sta $7F79
-  lda H_HP
-  sec
-  sbc #10
-  sta H_HP
-  sta MOBHP            \ baseline for the creatures that go after the trap
-  lda H_VY+1
-  sta MOBVY
-  lda H_HP+1
-  sbc #0
-  sta H_HP+1
-  bmi dies
-  ora H_HP
-  bne lives
-dies: lda #1
-  sta H_DEAD
-lives: rts
+  .fast TRAP-HURTS gameb-smash.fth rts
 END-CODE
 CODE TR_THIRD \ A = 0, 1 or 2 by chance
   lda #3
@@ -1610,10 +1591,7 @@ CODE TR_STANDS \ Z clear: something is a pixel below block TE
   jmp TR_BELOW
 END-CODE
 CODE TR_JAMMED \ this piece of the ceiling has come down
-  ldy TE
-  lda #$A0
-  sta BCOL,y
-  rts
+  .fast STOP-CEILING gameb-smash.fth rts
 END-CODE
 CODE TR_MORE \ Z clear: block TE is more than a pixel above the grid
   lda TE
@@ -1890,50 +1868,7 @@ END-CODE
 CODE TR_STEP \ X = data stack, stays: what they do to him, the lava that spurts (bank 52), spears (bank 45), then the traps before all other things
   txa
   pha
-  lda LTIME+1
-  bne old
-  lda LTIME
-  cmp #1
-  bne old
-  jsr TR_INIT
-old: lda TR_COUNT
-  beq spurts
-  lda H_X
-  ldy H_X+1
-  jsr PIXEL_CELL
-  sta TR_HC
-  lda H_Y
-  ldy H_Y+1
-  jsr PIXEL_CELL
-  sta TR_HR
-  ldx #2
-coords: lda H_X,x
-  asl a
-  sta TR_HERO,x
-  lda H_X+1,x
-  rol a
-  sta TR_HERO+1,x
-  lda LOGICX,x
-  asl a
-  sta TR_VIEW,x
-  lda LOGICX+1,x
-  rol a
-  tay
-  sec
-  lda TR_VIEW,x
-  sbc #32
-  sta TR_VIEW,x
-  tya
-  sbc #0
-  sta TR_VIEW+1,x
-  dex
-  dex
-  beq coords
-  jsr TR_STRIKES
-spurts: lda TR_DOWN
-  beq none
-  jsr TR_UNDER
-none: pla
+  .fast NEAR-TRAPS gameb-smash.fth pla
   tax
   lda #$B4
   ldy #$F3
@@ -1949,14 +1884,7 @@ spears: lda #$AD       \ AREA_BEFORE of area-cells.fth: spears, and what falls u
   bne some
   rts
 some: stx TSTACK
-  lda #$FF
-  sta TR_NLORD
-  lda TR_DOWN
-  and #2
-  sta TMOVED
-  lda #0
-  sta TN
-  lda TR_COUNT
+  .fast START-TRAPS gameb-smash.fth lda TR_COUNT
   beq room
 trap: ldy TN
   lda TR_COL,y
@@ -1988,15 +1916,44 @@ u: lda BSTAT,x
   sta BSTAT,x
   dex
   bpl u
-  lda #1
-  sta GRIDMOVED
-  sta GMOVE
-  sta MDIRTY
-  ldx TSTACK
+  .fast TRAPS-MOVED gameb-smash.fth ldx TSTACK
   lda #$9A             \ IG_LOOK of item-wake.fth: things that lie there feel it in this same step
   ldy #$FC
   jmp IG_FAR
 done: ldx TSTACK
+  rts
+trap_hero_coords:
+  lda H_X
+  ldy H_X+1
+  jsr PIXEL_CELL
+  sta TR_HC
+  lda H_Y
+  ldy H_Y+1
+  jsr PIXEL_CELL
+  sta TR_HR
+  ldx #2
+coords: lda H_X,x
+  asl a
+  sta TR_HERO,x
+  lda H_X+1,x
+  rol a
+  sta TR_HERO+1,x
+  lda LOGICX,x
+  asl a
+  sta TR_VIEW,x
+  lda LOGICX+1,x
+  rol a
+  tay
+  sec
+  lda TR_VIEW,x
+  sbc #32
+  sta TR_VIEW,x
+  tya
+  sbc #0
+  sta TR_VIEW+1,x
+  dex
+  dex
+  beq coords
   rts
 END-CODE
 CODE TR_LIFTS \ those at rest that the box BOX2, SIZE2 of a blast or of the mattock touches become blocks, which it then breaks. X = data stack, stays

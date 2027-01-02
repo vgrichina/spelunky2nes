@@ -22,25 +22,8 @@ END-CODE
 CODE MIX_CREATE
   stx XS
   ldx MIX_FIRST_ITEM
-loop: lda #$FE
-  sta OTYPE,x
-  lda #1
-  sta OFL,x
-  sta OFRAME,x
-  lda #0
-  sta OSTATUS,x
-  sta OXH,x
-  sta OYH,x
-  sta OVXL,x
-  sta OVYL,x
-  lda #2
-  sta OVXH,x
-  lda #$FD
-  sta OVYH,x
-  lda #8
-  sta OWIDTH,x
-  sta OHEIGHT,x
-  txa
+loop:
+  .fast MIX-FALLING engine-fixture.fth txa
   sec
   sbc #56
   asl a
@@ -65,19 +48,8 @@ END-CODE
 CODE MIX_REST
   stx XS
   ldx #44
-loop: lda #$FE
-  sta OTYPE,x
-  lda #1
-  sta OFL,x
-  lda #8
-  sta OWIDTH,x
-  sta OHEIGHT,x
-  lda #$B8
-  sta OYL,x
-  lda #0
-  sta OXH,x
-  sta OYH,x
-  txa
+loop:
+  .fast MIX-RESTING engine-fixture.fth txa
   sec
   sbc #44
   cmp #6
@@ -102,19 +74,7 @@ col: clc
   rts
 END-CODE
 CODE MIX_FOCUS
-  lda H_X
-  sta FOCUSX
-  lda H_X+1
-  sta FOCUSX+1
-  lda H_Y
-  sta FOCUSY
-  lda H_Y+1
-  sta FOCUSY+1
-  lda MIX_STEPS
-  sta STEPS
-  lda MIX_STEPS+1
-  sta STEPS+1
-  rts
+  .fast COPY-FOCUS engine-fixture.fth rts
 END-CODE
 CODE MIX_POSE
   stx XS

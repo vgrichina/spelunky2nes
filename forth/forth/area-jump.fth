@@ -7,49 +7,13 @@ CODE AFROGBOMB \ a fire frog is gone: a bomb, going off after 120 steps
   lda #IT_FROGBOMB
   jsr ATHING
   bcc full
-  lda #120
-  sta OTIMERL,x
-  lda #12              \ from 6 left to 6 right, 4 above to 8 below
-  sta OWIDTH,x
-  sta OHEIGHT,x
-  ldx AMINE
-full: rts
+  .fast FIRE-FROG-BOMB areas-events.fth full: rts
 END-CODE
 CODE ASKULL \ a zombie is gone: its skull flies off
-  lda AREA_NUMBER
-  cmp #1
-  bne skull
-  lda #26
-  ldy #8
-  jsr AFX_AT
-skull: lda #3
-  jsr MROLLN
-  eor #$FF             \ -(1 + n)
-  sta MAY
-  jsr AROLL4
-  sta MAX
-  jsr AROLL4
-  eor #$FF
-  sec
-  adc MAX              \ the first - the second
-  sta MAX
-  lda #MT_SKULL
-  jsr ATHING
-  bcc full
-  lda MAX
-  sta OVXH,x
-  lda MAY
-  sta OVYH,x
-  ldx AMINE
-full: rts
+  .fast ZOMBIE-SKULL areas-drops.fth rts
 END-CODE
 CODE ASTILL \ no speed; A = 0
-  lda #0
-  sta OVXL,x
-  sta OVXH,x
-  sta OVYL,x
-  sta OVYH,x
-  rts
+  .fast STILL areas-motion.fth rts
 END-CODE
 CODE AFROG_MARK \ compiler/area-beasts.js links GB_WOKEN here; the creature test has no picture lists
   rts
@@ -86,21 +50,7 @@ whole: pla
   sta OXH,x
   pla
   sta OXL,x
-  lda #AT_FROG
-  sta OTYPE,x
-  lda #$0A
-  sta OFL,x
-  lda #$FF
-  sta OSOURCE,x
-  lda #1
-  sta OHP,x
-  jsr ASTILL
-  sta MTIME,x
-  sta APIC,x
-  lda #2
-  sta OSTATUS,x
-  sta MFATE
-  jmp AFROG_MARK       \ an item can kill it before its next picture
+  .fast BECOME-FROG areas-events.fth jmp AFROG_MARK
 END-CODE
 CODE AHOPPER_CONTACT \ the game links this contact to the shared queue
   jmp ATOUCH

@@ -46,17 +46,7 @@ loose: pla
   .fast GONE-COUNTS gone.fth rts   \ the rule: forth/stitch/gone.fth
 END-CODE
 CODE HIT_GONE \ after CREATURE_HIT: X = the slot
-  lda OTYPE,x
-  beq dead
-  cmp #T_SHOPKEEPER    \ he may have dropped his gun and gold: the items' code moves them in this very step
-  bne no
-  inc ITEM_EPOCH
-  rts
-dead:
-  lda OANIM,x
-  beq no
-  jmp GONE
-no: rts
+  .fast NOTE-GONE gamea-gone.fth rts
 END-CODE
 CODE MADE \ X = slot of a snake or a spider that came out of a jar, FF if there was no room: a mark as in WOKEN
   cpx #$FF

@@ -13,15 +13,35 @@
 : AGAIN   COMPILE BRANCH , ; IMMEDIATE
 : WHILE   [COMPILE] IF SWAP ; IMMEDIATE
 : REPEAT  [COMPILE] AGAIN [COMPILE] THEN ; IMMEDIATE
-: 1-      1 - ;
-: 1+      1 + ;
+CODE 1-
+  lda 0,x
+  bne n
+  dec 1,x
+n: dec 0,x
+  rts
+END-CODE
+CODE 1+
+  inc 0,x
+  bne d
+  inc 1,x
+d: rts
+END-CODE
 \ n FOR ... NEXT runs n times
 : FOR     COMPILE >R [COMPILE] BEGIN COMPILE R@ [COMPILE] WHILE ; IMMEDIATE
 : NEXT    COMPILE R> COMPILE 1- COMPILE >R [COMPILE] REPEAT
           COMPILE R> COMPILE DROP ; IMMEDIATE
 
 \ --- basics ---
-: 0=      0 = ;
+CODE 0= \ true is -1
+  lda 0,x
+  ora 1,x
+  beq t
+  lda #$FF
+t: eor #$FF
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
 : 0<      32768 AND 0= 0= ;
 : 0<>     0= 0= ;
 : XOR     OVER OVER OR >R AND R> SWAP - ;
@@ -77,8 +97,28 @@ END-CODE
 : NEGATE  0 SWAP - ;
 : NIP     SWAP DROP ;
 : ROT     >R SWAP R> SWAP ;
-: 2DUP    OVER OVER ;
-: 2DROP   DROP DROP ;
+CODE 2DUP
+  dex
+  dex
+  dex
+  dex
+  lda 4,x
+  sta 0,x
+  lda 5,x
+  sta 1,x
+  lda 6,x
+  sta 2,x
+  lda 7,x
+  sta 3,x
+  rts
+END-CODE
+CODE 2DROP
+  inx
+  inx
+  inx
+  inx
+  rts
+END-CODE
 : *       UM* DROP ;
 : COUNT   ( a -- a+1 c ) DUP 1+ SWAP C@ ;
 : HEX     16 BASE ! ;

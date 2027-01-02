@@ -50,8 +50,8 @@ selected: sta DATA_BANK
 banks: .byte $82 $C8 $C9 $CA $CB
 END-CODE
 : AREA-WORK ( n -- ) ['] TITLE_DOOR DATA_BANK C@ WITH-BANK ; \ 0 the tables, 1 things that lie still, 2 windows of the sprites, 3 the level's height, 4 ( xt n -- ) INIT_SCREEN, 5 play level 16
-: USE-AREA ( n -- ) AREA-BANK 0 AREA-WORK ; \ the tables at 0100-016F, for each level anew
-: USE-LEVEL  AREA USE-AREA ;
+LIST: USE-AREA ( n -- ) AREA-BANK 0 AREA-WORK ; \ the tables at 0100-016F, for each level anew
+LIST: USE-LEVEL  AREA USE-AREA ;
 CODE MINES-FLAGS
   lda #0
   ldy #13
@@ -97,14 +97,8 @@ END-CODE
 : NEW-MAP ( -- ) \ from the first 7 bytes of HEAD and GEN_STATE
   AREA IF ['] AREA_DOOR GEN_BANK3 WITH-BANK NEXT-RANDOM ELSE MINES-FLAGS MAKE-LEVEL THEN ABYSS ;
 CAVE-SONG CONSTANT A_CAVESONG
-CODE AREA-SONG ( -- song )
-  jsr AREA
-  ldy 0,x
-  lda songs,y
-  sta 0,x
-  rts
-songs: .byte A_CAVESONG 56 57 58 59
-END-CODE
+LIST: AREA-SONG ( -- song )
+  AREA DUP IF $37 + ELSE DROP A_CAVESONG THEN ; \ areas 1-4 use songs 56-59
 : AREA-SOUND
   AREA IF E0 ELSE 84 THEN
   DUP EFFECT_BANK C@ = IF DROP ELSE 0 SREQ C! SFX_OFF EFFECT_BANK C! THEN

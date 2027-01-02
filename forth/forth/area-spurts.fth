@@ -20,11 +20,7 @@ CODE ALAVA \ a new level: a list of the cells, one roll each, in the map's order
   jsr MCOMES
   lda #3
   sta $5115
-  lda #0
-  sta LCOUNT
-  sta LNEWN
-  sta LX
-row: ldy LX
+  .fast RESET-SPURTS areas-spurts.fth row: ldy LX
   clc
   lda MROWLO,y
   adc #43
@@ -56,21 +52,7 @@ trap: jsr behind
 one: ldx LCOUNT
   cpx #64
   bcs next
-  tya
-  sta LCOL,x
-  lda LX
-  sta LROW,x
-  lda #201
-  jsr MROLLN
-  sta LTIME,x
-  clc
-  adc #100
-  sta LLEFTL,x
-  lda #0
-  adc #0
-  sta LLEFTH,x
-  inc LCOUNT
-  bne next
+  .fast NEW-SPURT areas-spurts.fth jmp next
 behind: sty LY         \ carry set: behind the trap in the cell LX, Y lies lava that spurts
   lda #<THINGS
   sta LP

@@ -16,7 +16,7 @@ for P in title between scores ending credits pause practice; do
   case $P in
     title) set -- $S/screens.fth $S/room.fth $S/title.fth ;;
     between) set -- $S/screens.fth $S/game-text.fth $S/totals.fth $S/lines.fth $S/between.fth ;;
-    scores) set -- $S/screens.fth $S/room.fth $S/game-text.fth $S/totals.fth $S/lines.fth $S/save.fth $S/scores.fth ;;
+    scores) set -- $S/screens.fth $S/room.fth $S/game-text.fth $S/totals.fth $S/lines.fth $S/save.fth $S/scores-lines.fth $S/scores.fth ;;
     ending) set -- $S/screens.fth $S/game-text.fth $S/totals.fth $S/lines.fth $S/ending-base.fth $S/ending.fth ;;
     credits) set -- $S/screens.fth $S/lines.fth $S/ending-base.fth $S/credits.fth ;;
     practice) set -- $S/practice.fth ;;
@@ -25,6 +25,9 @@ for P in title between scores ending credits pause practice; do
   R=$S/screens-ram.fth; [ $P != between ] || R=$S/between-ram.fth
   case $1 in */screens.fth) set -- "$R" $S/fade-palette.fth "$@" ;; esac
   B=""; for X in "$F/lang.fth" "$OUT/title-link.fth" "$OUT/$P-data.fth" "$@"; do B="$B --bank $X"; done
+  # the screens' colon words are lists of addresses: a quarter smaller, and nothing here is in a hurry
+  # the credits have room for compiled words, and their landscape needs them to keep its pace
+  case $P in practice|credits) ;; *) for X in "$@"; do B="$B --threaded $X"; done ;; esac
   node forth/tools/cross.js --release $B "$GAME/src/forth/vm/6502.hex" "$GAME/vm.bin" "$OUT/$P.img" "$F/core.fth" "$F/lang.fth" "$OUT/title-link.fth" "$OUT/$P-data.fth" "$@"
 done
 node forth/tools/title-pack.js join "$GAME" "$OUT"

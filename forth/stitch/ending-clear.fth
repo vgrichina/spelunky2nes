@@ -1,0 +1,7 @@
+\ Clear the display state that does not carry to the next scene.
+BVAR EN_STRIPN  BVAR EN_COLGO  WVAR EN_VIEW  BVAR EN_VIEWY
+BVAR TL_OAM  BVAR TL_PALGO  BVAR TL_ROWGO
+
+: CLEAR-SCENE-FLAGS
+  0 EN_STRIPN C!  0 EN_COLGO C!  0 EN_VIEW !  0 EN_VIEWY C!
+  0 TL_OAM C!  0 TL_PALGO C!  0 TL_ROWGO C! ;

@@ -46,7 +46,7 @@ r: lda $B100,y
   bne r
   jmp L_ROM
 END-CODE
-CODE L_TAKE \ what the generator made, before anything else is put at 7000. NEXT-RANDOM has already
+CODE L-MIRROR-PAGES ( pages -- ) \ KIND and the first LOOK rows
   jsr L_RAM2
   lda #0
   sta PTR
@@ -55,8 +55,12 @@ CODE L_TAKE \ what the generator made, before anything else is put at 7000. NEXT
   sta PTR+1
   lda #$A0
   sta DEST+1
-  lda #18
-  jsr L_COPY
+  lda 0,x
+  inx
+  inx
+  jmp L_COPY
+END-CODE
+CODE L-MIRROR-END \ last generator bytes and the cave beneath the random numbers
   ldy #21
 l: lda $7200,y
   sta $B200,y
@@ -67,19 +71,9 @@ c: lda L_CAVE+12,y
   sta $B0DA,y
   dey
   bpl c
-  jmp L_BOTTOM
+  rts
 END-CODE
-CODE L_GIVE \ all that the game has: KIND, LOOK of rows 0-48
-  jsr L_RAM2
-  lda #0
-  sta PTR
-  sta DEST
-  lda #$60
-  sta PTR+1
-  lda #$A0
-  sta DEST+1
-  lda #16
-  jsr L_COPY
+CODE L-MIRROR-LOOK \ the rest of LOOK is behind the list of things
   ldy #0
 l: lda $737C,y
   sta $B000,y
@@ -92,6 +86,10 @@ r: lda $747C,y
   bne r
   jmp L_ROM
 END-CODE
+LIST: L_TAKE \ before anything else is put at 7000
+  $12 L-MIRROR-PAGES L-MIRROR-END L_BOTTOM ;
+LIST: L_GIVE \ KIND and LOOK of rows 0-48
+  $10 L-MIRROR-PAGES L-MIRROR-LOOK ;
 CODE L_SYNC \ the cells of the queue
   lda QCOUNT
   beq done
@@ -145,17 +143,14 @@ look: sta PTR+1
   ldx XS
 done: rts
 END-CODE
-CODE L_LOOT \ the queue of what blocks leave behind goes round below the map: item-debris.fth
-  lda #37
-  sta $71E7
-  sta $71E9
-  rts
+71E7 CONSTANT L_LOOT_HEAD
+71E9 CONSTANT L_LOOT_TAIL
+7EF1 CONSTANT L_OLD_BODY_SIZE
+CODE L_LOOT \ the queue of what blocks leave behind: item-debris.fth
+  .fast INIT-LOOT olmec-room.fth rts
 END-CODE
-CODE L_NOBODY \ nothing of the background is hidden by a moving picture: BG_OLD_W, BG_OLD_H of olmec-draw.fth
-  lda #0
-  sta $7EF1
-  sta $7EF2
-  rts
+CODE L_NOBODY \ clear the previous body rectangle
+  .fast CLEAR-BODY olmec-room.fth rts
 END-CODE
 CODE TALL-CALL ( n -- ) \ 0 all, 1 rows and columns, 2, 4 changed cells, 5 the looks of this area
   ldy 0,x

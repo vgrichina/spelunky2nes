@@ -688,35 +688,7 @@ high: jsr H_FAST_X
   jmp H_FAST_Y
 END-CODE
 CODE HL_AROUND \ with the contacts of H_COLS: what is right above and below him
-  lda #0
-  sta HL_COL
-  lda H_WIN_SAFE
-  beq look
-  lda H_WIN_OR
-  and #18
-  beq done
-look: lda #8
-  jsr HL_AT
-  and #19
-  cmp #3
-  bne above
-  lda #2
-  sta HL_COL
-above: lda H_JP        \ only a stroke asks for it
-  beq done
-  jsr H_BODY
-  jsr H_COARSE_BODY
-  lda H_R0
-  sta H_R
-  lda H_BODYY
-  and #15
-  bne row
-  dec H_R
-row: jsr H_ROW_FLAGS
-  and #16
-  ora HL_COL
-  sta HL_COL
-done: rts
+  .fast HERO-ICE-CONTACT hero-ice-contact.fth rts
 END-CODE
 CODE HL_BELOW \ carry set: alive, and more than 16 below the last row
   lda HL_OPEN
@@ -744,53 +716,7 @@ no: clc
   rts
 END-CODE
 CODE HL_FLUIDS \ before his step: swimming, burning, the fall
-  lda #0
-  sta HL_LAVA
-  jsr HL_BELOW
-  bcs out
-  lda H_WIN_SAFE
-  beq look
-  lda H_WIN_OR
-  and #16
-  ora ASWIM
-  bne look
-  jmp H_FALL_DAMAGE_NATIVE
-look: lda #6
-  jsr HL_AT
-  and #18
-  cmp #18
-  bne swim
-  lda #0
-  sta H_HP
-  sta H_HP+1
-  sta H_VX
-  sta H_VX+1
-  sta H_VY+1
-  lda #26
-  sta H_VY
-  lda #1
-  sta H_BOUNCED
-  asl a
-  sta HL_LAVA
-  bne swim
-out: lda #0            \ oPlayer1.gml 491-501
-  sta H_HP
-  sta H_HP+1
-  sta H_VX
-  sta H_VX+1
-  sta H_VY
-  sta H_VY+1
-  lda #1
-  sta H_BOUNCED
-  sta HL_LAVA
-swim: lda #0
-  jsr HL_AT
-  and #18
-  sta HL_T
-  cmp #16
-  bne fall
-  sta ASWIM
-fall: lda HL_T
+  .fast HERO-FLUID-STEP hero-fluid-step.fth lda HL_T
   pha
   jsr H_FALL_DAMAGE_NATIVE
   pla
@@ -804,13 +730,7 @@ fall: lda HL_T
 done: rts
 END-CODE
 CODE HL_BURN \ at the end of his step
-  lda HL_LAVA
-  beq done
-  lda #1
-  sta H_DEAD
-  lda #0
-  sta H_LYING
-done: rts
+  .fast HERO-BURNS hero-burn.fth rts
 END-CODE
 CODE HL_FLUID \ A = flags of the cell he is in, as far as lava goes; water sets H_YF
   lda H_WIN_SAFE
@@ -825,20 +745,7 @@ look:
   rts
 END-CODE
 CODE HL_SLIP
-  lda HL_COL
-  and #2
-  beq done
-  lda H_STATE
-  cmp #12
-  beq done
-  lda H_GEAR_LO
-  and #HG_SPIKES
-  bne done
-  lda #5
-  sta H_XF
-  lda #6
-  sta H_YF
-done: rts
+  .fast HERO-SLIPPING hero-slipping.fth rts
 END-CODE
 CODE HL_MULY \ A,Y * H_MULCOEF; 8 is 0.9: less (n + 4) / 10
   sta HL_F
@@ -1154,20 +1061,7 @@ rows: sty HL_T
   pla
   jsr PIXEL_CELL
   sta H_R
-row: lda H_R1
-  cmp H_R
-  bcc done
-  lda H_C0
-  sta H_C
-column: jsr HL_MARK
-  lda H_C
-  cmp H_C1
-  beq next
-  inc H_C
-  jmp column
-next: inc H_R
-  jmp row
-done: ldx HL_PX
+  .fast HERO-TOUCH-ICE hero-ice-touch.fth ldx HL_PX
   rts
 END-CODE
 CODE HL_PUT \ A = kind, Y = look for cell H_C, H_R; carry set: done, else the queue of cells is full
