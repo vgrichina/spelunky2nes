@@ -2,7 +2,7 @@
 'use strict';
 // Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC. Unofficial mod, not for sale. Terms: COPYING.txt.
 // Level 16's banks behind a finished game, for forth/olmec-bank.sh: 90 the renderer of the high room, 91 its step (forth/forth/game-olmec.fth).
-//   olmec-bank.js link GAME OUT        OUT/tall-link.fth, OUT/tall-fixed.fth, OUT/body-header.fth, OUT/body-prep.fth, OUT/link-a000.js for bank 90; OUT/olmec-link.fth for bank 91
+//   olmec-bank.js link GAME OUT        OUT/tall-link.fth, OUT/tall-fixed.fth, OUT/body-header.fth, OUT/body-prep.fth for bank 90; OUT/olmec-link.fth for bank 91
 //   olmec-bank.js room GAME OUT        OUT/olmec-room.fth: bank 90's door, for bank 91
 //   olmec-bank.js join OUT AREAS.nes   both banks into the ROM
 const fs = require('fs'), path = require('path');
@@ -115,10 +115,6 @@ function link(game, out, title) {
     fs.readFileSync('forth/forth/game-olmec-things.fth', 'latin1')].join('\n'));
   fs.writeFileSync(path.join(out, 'effects-main.fth'), ': MAIN HOME OLMEC_EFFECTS OLMEC_THINGS ;\n');
   fs.writeFileSync(path.join(out, 'tall-main.fth'), ': MAIN HOME TALL_DISPATCH BG_RESET_IMPL BG_BEGIN_IMPL BG_PART_IMPL BG_ARM_IMPL OLMEC_SPRITES OLMEC_VINES ;\n');
-  let linker = fs.readFileSync('forth/tools/cross.js', 'utf8');            // a bank at A000 in the place of the one at C000
-  for (const [a, b] of [["require('./asm')", `require(${JSON.stringify(path.resolve('forth/tools/asm'))})`], ['const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);'], ['const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + (now === 3 ? 0x2000 : 0));']]) { if (!linker.includes(a)) fail('cross.js has no ' + a); linker = linker.replace(a, () => b); }
-  if (linker.split("__dirname, '../stitch'").length !== 3) fail('cross.js has changed: stitch');
-  fs.writeFileSync(path.join(out, 'link-a000.js'), linker.replaceAll("__dirname, '../stitch'", JSON.stringify(path.resolve('forth/stitch'))));
   const old = fs.readFileSync(path.join(title, 'title-link.fth'), 'latin1'), jump = (n, code) => { if (!old.includes(`CODE ${n}\n`)) out2.push(`CODE ${n}\n${code}END-CODE`); }, out2 = ['\\ Made by compiler/olmec-bank.js', 'HEX HIDE', `${hex(TALL | 128)} CONSTANT TALL_BANK`, `${hex(GAME | 128)} CONSTANT OLMEC_BANK`];
   for (const [n, v] of gameSymbols) {
     if (/^(?:OLMEC_RASTER|BG_(?:MAP_BANK|PHASE_TABLE|TILE_BASE|INDEX_BASE|DICT_BASE|CHR_BASE|PHASE_SHIFT|FORCE|STATE|ERR))$/.test(n) &&

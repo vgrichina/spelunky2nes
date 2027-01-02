@@ -927,8 +927,7 @@ s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...${JSON.str
   const end = n === 5 ? ${DRAW_END} : i === 11 ? ${COLD_GAME[0][0]} : i === 12 ? ${COLD_DRAW[0][0]} : n === ${COLD_STEP} ? ${COLD_STEP_DOORS[0][0]} : 0x2000;
   return { at: at + start, end: at + end, name: 'bank ' + n + (i === 12 ? ' at A000' : ' at C000') };
 })]`);
-s = swap(s, 'const org = () => ORG + here;', 'const moved = () => Math.max(0, now - 3) * 0x4000 + (now === 15 ? 0x2000 : 0);\nconst org = () => ORG + here - moved();');
-s = swap(s, 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + moved());');
+s = swap(s, 'const moved = () => now === 3 ? 0xC000 - bankAt : 0;', 'const moved = () => Math.max(0, now - 3) * 0x4000 + (now === 15 ? 0x2000 : 0);');
 s = swap(s, '  const from = here;\n  let xtAt;', `  const from = here;
   let xtAt;`);
 s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT']);

@@ -39,8 +39,7 @@ change("else if (a === '--bank') bank.push(args.shift());","else if (a === '--ba
 change('[main, ...vectors].forEach(w => mark(w));','[main, ...vectors, dict.get("BULLET_FIRST")].forEach(w => mark(w));');
 change('const img = Buffer.alloc(0x8000);','const img = Buffer.alloc(0x22000);');
 change("{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]","{ at: 0x4000, end: 0x6000, name: 'bank 18 at C000' }, {at:0x8000,end:0xA000,name:'bank 19 at C000'}, {at:0xC000,end:0xE000,name:'bank 20 at C000'}, {at:0x11000,end:0x12000,name:'bank 25 at D000'}, {at:0x14000,end:0x16000,name:'bank 26 at C000'}, {at:0x18000,end:0x1A000,name:'bank 27 at C000'}, {at:0x1C000,end:0x1E000,name:'bank 28 at C000'}, {at:0x20000,end:0x22000,name:'bank 29 at C000'}]");
-change('const org = () => ORG + here;', 'const displacement = () => Math.max(0,now-3)*0x4000;\nconst org = () => ORG + here - displacement();');
-change('const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + displacement());');
+change('const moved = () => now === 3 ? 0xC000 - bankAt : 0;', 'const moved = () => Math.max(0,now-3)*0x4000;');
 change("const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", "const partOf=w=>bank8.includes(w.source)?10:bank7.includes(w.source)?9:bank6.includes(w.source)?8:bank5.includes(w.source)?7:bank4.includes(w.source)?6:bank3.includes(w.source)?5:bank2.includes(w.source)?4:bank.includes(w.source)?3:0;\nconst farTargets=new Set();for(const w of used)if(w.kind==='colon')for(const s of w.steps){const t=s.w??(w.name!=='MAIN'&&s.v?.kind&&s.v);if(t&&partOf(t)>=3&&partOf(t)!==partOf(w))farTargets.add(t);}\nconst xtOf = w => w.kind === 'op' ? w.value : ((now !== partOf(w) && w.far) || w.xt)");
 const old=`  const far = bank.includes(w.source);
   if (far && w.kind !== 'const' && !w.hidden) {

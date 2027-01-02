@@ -20,6 +20,7 @@
 //   forth/stitch/README.md, nothing left on the stack. FAST-WORDS file names what such words can use. In a CODE word the line
 //   .fast NAME file.fth jmp THERE    puts the word NAME of forth/stitch/file.fth there, which goes on at THERE
 // --origin A000 1FE8: the image starts there and has so many bytes, instead of 16 KB at 8000.
+// --bank-at A000: what --bank names is linked for that address instead of C000.
 // --place NAME=C520: this word is linked for that address, say in RAM that it is copied to. Its bytes go to the .placed file, not into the image.
 // --few-marks: the two bytes before machine code, which say so to the VM, only where a list calls the word by its address
 // Grown from forth-os's tools/cross.js and forth/stitch.fth: a colon word becomes the VM's
@@ -41,7 +42,7 @@ const high = [], top = [], bank = [];
 const threaded = [], dialect = new Map();
 let direct = false, numbers = false;
 const roots = [], places = new Map();
-let origin = 0x8000, size = 0x4000, fewMarks = false;
+let bankAt = 0xC000, origin = 0x8000, size = 0x4000, fewMarks = false;
 function load(file, hex, vmBin, dir) {
   const common = [], banks = []; let now = null, row = 0;
   const fail = s => { throw Error(`${file}:${row}: ${s}`); }, path = require('path');
@@ -80,6 +81,7 @@ while (args[0]?.startsWith('--') && args[0] !== '--load') {
   else if (a === '--threaded') threaded.push(args.shift());
   else if (a === '--origin') { origin = parseInt(args.shift(), 16); size = parseInt(args.shift(), 16); if (!(origin >= 0x8000 && origin + size <= 0x10000)) throw Error('--origin needs two hexadecimal numbers'); }
   else if (a === '--place') { const m = /^(\S+)=([0-9A-F]{4})$/.exec(args.shift()); if (!m || parseInt(m[2], 16) < origin) throw Error('--place needs NAME=ADDRESS behind the origin'); places.set(m[1], parseInt(m[2], 16)); }
+  else if (a === '--bank-at') { bankAt = parseInt(args.shift(), 16); if (!(bankAt >= 0x8000 && bankAt <= 0xC000)) throw Error('--bank-at needs an address from 8000 to C000'); }
   else if (a === '--few-marks') fewMarks = true;
   else if (a === '--root') roots.push(args.shift());     // needed, as what MAIN names is
   else if (a === '--direct' || a === '--inline') { direct = true; numbers ||= a === '--inline'; }
@@ -362,10 +364,11 @@ if (overlay) {
 let here = 32, link = 0, now = 0;                      // the header is 32 bytes
 let spotEnd;                                           // while a word with a --place is written
 const goTo = n => { part[now].at = here; now = n; here = part[n].at; };
-const org = () => ORG + here;
+const moved = () => now === 3 ? 0xC000 - bankAt : 0;   // the --bank files lie at C000 in the image, whatever they are linked for
+const org = () => ORG + here - moved();
 const b = (...bytes) => { for (const n of bytes) { if (here >= (spotEnd ?? part[now].end)) throw Error('over ' + part[now].name); img[here++] = n & 255; } };
 const cell = n => b(n, n >> 8);
-const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);
+const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + moved());
 const imported = w => {
   const binding = imports.get(w.name);
   if (binding?.kind === 'code') { references.add(w.name); return binding.native; }
