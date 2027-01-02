@@ -3,9 +3,8 @@
 // node compiler/game-link.js src out: what forth/game.sh needs to link the items' code into the game. src = folder with one state of the sources.
 //   out/items/*.fth  the parts of items.fth and the tables of names and kinds, as forth/item-game.sh makes them for its own test
 //   out/items/hero-near.fth, hero-far.fth  hero.fth in two parts, for the fixed side and for bank 25, where his tables are too
-//   out/link.js      forth/tools/cross.js with eleven banks at C000 instead of one: --bank 21, --bank2 18, --bank3 19, --bank4 20, --bank5 25, --bank6 26, --bank7 27,
-//                   --bank8 5, --bank9 28, --bank10 29, --bank11 7, there between the tables of the frames of sprites
-// node compiler/game-link.js --banks out: out/items-18.bin, -19, -20, -25, -26, -27 from what link.js wrote, with the jumps at their ends
+//   out/link.banks, out/link.options   the banks at C000 and what lies in them, for --banks of forth/tools/cross.js
+// node compiler/game-link.js --banks out: out/items-18.bin, -19, -20, -25, -26, -27 from what the linker wrote, with the jumps at their ends
 // The items' words get a way in that puts the caller's bank back; those of bank 21 the short one (HOME), unless items call them.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const liveBridge = require('../tools/live-bridge');
@@ -912,81 +911,20 @@ ROOTS.push('DRAW_PRIMARY_HERO');   // called at its native address from the hero
 ROOTS.push('DRAW_OLMEC', 'DRAW_OLMEC_EFFECTS');   // linked into the fixed ice sprite bridges at packaging
 ROOTS.push('CAMERA_MOVES', 'BLINK_MARK', 'RARE_SHOW_BODY', 'FX_IMPACT', 'FX_CREATURE_HIT', 'FX_BLOODY', 'FX_HERO_RED', 'FX_CAVE_BLOW', 'FX_COUNT_BEAST', 'FX_LAVA_KEEPER', 'FX_LANDS', 'FX_SPILL', 'FX_CELL', 'FX_SCENE', 'FX_MANTRAP', 'FX_MANTRAP_END', 'FX_HERO_BURN', 'FX_ITEMS_GET', 'FX_LAVA_ACTOR', 'FX_ROPE_FIRE', 'FX_AREA_ACTOR', 'FX_GIFT', 'FX_BOMB_WATER', ...COLD_DRAW.map(([, n]) => n));   // cold bank doorways
 const LINK_BANKS = [21, 18, 19, 20, 25, 26, 27, 5, 28, 29, 7, COLD, COLD, COLD_STEP];
-let s = read('forth/tools/cross.js').replace(/^#!.*\n/, '');
-s = swap(s, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
-for (let i = 0; i < 2; i++) s = swap(s, "__dirname, '../stitch'", JSON.stringify(path.resolve('forth/stitch')));   // .fast and FAST: in the items' files
-s = swap(s, 'const high = [], top = [], bank = [];', 'const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [], bank9 = [], bank10 = [], bank11 = [];');
-s = swap(s, "else if (a === '--bank') bank.push(args.shift());", "else if (a === '--bank') bank.push(args.shift());\n  else if (a === '--bank2') bank2.push(args.shift());\n  else if (a === '--bank3') bank3.push(args.shift());\n  else if (a === '--bank4') bank4.push(args.shift());\n  else if (a === '--bank5') bank5.push(args.shift());\n  else if (a === '--bank6') bank6.push(args.shift());\n  else if (a === '--bank7') bank7.push(args.shift());\n  else if (a === '--bank8') bank8.push(args.shift());\n  else if (a === '--bank9') bank9.push(args.shift());\n  else if (a === '--bank10') bank10.push(args.shift());\n  else if (a === '--bank11') bank11.push(args.shift());");
-s = swap(s, 'const img = Buffer.alloc(0x8000);', 'const img = Buffer.alloc(0x3C000);');
-s = swap(s, "{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]", `...${JSON.stringify(LINK_BANKS)}.map((n, i) => {
-  const at = 0x4000 * (i + 1), start = n === 25 ? ${HERO_TABLES} : n === 5 ? ${DRAW} : i === 11 ? 0x1000 : 0;
-  const end = n === 5 ? ${DRAW_END} : i === 11 ? ${COLD_GAME[0][0]} : i === 12 ? ${COLD_DRAW[0][0]} : n === ${COLD_STEP} ? ${COLD_STEP_DOORS[0][0]} : 0x2000;
-  return { at: at + start, end: at + end, name: 'bank ' + n + (i === 12 ? ' at A000' : ' at C000') };
-})]`);
-s = swap(s, 'const moved = () => now === 3 ? 0xC000 - bankAt : 0;', 'const moved = () => Math.max(0, now - 3) * 0x4000 + (now === 15 ? 0x2000 : 0);');
-s = swap(s, '  const from = here;\n  let xtAt;', `  const from = here;
-  let xtAt;`);
-s = swap(s, "const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", `const startIn25 = new Set(['SETUP_MACHINE', 'PADS_INIT']);
-const startIn27 = new Set(['HERO-COLOURS', 'WOKEN_SCAN']);
-const coldIn7 = new Set(['H_KEYS', 'H_FALL_DAMAGE_NATIVE', 'H_LANDS_HARD', 'IG_CREDIT']);   // keep these out of banks 25 and 18
-const coldGame = new Map(${JSON.stringify(COLD_GAME.map(([at, n]) => [n, (at - 1) & 255]))}), coldDraw = new Set(${JSON.stringify(COLD_DRAW.map(([, n]) => n))});
-const coldStep = new Map(${JSON.stringify(COLD_STEP_DOORS.map(([at, n]) => [n, (at - 1) & 255]))});
-const stepPrivate = new Set(['GHOST_CELL', 'GHOST_RECORD', 'FX_DRINK', 'CAM_LOW', 'CAM_HIGH', 'CAM_OFFSET', 'CAM_SLACK', 'CAM_AXIS', 'BIGGER', 'LOOK_AROUND', 'SPEEDS_SCALE', 'SPEEDS_FALL', 'X_HALF', 'X_SLOWS', 'Y_HALF', 'Y_FIFTHS', 'BLOW_COUNTS', 'BLOW_MISSES', 'REDDEN_UNDER', 'PUFF_OUT', 'TALLY', 'SOUNDS', 'IN_AIR', 'FX_REDDEN', 'IG-SKULL-ROLLS', 'FX_SCENE_POINT', 'SCENE_ROOM', 'SCENE_PUT', 'FX_SCENE_PART', 'FX_SCENE_SEND', 'FX_CELL_MIDDLE', 'LEAF', 'SHOP_THING', 'SHOP_ONWARD', 'SHOP_QUARTER', 'SHOP_STOREY', 'SHOP_OPENS', 'DRIP_CELL', 'DRIP_UNDER', 'DRIP_FALLS', 'FX_SPIKED', 'FX_REDDENS', 'COUNT_ONE', 'EXIT_AXIS', 'EXIT_ROW', 'EXIT_COLUMN', 'SECOND_DOOR', 'HE_LEAVES', 'HE_STAYS']);
-const coldPrivate = new Set(['HUNDREDS', 'FX_BUBBLES', 'LOOT_GEMS', 'ON_ROPE', 'KIT_PUT', 'KIT_WORN', 'KIT_ROLL', 'LIGHT_THING', 'TAKES_ALONG']);   // helpers of words in bank 123, called only there: no doors
-const drawPrivate = new Set(['COMPASS_AIMS', 'COMPASS_DRAWS']);   // the same at A000 of bank 123
-const partOf = w => startIn27.has(w.name) ? 9 : /\\/(game-fade|fade-palette)\\.fth$/.test(w.source) || coldStep.has(w.name) || stepPrivate.has(w.name) ? 16 : coldDraw.has(w.name) || drawPrivate.has(w.name) || w.source.endsWith('/ball.fth') ? 15 : (coldGame.has(w.name) || coldPrivate.has(w.name) || /\\/(game-particles|item-start)\\.fth$/.test(w.source)) ? 14 : startIn25.has(w.name) ? 7 : (bank11.includes(w.source) || coldIn7.has(w.name)) ? 13 : bank10.includes(w.source) ? 12 : bank9.includes(w.source) ? 11 : bank8.includes(w.source) ? 10 : bank7.includes(w.source) ? 9 : bank6.includes(w.source) ? 8 : bank5.includes(w.source) ? 7 : bank4.includes(w.source) ? 6 : bank3.includes(w.source) ? 5 : bank2.includes(w.source) ? 4 : bank.includes(w.source) ? 3 : 0;
-const sameMapping = (from, to) => from === to || from === 15 && to === 10;
-const farShort = new Set(), farBack = new Set(), KEEP = new Set(['H_GEAR_JUMP', 'H_POINT_REG', 'H_MUL_CORE', 'CELLFLAGS', 'BLOCK_CELL', 'CAVE_LOOK', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']);   // KEEP: takes and gives back A. words called from another bank: their way in at 8000
-const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);
-// fixed words that a bank other than 21 calls: if they call one of 21, the caller's bank has to come back
-const fromBanks = new Set(), follow = w => { for (const t of calls(w)) if (!partOf(t) && !fromBanks.has(t)) { fromBanks.add(t); follow(t); } };
-for (const w of used) if (partOf(w) > 3) follow(w);
-for (const w of used) for (const t of calls(w)) {
-  if (!t || t.kind === 'op' || t.kind === 'const' || partOf(t) < 3 || sameMapping(partOf(w), partOf(t))) continue;
-  if (partOf(t) === 15) throw Error('use an A000 doorway for ' + t.name);
-  (partOf(t) === 3 && !partOf(w) && !KEEP.has(t.name) && !fromBanks.has(w) ? farShort : farBack).add(t);
-}
-const xtOf = w => w.kind === 'op' ? w.value : ((!sameMapping(now, partOf(w)) && w.far) || w.xt)`);
-s = swap(s, `  const far = bank.includes(w.source);
-  if (far && w.kind !== 'const' && !w.hidden) {
-    const home = xtOf(dict.get('HOME')) + 2;
-    goTo(0); w.far = org(); cell(5); b(0x20); cell(home); b(0x4C); cell(0);   // jsr HOME; jmp word
-  }
-  goTo(overlay ? 3 : high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);`, `  const place = partOf(w), back = farBack.has(w);
-  if (back || farShort.has(w)) {
-    const bankNumber = ${JSON.stringify(LINK_BANKS)}[place - 3] | 128;
-    goTo(0); w.far = org(); cell(5);
-    if (place === 14 || place === 16) { const door = (place === 14 ? coldGame : coldStep).get(w.name); if (door === undefined) throw Error('no door in bank 123 or 124 for ' + w.name); b(0xA9, bankNumber, 0xA0, door, 0x4C); cell(xtOf(dict.get('IG_FAR')) + 2); }
-    else if (back) { if (KEEP.has(w.name)) b(0x8D, 0xDB, 0x7F); b(0xAD, 0xCE, 6, 0x48, 0xA9, bankNumber, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51); if (KEEP.has(w.name)) b(0xAD, 0xDB, 0x7F); b(0x20); cell(0); if (KEEP.has(w.name)) { b(0x8D, 0xDB, 0x7F, 0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0xAD, 0xDB, 0x7F, 0x60); } else b(0x68, 0x8D, 0xCE, 6, 0x8D, 0x16, 0x51, 0x60); }
-    else { b(0x20); cell(xtOf(dict.get('HOME_21')) + 2); b(0x4C); cell(0); }
-  }
-  // Leave room after the VM for the live prompt's bridge.
-  goTo(['ALLOC_OBJ', 'REST-REMOVE'].includes(w.name) ? 0 : high.includes(w.source) ? 1 : top.includes(w.source) || ['COLD', 'SETUP', 'INIT_SCREEN', 'PREPARE_STAGE_DIRTY', 'WAIT-READY', 'NMI-HOOK!', 'LESS', '<', 'SHAKE', 'SHAKE!', 'SHAKE_TICK', 'SHAKE_Y'].includes(w.name) ? 2 : place);`);
-s = swap(s, 'if (w.far) cellAt(w.far + 6, w.xt + 2);', 'if (w.far && place !== 14 && place !== 16) img.writeUInt16LE(w.xt + 2, w.far - ORG + (back ? KEEP.has(w.name) ? 21 : 15 : 6));');
-s = swap(s, 'else fs.rmSync(bankFile, { force: true });', `else fs.rmSync(bankFile, { force: true });\nfor (let i = 1; i < ${LINK_BANKS.length}; i++) fs.writeFileSync(bankFile + (i + 1), img.subarray(0x4000 * (i + 1) + (i === 4 ? ${HERO_TABLES} : i === 7 ? ${DRAW} : i === 11 ? 0x1000 : 0), part[3 + i].at));`);
-s = swap(s, 'w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000', `partOf(w) === 15 ? 0xA000 - ${COLD} * 0x2000 : w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - ${JSON.stringify(LINK_BANKS)}[partOf(w) - 3] * 0x2000`);
-s = swap(s, "const seen = new Set();", "fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\\n'));\nfs.writeFileSync(stem + '.ways', code.filter(w => w.far).map(w => `${hex(w.far + 2)} ${w.name}`).join('\\n'));\nconst seen = new Set();");   // for a profile: which bank
-s += "\nfs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));";
-s += `
-const interruptWords = new Set();
-for (const w of [...vectors, dict.get('EVERY-PICTURE')]) mark(w, interruptWords);
-for (const w of code) if (/(?:sound|music)\\.fth$/.test(w.source)) interruptWords.add(w);
-const inBank1 = w => partOf(w) === 0 && w.xt >= 0xA000 && w.xt < 0xC000;
-const drawingWords = new Set();
-for (const n of coldDraw) mark(dict.get(n), drawingWords);
-for (const w of drawingWords) if (w.kind !== 'const' && (inBank1(w) || partOf(w) >= 3 && !sameMapping(15, partOf(w))))
-  throw Error('the lower half of the cold bank cannot use ' + w.name);
-for (const w of interruptWords) if (inBank1(w) || partOf(w) === 15) throw Error('interrupt cannot use ' + w.name + ' while drawing maps A000');
-for (const n of ['DRAW_COLD_CHAIN', 'DRAW_COLD_EFFECTS', 'BALL_LEASH', 'BALL_TUG']) if (inBank1(dict.get(n))) throw Error(n + ' must keep running while A000 is mapped');
-fs.writeFileSync(stem + '.interrupts', JSON.stringify({ words: [...interruptWords].map(w => w.name), highEnd: ORG + part[1].at }));`;
-if (process.env.SIZES) {                                // for a look at what fills the banks: bytes of each file, limits lifted
-  s = swap(s, 'if (here >= (spotEnd ?? part[now].end))', 'if (false)');
-  s += `\nconst sum = {}; let old; const order = words.filter(w => w.xt && w.kind !== 'op').sort((a, b) => partOf(a) - partOf(b) || a.xt - b.xt);
-order.forEach((w, i) => { const n = order[i + 1]; const k = path.basename(w.source) + ' ' + (partOf(w) || (w.xt >= 0xE000 ? w.xt >= 0xF000 ? 'vm' : 'E000' : '8000')); const d = n ? n.xt - w.xt : 0; sum[k] = (sum[k] ?? 0) + (d > 0 && d < 3000 ? d : 0); });
-console.log(Object.entries(sum).map(([k, n]) => n + '\\t' + k).join('\\n'));`;
-  s = "const path = require('path');\n" + s;
-}
-fs.writeFileSync(path.join(out, 'link.js'), s);
+const list = (name, words) => `${name} ${words.join(' ')} ;`, doors = all => all.map(([at, n]) => `$${at.toString(16).toUpperCase().padStart(4, '0')} DOOR ${n}`).join('\n'), x = n => '$' + n.toString(16).toUpperCase();
+const inBanks = {                                       // words that lie elsewhere than their file
+  7: 'H_KEYS H_FALL_DAMAGE_NATIVE H_LANDS_HARD IG_CREDIT', 25: 'SETUP_MACHINE PADS_INIT', 27: 'HERO-COLOURS WOKEN_SCAN' };
+const ofBank = n => inBanks[n] ? `  WORDS ${inBanks[n]} ;` : '';
+fs.writeFileSync(path.join(out, 'link.banks'), ['\\ Made by compiler/game-link.js for --banks of forth/tools/cross.js', '$06CE MAPPER  $7FDB SPARE  RETURN HOME_21',
+  ...LINK_BANKS.slice(0, 11).map(n => `${n} BANK${n === 25 ? `  ${x(HERO_TABLES)} FROM` : n === 5 ? `  ${x(DRAW)} FROM  ${x(DRAW_END)} LIMIT` : ''}${ofBank(n)}`),
+  `${COLD} BANK  $1000 FROM  ${x(COLD_GAME[0][0])} LIMIT  CALL IG_FAR`, doors(COLD_GAME),
+  'WORDS HUNDREDS FX_BUBBLES LOOT_GEMS ON_ROPE KIT_PUT KIT_WORN KIT_ROLL LIGHT_THING TAKES_ALONG ;',
+  `${COLD} BANK  $A000 AT  5 BESIDE  ${x(COLD_DRAW[0][0])} LIMIT`, doors(COLD_DRAW), 'WORDS COMPASS_AIMS COMPASS_DRAWS ;',
+  `${COLD_STEP} BANK  ${x(COLD_STEP_DOORS[0][0])} LIMIT  CALL IG_FAR`, doors(COLD_STEP_DOORS),
+  'WORDS GHOST_CELL GHOST_RECORD FX_DRINK CAM_LOW CAM_HIGH CAM_OFFSET CAM_SLACK CAM_AXIS BIGGER LOOK_AROUND SPEEDS_SCALE SPEEDS_FALL X_HALF X_SLOWS Y_HALF Y_FIFTHS BLOW_COUNTS BLOW_MISSES REDDEN_UNDER PUFF_OUT TALLY SOUNDS IN_AIR FX_REDDEN IG-SKULL-ROLLS FX_SCENE_POINT SCENE_ROOM SCENE_PUT FX_SCENE_PART FX_SCENE_SEND FX_CELL_MIDDLE LEAF SHOP_THING SHOP_ONWARD SHOP_QUARTER SHOP_STOREY SHOP_OPENS DRIP_CELL DRIP_UNDER DRIP_FALLS FX_SPIKED FX_REDDENS COUNT_ONE EXIT_AXIS EXIT_ROW EXIT_COLUMN SECOND_DOOR HE_LEAVES HE_STAYS ;',
+  list('KEEPS-A', ['H_GEAR_JUMP', 'H_POINT_REG', 'H_MUL_CORE', 'CELLFLAGS', 'BLOCK_CELL', 'CAVE_LOOK', 'IG_CANONICAL', 'IG_CREATURE_FIND_PROJECTILE']),
+  list('LOW', ['ALLOC_OBJ', 'REST-REMOVE']), list('TOP', ['COLD', 'SETUP', 'INIT_SCREEN', 'PREPARE_STAGE_DIRTY', 'WAIT-READY', 'NMI-HOOK!', 'LESS', '<', 'SHAKE', 'SHAKE!', 'SHAKE_TICK', 'SHAKE_Y']),   // TOP: leaves room after the VM for the live prompt's bridge
+  'INTERRUPT EVERY-PICTURE ;  INTERRUPT-FILES sound.fth music.fth ;', list('STAYS', ['DRAW_COLD_CHAIN', 'DRAW_COLD_EFFECTS', 'BALL_LEASH', 'BALL_TUG']), ''].join('\n'));
 // 05E5 on is fixed game state; the live prompt's bridge lies behind the VM's header
 const bad = ROOTS.find(n => !/^[\w-]+$/.test(n)); if (bad) throw Error('game-link: this root cannot be an option: ' + bad);
 fs.writeFileSync(path.join(out, 'link.options'), ['--ram-end 5E5', '--start ' + (liveBridge.origin + liveBridge.bytes).toString(16), ...ROOTS.map(n => '--root ' + n)].join('\n') + '\n');

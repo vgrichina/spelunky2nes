@@ -28,36 +28,8 @@ types+=`${looks.sBrickGold} CONSTANT IT_BRICK_GOLD_LOOK\n${looks.sBrickGoldBig} 
 types+='HEX\n7AA6 CONSTANT HHERO\nE0 CONSTANT IT_SPIDER\nE7 CONSTANT IT_GOLDCHUNK\nE8 CONSTANT IT_BOMB\nE9 CONSTANT IT_EXPLOSION\nEA CONSTANT IT_ROPETHROW\nEB CONSTANT IT_ROPEEND\nEC CONSTANT IT_ROPETOP\nED CONSTANT IT_ROPE\nEE CONSTANT IT_ARROW\nEF CONSTANT IT_EMERALD\nF0 CONSTANT IT_SAPPHIRE\nF1 CONSTANT IT_RUBY\nF2 CONSTANT IT_DIAMOND\nF3 CONSTANT IT_MATTOCKHEAD\nF4 CONSTANT IT_KAPALA\n5E CONSTANT IT_ANKH\n7203 CONSTANT MKMADE\n7ED8 CONSTANT MKTURN\n7C98 CONSTANT MKFIRE\nDECIMAL\n';
 types+=`CODE IG_CANONICAL\n  cmp #${things.length}\n  bcs done\n  tay\n  lda aliases,y\ndone: rts\naliases: .byte ${things.map(t=>things.find(u=>u.object===t.object).id).join(' ')}\nEND-CODE\n`;
 fs.writeFileSync(p+'/item-types.fth',types);
-// The shared linker currently emits one switchable bank. Create a release-only
-// variant with the three item banks and the private hero bank, with restoring calls.
-let s=fs.readFileSync('forth/tools/cross.js','utf8');
-function change(from,to){if(!s.includes(from))throw Error('item linker: compiler changed: '+from.slice(0,70));s=s.replace(from,to);}
-s=s.replaceAll("__dirname, '../stitch'",JSON.stringify(process.cwd()+'/forth/stitch'));   // .fast and FAST:
-change("require('./asm')","require(process.cwd()+'/forth/tools/asm')");
-change('const high = [], top = [], bank = [];','const high = [], top = [], bank = [], bank2 = [], bank3 = [], bank4 = [], bank5 = [], bank6 = [], bank7 = [], bank8 = [];');
-change("else if (a === '--bank') bank.push(args.shift());","else if (a === '--bank') bank.push(args.shift()); else if(a==='--bank2') bank2.push(args.shift()); else if(a==='--bank3') bank3.push(args.shift()); else if(a==='--bank4') bank4.push(args.shift()); else if(a==='--bank5') bank5.push(args.shift()); else if(a==='--bank6') bank6.push(args.shift()); else if(a==='--bank7') bank7.push(args.shift()); else if(a==='--bank8') bank8.push(args.shift());");
-change('const img = Buffer.alloc(0x8000);','const img = Buffer.alloc(0x22000);');
-change("{ at: 0x4000, end: 0x6000, name: '8 KB at C000' }]","{ at: 0x4000, end: 0x6000, name: 'bank 18 at C000' }, {at:0x8000,end:0xA000,name:'bank 19 at C000'}, {at:0xC000,end:0xE000,name:'bank 20 at C000'}, {at:0x11000,end:0x12000,name:'bank 25 at D000'}, {at:0x14000,end:0x16000,name:'bank 26 at C000'}, {at:0x18000,end:0x1A000,name:'bank 27 at C000'}, {at:0x1C000,end:0x1E000,name:'bank 28 at C000'}, {at:0x20000,end:0x22000,name:'bank 29 at C000'}]");
-change('const moved = () => now === 3 ? 0xC000 - bankAt : 0;', 'const moved = () => Math.max(0,now-3)*0x4000;');
-change("const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt)", "const partOf=w=>bank8.includes(w.source)?10:bank7.includes(w.source)?9:bank6.includes(w.source)?8:bank5.includes(w.source)?7:bank4.includes(w.source)?6:bank3.includes(w.source)?5:bank2.includes(w.source)?4:bank.includes(w.source)?3:0;\nconst farTargets=new Set();for(const w of used)if(w.kind==='colon')for(const s of w.steps){const t=s.w??(w.name!=='MAIN'&&s.v?.kind&&s.v);if(t&&partOf(t)>=3&&partOf(t)!==partOf(w))farTargets.add(t);}\nconst xtOf = w => w.kind === 'op' ? w.value : ((now !== partOf(w) && w.far) || w.xt)");
-const old=`  const far = bank.includes(w.source);
-  if (far && w.kind !== 'const' && !w.hidden) {
-    const home = xtOf(dict.get('HOME')) + 2;
-    goTo(0); w.far = org(); cell(5); b(0x20); cell(home); b(0x4C); cell(0);   // jsr HOME; jmp word
-  }
-  goTo(overlay ? 3 : high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);`;
-const neu=`  const placement=partOf(w);
-  if(placement>=3&&farTargets.has(w)&&w.kind!=='const'&&!w.hidden){
-    goTo(0);w.far=org();cell(5);
-    b(0xAD,0xCE,0x06,0x48,0xA9,placement===10?0x9D:placement===9?0x9C:placement===8?0x9B:placement===7?0x9A:placement===6?0x99:0x92+placement-3,0x8D,0xCE,0x06,0x8D,0x16,0x51,0x20);cell(0);
-    b(0x68,0x8D,0xCE,0x06,0x8D,0x16,0x51,0x60);
-  }
-  goTo(high.includes(w.source)?1:top.includes(w.source)?2:placement);`;
-change(old,neu);
-change('if (w.far) cellAt(w.far + 6, w.xt + 2);','if(w.far) img.writeUInt16LE(w.xt+2,w.far-ORG+15);');
-change("else fs.rmSync(bankFile, { force: true });","else fs.rmSync(bankFile, { force: true });\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank2'),img.subarray(0x8000,part[4].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank3'),img.subarray(0xC000,part[5].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank4'),img.subarray(0x11000,part[6].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank5'),img.subarray(0x14000,part[7].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank6'),img.subarray(0x18000,part[8].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank7'),img.subarray(0x1C000,part[9].at));\nfs.writeFileSync(outFile.replace(/\\.img$/, '.bank8'),img.subarray(0x20000,part[10].at));");
-change("w.xt < 0xE000 ? 0xC000 - 30 * 0x2000", "w.xt < 0xE000 ? 0xC000 - (partOf(w)===10?29:partOf(w)===9?28:partOf(w)===8?27:partOf(w)===7?26:partOf(w)===6?25:18+partOf(w)-3) * 0x2000");
-fs.writeFileSync(p+'/cross-items.js',s);
+// The banks at C000, for --banks of forth/tools/cross.js. The hero's tables fill the first half of bank 25.
+fs.writeFileSync(p+'/link.banks','$06CE MAPPER\n18 BANK\n19 BANK\n20 BANK\n25 BANK $1000 FROM\n26 BANK\n27 BANK\n28 BANK\n29 BANK\nDIRECT ITEM_MOTION ITEM_SCALE H_BOUNCES_Y H_BOUNCES_X H_ON_LADDER_TOP H_SLIDES H_LIMITS H_SNAP_Y H_STOP_NATIVE ;\n');
 NODE
 F=forth/forth
 SRC=$OUT/src
@@ -113,8 +85,9 @@ const test=fs.readFileSync('forth/forth/item-test.fth','utf8'),k=test.indexOf(':
 const altarAt=test.indexOf('CODE IG-TEST-ALTAR?'),step=test.indexOf(': IG-TEST-STEP');if(altarAt<k||step<altarAt)throw Error('item test: the altar');
 fs.writeFileSync(p+'/item-test-io.fth',test.slice(0,k));fs.writeFileSync(p+'/item-test-altar.fth','DECIMAL\n'+test.slice(altarAt,step));fs.writeFileSync(p+'/item-test-init.fth','DECIMAL\n'+test.slice(k,altarAt));fs.writeFileSync(p+'/item-test-commands.fth','DECIMAL\n'+test.slice(step,main));fs.writeFileSync(p+'/item-test-main.fth','DECIMAL\n'+test.slice(main));
 SPLIT
-node "$OUT/cross-items.js" --release --root BULLET_FIRST --root MT_ANGER_FAR --top "$SRC/item-kind-flags.fth" --top "$SRC/item-motion.fth" --top "$F/item-mobs-test.fth" --top "$SRC/hero-init.fth" --top "$SRC/item-test-init.fth" --high "$F/item-scan.fth" --high "$SRC/engine.fth" --high "$SRC/item-call.fth" --high "$SRC/item-test-io.fth" --high "$SRC/item-lifecycle-basic.fth" \
-  --bank "$SRC/item-clock.fth" --bank "$SRC/item-motion-bank.fth" --bank "$OUT/item-types.fth" --bank "$SRC/item-rules-base.fth" --bank6 "$SRC/item-rules-init.fth" --bank "$SRC/item-rules-tail.fth" --bank "$F/item-impulse.fth" --bank6 "$F/item-loot.fth" --bank "$F/item-dispatch.fth" --bank2 "$F/item-step.fth" --bank3 "$F/item-native.fth" --bank3 "$F/item-block-test.fth" --bank3 "$SRC/item-actions.fth" --bank3 "$F/item-debris.fth" --bank2 "$F/hero-actions.fth" --bank4 "$SRC/hero-motion.fth" --bank4 "$SRC/hero-step.fth" --bank5 "$F/item-wake.fth" --bank5 "$SRC/item-shop.fth" --bank6 "$SRC/item-rope.fth" --bank6 "$SRC/item-gear.fth" --bank7 "$F/item-arms.fth" --bank8 "$F/item-altar.fth" --bank6 "$SRC/item-test-altar.fth" \
+KEEP="BULLET_FIRST MT_ANGER_FAR HOME IG-INIT IG-STEP IG_ACTION_PHASE IG_MOTION_PHASE IG-SPECIAL-TICK IG-ACTIONS IG-POST-STEP IG-FLUSH-DEBRIS ITEM-GAME-SPAWN IG_ROPE_CELL IG_LOOK IG_SUNK SHOP_AFTER SHOP_BEFORE SHOP_END SHOP_PAY SHOP_DIE SHOP_WALL SHOP_PICK SHOP_SKIP_DEBRIS SHOP_INIT SHOP_COST SHOP_STEAL SHOP_SETTLE SHOP-ANGER ARMS_STEP ARMS_USE BOW_FIRE ARMS-BUSY ALTAR_STEP ALTAR_BLAST ALTAR_BREAK ALTAR_DROP ALTAR-WORK TELEPORT ALTAR-WALL"   # the test or a door calls these
+node forth/tools/cross.js --release --banks "$OUT/link.banks" $(printf -- "--root %s " $KEEP) --top "$SRC/item-kind-flags.fth" --top "$SRC/item-motion.fth" --top "$F/item-mobs-test.fth" --top "$SRC/hero-init.fth" --top "$SRC/item-test-init.fth" --high "$F/item-scan.fth" --high "$SRC/engine.fth" --high "$SRC/item-call.fth" --high "$SRC/item-test-io.fth" --high "$SRC/item-lifecycle-basic.fth" \
+  --in 18 "$SRC/item-clock.fth" --in 18 "$SRC/item-motion-bank.fth" --in 18 "$OUT/item-types.fth" --in 18 "$SRC/item-rules-base.fth" --in 27 "$SRC/item-rules-init.fth" --in 18 "$SRC/item-rules-tail.fth" --in 18 "$F/item-impulse.fth" --in 27 "$F/item-loot.fth" --in 18 "$F/item-dispatch.fth" --in 19 "$F/item-step.fth" --in 20 "$F/item-native.fth" --in 20 "$F/item-block-test.fth" --in 20 "$SRC/item-actions.fth" --in 20 "$F/item-debris.fth" --in 19 "$F/hero-actions.fth" --in 25 "$SRC/hero-motion.fth" --in 25 "$SRC/hero-step.fth" --in 26 "$F/item-wake.fth" --in 26 "$SRC/item-shop.fth" --in 27 "$SRC/item-rope.fth" --in 27 "$SRC/item-gear.fth" --in 28 "$F/item-arms.fth" --in 29 "$F/item-altar.fth" --in 27 "$SRC/item-test-altar.fth" \
   "$OUT/vm.hex" "$OUT/vm.bin" "$OUT/item-game.img" \
   "$SRC/core.fth" "$SRC/lang.fth" "$SRC/engine.fth" "$SRC/item-kind-flags.fth" "$SRC/collide.fth" "$SRC/objects.fth" "$SRC/item-clock.fth" "$SRC/item-motion.fth" "$SRC/item-motion-bank.fth" "$SRC/item-lifecycle-basic.fth" "$SRC/item-lifecycle.fth" \
   "$OUT/hero-tables.fth" "$SRC/hero-near.fth" "$SRC/hero-motion.fth" "$SRC/hero-stun.fth" "$SRC/hero-step.fth" "$SRC/hero-init.fth" "$SRC/item-call.fth" "$OUT/item-types.fth" "$F/item-profile.fth" \

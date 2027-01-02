@@ -42,8 +42,47 @@ let release = false, overlay;
 const high = [], top = [], bank = [];
 const threaded = [], dialect = new Map();
 let direct = false, numbers = false;
-const roots = [], places = new Map();
+const roots = [], places = new Map(), inBank = new Map();
+let layout = null;
 let bankAt = 0xC000, ramEnd = 0x600, start = 32, origin = 0x8000, size = 0x4000, fewMarks = false;
+// --banks FILE: several banks in one link, each seen at C000, and the calls between them. --in 18 FILE: that source lies in bank 18 (123:A000: in its half there)
+//   18 BANK           what follows is about PRG bank 18. The first bank is the usual one: see RETURN
+//   $A000 AT          it is seen at A000   5 BESIDE   while bank 5 is at C000        $4D0 FROM   $1FA6 LIMIT   code lies between these places
+//   $1FA9 DOOR NAME   NAME lies here and is called through that door by the word after CALL: A = bank, Y = low byte of the door less 1
+//   WORDS a b ;       lie here wherever their source does     LOW a b ;  TOP a b ;   the same for 8000 and for the place after the VM
+//   RETURN NAME       fixed words that no other bank needs call the first bank with this before: nothing is restored
+//   $6CE MAPPER       where the number of the bank is kept    $7FDB SPARE   a byte for A     KEEPS-A a b ;   take and give back A
+//   DIRECT a b ;      machine code that calls these has brought their bank itself: no way in for it
+//   INTERRUPT a b ;   INTERRUPT-FILES a b ;   run in the interrupt    STAYS a b ;   run while another bank is at A000: none of them may lie there
+function readBanks(file) {
+  const banks = [], all = { banks, mapper: 0, spare: 0, back: null }, lists = { LOW: 'low', TOP: 'top', 'KEEPS-A': 'keepsA', DIRECT: 'direct', INTERRUPT: 'interrupt', 'INTERRUPT-FILES': 'interruptFiles', STAYS: 'stays' };
+  for (const k of Object.values(lists)) all[k] = new Set();
+  const t = fs.readFileSync(file, 'latin1').split('\n').flatMap(l => l.replace(/(^|\s)\\(\s.*)?$/, '').trim().split(/\s+/)).filter(Boolean);
+  const fail = x => { throw Error(`${file}: ${x}`); }, next = () => t.shift() ?? fail('it ends too early'), number = x => /^\$[0-9A-F]+$/.test(x) ? parseInt(x.slice(1), 16) : /^\d+$/.test(x) ? +x : fail('not a word of a bank list: ' + x);
+  const now = () => banks.at(-1) ?? fail('no BANK yet'), until = set => { for (let x; (x = next()) !== ';';) set.add(x); };
+  while (t.length) {
+    const a = next();
+    if (lists[a]) until(all[lists[a]]);
+    else if (a === 'WORDS') until(now().words);
+    else if (a === 'RETURN') all.back = next();
+    else if (a === 'CALL') now().call = next();
+    else {
+      const n = number(a), what = next();
+      if (what === 'BANK') banks.push({ n, base: 0xC000, from: 0, limit: 0x2000, beside: null, call: null, words: new Set(), doors: new Map() });
+      else if (what === 'AT') now().base = n;
+      else if (what === 'FROM') now().from = n;
+      else if (what === 'LIMIT') now().limit = n;
+      else if (what === 'BESIDE') now().beside = n;
+      else if (what === 'DOOR') { const w = next(); if (now().doors.has(w)) fail('two doors for ' + w); now().doors.set(w, n); now().words.add(w); }
+      else if (what === 'MAPPER') all.mapper = n;
+      else if (what === 'SPARE') all.spare = n;
+      else fail('not a word of a bank list: ' + what);
+    }
+  }
+  const where = new Map();
+  banks.forEach((b, i) => { for (const w of b.words) { if (where.has(w)) fail(w + ' lies in two banks'); where.set(w, i + 3); } });
+  return Object.assign(all, { where });
+}
 function load(file, hex, vmBin, dir) {
   const common = [], banks = []; let now = null, row = 0;
   const fail = s => { throw Error(`${file}:${row}: ${s}`); }, path = require('path');
@@ -79,6 +118,8 @@ while (args[0]?.startsWith('--') && args[0] !== '--load') {
   else if (a === '--high') high.push(args.shift());
   else if (a === '--top') top.push(args.shift());
   else if (a === '--bank') bank.push(args.shift());
+  else if (a === '--banks') layout = readBanks(args.shift());
+  else if (a === '--in') { const [n, base] = args.shift().split(':'), f = args.shift(), i = layout ? layout.banks.findIndex(x => x.n === +n && x.base === parseInt(base ?? 'C000', 16)) : -1; if (i < 0 || inBank.has(f)) throw Error(`--in ${n} ${f}: ${i < 0 ? 'there is no such bank' : 'it lies in a bank already'}`); inBank.set(f, i + 3); }
   else if (a === '--threaded') threaded.push(args.shift());
   else if (a === '--origin') { origin = parseInt(args.shift(), 16); size = parseInt(args.shift(), 16); if (!(origin >= 0x8000 && origin + size <= 0x10000)) throw Error('--origin needs two hexadecimal numbers'); }
   else if (a === '--place') { const m = /^(\S+)=([0-9A-F]{4})$/.exec(args.shift()); if (!m || parseInt(m[2], 16) < origin) throw Error('--place needs NAME=ADDRESS behind the origin'); places.set(m[1], parseInt(m[2], 16)); }
@@ -357,9 +398,10 @@ if (overlay?.roots) for (const w of words) if (overlay.roots.includes(w.name) ||
 
 
 // --- writing ---
-const img = Buffer.alloc(0x8000);                      // 8000..FFFF, though only two parts are ours
+const img = Buffer.alloc(Math.max(0x8000, 0x4000 * ((layout?.banks.length ?? 0) + 1)));                      // 8000..FFFF, though only two parts are ours
 const HIGH = 0xE000 - ORG, TOP = VM - ORG + vm.length;  // and after the VM, to the vectors
 const part = [{ at: start, end: SIZE, name: '16 KB at 8000' }, { at: HIGH, end: HIGH + 0x1000, name: '4 KB at E000' }, { at: TOP, end: 0xFFFA - ORG, name: 'the rest of the bank after the VM' }, { at: 0x4000, end: 0x6000, name: '8 KB at C000' }];
+if (layout) part.splice(3, 1, ...layout.banks.map((x, i) => ({ at: 0x4000 * (i + 1) + x.from, end: 0x4000 * (i + 1) + x.limit, name: `bank ${x.n} at ${x.base.toString(16).toUpperCase()}` })));
 if (overlay) {
   part[3].at = overlay.origin - ORG;
   part[3].end = overlay.end - ORG;
@@ -367,7 +409,7 @@ if (overlay) {
 let here = start, link = 0, now = 0;                   // the header is 32 bytes
 let spotEnd;                                           // while a word with a --place is written
 const goTo = n => { part[now].at = here; now = n; here = part[n].at; };
-const moved = () => now === 3 ? 0xC000 - bankAt : 0;   // the --bank files lie at C000 in the image, whatever they are linked for
+const moved = () => now < 3 ? 0 : (now - 3) * 0x4000 + 0xC000 - (layout ? layout.banks[now - 3].base : bankAt);   // the --bank files lie at C000 in the image, whatever they are linked for
 const org = () => ORG + here - moved();
 const b = (...bytes) => { for (const n of bytes) { if (here >= (spotEnd ?? part[now].end)) throw Error('over ' + part[now].name); img[here++] = n & 255; } };
 const cell = n => b(n, n >> 8);
@@ -376,7 +418,38 @@ const imported = w => {
   const binding = imports.get(w.name);
   if (binding?.kind === 'code') { references.add(w.name); return binding.native; }
 };
-const xtOf = w => w.kind === 'op' ? w.value : ((now !== 3 && w.far) || w.xt) ?? imported(w) ?? (() => { throw Error('used before it is there: ' + w.name); })();
+// the part a word belongs to, and whether code in one part sees another
+const partOf = w => layout ? layout.where.get(w.name) ?? inBank.get(w.source) ?? 0 : bank.includes(w.source) ? 3 : 0;
+const bankOf = p => layout?.banks[p - 3], sees = (from, to) => from === to || from > 3 && to >= 3 && bankOf(from)?.beside != null && bankOf(from).beside === bankOf(to).n;
+// words called from another bank get a way in at 8000: back = it restores the caller's bank, short = it only brings the usual one
+const back = new Set(), short = new Set();
+if (layout) {
+  const calls = w => (w.kind === 'colon' ? w.steps.map(s => s.w ?? (s.v?.kind && s.v)) : w.kind === 'code' ? names(w).map(n => dict.get(n)) : []).filter(Boolean);
+  const fromBanks = new Set(), follow = w => { for (const t of calls(w)) if (!partOf(t) && !fromBanks.has(t)) { fromBanks.add(t); follow(t); } };   // fixed words that other banks than the first call
+  for (const w of used) if (partOf(w) > 3) follow(w);
+  for (const w of used) for (const t of calls(w)) {
+    if (t.kind === 'op' || t.kind === 'const' || partOf(t) < 3 || sees(partOf(w), partOf(t)) || w.kind === 'code' && layout.direct.has(t.name)) continue;
+    if (bankOf(partOf(t)).base !== 0xC000) throw Error(`${w.name} cannot call ${t.name}: it is not at C000`);
+    (layout.back && partOf(t) === 3 && !partOf(w) && !layout.keepsA.has(t.name) && !fromBanks.has(w) ? short : back).add(t);
+  }
+}
+const store = a => [0x8D, a & 255, a >> 8], fetch = a => [0xAD, a & 255, a >> 8];
+// writes the way in and gives the place in it where the word's address comes later, if it needs that
+function wayIn(w, place) {
+  const { mapper, spare } = layout, { n, call, doors } = bankOf(place), to = [...store(mapper), ...store(0x5116)], a = layout.keepsA.has(w.name);
+  goTo(0); w.far = org(); cell(5);
+  if (call) {
+    const door = doors.get(w.name); if (door === undefined) throw Error(`no door in bank ${n} for ${w.name}`);
+    b(0xA9, n | 128, 0xA0, door - 1 & 255, 0x4C); cell(xtOf(dict.get(call)) + 2); return 0;
+  }
+  if (short.has(w) && !back.has(w)) { b(0x20); cell(xtOf(dict.get(layout.back)) + 2); b(0x4C); cell(0); return 6; }
+  if (a) b(...store(spare));
+  b(...fetch(mapper), 0x48, 0xA9, n | 128, ...to); if (a) b(...fetch(spare));
+  b(0x20); cell(0); if (a) b(...store(spare));
+  b(0x68, ...to); if (a) b(...fetch(spare));
+  b(0x60); return a ? 21 : 15;
+}
+const xtOf = w => w.kind === 'op' ? w.value : ((!sees(now, partOf(w)) && w.far) || w.xt) ?? imported(w) ?? (() => { throw Error('used before it is there: ' + w.name); })();
 
 const slot = n => {                                    // the VM's code of an opcode, without its jmp next
   const from = (vm[0xC0 + n] | vm[0xE0 + n] << 8) - VM;
@@ -458,12 +531,14 @@ for (const w of words) {
   if (overlay?.roots && !used.has(w) && w.kind !== 'op' && w.kind !== 'const') continue;
   if (!overlay && release && (!used.has(w) || w.kind === 'op' || w.kind === 'const')) continue;
   if (w.hidden && w.kind === 'const') continue;
-  const far = bank.includes(w.source);
-  if (far && w.kind !== 'const' && !w.hidden) {
+  const far = bank.includes(w.source), place = partOf(w);
+  let later = 6;
+  if (layout) { if (back.has(w) || short.has(w)) later = wayIn(w, place); }
+  else if (far && w.kind !== 'const' && !w.hidden) {
     const home = xtOf(dict.get('HOME')) + 2;
     goTo(0); w.far = org(); cell(5); b(0x20); cell(home); b(0x4C); cell(0);   // jsr HOME; jmp word
   }
-  goTo(overlay ? 3 : high.includes(w.source) ? 1 : top.includes(w.source) ? 2 : far ? 3 : 0);
+  goTo(overlay ? 3 : layout?.low.has(w.name) ? 0 : high.includes(w.source) ? 1 : top.includes(w.source) || layout?.top.has(w.name) ? 2 : place);
   const resume = here, spot = places.get(w.name);
   if (spot) { here = spot - ORG; spotEnd = img.length; }
   const from = here;
@@ -479,7 +554,7 @@ for (const w of words) {
     if (marked(w)) cell(5); else w.xt -= 2;
     if (w.kind === 'code') b(...assemble(`${w.file} ${w.name}`, w.body, org(), lookup)); else if (isThreaded(w)) threadedCode(w); else colonCode(w);
   }
-  if (w.far) cellAt(w.far + 6, w.xt + 2);
+  if (w.far && later) img.writeUInt16LE(w.xt + 2, w.far - ORG + later);
   if (xtAt) cellAt(xtAt, w.far ?? w.xt);
   w.size = here - from - (xtAt ? 5 + w.name.length : 0) - 2;
   if (spot) {
@@ -500,6 +575,7 @@ fs.writeFileSync(outFile.replace(/\.img$/, '.high'), img.subarray(HIGH, part[2].
 
 const bankFile = outFile.replace(/\.img$/, '.bank');
 if (part[3].at > 0x4000 || overlay) fs.writeFileSync(bankFile, img.subarray(overlay ? overlay.origin - ORG : 0x4000, part[3].at)); else fs.rmSync(bankFile, { force: true });
+layout?.banks.forEach((x, i) => fs.writeFileSync(bankFile + (i ? i + 1 : ''), img.subarray(0x4000 * (i + 1) + x.from, part[3 + i].at)));
 
 // name=address for tests, and labels for MesenCE's debugger (.mlb, see EMULATOR.md)
 const stem = outFile.replace(/\.img$/, ''), hex = n => n.toString(16).toUpperCase().padStart(4, '0');
@@ -509,7 +585,26 @@ if (overlay) {
   fs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));
   fs.writeFileSync(stem + '.refs', JSON.stringify([...references]));
 }
+if (layout) {
+  fs.writeFileSync(stem + '.parts', code.map(w => `${partOf(w)} ${hex(w.xt + 2)} ${w.name}`).join('\n'));       // for a profile: which bank
+  fs.writeFileSync(stem + '.ways', code.filter(w => w.far).map(w => `${hex(w.far + 2)} ${w.name}`).join('\n'));
+  fs.writeFileSync(stem + '.sizes', JSON.stringify(Object.fromEntries(code.map(w => [w.name, w.size]))));
+}
 const seen = new Set();
 const label = n => { let l = n.replace(/\W/g, c => '_' + c.charCodeAt(0).toString(16)); if (/^\d/.test(l)) l = '_' + l; while (seen.has(l)) l += '_'; seen.add(l); return l; };
-fs.writeFileSync(stem + '.mlb', [...code.map(w => `NesPrgRom:${hex(w.xt + 2 - (w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000 : 0x8000))}:${label(w.name)}:${w.name}`), ...vars.map(w => `NesInternalRam:${hex(w.value)}:${label(w.name)}:${w.name}`)].join('\n') + '\n');
+fs.writeFileSync(stem + '.mlb', [...code.map(w => `NesPrgRom:${hex(w.xt + 2 - (layout && partOf(w) >= 3 ? bankOf(partOf(w)).base - bankOf(partOf(w)).n * 0x2000 : w.xt < 0xC000 ? ORG : w.xt < 0xE000 ? 0xC000 - 30 * 0x2000 : 0x8000))}:${label(w.name)}:${w.name}`), ...vars.map(w => `NesInternalRam:${hex(w.value)}:${label(w.name)}:${w.name}`)].join('\n') + '\n');
 console.log(`${outFile}: ${here} of ${SIZE} bytes${part[1].at > HIGH ? ` and ${part[1].at - HIGH} at E000` : ''}${part[2].at > TOP ? `, ${part[2].at - TOP} after the VM of ${part[2].end - TOP}` : ''}${part[3].at > 0x4000 ? `, ${part[3].at - 0x4000} in bank 30` : ''}, ${release ? used.size + ' words, no headers' : words.length + ' words, ' + interpreter + ' bytes only for development'}; variables to ${hex(ram)}`);
+if (layout) {
+  const at8000 = w => partOf(w) === 0 && w.xt >= 0xA000 && w.xt < 0xC000, half = p => p >= 3 && bankOf(p).base === 0xA000, interrupts = new Set();
+  for (const w of [...vectors, ...[...layout.interrupt].map(n => dict.get(n) ?? (() => { throw Error('no ' + n); })())]) mark(w, interrupts);
+  for (const w of code) if ([...layout.interruptFiles].some(f => w.source.endsWith(f))) interrupts.add(w);
+  layout.banks.forEach((x, i) => {
+    if (!half(i + 3)) return;
+    const there = new Set(); for (const n of x.doors.keys()) mark(dict.get(n), there);
+    for (const w of there) if (w.kind !== 'const' && (at8000(w) || partOf(w) >= 3 && !sees(i + 3, partOf(w)))) throw Error(`bank ${x.n} at A000 cannot use ${w.name}`);
+  });
+  for (const w of interrupts) if (at8000(w) || half(partOf(w))) throw Error(`the interrupt cannot use ${w.name}: another bank may be at A000`);
+  for (const n of layout.stays) if (at8000(dict.get(n))) throw Error(n + ' must run while another bank is at A000');
+  fs.writeFileSync(stem + '.interrupts', JSON.stringify({ words: [...interrupts].map(w => w.name), highEnd: ORG + part[1].at }));
+  console.log(`${code.filter(w => w.far).length} words are called from other banks`);
+}
