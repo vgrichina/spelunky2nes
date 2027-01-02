@@ -1433,12 +1433,11 @@ normal_chr: lda LOADING
   sta $5104
   lda READY
   beq late
-  and #$40
-  bne stage
+  asl a                \ C = bit 7, N = bit 6
+  bmi stage
   lda ATOMIC
   beq commit
-  lda READY
-  bpl late
+  bcc late
 commit: lda OAMREADY
   beq nodma
   lda SPRITE_WINDOW
@@ -1505,15 +1504,15 @@ staged: lda #0
 late: inc LATE
 hud: lda #0
   sta $5104
+  sta $2006
+  sta $2006
+  sta $2005
+  sta $2005
+  sta IRQPHASE
   lda #$55
   sta $5105
   lda SPRITE_WINDOW
   sta $512B
-  lda #0
-  sta $2006
-  sta $2006
-  sta $2005
-  sta $2005
   lda #$A0
   sta $2000
   lda #$08       \ HUD uses background only, including the very first visible line
@@ -1522,8 +1521,6 @@ hud: lda #0
   sta $5203
   lda #$80
   sta $5204
-  lda #0
-  sta IRQPHASE
   inc FRAMES
   lda AREA_NUMBER
   cmp #3
@@ -1700,7 +1697,6 @@ stable: lda PAD
   sta PADRELEASE
   lda PADFIRST
   sta PAD
-  lda PAD
   ora PADRELEASE
   sta HOLD
   ldx #7
@@ -1938,23 +1934,16 @@ add: clc
   adc #0
   sta CAMX+1,x
   rts
-back: cmp #$FF
-  bne farback
-  lda TEMP
+back: tay
   lda CAMSTEP
   eor #$FF
   clc
   adc #1
-  cmp TEMP
-  bcc nearback
-  beq nearback
-  bcs sub
-nearback: lda TEMP
+  cpy #$FF
   bne sub
-farback: lda CAMSTEP
-  eor #$FF
-  clc
-  adc #1
+  cmp TEMP
+  bcs sub              \ the nearer of the target and one step
+  lda TEMP
 sub: clc
   adc CAMX,x
   sta CAMX,x
