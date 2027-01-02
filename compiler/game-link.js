@@ -127,12 +127,7 @@ engine = swap(engine, '  sta LOADMASK\n  sta $2001\n  sta $4010', '  sta LOADMAS
 engine = swap(engine, `  beq legacy_dma
   jsr SPRITE_CHR_SEND
 legacy_dma:
-  lda #0
-  sta $2003
-  lda #2
-  sta $4014
-  lda #0
-  sta OAMREADY`, `  beq legacy_dma
+`, `  beq legacy_dma
   lda XOC_INK
   beq plain_chr
   ldx MAPPER_BANK
@@ -142,11 +137,7 @@ legacy_dma:
   stx $5116
 plain_chr: jsr SPRITE_CHR_SEND
 legacy_dma:
-  ldx #0
-  stx $2003
-  lda #2
-  sta $4014
-  stx OAMREADY`);
+`);
 engine = swap(engine, '  sta OAMREADY\n  sta ATOMIC', '  sta OAMREADY\n  sta XOC_INK\n  sta ATOMIC');
 const restDirty = /^CODE PREPARE_DIRTY\n([^]*?)^END-CODE/m.exec(engine);
 if (!restDirty) throw Error('game-link: no dirty preparation for the gameplay renderer');
@@ -192,7 +183,6 @@ work:
   sta $5115
   rts
 END-CODE`);
-engine = swap(engine, 'lda #$08       \\ HUD uses background only, including the very first visible line', 'lda #$18       \\ the HUD heart uses sprites');
 
 // --- the parts of the items' sources ---
 const { THING, things } = require('./things').romThings(), { KIND, kindFlags } = require('./kinds').romKinds();

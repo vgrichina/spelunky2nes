@@ -1465,12 +1465,11 @@ commit: lda OAMREADY
   beq legacy_dma
   jsr SPRITE_CHR_SEND
 legacy_dma:
-  lda #0
-  sta $2003
+  ldx #0
+  stx $2003
   lda #2
   sta $4014
-  lda #0
-  sta OAMREADY
+  stx OAMREADY
 nodma: lda READY
   and #2
   beq nocol
@@ -1536,7 +1535,7 @@ hud: lda #0
   sta $512B
   lda #$A0
   sta $2000
-  lda #$08       \ HUD uses background only, including the very first visible line
+  lda #$18       \ the HUD heart uses sprites
   sta $2001
   lda #23
   sta $5203
