@@ -9,7 +9,7 @@ SRC=$OUT/src
 T=$OUT/mines
 mkdir -p "$SRC" "$T/forth" "$T/build"
 cp -R compiler reference "$T/"
-cp -R forth/forth forth/stitch forth/tools forth/vm forth/chr forth/mobs.sh "$T/forth/"
+cp -R forth/forth forth/stitch forth/tools forth/vm forth/chr forth/mobs.sh forth/creatures.fth "$T/forth/"
 node compiler/area-mobs-cut.js mines "$T"
 (cd "$T" && AREAS=all sh forth/mobs.sh) > "$OUT/mines.log"
 M=$T/build/mobs

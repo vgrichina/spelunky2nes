@@ -20,9 +20,7 @@ if (what === 'mines') {
     const bridge = name => '\nCODE ' + name + '\n  rts\n  .rep 6\n  .byte 0\n  .end\nEND-CODE\n';
     write(path.join(dir, F + 'mobs-order.fth'), swap(body, find('MTOUCH'), bridge('MCONTACT') + word(body, 'MTOUCH').replace(/  lda H_STATE\n[^]*?END-CODE/m,
       '  jmp MCONTACT\nfar: rts\nEND-CODE')));
-    edit('forth/mobs.sh', /^(node forth\/tools\/cross.js --release --bank .*mobs\.img.*\n.*)$/m,
-      match => match.replaceAll('forth/forth/mobs.fth', 'forth/forth/mobs-order.fth'));
-    edit('forth/mobs.sh', 'MOBS_NEW MOBS_STEP MTABLES', 'MOBS_NEW MOBS_STEP MSTOMP MHURT MTABLES');
+    edit('forth/creatures.fth', 'INCLUDE forth/forth/mobs.fth\nKEEP MTABLES\n$1FEB', 'INCLUDE forth/forth/mobs-order.fth\nKEEP MTABLES\n$1FEB');   // bank 15
     const giants = read(path.join(dir, F + 'mobs-giant.fth'));
     const giantMeets = `CODE MGIANT_NEAR
   sta MBOX
@@ -53,7 +51,7 @@ END-CODE
     edit(F + 'mobs-giant.fth', find('MGTOUCH'), bridge('MGCONTACT') + giantMeets +
       'CODE MGTOUCH\n  tya\n  .rep 4\n  asl a\n  .end\n  jsr MGIANT_NEAR\n  bcc out\n  jmp MGCONTACT\nout: rts\nEND-CODE\n');
     edit(F + 'mobs-giant.fth', '  jmp MGHOST_HIT\n', '  jmp MGCONTACT\n');
-    edit('forth/mobs.sh', 'MOBS_ONE MOBS_MAKE MTABLES', 'MOBS_ONE MOBS_MAKE MGHOST_MEETS MGIANT_MEETS MTABLES');
+    edit('forth/creatures.fth', '$1FFA DOOR MOBS_MAKE', '$1FF4 DOOR MGIANT_MEETS\n$1FF7 DOOR MGHOST_MEETS\n$1FFA DOOR MOBS_MAKE');
     const shop = read(path.join(dir, F + 'mobs-shop.fth'));
     edit(F + 'mobs-shop.fth', find('MKTOUCH'), bridge('MKCONTACT') + word(shop, 'MKTOUCH')
       .replace('jmp MBLOW', 'jmp MOBS_HIT').replace('jmp MAWAY', 'jmp $DFE8'));
@@ -66,6 +64,7 @@ END-CODE
       '  jmp CCONTACT\nfar: rts\nEND-CODE'));
   }
   if (ours === 'game') {
+    edit('forth/creatures.fth', '$1FB5 DOOR MKTOUCH', '$1FAC LIMIT             \\ FX_LAVA_KEEPER: forks() of compiler/area-beasts.js\n$1FB5 DOOR MKTOUCH');
     edit(F + 'mobs-shop.fth', /cw: lda MSTAT,x[^]*?  sec\n  rts\n/,
       'cw: jmp MCV_BLOW\n');
     edit(F + 'mobs-shop.fth', find('BLOW_CAVE'), match =>

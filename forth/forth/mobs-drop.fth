@@ -2,47 +2,6 @@
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ mobs-drop.fth: in the banks 17 and 23, what the big ones have in common: loot, larger random numbers, gaps, harder blows.
 HEX
-CODE MALLOC \ A = type: X = a free slot, cleared; carry clear if there is none. Shorter and slower than that of bank 16
-  sta MJ
-  ldx #63
-loop: ldy OTYPE,x
-  beq found
-  dex
-  bpl loop
-  clc
-  rts
-found: lda #<OTYPE
-  sta MP
-  lda #>OTYPE
-  sta MP+1
-  txa
-  pha
-  tay
-  ldx #24
-z: lda #0
-  sta (MP),y
-  clc
-  lda MP
-  adc #64
-  sta MP
-  bcc n
-  inc MP+1
-n: dex
-  bne z
-  pla
-  tax
-  lda MJ
-  sta OTYPE,x
-  lda #1
-  sta OHP,x
-  sta OFACE,x
-  lda #2
-  sta OSTATUS,x
-  lda #$FF
-  sta OSOURCE,x
-  sec
-  rts
-END-CODE
 CODE MROLLW \ A = low, Y = high byte of n: roll, MR = 0 .. n-1
   sta MQX
   sty MQX+1

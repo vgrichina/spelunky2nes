@@ -464,7 +464,6 @@ CODE MNEAR \ list the blocks off the grid that a move or a question of this step
   lda #0
   sta MNB
   ldy MUNAL
-  \ Olmec bounds begin
   lda $05E5             \ OLMEC_RASTER. Only the tall room maps the body helper.
   beq loop
   lda #$D9
@@ -474,7 +473,6 @@ CODE MNEAR \ list the blocks off the grid that a move or a question of this step
   stx $5115
   tya
   beq counted
-  \ Olmec bounds end
 loop: ldx MOFF-1,y
   lda H_BLOCKS,x       \ compare the low byte to supply the borrow into the high byte
   cmp MXL

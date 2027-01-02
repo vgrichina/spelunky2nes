@@ -18,7 +18,7 @@ SRC=$OUT/src
 mkdir -p "$SRC" "$OUT/art/window"
 sh forth/gen.sh
 export AREAS=all  # from here on the tables have the kinds and things of all areas
-FILES="forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/collide.fth forth/forth/items.fth forth/forth/hero-actions.fth forth/tools/cross.js forth/tools/asm.js forth/forth/hero.fth forth/mobs.sh forth/chr/font.chr forth/forth/sound.fth forth/forth/music.fth forth/vm/6502.hex
+FILES="forth/forth/core.fth forth/forth/lang.fth forth/forth/engine.fth forth/forth/objects.fth forth/forth/draw.fth forth/forth/collide.fth forth/forth/items.fth forth/forth/hero-actions.fth forth/tools/cross.js forth/tools/asm.js forth/forth/hero.fth forth/mobs.sh forth/creatures.fth forth/chr/font.chr forth/forth/sound.fth forth/forth/music.fth forth/vm/6502.hex
   compiler/sound-bank.js compiler/sound-render.js compiler/sound-catalog.js compiler/gml-tables.js compiler/kinds.js compiler/mobs-tables.js compiler/mobs-bank.js reference/hero-tables.js reference/world.js reference/hero.js reference/gml-hero.js reference/hero-map.js reference/creatures.js forth/tools/pack-frames.js player/apu.js
   forth/forth/light.fth forth/forth/light-hooks.fth forth/forth/room-light-banks.fth forth/tools/room-light.js forth/tools/behind.js"
 case "${1:-}" in
@@ -62,6 +62,8 @@ mkdir -p "$M"
 sed -e '/^cd /d' -e "s#^OUT=.*#OUT=$M#" -e "s#git show \"HEAD:./forth/forth/#cat \"$F/#" -e "s#\([ \"]\)forth/forth/#\1$F/#g" -e "s#\([ \"]\)forth/vm/#\1$SRC/forth/vm/#g" \
   -e "s#forth/tools/cross\.js#$SRC/forth/tools/cross.js#g" -e "s#\([ \"]\)compiler/#\1$SRC/compiler/#g" "$SRC/forth/mobs.sh" > "$M/make.sh"
 grep -v '^#' "$M/make.sh" | grep -q 'git \|"HEAD' && { echo "forth/mobs.sh has changed: see its use in forth/game.sh"; exit 1; }
+sed -i '' "s#forth/creatures.fth#$M/creatures.fth#g" "$M/make.sh"
+sed -e "s#INCLUDE forth/forth/#INCLUDE $F/#" -e "s#INCLUDE build/mobs/#INCLUDE $M/#" "$SRC/forth/creatures.fth" > "$M/creatures.fth"
 sh "$M/make.sh"
 node compiler/game-link.js "$SRC" "$OUT"
 node compiler/area-beasts.js revive "$OUT"
