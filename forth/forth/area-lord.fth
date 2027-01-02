@@ -39,6 +39,12 @@ END-CODE
 CODE AFLYHITS \ the fly in slot MSGY meets the creature in slot X
   .fast FLY-HITS flyhits.fth rts   \ the rule: forth/stitch/flyhits.fth
 END-CODE
+CODE ASEEN \ 2C-2F = the fly's place, rounded; its 256ths of y are in MTIME
+  .fast SEEN-FLY r3-areas-ufo.fth rts
+END-CODE
+CODE AFLIES \ y by its speed
+  .fast GLIDE-FLY r3-areas-ufo.fth rts
+END-CODE
 CODE FLY_AWAY
   .fast FLY-IN-VIEW r3-areas-lord.fth lda MROW
   lsr a

@@ -73,7 +73,7 @@ INLINE VALID-KEEPER? -F
 NES: lda OHP,x | beq no | cmp #128 | lt
 GBC: -
 INLINE WANTED-LEVEL -A
-NES: lda MTHIEF | cmp #1 | lda #2 | adc #0
+NES: lda MTHIEF | cmp #1 | adc #2
 GBC: -
 CALLED MAKE-ANGRY
 : MAKE-ANGRY

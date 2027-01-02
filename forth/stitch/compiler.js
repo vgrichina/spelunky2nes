@@ -19,17 +19,26 @@ function parse(source) {
   const inline = new Map();
   source = source.replace(/^INLINE (\S+) (\S*)-(\S*).*\nNES: (.*)\nGBC: (.*)$/gm, (_, name, args, res, nes, gbc) => { inline.set(name, { args, res, nes: nes.split('|').map(s => s.trim()), gbc: gbc.split('|').map(s => s.trim()) }); return ''; });
   const tokens = source.split('\n').flatMap(l => l.replace(/(^|\s)\\(\s.*)?$/, '').replace(/(^|\s)\(\s[^)]*\)/g, ' ').trim().split(/\s+/).filter(Boolean));
-  const words = new Map(), names = new Map(), fields = [], called = new Set(), answers = new Set(); let at = 0, base = 10;
+  const words = new Map(), names = new Map(), fields = [], called = new Set(), answers = new Set(); let at = 0, base = 10, again = 0;
   const number = t => { const m = /^(-?)(\$?)([0-9A-Fa-f]+)$/.exec(t), b = m?.[2] ? 16 : base; return m && (b === 16 || !/[A-F]/i.test(m[3])) ? (m[1] ? -1 : 1) * parseInt(m[3], b) & 65535 : undefined; };
+  // As everywhere in Forth, a word keeps what a name meant when it was defined: a later file may declare the name with another size
+  const declare = (name, ref) => {
+    const old = names.get(name)?.ref;
+    if (old && old.length !== ref.length) {
+      const kept = name + "'" + ++again; names.set(kept, { ref: old });
+      for (const w of words.values()) { const body = w.body ?? w; body.forEach((x, i) => { if (x === name) body[i] = kept; }); }
+    }
+    names.set(name, { ref });
+  };
   for (let t; (t = tokens[at++]) !== undefined;) {
     if (t === ':') { const name = tokens[at++], body = []; while ((t = tokens[at++]) !== ';') { if (t === undefined) throw Error('no ; in ' + name); { const n = names.has(t) || words.has(t) ? undefined : number(t); if (SHORT[t]) body.push(...SHORT[t].split(' ')); else body.push(n === undefined ? t : '' + n); } } words.set(name, body); }
     else if (t === 'HEX' || t === 'DECIMAL') base = t === 'HEX' ? 16 : 10;
     else if (/^([BW](FIELD|VAR)|RFIELD|VARIABLE)$/.test(t)) {
       const name = tokens[at++], k = t === 'RFIELD' ? 'r' : t.endsWith('FIELD') ? 'f' : 'v', leaf = /^[BR]/.test(t) ? [{ k, name }] : [{ k, name: name + '_L' }, { k, name: name + '_H' }];
       words.delete(name); if (inline.has(name) || SHORT[name] || /^(MIN|MAX|DUP|DROP|SWAP|OVER|AND|OR|XOR)$/.test(name)) throw Error(name + ' is a word already');
-      names.set(name, { ref: leaf }); if (k === 'f') fields.push(...leaf.map(l => l.name));
+      declare(name, leaf); if (k === 'f') fields.push(...leaf.map(l => l.name));
     } else if (t === 'PRIM') { const name = tokens[at++], sig = tokens[at++]; names.set(name, { prim: name, args: sig.split('-')[0], out: sig.split('-')[1] }); }   // PRIM SOLID? WW-B
-    else if (t === 'PAIR') { const name = tokens[at++]; names.set(name, { ref: [tokens[at++], tokens[at++]].flatMap(n => names.get(n)?.ref ?? (() => { throw Error('PAIR of an unknown ' + n); })()) }); }   // two bytes as a word
+    else if (t === 'PAIR') { const name = tokens[at++]; declare(name, [tokens[at++], tokens[at++]].flatMap(n => names.get(n)?.ref ?? (() => { throw Error('PAIR of an unknown ' + n); })())); }   // two bytes as a word
     else if (t === 'CALLED') called.add(tokens[at++]);
     else if (t === 'CALLED?') { called.add(tokens[at]); answers.add(tokens[at++]); }   // it leaves one truth value
     else throw Error('unexpected ' + t);
