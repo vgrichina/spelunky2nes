@@ -156,8 +156,8 @@ CODE ITEM-PRICE ( slot -- price-lo price-hi ) \ of a thing or the damsel, 0 = no
   jmp IG_SHOP_CALL
 END-CODE
 CODE SHOP-INIT
-  ldy #$FC
-  lda #$9B
+  ldy #$96
+  lda #$FC
   jmp IG_FAR
 END-CODE
 CODE ARMS-USE ( -- ) \ B is pressed, a weapon is in his hands

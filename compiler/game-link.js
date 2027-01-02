@@ -213,9 +213,7 @@ if (marks.some((m, i) => m < 0 || (i && m <= marks[i - 1]))) throw Error('game-l
 // words that hand over numbers in A stay on one side with those that call them: a call into another bank loses A
 let scales = '';
 ['item-clock', 'item-motion', 'item-motion-bank', 'item-lifecycle-basic', 'item-lifecycle'].forEach((f, i) => write(f + '.fth', (i ? 'HEX\n' : '') + (i === 2 ? scales : '') + items.slice(marks[i - 1] ?? 0, marks[i]).replace(/^CODE ITEM_SCALE_[XY]\b[^]*?^END-CODE\n/gm, t => { scales += t; return ''; })));
-const call = read('forth/forth/item-call.fth'), call2 = call.replace(/^CODE (IG_MOVE_NATIVE|ITEM-GAME-INIT)\b[^]*?^END-CODE\n/gm, '');   // the game calls IG-INIT where it lies
-if (call2.split('END-CODE').length !== call.split('END-CODE').length - 2 || scales.split('END-CODE').length !== 3) throw Error('game-link: item-call.fth or items.fth has changed');
-write('item-call.fth', call2);
+if (scales.split('END-CODE').length !== 3) throw Error('game-link: items.fth has changed');
 const move = 'CODE IG_MOVE_NATIVE \\ X = slot, A = contact bits; all of it is in this bank\n  jmp ITEM_MOTION\nEND-CODE\n';
 
 // what the game must hear from the items: a thrown one that hits a creature, treasure for the count after the level, sounds; and only what lies
@@ -226,7 +224,6 @@ hook('mobs-call.fth', ['CODE CREATURE_HIT ', 'CODE CREATURE_HIT_BODY '],
   ['done: lda $702E', 'done: lda CONTACT_HEAD\n  beq swept\n  lda #$FC\n  jsr MOBS_BANK\n  jsr $DFD0\nswept: lda $702E']);
 const finds = fs.readFileSync(path.join(out, 'mobs/mobs-boxes.fth'), 'latin1');   // the boxes of the creatures, as MFINDS of mobs-shop.fth has them
 const hits = ['FX', 'FY', 'FW', 'FH'].map(n => { const t = new RegExp(`^CODE ${n}\n[^]*?^END-CODE\n`, 'm').exec(finds); if (!t) throw Error('game-link: no table ' + n); return t[0].replace(n, 'HIT_' + n).replace(/\.byte \S+/, '.byte ' + { FX: 4, FY: 16, FW: 15, FH: 15 }[n]); }).join('') + fs.readFileSync('forth/forth/game-hits.fth', 'latin1');
-hook('item-call.fth', ['CODE SHOP-INIT\n  ldy #$FC\n  lda #$9B\n', 'CODE SHOP-INIT\n  ldy #$96\n  lda #$FC\n']);   // once in a level: bank 124 has room
 
 // MFINDS can only accept origins inside these bounds, expressed modulo 256.
 const hitBoxes = Object.fromEntries(['FX', 'FY', 'FW', 'FH'].map(name => {
