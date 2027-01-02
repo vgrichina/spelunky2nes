@@ -88,3 +88,5 @@ the files above come first. Without creature fields and calls it keeps its value
 
 It works only if both words are used somewhere (a release build leaves out the others) and nothing needs A in between: the header
 before each word is the bytes `05 00`, which the 6502 runs as `ora $00`. A, N and Z change; X, Y, carry and V stay.
+
+Assembler can call a `:` or `LIST:` word with `jsr NAME` or `jmp NAME` if its name has only letters, digits and `_`. X is the data stack pointer there, as in every call of Forth; A and Y do not survive.

@@ -801,19 +801,17 @@ backdrop: jsr same
   sta PTR+1
   lda #>LIGHT_CODE_DST
   sta DEST+1
-  lda #0
-  sta PTR
-  sta DEST
   ldx #4
-  lda #LIGHT_DATA
-  jmp L_COPY_TABLES
+  ldy #LIGHT_DATA
+  bne copy            \ LIGHT_DATA is a ROM bank
 done: rts
 same: sta PTR+1
   sta DEST+1
-  lda #0
+  ldy DATA_BANK
+copy: lda #0
   sta PTR
   sta DEST
-  lda DATA_BANK
+  tya
   jmp L_COPY_TABLES
 END-CODE
 CODE LIT_BEGIN \ door: a dark level, or a level gets dark. The picture is off, the camera at its place

@@ -132,47 +132,18 @@ next: dec BG_LIMIT
   sta (PTR),y
   rts
 END-CODE
+C000 CONSTANT BG_ATTR_PROGRAM
+C800 CONSTANT BG_TILE_PROGRAM
 CODE BG_RESET_IMPL
   lda MAPPER_BANK
   pha
   lda #3
   sta MAPPER_BANK
   sta $5116
-  lda #0
-  sta PTR
-  sta BG_ATTR_END
-  lda #$C0
-  sta PTR+1
-  sta BG_ATTR_END+1
-  lda #112
-  sta BG_LIMIT
-  jsr BG_INIT_PROGRAM
-  lda #0
-  sta PTR
-  sta BG_TILE_END
-  lda #$C8
-  sta PTR+1
-  sta BG_TILE_END+1
-  lda #200
-  sta BG_LIMIT
-  jsr BG_INIT_PROGRAM
-  ldy #0
-  lda #$60
-  sta $C000
-  sta $C800
-  pla
+  .fast INIT-PROGRAMS whole-olmec-overlay.fth pla
   sta MAPPER_BANK
   sta $5116
-  lda #0
-  sta BG_STATE
-  sta BG_OLD_W
-  sta BG_OLD_H
-  sta BG_ERR
-  sta BG_PREPARED
-  sta BG_BUILD_MODE
-  lda #1
-  sta BG_FORCE
-  rts
+  .fast RESET-OVERLAY whole-olmec-overlay.fth rts
 END-CODE
 
 \ Clip once per row and cache its physical nametable address.
@@ -786,13 +757,7 @@ col2: lda PEND
 changed_row:
   \ Clip the entire row once. Pointers start at its first visible tile,
   \ so even a partial row uses the same contiguous decoder and copier.
-  lda CTILE
-  clc
-  adc #1
-  cmp BG_NEW_COL
-  bcs left
-  lda BG_NEW_COL
-left: sta BG_COL
+  .fast NEW-ROW-LEFT whole-olmec-overlay.fth lda BG_COL
   sec
   sbc BG_NEW_COL
   cmp BG_NEW_W
@@ -802,23 +767,8 @@ left: sta BG_COL
   clc
   adc BG_NEW_W
   sta BG_COLS_LEFT
-  lda CTILE
-  clc
-  adc #33
-  cmp BG_COLS_LEFT
-  bcs maplimit
-  sta BG_COLS_LEFT
-maplimit: lda COLS
-  asl a
-  cmp BG_COLS_LEFT
-  bcs endclip
-  sta BG_COLS_LEFT
-endclip: lda BG_COLS_LEFT
-  sec
-  sbc BG_COL
+  jsr clip_right
   bcc skip_new_row
-  beq skip_new_row
-  sta BG_COLS_LEFT
   jsr BG_ROW_POINTERS
   inc BG_RECORD_MODE
   \ Complete changed rows walk packed phases using the record index
@@ -858,14 +808,8 @@ fastlow: and #15
 append_new: jsr BG_APPEND_ROW
   lda BG_ERR
   bne failed
-skip_new_row: lda BG_ENTRY
-  clc
-  adc BG_NEW_W
-  sta BG_ENTRY
-  bcc next_new_row
-  inc BG_ENTRY+1
-next_new_row: inc BG_ROW
-  dec BG_ROWS_LEFT
+skip_new_row:
+  .fast ADVANCE-NEW-ROW whole-olmec-overlay.fth lda BG_ROWS_LEFT
   beq begin_restore
   lda BG_COUNT
   cmp BG_TARGET_COUNT
@@ -911,34 +855,12 @@ oldrow: lda #0
 scan_old_row:
   jsr BG_ROW_VISIBLE
   bcc next_old_row
-  lda CTILE
-  clc
-  adc #1
-  cmp BG_OLD_COL
-  bcs oldleft
-  lda BG_OLD_COL
-oldleft: sta BG_COL
-  lda BG_OLD_COL
+  .fast OLD-ROW-LEFT whole-olmec-overlay.fth lda BG_OLD_COL
   clc
   adc BG_OLD_W
   sta BG_COLS_LEFT
-  lda CTILE
-  clc
-  adc #33
-  cmp BG_COLS_LEFT
-  bcs oldmaplimit
-  sta BG_COLS_LEFT
-oldmaplimit: lda COLS
-  asl a
-  cmp BG_COLS_LEFT
-  bcs oldendclip
-  sta BG_COLS_LEFT
-oldendclip: lda BG_COLS_LEFT
-  sec
-  sbc BG_COL
+  jsr clip_right
   bcc next_old_row
-  beq next_old_row
-  sta BG_COLS_LEFT
   lda BG_OLD_W
   cmp #1
   beq oldtile
@@ -1011,6 +933,16 @@ finish: lda #3
   lda #1
   sta BG_PREPARED
 done: rts
+clip_right:
+  .fast CLIP-RIGHT whole-olmec-overlay.fth lda BG_COLS_LEFT
+  sec
+  sbc BG_COL
+  bcc empty_row
+  beq empty_row
+  sta BG_COLS_LEFT
+  rts
+empty_row: clc
+  rts
 END-CODE
 
 \ Prepare a transfer transaction, without publishing it. Caller must have
@@ -1042,17 +974,7 @@ CODE BG_BEGIN_IMPL ( x y -- ok )
   lda #3
   sta MAPPER_BANK
   sta $5116
-  lda BG_TEMP
-  sta BG_X
-  lda BG_TEMP+1
-  sta BG_X+1
-  lda BG_TEMP2
-  sta BG_Y
-  lda BG_TEMP2+1
-  sta BG_Y+1
-  lda #0
-  sta BG_SAME
-  lda BG_FORCE
+  .fast POSITION-OVERLAY whole-olmec-overlay.fth lda BG_FORCE
   bne changed
   lda BG_OLD_W
   beq changed
@@ -1089,47 +1011,11 @@ changed:
   sta PTR+1
   lda #$A9
   sta (PTR),y
-  lda #0
-  sta BG_COUNT
-  sta BG_WRITES
-  sta BG_ERR
-  sta BG_ATTR_END
-  sta BG_TILE_END
-  lda #$C0
-  sta BG_ATTR_END+1
-  lda #$C8
-  sta BG_TILE_END+1
-  lda BG_MAP_BANK
+  .fast RESET-PROGRAM-POINTERS whole-olmec-overlay.fth lda BG_MAP_BANK
   sta MAPPER_BANK
   sta $5116
   jsr BG_PHASE
-  lda BG_NEW_W
-  cmp #10
-  bcs invalid
-  cmp #0
-  beq invalid
-  lda BG_NEW_H
-  cmp #10
-  bcs invalid
-  cmp #0
-  beq invalid
-  sta BG_ROWS_LEFT
-  lda BG_NEW_ROW
-  sta BG_ROW
-  lda #1
-  sta BG_BUILD_MODE
-  bne restore_bank
-invalid: lda #1
-  sta BG_ERR
-  lda #0
-  sta BG_BUILD_MODE
-  lda #3
-  sta MAPPER_BANK
-  sta $5116
-  lda #$60
-  sta $C000
-  sta $C800
-restore_bank: lda BG_SAVE_BANK
+  .fast ACCEPT-PHASE whole-olmec-overlay.fth lda BG_SAVE_BANK
   sta MAPPER_BANK
   sta $5116
   ldx BG_SAVE_X
@@ -1142,6 +1028,14 @@ answer: inx
   inx
   sta 0,x
   sta 1,x
+  rts
+reject_phase:
+  lda #3
+  sta MAPPER_BANK
+  sta $5116
+  lda #$60
+  sta $C000
+  sta $C800
   rts
 END-CODE
 
@@ -1190,16 +1084,14 @@ CODE BG_ARM_IMPL ( -- ok )
   cmp #0
   beq none
   lda #156
-  sta BG_TEMP2
+  bne writes
+none: lda #200
+writes: sta BG_TEMP2
   lda #112
   bne count
 two: lda #100
   sta BG_TEMP2
   lda #56
-  bne count
-none: lda #200
-  sta BG_TEMP2
-  lda #112
 count: cmp BG_COUNT
   bcc no
   lda BG_TEMP2

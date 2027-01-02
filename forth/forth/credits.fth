@@ -115,13 +115,9 @@ CODE CARAVAN_WALKS
   ldx #1
   jmp EN_WALK
 END-CODE
-CODE CREDIT_STEP
-  .fast CREDIT-STEP credit.fth rts   \ the rule: forth/stitch/credit.fth
-END-CODE
 CODE EN_CREDITSTEP
   stx TL_X
-  jsr CREDIT_STEP
-  ldx TL_X
+  .fast CREDIT-STEP credit.fth ldx TL_X
   rts
 END-CODE
 CODE EN_SPLITS \ by day the hills from line 112 on, by day and by night the sand from 188 on at places of their own
@@ -184,10 +180,7 @@ put: jmp EN_PUT
 next: rts
 high: .byte 144 128
 END-CODE
-CODE EN_CROWD ( turn -- ) \ camel, caravan, plants: too many for a line, so in every other picture the other way round
-  jsr EN_FRESH
-  ldx EN_NT
-  jsr EN_ANIMAL
+CODE CR_SHOW_PLANTS
   ldx #16              \ plants in the middle: with more than 16 on a line it is they who lose
 p: lda CR_PLANT,x
   beq next
@@ -212,13 +205,13 @@ day: tay
   ldx EN_KX
 next: dex
   bpl p
-  lda EN_NT
-  eor #1
-  tax
-  jsr EN_ANIMAL
-  jmp EN_HIDE
+  rts
 high: .byte 176 64
 which: .byte EN_SHRUB EN_PALM EN_SHRUBNIGHT EN_PALMNIGHT
+END-CODE
+CODE EN_CROWD ( turn -- )
+  jsr EN_FRESH
+  .fast SHOW-CROWD whole-screens-credits.fth jmp EN_HIDE
 END-CODE
 CODE CR_TILES ( tile odd attr -- ) \ fill a line with two tiles in turn
   ldy #30
@@ -346,7 +339,7 @@ END-CODE
   ELSE DROP THEN ;
 : CR-SKY ( line -- ) DUP EN_SKY EN_TITLE ;
 
-CODE CR_DAY_HILLS ( address -- )
+CODE CR_DAY_TILES ( address -- )
   lda 0,x
   sta PTR
   lda 1,x
@@ -358,8 +351,6 @@ CODE CR_DAY_HILLS ( address -- )
   ldx #0
 d: lda (PTR),y
   sta TL_ROW,x
-  lda #EN_DAYHILLS_EX
-  sta TL_ROW+32,x
   iny
   inx
   cpx #32
@@ -367,61 +358,33 @@ d: lda (PTR),y
   ldx TL_X
   rts
 END-CODE
-CODE CR_NIGHT_HILLS ( address -- )
-  lda 0,x
-  sta PTR
-  lda 1,x
-  sta PTR+1
-  inx
-  inx
-  ldy #63
-n: lda (PTR),y
-  sta TL_ROW,y
-  dey
-  bpl n
-  rts
-END-CODE
-: CR-SAND ( address attr -- )
+LIST: CR_DAY_HILLS ( address -- )
+  CR_DAY_TILES DEST @ >R EN_DAYHILLS_EX TL_ROW 20 + 20 TL_FILL R> DEST ! ;
+LIST: CR_NIGHT_HILLS ( address -- )
+  DEST @ >R TL_ROW 40 TL_COPY R> DEST ! ;
+LIST: CR-SAND ( address attr -- )
   >R DUP C@ SWAP 1+ C@ R> CR_TILES ;
-: CR-DAY-LAND ( row half -- )
+LIST: CR-DAY-LAND ( row half -- )
   OVER A U< IF 20 * SWAP 30 * + EN_DAYHILLS + CR_DAY_HILLS
   ELSE DROP A - DUP + EN_DAYSAND + EN_DAYSAND_EX CR-SAND THEN ;
-: CR-NIGHT-LAND ( row -- )
+LIST: CR-NIGHT-LAND ( row -- )
   DUP 9 U< IF 40 * EN_NIGHTHILLS + CR_NIGHT_HILLS
   ELSE 9 - DUP + EN_NIGHTSAND + EN_NIGHTSAND_EX CR-SAND THEN ;
-: EN_LAND ( line half -- )
+LIST: EN_LAND ( line half -- )
   OVER EN_LINE C! SWAP EN_LINEAT
   DUP DUP + DUP + LN_SENDS B + DUP C@ ROT OR SWAP C!
   EN_DATA EN_LINE C@ E - SWAP
   EN_NIGHT C@ IF DROP CR-NIGHT-LAND ELSE CR-DAY-LAND THEN EN_BACK ;
-CODE CR_PALETTE ( address -- ) \ copy the sky palette while the screen is off
-  lda PTR
-  pha
-  lda PTR+1
-  pha
-  lda 0,x
-  sta PTR
-  lda 1,x
-  sta PTR+1
-  inx
-  inx
-  ldy #31
-l: lda (PTR),y
-  sta TL_PAL,y
-  dey
-  bpl l
-  pla
-  sta PTR+1
-  pla
-  sta PTR
-  rts
-END-CODE
-: EN_SKYCOLOURS
+LIST: CR_PALETTE ( address -- ) \ copy the sky palette with the screen off
+  PTR @ >R DEST @ >R
+  TL_PAL 20 TL_COPY
+  R> DEST ! R> PTR ! ;
+LIST: EN_SKYCOLOURS
   EN_DATA EN_NIGHT C@ IF EN_NIGHTPAL ELSE EN_DAYPAL THEN CR_PALETTE EN_BACK ;
 
 : CR-WRITE
   CR_ROWS C@ TL_ROWGO C@ 0= AND IF CR_ROWS C@ DUP CR-SKY 1 TL_ROWGO C! 1 + DUP E = IF DROP 0 THEN CR_ROWS C! THEN EN_SPLITS ;
-: CR-BEGIN
+LIST: CR-BEGIN
   EN_CLEAR 0 EN_NEXT C! 0 EN_SONG C! EN_TILES EN_NIGHT C@ IF 0 ELSE 44 THEN 5105 C! EN_SKYCOLOURS
   0 BEGIN DUP CR-SKY LN_NOW 1 + DUP E = UNTIL
   BEGIN DUP 0 EN_LAND LN_NOW EN_NIGHT C@ 0= IF DUP 1 EN_LAND LN_NOW THEN 1 + DUP 1E = UNTIL DROP EN_CORNER

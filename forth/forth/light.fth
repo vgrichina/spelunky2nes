@@ -1331,52 +1331,40 @@ CODE L_VIEW
   lda CAMX
   ldy CAMX+1
   jsr L_DIV8
+  tay
   cmp CTILE
-  bcs right
-  clc
-  adc #33
-  cmp #84
-  bcc r1
-  lda #84
-r1: sta L_RIGHT
+  bcs left
   lda CTILE
+  bcc leftready
+left: ldy CTILE
+leftready:
   clc
   adc #1
   sta L_LEFT
-  jmp vertical
-right: clc
-  adc #1
-  sta L_LEFT
-  lda CTILE
+  tya
   clc
   adc #33
   cmp #84
-  bcc r2
+  bcc right
   lda #84
-r2: sta L_RIGHT
-vertical:
+right: sta L_RIGHT
   lda CAMY
   ldy CAMY+1
   jsr L_DIV8
+  tay
   cmp RTILE
-  bcs down
+  bcs top
+  lda RTILE
+  bcc topready
+top: ldy RTILE
+topready: sta L_TOP
+  tya
   clc
   adc #27
   cmp #68
-  bcc b1
+  bcc bottom
   lda #68
-b1: sta L_BOTTOM
-  lda RTILE
-  sta L_TOP
-  rts
-down: sta L_TOP
-  lda RTILE
-  clc
-  adc #27
-  cmp #68
-  bcc b2
-  lda #68
-b2: sta L_BOTTOM
+bottom: sta L_BOTTOM
   rts
 END-CODE
 
@@ -1687,58 +1675,43 @@ source:
 unsupported: rts
 END-CODE
 
-CODE LIGHT-SOURCE ( col row shape slot -- ok )
+CODE L_SOURCE_ROWS ( -- tile-rows )
   lda COLS
   cmp #42
   bne invalid
   lda ROWS
   cmp #34
   bne invalid
-  lda 1,x
-  ora 3,x
-  ora 5,x
-  ora 7,x
-  bne invalid
-  lda 0,x
-  cmp #3
-  bcs invalid
-  lda 6,x
-  cmp #84
-  bcs invalid
-  lda 4,x
-  cmp #68
-  bcs invalid
-  lda 0,x
-  beq hero
-  lda 2,x
-  cmp #5
-  bcs invalid
-  bcc valid
-hero: lda 2,x
-  cmp #10
-  bcs invalid
-valid:
-  lda 0,x
+  lda ROWS
   asl a
-  adc 0,x
-  tay
-  lda 6,x
-  sta L_WANTED,y
-  lda 4,x
-  sta L_WANTED+1,y
-  lda 2,x
-  sta L_WANTED+2,y
-  lda #255
   bne result
 invalid: lda #0
 result:
-  .rep 6
-  inx
-  .end
+  dex
+  dex
   sta 0,x
+  lda #0
   sta 1,x
   rts
 END-CODE
+
+LIST: L-POINT? ( col row rows -- ok ) U< SWAP 54 U< AND ;
+LIST: L-TRIPLE ( n -- 3n ) DUP DUP + + ;
+LIST: L-RECORD! ( col row radius addr -- )
+  >R ROT R@ C! SWAP R@ 1+ C! R> 2 + C! ;
+
+LIST: LIGHT-SOURCE ( col row shape slot -- ok )
+  L_SOURCE_ROWS >R
+  DUP 3 U< IF
+    OVER OVER IF 5 ELSE A THEN U< IF
+      R> SWAP >R SWAP >R
+      >R 2DUP R> L-POINT? IF
+        R> R> L-TRIPLE L_WANTED + L-RECORD! -1 EXIT
+      THEN
+      R> R> 2DROP 2DROP 0 EXIT
+    THEN
+  THEN
+  R> DROP 2DROP 2DROP 0 ;
 
 CODE LIGHT-HERO-RADIUS ( distance state -- shape )
   lda 0,x
@@ -1777,75 +1750,18 @@ result:
 END-CODE
 
 \ Initial lamp: full radius, under the loading curtain only.
-CODE LIGHT-LAMP ( col row -- slot )
-  lda COLS
-  cmp #42
-  bne bad
-  lda ROWS
-  cmp #34
-  bne bad
-  lda L_ENABLED
-  bne bad
-  lda 1,x
-  ora 3,x
-  bne bad
-  lda 0,x
-  cmp #68
-  bcs bad
-  lda 2,x
-  cmp #84
-  bcs bad
-  lda L_LAMP_COUNT
-  cmp #16
-  bcs bad
-  asl a
-  adc L_LAMP_COUNT
-  tay
-  lda 2,x
-  sta L_LAMPS,y
-  lda 0,x
-  sta L_LAMPS+1,y
-  lda #12
-  sta L_LAMPS+2,y
-  lda L_LAMP_COUNT
-  inc L_LAMP_COUNT
-  ldy #0
-  beq result
-bad: lda #255
-  tay
-result:
-  inx
-  inx
-  sta 0,x
-  sty 1,x
+LIST: LIGHT-LAMP ( col row -- slot )
+  2DUP L_SOURCE_ROWS L-POINT? 0= L_ENABLED C@ OR IF 2DROP -1 EXIT THEN
+  L_LAMP_COUNT C@ DUP 10 U< 0= IF DROP 2DROP -1 EXIT THEN
+  L-TRIPLE L_LAMPS + C SWAP L-RECORD!
+  L_LAMP_COUNT C@ DUP 1+ L_LAMP_COUNT C! ;
+
+CODE L_SAVE_STACK ( -- )
+  stx L_SAVED_X
   rts
 END-CODE
 
-\ Set down a moving flare/lamp. It grows static rings at the desired
-\ centre. The moving disc is held until the static lamp is full.
-\ Returns static slot or FFFF; use LIGHT-REMOVE when picked up/burnt.
-CODE LIGHT-SETTLE ( moving-slot -- lamp-slot )
-  stx L_SAVED_X
-  lda L_ENABLED
-  beq bad
-  lda 1,x
-  bne bad
-  lda 0,x
-  beq bad
-  cmp #3
-  bcs bad
-  tay
-  lda L_SETTLED,y
-  cmp #255
-  bne bad
-  lda 0,x
-  asl a
-  adc 0,x
-  tay
-  lda L_WANTED,y
-  sta L_TEST_X
-  lda L_WANTED+1,y
-  sta L_TEST_Y
+CODE L_FREE_LAMP ( -- slot )
   lda #0
   sta L_TEST_SLOT
   ldy #0
@@ -1870,80 +1786,50 @@ occupied:
   bne scan
 append:
   cmp #16
-  bcs badrestore
+  bcs bad
   inc L_LAMP_COUNT
   lda L_LAMP_COUNT
   asl a
   adc L_LAMP_COUNT
   sta L_TEST_N
 found:
-  ldx L_TEST_SLOT
-  lda L_TEST_X
-  sta L_LAMPS,y
-  lda L_TEST_Y
-  sta L_LAMPS+1,y
-  lda #0
-  sta L_LAMPS+2,y
-  lda #12
-  sta L_LAMP_TARGET,x
-  lda #1
-  sta L_STATIC_PENDING
-  ldx L_SAVED_X
-  \ stack pointer saved explicitly below, not shared with an update
-  jmp result_setup
-badrestore:
-  ldx L_SAVED_X
+  lda L_TEST_SLOT
+  ldy #0
+  beq result
 bad:
   lda #255
-  sta 0,x
-  sta 1,x
-  rts
-result_setup:
-  lda 0,x
-  ldy L_TEST_SLOT
-  sta L_LAMP_LINK,y
   tay
-  lda L_TEST_SLOT
-  sta L_SETTLED,y
+result:
+  ldx L_SAVED_X
+  dex
+  dex
   sta 0,x
-  lda #0
-  sta 1,x
+  sty 1,x
   rts
 END-CODE
 
+\ Hold the moving disc until the lamp finishes growing.
+LIST: LIGHT-SETTLE ( moving-slot -- lamp-slot )
+  L_SAVE_STACK
+  L_ENABLED C@ 0= IF DROP -1 EXIT THEN
+  DUP 1- 2 U< 0= IF DROP -1 EXIT THEN
+  DUP L_SETTLED + C@ FF = 0= IF DROP -1 EXIT THEN
+  DUP L-TRIPLE L_WANTED + DUP C@ L_TEST_X C! 1+ C@ L_TEST_Y C!
+  L_FREE_LAMP DUP FFFF = IF NIP EXIT THEN
+  DUP >R L_TEST_X C@ L_TEST_Y C@ 0 R@ L-TRIPLE L_LAMPS + L-RECORD!
+  C R@ L_LAMP_TARGET + C!  1 L_STATIC_PENDING C!
+  OVER SWAP L_LAMP_LINK + C!
+  L_SETTLED + R@ SWAP C! R> ;
+
 \ Request removal, including a lamp whose current ring is growing.
 \ The current ring completes and then outer rings are cleared.
-CODE LIGHT-REMOVE ( slot -- ok )
-  lda L_ENABLED
-  beq bad
-  lda 1,x
-  bne bad
-  lda 0,x
-  cmp L_LAMP_COUNT
-  bcs bad
-  tay
-  lda L_LAMP_TARGET,y
-  beq bad
-  lda #0
-  sta L_LAMP_TARGET,y
-  lda #1
-  sta L_STATIC_PENDING
-  lda L_LAMP_LINK,y
-  cmp #255
-  beq result
-  tay
-  lda #255
-  sta L_SETTLED,y
-  ldy 0,x
-  sta L_LAMP_LINK,y
-result: lda #255
-  bne store
-bad: lda #0
-store:
-  sta 0,x
-  sta 1,x
-  rts
-END-CODE
+LIST: LIGHT-REMOVE ( slot -- ok )
+  L_ENABLED C@ 0= IF DROP 0 EXIT THEN
+  DUP L_LAMP_COUNT C@ U< 0= IF DROP 0 EXIT THEN
+  DUP L_LAMP_TARGET + DUP C@ 0= IF 2DROP 0 EXIT THEN
+  0 SWAP C!  1 L_STATIC_PENDING C!
+  L_LAMP_LINK + DUP C@ DUP FF = IF 2DROP -1 EXIT THEN
+  L_SETTLED + FF SWAP C!  FF SWAP C!  -1 ;
 
 : LIGHT-OFF 0 L_ENABLED C! ;
 CODE LIGHT-CLEAR-SOURCES

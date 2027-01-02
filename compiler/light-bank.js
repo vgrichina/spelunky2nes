@@ -17,7 +17,8 @@ const read = f => fs.readFileSync(f, 'latin1');
 const { assemble } = require(path.resolve(src, 'forth/tools/asm'));
 const { THING } = require('./things').romThings();
 const game = new Map(read(path.join(out, 'game.sym')).trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
-const words = text => [...text.matchAll(/^CODE (\S+)[^\n]*\n([^]*?)^END-CODE\n?/gm)].map(m => ({ name: m[1], text: m[0], body: m[2] }));
+// CODE words, and lists and colon words: those have no body for the assembler
+const words = text => [...text.matchAll(/^CODE (\S+)[^\n]*\n([^]*?)^END-CODE\n?|^(?:LIST:|:) (\S+)\s[^]*?(?<=\s);[ \t]*(?:\\[^\n]*)?(?:\n|$)/gm)].map(m => ({ name: m[1] ?? m[3], text: m[0], body: m[2] }));
 const hooks = read(at('light-hooks.fth')), engine = read(at('engine-light.fth')), light = read(at('light.fth')), own = read(F + 'game-light.fth');
 
 // --- the tables ---
@@ -60,7 +61,7 @@ for (let t = 0xEA; t < 0xEE; t++) put(0xD1C0 + t, 6);     // ropes: they are lon
 // --- the code ---
 const fixed = ['MOD30', 'SCROLL_REGS', 'PUT_COL', 'BACKDROP_TILE'];
 const copies = ['FETCH_TILE', 'LOAD_COL', 'LOAD_ROW', 'LOAD_COL2', 'LOAD_ROW2', 'STREAM', 'PREPARE_DIRTY', 'PREPARE_STAGE_DIRTY', 'INIT_SCREEN'];
-const drop = new Set([...Object.keys(PLACES), 'LIGHT_PUT', 'LIGHT_ENTER', 'LIGHT_LEAVE', 'LIGHT_LOAD_TABLES', 'LIGHT_COMMIT_DIRTY', 'LIGHT-SOURCE', 'LIGHT-HERO-RADIUS', 'LIGHT-LAMP', 'LIGHT-SETTLE', 'LIGHT-REMOVE', 'LIGHT_PREPARE']);
+const drop = new Set([...Object.keys(PLACES), 'LIGHT_PUT', 'LIGHT_ENTER', 'LIGHT_LEAVE', 'LIGHT_LOAD_TABLES', 'LIGHT_COMMIT_DIRTY', 'LIGHT-SOURCE', 'LIGHT-HERO-RADIUS', 'LIGHT-LAMP', 'LIGHT-SETTLE', 'LIGHT-REMOVE', 'LIGHT_PREPARE', 'LIGHT-OFF', 'L-POINT?', 'L-TRIPLE', 'L-RECORD!']);
 const keep = text => words(text).filter(w => !drop.has(w.name)).map(w => w.text).join('');
 const engineWords = words(engine), engineText = copies.map(n => (engineWords.find(w => w.name === n) ?? (() => { throw Error('no ' + n); })()).text).join('');
 const unused = "CODE L_STRIP_CLEAR \\ a strip without light: never here\n  rts\nEND-CODE\n";
@@ -74,7 +75,7 @@ change('  ldx L_CUR_SLOT\n  lda #0\n  sta L_PENDING,x\n  sta L_SCAN_DY\n', '  ld
 change('ldy L_BACKDROP_READY', 'ldy $DD80');
 // The bank is full: words that call nothing in it run from RAM, in holes between the tables.
 const HOLES = { GL_SLOT_COVER: 0xC520, GL_WAY: 0xC600, GL_DROP: 0xC660, GL_FREE: 0xC700, GL_ADD: 0xC748, L_BACKDROP_TILE: 0xC780, GL_GROW: 0xCC74, GL_TEMPLE: 0xD400, GL_SMASH_LIGHT: 0xD4A0 }, inRam = [];
-for (const n of Object.keys(HOLES)) { const w = words(body).find(w => w.name === n); if (!w) throw Error('no ' + n); inRam.push(w); change(w.text, ''); }
+for (const n of Object.keys(HOLES)) { const w = words(body).find(w => w.name === n); if (!w) throw Error('no ' + n); if (w.body === undefined || /^\s*\.fast\s/m.test(w.body)) throw Error(n + ' runs from RAM: only assembler there'); inRam.push(w); change(w.text, ''); }
 const made = new Set([...body.matchAll(/^(?:CODE|[0-9A-F]+ CONSTANT) (\S+)/gm)].map(m => m[1]));
 const numbers = [...own0].filter(([n]) => !made.has(n)), names = new Set((body + inRam.map(w => w.body).join('')).replace(/\\ .*$/gm, '').match(/[A-Za-z_]\w*/g));
 const consts = new Map([...numbers, ...Object.entries(PLACES), ...Object.entries(HOLES)]);
@@ -96,9 +97,12 @@ let link = read(path.join(src, 'forth/tools/cross.js')).replace(/^#!.*\n/, '');
 link = swap(link, "require('./asm')", `require(${JSON.stringify(path.resolve(src, 'forth/tools/asm'))})`);
 link = swap(link, 'const ORG = 0x8000, SIZE = 0x4000', 'const ORG = 0xA000, SIZE = 0x1FE8');
 link = swap(link, 'Buffer.alloc(0x8000)', 'Buffer.alloc(0x10000)');
-link = swap(link, "    cell(5);\n    if (w.kind === 'code')", "    w.xt -= 2;\n    if (w.kind === 'code')");   // no mark before the code: nothing here is called by its number
+link = swap(link, "    cell(5);\n    if (w.kind === 'code')", "    if (w.byNumber) cell(5); else w.xt -= 2;\n    if (w.kind === 'code')");   // a mark before the code only where a list calls it by its number
+link = swap(link, 'let interpreter = 0;', 'for (const w of words) if (isThreaded(w)) { w.byNumber = true; for (const s of w.steps) { const x = s.w ?? s.v; if (x?.kind) x.byNumber = true; } }\nlet interpreter = 0;');
+if (link.split("__dirname, '../stitch'").length !== 3) throw Error('cross.js has changed: stitch');
+link = link.replaceAll("__dirname, '../stitch'", JSON.stringify(path.resolve('forth/stitch')));
 fs.writeFileSync(at('link.js'), link);
-execFileSync(process.execPath, [at('link.js'), '--release', path.join(src, 'forth/vm/6502.hex'), path.join(out, 'vm.bin'), at('light.img'), at('all.fth')], { stdio: 'inherit' });
+execFileSync(process.execPath, [at('link.js'), '--release', path.join(src, 'forth/vm/6502.hex'), path.join(out, 'vm.bin'), at('light.img'), ...['core', 'lang'].map(n => path.resolve(F, n + '.fth')), at('all.fth')], { stdio: 'inherit' });
 const sym = new Map(read(at('light.sym')).trim().split('\n').map(l => [l.slice(5), parseInt(l, 16)]));
 for (const w of inRam) {
   const a = HOLES[w.name], bytes = Buffer.from(assemble(w.name, w.body.split('\n').map((l, i) => [l, i + 1]), a, n => consts.get(n) ?? sym.get(n)));

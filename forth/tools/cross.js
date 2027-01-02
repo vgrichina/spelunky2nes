@@ -285,6 +285,8 @@ const mark = (w, result = used) => {
   if (w.kind === 'code' && w.body) for (const n of names(w)) {
     if (dict.get(n)?.kind === 'code' || overlay && dict.get(n)?.kind === 'colon') mark(dict.get(n), result);
   }
+  // a Forth word that assembler calls; a label may have the name of one
+  if (w.kind === 'code' && w.body) for (const [l] of w.body) { const n = /\b(?:jsr|jmp)\s+([A-Za-z_]\w*\??)/.exec(l.replace(/(^|\s)\\(\s.*)?$/, ''))?.[1]; if (n && dict.get(n)?.kind === 'colon') mark(dict.get(n), result); }
 };
 [main, ...vectors].forEach(w => mark(w));
 if (overlay?.roots) for (const w of words) if (overlay.roots.includes(w.name) || w.immediate) mark(w);
@@ -355,7 +357,7 @@ function colonCode(w) {
   for (const [a, l] of fix) cellAt(a, labels.get(l));
   for (const [a, text] of texts) { img[a] = org(); img[a + 4] = org() >> 8; b(...Buffer.from(text, 'latin1')); }
 }
-const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.value : (w?.kind === 'code' || overlay && w?.kind === 'colon') ? xtOf(w) + 2 : undefined; };
+const lookup = n => { const w = dict.get(n); return w?.kind === 'const' ? w.value : (w?.kind === 'code' || w?.kind === 'colon') ? xtOf(w) + 2 : undefined; };
 // A threaded word: a way in for machine code, then the list. Its address in other lists is w.list
 function threadedCode(w) {
   const labels = new Map(), fix = [], texts = [];

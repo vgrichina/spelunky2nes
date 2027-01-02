@@ -624,6 +624,14 @@ next:
 done: rts
 END-CODE
 
+CODE L_DARK_COLUMN
+  lda #255
+  .rep 30
+  sta L_STRIP+I
+  .end
+  rts
+END-CODE
+
 \ Prepare a full physical row of OR masks. The first and fifth world
 \ bytes alias the same physical byte, so combine their visible bits.
 CODE LIGHT_ROW_MASK
@@ -684,10 +692,9 @@ group:
   dec L_COUNT
   bne group
   jmp movingrow
-rowdark: lda #255
-  .rep 32
-  sta L_STRIP+I
-  .end
+rowdark: jsr L_DARK_COLUMN
+  sta L_STRIP+30
+  sta L_STRIP+31
 movingrow: lda #0
   jsr L_MASK_CIRCLES
   pla
@@ -756,7 +763,7 @@ first:
   sta L_STRIP-30,x
   inx
   .end
-  jmp circles
+  rts
 partial: ldy #0
 loop: lda (LP),y
   and L_BIT
@@ -777,12 +784,8 @@ advance:
   inc LP+1
 next: dec L_COUNT
   bne loop
-  jmp circles
-coldark: lda #255
-  .rep 30
-  sta L_STRIP+I
-  .end
-circles: rts
+  rts
+coldark: jmp L_DARK_COLUMN
 END-CODE
 CODE LIGHT_COL_MASK
   lda L_ENABLED

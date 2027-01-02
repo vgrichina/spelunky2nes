@@ -128,7 +128,8 @@ changed:`);
   fs.writeFileSync(path.join(out, 'tall-main.fth'), ': MAIN HOME TALL_DISPATCH BG_RESET_IMPL BG_BEGIN_IMPL BG_PART_IMPL BG_ARM_IMPL OLMEC_SPRITES OLMEC_VINES ;\n');
   let linker = fs.readFileSync('forth/tools/cross.js', 'utf8');            // a bank at A000 in the place of the one at C000
   for (const [a, b] of [["require('./asm')", `require(${JSON.stringify(path.resolve('forth/tools/asm'))})`], ['const org = () => ORG + here;', 'const org = () => ORG + here - (now === 3 ? 0x2000 : 0);'], ['const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG);', 'const cellAt = (a, n) => img.writeUInt16LE(n, a - ORG + (now === 3 ? 0x2000 : 0));']]) { if (!linker.includes(a)) fail('cross.js has no ' + a); linker = linker.replace(a, () => b); }
-  fs.writeFileSync(path.join(out, 'link-a000.js'), linker);
+  if (linker.split("__dirname, '../stitch'").length !== 3) fail('cross.js has changed: stitch');
+  fs.writeFileSync(path.join(out, 'link-a000.js'), linker.replaceAll("__dirname, '../stitch'", JSON.stringify(path.resolve('forth/stitch'))));
   const old = fs.readFileSync(path.join(title, 'title-link.fth'), 'latin1'), jump = (n, code) => { if (!old.includes(`CODE ${n}\n`)) out2.push(`CODE ${n}\n${code}END-CODE`); }, out2 = ['\\ Made by compiler/olmec-bank.js', 'HEX HIDE', `${hex(TALL | 128)} CONSTANT TALL_BANK`, `${hex(GAME | 128)} CONSTANT OLMEC_BANK`];
   for (const [n, v] of gameSymbols) {
     if (/^(?:OLMEC_RASTER|BG_(?:MAP_BANK|PHASE_TABLE|TILE_BASE|INDEX_BASE|DICT_BASE|CHR_BASE|PHASE_SHIFT|FORCE|STATE|ERR))$/.test(n) &&

@@ -846,14 +846,12 @@ no: clc
 END-CODE
 CODE OLPUSH
   stx $36
-  lda OLFLAGS
-  and #4
-  bne is
+  jsr push_body
   ldx $36
   rts
-is: lda #1
-  sta AHEAD
-  sta SELF
+push_body:
+  .fast PUSH-BODY whole-olmec-push.fth rts
+push_speeds:
   ldx #0
   jsr OLSTILL
   ldx #2
@@ -870,52 +868,17 @@ is: lda #1
   sta DY
   jsr OLABS
   sta AYY
-  ora AXX
-  bne moves
-  ldx $36
   rts
-moves: lda H_HALF
-  asl a
-  sta HN
-  lda H_TOP
-  clc
-  adc #8
-  sta HTALL
-  lda #0
-  jsr OLQX
-  lda #0
-  jsr OLQY
-  lda AXX
-  sta T2
-  ldx #0
-  lda HN
+span_x: ldx #0
   jsr OLSPAN
-  bcc far
+  bcc no_span
   sta RL
-  lda AYY
-  sta T2
-  ldx #2
-  lda HTALL
-  jsr OLSPAN
-  bcc far
-  sta RT
-  lda AXX               \ A vertical move cannot touch the hero without a shared column.
-  bne pushed
-  jsr across
-  bcs far
-pushed: lda #48
-  ldy #176
-  jsr OLNEARME
-  jsr xmoves
-  jsr ymoves
-  jmp ends
-far: lda DX
-  jsr OLADDX
-  lda DY
-  jsr OLADDY
-ends: jsr OLBODY
-  ldx $36
   rts
+span_y: ldx #2
+  jsr OLSPAN
+  bcc no_span
+  sta RT
+no_span: rts
 across: clc            \ carry clear: they share a column
   lda RL
   adc HN
@@ -1546,16 +1509,17 @@ CODE OLKIND \ A = kind for the cell CC, CR
   pla
   jmp OL_KIND_STORE
 END-CODE
+FAST-WORDS olmec-events.fth
 CODE OLDIES
   lda OLFLAGS
   and #$FB
   ora #$10
   sta OLFLAGS
-  .fast OPEN-EXIT olmec-events.fth lda #OLK_EXIT
+  .fast OPEN-DOOR whole-olmec-impact.fth lda #OLK_BORDER
   jsr OLKIND
-  lda #OLL_EXIT
-  jsr OLSHOW
-  inc CR
+  .fast FINISH-DOOR whole-olmec-impact.fth lda #1
+  rts
+draw_exit_support:
   ldx CR               \ if nothing is left below the door, a block comes there
   jsr OLROWPTR
   ldy CC
@@ -1564,14 +1528,7 @@ CODE OLDIES
   lda #OLL_BLOCK
   bne draw
 there: lda #$FF
-draw: jsr OLSHOW
-  lda #OLK_BORDER
-  jsr OLKIND
-  jsr OLMAPNEW
-  lda #33
-  jsr OLSOUND
-  lda #1
-  rts
+draw: jmp OLSHOW
 END-CODE
 CODE OLBOUNCED \ his upward speed becomes 0.8 of it downward
   .fast BOUNCE-SPEED olmec-events.fth lda #0
@@ -1708,18 +1665,10 @@ CODE OLMOVES \ he moves, with what is near him
   jsr OLNEARME
   jmp OLFLIES
 END-CODE
-CODE OLSTEPS
-  .fast STEPS olmec-step.fth rts   \ the rule: forth/stitch/olmec-step.fth
-END-CODE
+FAST-WORDS olmec-step.fth
 CODE OLSTEP \ A = 1: he has died in this step
-  lda OLFLAGS
-  and #4
-  bne is
-  rts
-is: lda #0
-  sta AHEAD
-  sta SELF
-  jsr OLSTEPS
+  .fast ACTOR-STEP whole-olmec-step.fth rts
+step_result:
   lda OLFLAGS
   and #4
   eor #4
@@ -1796,28 +1745,19 @@ END-CODE
 CODE OLRINGS \ his clock has run out
   .fast RINGS olmec-clock.fth rts   \ the rule: forth/stitch/olmec-clock.fth
 END-CODE
+FAST-WORDS olmec-state.fth
 CODE OLCLOCK
-  .fast START-CLOCK olmec-state.fth lda OLFX_COUNT
-  beq actor
-  ldy #11
-ages: lda OLFX_TTL,y
+  .fast ACTOR-CLOCK whole-olmec-clock.fth rts
+age_trails:
+  ldx #11
+ages: lda OLFX_TTL,x
   beq older
-  sec
-  sbc #1
-  sta OLFX_TTL,y
+  dec OLFX_TTL,x
   bne older
   dec OLFX_COUNT
-older: dey
+older: dex
   bpl ages
-actor: lda OLFLAGS
-  and #4
-  bne is
   rts
-is:
-  .fast COUNT-DOWN olmec-state.fth lda H_DEAD
-  beq done
-  .fast CRUSHED olmec-events.fth rts
-done: rts
 END-CODE
 
 \ --- after him: the balls
@@ -2069,16 +2009,11 @@ CODE OLBALLSTEP
 END-CODE
 
 \ --- last: what the slams break
+FAST-WORDS olmec-crash.fth
 CODE OLCRASH
-  lda OLSLAMS
-  bne some
+  .fast APPLY-SLAMS whole-olmec-impact.fth rts
+impact_changed: lda #1
   rts
-some:
-  .fast CRASH olmec-crash.fth lda OLCUT
-  beq whole
-  jsr OLMAPNEW
-  lda #1
-whole: rts
 OL_SLAM_BOUNDS:
   ldx SN
   lda OLSLAMY,x
@@ -2258,19 +2193,18 @@ CODE OLSTATUS \ A = OLFLAGS
   rts
 END-CODE
 CODE OLHEAR \ A = the next effect, 0 = none
-  ldy OLNOISES
+  lda OLNOISES
   beq none
   lda OLNOISE
   pha
-  .rep 7
-  lda OLNOISE+1+I
-  sta OLNOISE+I
-  .end
+  ldy #249             \ seven bytes, stopping when Y wraps
+shift: lda OLNOISE+1-249,y
+  sta OLNOISE-249,y
+  iny
+  bne shift
   dec OLNOISES
   pla
-  rts
-none: lda #0
-  rts
+none: rts
 END-CODE
 CODE OLCELLS \ A = 0: the next cell to draw; A = 1, 7210 = kind, look, column, row, or A = 0, none. A = 1: that one is drawn
   cmp #0

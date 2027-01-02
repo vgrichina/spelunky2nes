@@ -24,7 +24,7 @@ set: sta LOGICX
   rts
 END-CODE
 
-: L-FIGHT-INIT
+LIST: L-FIGHT-INIT
   255 OL_SCAN_LOOSE C!
   255 HEND C! 400 LOGICY !
   304 496 OLMEC-INIT L-MIRROR-MAP L_MAKER OLMEC-MAKES L_GOLD_DROP OLMEC-GOLD
@@ -133,6 +133,8 @@ END-CODE
   16 AND IF L-WIN THEN ;
 
 CODE L-BODY
+  .fast BODY-PICTURE whole-olmec-room.fth rts
+begin_body:
   jsr OLMEC_LOOK          \ positions at $7210, picture number at $7214
   beq phase
   sta BG_FORCE
@@ -156,19 +158,24 @@ phase: lda $7214         \ phase descriptor at $C000 + 128 * picture
   sta I,x
   .end
   jsr BG_BEGIN
-  lda 0,x
-  beq done
-  lda #112               \ replace BG_BEGIN's flag with BG_PART's tile limit
+  jmp take_flag
+prepare_body:
+  dex
+  dex
+  lda #112
   sta 0,x
   lda #0
   sta 1,x
   jsr BG_PART
-  lda 0,x
-  beq done
+take_flag:
+  ldy 0,x
   inx
   inx
+  cpy #0
+  rts
+arm_body:
   jsr BG_ARM
-done: inx
+  inx
   inx
   rts
 END-CODE
@@ -176,24 +183,15 @@ END-CODE
 HEX
 5FA CONSTANT VINE_RESTORE_SLOT
 5FB CONSTANT VINE_RESTORE_BANK
+7214 CONSTANT L_BODY_PICTURE
+7213 CONSTANT L_BODY_Y_H
 CODE L-VINES-WAIT
-  lda $7214
-  cmp #3
-  beq accents
-  bcs wait
-  lda $7213
-  cmp #1             \ only his waking stone is at this height
-  bne wait
-accents: lda #$FF
-  sta VINE_RESTORE_SLOT
-  jsr OLMEC_VINES
-  jsr L_WAIT_SPARE
+  .fast WAIT-VINES whole-olmec-room.fth rts
+restore_vine_page:
   ldy VINE_RESTORE_SLOT
-  bmi done
   lda VINE_RESTORE_BANK
   sta SPRITE_CHR_NEXT,y
-done: rts
-wait: jmp L_WAIT_SPARE
+  rts
 END-CODE
 DECIMAL
 

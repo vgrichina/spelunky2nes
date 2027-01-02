@@ -1,0 +1,20 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+BVAR H_C  BVAR H_C0  BVAR H_C1  BVAR H_R  BVAR H_R0  BVAR H_R1
+BVAR H_BEST  BVAR H_BODYY  BVAR HL_T
+PRIM HL_CELL -A
+
+INLINE MERGE-CONTACT A-
+NES: ora H_BEST | rts
+GBC: -
+
+: COLUMN-AT-DEPTH
+  H_BODYY C@ 15 AND HL_T C!
+  H_R0 C@ H_R C! HL_CELL H_BEST C!
+  H_R1 C@ H_R C@ = IF EXIT THEN
+  H_R1 C@ H_R C! 0 HL_T C!
+  HL_CELL MERGE-CONTACT ;
+: ROW-AT-DEPTH
+  H_C0 C@ H_C C! HL_CELL H_BEST C!
+  H_C1 C@ H_C C@ = IF EXIT THEN
+  H_C1 C@ H_C C! HL_CELL MERGE-CONTACT ;

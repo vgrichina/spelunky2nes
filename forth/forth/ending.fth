@@ -177,6 +177,9 @@ add: clc
   inc EN_O+9,x
 no: rts
 END-CODE
+CODE EN_POOF_SLOTS
+  .byte $8C $96 $A0 $AA $B4 $BE
+END-CODE
 CODE EN_POOF \ A right of the thing X, Y below it; EN_T+4: 1 it flies to the right
   sta EN_T
   sty EN_T+1
@@ -194,7 +197,7 @@ l: lda EN_PAGE,y
   rts
 free: lda #1
   sta EN_PAGE,y
-  lda places,y
+  lda EN_POOF_SLOTS,y
   tay
   lda EN_O,x
   sta EN_O,y
@@ -229,7 +232,6 @@ set: sta EN_O+7,y
   sta EN_O+6,y
   ldx EN_KX
   rts
-places: .byte $8C $96 $A0 $AA $B4 $BE
 END-CODE
 CODE EN_POOFSTEP \ 15 steps each
   ldy #5
@@ -242,13 +244,12 @@ l: lda EN_PAGE,y
   lda #0
 on: sta EN_PAGE,y
   sty EN_KX
-  ldx places,y
+  ldx EN_POOF_SLOTS,y
   jsr EN_MOVE
   ldy EN_KX
 next: dey
   bpl l
   rts
-places: .byte $8C $96 $A0 $AA $B4 $BE
 END-CODE
 CODE EN_NEGHALF \ X = a thing: what x changes by turns round and halves
   lda EN_O+7,x
@@ -629,13 +630,10 @@ EN_ALARMS 1 + CONSTANT EN_ALARM1
 EN_ALARMS 2 + CONSTANT EN_ALARM2
 EN_ALARMS 3 + CONSTANT EN_ALARM3
 EN_ALARMS 4 + CONSTANT EN_ALARM4
-CODE EN_TEMPLERULE
-  .fast END-TEMPLE endtemple.fth rts   \ the rule: forth/stitch/endtemple.fth
-END-CODE
 CODE EN_TEMPLESTEP
   stx TL_X
-  jsr EN_TEMPLERULE
-  ldx TL_X
+  .fast END-TEMPLE endtemple.fth jmp restore
+restore: ldx TL_X
   rts
 END-CODE
 
@@ -650,7 +648,8 @@ CODE EN_JOB \ A = line, if it is on the screen
   inc EN_JOBN
 no: rts
 END-CODE
-CODE EN_LINEOF \ (EN_RL + 4) / 8, with sign
+CODE EN_LINEOF \ X = y slot: rounded line in EN_T
+  jsr EN_ROUND
   clc
   lda EN_RL
   adc #4
@@ -665,60 +664,11 @@ CODE EN_LINEOF \ (EN_RL + 4) / 8, with sign
   lda EN_T
   rts
 END-CODE
-CODE EN_LINES \ after a step: where platform and fountain are now, and what of them must be written
+PLAT 3 + CONSTANT EN_PLAT_Y_SLOT
+SPRAY 3 + CONSTANT EN_SPRAY_Y_SLOT
+CODE EN_LINES
   stx TL_X
-  ldx #PLAT+3
-  jsr EN_ROUND
-  jsr EN_LINEOF
-  sta EN_K
-  .rep 3
-  asl a
-  .end
-  sec
-  sbc EN_RL
-  sta EN_LIFT
-  lda EN_LAVAON
-  bne on
-  ldx TL_X
-  rts
-on: ldx #SPRAY+3
-  jsr EN_ROUND
-  jsr EN_LINEOF
-  sta EN_M
-  lda EN_K
-  cmp EN_R
-  beq fountain
-  sta EN_R
-  jsr EN_JOB
-  clc
-  lda EN_R
-  adc #1
-  jsr EN_JOB
-fountain: clc          \ it begins below the platform
-  lda EN_R
-  adc #2
-  tay
-  eor #$80
-  sta EN_K
-  lda EN_M
-  eor #$80
-  cmp EN_K
-  bcc below
-  ldy EN_M
-below: tya
-  cmp EN_S
-  beq same
-  sta EN_S
-  jsr EN_JOB
-  ldy EN_S
-  iny
-  tya
-  jsr EN_JOB
-  clc
-  lda EN_S
-  adc #2
-  jsr EN_JOB
-same: ldx TL_X
+  .fast UPDATE-LINES whole-screens-ending.fth ldx TL_X
   rts
 END-CODE
 CODE EN_STRIPAT \ A = line, Y = column: the place of the strip at X
@@ -1245,36 +1195,7 @@ CODE EN_AT \ X = a thing: its place for EN_PUT
   lda EN_LIFT
   jmp EN_YBY
 END-CODE
-CODE EN_HE \ with what he holds, and the jet pack on his back
-  ldx #MAN
-  jsr EN_AT
-  lda EN_HOLD
-  bmi nothing
-  lda #4
-  ldy #0
-  jsr EN_BY
-  lda #2
-  jsr EN_YBY
-  lda EN_HOLD
-  jsr EN_PUT
-  ldx #MAN
-  jsr EN_AT
-nothing: clc
-  lda EN_POSE
-  adc EN_IMAGE
-  jsr EN_PUT
-  lda H_GEAR_LO
-  and #HG_JET
-  beq out
-  lda #$FC
-  ldy #0
-  jsr EN_BY
-  lda #$FF
-  jsr EN_YBY
-  lda #EN_JET
-  jmp EN_PUT
-out: rts
-END-CODE
+
 CODE EN_FIRES \ the temple's burns, in every other picture the other way round: more than eight on a line take turns
   lda EN_GOLDON
   beq out
@@ -1323,46 +1244,12 @@ out: rts
 high: .byte 0 0 0 0 0 1 1 1 1 1 1 1 1 1 1 2 2 2 2 2 2 2 2
 which: .byte 0 0 0 1 1 2 2 2 3 3 4 4 4 5 5 6 6 6 7 7 8 8 8
 END-CODE
-CODE EN_DRAW ( turn -- )
-  jsr EN_FRESH
-  lda EN_SCENE
-  cmp #1
-  bne his
-  lda EN_MANON         \ shadows
-  beq gold
-  ldx #MAN
-  jsr EN_AT
-  lda EN_IMAGE
-  and #7
-  clc
-  adc #EN_HESIL
-  jsr EN_PUT
-  jmp gold
-his: lda EN_MANON
-  beq gold
-  lda EN_SCENE
-  bne hero
-  lda KALI_SEEN
-  cmp #2
-  bcc hero
-  jsr EN_CURSED_DRAW    \ the links, hero and ball in sprite order
-  jmp gold
-hero: jsr EN_HE
-gold: lda EN_GOLDON
-  beq poofs
-  ldx #GOLD
-  jsr EN_AT
-  lda #EN_GOLD
-  ldy EN_SCENE
-  dey
-  bne g
-  lda #EN_GOLDSIL
-g: jsr EN_PUT
-poofs: ldy #5
+CODE EN_DRAW_POOFS
+  ldy #5
 o: lda EN_PAGE,y
   beq o2
   sty EN_K
-  ldx places,y
+  ldx EN_POOF_SLOTS,y
   jsr EN_AT
   ldy EN_K
   ldx EN_PAGE,y
@@ -1371,10 +1258,10 @@ o: lda EN_PAGE,y
   ldy EN_K
 o2: dey
   bpl o
-  lda EN_SCENE
-  beq burns
-  cmp #1
-  bne accents
+  rts
+which: .byte EN_PUFF EN_PUFF EN_PUFF EN_PUFF+1 EN_PUFF+1 EN_PUFF+2 EN_PUFF+2 EN_PUFF+2 EN_PUFF+3 EN_PUFF+3 EN_PUFF+4 EN_PUFF+4 EN_PUFF+4 EN_PUFF+5 EN_PUFF+5
+END-CODE
+CODE EN_DRAW_FLAMES
   ldy #9
   ldx #FLAMES+90
 f: lda EN_FAGE,y
@@ -1400,12 +1287,17 @@ f2: txa
   tax
   dey
   bpl f
-accents: jsr EN_FIXUPS
-  jmp hide
-burns: jsr EN_FIRES
-hide: jmp EN_HIDE
-places: .byte $8C $96 $A0 $AA $B4 $BE
-which: .byte EN_PUFF EN_PUFF EN_PUFF EN_PUFF+1 EN_PUFF+1 EN_PUFF+2 EN_PUFF+2 EN_PUFF+2 EN_PUFF+3 EN_PUFF+3 EN_PUFF+4 EN_PUFF+4 EN_PUFF+4 EN_PUFF+5 EN_PUFF+5
+  rts
+END-CODE
+MAN CONSTANT EN_MAN
+GOLD CONSTANT EN_TREASURE
+HG_JET CONSTANT EN_JET_BIT
+CODE EN_HE
+  .fast HERO whole-screens-ending.fth rts
+END-CODE
+CODE EN_DRAW ( turn -- )
+  jsr EN_FRESH
+  .fast SHOW-ENDING whole-screens-ending.fth jmp EN_HIDE
 END-CODE
 
 \ --- letters and lines ---

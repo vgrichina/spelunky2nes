@@ -147,19 +147,10 @@ fits: rts
 END-CODE
 
 \ --- what is counted ---
-CODE BT_CLEAR
-  lda #0
-  ldy #$42
-l: sta BT_PHASE,y
-  dey
-  bpl l
-  ldy #38
-k: sta BT_LEFT,y
-  sta BT_SHOWN,y
-  dey
-  bpl k
-  rts
-END-CODE
+LIST: BT_CLEAR
+  DEST @ >R
+  0 BT_PHASE 43 TL_FILL  0 BT_LEFT 27 TL_FILL  0 BT_SHOWN 27 TL_FILL
+  R> DEST ! ;
 CODE BT_COUNTS \ what the level gave
   stx TL_X
   ldx #38
@@ -261,7 +252,7 @@ CODE BT_TICK \ Y = alarm: carry set in the step in which it ends
   clc
 no: rts
 END-CODE
-CODE BT_NEXT_KIND ( -- kind ) \ next nonempty count, or 39
+CODE BT_NEXT_KIND \ advance BT_KIND past empty counts
   ldy BT_KIND
 l: cpy #39
   bcs found
@@ -269,11 +260,7 @@ l: cpy #39
   bne found
   iny
   bne l
-found: dex
-  dex
-  sty 0,x
-  lda #0
-  sta 1,x
+found: sty BT_KIND
   rts
 END-CODE
 CODE BT_LIST_FOR ( row -- )
@@ -282,37 +269,6 @@ CODE BT_LIST_FOR ( row -- )
   inx
   jmp BT_LIST
 END-CODE
-: BT-LINES ( mask -- ) BT_DIRTY C@ OR BT_DIRTY C! ;
-: BT-PHASE! ( phase -- ) BT_PHASE C! F BT-LINES ;
-: BT-ROW-DIRTY ( row -- ) IF 4 ELSE 2 THEN BT-LINES ;
-: BT-LAST-PAGE ( row -- )
-  BEGIN
-    DUP BT_LIST_FOR
-    DUP BT_PAGE + C@ 5 * 5 + OVER BT_N + C@ U< WHILE
-    DUP BT_PAGE + DUP C@ 1+ FF AND DUP ROT C! 0= IF DROP EXIT THEN
-  REPEAT DROP ;
-: BT_PICTURE
-  BT_PHASE C@ 2 U< 0= IF
-    BT_NEXT_KIND DUP 27 U< 0= IF 4 BT-PHASE! THEN
-    DUP BT_KIND C!
-    DUP F U< 0= BT_PHASE C@ 2 = AND IF 3 BT-PHASE! THEN
-    DUP 27 U< IF
-      DUP BT_LEFT + DUP C@ 1- SWAP C!
-      DUP BT_SHOWN + DUP C@ 1+ SWAP C!
-      F U< IF 0 ELSE 1 THEN DUP BT-LAST-PAGE BT-ROW-DIRTY
-    ELSE DROP THEN
-  THEN
-  BT_PHASE C@ 4 = 0= IF BT_HURRY C@ IF 1 ELSE 3 THEN BT_ALOOT C! THEN ;
-: BT-TURN-PAGE ( row -- )
-  DUP BT_N + C@ DUP 6 U< IF 2DROP EXIT THEN
-  OVER BT_PAGE + DUP C@ 1+ FF AND DUP ROT C!
-  5 * SWAP U< 0= IF DUP BT_PAGE + 0 SWAP C! THEN
-  DUP BT_LIST_FOR BT-ROW-DIRTY ;
-: BT_PAGES
-  BT_PHASE C@ 4 = IF
-    BT_PAGETIME C@ 1+ FF AND DUP BT_PAGETIME C!
-    3C U< 0= IF 0 BT_PAGETIME C! 1 BT-TURN-PAGE 0 BT-TURN-PAGE THEN
-  THEN ;
 CODE BT_WALKS
   .fast BETWEEN-WALKS ending-between.fth rts
 END-CODE
@@ -376,34 +332,15 @@ END-CODE
 CODE BT_IMAGES
   .fast BETWEEN-IMAGES ending-between.fth rts
 END-CODE
-CODE BT_TICK? ( alarm -- ended? )
-  ldy 0,x
-  jsr BT_TICK
-  lda #0
-  sbc #0
-  eor #$FF
-  sta 0,x
-  sta 1,x
-  rts
+7B0F CONSTANT BT_PAGE_ROW
+BT_S 4 + CONSTANT T0
+BT_S 3 + CONSTANT T1
+CODE BT_PAGE_CAPACITY
+  .byte 0 5 10 15 20 25 30 35 40
 END-CODE
-: BT-NEXT-PHASE
-  BT_PHASE C@ 1+ FF AND DUP BT-PHASE!
-  2 U< IF BT_HURRY C@ IF 1 ELSE 1E THEN BT_APHASE C! THEN ;
-CODE BT_KISS_SOUND
-  lda #$16
-  jmp BT_SOUND
+CODE BT_STEP
+  .fast STEP-ROOM whole-screens-between.fth rts
 END-CODE
-: BT_STEP
-  0 BT_TICK? IF BT_PICTURE THEN
-  3 BT_TICK? DROP
-  1 BT_TICK? IF BT-NEXT-PHASE THEN
-  2 BT_TICK? IF BT_WALKS THEN
-  BT_WALK BT_KEYS
-  BT_DAMSEL C@ 2 = BT_DIMAGE C@ E = AND IF
-    1E BT_HEART C! B0 BT_HEARTY C! BT_KISS_SOUND
-  THEN
-  BT_HEART C@ IF BT_HEARTY C@ 1- BT_HEARTY C! THEN
-  BT_TALKS BT_IMAGES BT_PAGES ;
 
 \ --- letters: FF cream ---
 CODE BT_FIND_SPEECH ( line -- address length ) \ zero length if no record matches
@@ -569,6 +506,14 @@ CODE BT_HERO \ X = place in OAM
   .fast HERO-SHOWN bthero.fth ldx GTMP   \ the rule: forth/stitch/bthero.fth
   rts
 END-CODE
+BT_S CONSTANT BT_ITEM_INDEX
+BT_S 1 + CONSTANT BT_DRAW_REVERSE
+CODE BT_ICON_X
+  .byte 104 136 168 200 232 96 128 160 192 224
+END-CODE
+CODE BT_ICON_Y
+  .byte 75 75 75 75 75 83 83 83 83 83
+END-CODE
 CODE BT_DRAW ( turn -- ) \ in every other picture the counted ones the other way round: too many on a line flicker
   lda 0,x
   sta BT_S+1
@@ -581,41 +526,9 @@ CODE BT_DRAW ( turn -- ) \ in every other picture the counted ones the other way
   stx TL_OAM
   stx BT_DAMS_FRAME
   jsr BT_HERO
-  .fast ROOM-FIGURES ending-figures.fth ldy #0
-  lda BT_S+1
-  beq first
-  ldy #9
-first: sty BT_S
-icon: ldy BT_S
-  lda BT_ICON,y
-  bmi next
-  pha
-  tya
-  ldy #75
-  cmp #5
-  bcc loot
-  sbc #5
-  ldy #83
-loot: sty BT_PY
-  .rep 5
-  asl a
-  .end
-  adc #96
-  cpy #75
-  bne put              \ killed ones have their corner here, loot its middle
-  adc #7               \ and the carry
-put: sta BT_PX
-  pla
-  jsr BT_PUT
-next: lda BT_S+1
-  beq up
-  dec BT_S
-  bpl icon
-  bmi hide
-up: inc BT_S
-  lda BT_S
-  cmp #10
-  bne icon
+  .fast ROOM-FIGURES ending-figures.fth jmp icons
+icons:
+  .fast SHOW-ICONS whole-screens-between.fth jmp hide
 hide: lda #$F8
 h: sta OAM,x
   inx
@@ -686,27 +599,11 @@ END-CODE
   HHERO C@ 1 = 0= BT_DAMSEL C@ 0<> AND IF BT-DAMSEL-LIGHT THEN
   BT_TALK C@ C>S 0< 0= IF BT_MAN_LIGHT THEN
   BT_LIGHT_PALETTE ;
-CODE BT_WIPE \ 6600-680F: the light's and others' in the levels, who take it as empty. But a map of more than 36 rows ends at 66E3, level 16's at 6905
-  lda GEN_ROWS
-  cmp #55
-  beq e
-  ldy #0
-  cmp #37
-  bcc few
-  ldy #$E4
-few: lda #0
-l: sta $6600,y
-  iny
-  bne l
-m: sta $6700,y
-  iny
-  bne m
-  ldy #15
-n: sta $6800,y
-  dey
-  bpl n
-e: rts
-END-CODE
+LIST: BT_WIPE \ keep the map and clear the scratch after it
+  GEN_ROWS C@ DUP 37 = IF DROP EXIT THEN
+  DEST @ >R
+  25 U< IF TL_WIPE ELSE 0 66E4 1C TL_FILL 0 6700 100 TL_FILL 0 6800 10 TL_FILL THEN
+  R> DEST ! ;
 : BT-DRAW  0 BT_DRAW BT-WRITE ;
 : BT-STEP
   X_TAKE_PAD COLD_BANK WITH-BANK TL_EDGES

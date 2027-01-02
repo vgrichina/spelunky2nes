@@ -15,6 +15,7 @@ HEX
 7F7F CONSTANT HL_PY
 D200 CONSTANT HL_ROOTS     \ 13 times the root of 0-125, compiler/hero-later.js
 7FDC CONSTANT LOOSE        \ the push blocks; behind them the parts of the boulder, 4, or of Olmec, 16
+7DFC CONSTANT OLDNOISE     \ the sound of this step, of game-base.fth
 7D30 CONSTANT BFALL        \ fall counter. Bit 6 marks a platform, bit 7 marks released ice.
 DECIMAL
 10 CONSTANT K_STANDS
@@ -22,41 +23,7 @@ DECIMAL
 13 CONSTANT K_LOOKS
 \ --- Olmec's body: the last 16 of H_BLOCKS, row by row ---
 CODE HL_BODY \ part Y, X = 4 * Y; H_BEST = its y less his: carry set, he cannot come to it before the list is made again. X, Y stay
-  lda H_BLOCKCOUNT
-  sec
-  sbc LOOSE
-  cmp #16
-  bne near             \ the boulder
-  tya
-  sec
-  sbc LOOSE
-  cmp #5               \ 5, 6, 9 and 10 lie behind others: only the parachute's look 32 below him comes so deep
-  beq inner
-  cmp #6
-  beq inner
-  cmp #9
-  beq inner
-  cmp #10
-  bne outer
-inner: lda H_BEST
-  sec
-  sbc #17
-  cmp #16
-  bcs far
-outer: lda H_BEST           \ -64 to 56: he falls 15 in a step, and looks 32 below him
-  clc
-  adc #64
-  cmp #121
-  bcs far
-  lda H_BLOCKS,x
-  sec
-  sbc H_X
-  clc
-  adc #52              \ -52 to 36
-  cmp #89
-  rts
-near: clc
-far: rts
+  .fast OLMEC-NEAR-PART whole-later-body.fth rts
 END-CODE
 \ --- shapes ---
 CODE HL_NEAR \ not 0: a cell of another shape may be near him
@@ -70,26 +37,8 @@ yes: lda #1
 END-CODE
 CODE HL_HEIGHT \ of the low cell H_C, H_R -> A. H_WEBREC has what is left of thin ice he has stood on, 0-60
   stx HL_X
-  lda H_WEBCOUNT       \ from the last, which he has stood on lately
-  sec
-  sbc #3
+  jsr HL_THIN_RECORD
   bcc whole
-  tax
-  lda H_C
-loop: cmp H_WEBREC,x
-  beq column
-next: dex
-  dex
-  dex
-  bpl loop
-  bmi whole
-column: lda H_WEBREC+1,x
-  cmp H_R
-  beq found
-  lda H_C
-  bcc next
-  bcs next
-found:
   lda H_WEBREC+2,x
   and #127             \ 128: he touches it in this step, HL_TOUCH
   cmp #31
@@ -123,24 +72,20 @@ CODE HL_CELLS \ the cells that BOX, BOXSIZE meets, as H_QUERY
   sbc #1
   clc
   adc BOX
-  pha
-  lda BOX+1
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
+  ldy BOX+1
+  bcc lastcol
+  iny
+lastcol: jsr PIXEL_CELL
   sta H_C1
   lda BOXSIZE+2
   sec
   sbc #1
   clc
   adc BOX+2
-  pha
-  lda BOX+3
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
+  ldy BOX+3
+  bcc lastrow
+  iny
+lastrow: jsr PIXEL_CELL
   sta H_R1
 row: lda H_C0
   sta H_C
@@ -210,44 +155,7 @@ take: jsr H_CELLXY
 done: rts
 END-CODE
 CODE HL_BESIDE \ the point BOX in the cell H_C, H_R with flags HL_F: carry set if what is asked for is not there
-  bit HL_F
-  bvs shape
-  lda H_TEST_MASK
-  cmp #8
-  bne there
-  lda BOX+2
-  and #15
-  cmp #1
-  rts
-shape: lda HL_F
-  lsr a
-  bcs low
-  and #2
-  bne vine
-  lda H_TEST_MASK
-  and #4
-  bne no
-  bit HL_F
-  bpl there
-  lda BOX+2
-  and #15
-  cmp #11
-  rts
-low: jsr HL_HEIGHT
-  sta HL_T
-  lda BOX+2
-  and #15
-  cmp HL_T
-  rts
-vine: lda BOX
-  and #15
-  beq no
-  cmp #14
-  rts
-there: clc
-  rts
-no: sec
-  rts
+  .fast WITHIN-SHAPE whole-later-beside.fth rts
 END-CODE
 CODE HL_SOLID \ A = flags of a column, H_C, H_R0, H_R1: the same without low cells that BOX does not meet
   sta HL_F
@@ -266,71 +174,14 @@ low: lda #0
   rts
 END-CODE
 CODE HL_CELL \ A = flags of the cell H_C, H_R without what does not reach HL_T lines below its upper edge
-  lda H_C
-  ldy H_R
-  jsr H_FLAG_AT
-  sta HL_F
-  and #72
-  beq whole
-  bit HL_F
-  bvs shape
-  lda HL_T
-  beq whole
-notop: lda HL_F
-  and #247
-  rts
-shape: lda HL_F
-  lsr a
-  bcs low
-  and #4
-  beq whole
-  bit HL_F
-  bpl whole
-  lda HL_T
-  cmp #11
-  bcs notop
-whole: lda HL_F
-  rts
-low: jsr HL_HEIGHT
-  cmp HL_T
-  beq gone
-  bcs whole
-gone: lda #0
-  rts
+  .fast CELL-AT-DEPTH whole-later-cell.fth rts
 END-CODE
 CODE HL_COLUMN \ of his body, beside it or in it: H_C, H_R0 to H_R1
-  lda H_BODYY
-  and #15
-  sta HL_T
-  lda H_R0
-  sta H_R
-  jsr HL_CELL
-  sta H_BEST
-  lda H_R1
-  cmp H_R
-  beq one
-  sta H_R
-  lda #0
-  sta HL_T
-  jsr HL_CELL
-  ora H_BEST
-  rts
-one: lda H_BEST
+  .fast COLUMN-AT-DEPTH whole-later-span.fth lda H_BEST
   rts
 END-CODE
 CODE HL_ROW \ H_R, H_C0 to H_C1, HL_T
-  lda H_C0
-  sta H_C
-  jsr HL_CELL
-  sta H_BEST
-  lda H_C1
-  cmp H_C
-  beq one
-  sta H_C
-  jsr HL_CELL
-  ora H_BEST
-  rts
-one: lda H_BEST
+  .fast ROW-AT-DEPTH whole-later-span.fth lda H_BEST
   rts
 END-CODE
 CODE HL_IN_TOP \ not 0: his body meets a platform, a branch or leaves
@@ -350,129 +201,19 @@ no: lda #0
   rts
 END-CODE
 CODE HL_LINES \ H_COL with cells of other shapes, as H_COLS_FAST
-  lda H_C0
-  sta H_C
-  lda H_BODYX
-  and #15
-  bne left
-  dec H_C
-left: jsr HL_COLUMN
-  and #1
-  sta H_COL
-  lda H_C1
-  sta H_C
-  lda H_BODYX
-  clc
-  adc H_BODYW
-  and #15
-  bne right
-  inc H_C
-right: jsr HL_COLUMN
-  and #1
-  asl a
-  ora H_COL
-  sta H_COL
-  lda H_R0
-  sta H_R
-  lda H_BODYY
-  sec
-  sbc #1
-  and #15
-  sta HL_T
-  cmp #15
-  bne top
-  dec H_R
-top: jsr HL_ROW
-  and #1
-  asl a
-  asl a
-  ora H_COL
-  sta H_COL
-  lda H_R1
-  sta H_R
-  lda H_Y
-  clc
-  adc #8
-  and #15
-  sta HL_T
-  bne bottom
-  inc H_R
-bottom: jsr HL_ROW
-  tay
-  and #1
-  asl a
-  asl a
-  asl a
-  ora H_COL
-  sta H_COL
-  tya
-  and #8
-  asl a
-  asl a
-  ora H_COL
-  sta H_COL
-  lda H_WIN_SAFE
-  beq platform
-  lda H_WIN_OR
-  and #8
-  beq ladder
-platform: jsr HL_IN_TOP
-  asl a
-  ora H_COL
-  sta H_COL
-ladder: lda H_INPUT
-  and #8
-  beq done
-  lda H_WIN_SAFE
-  beq look
-  lda H_WIN_OR
-  and #4
-  beq done
-look: lda H_X
-  sec
-  sbc #2
-  sta BOX
-  lda H_X+1
-  sbc #0
-  sta BOX+1
-  lda H_Y
-  sec
-  sbc #1
-  sta BOX+2
-  lda H_Y+1
-  sbc #0
-  sta BOX+3
-  lda #5
-  sta BOXSIZE
-  lda #2
-  sta BOXSIZE+2
-  lda #4
-  sta H_TEST_MASK
-  lda #0
-  sta H_MODE
-  sta H_HIT
-  jsr HL_CELLS
-  lda H_HIT
-  beq done
-  lda H_COL
-  ora #64
-  sta H_COL
-done: rts
+  .fast LATER-CONTACTS whole-later-lines.fth rts
 END-CODE
 \ --- points: flags of the cell at his x and y + A, -128 to 127 ---
 CODE HL_AT
-  ldy #0
+  ldy H_Y+1
   cmp #0
   bpl down
   dey
 down: clc
   adc H_Y
-  pha
-  tya
-  adc H_Y+1
-  tay
-  pla
-  jsr PIXEL_CELL
+  bcc row
+  iny
+row: jsr PIXEL_CELL
   sta H_R
   lda H_X
   ldy H_X+1
@@ -482,40 +223,7 @@ down: clc
 END-CODE
 CODE HL_BLOCK_BY_HIM \ HL_T: 1, a block near him is off the grid, still to be tested, or in his body
   stx HL_X
-  ldy H_NEARCOUNT
-loop: ldx H_NEAR-1,y
-  txa                  \ a smash trap on its way can be in him from the side too
-  lsr a
-  lsr a
-  cmp LOOSE
-  bcs found
-  lda H_BLOCKS+2,x
-  ora H_BLOCKS,x
-  and #15
-  bne found
-  lda H_BLOCKS+2,x
-  eor #8               \ both aligned: a block in his row can still overlap his body
-  cmp H_Y
-  bne next
-  lda H_X              \ nearby coordinates differ by less than a page
-  sec
-  sbc H_BLOCKS,x
-  clc
-  adc H_HALF
-  beq next
-  sta HL_T
-  lda H_HALF
-  asl a
-  adc #15
-  cmp HL_T
-  bcs found
-next: dey
-  bne loop
-  lda #0
-  beq store
-found: lda #1
-store: sta HL_T
-  ldx HL_X
+  .fast BLOCK-IN-WAY whole-later-near.fth ldx HL_X
   rts
 END-CODE
 CODE HL_LIFTS \ not 0: he walks where the lift for slopes shows; the rule: forth/stitch/lifts.fth
@@ -562,20 +270,11 @@ loop: lda H_MULL
   bne loop
   asl H_MULQ
   rol H_MULQ+1
-  bne loop
-  beq loop
+  jmp loop
 done: tya
   rts
 END-CODE
 CODE HL_LIFTED \ characterStepEvent.gml 942-977: 5 up, to the side, down again. If a step of up to 5 took him farther than his speed, once more
-  lda H_X
-  sta H_PREVX
-  lda H_X+1
-  sta H_PREVX+1
-  lda H_Y
-  sta H_PREVY
-  lda H_Y+1
-  sta H_PREVY+1
   lda H_VX
   pha
   lda H_VX+1
@@ -584,29 +283,20 @@ CODE HL_LIFTED \ characterStepEvent.gml 942-977: 5 up, to the side, down again. 
   pha
   lda H_VY+1
   pha
-  lda H_VX
-  ldy H_VX+1
-  jsr H_PIXEL_REG
-  sta HL_PX
-  lda H_VY
-  ldy H_VY+1
-  jsr H_PIXEL_REG
-  sta HL_PY
-  clc
-  adc #5
-  tay
-  lda HL_PX
-  jsr go
-  lda HL_PY
-  ora HL_PX
-  beq done
-  lda HL_PY
-  bne done
-  lda H_PREVY          \ up by 1 to 5
+  .fast SLOPE-STEP whole-later-lift.fth pla
+  sta H_VY+1
+  pla
+  sta H_VY
+  pla
+  sta H_VX+1
+  pla
+  sta H_VX
+  rts
+slope_test: lda H_PREVY          \ up by 1 to 5
   sec
   sbc H_Y
-  beq done
-  bmi done
+  beq no_retry
+  bmi no_retry
   sta $5205
   sta $5206
   lda $5205
@@ -625,24 +315,19 @@ CODE HL_LIFTED \ characterStepEvent.gml 942-977: 5 up, to the side, down again. 
   jsr abs
   sta HL_F
   cmp #11
-  bcs done
+  bcs no_retry
   sta $5205
   sta $5206
   lda $5205
   cmp HL_T
-  bcs done
+  bcs no_retry
   ldy HL_T
   lda HL_ROOTS,y
   sta HL_T
-  lda H_PREVX
-  sta H_X
-  lda H_PREVX+1
-  sta H_X+1
-  lda H_PREVY
-  sta H_Y
-  lda H_PREVY+1
-  sta H_Y+1
-  lda #5
+  rts
+no_retry: sec
+  rts
+tryagain: lda #5
   jsr HL_QUOTIENT
   clc
   adc #5
@@ -658,22 +343,13 @@ right: sta HL_F
   pla
   tay
   lda HL_F
-  jsr go
-done: pla
-  sta H_VY+1
-  pla
-  sta H_VY
-  pla
-  sta H_VX+1
-  pla
-  sta H_VX
-  rts
+  jmp travel
 abs: bpl plus
   eor #255
   clc
   adc #1
 plus: rts
-go: sta H_VX+1         \ A pixels to the side, Y down, from 5 higher
+travel: sta H_VX+1         \ A pixels to the side, Y down, from 5 higher
   sty H_VY+1
   lda #0
   sta H_VX
@@ -828,87 +504,48 @@ carry: sty HL_T
 done: rts
 END-CODE
 CODE HL_TREE \ carry set: the ledge at H_DIR, 5 or 6 above his middle, is a tree
+  ldy H_X+1
   lda H_DIR
-  ldy #0
-  cmp #0
   bpl right
   dey
 right: clc
   adc H_X
-  pha
-  tya
-  adc H_X+1
-  tay
-  pla
-  jsr PIXEL_CELL
+  bcc column
+  iny
+column: jsr PIXEL_CELL
   sta H_C
   lda #250
   jsr one
   bcs done
   lda #251
-one: clc
+one: ldy H_Y+1
+  clc
   adc H_Y
-  pha
-  lda H_Y+1
-  adc #255
-  tay
-  pla
-  jsr PIXEL_CELL
+  bcs row
+  dey
+row: jsr PIXEL_CELL
   tay
   lda H_C
   jsr H_FLAG_AT
   and #193
-  eor #129
-  cmp #1               \ carry clear if it is one
-  bcc yes
+  cmp #129
+  beq yes
   clc
   rts
 yes: sec
 done: rts
 END-CODE
 CODE HL_SPRUNG \ carry set: a long fall ends beside a spring
-  lda H_FALL+1
-  bne look
-  lda H_FALL
-  cmp #17
-  bcs look
-  rts
-look: lda H_X
-  sec
-  sbc #8
-  sta BOX
-  lda H_X+1
-  sbc #0
-  sta BOX+1
-  lda H_Y
-  sec
-  sbc #8
-  sta BOX+2
-  lda H_Y+1
-  sbc #0
-  sta BOX+3
-  lda #17
-  sta BOXSIZE
-  lda #16
-  sta BOXSIZE+2
-  lda #0
-  sta H_TEST_MASK
-  jsr HL_CELLS         \ for its corners only
-  lda H_R0
-  jsr row
-  bcs done
-  lda H_R1
-row: sta H_R
-  lda H_C0
+  .fast SPRING-LANDING whole-later-spring.fth rts
+spring_row: lda H_C0
   jsr cell
   bcs done
   lda H_C1
 cell: ldy H_R
   jsr H_TILEXY
   lda H_TILE
-  eor #K_SPRING
-  cmp #1
-  bcc yes
+  cmp #K_SPRING
+  beq yes
   clc
   rts
 yes: sec
@@ -918,62 +555,36 @@ CODE HL_TOPS \ A = flags of the row H_R under him, H_C0 to H_C1: branches and le
   sta HL_F
   bit HL_F
   bvc done
-  lda H_C0
-  jsr one
-  cmp #8
-  beq done
-  lda H_C1
-one: ldy H_R
-  jsr H_FLAG_AT
-  and #72
-  cmp #8
-  beq done
-  lda #0
+  .fast STUNNED-GROUND whole-later-ground.fth rts
 done: rts
 END-CODE
 CODE HL_ROUGH \ A = friction of what he bounces on: 0.8 on ice, else 0.3
-  lda #16
-  jsr HL_AT
-  and #19
-  cmp #3
-  beq ice
-  lda #1
-  rts
-ice: lda #4
+  .fast BOUNCE-FRICTION whole-later-ground.fth lda #1
   rts
 END-CODE
 \ --- thin ice melts: oThinIce.gml, reference/area-ice.js wear and melt ---
-CODE HL_MARK \ cell H_C, H_R: if it is thin ice he touches it in this step
-  lda H_C
-  cmp COLS
-  bcs done
-  ldy H_R
-  cpy ROWS
-  bcs done
-  jsr H_TILEXY
-  ldy H_C
-  lda (KINDPTR),y
-  cmp #K_THIN
-  bne done
+CODE HL_THIN_RECORD \ carry set and X = record for H_C, H_R
   ldx H_WEBCOUNT
 loop: dex
   dex
   dex
-  bmi new
+  bmi absent
   lda H_WEBREC,x
   cmp H_C
   bne loop
   lda H_WEBREC+1,x
   cmp H_R
   bne loop
-  lda H_WEBREC+2,x
-  ora #128
-  sta H_WEBREC+2,x
-done: rts
-new: ldx H_WEBCOUNT
+  rts
+absent: clc
+  rts
+END-CODE
+CODE HL_ADD_ICE_RECORD \ A = time for H_C, H_R; at capacity, reuse the oldest
+  pha
+  ldx H_WEBCOUNT
   cpx #96
   bcc room
-  ldx #0               \ the oldest is forgotten
+  ldx #0
   beq put
 room: txa
   adc #3
@@ -982,85 +593,38 @@ put: lda H_C
   sta H_WEBREC,x
   lda H_R
   sta H_WEBREC+1,x
-  lda #188             \ 60 and 128
+  pla
   sta H_WEBREC+2,x
   rts
 END-CODE
+CODE HL_MARK \ cell H_C, H_R: if it is thin ice he touches it in this step
+  .fast MARK-THIN-ICE whole-later-mark.fth rts
+END-CODE
+CODE HL_X_CELL \ A = signed offset from H_X, returns its column
+  ldy H_X+1
+  cmp #0
+  bpl positive
+  dey
+positive: clc
+  adc H_X
+  bcc cell
+  iny
+cell: jmp PIXEL_CELL
+END-CODE
+CODE HL_Y_CELL \ A = signed offset from H_Y, returns its row
+  ldy H_Y+1
+  cmp #0
+  bpl positive
+  dey
+positive: clc
+  adc H_Y
+  bcc cell
+  iny
+cell: jmp PIXEL_CELL
+END-CODE
 CODE HL_TOUCH \ before his step: his picture against 17 x 3 from 1 above each cell
   stx HL_PX
-  lda #7
-  ldy H_STUN
-  bne low
-  ldy H_STATE
-  cpy #K_DUCKS
-  bne upright
-  ldy H_VX+1           \ at a speed of 3 or more he is drawn as one who runs
-  bmi left
-  cpy #3
-  bcs wide
-  bcc low
-left: cpy #$FD
-  bcc wide
-  bne low
-  ldy H_VX
-  bne low
-  beq wide
-upright: cpy #K_STANDS
-  beq slim
-  cpy #K_LOOKS
-  bne wide
-slim: ldy #5           \ A = to the left, Y = to the right, less 1; HL_T = below him to the first row
-  lda #6
-  bne sides
-wide: ldy #6
-sides: sty HL_F
-  ldy #6
-  bne rows
-low: ldy #7
-  sty HL_F
-  ldy #13
-rows: sty HL_T
-  sec                  \ the column of x - A - 1
-  eor #255
-  clc
-  adc H_X
-  pha
-  lda H_X+1
-  adc #255
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta H_C0
-  lda H_X
-  clc
-  adc HL_F
-  pha
-  lda H_X+1
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta H_C1
-  lda H_Y
-  clc
-  adc #8
-  pha
-  lda H_Y+1
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta H_R1
-  lda H_Y
-  clc
-  adc HL_T
-  pha
-  lda H_Y+1
-  adc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta H_R
+  .fast ICE-CONTACT-BOX whole-later-touch.fth sta H_R
   .fast HERO-TOUCH-ICE hero-ice-touch.fth ldx HL_PX
   rts
 END-CODE
@@ -1094,20 +658,10 @@ CODE HL_PUT \ A = kind, Y = look for cell H_C, H_R; carry set: done, else the qu
   rts
 END-CODE
 CODE HL_ICE \ record HL_PX: cell H_C, H_R, and HL_PY, what is left
-  ldy HL_PX
-  lda H_WEBREC,y
-  sta H_C
-  lda H_WEBREC+1,y
-  sta H_R
-  lda H_WEBREC+2,y
-  sta HL_PY
-  rts
+  .fast READ-ICE-RECORD whole-later-records.fth rts
 END-CODE
 CODE HL_ICE_TIME \ HL_PY is left of record HL_PX
-  ldy HL_PX
-  lda HL_PY
-  sta H_WEBREC+2,y
-  rts
+  .fast WRITE-ICE-TIME whole-later-records.fth rts
 END-CODE
 CODE HL_ICE_LOOKS \ HL_PY, what is left, becomes the number of its picture; not 0: the cell shows another
   lda HL_PY
@@ -1146,20 +700,9 @@ CODE HL_ICE_THIN \ the cell shows picture HL_PY
   jmp HL_PUT
 END-CODE
 CODE HL_ICE_GONE \ an empty cell of the cave; carry set: done
-  lda H_C
-  and #3
-  sta HL_T
-  lda H_R
-  and #3
-  asl a
-  asl a
-  ora HL_T
-  tay
-  lda L_CAVE,y
-  tay
+  jsr HL_CAVE
   lda #0
-  jsr HL_PUT
-  rts
+  jmp HL_PUT
 END-CODE
 CODE HL_ICE_LAST \ record HL_PX goes, the last takes its place
   ldy HL_PX
@@ -1290,54 +833,27 @@ CODE HL_OVER \ X = 4 * block: carry clear if he is above, below or in its column
 no: sec
   rts
 END-CODE
-CODE HL_FREE \ carry set: nothing solid in the row right below his feet; block HF_B counts 5 lower
-  lda H_Y
+CODE HL_FLOOR_AT \ carry clear if column A is solid at HL_T in row H_R
+  sta H_C
+  ldy H_R
+  jsr H_FLAG_AT
+  sta HL_F
+  lsr a
+  bcc air
+  bit HL_F
+  bvc wall
+  jsr HL_HEIGHT
   clc
-  adc #8
-  pha
-  and #15
-  sta HL_T
-  beq look
-  lda HF_SEEN
-  beq look
-  pla
-  jmp blocks
-look: lda H_Y+1
-  adc #0               \ carry still from the sum, and, sta, lda and beq leave it
-  tay
-  pla
-  jsr PIXEL_CELL
-  sta H_R
-  lda H_X
-  sec
-  sbc H_HALF
-  pha
-  lda H_X+1
-  sbc #0
-  tay
-  pla
-  jsr PIXEL_CELL
-  jsr cell
-  bcc no
-  lda H_X
-  clc
-  adc H_HALF
-  pha
-  lda H_X+1
-  adc #0
-  tay
-  pla
-  sec
-  sbc #1
-  bcs same
-  dey
-same: jsr PIXEL_CELL
-  jsr cell
-  bcs seen
-no: rts
-seen: lda #1
-  sta HF_SEEN
-blocks: ldy H_BLOCKCOUNT
+  adc #255
+  cmp HL_T             \ height - 1 >= the line: solid
+  bcc air
+wall: clc
+  rts
+air: sec
+  rts
+END-CODE
+CODE HL_FREE_BLOCKS \ carry set if no block is under his feet
+  ldy H_BLOCKCOUNT
 loop: dey
   bmi free
   tya
@@ -1380,34 +896,11 @@ wide: jsr HL_OVER
   rts
 free: sec
   rts
-cell: sta H_C          \ carry clear if it is solid there
-  ldy H_R
-  jsr H_FLAG_AT
-  sta HL_F
-  lsr a
-  bcc air
-  bit HL_F
-  bvc wall
-  jsr HL_HEIGHT
-  clc
-  adc #255
-  cmp HL_T             \ height - 1 >= the line: solid
-  bcc air
-wall: clc
-  rts
-air: sec
-  rts
 END-CODE
-CODE HL_FALL \ block HF_I by HF_N, one pixel after the other: it takes him along, or pushes his head down
-  lda HF_I
-  asl a
-  asl a
-  sta HF_B
-  tax
-  lda HF_N
-  beq done
-  jsr HL_OVER
-  bcc with
+CODE HL_FREE \ carry set: nothing solid in the row right below his feet; block HF_B counts 5 lower
+  .fast FEET-CLEAR whole-later-free.fth rts
+END-CODE
+CODE HL_FALL_CLEAR \ advance a block when he is outside its column
   lda H_BLOCKS+2,x
   clc
   adc HF_N
@@ -1415,9 +908,9 @@ CODE HL_FALL \ block HF_I by HF_N, one pixel after the other: it takes him along
   bcc done
   inc H_BLOCKS+3,x
 done: rts
-with: lda #0
-  sta HF_SEEN
-loop: ldx HF_B
+END-CODE
+CODE HL_HEIGHT_FROM_BLOCK \ HF_LO, HF_HI = his y above the block
+  ldx HF_B
   lda H_Y
   sec
   sbc H_BLOCKS+2,x
@@ -1425,70 +918,12 @@ loop: ldx HF_B
   lda H_Y+1
   sbc H_BLOCKS+3,x
   sta HF_HI
-  lda HF_LO
-  clc
-  adc #9
-  tay
-  lda HF_HI
-  adc #0
-  bne head
-  cpy #9
-  bcs head
-  jsr HL_FREE
-  bcs along
-  bcc down
-head: lda HF_LO
-  clc                  \ one more
-  sbc H_TOP
-  tay
-  lda HF_HI
-  sbc #0
-  bne down
-  cpy #9
-  bcs down
-  jsr HL_FREE
-  bcc done
-along: inc H_Y
-  bne down
-  inc H_Y+1
-down: ldx HF_B
-  inc H_BLOCKS+2,x
-  bne next
-  inc H_BLOCKS+3,x
-next: dec HF_N
-  bne loop
   rts
 END-CODE
-CODE HL_SINK \ before his step
-  lda H_TIME
-  ora H_TIME+1
-  bne known
-  sta HF_COUNT         \ a new level
-  sta HF_GONE
-known: lda HF_GONE
-  beq none
-  lda #0
-  sta HF_GONE
-  lda #1
-  sta GRIDMOVED        \ so that the blocks are listed again
-none: lda LOOSE
-  cmp H_BLOCKCOUNT
-  bcs done
-  sta HF_I
-  stx HF_XS
-  jsr HL_UNREST
-  sta H_NEAR_DIRTY
-  sta H_COL_DIRTY
-each: ldy HF_I
-  cpy H_BLOCKCOUNT
-  bcs end
-  lda BFALL,y
-  and #64
-  beq next
-  lda BFALL,y
-  and #15
-  sta HF_N
-  jsr HL_FALL
+CODE HL_FALL \ block HF_I by HF_N, one pixel after the other: it takes him along, or pushes his head down
+  .fast FALL-PLATFORM whole-later-fall.fth rts
+END-CODE
+CODE HL_PAST_LAST_ROW \ carry set once a platform is below the last row
   ldx HF_B
   lda H_BLOCKS+2,x     \ more than the last row's lower edge: gone
   sec
@@ -1500,14 +935,10 @@ each: ldy HF_I
   pla
   jsr PIXEL_CELL
   cmp ROWS
-  bcs out
-next: inc HF_I
-  bne each
-out: ldy HF_I
-  jsr HL_OUT
-  jmp each
-end: ldx HF_XS
-done: jmp HL_ICESTEPS
+  rts
+END-CODE
+CODE HL_SINK \ before his step
+  .fast ICE-PRESTEP whole-later-sink.fth rts
 END-CODE
 CODE HL_KIND \ A = kind of the cell H_C, H_R, 0 outside
   lda H_C
@@ -1536,18 +967,12 @@ drop: lda HF_LIST+3,y
   rts
 END-CODE
 CODE HL_FEET_ROW \ H_R = row 8 below his middle; carry set: his feet are at the top of that cell
+  lda #8
+  jsr HL_Y_CELL
+  sta H_R
   lda H_Y
   clc
   adc #8
-  pha
-  lda H_Y+1
-  adc #0
-  tay
-  pla
-  pha
-  jsr PIXEL_CELL
-  sta H_R
-  pla
   and #15
   cmp #9
   bcs no
@@ -1557,32 +982,19 @@ no: clc
   rts
 END-CODE
 CODE HL_LEFT_CELL \ H_C = column of his left side
-  lda H_X
-  sec
-  sbc H_HALF
-  pha
-  lda H_X+1
-  sbc #0
-  tay
-  pla
-  jsr PIXEL_CELL
+  lda H_HALF
+  eor #255
+  clc
+  adc #1
+  jsr HL_X_CELL
   sta H_C
   rts
 END-CODE
 CODE HL_RIGHT_CELL \ H_C = column of his right side; not 0: another than the left
-  lda H_X
-  clc
-  adc H_HALF
-  pha
-  lda H_X+1
-  adc #0
-  tay
-  pla
+  lda H_HALF
   sec
   sbc #1
-  bcs same
-  dey
-same: jsr PIXEL_CELL
+  jsr HL_X_CELL
   cmp H_C
   beq one
   sta H_C
@@ -1614,34 +1026,13 @@ none: clc
   rts
 END-CODE
 CODE HL_APPEND \ a record for the cell H_C, H_R with time HL_T
-  ldy HF_COUNT
-  lda H_C
-  sta HF_LIST,y
-  lda H_R
-  sta HF_LIST+1,y
-  lda HL_T
-  sta HF_LIST+2,y
-  tya
-  clc
-  adc #3
-  sta HF_COUNT
-  rts
+  .fast APPEND-PLATFORM whole-later-records.fth rts
 END-CODE
 CODE HL_RECORD \ record HF_I: cell H_C, H_R, time HL_T
-  ldy HF_I
-  lda HF_LIST,y
-  sta H_C
-  lda HF_LIST+1,y
-  sta H_R
-  lda HF_LIST+2,y
-  sta HL_T
-  rts
+  .fast READ-PLATFORM whole-later-records.fth rts
 END-CODE
 CODE HL_TIME \ HL_T is the time of record HF_I now
-  ldy HF_I
-  lda HL_T
-  sta HF_LIST+2,y
-  rts
+  .fast WRITE-PLATFORM-TIME whole-later-records.fth rts
 END-CODE
 CODE HL_FORGET \ record HF_I
   ldy HF_I
@@ -1695,29 +1086,7 @@ CODE HL_EMPTIED \ a cell has gone: he and the creatures look at the map again
   sta $70D9
   rts
 END-CODE
-CODE HL_LOOSEN \ platforms whose time is over are cells no longer
-  lda BL_ON
-  bne done
-  ldy #0
-each: cpy HF_COUNT
-  bcs done
-  lda HF_LIST+2,y
-  bne next
-  lda H_BLOCKCOUNT
-  cmp #32
-  bcs done
-  sty HF_I
-  lda HF_LIST,y
-  sta H_C
-  lda HF_LIST+1,y
-  sta H_R
-  jsr HL_KIND
-  cmp #K_FALL
-  bne blown            \ in this step something else has broken it
-  jsr HL_CAVE
-  lda #0
-  jsr HL_PUT
-  bcc done             \ the queue is full: in the next step
+CODE HL_ADD_PLATFORM \ add a falling platform at H_C, H_R
   stx HL_X
   ldy H_BLOCKCOUNT
   lda #64
@@ -1731,18 +1100,12 @@ each: cpy HF_COUNT
   jsr HL_PLACE
   ldx HL_X
   inc H_BLOCKCOUNT
-  jsr HL_EMPTIED
-blown: ldy HF_I
-  jsr HL_DROP
-  ldy HF_I
-  jmp each
-next: iny
-  iny
-  iny
-  bne each
-done: rts
+  jmp HL_EMPTIED
 END-CODE
-CODE HL_MEETS \ block HF_I: carry set if it meets a solid cell or another block
+CODE HL_LOOSEN \ platforms whose time is over are cells no longer
+  .fast RELEASE-PLATFORMS whole-later-loosen.fth rts
+END-CODE
+CODE HL_PLATFORM_CELL \ column in H_C, row in A, block offset in HF_B
   lda HF_I
   asl a
   asl a
@@ -1754,20 +1117,18 @@ CODE HL_MEETS \ block HF_I: carry set if it meets a solid cell or another block
   sta H_C
   lda H_BLOCKS+2,x
   ldy H_BLOCKS+3,x
-  jsr PIXEL_CELL
-  jsr cell
-  bcs yes
-  ldx HF_B
-  lda H_BLOCKS+2,x
-  and #15
-  cmp #8
-  bcc blocks
-  ldy H_R
-  iny
-  tya
-  jsr cell
-  bcs yes
-blocks: ldy H_BLOCKCOUNT
+  jmp PIXEL_CELL
+END-CODE
+CODE HL_SOLID_ROW \ carry set if row A is solid at column H_C
+  sta H_R
+  tay
+  lda H_C
+  jsr H_FLAG_AT
+  lsr a
+  rts
+END-CODE
+CODE HL_MEETS_BLOCKS \ carry set if the platform overlaps another block
+  ldy H_BLOCKCOUNT
 loop: dey
   bmi no
   cpy HF_I
@@ -1826,36 +1187,12 @@ apart: ldy HL_X
   jmp loop
 no: clc
   rts
-cell: sta H_R          \ carry set if row A is solid there
-  tay
-  lda H_C
-  jsr H_FLAG_AT
-  lsr a
-  rts
 END-CODE
-CODE HL_INSIDE \ HL_WELL = 1 if the point in his middle is in nothing solid
-  lda H_Y
-  ldy H_Y+1
-  jsr PIXEL_CELL
-  sta H_R
-  lda H_X
-  ldy H_X+1
-  jsr PIXEL_CELL
-  sta H_C
-  ldy H_R
-  jsr H_FLAG_AT
-  sta HL_F
-  lsr a
-  bcc blocks
-  bit HL_F
-  bvc in
-  jsr HL_HEIGHT
-  sta HL_T
-  lda H_Y
-  and #15
-  cmp HL_T
-  bcc in
-blocks: stx HL_X
+CODE HL_MEETS \ block HF_I: carry set if it meets a solid cell or another block
+  .fast PLATFORM-MEETS whole-later-meets.fth rts
+END-CODE
+CODE HL_INSIDE_BLOCKS \ HL_WELL = 1 unless a block covers his middle
+  stx HL_X
   ldy H_BLOCKCOUNT
 loop: dey
   bmi well
@@ -1891,7 +1228,7 @@ low: lda HF_LO
   cmp #9
   bcs loop
 not: ldx HL_X
-in: lda #0
+  lda #0
   sta HL_WELL
   rts
 well: ldx HL_X
@@ -1899,24 +1236,20 @@ well: ldx HL_X
   sta HL_WELL
   rts
 END-CODE
+CODE HL_INSIDE \ HL_WELL = 1 if the point in his middle is in nothing solid
+  .fast HERO-CENTRE whole-later-inside.fth rts
+END-CODE
 HEX
 7F4F CONSTANT HY_YELL      \ AYELL of area-king.fth: he yells, all thin ice near the view loses 2
 7F51 CONSTANT HY_LISTED    \ 1: all thin ice of the level is in the list. 0 with a new level, AREA_INIT
 DECIMAL
-CODE HL_YELL \ before HL_MELT, which takes 2 from all that is marked. In the yeti's lairs there are far less than 32 cells of thin ice
-  lda HY_YELL
-  bne yells
-  rts
-yells: lda #0
-  sta HY_YELL
-  stx HL_PX
-  lda HY_LISTED
-  bne listed
+CODE HL_FIND_THIN \ the first yell finds untouched thin ice
   inc HY_LISTED
+  lda #0
   sta H_R
 row: lda H_R           \ the first time: those that he has not touched yet have 60 left
   cmp ROWS
-  bcs listed
+  bcs done
   lda #0
   ldy H_R
   jsr H_TILEXY
@@ -1929,70 +1262,18 @@ more: dey
   inc H_R
   bne row
 thin: sty H_C
-  ldx H_WEBCOUNT
-find: txa
-  beq new
-  dex
-  dex
-  dex
-  lda H_WEBREC,x
-  cmp H_C
-  bne find
-  lda H_WEBREC+1,x
-  cmp H_R
-  bne find
-  beq more
-new: ldx H_WEBCOUNT
-  cpx #96
+  jsr HL_THIN_RECORD
   bcs more
-  tya
-  sta H_WEBREC,x
-  lda H_R
-  sta H_WEBREC+1,x
+  lda H_WEBCOUNT
+  cmp #96
+  bcs more
   lda #60
-  sta H_WEBREC+2,x
-  inx
-  inx
-  inx
-  stx H_WEBCOUNT
-  bne more
-listed: ldx #0
-each: cpx H_WEBCOUNT
-  bcs done
-  lda H_WEBREC,x
-  sta H_C
-  ldy #0
-  jsr near
-  bcs next
-  lda H_WEBREC+1,x
-  sta H_R
-  ldy #2
-  jsr near
-  bcs next
-  lda #0
-  ldy H_R
-  jsr H_TILEXY
-  ldy H_C
-  lda (KINDPTR),y
-  cmp #K_THIN          \ a bomb or something else may have taken it
-  bne next
-  lda H_WEBREC+2,x
-  bpl mark
-  and #127             \ he touches it too
-  sec
-  sbc #2
-  beq least
-  bpl mark
-least: lda #1
-mark: ora #128
-  sta H_WEBREC+2,x
-next: inx
-  inx
-  inx
-  bne each
-done: ldx HL_PX
-  rts
-near: sta HL_PY        \ A = column, Y = 0, or row, Y = 2: carry clear if 16 * A - the view is from -111 to 415, or from -104 to 335
+  jsr HL_ADD_ICE_RECORD
+  jmp more
+done: rts
+END-CODE
+CODE HL_YELL_NEAR \ A = cell, Y = axis (0 or 2); carry clear near the view
+  sta HL_PY        \ A = column, Y = 0, or row, Y = 2: carry clear if 16 * A - the view is from -111 to 415, or from -104 to 335
   asl a
   asl a
   asl a
@@ -2024,53 +1305,22 @@ near: sta HL_PY        \ A = column, Y = 0, or row, Y = 2: carry clear if 16 * A
 less: .byte 111 0 104
 size: .byte $0F $02 $B8 $01
 END-CODE
+CODE HL_YELL \ before HL_MELT, which takes 2 from marked records
+  lda HY_YELL
+  beq done
+  stx HL_PX
+  .fast MARK-YELLED-ICE whole-later-yell.fth ldx HL_PX
+done: rts
+END-CODE
 CODE HL_LAST \ levels 9-12, when all else has moved
   jsr HL_YELL
   jsr HL_MELT
   jsr HL_LOOSEN
   stx HF_XS
-  lda LOOSE
-  sta HF_I
-each: ldy HF_I
-  cpy H_BLOCKCOUNT
-  bcs end
-  lda BFALL,y
-  and #64
-  beq fast
-  jsr HL_MEETS
-  ldy HF_I
-  bcs breaks
-  lda BFALL,y
-  cmp #75
-  bcs fast
-  adc #1
-  sta BFALL,y
-fast: inc HF_I
-  bne each
-breaks: jsr HL_OUT       \ the wall it fell on breaks it: sndBreak, unless a creature has a sound in this step
-  lda $7DFC            \ OLDNOISE of game-base.fth
-  bne each
-  lda #12
-  sta $7DFC
-  bne each
-end: ldx HF_XS
+  .fast SETTLE-PLATFORMS whole-later-last.fth ldx HF_XS
   jmp HL_INSIDE
 END-CODE
-CODE HL_ICEBLOCK \ H_C, H_R: release an ice cell as a pushable block. X stays. Carry set on success.
-  lda HL_OPEN
-  beq no
-  lda BL_ON
-  bne no
-  lda H_BLOCKCOUNT
-  cmp #32
-  bcs no
-  jsr HL_KIND
-  cmp #K_ICE
-  bne no
-  jsr HL_CAVE
-  lda #0
-  jsr HL_PUT
-  bcc no
+CODE HL_INSERT_ICE \ make room in the pushable blocks for the cell H_C, H_R
   stx HF_XS
   ldy H_BLOCKCOUNT       \ make room at the end of the pushable blocks
 slide: cpy LOOSE
@@ -2105,88 +1355,15 @@ here: tya
   ldx HF_XS
   lda #1
   sta HF_GONE
-  jsr HL_EMPTIED
-  sec
-  rts
-no: clc
-  rts
+  jmp HL_EMPTIED
+END-CODE
+CODE HL_ICEBLOCK \ H_C, H_R: release an ice cell as a pushable block. X stays. Carry set on success.
+  .fast RELEASE-ICE whole-later-release.fth rts
 END-CODE
 CODE HL_ICEVIEW \ X = block offset. Carry set inside the live rectangle.
-  lda H_BLOCKS,x
-  sec
-  sbc LOGICX
-  tay
-  lda H_BLOCKS+1,x
-  sbc LOGICX+1
-  sta HF_HI
-  tya
-  clc
-  adc #15
-  tay
-  lda HF_HI
-  adc #0
-  beq vertical
-  cmp #1
-  bne outside
-  cpy #79
-  bcs outside
-vertical: lda H_BLOCKS+2,x
-  sec
-  sbc LOGICY
-  tay
-  lda H_BLOCKS+3,x
-  sbc LOGICY+1
-  sta HF_HI
-  tya
-  clc
-  adc #15
-  tay
-  lda HF_HI
-  adc #0
-  bne outside
-  cpy #255
-  bcs outside
-  sec
-  rts
-outside: clc
-  rts
+  .fast RELEASED-ICE-VISIBLE whole-later-view.fth rts
 END-CODE
-CODE HL_ICEGAP \ X = block offset, HF_N pixels down. H_GAP = travel before contact.
-  stx H_IGNORE
-  lda H_BLOCKS,x
-  sta BOX
-  lda H_BLOCKS+1,x
-  sta BOX+1
-  lda H_BLOCKS+2,x
-  clc
-  adc #16
-  sta BOX+2
-  sta H_EDGE
-  lda H_BLOCKS+3,x
-  adc #0
-  sta BOX+3
-  sta H_EDGE+1
-  lda #16
-  sta BOXSIZE
-  lda #0
-  sta BOXSIZE+1
-  sta BOXSIZE+3
-  lda HF_N
-  sta BOXSIZE+2
-  sta H_GAP
-  lda #3
-  sta H_MODE
-  lda #1
-  sta H_TEST_MASK
-  lda H_GAP
-  sta H_SECOND
-  lda #0
-  sta H_HIT
-  lda #255
-  sta H_HITBLOCK
-  jsr HL_CELLS          \ the same terrain sweep, including short cells
-  lda H_GAP
-  beq done
+CODE HL_ICEGAP_BLOCKS \ shorten H_GAP at the next block
   lda BOX
   sec
   sbc #15
@@ -2249,33 +1426,12 @@ next: txa
   tax
   cpx H_I
   bne block
-done: lda #255
-  sta H_IGNORE
-  rts
+done: rts
 END-CODE
-CODE HL_ICESTEPS \ Released ice falls before the hero, after the platforms move.
-  stx HF_XS
-  lda #255
-  sta HF_SEEN
-  lda #0
-  sta HF_I
-each: ldy HF_I
-  cpy LOOSE
-  bcs done
-  lda BFALL,y
-  bpl next
-  lda BSTAT,y            \ it lies still
-  and #2
-  bne next
-  tya
-  asl a
-  asl a
-  tax
-  stx HF_B
-  lda H_BLOCKS,x         \ so that MOVE-BLOCKS sees a push in this step, once
-  sta BOLDX,y
-  jsr HL_ICEVIEW
-  bcc next
+CODE HL_ICEGAP \ X = block offset, HF_N pixels down. H_GAP = travel before contact.
+  .fast ICE-FALL-GAP whole-later-gap.fth rts
+END-CODE
+CODE HL_ICESPEED \ advance the speed counter and set HF_N
   ldy HF_I
   lda BFALL,y
   cmp #142
@@ -2286,16 +1442,11 @@ speed: and #127
   tay
   lda pixels-1,y
   sta HF_N
-  jsr HL_ICEGAP
-  ldx HF_B
+  rts
+pixels: .byte 1 2 2 3 4 4 5 5 6 7 7 8 8 8
+END-CODE
+CODE HL_ICEADVANCE \ advance the block at X by H_GAP; carry set below the level
   lda H_GAP
-  cmp HF_N
-  bcs advance
-  ldy HF_I
-  lda #128
-  sta BFALL,y
-advance: lda H_GAP
-  beq lies
   clc
   adc H_BLOCKS+2,x
   sta H_BLOCKS+2,x
@@ -2303,44 +1454,23 @@ advance: lda H_GAP
   adc #0
   sta H_BLOCKS+3,x
   cmp #2
-  bcc moved
-  bne out
+  bne done
   lda H_BLOCKS+2,x
   cmp #65
-  bcs out
-moved: ldy HF_SEEN
-  bmi first
-  cpy HF_I
-  bcs dirty
-unrest: lda BSTAT,y     \ only these blocks could have settled since the last clear
+done: rts
+END-CODE
+CODE HL_WAKE_RANGE \ clear the settled bit from HF_SEEN up to HF_I
+  ldy HF_SEEN
+loop: lda BSTAT,y
   and #5
   sta BSTAT,y
   iny
   cpy HF_I
-  bcc unrest
-dirty: lda #1
-  sta GRIDMOVED
-  bne cached
-first: jsr HL_UNREST
-cached: sta H_NEAR_DIRTY
-  sta H_COL_DIRTY
-  lda HF_I
-  clc
-  adc #1
-  sta HF_SEEN
-next: inc HF_I
-  bne each
-lies: ldy HF_I
-  lda BSTAT,y
-  ora #2
-  sta BSTAT,y
-  bne next
-out: ldy HF_I
-  jsr HL_OUT
-  lda HF_I
-  sta HF_SEEN
-  jmp each
-done: ldx HF_XS
+  bcc loop
   rts
-pixels: .byte 1 2 2 3 4 4 5 5 6 7 7 8 8 8   \ ceil(min(154 * step, 2048) / 256), steps 1 to 14
+END-CODE
+CODE HL_ICESTEPS \ released ice falls before the hero, after the platforms move
+  stx HF_XS
+  .fast FALLING-ICE whole-later-ice-motion.fth ldx HF_XS
+  rts
 END-CODE

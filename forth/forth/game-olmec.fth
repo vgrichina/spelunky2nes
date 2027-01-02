@@ -48,14 +48,7 @@ r: lda $B100,y
 END-CODE
 CODE L-MIRROR-PAGES ( pages -- ) \ KIND and the first LOOK rows
   jsr L_RAM2
-  lda #0
-  sta PTR
-  sta DEST
-  lda #$60
-  sta PTR+1
-  lda #$A0
-  sta DEST+1
-  lda 0,x
+  .fast MIRROR-POINTERS whole-olmec-room.fth lda 0,x
   inx
   inx
   jmp L_COPY
@@ -103,36 +96,7 @@ next: lda QUEUE+1,x
   and #$7F
   jsr CELL_PTR
   ldy #0
-  lda PTR
-  sta DEST
-  lda PTR+1
-  eor #$C0             \ KIND at 6000 is mirrored at A000.
-  sta DEST+1
-  lda (PTR),y
-  sta (DEST),y
-  lda PTR
-  clc
-  adc #$10
-  sta PTR
-  sta DEST
-  lda DEST+1
-  adc #9
-  sta DEST+1
-  eor #$C0             \ LOOK uses KIND + $0910 in the mirror.
-  cmp #$70
-  bcc look
-  clc
-  adc #3               \ LOOK_PTR adds $037C when LOOK reaches $7000.
-  sta PTR+1
-  lda PTR
-  adc #$7C
-  sta PTR
-  lda PTR+1
-  adc #0
-look: sta PTR+1
-  lda (PTR),y
-  sta (DEST),y
-  inx
+  .fast SYNC-CELL whole-olmec-room.fth inx
   inx
   txa
   and #63
@@ -142,6 +106,9 @@ look: sta PTR+1
   jsr L_ROM
   ldx XS
 done: rts
+copy_cell: lda (PTR),y
+  sta (DEST),y
+  rts
 END-CODE
 71E7 CONSTANT L_LOOT_HEAD
 71E9 CONSTANT L_LOOT_TAIL

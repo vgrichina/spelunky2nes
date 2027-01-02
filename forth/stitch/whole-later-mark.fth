@@ -1,0 +1,13 @@
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms: COPYING.txt.
+BVAR H_WEBREC
+PRIM HL_KIND -A  PRIM HL_THIN_RECORD -C  PRIM HL_ADD_ICE_RECORD A-
+
+INLINE TOUCH-RECORD -
+NES: lda H_WEBREC+2,x | ora #128 | sta H_WEBREC+2,x
+GBC: -
+
+: MARK-THIN-ICE
+  HL_KIND K_THIN = IF
+    HL_THIN_RECORD IF TOUCH-RECORD ELSE 188 HL_ADD_ICE_RECORD THEN
+  THEN ;
