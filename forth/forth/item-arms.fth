@@ -139,6 +139,7 @@ next: jsr ARMS_SEARCH_BOX
   .fast BLADE-HIT rare-items-arms.fth lda $70D8          \ one that dies leaves the order, and the next takes its place
   pha
   jsr CREATURE_HIT
+  jsr HIT_GONE
   pla
   cmp $70D8
   beq next
@@ -222,12 +223,17 @@ LIST: ARMS-WEBS ( mode -- ) \ Mode 3 destroys webs. The edit can overwrite BOX2.
 : ARMS-AT ( n -- x ) ARMS-FACED HX + ;
 : ARMS-SQUARE ( x y size -- ) DUP SIZE2 ! SIZE2 2 + ! BOX2 2 + ! BOX2 ! ;
 : ARMS-DIGX IG_ATTACK 1+ C@ IF -16 ELSE 16 THEN HX + ;
+CODE ARMS_LIFTS
+  lda #$B5
+  ldy #$F9
+  jmp IG_FAR
+END-CODE
 : ARMS-DIG \ oMattockHit, at the end of its picture
   ARMS-DIGX HY
   OVER OVER IG-POINT 0= IF
     9 + OVER OVER IG-POINT 0= IF DROP DROP EXIT THEN THEN
   OVER ARMS_CELL IG_COL ! DUP ARMS_CELL IG_ROW !
-  1 ARMS-SQUARE
+  1 ARMS-SQUARE ARMS_LIFTS
   H_BLOCKCOUNT C@ 9 ARMS-BANK19 H_BLOCKCOUNT C@ = IF
     IG-CELL DUP 0= IF DROP EXIT THEN 10 ARMS-BANK19 THEN
   20 IG-ROLL 0= HHERO C@ 2 = 0= AND IF

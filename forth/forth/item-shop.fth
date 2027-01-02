@@ -273,7 +273,7 @@ CODE SHOP-SPEND ( price-lo price-hi -- )
   .rep 4
   inx
   .end
-  rts
+  jmp PAID
 END-CODE
 CODE SHOP-PRICED? ( slot -- f )
   ldy 0,x
@@ -293,7 +293,7 @@ END-CODE
   DUP IG-TYPE@ IT_ANKH = IF DROP 50000 0 EXIT THEN   \ oAnkh.gml: in every level
   DUP OANIM + C@ 1 = IG_LEVEL C@ 2 > AND IF IG_LEVEL C@ 8 + 10 * ELSE 100 THEN
   SWAP IG-TYPE@ IT_PASTE - ['] SHOP-PRICES 2 + + C@ UM* ;
-LIST: SHOP-SUPPLY ( slot n addr -- ) DUP @ ROT + 99 MIN SWAP ! IG-MARK-DEAD ;
+LIST: SHOP-SUPPLY ( slot n addr -- ) DUP @ ROT + 99 MIN SWAP ! ITEMS_GET ;
 : SHOP-TAKE ( slot -- ) \ acquire() of the reference
   DUP IG-TYPE@ IT_DAMSEL = IF DROP 0 IG_LADY C! EXIT THEN
   DUP OANIM + DUP C@ 2 = IF 3 ELSE 0 THEN SWAP C!

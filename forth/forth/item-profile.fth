@@ -24,6 +24,8 @@ CODE IG_PROFILE_OFFSET
   beq low
   cmp #IT_LOCKEDCHEST
   beq low
+  cmp #IT_FROGBOMB
+  beq frog
   lda OHEIGHT,x
   cmp #13              \ those 13 and 14 high reach further down than up: jetpack 5 and 8, gloves, mitt, crown and ankh 6 and 8
   bcc even
@@ -37,6 +39,8 @@ even: lsr a
   bne save
 zero: lda #0
   beq save
+frog: lda #252
+  bne save
 low: lda #254
 save: sta ITEM_OFFSET+1
   rts
@@ -78,33 +82,25 @@ CODE IG_COLLECTABLE_REG
   jmp IG_SUPPLY_REG
 yes: rts
 END-CODE
-CODE IG_HEAVY_REG \ A=type, carry set for carried heavy items
-  cmp #IT_CHEST
+CODE IG_HEAVY_REG \ A=type, carry set for carried heavy items. Y is lost
+  ldy #11
+l: cmp heavy-1,y
   beq yes
-  cmp #IT_CRATE
-  beq yes
-  cmp #IT_FLARECRATE
-  beq yes
-  cmp #IT_LOCKEDCHEST
-  beq yes
-  cmp #IT_BOMBBOX
-  beq yes
-  cmp #IT_DICE
-  beq yes
-  cmp #IT_DAMSEL
-  beq yes
-  cmp #IT_GOLDIDOL
-  beq yes
+  dey
+  bne l
   clc
-  rts
-yes: sec
-  rts
+yes: rts
+heavy: .byte IT_CHEST IT_CRATE IT_FLARECRATE IT_LOCKEDCHEST IT_BOMBBOX IT_DICE IT_DAMSEL IT_GOLDIDOL IT_FROGBOMB IT_LAMPITEM IT_LAMPREDITEM
 END-CODE
 CODE IG_GEAR_MASK \ A=type; returns A=mask (0 for other types), Y=flag byte
   cmp #IT_PASTE
   beq paste
   cmp #IT_KAPALA
   beq cup
+  cmp #IT_UDJATEYE
+  beq eye
+  cmp #IT_CROWN
+  bcs last
   sec
   sbc #IT_SPRINGSHOES
   cmp #11
@@ -123,6 +119,13 @@ high: ldy #1
   rts
 cup: lda #HG_KAPALA
   bne high
+eye: lda #8            \ in H_GEAR_HI, next to the kapala: it does nothing in the mines
+  bne high
+last: beq helmet       \ no other bits of that byte are in use
+  lda #16
+  bne high
+helmet: lda #32
+  bne high
 paste: lda #HG_PASTE
   bne low
 none: lda #0
@@ -134,7 +137,10 @@ CODE IG_DETACH_ONE \ X=sticky bomb slot
 END-CODE
 CODE ITEM_DIAMOND_SLOT \ X=large gem, carry set if converted, X stays
   lda OTYPE,x
-  cmp #IT_EMERALDBIG
+  cmp #$E3
+  bne gem
+  jmp GHOST_GEMS
+gem: cmp #IT_EMERALDBIG
   bcc fail
   cmp #IT_RUBYBIG+1
   bcs fail
@@ -240,7 +246,7 @@ done: lda #$9D         \ ALTAR_STEP, and from there the shop
   ldy #$FC
   jmp IG_FAR
 END-CODE
-CODE ITEM-GAME-DETACH ( target-slot -- ) \ call before releasing a creature slot
+CODE ITEM_GAME_DETACH ( target-slot -- ) \ call before releasing a creature slot
   lda H_ATTACHED_COUNT
   beq empty
   txa

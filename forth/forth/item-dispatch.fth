@@ -35,7 +35,22 @@ near: dey
   adc #20
   cmp #41
   bcs near
-  ldx IG_TMP
+  lda OFL,x
+  and #32
+  beq seen
+  lda OSTATUS,x
+  lsr a
+  bcs near
+seen: lda OTYPE,x
+  jsr IG_TREASURE_REG
+  bcs take
+  cmp #IT_BOMBBAG
+  beq take
+  cmp #IT_BOMBBOX
+  beq take
+  cmp #IT_ROPEPILE
+  bne near
+take: ldx IG_TMP
   jmp post
 far: ldx IG_TMP
 rest: lda IG_REST_TODO
@@ -49,7 +64,14 @@ rest: lda IG_REST_TODO
   lda IG_PRESSED
   and #$F0
   bne done
-post:
+  lda #0
+  beq runpost
+post: lda IG_TREASURES
+runpost: dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
   jsr IG_POST_NATIVE
 done: lda IG_HELD+1      \ nothing in his hands, nothing to pay
   bpl held

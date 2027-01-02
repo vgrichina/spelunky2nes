@@ -1,147 +1,9 @@
-\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
-\ Unofficial mod, not for sale. Terms: COPYING.txt.
-\ item-wake.fth: bank 26, doors at its end (forth/item-game.sh): IG_LOOK $DFFD, IG_SUNK $DFFA.
-\ --- what a change of the map wakes ---
 DECIMAL
-IG_DISTANCE CONSTANT IG_WAKE_AT
-IG_DISTANCE 1 + CONSTANT IG_WAKE_HIGH
-IG_SPEED CONSTANT IG_WAKE_NEAR
-IG_SPEED 1 + CONSTANT IG_WAKE_BOUND
-CODE IG_WAKING \ A selects one column (bit 0), possibly solid (bit 1), or all slots (bit 7).
-  sta IG_R+1
-  .fast WAKE-CHANGED-ITEMS r3-items-wake.fth rts
+CODE OL_NEAR_FOR_CONTACT
+  lda #$93
+  ldy #$EA
+  jmp IG_FAR
 END-CODE
-CODE IG-NEAR ( -- ) \ the same at IG_X0, IG_X1
-  txa
-  pha
-  lda #48
-  sta IG_COL
-  sta IG_COL+1
-  lda #0
-  jsr IG_WAKING
-  pla
-  tax
-  rts
-END-CODE
-CODE IG-WAKE-ITEMS ( flags -- )
-  ldy 0,x
-  inx
-  inx
-  txa
-  pha
-  tya
-  jsr IG_WAKING
-  pla
-  tax
-  rts
-END-CODE
-LIST: IG-WAKE-ALL-CELLS
-  130 IG-WAKE-ITEMS 0 IG_SEEN 1+ C! ;
-LIST: IG-CHANGED-EXTENTS ( col row -- )
-  OVER IG_Y0 C@ MIN IG_Y0 C!
-  OVER IG_Y0 1+ C@ MAX IG_Y0 1+ C!
-  DUP IG_Y1 C@ MIN IG_Y1 C!
-  DUP IG_Y1 1+ C@ MAX IG_Y1 1+ C!
-  IG_ROW C@ IF 2DROP EXIT THEN
-  SWAP 16 * 8 + SWAP 16 * 8 + IG-POINT 2 * IG_ROW C! ;
-LIST: IG-SCAN-CHANGED-CELLS
-  IG_SEEN C@ BEGIN DUP QTAIL C@ = 0= WHILE
-    DUP QUEUE + C@ DUP 128 AND IF
-      127 AND OVER QUEUE + 1+ C@ IG-CHANGED-EXTENTS
-    ELSE DROP THEN
-    2 + 63 AND
-  REPEAT DROP ;
-LIST: IG-WAKE-CELL-BOUNDS
-  IG_Y0 C@ 128 AND IF EXIT THEN
-  IG_Y0 1+ C@ IG_Y0 C@ - IG_Y1 1+ C@ IG_Y1 C@ -
-  2DUP 13 U< SWAP 13 U< AND 0= IF 2DROP IG-WAKE-ALL-CELLS EXIT THEN
-  16 * 48 + IG_COL 1+ C!
-  DUP 16 * 48 + IG_COL C!
-  IG_Y0 C@ 16 * 16 - IG_X0 ! IG_Y1 C@ 16 * 16 - IG_X1 !
-  0= 1 AND IG_ROW C@ OR IG-WAKE-ITEMS ;
-LIST: IG_LOOK_CELLS
-  QCOUNT C@ 26 U< 0= H_BLOCKCOUNT C@ IG_SEEN 1+ C@ U< OR IF
-    IG-WAKE-ALL-CELLS EXIT
-  THEN
-  IG_DIRTY C@ 2 AND 2 * IG_ROW C!
-  255 IG_Y0 ! 255 IG_Y1 !
-  IG-SCAN-CHANGED-CELLS IG-WAKE-CELL-BOUNDS ;
-CODE IG_LOOK \ Consume changes to terrain, then changes to moving solids.
-  stx IG_TMP
-  jsr IG_LOOK_CELLS
-blocks: lda #48
-  sta IG_COL
-  sta IG_COL+1
-  ldy #0
-block: cpy H_BLOCKCOUNT
-  bcs over
-  cpy #28
-  bcs over
-  tya
-  asl a
-  asl a
-  tax
-  cpy IG_SEEN+1
-  bcs moved
-  lda H_BLOCKS,x
-  cmp IG_OLDX,y
-  bne moved
-  lda H_BLOCKS+2,x
-  cmp IG_OLDY,y
-  beq same
-moved: lda H_BLOCKS,x
-  sta IG_OLDX,y
-  sec
-  sbc #16
-  sta IG_X0
-  lda H_BLOCKS+1,x
-  sbc #0
-  sta IG_X0+1
-  lda H_BLOCKS+2,x
-  sta IG_OLDY,y
-  sec
-  sbc #16
-  sta IG_X1
-  lda H_BLOCKS+3,x
-  sbc #0
-  sta IG_X1+1
-  tya                    \ the last four are the boulder, if there is one: 0 and 12 to the right, 0 and 16 down, the upper left one last.
-  clc                    \ They move together: one look for all, 60 wide and 64 high, is the same as four
-  adc BL_ON
-  cmp H_BLOCKCOUNT
-  bcc alone
-  tya
-  adc #0
-  cmp H_BLOCKCOUNT
-  bne same
-  lda #60
-  sta IG_COL
-  lda #64
-  sta IG_COL+1
-alone: tya
-  pha
-  lda #2
-  jsr IG_WAKING
-  pla
-  tay
-same: iny
-  bne block
-over: lda QTAIL
-  sta IG_SEEN
-  lda H_BLOCKCOUNT
-  sta IG_SEEN+1
-  lda GRID_EPOCH
-  sta IG_GRID_EPOCH
-  lda GRID_EPOCH+1
-  sta IG_GRID_EPOCH+1
-  lda #0
-  sta IG_DIRTY
-  ldx IG_TMP
-  rts
-END-CODE
-\ --- a thing partly in something solid: let go while he ducks, or a push block has come into it. moveItem of reference/world.js ---
-\ BOX, BOXSIZE: its rectangle, at most 16 x 16. IG_Y0, IG_Y1: its last column and row of points. IG_X0, + 1: the first and last cells across, IG_X1, + 1: down.
-\ An axis is 0 for x and 2 for y, a direction 0 for forth and 1 for back.
 CODE IG_SPAN \ X = axis: BOX has changed. X stays
   lda BOXSIZE,x
   sec
@@ -257,6 +119,25 @@ stop: lda IG_R
   beq out
   sta IG_TMP
   ldx IG_ROW+1
+  lda #255
+  sta IG_R+1
+  lda IG_LEVEL
+  cmp #16
+  bne block
+  jsr OL_ITEM_WAY
+  lda IG_R
+  beq out
+  lda DYN_NEAR_COUNT
+  bmi use_all
+  beq out
+  sta IG_TMP
+  sta IG_R+1
+cached: ldy IG_TMP
+  lda DYN_NEAR_LIST-1,y
+  ora IG_ROW+1
+  tax
+use_all: lda IG_TMP
+  beq out
 block: lda IG_COL        \ the next line less the first of the block
   sec
   sbc H_BLOCKS,x
@@ -300,11 +181,14 @@ near: cmp IG_R
 apart: txa
   eor #2
   tax
-next: inx
+next: dec IG_TMP
+  beq out
+  bit IG_R+1
+  bpl cached
   inx
   inx
   inx
-  dec IG_TMP
+  inx
   bne block
 out: lda IG_R
   rts
@@ -344,7 +228,12 @@ across: ora IG_SLOT
   jmp IG_SPAN
 END-CODE
 CODE IG_INSIDE \ A not 0: a part of it is in something solid. It is at most 16 x 16: its corners tell
-  lda IG_X0
+  lda IG_LEVEL
+  cmp #16
+  bne tiles
+  jsr OL_ITEM_INSIDE
+  bcs yes
+tiles: lda IG_X0
   ldy IG_X1
   jsr SOLID_AT
   bne yes
@@ -366,10 +255,26 @@ low: ldy IG_X1+1
   ldy IG_X1+1
   jsr SOLID_AT
   bne yes
-blocks: lda H_BLOCKCOUNT
+blocks: lda #255
+  sta IG_R+1
+  lda H_BLOCKCOUNT
   beq no
   sta IG_TMP
   ldx #0
+  lda IG_LEVEL
+  cmp #16
+  bne block
+  jsr OL_ITEM_BODY
+  bcc block
+  lda DYN_NEAR_COUNT
+  bmi all_loose
+  beq no
+  sta IG_TMP
+  sta IG_R+1
+cached: ldy IG_TMP
+  ldx DYN_NEAR_LIST-1,y
+all_loose: lda IG_TMP
+  beq no
 block: ldy #0
   jsr IG_BLOCK_OVER
   bcs next
@@ -380,11 +285,14 @@ block: ldy #0
   dex
   dex
   bcc yes
-next: inx
+next: dec IG_TMP
+  beq no
+  bit IG_R+1
+  bpl cached
   inx
   inx
   inx
-  dec IG_TMP
+  inx
   bne block
 no: lda #0
   rts
@@ -407,7 +315,14 @@ CODE IG_MIDDLE \ A not 0: its own point is in something solid
   lda H_BLOCKCOUNT
   beq no
   sta IG_TMP
-  ldy #0
+  lda IG_LEVEL
+  cmp #16
+  bne middle_blocks
+  jsr OL_ITEM_POINT
+  bcs yes
+  lda IG_TMP
+  beq no
+middle_blocks: ldy #0
 block: lda OXL,x
   sec
   sbc H_BLOCKS,y
@@ -439,11 +354,13 @@ no: lda #0
 yes: lda #1
   rts
 END-CODE
-CODE IG-WITHIN? ( -- f ) \ of the thing in IG_SLOT. No: it is free, IG_CONTACT = 255
+CODE IG_WITHIN ( -- f ) \ of the thing in IG_SLOT. No: it is free, IG_CONTACT = 255
   txa
   pha
   ldx IG_SLOT
   jsr ITEM_BOX
+  lda #255
+  sta DYN_NEAR_COUNT
   lda H_BLOCKCOUNT       \ mostly it is in one cell, and free
   bne whole
   lda BOX
@@ -543,7 +460,7 @@ CODE IG-SHIFT-PROBED ( available -- )
   tax
   rts
 END-CODE
-CODE IG-OUT-NEEDS-BOUNCE? ( -- f )
+CODE IG_OUT-NEEDS-BOUNCE? ( -- f )
   txa
   pha
   ldx IG_SLOT
@@ -578,15 +495,17 @@ LIST: IG-Y-SUPPORT
   1 IG_J C!
   0 2 IG-PROBE-AXIS 0= IF 1 IG_CONTACT C! THEN
   1 2 IG-PROBE-AXIS 0= IF IG_CONTACT C@ 2 OR IG_CONTACT C! THEN ;
-LIST: IG-OUT ( pixels-x pixels-y -- f )
+LIST: IG_OUT ( pixels-x pixels-y -- f )
   0 IG_CONTACT ! 0 IG_BLOCK_AT 1+ C!
   SWAP 255 AND DUP IF IG-X-TRAVEL ELSE DROP THEN
   255 AND DUP IF IG-Y-TRAVEL ELSE DROP IG-Y-SUPPORT THEN
   1 0 IG-PROBE-AXIS 0= IF 1 IG_CONTACT 1+ C! THEN
   0 0 IG-PROBE-AXIS 0= IF IG_CONTACT 1+ C@ 2 OR IG_CONTACT 1+ C! THEN
-  IG-OUT-NEEDS-BOUNCE? ;
-CODE IG-LIFT ( -- ) \ oItem.gml: out of it, a pixel a step. Or nothing moves it: it may rest
+  IG_OUT-NEEDS-BOUNCE? ;
+CODE IG_LIFT ( -- ) \ oItem.gml: out of it, a pixel a step. Or nothing moves it: it may rest
   txa
+  pha
+  lda IG_BLOCK_AT+1
   pha
   lda IG_BLOCK_AT+1
   beq within
@@ -607,6 +526,7 @@ within: jsr IG_MIDDLE
   sta OSTATUS,x
 done: lda #0
   sta IG_CONTACT+1
+  pla
   pla
   tax
   rts
@@ -656,7 +576,17 @@ side: lda IG_CONTACT+1
 top: ldx IG_SLOT
   lda OVYH,x
   bmi done
-  ldx #2
+  lda IG_LEVEL
+  cmp #16
+  bne probe
+  lda IG_CONTACT
+  and #2
+  bne probe
+  pla
+  pha
+  cmp IG_BLOCK_AT+1
+  beq done
+probe: ldx #2
   lda #1
   jsr IG_WAY
   bne done
@@ -680,19 +610,39 @@ CODE IG-VXY ( -- vx vy )
   sta 1,x
   rts
 END-CODE
-: IG-SPEEDS ( -- ) \ after a touch, as ITEM_MOTION
-  IG_SLOT @ IG-VX@ IG_CONTACT @ 4 AND IF NEGATE 1 2 ITEM-SCALE THEN
-  IG_SLOT @ IG-VY@ IG_CONTACT @ 1 AND 0= IF ITEM_GRAVITY @ + 2048 MIN THEN
-  DUP 0< IG_CONTACT @ 2 AND AND IF NEGATE 4 5 ITEM-SCALE THEN
-  IG_CONTACT @ 1 AND IF
-    DUP 256 > ITEM_BOUNCE_RATIO C@ AND IF NEGATE 1 2 ITEM-SCALE ELSE DROP 0 THEN
-    SWAP DUP IG-ABS 26 < IF DROP 0 ELSE 3 10 ITEM-SCALE THEN SWAP
-  THEN
-  IG_SLOT @ IG-VY! IG_SLOT @ IG-VX! ;
+CODE IG_SPEEDS
+  lda IG_BLOCK_AT
+  pha
+  lda #$FC
+  ldy #$F3
+  jsr IG_FAR
+  pla
+  sta IG_BLOCK_AT
+  rts
+END-CODE
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial mod, not for sale. Terms in COPYING.txt.
+DECIMAL
+CODE OL_SCALE_SUNK \ scale contact velocity in the item bank
+  lda #$92
+  ldy #$ED
+  jmp IG_FAR
+END-CODE
+
+: OL_SUNK
+  OL_ENCLOSED IF IG_SPEEDS OL_ENCLOSED_DONE EXIT THEN
+  IG_WITHIN IF
+    OL_NEAR_FOR_CONTACT OL_SCALE_SUNK
+    IG_OUT IF IG_SPEEDS THEN
+    IG_LIFT
+  THEN ;
+
 : IG_SUNK ( -- ) \ IG_CONTACT = 255: it is free, or else what it touches after its step
-  IG-WITHIN? IF
+  IG_LEVEL C@ 16 = IF OL_SUNK EXIT THEN
+  IG_WITHIN IF
+    IG_LEVEL C@ 16 = IF OL_NEAR_FOR_CONTACT THEN
     IG-VXY DUP IF IG_PIXELS THEN SWAP DUP IF IG_PIXELS THEN SWAP
-    IG-OUT IF IG-SPEEDS THEN IG-LIFT THEN ;
+    IG_OUT IF IG_SPEEDS THEN IG_LIFT THEN ;
 
 \ --- bullet contact at $DFE2, called from item-arms.fth ---
 HEX
@@ -788,5 +738,25 @@ axis: sty IG_ROW        \ Y = slot for x, slot + $80 for y
   sta IG_X0,x
   ldx IG_TMP
   rts
+END-CODE
+DECIMAL
+
+\ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
+\ Unofficial NES mod, not for sale. Terms in COPYING.txt.
+\ Compute the inclusive vertical origin bounds first. When neither the body nor
+\ loose blocks can be in that strip, there is no need for the horizontal bounds.
+HEX
+71F4 CONSTANT OL_SCAN_LO
+71F5 CONSTANT OL_SCAN_HI
+71F6 CONSTANT OL_SCAN_PAGE
+7FCE CONSTANT OL_SCAN_EPOCH
+7FD0 CONSTANT OL_SCAN_LOOSE
+DECIMAL
+
+HEX
+CODE IG_LOOK_HOME
+  lda #$93
+  ldy #$ED
+  jmp IG_FAR
 END-CODE
 DECIMAL

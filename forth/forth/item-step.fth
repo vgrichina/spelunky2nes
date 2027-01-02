@@ -34,6 +34,8 @@ LIST: IG-HURT ( damage vx vy stun -- )
   256 * H_VY ! 256 * H_VX ! H_HP @ SWAP - H_HP !
   H_HP @ 0 > 0= IF 1 H_DEAD ! THEN 30 H_INVINCIBLE ! ;
 CODE IG-DETONATE ( slot -- ) \ replace the expiring object and append its new identity
+  lda #13
+  sta OLDNOISE
   stx IG_TMP
   lda 0,x
   tax
@@ -47,8 +49,22 @@ release:
   lda #255
   sta IG_HELD
   sta IG_HELD+1
-reset: jsr IG_BLAST_BORN
-  lda #IT_EXPLOSION
+reset: lda OTYPE,x
+  cmp #IT_FROGBOMB
+  bne blast
+  lda #33              \ oFireFrogBomb.gml:14-19
+  sta FX_ORIGIN
+  lda #0
+  sta FX_ORIGIN+1
+  lda #$FB
+  ldy #$B4             \ FX_AREA_ACTOR
+  jsr IG_FAR
+blast: jsr IG_BLAST_BORN
+  lda #5           \ oExplosion.gml 7: the picture shakes
+  cmp SHAKE_COUNT
+  bcc shaken
+  sta SHAKE_COUNT
+shaken: lda #IT_EXPLOSION
   sta OTYPE,x
   .fast DETONATION items-blast.fth ldy IG_I
 shift: iny
@@ -59,6 +75,9 @@ shift: iny
   jmp shift
 append: txa
   sta IG_ORDER-1,y
+  lda #157              \ BLAST_WAKE
+  ldy #$E1
+  jsr IG_FAR
   dec IG_END
   dec IG_I
   ldx IG_TMP
@@ -100,8 +119,6 @@ inside: dex
   ldx IG_TMP
   rts
 END-CODE
-: IG-CHANGE ( c r -- ok ) >R >R 0 0 R> R> IG-EDIT
-  DUP IF HERO-DIRTY 1 IG_DIRTY C! 1 IG_MDIRTY C! ELSE 1 IG_FAILED C! THEN ;
 LIST: IG_BRICK_BIG 4 IG_LOOT ! IT_GOLDNUGGET IG_AGE C! ;
 LIST: IG_BRICK_SMALL 3 IG_LOOT ! IT_GOLDCHUNK IG_AGE C! ;
 CODE IG-BRICK-RECORD ( addr -- ) \ the queued brick, before any draws are skipped
@@ -132,11 +149,30 @@ END-CODE
 LIST: IG-QUEUE-BRICK-FAST
   IG-QUEUE-ALLOC DUP -1 = IF DROP ELSE IG-BRICK-RECORD THEN
   IG_LOOT C@ IG-SKIP-DEBRIS ;
+CODE IG-GOLD-LOOK ( -- flag )
+  lda IG_SIDE
+  cmp L_GOLD+1
+  beq big
+  cmp L_GOLD+3
+  beq big
+  cmp L_GOLD
+  beq small
+  cmp L_GOLD+2
+  bne empty
+small: jsr IG_BRICK_SMALL
+  jmp found
+big: jsr IG_BRICK_BIG
+found: lda #255
+  bne result
+empty: lda #0
+result: dex
+  dex
+  sta 0,x
+  sta 1,x
+  rts
+END-CODE
 : IG-GOLD-BRICK
-  IG_SIDE C@ DUP IT_BRICK_GOLD_LOOK = OVER IT_BRICK_BIG_LOOK = OR IF
-    IT_BRICK_BIG_LOOK = IF IG_BRICK_BIG ELSE IG_BRICK_SMALL THEN
-    IG-QUEUE-BRICK-FAST IG-FLUSH-DEBRIS
-  ELSE DROP THEN ;
+  IG-GOLD-LOOK IF IG-QUEUE-BRICK-FAST IG-FLUSH-DEBRIS THEN ;
 LIST: IG-TRAP-AT ( -- index|-1 )
   IG_SCAN_KIND C@ DUP IK_ARROWLEFT = SWAP IK_ARROWRIGHT = OR 0= IF -1 EXIT THEN
   0 BEGIN DUP IG_TRAP_COUNT C@ U< WHILE
@@ -149,8 +185,100 @@ LIST: IG-BREAK-TRAP
     IT_ARROW IG_COL C@ IG-CENTRE IG_ROW C@ IG-CENTRE 0 0 IG-LOOT-NEW
   THEN 0 SWAP IG_TRAP_STATE + C! ;
 LIST: IG-BREAK-COORDS ( -- col row ) IG_COL C@ IG_ROW C@ ;
+CODE RUBBLE \ out of the cell that breaks, one big piece and two small ones, as many as find a place: objects/oBrick.gml 1_0. game-rare.fth lets them fall
+  ldy IG_SCAN_KIND
+  lda of,y
+  beq fx
+  bpl have
+  ldy AREA_NUMBER      \ the area's own wall
+  lda wall,y
+have: sta IG_R
+  stx IG_TMP
+  lda #3
+  sta IG_R+1
+  ldx #7
+find: lda EFF_T,x
+  beq free
+  cmp #32
+  bcs free
+next: dex
+  cpx #3
+  bne find
+done: ldx IG_TMP
+none: rts
+fx: cpy #25
+  bcc none
+  cpy #29
+  bcc leaf
+  cpy #33
+  beq drip
+  cpy #34
+  bne none
+drip: lda #33
+  bne cell
+leaf: lda #32
+cell: jmp FX_CELL
+free: lda #0               \ also where a leaf or a drip was
+  sta EFF_A,x
+  lda EFF_ANY
+  bne known
+  lda #$80             \ drawn from the first step on that has the time
+  sta EFF_ANY
+known: lda EFF_SEEN
+  ora #$80
+  sta EFF_SEEN
+  lda IG_R
+  sta EFF_T,x
+  ora #1
+  sta IG_R
+  lda IG_COL
+  jsr times
+  clc
+  adc dx-4,x
+  sta EFF_XL,x
+  tya
+  adc #0
+  sta EFF_XH,x
+  lda IG_ROW
+  jsr times
+  clc
+  adc dy-4,x
+  sta EFF_YL,x
+  tya
+  adc #0
+  sta EFF_YH,x
+  dec IG_R+1
+  bne next
+  beq done
+times: pha
+  .rep 4
+  lsr a
+  .end
+  tay
+  pla
+  .rep 4
+  asl a
+  .end
+  rts
+dx: .byte 19 12 21 11 \ 8 too many, as the other small pictures
+dy: .byte 6 10 3 8
+wall: .byte 6 10 12 10 10
+of:
+  .byte 0 255 0 10 10 0 0 0 0 0 0 8 8 8 8 0
+  .byte 0 0 255 10 8 0 8 0 6 0 0 0 0 8 8 8
+  .byte 8 0 0 10 8 8 8 0 0 0 0 0 0 0 0 0
+  .byte 0 0 0 0 10 8 8 8 0 10 10 10 10 10 0 0
+  .byte 0
+END-CODE
+CODE CELL_WORTH \ GB_WORTH of game-beasts.fth: the gems in a wall, the gold of the City
+  lda #$C3
+  ldy #$DB
+  jmp IG_FAR
+END-CODE
+: LAMP-FALLS \ objects/oSolid.gml:35-43
+  LAMP? DUP IF IG_COL C@ IG-CENTRE IG_ROW C@ 1+ IG-CENTRE 4 + 0 0 IG-LOOT-NEW  IG_COL C@ IG_ROW C@ 1+ IG-CHANGE THEN DROP ;
 : IG-BREAK-CELL ( flags -- ) \ of IG-CELL or IG-NEXT-EDIT: the cell IG_COL, IG_ROW breaks, and the spikes on it
-  DUP 34 AND IF IG-BREAK-COORDS IG-CHANGE IF SHOP-WALL IG-BREAK-TRAP IG-GOLD-BRICK THEN THEN
+  DUP 34 AND IF IG-BREAK-COORDS IG-CHANGE IF RUBBLE SHOP-WALL IG-BREAK-TRAP LAMP-FALLS CELL_WORTH IG-GOLD-BRICK THEN THEN
   16 AND IF IG_COL C@ IG_ROW C@ 1- IG-CHANGE DROP THEN ;
 LIST: IG-CHANGED
   IG_DIRTY C@ IF 2 IG_DIRTY C! IG_WAKE_ALL THEN ;
@@ -167,12 +295,94 @@ LIST: IG-CHANGED
     THEN
   THEN
   DUP IG_HELD @ = IF DUP IG-VX@ OVER IG-VY@ IG-DROP THEN DROP ;
+CODE BLOCK_WORTH \ GB_BLOCKWORTH: push block IG_J breaks
+  lda #$C3
+  ldy #$D8
+  jmp IG_FAR
+END-CODE
+CODE BLASTED ( -- f ) \ the first push block from IG_J on that touches BOX2, SIZE2: IG_J, BOX
+  lda IG_J
+  asl a
+  asl a
+  tay
+loop: lda IG_J
+  cmp LOOSE            \ not the parts of the boulder and of Olmec
+  bcc one
+  cmp H_BLOCKCOUNT
+  bcs none
+  sty EDGE
+  tay
+  lda BFALL,y
+  ldy EDGE
+  and #64              \ but the falling platforms of the ice caves
+  beq none
+one: sec
+  lda H_BLOCKS,y
+  sta BOX
+  sbc BOX2
+  sta BOXSIZE
+  lda H_BLOCKS+1,y
+  sta BOX+1
+  sbc BOX2+1
+  sta BOXSIZE+1
+  lda BOXSIZE
+  clc
+  adc #15
+  sta BOXSIZE
+  lda BOXSIZE+1
+  adc #0
+  bne no
+  lda SIZE2
+  clc
+  adc #14
+  cmp BOXSIZE
+  bcc no
+  sec
+  lda H_BLOCKS+2,y
+  sta BOX+2
+  sbc BOX2+2
+  sta BOXSIZE
+  lda H_BLOCKS+3,y
+  sta BOX+3
+  sbc BOX2+3
+  sta BOXSIZE+1
+  lda BOXSIZE
+  clc
+  adc #15
+  sta BOXSIZE
+  lda BOXSIZE+1
+  adc #0
+  bne no
+  lda SIZE2+2
+  clc
+  adc #14
+  cmp BOXSIZE
+  bcc no
+  lda #1
+  bne out
+none: lda #0
+out: dex
+  dex
+  sta 0,x
+  lda #0
+  sta 1,x
+  rts
+no: iny
+  iny
+  iny
+  iny
+  inc IG_J
+  bne loop
+END-CODE
+CODE BLAST_LIFTS
+  lda #$B5
+  ldy #$F9
+  jmp IG_FAR
+END-CODE
 : IG-BLAST-BLOCKS
+  BLAST_LIFTS
   H_BLOCKCOUNT C@ DUP 0= IF DROP EXIT THEN >R
-  0 IG_J ! BEGIN IG_J C@ H_BLOCKCOUNT C@ BL_ON C@ - U< WHILE
-    IG_J C@ 4 * H_BLOCKS + DUP @ BOX ! 2 + @ BOX 2 + !
-    16 BOXSIZE ! 16 BOXSIZE 2 + !
-    TOUCH? IF BOX @ 16 - IG_X0 ! BOX 2 + @ 16 - IG_X1 ! IG-NEAR IG_SEEN 1+ DUP C@ 1- SWAP C! IG_J C@ LEVEL-BLOCK-REMOVE ELSE IG_J C@ 1+ IG_J C! THEN
+  0 IG_J ! BEGIN BLASTED WHILE BOX @ 16 - IG_X0 ! BOX 2 + @ 16 - IG_X1 ! IG-NEAR IG_SEEN 1+ DUP C@ 1- SWAP C! BLOCK_WORTH IG_J C@ LEVEL-BLOCK-REMOVE
   REPEAT
   H_BLOCKCOUNT C@ R> = 0= IF BLOCKS-REBUILD HERO-DIRTY 1 IG_MDIRTY C! IG_WAKE_ALL THEN ;
 CODE IG-BLAST-BOULDER \ ALTAR_BLAST in item-altar.fth
@@ -291,7 +501,7 @@ END-CODE
   IG-BLAST-HIT? IF
     IG-BLAST-BOX IG-BLAST-BLOCKS IG-BLAST-BOX IG-COARSE-BOX IG-BLAST-ORDER
     BEGIN IG-NEXT-BLAST DUP -1 = 0= WHILE IG-BLAST-OTHER REPEAT DROP
-    MOBS-BLAST-BOX BL_ON C@ IF IG-BLAST-BOULDER IG-BLAST-BOX THEN
+    MOBS-BLAST-BOX IG_END @ IG_ADOPT IG_END ! BL_ON C@ IF IG-BLAST-BOULDER IG-BLAST-BOX THEN
     IG_SLOT @ IG-STATUS@ 32 AND 0= IF IG-HERO-OVERLAP? IF
       IG_SLOT @ OSTATUS + DUP C@ 32 OR SWAP C!
       0 H_INVINCIBLE ! 10 H_X @ IG_SLOT @ IG-X@ < IF -1 ELSE 1 THEN 3 IG-ROLL 4 + * -6 100 IG-HURT
@@ -320,8 +530,13 @@ LIST: IG-TERRAIN-BREAK ( slot -- )
   DUP 2 AND IG_VY @ -154 < AND
   OVER 4 AND IG_VX @ DUP -512 < SWAP 512 > OR AND OR
   OVER 1 AND IG_VY @ 614 > AND OR IF
-    IG-SKULL-ROLLS IG-MARK-DEAD
+    IG-SKULL-ROLLS IG-MARK-DEAD 12 OLDNOISE C!
   ELSE 2DROP THEN ;
+CODE IG-BREAK-FRAGILE ( slot -- )
+  lda #$FC
+  ldy #$BA             \ IG-TERRAIN-BREAK
+  jmp IG_FAR
+END-CODE
 : IG-SPECIAL-TICK ( .. reason -- ) \ 9 and 10 are for item-arms.fth and item-altar.fth, 11 for this one
   DUP 9 = IF DROP IG-BLAST-BLOCKS EXIT THEN
   DUP 10 = IF DROP IG-BREAK-CELL IG-CHANGED EXIT THEN
@@ -331,7 +546,7 @@ LIST: IG-TERRAIN-BREAK ( slot -- )
   DUP 6 = IF DROP 2 IG_SLOT @ IG-VX@ IG-ROUND-PIXELS -4 20 IG-HURT IG_SLOT @ IG-MARK-DEAD EXIT THEN
   DUP 4 = IF DROP IG_SLOT @ IG-DETONATE EXIT THEN
   DUP 5 = IF DROP IG_SLOT @ 0 IG-DEPLOY DROP EXIT THEN
-  DUP 2 = IF DROP IG_SLOT @ IG-TERRAIN-BREAK EXIT THEN
+  DUP 2 = IF DROP IG_SLOT @ IG-BREAK-FRAGILE EXIT THEN
   3 = IF
     H_GEAR_LO C@ HG_MITT AND HERO-HELD? 0= AND H_DEAD @ H_STUN @ OR 0= AND IF
       IG_SLOT @ IG-BIRTH@ >R
@@ -349,8 +564,8 @@ LIST: IG-REST-BACKGROUND
   IG_REST_TODO C@ 0= QCOUNT C@ 24 U< 0= OR IF EXIT THEN
   IG_END 1+ C@ 3 U< 0= IG_BLAST_BUDGET C@ 2 = 0= OR IG_PRESSED C@ 240 AND OR IF EXIT THEN
   IG-NEXT-REST DUP -1 = IF DROP EXIT THEN
-  DUP IG-TYPE@ IG-REST-LOOK IF DUP IG-OFFSET IG-REST DROP ELSE DROP THEN
+  DUP LIES-RIGHT IF DUP IG-OFFSET IG-REST DROP ELSE DROP THEN
   QTAIL C@ IG_SEEN C! GRID_EPOCH @ IG_GRID_EPOCH ! ;
-: IG-POST-STEP
-  IG_TREASURES C@ IF IG-COLLECT THEN IG_REMOVED C@ IF IG-CLEAN THEN
+: IG-POST-STEP ( collect -- )
+  IF IG-COLLECT THEN IG_REMOVED C@ IF IG-CLEAN THEN
   IG-REST-BACKGROUND ;

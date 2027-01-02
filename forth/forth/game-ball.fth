@@ -101,27 +101,3 @@ END-CODE
 CODE BALL_PULLS \ X = slot, ORIG+1: it lies on something. It follows him
   .fast BALL-FOLLOWS ball.fth rts   \ the rule: forth/stitch/ball.fth
 END-CODE
-\ --- behind IG_MOVE ---
-ITEM_GRAVITY 1 + CONSTANT ITEM_GRAVITY_HI
-CODE BALL_STEP \ X = slot
-  .fast MOVE-BALL gamea-ball.fth jmp BALL_TUG
-END-CODE
-\ --- in item-altar.fth, decimal ---
-LIST: BALL-NEW \ where he is
-  IT_BALL H_X @ H_Y @ 0 0 IG-TRY-NEW DUP 0< IF DROP ELSE 2 OVER OSTATUS + C! 128 OR BALLS C! THEN ;   \ 2: partly in a wall, perhaps
-\ --- before TELEPORT ---
-CODE TP_BALL ( -- ) \ he comes out of the teleporter
-  ldy BALLS
-  beq none
-  lda H_X
-  sta OXL-$80,y
-  lda H_X+1
-  sta OXH-$80,y
-  lda H_Y
-  sta OYL-$80,y
-  lda H_Y+1
-  sta OYH-$80,y
-  lda #2
-  sta OSTATUS-$80,y
-none: rts
-END-CODE

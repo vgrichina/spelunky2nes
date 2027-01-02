@@ -179,7 +179,7 @@ LIST: KA-OUT ( slot -- )
       OVER IG_CORDER + R> SWAP C! SWAP 1+ SWAP
     THEN
   REPEAT DROP SWAP DROP IG_CREATURES C! ;
-: KA-AWAY DUP ITEM-GAME-DETACH KA-OUT ; \ ( slot -- ) a creature leaves the level, and that is no kill
+: KA-AWAY DUP ITEM_GAME_DETACH KA-OUT ; \ ( slot -- ) a creature leaves the level, and that is no kill
 CODE KA_GIFTS
   .byte IT_CAPEPICKUP IT_GLOVES IT_SPECTACLES IT_MITT IT_SPRINGSHOES IT_SPIKESHOES IT_PASTE IT_COMPASS
 END-CODE
@@ -217,7 +217,15 @@ LIST: KA-HEAD ( type -- f )
     THEN 4 PTR +!
   REPEAT 2DROP 0 ;
 DECIMAL
-: KA-GIVES ( type -- 20 ) \ over the right half
+HEX
+CODE KA_GIFT_POOFS
+  lda #$FB
+  ldy #$BA            \ FX_GIFT
+  jmp IG_FAR
+END-CODE
+DECIMAL
+: KA-GIVES ( type -- 20 )
+  KALI_GIFT C@ 1 = IF KA_GIFT_POOFS THEN \ over the right half
   KA_COL C@ 1+ 16 * IG_Y @ 0 0 IG-TRY-NEW DROP 20 ;
 LIST: KA-LIFE ( -- 23 )
   KALI_GIFT C@ 1+ KALI_GIFT C!
@@ -246,7 +254,7 @@ LIST: KA-SACRIFICES
     IG_J C@ >R
     KALI_FAVOR @ -16 > IF KA-WORTH KALI_FAVOR +! THEN
     KA-Y 8 - IG_Y !
-    KA-SAYS OVER OTYPE + C@ IT_DAMSEL = 128 AND OR IG_SAY C! KA-AWAY   \ 128: YOUR sacrifice, oDamsel.gml 375
+    KA-SAYS OVER OTYPE + C@ IT_DAMSEL = 128 AND OR IG_SAY C! 14 OLDNOISE C! 10 SHAKE! KA-AWAY   \ 128: YOUR sacrifice, oDamsel.gml 375
     R> IG_J C!
   REPEAT DROP KA-LEFT ;
 LIST: KA-SPIDERS \ oKaliHead.gml 2_0
@@ -263,11 +271,13 @@ DECIMAL
 LIST: KA-GHOST \ beside the picture of the original, half way up
   KA_UNRESERVE
   227 H_X @ COLS C@ 8 * > IF 328 ELSE -32 THEN LOGICX @ + LOGICY @ 120 + 0 0 MOBS-ITEM-SPAWN DROP ;
-: KA-PUNISHES \ oSacAltarLeft.gml:19-77. The second time it is ball and chain, which the hero does not have yet
-  -32 KALI_FAVOR +! 14 IG_SAY C!
+LIST: BALL-NEW \ where he is
+  IT_BALL H_X @ H_Y @ 0 0 IG-TRY-NEW DUP 0< IF DROP ELSE 2 OVER OSTATUS + C! 128 OR BALLS C! THEN ;   \ 2: partly in a wall, perhaps
+: KA-PUNISHES \ oSacAltarLeft.gml:19-77
+  -32 KALI_FAVOR +! 14 IG_SAY C! 10 SHAKE
   KALI_SEEN C@
   DUP 0= OVER 1 > KALI_DARK C@ 0= 0= AND KA-GHOST? AND OR IF DROP KALI_DARK C@ 128 OR KALI_DARK C! ELSE
-    1 = 0= IF 1 KALI_DARK C! KA-GHOST? 0= IF KA-GHOST THEN THEN THEN
+    1 = IF BALL-NEW ELSE 1 KALI_DARK C! KA-GHOST? 0= IF KA-GHOST THEN THEN THEN
   KALI_SEEN C@ 1+ KALI_SEEN C! ;
 \ --- the idol: oGoldIdol.gml, oPlayer1.gml:1493, 2342-2360 ---
 HEX
@@ -309,6 +319,7 @@ DECIMAL
 : KA-SKULL? ( -- f ) IG_AREA C@ 1 = IF 32480 C@ 2 AND ELSE 0 THEN ; \ $7EE0: in a graveyard the idol is oCrystalSkull
 : KA-FIVES ( -- n ) IG_AREA C@ 1+ KA-SKULL? IF 3 * THEN ;           \ its price, in 5000
 LIST: KA-PAID ( slot -- )
+  1 XCOUNTS 1+ +! 6 OLDNOISE C!
   KA-FIVES 5000 * IG-ADD-PENDING
   IG_COLLECT_COUNTER C@ 20 + 100 MIN IG_COLLECT_COUNTER C! IG-MARK-DEAD ;
 : KA-MOVED ( slot -- slot ) 1 OVER OFRAME + C! ; \ its trigger is gone
@@ -319,7 +330,7 @@ LIST: KA_INWAY ( column row -- f )
   67FF C@ DUP 0= 0= SWAP 80 AND 0= AND AND ;
 DECIMAL
 : KA-HELD ( slot -- ) \ in his hands
-  DUP OFRAME + C@ 0= IF KA-MOVED 100 HEAD_TIME C! THEN
+  DUP OFRAME + C@ 0= IF KA-MOVED 100 HEAD_TIME C! IG_AREA C@ IF 1 26542 C! KA-SKULL? IF KA-GHOST? 0= IF KA-GHOST THEN THEN ELSE 100 SHAKE THEN THEN
   H_DEAD @ 0= H_X @ KA-CELL H_Y @ KA-CELL KA_INWAY AND IF KA-PAID KA-FIVES IDOLOUT C! KA-SKULL? IF 255 32273 +! THEN ELSE DROP THEN ; \ XCOUNTS+1: one idol less, one skull more
 LIST: KA-IDOLS
   KA-IDOL DUP -1 = IF DROP EXIT THEN
@@ -407,6 +418,11 @@ CODE ALTAR_BREAK \ $7210, $7211 = column, row of a wall
   lda $7211
   sta IG_ROW
   jsr $DFEB            \ ALTAR-WALL
+  lda IG_AREA            \ only a boulder crunches: no melting ice, no falling tree, no ray
+  bne quiet
+  lda #34
+  sta OLDNOISE
+quiet:
   jmp BL_HOME
 END-CODE
 CODE ALTAR_DROP \ $7210 = 4 * number of a push block
@@ -450,13 +466,14 @@ LIST: ALTAR-WORK
   KA_COL C@ IF KA_FALL C@ 0= IF KA-SACRIFICES THEN THEN
   KALI_DARK C@ DUP 127 AND KALI_DARK C! 128 AND >R
   KA_DEFILED C@ KALI_SEEN C@ = 0= IF KA-PUNISHES THEN
-  R> IF KA-SPIDERS THEN \ alarm[0] = 1: one step after
+  R> IF KA-SPIDERS HEADS_F 1+ C@ IF F_HOLE HEADS_F 1+ C! 33 OLDNOISE C! THEN THEN \ alarm[0] = 1: one step after
   HEAD_TIME C@ DUP IF
-    1- DUP HEAD_TIME C! 0= IF IT_GIANTTIKIHEAD KA-HEAD IF BL_ON C@ 0= IF BL-MAKE BLOCKS-REBUILD HERO-DIRTY 1 IG_MDIRTY C! THEN THEN THEN
+    1- DUP HEAD_TIME C! 0= IF IT_GIANTTIKIHEAD KA-HEAD IF BL_ON C@ 0= IF BL-MAKE F_HOLE HEADS_F C! 0 BOULDERAT ! 33 OLDNOISE C! BLOCKS-REBUILD HERO-DIRTY 1 IG_MDIRTY C! THEN THEN THEN
   ELSE DROP THEN
   KA-IDOLS
   BL_ON C@ IF BL-MOVE IF BLOCKS-REBUILD THEN THEN
   IG_REMOVED C@ IF 11 KA_BANK19 THEN ;
+: GHOST-COMES KA-GHOST? 0= IF KA-GHOST THEN ;
 HEX
 CODE ALTAR_STEP \ after the creatures have moved, in every step. Then the shop
   lda HEAD_TIME
@@ -481,7 +498,24 @@ loop: ldx IG_ORDER-1,y
   dey
   bne loop
   ldx IG_TMP
-shop: lda IG_SHOP
+shop: ldy IG_HELD
+  bmi goods
+  lda OTYPE,y
+  cmp #IT_KEY
+  bne goods
+  lda #$9C             \ KEY_FITS
+  ldy #$E7
+  jsr IG_FAR
+  lda IG_REMOVED
+  beq goods
+  dex
+  dex
+  lda #0
+  sta 1,x
+  lda #11
+  sta 0,x
+  jsr KA_BANK19
+goods: lda IG_SHOP
   bmi none
   ldy #$F0
   jmp IG_SHOP_CALL
@@ -520,6 +554,7 @@ b: lda BOX,x
   lda #7
   sta $7213
   jsr CREATURE_HIT
+  jsr HIT_GONE
   inc ITEM_EPOCH       \ what he drops belongs to the items from this step on
   stx BL_BACK
   jsr MI_BACK
@@ -539,6 +574,21 @@ END-CODE
 DECIMAL
 LIST: TP-CORNER ( dx dy -- f ) IG_Y @ + SWAP IG_X @ + SWAP IG-POINT ;
 LIST: TP-WALL? ( -- f ) -4 -4 TP-CORNER 4 -4 TP-CORNER OR -4 4 TP-CORNER OR 4 4 TP-CORNER OR ;
+CODE TP_BALL ( -- ) \ he comes out of the teleporter
+  ldy BALLS
+  beq none
+  lda H_X
+  sta OXL-$80,y
+  lda H_X+1
+  sta OXH-$80,y
+  lda H_Y
+  sta OYL-$80,y
+  lda H_Y+1
+  sta OYH-$80,y
+  lda #2
+  sta OSTATUS-$80,y
+none: rts
+END-CODE
 : TELEPORT ( -- )
   IG_PAD C@ 4 AND IF EXIT THEN
   H_X @ IG_X ! H_Y @ IG_Y !
@@ -547,4 +597,4 @@ LIST: TP-WALL? ( -- f ) -4 -4 TP-CORNER 4 -4 TP-CORNER OR -4 4 TP-CORNER OR 4 4 
   IG_PAD C@ 8 AND IF NEGATE IG_Y @ + BEGIN DUP 16 < WHILE 16 + REPEAT IG_Y !
   ELSE H_FACE @ 0< IF NEGATE THEN IG_X @ + 8 MAX COLS C@ 16 * 8 - MIN IG_X ! THEN
   3 BEGIN DUP IF IG_Y @ 16 > IF TP-WALL? ELSE 0 THEN ELSE 0 THEN WHILE -16 IG_Y +! 1- REPEAT DROP
-  IG_X @ H_X ! IG_Y @ H_Y ! H_FALLING H_STATE ! HERO-DIRTY TP-CRUSH DUP -1 = IF DROP ELSE KA-AWAY THEN ;
+  IG_X @ H_X ! IG_Y @ H_Y ! TP_BALL H_FALLING H_STATE ! HERO-DIRTY TP-CRUSH DUP -1 = IF DROP ELSE KA-AWAY THEN ;
