@@ -66,10 +66,14 @@ try {
   run('run 1');
   run('save jump');
   const file = path.join(directory, 'jump.fth');
-  fs.writeFileSync(file, ': CAMERA 9 H_HP ! ;\n');
-  assert.match(run(`use ${file} CAMERA`), /in place/);
-  assert.match(run('ref 1'), /step 2: hero.hp ROM 9, JS 4/);
-  assert.match(run('undo'), /undone/);
+  // a long word is replaced where it is, a short one gets a far jump to the spare bank
+  for (const [word, where] of [['SHOW-CREATURES', /in place/], ['CAMERA', /in bank \d+/]]) {
+    run('load jump');
+    fs.writeFileSync(file, `: ${word} 9 H_HP ! ;\n`);
+    assert.match(run(`use ${file} ${word}`), where);
+    assert.match(run('ref 1'), /step 2: hero.hp ROM 9, JS 4/);
+    assert.match(run('undo'), /undone/);
+  }
 
   run('load jump');
   run('give spring');

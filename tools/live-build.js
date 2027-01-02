@@ -107,7 +107,7 @@ const patchBank = [126, 125, 124, 123].find(bank => bank < prgBanks - 1 &&
   !rom.subarray(offset(bank, 0xC000), offset(bank, 0xC000) + bankSize).some(Boolean));
 if (patchBank === undefined) throw Error('no empty development PRG bank');
 const interrupt = JSON.parse(fs.readFileSync(path.join(game, 'game.interrupts')));
-const gateRanges = [[fixedEnd, 0xFFFA], [interrupt.highEnd, 0xF000]];
+const gateRanges = [[0x4800, 0x4C00]]; // memory that only the development emulator has: player/nes.js
 const protectedWords = interrupt.words;
 console.log(`Live prompt bridge: ${code.length} of ${room} reserved fixed bytes; bank ${promptBank}: ${used} of ${promptRam - 0xC000} code bytes`);
 if (checkOnly) return;

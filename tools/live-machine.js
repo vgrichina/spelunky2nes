@@ -58,7 +58,7 @@ class Machine {
     this.execute('level 1 1');
   }
 
-  until(address, limit = 7000000, bank, stopOnWatch = false) {
+  until(address, limit = 24000000, bank, stopOnWatch = false) {
     const expires = this.nes.cycles + limit;
     let count = 0;
     while (this.debug.pc !== address || bank !== undefined && this.debug.bank(address) !== bank) {

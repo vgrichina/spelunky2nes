@@ -44,6 +44,7 @@
     // opt.watch: addresses; opt.onExec(pc) runs before an instruction at one of them. opt.onKeys(): the byte read at 401F
     const debugging = opt.debug;
     const liveRegisters = debugging ? new Uint8Array(2) : null;
+    const liveGates = debugging ? new Uint8Array(0x400) : null, gateAt = addr => liveGates && addr >= 0x4800 && addr < 0x4C00; // far calls of tools/live-patch.js
     let watched, watchHit, writerPc, writerBank;
     const watch = opt.watch ? new Uint8Array(0x10000) : null;
     if (watch) for (const a of opt.watch) watch[a] = 1;
@@ -709,6 +710,7 @@
         return prg[map[7] + (addr & 0x1FFF)];
       }
       if (addr >= 0x5C00) return exMode >= 2 ? exram[addr & 0x3FF] : bus;
+      if (gateAt(addr)) return liveGates[addr & 0x3FF];
       switch (addr) {
         case 0x5204: {
           runPpu(); lapse(dots);
@@ -1142,7 +1144,7 @@
     };
     const debugRead = address => address < 0x2000 ? ram[address & 0x7FF] : prg[cpuMap[address >> 13] + address];
     if (debugging) {
-      const memories = [ram, nes.prgRam, ciram, exram, oam, pal, sec2, objects, objectX, oldOam, spriteRows, rowSprites, rowFlags, bgPixels, bgOpaque, pairColours, pixelColours, oldPal, screen, chrReg, liveRegisters, ...(chrRam ? [chr] : [])];
+      const memories = [ram, nes.prgRam, ciram, exram, oam, pal, sec2, objects, objectX, oldOam, spriteRows, rowSprites, rowFlags, bgPixels, bgOpaque, pairColours, pixelColours, oldPal, screen, chrReg, liveRegisters, liveGates, ...(chrRam ? [chr] : [])];
       const physical = (address, bank) => (bank === undefined ? map[address >> 13] : bank * 0x2000) + (address & 0x1FFF);
       const prompt = prg.subarray(debugging.promptBank * 0x2000 + (debugging.promptRam & 0x1FFF),
         (debugging.promptBank + 1) * 0x2000);
@@ -1154,11 +1156,13 @@
         get watchHit() { return watchHit; },
         read(address, bank) {
           if (address < 0x2000) return ram[address & 0x7FF];
+          if (gateAt(address)) return liveGates[address & 0x3FF];
           if (address < 0x6000) throw Error('peek requires a RAM or PRG address');
           return prg[physical(address, address < 0x8000 && bank !== undefined ? (romSize >> 13) + bank : bank)];
         },
         write(address, value, bank) {
           if (address < 0x2000) ram[address & 0x7FF] = value;
+          else if (gateAt(address)) liveGates[address & 0x3FF] = value;
           else if (address >= 0x6000) prg[physical(address, address < 0x8000 && bank !== undefined ? (romSize >> 13) + bank : bank)] = value;
           else throw Error('poke requires a RAM or PRG address');
         },
