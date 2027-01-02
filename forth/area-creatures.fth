@@ -12,6 +12,7 @@ INCLUDE build/area-mobs/mines/build/mobs/hero-names.fth
 40 BANK                                   \ frogs, fire frogs, zombies; making, finding and hitting all of them
 INCLUDE build/area-mobs/src/tables-40.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
 INCLUDE forth/forth/area-jump.fth
 INCLUDE build/area-mobs/src/finds.fth
@@ -29,8 +30,8 @@ $1FFD DOOR AREA_ONE
 41 BANK                                   \ monkey
 INCLUDE build/area-mobs/src/tables-41.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE forth/forth/area-monkey.fth
 INCLUDE forth/forth/area-cells.fth
@@ -41,8 +42,8 @@ $1FFD DOOR AMONKEY
 42 BANK                                   \ man trap
 INCLUDE build/area-mobs/src/tables-42.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE build/area-mobs/src/brother.fth
 INCLUDE forth/forth/area-mantrap.fth
@@ -52,10 +53,8 @@ $1FFD DOOR AMANTRAP
 43 BANK                                   \ vampire
 INCLUDE build/area-mobs/src/tables-43.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
-INCLUDE build/area-mobs/src/slow.fth
-INCLUDE build/area-mobs/src/aims.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE forth/forth/area-vampire.fth
 $1FFA DOOR AVAMPIRE_RESTORE
@@ -64,9 +63,8 @@ $1FFD DOOR AVAMPIRE
 44 BANK                                   \ fishes and the mega mouth
 INCLUDE build/area-mobs/src/tables-44.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
-INCLUDE build/area-mobs/src/aims.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE forth/forth/area-fish.fth
 $1FFD DOOR ASWIMMERS
@@ -74,8 +72,8 @@ $1FFD DOOR ASWIMMERS
 45 BANK                                   \ cells: what breaks, freezes and thaws
 INCLUDE build/area-mobs/src/tables-45.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/comes.fth
 INCLUDE build/area-mobs/src/finds.fth
 INCLUDE forth/forth/area-cells.fth
 INCLUDE forth/forth/area-cold.fth
@@ -93,9 +91,8 @@ $1FFD DOOR AREA_SPEARED
 46 BANK                                   \ yeti, alien
 INCLUDE build/area-mobs/src/tables-46.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
-INCLUDE build/area-mobs/src/slow.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE forth/forth/area-ice.fth
 $1FFA DOOR AYETI_RESTORE
@@ -104,9 +101,8 @@ $1FFD DOOR AICE
 47 BANK                                   \ UFO, its ray and wreck
 INCLUDE build/area-mobs/src/tables-47.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
-INCLUDE build/area-mobs/src/aims.fth
 INCLUDE build/area-mobs/src/finds.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE build/area-mobs/src/toward.fth
@@ -116,9 +112,8 @@ $1FFD DOOR ASAUCERS
 48 BANK                                   \ yeti king, alien boss
 INCLUDE build/area-mobs/src/tables-48.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
-INCLUDE build/area-mobs/src/slow.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE build/area-mobs/src/born.fth
 INCLUDE forth/forth/area-eject.fth
@@ -129,9 +124,8 @@ $1FFD DOOR AKINGS
 50 BANK                                   \ hawkman
 INCLUDE build/area-mobs/src/tables-50.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
-INCLUDE build/area-mobs/src/slow.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE build/area-mobs/src/brother.fth
 INCLUDE forth/forth/area-hawk.fth
@@ -142,8 +136,8 @@ $1FFD DOOR AHAWKMAN
 51 BANK                                   \ tomb lord and his flies
 INCLUDE build/area-mobs/src/tables-51.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/finds-lord.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE build/area-mobs/src/lord.fth
@@ -153,10 +147,9 @@ $1FFD DOOR ALORDS
 52 BANK                                   \ lava, magma men
 INCLUDE build/area-mobs/src/tables-52.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/area-base.fth
-INCLUDE build/area-mobs/src/more.fth
 INCLUDE build/area-mobs/src/finds.fth
-INCLUDE build/area-mobs/src/comes.fth
 INCLUDE forth/forth/area-more.fth
 INCLUDE forth/forth/area-magma.fth
 INCLUDE forth/forth/area-spurts.fth

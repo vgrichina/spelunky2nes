@@ -7,25 +7,6 @@ HEX
 7F8E CONSTANT KILLS     \ per-kind tally, as in game-base.fth
 7DFC CONSTANT OLDNOISE
 
-CODE MCOMES \ random numbers of play into the zero page
-  ldy #3
-r: lda MRANDOM,y
-  sta MRX,y
-  dey
-  bpl r
-  rts
-END-CODE
-CODE MGOES
-  ldy #3
-r: lda MRX,y
-  sta MRANDOM,y
-  dey
-  bpl r
-  rts
-END-CODE
-CODE MHERE \ MXL .. MYH from the slot
-  .fast FETCH-ORIGIN mobs-position.fth rts
-END-CODE
 
 CODE MROLL3
   lda #3
@@ -184,19 +165,6 @@ CODE MSKULL \ a skeleton is gone: its skull flies off
   .fast KEEPER-SKULL mobs-shop.fth ldx MOWN
   rts
 END-CODE
-CODE MREMOVE \ gone in the middle of a step: $FF keeps the slot until the order is put right
-  lda #$FF
-  sta OTYPE,x
-  cpx MHOLDS
-  bne n
-  sta MHOLDS
-  sta MHOLDS+1
-n: lda #0
-  sta OFL,x
-  lda #1
-  sta MGONE
-  rts
-END-CODE
 CODE BLOW_FROM \ MT, MT2 = its x - where the blow comes from
   sec
   lda OXL,x
@@ -305,28 +273,6 @@ out: clc
 END-CODE
 CODE MBLOW \ X = slot, MP0 = where from, MP2 = how hard, MP3 = by what: 0 whip, 1 machete, 2 mattock, 3 stomp, 4 thing, 5 bullet, 6 blast, 7 teleport
   .fast BLOW blow.fth rts
-END-CODE
-CODE MSWEEP \ the order without those that are gone
-  lda MGONE
-  beq out
-  ldy #0
-  sty MGONE
-  sty MT
-loop: cpy MCOUNT
-  bcs done
-  ldx MORDER,y
-  iny
-  inc OTYPE,x          \ $FF: gone, the slot is free now
-  beq loop
-  dec OTYPE,x
-  txa
-  ldx MT
-  sta MORDER,x
-  inc MT
-  bne loop
-done: lda MT
-  sta MCOUNT
-out: rts
 END-CODE
 CODE MOBS_HIT \ for the items' code, between the creatures' steps. X stays
   txa

@@ -97,9 +97,6 @@ yes: sec
 no: clc
   rts
 END-CODE
-CODE MLOSE \ the hero lets go: MQX, MQX+1 = high bytes of the thing's speed
-  .fast HERO-RELEASES r3-keeper-drop.fth rts
-END-CODE
 CODE MGIANTDIES \ MAX, MAY = its middle: one to three large gems, and paste
   .fast GIANT-GEM-COUNT mobs-drop.fth gem: lda #3
   jsr MROLLN

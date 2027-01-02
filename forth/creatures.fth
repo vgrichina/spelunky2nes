@@ -12,6 +12,7 @@ INCLUDE build/mobs/hero-names.fth
 15 BANK                                   \ the loop over all creatures, and the small ones
 INCLUDE build/mobs/mobs-tables-15.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/mobs-loop.fth
 KEEP MTABLES
 $1FEB DOOR MCHANGED
@@ -25,6 +26,7 @@ $1FFD DOOR MOBS_STEP
 16 BANK                                   \ cavemen, skeletons, arrow traps
 INCLUDE build/mobs/mobs-tables-16.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/mobs-big.fth
 INCLUDE forth/forth/mobs-traps.fth
 KEEP MTABLES
@@ -36,6 +38,7 @@ $1FFD DOOR MOBS_ONE
 17 BANK                                   \ giant spider, damsel, ghost
 INCLUDE build/mobs/mobs-tables-17.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/mobs-big.fth
 INCLUDE forth/forth/mobs-drop.fth
 INCLUDE forth/forth/mobs-giant.fth
@@ -46,6 +49,7 @@ $1FFD DOOR MOBS_ONE
 23 BANK                                   \ shopkeeper, blows to all creatures
 INCLUDE build/mobs/mobs-tables-23.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/mobs-big.fth
 INCLUDE forth/forth/mobs-drop.fth
 INCLUDE forth/forth/mobs-shop.fth
@@ -60,6 +64,7 @@ $1FFD DOOR MOBS_ONE
 24 BANK                                   \ boulder, and rare ends of what bank 23 does
 INCLUDE build/mobs/mobs-tables-24.fth
 INCLUDE forth/forth/mobs.fth
+INCLUDE forth/forth/mobs-common.fth
 INCLUDE forth/forth/mobs-boulder.fth
 INCLUDE forth/forth/mobs-drop.fth
 INCLUDE forth/forth/mobs-giant.fth

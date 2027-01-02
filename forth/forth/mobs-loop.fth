@@ -52,85 +52,12 @@ yplus: sty MAY
 far: sec
   rts
 END-CODE
-CODE MDIRECTION \ speed 1 towards MAX, MAY; not both 0
-  ldy MAX
-  lda MAY
-  cmp MAX
-  bcc flat             \ y smaller
-  beq equal
-  ldy MAY              \ x smaller
-  lda MAX
-flat: sta MD           \ smaller; Y = larger
-  sta $5205
-  lda MAL,y
-  sta $5206
-  lda $5206
-  sta MT
-  lda MAH,y
-  sta $5206
-  lda $5205
-  clc
-  adc MT
-  sty MT
-  tay
-  lda MOCT,y
-  tay
-  beq found
-  lda MAT,y            \ one too high?
-  sta $5205
-  lda MT
-  sta $5206
-  lda MD
-  cmp $5206
-  bcc lower
-  bne found
-  lda $5205
-  beq found
-lower: dey
-  jmp found
-equal: ldy #16
-found: lda MAY         \ steep: x gets the sine
-  cmp MAX
-  beq shallow
-  bcs steep
-shallow: lda MUXL,y
-  sta OVXL,x
-  lda MUXH,y
-  sta OVXH,x
-  lda MUYL,y
-  sta OVYL,x
-  lda MUYH,y
-  sta OVYH,x
-  jmp signs
-steep: lda MUYL,y
-  sta OVXL,x
-  lda MUYH,y
-  sta OVXH,x
-  lda MUXL,y
-  sta OVYL,x
-  lda MUXH,y
-  sta OVYH,x
-signs:
-  .fast AIM-SIGNS mobs-motion.fth rts
-END-CODE
 CODE MWITHIN \ A = r, up to 160: carry clear: the hero is less than r from our middle; needs MDIST
   sta MD
   jsr MAIM8
-  bcc on               \ on into the next word
-  rts
-on:
-END-CODE
-CODE MNEARER \ carry clear: MAX * MAX + MAY * MAY < MD * MD; needs both below 160
-  jsr MSQUARE
-  sta MT2
-  lda MD
-  sta $5205
-  sta $5206
-  lda MT
-  cmp $5205
-  lda MT2
-  sbc $5206
-  rts
+  bcs out
+  jmp MNEARER
+out: rts
 END-CODE
 CODE MREACHES \ A = r, up to 160: carry clear: less than r between the spider's box and the hero's; needs MDIST
   sta MD

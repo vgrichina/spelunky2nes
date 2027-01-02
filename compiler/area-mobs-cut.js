@@ -20,7 +20,7 @@ if (what === 'mines') {
     const bridge = name => '\nCODE ' + name + '\n  rts\n  .rep 6\n  .byte 0\n  .end\nEND-CODE\n';
     write(path.join(dir, F + 'mobs-order.fth'), swap(body, find('MTOUCH'), bridge('MCONTACT') + word(body, 'MTOUCH').replace(/  lda H_STATE\n[^]*?END-CODE/m,
       '  jmp MCONTACT\nfar: rts\nEND-CODE')));
-    edit('forth/creatures.fth', 'INCLUDE forth/forth/mobs.fth\nINCLUDE forth/forth/mobs-loop.fth', 'INCLUDE forth/forth/mobs-order.fth\nINCLUDE forth/forth/mobs-loop.fth');   // bank 15
+    edit('forth/creatures.fth', 'INCLUDE forth/forth/mobs.fth\nINCLUDE forth/forth/mobs-common.fth\nINCLUDE forth/forth/mobs-loop.fth', 'INCLUDE forth/forth/mobs-order.fth\nINCLUDE forth/forth/mobs-common.fth\nINCLUDE forth/forth/mobs-loop.fth');   // bank 15
     const giants = read(path.join(dir, F + 'mobs-giant.fth'));
     const giantMeets = `CODE MGIANT_NEAR
   sta MBOX
@@ -72,10 +72,6 @@ END-CODE
   }
 } else {
   const f = n => read(path.join(dir, 'forth/forth', n)), mobs = f('mobs.fth') + f('mobs-loop.fth'), shop = f('mobs-shop.fth');
-  // banks 41 and 42: those of the mines that monkey, man trap and vampire use
-  write(path.join(out, 'more.fth'), word(f('mobs-big.fth'), 'MTHIRD') + word(f('mobs-drop.fth'), 'MLOSE') + word(mobs, 'MFEET') + ['MHERE', 'MREMOVE'].map(n => word(shop, n)).join(''));
-  write(path.join(out, 'aims.fth'), word(mobs, 'MDIRECTION') + word(mobs, 'MNEARER'));    // vampire and fishes; how near only the vampire
-  write(path.join(out, 'slow.fth'), word(f('mobs-big.fth'), 'MSLOW'));   // yeti
   let finds = swap(swap(word(shop, 'MFINDS'), 'MFINDS', 'AFINDS'), /  lda OTYPE,x\n[^]*?t: cmp #MT_BONES[^]*?  sty MT2\n  tay\n/,
     // Most creatures are too far away. Preserve the full difference for the exact box.
     '  sec\n  lda MC0\n  sbc OXL,x\n  sta MT\n  lda MC1\n  sbc OXH,x\n  beq right\n  cmp #$FF\n  bne loop\n  sta MI\n  lda MT\n  cmp #AB_LEFT\n  bcc loop\n  bcs near\nright: sta MI\n  lda MT\n  sbc #AB_RIGHT\n  bcc near\n  cmp MP4\n  bcs loop\nnear: ' +
@@ -87,9 +83,8 @@ END-CODE
   // A fly has no hitbox. Check its type before subtracting either position in the tomb lord's crowded searches.
   write(path.join(out, 'finds-lord.fth'), boxes + swap(finds, '  iny\n  sec\n',
     '  iny\n  lda OTYPE,x\n  cmp #AT_FLY\n  beq loop\n  sec\n'));
-  write(path.join(out, 'common.fth'), without(common.slice(0, at), ['ALOWER']) + word(f('mobs-big.fth'), 'MTHIRD') + ['MCOMES', 'MGOES', 'MSWEEP', 'MREMOVE'].map(n => word(shop, n)).join('') +
+  write(path.join(out, 'common.fth'), without(common.slice(0, at), ['ALOWER']) +
     swap(swap(word(mobs, 'MNEW'), /MNEW/g, 'ANEW'), /MADOPT/g, 'AADOPT') + common.slice(at));
-  write(path.join(out, 'comes.fth'), ['MCOMES', 'MGOES', 'MSWEEP'].map(n => word(shop, n)).join(''));   // bank 52
   write(path.join(out, 'born.fth'), 'HEX\n' + ['ABORN', 'ASEEN', 'APUT', 'AFLIES', 'AHITS'].map(n => word(read(path.join(ours, 'area-ufo.fth')), n)).join(''));   // bank 48
   write(path.join(out, 'toward.fth'), ['AAIM', 'ATOWARDS'].map(n => word(read(path.join(ours, 'area-fish.fth')), n)).join(''));   // bank 47
   write(path.join(out, 'brother.fth'), ['AICEWAITS', 'ASIDES', 'AGOES', 'AFARTURN', 'ALETGO'].map(n => word(read(path.join(ours, 'area-ice.fth')), n)).join('') + word(read(path.join(ours, 'area-cells.fth')), 'TIMES16'));   // banks 42 and 50: man trap and hawkman have them of the yeti; TIMES16 is for AWAKES

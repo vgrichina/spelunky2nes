@@ -95,12 +95,6 @@ CODE MSPEED \ Y, A = speed forward, high and low byte
   sta OVXH,x
 out: rts
 END-CODE
-CODE MSLOW \ 0.1 less, and below 0.5 nothing
-  .fast SLOW-BODY r3-keeper-motion.fth rts
-END-CODE
-CODE MTHIRD \ vx * 0.3, as hero.js mul()
-  .fast DAMPEN-THIRD r3-keeper-motion.fth rts
-END-CODE
 CODE MBOUNCE \ thrown: off the ceiling with 0.8 of the speed, off walls with 0.5; on the floor 0.5, and 0.3 sideways
   .fast BODY-BOUNCES r3-keeper-motion.fth rts
 END-CODE
