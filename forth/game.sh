@@ -37,7 +37,6 @@ for f in $FILES $MOBS $ITEMS; do
   esac
 done
 rm -rf "$SRC/forth/stitch" && cp -R forth/stitch "$SRC/forth/"   # the cut changes a rule in this copy
-node compiler/area-mobs-cut.js mines "$SRC" game
 # the rules that the test compares with: the same state as all the rest
 mkdir -p "$SRC/reference"
 echo "module.exports = require('../../../../../reference/gen');" > "$SRC/reference/gen.js"
@@ -64,7 +63,7 @@ sed -e '/^cd /d' -e "s#^OUT=.*#OUT=$M#" -e "s#git show \"HEAD:./forth/forth/#cat
 grep -v '^#' "$M/make.sh" | grep -q 'git \|"HEAD' && { echo "forth/mobs.sh has changed: see its use in forth/game.sh"; exit 1; }
 sed -i '' "s#forth/creatures.fth#$M/creatures.fth#g" "$M/make.sh"
 sed -e "s#INCLUDE forth/forth/#INCLUDE $F/#" -e "s#INCLUDE build/mobs/#INCLUDE $M/#" "$SRC/forth/creatures.fth" > "$M/creatures.fth"
-sh "$M/make.sh"
+JOINED=1 sh "$M/make.sh"
 node compiler/game-link.js "$SRC" "$OUT"
 node compiler/area-beasts.js revive "$OUT"
 node compiler/olmec-bank.js fixed "$SRC" "$OUT"

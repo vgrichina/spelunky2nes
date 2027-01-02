@@ -133,51 +133,21 @@ END-CODE
 CODE MLOOKOUT \ his look flies 10 a step, a thing of its own without a picture
   .fast SEND-SIGHT r3-keeper-caveman.fth rts
 END-CODE
+
+CODE CCONTACT
+  rts
+  .rep 6
+  .byte 0
+  .end
+END-CODE
 CODE MHUMAN \ touch() for a caveman; needs MDIST
   jsr MOVERLAP
   bcc far
   lda MDXL             \ at most 8 from the middle
   cmp #17
   bcs far
-  lda H_STATE
-  cmp #15
-  beq air
-  cmp #16
-  bne side
-air: lda MDYL
-  bmi stomp
-  cmp #5
-  bcs side
-stomp: jsr MSTOMP
-  lda #98
-  sta MSTAT,x
-  lda #200
-  sta MTIME,x
-  lda #0
-  sta OVXL,x
-  sta OVYL,x
-  lda #$FA
-  sta OVYH,x
-  lda #2
-  ldy MDXL
-  cpy #8
-  bcc vx
-  lda #$FE
-vx: sta OVXH,x
-  jsr MLESS
-  beq dies
-  bpl far
-dies: inc MSTAT,x     \ 99
+  jmp CCONTACT
 far: rts
-side: jsr MHURT
-  bcc far
-  lda MDYH             \ he is higher: up with him
-  bpl far
-  lda #$FA
-  sta H_VY+1
-  lda #0
-  sta H_VY
-  rts
 END-CODE
 7DFC CONSTANT MNOISE   \ OLDNOISE of game-base.fth
 CODE MCAVEMAN \ the rule: forth/stitch/caveman.fth
@@ -292,11 +262,15 @@ no: clc
 yes: sec
   rts
 END-CODE
-CODE MRATTLES \ it meets the hero: stomped or struck, it falls apart. compiler/area-mobs-cut.js has another one
-  jsr MTOUCH
-  lda MFATE
-  beq out
-  jmp MSKULL
+CODE MRATTLES
+  jsr MOVERLAP
+  bcc out
+  lda MDXL
+  clc
+  adc #4
+  cmp #25
+  bcs out
+  jmp CCONTACT
 out: rts
 END-CODE
 CODE MSKELETON

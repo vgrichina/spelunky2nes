@@ -1076,6 +1076,13 @@ CODE MLESS \ OHP - MT after a stomp, no lower than -128; carry set: none below 0
 lives: sta OHP,x
   rts
 END-CODE
+
+CODE MCONTACT
+  rts
+  .rep 6
+  .byte 0
+  .end
+END-CODE
 CODE MTOUCH \ touch() for snake, bat, spiders and skeleton; needs MDIST
   jsr MOVERLAP
   bcc far
@@ -1084,23 +1091,8 @@ CODE MTOUCH \ touch() for snake, bat, spiders and skeleton; needs MDIST
   adc #4
   cmp #25
   bcs far
-  lda H_STATE
-  cmp #15
-  beq air
-  cmp #16
-  bne side
-air: lda MDYL
-  bmi stomp
-  cmp #8
-  bcs side
-stomp: jsr MSTOMP
-  jsr MLESS
-  beq kill
-  bcs far
-kill: lda #1
-  sta MFATE
+  jmp MCONTACT
 far: rts
-side: jmp MHURT
 END-CODE
 CODE MMEET \ MDIST and MTOUCH, but most are too far away in x already
   sec

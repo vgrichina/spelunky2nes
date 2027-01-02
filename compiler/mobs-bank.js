@@ -10,12 +10,18 @@ for (const [number, name] of Object.entries(NAMES)) {
   const from = path.join(dir, 'load', 'bank-' + number), bank = fs.readFileSync(from + '.bin'), sym = fs.readFileSync(from + '.sym', 'latin1');
   if (/ MTABLES$/m.test(sym) && !/^C002 MTABLES$/m.test(sym)) throw Error('MTABLES is not at C002, see mobs-tables.js');
   const place = word => { const at = parseInt(new RegExp(`^([0-9A-F]{4}) ${word}$`, 'm').exec(sym)[1], 16); return [at & 255, at >> 8]; };
-  if (number === '23' && !/^.{4} MCV_BLOW$/m.test(sym)) {   // in the test ROMs, where nothing is joined: what forks() of compiler/area-beasts.js puts there
-    bank.set([0x20, ...place('MBOXES'), 0x4C, ...place('MFIND_LADY')], 0x1FB8);   // GB_BULLET: a keeper's bullet, there is no other
-    bank.set([0x60], 0x1FE1);                                                     // FX_IMPACT: only a picture
-    if (process.env.AREAS !== 'all') {                                            // the ROM of all areas fills it itself: compiler/area-mobs.js
-      const to = parseInt(/^([0-9A-F]{4}) MT_ANGER_FAR$/m.exec(fs.readFileSync(path.join(dir, 'mobs-test.sym'), 'latin1'))[1], 16), stub = place('MANGER_FAR');
-      bank.set([0x4C, to & 255, to >> 8], (stub[0] | stub[1] << 8) - 0xC000);
+  if (!process.env.JOINED) {                                  // in the test ROMs; for the game compiler/area-beasts.js joins the banks with its code
+    if (number === '23') {
+      bank.set([0x20, ...place('MBOXES'), 0x4C, ...place('MFIND_LADY')], 0x1FB8);   // GB_BULLET: a keeper's bullet, there is no other
+      bank.set([0x60], 0x1FE1);                                                     // FX_IMPACT: only a picture
+    }
+    if (process.env.AREAS !== 'all') {                        // the ROM of all areas fills them itself: compiler/area-mobs.js
+      const test = fs.readFileSync(path.join(dir, 'mobs-test.sym'), 'latin1');
+      require('./mobs-test-calls').calls(Number(number), bank, sym, test);
+      if (number === '23') {
+        const to = parseInt(/^([0-9A-F]{4}) MT_ANGER_FAR$/m.exec(test)[1], 16), stub = place('MANGER_FAR');
+        bank.set([0x4C, to & 255, to >> 8], (stub[0] | stub[1] << 8) - 0xC000);
+      }
     }
   }
   fs.writeFileSync(path.join(dir, `mobs-${number}.bin`), bank);

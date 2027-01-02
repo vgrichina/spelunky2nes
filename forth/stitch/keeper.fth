@@ -2,7 +2,7 @@
 \ STATUS: 0 waits, 1 walks, 2 attacks, 3 has been thrown off, 4 pauses, 5 follows a customer, 98 lies stunned, 99 dead.
 PAIR MDY MDYL MDYH  BVAR MTHIEF  BVAR MMURDER  BVAR MKSHOP  BVAR MCOST
 PRIM MKSTANDS -C  PRIM MKDIES -  PRIM MDISARM -  PRIM MSTUNNED -  PRIM MKGAPS -  PRIM MKNEAR A-C  PRIM MKAIM -  PRIM MKNUM -A  PRIM MKTURNS A-  PRIM MKPACES -
-PRIM MHALT -  PRIM MKFOLLOWS -  PRIM MKBESIDE -C  PRIM MSLOW -  PRIM MKTOUCH -
+PRIM MHALT -  PRIM MKFOLLOWS -  PRIM MKBESIDE -C  PRIM MSLOW -  PRIM MKCONTACT -
 : NEAR-HIM?      ( n -- f ) MKNEAR ;                                 \ less than n between his box and the hero's
 : WANTED?        ( -- f ) MTHIEF C@ MMURDER C@ OR 0<> ;
 : CUSTOMER?      ( -- f ) MKNUM MKSHOP C@ AND 0<> ;                   \ in his own shop, and that is not the dice house
@@ -52,4 +52,4 @@ PRIM MKRAGES A-  PRIM MKREADY -N  PRIM MKAHEAD A-C  PRIM MKFRONT -C  PRIM MSHOOT
   MLANDS FIND-HERO  MKGAPS
   ACTS
   STATUS C@ 4 =  STATUS C@ 1 =  OR IF  COMES-NEAR? STANDS-BESIDE? OR IF 2 STATUS C! THEN  THEN
-  MSLOW MKTOUCH ;
+  MSLOW MKCONTACT ;

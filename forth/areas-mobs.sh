@@ -10,7 +10,6 @@ T=$OUT/mines
 mkdir -p "$SRC" "$T/forth" "$T/build"
 cp -R compiler reference "$T/"
 cp -R forth/forth forth/stitch forth/tools forth/vm forth/chr forth/mobs.sh forth/creatures.fth "$T/forth/"
-node compiler/area-mobs-cut.js mines "$T"
 (cd "$T" && AREAS=all sh forth/mobs.sh) > "$OUT/mines.log"
 M=$T/build/mobs
 F=$T/forth/forth
@@ -43,6 +42,6 @@ END-CODE
 FTH
 echo ': MOBS-STEP ICE-BREAKS MOBS-STEP ;' > "$SRC/breaks.fth"
 # the test ROM: the words of area-call.fth count instead of those of the same name in mobs-call.fth, because they come later
-node forth/tools/cross.js --release forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$F/mobs-call.fth" forth/forth/area-call.fth "$F/mobs-items.fth" "$F/mobs-rock.fth" "$SRC/far.fth" forth/forth/area-breaks.fth "$SRC/breaks.fth" "$F/mobs-test.fth" forth/forth/area-test.fth "$F/mobs-test-main.fth"
+node forth/tools/cross.js --release --root MT_TOUCH --root MT_CAVE_BLOW --root MT_KEEPER_SIDE forth/vm/6502.hex "$M/vm.bin" "$OUT/area-mobs.img" $ENGINE "$F/mobs-call.fth" forth/forth/area-call.fth "$F/mobs-items.fth" "$F/mobs-rock.fth" "$SRC/far.fth" forth/forth/area-breaks.fth "$SRC/breaks.fth" "$F/mobs-test.fth" forth/forth/area-test.fth "$M/mobs-tables-24.fth" "$F/mobs.fth" "$F/mobs-common.fth" "$F/mobs-big.fth" "$F/mobs-drop.fth" "$F/mobs-giant.fth" "$F/mobs-test-touch.fth" "$F/mobs-test-main.fth"
 node compiler/area-mobs.js data "$OUT" "$M/mobs-data.bin" "$SRC/data.bin"
 node forth/tools/nes.js --prg 1024 --ram 32 "$OUT/area-mobs.nes" "$M/vm.bin" "$OUT/area-mobs.img" forth/chr/font.chr "$SRC/data.bin"

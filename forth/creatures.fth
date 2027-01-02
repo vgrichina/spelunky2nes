@@ -43,6 +43,8 @@ INCLUDE forth/forth/mobs-big.fth
 INCLUDE forth/forth/mobs-drop.fth
 INCLUDE forth/forth/mobs-giant.fth
 KEEP MTABLES
+$1FF4 DOOR MGIANT_MEETS
+$1FF7 DOOR MGHOST_MEETS
 $1FFA DOOR MOBS_MAKE
 $1FFD DOOR MOBS_ONE
 
@@ -54,6 +56,7 @@ INCLUDE forth/forth/mobs-big.fth
 INCLUDE forth/forth/mobs-drop.fth
 INCLUDE forth/forth/mobs-shop.fth
 KEEP MTABLES
+$1FAC LIMIT             \ FX_LAVA_KEEPER: forks() of compiler/area-beasts.js
 $1FB5 DOOR MKTOUCH
 $1FF1 DOOR MANGER
 $1FF4 DOOR MBODIES

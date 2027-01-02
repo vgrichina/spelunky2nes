@@ -209,6 +209,13 @@ CODE BLOW_GEMS
   sta MFATE
   rts
 END-CODE
+CODE MCV_BLOW
+  clc
+  rts
+  .rep 5
+  .byte 0
+  .end
+END-CODE
 CODE BLOW_CAVE \ carry clear: he feels nothing. Else he lies stunned
   lda AREA_NUMBER
   cmp #2
@@ -218,27 +225,7 @@ CODE BLOW_CAVE \ carry clear: he feels nothing. Else he lies stunned
   beq out
   cmp #6
   beq out
-cw: lda MSTAT,x   \ keep the standalone hit gate in step with FX_CAVE_BLOW
-  cmp #98
-  bcc cv
-  lda MP3
-  cmp #1               \ oCaveman.gml 4_576: a machete can cut a stunned one
-  beq cv
-  cmp #5
-  beq cv
-  cmp #6
-  bne out
-cv: lda #98
-  sta MSTAT,x
-  sta MFLY
-  lda #200
-  ldy MP3
-  cpy #5
-  bne long
-  lda #20
-long: sta MTIME,x
-  sec
-  rts
+cw: jmp MCV_BLOW
 out: clc
   rts
 END-CODE
@@ -459,6 +446,13 @@ END-CODE
 CODE MKPACES \ stops for 20 + roll(31)
   .fast KEEPER-PAUSES r3-keeper-shop.fth rts
 END-CODE
+
+CODE MKCONTACT
+  rts
+  .rep 6
+  .byte 0
+  .end
+END-CODE
 CODE MKTOUCH
   lda MSTAT,x
   beq out
@@ -497,9 +491,9 @@ f: dec H_FALL
   sta MP0
   lda H_X+1
   sta MP1
-  jmp MBLOW
+  jmp MOBS_HIT
 out: rts
-side: jmp MAWAY        \ grabs or hurts him
+side: jmp $DFE8        \ grabs or hurts him
 END-CODE
 CODE MGETGUN \ a shotgun that he touches is his again: the oldest one, by the items' list. One that fell in this step is not in it yet, so all slots come after it
   .fast PICK-UP-GUN r3-keeper-shop.fth rts

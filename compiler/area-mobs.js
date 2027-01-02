@@ -173,6 +173,9 @@ function data(dir, minesFile, file) {   // banks 2, 4 .. 24 as compiler/mobs-ban
   const anger = (23 - 3) * K8 + at(path.join(path.dirname(minesFile), 'mobs-shop.sym'), 'MANGER_FAR') - 0xC000;
   if (all[anger] !== 0x60 || all[anger + 1] !== 0) throw Error('MANGER_FAR is not where bank 23 has it');
   all.set([0xA9, 0x98, 0xA0, 0xED, 0x4C, call & 255, call >> 8], anger);
+  const test = fs.readFileSync(path.join(dir, 'area-mobs.sym'), 'latin1');
+  for (const [n, name] of [[15, 'mobs'], [16, 'mobs-big'], [17, 'mobs-giant'], [23, 'mobs-shop']])
+    require('./mobs-test-calls').calls(n, all.subarray((n - 3) * K8, (n - 2) * K8), fs.readFileSync(path.join(path.dirname(minesFile), name + '.sym'), 'latin1'), test);
   fs.writeFileSync(file, all);
 }
 module.exports = { specs, firstPic };

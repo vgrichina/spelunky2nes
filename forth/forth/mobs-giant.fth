@@ -45,14 +45,47 @@ CODE MGMIDDLE \ carry set: solid at (x+16, y+24), or deadly 8 lower and faster t
   lsr a
   rts
 END-CODE
-CODE MGTOUCH \ touch() for both; Y = box, A = 1 if it hurts twice; needs MDIST. MAY = its middle, for the loot
-  sta MGO
+
+CODE MGCONTACT
+  rts
+  .rep 6
+  .byte 0
+  .end
+END-CODE
+CODE MGIANT_NEAR
+  sta MBOX
+  jsr MOVERLAP
+  bcc out
+  lda MDXL
+  cmp #33
+  bcs out
+  sec
+  rts
+out: clc
+  rts
+END-CODE
+CODE MGIANT_MEETS
+  lda OTYPE,x
+  cmp #MT_GIANT
+  bne hangs
+  jsr MLOWER
+  lda #0
+  beq box
+hangs: lda #$30
+box: sta MBOX
+  jsr MDIST
+  lda MBOX
+  jmp MGIANT_NEAR
+END-CODE
+CODE MGTOUCH
   tya
   .rep 4
   asl a
   .end
-  sta MBOX
-  .fast SPIDER-CONTACT r3-keeper-spider.fth rts
+  jsr MGIANT_NEAR
+  bcc out
+  jmp MGCONTACT
+out: rts
 END-CODE
 CODE GIANT_LOOKS \ towards the hero. Needs MDIST
   ldy #1
@@ -351,7 +384,7 @@ CODE MGHOST_MEETS \ carry set: it touches him
   jmp MOVERLAP
 END-CODE
 CODE GHOST_CATCHES
-  jmp MGHOST_HIT
+  jmp MGCONTACT
 END-CODE
 CODE MGHOST
   .fast GHOST ghost.fth rts

@@ -236,7 +236,7 @@ function forks(rom, OTYPE, AREA, SWITCH, FAR, pay) {
   };
   fork(0x1FC0, 0x1FF7, [0xBD, ...lo(OTYPE), 0xC9, THING.magmaMan, 0xD0, 5], 40, 52);         // lda OTYPE,x, cmp #, bne: a blow to a magma man
   fork(0x1FC0, 0x1FF7, [0xBD, ...lo(OTYPE), 0xC9, 85, 0x90, 9, 0xC9, 0xE0, 0xB0, 5]);        // lda OTYPE,x, cmp #85, bcc, cmp #$E0, bcs
-  const far = (n, at, word) => put(n, at, [0xA9, BANK | 128, 0xA0, 0xFC - 3 * DOORS.indexOf(word), 0x4C, ...lo(FAR)]);   // see compiler/area-mobs-cut.js
+  const far = (n, at, word) => put(n, at, [0xA9, BANK | 128, 0xA0, 0xFC - 3 * DOORS.indexOf(word), 0x4C, ...lo(FAR)]);
   put(23, 0x1FAC, pay);                                                                     // FX_LAVA_KEEPER
   far(23, 0x1FB8, 'GB_BULLET'); far(16, 0x1FF0, 'GB_TRAP');
   fork(0x1FD4, 0x1FFA, [0xAD, ...lo(AREA), 0xF0, 5]);                                        // lda AREA_NUMBER, beq

@@ -68,7 +68,7 @@ END-CODE
 CODE AHAWK_STEP
   .fast HAWKMAN hawkman.fth rts
 END-CODE
-CODE AHAWKMAN \ the hawkman in slot X, or a look that has met the hero: see compiler/area-mobs-cut.js. A = 0: done
+CODE AHAWKMAN \ the hawkman in slot X, or a look that has met the hero: see MSIGHT in mobs-big.fth. A = 0: done
   lda OTYPE,x
   cmp #AT_HAWKMAN
   beq hawk

@@ -1,7 +1,7 @@
 \ Based on Spelunky, copyright (c) 2008, 2009 Derek Yu and Mossmouth, LLC.
 \ Unofficial mod, not for sale. Terms: COPYING.txt.
 \ What lies in the creatures' banks of levels 5-16; forth/areas-mobs.sh gives it to forth/tools/cross.js --load. See forth/creatures.fth.
-\ build/area-mobs/src: tables of compiler/area-mobs.js, and words that compiler/area-mobs-cut.js picks from other files.
+\ build/area-mobs/src: tables of compiler/area-mobs.js.
 INCLUDE build/area-mobs/mines/build/mobs/src/core.fth
 INCLUDE build/area-mobs/mines/build/mobs/src/lang.fth
 INCLUDE build/area-mobs/mines/build/mobs/src/engine.fth
